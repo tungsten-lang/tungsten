@@ -1,0 +1,4 @@
+import modular.finite_period_observables
+
+#axioms amp.period.sum
+#axioms amp.period.dominated_parts

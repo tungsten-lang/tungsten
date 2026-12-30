@@ -1,4 +1,4 @@
-import finite_central_signs
+import finite.central_signs
 
 + cmt.three (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws 13 F G T)
     (p : fhn.pair 13 F G) (o : α) (a : fcm.range 13 3 F) (b : fcm.range 13 3 G) :

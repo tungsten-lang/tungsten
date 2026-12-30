@@ -1,0 +1,55 @@
+-- The coordinates outside P carry just one label even when the
+-- array storing the diagonal reserves two slots at each site.
+import dyadic.box_point
+import dyadic.star_savings
+
++ sbox.diagonal (n : ℕ) (P : ℕ → Prop) (m : ℕ) (p : 0 < m) :
+    sbox.fits n (dj.diag m P) (fun i => if P i then m else 1)
+  refine ⟨dj.finite m P,?_,fun _ j => j,?_⟩
+  · intro i hi; by_cases t : P i <;> simp [t,p]
+  intro f a; change (∑ j < m, f (dj.label P j)) = 0
+  apply sum_below.eq_zero.real; intro j hj; apply a; intro i hi
+  unfold dj.label; by_cases t : P i
+  · rw [if_pos t,if_pos t]; exact ⟨j,hj,rfl⟩
+  rw [if_neg t,if_neg t]; exact ⟨0,by decide,rfl⟩
+
++ sbox.normalize (n : ℕ) (w : ℕ → ℝ) (L : ℝ) (p : 0 < L) (q : ∀ i < n, 0 ≤ w i)
+    (e : (∑ i < n, w i) = L) : sbox.weights n (fun i => w i/L)
+  constructor
+  · intro i hi; exact div_nonneg.real _ _ (q i hi) (by linarith)
+  have v : (∑ i < n, w i/L)*L = L
+    rw [←sum_mul_const.real]; rw [←e]
+    apply sum_below.congr; intro i hi
+    rw [e,mul_div_cancel.real _ _ (by linarith)]
+  nlinarith
+
++ sbox.binary (d : ℕ) (s : ℝ) (hs : 0 < s) (w : ℕ → ℝ) (P : ℕ → Prop) :
+    sbox.price d (fun i => w i/(s*log 2)) (db.subset_diagonal P)
+      (spectral.value s (dhx.sum (d+2) P w))
+  let V := dal.visible d P
+  let f := fun i => w i/(s*log 2)
+  let D := fun i => if V i then 2 else 1
+  have l : 0 < log 2 := log_pos 2 (by decide)
+  have eq : sbox.mean (d+2) f D = spectral.value s (dhx.sum (d+2) P w)
+    unfold sbox.mean; unfold spectral.value; congr 1
+    apply (eq_div_iff.real _ _ _ (by linarith)).mpr
+    rw [←sum_mul_const.real,dhx.sum]; apply sum_below.congr; intro i hi
+    rw [D_def,f_def,V_def]; unfold dal.visible
+    by_cases t : P i
+    · rw [if_pos ⟨hi,t⟩,if_pos t]
+      have g : 0 < s*log 2 := mul_pos.real _ _ hs l
+      have two : ((2:ℕ):ℝ) = 2 := by decide
+      rw [two,mul_assoc.real,mul_comm.real (log 2) s,mul_div_cancel.real _ _ (by linarith)]
+    simp [t,log_one]
+  have r := sbox.leaf (d+2) f _ _ (sbox.diagonal (d+2) V 2 (by decide))
+  have t := da.trans _ _ _ (dal.binary d P) (dal.rep d 2 P (by decide))
+  rw [←eq,D_def,V_def,f_def]; rw [V_def,f_def] at r
+  unfold sbox.price; exact sbox.iso _ _ _ _ _ r (da.symm _ _ t)
+
++ db.support_budget (d : ℕ) (s : ℝ) (hs : 0 < s) (w : ℕ → ℝ) (p : ∀ i < d+2, 0 ≤ w i)
+    (e : (∑ i < d+2, w i) = s*log 2) :
+    ∃ H, spectral.Point (db.Odata d s) H ∧ ∀ P, du.cost H P ≤ dhx.sum (d+2) P w
+  obtain ⟨H,h,t⟩ := db.box_point d s hs _ (sbox.normalize (d+2) w _ (mul_pos.real _ _ hs (log_pos 2 (by decide))) p e)
+  refine ⟨H,h,?_⟩; intro P
+  have z := t _ _ (sbox.binary d s hs w P)
+  rw [spectral.log_value _ _ hs] at z; exact z

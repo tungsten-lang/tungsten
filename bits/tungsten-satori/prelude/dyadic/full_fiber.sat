@@ -1,0 +1,72 @@
+-- Every extension over a full-price wire lies on the segment.
+-- Below full price there is always a strict extension.
+import dyadic.grid_limit
+import dyadic.strict_extension
+import dyadic.fiber_pair
+
++ db.triangle_saturated (d : ℕ) (s x y z : ℝ) (t : db.triangle d s x y z) (w : z = s*log 2) :
+    x+y = z
+  have h := db.triangle_grid d s x y z t
+  rw [←w] at h
+  exact le_antisymm.real _ _ (dit.rigid x y z h) (db.triangle_le d s x y z t).1
+
++ db.extension_saturated (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (G : db.New → ℝ)
+    (g : db.extension d s H G) (w : H db.wire = s*log 2) : G db.ap + G db.bp = H db.wire
+  exact db.triangle_saturated d s (G db.ap) (G db.bp) (H db.wire) ⟨G,g.1,rfl,rfl,g.2 db.wire⟩ w
+
++ db.segment_rigid_iff (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    (∀ G, db.extension d s H G → G db.ap + G db.bp = H db.wire) ↔ H db.wire = s*log 2
+  constructor
+  · intro t; apply db.segment_rigid d s H h
+    intro G g; linarith [t G g]
+  · intro w G g; exact db.extension_saturated d s H G g w
+
++ db.full_pair_iff (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (w : H db.wire = s*log 2) (x y : ℝ) :
+    db.pair_at d s H x y ↔ 0 ≤ x ∧ 0 ≤ y ∧ x+y = H db.wire
+  constructor
+  · intro t; obtain ⟨G,g,a,b⟩ := t
+    obtain ⟨u,v,r⟩ := db.lower_pair d s H G g
+    rw [←a,←b]; exact ⟨u,v,db.extension_saturated d s H G g w⟩
+  · intro t; exact db.split_pair d s H h x y t.1 t.2.1 t.2.2
+
++ db.exact_segment_iff (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    (∀ x y, db.pair_at d s H x y ↔ 0 ≤ x ∧ 0 ≤ y ∧ x+y = H db.wire) ↔ H db.wire = s*log 2
+  constructor
+  · intro t; apply (db.segment_rigid_iff d s H h).mp
+    intro G g; exact ((t (G db.ap) (G db.bp)).mp ⟨G,g,rfl,rfl⟩).2.2
+  · intro w x y; exact db.full_pair_iff d s H h w x y
+
++ db.strict_pair_iff (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    (∃ x y, db.pair_at d s H x y ∧ H db.wire < x+y) ↔ H db.wire < s*log 2
+  constructor
+  · intro t; obtain ⟨x,y,p,k⟩ := t
+    by_contra bad
+    have w : H db.wire = s*log 2 := by linarith [(db.wire_range d s H h).2]
+    linarith [((db.full_pair_iff d s H h w x y).mp p).2.2]
+  · intro w; obtain ⟨G,g,l⟩ := db.above_unsaturated d s H h w
+    exact ⟨G db.ap,G db.bp,⟨G,g,rfl,rfl⟩,l⟩
+
++ db.full_pareto_iff (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    (∀ G, db.extension d s H G → db.pareto d s H G) ↔ H db.wire = s*log 2
+  rw [←db.segment_rigid_iff d s H h]
+  constructor
+  · intro t G g; exact ((db.pareto_iff d s H h G).mp (t G g)).2
+  · intro t G g; exact (db.pareto_iff d s H h G).mpr ⟨g,t G g⟩
+
++ db.full_relative_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (w : H db.wire = s*log 2) (z : ℝ) : db.relative d s H db.spokes db.ab z ↔ 0 < z
+  rw [db.relative_iff d s hs]
+  constructor
+  · intro t; obtain ⟨G,g,a,b⟩ := db.split_at d s H h 0 (by decide) (by decide)
+    have e := db.excess_eq d s H G g; unfold db.excess at e; linarith [t G g]
+  · intro t G g; have e := db.excess_eq d s H G g
+    unfold db.excess at e; linarith [db.extension_saturated d s H G g w]
+
++ db.full_exclusion_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (w : H db.wire = s*log 2) (x y : ℝ) :
+    (∃ t ts, db.excludes d s H x y t ts) ↔ ¬(0 ≤ x ∧ 0 ≤ y ∧ x+y = H db.wire)
+  rw [←db.full_pair_iff d s H h w,db.pair_at_iff d s hs]
+  constructor
+  · intro t u; exact u t
+  · intro t; by_contra u; exact t u

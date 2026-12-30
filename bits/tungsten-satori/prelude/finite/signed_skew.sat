@@ -1,0 +1,25 @@
+-- A commutator of two self-adjoint maps is skew-adjoint.
+-- Central parameters let this pass through the mixed products.
+import finite.signed_bracket
+import finite.skew_compression
+
+-> fvc.operator (d : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) (D : α → α) : Prop :=
+  ∃ i j, ∀ v z, fvc.dot d S (D v) z =
+    fvc.dot d S (T i (T j v)) z-fvc.dot d S (T j (T i v)) z
+
++ fvc.operator_for (d : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) (o : fvc.onto d S)
+    (i j : α) :
+    ∃ D, ∀ v z, fvc.dot d S (D v) z =
+      fvc.dot d S (T i (T j v)) z-fvc.dot d S (T j (T i v)) z
+  exact (choice.function (fun v u => ∀ z, fvc.dot d S u z =
+    fvc.dot d S (T i (T j v)) z-fvc.dot d S (T j (T i v)) z) (fvc.com d S T o i j))
+
++ fvc.skew (d : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) (h : fvc.action d S T)
+    (E : α → Prop) (t : ∀ x, E x → fvc.central d S T x)
+    (D : α → α) (r : fvc.operator d S T D) : fsk.skew d E (fun x u => S (T x u)) D
+  obtain ⟨i,j,l⟩ := r
+  intro x e y f u v
+  change fvc.dot d S (T x u) (T y (D v)) = -(fvc.dot d S (T x (D u)) (T y v))
+  rw [fvc.swap,fvc.shift d S T h y (t y f) i j v _ (l v),fvc.shift d S T h x (t x e) i j u _ (l u),
+    h.1 i,h.1 j (T i (T y v)),h.1 i (T j (T x u)),h.1 j (T i (T x u)),
+    fvc.swap d S (T j (T y v)),fvc.swap d S (T i (T y v))]; ring

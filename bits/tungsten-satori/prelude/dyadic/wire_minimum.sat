@@ -1,0 +1,57 @@
+-- An ordinary site forces a second extremal valuation. The unit and
+-- wire have equal value there, so this point counts only blocks.
+import dyadic.ordinary_slice
+
++ ordinary.price (d k l w h n m : ℕ) (pd : 0 < d) (pk : 0 < k) (pl : 0 < l) (pn : 2 ≤ n)
+    (D A B : ℕ → ℕ → ℕ → ℕ → ℝ) (u : db.bounded (h*n) D)
+    (v : ∀ r, seg.error ((k+2)*n) (db.ab_entry d (db.repeat db.unit k) n r)
+      (db.closed_eval d (db.at (db.repeat (dw.cell w) l) n) (m*l^n) D A B r)) :
+    k^n ≤ (h*d+k+(h*d+k)+2)*n*(m*l^n)
+  apply dx.power_bound k (h*d) n (m*l^n) pn (ordinary.left d D) (ordinary.right (2^(w*n)) A B)
+  · intro i z; unfold ordinary.left
+    have e : h*d*n = h*n*d := by ring
+    rw [e]; exact dq.prod (h*n) _ (by intro s; exact u s (db.pair i 0) z 0) d
+  · intro i hi j hj
+    have p := v (ordinary.row d i j)
+    rw [ordinary.active d k n i j pd pk hj,ordinary.slice d l w n _ i j pl D A B] at p
+    exact p
+
++ ordinary.four (d k w : ℕ) (pd : 0 < d) (pk : 0 < k) :
+    ¬db.closed_order d (db.repeat db.unit (4*k)) (db.repeat (dw.cell w) k)
+  intro p
+  obtain ⟨h,N,f⟩ := p 1 (by decide) (4*k+2) (by omega)
+  obtain ⟨n,hn,pn,g⟩ := dx.growth (h*d+4*k+(h*d+4*k)+2) N
+  obtain ⟨m,pm,pay,D,A,B,t,u,v⟩ := f n hn
+  rw [one_mul.real,exp_nat_mul,exp_log 2 (by decide)] at pay
+  have cap := (dq.cast m n).mpr pay
+  rw [db.len_repeat] at v
+  have a := ordinary.price d (4*k) k w h n m pd (by omega) pk pn D A B t v
+  have b := mul_le_mul_left.nat ((h*d+4*k+(h*d+4*k)+2)*n) _ _ (mul_le_mul_right.nat (k^n) _ _ cap)
+  have c := dx.large k _ n pk g
+  omega
+
++ ordinary.free (d : ℕ) (pd : 0 < d) :
+    sc.unbounded_diagonals db.old (sc.tie db.old (db.oldBelow d) db.old.one db.wire)
+  intro k pk; refine ⟨4*k,by omega,?_⟩
+  intro bad; obtain ⟨w,p⟩ := bad; have h := db.order_old d
+  rw [sc.rounds_eq db.old _ h] at p
+  have a := sc.expand db.old _ h (seg.power db.old db.wire w) (k-1)
+  have e : k-1+1 = k := by omega
+  rw [e] at a
+  have u := h.trans _ _ _ (h.laws.unit (sc.num db.old (4*k))).2 (h.laws.times db.old.one (sc.num db.old (4*k)))
+  have v : db.oldBelow d (sc.num db.old (4*k)) (db.old.mul (sc.num db.old (4*k)) (seg.power db.old db.old.one w))
+    exact h.trans _ _ _ u (sc.mul_left db.old _ h (sc.num db.old (4*k)) db.old.one (seg.power db.old db.old.one w) (h.laws.bottom _))
+  have x := sc.chain db.old _ h _ _ _ _ v p a.1
+  exact ordinary.four d k w pd pk (dm.align d _ _ _ _ (dx.rep (4*k) (by omega)) (dw.rep k w pk) x)
+
++ db.ordinary_valuation (d : ℕ) (pd : 0 < d) :
+    ∃ V, sc.Val db.old (db.oldBelow d) V ∧ V db.wire = 1
+  obtain ⟨V,v,e⟩ := (sc.tight_iff db.old _ (db.order_old d) (db.bounded_old d)
+    db.old.one db.wire (db.unit_wire d)).mpr (ordinary.free d pd)
+  exact ⟨V,v,by rw [←e,v.one]⟩
+
++ db.min_wire (d : ℕ) (pd : 0 < d) (s : ℝ) (hs : 0 < s) :
+    ∃ H, spectral.Point (db.Odata d s) H ∧ H db.wire = 0
+  obtain ⟨V,v,e⟩ := db.ordinary_valuation d pd
+  refine ⟨fun X => s*log (V X),sc.point db.old _ s hs V v,?_⟩
+  rw [e,log_one,mul_zero.real]

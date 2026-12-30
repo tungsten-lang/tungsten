@@ -1,6 +1,6 @@
 -- Direct sum, triangle powers, and five-site decisions on both sides of equality.
-import dyadic_graph_sum_solver
-import dyadic_sum_extensions
+import dyadic.graph_sum_solver
+import dyadic.sum_extensions
 
 -> tsum.goal (m t i j : ℕ) : ℕ := if j < 3 then m else if i = 3 then t else 0
 -> tsum.arms (x y i j : ℕ) : ℕ := if i < 3 ∧ 3 ≤ j then (if j = 4 then x else y) else 0

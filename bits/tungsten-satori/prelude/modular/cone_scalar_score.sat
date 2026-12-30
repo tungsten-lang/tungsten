@@ -1,0 +1,44 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Project by maximizing the linear term minus the squared
+-- norm. The midpoint bound controls any two approximate
+-- maximizers without constructing an ambient metric space.
+import modular.cone_scalar_limits
+
+-> lz.score (K : ResidueCone α) (f : α → ℝ) (x : α) : ℝ :=
+  2*f x-(K.len x)^2
+
++ lz.mid (K : ResidueCone α) (k : tx.space K) (B : ℝ) (f : α → ℝ) (u : lz.functional K B f)
+    (x y : α) : (K.dist x y)^2+2*lz.score K f x+2*lz.score K f y≤4*lz.score K f (kz.mid K x y)
+  unfold lz.score kz.mid
+  rw [k.1.1.2.2.1,u.2.2.2.1 (1/2) (by linarith),rc.norm_scaled K k.1.1 k.1.2.1 _ _ (by linarith),k.1.2.1.2.1]
+  linarith [u.2.2.2.2 x y]
+
++ lz.maximizers (K : ResidueCone α) (k : tx.space K) (B : ℝ) (f : α → ℝ)
+    (u : lz.functional K B f) (o : α) :
+    ∃ b s, (∀ x, lz.score K f x≤b) ∧ (∀ i : ℕ, b≤lz.score K f (s i)+hz.step i) ∧ kz.cauchy K s
+  have cap : ∀ x, lz.score K f x≤B^2
+    intro x;unfold lz.score;linarith [u.2.1 x,sq_nonneg.real (B-K.len x)]
+  obtain ⟨b,t⟩ := is_sup.range_exists (lz.score K f) o _ cap
+  have v : ∀ x, lz.score K f x≤b := is_sup.range_ge _ _ t
+  have a : ∀ i, ∃ y, b≤lz.score K f y+hz.step i
+    intro i
+    obtain ⟨z,h,l⟩ := is_sup.exists_gt _ _ (b-hz.step i) t (by linarith [hz.positive i])
+    obtain ⟨x,e⟩ := h
+    exact ⟨x,by linarith⟩
+  set s := fun i => choice (fun y => b≤lz.score K f y+hz.step i) with e
+  have h : ∀ i, b≤lz.score K f (s i)+hz.step i
+    intro i;rw [e];exact choice.spec _ (a i)
+  refine ⟨b,s,v,h,?_⟩
+  intro d p
+  obtain ⟨n,q⟩ := hz.small (d/4) (by linarith)
+  refine ⟨n,?_⟩;intro i j l r
+  linarith [h i,h j,q i l,q j r,lz.mid K k B f u (s i) (s j),v (kz.mid K (s i) (s j))]
+
++ lz.move (K : ResidueCone α) (k : tx.space K) (B : ℝ) (f : α → ℝ)
+    (u : lz.functional K B f) (x y : α) :
+    lz.score K f x≤lz.score K f y+2*(B+K.len y)*K.dist x y
+  have l := tx.move K k y y x
+  rw [rc.diag K k.1.1 k.1.2.1,k.1.1.1 y x] at l
+  have s : (K.dist y x)^2=(K.dist x y)^2 := by rw [k.1.1.2.2.1,k.1.1.2.2.1,k.1.1.1 y x];ring
+  rw [tx.root _ _ (k.2.2 y x) (k.2.2 x y) s] at l
+  unfold lz.score;linarith [u.2.2.1 x y,k.1.1.2.2.1 x y,sq_nonneg.real (K.dist x y)]

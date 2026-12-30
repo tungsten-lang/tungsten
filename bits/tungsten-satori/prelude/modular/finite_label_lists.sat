@@ -1,0 +1,35 @@
+-- Keep just the positive summands in a fibre. Selecting after
+-- flattening preserves the three original coordinates.
+import modular.finite_list_flatten
+
++ fin_filter.positive (n : ℕ) (w : ℕ → ℝ) (B : ℝ)
+    (each : ∀ m, ∀ f : ℕ → ℕ, (∀ i<m, f i<n ∧ 0<w (f i)) →
+      (∀ i<m, ∀ j<m, f i=f j → i=j) → (∑ i<m, w (f i))≤B) :
+    (∑ i<n, w i)≤B
+  have a := fin_filter.sum_part (fun i => 0<w i) n w B each
+  apply le_trans.real _ _ _ _ a
+  apply sum_le.real; intro i hi; by_cases p : 0<w i
+  · rw [if_pos p]; linarith
+  rw [if_neg p]; linarith
+
++ fin_filter.labelled (M c : ℕ) (n : ℕ → ℕ → ℕ) (Q : ℕ → Prop)
+    (w : ℕ → ℕ → ℕ → ℝ) (B : ℝ)
+    (each : ∀ m, ∀ s j a : ℕ → ℕ,
+      (∀ i<m, s i<M ∧ Q (s i) ∧ j i<c ∧ a i<n (s i) (j i) ∧ 0<w (s i) (j i) (a i)) →
+      (∀ i<m, ∀ t<m, s i=s t → j i=j t → a i=a t → i=t) →
+      (∑ i<m, w (s i) (j i) (a i))≤B) :
+    (∑ s<M, if Q s then (∑ j<c, ∑ a<n s j, w s j a) else 0)≤B
+  apply fin_filter.sum_part Q M (fun s => ∑ j<c, ∑ a<n s j, w s j a) B
+  intro l f hf inj
+  obtain ⟨r,g,j,hg,ig,eg⟩ := fin_filter.flatten (fun _ => c) l
+  obtain ⟨u,k,a,hk,ik,ek⟩ := fin_filter.flatten (fun i => n (f (g i)) (j i)) r
+  rw [←eg (fun s v => ∑ b<n (f s) v, w (f s) v b),←ek (fun i b => w (f (g i)) (j i) b)]
+  apply fin_filter.positive u (fun i => w (f (g (k i))) (j (k i)) (a i)) B
+  intro m t ht it
+  have sub : ∀ i<m, t i<u := by intro i hi; exact (ht i hi).1
+  have p : ∀ i<m, k (t i)<r := by intro i hi; exact (hk _ (sub i hi)).1
+  have q : ∀ i<m, g (k (t i))<l := by intro i hi; exact (hg _ (p i hi)).1
+  apply each m (fun i => f (g (k (t i)))) (fun i => j (k (t i))) (fun i => a (t i))
+  · intro i hi; exact ⟨(hf _ (q i hi)).1,(hf _ (q i hi)).2,(hg _ (p i hi)).2,(hk _ (sub i hi)).2,(ht i hi).2⟩
+  intro i hi b hb x y z
+  exact it i hi b hb (ik _ (sub i hi) _ (sub b hb) (ig _ (p i hi) _ (p b hb) (inj _ (q i hi) _ (q b hb) x) y) z)

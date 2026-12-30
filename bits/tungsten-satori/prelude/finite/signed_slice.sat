@@ -1,0 +1,38 @@
+-- Spend one of the equations defining the range on a known
+-- normal. The other c equations now work inside its hyperplane.
+import finite.signed_involution
+import finite.common_image
+
++ fvc.slice (d c : ℕ) (F : α → ℕ → ℝ) (r : fcm.range d (c+1) F)
+    (w : ℕ → ℝ) (e : finite_l2.dot d w w = 1) (p : fpl.normal d F w) :
+    ∃ V, ∀ z, finite_l2.dot d w z = 0 → fbi.orth d c V z → fpl.inside d F z
+  obtain ⟨U,h⟩ := r
+  have q : ∃ i < c+1, finite_l2.dot d (U i) w ≠ 0
+    by_contra bad
+    obtain ⟨x,t⟩ := h w (by intro i hi; by_contra m; exact bad ⟨i,hi,m⟩)
+    have l := t w; rw [p x,e] at l; linarith
+  obtain ⟨i,hi,a⟩ := q
+  let b := fun j => finite_l2.dot d (U j) w/finite_l2.dot d (U i) w
+  let V := fun j l => U j l-b j*U i l
+  refine ⟨fun j => V (rank.omit c i j),?_⟩
+  intro z g t
+  let s := finite_l2.dot d (U i) z/finite_l2.dot d (U i) w
+  let y := fun l => z l-s*w l
+  have m : fbi.orth d (c+1) U y
+    intro j hj
+    have j0 : finite_l2.dot d (V j) z = 0
+      by_cases l : j = i
+      · rw [l,V_def,fp.subtract,b_def]; field_simp
+      by_cases u : j = c
+      · have v := t i (by omega); rw [rank.omit,if_pos (by rfl),←u] at v; exact v
+      have v := t j (by omega); rw [rank.omit,if_neg l] at v; exact v
+    rw [V_def,fp.subtract,b_def] at j0
+    rw [finite_l2.dot_comm,y_def,fp.subtract,finite_l2.dot_comm d z,finite_l2.dot_comm d w,s_def]
+    have z0 : finite_l2.dot d (U j) z = b j*finite_l2.dot d (U i) z := by rw [b_def]; linarith
+    rw [z0,b_def]; field_simp
+  obtain ⟨x,u⟩ := h y m
+  have v := u w
+  rw [p x,finite_l2.dot_comm,y_def,fp.subtract,e,finite_l2.dot_comm,g] at v
+  have s0 : s = 0 := by linarith
+  refine ⟨x,?_⟩; intro l
+  rw [←u,finite_l2.dot_comm d l y,y_def,fp.subtract,s0,finite_l2.dot_comm]; ring

@@ -1,0 +1,25 @@
+-- Count strictly earlier jointly attainable pairs at the supplied
+-- algebraic solution. The count is independent of positive scale.
+import lex_position_check
+import dyadic.pair_ordinal
+
+-> qp.position (d : ℕ) (f : qp.Rule) (c : tf.Point) (n m : ℕ) : lp.Position :=
+  lp.position (qp.verify d f) c (qp.prefix d f n m)
+
++ qp.position_sound (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) :
+    lx.sound (tf.verify qp.square (qp.constrained d f)) (qp.attained d s f)
+  intro c v
+  obtain ⟨z,w,p⟩ := lx.verify_sound qp.square (qp.constrained d f) c v
+  exact ⟨z,w,(qp.attained_at d s hs f z).mp p⟩
+
++ qp.position_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) (c : tf.Point) (n m : ℕ)
+    (b : fc.Answer) (t : fc.done b) :
+    qp.position d f c n m = lp_valid b ↔ lx.done (qp.prefix d f n m) ∧ qp.verify d f c ∧
+      ∃ z, lx.names c z ∧ qp.attained d s f z ∧ fc.correct (lx.before (qp.attained d s f) z) b
+  unfold qp.position; unfold qp.verify
+  exact lp.position_iff _ _ _ (qp.prefix_ok d s hs f) (qp.position_sound d s hs f) n m c b t
+
++ qp.roundtrip (d : ℕ) (f : qp.Rule) (i n m : ℕ) (c : tf.Point)
+    (h : qp.ordinal d f i n m = lx_hit c) : qp.position d f c n m = lp_valid (fc_exact (i : ℝ))
+  unfold qp.ordinal at h; unfold qp.position; unfold qp.verify
+  exact lp.roundtrip _ _ _ (qp.prefix_ok d 1 (by decide) f) (qp.position_sound d 1 (by decide) f) n m i c h

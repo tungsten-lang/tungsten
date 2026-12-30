@@ -1,4 +1,4 @@
-import graph47_fourteen_rows
+import graph47.fourteen_rows
 
 + pxt.early (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ)
     (h : srg.regular 165 36 3 9 F) (u : g47.family 946 F B C) : g47.completable 946 F B C

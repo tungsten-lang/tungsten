@@ -1,0 +1,21 @@
+-- Satori adaptation via abc-lean. See NOTICE.
+import modular.taylor_sparse_coefficients
+
++ ab.expand (A : AffineLine σ) (a : ez.algebra A) (p k : ℕ) (field : hz.field A p)
+    (u v : σ) : ab.jets A (p^k) u v
+  have hp : 2≤p := field.1.1
+  have h := pow_pos.nat p k (by omega)
+  set x := ab.bin A (p^k) u v with ex
+  have z : x 0=u := by rw [ex];rfl
+  have l : x (p^k)=v := by rw [ex];unfold ab.bin;rw [if_neg (by omega)]
+  have empty : ∀ j, 0<j → j<p^k → x j=A.J.zero
+    intro j lo hi;rw [ex];unfold ab.bin;rw [if_neg (by omega),if_neg (by omega)]
+  intro s;rw [←ex]
+  refine ⟨?_,?_,?_⟩
+  · have n : p^k+1-0=p^k+1 := by omega
+    unfold ez.jet;rw [n,bz.next,ab.prefix A a s (p^k) x 0 empty (p^k) h (by omega),z]
+    unfold zx.term;rw [zero_add.nat,choose_self,zx.unit A.J a.1,l]
+  · have n : p^k+1-p^k=0+1 := by omega
+    unfold ez.jet;rw [n,bz.first A.J a.1,l]
+  intro i lo hi
+  rw [ab.fresh A a p k field s x i lo hi (by intro j t r;exact empty j (by omega) r),empty i lo hi]

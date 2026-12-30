@@ -1,0 +1,8 @@
+import modular.finite_family_tests
+
+#axioms cfs.eventually.exists
+#axioms cfs.eventually.both
+#axioms cfs.eventually.all
+#axioms cfs.eventually.test
+#axioms cfs.eventually.table
+#axioms cfam_sum.sample_table

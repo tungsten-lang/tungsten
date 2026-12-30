@@ -1,0 +1,8 @@
+Tungsten
+[Parsed_ssim_3 @ 0x765cc1ec40] SSIM Y:0.988154 (19.264108) U:0.997429 (25.898302) V:0.997004 (25.234071) All:0.991174 (20.542553)
+[out#0/null @ 0x765cc1c840] video:2KiB audio:0KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown
+frame=    6 fps=0.0 q=-0.0 Lsize=N/A time=00:00:00.08 bitrate=N/A speed=0.254x elapsed=0:00:00.32
+FFmpeg
+[Parsed_ssim_3 @ 0x7570c1eac0] SSIM Y:0.989318 (19.713658) U:0.998502 (28.244249) V:0.998367 (27.869697) All:0.992357 (21.167401)
+[out#0/null @ 0x7570c1c540] video:2KiB audio:0KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown
+frame=    6 fps=0.0 q=-0.0 Lsize=N/A time=00:00:00.08 bitrate=N/A speed=0.175x elapsed=0:00:00.47

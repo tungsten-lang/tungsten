@@ -1,0 +1,9 @@
+build,driver,batches,max_rss_bytes,checksum
+oddwidths,inc-cinder,128,2801664,64000192
+byteshift,inc-cinder,128,2719744,64000192
+oddwidths,inc-cinder,50000,48447488,25000075000
+byteshift,inc-cinder,50000,2736128,25000075000
+oddwidths,inc-clang,128,2785280,64000192
+byteshift,inc-clang,128,2621440,64000192
+oddwidths,inc-clang,50000,48332800,25000075000
+byteshift,inc-clang,50000,2621440,25000075000

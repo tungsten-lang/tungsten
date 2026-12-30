@@ -1,0 +1,3 @@
+import modular.graded_term_column_count
+
+#axioms cuwa.column_count.sum

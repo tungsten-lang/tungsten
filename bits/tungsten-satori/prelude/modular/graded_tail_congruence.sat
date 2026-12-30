@@ -1,0 +1,36 @@
+-- A multiplier gD² pays one factor D on either side of the
+-- skew matrix. No assumptions are required on the other columns.
+import modular.graded_tail_denominator
+import modular.cm_string_update
+import modular.cm_lattice_charts
+
++ cuwa.multiple.sandwich (E : ℂ → Prop) (p g D : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (x y z : ℂ) (a : w (complex.mul (ccm_box.den D) x)≤1)
+    (b : w (complex.mul (ccm_box.den D) z)≤1) (h : cuwa.multiple E (g*D^2) y) :
+    w (complex.mul (complex.mul x y) z)≤w (ccm_box.den g)
+  obtain ⟨t,u,e⟩ := h
+  have eq : complex.mul (complex.mul x y) z=complex.mul (ccm_box.den g)
+      (complex.mul (complex.mul (ccm_box.den D) x) (complex.mul (complex.mul (ccm_box.den D) z) t))
+    rw [e,pow_two.nat,ccl.den_mul g,ccl.den_mul D];ring
+  rw [eq,cpadic_place.mul p w pw]
+  have c := nfres.mul_le_one p w pw _ _ a (nfres.mul_le_one p w pw _ _ b (u.2 p w pw))
+  have r := mul_le_mul_of_nonneg_left.real _ _ _ c (cpadic_place.nonneg p w pw (ccm_box.den g))
+  rw [mul_one.real] at r;exact r
+
++ cuwa.tail_congruence (E : ℂ → Prop) (p n b g D : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (A F T : Mat n n)
+    (a : ∀ i<n, ∀ j<n, b≤j → w (complex.mul (ccm_box.den D) (A i j))≤1)
+    (t : ∀ i<n, ∀ j<n, b≤i → w (complex.mul (ccm_box.den D) (T i j))≤1)
+    (m : ∀ i<n, ∀ j<n, cuwa.multiple E (g*D^2) (F i j))
+    (off : ∀ i<n, ∀ j<n, (i<b ∨ j<b) → F i j=complex.zero) :
+    ∀ i<n, ∀ j<n, w (cmat.mul n (cmat.mul n A F) T i j)≤w (ccm_box.den g)
+  have nn := cpadic_place.nonneg p w pw (ccm_box.den g)
+  intro i hi j hj;unfold cmat.mul
+  apply cpadic_place.csum_le p w pw n _ _ nn;intro k hk
+  rw [←csum.scale_right]
+  apply cpadic_place.csum_le p w pw n _ _ nn;intro l hl
+  by_cases e : l<b ∨ k<b
+  · rw [off l hl k hk e,complex.mul_zero,complex.zero_mul,cpadic_place.zero p w pw];exact nn
+  have u : b≤l := by by_contra h;apply e;left;omega
+  have v : b≤k := by by_contra h;apply e;right;omega
+  exact cuwa.multiple.sandwich E p g D w pw _ _ _ (a i hi l hl u) (t k hk j hj v) (m l hl k hk)

@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A single chart determines the finite realization for every
+-- prime scale. This map will also compute the Gram table.
+import modular.filtration_stack_thresholds
+
+-> mz.raw (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (W : WeightedSteps τ) : α :=
+  mz.stack C (fun i => iz.view P E r (W.A i)) W.b W.n
+
+-> mz.point (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (W : WeightedSteps τ) : α := C.S W.t (mz.raw P E r C W)
+
+-> mz.realize (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (p k : ℕ) (W : WeightedSteps τ) : α :=
+  K.scale (1/jz.scale p k) (mz.point P E r C W)
+
++ mz.steps (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : iz.model P E r) (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart P r C K)
+    (p : ℕ) (a : 2≤p) : kz.steps P E r p C (mz.realize P E r C K p)
+  intro k W w u t v
+  have q := jz.positive p a k
+  have f := jz.ground P E r b W.n W.A w.1
+  have d : t/(1/jz.scale p k)=jz.scale p k*t := by field_simp <;> linarith
+  unfold mz.realize mz.point mz.raw jz.seen
+  rw [mz.scale P r C K h _ _ _ (div_pos.real 1 _ (by linarith) q),d,h.2.1.1.2.2.1]
+  rw [mz.threshold P r C K h _ W.n f W.b u W.n v,h.2.2.2.1.1]
+  constructor
+  · intro j;obtain l | e := j
+    · right;exact ⟨W.n,by linarith,f.2.2 W.n (by omega) v⟩
+    obtain z | g := e
+    · left;exact z
+    obtain ⟨i,s,m⟩ := g;right;exact ⟨i,by linarith,m⟩
+  intro j;obtain z | g := j
+  · right;left;exact z
+  obtain ⟨i,s,m⟩ := g;right;right;exact ⟨i,by linarith,m⟩

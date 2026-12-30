@@ -1,0 +1,89 @@
+-- Finite unions and finite products preserve a common threshold for eventual statements.
+import number_theory.nf_approx
+
+-> finlim.collect (P : α → Prop) : Prop :=
+    ∀ Q : α → ℕ → Prop, (∀ x, P x → ∃ r : ℕ, ∀ t, r≤t → Q x t) →
+      ∃ r : ℕ, ∀ t, r≤t → ∀ x, P x → Q x t
+
++ finlim.collect.single (a : α) : finlim.collect (fun x => x=a)
+  intro Q ev;obtain ⟨r,b⟩ := ev a (by rfl)
+  refine ⟨r,?_⟩;intro t ht x e;rw [e];exact b t ht
+
++ finlim.collect.union (P H : α → Prop) (p : finlim.collect P) (h : finlim.collect H) :
+    finlim.collect (fun x => P x ∨ H x)
+  intro Q ev
+  obtain ⟨r,a⟩ := p Q (by intro x hx;exact ev x (by left;exact hx))
+  obtain ⟨s,b⟩ := h Q (by intro x hx;exact ev x (by right;exact hx))
+  refine ⟨r+s,?_⟩;intro t ht x hx
+  cases hx with u v
+  · exact a t (by omega) x u
+  exact b t (by omega) x v
+
++ finlim.collect.index (n : ℕ) (P : ℕ → α → Prop) (p : ∀ i<n, finlim.collect (P i)) :
+    finlim.collect (fun x => ∃ i, i<n ∧ P i x)
+  intro Q ev
+  have all : ∀ i<n, ∃ r : ℕ, ∀ t, r≤t → ∀ x, P i x → Q x t
+    intro i hi;apply p i hi Q;intro x hx;exact ev x ⟨i,hi,hx⟩
+  obtain ⟨r,h⟩ := nfapx.eventually_all n (fun i t => ∀ x, P i x → Q x t) all
+  refine ⟨r,?_⟩;intro t ht x hx;obtain ⟨i,hi,a⟩ := hx
+  exact h t ht i hi x a
++ finlim.collect.product (P : ℕ → α → Prop) (f : ℕ) :
+    (∀ i<f, finlim.collect (P i)) → ∀ Q : (ℕ → α) → ℕ → Prop,
+    (∀ X Y, (∀ i<f, X i=Y i) → ∀ t, Q X t → Q Y t) →
+    (∀ X, (∀ i<f, P i (X i)) → ∃ r : ℕ, ∀ t, r≤t → Q X t) →
+    ∃ r : ℕ, ∀ t, r≤t → ∀ X, (∀ i<f, P i (X i)) → Q X t
+  induction f with p Q dep ev k ih p Q dep ev
+  · by_cases ex : ∃ X : ℕ → α, ∀ i<0, P i (X i)
+    · obtain ⟨X,hx⟩ := ex;obtain ⟨r,good⟩ := ev X hx
+      refine ⟨r,?_⟩;intro t ht Y hy
+      exact dep X Y (by intro i hi;omega) t (good t ht)
+    refine ⟨0,?_⟩;intro t ht Y hy;exfalso;exact ex ⟨Y,hy⟩
+  rw [succ_eq_add_one.nat] at p dep ev ⊢
+  set insert := fun (a : α) (X : ℕ → α) (i : ℕ) => if i=k then a else X i with ins
+  have earlier : ∀ a X, ∀ i<k, insert a X i=X i
+    intro a X i hi;rw [ins,if_neg (by omega)]
+  have last : ∀ a X, insert a X k=a
+    intro a X;rw [ins,if_pos (by rfl)]
+  have all : ∀ a, P k a → ∃ r : ℕ, ∀ t, r≤t → ∀ X, (∀ i<k, P i (X i)) → Q (insert a X) t
+    intro a ha
+    apply ih (by intro i hi;exact p i (by omega)) (fun X t => Q (insert a X) t)
+    · intro X Y e t h
+      have ee : ∀ i<k+1, insert a X i=insert a Y i
+        intro i hi;by_cases eq : i=k
+        · rw [eq,last,last]
+        have lt : i<k := by omega
+        rw [earlier a X i lt,earlier a Y i lt,e i lt]
+      exact dep (insert a X) (insert a Y) ee t h
+    intro X hx;apply ev;intro i hi;by_cases eq : i=k
+    · rw [eq,last];exact ha
+    have lt : i<k := by omega
+    rw [earlier a X i lt];exact hx i lt
+  obtain ⟨r,h⟩ := p k (by omega) (fun a t => ∀ X, (∀ i<k, P i (X i)) → Q (insert a X) t) all
+  refine ⟨r,?_⟩;intro t ht X hx
+  have good := h t ht (X k) (hx k (by omega)) X (by intro i hi;exact hx i (by omega))
+  have ee : ∀ i<k+1, insert (X k) X i=X i
+    intro i hi;by_cases eq : i=k
+    · rw [eq,last]
+    exact earlier (X k) X i (by omega)
+  exact dep (insert (X k) X) X ee t good
++ finlim.collect.sub (P H : α → Prop) (h : finlim.collect H)
+    (sub : ∀ x, P x → H x) : finlim.collect P
+  intro Q ev
+  have all : ∀ x, H x → ∃ r : ℕ, ∀ t, r≤t → (P x → Q x t)
+    intro x hx;by_cases a : P x
+    · obtain ⟨s,e⟩ := ev x a;exact ⟨s,by intro t ht h;exact e t ht⟩
+    refine ⟨0,?_⟩;intro t ht b;exfalso;exact a b
+  obtain ⟨r,b⟩ := h (fun x t => P x → Q x t) all
+  exact ⟨r,by intro t ht x hx;exact b t ht x (sub x hx) hx⟩
+
++ finlim.collect.image_product (P : ℕ → α → Prop) (f : ℕ)
+    (p : ∀ i<f, finlim.collect (P i)) (g : (ℕ → α) → β)
+    (dep : ∀ X Y, (∀ i<f, X i=Y i) → g X=g Y) :
+    finlim.collect (fun y => ∃ X, (∀ i<f, P i (X i)) ∧ y=g X)
+  intro Q ev
+  have all : ∀ X, (∀ i<f, P i (X i)) → ∃ r : ℕ, ∀ t, r≤t → Q (g X) t
+    intro X h;exact ev (g X) ⟨X,h,by rfl⟩
+  have well : ∀ X Y, (∀ i<f, X i=Y i) → ∀ t, Q (g X) t → Q (g Y) t
+    intro X Y e t;rw [dep X Y e];intro a;exact a
+  obtain ⟨r,h⟩ := finlim.collect.product P f p (fun X t => Q (g X) t) well all
+  refine ⟨r,?_⟩;intro t ht y hy;obtain ⟨X,b,e⟩ := hy;rw [e];exact h t ht X b

@@ -1,4 +1,4 @@
-import finite_contraction_energy
+import finite.contraction_energy
 
 -> xtt.U (i j : ℕ) : ℝ := if i = 0 then 2*fp.unit i j else 3*fp.unit i j
 

@@ -1,4 +1,4 @@
-import graph47_read_row
+import graph47.read_row
 
 + tjq.color (v : ℕ → ℝ) (t : finite_l2.dot 47 g47.probe v = -1)
     (h : ∀ i < 3, (finite_l2.dot 47 (g47.top i) v)^2 = 1) :

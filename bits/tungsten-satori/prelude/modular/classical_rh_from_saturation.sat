@@ -1,0 +1,68 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Conditional classical implication. The hypotheses displayed
+-- here still require arithmetic and geometric constructions.
+import modular.scalar_saturated_filter
+import modular.scalar_box_rate_from_stages
+import modular.integer_box_taylor_family
+import modular.gaussian_residue_reading
+import modular.classical_rh_from_profiles
+
+-> dz.laws (Λ : JetAtlas ρ σ τ η) (W : ℕ → ℕ → (ℕ → ℝ → ℝ) → ι → ScalarStage κ μ ν ξ ζ) (E : ι → DigitProbe κ μ ν) (S : ι → TaylorStage κ μ ν ξ ζ) (D : GaussianDigits α) (X : DigitRealization α) (Z : IntegerDigits α) (U : ℝ)
+    (K : ℕ → ResidueCone β) (A : ℕ → α → β) (O : ℕ → β → Prop)
+    (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ)
+    (B : ResidueCone δ) (P : ParabolicBundle α δ) (R : ℕ → ResidueCone ε)
+    (Y : ℕ → ParabolicBundle β ε) (F : ℕ → ε → ℕ → β) : Prop :=
+  ix.model D Z ∧ ix.labels D Z ∧ ix.scale D H J ∧ fm.basic D X ∧ tx.space H ∧ nf.embedding D H J ∧ hn.bundle D B P ∧
+  ∀ p : ℕ, U<(p:ℝ) → 100≤p → prime p →
+    bp.four D p ∧ rc.local D p (K p) (A p) ∧ nf.space (K p) ∧ ix.dual Z (K p) (A p) (O p) ∧
+    ix.lifts D Z p (K p) (A p) (O p) H J L ∧ hn.fibres (K p) (R p) (Y p) (F p) ∧
+    hn.specialization B P (R p) (Y p) (A p) p ∧ dz.model Λ H L p (W p) ∧ ux.samples E S D Z p (A p) (O p) H J L B P ∧
+    ∀ g : ℕ, 0<g → ∀ a : ℝ, 0<a → rd.limits D X H J L p g a ∧
+      fm.local D p g a (fm.pair X p g a) (fm.P X p g a) (rc.pull (K p) (A p))
+
++ dz.arithmetic (Λ : JetAtlas ρ σ τ η) (W : ℕ → ℕ → (ℕ → ℝ → ℝ) → ι → ScalarStage κ μ ν ξ ζ) (E : ι → DigitProbe κ μ ν) (S : ι → TaylorStage κ μ ν ξ ζ) (D : GaussianDigits α) (X : DigitRealization α) (Z : IntegerDigits α) (U : ℝ)
+    (K : ℕ → ResidueCone β) (A : ℕ → α → β) (O : ℕ → β → Prop)
+    (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ)
+    (B : ResidueCone δ) (P : ParabolicBundle α δ) (R : ℕ → ResidueCone ε)
+    (Y : ℕ → ParabolicBundle β ε) (F : ℕ → ε → ℕ → β)
+    (v : D.space.valid) (m : bp.radial D) (c : bp.cone D) (sep : lm.separated D)
+    (laws : dz.laws Λ W E S D X Z U K A O H J L B P R Y F) : gi.information D ∧ fm.laws D X U K A H J
+  obtain ⟨model,label,scale,base,hs,j,bundle,primes⟩ := laws
+  have h := hs.1
+  have info := ix.information D Z H J m model label h j scale
+  have coord : ix.gauss D Z := by intro V M g pm pg flat;exact label V g M pg pm flat.1
+  refine ⟨info,base,h,j,?_⟩;intro p top big pr
+  obtain ⟨f,red,k,dual,lift,fib,spec,box,probes,all⟩ := primes p top big pr
+  have frame_data := dz.profiles Λ H L p (W p) (by omega) box
+  have strips := wx.periods H L p (W p) (by omega) frame_data
+  have rate := vx.rate H L p (W p) (by omega) hs strips
+  have stages := ux.family E S D Z p (A p) (O p) H J L B P (by omega) hs rate probes
+  have samples := tx.samples_to_filtrations S D Z p (A p) (O p) H J L B P (by omega) m hs j stages
+  have frame : ix.frame D Z p (K p) (A p) (O p) := ⟨⟨v,m,c,info,f⟩,sep,red,k,model,dual⟩
+  have scalar := ix.scalar D Z p (K p) (A p) (O p) H J L model lift
+  have assembly := ix.assemble D Z p (K p) (A p) (O p) frame coord
+  have geometry := hn.pencils D Z p (K p) (A p) (O p) H J L B P (R p) (Y p) (F p) big frame h j scale lift bundle fib spec samples
+  have pl := ix.family D Z p (K p) (A p) (O p) H J L (by omega) frame j lift geometry
+  have fr : rd.frame D Z p (K p) (A p) H J L := ⟨by omega,frame.1,red,k,h,j,scalar⟩
+  have st := pl.stages D Z p (K p) (A p) (O p) H J L fr (ix.nested D Z model) pl
+  refine ⟨f,red,?_⟩;intro g pg a pa
+  obtain ⟨l,local⟩ := all g pg a pa
+  exact ⟨rd.vector D X Z p g a (K p) (A p) (O p) H J L fr st assembly l pg pa,rd.forget D X H J L p g a l,local⟩
+
++ gi.rh_of_saturation (Λ : JetAtlas ρ σ τ η) (W : ℕ → ℕ → (ℕ → ℝ → ℝ) → ι → ScalarStage κ μ ν ξ ζ) (E : ι → DigitProbe κ μ ν) (S : ι → TaylorStage κ μ ν ξ ζ) (D : GaussianDigits α) (X : DigitRealization α) (Z : IntegerDigits α) (valid : D.space.valid)
+    (metric : bp.radial D) (cone : bp.cone D) (sep : lm.separated D)
+    (C T U : ℝ) (nc : 0≤C) (upper : cube.bound D.space (gi.points D) 5 C T)
+    (opp : gi.opposites D) (mass : gi.measures D (fm.strips X))
+    (K : ℕ → ResidueCone β) (A : ℕ → α → β) (O : ℕ → β → Prop)
+    (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ)
+    (B : ResidueCone δ) (P : ParabolicBundle α δ) (R : ℕ → ResidueCone ε)
+    (Y : ℕ → ParabolicBundle β ε) (F : ℕ → ε → ℕ → β)
+    (laws : dz.laws Λ W E S D X Z U K A O H J L B P R Y F) (pen : gi.pencil D U) :
+    SystemRiemannHypothesis classical_L
+  obtain ⟨info,q⟩ := dz.arithmetic Λ W E S D X Z U K A O H J L B P R Y F valid metric cone sep laws
+  have layers := fm.layers D X U K A H J valid metric cone sep info q
+  have stacks := sx.stacks D (fm.strips X) U K A valid metric cone info layers
+  have geo := ms.shears D (fm.strips X) U valid metric cone info stacks
+  have periods := gr.periods D (fm.strips X) U metric cone info geo
+  have local := gi.local_of_periods D (fm.strips X) U info mass periods
+  exact gi.rh_of_digits D valid metric.2.2.1 C T U nc upper opp info local pen

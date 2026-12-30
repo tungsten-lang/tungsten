@@ -1,0 +1,54 @@
+import modular.circle_weight_cut
+
++ ktype.sub (a b c : ℕ) (v : a≤c) : a-b≤c
+  omega
+
++ ktype.coeff.poly (n : ℕ) (l h t : ℤ) (w : ℕ → ℤ) (A B : Mat n n)
+    (le : l≤t) (th : t≤h) (range : ∀ i<n, l≤w i ∧ w i≤h) :
+    ktype.poly ((n+n)*ktype.gap h l) (ktype.coeff n h t w A B) (ktype.coeff n h t w A B complex.zero)
+  have u := int_of_nat_of_int (h-l) (by omega)
+  have v := int_of_nat_of_int (h-t) (by omega)
+  have q : ktype.gap h t≤ktype.gap h l := by unfold ktype.gap;omega
+  unfold ktype.coeff;apply ktype.poly.det
+  intro i hi j hj
+  unfold ktype.box ktype.border chsp.blk
+  by_cases r : i<n
+  · by_cases s : j<n
+    · simp only [if_pos r,if_pos s]
+      unfold cmat.diag
+      by_cases a : i=j
+      · simp only [if_pos a];apply ktype.poly.pow;exact ktype.sub (ktype.gap h t) (ktype.exponent h w i) (ktype.gap h l) q
+      simp only [if_neg a];exact ktype.poly.const _ _
+    simp only [if_pos r,if_neg s];exact ktype.poly.const _ _
+  by_cases s : j<n
+  · simp only [if_neg r,if_pos s];unfold ktype.rows
+    by_cases a : t≤w (i-n)
+    · simp only [if_pos a]
+      obtain ⟨lb,ub⟩ := range j s
+      have b := int_of_nat_of_int (h-w j) (by omega)
+      have up : ktype.exponent h w j≤ktype.gap h l := by unfold ktype.exponent ktype.gap;omega
+      have low : ktype.exponent h w j-ktype.gap h t≤ktype.gap h l := ktype.sub _ (ktype.gap h t) _ up
+      have e := ktype.poly.mul 0 (ktype.gap h l) _ _ _ _ (ktype.poly.const 0 (A (i-n) j)) (ktype.poly.pow _ _ low)
+      rw [zero_add.nat] at e;exact e
+    simp only [if_neg a];exact ktype.poly.const _ _
+  simp only [if_neg r,if_neg s];exact ktype.poly.const _ _
+
+-> ktype.slice (P : ℕ → Prop) (A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+    if P j then A i j else complex.zero
+
++ ktype.coeff.zero_slice (n : ℕ) (h t : ℤ) (w : ℕ → ℤ) (A B : Mat n n)
+    (le : t≤h) (high : ∀ i<n, w i≤h) :
+    ktype.coeff n h t w A B complex.zero=
+      ktype.coeff n h t w (ktype.slice (fun i => t≤w i) A) B complex.zero
+  unfold ktype.coeff;apply cmat.det_congr;intro i hi j hj
+  unfold ktype.box ktype.border chsp.blk
+  by_cases r : i<n
+  · rw [if_pos r,if_pos r]
+  rw [if_neg r,if_neg r];by_cases s : j<n
+  · rw [if_pos s,if_pos s];unfold ktype.rows ktype.slice
+    by_cases b : t≤w j
+    · rw [if_pos b]
+    have z := (ktype.cut h t w j le (high j s)).2 b
+    have a : ktype.exponent h w j-ktype.gap h t=ktype.exponent h w j-ktype.gap h t-1+1 := by omega
+    rw [a,cpow_nat.zero_succ,complex.mul_zero,complex.mul_zero]
+  rw [if_neg s,if_neg s]

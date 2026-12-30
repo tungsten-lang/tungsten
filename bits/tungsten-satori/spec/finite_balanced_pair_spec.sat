@@ -1,4 +1,4 @@
-import finite_balanced_pair
+import finite.balanced_pair
 
 + jnx.diagonal : fjn.trace 2 2 fp.unit fp.unit fp.unit = 2
   decide

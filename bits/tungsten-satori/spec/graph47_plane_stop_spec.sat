@@ -1,4 +1,4 @@
-import graph47_plane_stop
+import graph47.plane_stop
 
 + pxt.steps : 946-912 = 34 ∧ 949-946 = 3
   decide

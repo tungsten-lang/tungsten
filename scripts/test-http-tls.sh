@@ -20,12 +20,11 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+# The openssl command of the OpenSSL the TLS=1 build below links
+# (bin/commands/toolchain.sh openssl: the compiler's lookup, in shell).
 OPENSSL_BIN="${OPENSSL_BIN:-}"
-if [[ -z "$OPENSSL_BIN" ]] && command -v brew >/dev/null 2>&1; then
-  prefix="$(brew --prefix openssl@3 2>/dev/null || true)"
-  if [[ -x "$prefix/bin/openssl" ]]; then
-    OPENSSL_BIN="$prefix/bin/openssl"
-  fi
+if [[ -z "$OPENSSL_BIN" ]]; then
+  OPENSSL_BIN="$(bash "$ROOT/bin/commands/toolchain.sh" openssl bin 2>/dev/null || true)"
 fi
 if [[ -z "$OPENSSL_BIN" ]]; then
   OPENSSL_BIN="$(command -v openssl || true)"

@@ -1,0 +1,33 @@
+-- Cancel the inverse coordinate change against its basis before
+-- taking adjoints. This identity also works for a rectangular F.
+import modular.cayley_pairing
+import algebra.frame_transport
+
++ cmat.cancel_pair (n k : ℕ) (S X F C : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n S X) cmat.id) (i j : ℕ) (hj : j<n) :
+    cmat.mul n (cmat.adj (cmat.mul k (cmat.mul n X F) C)) (cmat.adj S) i j=
+      cmat.mul k (cmat.adj C) (cmat.adj F) i j
+  rw [←cmat.adj_mul,←cmat.adj_mul]
+  unfold cmat.adj
+  rw [←cmat.mul_rect_assoc]
+  have eq : cmat.mul k (cmat.mul n S (cmat.mul n X F)) C j i=cmat.mul k F C j i
+    apply cmat.mul_congr_left; intro u hu
+    rw [←cmat.mul_assoc,cmat.mul_congr_left n _ cmat.id F j u (inv j hj),cmat.mul_id_left n F j u hj]
+  rw [eq]
+
++ cmat.orthogonal_readings (n m k : ℕ) (S X T F C H L : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n S X) cmat.id)
+    (rows : ∀ i<k, ∀ j<n, L (m+i) j=cmat.mul n (cmat.adj F) H i j)
+    (i j : ℕ) :
+    cmat.mul k (cmat.adj C) (fun r => cmat.mul n L T (m+r)) i j=
+      cmat.mul n (cmat.adj (cmat.mul k (cmat.mul n X F) C)) (cuwa.gram n H T S) i j
+  have e : cmat.mul k (cmat.adj C) (fun r => cmat.mul n L T (m+r)) i j=
+      cmat.mul k (cmat.adj C) (cmat.mul n (cmat.mul n (cmat.adj F) H) T) i j
+    apply cmat.mul_congr_right; intro u hu
+    unfold cmat.mul; apply csum.congr; intro t ht; rw [rows u hu t ht]; unfold cmat.mul; trivial
+  rw [e]; unfold cuwa.gram
+  rw [←cmat.mul_rect_assoc,←cmat.mul_assoc]
+  apply cmat.mul_congr_left; intro x hx
+  rw [←cmat.mul_rect_assoc,←cmat.mul_assoc]
+  apply cmat.mul_congr_left; intro y hy
+  exact (cmat.cancel_pair n k S X F C inv i y hy).symm

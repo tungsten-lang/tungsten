@@ -1,0 +1,40 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Project the class of the normalized finite fibres back
+-- to the original cone. An eventually constant sequence
+-- needs no separate projection hypothesis.
+import modular.affine_limit_fibre_map
+
+-> kz.fibre (P : JetGeometry σ η) (E : SectionFamily τ η) (A : FibreSystem α τ δ γ)
+    (x : δ) : α := kz.foot A.H (kz.J A.R) (kz.lift P E A x)
+
+-> kz.steps (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (C : SectionChart α σ) (D : ℕ → WeightedSteps τ → α) : Prop :=
+  ∀ k W, jz.steps P E W → (∀ i, W.b i=1) →
+    ∀ t v, C.H (D k W) t v ↔ jz.seen P E r W.A 3 (W.t+(W.n:ℝ)) (jz.scale p k) t v
+
++ kz.constant (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (A : FibreSystem α τ δ γ) (z : kz.core P E r p U A)
+    (v : kz.domain P E A.Z) (W : ℕ → WeightedSteps τ) (x : δ)
+    (w : jz.valid P E W) (a : A.Z.rep W x) (y : α)
+    (e : A.Z.F (fun k => A.D k (W k)=y)) :
+    kz.lift P E A x=kz.J A.R y
+  have t := z.2.2.2.2.2.1;have f := z.2.2.2.2.2.2.1;have l := z.2.2.2.2.2.2.2.2.2
+  obtain ⟨c,o⟩ := kz.exists P E r p U A z W x w a
+  have u := kz.identify P E r p U A z v x c ⟨W,w,a,o⟩
+  rw [u];exact kz.unique A.Z.F f.1 U.U A.H A.R l t.1 _ (fun _ => y) c _ o (kz.const _ f.1 _ _ _ l y) e
+
++ kz.project (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (A : FibreSystem α τ δ γ) (z : kz.core P E r p U A)
+    (v : kz.domain P E A.Z) (c : kz.complete U.U)
+    (C : SectionChart α σ) (h : bz.base C U.U) (t : kz.steps P E r p C A.D) :
+    jz.project P E r p A.Z C (kz.fibre P E A)
+  intro W w one x y a s
+  have f := z.2.2.2.2.2.2.1
+  have e : A.Z.F (fun k => A.D k (W k)=y)
+    apply f.1.2.1 _ _ s
+    intro k l;apply h.2.2.2.2.2.2.1;intro u i
+    have d := t k (W k) (w k) (one k) u i
+    exact ⟨fun j => (l u i).mpr (d.mp j),fun j => d.mpr ((l u i).mp j)⟩
+  have u := kz.constant P E r p U A z v W x w a y e
+  have g := kz.embed _ f.1 U.U A.H A.R z.2.2.2.2.2.2.2.2.2
+  unfold kz.fibre;rw [u];exact kz.retract U.U A.H _ z.2.2.2.1 z.2.2.2.2.2.1 g c y

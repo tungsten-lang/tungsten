@@ -1,0 +1,54 @@
+-- A cap bounds the perimeter and a premium on any one of the
+-- three prices. All coefficients are natural numbers.
+import dyadic.weighted_orbit
+
+structure dwg.Cap := (a : ℕ) (b : ℕ) (d : ℕ)
+
+-> dwg.bound (c : dwg.Cap) (S z L : ℝ) : Prop :=
+  (c.a:ℝ)*S+(c.b:ℝ)*z ≤ (c.d:ℝ)*L
+
+-> dwg.sound (c : dwg.Cap) : Prop :=
+  ∀ (d : ℕ) (s x y z : ℝ), 0 < s → db.triangle d s x y z → dwg.bound c (x+y+z) z (s*log 2)
+
++ dwg.packet (g : dwg.Grid) (a b : ℕ) (u : dwg.fits g a a (a+b)) :
+    dwg.sound (dwg.Cap.mk a b g.bits)
+  intro d s x y z hs h
+  have t := db.weighted_plane g a a (a+b) u d s x y z hs h
+  rw [cast_add.real] at t
+  change (a:ℝ)*(x+y+z)+(b:ℝ)*z ≤ (g.bits:ℝ)*(s*log 2)
+  linarith
+
++ dwg.shrink (a b c k : ℕ) (p : 0 < k) (u : dwg.sound (dwg.Cap.mk (k*a) (k*b) (k*c))) :
+    dwg.sound (dwg.Cap.mk a b c)
+  intro d s x y z hs h; have l := u d s x y z hs h
+  change ((k*a:ℕ):ℝ)*(x+y+z)+((k*b:ℕ):ℝ)*z ≤ ((k*c:ℕ):ℝ)*(s*log 2) at l
+  simp only [cast_mul.real] at l
+  change (a:ℝ)*(x+y+z)+(b:ℝ)*z ≤ (c:ℝ)*(s*log 2)
+  by_contra bad
+  have t : (c:ℝ)*(s*log 2) < (a:ℝ)*(x+y+z)+(b:ℝ)*z := by linarith
+  linarith [mul_lt_mul_of_pos_left.real _ _ _ t ((cast_pos.real k).mpr p)]
+
++ dwg.symmetric (a c : ℕ) (b : dal.batch a c) : dwg.sound (dwg.Cap.mk a 0 c)
+  intro d s x y z hs h
+  change (a:ℝ)*(x+y+z)+((0:ℕ):ℝ)*z ≤ (c:ℝ)*(s*log 2)
+  rw [cast_zero.real]; linarith [db.triangle_rate_cap_at a c b d s x y z h]
+
++ db.triangle_224 : dwg.sound (dwg.Cap.mk 65 65 224)
+  apply dwg.shrink 65 65 224 6 (by decide)
+  exact dwg.packet (dwg.Grid.mk 5 5 25 151 168 1344) 390 390 (by decide)
+
++ db.triangle_119 (d : ℕ) :
+    db.newBelow d (dnet.tensor (dnet.Word.mk 1 2 2 4)) (dnet.tensor (dnet.unit 119))
+  apply (dnet.order d _ _ (by decide) (by decide)).mpr
+  intro x y z h
+  have j := db.triangle_224 d 1 x y z (by decide) h
+  change ((65:ℕ):ℝ)*(x+y+z)+((65:ℕ):ℝ)*z ≤ ((224:ℕ):ℝ)*(1*log 2) at j
+  have a : ((65:ℕ):ℝ) = 65 := by decide
+  have b : ((224:ℕ):ℝ) = 224 := by decide
+  have l := (logw.compare 2 119 448 65 (by decide) (by decide)).mp (by decide)
+  have t : ((448:ℕ):ℝ) = 448 := by decide
+  have u : ((2:ℕ):ℝ) = 2 := by decide
+  rw [a,b] at j; rw [a,t,u] at l
+  change log ((1:ℕ):ℝ)-log ((119:ℕ):ℝ) ≤ (((0:ℕ):ℝ)-((2:ℕ):ℝ))*x+(((0:ℕ):ℝ)-((2:ℕ):ℝ))*y+(((0:ℕ):ℝ)-((4:ℕ):ℝ))*z
+  have f : ((4:ℕ):ℝ) = 4 := by decide
+  simp only [cast_zero.real,cast_one.real,log_one,u,f]; linarith

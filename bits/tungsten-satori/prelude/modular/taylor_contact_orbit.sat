@@ -1,0 +1,15 @@
+-- Satori adaptation via abc-lean, 6b1a33c1a32933e35fb9584b09ac00f74f4eea16. See NOTICE and LICENSE.
+import modular.taylor_contact_prepare
+
++ ad.construct (D : ρ → FlagSite σ τ η δ) (Y : RatioSite ρ α σ) (A : TaylorStage α β γ δ ε)
+    (p u j q : ℕ) (a : ℝ) (x : ℕ → α) (hp : 0<p) (pa : 0<a)
+    (h : ad.frames D Y A.P (ad.stage D Y A p) p u j q a x)
+    (mass : (A.P.U.len A.v)^2=wx.mass p u a (j+1)+wx.mass p u a j) :
+    wx.orbit (ad.stage D Y A p) p u j q a x
+  obtain ⟨init,b,v,k,d,f⟩ := h
+  have out : ac.frames D (ad.stage D Y A p) p u j q a x
+    refine ⟨init,b,v,k,d,?_⟩;intro inter
+    obtain ⟨T,distinct,opp,grad,test,F,B,valid,l,r,H,R,L,m,form,part,tr,act,fam⟩ := f inter
+    refine ⟨T,distinct,opp,grad,test,F,B,valid,l,r,H,R,L,m,form,part,tr,act,?_⟩
+    exact ad.translate D Y A.P B T A.v A.d p u j q l r F L x (sz.generator B p u j (sz.piece u j l r)) (tz.dual B p u j m (sz.piece u j l r)) a m H R pa d tr part act form fam
+  exact ac.construct D (ad.stage D Y A p) p u j q a x hp pa out mass

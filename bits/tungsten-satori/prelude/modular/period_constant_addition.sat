@@ -1,0 +1,55 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- MoveDigits.samePairing_add_const. Replace by the canonical
+-- remainders both before and after the common increase.
+import modular.period_layer_induction
+import modular.gaussian_period_comparison
+
+-> pw.flat (r : ℕ) (s : ℝ) : ℕ → ℕ → ℝ → ℝ := pw.add r pw.blank (fun _ _ => s)
+
+-> pw.residue (D : GaussianDigits α) (p g : ℕ) (c : ℝ)
+    (F : FiniteDraw (ℕ → GaussInt) → (ℕ → ℕ → ℝ → ℝ) → α) : Prop :=
+  ∀ V W r, gi.uniform V (p^r) g → gi.congruent (p^r) g V W →
+    ∀ a, pw.under r c a → bp.same D p (F V a) (F W a)
+
+-> pw.full (D : GaussianDigits α) (p g : ℕ)
+    (F : FiniteDraw (ℕ → GaussInt) → (ℕ → ℕ → ℝ → ℝ) → α) : Prop :=
+  ∀ V W r, gi.uniform V (p^r) g → gi.uniform W (p^r) g → gi.determined (p^r) g V W →
+    ∀ s : ℝ, 0≤s → F W (pw.flat r s)=D.scale s (D.info V g (p^r))
+
+-> pw.exact (D : GaussianDigits α) (p g : ℕ)
+    (F : FiniteDraw (ℕ → GaussInt) → (ℕ → ℕ → ℝ → ℝ) → α) : Prop :=
+  ∀ W r, gi.uniform W (p^r) g → ∀ a, pw.ok r a →
+    F W (pw.add r a pw.one)=D.space.join (F W a) (F W (pw.flat r 1)) ∧
+    D.pair p (F W a) (F W (pw.flat r 1))≤D.inner (F W (pw.flat r 1)) (F W a)
+
+-> pw.side (D : GaussianDigits α) (p g : ℕ) (c : ℝ)
+    (F : FiniteDraw (ℕ → GaussInt) → (ℕ → ℕ → ℝ → ℝ) → α) : Prop :=
+  pw.residue D p g c F ∧ pw.full D p g F ∧ pw.exact D p g F
+
++ pw.shift_box (D : GaussianDigits α) (p g r : ℕ) (c : ℝ)
+    (F : FiniteDraw (ℕ → GaussInt) → (ℕ → ℕ → ℝ → ℝ) → α)
+    (laws : pw.side D p g c F) (V W : FiniteDraw (ℕ → GaussInt))
+    (v : gi.uniform V (p^r) g) (w : gi.uniform W (p^r) g) (rep : gi.determined (p^r) g V W)
+    (a : ℕ → ℕ → ℝ → ℝ) (h : pw.ok r a) :
+    F W (pw.add r a pw.one)=D.space.join (F W a) (D.scale 1 (D.info V g (p^r))) ∧
+    D.pair p (F W a) (D.scale 1 (D.info V g (p^r)))≤D.inner (D.scale 1 (D.info V g (p^r))) (F W a)
+  have e := laws.2.2 W r w a h
+  rw [laws.2.1 V W r v w rep 1 (by linarith)] at e;exact e
+
++ pw.rise_of_box (D : GaussianDigits α) (p g r : ℕ) (c : ℝ) (hp : 0<p)
+    (m : bp.radial D) (cone : bp.cone D) (f : bp.four D p) (info : gi.information D)
+    (F G : FiniteDraw (ℕ → GaussInt) → (ℕ → ℕ → ℝ → ℝ) → α)
+    (l : pw.side D p g c F) (u : pw.side D p g c G) (V : FiniteDraw (ℕ → GaussInt))
+    (v : gi.uniform V (p^r) g) : pw.rise D p r c (F V) (G V)
+  intro a h k same
+  have pm := pow_pos.nat p r hp
+  set W := gi.remainders (p^r) V with ew
+  have w : gi.uniform W (p^r) g := by rw [ew];exact gi.remainders.uniform _ g pm V v
+  have rep : gi.determined (p^r) g V W := by rw [ew];exact gi.remainders.determined _ g pm V
+  have mod : gi.congruent (p^r) g V W := by rw [ew];exact gi.remainders.congruent _ g pm V
+  have before : bp.same D p (F W a) (G W a)
+    intro y;rw [←l.1 V W r v mod a h y,←u.1 V W r v mod a h y,same y]
+  have left := pw.shift_box D p g r c F l V W v w rep a h.1
+  have right := pw.shift_box D p g r c G u V W v w rep a h.1
+  have q := bp.same_join D p m cone f info _ _ _ before left.2 right.2
+  intro y;rw [l.1 V W r v mod _ k y,u.1 V W r v mod _ k y,left.1,right.1,q y]

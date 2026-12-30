@@ -1,0 +1,62 @@
+-- Upper bounds for the fiber of a fixed old point. The diagonal
+-- decomposition needs no assumption that the point has positive scale.
+import dyadic.triangle_seven
+import dyadic.fiber_gap
+import dyadic.fiber_pair
+import dyadic.duality
+
++ db.extension_cap (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (G : db.New → ℝ) (g : db.extension d s H G) :
+    G db.ap + G db.bp + H db.wire ≤ s*log 7
+  exact db.triangle_cap d s (G db.ap) (G db.bp) (H db.wire) ⟨G,g.1,rfl,rfl,g.2 db.wire⟩
+
++ db.triangle_rate_cap (d : ℕ) (V : db.New → ℝ) (v : sc.Val db.new (db.newBelow d) V) :
+    V db.ap * V db.bp * V db.ab ≤ 7
+  have h := v.mono db.triangle_product (sc.num db.new 7) (db.strassen_seven d)
+  have e : V (sc.num db.new 7) = 7
+    have k := sc.diagonal db.new _ V v 6
+    have c : ((6+1:ℕ):ℝ) = 7 := by decide
+    rw [c] at k; exact k
+  unfold db.triangle_product at h; rw [v.mul,v.mul,e,mul_comm.real (V db.bp) (V db.ap)] at h; exact h
+
++ db.excess_ceiling (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (p : spectral.Point (db.Odata d s) H) :
+    ∃ G, db.extension d s H G ∧ 0 ≤ db.excess H G ∧ db.excess H G ≤ s*log 7 - 2*H db.wire ∧
+      (∀ F, db.extension d s H F → db.excess H F ≤ db.excess H G) ∧
+      (0 < s → ∀ z : ℝ, db.relative d s H db.spokes db.ab z ↔ db.excess H G < z)
+  obtain ⟨G,g,maximal⟩ := db.excess_max d s H p
+  refine ⟨G,g,?_,?_,maximal,?_⟩
+  · unfold db.excess; linarith [(db.lower_pair d s H G g).2.2]
+  · unfold db.excess; linarith [db.extension_cap d s H G g]
+  · intro hs z; rw [db.relative_iff d s hs]; constructor
+    · intro h; rw [db.excess_eq d s H G g]; exact h G g
+    · intro h F f; rw [←db.excess_eq d s H F f]; linarith [maximal F f]
+
+-- An explicit balanced comparison. The same two terms serve for
+-- every old point, scale and arity.
+-> dtri.target : seg.Term db.Old := seg.Term.mk 1 [db.wire] 1 1
+-> dtri.supply : seg.Term db.Old := seg.Term.mk 7 [] 0 0
+
++ dtri.target_price (s : ℝ) (H : db.Old → ℝ) (x y : ℝ) :
+    seg.price s H x y dtri.target = spectral.value s (x+y+H db.wire)
+  simp [seg.price,seg.cost,dtri.target,sum_list]; congr 1; ring
+
++ dtri.supply_price (s : ℝ) (H : db.Old → ℝ) (x y : ℝ) :
+    seg.price s H x y dtri.supply = 7
+  simp [seg.price,seg.cost,dtri.supply,sum_list,spectral.value,div_def.real,exp_zero]
+
++ dtri.order (d : ℕ) : db.newBelow d (db.up [dtri.target]) (db.up [dtri.supply])
+  apply (db.duality_new d 1 (by decide) (db.up [dtri.target]) (db.up [dtri.supply])).mpr
+  intro G g
+  have t : db.triangle d 1 (G db.ap) (G db.bp) (G db.ab) := ⟨G,g,rfl,rfl,rfl⟩
+  have a := spectral.value_mono 1 _ _ (by decide) (db.triangle_cap d 1 _ _ _ t)
+  rw [spectral.value_log 1 7 (by decide) (by decide)] at a
+  by_contra bad
+  have lt := (spgap.strict 1 (G (db.up [dtri.supply])) (G (db.up [dtri.target])) (by decide)).mpr (by linarith)
+  rw [db.up_single d 1 (by decide) G g dtri.target (by decide),db.up_single d 1 (by decide) G g dtri.supply (by decide),dtri.target_price,dtri.supply_price] at lt
+  unfold db.ab at a; linarith
+
++ db.seven_excludes (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (x y : ℝ) :
+    db.excludes d s H x y dtri.target [dtri.supply] ↔ s*log 7 < x+y+H db.wire
+  have e : seg.total s H x y [dtri.supply] = spectral.value s (s*log 7)
+    rw [spectral.value_log s 7 hs (by decide)]; simp [seg.total,sum_list,dtri.supply_price]
+  unfold db.excludes; rw [e,dtri.target_price,spgap.strict s _ _ hs]
+  exact ⟨by intro h; exact h.2.2.2.2,by intro h; exact ⟨by decide,rfl,seg.singleton dtri.supply (by decide),dtri.order d,h⟩⟩

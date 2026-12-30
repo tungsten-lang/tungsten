@@ -1,0 +1,6 @@
+import modular.smooth_mellin_series
+
+#axioms pcount.large_base
+#axioms pcount.trunc_error
+#axioms pcount.stable
+#axioms pcount.integral_smoothedSum

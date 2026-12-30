@@ -1,0 +1,6 @@
+import modular.free_double_orbit
+
+#axioms cfam_sum.total.reindex
+#axioms amp.term_orbit.free_pair
+#axioms amp.term_orbit.free_total
+#axioms amp.pair_sum.free

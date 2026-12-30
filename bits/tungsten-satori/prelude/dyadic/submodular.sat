@@ -1,0 +1,49 @@
+-- Move an arbitrary shared site to the last position. Prices of
+-- binary diagonals are submodular on intersecting supports.
+import dyadic.union_supply
+import dyadic.old_relabel
+
++ du.congr (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (P Q : ℕ → Prop) (e : ∀ i < d+2, P i ↔ Q i) : du.cost H P = du.cost H Q
+  exact sc.same_price db.old (db.oldBelow d) s H h _ _ (dj.same d _ _ _ _ (dj.form d P) (dj.form d Q) e)
+
++ du.swap (d i j : ℕ) (a : i < d+2) (b : j < d+2) (s : ℝ) (H : db.Old → ℝ)
+    (h : spectral.Point (db.Odata d s) H) (X : db.Old) (P Q : ℕ → Prop)
+    (x : dj.rep d X P) (e : ∀ k < d+2, P (dsym.swap i j k) ↔ Q k) :
+    H (db.swap_old i j X) = du.cost H Q
+  have t := dsym.inside_swap (d+2) i j a b
+  have u := dsym.old d _ _ t t (dsym.reverse i j) (dsym.reverse i j) X
+  unfold dj.rep at x
+  have v := dsym.iso (dsym.swap i j) (dp.form d X) (dm.cut (d+2) (dj.diag 2 P)) x
+  rw [dsym.cut (d+2) _ _ t t (dsym.reverse i j)] at v
+  have w : dsym.move (dsym.swap i j) (dj.diag 2 P) = dj.diag 2 (fun k => P (dsym.swap i j k))
+    have z : ∀ r, dsym.row (dsym.swap i j) (dj.label P r) = dj.label (fun k => P (dsym.swap i j k)) r
+      intro r; funext k; rfl
+    simp [dsym.move,da.map,dj.diag,z]
+  rw [w] at v
+  have y : dj.rep d (db.swap_old i j X) (fun k => P (dsym.swap i j k)) := da.trans _ _ _ u v
+  exact sc.same_price db.old (db.oldBelow d) s H h _ _ (dj.same d _ _ _ _ y (dj.form d Q) e)
+
++ db.intersect_price (d : ℕ) (P Q : ℕ → Prop) (shared : ∃ i < d+2, P i ∧ Q i)
+    (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    du.cost H (du.join P Q) + du.cost H (du.meet P Q) ≤ du.cost H P + du.cost H Q
+  obtain ⟨i,a,p,q⟩ := shared
+  have b : d+1 < d+2 := by omega
+  have g := db.swap_old_point d (d+1) i b a s H h
+  have e : dsym.swap (d+1) i (d+1) = i := by simp [dsym.swap]
+  have r := du.price d (fun k => P (dsym.swap (d+1) i k)) (fun k => Q (dsym.swap (d+1) i k))
+    (by rw [e]; exact p) (by rw [e]; exact q) s _ g
+  have t : ∀ S : ℕ → Prop, du.cost (fun X => H (db.swap_old (d+1) i X)) (fun k => S (dsym.swap (d+1) i k)) = du.cost H S
+    intro S
+    have v : ∀ k < d+2, S (dsym.swap (d+1) i (dsym.swap (d+1) i k)) ↔ S k := by intro k hk; rw [dsym.reverse]
+    exact du.swap d (d+1) i b a s H h _ _ S (dj.form d (fun k => S (dsym.swap (d+1) i k))) v
+  rw [←t (du.join P Q),←t (du.meet P Q),←t P,←t Q]; exact r
+
++ db.intersect_diagonal (d : ℕ) (P Q : ℕ → Prop) (shared : ∃ i < d+2, P i ∧ Q i) :
+    db.oldBelow d
+      (db.old.mul (db.subset_diagonal (du.join P Q)) (db.subset_diagonal (du.meet P Q)))
+      (db.old.mul (db.subset_diagonal P) (db.subset_diagonal Q))
+  apply (db.duality_old d 1 (by decide) _ _).mpr; intro H h
+  have mul : ∀ A B, H (db.old.mul A B) = H A + H B
+    intro A B; exact h.additive A B (db.old.mul A B) ((db.fixed db.old (db.oldBelow d) 1).tensor A B)
+  rw [mul,mul]; exact db.intersect_price d P Q shared 1 H h

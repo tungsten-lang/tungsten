@@ -1,0 +1,52 @@
+-- A pin names an original candidate row inside one compiled branch.
+-- Validate both coordinates even for a request to omit a row.
+import log.min_rank
+import core_partition
+
+structure mcf.Pin := (branch : ℕ) (row : ℕ) (take : Prop)
+-> mcf.position (xs : list (list fme.Row)) (i j : ℕ) : Prop :=
+  mco.at (fun rs => j < length rs) xs i
+-> mcf.legal (xs : list (list fme.Row)) (cs : list mcf.Pin) : Prop :=
+  all (fun c => mcf.position xs (mcf.Pin.branch c) (mcf.Pin.row c)) cs
+-> mcf.keep (c : mcf.Pin) (is : list ℕ) : Prop :=
+  if c.take then c.row ∈ is else ¬c.row ∈ is
+-> mcf.want (cs : list mcf.Pin) (i : ℕ) (is : list ℕ) : Prop :=
+  all (fun c => mcf.Pin.branch c = i → mcf.keep c is) cs
+-> mcf.respects (cs : list mcf.Pin) (v : list (list ℕ)) : Prop :=
+  all (fun c => mco.at (mcf.keep c) v (mcf.Pin.branch c)) cs
+
++ mcf.at_position (xs : list (list fme.Row)) (i j : ℕ) (h : mcf.position xs i j) : i < length xs
+  exact mrf.at_bound (fun (rs : list fme.Row) => j < length rs) xs i h
+
++ mcf.allow_iff (xs : list (list fme.Row)) (cs : list mcf.Pin) (v : list (list ℕ))
+    (u : mcf.legal xs cs) (k : length v = length xs) :
+    mrf.allow (mcf.want cs) v 0 ↔ mcf.respects cs v
+  rw [mrf.allowed,mcf.respects,list.all_iff]
+  rw [mcf.legal,list.all_iff] at u
+  constructor
+  · intro h c m
+    have b := mcf.at_position xs c.branch c.row (u c m)
+    rw [←k] at b
+    obtain ⟨is,n,e⟩ := mri.in_range v c.branch b
+    rw [mrf.at_read (mcf.keep c) v is c.branch e]
+    have a := h c.branch is e
+    rw [mcf.want,list.all_iff] at a
+    exact a c m (by omega)
+  · intro h i is e
+    rw [mcf.want,list.all_iff]
+    intro c m p
+    have a := h c m
+    have b : c.branch = i := by omega
+    rw [b,mrf.at_read (mcf.keep c) v is i e] at a
+    exact a
+
++ mcf.keep_same (c : mcf.Pin) : ∀ is js, mco.same is js → (mcf.keep c is ↔ mcf.keep c js)
+  intro is js h
+  have a : c.row ∈ is ↔ c.row ∈ js := ⟨h.1 c.row,h.2 c.row⟩
+  simp only [mcf.keep,a]
+
++ mcf.match (cs : list mcf.Pin) (ws : list mnc.Cert) (v : list (list ℕ)) (h : mnc.matches ws v) :
+    mcf.respects cs (map mnc.Cert.ids ws) ↔ mcf.respects cs v
+  simp only [mcf.respects,list.all_iff]; constructor
+  · intro a c m; exact (mnc.matches_at (mcf.keep c) (mcf.keep_same c) ws v c.branch h).mp (a c m)
+  · intro a c m; exact (mnc.matches_at (mcf.keep c) (mcf.keep_same c) ws v c.branch h).mpr (a c m)

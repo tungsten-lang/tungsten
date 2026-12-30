@@ -1,0 +1,50 @@
+-- Scale a discrepancy on each row into a parity witness.
+import finite.dyadic_residue
+import finite.walsh_truncation
+import finite.parity_extra
+
++ fwt.witness (l : ℕ) (x : ℕ → ℝ) : ∀ n, (∀ i < n, fwt.detect l (x i)) →
+    ∃ t : ℕ → ℤ, ∀ i < n, fpar.rem ((((t i):ℝ)*(1/2^l))*x i) 1
+  intro n; induction n with h n ih h
+  · exact ⟨fun i => 0,by intro i hi; omega⟩
+  · rw [succ_eq_add_one.nat] at h ⊢
+    obtain ⟨t,g⟩ := ih (by intro i hi; exact h i (by omega))
+    obtain ⟨u,f⟩ := h n (by omega)
+    refine ⟨fun i => if i = n then u else t i,?_⟩
+    intro i hi; by_cases a : i = n
+    · rw [a,if_pos (by omega)]; exact f
+    · rw [if_neg a]; exact g i (by omega)
+
++ fwt.perturb (l : ℕ) (x y w a : ℝ) (t z : ℤ)
+    (h : w = 1+y + 2*2^l*(z:ℝ))
+    (p : fpar.rem (((t:ℝ)*(1/2^l))*(1+x-w)) a) :
+    fpar.rem (((t:ℝ)*(1/2^l))*(x-y)) a
+  obtain ⟨v,e⟩ := p
+  refine ⟨v+t*z,?_⟩
+  rw [int_cast_add.real,int_cast_mul.real]
+  linear_combination e + ((t:ℝ)*(1/2^l))*h + (2*(t:ℝ)*(z:ℝ))*(fwt.inv l)
+
++ fwt.block (k n d l m : ℕ) (X Y U V : ℕ → ℕ → ℝ) (I J : ℕ → ℕ)
+    (h : fwt.approx d l m U V)
+    (p : ∀ i < n, ∀ j < n, i ≠ j → 1+finite_l2.dot k (X i) (Y j) = walsh.row d (I i) (J j))
+    (b : ∀ i < n, fwt.detect l (1+finite_l2.dot k (X i) (Y i) - walsh.row d (I i) (J i))) :
+    ∃ w, fpar.id n (fun i j =>
+      w i*(finite_l2.dot k (X i) (Y j)-finite_l2.dot m (U (I i)) (V (J j))))
+  obtain ⟨t,g⟩ := fwt.witness l (fun i => 1+finite_l2.dot k (X i) (Y i) - walsh.row d (I i) (J i)) n b
+  refine ⟨fun i => ((t i):ℝ)*(1/2^l),?_⟩
+  intro i hi j hj
+  obtain ⟨z,e⟩ := h (I i) (J j)
+  apply fwt.perturb l _ _ _ _ (t i) z e
+  unfold fp.unit; by_cases u : j = i
+  · rw [if_pos u,u]; exact g i hi
+  · rw [if_neg u,p i hi j hj (by omega)]
+    refine ⟨0,?_⟩; rw [int_cast_zero.real]; ring
+
++ fwt.rank (k n d l : ℕ) (X Y : ℕ → ℕ → ℝ) (I J : ℕ → ℕ) (a c : ℕ → ℝ)
+    (u : fbi.orth k n X c) (v : finite_l2.dot k a c ≠ 0)
+    (p : ∀ i < n, ∀ j < n, i ≠ j → 1+finite_l2.dot k (X i) (Y j) = walsh.row d (I i) (J j))
+    (b : ∀ i < n, fwt.detect l (1+finite_l2.dot k (X i) (Y i) - walsh.row d (I i) (J i))) :
+    n+1 ≤ k + fwt.width d l
+  obtain ⟨U,V,h⟩ := fwt.truncate d l
+  obtain ⟨w,e⟩ := fwt.block k n d l _ X Y U V I J h p b
+  exact fdj.compare k _ n X Y (fun i => U (I i)) (fun j => V (J j)) a c w e u v

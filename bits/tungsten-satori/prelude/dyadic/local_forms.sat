@@ -1,0 +1,60 @@
+-- A local map sees just one output coordinate and one input
+-- coordinate. The copy index is shared by all sites.
+import dyadic.label_iso
+
+-> da.prod (w : ℕ → ℝ) : ℕ → ℝ
+  | 0 => 1
+  | n+1 => da.prod w n * w n
+
++ da.prod_eq (u v : ℕ → ℝ) (n : ℕ) (e : ∀ s < n, u s = v s) : da.prod u n = da.prod v n
+  induction n with e n ih e
+  · rfl
+  · rw [succ_eq_add_one.nat]; simp only [da.prod]
+    rw [ih (by intro s hs; exact e s (by omega)),e n (by omega)]
+
++ da.prod_mul (u v : ℕ → ℝ) (n : ℕ) :
+    da.prod (fun s => u s * v s) n = da.prod u n * da.prod v n
+  induction n with n ih
+  · simp [da.prod]
+  · rw [succ_eq_add_one.nat]; simp only [da.prod,ih]; ring
+
++ da.prod_bit (p : ℕ → Prop) (n : ℕ) :
+    da.prod (fun s => db.bit (p s)) n = db.bit (∀ s < n, p s)
+  induction n with n ih
+  · have ok : ∀ s < 0, p s := by intro s h; omega
+    simp [da.prod,db.bit]; rw [if_pos ok]
+  · have e : ((∀ s < n, p s) ∧ p n) ↔ (∀ s < n+1, p s)
+      constructor
+      · intro h s hs; by_cases eq : s = n
+        · rw [eq]; exact h.2
+        · exact h.1 s (by omega)
+      · intro h; exact ⟨by intro s hs; exact h s (by omega),h n (by omega)⟩
+    rw [succ_eq_add_one.nat]; simp only [da.prod,ih,db.bit_mul,e]
+
+-> da.value (n : ℕ) (M : da.Form) (x : ℕ → ℕ) : ℝ :=
+  M.eval (fun y => db.bit (∀ s < n, x s = y s))
+
+-> da.act (n : ℕ) (N : da.Form) (W : ℕ → ℕ → ℕ → ℝ) (x : ℕ → ℕ) : ℝ :=
+  N.eval (fun y => da.prod (fun s => W s (x s) (y s)) n)
+
+-> da.Cert (n m h c : ℕ) (M N : da.Form) : Prop :=
+  ∃ W : ℕ → ℕ → ℕ → ℕ → ℝ, (∀ j s x y, seg.dyadic h (W j s x y)) ∧
+    ∀ x, seg.error c (da.value n M x) (∑ j < m, da.act n N (W j) x)
+
++ da.identity (n : ℕ) (M : da.Form) (x : ℕ → ℕ) :
+    da.act n M (fun _ i j => db.bit (i = j)) x = da.value n M x
+  unfold da.act; unfold da.value; congr 1; funext y
+  exact da.prod_bit (fun s => x s = y s) n
+
++ da.mask (n : ℕ) (M : da.Form) (p : da.Finite M) (W : ℕ → ℕ → ℕ → ℝ)
+    (r : ℕ → ℕ → Prop) (x : ℕ → ℕ) :
+    da.act n M (fun s i j => db.bit (r s i)*W s i j) x =
+      db.bit (∀ s < n, r s (x s))*da.act n M W x
+  unfold da.act; rw [←da.scale M p]; congr 1; funext y
+  rw [da.prod_mul,da.prod_bit]
+
++ da.mask_error (c : ℕ) (x y : ℝ) (p : Prop) (e : seg.error c x y) :
+    seg.error c (db.bit p*x) (db.bit p*y)
+  by_cases h : p
+  · unfold db.bit; rw [if_pos h,one_mul.real,one_mul.real]; exact e
+  · simp [db.bit,h]; exact dr.exact _ _

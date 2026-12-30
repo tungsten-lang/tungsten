@@ -1,0 +1,40 @@
+-- Three linear forms with a common term index. Only the last site
+-- uses rational weights. For an absent site the other two inputs
+-- must carry the same nonzero symbol. Terms with no absence remain.
+import dyadic.sum_algorithm
+
+-> lzr.row (x t : ℕ) : ℝ :=
+  if x = 0 then 1 else if t < 16 then (if x = t+1 then 34 else 2)
+    else if t = 16 then 3 else 0
+-> lzr.weight (t : ℕ) : ℝ := if t < 16 then 1/1024 else if t = 16 then -(1/48) else 1/192
+-> lzr.coeff (x y z : ℕ) : ℝ :=
+  ∑ t < 18, lzr.row x t*lzr.row y t*(lzr.row z t*lzr.weight t)
+
++ lzr.table : ∀ x < 17, ∀ y < 17,
+    lzr.coeff 0 x y = db.bit (0 < x ∧ x = y)
+  decide
+
++ lzr.flip (x y z : ℕ) : lzr.coeff x y z = lzr.coeff y x z
+  unfold lzr.coeff; apply sum_below.congr; intro i hi; ring
+
++ lzr.turn (x y z : ℕ) : lzr.coeff x y z = lzr.coeff z x y
+  unfold lzr.coeff; apply sum_below.congr; intro i hi; ring
+
++ lzr.sparse (x y z : ℕ) (a : x < 17) (b : y < 17) (c : z < 17)
+    (p : lzr.coeff x y z ≠ 0) :
+    (x = 0 → 0 < y ∧ y = z) ∧ (y = 0 → 0 < x ∧ x = z) ∧ (z = 0 → 0 < x ∧ x = y)
+  refine ⟨?_,?_,?_⟩
+  · intro e; rw [e,lzr.table _ b _ c] at p; by_contra h; unfold db.bit at p; exact p (if_neg h)
+  · intro e; rw [lzr.flip,e,lzr.table _ a _ c] at p; by_contra h; unfold db.bit at p; exact p (if_neg h)
+  · intro e; rw [lzr.turn,e,lzr.table _ a _ b] at p; by_contra h; unfold db.bit at p; exact p (if_neg h)
+
++ lzr.integral (x t : ℕ) : dsa.int (lzr.row x t)
+  unfold lzr.row; unfold dsa.int; by_cases u : x = 0
+  · rw [if_pos u]; exact ⟨1,by decide⟩
+  rw [if_neg u]; by_cases a : t < 16
+  · rw [if_pos a]; by_cases b : x = t+1
+    · rw [if_pos b]; exact ⟨34,by decide⟩
+    · rw [if_neg b]; exact ⟨2,by decide⟩
+  rw [if_neg a]; by_cases d : t = 16
+  · rw [if_pos d]; exact ⟨3,by decide⟩
+  · rw [if_neg d]; exact ⟨0,by decide⟩

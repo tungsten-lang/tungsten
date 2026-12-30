@@ -1,0 +1,51 @@
+-- When a single pair is separated by every split, orient all
+-- positive sides away from its first site. Pairwise compatibility
+-- then makes them a chain, without a sorting assumption.
+import dyadic.cut_compatibility
+
+-> dmix.side (a : ℕ) (V : ℕ → Prop) : ℕ → Prop := if V a then dmix.flip V else V
+
+-> dmix.anchor (d n : ℕ) (U : ℕ → ℕ → Prop) : Prop :=
+  ∃ a < d+2, ∃ b < d+2, ∀ i < n, ¬(U i a ↔ U i b)
+
+-> dmix.compatible (d n : ℕ) (U : ℕ → ℕ → Prop) : Prop :=
+  ∀ i < n, ∀ j < n, ¬dmix.crossing d (U i) (U j)
+
++ dmix.bits (a b : ℕ) (V : ℕ → Prop) (q : ¬(V a ↔ V b)) :
+    ¬dmix.side a V a ∧ dmix.side a V b
+  unfold dmix.side; by_cases p : V a
+  · rw [if_pos p]; unfold dmix.flip; tauto
+  rw [if_neg p]; tauto
+
++ dmix.same (d a : ℕ) (V P : ℕ → Prop) :
+    db.crosses d (dmix.side a V) P ↔ db.crosses d V P
+  unfold dmix.side; by_cases p : V a
+  · rw [if_pos p]; exact dmix.invert d V P
+  rw [if_neg p]; tauto
+
++ dmix.normalize (d a : ℕ) (V W : ℕ → Prop) (h : ¬dmix.crossing d V W) :
+    ¬dmix.crossing d (dmix.side a V) (dmix.side a W)
+  have e : ∀ A B, dmix.crossing d (dmix.side a A) B → dmix.crossing d A B
+    intro A B p; unfold dmix.crossing at p ⊢; rw [dmix.same,dmix.same] at p; exact p
+  intro p; apply h
+  exact dmix.symm d W V (e W V (dmix.symm d V _ (e V _ p)))
+
++ db.anchored_mixture (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (s : ℝ) (hs : 0 < s)
+    (q : dmix.anchor d n U) (p : dmix.compatible d n U)
+    (pos : ∀ i < n, 0 ≤ w i) (sum : (∑ i < n, w i) = s*log 2) :
+    db.cut_mixture d n U w s
+  obtain ⟨a,ha,b,hb,e⟩ := q
+  let V := fun i => dmix.side a (U i)
+  have z : ∀ i < n, ¬V i a ∧ V i b
+    intro i hi; rw [V_def]; exact dmix.bits a b _ (e i hi)
+  have u : ∀ i < n, dmix.proper d (V i)
+    intro i hi; exact ⟨⟨b,hb,(z i hi).2⟩,a,ha,(z i hi).1⟩
+  have f : dmix.chain d n V
+    intro i hi j hj
+    rw [V_def] at z ⊢
+    exact (dmix.orient d _ _ (dmix.normalize d a _ _ (p i hi j hj)) a b ha hb
+      (z i hi).1 (z j hj).1 (z i hi).2 (z j hj).2)
+  obtain ⟨H,h,c⟩ := db.nested_mixture d n V w s hs u f pos sum
+  refine ⟨H,h,?_⟩; intro P live
+  rw [c P live]; unfold dmix.cost; apply sum_below.congr; intro i hi
+  rw [V_def,dmix.same]

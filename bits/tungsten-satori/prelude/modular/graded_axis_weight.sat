@@ -1,0 +1,25 @@
+-- A divided determinant pays for the one remaining
+-- codimension factor at zero mixed rank.
+import modular.graded_axis_decay
+
++ cuwa.class_size.axis (n c : ℕ) (T X E M Δ u s v t G H : ℝ)
+    (tail : 2≤T) (pos : 1≤X) (dim : c≤1) (big : T^80≤X^n)
+    (d : 0≤E) (m : 0<M) (pd : 0<Δ) (hu : 1≤u) (hs : 1≤s) (hv : 1≤v) (ht : 1≤t)
+    (pg : 0<G) (ph : 0<H) (bound : X^2*((Δ*u*s)*(Δ*v*t))≤G*H) :
+    let R := (2*T^2)^c in
+    2*(cuwa.class_size n T E M G*cuwa.class_size n T E M H)≤
+      E/T^55/T^3*(cuwa.directed_weight n M R Δ u t+cuwa.directed_weight n M R Δ v s)
+  have r := pow_pos.real (2*T^2) c (by nlinarith)
+  have pa := div_nonneg.real 1 X (by linarith) (by linarith)
+  have small : 1/X≤1
+    apply (div_le_iff.real _ _ _ (by linarith)).mpr; linarith
+  have key : (Δ*u*s)*(Δ*v*t)≤(1/X)^2*(G*H)
+    rw [div_pow.real,one_pow.real,mul_comm.real _ (G*H),←mul_div_assoc.real,mul_one.real]
+    apply (le_div_iff.real _ _ _ (pow_pos.real X 2 (by linarith))).mpr; linarith
+  have h := cuwa.class_size.pair n T E M _ Δ u s v t (1/X) G H d m r pd hu hs hv ht pa small pg ph key
+  have l := cuwa.directed_weight.pos n M _ Δ u t m r pd hu ht
+  have z := cuwa.directed_weight.pos n M _ Δ v s m r pd hv hs
+  have a := cuwa.axis_decay.cost n c T X E tail pos dim big d
+  apply le_trans.real _ _ _ h
+  apply mul_le_mul_of_nonneg_right.real _ _ _ a
+  linarith

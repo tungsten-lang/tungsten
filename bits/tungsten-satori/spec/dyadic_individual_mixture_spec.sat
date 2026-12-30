@@ -1,0 +1,52 @@
+import dyadic.forbidden_boxes
+import dyadic.active_mixture
+import dyadic.relative_mixture
+
+-- The first two rows cross. The third is a singleton.
+-> ifit.rows (i x : ℕ) : Prop :=
+  if i = 0 then x = 0 ∨ x = 3 else if i = 1 then x = 0 ∨ x = 1 else x = 0
+-> ifit.r (i : ℕ) : ℕ := if i = 0 then 15 else if i = 1 then 12 else 5
+-> ifit.c (i : ℕ) : ℝ := (ifit.r i:ℝ)/32
+
++ ifit.cross : dmix.crossing 2 (ifit.rows 0) (ifit.rows 1) := by decide
++ ifit.normalized : (∑ i < 3, ifit.c i) = 1 ∧ ∀ i < 3, 0 < ifit.c i := by decide
+
++ ifit.excluded (s : ℝ) (hs : 0 < s) :
+    ¬db.cut_mixture 2 3 ifit.rows (fun i => (s*log 2)*ifit.c i) s
+  exact db.relative_mixture 2 3 ifit.rows ifit.c s hs 0 1 2 3 (by decide) (drel.Test.mk 15 16 (18906/1000)) (drel.Test.mk 3 4 (10502/1000)) (drel.Test.mk 27 32 (14091/1000)) (by decide)
+
++ ifit.not_tight : ¬db.mixture_tight 2 3 ifit.rows ifit.r 32
+  intro t
+  have e := db.weighted_mixture_iff 2 3 ifit.rows 1 (by decide) ifit.r 32 (by decide) ifit.c (by decide)
+  exact ifit.excluded 1 (by decide) (e.mpr t)
+
++ ifit.box :
+    ∃ q : ℕ, 0 < q ∧ ∃ c, dfit.obstruction 2 (2^(2+2)) (dfit.diag 2) q c ∧
+      dfit.inside (2^(2+2)) (dfit.charges 2 3 ifit.rows (fun i => (1*log 2)*ifit.c i)) (1*log 2) q c
+  have p : ∀ i < 3, 0 ≤ (1*log 2)*ifit.c i
+    intro i hi; exact mul_nonneg.real _ _ (by linarith [log_pos 2 (by decide)]) (by linarith [ifit.normalized.2 i hi])
+  exact (db.excluded_mixture_iff 2 3 ifit.rows _ 1 (by decide) p).mp (ifit.excluded 1 (by decide))
+
+-- With the first weight zero the same table is attainable.
+-> ifit.endpoint (i : ℕ) : ℕ := if i = 0 then 0 else 1
+-> ifit.half (i : ℕ) : ℝ := (ifit.endpoint i:ℝ)/2
+
++ ifit.tight : db.mixture_tight 2 3 ifit.rows ifit.endpoint 2
+  apply (db.weighted_mixture_iff 2 3 ifit.rows 1 (by decide) ifit.endpoint 2 (by decide) ifit.half (by decide)).mp
+  have p : ∀ i < 3, 0 ≤ ifit.half i := by decide
+  have t : ∀ i < 3, 0 < (1*log 2)*ifit.half i → i ≠ 0
+    intro i hi f u; rw [u] at f; have z : ifit.half 0 = 0 := by decide
+    rw [z,mul_zero.real] at f; linarith
+  have v : ∀ i < 3, ∀ j < 3, i ≠ 0 → j ≠ 0 → ¬dmix.crossing 2 (ifit.rows i) (ifit.rows j) := by decide
+  have r : ∀ i < 3, dmix.proper 2 (ifit.rows i) := by decide
+  apply db.active_mixture 2 3 ifit.rows _ 1 (by decide)
+  · exact ⟨by intro i hi u; exact r i hi,by intro i hi j hj u f; exact v i hi j hj (t i hi u) (t j hj f)⟩
+  · intro i hi; exact mul_nonneg.real _ _ (by linarith [log_pos 2 (by decide)]) (p i hi)
+  have e : (∑ i < 3, ifit.half i) = 1 := by decide
+  rw [sum_const_mul.real,e]; ring
+
+-- No conclusion about this point follows just from crossing.
++ ifit.remaining (s : ℝ) (hs : 0 < s) :
+    db.cut_mixture 2 3 ifit.rows (fun i => (s*log 2)*(if i = 2 then 5/7 else 1/7)) s ↔
+    db.mixture_tight 2 3 ifit.rows (fun i => if i = 2 then 5 else 1) 7
+  exact db.weighted_mixture_iff 2 3 ifit.rows s hs (fun i => if i = 2 then 5 else 1) 7 (by decide) (fun i => if i = 2 then 5/7 else 1/7) (by decide)

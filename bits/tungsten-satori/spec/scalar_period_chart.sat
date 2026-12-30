@@ -1,0 +1,4 @@
+import modular.scalar_period_chart
+
+#axioms wx.distinct
+#axioms wx.geometry

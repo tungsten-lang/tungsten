@@ -1,0 +1,99 @@
+-- The two parts of a failed infinitude test share a support of
+-- at most four rows. Bulk flags affect strictness, never slopes.
+import log.test_refutation
+
++ mnc.legal (rs : list fme.Row) (t : frc.Step (frc.Step ℕ)) :
+    frc.legal rs True t ↔ frc.legal rs False t
+  cases t with i i j
+  · cases i <;> rfl
+  · cases i <;> cases j <;> rfl
+
++ mnc.ratio (rs : list fme.Row) (i j : frc.Step ℕ) :
+    (frc.bottom rs True False (frc_cross i j)).c =
+    (frc.bottom rs False True (frc_cross i j)).c
+  cases i <;> cases j <;> rfl
+
++ mnc.weak (b : Prop) (r s : fme.Row) :
+    (fme.cross b r s).weak ↔ ¬b ∧ r.weak ∧ s.weak
+  rfl
+
++ mnc.outer (rs : list fme.Row) (i j : frc.Step ℕ) :
+    fme.ground (frc.bottom rs True False (frc_cross i j)) →
+    fme.ground (frc.bottom rs False True (frc_cross i j))
+  unfold fme.ground; unfold mx.cmp; rw [mnc.ratio]
+  intro h; obtain k | k := h
+  · left; exact k
+  · exfalso; have z := k.1; simp only [frc.bottom,frc.eval,mnc.weak] at z
+
++ mnc.short (rs : list fme.Row) (i : frc.Step ℕ) :
+    length (frc.core rs (frc_keep i)) ≤ 2
+  cases i <;> simp only [frc.core,frc.refs,fme.collect,map,append,length] <;> decide
+
++ mnc.long (rs : list fme.Row) (i j : frc.Step ℕ)
+    (h : 2 < length (frc.core rs (frc_cross i j))) :
+    ¬(frc.bottom rs False True (frc_cross i j)).weak
+  cases i with a h k a b h k
+  · cases j with c h k c d h k
+    · simp only [frc.core,frc.refs,fme.collect,map,append,length] at h
+    · simp only [frc.bottom,frc.eval,mnc.weak] at k
+  · simp only [frc.bottom,frc.eval,mnc.weak] at k
+
++ mnc.inner (rs : list fme.Row) (t : frc.Step (frc.Step ℕ)) (h : 2 < length (frc.core rs t)) :
+    fme.ground (frc.bottom rs False True t) → fme.ground (frc.bottom rs True False t)
+  cases t with i h u i j h u
+  · have p := mnc.short rs i; omega
+  · unfold fme.ground at u ⊢; unfold mx.cmp at u ⊢; rw [mnc.ratio]
+    obtain k | k := u
+    · left; exact k
+    · exact False.elim (mnc.long rs i j h k.1)
+
++ mnc.switch_x (rs : list fme.Row) (t : frc.Step (frc.Step ℕ))
+    (k : frc.check rs True False t) (h : 2 < length (frc.core rs t)) :
+    frc.check rs False True t
+  exact ⟨(mnc.legal rs t).mpr k.1,by intro u; exact k.2 (mnc.inner rs t h u)⟩
+
++ mnc.switch_y (rs : list fme.Row) (t : frc.Step (frc.Step ℕ))
+    (k : frc.check rs False True t) (h : 2 < length (frc.core rs t)) :
+    frc.check rs True False t
+  cases t with i k h i j k h
+  · have e := mnc.short rs i; exfalso; omega
+  · exact ⟨(mnc.legal rs _).mp k.1,by intro u; exact k.2 (mnc.outer rs i j u)⟩
+
++ mnc.one (rs : list fme.Row) (t : frc.Step (frc.Step ℕ))
+    (a : frc.check rs True False t) (b : frc.check rs False True t) :
+    ¬fme.test (frc.core rs t) pg_many
+  have p := frc.transfer rs (frc.core rs t) True False t a (by intro r m; exact m)
+  have q := frc.transfer rs (frc.core rs t) False True t b (by intro r m; exact m)
+  simp only [fme.test,fme.mode]; tauto
+
+-- If either trace is long, that trace alone works for both
+-- failures. Otherwise concatenate the two short supports.
+-> mnc.joint (rs : list fme.Row) (i j : frc.Step (frc.Step ℕ)) : list fme.Row :=
+  if 2 < length (frc.core rs i) then frc.core rs i
+  else if 2 < length (frc.core rs j) then frc.core rs j
+  else frc.core rs i ++ frc.core rs j
+
++ mnc.joint_ok (rs : list fme.Row) (i j : frc.Step (frc.Step ℕ))
+    (u : frc.check rs True False i) (v : frc.check rs False True j) :
+    length (mnc.joint rs i j) ≤ 4 ∧ (∀ r ∈ mnc.joint rs i j, r ∈ rs) ∧ ¬fme.test (mnc.joint rs i j) pg_many
+  unfold mnc.joint
+  by_cases m : 2 < length (frc.core rs i)
+  · rw [if_pos m]; exact ⟨frc.short _ _,frc.subset rs False i u.1,mnc.one _ _ u (mnc.switch_x _ _ u m)⟩
+  rw [if_neg m]; by_cases n : 2 < length (frc.core rs j)
+  · rw [if_pos n]; exact ⟨frc.short _ _,frc.subset rs True j v.1,mnc.one _ _ (mnc.switch_y _ _ v n) v⟩
+  rw [if_neg n]; refine ⟨?_,?_,?_⟩
+  · rw [length_append]; omega
+  · rw [←list.all_iff,list.all_append]; simp only [list.all_iff]
+    exact ⟨frc.subset rs False i u.1,frc.subset rs True j v.1⟩
+  · have e := (list.all_append (fun r => r ∈ frc.core rs i ++ frc.core rs j)
+      (frc.core rs i) (frc.core rs j)).mp (by rw [list.all_iff]; intro r k; exact k)
+    simp only [list.all_iff] at e
+    have p := frc.transfer rs _ True False i u e.1
+    have q := frc.transfer rs _ False True j v e.2
+    simp only [fme.test,fme.mode]; tauto
+
++ mnc.many (rs : list fme.Row) (k : ¬fme.test rs pg_many) :
+    ∃ ys, length ys ≤ 4 ∧ (∀ r ∈ ys, r ∈ rs) ∧ ¬fme.test ys pg_many
+  have a := frc.test_complete rs pg_many k
+  simp only [frc.prove,frc.verify] at a
+  exact ⟨mnc.joint rs (frc.find rs True False) (frc.find rs False True),mnc.joint_ok _ _ _ a.1 a.2⟩

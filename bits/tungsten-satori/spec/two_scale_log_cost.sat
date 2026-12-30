@@ -1,0 +1,4 @@
+import modular.two_scale_log_cost
+
+#axioms ladder.entropy
+#axioms ladder.log_cost

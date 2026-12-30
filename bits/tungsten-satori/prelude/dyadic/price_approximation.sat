@@ -1,0 +1,61 @@
+-- Failure of comparison gives one point for the entire table.
+-- The price error is at most (m+3) binary units divided by q.
+import dyadic.rounded_prices
+
++ dfit.approximate (d m : ℕ) (s : ℝ) (hs : 0 < s) (D : ℕ → db.Old) (a : ℕ → ℝ)
+    (q : ℕ) (c : ℕ → ℕ) (g : dfit.grid m a (s*log 2) q c) (pass : dfit.passes d m D q c) :
+    ∃ H, spectral.Point (db.Odata d s) H ∧
+      ∀ i < m, |(q:ℝ)*(H (D i)-a i)| < ((m:ℝ)+3)*(s*log 2)
+  unfold dfit.passes at pass
+  obtain ⟨H,h,f⟩ := (db.separate_old d s hs _ _).mp pass
+  rw [dfit.padding d m s H h] at f; unfold dfit.A at f; unfold dfit.B at f
+  refine ⟨H,h,?_⟩; intro i hi
+  have b := dfit.coordinate d s hs H h (dfit.powers D q) (dfit.bits c) m i hi
+  rw [dfit.power d s H h,dfit.units d s H h,abs_le.real] at b
+  have l := mul_pos.real s _ hs (log_pos 2 (by decide))
+  obtain ⟨x,y⟩ := g i hi
+  rw [abs_lt.real]; constructor <;> nlinarith [b.1,b.2]
+
++ dfit.compact (d m : ℕ) (s : ℝ) (D : ℕ → db.Old) (a : ℕ → ℝ)
+    (t : ∀ e : ℝ, 0 < e → ∃ H, spectral.Point (db.Odata d s) H ∧ ∀ i < m, |H (D i)-a i| ≤ e) :
+    ∃ H, spectral.Point (db.Odata d s) H ∧ ∀ i < m, H (D i) = a i
+  let F := fun i => if i < m then D i else db.old.one
+  let b := fun i => if i < m then a i else 0
+  have f : ∃ H, spectral.Point (db.Odata d s) H ∧ ∀ i, H (F i) = b i
+    apply spectral.prescribe (db.Odata d s) (db.ranked_old d s) F b
+    intro ids e p; obtain ⟨H,h,v⟩ := t e p
+    refine ⟨H,h,?_⟩; intro i hi; rw [F_def,b_def]
+    by_cases j : i < m
+    · rw [if_pos j,if_pos j]; exact v i j
+    have u : H db.old.one = 0 := h.calibrated db.old.one 0 (db.fixed db.old (db.oldBelow d) s).unit
+    rw [if_neg j,if_neg j,u,abs_le.real]; constructor <;> linarith
+  obtain ⟨H,h,u⟩ := f; refine ⟨H,h,?_⟩; intro i hi
+  have r := u i; rw [F_def,b_def,if_pos hi,if_pos hi] at r; exact r
+
++ dfit.small (x e M : ℝ) (q : ℕ) (p : 0 < q) (g : M < (q:ℝ)*e) (u : |(q:ℝ)*x| < M) :
+    |x| ≤ e
+  rw [abs_lt.real] at u; rw [abs_le.real]
+  have v := (cast_pos.real q).mpr p
+  constructor
+  · by_contra z; have b : x < 0-e := by linarith
+    nlinarith [mul_lt_mul_of_pos_left.real _ _ _ b v,u.1]
+  by_contra z; have b : e < x := by linarith
+  nlinarith [mul_lt_mul_of_pos_left.real _ _ _ b v,u.2]
+
++ db.real_prices (d m : ℕ) (s : ℝ) (hs : 0 < s) (D : ℕ → db.Old) (a : ℕ → ℝ) (pos : ∀ i < m, 0 ≤ a i) :
+    (∃ H, spectral.Point (db.Odata d s) H ∧ ∀ i < m, H (D i) = a i) ↔
+    ∀ q : ℕ, 0 < q → ∀ c, dfit.grid m a (s*log 2) q c → dfit.passes d m D q c
+  constructor
+  · intro t q p c g; obtain ⟨H,h,e⟩ := t
+    exact dfit.forward d m s hs D a q c g H h e
+  intro t; apply dfit.compact d m s D a
+  intro e p
+  have l := mul_pos.real s _ hs (log_pos 2 (by decide))
+  let M := ((m:ℝ)+3)*(s*log 2)
+  obtain ⟨q,v⟩ := exists_nat_gt.real (M/e)
+  have u : 0 < M := by rw [M_def]; exact mul_pos.real _ _ (by linarith [cast_nonneg.real m]) l
+  have z := (cast_pos.real q).mp (by linarith [div_pos.real _ _ u p])
+  obtain ⟨c,g⟩ := dfit.round_all m a pos _ l q
+  obtain ⟨H,h,f⟩ := dfit.approximate d m s hs D a q c g (t q z c g)
+  refine ⟨H,h,?_⟩; intro i hi
+  apply dfit.small _ _ M q z ((div_lt_iff.real _ _ _ p).mp v); rw [M_def]; exact f i hi

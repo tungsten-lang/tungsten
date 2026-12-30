@@ -1,0 +1,5 @@
+import modular.period_scalar_metric
+
+#axioms lm.constant
+#axioms lm.flat
+#axioms lm.scaled

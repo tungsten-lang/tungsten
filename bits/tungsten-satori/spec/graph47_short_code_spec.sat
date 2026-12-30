@@ -1,4 +1,4 @@
-import graph47_short_code
+import graph47.short_code
 
 + rqt.cut : g47.keep 309 = 309 ∧ g47.keep 310 = 320 ∧ g47.keep 619 = 629 ∧
     g47.keep 620 = 319 ∧ g47.keep 621 = 639 ∧ g47.keep 894 = 912

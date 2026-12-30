@@ -1,0 +1,51 @@
+-- The modular slice estimate rules out the separating polynomial.
+-- This fills the entire arity-zero triangle in log coordinates.
+import dyadic.spoke_polynomials
+
++ sw.realize (x y : ℝ) (ok : sw.region x y) :
+    ∃ G, spectral.Point (db.Ndata 0 1) G ∧ G db.ap = x ∧ G db.bp = y
+  have h : ∃ G, spectral.Point (db.Ndata 0 1) G ∧
+      ∀ j, G (seg.read (fun _ : db.Old => db.new.one) db.ap db.bp j) = seg.read sw.zero x y j
+    by_contra no
+    obtain ⟨t,ts,pos,bal,valid,gap,strict⟩ := seg.separate (db.Ndata 0 1) (db.ranked 0 1) 1 (by decide)
+      (fun _ : db.Old => db.new.one) db.ap db.bp db.old.one sw.zero x y 4 (by decide) no
+    have order : db.newBelow 0 (sw.build [t]) (sw.build ts)
+      apply db.strict_comparison 0 1 (by decide) (sw.build [t]) (sw.build ts)
+      intro G g
+      have mark : db.units db.new 1 db.new.one 0 := by left; exact ⟨rfl,rfl⟩
+      have unit : G db.new.one = 0 := g.calibrated db.new.one 0 mark
+      have zero : (fun _ : db.Old => G db.new.one) = sw.zero := by funext X; exact unit
+      have f := strict G g; rw [zero] at f
+      rw [sw.evaluate G g [t] (seg.singleton t pos),sw.evaluate G g ts valid]
+      have one : seg.total 1 sw.zero (G db.ap) (G db.bp) [t] = seg.price 1 sw.zero (G db.ap) (G db.bp) t
+        unfold seg.total; simp [sum_list]
+      rw [one]; exact f
+    have le := sw.compare x y ok t ts pos valid order
+    linarith
+  obtain ⟨G,g,f⟩ := h
+  exact ⟨G,g,by simpa [seg.read] using f (seg.Label.mk 1 db.old.one),by simpa [seg.read] using f (seg.Label.mk 2 db.old.one)⟩
+
+-> db.rate_region (d : ℕ) (x y : ℝ) : Prop :=
+  bi.in_range x ∧ bi.in_range y ∧ (d = 0 → 2 ≤ x*y)
+
++ db.pair_spectrum (d : ℕ) (x y : ℝ) : db.pair_values d x y ↔ db.rate_region d x y
+  constructor
+  · exact db.pair_limits d x y
+  · intro h; obtain ⟨a,b,c⟩ := h
+    by_cases z : d = 0
+    · rw [z]
+      have px : 0 < x := by linarith [a.1]
+      have py : 0 < y := by linarith [b.1]
+      have p := (bi.in_log x px).mp a; have q := (bi.in_log y py).mp b
+      have r := (log_le_log 2 (x*y) (by decide) (mul_pos.real _ _ px py)).mpr (c z)
+      rw [log_mul x y px py] at r
+      have ok : sw.region (log x) (log y) := by exact ⟨by linarith [p.1],by linarith [p.2],by linarith [q.1],by linarith [q.2],r⟩
+      apply db.values_from_pair 0 x y px py
+      rw [one_mul.real,one_mul.real]; exact sw.realize (log x) (log y) ok
+    · exact (db.pair_values_iff d (by omega) x y).mpr ⟨a,b⟩
+
++ db.simultaneous_rates (d : ℕ) (x y : ℝ) (h : db.rate_region d x y) :
+    ∃ V, sc.Val db.new (db.newBelow d) V ∧ V db.ap = x ∧ V db.bp = y ∧
+      ∀ s : ℝ, 0 < s → spectral.Point (db.Ndata d s) (fun X => s*log (V X))
+  obtain ⟨V,v,u,w⟩ := (db.pair_spectrum d x y).mpr h
+  exact ⟨V,v,u,w,by intro s hs; exact sc.point db.new _ s hs V v⟩

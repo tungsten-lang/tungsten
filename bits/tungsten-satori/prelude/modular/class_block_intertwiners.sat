@@ -1,0 +1,38 @@
+-- Combine classwise intertwiners in the original column coordinates.
+import modular.class_block_metric
+import algebra.class_twist
+import algebra.field_aut
+
++ cmat.class_blocks.commute (n m : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (σ : ℕ → ℕ) (U : ℕ → ℕ → ℕ → ℂ)
+    (h : ∀ j<n, σ j<n ∧ cmat.eq_on m (cmat.mul m (A (σ j)) (U j)) (cmat.mul m (U j) (A j))) :
+    cmat.eq_on (n*m) (cmat.mul (n*m) (cmat.class_blocks m A) (cmat.block_perm m σ U))
+      (cmat.mul (n*m) (cmat.block_perm m σ U) (cmat.class_blocks m A))
+  have lt : ∀ j<n, σ j<n := by intro j hj; exact (h j hj).1
+  have id : ∀ j<n, j<n := by intro j hj; exact hj
+  intro x hx y hy
+  have l := cmat.block_perm.mul n m (fun i => i) σ A U lt x y hy
+  have r := cmat.block_perm.mul n m σ (fun i => i) U A id x y hy
+  have a := cmat.block_range n m x hx
+  have b := cmat.block_range n m y hy
+  unfold cmat.class_blocks
+  rw [l,r,(h _ b.1).2 _ a.2 _ b.2]
+
++ cmat.class_blocks.twisted (n m : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (σ : ℕ → ℕ) (U : ℕ → ℕ → ℕ → ℂ)
+    (h : ∀ j<n, σ j<n ∧ cmat.eq_on m (cmat.mul m (A (σ j)) (U j)) (cmat.mul m (U j) (A j))) (z : ℂ) :
+    let T := cmat.block_perm m σ (fun i => cmat.scalar_multiple z (cmat.map complex.conj (U i))) in
+    let X := cmat.class_blocks m A in
+    cmat.eq_on (n*m) (cmat.mul (n*m) X (cmat.map complex.conj T)) (cmat.mul (n*m) (cmat.map complex.conj T) X)
+  have eq : cmat.map complex.conj (cmat.block_perm m σ (fun i => cmat.scalar_multiple z (cmat.map complex.conj (U i))))=
+      cmat.block_perm m σ (fun i => cmat.scalar_multiple (complex.conj z) (U i))
+    funext a; funext b; unfold cmat.map cmat.block_perm cmat.scalar_multiple
+    by_cases v : a/m=σ (b/m)
+    · rw [if_pos v,if_pos v,complex.conj_mul,complex.conj_conj]
+    rw [if_neg v,if_neg v]; ring
+  rw [eq]; apply cmat.class_blocks.commute
+  intro j hj; refine ⟨(h j hj).1,?_⟩
+  intro a ha b hb
+  have l : cmat.mul m (A (σ j)) (cmat.scalar_multiple (complex.conj z) (U j)) a b=
+      complex.mul (complex.conj z) (cmat.mul m (A (σ j)) (U j) a b)
+    unfold cmat.mul cmat.scalar_multiple; rw [←csum.scale_left]; apply csum.congr; intro k hk; ring
+  rw [l,(h j hj).2 a ha b hb]
+  unfold cmat.mul cmat.scalar_multiple; rw [←csum.scale_left]; apply csum.congr; intro k hk; ring

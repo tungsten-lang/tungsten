@@ -1,0 +1,55 @@
+-- The certificate positions refer only to the optional rows.
+-- Local trace positions address background ++ selected rows.
+import core_relative
+import log.min_test
+
+-> mnc.within (bs rs : list fme.Row) (t : pg.Test) (w : mnc.Cert) : Prop :=
+  mco.accept (frc.keys rs) (frc.read rs) (mco.relative bs (mnc.pass t)) (mnc.bound t) w.ids
+    (frc.verify (bs ++ mnc.rows rs w.ids) t w.trace)
+
+-> mnc.bind (bs rs : list fme.Row) (t : pg.Test) (is : list ℕ) : mnc.Cert :=
+  mnc.Cert.mk is (frc.prove (bs ++ mnc.rows rs is) t)
+
+-> mnc.focus (bs rs : list fme.Row) (t : pg.Test) : mnc.Cert :=
+  mnc.bind bs rs t (mco.pick (frc.keys rs) (frc.read rs) (mco.relative bs (mnc.pass t)) (mnc.bound t))
+
++ mnc.focus_sound (bs rs : list fme.Row) (t : pg.Test) (w : mnc.Cert) (h : mnc.within bs rs t w) :
+    mco.optimal rs (mco.relative bs (mnc.pass t)) (mnc.rows rs w.ids)
+  have a : frc.verify (bs ++ mnc.rows rs w.ids) t w.trace →
+      ¬mco.relative bs (mnc.pass t) (map (frc.read rs) w.ids)
+    exact frc.test_sound (bs ++ mnc.rows rs w.ids) t w.trace
+  have d := mco.relative_down bs _ (mnc.down t)
+  exact mco.sound rs _ _ (mnc.source rs) _ d (mnc.bound t) w.ids _ a h
+
++ mnc.local_focus (bs rs : list fme.Row) (t : pg.Test) (is : list ℕ)
+    (h : ¬mco.relative bs (mnc.pass t) (map (frc.read rs) is)) :
+    frc.verify (bs ++ mnc.rows rs is) t (frc.prove (bs ++ mnc.rows rs is) t)
+  exact frc.test_complete (bs ++ mnc.rows rs is) t h
+
++ mnc.focus_complete (bs rs : list fme.Row) (t : pg.Test) (h : ¬fme.test (bs ++ rs) t) :
+    mnc.within bs rs t (mnc.focus bs rs t)
+  have k : mco.found (bs ++ rs) (mnc.pass t) (mnc.bound t) := mnc.test_bound _ t h
+  have d := mco.relative_down bs _ (mnc.down t)
+  have u := mco.relative_found bs rs _ (mnc.down t) _ k
+  have v := mnc.local_focus bs rs t (mco.pick (frc.keys rs) (frc.read rs) (mco.relative bs (mnc.pass t)) (mnc.bound t))
+  have a := mco.complete rs _ _ (mnc.source rs) _ d _ u _ v
+  exact a
+
++ mnc.focus_reject (bs rs : list fme.Row) (t : pg.Test) (w : mnc.Cert)
+    (h : mnc.within bs rs t w) : ¬fme.test (bs ++ rs) t
+  exact mco.failure rs _ (mco.relative_down bs _ (mnc.down t)) _ (mnc.focus_sound bs rs t w h)
+
++ mnc.focus_min (bs rs : list fme.Row) (t : pg.Test) (w : mnc.Cert) (h : mnc.within bs rs t w) :
+    ¬pg.large (fme.region (bs ++ mnc.rows rs w.ids)) t ∧
+      ∀ ys, length ys < length w.ids → mco.sub ys rs → pg.large (fme.region (bs ++ ys)) t
+  have a := mnc.focus_sound bs rs t w h
+  rw [mco.no_shorter,mnc.length] at a
+  refine ⟨?_,?_⟩
+  · rw [←fme.test_iff]; exact a.2.1
+  · intro ys m k; rw [←fme.test_iff]; exact a.2.2 ys m k
+
++ mnc.focus_clean (bs rs : list fme.Row) (t : pg.Test) (w : mnc.Cert) (h : mnc.within bs rs t w) :
+    mco.unique (mnc.rows rs w.ids) ∧ ∀ r ∈ mnc.rows rs w.ids, ¬r ∈ bs
+  have a := mnc.focus_sound bs rs t w h
+  have d := mco.relative_down bs _ (mnc.down t)
+  exact ⟨mco.distinct _ _ d _ a,mco.no_base bs rs _ (mnc.down t) _ a⟩

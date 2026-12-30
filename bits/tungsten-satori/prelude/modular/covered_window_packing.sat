@@ -1,0 +1,115 @@
+-- Bound a larger window by the number of translates used to cover it.
+import modular.window_independent_mean
+
++ packing.top.covered (C D H : α → Prop) (E : α → α → Prop) (n : ℕ) (top : packing.top (fun x => C x ∧ D x) E n)
+    (k : ℕ) (T : ℕ → α → α)
+    (move : ∀ i<k, ∀ x, C x → C (T i x))
+    (ref : ∀ i<k, ∀ x y, C x → C y → E (T i x) (T i y) → E x y)
+    (cover : ∀ x, C x → H x → ∃ i, i<k ∧ D (T i x)) :
+    packing.top (fun x => C x ∧ H x) E (k*n)
+  intro m F h
+  have first : (m:ℝ)≤∑ j<m, ∑ i<k, if D (T i (F j)) then (1:ℝ) else 0
+    have e : (m:ℝ)=∑ j<m, (1:ℝ) := by rw [sum_const.real];ring
+    rw [e];apply sum_le.real;intro j hj
+    obtain ⟨a,ha,yes⟩ := cover _ (h.1 j hj).1 (h.1 j hj).2
+    have u := single_le_sum.real (fun i => if D (T i (F j)) then (1:ℝ) else 0) k a (by intro i hi;by_cases d : D (T i (F j)) <;> simp [d] <;> linarith) ha
+    rw [if_pos yes] at u;exact u
+  rw [sum_below.swap.real] at first
+  apply (cast_le.real _ _).mp
+  apply le_trans.real _ _ _ first
+  have e : ((k*n:ℕ):ℝ)=∑ i<k, (n:ℝ) := by rw [cast_mul.real,sum_const.real]
+  rw [e];apply sum_le.real;intro i hi
+  apply packing.count.le_top (fun x => C x ∧ D x) E n top m F (fun x => D (T i x)) (T i)
+  · intro j hj a;exact ⟨move i hi _ (h.1 j hj).1,a⟩
+  intro u hu v hv a b z
+  exact h.2 u hu v hv (ref i hi _ _ (h.1 u hu).1 (h.1 v hv).1 z)
+
++ packing.top.maximum (D : α → Prop) (E : α → α → Prop) (m : ℕ) (h : packing.top D E m)
+    (x : α) (hx : D x) :
+    ∃ n F, 1≤n ∧ packing.list D E n F ∧ packing.top D E n
+  obtain ⟨n,t,least⟩ := nat.exists_least_of (packing.top D E) m h
+  have pos : 1≤n := t 1 (fun _ => x) ⟨fun i hi => hx,by intro i hi j hj e; omega⟩
+  have yes : ∃ k : ℕ, ∃ F : ℕ → α, packing.list D E k F ∧ n-1<k
+    by_contra no; apply least (n-1) (by omega)
+    intro k F h; by_contra fail; exact no ⟨k,F,h,by omega⟩
+  obtain ⟨k,F,hk,b⟩ := yes
+  have e : k=n := by have v := t k F hk; omega
+  rw [e] at hk; exact ⟨n,F,pos,hk,t⟩
+
++ packing.scaled.total_mass (D : α → Prop) (u n : ℕ) (F : ℕ → α)
+    (mem : ∀ i<n, D (F i)) : (packing.scaled u n F).mass D=1/(u:ℝ)*(n:ℝ)
+  have v := packing.scaled.constant D u n F mem 1
+  rw [sum_const.real] at v;linarith
+
++ packing.windows.covered (C B D H : α → Prop) (E : α → α → Prop)
+    (u n : ℕ) (X F : ℕ → α) (h : packing.windows C B D E u n X F)
+    (sub : ∀ x, C x → D x → H x)
+    (k : ℕ) (T : ℕ → α → α)
+    (move : ∀ i<k, ∀ x, C x → C (T i x))
+    (ref : ∀ i<k, ∀ x y, C x → C y → E (T i x) (T i y) → E x y)
+    (cover : ∀ x, C x → H x → ∃ i, i<k ∧ D (T i x)) :
+    ∃ m G, packing.windows C B H E u m X G ∧ (packing.scaled u m G).mass H≤(k:ℝ)*(packing.scaled u n F).mass D
+  have lim := packing.top.covered C D H E n h.top k T move ref cover
+  have a := h.points.1 0 (by have b := h.sample;omega)
+  obtain ⟨m,G,mp,mem,top⟩ := packing.top.maximum (fun x => C x ∧ H x) E (k*n) lim (F 0) ⟨a.1,sub _ a.1 a.2⟩
+  refine ⟨m,G,⟨h.reference,mp,h.base,h.largest,mem,top⟩,?_⟩
+  have l := (cast_le.real _ _).mpr (lim m G mem)
+  rw [cast_mul.real] at l
+  have p := (cast_le.real _ _).mpr h.reference;rw [cast_one.real] at p
+  have q := le_of_lt.real _ _ (one_div_pos.real (u:ℝ) (by linarith))
+  rw [packing.scaled.total_mass H u m G (by intro i hi;exact (mem.1 i hi).2),packing.scaled.total_mass D u n F (by intro i hi;exact (h.points.1 i hi).2)]
+  linarith [mul_le_mul_of_nonneg_left.real _ _ (1/(u:ℝ)) l q]
+
++ packing.windowed.covered (C B D H : α → Prop) (E : ℕ → α → α → Prop) (S : ℕ → AmpRule α)
+    (h : packing.windowed C B D E S) (sub : ∀ x, C x → D x → H x)
+    (k : ℕ) (T : ℕ → α → α)
+    (move : ∀ i<k, ∀ x, C x → C (T i x))
+    (ref : ∀ i<k, ∀ t x y, C x → C y → E t (T i x) (T i y) → E t x y)
+    (cover : ∀ x, C x → H x → ∃ i, i<k ∧ D (T i x)) :
+    ∃ R, packing.windowed C B H E R ∧ ∀ t, (R t).mass H≤(k:ℝ)*(S t).mass D
+  set Q := fun t r => (∃ u m X G, packing.windows C B H (E t) u m X G ∧ r=packing.scaled u m G) ∧
+    AmpRule.mass r H≤(k:ℝ)*(S t).mass D with hq
+  have ex : ∀ t, ∃ r, Q t r
+    intro t
+    obtain ⟨u,n,X,F,b,e⟩ := h t
+    obtain ⟨m,G,d,l⟩ := packing.windows.covered C B D H (E t) u n X F b sub k T move (fun i hi => ref i hi t) cover
+    rw [hq,e];exact ⟨packing.scaled u m G,⟨u,m,X,G,d,rfl⟩,l⟩
+  have ok : ∀ t, Q t (choice (Q t))
+    intro t;exact choice.spec _ (ex t)
+  refine ⟨fun t => choice (Q t),?_,?_⟩
+  · intro t;have b := ok t;rw [hq] at b ⊢;exact b.1
+  intro t;have b := ok t;rw [hq] at b ⊢;exact b.2
+
++ packing.rescaled.covered (C B D H : α → Prop) (E : ℕ → α → α → Prop) (S : ℕ → AmpRule α)
+    (pack : packing.rescaled C B D E S) (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (M : ℝ) (mass : ∀ t, (S t).mass D≤M) (sub : ∀ x, C x → D x → H x)
+    (k : ℕ) (T : ℕ → α → α)
+    (move : ∀ i<k, ∀ x, C x → C (T i x))
+    (ref : ∀ i<k, ∀ t x y, C x → C y → E t (T i x) (T i y) → E t x y)
+    (cover : ∀ x, C x → H x → ∃ i, i<k ∧ D (T i x)) :
+    ∃ R, packing.rescaled C B H E R ∧ (∀ t, (R t).mass H≤(k:ℝ)*M) ∧
+      ∀ f, (∀ x, C x → f x≠complex.zero → D x) → packing.uniform_test C E f →
+        ltest.mean (fun t => (S t).sum f)=ltest.mean (fun t => (R t).sum f)
+  have p := packing.rescaled.positive C B D E S pack 0
+  have mp : 0<M+1 := by linarith [AmpRule.mass.nonnegative (S 0) _ D p,mass 0]
+  obtain ⟨L,c,cp,h,e⟩ := pack
+  obtain ⟨V,g,bd⟩ := packing.windowed.covered C B D H E L h sub k T move ref cover
+  refine ⟨fun t => (V t).rescale c,⟨V,c,cp,g,rfl⟩,?_,?_⟩
+  · intro t;rw [AmpRule.rescale.mass]
+    have a := mass t;rw [e,AmpRule.rescale.mass] at a
+    linarith [mul_le_mul_of_nonneg_left.real _ _ c (bd t) (by linarith),mul_le_mul_of_nonneg_left.real _ _ (k:ℝ) a (cast_nonneg.real k)]
+  intro f supp test
+  set K := (M+1)/c with hk
+  have kp : 0<K := by rw [hk];exact div_pos.real _ _ mp cp
+  have nz := cast_nonneg.real k
+  have pos : 0<K+(k:ℝ)*K := by linarith [mul_nonneg.real _ _ nz (le_of_lt.real _ _ kp)]
+  have lim : ∀ t, (L t).mass D+(V t).mass H≤K+(k:ℝ)*K
+    intro t;have a := mass t;rw [e,AmpRule.rescale.mass] at a
+    have b : (L t).mass D≤K
+      rw [hk];apply (le_div_iff.real _ _ _ cp).mpr;linarith
+    linarith [bd t,mul_le_mul_of_nonneg_left.real _ _ (k:ℝ) b nz]
+  rw [e]
+  apply packing.windowed.common_mean C B D H E L V h g sym _ pos lim c f _ test
+  intro x cx live;constructor
+  · exact sub x cx
+  intro hx;exact supp x cx live

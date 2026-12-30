@@ -1,0 +1,4 @@
+import modular.haar_compact_averages
+
+#axioms uhaar.test.congr
+#axioms uhaar.balance.of_decay

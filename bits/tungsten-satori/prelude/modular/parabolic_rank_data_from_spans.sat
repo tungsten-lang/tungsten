@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Give one representation of the integral steps for both
+-- mark sets. Existence of real section charts is a consequence.
+import modular.parabolic_indexed_triples
+import modular.parabolic_extension_from_ranks
+
+-> bz.data (D : ρ → TaylorModule σ) (P : UnitPencil α δ) (V : δ → α)
+    (i : ℕ) (T : OrbitTriple α) : Prop :=
+  az.fibre P V ∧ ∃ C : SectionChart α σ, ∃ l b r, D l=C.J ∧ bz.base C P.U ∧ bz.linear C ∧ bz.ranks C ∧
+    az.tests P V C.a b ∧ az.space P.U C.a C.H r (C.B^2) ∧ bz.tables C P V (bz.nodes T i)
+
+-> bz.triple (D : ρ → TaylorModule σ) (P : UnitPencil α δ) (F : ℕ → δ → α)
+    (T : OrbitTriple α) (g : δ) : Prop :=
+  yx.distinct T ∧ yx.triple P T g ∧ ∀ i, yx.last T<i → bz.data D P (F i) i T
+
++ bz.grids (D : ρ → TaylorModule σ) (P : UnitPencil α δ) (m : ℕ) (h : yx.base P m)
+    (V : δ → α) (i : ℕ) (T : OrbitTriple α) (d : yx.distinct T) (l : yx.last T<i)
+    (input : bz.data D P V i T) : az.data D P V i T
+  obtain ⟨v,C,k,b,r,e,j,a,u,tests,space,tabs⟩ := input
+  obtain ⟨i0,i1,i2⟩ := d
+  have ap : pl.apart 4 (bz.nodes T i) := yx.apart T.lo T.mid T.hi i i0 i1 i2 l
+  refine ⟨v,C.B,C.a,b,C.H,r,C.S,C.U,tests,space,j.1,j.2.1,?_⟩
+  intro M;obtain ⟨c,p,mc,t3,t4⟩ := tabs M
+  refine ⟨c,p,mc,?_⟩;intro x y z lx ly lz g s
+  have f := bz.list (az.grid C.H C.U c) x y z lx ly lz
+  have q : bz.grad P 3 (bz.nodes T i) (yx.four x y z z) g
+    unfold bz.grad;rw [bz.pack];exact s
+  refine ⟨(t3 _ f g q).1 (by omega),?_⟩
+  intro w t
+  have l4 : bz.grad P 4 (bz.nodes T i) (bz.extra (yx.four x y z z) (yx.third P (V g))) w
+    unfold bz.grad;rw [bz.append];exact t
+  exact bz.chart D C k e P m h j a u V v r space (bz.nodes T i) ap tabs c p t3 t4 _ g w f q l4
+
++ bz.recover (D : ρ → TaylorModule σ) (P : UnitPencil α δ) (m : ℕ) (h : yx.base P m)
+    (F : ℕ → δ → α) (T : OrbitTriple α) (g : δ) (s : bz.triple D P F T g) :
+    yx.recoverable P F T g
+  apply az.recover D P m h F T g
+  refine ⟨s.1,s.2.1,?_⟩
+  intro i l;exact bz.grids D P m h (F i) i T s.1 l (s.2.2 i l)

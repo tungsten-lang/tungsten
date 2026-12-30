@@ -1,0 +1,4 @@
+import modular.matrix_cross_gram_bound
+
+#axioms cmat.cross_gram.det_bound
+#axioms cmat.cross_gram.norm_bound

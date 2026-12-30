@@ -6,11 +6,11 @@ import modular.divided_index_determinant
   rw [MetricFrame.sample_pairing_counting J metric,MetricFrame.sample_row_apply,csum.conj]; unfold cdot
   apply csum.congr; intro i ii; rw [complex.conj_mul,complex.mul_comm]
 
--> SplitPrincipalPlaces.moment_test (V : SplitPrincipalPlaces) (B : DividedBlock) (K : Mat (V.square_frame B.large B.columns).dim (V.square_frame B.small B.columns).dim) : Vec ((V.sample_frame B).ambient) :=
+-> SplitPrincipalPlaces.moment_test (V : SplitPrincipalPlaces) (B : DividedBlock) (K : (ℕ → ℕ → ℂ)) : (ℕ → ℂ) :=
   fun v => complex.conj ((V.sample_frame B).sample_row (fun h => K (V.top_sample B h) (V.bottom_sample B h)) v)
 
 + SplitPrincipalPlaces.name_transfer.moment_test (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
-    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (tr : V.name_transfer B E e piG s) (K : Mat (V.square_frame B.large B.columns).dim (V.square_frame B.small B.columns).dim) :
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (tr : V.name_transfer B E e piG s) (K : (ℕ → ℕ → ℂ)) :
     let J := V.sample_frame B in let A := V.gamma_digits B e piG s in let T := V.refined_left B A in let g := V.moment_test B K in let x := V.source_name_test B E e piG s K in
     J.sample_pairing (V.target_name B e piG s) g=complex.conj x ∧
     J.sample_pairing (V.source_name B E piG) (fun b => g (T b))=complex.mul (cmat.nat_entry (V.residue_index B A)) (complex.conj x)
@@ -34,7 +34,7 @@ import modular.divided_index_determinant
 
 -- Measuring the two different compact moments leaves exactly the analytic comparison of the tests.
 -> SplitPrincipalPlaces.weil_point_test (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
-    (I K : Mat (V.square_frame B.large B.columns).dim (V.square_frame B.small B.columns).dim) (x z : ℂ) : Prop :=
+    (I K : (ℕ → ℕ → ℂ)) (x z : ℂ) : Prop :=
   let J := V.sample_frame B in let r := B.columns in let A := V.gamma_digits B e piG s in let T := V.refined_left B A in
   let c := V.column_kernel_count B e s in let u := V.frequency_count (B.large*r) in let det := cm_split.det_abs (cm_split.stack_lattice e B.large piG s) V.count V.place in
   let left := J.sample_pairing (V.source_name B E piG) (fun b => V.moment_test B I (T b)) in

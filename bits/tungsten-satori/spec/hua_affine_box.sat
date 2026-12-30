@@ -1,0 +1,5 @@
+import modular.hua_affine_box
+
+#axioms hua.affine.triangular
+#axioms hua.affine.mul
+#axioms hua.affine.sum

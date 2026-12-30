@@ -1,0 +1,58 @@
+-- Two directions annihilating the complements before and
+-- after a single exchange must be proportional.
+import finite.exchange_support
+
+-> fsb.union (k i t : ℕ) (T : ℕ → ℕ) (j : ℕ) : ℕ :=
+  if j = k then i else if j = k+1 then t else T j
+
++ fsb.cover (k r i t : ℕ) (T : ℕ → ℕ) (f : ℕ → ℝ)
+    (h : ∀ j, fsb.free k r i T j → j ≠ t → f j = 0) :
+    sdi.cover r (k+2) (fsb.union k i t T) f
+  intro j hj p
+  by_cases a : j = i
+  · exact ⟨k,by omega,by unfold fsb.union; omega⟩
+  · by_cases b : j = t
+    · exact ⟨k+1,by omega,by unfold fsb.union; rw [if_neg (by omega),b]⟩
+    · have y : ∃ u < k, T u = j
+        by_contra bad; apply p; apply h j _ b
+        exact ⟨hj,a,by intro s hs v; exact bad ⟨s,hs,v⟩⟩
+      obtain ⟨u,d,v⟩ := y
+      exact ⟨u,by omega,by unfold fsb.union; rw [if_neg (by omega),if_neg (by omega),v]⟩
+
++ fsb.related (k r i t s : ℕ) (T : ℕ → ℕ) (B : ℕ → ℕ → ℝ)
+    (h : fsb.joint k r B) (w z : ℕ → ℝ)
+    (a : ∀ j, fsb.free k r i T j → finite_l2.dot k (B j) w = 0)
+    (b : ∀ j, fsb.free k r i (fsb.change T s t) j → finite_l2.dot k (B j) z = 0)
+    (u : ℕ) (c : u < k) (p : w u ≠ 0) :
+    ∀ j < k, z j = (z u/w u)*w j
+  let y := fun j => z j-(z u/w u)*w j
+  have l : sdi.cover r (k+2) (fsb.union k i t T) (sdi.obs k B w)
+    apply fsb.cover; intro j hj f; exact a j hj
+  have g : sdi.cover r (k+2) (fsb.union k i t T) (sdi.obs k B y)
+    apply fsb.cover; intro j hj f
+    have e : fsb.free k r i (fsb.change T s t) j
+      refine ⟨hj.1,hj.2.1,?_⟩; intro o ho
+      unfold fsb.change; by_cases r1 : o = s
+      · rw [if_pos r1]; omega
+      · rw [if_neg r1]; exact hj.2.2 o ho
+    unfold sdi.obs; rw [y_def,finite_l2.dot_comm,fp.subtract,
+      finite_l2.dot_comm k z,finite_l2.dot_comm k w,b j e,a j hj]; ring
+  have d : y u = 0 := by rw [y_def,mul_div_cancel.real _ _ p]; ring
+  intro j hj; have o := h _ w y l g u c p d j hj
+  rw [y_def] at o; linarith
+
++ fsb.promote (k r i t s : ℕ) (T : ℕ → ℕ) (B : ℕ → ℕ → ℝ)
+    (h : fsb.joint k r B) (w : ℕ → ℝ)
+    (a : ∀ j, fsb.free k r i T j → finite_l2.dot k (B j) w = 0)
+    (u : ℕ) (c : u < k) (p : w u ≠ 0)
+    (j : ℕ) (q : fsb.free k r i (fsb.change T s t) j) (d : finite_l2.dot k (B j) w ≠ 0) :
+    fsb.sees k B (fsb.free k r i (fsb.change T s t))
+  by_contra bad
+  obtain ⟨z,v,l,f,b⟩ := fsb.missing k r i _ B bad
+  have y := fsb.related k r i t s T B h w z a b u c p
+  have g : finite_l2.dot k (B j) z = (z u/w u)*finite_l2.dot k (B j) w
+    unfold finite_l2.dot; rw [←sum_const_mul.real]
+    apply sum_below.congr; intro o ho; rw [y o ho]; ring
+  have o : z u/w u = 0
+    apply sdi.cancel _ _ d; rw [mul_comm.real,←g,b j q]
+  apply f; rw [y v l,o]; ring

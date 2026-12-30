@@ -1,0 +1,40 @@
+-- Solve a single row against the earlier part of the column.
+import modular.rectangular_entry_bounds
+import modular.rectangular_trace_cut
+import modular.triangular_dual_columns
+
++ cmat.lower.row (n : ℕ) (A V : Mat n n) (tri : cmat.is_lower_tri n A)
+    (eq : cmat.eq_on n (cmat.mul n A V) cmat.id)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (nz : A i i≠complex.zero) :
+    V i j=complex.mul (complex.inv (A i i)) (complex.add (cmat.id i j) (complex.neg (cmat.mul i A V i j)))
+  have prod := eq i hi j hj
+  have z : ∀ k<n, i+1≤k → complex.mul (A i k) (V k j)=complex.zero
+    intro k hk h; rw [tri i hi k hk (by omega)]; ring
+  unfold cmat.mul at prod
+  rw [csum.shorter (i+1) n _ (by omega) z,csum.succ] at prod
+  have e : complex.add (cmat.id i j) (complex.neg (cmat.mul i A V i j))=complex.mul (A i i) (V i j)
+    rw [←prod]; unfold cmat.mul; ring
+  rw [e,←complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.one_mul]
+
++ cmat.lower.step (B C r : ℝ) (b : 2≤B) (c : 1≤C) (le : r≤B) :
+    B*(1+r*(B*C))≤C*B^4
+  have u := mul_le_mul_of_nonneg_right.real r B (B*C) le (by nlinarith)
+  have t : 1+r*(B*C)≤2*B^2*C := by nlinarith [mul_le_mul_of_nonneg_left.real 1 C (B^2) c (by nlinarith)]
+  have q := mul_le_mul_of_nonneg_left.real _ _ B t (by linarith)
+  have p := mul_le_mul_of_nonneg_right.real _ _ (B^3*C) b (by nlinarith [mul_nonneg.real (B^3) C (pow_nonneg.real B 3 (by linarith)) (by linarith)])
+  linarith
+
++ cmat.lower.row_bound (n : ℕ) (A V : Mat n n) (tri : cmat.is_lower_tri n A)
+    (eq : cmat.eq_on n (cmat.mul n A V) cmat.id) (i j : ℕ) (hi : i<n) (hj : j<n) (nz : A i i≠complex.zero)
+    (B C : ℝ) (b : 2≤B) (c : 1≤C) (big : (n : ℝ)≤B)
+    (a : cmat.entry_bound n n A B) (l : complex.abs (complex.inv (A i i))≤B) (x : ∀ k<i, complex.abs (V k j)≤C) :
+    complex.abs (V i j)≤C*B^4
+  have le : (i : ℝ)≤B := by have u := (cast_le.real i n).mpr (by omega); linarith
+  have h := cmat.entry_bound.row i A V i j B C (by intro k hk; exact a i hi k (by omega)) x
+  have k := complex.abs_add_le (cmat.id i j) (complex.neg (cmat.mul i A V i j))
+  rw [complex.abs_neg] at k
+  have t : complex.abs (complex.add (cmat.id i j) (complex.neg (cmat.mul i A V i j)))≤1+(i : ℝ)*(B*C)
+    linarith [cmat.entry_bound.id n i hi j hj]
+  rw [cmat.lower.row n A V tri eq i j hi hj nz,complex.abs_mul]
+  apply le_trans.real _ _ _ _ (cmat.lower.step B C (i : ℝ) b c le)
+  exact mul_le_mul.real _ _ _ _ l t (complex.abs_nonneg _) (by linarith)

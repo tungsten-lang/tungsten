@@ -1,0 +1,46 @@
+-- Transfer a finite certificate along changes of local coordinates.
+import dyadic.local_forms
+
++ da.check (n : ℕ) (p q : ℕ → Prop) (e : ∀ s < n, p s ↔ q s) :
+    (∀ s < n, p s) ↔ (∀ s < n, q s)
+  exact ⟨by intro h s hs; exact (e s hs).mp (h s hs),by intro h s hs; exact (e s hs).mpr (h s hs)⟩
+
++ da.all (n : ℕ) (p q : ℕ → Prop) :
+    (∀ s < n, p s ∧ q s) ↔ (∀ s < n, p s) ∧ ∀ s < n, q s
+  constructor
+  · intro h; exact ⟨by intro s hs; exact (h s hs).1,by intro s hs; exact (h s hs).2⟩
+  · intro h s hs; exact ⟨h.1 s hs,h.2 s hs⟩
+
+-> da.on (f g : ℕ → ℕ → ℕ) (s i : ℕ) : Prop := g s (f s i) = i
+-> da.run (f : ℕ → ℕ → ℕ) (x : ℕ → ℕ) (s : ℕ) : ℕ := f s (x s)
+
++ da.relabel (n : ℕ) (M N : da.Form) (f g : ℕ → ℕ → ℕ) (e : da.Link M N f g)
+    (p : da.Finite N) (x : ℕ → ℕ) :
+    da.value n M x = db.bit (∀ s < n, da.on f g s (x s))*da.value n N (da.run f x)
+  unfold da.value; rw [←da.scale N p]
+  apply e; intro y z r; rw [db.bit_mul,←da.all]
+  unfold db.bit; congr 1; apply da.check; intro s hs
+  unfold da.on; unfold da.run
+  constructor
+  · intro h; rw [h,(r s).1,(r s).2]; exact ⟨rfl,rfl⟩
+  · intro h; rw [←h.1,h.2,(r s).2]
+
++ da.pre (n : ℕ) (M N : da.Form) (f u v : ℕ → ℕ → ℕ) (e : da.Link M N u v)
+    (W : ℕ → ℕ → ℕ → ℝ) (x : ℕ → ℕ) :
+    da.act n M (fun s i j => W s (f s i) (u s j)) x = da.act n N W (da.run f x)
+  unfold da.act; apply e; intro y z h
+  apply da.prod_eq; intro s hs; rw [(h s).1]; rfl
+
++ da.transfer (n m h c : ℕ) (M X N Y : da.Form) (p : da.Iso M X) (q : da.Iso N Y)
+    (a : da.Finite X) (b : da.Finite N) (t : da.Cert n m h c X Y) : da.Cert n m h c M N
+  obtain ⟨f,g,r⟩ := p; obtain ⟨u,v,e⟩ := q
+  obtain ⟨W,l,k⟩ := t
+  refine ⟨fun j s x y => db.bit (da.on f g s x)*W j s (f s x) (u s y),?_,?_⟩
+  · intro j s x y; exact dr.mask _ _ _ (l j s (f s x) (u s y))
+  · intro x; rw [da.relabel n M X f g r a x]
+    have eq : ∀ j, da.act n N (fun s i z => db.bit (da.on f g s i)*W j s (f s i) (u s z)) x =
+        db.bit (∀ s < n, da.on f g s (x s))*da.act n Y (W j) (da.run f x)
+      intro j
+      rw [da.mask n N b (fun s i z => W j s (f s i) (u s z)) (da.on f g) x,da.pre n N Y f u v e (W j) x]
+    simp only [eq,sum_const_mul.real]
+    exact da.mask_error _ _ _ _ (k (da.run f x))

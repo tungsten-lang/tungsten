@@ -1,0 +1,21 @@
+-- Factor squared dot products through the symmetric square.
+-- Each new coordinate adds d mixed terms and one pure square.
+import finite.walsh_degree
+
++ fqt.squares : ∀ d, ∃ L R : (ℕ → ℝ) → ℕ → ℝ, ∀ x y,
+    finite_l2.dot (fwt.width d 2) (L x) (R y) = (finite_l2.dot d x y)^2
+  induction d with d ih
+  · refine ⟨fun x i => 0,fun y i => 0,?_⟩
+    intro x y; unfold finite_l2.dot; simp [fwt.width]
+  · obtain ⟨L,R,h⟩ := ih
+    rw [succ_eq_add_one.nat]
+    have a : fwt.width (d+1) 2 = fwt.width d 2 + (fwt.width d 1+1) := fwt.step d 1
+    rw [a,fwt.linear]
+    refine ⟨fun x => fdj.join (fwt.width d 2) (L x)
+      (fdj.join d (fdj.scale (2*x d) x) (fun i => (x d)^2)),
+      fun y => fdj.join (fwt.width d 2) (R y)
+      (fdj.join d (fdj.scale (y d) y) (fun i => (y d)^2)),?_⟩
+    intro x y; rw [fdj.dot,fdj.append,fdj.mul,h]
+    have t : finite_l2.dot (d+1) x y = finite_l2.dot d x y+x d*y d
+      unfold finite_l2.dot; rw [sum_below_succ]
+    rw [t]; ring

@@ -1,0 +1,5 @@
+import modular.graded_directed_weight
+
+#axioms cuwa.weight_den.pos
+#axioms cuwa.weight_den.product
+#axioms cuwa.weight_den.gain

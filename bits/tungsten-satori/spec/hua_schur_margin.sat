@@ -1,0 +1,5 @@
+import modular.hua_schur_margin
+
+#axioms hua.modulus.powers
+#axioms hua.modulus.reduce
+#axioms hua.schur.margin

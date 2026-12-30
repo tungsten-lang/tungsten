@@ -1,0 +1,57 @@
+-- The full trace fixes the scalar, also when the sampling rules are rescaled.
+import modular.quadrature_energy_pairing
+
++ cmat.scalar_trace.eq (m : ℕ) (T : ℕ → ℕ → ℂ) (a : ℂ)
+    (scalar : cmat.eq_on m T (cmat.scalar_multiple a cmat.id)) :
+    complex.re (cmat.trace m T)=(m:ℝ)*complex.re a
+  have diag : ∀ i<m, T i i=a
+    intro i hi;rw [scalar i hi i hi];unfold cmat.scalar_multiple cmat.id;ring
+  unfold cmat.trace;rw [csum.congr m _ (fun _ => a) diag,csum.const]
+  unfold complex.smul;trivial
+
++ amp.invariant.trace (m : ℕ) (S : (ℕ → ℕ → ℂ) → Prop)
+    (sc : cmat.scalar_commutant m S) (unit : ∀ A, S A → cmat.is_unitary m cmat.id A)
+    (k : ℕ → ℕ) (q : ℕ → ℕ → ℂ) (W : ℕ → ℕ → ℕ → ℂ)
+    (inv : ∀ A, S A → amp.invariant m k q W A)
+    (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L) :
+    ∃ a : ℂ, complex.re (L (fun t => amp.power m (k t) (q t) (W t)))=(m:ℝ)*complex.re a ∧
+      cmat.eq_on m (ltest.matrix L (fun t => amp.moment (k t) (q t) (W t))) (cmat.scalar_multiple a cmat.id)
+  set X := fun t => amp.moment (k t) (q t) (W t) with hX
+  have comm : ∀ A, S A → cmat.eq_on m (cmat.mul m (ltest.matrix L X) A) (cmat.mul m A (ltest.matrix L X))
+    intro A u;apply ltest.commute L h m A X (unit A u)
+    intro i hi j hj;rw [hX]
+    have diff := inv A u i hi j hj
+    simp only [amp.moment.rotate] at diff;exact diff
+  obtain ⟨a,r⟩ := sc _ comm
+  refine ⟨a,?_,r⟩
+  have e := cmat.scalar_trace.eq m (ltest.matrix L X) a r
+  rw [←ltest.trace L h m X,hX] at e
+  simp only [amp.power.trace];exact e
++ amp.moment.exact_scalar (m : ℕ) (k : ℕ → ℕ) (q : ℕ → ℕ → ℂ) (W : ℕ → ℕ → ℕ → ℂ)
+    (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L) (a : ℂ)
+    (sc : cmat.eq_on m (ltest.matrix L (fun t => amp.moment (k t) (q t) (W t))) (cmat.scalar_multiple a cmat.id))
+    (A : ℕ → ℕ → ℂ) (unit : cmat.is_unitary m cmat.id A) (v : ℕ → ℂ) :
+    complex.re a*complex.re (cdot m v v)=complex.re (L (fun t => csum (k t) (fun j => complex.mul (q t j)
+      (complex.of_real (complex.norm_sq (cdot m v (cmat.apply m A (W t j))))))))
+  have e := amp.moment.change_scalar m k q W L h a sc A unit
+  have eq : ∀ t, csum (k t) (fun j => complex.mul (q t j) (complex.of_real (complex.norm_sq (cdot m v (cmat.apply m A (W t j))))))=
+      cmat.pairing m (amp.moment (k t) (q t) (fun j => cmat.apply m A (W t j))) v v
+    intro t; exact amp.moment.pairing m (k t) (q t) (fun j => cmat.apply m A (W t j)) v
+  unfold cmat.eq_on at e
+  simp only [eq]
+  rw [ltest.pairing L h,cmat.pairing_congr m _ _ v v e]
+  have form : cmat.scalar_multiple a cmat.id=(fun i j => complex.mul a (cmat.id i j))
+    funext i; funext j; rfl
+  rw [form,cmat.pairing_scalar_id,complex.mul_re,cdot.self_im]
+  ring
++ amp.invariant.trace_pair (m : ℕ) (S : (ℕ → ℕ → ℂ) → Prop)
+    (sc : cmat.scalar_commutant m S) (unit : ∀ A, S A → cmat.is_unitary m cmat.id A)
+    (k : ℕ → ℕ) (q : ℕ → ℕ → ℂ) (W : ℕ → ℕ → ℕ → ℂ)
+    (inv : ∀ A, S A → amp.invariant m k q W A)
+    (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L) (A : ℕ → ℕ → ℂ) (u : cmat.is_unitary m cmat.id A) :
+    ∃ a : ℝ, complex.re (L (fun t => amp.power m (k t) (q t) (W t)))=(m:ℝ)*a ∧
+    ∀ v, a*complex.re (cdot m v v)=complex.re (L (fun t => csum (k t) (fun j => complex.mul (q t j)
+      (complex.of_real (complex.norm_sq (cdot m v (cmat.apply m A (W t j))))))))
+  obtain ⟨a,d,e⟩ := amp.invariant.trace m S sc unit k q W inv L h
+  refine ⟨complex.re a,d,?_⟩;intro v
+  exact amp.moment.exact_scalar m k q W L h a e A u v

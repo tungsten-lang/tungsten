@@ -1,0 +1,6 @@
+import modular.taylor_scalar_extension
+
+#axioms wz.sum
+#axioms wz.scale
+#axioms wz.unique
+#axioms wz.extend

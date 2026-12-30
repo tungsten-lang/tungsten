@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The zero-loss case of norm_condProj_le_restrictLoss.
+-- Ht sees the restriction from the sum, and sees zero from
+-- the part measurable on the independent, sheared variable.
+import modular.noise_cone_geometry
+
+-> nf.proj (H : ResidueCone γ) (P : γ → γ) : Prop :=
+  nf.short H P ∧ (∀ x, (H.dist x (P x))^2+(H.len (P x))^2≤(H.len x)^2) ∧
+  ∀ x y, P y=y → H.inner x y≤H.inner (P x) y
+
++ nf.loss (H : ResidueCone γ) (h : nf.space H) (P Ht : γ → γ)
+    (pr : nf.proj H P) (sh : nf.short H Ht) (n s e : γ)
+    (read : Ht (H.join n s)=e) (ind : (H.len (Ht (H.join (P n) s)))^2=0) :
+    (H.len (P n))^2+(H.len e)^2≤(H.len n)^2
+  have q := sh (H.join n s) (H.join (P n) s)
+  rw [read,(nf.origin H h _ e (by rw [ind];linarith)).2,nf.flip H h n s,nf.flip H h (P n) s] at q
+  linarith [nf.translate H h s n (P n),pr.2.1 n]
+
++ nf.merge (H : ResidueCone γ) (h : nf.space H) (n e s : γ)
+    (bound : (H.len e)^2≤(H.len s)^2) (full : (H.len s)^2≤H.inner (H.join n e) s)
+    (obtuse : H.inner n s≤0) : H.join n e=H.join n s
+  obtain ⟨k,c,sep⟩ := h
+  have t := c.2.2 n s (H.join n e)
+  rw [k.1 n (H.join n e),k.1 s (H.join n e),k.1 (H.join n s) (H.join n e)] at t
+  apply sep;rw [k.2.2.1,c.2.1,c.2.1]
+  linarith [c.2.2 n e n,k.1 n e,rc.diag H k c n]
+
++ nf.exchange (H : ResidueCone γ) (h : nf.space H) (P R : γ → γ)
+    (pr : nf.proj H P) (n e s : γ) (faint : (H.len (P n))^2≤0)
+    (bound : (H.len e)^2≤(H.len s)^2) (full : (H.len s)^2≤H.inner (H.join n e) s)
+    (on : P s=s) (drop : R (H.join n e)=e) : P (H.join n e)=s ∧ R (H.join n s)=e
+  have nil := nf.origin H h _ s faint
+  have m := nf.merge H h n e s bound full (by linarith [pr.2.2 n s on])
+  have q := pr.1 (H.join n e) n
+  rw [(nf.origin H h _ (P (H.join n e)) faint).2] at q
+  refine ⟨?_,by rw [←m,drop]⟩
+  apply h.2.2;rw [h.1.2.2.1];linarith [pr.2.2 (H.join n e) s on,nf.near H h n e]

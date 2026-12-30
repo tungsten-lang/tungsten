@@ -1,0 +1,6 @@
+import modular.taylor_projection_power
+
+#axioms tz.idempotent
+#axioms tz.next_digit
+#axioms tz.cover
+#axioms tz.product

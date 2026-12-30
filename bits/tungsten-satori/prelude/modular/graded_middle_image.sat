@@ -1,0 +1,30 @@
+-- The product of each middle reading with the same primitive
+-- embedding recovers the coordinates used for the first index.
+import modular.graded_middle_coordinates
+import modular.graded_value_index_columns
+
++ frame_ring.image_bound.match (E : ℂ → Prop) (p q h : ℕ)
+    (K Y Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : ℝ) (a : frame_ring.image_bound E p q h K Y x)
+    (same : ∀ w, cfin_place w → ∀ i<p, ∀ j<h, Z w i j=Y w i j) :
+    frame_ring.image_bound E p q h K Z x
+  obtain ⟨D,v,fr,m,ix,le,f⟩ := a
+  refine ⟨D,v,fr,m,ix,le,?_⟩
+  apply frame_ring.mod_cols.change E p q h K _ _ _ _ f
+  intro w fw i hi j hj
+  have eq := cmat.mul_congr_left h (Z w) (Y w) (D w) i j (same w fw i hi)
+  unfold frame_ring.prod; rw [eq]
+
+-> cuwa.middle_values (n b k : ℕ) (H A : ℕ → ℕ → ℂ) (M : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    (ℂ → ℝ) → ℕ → ℕ → ℂ :=
+  frame_ring.prod (b+1) (fun _ => cuwa.middle_columns b k (cuwa.frame_head n b H A)) M
+
++ cuwa.middle_values.head (n b k h : ℕ) (H A B : ℕ → ℕ → ℂ)
+    (M U Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (eq : ∀ w, cfin_place w → ∀ i<b+1, ∀ j<h,
+      cmat.mul (b+1) (M w) (Z w) i j=cuwa.flat_cols b (cmat.mul h B (U w)) i j)
+    (w : ℂ → ℝ) (fw : cfin_place w) (i j : ℕ) (hj : j<h) :
+    frame_ring.prod (b+1) (cuwa.middle_values n b k H A M) Z w i j=
+      cuwa.value_columns h (cuwa.frame_values n b H A B) U w i j
+  unfold cuwa.middle_values cuwa.value_columns cuwa.frame_values frame_ring.prod
+  rw [cmat.mul_rect_assoc,cmat.mul_rect_assoc b h,←cuwa.middle_columns.flat b k (cuwa.frame_head n b H A) (cmat.mul h B (U w)) i j]
+  apply cmat.mul_congr_right; intro t ht; exact eq w fw t ht j hj

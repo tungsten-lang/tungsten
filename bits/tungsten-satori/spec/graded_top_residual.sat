@@ -1,0 +1,3 @@
+import modular.graded_top_residual
+
+#axioms cuwa.frame_disc.proper

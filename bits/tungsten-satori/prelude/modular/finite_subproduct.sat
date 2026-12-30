@@ -1,0 +1,35 @@
+-- A product of factors at least one bounds every
+-- subproduct taken without repetitions.
+import padic.product_formula
+
++ real_prod.injection_le (n M : ℕ) (t : ℕ → ℕ) (f : ℕ → ℝ)
+    (large : ∀ i<M, 1≤f i) (valid : ∀ j<n, t j<M)
+    (inj : ∀ i<n, ∀ j<n, t i=t j → i=j) :
+    real_prod n (fun j => f (t j))≤real_prod M f
+  have step : ∀ r, r≤n → ∀ g : ℕ → ℝ, (∀ i<M, 1≤g i) →
+      real_prod r (fun j => g (t j))≤real_prod M g
+    intro r; induction r with h g big k ih h g big
+    · rw [real_prod.zero,←real_prod.ones M]
+      apply real_prod.le_of_le
+      · intro i hi; norm_num
+      exact big
+    rw [succ_eq_add_one.nat] at h ⊢
+    have a := valid k (by omega)
+    set u := fun i => if i=t k then 1 else g i with hu
+    have y : ∀ i<M, 1≤u i
+      intro i hi; rw [hu]; by_cases e : i=t k
+      · rw [if_pos e]; linarith
+      rw [if_neg e]; exact big i hi
+    have e : real_prod k (fun j => g (t j))=real_prod k (fun j => u (t j))
+      apply real_prod.congr; intro i hi; rw [hu]
+      have ne : t i≠t k := by intro h0; have h1 := inj i (by omega) k (by omega) h0; omega
+      rw [if_neg ne]
+    have split : real_prod M g=real_prod M u*g (t k)
+      have all : real_prod M g=real_prod M (fun i => u i*(if i=t k then g (t k) else 1))
+        apply real_prod.congr; intro i hi; rw [hu]; by_cases at_k : i=t k
+        · rw [if_pos at_k,if_pos at_k,one_mul.real,at_k]
+        rw [if_neg at_k,if_neg at_k,mul_one.real]
+      rw [all,real_prod.mul,sernau.real_prod_single_one M (t k) _ a]
+    rw [real_prod.succ,e,split]
+    exact mul_le_mul_of_nonneg_right.real _ _ _ (ih (by omega) u y) (by linarith [big _ a])
+  exact step n (by omega) f large

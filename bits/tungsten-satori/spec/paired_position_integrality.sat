@@ -1,0 +1,6 @@
+import modular.paired_position_integrality
+
+#axioms cmat.paired_clear.cancel
+#axioms cmat.paired_clear.recover
+#axioms cmat.paired_clear.position
+#axioms cmat.paired_clear.chart

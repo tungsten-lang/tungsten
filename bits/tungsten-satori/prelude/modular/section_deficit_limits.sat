@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Convergence of section deficits. Ranks may be real,
+-- so eventual equality of the deficits is unnecessary.
+import arith
+
+-> cz.limit (f : ℕ → ℝ) (x : ℝ) : Prop :=
+  ∀ e : ℝ, 0<e → ∃ M : ℕ, ∀ k : ℕ, M≤k → x-e≤f k ∧ f k≤x+e
+
++ cz.add (f g : ℕ → ℝ) (x y : ℝ) (a : cz.limit f x) (b : cz.limit g y) :
+    cz.limit (fun k => f k+g k) (x+y)
+  intro e p
+  obtain ⟨M,m⟩ := a (e/2) (by linarith)
+  obtain ⟨N,n⟩ := b (e/2) (by linarith)
+  refine ⟨M+N,?_⟩;intro k l
+  obtain ⟨u,v⟩ := m k (by omega)
+  obtain ⟨w,z⟩ := n k (by omega)
+  constructor <;> linarith
+
++ cz.order (f g : ℕ → ℝ) (x y : ℝ) (a : cz.limit f x) (b : cz.limit g y)
+    (l : ∀ k, f k≤g k) : x≤y
+  by_contra bad
+  have p : 0<(x-y)/3 := by linarith
+  obtain ⟨M,m⟩ := a _ p
+  obtain ⟨N,n⟩ := b _ p
+  linarith [(m (M+N) (by omega)).1,(n (M+N) (by omega)).2,l (M+N)]
+
++ cz.tail (f : ℕ → ℝ) (N : ℕ) (z : ∀ j, N≤j → f j=0) :
+    cz.limit (fun k => ∑ i<k, f i) (∑ i<N, f i)
+  intro e p
+  refine ⟨N,?_⟩;intro k l
+  have h : ∀ n : ℕ, N≤n → (∑ i<n, f i)=(∑ i<N, f i)
+    intro n;induction n with a n ih a
+    · have b : N=0 := by omega
+      rw [b]
+    by_cases y : N≤n
+    · rw [succ_eq_add_one.nat,sum_below_succ,ih y,z n y];ring
+    have b : N=n+1 := by omega
+    rw [succ_eq_add_one.nat,b]
+  constructor <;> linarith [h k l]

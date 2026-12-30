@@ -1,0 +1,5 @@
+import modular.taylor_diagonal_pull
+
+#axioms tz.subtract
+#axioms tz.zero
+#axioms tz.binary

@@ -1,0 +1,48 @@
+-- Compare with the original minimum, including the equality case
+-- where the constrained evidence is itself an original optimum.
+import log.replay_cost
+
++ mpr.global (bs rs : list fme.Row) (t : pg.Test) (w : mnc.Cert) :
+    mnc.within bs rs t w ↔ mco.optimal (frc.keys rs) (mnc.good bs rs t) w.ids ∧
+      frc.verify (bs ++ mnc.rows rs w.ids) t w.trace
+  constructor
+  · intro k; exact ⟨mnc.within_optimal bs rs t w k,k.2.2.1⟩
+  · intro h
+    have b := mnc.good_bound bs rs t (mco.failure _ _ (mnc.good_down bs rs t) w.ids h.1)
+    have l := mco.size _ _ w.ids h.1 _ b
+    have g := (mco.lower_iff _ _ (mnc.good_down bs rs t) (length w.ids)).mpr ((mco.no_shorter _ _ _).mp h.1).2.2
+    exact ⟨l,(list.all_iff _ _).mpr h.1.1,h.2,g⟩
+
++ mpr.keep (bs : list fme.Row) (t : pg.Test) (cs : list mcf.Pin) (xs : list (list fme.Row)) :
+    ∀ i ws, mnc.replay bs t xs ws → mrf.allow (mcf.want cs) (map mnc.Cert.ids ws) i →
+      mpr.replay bs t cs xs i ws
+  induction xs with i ws k m rs xs ih i ws k m
+  · cases ws with a b w ws z a b <;> simp only [mnc.replay,mpr.replay] at a ⊢
+  · cases ws with a b w ws z a b <;> simp only [mnc.replay] at a
+    simp only [map,mrf.allow] at b
+    have h := (mpr.global bs rs t w).mp a.1
+    simp only [mpr.replay,mpr.check_iff]
+    refine ⟨⟨⟨⟨⟨h.1.1,b.1⟩,h.1.2.1⟩,?_⟩,h.2⟩,ih (i+1) ws a.2 b.2⟩
+    intro is e; exact h.1.2.2 is e.1.1 e.2
+
++ mpr.compare (bs : list fme.Row) (t : pg.Test) (cs : list mcf.Pin) (xs : list (list fme.Row)) :
+    ∀ i ws vs, mnc.replay bs t xs ws → mpr.replay bs t cs xs i vs →
+      mnc.cost ws ≤ mnc.cost vs ∧ (mnc.cost ws = mnc.cost vs → mnc.replay bs t xs vs)
+  induction xs with i ws vs h k rs xs ih i ws vs h k
+  · cases ws with a w ws z a <;> simp only [mnc.replay] at a
+    cases vs with b v vs r b <;> simp only [mpr.replay] at b
+    simp only [mnc.cost,mnc.replay]
+  · cases ws with a w ws z a <;> simp only [mnc.replay] at a
+    cases vs with b g v vs r b g <;> simp only [mpr.replay] at b
+    have u := mnc.within_optimal bs rs t w a.1
+    have q := (mpr.check_iff bs rs t cs i v).mp b.1
+    have l := u.2.2 v.ids q.1.1.1.1 q.1.1.2
+    have s := ih (i+1) ws vs a.2 b.2
+    simp only [mnc.cost,mnc.replay]
+    have k := s.1
+    constructor
+    · omega
+    · intro e
+      refine ⟨?_,s.2 (by omega)⟩
+      rw [mpr.global]; refine ⟨⟨q.1.1.1.1,q.1.1.2,?_⟩,q.2⟩
+      intro is m n; have c := u.2.2 is m n; omega

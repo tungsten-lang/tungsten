@@ -1,0 +1,51 @@
+-- If the two residuals are shorter than half the scale, a
+-- congruence modulo that scale is an equality in the CM field.
+import modular.graded_row_residual
+import modular.definite_principal_stabilizer
+
++ cnf_int.short_difference (E : ℂ → Prop) (r : ℕ) (nf : cnf E r) (m : ℕ)
+    (x y z : ℂ) (int : cnf_int E z) (eq : complex.sub x y=complex.mul (ccm_box.den m) z)
+    (a : ∀ s, cfield_aut s → 2*complex.abs (s x)<(m:ℝ))
+    (b : ∀ s, cfield_aut s → 2*complex.abs (s y)<(m:ℝ)) :
+    complex.sub x y=complex.zero
+  have zero : z=complex.zero
+    apply cnf_int.zero_of_small_conjugates E r nf z int
+    intro s aut
+    have t : complex.abs (s (complex.sub x y))≤complex.abs (s x)+complex.abs (s y)
+      rw [cfield_aut.sub s aut,complex.sub_eq_add_neg]
+      have c := complex.abs_add_le (s x) (complex.neg (s y))
+      rw [complex.abs_neg] at c; exact c
+    rw [eq,aut.2.2.1,complex.abs_mul] at t
+    unfold ccm_box.den at t
+    rw [cfield_aut.of_nat s aut m,complex.abs_of_real_nonneg _ (cast_nonneg.real m)] at t
+    by_contra bad
+    have u := mul_le_mul_of_nonneg_left.real 1 (complex.abs (s z)) (m:ℝ) (by linarith) (cast_nonneg.real m)
+    linarith [a s aut,b s aut]
+  rw [eq,zero,complex.mul_zero]
+
+-> cuwa.short_rows (n k p d q : ℕ) (Z A : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<k, ∀ j<p, d≤j → ∀ s, cfield_aut s →
+    2*complex.abs (s (cmat.row_residual d Z A i j))<((q^(n^4):ℕ):ℝ)
+
++ cuwa.short_rows.follows (E : ℂ → Prop) (r : ℕ) (nf : cnf E r) (F : frame_ring.base E)
+    (n k p d q g : ℕ) (le : d≤p)
+    (Z A B : ℕ → ℕ → ℂ) (z : cmat.integral_rect E p p Z) (nz : cmat.det d Z≠complex.zero)
+    (a : cuwa.short_rows n k p d q Z A) (b : cuwa.short_rows n k p d q Z B)
+    (cong : cmat.difference_multiple E k p (cuwa.product_modulus n q g (cmat.det d Z)) A B) :
+    cmat.follows k p d Z (cuwa.msub A B)
+  obtain ⟨X,x,eq⟩ := cong
+  have scale := cmat.row_residual.scale k p d le Z (cuwa.msub A B) X (cuwa.product_modulus n q g (cmat.det d Z)) eq
+  have res := cmat.row_residual.integral E F.field k p d le Z X z x
+  have det := (cmat.integral_rect.leading E F.field p k d le Z z).1
+  have mul := (cnf_int.subring E F.field).2.2.2.2
+  have denom := mul _ _ (cnf_int.of_nat E F.field g) (mul _ _ det (cnf_int.closed_conj E F _ det))
+  apply cmat.row_residual.follows k p d Z (cuwa.msub A B) nz
+  intro i hi j hj high
+  rw [cmat.row_residual.sub]
+  have int := mul _ _ denom (res i hi j hj)
+  apply cnf_int.short_difference E r nf (q^(n^4)) _ _ _ int
+  · rw [←cmat.row_residual.sub,scale i hi j hj]
+    unfold cuwa.product_modulus cuwa.product_scale
+    rw [ccl.den_mul]; unfold ccm_box.den; ring
+  · exact a i hi j hj high
+  exact b i hi j hj high

@@ -1,0 +1,66 @@
+-- Three independent local weights. On the target their values
+-- satisfy a+b=c, with no requirement that a and b be equal.
+import dyadic.face_order
+
+-> dsum.term (B a b c : ℕ) (x y : ℝ) : Prop :=
+  (a+b < c → y = 0) ∧ (a+b = c → x = y) ∧
+  (x ≠ 0 → a+b = c ∧ a ≤ B ∧ b ≤ B)
+
++ dsum.zero (B a b c : ℕ) : dsum.term B a b c 0 0
+  exact ⟨by intro h; rfl,by intro h; rfl,by intro h; exfalso; exact h rfl⟩
+
++ dsum.times (B C a b c i j k : ℕ) (x y v w : ℝ)
+    (r : dsum.term B a b c x y) (s : dsum.term C i j k v w) :
+    dsum.term (B+C) (a+i) (b+j) (c+k) (x*v) (y*w)
+  obtain ⟨r1,r2,r3⟩ := r; obtain ⟨s1,s2,s3⟩ := s
+  refine ⟨?_,?_,?_⟩
+  · intro lt; by_cases e : a+b < c
+    · rw [r1 e,zero_mul.real]
+    · rw [s1 (by omega),mul_zero.real]
+  · intro eq; by_cases e : a+b < c
+    · have p : x = 0
+        by_contra h; have t := (r3 h).1; omega
+      rw [p,r1 e,zero_mul.real,zero_mul.real]
+    · by_cases f : i+j < k
+      · have q : v = 0
+          by_contra h; have t := (s3 h).1; omega
+        rw [q,s1 f,mul_zero.real,mul_zero.real]
+      · rw [r2 (by omega),s2 (by omega)]
+  · intro h
+    obtain ⟨l,m,n⟩ := r3 (by intro e; apply h; rw [e,zero_mul.real])
+    obtain ⟨d,f,g⟩ := s3 (by intro e; apply h; rw [e,mul_zero.real])
+    exact ⟨by omega,by omega,by omega⟩
+
+-> dsum.map (n i j k B : ℕ) (w : ℕ → ℕ → ℕ) (M N : da.Form) (W : ℕ → ℕ → ℕ → ℝ) : Prop :=
+  ∀ x, dsum.term B (w 0 (x i)) (w 1 (x j)) (w 2 (x k)) (da.value n M x) (da.act n N W x)
+
++ dsum.product (n i j k B C : ℕ) (a b : ℕ → ℕ → ℕ) (M N X Y : da.Form)
+    (m : da.Finite M) (r : da.Finite N) (x : da.Finite X) (y : da.Finite Y)
+    (W V : ℕ → ℕ → ℕ → ℝ) (f : dsum.map n i j k B a M N W) (g : dsum.map n i j k C b X Y V) :
+    dsum.map n i j k (B+C) (fun t z => a t (db.fst z) + b t (db.snd z))
+      (da.product M X) (da.product N Y) (dface.cross W V)
+  unfold dsum.map; intro z
+  have h : dface.cross W V = (fun s i j => db.bit (da.ok s i)*da.cross W V s i j) := by rfl
+  rw [h]
+  rw [da.val_mul n M X m x,da.mask n _ (da.finite_product _ _ r y) (da.cross W V) da.ok z,da.act_mul n N Y r y]
+  by_cases h : ∀ s < n, da.ok s (z s)
+  · unfold db.bit; rw [if_pos h,one_mul.real,one_mul.real]
+    exact dsum.times _ _ _ _ _ _ _ _ _ _ _ _ (f (da.low z)) (g (da.tail z))
+  · unfold db.bit; rw [if_neg h,zero_mul.real,zero_mul.real]
+    exact dsum.zero _ _ _ _
+
++ dsum.power (n i j k B h : ℕ) (a : ℕ → ℕ → ℕ) (M N : da.Form)
+    (m : da.Finite M) (r : da.Finite N) (W : ℕ → ℕ → ℕ → ℝ)
+    (w : ∀ s i j, seg.dyadic h (W s i j)) (f : dsum.map n i j k B a M N W) (p : ℕ) :
+    ∃ b V, (∀ s u v, seg.dyadic (h*p) (V s u v)) ∧
+      dsum.map n i j k (B*p) b (da.pow M p) (da.pow N p) V
+  induction p with p ih
+  · refine ⟨fun _ _ => 0,fun _ i j => db.bit (i = j),by intro s u v; exact db.bit_height _ _,?_⟩
+    intro x; rw [da.identity]
+    exact ⟨by intro z; omega,by intro z; rfl,by intro z; exact ⟨rfl,by omega,by omega⟩⟩
+  · obtain ⟨b,V,y,g⟩ := ih
+    rw [succ_eq_add_one.nat,left_distrib.nat,left_distrib.nat,mul_one.nat,mul_one.nat,add_comm.nat (B*p) B,add_comm.nat (h*p) h]
+    refine ⟨fun t z => a t (db.fst z)+b t (db.snd z),dface.cross W V,?_,?_⟩
+    · intro s u v; unfold dface.cross; unfold da.cross; apply dr.mask
+      exact db.dyadic_mul h (h*p) _ _ (w s (db.fst u) (db.fst v)) (y s (db.snd u) (db.snd v))
+    · exact dsum.product n i j k B (B*p) a b M N _ _ m r (da.finite_pow _ m p) (da.finite_pow _ r p) W V f g

@@ -1,0 +1,4 @@
+import modular.period_singleton_error
+
+#axioms sx.costless
+#axioms sx.close

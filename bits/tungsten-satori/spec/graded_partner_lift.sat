@@ -1,0 +1,3 @@
+import modular.graded_partner_lift
+
+#axioms cuwa.partner_kernel.lift

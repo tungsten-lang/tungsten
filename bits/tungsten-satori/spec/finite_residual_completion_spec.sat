@@ -1,4 +1,4 @@
-import finite_residual_completion
+import finite.residual_completion
 
 + rqt.eight (A P : ℕ → ℕ → ℝ) (h : sqf.frame 47 1120 A A 48 1) (t : fqr.test 47 1120 39 7 A P) :
     ∃ B, fqm.data 47 1128 7 B ∧ ∀ i < 1120, B i = A i

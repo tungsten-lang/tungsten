@@ -1,0 +1,30 @@
+-- The finite lower bound for a marked minor and the complex
+-- upper bound for its norm use exactly the same selection.
+import modular.graded_marked_determinant
+
++ cuwa.marked_volume.squeeze (a b c v : ℝ) (fin : 1≤a*v) (arch : a^2≤b*c) :
+    1≤b*(c*v^2)
+  have h := mul_le_mul_of_nonneg_right.real _ _ (v^2) arch (by nlinarith)
+  have sq := mul_self_le_mul_self.real 1 (a*v) (by linarith) fin
+  rw [pow_two.real,pow_two.real] at h; rw [pow_two.real]; linarith
+
++ cuwa.marked_volume.bound (N0 d s L b q : ℕ) (par : cm_params N0 d) (le : q≤2)
+    (U W : ℕ → ℕ → ℂ) (u : fgl.isometry (cm_field d (cm_N1 N0 s)) (b+1)
+      (cuwa.middle_metric b (complex.of_real (L:ℝ))) U)
+    (mem : ∀ i<b+1, ∀ j<q, cm_field d (cm_N1 N0 s) (W i j))
+    (t : ℝ) (vol : cuwa.marked_volume d (cm_N1 N0 s) L b q U W t) :
+    let N := cm_N1 N0 s in
+    1≤ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) (cuwa.marked_det b q (complex.of_real (L:ℝ)) U)*t
+  obtain ⟨ρ,v,_,full,reg,pos,low,disc⟩ := vol
+  have ok := ctf.field_ok_of_params N0 d s par
+  have lat := cm_field.ccm_lattice_basis _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have cols := cuwa.marked_cols.mem _ lat.nf.1 b q U u.1 ρ
+  have pd : ∀ i<cm_N1 N0 s, zmod.is_unit (cm_N1 N0 s) i →
+      cmat.is_psd (b+1) (cmat.map (cm_gal_aut d (cm_N1 N0 s) i) (cuwa.middle_metric b (complex.of_real (L:ℝ))))
+    intro i hi hit; exact cuwa.middle_metric.embedded b L _ (lat.cm.aut i hi hit)
+  have h := cmat.cross_gram.norm_bound _ _ _ _ lat.cm (b+1) q (cuwa.middle_metric b (complex.of_real (L:ℝ))) (cuwa.marked_cols b U ρ) W pd cols mem
+  have herm := (cuwa.middle_metric.positive b (L:ℝ) (cast_nonneg.real L)).1
+  rw [cuwa.marked_cols.det b q le _ (complex.conj_of_real (L:ℝ)) U herm u.2 u.1.2 ρ full,cuwa.marked_cols.row b _ U W u.2 u.1.2 ρ] at h
+  rw [←disc]; unfold cuwa.link_disc_sq; rw [cuwa.chart_gram.eq _ lat.nf.1 b _ U W W u]
+  unfold ccm_box.den at low
+  exact cuwa.marked_volume.squeeze _ _ _ v low h

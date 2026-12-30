@@ -1,0 +1,26 @@
+-- Reading the coefficients on a box is injective on any
+-- independent family of polynomials with bounded total degree.
+import algebra.column_variation_rank
+import algebra.zeros_cost_and_twisting
+import algebra.rh_schur_1
+
++ mvpoly.coefficient_card (n d : ℕ) : sernau.box_card n (fun _ => d)=(d+1)^n
+  induction n with k ih
+  · rw [rh_schur.sw_box_card_zero,pow_zero.nat]
+  rw [succ_eq_add_one.nat,rh_schur.sw_box_card_succ,ih,pow_add.nat,pow_one.nat]
+
++ mvpoly.dimension_bound (n d m : ℕ) (P : ℕ → (ℕ → ℕ) → ℂ)
+    (deg : ∀ i<m, mvpoly.deg_le n d (P i))
+    (ind : ∀ c : ℕ → ℂ, (∀ a, sernau.is_midx n a →
+      csum m (fun i => complex.mul (c i) (P i a))=complex.zero) → ∀ i<m, c i=complex.zero) :
+    m≤(d+1)^n
+  rw [←mvpoly.coefficient_card]
+  apply cmat.dimension_of_injective_apply _ m (fun j i => P i (sernau.box_at n (fun _ => d) j))
+  intro c h; apply ind c; intro a ha
+  by_cases big : d<sernau.midx_deg n a
+  · apply csum.zero_of_all_zero; intro i hi
+    rw [deg i hi a ha big,complex.mul_zero]
+  have bound : ∀ j<n, a j≤d := by intro j hj; have u := midx.le_deg n a j hj; omega
+  obtain ⟨lt,e⟩ := (sernau.box_at_spec n (fun _ => d)).2.2 a ha bound
+  have u := h _ lt; unfold cmat.apply at u; rw [e] at u
+  rw [←u]; apply csum.congr; intro i hi; exact complex.mul_comm _ _

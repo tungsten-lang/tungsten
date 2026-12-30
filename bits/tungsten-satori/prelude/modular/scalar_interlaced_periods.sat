@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Build the chain by filling the first strip before the
+-- second. At each step the upper profile gains one digit.
+import modular.logarithmic_digit_bands
+
+-> wx.left (u j : ℕ) : ℕ := j-(j-u)
+-> wx.right (u j : ℕ) : ℕ := j-u
+-> wx.row (p u : ℕ) (a : ℝ) (j : ℕ) : ℕ → ℝ → ℝ :=
+  rd.strip p a (wx.left u j) (wx.right u j)
+
+-> wx.edge (p u : ℕ) (a : ℝ) (j : ℕ) : ℝ :=
+  if j<u then a else (p:ℝ)*a
+
++ wx.total (u j : ℕ) : wx.left u j+wx.right u j=j
+  unfold wx.left wx.right;omega
+
++ wx.end (p u v : ℕ) (a : ℝ) : wx.row p u a (u+v)=rd.strip p a u v
+  have l : wx.left u (u+v)=u := by unfold wx.left;omega
+  have r : wx.right u (u+v)=v := by unfold wx.right;omega
+  unfold wx.row;rw [l,r]
+
++ wx.next (p u j : ℕ) (a : ℝ) :
+    rd.more p (wx.edge p u a j) (wx.row p u a j) (wx.row p u a (j+1))
+  unfold wx.row wx.edge;by_cases l : j<u
+  · have f : wx.left u (j+1)=wx.left u j+1 := by unfold wx.left;omega
+    have g : wx.right u (j+1)=wx.right u j := by unfold wx.right;omega
+    rw [if_pos l,f,g];exact rd.first _ _ _ _
+  have f : wx.left u (j+1)=wx.left u j := by unfold wx.left;omega
+  have g : wx.right u (j+1)=wx.right u j+1 := by unfold wx.right;omega
+  rw [if_neg l,f,g];exact rd.second _ _ _ _
+
++ wx.chain (p r : ℕ) (b : ℕ → ℝ → ℝ) (h : rd.period p r b) :
+    ∃ u a, 0<a ∧ b=wx.row p u a r
+  obtain ⟨a,u,v,pa,e,t⟩ := h
+  refine ⟨u,a,pa,?_⟩;rw [e,wx.end,t]

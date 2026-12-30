@@ -1,0 +1,7 @@
+import modular.swept_ball_taper
+
+#axioms cmat.swept_cutoff.range
+#axioms cmat.swept_ball.mono
+#axioms cmat.swept_cutoff.support
+#axioms cmat.swept_cutoff.core
+#axioms cmat.swept_cutoff.continuous

@@ -1,0 +1,7 @@
+import modular.grid_operator_product
+
+#axioms amp.optimal_grid.trace
+#axioms amp.optimal_grid.product
+#axioms amp.grid_accuracy.weaken
+#axioms amp.grid_accuracy.tolerance
+#axioms amp.grid_cost.normalized

@@ -1,0 +1,9 @@
+import modular.taylor_projection_images
+
+#axioms ae.images
+#axioms ae.equal
+#axioms ae.section
+#axioms ae.high
+#axioms ae.grid
+#axioms ae.level
+#axioms ae.reindex

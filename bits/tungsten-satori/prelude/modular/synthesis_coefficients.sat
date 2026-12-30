@@ -1,0 +1,56 @@
+-- View a synthesis test as a single vector against a flattened list of fields.
+import modular.synthesis_nodes
+import modular.quadrature_energy_pairing
+
+-> amp.flat_coeff (m : ℕ) (w : ℕ → ℝ) (g : ℕ → ℕ → ℂ) (p : ℕ) : ℂ :=
+  complex.mul (complex.of_real (w (p/m))) (g (p/m) (p%m))
+
+-> amp.flat_fields (m : ℕ) (W : ℕ → α → ℕ → ℂ) (z : α) (p : ℕ) : ℂ :=
+  W (p/m) z (p%m)
+
++ amp.synthesis.dot (k m : ℕ) (w : ℕ → ℝ) (W : ℕ → α → ℕ → ℂ) (g : ℕ → ℕ → ℂ) (z : α) :
+    amp.synthesis k m w W g z=cdot (k*m) (amp.flat_coeff m w g) (amp.flat_fields m W z)
+  unfold amp.synthesis cdot
+  rw [ctp.csum_flat k m];apply csum.congr;intro a ha
+  rw [←csum.scale_left];apply csum.congr;intro x hx
+  unfold amp.flat_fields amp.flat_coeff
+  obtain ⟨u,v⟩ := galg.flat_coord m a x hx
+  rw [u,v,complex.conj_mul]
+  have r : complex.conj (complex.of_real (w a))=complex.of_real (w a) := by apply complex.ext <;> simp
+  rw [r];ring
+
++ amp.flat_weight.total (k m : ℕ) (w : ℕ → ℝ) (one : (∑ a<k, w a)=1) :
+    (∑ p<k*m, w (p/m))=(m:ℝ)
+  rw [sum_below.rectangular.real]
+  have e : ∀ a<k, (∑ x<m, w ((a*m+x)/m))=(m:ℝ)*w a
+    intro a ha;rw [←sum_const.real];apply sum_congr.real;intro x hx;rw [(galg.flat_coord m a x hx).1]
+  rw [sum_congr.real _ _ k e,sum_const_mul.real,one,mul_one.real]
+
++ amp.flat_weight.energy (k m : ℕ) (w : ℕ → ℝ) (g : ℕ → ℕ → ℂ) :
+    (∑ p<k*m, w (p/m)*complex.norm_sq (g (p/m) (p%m)))=amp.family_energy k m w g
+  unfold amp.family_energy l2.energy
+  rw [sum_below.rectangular.real]
+  apply sum_congr.real;intro a ha;rw [←sum_const_mul.real]
+  apply sum_congr.real;intro x hx;obtain ⟨u,v⟩ := galg.flat_coord m a x hx
+  rw [u,v]
++ amp.flat_coeff.l1 (k m : ℕ) (w : ℕ → ℝ) (g : ℕ → ℕ → ℂ)
+    (nw : ∀ a<k, 0≤w a) (one : (∑ a<k, w a)=1) :
+    (∑ p<k*m, complex.abs (amp.flat_coeff m w g p))^2≤(m:ℝ)*amp.family_energy k m w g
+  have nonneg : ∀ p<k*m, 0≤w (p/m)
+    intro p hp;exact nw _ (cmat.block_range k m p hp).1
+  have h := sum_below.weighted_cauchy.real (k*m) (fun p => w (p/m)) (fun _ => 1) (fun p => complex.abs (g (p/m) (p%m))) nonneg
+  simp only [one_mul.real,mul_one.real,complex.abs_sq] at h
+  rw [amp.flat_weight.total k m w one,amp.flat_weight.energy k m w g] at h
+  have e : ∀ p<k*m, complex.abs (amp.flat_coeff m w g p)=w (p/m)*complex.abs (g (p/m) (p%m))
+    intro p hp;unfold amp.flat_coeff;rw [complex.abs_mul,complex.abs_of_real_nonneg _ (nonneg p hp)]
+  rw [sum_congr.real _ _ _ e];exact h
+
+-> amp.field_gram (m n : ℕ) (d : ℕ → ℝ) (W : ℕ → ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  amp.moment n (fun i => complex.of_real (d i)) (amp.flat_fields m W)
+
++ amp.field_gram.pairing (k m n : ℕ) (w d : ℕ → ℝ) (W : ℕ → ℕ → ℕ → ℂ) (g : ℕ → ℕ → ℂ) :
+    cmat.pairing (k*m) (amp.field_gram m n d W) (amp.flat_coeff m w g) (amp.flat_coeff m w g)=
+      complex.of_real (∑ i<n, d i*complex.norm_sq (amp.synthesis k m w W g i))
+  unfold amp.field_gram
+  rw [←amp.moment.pairing,←csum.of_real_eq]
+  apply csum.congr;intro i hi;rw [amp.synthesis.dot,complex.of_real_mul]

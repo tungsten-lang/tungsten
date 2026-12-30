@@ -1,0 +1,8 @@
+import modular.open_cell_product
+
+#axioms cuwa.cell_mass.product
+#axioms cuwa.cell_mass.reduce
+#axioms cuwa.cell_mass.exponent
+#axioms cuwa.cell_mass.cost
+#axioms cuwa.cell_mass.inverse_volume
+#axioms cuwa.cell_mass.pay

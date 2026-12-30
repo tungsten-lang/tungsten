@@ -1,4 +1,4 @@
-import finite_normal_moments
+import finite.normal_moments
 
 -- Four tetrahedral dyads. All three contractions miss one
 -- dimension, so a proof using an onto contraction cannot apply.

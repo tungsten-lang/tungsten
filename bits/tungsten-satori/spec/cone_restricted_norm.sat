@@ -1,0 +1,4 @@
+import modular.cone_restricted_norm
+
+#axioms tx.null
+#axioms tx.bound

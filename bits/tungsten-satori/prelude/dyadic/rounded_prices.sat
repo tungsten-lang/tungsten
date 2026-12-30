@@ -1,0 +1,68 @@
+-- Round q times each target price down to an integral number of
+-- binary diagonals. One bit of slack per coordinate and one spare
+-- bit suffice for a strict test in the concrete asymptotic order.
+import dyadic.prescribed_prices
+import dyadic.balance_bounds
+
+-> dfit.grid (m : ℕ) (a : ℕ → ℝ) (L : ℝ) (q : ℕ) (c : ℕ → ℕ) : Prop :=
+  ∀ i < m, (c i:ℝ)*L ≤ (q:ℝ)*a i ∧ (q:ℝ)*a i < ((c i:ℝ)+1)*L
+
+-> dfit.padded (m : ℕ) (A : db.Old) : db.Old :=
+  db.old.mul (seg.power db.old (sc.num db.old 2) (m+1)) A
+
+-> dfit.passes (d m : ℕ) (D : ℕ → db.Old) (q : ℕ) (c : ℕ → ℕ) : Prop :=
+  ¬db.oldBelow d (dfit.padded m (dfit.A m D q c)) (dfit.B m D q c)
+
++ dfit.round (x L : ℝ) (a : 0 ≤ x) (p : 0 < L) :
+    ∃ k : ℕ, (k:ℝ)*L ≤ x ∧ x < ((k:ℝ)+1)*L
+  obtain ⟨j,t⟩ := exists_nat_gt.real (x/L)
+  have b := (div_lt_iff.real x (j:ℝ) L p).mp t
+  obtain ⟨r,w,h⟩ := nat.exists_least (fun r : ℕ => x < (r:ℝ)*L) ⟨j,b⟩
+  have u : r ≠ 0 := by intro e; rw [e,cast_zero.real,zero_mul.real] at w; linarith
+  have e : r-1+1 = r := by omega
+  refine ⟨r-1,?_,?_⟩
+  · have f := h (r-1) (by omega); linarith
+  rw [←cast_succ.real,e]; exact w
+
++ dfit.round_all (m : ℕ) (a : ℕ → ℝ) (pos : ∀ i < m, 0 ≤ a i) (L : ℝ) (p : 0 < L) (q : ℕ) :
+    ∃ c, dfit.grid m a L q c
+  have w : ∀ i : ℕ, ∃ k : ℕ, i < m → (k:ℝ)*L ≤ (q:ℝ)*a i ∧ (q:ℝ)*a i < ((k:ℝ)+1)*L
+    intro i; by_cases t : i < m
+    · obtain ⟨k,e⟩ := dfit.round _ L (mul_nonneg.real _ _ (cast_nonneg.real q) (pos i t)) p
+      exact ⟨k,by intro h; exact e⟩
+    exact ⟨0,by intro h; omega⟩
+  exact choice.function _ w
+
++ dfit.padding (d m : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (A : db.Old) :
+    H (dfit.padded m A) = ((m:ℝ)+1)*(s*log 2) + H A
+  unfold dfit.padded; rw [dfit.mul d s H h,seg.power_price (db.Odata d s) s db.old (db.fixed db.old (db.oldBelow d) s) H h,
+    dfit.bit d s H h,cast_succ.real]
+
+-> dfit.obstruction (d m : ℕ) (D : ℕ → db.Old) (q : ℕ) (c : ℕ → ℕ) : Prop :=
+  db.oldBelow d (dfit.padded m (dfit.A m D q c)) (dfit.B m D q c)
+
++ db.forbidden_box (d m : ℕ) (s : ℝ) (hs : 0 < s) (D : ℕ → db.Old)
+    (q : ℕ) (c : ℕ → ℕ) (o : dfit.obstruction d m D q c)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    ∃ i < m, s*log 2 < |(q:ℝ)*H (D i)-(c i:ℝ)*(s*log 2)|
+  by_contra bad
+  have b : ∀ i < m, |H (dfit.powers D q i)-H (dfit.bits c i)| ≤ s*log 2
+    intro i hi; rw [dfit.power d s H h,dfit.units d s H h]
+    by_contra t; exact bad ⟨i,hi,by linarith⟩
+  have t := dfit.close d s hs H h _ _ m b
+  unfold dfit.obstruction at o
+  have f := (db.duality_old d s hs _ _).mp o H h
+  rw [dfit.padding d m s H h] at f; unfold dfit.A at f; unfold dfit.B at f
+  nlinarith [mul_pos.real s _ hs (log_pos 2 (by decide))]
+
++ dfit.forward (d m : ℕ) (s : ℝ) (hs : 0 < s) (D : ℕ → db.Old) (a : ℕ → ℝ)
+    (q : ℕ) (c : ℕ → ℕ) (g : dfit.grid m a (s*log 2) q c)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (e : ∀ i < m, H (D i) = a i) :
+    dfit.passes d m D q c
+  have l := mul_pos.real s _ hs (log_pos 2 (by decide))
+  intro z
+  obtain ⟨i,hi,t⟩ := db.forbidden_box d m s hs D q c z H h
+  rw [e i hi] at t
+  have u : |(q:ℝ)*a i-(c i:ℝ)*(s*log 2)| ≤ s*log 2
+    rw [abs_le.real]; obtain ⟨x,y⟩ := g i hi; constructor <;> nlinarith
+  linarith

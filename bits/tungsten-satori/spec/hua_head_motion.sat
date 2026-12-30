@@ -1,0 +1,7 @@
+import modular.hua_head_motion
+
+#axioms hua.action.add
+#axioms hua.shifted_heads.combine
+#axioms hua.shifted_heads.family
+#axioms hua.head_fibers.weighted
+#axioms hua.frame_colors.live

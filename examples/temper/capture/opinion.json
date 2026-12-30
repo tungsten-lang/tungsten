@@ -1,0 +1,13 @@
+{
+  "model": "qwen4:35b-a3b-nvfp4",
+  "prompt": "Here are real examples in Tungsten, a self-hosted programming language. << prints a value. Give your own opinion of the language design in one short sentence (12 words or fewer). Be specific. Don't use marketing language.\n<< 60 mph * 90 min | km\nOutput 144.84096 km\n\nc = 299_792_458 m/s\nm = 1 kg\n<< m·c²\nOutput ≈8.988×10¹⁶ J\n\n<< 1/3 + 1/6\nOutput 1/2\n",
+  "stream": false,
+  "think": false,
+  "keep_alive": 0,
+  "options": {
+    "num_ctx": 2048,
+    "num_predict": 90,
+    "seed": 74
+  },
+  "response": "Dimensional unit conversion in expressions is clever, but automatic formatting hides numeric precision."
+}

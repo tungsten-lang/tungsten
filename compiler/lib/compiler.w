@@ -13,6 +13,7 @@ use call_sites
 use core_reachability
 use emitter
 use target
+use native_session
 
 # Cached Core symbols cannot depend on a program-wide content-hash pass. Make
 # their original names LLVM-safe once, then replay the exact mapping into each
@@ -752,30 +753,12 @@ use target
   lower_started_at = clock()
   auto_closed_world = auto_closed_world_enabled?(ast)
   mod = lower_ast(ast, source_path, verbose, fast_mode, build_defines, math_mode, no_static_slab, source_manifest, release_mode, auto_closed_world)
+  if affected_state[:empty] == true
+    return nil
+  if native_session[:building] == true
+    session_prepare_host(mod, ast)
   incremental_core_cache_prepare_names(mod)
   t_lower = clock() - lower_started_at
-
-  # A persistent Core hit is already immutable and post-mid-end. Discover its
-  # closed-world live closure before the remaining whole-module analyses, then
-  # run those analyses over the program plus reachable Core only. Cold misses
-  # deliberately retain the full cohort so the published cache entry is ready
-  # for a different program on its first reuse.
-  #
-  # Imported library WIRE is still mutable. Inlining can remove calls to
-  # library helpers, and even dead imports need their content hashes for
-  # the sidemap. Slice the joint graph after hashing, as on a cold run.
-  full_pipeline_functions = nil
-  if env("TUNGSTEN_EARLY_CORE_REACHABILITY") != "0" && mod[:incremental_core_cache_hit] == true && core_reachability_library_paths(mod) == nil
-    core_reachability_prepare(mod, false, true)
-    early_functions = core_reachability_emission_functions(mod)
-    if early_functions != nil
-      full_pipeline_functions = mod[:functions]
-      # The symbol sidemap is a complete cached-Core provenance artifact even
-      # when codegen analyzes only the live slice. Preserve its metadata input
-      # without putting dead bodies back into hash/call-graph work.
-      mod[:content_hash_info_functions] = full_pipeline_functions
-      mod[:functions] = early_functions
-      mod[:core_reachability_early] = true
 
   cfg_started_at = clock()
   # B8 detector: TUNGSTEN_SSA_REPORT=<path> dumps every function mem2reg
@@ -825,6 +808,30 @@ use target
   if env("TUNGSTEN_BOX_ELIM") != "0"
     mod[:wire_box_roundtrips_eliminated] = wire_elim_box_unbox_roundtrips(mod)
   wire_borrow_blocks(mod) if release_mode
+
+  # On a warm hit Core bodies are frozen, but the callers are still mutable.
+  # Slice after leaf inlining so a wrapper whose last call disappeared is
+  # pruned just as it is in the post-hash walk on a cold miss. Escape and
+  # ownership still need only the reachable Core functions. Cold misses
+  # deliberately retain the full cohort so the published cache entry is ready
+  # for a different program on its first reuse.
+  #
+  # Imported library WIRE is still mutable. Inlining can remove calls to
+  # library helpers, and even dead imports need their content hashes for
+  # the sidemap. Slice the joint graph after hashing, as on a cold run.
+  full_pipeline_functions = nil
+  if env("TUNGSTEN_EARLY_CORE_REACHABILITY") != "0" && mod[:incremental_core_cache_hit] == true && core_reachability_library_paths(mod) == nil
+    core_reachability_prepare(mod, false, true)
+    early_functions = core_reachability_emission_functions(mod)
+    if early_functions != nil
+      full_pipeline_functions = mod[:functions]
+      # The symbol sidemap is a complete cached-Core provenance artifact even
+      # when codegen analyzes only the live slice. Preserve its metadata input
+      # without putting dead bodies back into hash/call-graph work.
+      mod[:content_hash_info_functions] = full_pipeline_functions
+      mod[:functions] = early_functions
+      mod[:core_reachability_early] = true
+
   t_cfg = clock() - cfg_started_at
 
   # Escape summaries first: ownership consults mod[:fn_escs] to avoid
@@ -921,6 +928,8 @@ use target
     << ""
     << incremental_core_cache_verbose_text(mod)
     << incremental_library_cache_verbose_text(mod)
+    if mod[:entry_wire_hits] != nil
+      << "  entry WIRE cache: " + mod[:entry_wire_hits].to_s() + " hits, " + mod[:entry_wire_misses].to_s() + " misses"
     library_file_profile = incremental_library_cache_file_profile_text(mod)
     if library_file_profile != nil
       << library_file_profile

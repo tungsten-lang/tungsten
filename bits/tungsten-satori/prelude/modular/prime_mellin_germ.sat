@@ -1,0 +1,51 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Separate the removable pole at one from the regularized logarithmic
+-- derivative. The latter only needs real nonvanishing for Landau.
+import modular.real_principal_nonvanishing
+import modular.mellin_linear_term
+
++ pcount.D.right (Q : ℕ) (h : 2≤Q) (s : ℂ) (hs : 1<complex.re s) :
+    pcount.D Q s≠complex.zero
+  have n : s≠complex.one := by intro e;rw [e] at hs;simp at hs
+  rw [pcount.D.eq Q h s (by linarith) n]
+  exact complex.mul_ne_zero _ _ (landau.difference _ _ n) (classical_L.l_fn_ne_zero_re_gt_one _ (pcount.principal.valid Q h) s hs)
+
++ pcount.partial_fraction (m B t D d T R : ℂ) (nt : t≠complex.zero) (nd : D≠complex.zero)
+    (e : complex.mul (complex.sub B (complex.mul t T)) D=complex.mul (complex.mul B t) d) :
+    complex.sub (complex.add (complex.mul (complex.inv t) m) R) T=
+      complex.add (complex.add (complex.mul (complex.inv t) (complex.sub m B)) R)
+        (complex.mul (complex.mul B d) (complex.inv D))
+  have v : complex.mul (complex.inv t) (complex.sub B (complex.mul t T))=
+      complex.mul (complex.mul B d) (complex.inv D)
+    have w : complex.sub B (complex.mul t T)=complex.mul (complex.mul (complex.mul B t) d) (complex.inv D)
+      rw [←e,complex.mul_assoc,complex.mul_inv_cancel _ nd,complex.mul_one]
+    have a : complex.mul (complex.inv t) (complex.mul (complex.mul (complex.mul B t) d) (complex.inv D))=
+        complex.mul (complex.mul (complex.inv t) t) (complex.mul (complex.mul B d) (complex.inv D)) := by ring
+    rw [w,a,complex.inv_mul_cancel _ nt,complex.one_mul]
+  have r : complex.add (complex.add (complex.mul (complex.inv t) (complex.sub m B)) R) (complex.mul (complex.inv t) (complex.sub B (complex.mul t T)))=
+      complex.sub (complex.add (complex.mul (complex.inv t) m) R) (complex.mul (complex.mul (complex.inv t) t) T) := by ring
+  rw [←v,r,complex.inv_mul_cancel _ nt,complex.one_mul]
+
++ pcount.real_germ (q : ℝ) (Q : ℕ) (K : ℝ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (k : 0≤K) :
+    ∃ F : ℂ → ℂ, (∀ t : ℝ, 1/2<t → is_canalytic_at F (complex.of_real t)) ∧
+      ∀ s, 1<complex.re s → complex.sub
+        (complex.add (complex.mul (complex.inv (complex.sub s complex.one)) (complex.of_real (mellin.main_mass q))) (landau.mellin (pcount.remainder q K) s))
+        (pcount.transform q Q s)=F s
+  have two : ((2:ℕ):ℝ)=2 := by norm_num
+  have h : 2≤Q := by apply (cast_le.real _ _).mp;rw [two];nlinarith
+  set G := fun s => complex.sub (complex.of_real (mellin.main_mass q)) (mellin.btransform q s) with eg
+  have ag : ∀ s, is_canalytic_at G s
+    intro s;rw [eg];exact is_canalytic_at.sub _ _ _ (is_canalytic_at.const (complex.of_real (mellin.main_mass q)) s) (mellin.bump.entire q p s)
+  have zero : G complex.one=complex.zero := by rw [eg,(mellin.bump.values q p).1,complex.sub_self]
+  obtain ⟨A,aa,eq⟩ := landau.divide G complex.one (ag complex.one) zero
+  refine ⟨fun s => complex.add (complex.add (A s) (landau.mellin (pcount.remainder q K) s)) (complex.mul (complex.mul (mellin.btransform q s) (cderiv_at (pcount.D Q) s)) (complex.inv (pcount.D Q s))),?_,?_⟩
+  · intro t pt
+    have d := pcount.D.analytic Q h (complex.of_real t) (by simp;linarith)
+    have a := is_canalytic_at.add _ _ _ (aa (complex.of_real t) (ag (complex.of_real t))) (pcount.remainder.regular q K p k (complex.of_real t) (by simp))
+    have b := is_canalytic_at.mul _ _ _ (mellin.bump.entire q p (complex.of_real t)) (is_canalytic_at.cderiv_at _ _ d).2
+    have c := is_canalytic_at.inv _ _ d (pcount.D.real Q h t (by linarith))
+    exact is_canalytic_at.add _ _ _ a (is_canalytic_at.mul _ _ _ b c)
+  intro s hs
+  have n : s≠complex.one := by intro e;rw [e] at hs;simp at hs
+  rw [eq s n,eg]
+  exact pcount.partial_fraction _ _ _ _ _ _ _ (landau.difference _ _ n) (pcount.D.right Q h s hs) (pcount.D.cleared q Q p cut h s hs)

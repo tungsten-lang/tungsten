@@ -1,0 +1,34 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Compute the logarithmic pairings from the lower strip.
+-- The only new interval is (a,p*a] in the upper count.
+import modular.integer_taylor_trace
+
+-> tx.sample (S : ι → TaylorStage κ μ ν ξ ζ) (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ)
+    (A : α → β) (O : β → Prop) (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ)
+    (B : ResidueCone δ) (X : ParabolicBundle α δ) (V : FiniteDraw ℤ) (W : FiniteDraw GaussInt)
+    (k n r : ℕ) (a e : ℝ) (c b : ℕ → ℝ → ℝ) : Prop :=
+  ∃ η T P, 0≤η ∧ (k:ℝ)^6*η≤1 ∧ hn.lifts H J T P ∧
+    (∃ l j t, 0<l ∧ r=j+t ∧ c=rd.strip p l j t ∧
+      tx.model S D Z B X H J T W p (p^k) n a (hn.mass p n) η (tx.counts p a l j t) b c) ∧
+    hn.observes H J A O T (H.join (L.value V b) (J (bx.f Z W (p^k)))) (L.value (bx.bottom W) c)
+      (rd.mass (p*n)) (rd.mass n) e
+
+-> tx.samples (S : ι → TaylorStage κ μ ν ξ ζ) (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ)
+    (A : α → β) (O : β → Prop) (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ)
+    (B : ResidueCone δ) (X : ParabolicBundle α δ) : Prop :=
+  ∀ r a c b, 0<a → rd.period p r c → rd.period p (r+1) b → rd.more p a c b →
+    ∀ V, rd.uniform V (p^(r+1)) → ∀ e : ℝ, 0<e → e≤1 → ∀ N : ℕ,
+    ∃ k, N<k ∧ tx.sample S D Z p A O H J L B X V (bx.sample V (p^k)) k (p^r) r a e c b
+
++ tx.samples_to_filtrations (S : ι → TaylorStage κ μ ν ξ ζ) (D : GaussianDigits α) (Z : IntegerDigits α)
+    (p : ℕ) (A : α → β) (O : β → Prop) (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ)
+    (B : ResidueCone δ) (X : ParabolicBundle α δ) (hp : 0<p)
+    (d : bp.radial D) (h : tx.space H) (j : nf.embedding D H J)
+    (samples : tx.samples S D Z p A O H J L B X) : hn.samples D Z p A O H J L B X
+  intro r a c b pa pc pb more V v e he le N
+  obtain ⟨k,l,η,T,P,ne,small,lift,data,obs⟩ := samples r a c b pa pc pb more V v e he le N
+  obtain ⟨x,g,t,pos,eq,_,model⟩ := data
+  obtain ⟨nm,mass⟩ := hn.full p (p^r) hp (pow_pos.nat p r hp)
+  have count := tx.count p a x g t hp pa pos;rw [←eq] at count
+  refine ⟨k,l,η,T,P,ne,small,lift,?_,obs⟩
+  exact tx.trace S D Z B X H J T (bx.sample V (p^k)) p (p^k) (p^r) r a _ η _ b c d h j hp (pow_pos.nat p r hp) pa nm ne pc pb count mass model

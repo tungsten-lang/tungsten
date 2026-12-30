@@ -1,0 +1,53 @@
+-- PsiBasic.dsCoeff_inv in the polar-integral model.
+import modular.polar_inverse_factors
+import modular.conjugate_compact_limits
+
++ dsnear.polar.term.inverse (n : ℕ) (s : ℕ → ℝ) (w μ : ℕ → ℤ) (K Z X : Mat n n)
+    (hs : cmat.is_sign_vec n s) (k : cmat.in_max_compact n s K)
+    (z : cmat.is_indef_unitary n s Z) (x : cmat.in_max_compact n s X) :
+    dsnear.polar.term n w μ (cmat.adj K) (cmat.mul n (cmat.mul n K (cmat.inv n Z)) (cmat.adj K)) (cmat.mul n K X)=
+      complex.conj (dsnear.polar.term n w μ K Z X)
+  have a := cmat.polar.cancel_left n (cmat.adj K) K X (cmat.unitary_adj_mul_eq_id n K k.2.1)
+  have b := cmat.eq_on_trans n _ _ _ (cmat.polar.rotate n (cmat.inv n Z) K X k.2.1) (cmat.polar.orbit_inverse n s Z X hs z x)
+  have v := hds.weight_minors_unitary_inv n s hs (cmat.orbit_value n Z X) (cmat.polar.orbit_unit n s Z X hs z x) (fun j => -μ j)
+  unfold cmat.orbit_value at b v
+  unfold dsnear.polar.term
+  rw [hmat.weight_minors.congr n w _ _ a,hmat.weight_minors.congr n (fun j => -μ j) _ _ b,v,←complex.div_conj_all,complex.conj_mul,complex.conj_conj,complex.mul_comm]
+
++ dsnear.polar.value.inverse (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (G K Z : Mat n n)
+    (hs : cmat.is_sign_vec n s) (u : cmat.is_indef_unitary n s G) (h : cmat.polar.factors n s G K Z) :
+    dsnear.polar.value n s l (cmat.adj K) (cmat.mul n (cmat.mul n K (cmat.inv n Z)) (cmat.adj K))=
+      complex.conj (dsnear.polar.value n s l K Z)
+  have nz := (cmat.indef_unitary_inv_eq n s hs G u).1
+  have ui := unitary.inverse_mem n (cmat.diag_real s) G nz u
+  have hi := cmat.polar.factors.inverse n s G K Z hs u h
+  set V := cmat.mul n (cmat.mul n K (cmat.inv n Z)) (cmat.adj K) with hV
+  have test := dsnear.polar.test n s hs (cmat.inv n G) (cmat.adj K) V ui hi.compact hi.unit hi.positive hi.product (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l)
+  have shifted := (cmat.compact.integral.spec n s _ test).2 (cmat.mul n K) (fun t => (cmat.compact.rule.spec n s).left t K h.compact)
+  have base := dsnear.polar.limit n s l hs G K Z u h.compact h.unit h.positive h.product
+  set F := dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) K Z with hF
+  have e : (fun t => (cmat.compact.rule n s t).sum (fun X => dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) (cmat.adj K) V (cmat.mul n K X)))=
+      (fun t => complex.conj ((cmat.compact.rule n s t).sum F))
+    funext t
+    have p := (cmat.compact.rule.spec n s).pos t
+    rw [←AmpRule.sum.adjoint _ _ p F,hF,hV]
+    apply AmpRule.sum.agree _ _ p; intro X x
+    exact dsnear.polar.term.inverse n s _ _ K Z X hs h.compact h.unit x
+  rw [e] at shifted
+  exact ctends_to.unique _ _ _ shifted (ctends_to.adjoint _ _ base)
+
++ dsnear.psi.inverse_pair (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (G H : Mat n n)
+    (hs : cmat.is_sign_vec n s) (u : cmat.is_indef_unitary n s G)
+    (v : cmat.is_indef_unitary n s H) (inv : cmat.eq_on n (cmat.mul n G H) cmat.id) :
+    dsnear.psi n s l H=complex.conj (dsnear.psi n s l G)
+  obtain ⟨K,Z,h⟩ := cmat.polar.factors.exists n s G hs u
+  have r := cmat.polar.factors.inverse n s G K Z hs u h
+  have nz := (cmat.indef_unitary_inv_eq n s hs G u).1
+  have eq := cmat.inv_eq_of_mul_id n G H nz inv
+  have a := dsnear.polar.integral.spec n s l G hs u
+  have b := dsnear.polar.integral.spec n s l H hs v
+  unfold dsnear.polar.at at a b
+  have y := a K Z h.compact h.unit h.positive h.product
+  have z := b _ _ r.compact r.unit r.positive (cmat.eq_on_trans n _ _ _ eq r.product)
+  unfold dsnear.psi
+  rw [←y,←z,dsnear.polar.value.inverse n s l G K Z hs u h,←complex.div_conj_all,complex.conj_of_real]

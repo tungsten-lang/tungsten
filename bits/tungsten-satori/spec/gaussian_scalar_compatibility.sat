@@ -1,0 +1,6 @@
+import modular.gaussian_scalar_compatibility
+
+#axioms rd.axis.image
+#axioms rd.physical
+#axioms rd.align
+#axioms rd.forget

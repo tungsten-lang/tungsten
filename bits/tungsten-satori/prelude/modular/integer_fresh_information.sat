@@ -1,0 +1,33 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The noise is orthogonal to the digit point and its limit.
+-- The same inverse removes it from both reduced points.
+import modular.integer_centered_signs
+
++ ix.fresh (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β) (A : α → β)
+    (O : β → Prop) (H : ResidueCone γ) (J : α → γ)
+    (f : ix.frame D Z p K A O) (j : nf.embedding D H J)
+    (V : FiniteDraw ℤ) (q m n : ℕ) (pq : 0<q) (pm : 0<m) (pn : 0<n) (nd : ∃ d : ℕ, q=d*n)
+    (v : rd.uniform V m) (W : FiniteDraw GaussInt) (eq : W=bx.sample V q)
+    (x : α) (u : γ) (near : nf.nearest H J x u) (c : ix.centered D Z K A O H J V x u) :
+    bx.fresh D Z K A O H J V W q m n (bx.f Z W q) (rd.info Z (bx.bottom W) n)
+      (bx.extra Z W q n) x (bx.both Z A W m n 0) u
+  obtain ⟨split,drop⟩ := ix.split D Z p K A O f V q m n pq pm pn nd v W eq
+  obtain ⟨o,l,r⟩ := ix.full_opp D Z p K A O f V q v.1 pq W eq
+  have grid := ix.noise.grid V q n v.1 pq pn nd
+  rw [←eq] at grid
+  have flat := grid.2.2.1
+  have same := ix.noise V q n pn;rw [←eq] at same
+  rw [same] at flat
+  have pos := ix.nonneg D Z H J x u j near c.1
+  have a : 0≤D.inner x (bx.f Z W q) := pos _ _ flat
+  have b : 0≤D.inner x (rd.info Z (bx.bottom W) n) := pos _ _ (ix.first _ _ _ grid)
+  have d : 0≤D.inner x (bx.extra Z W q n) := pos _ _ (ix.first _ _ _ (ix.transpose _ _ _ grid))
+  have inv := ix.inverse D p K A f.1 f.2.2.1 f.2.2.2.1
+  obtain ⟨zero,first⟩ := inv x (bx.f Z W q) (ix.all Z V) o r a (c.2 o l)
+  have z := inv (rd.info Z V m) (bx.f Z W q) (ix.all Z V) o r (by linarith [split.2.2.1]) (ix.index_cost D Z p K A O f V m v.1 o l)
+  refine ⟨split,?_,?_,drop,K.join (A (ix.all Z V)) o,first,z.2⟩
+  · have t := bp.super_right D f.1.1 f.1.2.1 f.1.2.2.1 f.1.2.2.2.1 x (rd.info Z (bx.bottom W) n) (bx.extra Z W q n)
+    rw [←split.2.1] at t;rw [bp.sym D f.1.2.1];linarith
+  have w := near.2 (bx.f Z W q);rw [j x _,zero] at w
+  have g : 0≤H.inner u (J (bx.f Z W q)) := c.1 _ _ flat
+  linarith

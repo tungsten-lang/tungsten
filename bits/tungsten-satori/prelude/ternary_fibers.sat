@@ -1,6 +1,6 @@
 -- Fixing the positions of one symbol leaves two choices elsewhere.
 import ternary_support
-import finite_slicing
+import finite.slicing
 
 + sel.guard (n : ℕ) (P : ℕ → Prop) (a : Prop) :
     sel.count n (fun i => a ∧ P i) = sel.hit a * sel.count n P

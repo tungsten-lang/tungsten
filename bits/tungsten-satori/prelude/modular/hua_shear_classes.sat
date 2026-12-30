@@ -1,0 +1,28 @@
+-- A label and a projected matrix for each integral shear.
+-- Equal labels allow the projected difference to be used as an offset.
+import modular.hua_projected_shears
+
+-> hua.shear (E : ℂ → Prop) (b k : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (U : ℕ → ℕ → ℂ) : Prop :=
+  (∀ i<b, ∀ j<k, E (U i j)) ∧ frame_ring.matrix E k b (hua.read_offset b X U)
+
+-> hua.labels (E : ℂ → Prop) (b k p : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (Z : ℕ → ℕ → ℂ) (v : ℝ) : Prop :=
+  ∃ n : ℕ, (n:ℝ)=v^b ∧ ∃ L : (ℕ → ℕ → ℂ) → ℕ, ∃ A : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ,
+    (∀ U, hua.shear E b k X U → L U<n) ∧
+    (∀ U, hua.shear E b k X U → ∀ i<b, ∀ j<p, E (A U i j)) ∧
+    (∀ U, ∀ i<b, ∀ j<k+1, cmat.mul k U Z i j=cmat.mul p (A U) Z i j) ∧
+    ∀ U V, hua.shear E b k X U → hua.shear E b k X V → L U=L V →
+      ∀ j<p, csbe.lat b X (cmat.col (cuwa.msub (A U) (A V)) j)
+
++ hua.labels.exists (N0 d s b k p : ℕ) (par : cm_params N0 d) (le : p≤k)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (Z : ℕ → ℕ → ℂ) (v : ℝ)
+    (idx : cuwa.rows_index (cm_field d (cm_N1 N0 s)) k p Z v) :
+    hua.labels (cm_field d (cm_N1 N0 s)) b k p X Z v
+  obtain ⟨Q,id,mem,rows,n,eq,L,bd,hit⟩ := hua.readable.labels N0 d s b k p par le X Z v idx
+  unfold hua.labels
+  refine ⟨n,eq,fun U => L (hua.project k Q U),hua.project k Q,?_,?_,?_,?_⟩
+  · intro U u; exact bd _ (hua.project.readable _ b k p Q X U u.2)
+  · intro U u; exact hua.project.mem _ (frame_ring.cm N0 d s par) b k p Q U mem u.1
+  · intro U i hi j hj; exact hua.project.rows k p Z Q U rows i j hj
+  intro U V u a same
+  exact hit _ _ (hua.project.readable _ b k p Q X U u.2) (hua.project.readable _ b k p Q X V a.2) same

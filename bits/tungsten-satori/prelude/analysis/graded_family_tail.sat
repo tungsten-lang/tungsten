@@ -1,0 +1,54 @@
+-- Sparse graded families after a common zero prefix.
+import analysis.family_sum_support
+import analysis.family_sum_multiples
+
++ grade_pair.trim_multiples (q cut : ℕ) (allowed : ℕ → Prop) (u v : ℕ → ℂ)
+    (off : ∀ k, ¬(∃ h, allowed h ∧ q*h=k) → u k=complex.zero ∧ v k=complex.zero)
+    (low : ∀ h<cut, u (q*h)=complex.zero ∧ v (q*h)=complex.zero) :
+    (∀ k, ¬(∃ h, (allowed h ∧ cut≤h) ∧ q*h=k) → u k=complex.zero ∧ v k=complex.zero) ∧
+    ∀ k<q*cut, u k=complex.zero ∧ v k=complex.zero
+  have outside : ∀ k, ¬(∃ h, (allowed h ∧ cut≤h) ∧ q*h=k) → u k=complex.zero ∧ v k=complex.zero
+    intro k no_tail; by_cases hit : ∃ h, allowed h ∧ q*h=k
+    · obtain ⟨h,ok,eq⟩ := hit
+      have small : h<cut := by by_contra high; apply no_tail; exact ⟨h,⟨ok,by omega⟩,eq⟩
+      rw [←eq]; exact low h small
+    · exact off k hit
+  refine ⟨outside,?_⟩; intro k small; apply outside k; intro hit
+  obtain ⟨h,member,eq⟩ := hit
+  have bound := mul_le_mul_left.nat q cut h member.2; omega
+
+#axioms grade_pair.trim_multiples
+
++ cfam_sum.zero_prefix_tail (allowed : ℕ → Prop) (cut : ℕ) (term : ℕ → ℂ) (b : ℝ) (z : ℂ)
+    (abs : cfam_abs allowed term b) (sum : cfam_sum allowed term z) (low : ∀ h<cut, term h=complex.zero) :
+    let tail := fun h => allowed h ∧ cut≤h in
+    cfam_abs tail term b ∧ cfam_sum tail term z ∧ (cfam_sum allowed term complex.zero ↔ cfam_sum tail term complex.zero)
+  set tail := fun h => allowed h ∧ cut≤h with ht
+  have same : ∀ s : ℂ, cfam_sum allowed term s ↔ cfam_sum tail term s
+    intro s; rw [ht]; apply cfam_sum.restrict_zero_terms; intro h ok off; exact low h (by omega)
+  refine ⟨?_,(same z).mp sum,same complex.zero⟩
+  apply cfam_abs.subset allowed tail term b _ abs; intro h hh; rw [ht] at hh; exact hh.1
+
+#axioms cfam_sum.zero_prefix_tail
+
+-- Failure of the scaled point equation forces a first unequal coefficient on the allowed grades.
++ cfam_sum.first_grade_discrepancy (allowed : ℕ → Prop) (w u v : ℕ → ℂ) (z line : ℂ) (point : Prop) :
+    let diff := fun h => complex.mul (w h) (complex.sub (u h) (v h)) in
+    cfam_sum allowed diff z → (point ↔ line=complex.zero ∨ cfam_sum allowed diff complex.zero) → ¬point →
+    line≠complex.zero ∧ ∃ h, allowed h ∧ u h≠v h ∧ ∀ k<h, allowed k → u k=v k
+  intro sum criterion fails
+  have unit : line≠complex.zero := by intro zero; apply fails; apply criterion.mpr; left; exact zero
+  set mismatch := fun h => allowed h ∧ u h≠v h with hm
+  have hit : ∃ h, mismatch h
+    by_contra none
+    have terms : ∀ h, allowed h → complex.mul (w h) (complex.sub (u h) (v h))=complex.zero
+      intro h hh
+      have eq : u h=v h := by by_contra ne; apply none; use h; rw [hm]; exact ⟨hh,ne⟩
+      rw [eq,complex.sub_self,complex.mul_zero]
+    have zero := cfam_sum.zero_of_zero_terms _ _ _ sum terms
+    apply fails; apply criterion.mpr; right; rw [←zero]; exact sum
+  obtain ⟨h,hh,least⟩ := nat.exists_least mismatch hit; rw [hm] at hh
+  refine ⟨unit,h,hh.1,hh.2,?_⟩; intro k kk ok; by_contra ne
+  apply least k kk; rw [hm]; exact ⟨ok,ne⟩
+
+#axioms cfam_sum.first_grade_discrepancy

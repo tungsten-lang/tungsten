@@ -1,0 +1,57 @@
+-- The two directional estimates use separate row indices. Their
+-- product cancels the index denominator of the small-discriminant gauge.
+import modular.graded_class_size
+import modular.schur_level_allowance
+
+-> cuwa.schur_cost (n p : ℕ) (T m g D v : ℝ) : ℝ :=
+  m*T^2/((T^16)^p*g)*(v/sqrt D)^(n+1)
+
++ cuwa.schur_cost.positive (n p : ℕ) (T m g D v : ℝ)
+    (t : 0<T) (a : 0<m) (b : 0<g) (h : 0<D) (l : 0<v) :
+    0<cuwa.schur_cost n p T m g D v
+  unfold cuwa.schur_cost
+  exact mul_pos.real _ _ (div_pos.real _ _ (mul_pos.real _ _ a (pow_pos.real _ 2 t)) (mul_pos.real _ _ (pow_pos.real _ p (pow_pos.real _ 16 t)) b)) (pow_pos.real _ (n+1) (div_pos.real _ _ l (sqrt_pos D h)))
+
++ cuwa.schur_cost.indices (n : ℕ) (N D v w : ℝ) (h : 0<D) (l : 0<v) (r : 0<w) :
+    (v/sqrt D)^(n+1)*(w/sqrt D)^(n+1)*(N*D/(v*w))^(n+1)=N^n*N
+  have p := sqrt_pos _ h
+  have z : v/sqrt D*(w/sqrt D)*(N*D/(v*w))=N
+    have e := sq_sqrt D (by linarith)
+    have f : sqrt D*sqrt D=D := by nlinarith
+    field_simp
+    rw [f];ring
+  rw [←mul_pow.real,←mul_pow.real,z,pow_add.real,pow_one.real]
+
++ cuwa.schur_cost.product (n p : ℕ) (T m g D v w N L : ℝ)
+    (h : 0<D) (l : 0<v) (r : 0<w) (a : 0<N) (b : 0<g) (t : 0<T) :
+    cuwa.schur_cost n p T m g D v*cuwa.schur_cost n p T m g D w*
+      (L/N^n*g^2*(N*D/(v*w))^(n+1))=T^4*(L*m^2*N)/(T^32)^p
+  have key := cuwa.schur_cost.indices n N D v w h l r
+  set Y := m*T^2/((T^16)^p*g) with hY
+  have eq : ∀ u v R S : ℝ, Y*u*(Y*v)*(R*S)=Y^2*R*(u*v*S) := by intro u v R S;ring
+  have f : (T^32)^p=((T^16)^p)^2
+    have e : T^32=(T^16)^2 := by ring
+    rw [e,←pow_mul.real (T^16) 2 p,←pow_mul.real (T^16) p 2,mul_comm.nat 2 p]
+  have x := pow_pos.real N n a
+  have y := pow_pos.real _ p (pow_pos.real T 16 t)
+  unfold cuwa.schur_cost
+  rw [←hY,eq,key,f,hY]
+  field_simp
+
++ cuwa.schur_cost.bound (n p : ℕ) (T m g D v w N L E : ℝ)
+    (h : 0<D) (l : 0<v) (r : 0<w) (a : 0<N) (b : 0<g) (t : 0<T)
+    (u : 0<L) (d : 0<E) (allowance : L*m^2*N≤E*(T^32)^p) :
+    let Z := cuwa.class_size n T E (L/N^n*g^2) (N*D/(v*w)) in
+    0<Z ∧ cuwa.schur_cost n p T m g D v*cuwa.schur_cost n p T m g D w≤Z^2
+  have c := mul_pos.real _ _ (div_pos.real _ _ u (pow_pos.real N n a)) (pow_pos.real g 2 b)
+  have e := div_pos.real _ _ (mul_pos.real _ _ a h) (mul_pos.real _ _ l r)
+  have j := mul_pos.real _ _ c (pow_pos.real _ (n+1) e)
+  constructor
+  · unfold cuwa.class_size
+    exact mul_pos.real _ _ (pow_pos.real T 2 t) (sqrt_pos _ (div_pos.real _ _ d j))
+  rw [cuwa.class_size.sq n _ _ _ _ (by linarith) c e]
+  apply (le_div_iff.real _ _ _ j).mpr
+  rw [cuwa.schur_cost.product n p T m g D v w N L h l r a b t]
+  apply (div_le_iff.real _ _ _ (pow_pos.real _ p (pow_pos.real T 32 t))).mpr
+  rw [mul_assoc.real (T^4) E]
+  exact mul_le_mul_of_nonneg_left.real _ _ _ allowance (pow_nonneg.real T 4 (by linarith))

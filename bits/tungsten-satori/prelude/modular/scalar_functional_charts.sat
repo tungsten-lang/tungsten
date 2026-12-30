@@ -1,0 +1,27 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Use the same two mass measurements for normalization
+-- and for the contact tests on the whole set of charts.
+import modular.scalar_functional_frames
+import modular.scalar_strip_stage
+
+-> lz.section_chart (Λ : ρ → ScalarSite α σ τ η δ) (B : ScalarStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (I T : FiniteDraw ℕ)
+    (A : TaylorStage α β γ δ ε) (C : DigitProbe α β γ) : Prop :=
+  A.Q.U=B.V ∧ (A.P.U.len A.v)^2=B.mass (j+1)+B.mass j ∧
+  (∀ z, tx.along A.S A.v z → vx.factor B j I T z) ∧
+  vx.regular C ∧ C.V=B.V ∧ (C.U.len C.v)^2=B.mass j ∧
+  ∃ x, lz.frames Λ A p u j q a x ∧ ∀ i<q^2, ∀ D, vx.chart q i I T D →
+    (∀ y, B.accept (j+1) D y → B.accept (j+1) D (vx.join C y)) ∧
+    ∀ z, B.accept (j+1) D z → tx.along C.S C.v z → tx.along A.S (x i) z
+
+-> lz.section_available (Λ : ρ → ScalarSite α σ τ η δ) (B : ScalarStage α β γ δ ε) (p u j : ℕ) (a : ℝ) : Prop :=
+  ∀ q : ℕ, 0<q → wx.marked q B.base → ∀ I T : FiniteDraw ℕ, 0<I.size → 0<T.size →
+    lz.section_chart Λ B p u j q a I T (B.pencil j q I T) (B.other j q I T)
+
++ lz.section_charts (Λ : ρ → ScalarSite α σ τ η δ) (B : ScalarStage α β γ δ ε) (p u j : ℕ) (a : ℝ) (hp : 0<p) (pa : 0<a)
+    (m : B.mass j=wx.mass p u a j) (n : B.mass (j+1)=wx.mass p u a (j+1))
+    (g : lz.section_available Λ B p u j a) : wx.available B p u j a
+  intro q pq marks I T pi pt
+  obtain ⟨v,b,r,s,f,d,x,o,t⟩ := g q pq marks I T pi pt
+  refine ⟨v,b,r,s,f,d,x,?_,t⟩
+  rw [m,n] at b
+  exact yx.construct (B.pencil j q I T) p u j q a x hp pa (lz.frame Λ _ p u j q a x o) b

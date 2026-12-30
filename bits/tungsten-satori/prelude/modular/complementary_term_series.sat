@@ -1,0 +1,10 @@
+-- Convert an untagged complement series to the class-indexed
+-- term domain.
+import modular.rational_term_transport
+
++ amp.terms.outside (n : ℕ) (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop)
+    (i s j : ℕ) (hj : j<n) :
+    (fun a => amp.terms n O H False i s (j,a))=(fun a => O i s j a ∧ ¬H a)
+  funext a; unfold amp.terms; constructor
+  · intro p; exact ⟨p.2.1,by intro h; exact p.2.2.mp h⟩
+  intro p; exact ⟨hj,p.1,⟨by intro h; exact p.2 h,by intro h; exfalso; exact h⟩⟩

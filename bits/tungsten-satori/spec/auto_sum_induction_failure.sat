@@ -1,4 +1,4 @@
-import finite_sum
+import finite.sum
 
 + no_base (P : ℕ → Prop) (f : ℕ → ℕ) (n : ℕ)
     (add : ∀ x y, P x → P y → P (x+y))

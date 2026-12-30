@@ -1,0 +1,7 @@
+import modular.tail_energy_gain
+
+#axioms amp.cut_weight.product
+#axioms AmpRule.cost.scaled
+#axioms AmpRule.cost.gain
+#axioms amp.square_average.bound
+#axioms amp.square_average.penalty

@@ -1,0 +1,18 @@
+-- Column projection preserves every period against the frame, including after a class sum.
+import algebra.frame_periods
+
+-> MetricFrame.project_columns (F : MetricFrame) (A : Mat (F.ambient) m) : Mat (F.ambient) m :=
+  cmat.project_frame F.ambient F.dim F.metric F.basis A
+
++ MetricFrame.project_columns_mem (F : MetricFrame) (A : ℕ → ℕ → ℂ) (a : ℕ) : F.contains (fun i => F.project_columns A i a)
+  have col : (fun i => F.project_columns A i a)=F.project (fun i => A i a) := by funext i; exact (MetricFrame.project_column F A a i).symm
+  rw [col]; exact MetricFrame.project_mem F _
+
++ MetricFrame.projected_periods_mul (F : MetricFrame) (k : ℕ) (A B : ℕ → ℕ → ℂ) (reg : F.regular) (i a : ℕ) (hi : i<F.dim) :
+    F.periods (cmat.mul k (F.project_columns A) B) i a=F.periods (cmat.mul k A B) i a
+  unfold MetricFrame.periods cmat.cross_gram
+  rw [←cmat.mul_rect_assoc F.ambient k,←cmat.mul_rect_assoc F.ambient k]
+  apply cmat.mul_congr_left; intro t ht; exact cmat.project_frame_normal F.ambient F.dim F.metric F.basis A reg i t hi
+
+#axioms MetricFrame.project_columns_mem
+#axioms MetricFrame.projected_periods_mul

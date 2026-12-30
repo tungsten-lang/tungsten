@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Use one partition model on every draw, even if its
+-- residue classes have unequal sizes. Scaling is inherited
+-- from the embedding in the limit cone.
+import modular.gaussian_information_partitions
+
+-> ix.labels (D : GaussianDigits α) (Z : IntegerDigits α) : Prop :=
+  ∀ V : FiniteDraw (ℕ → GaussInt), ∀ g m, 0<g → 0<m → 0<V.size →
+    D.info V g m=Z.info V.size (rd.same V m g)
+
+-> ix.scale (D : GaussianDigits α) (H : ResidueCone γ) (J : α → γ) : Prop :=
+  ∀ t : ℝ, 0≤t → ∀ y, J (D.scale t y)=H.scale t (J y)
+
++ ix.length (D : GaussianDigits α) (Z : IntegerDigits α) (metric : bp.radial D)
+    (model : ix.model D Z) (label : ix.labels D Z)
+    (V : FiniteDraw (ℕ → GaussInt)) (g m : ℕ) (hg : 0<g) (hm : 0<m) (v : 0<V.size) :
+    D.space.dist (D.info V g m) D.zero=sqrt (gi.residue_entropy V m g)
+  have a := model.1 V.size _ v (ix.prefix V m g)
+  have b : ix.entropy V.size (rd.same V m g)=gi.residue_entropy V m g
+    unfold ix.entropy ix.count rd.same gi.residue_entropy draw.entropy FiniteDraw.total gi.mod_event draw.event;simp
+  rw [label V g m hg hm v,←b,←a,sqrt_sq _ (bp.nonneg D metric (Z.info V.size (rd.same V m g)))]
+  rfl
+
++ ix.information (D : GaussianDigits α) (Z : IntegerDigits α) (H : ResidueCone γ) (J : α → γ)
+    (metric : bp.radial D) (model : ix.model D Z) (label : ix.labels D Z)
+    (h : nf.space H) (j : nf.embedding D H J) (scale : ix.scale D H J) : gi.information D
+  refine ⟨?_,ix.length D Z metric model label⟩
+  intro t y pos
+  have u : ∀ o, D.inner o (D.scale t y)=t*D.inner o y
+    intro o
+    rw [←j o (D.scale t y),scale t pos y,h.1.2.1 t pos,j o y]
+  refine ⟨?_,u⟩
+  have b := rc.norm_scaled H h.1 h.2.1 (J y) t pos
+  rw [←scale t pos y,←rc.diag H h.1 h.2.1,←rc.diag H h.1 h.2.1,j _ _,j _ _,bp.diag D metric,bp.diag D metric] at b
+  have e := bp.nonneg D metric (D.scale t y)
+  have z := mul_nonneg.real _ _ pos (bp.nonneg D metric y)
+  change bp.len D (D.scale t y)=t*bp.len D y
+  nlinarith

@@ -1,4 +1,4 @@
-import simple_pairing_basis
+import simple.pairing_basis
 
 + rqt.actual7 : ∃ A, fqr.prefix 7 21 3 A
   apply (fqr.basis 7 21 (by decide) (by decide) 3 (by decide) (by decide)).mp

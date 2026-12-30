@@ -1,0 +1,50 @@
+-- The cell corresponding to the input class contributes at
+-- least its original value to the integral of a nonnegative lift.
+import modular.positive_family_entry
+import modular.single_cell_amplitude
+import modular.variable_class_grid
+
++ amp.cell_integral.re_mono (k : ℕ) (q : ℕ → ℂ) (X : ℕ → β) (C : β → Prop)
+    (F G : β → ℂ) (pos : ∀ j<k, ∃ r : ℝ, 0<r ∧ q j=complex.of_real r)
+    (le : ∀ u, C u → complex.re (F u)≤complex.re (G u)) :
+    complex.re (amp.cell_integral k q X C F)≤complex.re (amp.cell_integral k q X C G)
+  unfold amp.cell_integral; rw [csum.re_eq,csum.re_eq]
+  apply sum_le.real; intro j hj
+  by_cases hit : C (X j)
+  · obtain ⟨r,p,e⟩ := pos j hj
+    have h := mul_le_mul_of_nonneg_left.real _ _ _ (le (X j) hit) (le_of_lt.real _ _ p)
+    rw [if_pos hit,if_pos hit,e]; simp; linarith
+  rw [if_neg hit,if_neg hit]; linarith
+
++ amp.cell_integral.re_nonneg (k : ℕ) (q : ℕ → ℂ) (X : ℕ → β) (C : β → Prop)
+    (F : β → ℂ) (pos : ∀ j<k, ∃ r : ℝ, 0<r ∧ q j=complex.of_real r)
+    (nn : ∀ u, C u → 0≤complex.re (F u)) :
+    0≤complex.re (amp.cell_integral k q X C F)
+  unfold amp.cell_integral; rw [csum.re_eq]
+  apply sum_nonneg.real; intro j hj
+  by_cases hit : C (X j)
+  · obtain ⟨r,p,e⟩ := pos j hj
+    have h := mul_nonneg.real _ _ (le_of_lt.real _ _ p) (nn (X j) hit)
+    rw [if_pos hit,e]; simp; linarith
+  rw [if_neg hit]; simp
+
++ amp.cell_integral.collect_lower (n i : ℕ) (hi : i<n) (k : ℕ → ℕ) (q : ℕ → ℕ → ℂ) (X : ℕ → ℕ → β)
+    (C : ℕ → β → Prop) (F : β → ℂ) (G : ℕ → β → ℂ)
+    (pos : ∀ j<n, ∀ l<k j, ∃ r : ℝ, 0<r ∧ q j l=complex.of_real r)
+    (nn : ∀ j<n, ∀ u, C j u → 0≤complex.re (G j u))
+    (le : ∀ u, C i u → complex.re (F u)≤complex.re (G i u)) :
+    complex.re (amp.cell_integral (k i) (q i) (X i) (C i) F)≤
+      complex.re (csum n (fun j => amp.cell_integral (k j) (q j) (X j) (C j) (G j)))
+  rw [csum.re_eq n]; apply le_trans.real _ _ _ (amp.cell_integral.re_mono (k i) (q i) (X i) (C i) F (G i) (pos i hi) le)
+  apply single_le_sum.real (fun j => complex.re (amp.cell_integral (k j) (q j) (X j) (C j) (G j))) n i _ hi; intro j hj
+  exact amp.cell_integral.re_nonneg (k j) (q j) (X j) (C j) (G j) (pos j hj) (nn j hj)
+
++ amp.gram_sample.cell (m x : ℕ) (W : β → ℕ → ℂ) (C : β → Prop)
+    (k : ℕ) (X : ℕ → β) (q : ℕ → ℂ) (j : ℕ) :
+    csum k (fun l => amp.gram_sample m x W C (X l) (q l) j)=
+      amp.cell_integral k q X C (fun u => complex.mul (W u (x%m)) (complex.conj (W u j)))
+  unfold amp.cell_integral; apply csum.congr; intro l hl
+  unfold amp.gram_sample cmat.kernel_row amp.indicator
+  by_cases hit : C (X l)
+  · rw [if_pos hit,if_pos hit]; ring
+  rw [if_neg hit,if_neg hit]; ring

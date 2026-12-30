@@ -1,0 +1,4 @@
+import modular.circle_constant_average
+
+#axioms ktype.avg.extract
+#axioms ktype.cont.bound

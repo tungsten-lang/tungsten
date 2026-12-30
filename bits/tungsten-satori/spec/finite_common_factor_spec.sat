@@ -1,6 +1,6 @@
-import finite_common_factor
-import finite_stack_codimension
-import finite_plane_dimension
+import finite.common_factor
+import finite.stack_codimension
+import finite.plane_dimension
 
 -- Thirteen Walsh characters on a four-dimensional cube. Shifting
 -- by four interchanges the omitted triple and a retained triple.

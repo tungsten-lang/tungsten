@@ -1,0 +1,72 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The test vector may live only in the target cone. Lift the
+-- cancellation inequalities without choosing a preimage for it.
+import modular.cone_finite_averages
+import modular.period_stack_geometry
+
++ rc.contact (K : ResidueCone β) (k : rc.metric K) (c : rc.cone K) (x y z : β)
+    (tight : (K.dist x y)^2≤0) : K.inner x z≤K.inner y z
+  by_contra bad
+  set d := K.inner x z-K.inner y z with ed
+  have pos : 0<d := by rw [ed];linarith
+  have l : 0<(K.len z)^2+1 := by nlinarith
+  set t := d/((K.len z)^2+1) with et
+  have p : 0<t := by rw [et];exact div_pos.real _ _ pos l
+  have u : t*((K.len z)^2+1)=d := by rw [et];field_simp <;> linarith
+  have v : t*(t*((K.len z)^2+1))=t*d := by rw [u]
+  have q := rc.young K k c x y (K.scale t z)
+  have h : 0≤t := by linarith
+  rw [k.2.1 t h x,k.2.1 t h y,rc.norm_scaled K k c z t h] at q
+  rw [ed] at v
+  linarith [mul_pos.real _ _ p p]
+
+-> rc.local (D : GaussianDigits α) (p : ℕ) (K : ResidueCone β) (A : α → β) : Prop :=
+  rc.metric K ∧ rc.cone K ∧ rc.map D K A ∧ bp.reduction D p (rc.pull K A)
+
++ rc.lift_sum (D : GaussianDigits α) (p : ℕ) (K : ResidueCone β) (A : α → β)
+    (fr : bp.frame D p) (r : rc.local D p K A) (u v x : α)
+    (kept : rc.pull K A u v≤D.inner u v) (e : D.space.dist x (D.space.join u v)=0) (z : β) :
+    K.inner (A u) z+K.inner (A v) z≤K.inner (A x) z
+  obtain ⟨valid,m,c,info,f⟩ := fr
+  obtain ⟨k,kc,a,red⟩ := r
+  have q := (bp.inner_join D m c u v).2
+  have l := bp.red_ge D p _ m f red u x
+  have b := bp.red_ge D p _ m f red v x
+  rw [bp.inner_congr D valid m u _ _ e,bp.sym D m u (D.space.join u v)] at l
+  rw [bp.inner_congr D valid m v _ _ e,bp.sym D m v (D.space.join u v)] at b
+  have n : bp.len D x=bp.len D (D.space.join u v)
+    unfold bp.len;rw [m.2.2.1 x D.zero,m.2.2.1 (D.space.join u v) D.zero,bp.dist_congr D valid m _ _ _ e]
+  apply le_trans.real _ _ _ (kc.2.2 (A u) (A v) z)
+  apply rc.contact K k kc
+  rw [k.2.2.1,kc.2.1,a.1 u,a.1 v,a.1 x,n]
+  unfold rc.pull at l b kept
+  linarith [kc.2.2 (A u) (A v) (A x),(c u v).2.2]
+
++ rc.opposite (D : GaussianDigits α) (p : ℕ) (K : ResidueCone β) (A : α → β)
+    (fr : bp.frame D p) (r : rc.local D p K A) (u v : α)
+    (rev : bp.reverse D (rc.pull K A) u v) (z : β) : K.inner (A u) z+K.inner (A v) z≤0
+  have m := fr.2.1;have c := fr.2.2.1;have red := r.2.2.2
+  have w := bp.opposite.sizes D p m c fr.2.2.2.2 u v (bp.reverse.opposite D p _ red _ _ rev)
+  have kept : rc.pull K A u v≤D.inner u v
+    linarith [rev u,bp.red_ge D p _ m fr.2.2.2.2 red u u,bp.diag D m u]
+  have e : D.space.dist D.zero (D.space.join u v)=0
+    rw [m.2.2.1];change bp.len D (D.space.join u v)=0
+    nlinarith [w.1,w.2,(c u v).2.2]
+  have l := rc.lift_sum D p K A fr r u v D.zero kept e z
+  have nil := r.2.2.1.2 0 (by linarith) u
+  rw [m.2.2.2.1] at nil
+  rw [nil,r.1.1 (K.scale 0 (A u)) z,r.1.2.1 0 (by linarith),zero_mul.real] at l
+  exact l
+
++ rc.undo (D : GaussianDigits α) (p : ℕ) (K : ResidueCone β) (A : α → β)
+    (fr : bp.frame D p) (r : rc.local D p K A) (x u v : α)
+    (rev : bp.reverse D (rc.pull K A) u v) (s : bp.split D u v x) (z : β) :
+    K.inner (A (D.space.join x u)) z+K.inner (A v) z≤K.inner (A x) z
+  have red := r.2.2.2
+  have opp := bp.reverse.opposite D p _ red _ _ rev
+  have F := fr;obtain ⟨valid,m,c,info,f⟩ := F
+  apply rc.lift_sum D p K A fr r
+  · have w := bp.split.shift D p valid m c info f u v x opp s
+    unfold bp.split at w
+    linarith [rev (D.space.join x u),bp.red_ge D p _ m f red (D.space.join x u) u]
+  exact bp.split.undo D p valid m c info f u v x opp s

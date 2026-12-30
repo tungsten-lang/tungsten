@@ -1823,6 +1823,54 @@
   out << "}\n"
   out.to_s()
 
+# Inline the ASCII byte case of w_strbuf_try_fill on M3 Max LLVM.
+# The WStrBufView fields at 8, 16 and 24 are data, size and capacity.
+# A strict unsigned comparison reserves the trailing NUL, even if the
+# positive signed interval spans more than INT64_MAX iterations.
+# Growth and non-inline strings still use the runtime contract.
+-> strbuf_byte_helper_ir()
+  <<~IR
+    define private i64 @__w_strbuf_byte_fast(i64 %buf, i64 %str, i64 %first, i64 %last) alwaysinline nounwind {
+    entry:
+      %positive = icmp slt i64 %first, %last
+      %tag = and i64 %buf, -281474976710641
+      %valid = icmp eq i64 %tag, 11
+      %literal = and i64 %str, -281474976708593
+      %ascii = icmp eq i64 %literal, -1970324836974590
+      %positive_byte = and i1 %positive, %ascii
+      %ok = and i1 %positive_byte, %valid
+      br i1 %ok, label %check, label %slow
+    check:
+      %bits = and i64 %buf, 281474976710640
+      %base = inttoptr i64 %bits to ptr
+      %sp = getelementptr i8, ptr %base, i64 16
+      %cp = getelementptr i8, ptr %base, i64 24
+      %len = load i64, ptr %sp, align 8
+      %cap = load i64, ptr %cp, align 8
+      %room = sub i64 %cap, %len
+      %n = sub i64 %last, %first
+      %fit = icmp ult i64 %n, %room
+      %space = icmp sgt i64 %room, 0
+      %ready = and i1 %fit, %space
+      br i1 %ready, label %fill, label %slow
+    fill:
+      %slot = getelementptr i8, ptr %base, i64 8
+      %data = load ptr, ptr %slot, align 8
+      %dst = getelementptr i8, ptr %data, i64 %len
+      %v = lshr i64 %str, 4
+      %byte = trunc i64 %v to i8
+      call void @llvm.memset.p0.i64(ptr %dst, i8 %byte, i64 %n, i1 false)
+      %end = getelementptr i8, ptr %dst, i64 %n
+      store i8 0, ptr %end, align 1
+      %new = add i64 %len, %n
+      store i64 %new, ptr %sp, align 8
+      ret i64 1
+    slow:
+      %r = call i64 @w_strbuf_try_fill(i64 %buf, i64 %str, i64 %first, i64 %last)
+      ret i64 %r
+    }
+  IR
+
 # For the M3 Max LLVM target. Four independent dot products with ones
 # avoid widening each byte all the way to i64. Even 2^24 bytes of 255
 # fit u32. The slow call preserves the runtime's -1 sentinel contract.

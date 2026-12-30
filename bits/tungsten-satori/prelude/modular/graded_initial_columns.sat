@@ -1,0 +1,80 @@
+-- Restricting to an initial set of columns commutes with inversion
+-- on those columns. The other columns can have arbitrary size.
+import modular.graded_cayley_radius
+import modular.graded_integral_rounding
+
+-> cuwa.initial_set (n : ℕ) (d : ℕ → ℕ) (s : ℕ → Prop) : Prop :=
+  ∀ i<n, ∀ j<n, s j → d i<d j → s i
+
++ cuwa.initial_set.inverse (n : ℕ) (d : ℕ → ℕ) (s : ℕ → Prop) (down : cuwa.initial_set n d s)
+    (U V : Mat n n) (u : cuwa.unipotent n d U) (v : cuwa.unipotent n d V)
+    (same : ∀ i<n, ∀ j<n, s j → U i j=V i j) (i j : ℕ) (hi : i<n) (hj : j<n) (sj : s j) :
+    cmat.inv n U i j=cmat.inv n V i j
+  have w := cuwa.unipotent.inv n d V v
+  have col : ∀ r<n, cmat.mul n U (cmat.inv n V) r j=cmat.id r j
+    intro r hr
+    rw [←cmat.mul_inv_eq_id n V (cuwa.unipotent.det n d V v) r hr j hj]
+    unfold cmat.mul;apply csum.congr;intro t ht
+    by_cases st : s t
+    · rw [same r hr t ht st]
+    have no : ¬d t<d j := by intro e;exact st (down t ht j hj sj e)
+    have ne : t≠j := by intro e;rw [e] at st;exact st sj
+    rw [w t ht j hj no]
+    unfold cmat.id;rw [if_neg ne,complex.mul_zero,complex.mul_zero]
+  have eq := cmat.mul_assoc n (cmat.inv n U) U (cmat.inv n V) i j
+  rw [cmat.mul_congr_right n (cmat.inv n U) _ cmat.id i j col,cmat.mul_id_right n _ i j hj] at eq
+  rw [cmat.mul_congr_left n _ cmat.id (cmat.inv n V) i j (cmat.inv_mul_eq_id n U (cuwa.unipotent.det n d U u) i hi),cmat.mul_id_left n _ i j hi] at eq
+  exact eq.symm
+
++ cuwa.initial_set.coordinate (n : ℕ) (d : ℕ → ℕ) (s : ℕ → Prop) (down : cuwa.initial_set n d s)
+    (U : ℕ → ℕ → ℂ) (u : cuwa.unipotent n d U) (B : ℝ) (b : 1≤B)
+    (bound : ∀ i<n, ∀ j<n, s j → complex.abs (U i j)≤B) (i j : ℕ) (hi : i<n) (hj : j<n) (sj : s j) :
+    complex.abs (cuwa.coordinate n U i j)≤1+((n : ℝ)*B)^(n-1)
+  set V := fun i j => if s j then cuwa.half_sum U i j else cmat.id i j with hV
+  have a := cuwa.unipotent.half n d U u
+  have v : cuwa.unipotent n d V
+    intro r hr t ht no;rw [hV]
+    by_cases e : s t
+    · rw [if_pos e];exact a r hr t ht no
+    rw [if_neg e]
+  have same : ∀ i<n, ∀ j<n, s j → cuwa.half_sum U i j=V i j
+    intro r hr t ht e;rw [hV,if_pos e]
+  have h : cmat.entry_bound n n V B
+    intro r hr t ht;rw [hV]
+    by_cases e : s t
+    · rw [if_pos e];unfold cuwa.half_sum cmat.scalar_multiple cuwa.madd
+      rw [complex.abs_mul,complex.abs_of_real_nonneg (1/2) (by norm_num)]
+      linarith [complex.abs_add_le (cmat.id r t) (U r t),cmat.entry_bound.id n r hr t ht,bound r hr t ht e]
+    rw [if_neg e];linarith [cmat.entry_bound.id n r hr t ht]
+  have t := cmat.entry_bound.inverse_one n V B (cmat.supports_order.det n d V v) (by linarith) h
+  unfold cuwa.coordinate cuwa.msub
+  rw [cuwa.initial_set.inverse n d s down _ V a v same i j hi hj sj,complex.sub_eq_add_neg]
+  apply le_trans.real _ _ _ (complex.abs_add_le (cmat.inv n V i j) (complex.neg (cmat.id i j)))
+  rw [complex.abs_neg];linarith [cmat.entry_bound.id n i hi j hj,t i hi j hj]
+
+-> cuwa.initial_cost (n : ℕ) (F B : ℝ) : ℝ :=
+  (n : ℝ)*(F*(1+((n : ℝ)*B)^(n-1)))
+
++ cuwa.initial_set.parameter (n : ℕ) (d : ℕ → ℕ) (s : ℕ → Prop) (down : cuwa.initial_set n d s)
+    (H U : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) (u : cuwa.unipotent n d U) (v : cmat.is_unitary n H U)
+    (F B : ℝ) (f : cmat.entry_bound n n H F) (b : 1≤B)
+    (bound : ∀ i<n, ∀ j<n, s j → complex.abs (U i j)≤B) (i j : ℕ) (hi : i<n) (hj : j<n) (either : s i ∨ s j) :
+    complex.abs (cuwa.parameter n H U i j)≤cuwa.initial_cost n F B
+  have col : ∀ r<n, ∀ t<n, s t → complex.abs (cuwa.parameter n H U r t)≤cuwa.initial_cost n F B
+    intro r hr t ht e
+    have q : ∀ a<n, complex.abs (cuwa.coordinate n U a t)≤1+((n : ℝ)*B)^(n-1)
+      intro a ha;exact cuwa.initial_set.coordinate n d s down U u B b bound a t ha ht e
+    have h := cmat.entry_bound.row n H (cuwa.coordinate n U) r t F (1+((n : ℝ)*B)^(n-1)) (f r hr) q
+    unfold cuwa.parameter cuwa.encode cmat.scalar_multiple cuwa.initial_cost
+    rw [complex.abs_mul,complex.abs_of_real_nonneg (1/2) (by norm_num)]
+    linarith [complex.abs_nonneg (cmat.mul n H (cuwa.coordinate n U) r t)]
+  obtain a | a := either
+  · have sk := cuwa.parameter.skew n d H U herm u v i j hi hj
+    have eq : cuwa.parameter n H U i j=complex.neg (complex.conj (cuwa.parameter n H U j i))
+      have alg : ∀ x y : ℂ, complex.add x y=complex.zero → y=complex.neg x
+        intro x y h
+        have t : y=complex.add (complex.neg x) (complex.add x y) := by ring
+        rw [t,h,complex.add_zero]
+      exact alg _ _ sk
+    rw [eq,complex.abs_neg,complex.abs_conj];exact col j hj i hi a
+  exact col i hi j hj a

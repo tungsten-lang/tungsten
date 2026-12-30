@@ -1,0 +1,50 @@
+-- Pad on the unrestricted site alone. The first two maps
+-- retain exactly the same dyadic height witnesses.
+import dyadic.block_unsigned
+
+-> dlx.pad (B : dlx.Block) (r : ℕ) : dlx.Block :=
+  dlx.Block.mk B.q r (fun s x t => if s = 2 ∧ B.r ≤ t then 0 else B.entry s x t)
+
++ dlx.padded (B : dlx.Block) (x y z : ℕ) (r : ℕ) (e : B.r ≤ r) :
+    dlx.coeff (dlx.pad B r) x y z = dlx.coeff B x y z
+  have h : ∀ n, B.r ≤ n → (∑ t < n, B.entry 0 x t * B.entry 1 y t * (if B.r ≤ t then 0 else B.entry 2 z t)) = dlx.coeff B x y z
+    intro n; induction n with u k ih u
+    · have a : B.r = 0 := by omega
+      unfold dlx.coeff; rw [a]; simp
+    · rw [succ_eq_add_one.nat] at u ⊢
+      by_cases v : B.r ≤ k
+      · rw [sum_below_succ,ih v,if_pos v]; ring
+      · have a : k+1 = B.r := by omega
+        rw [a]; unfold dlx.coeff; apply sum_below.congr
+        intro t ht; rw [if_neg (by omega)]
+  rw [←h r e]; unfold dlx.coeff
+  apply sum_below.congr; intro t ht
+  by_cases u : B.r ≤ t <;> simp [dlx.pad,u] <;> rfl
+
++ dlx.extend (B : dlx.Block) (h : dlx.Valid B) (r : ℕ) (e : B.r ≤ r) :
+    dlx.Valid (dlx.pad B r)
+  refine ⟨h.width,?_,?_,?_,?_,?_⟩
+  · change 0 < r; have p := h.length; omega
+  · intro s hs x t; change ∃ k, seg.dyadic k (if s = 2 ∧ B.r ≤ t then 0 else B.entry s x t)
+    rw [if_neg (by omega)]; exact h.height s hs x t
+  · intro x hx y hy; rw [dlx.padded B 0 x y r e,h.left x hx y hy]
+  · intro x hx y hy; rw [dlx.padded B x 0 y r e,h.middle x hx y hy]
+  · intro x hx y hy; rw [dlx.padded B x y 0 r e,h.right x hx y hy]
+
+-> dlx.build (q r : ℕ) : dlx.Block := dlx.pad (dlx.radix q) r
+
++ dlx.build_ok (q r : ℕ) (p : 0 < q) (m : q+2 ≤ r) :
+    dlx.Valid (dlx.build q r)
+  exact dlx.extend _ (dlx.valid q p) r m
+
++ dlx.exact_size (q r : ℕ) :
+    (∃ B : dlx.Block, dlx.Valid B ∧ B.q = q ∧ B.r = r) ↔ 0 < q ∧ q+2 ≤ r
+  constructor
+  · intro a; obtain ⟨B,h,x,y⟩ := a
+    have p := h.width; have m := dlx.min_terms B h
+    rw [x] at p; rw [x,y] at m; exact ⟨p,m⟩
+  · intro a; exact ⟨dlx.build q r,dlx.build_ok q r a.1 a.2,rfl,rfl⟩
+
++ dlx.replace (B : dlx.Block) (h : dlx.realizes B) : dlx.Valid (dlx.build B.q B.r)
+  unfold dlx.realizes at h
+  exact dlx.build_ok B.q B.r h.width (dlb.lower B.r B.q _ _ _ h)

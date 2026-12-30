@@ -1,4 +1,4 @@
-import finite_variance_completion
+import finite.variance_completion
 
 + vat.boundaries : fva.room 47 16 ∧ ¬fva.room 47 17 ∧ fva.room 79 21 ∧ ¬fva.room 79 22 ∧
     fva.room 119 25 ∧ ¬fva.room 119 26 ∧ fva.room 167 30 ∧ ¬fva.room 167 31

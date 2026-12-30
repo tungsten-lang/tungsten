@@ -1,0 +1,39 @@
+-- Extend an overlap bound from active points to arbitrary finite lists of translates.
+import modular.orbit_share_subsums
+import modular.finite_orbit_lower_weight
+
++ amp.overlap.partial (U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp U one mul inv) (pull : α → β → β)
+    (act : ∀ a b, U a → U b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (h : β → ℝ) (nn : ∀ z, 0≤h z) (Z : ℝ) (bound : amp.overlap U pull h Z)
+    (k : ℕ) (L : ℕ → α) (list : cfam_list U k L)
+    (cover : ∀ a, U a → ∀ z, h z≠0 → h (pull a z)≠0 → cfs.mem k L a)
+    (y : β) (r : ℕ) (X : ℕ → α) (sub : cfam_list U r X) :
+    (∑ j<r, h (pull (X j) y))≤Z
+  have a := amp.orbit_share.window U one mul inv g pull act h nn k L list cover y r X sub
+  have b : (1/Z)*(∑ j<r, h (pull (X j) y))≤1
+    rw [←sum_const_mul.real]
+    apply le_trans.real _ _ _ _ a
+    apply sum_le.real;intro j hj;exact (amp.overlap.lower U pull h nn Z bound _).2
+  have p : 0<Z := by linarith [bound.1]
+  have e : (1/Z)*Z=1 := by rw [mul_div_cancel.real _ _ (by linarith)]
+  have u := mul_le_mul_of_nonneg_right.real _ _ Z b (by linarith)
+  rw [mul_comm.real (1/Z) _,mul_assoc.real,e] at u;linarith
+
++ amp.orbit_share.full_list (U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp U one mul inv) (pull : α → β → β)
+    (act : ∀ a b, U a → U b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (h : β → ℝ) (nn : ∀ z, 0≤h z) (k : ℕ) (L : ℕ → α) (list : cfam_list U k L)
+    (x : β) (id : pull one x=x) (active : 1≤h x)
+    (cover : ∀ a, U a → h (pull a x)≠0 → cfs.mem k L a) :
+    (∑ i<k, amp.orbit_share U pull h (pull (L i) x))=1
+  have e : ∀ a, U a → h (pull a (pull one x))≠0 → cfs.mem k L a
+    rw [id];exact cover
+  have s := amp.orbit_share.core U one mul inv g pull act h nn x one g.one_in (by rw [id];exact active) k L list e
+  have inside : ∀ a, U a → complex.of_real (amp.orbit_share U pull h (pull a x))≠complex.zero → cfs.mem k L a
+    intro a ha nz;apply cover a ha
+    intro z;apply nz;unfold amp.orbit_share;rw [z,mul_zero.real,complex.of_real_zero]
+  have t := cfam_sum.eq_total _ _ _ s
+  rw [cfam_sum.on_list _ _ k L list inside,csum.of_real_eq] at t
+  apply complex.of_real_inj
+  rw [complex.of_real_one];exact t

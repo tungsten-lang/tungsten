@@ -2,7 +2,7 @@
 -- A finite dual frame reconstructs every linear observation. Insert
 -- it between two operators, then interchange the two finite indices.
 import algebra.simple_ideal
-import finite_sum_linear
+import finite.sum_linear
 
 + lie.trace_commute.rat (mix : ℚ → ℚ → α → α → α) (n : ℕ)
     (e : ℕ → α) (co : ℕ → α → ℚ)

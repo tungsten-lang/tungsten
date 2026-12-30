@@ -1,0 +1,46 @@
+-- Read the definite block together with the central line.
+import modular.finite_primitive_coordinates
+import modular.graded_chart_common_head
+
+-> cuwa.middle_slot (b k i : ℕ) : ℕ := if i<b then i else b+k
+
+-> cuwa.middle_columns (b k : ℕ) (A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  A i (cuwa.middle_slot b k j)
+
++ fher.frame.pick_columns (E : ℂ → Prop) (n k h : ℕ)
+    (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.frame E n k A)
+    (s : ℕ → ℕ) (le : ∀ i<h, s i<k) (inj : ∀ i<h, ∀ j<h, s i=s j → i=j) :
+    fher.frame E n h (fun w i j => A w i (s j))
+  obtain ⟨L,l,left⟩ := a.section
+  refine ⟨?_,fun w i j => L w (s i) j,?_,?_⟩
+  · intro i hi j hj; exact a.rep i hi _ (le j hj)
+  · intro i hi j hj; exact l _ (le i hi) j hj
+  intro w i hi j hj
+  have eq := left w _ (le i hi) _ (le j hj)
+  unfold cmat.mul at eq ⊢; rw [eq]
+  unfold cmat.id; by_cases e : i=j
+  · rw [e,if_pos (by rfl),if_pos (by rfl)]
+  have ne : s i≠s j := by intro r; exact e (inj i hi j hj r)
+  rw [if_neg ne,if_neg e]
+
++ cuwa.middle_columns.frame (E : ℂ → Prop) (n b k : ℕ) (room : b+k<n)
+    (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.frame E n n A) :
+    fher.frame E n (b+1) (fun w => cuwa.middle_columns b k (A w))
+  apply fher.frame.pick_columns E n n (b+1) A a (cuwa.middle_slot b k)
+  · intro i hi; unfold cuwa.middle_slot; by_cases h : i<b
+    · rw [if_pos h]; omega
+    rw [if_neg h]; omega
+  intro i hi j hj; unfold cuwa.middle_slot
+  by_cases x : i<b
+  · rw [if_pos x]; by_cases y : j<b
+    · rw [if_pos y]; intro e; exact e
+    rw [if_neg y]; intro e; omega
+  rw [if_neg x]; by_cases y : j<b
+  · rw [if_pos y]; intro e; omega
+  intro e; omega
+
++ cuwa.middle_columns.flat (b k : ℕ) (A B : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul (b+1) (cuwa.middle_columns b k A) (cuwa.flat_cols b B) i j=cmat.mul b A B i j
+  unfold cmat.mul cuwa.middle_columns cuwa.middle_slot cuwa.flat_cols
+  rw [csum.succ,if_neg (by omega),if_neg (by omega),complex.mul_zero,complex.add_zero]
+  apply csum.congr; intro t ht; simp only [if_pos ht]

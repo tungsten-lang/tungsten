@@ -1,0 +1,26 @@
+-- A common small displacement suffices for all the product tests in the comparison.
+import modular.quadrature_ball_comparison
+
+-> amp.ball_grid (f : ℕ) (n : ℕ → ℕ) (Y : ℕ → ℕ → α) (d : ℕ → ℕ → ℝ)
+    (u : ℕ → α → ℝ) (F : AmpRule (ℕ → α)) (T h : ℝ) (P : ℕ → (α → ℂ) → Prop) : Prop :=
+    ∃ C R B δ, 0≤B ∧ 0≤δ ∧ (δ*((B+2)*(∑ i<F.size, complex.re (F.weight i))+B*real_prod f (fun t => ∑ j<n t, d t j))≤h) ∧
+    (∀ i<F.size, C (F.point i)) ∧ (∀ j<fg.pi_card n f, C (amp.pi_nodes n Y f j)) ∧
+    amp.ball_comparison C (fun z => real_prod f (fun t => u t (z t))) R F.mass (amp.region (fg.pi_card n f) (amp.pi_nodes n Y f) (amp.pi_weights n d f)) T δ ∧
+    ∀ E, (∀ t<f, P t (E t)) →
+    (∀ i<F.size, complex.abs (amp.masked_product f u E (F.point i))≤B) ∧
+    (∀ j<fg.pi_card n f, complex.abs (amp.masked_product f u E (amp.pi_nodes n Y f j))≤B) ∧
+    ∀ i<F.size, ∀ j<fg.pi_card n f, R (F.point i) (amp.pi_nodes n Y f j) →
+      complex.abs (complex.sub (amp.masked_product f u E (F.point i)) (amp.masked_product f u E (amp.pi_nodes n Y f j)))≤δ
+
++ amp.ball_grid.kernel (f : ℕ) (n : ℕ → ℕ) (Y : ℕ → ℕ → α) (d : ℕ → ℕ → ℝ)
+    (u : ℕ → α → ℝ) (F : AmpRule (ℕ → α)) (T h : ℝ) (P : ℕ → (α → ℂ) → Prop)
+    (na : ∀ i<F.size, 0≤complex.re (F.weight i)) (nd : ∀ t<f, ∀ j<n t, 0≤d t j)
+    (grid : amp.ball_grid f n Y d u F T h P) :
+    ∃ L, 0≤L ∧ L≤T ∧ ∃ K B δ, amp.kernel_grid f n Y d u F K L h B δ P
+  obtain ⟨C,R,B,δ,nb,ne,cost,cx,cy,cmp,tests⟩ := grid
+  rw [←AmpRule.region F] at cmp
+  obtain ⟨L,K,nl,le,mass,small⟩ := amp.ball_comparison.kernel F.size (fg.pi_card n f) F.point (amp.pi_nodes n Y f) (fun i => complex.re (F.weight i)) (amp.pi_weights n d f) C (fun z => real_prod f (fun t => u t (z t))) R T δ ne cx cy na (amp.pi_weights.nonneg n d f nd) cmp
+  refine ⟨L,nl,le,K,B,δ,nb,ne,cost,mass,?_⟩
+  intro E ok;obtain ⟨left,right,near⟩ := tests E ok
+  refine ⟨left,right,?_⟩
+  intro i hi j hj nz;exact near i hi j hj (small i hi j hj nz)

@@ -1,0 +1,4 @@
+import modular.gaussian_strip_from_profile
+
+#axioms fm.strip.point
+#axioms fm.isometric

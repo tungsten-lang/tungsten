@@ -1,0 +1,47 @@
+-- Formal degree relative to the calibrated group integral.
+import modular.haar_kernel_decay
+
+-> uhaar.square (K : α → ℂ) (X : α) : ℂ := complex.of_real (complex.norm_sq (K X))
+
+-> uhaar.energy (n : ℕ) (H : Mat n n) (ρ : ℝ) (K : Mat n n → ℂ) : ℝ :=
+  complex.re (uhaar.integral n H ρ (uhaar.square K))
+
+-> uhaar.degree (n : ℕ) (H : Mat n n) (ρ : ℝ) (K : Mat n n → ℂ) : ℝ :=
+  1/uhaar.energy n H ρ K
+
++ AmpRule.square.eval (R : AmpRule α) (C : α → Prop) (u : R.positive C) (K : α → ℂ) :
+    R.sum (uhaar.square K)=complex.of_real (R.mean (fun X => complex.norm_sq (K X)))
+  unfold AmpRule.sum uhaar.square AmpRule.mean;rw [←csum.real_weights]
+  apply csum.congr;intro i hi
+  obtain ⟨c,w,nw,r⟩ := u.2 i hi;rw [r,complex.of_real_re,complex.of_real_mul]
+
++ uhaar.square.bound (n : ℕ) (H : Mat n n) (K : Mat n n → ℂ)
+    (ext : ∀ A B, cmat.eq_on n A B → K A=K B)
+    (sym : ∀ A, cmat.is_unitary n H A → K (cmat.inv n A)=complex.conj (K A))
+    (high : ∀ X, cmat.is_unitary n H X → complex.abs (K X)≤1)
+    (R : AmpRule (Mat n n)) (u : R.positive (cmat.is_unitary n H)) :
+    complex.abs (R.sum (uhaar.square K))≤R.mean (fun X => complex.abs (K (uhaar.step n X cmat.id)))
+  have p : 0≤R.mean (fun X => complex.norm_sq (K X))
+    unfold AmpRule.mean;apply sum_nonneg.real;intro i hi
+    obtain ⟨c,w,nw,r⟩ := u.2 i hi;rw [r,complex.of_real_re]
+    exact mul_nonneg.real _ _ (le_of_lt.real _ _ nw) (complex.norm_sq_nonneg (K (R.point i)))
+  rw [AmpRule.square.eval R _ u K,complex.abs_of_real_nonneg _ p]
+  unfold AmpRule.mean;apply sum_le.real;intro i hi
+  obtain ⟨c,w,nw,r⟩ := u.2 i hi
+  have e : K (uhaar.step n (R.point i) cmat.id)=K (cmat.inv n (R.point i))
+    apply ext;intro j hj l hl;exact cmat.mul_id_right n _ j l hl
+  rw [r,complex.of_real_re,e,sym _ c,complex.abs_conj,←complex.abs_sq]
+  apply mul_le_mul_of_nonneg_left.real _ _ _ _ (le_of_lt.real _ _ nw)
+  nlinarith [high _ c,complex.abs_nonneg (K (R.point i))]
+
++ uhaar.calibration (n : ℕ) (H : Mat n n) (K : Mat n n → ℂ) (unit : K cmat.id=complex.one)
+    (cont : ∀ F : ℕ → Mat n n, ∀ A, cmat.tends n F A → (∀ t, cmat.is_unitary n H (F t)) →
+      ctends_to (fun t => K (F t)) (K A)) :
+    ∃ ρ : ℝ, 0<ρ ∧ ρ≤1 ∧ ∀ X, cmat.is_unitary n H X → cmat.rball n (ρ+ρ) cmat.id X → 1/4≤complex.norm_sq (K X)
+  obtain ⟨δ,p,v⟩ := bframe.kernel_near_one n H K unit cont
+  obtain ⟨m,t⟩ := packing.fine.linear.2 2 δ p
+  have a := t m (by omega)
+  have b := packing.fine.linear.1 m
+  refine ⟨1/((m:ℝ)+1),one_div_pos.real _ b,?_,?_⟩
+  · apply (div_le_iff.real _ _ _ b).mpr;linarith [cast_nonneg.real m]
+  intro X u x;exact v X u (cmat.rball.mono n _ δ (by linarith) cmat.id X x)

@@ -1,0 +1,66 @@
+-- If both endpoints stay on the left, count each separated
+-- page once, even when it meets the right side in several sites.
+import dyadic.fan_split
+
+-> dh.together (d : ℕ) (a b : ℕ → ℕ) (Q : ℕ → Prop) : ℕ :=
+  ∑ i < d, if Q i then a i+b i else 0
+-> dh.toll (d n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (Q : ℕ → Prop) : ℕ :=
+  ∑ j < n, if (∃ i < d, Q i ∧ P j i) then c j else 0
+
++ dh.singleton (d i : ℕ) (hi : i < d) (f : ℕ → ℕ) :
+    (∑ x < d, if x = i then f x else 0) = f i
+  rw [←sum_below.single.nat f d i hi]; apply sum_below.congr; intro x hx
+  by_cases h : x = i
+  · rw [if_pos h,if_pos h,mul_one.nat]
+  · rw [if_neg h,if_neg h,mul_zero.nat]
+
++ dh.toll_one (d n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (i : ℕ) (hi : i < d) :
+    dh.toll d n P c (fun x => x = i) = dh.hits n P c i
+  unfold dh.toll; unfold dh.hits; apply sum_below.congr; intro j hj
+  by_cases h : P j i
+  · have t : ∃ x < d, x = i ∧ P j x := ⟨i,hi,rfl,h⟩
+    rw [if_pos t,if_pos h]
+  · have t : ¬(∃ x < d, x = i ∧ P j x)
+      intro a; obtain ⟨x,u,v,w⟩ := a; rw [v] at w; exact h w
+    rw [if_neg t,if_neg h]
+
++ dh.member (d i : ℕ) (hi : i < d) (f : ℕ → ℕ) : f i ≤ ∑ x < d, f x
+  rw [←dh.singleton d i hi f]; apply sum_le.nat; intro x hx
+  by_cases h : x = i
+  · rw [if_pos h]; omega
+  · rw [if_neg h]; omega
+
++ dh.incidence (d n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (Q : ℕ → Prop) :
+    dh.toll d n P c Q ≤ ∑ i < d, if Q i then dh.hits n P c i else 0
+  have e : (∑ i < d, if Q i then dh.hits n P c i else 0) =
+      ∑ i < d, ∑ j < n, if Q i then (if P j i then c j else 0) else 0
+    apply sum_below.congr; intro i hi; by_cases h : Q i
+    · simp only [if_pos h,dh.hits]
+    · simp only [if_neg h,sum_below.zero.nat]
+  rw [e,sum_below.swap.nat]; unfold dh.toll; apply sum_le.nat; intro j hj
+  by_cases h : ∃ i < d, Q i ∧ P j i
+  · rw [if_pos h]; obtain ⟨i,hi,u,v⟩ := h
+    have y := dh.member d i hi (fun x => if Q x then (if P j x then c j else 0) else 0)
+    rw [if_pos u,if_pos v] at y; exact y
+  · rw [if_neg h]; omega
+
++ dh.together_iff (d : ℕ) (a b u v : ℕ → ℕ) (n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) :
+    (∀ Q, dh.together d u v Q + dh.toll d n P c Q ≤ dh.together d a b Q) ↔
+      ∀ i < d, u i+v i+dh.hits n P c i ≤ a i+b i
+  constructor
+  · intro g i hi; have e := g (fun x => x = i); unfold dh.together at e
+    rw [dh.toll_one d n P c i hi,dh.singleton d i hi (fun x => u x+v x),dh.singleton d i hi (fun x => a x+b x)] at e
+    exact e
+  · intro g Q; have h := dh.incidence d n P c Q
+    have y : dh.together d u v Q + (∑ i < d, if Q i then dh.hits n P c i else 0) ≤ dh.together d a b Q
+      unfold dh.together; rw [←sum_add.nat]; apply sum_le.nat; intro i hi; by_cases l : Q i
+      · simp only [if_pos l]; exact g i hi
+      · simp only [if_neg l]
+    omega
+
++ db.fan_all_cuts (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) :
+    db.oldBelow d (db.request d u v t n P c) (db.fan d a b k) ↔
+      (∀ Q, dh.split d u v t Q + (∑ j < n, c j) ≤ dh.split d a b k Q) ∧
+      (∀ Q, dh.together d u v Q + dh.toll d n P c Q ≤ dh.together d a b Q)
+  rw [db.fan_exact,dh.split_iff,dh.together_iff]; unfold dh.cuts; trivial

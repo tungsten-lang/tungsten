@@ -1,0 +1,210 @@
+-- A bound on the axes and one usable entry, uniform in the word.
+-- The witness is stable when coordinates outside the support change.
+import dyadic.precision
+import list_sum
+
+-> dr.dims (d b : ℕ) (M : db.Array) : Prop :=
+  M.rows ≤ 2^b ∧ M.cols ≤ 2^b ∧ ∀ s < d, M.dim s ≤ 2^b
+
+-> dr.fit (d b : ℕ) (M : db.Array) : Prop :=
+  dr.dims d b M ∧ ∃ i < M.rows, ∃ j < M.cols, ∃ q : ℕ → ℕ,
+    (∀ s < d, q s < M.dim s) ∧ ∀ v : ℕ → ℕ, (∀ s < d, v s = q s) →
+      dr.hit b ((M.num i j v : ℝ)/2^M.shift)
+
++ dr.fit_one (d : ℕ) : dr.fit d 0 ((db.identity 1).get d)
+  refine ⟨⟨by decide,by decide,?_⟩,0,by decide,0,by decide,fun _ => 0,?_,?_⟩
+  · intro s hs; change 1 ≤ (2 : ℕ)^0; decide
+  · intro s hs; change 0 < 1; decide
+  · intro v hv; change dr.hit 0 1; decide
+
++ dr.fit_mono (d a b : ℕ) (M : db.Array) (fit : dr.fit d a M) (ab : a ≤ b) :
+    dr.fit d b M
+  obtain ⟨sz,i,hi,j,hj,q,hq,h⟩ := fit
+  have p := pow_le_pow_right.nat 2 a b (by decide) ab
+  refine ⟨⟨le_trans.nat _ _ _ sz.1 p,le_trans.nat _ _ _ sz.2.1 p,?_⟩,i,hi,j,hj,q,hq,?_⟩
+  · intro s hs; exact le_trans.nat _ _ _ (sz.2.2 s hs) p
+  · intro v hv; exact dr.hit_mono a b _ (h v hv) ab
+
++ dr.bound_axes (d : ℕ) (f : ℕ → ℕ) : ∃ k : ℕ, ∀ s < d, f s ≤ k
+  induction d with d ih
+  · use 0; intro s bad; omega
+  · obtain ⟨k,h⟩ := ih
+    use k+f d; intro s hs
+    by_cases eq : s = d
+    · rw [eq]; omega
+    · have e := h s (by omega); omega
+
++ dr.limits (d : ℕ) (q v : ℕ → ℕ) (h : ∀ s < d, v s = q s) : db.limit d v = db.limit d q
+  funext s; unfold db.limit
+  by_cases hs : s < d
+  · rw [if_pos hs,if_pos hs,h s hs]
+  · rw [if_neg hs,if_neg hs]
+
++ dr.checked (d : ℕ) (M : db.Array) : ∃ b, dr.fit d b (db.checked d M)
+  by_cases good : ∃ i < M.rows, ∃ j < M.cols, ∃ q : ℕ → ℕ,
+      (∀ s < d, q s < M.dim s) ∧ M.num i j (db.limit d q) ≠ 0
+  · unfold db.checked; rw [if_pos good]
+    obtain ⟨i,hi,j,hj,q,hq,ne⟩ := good
+    have live : db.entry d M i j q ≠ 0
+      intro e; unfold db.entry at e
+      have p := pow_pos.real 2 M.shift (by linarith)
+      have t := mul_div_cancel.real (M.num i j (db.limit d q) : ℝ) (2^M.shift) (by linarith)
+      rw [e,zero_mul.real] at t; exact dr.cast_nonzero _ ne t.symm
+    obtain ⟨a,h⟩ := dr.hit_exists _ live
+    obtain ⟨k,bound⟩ := dr.bound_axes d M.dim
+    have u := lt_two_pow.nat (a+k+M.rows+M.cols)
+    refine ⟨a+k+M.rows+M.cols,⟨?_,?_,?_⟩,i,hi,j,hj,q,hq,?_⟩
+    · change M.rows ≤ 2^(a+k+M.rows+M.cols); omega
+    · change M.cols ≤ 2^(a+k+M.rows+M.cols); omega
+    · intro s hs; change M.dim s ≤ 2^(a+k+M.rows+M.cols); have m := bound s hs; omega
+    · intro v hv; change dr.hit (a+k+M.rows+M.cols) (db.entry d M i j v)
+      unfold db.entry; rw [dr.limits d q v hv]
+      exact dr.hit_mono a (a+k+M.rows+M.cols) (db.entry d M i j q) h (by omega)
+  · unfold db.checked; rw [if_neg good]; exact ⟨0,dr.fit_one d⟩
+
++ dr.join_lt (i j a b : ℕ) (hi : i < a) (hj : j < b) : b*i+j < a*b
+  have p := mul_le_mul_left.nat b (i+1) a (by omega)
+  rw [left_distrib.nat,mul_one.nat,mul_comm.nat b a] at p; omega
+
++ dr.size_mul (a b x y : ℕ) (hx : x ≤ 2^a) (hy : y ≤ 2^b) : x*y ≤ 2^(a+b)
+  rw [pow_add.nat]; exact mul_le_mul.nat _ _ _ _ hx hy (by omega) (by omega)
+
++ dr.fit_mul (d a b : ℕ) (A B : db.Array) (fa : dr.fit d a A) (fb : dr.fit d b B) :
+    dr.fit d (a+b) (db.times A B)
+  obtain ⟨sa,i,hi,j,hj,q,hq,x⟩ := fa
+  obtain ⟨sb,k,hk,l,hl,r,hr,y⟩ := fb
+  refine ⟨⟨dr.size_mul a b _ _ sa.1 sb.1,dr.size_mul a b _ _ sa.2.1 sb.2.1,?_⟩,B.rows*i+k,dr.join_lt _ _ _ _ hi hk,B.cols*j+l,dr.join_lt _ _ _ _ hj hl,fun s => B.dim s*q s+r s,?_,?_⟩
+  · intro s hs; exact dr.size_mul a b _ _ (sa.2.2 s hs) (sb.2.2 s hs)
+  · intro s hs; exact dr.join_lt _ _ _ _ (hq s hs) (hr s hs)
+  · intro v hv
+    have split : ∀ s < d, q s = v s / B.dim s ∧ r s = v s % B.dim s
+      intro s hs; exact div_mod_unique.nat (v s) (B.dim s) (q s) (r s) (hv s hs) (hr s hs)
+    have ax := x (fun s => v s / B.dim s) (by intro s hs; exact (split s hs).1.symm)
+    have byy := y (fun s => v s % B.dim s) (by intro s hs; exact (split s hs).2.symm)
+    have row := div_mod_unique.nat (B.rows*i+k) B.rows i k rfl hk
+    have col := div_mod_unique.nat (B.cols*j+l) B.cols j l rfl hl
+    have combine := dr.hit_mul a b _ _ ax byy
+    rw [div_mul_div.real,←int_cast_mul.real,←pow_add.real] at combine
+    change dr.hit (a+b) (((A.num ((B.rows*i+k)/B.rows) ((B.cols*j+l)/B.cols) (fun s => v s/B.dim s) * B.num ((B.rows*i+k)%B.rows) ((B.cols*j+l)%B.cols) (fun s => v s%B.dim s) : ℤ) : ℝ) / 2^(A.shift+B.shift))
+    rw [←row.1,←row.2,←col.1,←col.2]; exact combine
+
+
+-> dr.cost (d : ℕ) (T : db.Tensor) : ℕ := choice (fun b => dr.fit d b (db.checked d (T.get d)))
+
++ dr.dense (d : ℕ) (ts : list db.Tensor) :
+    dr.fit d (sum_list ts (dr.cost d)) ((db.dense ts).get d)
+  induction ts with t ts ih
+  · exact dr.fit_one d
+  · have h : dr.fit d (dr.cost d t) (db.checked d (t.get d))
+      unfold dr.cost; exact choice.spec _ (dr.checked d (t.get d))
+    exact dr.fit_mul d _ _ _ _ h ih
+
+-> dr.fee (d : ℕ) (T : db.Cell) : ℕ :=
+  sum_list T.base (dr.cost d) + sum_list T.extra (dr.cost (d+1)) + T.u + T.v
+
++ dr.fee_mul (d : ℕ) (T U : db.Cell) :
+    dr.fee d (db.cell_mul T U) = dr.fee d T + dr.fee d U
+  simp [dr.fee,db.cell_mul,sum_list_append.nat]; ring
+
++ dr.fee_bound (d : ℕ) (xs : list db.Cell) :
+    ∀ i, dr.fee d (list.getD db.unit xs i) ≤ sum_list xs (dr.fee d)
+  induction xs with i x xs ih i
+  · rw [list.getD_nil]; change 0 ≤ 0; omega
+  · change dr.fee d (list.getD db.unit (x :: xs) i) ≤ dr.fee d x + sum_list xs (dr.fee d)
+    by_cases z : i = 0
+    · rw [z,list.getD_zero]; omega
+    · have eq : i-1+1 = i := by omega
+      rw [←eq,list.getD_succ]; have l := ih (i-1); omega
+
+-> dr.rate (d : ℕ) (xs : list db.Cell) : ℕ := sum_list xs (dr.fee d) + length xs
+
++ dr.word (d : ℕ) (xs : list db.Cell) (n : ℕ) :
+    ∀ z, dr.fee d (db.at xs n z) ≤ dr.rate d xs * n
+  induction n with z n ih z
+  · rw [mul_zero.nat]; change 0 ≤ 0; omega
+  · have step : db.at xs (n+1) z = db.cell_mul (list.getD db.unit xs (z % length xs)) (db.at xs n (z / length xs)) := by rfl
+    rw [succ_eq_add_one.nat,step,dr.fee_mul,left_distrib.nat,mul_one.nat]
+    have q := ih (z / length xs)
+    have h := dr.fee_bound d xs (z % length xs)
+    have e : sum_list xs (dr.fee d) ≤ dr.rate d xs := by unfold dr.rate; omega
+    omega
+
++ dr.blocks (d : ℕ) (xs : list db.Cell) (n : ℕ) :
+    (length xs)^n ≤ 2^(dr.rate d xs*n)
+  have pos : length xs ≤ dr.rate d xs := by unfold dr.rate; omega
+  have p := lt_two_pow.nat (dr.rate d xs)
+  rw [pow_mul.nat]; exact pow_le_pow_left.nat _ _ _ (by omega) (by omega)
+
+-- Adjoin a trivial p leg before multiplying by the unrestricted factors.
+-> dr.lift (d : ℕ) (M : db.Array) : db.Array :=
+  db.Array.mk M.rows M.cols (fun s => if s < d then M.dim s else 1)
+    M.shift (fun i j q => M.num i j (db.limit d q))
+
++ dr.fit_lift (d b : ℕ) (M : db.Array) (h : dr.fit d b M) : dr.fit (d+1) b (dr.lift d M)
+  obtain ⟨sz,i,hi,j,hj,q,hq,hx⟩ := h
+  refine ⟨⟨sz.1,sz.2.1,?_⟩,i,hi,j,hj,db.limit d q,?_,?_⟩
+  · intro s hs; change (if s < d then M.dim s else 1) ≤ 2^b
+    by_cases lt : s < d
+    · rw [if_pos lt]; exact sz.2.2 s lt
+    · rw [if_neg lt]; have p := pow_pos.nat 2 b (by decide); omega
+  · intro s hs; change db.limit d q s < (if s < d then M.dim s else 1)
+    unfold db.limit; by_cases lt : s < d
+    · rw [if_pos lt,if_pos lt]; exact hq s lt
+    · rw [if_neg lt,if_neg lt]; decide
+  · intro v hv; apply hx (db.limit d v)
+    intro s hs; have e := hv s (by omega)
+    unfold db.limit at e ⊢; rw [if_pos hs] at e; rw [if_pos hs,e]
+
++ dr.core (d b : ℕ) (T : db.Cell) (h : dr.fee d T ≤ b) : dr.fit d b (db.core d T)
+  unfold dr.fee at h
+  exact dr.fit_mono d (sum_list T.base (dr.cost d)) b (db.core d T) (dr.dense d T.base) (by omega)
+
++ dr.extended (d b : ℕ) (T : db.Cell) (h : dr.fee d T ≤ b) :
+    dr.fit (d+1) b (db.extended d T)
+  have x := dr.fit_lift d _ _ (dr.dense d T.base)
+  have y := dr.dense (d+1) T.extra
+  have z := dr.fit_mul (d+1) _ _ _ _ x y
+  unfold dr.fee at h
+  exact dr.fit_mono (d+1) _ b _ z (by omega)
+
+
+-> dr.pivot (d b : ℕ) (M : db.Array) : Prop :=
+  ∃ i < M.rows, ∃ j < M.cols, ∃ q : ℕ → ℕ,
+    (∀ s < d, q s < M.dim s) ∧ dr.hit b (db.entry d M i j q)
+
++ dr.pick (d b : ℕ) (M : db.Array) (h : dr.fit d b M) : dr.pivot d b M
+  obtain ⟨sz,i,hi,j,hj,q,hq,hx⟩ := h
+  refine ⟨i,hi,j,hj,q,hq,?_⟩; apply hx (db.limit d q)
+  intro s hs; unfold db.limit; rw [if_pos hs]
+
++ dr.pick_face (d b : ℕ) (T : db.Cell) (h : dr.fee d T ≤ b) :
+    ∃ k < db.degree d T, dr.pivot d b (db.face d T k)
+  unfold db.degree; unfold db.face
+  by_cases empty : T.extra = []
+  · rw [if_pos empty]; use 0; constructor
+    · decide
+    · rw [if_pos empty]; exact dr.pick d b _ (dr.core d b T h)
+  · obtain ⟨sz,i,hi,j,hj,q,hq,hx⟩ := dr.extended d b T h
+    rw [if_neg empty]; use q d; constructor
+    · exact hq d (by omega)
+    · rw [if_neg empty]
+      refine ⟨i,hi,j,hj,q,?_,?_⟩
+      · intro s hs; exact hq s (by omega)
+      · apply hx (fun s => if s = d then q d else db.limit d q s)
+        intro s hs; by_cases eq : s = d
+        · rw [eq]; simp
+        · have lt : s < d := by omega
+          rw [if_neg eq]; unfold db.limit; rw [if_pos lt]
+
++ dr.faces (d b : ℕ) (T : db.Cell) (h : dr.fee d T ≤ b) :
+    db.degree d T ≤ 2^b ∧ ∀ k, dr.dims d b (db.face d T k)
+  unfold db.degree; by_cases empty : T.extra = []
+  · rw [if_pos empty]; constructor
+    · have p := pow_pos.nat 2 b (by decide); omega
+    · intro k; unfold db.face; rw [if_pos empty]; exact (dr.core d b T h).1
+  · rw [if_neg empty]
+    have size := (dr.extended d b T h).1
+    refine ⟨size.2.2 d (by omega),?_⟩
+    intro k; unfold db.face; rw [if_neg empty]
+    refine ⟨size.1,size.2.1,?_⟩
+    intro s hs; exact size.2.2 s (by omega)

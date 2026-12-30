@@ -1,0 +1,5 @@
+import modular.circle_minor_polynomial
+
+#axioms ktype.sub
+#axioms ktype.coeff.poly
+#axioms ktype.coeff.zero_slice

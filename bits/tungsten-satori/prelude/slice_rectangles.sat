@@ -1,10 +1,10 @@
 -- m disjoint complete bipartite supports, with the port
 -- indexing the edges. The two end multiplicities may differ.
 import slice_regular
-import dyadic_copy_blocks
-import dyadic_array_split
-import dyadic_digits
-import dyadic_size
+import dyadic.copy_blocks
+import dyadic.array_split
+import dyadic.digits
+import dyadic.size
 
 -> sl.rect (m h l : ℕ) : sl.Box := sl.Box.mk (m*h) (m*l) (m*h*l) (l:ℝ) (h:ℝ)
 -> sl.first (l k : ℕ) : ℕ := k/l

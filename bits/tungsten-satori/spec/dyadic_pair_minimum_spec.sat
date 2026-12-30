@@ -1,4 +1,4 @@
-import dyadic_pair_minimum
+import dyadic.pair_minimum
 -> mdp.x : sc.Expr := sc_arg 0
 -> mdp.y : sc.Expr := sc_arg 1
 -> mdp.all : qp.Rule := qp_eq sc_one sc_one

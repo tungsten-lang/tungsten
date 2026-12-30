@@ -1,0 +1,27 @@
+-- Simultaneously relabel both axes by an injection of a finite range.
+import determinant
+
++ cmat.det.relabel (n : ℕ) (s : ℕ → ℕ) (bound : ∀ i<n, s i<n)
+    (inj : ∀ i<n, ∀ j<n, s i=s j → i=j) (A B : ℕ → ℕ → ℂ)
+    (entry : ∀ i<n, ∀ j<n, A (s i) (s j)=B i j) :
+    cmat.det n A=cmat.det n B
+  set U := fun i j => cmat.id i (s j) with hU
+  have pick : ∀ G : ℕ → ℕ → ℂ, ∀ i<n, ∀ j<n,
+      cmat.mul n (cmat.mul n (cmat.adj U) G) U i j=G (s i) (s j)
+    intro G i hi j hj
+    have col : ∀ Y : ℕ → ℕ → ℂ, cmat.mul n Y U i j=Y i (s j)
+      intro Y; rw [hU]; exact cmat.mul_id_right n Y i (s j) (bound j hj)
+    have row : ∀ k, cmat.adj U i k=cmat.id (s i) k
+      intro k; rw [hU]; exact cmat.adj_id (s i) k
+    rw [col]
+    have a := cmat.mul_id_left n G (s i) (s j) (bound i hi)
+    unfold cmat.mul at a ⊢; simp only [row]; exact a
+  have unit : cmat.is_unitary n cmat.id U
+    intro i hi j hj; rw [pick cmat.id i hi j hj]
+    unfold cmat.id
+    by_cases e : i=j
+    · rw [e]; simp
+    have h : s i≠s j := by intro u; exact e (inj i hi j hj u)
+    rw [if_neg e,if_neg h]
+  rw [←cmat.det_unitary_conj n A U unit]
+  apply cmat.det_congr; intro i hi j hj; rw [pick A i hi j hj,entry i hi j hj]

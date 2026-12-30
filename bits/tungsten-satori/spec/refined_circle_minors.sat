@@ -1,0 +1,6 @@
+import modular.refined_circle_minors
+
+#axioms ktype.range
+#axioms ktype.refined.poly
+#axioms ktype.refined.zero
+#axioms ktype.refined.factor

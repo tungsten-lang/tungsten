@@ -1,0 +1,64 @@
+-- Move just the second price to the full-price segment. The two
+-- expressions move in the same direction, so only one degree is paid.
+import dyadic.full_solver
+import dyadic.grid_stability
+import expression_stability
+
+-> dfn.degree (a : sc.Expr) : ℕ := sc.weighted_degree (fun i => if i = 0 then 0 else 1) a
+-> db.full_degree (a b : sc.Expr) : ℕ := max (dfn.degree a) (dfn.degree b)
+
++ dfn.shift (d k : ℕ) (s : ℝ) (hs : 0 < s) (G F : db.New → ℝ)
+    (g : spectral.Point (db.Ndata d s) G) (f : spectral.Point (db.Ndata k s) F)
+    (x : G db.ap = F db.ap) (e : ℝ) (p : 0 ≤ e) (y : G db.bp ≤ F db.bp + e) (a : sc.Expr) :
+    G (db.pair_expr a) ≤ F (db.pair_expr a) + ((dfn.degree a):ℝ)*e
+  unfold db.pair_expr
+  rw [sc.read_price _ s hs db.new (db.fixed db.new (db.newBelow d) s) G g,sc.read_price _ s hs db.new (db.fixed db.new (db.newBelow k) s) F f]
+  apply sc.price_shift s hs _ _ (fun i => if i = 0 then 0 else 1) e p
+  intro i; by_cases h : i = 0
+  · simp only [if_pos h,cast_zero.real]; change G db.ap ≤ F db.ap + 0*e; linarith
+  · simp only [if_neg h,cast_one.real]; change G db.bp ≤ F db.bp + 1*e; linarith
+
++ dfn.gap (d k : ℕ) (s : ℝ) (hs : 0 < s) (G F : db.New → ℝ)
+    (g : spectral.Point (db.Ndata d s) G) (f : spectral.Point (db.Ndata k s) F)
+    (x : G db.ap = F db.ap) (e : ℝ) (p : 0 ≤ e)
+    (u : G db.bp ≤ F db.bp + e) (v : F db.bp ≤ G db.bp + e) (a b : sc.Expr) :
+    G (db.pair_expr a) - G (db.pair_expr b) ≤ F (db.pair_expr a) - F (db.pair_expr b) + ((db.full_degree a b):ℝ)*e
+  by_cases t : F db.bp ≤ G db.bp
+  · have l : dfn.degree a ≤ db.full_degree a b := by unfold db.full_degree; exact le_max_left.nat _ _
+    have y := mul_le_mul_of_nonneg_right.real _ _ _ ((cast_le.real _ _).mpr l) p
+    linarith [dfn.shift d k s hs G F g f x e p u a,dfn.shift k d s hs F G f g x.symm 0 (by decide) (by linarith) b]
+  · have l : dfn.degree b ≤ db.full_degree a b := by unfold db.full_degree; exact le_max_right.nat _ _
+    have y := mul_le_mul_of_nonneg_right.real _ _ _ ((cast_le.real _ _).mpr l) p
+    linarith [dfn.shift k d s hs F G f g x.symm e p v b,dfn.shift d k s hs G F g f x 0 (by decide) (by linarith) a]
+
++ db.near_projection (d k : ℕ) (s : ℝ) (hs : 0 < s) (H Z : db.Old → ℝ)
+    (h : spectral.Point (db.Odata d s) H) (z : spectral.Point (db.Odata k s) Z) (w : Z db.wire = s*log 2)
+    (G : db.New → ℝ) (g : db.extension d s H G) (e : ℝ) (q : s*log 2-H db.wire ≤ e)
+    (u : G db.ap+G db.bp ≤ s*log 2+e) :
+    ∃ F, db.extension k s Z F ∧ G db.ap = F db.ap ∧ G db.bp ≤ F db.bp+e ∧ F db.bp ≤ G db.bp+e
+  have t : db.triangle d s (G db.ap) (G db.bp) (H db.wire) := ⟨G,g.1,rfl,rfl,g.2 db.wire⟩
+  have i := (db.triangle_bounds d s _ _ _ hs t).1
+  obtain ⟨F,f,l,r⟩ := db.split_pair k s Z z (G db.ap) (s*log 2-G db.ap) i.1 (by linarith [i.2]) (by linarith)
+  exact ⟨F,f,l.symm,by linarith,by linarith [(db.lower_pair d s H G g).2.2]⟩
+
++ db.full_transfer (d k : ℕ) (s : ℝ) (hs : 0 < s) (H Z : db.Old → ℝ)
+    (h : spectral.Point (db.Odata d s) H) (z : spectral.Point (db.Odata k s) Z) (w : Z db.wire = s*log 2)
+    (n : ℕ) (p : 0 < n) (e : ℝ) (wide : 2*(s*log 2) ≤ (n:ℝ)*e)
+    (near : (n:ℝ)*(((2^n:ℕ):ℝ)+1)*(s*log 2-H db.wire) ≤ s*log 2)
+    (G : db.New → ℝ) (g : db.extension d s H G) :
+    ∃ F, db.extension k s Z F ∧ ∀ a b, G (db.pair_expr a) - G (db.pair_expr b) ≤
+      F (db.pair_expr a) - F (db.pair_expr b) + ((db.full_degree a b):ℝ)*e
+  have l := (db.wire_range d s H h).2
+  have r := (cast_pos.real n).mpr p
+  have pos := mul_pos.real _ _ hs (log_pos 2 (by decide))
+  have q : s*log 2-H db.wire ≤ e
+    have i := mul_nonneg.real (n:ℝ) ((2^n:ℕ):ℝ) (by linarith) (cast_nonneg.real (2^n))
+    have j := mul_nonneg.real _ (s*log 2-H db.wire) i (by linarith)
+    by_contra bad; linarith [mul_lt_mul_of_pos_left.real e (s*log 2-H db.wire) _ (by linarith) r]
+  have t : G db.ap+G db.bp ≤ s*log 2+e
+    have u := (db.near_segment d s H h n p near G g).2
+    unfold db.excess at u; by_contra bad
+    linarith [mul_lt_mul_of_pos_left.real e (G db.ap+G db.bp-H db.wire) _ (by linarith) r]
+  obtain ⟨F,f,x,i,j⟩ := db.near_projection d k s hs H Z h z w G g e q t
+  refine ⟨F,f,?_⟩; intro a b
+  exact dfn.gap d k s hs G F g.1 f.1 x e (by linarith) i j a b

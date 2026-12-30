@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- PairingPeriodic.samePairing_add_smul by induction on residue
+-- depth. Both applications of the shear use the same G.
+import modular.period_shear_comparison
+
++ gr.periodic (D : GaussianDigits α) (p g : ℕ) (c : ℝ) (hp : 0<p) (hc : 0<c)
+    (m : bp.radial D) (cone : bp.cone D) (f : bp.four D p) (info : gi.information D)
+    (F : FiniteDraw (ℕ → GaussInt) → (ℕ → ℕ → ℝ → ℝ) → α) (laws : gr.laws D p g c F)
+    (r : ℕ) : ∀ V W, gi.uniform V (p^r) g → gi.congruent (p^r) g V W →
+      ∀ a, pw.under r c a → bp.same D p (F V a) (F W a)
+  obtain ⟨central,col,shear⟩ := laws
+  induction r with V W v eq a h n ih V W v eq a h
+  · rw [pw.ok.zero a h.1,central.1 V,central.1 W];intro y;rfl
+  rw [succ_eq_add_one.nat] at v eq h
+  have w := gi.uniform.congruent V W _ _ v eq
+  set b := pw.below n c a with eb
+  have low : pw.under n c b := by rw [eb];exact pw.below.under n c a hc h
+  have inter : pw.interlace c a b := by rw [eb];exact pw.interlaced n c a hc h
+  have hb := pw.extend n b low.1
+  obtain ⟨E,B,rows,rowsB,cols,cut,con⟩ := gr.sample p n g hp V W v eq
+  have y := gr.rows.uniform _ _ _ _ _ rows
+  have short := gi.uniform.truncate _ p n (n+1) g hp (by omega) y
+  have same := ih _ _ short con b low
+  have add := gr.join_core D p g m cone f info F col V.size E.size (n+1) (gr.core p V E) B E.run cols a b h.1 hb same
+  have left := shear V E.size (n+1) _ _ v rows (gr.core.cut p g V E) a b h.1 hb inter
+  have right := shear W E.size (n+1) B _ w rowsB cut a b h.1 hb inter
+  apply gr.cancel D p g hp m cone f F central V W eq.1 E.size (n+1) _ B rows rowsB a b h.1 hb
+  intro z
+  rw [←left z,←right z,eq.1,add z]
+
++ gr.residue (D : GaussianDigits α) (p g : ℕ) (c : ℝ) (hp : 0<p) (hc : 0<c)
+    (m : bp.radial D) (cone : bp.cone D) (f : bp.four D p) (info : gi.information D)
+    (F : FiniteDraw (ℕ → GaussInt) → (ℕ → ℕ → ℝ → ℝ) → α) (laws : gr.laws D p g c F) :
+    pw.residue D p g c F
+  intro V W r;exact gr.periodic D p g c hp hc m cone f info F laws r V W

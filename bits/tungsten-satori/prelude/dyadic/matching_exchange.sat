@@ -1,0 +1,53 @@
+-- Exchange the two matchings using one binary 23 wire per
+-- unordered pair and one more per row.
+import dyadic.exterior_sum
+import dyadic.triangular_sum
+import dyadic.binary_minor
+
+-> xw.pair (n i j : ℕ) (x : ℕ → ℕ) : ℝ :=
+  (xw.A n x i+xw.A n x j)*(xw.B x j-xw.B x i)*xw.wedge (xw.C x) (xw.D x) i j
+
+-> xw.row (n k j : ℕ) (x : ℕ → ℕ) : ℝ :=
+  xw.A n x j*xw.B x j*(xw.C x j*(∑ i < k, xw.D x i)-(∑ i < k, xw.C x i)*xw.D x j)
+
++ xw.pair_map (d : ℕ) (p : 2 ≤ d) (i j : ℕ) :
+    xw.from d (dal.edge 2 3 2) (xw.pair (d+2) i j)
+  have aL : ∀ i t, dsa.int (xw.L i t) := by intro i t; exact dsa.bit _
+  have aR : ∀ i t, dsa.int (xw.R i t) := by intro i t; exact dsa.bit _
+  have z : ∀ t, dsa.int (xw.R j t-xw.R i t)
+    intro t
+    have y : xw.R j t-xw.R i t = xw.R j t+(-xw.R i t) := by ring
+    rw [y]; exact dsa.add _ _ (aR j t) (dsa.neg _ (aR i t))
+  have a := xw.det d p (fun t => xw.L i t+xw.L j t) (fun t => xw.R j t-xw.R i t) (xw.L i) (xw.R j) (xw.L j) (xw.R i) (by intro t; exact dsa.add _ _ (aL i t) (aL j t)) z (aL i) (aR j) (aL j) (aR i)
+  obtain ⟨W,w,f⟩ := a; refine ⟨W,w,?_⟩; intro x
+  rw [f]; simp only [xw.pair,xw.A,xw.B,xw.C,xw.D,xw.wedge]; ring
+
++ xw.row_map (d : ℕ) (p : 2 ≤ d) (k j : ℕ) :
+    xw.from d (dal.edge 2 3 2) (xw.row (d+2) k j)
+  have aL : ∀ i t, dsa.int (xw.L i t) := by intro i t; exact dsa.bit _
+  have aR : ∀ i t, dsa.int (xw.R i t) := by intro i t; exact dsa.bit _
+  exact xw.det d p (xw.L j) (xw.R j) (xw.L j) (fun t => ∑ i < k, xw.R i t) (fun t => ∑ i < k, xw.L i t) (xw.R j) (aL j) (aR j) (aL j) (by intro t; exact dsa.sum (fun i => xw.R i t) (by intro i; exact aR i t) k) (by intro t; exact dsa.sum (fun i => xw.L i t) (by intro i; exact aL i t) k) (aR j)
+
+-> xw.source (k : ℕ) : db.Old := xw.bundle (xw.lines k 3 2) (dal.edge 2 3 2) k
+
++ xw.realize (d k : ℕ) (p : 2 ≤ d) (a : 0 < k) :
+    xw.from d (xw.source k) (da.value (d+2) (xw.form k 2 3))
+  have u := xw.attach d (xw.lines k 3 2) (dal.edge 2 3 2) _ (xw.pair (d+2)) (xw.row (d+2) k) (xw.reverse d k p a) (xw.pair_map d p) (xw.row_map d p k) k
+  obtain ⟨W,w,f⟩ := u; refine ⟨W,w,?_⟩; intro x
+  unfold xw.source; rw [f,xw.target (d+2) k (by omega) x]
+  symm; exact xw.exchange k (xw.A (d+2) x) (xw.B x) (xw.C x) (xw.D x)
+
++ db.matching_exchange (d k : ℕ) (p : 2 ≤ d) (a : 0 < k) :
+    db.oldBelow d (xw.lines k 2 3) (xw.source k)
+  have m := da.finite_product _ _ (dj.finite k (dj.ends 0 2)) (dj.finite k (dj.ends 1 3))
+  have r := dp.finite d (xw.source k)
+  obtain ⟨b,t⟩ := xw.exact (d+2) (xw.form k 2 3) (dp.form d (xw.source k)) m r (xw.realize d k p a)
+  exact dp.below d _ _ (da.change (d+2) _ _ _ _ (xw.lines_iso d k 2 3 a (by omega) (by omega)) (da.refl (dp.form d (xw.source k))) m r (da.exact_order (d+2) b (xw.form k 2 3) (dp.form d (xw.source k)) m r t))
+
++ db.matching_bound (d k : ℕ) (p : 2 ≤ d) (a : 0 < k)
+    (V : db.Old → ℝ) (v : sc.Val db.old (db.oldBelow d) V) :
+    V (dal.edge 0 2 k)*V (dal.edge 1 3 k) ≤
+    V (dal.edge 0 3 k)*V (dal.edge 1 2 k)+(k:ℝ)*((k:ℝ)+1)*V (dal.edge 2 3 2)/2
+  have h := v.mono _ _ (db.matching_exchange d k p a)
+  unfold xw.source at h; rw [xw.bundle_price d V v] at h
+  unfold xw.lines at h; rw [v.mul,v.mul] at h; exact h

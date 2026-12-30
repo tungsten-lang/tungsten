@@ -1,0 +1,12 @@
+import modular.taylor_contact_converges
+
+#axioms ad.converges
+#axioms ad.limit_le
+#axioms ad.traces
+#axioms ad.same
+#axioms ad.scaled
+#axioms ad.at_scale
+#axioms ad.eval_congr
+#axioms ad.trace
+#axioms ad.at_source
+#axioms ad.observations

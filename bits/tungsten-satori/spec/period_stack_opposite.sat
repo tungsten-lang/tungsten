@@ -1,0 +1,7 @@
+import modular.period_stack_opposite
+
+#axioms ms.other.site
+#axioms ms.hidden.sites
+#axioms ms.silent
+#axioms ms.stack.reduced
+#axioms ms.stack.axis

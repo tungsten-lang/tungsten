@@ -1,0 +1,94 @@
+-- Structural identities of the concrete block representation.
+-- Products enumerate the right operand in the inner loop.
+import dyadic.reindex
+import strassen_comparison
+
++ dc.join (xs ys zs : list α) : (xs ++ ys) ++ zs = xs ++ (ys ++ zs)
+  induction xs with x xs ih
+  · rfl
+  · simp [append,ih]
+
++ dc.cell (x y z : db.Cell) :
+    db.cell_mul (db.cell_mul x y) z = db.cell_mul x (db.cell_mul y z)
+  simp [db.cell_mul,dc.join,add_assoc.nat]
+
++ dc.cross_add (xs ys zs : list db.Cell) :
+    db.cross zs (xs ++ ys) = db.cross zs xs ++ db.cross zs ys
+  induction xs with x xs ih
+  · rfl
+  · simp only [append,db.cross,ih,dc.join]
+
++ dc.row (x y : db.Cell) (zs : list db.Cell) :
+    map (db.cell_mul (db.cell_mul x y)) zs = map (db.cell_mul x) (map (db.cell_mul y) zs)
+  induction zs with z zs ih
+  · rfl
+  · simp only [map,dc.cell,ih]
+
++ dc.inner (x : db.Cell) (ys zs : list db.Cell) :
+    db.cross zs (map (db.cell_mul x) ys) = map (db.cell_mul x) (db.cross zs ys)
+  induction ys with y ys ih
+  · rfl
+  · simp only [map,db.cross,db.map_append,dc.row,ih]
+
++ dc.outer (xs ys zs : list db.Cell) :
+    db.cross zs (db.cross ys xs) = db.cross (db.cross zs ys) xs
+  induction xs with x xs ih
+  · rfl
+  · simp only [db.cross,dc.cross_add,dc.inner,ih]
+
++ dc.cross_live (xs ys : list db.Cell) (p : 0 < length xs) (q : 0 < length ys) :
+    db.nonempty db.unit (db.cross ys xs) = db.cross ys xs
+  induction xs with bad x xs ih h
+  · change 0 < 0 at bad; omega
+  · induction ys with bad y ys ih q
+    · change 0 < 0 at bad; omega
+    · rfl
+
++ dc.mul (X Y : db.New) :
+    db.newBlocks (db.new.mul X Y) = db.cross (db.newBlocks Y) (db.newBlocks X)
+  exact dc.cross_live _ _ (dr.nonempty db.unit X.blocks) (dr.nonempty db.unit Y.blocks)
+
++ dc.identical (d : ℕ) (X Y : db.New) (e : db.newBlocks X = db.newBlocks Y) :
+    sc.same (db.newBelow d) X Y
+  have p := db.refl_new d Y; unfold db.newBelow at p
+  unfold sc.same; unfold db.newBelow; rw [e]; exact ⟨p,p⟩
+
++ db.group_new (d : ℕ) (X Y Z : db.New) :
+    sc.same (db.newBelow d) (db.new.add (db.new.add X Y) Z) (db.new.add X (db.new.add Y Z))
+  apply dc.identical d; simp only [dc.sum,dc.join]
+
++ db.assoc_new (d : ℕ) (X Y Z : db.New) :
+    sc.same (db.newBelow d) (db.new.mul (db.new.mul X Y) Z) (db.new.mul X (db.new.mul Y Z))
+  apply dc.identical d; simp only [dc.mul,dc.outer]
+
++ db.dist_new (d : ℕ) (X Y Z : db.New) :
+    sc.same (db.newBelow d) (db.new.mul (db.new.add X Y) Z) (db.new.add (db.new.mul X Z) (db.new.mul Y Z))
+  apply dc.identical d; simp only [dc.mul,dc.sum,dc.cross_add]
+
+-- Equality after fusing the word suffices. This avoids assuming
+-- extensionality of the raw records, including a malformed empty X.
++ dc.fuse_one (xs : list db.Cell) :
+    db.fuse (map (db.cell_mul db.unit) xs) = db.fuse xs
+  induction xs with x xs ih
+  · rfl
+  · simp only [map,db.fuse,ih]; simp [db.cell_mul,db.unit,append]
+
++ dc.ones (X : db.New) :
+    db.newBlocks (db.new.mul db.new.one X) = map (db.cell_mul db.unit) (db.newBlocks X)
+  rw [dc.mul]
+  change map (db.cell_mul db.unit) (db.newBlocks X) ++ [] = map (db.cell_mul db.unit) (db.newBlocks X)
+  exact db.end_nil _
+
++ db.one_new (d : ℕ) (X : db.New) : sc.same (db.newBelow d) (db.new.mul db.new.one X) X
+  have e : ∀ n z, db.at (db.newBlocks (db.new.mul db.new.one X)) n z = db.at (db.newBlocks X) n z
+    intro n z; unfold db.at; rw [dc.ones,db.word_map (db.cell_mul db.unit) db.unit db.unit (db.newBlocks X) (dr.nonempty db.unit X.blocks) n z,dc.fuse_one]
+  have p : length (db.newBlocks (db.new.mul db.new.one X)) = length (db.newBlocks X)
+    rw [dc.ones,db.len_map]
+  unfold sc.same; unfold db.newBelow
+  refine ⟨?_,?_⟩
+  · apply dc.projection d (db.newBlocks (db.new.mul db.new.one X)) (db.newBlocks X)
+    intro n; refine ⟨fun i => i,fun i => i,?_⟩; intro i hi
+    rw [p] at hi; exact ⟨hi,rfl,(e n i).symm⟩
+  · apply dc.projection d (db.newBlocks X) (db.newBlocks (db.new.mul db.new.one X))
+    intro n; refine ⟨fun i => i,fun i => i,?_⟩; intro i hi
+    rw [p]; exact ⟨hi,rfl,e n i⟩

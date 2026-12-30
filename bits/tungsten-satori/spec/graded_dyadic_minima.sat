@@ -1,0 +1,9 @@
+import modular.graded_dyadic_minima
+
+#axioms csbe.ticks.step
+#axioms csbe.ticks.total
+#axioms cuwa.box_price.pow
+#axioms cuwa.box_price.add
+#axioms cuwa.box_price.product
+#axioms csbe.ticks.cost
+#axioms csbe.ticks.increase

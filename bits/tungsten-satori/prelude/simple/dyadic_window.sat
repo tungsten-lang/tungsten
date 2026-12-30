@@ -1,0 +1,37 @@
+-- A lower bound at every precision, with no claim that a
+-- diagonal meeting these necessary conditions can be completed.
+import simple.mod_eight
+import simple.dyadic_gate
+
+-> swt.floor (k r n l : ℕ) : ℕ :=
+  if n+1+k+fwt.width (k-(n+1)) l < r then r+1-(n+k+fwt.width (k-(n+1)) l) else 0
+
++ spn.floor (k r n l : ℕ) (p : 3 < k) (y : 2*r = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B)
+    (a : sel.count r (sws.bad k A B) = n) :
+    swt.floor k r n l ≤ swt.hits k r l A B
+  unfold swt.floor
+  by_cases g : n+1+k+fwt.width (k-(n+1)) l < r
+  · rw [if_pos g]; have f := spn.hits k r n l p y A B h a g; omega
+  · rw [if_neg g]; omega
+
++ spn.single (k r : ℕ) (p : 3 < k) (y : 2*r = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B) (a : 0 < sel.count r (sws.bad k A B)) :
+    k ≤ 1+swt.hits k r 2 A B
+  have b := spn.eight k r 1 p y A B h (by omega) (by decide)
+  rw [one_mul.nat] at b; omega
+
++ spn.dyadic_window :
+    (∃ k r x z, 1 < k ∧ x ≠ 0 ∧ spn.beats k r x z) ↔
+      ∃ k r A B n, 24 ≤ k ∧ k ≤ 30 ∧ 2*r = k*(k+1) ∧
+        spn.rat k r A ∧ spn.rat k r B ∧ spn.frame k r A B ∧
+        (∃ i < r, spn.gap k A B i ≠ spn.gap k A B 0) ∧
+        sel.count r (sws.bad k A B) = n ∧ n+1+sws.minimum k ≤ k ∧
+        ∀ l, swt.floor k r n l ≤ swt.hits k r l A B
+  constructor
+  · intro t; obtain ⟨k,r,A,B,a,b,y,f,g,h,v,u⟩ := spn.walsh_window.mp t
+    have e := sws.ordinary k r (by omega) y A B h
+    refine ⟨k,r,A,B,sel.count r (sws.bad k A B),a,b,y,f,g,h,v,by rfl,by omega,?_⟩
+    intro l; exact spn.floor k r _ l (by omega) y A B h (by rfl)
+  · intro t; obtain ⟨k,r,A,B,n,a,b,y,_,_,h,g,_⟩ := t
+    exact spn.window.mpr ⟨k,r,A,B,a,b,y,h,g⟩

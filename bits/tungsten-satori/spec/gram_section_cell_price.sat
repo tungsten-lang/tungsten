@@ -1,0 +1,6 @@
+import modular.gram_section_cell_price
+
+#axioms cuwa.cell_mass.section
+#axioms cuwa.cell_mass.sections
+#axioms cuwa.cell_mass.of_section
+#axioms sgrid.allowance.slack

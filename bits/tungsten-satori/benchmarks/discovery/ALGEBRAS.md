@@ -12,7 +12,7 @@ D=bits/tungsten-satori/benchmarks/discovery
 ```
 
 The [six examples](algebras.sat) give only the input forms. The
-[generator](../../lib/algebra_discovery.w) prints definitions and ordinary
+[generator](../../lib/discovery/algebra_discovery.w) prints definitions and ordinary
 Satori proofs. The separate [existential statements](products.sat) request
 product functions directly. Their proofs contain just the witnesses and
 the proof of the requested identity.

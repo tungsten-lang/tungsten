@@ -1,0 +1,5 @@
+import modular.period_profile_encoding
+
+#axioms fm.encode.ok
+#axioms fm.decode
+#axioms fm.decode.physical

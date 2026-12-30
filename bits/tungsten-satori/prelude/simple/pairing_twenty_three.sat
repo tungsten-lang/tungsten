@@ -1,0 +1,13 @@
+-- Existence and diagonal samples from 1,105 lines.
+import finite.twenty_three_completion
+import simple.pairing_seventeen
+
++ fjp.list (n : ℕ) (l : 1105 ≤ n) (u : n ≤ 1128) : sqf.exists_at 47 ↔ fqm.near 47 n
+  exact fxt.near 47 1128 1105 7 fjp.twenty_three_cut (by decide) (by decide) n l u
+
++ fjp.short47 : sqf.exists_at 47 ↔ fqm.near 47 1105
+  exact fjp.list 1105 (by decide) (by decide)
+
++ spn.sample_twenty_three (m : ℕ) (S : ℕ → ℕ) (D : ℕ → ℝ) (p : sws.listing m 1128 S) :
+    spn.sample 47 1128 m S D ↔ fqm.near 47 1105 ∧ spn.pattern 47 m D
+  rw [spn.sample_iff 47 1128 m (by decide) (by decide) S D p,fjp.short47]

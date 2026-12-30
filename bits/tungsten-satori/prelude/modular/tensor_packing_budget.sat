@@ -1,0 +1,23 @@
+-- The tensor dimension contributes 2 r^5 to the exponent.
+-- The remaining budget can cover a quadratic exponent in the zoom.
+import arith
+
++ packing.tensor_exponent (r k f q : ℕ) (rp : 1≤r) (kp : k≤r) (places : f≤r^3) (room : 32*q≤r*r) :
+    2*r^5+q*((44*(r+k)^2+3)*f)≤8*r^7
+  have sq : (r+k)^2≤4*(r*r) := by nlinarith
+  have p : 44*(r+k)^2+3≤192*(r*r) := by nlinarith
+  have u := mul_le_mul_of_nonneg_right.nat _ _ f p (by omega)
+  have v := mul_le_mul_of_nonneg_left.nat _ _ (192*(r*r)) places (by omega)
+  have t : (44*(r+k)^2+3)*f≤192*(r*r)*(r^3) := by omega
+  have g := mul_le_mul_of_nonneg_left.nat _ _ q t (by omega)
+  have z := mul_le_mul_of_nonneg_right.nat _ _ (6*(r*r)*(r^3)) room (by omega)
+  have low := pow_le_pow_right.nat r 5 7 rp (by omega)
+  nlinarith
+
++ packing.tensor_budget (r k f q : ℕ) (rp : 1≤r) (kp : k≤r) (places : f≤r^3) (room : 32*q≤r*r)
+    (B d : ℝ) (big : 1≤B) (dim : d≤B^(2*r^5)) :
+    d*(B^q)^((44*(r+k)^2+3)*f)≤B^(8*r^7)
+  rw [←pow_mul.real]
+  have u := mul_le_mul_of_nonneg_right.real _ _ _ dim (pow_nonneg.real B (q*((44*(r+k)^2+3)*f)) (by linarith))
+  rw [←pow_add.real] at u
+  exact le_trans.real _ _ _ u (pow_le_pow_right.real B _ _ big (packing.tensor_exponent r k f q rp kp places room))

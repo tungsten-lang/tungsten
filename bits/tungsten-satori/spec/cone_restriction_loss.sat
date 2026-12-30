@@ -1,0 +1,3 @@
+import modular.cone_restriction_loss
+
+#axioms tx.absorb

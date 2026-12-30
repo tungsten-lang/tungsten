@@ -1,0 +1,6 @@
+import modular.principal_log_derivative
+
+#axioms pcount.D.analytic
+#axioms pcount.D.eq
+#axioms pcount.D.deriv
+#axioms pcount.D.cleared

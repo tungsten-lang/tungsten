@@ -1,0 +1,58 @@
+-- Results relative to one fixed reference scale. The inverse square
+-- integral and the numerical Weyl polynomial are kept distinct.
+import modular.haar_grid_localization
+
+prop_structure uhaar.normalized (n : ℕ) (H : Mat n n) (ρ : ℝ) (K : Mat n n → ℂ) :=
+  integrable : ∃ B : ℝ, 0<B ∧ uhaar.l1 n H ρ K B ∧ 0<uhaar.energy n H ρ K ∧ uhaar.energy n H ρ K≤B
+  degree_pos : 0<uhaar.degree n H ρ K
+  unit : complex.mul (complex.of_real (uhaar.degree n H ρ K)) (uhaar.integral n H ρ (uhaar.square K))=complex.one
+  gram : ∀ A D, cmat.is_unitary n H A → cmat.is_unitary n H D →
+    uhaar.gram n H ρ K A D=uhaar.correlation n H ρ K (cmat.mul n A (cmat.inv n D))
+  diagonal : ∀ A, cmat.is_unitary n H A →
+    complex.mul (complex.of_real (uhaar.degree n H ρ K)) (uhaar.gram n H ρ K A A)=complex.one
+  left : ∀ A, cmat.is_unitary n H A → ∀ f, uhaar.cont n H f → ∀ R : ℝ,
+    (∀ X, cmat.is_unitary n H X → f X≠complex.zero → cmat.double_ball n R X) →
+      uhaar.integral n H ρ (fun X => f (cmat.mul n A X))=uhaar.integral n H ρ f
+  grid : ∀ R : ℝ, 0<R → ∀ F, packing.normalized_at (cmat.is_unitary n H) (cmat.rball n ρ cmat.id) (cmat.double_ball n R) (uhaar.mesh n) F 1 →
+    ∀ f, uhaar.cont n H f → (∀ X, cmat.is_unitary n H X → f X≠complex.zero → cmat.double_ball n R X) →
+      uhaar.integral n H ρ f=ltest.mean (fun t => (F t).sum f)
+
++ uhaar.normalize (n : ℕ) (H : Mat n n) (reg : ∀ X, cmat.is_unitary n H X → cmat.det n X≠complex.zero)
+    (ρ : ℝ) (pr : 0<ρ) (le : ρ≤1) (K : Mat n n → ℂ)
+    (ext : ∀ X Y, cmat.eq_on n X Y → K X=K Y)
+    (sym : ∀ X, cmat.is_unitary n H X → K (cmat.inv n X)=complex.conj (K X))
+    (high : ∀ X, cmat.is_unitary n H X → complex.abs (K X)≤1)
+    (unit : K cmat.id=complex.one) (c : uhaar.cont n H K)
+    (v : uhaar.vanish n H K) (integrable : ∃ B : ℝ, 0<B ∧ uhaar.l1 n H ρ K B) :
+    uhaar.normalized n H ρ K
+  obtain ⟨B,bp,bd⟩ := integrable
+  obtain ⟨low,up,p,e⟩ := uhaar.square.integral n H K ext sym high ρ B pr le reg unit c bd
+  have t := uhaar.gram.translate n H reg ρ pr le K c ext sym v B (le_of_lt.real _ _ bp) bd
+  refine ⟨⟨B,bp,bd,low,up⟩,p,e,t,?_,?_,?_⟩
+  · intro A a;rw [t A A a a,uhaar.correlation.unit n H ρ pr le K ext A (reg A a)];exact e
+  · intro A a f cf R supp
+    have m := uhaar.integral.left n H reg ρ pr le
+    exact m A a f cf R supp
+  intro R rp F pack f cf supp
+  have m := uhaar.integral.grid n H reg ρ R pr le rp
+  exact m F pack f cf supp
+
++ bframe.ambient.normalize (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : Mat n n → ℂ) (Q : LaplacePair (Mat n n)) (h : bframe.model n d k a N p l K Q)
+    (W : Mat n n) (g : bframe.ambient n d k N W K Q)
+    (size : n=d+(2*k+2)) (pos : 1≤N)
+    (ext : ∀ X Y, cmat.eq_on n X Y → K X=K Y)
+    (sym : ∀ X, cmat.is_unitary n (bframe.metric d k N) X → K (cmat.inv n X)=complex.conj (K X))
+    (high : ∀ X, cmat.is_unitary n (bframe.metric d k N) X → complex.abs (K X)≤1)
+    (unit : K cmat.id=complex.one) (c : uhaar.cont n (bframe.metric d k N) K)
+    (ρ : ℝ) (pr : 0<ρ) (le : ρ≤1) : uhaar.normalized n (bframe.metric d k N) ρ K
+  have nz : complex.of_real N≠complex.zero
+    intro e;have v : complex.re (complex.of_real N)=complex.re complex.zero := by rw [e]
+    simp at v;linarith
+  have reg : ∀ X, cmat.is_unitary n (bframe.metric d k N) X → cmat.det n X≠complex.zero
+    intro X x;exact bframe.metric.regular n d k N size nz X x
+  have tail := bframe.ambient.vanish n d k a N p l K Q h
+  have v := tail W g size pos
+  have L := bframe.ambient.haar_l1 n d k a N p l K Q h
+  have bd := L W g size nz ρ pr
+  exact uhaar.normalize n _ reg ρ pr le K ext sym high unit c v bd

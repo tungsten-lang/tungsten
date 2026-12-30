@@ -1,0 +1,40 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Maximal extension for properties preserved by inhabited chain unions.
+import modular.predicate_tower_chain
+
+-> wz.more (P : (α → Prop) → Prop) (X Y : α → Prop) : Prop :=
+  P Y ∧ wz.sub X Y ∧ ¬wz.sub Y X
+
+-> wz.pick (P : (α → Prop) → Prop) (X : α → Prop) : α → Prop :=
+  choice (wz.more P X)
+-> wz.grow (P : (α → Prop) → Prop) (X : α → Prop) (x : α) : Prop :=
+  X x ∨ wz.pick P X x
+
++ wz.maximal (P : (α → Prop) → Prop) (B : α → Prop) (base : P B)
+    (closed : ∀ S, (∃ X, S X) → wz.chain S → (∀ X, S X → P X) → P (wz.union S)) :
+    ∃ M, P M ∧ wz.sub B M ∧ ∀ Y, P Y → wz.sub M Y → wz.sub Y M
+  by_contra bad
+  have bigger : ∀ X, P X ∧ wz.sub B X → wz.more P X (wz.pick P X)
+    intro X h;have e : ∃ Y, wz.more P X Y
+      by_contra n;apply bad;refine ⟨X,h.1,h.2,?_⟩
+      intro Y p a;by_contra b;exact n ⟨Y,p,a,b⟩
+    exact choice.spec (wz.more P X) e
+  have inc : ∀ X, wz.sub X (wz.grow P X)
+    intro X x h;left;exact h
+  have next : ∀ X, P X ∧ wz.sub B X → P (wz.grow P X) ∧ wz.sub B (wz.grow P X)
+    intro X h;have t := bigger X h
+    have e : wz.grow P X=wz.pick P X
+      apply wz.equal
+      · intro x u;obtain a | b := u
+        · exact t.2.1 x a
+        exact b
+      intro x u;right;exact u
+    rw [e];exact ⟨t.1,wz.trans B X (wz.pick P X) h.2 t.2.1⟩
+  have join : ∀ S, (∃ X, S X) → wz.chain S → (∀ X, S X → P X ∧ wz.sub B X) →
+      P (wz.union S) ∧ wz.sub B (wz.union S)
+    intro S e c h;refine ⟨closed S e c (fun X x => (h X x).1),?_⟩
+    obtain ⟨X,x⟩ := e
+    exact wz.trans B X (wz.union S) (h X x).2 (wz.inside S X x)
+  obtain ⟨M,h,m⟩ := wz.fixed B (wz.grow P) inc (fun X => P X ∧ wz.sub B X) ⟨base,wz.refl B⟩ next join
+  apply (bigger M h).2.2
+  intro x t;apply m x;right;exact t

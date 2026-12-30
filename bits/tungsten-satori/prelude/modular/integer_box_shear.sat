@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- IsBoxPair for the integer basis. Take the noisy coordinate
+-- V+T with 0≤T<q^6 and the independent coordinate 0≤Y<q^4.
+import modular.integer_residue_histogram
+
+-> bx.start (x y : ℤ) : GaussInt := GaussInt.mk x y
+-> bx.shift (z : GaussInt) (b : ℤ) : GaussInt := GaussInt.mk (z.re+b) z.im
+-> bx.pair (V : FiniteDraw ℤ) (u v : ℕ) : FiniteDraw GaussInt :=
+  (V.mix (rd.box v) bx.start).mix (rd.box u) bx.shift
+-> bx.sample (V : FiniteDraw ℤ) (q : ℕ) : FiniteDraw GaussInt := bx.pair V (q^6) (q^4)
+-> bx.bottom (W : FiniteDraw GaussInt) : FiniteDraw ℤ := FiniteDraw.mk W.size (fun i => (W.run i).im)
+-> bx.joint (W : FiniteDraw GaussInt) (u v t : ℕ) : Prop :=
+  0<W.size ∧ ∀ a b, W.total (fun z => rd.hit u a (z.re+(t:ℤ)*z.im)*rd.hit v b z.im)*(u:ℝ)*(v:ℝ)=(W.size:ℝ)
+
++ bx.slide (m : ℕ) (x y z : ℤ) : rd.hit m x (y+z)=rd.hit m (x-y) z
+  have e : rd.mod m x (y+z) ↔ rd.mod m (x-y) z
+    constructor
+    · intro h;obtain ⟨k,f⟩ := h;use k;linarith
+    intro h;obtain ⟨k,f⟩ := h;use k;linarith
+  unfold rd.hit;rw [e]
+
++ bx.row (u v t : ℕ) (p : 0<u) (a b x y : ℤ) :
+    (rd.box u).total (fun h => rd.hit u a (x+h+(t:ℤ)*y)*rd.hit v b y)=rd.hit v b y
+  have e : (fun h => rd.hit u a (x+h+(t:ℤ)*y)*rd.hit v b y)=
+      (fun h => rd.hit u (a-(x+(t:ℤ)*y)) h*rd.hit v b y)
+    funext h;have t0 : x+h+(t:ℤ)*y=x+(t:ℤ)*y+h := by ring
+    rw [t0,bx.slide]
+  rw [e];unfold FiniteDraw.total rd.box;simp
+  rw [sum_mul_const.real,rd.count u p];ring
+
++ bx.joint.box (V : FiniteDraw ℤ) (u v t : ℕ) (h : 0<V.size) (p : 0<u) (r : 0<v) :
+    bx.joint (bx.pair V u v) u v t
+  refine ⟨mul_pos.nat _ _ (mul_pos.nat _ _ h r) p,?_⟩;intro a b
+  unfold bx.pair;rw [draw.mix_total _ (rd.box u) _ p,draw.mix_total _ (rd.box v) _ r]
+  have c : ∀ x, (rd.box v).total (fun y => (rd.box u).total (fun w =>
+      rd.hit u a ((bx.shift (bx.start x y) w).re+(t:ℤ)*(bx.shift (bx.start x y) w).im)*
+      rd.hit v b (bx.shift (bx.start x y) w).im))=1
+    intro x;unfold bx.shift bx.start;simp;simp only [bx.row u v t p a b x];exact rd.count v r b
+  simp only [c];unfold FiniteDraw.total FiniteDraw.mix rd.box;simp [sum_const.real,cast_mul.real] <;> ring

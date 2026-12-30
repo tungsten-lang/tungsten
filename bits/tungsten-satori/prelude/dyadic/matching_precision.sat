@@ -1,0 +1,70 @@
+-- A second enclosure at the optimal size certifies a best
+-- strict rational bound with a prescribed denominator budget.
+import dyadic.matching_best
+import farey_bounds
+
+structure mkc.Precision :=
+  (budget : ℕ)
+  (lo : mxp.Ratio)
+  (hi : mxp.Ratio)
+  (lower : mkc.Sample)
+
+-> mkc.precise (w : mkc.Bracket) (p : mkc.Precision) : Prop :=
+  p.hi.q ≤ p.budget ∧ p.budget < p.lo.q+p.hi.q ∧
+  p.hi.p*p.lo.q = p.lo.p*p.hi.q+1 ∧ p.lower.k = w.m.k ∧
+  mkc.outer w.A w.B p.lo p.lower ∧ mkc.inner w.A w.B p.hi w.m
+
++ mkc.window (w : mkc.Bracket) (p : mkc.Precision) (v : mkc.precise w p) :
+    mxp.num p.lo < mkc.rate w w.m.k ∧ mkc.rate w w.m.k < mxp.num p.hi
+  obtain ⟨_,_,_,e,a,b⟩ := v
+  have h := mkc.outer_ok _ _ _ _ a
+  unfold mxp.Above at h; rw [e] at h
+  exact ⟨h,mkc.inner_ok _ _ _ _ b⟩
+
++ mkc.best_ratio (w : mkc.Bracket) (p : mkc.Precision) (v : mkc.precise w p)
+    (z N : ℕ) (t : z ≤ p.budget) (h : (z:ℝ)*mkc.rate w w.m.k < (N:ℝ)) :
+    p.hi.p*z ≤ p.hi.q*N
+  have r := (mkc.window w p v).1
+  obtain ⟨_,q,d,_,a,_⟩ := v
+  have u : (p.lo.p:ℝ)/(p.lo.q:ℝ) < mkc.rate w w.m.k := r
+  exact farey.ceiling _ _ _ _ N z _ d a.2.2.2.1 (by linarith) h (by omega)
+
++ db.matching_budget (w : mkc.Bracket) (c : mkc.valid w) (p : mkc.Precision) (v : mkc.precise w p)
+    (r : xy.Plan) (h : xy.test r) (a : xz.fits r.A (mxp.num w.A) 1)
+    (b : xz.fits r.B (mxp.num w.B) 1) (t : r.z ≤ p.budget) :
+    p.hi.p*r.z ≤ p.hi.q*r.N
+  exact mkc.best_ratio w p v r.z r.N t (db.matching_plan_floor w c r h a b)
+
+-> mkc.root (a : mxp.Ratio) (x : ℝ) : xz.Root := xz.Root.mk a.p a.q x
+
++ mkc.fitted (a : mxp.Ratio) (x : ℝ) (q : 0 < a.q) :
+    xz.fits (mkc.root a x) (mxp.num a) 1
+  have u : 0 < (a.q:ℝ) := by rw [←cast_zero.real,cast_lt.real]; exact q
+  change (a.q:ℝ)*((a.p:ℝ)/(a.q:ℝ)) ≤ (a.p:ℝ)*1
+  rw [mul_comm.real,mul_div_cancel.real _ _ (by linarith)]; linarith
+
+-> mkc.bid (w : mkc.Bracket) (p : mkc.Precision) : xy.Plan :=
+  xy.Plan.mk w.m.k (mkc.root w.A w.m.a) (mkc.root w.B w.m.b) (mkc.charge w.m) p.hi.q p.hi.p
+
++ db.matching_bid (w : mkc.Bracket) (c : mkc.valid w) (p : mkc.Precision) (v : mkc.precise w p) :
+    xy.test (mkc.bid w p) ∧ xz.fits (mkc.bid w p).A (mxp.num w.A) 1 ∧
+    xz.fits (mkc.bid w p).B (mxp.num w.B) 1 ∧ 0 < (mkc.bid w p).z ∧ (mkc.bid w p).z ≤ p.budget
+  obtain ⟨g,a,b,q,h⟩ := v.2.2.2.2.2
+  have x : 1 ≤ w.A.q := by have i := a.1; omega
+  have y : 1 ≤ w.B.q := by have i := b.1; omega
+  refine ⟨?_,mkc.fitted _ _ a.1,mkc.fitted _ _ b.1,q,v.1⟩
+  refine ⟨c.1,g,⟨x,a.2⟩,⟨y,b.2⟩,?_,h⟩
+  change w.m.a+w.m.b+mkc.overhead (w.m.k:ℝ) ≤ mkc.charge w.m
+  unfold mkc.charge; linarith
+
++ db.matching_precise (d : ℕ) (p : 2 ≤ d) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (v : ℕ → ℕ) (q : ∀ i < 4, v i < d+2) (f : five.Distinct 4 v)
+    (w : mkc.Bracket) (c : mkc.valid w) (y : mkc.Precision) (u : mkc.precise w y)
+    (a : dhx.edge H (v 0) (v 3)+dhx.edge H (v 1) (v 2) ≤ s*log 2*mxp.num w.A)
+    (b : dhx.edge H (v 2) (v 3)+dhx.edge H (v 0) (v 1) ≤ s*log 2*mxp.num w.B) :
+    dhx.edge H (v 0) (v 2)+dhx.edge H (v 1) (v 3) ≤ s*log 2*mkc.rate w w.m.k ∧
+    dhx.edge H (v 0) (v 2)+dhx.edge H (v 1) (v 3) < s*log 2*mxp.num y.hi
+  have t := (db.matching_best d p s hs H h v q f w c a b).1
+  have z := mul_lt_mul_of_pos_left.real _ _ _ (mkc.window w y u).2 (mul_pos.real _ _ hs (log_pos 2 (by decide)))
+  exact ⟨t,by linarith⟩

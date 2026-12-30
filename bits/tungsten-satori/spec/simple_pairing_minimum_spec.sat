@@ -1,5 +1,5 @@
-import simple_score_optimal
-import simple_pairing_sample
+import simple.score_optimal
+import simple.pairing_sample
 
 + trk.window (k n : ℕ) (l : 24 ≤ k) (u : k ≤ 30) (tri : 2*n = k*(k+1)) :
     ¬spn.exists_at k n

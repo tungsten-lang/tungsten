@@ -1,0 +1,3 @@
+import modular.block_row_mean
+
+#axioms l2.table.mean_rows

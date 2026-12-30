@@ -1,6 +1,6 @@
 -- Scalar failures, strict edges, two elimination levels, and
 -- malformed proofs of failure on unions.
-import log_union_refutation
+import log.union_refutation
 
 -> rft.lo : fme.Row := fme.Row.mk 0 0 1 0 (1/2) True
 -> rft.hi : fme.Row := fme.Row.mk 0 0 0 1 2 True

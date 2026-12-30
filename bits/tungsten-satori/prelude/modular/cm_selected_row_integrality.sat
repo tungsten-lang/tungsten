@@ -1,0 +1,94 @@
+-- Finite-place norms of the selected Fourier rows and the transported CM name.
+import modular.cm_joint_packet_integrality
+import modular.weil_selected_rows
+
++ nfmk.fourier_basis_padic (n p : ℕ) (R : ℕ → ℕ) (pos : ∀ i<n, 0<R i) (w : ℂ → ℝ) (pw : cpadic_place p w) (b h : ℕ) :
+    w ((nfmk.fourier_frame n R).basis b h)=1
+  unfold nfmk.fourier_frame; apply cmrd.cprod_val_one p w pw; intro i ii
+  change w (cpow_nat (zeta_q (R i)) (nfmk.digit R n b i*nfmk.digit R n h i))=1
+  have rp : 1≤R i := by have a := pos i ii; omega
+  set k := nfmk.digit R n b i*nfmk.digit R n h i with hk
+  have order : cpow_nat (cpow_nat (zeta_q (R i)) k) (R i)=complex.one := csv.zeta_pow_root (R i) k rp
+  exact ctf.place_root p w pw (cpow_nat (zeta_q (R i)) k) (R i) rp order
+
++ SplitPrincipalPlaces.chosen_basis_padic (V : SplitPrincipalPlaces) (B : DividedBlock) (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (pos : ∀ k<V.count, 0<V.prime k) (Y : ℕ → Mat (B.large+B.small) B.columns) (h : ℕ) :
+    w (V.chosen_basis_row B Y h)=(if ∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, V.place k (Y k i j)≤1 then (1 : ℝ) else 0)
+  unfold SplitPrincipalPlaces.chosen_basis_row; by_cases inside : ∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, V.place k (Y k i j)≤1
+  · rw [if_pos inside,if_pos inside]; unfold SplitPrincipalPlaces.sample_frame
+    set m := (B.large+B.small)*B.columns with hm; set R := nfmk.square_radix (V.frequency_radix m) with hR
+    have radix : ∀ t<V.count*m, 0<R t
+      intro t tt; have a := SplitPrincipalPlaces.radix_positive V m pos t tt; rw [hR]; unfold nfmk.square_radix; exact mul_pos.nat _ _ a a
+    exact nfmk.fourier_basis_padic (V.count*m) p R radix w pw (V.square_point (B.large+B.small) B.columns Y) h
+  · rw [if_neg inside,if_neg inside,cpadic_place.zero p w pw]
+
++ SplitPrincipalPlaces.selected_multiplier_padic (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock) (d N p : ℕ)
+    (ok : ctp.field_ok d N) (psi : (ℂ → ℝ) → ℂ → ℂ) (pos : ∀ k<V.count, 0<V.prime k) (places : ∀ t<Q.count, cfin_place (Q.place t))
+    (chart : A.valid Q d N) (chars : ∀ t<Q.count, cres_char (cm_field d N) (Q.place t) (psi (Q.place t))) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (X : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) :
+    let m := (B.large+B.small)*B.columns in let T := A.determinant_packet Q d N B psi in let x := cm_adelic.flatten B.columns X in
+    (∀ i<m, cm_finite_phase.represented (cm_field d N) (fun v => x v i)) → w (complex.mul (ccm_box.den T.terms) (V.selected_multiplier T B d N X))≤1
+  intro rep; set m := (B.large+B.small)*B.columns with hm; set T := A.determinant_packet Q d N B psi with hT
+  set x := cm_adelic.flatten B.columns X with hx; set z := cm_adelic.outside (V.split_pairs d N) x with hz
+  have fld := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have dim : T.coordinates=m := by rw [hT,hm]; rfl
+  have rep0 : ∀ i<T.coordinates, cm_finite_phase.represented (cm_field d N) (fun v => z v i)
+    intro i ii; rw [dim] at ii; rw [hz]; apply cm_finite_phase.represented_outside _ fld.1.1 _ (SplitPrincipalPlaces.pairs_congr V d N ok.d4 ok.N1_pos) x i (rep i ii)
+  have loc := TameFourierChart.determinant_localized A Q d N B psi ok.prime ok.d4 ok.N1_pos ok.not_dvd chart; rw [←hT] at loc
+  have coef := TameFourierChart.determinant_coefficient_padic A Q d N p ok B psi places chart chars w pw; rw [←hT] at coef
+  have norm := FiniteVacuumPacket.scaled_act_padic T d N p ok w pw (ccm_box.den T.terms) (by intro h hh; exact coef h) loc.family z rep0; rw [dim] at norm
+  set Y := fun k i j => complex.mul (complex.of_real (1/2)) (X (V.place k) i j) with hY; set h := V.pair_frequency B d N X with hh
+  have unit := SplitPrincipalPlaces.chosen_basis_padic V B p w pw pos Y h
+  have shuffle : ∀ a b c : ℂ, complex.mul a (complex.mul b c)=complex.mul b (complex.mul a c) := by intro a b c; ring
+  unfold SplitPrincipalPlaces.selected_multiplier SplitPrincipalPlaces.complement_value; simp only [←hm,←hY,←hh,←hx,←hz]
+  by_cases supported : V.pair_domain B d N X
+  · rw [if_pos supported,shuffle,cpadic_place.mul p w pw,unit]
+    by_cases hit : ∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns, V.place k (Y k i j)≤1
+    · rw [if_pos hit,one_mul.real]; exact norm
+    · rw [if_neg hit,zero_mul.real]; linarith
+  · rw [if_neg supported,complex.mul_zero,cpadic_place.zero p w pw]; linarith
+
++ SplitPrincipalPlaces.inclusion_coordinate_padic (V : SplitPrincipalPlaces) (B : DividedBlock) (N0 d s D p : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (w : ℂ → ℝ) (pw : cpadic_place p w) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let m := (B.large+B.small)*B.columns in let J := V.count*m in let R := V.frequency_radix m in
+    V.at_split d N piG → E piG → (∀ k<V.count, ∀ t<V.count, cnf_same E (V.place k) (V.place t) → k=t) → 1≤D → (∀ k<V.count, (V.prime k)∣D) →
+    ∀ h<(V.sample_frame B).dim, w (complex.mul (ccm_box.den (V.frequency_count m)) (V.inclusion_coordinates B E piG h))=(if nfmk.divisible_frequency J R h then (1 : ℝ) else 0)
+  intro split ep dist dp mult h hh; set N := cm_N1 N0 s with hN; set E := cm_field d N with hE
+  set m := (B.large+B.small)*B.columns with hm; set J := V.count*m with hJ; set R := V.frequency_radix m with hR
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have cols := SplitPrincipalPlaces.prime_fiber_columns V B N0 d s D par piG; simp only [←hN,←hE,←hm,←hJ,←hR] at cols
+  have row := (cols split ep dist dp mult).1 h hh
+  by_cases live : nfmk.divisible_frequency J R h
+  · rw [if_pos live] at row; rw [row,if_pos live]
+    apply SplitPrincipalPlaces.frequency_coefficient_padic V d N m p piG ok split w pw
+    intro i ii; unfold DividedBlock.flat_inclusion; exact DividedBlock.inclusion_mem B (cm_field d N) field _ _
+  · rw [if_neg live] at row; rw [row,if_neg live,complex.mul_zero,cpadic_place.zero p w pw]
+
++ cpadic_place.cleared_weil_rows (p a b k : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (c M Z beta : ℂ)
+    (coordinate : w (complex.mul (ccm_box.den a) c)≤1) (left : w (complex.mul (ccm_box.den b) M)≤1) (right : w (complex.mul (ccm_box.den b) Z)≤1) :
+    let q := ccm_box.den (a*b) in let named := complex.mul (complex.mul (complex.inv (complex.conj beta)) Z) c in
+    let density := complex.mul c (complex.sub (complex.mul (cmat.nat_entry k) M) Z) in
+    w (complex.mul q named)≤w (complex.inv (complex.conj beta)) ∧ w (complex.mul q density)≤1
+  set A := ccm_box.den a with hA; set B := ccm_box.den b with hB; set u := complex.inv (complex.conj beta) with hu
+  have count : ccm_box.den (a*b)=complex.mul A B := by rw [hA,hB]; unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]
+  have bounded : ∀ x : ℂ, w (complex.mul B x)≤1 → w (complex.mul (complex.mul A c) (complex.mul B x))≤1
+    intro x bound; rw [cpadic_place.mul p w pw]; have nn := cpadic_place.nonneg p w pw (complex.mul B x)
+    exact le_trans.real _ _ _ (mul_le_mul_of_nonneg_right.real _ _ _ coordinate nn) (by rw [one_mul.real]; exact bound)
+  have m := bounded M left; have z := bounded Z right
+  have name : complex.mul (complex.mul A B) (complex.mul (complex.mul u Z) c)=complex.mul u (complex.mul (complex.mul A c) (complex.mul B Z)) := by ring
+  have density : complex.mul (complex.mul A B) (complex.mul c (complex.sub (complex.mul (cmat.nat_entry k) M) Z))=
+      complex.sub (complex.mul (cmat.nat_entry k) (complex.mul (complex.mul A c) (complex.mul B M))) (complex.mul (complex.mul A c) (complex.mul B Z)) := by ring
+  rw [count,name,density]; constructor
+  · rw [cpadic_place.mul p w pw]; have nn := cpadic_place.nonneg p w pw u; nlinarith
+  · apply nfres.sub_le p w pw _ _ 1
+    · rw [cpadic_place.mul p w pw]; have small : w (cmat.nat_entry k)≤1 := cpadic_place.nat_le_one p w pw k
+      have nn := cpadic_place.nonneg p w pw (complex.mul (complex.mul A c) (complex.mul B M))
+      exact le_trans.real _ _ _ (mul_le_mul_of_nonneg_right.real _ _ _ small nn) (by rw [one_mul.real]; exact m)
+    · exact z
+
+#axioms nfmk.fourier_basis_padic
+#axioms SplitPrincipalPlaces.chosen_basis_padic
+#axioms SplitPrincipalPlaces.selected_multiplier_padic
+#axioms SplitPrincipalPlaces.inclusion_coordinate_padic
+#axioms cpadic_place.cleared_weil_rows

@@ -1,0 +1,33 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Pull a diagonal pair back along a bijective marked operator.
+-- Its image of the chosen generator is itself a generator.
+import modular.taylor_graph_reflection
+
++ yz.preimage (M : JetGeometry σ η) (f U : σ → σ)
+    (op : vz.operator M f) (onto : ∀ x, ∃ y, f y=x)
+    (axis : tz.range M U) (x : σ) : ∃ y, f (U y)=U x
+  obtain ⟨B,ok,h⟩ := axis
+  obtain ⟨u,e⟩ := onto (U x)
+  have b : B (f u) := by rw [e];exact (h (U x)).mpr ⟨x,rfl⟩
+  obtain ⟨y,t⟩ := (h u).mp ((op.2 B ok u).mp b)
+  rw [t] at e;exact ⟨y,e⟩
+
++ yz.active (M : JetGeometry σ η) (A : CommRing σ) (U V : σ → σ)
+    (I J : σ → Prop) (pen : tz.pencil M A U V I J)
+    (f : σ → σ) (op : vz.operator M f) (e x : σ) (h : sz.ann A I e)
+    (eq : f (U e)=U x) : sz.ann A I x
+  obtain ⟨v,t⟩ := vz.column M f V op pen.2.1 e
+  exact ((vz.diag M A U V f I J op pen e e x v eq t).mpr ⟨h,by intro y hy;rfl⟩).1
+
++ yz.generate (M : JetGeometry σ η) (A : CommRing σ) (U V : σ → σ)
+    (I J : σ → Prop) (pen : tz.pencil M A U V I J) (e : σ)
+    (cyc : tz.cyclic A I J e) (f : σ → σ) (op : vz.operator M f)
+    (onto : ∀ x, ∃ y, f y=x) (x : σ) (eq : f (U e)=U x) : tz.cyclic A I J x
+  refine ⟨yz.active M A U V I J pen f op e x cyc.1 eq,?_⟩
+  intro y hy
+  obtain ⟨w,a⟩ := yz.preimage M f U op onto pen.1 y
+  obtain ⟨v,b⟩ := yz.preimage M f V op onto pen.2.1 y
+  have g := (vz.diag M A U V f I J op pen w v y y a b).mp ⟨hy,by intro t ht;rfl⟩
+  obtain ⟨c,t⟩ := cyc.2 w g.1
+  have r : sz.cong A J (A.mul c e) v := by intro z hz;rw [t z hz,g.2 z hz]
+  exact ⟨c,((vz.line M A U V f I J c op pen e v x y eq b).mpr ⟨cyc.1,r⟩).2⟩

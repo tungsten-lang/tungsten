@@ -1,0 +1,6 @@
+import modular.affine_chart_grids
+
+#axioms ez.coarse_list
+#axioms ez.fine_list
+#axioms ez.doubled
+#axioms ez.N_mul

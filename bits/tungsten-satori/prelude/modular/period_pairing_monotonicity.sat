@@ -1,0 +1,36 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- FixedPrime/PairingPeriodic.pairing_mono. The profile on the
+-- left occupies one period. The larger one can occupy both.
+import modular.gaussian_period_exchange
+
++ ms.change_twice (D : GaussianDigits α) (p g : ℕ) (hp : 0<p)
+    (P : PeriodPair α) (fr : bp.frame D p) (h : ms.geometry D p g P)
+    (ex : ms.exchange D p g P) (r s : ℕ) (W S T : FiniteDraw (ℕ → GaussInt))
+    (joint : gr.joint (p^(r+s)) g W S) (sum : gr.sum g W S T)
+    (a b d : ℕ → ℕ → ℝ → ℝ) (ha : pw.ok r a) (hb : pw.ok r b) (hd : pw.ok s d) (ba : pw.le b a)
+    (n : ℕ) (y : α) (obs : ms.site D P n y)
+    (col : ms.hidden D P (p^(r+s)) g W (P.point S a d) (P.point S a d))
+    (row : ms.hidden D P (p^(r+s)) g W (P.point T a d) y) :
+    D.pair p (D.space.join (ms.first P T b) (P.point S a d)) y≤D.pair p (P.point T a d) y
+  obtain ⟨C,nc,la,ld⟩ := pw.cover r s a b d ha hb hd
+  have t := pw.blank.ok s
+  have small := ex W S T r s joint sum b pw.blank a d hb t ha hd ba (pw.blank.le s d hd)
+  have bC : pw.ok r (pw.boost r b C) := pw.add.ok r b _ hb (pw.const C nc)
+  have cC : pw.ok s (pw.boost s pw.blank C) := pw.add.ok s _ _ t (pw.const C nc)
+  have large := ex S W T r s (gr.joint.sym _ _ _ _ joint) (gr.sum.swap g W S T sum)
+    a d _ _ ha hd bC cC la ld
+  have up := ms.hidden.le D p g P fr h W r s _ y col n obs b pw.blank hb t _ (pw.const C nc)
+  have finalEq := ms.hidden.eq D p g P fr h W r s _ y row b pw.blank hb t _ (pw.const C nc)
+  have quiet : ms.hidden D P (p^r) g W (P.point T a d) y
+    have aux : ∀ t, ms.hidden D P (p^(r+t)) g W (P.point T a d) y → ms.hidden D P (p^r) g W (P.point T a d) y
+      intro t;induction t with z i ih z
+      · rw [add_zero.nat] at z;exact z
+      rw [succ_eq_add_one.nat,←add_assoc.nat] at z
+      exact ih (ms.hidden.step D P p g (r+i) hp _ _ _ z)
+    exact aux s row
+  unfold pw.boost at large
+  rw [←large,finalEq] at up
+  unfold ms.first;rw [small,ms.commute D p fr]
+  have vanish := ms.blind D p g hp P fr h W _ _ r quiet b hb
+  unfold ms.first at vanish
+  rw [vanish] at up;exact up

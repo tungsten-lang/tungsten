@@ -1,0 +1,39 @@
+-- Join a variable number of terms from each of finitely many
+-- translates. Different lists are allowed to overlap.
+import modular.finite_coset_integral
+import modular.finite_orbit_cancellation
+
++ cfs.cover_rows (P U : α → Prop) (T : ℕ → α → α) (Q : α → Prop)
+    (z : α) (n : ℕ)
+    (inside : ∀ i<n, ∀ a, U a → P (T i a))
+    (each : ∀ i<n, ∃ k L, cfam_list U k L ∧ ∀ a, U a → Q (T i a) → cfs.mem k L a) :
+    ∃ r X, cfam_list P r X ∧ ∀ i<n, ∀ a, U a → Q (T i a) → cfs.mem r X (T i a)
+  induction n with inside each m ih inside each
+  · refine ⟨0,fun _ => z,⟨by intro i hi; omega,by intro i hi; omega⟩,?_⟩
+    intro i hi; omega
+  obtain ⟨r,X,mem,cover⟩ := ih (by intro i hi; exact inside i (by omega)) (by intro i hi; exact each i (by omega))
+  obtain ⟨k,L,list,hit⟩ := each m (by omega)
+  have h : ∀ j<k, ∃ b, P b ∧ b=T m (L j)
+    intro j hj; exact ⟨T m (L j),inside m (by omega) _ (list.1 j hj),rfl⟩
+  obtain ⟨s,Y,my,le,copy,new⟩ := cfs.cover P r X mem k (fun j b => b=T m (L j)) h
+  refine ⟨s,Y,my,?_⟩
+  intro i hi a ha q
+  by_cases last : i=m
+  · rw [last] at q ⊢
+    obtain ⟨j,hj,e⟩ := hit a ha q
+    rw [←e]; exact new j hj
+  obtain ⟨j,hj,e⟩ := cover i (by omega) a ha q
+  exact ⟨j,by omega,by rw [copy j hj,e]⟩
+
++ amp.coset.extension_list (D L U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (u : cspa.sub D U one mul inv) (lu : ∀ a, L a → U a)
+    (n : ℕ) (f : ℕ → α) (T : transversal U (amp.coset D L mul) n f)
+    (Q : α → Prop) (each : ∀ i<n, ∃ k X, cfam_list L k X ∧ ∀ a, L a → Q (mul (f i) a) → cfs.mem k X a) :
+    ∃ r Y, cfam_list U r Y ∧ ∀ a, U a → Q a → cfs.mem r Y a
+  have inside : ∀ i<n, ∀ a, L a → U (mul (f i) a)
+    intro i hi a ha; exact u.mul_in _ _ (T.1 i hi) (lu a ha)
+  obtain ⟨r,Y,mem,cover⟩ := cfs.cover_rows U L (fun i => mul (f i)) Q one n inside each
+  refine ⟨r,Y,mem,?_⟩
+  intro a ha qa
+  obtain ⟨i,hi,d,b,hb,e⟩ := T.2.2 a ha
+  rw [←e] at qa ⊢; exact cover i hi b hb qa

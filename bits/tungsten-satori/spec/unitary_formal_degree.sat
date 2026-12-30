@@ -1,0 +1,9 @@
+import modular.unitary_formal_degree
+
+#axioms bframe.sphere.fact
+#axioms bframe.volU.pos
+#axioms bframe.factorials.pos
+#axioms bframe.volU.step
+#axioms bframe.cell_divisor.step
+#axioms bframe.volU.factor
+#axioms bframe.formal_degree.density

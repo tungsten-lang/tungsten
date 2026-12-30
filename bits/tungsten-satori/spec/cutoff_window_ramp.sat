@@ -1,0 +1,7 @@
+import modular.cutoff_window_ramp
+
+#axioms stair.ramp.allowed
+#axioms stair.ramp.read
+#axioms stair.unit.mass
+#axioms stair.length.scale
+#axioms stair.ramp.contact

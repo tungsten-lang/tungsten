@@ -1,0 +1,44 @@
+-- A split system can have many complementary pairs of signatures.
+-- A realized system has at most one such pair up to equality on
+-- positive rows and interchange of its two ends.
+import dyadic.cut_extremes
+import dyadic.diameter_graph
+
+-> dmix.same_bits (n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (a b : ℕ) : Prop :=
+  ∀ i < n, 0 < w i → (U i a ↔ U i b)
+
+-> dmix.opposite (n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (a b : ℕ) : Prop :=
+  ∀ i < n, 0 < w i → ¬(U i a ↔ U i b)
+
++ dmix.price_zero (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (pos : ∀ i < n, 0 ≤ w i)
+    (a b : ℕ) (ha : a < d+2) (hb : b < d+2) :
+    dmix.cost d n U w (dj.ends a b) = 0 ↔ dmix.same_bits n U w a b
+  rw [dmix.zero d n U w pos]
+  constructor
+  · intro z i hi p; have t := z i hi p; rw [darc.ends d _ a b ha hb] at t; tauto
+  intro z i hi p; rw [darc.ends d _ a b ha hb]; have t := z i hi p; tauto
+
++ dmix.price_full (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (s : ℝ) (pos : ∀ i < n, 0 ≤ w i) (sum : (∑ i < n, w i) = s*log 2)
+    (a b : ℕ) (ha : a < d+2) (hb : b < d+2) :
+    dmix.cost d n U w (dj.ends a b) = s*log 2 ↔ dmix.opposite n U w a b
+  rw [←sum,dmix.full d n U w pos]
+  constructor
+  · intro z i hi p; have t := z i hi p; rw [darc.ends d _ a b ha hb] at t; exact t
+  intro z i hi p; rw [darc.ends d _ a b ha hb]; exact z i hi p
+
++ db.mixture_antipodes (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (s : ℝ) (hs : 0 < s)
+    (pos : ∀ i < n, 0 ≤ w i) (sum : (∑ i < n, w i) = s*log 2) (m : db.cut_mixture d n U w s)
+    (a b x y : ℕ) (ha : a < d+2) (hb : b < d+2) (hx : x < d+2) (hy : y < d+2)
+    (p : dmix.opposite n U w a b) (q : dmix.opposite n U w x y) :
+    dmix.same_bits n U w a x ∨ dmix.same_bits n U w a y
+  obtain ⟨H,h,f⟩ := m
+  have edge : ∀ i < d+2, ∀ j, dhx.edge H i j = dmix.cost d n U w (dj.ends i j)
+    intro i hi j; exact f (dj.ends i j) ⟨i,hi,by left; rfl⟩
+  have l := (dmix.price_full d n U w s pos sum a b ha hb).mpr p
+  have r := (dmix.price_full d n U w s pos sum x y hx hy).mpr q
+  rw [←edge a ha] at l; rw [←edge x hx] at r
+  have e := (db.diameter_graph d s hs H h a b ha hb l x y hx hy).mp r
+  rw [edge a ha x,edge a ha y] at e
+  obtain u | v := e
+  · left; exact (dmix.price_zero d n U w pos a x ha hx).mp u.1
+  right; exact (dmix.price_zero d n U w pos a y ha hy).mp v.2

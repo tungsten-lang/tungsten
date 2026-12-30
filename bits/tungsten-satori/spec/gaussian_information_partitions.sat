@@ -1,0 +1,5 @@
+import modular.gaussian_information_partitions
+
+#axioms ix.prefix
+#axioms ix.gaussian
+#axioms ix.assemble

@@ -1,4 +1,4 @@
-import dyadic_pair_tower
+import dyadic.pair_tower
 
 -> tq.x : sc.Expr := sc_arg 0
 -> tq.y : sc.Expr := sc_arg 1

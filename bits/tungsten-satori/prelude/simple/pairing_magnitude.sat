@@ -1,0 +1,30 @@
+-- A finite necessary test, invariant under permutations of a
+-- complete sample. The second branch also applies beyond size 46.
+import simple.pairing_outer
+import finite.range
+
+-> fwg.test_diagonal (k n : ℕ) (D : ℕ → ℝ) : Prop :=
+  ((∃ i < n, (D i)^2 < 1) ∧ (∃ j < n, 1 < (D j)^2)) ∨
+  ((∃ u < k, k+2 = (2*u+1)^2) ∧ ∀ i < n, (D i)^2 = (k:ℝ)+2)
+
++ spn.magnitude (k n : ℕ) (s : 3 < k) (y : 2*n = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (h : spn.frame k n A B) (S : ℕ → ℕ) (D : ℕ → ℝ)
+    (a : ∀ i < n, S i < n) (t : ∀ i < n, ∀ j < n, S i = S j → i = j)
+    (p : ∀ i < n, finite_l2.dot k (A (S i)) (B (S i)) = D i) :
+    fwg.test_diagonal k n D
+  obtain f | f := spn.dichotomy k n s y A B h
+  · left; obtain ⟨⟨i,hi,r⟩,⟨j,hj,v⟩⟩ := f
+    obtain ⟨u,b,e⟩ := nat.surjective_of_injective n S a t i hi
+    obtain ⟨w,c,g⟩ := nat.surjective_of_injective n S a t j hj
+    refine ⟨⟨u,b,?_⟩,⟨w,c,?_⟩⟩
+    · rw [←p u b,e]; unfold spn.gap at r; linarith
+    · rw [←p w c,g]; unfold spn.gap at v; linarith
+  · right; refine ⟨f.1,?_⟩
+    intro i hi; rw [←p i hi]; exact f.2 _ (a i hi)
+
++ spn.complete_sample (k n m : ℕ) (S : ℕ → ℕ) (D X : ℕ → ℝ)
+    (h : spn.fills k n X) (a : ∀ i < m, S i < n) (v : ∀ i < m, X (S i) = D i) :
+    ∃ A B, spn.frame k n A B ∧
+      ∀ i < m, finite_l2.dot k (A (S i)) (B (S i)) = D i
+  obtain ⟨A,B,f,t⟩ := h
+  refine ⟨A,B,f,?_⟩; intro i hi; rw [t _ (a i hi),v i hi]

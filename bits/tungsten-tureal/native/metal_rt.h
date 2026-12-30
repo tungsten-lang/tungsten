@@ -37,6 +37,18 @@ typedef struct {
 } TUTraceStats;
 
 #ifdef __APPLE__
+// Orthographic triangle batches and a single ordered 2D overlay.
+typedef struct { float x,y,u,v; uint8_t rgba[4]; int32_t font; } TUMapInk;
+typedef struct { float view[4],orbit[4],light[4],extent[4]; } TUMapFrame;
+typedef struct { int slot,casts; float x,y,z,scale,c,s; } TUMapPose;
+typedef struct { double ms; int triangles,samples,uploads; bool cached,direct; } TUMapStats;
+bool tu_map_available(void);
+void *tu_map_new(const char *source);
+void tu_map_close(void *ptr);
+bool tu_map_font(void *ptr,int slot,int w,int h,const uint8_t *data);
+bool tu_map_upload(void *ptr,int slot,int count,const float *xyz,const float *normal,const uint8_t *color);
+const void *tu_map_draw(void *ptr,TUMapFrame frame,const TUMapPose *poses,int count,
+                        const TUMapInk *ink,int vertices,bool window,TUMapStats *stats);
 void tu_metal_pacing(bool active);
 void tu_metal_film(bool enable);
 bool tu_metal_pending(void);

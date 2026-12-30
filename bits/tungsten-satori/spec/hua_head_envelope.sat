@@ -1,0 +1,8 @@
+import modular.hua_head_envelope
+
+#axioms hua.head_fibers.empty
+#axioms hua.envelope.nn
+#axioms hua.envelope.stable
+#axioms hua.envelope.masked
+#axioms hua.grouped.envelope
+#axioms hua.grouped.scale

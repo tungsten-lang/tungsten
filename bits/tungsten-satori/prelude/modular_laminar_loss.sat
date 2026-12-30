@@ -1,0 +1,31 @@
+-- A contraction spends b bits of precision. At most one code
+-- length of diagonal positions can be lost in a single step.
+import modular_laminar_pivots
+
+-> lam.live (m : ℕ) (G : ℕ → Prop) : ℝ := ∑ k < m, db.bit (G k)
+
++ lam.loss (m t : ℕ) (G : ℕ → Prop) (f : ℕ → ℕ) (s : bf.short t f) :
+    lam.live m G ≤ lam.live m (fun k => G k ∧ bf.free m (fun i => i) f k)+(t:ℝ)
+  have h := bf.count m t (fun i => i) f s
+  unfold lam.live
+  have l : (∑ k < m, db.bit (G k)-db.bit (G k ∧ bf.free m (fun i => i) f k)) ≤
+      ∑ k < m, (1-db.bit (bf.free m (fun i => i) f k))
+    apply sum_le.real; intro k hk
+    unfold db.bit; by_cases a : G k <;> by_cases b : bf.free m (fun i => i) f k <;> simp [a,b] <;> linarith
+  rw [sum_sub.real] at l; linarith
+
++ lam.contract (m b c : ℕ) (sz : (m:ℝ) ≤ 2^b) (V : ℕ → Prop) (a : ℕ) (u v : ℕ → ℕ)
+    (F K : (ℕ → ℕ) → ℝ) (e : ∀ x, seg.error (c+b) (F x) (K x)) :
+    ∀ x, seg.error c (lam.test m V a u v F x) (lam.test m V a u v K x)
+  intro x
+  exact bf.contract c b m (u (x a)) (v (x a)) (fun j => F (lam.set V x j)) (fun j => K (lam.set V x j)) sz (by intro i hi; exact e _)
+
++ lam.empty (d n h m c : ℕ) (V : ℕ → ℕ → Prop) (R G : ℕ → Prop)
+    (F K : (ℕ → ℕ) → ℝ) (r : ℝ) (p : lam.cover d n h V R K r) (no : ¬∃ j < n, R j)
+    (tri : lam.tri d n m V R G F) (e : ∀ x, seg.error (2+c) (F x) (K x)) :
+    lam.live m G = 0
+  unfold lam.live; apply sum_below.eq_zero.real; intro i hi
+  unfold db.bit; apply if_neg; intro u
+  have l := e (fun _ => i)
+  rw [tri.2 i hi u,lam.none d n h V R K r p no] at l
+  exact dx.separate 0 (dr.exact 2 0) (dt.weaken _ _ _ _ l (by omega))

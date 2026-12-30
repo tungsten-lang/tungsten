@@ -1,0 +1,47 @@
+-- Bound the modulus by a fixed power of one common parameter.
+import modular.short_lattice_class_labels
+
++ cmbs.bound_mul (r x y : ℝ) (a b : ℕ) (p : 2≤r) (u : x≤r^a) (v : y≤r^b) (nn : 0≤y) :
+    x*y≤r^(a+b)
+  rw [pow_add.real]; exact mul_le_mul.real _ _ _ _ u v nn (pow_nonneg.real r a (by linarith))
+
++ cmbs.bound_add (r x y : ℝ) (a : ℕ) (p : 2≤r) (u : x≤r^a) (v : y≤r^a) :
+    x+y≤r^(a+1)
+  rw [pow_succ.real]; nlinarith [pow_nonneg.real r a (by linarith)]
+
++ cmbs.radius_bound (d N n r : ℕ) (p : 16≤r) (a : d≤r) (b : N≤r^3)
+    (f : euler_totient N≤r^3) (t : n≤r) :
+    (cmbs.radius d N n+cmbs.radius d N n)*((n:ℝ)+1)≤((r^34:ℕ):ℝ)
+  have h : 16≤(r:ℝ)
+    have e := (cast_le.real 16 r).mpr p
+    norm_num at e
+  have big : 2≤(r:ℝ) := by linarith
+  have one : ∀ i : ℕ, 1≤(r:ℝ)^i := by intro i; exact one_le_pow.real _ _ (by linarith)
+  have D : (d:ℝ)≤(r:ℝ)^1 := by rw [pow_one.real]; exact (cast_le.real _ _).mpr a
+  have T : (n:ℝ)≤(r:ℝ)^1 := by rw [pow_one.real]; exact (cast_le.real _ _).mpr t
+  have F := (cast_le.real _ _).mpr f; rw [cast_pow.real] at F
+  have A := (cast_le.real _ _).mpr b; rw [cast_pow.real] at A
+  have x := cmbs.bound_mul _ 12 _ 1 3 big (by rw [pow_one.real]; linarith) F (cast_nonneg.real _)
+  have y := cmbs.bound_mul _ _ _ 4 1 big x T (cast_nonneg.real n)
+  have z := cmbs.bound_mul _ _ _ 5 1 big y T (cast_nonneg.real n)
+  have w := cmbs.bound_mul _ _ _ 6 1 big z D (cast_nonneg.real d)
+  have q := cmbs.bound_mul _ _ _ 7 3 big w A (cast_nonneg.real N)
+  have c : cmbs.c d N n≤(r:ℝ)^11
+    unfold cmbs.c; exact cmbs.bound_add _ _ _ 10 big q (one 10)
+  have B : csbk.Bd d N≤(r:ℝ)^6
+    have e := cmbs.bound_add _ _ 2 1 big D (by rw [pow_one.real]; exact big)
+    have m := cmbs.bound_mul _ _ _ 2 3 big e F (cast_nonneg.real _)
+    unfold csbk.Bd; exact cmbs.bound_add _ _ _ 5 big (one 5) m
+  have R : cmbs.radius d N n≤(r:ℝ)^31
+    have c2 := cmbs.bound_mul _ _ _ 11 11 big c c (by linarith [cmbs.c_ge_one d N n])
+    have s := cmbs.bound_mul _ _ _ 22 1 big c2 T (cast_nonneg.real n)
+    rw [mul_comm.real _ (n:ℝ)] at s
+    have v := cmbs.bound_mul _ _ _ 23 6 big s B (by unfold csbk.Bd; nlinarith [cast_nonneg.real d,cast_nonneg.real (euler_totient N)])
+    have l := cmbs.bound_mul _ _ _ 29 1 big v T (cast_nonneg.real n)
+    rw [mul_comm.real _ (n:ℝ)] at l
+    unfold cmbs.radius csbk.R
+    exact cmbs.bound_add _ _ _ 30 big (le_trans.real _ _ _ s (pow_le_pow_right.real (r:ℝ) (22+1) 30 (by linarith) (by norm_num))) l
+  have z1 := cmbs.bound_add _ _ _ 31 big R R
+  have z2 := cmbs.bound_add _ _ _ 1 big T (one 1)
+  rw [cast_pow.real]
+  exact cmbs.bound_mul (r:ℝ) _ ((n:ℝ)+1) 32 2 big z1 z2 (by linarith [cast_nonneg.real n])

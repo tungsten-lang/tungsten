@@ -1,0 +1,7 @@
+import modular.bessel_scalar_field
+
+#axioms schur.based.trivial_head
+#axioms hua.eichler.trivial_head
+#axioms BesselGraphSum.model.scalar
+#axioms galg.pi_tensor.phase
+#axioms galg.pi_tensor.apply_phase

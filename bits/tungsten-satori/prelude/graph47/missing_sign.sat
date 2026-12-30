@@ -1,0 +1,36 @@
+-- The squared residual of the probe equals one. The one-line
+-- theorem therefore gives a sign at every old row.
+import graph47.probe
+
+-> g47.missing_dot (X B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (w : ℕ → ℝ) : ℝ :=
+  168*finite_l2.dot 47 g47.probe w-fop.form 47 1127 (g47.layout X B C) g47.probe w
+
++ g47.residual_sign (F X B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (s : srg.graph 165 F)
+    (p : g47.model F X) (u : g47.family 959 F B C) (i : ℕ) (hi : i < 1127) :
+    (g47.missing_dot X B C (g47.layout X B C i))^2 = 1
+  have r : sqf.frame 47 1127 (g47.layout X B C) (g47.layout X B C) ((47:ℝ)+1) 1
+    exact g47.arrange F X s p 959 B C u
+  obtain ⟨v,h⟩ := fqm.complete 47 1127 (by decide) 7 _ (by decide) (by decide) r
+  have q : fqm.scale 47 7 = 168 := by decide
+  have a := fqm.test 47 1127 7 _ v h g47.probe g47.probe
+  rw [q,g47.probe_sq,g47.probe_energy X B C (by intro j hj; exact (u.1 j hj).1)] at a
+  have t : (finite_l2.dot 47 v g47.probe)^2 = 1 := by linarith
+  have b := h.2.2.2.2 1127 (by decide) i (by omega)
+  rw [fbi.more,if_pos (by rfl),if_neg (by omega),fp.unit,if_neg (by omega)] at b
+  have e : (finite_l2.dot 47 v (g47.layout X B C i))^2 = 1 := by linarith
+  have l := fqm.test 47 1127 7 _ v h g47.probe (g47.layout X B C i)
+  rw [q] at l
+  rw [g47.missing_dot,←l]
+  linear_combination (finite_l2.dot 47 v (g47.layout X B C i))^2*t+e
+
++ g47.mid_sign (F X B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (s : srg.graph 165 F)
+    (p : g47.model F X) (u : g47.family 959 F B C) (i : ℕ) (hi : i < 165) :
+    (g47.missing_dot X B C (g47.mid X i))^2 = 1
+  have b := g47.residual_sign F X B C s p u (3+i) (by omega)
+  rw [g47.layout,fop.left_row 168 _ _ (3+i) (by omega),fop.right_row] at b; exact b
+
++ g47.end_sign (F X B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (s : srg.graph 165 F)
+    (p : g47.model F X) (u : g47.family 959 F B C) (i : ℕ) (hi : i < 959) :
+    (g47.missing_dot X B C (g47.end X B C i))^2 = 1
+  have b := g47.residual_sign F X B C s p u (168+i) (by omega)
+  rw [g47.layout,fop.right_row] at b; exact b

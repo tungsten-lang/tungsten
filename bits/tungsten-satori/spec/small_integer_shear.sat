@@ -1,0 +1,5 @@
+import modular.small_integer_shear
+
+#axioms vx.room
+#axioms vx.identity
+#axioms vx.shrink

@@ -1,0 +1,43 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Work with finite coefficient sequences. A polynomial of
+-- length k has degree less than k, including the case k=0.
+import modular.hasse_shifted_jets
+
+structure AffineLine σ :=
+  (J : TaylorModule σ)
+  (N : ℕ → σ → σ)
+
+-> ez.delta (A : AffineLine σ) (r s : ℕ) (v : σ) : σ := A.J.add (A.J.coord r v) (A.N s v)
+
+-> ez.algebra (A : AffineLine σ) : Prop :=
+  zx.module A.J ∧ (∀ s, A.N s A.J.zero=A.J.zero) ∧
+  (∀ s x y, A.N s (A.J.add x y)=A.J.add (A.N s x) (A.N s y)) ∧
+  (∀ r s x, A.J.coord r (A.N s x)=A.N s (A.J.coord r x)) ∧
+  (∀ s v, ez.delta A s s v=A.J.zero) ∧
+  ∀ r s, r≠s → ∀ v, ez.delta A r s v=A.J.zero → v=A.J.zero
+
+-> ez.poly (A : AffineLine σ) (k : ℕ) (x : ℕ → σ) : Prop :=
+  ∀ i, k≤i → x i=A.J.zero
+
+-> ez.jet (A : AffineLine σ) (s k : ℕ) (x : ℕ → σ) (t : ℕ) : σ :=
+  zx.series A.J s x t (k-t)
+
+-> ez.mul (A : AffineLine σ) (s : ℕ) (x : ℕ → σ) (i : ℕ) : σ :=
+  A.J.add (bz.raise A.J x i) (A.N s (x i))
+
++ ez.end (A : AffineLine σ) (s k : ℕ) (x : ℕ → σ) (t : ℕ) (h : k≤t) :
+    ez.jet A s k x t=A.J.zero
+  have e : k-t=0 := by omega
+  unfold ez.jet;rw [e,bz.nil]
+
++ ez.length (A : AffineLine σ) (a : ez.algebra A) (s k : ℕ) (x : ℕ → σ) (p : ez.poly A k x) :
+    ez.poly A (k+1) (ez.mul A s x)
+  intro i l;unfold ez.mul bz.raise
+  have e : i≠0 := by omega
+  rw [if_neg e,p (i-1) (by omega),p i (by omega),a.2.1,a.1.1]
+
++ ez.undo (A : AffineLine σ) (a : ez.algebra A) (s : ℕ) (v w : σ) :
+    A.J.add (A.J.add v (A.J.coord s w)) (A.N s w)=v
+  have e := a.2.2.2.2.1 s w
+  unfold ez.delta at e
+  rw [a.1.2.2.1,e,a.1.2.1,a.1.1]

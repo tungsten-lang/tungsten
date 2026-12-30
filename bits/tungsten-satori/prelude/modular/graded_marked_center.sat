@@ -1,0 +1,29 @@
+-- On a marked input the central entry of the rotated graph
+-- relates the two consecutive frame determinants.
+import modular.graded_link_frame_projection
+import modular.graded_marked_determinant
+
++ cuwa.marked.center (E : ℂ → Prop) (b : ℕ) (U : ℕ → ℕ → ℂ) (x : ℕ → ℂ) (z : ℂ)
+    (link : cuwa.rotate b (cuwa.matrix_graph E (b+1) U) x (cuwa.marked b z)) :
+    z=complex.mul (U b b) (x b)
+  have e := link.2 b (by omega)
+  have zero : csum b (fun i => complex.mul (U b i) (cuwa.turn b (cuwa.marked b z) x i))=complex.zero
+    apply csum.zero_of_all_zero; intro i hi
+    unfold cuwa.turn cuwa.marked; rw [if_pos hi,if_neg (by omega),complex.mul_zero]
+  unfold cmat.apply at e; rw [csum.succ,zero,complex.zero_add] at e
+  unfold cuwa.turn at e; rw [if_neg (by omega),if_neg (by omega)] at e
+  exact e
+
++ cuwa.marked_det.disc (b k : ℕ) (N : ℝ) (U Z : ℕ → ℕ → ℂ) (t : ℂ)
+    (lead : cmat.det k Z=complex.mul (U b b) t)
+    (last : cmat.det (k+1) Z=complex.mul (complex.neg (complex.of_real N)) t) :
+    complex.of_real (cuwa.frame_disc k N Z)=
+      complex.mul (cuwa.marked_det b 2 (complex.of_real N) U) (complex.mul (complex.conj t) t)
+  have norm : complex.norm_sq (complex.neg (complex.of_real N))=N^2
+    unfold complex.norm_sq; simp; ring
+  have two : cuwa.marked_det b 2 (complex.of_real N) U=
+      complex.mul (complex.mul (complex.of_real N) (complex.of_real N)) (complex.sub complex.one (complex.mul (complex.conj (U b b)) (U b b))) := by rfl
+  rw [two]; unfold cuwa.frame_disc
+  rw [last,lead,complex.norm_sq_mul,complex.norm_sq_mul,norm,complex.conj_mul_self_eq,complex.conj_mul_self_eq]
+  simp only [pow_two.real,complex.of_real_sub,complex.of_real_mul]
+  ring

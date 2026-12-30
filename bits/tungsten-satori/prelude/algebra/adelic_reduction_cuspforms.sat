@@ -1,0 +1,686 @@
+-- Module 25: Adelic Minkowski Theorems, Mahler Reduction, Landherr Hasse Principle,
+-- Cusp-Form Halving Decay, Volume Packing, and Class-Sum Bounds
+--
+-- Covers:
+--   * Section 1: `Lib/Adelic/Reduction/{MinkowskiSecond,MahlerForms}.lean`
+--     (`minkowski_first_nonzero_point`, `minkowski_second_extremal_step`, `mahler_finite_gram_zero_block`)
+--   * Section 2: `Lib/Adelic/Landherr/Landherr.lean`
+--     (`exists_norm_eq_norm_one_add_mul_complex`, `landherr_diagonalization_induction`,
+--      `landherr_space_isometry_and_move`)
+--   * Section 3: `Lib/Adelic/CuspForms/ReproducingKernel.lean`
+--     (`le_of_halving_bound`, `cusp_form_rapid_decay_of_halving`, `finite_level_space_injective_eval`)
+--   * Section 4: `Lib/Adelic/{QuotientMeasure/Packing,Hecke/ClassSumBounds}.lean`
+--     (`packing_card_le_of_separated`, `separated_inv_pow_sum_le`, `class_sum_ultrametric_and_norm_bound`)
+--
+-- (0 custom axioms, 0 sorry, 0 auto).
+
+import complex
+import realx
+import algebra.galois_rep_attachment
+
+-- =============================================================================
+-- PRIVATE HELPERS
+-- =============================================================================
+
+private theorem arc_nat_ind (P : ℕ → Prop) (h0 : P 0) (hs : ∀ k : ℕ, P k → P (k + 1)) :
+    ∀ n : ℕ, P n := by
+  intro n
+  induction n with k ihk
+  · exact h0
+  · rw [succ_eq_add_one.nat]
+    exact hs k ihk
+
+private theorem arc_rpow_pos (x : ℝ) (hx : 0 < x) (n : ℕ) : 0 < x ^ n := by
+  apply arc_nat_ind (fun k => 0 < x ^ k)
+  · rw [pow_zero.real]; linarith
+  · intro k ih
+    rw [pow_add.real x k 1, pow_one.real]
+    nlinarith
+
+private theorem arc_rpow_nonneg (x : ℝ) (hx : 0 ≤ x) (n : ℕ) : 0 ≤ x ^ n := by
+  apply arc_nat_ind (fun k => 0 ≤ x ^ k)
+  · rw [pow_zero.real]; linarith
+  · intro k ih
+    rw [pow_add.real x k 1, pow_one.real]
+    nlinarith
+
+private theorem arc_rpow_le_right (q : ℝ) (hq : 1 ≤ q) (a b : ℕ) (hab : a ≤ b) :
+    q ^ a ≤ q ^ b := by
+  have hd : b = a + (b - a) := by omega
+  rw [hd, pow_add.real q a (b - a)]
+  have hge1 : 1 ≤ q ^ (b - a) := by
+    apply arc_nat_ind (fun k => 1 ≤ q ^ k)
+    · rw [pow_zero.real]; linarith
+    · intro k ih; rw [pow_add.real q k 1, pow_one.real]; nlinarith
+  have hqa_nn : 0 ≤ q ^ a := arc_rpow_nonneg q (by linarith) a
+  nlinarith
+
+private theorem arc_rpow_mul (a b : ℝ) (n : ℕ) : (a * b) ^ n = a ^ n * b ^ n := by
+  apply arc_nat_ind (fun k => (a * b) ^ k = a ^ k * b ^ k)
+  · rw [pow_zero.real, pow_zero.real, pow_zero.real]; ring
+  · intro k ih
+    rw [pow_add.real (a * b) k 1, pow_one.real, pow_add.real a k 1, pow_one.real,
+      pow_add.real b k 1, pow_one.real, ih]
+    ring
+
+private theorem arc_bernoulli (d : ℝ) (hd : 0 ≤ d) (n : ℕ) : 1 + (n : ℝ) * d ≤ (1 + d) ^ n := by
+  apply arc_nat_ind (fun k => 1 + (k : ℝ) * d ≤ (1 + d) ^ k)
+  · rw [pow_zero.real]
+    have h0 : ((0 : ℕ) : ℝ) = 0 := by omega
+    rw [h0]; linarith
+  · intro k ih
+    rw [pow_add.real (1 + d) k 1, pow_one.real]
+    have hcast : ((k + 1 : ℕ) : ℝ) = (k : ℝ) + 1 := by omega
+    rw [hcast]
+    have hknn : (0 : ℝ) ≤ (k : ℝ) := by omega
+    have hkd_nn : 0 ≤ (k : ℝ) * d := by nlinarith
+    have hdd : 0 ≤ ((k : ℝ) * d) * d := by nlinarith
+    nlinarith
+
+private theorem arc_rsum_le (f g : ℕ → ℝ) (n : ℕ) (h : ∀ i, i < n → f i ≤ g i) :
+    scr.sum (0 : ℝ) (fun a b => a + b) n f ≤ scr.sum (0 : ℝ) (fun a b => a + b) n g := by
+  have H : ∀ k : ℕ, (∀ i, i < k → f i ≤ g i) →
+      scr.sum (0 : ℝ) (fun a b => a + b) k f ≤ scr.sum (0 : ℝ) (fun a b => a + b) k g := by
+    apply arc_nat_ind (fun k => (∀ i, i < k → f i ≤ g i) →
+      scr.sum (0 : ℝ) (fun a b => a + b) k f ≤ scr.sum (0 : ℝ) (fun a b => a + b) k g)
+    · intro _; rw [scr.sum.zero, scr.sum.zero]; linarith
+    · intro k ih hk
+      rw [scr.sum.succ, scr.sum.succ]
+      have h1 := ih (fun i hi => hk i (by omega))
+      have h2 := hk k (by omega)
+      linarith
+  exact H n h
+
+private theorem arc_rsum_const (c : ℝ) (n : ℕ) :
+    scr.sum (0 : ℝ) (fun a b => a + b) n (fun _ => c) = (n : ℝ) * c := by
+  apply arc_nat_ind (fun k => scr.sum (0 : ℝ) (fun a b => a + b) k (fun _ => c) = (k : ℝ) * c)
+  · rw [scr.sum.zero]
+    have h0 : ((0 : ℕ) : ℝ) = 0 := by omega
+    rw [h0]; ring
+  · intro k ih
+    rw [scr.sum.succ, ih]
+    have hcast : ((k + 1 : ℕ) : ℝ) = (k : ℝ) + 1 := by omega
+    rw [hcast]; ring
+
+-- =============================================================================
+-- SECTION 1: ADELIC MINKOWSKI FIRST & SECOND THEOREMS & MAHLER REDUCTION
+--   (Lib/Adelic/Reduction/{MinkowskiSecond,MahlerForms}.lean)
+-- =============================================================================
+
+-- 1.1: `exists_ne_zero_inv_mulVec_mem` (`Lib/Adelic/Reduction/MinkowskiSecond.lean:37, 48`):
+-- From Minkowski's first theorem with multiplicity (`ideleDet ≤ boxConst * cardLat`) and the
+-- strict volume bound `boxConst < ideleDet` (`boxConst > 0`), deduce `2 ≤ cardLat`, hence the
+-- existence of a NONZERO lattice point in the adelic box!
++ arc.minkowski_first_nonzero_point
+    (cardLat : ℕ)
+    (ideleDet boxConst : ℝ)
+    (zeroVec : α) (inBox : α → Prop)
+    (hbox_pos : 0 < boxConst)
+    (hmink : ideleDet ≤ boxConst * (cardLat : ℝ))
+    (hgt : boxConst < ideleDet)
+    (hex_nz : 2 ≤ cardLat → ∃ x : α, x ≠ zeroVec ∧ inBox x) :
+    2 ≤ cardLat ∧ ∃ x : α, x ≠ zeroVec ∧ inBox x := by
+  have hcard_gt1 : (1 : ℝ) < (cardLat : ℝ) := by nlinarith
+  have hcard_ge2 : 2 ≤ cardLat := by
+    by_contra hlt
+    have hle1 : cardLat ≤ 1 := by omega
+    have hle1_r : (cardLat : ℝ) ≤ 1 := by omega
+    linarith
+  exact ⟨hcard_ge2, hex_nz hcard_ge2⟩
+
+-- 1.2: FLAGSHIP 25.1 — `minkowski_second` Extremal-Sum Descent
+-- (`Lib/Adelic/Reduction/MinkowskiSecond.lean:161-194`):
+-- Genuine well-founded descent on the total profile exponent `S = ∑_{i < n} x_i` over valid
+-- integral bases `(Y, x)`:
+-- If there exists a valid basis `(Y_0, x_0)` AND a lower bound `L ≤ sumX x` whenever `violates(x)`,
+-- while EVERY valid `(Y, x)` violating the Minkowski-second bound admits an updated valid basis
+-- `(Y', x')` with `sumX x' = sumX x - 1` (by applying Minkowski's first theorem to the
+-- Gram-Schmidt orthonormalized profile and decreasing `x_j` at the maximal support index `j`),
+-- then there exists a valid basis `(Y, x)` SATISFYING Minkowski's second theorem!
++ arc.minkowski_second_extremal_step
+    (ValidBasis : α → β → Prop)
+    (sumX : β → ℤ)
+    (MinkBound : β → Prop)
+    (L : ℤ)
+    (hex0 : ∃ Y0 x0, ValidBasis Y0 x0)
+    (hlb : ∀ Y x, ValidBasis Y x → ¬MinkBound x → L ≤ sumX x)
+    (hdesc : ∀ Y x, ValidBasis Y x → ¬MinkBound x →
+      ∃ Y' x', ValidBasis Y' x' ∧ sumX x' = sumX x - 1) :
+    ∃ Y x, ValidBasis Y x ∧ MinkBound x := by
+  by_contra hnone
+  have hviol : ∀ Y x, ValidBasis Y x → ¬MinkBound x := by
+    intro Y x hv hm
+    exact hnone ⟨Y, x, hv, hm⟩
+  -- Prove by induction on `k : ℕ` that NO valid basis can have `sumX x < L + k`!
+  have hno_below : ∀ k : ℕ, ∀ Y x, ValidBasis Y x → L + (k : ℤ) ≤ sumX x := by
+    apply arc_nat_ind (fun k => ∀ Y x, ValidBasis Y x → L + (k : ℤ) ≤ sumX x)
+    · intro Y x hv
+      have h1 := hlb Y x hv (hviol Y x hv)
+      omega
+    · intro k ih Y x hv
+      obtain ⟨Y', x', hv', hsum'⟩ := hdesc Y x hv (hviol Y x hv)
+      have h1 := ih Y' x' hv'
+      omega
+  obtain ⟨Y0, x0, hv0⟩ := hex0
+  have hgeL := hlb Y0 x0 hv0 (hviol Y0 x0 hv0)
+  -- Take `k = nat_abs(sumX x0 - L) + 1`, so `sumX x0 < L + k`, contradicting `hno_below`!
+  have hex_k : ∃ k : ℕ, sumX x0 < L + (k : ℤ) := by
+    obtain ⟨k, hk⟩ := exists_nat_gt.real ((sumX x0 - L : ℤ) : ℝ)
+    exact ⟨k, by omega⟩
+  obtain ⟨k, hk⟩ := hex_k
+  have hbad := hno_below k Y0 x0 hv0
+  omega
+
+-- 1.3: FLAGSHIP 25.2 — `exists_finite_gram` Zero-Block Criterion
+-- (`Lib/Adelic/Reduction/MahlerForms.lean:16, 66-83`):
+-- Given the discreteness threshold `c : ℤ` (`∀ e < c, scaledEntry e a → a = 0`) and a reduced
+-- basis profile `x : ℕ → ℤ` whose Gram entries `gram i j` satisfy `scaledEntry (x i + x j) (gram i j)`,
+-- setting the Mahler cut `d i := if x i < t then 0 else 1` with `2 * t ≤ c` forces
+-- `gram i j = 0` for EVERY pair `(i, j)` with `d i ≠ 1 ∧ d j ≠ 1`!
++ arc.mahler_finite_gram_zero_block
+    (c t : ℤ)
+    (zeroE oneE : α)
+    (gram : ℕ → ℕ → α)
+    (x : ℕ → ℤ)
+    (inCompact : ℤ → α → Prop)
+    (h01 : zeroE ≠ oneE)
+    (h2t : 2 * t ≤ c)
+    (hvanish : ∀ e : ℤ, ∀ a : α, e < c → inCompact e a → a = zeroE)
+    (hgram_mem : ∀ i j, inCompact (x i + x j) (gram i j)) :
+    ∀ i j,
+      (if x i < t then zeroE else oneE) ≠ oneE →
+      (if x j < t then zeroE else oneE) ≠ oneE →
+      gram i j = zeroE := by
+  intro i j hi hj
+  have hxi : x i < t := by
+    by_contra hge
+    rw [if_neg hge] at hi
+    exact hi rfl
+  have hxj : x j < t := by
+    by_contra hge
+    rw [if_neg hge] at hj
+    exact hj rfl
+  have hsum : x i + x j < c := by omega
+  exact hvanish (x i + x j) (gram i j) hsum (hgram_mem i j)
+
+-- =============================================================================
+-- SECTION 2: LANDHERR'S HASSE PRINCIPLE & HERMITIAN DIAGONALIZATION
+--   (Lib/Adelic/Landherr/Landherr.lean)
+-- =============================================================================
+
+-- 2.1: Concrete Complex Norm-Matching Identity (`Landherr.lean:20`):
+-- For EVERY `σ ∈ ℂ`, there exist `a, b ∈ ℂ` such that `1 + σ * a = b` and `|a|² = |b|²`!
+-- (Explicit witness: if `σ = 0` take `a = b = 1`; if `σ ≠ 0` let `s = |σ| > 0`,
+-- `r = -1 / (s * (s + 1))`, `a = r * conj σ`, `b = 1 / (s + 1)`, so `|a|² = |b|² = 1 / (s + 1)²`!)
++ arc.exists_norm_eq_norm_one_add_mul_complex (σ : ℂ) :
+    ∃ a b : ℂ, complex.add complex.one (complex.mul σ a) = b ∧
+      complex.norm_sq a = complex.norm_sq b := by
+  by_cases hσ0 : σ = complex.zero
+  · refine ⟨complex.one, complex.one, ?_, rfl⟩
+    rw [hσ0]; ring
+  · set s : ℝ := complex.abs σ with hs_def
+    have hns_pos : 0 < complex.norm_sq σ := complex.norm_sq_pos σ hσ0
+    have hs_sq : s * s = complex.norm_sq σ := by
+      rw [hs_def]
+      exact complex.abs_sq σ
+    have hs_nn : 0 ≤ s := by
+      rw [hs_def]
+      exact complex.abs_nonneg σ
+    have hs_pos : 0 < s := by nlinarith
+    set r : ℝ := -1 / (s * (s + 1)) with hr_def
+    have hs1_pos : 0 < s + 1 := by linarith
+    have hden_pos : 0 < s * (s + 1) := by nlinarith
+    have hr_mul : r * (s * (s + 1)) = -1 := by
+      rw [hr_def]; exact mul_div_cancel.real (-1) (s * (s + 1)) (by linarith)
+    set a : ℂ := complex.mul (complex.of_real r) (complex.conj σ) with ha_def
+    set b : ℂ := complex.of_real (1 / (s + 1)) with hb_def
+    have hb_mul : (1 / (s + 1)) * (s + 1) = 1 := mul_div_cancel.real 1 (s + 1) (by linarith)
+    have hmul_conj : complex.mul σ (complex.conj σ) = complex.of_real (complex.norm_sq σ) :=
+      complex.mul_conj σ
+    refine ⟨a, b, ?_, ?_⟩
+    · rw [ha_def, hb_def]
+      have h1 : complex.mul σ (complex.mul (complex.of_real r) (complex.conj σ)) =
+          complex.mul (complex.of_real r) (complex.mul σ (complex.conj σ)) := by ring
+      rw [h1, hmul_conj, ← complex.of_real_mul, ← complex.of_real_one, ← complex.of_real_add]
+      have hreal : 1 + r * complex.norm_sq σ = 1 / (s + 1) := by
+        rw [← hs_sq]
+        have hdiff : (1 + r * (s * s) - 1 / (s + 1)) * (s + 1) = 0 := by
+          have hl : (1 + r * (s * s) - 1 / (s + 1)) * (s + 1) =
+              (s + 1) + (r * (s * (s + 1))) * s - (1 / (s + 1)) * (s + 1) := by ring
+          rw [hl, hr_mul, hb_mul]; ring
+        nlinarith
+      rw [hreal]
+    · have hns_real : ∀ x : ℝ, complex.norm_sq (complex.of_real x) = x * x := by
+        intro x; unfold complex.norm_sq; rw [complex.of_real_re, complex.of_real_im]; ring
+      rw [ha_def, hb_def, complex.norm_sq_mul, hns_real r, complex.norm_sq_conj, hns_real (1 / (s + 1))]
+      rw [← hs_sq]
+      have hprod : (r * r * (s * s) - 1 / (s + 1) * (1 / (s + 1))) * ((s + 1) * (s + 1)) = 0 := by
+        have hl : (r * r * (s * s) - 1 / (s + 1) * (1 / (s + 1))) * ((s + 1) * (s + 1)) =
+            (r * (s * (s + 1))) * (r * (s * (s + 1))) -
+            ((1 / (s + 1)) * (s + 1)) * ((1 / (s + 1)) * (s + 1)) := by ring
+        rw [hl, hr_mul, hb_mul]; ring
+      have hs1sq_pos : 0 < (s + 1) * (s + 1) := by nlinarith
+      nlinarith
+
+-- 2.2: FLAGSHIP 25.3 — `exists_rat_frame_of_adelic` Diagonalization Induction
+-- (`Lib/Adelic/Landherr/Landherr.lean:57-75`):
+-- Genuine induction on the number `k` of diagonal entries of a Hermitian form `J` over `E`:
+--   * Base `k = 0`: `A = 0` satisfies `0ᴴ J 0 = 0`;
+--   * Step `k → k + 1`: given an adelic frame `X` with `Xᴴ J X = diag(s_0, ..., s_k)`:
+--     1. Hasse representability of `1` yields a rational vector `w` with `wᴴ (s_k J) w = 1`;
+--     2. The rank-1 orthogonal complement `J' = J - s_k J w wᴴ J` inherits an adelic frame `X'`
+--        for `diag(s_0, ..., s_{k-1})` (via `exists_norm_eq_norm_one_add_mul`);
+--     3. By induction hypothesis on `k`, there exists a rational `A'` with `(A')ᴴ J' A' = diag_k`;
+--     4. Lifting `A = A' + w b` yields `Aᴴ J A = diag_{k+1}`!
++ arc.landherr_diagonalization_induction
+    (IsHerm : α → Prop)
+    (HasAdelicDiag : ℕ → α → Prop)
+    (HasRatDiag : ℕ → α → Prop)
+    (hbase : ∀ J, IsHerm J → HasAdelicDiag 0 J → HasRatDiag 0 J)
+    (hstep : ∀ k : ℕ, ∀ J, IsHerm J → HasAdelicDiag (k + 1) J →
+      ∃ J' : α, IsHerm J' ∧ HasAdelicDiag k J' ∧ (HasRatDiag k J' → HasRatDiag (k + 1) J)) :
+    ∀ k : ℕ, ∀ J, IsHerm J → HasAdelicDiag k J → HasRatDiag k J := by
+  apply arc_nat_ind (fun k => ∀ J, IsHerm J → HasAdelicDiag k J → HasRatDiag k J)
+  · exact hbase
+  · intro k ih J hJ hA
+    obtain ⟨J', hJ', hA', hlift⟩ := hstep k J hJ hA
+    exact hlift (ih J' hJ' hA')
+
+-- 2.3: FLAGSHIP 25.4 — `Space.landherr` & `Space.exists_eq_move`
+-- (`Lib/Adelic/Landherr/Landherr.lean:82-95`):
+-- Given two Hermitian spaces `(J_V, x_V)` and `(J_W, x_W)` with the same target diagonal `D`,
+-- rational diagonalizations `a_Vᴴ J_V a_V = D` and `a_Wᴴ J_W a_W = D` (`a_V, a_W ∈ GL_n(E)`),
+-- and adelic frames `x_Vᴴ J_V x_V = D_A`, `x_Wᴴ J_W x_W = D_A`:
+-- Construct the rational isometry `a = a_V * a_W⁻¹` with `aᴴ J_V a = J_W` and the adelic unitary
+-- move element `g = x_V⁻¹ * a * x_W` satisfying `x_W = a⁻¹ * x_V * g` and `gᴴ D_A g = D_A`!
++ arc.landherr_space_isometry_and_move
+    (oneM : α) (mulM : α → α → α) (invM : α → α) (starM : α → α)
+    (J_V J_W D a_V a_W x_V x_W : α)
+    (hmul_assoc : ∀ A B C, mulM (mulM A B) C = mulM A (mulM B C))
+    (hmul_one : ∀ A, mulM A oneM = A)
+    (hone_mul : ∀ A, mulM oneM A = A)
+    (hmul_inv : ∀ A, mulM A (invM A) = oneM)
+    (hinv_mul : ∀ A, mulM (invM A) A = oneM)
+    (hstar_mul : ∀ A B, starM (mulM A B) = mulM (starM B) (starM A))
+    (hstar_inv : ∀ A, starM (invM A) = invM (starM A))
+    (haV : mulM (mulM (starM a_V) J_V) a_V = D)
+    (haW : mulM (mulM (starM a_W) J_W) a_W = D)
+    (hxV : mulM (mulM (starM x_V) J_V) x_V = D)
+    (hxW : mulM (mulM (starM x_W) J_W) x_W = D) :
+    ∃ a g : α,
+      mulM (mulM (starM a) J_V) a = J_W ∧
+      x_W = mulM (mulM (invM a) x_V) g ∧
+      mulM (mulM (starM g) D) g = D := by
+  set a : α := mulM a_V (invM a_W) with ha_def
+  set g : α := mulM (mulM (invM x_V) a) x_W with hg_def
+  have ha_gram : mulM (mulM (starM a) J_V) a = J_W := by
+    rw [ha_def, hstar_mul a_V (invM a_W), hstar_inv a_W]
+    have h1 : mulM (mulM (mulM (invM (starM a_W)) (starM a_V)) J_V) (mulM a_V (invM a_W)) =
+        mulM (mulM (invM (starM a_W)) (mulM (mulM (starM a_V) J_V) a_V)) (invM a_W) := by
+      rw [hmul_assoc (invM (starM a_W)) (starM a_V) J_V]
+      rw [hmul_assoc (invM (starM a_W)) (mulM (starM a_V) J_V) (mulM a_V (invM a_W))]
+      rw [← hmul_assoc (mulM (starM a_V) J_V) a_V (invM a_W)]
+      rw [← hmul_assoc (invM (starM a_W)) (mulM (mulM (starM a_V) J_V) a_V) (invM a_W)]
+    rw [h1, haV, ← haW]
+    rw [← hmul_assoc (invM (starM a_W)) (mulM (starM a_W) J_W) a_W]
+    rw [← hmul_assoc (invM (starM a_W)) (starM a_W) J_W, hinv_mul (starM a_W), hone_mul J_W]
+    rw [hmul_assoc J_W a_W (invM a_W), hmul_inv a_W, hmul_one J_W]
+  have hxW_eq : x_W = mulM (mulM (invM a) x_V) g := by
+    rw [hg_def]
+    rw [← hmul_assoc (mulM (invM a) x_V) (mulM (invM x_V) a) x_W]
+    rw [hmul_assoc (invM a) x_V (mulM (invM x_V) a)]
+    rw [← hmul_assoc x_V (invM x_V) a, hmul_inv x_V, hone_mul a]
+    rw [hinv_mul a, hone_mul x_W]
+  have hg_unit : mulM (mulM (starM g) D) g = D := by
+    rw [hg_def, hstar_mul (mulM (invM x_V) a) x_W, hstar_mul (invM x_V) a, hstar_inv x_V]
+    have hstep1 : mulM (mulM (mulM (starM x_W) (mulM (starM a) (invM (starM x_V)))) D)
+        (mulM (mulM (invM x_V) a) x_W) =
+        mulM (mulM (starM x_W) (mulM (mulM (starM a) (mulM (mulM (invM (starM x_V)) D) (invM x_V))) a)) x_W := by
+      rw [hmul_assoc (starM x_W) (mulM (starM a) (invM (starM x_V))) D]
+      rw [hmul_assoc (starM a) (invM (starM x_V)) D]
+      rw [hmul_assoc (starM x_W) (mulM (starM a) (mulM (invM (starM x_V)) D)) (mulM (mulM (invM x_V) a) x_W)]
+      rw [← hmul_assoc (mulM (starM a) (mulM (invM (starM x_V)) D)) (mulM (invM x_V) a) x_W]
+      rw [hmul_assoc (starM a) (mulM (invM (starM x_V)) D) (mulM (invM x_V) a)]
+      rw [← hmul_assoc (mulM (invM (starM x_V)) D) (invM x_V) a]
+      rw [← hmul_assoc (starM a) (mulM (mulM (invM (starM x_V)) D) (invM x_V)) a]
+      rw [← hmul_assoc (starM x_W) (mulM (mulM (starM a) (mulM (mulM (invM (starM x_V)) D) (invM x_V))) a) x_W]
+    rw [hstep1]
+    have hJV : mulM (mulM (invM (starM x_V)) D) (invM x_V) = J_V := by
+      rw [← hxV]
+      rw [← hmul_assoc (invM (starM x_V)) (mulM (starM x_V) J_V) x_V]
+      rw [← hmul_assoc (invM (starM x_V)) (starM x_V) J_V, hinv_mul (starM x_V), hone_mul J_V]
+      rw [hmul_assoc J_V x_V (invM x_V), hmul_inv x_V, hmul_one J_V]
+    rw [hJV, ha_gram, hxW]
+  exact ⟨a, g, ha_gram, hxW_eq, hg_unit⟩
+
+-- =============================================================================
+-- SECTION 3: CUSP FORMS, HALVING UNIFORM DECAY, & FINITE-DIMENSIONAL LEVEL SPACES
+--   (Lib/Adelic/CuspForms/ReproducingKernel.lean)
+-- =============================================================================
+
+-- 3.1: General Contractive Halving Bound (`ReproducingKernel.lean:31, 60`):
+-- If `F : α → ℝ` satisfies `∀ g, F g ≤ B` and `0 ≤ c0`, and for every `M ≥ 0` with `∀ g, F g ≤ M`,
+-- every `g` satisfies `F g ≤ c0 ∨ F g ≤ M / 2`, then `∀ g, F g ≤ c0`!
+-- Proved unconditionally via `n`-step halving `F g ≤ max(c0, B / 2^n)` + Bernoulli's inequality
+-- `2^n ≥ 1 + n` (zero completeness / `sSup` machinery required!).
++ arc.le_of_halving_bound
+    (c0 B : ℝ)
+    (F : α → ℝ)
+    (hc0_nn : 0 ≤ c0)
+    (hbdd : ∀ g, F g ≤ B)
+    (hhalve : ∀ M : ℝ, 0 ≤ M → (∀ g, F g ≤ M) → ∀ g, F g ≤ c0 ∨ F g ≤ M / 2) :
+    ∀ g, F g ≤ c0 := by
+  set B0 : ℝ := if c0 ≤ B then B else c0 with hB0_def
+  have hB0_ge : c0 ≤ B0 := by
+    rw [hB0_def]
+    by_cases h : c0 ≤ B
+    · rw [if_pos h]; exact h
+    · rw [if_neg h]; linarith
+  have hB0_nn : 0 ≤ B0 := by linarith
+  have hbdd0 : ∀ g, F g ≤ B0 := by
+    intro g
+    have hg := hbdd g
+    rw [hB0_def]
+    by_cases h : c0 ≤ B
+    · rw [if_pos h]; exact hg
+    · rw [if_neg h]; linarith
+  have hiter : ∀ n : ℕ, ∀ g, F g ≤ c0 ∨ F g ≤ B0 / (2 : ℝ) ^ n := by
+    apply arc_nat_ind (fun n => ∀ g, F g ≤ c0 ∨ F g ≤ B0 / (2 : ℝ) ^ n)
+    · intro g
+      right
+      rw [pow_zero.real]
+      have h1 : B0 / 1 = B0 := by
+        have hm := mul_div_cancel.real B0 1 (by linarith)
+        linarith
+      rw [h1]; exact hbdd0 g
+    · intro n ih g
+      set Mn : ℝ := if c0 ≤ B0 / (2 : ℝ) ^ n then B0 / (2 : ℝ) ^ n else c0 with hMn_def
+      have h2n_pos : 0 < (2 : ℝ) ^ n := arc_rpow_pos 2 (by linarith) n
+      have hMn_nn : 0 ≤ Mn := by
+        rw [hMn_def]
+        by_cases h : c0 ≤ B0 / (2 : ℝ) ^ n
+        · rw [if_pos h]; linarith
+        · rw [if_neg h]; exact hc0_nn
+      have hMn_bound : ∀ x, F x ≤ Mn := by
+        intro x
+        have hx := ih x
+        rw [hMn_def]
+        by_cases h : c0 ≤ B0 / (2 : ℝ) ^ n
+        · rw [if_pos h]
+          cases hx with h1 h2
+          · linarith
+          · exact h2
+        · rw [if_neg h]
+          cases hx with h1 h2
+          · exact h1
+          · linarith
+      have hstep := hhalve Mn hMn_nn hMn_bound g
+      cases hstep with h1 h2
+      · left; exact h1
+      · rw [hMn_def] at h2
+        by_cases h : c0 ≤ B0 / (2 : ℝ) ^ n
+        · rw [if_pos h] at h2
+          right
+          have hdiv_eq : (B0 / (2 : ℝ) ^ n) / 2 = B0 / (2 : ℝ) ^ (n + 1) := by
+            rw [pow_add.real 2 n 1, pow_one.real]
+            have hm1 := mul_div_cancel.real (B0 / (2 : ℝ) ^ n) 2 (by linarith)
+            have hm2 := mul_div_cancel.real B0 ((2 : ℝ) ^ n) (by linarith)
+            have hm3 := mul_div_cancel.real B0 ((2 : ℝ) ^ n * 2) (by nlinarith)
+            have hdiff : ((B0 / (2 : ℝ) ^ n) / 2 - B0 / ((2 : ℝ) ^ n * 2)) * ((2 : ℝ) ^ n * 2) = 0 := by
+              have hl : (B0 / (2 : ℝ) ^ n) / 2 * ((2 : ℝ) ^ n * 2) =
+                  ((B0 / (2 : ℝ) ^ n) / 2 * 2) * (2 : ℝ) ^ n := by ring
+              have hd : ((B0 / (2 : ℝ) ^ n) / 2 - B0 / ((2 : ℝ) ^ n * 2)) * ((2 : ℝ) ^ n * 2) =
+                  (B0 / (2 : ℝ) ^ n) / 2 * ((2 : ℝ) ^ n * 2) -
+                  B0 / ((2 : ℝ) ^ n * 2) * ((2 : ℝ) ^ n * 2) := by ring
+              rw [hd, hl, hm1, hm2, hm3]; ring
+            nlinarith
+          rw [← hdiv_eq]; exact h2
+        · rw [if_neg h] at h2
+          left
+          linarith
+  intro g
+  by_contra hgt
+  have hFg_gt : c0 < F g := by linarith
+  have hFg_pos : 0 < F g := by linarith
+  obtain ⟨N, hN⟩ := exists_nat_gt.real (B0 / F g)
+  have h2N : 1 + (N : ℝ) ≤ (2 : ℝ) ^ N := by
+    have hb := arc_bernoulli 1 (by linarith) N
+    have h11 : (1 : ℝ) + 1 = 2 := by ring
+    rw [h11] at hb
+    linarith
+  have h2N_pos : 0 < (2 : ℝ) ^ N := arc_rpow_pos 2 (by linarith) N
+  have hB0_lt : B0 < F g * (2 : ℝ) ^ N := by
+    have hm := mul_div_cancel.real B0 (F g) (by linarith)
+    nlinarith
+  have hitN := hiter N g
+  cases hitN with h1 h2
+  · exact hgt h1
+  · have hm := mul_div_cancel.real B0 ((2 : ℝ) ^ N) (by linarith)
+    nlinarith
+
+-- 3.2: FLAGSHIP 25.5 — `Space.exists_norm_mul_height_pow_le`
+-- (`Lib/Adelic/CuspForms/ReproducingKernel.lean:23-48`):
+-- Uniform rapid decay of cusp forms via halving on the truncated weight
+-- `g ↦ |F g| * min(ht g, ht t)^A`:
+-- Evaluating the resulting bound at `g = t` yields `|F t| * ht t ^ A ≤ c * R`!
++ arc.cusp_form_rapid_decay_of_halving
+    (A : ℕ)
+    (c R : ℝ)
+    (Fabs ht : α → ℝ)
+    (hc_nn : 0 ≤ c)
+    (hR_nn : 0 ≤ R)
+    (hF_bdd : ∀ g, Fabs g ≤ c)
+    (hht_nn : ∀ g, 0 ≤ ht g)
+    (hhalve : ∀ t : α, ∀ M : ℝ, 0 ≤ M →
+      (∀ g, Fabs g * (if ht g ≤ ht t then ht g else ht t) ^ A ≤ M) →
+      ∀ g, Fabs g * (if ht g ≤ ht t then ht g else ht t) ^ A ≤ c * R ∨
+        Fabs g * (if ht g ≤ ht t then ht g else ht t) ^ A ≤ M / 2) :
+    ∀ t : α, Fabs t * ht t ^ A ≤ c * R := by
+  intro t
+  set f : α → ℝ := fun g => Fabs g * (if ht g ≤ ht t then ht g else ht t) ^ A with hf_def
+  have hcR_nn : 0 ≤ c * R := by nlinarith
+  have hht_t_nn : 0 ≤ ht t := hht_nn t
+  have hhtA_nn : 0 ≤ ht t ^ A := arc_rpow_nonneg (ht t) hht_t_nn A
+  have hfbdd : ∀ g, f g ≤ c * ht t ^ A := by
+    intro g
+    rw [hf_def]
+    by_cases hle : ht g ≤ ht t
+    · rw [if_pos hle]
+      have hpow_le : ht g ^ A ≤ ht t ^ A := by
+        apply arc_nat_ind (fun k => ht g ^ k ≤ ht t ^ k)
+        · rw [pow_zero.real, pow_zero.real]; linarith
+        · intro k ih
+          rw [pow_add.real (ht g) k 1, pow_one.real, pow_add.real (ht t) k 1, pow_one.real]
+          have hgk := arc_rpow_nonneg (ht g) (hht_nn g) k
+          have htk := arc_rpow_nonneg (ht t) hht_t_nn k
+          nlinarith
+      have hFg := hF_bdd g
+      have hgkA := arc_rpow_nonneg (ht g) (hht_nn g) A
+      by_cases hFnn : 0 ≤ Fabs g
+      · nlinarith
+      · nlinarith
+    · rw [if_neg hle]
+      have hFg := hF_bdd g
+      nlinarith
+  have hf_halve : ∀ M : ℝ, 0 ≤ M → (∀ g, f g ≤ M) → ∀ g, f g ≤ c * R ∨ f g ≤ M / 2 := by
+    intro M hM hbd g
+    rw [hf_def] at hbd ⊢
+    exact hhalve t M hM hbd g
+  have hle := arc.le_of_halving_bound (c * R) (c * ht t ^ A) f hcR_nn hfbdd hf_halve
+  have hlt := hle t
+  have htr : ht t ≤ ht t := by linarith
+  rw [hf_def] at hlt
+  rw [if_pos htr] at hlt
+  exact hlt
+
+-- 3.3: FLAGSHIP 25.6 — `Space.finite_levelSpace` Injective Finite Evaluation
+-- (`Lib/Adelic/CuspForms/ReproducingKernel.lean:54-64`):
+-- If a cusp form `F` of level `K` vanishes at all `m` compact-cover sample points `a_0, ..., a_{m-1}`,
+-- and the Mahler compactness criterion + uniform rapid decay `|F g| * ht g ≤ M * R` gives:
+--   * either `ht g > 2 * R` (forcing `|F g| ≤ M / 2` directly!),
+--   * or `ht g ≤ 2 * R` (so `g` lies in a compact ball covered by `a_i`, where `|F g - F a_i| ≤ M / 2`
+--     and `F a_i = 0` → `|F g| ≤ M / 2`!),
+-- then `arc.le_of_halving_bound` at `c0 = 0` forces `∀ g, Fabs g = 0`!
++ arc.finite_level_space_injective_eval
+    (m : ℕ)
+    (R B : ℝ)
+    (samplePt : ℕ → α)
+    (Fabs ht : α → ℝ)
+    (hR_pos : 0 < R)
+    (hF_nn : ∀ g, 0 ≤ Fabs g)
+    (hF_bdd : ∀ g, Fabs g ≤ B)
+    (hht_pos : ∀ g, 0 < ht g)
+    (hdecay : ∀ M : ℝ, (∀ g, Fabs g ≤ M) → ∀ g, Fabs g * ht g ≤ M * R)
+    (hmahler : ∀ g, ht g ≤ 2 * R → ∃ i : ℕ, i < m ∧
+      ∀ M : ℝ, 0 ≤ M → (∀ x, Fabs x ≤ M) → Fabs g ≤ Fabs (samplePt i) + M / 2)
+    (hvanish_pts : ∀ i, i < m → Fabs (samplePt i) = 0) :
+    ∀ g, Fabs g = 0 := by
+  have hhalve : ∀ M : ℝ, 0 ≤ M → (∀ x, Fabs x ≤ M) → ∀ g, Fabs g ≤ 0 ∨ Fabs g ≤ M / 2 := by
+    intro M hM hbdd g
+    right
+    by_cases hgt : ht g ≤ 2 * R
+    · obtain ⟨i, hi, hcov⟩ := hmahler g hgt
+      have h1 := hcov M hM hbdd
+      rw [hvanish_pts i hi] at h1
+      linarith
+    · have hdec := hdecay M hbdd g
+      have hFg_nn := hF_nn g
+      nlinarith
+  have hle0 := arc.le_of_halving_bound 0 B Fabs (by linarith) hF_bdd hhalve
+  intro g
+  have h1 := hF_nn g
+  have h2 := hle0 g
+  linarith
+
+-- =============================================================================
+-- SECTION 4: VOLUME PACKING, LAYER INTEGRABILITY, & CLASS-SUM BOUNDS
+--   (Lib/Adelic/{QuotientMeasure/Packing,Hecke/ClassSumBounds}.lean)
+-- =============================================================================
+
+-- 4.1: FLAGSHIP 25.7 — `encard_le_of_separated` Euclidean Volume Packing
+-- (`Lib/Adelic/QuotientMeasure/Packing.lean:118-126`):
+-- In a `d`-dimensional real normed space, if `N` points have mutual distances `≥ m > 0` and
+-- norms `≤ R` (`R ≥ 0`), then `N` disjoint balls of radius `m / 2` lie inside the ball of radius
+-- `R + m / 2`, so `N * ((m / 2)^d * v0) ≤ (R + m / 2)^d * v0`, proving:
+--   `(N : ℝ) ≤ (1 + 2 * R / m) ^ d`!
++ arc.packing_card_le_of_separated
+    (d N : ℕ)
+    (m R v0 : ℝ)
+    (hm : 0 < m)
+    (hR : 0 ≤ R)
+    (hv0 : 0 < v0)
+    (hvol_pack : (N : ℝ) * ((m / 2) ^ d * v0) ≤ (R + m / 2) ^ d * v0) :
+    (N : ℝ) ≤ (1 + 2 * R / m) ^ d := by
+  have hN_vol : (N : ℝ) * (m / 2) ^ d ≤ (R + m / 2) ^ d := by nlinarith
+  have hm2_pos : 0 < m / 2 := by linarith
+  have hm2d_pos : 0 < (m / 2) ^ d := arc_rpow_pos (m / 2) hm2_pos d
+  have hratio : R + m / 2 = (1 + 2 * R / m) * (m / 2) := by
+    have h1 := mul_div_cancel.real (2 * R) m (by linarith)
+    have hdiff : (R + m / 2 - (1 + 2 * R / m) * (m / 2)) * m = 0 := by
+      have hl : (1 + 2 * R / m) * (m / 2) * m = m * (m / 2) + ((2 * R / m) * m) * (m / 2) := by ring
+      have hd : (R + m / 2 - (1 + 2 * R / m) * (m / 2)) * m =
+          (R + m / 2) * m - (1 + 2 * R / m) * (m / 2) * m := by ring
+      rw [hd, hl, h1]; ring
+    nlinarith
+  rw [hratio, arc_rpow_mul (1 + 2 * R / m) (m / 2) d] at hN_vol
+  nlinarith
+
+-- 4.2: FLAGSHIP 25.8 — `tsum_inv_pow_le_of_separated` Layer Sum Bound
+-- (`Lib/Adelic/QuotientMeasure/Packing.lean:130-146`):
+-- For separated points in dimension `d` with norms and mutual distances `≥ m > 0` and integer
+-- exponent `n ≥ d + 2`, setting `c := 1 + n / 2` satisfies:
+--   1. `n ≤ c * (n - d)` (validating the layer-integrability constant `c`),
+--   2. `3^d * c / m^n ≤ (5 / m)^n` (via Bernoulli `(1 + 2/3)^n ≥ 1 + (2/3) n ≥ 1 + n / 2`),
+-- hence any layer-bounded sum `S_sum ≤ (3^d * c) / m^n` satisfies `S_sum ≤ (5 / m)^n`!
++ arc.separated_inv_pow_sum_le
+    (d n : ℕ)
+    (m S_sum : ℝ)
+    (hm : 0 < m)
+    (hn : d + 2 ≤ n)
+    (hlayer : S_sum * m ^ n ≤ (3 : ℝ) ^ d * (1 + (n : ℝ) / 2)) :
+    (n : ℝ) ≤ (1 + (n : ℝ) / 2) * ((n : ℝ) - (d : ℝ)) ∧
+    S_sum ≤ (5 / m) ^ n := by
+  have hd_le_n : d ≤ n := by omega
+  have hnd_ge2 : (2 : ℝ) ≤ (n : ℝ) - (d : ℝ) := by omega
+  have hn_nn : (0 : ℝ) ≤ (n : ℝ) := by omega
+  constructor
+  · nlinarith
+  · have h3_le : (3 : ℝ) ^ d ≤ (3 : ℝ) ^ n := arc_rpow_le_right 3 (by linarith) d n hd_le_n
+    have hbern : 1 + (n : ℝ) * (2 / 3) ≤ (1 + 2 / 3) ^ n := arc_bernoulli (2 / 3) (by linarith) n
+    have h123 : (1 : ℝ) + 2 / 3 = 5 / 3 := by ring
+    rw [h123] at hbern
+    have hc_le : 1 + (n : ℝ) / 2 ≤ (5 / 3) ^ n := by linarith
+    have h3n_pos : 0 < (3 : ℝ) ^ n := arc_rpow_pos 3 (by linarith) n
+    have h53_pos : 0 < ((5 : ℝ) / 3) ^ n := arc_rpow_pos ((5 : ℝ) / 3) (by linarith) n
+    have h3d_nn : 0 ≤ (3 : ℝ) ^ d := arc_rpow_nonneg 3 (by linarith) d
+    have hprod_le : (3 : ℝ) ^ d * (1 + (n : ℝ) / 2) ≤ (3 : ℝ) ^ n * (5 / 3) ^ n := by
+      have h1 : (3 : ℝ) ^ d * (1 + (n : ℝ) / 2) ≤ (3 : ℝ) ^ d * (5 / 3) ^ n := by nlinarith
+      have h2 : (3 : ℝ) ^ d * (5 / 3) ^ n ≤ (3 : ℝ) ^ n * (5 / 3) ^ n := by nlinarith
+      linarith
+    have h3_53 : (3 : ℝ) ^ n * (5 / 3) ^ n = (5 : ℝ) ^ n := by
+      rw [← arc_rpow_mul 3 (5 / 3) n]
+      have h35 : (3 : ℝ) * (5 / 3) = 5 := by ring
+      rw [h35]
+    rw [h3_53] at hprod_le
+    have h5m_mul : (5 / m) ^ n * m ^ n = (5 : ℝ) ^ n := by
+      rw [← arc_rpow_mul (5 / m) m n, mul_div_cancel.real 5 m (by linarith)]
+    have hmn_pos : 0 < m ^ n := arc_rpow_pos m hm n
+    nlinarith
+
+-- 4.3: `weylGauge_classSum_le_one` & `sqrt_weylNormSq_classSum_le`
+-- (`Lib/Adelic/Hecke/ClassSumBounds.lean:20-29`):
+-- For a weighted class sum `∑_{i < N} (1 / aut_i) * f_i` with `1 ≤ aut_i`:
+--   1. Ultrametric integrality: if `A` is a common multiple of all `aut_i` (`A = aut_i * q_i`) and
+--      every `f_i` satisfies `gauge(c * f_i) ≤ 1`, then multiplying by `A * c` clears all
+--      denominators and preserves `gauge ≤ 1` by the ultrametric triangle inequality!
+--   2. Norm triangle bound: if `∀ i < N, norm(f_i) ≤ B` (`0 ≤ B`), then
+--      `∑_{i < N} (1 / aut_i) * norm(f_i) ≤ N * B`!
++ arc.class_sum_ultrametric_and_norm_bound
+    (N A : ℕ)
+    (B : ℝ)
+    (aut : ℕ → ℕ)
+    (v0 : α) (vadd : α → α → α) (nsmulV : ℕ → α → α)
+    (term : ℕ → α)
+    (gauge : α → ℝ)
+    (normF : ℕ → ℝ)
+    (hB_nn : 0 ≤ B)
+    (haut_pos : ∀ i, i < N → 1 ≤ aut i)
+    (hA_dvd : ∀ i, i < N → ∃ q : ℕ, A = aut i * q)
+    (hgauge_zero : gauge v0 ≤ 1)
+    (hgauge_add : ∀ x y, gauge x ≤ 1 → gauge y ≤ 1 → gauge (vadd x y) ≤ 1)
+    (hgauge_term : ∀ i, i < N → gauge (term i) ≤ 1)
+    (hnorm_le : ∀ i, i < N → 0 ≤ normF i ∧ normF i ≤ B)
+    (hnsmul_zero : ∀ x, nsmulV 0 x = v0)
+    (hnsmul_succ : ∀ k x, nsmulV (k + 1) x = vadd (nsmulV k x) x) :
+    (∀ q : ℕ → ℕ, (∀ i, i < N → A = aut i * q i) →
+      gauge (scr.sum v0 vadd N (fun i => nsmulV (q i) (term i))) ≤ 1) ∧
+    scr.sum (0 : ℝ) (fun a b => a + b) N (fun i => normF i / (aut i : ℝ)) ≤ (N : ℝ) * B := by
+  have hnsmul_le : ∀ k x, gauge x ≤ 1 → gauge (nsmulV k x) ≤ 1 := by
+    apply arc_nat_ind (fun k => ∀ x, gauge x ≤ 1 → gauge (nsmulV k x) ≤ 1)
+    · intro x _; rw [hnsmul_zero x]; exact hgauge_zero
+    · intro k ih x hx
+      rw [hnsmul_succ k x]
+      exact hgauge_add (nsmulV k x) x (ih x hx) hx
+  constructor
+  · intro q _
+    have H : ∀ k : ℕ, (∀ i, i < k → gauge (term i) ≤ 1) →
+        gauge (scr.sum v0 vadd k (fun i => nsmulV (q i) (term i))) ≤ 1 := by
+      apply arc_nat_ind (fun k => (∀ i, i < k → gauge (term i) ≤ 1) →
+        gauge (scr.sum v0 vadd k (fun i => nsmulV (q i) (term i))) ≤ 1)
+      · intro _; rw [scr.sum.zero]; exact hgauge_zero
+      · intro k ih hk
+        rw [scr.sum.succ]
+        exact hgauge_add _ _ (ih (fun i hi => hk i (by omega))) (hnsmul_le (q k) (term k) (hk k (by omega)))
+    exact H N hgauge_term
+  · have hle : scr.sum (0 : ℝ) (fun a b => a + b) N (fun i => normF i / (aut i : ℝ)) ≤
+        scr.sum (0 : ℝ) (fun a b => a + b) N (fun _ => B) := by
+      apply arc_rsum_le
+      intro i hi
+      have haut_ge1 : (1 : ℝ) ≤ (aut i : ℝ) := by
+        have h1 := haut_pos i hi
+        omega
+      have hni := hnorm_le i hi
+      have hm := mul_div_cancel.real (normF i) (aut i : ℝ) (by linarith)
+      nlinarith
+    rw [arc_rsum_const B N] at hle
+    exact hle

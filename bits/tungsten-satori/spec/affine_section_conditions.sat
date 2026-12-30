@@ -1,0 +1,6 @@
+import modular.affine_section_conditions
+
+#axioms ez.succ
+#axioms ez.conditions
+#axioms ez.order_mem
+#axioms ez.step_mem

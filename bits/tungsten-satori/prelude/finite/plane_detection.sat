@@ -1,0 +1,48 @@
+-- All the output coordinates are seen by some probe. The Gram
+-- law rules out a hidden linear dependence among the matrices.
+import finite.plane_pair
+import finite.crossing_moments
+
++ fpl.test_all (k d n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ i < d, smq.sym (M i))
+    (A : ℕ → ℕ → ℝ) (r : flr.detect k n A) (w : ℕ → ℝ)
+    (h : ∀ i < n, ∀ z, finite_l2.dot d w (fbt.B k M (A i) z) = 0)
+    (x y : ℕ → ℝ) : finite_l2.dot d w (fbt.B k M x y) = 0
+  have g : fbi.orth k n A (fbt.vec k d M w y)
+    intro i hi; rw [←fbt.pair,fbt.flip k d M s,h i hi]
+  rw [fbt.flip k d M s,fbt.pair]; exact flr.span k n A r _ g x
+
++ fpl.contract (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (w : ℕ → ℝ)
+    (h : ∀ x y, finite_l2.dot d w (fbt.B k M x y) = 0) (U : ℕ → ℕ → ℝ) :
+    (∑ i < d, w i*smq.inner k U (M i)) = 0
+  unfold smq.inner
+  have t : ∀ i, w i*(∑ j < k, finite_l2.dot k (U j) (M i j)) =
+      ∑ j < k, w i*finite_l2.dot k (U j) (M i j)
+    intro i; rw [sum_const_mul.real]
+  simp only [t]; rw [sum_below.swap.real]
+  apply sum_below.eq_zero.real; intro j hj
+  unfold finite_l2.dot
+  have b : ∀ i, w i*(∑ l < k, U j l*M i j l) = ∑ l < k, w i*(U j l*M i j l)
+    intro i; rw [sum_const_mul.real]
+  simp only [b]; rw [sum_below.swap.real]
+  apply sum_below.eq_zero.real; intro l hl
+  rw [←mul_zero.real (U j l),←h (fp.unit l) (fp.unit j),finite_l2.dot,←sum_const_mul.real]
+  apply sum_below.congr; intro i hi; rw [fbt.entry k M l j i hl hj]; ring
+
++ fpl.total (k d n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ i < d, smq.sym (M i))
+    (a : ℝ) (l : a^2-1 ≠ 0) (g : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = (a^2-1)*fp.unit i j+1)
+    (A : ℕ → ℕ → ℝ) (r : flr.detect k n A) (o : 0 < n)
+    (p : ∀ i < n, ∀ j < d, fbt.B k M (A i) (A i) j = 1)
+    (w : ℕ → ℝ) (u : finite_l2.dot d w w = 1) : ∃ i < n, fhn.active d w (fbt.B k M (A i))
+  by_contra bad
+  have h : ∀ i < n, ∀ z, finite_l2.dot d w (fbt.B k M (A i) z) = 0
+    intro i hi z; by_contra q; exact bad ⟨i,hi,z,q⟩
+  have f := fpl.test_all k d n M s A r w h
+  have v : ∀ i < d, w i = 0
+    intro i hi
+    have e : (∑ j < d, w j*smq.inner k (M i) (M j)) =
+        (a^2-1)*finite_l2.dot d w (fp.unit i)+finite_l2.dot d w (fbt.B k M (A 0) (A 0))
+      unfold finite_l2.dot; rw [←sum_const_mul.real,←sum_add.real]
+      apply sum_below.congr; intro j hj; rw [g i hi j hj,p 0 o j hj]; ring
+    rw [fpl.contract k d M w f,fp.read d i w hi,h 0 o] at e
+    by_contra z; exact mul_ne_zero.real _ _ l z (by linarith)
+  linarith [flr.zero d w w v]

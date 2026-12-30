@@ -39,6 +39,30 @@ if [[ -z "$full_total" || -z "$live_total" || "$live_total" -ge "$full_total" ]]
   exit 1
 fi
 
+# Static wrappers may be reachable at lowering and disappear in the release
+# inliner. The compiler itself calls these two methods. A warm slice taken
+# before inlining kept their registrations and broke stage identity.
+cat >"$TMP/leaf.w" <<'EOF'
+-> probe(args)
+  return Process.memory_footprint if args.size() == 0
+  Process.exec(args)
+<< probe([])
+Tungsten.PROTECT_THE_CORE!
+Tungsten.LOCK_THE_DOORS!
+EOF
+for pass in cold warm late; do
+  early=1
+  if [[ "$pass" == late ]]; then early=0; fi
+  TUNGSTEN_CACHE_DIR="$TMP/leaf-cache" TUNGSTEN_EARLY_CORE_REACHABILITY="$early" \
+    TUNGSTEN_LL_PATH="$TMP/leaf-$pass.ll" "$TUNGSTEN" compile "$TMP/leaf.w" \
+    --out "$TMP/leaf-$pass" --release --native --no-debug --emit-ll -v >"$TMP/leaf-$pass.log" 2>&1
+done
+grep -q 'core cache: miss' "$TMP/leaf-cold.log"
+grep -q 'core cache: hit' "$TMP/leaf-warm.log"
+grep -q 'core cache: hit' "$TMP/leaf-late.log"
+cmp "$TMP/leaf-cold.ll" "$TMP/leaf-warm.ll"
+cmp "$TMP/leaf-late.ll" "$TMP/leaf-warm.ll"
+
 # Debug uses a separate Core cache key. Warm it, then prove the early slice is
 # representation-only: physical source backtrace frames and exact LLVM remain.
 debug_flags=(--debug --frame-pointers --native --fast --emit-ll)

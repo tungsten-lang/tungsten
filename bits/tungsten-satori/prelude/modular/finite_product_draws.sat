@@ -1,0 +1,51 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A finite uniform sample is a concrete index set with repetitions allowed.
+-- The Cartesian product has explicit projections and a sum formula.
+import arith
+import finite.sum
+
+structure FiniteDraw α :=
+  (size : ℕ)
+  (run : ℕ → α)
+
+-> FiniteDraw.total (D : FiniteDraw α) (f : α → ℝ) : ℝ :=
+  ∑ i<D.size, f (D.run i)
+
+-> FiniteDraw.all (D : FiniteDraw α) (p : α → Prop) : Prop :=
+  ∀ i<D.size, p (D.run i)
+
+-> FiniteDraw.mix (D : FiniteDraw α) (E : FiniteDraw β) (g : α → β → γ) : FiniteDraw γ :=
+  FiniteDraw.mk (D.size*E.size) (fun i => g (D.run (i/E.size)) (E.run (i%E.size)))
+
++ draw.rect (n m : ℕ) (h : 0<m) (F : ℕ → ℕ → ℝ) :
+    (∑ i<n*m, F (i/m) (i%m))=(∑ a<n, ∑ b<m, F a b)
+  induction n with a ih
+  · rw [zero_mul.nat,sum_below_zero,sum_below_zero]
+  have l : (a+1)*m=a*m+m := by ring
+  have v : (∑ b<m, F ((a*m+b)/m) ((a*m+b)%m))=(∑ b<m, F a b)
+    apply sum_below.congr;intro i hi
+    have w := div_mod_unique.nat (a*m+i) m a i (by ring) hi
+    rw [←w.1,←w.2]
+  rw [succ_eq_add_one.nat,l,sum_below.split.real,ih,v,sum_below_succ]
+
++ draw.mix_total (D : FiniteDraw α) (E : FiniteDraw β) (g : α → β → γ) (h : 0<E.size) (f : γ → ℝ) :
+    (D.mix E g).total f=D.total (fun a => E.total (fun b => f (g a b)))
+  unfold FiniteDraw.total FiniteDraw.mix;simp
+  exact draw.rect D.size E.size h (fun i j => f (g (D.run i) (E.run j)))
+
++ draw.mix_all (D : FiniteDraw α) (E : FiniteDraw β) (g : α → β → γ) (h : 0<E.size)
+    (p : γ → Prop) (ok : ∀ i<D.size, ∀ j<E.size, p (g (D.run i) (E.run j))) : (D.mix E g).all p
+  unfold FiniteDraw.all FiniteDraw.mix;simp
+  intro i hi;exact ok _ ((div_lt_iff_lt_mul.nat _ _ _ h).mpr hi) _ (mod_lt.nat i E.size h)
+
++ draw.mix_size (D : FiniteDraw α) (E : FiniteDraw β) (g : α → β → γ) :
+    (D.mix E g).size=D.size*E.size := by rfl
+
++ draw.mix_pos (D : FiniteDraw α) (E : FiniteDraw β) (g : α → β → γ) (l : 0<D.size) (r : 0<E.size) :
+    0<(D.mix E g).size
+  rw [draw.mix_size];nlinarith
+
++ draw.swap (D : FiniteDraw α) (E : FiniteDraw β) (F : α → β → ℝ) :
+    D.total (fun a => E.total (F a))=E.total (fun b => D.total (fun a => F a b))
+  unfold FiniteDraw.total
+  exact sum_below.swap.real (fun i j => F (D.run i) (E.run j)) D.size E.size

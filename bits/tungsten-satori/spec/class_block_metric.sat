@@ -1,0 +1,7 @@
+import modular.class_block_metric
+
+#axioms cmat.class_blocks.adjoint
+#axioms cmat.class_blocks.product
+#axioms cmat.class_blocks.metric
+#axioms cmat.class_blocks.apply
+#axioms cmat.class_blocks.contracts

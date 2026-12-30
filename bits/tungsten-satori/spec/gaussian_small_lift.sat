@@ -1,0 +1,9 @@
+import modular.gaussian_small_lift
+
+#axioms gi.depth.step
+#axioms gi.lift.step
+#axioms gi.lift.tile
+#axioms gi.lift.size
+#axioms gi.pi5.house
+#axioms gi.depth.house
+#axioms gi.lift.small

@@ -1,0 +1,32 @@
+-- The polynomial and the compact Weil multiplier of a block with empty diagram.
+import modular.scalar_schur_theta
+import modular.schur_block_letters
+import modular.fock_block_multiplier
+
++ FockLetterLayout.block_value_of_empty (L : FockLetterLayout) (offset d : ℕ) (k : ℕ → ℕ → ℕ)
+    (keep : ℕ → Prop) (ord : ℕ → ℕ) (x v : ℕ → ℂ) (empty : ∀ t<L.places, ∀ h<d, k t h=0) :
+    L.block_value offset d k keep ord x v=v 0
+  set T := (L.row_layout d).letters k keep ord with hT
+  have local : ∀ t<L.places, ∀ h<T.rank t, T.weight t h=0
+    intro t ht h hh; rw [hT] at hh ⊢; exact empty t ht h hh
+  have scalar := SchurLetters.empty_diagram T L.places local
+  unfold FockLetterLayout.block_value; rw [←hT,SchurLetters.eval_poly,scalar.1]
+  have one : (1 : ℕ)=0+1 := by omega
+  rw [one,csum.succ,csum.zero,complex.zero_add,scalar.2,complex.one_mul]
+
++ fock.compact_multiplier_full_positive (f n r : ℕ) (e : ℕ → ℤ) (H Z : ℕ → ℕ → ℕ → ℂ) :
+    fock.negative_pair_minor f n r r H Z=complex.one ∧
+    fock.compact_multiplier f n r r (fun _ => 0) e H Z=cprod_c f (fun t => cpow_int (cmat.det r (Z t)) (e t))
+  have minor : fock.negative_pair_minor f n r r H Z=complex.one
+    unfold fock.negative_pair_minor cmat.principal_minor; rw [←cmat.det_id (f*(n*r))]
+    apply cmat.det_congr; intro i hi j hj; unfold cmat.principal_minor_mat
+    have pos : 0<r := by by_contra no; have zero : r=0 := by omega; rw [zero,mul_zero.nat,mul_zero.nat] at hi; omega
+    have rem := mod_lt.nat (i%(n*r)) r pos
+    rw [if_neg (by omega)]
+  refine ⟨minor,?_⟩; unfold fock.compact_multiplier; rw [minor]
+  have star : complex.conj complex.one=complex.one := by apply complex.ext <;> simp
+  rw [star,complex.mul_one]; unfold fock.pair_character; apply cprod_c.congr; intro t ht
+  rw [cpow_int.zero,complex.one_mul]
+
+#axioms FockLetterLayout.block_value_of_empty
+#axioms fock.compact_multiplier_full_positive

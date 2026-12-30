@@ -1,0 +1,4 @@
+import modular.quadrature_product_coupling
+
+#axioms amp.masked_product.support
+#axioms amp.kernel_grid.compare

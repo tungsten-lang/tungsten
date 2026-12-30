@@ -1,0 +1,6 @@
+import modular.open_cell_radii
+
+#axioms cuwa.scaled_gram.entry_bound
+#axioms cuwa.frame_disc.upper
+#axioms cuwa.open_radius.product
+#axioms cuwa.open_radius.room

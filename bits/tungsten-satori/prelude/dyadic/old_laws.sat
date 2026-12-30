@@ -1,0 +1,91 @@
+-- Semiring identities for the old support. The dense representation
+-- models concatenation by a product and block sums by tagged union
+-- followed by erasure of the unused coordinates.
+import dyadic.coordinate_projection
+
+-> dp.form (d : ℕ) (X : db.Old) : da.Form := dm.dense d (db.group X)
+
++ dp.finite (d : ℕ) (X : db.Old) : da.Finite (dp.form d X)
+  exact dm.finite_dense d (db.group X)
+
++ dp.visible (d : ℕ) (X : db.Old) : da.Iso (dm.cut (d+2) (dp.form d X)) (dp.form d X)
+  exact dm.self d ((db.dense (db.group X)).get d)
+
++ dp.mul (d : ℕ) (X Y : db.Old) :
+    da.Iso (dp.form d (db.old.mul X Y)) (da.product (dp.form d X) (dp.form d Y))
+  exact dm.concat d X Y
+
++ dp.sum (d : ℕ) (X Y : db.Old) :
+    da.Iso (dp.form d (db.old.add X Y)) (dm.cut (d+2) (da.cat (dp.form d X) (dp.form d Y)))
+  have e : db.oldBlocks (db.old.add X Y) = db.oldBlocks X ++ db.oldBlocks Y
+    exact db.safe_append [] X.blocks Y.blocks
+  have a := dm.group d (db.old.add X Y); rw [e] at a
+  have b : da.Iso (dm.blocks d (db.oldBlocks X ++ db.oldBlocks Y))
+      (dm.cut (d+2) (da.cat (dm.blocks d (db.oldBlocks X)) (dm.blocks d (db.oldBlocks Y))))
+    unfold dm.blocks; rw [db.map_append]
+    have t := da.append_tensor d 0 (map db.bare (db.oldBlocks X)) (map db.bare (db.oldBlocks Y))
+    exact da.trans _ _ _ (dm.iso (d+2) _ _ t) (dm.cat (d+2) (da.tensor d 0 (map db.bare (db.oldBlocks X))) (da.tensor d 0 (map db.bare (db.oldBlocks Y))))
+  have f := dm.iso (d+2) _ _ (da.cats _ _ _ _ (dm.group d X) (dm.group d Y))
+  exact da.trans _ _ _ (da.symm _ _ a) (da.trans _ _ _ b f)
+
++ dp.below (d : ℕ) (X Y : db.Old) (p : da.Order (d+2) (dp.form d X) (dp.form d Y)) :
+    db.oldBelow d X Y
+  exact (dm.old_iff d X Y).mpr p
+
++ dp.le (d : ℕ) (X Y : db.Old) (e : da.Iso (dp.form d X) (dp.form d Y)) :
+    db.oldBelow d X Y
+  apply dp.below
+  exact da.change (d+2) _ _ _ _ e (da.refl (dp.form d Y)) (dp.finite d Y) (dp.finite d Y) (da.reflexive (d+2) (dp.form d Y))
+
++ dp.same (d : ℕ) (X Y : db.Old) (e : da.Iso (dp.form d X) (dp.form d Y)) :
+    sc.same (db.oldBelow d) X Y
+  exact ⟨dp.le d X Y e,dp.le d Y X (da.symm _ _ e)⟩
+
++ db.refl_old (d : ℕ) (X : db.Old) : db.oldBelow d X X
+  exact dp.le d X X (da.refl (dp.form d X))
+
++ db.group_old (d : ℕ) (X Y Z : db.Old) :
+    sc.same (db.oldBelow d) (db.old.add (db.old.add X Y) Z) (db.old.add X (db.old.add Y Z))
+  have e : ∀ U V, db.oldBlocks (db.old.add U V) = db.oldBlocks U ++ db.oldBlocks V
+    intro U V; exact db.safe_append [] U.blocks V.blocks
+  have a := dm.group d (db.old.add (db.old.add X Y) Z)
+  have b := dm.group d (db.old.add X (db.old.add Y Z))
+  simp only [e,dc.join] at a b
+  apply dp.same; exact da.trans _ _ _ (da.symm _ _ a) b
+
++ db.assoc_old (d : ℕ) (X Y Z : db.Old) :
+    sc.same (db.oldBelow d) (db.old.mul (db.old.mul X Y) Z) (db.old.mul X (db.old.mul Y Z))
+  have a := da.trans _ _ _ (dp.mul d (db.old.mul X Y) Z) (da.congr _ _ _ _ (dp.mul d X Y) (da.refl (dp.form d Z)))
+  have b := da.trans _ _ _ (dp.mul d X (db.old.mul Y Z)) (da.congr _ _ _ _ (da.refl (dp.form d X)) (dp.mul d Y Z))
+  have t := da.assoc (dp.form d X) (dp.form d Y) (dp.form d Z)
+  exact dp.same d _ _ (da.trans _ _ _ (da.trans _ _ _ a t) (da.symm _ _ b))
+
++ db.one_old (d : ℕ) (X : db.Old) :
+    sc.same (db.oldBelow d) (db.old.mul db.old.one X) X
+  have e : da.Iso (dp.form d db.old.one) da.unit
+    change da.Iso (da.table d (dr.lift d ((db.identity 1).get d))) da.unit
+    rw [da.lift_one]; exact da.table_one d d
+  have p := da.congr _ _ _ _ e (da.refl (dp.form d X))
+  exact dp.same d _ _ (da.trans _ _ _ (dp.mul d db.old.one X) (da.trans _ _ _ p (da.neutral (dp.form d X))))
+
++ db.dist_old (d : ℕ) (X Y Z : db.Old) :
+    sc.same (db.oldBelow d) (db.old.mul (db.old.add X Y) Z)
+      (db.old.add (db.old.mul X Z) (db.old.mul Y Z))
+  have a := da.congr _ _ _ _ (dp.sum d X Y) (da.symm _ _ (dp.visible d Z))
+  have b := dm.product (d+2) (da.cat (dp.form d X) (dp.form d Y)) (dp.form d Z)
+  have l := da.trans _ _ _ (dp.mul d (db.old.add X Y) Z) (da.trans _ _ _ a (da.symm _ _ b))
+  have f := dm.iso (d+2) _ _ (da.cats _ _ _ _ (dp.mul d X Z) (dp.mul d Y Z))
+  have r := da.trans _ _ _ (dp.sum d (db.old.mul X Z) (db.old.mul Y Z)) f
+  have t := dm.iso (d+2) _ _ (da.dist (dp.form d X) (dp.form d Z) (dp.form d Y))
+  exact dp.same d _ _ (da.trans _ _ _ (da.trans _ _ _ l t) (da.symm _ _ r))
+
++ db.project_old (d : ℕ) (X Y : db.Old) : db.oldBelow d X (db.old.add X Y)
+  have x := dp.finite d X; have y := dp.finite d Y
+  have z := da.finite_cat _ _ x y
+  have p := dp.order (d+2) _ _ x z (dp.first (d+2) (by omega) _ _ x y)
+  have t := (dm.order (d+2) _ _ x z).mpr p
+  apply dp.below
+  exact da.change _ _ _ _ _ (da.symm _ _ (dp.visible d X)) (dp.sum d X Y) (dm.finite (d+2) _ x) (dp.finite d (db.old.add X Y)) t
+
++ db.order_old (d : ℕ) : sc.Order db.old (db.oldBelow d)
+  exact ⟨⟨db.plus_old d,db.group_old d,db.times_old d,db.assoc_old d,db.dist_old d,db.one_old d,db.project_old d,db.unit_old d⟩,db.refl_old d,db.trans_old d,db.add_old d,db.mul_old d⟩

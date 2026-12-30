@@ -1,0 +1,32 @@
+-- The missing matrix completes a simplex in the fixed-trace
+-- hyperplane of symmetric matrices.
+import finite.symmetric_completion
+
++ smq.border (k n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (a r c : ℝ)
+    (y : 2*(n+1) = k*(k+1)) (z : 0 < r) (w : 2*c^2 = (r+((n+1:ℕ):ℝ))*r)
+    (s : ∀ i < n, smq.sym (M i)) (p : ∀ i < n, smq.tr k (M i) = a)
+    (g : ∀ i < n, ∀ j < n, smq.inner k (M i) (M j) = r*fp.unit i j+1)
+    (e : a*c = r+((n+1:ℕ):ℝ)) (b : ((n+1:ℕ):ℝ)*a = (k:ℝ)*c) :
+    smq.data k (n+1) (smq.fill n M c) r c
+  refine ⟨y,z,w,?_,?_,?_⟩
+  · intro t ht; by_cases u : t = n
+    · intro i j
+      have f : (∑ l < n, M l i j) = ∑ l < n, M l j i
+        apply sum_below.congr; intro l hl; rw [s l hl i j]
+      rw [smq.fill,if_pos u,if_pos u,smq.unit i j,f]
+    rw [smq.before n M c t (by omega)]; exact s t (by omega)
+  · intro i hi j hj; exact smq.sum_fill n M c i j
+  have f : ∀ i < n, ∀ j < n, smq.inner k (smq.fill n M c i) (smq.fill n M c j) = r*fp.unit i j+1
+    intro i hi j hj; rw [smq.before n M c i hi,smq.before n M c j hj,g i hi j hj]
+  have t : ∀ i < n, smq.inner k (smq.fill n M c i) (smq.fill n M c n) = r*fp.unit i n+1
+    intro i hi
+    exact smq.mate k n M a r c e i (by omega) (by rw [smq.before n M c i hi,p i hi]) (f i hi)
+  have u : ∀ j < n, smq.inner k (smq.fill n M c n) (smq.fill n M c j) = r*fp.unit n j+1
+    intro j hj; rw [smq.swap,t j hj,smq.unit n j]
+  intro i hi j hj; by_cases q : i = n
+  · rw [q]; by_cases v : j = n
+    · rw [v]; exact smq.mate k n M a r c e n (by omega) (smq.trace_fill k n M a c p b) u
+    · exact u j (by omega)
+  by_cases v : j = n
+  · rw [v]; exact t i (by omega)
+  · exact f i (by omega) j (by omega)

@@ -1,6 +1,6 @@
 -- A second implementation of the same size tests and replay format.
 -- For interval projections the guard is specific to the chosen plan.
-import dyadic_diagnosis
+import dyadic.diagnosis
 import planned_evidence
 
 -> nx.rule (d : ℕ) (f : qp.Rule) (t : pg.Test) : Prop :=

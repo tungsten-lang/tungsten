@@ -1,0 +1,29 @@
+-- Different fibres can be added before taking an upper bound,
+-- provided related representatives have the same label.
+import modular.finite_approximation_sum
+
+-> fin_filter.separated (P : α → Prop) (R : α → α → Prop) (n : ℕ) (A : ℕ → α) : Prop :=
+  (∀ a<n, P (A a)) ∧ ∀ a<n, ∀ e<n, R (A a) (A e) → a=e
+
++ fin_filter.approx.fibres (P : α → Prop) (R : α → α → Prop)
+    (link : α → β) (w : α → ℝ) (a0 : α)
+    (same : ∀ a e, P a → P e → R a e → link a=link e)
+    (b : β → ℝ) (r : ℕ) (u : ℕ → β) (inj : ∀ i<r, ∀ j<r, i≠j → u i≠u j)
+    (each : ∀ i<r, fin_filter.approx (fin_filter.separated (fun a => P a ∧ link a=u i) R)
+      (fun n A => ∑ a<n, w (A a)) (b (u i))) :
+    fin_filter.approx (fin_filter.separated P R) (fun n A => ∑ a<n, w (A a)) (∑ i<r, b (u i))
+  intro x hx
+  obtain ⟨n,A,ok,gt⟩ := fin_filter.approx.sum (fun i => fin_filter.separated (fun a => P a ∧ link a=u i) R) (fun _ n A => ∑ a<n, w (A a)) (fun i => b (u i)) 0 (fun _ => a0) r each x hx
+  obtain ⟨m,I,J,h,t,e⟩ := fin_filter.flatten n r
+  have mem : ∀ a<m, P (A (I a) (J a)) ∧ link (A (I a) (J a))=u (I a)
+    intro a ha; exact (ok (I a) (h a ha).1).1 (J a) (h a ha).2
+  refine ⟨m,fun a => A (I a) (J a),⟨fun a ha => (mem a ha).1,?_⟩,?_⟩
+  · intro a ha c hc rel
+    have v := same _ _ (mem a ha).1 (mem c hc).1 rel
+    rw [(mem a ha).2,(mem c hc).2] at v
+    have s : I a=I c := by by_contra ne; exact inj _ (h a ha).1 _ (h c hc).1 ne v
+    apply t a ha c hc s
+    have js := (h a ha).2
+    rw [s] at rel js
+    exact (ok _ (h c hc).1).2 (J a) js (J c) (h c hc).2 rel
+  rw [e (fun i j => w (A i j))]; exact gt

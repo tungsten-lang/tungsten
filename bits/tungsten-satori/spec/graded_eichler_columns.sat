@@ -1,0 +1,6 @@
+import modular.graded_eichler_columns
+
+#axioms cuwa.eichler.dual.read
+#axioms cuwa.eichler.dual.zero
+#axioms cuwa.eichler.head.zero
+#axioms cuwa.eichler.orthogonal

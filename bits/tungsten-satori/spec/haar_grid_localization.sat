@@ -1,0 +1,5 @@
+import modular.haar_grid_localization
+
+#axioms uhaar.uniform
+#axioms uhaar.window.cap
+#axioms uhaar.integral.grid

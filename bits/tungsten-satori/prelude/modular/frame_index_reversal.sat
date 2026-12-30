@@ -1,0 +1,30 @@
+-- Reverse a two-sided relation using any inverses on the finite block.
+-- The row index depends only on the displayed frame product.
+import modular.graded_frame_index
+import modular.inverse_flag_minors
+
++ cmat.reverse_relation (n : ℕ) (A B C D U Q : ℕ → ℕ → ℂ)
+    (ca : cmat.eq_on n (cmat.mul n C A) cmat.id)
+    (bd : cmat.eq_on n (cmat.mul n B D) cmat.id)
+    (eq : cmat.eq_on n (cmat.mul n A Q) (cmat.mul n U B)) :
+    cmat.eq_on n (cmat.mul n C U) (cmat.mul n Q D)
+  have e : cmat.eq_on n (cmat.mul n (cmat.mul n C U) B) Q
+    intro i hi j hj
+    have p : ∀ t<n, cmat.mul n A Q t j=cmat.mul n U B t j := by intro t ht; exact eq t ht j hj
+    rw [cmat.mul_assoc,←cmat.mul_congr_right n C _ _ i j p,←cmat.mul_assoc]
+    rw [cmat.mul_congr_left n _ cmat.id Q i j (ca i hi),cmat.mul_id_left n Q i j hi]
+  intro i hi j hj
+  have right : ∀ t<n, cmat.mul n B D t j=cmat.id t j := by intro t ht; exact bd t ht j hj
+  rw [←cmat.mul_congr_left n _ Q D i j (e i hi),cmat.mul_assoc n (cmat.mul n C U) B D]
+  rw [cmat.mul_congr_right n _ _ _ i j right,cmat.mul_id_right n _ i j hj]
+
++ cuwa.rows_index.congr (E : ℂ → Prop) (k p : ℕ) (le : p≤k)
+    (Z W : ℕ → ℕ → ℂ) (v : ℝ) (idx : cuwa.rows_index E k p Z v) (eq : cmat.eq_on (k+1) W Z) :
+    cuwa.rows_index E k p W v
+  obtain ⟨one,Q,id,mem,hit,vol⟩ := idx
+  refine ⟨one,Q,id,mem,?_,vol⟩
+  intro i hi j hj
+  have a : ∀ t<k, cmat.adj W i t=cmat.adj Z i t
+    intro t ht; unfold cmat.adj; rw [eq t (by omega) i hi]
+  have s : ∀ t<p, cmat.adj W i t=cmat.adj Z i t := by intro t ht; exact a t (by omega)
+  rw [a j hj,cmat.mul_congr_left p _ _ Q i j s,hit i hi j hj]

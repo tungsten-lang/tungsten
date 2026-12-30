@@ -1,0 +1,41 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Change the normalizations in HeightUpperBound/Main.lean.
+import modular.height_cube_parameters
+import modular.matched_window_heights
+
++ height.near.mono (X : HeightSpace α) (v : α) (r s A B : ℝ)
+    (small : r≤s) (low : A≤B) (h : height.near X v r A) : height.near X v s B
+  intro L pl ε pe
+  obtain ⟨u,c,a,b⟩ := h L pl ε pe
+  exact ⟨u,c,a,by linarith [mul_le_mul_of_nonneg_left.real _ _ _ small pl]⟩
+
++ cube.distance (C g n y D : ℝ) (nc : 0≤C) (c : C≤y) (ng : 0≤g) (nn : 0<n)
+    (hy : 16≤y) (err : y^3*exp (y/64)≤D) :
+    C*(sqrt (g*(16*n))/D)≤sqrt (g*(y*n))*ladder.radius (y*n/n)
+  have q : y*n/n=y := by field_simp <;> nlinarith
+  have pos := mul_pos.real _ _ (pow_pos.real y 3 (by linarith)) (exp_pos (y/64))
+  have pd : 0<D := by linarith
+  have lo : 0≤g*(16*n) := by nlinarith
+  have hi : g*(16*n)≤g*(y*n) := by nlinarith [mul_nonneg.real _ _ ng (le_of_lt.real _ _ nn)]
+  have m := sqrt_le_sqrt _ _ lo hi
+  have bound := mul_le_mul.real _ _ _ _ c m (sqrt_nonneg (g*(16*n))) (by linarith)
+  have val : sqrt (g*(y*n))*ladder.radius y*(y^3*exp (y/64))=y*sqrt (g*(y*n))
+    unfold ladder.radius
+    have p := exp_pos (y/64)
+    field_simp <;> nlinarith
+  have r : 0≤sqrt (g*(y*n))*ladder.radius y
+    unfold ladder.radius
+    exact mul_nonneg.real _ _ (sqrt_nonneg (g*(y*n))) (div_nonneg.real _ _ (div_nonneg.real 1 _ (by linarith) (sq_nonneg.real y)) (le_of_lt.real _ _ (exp_pos (y/64))))
+  rw [q,←mul_div_assoc.real]
+  apply (div_le_iff.real _ _ _ pd).mpr
+  linarith [mul_le_mul_of_nonneg_left.real _ _ _ err r]
+
++ cube.height (C q s g n y L A B : ℝ) (nc : 0≤C) (pq : 2≤q) (ps : 0<s)
+    (pg : 0≤g) (pn : 0<n) (length : 0≤L) (price : A≤y*n) (logp : B≤2*log y) :
+    A*(g*L)+C*(2*q*s*(g*((16*n)^2*B)))≤
+      g*(y*n*L+(C*(2*q*(16^2*2)))*(s*n^2*log (y*n/n)))
+  have eq : y*n/n=y := by field_simp <;> nlinarith
+  have v := mul_le_mul_of_nonneg_left.real _ _ _ price (mul_nonneg.real _ _ pg length)
+  have a := mul_nonneg.real _ _ nc (mul_nonneg.real q s (by linarith) (by linarith))
+  have e := mul_le_mul_of_nonneg_left.real _ _ _ logp (mul_nonneg.real _ _ a (mul_nonneg.real _ _ pg (sq_nonneg.real n)))
+  rw [eq];linarith

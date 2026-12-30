@@ -327,6 +327,12 @@ incremental_core_cache_state = {
   key_text << core_abi_field(no_static_slab)
   key_text << core_abi_field(wire_target[:cinder_arm64])
   key_text << core_abi_field(wire_target[:arm64])
+  # The same -mcpu can select different source bodies through an `on`
+  # guard, including on Cinder where LLVM tuning flags are always false.
+  target = detect_target()
+  key_text << core_abi_field(target[:os])
+  key_text << core_abi_field(target[:arch])
+  key_text << core_abi_field("features=" + target[:features].join(","))
   key_text << core_abi_field(wire_target[:llvm_apple_m3_max])
   key_text << core_abi_field(release_mode)
   key_text << core_abi_field(freezes)
@@ -687,9 +693,11 @@ incremental_core_cache_state = {
     old_id = wire_get(inst, field)
     if old_id != nil
       new_id = remap[old_id]
-      if new_id != nil && new_id != old_id
+      if new_id == nil
+        return false
+      if new_id != old_id
         wire_set(inst, field, new_id)
-    return nil
+    return true
   if op == :switch_i64
     cases = wire_get(inst, :cases)
     if cases != nil
@@ -697,10 +705,12 @@ incremental_core_cache_state = {
       while i < wire_sequence_size(cases)
         item = wire_sequence_get(cases, i)
         old_id = item[:string_id]
-        if old_id != nil && remap[old_id] != nil
+        if old_id != nil
+          if remap[old_id] == nil
+            return false
           item[:string_id] = remap[old_id]
         i += 1
-  nil
+  true
 
 # Cached instructions embed module string ids. Put every Core-referenced text
 # in a lexical prefix so those ids are independent of entry-program lowering.

@@ -1,0 +1,71 @@
+-- A row of the outer restriction contracts the entire intermediate
+-- tensor, including off-diagonal rows. Only valid input indices of
+-- the inner supply need to satisfy the matrix product identities.
+import dyadic.factorization
+
++ dt.grid_weight (m : ℕ → ℕ) (d : ℕ) (a b c : ℝ) :
+    ∀ f : (ℕ → ℕ) → ℝ, db.grid m d f*a*b*c = db.grid m d (fun q => f q*a*b*c)
+  induction d with f d ih f
+  · rfl
+  · rw [succ_eq_add_one.nat]; simp only [db.grid]
+    rw [←sum_mul_const.real,←sum_mul_const.real,←sum_mul_const.real]
+    apply sum_below.congr; intro i hi; exact ih _
+
++ dt.grid_eq (m : ℕ → ℕ) (d : ℕ) :
+    ∀ f g : (ℕ → ℕ) → ℝ, (∀ q, (∀ s < d, q s < m s) → f q = g q) → db.grid m d f = db.grid m d g
+  induction d with f g h d ih f g h
+  · exact h (fun _ => 0) (by intro s hs; omega)
+  · rw [succ_eq_add_one.nat]; simp only [db.grid]
+    apply sum_below.congr; intro i hi; apply ih; intro q hq; apply h; intro s hs
+    by_cases z : s = d
+    · rw [if_pos z,z]; exact hi
+    · rw [if_neg z]; exact hq s (by omega)
+
+structure dt.Net :=
+  (D : ℕ → ℕ → ℕ → ℕ → ℝ)
+  (A : ℕ → ℕ → ℕ → ℕ → ℝ)
+  (B : ℕ → ℕ → ℕ → ℕ → ℝ)
+  (P : ℕ → ℕ → ℕ → ℕ → ℕ → ℝ)
+
+-> dt.response (d : ℕ) (Z : ℕ → db.Cell) (m : ℕ) (N : dt.Net) (t : dt.Out) : ℝ :=
+  db.action d Z m N.D N.A N.B (N.P t.p) t.r
+
+prop_structure dt.Product (d L : ℕ) (W : dt.Weights) (N : dt.Net) (D A B : ℕ → ℕ → ℕ → ℕ → ℝ) (P : ℕ → ℕ → ℕ → ℕ → ℝ) (r z k : ℕ) (T : db.Cell) (M : db.Array) :=
+  site : ∀ s < d, ∀ i < M.dim s, D s (db.out r s) z i = dt.dot L (W.D s) (fun x => N.D s x z i)
+  left : ∀ a < M.rows, ∀ i < 2^T.u, A (db.outA r) z a i = dt.dot L W.A (fun x => N.A x z a i)
+  right : ∀ b < M.cols, ∀ j < 2^T.v, B (db.outB r) z b j = dt.dot L W.B (fun x => N.B x z b j)
+  last : ∀ i < 2^T.u, ∀ j < 2^T.v, P z k i j = dt.dot L W.P (fun x => N.P x z k i j)
+
++ dt.term (d L : ℕ) (W : dt.Weights) (N : dt.Net)
+    (D A B : ℕ → ℕ → ℕ → ℕ → ℝ) (P : ℕ → ℕ → ℕ → ℕ → ℝ)
+    (r z k : ℕ) (T : db.Cell) (M : db.Array) (p : dt.Product d L W N D A B P r z k T M)
+    (cost : ℕ) (lin : dt.Rule cost (dt.probe d L W))
+    (a b i j : ℕ) (ha : a < M.rows) (hb : b < M.cols) (hi : i < 2^T.u) (hj : j < 2^T.v) :
+    dt.probe d L W (fun t => db.coeff d M N.D t.r z a b * N.A (db.outA t.r) z a i *
+      N.B (db.outB t.r) z b j * N.P t.p z k i j) =
+      db.coeff d M D r z a b * A (db.outA r) z a i * B (db.outB r) z b j * P z k i j
+  unfold db.coeff
+  simp only [dt.grid_weight]
+  rw [dt.grid cost _ lin M.dim d (fun q (t : dt.Out) => db.entry d M a b q * db.local_prod N.D t.r z q d *
+    N.A (db.outA t.r) z a i * N.B (db.outB t.r) z b j * N.P t.p z k i j)]
+  apply dt.grid_eq; intro q hq
+  rw [p.left a ha i hi,p.right b hb j hj,p.last i hi j hj]
+  exact dt.rank d L W N.D D r z q (fun x => N.A x z a i) (fun x => N.B x z b j) (fun x => N.P x z k i j) _ (by intro s hs; exact p.site s hs _ (hq s hs))
+
++ dt.swap (k : ℕ) (T : (α → ℝ) → ℝ) (p : dt.Rule k T) (m : ℕ) (f : α → ℕ → ℝ) :
+    T (fun t => sum_below m (f t)) = ∑ i < m, T (fun t => f t i)
+  rw [←p.sum m (fun i t => f t i)]
+  congr 1; funext t; congr 1; funext j; rfl
+
++ dt.substitute (d L : ℕ) (W : dt.Weights) (N : dt.Net)
+    (D A B : ℕ → ℕ → ℕ → ℕ → ℝ) (P : ℕ → ℕ → ℕ → ℕ → ℝ)
+    (r m : ℕ) (Z : ℕ → db.Cell) (cost : ℕ) (lin : dt.Rule cost (dt.probe d L W))
+    (prod : ∀ z < m, ∀ k < db.degree d (Z z), dt.Product d L W N D A B P r z k (Z z) (db.face d (Z z) k)) :
+    dt.probe d L W (dt.response d Z m N) = db.action d Z m D A B P r
+  have e : dt.response d Z m N = (fun t : dt.Out => db.action d Z m N.D N.A N.B (N.P t.p) t.r) := by funext t; rfl
+  rw [e]; unfold db.action; unfold db.part
+  simp only [dt.swap cost (dt.probe d L W) lin]
+  apply sum_below.congr; intro z hz; apply sum_below.congr; intro k hk
+  apply sum_below.congr; intro a ha; apply sum_below.congr; intro b hb
+  apply sum_below.congr; intro i hi; apply sum_below.congr; intro j hj
+  exact dt.term d L W N D A B P r z k _ _ (prod z hz k hk) cost lin a b i j ha hb hi hj

@@ -1,0 +1,3 @@
+boil, flight 3736, 30.916 µm, 0.1669 m/s at 996.7 °C, 27.5353 ms, 0.1010 µg evaporated, 0.0000 µm peak gap
+lift, flight 1711, 234.363 µm, 0.4430 m/s at 995.0 °C, 1.3178 ms, 0.2234 µg evaporated, 26.2650 µm peak gap
+518 local vent pulses, 98.34% of the intermittent vapor budget.

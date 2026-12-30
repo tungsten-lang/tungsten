@@ -1,0 +1,29 @@
+-- The arithmetic-geometric mean inequality splits the product
+-- bound into the two directed contributions.
+import modular.graded_class_size
+
++ cuwa.directed_weight.am (x y a b : ℝ) (p : 0≤y) (pa : 0<a) (pb : 0<b)
+    (h : x^2≤y^2*(a*b)) : 2*x≤y*(a+b)
+  have nn : 0≤a+b := by linarith
+  apply pow_le_pow_cancel.real _ _ 2 (by omega) (mul_nonneg.real _ _ p nn)
+  have e : 4*(a*b)≤(a+b)^2 := by nlinarith
+  have f := mul_le_mul_of_nonneg_left.real _ _ (y^2) e (by nlinarith)
+  simp only [pow_two.real] at h f ⊢
+  linarith
+
++ cuwa.class_size.pair (n : ℕ) (T D M R Δ u s v t a G H : ℝ)
+    (d : 0≤D) (m : 0<M) (r : 0<R) (pd : 0<Δ) (hu : 1≤u) (hs : 1≤s) (hv : 1≤v) (ht : 1≤t)
+    (pa : 0≤a) (small : a≤1) (pg : 0<G) (ph : 0<H)
+    (bound : (Δ*u*s)*(Δ*v*t)≤a^2*(G*H)) :
+    2*(cuwa.class_size n T D M G*cuwa.class_size n T D M H)≤
+      T^4*D*R*a^n*(cuwa.directed_weight n M R Δ u t+cuwa.directed_weight n M R Δ v s)
+  have pt : 0≤T^4 := by have e : T^4=(T^2)^2 := by ring; rw [e]; nlinarith
+  have pp := mul_nonneg.real _ _ pt d
+  have nn := mul_nonneg.real _ _ (mul_nonneg.real _ R pp (by linarith)) (pow_nonneg.real a n pa)
+  have l := cuwa.directed_weight.pos n M R Δ u t m r pd hu ht
+  have h := cuwa.directed_weight.pos n M R Δ v s m r pd hv hs
+  apply cuwa.directed_weight.am _ _ _ _ nn l h
+  rw [mul_pow.real,cuwa.class_size.sq n T D M G d m pg,cuwa.class_size.sq n T D M H d m ph]
+  have e := cuwa.weight_den.gain n Δ u s v t a G H pd hu hs hv ht pa small pg ph bound
+  unfold cuwa.directed_weight
+  exact cuwa.directed_weight.compare (T^4*D) M R (a^n) _ _ _ _ m r (pow_pos.real G (n+1) pg) (pow_pos.real H (n+1) ph) (cuwa.weight_den.pos n Δ u t pd hu ht) (cuwa.weight_den.pos n Δ v s pd hv hs) e

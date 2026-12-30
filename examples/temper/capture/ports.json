@@ -1,0 +1,198 @@
+{
+  "bytes": 17036608,
+  "lines": 262144,
+  "grep": {
+    "commands": {
+      "system": [
+        "/usr/bin/grep",
+        "-Fc",
+        "pressure excursion",
+        "work/log.a"
+      ],
+      "tungsten": [
+        "work/grep",
+        "pressure excursion",
+        "work/log.a"
+      ]
+    },
+    "sha256": "f0e9763272c1007d6fe395050d99596a4f522acdd65815198cc38432a849eab5",
+    "exit": 0,
+    "wall_ms": {
+      "system": [
+        101.816,
+        102.97,
+        104.51,
+        107.324,
+        106.995,
+        107.689,
+        114.718,
+        113.481,
+        115.394,
+        111.053,
+        96.812
+      ],
+      "tungsten": [
+        9.198,
+        8.021,
+        7.439,
+        8.363,
+        8.202,
+        8.815,
+        10.184,
+        9.695,
+        9.693,
+        8.583,
+        8.507
+      ]
+    },
+    "median_ms": {
+      "system": 107.324,
+      "tungsten": 8.583
+    }
+  },
+  "wc": {
+    "commands": {
+      "system": [
+        "/usr/bin/wc",
+        "-l",
+        "work/log.a"
+      ],
+      "tungsten": [
+        "work/wc",
+        "work/log.a"
+      ]
+    },
+    "sha256": "0ffb24b6b188e03e23e99f2434bcc8655e2f505112b2f14066abd8fbbc884265",
+    "exit": 0,
+    "wall_ms": {
+      "system": [
+        17.546,
+        17.633,
+        17.384,
+        17.596,
+        17.524,
+        17.389,
+        17.365,
+        17.564,
+        16.942,
+        16.77,
+        17.186
+      ],
+      "tungsten": [
+        4.457,
+        4.74,
+        4.638,
+        5.092,
+        5.005,
+        4.417,
+        4.924,
+        4.575,
+        4.546,
+        4.265,
+        4.523
+      ]
+    },
+    "median_ms": {
+      "system": 17.389,
+      "tungsten": 4.575
+    }
+  },
+  "equal": {
+    "commands": {
+      "system": [
+        "/usr/bin/diff",
+        "-q",
+        "work/log.a",
+        "work/log.b"
+      ],
+      "tungsten": [
+        "work/diff",
+        "work/log.a",
+        "work/log.b"
+      ]
+    },
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "exit": 0,
+    "wall_ms": {
+      "system": [
+        8.835,
+        8.296,
+        8.953,
+        8.574,
+        8.327,
+        8.398,
+        8.404,
+        10.394,
+        9.705,
+        9.531,
+        9.549
+      ],
+      "tungsten": [
+        5.438,
+        5.243,
+        5.094,
+        5.275,
+        5.698,
+        5.078,
+        5.437,
+        7.231,
+        7.088,
+        6.362,
+        6.45
+      ]
+    },
+    "median_ms": {
+      "system": 8.835,
+      "tungsten": 5.438
+    }
+  },
+  "different": {
+    "commands": {
+      "system": [
+        "/usr/bin/diff",
+        "-q",
+        "work/log.a",
+        "work/log.b"
+      ],
+      "tungsten": [
+        "work/diff",
+        "work/log.a",
+        "work/log.b"
+      ]
+    },
+    "sha256": "016319fd2e2bc1b3ebfb3c1820e8fb00975ff72fb01d94359d2c11593e6a6035",
+    "exit": 1,
+    "wall_ms": {
+      "system": [
+        6.834,
+        6.416,
+        6.867,
+        6.915,
+        6.519,
+        6.809,
+        7.086,
+        6.554,
+        6.685,
+        6.639,
+        6.484
+      ],
+      "tungsten": [
+        4.422,
+        4.384,
+        5.086,
+        4.513,
+        4.747,
+        4.474,
+        4.255,
+        4.515,
+        4.674,
+        4.441,
+        4.367
+      ]
+    },
+    "median_ms": {
+      "system": 6.685,
+      "tungsten": 4.474
+    }
+  }
+}

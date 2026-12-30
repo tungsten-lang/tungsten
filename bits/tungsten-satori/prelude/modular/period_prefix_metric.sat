@@ -1,0 +1,43 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Transfer the exact profile product to the prefix path, first
+-- truncating the actual draw at the larger of the two depths.
+import modular.period_entropy_normalization
+
+-> lm.gram (D : GaussianDigits α) (p g : ℕ) (Q : PeriodPair α) : Prop :=
+  ∀ V r s, gi.uniform V (p^(r+s)) g → ∀ a b c d,
+    pw.ok r a → pw.ok s b → pw.ok r c → pw.ok s d →
+      D.inner (Q.point V a b) (Q.point V c d)=lm.form p g r s a b c d
+
++ lm.stack (D : GaussianDigits α) (p g : ℕ) (Q : PeriodPair α) (hp : 1<p) (h : lm.gram D p g Q)
+    (V : FiniteDraw (ℕ → GaussInt)) (r s i j : ℕ) (v : gi.uniform V (p^(r+s)) g)
+    (li : i≤r) (lj : j≤s) (d e : ℕ → ℝ → ℝ) (hd : pw.good d) (he : pw.good e) :
+    D.inner (ms.stack Q V i j d) (ms.stack Q V r s e)=((i+j:ℕ):ℝ)*((g:ℝ)*lm.both p d e)
+  have a := go.more i r li _ (pw.add.ok i _ _ (pw.blank.ok i) hd)
+  have b := go.more j s lj _ (pw.add.ok j _ _ (pw.blank.ok j) hd)
+  have c := pw.add.ok r _ _ (pw.blank.ok r) he
+  have z := pw.add.ok s _ _ (pw.blank.ok s) he
+  unfold ms.stack;rw [h V r s v _ _ _ _ a b c z,lm.prefix p g r s i j hp li lj]
+
++ lm.path (D : GaussianDigits α) (p g : ℕ) (Q : PeriodPair α) (hp : 1<p) (h : lm.gram D p g Q)
+    (V : FiniteDraw (ℕ → GaussInt)) (r N : ℕ) (v : gi.uniform V (p^N) g)
+    (n m : ℕ) (le : n≤m) (top : m≤N) (d e : ℕ → ℝ → ℝ) (hd : pw.good d) (he : pw.good e) :
+    D.inner (go.layer Q r d V n) (go.layer Q r e V m)=(n:ℝ)*((g:ℝ)*lm.both p d e)
+  have q : gi.uniform V (p^(go.low r m+go.high r m)) g
+    rw [go.depth];exact gi.uniform.truncate V p m N g (by omega) top v
+  have a : go.low r n≤go.low r m := by unfold go.low;omega
+  have b : go.high r n≤go.high r m := by unfold go.high;omega
+  have t := lm.stack D p g Q hp h V _ _ _ _ q a b d e hd he
+  rw [go.depth] at t;exact t
+
++ lm.measure (D : GaussianDigits α) (p g : ℕ) (Q : PeriodPair α) (hp : 1<p)
+    (rad : bp.radial D) (h : lm.gram D p g Q) (r N : ℕ) (d e : ℕ → ℝ → ℝ)
+    (hd : pw.good d) (he : pw.good e) (off : ∀ k u, d k u*e k u=0) :
+    go.measure D p g Q r N d e
+  have l := lm.disjoint p hp d e 0 (by intro k u n;exact off k u)
+  have w := lm.disjoint p hp e d 0 (by intro k u n;rw [mul_comm.real,off k u])
+  use (g:ℝ)*lm.both p d d
+  intro V v n m a b;constructor
+  · by_cases t : n≤m
+    · rw [lm.path D p g Q hp h V r N v n m t b d e hd he,l];ring
+    rw [bp.sym D rad,lm.path D p g Q hp h V r N v m n (by omega) a e d he hd,w];ring
+  intro t;exact lm.path D p g Q hp h V r N v n m t b d d hd hd

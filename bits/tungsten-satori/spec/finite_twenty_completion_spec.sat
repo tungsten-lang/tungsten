@@ -1,4 +1,4 @@
-import finite_twenty_completion
+import finite.twenty_completion
 
 + jtc.extend (A : ℕ → ℕ → ℝ) (g : sqf.frame 47 1108 A A 48 1) :
     ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < 1108, B i = A i) ∧

@@ -1,0 +1,48 @@
+-- Keep the first d basis vectors and choose one normalized witness
+-- for each later column.
+import modular.frame_row_replacement
+import modular.chart_eigenline
+import algebra.dyad_spread
+
+-> cmat.tail_column (n d j : ℕ) (Q T : ℕ → ℕ → ℂ) (y : ℕ → ℂ) : Prop :=
+  y j=complex.one ∧ (∀ i<n, j<i → y i=complex.zero) ∧
+  (∀ i<d, cmat.apply n Q (cmat.apply n T y) i=complex.zero) ∧
+  (∀ i<n, j<i → cmat.apply n T y i=complex.zero) ∧ complex.abs (cmat.apply n T y j)=1
+
++ cmat.tail_column.basis (n d : ℕ) (Q T : ℕ → ℕ → ℂ)
+    (tail : ∀ j<n, d≤j → ∃ y, cmat.tail_column n d j Q T y) :
+    ∃ U, complex.abs (cmat.det n U)=1 ∧
+      (∀ j<d, ∀ i<n, U i j=cmat.id i j) ∧
+      ∀ j<n, d≤j → cmat.tail_column n d j Q T (fun i => U i j)
+  set f := fun j => choice (cmat.tail_column n d j Q T) with hf
+  have good : ∀ j<n, d≤j → cmat.tail_column n d j Q T (f j)
+    intro j hj lo; rw [hf]; exact choice.spec _ (tail j hj lo)
+  set U := fun i j => if j<d then cmat.id i j else f j i with hU
+  have a : ∀ j<d, ∀ i<n, U i j=cmat.id i j
+    intro j hj i hi; rw [hU,if_pos hj]
+  have b : ∀ j<n, d≤j → cmat.tail_column n d j Q T (fun i => U i j)
+    intro j hj lo
+    have e : (fun i => U i j)=f j := by funext i; rw [hU,if_neg (by omega)]
+    rw [e]; exact good j hj lo
+  refine ⟨U,?_,a,b⟩
+  apply cmat.abs_det.upper
+  · intro i hi j hj lt; by_cases s : j<d
+    · rw [a j s i hi]; unfold cmat.id; rw [if_neg (by omega)]
+    exact (b j hj (by omega)).2.1 i hi lt
+  intro i hi
+  by_cases s : i<d
+  · rw [a i s i hi]; have z : cmat.id i i=complex.one := by unfold cmat.id; rfl
+    rw [z,complex.abs_one_eq]
+  rw [(b i hi (by omega)).1,complex.abs_one_eq]
+
++ cmat.tail_column.read (n d : ℕ) (Q T U : ℕ → ℕ → ℂ)
+    (j : ℕ) (tail : cmat.tail_column n d j Q T (fun i => U i j)) :
+    let X := cmat.mul n (cmat.replace_rows d Q cmat.id) (cmat.mul n T U) in
+    (∀ i<d, X i j=complex.zero) ∧ (∀ i<n, j<i → d≤i → X i j=complex.zero) ∧
+      (d≤j → j<n → complex.abs (X j j)=1)
+  obtain ⟨_,_,z,late,diag⟩ := tail
+  refine ⟨?_,?_,?_⟩
+  · intro i hi; rw [cmat.replace_rows.top n d Q _ i j hi]
+    exact z i hi
+  · intro i hi lt lo; rw [cmat.replace_rows.bottom n d Q _ i j lo hi]; exact late i hi lt
+  intro lo hi; rw [cmat.replace_rows.bottom n d Q _ j j lo hi]; exact diag

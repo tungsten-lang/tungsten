@@ -1,0 +1,6 @@
+import modular.cone_reduced_translation
+
+#axioms bp.red_step
+#axioms bp.red_drop
+#axioms bp.red_quiet
+#axioms bp.red_comm

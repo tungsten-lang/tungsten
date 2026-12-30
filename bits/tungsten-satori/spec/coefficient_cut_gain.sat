@@ -1,0 +1,4 @@
+import modular.coefficient_cut_gain
+
+#axioms dsnear.decay.price
+#axioms dsnear.coefficient.weighted_tail

@@ -1,0 +1,62 @@
+-- A single gap controls all support prices. At a minimum of
+-- total path cost it vanishes simultaneously on every support.
+import dyadic.support_bound
+
++ dh.all (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    H (db.page d (fun _ => True)) = s*log 2
+  have v := du.congr d s H h (dh.page d d (fun _ => True)) (dj.prefix d d)
+    (by intro k hk; simp [dh.page,dj.prefix])
+  change du.cost H (dh.page d d (fun _ => True)) = s*log 2
+  rw [v]; exact dj.cost_full d s H h
+
++ dh.complement (d : ℕ) (P : ℕ → Prop) (s : ℝ) (H : db.Old → ℝ)
+    (h : spectral.Point (db.Odata d s) H) :
+    s*log 2 + H db.wire ≤ H (db.page d P) + H (db.page d (fun i => ¬P i))
+  have e := du.price d (dh.page d d P) (dh.page d d (fun i => ¬P i))
+    (by right; right; rfl) (by right; right; rfl) s H h
+  have u : ∀ k < d+2, du.join (dh.page d d P) (dh.page d d (fun i => ¬P i)) k ↔ dj.prefix d d k
+    intro k hk; unfold du.join; unfold dh.page; unfold dj.prefix; unfold dj.ends
+    by_cases p : P k <;> simp [p] <;> constructor <;> intro t <;> omega
+  have v : ∀ k < d+2, du.meet (dh.page d d P) (dh.page d d (fun i => ¬P i)) k ↔ dj.prefix d 0 k
+    intro k hk; unfold du.meet; unfold dh.page; unfold dj.prefix; unfold dj.ends
+    by_cases p : P k <;> simp [p] <;> constructor <;> intro t <;> omega
+  rw [du.congr d s H h _ _ u,du.congr d s H h _ _ v] at e
+  have a : du.cost H (dj.prefix d d) = s*log 2 := dj.cost_full d s H h
+  have b : du.cost H (dj.prefix d 0) = H db.wire := dj.cost_zero d s H h
+  rw [a,b] at e; exact e
+
++ dh.mass_partition (d : ℕ) (H : db.Old → ℝ) (P : ℕ → Prop) :
+    dh.mass d H P d + dh.mass d H (fun i => ¬P i) d = ∑ i < d, dh.half d H i
+  unfold dh.mass; rw [←sum_add.real]; apply sum_below.congr; intro i hi
+  by_cases e : P i
+  · rw [if_pos e,if_neg (by intro v; exact v e),add_zero.real]
+  · rw [if_neg e,if_pos e,zero_add.real]
+
++ dh.sum (d : ℕ) (H : db.Old → ℝ) :
+    dpath.total d H = (d:ℝ)*H db.wire + 2*(∑ i < d, dh.half d H i)
+  unfold dpath.total; rw [←sum_const.real,←sum_const_mul.real,←sum_add.real]
+  apply sum_below.congr; intro i hi; unfold dh.half; ring
+
++ db.page_gap (d : ℕ) (P : ℕ → Prop) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ)
+    (h : spectral.Point (db.Odata d s) H) :
+    0 ≤ H db.wire + dh.mass d H P d - H (db.page d P) ∧
+    2*(H db.wire + dh.mass d H P d - H (db.page d P)) ≤
+      dpath.total d H - (2*(s*log 2)+((d:ℝ)-2)*H db.wire)
+  constructor
+  · linarith [db.page_bound d P s hs H h]
+  · rw [dh.sum]; nlinarith [dh.complement d P s H h,db.page_bound d (fun i => ¬P i) s hs H h,dh.mass_partition d H P]
+
++ dh.full_mass (d : ℕ) (H : db.Old → ℝ) (P : ℕ → Prop) (p : ∀ i, P i) :
+    dh.mass d H P d = ∑ i < d, dh.half d H i
+  unfold dh.mass; apply sum_below.congr; intro i hi; rw [if_pos (p i)]
+
++ db.minimum_iff_pages (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ)
+    (h : spectral.Point (db.Odata d s) H) :
+    dpath.total d H = 2*(s*log 2)+((d:ℝ)-2)*H db.wire ↔
+      ∀ P : ℕ → Prop, H (db.page d P) = H db.wire + dh.mass d H P d
+  constructor
+  · intro e P; obtain ⟨u,v⟩ := db.page_gap d P s hs H h; linarith
+  · intro f; have t := f (fun _ => True)
+    have z := dh.full_mass d H (fun _ => True) (by intro i; trivial)
+    rw [dh.all d s H h,z] at t
+    rw [dh.sum]; nlinarith

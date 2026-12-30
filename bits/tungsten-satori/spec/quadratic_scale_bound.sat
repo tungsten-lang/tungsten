@@ -1,0 +1,3 @@
+import modular.quadratic_scale_bound
+
+#axioms quadscale.le

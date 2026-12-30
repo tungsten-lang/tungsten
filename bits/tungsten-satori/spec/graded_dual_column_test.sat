@@ -1,0 +1,3 @@
+import modular.graded_dual_column_test
+
+#axioms cuwa.dual_test.column

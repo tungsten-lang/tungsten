@@ -1,0 +1,66 @@
+-- A full minor of a matrix with two rows can be chosen
+-- without permuting anything in the two-column case.
+import modular.graded_chart_marked_injective
+import modular.graded_marked_lattice
+import algebra.projection_denominator
+
++ cmat.inj_cols.two_rows (q : ℕ) (le : q≤2) (A : ℕ → ℕ → ℂ) (inj : cmat.inj_cols 2 q A) :
+    ∃ s, (∀ i<q, s i<2) ∧ (q=2 → s=(fun i => i)) ∧ cmat.det q (cuwa.rows s A)≠complex.zero
+  by_cases full : q=2
+  · rw [full] at inj ⊢
+    refine ⟨fun i => i,by intro i hi; exact hi,by intro e; rfl,?_⟩
+    have e : cuwa.rows (fun i => i) A=A := by funext i; funext j; unfold cuwa.rows; trivial
+    rw [e]; exact cmat.inj_cols.det 2 A inj
+  by_cases empty : q=0
+  · rw [empty]
+    refine ⟨fun i => i,by intro i hi; omega,by intro h; exfalso; omega,?_⟩
+    rw [cmat.det_zero_eq]; exact complex.one_ne_zero
+  have one : q=1 := by omega
+  rw [one] at inj ⊢
+  have hit : ∃ i<2, A i 0≠complex.zero
+    by_contra bad
+    have z : ∀ i<2, cmat.apply 1 A (cmat.col cmat.id 0) i=complex.zero
+      intro i hi; rw [cmat.apply_id_col 1 A 0 i (by omega)]; unfold cmat.col
+      by_contra h; exact bad ⟨i,hi,h⟩
+    have e := inj (cmat.col cmat.id 0) z 0 (by omega)
+    unfold cmat.col cmat.id at e; exact complex.one_ne_zero e
+  obtain ⟨i,hi,h⟩ := hit
+  refine ⟨fun _ => i,by intro j hj; exact hi,by intro e; exfalso; omega,?_⟩
+  rw [cmat.det_rank_one_entry]; exact h
+
++ clmn.frame_index.minor (N0 d s q : ℕ) (par : cm_params N0 d)
+    (A : ℕ → ℕ → ℂ) (ρ : ℕ → ℕ) (bound : ∀ i<q, ρ i<2)
+    (reg : cmat.gl_over (cm_field d (cm_N1 N0 s)) q (cuwa.rows ρ A))
+    (C : (ℂ → ℝ) → ℕ → ℕ → ℂ) (v : ℝ) (c : fher.frame (cm_field d (cm_N1 N0 s)) q q C)
+    (idx : clmn.frame_index (cm_field d (cm_N1 N0 s)) q C v)
+    (int : frame_ring.matrix (cm_field d (cm_N1 N0 s)) 2 q (frame_ring.prod q (fun _ => A) C)) :
+    let N := cm_N1 N0 s in 1≤ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) (cmat.det q (cuwa.rows ρ A))*v
+  have ok := ctf.field_ok_of_params N0 d s par
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have fr := fher.frame.scale _ _ q nf _ reg C c
+  have vol := clmn.frame_index.scale N0 d s q par _ reg C c v idx
+  have a : frame_ring.matrix (cm_field d (cm_N1 N0 s)) q q (fun w => cmat.mul q (cuwa.rows ρ A) (C w))
+    intro i hi j hj; exact int _ (bound i hi) j hj
+  exact clmn.frame_index.integral _ _ q ok _ fr a _ vol
+-> cuwa.marked_volume (d N L b q : ℕ) (U W : ℕ → ℕ → ℂ) (t : ℝ) : Prop :=
+  let A := cuwa.marked_matrix b (ccm_box.den L) U W in
+  ∃ ρ v, (∀ i<q, ρ i<2) ∧ (q=2 → ρ=(fun i => i)) ∧ cmat.gl_over (cm_field d N) q (cuwa.rows ρ A) ∧
+    0<v ∧ 1≤ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) (cmat.det q (cuwa.rows ρ A))*v ∧
+    cuwa.link_disc_sq N (zmod.is_unit N) (cm_gal_aut d N) L b q U W v=t
+
++ cuwa.marked_lattice.volume (N0 d s L b q : ℕ) (par : cm_params N0 d) (le : q≤2)
+    (U W : ℕ → ℕ → ℂ) (u : cmat.gl_over (cm_field d (cm_N1 N0 s)) (b+1) U)
+    (w : cmat.coordinate_frame (cm_field d (cm_N1 N0 s)) (b+1) q W)
+    (inj : cmat.inj_cols 2 q (cuwa.marked_matrix b (ccm_box.den L) U W))
+    (t : ℝ) (a : cuwa.marked_lattice d (cm_N1 N0 s) L b q U W t) :
+    cuwa.marked_volume d (cm_N1 N0 s) L b q U W t
+  have f := (frame_ring.cm N0 d s par).field
+  obtain ⟨ρ,sel,full,nz⟩ := cmat.inj_cols.two_rows q le _ inj
+  have reg : cmat.gl_over (cm_field d (cm_N1 N0 s)) q (cuwa.rows ρ (cuwa.marked_matrix b (ccm_box.den L) U W))
+    refine ⟨?_,nz⟩
+    intro i hi j hj
+    exact cuwa.marked_matrix.mem _ f b q (ccm_box.den L) (csubfield.of_nat_mem _ f L) U W u w _ (sel i hi) j hj
+  obtain ⟨C,v,c,idx,int,disc⟩ := a
+  refine ⟨ρ,v,sel,full,reg,idx.1,?_,disc⟩
+  unfold cuwa.marked_matrix at reg ⊢
+  exact clmn.frame_index.minor N0 d s q par (cmat.mul (b+1) (cuwa.marked_rows b (ccm_box.den L) U) W) ρ sel reg C v c idx int

@@ -1,0 +1,7 @@
+import modular.gaussian_residue_refinement
+
+#axioms gi.nat.mul
+#axioms gi.residue.weaken
+#axioms gi.tile.boxes
+#axioms gi.flat.vector
+#axioms gi.tile.partition

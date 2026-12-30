@@ -1,4 +1,4 @@
-import dyadic_circular_gain
+import dyadic.circular_gain
 
 -- One additional full support makes every toll strictly larger.
 -- Removing it leaves ties, which no number of rim copies can break.

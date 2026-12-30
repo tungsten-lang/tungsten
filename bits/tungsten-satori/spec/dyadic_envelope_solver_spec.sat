@@ -1,7 +1,7 @@
 -- Exact optimization, three-site placement, fallback and certification.
-import dyadic_envelope_solver
-import dyadic_excess_profile
-import dyadic_graph_orbit_solver
+import dyadic.envelope_solver
+import dyadic.excess_profile
+import dyadic.graph_orbit_solver
 
 + esp.empty : envp.price [] 3 1 = envp.Rate.mk 3 1
   decide

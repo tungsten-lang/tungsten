@@ -1,0 +1,6 @@
+import modular.string_lattice_transport
+
+#axioms cmat.suffix_diag.left
+#axioms cmat.suffix_diag.commutes
+#axioms cuwa.string_lattice.commutes
+#axioms cuwa.lattice_transfer.product

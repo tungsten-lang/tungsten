@@ -1,0 +1,8 @@
+import modular.synthesis_gram_comparison
+
+#axioms cmat.pairing.uniform_entries
+#axioms amp.flat_coeff.error
+#axioms amp.field_gram.compare
+#axioms amp.field_gram.node
+#axioms amp.synthesis.node_compare
+#axioms amp.grid_bound.gram_transfer

@@ -1,0 +1,43 @@
+-- Read a principal border after putting the common interior first.
+-- The selector q lets different minors share a single correction.
+import modular.determinant_relabeling
+import modular.matrix_bordered_system
+
+-> cmat.border_shift (n : ℕ) (P R Y : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul n Y (cmat.mul n (cmat.inv n P) R)
+
++ cmat.det.selected_border (n k m : ℕ) (size : m=n+k) (P R Y X A : ℕ → ℕ → ℂ) (s q : ℕ → ℕ)
+    (nz : cmat.det n P≠complex.zero)
+    (bound : ∀ i<m, s i<m) (inj : ∀ i<m, ∀ j<m, s i=s j → i=j)
+    (ul : ∀ i<n, ∀ j<n, A (s i) (s j)=P i j)
+    (ur : ∀ i<n, ∀ j<k, A (s i) (s (n+j))=complex.neg (R i (q j)))
+    (ll : ∀ i<k, ∀ j<n, A (s (n+i)) (s j)=Y (q i) j)
+    (lr : ∀ i<k, ∀ j<k, A (s (n+i)) (s (n+j))=X (q i) (q j)) :
+    cmat.det m A=complex.mul (cmat.det n P)
+      (cmat.det k (fun i j => complex.add (cmat.border_shift n P R Y (q i) (q j)) (X (q i) (q j))))
+  set V := fun i j => R i (q j) with hV
+  set W := fun i j => Y (q i) j with hW
+  set D := fun i j => X (q i) (q j) with hD
+  have e : cmat.det m A=cmat.det (n+k) (chsp.blk n P (chsp.neg V) W D)
+    rw [size] at bound inj ⊢
+    apply cmat.det.relabel (n+k) s bound inj
+    intro i hi j hj; unfold chsp.blk chsp.neg
+    by_cases t : i<n
+    · rw [if_pos t]
+      by_cases u : j<n
+      · rw [if_pos u]; exact ul i t j u
+      have a := ur i t (j-n) (by omega)
+      have b : n+(j-n)=j := by omega
+      rw [b] at a; rw [if_neg u,hV]; exact a
+    rw [if_neg t]
+    have a : n+(i-n)=i := by omega
+    by_cases u : j<n
+    · have r := ll (i-n) (by omega) j u
+      rw [a] at r; rw [if_pos u,hW]; exact r
+    have b : n+(j-n)=j := by omega
+    have l := lr (i-n) (by omega) (j-n) (by omega)
+    rw [a,b] at l; rw [if_neg u,hD]; exact l
+  rw [e]
+  apply cmat.det_inverse_block n k P V W D _ nz
+  intro i hi j hj
+  rw [hV,hW,hD]; unfold cmat.border_shift cmat.mul; trivial

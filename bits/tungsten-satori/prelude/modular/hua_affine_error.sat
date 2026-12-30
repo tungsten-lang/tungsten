@@ -1,0 +1,40 @@
+-- A common bound on the right multiplier is enough to choose the
+-- mesh. Neither the translation nor the offset needs an upper bound.
+import modular.hua_weight_error
+
+-> hua.action (p : ℕ) (A X T : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  complex.add (A i j) (cmat.mul p X (cmat.adj T) i j)
+
++ hua.action.error (p : ℕ) (A X Y T : ℕ → ℕ → ℂ) (i j : ℕ)
+    (ε B : ℝ) (bn : 0≤B)
+    (step : ∀ k<p, complex.abs (complex.sub (Y i k) (X i k))≤ε)
+    (scaled : ∀ k<p, complex.abs (T j k)≤B) :
+    complex.norm_sq (complex.sub (hua.action p A Y T i j) (hua.action p A X T i j))≤((p:ℝ)*(ε*B))^2
+  set v := fun k => complex.mul (complex.sub (Y i k) (X i k)) (complex.conj (T j k)) with hv
+  have e : complex.sub (hua.action p A Y T i j) (hua.action p A X T i j)=csum p v
+    have u : complex.sub (cmat.mul p Y (cmat.adj T) i j) (cmat.mul p X (cmat.adj T) i j)=csum p v
+      unfold cmat.mul cmat.adj; rw [←csum.sub]; apply csum.congr; intro k hk; rw [hv]; ring
+    unfold hua.action; rw [←u]; ring
+  have l : (∑ k<p, complex.abs (v k))≤(p:ℝ)*(ε*B)
+    apply sum_below.le_const.real; intro k hk; rw [hv,complex.abs_mul,complex.abs_conj]
+    have u := mul_le_mul_of_nonneg_left.real _ _ _ (scaled k hk) (complex.abs_nonneg (complex.sub (Y i k) (X i k)))
+    exact le_trans.real _ _ _ u (mul_le_mul_of_nonneg_right.real _ _ _ (step k hk) bn)
+  have h := le_trans.real _ _ _ (csum.abs_le p v) l
+  have a := pow_le_pow_left.real _ _ 2 (complex.abs_nonneg (csum p v)) h
+  rw [pow_two.real (complex.abs (csum p v)),complex.abs_sq] at a
+  rw [e]; exact a
+
+-> hua.action_list (p : ℕ) (A T : ℕ → ℕ → ℕ → ℂ) (Y : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (t i : ℕ) : ℕ → ℕ → ℂ := hua.action p (A i) (Y t i) (T i)
+
++ hua.action.compare (b p d e f m : ℕ) (pd : p≤d) (A T : ℕ → ℕ → ℕ → ℂ)
+    (F X Y : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (ε B : ℝ) (bn : 0≤B) (size : 2*(b:ℝ)*(p:ℝ)*((p:ℝ)*(ε*B))^2≤1)
+    (scaled : ∀ i<f, ∀ j<p, ∀ k<p, complex.abs (T i j k)≤B)
+    (read : ∀ t<m, ∀ i<f, ∀ r<b, ∀ j<p, F t i r j=hua.action p (A i) (X t i) (T i) r j)
+    (step : ∀ t<m, ∀ i<f, ∀ r<b, ∀ k<p, complex.abs (complex.sub (Y t i r k) (X t i r k))≤ε) :
+    (∑ t<m, hua.weight b d e f (F t))≤(2:ℝ)^(p*e*f)*(∑ t<m, hua.weight b p e f (hua.action_list p A T Y t))
+  apply hua.weight.stable_sum b p d e f m pd F (hua.action_list p A T Y) _ size
+  intro t ht i hi r hr j hj
+  rw [read t ht i hi r hr j hj]; unfold hua.action_list
+  exact hua.action.error p (A i) (X t i) (Y t i) (T i) r j ε B bn (step t ht i hi r hr) (scaled i hi j hj)

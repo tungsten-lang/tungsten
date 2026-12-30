@@ -1,0 +1,20 @@
+-- At the last pivot any correction from the earlier rows
+-- vanishes. This identity does not assume agreement.
+import modular.graded_row_lattice_norm
+
++ cuwa.row_remainder.last_difference (k d : ℕ) (up : k<d) (q : ℂ) (ne : q≠complex.zero)
+    (Z X Y G : ℕ → ℕ → ℂ) (nz : cmat.det d Z≠complex.zero) (i : ℕ) :
+    complex.mul q (cmat.mul d (cuwa.row_remainder k q Z X Y G) (cmat.inv d Z) i k)=
+      complex.sub (cmat.mul d X (cmat.inv d Z) i k) (cmat.mul d Y (cmat.inv d Z) i k)
+  have van : cmat.mul d (cmat.mul k G Z) (cmat.inv d Z) i k=complex.zero
+    rw [cmat.mul_rect_assoc]
+    have e : ∀ t<k, cmat.mul d Z (cmat.inv d Z) t k=complex.zero
+      intro t ht; rw [cmat.mul_inv_eq_id d Z nz t (by omega) k up]; unfold cmat.id; rw [if_neg (by omega)]
+    unfold cmat.mul at e ⊢; apply csum.zero_of_all_zero; intro t ht; rw [e t ht,complex.mul_zero]
+  have eq : cmat.mul d (cuwa.row_remainder k q Z X Y G) (cmat.inv d Z) i k=
+      complex.sub (complex.mul (complex.inv q) (complex.sub (cmat.mul d X (cmat.inv d Z) i k) (cmat.mul d Y (cmat.inv d Z) i k))) (cmat.mul d (cmat.mul k G Z) (cmat.inv d Z) i k)
+    unfold cuwa.row_remainder cmat.mul
+    rw [←csum.sub,←csum.scale_left,←csum.sub]
+    apply csum.congr; intro t ht; ring
+  have sub : ∀ x, complex.sub x complex.zero=x := by intro x; ring
+  rw [eq,van,sub,←complex.mul_assoc,complex.mul_inv_cancel q ne,complex.one_mul]

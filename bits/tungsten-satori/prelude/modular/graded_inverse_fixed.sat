@@ -1,0 +1,18 @@
+-- A fixed form has a fixed inverse, with equality restricted to the block.
+import modular.graded_archimedean_action
+import modular.embedded_hermitian_isometry
+
++ ckgp.emb_fam.fixed_inverse (p N n : ℕ) (H L : Mat n n) (ok : ctp.field_ok p N)
+    (h : cmat.entries_in (cm_field p N) n H) (l : cmat.entries_in (cm_field p N) n L)
+    (right : cmat.eq_on n (cmat.mul n H L) cmat.id) (left : cmat.eq_on n (cmat.mul n L H) cmat.id)
+    (fixed : ∀ s<euler_totient N, cmat.eq_on n (ckgp.emb_fam p N H s) H) :
+    ∀ s<euler_totient N, cmat.eq_on n (ckgp.emb_fam p N L s) L
+  intro s hs
+  have a := ckgp.emb_fam.mul p N n ok L H l h s hs
+  have b := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (ckgp.emb_fam p N L s)) (fixed s hs)
+  have t := cmat.eq_on_trans n _ _ _ a b
+  have r := cmat.det_of_inverse_product n H L right
+  have e : cmat.eq_on n (cmat.mul n (ckgp.emb_fam p N L s) H) (cmat.mul n L H)
+    intro i hi j hj;rw [←t i hi j hj];unfold ckgp.emb_fam
+    rw [left i hi j hj,clus.emb_id p N s ok hs i j]
+  intro i hi j hj;exact cmat.mul_cancel_regular n _ _ H r e i hi j hj

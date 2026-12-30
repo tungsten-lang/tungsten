@@ -1,0 +1,48 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Construct the residue pencil from a single reduced bundle.
+-- Its comparison against every constant uses the same base.
+import modular.parabolic_single_mark
+
+-> hn.fibres (K : ResidueCone β) (R : ResidueCone ε) (Y : ParabolicBundle β ε)
+    (F : ε → ℕ → β) : Prop :=
+  hn.single K R Y ∧
+  (∀ y a, 0≤a → Y.constant (K.scale a y)=R.scale a (Y.constant y)) ∧
+  ∀ w i, (K.len (F w i))^2≤(R.len w)^2 ∧
+    ∀ y, R.inner w (Y.constant y)≤K.inner (F w i) y ∧ Y.contact (i+1) y w≤K.inner (F w i) y
+
+-> hn.reduced (R : ResidueCone ε) (Y : ParabolicBundle β ε) (F : ε → ℕ → β) (w : ε) : FibrePencil β :=
+  FibrePencil.mk (fun y => Y.contact 0 y w) (fun i y => Y.contact (i+1) y w)
+    (Y.deg w) (fun y => R.inner w (Y.constant y)) (F w)
+
++ hn.special (K : ResidueCone β) (R : ResidueCone ε) (Y : ParabolicBundle β ε)
+    (F : ε → ℕ → β) (r : hn.fibres K R Y F) (w : ε) (fin : Y.finite w) :
+    pl.fibres (hn.reduced R Y F w) K
+  refine ⟨hn.pole K R Y r.1 w fin,?_,?_,?_⟩
+  · intro y i;exact ((r.2.2 w i).2 y).1
+  · intro y u hu
+    change R.inner w (Y.constant (K.scale u y))=u*R.inner w (Y.constant y)
+    rw [r.2.1 y u hu,r.1.1.1.2.1 u hu]
+  intro i x;exact ((r.2.2 w i).2 x).2
+
+-> hn.specialization (B : ResidueCone δ) (X : ParabolicBundle α δ) (R : ResidueCone ε)
+    (Y : ParabolicBundle β ε) (A : α → β) (p : ℕ) : Prop :=
+  ∀ g, X.finite g → ∃ w, Y.finite w ∧ (R.len w)^2≤(B.len g)^2 ∧
+    (∀ x, B.inner g (X.constant x)≤R.inner w (Y.constant (A x))) ∧
+    ∀ n s x y, pl.apart n (pl.res p s) →
+      hn.load X n s x y g-X.deg g≤hn.load Y n (pl.res p s) (fun i => A (x i)) (A y) w-Y.deg w
+
++ hn.reduce (D : GaussianDigits α) (B : ResidueCone δ) (X : ParabolicBundle α δ)
+    (K : ResidueCone β) (R : ResidueCone ε) (Y : ParabolicBundle β ε) (F : ε → ℕ → β)
+    (A : α → β) (p : ℕ) (b : hn.bundle D B X) (f : hn.fibres K R Y F)
+    (red : hn.specialization B X R Y A p) (a : gi.information D) (d : bp.radial D)
+    (m : ℕ) (r : ℕ → ℕ) (L : ℕ → α) (t : ℝ) (g : δ) (hm : 0<m) (ht : 0<t)
+    (grad : hn.nodes D B X m r L t g) (S : ℕ → α → ℝ) :
+    ∃ G, pl.reduction (hn.lift X S (hn.mean B m t g)) G A p ∧ pl.fibres G K ∧ hn.bounds D K A G m t L
+  obtain ⟨ok,n,z⟩ := hn.average D B X b a d m r L t g hm ht grad
+  obtain ⟨w,fin,l,base,cmp⟩ := red _ ok
+  refine ⟨hn.reduced R Y F w,?_,hn.special K R Y F f w fin,?_,?_⟩
+  · intro c s x y apart;exact cmp c s x y apart
+  · change (m:ℝ)*t*(K.len (F w 0))^2≤(∑ i<m, t*(bp.len D (L i))^2)
+    nlinarith [(f.2.2 w 0).1,(hn.weight m t hm ht).1]
+  intro x;change (∑ i<m, t*D.inner (L i) x)≤(m:ℝ)*t*R.inner w (Y.constant (A x))
+  nlinarith [z x,base x,(hn.weight m t hm ht).1]

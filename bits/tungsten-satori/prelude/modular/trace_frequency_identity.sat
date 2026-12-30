@@ -1,0 +1,29 @@
+-- The magnitude of the archimedean frequency after clearing denominators.
+import modular.cm_short_vectors
+import modular.cm_orthogonal_frame
+import modular.cm_integer_boxes
+import modular.cm_weil_data
+import analysis.zeta_euler_poussin
+
++ cm_trace.frequency_identity (d N i q : ℕ) (h : ctp.field_ok d N)
+    (hi : i<euler_totient N) (hq : 1≤q) (z : ℂ) (mem : cm_field d N z) (nz : z≠complex.zero) :
+    complex.abs (ctp.emb d N i (complex.mul (complex.neg (complex.inv z)) (complex.inv (ccm_box.den q))))*
+      (complex.abs (ctp.emb d N i z)*(q : ℝ))=1
+  have f := cm_field.subfield _ _ h.prime h.d4 h.N1_pos h.not_dvd
+  have u := (ctp.place_spec N i hi).2.1
+  have n := ccm_box.den_ne_zero _ hq
+  have m : cm_field d N (ccm_box.den q) := csubfield.of_nat_mem _ f q
+  have a := f.2 _ mem nz
+  have neg : ctp.emb d N i (complex.neg (complex.inv z))=complex.neg (ctp.emb d N i (complex.inv z))
+    unfold ctp.emb; exact cm_gal.map_neg d N _ h.prime h.d4 h.N1_pos h.not_dvd u _ a
+  have fix : ctp.emb d N i (ccm_box.den q)=ccm_box.den q
+    unfold ctp.emb ccm_box.den
+    exact cm_gal.fix_quad d N _ h.prime h.d4 h.N1_pos h.not_dvd u _ (quad_field.of_crat d _ (crat.of_nat q))
+  rw [csv.emb_mul d N i h hi _ _ (f.1.2.2.2.1 _ a) (f.2 _ m n),neg,csv.emb_inv d N i h hi z mem nz,csv.emb_inv d N i h hi _ m n,fix,complex.abs_mul,complex.abs_neg]
+  have k : complex.abs (ccm_box.den q)=(q : ℝ) := complex.abs_of_real_nonneg _ (cast_nonneg.real q)
+  have y := cwd.abs_inv _ n
+  rw [k] at y
+  have x := cwd.abs_inv _ (cof.emb_ne_zero d N i h hi z mem nz)
+  have e : ∀ a b c d : ℝ, a*b*(c*d)=a*c*(b*d)
+    intro a b c d;ring
+  rw [e,x,y];ring

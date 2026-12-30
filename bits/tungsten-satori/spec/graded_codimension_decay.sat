@@ -1,0 +1,4 @@
+import modular.graded_codimension_decay
+
+#axioms cuwa.codim_factor.decay
+#axioms cuwa.codim_factor.one

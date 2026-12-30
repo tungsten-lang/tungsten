@@ -1,0 +1,5 @@
+import modular.section_frobenius_mean
+
+#axioms cz.cap_top
+#axioms cz.mean
+#axioms cz.total

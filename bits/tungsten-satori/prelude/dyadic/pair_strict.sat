@@ -1,0 +1,62 @@
+-- Scale-free strict comparison in both wires. When weak order
+-- holds without strict gain, one valuation witnesses the tie at
+-- every positive scale.
+import band_strict
+import dyadic.pair_exact
+
++ db.wire_inside (d : ℕ) (x y : ℝ) : rb.inside (db.wire_band d) x y ↔ db.rate_region d x y
+  constructor
+  · intro u; exact (bc.rates d x y u.1 u.2.1).mpr u.2.2
+  · intro u; exact ⟨u.1.1,u.1.2,(bc.rates d x y u.1.1 u.1.2).mp u⟩
+
+-> db.pair_strict (d : ℕ) (a b : sc.Expr) : Prop :=
+  bp.strict 1 2 (rb.pull (db.wire_band d) (bq.gap a b))
+
++ db.strict_rates (d : ℕ) (a b : sc.Expr) :
+    db.pair_strict d a b ↔ ∀ x y, db.rate_region d x y → bi.at a x y < bi.at b x y
+  unfold db.pair_strict; rw [bp.strict_iff]
+  have t := rb.pull_strict (db.wire_band d) (bq.gap a b) (db.wire_domain d)
+  constructor
+  · intro v x y k
+    have u := t.mp v x y ((db.wire_inside d x y).mpr k)
+    rw [bq.gap_eval] at u; linarith
+  · intro v; apply t.mpr
+    intro x y k; rw [bq.gap_eval]; linarith [v x y ((db.wire_inside d x y).mp k)]
+
++ db.pair_strict_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (a b : sc.Expr) :
+    db.pair_strict d a b ↔ sc.strict (db.Ndata d s) s (db.pair_expr a) (db.pair_expr b)
+  rw [db.strict_rates,db.region_strict d s hs]
+
++ db.pair_gain_iff (d : ℕ) (a b : sc.Expr) :
+    db.pair_strict d a b ↔ sc.gain db.new (db.newBelow d) (db.pair_expr a) (db.pair_expr b)
+  rw [db.pair_strict_iff d 1 (by decide),db.strict_raw_iff d 1 (by decide)]
+
++ db.pair_strict_order (d : ℕ) (a b : sc.Expr) (p : db.pair_strict d a b) :
+    db.newBelow d (db.pair_expr a) (db.pair_expr b)
+  apply (db.region_order d a b).mpr
+  intro x y k; linarith [(db.strict_rates d a b).mp p x y k]
+
+-> db.pair_tight (d : ℕ) (a b : sc.Expr) : Prop := db.pair_exact d a b ∧ ¬db.pair_strict d a b
+
++ db.pair_tight_iff (d : ℕ) (a b : sc.Expr) :
+    db.pair_tight d a b ↔ db.newBelow d (db.pair_expr a) (db.pair_expr b) ∧
+      ∃ V, sc.Val db.new (db.newBelow d) V ∧ V (db.pair_expr a) = V (db.pair_expr b)
+  unfold db.pair_tight; rw [db.pair_exact_iff,db.strict_rates]
+  constructor
+  · intro p; refine ⟨p.1,?_⟩; by_contra no; apply p.2
+    intro x y k; have v := (db.region_order d a b).mp p.1 x y k
+    by_contra bad; apply no
+    obtain ⟨V,h,i,j⟩ := (db.pair_spectrum d x y).mpr k
+    refine ⟨V,h,?_⟩; rw [db.pair_eval d V h a,db.pair_eval d V h b,i,j]; linarith
+  · intro p; refine ⟨p.1,?_⟩; intro s
+    obtain ⟨V,h,e⟩ := p.2
+    have k := (db.pair_spectrum d (V db.ap) (V db.bp)).mp ⟨V,h,rfl,rfl⟩
+    rw [db.pair_eval d V h a,db.pair_eval d V h b] at e; linarith [s _ _ k]
+
++ db.pair_contact (d : ℕ) (a b : sc.Expr) (p : db.pair_tight d a b) :
+    ∃ V, sc.Val db.new (db.newBelow d) V ∧ ∀ s : ℝ, 0 < s →
+      spectral.Point (db.Ndata d s) (fun X => s*log (V X)) ∧
+        s*log (V (db.pair_expr a)) = s*log (V (db.pair_expr b))
+  obtain ⟨V,v,e⟩ := ((db.pair_tight_iff d a b).mp p).2
+  refine ⟨V,v,?_⟩; intro s hs
+  refine ⟨sc.point db.new _ s hs V v,?_⟩; rw [e]

@@ -1,0 +1,52 @@
+-- Follow the input syntax during replay. A negated equality must
+-- choose the same strict side at all four points.
+import log.witness_combine
+import log.monomial_agreement
+
+-> mlp.replay (ok : list fme.Row → Prop) : qp.Rule → Prop → Prop
+  | qp_lt a b, n => if n then ok [mlp.row b a True] else ok [mlp.row a b False]
+  | qp_eq a b, n => if n then ok [mlp.row a b False] ∨ ok [mlp.row b a False]
+    else ok [mlp.row a b True,mlp.row b a True]
+  | qp_and f g, n => if n then mlp.replay ok f n ∨ mlp.replay ok g n
+    else mlp.replay ok f n ∧ mlp.replay ok g n
+  | qp_or f g, n => if n then mlp.replay ok f n ∧ mlp.replay ok g n
+    else mlp.replay ok f n ∨ mlp.replay ok g n
+  | qp_not f, n => mlp.replay ok f (¬n)
+
++ mlp.fold_ok (ok : list fme.Row → Prop)
+    (m : ∀ xs ys, pg.any ok (fme.meet xs ys) ↔ pg.any ok xs ∧ pg.any ok ys) (f : qp.Rule) :
+    ∀ n : Prop, mlp.replay ok f n ↔ pg.any ok (mlp.clauses f n)
+  induction f with a b n a b n f g p q n f g p q n f p n
+  · by_cases h : n <;> simp only [mlp.replay,mlp.clauses,h,pg.any]
+  · by_cases h : n <;> simp only [mlp.replay,mlp.clauses,h,pg.any]
+  · by_cases h : n
+    · simp only [mlp.replay,mlp.clauses,if_pos h,m,pg.any_append,p n,q n]
+    · simp only [mlp.replay,mlp.clauses,if_neg h,m,pg.any_append,p n,q n]
+  · by_cases h : n
+    · simp only [mlp.replay,mlp.clauses,if_pos h,m,pg.any_append,p n,q n]
+    · simp only [mlp.replay,mlp.clauses,if_neg h,m,pg.any_append,p n,q n]
+  · simp only [mlp.replay,mlp.clauses,p (¬n)]
+
++ mlp.replay_iff (t : pg.Test) (w : fw.Cert) (f : qp.Rule) :
+    ∀ n : Prop, mlp.replay (fun rs => fw.verify rs t w) f n ↔ fw.valid (mlp.clauses f n) t w
+  unfold fw.valid
+  exact mlp.fold_ok (fun rs => fw.verify rs t w) (by intro xs ys; exact fw.together xs ys t w) f
+
+-> mlp.check (d : ℕ) (f : qp.Rule) (t : pg.Test) (w : fw.Cert) : Prop :=
+  mlp.ready f ∧ fw.verify (mlp.box d) t w ∧ mlp.replay (fun rs => fw.verify rs t w) f False
+
++ mlp.check_at (d : ℕ) (f : qp.Rule) (t : pg.Test) (w : fw.Cert) :
+    mlp.check d f t w ↔ mlp.ready f ∧ fw.valid (mlp.compile d f) t w
+  simp only [mlp.check,mlp.compile,fw.together,fw.single,mlp.replay_iff]
+
++ mlp.reuse (d e : ℕ) (k : e = 0 → d = 0) (f : qp.Rule) (t : pg.Test) (w : fw.Cert)
+    (h : mlp.check d f t w) : mlp.check e f t w
+  refine ⟨h.1,?_,h.2.2⟩
+  have v := h.2.1
+  by_cases j : e = 0
+  · rw [j,←k j]; exact v
+  · rw [mlp.box,if_neg j]; unfold mlp.box at v; by_cases i : d = 0
+    · rw [if_pos i] at v
+      change fw.verify ([mlp.row mlp.two mlp.xy True] ++ mlp.square) t w at v
+      exact ((fw.verify_append _ _ t w).mp v).2
+    · rw [if_neg i] at v; exact v

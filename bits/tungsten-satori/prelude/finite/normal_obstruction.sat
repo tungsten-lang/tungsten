@@ -1,0 +1,89 @@
+-- Failure of insertion forces a large family of intersecting normal
+-- spaces. Retain the probes for subsequent incidence arguments.
+import finite.normal_profile
+import normal_edge_completion
+
+-> fva.blocked (k n d : ℕ) (A : ℕ → ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ) (r c : ℝ)
+    (N : ℕ → ℕ → ℕ → ℝ) : Prop :=
+  fva.profile k n d (fun i => fbt.rows k M (A i)) r c N ∧ 4 ≤ c ∧
+  (∀ i < n, ∀ j < n, fpl.joint d (fbt.B k M (A i)) (fbt.B k M (A j))) ∧
+  fhn.tests d n (fun i => fbt.B k M (A i)) A ∧ fxt.lift k n d A M ∧
+  (∀ w, finite_l2.dot d w w = 1 → ∃ i < n, fhn.active d w (fbt.B k M (A i))) ∧
+  ∀ i < n, ∀ j < n, ∀ w, finite_l2.dot d w (fbt.B k M (A i) (A i)) =
+    finite_l2.dot d w (fbt.B k M (A j) (A j))
+
++ fva.failure (k n d : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (a c : ℝ)
+    (h : smq.data k (n+d) T (a^2-1) c) (t : ∀ i < n+d, smq.tr k (T i) = a)
+    (A : ℕ → ℕ → ℝ) (b : ∀ i < n, T i = smq.dyad (A i))
+    (r : flr.detect k n A) (o : 0 < n) (u : 3 < d) (lt : d < k) (p : 0 < a) (ar : a^2 = (k:ℝ)+2)
+    (C : ℕ) (size : 4*C < d)
+    (l : ((d:ℝ)-(C:ℝ)-1)*((d:ℝ)-1) < ((C:ℝ)+1)*a^2)
+    (bad : ¬∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1) :
+    ∃ rank : ℕ, ∃ N, fva.blocked k n d A (fbt.tail n T) (a^2-1) ((d:ℝ)-(rank:ℝ)) N
+  have g := h.2.2.2.2.2
+  let M := fbt.tail n T
+  have v : ∀ i < d, smq.sym (M i)
+    intro i hi; rw [M_def,fbt.tail]; exact h.2.2.2.1 (n+i) (by omega)
+  have e : fbt.cross k d M := by rw [M_def]; exact fbt.remainder k n d T _ _ h A b
+  have t0 : ∀ i < d, smq.tr k (M i) = a
+    intro i hi; rw [M_def,fbt.tail,t (n+i) (by omega)]
+  have j : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = (a^2-1)*fp.unit i j+1
+    intro i hi j hj; rw [M_def]; unfold fbt.tail; rw [g (n+i) (by omega) (n+j) (by omega)]
+    unfold fp.unit; by_cases q : j = i
+    · rw [if_pos q,if_pos (by omega)]
+    · rw [if_neg q,if_neg (by omega)]
+  have z : ∀ i < n, ∀ j < d, fbt.B k M (A i) (A i) j = 1
+    intro i hi j hj; rw [fbt.test,←b i hi,M_def,fbt.tail,g (n+j) (by omega) i (by omega),fp.unit,if_neg (by omega)]; ring
+  let L := fun i => fbt.B k M (A i)
+  have tests := fhn.probes k d n M v e A r z
+  have y : a^2-1 ≠ 0 := by linarith [cast_nonneg.real k]
+  have F : ∀ i < n, fcm.range d C (L i)
+    intro i hi; rw [L_def]
+    apply fcm.cover k d C M a v e t0 j _ (z i hi) (by omega) p
+    exact l
+  by_cases sp : ∃ i < n, ∃ j < n, fpl.span d (L i) (L j)
+  · exfalso; apply bad
+    obtain ⟨i,hi,m,hm,S⟩ := sp
+    obtain ⟨V,H⟩ := fcm.intersect d C C _ _ (F i hi) (F m hm)
+    rw [L_def] at S H
+    obtain ⟨w,x,q,f,Y⟩ := fcm.factor k d n M v e A r z o i m hi hm S (C+C) V H (by omega)
+    refine ⟨x,?_,Y⟩; apply fbt.length k d M (A 0) w x a _ q f
+    intro j0 h0; rw [t0 j0 h0,z 0 o j0 h0]; ring
+  have joint : ∀ i < n, ∀ j < n, fpl.joint d (L i) (L j)
+    intro i hi m hm
+    obtain S | J := fpl.dichotomy k d (fbt.rows k M (A i)) (fbt.rows k M (A m))
+    · exfalso; apply sp; refine ⟨i,hi,m,hm,?_⟩; rw [L_def]; exact S
+    rw [L_def]; exact J
+  obtain ⟨rank,N,pr⟩ := fva.build k n d o lt T a (a^2-1) c h (by intro i hi; exact t i (by omega))
+    ar p (by linarith [cast_nonneg.real k]) (by ring) A b r M M_def v e j t0 z
+  have eq : ∀ i < n, ∀ j < n, ∀ w, finite_l2.dot d w (L i (A i)) = finite_l2.dot d w (L j (A j))
+    intro i hi m hm w; rw [L_def,finite_l2.dot]; apply sum_below.congr; intro b0 hb
+    rw [z i hi b0 hb,z m hm b0 hb]
+  have active : ∀ w, finite_l2.dot d w w = 1 → ∃ i < n, fhn.active d w (L i)
+    rw [L_def]; exact fpl.total k d n M v a y j A r o z
+  have lift := fxt.probes k n d lt A r T _ _ h b M M_def v tests
+  refine ⟨rank,N,?_⟩
+  rw [←M_def]; unfold fva.blocked
+  refine ⟨pr,?_,?_,?_,lift,?_,?_⟩
+  · by_contra low
+    have c3 : ((3:ℕ):ℝ) = 3 := by decide
+    have F3 : ∀ i < n, fcm.range d 3 (L i)
+      rw [L_def]; exact pr.2.1 3 u (by linarith)
+    apply bad
+    have net : fxt.net k d n L A
+      refine ⟨?_,?_,joint,?_⟩
+      · rw [L_def]; exact tests
+      · intro i hi; exact fxt.test d _ (F3 i hi)
+      intro i hi; exact ⟨fbt.rows k M (A i),by rw [L_def,fbt.B]⟩
+    obtain ⟨i,hi,m,hm,B,V,H,x,E⟩ := fxt.thinning d n L A net.1 net.2.1 joint o active
+    obtain ⟨w,W,y0⟩ := fxt.unit d _ _ (joint i hi m hm)
+    obtain ⟨j0,hj0,X,g0⟩ := active w y0
+    obtain ⟨l0,hl0,a0,c0⟩ := fxt.incident k n d A M L L_def net.1 lift eq i m j0 hi hm hj0 B w V W.2.1 W.2.2 X x g0 H E
+    have D := fxt.build k d n L A net i m l0 hi hm hl0 B w W c0 V H a0
+    obtain ⟨Y,q,q0⟩ := nef.signs k d n L A net D eq
+    rw [L_def] at q0
+    exact ⟨Y,nef.length k n d o (by omega) lt T _ _ a h A b r M M_def v t0 tests z Y q q0,q⟩
+  · rw [L_def] at joint; exact joint
+  · exact tests
+  · rw [L_def] at active; exact active
+  rw [L_def] at eq; exact eq

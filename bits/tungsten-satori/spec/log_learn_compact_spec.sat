@@ -1,6 +1,6 @@
 -- Merge independent contradictions, including invalid, redundant
 -- and incomparable inputs. Recheck the union on both arities.
-import log_monomial_merge
+import log.monomial_merge
 
 -> lcu.a : fme.Row := fme.Row.mk 0 1 0 1 2 False
 -> lcu.b : fme.Row := fme.Row.mk 1 0 1 0 (1/2) True

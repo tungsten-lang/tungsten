@@ -1,0 +1,25 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Sum the q copies of each joint jet coordinate, without
+-- changing the subspace measured by the original rank.
+import modular.section_frobenius_rounding
+import modular.section_frobenius_blocks
+
++ cz.jet_sum (B : ℕ → ℝ → ℝ) (L : ℕ → ℕ) (c : ℝ) (p : 0<c) (i q : ℕ) :
+    (∑ k<2*cz.multiply L q i, cz.jet B (cz.multiply L q) c ((q:ℝ)*c) i k)=
+      (q:ℝ)*(∑ j<2*L i, cz.jet B L c c i j)
+  have e : 2*cz.multiply L q i=2*L i*q := by unfold cz.multiply;ring
+  rw [e,cz.blocks,←sum_const_mul.real]
+  apply sum_below.congr;intro j u
+  apply sum_below.eq_const.real;intro k v
+  exact cz.clone B L c p i j q k v
+
++ cz.mass_mul (S T : SectionRanks β) (q : ℕ)
+    (a : T.n=S.n) (b : T.L=cz.multiply S.L q) : cz.mass T=(q:ℝ)*cz.mass S
+  unfold cz.mass bz.top;rw [a,b];unfold cz.multiply
+  simp only [cast_mul.real];rw [sum_mul_const.real];ring
+
++ cz.box_mul (S T : SectionRanks β) (B : ℕ → ℝ → ℝ) (c : ℝ) (p : 0<c) (q : ℕ)
+    (a : T.n=S.n) (b : T.L=cz.multiply S.L q) :
+    cz.box T (cz.jet B T.L c ((q:ℝ)*c))=(q:ℝ)*cz.box S (cz.jet B S.L c c)
+  unfold cz.box;rw [a,b,←sum_const_mul.real]
+  apply sum_below.congr;intro i l;exact cz.jet_sum B S.L c p i q

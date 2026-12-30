@@ -1,0 +1,76 @@
+-- A collision of samples within one fine mesh cell forces the
+-- base points into a common coarse neighborhood.
+import modular.hua_separated_mesh
+
++ hua.spacing.axis (d x y : ℝ) (p : 0<d) (q i j : ℕ) (hi : i<q) (hj : j<q)
+    (close : |x+d*(i:ℝ)-(y+d*(j:ℝ))|<d) :
+    |x-y|<(q:ℝ)*d ∧ (x=y → i=j)
+  obtain ⟨l,u⟩ := (abs_lt.real _ _).mp close
+  have a := (cast_le.real (i+1) q).mpr (by omega)
+  have b := (cast_le.real (j+1) q).mpr (by omega)
+  rw [cast_succ.real] at a b
+  constructor
+  · have r := mul_le_mul_of_nonneg_left.real _ _ d a (by linarith)
+    have s := mul_le_mul_of_nonneg_left.real _ _ d b (by linarith)
+    rw [abs_lt.real]
+    constructor <;> nlinarith [mul_nonneg.real _ _ (cast_nonneg.real i) (le_of_lt.real _ _ p),mul_nonneg.real _ _ (cast_nonneg.real j) (le_of_lt.real _ _ p)]
+  intro e
+  by_cases t : i<j
+  · have h := (cast_le.real (i+1) j).mpr (by omega); rw [cast_succ.real] at h
+    have k := mul_le_mul_of_nonneg_left.real _ _ d h (by linarith)
+    nlinarith
+  by_cases v : j<i
+  · have h := (cast_le.real (j+1) i).mpr (by omega); rw [cast_succ.real] at h
+    have k := mul_le_mul_of_nonneg_left.real _ _ d h (by linarith)
+    nlinarith
+  omega
+
+-> hua.at_digit (q : ℕ) (d : ℝ) (x : ℂ) (a : ℕ) : ℂ :=
+  complex.add x (complex.mul (complex.of_real d) (hua.square (a/q) (a%q)))
+
++ hua.spacing.square (d : ℝ) (x y : ℂ) (p : 0<d) (q a b : ℕ) (qp : 0<q) (ha : a<q*q) (hb : b<q*q)
+    (close : hua.close d (hua.at_digit q d x a) (hua.at_digit q d y b)) :
+    hua.close ((q:ℝ)*d) x y ∧ (x=y → a=b)
+  have r : ∀ z u, complex.re (hua.at_digit q d z u)=complex.re z+d*((u/q:ℕ):ℝ)
+    intro z u; unfold hua.at_digit hua.square; simp; ring
+  have s : ∀ z u, complex.im (hua.at_digit q d z u)=complex.im z+d*((u%q:ℕ):ℝ)
+    intro z u; unfold hua.at_digit hua.square; simp
+  unfold hua.close at close; simp only [r,s] at close
+  have l := hua.spacing.axis d _ _ p q (a/q) (b/q) ((div_lt_iff_lt_mul.nat a q q qp).mpr ha) ((div_lt_iff_lt_mul.nat b q q qp).mpr hb) close.1
+  have u := hua.spacing.axis d _ _ p q (a%q) (b%q) (mod_lt.nat a q qp) (mod_lt.nat b q qp) close.2
+  refine ⟨⟨l.1,u.1⟩,?_⟩
+  intro e
+  have g := l.2 (by rw [e]); have k := u.2 (by rw [e])
+  have v := div_add_mod.nat a q; rw [g,k,div_add_mod.nat] at v; omega
+
+-> hua.index (q p b f t i r j : ℕ) : ℕ :=
+  hua.digit (q*q) p (hua.digit ((q*q)^p) b (hua.digit (((q*q)^p)^b) f t i) r) (p-1-j)
+
++ hua.index.read (q p b f t i r j : ℕ) (h : ℝ) (s : ℕ → ℕ → ℝ) (z : ℂ) :
+    complex.add z (hua.places q p b f h s t i r j)=hua.at_digit q (h/s i j) z (hua.index q p b f t i r j)
+  unfold hua.places hua.mesh hua.matrix hua.vector hua.at_digit hua.index; trivial
+
++ hua.index.bound (q p b f t i r j : ℕ) (qp : 0<q) (hj : j<p) :
+    hua.index q p b f t i r j<q*q
+  unfold hua.index; apply hua.digit.bound
+  · exact mul_pos.nat q q qp qp
+  omega
+
++ hua.box_count.pos (q p b f : ℕ) (qp : 0<q) : 0<hua.box_count q p b f
+  unfold hua.box_count; exact pow_pos.nat _ f (pow_pos.nat _ b (pow_pos.nat _ p (mul_pos.nat q q qp qp)))
+
++ hua.index.unique (q p b f t u : ℕ) (qp : 0<q) (ht : t<hua.box_count q p b f) (hu : u<hua.box_count q p b f)
+    (eq : ∀ i<f, ∀ r<b, ∀ j<p, hua.index q p b f t i r j=hua.index q p b f u i r j) :
+    t=u
+  have a := mul_pos.nat q q qp qp
+  have c := pow_pos.nat _ p a
+  have g := pow_pos.nat _ b c
+  unfold hua.box_count at ht hu
+  apply hua.digit.unique _ f g t u ht hu; intro i hi
+  apply hua.digit.unique _ b c _ _ (hua.digit.bound _ f t i g hi) (hua.digit.bound _ f u i g hi)
+  intro r hr
+  apply hua.digit.unique _ p a _ _ (hua.digit.bound _ b (hua.digit (((q*q)^p)^b) f t i) r c hr) (hua.digit.bound _ b (hua.digit (((q*q)^p)^b) f u i) r c hr)
+  intro j hj
+  have e := eq i hi r hr (p-1-j) (by omega)
+  have k : p-1-(p-1-j)=j := by omega
+  unfold hua.index at e; rw [k] at e; exact e

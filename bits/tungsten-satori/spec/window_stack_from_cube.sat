@@ -1,0 +1,4 @@
+import modular.window_stack_from_cube
+
+#axioms cube.upper
+#axioms cube.linear

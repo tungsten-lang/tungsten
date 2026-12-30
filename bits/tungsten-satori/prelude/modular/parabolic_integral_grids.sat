@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Choose a common denominator before rounding the three
+-- flags. Its size may depend on the marks and observer.
+import modular.parabolic_extension_gradients
+import modular.parabolic_finite_extension
+import modular.filtration_grid_density
+import modular.scalar_moved_contact
+
+-> zx.mesh (D : ρ → TaylorModule σ) (P : UnitPencil α δ) (V : δ → α)
+    (i : ℕ) (T : OrbitTriple α) (a : α) (M : α → ℕ) (G : α → (ℕ → ℝ) → α) : Prop :=
+  ∀ L : ℝ, ∃ c : ℝ, 0<c ∧ L≤c ∧ ∀ x y z, zx.grid M G c x → zx.grid M G c y → zx.grid M G c z →
+    ∀ g w, hn.gradient P.B P.X (yx.sum P (zx.replace T x y z)) g →
+      zx.enlarged P (zx.replace T x y z) i (V g) w → zx.chart D P.U a (V g) (V w) c
+
+-> zx.data (D : ρ → TaylorModule σ) (P : UnitPencil α δ) (V : δ → α)
+    (i : ℕ) (T : OrbitTriple α) : Prop :=
+  zx.fibre P V ∧ ∃ a b M G, zx.units P V a b ∧ zx.apartments P.U a M G ∧ zx.mesh D P V i T a M G
+
++ zx.approx (D : ρ → TaylorModule σ) (P : UnitPencil α δ) (m : ℕ) (h : yx.base P m)
+    (V : δ → α) (T : OrbitTriple α) (d : yx.distinct T) (i : ℕ) (l : yx.last T<i)
+    (j : zx.data D P V i T) (g w : δ) (s : hn.gradient P.B P.X (yx.sum P T) g)
+    (u : zx.enlarged P T i (V g) w) (e : ℝ) (p : 0<e) :
+    P.U.dist (V w) (P.U.scale (1+1/3) (V g))≤8*e
+  obtain ⟨pro,con,ex,empty⟩ := h
+  obtain ⟨v,a,b,M,G,units,f,grid⟩ := j
+  obtain ⟨t,pt,big,q⟩ := grid (1/e)
+  have prec := (div_le_iff.real 1 t e p).mp big
+  have near := zx.dense P.U pro.1 a M G f t e pt p prec
+  obtain ⟨x,cx,dx⟩ := near T.down
+  obtain ⟨y,cy,dy⟩ := near T.y
+  obtain ⟨z,cz,dz⟩ := near T.up
+  obtain ⟨r,k,o,n⟩ := zx.solve_both P m pro ex empty V (zx.replace T x y z) d i l
+  have eq := zx.integral D P V m pro con a b units (zx.replace T x y z) i r k o n t (q x y z cx cy cz r k o n)
+  have loss := zx.defect P m pro V v T x y z i g w r k s u o n eq
+  unfold zx.error at loss;linarith

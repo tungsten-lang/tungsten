@@ -1,0 +1,5 @@
+import modular.parabolic_fibre_stability
+
+#axioms tx.cancel
+#axioms tx.short
+#axioms tx.stable

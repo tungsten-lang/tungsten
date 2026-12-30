@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Only the constants and the other marked gradients
+-- need to be in the comparison domain.
+import modular.pencil_constant_domain
+
++ nz.fixed (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : iz.model P E r) (C : SectionChart α σ) (U : UnitPencil α δ) (m : ℕ) (h : nz.base U m)
+    (j : mz.chart P r C U.U) (V : δ → α) (s : ℕ → ℕ)
+    (inc : C.span=iz.span P E r) (f : nz.metric U s V) (g : bz.scales C U V 1 s) :
+    ∀ x, V (U.X.constant x)=x
+  intro x;have k := h.1.1
+  apply k.1.2.2
+  have d0 : U.U.dist (V (U.X.constant x)) x≤0
+    apply tx.erase _ _ (2*(1+C.B));intro e l
+    obtain ⟨c,p,i,a⟩ := g (1/e)
+    obtain ⟨y,u,q⟩ := az.dense U.U k C.H C.a C.B C.S j.2.1.1 C.U j.2.1.2.1 c e p l ((div_le_iff.real _ _ _ l).mp i) x
+    have d := f.2 _ _ (nz.constant U m h s x) (nz.constant U m h s y)
+    rw [nz.fix_grid P E r b C U m h j V s c p a inc f y u] at d
+    linarith [nz.embedding U m h x y,zx.reverse U.U k x y,tx.triangle U.U k (V (U.X.constant x)) y x]
+  nlinarith [k.2.2 (V (U.X.constant x)) x]
+
+-> nz.tests (U : UnitPencil α δ) (s : ℕ → ℕ) (V : δ → α) (a b : α) : Prop :=
+  (∀ x, U.U.inner x b= -U.U.inner x a) ∧
+  ∀ w, nz.mark U s w → U.B.inner w (U.X.constant a)≤U.U.inner (V w) a ∧
+    U.B.inner w (U.X.constant b)≤U.U.inner (V w) b
+
++ nz.opposite (U : UnitPencil α δ) (m : ℕ) (h : nz.base U m)
+    (C : SectionChart α σ) (b : bz.base C U.U) (s : ℕ → ℕ) (V : δ → α)
+    (f : nz.metric U s V) (v : ∀ x, V (U.X.constant x)=x) :
+    ∃ y, nz.tests U s V C.a y
+  set y := C.S (-1) (U.U.scale 0 C.a) with e
+  refine ⟨y,?_,?_⟩
+  · intro x;have k := h.1.1.1.1
+    rw [e,k.1,b.1.2.2.2.1,k.1 (U.U.scale 0 C.a) x,k.2.1 0 (by linarith)];ring
+  intro w l;exact ⟨nz.compare U m h s V f _ (v C.a) w l,nz.compare U m h s V f _ (v y) w l⟩

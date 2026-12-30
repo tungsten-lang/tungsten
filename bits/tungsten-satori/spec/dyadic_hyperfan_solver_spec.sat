@@ -1,4 +1,4 @@
-import dyadic_singleton_removal
+import dyadic.singleton_removal
 import sum_support
 
 -> thub.zero (i : ℕ) : ℕ := 0

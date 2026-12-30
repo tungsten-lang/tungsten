@@ -1,0 +1,4 @@
+import modular.logarithmic_digit_bands
+
+#axioms tx.cut
+#axioms tx.count

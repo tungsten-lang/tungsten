@@ -1,6 +1,6 @@
 -- Direct replay, local compression, and the sharp bounds.
-import log_helly_modes
-import log_helly_sharp
+import log.helly_modes
+import log.helly_sharp
 
 -> pht.x : fme.Row := fme.Row.mk 1 0 0 0 1 True
 -> pht.y : fme.Row := fme.Row.mk 0 0 1 0 1 True

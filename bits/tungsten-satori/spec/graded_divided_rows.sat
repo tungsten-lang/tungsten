@@ -1,0 +1,6 @@
+import modular.graded_divided_rows
+
+#axioms cuwa.divided_rows.mul
+#axioms cuwa.divided_rows.det
+#axioms cuwa.divided_rows.mem
+#axioms cuwa.divided_rows.integral

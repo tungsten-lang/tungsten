@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Take the finite pole g=1+c and the same value g at infinity.
+-- The negative coordinates of 0, 1, infinity and x are then
+-- x, (x-1)g/c, g and 0. We allow every unit c.
+import modular.taylor_split_row
+
+-> ab.middle (A : CommRing σ) (x g v : σ) : σ :=
+  A.mul (A.mul (sz.sub A x A.one) g) v
+
+-> ab.marks (A : CommRing σ) (x c v : σ) (tail : ℕ → σ) (i : ℕ) : σ :=
+  if i=0 then x else if i=1 then ab.middle A x (A.add A.one c) v else
+  if i=2 then A.add A.one c else if i=3 then A.zero else tail i
+
++ ab.position (A : CommRing σ) (x c v : σ) (unit : A.mul v c=A.one) :
+    A.mul (ab.middle A x (A.add A.one c) v) c=A.mul (sz.sub A x A.one) (A.add A.one c)
+  unfold ab.middle;rw [A.mul_assoc,unit,CommRing.mul_one A]
+
++ ab.normalize (A : CommRing σ) (x c y : σ)
+    (h : A.mul y c=A.mul (sz.sub A x A.one) (A.add A.one c)) :
+    sz.sub A (A.add A.one c) y=A.mul (sz.sub A x y) (A.add A.one c)
+  set g := A.add A.one c with e
+  have eq : A.mul y g=A.add y (A.mul (sz.sub A x A.one) g)
+    rw [e,A.left_distrib,CommRing.mul_one A,h,e]
+  apply sz.cancel A (A.mul y g)
+  rw [vz.minus,A.add_comm _ (sz.sub A (A.mul x g) (A.mul y g))]
+  have undo : ∀ a b, A.add (sz.sub A a b) b=a := by intro a b;exact rz.undo A a b
+  rw [undo,eq,A.add_comm,←A.add_assoc,undo,A.add_comm,vz.minus,A.one_mul,undo]
+
++ ab.chart_eq (A : CommRing σ) (x c v : σ) (tail : ℕ → σ) (unit : A.mul v c=A.one) :
+    sz.sub A (ab.marks A x c v tail 2) (ab.marks A x c v tail 1)=
+      A.mul (sz.sub A (ab.marks A x c v tail 0) (ab.marks A x c v tail 1))
+        (sz.sub A (ab.marks A x c v tail 2) (ab.marks A x c v tail 3))
+  have z : ∀ a, sz.sub A a A.zero=a
+    intro a;have t := rz.undo A a A.zero;rw [A.add_comm _ A.zero,A.zero_add] at t;exact t
+  have m0 : ab.marks A x c v tail 0=x := by rfl
+  have m1 : ab.marks A x c v tail 1=ab.middle A x (A.add A.one c) v := by rfl
+  have m2 : ab.marks A x c v tail 2=A.add A.one c := by rfl
+  have m3 : ab.marks A x c v tail 3=A.zero := by rfl
+  rw [m0,m1,m2,m3,z];exact ab.normalize A x c _ (ab.position A x c v unit)

@@ -1,0 +1,6 @@
+import modular.selected_quadrature_energy
+
+#axioms select.mean_upper
+#axioms packing.fine.reindex
+#axioms packing.rescaled.reindex
+#axioms AmpRule.cost.select

@@ -1,0 +1,135 @@
+-- Recover the Weyl vector of a first-column Schur polynomial with the bilinear Fock pairing.
+import algebra.weyl_cartan_branching
+import algebra.polynomial_line
+import algebra.valuation_chevalley
+
+-> schur.first_cols_coord (n : ℕ) (w : ℕ → ℕ) (P : (ℕ → ℕ) → ℂ) (i : ℕ) : ℂ :=
+  complex.mul (complex.inv (schur.hook_number n w)) (mvpoly.fock_pairing (n*n) (schur.deg n w) P (schur.basis n w i))
+
++ schur.first_cols_coord.of_poly (n : ℕ) (w : ℕ → ℕ) (P : (ℕ → ℕ) → ℂ) (v : Vec (schur.dim n w))
+    (eq : ∀ a : ℕ → ℕ, sernau.is_midx (n*n) a → P a=schur.to_poly n w v a) (i : ℕ) (ii : i<schur.dim n w) :
+    schur.first_cols_coord n w P i=v i
+  have pair := mvpoly.fock_pairing_congr (n*n) (schur.deg n w) P (schur.to_poly n w v) (schur.basis n w i) (schur.basis n w i) eq (by intro a aa; rfl)
+  unfold schur.first_cols_coord; rw [pair,schur.fock_pairing_to_poly_basis n w v i ii,←complex.mul_assoc,complex.inv_mul_cancel _ (schur.hook_number_ne_zero n w),complex.one_mul]
+
++ schur.first_cols_coord.reconstruct (n : ℕ) (w : ℕ → ℕ) (P : (ℕ → ℕ) → ℂ)
+    (weight : mvpoly.mem_nabla n n (schur.deg n w) (schur.diagram_weight n w) P) (a : ℕ → ℕ) (aa : sernau.is_midx (n*n) a) :
+    schur.to_poly n w (schur.first_cols_coord n w P) a=P a
+  have all : csubring (fun _ : ℂ => True) := by exact ⟨trivial,trivial,by intro a b da db; trivial,by intro a da; trivial,by intro a b da db; trivial⟩
+  obtain ⟨v,_,poly⟩ := schur.exists_to_poly_eq_hook_number_smul n w (fun _ : ℂ => True) all (by intro z int; trivial) P weight (by intro d hd; trivial)
+  set c := fun i => complex.mul (complex.inv (schur.hook_number n w)) (v i) with hc
+  have eq : ∀ u : ℕ → ℕ, sernau.is_midx (n*n) u → P u=schur.to_poly n w c u
+    intro u uu; rw [hc,schur.to_poly_smul,poly u uu,←complex.mul_assoc,complex.inv_mul_cancel _ (schur.hook_number_ne_zero n w),complex.one_mul]
+  have coords := schur.to_poly_congr n w (schur.first_cols_coord n w P) c (by intro i ii; exact schur.first_cols_coord.of_poly n w P c eq i ii) a
+  rw [coords,←eq a aa]
+
++ schur.first_cols_coord.cleared (n : ℕ) (w : ℕ → ℕ) (P : (ℕ → ℕ) → ℂ)
+    (ints : ∀ a : ℕ → ℕ, sernau.is_midx (n*n) a → czint (P a)) (i : ℕ) :
+    czint (complex.mul (schur.hook_number n w) (schur.first_cols_coord n w P i))
+  unfold schur.first_cols_coord; rw [←complex.mul_assoc,complex.mul_inv_cancel _ (schur.hook_number_ne_zero n w),complex.one_mul]
+  exact mvpoly.fock_pairing_czint (n*n) (schur.deg n w) P (schur.basis n w i) ints (fun a _ => schur.basis_czint n w i a)
+
+#axioms schur.first_cols_coord.of_poly
+#axioms schur.first_cols_coord.reconstruct
+#axioms schur.first_cols_coord.cleared
+
+-- In a polynomial in two blocks of variables, take the Fock pairing in the first block coefficient by coefficient.
++ mvpoly.eval_fock_coefficients (X D Y E : ℕ) (P : (ℕ → ℕ) → (ℕ → ℕ) → ℂ) (Q : (ℕ → ℕ) → ℂ) (z : Vec Y) :
+    mvpoly.eval Y E (fun b => mvpoly.fock_pairing X D (fun a => P a b) Q) z=mvpoly.fock_pairing X D (fun a => mvpoly.eval Y E (P a) z) Q
+  set count := sernau.box_card X (fun _ => D) with hc; set a := sernau.box_at X (fun _ => D) with ha
+  set mass := fun j => complex.mul (complex.of_real ((mvpoly.mfact X (a j) : ℕ) : ℝ)) (Q (a j)) with hm
+  have expand : ∀ T : (ℕ → ℕ) → ℂ, mvpoly.fock_pairing X D T Q=csum count (fun j => complex.mul (mass j) (T (a j)))
+    intro T; unfold mvpoly.fock_pairing; rw [hc,ha,hm,ha]; apply csum.congr; intro j jj; ring
+  simp only [expand]; rw [mvpoly.eval_csum Y E count (fun j b => complex.mul (mass j) (P (a j) b)) z]; apply csum.congr; intro j jj
+  exact mvpoly.eval_smul Y E (mass j) (P (a j)) z
+
+-> schur.first_cols_polynomial (n : ℕ) (w : ℕ → ℕ) (P : (ℕ → ℕ) → (ℕ → ℕ) → ℂ) (i : ℕ) (b : ℕ → ℕ) : ℂ :=
+  schur.first_cols_coord n w (fun a => P a b) i
+
++ schur.first_cols_polynomial.specialize (n : ℕ) (w : ℕ → ℕ) (Y E : ℕ) (P : (ℕ → ℕ) → (ℕ → ℕ) → ℂ) (z : Vec Y) (i : ℕ) :
+    mvpoly.eval Y E (schur.first_cols_polynomial n w P i) z=schur.first_cols_coord n w (fun a => mvpoly.eval Y E (P a) z) i
+  set c := complex.inv (schur.hook_number n w) with hc
+  set p := fun b => mvpoly.fock_pairing (n*n) (schur.deg n w) (fun a => P a b) (schur.basis n w i) with hp
+  have eq : schur.first_cols_polynomial n w P i=sernau.mvps_smul c p := by funext b; rw [hc,hp]; unfold schur.first_cols_polynomial schur.first_cols_coord sernau.mvps_smul; trivial
+  rw [eq,mvpoly.eval_smul,hp,mvpoly.eval_fock_coefficients,hc]; unfold schur.first_cols_coord; trivial
+
++ schur.first_cols_polynomial.to_poly (n : ℕ) (w : ℕ → ℕ) (Y E : ℕ) (P : (ℕ → ℕ) → (ℕ → ℕ) → ℂ) (z : Vec Y)
+    (weight : mvpoly.mem_nabla n n (schur.deg n w) (schur.diagram_weight n w) (fun a => mvpoly.eval Y E (P a) z))
+    (a : ℕ → ℕ) (aa : sernau.is_midx (n*n) a) :
+    schur.to_poly n w (fun i => mvpoly.eval Y E (schur.first_cols_polynomial n w P i) z) a=mvpoly.eval Y E (P a) z
+  have rep := schur.to_poly_congr n w (fun i => mvpoly.eval Y E (schur.first_cols_polynomial n w P i) z) (schur.first_cols_coord n w (fun a => mvpoly.eval Y E (P a) z))
+    (by intro i ii; exact schur.first_cols_polynomial.specialize n w Y E P z i) a
+  rw [rep]; exact schur.first_cols_coord.reconstruct n w _ weight a aa
+
+#axioms mvpoly.eval_fock_coefficients
+#axioms schur.first_cols_polynomial.specialize
+#axioms schur.first_cols_polynomial.to_poly
+
++ schur.first_cols_coord.aut (n : ℕ) (w : ℕ → ℕ) (P : (ℕ → ℕ) → ℂ) (f : ℂ → ℂ) (hf : cfield_aut f) (i : ℕ) :
+    f (schur.first_cols_coord n w P i)=schur.first_cols_coord n w (fun a => f (P a)) i
+  have high : (fun a => f (schur.highest_poly n w a))=schur.highest_poly n w
+    funext a; unfold schur.highest_poly; apply mvpoly.minor_prod_aut n n (schur.col_count n w) f hf
+  have hook : f (schur.hook_number n w)=schur.hook_number n w
+    unfold schur.hook_number; rw [mvpoly.fock_pairing_aut _ _ f hf,high]
+  have bas : (fun a => f (schur.basis n w i a))=schur.basis n w i := by funext a; exact schur.basis_aut n w f hf i a
+  unfold schur.first_cols_coord; rw [hf.2.2.1,cfield_aut.inv f hf,hook,mvpoly.fock_pairing_aut _ _ f hf,bas]
+
++ mvpoly.fock_pairing_sum_right (X D k : ℕ) (P : (ℕ → ℕ) → ℂ) (c : Vec k) (Q : ℕ → (ℕ → ℕ) → ℂ) :
+    mvpoly.fock_pairing X D P (fun a => csum k (fun j => complex.mul (c j) (Q j a)))=
+      csum k (fun j => complex.mul (c j) (mvpoly.fock_pairing X D P (Q j)))
+  set m := sernau.box_card X (fun _ => D) with hm; set a := sernau.box_at X (fun _ => D) with ha
+  set mass := fun t => complex.mul (complex.of_real ((mvpoly.mfact X (a t) : ℕ) : ℝ)) (P (a t)) with hw
+  have expand : ∀ T : (ℕ → ℕ) → ℂ, mvpoly.fock_pairing X D P T=csum m (fun t => complex.mul (mass t) (T (a t)))
+    intro T; unfold mvpoly.fock_pairing; rw [hm,hw,ha]; apply csum.congr; intro t tt; ring
+  simp only [expand]
+  have split : ∀ t : ℕ, complex.mul (mass t) (csum k (fun j => complex.mul (c j) (Q j (a t))))=
+      csum k (fun j => complex.mul (c j) (complex.mul (mass t) (Q j (a t))))
+    intro t; rw [←csum.scale_left]; apply csum.congr; intro j jj; ring
+  simp only [split]; rw [csum.swap]; apply csum.congr; intro j jj; rw [csum.scale_left]
+
++ schur.first_cols_coord.row_subst (n : ℕ) (w : ℕ → ℕ) (P : (ℕ → ℕ) → ℂ)
+    (degree : mvpoly.deg_le (n*n) (schur.deg n w) P) (g : Mat n n) (i : ℕ) (ii : i<schur.dim n w) :
+    schur.first_cols_coord n w (mvpoly.row_subst n n n (cmat.transpose g) P) i=
+      cmat.apply (schur.dim n w) (schur.mat n w g) (schur.first_cols_coord n w P) i
+  have tr : cmat.transpose (cmat.transpose g)=g := by funext r; funext j; unfold cmat.transpose; trivial
+  have pair := mvpoly.fock_pairing_row_subst n n n (schur.deg n w) (cmat.transpose g) P (schur.basis n w i) degree (schur.basis_deg_le n w i ii)
+  rw [tr] at pair
+  have eq := mvpoly.fock_pairing_congr (n*n) (schur.deg n w) P P (mvpoly.row_subst n n n g (schur.basis n w i))
+    (fun a => csum (schur.dim n w) (fun j => complex.mul (schur.mat n w g i j) (schur.basis n w j a))) (by intro a aa; rfl) (schur.mat_expansion n w g i ii)
+  unfold schur.first_cols_coord cmat.apply; rw [pair,eq,mvpoly.fock_pairing_sum_right,←csum.scale_left]
+  apply csum.congr; intro j jj; ring
+
+#axioms schur.first_cols_coord.aut
+#axioms mvpoly.fock_pairing_sum_right
+#axioms schur.first_cols_coord.row_subst
+
+
++ csubring.contains_czint (R : ℂ → Prop) (hR : csubring R) (x : ℂ) (hx : czint x) : R x
+  obtain ⟨z,eq⟩ := hx; rw [eq]
+  have natmem : ∀ k : ℕ, R (complex.of_real (k : ℝ))
+    intro k; induction k with j ih
+    · have z : complex.of_real ((0 : ℕ) : ℝ)=complex.zero := by apply complex.ext <;> simp
+      rw [z]; exact hR.1
+    · rw [succ_eq_add_one.nat]
+      have s : complex.of_real (((j+1 : ℕ) : ℝ))=complex.add (complex.of_real (j : ℝ)) complex.one := by apply complex.ext <;> simp
+      rw [s]; exact hR.2.2.1 _ _ ih hR.2.1
+  by_cases pos : 0≤z
+  · have e := int_of_nat_of_int z pos; rw [←e,c_of_int.of_nat]; exact natmem (nat_of_int z)
+  · have e := int_of_nat_of_int (-z) (by omega)
+    have signed : z=-(nat_of_int (-z) : ℤ) := by omega
+    rw [signed,c_of_int.neg,c_of_int.of_nat]; exact hR.2.2.2.1 _ (natmem (nat_of_int (-z)))
+
++ schur.first_cols_coord.subring (n : ℕ) (w : ℕ → ℕ) (P : (ℕ → ℕ) → ℂ) (R : ℂ → Prop) (ringR : csubring R)
+    (coeff : ∀ a : ℕ → ℕ, sernau.is_midx (n*n) a → R (P a)) (i : ℕ) :
+    R (complex.mul (schur.hook_number n w) (schur.first_cols_coord n w P i))
+  unfold schur.first_cols_coord; rw [←complex.mul_assoc,complex.mul_inv_cancel _ (schur.hook_number_ne_zero n w),complex.one_mul]
+  unfold mvpoly.fock_pairing; apply csubring.csum_mem R ringR; intro t tt
+  have valid : sernau.is_midx (n*n) (sernau.box_at (n*n) (fun _ => schur.deg n w) t) := ((sernau.box_at_spec (n*n) (fun _ => schur.deg n w)).2.1 t tt).1
+  apply ringR.2.2.2.2
+  · apply csubring.contains_czint R ringR; apply czint.of_nat
+  · apply ringR.2.2.2.2
+    · exact coeff _ valid
+    · exact csubring.contains_czint R ringR _ (schur.basis_czint n w i (sernau.box_at (n*n) (fun _ => schur.deg n w) t))
+
+#axioms csubring.contains_czint
+#axioms schur.first_cols_coord.subring

@@ -1,0 +1,157 @@
+-- Nonvanishing of a common period when the negative Schur dimension is one.
+import modular.compact_period_matrix
+
+-> csum.nonzero_agreement_samples (n : ℕ) (a b : Vec n) : Prop :=
+  ((∀ i<n, a i=b i) ∧ ∃ i<n, a i≠complex.zero) ∨
+  ∃ i<n, ∃ j<n, complex.mul (a i) (b j)≠complex.mul (a j) (b i)
+
++ csum.nonzero_agreement_iff_samples (n : ℕ) (a b : Vec n) :
+    let reading := fun (f v : Vec n) => csum n (fun i => complex.mul (f i) (v i)) in
+    (∃ v : Vec n, reading a v=reading b v ∧ reading a v≠complex.zero) ↔ csum.nonzero_agreement_samples n a b
+  set reading := fun (f v : Vec n) => csum n (fun i => complex.mul (f i) (v i)) with hread
+  set d := fun i => complex.sub (a i) (b i) with hd
+  have column : ∀ (f : Vec n), ∀ i<n, reading f (fun k => cmat.id k i)=f i
+    intro f i ii; rw [hread]
+    have id := cmat.mul_id_right n (fun _ k => f k) 0 i ii
+    unfold cmat.mul at id; exact id
+  have diff : ∀ v : Vec n, reading d v=complex.sub (reading a v) (reading b v)
+    intro v; rw [hread,←csum.sub]; apply csum.congr; intro i ii; rw [hd]; ring
+  unfold csum.nonzero_agreement_samples
+  constructor
+  · intro witness; obtain ⟨v,agree,live⟩ := witness
+    by_cases same : ∀ i<n, a i=b i
+    · left; refine ⟨same,?_⟩; by_contra bad
+      have zeros : ∀ i<n, a i=complex.zero := by intro i ii; by_contra nz; exact bad ⟨i,ii,nz⟩
+      apply live; apply csum.zero_of_all_zero; intro i ii; rw [zeros i ii,complex.zero_mul]
+    · right; by_contra no_minor
+      have pivot : ∃ p<n, a p≠b p := by by_contra no; apply same; intro p pp; by_contra neq; exact no ⟨p,pp,neq⟩
+      obtain ⟨p,pp,neq⟩ := pivot
+      have dp : d p≠complex.zero := by rw [hd]; intro z; exact neq (cfs.eq_of_sub_eq_zero _ _ z)
+      have minors : ∀ i<n, complex.mul (a p) (d i)=complex.mul (d p) (a i)
+        intro i ii
+        have cross : complex.mul (a i) (b p)=complex.mul (a p) (b i)
+          by_contra fail; exact no_minor ⟨i,ii,p,pp,fail⟩
+        rw [hd]; have rest : complex.sub (complex.mul (a p) (complex.sub (a i) (b i))) (complex.mul (complex.sub (a p) (b p)) (a i))=
+          complex.sub (complex.mul (a i) (b p)) (complex.mul (a p) (b i)) := by ring
+        apply cfs.eq_of_sub_eq_zero; rw [rest,cross,complex.sub_self]
+      have products : complex.mul (a p) (reading d v)=complex.mul (d p) (reading a v)
+        rw [hread,←csum.scale_left,←csum.scale_left]; apply csum.congr
+        intro i ii; rw [←complex.mul_assoc,←complex.mul_assoc,minors i ii]
+      have agree0 : reading a v=reading b v := by rw [hread]; exact agree
+      have live0 : reading a v≠complex.zero := by rw [hread]; exact live
+      have live_b : reading b v≠complex.zero := by rw [←agree0]; exact live0
+      rw [diff v,agree0,complex.sub_self,complex.mul_zero] at products
+      exact complex.mul_ne_zero _ _ dp live_b products.symm
+  · intro ok; obtain coincident | independent := ok
+    · obtain ⟨same,i,ii,live⟩ := coincident
+      have hit : reading a (fun k => cmat.id k i)=reading b (fun k => cmat.id k i) ∧ reading a (fun k => cmat.id k i)≠complex.zero
+        rw [column a i ii,column b i ii]; exact ⟨same i ii,live⟩
+      rw [hread] at hit; use fun k => cmat.id k i; exact hit
+    · obtain ⟨i,ii,j,jj,minor⟩ := independent
+      set v := fun k => complex.sub (complex.mul (d j) (cmat.id k i)) (complex.mul (d i) (cmat.id k j)) with hv
+      have sample : ∀ f : Vec n, reading f v=complex.sub (complex.mul (d j) (f i)) (complex.mul (d i) (f j))
+        intro f; rw [hread,hv,←column f i ii,←column f j jj,hread,←csum.scale_left,←csum.scale_left,←csum.sub]
+        apply csum.congr; intro k kk; ring
+      have same : reading d v=complex.zero := by rw [sample d]; ring
+      have nonzero : reading a v≠complex.zero
+        intro z; rw [sample a,hd] at z
+        have rest : complex.sub (complex.mul (complex.sub (a j) (b j)) (a i)) (complex.mul (complex.sub (a i) (b i)) (a j))=
+          complex.sub (complex.mul (a j) (b i)) (complex.mul (a i) (b j)) := by ring
+        rw [rest] at z
+        exact minor (cfs.eq_of_sub_eq_zero _ _ z).symm
+      have eq : reading a v=reading b v := cfs.eq_of_sub_eq_zero _ _ (by rw [←diff v]; exact same)
+      rw [hread] at eq nonzero
+      use v; exact ⟨eq,nonzero⟩
+
+#axioms csum.nonzero_agreement_iff_samples
+
++ csum.nonzero_agreement_samples.congr (n : ℕ) (a b a1 b1 : Vec n) (left : ∀ i<n, a i=a1 i) (right : ∀ i<n, b i=b1 i) :
+    csum.nonzero_agreement_samples n a b ↔ csum.nonzero_agreement_samples n a1 b1
+  have transfer : ∀ (p q r s : Vec n), (∀ i<n, p i=r i) → (∀ i<n, q i=s i) →
+      csum.nonzero_agreement_samples n p q → csum.nonzero_agreement_samples n r s
+    intro p q r s hr hs old; unfold csum.nonzero_agreement_samples at old ⊢
+    obtain same | cross := old
+    · obtain ⟨eq,i,ii,nz⟩ := same; left
+      exact ⟨by intro j jj; rw [←hr j jj,←hs j jj]; exact eq j jj,i,ii,by rw [←hr i ii]; exact nz⟩
+    · obtain ⟨i,ii,j,jj,nz⟩ := cross; right
+      exact ⟨i,ii,j,jj,by rw [←hr i ii,←hr j jj,←hs i ii,←hs j jj]; exact nz⟩
+  exact ⟨transfer a b a1 b1 left right,transfer a1 b1 a b (by intro i ii; exact (left i ii).symm) (by intro i ii; exact (right i ii).symm)⟩
+
+#axioms csum.nonzero_agreement_samples.congr
+
++ theta_block.period_pair.terminal_nonzero (n m : ℕ) (A B : Mat n m)
+    (phys ref : Vec n → Vec m → ℂ → Prop) (product : ℂ → Vec n → Vec m → ℂ)
+    (pair : theta_block.period_pair n m A B phys ref product) (one : m=1) (F : MetricFrame)
+    (mem : ∀ v : Vec n, F.contains v ↔ ∀ (w : Vec m) (x : ℂ), phys v w x → ref v w x) :
+    let w0 := fun k => cmat.id k 0 in
+    (∃ (v : Vec n) (x : ℂ), F.contains v ∧ phys v w0 x ∧ ref v w0 x ∧ x≠complex.zero) ↔
+      csum.nonzero_agreement_samples n (fun i => A i 0) (fun i => B i 0)
+  set w0 := fun k => cmat.id k 0 with hw
+  set read := fun (M : Mat n m) (v : Vec n) => csum n (fun i => complex.mul (M i 0) (v i)) with hr
+  have single : ∀ f : ℕ → ℂ, csum 1 f=f 0
+    intro f; change csum (0+1) f=f 0; rw [csum.succ,csum.zero,complex.zero_add]
+  have eval : ∀ (M : Mat n m) (v : Vec n) (w : Vec m),
+      theta_block.eval n m M (theta_block.tensor v w)=complex.mul (read M v) (w 0)
+    intro M v w; rw [theta_block.eval_by_columns,one,single,hr]; unfold period.synthesis; trivial
+  have eval0 : ∀ (M : Mat n m) (v : Vec n), theta_block.eval n m M (theta_block.tensor v w0)=read M v
+    intro M v; rw [eval,hw]; unfold cmat.id
+    change complex.mul (read M v) complex.one=read M v
+    rw [complex.mul_one]
+  have all : ∀ v : Vec n, read A v=read B v → F.contains v
+    intro v same; apply (mem v).mpr
+    intro w x px; apply (pair.reference_sum v w x).mpr
+    have value := (pair.physical_sum v w x).mp px
+    rw [eval,same,←eval B v w] at value; exact value
+  have sample := csum.nonzero_agreement_iff_samples n (fun i => A i 0) (fun i => B i 0)
+  constructor
+  · intro witness; obtain ⟨v,x,_,p,r,nz⟩ := witness
+    have left := (pair.physical_sum v w0 x).mp p; rw [eval0] at left
+    have right := (pair.reference_sum v w0 x).mp r; rw [eval0] at right
+    have eq : read A v=read B v := by rw [←left,right]
+    have live : read A v≠complex.zero := by rw [←left]; exact complex.conj_ne_zero x nz
+    rw [hr] at eq live; exact sample.mp ⟨v,eq,live⟩
+  · intro cert; obtain ⟨v,eq,live⟩ := sample.mpr cert
+    have same : read A v=read B v := by rw [hr]; exact eq
+    have nz : read A v≠complex.zero := by rw [hr]; exact live
+    set x := complex.conj (read A v) with hx
+    have p : phys v w0 x := (pair.physical_sum v w0 x).mpr (by rw [hx,complex.conj_conj,eval0])
+    have r : ref v w0 x := (pair.reference_sum v w0 x).mpr (by rw [hx,complex.conj_conj,eval0,same])
+    exact ⟨v,x,all v same,p,r,(by rw [hx]; exact complex.conj_ne_zero _ nz)⟩
+
+#axioms theta_block.period_pair.terminal_nonzero
+
+-- A nonzero common period can be normalized inside the same agreement frame.
++ theta_block.period_pair.normalize_agreement (n m : ℕ) (A B : Mat n m)
+    (phys ref : Vec n → Vec m → ℂ → Prop) (product : ℂ → Vec n → Vec m → ℂ)
+    (pair : theta_block.period_pair n m A B phys ref product) (F : MetricFrame)
+    (mem : ∀ v : Vec n, F.contains v ↔ ∀ (w : Vec m) (x : ℂ), phys v w x → ref v w x)
+    (w : Vec m) (v : Vec n) (x : ℂ) (inside : F.contains v) (pv : phys v w x) (live : x≠complex.zero) :
+    let u := fun i => complex.mul (complex.inv (complex.conj x)) (v i) in
+    F.contains u ∧ phys u w complex.one ∧ ref u w complex.one
+  set c := complex.inv (complex.conj x) with hc
+  set u := fun i => complex.mul c (v i) with hu
+  have relation : ∀ w1 : Vec m, theta_block.eval n m B (theta_block.tensor v w1)=theta_block.eval n m A (theta_block.tensor v w1)
+    intro w1
+    set z := complex.conj (theta_block.eval n m A (theta_block.tensor v w1)) with hz
+    have pass : phys v w1 z := (pair.physical_sum v w1 z).mpr (by rw [hz,complex.conj_conj])
+    have eq := (pair.reference_sum v w1 z).mp ((mem v).mp inside w1 z pass)
+    rw [hz,complex.conj_conj] at eq; exact eq.symm
+  have scale : ∀ (M : Mat n m) (w1 : Vec m), theta_block.eval n m M (theta_block.tensor u w1)=
+      complex.mul c (theta_block.eval n m M (theta_block.tensor v w1))
+    intro M w1
+    have scaled : theta_block.tensor u w1=(fun i j => complex.mul c (theta_block.tensor v w1 i j))
+      funext i; funext j; unfold theta_block.tensor; rw [hu]; ring
+    rw [scaled,theta_block.eval_scale]
+  have in_frame : F.contains u
+    apply (mem u).mpr; intro w1 z ev
+    have read := (pair.physical_sum u w1 z).mp ev
+    apply (pair.reference_sum u w1 z).mpr
+    rw [scale B w1,relation w1,←scale A w1]; exact read
+  have value := (pair.physical_sum v w x).mp pv
+  have one : theta_block.eval n m A (theta_block.tensor u w)=complex.one
+    rw [scale A w,←value,hc,complex.mul_comm]
+    exact complex.mul_inv_cancel _ (complex.conj_ne_zero x live)
+  have p1 : phys u w complex.one := (pair.physical_sum u w complex.one).mpr (by rw [one,complex.conj_one])
+  exact ⟨in_frame,p1,(mem u).mp in_frame w complex.one p1⟩
+
+#axioms theta_block.period_pair.normalize_agreement

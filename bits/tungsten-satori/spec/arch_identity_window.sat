@@ -1,0 +1,4 @@
+import modular.arch_identity_window
+
+#axioms fgl.arch.fixed_identity
+#axioms fgl.bounded_sample.identity

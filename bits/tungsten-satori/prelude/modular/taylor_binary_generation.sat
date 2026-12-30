@@ -1,0 +1,43 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- For a unit shear, multiply the test coordinate by the inverse.
+-- No Taylor observation or polynomial membership is an input.
+import modular.taylor_binary_observer
+
+-> rz.axes (M : JetGeometry σ η) (C : SectionChart α σ) (A : CommRing σ)
+    (U V : σ → σ) (T : OrbitTriple α) (s : σ) (q : ℕ) (c : ℝ) : Prop :=
+  (∃ inv, A.mul s inv=A.one) ∧
+  (∀ v, ∃ x y, v=C.J.add (U x) (V y)) ∧
+  (∀ x, C.H T.down 0 (U x) ∧ C.H T.up 0 (U x)) ∧
+  (∀ y, C.H T.down (-(q:ℝ)/c) (V y) ∧ C.H T.up ((q:ℝ)/c) (V y)) ∧
+  ∀ x, rz.ratio M.A q (V x) (V (A.mul s x))
+
++ rz.dual_unit (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ)
+    (F : α → ℝ → σ → σ → Prop) (z m w : α) (s inv : σ) (unit : A.mul s inv=A.one)
+    (d : rz.dual C A U V F m) (r : rz.dual C A U V F w)
+    (u : ∀ l x y, F m l x y ↔ F z l (A.add x y) y)
+    (v : ∀ l x y, F w l x y ↔ F z l (A.add x (A.mul s y)) y)
+    (ideal : ∀ l x y, F z l x y → F z l x (A.mul inv y))
+    (t : ℝ) (a b : σ) (q : C.H w t (C.J.add (U a) (V b))) :
+    C.H m t (C.J.add (U a) (V (A.mul inv b)))
+  have y := (d t a (A.mul inv b)).mpr;apply y
+  intro l lt x y0 h
+  have g : F w l x (A.mul inv y0)
+    rw [v,←A.mul_assoc,unit,A.one_mul]
+    exact ideal l _ _ ((u l x y0).mp h)
+  have f := (r t a b).mp q l lt x _ g
+  unfold rz.dot at f;rw [A.mul_comm inv y0,A.mul_assoc] at f;exact f
+
++ rz.unit_pair (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (A : CommRing σ) (U V : σ → σ)
+    (o : iz.model M E r) (b : bz.base C K) (j : ez.stable M C)
+    (T : OrbitTriple α) (s : σ) (p k m : ℕ) (u : m≤p^k)
+    (c : ℝ) (h : 0<c) (t : ℝ) (ht : t≤(m:ℝ)/c)
+    (axes : rz.axes M C A U V T s (p^k) c) (full : ∀ v, C.H T.y 0 v)
+    (x y : σ) (f : C.H T.y ((m:ℝ)/c) (C.J.add (U x) (V y))) :
+    rz.generated M C (yx.four T.down T.y T.up T.up) p c t (C.J.add (U x) (V (A.mul s y)))
+  obtain ⟨_,_,lo,hi,ratio⟩ := axes
+  have w := rz.binary M C K o.1.1.1.1 b j T p k m u c h (U x) (V y) t ht
+    (lo x).1 (lo x).2 (hi y).1 (hi y).2 full f
+  intro B ok zero plus mem
+  have a := rz.cross M E r o B ok _ _ _ _ (ratio y) (w B ok zero plus mem)
+  rw [j.1] at a;exact a

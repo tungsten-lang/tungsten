@@ -20,13 +20,13 @@ prop_structure SplitPrincipalPlaces.isometric_weil_transfer (V : SplitPrincipalP
   exact ⟨names,volume,index,iso,names.pairing iso⟩
 
 -> SplitPrincipalPlaces.point_residual (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
-    (I K : Mat (V.square_frame B.large B.columns).dim (V.square_frame B.small B.columns).dim) : ℂ :=
+    (I K : (ℕ → ℕ → ℂ)) : ℂ :=
   let J := V.sample_frame B in let f := fun v => complex.mul beta (V.target_name B e piG s v) in
   let g := fun v => complex.mul beta (V.moment_test B I v) in let h := fun v => complex.mul beta (V.moment_test B K v) in
   J.sample_pairing f (fun v => complex.sub (g v) (h v))
 
 -> SplitPrincipalPlaces.isometric_point_test (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
-    (I K : Mat (V.square_frame B.large B.columns).dim (V.square_frame B.small B.columns).dim) (x z : ℂ) : Prop :=
+    (I K : (ℕ → ℕ → ℂ)) (x z : ℂ) : Prop :=
   let J := V.sample_frame B in let A := V.gamma_digits B e piG s in let T := V.refined_left B A in let f := fun v => complex.mul beta (V.target_name B e piG s v) in
   let g := fun v => complex.mul beta (V.moment_test B I v) in let h := fun v => complex.mul beta (V.moment_test B K v) in
   let residual := V.point_residual B e piG beta s I K in

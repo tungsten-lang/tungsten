@@ -1,5 +1,5 @@
-import dyadic_pair_sample
-import dyadic_wire_limit
+import dyadic.pair_sample
+import dyadic.wire_limit
 
 -> mq.x : sc.Expr := sc_arg 0
 -> mq.y : sc.Expr := sc_arg 1

@@ -1,0 +1,5 @@
+import modular.graded_frame_product_budget
+
+#axioms cuwa.product_radius.modulus
+#axioms cuwa.product_radius.exponent
+#axioms cuwa.product_radius.count

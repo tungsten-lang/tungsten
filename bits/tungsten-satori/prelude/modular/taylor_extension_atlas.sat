@@ -1,0 +1,27 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Extend independently at the original and every translated site.
+import modular.taylor_extension_site
+
+-> wz.atlas (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (v : α) (d : ℝ) (p u n q : ℕ) (l r : σ)
+    (L : σ → α → α) (R : ℕ → σ) : Prop :=
+  vz.periodic A p ∧
+  vz.origin A p R T A.zero ∧
+  (∃ m : ℕ, ∀ i, m<i → wz.local D P A T (P.U.scale d v) d p u n i l r L R) ∧
+  ∀ i<q^2, ∃ j, vz.next A p R (P.node i) j T.hi ∧
+    ∃ m : ℕ, ∀ t, m<t → wz.local D P A (vz.shift T (L (R (P.node i))) (P.node i) j)
+      (L (R (P.node i)) (P.U.scale d v)) d p u n t l r L R
+
++ wz.glue (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (v : α) (d : ℝ) (p u n q : ℕ) (l r : σ)
+    (L : σ → α → α) (R : ℕ → σ)
+    (a : ℝ) (k : ℕ) (pa : 0<a) (hd : 0<d) (tr : tz.truncated A p k) (part : sz.partition A l r)
+    (data : wz.atlas D P A T v d p u n q l r L R) :
+    vz.atlas D P A T v d p u n q l r L R (sz.test A p u (n+1) a d (sz.mask A p a l r))
+      (sz.generator A p u n (sz.piece u n l r))
+  obtain ⟨per,origin,⟨m,h⟩,f⟩ := data
+  refine ⟨per,origin,⟨m,?_⟩,?_⟩
+  · intro i hi;exact wz.site D P A T (P.U.scale d v) a d p u n i k l r L R pa hd tr part per (h i hi)
+  intro i hi;obtain ⟨j,g,N,h2⟩ := f i hi
+  refine ⟨j,g,N,?_⟩;intro t ht
+  exact wz.site D P A (vz.shift T (L (R (P.node i))) (P.node i) j) (L (R (P.node i)) (P.U.scale d v)) a d p u n t k l r L R pa hd tr part per (h2 t ht)

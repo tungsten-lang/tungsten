@@ -1,0 +1,5 @@
+import modular.finite_frame_perpendicular_discriminant
+
+#axioms cmat.adj.orthogonal_flip
+#axioms fher.discriminant.perp_le
+#axioms fher.discriminant.perp

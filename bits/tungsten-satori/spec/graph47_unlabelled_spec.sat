@@ -1,4 +1,4 @@
-import graph47_unlabelled
+import graph47.unlabelled
 
 + tgr.mixed : spn.sample 47 1128 2 (fun i => 1127*i) (fun i => if i = 0 then 7 else -7) ↔
     ∃ B, g47.valid B

@@ -1115,6 +1115,24 @@ MACHO_SHA256_FN_PTR = i64[3]
     macho_ensure_got(snm, got_syms, got_idx_map, defined_map, common_map, builtin_hdr_syms, import_keys, import_key_map)
   si
 
+# Redirect a direct call through a local tail branch. Run after relocation
+# so both forward and backward definitions have their final displacement.
+# The entry point and any address-taken references keep their original PC.
+-> macho_forward_call(buf, size, off) (i64 i64 i64) i64
+  return 0 if off < 0 || off > size - 4 || (off & 3) != 0
+  call = cinder_load32(buf, off)
+  return 0 if (call & 0xfc000000) != 0x94000000
+  target = off + (((call & 0x03ffffff) ^ 0x02000000) - 0x02000000) * 4
+  return 0 if target < 0 || target + 4 > size
+  jump = cinder_load32(buf, target)
+  return 0 if (jump & 0xfc000000) != 0x14000000
+  dest = target + (((jump & 0x03ffffff) ^ 0x02000000) - 0x02000000) * 4
+  return 0 if dest < 0 || dest + 4 > size || dest == target || dest == off
+  diff = (dest - off) >> 2
+  return 0 if diff < -33554432 || diff > 33554431
+  cinder_store32(buf, off, 0x94000000 | (diff & 0x03ffffff))
+  1
+
 -> macho_resolve_rel_target(obj_r, r_ext_b, r_sym_i, global_vaddr)
   if r_ext_b == 0
     if r_sym_i >= 1 && r_sym_i < obj_r.sections.size()
@@ -1162,6 +1180,7 @@ MACHO_SHA256_FN_PTR = i64[3]
   remaining
 
 + MachO64ExecLinker
+  rw :forward_calls
   rw :explicit_objs, :archives, :dylibs, :export_dynamic, :sdk_ver_u32, :info_plist_buf
   rw :dlopen_handles, :p_dladdr, :dlinfo_arr, :sym_ord_cache
 
@@ -1169,6 +1188,7 @@ MACHO_SHA256_FN_PTR = i64[3]
     @min_text_align = tuning == nil ? 4 : tuning.macho_text_alignment()
     @page_text_align = tuning == nil ? 4 : tuning.macho_page_text_alignment()
     @page_fit = tuning == nil ? 0 : tuning.macho_page_fit()
+    @forward_calls = false
     @explicit_objs = []
     @archives = []
     @dylibs = ["/usr/lib/libSystem.B.dylib"]
@@ -1213,10 +1233,12 @@ MACHO_SHA256_FN_PTR = i64[3]
 
   # Configure extra libraries/frameworks/objects from `needs` and `extra_link_args`
   -> apply_link_options(needs, extra_link_args)
+    # No OpenSSL directory here: a TLS=1 link names its own with -L (the
+    # compiler's `openssl_lookup`, or `toolchain.sh openssl` from cinder.w),
+    # and an -L is searched before these.
     search_dirs = [
       "/opt/homebrew/lib",
       "/opt/homebrew/opt/zstd/lib",
-      "/opt/homebrew/opt/openssl@3/lib",
       "/opt/homebrew/opt/libnghttp2/lib",
       "/usr/local/lib",
       "/usr/lib"
@@ -2339,6 +2361,8 @@ MACHO_SHA256_FN_PTR = i64[3]
         data_seg_buf.put_zeros(data_seg_filesize - data_seg_buf.len)
 
     text_raw_p = text_buf.raw_ptr()
+    call_sites = []
+    text_len = text_buf.len
     oi = 0
     while oi < active_objs.size()
       obj = active_objs[oi]
@@ -2390,6 +2414,12 @@ MACHO_SHA256_FN_PTR = i64[3]
                 insn = cinder_load32(text_raw_p, toff)
                 if r_type == MACHO_ARM64_RELOC_BRANCH26
                   dest_va = is_def ? (t_va + pending_add) : (stubs_vaddr + stub_idx_map[snm] * 12)
+                  # Limit the second pass to resolved BL sites that already
+                  # point at a B opcode. Its immediate may still be unpatched.
+                  if @forward_calls && is_def && (insn & 0xFC000000) == 0x94000000
+                    target = dest_va - text_sec_vaddr
+                    if target >= 0 && target + 4 <= text_len && (target & 3) == 0 && (cinder_load32(text_raw_p, target) & 0xFC000000) == 0x14000000
+                      call_sites.push(toff)
                   wdiff = (dest_va - pc) >> 2
                   cinder_store32(text_raw_p, toff, (insn & 0xFC000000) | (wdiff & 0x03FFFFFF))
                 elsif r_type == MACHO_ARM64_RELOC_PAGE21
@@ -2466,6 +2496,11 @@ MACHO_SHA256_FN_PTR = i64[3]
             ri += 1
         si += 1
       oi += 1
+
+    i = 0
+    while i < call_sites.size()
+      macho_forward_call(text_raw_p, text_len, call_sites[i])
+      i += 1
 
     # ---- Step 7: Build `__LINKEDIT` Payloads ----
 

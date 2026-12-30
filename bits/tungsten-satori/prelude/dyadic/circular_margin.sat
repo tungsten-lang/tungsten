@@ -1,0 +1,44 @@
+-- A strict inequality between integer tolls leaves room for one
+-- extra full diagonal. Append it without changing the other terms.
+import dyadic.circular_order
+
+-> db.circular_strict (d m n : ℕ) (P Q : ℕ → ℕ → Prop) (c b : ℕ → ℕ) : Prop :=
+  ∀ i < d+2, ∀ j < d+2, i ≠ j → darc.toll d n P c i j < darc.toll d m Q b i j
+
+-> darc.extend (d n : ℕ) (P : ℕ → ℕ → Prop) (t : ℕ) : ℕ → Prop :=
+  if t = n then (fun x => x < d+2) else P t
+
+-> darc.extra (n : ℕ) (c : ℕ → ℕ) (t : ℕ) : ℕ := if t = n then 1 else c t
+
++ darc.live (d n : ℕ) (P : ℕ → ℕ → Prop) (p : ∀ t < n, dhx.live d (P t)) :
+    ∀ t < n+1, dhx.live d (darc.extend d n P t)
+  intro t ht; unfold darc.extend; by_cases e : t = n
+  · rw [if_pos e]; exact ⟨0,by omega,by omega⟩
+  rw [if_neg e]; exact p t (by omega)
+
++ darc.margin (d n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (i j : ℕ) (hi : i < d+2) (hj : j < d+2) (ne : i ≠ j) :
+    darc.toll d (n+1) (darc.extend d n P) (darc.extra n c) i j = darc.toll d n P c i j+1
+  unfold darc.toll; unfold dhx.toll; rw [sum_below_succ]
+  have e : darc.extend d n P n = (fun x => x < d+2) := by rw [darc.extend,if_pos (by rfl)]
+  have r : darc.extra n c n = 1 := by rw [darc.extra,if_pos (by rfl)]
+  rw [e,if_pos (darc.sides d i j hi hj ne),r]; congr 1
+  apply sum_below.congr; intro t ht
+  rw [darc.extend,darc.extra,if_neg (by omega),if_neg (by omega)]
+
++ darc.bonus (d n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    dhx.bill (n+1) (darc.extend d n P) (darc.extra n c) H = dhx.bill n P c H+s*log 2
+  unfold dhx.bill; rw [sum_below_succ]
+  have e : darc.extend d n P n = (fun x => x < d+2) := by rw [darc.extend,if_pos (by rfl)]
+  have r : darc.extra n c n = 1 := by rw [darc.extra,if_pos (by rfl)]
+  have f : du.cost H (fun x => x < d+2) = s*log 2 := dpg.full d s H h
+  rw [e,r,f,cast_one.real,one_mul.real]; congr 1
+  apply sum_below.congr; intro t ht
+  rw [darc.extend,darc.extra,if_neg (by omega),if_neg (by omega)]
+
++ darc.strict_tests (d m n : ℕ) (P Q : ℕ → ℕ → Prop) (c b : ℕ → ℕ) :
+    db.circular_strict d m n P Q c b ↔
+    db.circular_tests d m (n+1) (darc.extend d n P) Q (darc.extra n c) b
+  constructor
+  · intro a i hi j hj ne; rw [darc.margin d n P c i j hi hj ne]; have t := a i hi j hj ne; omega
+  intro a i hi j hj ne; have t := a i hi j hj ne
+  rw [darc.margin d n P c i j hi hj ne] at t; omega

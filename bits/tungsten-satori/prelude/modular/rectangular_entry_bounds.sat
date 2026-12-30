@@ -1,0 +1,29 @@
+-- Entry bounds for rectangular products, including partial products.
+import algebra.frame_transport
+import analysis.family_sum
+
+-> cmat.entry_bound (n m : ℕ) (X : Mat n m) (B : ℝ) : Prop :=
+  ∀ i<n, ∀ j<m, complex.abs (X i j)≤B
+
++ cmat.entry_bound.weaken (n m : ℕ) (X : Mat n m) (B C : ℝ)
+    (x : cmat.entry_bound n m X B) (le : B≤C) : cmat.entry_bound n m X C
+  intro i hi j hj; exact le_trans.real _ _ _ (x i hi j hj) le
+
++ cmat.entry_bound.row (m : ℕ) (X Y : ℕ → ℕ → ℂ) (i j : ℕ) (B C : ℝ)
+    (x : ∀ k<m, complex.abs (X i k)≤B) (y : ∀ k<m, complex.abs (Y k j)≤C) :
+    complex.abs (cmat.mul m X Y i j)≤(m : ℝ)*(B*C)
+  unfold cmat.mul; rw [←sum_const.real (B*C) m]
+  apply le_trans.real _ _ _ (cfs.csum_abs_le m (fun k => complex.mul (X i k) (Y k j)))
+  apply sum_le.real; intro k hk
+  rw [complex.abs_mul]
+  exact mul_le_mul.real _ _ _ _ (x k hk) (y k hk) (complex.abs_nonneg (Y k j)) (by linarith [complex.abs_nonneg (X i k),x k hk])
+
++ cmat.entry_bound.mul (n m r : ℕ) (X : Mat n m) (Y : Mat m r) (B C : ℝ)
+    (x : cmat.entry_bound n m X B) (y : cmat.entry_bound m r Y C) :
+    cmat.entry_bound n r (cmat.mul m X Y) ((m : ℝ)*(B*C))
+  intro i hi j hj; exact cmat.entry_bound.row m X Y i j B C (x i hi) (fun k hk => y k hk j hj)
+
++ cmat.entry_bound.id (n : ℕ) : cmat.entry_bound n n cmat.id 1
+  intro i hi j hj; unfold cmat.id; by_cases e : i=j
+  · rw [if_pos e]; unfold complex.abs complex.norm_sq; simp; rw [sqrt_one]; linarith
+  rw [if_neg e,complex.abs_zero]; linarith

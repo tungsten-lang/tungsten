@@ -1,0 +1,41 @@
+-- The middle column of any adapted basis is bounded. In particular
+-- we may keep an existing basis selected for a separate estimate.
+import modular.bessel_inverse_moments
+import modular.signed_inverse_entries
+
+-> bframe.reciprocal (w : ℕ → ℤ) (a : ℤ) (r : ℕ) : ℝ := 1/((w r-a : ℤ) : ℝ)
+
++ bframe.reciprocal.spec (k : ℕ) (w : ℕ → ℤ) (a : ℤ)
+    (anti : ∀ i<2*k+2, ∀ j<2*k+2, i<j → w j<w i) (neg : w 0<a) (r : ℕ) (hr : r<2*k+2) :
+    ((w r-a : ℤ) : ℝ)*bframe.reciprocal w a r=1 ∧ |bframe.reciprocal w a r|≤1
+  have v : w r<a := by
+    by_cases z : r=0
+    · rw [z];exact neg
+    have t := anti 0 (by omega) r hr (by omega);omega
+  have low := (int_cast_le.real (w r-a) (-1)).mpr (by omega)
+  have m : ((-1 : ℤ) : ℝ)=-1 := by norm_num
+  rw [m] at low
+  unfold bframe.reciprocal
+  constructor
+  · rw [mul_comm.real];exact mul_div_cancel.real _ _ (by linarith)
+  rw [abs_div.real,abs_of_nonneg.real 1 (by linarith)]
+  have abs := neg_le_abs.real ((w r-a : ℤ) : ℝ)
+  exact (div_le_one.real _ _ (by linarith)).mpr (by linarith)
+
++ bframe.basis.middle_bound (k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ) (U : ℕ → ℕ → ℂ)
+    (h : bframe.basis k w a N p U) (nz : p≠complex.zero)
+    (anti : ∀ i<2*k+2, ∀ j<2*k+2, i<j → w j<w i) (neg : w 0<a)
+    (B : ℝ) (b : 1≤B) (pos : 0≤N) (r : ℕ) (hr : r<2*k+2) (bound : |((w r-a : ℤ) : ℝ)|≤B) :
+    complex.norm_sq (U r (k+1))≤N*B^(2*k+2)
+  have dist : ∀ i<2*k+2, ∀ j<2*k+2, i≠j → w i-a≠w j-a
+    intro i hi j hj ne;by_cases z : i<j
+    · have u := anti i hi j hj z;omega
+    have u := anti j hj i hi (by omega);omega
+  have inv : ∀ i<2*k+2, ((w i-a : ℤ) : ℝ)*bframe.reciprocal w a i=1
+    intro i hi;exact (bframe.reciprocal.spec k w a anti neg i hi).1
+  have m := bframe.basis.reverse_moments k w a N p U h (bframe.reciprocal w a) inv nz
+  have d := moment.inverse_bound (2*k+2) (fun j => w j-a) (bframe.reciprocal w a) (bframe.middle_mass k U) (-N) dist inv m r hr B b bound
+  have e : |-N|=N := by have t : -N=0-N := by ring;rw [t,abs_neg.real,abs_of_nonneg.real N pos]
+  unfold bframe.middle_mass at d
+  rw [abs_mul.real,bframe.sign.abs,one_mul.real,abs_of_nonneg.real _ (complex.norm_sq_nonneg (U r (k+1))),e] at d
+  exact d

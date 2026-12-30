@@ -1,0 +1,33 @@
+-- Only the triangular pairing is needed. Move the test column
+-- forward and pair with the middle, avoiding the late columns.
+import modular.bessel_forward_chain
+import analysis.zeta_euler_poussin
+
+-> bframe.test_rows (k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ) (U : ℕ → ℕ → ℂ) (i r : ℕ) : ℂ :=
+  complex.mul (complex.inv (complex.neg (complex.of_real N))) (complex.mul (complex.of_real (bframe.sign r))
+    (complex.mul (complex.conj (U r (k+1))) (cpow_nat (bframe.ratio (w r) a p) (k+1-i))))
+
++ bframe.middle_nonzero (N : ℝ) (pos : 1≤N) : complex.neg (complex.of_real N)≠complex.zero
+  have d : complex.abs (complex.neg (complex.of_real N))=N
+    rw [complex.abs_neg,complex.abs_of_real_nonneg N (by linarith)]
+  intro e;rw [e,complex.abs_zero] at d;linarith
+
++ bframe.test_rows.pair (k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ) (U : ℕ → ℕ → ℂ)
+    (h : bframe.basis k w a N p U) (nz : p≠complex.zero)
+    (pos : 1≤N) (i j : ℕ) (hi : i<k+1) (le : j≤i) :
+    cmat.mul (2*k+2) (bframe.test_rows k w a N p U) U (i+1) (j+1)=cmat.id i j
+  have gram := h.gram (k+1) (by omega) (j+1+(k-i)) (by omega)
+  have eq : cmat.mul (2*k+2) (bframe.test_rows k w a N p U) U (i+1) (j+1)=complex.mul (complex.inv (complex.neg (complex.of_real N))) (bframe.inner k U U (k+1) (j+1+(k-i)))
+    unfold cmat.mul bframe.inner
+    rw [cmat.cross_gram.signed,←csum.scale_left]
+    apply csum.congr; intro r hr
+    have ix : k+1-(i+1)=k-i := by omega
+    have t := bframe.basis.forward k w a N p U h nz r hr j (k-i) (by omega)
+    unfold bframe.test_rows;rw [ix,←t];ring
+  rw [eq,gram]
+  unfold bframe.form cmat.id
+  rw [if_neg (by omega)]
+  by_cases e : i=j
+  · rw [if_pos (by omega),if_pos (by rfl)]
+    exact complex.inv_mul_cancel _ (bframe.middle_nonzero N pos)
+  rw [if_neg (by omega),complex.mul_zero,if_neg e]

@@ -1,4 +1,4 @@
-import finite_bounds
+import finite.bounds
 
 + weak_prefix (f : ℕ → ℝ) (pos : ∀ i : ℕ, 0 ≤ f i) :
     ∃ c : ℝ, 0 < c ∧ c ≤ 1 ∧ ∀ i : ℕ, 0 ≤ i → i < 3 → c ≤ f i := by auto

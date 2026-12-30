@@ -1,0 +1,75 @@
+-- For 912 initial rows, a successful run now takes 37 choices.
+-- The alternative supply test retains the conflict condition.
+import graph47.eleven_rows
+
++ g47.need (m : ℕ) (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
+    (u : g47.family m F B C) (l : 912 ≤ m) (r : m ≤ 949) :
+    g47.completable m F B C ↔ g47.supply m (949-m) F B C ∧ g47.consistent m F B C
+  constructor
+  · intro t; exact ⟨g47.enough m (949-m) F B C (by omega) t,g47.no_conflict m F B C h l (by omega) t⟩
+  intro t
+  obtain ⟨D,E,g,p⟩ := g47.stack_rows m (949-m) F B C u t.2 t.1
+  have z : m+(949-m) = 949 := by omega
+  rw [z] at g
+  exact (g47.greedy m 949 F B D C E h l r (by decide) g p).mpr (g47.finish_eleven 949 F D E h g (by decide) (by decide))
+
+-> g47.screen37 (B : ℕ → ℕ → ℝ) : Prop :=
+  g47.table 912 B g47.band ∧
+  g47.supply 912 37 (g47.infer 912 B g47.band) B g47.band ∧
+  g47.consistent 912 (g47.infer 912 B g47.band) B g47.band
+
++ g47.fewer (B : ℕ → ℕ → ℝ) : g47.screen B ↔ g47.screen37 B
+  have h : 949-912 = 37 := by decide
+  constructor
+  · intro t; have v := g47.finish_screen B t
+    exact ⟨t.1,g47.enough 912 37 _ _ _ (by decide) v,t.2.2⟩
+  intro t
+  apply (g47.recheck B t.1).mpr
+  apply (g47.need 912 _ _ _ t.1.2.2 (g47.validate 912 B g47.band t.1) (by decide) (by decide)).mpr
+  rw [h]; exact t.2
+
+-> g47.stop (n : ℕ) (F D : ℕ → ℕ → ℝ) (E : ℕ → ℕ) : Prop :=
+  g47.family n F D E ∧ n ≤ 949 ∧ (n = 949 ∨ ¬∃ c b, g47.fits n F D E c b)
+
++ g47.stop_at (m : ℕ) (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (l : m ≤ 949) (g : g47.family m F B C) :
+    ∃ n D E, m ≤ n ∧ g47.prefix m B C D E ∧ g47.stop n F D E
+  obtain ⟨n,D,E,a,p,t⟩ := g47.terminate F (953-m) m (by omega) B C g
+  by_cases v : 949 ≤ n
+  · refine ⟨949,D,E,l,p,⟨?_,?_⟩,by omega,by left; rfl⟩
+    · intro i hi; exact t.1.1 i (by omega)
+    intro i hi j hj; exact t.1.2 i (by omega) j (by omega)
+  refine ⟨n,D,E,a,p,t.1,by omega,?_⟩
+  obtain e | e := t.2.2
+  · omega
+  right; exact e
+
++ g47.decision (m n : ℕ) (F B D : ℕ → ℕ → ℝ) (C E : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
+    (l : 912 ≤ m) (r : m ≤ n) (g : g47.stop n F D E) (p : g47.prefix m B C D E) :
+    g47.completable m F B C ↔ n = 949
+  have v := g.2.1
+  rw [g47.greedy m n F B D C E h l r (by omega) g.1 p]
+  constructor
+  · intro t; obtain u | u := g.2.2
+    · exact u
+    obtain ⟨X,Y,w,f⟩ := t; exfalso; apply u
+    exact ⟨Y n,X n,g47.available n F D X E Y f w n (by omega) (by omega)⟩
+  intro t; exact g47.finish_eleven n F D E h g.1 (by omega) (by omega)
+
++ g47.run37 (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) (p : g47.store 912 d R S Y)
+    (u : g47.table 912 (g47.unpack d R S Y) g47.band)
+    (n : ℕ) (D : ℕ → ℕ → ℝ) (E : ℕ → ℕ) (a : 912 ≤ n)
+    (f : g47.prefix 912 (g47.unpack d R S Y) g47.band D E)
+    (t : g47.stop n (g47.infer 912 (g47.unpack d R S Y) g47.band) D E) :
+    g47.sampled_prefix d R S Y ↔ n = 949
+  rw [g47.prefix41,←g47.reduced,g47.recheck _ u,g47.decision 912 n _ _ D _ E u.2.2 (by decide) a t f]
+  constructor
+  · intro h; exact h.2
+  intro h; exact ⟨p,h⟩
+
++ g47.sample37_iff : sqf.exists_at 47 ↔ ∃ d R S Y, g47.store 912 d R S Y ∧ g47.screen37 (g47.unpack d R S Y)
+  rw [g47.sample41_iff]
+  constructor
+  · intro e; obtain ⟨d,R,S,Y,p,q⟩ := e
+    exact ⟨d,R,S,Y,p,(g47.fewer _).mp ((g47.reduced _).mpr q)⟩
+  intro e; obtain ⟨d,R,S,Y,p,q⟩ := e
+  exact ⟨d,R,S,Y,p,(g47.reduced _).mp ((g47.fewer _).mpr q)⟩

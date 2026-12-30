@@ -1,0 +1,24 @@
+-- Within one product fibre, separate the adjusted top rows
+-- modulo the scalar part of the column lattice.
+import modular.graded_scalar_separation
+import modular.graded_frame_congruence
+
+-> cuwa.separating_rows (E : ℂ → Prop) (k p r : ℕ) (z : ℂ) : Prop :=
+  ∃ Y : ℕ → ℕ → ℕ → ℂ, (∀ i<r, cmat.integral_rect E k p (Y i)) ∧
+    ∀ i<r, ∀ j<r, cmat.difference_multiple E k p z (Y i) (Y j) → i=j
+
++ cuwa.separating_rows.bound (N0 d s n k p l q g r : ℕ) (par : cm_params N0 d)
+    (one : 1≤n) (len : p≤n) (le : l≤p) (pq : 1≤q) (pg : 1≤g)
+    (B : ℝ) (big : 2≤B) (a : (q:ℝ)≤B^11) (b : (g:ℝ)≤B^22)
+    (Z : ℕ → ℕ → ℂ) (box : csbe.bounded_matrix d (cm_N1 N0 s) p (cuwa.product_radius B n) Z)
+    (ne : cmat.det l Z≠complex.zero) (rows : k≤n)
+    (sep : cuwa.separating_rows (cm_field d (cm_N1 N0 s)) k p r (cuwa.product_modulus n q g (cmat.det l Z))) :
+    (r:ℝ)≤cuwa.block_budget B n (euler_totient (cm_N1 N0 s))
+  have F := frame_ring.cm N0 d s par
+  have ok := ctf.field_ok_of_params N0 d s par
+  obtain ⟨int,small⟩ := csbe.bounded_matrix.minor _ _ n p l ok le len B big Z box
+  have mem := cuwa.product_modulus.int _ F n q g _ int
+  have nz := cuwa.product_modulus.nz n q g pq pg _ ne
+  have sm := cuwa.product_modulus.bound _ _ n q g ok one B (by linarith) a b _ int.1 small
+  obtain ⟨Y,y,hit⟩ := sep
+  exact cuwa.block_budget.separated N0 d s n k p r par rows len B (by linarith) _ mem nz sm Y y hit

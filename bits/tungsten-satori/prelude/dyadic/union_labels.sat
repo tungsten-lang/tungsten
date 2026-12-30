@@ -1,0 +1,70 @@
+-- Two diagonals on P and Q, each with a digit seen on every
+-- site in its support. The last site n belongs to both.
+import dyadic.union_squares
+
+-> du.join (P Q : ℕ → Prop) (s : ℕ) : Prop := P s ∨ Q s
+-> du.meet (P Q : ℕ → Prop) (s : ℕ) : Prop := P s ∧ Q s
+-> du.pair (P Q : ℕ → Prop) (a b s : ℕ) : ℕ := db.pair (dj.label P a s) (dj.label Q b s)
+-> du.form (P Q : ℕ → Prop) (K : ℕ) : da.Form := da.product (dj.diag K P) (dj.diag K Q)
+-> du.target (P Q : ℕ → Prop) (K : ℕ) : da.Form := du.form (du.join P Q) (du.meet P Q) K
+-> du.X (x : ℕ → ℕ) (s : ℕ) : ℕ := db.fst (x s)
+-> du.Y (x : ℕ → ℕ) (s : ℕ) : ℕ := db.snd (x s)
+-> du.want (n : ℕ) (P Q : ℕ → Prop) (x : ℕ → ℕ) : ℕ → ℕ :=
+  dj.label (du.join P Q) (du.X x n)
+-> du.valid (K s u : ℕ) : Prop := u = db.pair (db.fst u) (db.snd u) ∧ db.fst u < K ∧ db.snd u < K
+-> du.box (n K : ℕ) (x : ℕ → ℕ) : Prop := ∀ s < n+1, du.valid K s (x s)
+-> du.test (P Q : ℕ → Prop) (s u v : ℕ) : Prop :=
+  (¬du.join P Q s → db.fst u = 0) ∧ db.snd u = dj.label (du.meet P Q) v s
+-> du.checks (n : ℕ) (P Q : ℕ → Prop) (x : ℕ → ℕ) : Prop :=
+  ∀ s < n, du.test P Q s (x s) (du.Y x n)
+-> du.out (n K : ℕ) (P Q : ℕ → Prop) (x : ℕ → ℕ) : Prop :=
+  du.box n K x ∧ du.checks n P Q x ∧ ∀ s < n, du.X x s = du.want n P Q x s
+
++ du.finite (P Q : ℕ → Prop) (K : ℕ) : da.Finite (du.form P Q K)
+  exact da.finite_product _ _ (dj.finite K P) (dj.finite K Q)
+
++ du.read (n : ℕ) (P Q : ℕ → Prop) (p : P n) (q : Q n) (x : ℕ → ℕ) (a b : ℕ)
+    (h : ∀ s < n+1, x s = du.pair (du.join P Q) (du.meet P Q) a b s) :
+    du.X x n = a ∧ du.Y x n = b
+  have t : du.join P Q n := by left; exact p
+  have u : du.meet P Q n := ⟨p,q⟩
+  simp only [du.X,du.Y,h n (by omega),du.pair,dj.label,if_pos t,if_pos u,(db.pair_spec a b).1,(db.pair_spec a b).2]
+
++ du.labels (n K : ℕ) (P Q : ℕ → Prop) (p : P n) (q : Q n) (x : ℕ → ℕ) :
+    (∃ a < K, ∃ b < K, ∀ s < n+1, x s = du.pair (du.join P Q) (du.meet P Q) a b s) ↔ du.out n K P Q x
+  constructor
+  · intro h; obtain ⟨a,ha,b,hb,t⟩ := h
+    obtain ⟨e,f⟩ := du.read n P Q p q x a b t
+    have z : ∀ s < n+1, du.X x s = dj.label (du.join P Q) a s ∧ du.Y x s = dj.label (du.meet P Q) b s
+      intro s hs; unfold du.X; unfold du.Y; rw [t s hs]; exact db.pair_spec _ _
+    refine ⟨?_,?_,?_⟩
+    · intro s hs
+      change x s = db.pair (du.X x s) (du.Y x s) ∧ du.X x s < K ∧ du.Y x s < K
+      rw [(z s hs).1,(z s hs).2]
+      refine ⟨t s hs,?_,?_⟩
+      · unfold dj.label; by_cases l : du.join P Q s
+        · rw [if_pos l]; exact ha
+        · rw [if_neg l]; omega
+      · unfold dj.label; by_cases l : du.meet P Q s
+        · rw [if_pos l]; exact hb
+        · rw [if_neg l]; omega
+    · intro s hs; rw [f]; have y := z s (by omega)
+      refine ⟨?_,y.2⟩; intro bad; change du.X x s = 0
+      rw [y.1]; unfold dj.label; rw [if_neg bad]
+    · intro s hs; unfold du.want; rw [e]; exact (z s (by omega)).1
+  · intro h; obtain ⟨b,t,g⟩ := h; have a := b n (by omega)
+    refine ⟨du.X x n,a.2.1,du.Y x n,a.2.2,?_⟩
+    intro s hs; by_cases j : s = n
+    · have l : du.join P Q n := by left; exact p
+      have r : du.meet P Q n := ⟨p,q⟩
+      rw [j]; unfold du.pair; unfold dj.label; rw [if_pos l,if_pos r]; exact a.1
+    · have e : x s = db.pair (du.X x s) (du.Y x s) := (b s hs).1
+      have u : du.Y x s = dj.label (du.meet P Q) (du.Y x n) s := (t s (by omega)).2
+      rw [e,g s (by omega),u]; rfl
+
++ du.value (n K : ℕ) (P Q : ℕ → Prop) (p : P n) (q : Q n) (x : ℕ → ℕ) :
+    da.value (n+1) (du.target P Q K) x = db.bit (du.out n K P Q x)
+  have e := dc4.two K (fun a b => ∀ s < n+1, x s = du.pair (du.join P Q) (du.meet P Q) a b s)
+    (by intro a b i j h t; obtain ⟨u,v⟩ := du.read n P Q p q x a b h; obtain ⟨r,w⟩ := du.read n P Q p q x i j t; omega)
+  rw [←du.labels n K P Q p q x,←e]
+  simp [da.value,du.target,du.form,da.product,dj.diag,du.pair,da.pair]

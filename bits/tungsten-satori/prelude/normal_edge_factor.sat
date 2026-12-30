@@ -1,6 +1,6 @@
 -- An edge normal reduces every test to two linear measurements.
 -- This argument uses the incidence data alone, without frame moments.
-import finite_six_equations
+import finite.six_equations
 
 + nef.kernel (k d n : ℕ) (L : ℕ → (ℕ → ℝ) → ℕ → ℝ) (A : ℕ → ℕ → ℝ) (t : fxt.net k d n L A)
     (i j m l : ℕ) (hi : i < n) (hj : j < n) (hm : m < n) (hl : l < n) (p q r u v w : ℕ → ℝ)

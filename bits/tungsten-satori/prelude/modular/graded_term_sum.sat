@@ -1,0 +1,47 @@
+-- The number of terms varies with the residue and the
+-- second class. A fixed finite sum commutes with their sum.
+import modular.graded_weight_layers
+
+-> cuwa.term_sum (M c : ℕ) (n : ℕ → ℕ → ℕ) (f : ℕ → ℕ → ℕ → ℝ) : ℝ :=
+  ∑ s<M, ∑ j<c, ∑ a<n s j, f s j a
+
++ cuwa.term_sum.le (M c : ℕ) (n : ℕ → ℕ → ℕ) (f g : ℕ → ℕ → ℕ → ℝ)
+    (h : ∀ s<M, ∀ j<c, ∀ a<n s j, f s j a≤g s j a) :
+    cuwa.term_sum M c n f≤cuwa.term_sum M c n g
+  unfold cuwa.term_sum; apply sum_le.real; intro s hs
+  apply sum_le.real; intro j hj; apply sum_le.real; exact h s hs j hj
+
++ cuwa.term_sum.scale (M c : ℕ) (n : ℕ → ℕ → ℕ) (f : ℕ → ℕ → ℕ → ℝ) (x : ℝ) :
+    cuwa.term_sum M c n (fun s j a => x*f s j a)=x*cuwa.term_sum M c n f
+  unfold cuwa.term_sum; simp only [sum_const_mul.real]
+
++ cuwa.term_sum.swap (M c : ℕ) (n : ℕ → ℕ → ℕ) (r : ℕ) (f : ℕ → ℕ → ℕ → ℕ → ℝ) :
+    cuwa.term_sum M c n (fun s j a => ∑ i<r, f i s j a)=∑ i<r, cuwa.term_sum M c n (f i)
+  unfold cuwa.term_sum
+  rw [sum_swap_real (fun i s => ∑ j<c, ∑ a<n s j, f i s j a) r M]
+  apply sum_congr.real; intro s hs
+  rw [sum_swap_real (fun i j => ∑ a<n s j, f i s j a) r c]
+  apply sum_congr.real; intro j hj; rw [sum_swap_real]
+
++ cuwa.sum_labels (M : ℕ) (Z : ℕ → Prop) (t : ℕ → ℕ) (label : ∀ s<M, t s<M ∧ Z (t s))
+    (f : ℕ → ℝ) (U : ℝ) (bound : ∀ i<M, Z i → (∑ s<M, if t s=i then f s else 0)≤U) :
+    (∑ s<M, f s)≤(∑ i<M, if Z i then 1 else 0)*U
+  have e : (∑ s<M, f s)=(∑ s<M, ∑ i<M, if t s=i then f s else 0)
+    apply sum_congr.real; intro s hs
+    have h := sum_below.single.real (fun _ => f s) M (t s) (label s hs).1
+    have k : (∑ i<M, if t s=i then f s else 0)=(∑ i<M, f s*(if i=t s then 1 else 0))
+      apply sum_congr.real; intro i hi
+      by_cases hit : t s=i
+      · rw [if_pos hit,if_pos hit.symm,mul_one.real]
+      rw [if_neg hit,if_neg (by omega),mul_zero.real]
+    rw [k,h]
+  rw [e,sum_swap_real,←sum_mul_const.real]
+  apply sum_le.real; intro i hi
+  by_cases mem : Z i
+  · rw [if_pos mem,one_mul.real]; exact bound i hi mem
+  rw [if_neg mem,zero_mul.real]
+  have a : (∑ s<M, if t s=i then f s else 0)=∑ s<M, (0:ℝ)
+    apply sum_congr.real; intro s hs
+    have bad : t s≠i := by intro eq; apply mem; rw [←eq]; exact (label s hs).2
+    rw [if_neg bad]
+  rw [a,sum_below.zero.real]; linarith

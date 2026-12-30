@@ -25,6 +25,81 @@
   -> alias_line(start, finish, name, target)
     @parts.push([start, finish, -1, name, target])
 
+  # Recognize a nonempty decimal field followed by the exact delimiter.
+  -> count_end(ctx, first, stop, delim)
+    p = first
+    while p < stop
+      b = ll_load_u8_raw(ctx.src_ptr, p)
+      break if b < 48 || b > 57
+      p += 1
+    n = cinder_blen(delim)
+    return nil if p == first || p + n > stop || ctx.src.slice(p, n) != delim
+    p
+
+  # Return the variable byte range of a generated global and whether it
+  # can affect instructions. Keep all other bytes (including alignment,
+  # linkage, array element types and ordinary global data) in the shape.
+  -> variable_field(ctx, start, stop)
+    size = stop - start
+    # Inspect only a bounded prefix, even for a megabyte-sized slab.
+    line = ctx.src.slice(start, size < 160 ? size : 160)
+    slab = "@__static_slab = private constant \["
+    table = "@.ic = internal thread_local global \["
+    private_array = " = private unnamed_addr constant \["
+    if line.starts_with?(slab)
+      first = start + cinder_blen(slab)
+      delim = " x i8\] c\""
+      p = count_end(ctx, first, stop, delim)
+      return nil if p == nil
+      suffix = "\", align 32"
+      last = stop - cinder_blen(suffix)
+      return nil if last < p + cinder_blen(delim) || ctx.src.slice(last, cinder_blen(suffix)) != suffix
+      return [first, last, true]
+    if line.starts_with?(table)
+      # Code addresses .ic symbolically. The TLS allocator and linker
+      # always see this build's table, even on a full function hit.
+      first = start + cinder_blen(table)
+      suffix = " x \[24 x i8\]\] zeroinitializer, align 8"
+      p = count_end(ctx, first, stop, suffix)
+      return nil if p == nil || p + cinder_blen(suffix) != stop
+      return [first, p, false]
+    if line.starts_with?("@.str.")
+      first = start + 6
+      p = count_end(ctx, first, stop, private_array)
+      return nil if p == nil || count_end(ctx, p + cinder_blen(private_array), stop, " x i8\] c\"") == nil
+      return [first, p, true]
+    if line.starts_with?("@.arr_pool.")
+      eq = line.index(private_array)
+      return nil if eq == nil || ll_ident_end(ctx.src_ptr, start + 1, stop) != start + eq
+      delim = " x i64\] \[i64 "
+      p = count_end(ctx, start + eq + cinder_blen(private_array), stop, delim)
+      suffix = "\], align 8"
+      last = stop - cinder_blen(suffix)
+      return nil if p == nil || p + cinder_blen(delim) >= last || ctx.src.slice(last, cinder_blen(suffix)) != suffix
+      return [p + cinder_blen(delim), last, true]
+    nil
+
+  # Length-delimit each raw run and mark the last one. A change to the
+  # literal digest invalidates only consumers and their reverse closure.
+  -> shape_gap(ctx, shape, literals, start, stop)
+    pos = start
+    while pos < stop
+      nl = ll_find_any3(ctx.src_ptr, pos, stop, 10, 10, 10)
+      if ll_load_u8_raw(ctx.src_ptr, pos) == 64
+        field = variable_field(ctx, pos, nl)
+        if field != nil
+          shape.put_u64_le(field[0] - start)
+          shape.put_raw_ptr(ctx.src_ptr + start, field[0] - start)
+          shape.put_u32_le(field[2] ? 1 : 2)
+          if field[2]
+            literals.put_u64_le(field[1] - field[0])
+            literals.put_raw_ptr(ctx.src_ptr + field[0], field[1] - field[0])
+          start = field[1]
+      pos = nl + 1
+    shape.put_u64_le(stop - start)
+    shape.put_raw_ptr(ctx.src_ptr + start, stop - start)
+    shape.put_u32_le(0)
+
   -> index_module(ctx)
     info = ctx.mod_info
     n = @count
@@ -37,8 +112,10 @@
     shape.put_u32_le(info.native_calls == nil ? 0 : 1)
     shape.put_u32_le(ctx.ascii_distance == nil ? 0 : 1)
     # Snapshot header: 32 bytes of module identity, followed in definition
-    # order by a 32-byte content digest and an eight-byte call count.
-    @keys = ByteBuf.new(n * 40)
+    # order by a 32-byte content digest and a capped eight-byte call count,
+    # then one 32-byte digest of the generated literal data.
+    @keys = ByteBuf.new(n * 40 + 32)
+    literals = ByteBuf.new(4096)
     state = u32[8]
     tail = u8[128]
     pos = 0
@@ -47,13 +124,10 @@
     while cursor < @parts.size()
       part = @parts[cursor]
       cursor += 1
-      # Exact bytes outside function definitions and aliases include the
-      # target, declarations, attribute groups, string slab and module asm.
       start = part[0]
       stop = part[1]
       return false if start < pos || stop > cinder_blen(ctx.src)
-      shape.put_u64_le(start - pos)
-      shape.put_raw_ptr(ctx.src_ptr + pos, start - pos)
+      shape_gap(ctx, shape, literals, pos, start)
       pos = stop
       sid = part[2]
       shape.put_u32_le(sid + 1)
@@ -64,8 +138,11 @@
         return false if target == nil
         shape.put_u32_le(target)
       else
-        # IPA decisions also depend on the number of calls from elsewhere.
+        # ll_box_wrapper? and the inliner test for one call and >8
+        # calls. Above eight, even a shared runtime provider can keep
+        # its key when an edit adds or removes a call.
         count = ctx.call_counts[sid]
+        count = 9 if count != nil && count > 8
         at = @keys.len
         macho_sha256_chunk_into(@keys.raw_ptr() + at, ctx.src_ptr + start, stop - start, state, tail)
         @keys.len = at + 32
@@ -75,16 +152,23 @@
         name = info.sym_list[sid]
         if name.starts_with?("__cinder_") || name.starts_with?("__w_") || name.starts_with?("w_")
           shape.put_raw_ptr(@keys.raw_ptr() + at, 40)
-    shape.put_u64_le(cinder_blen(ctx.src) - pos)
-    shape.put_raw_ptr(ctx.src_ptr + pos, cinder_blen(ctx.src) - pos)
+    shape_gap(ctx, shape, literals, pos, cinder_blen(ctx.src))
+    @keys.put_buf(cinder_object_checksum(literals))
     @context = cinder_object_checksum(shape)
     name = ""
     off = 0
     while off < 32
       name += cinder_u64_hex(@context.read_u64_le(off))
       off += 8
-    @path = @dir + "/irshard-cinder-functions-v1-" + name + ".bin"
+    @path = @dir + "/irshard-cinder-functions-v2-" + name + ".bin"
     true
+
+  # Literal queries, buffer operations and the puts peephole can read
+  # slots encoded as immediate WValues, with no @__static_slab in the IR.
+  -> literal_user?(sym)
+    sym == "__static_slab" || sym.starts_with?(".str.") || sym.starts_with?(".arr_pool.") ||
+      sym == "w_string_byte_length" || sym == "w_string_count" || sym == "w_puts" ||
+      sym == "w_strbuf_append" || sym == "w_strbuf_try_fill"
 
   # Scan symbol references, including address-taken functions and aliases.
   # An unchanged input can still have inlined a changed callee, used its
@@ -97,6 +181,11 @@
     spans = info.fn_spans
     incoming = {}
     p = ctx.src_ptr
+    literals_changed = false
+    k = @keys.len - 32
+    while k < @keys.len
+      literals_changed = true if bb.read_u64_le(32 + k) != @keys.read_u64_le(k)
+      k += 8
     i = 0
     while i < spans.size()
       k = i * 40
@@ -122,8 +211,13 @@
           sid = info.sym_to_id[sym]
           # An old hashed symbol may have vanished under a stable caller.
           return nil if sid == nil && sym.starts_with?("__wy_")
-          if sid != nil
-            dep = info.fn_span_by_sym_id[ctx.resolve_sym_id(sid)]
+          target = sid == nil ? nil : ctx.resolve_sym_id(sid)
+          if literals_changed && (literal_user?(sym) || (target != nil && target != sid && literal_user?(info.sym_list[target])))
+            dirty[i] = true
+            work.push(i)
+            break
+          if target != nil
+            dep = info.fn_span_by_sym_id[target]
             if dep != nil && dep != i
               list = incoming[dep]
               if list == nil

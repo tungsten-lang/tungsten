@@ -1,0 +1,40 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Representatives of the full rational modulus in the basis (1,i).
+import modular.gaussian_digit_product
+import divmod
+
+-> gi.nat (m : ℕ) : GaussInt := gi.of_int (m:ℤ)
+-> gi.grid (i j : ℕ) : GaussInt := GaussInt.mk (i:ℤ) (j:ℤ)
+-> gi.box (m : ℕ) : FiniteDraw GaussInt :=
+  FiniteDraw.mk (m*m) (fun k => gi.grid (k/m) (k%m))
+
++ gi.coord (m : ℕ) (pos : 0<m) (x : ℤ) :
+    ∃ i, i<m ∧ ∃ a : ℤ, x=(i:ℤ)+(m:ℤ)*a ∧ ∀ j<m, ∀ b : ℤ, x=(j:ℤ)+(m:ℤ)*b → j=i ∧ b=a
+  have p := (cast_pos.int m).mpr pos
+  have nn := mod_nonneg.int x (m:ℤ) p
+  have l := mod_lt.int x (m:ℤ) p
+  set t := nat_of_int (x%(m:ℤ)) with e
+  have eq : (t:ℤ)=x%(m:ℤ) := by rw [e,int_of_nat_of_int _ nn]
+  refine ⟨t,(cast_lt.int _ _).mp (by rw [eq];exact l),x/(m:ℤ),?_,?_⟩
+  · rw [eq];linarith [div_add_mod.int x (m:ℤ)]
+  intro j hj b h
+  obtain ⟨u,v⟩ := div_mod_unique.int x (m:ℤ) b (j:ℤ) (by linarith) (cast_nonneg.int j) ((cast_lt.int _ _).mpr hj)
+  exact ⟨(cast_inj.int j t).mp (by rw [eq];exact v),u⟩
+
++ gi.box.tile (m : ℕ) (pos : 0<m) : gi.tile (gi.box m) (gi.nat m)
+  apply gi.tile.pair m m (gi.nat m) gi.grid
+  intro z
+  obtain ⟨i,l,a,e,u⟩ := gi.coord m pos z.re
+  obtain ⟨j,r,b,f,v⟩ := gi.coord m pos z.im
+  refine ⟨i,l,j,r,GaussInt.mk a b,?_,?_⟩
+  · ext <;> (unfold gi.add gi.grid gi.mul gi.nat gi.of_int;simp;linarith)
+  intro s hs t ht w q
+  have x : z.re=(gi.add (gi.grid s t) (gi.mul (gi.nat m) w)).re := by rw [q]
+  have y : z.im=(gi.add (gi.grid s t) (gi.mul (gi.nat m) w)).im := by rw [q]
+  unfold gi.add gi.grid gi.mul gi.nat gi.of_int at x y;simp at x y
+  obtain ⟨x1,x2⟩ := u s hs w.re (by linarith)
+  obtain ⟨y1,y2⟩ := v t ht w.im (by linarith)
+  exact ⟨x1,y1,by ext <;> (simp;linarith)⟩
+
++ gi.box.flat (m : ℕ) (pos : 0<m) : gi.flat (gi.box m) (gi.nat m) (m*m)
+  exact gi.tile.flat _ _ (gi.box.tile m pos)

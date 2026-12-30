@@ -1,4 +1,4 @@
-import simple_walsh_listing
+import simple.walsh_listing
 import frame_small_examples
 
 -> wmt.B (i j : ℕ) : ℝ := frs.right i j/2

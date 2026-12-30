@@ -1,0 +1,8 @@
+import modular.dual_flag_normalization
+
+#axioms cuwa.dual_matrix.columns
+#axioms cuwa.dual_matrix.identity
+#axioms cuwa.flag_cols.left
+#axioms cuwa.dual_matrix.restore
+#axioms cuwa.flag_cols.gram
+#axioms cuwa.dual_matrix.gram

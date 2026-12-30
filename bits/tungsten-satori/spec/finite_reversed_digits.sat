@@ -1,0 +1,5 @@
+import modular.finite_reversed_digits
+
+#axioms encode_vec.reverse.lt
+#axioms encode_vec.reverse.inj
+#axioms encode_vec.reverse.limit

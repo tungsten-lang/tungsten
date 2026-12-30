@@ -1,0 +1,7 @@
+import modular.classical_mellin_prime_series
+
+#axioms pcount.principal.coeff
+#axioms pcount.principal.dseries
+#axioms pcount.principal.integral
+#axioms pcount.logderiv
+#axioms pcount.principal.zeta

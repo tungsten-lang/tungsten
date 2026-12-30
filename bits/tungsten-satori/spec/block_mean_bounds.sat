@@ -1,0 +1,6 @@
+import modular.block_mean_bounds
+
+#axioms l2.block_size.entry
+#axioms l2.block_size.total
+#axioms l2.block_size.mean_tail
+#axioms l2.block_size.mean_limit

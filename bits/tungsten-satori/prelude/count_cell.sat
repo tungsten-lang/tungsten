@@ -1,7 +1,7 @@
 -- Count fibers over a root set. The right child excludes the
 -- shared midpoint, even if the root has even multiplicity.
-import finite_count_pair
-import finite_count_join
+import finite.count_pair
+import finite.count_join
 import algebraic_scan_mesh
 
 -> fc.cell (p : list ℝ) (P : ℝ → ℝ → Prop) (l h : ℝ) (left : Prop) (z : ℝ × ℝ) : Prop :=

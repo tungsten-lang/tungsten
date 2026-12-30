@@ -1,0 +1,57 @@
+-- The two cut obstructions are sufficient in every arity.
+-- At d = 0 the target diagonal is itself an endpoint wire.
+import dyadic.diagonal_increments
+import dyadic.book_frontier
+
++ db.all_tight (d : ℕ) (hd : 2 ≤ d) : db.book_tight d
+  apply (db.book_tight_iff d hd).mpr
+  intro H h; exact db.book_price d hd 1 H h
+
++ db.book_exact (d k b q t : ℕ) :
+    db.oldBelow d (db.diagonal_wire q t) (db.book d k b) ↔ q+t ≤ d*k+b ∧ (d = 0 ∨ q ≤ 2*k)
+  by_cases z : 2 ≤ d
+  · exact (db.book_universal d z).mp (db.all_tight d z) k b q t
+  · exact db.book_compare d k b q t (by left; omega)
+
++ db.book_max_wire (d k b q : ℕ) (a : q ≤ d*k+b) (u : d = 0 ∨ q ≤ 2*k) :
+    db.oldBelow d (db.diagonal_wire q (d*k+b-q)) (db.book d k b) ∧
+    ¬db.oldBelow d (db.diagonal_wire q (d*k+b-q+1)) (db.book d k b)
+  rw [db.book_exact,db.book_exact]
+  exact ⟨⟨by omega,u⟩,by intro h; have t := h.1; omega⟩
+
++ db.all_path_prices (d : ℕ) (hd : 0 < d) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    2*(s*log 2)+((d:ℝ)-2)*H db.wire ≤ dpath.total d H
+  by_cases z : 2 ≤ d
+  · exact db.book_price d z s H h
+  have e : d = 1 := by omega
+  rw [e] at h ⊢
+  have t : dpath.total 1 H = H (db.ac 1 0) + H (db.bc 1 0) := by simp [dpath.total,sum_below,dc4.path]
+  rw [t,cast_one.real]; linarith [db.old_perimeter s H h]
+
++ db.book_minimum (d : ℕ) (hd : 0 < d) (s w : ℝ) (hs : 0 < s) (lo : 0 ≤ w) (hi : w ≤ s*log 2) :
+    ∃ H, spectral.Point (db.Odata d s) H ∧ H db.wire = w ∧ dpath.total d H = 2*(s*log 2)+((d:ℝ)-2)*w ∧
+      ∀ F, spectral.Point (db.Odata d s) F → F db.wire = w → dpath.total d H ≤ dpath.total d F
+  obtain ⟨H,h,e,y⟩ := db.path_profile (d-1) s w hs lo hi
+  have t : d-1+1 = d := by omega
+  rw [t] at h y
+  have l : (((d-1):ℕ):ℝ)+1 = (d:ℝ) := by rw [←cast_succ.real,t]
+  have j : dpath.total d H = 2*(s*log 2)+((d:ℝ)-2)*w := by nlinarith
+  refine ⟨H,h,e,j,?_⟩; intro F f v; rw [j,←v]; exact db.all_path_prices d hd s F f
+
++ db.book_extension (d : ℕ) (hd : 0 < d) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    ∃ G, db.extension d s H G ∧ 2*(s*log 2-H db.wire) ≤ (d:ℝ)*db.excess H G
+  obtain ⟨i,hi,t⟩ := dj.best d (dc4.path d H) hd
+  have y := db.all_path_prices d hd s H h; unfold dpath.total at y
+  have w := dc4.major d (dc4.path d H) _ t
+  obtain ⟨G,g,z,x,b⟩ := db.anchor_pair d i hi s hs H h
+  refine ⟨G,g,?_⟩; unfold db.excess; rw [x,b]; unfold dc4.path at w y; nlinarith
+
++ db.book_certificate (d : ℕ) (hd : 0 < d) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (z : ℝ) (cap : db.relative d s H db.spokes db.ab z) :
+    2*(s*log 2-H db.wire) < (d:ℝ)*z
+  obtain ⟨G,g,v⟩ := db.book_extension d hd s hs H h
+  have e := (db.relative_iff d s hs H db.spokes db.ab z).mp cap G g
+  rw [←db.excess_eq d s H G g] at e
+  have p := (cast_lt.real 0 d).mpr hd; rw [cast_zero.real] at p
+  linarith [mul_lt_mul_of_pos_left.real _ _ _ e p]

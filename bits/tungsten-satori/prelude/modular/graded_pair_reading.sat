@@ -1,0 +1,39 @@
+-- Pairing with the moved frame kills its isotropic columns
+-- and reads exactly the conjugate rows on the fixed flag.
+import modular.graded_frame_values
+import modular.graded_frame_congruence
+import modular.graded_isotropic_pair
+import modular.cm_divided_pullback
+
++ cuwa.frame_head.moved (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H) (iso : cmat.is_unitary n H A)
+    (i j : ℕ) (hi : i<k+1) (hj : j<k) :
+    cmat.mul n (cuwa.frame_head n b H A) A i (b+j)=complex.zero
+  have row : ∀ t<n, cuwa.frame_head n b H A i t=cmat.mul n (cmat.adj A) H (b+i) t
+    intro t ht; unfold cuwa.frame_head; rw [cmat.adj_mul]
+    apply cmat.mul_congr_right; intro a ha; exact (herm a ha t ht).symm
+  have eq : cmat.mul n (cuwa.frame_head n b H A) A i (b+j)=H (b+i) (b+j)
+    rw [←iso (b+i) (by omega) (b+j) (by omega)]
+    unfold cmat.mul; apply csum.congr; intro t ht
+    have val := row t ht; unfold cmat.mul at val; rw [val]
+  obtain ⟨c,_,e⟩ := pair (b+i) (by omega) (by omega)
+  rw [eq,e (b+j) (by omega)]; unfold cmat.id; rw [if_neg (by omega),complex.mul_zero]
+
++ cuwa.frame_head.pair (n b k g : ℕ) (len : n=b+(2*k+1)) (H A Z : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H) (iso : cmat.is_unitary n H A)
+    (eq : cmat.eq_on (k+1) (cuwa.frame_product n b H A) Z)
+    (w : ℂ → ℝ) (i : ℕ) (hi : i<k+1) (j : ℕ) (hj : j<k+k) :
+    cmat.mul n (cmat.scalar_multiple (ccm_box.den g) (cuwa.frame_head n b H A)) (cuwa.isotropic_pair b k A) i j=
+      frame_ring.adjoin k frame_ring.zero (cuwa.product_rows g Z) w i j
+  rw [cmat.scalar_multiple_mul]
+  unfold frame_ring.adjoin
+  by_cases lt : j<k
+  · have e : cmat.mul n (cuwa.frame_head n b H A) (cuwa.isotropic_pair b k A) i j=cmat.mul n (cuwa.frame_head n b H A) A i (b+j)
+      unfold cmat.mul cuwa.isotropic_pair cmat.from_cols cuwa.flag_cols; simp only [if_pos lt]
+    rw [if_pos lt,e,cuwa.frame_head.moved n b k len H A herm pair iso i j hi lt,complex.mul_zero]; rfl
+  have e : cmat.mul n (cuwa.frame_head n b H A) (cuwa.isotropic_pair b k A) i j=
+      cmat.mul n (cuwa.frame_head n b H A) cmat.id i (b+(j-k))
+    unfold cmat.mul cuwa.isotropic_pair cmat.from_cols cuwa.flag_cols; simp only [if_neg lt]
+  rw [if_neg lt,e,cmat.mul_id_right n _ i (b+(j-k)) (by omega)]
+  unfold cuwa.product_rows cmat.scalar_multiple cmat.adj
+  rw [←eq (j-k) (by omega) i hi]; rfl

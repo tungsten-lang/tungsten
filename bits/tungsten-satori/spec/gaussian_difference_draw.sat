@@ -1,0 +1,6 @@
+import modular.gaussian_difference_draw
+
+#axioms gi.residue.difference
+#axioms gi.mod_event.difference
+#axioms gr.diff.rows
+#axioms gr.diff.cols

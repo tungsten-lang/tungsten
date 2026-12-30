@@ -1,0 +1,8 @@
+import modular.cone_local_reduction
+
+#axioms bp.red_ge
+#axioms bp.reverse.opposite
+#axioms bp.kernel.zero
+#axioms bp.reduction.congr
+#axioms bp.reduction.sum
+#axioms bp.reverse.of_bound

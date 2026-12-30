@@ -1,0 +1,3 @@
+import modular.affine_fixed_projection
+
+#axioms jz.stable

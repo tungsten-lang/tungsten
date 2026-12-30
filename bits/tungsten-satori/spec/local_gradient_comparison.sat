@@ -1,0 +1,4 @@
+import modular.local_gradient_comparison
+
+#axioms nz.translate
+#axioms nz.weaken

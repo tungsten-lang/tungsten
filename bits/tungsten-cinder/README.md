@@ -40,12 +40,19 @@ one checksummed snapshot per module shape in the compile store. The linker
 still determines reachability and lays out the current program. The cache
 does not change the release binary format.
 
-The shared key covers the compiler, target, CPU, tuning, options, globals,
-declarations, function signatures, definition order and alias bindings.
-Within one shape a changed body or call count invalidates the function and
-its transitive callers, including references through aliases. A different
-layout, a new constant in the string slab or an added definition can
-invalidate the whole snapshot. Workers rebuild a missing or damaged entry.
+The shared key covers the compiler, target, CPU, tuning, options, ordinary
+globals, declarations, function signatures, definition order and alias
+bindings. Within one shape a changed body or call count invalidates the
+function and its transitive callers, including references through aliases.
+Counts above eight are equivalent for the inliner.
+
+The snapshot tracks the string slab, private string numbers and constant
+array contents separately. A change invalidates their users and callers,
+including operations that can fold a string from a numeric slot. The
+linker resolves symbolic references to the current inline-cache table,
+so growing that table alone can preserve all functions. Changes to other
+global layouts or the set of definitions can still invalidate the whole
+snapshot. Workers rebuild a missing or damaged entry.
 
 Set `CINDER_PROFILE=1` to see how many functions were reused and built.
 `available` includes functions that reachability can discard. Set

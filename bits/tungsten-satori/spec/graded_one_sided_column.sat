@@ -1,0 +1,3 @@
+import modular.graded_one_sided_column
+
+#axioms cuwa.head_column.side

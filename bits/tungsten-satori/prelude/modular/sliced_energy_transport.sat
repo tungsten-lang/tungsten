@@ -1,0 +1,67 @@
+-- Only the positive part of a test must fit inside the window.
+import modular.packing_slice_comparison
+import modular.peak_quadrature_mass
+
++ packing.rescaled.slice_le (C A D : α → Prop) (E : ℕ → α → α → Prop) (S : ℕ → AmpRule α)
+    (pack : packing.rescaled C A D E S) (t : ℕ) (sym : ∀ x y, C x → C y → E t x y → E t y x)
+    (f g : α → ℝ) (nn : ∀ y, C y → 0≤g y) (T : α → α)
+    (ref : ∀ x y, C x → C y → E t (T x) (T y) → E t x y)
+    (ins : ∀ x, C x → D x → 0<f x → C (T x) ∧ D (T x))
+    (near : ∀ x y, C x → D x → C y → D y → 0<f x → E t (T x) y → f x≤g y) :
+    (S t).mean f≤(S t).mean g
+  obtain ⟨R,c,p,w,e⟩ := pack
+  obtain ⟨m,n,F,G,h,d⟩ := w t
+  rw [e,AmpRule.rescale.mean,AmpRule.rescale.mean,d,packing.scaled.mean,packing.scaled.mean]
+  have a := (cast_le.real 1 m).mpr h.reference;rw [cast_one.real] at a
+  apply mul_le_mul_of_nonneg_left.real _ _ _ _ (by linarith)
+  apply mul_le_mul_of_nonneg_left.real _ _ _ _ (by linarith [one_div_pos.real (m:ℝ) (by linarith)])
+  apply packing.top.partial (fun x => C x ∧ D x) (E t) n G (fun x y u v => sym x y u.1 v.1) h.points h.top T (fun x y u v => ref x y u.1 v.1) f g
+  · intro y v;exact nn y v.1
+  · intro x u;exact ins x u.1 u.2
+  intro x y u v;exact near x y u.1 u.2 v.1 v.2
+
++ packing.bounded_test.energy_uniform (C : α → Prop) (E : ℕ → α → α → Prop)
+    (m : ℕ) (W : α → ℕ → ℂ) (h : ∀ j<m, packing.bounded_test C E (fun x => W x j)) :
+    packing.continuous C E (fun x => l2.energy m (W x))
+  have b : ∀ j<m, packing.bounded_test C E (fun x => complex.mul (W x j) (complex.conj (W x j)))
+    intro j hj; have v := h j hj
+    exact packing.bounded_test.mul C E _ _ v (packing.bounded_test.conj C E _ v)
+  have t := packing.bounded_test.csum C E m (fun j x => complex.mul (W x j) (complex.conj (W x j))) b
+  intro δ p;obtain ⟨r,q⟩ := t.1 δ p;refine ⟨r,?_⟩;intro i hi x y u v a
+  have z := q i hi x y u v a
+  simp only [complex.mul_conj,csum.of_real_eq] at z
+  have e : ∀ x y : ℝ, complex.sub (complex.of_real x) (complex.of_real y)=complex.of_real (x-y)
+    intro x y;apply complex.ext <;> simp <;> ring
+  rw [e,complex.abs_of_real] at z
+  have b0 := le_abs_self.real (l2.energy m (W x)-l2.energy m (W y))
+  unfold l2.energy at b0 ⊢;linarith
++ packing.rescaled.energy_le (C A D : α → Prop) (E : ℕ → α → α → Prop) (S : ℕ → AmpRule α)
+    (pack : packing.rescaled C A D E S) (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (M : ℝ) (p : 0<M) (mass : ∀ t, (S t).mass D≤M)
+    (f g : α → ℝ) (nn : ∀ y, C y → 0≤g y) (c : packing.continuous (fun x => C x ∧ D x) E g)
+    (T : α → α) (ref : ∀ t x y, C x → C y → E t (T x) (T y) → E t x y)
+    (ins : ∀ x, C x → D x → 1/M<f x → C (T x) ∧ D (T x) ∧ f x≤g (T x)) :
+    ∃ r, ∀ t, r≤t → (S t).mean f≤(S t).mean g+1
+  obtain ⟨r,q⟩ := c (1/M) (one_div_pos.real M p)
+  refine ⟨r,?_⟩;intro t ht
+  have h : (S t).mean (fun x => f x-1/M)≤(S t).mean g
+    apply packing.rescaled.slice_le C A D E S pack t (sym t) _ g nn T (ref t)
+    · intro x u a b;have v := ins x u a (by linarith);exact ⟨v.1,v.2.1⟩
+    intro x y u a v b w e
+    obtain ⟨i,j,k⟩ := ins x u a (by linarith)
+    linarith [q t ht _ y ⟨i,j⟩ ⟨v,b⟩ e]
+  have e : (S t).mean (fun x => f x-1/M)=(S t).mean f-1/M*(S t).mass D
+    unfold AmpRule.mean AmpRule.mass;rw [←sum_const_mul.real,←sum_sub.real]
+    apply sum_below.congr;intro i hi;rw [if_pos ((packing.rescaled.positive C A D E S pack t).2 i hi).1.2];ring
+  have z := mul_le_mul_of_nonneg_left.real _ _ _ (mass t) (le_of_lt.real _ _ (one_div_pos.real M p))
+  rw [mul_div_cancel.real 1 _ (by linarith)] at z;linarith
++ packing.energy_cut (M p R w E : ℝ) (mp : 0<M) (pp : 0<p) (nn : 0≤E)
+    (price : M*(R*R)≤p*p) (le : w≤1) (live : 1/M<w*E) (tail : sqrt E*p≤R) : False
+  have s := sqrt_spec E nn
+  have z := mul_self_le_mul_self.real _ _ (mul_nonneg.real _ _ s.1 (le_of_lt.real _ _ pp)) tail
+  have y : E*(p*p)≤R*R := by rw [←s.2];linarith
+  have u := mul_le_mul_of_nonneg_left.real _ _ M y (le_of_lt.real _ _ mp)
+  have v := (div_lt_iff.real _ _ M mp).mp live
+  have a := mul_le_mul_of_nonneg_right.real _ _ M (mul_le_mul_of_nonneg_right.real _ _ E le nn) (le_of_lt.real _ _ mp)
+  have b := mul_lt_mul_of_pos_right.real 1 (E*M) (p*p) (by linarith) (mul_pos.real _ _ pp pp)
+  linarith

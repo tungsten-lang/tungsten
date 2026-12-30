@@ -1,0 +1,72 @@
+-- Contract any number of symmetric matrices, keeping the matrix
+-- index as a coordinate. The pairing with a fixed weight is bilinear.
+import finite.common_signs
+import finite.moment_rank
+
+-> fbt.rows (k : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (x : ℕ → ℝ) (i : ℕ) : ℕ → ℝ :=
+  fp.apply k (M i) x
+
+-> fbt.B (k : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (x y : ℕ → ℝ) : ℕ → ℝ :=
+  fbi.map k (fbt.rows k M x) y
+
+-> fbt.vec (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (w x : ℕ → ℝ) : ℕ → ℝ :=
+  finite_l2.transform d (fbt.rows k M x) w
+
++ fbt.entry (k : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (i j t : ℕ) (hi : i < k) (hj : j < k) :
+    fbt.B k M (fp.unit i) (fp.unit j) t = M t j i
+  rw [fbt.B,fbi.map,fp.read k j _ hj,fbt.rows,fp.apply,fp.read k i _ hi]
+
++ fbt.swap (k : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (x y : ℕ → ℝ) (t : ℕ) (s : smq.sym (M t)) :
+    fbt.B k M x y t = fbt.B k M y x t
+  unfold fbt.B; unfold fbi.map; unfold fbt.rows
+  rw [finite_l2.dot_comm,finite_l2.dot_comm k (fp.apply k (M t) y)]; unfold finite_l2.dot; unfold fp.apply; unfold finite_l2.dot
+  apply sum_below.exchange.real; intro i hi j hj; rw [s i j]; ring
+
++ fbt.pair (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (w x y : ℕ → ℝ) :
+    finite_l2.dot d w (fbt.B k M x y) = finite_l2.dot k y (fbt.vec k d M w x)
+  rw [fbt.vec,fbi.adjoint,fbt.B]
+
++ fbt.flip (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ i < d, smq.sym (M i)) (w x y : ℕ → ℝ) :
+    finite_l2.dot d w (fbt.B k M x y) = finite_l2.dot d w (fbt.B k M y x)
+  unfold finite_l2.dot; apply sum_below.congr; intro i hi; rw [fbt.swap k M x y i (s i hi)]
+
++ fbt.extend (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (w u x y : ℕ → ℝ)
+    (h : ∀ i < k, finite_l2.dot d w (fbt.B k M x (fp.unit i)) =
+      finite_l2.dot d u (fbt.B k M y (fp.unit i))) (z : ℕ → ℝ) :
+    finite_l2.dot d w (fbt.B k M x z) = finite_l2.dot d u (fbt.B k M y z)
+  rw [fbt.pair,fbt.pair]; unfold finite_l2.dot; apply sum_below.congr; intro i hi
+  have r := h i hi
+  rw [fbt.pair,fbt.pair,finite_l2.dot_comm,finite_l2.dot_comm k (fp.unit i),fp.read k i _ hi,fp.read k i _ hi] at r
+  rw [r]
+
++ fbt.extend_first (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ i < d, smq.sym (M i)) (w u x y : ℕ → ℝ)
+    (h : ∀ i < k, finite_l2.dot d w (fbt.B k M (fp.unit i) x) =
+      finite_l2.dot d u (fbt.B k M (fp.unit i) y)) (z : ℕ → ℝ) :
+    finite_l2.dot d w (fbt.B k M z x) = finite_l2.dot d u (fbt.B k M z y)
+  rw [fbt.flip k d M s w,fbt.flip k d M s u]
+  apply fbt.extend k d M w u x y z
+  intro i hi; rw [fbt.flip k d M s w,fbt.flip k d M s u]; exact h i hi
+
+-> fbt.cross (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) : Prop :=
+  ∀ i < k, ∀ j < k, ∀ l < k, ∀ m < k, smq.product d M i j l m = smq.product d M i l j m
+
++ fbt.axes (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ i < d, smq.sym (M i)) (h : fbt.cross k d M)
+    (i j l m : ℕ) (hi : i < k) (hj : j < k) (hl : l < k) (hm : m < k) :
+    finite_l2.dot d (fbt.B k M (fp.unit i) (fp.unit j)) (fbt.B k M (fp.unit l) (fp.unit m)) =
+    finite_l2.dot d (fbt.B k M (fp.unit l) (fp.unit j)) (fbt.B k M (fp.unit i) (fp.unit m))
+  have e : ∀ a < k, ∀ b < k, finite_l2.dot d (fbt.B k M (fp.unit a) (fp.unit j)) (fbt.B k M (fp.unit b) (fp.unit m)) = smq.product d M j a b m
+    intro a ha b hb; unfold finite_l2.dot; unfold smq.product; apply sum_below.congr; intro t ht
+    rw [fbt.entry k M a j t ha hj,fbt.entry k M b m t hb hm,s t ht m b]
+  rw [e i hi l hl,e l hl i hi,h j hj i hi l hl]
+
++ fbt.exchange (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ i < d, smq.sym (M i)) (h : fbt.cross k d M)
+    (x y z v : ℕ → ℝ) :
+    finite_l2.dot d (fbt.B k M x y) (fbt.B k M z v) = finite_l2.dot d (fbt.B k M z y) (fbt.B k M x v)
+  apply fbt.extend k d M _ _ z x v; intro m hm
+  rw [finite_l2.dot_comm,finite_l2.dot_comm d (fbt.B k M z y)]
+  apply fbt.extend k d M _ _ x z y; intro j hj
+  rw [finite_l2.dot_comm d (fbt.B k M z (fp.unit m))]
+  apply fbt.extend_first k d M s _ _ (fp.unit m) (fp.unit j) z; intro l hl
+  rw [finite_l2.dot_comm d (fbt.B k M x (fp.unit j)),finite_l2.dot_comm d (fbt.B k M x (fp.unit m))]
+  apply fbt.extend_first k d M s _ _ (fp.unit j) (fp.unit m) x; intro i hi
+  rw [finite_l2.dot_comm]; exact fbt.axes k d M s h i j l m hi hj hl hm

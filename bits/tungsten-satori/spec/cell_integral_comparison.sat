@@ -1,0 +1,5 @@
+import modular.cell_integral_comparison
+
+#axioms amp.pair.integral
+#axioms ltest.scaled_difference
+#axioms ltest.scaled_agree

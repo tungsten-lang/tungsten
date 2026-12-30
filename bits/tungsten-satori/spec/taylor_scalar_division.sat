@@ -1,0 +1,6 @@
+import modular.taylor_scalar_division
+
+#axioms wz.times
+#axioms wz.residue
+#axioms wz.inverse
+#axioms wz.divide

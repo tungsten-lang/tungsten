@@ -1,0 +1,3 @@
+import modular.period_shift_bijection
+
+#axioms amp.period.shift

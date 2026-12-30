@@ -1,0 +1,37 @@
+-- A complete univariate polynomial test for all expressions built
+-- from the old binary wire and unit by sums and tensor products.
+-- The q variable records a valuation, before taking logarithms.
+import dyadic.wire_interval
+import dyadic.duality
+import strassen_expressions
+
+-> db.wire_expr (p : sc.Expr) : db.Old := sc.realize db.old (fun _ => db.wire) p
+-> db.poly (p : sc.Expr) (q : ℝ) : ℝ := sc.eval (fun _ => q) p
+
++ db.wire_eval (d : ℕ) (V : db.Old → ℝ) (v : sc.Val db.old (db.oldBelow d) V) (p : sc.Expr) :
+    V (db.wire_expr p) = db.poly p (V db.wire)
+  exact sc.evaluate_expr db.old _ V v (fun _ => db.wire) (fun _ => V db.wire) (by intro i; rfl) p
+
++ db.polynomial_order (d : ℕ) (a b : sc.Expr) :
+    db.oldBelow d (db.wire_expr a) (db.wire_expr b) ↔
+      ∀ q : ℝ, 1 ≤ q → q ≤ 2 → (d = 0 → q = 2) → db.poly a q ≤ db.poly b q
+  unfold db.wire_expr; unfold db.poly
+  rw [sc.single_order db.old _ (db.order_old d) (db.bounded_old d) (db.closed_old d)]
+  constructor
+  · intro t q lo hi f; exact t q ((db.wire_values_iff d q).mpr ⟨lo,hi,f⟩)
+  · intro t q p; obtain ⟨lo,hi,f⟩ := (db.wire_values_iff d q).mp p; exact t q lo hi f
+
++ db.polynomial_interval (d : ℕ) (pd : 0 < d) (a b : sc.Expr) :
+    db.oldBelow d (db.wire_expr a) (db.wire_expr b) ↔
+      ∀ q : ℝ, 1 ≤ q → q ≤ 2 → db.poly a q ≤ db.poly b q
+  rw [db.polynomial_order]
+  constructor
+  · intro p q lo hi; exact p q lo hi (by intro e; omega)
+  · intro p q lo hi f; exact p q lo hi
+
++ db.polynomial_at_two (a b : sc.Expr) :
+    db.oldBelow 0 (db.wire_expr a) (db.wire_expr b) ↔ db.poly a 2 ≤ db.poly b 2
+  rw [db.polynomial_order]
+  constructor
+  · intro p; exact p 2 (by decide) (by decide) (by intro h; rfl)
+  · intro p q lo hi f; rw [f rfl]; exact p

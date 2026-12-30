@@ -1,4 +1,4 @@
-import simple_pairing_normal
+import simple.pairing_normal
 
 + nqt.twenty_three : fqm.near 23 268
   exact (fhn.classify 23 268 8 (by decide) (by decide) (by decide) (by decide)).mpr (by right; rfl)

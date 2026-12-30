@@ -1,0 +1,6 @@
+import modular.integer_shear_partitions
+
+#axioms ix.shear
+#axioms ix.rectangle
+#axioms ix.pair.sum
+#axioms ix.pair.apart

@@ -1,0 +1,26 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The two translation tests used on the one-digit polynomial.
+-- 0 is infinity. At a finite mark the scaled Taylor limit can
+-- also pay for a condition, with loss measured in the limit cone.
+import modular.parabolic_score_envelope
+
+-> hn.ray (D : GaussianDigits α) (Z : IntegerDigits α) (H : ResidueCone γ) (J : α → γ)
+    (T : GaussInt → γ) (W : FiniteDraw GaussInt) (p q n : ℕ) (a M η : ℝ) (k : ℕ) (y : α) (v : ℝ) : Prop :=
+  (pl.listed p q k ∧ ∃ u : ℝ, 0≤u ∧ u≤(p:ℝ)*a ∧ y=D.scale u (rd.raw Z (pl.line W k)) ∧
+    v=u*rd.mass n+pl.gain (p:ℝ) a u-u*η) ∨
+  ∃ j, k=j+1 ∧ v=a*(M^2-η)-M*H.dist (H.scale a (T (gi.nat j))) (J y)
+
+-> hn.extend (D : GaussianDigits α) (M : ℝ) (P : ℕ → α → ℝ → Prop) (k : ℕ) (x : α) (b : ℝ) : Prop :=
+  ∃ y v, P k y v ∧ b≤v-M*D.space.dist x y
+
++ hn.exists (D : GaussianDigits α) (Z : IntegerDigits α) (H : ResidueCone γ) (J : α → γ)
+    (T : GaussInt → γ) (W : FiniteDraw GaussInt) (p q n : ℕ) (a M η : ℝ) (pa : 0<a) :
+    ∀ k x, ∃ b, hn.extend D M (hn.ray D Z H J T W p q n a M η) k x b
+  intro k x
+  have h : ∃ y v, hn.ray D Z H J T W p q n a M η k y v
+    by_cases z : k=0
+    · refine ⟨D.scale 0 (rd.raw Z (pl.line W k)),0*rd.mass n+pl.gain (p:ℝ) a 0-0*η,?_⟩;left
+      exact ⟨by left;exact z,0,by linarith,by nlinarith [cast_nonneg.real p],rfl,rfl⟩
+    refine ⟨x,a*(M^2-η)-M*H.dist (H.scale a (T (gi.nat (k-1)))) (J x),?_⟩;right;exact ⟨k-1,by omega,rfl⟩
+  obtain ⟨y,v,w⟩ := h
+  exact ⟨v-M*D.space.dist x y,y,v,w,by linarith⟩

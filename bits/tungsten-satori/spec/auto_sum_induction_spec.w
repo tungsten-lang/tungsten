@@ -8,9 +8,9 @@ s.k.audit = true
 s.run_import("core")
 root = "bits/tungsten-satori/"
 s.run_source(proof_declarations(root + "prelude/list.sat", ["sum_below"]))
-s.run_source(proof_declarations(root + "prelude/finite_sum.sat", ["sum_below_zero", "sum_below_succ"]))
+s.run_source(proof_declarations(root + "prelude/finite/sum.sat", ["sum_below_zero", "sum_below_succ"]))
 base = root + "spec/auto_sum_induction"
-s.run_source(File.read(base + ".sat").replace("import finite_sum\n", ""))
+s.run_source(File.read(base + ".sat").replace("import finite.sum\n", ""))
 if s.failures != 0
   raise "failed to reconstruct induction or guarded bounds"
 ["sum_closed", "shifted_closed", "from_everywhere", "preserve_cutoff"].each -> (name)

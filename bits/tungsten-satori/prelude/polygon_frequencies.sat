@@ -1,7 +1,7 @@
 -- Check a placement table by natural counts. Periodic extension
 -- makes the convention for out-of-range expression indices explicit.
 import balanced_rotations
-import finite_sum_linear
+import finite.sum_linear
 
 -> dpg.count (m : ℕ) (a : ℕ → ℕ) (j : ℕ) : ℕ :=
   ∑ i < m, if j = a i then 1 else 0

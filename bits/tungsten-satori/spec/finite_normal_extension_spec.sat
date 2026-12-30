@@ -1,4 +1,4 @@
-import finite_normal_extension
+import finite.normal_extension
 
 -> nqt.zero (x : ℝ) : ℕ → ℝ := fun i => 0
 

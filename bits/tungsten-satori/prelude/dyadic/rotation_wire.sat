@@ -1,0 +1,53 @@
+-- The former matrix endpoints are now a and p. At p the active
+-- digit i is encoded as the pair (i,0). No wire reaches b.
+import dyadic.rotation_morphism
+import dyadic.edge_form
+
+-> rd.pack (d s i : ℕ) : ℕ := if s = d+2 then db.pair i 0 else i
+-> rd.unpack (d s i : ℕ) : ℕ := if s = d+2 then db.fst i else i
+
++ rd.link (d i : ℕ) :
+    da.Rel (rd.pack d) (rd.unpack d) (rd.edge (d+1) i) (db.limit (d+3) (da.wires d i 0))
+  intro s; unfold rd.edge; unfold rd.pack; unfold rd.unpack; unfold db.limit; unfold da.wires
+  have a : d+1+1 = d+2 := by omega
+  rw [a]
+  by_cases e : s = d+2
+  · have h : s < d+3 := by omega
+    have b : s ≠ d := by omega
+    have c : s ≠ d+1 := by omega
+    simp only [if_pos e,if_pos h,if_neg b,if_neg c,(db.pair_spec _ _).1]
+  · simp only [if_neg e]
+    by_cases h : s < d+3
+    · rw [if_pos h]; by_cases t : s = d
+      · simp only [if_pos t,if_neg (by omega)]
+      · rw [if_neg t]; exact ⟨rfl,rfl⟩
+    · rw [if_neg h,if_neg (by omega)]; exact ⟨rfl,rfl⟩
+
++ rd.open_wire (d u : ℕ) :
+    da.Iso (dm.table (d+1) ((db.identity (2^u)).get (d+1))) (dm.cut (d+3) (da.wire d 1 u 0))
+  refine ⟨rd.pack d,rd.unpack d,?_⟩; intro A B h
+  rw [rd.diagonal]
+  have g : ∀ i, da.gate 1 i 0 = 1 := by intro i; simp [da.gate,db.bit]
+  simp [dm.cut,da.map,da.wire,pow_zero.nat,dr.one_sum,g]
+  apply sum_below.congr; intro i hi; exact h _ _ (rd.link d i)
+
++ rd.pure (d u v : ℕ) :
+    da.Iso (rd.form d (db.New.mk [db.Cell.mk [] [] u v])) (da.wire d 1 u v)
+  have a : da.matrix d (db.Cell.mk [] [] u v) = (db.identity 1).get d := by exact da.lift_one d
+  have b : da.Iso (da.cell d 1 (db.Cell.mk [] [] u v)) (da.wire d 1 u v)
+    unfold da.cell; rw [a]
+    exact da.trans _ _ _ (da.congr _ _ _ _ (da.table_one d d) (da.refl (da.wire d 1 u v))) (da.neutral (da.wire d 1 u v))
+  exact da.trans _ _ _ (rd.single d (db.Cell.mk [] [] u v)) b
+
++ rd.wire (d u : ℕ) :
+    rd.match d (seg.power db.old db.wire u) (seg.power db.new db.ap u)
+  have a := da.trans _ _ _ (rd.powers (d+1) u) (rd.open_wire d u)
+  have b := dm.iso (d+3) _ _ (rd.pure d u 0)
+  rw [db.ap_power]
+  exact da.trans _ _ _ a (da.symm _ _ b)
+
++ db.rotate_wire (d : ℕ) : sc.same (db.newBelow d) (db.rotate db.wire) db.ap
+  have a : seg.power db.old db.wire 1 = db.wire := by rfl
+  have b : seg.power db.new db.ap 1 = db.ap := by rfl
+  have t := rd.wire d 1; rw [a,b] at t
+  exact rd.same d db.wire db.ap t

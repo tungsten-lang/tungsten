@@ -1,0 +1,29 @@
+-- A correction at a specified grade belongs to the integral
+-- group and acts by the prescribed Cayley transform at every place.
+import modular.graded_archimedean_action
+
++ cuwa.slice.integral (p N M n c t : ℕ) (d : ℕ → ℕ) (H L A : Mat n n)
+    (ok : ctp.field_ok p N) (dual : cuwa.duality n c d H L)
+    (l : cmat.entries_in (cm_field p N) n L) (fix : ∀ s<euler_totient N, cmat.eq_on n (ckgp.emb_fam p N L s) L)
+    (clear : fher.cleared n M (fun _ => L)) (a : cmat.entries_in (cuwa.multiple (cm_field p N) M) n A) :
+    ∃ R, cuwa.integral_group (cm_field p N) n d H R ∧
+      ∀ s<euler_totient N, let B := cuwa.slice t d (ckgp.emb_fam p N A s) in
+        cmat.eq_on n (ckgp.emb_fam p N R s) (cuwa.point n c d L B B)
+  have f := cm_field.subfield p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have star := cm_field.conj_closed p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have mem : cmat.entries_in (cuwa.multiple (cm_field p N) M) n (cuwa.slice t d A)
+    intro i hi j hj;unfold cuwa.slice
+    by_cases h : d i+d j=t
+    · rw [if_pos h]; exact a i hi j hj
+    rw [if_neg h]; exact cuwa.multiple.zero _ M f
+  have r := cuwa.integral_group.point _ n c M d H L (cuwa.slice t d A) f star dual l clear mem
+  refine ⟨cuwa.point n c d L (cuwa.slice t d A) (cuwa.slice t d A),r,?_⟩
+  intro s hs
+  have eq : cmat.eq_on n (ckgp.emb_fam p N (cuwa.slice t d A) s) (cuwa.slice t d (ckgp.emb_fam p N A s))
+    intro i hi j hj; unfold ckgp.emb_fam cuwa.slice
+    by_cases h : d i+d j=t
+    · simp only [if_pos h]
+    simp only [if_neg h];exact csv.emb_zero p N s ok hs
+  have y : cmat.entries_in (cm_field p N) n (cuwa.slice t d A)
+    intro i hi j hj;exact cuwa.multiple.mem _ M _ f (mem i hi j hj)
+  exact ckgp.emb_fam.point p N n c s d L _ _ ok hs l dual.back (fix s hs) y eq

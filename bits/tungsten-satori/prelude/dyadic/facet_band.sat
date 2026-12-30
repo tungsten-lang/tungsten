@@ -1,0 +1,54 @@
+-- For positive arity, split the square into two closed triangles.
+-- Test both in the same (x >= y) chart by swapping the arguments.
+import dyadic.facet_solver
+
+-> trf.flip : sc.Expr → sc.Expr
+  | sc_one => sc_one
+  | sc_arg i => trf.args (sc_arg 1) (sc_arg 0) (sc_arg 2) i
+  | sc_sum a b => sc_sum (trf.flip a) (trf.flip b)
+  | sc_product a b => sc_product (trf.flip a) (trf.flip b)
+
++ trf.flipped (a : sc.Expr) (x y z : ℝ) : trf.at (trf.flip a) x y z = trf.at a y x z
+  unfold trf.at
+  induction a with i a b u v a b u v
+  · rfl
+  · by_cases m : i = 0 <;> by_cases n : i = 1 <;> simp [trf.flip,trf.args,sc.eval,m,n]
+  · simp only [trf.flip,sc.eval,u,v]
+  · simp only [trf.flip,sc.eval,u,v]
+
+-> trf.wedge : rb.Band := rb.Band.mk 1 2 [1] [0,1] [1]
+
++ trf.domain : rb.admissible trf.wedge
+  refine ⟨by decide,?_⟩; intro x lo hi
+  change 1 ≤ x at lo
+  change 0 < ic.eval x [1] ∧ ic.eval x [1] ≤ ic.eval x [0,1]
+  simp only [ic.eval]; constructor <;> linarith
+
++ trf.inside (d : ℕ) (h : d ≠ 0) (x y : ℝ) :
+    rb.inside trf.wedge x y ↔ db.rate_region d x y ∧ y ≤ x
+  change 1 ≤ x ∧ x ≤ 2 ∧ ic.eval x [1] ≤ y*ic.eval x [1] ∧ y*ic.eval x [1] ≤ ic.eval x [0,1] ↔ db.rate_region d x y ∧ y ≤ x
+  simp only [ic.eval]
+  constructor
+  · intro p; obtain ⟨a,b,c,e⟩ := p
+    exact ⟨⟨⟨a,b⟩,⟨by linarith,by linarith⟩,by intro f; contradiction⟩,by linarith⟩
+  · intro p; obtain ⟨u,e⟩ := p
+    exact ⟨u.1.1,u.1.2,by linarith [u.2.1.1],by linarith⟩
+
+-> trf.rel (strict : Prop) (a b : ℝ) : Prop := if strict then a < b else a ≤ b
+-> trf.check_band (strict : Prop) (w : rb.Band) (a b : sc.Expr) : Prop :=
+  if strict then bp.strict w.l w.h (rb.pull w (bq.gap a b))
+  else bp.test w.l w.h (rb.pull w (bq.gap a b))
+
++ trf.check_iff (strict : Prop) (w : rb.Band) (ok : rb.admissible w) (a b : sc.Expr) :
+    trf.check_band strict w a b ↔ ∀ x y, rb.inside w x y → trf.rel strict (bi.at a x y) (bi.at b x y)
+  unfold trf.check_band; unfold trf.rel
+  by_cases h : strict
+  · rw [if_pos h,bp.strict_iff,rb.pull_strict w _ ok]
+    simp only [if_pos h,bq.gap_eval]
+    constructor <;> intro p x y k <;> linarith [p x y k]
+  · rw [if_neg h,bp.test_iff,rb.pull_iff w _ ok]
+    simp only [if_neg h]
+    constructor
+    · intro p x y k; have u := p x y k.1 k.2.1 k.2.2.1 k.2.2.2
+      rw [bq.gap_eval] at u; linarith
+    · intro p x y i j m n; rw [bq.gap_eval]; linarith [p x y ⟨i,j,m,n⟩]

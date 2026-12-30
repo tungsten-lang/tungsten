@@ -1,0 +1,57 @@
+-- Pair the initial flag with a second one and normalize the cross pairing to the identity.
+import modular.negative_frame_comparison
+import modular.graded_isotropic_pair
+import modular.flag_signature
+import algebra.frame_transport
+
+-> cuwa.dual_frame (n b h : ℕ) (H A : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul h (cuwa.flag_cols b A) (cmat.inv h (cuwa.frame_product n b H A))
+
+-> cuwa.transverse_frame (n b h : ℕ) (H A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  complex.sub (cuwa.dual_frame n b h H A i j) (cuwa.flag_cols b cmat.id i j)
+
++ cuwa.flag_cols.apply (n b h : ℕ) (room : b+h≤n) (A : ℕ → ℕ → ℂ) (a : ℕ → ℂ) :
+    cmat.apply h (cuwa.flag_cols b A) a=cmat.apply n A (cuwa.flag_embedding b h a)
+  funext i;rw [cuwa.flag_embedding.apply n b h room];unfold cmat.apply cuwa.flag_cols;trivial
+
++ cuwa.flag_cols.nonpositive (n b k h : ℕ) (len : n=b+(2*k+1)) (size : k+1=h)
+    (H A : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (iso : cmat.is_unitary n H A)
+    (a : ℕ → ℂ) :
+    complex.re (cmat.pairing n H (cmat.apply h (cuwa.flag_cols b A) a) (cmat.apply h (cuwa.flag_cols b A) a))≤0
+  rw [cuwa.flag_cols.apply n b h (by omega) A a,unitary.preserves_pairing n H A _ _ iso]
+  apply cuwa.flag_signature.nonpositive n b k len H sig
+  intro i hi out;unfold cuwa.flag_embedding;rw [←size,if_neg out]
+
++ cuwa.dual_frame.pair (n b h : ℕ) (room : b+h≤n) (H A : ℕ → ℕ → ℂ)
+    (nz : cmat.det h (cuwa.frame_product n b H A)≠complex.zero) (v w : ℕ → ℂ) :
+    cmat.pairing n H (cmat.apply h (cuwa.flag_cols b cmat.id) v) (cmat.apply h (cuwa.dual_frame n b h H A) w)=cdot h v w
+  unfold cmat.pairing
+  rw [cdot.apply_adj]
+  apply cdot.congr_right;intro i hi
+  have e : ∀ y, cmat.apply n (cmat.adj (cuwa.flag_cols b cmat.id)) y i=y (b+i)
+    intro y
+    have d : cmat.apply n cmat.id y (b+i)=y (b+i) := cmat.mul_id_left n (fun l _ => y l) (b+i) 0 (by omega)
+    rw [←d];unfold cmat.apply;apply csum.congr;intro j hj
+    have c : cmat.adj (cuwa.flag_cols b cmat.id) i j=cmat.id (b+i) j := cmat.adj_id (b+i) j
+    rw [c]
+  rw [e,←cmat.apply_mul_rect]
+  have row : ∀ j<h, cmat.mul n H (cuwa.dual_frame n b h H A) (b+i) j=cmat.id i j
+    intro j hj;unfold cuwa.dual_frame
+    have u := cmat.mul_inv_eq_id h (cuwa.frame_product n b H A) nz i hi j hj
+    rw [←cmat.mul_rect_assoc];exact u
+  have id : cmat.apply h cmat.id w i=w i := cmat.mul_id_left h (fun l _ => w l) i 0 hi
+  rw [←id];unfold cmat.apply;apply csum.congr;intro j hj;rw [row j hj]
+
++ cuwa.transverse_frame.negative (n b k h : ℕ) (len : n=b+(2*k+1)) (size : k+1=h)
+    (H A : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) (sig : cuwa.flag_signature n b k H)
+    (iso : cmat.is_unitary n H A) (nz : cmat.det h (cuwa.frame_product n b H A)≠complex.zero) :
+    cmat.negative_frame n h H (cuwa.transverse_frame n b h H A)
+  intro v
+  have u : cmat.apply h (cuwa.transverse_frame n b h H A) v=(fun i => complex.sub (cmat.apply h (cuwa.dual_frame n b h H A) v i) (cmat.apply h (cuwa.flag_cols b cmat.id) v i))
+    funext i;unfold cmat.apply cuwa.transverse_frame;rw [←csum.sub];apply csum.congr;intro j hj;ring
+  have e : cmat.apply h (cuwa.dual_frame n b h H A) v=cmat.apply h (cuwa.flag_cols b A) (cmat.apply h (cmat.inv h (cuwa.frame_product n b H A)) v)
+    funext i;unfold cuwa.dual_frame;rw [cmat.apply_mul_rect]
+  have first := cuwa.flag_cols.nonpositive n b k h len size H A sig iso (cmat.apply h (cmat.inv h (cuwa.frame_product n b H A)) v)
+  have second := cuwa.flag_cols.nonpositive n b k h len size H cmat.id sig (unitary.id_mem n H) v
+  rw [u,cmat.pairing.difference n H herm,cuwa.dual_frame.pair n b h (by omega) H A nz v v,e]
+  linarith

@@ -1,4 +1,4 @@
-import dyadic_cubic_solver
+import dyadic.cubic_solver
 
 -> cube.t : sc.Expr := sc_product (sc_arg 0) (sc_arg 1)
 -> cube.t2 : sc.Expr := sc_product cube.t cube.t

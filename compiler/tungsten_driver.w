@@ -62,6 +62,8 @@ if args.size() == 0
   << "  --tags           Print the dispatch report and exit"
   << "  -e CODE          Evaluate a string of code"
   << "  --interpret      Use the legacy tree-walker for run / -e"
+  << "  --affected       Run affected exit/raise guards (otherwise run all)"
+  << "  --session        Keep a native release runner for check/run requests"
   << "  -v, --verbose    Verbose output / print version"
   << "  --help           Show this help"
   exit 0
@@ -85,6 +87,8 @@ wit_mode       = false
 jit_mode       = false
 hot_mode       = false
 interpret_mode = false
+affected_mode  = false
+session_mode   = false
 eval_source_alias = nil
 no_lto         = false
 explicit_lto   = false
@@ -185,6 +189,8 @@ while i < args.size()
     << "  --lex            Print tokens and exit"
     << "  -e CODE          Evaluate a string of code"
     << "  --interpret      Use the legacy tree-walker for run / -e"
+    << "  --affected       Run affected exit/raise guards (otherwise run all)"
+    << "  --session        Keep a native release runner for check/run requests"
     << "  -v, --verbose    Verbose output / print version"
     << "  --help           Show this help"
     exit 0
@@ -375,6 +381,10 @@ while i < args.size()
   elsif arg == "--hot"
     wit_mode = true
     hot_mode = true
+  elsif arg == "--session"
+    session_mode = true
+  elsif arg == "--affected"
+    affected_mode = true
   elsif arg == "--interpret"
     interpret_mode = true
   elsif arg == "-e" || arg == "--eval"
@@ -429,6 +439,13 @@ while i < args.size()
   else
     script_args.push(arg)
   i += 1
+
+if session_mode && (out_path != nil || fast_mode || !release_mode || affected_mode || debug_requested || show_canonical_ast || extra_c_includes().size() > 0 || runtime_archive != nil || info_plist_path != "" || !uses_implicit_ll_path())
+  ccall("w_eputs", "--session requires run --release without custom link or output options")
+  exit 1
+if (session_mode || affected_mode) && (command != "run" || interpret_mode || wit_mode || eval_code != nil || script_args.size() != 0 || keep_ll || emit_wire || emit_ll_only || show_ast || show_lex || perf_inspect_mode || perf_instrument_mode || cross_target != "")
+  ccall("w_eputs", (session_mode ? "--session" : "--affected") + " requires a native run of one test file without program arguments")
+  exit 1
 
 if optimizations_json
   verbose = false
@@ -690,7 +707,11 @@ if command == "run"
   run_status = 0
   interp = nil
   begin
-    if interpret_mode
+    if session_mode
+      run_status = run_native_session(file_path)
+    elsif affected_mode
+      run_status = run_affected_program(file_path)
+    elsif interpret_mode
       source = read_program(file_path)
       interp = compiler_image.interpreter(script_args)
       interp.run(source, file_path)

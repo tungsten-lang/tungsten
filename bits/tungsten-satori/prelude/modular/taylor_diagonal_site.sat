@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Site data independent of the digit predicates and of any
+-- parameter sequence. Use the projected two-band mask at every site.
+import modular.taylor_diagonal_pull
+
+-> tz.raw (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (z : α) (d : ℝ) (p u n i : ℕ) (l r : σ)
+    (L : σ → α → α) (S : RatioSite ρ α σ) : Prop :=
+  iz.model (D S.idx).geom (D S.idx).family (D S.idx).rank ∧
+    hz.geometry (D S.idx).geom (D S.idx).family p ∧
+    nz.shape (tz.chart D S) P.U (D S.idx).rank ∧ nz.levels (D S.idx).geom (tz.chart D S) ∧
+    nz.model (D S.idx).geom (fz.extend (D S.idx).geom (D S.idx).family
+      (gz.fibre (D S.idx).geom (D S.idx).family (D S.idx).rank)) (D S.idx).rank p P (D S.idx).Z (tz.chart D S) (bz.nodes T i) ∧
+    jz.after (D S.idx).geom p S.grid ∧ d≤((p^S.power:ℕ):ℝ)/jz.scale p S.grid ∧
+    tz.base (tz.chart D S) A S.left S.right z d (sz.step A p u (n+1) l r) (sz.step A p u n l r) ∧
+    tz.pull (tz.chart D S) A S.left S.right L z ∧
+    sz.split (tz.chart D S) S.left S.right T (((p^S.power:ℕ):ℝ)/jz.scale p S.grid) ∧
+    bz.weights (tz.chart D S).U 3 (yx.four T.down T.y T.up T.up)
+
++ tz.lift (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (z : α) (a d : ℝ) (p u n i k : ℕ) (l r : σ)
+    (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (S : RatioSite ρ α σ)
+    (ha : 0<a) (hd : 0<d) (tr : tz.truncated A p k) (part : sz.partition A l r)
+    (act : tz.action P.U A p (sz.mask A p a l r) F L)
+    (strip : tz.strip A p u n a d (sz.mask A p a l r) F z)
+    (raw : tz.raw D P A T z d p u n i l r L S) :
+    tz.site D P A T z d p i F L S
+  obtain ⟨o,geo,form,levels,source,after,scale,base,pull,axes,weights⟩ := raw
+  refine ⟨o,geo,form,levels,source,after,scale,?_,axes,weights⟩
+  intro s
+  have step : ∀ t x y, F (L s z) t x y ↔ F z t (A.add x (A.mul s y)) y
+    intro t x y;exact (act s).1 z t x y
+  exact (sz.actual (tz.chart D S) A S.left S.right p u n (k+1) a d l r part geo.1.1.1 ha hd tr.1 F z (L s z) strip s step).mpr (tz.binary (tz.chart D S) A S.left S.right L z p u n l r d base pull s)
+
++ tz.bands (A : CommRing σ) (p u n : ℕ) (a : ℝ) (l r : σ)
+    (part : sz.partition A l r) (hp : 2≤p) (ha : 0<a) :
+    sz.projection A p u n a (sz.mask A p a l r) (sz.piece u n l r)
+  obtain ⟨ll,rr⟩ := sz.parts A l r part
+  exact sz.project A p u n a l r ll rr part.2 hp ha

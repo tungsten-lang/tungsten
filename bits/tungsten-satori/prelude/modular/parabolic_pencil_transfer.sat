@@ -1,0 +1,45 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- MeetsConditions.add_sum_sub_le_of_condition_infty.
+-- Keep the two degrees separate until after reduction.
+import modular.parabolic_light_conditions
+
+structure FibrePencil β :=
+  (pole : β → ℝ)
+  (term : ℕ → β → ℝ)
+  (degree : ℝ)
+  (base : β → ℝ)
+  (fibre : ℕ → β)
+
+-> pl.apart (n : ℕ) (s : ℕ → ℕ) : Prop := ∀ i<n, ∀ j<n, s i=s j → i=j
+-> pl.res (p : ℕ) (s : ℕ → ℕ) (i : ℕ) : ℕ := s i%p
+
+-> pl.degree (P : LiftPencil α) (n : ℕ) (s : ℕ → ℕ) (x : ℕ → α) (y : α) : ℝ :=
+  P.term 0 y+(∑ i<n, P.term (s i+1) (x i))-P.degree
+
+-> pl.meets (D : GaussianDigits α) (P : LiftPencil α) (p q : ℕ) (δ R d : ℝ) : Prop :=
+  ∀ n s x y c b, pl.apart n s → pl.light D P p q δ R 0 y b →
+    (∀ i<n, pl.light D P p q δ R (s i+1) (x i) (c i)) → b+(∑ i<n, c i)-d≤pl.degree P n s x y
+
+-> pl.reduction (P : LiftPencil α) (G : FibrePencil β) (A : α → β) (p : ℕ) : Prop :=
+  ∀ n s x y, pl.apart n (pl.res p s) →
+    pl.degree P n s x y≤G.pole (A y)+(∑ i<n, G.term (pl.res p s i) (A (x i)))-G.degree
+
+-> pl.fibres (G : FibrePencil β) (K : ResidueCone β) : Prop :=
+  (∀ y, G.pole y≤G.base y+G.degree) ∧ (∀ y i, G.base y≤K.inner (G.fibre i) y) ∧
+  (∀ y u, 0≤u → G.base (K.scale u y)=u*G.base y) ∧
+  ∀ i x, G.term i x≤K.inner (G.fibre i) x
+
++ pl.transfer (D : GaussianDigits α) (P : LiftPencil α) (G : FibrePencil β) (K : ResidueCone β)
+    (A : α → β) (p q : ℕ) (δ R d : ℝ) (meet : pl.meets D P p q δ R d)
+    (red : pl.reduction P G A p) (f : pl.fibres G K)
+    (n : ℕ) (s : ℕ → ℕ) (x : ℕ → α) (y : α) (c : ℕ → ℝ) (b : ℝ)
+    (sep : pl.apart n (pl.res p s)) (hub : pl.light D P p q δ R 0 y b)
+    (mark : ∀ i<n, pl.light D P p q δ R (s i+1) (x i) (c i)) :
+    b+(∑ i<n, c i)≤d+G.base (A y)+(∑ i<n, K.inner (G.fibre (pl.res p s i)) (A (x i)))
+  have apart : pl.apart n s
+    intro i hi j hj e;apply sep i hi j hj;unfold pl.res;rw [e]
+  have l := meet n s x y c b apart hub mark
+  have u := red n s x y sep
+  have bnd := sum_le.real (fun i => G.term (pl.res p s i) (A (x i)))
+    (fun i => K.inner (G.fibre (pl.res p s i)) (A (x i))) n (by intro i hi;exact f.2.2.2 _ _)
+  linarith [f.1 (A y)]

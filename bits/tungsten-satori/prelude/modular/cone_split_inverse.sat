@@ -1,0 +1,51 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Cancellation when the opposite pair splits the point.
+-- Associativity of cone addition is never assumed.
+import modular.partition_information_sum
+
++ ix.opposite (K : ResidueCone β) (s : nf.space K) (x o z : β)
+    (v : (K.len (K.join x o))^2≤0) : K.inner z x+K.inner z o≤0
+  have e := (nf.origin K s _ z v).1
+  rw [s.1.1 _ z] at e
+  linarith [bx.super K s z x o]
+
++ ix.undo (K : ResidueCone β) (s : nf.space K) (x o z : β)
+    (v : (K.len (K.join x o))^2≤0) (split : 0≤K.inner z x+K.inner z o) :
+    K.join (K.join z x) o=z
+  have k := s.1
+  have c := s.2.1
+  have l := ix.opposite K s x o o v
+  rw [rc.diag K k c,k.1 o x] at l
+  have m := c.2.1 x o
+  have e : (K.len o)^2≤(K.len x)^2 := by nlinarith
+  have t := ix.opposite K s x o (K.join z x) v
+  have a := c.2.2 z x x
+  have b := c.2.2 z x z
+  rw [rc.diag K k c] at a b
+  rw [k.1 x z] at b
+  apply s.2.2;rw [k.2.2.1,c.2.1,c.2.1]
+  linarith [c.2.2 (K.join z x) o z,k.1 o z]
+
++ ix.partial (K : ResidueCone β) (s : nf.space K) (x y o : β)
+    (v : (K.len (K.join (K.join x y) o))^2≤0)
+    (off : K.inner x y=0) (l : -(K.len y)^2≤K.inner y o) :
+    (K.len (K.join x (K.join y o)))^2≤0
+  have k := s.1
+  have c := s.2.1
+  have t := ix.opposite K s (K.join x y) o o v
+  rw [rc.diag K k c] at t
+  have u := ix.opposite K s (K.join x y) o (K.join x y) v
+  rw [rc.diag K k c,c.2.1] at u
+  have e := bx.super K s y x y
+  rw [rc.diag K k c,k.1 y x] at e
+  have same := c.2.1 (K.join x y) o
+  have q : (K.len o)^2≤(K.len (K.join x y))^2 := by nlinarith [k.1 o (K.join x y)]
+  rw [c.2.1] at q
+  have w := ix.undo K s o (K.join x y) y (by rw [nf.flip K s o _];exact v) (by linarith)
+  rw [nf.flip K s (K.join y o) (K.join x y)] at w
+  have a := bx.super K s x (K.join x y) (K.join y o)
+  rw [w] at a
+  have b := bx.super K s x x y
+  rw [rc.diag K k c] at b
+  have d := ix.opposite K s (K.join x y) o y v
+  rw [c.2.1,c.2.1];linarith

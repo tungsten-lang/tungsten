@@ -1,0 +1,47 @@
+-- The variance estimate excludes codimension nine. The trace
+-- excludes eight up to and including deficiency 27.
+import finite.triad_middle
+
++ fjr.cases (d n : ℕ) (r a h : ℝ) (g : 24 ≤ d) (pr : 48 ≤ r) (p : 49 ≤ a*a)
+    (q : h ≤ (d:ℝ)-2) (t : h = (n:ℝ)) (b : 2*((d:ℝ)*((d:ℝ)-1)) ≤ 23*r)
+    (tr : ((d:ℝ)-h)*(r+(d:ℝ)) ≤ (d:ℝ)*((d:ℝ)-1))
+    (val : r*(8*((d:ℝ)-h)+32) ≤ 9*(d:ℝ)*((d:ℝ)-1)) :
+    fjp.ready d r a h ∨ fjr.ready d r a h
+  by_cases five : (d:ℝ)-h ≤ 5
+  · left; exact fjr.five d r a h g p q five b
+  have c : (d:ℝ)-h < 9
+    by_contra bad
+    linarith [mul_nonneg.real r ((d:ℝ)-h-9) (by linarith) (by linarith)]
+  have w : n+5 < d
+    apply (cast_lt.real _ _).mp
+    have l : ((5:ℕ):ℝ) = 5 := by decide
+    rw [cast_add.real,l]; linarith
+  have v : d < n+9
+    apply (cast_lt.real _ _).mp
+    have l : ((9:ℕ):ℝ) = 9 := by decide
+    rw [cast_add.real,l]; linarith
+  have y : 24 ≤ (d:ℝ)
+    have z : ((24:ℕ):ℝ) = 24 := by decide
+    linarith [(cast_le.real _ _).mpr g]
+  by_cases f : d = n+6
+  · have e : (d:ℝ)-h = 6
+      have m : ((6:ℕ):ℝ) = 6 := by decide
+      rw [f,cast_add.real,m,t]; ring
+    right; exact fjr.six d r a h y p pr e b
+  by_cases f0 : d = n+7
+  · have e : (d:ℝ)-h = 7
+      have m : ((7:ℕ):ℝ) = 7 := by decide
+      rw [f0,cast_add.real,m,t]; ring
+    right; exact fjr.seven d r a h y p pr e b
+  have e : (d:ℝ)-h = 8
+    have l : d = n+8 := by omega
+    have m : ((8:ℕ):ℝ) = 8 := by decide
+    rw [l,cast_add.real,m,t]; ring
+  have hi : 28 ≤ d
+    by_contra bad
+    have u : (d:ℝ) ≤ 27
+      have m : ((27:ℕ):ℝ) = 27 := by decide
+      linarith [(cast_le.real d 27).mpr (by omega)]
+    rw [e] at tr
+    nlinarith [mul_nonneg.real (27-(d:ℝ)) (d:ℝ) (by linarith) (by linarith)]
+  left; exact fjr.eight d r a h hi p pr e b

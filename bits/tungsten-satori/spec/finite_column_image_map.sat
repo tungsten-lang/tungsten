@@ -1,0 +1,5 @@
+import modular.finite_column_image_map
+
+#axioms frame_ring.image_bound.map
+#axioms frame_ring.image_bound.cancel
+#axioms frame_ring.image_bound.tail

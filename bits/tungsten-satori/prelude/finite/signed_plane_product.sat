@@ -1,0 +1,41 @@
+-- Pair two opposite columns by their normal coordinates alone.
+import finite.signed_remainder
+
++ fjn.component (d : ℕ) (F G : α → ℕ → ℝ) (a : ℝ) (S : α → ℕ → ℝ)
+    (e : S = fvc.avg d F G a) (x : α) (v z : ℕ → ℝ)
+    (g : ∀ u, finite_l2.dot d z u = finite_l2.dot d (S x) u+finite_l2.dot d v u)
+    (p : ℕ → ℝ) (t : fjn.shared d F G p) :
+    finite_l2.dot d v p = finite_l2.dot d p z
+  rw [finite_l2.dot_comm d p z,g,finite_l2.dot_comm d (S x),fjn.normal d F G a S e p t.1 t.2 x]; ring
+
++ fjn.product (d : ℕ) (F G : α → ℕ → ℝ) (pair : fhn.pair d F G)
+    (a : ℝ) (aa : a*a = 1) (o : fvc.onto d (fvc.avg d F G a))
+    (p w : ℕ → ℝ) (b : fjn.plane d F G p w) (h : fjn.full d F G)
+    (x y : ℕ → ℝ) (u : fjn.aligned d F G a x) (l : fjn.aligned d F G (-a) y) :
+    finite_l2.dot d x y = finite_l2.dot d p x*finite_l2.dot d p y+finite_l2.dot d w x*finite_l2.dot d w y
+  let S := fvc.avg d F G a
+  rw [←S_def] at o
+  obtain ⟨i,v,t,g⟩ := fjn.parts d F G pair a aa S S_def o x u
+  rw [g,fjn.coords d F G h p w b v t,
+    fjn.component d F G a S S_def i v x g p b.2.1,fjn.component d F G a S S_def i v x g w b.2.2.2.1,
+    finite_l2.dot_comm d (S i),S_def,fvc.right,l i]; ring
+
++ fjn.delete (d : ℕ) (F G : α → ℕ → ℝ) (pair : fhn.pair d F G)
+    (a : ℝ) (aa : a*a = 1) (S : α → ℕ → ℝ) (e : S = fvc.avg d F G a) (o : fvc.onto d S)
+    (p w : ℕ → ℝ) (b : fjn.plane d F G p w) (h : fjn.full d F G)
+    (z : ℕ → ℝ) (u : fjn.aligned d F G a z) (l : finite_l2.dot d p z = 0) :
+    fpl.inside d S (fun j => z j-finite_l2.dot d w z*w j)
+  obtain ⟨i,v,t,g⟩ := fjn.parts d F G pair a aa S e o z u
+  refine ⟨i,?_⟩; intro y
+  rw [finite_l2.dot_comm,fp.subtract,g,fjn.coords d F G h p w b v t,
+    fjn.component d F G a S e i v z g p b.2.1,fjn.component d F G a S e i v z g w b.2.2.2.1,
+    l,finite_l2.dot_comm d y]; ring
+
++ fjn.both (d : ℕ) (F G : α → ℕ → ℝ) (pair : fhn.pair d F G)
+    (a : ℝ) (aa : a*a = 1) (S : α → ℕ → ℝ) (e : S = fvc.avg d F G a) (o : fvc.onto d S)
+    (p w : ℕ → ℝ) (b : fjn.plane d F G p w) (h : fjn.full d F G)
+    (z : ℕ → ℝ) (u : fjn.aligned d F G a z) (l : finite_l2.dot d p z = 0) (r : finite_l2.dot d w z = 0) :
+    fpl.inside d S z
+  have j := fjn.delete d F G pair a aa S e o p w b h z u l
+  obtain ⟨i,t⟩ := j; refine ⟨i,?_⟩; intro y
+  rw [←t,finite_l2.dot_comm d y (fun j => z j-finite_l2.dot d w z*w j),fp.subtract,r,finite_l2.dot_comm d y]; ring

@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A finite problem at fixed marks and a fixed observation
+-- point. The unit N is the same for all weights. The maps
+-- grad and read are in original and normalized units respectively.
+import modular.cone_metric_pairing
+
+structure UnitPencil α δ :=
+  (U : ResidueCone α)
+  (B : ResidueCone δ)
+  (X : ParabolicBundle α δ)
+  (node : ℕ → ℕ)
+  (N : ℝ)
+  (grad : (ℕ → α) → δ)
+  (fibre : δ → α)
+  (read : (ℕ → α) → α)
+
+-> tx.weights (P : UnitPencil α δ) (x : ℕ → α) (i : ℕ) : α := P.U.scale P.N (x i)
+
+-> tx.problem (P : UnitPencil α δ) (m : ℕ) : Prop :=
+  tx.space P.U ∧ tx.space P.B ∧ 0<P.N ∧
+  (∀ i a b g w, P.X.contact i a g-P.X.contact i b g-(P.X.contact i a w-P.X.contact i b w)≤P.U.dist a b*P.B.dist g w) ∧
+  (∀ i a g, P.X.contact i a g≤P.U.len a*P.B.len g) ∧
+  (∀ w, P.X.finite w → 0≤P.X.deg w) ∧
+  (∀ g w, P.U.dist (P.fibre g) (P.fibre w)≤P.B.dist g w) ∧
+  ∀ x, hn.gradient P.B P.X (hn.objective P.X m P.node (tx.weights P x)) (P.grad x) ∧
+    P.fibre (P.grad x)=P.U.scale P.N (P.read x) ∧ P.U.len (P.fibre (P.grad x))≤P.B.len (P.grad x) ∧
+    ∀ w, P.X.finite w → P.B.inner (P.grad x) w≤P.U.inner (P.fibre (P.grad x)) (P.fibre w)
+
++ tx.root (a b : ℝ) (na : 0≤a) (nb : 0≤b) (e : a^2=b^2) : a=b
+  nlinarith
+
++ tx.dist (K : ResidueCone β) (h : tx.space K) (x y : β) (t : ℝ) (ht : 0≤t) :
+    K.dist (K.scale t x) (K.scale t y)=t*K.dist x y
+  apply tx.root _ _ (h.2.2 (K.scale t x) (K.scale t y)) (mul_nonneg.real _ _ ht (h.2.2 x y));rw [tx.scaled K h.1 x y t ht];ring
+
++ tx.len (K : ResidueCone β) (h : tx.space K) (x : β) (t : ℝ) (ht : 0≤t) :
+    K.len (K.scale t x)=t*K.len x
+  apply tx.root _ _ (h.2.1 (K.scale t x)) (mul_nonneg.real _ _ ht (h.2.1 x));rw [rc.norm_scaled K h.1.1 h.1.2.1 x t ht];ring

@@ -1,0 +1,34 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Cancellation of a difference of readings, restricted to the
+-- last digit. The proof uses no arithmetic reflection hypothesis.
+import modular.taylor_separate_readings
+
++ zz.zero (A : CommRing σ) (x y : σ) (eq : sz.sub A x y=A.zero) : x=y
+  have h := rz.undo A x y;unfold sz.sub at eq;rw [eq,A.zero_add] at h;exact h.symm
+
++ zz.cancel (M : JetGeometry σ η) (C : SectionChart α σ)
+    (A : CommRing σ) (U V : σ → σ) (I J : σ → Prop) (m : α) (d : ℝ)
+    (l : bz.linear C) (j : ez.stable M C) (pen : tz.pencil M A U V I J)
+    (diag : sz.graph C A U V I J m d) (e a : σ) (cyc : tz.cyclic A I J e)
+    (span : sz.spans A I J a)
+    (f g h : σ → σ) (u : vz.operator M f) (v : vz.operator M g) (w : vz.operator M h)
+    (eq : ∀ x, M.A.J.add (g x) (h x)=f x) (b c : σ)
+    (left : vz.at A U J e b f) (right : vz.at A U J e c g)
+    (x y : σ)
+    (agree : A.mul (sz.sub A b c) (A.mul x (A.mul a e))=A.mul (sz.sub A b c) (A.mul y (A.mul a e))) :
+    A.mul x (A.mul a e)=A.mul y (A.mul a e)
+  set r := sz.sub A x y with er
+  set D := A.mul a e with ed
+  have diff : A.mul (sz.sub A b c) (A.mul r D)=A.zero
+    rw [pz.exchange A _ r,er,vz.minus,pz.exchange A x,pz.exchange A y,agree]
+    unfold sz.sub;rw [A.add_comm,CommRing.add_left_neg A]
+  rw [vz.minus] at diff
+  have same := zz.zero A _ _ diff
+  have t : sz.cong A J (A.mul b (A.mul r e)) (A.mul c (A.mul r e))
+    apply tz.cong A I J a span
+    · exact sz.scale A I _ b (sz.scale A I e r cyc.1)
+    · exact sz.scale A I _ c (sz.scale A I e r cyc.1)
+    rw [pz.exchange A a b,pz.exchange A a c,pz.exchange A a r,←ed,same]
+  have k := zz.separate M C A U V I J m d l j pen diag e cyc f g h u v w eq b c left right (A.mul r e) (sz.scale A I e r cyc.1) t a span.1
+  rw [pz.exchange A a r,←ed,er,vz.minus,CommRing.mul_zero A] at k
+  exact zz.zero A _ _ k

@@ -1,0 +1,3 @@
+import modular.orbit_schur_comparison
+
+#axioms amp.orbit_test.two_sided

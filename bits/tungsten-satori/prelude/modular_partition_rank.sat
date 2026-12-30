@@ -1,0 +1,39 @@
+-- For every family of compatible splits the full diagonal has
+-- large partition rank, even under dyadic two-error approximation.
+import modular_laminar_bound
+
++ lam.tri_diag (d n m : ℕ) (V : ℕ → ℕ → Prop) (plan : lam.plan d n V)
+    (P : ℕ → Prop) (all : ∀ i < d+2, P i) :
+    lam.tri d n m V (fun _ => True) (fun _ => True) (da.value (d+2) (dj.diag m P))
+  constructor
+  · intro x j hj e t; obtain ⟨a,ha,g⟩ := (plan.1 j hj).2
+    have l := t a ha g
+    change (∑ i < m, db.bit (∀ y < d+2, x y = dj.label P i y)) = 0
+    apply sum_below.eq_zero.real; intro i hi; unfold db.bit; apply if_neg; intro h
+    have z := h a ha; have u := h 0 (by omega)
+    rw [dj.label,if_pos (all a ha)] at z; rw [dj.label,if_pos (all 0 (by omega))] at u; omega
+  intro k hk e
+  change (∑ i < m, db.bit (∀ y < d+2, k = dj.label P i y)) = 1
+  have single : (∑ i < m, (1:ℝ)*(if i = k then 1 else 0)) = 1 := sum_below.single.real (fun _ => 1) m k hk
+  rw [←single]; apply sum_below.congr; intro i hi
+  have t : (∀ y < d+2, k = dj.label P i y) ↔ i = k
+    constructor
+    · intro g; have u := g 0 (by omega); rw [dj.label,if_pos (all 0 (by omega))] at u; omega
+    intro q y hy; rw [dj.label,if_pos (all y hy),q]
+  rw [db.bit,t,one_mul.real]
+
++ lam.count (n : ℕ) : sel.count n (fun _ => True) = n
+  induction n with n ih
+  · rfl
+  rw [succ_eq_add_one.nat]; unfold sel.count at ih ⊢
+  rw [sum_below_succ,ih]; rfl
+
++ lam.partition_bound (d n m h b : ℕ) (sz : (m:ℝ) ≤ 2^b)
+    (V : ℕ → ℕ → Prop) (plan : lam.plan d n V) (P : ℕ → Prop) (all : ∀ i < d+2, P i)
+    (K : (ℕ → ℕ) → ℝ) (r : ℝ) (q : lam.cover d n h V (fun _ => True) K r)
+    (e : ∀ x, seg.error (2+n*b) (da.value (d+2) (dj.diag m P) x) (K x)) :
+    (m:ℝ) ≤ (n:ℝ)*((bf.width (h+n*b) b:ℝ)*r)
+  have t := lam.sweep d n m b sz V plan r n (fun _ => True) (by rw [lam.count]; omega)
+    h (fun _ => True) _ K q (lam.tri_diag d n m V plan P all) e
+  have a : lam.live m (fun _ => True) = (m:ℝ) := by simp [lam.live,db.bit,sum_const.real]
+  rw [a] at t; exact t

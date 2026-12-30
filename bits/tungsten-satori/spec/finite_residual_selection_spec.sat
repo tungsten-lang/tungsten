@@ -1,4 +1,4 @@
-import finite_residual_selection
+import finite.residual_selection
 
 -> rqt.shifted (i j : ℕ) : ℝ := if i = 0 then 0 else fp.unit (i-1) j
 

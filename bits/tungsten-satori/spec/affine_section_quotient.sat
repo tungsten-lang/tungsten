@@ -1,0 +1,6 @@
+import modular.affine_section_quotient
+
+#axioms ez.sup
+#axioms ez.sec_rank
+#axioms ez.below
+#axioms ez.less

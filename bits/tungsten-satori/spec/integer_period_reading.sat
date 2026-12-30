@@ -1,0 +1,4 @@
+import modular.integer_period_reading
+
+#axioms rd.lower
+#axioms rd.periods

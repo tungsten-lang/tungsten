@@ -1,0 +1,6 @@
+import modular.chebyshev_prime_interval
+
+#axioms chebyshev.max_power
+#axioms chebyshev.gap
+#axioms chebyshev.log_small
+#axioms chebyshev.prime_interval

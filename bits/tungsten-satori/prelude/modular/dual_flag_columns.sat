@@ -1,0 +1,32 @@
+-- B is the system of linear forms dual to the comparison columns E.
+-- Its values on the frame agree with the moved columns in the metric.
+import modular.moved_flag_gram
+
+-> cuwa.frame_functionals (k d : ℕ) (S Z L : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul (k+1) (cmat.mul d S (cmat.adj Z)) L
+
+-> cuwa.frame_dual_columns (n d : ℕ) (H E B : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<d, ∀ j<n, cmat.frame_dual n H E i j=B i j
+
++ cuwa.frame_dual_columns.metric (n d : ℕ) (H E B : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H)
+    (dual : cuwa.frame_dual_columns n d H E B) (i j : ℕ) (hi : i<n) (hj : j<d) :
+    cmat.mul n H E i j=cmat.adj B i j
+  have e : cmat.adj (cmat.mul n (cmat.adj E) H) i j=cmat.adj B i j
+    unfold cmat.adj; rw [←dual j hj i hi]; unfold cmat.frame_dual cmat.adj; trivial
+  rw [←e,cmat.adj_mul]
+  unfold cmat.mul; apply csum.congr; intro t ht
+  have a : cmat.adj H i t=H i t := (herm i hi t ht).symm
+  rw [a,cmat.adj_adj]
+
++ cuwa.frame_functionals.read (b k d : ℕ) (S Z L : ℕ → ℕ → ℂ)
+    (id : cmat.eq_on (k+1) (cuwa.frame_slice b L) cmat.id)
+    (i j : ℕ) (hi : i<k+1) :
+    cmat.adj (cuwa.frame_functionals k d S Z L) (b+i) j=cmat.mul d Z (cmat.adj S) i j
+  have col : ∀ r<k+1, L r (b+i)=cmat.id r i := by intro r hr; exact id r hr i hi
+  have e : cuwa.frame_functionals k d S Z L j (b+i)=cmat.mul d S (cmat.adj Z) j i
+    rw [←cmat.mul_id_right (k+1) (cmat.mul d S (cmat.adj Z)) j i hi]
+    unfold cuwa.frame_functionals cmat.mul; apply csum.congr; intro r hr; rw [col r hr]
+  have a : cmat.adj (cuwa.frame_functionals k d S Z L) (b+i) j=cmat.adj (cmat.mul d S (cmat.adj Z)) i j
+    unfold cmat.adj; rw [e]
+  rw [a,cmat.adj_mul]
+  apply cmat.mul_congr_left; intro r hr; rw [cmat.adj_adj]

@@ -1,0 +1,19 @@
+-- Applying the class frame to the identity gives the
+-- square coordinate map and its represented inverse.
+import modular.finite_frame_row_scaling
+
++ fher.class_frame.inverse_frame (d N b : ℕ) (f : csubfield (cm_field d N))
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : fher.class_frame d N b X) :
+    fher.frame (cm_field d N) b b (ccpa.ginv X)
+  have a := x b cmat.id (cmat.coordinate_frame.id _ f b)
+  have eq : ∀ w i, ∀ j<b, fher.class_coordinates b X cmat.id w i j=ccpa.ginv X w i j
+    intro w i j hj; unfold fher.class_coordinates frame_ring.prod; rw [cmat.mul_id_right b _ i j hj]
+  obtain ⟨L,l,left⟩ := a.section
+  refine ⟨?_,L,l,?_⟩
+  · intro i hi j hj
+    have e : (fun w => ccpa.ginv X w i j)=(fun w => fher.class_coordinates b X cmat.id w i j)
+      funext w; exact (eq w i j hj).symm
+    rw [e]; exact a.rep i hi j hj
+  intro w i hi j hj
+  rw [←left w i hi j hj]; apply cmat.mul_congr_right
+  intro t ht; exact (eq w t j hj).symm

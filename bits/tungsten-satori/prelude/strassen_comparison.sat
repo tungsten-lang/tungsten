@@ -2,7 +2,7 @@
 -- on every sum of units. Only finite upper bounds are needed for
 -- separation. The converse uses the concrete unit lower bound.
 import strassen_closure
-import dyadic_order
+import dyadic.order
 
 -> sc.strict (D : spectral.Data α) (s : ℝ) (x y : α) : Prop :=
   ∀ H, spectral.Point D H → spectral.value s (H x) < spectral.value s (H y)

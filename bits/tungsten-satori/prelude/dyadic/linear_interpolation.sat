@@ -1,0 +1,63 @@
+-- A finite equality test by a sum of separated exponential
+-- terms. Only the one shared coefficient list uses division.
+import dyadic.last_order
+
+-> dli.at (n : ℕ) (a : ℕ → ℝ) (x : ℝ) : ℝ := ∑ i < n, a i*x^i
+-> dli.pad (n : ℕ) (a : ℕ → ℝ) (i : ℕ) : ℝ := if i < n then a i else 0
+-> dli.shift (a : ℕ → ℝ) (i : ℕ) : ℝ := if i = 0 then 0 else a (i-1)
+
++ dli.extend (n : ℕ) (a : ℕ → ℝ) (x : ℝ) :
+    dli.at (n+1) (dli.pad n a) x = dli.at n a x
+  unfold dli.at; rw [sum_below_succ]; unfold dli.pad
+  rw [if_neg (by omega),zero_mul.real,add_zero.real]
+  apply sum_below.congr; intro i hi; rw [if_pos hi]
+
++ dli.raise (n : ℕ) (a : ℕ → ℝ) (x : ℝ) :
+    dli.at (n+1) (dli.shift a) x = dli.at n a x*x
+  unfold dli.at; rw [sum_below.succ_front.real,←sum_mul_const.real]
+  have z : dli.shift a 0 = 0 := by rfl
+  rw [z,zero_mul.real,zero_add.real]; apply sum_below.congr; intro i hi
+  unfold dli.shift; rw [if_neg (by omega),pow_succ.real]; have e : i+1-1 = i := by omega
+  rw [e]; ring
+
++ dli.factor (n : ℕ) (a : ℕ → ℝ) (r s x : ℝ) :
+    dli.at (n+1) (fun i => (dli.shift a i-r*dli.pad n a i)*s) x = dli.at n a x*(x-r)*s
+  have t : dli.at (n+1) (fun i => (dli.shift a i-r*dli.pad n a i)*s) x =
+      (dli.at (n+1) (dli.shift a) x-r*dli.at (n+1) (dli.pad n a) x)*s
+    unfold dli.at; rw [←sum_const_mul.real,←sum_sub.real,←sum_mul_const.real]
+    apply sum_below.congr; intro i hi; ring
+  rw [t,dli.extend,dli.raise]; ring
+
++ dli.interpolate (x : ℕ → ℝ) (inj : ∀ i j, x i = x j → i = j) (e n : ℕ) :
+    ∃ a, dli.at (n+1) a (x e) = 1 ∧ (∀ i < n, i ≠ e → dli.at (n+1) a (x i) = 0)
+  induction n with n ih
+  · exact ⟨fun _ => 1,by simp [dli.at,sum_below],by intro i hi; omega⟩
+  · obtain ⟨a,p,q⟩ := ih; rw [succ_eq_add_one.nat]
+    by_cases h : n = e
+    · refine ⟨dli.pad (n+1) a,by rw [dli.extend,p],?_⟩
+      intro i hi w; rw [dli.extend]; exact q i (by omega) w
+    have y : x e - x n ≠ 0
+      intro t; exact h (inj n e (by linarith))
+    refine ⟨fun i => (dli.shift a i-x n*dli.pad (n+1) a i)*(1/(x e-x n)),?_,?_⟩
+    · rw [dli.factor,p,one_mul.real,←mul_div_assoc.real,mul_one.real,div_self.real _ y]
+    · intro i hi w; rw [dli.factor]
+      by_cases z : i = n
+      · rw [z]; ring
+      · rw [q i (by omega) w]; ring
+
++ dli.selector (n e : ℕ) :
+    ∃ a : ℕ → ℝ, ∀ t < n, (∑ i < n+1, a i*2^(i*t)) = db.bit (t = e)
+  have j : ∀ i k : ℕ, (2:ℝ)^i = 2^k → i = k
+    intro i k h; by_cases l : i < k
+    · linarith [pow_lt_pow_right.real 2 i k (by decide) l]
+    by_cases r : k < i
+    · linarith [pow_lt_pow_right.real 2 k i (by decide) r]
+    omega
+  obtain ⟨a,p,q⟩ := dli.interpolate (fun i => 2^i) j e n
+  use a; intro t ht
+  have z : (∑ i < n+1, a i*2^(i*t)) = dli.at (n+1) a (2^t)
+    unfold dli.at; apply sum_below.congr; intro i hi
+    rw [mul_comm.nat i t,pow_mul.real]
+  rw [z]; unfold db.bit; by_cases h : t = e
+  · rw [if_pos h,h,p]
+  · rw [if_neg h,q t ht h]

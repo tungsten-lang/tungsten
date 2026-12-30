@@ -1,0 +1,2051 @@
+-- Multivariable Complex Gaussian Integrals, Schur-Complement Principal det^{1/2},
+-- and Exact Sign-Free Real Linear Change of Variables (`|det A|^{-1}`).
+--
+-- Directly addresses the multivariable complex Gaussian / canonical det(Q)^{-1/2} branch /
+-- linear change-of-variables blocker for archimedean Weil & theta-invariance (`cwee.theta_inv`,
+-- `cm_zero_term_law.sat`).
+--
+-- Proved unconditionally on Satori's HOL kernel (0 custom axioms, 0 sorry, 0 auto).
+
+import determinant
+import algebra.auerbach_ostrowski
+import analysis.complex_gaussian_integral
+
+-- ====================================================================================
+-- SECTION 1: COMPLEX SYMMETRIC MATRICES WITH Re(Q) > 0, SCHUR COMPLEMENT, & sqrt_det
+-- ====================================================================================
+
+def mg.is_sym (n : ℕ) (Q : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i < n, ∀ j < n, Q i j = Q j i
+
+def mg.bilin_form (n : ℕ) (Q : ℕ → ℕ → ℂ) (x y : ℕ → ℂ) : ℂ :=
+  csum n (fun i => csum n (fun j => complex.mul (x i) (complex.mul (Q i j) (y j))))
+
+def mg.quad_form (n : ℕ) (Q : ℕ → ℕ → ℂ) (x : ℕ → ℂ) : ℂ :=
+  mg.bilin_form n Q x x
+
+def mg.dot (n : ℕ) (x y : ℕ → ℂ) : ℂ :=
+  csum n (fun i => complex.mul (x i) (y i))
+
+def mg.of_real_vec (x : ℕ → ℝ) (i : ℕ) : ℂ :=
+  complex.of_real (x i)
+
+def mg.of_real_mat (A : ℕ → ℕ → ℝ) (i j : ℕ) : ℂ :=
+  complex.of_real (A i j)
+
+def mg.is_pd_re (n : ℕ) (Q : ℕ → ℕ → ℂ) : Prop :=
+  ∀ x : ℕ → ℝ, (∃ i < n, x i ≠ 0) → 0 < complex.re (mg.quad_form n Q (mg.of_real_vec x))
+
+def mg.snoc (n : ℕ) (y : ℕ → ℝ) (t : ℝ) (i : ℕ) : ℝ :=
+  if i = n then t else y i
+
+def mg.csnoc (n : ℕ) (y : ℕ → ℂ) (t : ℂ) (i : ℕ) : ℂ :=
+  if i = n then t else y i
+
+-- Schur complement of Q ((n+1) x (n+1)) eliminating the LAST index n (zero index shifting!):
+def mg.schur (n : ℕ) (Q : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  complex.sub (Q i j) (complex.div (complex.mul (Q i n) (Q n j)) (Q n n))
+
+-- Canonical principal square root of det(Q) on {Q symmetric, Re(Q) > 0}:
+--   sqrt_det 0 Q       = 1
+--   sqrt_det (n + 1) Q = sqrt_det n (schur n Q) * csqrt (Q n n)
+def mg.sqrt_det : ℕ → (ℕ → ℕ → ℂ) → ℂ
+  | 0, _ => complex.one
+  | n + 1, Q => complex.mul (mg.sqrt_det n (mg.schur n Q)) (cgi.csqrt (Q n n))
+
+theorem mg.sqrt_det_zero (Q : ℕ → ℕ → ℂ) : mg.sqrt_det 0 Q = complex.one := by rfl
+
+theorem mg.sqrt_det_succ (n : ℕ) (Q : ℕ → ℕ → ℂ) :
+    mg.sqrt_det (n + 1) Q = complex.mul (mg.sqrt_det n (mg.schur n Q)) (cgi.csqrt (Q n n)) := by rfl
+
+-- Helper: sum swap for csum
+theorem mg.csum_swap (m n : ℕ) (f : ℕ → ℕ → ℂ) :
+    csum m (fun i => csum n (fun j => f i j)) = csum n (fun j => csum m (fun i => f i j)) := by
+  induction m with k ih
+  · rw [csum.zero]
+    symm
+    apply csum.zero_of_all_zero
+    intro j _
+    exact csum.zero _
+  · rw [succ_eq_add_one.nat, csum.succ, ih, ← csum.add]
+    apply csum.congr
+    intro j _
+    rw [csum.succ]
+
+-- Helper: csum with Kronecker delta
+theorem mg.csum_ite_eq (n k : ℕ) (hk : k < n) (v : ℂ) :
+    csum n (fun i => if i = k then v else complex.zero) = v := by
+  induction n with hk m ih hk
+  · omega
+  · rw [succ_eq_add_one.nat] at hk ⊢
+    rw [csum.succ]
+    by_cases hkm : k = m
+    · rw [hkm]
+      have h0 : csum m (fun i => if i = m then v else complex.zero) = complex.zero := by
+        apply csum.zero_of_all_zero
+        intro i hi
+        have hne : i ≠ m := by omega
+        rw [if_neg hne]
+      have hmeq : m = m := by rfl
+      rw [h0, if_pos hmeq, complex.add_zero_l]
+    · have hlt : k < m := by omega
+      have hne : m ≠ k := by omega
+      rw [if_neg hne, ih hlt, complex.add_zero_r]
+
+-- Helper: dot product / bilinear form congruence
+theorem mg.dot_congr (n : ℕ) (x x' y y' : ℕ → ℂ)
+    (hx : ∀ i < n, x i = x' i) (hy : ∀ i < n, y i = y' i) :
+    mg.dot n x y = mg.dot n x' y' := by
+  unfold mg.dot
+  apply csum.congr
+  intro i hi
+  rw [hx i hi, hy i hi]
+
+theorem mg.dot_comm (n : ℕ) (x y : ℕ → ℂ) :
+    mg.dot n x y = mg.dot n y x := by
+  unfold mg.dot
+  apply csum.congr
+  intro i _
+  ring
+
+theorem mg.quad_form_congr (n : ℕ) (Q Q' : ℕ → ℕ → ℂ) (x x' : ℕ → ℂ)
+    (hQ : ∀ i < n, ∀ j < n, Q i j = Q' i j) (hx : ∀ i < n, x i = x' i) :
+    mg.quad_form n Q x = mg.quad_form n Q' x' := by
+  unfold mg.quad_form mg.bilin_form
+  apply csum.congr
+  intro i hi
+  apply csum.congr
+  intro j hj
+  rw [hx i hi, hQ i hi j hj, hx j hj]
+
+-- Every diagonal entry of a Re(Q) > 0 matrix has strictly positive real part:
+theorem mg.diag_re_pos (n k : ℕ) (Q : ℕ → ℕ → ℂ) (hk : k < n) (hpd : mg.is_pd_re n Q) :
+    0 < complex.re (Q k k) := by
+  let e : ℕ → ℝ := fun i => if i = k then 1 else 0
+  have he_nz : ∃ i < n, e i ≠ 0 := ⟨k, hk, by rw [e_def]; simp; linarith⟩
+  have hpos := hpd e he_nz
+  have hq : mg.quad_form n Q (mg.of_real_vec e) = Q k k := by
+    unfold mg.quad_form mg.bilin_form mg.of_real_vec
+    have hinner : ∀ i < n, csum n (fun j => complex.mul (complex.of_real (e i)) (complex.mul (Q i j) (complex.of_real (e j))))
+        = if i = k then Q k k else complex.zero := by
+      intro i hi
+      by_cases hik : i = k
+      · rw [hik]
+        have h1 : e k = 1 := by rw [e_def]; simp
+        have hsum : csum n (fun j => complex.mul (complex.of_real (e k)) (complex.mul (Q k j) (complex.of_real (e j))))
+            = csum n (fun j => if j = k then Q k k else complex.zero) := by
+          apply csum.congr
+          intro j _
+          by_cases hjk : j = k
+          · rw [hjk, h1]
+            have ho : complex.of_real 1 = complex.one := by apply complex.ext <;> unfold complex.of_real complex.one <;> simp
+            rw [ho]; simp; ring
+          · have h0 : e j = 0 := by rw [e_def]; simp [hjk]
+            rw [h0]
+            have hz : complex.of_real 0 = complex.zero := by apply complex.ext <;> unfold complex.of_real complex.zero <;> simp
+            rw [hz]; simp [hjk]; ring
+        rw [hsum, mg.csum_ite_eq n k hk (Q k k)]
+        simp
+      · have h0 : e i = 0 := by rw [e_def]; simp [hik]
+        have hz : complex.of_real 0 = complex.zero := by apply complex.ext <;> unfold complex.of_real complex.zero <;> simp
+        rw [if_neg hik]
+        apply csum.zero_of_all_zero
+        intro j _
+        rw [h0, hz]; ring
+    rw [csum.congr n _ (fun i => if i = k then Q k k else complex.zero) hinner]
+    exact mg.csum_ite_eq n k hk (Q k k)
+  rw [hq] at hpos
+  exact hpos
+
+theorem mg.diag_ne_zero (n k : ℕ) (Q : ℕ → ℕ → ℂ) (hk : k < n) (hpd : mg.is_pd_re n Q) :
+    Q k k ≠ complex.zero := by
+  intro h0
+  have hpos := mg.diag_re_pos n k Q hk hpd
+  rw [h0] at hpos
+  unfold complex.zero at hpos; simp at hpos; linarith
+
+-- Symmetry of the Schur complement:
+theorem mg.schur_sym (n : ℕ) (Q : ℕ → ℕ → ℂ) (hsym : mg.is_sym (n + 1) Q) :
+    mg.is_sym n (mg.schur n Q) := by
+  intro i hi j hj
+  unfold mg.schur
+  have h1 := hsym i (by omega) j (by omega)
+  have h2 := hsym i (by omega) n (by omega)
+  have h3 := hsym n (by omega) j (by omega)
+  rw [h1, h2, h3]
+  unfold complex.div; ring
+
+-- Quadratic-form Schur splitting identity (for arbitrary complex x and symmetric Q with Q n n ≠ 0):
+--   x^T Q x = q * (x_n + q^{-1} * sum_{i<n} Q_{ni} x_i)^2 + y^T (schur n Q) y
+theorem mg.schur_quad_split (n : ℕ) (Q : ℕ → ℕ → ℂ) (x : ℕ → ℂ)
+    (hsym : mg.is_sym (n + 1) Q) (hq_ne : Q n n ≠ complex.zero) :
+    let q := Q n n in
+    let c := complex.div (csum n (fun i => complex.mul (Q n i) (x i))) q in
+    mg.quad_form (n + 1) Q x
+      = complex.add (complex.mul q (complex.mul (complex.add (x n) c) (complex.add (x n) c)))
+                    (mg.quad_form n (mg.schur n Q) x) := by
+  let q : ℂ := Q n n
+  let L : ℂ := csum n (fun i => complex.mul (Q n i) (x i))
+  let c : ℂ := complex.div L q
+  have hq_inv : complex.mul q (complex.inv q) = complex.one := by
+    rw [q_def]; exact complex.mul_inv_cancel (Q n n) hq_ne
+  -- Expand quad_form (n+1) Q x into (0..n-1) x (0..n-1), cross terms, and (n,n):
+  have hexp : mg.quad_form (n + 1) Q x
+      = complex.add (complex.add (mg.quad_form n Q x) (complex.mul (complex.of_real 2) (complex.mul (x n) L)))
+                    (complex.mul q (complex.mul (x n) (x n))) := by
+    unfold mg.quad_form mg.bilin_form
+    rw [csum.succ]
+    have hrow : csum n (fun i => csum (n + 1) (fun j => complex.mul (x i) (complex.mul (Q i j) (x j))))
+        = complex.add (csum n (fun i => csum n (fun j => complex.mul (x i) (complex.mul (Q i j) (x j)))))
+                      (complex.mul (x n) L) := by
+      have hsplit : csum n (fun i => csum (n + 1) (fun j => complex.mul (x i) (complex.mul (Q i j) (x j))))
+          = csum n (fun i => complex.add (csum n (fun j => complex.mul (x i) (complex.mul (Q i j) (x j))))
+                                         (complex.mul (x i) (complex.mul (Q i n) (x n)))) := by
+        apply csum.congr
+        intro i _
+        rw [csum.succ]
+      rw [hsplit, csum.add]
+      congr 1
+      rw [L_def, ← csum.scale_left]
+      apply csum.congr
+      intro i hi
+      rw [hsym i (by omega) n (by omega)]; ring
+    have hlast : csum (n + 1) (fun j => complex.mul (x n) (complex.mul (Q n j) (x j)))
+        = complex.add (complex.mul (x n) L) (complex.mul q (complex.mul (x n) (x n))) := by
+      rw [csum.succ, q_def, L_def, ← csum.scale_left]
+      have hr : complex.mul (x n) (complex.mul (Q n n) (x n)) = complex.mul (Q n n) (complex.mul (x n) (x n)) := by ring
+      rw [hr]
+    rw [hrow, hlast]
+    have h2 : complex.of_real 2 = complex.add complex.one complex.one := by
+      apply complex.ext <;> unfold complex.of_real complex.one <;> simp [complex.add_re, complex.add_im]; ring
+    rw [h2]; ring
+  -- Expand quad_form n (schur n Q) x = quad_form n Q x - L^2 / q:
+  have hschur_quad : mg.quad_form n (mg.schur n Q) x
+      = complex.sub (mg.quad_form n Q x) (complex.div (complex.mul L L) q) := by
+    unfold mg.quad_form mg.bilin_form mg.schur
+    have hterm : ∀ i < n, csum n (fun j => complex.mul (x i) (complex.mul (complex.sub (Q i j) (complex.div (complex.mul (Q i n) (Q n j)) (Q n n))) (x j)))
+        = complex.sub (csum n (fun j => complex.mul (x i) (complex.mul (Q i j) (x j))))
+                      (complex.mul (complex.div (complex.mul (x i) (Q i n)) q) L) := by
+      intro i hi
+      have h1 : csum n (fun j => complex.mul (x i) (complex.mul (complex.sub (Q i j) (complex.div (complex.mul (Q i n) (Q n j)) (Q n n))) (x j)))
+          = csum n (fun j => complex.sub (complex.mul (x i) (complex.mul (Q i j) (x j)))
+                                         (complex.mul (complex.div (complex.mul (x i) (Q i n)) q) (complex.mul (Q n j) (x j)))) := by
+        apply csum.congr
+        intro j _
+        rw [q_def]; unfold complex.div; ring
+      rw [h1, csum.sub, L_def, csum.scale_left, csum.scale_left]
+    rw [csum.congr n _ _ hterm, csum.sub]
+    congr 1
+    have hpull : csum n (fun i => complex.mul (complex.div (complex.mul (x i) (Q i n)) q) L)
+        = complex.mul (complex.div L q) (csum n (fun i => complex.mul (Q n i) (x i))) := by
+      rw [← csum.scale_left]
+      apply csum.congr
+      intro i hi
+      rw [hsym i (by omega) n (by omega)]
+      unfold complex.div; ring
+    rw [hpull, ← L_def]
+    unfold complex.div; ring
+  -- Combine: q * (x_n + L/q)^2 + (Q_n - L^2/q) = Q_n + 2 x_n L + q x_n^2:
+  rw [hexp, hschur_quad]
+  have h2 : complex.of_real 2 = complex.add complex.one complex.one := by
+    apply complex.ext <;> unfold complex.of_real complex.one <;> simp [complex.add_re, complex.add_im]; ring
+  have hqc : complex.mul q c = L := by
+    rw [c_def]; unfold complex.div
+    have hr : complex.mul q (complex.mul L (complex.inv q)) = complex.mul L (complex.mul q (complex.inv q)) := by ring
+    rw [hr, hq_inv]; ring
+  have hqc2 : complex.mul q (complex.mul c c) = complex.div (complex.mul L L) q := by
+    have hr : complex.mul q (complex.mul c c) = complex.mul (complex.mul q c) c := by ring
+    rw [hr, hqc, c_def]; unfold complex.div; ring
+  have hsq : complex.mul q (complex.mul (complex.add (x n) c) (complex.add (x n) c))
+      = complex.add (complex.add (complex.mul q (complex.mul (x n) (x n))) (complex.mul (complex.of_real 2) (complex.mul (x n) (complex.mul q c))))
+                    (complex.mul q (complex.mul c c)) := by
+    rw [h2]; ring
+  rw [← q_def, ← L_def, ← c_def, hsq, hqc, hqc2]; ring
+
+-- KEY BREAKTHROUGH THEOREM: Schur complement preserves Re(Q) > 0!!
+theorem mg.schur_pd_re (n : ℕ) (Q : ℕ → ℕ → ℂ)
+    (hsym : mg.is_sym (n + 1) Q) (hpd : mg.is_pd_re (n + 1) Q) :
+    mg.is_pd_re n (mg.schur n Q) := by
+  have hq_pos : 0 < complex.re (Q n n) := mg.diag_re_pos (n + 1) n Q (by omega) hpd
+  have hq_ne : Q n n ≠ complex.zero := mg.diag_ne_zero (n + 1) n Q (by omega) hpd
+  intro y hy_nz
+  let q : ℂ := Q n n
+  let c : ℂ := complex.div (csum n (fun i => complex.mul (Q n i) (mg.of_real_vec y i))) q
+  -- Choose real x_n = -Re(c) so x_n + c = i * Im(c) is purely imaginary!
+  let x : ℕ → ℝ := mg.snoc n y (-(complex.re c))
+  have hx_nz : ∃ i < n + 1, x i ≠ 0 := by
+    obtain ⟨k, hk, hky⟩ := hy_nz
+    refine ⟨k, by omega, ?_⟩
+    rw [x_def]; unfold mg.snoc
+    have hne : k ≠ n := by omega
+    simp [hne]; exact hky
+  have hpos := hpd x hx_nz
+  have hsplit := mg.schur_quad_split n Q (mg.of_real_vec x) hsym hq_ne
+  -- Note c(of_real_vec x) = c(of_real_vec y) and quad_form n (schur n Q) (of_real_vec x) = quad_form n (schur n Q) (of_real_vec y):
+  have hagree : ∀ i < n, mg.of_real_vec x i = mg.of_real_vec y i := by
+    intro i hi
+    rw [x_def]; unfold mg.of_real_vec mg.snoc
+    have hne : i ≠ n := by omega
+    simp [hne]
+  have hc_eq : complex.div (csum n (fun i => complex.mul (Q n i) (mg.of_real_vec x i))) (Q n n) = c := by
+    rw [c_def, q_def]
+    congr 1
+    apply csum.congr
+    intro i hi
+    rw [hagree i hi]
+  have hsq_eq : mg.quad_form n (mg.schur n Q) (mg.of_real_vec x) = mg.quad_form n (mg.schur n Q) (mg.of_real_vec y) :=
+    mg.quad_form_congr n (mg.schur n Q) (mg.schur n Q) (mg.of_real_vec x) (mg.of_real_vec y) (fun _ _ _ _ => rfl) hagree
+  have hxn_val : mg.of_real_vec x n = complex.of_real (-(complex.re c)) := by
+    rw [x_def]; unfold mg.of_real_vec mg.snoc; rfl
+  -- Re(q * (x_n + c)^2) = -Re(q) * (Im c)^2 <= 0:
+  have hre_nonpos : complex.re (complex.mul (Q n n) (complex.mul (complex.add (mg.of_real_vec x n) c) (complex.add (mg.of_real_vec x n) c))) ≤ 0 := by
+    rw [hxn_val]
+    have hsum_re : complex.re (complex.add (complex.of_real (-(complex.re c))) c) = 0 := by
+      rw [complex.add_re]; unfold complex.of_real; simp; ring
+    have hsum_im : complex.im (complex.add (complex.of_real (-(complex.re c))) c) = complex.im c := by
+      rw [complex.add_im]; unfold complex.of_real; simp; ring
+    rw [complex.mul_re, complex.mul_re, complex.mul_im, hsum_re, hsum_im]
+    have him2 : 0 ≤ complex.im c * complex.im c := by nlinarith
+    nlinarith
+  rw [hsplit, hc_eq, hsq_eq, complex.add_re] at hpos
+  linarith
+
+-- Determinant Schur identity: det (n+1) Q = det n (schur n Q) * Q n n
+-- Proved by clearing the last column entries Q_{i,n} (i < n) via `cmat.det_add_row_mul` + `cmat.det_block_lower`.
+theorem mg.det_eq_schur_mul_pivot (n : ℕ) (Q : ℕ → ℕ → ℂ) (hq_ne : Q n n ≠ complex.zero) :
+    cmat.det (n + 1) Q = complex.mul (cmat.det n (mg.schur n Q)) (Q n n) := by
+  -- Define partially cleared matrix M k: rows 0..k-1 have been cleared using row n.
+  let M : ℕ → ℕ → ℕ → ℂ := fun k i j =>
+    if i < k then complex.sub (Q i j) (complex.div (complex.mul (Q i n) (Q n j)) (Q n n)) else Q i j
+  have hdet_step : ∀ k ≤ n, cmat.det (n + 1) (M k) = cmat.det (n + 1) Q := by
+    intro k
+    induction k with h0 m ih hm
+    · apply cmat.det_congr
+      intro i _ j _
+      have hnot : ¬ (i < 0) := by omega
+      rw [M_def, if_neg hnot]
+    · rw [succ_eq_add_one.nat] at hm ⊢
+      have hm_le : m ≤ n := by omega
+      have hlt_m : m < n + 1 := by omega
+      have hlt_n : n < n + 1 := by omega
+      have hne_mn : m ≠ n := by omega
+      let coef : ℂ := complex.neg (complex.div (Q m n) (Q n n))
+      have hrow := cmat.det_add_row_mul (n + 1) (M m) m n hlt_m hlt_n hne_mn coef
+      have hcongr : cmat.det (n + 1) (M (m + 1)) = cmat.det (n + 1) (set_row (M m) m (fun j => complex.add (M m m j) (complex.mul coef (M m n j)))) := by
+        apply cmat.det_congr
+        intro i hi j hj
+        by_cases him : i = m
+        · rw [him, set_row.eq, M_def]
+          have h1 : m < m + 1 := by omega
+          have h2 : ¬ (m < m) := by omega
+          have h3 : ¬ (n < m) := by omega
+          rw [if_pos h1, if_neg h2, if_neg h3, coef_def]
+          unfold complex.div; ring
+        · rw [set_row.ne _ _ _ _ _ him, M_def]
+          by_cases hilt : i < m
+          · have hilt1 : i < m + 1 := by omega
+            rw [if_pos hilt, if_pos hilt1]
+          · have hilt1 : ¬ (i < m + 1) := by omega
+            rw [if_neg hilt, if_neg hilt1]
+      rw [hcongr, hrow, ih hm_le]
+  have hMn := hdet_step n (by omega)
+  have hcol0 : ∀ i < n, M n i n = complex.zero := by
+    intro i hi
+    rw [M_def, if_pos hi]
+    have hq_inv : complex.mul (Q n n) (complex.inv (Q n n)) = complex.one := complex.mul_inv_cancel (Q n n) hq_ne
+    unfold complex.div
+    have hr : complex.mul (complex.mul (Q i n) (Q n n)) (complex.inv (Q n n))
+        = complex.mul (Q i n) (complex.mul (Q n n) (complex.inv (Q n n))) := by ring
+    rw [hr, hq_inv]; ring
+  have hblk := cmat.det_block_lower n (M n) hcol0
+  have hsub_eq : cmat.det n (M n) = cmat.det n (mg.schur n Q) := by
+    apply cmat.det_congr
+    intro i hi j hj
+    unfold mg.schur; rw [M_def, if_pos hi]
+  have hdiag_eq : M n n n = Q n n := by
+    rw [M_def]
+    have hnot : ¬ (n < n) := by omega
+    rw [if_neg hnot]
+  rw [← hMn, hblk, hsub_eq, hdiag_eq]; ring
+
+-- Main properties of mg.sqrt_det:
+theorem mg.sqrt_det_sq (n : ℕ) :
+    ∀ Q : ℕ → ℕ → ℂ, mg.is_sym n Q → mg.is_pd_re n Q →
+      complex.mul (mg.sqrt_det n Q) (mg.sqrt_det n Q) = cmat.det n Q := by
+  induction n with Q hsym0 hpd0 m ih Q hsym hpd
+  · rw [mg.sqrt_det_zero, cmat.det_zero_eq]; ring
+  · rw [succ_eq_add_one.nat] at hsym hpd ⊢
+    have hq_pos : 0 < complex.re (Q m m) := mg.diag_re_pos (m + 1) m Q (by omega) hpd
+    have hq_ne : Q m m ≠ complex.zero := mg.diag_ne_zero (m + 1) m Q (by omega) hpd
+    have hS_sym := mg.schur_sym m Q hsym
+    have hS_pd := mg.schur_pd_re m Q hsym hpd
+    rw [mg.sqrt_det_succ, mg.det_eq_schur_mul_pivot m Q hq_ne]
+    have hr : complex.mul (complex.mul (mg.sqrt_det m (mg.schur m Q)) (cgi.csqrt (Q m m)))
+                          (complex.mul (mg.sqrt_det m (mg.schur m Q)) (cgi.csqrt (Q m m)))
+        = complex.mul (complex.mul (mg.sqrt_det m (mg.schur m Q)) (mg.sqrt_det m (mg.schur m Q)))
+                      (complex.mul (cgi.csqrt (Q m m)) (cgi.csqrt (Q m m))) := by ring
+    rw [hr, ih (mg.schur m Q) hS_sym hS_pd, cgi.csqrt_sq (Q m m) hq_pos]
+
+theorem mg.sqrt_det_ne_zero (n : ℕ) :
+    ∀ Q : ℕ → ℕ → ℂ, mg.is_sym n Q → mg.is_pd_re n Q →
+      mg.sqrt_det n Q ≠ complex.zero := by
+  induction n with Q hsym0 hpd0 h0 m ih Q hsym hpd h0
+  · rw [mg.sqrt_det_zero] at h0
+    have h1 : complex.re complex.one = complex.re complex.zero := by rw [h0]
+    unfold complex.one complex.zero at h1; simp at h1; linarith
+  · rw [succ_eq_add_one.nat] at hsym hpd h0
+    have hq_pos : 0 < complex.re (Q m m) := mg.diag_re_pos (m + 1) m Q (by omega) hpd
+    have hS_sym := mg.schur_sym m Q hsym
+    have hS_pd := mg.schur_pd_re m Q hsym hpd
+    have h1 := ih (mg.schur m Q) hS_sym hS_pd
+    have h2 := cgi.csqrt_ne_zero (Q m m) hq_pos
+    rw [mg.sqrt_det_succ] at h0
+    have h2_inv := complex.mul_inv_cancel (cgi.csqrt (Q m m)) h2
+    have hmul : complex.mul (complex.mul (mg.sqrt_det m (mg.schur m Q)) (cgi.csqrt (Q m m))) (complex.inv (cgi.csqrt (Q m m)))
+        = complex.mul complex.zero (complex.inv (cgi.csqrt (Q m m))) := by rw [h0]
+    have hr : complex.mul (complex.mul (mg.sqrt_det m (mg.schur m Q)) (cgi.csqrt (Q m m))) (complex.inv (cgi.csqrt (Q m m)))
+        = complex.mul (mg.sqrt_det m (mg.schur m Q)) (complex.mul (cgi.csqrt (Q m m)) (complex.inv (cgi.csqrt (Q m m)))) := by ring
+    rw [hr, h2_inv, complex.mul_one_r, complex.mul_zero_l] at hmul
+    exact h1 hmul
+
+theorem mg.sqrt_det_congr (n : ℕ) :
+    ∀ Q Q' : ℕ → ℕ → ℂ, (∀ i < n, ∀ j < n, Q i j = Q' i j) →
+      mg.sqrt_det n Q = mg.sqrt_det n Q' := by
+  induction n with Q Q' heq0 m ih Q Q' heq
+  · rfl
+  · rw [succ_eq_add_one.nat] at heq ⊢
+    rw [mg.sqrt_det_succ, mg.sqrt_det_succ]
+    have hq : Q m m = Q' m m := heq m (by omega) m (by omega)
+    have hS : ∀ i < m, ∀ j < m, mg.schur m Q i j = mg.schur m Q' i j := by
+      intro i hi j hj
+      unfold mg.schur
+      rw [heq i (by omega) j (by omega), heq i (by omega) m (by omega), heq m (by omega) j (by omega), hq]
+    rw [ih (mg.schur m Q) (mg.schur m Q') hS, hq]
+
+theorem mg.sqrt_det_id (n : ℕ) : mg.sqrt_det n cmat.id = complex.one := by
+  induction n with m ih
+  · rfl
+  · rw [succ_eq_add_one.nat, mg.sqrt_det_succ]
+    have hid_mm : cmat.id m m = complex.one := by unfold cmat.id; rfl
+    have hS_id : ∀ i < m, ∀ j < m, mg.schur m cmat.id i j = cmat.id i j := by
+      intro i hi j hj
+      unfold mg.schur cmat.id
+      have hne : i ≠ m := by omega
+      rw [if_neg hne]
+      unfold complex.div; ring
+    rw [mg.sqrt_det_congr m (mg.schur m cmat.id) cmat.id hS_id, ih, hid_mm]
+    have h1 : complex.one = complex.of_real 1 := by apply complex.ext <;> unfold complex.one complex.of_real <;> simp
+    rw [h1, cgi.csqrt_of_real 1 (by linarith)]
+    have hs1 : sqrt 1 = 1 := by
+      have hsq := sqrt_sq 1 (by linarith)
+      have hnn := sqrt_nonneg 1
+      nlinarith
+    rw [hs1, ← h1]; ring
+
+-- Real symmetric positive-definite matrices have strictly positive REAL mg.sqrt_det!
+theorem mg.sqrt_det_real_pd (n : ℕ) :
+    ∀ Q : ℕ → ℕ → ℂ, mg.is_sym n Q → mg.is_pd_re n Q →
+      (∀ i < n, ∀ j < n, complex.im (Q i j) = 0) →
+      complex.im (mg.sqrt_det n Q) = 0 ∧ 0 < complex.re (mg.sqrt_det n Q) := by
+  induction n with Q hsym0 hpd0 hreal0 m ih Q hsym hpd hreal
+  · rw [mg.sqrt_det_zero]; unfold complex.one; simp
+  · rw [succ_eq_add_one.nat] at hsym hpd hreal ⊢
+    have hq_pos : 0 < complex.re (Q m m) := mg.diag_re_pos (m + 1) m Q (by omega) hpd
+    have hq_im : complex.im (Q m m) = 0 := hreal m (by omega) m (by omega)
+    have hq_real : Q m m = complex.of_real (complex.re (Q m m)) := complex.eq_of_real_of_im_zero (Q m m) hq_im
+    have hS_sym := mg.schur_sym m Q hsym
+    have hS_pd := mg.schur_pd_re m Q hsym hpd
+    have hS_real : ∀ i < m, ∀ j < m, complex.im (mg.schur m Q i j) = 0 := by
+      intro i hi j hj
+      unfold mg.schur
+      have h1 := complex.eq_of_real_of_im_zero (Q i j) (hreal i (by omega) j (by omega))
+      have h2 := complex.eq_of_real_of_im_zero (Q i m) (hreal i (by omega) m (by omega))
+      have h3 := complex.eq_of_real_of_im_zero (Q m j) (hreal m (by omega) j (by omega))
+      rw [h1, h2, h3, hq_real]
+      unfold complex.div complex.inv complex.of_real complex.norm_sq complex.conj
+      simp [complex.sub_im, complex.mul_im, complex.mul_re]
+    have hS := ih (mg.schur m Q) hS_sym hS_pd hS_real
+    rw [mg.sqrt_det_succ, hq_real, cgi.csqrt_of_real (complex.re (Q m m)) hq_pos]
+    have hsr_pos : 0 < sqrt (complex.re (Q m m)) := sqrt_pos (complex.re (Q m m)) hq_pos
+    refine ⟨?_, ?_⟩
+    · rw [complex.mul_im, hS.1]; unfold complex.of_real; simp
+    · rw [complex.mul_re, hS.1]; unfold complex.of_real; simp; nlinarith
+
+-- Existence of a solution Q w = β for any symmetric Re(Q) > 0 matrix (via Schur recursion):
+theorem mg.exists_sol (n : ℕ) :
+    ∀ Q : ℕ → ℕ → ℂ, mg.is_sym n Q → mg.is_pd_re n Q →
+      ∀ β : ℕ → ℂ, ∃ w : ℕ → ℂ, ∀ i < n, cmat.apply n Q w i = β i := by
+  induction n with Q hsym0 hpd0 β0 m ih Q hsym hpd β
+  · exact ⟨fun _ => complex.zero, fun i hi => by omega⟩
+  · rw [succ_eq_add_one.nat] at hsym hpd ⊢
+    have hq_ne : Q m m ≠ complex.zero := mg.diag_ne_zero (m + 1) m Q (by omega) hpd
+    have hq_inv : complex.mul (Q m m) (complex.inv (Q m m)) = complex.one := complex.mul_inv_cancel (Q m m) hq_ne
+    let S := mg.schur m Q
+    have hS_sym : mg.is_sym m S := by rw [S_def]; exact mg.schur_sym m Q hsym
+    have hS_pd : mg.is_pd_re m S := by rw [S_def]; exact mg.schur_pd_re m Q hsym hpd
+    let β' : ℕ → ℂ := fun i => complex.sub (β i) (complex.mul (complex.div (Q i m) (Q m m)) (β m))
+    obtain ⟨w', hw'⟩ := ih S hS_sym hS_pd β'
+    let wn : ℂ := complex.div (complex.sub (β m) (csum m (fun j => complex.mul (Q m j) (w' j)))) (Q m m)
+    let w : ℕ → ℂ := mg.csnoc m w' wn
+    refine ⟨w, ?_⟩
+    intro i hi
+    unfold cmat.apply
+    rw [csum.succ]
+    have hsum_eq : csum m (fun j => complex.mul (Q i j) (w j)) = csum m (fun j => complex.mul (Q i j) (w' j)) := by
+      apply csum.congr
+      intro j hj
+      rw [w_def]; unfold mg.csnoc
+      have hne : j ≠ m := by omega
+      simp [hne]
+    have hwn_eq : w m = wn := by rw [w_def]; unfold mg.csnoc; simp
+    rw [hsum_eq, hwn_eq]
+    by_cases him : i = m
+    · rw [him, wn_def]; unfold complex.div
+      have hr : complex.mul (Q m m) (complex.mul (complex.sub (β m) (csum m (fun j => complex.mul (Q m j) (w' j)))) (complex.inv (Q m m)))
+          = complex.mul (complex.sub (β m) (csum m (fun j => complex.mul (Q m j) (w' j)))) (complex.mul (Q m m) (complex.inv (Q m m))) := by ring
+      rw [hr, hq_inv]; ring
+    · have hilt : i < m := by omega
+      have hSi := hw' i hilt
+      unfold cmat.apply at hSi
+      rw [S_def, β'_def] at hSi
+      unfold mg.schur at hSi
+      have hsplit : csum m (fun j => complex.mul (complex.sub (Q i j) (complex.div (complex.mul (Q i m) (Q m j)) (Q m m))) (w' j))
+          = complex.sub (csum m (fun j => complex.mul (Q i j) (w' j)))
+                        (complex.mul (complex.div (Q i m) (Q m m)) (csum m (fun j => complex.mul (Q m j) (w' j)))) := by
+        have h1 : csum m (fun j => complex.mul (complex.sub (Q i j) (complex.div (complex.mul (Q i m) (Q m j)) (Q m m))) (w' j))
+            = csum m (fun j => complex.sub (complex.mul (Q i j) (w' j))
+                                           (complex.mul (complex.div (Q i m) (Q m m)) (complex.mul (Q m j) (w' j)))) := by
+          apply csum.congr
+          intro j _
+          unfold complex.div; ring
+        rw [h1, csum.sub, csum.scale_left]
+      rw [hsplit] at hSi
+      rw [wn_def]
+      have hrel : complex.add (csum m (fun j => complex.mul (Q i j) (w' j)))
+                              (complex.mul (Q i m) (complex.div (complex.sub (β m) (csum m (fun j => complex.mul (Q m j) (w' j)))) (Q m m)))
+          = complex.add (complex.sub (csum m (fun j => complex.mul (Q i j) (w' j)))
+                                     (complex.mul (complex.div (Q i m) (Q m m)) (csum m (fun j => complex.mul (Q m j) (w' j)))))
+                        (complex.mul (complex.div (Q i m) (Q m m)) (β m)) := by
+        unfold complex.div; ring
+      rw [hrel, hSi]; ring
+
+-- ====================================================================================
+-- SECTION 2: ITERATED n-DIMENSIONAL IMPROPER INTEGRAL & COMPLEX GAUSSIAN INTEGRAL
+-- ====================================================================================
+
+def mg.has_int : ℕ → ((ℕ → ℝ) → ℂ) → ℂ → Prop
+  | 0, f, V => f (fun _ => 0) = V
+  | n + 1, f, V =>
+      ∃ g : (ℕ → ℝ) → ℂ,
+        (∀ (y : ℕ → ℝ) (N : ℕ), cgi.has_cint (fun x => f (mg.snoc n y x)) (-(N : ℝ)) (N : ℝ) (cgi.cint (fun x => f (mg.snoc n y x)) (-(N : ℝ)) (N : ℝ))) ∧
+        (∀ y : ℕ → ℝ, ctends_to (fun (N : ℕ) => cgi.cint (fun x => f (mg.snoc n y x)) (-(N : ℝ)) (N : ℝ)) (g y)) ∧
+        mg.has_int n g V
+
+theorem mg.has_int_zero (f : (ℕ → ℝ) → ℂ) (V : ℂ) :
+    mg.has_int 0 f V ↔ f (fun _ => 0) = V := by
+  constructor <;> intro h <;> exact h
+
+theorem mg.has_int_succ (n : ℕ) (f : (ℕ → ℝ) → ℂ) (V : ℂ) :
+    mg.has_int (n + 1) f V ↔
+      ∃ g : (ℕ → ℝ) → ℂ,
+        (∀ (y : ℕ → ℝ) (N : ℕ), cgi.has_cint (fun x => f (mg.snoc n y x)) (-(N : ℝ)) (N : ℝ) (cgi.cint (fun x => f (mg.snoc n y x)) (-(N : ℝ)) (N : ℝ))) ∧
+        (∀ y : ℕ → ℝ, ctends_to (fun (N : ℕ) => cgi.cint (fun x => f (mg.snoc n y x)) (-(N : ℝ)) (N : ℝ)) (g y)) ∧
+        mg.has_int n g V := by
+  constructor <;> intro h <;> exact h
+
+theorem mg.has_int_congr (n : ℕ) :
+    ∀ (f g : (ℕ → ℝ) → ℂ) (V : ℂ), (∀ x : ℕ → ℝ, f x = g x) →
+      mg.has_int n f V → mg.has_int n g V := by
+  induction n with f g V heq hf m ih f g V heq hf
+  · rw [mg.has_int_zero] at hf ⊢
+    rw [← heq (fun _ => 0)]; exact hf
+  · rw [succ_eq_add_one.nat, mg.has_int_succ] at hf ⊢
+    obtain ⟨h, hh_ci, hh_lim, hh_int⟩ := hf
+    refine ⟨h, ?_, ?_, hh_int⟩
+    · intro y N
+      have hfe : (fun x => g (mg.snoc m y x)) = (fun x => f (mg.snoc m y x)) := by
+        funext x; exact (heq (mg.snoc m y x)).symm
+      rw [hfe]; exact hh_ci y N
+    · intro y
+      have hfn : (fun N : ℕ => cgi.cint (fun x => g (mg.snoc m y x)) (-(N : ℝ)) (N : ℝ))
+          = (fun N : ℕ => cgi.cint (fun x => f (mg.snoc m y x)) (-(N : ℝ)) (N : ℝ)) := by
+        funext N
+        have hfe : (fun x => g (mg.snoc m y x)) = (fun x => f (mg.snoc m y x)) := by
+          funext x; exact (heq (mg.snoc m y x)).symm
+        rw [hfe]
+      rw [hfn]; exact hh_lim y
+
+-- Unique value of iterated complex integral:
+theorem mg.has_int_unique (n : ℕ) :
+    ∀ (f : (ℕ → ℝ) → ℂ) (V1 V2 : ℂ), mg.has_int n f V1 → mg.has_int n f V2 → V1 = V2 := by
+  induction n with f V1 V2 h1 h2 m ih f V1 V2 h1 h2
+  · rw [mg.has_int_zero] at h1 h2
+    rw [← h1, h2]
+  · rw [succ_eq_add_one.nat, mg.has_int_succ] at h1 h2
+    obtain ⟨g1, _, hg1_lim, hg1_int⟩ := h1
+    obtain ⟨g2, _, hg2_lim, hg2_int⟩ := h2
+    have hgeq : ∀ y : ℕ → ℝ, g1 y = g2 y := by
+      intro y
+      have h1' := hg1_lim y
+      have h2' := hg2_lim y
+      rw [ctends_to.iff_re_im] at h1' h2'
+      apply complex.ext
+      · exact tends_to.unique _ _ _ h1'.1 h2'.1
+      · exact tends_to.unique _ _ _ h1'.2 h2'.2
+    have hg2_from_g1 := mg.has_int_congr m g1 g2 V1 hgeq hg1_int
+    exact ih g2 V1 V2 hg2_from_g1 hg2_int
+
+-- Unconditional complex scalar multiplication linearity for mg.has_int:
+theorem mg.has_int_const_mul (n : ℕ) :
+    ∀ (C : ℂ) (f : (ℕ → ℝ) → ℂ) (V : ℂ),
+      mg.has_int n f V →
+      mg.has_int n (fun x => complex.mul C (f x)) (complex.mul C V) := by
+  induction n with C f V hf m ih C f V hf
+  · rw [mg.has_int_zero] at hf ⊢
+    rw [hf]
+  · rw [succ_eq_add_one.nat, mg.has_int_succ] at hf ⊢
+    obtain ⟨g, hg_ci, hg_lim, hg_int⟩ := hf
+    refine ⟨fun y => complex.mul C (g y), ?_, ?_, ih C g V hg_int⟩
+    · intro y N
+      have hci := hg_ci y N
+      have hcm := cgi.has_cint_const_mul C (fun x => f (mg.snoc m y x)) (-(N : ℝ)) (N : ℝ) _ hci
+      have heq := cgi.cint_const_mul C (fun x => f (mg.snoc m y x)) (-(N : ℝ)) (N : ℝ) hci
+      rw [heq]; exact hcm
+    · intro y
+      have hm := ctends_to.const_mul C _ (g y) (hg_lim y)
+      have hseq : (fun N : ℕ => complex.mul C (cgi.cint (fun x => f (mg.snoc m y x)) (-(N : ℝ)) (N : ℝ)))
+          = (fun N : ℕ => cgi.cint (fun x => complex.mul C (f (mg.snoc m y x))) (-(N : ℝ)) (N : ℝ)) := by
+        funext N
+        exact (cgi.cint_const_mul C (fun x => f (mg.snoc m y x)) (-(N : ℝ)) (N : ℝ) (hg_ci y N)).symm
+      rw [hseq] at hm
+      exact hm
+
+-- Helper: integrand exp(-pi * alpha * (x + c)^2) has a complex Darboux integral on [-R, R]:
+private theorem mg_complete_sq_has_cint (α c : ℂ) (R : ℝ) (hR : 0 ≤ R) :
+    let f : ℝ → ℂ := fun x => complex.exp (complex.neg (complex.mul (complex.of_real pi) (complex.mul α (complex.mul (complex.add (complex.of_real x) c) (complex.add (complex.of_real x) c))))) in
+    cgi.has_cint f (-R) R (cgi.cint f (-R) R) := by
+  let f : ℝ → ℂ := fun x => complex.exp (complex.neg (complex.mul (complex.of_real pi) (complex.mul α (complex.mul (complex.add (complex.of_real x) c) (complex.add (complex.of_real x) c)))))
+  have hre_fn : ∀ x : ℝ, complex.re (f x)
+      = exp (complex.re (complex.neg (complex.mul (complex.of_real pi) (complex.mul α (complex.mul (complex.add (complex.of_real x) c) (complex.add (complex.of_real x) c)))))) *
+        cos (complex.im (complex.neg (complex.mul (complex.of_real pi) (complex.mul α (complex.mul (complex.add (complex.of_real x) c) (complex.add (complex.of_real x) c)))))) := by
+    intro x; rw [f_def]; unfold complex.exp; simp
+  have him_fn : ∀ x : ℝ, complex.im (f x)
+      = exp (complex.re (complex.neg (complex.mul (complex.of_real pi) (complex.mul α (complex.mul (complex.add (complex.of_real x) c) (complex.add (complex.of_real x) c)))))) *
+        sin (complex.im (complex.neg (complex.mul (complex.of_real pi) (complex.mul α (complex.mul (complex.add (complex.of_real x) c) (complex.add (complex.of_real x) c)))))) := by
+    intro x; rw [f_def]; unfold complex.exp; simp
+  have hre_cont : ∀ u : ℝ, continuous_at (fun x => complex.re (f x)) u := by
+    intro u
+    have hpoly : (fun x => complex.re (f x))
+        = (fun x => exp (-(pi * (complex.re α * ((x + complex.re c) * (x + complex.re c) - complex.im c * complex.im c) - complex.im α * (2 * (x + complex.re c) * complex.im c)))) *
+                    cos (-(pi * (complex.re α * (2 * (x + complex.re c) * complex.im c) + complex.im α * ((x + complex.re c) * (x + complex.re c) - complex.im c * complex.im c))))) := by
+      funext x; rw [hre_fn x]
+      congr 1 <;> congr 1 <;> (simp [complex.neg_re, complex.neg_im, complex.mul_re, complex.mul_im, complex.add_re, complex.add_im, complex.of_real]; ring)
+    rw [hpoly]; continuity
+  have him_cont : ∀ u : ℝ, continuous_at (fun x => complex.im (f x)) u := by
+    intro u
+    have hpoly : (fun x => complex.im (f x))
+        = (fun x => exp (-(pi * (complex.re α * ((x + complex.re c) * (x + complex.re c) - complex.im c * complex.im c) - complex.im α * (2 * (x + complex.re c) * complex.im c)))) *
+                    sin (-(pi * (complex.re α * (2 * (x + complex.re c) * complex.im c) + complex.im α * ((x + complex.re c) * (x + complex.re c) - complex.im c * complex.im c))))) := by
+      funext x; rw [him_fn x]
+      congr 1 <;> congr 1 <;> (simp [complex.neg_re, complex.neg_im, complex.mul_re, complex.mul_im, complex.add_re, complex.add_im, complex.of_real]; ring)
+    rw [hpoly]; continuity
+  obtain ⟨Ir, hIr⟩ := darboux.continuous (fun x => complex.re (f x)) (-R) R (by linarith) (fun u _ _ => hre_cont u)
+  obtain ⟨Ii, hIi⟩ := darboux.continuous (fun x => complex.im (f x)) (-R) R (by linarith) (fun u _ _ => him_cont u)
+  have h1 : rint (fun x => complex.re (f x)) (-R) R = Ir := rint.eq_of_has_integral _ (-R) R Ir hIr
+  have h2 : rint (fun x => complex.im (f x)) (-R) R = Ii := rint.eq_of_has_integral _ (-R) R Ii hIi
+  have hgoal : cgi.has_cint f (-R) R (cgi.cint f (-R) R) := by
+    unfold cgi.has_cint cgi.cint; simp; rw [h1, h2]; exact ⟨hIr, hIi⟩
+  rw [f_def] at hgoal; exact hgoal
+
+-- 2.1 MAIN THEOREM: GENERAL n-DIMENSIONAL COMPLEX SQUEEZED & SHIFTED GAUSSIAN INTEGRAL!
+-- For EVERY n, EVERY symmetric n x n complex matrix Q with Re(Q) > 0, and EVERY β, w : ℕ → ℂ
+-- satisfying Q w = β on 0..n-1:
+--   ∫_{ℝ^n} exp(-π x^T Q x + 2π β^T x) dx  =  (mg.sqrt_det n Q)^{-1} * exp(π β^T w)
+theorem mg.gauss_nd_with_sol (n : ℕ) :
+    ∀ (Q : ℕ → ℕ → ℂ) (β w : ℕ → ℂ),
+      mg.is_sym n Q → mg.is_pd_re n Q →
+      (∀ i < n, cmat.apply n Q w i = β i) →
+      mg.has_int n
+        (fun x => complex.exp (complex.add
+          (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form n Q (mg.of_real_vec x))))
+          (complex.mul (complex.of_real (2 * pi)) (mg.dot n β (mg.of_real_vec x)))))
+        (complex.mul (complex.inv (mg.sqrt_det n Q))
+          (complex.exp (complex.mul (complex.of_real pi) (mg.dot n β w)))) := by
+  induction n with Q β w hsym0 hpd0 hsol0 m ih Q β w hsym hpd hsol
+  · rw [mg.has_int_zero, mg.sqrt_det_zero]
+    have hq0 : mg.quad_form 0 Q (mg.of_real_vec (fun _ => 0)) = complex.zero := by
+      unfold mg.quad_form mg.bilin_form; exact csum.zero _
+    have hd0 : mg.dot 0 β (mg.of_real_vec (fun _ => 0)) = complex.zero := by
+      unfold mg.dot; exact csum.zero _
+    have hdw0 : mg.dot 0 β w = complex.zero := by
+      unfold mg.dot; exact csum.zero _
+    rw [hq0, hd0, hdw0]
+    have h1 : complex.inv complex.one = complex.one := by
+      have h := complex.mul_inv_cancel complex.one (by intro h0; have hr : complex.re complex.one = complex.re complex.zero := by rw [h0]; unfold complex.one complex.zero at hr; simp at hr; linarith)
+      rw [complex.mul_one_l] at h; exact h
+    rw [h1]
+    have hz : complex.add (complex.neg (complex.mul (complex.of_real pi) complex.zero)) (complex.mul (complex.of_real (2 * pi)) complex.zero) = complex.zero := by ring
+    have hz2 : complex.mul (complex.of_real pi) complex.zero = complex.zero := by ring
+    rw [hz, hz2, complex.mul_one_l]
+  · rw [succ_eq_add_one.nat] at hsym hpd hsol ⊢
+    rw [mg.has_int_succ]
+      have hq_pos : 0 < complex.re (Q m m) := mg.diag_re_pos (m + 1) m Q (by omega) hpd
+      have hq_ne : Q m m ≠ complex.zero := mg.diag_ne_zero (m + 1) m Q (by omega) hpd
+      let q : ℂ := Q m m
+      have hq_inv : complex.mul q (complex.inv q) = complex.one := by rw [q_def]; exact complex.mul_inv_cancel (Q m m) hq_ne
+      let S : ℕ → ℕ → ℂ := mg.schur m Q
+      have hS_sym : mg.is_sym m S := by rw [S_def]; exact mg.schur_sym m Q hsym
+      have hS_pd : mg.is_pd_re m S := by rw [S_def]; exact mg.schur_pd_re m Q hsym hpd
+      let β' : ℕ → ℂ := fun i => complex.sub (β i) (complex.mul (complex.div (Q i m) q) (β m))
+      -- Verify S w = β' on 0..m-1:
+      have hsol' : ∀ i < m, cmat.apply m S w i = β' i := by
+        intro i hi
+        have hQi := hsol i (by omega)
+        have hQm := hsol m (by omega)
+        unfold cmat.apply at hQi hQm ⊢
+        rw [csum.succ] at hQi hQm
+        rw [S_def, β'_def]
+        unfold mg.schur
+        have hsplit : csum m (fun j => complex.mul (complex.sub (Q i j) (complex.div (complex.mul (Q i m) (Q m j)) (Q m m))) (w j))
+            = complex.sub (csum m (fun j => complex.mul (Q i j) (w j)))
+                          (complex.mul (complex.div (Q i m) q) (csum m (fun j => complex.mul (Q m j) (w j)))) := by
+          have h1 : csum m (fun j => complex.mul (complex.sub (Q i j) (complex.div (complex.mul (Q i m) (Q m j)) (Q m m))) (w j))
+              = csum m (fun j => complex.sub (complex.mul (Q i j) (w j))
+                                             (complex.mul (complex.div (Q i m) q) (complex.mul (Q m j) (w j)))) := by
+            apply csum.congr
+            intro j _
+            rw [q_def]; unfold complex.div; ring
+          rw [h1, csum.sub, csum.scale_left]
+        rw [hsplit]
+        have hsub_i : csum m (fun j => complex.mul (Q i j) (w j)) = complex.sub (β i) (complex.mul (Q i m) (w m)) := by
+          rw [← hQi]; ring
+        have hsub_m : csum m (fun j => complex.mul (Q m j) (w j)) = complex.sub (β m) (complex.mul q (w m)) := by
+          rw [q_def, ← hQm]; ring
+        rw [hsub_i, hsub_m]
+        unfold complex.div
+        have hr : complex.mul (complex.mul (Q i m) (complex.inv q)) (complex.sub (β m) (complex.mul q (w m)))
+            = complex.sub (complex.mul (complex.mul (Q i m) (complex.inv q)) (β m))
+                          (complex.mul (complex.mul (Q i m) (w m)) (complex.mul q (complex.inv q))) := by ring
+        rw [hr, hq_inv]; ring
+      -- Verify dot (m+1) β w = dot m β' w + β_m^2 / q:
+      have hdot_id : mg.dot (m + 1) β w = complex.add (mg.dot m β' w) (complex.div (complex.mul (β m) (β m)) q) := by
+        unfold mg.dot
+        rw [csum.succ]
+        have hQm := hsol m (by omega)
+        unfold cmat.apply at hQm
+        rw [csum.succ] at hQm
+        have hsub_m : csum m (fun i => complex.mul (Q i m) (w i)) = complex.sub (β m) (complex.mul q (w m)) := by
+          have hsym_sum : csum m (fun i => complex.mul (Q i m) (w i)) = csum m (fun i => complex.mul (Q m i) (w i)) := by
+            apply csum.congr; intro i hi; rw [hsym i (by omega) m (by omega)]
+          rw [hsym_sum, q_def, ← hQm]; ring
+        have hβ'w : csum m (fun i => complex.mul (β' i) (w i))
+            = complex.sub (csum m (fun i => complex.mul (β i) (w i)))
+                          (complex.mul (complex.div (β m) q) (csum m (fun i => complex.mul (Q i m) (w i)))) := by
+          have h1 : csum m (fun i => complex.mul (β' i) (w i))
+              = csum m (fun i => complex.sub (complex.mul (β i) (w i))
+                                             (complex.mul (complex.div (β m) q) (complex.mul (Q i m) (w i)))) := by
+            apply csum.congr
+            intro i _
+            rw [β'_def]; unfold complex.div; ring
+          rw [h1, csum.sub, csum.scale_left]
+        rw [hβ'w, hsub_m]
+        unfold complex.div
+        have hr : complex.mul (complex.mul (β m) (complex.inv q)) (complex.sub (β m) (complex.mul q (w m)))
+            = complex.sub (complex.mul (complex.mul (β m) (β m)) (complex.inv q))
+                          (complex.mul (complex.mul (β m) (w m)) (complex.mul q (complex.inv q))) := by ring
+        rw [hr, hq_inv]; ring
+      -- For each y : ℕ → ℝ, complete the square in x = x_m:
+      let g : (ℕ → ℝ) → ℂ := fun y =>
+        complex.mul (complex.mul (complex.inv (cgi.csqrt q)) (complex.exp (complex.div (complex.mul (complex.of_real pi) (complex.mul (β m) (β m))) q)))
+          (complex.exp (complex.add
+            (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form m S (mg.of_real_vec y))))
+            (complex.mul (complex.of_real (2 * pi)) (mg.dot m β' (mg.of_real_vec y)))))
+      -- Algebraic factorization of the (m+1)-dim integrand at snoc m y x:
+      have hfactor : ∀ (y : ℕ → ℝ) (x : ℝ),
+          let cy : ℂ := complex.div (complex.sub (csum m (fun i => complex.mul (Q m i) (mg.of_real_vec y i))) (β m)) q in
+          let Cy : ℂ := complex.exp (complex.add
+            (complex.div (complex.mul (complex.of_real pi) (complex.mul (β m) (β m))) q)
+            (complex.add
+              (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form m S (mg.of_real_vec y))))
+              (complex.mul (complex.of_real (2 * pi)) (mg.dot m β' (mg.of_real_vec y))))) in
+          complex.exp (complex.add
+            (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form (m + 1) Q (mg.of_real_vec (mg.snoc m y x)))))
+            (complex.mul (complex.of_real (2 * pi)) (mg.dot (m + 1) β (mg.of_real_vec (mg.snoc m y x)))))
+          = complex.mul Cy
+              (complex.exp (complex.neg (complex.mul (complex.of_real pi) (complex.mul q (complex.mul (complex.add (complex.of_real x) cy) (complex.add (complex.of_real x) cy)))))) := by
+        intro y x
+        let L : ℂ := csum m (fun i => complex.mul (Q m i) (mg.of_real_vec y i))
+        let cy : ℂ := complex.div (complex.sub L (β m)) q
+        rw [← complex.exp_add]
+        congr 1
+        have hagree : ∀ i < m, mg.of_real_vec (mg.snoc m y x) i = mg.of_real_vec y i := by
+          intro i hi; unfold mg.of_real_vec mg.snoc; have hne : i ≠ m := by omega; simp [hne]
+        have hlast : mg.of_real_vec (mg.snoc m y x) m = complex.of_real x := by
+          unfold mg.of_real_vec mg.snoc; simp
+        have hqsplit := mg.schur_quad_split m Q (mg.of_real_vec (mg.snoc m y x)) hsym hq_ne
+        have hL_eq : csum m (fun i => complex.mul (Q m i) (mg.of_real_vec (mg.snoc m y x) i)) = L := by
+          rw [L_def]; apply csum.congr; intro i hi; rw [hagree i hi]
+        have hS_eq : mg.quad_form m (mg.schur m Q) (mg.of_real_vec (mg.snoc m y x)) = mg.quad_form m S (mg.of_real_vec y) := by
+          rw [S_def]; exact mg.quad_form_congr m (mg.schur m Q) (mg.schur m Q) _ _ (fun _ _ _ _ => rfl) hagree
+        have hdot_split : mg.dot (m + 1) β (mg.of_real_vec (mg.snoc m y x))
+            = complex.add (mg.dot m β (mg.of_real_vec y)) (complex.mul (β m) (complex.of_real x)) := by
+          unfold mg.dot; rw [csum.succ, hlast]
+          congr 1; apply csum.congr; intro i hi; rw [hagree i hi]
+        have hβ'y : mg.dot m β' (mg.of_real_vec y)
+            = complex.sub (mg.dot m β (mg.of_real_vec y)) (complex.mul (complex.div (β m) q) L) := by
+          unfold mg.dot
+          have h1 : csum m (fun i => complex.mul (β' i) (mg.of_real_vec y i))
+              = csum m (fun i => complex.sub (complex.mul (β i) (mg.of_real_vec y i))
+                                             (complex.mul (complex.div (β m) q) (complex.mul (Q m i) (mg.of_real_vec y i)))) := by
+            apply csum.congr; intro i hi
+            rw [β'_def, hsym i (by omega) m (by omega)]; unfold complex.div; ring
+          rw [h1, csum.sub, csum.scale_left, ← L_def]
+        rw [hqsplit, hL_eq, hS_eq, hlast, hdot_split, hβ'y]
+        have h2pi : complex.of_real (2 * pi) = complex.mul (complex.of_real 2) (complex.of_real pi) := by
+          apply complex.ext <;> unfold complex.of_real <;> simp [complex.mul_re, complex.mul_im] <;> ring
+        have h2 : complex.of_real 2 = complex.add complex.one complex.one := by
+          apply complex.ext <;> unfold complex.of_real complex.one <;> simp [complex.add_re, complex.add_im] <;> ring
+        have hq_c : complex.mul q (complex.div (complex.sub L (β m)) q) = complex.sub L (β m) := by
+          unfold complex.div
+          have hr : complex.mul q (complex.mul (complex.sub L (β m)) (complex.inv q))
+              = complex.mul (complex.sub L (β m)) (complex.mul q (complex.inv q)) := by ring
+          rw [hr, hq_inv]; ring
+        have hq_L : complex.mul q (complex.div L q) = L := by
+          unfold complex.div
+          have hr : complex.mul q (complex.mul L (complex.inv q))
+              = complex.mul L (complex.mul q (complex.inv q)) := by ring
+          rw [hr, hq_inv]; ring
+        have hsq_diff : complex.mul q (complex.mul (complex.add (complex.of_real x) (complex.div (complex.sub L (β m)) q)) (complex.add (complex.of_real x) (complex.div (complex.sub L (β m)) q)))
+            = complex.add
+                (complex.sub (complex.mul q (complex.mul (complex.add (complex.of_real x) (complex.div L q)) (complex.add (complex.of_real x) (complex.div L q))))
+                             (complex.mul (complex.of_real 2) (complex.add (complex.mul (β m) (complex.of_real x)) (complex.mul (complex.div (β m) q) L))))
+                (complex.div (complex.mul (β m) (β m)) q) := by
+          have hsub_c : complex.add (complex.of_real x) (complex.div (complex.sub L (β m)) q)
+              = complex.sub (complex.add (complex.of_real x) (complex.div L q)) (complex.div (β m) q) := by
+            unfold complex.div; ring
+          rw [hsub_c]
+          have hq_bm : complex.mul q (complex.div (β m) q) = β m := by
+            unfold complex.div
+            have hr : complex.mul q (complex.mul (β m) (complex.inv q)) = complex.mul (β m) (complex.mul q (complex.inv q)) := by ring
+            rw [hr, hq_inv]; ring
+          have hq_bm2 : complex.mul q (complex.mul (complex.div (β m) q) (complex.div (β m) q)) = complex.div (complex.mul (β m) (β m)) q := by
+            have hr : complex.mul q (complex.mul (complex.div (β m) q) (complex.div (β m) q))
+                = complex.mul (complex.mul q (complex.div (β m) q)) (complex.div (β m) q) := by ring
+            rw [hr, hq_bm]; unfold complex.div; ring
+          have hexp1 : complex.mul q (complex.mul (complex.sub (complex.add (complex.of_real x) (complex.div L q)) (complex.div (β m) q))
+                                                  (complex.sub (complex.add (complex.of_real x) (complex.div L q)) (complex.div (β m) q)))
+              = complex.add
+                  (complex.sub (complex.mul q (complex.mul (complex.add (complex.of_real x) (complex.div L q)) (complex.add (complex.of_real x) (complex.div L q))))
+                               (complex.mul (complex.of_real 2) (complex.mul (complex.add (complex.of_real x) (complex.div L q)) (complex.mul q (complex.div (β m) q)))))
+                  (complex.mul q (complex.mul (complex.div (β m) q) (complex.div (β m) q))) := by
+            rw [h2]; ring
+          rw [hexp1, hq_bm, hq_bm2]; unfold complex.div; ring
+        let A : ℂ := complex.mul q (complex.mul (complex.add (complex.of_real x) (complex.div L q)) (complex.add (complex.of_real x) (complex.div L q)))
+        rw [← q_def, ← L_def, hsq_diff, ← A_def, h2pi]; unfold complex.div; ring
+      -- Supply g:
+      refine ⟨g, ?_, ?_, ?_⟩
+      · intro y N
+        let cy : ℂ := complex.div (complex.sub (csum m (fun i => complex.mul (Q m i) (mg.of_real_vec y i))) (β m)) q
+        let Cy : ℂ := complex.exp (complex.add
+          (complex.div (complex.mul (complex.of_real pi) (complex.mul (β m) (β m))) q)
+          (complex.add
+            (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form m S (mg.of_real_vec y))))
+            (complex.mul (complex.of_real (2 * pi)) (mg.dot m β' (mg.of_real_vec y)))))
+        have hfe : (fun x => complex.exp (complex.add
+            (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form (m + 1) Q (mg.of_real_vec (mg.snoc m y x)))))
+            (complex.mul (complex.of_real (2 * pi)) (mg.dot (m + 1) β (mg.of_real_vec (mg.snoc m y x))))))
+            = (fun x => complex.mul Cy (complex.exp (complex.neg (complex.mul (complex.of_real pi) (complex.mul q (complex.mul (complex.add (complex.of_real x) cy) (complex.add (complex.of_real x) cy))))))) := by
+          funext x; rw [cy_def, Cy_def]; exact hfactor y x
+        rw [hfe]
+        have hbase := mg_complete_sq_has_cint q cy (N : ℝ) (cast_nonneg.real N)
+        have hcm := cgi.has_cint_const_mul Cy _ (-(N : ℝ)) (N : ℝ) _ hbase
+        have heq := cgi.cint_const_mul Cy _ (-(N : ℝ)) (N : ℝ) hbase
+        rw [heq]; exact hcm
+      · intro y
+        let cy : ℂ := complex.div (complex.sub (csum m (fun i => complex.mul (Q m i) (mg.of_real_vec y i))) (β m)) q
+        let Cy : ℂ := complex.exp (complex.add
+          (complex.div (complex.mul (complex.of_real pi) (complex.mul (β m) (β m))) q)
+          (complex.add
+            (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form m S (mg.of_real_vec y))))
+            (complex.mul (complex.of_real (2 * pi)) (mg.dot m β' (mg.of_real_vec y)))))
+        have hfe : (fun x => complex.exp (complex.add
+            (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form (m + 1) Q (mg.of_real_vec (mg.snoc m y x)))))
+            (complex.mul (complex.of_real (2 * pi)) (mg.dot (m + 1) β (mg.of_real_vec (mg.snoc m y x))))))
+            = (fun x => complex.mul Cy (complex.exp (complex.neg (complex.mul (complex.of_real pi) (complex.mul q (complex.mul (complex.add (complex.of_real x) cy) (complex.add (complex.of_real x) cy))))))) := by
+          funext x; rw [cy_def, Cy_def]; exact hfactor y x
+        have h1d := cgi.complex_gauss_1d_complete_sq q cy (by rw [q_def]; exact hq_pos)
+        have hmul := ctends_to.const_mul Cy _ (complex.inv (cgi.csqrt q)) h1d
+        have hseq : (fun N : ℕ => complex.mul Cy (cgi.cint (fun x => complex.exp (complex.neg (complex.mul (complex.of_real pi) (complex.mul q (complex.mul (complex.add (complex.of_real x) cy) (complex.add (complex.of_real x) cy)))))) (-(N : ℝ)) (N : ℝ)))
+            = (fun N : ℕ => cgi.cint (fun x => complex.exp (complex.add
+                (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form (m + 1) Q (mg.of_real_vec (mg.snoc m y x)))))
+                (complex.mul (complex.of_real (2 * pi)) (mg.dot (m + 1) β (mg.of_real_vec (mg.snoc m y x)))))) (-(N : ℝ)) (N : ℝ)) := by
+          funext N
+          rw [hfe]
+          exact (cgi.cint_const_mul Cy _ (-(N : ℝ)) (N : ℝ) (mg_complete_sq_has_cint q cy (N : ℝ) (cast_nonneg.real N))).symm
+        have hgy : complex.mul Cy (complex.inv (cgi.csqrt q)) = g y := by
+          rw [Cy_def, g_def, complex.exp_add]; ring
+        rw [hseq, hgy] at hmul
+        exact hmul
+      · -- Outer m-dimensional integral via induction hypothesis + mg.has_int_const_mul:
+        have houter := ih S β' w hS_sym hS_pd hsol'
+        let K : ℂ := complex.mul (complex.inv (cgi.csqrt q)) (complex.exp (complex.div (complex.mul (complex.of_real pi) (complex.mul (β m) (β m))) q))
+        have hscaled := mg.has_int_const_mul m K _ _ houter
+        have hval : complex.mul K (complex.mul (complex.inv (mg.sqrt_det m S)) (complex.exp (complex.mul (complex.of_real pi) (mg.dot m β' w))))
+            = complex.mul (complex.inv (mg.sqrt_det (m + 1) Q)) (complex.exp (complex.mul (complex.of_real pi) (mg.dot (m + 1) β w))) := by
+          rw [K_def, mg.sqrt_det_succ, hdot_id, ← S_def, ← q_def]
+          have hS_ne : mg.sqrt_det m S ≠ complex.zero := mg.sqrt_det_ne_zero m S hS_sym hS_pd
+          have hq_s_ne : cgi.csqrt q ≠ complex.zero := cgi.csqrt_ne_zero q (by rw [q_def]; exact hq_pos)
+          have hinv_mul : complex.inv (complex.mul (mg.sqrt_det m S) (cgi.csqrt q))
+              = complex.mul (complex.inv (mg.sqrt_det m S)) (complex.inv (cgi.csqrt q)) := by
+            have h1 := complex.mul_inv_cancel (mg.sqrt_det m S) hS_ne
+            have h2 := complex.mul_inv_cancel (cgi.csqrt q) hq_s_ne
+            have hprod_ne : complex.mul (mg.sqrt_det m S) (cgi.csqrt q) ≠ complex.zero := by
+              intro h0
+              have hm1 : complex.mul (complex.mul (mg.sqrt_det m S) (cgi.csqrt q)) (complex.inv (cgi.csqrt q))
+                  = complex.mul complex.zero (complex.inv (cgi.csqrt q)) := by rw [h0]
+              have hr1 : complex.mul (complex.mul (mg.sqrt_det m S) (cgi.csqrt q)) (complex.inv (cgi.csqrt q))
+                  = complex.mul (mg.sqrt_det m S) (complex.mul (cgi.csqrt q) (complex.inv (cgi.csqrt q))) := by ring
+              rw [hr1, h2, complex.mul_one_r, complex.mul_zero_l] at hm1
+              exact hS_ne hm1
+            have h3 := complex.mul_inv_cancel (complex.mul (mg.sqrt_det m S) (cgi.csqrt q)) hprod_ne
+            have h4 : complex.mul (complex.mul (mg.sqrt_det m S) (cgi.csqrt q)) (complex.mul (complex.inv (mg.sqrt_det m S)) (complex.inv (cgi.csqrt q))) = complex.one := by
+              have hr : complex.mul (complex.mul (mg.sqrt_det m S) (cgi.csqrt q)) (complex.mul (complex.inv (mg.sqrt_det m S)) (complex.inv (cgi.csqrt q)))
+                  = complex.mul (complex.mul (mg.sqrt_det m S) (complex.inv (mg.sqrt_det m S))) (complex.mul (cgi.csqrt q) (complex.inv (cgi.csqrt q))) := by ring
+              rw [hr, h1, h2]; ring
+            have h5 : complex.mul (complex.inv (complex.mul (mg.sqrt_det m S) (cgi.csqrt q)))
+                                  (complex.mul (complex.mul (mg.sqrt_det m S) (cgi.csqrt q)) (complex.mul (complex.inv (mg.sqrt_det m S)) (complex.inv (cgi.csqrt q))))
+                = complex.mul (complex.inv (complex.mul (mg.sqrt_det m S) (cgi.csqrt q))) complex.one := by rw [h4]
+            have hr2 : complex.mul (complex.inv (complex.mul (mg.sqrt_det m S) (cgi.csqrt q)))
+                                   (complex.mul (complex.mul (mg.sqrt_det m S) (cgi.csqrt q)) (complex.mul (complex.inv (mg.sqrt_det m S)) (complex.inv (cgi.csqrt q))))
+                = complex.mul (complex.mul (complex.mul (mg.sqrt_det m S) (cgi.csqrt q)) (complex.inv (complex.mul (mg.sqrt_det m S) (cgi.csqrt q))))
+                              (complex.mul (complex.inv (mg.sqrt_det m S)) (complex.inv (cgi.csqrt q))) := by ring
+            rw [hr2, h3] at h5
+            have hl : complex.mul complex.one (complex.mul (complex.inv (mg.sqrt_det m S)) (complex.inv (cgi.csqrt q)))
+                = complex.mul (complex.inv (mg.sqrt_det m S)) (complex.inv (cgi.csqrt q)) := by ring
+            have hr3 : complex.mul (complex.inv (complex.mul (mg.sqrt_det m S) (cgi.csqrt q))) complex.one
+                = complex.inv (complex.mul (mg.sqrt_det m S) (cgi.csqrt q)) := by ring
+            rw [hl, hr3] at h5; exact h5.symm
+          rw [hinv_mul]
+          have hexp_eq : complex.mul (complex.exp (complex.div (complex.mul (complex.of_real pi) (complex.mul (β m) (β m))) q))
+                                     (complex.exp (complex.mul (complex.of_real pi) (mg.dot m β' w)))
+              = complex.exp (complex.mul (complex.of_real pi) (complex.add (mg.dot m β' w) (complex.div (complex.mul (β m) (β m)) q))) := by
+            rw [← complex.exp_add]; congr 1; unfold complex.div; ring
+          have hr : complex.mul (complex.mul (complex.inv (cgi.csqrt q)) (complex.exp (complex.div (complex.mul (complex.of_real pi) (complex.mul (β m) (β m))) q)))
+                                (complex.mul (complex.inv (mg.sqrt_det m S)) (complex.exp (complex.mul (complex.of_real pi) (mg.dot m β' w))))
+              = complex.mul (complex.mul (complex.inv (mg.sqrt_det m S)) (complex.inv (cgi.csqrt q)))
+                            (complex.mul (complex.exp (complex.div (complex.mul (complex.of_real pi) (complex.mul (β m) (β m))) q))
+                                         (complex.exp (complex.mul (complex.of_real pi) (mg.dot m β' w)))) := by ring
+          rw [hr, hexp_eq]
+        rw [hval] at hscaled
+        have hfg : ∀ y : ℕ → ℝ, complex.mul K (complex.exp (complex.add (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form m S (mg.of_real_vec y)))) (complex.mul (complex.of_real (2 * pi)) (mg.dot m β' (mg.of_real_vec y))))) = g y := by
+          intro y; rw [g_def, K_def]
+        exact mg.has_int_congr m _ g _ hfg hscaled
+
+-- 2.2 Centered n-dimensional complex Gaussian integral:
+--   ∫_{ℝ^n} exp(-π x^T Q x) dx  =  (mg.sqrt_det n Q)^{-1}
+theorem mg.gauss_nd_centered (n : ℕ) (Q : ℕ → ℕ → ℂ)
+    (hsym : mg.is_sym n Q) (hpd : mg.is_pd_re n Q) :
+    mg.has_int n
+      (fun x => complex.exp (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form n Q (mg.of_real_vec x)))))
+      (complex.inv (mg.sqrt_det n Q)) := by
+  have hsol : ∀ i < n, cmat.apply n Q (fun _ => complex.zero) i = complex.zero := by
+    intro i _
+    unfold cmat.apply
+    apply csum.zero_of_all_zero
+    intro j _; ring
+  have h := mg.gauss_nd_with_sol n Q (fun _ => complex.zero) (fun _ => complex.zero) hsym hpd hsol
+  have hd0 : mg.dot n (fun _ => complex.zero) (fun _ => complex.zero) = complex.zero := by
+    unfold mg.dot; apply csum.zero_of_all_zero; intro j _; ring
+  have he0 : complex.exp (complex.mul (complex.of_real pi) (mg.dot n (fun _ => complex.zero) (fun _ => complex.zero))) = complex.one := by
+    rw [hd0]
+    have hz : complex.mul (complex.of_real pi) complex.zero = complex.zero := by ring
+    rw [hz]; apply complex.ext <;> unfold complex.exp complex.zero complex.one <;> simp [exp_zero, cos_zero, sin_zero]
+  rw [he0, complex.mul_one_r] at h
+  apply mg.has_int_congr n _ _ _ _ h
+  intro x
+  have hdx : mg.dot n (fun _ => complex.zero) (mg.of_real_vec x) = complex.zero := by
+    unfold mg.dot; apply csum.zero_of_all_zero; intro j _; ring
+  rw [hdx]; congr 1; ring
+
+-- 2.3 Exact n-dimensional complex Gaussian Fourier transform:
+--   For Q symmetric with Re(Q) > 0 and Q w = ξ on 0..n-1:
+--     ∫_{ℝ^n} exp(-π x^T Q x + 2π i ξ^T x) dx  =  (mg.sqrt_det n Q)^{-1} * exp(-π ξ^T w)
+theorem mg.gauss_nd_fourier (n : ℕ) (Q : ℕ → ℕ → ℂ) (ξ w : ℕ → ℂ)
+    (hsym : mg.is_sym n Q) (hpd : mg.is_pd_re n Q)
+    (hsol : ∀ i < n, cmat.apply n Q w i = ξ i) :
+    mg.has_int n
+      (fun x => complex.exp (complex.add
+        (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form n Q (mg.of_real_vec x))))
+        (complex.mul (complex.mul (complex.of_real (2 * pi)) complex.I) (mg.dot n ξ (mg.of_real_vec x)))))
+      (complex.mul (complex.inv (mg.sqrt_det n Q))
+        (complex.exp (complex.neg (complex.mul (complex.of_real pi) (mg.dot n ξ w))))) := by
+  let β : ℕ → ℂ := fun i => complex.mul complex.I (ξ i)
+  let wI : ℕ → ℂ := fun i => complex.mul complex.I (w i)
+  have hsolI : ∀ i < n, cmat.apply n Q wI i = β i := by
+    intro i hi
+    unfold cmat.apply
+    have h1 : csum n (fun j => complex.mul (Q i j) (wI j)) = complex.mul complex.I (csum n (fun j => complex.mul (Q i j) (w j))) := by
+      rw [← csum.scale_left]
+      apply csum.congr; intro j _; rw [wI_def]; ring
+    rw [h1, β_def]
+    have hs := hsol i hi
+    unfold cmat.apply at hs
+    rw [hs]
+  have h := mg.gauss_nd_with_sol n Q β wI hsym hpd hsolI
+  have hI2 : complex.mul complex.I complex.I = complex.neg complex.one := by
+    apply complex.ext <;> unfold complex.I complex.one complex.neg <;> simp [complex.mul_re, complex.mul_im]
+  have hdw : mg.dot n β wI = complex.neg (mg.dot n ξ w) := by
+    unfold mg.dot
+    rw [← csum.neg]
+    apply csum.congr; intro i _
+    rw [β_def, wI_def]
+    have hr : complex.mul (complex.mul complex.I (ξ i)) (complex.mul complex.I (w i))
+        = complex.mul (complex.mul complex.I complex.I) (complex.mul (ξ i) (w i)) := by ring
+    rw [hr, hI2]; ring
+  rw [hdw] at h
+  have hval : complex.mul (complex.of_real pi) (complex.neg (mg.dot n ξ w)) = complex.neg (complex.mul (complex.of_real pi) (mg.dot n ξ w)) := by ring
+  rw [hval] at h
+  apply mg.has_int_congr n _ _ _ _ h
+  intro x
+  congr 1; congr 1
+  unfold mg.dot
+  have h1 : csum n (fun i => complex.mul (β i) (mg.of_real_vec x i))
+      = complex.mul complex.I (csum n (fun i => complex.mul (ξ i) (mg.of_real_vec x i))) := by
+    rw [← csum.scale_left]; apply csum.congr; intro i _; rw [β_def]; ring
+  rw [h1]; ring
+
+-- 2.4 Determinant nonvanishing and canonical `cmat.inv` form of `mg.gauss_nd`:
+theorem mg.det_ne_zero (n : ℕ) (Q : ℕ → ℕ → ℂ) (hsym : mg.is_sym n Q) (hpd : mg.is_pd_re n Q) :
+    cmat.det n Q ≠ complex.zero := by
+  intro h0
+  have hsq := mg.sqrt_det_sq n Q hsym hpd
+  rw [h0] at hsq
+  have hne := mg.sqrt_det_ne_zero n Q hsym hpd
+  have hinv := complex.mul_inv_cancel (mg.sqrt_det n Q) hne
+  have hm : complex.mul (complex.mul (mg.sqrt_det n Q) (mg.sqrt_det n Q)) (complex.inv (mg.sqrt_det n Q))
+      = complex.mul complex.zero (complex.inv (mg.sqrt_det n Q)) := by rw [hsq]
+  have hr : complex.mul (complex.mul (mg.sqrt_det n Q) (mg.sqrt_det n Q)) (complex.inv (mg.sqrt_det n Q))
+      = complex.mul (mg.sqrt_det n Q) (complex.mul (mg.sqrt_det n Q) (complex.inv (mg.sqrt_det n Q))) := by ring
+  rw [hr, hinv, complex.mul_one_r, complex.mul_zero_l] at hm
+  exact hne hm
+
+theorem mg.gauss_nd_inv (n : ℕ) (Q : ℕ → ℕ → ℂ) (β : ℕ → ℂ)
+    (hsym : mg.is_sym n Q) (hpd : mg.is_pd_re n Q) :
+    mg.has_int n
+      (fun x => complex.exp (complex.add
+        (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form n Q (mg.of_real_vec x))))
+        (complex.mul (complex.of_real (2 * pi)) (mg.dot n β (mg.of_real_vec x)))))
+      (complex.mul (complex.inv (mg.sqrt_det n Q))
+        (complex.exp (complex.mul (complex.of_real pi) (mg.quad_form n (cmat.inv n Q) β)))) := by
+  have hdet : cmat.det n Q ≠ complex.zero := mg.det_ne_zero n Q hsym hpd
+  let w : ℕ → ℂ := cmat.apply n (cmat.inv n Q) β
+  have hsol : ∀ i < n, cmat.apply n Q w i = β i := by
+    intro i hi
+    unfold cmat.apply
+    have h1 : csum n (fun j => complex.mul (Q i j) (w j))
+        = csum n (fun k => complex.mul (cmat.mul n Q (cmat.inv n Q) i k) (β k)) := by
+      have hexp : csum n (fun j => complex.mul (Q i j) (w j))
+          = csum n (fun j => csum n (fun k => complex.mul (Q i j) (complex.mul (cmat.inv n Q j k) (β k)))) := by
+        apply csum.congr; intro j _
+        rw [w_def]; unfold cmat.apply; rw [← csum.scale_left]
+      rw [hexp, mg.csum_swap]
+      apply csum.congr; intro k _
+      unfold cmat.mul
+      rw [← csum.scale_right]
+      apply csum.congr; intro j _; ring
+    rw [h1]
+    have h2 : csum n (fun k => complex.mul (cmat.mul n Q (cmat.inv n Q) i k) (β k))
+        = csum n (fun k => if k = i then β i else complex.zero) := by
+      apply csum.congr; intro k hk
+      rw [cmat.mul_inv_eq_id n Q hdet i hi k hk]
+      unfold cmat.id
+      by_cases hki : k = i
+      · rw [hki]; have hie : i = i := by rfl; rw [if_pos hie, if_pos hie, complex.mul_one_l]
+      · have hik : i ≠ k := by omega
+        rw [if_neg hik, if_neg hki, complex.mul_zero_l]
+    rw [h2, mg.csum_ite_eq n i hi (β i)]
+  have h := mg.gauss_nd_with_sol n Q β w hsym hpd hsol
+  have hdot_eq : mg.dot n β w = mg.quad_form n (cmat.inv n Q) β := by
+    unfold mg.dot mg.quad_form mg.bilin_form
+    apply csum.congr; intro i _
+    rw [w_def]; unfold cmat.apply; rw [← csum.scale_left]
+  rw [hdot_eq] at h
+  exact h
+
+-- ====================================================================================
+-- SECTION 3: HOMOTOPY SIGN-FREE `mg.sqrt_det_congr_real` & JACOBIAN CHANGE OF VARIABLES
+-- ====================================================================================
+
+-- 3.1 Connectedness of [0, 1] for ±1-valued continuous functions (proved directly from `sup_exists`):
+theorem mg.sign_const_on_unit_interval (f : ℝ → ℝ)
+    (hcont : ∀ t : ℝ, 0 ≤ t → t ≤ 1 → continuous_within_at f (fun u => 0 ≤ u ∧ u ≤ 1) t)
+    (hpm : ∀ t : ℝ, 0 ≤ t → t ≤ 1 → f t = 1 ∨ f t = -1)
+    (h0 : f 0 = 1) :
+    f 1 = 1 := by
+  let U : set ℝ := fun u => 0 ≤ u ∧ u ≤ 1
+  let S : set ℝ := fun x => 0 ≤ x ∧ x ≤ 1 ∧ ∀ t : ℝ, 0 ≤ t → t ≤ x → f t = 1
+  have h0S : S 0 := by
+    rw [S_def]; refine ⟨by linarith, by linarith, ?_⟩
+    intro t ht0 ht1
+    have hte : t = 0 := by linarith
+    rw [hte]; exact h0
+  have hub : upper_bound S 1 := by
+    intro x hx; rw [S_def] at hx; exact hx.2.1
+  obtain ⟨c, hc⟩ := sup_exists S ⟨0, h0S⟩ ⟨1, hub⟩
+  have hc0 : 0 ≤ c := is_sup.le_of_mem S c 0 hc h0S
+  have hc1 : c ≤ 1 := hc.2 1 hub
+  have hc_cont := hcont c hc0 hc1
+  unfold continuous_within_at at hc_cont
+  obtain ⟨δ, hδ_pos, hδ⟩ := hc_cont (1 / 2) (by linarith)
+  have hloc : ∀ y : ℝ, 0 ≤ y → y ≤ 1 → |y - c| < δ → f y = f c := by
+    intro y hy0 hy1 hyc
+    have hnear := hδ y ⟨hy0, hy1⟩ hyc
+    have hfy := hpm y hy0 hy1
+    have hfc := hpm c hc0 hc1
+    obtain hy_p | hy_m := hfy
+    · obtain hc_p | hc_m := hfc
+      · rw [hy_p, hc_p]
+      · rw [hy_p, hc_m] at hnear
+        have h2 := abs_of_pos.real (1 - (-1)) (by linarith)
+        linarith
+    · obtain hc_p | hc_m := hfc
+      · rw [hy_m, hc_p] at hnear
+        have h2 := abs_of_nonpos.real (-1 - 1) (by linarith)
+        linarith
+      · rw [hy_m, hc_m]
+  have hfc_eq : f c = 1 := by
+    by_cases hc_zero : c = 0
+    · rw [hc_zero]; exact h0
+    · have hc_pos : 0 < c := by
+        have hne : 0 ≠ c := by intro heq; exact hc_zero heq.symm
+        by_cases hlt : 0 < c
+        · exact hlt
+        · linarith
+      obtain ⟨s, hsS, hs_gt⟩ := is_sup.exists_gt S c (c - δ) hc (by linarith)
+      have hs_le : s ≤ c := is_sup.le_of_mem S c s hc hsS
+      rw [S_def] at hsS
+      have hsc : |s - c| < δ := by
+        have hle : -(δ) < s - c := by linarith
+        have hri : s - c ≤ 0 := by linarith
+        have habs := abs_of_nonpos.real (s - c) hri
+        linarith
+      have hfs1 : f s = 1 := hsS.2.2 s hsS.1 (by linarith)
+      have heq := hloc s hsS.1 hsS.2.1 hsc
+      linarith
+  have hc_one : c = 1 := by
+    by_cases hlt1 : c < 1
+    · let c' : ℝ := min 1 (c + δ / 2)
+      have hc'_le1 : c' ≤ 1 := by rw [c'_def]; exact min_le_left.real _ _
+      have hc'_le2 : c' ≤ c + δ / 2 := by rw [c'_def]; exact min_le_right.real _ _
+      have hc'_gt : c < c' := by
+        rw [c'_def]
+        exact lt_min.real 1 (c + δ / 2) c hlt1 (by linarith)
+      have hc'_S : S c' := by
+        rw [S_def]
+        refine ⟨by linarith, hc'_le1, ?_⟩
+        intro t ht0 htc'
+        by_cases htc : t < c
+        · obtain ⟨s, hsS, hs_gt⟩ := is_sup.exists_gt S c t hc htc
+          rw [S_def] at hsS
+          exact hsS.2.2 t ht0 (by linarith)
+        · have hge : c ≤ t := by linarith
+          have htc_abs : |t - c| < δ := by
+            have habs : |t - c| = t - c := abs_of_nonneg.real (t - c) (by linarith)
+            linarith
+          have heq := hloc t ht0 (by linarith) htc_abs
+          rw [heq, hfc_eq]
+      have hle_c := is_sup.le_of_mem S c c' hc hc'_S
+      linarith
+    · linarith
+  rw [hc_one] at hfc_eq; exact hfc_eq
+
+-- 3.2 Continuity-within-U helpers for complex arithmetic, csqrt, and mg.sqrt_det:
+private theorem mg_cwa_add (f g : ℝ → ℝ) (S : set ℝ) (x : ℝ)
+    (hf : continuous_within_at f S x) (hg : continuous_within_at g S x) :
+    continuous_within_at (fun t => f t + g t) S x := by
+  unfold continuous_within_at at hf hg ⊢
+  intro e he
+  obtain ⟨d1, hd1, h1⟩ := hf (e / 2) (by linarith)
+  obtain ⟨d2, hd2, h2⟩ := hg (e / 2) (by linarith)
+  refine ⟨min d1 d2, lt_min.real d1 d2 0 hd1 hd2, ?_⟩
+  intro y hy hnear
+  have h1' := h1 y hy (by linarith [min_le_left.real d1 d2])
+  have h2' := h2 y hy (by linarith [min_le_right.real d1 d2])
+  have hr : (f y + g y) - (f x + g x) = (f y - f x) + (g y - g x) := by ring
+  rw [hr]
+  linarith [abs_add.real (f y - f x) (g y - g x)]
+
+private theorem mg_cwa_neg (f : ℝ → ℝ) (S : set ℝ) (x : ℝ)
+    (hf : continuous_within_at f S x) :
+    continuous_within_at (fun t => -(f t)) S x := by
+  unfold continuous_within_at at hf ⊢
+  intro e he
+  obtain ⟨d, hd, h1⟩ := hf e he
+  refine ⟨d, hd, ?_⟩
+  intro y hy hnear
+  have h1' := h1 y hy hnear
+  have hr : -f y - -f x = 0 - (f y - f x) := by ring
+  rw [hr, abs_neg.real]; exact h1'
+
+private theorem mg_cwa_sub (f g : ℝ → ℝ) (S : set ℝ) (x : ℝ)
+    (hf : continuous_within_at f S x) (hg : continuous_within_at g S x) :
+    continuous_within_at (fun t => f t - g t) S x := by
+  have h := mg_cwa_add f (fun t => -(g t)) S x hf (mg_cwa_neg g S x hg)
+  have hfe : (fun t => f t + -(g t)) = (fun t => f t - g t) := by funext t; ring
+  rw [hfe] at h; exact h
+
+private theorem mg_cwa_const (c : ℝ) (S : set ℝ) (x : ℝ) :
+    continuous_within_at (fun _ => c) S x := by
+  unfold continuous_within_at
+  intro e he
+  refine ⟨1, by linarith, ?_⟩
+  intro y _ _
+  have h0 : c - c = 0 := by ring
+  rw [h0, abs_of_nonneg.real 0 (by linarith)]; exact he
+
+private theorem mg_cwa_div_pos (f g : ℝ → ℝ) (S : set ℝ) (x : ℝ) (hx : x ∈ S)
+    (hgx : 0 < g x)
+    (hf : continuous_within_at f S x) (hg : continuous_within_at g S x) :
+    continuous_within_at (fun t => f t / g t) S x := by
+  -- First prove 1 / g is continuous_within_at x:
+  have hinv : continuous_within_at (fun t => 1 / g t) S x := by
+    unfold continuous_within_at at hg ⊢
+    intro e he
+    let m : ℝ := g x / 2
+    have hm_pos : 0 < m := by rw [m_def]; linarith
+    obtain ⟨d1, hd1, h1⟩ := hg m hm_pos
+    have hge_pos : 0 < e * (g x * m) := by
+      have hgm : 0 < g x * m := by nlinarith
+      nlinarith
+    obtain ⟨d2, hd2, h2⟩ := hg (e * (g x * m)) hge_pos
+    refine ⟨min d1 d2, lt_min.real d1 d2 0 hd1 hd2, ?_⟩
+    intro y hy hnear
+    have h1' := h1 y hy (by linarith [min_le_left.real d1 d2])
+    have h2' := h2 y hy (by linarith [min_le_right.real d1 d2])
+    have hgy_gt : m < g y := by
+      have hneg := neg_le_abs.real (g y - g x)
+      rw [m_def] at h1' ⊢; linarith
+    have hgy_pos : 0 < g y := by linarith
+    have hgx_ne : g x ≠ 0 := by linarith
+    have hgy_ne : g y ≠ 0 := by linarith
+    have hden_pos : 0 < g y * g x := by nlinarith
+    have hdiff : 1 / g y - 1 / g x = -(g y - g x) / (g y * g x) := by
+      have h1_c := mul_div_cancel.real 1 (g y) hgy_ne
+      have h2_c := mul_div_cancel.real 1 (g x) hgx_ne
+      have h3_c := mul_div_cancel.real (-(g y - g x)) (g y * g x) (by linarith)
+      have hl : (1 / g y - 1 / g x) * (g y * g x) = -(g y - g x) := by
+        have hr1 : (1 / g y - 1 / g x) * (g y * g x) = (1 / g y * g y) * g x - (1 / g x * g x) * g y := by ring
+        rw [hr1, h1_c, h2_c]; ring
+      nlinarith
+    have hden_ge : g x * m ≤ g y * g x := by nlinarith
+    have hmul_lt : |1 / g y - 1 / g x| * (g y * g x) < e * (g y * g x) := by
+      have hrew : |1 / g y - 1 / g x| * (g y * g x) = |-(g y - g x)| := by
+        have ha := abs_of_pos.real (g y * g x) hden_pos
+        rw [hdiff]
+        have hm := abs_mul.real (-(g y - g x) / (g y * g x)) (g y * g x)
+        rw [ha, mul_div_cancel.real (-(g y - g x)) (g y * g x) (by linarith)] at hm
+        exact hm.symm
+      have hneg_a : |-(g y - g x)| = |g y - g x| := by
+        have hz : -(g y - g x) = 0 - (g y - g x) := by ring
+        rw [hz, abs_neg.real]
+      rw [hrew, hneg_a]
+      nlinarith
+    nlinarith
+  have hm := continuous_within_at.mul f (fun t => 1 / g t) S x hx hf hinv
+  have hfe : (fun t => f t * (1 / g t)) = (fun t => f t / g t) := by
+    funext t
+    by_cases h0 : g t = 0
+    · rw [h0]; simp
+    · have h1 := mul_div_cancel.real 1 (g t) h0
+      have h2 := mul_div_cancel.real (f t) (g t) h0
+      have hl : (f t * (1 / g t)) * g t = f t := by
+        have hr : (f t * (1 / g t)) * g t = f t * (1 / g t * g t) := by ring
+        rw [hr, h1]; ring
+      nlinarith
+  rw [hfe] at hm; exact hm
+
+private theorem mg_cwa_sqrt_pos (f : ℝ → ℝ) (S : set ℝ) (x : ℝ)
+    (hfx : 0 < f x) (hpos : ∀ y : ℝ, y ∈ S → 0 ≤ f y)
+    (hf : continuous_within_at f S x) :
+    continuous_within_at (fun t => sqrt (f t)) S x := by
+  unfold continuous_within_at at hf ⊢
+  intro e he
+  have hsx_pos : 0 < sqrt (f x) := sqrt_pos (f x) hfx
+  obtain ⟨d, hd, h1⟩ := hf (e * sqrt (f x)) (by nlinarith)
+  refine ⟨d, hd, ?_⟩
+  intro y hy hnear
+  have h1' := h1 y hy hnear
+  have hsy_nn : 0 ≤ sqrt (f y) := sqrt_nonneg (f y)
+  have hsum_ge : sqrt (f x) ≤ sqrt (f y) + sqrt (f x) := by linarith
+  have hsum_pos : 0 < sqrt (f y) + sqrt (f x) := by linarith
+  have hsq : (sqrt (f y) - sqrt (f x)) * (sqrt (f y) + sqrt (f x)) = f y - f x := by
+    have h1s := (sqrt_spec (f y) (hpos y hy)).2
+    have h2s := (sqrt_spec (f x) (by linarith)).2
+    nlinarith
+  have habs_mul : |sqrt (f y) - sqrt (f x)| * (sqrt (f y) + sqrt (f x)) = |f y - f x| := by
+    rw [← abs_of_pos.real (sqrt (f y) + sqrt (f x)) hsum_pos, ← abs_mul.real, hsq]
+  nlinarith
+
+private theorem mg_cwa_csqrt (z : ℝ → ℂ) (S : set ℝ) (x : ℝ) (hx : x ∈ S)
+    (hpos : ∀ y : ℝ, y ∈ S → 0 < complex.re (z y))
+    (hre : continuous_within_at (fun t => complex.re (z t)) S x)
+    (him : continuous_within_at (fun t => complex.im (z t)) S x) :
+    continuous_within_at (fun t => complex.re (cgi.csqrt (z t))) S x ∧
+    continuous_within_at (fun t => complex.im (cgi.csqrt (z t))) S x := by
+  let a : ℝ → ℝ := fun t => complex.re (z t)
+  let b : ℝ → ℝ := fun t => complex.im (z t)
+  have ha : continuous_within_at a S x := by rw [a_def]; exact hre
+  have hb : continuous_within_at b S x := by rw [b_def]; exact him
+  have ha2 : continuous_within_at (fun t => a t * a t) S x := continuous_within_at.mul a a S x hx ha ha
+  have hb2 : continuous_within_at (fun t => b t * b t) S x := continuous_within_at.mul b b S x hx hb hb
+  have hr2 : continuous_within_at (fun t => a t * a t + b t * b t) S x := mg_cwa_add _ _ S x ha2 hb2
+  have hax_pos : 0 < a x := by rw [a_def]; exact hpos x hx
+  have hr2_pos : 0 < a x * a x + b x * b x := by nlinarith
+  have hr : continuous_within_at (fun t => sqrt (a t * a t + b t * b t)) S x :=
+    mg_cwa_sqrt_pos (fun t => a t * a t + b t * b t) S x hr2_pos (fun y _ => by nlinarith) hr2
+  have hnum : continuous_within_at (fun t => sqrt (a t * a t + b t * b t) + a t) S x := mg_cwa_add _ a S x hr ha
+  have hhalf : continuous_within_at (fun t => (sqrt (a t * a t + b t * b t) + a t) / 2) S x :=
+    mg_cwa_div_pos _ (fun _ => 2) S x hx (by linarith) hnum (mg_cwa_const 2 S x)
+  have hhalf_pos : 0 < (sqrt (a x * a x + b x * b x) + a x) / 2 := by
+    have hrx : 0 ≤ sqrt (a x * a x + b x * b x) := sqrt_nonneg _
+    linarith
+  have hhalf_nn : ∀ y : ℝ, y ∈ S → 0 ≤ (sqrt (a y * a y + b y * b y) + a y) / 2 := by
+    intro y hy
+    have hay : 0 < a y := by rw [a_def]; exact hpos y hy
+    have hry : 0 ≤ sqrt (a y * a y + b y * b y) := sqrt_nonneg _
+    linarith
+  have hu : continuous_within_at (fun t => sqrt ((sqrt (a t * a t + b t * b t) + a t) / 2)) S x :=
+    mg_cwa_sqrt_pos (fun t => (sqrt (a t * a t + b t * b t) + a t) / 2) S x hhalf_pos hhalf_nn hhalf
+  have h2u : continuous_within_at (fun t => 2 * sqrt ((sqrt (a t * a t + b t * b t) + a t) / 2)) S x :=
+    continuous_within_at.mul (fun _ => 2) (fun t => sqrt ((sqrt (a t * a t + b t * b t) + a t) / 2)) S x hx (mg_cwa_const 2 S x) hu
+  have h2ux_pos : 0 < 2 * sqrt ((sqrt (a x * a x + b x * b x) + a x) / 2) := by
+    have hsu := sqrt_pos _ hhalf_pos
+    linarith
+  have hv : continuous_within_at (fun t => b t / (2 * sqrt ((sqrt (a t * a t + b t * b t) + a t) / 2))) S x :=
+    mg_cwa_div_pos b (fun t => 2 * sqrt ((sqrt (a t * a t + b t * b t) + a t) / 2)) S x hx h2ux_pos hb h2u
+  have hre_eq : (fun t => sqrt ((sqrt (a t * a t + b t * b t) + a t) / 2)) = (fun t => complex.re (cgi.csqrt (z t))) := by
+    funext t; rw [a_def, b_def]; unfold cgi.csqrt; simp
+  have him_eq : (fun t => b t / (2 * sqrt ((sqrt (a t * a t + b t * b t) + a t) / 2))) = (fun t => complex.im (cgi.csqrt (z t))) := by
+    funext t; rw [a_def, b_def]; unfold cgi.csqrt; simp
+  rw [hre_eq] at hu
+  rw [him_eq] at hv
+  exact ⟨hu, hv⟩
+
+private theorem mg_cwa_cmul (z w : ℝ → ℂ) (S : set ℝ) (x : ℝ) (hx : x ∈ S)
+    (hz : continuous_within_at (fun t => complex.re (z t)) S x ∧ continuous_within_at (fun t => complex.im (z t)) S x)
+    (hw : continuous_within_at (fun t => complex.re (w t)) S x ∧ continuous_within_at (fun t => complex.im (w t)) S x) :
+    continuous_within_at (fun t => complex.re (complex.mul (z t) (w t))) S x ∧
+    continuous_within_at (fun t => complex.im (complex.mul (z t) (w t))) S x := by
+  refine ⟨?_, ?_⟩
+  · have h := mg_cwa_sub _ _ S x
+      (continuous_within_at.mul _ _ S x hx hz.1 hw.1)
+      (continuous_within_at.mul _ _ S x hx hz.2 hw.2)
+    have hfe : (fun t => complex.re (z t) * complex.re (w t) - complex.im (z t) * complex.im (w t))
+        = (fun t => complex.re (complex.mul (z t) (w t))) := by funext t; rw [complex.mul_re]
+    rw [hfe] at h; exact h
+  · have h := mg_cwa_add _ _ S x
+      (continuous_within_at.mul _ _ S x hx hz.1 hw.2)
+      (continuous_within_at.mul _ _ S x hx hz.2 hw.1)
+    have hfe : (fun t => complex.re (z t) * complex.im (w t) + complex.im (z t) * complex.re (w t))
+        = (fun t => complex.im (complex.mul (z t) (w t))) := by funext t; rw [complex.mul_im]
+    rw [hfe] at h; exact h
+
+private theorem mg_cwa_csub (z w : ℝ → ℂ) (S : set ℝ) (x : ℝ)
+    (hz : continuous_within_at (fun t => complex.re (z t)) S x ∧ continuous_within_at (fun t => complex.im (z t)) S x)
+    (hw : continuous_within_at (fun t => complex.re (w t)) S x ∧ continuous_within_at (fun t => complex.im (w t)) S x) :
+    continuous_within_at (fun t => complex.re (complex.sub (z t) (w t))) S x ∧
+    continuous_within_at (fun t => complex.im (complex.sub (z t) (w t))) S x := by
+  refine ⟨?_, ?_⟩
+  · have h := mg_cwa_sub _ _ S x hz.1 hw.1
+    have hfe : (fun t => complex.re (z t) - complex.re (w t)) = (fun t => complex.re (complex.sub (z t) (w t))) := by
+      funext t; rw [complex.sub_re]
+    rw [hfe] at h; exact h
+  · have h := mg_cwa_sub _ _ S x hz.2 hw.2
+    have hfe : (fun t => complex.im (z t) - complex.im (w t)) = (fun t => complex.im (complex.sub (z t) (w t))) := by
+      funext t; rw [complex.sub_im]
+    rw [hfe] at h; exact h
+
+private theorem mg_cwa_cdiv (z w : ℝ → ℂ) (S : set ℝ) (x : ℝ) (hx : x ∈ S)
+    (hw_ne : w x ≠ complex.zero)
+    (hz : continuous_within_at (fun t => complex.re (z t)) S x ∧ continuous_within_at (fun t => complex.im (z t)) S x)
+    (hw : continuous_within_at (fun t => complex.re (w t)) S x ∧ continuous_within_at (fun t => complex.im (w t)) S x) :
+    continuous_within_at (fun t => complex.re (complex.div (z t) (w t))) S x ∧
+    continuous_within_at (fun t => complex.im (complex.div (z t) (w t))) S x := by
+  have hns_pos : 0 < complex.norm_sq (w x) := by
+    unfold complex.norm_sq
+    by_cases hre0 : complex.re (w x) = 0
+    · by_cases him0 : complex.im (w x) = 0
+      · exfalso; apply hw_ne; apply complex.ext <;> unfold complex.zero <;> simp [hre0, him0]
+      · have hsq : 0 < complex.im (w x) * complex.im (w x) := by nlinarith
+        nlinarith
+    · have hsq : 0 < complex.re (w x) * complex.re (w x) := by nlinarith
+      nlinarith
+  have hns_cwa : continuous_within_at (fun t => complex.norm_sq (w t)) S x := by
+    have h := mg_cwa_add _ _ S x
+      (continuous_within_at.mul _ _ S x hx hw.1 hw.1)
+      (continuous_within_at.mul _ _ S x hx hw.2 hw.2)
+    have hfe : (fun t => (fun y => (fun t1 => complex.re (w t1)) y * (fun t1 => complex.re (w t1)) y) t + (fun y => (fun t1 => complex.im (w t1)) y * (fun t1 => complex.im (w t1)) y) t)
+        = (fun t => complex.norm_sq (w t)) := by funext t; unfold complex.norm_sq; trivial
+    rw [hfe] at h; exact h
+  have hinv_re : continuous_within_at (fun t => complex.re (complex.inv (w t))) S x := by
+    have h := mg_cwa_div_pos (fun t => complex.re (w t)) (fun t => complex.norm_sq (w t)) S x hx hns_pos hw.1 hns_cwa
+    have hfe : (fun t => complex.re (w t) / complex.norm_sq (w t)) = (fun t => complex.re (complex.inv (w t))) := by
+      funext t; unfold complex.inv complex.conj; simp
+    rw [hfe] at h; exact h
+  have hinv_im : continuous_within_at (fun t => complex.im (complex.inv (w t))) S x := by
+    have h := mg_cwa_div_pos (fun t => -(complex.im (w t))) (fun t => complex.norm_sq (w t)) S x hx hns_pos (mg_cwa_neg _ S x hw.2) hns_cwa
+    have hfe : (fun t => -(complex.im (w t)) / complex.norm_sq (w t)) = (fun t => complex.im (complex.inv (w t))) := by
+      funext t; unfold complex.inv complex.conj; simp
+      have hnum : -(complex.im (w t)) = 0 - complex.im (w t) := by ring
+      rw [hnum]
+    rw [hfe] at h; exact h
+  have hmul := mg_cwa_cmul z (fun t => complex.inv (w t)) S x hx hz ⟨hinv_re, hinv_im⟩
+  have hfe1 : (fun t => complex.re (complex.mul (z t) ((fun t1 => complex.inv (w t1)) t))) = (fun t => complex.re (complex.div (z t) (w t))) := by
+    funext t; unfold complex.div; trivial
+  have hfe2 : (fun t => complex.im (complex.mul (z t) ((fun t1 => complex.inv (w t1)) t))) = (fun t => complex.im (complex.div (z t) (w t))) := by
+    funext t; unfold complex.div; trivial
+  rw [hfe1] at hmul; rw [hfe2] at hmul
+  exact hmul
+
+-- Continuity of mg.sqrt_det along any continuous family Q(t) with Re(Q(t)) > 0 on S:
+theorem mg.sqrt_det_cwa (n : ℕ) :
+    ∀ (Q : ℝ → ℕ → ℕ → ℂ) (S : set ℝ) (x : ℝ), x ∈ S →
+      (∀ t : ℝ, t ∈ S → mg.is_sym n (Q t) ∧ mg.is_pd_re n (Q t)) →
+      (∀ i < n, ∀ j < n, continuous_within_at (fun t => complex.re (Q t i j)) S x ∧ continuous_within_at (fun t => complex.im (Q t i j)) S x) →
+      continuous_within_at (fun t => complex.re (mg.sqrt_det n (Q t))) S x ∧
+      continuous_within_at (fun t => complex.im (mg.sqrt_det n (Q t))) S x := by
+  induction n with Q S x hx hpd0 hcont0 m ih Q S x hx hpd hcont
+  · refine ⟨?_, ?_⟩
+    · have hfe : (fun t => complex.re (mg.sqrt_det 0 (Q t))) = (fun _ => 1) := by
+        funext t; rw [mg.sqrt_det_zero]; unfold complex.one; simp
+      rw [hfe]; exact mg_cwa_const 1 S x
+    · have hfe : (fun t => complex.im (mg.sqrt_det 0 (Q t))) = (fun _ => 0) := by
+        funext t; rw [mg.sqrt_det_zero]; unfold complex.one; simp
+      rw [hfe]; exact mg_cwa_const 0 S x
+  · rw [succ_eq_add_one.nat] at hpd hcont ⊢
+    let QS : ℝ → ℕ → ℕ → ℂ := fun t => mg.schur m (Q t)
+    have hS_pd : ∀ t : ℝ, t ∈ S → mg.is_sym m (QS t) ∧ mg.is_pd_re m (QS t) := by
+      intro t ht
+      rw [QS_def]
+      exact ⟨mg.schur_sym m (Q t) (hpd t ht).1, mg.schur_pd_re m (Q t) (hpd t ht).1 (hpd t ht).2⟩
+    have hq_ne : Q x m m ≠ complex.zero := mg.diag_ne_zero (m + 1) m (Q x) (by omega) (hpd x hx).2
+    have hq_cwa := hcont m (by omega) m (by omega)
+    have hS_cont : ∀ i < m, ∀ j < m,
+        continuous_within_at (fun t => complex.re (QS t i j)) S x ∧
+        continuous_within_at (fun t => complex.im (QS t i j)) S x := by
+      intro i hi j hj
+      have h1 := hcont i (by omega) j (by omega)
+      have h2 := hcont i (by omega) m (by omega)
+      have h3 := hcont m (by omega) j (by omega)
+      have hmul := mg_cwa_cmul (fun t => Q t i m) (fun t => Q t m j) S x hx h2 h3
+      have hdiv := mg_cwa_cdiv (fun t => complex.mul (Q t i m) (Q t m j)) (fun t => Q t m m) S x hx hq_ne hmul hq_cwa
+      have hsub := mg_cwa_csub (fun t => Q t i j) (fun t => complex.div (complex.mul (Q t i m) (Q t m j)) (Q t m m)) S x h1 hdiv
+      have hfe1 : (fun t => complex.re (complex.sub ((fun t1 => Q t1 i j) t) ((fun t1 => complex.div (complex.mul (Q t1 i m) (Q t1 m j)) (Q t1 m m)) t)))
+          = (fun t => complex.re (QS t i j)) := by funext t; rw [QS_def]; unfold mg.schur; trivial
+      have hfe2 : (fun t => complex.im (complex.sub ((fun t1 => Q t1 i j) t) ((fun t1 => complex.div (complex.mul (Q t1 i m) (Q t1 m j)) (Q t1 m m)) t)))
+          = (fun t => complex.im (QS t i j)) := by funext t; rw [QS_def]; unfold mg.schur; trivial
+      rw [hfe1] at hsub; rw [hfe2] at hsub; exact hsub
+    have hS_sd := ih QS S x hx hS_pd hS_cont
+    have hq_pos : ∀ t : ℝ, t ∈ S → 0 < complex.re (Q t m m) :=
+      fun t ht => mg.diag_re_pos (m + 1) m (Q t) (by omega) (hpd t ht).2
+    have hcsqrt_cwa := mg_cwa_csqrt (fun t => Q t m m) S x hx hq_pos hq_cwa.1 hq_cwa.2
+    have hprod := mg_cwa_cmul (fun t => mg.sqrt_det m (QS t)) (fun t => cgi.csqrt (Q t m m)) S x hx hS_sd hcsqrt_cwa
+    have hfe1 : (fun t => complex.re (complex.mul (mg.sqrt_det m (QS t)) (cgi.csqrt (Q t m m))))
+        = (fun t => complex.re (mg.sqrt_det (m + 1) (Q t))) := by
+      funext t; rw [mg.sqrt_det_succ, QS_def]
+    have hfe2 : (fun t => complex.im (complex.mul (mg.sqrt_det m (QS t)) (cgi.csqrt (Q t m m))))
+        = (fun t => complex.im (mg.sqrt_det (m + 1) (Q t))) := by
+      funext t; rw [mg.sqrt_det_succ, QS_def]
+    rw [hfe1] at hprod; rw [hfe2] at hprod; exact hprod
+
+-- 3.3 Algebraic helpers for real matrix congruence A^T Q A:
+theorem mg.quad_form_congr_mat (n : ℕ) (A Q : ℕ → ℕ → ℂ) (x : ℕ → ℂ) :
+    mg.quad_form n (cmat.mul n (cmat.transpose A) (cmat.mul n Q A)) x
+      = mg.quad_form n Q (cmat.apply n A x) := by
+  unfold mg.quad_form mg.bilin_form cmat.mul cmat.transpose cmat.apply
+  -- Expand LHS: sum_i sum_j x_i * (sum_k A_{ki} * (sum_l Q_{kl} A_{lj})) * x_j
+  have hl : csum n (fun i => csum n (fun j => complex.mul (x i) (complex.mul (csum n (fun k => complex.mul (A k i) (csum n (fun l => complex.mul (Q k l) (A l j))))) (x j))))
+      = csum n (fun k => csum n (fun l => complex.mul (csum n (fun i => complex.mul (A k i) (x i))) (complex.mul (Q k l) (csum n (fun j => complex.mul (A l j) (x j)))))) := by
+    have hstep1 : csum n (fun i => csum n (fun j => complex.mul (x i) (complex.mul (csum n (fun k => complex.mul (A k i) (csum n (fun l => complex.mul (Q k l) (A l j))))) (x j))))
+        = csum n (fun i => csum n (fun k => complex.mul (complex.mul (A k i) (x i)) (csum n (fun j => complex.mul (csum n (fun l => complex.mul (Q k l) (A l j))) (x j))))) := by
+      apply csum.congr; intro i _
+      have ha : csum n (fun j => complex.mul (x i) (complex.mul (csum n (fun k => complex.mul (A k i) (csum n (fun l => complex.mul (Q k l) (A l j))))) (x j)))
+          = csum n (fun j => csum n (fun k => complex.mul (complex.mul (A k i) (x i)) (complex.mul (csum n (fun l => complex.mul (Q k l) (A l j))) (x j)))) := by
+        apply csum.congr; intro j _
+        have h1 : complex.mul (x i) (complex.mul (csum n (fun k => complex.mul (A k i) (csum n (fun l => complex.mul (Q k l) (A l j))))) (x j))
+            = complex.mul (complex.mul (x i) (x j)) (csum n (fun k => complex.mul (A k i) (csum n (fun l => complex.mul (Q k l) (A l j))))) := by ring
+        rw [h1, ← csum.scale_left]
+        apply csum.congr; intro k _; ring
+      rw [ha, mg.csum_swap]
+      apply csum.congr; intro k _
+      rw [← csum.scale_left]
+    rw [hstep1, mg.csum_swap]
+    apply csum.congr; intro k _
+    have hinner : csum n (fun j => complex.mul (csum n (fun l => complex.mul (Q k l) (A l j))) (x j))
+        = csum n (fun l => complex.mul (Q k l) (csum n (fun j => complex.mul (A l j) (x j)))) := by
+      have ha : csum n (fun j => complex.mul (csum n (fun l => complex.mul (Q k l) (A l j))) (x j))
+          = csum n (fun j => csum n (fun l => complex.mul (Q k l) (complex.mul (A l j) (x j)))) := by
+        apply csum.congr; intro j _
+        rw [← csum.scale_right]
+        apply csum.congr; intro l _; ring
+      rw [ha, mg.csum_swap]
+      apply csum.congr; intro l _
+      rw [← csum.scale_left]
+    rw [csum.scale_right, hinner, ← csum.scale_left]
+  exact hl
+
+theorem mg.congr_sym (n : ℕ) (A Q : ℕ → ℕ → ℂ) (hsym : mg.is_sym n Q) :
+    mg.is_sym n (cmat.mul n (cmat.transpose A) (cmat.mul n Q A)) := by
+  intro i hi j hj
+  unfold cmat.mul cmat.transpose
+  have h1 : csum n (fun k => complex.mul (A k i) (csum n (fun l => complex.mul (Q k l) (A l j))))
+      = csum n (fun k => csum n (fun l => complex.mul (A k i) (complex.mul (Q k l) (A l j)))) := by
+    apply csum.congr; intro k _; rw [← csum.scale_left]
+  have h2 : csum n (fun l => complex.mul (A l j) (csum n (fun k => complex.mul (Q l k) (A k i))))
+      = csum n (fun l => csum n (fun k => complex.mul (A l j) (complex.mul (Q l k) (A k i)))) := by
+    apply csum.congr; intro l _; rw [← csum.scale_left]
+  rw [h1, h2, mg.csum_swap]
+  apply csum.congr; intro l hl
+  apply csum.congr; intro k hk
+  rw [hsym k hk l hl]; ring
+
+theorem mg.real_mat_det_im_zero (n : ℕ) (A : ℕ → ℕ → ℝ) :
+    complex.im (cmat.det n (mg.of_real_mat A)) = 0 := by
+  have hconj : complex.conj (cmat.det n (mg.of_real_mat A)) = cmat.det n (mg.of_real_mat A) := by
+    rw [← cmat.det_conj]
+    apply cmat.det_congr; intro i _ j _
+    unfold cmat.entry_conj mg.of_real_mat complex.conj complex.of_real
+    apply complex.ext <;> simp
+  have him : complex.im (complex.conj (cmat.det n (mg.of_real_mat A))) = complex.im (cmat.det n (mg.of_real_mat A)) := by
+    rw [hconj]
+  unfold complex.conj at him; simp at him; linarith
+
+theorem mg.congr_real_pd_re (n : ℕ) (A : ℕ → ℕ → ℝ) (Q : ℕ → ℕ → ℂ)
+    (hdet : cmat.det n (mg.of_real_mat A) ≠ complex.zero) (hpd : mg.is_pd_re n Q) :
+    mg.is_pd_re n (cmat.mul n (cmat.transpose (mg.of_real_mat A)) (cmat.mul n Q (mg.of_real_mat A))) := by
+  let Ac := mg.of_real_mat A
+  intro x hx_nz
+  rw [mg.quad_form_congr_mat]
+  let y : ℕ → ℝ := fun i => complex.re (cmat.apply n Ac (mg.of_real_vec x) i)
+  have hy_eq : ∀ i < n, cmat.apply n Ac (mg.of_real_vec x) i = mg.of_real_vec y i := by
+    intro i _
+    rw [y_def]; unfold mg.of_real_vec
+    apply complex.eq_of_real_of_im_zero
+    unfold cmat.apply
+    rw [csum.im_eq]
+    apply sum_below.eq_zero.real
+    intro j _
+    rw [Ac_def]; unfold mg.of_real_mat mg.of_real_vec complex.of_real
+    rw [complex.mul_im]; simp
+  have hy_nz : ∃ i < n, y i ≠ 0 := by
+    by_cases hcontra : ∃ i < n, y i ≠ 0
+    · exact hcontra
+    · exfalso
+      have hy0 : ∀ i < n, cmat.apply n Ac (mg.of_real_vec x) i = complex.zero := by
+        intro i hi
+        have hiy : y i = 0 := by
+          by_cases hne : y i = 0
+          · exact hne
+          · exfalso; exact hcontra ⟨i, hi, hne⟩
+        rw [hy_eq i hi]; unfold mg.of_real_vec; rw [hiy]; unfold complex.of_real complex.zero; trivial
+      obtain ⟨k, hk, hxk⟩ := hx_nz
+      -- Apply cmat.inv n Ac to Ac * x = 0 to get x_k = 0:
+      have hx_k0 : mg.of_real_vec x k = complex.zero := by
+        have h1 : csum n (fun j => complex.mul (cmat.inv n Ac k j) (cmat.apply n Ac (mg.of_real_vec x) j)) = complex.zero := by
+          apply csum.zero_of_all_zero; intro j hj; rw [hy0 j hj, complex.mul_zero_r]
+        have h2 : csum n (fun j => complex.mul (cmat.inv n Ac k j) (cmat.apply n Ac (mg.of_real_vec x) j))
+            = csum n (fun l => complex.mul (cmat.mul n (cmat.inv n Ac) Ac k l) (mg.of_real_vec x l)) := by
+          have hexp : csum n (fun j => complex.mul (cmat.inv n Ac k j) (cmat.apply n Ac (mg.of_real_vec x) j))
+              = csum n (fun j => csum n (fun l => complex.mul (cmat.inv n Ac k j) (complex.mul (Ac j l) (mg.of_real_vec x l)))) := by
+            apply csum.congr; intro j _; unfold cmat.apply; rw [← csum.scale_left]
+          rw [hexp, mg.csum_swap]
+          apply csum.congr; intro l _; unfold cmat.mul; rw [← csum.scale_right]
+          apply csum.congr; intro j _; ring
+        have h3 : csum n (fun l => complex.mul (cmat.mul n (cmat.inv n Ac) Ac k l) (mg.of_real_vec x l)) = mg.of_real_vec x k := by
+          have h4 : csum n (fun l => complex.mul (cmat.mul n (cmat.inv n Ac) Ac k l) (mg.of_real_vec x l))
+              = csum n (fun l => if l = k then mg.of_real_vec x k else complex.zero) := by
+            apply csum.congr; intro l hl
+            rw [cmat.inv_mul_eq_id n Ac (by rw [Ac_def]; exact hdet) k hk l hl]
+            unfold cmat.id
+            by_cases hlk : l = k
+            · rw [hlk]; have hke : k = k := by rfl; rw [if_pos hke, if_pos hke, complex.mul_one_l]
+            · have hkl : k ≠ l := by omega
+              rw [if_neg hkl, if_neg hlk, complex.mul_zero_l]
+          rw [h4, mg.csum_ite_eq n k hk (mg.of_real_vec x k)]
+        rw [← h3, ← h2, h1]
+      have hre0 : complex.re (mg.of_real_vec x k) = complex.re complex.zero := by rw [hx_k0]
+      unfold mg.of_real_vec complex.of_real complex.zero at hre0; simp at hre0
+      exact hxk hre0
+  have hq_eq : mg.quad_form n Q (cmat.apply n Ac (mg.of_real_vec x)) = mg.quad_form n Q (mg.of_real_vec y) :=
+    mg.quad_form_congr n Q Q _ _ (fun _ _ _ _ => rfl) hy_eq
+  rw [← Ac_def, hq_eq]
+  exact hpd y hy_nz
+
+-- 3.4 MAIN HOMOTOPY THEOREM: EXACT SIGN-FREE REAL CONGRUENCE FOR `mg.sqrt_det`!!
+-- For EVERY invertible real n x n matrix A (det A_c ≠ 0) and EVERY complex symmetric Q with Re(Q) > 0:
+--   mg.sqrt_det n (A^T Q A) = |det A| * mg.sqrt_det n Q
+theorem mg.sqrt_det_congr_real (n : ℕ) (A : ℕ → ℕ → ℝ) (Q : ℕ → ℕ → ℂ)
+    (hdet : cmat.det n (mg.of_real_mat A) ≠ complex.zero)
+    (hsym : mg.is_sym n Q) (hpd : mg.is_pd_re n Q) :
+    mg.sqrt_det n (cmat.mul n (cmat.transpose (mg.of_real_mat A)) (cmat.mul n Q (mg.of_real_mat A)))
+      = complex.mul (complex.of_real |complex.re (cmat.det n (mg.of_real_mat A))|) (mg.sqrt_det n Q) := by
+  let Ac : ℕ → ℕ → ℂ := mg.of_real_mat A
+  let dA : ℝ := complex.re (cmat.det n Ac)
+  have hdA_im : complex.im (cmat.det n Ac) = 0 := by rw [Ac_def]; exact mg.real_mat_det_im_zero n A
+  have hdA_eq : cmat.det n Ac = complex.of_real dA := by
+    rw [dA_def]; exact complex.eq_of_real_of_im_zero (cmat.det n Ac) hdA_im
+  have hdA_ne : dA ≠ 0 := by
+    intro h0; apply hdet; rw [← Ac_def, hdA_eq, h0]; unfold complex.of_real complex.zero; trivial
+  have habs_pos : 0 < |dA| := by
+    have hnn := abs_nonneg.real dA
+    by_cases h0 : |dA| = 0
+    · exfalso; apply hdA_ne
+      have h1 := le_abs_self.real dA
+      have h2 := neg_le_abs.real dA
+      linarith
+    · linarith
+  have habs_ne : complex.of_real |dA| ≠ complex.zero := by
+    intro h0; have hr : complex.re (complex.of_real |dA|) = complex.re complex.zero := by rw [h0]
+    unfold complex.of_real complex.zero at hr; simp at hr; linarith
+  -- Define homotopy Q_t = (1 - t) I + t Q and P_t = A_c^T Q_t A_c on U = [0, 1]:
+  let U : set ℝ := fun t => 0 ≤ t ∧ t ≤ 1
+  let Qt : ℝ → ℕ → ℕ → ℂ := fun t i j =>
+    complex.add (complex.mul (complex.of_real (1 - t)) (cmat.id i j)) (complex.mul (complex.of_real t) (Q i j))
+  let Pt : ℝ → ℕ → ℕ → ℂ := fun t => cmat.mul n (cmat.transpose Ac) (cmat.mul n (Qt t) Ac)
+  have hQt_sym : ∀ t : ℝ, 0 ≤ t → t ≤ 1 → mg.is_sym n (Qt t) := by
+    intro t _ _ i hi j hj
+    rw [Qt_def]; unfold cmat.id
+    have h1 : (if i = j then complex.one else complex.zero) = (if j = i then complex.one else complex.zero) := by
+      by_cases hij : i = j
+      · rw [hij]
+      · have hji : j ≠ i := by omega
+        rw [if_neg hij, if_neg hji]
+    rw [h1, hsym i hi j hj]
+  have hQt_pd : ∀ t : ℝ, 0 ≤ t → t ≤ 1 → mg.is_pd_re n (Qt t) := by
+    intro t ht0 ht1 x hx_nz
+    have hq_id : complex.re (mg.quad_form n cmat.id (mg.of_real_vec x)) = ∑ i < n, x i * x i := by
+      have hq_sum : mg.quad_form n cmat.id (mg.of_real_vec x) = csum n (fun i => complex.of_real (x i * x i)) := by
+        unfold mg.quad_form mg.bilin_form
+        apply csum.congr; intro i hi
+        have hinner : csum n (fun j => complex.mul (mg.of_real_vec x i) (complex.mul (cmat.id i j) (mg.of_real_vec x j)))
+            = csum n (fun j => if j = i then complex.of_real (x i * x i) else complex.zero) := by
+          apply csum.congr; intro j _
+          unfold cmat.id
+          by_cases hji : j = i
+          · rw [hji]; have hie : i = i := by rfl; rw [if_pos hie, if_pos hie]
+            unfold mg.of_real_vec; rw [complex.mul_one_l, complex.mul_of_real]
+          · have hij : i ≠ j := by omega
+            rw [if_neg hij, if_neg hji, complex.mul_zero_l, complex.mul_zero_r]
+        rw [hinner, mg.csum_ite_eq n i hi (complex.of_real (x i * x i))]
+      rw [hq_sum, csum.re_eq]
+      apply sum_below.congr; intro i _; unfold complex.of_real; simp
+    have hq_split : mg.quad_form n (Qt t) (mg.of_real_vec x)
+        = complex.add (complex.mul (complex.of_real (1 - t)) (mg.quad_form n cmat.id (mg.of_real_vec x)))
+                      (complex.mul (complex.of_real t) (mg.quad_form n Q (mg.of_real_vec x))) := by
+      unfold mg.quad_form mg.bilin_form
+      rw [← csum.scale_left, ← csum.scale_left, ← csum.add]
+      apply csum.congr; intro i _
+      rw [← csum.scale_left, ← csum.scale_left, ← csum.add]
+      apply csum.congr; intro j _
+      rw [Qt_def]; ring
+    have hid_pos : 0 < ∑ i < n, x i * x i := by
+      obtain ⟨k, hk, hxk⟩ := hx_nz
+      have hterm_nn : ∀ i < n, 0 ≤ x i * x i := fun i _ => by nlinarith
+      have hxk_pos : 0 < x k * x k := by nlinarith
+      have h1 : 0 ≤ ∑ i < k, x i * x i := by
+        have h := sum_below.mono.real (fun i => x i * x i) 0 k (by omega) (fun i _ hi => hterm_nn i (by omega))
+        rw [sum_below_zero] at h; exact h
+      have h2 : ∑ i < k + 1, x i * x i ≤ ∑ i < n, x i * x i :=
+        sum_below.mono.real (fun i => x i * x i) (k + 1) n (by omega) (fun i _ hi => hterm_nn i hi)
+      rw [sum_below_succ] at h2
+      linarith
+    have hQ_pos : 0 < complex.re (mg.quad_form n Q (mg.of_real_vec x)) := hpd x hx_nz
+    rw [hq_split, complex.add_re, complex.mul_re, complex.mul_re]
+    unfold complex.of_real; simp
+    rw [hq_id]
+    nlinarith
+  have hPt_sym : ∀ t : ℝ, 0 ≤ t → t ≤ 1 → mg.is_sym n (Pt t) := by
+    intro t ht0 ht1; rw [Pt_def]; exact mg.congr_sym n Ac (Qt t) (hQt_sym t ht0 ht1)
+  have hPt_pd : ∀ t : ℝ, 0 ≤ t → t ≤ 1 → mg.is_pd_re n (Pt t) := by
+    intro t ht0 ht1; rw [Pt_def, Ac_def]; exact mg.congr_real_pd_re n A (Qt t) hdet (hQt_pd t ht0 ht1)
+  -- Define ratio R(t) = sqrt_det(P_t) / (|dA| * sqrt_det(Q_t)):
+  let Rfn : ℝ → ℂ := fun t => complex.div (mg.sqrt_det n (Pt t)) (complex.mul (complex.of_real |dA|) (mg.sqrt_det n (Qt t)))
+  -- At EVERY t in [0, 1], R(t)^2 = 1, so Im(R(t)) = 0 and Re(R(t)) in {+1, -1}:
+  have hR_sq : ∀ t : ℝ, 0 ≤ t → t ≤ 1 → complex.mul (Rfn t) (Rfn t) = complex.one := by
+    intro t ht0 ht1
+    have hQt_sd_ne := mg.sqrt_det_ne_zero n (Qt t) (hQt_sym t ht0 ht1) (hQt_pd t ht0 ht1)
+    have hden_ne : complex.mul (complex.of_real |dA|) (mg.sqrt_det n (Qt t)) ≠ complex.zero := by
+      intro h0
+      have h1 := complex.mul_inv_cancel (complex.of_real |dA|) habs_ne
+      have hm : complex.mul (complex.inv (complex.of_real |dA|)) (complex.mul (complex.of_real |dA|) (mg.sqrt_det n (Qt t)))
+          = complex.mul (complex.inv (complex.of_real |dA|)) complex.zero := by rw [h0]
+      have hr : complex.mul (complex.inv (complex.of_real |dA|)) (complex.mul (complex.of_real |dA|) (mg.sqrt_det n (Qt t)))
+          = complex.mul (complex.mul (complex.of_real |dA|) (complex.inv (complex.of_real |dA|))) (mg.sqrt_det n (Qt t)) := by ring
+      rw [hr, h1, complex.mul_one_l, complex.mul_zero_r] at hm
+      exact hQt_sd_ne hm
+    have hden_sq : complex.mul (complex.mul (complex.of_real |dA|) (mg.sqrt_det n (Qt t)))
+                               (complex.mul (complex.of_real |dA|) (mg.sqrt_det n (Qt t)))
+        = cmat.det n (Pt t) := by
+      have hr : complex.mul (complex.mul (complex.of_real |dA|) (mg.sqrt_det n (Qt t)))
+                            (complex.mul (complex.of_real |dA|) (mg.sqrt_det n (Qt t)))
+          = complex.mul (complex.mul (complex.of_real |dA|) (complex.of_real |dA|))
+                        (complex.mul (mg.sqrt_det n (Qt t)) (mg.sqrt_det n (Qt t))) := by ring
+      rw [hr, mg.sqrt_det_sq n (Qt t) (hQt_sym t ht0 ht1) (hQt_pd t ht0 ht1)]
+      rw [Pt_def, cmat.det_mul, cmat.det_mul, cmat.det_transpose, hdA_eq]
+      have hsq_abs : complex.mul (complex.of_real |dA|) (complex.of_real |dA|) = complex.mul (complex.of_real dA) (complex.of_real dA) := by
+        rw [complex.mul_of_real, complex.mul_of_real]
+        congr 1
+        by_cases hd0 : 0 ≤ dA
+        · rw [abs_of_nonneg.real dA hd0]
+        · rw [abs_of_nonpos.real dA (by linarith)]; ring
+      rw [hsq_abs]; ring
+    rw [Rfn_def]; unfold complex.div
+    have hr : complex.mul (complex.mul (mg.sqrt_det n (Pt t)) (complex.inv (complex.mul (complex.of_real |dA|) (mg.sqrt_det n (Qt t)))))
+                          (complex.mul (mg.sqrt_det n (Pt t)) (complex.inv (complex.mul (complex.of_real |dA|) (mg.sqrt_det n (Qt t)))))
+        = complex.mul (complex.mul (mg.sqrt_det n (Pt t)) (mg.sqrt_det n (Pt t)))
+                      (complex.mul (complex.inv (complex.mul (complex.of_real |dA|) (mg.sqrt_det n (Qt t))))
+                                   (complex.inv (complex.mul (complex.of_real |dA|) (mg.sqrt_det n (Qt t))))) := by ring
+    rw [hr, mg.sqrt_det_sq n (Pt t) (hPt_sym t ht0 ht1) (hPt_pd t ht0 ht1), ← hden_sq]
+    have hinv := complex.mul_inv_cancel (complex.mul (complex.of_real |dA|) (mg.sqrt_det n (Qt t))) hden_ne
+    have hr2 : complex.mul (complex.mul (complex.mul (complex.of_real |dA|) (mg.sqrt_det n (Qt t))) (complex.mul (complex.of_real |dA|) (mg.sqrt_det n (Qt t))))
+                           (complex.mul (complex.inv (complex.mul (complex.of_real |dA|) (mg.sqrt_det n (Qt t)))) (complex.inv (complex.mul (complex.of_real |dA|) (mg.sqrt_det n (Qt t)))))
+        = complex.mul (complex.mul (complex.mul (complex.of_real |dA|) (mg.sqrt_det n (Qt t))) (complex.inv (complex.mul (complex.of_real |dA|) (mg.sqrt_det n (Qt t)))))
+                      (complex.mul (complex.mul (complex.of_real |dA|) (mg.sqrt_det n (Qt t))) (complex.inv (complex.mul (complex.of_real |dA|) (mg.sqrt_det n (Qt t))))) := by ring
+    rw [hr2, hinv]; ring
+  have hR_pm : ∀ t : ℝ, 0 ≤ t → t ≤ 1 → complex.im (Rfn t) = 0 ∧ (complex.re (Rfn t) = 1 ∨ complex.re (Rfn t) = -1) := by
+    intro t ht0 ht1
+    have hsq := hR_sq t ht0 ht1
+    have hre : complex.re (complex.mul (Rfn t) (Rfn t)) = complex.re complex.one := by rw [hsq]
+    have him : complex.im (complex.mul (Rfn t) (Rfn t)) = complex.im complex.one := by rw [hsq]
+    rw [complex.mul_re] at hre; rw [complex.mul_im] at him
+    unfold complex.one at hre him; simp at hre him
+    by_cases him0 : complex.im (Rfn t) = 0
+    · rw [him0] at hre
+      have hre2 : complex.re (Rfn t) * complex.re (Rfn t) = 1 := by linarith
+      refine ⟨him0, ?_⟩
+      by_cases hpos : 0 ≤ complex.re (Rfn t)
+      · left; nlinarith
+      · right; nlinarith
+    · have hre0 : complex.re (Rfn t) = 0 := by nlinarith
+      rw [hre0] at hre
+      nlinarith
+  -- At t = 0: Q_0 = I, P_0 = A_c^T A_c is real symmetric PD, so Re(R(0)) = 1:
+  have hR0 : complex.re (Rfn 0) = 1 := by
+    have hQ0 : ∀ i < n, ∀ j < n, Qt 0 i j = cmat.id i j := by
+      intro i _ j _; rw [Qt_def]
+      have h10 : complex.of_real (1 - 0) = complex.one := by apply complex.ext <;> unfold complex.of_real complex.one <;> simp
+      have h00 : complex.of_real 0 = complex.zero := by apply complex.ext <;> unfold complex.of_real complex.zero <;> simp
+      rw [h10, h00]; ring
+    have hQ0_sd : mg.sqrt_det n (Qt 0) = complex.one := by
+      rw [mg.sqrt_det_congr n (Qt 0) cmat.id hQ0, mg.sqrt_det_id]
+    have hP0_real : ∀ i < n, ∀ j < n, complex.im (Pt 0 i j) = 0 := by
+      intro i hi j hj
+      rw [Pt_def]; unfold cmat.mul cmat.transpose
+      rw [csum.im_eq]
+      apply sum_below.eq_zero.real
+      intro k hk
+      have him_inner : complex.im (csum n (fun l => complex.mul (Qt 0 k l) (Ac l j))) = 0 := by
+        rw [csum.im_eq]
+        apply sum_below.eq_zero.real
+        intro l hl
+        rw [hQ0 k hk l hl, Ac_def]; unfold cmat.id mg.of_real_mat
+        by_cases hkl : k = l
+        · rw [if_pos hkl, complex.mul_one_l]; unfold complex.of_real; simp
+        · rw [if_neg hkl, complex.mul_zero_l]; unfold complex.zero; simp
+      rw [complex.mul_im, him_inner, Ac_def]; unfold mg.of_real_mat complex.of_real; simp
+    have hP0_pos := mg.sqrt_det_real_pd n (Pt 0) (hPt_sym 0 (by linarith) (by linarith)) (hPt_pd 0 (by linarith) (by linarith)) hP0_real
+    have hpm0 := hR_pm 0 (by linarith) (by linarith)
+    have hR0_pos : 0 < complex.re (Rfn 0) := by
+      rw [Rfn_def, hQ0_sd, complex.mul_one_r]
+      have hp0_eq := complex.eq_of_real_of_im_zero (mg.sqrt_det n (Pt 0)) hP0_pos.1
+      rw [hp0_eq]
+      unfold complex.div complex.inv complex.of_real complex.norm_sq complex.conj
+      simp [complex.mul_re]
+      have hden : 0 < |dA| * |dA| := by nlinarith
+      have hq := div_pos.real |dA| (|dA| * |dA|) habs_pos hden
+      nlinarith
+    obtain h1 | hm1 := hpm0.2
+    · exact h1
+    · linarith
+  -- Continuity of t ↦ Re(Rfn t) on U = [0, 1]:
+  have hR_cont : ∀ t : ℝ, 0 ≤ t → t ≤ 1 → continuous_within_at (fun u => complex.re (Rfn u)) U t := by
+    intro t ht0 ht1
+    have htU : t ∈ U := by rw [U_def]; exact ⟨ht0, ht1⟩
+    have hQt_cwa : ∀ i < n, ∀ j < n,
+        continuous_within_at (fun u => complex.re (Qt u i j)) U t ∧
+        continuous_within_at (fun u => complex.im (Qt u i j)) U t := by
+      intro i _ j _
+      have hid_u : continuous_within_at (fun u => u) U t := continuous_at.within (fun u => u) U t (by continuity)
+      have h1mu : continuous_within_at (fun u => 1 - u) U t := mg_cwa_sub (fun _ => 1) (fun u => u) U t (mg_cwa_const 1 U t) hid_u
+      have h1_re : continuous_within_at (fun u => complex.re (complex.of_real (1 - u))) U t := by
+        have hfe : (fun u => complex.re (complex.of_real (1 - u))) = (fun u => 1 - u) := by funext u; unfold complex.of_real; simp
+        rw [hfe]; exact h1mu
+      have h1_im : continuous_within_at (fun u => complex.im (complex.of_real (1 - u))) U t := by
+        have hfe : (fun u => complex.im (complex.of_real (1 - u))) = (fun _ => 0) := by funext u; unfold complex.of_real; simp
+        rw [hfe]; exact mg_cwa_const 0 U t
+      have h2_re : continuous_within_at (fun u => complex.re (complex.of_real u)) U t := by
+        have hfe : (fun u => complex.re (complex.of_real u)) = (fun u => u) := by funext u; unfold complex.of_real; simp
+        rw [hfe]; exact hid_u
+      have h2_im : continuous_within_at (fun u => complex.im (complex.of_real u)) U t := by
+        have hfe : (fun u => complex.im (complex.of_real u)) = (fun _ => 0) := by funext u; unfold complex.of_real; simp
+        rw [hfe]; exact mg_cwa_const 0 U t
+      have h1 : continuous_within_at (fun u => complex.re (complex.mul (complex.of_real (1 - u)) (cmat.id i j))) U t ∧
+                continuous_within_at (fun u => complex.im (complex.mul (complex.of_real (1 - u)) (cmat.id i j))) U t :=
+        mg_cwa_cmul (fun u => complex.of_real (1 - u)) (fun _ => cmat.id i j) U t htU
+          ⟨h1_re, h1_im⟩ ⟨mg_cwa_const _ U t, mg_cwa_const _ U t⟩
+      have h2 : continuous_within_at (fun u => complex.re (complex.mul (complex.of_real u) (Q i j))) U t ∧
+                continuous_within_at (fun u => complex.im (complex.mul (complex.of_real u) (Q i j))) U t :=
+        mg_cwa_cmul (fun u => complex.of_real u) (fun _ => Q i j) U t htU
+          ⟨h2_re, h2_im⟩ ⟨mg_cwa_const _ U t, mg_cwa_const _ U t⟩
+      refine ⟨?_, ?_⟩
+      · have h := mg_cwa_add _ _ U t h1.1 h2.1
+        have hfe : (fun u => complex.re (complex.mul (complex.of_real (1 - u)) (cmat.id i j)) + complex.re (complex.mul (complex.of_real u) (Q i j)))
+            = (fun u => complex.re (Qt u i j)) := by funext u; rw [Qt_def, complex.add_re]
+        rw [hfe] at h; exact h
+      · have h := mg_cwa_add _ _ U t h1.2 h2.2
+        have hfe : (fun u => complex.im (complex.mul (complex.of_real (1 - u)) (cmat.id i j)) + complex.im (complex.mul (complex.of_real u) (Q i j)))
+            = (fun u => complex.im (Qt u i j)) := by funext u; rw [Qt_def, complex.add_im]
+        rw [hfe] at h; exact h
+    have hcsum_cwa : ∀ (m : ℕ) (F : ℕ → ℝ → ℂ),
+        (∀ k < m, continuous_within_at (fun u => complex.re (F k u)) U t ∧ continuous_within_at (fun u => complex.im (F k u)) U t) →
+        continuous_within_at (fun u => complex.re (csum m (fun k => F k u))) U t ∧
+        continuous_within_at (fun u => complex.im (csum m (fun k => F k u))) U t := by
+      intro m
+      induction m with F hF0 k ih F hF
+      · refine ⟨?_, ?_⟩
+        · have hfe : (fun u => complex.re (csum 0 (fun j => F j u))) = (fun _ => 0) := by
+            funext u; rw [csum.zero]; unfold complex.zero; simp
+          rw [hfe]; exact mg_cwa_const 0 U t
+        · have hfe : (fun u => complex.im (csum 0 (fun j => F j u))) = (fun _ => 0) := by
+            funext u; rw [csum.zero]; unfold complex.zero; simp
+          rw [hfe]; exact mg_cwa_const 0 U t
+      · rw [succ_eq_add_one.nat] at hF ⊢
+        have hprev := ih F (fun j hj => hF j (by omega))
+        have hlast := hF k (by omega)
+        refine ⟨?_, ?_⟩
+        · have h := mg_cwa_add _ _ U t hprev.1 hlast.1
+          have hfe : (fun u => complex.re (csum k (fun j => F j u)) + complex.re (F k u))
+              = (fun u => complex.re (csum (k + 1) (fun j => F j u))) := by funext u; rw [csum.succ, complex.add_re]
+          rw [hfe] at h; exact h
+        · have h := mg_cwa_add _ _ U t hprev.2 hlast.2
+          have hfe : (fun u => complex.im (csum k (fun j => F j u)) + complex.im (F k u))
+              = (fun u => complex.im (csum (k + 1) (fun j => F j u))) := by funext u; rw [csum.succ, complex.add_im]
+          rw [hfe] at h; exact h
+    have hPt_cwa : ∀ i < n, ∀ j < n,
+        continuous_within_at (fun u => complex.re (Pt u i j)) U t ∧
+        continuous_within_at (fun u => complex.im (Pt u i j)) U t := by
+      intro i hi j hj
+      have hinner : ∀ k < n,
+          continuous_within_at (fun u => complex.re (cmat.mul n (Qt u) Ac k j)) U t ∧
+          continuous_within_at (fun u => complex.im (cmat.mul n (Qt u) Ac k j)) U t := by
+        intro k hk
+        have h := hcsum_cwa n (fun l u => complex.mul (Qt u k l) (Ac l j)) (fun l hl =>
+          mg_cwa_cmul (fun u => Qt u k l) (fun _ => Ac l j) U t htU (hQt_cwa k hk l hl) ⟨mg_cwa_const _ U t, mg_cwa_const _ U t⟩)
+        exact h
+      have h := hcsum_cwa n (fun k u => complex.mul (cmat.transpose Ac i k) (cmat.mul n (Qt u) Ac k j)) (fun k hk =>
+        mg_cwa_cmul (fun _ => cmat.transpose Ac i k) (fun u => cmat.mul n (Qt u) Ac k j) U t htU ⟨mg_cwa_const _ U t, mg_cwa_const _ U t⟩ (hinner k hk))
+      rw [Pt_def]; unfold cmat.mul; exact h
+    have hQt_sd_cwa := mg.sqrt_det_cwa n Qt U t htU (fun u hu => by rw [U_def] at hu; exact ⟨hQt_sym u hu.1 hu.2, hQt_pd u hu.1 hu.2⟩) hQt_cwa
+    have hPt_sd_cwa := mg.sqrt_det_cwa n Pt U t htU (fun u hu => by rw [U_def] at hu; exact ⟨hPt_sym u hu.1 hu.2, hPt_pd u hu.1 hu.2⟩) hPt_cwa
+    have hden_cwa := mg_cwa_cmul (fun _ => complex.of_real |dA|) (fun u => mg.sqrt_det n (Qt u)) U t htU
+      ⟨mg_cwa_const _ U t, mg_cwa_const _ U t⟩ hQt_sd_cwa
+    have hden_ne : complex.mul (complex.of_real |dA|) (mg.sqrt_det n (Qt t)) ≠ complex.zero := by
+      intro h0
+      have h1 := complex.mul_inv_cancel (complex.of_real |dA|) habs_ne
+      have hm : complex.mul (complex.inv (complex.of_real |dA|)) (complex.mul (complex.of_real |dA|) (mg.sqrt_det n (Qt t)))
+          = complex.mul (complex.inv (complex.of_real |dA|)) complex.zero := by rw [h0]
+      have hr : complex.mul (complex.inv (complex.of_real |dA|)) (complex.mul (complex.of_real |dA|) (mg.sqrt_det n (Qt t)))
+          = complex.mul (complex.mul (complex.of_real |dA|) (complex.inv (complex.of_real |dA|))) (mg.sqrt_det n (Qt t)) := by ring
+      rw [hr, h1, complex.mul_one_l, complex.mul_zero_r] at hm
+      exact mg.sqrt_det_ne_zero n (Qt t) (hQt_sym t ht0 ht1) (hQt_pd t ht0 ht1) hm
+    have hdiv := mg_cwa_cdiv (fun u => mg.sqrt_det n (Pt u)) (fun u => complex.mul (complex.of_real |dA|) (mg.sqrt_det n (Qt u))) U t htU hden_ne hPt_sd_cwa hden_cwa
+    rw [Rfn_def]; exact hdiv.1
+  -- Apply connectedness of [0, 1]: Re(Rfn 1) = 1 and Im(Rfn 1) = 0, hence Rfn 1 = 1!
+  rw [U_def] at hR_cont
+  have hR1_re : complex.re (Rfn 1) = 1 :=
+    mg.sign_const_on_unit_interval (fun u => complex.re (Rfn u)) hR_cont (fun t h1 h2 => (hR_pm t h1 h2).2) hR0
+  have hR1_im : complex.im (Rfn 1) = 0 := (hR_pm 1 (by linarith) (by linarith)).1
+  have hR1 : Rfn 1 = complex.one := by
+    apply complex.ext <;> unfold complex.one <;> simp [hR1_re, hR1_im]
+  -- Simplify Qt 1 = Q and Pt 1 = A_c^T Q A_c:
+  have hQ1 : ∀ i < n, ∀ j < n, Qt 1 i j = Q i j := by
+    intro i _ j _; rw [Qt_def]
+    have h00 : complex.of_real (1 - 1) = complex.zero := by apply complex.ext <;> unfold complex.of_real complex.zero <;> simp
+    have h11 : complex.of_real 1 = complex.one := by apply complex.ext <;> unfold complex.of_real complex.one <;> simp
+    rw [h00, h11]; ring
+  have hQ1_sd : mg.sqrt_det n (Qt 1) = mg.sqrt_det n Q := mg.sqrt_det_congr n (Qt 1) Q hQ1
+  have hP1 : ∀ i < n, ∀ j < n, Pt 1 i j = cmat.mul n (cmat.transpose Ac) (cmat.mul n Q Ac) i j := by
+    intro i hi j hj
+    rw [Pt_def]; unfold cmat.mul
+    apply csum.congr; intro k hk
+    congr 1; apply csum.congr; intro l hl
+    rw [hQ1 k hk l hl]
+  have hP1_sd : mg.sqrt_det n (Pt 1) = mg.sqrt_det n (cmat.mul n (cmat.transpose Ac) (cmat.mul n Q Ac)) :=
+    mg.sqrt_det_congr n (Pt 1) _ hP1
+  have hden1_ne : complex.mul (complex.of_real |dA|) (mg.sqrt_det n Q) ≠ complex.zero := by
+    intro h0
+    have h1 := complex.mul_inv_cancel (complex.of_real |dA|) habs_ne
+    have hm : complex.mul (complex.inv (complex.of_real |dA|)) (complex.mul (complex.of_real |dA|) (mg.sqrt_det n Q))
+        = complex.mul (complex.inv (complex.of_real |dA|)) complex.zero := by rw [h0]
+    have hr : complex.mul (complex.inv (complex.of_real |dA|)) (complex.mul (complex.of_real |dA|) (mg.sqrt_det n Q))
+        = complex.mul (complex.mul (complex.of_real |dA|) (complex.inv (complex.of_real |dA|))) (mg.sqrt_det n Q) := by ring
+    rw [hr, h1, complex.mul_one_l, complex.mul_zero_r] at hm
+    exact mg.sqrt_det_ne_zero n Q hsym hpd hm
+  rw [Rfn_def, hP1_sd, hQ1_sd] at hR1
+  have hmul_den : complex.mul (complex.div (mg.sqrt_det n (cmat.mul n (cmat.transpose Ac) (cmat.mul n Q Ac))) (complex.mul (complex.of_real |dA|) (mg.sqrt_det n Q)))
+                              (complex.mul (complex.of_real |dA|) (mg.sqrt_det n Q))
+      = complex.mul complex.one (complex.mul (complex.of_real |dA|) (mg.sqrt_det n Q)) := by rw [hR1]
+  unfold complex.div at hmul_den
+  have hr : complex.mul (complex.mul (mg.sqrt_det n (cmat.mul n (cmat.transpose Ac) (cmat.mul n Q Ac))) (complex.inv (complex.mul (complex.of_real |dA|) (mg.sqrt_det n Q))))
+                        (complex.mul (complex.of_real |dA|) (mg.sqrt_det n Q))
+      = complex.mul (mg.sqrt_det n (cmat.mul n (cmat.transpose Ac) (cmat.mul n Q Ac)))
+                    (complex.mul (complex.mul (complex.of_real |dA|) (mg.sqrt_det n Q)) (complex.inv (complex.mul (complex.of_real |dA|) (mg.sqrt_det n Q)))) := by ring
+  rw [hr, complex.mul_inv_cancel _ hden1_ne, complex.mul_one_r, complex.mul_one_l] at hmul_den
+  rw [← Ac_def, ← dA_def]
+  exact hmul_den
+
+-- 3.5 MAIN CHANGE-OF-VARIABLES THEOREM FOR MULTIVARIABLE COMPLEX GAUSSIANS:
+-- For EVERY invertible real n x n matrix A (det A_c ≠ 0), EVERY complex symmetric Q with Re(Q) > 0,
+-- and EVERY β, w : ℕ → ℂ with Q w = β on 0..n-1:
+--   ∫_{ℝ^n} exp(-π (A x)^T Q (A x) + 2π β^T (A x)) dx
+--     = |det A|^{-1} * (mg.sqrt_det n Q)^{-1} * exp(π β^T w)
+theorem mg.gauss_nd_change_of_vars (n : ℕ) (A : ℕ → ℕ → ℝ) (Q : ℕ → ℕ → ℂ) (β w : ℕ → ℂ)
+    (hdet : cmat.det n (mg.of_real_mat A) ≠ complex.zero)
+    (hsym : mg.is_sym n Q) (hpd : mg.is_pd_re n Q)
+    (hsol : ∀ i < n, cmat.apply n Q w i = β i) :
+    let Ac := mg.of_real_mat A in
+    mg.has_int n
+      (fun x => complex.exp (complex.add
+        (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form n Q (cmat.apply n Ac (mg.of_real_vec x)))))
+        (complex.mul (complex.of_real (2 * pi)) (mg.dot n β (cmat.apply n Ac (mg.of_real_vec x))))))
+      (complex.mul (complex.of_real (1 / |complex.re (cmat.det n Ac)|))
+        (complex.mul (complex.inv (mg.sqrt_det n Q))
+          (complex.exp (complex.mul (complex.of_real pi) (mg.dot n β w))))) := by
+  let Ac : ℕ → ℕ → ℂ := mg.of_real_mat A
+  let Q' : ℕ → ℕ → ℂ := cmat.mul n (cmat.transpose Ac) (cmat.mul n Q Ac)
+  let β' : ℕ → ℂ := cmat.apply n (cmat.transpose Ac) β
+  let w' : ℕ → ℂ := cmat.apply n (cmat.inv n Ac) w
+  have hQ'_sym : mg.is_sym n Q' := by rw [Q'_def]; exact mg.congr_sym n Ac Q hsym
+  have hQ'_pd : mg.is_pd_re n Q' := by rw [Q'_def, Ac_def]; exact mg.congr_real_pd_re n A Q hdet hpd
+  -- Verify Q' w' = β' on 0..n-1:
+  have hAc_w' : ∀ k < n, cmat.apply n Ac w' k = w k := by
+    intro k hk
+    unfold cmat.apply
+    have h1 : csum n (fun j => complex.mul (Ac k j) (w' j))
+        = csum n (fun l => complex.mul (cmat.mul n Ac (cmat.inv n Ac) k l) (w l)) := by
+      have hexp : csum n (fun j => complex.mul (Ac k j) (w' j))
+          = csum n (fun j => csum n (fun l => complex.mul (Ac k j) (complex.mul (cmat.inv n Ac j l) (w l)))) := by
+        apply csum.congr; intro j _; rw [w'_def]; unfold cmat.apply; rw [← csum.scale_left]
+      rw [hexp, mg.csum_swap]
+      apply csum.congr; intro l _; unfold cmat.mul; rw [← csum.scale_right]
+      apply csum.congr; intro j _; ring
+    rw [h1]
+    have h2 : csum n (fun l => complex.mul (cmat.mul n Ac (cmat.inv n Ac) k l) (w l))
+        = csum n (fun l => if l = k then w k else complex.zero) := by
+      apply csum.congr; intro l hl
+      rw [cmat.mul_inv_eq_id n Ac (by rw [Ac_def]; exact hdet) k hk l hl]
+      unfold cmat.id
+      by_cases hlk : l = k
+      · rw [hlk]; have hke : k = k := by rfl; rw [if_pos hke, if_pos hke, complex.mul_one_l]
+      · have hkl : k ≠ l := by omega
+        rw [if_neg hkl, if_neg hlk, complex.mul_zero_l]
+    rw [h2, mg.csum_ite_eq n k hk (w k)]
+  have hsol' : ∀ i < n, cmat.apply n Q' w' i = β' i := by
+    intro i hi
+    rw [Q'_def, β'_def]; unfold cmat.apply cmat.mul
+    have h1 : csum n (fun j => complex.mul (csum n (fun k => complex.mul (cmat.transpose Ac i k) (csum n (fun l => complex.mul (Q k l) (Ac l j))))) (w' j))
+        = csum n (fun k => complex.mul (cmat.transpose Ac i k) (csum n (fun l => complex.mul (Q k l) (cmat.apply n Ac w' l)))) := by
+      have ha : csum n (fun j => complex.mul (csum n (fun k => complex.mul (cmat.transpose Ac i k) (csum n (fun l => complex.mul (Q k l) (Ac l j))))) (w' j))
+          = csum n (fun j => csum n (fun k => complex.mul (cmat.transpose Ac i k) (complex.mul (csum n (fun l => complex.mul (Q k l) (Ac l j))) (w' j)))) := by
+        apply csum.congr; intro j _; rw [← csum.scale_right]; apply csum.congr; intro k _; ring
+      rw [ha, mg.csum_swap]
+      apply csum.congr; intro k _
+      rw [csum.scale_left]
+      congr 1
+      have hb : csum n (fun j => complex.mul (csum n (fun l => complex.mul (Q k l) (Ac l j))) (w' j))
+          = csum n (fun j => csum n (fun l => complex.mul (Q k l) (complex.mul (Ac l j) (w' j)))) := by
+        apply csum.congr; intro j _; rw [← csum.scale_right]; apply csum.congr; intro l _; ring
+      rw [hb, mg.csum_swap]
+      apply csum.congr; intro l _; unfold cmat.apply; rw [← csum.scale_left]
+    rw [h1]
+    apply csum.congr; intro k hk
+    congr 1
+    have h2 : csum n (fun l => complex.mul (Q k l) (cmat.apply n Ac w' l)) = csum n (fun l => complex.mul (Q k l) (w l)) := by
+      apply csum.congr; intro l hl; rw [hAc_w' l hl]
+    rw [h2]; exact hsol k hk
+  -- Verify dot n β' w' = dot n β w:
+  have hdot_eq : mg.dot n β' w' = mg.dot n β w := by
+    unfold mg.dot
+    have h1 : csum n (fun i => complex.mul (β' i) (w' i))
+        = csum n (fun k => complex.mul (β k) (cmat.apply n Ac w' k)) := by
+      have ha : csum n (fun i => complex.mul (β' i) (w' i))
+          = csum n (fun i => csum n (fun k => complex.mul (β k) (complex.mul (Ac k i) (w' i)))) := by
+        apply csum.congr; intro i _
+        rw [β'_def]; unfold cmat.apply cmat.transpose; rw [← csum.scale_right]
+        apply csum.congr; intro k _; ring
+      rw [ha, mg.csum_swap]
+      apply csum.congr; intro k _; unfold cmat.apply; rw [← csum.scale_left]
+    rw [h1]
+    apply csum.congr; intro k hk; rw [hAc_w' k hk]
+  -- Verify dot n β' x = dot n β (Ac x) for every x:
+  have hdot_x : ∀ x : ℕ → ℂ, mg.dot n β' x = mg.dot n β (cmat.apply n Ac x) := by
+    intro x; unfold mg.dot
+    have ha : csum n (fun i => complex.mul (β' i) (x i))
+        = csum n (fun i => csum n (fun k => complex.mul (β k) (complex.mul (Ac k i) (x i)))) := by
+      apply csum.congr; intro i _
+      rw [β'_def]; unfold cmat.apply cmat.transpose; rw [← csum.scale_right]
+      apply csum.congr; intro k _; ring
+    rw [ha, mg.csum_swap]
+    apply csum.congr; intro k _; unfold cmat.apply; rw [← csum.scale_left]
+  -- Apply mg.gauss_nd_with_sol to (Q', β', w') and rewrite via mg.sqrt_det_congr_real:
+  have hbase := mg.gauss_nd_with_sol n Q' β' w' hQ'_sym hQ'_pd hsol'
+  have hsd := mg.sqrt_det_congr_real n A Q hdet hsym hpd
+  rw [← Ac_def, ← Q'_def] at hsd
+  have hdA_im : complex.im (cmat.det n Ac) = 0 := by rw [Ac_def]; exact mg.real_mat_det_im_zero n A
+  have hdA_ne : complex.re (cmat.det n Ac) ≠ 0 := by
+    intro h0; apply hdet; rw [← Ac_def, complex.eq_of_real_of_im_zero (cmat.det n Ac) hdA_im, h0]
+    unfold complex.of_real complex.zero; trivial
+  have habs_pos : 0 < |complex.re (cmat.det n Ac)| := by
+    by_cases h0 : |complex.re (cmat.det n Ac)| = 0
+    · exfalso; apply hdA_ne
+      linarith [le_abs_self.real (complex.re (cmat.det n Ac)), neg_le_abs.real (complex.re (cmat.det n Ac))]
+    · linarith [abs_nonneg.real (complex.re (cmat.det n Ac))]
+  have hinv_sd : complex.inv (mg.sqrt_det n Q')
+      = complex.mul (complex.of_real (1 / |complex.re (cmat.det n Ac)|)) (complex.inv (mg.sqrt_det n Q)) := by
+    have habs_inv : complex.mul (complex.of_real |complex.re (cmat.det n Ac)|) (complex.of_real (1 / |complex.re (cmat.det n Ac)|)) = complex.one := by
+      rw [complex.mul_of_real]
+      have hm : |complex.re (cmat.det n Ac)| * (1 / |complex.re (cmat.det n Ac)|) = 1 := by
+        have h := mul_div_cancel.real 1 |complex.re (cmat.det n Ac)| (by linarith)
+        linarith
+      rw [hm]; apply complex.ext <;> unfold complex.of_real complex.one <;> simp
+    have hQ_inv := complex.mul_inv_cancel (mg.sqrt_det n Q) (mg.sqrt_det_ne_zero n Q hsym hpd)
+    have hQ'_inv := complex.mul_inv_cancel (mg.sqrt_det n Q') (mg.sqrt_det_ne_zero n Q' hQ'_sym hQ'_pd)
+    have hprod1 : complex.mul (mg.sqrt_det n Q') (complex.mul (complex.of_real (1 / |complex.re (cmat.det n Ac)|)) (complex.inv (mg.sqrt_det n Q))) = complex.one := by
+      rw [hsd]
+      have hr : complex.mul (complex.mul (complex.of_real |complex.re (cmat.det n Ac)|) (mg.sqrt_det n Q))
+                            (complex.mul (complex.of_real (1 / |complex.re (cmat.det n Ac)|)) (complex.inv (mg.sqrt_det n Q)))
+          = complex.mul (complex.mul (complex.of_real |complex.re (cmat.det n Ac)|) (complex.of_real (1 / |complex.re (cmat.det n Ac)|)))
+                        (complex.mul (mg.sqrt_det n Q) (complex.inv (mg.sqrt_det n Q))) := by ring
+      rw [hr, habs_inv, hQ_inv]; ring
+    have hm : complex.mul (complex.inv (mg.sqrt_det n Q'))
+                          (complex.mul (mg.sqrt_det n Q') (complex.mul (complex.of_real (1 / |complex.re (cmat.det n Ac)|)) (complex.inv (mg.sqrt_det n Q))))
+        = complex.mul (complex.inv (mg.sqrt_det n Q')) complex.one := by rw [hprod1]
+    have hr : complex.mul (complex.inv (mg.sqrt_det n Q'))
+                          (complex.mul (mg.sqrt_det n Q') (complex.mul (complex.of_real (1 / |complex.re (cmat.det n Ac)|)) (complex.inv (mg.sqrt_det n Q))))
+        = complex.mul (complex.mul (mg.sqrt_det n Q') (complex.inv (mg.sqrt_det n Q')))
+                      (complex.mul (complex.of_real (1 / |complex.re (cmat.det n Ac)|)) (complex.inv (mg.sqrt_det n Q))) := by ring
+    rw [hr, hQ'_inv, complex.mul_one_l, complex.mul_one_r] at hm
+    exact hm.symm
+  rw [hinv_sd, hdot_eq] at hbase
+  have hval_assoc : complex.mul (complex.mul (complex.of_real (1 / |complex.re (cmat.det n Ac)|)) (complex.inv (mg.sqrt_det n Q)))
+                                (complex.exp (complex.mul (complex.of_real pi) (mg.dot n β w)))
+      = complex.mul (complex.of_real (1 / |complex.re (cmat.det n Ac)|))
+                    (complex.mul (complex.inv (mg.sqrt_det n Q)) (complex.exp (complex.mul (complex.of_real pi) (mg.dot n β w)))) := by ring
+  rw [hval_assoc] at hbase
+  have hcongr : ∀ x : ℕ → ℝ,
+      complex.exp (complex.add (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form n Q' (mg.of_real_vec x)))) (complex.mul (complex.of_real (2 * pi)) (mg.dot n β' (mg.of_real_vec x))))
+      = complex.exp (complex.add (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form n Q (cmat.apply n Ac (mg.of_real_vec x))))) (complex.mul (complex.of_real (2 * pi)) (mg.dot n β (cmat.apply n Ac (mg.of_real_vec x))))) := by
+    intro x
+    rw [Q'_def, mg.quad_form_congr_mat, hdot_x (mg.of_real_vec x)]
+  have hres := mg.has_int_congr n _ _ _ hcongr hbase
+  rw [← Ac_def]; exact hres

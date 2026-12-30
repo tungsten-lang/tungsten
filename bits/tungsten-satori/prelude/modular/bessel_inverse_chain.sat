@@ -1,0 +1,61 @@
+-- Read an adapted chain backwards using the reciprocal nodes.
+import modular.bessel_power_basis
+import algebra.valuation_torsion
+
++ bframe.backward_step (w a : ℤ) (x : ℝ) (inv : ((w-a : ℤ) : ℝ)*x=1)
+    (p u v : ℂ) (e : complex.mul (complex.of_real (w : ℝ)) u=
+      complex.add (complex.mul (complex.of_real (a : ℝ)) u) (complex.mul p v)) :
+    u=complex.mul p (complex.mul (complex.of_real x) v)
+  have b : complex.mul (complex.of_real ((w-a : ℤ) : ℝ)) u=complex.mul p v
+    have dist : ∀ y z : ℂ, complex.mul (complex.sub y z) u=complex.sub (complex.mul y u) (complex.mul z u)
+      intro y z; ring
+    rw [int_cast_sub.real,complex.of_real_sub,dist,e];ring
+  have t : complex.mul (complex.of_real ((w-a : ℤ) : ℝ)) (complex.of_real x)=complex.one
+    rw [←complex.of_real_mul,inv,complex.of_real_one]
+  have y : complex.mul (complex.of_real x) (complex.mul (complex.of_real ((w-a : ℤ) : ℝ)) u)=u
+    rw [←complex.mul_assoc,complex.mul_comm (complex.of_real x),t,complex.one_mul]
+  rw [b] at y;rw [←y];ring
+
++ bframe.basis.backward (k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ) (U : ℕ → ℕ → ℂ)
+    (h : bframe.basis k w a N p U) (x : ℕ → ℝ)
+    (inv : ∀ r<2*k+2, ((w r-a : ℤ) : ℝ)*x r=1) (nz : p≠complex.zero) :
+    ∃ q : ℕ → ℂ, (∀ i<k+1, q i≠complex.zero) ∧
+      (∀ i<k+1, 1≤i → q i=p) ∧
+      ∀ i<k+1, ∀ r<2*k+2, U r i=complex.mul (q i) (complex.mul (complex.of_real (x r)) (U r (i+1)))
+  obtain ⟨q,c⟩ := h.chain
+  have s : ∀ i<k+1, ∀ r<2*k+2, U r i=complex.mul (if i=0 then q else p) (complex.mul (complex.of_real (x r)) (U r (i+1)))
+    intro i hi r hr;exact bframe.backward_step _ _ _ (inv r hr) _ _ _ (c r hr i hi)
+  have ne : q≠complex.zero
+    intro z
+    have eq : ∀ r<2*k+2, U r 0=complex.mul complex.zero (U r 0)
+      intro r hr;have v := s 0 (by omega) r hr
+      rw [if_pos (by rfl),z,complex.zero_mul] at v;rw [v];ring
+    have u := cmat.cross_gram.columns (2*k+2) bframe.sign U U U U 0 0 0 0 complex.zero complex.zero eq eq
+    have g := h.gram 0 (by omega) 0 (by omega)
+    unfold bframe.inner bframe.form at g
+    rw [u,complex.mul_zero,complex.zero_mul] at g
+    exact complex.one_ne_zero g.symm
+  refine ⟨fun i => if i=0 then q else p,?_,?_,s⟩
+  · intro i hi;by_cases e : i=0
+    · rw [if_pos e];exact ne
+    rw [if_neg e];exact nz
+  intro i hi lo;rw [if_neg (by omega)]
++ bframe.basis.back_power (k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ) (U : ℕ → ℕ → ℂ)
+    (h : bframe.basis k w a N p U) (x : ℕ → ℝ)
+    (inv : ∀ r<2*k+2, ((w r-a : ℤ) : ℝ)*x r=1) (nz : p≠complex.zero)
+    (s : ℕ) : s≤k+1 → ∃ z : ℂ, ∀ r<2*k+2,
+      complex.mul (complex.of_real ((x r)^s)) (U r (k+1))=complex.mul z (U r (k+1-s))
+  obtain ⟨q,ne,c,e⟩ := bframe.basis.backward k w a N p U h x inv nz
+  induction s with hs s ih hs
+  · use complex.one;intro r hr;have t : k+1-0=k+1 := by omega;rw [pow_zero.real,complex.of_real_one,t]
+  obtain ⟨z,eq⟩ := ih (by omega)
+  use complex.mul z (complex.inv (q (k+1-(s+1))))
+  intro r hr
+  have l : k+1-(s+1)<k+1 := by omega
+  have v := e _ l r hr
+  have t : k+1-(s+1)+1=k+1-s := by omega
+  rw [t] at v
+  rw [succ_eq_add_one.nat,pow_succ.real,complex.of_real_mul]
+  have y : ∀ a b c : ℂ, complex.mul (complex.mul a b) c=complex.mul b (complex.mul a c)
+    intro a b c; ring
+  rw [y,eq r hr,v,complex.mul_assoc z,←complex.mul_assoc (complex.inv (q (k+1-(s+1)))),complex.inv_mul_cancel _ (ne _ l)];ring

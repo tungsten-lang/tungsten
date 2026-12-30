@@ -1,0 +1,3 @@
+import modular.finite_axis_quotient
+
+#axioms amp.positions.labelled_quotient

@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The two rows supply all fixed flags. No condition here
+-- asks for the fibre at infinity, or a second gradient.
+import modular.taylor_nested_profiles
+
+-> oz.profile (K : ResidueCone α) (T : OrbitTriple α) (v : α)
+    (p u j : ℕ) (a N d : ℝ) (F : α → ℝ → σ → σ → Prop)
+    (W : (ℕ → ℝ → ℝ) → ℝ → σ → Prop) (add : σ → σ → σ) (H R : α → α) : Prop :=
+  oz.coordinates F add H R ∧ oz.rows W add ∧
+  (∀ x y, K.inner (H x) (H y)=K.inner x y) ∧
+  (∀ x y, K.inner (R x) (R y)=K.inner x y) ∧
+  yx.split K T v ∧ T.y=H (K.scale d v) ∧
+  oz.rect (F T.down) add ∧
+  oz.pair (F (K.scale d v)) W (fun i x => d*wx.row p u a (j+1) i x) (fun i x => d*wx.row p u a j i x) ∧
+  (∀ t e : ℝ, 0≤t → 0≤e →
+    oz.pair (F (K.join (K.scale N (K.scale t v)) (K.scale e T.up))) W
+      (fun i x => N*(t*wx.row p u a (j+1) i x)) (fun i x => N*(t*wx.row p u a j i x+e*x))) ∧
+  K.inner T.up v=N*wx.band p u a j (fun t => t) ∧
+  K.inner (R T.down) v= -(N*wx.band p u a (j+1) (fun t => t))
+
++ oz.action_of_rows (K : ResidueCone α) (T : OrbitTriple α) (v : α)
+    (p u j : ℕ) (a N d : ℝ) (n : 0<N) (b : 0<d)
+    (F : α → ℝ → σ → σ → Prop) (W : (ℕ → ℝ → ℝ) → ℝ → σ → Prop)
+    (add : σ → σ → σ) (H R : α → α)
+    (h : oz.profile K T v p u j a N d F W add H R)
+    (q : wx.interlace (wx.row p u a (j+1)) (wx.row p u a j)) :
+    oz.reversal K T v p u j a N d
+  obtain ⟨c,w,th,tr,g,y,l,s,k,m⟩ := h
+  have r := oz.falling _ W add w _ _ s (by intro i x a0;nlinarith [(q i x).2])
+  have o := (oz.reverse F add H R c _ r).1
+  rw [←y] at o
+  refine ⟨H,R,⟨g,th,by rw [y],?_⟩,tr,o,(oz.reverse F add H R c _ l).2,m⟩
+  intro t e pt pe z
+  apply oz.rising F W add w H R c _ _ _ (k t e pt pe)
+  intro i x px;nlinarith [z i x px]

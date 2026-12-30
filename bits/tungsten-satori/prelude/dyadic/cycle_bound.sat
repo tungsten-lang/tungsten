@@ -1,0 +1,88 @@
+-- Start the diagonal on two ordinary sites by the cycle
+-- construction, then extend it using either incident edge.
+import dyadic.triangle_floor
+
+-> dc4.path (d : ℕ) (H : db.Old → ℝ) (i : ℕ) : ℝ :=
+  H (db.ac d i) + H (db.bc d i)
+
++ db.two_paths (d : ℕ) (hd : 2 ≤ d) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    2*dj.cost d H 2 ≤ dc4.path d H 0 + dc4.path d H 1
+  have f := db.cycle_price d s H h _ _ _ _ (dj.rep_ac d 0 (by omega)) (dj.rep_ac d 1 (by omega))
+    (dj.rep_bc d 1 (by omega)) (dj.rep_bc d 0 (by omega))
+  unfold dc4.path; linarith
+
++ dc4.prefix (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (k : ℕ) :
+    2 ≤ k → k ≤ d → 2*dj.cost d H k ≤ ∑ i < k, dc4.path d H i
+  induction k with lo hi k ih lo hi
+  · omega
+  · rw [succ_eq_add_one.nat] at lo hi ⊢
+    by_cases b : k+1 = 2
+    · rw [b,dj.two]; exact db.two_paths d (by omega) s H h
+    · have f := ih (by omega) (by omega)
+      have t := dj.cost_step d s H h k (by omega)
+      rw [sum_below_succ]
+      have e : dc4.path d H k = H (db.ac d k) + H (db.bc d k) := by rfl
+      rw [e]; linarith [t.1,t.2]
+
++ db.path_sum (d : ℕ) (hd : 2 ≤ d) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    2*(s*log 2) ≤ ∑ i < d, dc4.path d H i
+  have t := dc4.prefix d s H h d hd (by omega)
+  rw [dj.cost_full d s H h] at t; exact t
+
++ dc4.major (d : ℕ) (f : ℕ → ℝ) (M : ℝ) :
+    (∀ i < d, f i ≤ M) → (∑ i < d, f i) ≤ (d:ℝ)*M
+  induction d with h d ih h
+  · simp [sum_below]
+  · rw [succ_eq_add_one.nat] at h ⊢
+    have a := ih (by intro i hi; exact h i (by omega))
+    rw [sum_below_succ,cast_succ.real]; nlinarith [h d (by omega)]
+
++ db.cycle_anchor (d : ℕ) (hd : 2 ≤ d) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    ∃ i < d, 2*(s*log 2) ≤ (d:ℝ)*dc4.path d H i
+  obtain ⟨i,hi,b⟩ := dj.best d (dc4.path d H) (by omega)
+  exact ⟨i,hi,le_trans.real _ _ _ (db.path_sum d hd s H h) (dc4.major d _ _ b)⟩
+
++ db.cycle_extension (d : ℕ) (hd : 2 ≤ d) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    ∃ G, db.extension d s H G ∧ 2*(s*log 2) ≤ (d:ℝ)*(G db.ap + G db.bp)
+  obtain ⟨i,hi,t⟩ := db.cycle_anchor d hd s H h
+  obtain ⟨G,g,z,x,y⟩ := db.anchor_pair d i hi s hs H h
+  exact ⟨G,g,by rw [x,y]; exact t⟩
+
++ db.above_cycle (d : ℕ) (hd : 2 ≤ d) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (small : (d:ℝ)*H db.wire < 2*(s*log 2)) :
+    ∃ G, db.extension d s H G ∧ H db.wire < G db.ap + G db.bp
+  obtain ⟨G,g,b⟩ := db.cycle_extension d hd s hs H h
+  refine ⟨G,g,?_⟩; by_contra bad
+  have le : G db.ap + G db.bp ≤ H db.wire := by linarith
+  linarith [mul_le_mul_of_nonneg_left.real _ _ (d:ℝ) le (cast_nonneg.real d)]
+
++ db.two_floor (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata 2 s) H) :
+    ∃ G, db.extension 2 s H G ∧ s*log 2-H db.wire ≤ db.excess H G
+  obtain ⟨G,g,b⟩ := db.cycle_extension 2 (by decide) s hs H h
+  have e : ((2:ℕ):ℝ) = 2 := by decide
+  rw [e] at b
+  exact ⟨G,g,by unfold db.excess; linarith⟩
+
++ db.above_small_arity (d : ℕ) (hd : 1 ≤ d) (up : d ≤ 2) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (w : H db.wire < s*log 2) :
+    ∃ G, db.extension d s H G ∧ H db.wire < G db.ap + G db.bp
+  by_cases p : d = 1
+  · rw [p] at h ⊢
+    obtain ⟨G,g,b⟩ := db.one_floor s hs H h; unfold db.excess at b
+    exact ⟨G,g,by linarith⟩
+  · have e : d = 2 := by omega
+    rw [e] at h ⊢
+    obtain ⟨G,g,b⟩ := db.two_floor s hs H h; unfold db.excess at b
+    exact ⟨G,g,by linarith⟩
+
++ db.cycle_certificate (d : ℕ) (hd : 2 ≤ d) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (z : ℝ) (cap : db.relative d s H db.spokes db.ab z) :
+    2*(s*log 2) < (d:ℝ)*(z+H db.wire)
+  obtain ⟨G,g,t⟩ := db.cycle_extension d hd s hs H h
+  have e := (db.relative_iff d s hs H db.spokes db.ab z).mp cap G g
+  rw [←db.excess_eq d s H G g] at e; unfold db.excess at e
+  have p := (cast_lt.real 0 d).mpr (by omega); rw [cast_zero.real] at p
+  have l := mul_lt_mul_of_pos_left.real (G db.ap+G db.bp) (z+H db.wire) (d:ℝ) (by linarith) p
+  linarith

@@ -1,0 +1,3 @@
+import modular.finite_label_cover
+
+#axioms finite_label.cover

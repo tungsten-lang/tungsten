@@ -1,0 +1,28 @@
+-- Measure closeness by small right translations at each place.
+-- Simultaneous left multiplication preserves the witnesses exactly.
+import modular.embedded_product_radius
+
+-> fgl.arch.step (N n : ℕ) (Z : ℕ → (ℕ → ℕ → ℂ) → Prop) (x y : ℕ → ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<euler_totient N, ∃ u, Z i u ∧ cmat.eq_on n (y i) (cmat.mul n (x i) u)
+
+-> fgl.arch.nearby (N n : ℕ) (Z : ℕ → ℕ → (ℕ → ℕ → ℂ) → Prop)
+    (t : ℕ) (x y : ℕ → ℕ → ℕ → ℂ) : Prop :=
+  fgl.arch.step N n (Z t) x y ∧ fgl.arch.step N n (Z t) y x
+
++ fgl.arch.step.map (p N n : ℕ) (Z : ℕ → (ℕ → ℕ → ℂ) → Prop)
+    (A : ℕ → ℕ → ℂ) (x y : ℕ → ℕ → ℕ → ℂ) (h : fgl.arch.step N n Z x y) :
+    fgl.arch.step N n Z (fgl.arch p N n A x) (fgl.arch p N n A y)
+  intro i hi
+  obtain ⟨u,hu,e⟩ := h i hi
+  refine ⟨u,hu,?_⟩
+  have r := fgl.arch.acts_at p N n i A y hi
+  have l := fgl.arch.acts_at p N n i A x hi
+  have a := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (ckgp.emb_fam p N A i)) e
+  have b := cmat.mul_eq_on n _ _ _ _ l (cmat.eq_on_refl n u)
+  intro j hj k hk
+  rw [r j hj k hk,a j hj k hk,b j hj k hk,cmat.mul_assoc]
+
++ fgl.arch.nearby.map (p N n : ℕ) (Z : ℕ → ℕ → (ℕ → ℕ → ℂ) → Prop)
+    (A : ℕ → ℕ → ℂ) (t : ℕ) (x y : ℕ → ℕ → ℕ → ℂ) (h : fgl.arch.nearby N n Z t x y) :
+    fgl.arch.nearby N n Z t (fgl.arch p N n A x) (fgl.arch p N n A y)
+  exact ⟨fgl.arch.step.map p N n (Z t) A x y h.1,fgl.arch.step.map p N n (Z t) A y x h.2⟩

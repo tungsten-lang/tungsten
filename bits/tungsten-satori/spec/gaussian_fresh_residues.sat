@@ -1,0 +1,5 @@
+import modular.gaussian_fresh_residues
+
+#axioms gi.reads.one
+#axioms gi.shift.residue
+#axioms gi.sample.fresh

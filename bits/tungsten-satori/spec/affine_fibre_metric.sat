@@ -1,0 +1,6 @@
+import modular.affine_fibre_metric
+
+#axioms kz.point
+#axioms kz.top
+#axioms kz.more
+#axioms kz.diagonal

@@ -1,0 +1,38 @@
+-- Consecutive blocks encode the Cartesian product of two
+-- arbitrary alphabets. Outside the support all labels are zero.
+import dyadic.alphabet
+
++ dal.product (m n : ℕ) (P : ℕ → Prop) :
+    da.Iso (da.product (dj.diag m P) (dj.diag n P)) (dj.diag (m*n) P)
+  refine ⟨fun s x => if P s then db.fst x*n+db.snd x else 0,
+    fun s y => if P s then db.pair (y/n) (y%n) else db.pair 0 0,?_⟩
+  intro A B h; simp [da.product,dj.diag,dt.chunks]
+  apply sum_below.congr; intro i hi; apply sum_below.congr; intro j hj
+  have e := div_mod_unique.nat (i*n+j) n i j (by rw [mul_comm.nat i n]) hj
+  apply h; intro s; by_cases p : P s
+  · simp [da.pair,dj.label,p,(db.pair_spec _ _).1,(db.pair_spec _ _).2,←e.1,←e.2]; simp [db.pair]
+  · simp [da.pair,dj.label,p,db.pair]
+
+-> dal.visible (d : ℕ) (P : ℕ → Prop) (i : ℕ) : Prop := i < d+2 ∧ P i
+
++ dal.clip (d k : ℕ) (P : ℕ → Prop) :
+    da.Iso (dm.cut (d+2) (dj.diag k P)) (dj.diag k (dal.visible d P))
+  apply dm.ident; intro F
+  have a : ∀ i, db.limit (d+2) (dj.label P i) = dj.label (dal.visible d P) i
+    intro i; funext s; by_cases h : s < d+2 <;> simp [dal.visible,db.limit,dj.label,h]
+  simp [dm.cut,da.map,dj.diag,a]
+
++ dal.rep (d k : ℕ) (P : ℕ → Prop) (p : 0 < k) :
+    da.Iso (dp.form d (db.alphabet k P)) (dj.diag k (dal.visible d P))
+  exact da.trans _ _ _ (dal.form d k P p) (dal.clip d k P)
+
++ dal.binary (d : ℕ) (P : ℕ → Prop) :
+    da.Iso (dp.form d (db.subset_diagonal P)) (dp.form d (db.alphabet 2 P))
+  exact da.trans _ _ _ (dj.form d P) (da.symm _ _ (dal.form d 2 P (by decide)))
+
++ dal.mul (d m n : ℕ) (P : ℕ → Prop) (p : 0 < m) (q : 0 < n) :
+    da.Iso (dp.form d (db.old.mul (db.alphabet m P) (db.alphabet n P))) (dp.form d (db.alphabet (m*n) P))
+  have x := dp.mul d (db.alphabet m P) (db.alphabet n P)
+  have y := da.congr _ _ _ _ (dal.rep d m P p) (dal.rep d n P q)
+  have z := dal.rep d (m*n) P (mul_pos.nat _ _ p q)
+  exact da.trans _ _ _ (da.trans _ _ _ x y) (da.trans _ _ _ (dal.product m n (dal.visible d P)) (da.symm _ _ z))

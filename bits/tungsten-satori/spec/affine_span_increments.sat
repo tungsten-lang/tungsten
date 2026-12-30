@@ -1,0 +1,6 @@
+import modular.affine_span_increments
+
+#axioms ez.increment
+#axioms ez.gc
+#axioms ez.span_mono
+#axioms ez.rise

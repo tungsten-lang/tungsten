@@ -1,0 +1,40 @@
+-- The projection 6I + 2J/5 - 2F scaled by 1/24 has rank 44.
+-- Incidence in a block determines a vector in the same space.
+import finite.regular_projector
+import graph47.blocks
+
+-> g47.model (F X : ℕ → ℕ → ℝ) : Prop :=
+  ∀ i < 165, ∀ j < 165, finite_l2.dot 44 (X i) (X j) = srg.op 6 (2/5) (-2) F i j
+
++ g47.model_exists (F : ℕ → ℕ → ℝ) (h : srg.regular 165 36 3 9 F) :
+    ∃ X, g47.model F X
+  unfold g47.model
+  exact srg.gram 165 44 36 3 9 F h 6 (2/5) (-2) 24 (by decide) (by decide) (by decide) (by decide) (by decide)
+
+-> g47.lift (X : ℕ → ℕ → ℝ) (b : ℕ → ℝ) : ℕ → ℝ :=
+  fdj.scale (-1/12) (finite_l2.transform 165 X b)
+
++ g47.expand (X : ℕ → ℕ → ℝ) (b y : ℕ → ℝ) :
+    finite_l2.dot 44 (g47.lift X b) y = (-1/12)*(∑ i < 165, b i*finite_l2.dot 44 y (X i))
+  rw [g47.lift,fdj.left,finite_l2.dot_comm,fbi.adjoint]; congr 1
+  unfold finite_l2.dot; apply sum_below.congr; intro i hi; rw [fbi.map,finite_l2.dot_comm]; rfl
+
++ g47.incidence (F X : ℕ → ℕ → ℝ) (p : g47.model F X)
+    (b : ℕ → ℝ) (g : g47.block F b) (i : ℕ) (hi : i < 165) :
+    finite_l2.dot 44 (X i) (g47.lift X b) = 4/5-2*b i
+  have t : (∑ j < 165, b j*finite_l2.dot 44 (X i) (X j)) =
+      finite_l2.dot 165 (srg.op 6 (2/5) (-2) F i) b
+    unfold finite_l2.dot
+    apply sum_below.congr; intro j hj; have z := p i hi j hj; unfold finite_l2.dot at z; rw [z]; ring
+  rw [finite_l2.dot_comm,g47.expand,t,srg.action 165 6 (2/5) (-2) F i hi,g.2.1,g.2.2 i hi]; ring
+
++ g47.dot (F X : ℕ → ℕ → ℝ) (p : g47.model F X)
+    (b t : ℕ → ℝ) (g : g47.block F b) (q : g47.block F t) :
+    finite_l2.dot 44 (g47.lift X b) (g47.lift X t) = finite_l2.dot 165 b t/6-22/5
+  have v : (∑ i < 165, b i*finite_l2.dot 44 (g47.lift X t) (X i)) =
+      4/5*(∑ i < 165, b i)-2*finite_l2.dot 165 b t
+    unfold finite_l2.dot; rw [←sum_const_mul.real,←sum_const_mul.real,←sum_sub.real]
+    apply sum_below.congr; intro i hi
+    have z := g47.incidence F X p t q i hi; rw [finite_l2.dot_comm] at z
+    unfold finite_l2.dot at z; rw [z]; ring
+  rw [g47.expand,v,g.2.1]; ring

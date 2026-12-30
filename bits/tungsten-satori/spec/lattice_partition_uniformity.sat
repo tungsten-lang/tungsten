@@ -1,0 +1,5 @@
+import modular.lattice_partition_uniformity
+
+#axioms ix.hit
+#axioms ix.lattice.rel
+#axioms ix.lattice.flat

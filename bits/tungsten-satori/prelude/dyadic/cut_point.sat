@@ -1,0 +1,79 @@
+-- Realize any nontrivial bipartition by a single old spectral
+-- point, simultaneously on every nonempty active support.
+import dyadic.cut_prices
+
+-> dhx.exists (d : ℕ) (U : ℕ → Prop) (s : ℝ) : Prop :=
+  ∃ H, spectral.Point (db.Odata d s) H ∧ dhx.prices d U s H
+
++ dhx.top (d : ℕ) (U : ℕ → Prop) (s : ℝ) (hs : 0 < s) :
+    ∃ H, spectral.Point (db.Odata d s) H ∧ H db.wire = s*log 2 ∧
+      dh.arms d H U (s*log 2) (dh.spike 0 (s*log 2-s*log 2))
+  by_cases t : 0 < d
+  · exact db.path_corner d 0 t s (s*log 2) hs (by linarith [mul_pos.real s _ hs (log_pos 2 (by decide))]) (by linarith) U
+  · obtain ⟨H,h,e,f⟩ := db.path_top d s hs
+    exact ⟨H,h,e,by intro i hi; exfalso; omega⟩
+
++ dhx.split (d : ℕ) (U : ℕ → Prop) (s : ℝ) (hs : 0 < s) (r : U d) (l : ¬U (d+1)) :
+    dhx.exists d U s
+  obtain ⟨H,h,e,f⟩ := dhx.top d U s hs
+  refine ⟨H,h,?_⟩
+  have z : ∀ i, dh.spike 0 (s*log 2-s*log 2) i = 0
+    intro i; unfold dh.spike; by_cases t : i = 0
+    · rw [if_pos t]; ring
+    · rw [if_neg t]
+  apply dhx.at_centers d d (d+1) (by omega) (by omega) s H h U
+  · rw [dhx.reverse d s H h,dhx.wire d s H h,e]
+  · intro i hi p; by_cases a : i < d
+    · rw [dhx.armB d s H h i a,(f i a).2,z]; unfold dh.left; rw [if_pos p]; ring
+    · have u : i ≠ d+1 := by intro v; rw [v] at p; exact l p
+      have v : i = d := by omega
+      rw [v]; exact dj.loop_price d d (by omega) s H h
+  · intro i hi p; by_cases a : i < d
+    · rw [dhx.armA d s H h i a,(f i a).1,z]; unfold dh.left; rw [if_neg p]; ring
+    · have u : i ≠ d := by intro v; rw [v] at p; exact p r
+      have v : i = d+1 := by omega
+      rw [v]; exact dj.loop_price d (d+1) (by omega) s H h
+
++ dhx.pull (d x y : ℕ) (hx : x < d+2) (hy : y < d+2) (U : ℕ → Prop) (s : ℝ)
+    (p : dhx.exists d (fun i => U (dsym.swap x y i)) s) : dhx.exists d U s
+  obtain ⟨H,h,f⟩ := p
+  refine ⟨fun X => H (db.swap_old x y X),db.swap_old_point d x y hx hy s H h,?_⟩
+  intro P live; obtain ⟨i,hi,a⟩ := live
+  have m : ∀ j < d+2, dsym.swap x y j < d+2 := dsym.inside_swap (d+2) x y hx hy
+  have v : dhx.live d (fun j => P (dsym.swap x y j))
+    exact ⟨dsym.swap x y i,m i hi,by rw [dsym.reverse]; exact a⟩
+  have t := du.swap d x y hx hy s H h _ P (fun j => P (dsym.swap x y j)) (dj.form d P) (by intro j hj; rfl)
+  have c : db.crosses d (fun j => U (dsym.swap x y j)) (fun j => P (dsym.swap x y j)) ↔ db.crosses d U P
+    constructor
+    · intro g; obtain ⟨b,hb,q,r⟩ := g.1; obtain ⟨k,hk,u,w⟩ := g.2
+      exact ⟨⟨dsym.swap x y b,m b hb,q,r⟩,dsym.swap x y k,m k hk,u,w⟩
+    · intro g; obtain ⟨b,hb,q,r⟩ := g.1; obtain ⟨k,hk,u,w⟩ := g.2
+      refine ⟨⟨dsym.swap x y b,m b hb,?_⟩,dsym.swap x y k,m k hk,?_⟩
+      · rw [dsym.reverse]; exact ⟨q,r⟩
+      · rw [dsym.reverse]; exact ⟨u,w⟩
+  have y0 := f _ v; rw [c] at y0
+  unfold du.cost; rw [t]; exact y0
+
++ dhx.pin (d : ℕ) (U : ℕ → Prop) (s : ℝ) (hs : 0 < s) (r : U d) (l : ∃ j < d+2, ¬U j) :
+    dhx.exists d U s
+  obtain ⟨j,hj,p⟩ := l
+  have v : j ≠ d := by intro u; rw [u] at p; exact p r
+  apply dhx.pull d (d+1) j (by omega) hj U s
+  apply dhx.split d _ s hs
+  · have a : dsym.swap (d+1) j d = d := by unfold dsym.swap; rw [if_neg (by omega),if_neg (by omega)]
+    rw [a]; exact r
+  · have b : dsym.swap (d+1) j (d+1) = j := by simp [dsym.swap]
+    rw [b]; exact p
+
++ db.cut_point (d : ℕ) (U : ℕ → Prop) (s : ℝ) (hs : 0 < s)
+    (right : ∃ i < d+2, U i) (left : ∃ j < d+2, ¬U j) :
+    ∃ H, spectral.Point (db.Odata d s) H ∧
+      ∀ P, dhx.live d P → du.cost H P = (if db.crosses d U P then s*log 2 else 0)
+  obtain ⟨i,hi,p⟩ := right; obtain ⟨j,hj,q⟩ := left
+  change dhx.exists d U s
+  apply dhx.pull d d i (by omega) hi U s
+  apply dhx.pin d _ s hs
+  · have e : dsym.swap d i d = i := by simp [dsym.swap]
+    rw [e]; exact p
+  · refine ⟨dsym.swap d i j,dsym.inside_swap (d+2) d i (by omega) hi j hj,?_⟩
+    rw [dsym.reverse]; exact q

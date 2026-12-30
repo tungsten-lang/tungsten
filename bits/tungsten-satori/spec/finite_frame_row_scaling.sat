@@ -1,0 +1,5 @@
+import modular.finite_frame_row_scaling
+
+#axioms fher.frame.scale_rows
+#axioms fher.rescale_class.apply
+#axioms fher.rescale_class.frame

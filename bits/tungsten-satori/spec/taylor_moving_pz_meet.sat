@@ -1,0 +1,12 @@
+import modular.taylor_moving_pz_meet
+
+#axioms ac.pz_meet
+#axioms ac.pz_rigid
+#axioms ac.pz_shifted
+#axioms ac.pz_construct
+#axioms ac.rz_away
+#axioms ac.rz_step
+#axioms ac.rz_pad
+#axioms ac.rz_observe
+#axioms ac.rz_factor
+#axioms ac.rz_ends

@@ -1,0 +1,31 @@
+-- Congruence modulo a scalar at every finite place gives
+-- one integral quotient in the number field.
+import modular.finite_frame_separation
+import modular.finite_scalar_frame
+import modular.graded_marked_projection
+
+-> cmat.integral_rect (E : ℂ → Prop) (p h : ℕ) (A : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<p, ∀ j<h, cnf_int E (A i j)
+
+-> cmat.difference_multiple (E : ℂ → Prop) (p h : ℕ) (z : ℂ) (A B : ℕ → ℕ → ℂ) : Prop :=
+  ∃ X, cmat.integral_rect E p h X ∧ ∀ i<p, ∀ j<h, complex.sub (A i j) (B i j)=complex.mul z (X i j)
+
++ cmat.integral_rect.fixed (E : ℂ → Prop) (p h : ℕ) (A : ℕ → ℕ → ℂ)
+    (a : cmat.integral_rect E p h A) : frame_ring.matrix E p h (fun _ => A)
+  intro i hi j hj
+  refine ⟨by intro w fw; exact (a i hi j hj).1,by intro w v fw fv same; rfl,?_⟩
+  intro w fw; obtain ⟨l,pw⟩ := fw; exact (a i hi j hj).2 l w pw
+
++ frame_ring.mod_cols.scalar (E : ℂ → Prop) (f : csubfield E) (p h : ℕ) (z : ℂ) (mem : E z) (nz : z≠complex.zero)
+    (A B : ℕ → ℕ → ℂ) (a : cmat.integral_rect E p h A) (b : cmat.integral_rect E p h B)
+    (hit : frame_ring.mod_cols E p p h (fun _ => cmat.scalar_multiple z cmat.id) (fun _ => A) (fun _ => B)) :
+    cmat.difference_multiple E p h z A B
+  obtain ⟨T,int,eq⟩ := hit
+  refine ⟨fun i j => complex.mul (complex.inv z) (complex.sub (A i j) (B i j)),?_,?_⟩
+  · intro i hi j hj; constructor
+    · exact f.1.2.2.2.2 _ _ (f.2 z mem nz) (csubring.sub_mem E f.1 _ _ (a i hi j hj).1 (b i hi j hj).1)
+    intro l w pw; have e := eq w ⟨l,pw⟩ i hi j hj
+    rw [cmat.scalar_multiple_mul,cmat.mul_id_left p _ i j hi] at e
+    rw [←e,←complex.mul_assoc,complex.inv_mul_cancel z nz,complex.one_mul]
+    exact (int i hi j hj).integral w ⟨l,pw⟩
+  intro i hi j hj; rw [←complex.mul_assoc,complex.mul_inv_cancel z nz,complex.one_mul]

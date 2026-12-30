@@ -1,0 +1,36 @@
+-- Insert the adjoint of a basis change on just the vanishing rows.
+-- Its index appears once in the bound on the parameter lattice.
+import modular.finite_frame_adjoint_index
+import modular.finite_frame_trailing_block
+import modular.finite_frame_complement_bound
+import modular.finite_frame_completion
+
++ fher.lattice_volume.paired_le (N0 d s n m k : ℕ) (par : cm_params N0 d) (size : n=m+k)
+    (P R C : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.frame (cm_field d (cm_N1 N0 s)) n n P)
+    (c : fher.frame (cm_field d (cm_N1 N0 s)) k k C)
+    (read : ∀ w, cfin_place w → ∀ i<n, ∀ j<m, cmat.mul n (P w) (R w) i j=cmat.id i j)
+    (int : ∀ w, cfin_place w → ∀ i<k, ∀ j<n,
+      w (cmat.mul k (frame_ring.star_mat C w) (fun r => P w (m+r)) i j)≤1)
+    (t u v : ℝ) (lat : fher.lattice_volume (cm_field d (cm_N1 N0 s)) n m R t)
+    (ic : clmn.frame_index (cm_field d (cm_N1 N0 s)) k C u)
+    (idx : clmn.frame_index (cm_field d (cm_N1 N0 s)) n P v) :
+    t≤u*v
+  have ok := ctf.field_ok_of_params N0 d s par
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  rw [size] at a read int lat idx
+  have star := fher.frame.star _ (frame_ring.cm N0 d s par) k C c
+  have h := fher.frame.trailing _ _ m k nf _ star
+  have ih := clmn.frame_index.trailing _ m k _ u (clmn.frame_index.star N0 d s k par C c u ic)
+  have fr := fher.frame.rect_mul _ _ (m+k) (m+k) (m+k) nf _ P h a
+  have iv := clmn.frame_index.mul _ _ (m+k) nf _ P h a u v ih idx
+  have head : ∀ w, cfin_place w → ∀ i<m+k, ∀ j<m, cmat.mul (m+k) (frame_ring.prod (m+k) (fher.trailing m (frame_ring.star_mat C)) P w) (R w) i j=cmat.id i j
+    intro w fw i hi j hj
+    unfold frame_ring.prod
+    rw [cmat.mul_assoc,cmat.mul_congr_right (m+k) _ _ cmat.id i j (by intro x hx; exact read w fw x hx j hj),cmat.mul_id_right _ _ i j (by omega)]
+    exact fher.trailing.first m k _ w i j hi hj
+  have bot : ∀ w, cfin_place w → ∀ i<m+k, m≤i → ∀ j<m+k, w (frame_ring.prod (m+k) (fher.trailing m (frame_ring.star_mat C)) P w i j)≤1
+    intro w fw i hi mi j hj
+    have eq : i=m+(i-m) := by omega
+    unfold frame_ring.prod; rw [eq,fher.trailing.last_mul]
+    exact int w fw (i-m) (by omega) j hj
+  exact fher.lattice_volume.complement_le d _ (m+k) m k ok (by rfl) _ R fr head bot t (u*v) lat iv

@@ -1,0 +1,64 @@
+-- Use multiplicative coordinates. Only the third edge varies
+-- when the two spokes have been fixed.
+import dyadic.triangle_facet
+import dyadic.rate_region
+
+-> db.third_rate (d : ℕ) (x y : ℝ) : ℝ :=
+  if d = 0 then 4/(x*y) else if y ≤ x then x/y else y/x
+
++ trf.positive (d : ℕ) (x y : ℝ) (k : db.rate_region d x y) :
+    0 < x ∧ 0 < y ∧ 0 < db.third_rate d x y
+  have i : 0 < x := by linarith [k.1.1]
+  have j : 0 < y := by linarith [k.2.1.1]
+  refine ⟨i,j,?_⟩; unfold db.third_rate
+  by_cases w : d = 0
+  · rw [if_pos w]; exact div_pos.real _ _ (by decide) (mul_pos.real _ _ i j)
+  · rw [if_neg w]; by_cases u : y ≤ x
+    · rw [if_pos u]; exact div_pos.real _ _ i j
+    · rw [if_neg u]; exact div_pos.real _ _ j i
+
++ trf.zero (x y : ℝ) (p : 0 < x) (q : 0 < y) :
+    log (db.third_rate 0 x y) = 2*(1*log 2)-1*log x-1*log y
+  change log (4/(x*y)) = 2*(1*log 2)-1*log x-1*log y
+  have f : (4:ℝ) = 2*2 := by decide
+  rw [log_div _ _ (by decide) (mul_pos.real _ _ p q),log_mul _ _ p q,f,log_mul 2 2 (by decide) (by decide)]
+  ring
+
++ trf.idle (d : ℕ) (h : 0 < d) (x y : ℝ) (p : 0 < x) (q : 0 < y) :
+    log (db.third_rate d x y) = |1*log x-1*log y|
+  rw [one_mul.real,one_mul.real,db.third_rate,if_neg (by omega)]
+  by_cases i : y ≤ x
+  · have a := (log_le_log y x q p).mpr i
+    rw [if_pos i,log_div _ _ p q,abs_of_nonneg.real _ (by linarith)]
+  · have a := (log_le_log x y p q).mpr (by linarith)
+    rw [if_neg i,log_div _ _ q p,abs_of_nonpos.real _ (by linarith)]; ring
+
++ trf.least (d : ℕ) (x y : ℝ) (k : db.rate_region d x y) :
+    db.triangle d 1 (1*log x) (1*log y) (log (db.third_rate d x y)) ∧
+    ∀ z, db.triangle d 1 (1*log x) (1*log y) z → log (db.third_rate d x y) ≤ z
+  obtain ⟨i,j,l⟩ := trf.positive _ _ _ k
+  have a := (bi.in_log x i).mp k.1
+  have b := (bi.in_log y j).mp k.2.1
+  by_cases e : d = 0
+  · rw [e,trf.zero x y i j]
+    have r := (log_le_log 2 (x*y) (by decide) (mul_pos.real _ _ i j)).mpr (k.2.2 e)
+    rw [log_mul _ _ i j] at r
+    exact db.third_floor 1 _ _ (by decide) a.2 b.2 (by linarith)
+  · rw [trf.idle d (by omega) x y i j]; exact db.third_minimum d (by omega) 1 _ _ (by decide) a b
+
++ db.third_attained (d : ℕ) (x y : ℝ) (k : db.rate_region d x y) :
+    ∃ V, sc.Val db.new (db.newBelow d) V ∧ V db.ap = x ∧ V db.bp = y ∧ V db.ab = db.third_rate d x y
+  obtain ⟨i,j,l⟩ := trf.positive _ _ _ k
+  obtain ⟨G,g,a,b,c⟩ := (trf.least d x y k).1
+  refine ⟨fun X => spectral.value 1 (G X),sc.evaluate db.new (db.newBelow d) 1 (by decide) G g,?_,?_,?_⟩
+  · rw [a,spectral.value_log 1 x (by decide) i]
+  · rw [b,spectral.value_log 1 y (by decide) j]
+  · rw [c]; unfold spectral.value; rw [sw.div,exp_log _ l]
+
++ db.third_lower (d : ℕ) (V : db.New → ℝ) (v : sc.Val db.new (db.newBelow d) V) :
+    db.third_rate d (V db.ap) (V db.bp) ≤ V db.ab
+  have k := (db.pair_spectrum d (V db.ap) (V db.bp)).mp ⟨V,v,rfl,rfl⟩
+  have u := sc.point db.new _ 1 (by decide) V v
+  have h := (trf.least d _ _ k).2 (1*log (V db.ab)) ⟨fun X => 1*log (V X),u,rfl,rfl,rfl⟩
+  rw [one_mul.real] at h
+  exact (log_le_log _ _ (trf.positive _ _ _ k).2.2 (v.positive db.ab)).mp h

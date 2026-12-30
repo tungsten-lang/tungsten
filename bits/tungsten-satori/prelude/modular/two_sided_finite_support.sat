@@ -1,0 +1,34 @@
+-- Common finite support for a rectangular matrix with represented left and right actions.
+import modular.finite_source_clearing
+
++ cmat.integral_cleared_two_sided (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (n r a b : ℕ)
+    (L X R : ℕ → ℕ → ℂ) (Linv Rinv : ℕ → ℕ → ℂ)
+    (left : cmat.eq_on n (cmat.mul n (cmat.transpose L) Linv) cmat.id)
+    (il : cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den a) Linv))
+    (right : cmat.eq_on r (cmat.mul r R Rinv) cmat.id)
+    (ir : cmat.is_val_int w r (cmat.scalar_multiple (ccm_box.den b) Rinv))
+    (bound : ∀ i<n, ∀ j<r, w (cmat.mul r (cmat.mul n L X) R i j)≤1) :
+    ∀ i<n, ∀ j<r, w (complex.mul (ccm_box.den (a*b)) (X i j))≤1
+  have rr := cmat.integral_cleared_right p w pw n r b (cmat.mul n L X) R Rinv right ir bound
+  set Y := cmat.scalar_multiple (ccm_box.den b) X with hY
+  have trans : ∀ i<r, ∀ j<n, w (cmat.mul n (cmat.transpose Y) (cmat.transpose L) i j)≤1
+    intro i ii j jj; have scalar := rr j jj i ii
+    have eq : cmat.mul n (cmat.transpose Y) (cmat.transpose L) i j=cmat.mul n L Y j i
+      unfold cmat.mul cmat.transpose; apply csum.congr; intro k kk; ring
+    rw [eq,hY,cmat.mul_scalar_multiple]; exact scalar
+  have ll := cmat.integral_cleared_right p w pw r n a (cmat.transpose Y) (cmat.transpose L) Linv left il trans
+  intro i ii j jj; have val := ll j jj i ii
+  unfold cmat.transpose at val; rw [hY] at val; unfold cmat.scalar_multiple at val; rw [←complex.mul_assoc] at val
+  unfold ccm_box.den at val ⊢; rw [cast_mul.real,complex.of_real_mul]; exact val
+
+#axioms cmat.integral_cleared_two_sided
+
+
++ cmat.represented_finite_gl.transpose (E : ℂ → Prop) (n : ℕ) (h : (ℂ → ℝ) → Mat n n)
+    (rep : cmat.represented_finite_gl E n h) : cmat.represented_finite_gl E n (fun w => cmat.transpose (h w))
+  refine ⟨?_,?_,?_⟩
+  · intro a aa b bb; unfold cmat.transpose; exact rep.entries b bb a aa
+  · intro w ww; rw [cmat.det_transpose]; exact rep.regular w ww
+  · obtain ⟨B,good⟩ := rep.restricted; use B; intro p w pw pp; exact cmat.is_val_gl_transpose w n (h w) (good p w pw pp)
+
+#axioms cmat.represented_finite_gl.transpose

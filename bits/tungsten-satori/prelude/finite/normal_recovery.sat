@@ -1,0 +1,36 @@
+-- The corrected test at a source vector agrees with B against
+-- both the projected image and the added normal.
+import finite.normal_functional
+
++ fjb.source (d : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) (P : (ℕ → ℝ) → α)
+    (w : ℕ → ℝ) (W : α → α → ℝ) (R : α → α) (b : α → ℝ)
+    (H : α → (ℕ → ℝ) → ℕ → ℝ) (e : H = fjb.extend d S T P w W R b)
+    (p : fjb.projection d S P) (r : fjb.row d S R W) (t : fvc.action d S T) (f : fpl.normal d S w) (i x : α) (v : ℕ → ℝ) :
+    finite_l2.dot d (H i (S x)) v = fvc.dot d S (T i x) (P v)+fjb.dot d w v*W i x
+  rw [fjb.self d S T P w W R b H e p r t i,finite_l2.dot_comm,fjb.column d S T P w W R b H e p r f,t.1 i,fvc.swap]
+
++ fjb.model (d : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) (P : (ℕ → ℝ) → α)
+    (w : ℕ → ℝ) (W : α → α → ℝ) (R : α → α) (b : α → ℝ)
+    (H : α → (ℕ → ℝ) → ℕ → ℝ) (e : H = fjb.extend d S T P w W R b)
+    (p : fjb.projection d S P) (r : fjb.row d S R W) (t : fvc.action d S T) (f : fpl.normal d S w) (h : finite_l2.dot d w w = 1) (B : α → α → ℕ → ℝ)
+    (q : fvc.model d S B T) (m : ∀ i x, W i x = finite_l2.dot d w (B i x))
+    (i y x : α) (v : ℕ → ℝ) : finite_l2.dot d (H x v) (B i y) = finite_l2.dot d (H x v) (H i (S y))
+  have u : ∀ z, finite_l2.dot d (S z) (H i (S y)) = finite_l2.dot d (S z) (B i y)
+    intro z
+    have l : fjb.dot d w (S z) = 0 := f z
+    have g : fvc.dot d S (T i y) (P (S z)) = fvc.dot d S (T i y) z
+      rw [←p (T i y),fvc.dot]
+    rw [finite_l2.dot_comm,fjb.source d S T P w W R b H e p r t f,g,l,q i y,finite_l2.dot_comm]; ring
+  have j : fjb.dot d w (H i (S y)) = fjb.dot d w (B i y)
+    have k : fvc.dot d S (T i y) (P w) = 0 := by rw [←p (T i y),finite_l2.dot_comm,f (T i y)]
+    rw [fjb.dot,finite_l2.dot_comm,fjb.source d S T P w W R b H e p r t f,k,fjb.dot,h,m i y]; ring
+  rw [fjb.left d S T P w W R b H e,fjb.left d S T P w W R b H e x v (H i (S y)),u,u (R x),j]
+
++ fjb.restore (d : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) (P : (ℕ → ℝ) → α)
+    (w : ℕ → ℝ) (W : α → α → ℝ) (R : α → α) (b : α → ℝ)
+    (H : α → (ℕ → ℝ) → ℕ → ℝ) (e : H = fjb.extend d S T P w W R b)
+    (p : fjb.projection d S P) (r : fjb.row d S R W) (t : fvc.action d S T) (f : fpl.normal d S w) (u : α)
+    (g : ∀ i z, fvc.dot d S (T u i) z = fvc.dot d S i z) (m : ∀ i, W u i = 0)
+    (i : α) (v : ℕ → ℝ) :
+    finite_l2.dot d (H u (S i)) v = finite_l2.dot d (S i) v
+  rw [fjb.source d S T P w W R b H e p r t f,g,m,p i]; ring

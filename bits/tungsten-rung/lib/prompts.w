@@ -18,7 +18,7 @@ RUNG_MODEL_TEMPLATE = <<~EOT
 
   # Current state
 
-  {{STATE}}
+  {{STATE}}{{PREVIOUS}}
 
   # Your rung
 
@@ -116,9 +116,39 @@ EOT
     "STATE" => has ? ctx["state"].strip : "No answer yet: yours is the first rung.",
     "ASK" => has ? "Improve on the current state above." : "No model has answered yet: give the best answer you can.",
     "FIRST_RULE" => has ? "Improve on the current state: correct errors, fill gaps, tighten or verify arguments, or find a stronger result. Keep what is already right instead of restating it at length. If you cannot improve it, say so plainly and say what you checked." : "Answer the whole task carefully; where you are unsure, say so and say what would settle it.",
-    "FILES" => rung_files_line(ctx["rels"], "model")
+    "FILES" => rung_files_line(ctx["rels"], "model"),
+    "PREVIOUS" => rung_previous_block(ctx["prev"])
   }
   rung_fill(RUNG_MODEL_TEMPLATE, vars).strip + "\n"
+
+# The rung before this one (Erik, 2026-12-02: each model gets the output of the
+# last). Every model sees the previous step's own answer(s), adopted or not, and
+# the integrator's verdict on them, and is asked to referee them and build on
+# them. Empty for the ladder's first step, so its prompt is unchanged.
+RUNG_PREV_MAX = 30000
+
+# Whole lines up to RUNG_PREV_MAX characters (never cuts inside a line).
+-> rung_prev_clip(text)
+  t = text.strip
+  return t if t.size <= RUNG_PREV_MAX
+  out = ""
+  t.split("\n").each -> (line)
+    if out.size + line.size + 1 <= RUNG_PREV_MAX
+      out = out + line + "\n"
+  out.strip + "\n\n\[… cut here: the answer is " + t.size.to_s + " characters; parts the integrator adopted are in the current state\]"
+
+# prev: nil, or {"round", "step", "answers" => [[model, text], ...], "verdict" => text}.
+-> rung_previous_block(prev)
+  return "" if prev == nil
+  return "" if prev["answers"].size == 0
+  s = "\n\n# The rung before yours (round " + prev["round"].to_s + ", step " + prev["step"].to_s + ")\n\n"
+  s = s + "Each rung sees the answer of the rung before it, whether or not the integrator adopted it."
+  prev["answers"].each -> (a)
+    s = s + "\n\n## Answer from " + a[0] + "\n\n" + rung_prev_clip(a[1])
+  v = rung_blank?(prev["verdict"]) ? "(none recorded)" : prev["verdict"].strip
+  s = s + "\n\n## The integrator's verdict on it\n\n" + v
+  s = s + "\n\nReferee it first: say briefly what in it is right, what is wrong and what is unproved (the integrator's verdict is one opinion, not the last word). Then build on it, or go past it."
+  s
 
 # answers: [[model, text], ...]
 -> rung_integrator_prompt(ctx, answers)

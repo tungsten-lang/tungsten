@@ -1,0 +1,50 @@
+-- Exact below the new breakpoint. Above it, interpolate
+-- with the two-diagonal extraction on a single layer.
+import dyadic.bridge_supply
+
+-> dbr.cuts (k b q t : ℕ) : Prop := q ≤ 2*k ∧ q+t ≤ 3*k+b
+-> dbr.room (k b q t : ℕ) : Prop := 3*q+t ≤ 6*k+b
+
++ dbr.cut_iff (k b q t : ℕ) : dbr.cuts k b q t ↔ dbook.cuts 3 k b q t
+  unfold dbr.cuts; unfold dbook.cuts
+  constructor
+  · intro h; exact ⟨h.2,h.1⟩
+  · intro h; exact ⟨h.2,h.1⟩
+
++ db.bridge_sufficient (k b q t : ℕ) (c : dbr.cuts k b q t) (u : dbr.room k b q t) :
+    db.oldBelow 3 (db.diagonal_wire q t) (db.book 3 k b)
+  apply (dbook.order 3 k b q t).mpr; intro H h
+  obtain ⟨l,r⟩ := db.wire_range 3 1 H h
+  have p := db.bridge_price 1 H h
+  have y : 2*(1*log 2) ≤ dpath.total 3 H := db.path_sum 3 (by decide) 1 H h
+  have a : ((2:ℕ):ℝ) = 2 := by decide
+  have m : ((3:ℕ):ℝ) = 3 := by decide
+  have n : ((6:ℕ):ℝ) = 6 := by decide
+  have z := (cast_le.real _ _).mpr c.1; rw [cast_mul.real,a] at z
+  by_cases w : 2*q ≤ 3*k
+  · have j := (cast_le.real _ _).mpr w; rw [cast_mul.real,cast_mul.real,a,m] at j
+    have e := (cast_le.real _ _).mpr c.2; rw [cast_add.real,cast_add.real,cast_mul.real,m] at e
+    have f := mul_le_mul_of_nonneg_right.real _ _ _ e l
+    have g := mul_nonneg.real (3*(k:ℝ)-2*(q:ℝ)) (1*log 2-H db.wire) (by linarith) (by linarith)
+    have v := mul_le_mul_of_nonneg_left.real _ _ (k:ℝ) p (cast_nonneg.real k)
+    nlinarith
+  · have zt : 3*k ≤ 2*q := by omega
+    have j := (cast_le.real _ _).mpr zt; rw [cast_mul.real,cast_mul.real,a,m] at j
+    unfold dbr.room at u
+    have e := (cast_le.real _ _).mpr u; simp only [cast_add.real,cast_mul.real,m,n] at e
+    have f := mul_le_mul_of_nonneg_right.real _ _ _ e l
+    have g := mul_le_mul_of_nonneg_left.real _ _ (2*(k:ℝ)-(q:ℝ)) p (by linarith)
+    have v := mul_le_mul_of_nonneg_left.real _ _ (2*(q:ℝ)-3*(k:ℝ)) y (by linarith)
+    nlinarith
+
++ db.bridge_compare (k b q t : ℕ) (w : 2*q ≤ 3*k) :
+    db.oldBelow 3 (db.diagonal_wire q t) (db.book 3 k b) ↔ q+t ≤ 3*k+b
+  constructor
+  · intro y; exact (db.book_necessary 3 k b q t y).1
+  · intro e; exact db.bridge_sufficient k b q t ⟨by omega,e⟩ (by unfold dbr.room; omega)
+
++ db.bridge_trade (k b : ℕ) :
+    db.oldBelow 3 (db.diagonal_wire (3*k) (3*k+b)) (db.book 3 (2*k) b) ∧
+    ¬db.oldBelow 3 (db.diagonal_wire (3*k) (3*k+b+1)) (db.book 3 (2*k) b)
+  rw [db.bridge_compare (2*k) b (3*k) (3*k+b) (by omega),db.bridge_compare (2*k) b (3*k) (3*k+b+1) (by omega)]
+  constructor <;> omega

@@ -1,0 +1,12 @@
+-- Two terms above a common source and label give a relative
+-- position over the identity, even for different targets.
+import modular.class_cell_separation
+
++ amp.positions.same_label (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (i s j k : ℕ) (hi : i<n) (hs : s<N) (hj : j<n) (hk : k<n)
+    (a b : α) (x : O i s j a) (z : O i s k b) :
+    O j e k (mul (inv a) b)
+  have t := pos.compose j hj (v s) (G.inv_lt s hs) i hi s hs k hk (inv a) b (pos.inverse i hi s hs j hj a x) z
+  rw [G.inv_mul s hs] at t; exact t

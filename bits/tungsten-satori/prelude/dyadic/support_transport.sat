@@ -1,0 +1,60 @@
+-- Pull back a whole family of supported diagonals together.
+-- The point does not depend on the support or alphabet size.
+import dyadic.grid_limit
+
++ dit.swap_side (d i j n : ℕ) (a : i < d+2) (b : j < d+2)
+    (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (v U : ℕ → ℕ) (P : ℕ → Prop)
+    (e : ∀ l < n, U l = dsym.swap i j (v l)) :
+    du.cost (fun X => H (db.swap_old i j X)) (five.side v n P) = du.cost H (five.side U n P)
+  change H (db.swap_old i j (db.subset_diagonal (five.side v n P))) = du.cost H (five.side U n P)
+  apply du.swap d i j a b s H h _ (five.side v n P) _ (dj.form d (five.side v n P))
+  intro k hk; constructor
+  · intro t; obtain ⟨l,hl,f,p⟩ := t
+    exact ⟨l,hl,by rw [e l hl,f,dsym.reverse],p⟩
+  · intro t; obtain ⟨l,hl,f,p⟩ := t
+    rw [e l hl] at f
+    exact ⟨l,hl,by rw [←f,dsym.reverse],p⟩
+
++ dit.align (d n : ℕ) (w : ℕ → ℕ) (r : ∀ i < n, w i < d+2) (p : five.Distinct n w)
+    (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (m : ℕ) :
+    ∀ k, k+m = n → ∀ v : ℕ → ℕ, (∀ i < n, v i < d+2) → five.Distinct n v →
+      (∀ i < k, v i = w i) →
+      ∃ G, spectral.Point (db.Odata d s) G ∧
+        ∀ P, du.cost G (five.side v n P) = du.cost H (five.side w n P)
+  induction m with k e v a b f m ih k e v a b f
+  · refine ⟨H,h,?_⟩; intro P; apply du.congr d s H h
+    intro x hx; constructor
+    · intro t; obtain ⟨i,hi,u,g⟩ := t; exact ⟨i,hi,by rw [←f i (by omega),u],g⟩
+    · intro t; obtain ⟨i,hi,u,g⟩ := t; exact ⟨i,hi,by rw [f i (by omega),u],g⟩
+  · have l : k < n := by omega
+    have z := dsym.inside_swap (d+2) (v k) (w k) (a k l) (r k l)
+    have c : five.Distinct n (fun i => dsym.swap (v k) (w k) (v i))
+      intro i hi j hj q; apply b i hi j hj
+      rw [←dsym.reverse (v k) (w k) (v i),q,dsym.reverse]
+    have t : ∀ i < k+1, dsym.swap (v k) (w k) (v i) = w i
+      intro i hi; by_cases u : i = k
+      · rw [u]; simp [dsym.swap]
+      · have o : i < k := by omega
+        have x : v i ≠ v k := by intro q; exact u (b i (by omega) k l q)
+        have y : v i ≠ w k := by rw [f i o]; intro q; exact u (p i (by omega) k l q)
+        unfold dsym.swap; rw [if_neg x,if_neg y,f i o]
+    obtain ⟨G,g,j⟩ := ih (k+1) (by omega) (fun i => dsym.swap (v k) (w k) (v i))
+      (by intro i hi; exact z _ (a i hi)) c t
+    refine ⟨fun X => G (db.swap_old (v k) (w k) X),db.swap_old_point d (v k) (w k) (a k l) (r k l) s G g,?_⟩
+    intro P
+    rw [dit.swap_side d (v k) (w k) n (a k l) (r k l) s G g v (fun i => dsym.swap (v k) (w k) (v i)) P (by intro i hi; rfl)]
+    exact j P
+
++ db.transport_supports (d n : ℕ) (v w : ℕ → ℕ)
+    (a : ∀ i < n, v i < d+2) (b : ∀ i < n, w i < d+2)
+    (p : five.Distinct n v) (q : five.Distinct n w)
+    (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    ∃ G, spectral.Point (db.Odata d s) G ∧
+      (∀ P, du.cost G (five.side v n P) = du.cost H (five.side w n P)) ∧
+      ∀ P k, 0 < k → G (db.alphabet k (five.side v n P)) = H (db.alphabet k (five.side w n P))
+  obtain ⟨G,g,t⟩ := dit.align d n w b q s H h n 0 (by omega) v a p (by intro i hi; omega)
+  refine ⟨G,g,t,?_⟩; intro P k pos
+  have e := t P; unfold du.cost at e
+  have u := db.alphabet_price d s G g k (five.side v n P) pos
+  rw [e,←db.alphabet_price d s H h k (five.side w n P) pos] at u
+  nlinarith [log_pos 2 (by decide)]

@@ -1,4 +1,4 @@
-import finite_anchor_insert
+import finite.anchor_insert
 
 + cmt.keep (k n : ℕ) (A : ℕ → ℕ → ℝ) (p : fcm.pins k n A) (v : ℕ → ℝ) :
     fcm.pins k (n+1) (fbi.more n A v)

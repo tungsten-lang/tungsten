@@ -1,0 +1,49 @@
+-- An isometry fixing every marked vector lies in the Bessel
+-- subgroup. Pairing with the fixed columns controls the lower rows.
+import modular.graded_eichler_frame
+import modular.finite_block_subgroup
+import modular.flag_dual_rows
+
++ cuwa.fixes_frame.quotient (n b k : ℕ) (room : b+k<n)
+    (A B : ℕ → ℕ → ℂ) (nz : cmat.det n A≠complex.zero)
+    (eq : ∀ i<n, ∀ j<k+1, A i (b+j)=B i (b+j)) :
+    cuwa.fixes_frame n b k (cmat.mul n (cmat.inv n A) B)
+  intro i hi j hj
+  have col : ∀ t<n, B t (b+j)=A t (b+j) := by intro t ht; exact (eq t ht j hj).symm
+  rw [cmat.mul_congr_right n _ B A i (b+j) col]
+  exact cmat.inv_mul_eq_id n A nz i hi (b+j) (by omega)
+
++ cuwa.fixes_frame.inverse (n b k : ℕ) (room : b+k<n)
+    (A : ℕ → ℕ → ℂ) (nz : cmat.det n A≠complex.zero) (fix : cuwa.fixes_frame n b k A) :
+    cuwa.fixes_frame n b k (cmat.inv n A)
+  intro i hi j hj
+  have h := cuwa.fixes_frame.quotient n b k room A cmat.id nz fix i hi j hj
+  rw [cmat.mul_id_right n _ i (b+j) (by omega)] at h; exact h
+
++ cuwa.fixes_frame.shape (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
+    (pair : cuwa.paired_flag n b k H) (u : cmat.is_unitary n H A) (fix : cuwa.fixes_frame n b k A) :
+    cuwa.string_block n b k A
+  have fixed : ∀ i<n, ∀ j, b≤j → j≤b+k → A i j=cmat.id i j
+    intro i hi j lo up
+    have h := fix i hi (j-b) (by omega)
+    have e : b+(j-b)=j := by omega
+    rw [e] at h; exact h
+  have cols : ∀ j, b≤j → j≤b+k → cuwa.flag_column n b A complex.one j
+    intro j lo up i hi out; rw [complex.one_mul]; exact fixed i hi j lo up
+  have late : ∀ i<n, b+k≤i → ∀ j, j≤i → A i j=cmat.id i j
+    intro i hi lo j le
+    have h := cuwa.flag_column.opposite n b k len H A pair u complex.one (by ring) cols i j hi lo le
+    rw [complex.one_mul] at h; exact h
+  intro i hi j hj no
+  have ge : ¬cuwa.string_grade b k i<cuwa.string_grade b k j := by intro e; exact no (by left; exact e)
+  unfold cuwa.string_grade at ge
+  by_cases a : j<b
+  · have top : ¬i<b := by intro h; exact no (by right; exact ⟨h,a⟩)
+    rw [if_neg top,if_pos a] at ge
+    exact late i hi (by omega) j (by omega)
+  by_cases l : j≤b+k
+  · exact fixed i hi j (by omega) l
+  rw [if_neg a] at ge
+  by_cases t : i<b
+  · rw [if_pos t] at ge; omega
+  rw [if_neg t] at ge; exact late i hi (by omega) j (by omega)

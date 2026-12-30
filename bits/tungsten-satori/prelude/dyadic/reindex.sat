@@ -1,0 +1,79 @@
+-- Lift an injection on block labels digitwise to all tensor powers.
+import dyadic.projection
+
++ dc.lift (xs ys : list db.Cell) (p : 0 < length xs) (f g : ℕ → ℕ)
+    (h : ∀ i < length xs, f i < length ys ∧ g (f i) = i ∧ list.getD db.unit ys (f i) = list.getD db.unit xs i) :
+    dc.into xs ys
+  intro n; induction n with n ih
+  · refine ⟨fun i => i,fun i => i,?_⟩
+    intro i hi; rw [pow_zero.nat] at hi ⊢; exact ⟨hi,rfl,rfl⟩
+  · obtain ⟨F,G,w⟩ := ih
+    refine ⟨fun i => length ys * F (i/length xs) + f (i%length xs),
+      fun j => length xs * G (j/length ys) + g (j%length ys),?_⟩
+    intro i hi
+    rw [succ_eq_add_one.nat,pow_succ.nat] at hi
+    obtain ⟨a,b,c⟩ := h (i%length xs) (mod_lt.nat i _ p)
+    obtain ⟨u,v,t⟩ := w (i/length xs) ((div_lt_iff_lt_mul.nat _ _ _ p).mpr hi)
+    have qr := div_mod_unique.nat (length ys * F (i/length xs) + f (i%length xs))
+      (length ys) (F (i/length xs)) (f (i%length xs)) rfl a
+    refine ⟨?_,?_,?_⟩
+    · rw [succ_eq_add_one.nat,pow_succ.nat]
+      have z := mul_le_mul_left.nat (length ys) (F (i/length xs)+1) ((length ys)^n) (by omega)
+      rw [left_distrib.nat,mul_one.nat,mul_comm.nat (length ys) ((length ys)^n)] at z; omega
+    · rw [←qr.1,←qr.2,v,b,div_add_mod.nat]
+    · rw [succ_eq_add_one.nat]; unfold db.at at t ⊢
+      simp only [db.word,db.fuse,←qr.1,←qr.2,c,t]
+
++ db.refl_new (d : ℕ) (X : db.New) : db.newBelow d X X
+  apply dc.projection
+  intro n; refine ⟨fun i => i,fun i => i,?_⟩; intro i hi
+  exact ⟨hi,rfl,rfl⟩
+
++ dc.left (xs ys : list db.Cell) :
+    ∀ i < length xs, list.getD db.unit (xs ++ ys) i = list.getD db.unit xs i
+  induction xs with i bad x xs ih i h
+  · change i < 0 at bad; omega
+  · change i < length xs+1 at h
+    by_cases e : i = 0
+    · rw [e]; rfl
+    · have eq : i-1+1 = i := by omega
+      rw [←eq]; simp only [append,list.getD_succ]; exact ih _ (by omega)
+
++ dc.right (xs ys : list db.Cell) (j : ℕ) :
+    list.getD db.unit (xs ++ ys) (length xs+j) = list.getD db.unit ys j
+  induction xs with x xs ih
+  · simp [append,length]
+  · have e : length xs+1+j = length xs+j+1 := by omega
+    simp only [append,length,e,list.getD_succ,ih]
+
++ dc.sum (X Y : db.New) : db.newBlocks (db.new.add X Y) = db.newBlocks X ++ db.newBlocks Y
+  exact db.safe_append db.unit X.blocks Y.blocks
+
++ db.project_new (d : ℕ) (X Y : db.New) : db.newBelow d X (db.new.add X Y)
+  unfold db.newBelow; apply dc.projection d (db.newBlocks X) (db.newBlocks (db.new.add X Y)); rw [dc.sum]
+  apply dc.lift (db.newBlocks X) (db.newBlocks X ++ db.newBlocks Y) (dr.nonempty db.unit X.blocks) (fun i => i) (fun i => i)
+  intro i hi; rw [length_append]
+  exact ⟨by omega,rfl,dc.left (db.newBlocks X) (db.newBlocks Y) i hi⟩
+
+-> dc.rotate (a b i : ℕ) : ℕ := if i < a then b+i else i-a
+
++ dc.exchange (xs ys : list db.Cell) (i : ℕ) (hi : i < length (xs ++ ys)) :
+    dc.rotate (length xs) (length ys) i < length (ys ++ xs) ∧
+    dc.rotate (length ys) (length xs) (dc.rotate (length xs) (length ys) i) = i ∧
+    list.getD db.unit (ys ++ xs) (dc.rotate (length xs) (length ys) i) = list.getD db.unit (xs ++ ys) i
+  rw [length_append] at hi ⊢; unfold dc.rotate
+  by_cases e : i < length xs
+  · rw [if_pos e,if_neg (by omega),dc.right,dc.left xs ys i e]
+    exact ⟨by omega,by omega,rfl⟩
+  · have t : i-length xs < length ys := by omega
+    have a : length xs+(i-length xs) = i := by omega
+    have b := dc.right xs ys (i-length xs); rw [a] at b
+    rw [if_neg e,if_pos t,dc.left ys xs _ t,b]
+    exact ⟨by omega,a,rfl⟩
+
++ db.plus_new (d : ℕ) (X Y : db.New) : db.newBelow d (db.new.add X Y) (db.new.add Y X)
+  unfold db.newBelow; apply dc.projection d (db.newBlocks (db.new.add X Y)) (db.newBlocks (db.new.add Y X))
+  have p := dr.nonempty db.unit (db.new.add X Y).blocks
+  change 0 < length (db.newBlocks (db.new.add X Y)) at p
+  rw [dc.sum] at p; rw [dc.sum,dc.sum]
+  exact dc.lift _ _ p _ _ (dc.exchange (db.newBlocks X) (db.newBlocks Y))

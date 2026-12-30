@@ -1,0 +1,4 @@
+import modular.integer_taylor_trace
+
+#axioms tx.select
+#axioms tx.trace

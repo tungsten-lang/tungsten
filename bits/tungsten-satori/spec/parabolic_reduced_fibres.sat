@@ -1,0 +1,4 @@
+import modular.parabolic_reduced_fibres
+
+#axioms hn.special
+#axioms hn.reduce

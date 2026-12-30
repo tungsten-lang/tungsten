@@ -1,0 +1,24 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The embedding preserves squared distances and cone addition.
+-- Superadditivity suffices, with equality tested at the sum.
+import modular.integer_partition_family
+
++ hn.norm (D : GaussianDigits α) (H : ResidueCone γ) (J : α → γ)
+    (m : bp.radial D) (h : nf.space H) (j : nf.embedding D H J) (x : α) :
+    (H.len (J x))^2=(bp.len D x)^2
+  rw [←rc.diag H h.1 h.2.1,j _ _,bp.diag D m]
+
++ hn.isometry (D : GaussianDigits α) (H : ResidueCone γ) (J : α → γ)
+    (m : bp.radial D) (h : nf.space H) (j : nf.embedding D H J) (x y : α) :
+    (H.dist (J x) (J y))^2=(D.space.dist x y)^2
+  rw [h.1.2.2.1,m.2.2.2.2.2,j _ _,hn.norm D H J m h j,hn.norm D H J m h j]
+
++ hn.join (D : GaussianDigits α) (H : ResidueCone γ) (J : α → γ)
+    (m : bp.radial D) (c : bp.cone D) (h : nf.space H) (j : nf.embedding D H J) (x y : α) :
+    J (D.space.join x y)=H.join (J x) (J y)
+  have a := bx.super H h (J (D.space.join x y)) (J x) (J y)
+  rw [j _ _,j _ _] at a
+  have b := (bp.inner_join D m c x y).2
+  apply h.2.2
+  rw [h.1.2.2.1,h.2.1.2.1,hn.norm D H J m h j,hn.norm D H J m h j,hn.norm D H J m h j,j _ _]
+  linarith [(c x y).2.2]

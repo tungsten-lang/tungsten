@@ -69,6 +69,7 @@ $(BIN): $(OBJ)
 -include $(DEP)
 
 test: $(BIN)
+	TUNGSTEN_LEX64_TABLE=../../languages/tungsten/tungsten.lex64 $(BIN) ../../spec/compiler/bootstrap_cpu_spec.w
 	@for spelling in camelCase _camelCase @camelCase @@camelCase '$$camelCase'; do \
 		output="$$(TUNGSTEN_LEX64_TABLE=../../languages/tungsten/tungsten.lex64 $(BIN) --syntax-tokens-only -e "$$spelling = 1" 2>&1)"; rc=$$?; \
 		if [ "$$rc" -eq 0 ]; then echo "$$spelling unexpectedly lexed" >&2; exit 1; fi; \

@@ -1,0 +1,7 @@
+import modular.graded_eichler_frame
+
+#axioms cuwa.eichler.fixed
+#axioms cuwa.eichler.late
+#axioms cuwa.eichler.preserve
+#axioms cuwa.eichler.rows.central
+#axioms cuwa.eichler.central

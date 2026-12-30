@@ -1,6 +1,6 @@
 -- Regroup a symmetric-square identity as a Gram identity on
 -- mixed products. The two frame lists are independent inputs.
-import finite_frame_operator
+import finite.frame_operator
 import matching_multilinear
 
 -> mxf.cols (A : ℕ → ℕ → ℝ) (c : ℝ) (i t : ℕ) : ℝ := c*A t i

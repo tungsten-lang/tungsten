@@ -1,4 +1,4 @@
-import finite_centered_bessel
+import finite.centered_bessel
 
 + svt.error (k : ℕ) (H P X : ℕ → ℕ → ℝ) (h : fsv.inv k H P X)
     (t : smq.tr k H = 119) (g : smq.inner k H H = 1105) (r : smq.tr k P = 13) :

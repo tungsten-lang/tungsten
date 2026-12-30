@@ -1,0 +1,7 @@
+import modular.gaussian_canonical_remainder
+
+#axioms gi.canon.spec
+#axioms gi.canon.unique
+#axioms gi.rem.eq
+#axioms gi.rem.small
+#axioms gi.rem.event

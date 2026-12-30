@@ -1,0 +1,30 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A bounded loss has zero slope. The interpolation
+-- sequence need only attain the slope on a subsequence.
+import modular.section_jet_deficit_bound
+
++ dz.same_slope (f g : ℕ → ℝ) (a C : ℝ) (N : ℕ)
+    (s : cz.slope f a) (l : ∀ k, N≤k → -C≤f k-g k ∧ f k-g k≤C) : cz.slope g a
+  intro e p n
+  have h : 0<e/2 := by linarith
+  obtain ⟨M,b⟩ := exists_nat_gt.real (C/(e/2))
+  obtain ⟨k,t,u,v⟩ := s (e/2) h (N+n+M)
+  have m := (div_le_iff.real C (k:ℝ) (e/2) h).mp (by linarith [(cast_le.real M k).mpr (by omega)])
+  obtain ⟨w,y⟩ := l k (by omega)
+  refine ⟨k,by omega,?_,?_⟩ <;> linarith
+
++ dz.replace (R : ℕ) (I P F O : ℕ → ℕ → ℝ) (a r x : ℝ)
+    (b : cz.limit (cz.deficit r (F 0)) x) (h : dz.divide R F O)
+    (t : ∀ k : ℕ, I 0 k=(k:ℝ)*r)
+    (s : ∀ k, dz.delay (2*R) k (dz.missing I F k) (dz.missing P O k) (I 0 k-F 0 k))
+    (l : cz.slope (dz.weight R I P) a) :
+    cz.slope (fun k => ∑ i<k, cz.gain R F i) a
+  obtain ⟨N,d⟩ := b 1 (by linarith)
+  refine dz.same_slope _ _ a ((R:ℝ)*(x+1)) N l ?_
+  intro k y
+  rw [dz.sum R F O h]
+  have u := (d k y).2
+  unfold cz.deficit at u
+  rw [←t k] at u
+  obtain ⟨v,w⟩ := dz.loss R I P F O k (I 0 k-F 0 k) (by rfl) (s k)
+  constructor <;> nlinarith [cast_nonneg.real R]

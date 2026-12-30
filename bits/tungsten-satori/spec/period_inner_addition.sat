@@ -1,0 +1,7 @@
+import modular.period_inner_addition
+
+#axioms lm.join
+#axioms lm.addition
+#axioms lm.square
+#axioms lm.orthogonal
+#axioms lm.pythagoras

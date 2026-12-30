@@ -1,0 +1,41 @@
+-- Scale the rows so that all squared gaps contribute the same l.
+-- The two scaled lists have constant energy on the opposite list.
+import finite.constant_evaluations
+import simple.pairing_converse
+import finite.dot_join
+import finite.frame_operator
+
+-> fwg.rows (A : ℕ → ℕ → ℝ) (z : ℕ → ℝ) (i : ℕ) : ℕ → ℝ := fdj.scale (z i) (A i)
+
+-> fwg.data (k n : ℕ) (A B : ℕ → ℕ → ℝ) (z : ℕ → ℝ) (l c : ℝ) : Prop :=
+  spn.frame k n A B ∧ (∀ i < n, spn.gap k A B i*(z i)^2 = l) ∧ l+(∑ i < n, (z i)^2) = c
+
++ fwg.reverse (k n : ℕ) (A B : ℕ → ℕ → ℝ) (z : ℕ → ℝ) (l c : ℝ)
+    (h : fwg.data k n A B z l c) : fwg.data k n B A z l c
+  refine ⟨?_,?_,h.2.2⟩
+  · intro i hi j hj; rw [finite_l2.dot_comm,h.1 j hj i hi]; constructor <;> intro b <;> omega
+  · intro i hi; rw [spn.gap,finite_l2.dot_comm]; exact h.2.1 i hi
+
++ fwg.entry (k n : ℕ) (A B : ℕ → ℕ → ℝ) (z : ℕ → ℝ) (l c : ℝ)
+    (h : fwg.data k n A B z l c) (i j : ℕ) (hi : i < n) (hj : j < n) :
+    (finite_l2.dot k (fwg.rows A z j) (B i))^2 = l*fp.unit i j+(z j)^2
+  rw [fwg.rows,fdj.left,mul_pow.real,spn.value k n A B h.1 j i hj hi,
+    fp.sym n _ (fp.id n) j i hj hi]
+  linear_combination (fp.unit i j)*(h.2.1 j hj)
+
++ fwg.diagonal (k n : ℕ) (A B : ℕ → ℕ → ℝ) (z : ℕ → ℝ) (l c : ℝ)
+    (h : fwg.data k n A B z l c) (i : ℕ) (hi : i < n) :
+    fop.form k n (fwg.rows A z) (B i) (B i) = c
+  have t : (∑ j < n, fp.unit i j) = 1
+    unfold fp.unit; simpa using sum_below.single.real (fun j => 1) n i hi
+  rw [←h.2.2]
+  have g : l+(∑ j < n, (z j)^2) = ∑ j < n, (l*fp.unit i j+(z j)^2)
+    rw [sum_add.real,sum_const_mul.real,t,mul_one.real]
+  rw [g]; unfold fop.form; unfold finite_l2.dot; apply sum_below.congr
+  intro j hj; rw [←fwg.entry k n A B z l c h i j hi hj,pow_two.real]; rfl
+
++ fwg.form (n : ℕ) (B : ℕ → ℕ → ℝ) (z : ℕ → ℝ) (a b : ℕ → ℕ) (s : ℕ) :
+    finite_l2.transform n (sqf.Q a b B) (fun j => (z j)^2) s =
+    sqf.form n (fwg.rows B z) (a s) (b s)
+  unfold finite_l2.transform; apply sum_below.congr; intro i hi
+  unfold sqf.Q; unfold fwg.rows; unfold fdj.scale; ring

@@ -1,0 +1,55 @@
+-- A finite check of all dyadic precisions. Once the rank allowance
+-- covers the entire sample, all higher precisions pass as well.
+import simple.dyadic_window
+import finite.dyadic_depth
+
++ fwt.mono (d : ℕ) : ∀ a b : ℕ, a ≤ b → fwt.width d a ≤ fwt.width d b
+  induction d with a b p d ih a b p
+  · simp [fwt.width]
+  · rw [succ_eq_add_one.nat]
+    by_cases h : a = 0
+    · rw [h,fwt.none]; omega
+    · have e : a = (a-1)+1 := by omega
+      have f : b = (b-1)+1 := by omega
+      have x := ih (a-1) (b-1) (by omega)
+      have y := ih (a-1+1) (b-1+1) (by omega)
+      rw [e,f,fwt.step,fwt.step]; omega
+
+-> swt.tally (m : ℕ) (D : ℕ → ℕ) (l : ℕ) : ℕ :=
+  sel.count m (fun i => D i ≤ l)
+
+-> swt.screen (k r n m : ℕ) (D : ℕ → ℕ) : Prop :=
+  ∀ l, swt.allowed k r n (swt.tally m D l) l
+
++ swt.stop (k r n m L : ℕ) (D : ℕ → ℕ)
+    (g : swt.allowed k r n m L)
+    (f : ∀ l < L, swt.allowed k r n (swt.tally m D l) l) : swt.screen k r n m D
+  intro l; by_cases h : l < L
+  · exact f l h
+  · have z := fwt.mono (k-(n+1)) L l (by omega)
+    have e : swt.tally m D l ≤ m
+      have b := sum_below.le_const.nat (fun i => sel.hit (D i ≤ l)) 1 m
+        (by intro i hi; unfold sel.hit; by_cases a : D i ≤ l <;> simp [a])
+      rw [mul_one.nat] at b; exact b
+    unfold swt.allowed at g ⊢
+    obtain u | u := g
+    · left; omega
+    · right; omega
+
++ sel.push (m r : ℕ) (P Q : ℕ → Prop) (S : ℕ → ℕ) (a : sws.listing m r S)
+    (g : ∀ i < m, P i → Q (S i)) : sel.count m P ≤ sel.count r Q
+  obtain ⟨U,u,v⟩ := sel.choose m P (sel.count m P) (by omega)
+  apply sel.at_least r _ Q (fun i => S (U i))
+  · intro i hi; obtain ⟨b,h⟩ := u i hi
+    exact ⟨a.1 _ b,g _ b h⟩
+  · intro i hi j hj e
+    exact v i hi j hj (a.2 _ (u i hi).1 _ (u j hj).1 e)
+
++ swt.partial (k r n m : ℕ) (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B)
+    (T S D : ℕ → ℕ) (t : sws.listing n r T) (s : sws.listing m r S)
+    (a : ∀ i < n, sws.bad k A B (T i))
+    (b : ∀ i < m, ∀ l, D i ≤ l → swt.miss l (swt.diag k A B (S i))) :
+    swt.screen k r n m D
+  have v := sel.at_least r n (sws.bad k A B) T (by intro i hi; exact ⟨t.1 i hi,a i hi⟩) t.2
+  intro l; apply spn.residues k r n _ l A B h v
+  exact sel.push m r (fun i => D i ≤ l) (fun j => swt.miss l (swt.diag k A B j)) S s (by intro i hi; exact b i hi l)

@@ -1,0 +1,26 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Use the coordinate table of an original chart. A shift names
+-- a slot there. The fourth point may be enumerated independently.
+import modular.taylor_row_site
+
+-> ab.atlas (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (v : α) (d : ℝ) (p u n q : ℕ) (l r : σ)
+    (L : σ → α → α) (Q : ℕ → RatioSite ρ α σ) (x : ℕ → α) (b e : σ) : Prop :=
+  ∃ m R B a, ∃ f : ℕ → ℕ,
+    tz.raw D P A T (P.U.scale d v) d p u n m l r L (Q m) ∧
+    ab.split A R (A.mul b e) ∧ ((D (Q m).idx).geom).A=ab.linear A R B a ∧
+    (∀ j, m<j → ab.site D P A T (P.U.scale d v) d p u n j l r L b e
+      (sz.sub A (a (f j)) (a 3)) (Q j)) ∧
+    ∀ i<q^2, ∃ h j, yx.distinct (vz.shift T (L (sz.sub A (a h) (a 3))) (P.node i) j) ∧
+      x i=L (sz.sub A (a h) (a 3)) v ∧
+      ∃ N : ℕ, ∀ w, N<w → ∃ Z,
+        ab.site D P A (vz.shift T (L (sz.sub A (a h) (a 3))) (P.node i) j)
+          (L (sz.sub A (a h) (a 3)) (P.U.scale d v)) d p u n w l r L b e
+          (sz.sub A (a (f w)) (a h)) Z
+
++ ab.compare (A : CommRing σ) (b e t s o x y : σ)
+    (left : A.mul b x=A.mul (sz.sub A t o) (A.mul b e))
+    (right : A.mul b y=A.mul (sz.sub A t s) (A.mul b e)) :
+    A.mul b (A.add y (A.mul (sz.sub A s o) e))=A.mul b x
+  rw [A.left_distrib,left,right,pz.exchange A b (sz.sub A s o),←CommRing.right_distrib A]
+  unfold sz.sub;rw [←A.add_assoc,rz.undo]

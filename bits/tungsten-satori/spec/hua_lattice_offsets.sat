@@ -1,0 +1,3 @@
+import modular.hua_lattice_offsets
+
+#axioms hua.lattice_offsets.spaced

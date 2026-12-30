@@ -1,0 +1,27 @@
+-- Approximate a represented finite adele by one field element
+-- to any fixed nonzero field precision.
+import modular.global_vacuum_fiber
+import modular.finite_frame_contraction
+import modular.finite_frame_row_basis
+
++ cm_finite_phase.represented.approx (d N : ℕ) (ok : ctp.field_ok d N)
+    (z : ℂ) (mem : cm_field d N z) (nz : z≠complex.zero)
+    (x : (ℂ → ℝ) → ℂ) (a : cm_finite_phase.represented (cm_field d N) x) :
+    ∃ y, cm_field d N y ∧ frame_ring.entry (cm_field d N) (fun w => complex.mul (complex.inv z) (complex.sub (x w) y))
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have inv := cm_finite_phase.family.constant _ _ nf _ (nf.1.2 z mem nz)
+  obtain ⟨u,f,eq⟩ := a
+  have fam := cm_finite_phase.family.mul _ nf.1 _ u inv f
+  obtain ⟨c,h,e⟩ := cm_finite_phase.family.rep d N ok.prime ok.d4 ok.N1_pos ok.not_dvd _ fam
+  have F := nf.1
+  refine ⟨complex.mul z c,F.1.2.2.2.2 _ _ mem h,?_⟩
+  have g := cm_finite_phase.family.sub _ F _ _ fam (cm_finite_phase.family.constant _ _ nf c h)
+  have val : ∀ w, cfin_place w → complex.mul (complex.inv z) (complex.sub (x w) (complex.mul z c))=
+      complex.sub (complex.mul (complex.inv z) (u w)) c
+    intro w fw; rw [eq w fw]
+    have t : complex.mul (complex.inv z) (complex.mul z c)=c := by rw [←complex.mul_assoc,complex.inv_mul_cancel z nz,complex.one_mul]
+    have r : ∀ a b : ℂ, complex.mul (complex.inv z) (complex.sub a b)=complex.sub (complex.mul (complex.inv z) a) (complex.mul (complex.inv z) b) := by intro a b; ring
+    rw [r,t]
+  apply frame_ring.entry.of_rep
+  · exact ⟨fun w => complex.sub (complex.mul (complex.inv z) (u w)) c,g,val⟩
+  intro w fw; rw [val w fw]; obtain ⟨p,pw⟩ := fw; exact e p w pw

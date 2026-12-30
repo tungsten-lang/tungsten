@@ -1,6 +1,6 @@
-import finite_normal_ranked
-import finite_fano_frame
-import finite_residual_bound
+import finite.normal_ranked
+import finite.fano_frame
+import finite.residual_bound
 
 + nqt.truncate : fqr.regular 7 20 3 fqr.by_sign
   have h : sqf.frame 7 21 fqr.by_sign fqr.by_sign ((7:ℝ)+1) 1

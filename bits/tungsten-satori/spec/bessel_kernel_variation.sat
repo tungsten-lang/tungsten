@@ -1,0 +1,4 @@
+import modular.bessel_kernel_variation
+
+#axioms bframe.ambient.variation
+#axioms bframe.ambient.order_decay

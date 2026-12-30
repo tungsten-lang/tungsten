@@ -1,0 +1,32 @@
+-- Rescale both arguments of a Gram pairing. The last scale changes
+-- the central coefficient of the discriminant from N to one.
+import modular.frame_discriminant_places
+
++ cprod_c.norm_product (n : ℕ) (c : ℕ → ℂ) :
+    complex.norm_sq (cprod_c n c)=real_prod n (fun i => complex.norm_sq (c i))
+  induction n with r ih
+  · rw [cprod_c.zero_eq,real_prod.zero,complex.norm_sq_one]
+  rw [succ_eq_add_one.nat,cprod_c.succ_eq,real_prod.succ,complex.norm_sq_mul,ih]
+
+-> cuwa.scaled_gram (c : ℕ → ℂ) (A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  complex.mul (complex.conj (c i)) (complex.mul (c j) (A i j))
+
++ cuwa.scaled_gram.det (n : ℕ) (c : ℕ → ℂ) (A : ℕ → ℕ → ℂ) :
+    complex.norm_sq (cmat.det n (cuwa.scaled_gram c A))=
+      (real_prod n (fun i => complex.norm_sq (c i)))^2*complex.norm_sq (cmat.det n A)
+  have e : cuwa.scaled_gram c A=(fun i j => complex.mul (complex.conj (c i)) (complex.mul (c j) (A i j)))
+    funext i; funext j; unfold cuwa.scaled_gram; trivial
+  rw [e,cmat.det_row_scale n (fun i => complex.conj (c i)) (fun i j => complex.mul (c j) (A i j)),cmat.det_col_scale n c A]
+  simp only [complex.norm_sq_mul,cprod_c.norm_product,complex.norm_sq_conj]; ring
+
++ cuwa.frame_disc.scale (k : ℕ) (N : ℝ) (c : ℕ → ℂ) (A : ℕ → ℕ → ℂ)
+    (center : complex.norm_sq (c k)*N=1) :
+    cuwa.frame_disc k 1 (cuwa.scaled_gram c A)=
+      (real_prod (k+1) (fun i => complex.norm_sq (c i)))^2*cuwa.frame_disc k N A
+  have e : complex.norm_sq (c k)^2*N^2=1 := by rw [←mul_pow.real,center];ring
+  unfold cuwa.frame_disc
+  rw [cuwa.scaled_gram.det,cuwa.scaled_gram.det,real_prod.succ]
+  have eq : (real_prod k (fun i => complex.norm_sq (c i))*complex.norm_sq (c k))^2*N^2=
+      (real_prod k (fun i => complex.norm_sq (c i)))^2
+    rw [mul_pow.real,mul_assoc.real,e,mul_one.real]
+  rw [mul_sub.real,←mul_assoc.real _ (N^2),eq];ring

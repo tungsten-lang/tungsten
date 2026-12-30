@@ -1,4 +1,4 @@
-import dyadic_chord_certificate
+import dyadic.chord_certificate
 
 -- Nested diagonals in a nontrivial site order. The coordinate
 -- tests below also include coincident sites and a wraparound gap.

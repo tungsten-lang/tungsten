@@ -1,0 +1,230 @@
+-- Satori adaptation via abc-lean, 6b1a33c1a32933e35fb9584b09ac00f74f4eea16. See NOTICE and LICENSE.
+import modular.taylor_moving_nz_realization
+
++ ac.pz_meet (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ)
+    (T S : OrbitTriple α) (g w : δ) (p : ℕ) (C : DigitRing σ) (h : pz.digits C)
+    (F : α → ℝ → σ → σ → Prop) (H R : α → α) (c : oz.coordinates F C.add H R)
+    (b f : ℕ → ℝ → ℝ) (r : wx.interlace b f) (d : ℝ) (n : 0≤d)
+    (z : α) (pair : oz.pair (F z) (pz.level C) (fun i t => d*b i t) (fun i t => d*f i t))
+    (s : σ) (G : α → α) (a u : ℕ → σ) (act : pz.shear C F s G)
+    (res : ∀ i, pz.residue C s (u i) (a i))
+    (l : ac.pz_track D P T g p C F z a) (k : ac.pz_track D P S w p C F (G z) u) :
+    ac.pz_common D P T S g w p
+  obtain ⟨L,m,x⟩ := l;obtain ⟨M,j,y⟩ := k
+  refine ⟨fun i => L i z,m+j,?_⟩;intro i hi
+  obtain ⟨o,_,left⟩ := x i (by omega)
+  obtain ⟨t,_,right⟩ := y i (by omega)
+  rw [pz.same C h F H R c b f r d n z pair s _ _ (res i) G (L i) (M i) act o t] at right
+  exact ⟨left,right⟩
+
++ ac.pz_rigid (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
+    (T S : OrbitTriple α) (g w : δ) (p : ℕ)
+    (a : yx.distinct T) (b : yx.distinct S) (t : oz.triple P T g) (s : oz.triple P S w)
+    (pair : ac.pz_common D P T S g w p) : g=w
+  obtain ⟨f,k,q⟩ := pair
+  apply h.1.2.1.1.2.2
+  apply yx.limit _ (4*(P.X.deg g+P.X.deg w))
+  intro c nc;obtain ⟨n,u⟩ := exists_nat_gt.real (3*c)
+  set r := fun i => k+yx.last T+yx.last S+1+i with e
+  set v := fun i => f (r i) with ev
+  have ap : pl.apart n r := by rw [e];intro i hi j hj eq;omega
+  obtain ⟨x,z⟩ := h.2.2 n r (fun i => yx.third P (v i)) ap
+  have l := oz.average P m h.1 n r v x z T g t (by
+    intro i hi;rw [ev];exact ac.pz_sample D P m h g _ _ T a (by rw [e];omega) p (q (r i) (by rw [e];omega)).1 t.2.1)
+  have d := oz.average P m h.1 n r v x z S w s (by
+    intro i hi;rw [ev];exact ac.pz_sample D P m h w _ _ S b (by rw [e];omega) p (q (r i) (by rw [e];omega)).2 s.2.1)
+  have pos : 0<1/3*(n:ℝ) := by linarith
+  nlinarith [yx.gap _ h.1.2.1 g x w _ _ _ pos l d,sq_nonneg.real (P.B.dist g w)]
+
+-> ac.pz_chart (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (T : OrbitTriple α)
+    (v : α) (p : ℕ) (d : ℝ) (C : DigitRing σ) (F : α → ℝ → σ → σ → Prop)
+    (a : ℕ → σ) (i : ℕ) (x : α) : Prop :=
+  ∃ S G s u, yx.distinct S ∧ S.lo=i ∧ pz.move P.U T S G ∧ x=G v ∧
+    pz.shear C F s G ∧ (∀ r, pz.residue C s (u r) (a r)) ∧
+    ∀ w, hn.gradient P.B P.X (yx.sum P S) w →
+      ac.pz_track D P S w p C F (G (P.U.scale d v)) u
+
++ ac.pz_shifted (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
+    (T : OrbitTriple α) (v : α) (g : δ) (p u j : ℕ) (a d : ℝ) (b : 0<d)
+    (F : α → ℝ → σ → σ → Prop) (C : DigitRing σ) (H R : α → α)
+    (f : pz.profile P.U T v p u j a P.N d F C H R)
+    (r : wx.interlace (wx.row p u a (j+1)) (wx.row p u a j))
+    (act : oz.action P.U T v p u j a P.N d H)
+    (l : yx.distinct T) (t : oz.triple P T g)
+    (o : ℕ → σ) (tr : ac.pz_track D P T g p C F (P.U.scale d v) o)
+    (i : ℕ) (x : α) (chart : ac.pz_chart D P T v p d C F o i x) :
+    ∃ S : OrbitTriple α, S.lo=i ∧ oz.triple P S g ∧ yx.translate P.U S x p u j a P.N d
+  obtain ⟨S,G,s,y,ap,id,moved,e,sh,res,data⟩ := chart
+  obtain ⟨c,base,iso,_,_,z,_,pair,_⟩ := f
+  obtain ⟨A,valid,mask,eq0⟩ := base
+  have k : pz.digits C := by rw [eq0];exact pz.power_tests A p mask
+  obtain ⟨w,_,w0,_⟩ := nz.solve P h.2.2 P.fibre S ap (yx.last S+1) (by omega)
+  have tr2 := data w w0
+  have same := ac.pz_meet D P T S g w p C k F H R c _ _ r d (by linarith) _ pair s G o y sh res tr tr2
+  have s0 : oz.triple P S w
+    refine ⟨pz.opposite P.U h.1.1 T S G moved t.1,w0,?_⟩
+    have len := ac.pz_saturated D P m h S w p C F _ y tr2 ap w0
+    rw [moved.2.2.2,z,←len,pz.length P.U h.1.1 G moved.1,pz.length P.U h.1.1 G moved.1,pz.length P.U h.1.1 H iso]
+    linarith
+  have eq := ac.pz_rigid D P m h T S g w p l ap t s0 same
+  rw [←eq] at s0
+  refine ⟨S,id,s0,?_⟩;rw [e]
+  exact pz.transport P.U h.1.1 T S v p u j a _ _ h.1.2.2.1 b H G act moved (pz.commute C k F H R G s c sh)
+
+-> ac.pz_frames (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α) : Prop :=
+  nz.initial A.P (q^2) ∧ tx.problem A.Q (q^2) ∧ vx.regular (vx.probe A) ∧
+  tx.action A.S A.P A.Q (q^2) A.F ∧ 0<A.d ∧
+  (wx.interlace (wx.row p u a (j+1)) (wx.row p u a j) →
+    ∃ T, yx.distinct T ∧ (A.P.U.len (A.P.U.join T.down T.up))^2≤0 ∧
+      hn.gradient A.P.B A.P.X (yx.sum A.P T) A.w ∧
+      A.P.X.contact T.lo (A.P.U.scale A.P.N (A.P.U.scale a A.v)) A.w≤
+        A.P.U.inner (A.P.fibre A.w) (A.P.U.scale A.P.N (A.P.U.scale a A.v)) ∧
+      ∃ F : α → ℝ → σ → σ → Prop, ∃ C H R o, pz.profile A.P.U T A.v p u j a A.P.N A.d F C H R ∧
+      ac.pz_track D A.P T A.w p C F (A.P.U.scale A.d A.v) o ∧
+      ∀ i<q^2, ac.pz_chart D A.P T A.v p A.d C F o (A.P.node i) (x i))
+
++ ac.pz_construct (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α)
+    (hp : 0<p) (pa : 0<a) (r : ac.pz_frames D A p u j q a x)
+    (mass : (A.P.U.len A.v)^2=wx.mass p u a (j+1)+wx.mass p u a j) :
+    wx.orbit A p u j q a x
+  obtain ⟨init,b,v,k,d,f⟩ := r
+  have h := nz.constants A.P _ init
+  have inter := (wx.pencil p u j a hp pa).1
+  obtain ⟨T,distinct,opp,grad,test,F,C,H,R,o,form,tr,moves⟩ := f inter
+  obtain ⟨act0,rev⟩ := pz.action A.P.U T A.v p u j a _ _ h.1.2.2.1 d F C H R form inter
+  have lo := pz.contract A.P _ h.1 A.w
+  have s : oz.triple A.P T A.w
+    refine ⟨opp,grad,?_⟩
+    have len := ac.pz_saturated D A.P _ h T A.w p C F _ o tr distinct grad
+    rw [←act0.2.2.1,pz.length A.P.U h.1.1 H act0.2.1,len];linarith
+  obtain ⟨fee,base⟩ := oz.orbit A.P _ h T A.w A.v p u j a A.d hp pa d s lo test rev
+  refine ⟨h.1,b,v,k,fun _ => fee,?_⟩
+  intro i hi
+  obtain ⟨S,id,g,act⟩ := ac.pz_shifted D A.P _ h T A.v A.w p u j a A.d d F C H R form inter act0 distinct s o tr _ _ (moves i hi)
+  have w0 := oz.size A.P _ h A.w (x i) p u j a A.d d S g act
+  have norm : A.P.U.len (x i)=A.P.U.len A.v := by nlinarith
+  refine ⟨norm,?_⟩;intro l pl gaps
+  have m := oz.hit A.P _ h S A.w g (x i) p u j a A.d l d pl act gaps
+  rw [norm,mass,id] at m
+  rw [wx.count p u (j+1) a l hp pa (by linarith),wx.count p u j a l hp pa (by linarith)]
+  unfold tx.weights at m;linarith
+
++ ac.rz_away (M : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (a : ez.algebra M.A) (b : bz.base C K) (j : ez.stable M C) (l : ac.bz_linear C)
+    (z : α) (c : ℝ) (h : 0<c) (i s L d : ℕ) (u : i≠s) (x : ℕ → σ)
+    (p : ez.poly M.A (d+1) x) (r : rz.row M C z c i L d x) :
+    rz.row M C z c i L (d+1) (ez.mul M.A s x)
+  intro k
+  by_cases e : k=0
+  · rw [e,ez.first M.A a i s _ x p,j.2.2 i s u];exact r 0
+  by_cases v : d+1<k
+  · rw [ez.end _ _ _ _ _ (by omega)];exact rz.forget M C K b j _ _
+  have t : k=k-1+1 := by omega
+  have w : ((L:ℝ)-(k:ℝ))/c≤((L:ℝ)-((k-1:ℕ):ℝ))/c
+    rw [cast_sub.real k 1 (by omega)]
+    nlinarith [bz.rescale c ((L:ℝ)-(k:ℝ)) h,bz.rescale c ((L:ℝ)-((k:ℝ)-1)) h]
+  have o := b.1.2.1 _ _ _ _ w (r (k-1))
+  have f := ez.next M.A a i s (d+1) x p (k-1) (by omega)
+  rw [←t,j.1] at f
+  rw [f];apply l.2.2 _ _ _ _ o
+  rw [j.2.2 i s u];exact r k
+
++ ac.rz_step (M : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (a : ez.algebra M.A) (b : bz.base C K) (j : ez.stable M C) (l : ac.bz_linear C)
+    (X : ℕ → α) (c : ℝ) (h : 0<c) (L : ℕ → ℕ) (d : ℕ) (x : ℕ → σ)
+    (r : rz.all M C X c L d x) (s : ℕ) :
+    rz.all M C X c (fun i => if i=s then L i+1 else L i) (d+1) (ez.mul M.A s x)
+  refine ⟨ez.length M.A a s _ x r.1,?_⟩;intro i hi
+  by_cases u : i=s
+  · rw [if_pos u,u];exact rz.home M C K a b j _ c s _ d x r.1 (r.2 s (by omega))
+  rw [if_neg u];exact ac.rz_away M C K a b j l _ c h i s _ d u x r.1 (r.2 i hi)
+
++ ac.rz_pad (M : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (a : ez.algebra M.A) (b : bz.base C K) (j : ez.stable M C) (l : ac.bz_linear C)
+    (X : ℕ → α) (c : ℝ) (h : 0<c) (L : ℕ → ℕ) (d : ℕ) (x : ℕ → σ)
+    (r : rz.all M C X c L d x) (R : ℕ) :
+    ∃ y, rz.all M C X c (fun i => L i+R) (d+3*R) y ∧
+      ∀ z t, C.H z t (ez.jet M.A 3 (d+3*R+1) y 0) ↔ C.H z t (ez.jet M.A 3 (d+1) x 0)
+  induction R with R ih
+  · simp only [mul_zero.nat,add_zero.nat];exact ⟨x,r,by intro z t;rfl⟩
+  obtain ⟨y,f,w⟩ := ih
+  have u := ac.rz_step M C K a b j l X c h _ _ y f 0
+  have v := ac.rz_step M C K a b j l X c h _ _ _ u 1
+  have q := ac.rz_step M C K a b j l X c h _ _ _ v 2
+  rw [succ_eq_add_one.nat]
+  have e : d+3*(R+1)=d+3*R+1+1+1 := by omega
+  rw [e];refine ⟨ez.mul M.A 2 (ez.mul M.A 1 (ez.mul M.A 0 y)),⟨q.1,?_⟩,?_⟩
+  · intro i hi;have k := q.2 i hi
+    rw [←add_assoc.nat]
+    by_cases t : i=0
+    · rw [t];rw [t] at k;simp at k;exact k
+    by_cases t1 : i=1
+    · rw [t1];rw [t1] at k;simp at k;exact k
+    have t2 : i=2 := by omega
+    rw [t2];rw [t2] at k;simp at k;exact k
+  intro z t
+  rw [ez.first M.A a 3 2 _ _ v.1,ez.first M.A a 3 1 _ _ u.1,ez.first M.A a 3 0 _ _ f.1,
+     j.2.2 3 2 (by omega),j.2.2 3 1 (by omega),j.2.2 3 0 (by omega),w]
+
++ ac.rz_observe (M : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (a : ez.algebra M.A) (b : bz.base C K) (j : ez.stable M C) (l : ac.bz_linear C)
+    (X : ℕ → α) (c : ℝ) (h : 0<c) (v : α) (q : rz.formula C X c v)
+    (u : bz.weights C.U 3 X) (L : ℕ → ℕ) (d : ℕ) (x : ℕ → σ)
+    (r : rz.all M C X c L d x) (t : ℝ) (w : c*t≤bz.top 3 L-(d:ℝ)) :
+    C.H v t (ez.jet M.A 3 (d+1) x 0)
+  obtain ⟨R,f⟩ := bz.cover C K b 3 X u c h
+  have z := bz.room C.J C.H 3 X c h R f (fun i => L i+R) (by intro i hi;omega)
+  obtain ⟨y,k,e⟩ := ac.rz_pad M C K a b j l X c h L d x r R
+  apply (e v t).mp
+  rw [q _ z];right;refine ⟨d+3*R,?_,?_⟩
+  · rw [rz.top] at w;rw [rz.top,cast_add.real,cast_add.real,cast_add.real,cast_add.real,cast_mul.real];linarith
+  have y0 : ez.jet M.A 3 (d+3*R+1) y 0=zx.jet C.J 3 y (d+3*R) 0 := by rw [←j.1];rfl
+  rw [y0];apply b.2.2.2.2.2.2.2.2 _ _ y
+  intro i hi r0 hr;rw [←j.1];exact k.2 i hi r0
+
++ ac.rz_factor (M : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (a : ez.algebra M.A) (b : bz.base C K) (j : ez.stable M C) (l : ac.bz_linear C)
+    (z : α) (c : ℝ) (h : 0<c) (i s L d : ℕ) (x : ℕ → σ)
+    (p : ez.poly M.A (d+1) x) (r : rz.row M C z c i L d x) (n : ℕ) :
+    rz.row M C z c i (if i=s then L+n else L) (d+n) (ez.power M.A s x n)
+  induction n with n ih
+  · unfold ez.power;rw [nat_rec_zero,add_zero.nat,add_zero.nat];simp
+  have u := ez.power_length M.A a s x _ p n
+  have e : d+1+n=d+n+1 := by omega
+  rw [e] at u
+  rw [succ_eq_add_one.nat,←add_assoc.nat d n 1,ez.power_next]
+  by_cases g : i=s
+  · rw [if_pos g] at ih;rw [←g] at ih u;rw [if_pos g,←add_assoc.nat,←g]
+    exact rz.home M C K a b j z c i _ _ _ u ih
+  rw [if_neg g] at ih;rw [if_neg g]
+  exact ac.rz_away M C K a b j l z c h i s _ _ g _ u ih
+
++ ac.rz_ends (M : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (a : ez.algebra M.A) (b : bz.base C K) (j : ez.stable M C) (l : ac.bz_linear C)
+    (c : ℝ) (h : 0<c) (i L m n : ℕ) (e : i=0 ∨ i=2) (v : σ) (z : α)
+    (f : C.H z (((L:ℝ)-((if i=0 then m else n):ℝ))/c) v) :
+    rz.row M C z c i L (m+n) (rz.basis M.A m n v)
+  set u := if i=0 then m else n with eu
+  set w := C.S (((u:ℝ)-(L:ℝ))/c) z with ew
+  have r : rz.row M C w c i 0 0 (rz.const M.A v)
+    intro k
+    by_cases q : k=0
+    · rw [q,(rz.start M.A a v).2,ew,b.1.2.2.1]
+      have g : (((0:ℕ):ℝ)-((0:ℕ):ℝ))/c-((u:ℝ)-(L:ℝ))/c=((L:ℝ)-(u:ℝ))/c := by field_simp <;> ring
+      rw [g];exact f
+    rw [ez.end _ _ _ _ _ (by omega)];exact rz.forget M C K b j _ _
+  have y := (rz.start M.A a v).1
+  have t := ac.rz_factor M C K a b j l w c h i 0 _ _ _ y r m
+  have p := ez.power_length M.A a 0 _ _ y m
+  have e0 : 0+1+m=0+m+1 := by omega
+  rw [e0] at p
+  have g := ac.rz_factor M C K a b j l w c h i 2 _ _ _ p t n
+  have k : (if i=2 then (if i=0 then 0+m else 0)+n else if i=0 then 0+m else 0)=u
+    rw [eu];obtain d | d := e
+    · rw [d];simp
+    rw [d];simp
+  rw [k,zero_add.nat] at g
+  intro r0;have q := g r0
+  rw [ew,b.1.2.2.1] at q
+  have eq : ((u:ℝ)-(r0:ℝ))/c-((u:ℝ)-(L:ℝ))/c=((L:ℝ)-(r0:ℝ))/c := by field_simp <;> ring
+  rw [eq] at q;exact q

@@ -1,0 +1,3 @@
+import modular.determinant_relabeling
+
+#axioms cmat.det.relabel

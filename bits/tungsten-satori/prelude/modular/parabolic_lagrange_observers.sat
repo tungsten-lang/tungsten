@@ -1,0 +1,22 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Supply the chart at every observer away from
+-- the triple using Lagrange interpolation.
+import modular.affine_canonical_atlas
+import modular.parabolic_affine_observers
+
+-> fz.data (D : JetAtlas ρ σ τ η) (P : UnitPencil α δ) (V : δ → α)
+    (i : ℕ) (T : OrbitTriple α) : Prop :=
+  az.fibre P V ∧ ∃ C : SectionChart α σ, ∃ l b r, SectionAtlas.jets D.base l=C.J ∧ bz.base C P.U ∧ bz.linear C ∧ bz.ranks C ∧
+    az.tests P V C.a b ∧ az.space P.U C.a C.H r (C.B^2) ∧ fz.atlas D l C P r V (bz.nodes T i)
+
+-> fz.triple (D : JetAtlas ρ σ τ η) (P : UnitPencil α δ) (F : ℕ → δ → α)
+    (T : OrbitTriple α) (g : δ) : Prop :=
+  yx.distinct T ∧ yx.triple P T g ∧ ∀ i, yx.last T<i → fz.data D P (F i) i T
+
++ fz.recover (D : JetAtlas ρ σ τ η) (P : UnitPencil α δ) (m : ℕ) (h : yx.base P m)
+    (F : ℕ → δ → α) (T : OrbitTriple α) (g : δ) (s : fz.triple D P F T g) :
+    yx.recoverable P F T g
+  apply ez.recover D P m h F T g
+  refine ⟨s.1,s.2.1,?_⟩;intro i l
+  obtain ⟨v,C,k,b,r,e,j,a,u,tests,space,tabs⟩ := s.2.2 i l
+  exact ⟨v,C,k,b,r,e,j,a,u,tests,space,fz.atlas_data D k C P r (F i) _ j a tabs⟩

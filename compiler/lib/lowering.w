@@ -42,6 +42,8 @@ use lowering/no_raise
 use lowering/core_abi
 use lowering/core_cache
 use lowering/library_cache
+use lowering/entry_cache
+use lowering/affected
 use lowering/elision
 use lowering/program
 use lowering/monomorphize
@@ -1294,6 +1296,8 @@ use lowering/definitions
   # ordinary mid-end; only their source body lowering can be restored.
   if user_expressions != nil
     incremental_library_cache_prepare(mod, user_expressions, source_manifest)
+    if core_expressions != nil && mod[:core_reuse_contract] == :stable && mod[:incremental_core_cache_key] != nil
+      entry_wire_begin(mod, user_expressions, source_manifest)
 
   if verbose
     << "  lowering..."
@@ -1315,6 +1319,7 @@ use lowering/definitions
     # the user root needs a fresh analysis after the Core root completes.
     ctx[:class_set_analysis_ready] = false
     lower_program(ctx, user_expressions)
+    entry_wire_finish(mod)
     ctx[:incremental_library_cache_statements] = nil
     ctx[:incremental_library_cache_prefix_count] = nil
   else
@@ -1354,6 +1359,8 @@ use lowering/definitions
   if core_expressions != nil
     finalize_stable_core_abi(mod, core_expressions)
     incremental_core_cache_validate_hit(mod)
+    if affected_state[:active] == true
+      affected_select(mod, user_expressions, main_fn)
   mod
 
 # -- Emit WIRE flag: dump WIRE as text --

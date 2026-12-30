@@ -1,0 +1,32 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- IsLocalDegreeCondition.smul for the nearest lift. Keep
+-- 2aE ≥ (tM)²+2a²η so that no division by the gap is needed.
+import modular.integer_local_score_bounds
+
++ hn.cost (a M η t E d U V : ℝ) (pa : 0<a) (u : U≤M^2) (v : V≤M^2)
+    (e : (t*M)^2+2*a^2*η≤2*a*E) (law : d^2=a^2*U+t^2*V-2*a*t*V) :
+    t*V-E≤a*(M^2-η)-M*d
+  have n : 2*a*(t*V-E)≤2*a*(a*(M^2-η)-M*d)
+    linarith [sq_nonneg.real (a*M-d),mul_le_mul_of_nonneg_left.real _ _ (a^2) u (sq_nonneg.real a),
+      mul_le_mul_of_nonneg_left.real _ _ (t^2) v (sq_nonneg.real t)]
+  nlinarith
+
++ hn.gap (D : GaussianDigits α) (H : ResidueCone γ) (J : α → γ)
+    (d : bp.radial D) (h : nf.space H) (j : nf.embedding D H J) (sc : ix.scale D H J)
+    (u : γ) (y : α) (l : nf.nearest H J y u) (a t : ℝ) (ha : 0≤a) (ht : 0≤t) :
+    (H.dist (H.scale a u) (J (D.scale t y)))^2=
+      a^2*(H.len u)^2+t^2*(bp.len D y)^2-2*a*t*(bp.len D y)^2
+  rw [sc t ht,h.1.2.2.1,rc.norm_scaled H h.1 h.2.1 u a ha,rc.norm_scaled H h.1 h.2.1 _ t ht,
+    h.1.2.1 t ht,h.1.1 (H.scale a u) (J y),h.1.2.1 a ha,h.1.1 (J y) u,l.1,j _ _,bp.diag D d,hn.norm D H J d h j]
+  ring
+
++ hn.node (D : GaussianDigits α) (Z : IntegerDigits α) (H : ResidueCone γ) (J : α → γ)
+    (T : GaussInt → γ) (W : FiniteDraw GaussInt) (p q n : ℕ) (a M η : ℝ)
+    (S : ℕ → α → ℝ) (d : bp.radial D) (h : nf.space H) (j : nf.embedding D H J) (sc : ix.scale D H J)
+    (sup : hn.envelope (hn.extend D M (hn.ray D Z H J T W p q n a M η)) S)
+    (t E : ℝ) (pa : 0<a) (pt : 0<t) (e : (t*M)^2+2*a^2*η≤2*a*E)
+    (k : ℕ) (y : α) (l : nf.nearest H J y (T (gi.nat k))) (b : (H.len (T (gi.nat k)))^2≤M^2) :
+    t*(bp.len D y)^2-E≤S (k+1) (D.scale t y)
+  have w := hn.gap D H J d h j sc _ y l a t (by linarith) (by linarith)
+  have v := hn.cost a M η t E _ _ ((bp.len D y)^2) pa b (by linarith [nf.lower D H J d h j _ _ l]) e w
+  exact le_trans.real _ _ _ v (hn.cover D M _ S d sup (k+1) (D.scale t y) (a*(M^2-η)-M*H.dist (H.scale a (T (gi.nat k))) (J (D.scale t y))) (by right;exact ⟨k,rfl,rfl⟩))

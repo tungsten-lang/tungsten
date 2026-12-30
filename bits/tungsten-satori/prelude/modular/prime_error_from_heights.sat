@@ -1,0 +1,43 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Finish the two-scale implication for the individual sheets and for Q.
+-- Off the high sheet all the mixed terms already vanish. We can extend
+-- multiplication off that column by any function satisfying op γ 0 = γ.
+import modular.two_scale_castelnuovo_severi
+
++ ladder.sheet_bound (q : ℝ) (Q d : ℕ) (op label : ℕ → ℕ → ℕ) (K : ℝ)
+    (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (pd : 0<d) (unit : ∀ γ<d, op γ 0=γ)
+    (nn : 0≤K) (whole : ladder.integer_bound q Q d op (pcount.sheet d label) K) :
+    ∀ σ<d, ∀ u : ℝ, 0<u → pcount.error q Q (pcount.sheet d label σ) u≤5*(K+mellin.main_mass q)*u
+  set name := fun i : ℕ => if i<d then i else 0 with eq
+  have inside : ∀ i, name i<d
+    intro i;rw [eq]
+    by_cases h : i<d
+    · rw [if_pos h];exact h
+    rw [if_neg h];exact pd
+  have cs := ladder.cs q Q d op (pcount.sheet d label) K p cut unit whole name inside 0 (fun i => i)
+  intro σ hs u pu
+  have h := pcount.two.linear q Q (fun i => pcount.sheet d label (name i)) 0 (fun i => i) K p cut nn cs σ u pu
+  simp only [eq,if_pos hs] at h;exact h
+
++ ladder.rational (q : ℝ) (Q d : ℕ) (label : ℕ → ℕ → ℕ) (K : ℝ)
+    (pd : 0<d) (hit : ∀ k, pcount.rough Q k → ∀ i<d, label k i<d)
+    (sheets : ∀ σ<d, ∀ u : ℝ, 0<u → pcount.error q Q (pcount.sheet d label σ) u≤K*u) :
+    ∀ u : ℝ, 0<u → pcount.error q Q von_mangoldt u≤K*u
+  intro u pu
+  have h := sum_below.le_const.real (fun σ => pcount.error q Q (pcount.sheet d label σ) u) (K*u) d (by intro σ hs;exact sheets σ hs u pu)
+  rw [pcount.error.total q Q d label hit u] at h
+  by_contra bad
+  have v : 0<pcount.error q Q von_mangoldt u-K*u := by linarith
+  linarith [mul_pos.real _ _ ((cast_pos.real _).mpr pd) v]
+
++ ladder.linear (X : HeightSpace α) (valid : X.valid) (sym : ∀ x y, X.dist x y=X.dist y x)
+    (P : ℕ → ℝ → ℕ → ℝ → α → Prop) (q C y0 : ℝ) (Q d : ℕ) (label : ℕ → ℕ → ℕ)
+    (upper : ladder.upper X P q C y0) (lower : ladder.lower X P q Q d label)
+    (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (primeQ : prime Q) (pd : 0<d) (nc : 0≤C)
+    (hit : ∀ k, pcount.rough Q k → ∀ i<d, label k i<d) :
+    ∃ K : ℝ, 0≤K ∧
+      (∀ σ<d, ∀ u : ℝ, 0<u → pcount.error q Q (pcount.sheet d label σ) u≤K*u) ∧
+      ∀ u : ℝ, 0<u → pcount.error q Q von_mangoldt u≤K*u
+  obtain ⟨K,nn,whole⟩ := ladder.integer X valid sym P q C y0 Q d (fun γ τ => γ) label upper lower p cut primeQ (by intro γ h;rfl) nc
+  have sheets := ladder.sheet_bound q Q d (fun γ τ => γ) label K p cut pd (by intro γ h;rfl) nn whole
+  exact ⟨5*(K+mellin.main_mass q),by linarith [mellin.main_mass.nn q (by linarith)],sheets,ladder.rational q Q d label _ pd hit sheets⟩

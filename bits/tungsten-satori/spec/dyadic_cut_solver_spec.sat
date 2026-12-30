@@ -1,6 +1,6 @@
 -- Conditions at the support boundary, sharp cut examples,
 -- and compatibility with the earlier three-way test.
-import dyadic_cut_solver
+import dyadic.cut_solver
 import sum_support
 
 + tcut.four : db.linear_decide 4 1 0 2 2 = dnet_unknown ∧ db.cut_decide 4 1 0 2 2 = dnet_yes

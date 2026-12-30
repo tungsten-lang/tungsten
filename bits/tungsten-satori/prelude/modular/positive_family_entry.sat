@@ -1,0 +1,59 @@
+-- Lower bounds from one term survive passage to an unordered sum.
+import modular.poincare_fiber_bound
+import modular.finite_family_tests
+import modular.positive_linear_mean
+
++ cfam_sum.re_bound (P : α → Prop) (f : α → ℂ) (z : ℂ) (sum : cfam_sum P f z)
+    (a : ℝ) (lower : cfs.eventually P (fun k X => a≤complex.re (csum k (fun j => f (X j))))) :
+    a≤complex.re z
+  apply cfs.le_of_forall_eps; intro ε ep
+  have near : cfs.eventually P (fun k X => complex.abs (complex.sub (csum k (fun j => f (X j))) z)<ε) := sum ε ep
+  obtain ⟨k,X,mem,b,r⟩ := cfs.eventually.exists P _ (cfs.eventually.both P _ _ lower near)
+  have h := complex.re_abs_le (complex.sub (csum k (fun j => f (X j))) z)
+  have t := le_trans.real _ _ _ (le_abs_self.real (complex.re (complex.sub (csum k (fun j => f (X j))) z))) h
+  rw [csum.re_eq] at b; simp at t; linarith
+
++ cfam_sum.re_nonneg (P : α → Prop) (f : α → ℂ) (z : ℂ) (sum : cfam_sum P f z)
+    (nn : ∀ a, P a → 0≤complex.re (f a)) : 0≤complex.re z
+  apply cfam_sum.re_bound P f z sum
+  obtain ⟨k,X,mem,_⟩ := sum 1 (by linarith)
+  refine ⟨k,X,mem,?_⟩
+  intro l Y list cover; rw [csum.re_eq]; apply sum_nonneg.real
+  intro i hi; exact nn _ (list.1 i hi)
+
++ cfam_sum.re_hit (P : α → Prop) (f : α → ℂ) (z : ℂ) (sum : cfam_sum P f z)
+    (nn : ∀ a, P a → 0≤complex.re (f a)) (a : α) (hit : P a) : complex.re (f a)≤complex.re z
+  apply cfam_sum.re_bound P f z sum
+  have mem : cfam_list P 1 (fun _ => a) := ⟨by intro j hj; exact hit,by intro i hi j hj ne; omega⟩
+  refine ⟨1,fun _ => a,mem,?_⟩
+  intro l Y list cover
+  obtain ⟨k,hk,e⟩ := cover 0 (by omega)
+  rw [csum.re_eq]
+  have s := single_le_sum.real (fun j => complex.re (f (Y j))) l k (by intro j hj; exact nn _ (list.1 j hj)) hk
+  rw [←e]; exact s
+
++ ltest.controlled.re_compare (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (x y : ℕ → ℂ) (B D : ℝ) (b : ∀ t, complex.abs (x t)≤B) (d : ∀ t, complex.abs (y t)≤D)
+    (re : ∀ t, complex.re (y t)≤complex.re (x t)) : complex.re (L y)≤complex.re (L x)
+  have bd : ∀ t, complex.abs (ltest.sub x y complex.one t)≤B+D
+    intro t; unfold ltest.sub; rw [complex.one_mul]
+    have s : complex.sub (x t) (y t)=complex.add (x t) (complex.neg (y t)) := by ring
+    rw [s]; have w := complex.abs_add_le (x t) (complex.neg (y t)); rw [complex.abs_neg] at w
+    linarith [b t,d t]
+  have nn : ∀ t, 0≤complex.re (ltest.sub x y complex.one t)
+    intro t; unfold ltest.sub; rw [complex.one_mul]; simp; linarith [re t]
+  have p := ltest.controlled.re_nonneg L h _ _ bd nn
+  rw [h.1.2,complex.one_mul] at p; simp at p; linarith
++ ltest.mean.lower_limit (x y : ℕ → ℂ) (z : ℂ) (B : ℝ) (b : ∀ t, complex.abs (x t)≤B)
+    (lim : ctends_to y z) (re : ∀ t, complex.re (y t)≤complex.re (x t)) :
+    complex.re z≤complex.re (ltest.mean x)
+  obtain ⟨N,near⟩ := lim 1 (by linarith)
+  set D := ∑ i<N, complex.abs (y i) with hd
+  have dn : 0≤D := by rw [hd]; apply sum_nonneg.real; intro i hi; exact complex.abs_nonneg (y i)
+  have d : ∀ t, complex.abs (y t)≤D+complex.abs z+1
+    intro t; by_cases hit : t<N
+    · have e := single_le_sum.real (fun i => complex.abs (y i)) N t (by intro i hi; exact complex.abs_nonneg (y i)) hit
+      rw [←hd] at e; linarith [complex.abs_nonneg z]
+    linarith [near t (by omega),complex.abs_sub_abs_le (y t) z]
+  have h := ltest.controlled.re_compare ltest.mean ltest.mean.spec x y B _ b d re
+  rw [ltest.mean.spec.1.1 y z lim] at h; exact h

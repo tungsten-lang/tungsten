@@ -1,0 +1,21 @@
+-- Recover list indices after an embedding defined on the listed terms.
+import analysis.family_sum_defs
+
++ cfam_list.inj (P : α → Prop) (n : ℕ) (a : ℕ → α) (h : cfam_list P n a) :
+    ∀ i<n, ∀ j<n, a i=a j → i=j
+  intro i hi j hj e; by_contra ne; exact h.2 i hi j hj ne e
+
++ cfam_list.image_inj (P : α → Prop) (n : ℕ) (a : ℕ → α) (h : cfam_list P n a)
+    (f : α → β) (g : β → α) (left : ∀ i<n, g (f (a i))=a i) :
+    ∀ i<n, ∀ j<n, f (a i)=f (a j) → i=j
+  intro i hi j hj e
+  apply cfam_list.inj P n a h i hi j hj
+  rw [←left i hi,e,left j hj]
+
++ cfam_list.map_of_left_inverse (P : α → Prop) (n : ℕ) (a : ℕ → α) (h : cfam_list P n a)
+    (f : α → β) (g : β → α) (left : ∀ i<n, g (f (a i))=a i)
+    (Q : β → Prop) (mem : ∀ i<n, Q (f (a i))) :
+    cfam_list Q n (fun i => f (a i))
+  refine ⟨mem,?_⟩
+  intro i hi j hj ne e
+  exact ne (cfam_list.image_inj P n a h f g left i hi j hj e)

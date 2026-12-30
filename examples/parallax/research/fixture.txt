@@ -1,0 +1,9 @@
+0 + 1   0.4796 m/s   B 0.1500   We 1.571   merge   1 product(s)
+2 + 3   0.4796 m/s   B 0.9100   We 1.571   bounce   2 product(s)
+4 + 5   3.1950 m/s   B 0.3500   We 69.699   breakup   3 product(s)
+10 + 11   3.1950 m/s   B 0.8600   We 69.699   breakup   3 product(s)
+12 + 13   0.4796 m/s   B 0.1500   We 1.571   merge   1 product(s)
+No false contacts for a near miss or a separating overlap. Earliest mutual pair won the competing encounter.
+Macro 1 from quench contact 134 at tick 7778.048828125, 20.55 degrees from normal.
+Macro 2 from quench contact 223 at tick 7906.66064453125, 56.61 degrees from normal.
+Macro 3 from controlled test 4 + 5 at tick 7800.45068359375, 20.49 degrees from normal.

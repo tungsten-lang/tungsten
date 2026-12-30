@@ -1,0 +1,4 @@
+import modular.finite_frame_basis_replacement
+
+#axioms clmn.frame_index.agree
+#axioms clmn.frame_index.replace

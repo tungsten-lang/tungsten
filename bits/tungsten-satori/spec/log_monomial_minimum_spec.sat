@@ -1,6 +1,6 @@
 -- Branch-local indices, fixed background, exact costs and reuse.
-import log_monomial_minimum
-import log_min_conflict
+import log.monomial_minimum
+import log.min_conflict
 
 -> mct3.l : qp.Rule := qp_lt mlp.xy mlp.two
 -> mct3.tiny : qp.Rule := qp_lt mlp.xy sc_one

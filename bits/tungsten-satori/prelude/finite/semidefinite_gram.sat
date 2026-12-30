@@ -1,0 +1,20 @@
+-- Finite Gram representation including singular forms.
+import finite.semidefinite_pivot
+
++ fpd.gram (H : (ℕ → ℝ) → (ℕ → ℝ) → ℝ) (p : fpd.form H) :
+    ∀ n : ℕ, ∀ A : ℕ → ℕ → ℝ, ∃ P : ℕ → ℕ → ℝ,
+      ∀ i < n, ∀ j < n, finite_l2.dot n (P i) (P j) = H (A i) (A j)
+  induction n with A n ih A
+  · refine ⟨A,?_⟩; intro i hi; exfalso; omega
+  · rw [succ_eq_add_one.nat]
+    obtain ⟨c,b,h,f⟩ := fpd.split H p (A n)
+    let X := fun i t => A i t-c (A i)*b t
+    obtain ⟨P,g⟩ := ih X
+    let Y := fun i => if i = n then (fun j => (0:ℝ)) else P i
+    refine ⟨fun i => fdj.join n (Y i) (fun j => c (A i)),?_⟩
+    intro i hi j hj; rw [fdj.append,Y_def]
+    by_cases v : j = n
+    · rw [if_pos v,fdj.zero,v,h (A i)]; ring
+    rw [if_neg v]; by_cases u : i = n
+    · rw [if_pos u,finite_l2.dot_comm,fdj.zero,u,p.1 (A n) (A j),h (A j)]; ring
+    rw [if_neg u,g i (by omega) j (by omega),X_def]; exact f _ _

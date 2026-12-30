@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Above this constant only degrees zero and one can
+-- contribute. All the jets at the mark must vanish.
+import modular.filtration_negative_level
+
++ mz.below (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : iz.model P E r) (C : SectionChart α σ) (U : UnitPencil α δ) (m : ℕ) (h : yx.base U m)
+    (j : mz.chart P r C U.U) (V : δ → α) (s : ℕ → ℕ)
+    (c : ℝ) (p : 0<c) (a : bz.table C U V 1 s c)
+    (inc : C.span=iz.span P E r) :
+    V (U.X.constant (mz.low C c))=mz.low C c
+  obtain ⟨l,d⟩ := mz.small P r C U.U j c p
+  have q := a (fun _ => mz.low C c) (by intro i y;exact l) _ (mz.one U m h s (mz.low C c))
+  have w : bz.range C.J C.H 1 (fun _ => mz.low C c) c (fun _ => 1)
+    intro i y;rw [cast_one.real];exact d
+  have z := j.2.2.2.1.1
+  apply j.2.2.1.2.2.1;intro t v
+  constructor
+  · intro e;rw [q.2 _ w t v,mz.height,cast_one.real,inc] at e
+    rw [mz.level P r C U.U j c t p]
+    by_cases u : c*t≤ -1
+    · left;exact u
+    right;obtain f | g := e
+    · exact f
+    obtain ⟨k,y,r0⟩ := g
+    have low : k≤1
+      by_contra bad
+      have i : 2≤(k:ℝ) := (cast_le.real 2 k).mpr (by omega)
+      linarith
+    rw [←z];apply mz.empty P E r b k _ v _ r0
+    intro x o i;apply mz.tiny P.A.J b.1.1.1.1.1 k x i low
+    intro n u0;have o0 := o 0 (by omega) n u0
+    rw [mz.level P r C U.U j c _ p,cast_one.real,bz.rescale c _ p] at o0
+    obtain l0 | z0 := o0
+    · have f0 : (n:ℝ)≤1 := (cast_le.real n 1).mpr (by omega)
+      linarith
+    rw [z];exact z0
+  exact mz.above P E r b C U m h j V s c p a _ l t v

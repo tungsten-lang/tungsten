@@ -1,0 +1,4 @@
+import modular.gaussian_period_metric
+
+#axioms gi.strips.measured
+#axioms gi.strips.inner

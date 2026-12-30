@@ -1,4 +1,4 @@
-import dyadic_wire_limit
+import dyadic.wire_limit
 
 -- The gap is 2(3q-4)² + 1. A single interval fails, one split suffices.
 -> strict_test.x : sc.Expr := sc_arg 0

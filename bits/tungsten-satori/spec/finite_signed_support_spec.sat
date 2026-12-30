@@ -1,4 +1,4 @@
-import finite_signed_support
+import finite.signed_support
 
 + tjq.signed_count : sel.count 5 (fun i => (if i = 2 then (0:ℝ) else (i:ℝ)-1) ≠ 0) = 3
   decide

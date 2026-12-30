@@ -1,0 +1,25 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Zero has rank zero by testing the first jet of its own
+-- kernel. This uses the existing rank-nullity law.
+import modular.affine_projected_tables
+
++ mz.bottom (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : iz.model P E r) : r (fun v => v=P.A.J.zero)=0
+  have a := b.1.1
+  have h := a.2.1.2.2 0 1 0 _ a.2.1.2.1
+  set D := ez.null P 0 1 0 with eq
+  have small : ez.small P 1 D
+    intro x w;rw [eq] at w;exact ((h x).mp w).1
+  have l : ∀ v, v=P.A.J.zero ↔ ∃ x, P.mem D x ∧ ez.jet P.A 0 1 x 0=v
+    intro v;constructor
+    · intro z;rw [z]
+      obtain ⟨x,f,t⟩ := ez.constant P.A a.1.1 0 P.A.J.zero 1 (by omega)
+      refine ⟨x,?_,t⟩
+      rw [eq];exact (h x).mpr ⟨f,t⟩
+    intro u;obtain ⟨x,f,t⟩ := u
+    rw [eq] at f;rw [←t];exact ((h x).mp f).2
+  have q := b.2.1.2 0 1 0 (by omega) D small (fun v => v=P.A.J.zero) l
+  have t : P.B.cap D D=D
+    apply a.1.2.2.2.1;intro x;rw [ez.meet P a.1]
+    exact ⟨fun w => w.1,fun w => ⟨w,w⟩⟩
+  unfold dz.image at q;rw [←eq,t] at q;linarith

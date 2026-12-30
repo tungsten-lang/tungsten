@@ -1,0 +1,71 @@
+-- Turn the integer test into an order proof for scaled words.
+import dyadic.grid_budget
+import dyadic.grid_limit
+import dyadic.triangle_solver
+
++ dgrid.lower (a : ℕ) : 2^a = (2:ℕ)^a-1+1
+  have h := one_le_two_pow.nat a; omega
+
++ dgrid.logs (k p c : ℕ) (h : 0 < k) (t : k^k ≤ (2:ℕ)^(p*c)) :
+    (k:ℝ)*log (k:ℝ) ≤ (p:ℝ)*(c:ℝ)*log 2
+  have u := (logw.compare k 2 k (p*c) h (by decide)).mp t
+  have e : ((2:ℕ):ℝ) = 2 := by decide
+  rw [cast_mul.real,e] at u; exact u
+
++ dgrid.allowance (m n c p : ℕ) (l : 0 < m) (r : 0 < n) (h : 0 < p) (t : m*2^c*p ≤ n) :
+    log (m:ℝ)+(c:ℝ)*log 2+log (p:ℝ) ≤ log (n:ℝ)
+  have v := (cast_le.real _ _).mpr t
+  have e : ((2:ℕ):ℝ) = 2 := by decide
+  rw [cast_mul.real,cast_mul.real,cast_pow.real,e] at v
+  have a := (cast_pos.real m).mpr l; have b := (cast_pos.real p).mpr h
+  have f := pow_pos.real 2 c (by decide)
+  have u := (log_le_log _ _ (mul_pos.real _ _ (mul_pos.real _ _ a f) b) ((cast_pos.real n).mpr r)).mpr v
+  rw [log_mul _ _ (mul_pos.real _ _ a f) b,log_mul _ _ a f,log_pow 2 c (by decide)] at u; exact u
+
++ dgrid.local (a b c p k : ℕ) (u : 0 < p) (v : 0 < k) (i : k ≤ dgrid.room a b)
+    (e : p+k = dgrid.cost a b) (t : k^k ≤ (2:ℕ)^(p*c)) (x y z : ℝ)
+    (h : dit.bounds x y z (1*log 2)) (w : z ≤ 1*log 2) :
+    (a:ℝ)*x+(b:ℝ)*y+(c:ℝ)*z ≤ log (p:ℝ)+(c:ℝ)*log 2
+  have size : (2^a-1+1)*(2^b-1+1)+1 ≤ p+k
+    rw [e,←dgrid.lower a,←dgrid.lower b]; unfold dgrid.cost; omega
+  have j := h (2^a-1) (2^b-1) k p k v i u v size
+  unfold dit.grid at j
+  rw [(dit.log_sizes a _ (dgrid.lower a)).1,(dit.log_sizes b _ (dgrid.lower b)).1] at j
+  have f := mul_le_mul_of_nonneg_right.real _ _ (log 2-z) (dgrid.logs k p c v t) (by linarith)
+  have l := mul_pos.real _ _ ((cast_pos.real p).mpr u) (log_pos 2 (by decide))
+  by_contra bad
+  have r : log (p:ℝ)+(c:ℝ)*log 2 < (a:ℝ)*x+(b:ℝ)*y+(c:ℝ)*z := by linarith
+  linarith [mul_lt_mul_of_pos_left.real _ _ _ r l]
+
++ db.grid_word_price (d m n a b c : ℕ) (l : 0 < m) (r : 0 < n) (t : db.grid_budget m n a b c)
+    (x y z : ℝ) (h : db.triangle d 1 x y z) :
+    log (m:ℝ)+(a:ℝ)*x+(b:ℝ)*y+(c:ℝ)*z ≤ log (n:ℝ)
+  obtain ⟨p,k,u,v,e,i,j,f⟩ := (db.grid_budget_iff m n a b c l).mp t
+  have w := (db.triangle_bounds d 1 x y z (by decide) h).2.2.2
+  linarith [dgrid.local a b c p k u v i e j x y z (db.triangle_grid d 1 x y z h) w,dgrid.allowance m n c p l r u f]
+
+-> dgrid.any (m n a b c : ℕ) : Prop :=
+  db.grid_budget m n a b c ∨ db.grid_budget m n c b a ∨ db.grid_budget m n c a b
+
++ dgrid.rotate (d m n a b c : ℕ) (l : 0 < m) (r : 0 < n) (t : dgrid.any m n a b c)
+    (x y z : ℝ) (h : db.triangle d 1 x y z) :
+    log (m:ℝ)+(a:ℝ)*x+(b:ℝ)*y+(c:ℝ)*z ≤ log (n:ℝ)
+  obtain p | q | f := t
+  · exact db.grid_word_price d m n a b c l r p x y z h
+  · linarith [db.grid_word_price d m n c b a l r q z y x (db.triangle_flip d 1 x y z (by decide) h)]
+  · have w := db.triangle_swap d 1 x y z (by decide) h
+    linarith [db.grid_word_price d m n c a b l r f z x y (db.triangle_flip d 1 y x z (by decide) w)]
+
+-> db.grid_check (X Y : dnet.Word) : Prop :=
+  0 < X.m ∧ 0 < Y.m ∧ dgrid.any X.m Y.m (X.a-Y.a) (X.b-Y.b) (X.c-Y.c)
+
++ db.grid_word (d : ℕ) (X Y : dnet.Word) (e : db.grid_check X Y) :
+    db.newBelow d (dnet.tensor X) (dnet.tensor Y)
+  obtain ⟨p,q,t⟩ := e; apply (dnet.order d X Y p q).mpr
+  intro x y z h
+  obtain ⟨l,r,v⟩ := db.triangle_bounds d 1 x y z (by decide) h
+  have u : ∀ a b : ℕ, ∀ w : ℝ, 0 ≤ w → ((a:ℝ)-(b:ℝ))*w ≤ ((a-b:ℕ):ℝ)*w
+    intro a b w f; have k := (cast_le.real a (b+(a-b))).mpr (by omega); rw [cast_add.real] at k
+    linarith [mul_le_mul_of_nonneg_right.real _ _ _ k f]
+  have b := dgrid.rotate d _ _ _ _ _ p q t x y z h
+  linarith [u X.a Y.a x l.1,u X.b Y.b y r.1,u X.c Y.c z v.1]

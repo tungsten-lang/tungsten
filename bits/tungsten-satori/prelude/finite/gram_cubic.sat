@@ -1,0 +1,51 @@
+-- Bound the third moment without eigenvalues. The correction
+-- vanishes after multiplication by the transpose of U.
+import finite.normal_variance
+import finite.frame_operator
+
+-> fov.err (k d : ℕ) (U : ℕ → ℕ → ℝ) (x : ℕ → ℝ) (i : ℕ) : ℝ :=
+  fop.act k d U x i-9*x i
+
++ fov.adj (k d : ℕ) (U : ℕ → ℕ → ℝ) (x y : ℕ → ℝ) :
+    finite_l2.dot k (fov.err k d U x) y = finite_l2.dot k (fov.err k d U y) x
+  rw [fov.err,fp.subtract,fp.subtract,fop.left,fop.left,fop.swap,finite_l2.dot_comm]; ring
+
++ fov.operator (d : ℕ) (W P : ℕ → ℕ → ℝ) (p : fp.proj d P)
+    (x : ℕ → ℝ) (h : smq.inner d (fov.shift 9 W P) (fov.shift 9 W P) ≤ 36) :
+    smq.inner d W (smq.dyad x) ≤ 15*finite_l2.dot d x x
+  have a : 0 ≤ smq.inner d P (smq.dyad x)
+    rw [stq.quadratic,fp.pair d P p]; exact fp.norm _ _
+  have u := ftr.cauchy d (smq.dyad x) (fov.shift 9 W P)
+  rw [smq.dyad_inner] at u
+  have l := mul_nonneg.real ((finite_l2.dot d x x)^2) (36-smq.inner d (fov.shift 9 W P) (fov.shift 9 W P)) (by nlinarith) (by linarith)
+  have m : smq.inner d (smq.dyad x) (fov.shift 9 W P) ≤ 6*finite_l2.dot d x x
+    nlinarith [fp.norm d x]
+  rw [fov.shift,stq.linear,stq.linear,stq.identity,stq.dyad,smq.swap d (smq.dyad x) W,smq.swap d (smq.dyad x) P] at m
+  linarith
+
++ fov.row (k d : ℕ) (U P : ℕ → ℕ → ℝ) (p : fov.normal k d U P) (i : ℕ) (hi : i < d)
+    (x : ℕ → ℝ) :
+    finite_l2.dot k (fov.err k d U (U i)) x =
+      finite_l2.dot k x (finite_l2.transform d U (fov.shift 9 (fhn.gram k U) P i))
+  rw [fbi.adjoint,fov.err,fp.subtract,fop.left,fop.form]
+  have e : ∀ z, finite_l2.dot d (fov.shift 9 (fhn.gram k U) P i) z =
+      finite_l2.dot d (fhn.gram k U i) z+9*finite_l2.dot d (P i) z-9*finite_l2.dot d (fp.unit i) z
+    intro z; unfold finite_l2.dot; rw [←sum_const_mul.real,←sum_const_mul.real,←sum_add.real,←sum_sub.real]
+    apply sum_below.congr; intro j hj; rw [fov.shift,stq.mix]; ring
+  rw [e,p.2.1 i hi x,finite_l2.dot_comm d (fp.unit i),fp.read d i _ hi,fhn.gram,fbi.map]; ring
+
++ fov.square (k d : ℕ) (U : ℕ → ℕ → ℝ) (x : ℕ → ℝ) :
+    finite_l2.dot k (finite_l2.transform d U x) (finite_l2.transform d U x) =
+    smq.inner d (fhn.gram k U) (smq.dyad x)
+  rw [stq.quadratic,fbi.adjoint,finite_l2.dot_comm d x]
+  apply fci.replace; intro i hi; rw [fhn.row,fp.apply]
+
++ fov.cubic (k d : ℕ) (U P : ℕ → ℕ → ℝ) (p : fov.normal k d U P)
+    (h : smq.inner d (fov.shift 9 (fhn.gram k U) P) (fov.shift 9 (fhn.gram k U) P) = 27) :
+    (∑ i < d, finite_l2.dot k (fov.err k d U (U i)) (fov.err k d U (U i))) ≤ 405
+  let X := fov.shift 9 (fhn.gram k U) P
+  have l : (∑ i < d, finite_l2.dot k (fov.err k d U (U i)) (fov.err k d U (U i))) ≤ 15*smq.inner d X X
+    unfold smq.inner; rw [←sum_const_mul.real]; apply sum_le.real; intro i hi
+    rw [fov.row k d U P p i hi,fov.row k d U P p i hi,fov.square,X_def]
+    exact fov.operator d _ P p.1 _ (by linarith)
+  rw [X_def,h] at l; linarith

@@ -1,0 +1,3 @@
+import modular.stable_orbit_sums
+
+#axioms amp.term_orbit.sum_zero

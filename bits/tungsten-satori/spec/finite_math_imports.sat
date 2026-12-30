@@ -2,6 +2,10 @@ import digits
 import list_access
 import small_determinants
 import symmetric_characters
+import binomial
+import list_sum
+import sequence_order
+import zmod
 
 + check_list_access : list.getD 7 [] 0 = 7 ∧ list.getD 9 [1,2] 2 = 9 ∧
     list.getD 0 (list.getD [] [[1],[5,6]] 1) 1 = 6 ∧ list.tail [1,2] = [2] := by decide
@@ -15,6 +19,15 @@ import symmetric_characters
 + check_character : symchar.centralizer_order 6 [3,3] = 18 ∧
     symchar.character [3,2,1] [3,3] = -2 ∧ symchar.character [3,2,1] [1,1,1,1,1,1] = 16 := by decide
 
+-- Edge cases: zero width, a digit above the leading one, a negative default, a Pfaffian sign,
+-- the empty partition, the sign character on a transposition, and two equal cycles.
++ check_edges : binary.popcount 0 255 = 0 ∧ radix.digit 3 19 2 = 2 ∧ radix.digit 3 19 3 = 0 ∧
+    list.getD (-7 : ℤ) [3, 4] 2 = -7 ∧ pfaffian4.rat 0 2 0 0 3 0 = -6 ∧
+    symchar.character [] [] = 1 ∧ symchar.character [1,1,1] [2,1] = -1 ∧
+    symchar.centralizer_order 4 [2,2] = 8 := by decide
++ check_closed_forms : choose.pairs 1 = 0 ∧ choose.triples 2 = 0 ∧ choose.triples 5 = 10 ∧
+    zmod.pow_mod 1 7 0 = 0 := by decide
+
 #axioms check_list_access
 #axioms check_digits
 #axioms check_minors
@@ -25,3 +38,12 @@ import symmetric_characters
 #axioms radix.digit_lt
 #axioms binary.popcount_succ
 #axioms list.getD_succ
+#axioms check_edges
+#axioms check_closed_forms
+#axioms binary.popcount_le
+#axioms det2.mul.rat
+#axioms choose.pairs_eq
+#axioms choose.triples_eq
+#axioms zmod.pow_mod_eq
+#axioms list_sum.multiple_on.nat
+#axioms sequence.crossing.real

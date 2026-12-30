@@ -1,0 +1,7 @@
+import modular.gaussian_product_histogram
+
+#axioms gr.cols.uniform
+#axioms gr.copy.cols
+#axioms gr.copy.uniform
+#axioms gr.joint.sym
+#axioms gr.joint.cols

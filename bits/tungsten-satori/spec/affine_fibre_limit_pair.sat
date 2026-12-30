@@ -1,0 +1,6 @@
+import modular.affine_fibre_limit_pair
+
+#axioms kz.compare
+#axioms kz.same
+#axioms kz.pair
+#axioms kz.length

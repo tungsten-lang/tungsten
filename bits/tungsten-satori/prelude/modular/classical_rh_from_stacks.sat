@@ -1,0 +1,13 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Both period comparisons now follow from the stack geometry.
+-- The arithmetic model and its laws still have to be constructed.
+import modular.gaussian_stack_comparison
+import modular.classical_rh_from_shears
+
++ gi.rh_of_stacks (D : GaussianDigits α) (Z : GaussianStrips α) (valid : D.space.valid)
+    (metric : bp.radial D) (cone : bp.cone D)
+    (C T U : ℝ) (nc : 0≤C) (upper : cube.bound D.space (gi.points D) 5 C T)
+    (opp : gi.opposites D) (info : gi.information D) (mass : gi.measures D Z)
+    (laws : ms.laws D Z U) (pen : gi.pencil D U) :
+    SystemRiemannHypothesis classical_L
+  exact gi.rh_of_shears D Z valid metric cone C T U nc upper opp info mass (ms.shears D Z U valid metric cone info laws) pen

@@ -1,0 +1,3 @@
+import modular.finite_product_approximation
+
+#axioms fher.rep.approx_products

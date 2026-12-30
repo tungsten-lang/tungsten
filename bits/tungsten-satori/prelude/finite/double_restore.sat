@@ -1,0 +1,36 @@
+-- Resolve the original simplex and factor the selected sign
+-- functional to obtain one compatible line.
+import finite.balanced_selection
+
++ fjn.restore (k n d : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (a c : ℝ)
+    (h : smq.data k (n+d) T (a^2-1) c) (t : ∀ i < n+d, smq.tr k (T i) = a)
+    (A : ℕ → ℕ → ℝ) (b : ∀ i < n, T i = smq.dyad (A i))
+    (r : flr.detect k n A) (o : 0 < n) (u : 21 ≤ d) (lt : d < k) (p : 0 < a) (ar : a^2 = (k:ℝ)+2)
+    (bound : (d:ℝ)*((d:ℝ)-1) < 9*(a^2-1)) :
+    ∃ x, finite_l2.dot k x x = a ∧ ∀ i < n, (finite_l2.dot k (A i) x)^2 = 1
+  have g := h.2.2.2.2.2
+  let M := fbt.tail n T
+  have v : ∀ i < d, smq.sym (M i)
+    intro i hi; rw [M_def,fbt.tail]; exact h.2.2.2.1 (n+i) (by omega)
+  have e : fbt.cross k d M := by rw [M_def]; exact fbt.remainder k n d T _ _ h A b
+  have t0 : ∀ i < d, smq.tr k (M i) = a
+    intro i hi; rw [M_def,fbt.tail,t (n+i) (by omega)]
+  have j : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = (a^2-1)*fp.unit i j+1
+    intro i hi j hj; rw [M_def]; unfold fbt.tail; rw [g (n+i) (by omega) (n+j) (by omega)]
+    unfold fp.unit; by_cases q : j = i
+    · rw [if_pos q,if_pos (by omega)]
+    · rw [if_neg q,if_neg (by omega)]
+  have z : ∀ i < n, ∀ j < d, fbt.B k M (A i) (A i) j = 1
+    intro i hi j hj; rw [fbt.test,←b i hi,M_def,fbt.tail,g (n+j) (by omega) i (by omega),fp.unit,if_neg (by omega)]; ring
+  let L := fun i => fbt.B k M (A i)
+  have tests := fhn.probes k d n M v e A r z
+  have y : a^2-1 ≠ 0 := by linarith [cast_nonneg.real k]
+  have eq : ∀ i < n, ∀ j < n, ∀ w, finite_l2.dot d w (L i (A i)) = finite_l2.dot d w (L j (A j))
+    intro i hi m hm w; rw [L_def,finite_l2.dot]; apply sum_below.congr; intro b0 hb
+    rw [z i hi b0 hb,z m hm b0 hb]
+  have active : ∀ w, finite_l2.dot d w w = 1 → ∃ i < n, fhn.active d w (L i)
+    rw [L_def]; exact fpl.total k d n M v a y j A r o z
+  obtain ⟨i,hi,f⟩ := fjn.build k n d o lt T a (a^2-1) c h (by intro i hi; exact t i (by omega))
+    ar p (by linarith [cast_nonneg.real k]) (by ring) A b r M M_def v e j t0 z u bound L L_def
+    (by rw [L_def]; exact tests) eq active
+  exact fvc.factor k n d A r M v a t0 z i hi f

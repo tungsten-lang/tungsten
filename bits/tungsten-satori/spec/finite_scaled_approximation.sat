@@ -1,0 +1,3 @@
+import modular.finite_scaled_approximation
+
+#axioms cm_finite_phase.represented.approx

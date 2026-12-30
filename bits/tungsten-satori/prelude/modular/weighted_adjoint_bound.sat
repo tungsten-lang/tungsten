@@ -1,0 +1,36 @@
+-- A rectangular matrix with small weighted entries has contractive adjoint.
+import algebra.dyad_spread
+
+-> cmat.row_budget (n d : ℕ) (w : ℕ → ℝ) (J : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<n, ∀ j<d, (d:ℝ)*(n:ℝ)*complex.norm_sq (J i j)≤w i
+
++ csum.square_bound (n : ℕ) (v : ℕ → ℂ) :
+    complex.norm_sq (csum n v)≤(n:ℝ)*(∑ i<n, complex.norm_sq (v i))
+  have h := cdot.cauchy_schwarz n (fun i => complex.one) v
+  have s : cdot n (fun i => complex.one) v=csum n v
+    unfold cdot; apply csum.congr; intro i hi; ring
+  have a : complex.re (cdot n (fun i => complex.one) (fun i => complex.one))=(n:ℝ)
+    rw [cdot.self_re,sum_const.real]; unfold complex.norm_sq; simp
+  rw [s,a,cdot.self_re] at h; exact h
+
++ cmat.row_budget.column (n d : ℕ) (w : ℕ → ℝ) (J : ℕ → ℕ → ℂ)
+    (h : cmat.row_budget n d w J) (v : ℕ → ℂ) (j : ℕ) (hj : j<d) :
+    (d:ℝ)*complex.norm_sq (cmat.apply n (cmat.adj J) v j)≤∑ i<n, w i*complex.norm_sq (v i)
+  have e := csum.square_bound n (fun i => complex.mul (complex.conj (J i j)) (v i))
+  have p := mul_le_mul_of_nonneg_left.real _ _ (d:ℝ) e (cast_nonneg.real d)
+  rw [←mul_assoc.real,←sum_const_mul.real] at p
+  unfold cmat.apply cmat.adj
+  apply le_trans.real _ _ _ p; apply sum_le.real; intro i hi
+  rw [complex.norm_sq_mul,complex.norm_sq_conj,←mul_assoc.real]
+  exact mul_le_mul_of_nonneg_right.real _ _ _ (h i hi j hj) (complex.norm_sq_nonneg (v i))
+
++ cmat.row_budget.contract (n d : ℕ) (pos : 0<d) (w : ℕ → ℝ) (J : ℕ → ℕ → ℂ)
+    (h : cmat.row_budget n d w J) (v : ℕ → ℂ) :
+    complex.re (cdot d (cmat.apply n (cmat.adj J) v) (cmat.apply n (cmat.adj J) v))≤∑ i<n, w i*complex.norm_sq (v i)
+  rw [cdot.self_re]
+  have p := sum_below.le_const.real (fun j => (d:ℝ)*complex.norm_sq (cmat.apply n (cmat.adj J) v j)) (∑ i<n, w i*complex.norm_sq (v i)) d (cmat.row_budget.column n d w J h v)
+  rw [sum_const_mul.real] at p
+  by_contra no
+  have q := (cast_pos.real d).mpr pos
+  have a := mul_lt_mul_of_pos_right.real (∑ i<n, w i*complex.norm_sq (v i)) (∑ j<d, complex.norm_sq (cmat.apply n (cmat.adj J) v j)) (d:ℝ) (by linarith) q
+  nlinarith

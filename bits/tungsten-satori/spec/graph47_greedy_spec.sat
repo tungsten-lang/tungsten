@@ -1,4 +1,4 @@
-import graph47_greedy
+import graph47.greedy
 
 + tvq.transposition : g47.swap_at 912 959 911 = 911 ∧ g47.swap_at 912 959 912 = 959 ∧
     g47.swap_at 912 959 959 = 912 ∧ g47.swap_at 912 912 912 = 912

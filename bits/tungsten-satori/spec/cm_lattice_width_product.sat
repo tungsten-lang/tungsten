@@ -1,0 +1,7 @@
+import modular.cm_lattice_width_product
+
+#axioms nfmk.jprod.congr
+#axioms nfmk.jprod.pos
+#axioms csbe.arch_volume.pos
+#axioms csbe.width.single
+#axioms csbe.width.product

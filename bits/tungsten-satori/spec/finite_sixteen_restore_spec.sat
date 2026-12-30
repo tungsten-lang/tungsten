@@ -1,4 +1,4 @@
-import finite_sixteen_restore
+import finite.sixteen_restore
 
 + xtt.gap (r : ℝ) (h : r ≤ 6) : 1112*(95*r-192) < 72480*r
   linarith

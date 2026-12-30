@@ -1,0 +1,35 @@
+-- Separate the weighted source mass from the target sum. The
+-- latter is taken over all classes for the same source point.
+import modular.cell_majorant
+
+-> amp.target_mass (Q : ℕ → α → Prop) (pull : α → β → β) (C : ℕ → β → Prop)
+    (E : β → ℝ) (u : β) (j : ℕ) (B : ℝ) : Prop :=
+  ∀ d p, cfam_list (Q j) d p → (∑ a<d, amp.cell_mass C E j (pull (p a) u))≤B
+
++ amp.cell_majorant.list (n m : ℕ) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (A : β → Prop) (E : β → ℝ) (δ : ℝ) (h : amp.cell_majorant n m W C A E δ)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (pull : α → β → β) (u : β) (q : ℂ)
+    (Q : ℕ → α → Prop) (B : ℝ) (bound : amp.target_mass Q pull C E u j B)
+    (P : α → Prop) (sub : ∀ a, P a → Q j a ∧ ¬(A u ∧ A (pull a u))) :
+    ∀ d p, cfam_list P d p → (∑ a<d, amp.node_mass m i j pull W C u q (p a))≤δ*(complex.abs q*amp.cell_mass C E i u)*B
+  intro d p hp
+  have list : cfam_list (Q j) d p := ⟨fun a ha => (sub _ (hp.1 a ha)).1,hp.2⟩
+  have nn := amp.cell_mass.nonneg C E h.2.1 i u
+  have w := mul_nonneg.real _ _ h.1 (mul_nonneg.real _ _ (complex.abs_nonneg q) nn)
+  have le := mul_le_mul_of_nonneg_left.real _ _ _ (bound d p list) w
+  rw [←sum_const_mul.real] at le
+  apply le_trans.real _ _ _ _ le; apply sum_le.real; intro a ha
+  exact amp.cell_majorant.pair n m W C A E δ h i j hi hj pull u q (p a) (sub _ (hp.1 a ha)).2
+
++ amp.row_charge (n k : ℕ) (B : ℕ → ℕ → ℝ) (a : ℕ → ℝ) (δ v S T : ℝ)
+    (nn : 0≤δ) (nv : 0≤v) (nt : 0≤T) (p : ∀ r<k, 0≤a r)
+    (src : v*(∑ r<k, a r)≤S) (dst : ∀ r<k, (∑ j<n, B r j)≤T) :
+    (∑ j<n, v*(∑ r<k, δ*a r*B r j))≤δ*S*T
+  have le : (∑ r<k, ∑ j<n, δ*a r*B r j)≤∑ r<k, δ*a r*T
+    apply sum_le.real; intro r hr; rw [sum_const_mul.real]
+    exact mul_le_mul_of_nonneg_left.real _ _ _ (dst r hr) (mul_nonneg.real _ _ nn (p r hr))
+  rw [sum_mul_const.real,sum_const_mul.real] at le
+  rw [sum_const_mul.real,sum_swap_real (fun j r => δ*a r*B r j) n k]
+  have v1 := mul_le_mul_of_nonneg_left.real _ _ v le nv
+  have v2 := mul_le_mul_of_nonneg_right.real _ _ T (mul_le_mul_of_nonneg_left.real _ _ δ src nn) nt
+  linarith

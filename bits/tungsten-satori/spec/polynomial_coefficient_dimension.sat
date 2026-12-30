@@ -1,0 +1,4 @@
+import modular.polynomial_coefficient_dimension
+
+#axioms mvpoly.coefficient_card
+#axioms mvpoly.dimension_bound

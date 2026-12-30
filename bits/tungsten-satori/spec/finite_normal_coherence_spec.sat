@@ -1,4 +1,4 @@
-import finite_normal_coherence
+import finite.normal_coherence
 
 + nqt.coincident (d : ℕ) (F G : α → ℕ → ℝ) (v : ℕ → ℝ)
     (a : fhn.normal d F v) (b : fhn.normal d G v) : fhn.link d F G v (fdj.scale (-1) v)

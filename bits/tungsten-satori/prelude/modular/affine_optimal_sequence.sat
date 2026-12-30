@@ -1,0 +1,36 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Use one sequence of finite flags on all the fine grids.
+-- For k below d the truncated exponent is zero, which
+-- still provides a valid flag at the initial indices.
+import modular.affine_optimal_comparison
+
+-> jz.coarse (P : JetGeometry σ η) (E : SectionFamily τ η) (C : SectionChart α σ)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (n : ℕ) : SectionRanks τ :=
+  ez.coarse P E C X c L n (fz.base P E C X c L)
+
+-> jz.seq (P : JetGeometry σ η) (E : SectionFamily τ η) (S : SectionRanks τ) (p d k : ℕ) :
+    WeightedSteps τ := jz.opt P E S (jz.ratio p d k)
+
++ jz.coarse_system (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (C : SectionChart α σ) (K : ResidueCone α)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (n : ℕ) (h : ez.valid P C K X c L n) :
+    cz.system (jz.coarse P E C X c L n)
+  have d := ez.coarse_list P C K X c L n h
+  have j := fz.pairing P E b.1 b.2.1 _ _ n d
+  exact dz.provide P.B _ (ez.supply P E r b _ _ n d _ j)
+
++ jz.sequence (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (p : ℕ) (g : hz.geometry P E p)
+    (C : SectionChart α σ) (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (n : ℕ)
+    (S : SectionRanks τ) (e : S=jz.coarse P E C X c L n) (h : cz.system S) (d : ℕ) :
+    jz.valid P E (jz.seq P E S p d) ∧
+    ∀ k, jz.eval E (jz.seq P E S p d k) (ez.quotient P E)≤
+      (jz.ratio p d k:ℝ)^2*cz.read S S.span S.quot
+  have t : jz.flag P E S.N S.span
+    have a := (cz.optimal S h).1;rw [e] at a;rw [e];exact a
+  have u : cz.read S S.span S.quot=jz.total P E S.N S.span
+    rw [e];exact jz.read P E r b (ez.rows C X c c) L n (fz.base P E C X c L) (ez.span P E (ez.rows C X c c) L n E.top)
+  have w := jz.stage_bound P E r b p g
+  constructor
+  · intro k;exact (w (fact k-fact d) _ (cz.mass S-(S.N:ℝ)) _ t).1
+  intro k;rw [u];exact (w (fact k-fact d) _ (cz.mass S-(S.N:ℝ)) _ t).2

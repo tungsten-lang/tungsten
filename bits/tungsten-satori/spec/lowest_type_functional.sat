@@ -1,0 +1,5 @@
+import modular.lowest_type_functional
+
+#axioms ktype.weighted
+#axioms ktype.project.test
+#axioms ktype.project.adjoint

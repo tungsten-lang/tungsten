@@ -1,0 +1,6 @@
+import modular.filtration_subspace_indicator
+
+#axioms mz.scale
+#axioms mz.indicator
+#axioms mz.zero
+#axioms mz.top

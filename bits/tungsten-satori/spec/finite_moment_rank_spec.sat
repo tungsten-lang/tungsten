@@ -1,4 +1,4 @@
-import finite_moment_rank
+import finite.moment_rank
 
 -> tvq.tri (i j : ℕ) : ℝ := if i = 0 then 1 else fp.unit 1 j
 -> tvq.singular (i j : ℕ) : ℝ := if i = 2 then 0 else fp.unit i j

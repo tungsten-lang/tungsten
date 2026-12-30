@@ -1,0 +1,26 @@
+-- Move a common normalizing constant out of the average energy.
+import modular.isometric_quadrature_moments
+
+-> AmpRule.energy (R : AmpRule α) (m : ℕ) (W : α → ℕ → ℂ) (w : α → ℝ) : ℂ :=
+  amp.power m R.size (R.density w) (fun j => W (R.point j))
+
++ AmpRule.energy.scale (R : AmpRule α) (m : ℕ) (W : α → ℕ → ℂ)
+    (w g : α → ℝ) (a : ℝ) (eq : ∀ x, g x=a*w x) :
+    R.energy m W g=complex.mul (complex.of_real a) (R.energy m W w)
+  unfold AmpRule.energy amp.power AmpRule.density
+  rw [←csum.scale_left]; apply csum.congr; intro j hj
+  rw [eq,complex.of_real_mul]; ring
+
++ AmpRule.energy.normalize (S : ℕ → AmpRule α) (m : ℕ) (W : α → ℕ → ℂ)
+    (w g : α → ℝ) (Z : ℝ) (p : 0<Z) (eq : ∀ x, g x=(1/Z)*w x)
+    (h : (m : ℝ)*Z≤complex.re (ltest.mean (fun t => (S t).energy m W w))) :
+    (m : ℝ)≤complex.re (ltest.mean (fun t => (S t).energy m W g))
+  have e : ∀ t, (S t).energy m W g=complex.mul (complex.of_real (1/Z)) ((S t).energy m W w)
+    intro t; exact AmpRule.energy.scale (S t) m W w g (1/Z) eq
+  simp only [e]
+  rw [ltest.scale ltest.mean ltest.mean.spec.1,complex.mul_re,complex.of_real_re,complex.of_real_im]
+  have u := mul_le_mul_of_nonneg_left.real _ _ _ h (le_of_lt.real _ _ (one_div_pos.real Z p))
+  have z : (1/Z)*((m : ℝ)*Z)=(m : ℝ)
+    have y : (1/Z)*Z=1 := by rw [mul_div_cancel.real _ _ (by linarith)]
+    rw [mul_comm.real (m : ℝ) Z,←mul_assoc.real,y,one_mul.real]
+  rw [z] at u; linarith

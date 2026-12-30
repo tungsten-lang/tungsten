@@ -1,6 +1,6 @@
 -- The second branch can fail for cost 5 by itself, or by taking
 -- rows 1 and 2 together. The first branch always costs 5.
-import log_reprice
+import log.reprice
 
 -> wr.dead : qp.Rule := qp_lt (sc_arg 0) sc_one
 -> wr.lt : qp.Rule := qp_lt (sc_arg 0) (sc_arg 1)

@@ -1,0 +1,72 @@
+-- The distance counts exceptions to the prescribed angle,
+-- including the line itself when the tested vector belongs.
+import finite.frame_coordinates
+
+-> fqh.line (k : ℕ) (u v : ℕ → ℝ) : Prop :=
+  (∀ i < k, u i = v i) ∨ (∀ i < k, u i = -v i)
+
++ fqh.equal (k : ℕ) (u v : ℕ → ℝ) (a : ℝ) (p : finite_l2.dot k u u = a)
+    (q : finite_l2.dot k v v = a) (h : (finite_l2.dot k u v)^2 = a^2) : fqh.line k u v
+  have b : ∀ s : ℝ, s*s = 1 → finite_l2.dot k u v = s*a → ∀ i < k, u i = s*v i
+    intro s t g
+    let w := fun i => u i-s*v i
+    have d : ∀ x, finite_l2.dot k w x = finite_l2.dot k u x-s*finite_l2.dot k v x
+      intro x; rw [w_def,fp.subtract]
+    have z : finite_l2.dot k w w = 0
+      rw [d w,finite_l2.dot_comm k u w,finite_l2.dot_comm k v w,d u,d v,finite_l2.dot_comm k v u,p,q,g]
+      linear_combination (-a)*t
+    intro i hi; have f := fsq.norm_zero k w z i hi; rw [w_def] at f; linarith
+  have t : (finite_l2.dot k u v-a)*(finite_l2.dot k u v+a) = 0 := by linarith
+  obtain g | g := (mul_eq_zero.real _ _).mp t
+  · left; intro i hi; linarith [b 1 (by decide) (by linarith) i hi]
+  · right; intro i hi; linarith [b (-1) (by decide) (by linarith) i hi]
+
++ fqh.same (k : ℕ) (u v : ℕ → ℝ) (h : fqh.line k u v) (w : ℕ → ℝ) :
+    (finite_l2.dot k w u)^2 = (finite_l2.dot k w v)^2
+  obtain e | e := h
+  · have t : finite_l2.dot k w u = finite_l2.dot k w v
+      unfold finite_l2.dot; apply sum_below.congr; intro i hi; rw [e i hi]
+    rw [t]
+  · have t : finite_l2.dot k w u = -1*finite_l2.dot k w v
+      unfold finite_l2.dot; rw [←sum_const_mul.real]; apply sum_below.congr; intro i hi; rw [e i hi]; ring
+    rw [t]; ring
+
++ fqh.single (n : ℕ) (w : ℕ → ℝ) (p : sel.count n (fun i => w i ≠ 0) ≤ 1)
+    (z : (∑ i < n, w i) ≠ 0) :
+    ∃ i < n, w i = (∑ j < n, w j) ∧ w i ≠ 0
+  obtain ⟨T,t⟩ := sel.enumerate n (fun i => w i ≠ 0) (sel.count n (fun i => w i ≠ 0)) (by rfl)
+  have u : ∃ i < n, w i ≠ 0
+    by_contra bad; apply z; apply sum_below.eq_zero.real; intro i hi
+    by_contra e; exact bad ⟨i,hi,e⟩
+  obtain ⟨i,hi,q⟩ := u
+  obtain ⟨j,hj,a⟩ := t i hi q
+  refine ⟨i,hi,?_,q⟩
+  rw [←sum_below.single.real w n i hi]; apply sum_below.congr; intro l hl
+  by_cases r : l = i
+  · rw [if_pos r]; ring
+  have g : w l = 0
+    by_contra bad; obtain ⟨m,hm,b⟩ := t l hl bad
+    have y : m = j := by omega
+    rw [y] at b; omega
+  rw [g]; ring
+
++ fqh.member (k n : ℕ) (A : ℕ → ℕ → ℝ) (a : ℝ) (h : fqm.data k n a A)
+    (x : ℕ → ℝ) (e : finite_l2.dot k x x = a) (u : fqh.distance k n A x ≤ 1) :
+    ∃ i < n, fqh.line k x (A i) ∧ fqh.weight k A x i ≠ 0
+  have g := fqh.total k n A a h x e
+  have t : (∑ i < n, fqh.weight k A x i) ≠ 0 := by linarith [cast_nonneg.real k]
+  obtain ⟨i,hi,b,p⟩ := fqh.single n (fqh.weight k A x) u t
+  refine ⟨i,hi,?_,p⟩
+  apply fqh.equal k _ _ a e (h.2.2.2.1 i hi)
+  rw [g,fqh.weight] at b; rw [finite_l2.dot_comm]; linarith [h.2.2.1]
+
++ fqh.outside (k n : ℕ) (A : ℕ → ℕ → ℝ) (a : ℝ) (h : fqm.data k n a A)
+    (x : ℕ → ℝ) (e : finite_l2.dot k x x = a) (u : ∀ i < n, ¬fqh.line k x (A i)) :
+    k+1 ≤ fqh.distance k n A x ∧ (k+1 = fqh.distance k n A x → ∃ j : ℕ, k+2 = 2*j)
+  have t : 1 < fqh.distance k n A x
+    by_contra b
+    obtain ⟨i,hi,w,_⟩ := fqh.member k n A a h x e (by omega)
+    exact u i hi w
+  obtain ⟨v,p⟩ := fqh.count_bound k n A a h x e _ t (by rfl)
+  refine ⟨v,?_⟩
+  intro b; obtain ⟨j,f⟩ := p b; exact ⟨j,by omega⟩

@@ -1,0 +1,65 @@
+-- Transitivity for the original modular restriction with a p axis.
+-- Split the copy budget, get the first heights, then request the
+-- stronger accuracy for the second test. All rates are uniform in n.
+import dyadic.chain
+
+-> dt.budget (eps : ℝ) (n m : ℕ) : Prop := 0 < m ∧ (m:ℝ) ≤ exp (eps*(n:ℝ)*log 2)
+
++ dt.split (eps : ℝ) (p : 0 < eps) : ∃ t : ℝ, 0 < t ∧ t ≤ 1 ∧ t+t ≤ eps
+  by_cases h : eps ≤ 2
+  · exact ⟨eps/2,by linarith,by linarith,by linarith⟩
+  · exact ⟨1,by linarith,by linarith,by linarith⟩
+
++ dt.exp_le (a b : ℝ) (h : a ≤ b) (n : ℕ) :
+    exp (a*(n:ℝ)*log 2) ≤ exp (b*(n:ℝ)*log 2)
+  apply (exp_le_exp _ _).mpr
+  exact mul_le_mul_of_nonneg_right.real _ _ _ (mul_le_mul_of_nonneg_right.real _ _ _ h (cast_nonneg.real n)) (log_nonneg 2 (by linarith))
+
++ dt.cap (t : ℝ) (h : t ≤ 1) (n m : ℕ) (p : dt.budget t n m) : (m:ℝ) ≤ 2^n
+  have e := dt.exp_le t 1 h n
+  rw [one_mul.real,exp_nat_mul,exp_log 2 (by linarith)] at e
+  exact le_trans.real _ _ _ p.2 e
+
++ dt.combine (eps t : ℝ) (h : t+t ≤ eps) (n m k : ℕ) (u : dt.budget t n m) (v : dt.budget t n k) :
+    dt.budget eps n (m*k)
+  refine ⟨mul_pos.nat m k u.1 v.1,?_⟩
+  have e := dt.exp_le (t+t) eps h n
+  have eq : (t+t)*(n:ℝ)*log 2 = t*(n:ℝ)*log 2+t*(n:ℝ)*log 2 := by ring
+  rw [eq,exp_add] at e; rw [cast_mul.real]
+  exact le_trans.real _ _ _ (mul_le_mul.real _ _ _ _ u.2 v.2 (cast_nonneg.real k) (by linarith [exp_pos (t*(n:ℝ)*log 2)])) e
+
++ dt.common (g h n : ℕ) (M : dt.Layer) (s : db.bounded (g*n) M.D) (a : db.maps (g*n) M.A M.B)
+    (b : ∀ w x y l z k i j, seg.dyadic (h*n) (M.P w x y l z k i j)) :
+    dt.Height ((g+h)*n) M
+  rw [right_distrib.nat]; refine ⟨db.pad _ _ M.D s,?_,?_⟩
+  · intro x z i j
+    exact ⟨dt.pad _ _ _ (a x z i j).1 (by omega),dt.pad _ _ _ (a x z i j).2 (by omega)⟩
+  · intro w x y l z k i j; exact dt.pad _ _ _ (b w x y l z k i j) (by omega)
+
++ dt.layer (d : ℕ) (xs ys : list db.Cell) (r : db.open_order d xs ys)
+    (t : ℝ) (pt : 0 < t) (c : ℕ) (pc : 0 < c) :
+    ∃ h N : ℕ, ∀ n : ℕ, N ≤ n → ∃ m : ℕ, dt.budget t n m ∧
+      ∃ M, dt.Height (h*n) M ∧ dt.accurate d xs ys n m (c*n) M
+  obtain ⟨g,h,N,f⟩ := r t pt c pc
+  refine ⟨g+h,N,?_⟩; intro n hn
+  obtain ⟨m,pm,cap,D,A,B,P,s,a,b,ok⟩ := f n hn
+  exact ⟨m,⟨pm,cap⟩,dt.Layer.mk D A B P,dt.common g h n (dt.Layer.mk D A B P) s a b,ok⟩
+
++ db.open_trans (d : ℕ) (xs ys zs : list db.Cell) (py : 0 < length ys) (pz : 0 < length zs)
+    (f : db.open_order d xs ys) (g : db.open_order d ys zs) : db.open_order d xs zs
+  intro eps pe c pc
+  obtain ⟨t,pt,cap,small⟩ := dt.split eps pe
+  obtain ⟨h,L,first⟩ := dt.layer d xs ys f t pt (c+1) (by omega)
+  obtain ⟨j,R,second⟩ := dt.layer d ys zs g t pt (dt.precision d ys c h) (by unfold dt.precision; omega)
+  refine ⟨h+j+dt.width (dr.rate d ys),h+j+dt.width (dr.rate d ys),L+R+1,?_⟩
+  intro n hn
+  obtain ⟨m,pm,M,u,a⟩ := first n (by omega)
+  obtain ⟨k,pk,N,v,b⟩ := second n (by omega)
+  have pay := dt.combine eps t small n m k pm pk
+  obtain ⟨maps,ok⟩ := dt.compose_at d xs ys zs py pz n m k h j c (by omega) (dt.cap t cap n m pm) M N u v a b
+  set C := dt.route d ys zs n k M N with eq
+  exact ⟨m*k,pay.1,pay.2,C.D,C.A,C.B,C.P,maps.site,maps.ends,maps.port,ok⟩
+
++ db.trans_new (d : ℕ) (X Y Z : db.New) (xy : db.newBelow d X Y) (yz : db.newBelow d Y Z) :
+    db.newBelow d X Z
+  exact db.open_trans d (db.newBlocks X) (db.newBlocks Y) (db.newBlocks Z) (dr.nonempty db.unit Y.blocks) (dr.nonempty db.unit Z.blocks) xy yz

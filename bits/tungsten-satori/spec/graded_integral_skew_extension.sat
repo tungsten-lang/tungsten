@@ -1,0 +1,7 @@
+import modular.graded_integral_skew_extension
+
+#axioms cnf_int.closed_conj
+#axioms cmat.integral_rect.adj
+#axioms cmat.integral_rect.mul
+#axioms cmat.integral_rect.leading
+#axioms cmat.skew_extension.integral

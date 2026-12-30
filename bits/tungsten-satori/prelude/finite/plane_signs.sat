@@ -1,0 +1,43 @@
+-- Split common signs within the commuting image, keeping a
+-- nonzero pairing with the prescribed vector.
+import finite.plane_involution
+
+-> fpl.eigen (d : ℕ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (x : α) (w : ℕ → ℝ) (s : ℝ) : Prop :=
+  ∀ z, finite_l2.dot d w (T x z) = s*finite_l2.dot d w z
+
++ fpl.pass (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (x : α) (l : fpl.seed d F T x) (u : ℕ → ℝ) (i j : α)
+    (s : ℝ) (g : fpl.eigen d T j (T x u) s) (z : ℕ → ℝ) :
+    finite_l2.dot d (T i (T x u)) (T j z) = s*finite_l2.dot d (T i (T x u)) z
+  rw [←fpl.adj d F G T h j,l.2.2 j i u,fpl.adj d F G T h i,
+    fpl.adj d F G T h j,g (T i z),fpl.adj d F G T h i (T x u) z]
+
++ fpl.common (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (x : α) (l : fpl.seed d F T x) (n : ℕ) (A : ℕ → α)
+    (e u : ℕ → ℝ) (p : finite_l2.dot d (T x u) e ≠ 0)
+    (b : ∀ i < n, ∀ w z, finite_l2.dot d (T (A i) (T (A i) (T x w))) z = finite_l2.dot d (T x w) z)
+    (m : ℕ) (t : m ≤ n) :
+    ∃ w, finite_l2.dot d (T x w) e ≠ 0 ∧ ∀ i < m, ∃ s, s*s = 1 ∧ fpl.eigen d T (A i) (T x w) s
+  induction m with t m ih t
+  · exact ⟨u,p,by intro i hi; omega⟩
+  obtain ⟨w,q,f⟩ := ih (by omega)
+  obtain ⟨c,a,r⟩ := fci.choose d (T x w) (T (A m) (T x w)) e q
+  let y := fun i => w i-c*T (A m) w i
+  have g : ∀ z, finite_l2.dot d (T x y) z = finite_l2.dot d (T x w) z-c*finite_l2.dot d (T (A m) (T x w)) z
+    intro z; rw [y_def,fpl.adj d F G T h x,fp.subtract,←fpl.adj d F G T h x w,
+      ←fpl.adj d F G T h x (T (A m) w),l.2.1 (A m) w]
+  rw [fp.subtract] at r
+  refine ⟨y,by rw [g]; exact r,?_⟩
+  intro i hi; by_cases h0 : i = m
+  · rw [h0]; refine ⟨-c,by linarith,?_⟩
+    intro z; rw [g,g z,←fpl.adj d F G T h (A m) (T (A m) (T x w)),b m (by omega),
+      ←fpl.adj d F G T h (A m) (T x w)]
+    linear_combination -(finite_l2.dot d (T (A m) (T x w)) z)*a
+  obtain ⟨s,v,k⟩ := f i (by omega)
+  refine ⟨s,v,?_⟩
+  intro z; rw [g,g z,k z,fpl.pass d F G T h x l w (A m) (A i) s k z]; ring
+
++ fpl.start (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (o : α) (e : ∀ u v, finite_l2.dot d (T o u) v = finite_l2.dot d u v) (x : α) (l : fpl.seed d F T x) :
+    finite_l2.dot d (T x (F x)) (F o) ≠ 0
+  rw [fpl.adj d F G T h,fpl.cf d F G T h x o,finite_l2.dot_comm,e]; exact l.1

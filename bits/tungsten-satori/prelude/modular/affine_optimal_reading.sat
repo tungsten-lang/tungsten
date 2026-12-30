@@ -1,0 +1,31 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Evaluate against the actual repeated pullback of the
+-- coarse span flag. Naturality identifies its entries and
+-- the scaled mean identifies the signed constant term.
+import modular.section_repeated_moment
+import modular.affine_limit_contacts
+
+-> jz.opt (P : JetGeometry σ η) (E : SectionFamily τ η) (S : SectionRanks τ) (q : ℕ) :
+    WeightedSteps τ := jz.stage P E S.N (cz.mass S-(S.N:ℝ)) S.span q
+
++ jz.reading (P : JetGeometry σ η) (E : SectionFamily τ η)
+    (S T : SectionRanks τ) (h : cz.system S) (q : ℕ) (l : 0<q)
+    (u : cz.cover S T q (hz.pull P E q)) (b : T.top=E.top) (f : τ → ℝ) :
+    jz.eval E (jz.opt P E S q) f=cz.read T T.span f
+  have z : ∀ j<S.N*q, f (jz.refine P E q S.span j)=f (T.span j)
+    intro j t
+    have a := (div_lt_iff_lt_mul.nat j S.N q l).mpr t
+    have d := cz.natural S T h q _ u _ a (j%q) (mod_lt.nat j q l)
+    have e : j/q*q+j%q=j := by rw [mul_comm.nat,div_add_mod.nat]
+    rw [e] at d;unfold jz.refine;rw [d]
+  simp [jz.eval,jz.opt,jz.stage,cz.read]
+  rw [u.2.1,u.2.2.1,b,sum_below.congr _ _ (S.N*q) z,cast_mul.real];ring
+
++ jz.bridge (P : JetGeometry σ η) (E : SectionFamily τ η)
+    (S T : SectionRanks τ) (h : cz.system S) (q : ℕ) (l : 0<q)
+    (u : cz.cover S T q (hz.pull P E q))
+    (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (n : ℕ) (a : τ → ℕ → ℝ) (e : T=ez.build P E H L n a) :
+    jz.inner E (jz.opt P E S q)=cz.pair T T.span
+  have m : jz.inner E (jz.opt P E S q)=cz.pulled S T q (hz.pull P E q) S.span
+    rw [e];exact jz.pair P E S H L n a q l S.span
+  rw [m,cz.transport S T h q _ u]

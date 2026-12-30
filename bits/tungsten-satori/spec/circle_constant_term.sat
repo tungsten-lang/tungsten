@@ -1,0 +1,11 @@
+import modular.circle_constant_term
+
+#axioms ktype.poly.const
+#axioms ktype.poly.mono
+#axioms ktype.poly.pow
+#axioms ktype.poly.add
+#axioms ktype.poly.mul
+#axioms ktype.poly.sum
+#axioms ktype.poly.prod
+#axioms ktype.poly.det
+#axioms ktype.poly.circle

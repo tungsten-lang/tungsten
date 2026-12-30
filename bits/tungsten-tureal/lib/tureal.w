@@ -1,4 +1,5 @@
 use grid
+use hex_grid
 use scatter
 use plan_view
 use chunks
@@ -6,6 +7,7 @@ use stream
 use frame_stats
 use frame_trace
 use scene
+use metal_map
 use hud
 use inspector
 use library

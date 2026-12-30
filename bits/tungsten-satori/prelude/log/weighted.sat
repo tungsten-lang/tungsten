@@ -1,0 +1,110 @@
+-- A tariff w i j charges row j in compiled branch i. Price []
+-- denotes no admissible proof. A price of [0] is attainable.
+import log.weight_replay
+
+-> mpw.cost (w : ℕ → ℕ → ℕ) (v : list (list ℕ)) : ℕ := mpw.sum w v 0
+
+-> mpw.optimal (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin)
+    (w : ℕ → ℕ → ℕ) (v : list (list ℕ)) : Prop :=
+  mpr.admissible d f t cs v ∧ ∀ u, mpr.admissible d f t cs u → mpw.cost w v ≤ mpw.cost w u
+
+-> mpw.accept (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin)
+    (w : ℕ → ℕ → ℕ) (ws : list mnc.Cert) : Prop :=
+  mcf.valid f cs ∧ mpw.replay w (mlp.box d) t cs (mlp.clauses f False) 0 ws
+
+-> mpw.build (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin)
+    (w : ℕ → ℕ → ℕ) : list mnc.Cert :=
+  mpw.batch w (mlp.box d) t cs (mlp.clauses f False) 0
+
+-> mpw.solve (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin)
+    (w : ℕ → ℕ → ℕ) : list (list mnc.Cert) :=
+  if mpw.accept d f t cs w (mpw.build d f t cs w) then [mpw.build d f t cs w] else []
+
+-> mpw.price (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin)
+    (w : ℕ → ℕ → ℕ) : list ℕ :=
+  map (fun ws => mpw.cost w (map mnc.Cert.ids ws)) (mpw.solve d f t cs w)
+
++ mpw.optimum (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin)
+    (w : ℕ → ℕ → ℕ) (ws : list mnc.Cert) (k : mpw.accept d f t cs w ws) :
+    mpw.optimal d f t cs w (map mnc.Cert.ids ws)
+  refine ⟨⟨k.1,mpw.support _ _ _ _ _ _ _ k.2⟩,?_⟩
+  intro v h; exact mpw.least _ _ _ _ _ _ _ k.2 v h.2
+
++ mpw.rebuild_iff (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin)
+    (w : ℕ → ℕ → ℕ) (v : list (list ℕ)) :
+    mpw.accept d f t cs w (mlp.rebuild d f t v) ∧ map mnc.Cert.ids (mlp.rebuild d f t v) = v ↔
+      mpw.optimal d f t cs w v
+  constructor
+  · intro k; have h := mpw.optimum d f t cs w _ k.1; rw [k.2] at h; exact h
+  · intro k
+    have a := mpw.reconstruct w (mlp.box d) t cs (mlp.clauses f False) 0 v k.1.2
+      (by intro u m; exact k.2 u ⟨k.1.1,m⟩)
+    exact ⟨⟨k.1.1,a.1⟩,a.2⟩
+
++ mpw.build_iff (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (w : ℕ → ℕ → ℕ) :
+    mpw.accept d f t cs w (mpw.build d f t cs w) ↔ ∃ v, mpr.admissible d f t cs v
+  constructor
+  · intro h; exact ⟨map mnc.Cert.ids (mpw.build d f t cs w),(mpw.optimum d f t cs w _ h).1⟩
+  · intro h; obtain ⟨v,k⟩ := h; exact ⟨k.1,mpw.complete w _ _ _ _ _ v k.2⟩
+
++ mpw.solve_ok (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin)
+    (w : ℕ → ℕ → ℕ) (ws : list mnc.Cert) (k : mpw.solve d f t cs w = [ws]) :
+    mpw.accept d f t cs w ws
+  by_cases h : mpw.accept d f t cs w (mpw.build d f t cs w)
+  · rw [mpw.solve,if_pos h] at k; rw [←(mco.parts _ _ _ _ k).1]; exact h
+  · rw [mpw.solve,if_neg h] at k
+    have a : length ([] : list (list mnc.Cert)) = 1 := by rw [k]; rfl
+    simp only [length] at a
+
++ mpw.miss (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (w : ℕ → ℕ → ℕ) :
+    mpw.price d f t cs w = [] ↔ ¬∃ v, mpr.admissible d f t cs v
+  rw [←mpw.build_iff d f t cs w]
+  by_cases h : mpw.accept d f t cs w (mpw.build d f t cs w)
+  · rw [mpw.price,mpw.solve,if_pos h]; constructor
+    · intro e; have a : length ([] : list ℕ) = 1 := by rw [←e]; rfl
+      simp only [length] at a
+    · intro e; exact False.elim (e h)
+  · rw [mpw.price,mpw.solve,if_neg h]; simp only [map]; tauto
+
++ mpw.price_iff (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (w : ℕ → ℕ → ℕ) (n : ℕ) :
+    mpw.price d f t cs w = [n] ↔ ∃ v, mpw.optimal d f t cs w v ∧ mpw.cost w v = n
+  by_cases h : mpw.accept d f t cs w (mpw.build d f t cs w)
+  · have a := mpw.optimum d f t cs w _ h
+    rw [mpw.price,mpw.solve,if_pos h]; simp only [map]
+    constructor
+    · intro e; exact ⟨map mnc.Cert.ids (mpw.build d f t cs w),a,(mco.parts _ _ _ _ e).1⟩
+    · intro e; obtain ⟨v,m,k⟩ := e
+      have b := a.2 v m.1; have u := m.2 _ a.1
+      have z : mpw.cost w (map mnc.Cert.ids (mpw.build d f t cs w)) = n := by omega
+      rw [z]
+  · rw [mpw.price,mpw.solve,if_neg h]
+    constructor
+    · intro e; change [] = [n] at e
+      have a : length ([] : list ℕ) = 1 := by rw [e]; rfl
+      simp only [length] at a
+    · intro e; obtain ⟨v,m,k⟩ := e
+      exact False.elim (h ((mpw.build_iff d f t cs w).mpr ⟨v,m.1⟩))
+
++ mpw.unit_accept (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (ws : list mnc.Cert) :
+    mpw.accept d f t cs (fun i j => 1) ws ↔ mpr.accept d f t cs ws
+  rw [mpw.accept,mpr.accept,mpw.unit_replay]
+
++ mpw.unit_price (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) :
+    mpw.price d f t cs (fun i j => 1) = mpr.price d f t cs
+  by_cases h : ∃ v, mpr.admissible d f t cs v
+  · have a := (mpw.build_iff d f t cs (fun i j => 1)).mpr h
+    have b := (mpr.build_iff d f t cs).mpr h
+    have k := mpr.agree d f t cs _ _ ((mpw.unit_accept d f t cs _).mp a) b
+    rw [mpw.price,mpw.solve,if_pos a,mpr.price,mpr.solve,if_pos b]
+    simp only [map,mpw.cost,mpw.unit_sum,mpr.cost_eq,k]
+  · rw [(mpw.miss d f t cs (fun i j => 1)).mpr h,mpr.price,(mpr.miss d f t cs).mpr h]; rfl
+
++ mpw.sound (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin)
+    (w : ℕ → ℕ → ℕ) (ws : list mnc.Cert) (h : mpw.accept d f t cs w ws) : ¬mlp.rule d f t
+  rw [←mlp.run_iff d f h.1.1 t,mlp.attached]
+  exact mpr.reject _ _ _ _ _ _ (mpw.optimum d f t cs w ws h).1.2
+
++ mpw.rates (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin)
+    (w : ℕ → ℕ → ℕ) (ws : list mnc.Cert) (h : mpw.accept d f t cs w ws)
+    (s : ℝ) (hs : 0 < s) : ¬pg.large (qp.attained d s f) t
+  rw [←mlp.rates d f t s hs]; exact mpw.sound d f t cs w ws h

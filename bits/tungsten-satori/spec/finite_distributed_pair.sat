@@ -1,0 +1,3 @@
+import modular.finite_distributed_pair
+
+#axioms amp.list_value.distribute

@@ -1,0 +1,8 @@
+import modular.invariant_window_taper
+
+#axioms packing.taper.spec
+#axioms packing.taper.range
+#axioms packing.taper.core
+#axioms packing.taper.support
+#axioms packing.taper.invariant
+#axioms packing.taper.continuous

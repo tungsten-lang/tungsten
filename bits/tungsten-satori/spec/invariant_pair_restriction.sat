@@ -1,0 +1,5 @@
+import modular.invariant_pair_restriction
+
+#axioms amp.bare.restrict
+#axioms amp.bare.restrict_change
+#axioms amp.restrict_node.abs

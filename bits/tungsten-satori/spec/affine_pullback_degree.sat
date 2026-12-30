@@ -1,0 +1,4 @@
+import modular.affine_pullback_degree
+
+#axioms jz.degree
+#axioms jz.top

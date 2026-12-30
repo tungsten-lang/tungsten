@@ -1,0 +1,5 @@
+import modular.period_independent_copy
+
+#axioms gr.square
+#axioms ms.copy_test
+#axioms ms.kept.mid

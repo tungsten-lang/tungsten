@@ -1,0 +1,19 @@
+-- Keep the two cutoff factors in the mass of a discarded pair.
+import modular.outer_block_size
+import modular.sample_cut_partition
+
+-> amp.node_mass (m i j : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (u : β) (q : ℂ) (a : α) : ℝ :=
+  complex.abs (complex.mul q (complex.mul (amp.indicator (C i) u) (amp.indicator (C j) (pull a u))))*
+    sqrt (l2.energy m (W u))*sqrt (l2.energy m (W (pull a u)))
+
++ amp.node.mass (m i j : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (u : β) (q : ℂ) (a : α) :
+    l2.block_size m i j (fun x y => amp.node m x y pull W C u q a)=amp.node_mass m i j pull W C u q a
+  unfold amp.node_mass; apply l2.block_size.outer
+  intro x hx y hy
+  have xx := galg.flat_coord m i x hx
+  have yy := galg.flat_coord m j y hy
+  unfold amp.node amp.cut_product cmat.row_block cmat.kernel_row
+  rw [if_pos (by rfl),xx.1,xx.2,yy.1,yy.2]
+  ring

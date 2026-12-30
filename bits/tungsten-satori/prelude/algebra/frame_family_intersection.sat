@@ -1,0 +1,53 @@
+-- Any family of regular subspaces in a finite-dimensional ambient space has finitely many determining members.
+import algebra.frame_intersection
+
++ MetricFrame.family_intersection (n : ℕ) (G : Mat n n) (pd : cmat.is_pd n G) (on : α → Prop) (good : α → Vec n → Prop)
+    (per : ∀ x, on x → ∃ H : MetricFrame, H.ambient=n ∧ H.regular ∧ ∀ v : Vec n, H.contains v ↔ good x v) :
+    ∃ (I : FunctionSamples α) (F : MetricFrame), F.ambient=n ∧ F.metric=G ∧ F.regular ∧ I.size+F.dim=n ∧
+      (∀ i<I.size, on (I.point i)) ∧ (∀ v : Vec n, F.contains v ↔ ∀ x, on x → good x v) ∧
+      (∀ v : Vec n, (∀ x, on x → good x v) ↔ ∀ i<I.size, good (I.point i) v) ∧
+      (∀ v : Vec n, ∀ x, on x → good x (F.project v)) ∧
+      (I.size<n → (∃ k<n, F.basis k 0≠complex.zero) ∧ ∀ x, on x → good x (fun k => F.basis k 0))
+  set H := fun x => choice (fun H : MetricFrame => H.ambient=n ∧ H.regular ∧ ∀ v : Vec n, H.contains v ↔ good x v) with hH
+  have spec : ∀ x, on x → (H x).ambient=n ∧ (H x).regular ∧ ∀ v : Vec n, (H x).contains v ↔ good x v
+    intro x dx; rw [hH]; exact choice.spec _ (per x dx)
+  set domain := fun p : α × ℕ => on (fst p) ∧ snd p<n with hd
+  set e := fun k (p : α × ℕ) => (H (fst p)).residual_rows k (snd p) with he
+  set zero := fun v (p : α × ℕ) => period.synthesis n e v p=complex.zero with hz
+  obtain ⟨J,sol⟩ := FunctionSamples.common_kernel n e domain G pd zero (by intro p dp v; rw [hz])
+  set F := J.nullspace n e G with hF
+  set I := FunctionSamples.mk J.size (fun i => fst (J.point i)) with hI
+  have size : I.size=J.size := by rw [hI]; rfl
+  have site : ∀ i, I.point i=fst (J.point i) := by intro i; rw [hI]; rfl
+  have entry : ∀ p : α × ℕ, domain p → ∀ v : Vec n, zero v p ↔ (H (fst p)).project v (snd p)=v (snd p)
+    intro p dp v; rw [hd] at dp; have am := (spec (fst p) dp.1).1
+    have read := MetricFrame.residual_read (H (fst p)) (snd p) (by rw [am]; exact dp.2) v
+    have eq : period.synthesis n e v p=period.synthesis n (H (fst p)).residual_rows v (snd p) := by unfold period.synthesis; rw [he]
+    rw [hz,eq,←am,read]; constructor
+    · intro z; exact (cfs.eq_of_sub_eq_zero _ _ z).symm
+    · intro fix; rw [fix,complex.sub_self]
+  have all : ∀ v : Vec n, (∀ p, domain p → zero v p) ↔ ∀ x, on x → good x v
+    intro v; constructor
+    · intro van x dx; obtain ⟨am,reg,mem⟩ := spec x dx; apply (mem v).mp; apply (MetricFrame.mem_iff_project_eq (H x) reg v).mpr
+      intro k kk; rw [am] at kk
+      have dom : domain ((x,k) : α × ℕ) := by rw [hd]; exact ⟨dx,kk⟩
+      exact (entry ((x,k) : α × ℕ) dom v).mp (van _ dom)
+    · intro valid p dp; have dom := dp; rw [hd] at dom; obtain ⟨am,reg,mem⟩ := spec (fst p) dom.1
+      rw [entry p dp v]; exact (MetricFrame.mem_iff_project_eq (H (fst p)) reg v).mp ((mem v).mpr (valid _ dom.1)) (snd p) (by rw [am]; exact dom.2)
+  have selected : ∀ i<I.size, on (I.point i) := by intro i ii; rw [size] at ii; have dp := sol.basis.domain i ii; rw [hd] at dp; rw [site]; exact dp.1
+  have mem : ∀ v : Vec n, F.contains v ↔ ∀ x, on x → good x v := by intro v; rw [hF,sol.contains v,all v]
+  have test : ∀ v : Vec n, (∀ x, on x → good x v) ↔ ∀ i<I.size, good (I.point i) v
+    intro v; constructor
+    · intro yes i ii; exact yes _ (selected i ii)
+    · intro yes; rw [←all v,sol.test v]; intro i ii; have dp := sol.basis.domain i ii
+      rw [entry (J.point i) dp v]; rw [hd] at dp; obtain ⟨am,reg,mc⟩ := spec (fst (J.point i)) dp.1
+      have yesi := yes i (by rw [size]; exact ii); rw [site] at yesi
+      exact (MetricFrame.mem_iff_project_eq _ reg v).mp ((mc v).mpr yesi) (snd (J.point i)) (by rw [am]; exact dp.2)
+  have am := sol.ambient; have met := sol.metric; have reg := sol.regular; have dim := sol.dimension
+  simp only [←hF] at am met reg dim
+  use I,F; refine ⟨am,met,reg,by rw [size]; omega,selected,mem,test,?_,?_⟩
+  · intro v; exact (mem (F.project v)).mp (MetricFrame.project_mem F v)
+  · intro small; rw [size] at small; have pos : 0<F.dim := by omega; have live := MetricFrame.basis_nonzero F reg 0 pos; rw [am] at live
+    exact ⟨live,(mem _).mp (MetricFrame.basis_mem F 0 pos)⟩
+
+#axioms MetricFrame.family_intersection

@@ -56,9 +56,7 @@
     if params[i] == name
       return true
     i += 1
-  if ctx[:mod][:top_level_vars] != nil && ctx[:mod][:top_level_vars][name] == true
-    return true
-  false
+  lowering_global_visible?(ctx[:mod], wfn, name)
 
 # Guard one typed-array argument whose element width the call site could not
 # prove. A callee declared `(i64[])` compiles its body against an 8-byte

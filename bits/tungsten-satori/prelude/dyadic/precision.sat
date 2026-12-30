@@ -1,0 +1,96 @@
+-- Scalar estimates for the two rank comparisons. The lower map needs
+-- an approximate reciprocal. The upper one may use the high error to
+-- reduce an arbitrary coefficient before rounding it.
+import dyadic.presentation
+
+-> dr.hit (b : ℕ) (x : ℝ) : Prop := |x| ≤ 2^b ∧ 1 ≤ |x| * 2^b
+
++ dr.hit_mono (a b : ℕ) (x : ℝ) (h : dr.hit a x) (le : a ≤ b) : dr.hit b x
+  have m := pow_le_pow_right.real 2 a b (by linarith) le
+  exact ⟨le_trans.real _ _ _ h.1 m,le_trans.real _ _ _ h.2 (mul_le_mul_of_nonneg_left.real _ _ _ m (abs_nonneg.real x))⟩
+
++ dr.hit_mul (a b : ℕ) (x y : ℝ) (hx : dr.hit a x) (hy : dr.hit b y) :
+    dr.hit (a+b) (x*y)
+  unfold dr.hit; rw [abs_mul.real,pow_add.real]
+  constructor
+  · exact mul_le_mul.real _ _ _ _ hx.1 hy.1 (abs_nonneg.real y) (pow_nonneg.real 2 a (by linarith))
+  · have p := mul_le_mul.real _ _ _ _ hx.2 hy.2 (by linarith) (by linarith [hx.2])
+    have eq : |x|*|y|*(2^a*2^b) = (|x|*2^a)*(|y|*2^b) := by ring
+    rw [eq]; linarith
+
++ dr.big (x : ℝ) : ∃ b : ℕ, x ≤ 2^b
+  obtain ⟨n,h⟩ := exists_nat_gt.real x
+  have e := (cast_lt.real _ _).mpr (lt_two_pow.nat n)
+  have t : ((2 : ℕ) : ℝ) = 2 := by decide
+  rw [cast_pow.real,t] at e; use n; linarith
+
++ dr.hit_exists (x : ℝ) (ne : x ≠ 0) : ∃ b, dr.hit b x
+  obtain ⟨a,h⟩ := dr.big (|x| + 1/|x|)
+  have p := abs_pos.real x ne
+  have q := one_div_pos.real _ p
+  use a; constructor
+  · linarith
+  · rw [mul_comm.real]; exact (div_le_iff.real 1 _ _ p).mp (by linarith)
+
++ dr.cast_nonzero (z : ℤ) (h : z ≠ 0) : (z : ℝ) ≠ 0
+  intro eq; by_cases p : 0 < z
+  · have e := int_cast_nonneg.real (z-1) (by omega)
+    rw [int_cast_sub.real,int_cast_one.real] at e; linarith
+  · have e := int_cast_nonneg.real (0-z-1) (by omega)
+    rw [int_cast_sub.real,int_cast_sub.real,int_cast_zero.real,int_cast_one.real] at e; linarith
+
++ dr.floor (x : ℝ) : ∃ z : ℤ, (z : ℝ) ≤ x ∧ x ≤ (z : ℝ)+1
+  obtain ⟨m,hm⟩ := exists_nat_gt.real (-x)
+  obtain ⟨k,l,u⟩ := seg.ceiling (x+(m : ℝ)) (by linarith)
+  use (k : ℤ)-(m : ℤ)-1
+  rw [int_cast_sub.real,int_cast_sub.real,int_cast_one.real]
+  change (k : ℝ)-(m : ℝ)-1 ≤ x ∧ x ≤ (k : ℝ)-(m : ℝ)-1+1
+  constructor <;> linarith
+
++ dr.round (h : ℕ) (x : ℝ) : ∃ y : ℝ, (∃ z : ℤ, 2^h*y = (z : ℝ)) ∧ y ≤ x ∧ x-y ≤ 1/2^h
+  obtain ⟨z,l,u⟩ := dr.floor (x*2^h)
+  have p := pow_pos.real 2 h (by linarith)
+  refine ⟨(z : ℝ)/2^h,⟨z,?_⟩,?_,?_⟩
+  · rw [←mul_div_assoc.real,mul_div_cancel_left.real _ _ (by linarith)]
+  · exact (div_le_iff.real _ _ _ p).mpr l
+  · rw [le_div_iff.real _ _ _ p]; have e := mul_div_cancel.real (z : ℝ) (2^h) (by linarith)
+    nlinarith
+
++ dr.modular (h : ℕ) (x : ℝ) : ∃ y, seg.dyadic h y ∧ seg.error h x y
+  have p := pow_pos.real 2 h (by linarith)
+  obtain ⟨k,l,u⟩ := dr.floor (x/2^h)
+  rw [le_div_iff.real _ _ _ p] at l; rw [div_le_iff.real _ _ _ p] at u
+  obtain ⟨y,z,a,b⟩ := dr.round h (x-2^h*(k : ℝ))
+  have q := one_le_pow.real 2 h (by linarith)
+  have r := (div_le_one.real 1 _ p).mpr q
+  refine ⟨y,⟨?_,z⟩,k,?_⟩
+  · rw [abs_le.real]; constructor <;> linarith
+  · rw [abs_le.real]; constructor <;> linarith [one_div_pos.real _ p]
+
++ dr.reciprocal (b c : ℕ) (x : ℝ) (hc : 0 < c) (hx : dr.hit b x) :
+    ∃ y, seg.dyadic (c+b) y ∧ |1-x*y| ≤ 1/2^c
+  have pos : 0 < |x|
+    by_contra no
+    have m := mul_le_mul_of_nonneg_right.real (|x|) 0 (2^b) (by linarith) (pow_nonneg.real 2 b (by linarith))
+    linarith [hx.2]
+  have ne : x ≠ 0 := by intro e; rw [e] at pos; simp at pos
+  have inv : |1/x| ≤ 2^b
+    have o : |(1 : ℝ)| = 1 := by decide
+    rw [abs_div.real,o,div_le_iff.real _ _ _ pos,mul_comm.real]; exact hx.2
+  obtain ⟨y,z,l,u⟩ := dr.round (c+b) (1/x)
+  have q := one_le_pow.real 2 b (by linarith)
+  have r := pow_le_pow_right.real 2 1 c (by linarith) (by omega)
+  have big : 2^b + 1 ≤ (2 : ℝ)^(c+b)
+    rw [pow_add.real]; rw [pow_one.real] at r; nlinarith
+  have p := pow_pos.real 2 (c+b) (by linarith)
+  have tiny := (div_le_one.real 1 _ p).mpr (by linarith)
+  refine ⟨y,⟨?_,z⟩,?_⟩
+  · rw [abs_le.real] at inv ⊢; constructor <;> linarith
+  · have eq : 1-x*y = x*(1/x-y) := by rw [mul_sub.real,←mul_div_assoc.real,mul_div_cancel_left.real x 1 ne]
+    have err : |1/x-y| ≤ 1/2^(c+b) := by rw [abs_le.real]; constructor <;> linarith [one_div_pos.real _ p]
+    rw [eq,abs_mul.real]
+    have bound := mul_le_mul.real _ _ _ _ hx.1 err (abs_nonneg.real _) (by linarith)
+    rw [←mul_div_assoc.real,mul_one.real,pow_add.real,mul_comm.real ((2 : ℝ)^c)] at bound
+    have red : (2 : ℝ)^b / (2^b * 2^c) = 1/2^c
+      rw [←mul_div_mul_left.real 1 (2^c) (2^b) (by linarith),mul_one.real]
+    rw [red] at bound; exact bound

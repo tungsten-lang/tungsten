@@ -1,4 +1,4 @@
-import finite_normal_stack
+import finite.normal_stack
 
 + nqt.single : ∃ v, fhn.normal 3 (fbi.map 2 fp.unit) v
   have a : ∀ x, fbi.orth 2 0 fp.unit x → fbi.orth 2 3 fp.unit x → ∀ i < 2, x i = 0

@@ -42,6 +42,7 @@ ys = [5, 6, 7].select ->(x) x > 5
 << LT["b"].call(14)
 << xs.to_s
 << ys.to_s
+<< "one_two".dasherize()
 EOF
 
 check_build() {
@@ -49,7 +50,7 @@ check_build() {
   "$TUNGSTEN" -o "$TMP/$out" "$TMP/main.w" >"$TMP/$out.log" 2>&1 || { cat "$TMP/$out.log" >&2; exit 1; }
   local got
   got="$("$TMP/$out" | tr '\n' ' ')"
-  if [[ "$got" != "42 42 [2, 4, 6] [6, 7] "* ]]; then
+  if [[ "$got" != "42 42 [2, 4, 6] [6, 7] one-two "* ]]; then
     echo "FAIL: $out printed '$got'" >&2
     exit 1
   fi
@@ -67,7 +68,12 @@ if dups:
 EOF
 }
 
+# A cached String#dasherize must not capture a program global called
+# replace and carry a dangling @global.replace into the warm program.
+cp "$TMP/main.w" "$TMP/plain.w"
+echo 'replace = "application value"' >>"$TMP/main.w"
 check_build cold
+cp "$TMP/plain.w" "$TMP/main.w"
 echo '<< "edit 1"' >>"$TMP/main.w"
 check_build warm1
 echo '<< "edit 2"' >>"$TMP/main.w"

@@ -1,0 +1,32 @@
+-- A uniform allowance for the unscaled subspaces. Compare
+-- thirty-second powers to retain whole exponents throughout.
+import algebra.energy_pair_weights
+
+-> cuwa.head_allowance (S : ℝ) (b f m : ℕ) : ℝ :=
+  S^(f*(b+1)*m)
+
++ cuwa.head_allowance.exponents (b f m : ℕ) (pos : 1≤b) :
+    f*(b+1)*m+b*((m+2)*f)≤b*f*((m+1)*8)
+  have le := mul_le_mul_right.nat (f*m) (b+1) (2*b) (by omega)
+  have first : f*(b+1)*m=(b+1)*(f*m) := by ring
+  have diff : b*f*((m+1)*8)=2*b*(f*m)+b*((m+2)*f)+b*f*(5*m+6) := by ring
+  rw [first,diff]; omega
+
++ cuwa.head_allowance.swap (x : ℝ) (n : ℕ) : (x^n)^32=(x^32)^n
+  rw [←pow_mul.real,mul_comm.nat n 32,pow_mul.real]
+
++ cuwa.head_allowance.cost (S B q : ℝ) (b f m : ℕ)
+    (pos : 1≤b) (big : 1≤B) (ns : 0≤S) (nq : 0≤q) (size : S^32≤B) (level : q^32≤B^b) :
+    cuwa.head_allowance S b f m*q^((m+2)*f)≤(l2.tail_scale B b f)^(m+1)
+  obtain ⟨p,eq⟩ := l2.tail_scale.fourth B b f (by linarith)
+  have a := pow_le_pow_left.real _ _ (f*(b+1)*m) (pow_nonneg.real S 32 ns) size
+  have c := pow_le_pow_left.real _ _ ((m+2)*f) (pow_nonneg.real q 32 nq) level
+  have h := mul_le_mul.real _ _ _ _ a c (pow_nonneg.real _ _ (pow_nonneg.real q 32 nq)) (pow_nonneg.real B _ (by linarith))
+  rw [←pow_mul.real B b ((m+2)*f),←pow_add.real] at h
+  have cap : ((l2.tail_scale B b f)^(m+1))^32=B^(b*f*((m+1)*8))
+    have e : (m+1)*32=4*((m+1)*8) := by ring
+    rw [←pow_mul.real,e,pow_mul.real _ 4,eq,←pow_mul.real]
+  apply pow_le_pow_cancel.real _ _ 32 (by omega) (pow_nonneg.real (l2.tail_scale B b f) (m+1) (by linarith))
+  unfold cuwa.head_allowance
+  rw [cap,mul_pow.real,cuwa.head_allowance.swap,cuwa.head_allowance.swap]
+  exact le_trans.real _ _ _ h (pow_le_pow_right.real B _ _ big (cuwa.head_allowance.exponents b f m pos))

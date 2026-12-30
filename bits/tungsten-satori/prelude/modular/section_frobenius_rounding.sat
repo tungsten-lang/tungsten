@@ -1,0 +1,32 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- In the q-fold system the lower q-1 subdivisions of a
+-- weight round up to exactly the same old lattice point.
+import modular.section_free_jet_rank
+import modular.parabolic_common_level
+
+-> cz.jet (B : ℕ → ℝ → ℝ) (L : ℕ → ℕ) (c t : ℝ) (i j : ℕ) : ℝ :=
+  B i (az.cut c (((L i:ℝ)-(j:ℝ))/t))
+
+-> cz.multiply (L : ℕ → ℕ) (q i : ℕ) : ℕ := L i*q
+
++ cz.round (R j q k : ℕ) (l : k<q) (c : ℝ) (p : 0<c) :
+    az.cut c ((((R*q:ℕ):ℝ)-((j*q+k:ℕ):ℝ))/((q:ℝ)*c))=((R:ℝ)-(j:ℝ))/c
+  have a : 0<(q:ℝ) := (cast_pos.real q).mpr (by omega)
+  have z := (cast_lt.real k q).mpr l
+  set x := (((R*q:ℕ):ℝ)-((j*q+k:ℕ):ℝ))/((q:ℝ)*c) with eq
+  have m : (q:ℝ)*(c*x)=(q:ℝ)*((R:ℝ)-(j:ℝ))-(k:ℝ)
+    have e := bz.rescale ((q:ℝ)*c) (((R*q:ℕ):ℝ)-((j*q+k:ℕ):ℝ)) (mul_pos.real _ _ a p)
+    rw [eq]
+    rw [cast_mul.real,cast_add.real,cast_mul.real] at e
+    rw [cast_mul.real,cast_add.real,cast_mul.real];linarith
+  have u : c*x≤(R:ℝ)-(j:ℝ) := by nlinarith [cast_nonneg.real k]
+  have v : (R:ℝ)-(j:ℝ)<c*x+1 := by nlinarith
+  have b := az.bounds (c*x)
+  have w := az.discrete _ _ (bz.diff R j) b.1 (by linarith [b.2.2])
+  have d : az.ceil (c*x)=(R:ℝ)-(j:ℝ) := by linarith [az.ceiling _ _ (bz.diff R j) u]
+  unfold az.cut;rw [d]
+
++ cz.clone (B : ℕ → ℝ → ℝ) (L : ℕ → ℕ) (c : ℝ) (p : 0<c)
+    (i j q k : ℕ) (l : k<q) :
+    cz.jet B (cz.multiply L q) c ((q:ℝ)*c) i (j*q+k)=cz.jet B L c c i j
+  unfold cz.jet cz.multiply;rw [cz.round _ _ _ _ l c p,bz.fixed c p]

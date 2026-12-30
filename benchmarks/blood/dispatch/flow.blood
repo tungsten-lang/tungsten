@@ -1,0 +1,85 @@
+namespace duel
+
+@inline(always)
+@overflow(wrap)
+priv fn advance_inline(x: u64) -> u64 {
+    (x * 1664525 + 1013904223) & 2147483647
+}
+
+@inline(never)
+@overflow(wrap)
+priv fn advance_call(x: u64) -> u64 {
+    (x * 1664525 + 1013904223) & 2147483647
+}
+
+priv fn callback_loop(n: u64, seed: u64, step: u64 -> u64) -> u64 {
+    let x = seed
+    for _ in 0..n { x = step(x) }
+    x
+}
+
+@overflow(wrap)
+priv fn measure(kind: str, n: u64, seed: u64) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let x = seed
+    let deltas: [u64; 8] = [17, 233, 47, 313, 7, 199, 139, 83]
+    let start = std.perf.now_ns()
+    if kind == "inline" {
+        for _ in 0..n { x = advance_inline(x) }
+    } else if kind == "call" {
+        for _ in 0..n { x = advance_call(x) }
+    } else if kind == "callback" {
+        x = callback_loop(n, seed) { v => advance_inline(v) }
+    } else if kind == "capture" {
+        let bias = seed & 1023
+        x = callback_loop(n, seed) { v => advance_inline(v) ^ bias }
+    } else if kind == "closed" {
+        for i in 0..n {
+            x = advance_call(x)
+            if (i & 1) != 0 { x = x ^ 37 }
+        }
+    } else if kind == "table" {
+        for _ in 0..n {
+            x = (x * 1664525 + deltas[(x >> 15) & 7]) & 2147483647
+        }
+    } else if kind == "select" {
+        for _ in 0..n {
+            let delta: u64 = if (x & 65536) == 0 { 4129 } else { 131071 }
+            x = (x * 1664525 + delta) & 2147483647
+        }
+    } else if kind == "dense" {
+        for _ in 0..n {
+            let delta: u64 = match (x >> 15) & 7 {
+                0 => 17
+                1 => 233
+                2 => 47
+                3 => 313
+                4 => 7
+                5 => 199
+                6 => 139
+                _ => 83
+            }
+            x = (x * 1664525 + delta) & 2147483647
+        }
+    } else {
+        for _ in 0..n {
+            let delta: u64 = match (x >> 15) & 63 {
+                0 => 17
+                7 => 233
+                12 => 47
+                23 => 313
+                37 => 7
+                45 => 199
+                61 => 139
+                _ => 83
+            }
+            x = (x * 1664525 + delta) & 2147483647
+        }
+    }
+    let elapsed = std.perf.now_ns() - start
+    std.sys.Stdio.write_out("$elapsed $x\n")?
+}
+
+pub fn main() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let args = std.os.args()
+    measure(args[0], args[1].parse_u64()?, args[2].parse_u64()?)?
+}

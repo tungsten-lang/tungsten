@@ -1,0 +1,18 @@
+import dyadic.compatible_prices
+
+-- Two branching vertices. The internal edge separates the
+-- first two leaves from the last two.
+-> ct4.row (j i : ℕ) : Prop := if j < 4 then j = i else i < 2
+
++ ct4.proper : ∀ j < 5, dmix.proper 2 (ct4.row j) := by decide
++ ct4.compatible : dmix.compatible 2 5 ct4.row := by decide
++ ct4.no_anchor : ¬dmix.anchor 2 5 ct4.row := by decide
+
++ ct4.price (w : ℕ → ℝ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata 2 s) H)
+    (r : dct.upper 2 5 ct4.row w H) (e : (∑ i < 5, w i) = s*log 2) :
+    du.cost H (fun i => i < 3) = w 0+w 1+w 2+w 4
+  rw [db.compatible_prices 2 5 ct4.row w s hs H h ct4.compatible r ct4.proper e (fun i => i < 3) ⟨0,by decide,by decide⟩]
+  have u : ∀ i < 5, db.crosses 2 (ct4.row i) (fun j => j < 3) ↔ i ≠ 3 := by decide
+  have t : dmix.cost 2 5 ct4.row w (fun j => j < 3) = ∑ i < 5, if i ≠ 3 then w i else 0
+    unfold dmix.cost; apply sum_below.congr; intro i hi; rw [u i hi]
+  rw [t]; simp [sum_below]; ring

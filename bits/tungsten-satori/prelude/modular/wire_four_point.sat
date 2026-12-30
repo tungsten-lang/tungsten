@@ -1,0 +1,32 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The strict test in HasNonTreeFunctional is independent of alphabet size.
+-- Existence of an asymptotically monotone functional is a separate problem.
+import modular.wire_tensor_restriction
+
+-> wire.pair (F : α → α → ℕ → (ℕ → ℕ → ℕ) → ℝ) (m : ℕ) (a b c d : α) : ℝ :=
+  F a b m wire.delta*F c d m wire.delta
+
++ wire.pair.lt (F : α → α → ℕ → (ℕ → ℕ → ℕ) → ℝ) (law : ∀ p q, wire.cost (F p q))
+    (m : ℕ) (p : 1<m) (a b c d e f g h : α) :
+    wire.pair F m a b c d<wire.pair F m e f g h ↔ wire.dist F a b+wire.dist F c d<wire.dist F e f+wire.dist F g h
+  have nat := (cast_lt.real 1 m).mpr p;rw [cast_one.real] at nat
+  have pos := log_pos _ nat
+  have w : ∀ i j k l, wire.pair F m i j k l=exp ((wire.dist F i j+wire.dist F k l)*log (m:ℝ))
+    intro i j k l
+    exact alphabet.wire_pair _ _ (wire.law _ (law i j)) (wire.law _ (law k l)) m (by omega)
+  rw [w a b c d,w e f g h,exp_lt_exp]
+  constructor <;> intro cmp <;> nlinarith
+
++ wire.four_point (F : α → α → ℕ → (ℕ → ℕ → ℕ) → ℝ) (law : ∀ p q, wire.cost (F p q))
+    (m : ℕ) (p : 1<m) (a b c d : α) :
+    (wire.pair F m a b c d<wire.pair F m a c b d ∧ wire.pair F m a d b c<wire.pair F m a c b d) ↔
+      max (wire.dist F a b+wire.dist F c d) (wire.dist F a d+wire.dist F b c)<wire.dist F a c+wire.dist F b d
+  rw [wire.pair.lt F law m p a b c d a c b d,wire.pair.lt F law m p a d b c a c b d]
+  constructor
+  · intro h
+    by_cases e : wire.dist F a b+wire.dist F c d≤wire.dist F a d+wire.dist F b c
+    · rw [max_eq_right.real _ _ e];exact h.2
+    rw [max_eq_left.real _ _ (by linarith)];exact h.1
+  intro h;constructor
+  · linarith [le_max_left.real (wire.dist F a b+wire.dist F c d) (wire.dist F a d+wire.dist F b c)]
+  linarith [le_max_right.real (wire.dist F a b+wire.dist F c d) (wire.dist F a d+wire.dist F b c)]

@@ -1,0 +1,32 @@
+-- Keep the exceptional block, the clean block and the anchor
+-- columns separate throughout the elimination.
+import simple.walsh_scale
+
+-> sws.listing (n r : ℕ) (T : ℕ → ℕ) : Prop :=
+  (∀ i < n, T i < r) ∧ (∀ i < n, ∀ j < n, T i = T j → i = j)
+
+-> sws.scale (k p q : ℕ) (A B : ℕ → ℕ → ℝ) (S : ℕ → ℕ) (c : ℕ → ℝ) (i : ℕ) : ℕ → ℝ :=
+  sws.mul (c i) (spm.row k A B p q (S i))
+
++ sws.value (k p q : ℕ) (A B : ℕ → ℕ → ℝ) (S T : ℕ → ℕ) (c : ℕ → ℝ) (i j : ℕ) :
+    wcp.dot k (sws.scale k p q A B S c) (fun s => B (T s)) i j =
+      c i*spm.entry k A B p q (S i) (T j)
+  exact sws.dot k _ _ _
+
++ sws.annihilate (k r n p q : ℕ) (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B)
+    (a : p < r) (b : q < r) (u : p ≠ q) (S : ℕ → ℕ) (c : ℕ → ℝ) :
+    fbi.orth k n (sws.scale k p q A B S c) (B q)
+  intro i hi; rw [sws.scale,sws.dot]
+  have e := spm.zero k r A B h p q a b u (S i); unfold spm.entry at e; rw [e]; ring
+
++ sws.clean (k r m p q : ℕ) (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B)
+    (a : p < r) (b : q < r) (u : p ≠ q) (S : ℕ → ℕ) (D : ℕ → ℤ)
+    (g : sws.listing m r S) (j0 : ∀ i < m, S i ≠ p ∧ S i ≠ q)
+    (e : ∀ i < m, fpar.rem ((D i):ℝ) 1 ∧ fpar.rem (((D i):ℝ)*finite_l2.dot k (A (S i)) (B (S i))) 1) :
+    wcp.integral k m m (sws.scale k p q A B S (fun i => ((D i):ℝ)*(1/2))) (fun j => B (S j))
+  intro i hi j hj; rw [sws.value]
+  by_cases t : S i = S j
+  · rw [←t]
+    obtain ⟨s,y,w⟩ := spm.sign k r A B h p q a b u (S i) (S i) (g.1 i hi) (g.1 i hi) (j0 i hi).2 (j0 i hi).1
+    rw [w]; exact sws.diag _ _ _ (e i hi).1 (e i hi).2 y
+  · exact sws.side _ _ (spm.side k r A B h p q a b u _ _ (g.1 i hi) (g.1 j hj) (j0 i hi).2 (j0 j hj).1 t).1

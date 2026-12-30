@@ -1,0 +1,164 @@
+94858	run	session done 0 link core=miss slots=2 runner=95689	247	12182.472
+95708	run	session done 0 link core=miss slots=0	247	32643.016
+94858	check report.w	session done 0 check-full	200 OK	53.351
+94858	run	session done 0 patch objects=1 runner=95689	249	40.549
+95708	run	session done 0 link core=memory slots=0	249	1658.13
+94858	run	session done 0 patch objects=1 runner=95689	251	31.727
+95708	run	session done 0 link core=memory slots=0	251	2007.506
+94858	run	session done 0 patch objects=1 runner=95689	253	36.532
+95708	run	session done 0 link core=memory slots=0	253	16371.405
+95708	run	session done 0 link core=memory slots=0	255	1719.34
+94858	run	session done 0 patch objects=1 runner=95689	255	38.413
+94858	run	session done 0 patch objects=1 runner=95689	257	33.547
+95708	run	session done 0 link core=memory slots=0	257	1805.081
+94858	run	session done 0 patch objects=1 runner=95689	259	71.649
+95708	run	session done 0 link core=memory slots=0	259	2189.792
+94858	run	session done 0 patch objects=1 runner=95689	261	86.132
+95708	run	session done 0 link core=memory slots=0	261	2924.464
+94858	run	session done 0 patch objects=1 runner=95689	263	52.389
+95708	run	session done 0 link core=memory slots=0	263	1755.601
+94858	run	session done 0 patch objects=1 runner=95689	265	40.173
+95708	run	session done 0 link core=memory slots=0	265	1705.674
+94858	run	session done 0 patch objects=1 runner=95689	267	47.681
+95708	run	session done 0 link core=memory slots=0	267	1849.278
+95708	run	session done 0 link core=memory slots=0	269	881905.135
+94858	run	session done 0 patch objects=1 runner=95689	269	38.254
+94858	check report.w	session done 0 check-edit leaves=1	200 OK	4.938
+94858	check report.w	session done 0 check-edit leaves=1	200 OK	3.182
+94858	check report.w	session done 0 check-edit leaves=1	200 OK	3.744
+94858	check report.w	session done 0 check-edit leaves=1	200 OK	5.783
+94858	check report.w	session done 0 check-edit leaves=1	200 OK	2.715
+94858	check report.w	session done 0 check-edit leaves=1	200 OK	1.953
+94858	check report.w	session done 0 check-edit leaves=1	200 OK	4.819
+94858	check report.w	session done 0 check-edit leaves=1	200 OK	2.083
+94858	check report.w	session done 0 check-edit leaves=1	200 OK	1.975
+94858	check report.w	session done 0 check-edit leaves=1	200 OK	4.331
+94858	check report.w	session done 0 check-edit leaves=1	200 OK	3.023
+94858	check report.w	session done 0 check-hit	200 OK	2.305
+94858	check report.w	session done 0 check-hit	200 OK	0.946
+94858	check report.w	session done 0 check-hit	200 OK	0.995
+94858	check report.w	session done 0 check-hit	200 OK	4.225
+94858	check report.w	session done 0 check-hit	200 OK	0.988
+94858	check report.w	session done 0 check-hit	200 OK	1.404
+94858	check report.w	session done 0 check-hit	200 OK	1.196
+94858	check report.w	session done 0 check-hit	200 OK	1.48
+94858	check report.w	session done 0 check-hit	200 OK	6.719
+94858	check report.w	session done 0 check-hit	200 OK	3.013
+94858	check report.w	session done 0 check-hit	200 OK	0.899
+94858	check report.w	session done 0 check-edit leaves=1	200 OK	33.909
+94858	run	session done 0 patch objects=1 runner=95689	293	87.347
+94858	check report.w	session done 0 check-edit leaves=1	200 OK	3.07
+94858	run	session done 0 patch objects=1 runner=95689	295	30.127
+94858	check report.w	session done 0 check-edit leaves=1	200 OK	2.871
+94858	run	session done 0 patch objects=1 runner=95689	297	35.442
+94858	check report.w	session done 0 check-edit leaves=1	200 OK	7.881
+94858	run	session done 0 patch objects=1 runner=95689	299	89.759
+94858	check report.w	session done 0 check-edit leaves=1	200 OK	2.618
+94858	run	session done 0 patch objects=1 runner=95689	301	30.844
+94858	check report.w	session done 0 check-edit leaves=1	200 OK	2.504
+94858	run	session done 0 patch objects=1 runner=95689	303	36.625
+94858	check report.w	session done 0 check-edit leaves=1	200 OK	30.032
+94858	run	session done 0 patch objects=1 runner=95689	305	169.858
+94858	check report.w	session done 0 check-edit leaves=1	200 OK	4.612
+94858	run	session done 0 patch objects=1 runner=95689	307	122.57
+94858	check report.w	session done 0 check-edit leaves=1	200 OK	6.319
+94858	run	session done 0 patch objects=1 runner=95689	309	44.073
+94858	check report.w	session done 0 check-edit leaves=1	200 OK	3.03
+94858	run	session done 0 patch objects=1 runner=95689	311	75.442
+94858	check report.w	session done 0 check-edit leaves=1	200 OK	5.246
+94858	run	session done 0 patch objects=1 runner=95689	313	25.691
+94858	run	session done 0 reuse runner=95689	313	65.404
+94858	run	session done 0 reuse runner=95689	313	24.136
+94858	run	session done 0 reuse runner=95689	313	58.123
+94858	run	session done 0 reuse runner=95689	313	115.21
+94858	run	session done 0 reuse runner=95689	313	13.642
+94858	run	session done 0 reuse runner=95689	313	9.843
+94858	run	session done 0 reuse runner=95689	313	13.167
+94858	run	session done 0 reuse runner=95689	313	51.364
+94858	run	session done 0 reuse runner=95689 renew	313	14.869
+94858	run	session done 0 reuse runner=95689	313	39.236
+94858	run	session done 0 reuse runner=95689	313	29.857
+94858	run	session done 1 patch objects=1 runner=95689	wrong score	83.713
+{"rss_mb" => 7.796875, "driver_ready" => false, "hot_runner_ready" => true}
+20816	run	session done 0 link core=miss slots=2 runner=21005		2199.64
+21028	run	session done 0 link core=miss slots=0		1864.546
+20816	check report.w	session done 0 check-full	200 OK	60.211
+20816	run	session done 0 patch objects=1 runner=21005		21.535
+21028	run	session done 0 link core=memory slots=0		425.905
+20816	run	session done 0 patch objects=1 runner=21005		44.6
+21028	run	session done 0 link core=memory slots=0		472.013
+20816	run	session done 0 patch objects=1 runner=21005		105.221
+21028	run	session done 0 link core=memory slots=0		61692.606
+21028	run	session done 0 link core=memory slots=0		380.534
+20816	run	session done 0 patch objects=1 runner=21005		36.344
+20816	run	session done 0 patch objects=1 runner=21005		31.735
+21028	run	session done 0 link core=memory slots=0		463.91
+20816	run	session done 0 patch objects=1 runner=21005		51.536
+21028	run	session done 0 link core=memory slots=0		437.242
+20816	run	session done 0 patch objects=1 runner=21005		29.14
+21028	run	session done 0 link core=memory slots=0		450.233
+20816	run	session done 0 patch objects=1 runner=21005		90.902
+21028	run	session done 0 link core=memory slots=0		433.212
+20816	run	session done 0 patch objects=1 runner=21005		41.985
+21028	run	session done 0 link core=memory slots=0		442.638
+20816	run	session done 0 patch objects=1 runner=21005		165.893
+21028	run	session done 0 link core=memory slots=0		1122.431
+21028	run	session done 0 link core=memory slots=0		858.917
+20816	run	session done 0 patch objects=1 runner=21005		51.238
+20816	check report.w	session done 0 check-edit leaves=1	200 OK	7.465
+20816	check report.w	session done 0 check-edit leaves=1	200 OK	1.938
+20816	check report.w	session done 0 check-edit leaves=1	200 OK	2.031
+20816	check report.w	session done 0 check-edit leaves=1	200 OK	2.879
+20816	check report.w	session done 0 check-edit leaves=1	200 OK	2.902
+20816	check report.w	session done 0 check-edit leaves=1	200 OK	3.336
+20816	check report.w	session done 0 check-edit leaves=1	200 OK	10.188
+20816	check report.w	session done 0 check-edit leaves=1	200 OK	7.227
+20816	check report.w	session done 0 check-edit leaves=1	200 OK	3.95
+20816	check report.w	session done 0 check-edit leaves=1	200 OK	9.589
+20816	check report.w	session done 0 check-edit leaves=1	200 OK	2.045
+20816	check report.w	session done 0 check-hit	200 OK	111390.658
+20816	check report.w	session done 0 check-hit	200 OK	3.896
+20816	check report.w	session done 0 check-hit	200 OK	5.753
+20816	check report.w	session done 0 check-hit	200 OK	2.023
+20816	check report.w	session done 0 check-hit	200 OK	0.461
+20816	check report.w	session done 0 check-hit	200 OK	0.426
+20816	check report.w	session done 0 check-hit	200 OK	0.416
+20816	check report.w	session done 0 check-hit	200 OK	0.342
+20816	check report.w	session done 0 check-hit	200 OK	0.39
+20816	check report.w	session done 0 check-hit	200 OK	0.431
+20816	check report.w	session done 0 check-hit	200 OK	0.422
+20816	check report.w	session done 0 check-edit leaves=1	200 OK	8.215
+20816	run	session done 0 patch objects=1 runner=21005		10.89
+20816	check report.w	session done 0 check-edit leaves=1	200 OK	0.878
+20816	run	session done 0 patch objects=1 runner=21005		5.857
+20816	check report.w	session done 0 check-edit leaves=1	200 OK	0.722
+20816	run	session done 0 patch objects=1 runner=21005		5.241
+20816	check report.w	session done 0 check-edit leaves=1	200 OK	0.784
+20816	run	session done 0 patch objects=1 runner=21005		5.575
+20816	check report.w	session done 0 check-edit leaves=1	200 OK	0.779
+20816	run	session done 0 patch objects=1 runner=21005		6.023
+20816	check report.w	session done 0 check-edit leaves=1	200 OK	0.74
+20816	run	session done 0 patch objects=1 runner=21005		6.004
+20816	check report.w	session done 0 check-edit leaves=1	200 OK	0.789
+20816	run	session done 0 patch objects=1 runner=21005		6.124
+20816	check report.w	session done 0 check-edit leaves=1	200 OK	0.742
+20816	run	session done 0 patch objects=1 runner=21005		5.281
+20816	check report.w	session done 0 check-edit leaves=1	200 OK	0.826
+20816	run	session done 0 patch objects=1 runner=21005		5.846
+20816	check report.w	session done 0 check-edit leaves=1	200 OK	0.687
+20816	run	session done 0 patch objects=1 runner=21005		6.195
+20816	check report.w	session done 0 check-edit leaves=1	200 OK	0.71
+20816	run	session done 0 patch objects=1 runner=21005		5.149
+20816	run	session done 0 reuse runner=21005		1.561
+20816	run	session done 0 reuse runner=21005		1.335
+20816	run	session done 0 reuse runner=21005		1.412
+20816	run	session done 0 reuse runner=21005		1.569
+20816	run	session done 0 reuse runner=21005		1.577
+20816	run	session done 0 reuse runner=21005		1.506
+20816	run	session done 0 reuse runner=21005		1.721
+20816	run	session done 0 reuse runner=21005		1.468
+20816	run	session done 0 reuse runner=21005		1.648
+20816	run	session done 0 reuse runner=21005		1.452
+20816	run	session done 0 reuse runner=21005		1.542
+20816	run	session done 1 patch objects=1 runner=21005		5.921
+{"rss_mb" => 7.40625, "driver_ready" => false, "hot_runner_ready" => true}

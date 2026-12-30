@@ -1,0 +1,177 @@
+-- Evaluate the target-character projector on polynomial Fock tests.
+import modular.theta_class_projection
+import modular.target_stabilizer_readout
+import modular.fractional_cutoff_average
+
++ fock.poly_vector.mean (X D n : ℕ) (negative : ℕ → Prop) (chi : ℕ → ℂ) (P : ℕ → (ℕ → ℕ) → ℂ) (z : ℕ → ℂ) :
+    fock.poly_vector X D negative (fun e => csum.mean n (fun i => complex.mul (chi i) (P i e))) z=
+      csum.mean n (fun i => complex.mul (chi i) (fock.poly_vector X D negative (P i) z))
+  set box := sernau.box_card X (fun _ => D) with hb
+  set index := sernau.box_at X (fun _ => D) with hi
+  set weight := complex.of_real (1/(n : ℝ)) with hw
+  set monomial := fun j => mvpoly.monom_eval X (index j) (fock.hol_coord negative z) with hm
+  unfold fock.poly_vector mvpoly.eval csum.mean
+  simp only [←hb,←hi,←hw,←hm]
+  have collect : ∀ j<box, complex.mul (complex.mul weight (csum n (fun i => complex.mul (chi i) (P i (index j))))) (monomial j)=
+      complex.mul weight (csum n (fun i => complex.mul (chi i) (complex.mul (P i (index j)) (monomial j))))
+    intro j jj; rw [complex.mul_assoc,←csum.scale_right]; congr 1; apply csum.congr; intro i ii; ring
+  rw [hm] at collect
+  rw [csum.congr box _ _ collect,csum.scale_left,csum.swap,complex.mul_assoc,←csum.scale_right]
+  congr 1; apply csum.congr; intro i ii
+  rw [csum.scale_left]; ring
+
++ ctd.matrix_fock_pull_adjoint (d N n r degree : ℕ) (ok : ctp.field_ok d N) (rp : 0<r)
+    (A : Mat n n) (unit : cmat.is_unitary n cmat.id A) (entries : ∀ i<n, ∀ j<n, cm_field d N (A i j))
+    (P : (ℕ → ℕ) → ℂ) (degree_ok : mvpoly.deg_le (euler_totient N*(n*r)) degree P)
+    (Y : Mat n r) (member : cmat.bounded_matrix (cm_field d N) n r Y) :
+    let m := n*r in let X := euler_totient N*m in
+    let Gamma := cmat.kronecker r A (cmat.transpose cmat.id) in
+    let moved := mvpoly.lin_subst X X (cmat.transpose (clus.arch_matrix d N m Gamma)) P in
+    let x := cmat.entry_vector n r in
+    fock.poly_vector X degree cthj.std_signs P (ctd.real_image d N m (x (cmat.change_matrix n r (cmat.adj A) cmat.id Y)))=
+      fock.poly_vector X degree cthj.std_signs moved (ctd.real_image d N m (x Y))
+  set m := n*r with hm; set X := euler_totient N*m with hX
+  set Gamma := cmat.kronecker r A (cmat.transpose cmat.id) with hGamma
+  set moved := mvpoly.lin_subst X X (cmat.transpose (clus.arch_matrix d N m Gamma)) P with hmoved
+  set x := cmat.entry_vector n r with hx
+  set R := A with hR; set Z := Y with hZ
+  have info := cmat.kronecker_row_model d N n r ok rp R unit entries
+  simp only [←hm,←hGamma] at info
+  have coords := (cmat.rational_row_coordinates d N n r).1 Z member
+  rw [←hm,←hx] at coords
+  have idx := cmat.entry_vector_left_change n r rp (cmat.adj R) Z
+  simp only [←hx,←hm,←info.2.2] at idx
+  have adj := cwte.adj_field d N m ok Gamma info.2.1
+  have image := clus.real_image_vec d N m ok (cmat.adj Gamma) adj (x Z) coords.1
+  have compare := ctd.poly_vector_pull_adjoint d N m degree ok Gamma info.1 info.2.1 P
+    (by rw [←hX]; exact degree_ok) (ctd.real_image d N m (x Z))
+  rw [←hX,←hmoved] at compare
+  rw [idx,image,compare]
+
++ ctd.matrix_fock_character_projection (d N r degree : ℕ) (ok : ctp.field_ok d N) (rp : 0<r)
+    (G : AdelicStabilizerList) (chi : ℕ → ℂ) (units : ∀ i<G.size, hexist.unit (chi i))
+    (rational : ∀ i<G.size, cmat.is_unitary G.rank cmat.id (G.element i) ∧ ∀ a<G.rank, ∀ b<G.rank, cm_field d N (G.element i a b))
+    (inv : ℕ → ℕ)
+    (inverse : ∀ i<G.size, inv i<G.size ∧ cmat.eq_on G.rank (G.element (inv i)) (cmat.adj (G.element i)) ∧ chi (inv i)=complex.conj (chi i))
+    (injective : ∀ i<G.size, ∀ j<G.size, inv i=inv j → i=j)
+    (products : ∀ j<G.size, ∃ p : ℕ → ℕ,
+      (∀ i<G.size, p i<G.size ∧ cmat.eq_on G.rank (G.element (p i)) (cmat.mul G.rank (G.element i) (G.element j)) ∧
+        chi (p i)=complex.mul (chi i) (chi j)) ∧ (∀ i<G.size, ∀ k<G.size, p i=p k → i=k))
+    (P : (ℕ → ℕ) → ℂ) (degree_ok : mvpoly.deg_le (euler_totient N*(G.rank*r)) degree P) :
+    let n := G.rank in let m := n*r in let X := euler_totient N*m in
+    let moved := fun i => mvpoly.lin_subst X X (cmat.transpose
+      (clus.arch_matrix d N m (cmat.kronecker r (G.element i) (cmat.transpose cmat.id)))) P in
+    let Q := fun e => csum.mean G.size (fun i => complex.mul (complex.conj (chi i)) (moved i e)) in
+    let eval := fun T Y => fock.poly_vector X degree cthj.std_signs T (ctd.real_image d N m (cmat.entry_vector n r Y)) in
+    let field := cmat.bounded_matrix (cm_field d N) n r in
+    mvpoly.deg_le X degree Q ∧
+    (∀ Y, field Y → eval Q Y=G.character_projected_weight r (fun i => complex.conj (chi i)) (eval P) Y) ∧
+    ∀ j<G.size, ∀ Y, field Y → eval Q (cmat.change_matrix n r (G.element j) cmat.id Y)=complex.mul (complex.conj (chi j)) (eval Q Y)
+  set n := G.rank with hn; set m := n*r with hm; set X := euler_totient N*m with hX
+  set moved := fun i => mvpoly.lin_subst X X (cmat.transpose
+      (clus.arch_matrix d N m (cmat.kronecker r (G.element i) (cmat.transpose cmat.id)))) P with hmove
+  set Q := fun e => csum.mean G.size (fun i => complex.mul (complex.conj (chi i)) (moved i e)) with hQ
+  set eval := fun T Y => fock.poly_vector X degree cthj.std_signs T (ctd.real_image d N m (cmat.entry_vector n r Y)) with heval
+  set field := cmat.bounded_matrix (cm_field d N) n r with hfield
+  set star := fun i => complex.conj (chi i) with hstar
+  set move := fun i => cmat.change_matrix n r (G.element i) cmat.id with hmove0
+  have degQ : mvpoly.deg_le X degree Q
+    intro e ee big; rw [hQ]; unfold csum.mean
+    have vanish : ∀ i<G.size, complex.mul (complex.conj (chi i)) (moved i e)=complex.zero
+      intro i ii
+      have deg := mvpoly.lin_subst_deg_le X X degree (cmat.transpose
+        (clus.arch_matrix d N m (cmat.kronecker r (G.element i) (cmat.transpose cmat.id)))) P degree_ok
+      rw [hmove,deg e ee big,complex.mul_zero]
+    rw [csum.zero_of_all_zero G.size _ vanish,complex.mul_zero]
+  have evalQ : ∀ Y, field Y → eval Q Y=G.character_projected_weight r star (eval P) Y
+    intro Y yy
+    have read := fock.poly_vector.mean X degree G.size cthj.std_signs (fun i => complex.conj (chi i)) moved
+      (ctd.real_image d N m (cmat.entry_vector n r Y))
+    simp only [←hQ,←heval] at read
+    have forward : ∀ i<G.size, inv i<G.size ∧ chi (inv i)=complex.conj (chi i) ∧ eval (moved i) Y=eval P (move (inv i) Y)
+      intro i ii
+      have law := rational i ii
+      set R := G.element i with hR
+      set Z := Y with hZ
+      have pull := ctd.matrix_fock_pull_adjoint d N n r degree ok rp R
+        (by simp only [←hR] at law; exact law.1) (by simp only [←hR] at law; exact law.2)
+        P (by rw [←hm,←hX]; exact degree_ok) Z (by rw [←hfield]; exact yy)
+      rw [hR,hZ] at pull
+      simp only [←hm,←hX,←hmove,←heval] at pull
+      have undo := cmat.change_left_congr n r (G.element (inv i)) (cmat.adj (G.element i)) Y (by exact (inverse i ii).2.1)
+      simp only [←hn] at undo
+      refine ⟨(inverse i ii).1,(inverse i ii).2.2,?_⟩
+      rw [hmove0,hZ,undo,heval,hmove]; exact pull.symm
+    have reindex := csum.mean_inverse_character G.size inv chi (fun i => eval (moved i) Y) (fun i => eval P (move i Y)) forward injective
+    rw [heval,hmove0] at reindex
+    rw [heval,read,reindex]; unfold AdelicStabilizerList.character_projected_weight
+    rw [←hn,hstar]; simp only [complex.conj_conj]
+  refine ⟨?_,?_,?_⟩
+  · rw [hQ,hmove] at degQ; exact degQ
+  · intro Y yy; have read := evalQ Y yy; rw [heval,hQ,hmove] at read; exact read
+  intro j jj Y yy
+  have nf := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have identity : ∀ i<r, ∀ j<r, cm_field d N (cmat.id i j)
+    intro i ii j jj; unfold cmat.id; by_cases same : i=j
+    · rw [if_pos same]; exact nf.1.2.1
+    · rw [if_neg same]; exact nf.1.1
+  have into : field (move j Y)
+    rw [hfield,hmove0]
+    exact cmat.change_mem (E := cm_field d N) (ring := nf.1) (n := n) (r := r) (A := G.element j) (B := cmat.id) (Y := Y) (ae := by intro a aa b bb; exact (rational j jj).2 a aa b bb) (be := identity) (ye := by rw [←hfield]; exact yy)
+  obtain ⟨p,prod,inj⟩ := products j jj
+  have unit : hexist.unit (star j)
+    unfold hexist.unit; rw [hstar,complex.conj_conj,complex.mul_comm]; exact units j jj
+  have prod_star : ∀ i<G.size, p i<G.size ∧ cmat.eq_on G.rank (G.element (p i)) (cmat.mul G.rank (G.element i) (G.element j)) ∧ star (p i)=complex.mul (star i) (star j)
+    intro i ii; obtain ⟨mem,mat,char⟩ := prod i ii
+    refine ⟨mem,?_,?_⟩
+    · rw [←hn]; exact mat
+    · rw [hstar,char,complex.conj_mul]
+  have equiv := AdelicStabilizerList.character_projected_weight.equivariant G r star (eval P) j p unit prod_star inj Y
+  have moved_at : cmat.change_matrix n r (G.element j) cmat.id Y=move j Y := by rw [hmove0]
+  simp only [←hn,moved_at] at equiv
+  rw [←evalQ (move j Y) into,←evalQ Y yy] at equiv
+  rw [heval,hQ,hmove,hmove0,hstar] at equiv; exact equiv
+
++ AdelicStabilizerList.invariant_cutoff_period (G : AdelicStabilizerList) (positive : 0<G.size) (E : ℂ → Prop) (nf : csubfield E) (r : ℕ)
+    (rational : ∀ i<G.size, cmat.is_unitary G.rank cmat.id (G.element i) ∧ ∀ a<G.rank, ∀ b<G.rank, E (G.element i a b))
+    (grid : Mat G.rank r → Prop) (term : Mat G.rank r → ℂ) (s : ℂ) :
+    let field := cmat.bounded_matrix E G.rank r in
+    let cuts := fun i Y => grid (cmat.change_matrix G.rank r (G.element i) cmat.id Y) in
+    let fraction := cfam.cutoff_fraction G.size cuts in
+    (∀ Y, grid Y → field Y) →
+    (∀ i<G.size, ∀ Y, field Y → term (cmat.change_matrix G.rank r (G.element i) cmat.id Y)=term Y) →
+    cfam_sum grid term s →
+    (∀ i<G.size, cfam_sum (fun Y => field Y ∧ cuts i Y) term s) ∧
+    cfam_sum field (fun Y => complex.mul (fraction Y) (term Y)) s ∧
+    cfam_sum (fun Y => field Y ∧ ∃ i<G.size, ¬(cuts i Y ↔ grid Y))
+      (fun Y => complex.mul (complex.sub (if grid Y then complex.one else complex.zero) (fraction Y)) (term Y)) complex.zero
+  intro contained invariant sum
+  set n := G.rank with hn; set field := cmat.bounded_matrix E n r with hfield
+  set move := fun i => cmat.change_matrix n r (G.element i) cmat.id with hmove
+  set cuts := fun i Y => grid (move i Y) with hcuts
+  obtain ⟨b,absolute⟩ := cfam_sum.exists_abs grid term s sum
+  have each : ∀ i<G.size, cfam_sum (fun Y => field Y ∧ cuts i Y) term s
+    intro i ii; obtain ⟨unit,entries⟩ := rational i ii
+    set R := G.element i with hR
+    have e := cmat.field_sum_left_on E nf n r R (by intro a aa b bb; exact entries a aa b bb)
+      ((cmat.unitary_inverse_entries n R unit).1) grid (by intro Y yy; rw [←hfield]; exact contained Y yy) term s b absolute sum
+    simp only [←hfield,hR] at e
+    rw [hcuts,hmove]; apply cfam_sum.congr _ _ _ _ s (by intro Y; rfl) ?_ e.2
+    intro Y yy; exact invariant i ii Y yy.1
+  have average := cfam_sum.cutoff_average field G.size cuts term (fun _ => s) (by intro i ii; exact each i ii)
+  have boundary := cfam_sum.cutoff_average_boundary field grid G.size positive cuts term s (fun _ => s) contained sum (by intro i ii; exact each i ii)
+  have mass : csum.mean G.size (fun _ => s)=s
+    unfold csum.mean; exact csum.average_of_const G.size _ s positive (by intro i ii; rfl)
+  rw [mass] at average; rw [mass,complex.sub_self] at boundary
+  rw [hcuts,hmove] at each average boundary; exact ⟨each,average,boundary⟩
+
++ mv_jet.sub_left (X D : ℕ) (P Q J : (ℕ → ℕ) → ℂ) :
+    mv_jet X D (fun e => complex.sub (P e) (Q e)) J=complex.sub (mv_jet X D P J) (mv_jet X D Q J)
+  unfold mv_jet mvpoly.fock_pairing; rw [←csum.sub]
+  apply csum.congr; intro i ii; ring
+
+#axioms fock.poly_vector.mean
+#axioms ctd.matrix_fock_pull_adjoint
+#axioms ctd.matrix_fock_character_projection
+#axioms AdelicStabilizerList.invariant_cutoff_period
+#axioms mv_jet.sub_left

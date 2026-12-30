@@ -1,0 +1,66 @@
+-- Theta sections of the empty Schur diagram retain the Gaussian and the finite datum.
+import algebra.signed_column_counts
+import modular.cm_theta_right_action
+
++ SchurLetters.empty_diagram (S : SchurLetters) (f : ℕ) (empty : ∀ t<f, ∀ h<S.rank t, S.weight t h=0) :
+    S.dim f=1 ∧ ∀ z : Vec (S.variables), S.covector f z 0=complex.one
+  induction f with k ih
+  · constructor
+    · unfold SchurLetters.dim; rw [schur.fam_dim_zero]
+    · intro z; unfold SchurLetters.covector; rw [nat_rec_zero]
+  · rw [succ_eq_add_one.nat] at empty ⊢
+    have at_k := empty k (by omega)
+    have local := schur.empty_diagram (S.rank k) (S.weight k) at_k
+    have prev := ih (by intro t ht; exact empty t (by omega))
+    have dim : S.local_dim k=1 := local.1
+    constructor
+    · unfold SchurLetters.dim at prev ⊢; rw [schur.fam_dim_succ,prev.1,local.1]; decide
+    · intro z
+      have one : schur.letter_covector (S.rank k) S.variables (S.weight k) (S.take k) z 0=complex.one
+        unfold schur.letter_covector; rw [local.1]
+        have card : (1 : ℕ)=0+1 := by omega
+        rw [card,csum.succ,csum.zero,complex.zero_add,schur.empty_gram (S.rank k) (S.weight k) at_k,local.2.1,complex.one_mul]
+      have step : S.covector (k+1) z 0=complex.mul (S.covector k z (0/S.local_dim k)) (schur.letter_covector (S.rank k) S.variables (S.weight k) (S.take k) z (0%S.local_dim k)) := by unfold SchurLetters.covector; rw [←succ_eq_add_one.nat,nat_rec_succ]
+      have div : 0/S.local_dim k=0 := by rw [dim]; decide
+      have rem : 0%S.local_dim k=0 := by rw [dim]; decide
+      rw [step,div,rem,prev.2 z,one,complex.one_mul]
+
+-> SchurThetaFamily.gaussian_weight (T : SchurThetaFamily) (k : ℕ) : ℂ :=
+  complex.of_real (exp (-complex.re (cmat.pairing T.frame.dim T.frame.gram (T.point k) (T.point k))))
+
++ SchurThetaFamily.scalar_section (T : SchurThetaFamily) (empty : ∀ t<T.places, ∀ h<T.letters.rank t, T.letters.weight t h=0)
+    (v : Vec (T.dim)) : T.dim=1 ∧ (∀ k : ℕ, T.section_at v k=complex.mul (T.gaussian_weight k) (v 0)) ∧
+    ∀ weight : ℕ → ℂ, T.series v weight=clim (fun l => csum (T.cut l) (fun k => complex.mul (weight k) (complex.mul (T.gaussian_weight k) (v 0))))
+  have scalar := SchurLetters.empty_diagram T.letters T.places empty
+  have dim : T.dim=1 := scalar.1
+  have point : ∀ k : ℕ, T.section_at v k=complex.mul (T.gaussian_weight k) (v 0)
+    intro k; unfold SchurThetaFamily.section_at; rw [dim]
+    have card : (1 : ℕ)=0+1 := by omega
+    rw [card,csum.succ,csum.zero,complex.zero_add]
+    unfold SchurThetaFamily.covector SchurLetters.gaussian_covector SchurThetaFamily.gaussian_weight
+    rw [scalar.2]; apply complex.ext <;> simp <;> ring
+  refine ⟨dim,point,?_⟩; intro weight; unfold SchurThetaFamily.series; congr 1
+  funext l; unfold SchurThetaFamily.partial; apply csum.congr; intro k hk; rw [point k]
+
+#axioms SchurLetters.empty_diagram
+#axioms SchurThetaFamily.scalar_section
+
+-> DividedThetaSeries.scalar_small_section (H : DividedThetaSeries) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock)
+    (d N : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  let T := H.minus in let weight := V.section_weight Q d N B.small B.columns H.Y (V.small_datum Q B) g in
+  clim (fun l => csum (T.cut l) (fun k => complex.mul (weight k) (complex.mul (T.gaussian_weight k) (H.w 0))))
+
++ DividedThetaSeries.small_section_of_empty (H : DividedThetaSeries) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock)
+    (d N : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (empty : ∀ t<H.minus.places, ∀ h<H.minus.letters.rank t, H.minus.letters.weight t h=0) :
+    H.small_section V Q B d N g=H.scalar_small_section V Q B d N g
+  exact (SchurThetaFamily.scalar_section H.minus H.w empty).2.2 (V.section_weight Q d N B.small B.columns H.Y (V.small_datum Q B) g)
+
+#axioms DividedThetaSeries.small_section_of_empty
+
++ theta_block.eval_scalar_right (n : ℕ) (K : Mat n 1) (v w : ℕ → ℂ) :
+    theta_block.eval n 1 K (theta_block.tensor v w)=complex.mul (csum n (fun i => complex.mul (K i 0) (v i))) (w 0)
+  unfold theta_block.eval theta_block.tensor; rw [←csum.scale_right]; apply csum.congr; intro i hi
+  have one : (1 : ℕ)=0+1 := by omega
+  rw [one,csum.succ,csum.zero,complex.zero_add]; apply complex.ext <;> simp <;> ring
+
+#axioms theta_block.eval_scalar_right

@@ -1,0 +1,57 @@
+-- Keep the direction sweep for equal coefficients. For other
+-- monomials use affine elimination. General polynomial inputs
+-- retain the shared projection solver.
+import log.region
+import log.chart
+
++ mlp.positive (d : ℕ) (f : qp.Rule) (x y : ℝ) (h : qp.simultaneous d f (x,y)) :
+    0 < x ∧ 0 < y
+  rw [qp.rates_at d f _ 1 (by linarith),←qp.attained_xy d 1 (by linarith)] at h
+  exact ⟨by linarith [h.1.1.1],by linarith [h.1.2.1.1]⟩
+
++ mlp.projection (d : ℕ) (f : qp.Rule) (k : mlp.ready f) :
+    fme.dimension (mlp.compile d f) = qp.dimension d f
+  rw [fme.dimension_eq,qp.rank_uniform]
+  exact fme.rank_exp _ _ (mlp.model d f k) (mlp.positive d f)
+
++ mlp.extends (f : qp.Rule) (k : mr.ready f) : mlp.ready f
+  induction f with a b k a b k f g i j k f g i j k f i k <;> simp only [mr.ready,mr.pair,mlp.ready] at k ⊢
+  · tauto
+  · tauto
+  · exact ⟨i k.1,j k.2⟩
+  · exact ⟨i k.1,j k.2⟩
+  · exact i k
+
+-> mlp.use (f : qp.Rule) : Prop := ¬mr.ready f ∧ mlp.ready f
+
+-> mlp.dimension (d : ℕ) (f : qp.Rule) : pg.Dimension :=
+  if mlp.use f then fme.dimension (mlp.compile d f) else mr.dimension d f
+
++ mlp.dimension_eq (d : ℕ) (f : qp.Rule) : mlp.dimension d f = qp.dimension d f
+  unfold mlp.dimension; by_cases k : mlp.use f
+  · rw [if_pos k]; exact mlp.projection d f k.2
+  · rw [if_neg k,mr.dimension_eq]
+
+-> mlp.rule (d : ℕ) (f : qp.Rule) (t : pg.Test) : Prop :=
+  if mlp.use f then fme.run (mlp.compile d f) t else mr.rule d f t
+
++ mlp.rule_iff (d : ℕ) (f : qp.Rule) (t : pg.Test) :
+    mlp.rule d f t ↔ mr.rule d f t
+  unfold mlp.rule; by_cases k : mlp.use f
+  · rw [if_pos k,fme.run_at,mlp.projection d f k.2,mr.rule_iff]
+  · rw [if_neg k]
+
++ mlp.rates (d : ℕ) (f : qp.Rule) (t : pg.Test) (s : ℝ) (i : 0 < s) :
+    mlp.rule d f t ↔ pg.large (qp.attained d s f) t
+  rw [mlp.rule_iff,mr.rates d f t s i]
+
++ mlp.sat (d : ℕ) (f : qp.Rule) : mlp.rule d f pg_some ↔ qp.sat d f
+  rw [mlp.rule_iff,mr.sat]
+
++ mlp.common (f : qp.Rule) (t : pg.Test) :
+    mlp.rule 0 f t ↔ pg.large (fun z => ∀ d, qp.simultaneous d f z) t
+  rw [mlp.rule_iff,mr.all_arities,mr.common]
+
++ mlp.combined (f : qp.Rule) (t : pg.Test) :
+    mlp.rule 1 f t ↔ pg.large (fun z => ∃ d, qp.simultaneous d f z) t
+  rw [mlp.rule_iff,mr.some_arity,mr.combined]

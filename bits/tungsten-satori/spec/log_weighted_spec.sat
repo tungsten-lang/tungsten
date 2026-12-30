@@ -1,6 +1,6 @@
 -- The first row contradicts the box. Its two-row alternatives
 -- have distinct positions for the same inequality.
-import log_weight_pins
+import log.weight_pins
 
 -> wl.dead : qp.Rule := qp_lt (sc_arg 0) sc_one
 -> wl.lt : qp.Rule := qp_lt (sc_arg 0) (sc_arg 1)

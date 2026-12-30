@@ -1,0 +1,60 @@
+-- The dimension of a constant class transform can be zero, even on a nonempty orbit.
+import modular.class_kernel_image
+
++ ClassThetaKernel.constant_image (K : ClassThetaKernel α) (D : α → Prop)
+    (same : ∀ x, D x → ∀ y, D y → ∀ r<K.forms.space.dim, K.rows r x=K.rows r y) :
+    let I := K.sites D in I.size≤1 ∧ (I.size=0 ↔ ∀ x, D x → ∀ r<K.forms.space.dim, K.rows r x=complex.zero)
+  set I := K.sites D with hI
+  have basis : I.basis K.forms.space.dim K.rows D := by rw [hI]; unfold ClassThetaKernel.sites; exact choice.spec _ (FunctionSamples.exists_basis D K.forms.space.dim K.rows)
+  have bound : I.size≤1
+    by_contra larger; have a : 0<I.size := by omega; have b : 1<I.size := by omega
+    obtain ⟨v,values⟩ := basis.interpolate (fun q => if q=0 then complex.one else complex.zero)
+    have eq : period.synthesis K.forms.space.dim K.rows v (I.point 0)=period.synthesis K.forms.space.dim K.rows v (I.point 1)
+      unfold period.synthesis; apply csum.congr; intro r hr; rw [same (I.point 0) (basis.domain 0 a) (I.point 1) (basis.domain 1 b) r hr]
+    rw [values 0 a,values 1 b,if_pos (by rfl),if_neg (by omega)] at eq; exact complex.one_ne_zero eq
+  refine ⟨bound,?_⟩; constructor
+  · intro zero x dx r hr; have rows := (ClassThetaKernel.factorization K D).2.2.2.1 x dx r hr
+    rw [←hI] at rows; unfold period.columns period.synthesis at rows; rw [zero,csum.zero] at rows; exact rows.symm
+  · intro zero; by_contra nonempty; have pos : 0<I.size := by omega
+    obtain ⟨v,values⟩ := basis.interpolate (fun _ => complex.one)
+    have eq := values 0 pos; unfold period.synthesis at eq
+    have van : csum K.forms.space.dim (fun r => complex.mul (K.rows r (I.point 0)) (v r))=complex.zero
+      apply csum.zero_of_all_zero; intro r hr; rw [zero (I.point 0) (basis.domain 0 pos) r hr,complex.zero_mul]
+    rw [van] at eq; exact complex.one_ne_zero eq.symm
+
+#axioms ClassThetaKernel.constant_image
+
++ ClassThetaKernel.constant_test (K : ClassThetaKernel α) (base : α) (fixed : ∀ z, ∀ r<K.forms.space.dim, K.rows r z=K.rows r base) :
+    let dom := fun (_ : α) => True in (K.sites dom).size≤1 ∧ ((K.sites dom).size=0 ↔ ∀ r<K.forms.space.dim, K.rows r base=complex.zero) ∧
+    ∀ (S : MetricFrame) (src : ℕ → α → ℂ), ∃ J : FunctionSamples α, J.size≤S.ambient+1 ∧ ∀ theta : Mat (S.ambient) (K.forms.space.dim),
+      (∀ z, ∀ r<K.forms.space.dim, period.columns S.ambient src theta r z=K.rows r z) ↔
+      (∀ q<J.size, ∀ r<K.forms.space.dim, period.columns S.ambient src theta r (J.point q)=K.rows r base)
+  set dom := fun (_ : α) => True with hdom
+  have rank := ClassThetaKernel.constant_image K dom (by intro x dx y dy r hr; rw [fixed x r hr,fixed y r hr])
+  refine ⟨rank.1,?_,?_⟩
+  · constructor
+    · intro zero r hr; exact rank.2.mp zero base (by rw [hdom]; trivial) r hr
+    · intro zero; apply rank.2.mpr; intro z dz r hr; rw [fixed z r hr,zero r hr]
+  · intro S src; obtain ⟨J,bound,sites,compare⟩ := ClassThetaKernel.compare_source K dom S src
+    use J; refine ⟨(by have small := rank.1; omega),?_⟩; intro theta; constructor
+    · intro agrees q hq r hr; rw [←fixed (J.point q) r hr]; exact agrees (J.point q) r hr
+    · intro hits z r hr
+      have at_sites : ∀ q<J.size, ∀ k<K.forms.space.dim, period.columns S.ambient src theta k (J.point q)=K.rows k (J.point q)
+        intro q hq k hk; rw [fixed (J.point q) k hk]; exact hits q hq k hk
+      have dz : dom z := by rw [hdom]
+      exact (compare theta).mpr at_sites z dz r hr
+
+#axioms ClassThetaKernel.constant_test
+
++ ClassThetaKernel.constant_coordinates (K : ClassThetaKernel α) (base : α) (fixed : ∀ z r, K.rows r z=K.rows r base) :
+    let D := fun (_ : α) => True in let I := K.sites D in ∀ q<I.size,
+      (∀ z, K.source D q z=complex.one) ∧ (∀ r, K.matrix D q r=K.rows r base)
+  set D := fun (_ : α) => True with hD; set I := K.sites D with hI
+  have fact := ClassThetaKernel.factorization K D; rw [←hI] at fact
+  intro q hq; constructor
+  · intro z; have card := fact.2.2.2.2.1 q hq q hq
+    have same : (fun i => K.rows i z)=(fun i => K.rows i (I.point q)) := by funext i; rw [fixed z i,fixed (I.point q) i]
+    unfold ClassThetaKernel.source at card ⊢; rw [same,card]; rfl
+  · intro r; unfold ClassThetaKernel.matrix; rw [fixed ((K.sites D).point q) r]
+
+#axioms ClassThetaKernel.constant_coordinates

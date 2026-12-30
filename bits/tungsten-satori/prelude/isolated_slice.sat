@@ -1,7 +1,7 @@
 -- Keep a common score and require that each chosen word has
 -- no neighbour at that score, even among all the discarded words.
 import digit_projection
-import finite_slicing
+import finite.slicing
 
 -> linw.clear (n : ℕ) (R : ℕ → ℕ → Prop) (f : ℕ → ℕ) (i : ℕ) : Prop :=
   ∀ j < n, R i j → f i = f j → i = j

@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The bounded remainder lives on the original index set and is
+-- determined by the residue variable used to define the information point.
+import modular.gaussian_canonical_remainder
+import modular.gaussian_residue_entropy
+
+-> gi.remainders (M : ℕ) (V : FiniteDraw (ℕ → GaussInt)) : FiniteDraw (ℕ → GaussInt) :=
+  FiniteDraw.mk V.size (fun i j => gi.rem M (V.run i j))
+
+-> gi.congruent (M g : ℕ) (V W : FiniteDraw (ℕ → GaussInt)) : Prop :=
+  W.size=V.size ∧ ∀ i<V.size, ∀ j<g, gi.residue (gi.nat M) (V.run i j) (W.run i j)
+
+-> gi.determined (M g : ℕ) (V W : FiniteDraw (ℕ → GaussInt)) : Prop :=
+  W.size=V.size ∧ ∀ i<V.size, ∀ j<V.size,
+    (∀ k<g, gi.residue (gi.nat M) (V.run i k) (V.run j k)) → ∀ k<g, W.run i k=W.run j k
+
++ gi.remainders.congruent (M g : ℕ) (p : 0<M) (V : FiniteDraw (ℕ → GaussInt)) :
+    gi.congruent M g V (gi.remainders M V)
+  refine ⟨rfl,?_⟩
+  intro i l j h;exact (gi.canon.spec M p (V.run i j)).2
+
++ gi.remainders.determined (M g : ℕ) (p : 0<M) (V : FiniteDraw (ℕ → GaussInt)) :
+    gi.determined M g V (gi.remainders M V)
+  refine ⟨rfl,?_⟩
+  intro i l j r v k h;exact (gi.rem.eq M p _ _).mpr (v k h)
+
++ gi.remainders.uniform (M g : ℕ) (p : 0<M) (V : FiniteDraw (ℕ → GaussInt)) (h : gi.uniform V M g) :
+    gi.uniform (gi.remainders M V) M g
+  refine ⟨h.1,?_⟩;intro z
+  have e : (gi.remainders M V).total (gi.mod_event M g z)=V.total (gi.mod_event M g z)
+    unfold FiniteDraw.total gi.remainders;simp
+    apply sum_below.congr;intro i l;exact gi.rem.event M g p z (V.run i)
+  rw [e];exact h.2 z
+
++ gi.remainders.entropy (M g : ℕ) (p : 0<M) (V : FiniteDraw (ℕ → GaussInt)) (h : gi.uniform V M g) :
+    gi.residue_entropy (gi.remainders M V) M g=gi.residue_entropy V M g
+  rw [gi.uniform.entropy _ M g p (gi.remainders.uniform M g p V h),gi.uniform.entropy V M g p h]

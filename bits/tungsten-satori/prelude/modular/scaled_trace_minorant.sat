@@ -1,0 +1,21 @@
+-- Keep the dimension and the comparison cost explicit.
+import modular.invariant_moment_trace
+import modular.relative_gram_energy
+
++ cmat.gram_lower.from_trace (m : ℕ) (pos : 0<m) (G : ℕ → ℕ → ℂ)
+    (f : (ℕ → ℂ) → ℝ) (E p Z : ℝ) (pz : 0<Z)
+    (trace : ∃ a : ℝ, E=(m:ℝ)*a ∧ ∀ v, a*complex.re (cdot m v v)=f v)
+    (bound : ∀ v, f v≤Z*complex.re (cmat.pairing m G v v))
+    (budget : (m:ℝ)*Z*p≤E) : cmat.gram_lower m G p
+  obtain ⟨a,e,h⟩ := trace
+  have q := (cast_pos.real m).mpr pos
+  have le : Z*p≤a
+    by_contra no
+    have g : a<Z*p := by linarith
+    linarith [mul_lt_mul_of_pos_left.real _ _ _ g q]
+  intro v
+  have b := bound v;rw [←h v] at b
+  have c := mul_le_mul_of_nonneg_right.real _ _ _ le (cdot.self_re_nonneg m v)
+  by_contra no
+  have d : complex.re (cmat.pairing m G v v)<p*complex.re (cdot m v v) := by linarith
+  linarith [mul_lt_mul_of_pos_left.real _ _ _ d pz]

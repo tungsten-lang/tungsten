@@ -1,0 +1,47 @@
+-- Mixed-radix routing. Invalid output indices must remain invalid.
+-- The open restriction tests the whole output, including zero rows.
+import dyadic.laws
+
+-> ds.range (m n : ℕ) (f : ℕ → ℕ) : Prop := ∀ i, f i < n ↔ i < m
+
++ ds.split (a b i : ℕ) (h : i < a*b) : i/b < a ∧ i%b < b
+  have p : 0 < b := by by_contra e; have z : b = 0 := by omega; rw [z,mul_zero.nat] at h; omega
+  exact ⟨(div_lt_iff_lt_mul.nat _ _ _ p).mpr h,mod_lt.nat i _ p⟩
+
+-> ds.zip (a b c d : ℕ) (f g : ℕ → ℕ) (i : ℕ) : ℕ :=
+  if i < a*b then d*f (i/b)+g (i%b) else c*d
+
++ ds.zip_ok (a b c d : ℕ) (f g : ℕ → ℕ) (p : ds.range a c f) (q : ds.range b d g)
+    (i : ℕ) (h : i < a*b) :
+    ds.zip a b c d f g i < c*d ∧ ds.zip a b c d f g i / d = f (i/b) ∧ ds.zip a b c d f g i % d = g (i%b)
+  obtain ⟨u,v⟩ := ds.split a b i h
+  have x := (p (i/b)).mpr u; have y := (q (i%b)).mpr v
+  have e := div_mod_unique.nat (d*f (i/b)+g (i%b)) d (f (i/b)) (g (i%b)) rfl y
+  unfold ds.zip; rw [if_pos h]; exact ⟨dr.join_lt _ _ _ _ x y,e.1.symm,e.2.symm⟩
+
++ ds.zip_range (a b c d : ℕ) (f g : ℕ → ℕ) (p : ds.range a c f) (q : ds.range b d g) :
+    ds.range (a*b) (c*d) (ds.zip a b c d f g)
+  intro i; constructor
+  · intro k; by_contra e; unfold ds.zip at k; rw [if_neg e] at k; omega
+  · intro h; exact (ds.zip_ok a b c d f g p q i h).1
+
+-- Exchange adjacent digits of radices a and b, leaving the suffix
+-- (of radix c) fixed. There is no positivity assumption on unused axes.
+-> ds.turn (a b c i : ℕ) : ℕ :=
+  if i < a*(b*c) then a*c*(i%(b*c)/c)+(c*(i/(b*c))+i%(b*c)%c) else b*(a*c)
+
++ ds.turn_ok (a b c i : ℕ) (h : i < a*(b*c)) :
+    ds.turn a b c i < b*(a*c) ∧ ds.turn a b c i/(a*c) = i%(b*c)/c ∧
+    ds.turn a b c i%(a*c)/c = i/(b*c) ∧ ds.turn a b c i%(a*c)%c = i%(b*c)%c
+  obtain ⟨x,tail⟩ := ds.split a (b*c) i h
+  obtain ⟨y,z⟩ := ds.split b c _ tail
+  have l := dr.join_lt _ _ _ _ x z
+  have u := dr.join_lt _ _ _ _ y l
+  have p := div_mod_unique.nat (c*(i/(b*c))+i%(b*c)%c) c (i/(b*c)) (i%(b*c)%c) rfl z
+  have q := div_mod_unique.nat (a*c*(i%(b*c)/c)+(c*(i/(b*c))+i%(b*c)%c)) (a*c) (i%(b*c)/c) (c*(i/(b*c))+i%(b*c)%c) rfl l
+  unfold ds.turn; rw [if_pos h,←q.2]; exact ⟨u,q.1.symm,p.1.symm,p.2.symm⟩
+
++ ds.turn_range (a b c : ℕ) : ds.range (a*(b*c)) (b*(a*c)) (ds.turn a b c)
+  intro i; constructor
+  · intro k; by_contra e; unfold ds.turn at k; rw [if_neg e] at k; omega
+  · intro h; exact (ds.turn_ok a b c i h).1

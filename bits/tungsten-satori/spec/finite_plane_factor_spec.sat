@@ -1,5 +1,5 @@
-import finite_plane_factor
-import finite_plane_dimension
+import finite.plane_factor
+import finite.plane_dimension
 
 -- Six Walsh characters on the eight corners of a cube. Every
 -- coordinate contraction has rank six in an eight-dimensional

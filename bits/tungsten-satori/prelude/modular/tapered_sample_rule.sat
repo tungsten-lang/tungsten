@@ -1,0 +1,34 @@
+-- The rule uses the original mass budget on pairs outside the core.
+import modular.tapered_node_block
+import modular.sample_rule_subtraction
+
+-> amp.remainder (P : α → Prop) (b : α → ℕ) (A : β → ℝ)
+    (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ) (t : ℕ) : ℂ :=
+  complex.mul (complex.inv ν) (csum (k t) (fun r =>
+    amp.node_residual_total (fun a => P a ∧ b a≠0) m pull W C A (Y t r) (q t r) x y))
+
++ amp.remainder.block (P Q : α → Prop) (sub : ∀ a, P a → Q a) (b : α → ℕ)
+    (A : β → ℝ) (range : ∀ v, 0≤A v ∧ A v≤1) (U : β → Prop) (core : ∀ v, U v → A v=1)
+    (m i j : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ) (t : ℕ)
+    (V : β → ℕ → ℂ) (series : ∀ u, ∀ l<m, cfam_sum (fun a => Q a ∧ C j (pull a u)) (fun a => W (pull a u) l) (V u l))
+    (B : ℕ → ℝ)
+    (mass : ∀ r<k t, ∀ d p, cfam_list (amp.missing P b U pull (Y t r)) d p →
+      (∑ a<d, amp.node_mass m i j pull W C (Y t r) (q t r) (p a))≤B r) :
+    l2.block_size m i j (fun x y => amp.remainder P b A m x y pull W C k Y q ν t)≤
+      complex.abs (complex.inv ν)*(∑ r<k t, B r)
+  set F := fun r => amp.node_residual_total (fun a => P a ∧ b a≠0) m pull W C A (Y t r) (q t r) with hF
+  set D := fun x y => amp.remainder P b A m x y pull W C k Y q ν t with hD
+  have eq : ∀ x<m, ∀ y<m, D (i*m+x) (j*m+y)=
+      complex.mul (complex.inv ν) (csum (k t) (fun r => F r (i*m+x) (j*m+y)))
+    intro x hx y hy
+    rw [hF,hD]; unfold amp.remainder; trivial
+  apply l2.block_size.rule m i j (k t) D F (complex.inv ν) eq B
+  intro r hr; rw [hF]
+  have inc : ∀ a, P a ∧ b a≠0 → Q a := by intro a h; exact sub a h.1
+  apply amp.node_residual_total.bound (fun a => P a ∧ b a≠0) Q inc m i j pull W C A range U core (Y t r) (q t r) (V (Y t r)) (series (Y t r)) (B r)
+  intro d p mem; apply mass r hr d p
+  have e : amp.missing P b U pull (Y t r)=(fun a => (P a ∧ b a≠0) ∧ ¬(U (Y t r) ∧ U (pull a (Y t r))))
+    funext a; unfold amp.missing; trivial
+  rw [e]; exact mem

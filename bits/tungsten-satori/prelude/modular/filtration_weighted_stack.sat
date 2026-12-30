@@ -1,0 +1,36 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Insert the smallest subspace first. At each stage the
+-- positive support lies in the next subspace.
+import modular.filtration_indicator_pairing
+
+-> mz.stack (C : SectionChart α σ) (B : ℕ → σ → Prop) (b : ℕ → ℝ) (n : ℕ) : α :=
+  nat_rec (mz.origin C) (fun i x => mz.clip C (B i) (C.S (b i) x)) n
+
++ mz.next (C : SectionChart α σ) (B : ℕ → σ → Prop) (b : ℕ → ℝ) (n : ℕ) :
+    mz.stack C B b (n+1)=mz.clip C (B n) (C.S (b n) (mz.stack C B b n))
+  unfold mz.stack;rw [←succ_eq_add_one.nat,nat_rec_succ]
+
++ mz.sum (P : JetGeometry σ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart P r C K)
+    (B : ℕ → σ → Prop) (N : ℕ) (f : jz.chain P B N) (b : ℕ → ℝ)
+    (n : ℕ) (l : ∀ j<n, 0≤b j) :
+    mz.pos C (mz.stack C B b n) ∧ mz.inside C (B n) (mz.stack C B b n) ∧
+    ∀ y, mz.pos C y → K.inner (mz.stack C B b n) y=(∑ i<n, b i*K.inner (mz.atom C (B i)) y)
+  induction n with l n ih l
+  · unfold mz.stack;rw [nat_rec_zero]
+    have u := mz.indicator P r C K h _ (mz.null P r C K h).1
+    refine ⟨mz.positive _ _ _ u,?_,?_⟩
+    · intro t v j;obtain p | z := (mz.flat P r C K h t v).mp j
+      · left;exact p
+      right;rw [z];exact mz.zero P r C K h _ (f.1 0)
+    intro y p;rw [mz.vanish P r C K h,sum_below_zero]
+  rw [succ_eq_add_one.nat,mz.next]
+  obtain ⟨p,i,q⟩ := ih (by intro j u;exact l j (by omega))
+  have d := l n (by omega)
+  have v := mz.shift C K h.2.1 _ p _ d
+  have w := mz.restrict P r C K h _ (f.1 n) _ v
+  refine ⟨mz.nonneg _ _ _ _ v w,?_,?_⟩
+  · intro t x j;obtain a | u := ((w t x).mp j).2
+    · left;exact a
+    right;exact f.2.1 n (n+1) (by omega) x u
+  intro y j;rw [mz.layer P r C K h _ (f.1 n) _ _ _ p i j d,q _ j,sum_below_succ]

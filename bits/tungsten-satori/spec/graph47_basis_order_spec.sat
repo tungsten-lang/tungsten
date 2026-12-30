@@ -1,4 +1,4 @@
-import graph47_basis_order
+import graph47.basis_order
 
 + rqt.moves : g47.place 319 = 913 ∧ g47.place 639 = 914 ∧ g47.place 913 = 319 ∧ g47.place 914 = 639
   decide

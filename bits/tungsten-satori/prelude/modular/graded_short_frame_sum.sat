@@ -1,0 +1,36 @@
+-- Comparing a subspace weight with the product of vector
+-- weights does not require a canonical choice of shortest frame.
+import modular.graded_short_frames
+import modular.graded_level_row_sum
+
++ cuwa.inv_power.frame (m n : ℕ) (S D : ℝ) (p : ℕ → ℝ) (pd : 0<D)
+    (pos : ∀ i<m, 0<p i) (cost : real_prod m p≤S*D) :
+    cuwa.inv_power n D≤S^n*real_prod m (fun i => 1/(p i)^n)
+  have u := real_prod.pos m p pos
+  unfold cuwa.inv_power
+  rw [if_pos pd,real_prod.reciprocal_pow,←mul_div_assoc.real,mul_one.real]
+  apply (div_le_div_iff.real _ _ _ _ (pow_pos.real D n pd) (pow_pos.real _ n u)).mpr
+  rw [one_mul.real,←mul_pow.real]
+  exact pow_le_pow_left.real _ _ n (by linarith) cost
+
++ cuwa.head_mass.of_siegel (d N b m : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ox : cwct.ok d N b X) (S C : ℝ) (ps : 0≤S)
+    (short : cuwa.siegel d N b m X S) (mass : cuwa.vector_mass d N b X C) :
+    cuwa.head_mass d N b m X (S^(b+1)*C^m)
+  intro r B heads
+  set Y := fun i => choice (cuwa.short_frame d N b m X S (B i)) with hY
+  have live : ∀ i<r, cuwa.short_frame d N b m X S (B i) (Y i)
+    intro i hi; rw [hY]
+    exact choice.spec _ (short (B i) (heads.1 i hi))
+  have sep : ∀ i<r, ∀ t<r, (∀ j<m, cuwa.same_vector b (Y i j) (Y t j)) → i=t
+    intro i hi t ht same
+    have eq := cuwa.box_matrix.same (cm_field d N) b m (Y i) (Y t) same
+    have a := cuwa.same_head.common _ b m _ _ _ (cuwa.same_head.symm _ b m _ _ (live i hi).1) eq
+    exact heads.2 i hi t ht (cuwa.same_head.common _ b m _ _ _ (cuwa.same_head.symm _ b m _ _ a) (cuwa.same_head.symm _ b m _ _ (live t ht).1))
+  have bound := cuwa.vector_mass.tuples d N b m X C mass r Y (fun i hi => (live i hi).2.1) sep
+  have h := mul_le_mul_of_nonneg_left.real _ _ (S^(b+1)) bound (pow_nonneg.real S _ ps)
+  rw [←sum_const_mul.real] at h
+  apply le_trans.real _ _ _ _ h
+  apply sum_le.real; intro i hi
+  have pd := (cuwa.unscaled_disc.spec d N b m ok F X ox (B i) (heads.1 i hi)).1
+  exact cuwa.inv_power.frame m (b+1) S _ (fun j => cuwa.box_price (euler_totient N) (Y i j).1) pd (by intro j hj; exact cuwa.box_price.pos _ _) (live i hi).2.2

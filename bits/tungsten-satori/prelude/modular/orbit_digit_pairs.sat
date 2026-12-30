@@ -1,0 +1,59 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Depth n, independent coordinate i. X and Y are complementary
+-- masks on the same stack. S n i is the supported family of points.
+import modular.cone_exchange_cancellation
+import modular.residue_exchange_descent
+
+-> oc.total (D : GaussianDigits α) (X Y : ℕ → ℕ → α) (n i : ℕ) : α :=
+  D.space.join (X n i) (Y n i)
+
+-> oc.half (D : GaussianDigits α) (X Y : ℕ → ℕ → α) (n i : ℕ) : α :=
+  D.space.join (Y n i) (X (n+1) i)
+
+-> oc.flag (D : GaussianDigits α) (N : ℕ) (S : ℕ → ℕ → α → Prop) (X Y : ℕ → ℕ → α) : Prop :=
+  (∀ i, X 0 i=D.zero) ∧
+  (∀ n, n≤N → ∀ i, S n i (X n i) ∧ S n i (oc.total D X Y n i)) ∧
+  (∀ n, n<N → ∀ i, S (n+1) i (oc.half D X Y n i)) ∧
+  (∀ n, n≤N → ∀ i j, (bp.len D (X n i))^2=(bp.len D (X n j))^2) ∧
+  (∀ n, n<N → ∀ i, D.inner (X n i) (X (n+1) i)=(bp.len D (X n i))^2) ∧
+  ∀ n m, n≤N → m≤N → ∀ i, D.inner (X n i) (Y m i)=0
+
+-> oc.room (D : GaussianDigits α) (N : ℕ) (S : ℕ → ℕ → α → Prop) : Prop :=
+  (∀ n m, n≤m → m≤N → ∀ i x, S n i x → S m i x) ∧
+  (∀ i, S N i D.zero) ∧
+  ∀ i j x y, S N i x → S N j y → 0≤D.inner x y
+
+-- Opposites for a whole 0/1 stack. The additional points on
+-- earlier coordinates will test the sum in the residue cone.
+-> oc.anchor (D : GaussianDigits α) (R : α → α → ℝ) (N : ℕ) (S : ℕ → ℕ → α → Prop)
+    (T : ℕ → ℕ → α) : Prop :=
+  (∀ n, n≤N → ∀ i j, i≠j → ∀ x y, S N j x → S N j y → ∃ o,
+    bp.reverse D R (T n i) o ∧ 0≤D.inner x o ∧ 0≤D.inner y o ∧
+      ∀ w, S n i w → bp.split D (T n i) o w) ∧
+  ∀ n, n≤N → ∀ i, ∃ o, bp.reverse D R (T n i) o ∧
+    (∀ w, S n i w → bp.split D (T n i) o w) ∧ ∀ j, j<i → ∀ x, S N j x → 0≤D.inner x o
+
+-> oc.flat (D : GaussianDigits α) (N : ℕ) (S : ℕ → ℕ → α → Prop) (X Y : ℕ → ℕ → α) : Prop :=
+  ∀ n, n≤N → ∀ i w, S n i w →
+    D.inner w (oc.total D X Y n i)≤D.inner w (X n i)+D.inner w (Y n i)
+
++ oc.up (D : GaussianDigits α) (N : ℕ) (S : ℕ → ℕ → α → Prop) (h : oc.room D N S)
+    (n : ℕ) (hn : n≤N) (i : ℕ) (x : α) (hx : S n i x) : S N i x
+  exact h.1 n N hn (by omega) i x hx
+
++ oc.whole (D : GaussianDigits α) (p N : ℕ) (S : ℕ → ℕ → α → Prop)
+    (fr : bp.frame D p) (R : α → α → ℝ) (red : bp.reduction D p R) (h : oc.room D N S)
+    (T : ℕ → ℕ → α) (a : oc.anchor D R N S T)
+    (n : ℕ) (hn : n≤N) (i j : ℕ) (ne : i≠j) (m : S n i (T n i))
+    (x y w : α) (u : S N j x) (v : S N j y) (b : S n i w) :
+    bp.cut D R (T n i) x y w
+  obtain ⟨o,rev,t,l,all⟩ := a.1 n hn i j ne x y u v
+  have op := bp.reverse.opposite D p R red _ _ rev
+  have q := oc.up D N S h n hn i _ m
+  have k := h.2.2 j i _ _ u q
+  have z := h.2.2 j i _ _ v q
+  refine ⟨o,rev,?_,?_,all w b,?_,?_⟩
+  · unfold bp.split;linarith
+  · unfold bp.split;linarith
+  · linarith [bp.opposite.bound D p fr.2.1 fr.2.2.2.2 _ _ x op]
+  linarith [bp.opposite.bound D p fr.2.1 fr.2.2.2.2 _ _ y op]

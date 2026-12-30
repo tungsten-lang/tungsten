@@ -1,0 +1,24 @@
+-- Compare two normalizations at different base points, coset by coset.
+import modular.coset_sum_comparison
+import modular.subgroup_weight_total
+
++ amp.orbit_share.factor_compare (D U R : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (u : cspa.sub D U one mul inv) (r : cspa.sub D R one mul inv)
+    (sub : ∀ a, R a → U a) (pull : α → β → β)
+    (act : ∀ a b, D a → D b → ∀ t, pull (mul a b) t=pull b (pull a t))
+    (h k : β → ℝ) (y z : β)
+    (a : cfam_sum U (fun v => complex.of_real (h (pull v y))) (cfam_sum.total U (fun v => complex.of_real (h (pull v y)))))
+    (b : cfam_sum U (fun v => complex.of_real (k (pull v z))) (cfam_sum.total U (fun v => complex.of_real (k (pull v z)))))
+    (same : ∀ v, U v → ∃ s, cfam_sum R (fun w => complex.of_real (h (pull w (pull v y)))) s ∧
+        cfam_sum R (fun w => complex.of_real (k (pull w (pull v z)))) s) :
+    amp.orbit_share.factor U pull h y=amp.orbit_share.factor U pull k z
+  have local : ∀ v, U v → ∃ s, cfam_sum R (fun w => complex.of_real (h (pull (mul v w) y))) s ∧
+        cfam_sum R (fun w => complex.of_real (k (pull (mul v w) z))) s
+    intro v hv;obtain ⟨s,l,m⟩ := same v hv
+    refine ⟨s,?_,?_⟩
+    · apply cfam_sum.congr _ _ _ _ _ (by intro w;trivial) _ l
+      intro w hw;rw [act v w (u.le v hv) (r.le w hw)]
+    apply cfam_sum.congr _ _ _ _ _ (by intro w;trivial) _ m
+    intro w hw;rw [act v w (u.le v hv) (r.le w hw)]
+  have eq := amp.coset.compare_on D R U one mul inv g r u.le (by intro x t hx ht;exact u.mul_in x t hx (sub t ht)) _ _ _ _ a b local
+  unfold amp.orbit_share.factor;rw [eq]

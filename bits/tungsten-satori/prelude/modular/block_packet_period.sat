@@ -1,0 +1,100 @@
+-- A compact right action preserves the scalar conductor of an unmixed block source.
+import modular.cm_source_residue_blocks
+import modular.residue_mode_pairing
+
++ FiniteVacuumPacket.right_source_period (F : FiniteVacuumPacket) (d N c n r : ℕ) (E : ℂ → Prop)
+    (R : (ℂ → ℝ) → Mat r r) (scale : (ℂ → ℝ) → ℂ) (dim : F.coordinates=n*r) (clear : F.cleared_phases d N c)
+    (right : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w r (R w)) (unit : ∀ w : ℂ → ℝ, cfin_place w → w (scale w)≤1) :
+    let push := fun X w => cmat.mul r (cmat.scalar_multiple (scale w) X) (R w) in
+    let value := fun X => F.act d N (cm_adelic.vacuum d N (n*r)) (cm_adelic.flatten r (push X)) in
+    ∀ X Y : Mat n r, (∀ i<n, ∀ j<r, ccm_cong E (ccm_box.den (c*c)) (Y i j) (X i j)) → value X=value Y
+  intro X Y diff
+  set S := fun X w => cmat.scalar_multiple (scale w) X with hS
+  set V := fun X w => cmat.mul r (S X w) (R w) with hV; set U := fun X w => cmat.mul r (cmat.mul n cmat.id (S X w)) (R w) with hU
+  have left : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den 1) cmat.id)
+    intro w fw i ii j jj; obtain ⟨p,pw⟩ := fw; unfold cmat.scalar_multiple
+    exact nfres.mul_le_one p w pw _ _ (cpadic_place.nat_le_one p w pw 1) (cmat.is_val_int_id w (cpadic_place.ultrametric p w pw) n i ii j jj)
+  have law := FiniteVacuumPacket.source_period F d N c 1 n r E (fun _ => cmat.id) R scale dim clear left right unit X Y (by rw [one_mul.nat]; exact diff)
+  simp only [←hS,←hU] at law
+  set f := F.act d N (cm_adelic.vacuum d N (n*r)) with hf
+  have eq : ∀ Z : Mat n r, f (cm_adelic.flatten r (U Z))=f (cm_adelic.flatten r (V Z))
+    intro Z; rw [hf]; apply FiniteVacuumPacket.act_congr_finite F d N (n*r) dim; intro w fw t tt
+    have rp : 0<r := by by_contra no; have z : r=0 := by omega; rw [z,mul_zero.nat] at tt; omega
+    have ii := (div_lt_iff_lt_mul.nat t n r rp).mpr tt
+    unfold cm_adelic.flatten; rw [hU,hV]; unfold cmat.mul; apply csum.congr; intro k kk
+    have e := cmat.mul_id_left n (S Z w) (t/r) k ii; unfold cmat.mul at e; rw [e]
+  rw [hU,hV,hS] at eq; rw [eq X,eq Y] at law; exact law
+
+#axioms FiniteVacuumPacket.right_source_period
+
+-- In a zero-sum rectangle a nonzero weighted cell must be balanced by another cell.
++ csum.rectangle_balance (n m i j : ℕ) (f : Mat n m) (ii : i<n) (jj : j<m)
+    (total : csum n (fun h => csum m (f h))=complex.zero) :
+    let rest := fun h k => if h=i ∧ k=j then complex.zero else f h k in
+    csum n (fun h => csum m (rest h))=complex.neg (f i j) ∧
+    (f i j≠complex.zero → ∃ h<n, ∃ k<m, ¬(h=i ∧ k=j) ∧ f h k≠complex.zero)
+  set rest := fun h k => if h=i ∧ k=j then complex.zero else f h k with hr
+  set one := fun h k => if h=i then (if k=j then f h k else complex.zero) else complex.zero with ho
+  have add : csum n (fun h => csum m (f h))=complex.add (csum n (fun h => csum m (rest h))) (csum n (fun h => csum m (one h)))
+    rw [←csum.add]; apply csum.congr; intro h hh; rw [←csum.add]; apply csum.congr; intro k kk
+    rw [hr,ho]; by_cases hi : h=i
+    · by_cases kj : k=j
+      · rw [if_pos ⟨hi,kj⟩,if_pos hi,if_pos kj,complex.zero_add]
+      · rw [if_neg (by intro both; exact kj both.2),if_pos hi,if_neg kj,complex.add_zero]
+    · rw [if_neg (by intro both; exact hi both.1),if_neg hi,complex.add_zero]
+  have row : ∀ h<n, csum m (one h)=(if h=i then f h j else complex.zero)
+    intro h hh; by_cases eq : h=i
+    · rw [if_pos eq]; have E : one h=(fun k => if k=j then f h k else complex.zero) := by funext k; rw [ho,if_pos eq]
+      rw [E,csum.single m j (f h) jj]
+    · rw [if_neg eq]; apply csum.zero_of_all_zero; intro k kk; rw [ho,if_neg eq]
+  have sole := csum.congr n _ _ row; rw [csum.single n i (fun h => f h j) ii] at sole
+  set z := csum n (fun h => csum m (rest h)) with hz
+  rw [total,sole] at add
+  have bal : z=complex.neg (f i j)
+    calc z=complex.sub (complex.add z (f i j)) (f i j) := by ring
+      _=complex.neg (f i j) := by rw [←add]; ring
+  rw [hz,hr] at bal; refine ⟨bal,?_⟩; intro nz; by_contra no
+  have vanish : ∀ h<n, csum m (rest h)=complex.zero
+    intro h hh; apply csum.zero_of_all_zero; intro k kk; rw [hr]; by_cases same : h=i ∧ k=j
+    · rw [if_pos same]
+    · rw [if_neg same]; by_contra non; apply no; use h; refine ⟨hh,?_⟩; use k; exact ⟨kk,same,non⟩
+  have zero := csum.zero_of_all_zero n _ vanish; rw [←hz] at zero
+  apply nz; rw [zero,complex.zero_add] at add; exact add.symm
+
+#axioms csum.rectangle_balance
+
++ csum.two_discrepant_cells (n m : ℕ) (u v weight : Mat n m)
+    (separate : ∀ h<n, ∀ k<m, u h k=v h k → u h k=complex.zero)
+    (nonzero : csum n (fun h => csum m (fun k => complex.mul (u h k) (weight h k)))≠complex.zero) :
+    let f := fun h k => complex.mul (complex.sub (u h k) (v h k)) (weight h k) in
+    csum n (fun h => csum m (f h))=complex.zero →
+    ∃ i<n, ∃ j<m, f i j≠complex.zero ∧ ∃ h<n, ∃ k<m, ¬(h=i ∧ k=j) ∧ f h k≠complex.zero
+  intro total; set f := fun h k => complex.mul (complex.sub (u h k) (v h k)) (weight h k) with hf
+  have hit : ∃ i<n, ∃ j<m, complex.mul (u i j) (weight i j)≠complex.zero
+    by_contra none; apply nonzero; apply csum.zero_of_all_zero; intro i ii; apply csum.zero_of_all_zero; intro j jj
+    by_contra yes; apply none; use i; refine ⟨ii,?_⟩; use j; exact ⟨jj,yes⟩
+  obtain ⟨i,ii,j,jj,nz⟩ := hit
+  have scalar : weight i j≠complex.zero := by intro z; apply nz; rw [z,complex.mul_zero]
+  have neq : complex.sub (u i j) (v i j)≠complex.zero := by intro z; apply nz; rw [separate i ii j jj (cfs.eq_of_sub_eq_zero _ _ z),complex.zero_mul]
+  have bad : f i j≠complex.zero := by rw [hf]; exact complex.mul_ne_zero _ _ neq scalar
+  have balance := csum.rectangle_balance n m i j f ii jj (by rw [hf]; exact total)
+  have other := balance.2 bad; rw [hf] at bad other; use i; refine ⟨ii,?_⟩; use j; exact ⟨jj,bad,other⟩
+
+#axioms csum.two_discrepant_cells
+
++ ResidueRepresentatives.block_pair_lattice (R : ResidueRepresentatives) (E : ℂ → Prop) (den period a b r h k : ℕ) (classes : R.source_classes E den period) :
+    cmat.bounded_matrix (fun z => cnf_int E (complex.mul (ccm_box.den den) z)) (a+b) r (R.block_pair a b r h k)
+  set O := fun z => cnf_int E (complex.mul (ccm_box.den den) z) with hO
+  have sample : ∀ n t : ℕ, cmat.bounded_matrix O n r (R.block_sample n r t)
+    intro n t; unfold ResidueRepresentatives.block_sample; apply cmat.pad_matrix_mem; intro i ii j jj
+    rw [hO]; exact classes.integral _ (frect.decode_valid R.count n r t classes.positive i ii j jj)
+  have top := sample a h; have bot := sample b k; unfold ResidueRepresentatives.block_pair cmat.from_rows
+  constructor
+  · intro i ii j jj; unfold cmat.from_rows; by_cases left : i<a
+    · rw [if_pos left]; exact top.1 i left j jj
+    · rw [if_neg left]; exact bot.1 (i-a) (by omega) j jj
+  · intro i j out; unfold cmat.from_rows; by_cases left : i<a
+    · rw [if_pos left]; apply top.2 i j; intro bounds; apply out; exact ⟨by omega,bounds.2⟩
+    · rw [if_neg left]; apply bot.2 (i-a) j; intro bounds; apply out; have ib := bounds.1; exact ⟨by omega,bounds.2⟩
+
+#axioms ResidueRepresentatives.block_pair_lattice

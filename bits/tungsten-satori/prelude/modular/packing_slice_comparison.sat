@@ -1,0 +1,97 @@
+-- An upper estimate on a larger sampling window also controls any separated slice.
+import modular.window_independent_mean
+import modular.packing_section_mass
+import modular.synthesis_gram_comparison
+
++ AmpRule.rescale.mean (R : AmpRule α) (c : ℝ) (f : α → ℝ) :
+    (R.rescale c).mean f=c*R.mean f
+  unfold AmpRule.mean;rw [AmpRule.rescale.size,AmpRule.rescale.point,←sum_const_mul.real]
+  apply sum_congr.real;intro i hi;rw [AmpRule.rescale.weight];simp;ring
+
++ packing.same_scale.between (C A D H : α → Prop) (E : ℕ → α → α → Prop)
+    (S R : ℕ → AmpRule α) (same : packing.same_scale C A D H E S R)
+    (t : ℕ) (sym : ∀ x y, C x → C y → E t x y → E t y x)
+    (f g : α → ℝ) (δ : ℝ) (nn : ∀ y, C y → H y → 0≤g y)
+    (inside : ∀ x, C x → D x → δ<f x → H x)
+    (near : ∀ x y, C x → D x → C y → H y → δ<f x → E t x y → f x≤g y+δ) :
+    (S t).mean f≤(R t).mean g+δ*(S t).mass D
+  obtain ⟨X,Y,c,p,u,v,e,r⟩ := same
+  obtain ⟨a,n,I,F,h,b⟩ := u t
+  obtain ⟨l,m,J,G,z,q⟩ := v t
+  have eq : l=a := by omega [h.largest l J z.base,z.largest a I h.base]
+  have test : (∑ i<n, (f (F i)-δ))≤∑ i<m, g (G i)
+    apply packing.top.between (fun x => C x ∧ D x) (fun x => C x ∧ H x) (E t) n m F G (by intro x y a b;exact sym x y a.1 b.1) h.points z.points z.top (fun x => x) (by intro x y a b u;exact u) (fun x => f x-δ) g
+    · intro x hx;exact nn x hx.1 hx.2
+    · intro x hx hx';exact ⟨hx.1,inside x hx.1 hx.2 (by linarith)⟩
+    intro x y hx hy pos close;linarith [near x y hx.1 hx.2 hy.1 hy.2 (by linarith) close]
+  have pr := (cast_le.real _ _).mpr h.reference;rw [cast_one.real] at pr
+  have pn := one_div_pos.real (a:ℝ) (by linarith)
+  rw [sum_sub.real] at test
+  have cost := packing.scaled.constant D a n F (by intro i hi;exact (h.points.1 i hi).2) δ
+  have lhs := mul_le_mul_of_nonneg_left.real _ _ (1/(a:ℝ)) test (by linarith)
+  have cheap : 1/(a:ℝ)*(∑ i<n, f (F i))≤1/(a:ℝ)*(∑ i<m, g (G i))+δ*(packing.scaled a n F).mass D
+    rw [←cost];nlinarith
+  have res := mul_le_mul_of_nonneg_left.real _ _ c cheap (by linarith)
+  rw [e,r,AmpRule.rescale.mean,AmpRule.rescale.mean,AmpRule.rescale.mass,b,q,eq,packing.scaled.mean,packing.scaled.mean]
+  nlinarith
+-> AmpRule.density_weights (F : AmpRule α) (u : α → ℝ) (i : ℕ) : ℝ :=
+  complex.re (F.weight i)*u (F.point i)
+
++ packing.same_scale.slice (C A D H : α → Prop) (E : ℕ → α → α → Prop)
+    (S R : ℕ → AmpRule α) (same : packing.same_scale C A D H E S R)
+    (t : ℕ) (sym : ∀ x y, C x → C y → E t x y → E t y x)
+    (P Q : α → Prop) (u : α → ℝ) (nn : ∀ y, C y → H y → 0≤u y)
+    (inside : ∀ x, C x → P x → Q x → H x)
+    (cover : ∀ x y, C x → P x → Q x → C y → H y → E t x y → 1≤u y)
+    (f : α → ℝ) (nf : ∀ x, 0≤f x) (δ : ℝ) (nd : 0≤δ)
+    (near : ∀ x y, C x → P x → Q x → C y → H y → E t x y → f x≤f y+δ) :
+    (∑ i<(S t).size, (S t).slice_weights P Q i*f ((S t).point i))≤
+      (∑ i<(R t).size, (R t).density_weights u i*f ((R t).point i))+δ*(S t).mass D
+  have sp : (S t).positive (fun x => C x ∧ D x)
+    obtain ⟨X,Y,c,p,a,b,e,r⟩ := same
+    exact packing.rescaled.positive C A D E S ⟨X,c,p,a,e⟩ t
+  have left : (∑ i<(S t).size, (S t).slice_weights P Q i*f ((S t).point i))=
+      (S t).mean (fun x => if P x ∧ Q x then f x else 0)
+    unfold AmpRule.slice_weights AmpRule.mean;apply sum_congr.real;intro i hi
+    obtain ⟨a,p,e⟩ := (sp.2 i hi).2
+    rw [e,complex.abs_of_real_nonneg a (by linarith),complex.of_real_re]
+    by_cases h : P ((S t).point i) ∧ Q ((S t).point i)
+    · rw [if_pos h,if_pos h]
+    rw [if_neg h,if_neg h];ring
+  have right : (∑ i<(R t).size, (R t).density_weights u i*f ((R t).point i))=(R t).mean (fun y => u y*f y)
+    unfold AmpRule.density_weights AmpRule.mean;apply sum_congr.real;intro i hi;ring
+  have live : ∀ x, δ<(if P x ∧ Q x then f x else 0) → P x ∧ Q x
+    intro x h;by_contra off;rw [if_neg off] at h;linarith
+  rw [left,right]
+  apply packing.same_scale.between C A D H E S R same t sym (fun x => if P x ∧ Q x then f x else 0) (fun y => u y*f y) δ
+  · intro y cy hy;exact mul_nonneg.real _ _ (nn y cy hy) (nf y)
+  · intro x cx dx h;obtain ⟨a,b⟩ := live x h;exact inside x cx a b
+  intro x y cx dx cy hy h e
+  have v := live x h;rw [if_pos v]
+  have a := near x y cx v.1 v.2 cy hy e
+  have b := mul_le_mul_of_nonneg_right.real _ _ _ (cover x y cx v.1 v.2 cy hy e) (nf y)
+  linarith
++ amp.family_energy.nonneg (k m : ℕ) (w : ℕ → ℝ) (nw : ∀ a<k, 0≤w a) (g : ℕ → ℕ → ℂ) :
+    0≤amp.family_energy k m w g
+  unfold amp.family_energy;apply sum_nonneg.real;intro a ha;exact mul_nonneg.real _ _ (nw a ha) (l2.energy.nonneg m (g a))
+
++ packing.same_scale.synthesis (C A D H : α → Prop) (E : ℕ → α → α → Prop)
+    (S R : ℕ → AmpRule α) (same : packing.same_scale C A D H E S R)
+    (t : ℕ) (sym : ∀ x y, C x → C y → E t x y → E t y x)
+    (P Q : α → Prop) (u : α → ℝ) (nn : ∀ y, C y → H y → 0≤u y)
+    (inside : ∀ x, C x → P x → Q x → H x)
+    (cover : ∀ x y, C x → P x → Q x → C y → H y → E t x y → 1≤u y)
+    (k m : ℕ) (w : ℕ → ℝ) (W : ℕ → α → ℕ → ℂ) (nw : ∀ a<k, 0≤w a) (one : (∑ a<k, w a)=1)
+    (h : ℝ) (nh : 0≤h)
+    (near : ∀ x y, C x → P x → Q x → C y → H y → E t x y →
+      ∀ p<k*m, ∀ q<k*m, complex.abs (complex.sub
+        (complex.mul (amp.flat_fields m W x p) (complex.conj (amp.flat_fields m W x q)))
+        (complex.mul (amp.flat_fields m W y p) (complex.conj (amp.flat_fields m W y q))))≤h)
+    (B : ℝ) (bound : (R t).synthesis_bound k m w W ((R t).density_weights u) B) :
+    (S t).synthesis_bound k m w W ((S t).slice_weights P Q) (B+h*(m:ℝ)*(S t).mass D)
+  intro g
+  have nn' : 0≤h*(m:ℝ)*amp.family_energy k m w g
+    exact mul_nonneg.real _ _ (mul_nonneg.real _ _ nh (cast_nonneg.real m)) (amp.family_energy.nonneg k m w nw g)
+  have a := packing.same_scale.slice C A D H E S R same t sym P Q u nn inside cover (fun x => complex.norm_sq (amp.synthesis k m w W g x)) (by intro x;exact complex.norm_sq_nonneg _) _ nn' (by intro x y cx px qx cy hy e;exact amp.synthesis.node_compare k m w W x y h nh nw one (near x y cx px qx cy hy e) g)
+  have z := bound g
+  nlinarith

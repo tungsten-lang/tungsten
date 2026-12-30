@@ -1,0 +1,22 @@
+-- Realize the remaining perfect matching with the same output
+-- coordinates as the other two.
+import dyadic.four_map
+
+-> xz.third (k : ℕ) : db.Old := db.old.mul (dal.edge 2 3 k) (dal.edge 0 1 k)
+
++ xz.third_iso (d k : ℕ) (p : 2 ≤ d) (a : 0 < k) :
+    da.Iso (dp.form d (xz.third k)) (da.product (dj.diag k (dj.ends 2 3)) (dj.diag k (dj.ends 0 1)))
+  have u := dal.active d k (dj.ends 2 3) a (by intro i hi; unfold dj.ends at hi; omega)
+  have v := dal.active d k (dj.ends 0 1) a (by intro i hi; unfold dj.ends at hi; omega)
+  exact da.trans _ _ _ (dp.mul d (db.alphabet k (dj.ends 2 3)) (db.alphabet k (dj.ends 0 1))) (da.congr _ _ _ _ u v)
+
++ xz.third_map (d k : ℕ) (p : 2 ≤ d) (a : 0 < k) :
+    xw.from d (xz.third k) (fun x => ∑ i < k, ∑ j < k, xw.A (d+2) x j*xw.B x j*xw.C x i*xw.D x i)
+  have r := xz.local d p _ _ (xz.third_iso d k p a) (fun t u => xw.L (db.snd u) t) (fun t u => xw.R (db.snd u) t) (fun t u => xw.L (db.fst u) t) (fun t u => xw.R (db.fst u) t) (by intro t u; exact dsa.bit _) (by intro t u; exact dsa.bit _) (by intro t u; exact dsa.bit _) (by intro t u; exact dsa.bit _)
+  obtain ⟨W,w,f⟩ := r; refine ⟨W,w,?_⟩; intro x; rw [f]
+  have g : ∀ i j, db.fst (db.pair i j) = i := by intro i j; exact (db.pair_spec i j).1
+  have h : ∀ i j, db.snd (db.pair i j) = j := by intro i j; exact (db.pair_spec i j).2
+  simp only [xz.image,da.product,dj.diag,da.pair,g,h]
+  simp [dj.label,dj.ends,xw.A,xw.B,xw.C,xw.D]
+  apply sum_below.congr; intro i hi; apply sum_below.congr; intro j hj
+  simp only [da.pair,g,h]; simp [dj.label,dj.ends]

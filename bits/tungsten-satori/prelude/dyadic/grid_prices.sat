@@ -1,0 +1,57 @@
+-- Weighted restrictions of the three-site price matrix. The same
+-- tensor comparison works in larger dimensions, with the price of
+-- the diagonal on the triple as the local unit.
+import dyadic.idle_tangent
+
+-> dit.path (m n : ℕ) : db.Old := db.old.mul (dal.edge 0 1 (m+1)) (dal.edge 0 2 (n+1))
+
++ dit.edge (i j k : ℕ) (a : i < 3) (b : j < 3) (p : 0 < k) :
+    idle.stable 1 (dal.edge i j k)
+  apply idle.alphabet 1 k (dj.ends i j) p
+  intro t h; unfold dj.ends at h; obtain l | r := h <;> omega
+
++ db.grid_order (m n k p q d : ℕ) (a : 0 < k) (b : k ≤ m*n) (u : 0 < p) (v : 0 < q)
+    (w : (m+1)*(n+1)+1 ≤ p+q) (hd : 1 ≤ d) :
+    db.oldBelow d (dit.combine (dit.path m n) (dal.edge 1 2 k) p q) (dit.combine (dit.local p) (dit.local q) p q)
+  have x := dit.edge 0 1 (m+1) (by decide) (by decide) (by omega)
+  have y := dit.edge 0 2 (n+1) (by decide) (by decide) (by omega)
+  have z := dit.edge 1 2 k (by decide) (by decide) a
+  refine db.idle_tangent (dit.path m n) (dal.edge 1 2 k) p q d u v (idle.product 1 _ _ x y) z ?_ hd
+  intro V t; unfold dit.path; rw [t.mul]
+  have f := (cast_le.real _ _).mpr w
+  rw [cast_add.real p q] at f
+  exact le_trans.real _ _ _ (dal.rates V t m n k a b) f
+
++ dit.path_price (m n d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    H (dit.path m n)*log 2 = dhx.edge H 0 1*log ((m+1:ℕ):ℝ) + dhx.edge H 0 2*log ((n+1:ℕ):ℝ)
+  have op := db.fixed db.old (db.oldBelow d) s
+  have mul : ∀ A B, H (db.old.mul A B) = H A+H B
+    intro A B; exact h.additive A B (db.old.mul A B) (op.tensor A B)
+  unfold dit.path; rw [mul,right_distrib.real]
+  unfold dal.edge; rw [db.alphabet_price d s H h (m+1) _ (by omega),db.alphabet_price d s H h (n+1) _ (by omega)]
+  rfl
+
++ dit.product_price (X Y : db.Old) (p q d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    H (dit.combine X Y p q)*log 2 = (p:ℝ)*(H X*log 2)+(q:ℝ)*(H Y*log 2)
+  rw [dit.cost X Y p q d s H h]; ring
+
+-> dit.grid (m n k p q : ℕ) (x y z F : ℝ) : Prop :=
+  (p:ℝ)*(x*log ((m+1:ℕ):ℝ) + y*log ((n+1:ℕ):ℝ))+(q:ℝ)*(z*log (k:ℝ)) ≤
+    (p:ℝ)*(F*log (p:ℝ))+(q:ℝ)*(F*log (q:ℝ))
+
++ dit.canonical (m n k p q d : ℕ) (a : 0 < k) (b : k ≤ m*n) (u : 0 < p) (v : 0 < q)
+    (w : (m+1)*(n+1)+1 ≤ p+q) (hd : 1 ≤ d) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    dit.grid m n k p q (dhx.edge H 0 1) (dhx.edge H 0 2) (dhx.edge H 1 2) (H dsa.full)
+  have r := h.monotone (dit.combine (dit.path m n) (dal.edge 1 2 k) p q) (dit.combine (dit.local p) (dit.local q) p q) (db.grid_order m n k p q d a b u v w hd)
+  have t := mul_le_mul_of_nonneg_right.real _ _ (log 2) r (log_nonneg 2 (by decide))
+  rw [dit.product_price _ _ p q d s H h,dit.product_price _ _ p q d s H h,dit.path_price m n d s H h,dit.price p u d s H h,dit.price q v d s H h] at t
+  unfold dal.edge at t; rw [db.alphabet_price d s H h k (dj.ends 1 2) a] at t
+  exact t
+
++ dit.increase (m n k p q : ℕ) (x y z A B : ℝ) (u : 0 < p) (v : 0 < q)
+    (h : dit.grid m n k p q x y z A) (f : A ≤ B) : dit.grid m n k p q x y z B
+  have mono : ∀ r : ℕ, 0 < r → (r:ℝ)*(A*log (r:ℝ)) ≤ (r:ℝ)*(B*log (r:ℝ))
+    intro r c
+    have a : 1 ≤ (r:ℝ) := by rw [←cast_one.real,cast_le.real]; omega
+    exact mul_le_mul_of_nonneg_left.real _ _ _ (mul_le_mul_of_nonneg_right.real _ _ _ f (log_nonneg _ a)) (cast_nonneg.real r)
+  unfold dit.grid at h ⊢; linarith [mono p u,mono q v]

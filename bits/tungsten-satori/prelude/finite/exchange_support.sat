@@ -1,0 +1,51 @@
+-- Support criteria for the two lists used in basis exchange.
+import finite.basis_exchange
+import symmetric_support_pivot
+
+-> fsb.robust (k r : ℕ) (A : ℕ → ℕ → ℝ) : Prop :=
+  ∀ i j, fsb.sees k A (fun t => t < r ∧ t ≠ i ∧ t ≠ j)
+
+-> fsb.joint (k r : ℕ) (B : ℕ → ℕ → ℝ) : Prop :=
+  ∀ (T : ℕ → ℕ) (w z : ℕ → ℝ), sdi.cover r (k+2) T (sdi.obs k B w) →
+    sdi.cover r (k+2) T (sdi.obs k B z) →
+    ∀ i < k, w i ≠ 0 → z i = 0 → ∀ j < k, z j = 0
+
++ sdi.robust (k r : ℕ) (l : 3 < k) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : sdl.fit k r x X Y) (A B : ℕ → ℕ → ℝ) (g : alt.split k r X A B) :
+    fsb.robust k r A
+  intro i j w s a p; by_contra bad
+  let T := fun m => if m = 0 then i else j
+  have f : sdi.cover r 2 T (sdi.obs k A w)
+    intro t ht v
+    by_cases b : t = i
+    · exact ⟨0,by decide,by rw [T_def,if_pos (by decide),b]⟩
+    · by_cases u : t = j
+      · exact ⟨1,by decide,by rw [T_def,if_neg (by decide),u]⟩
+      · exfalso; exact bad ⟨t,⟨ht,b,u⟩,v⟩
+  have y := sdi.single k r 2 x X Y h A B g T w f s a p; omega
+
++ sdi.joint (k r : ℕ) (l : 3 < k) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : sdl.fit k r x X Y) (A B C D : ℕ → ℕ → ℝ) (g : alt.split k r X A B) (b : alt.split k r Y C D) :
+    fsb.joint k r A
+  intro T w z c d i hi p q j hj; by_contra f
+  have t := sdi.double k r (k+1) x X Y h (by omega) A B C D g b T w z c d i j hi hj p q f
+  omega
+
++ fsb.replace (k r i : ℕ) (A P : ℕ → ℕ → ℝ) (T : ℕ → ℕ)
+    (h : fbi.pair k k P (fsb.pick A T)) (p : fsb.robust k r A) (s : ℕ) (a : s < k) :
+    ∃ t, fsb.free k r i T t ∧ ∃ Q, fbi.pair k k Q (fsb.pick A (fsb.change T s t))
+  have v : ∃ j < k, P s j ≠ 0
+    by_contra bad
+    have z : finite_l2.dot k (A (T s)) (P s) = 0
+      unfold finite_l2.dot; apply sum_below.eq_zero.real; intro j hj
+      have f : P s j = 0 := by by_contra c; exact bad ⟨j,hj,c⟩
+      rw [f]; ring
+    rw [fsb.read k A P T h s s a a,if_pos (by omega)] at z; linarith
+  obtain ⟨j,b,v1⟩ := v
+  obtain ⟨t,u1,f⟩ := p i (T s) (P s) j b v1
+  obtain ⟨d,m,q⟩ := u1
+  refine ⟨t,⟨d,m,?_⟩,fsb.exchange k A P T h s t a f⟩
+  intro u hu e; rw [←e,fsb.read k A P T h s u a hu] at f
+  by_cases g : s = u
+  · rw [g] at q; exact q e.symm
+  · rw [if_neg g] at f; exact f (by rfl)

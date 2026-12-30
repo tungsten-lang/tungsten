@@ -1,0 +1,5 @@
+import modular.hua_projected_shears
+
+#axioms hua.project.readable
+#axioms hua.project.mem
+#axioms hua.project.rows

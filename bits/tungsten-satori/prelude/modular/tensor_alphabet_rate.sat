@@ -1,0 +1,72 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Alphabet growth in New/Seed/Tensor/Functional.lean, comap_ghz.
+-- We use only the product law and monotonicity on nonempty alphabets.
+import analysis.classical_landau_osc
+
++ alphabet.compare (a b c d : ℝ) (ha : 0≤a) (hb : 0<b) (hd : 0≤d)
+    (step : ∀ m n : ℕ, (m:ℝ)*a≤(n:ℝ)*b → (m:ℝ)*c≤(n:ℝ)*d) :
+    b*c≤a*d
+  by_contra bad
+  have gap : 0<b*c-a*d := by linarith
+  obtain ⟨m,hm⟩ := exists_nat_gt.real (b*d/(b*c-a*d))
+  have large := (div_lt_iff.real _ _ _ gap).mp hm
+  have nm := mul_nonneg.real _ _ (cast_nonneg.real m) ha
+  obtain ⟨n,low,high⟩ := nat_floor.exists ((m:ℝ)*a/b) (div_nonneg.real _ _ nm (by linarith))
+  have x := (le_div_iff.real _ _ _ hb).mp low
+  have y := (div_lt_iff.real _ _ _ hb).mp high
+  have v := step m (n+1) (by linarith)
+  rw [cast_succ.real] at v
+  linarith [mul_le_mul_of_nonneg_right.real _ _ _ x hd,mul_le_mul_of_nonneg_left.real _ _ _ v (le_of_lt.real _ _ hb)]
+
+-> alphabet.law (f : ℕ → ℝ) : Prop :=
+  f 1=1 ∧ (∀ a b : ℕ, 0<a → a≤b → f a≤f b) ∧
+    ∀ a b : ℕ, 0<a → 0<b → f (a*b)=f a*f b
+
++ alphabet.law.powers (f : ℕ → ℝ) (h : alphabet.law f) (a : ℕ) (p : 0<a) (m : ℕ) :
+    f (a^m)=(f a)^m
+  induction m with j ih
+  · rw [pow_zero.nat,pow_zero.real];exact h.1
+  rw [succ_eq_add_one.nat,pow_succ.nat,pow_succ.real,h.2.2 _ _ (pow_pos.nat a j p) p,ih]
+
++ alphabet.law.cross (f : ℕ → ℝ) (h : alphabet.law f) (a b : ℕ) (p : 0<a) (q : 1<b) :
+    log (b:ℝ)*log (f a)≤log (a:ℝ)*log (f b)
+  have x := (cast_le.real 1 a).mpr (by omega);rw [cast_one.real] at x
+  have y := (cast_lt.real 1 b).mpr q;rw [cast_one.real] at y
+  have u : 1≤f a := by rw [←h.1];exact h.2.1 1 a (by omega) (by omega)
+  have v : 1≤f b := by rw [←h.1];exact h.2.1 1 b (by omega) (by omega)
+  apply alphabet.compare _ _ _ _ (log_nonneg _ x) (log_pos _ y) (log_nonneg _ v)
+  intro m n le
+  have ap := pow_pos.nat a m p
+  have bp := pow_pos.nat b n (by omega)
+  have r : a^m≤b^n
+    apply (cast_le.real _ _).mp
+    apply (log_le_log _ _ ((cast_pos.real _).mpr ap) ((cast_pos.real _).mpr bp)).mp
+    rw [cast_pow.real,cast_pow.real,log_pow _ _ (by linarith),log_pow _ _ (by linarith)];exact le
+  have z := h.2.1 _ _ ap r
+  rw [alphabet.law.powers f h a p m,alphabet.law.powers f h b (by omega) n] at z
+  have e := (log_le_log _ _ (pow_pos.real (f a) m (by linarith)) (pow_pos.real (f b) n (by linarith))).mpr z
+  rw [log_pow _ _ (by linarith),log_pow _ _ (by linarith)] at e;exact e
+
+-> alphabet.rate (f : ℕ → ℝ) : ℝ := log (f 2)/log 2
+
++ alphabet.law.rate (f : ℕ → ℝ) (h : alphabet.law f) :
+    0≤alphabet.rate f ∧ ∀ a : ℕ, 0<a → f a=exp (alphabet.rate f*log (a:ℝ))
+  have p := log_pos 2 (by linarith)
+  have q : 1≤f 2 := by rw [←h.1];exact h.2.1 1 2 (by omega) (by omega)
+  unfold alphabet.rate;constructor
+  · exact div_nonneg.real _ _ (log_nonneg _ q) (by linarith)
+  intro a ha
+  by_cases one : a=1
+  · rw [one,cast_one.real,log_one,mul_zero.real,exp_zero];exact h.1
+  have l := alphabet.law.cross f h a 2 ha (by omega)
+  have r := alphabet.law.cross f h 2 a (by omega) (by omega)
+  have two : ((2:ℕ):ℝ)=2 := by norm_num
+  rw [two] at l r
+  have v : log (f a)=log (f 2)/log 2*log (a:ℝ)
+    rw [mul_comm.real (log (f 2)/log 2),←mul_div_assoc.real]
+    field_simp <;> linarith
+  rw [←v,exp_log (f a) (by linarith [h.1,h.2.1 1 a (by omega) (by omega)])]
+
++ alphabet.wire_pair (f g : ℕ → ℝ) (hf : alphabet.law f) (hg : alphabet.law g) (a : ℕ) (p : 0<a) :
+    f a*g a=exp ((alphabet.rate f+alphabet.rate g)*log (a:ℝ))
+  rw [(alphabet.law.rate f hf).2 a p,(alphabet.law.rate g hg).2 a p,←exp_add];congr 1;ring

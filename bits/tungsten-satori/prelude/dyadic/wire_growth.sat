@@ -1,0 +1,34 @@
+-- A common number of binary wires does not eliminate the fourfold
+-- gap. Convert their shared bits to extra identity indices.
+import dyadic.wire_slice
+
++ dw.price (d k w l h n m : ℕ) (pk : 0 < k) (pl : 0 < l) (pn : 2 ≤ n)
+    (D A B : ℕ → ℕ → ℕ → ℕ → ℝ) (u : db.maps (h*n) A B)
+    (v : ∀ r, seg.error ((k*2^w+2)*n) (db.ab_entry d (db.repeat (dw.cell w) k) n r)
+      (db.closed_eval d (db.at (db.repeat db.unit l) n) (m*l^n) D A B r)) :
+    (k*2^w)^n ≤ (h+k*2^w+(h+k*2^w)+2)*n*(m*l^n)
+  set F := dw.move (2^(w*n)) with r
+  apply dx.power_bound (k*2^w) h n (m*l^n) pn (dx.left (fun x => A (F.a x))) (dx.right d (dt.pre F D) (fun x => B (F.b x)))
+  · intro i z; exact (u (F.a (da.end i 0 0)) z 0 0).1
+  · intro i hi j hj
+    have p := v (dw.row d (2^(w*n)) i j)
+    rw [dw.active d k w n i j pk hi hj] at p
+    unfold dw.row at p
+    rw [←r,←dt.pre_eval d _ _ D A B F (dx.row d i j),dx.slice d l n _ i j pl] at p
+    exact p
+
++ dw.four (d k w : ℕ) (pk : 0 < k) :
+    ¬db.closed_order d (db.repeat (dw.cell w) (4*k)) (db.repeat db.unit (k*2^w))
+  intro p
+  have pl := mul_pos.nat _ _ pk (two_pow_pos.nat w)
+  obtain ⟨h,N,f⟩ := p 1 (by decide) (4*k*2^w+2) (by omega)
+  obtain ⟨n,hn,pn,g⟩ := dx.growth (h+4*k*2^w+(h+4*k*2^w)+2) N
+  obtain ⟨m,pm,pay,D,A,B,t,u,v⟩ := f n hn
+  rw [one_mul.real,exp_nat_mul,exp_log 2 (by decide)] at pay
+  have cap := (dq.cast m n).mpr pay
+  rw [db.len_repeat] at v
+  have a := dw.price d (4*k) w (k*2^w) h n m (by omega) pl pn D A B u v
+  have b := mul_le_mul_left.nat ((h+4*k*2^w+(h+4*k*2^w)+2)*n) _ _ (mul_le_mul_right.nat ((k*2^w)^n) _ _ cap)
+  have c := dx.large (k*2^w) _ n pl g
+  rw [←mul_assoc.nat 4 k (2^w)] at c
+  omega

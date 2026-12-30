@@ -1,0 +1,31 @@
+-- In a common choice of coordinates the relative index
+-- bounds the image in the quotient by the unscaled rows.
+import modular.graded_value_index_relative
+import modular.finite_column_readings
+import modular.graded_weight_factors
+
++ cuwa.charge.positive (n : ℕ) (G : ℝ) (P : ℝ → Prop) (p : 0<cuwa.charge n G P) :
+    ∃ u, P u ∧ cuwa.charge n G P=cuwa.inv_power n (G*u)
+  unfold cuwa.charge at p
+  by_cases ex : ∃ u, P u
+  · refine ⟨choice P,choice.spec P ex,?_⟩
+    unfold cuwa.charge; rw [if_pos ex]
+  rw [if_neg ex] at p; linarith
+
+-> cuwa.value_columns (h : ℕ) (W : ℕ → ℕ → ℂ) (M : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    (ℂ → ℝ) → ℕ → ℕ → ℂ := frame_ring.prod h (fun _ => W) M
+
++ cuwa.value_index.image (d N b k h : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (X M : (ℂ → ℝ) → ℕ → ℕ → ℂ) (B Z W : ℕ → ℕ → ℂ)
+    (fr : cmat.coordinate_frame (cm_field d N) b h B) (u Δ x : ℝ)
+    (basis : fher.lattice_basis (cm_field d N) b h (fher.class_coordinates b X B) M)
+    (idx : clmn.frame_index (cm_field d N) h M u) (disc : Δ=sqrt (fher.gram_norm d N b h B)*u)
+    (val : cuwa.value_index d N b k h X B Z W Δ x) :
+    frame_ring.image_bound (cm_field d N) (k+1) k h (fun _ => cmat.adj Z) (cuwa.value_columns h W M) x
+  obtain ⟨T,a,i,j,L,r,f⟩ := cuwa.value_index.relative d N b k h ok F X M B Z W fr u Δ x basis idx disc val
+  refine ⟨T,x,a,i,j,by linarith,L,r,?_⟩
+  intro w fw l hl z hz
+  rw [f w fw l hl z hz]
+  unfold cuwa.value_columns frame_ring.prod frame_ring.zero
+  rw [cmat.mul_rect_assoc h h W (M w) (T w) l z]
+  ring

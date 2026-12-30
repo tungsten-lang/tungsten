@@ -1,0 +1,41 @@
+-- The two factors of the Hermitian norm live at conjugate
+-- places. Undo the final row scaling before pairing them.
+import modular.graded_level_row_image
+import modular.graded_row_adjustment_lattice
+import modular.cm_weil_finite_cocycle
+import modular.weyl_gauge_pairing
+
++ cm_adelic.left_unitary.column (b : ℕ) (U : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (unit : cm_adelic.left_unitary b U) (T : ℕ → ℕ → ℂ) (j : ℕ) (w : ℂ → ℝ) :
+    cdot b (cmat.col (cmat.mul b (U (cm_conj_place w)) T) j) (cmat.col (cmat.mul b (U w) T) j)=
+      cdot b (cmat.col T j) (cmat.col T j)
+  have e : cmat.mul b (cmat.adj (cmat.mul b (U (cm_conj_place w)) T)) (cmat.mul b (U w) T) j j=
+      cmat.mul b (cmat.adj T) T j j
+    have adj : cmat.adj (cmat.mul b (U (cm_conj_place w)) T)=cmat.mul b (cmat.adj T) (cmat.adj (U (cm_conj_place w)))
+      funext i; funext k; exact cmat.adj_mul b _ _ i k
+    rw [adj,cmat.mul_assoc]
+    apply cmat.mul_congr_right; intro t ht
+    rw [←cmat.mul_assoc,cmat.mul_congr_left b _ cmat.id T t j (unit w t ht),cmat.mul_id_left b T t j ht]
+  exact e
++ cuwa.row_lattice.norm (E : ℂ → Prop) (F : frame_ring.base E) (b d : ℕ)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary b X)
+    (z : ℂ) (nz : z≠complex.zero) (int : ∀ w, cfin_place w → w z≤1)
+    (T : ℕ → ℕ → ℂ) (a : cuwa.row_lattice E b d (ccpa.ginv (fher.rescale_class (cuwa.last_scale b z) X)) T)
+    (j : ℕ) (hj : j<d) : cnf_int E (cdot b (cmat.col T j) (cmat.col T j))
+  constructor
+  · unfold cdot cmat.col
+    apply csubring.csum_mem E F.field.1
+    intro i hi; exact F.field.1.2.2.2.2 _ _ (F.closed _ (a.1 i hi j hj)) (a.1 i hi j hj)
+  have val : ∀ w, cfin_place w → ∀ i<b, w (cmat.mul b (ccpa.ginv X w) T i j)≤1
+    intro w fw i hi
+    have h := (a.2 i hi j hj).integral w fw
+    unfold frame_ring.prod fher.rescale_class at h
+    rw [cwun.ginv_ginv,cuwa.row_image.mul] at h
+    exact (cuwa.last_scale.read b i z _ nz w fw (int w fw) h).1
+  intro p w pw
+  have fw : cfin_place w := ⟨p,pw⟩
+  rw [←cm_adelic.left_unitary.column b (ccpa.ginv X) (cwfc.ginv_unitary b X unit) T j w]
+  unfold cdot cmat.col
+  apply cpadic_place.csum_le p w pw b _ 1 (by linarith)
+  intro i hi
+  exact cpadic_place.mul_le_one p w pw _ _ (val (cm_conj_place w) (frame_ring.at_conj w fw) i hi) (val w fw i hi)

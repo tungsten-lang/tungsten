@@ -1,0 +1,53 @@
+-- Freeze the compact polar factor at the center of the disc.
+import modular.compact_uniform_disc
+
+-> ktype.offset (n : ℕ) (L G : Mat n n) : Mat n n := cmat.mul n (cmat.adj L) G
+-> ktype.anchor (n : ℕ) (s : ℕ → ℝ) (G : Mat n n) : Mat n n :=
+  choice (fun L => cmat.polar.factors n s G L (ktype.offset n L G))
+
++ ktype.anchor.spec (n : ℕ) (s : ℕ → ℝ) (G : Mat n n) (hs : cmat.is_sign_vec n s) (u : cmat.is_indef_unitary n s G) :
+    cmat.polar.factors n s G (ktype.anchor n s G) (ktype.offset n (ktype.anchor n s G) G)
+  obtain ⟨L,Y,h⟩ := cmat.polar.factors.exists n s G hs u
+  have t := cmat.polar.factors.limit n s hs (fun _ => G) (fun _ => L) (fun _ => Y) G L (fun _ => h) (cmat.tends.const n G) (cmat.tends.const n L)
+  have r : ∃ B, cmat.polar.factors n s G B (ktype.offset n B G) := ⟨L,t⟩
+  unfold ktype.anchor;exact choice.spec _ r
+
++ ktype.anchor.tends (n : ℕ) (s : ℕ → ℝ) (G : ℕ → Mat n n) (A : Mat n n) (hs : cmat.is_sign_vec n s)
+    (u : ∀ j, cmat.is_indef_unitary n s (G j)) (a : cmat.is_indef_unitary n s A) (t : cmat.tends n G A) :
+    cmat.tends n (fun j => ktype.anchor n s (G j)) (ktype.anchor n s A)
+  have r := cmat.polar.factors.continuous n s G (fun j => ktype.anchor n s (G j)) (fun j => ktype.offset n (ktype.anchor n s (G j)) (G j)) A _ _ hs (fun j => ktype.anchor.spec n s (G j) hs (u j)) (ktype.anchor.spec n s A hs a) t
+  exact r.1
+
++ ktype.bounded_index (f : ℕ → ℂ) (a : ℂ) (v : ctends_to f a) (N : ℕ) (g : ℕ → ℕ) (big : ∀ t, t≤g t) :
+    ∃ j, N≤j ∧ complex.abs (f j)≤(g j:ℝ)+1
+  obtain ⟨b,p⟩ := exists_nat_gt.real (complex.abs a)
+  obtain ⟨m,u⟩ := v 1 (by linarith)
+  refine ⟨b+m+N,by omega,?_⟩
+  have l := (cast_le.real b (g (b+m+N))).mpr (by omega [big (b+m+N)])
+  linarith [u (b+m+N) (by omega),complex.abs_sub_abs_le (f (b+m+N)) a]
+
+-> ktype.joint (n : ℕ) (s : ℕ → ℝ) (F : Mat n n → ℂ → Mat n n) (u : ℂ) : Prop :=
+  ∀ K : ℕ → Mat n n, ∀ A, ∀ Z : ℕ → ℂ, (∀ j, cmat.in_max_compact n s (K j)) → cmat.in_max_compact n s A →
+    cmat.tends n K A → ctends_to Z u → cmat.tends n (fun j => F (K j) (Z j)) (F A u)
+
+-> ktype.chart (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (F : Mat n n → ℂ → Mat n n) (u : ℂ) (k x : Mat n n) (z : ℂ) : ℂ :=
+  dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) (ktype.anchor n s (F k u))
+    (ktype.offset n (ktype.anchor n s (F k u)) (F k z)) x
+
++ ktype.chart.uniform (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (F : Mat n n → ℂ → Mat n n) (u : ℂ)
+    (hs : cmat.is_sign_vec n s) (mem : ∀ k, cmat.in_max_compact n s k → cmat.is_indef_unitary n s (F k u))
+    (h : ktype.joint n s F u) :
+    ∃ r M : ℝ, 0<r ∧ 0<M ∧ ∀ k x, cmat.in_max_compact n s k → cmat.in_max_compact n s x →
+      ∀ z, complex.abs (complex.sub z u)<r →
+        cmat.is_accretive n (ktype.offset n (ktype.anchor n s (F k u)) (F k z)) ∧ complex.abs (ktype.chart n s l F u k x z)≤M
+  apply ktype.disc n s u (fun k x z M => cmat.is_accretive n (ktype.offset n (ktype.anchor n s (F k u)) (F k z)) ∧ complex.abs (ktype.chart n s l F u k x z)≤M)
+  intro K X Z A B g k x a b lk lx lz big
+  have t := h K A (fun _ => u) k a lk (ctends_to.const u)
+  have v := ktype.anchor.tends n s (fun j => F (K j) u) (F A u) hs (fun i => mem _ (k i)) (mem A a) t
+  have p := ktype.anchor.spec n s (F A u) hs (mem A a)
+  have d : cmat.tends n (fun j => ktype.offset n (ktype.anchor n s (F (K j) u)) (F (K j) (Z j))) (ktype.offset n (ktype.anchor n s (F A u)) (F A u))
+    unfold ktype.offset;exact cmat.tends.mul n _ _ _ _ (cmat.tends.adj n _ _ v) (h K A Z k a lk lz)
+  obtain ⟨N,w⟩ := ktype.accretive.open n _ _ p.positive d
+  have e := dsnear.polar.term.tends n s hs (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) _ _ X (F A u) _ _ B (mem A a) p b v d lx
+  obtain ⟨j,m,y⟩ := ktype.bounded_index _ _ N g e big
+  exact ⟨j,w j m,y⟩

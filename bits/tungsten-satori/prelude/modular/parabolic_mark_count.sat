@@ -1,0 +1,42 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Count the marked conditions, including a possible collision
+-- between the last probe q³ and the integer marks.
+import modular.parabolic_pencil_transfer
+
++ hn.count (n m : ℕ) (f : ℕ → ℕ) (a : pl.apart n f) (b : ∀ i<n, f i<m) :
+    (n:ℝ)≤(m:ℝ)
+  have v : ∀ i<n, (∑ j<m, (1:ℝ)*(if j=f i then 1 else 0))=1
+    intro i hi;exact sum_below.single.real (fun _ => 1) m (f i) (b i hi)
+  have u : ∀ j<m, (∑ i<n, (1:ℝ)*(if j=f i then 1 else 0))≤1
+    intro j hj
+    by_cases h : ∃ i, i<n ∧ j=f i
+    · obtain ⟨k,l,e⟩ := h
+      have w : (∑ i<n, (1:ℝ)*(if j=f i then 1 else 0))=(∑ i<n, (1:ℝ)*(if i=k then 1 else 0))
+        apply sum_below.congr;intro i hi
+        by_cases d : i=k
+        · rw [d,if_pos e,if_pos (by rfl)]
+        have ne : ¬j=f i := by intro r;apply d;exact a i hi k l (by rw [←r,e])
+        rw [if_neg ne,if_neg d]
+      rw [w,sum_below.single.real _ n k l];linarith
+    have w : ∀ i<n, (1:ℝ)*(if j=f i then 1 else 0)=0
+      intro i hi;have ne : ¬j=f i := by intro r;exact h ⟨i,hi,r⟩
+      rw [if_neg ne];ring
+    rw [sum_below.eq_zero.real _ n w];linarith
+  have w := sum_below.le_const.real _ 1 m u
+  rw [sum_below.swap.real,sum_below.eq_const.real _ 1 n v] at w
+  linarith
+
++ hn.few (p q n : ℕ) (s : ℕ → ℕ) (a : pl.apart n s)
+    (b : ∀ i<n, pl.listed p q (s i+1)) : (n:ℝ)+1≤(p:ℝ)+3
+  have l : ∀ i<n, s i≤p ∨ s i=q^3
+    intro i hi;obtain z | h := b i hi
+    · omega
+    obtain ⟨k,e,hk⟩ := h;have u : s i=k := by omega
+    rw [u];exact hk
+  have z : (n:ℝ)≤((p+2:ℕ):ℝ)
+    apply hn.count n (p+2) (fun i => if s i≤p then s i else p+1)
+    · intro i hi j hj e
+      apply a i hi j hj;have x := l i hi;have y := l j hj
+      by_cases u : s i≤p <;> by_cases v : s j≤p <;> simp [u,v] at e <;> omega
+    intro i hi;by_cases u : s i≤p <;> simp [u] <;> omega
+  rw [cast_add.real] at z;linarith

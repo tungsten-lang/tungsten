@@ -1,0 +1,82 @@
+-- Cut tests also apply to an injectively placed prefix with
+-- isolated trailing labels. Their placements can repeat.
+import dyadic.graph_prices
+
+-> five.Distinct (n : ℕ) (v : ℕ → ℕ) : Prop :=
+  ∀ i < n, ∀ j < n, v i = v j → i = j
+-> five.Active (n : ℕ) (g : ℕ → ℕ → ℕ) : Prop :=
+  ∀ i < 5, ∀ j < 5, i < j → n ≤ j → g i j = 0
+-> five.side (v : ℕ → ℕ) (n : ℕ) (U : ℕ → Prop) (x : ℕ) : Prop :=
+  ∃ i < n, v i = x ∧ U i
+-> five.split (U : ℕ → Prop) (i j : ℕ) : Prop :=
+  (U i ∧ ¬U j) ∨ (¬U i ∧ U j)
+-> five.toll (g : ℕ → ℕ → ℕ) (U : ℕ → Prop) : ℕ :=
+  ∑ k < 10, if five.split U (five.left k) (five.right k) then five.count g k else 0
+
++ five.side_at (v : ℕ → ℕ) (n : ℕ) (p : five.Distinct n v) (U : ℕ → Prop) (i : ℕ) (hi : i < n) :
+    five.side v n U (v i) ↔ U i
+  constructor
+  · intro h; obtain ⟨j,hj,e,q⟩ := h; rw [←p j hj i hi e]; exact q
+  · intro h; exact ⟨i,hi,rfl,h⟩
+
++ five.toll_at (d : ℕ) (v : ℕ → ℕ) (w : five.Inside d v) (n : ℕ) (p : five.Distinct n v)
+    (g : ℕ → ℕ → ℕ) (a : five.Active n g) (U : ℕ → Prop) :
+    dhx.toll d 10 (five.side v n U) (five.wires v) (five.count g) = five.toll g U
+  unfold dhx.toll; unfold five.toll; apply sum_below.congr; intro k hk
+  obtain ⟨l,r⟩ := five.index k hk
+  by_cases h : five.right k < n
+  · unfold five.wires; unfold five.split
+    rw [dhx.cross_edge d (five.side v n U) (v (five.left k)) (v (five.right k)) (w (five.left k) (by omega)) (w _ r),
+      five.side_at v n p U (five.left k) (by omega),five.side_at v n p U _ h]
+  · have z : five.count g k = 0 := a (five.left k) (by omega) _ r l (by omega)
+    rw [z]; simp
+
++ five.tolls (d : ℕ) (v : ℕ → ℕ) (w : five.Inside d v) (n : ℕ) (p : five.Distinct n v)
+    (f g : ℕ → ℕ → ℕ) (a : five.Active n f) (b : five.Active n g)
+    (e : db.oldBelow d (db.graph5 v f) (db.graph5 v g)) (U : ℕ → Prop) :
+    five.toll f U ≤ five.toll g U
+  have z : ∀ k < 10, dhx.live d (five.wires v k)
+    intro k hk; obtain ⟨l,r⟩ := five.index k hk; exact ⟨v (five.right k),w _ r,by right; rfl⟩
+  rw [←five.toll_at d v w n p f a U,←five.toll_at d v w n p g b U]
+  unfold db.graph5 at e
+  exact db.diagonals_cut d 10 10 _ _ _ _ z z e (five.side v n U)
+
++ five.necessary (f g : ℕ → ℕ → ℕ) (h : ∀ U, five.toll f U ≤ five.toll g U) :
+    db.graph_cuts f g
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  · have t := h (fun i => i = 0)
+    simp [five.toll,sum_below,five.split,five.count,five.left,five.right] at t; exact t
+  · have t := h (fun i => i = 1)
+    simp [five.toll,sum_below,five.split,five.count,five.left,five.right] at t; exact t
+  · have t := h (fun i => i = 2)
+    simp [five.toll,sum_below,five.split,five.count,five.left,five.right] at t; exact t
+  · have t := h (fun i => i = 3)
+    simp [five.toll,sum_below,five.split,five.count,five.left,five.right] at t; exact t
+  · have t := h (fun i => i = 4)
+    simp [five.toll,sum_below,five.split,five.count,five.left,five.right] at t; exact t
+  · have t := h (fun i => i = 0 ∨ i = 1)
+    simp [five.toll,sum_below,five.split,five.count,five.left,five.right] at t; exact t
+  · have t := h (fun i => i = 0 ∨ i = 2)
+    simp [five.toll,sum_below,five.split,five.count,five.left,five.right] at t; exact t
+  · have t := h (fun i => i = 0 ∨ i = 3)
+    simp [five.toll,sum_below,five.split,five.count,five.left,five.right] at t; exact t
+  · have t := h (fun i => i = 0 ∨ i = 4)
+    simp [five.toll,sum_below,five.split,five.count,five.left,five.right] at t; exact t
+  · have t := h (fun i => i = 1 ∨ i = 2)
+    simp [five.toll,sum_below,five.split,five.count,five.left,five.right] at t; exact t
+  · have t := h (fun i => i = 1 ∨ i = 3)
+    simp [five.toll,sum_below,five.split,five.count,five.left,five.right] at t; exact t
+  · have t := h (fun i => i = 1 ∨ i = 4)
+    simp [five.toll,sum_below,five.split,five.count,five.left,five.right] at t; exact t
+  · have t := h (fun i => i = 2 ∨ i = 3)
+    simp [five.toll,sum_below,five.split,five.count,five.left,five.right] at t; exact t
+  · have t := h (fun i => i = 2 ∨ i = 4)
+    simp [five.toll,sum_below,five.split,five.count,five.left,five.right] at t; exact t
+  · have t := h (fun i => i = 3 ∨ i = 4)
+    simp [five.toll,sum_below,five.split,five.count,five.left,five.right] at t; exact t
+
++ db.graph5_necessary (d : ℕ) (v : ℕ → ℕ) (w : five.Inside d v) (p : five.Distinct 5 v)
+    (f g : ℕ → ℕ → ℕ) (e : db.oldBelow d (db.graph5 v f) (db.graph5 v g)) :
+    db.graph_cuts f g
+  apply five.necessary f g
+  exact five.tolls d v w 5 p f g (by intro i l j r a b; omega) (by intro i l j r a b; omega) e

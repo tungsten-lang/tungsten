@@ -1,0 +1,41 @@
+-- Dual rows of a column array after applying an isometry.
+import modular.graded_eichler_rows
+import modular.matrix_isometric_pair
+
++ cmat.frame_dual.transport (n : ℕ) (H D U V : ℕ → ℕ → ℂ)
+    (unit : cmat.is_unitary n H D) (i j : ℕ) (hj : j<n)
+    (eq : ∀ t<n, cmat.mul n D U t i=V t i) :
+    cmat.mul n (cmat.frame_dual n H V) D i j=cmat.frame_dual n H U i j
+  have e := cmat.cross_gram.isometry n H D U cmat.id unit
+  have h : cmat.cross_gram n H (cmat.mul n D U) (cmat.mul n D cmat.id) i j=cmat.cross_gram n H U cmat.id i j
+    rw [e]
+  rw [cmat.cross_gram.left_column n H _ V _ i j eq] at h
+  unfold cmat.cross_gram at h
+  have c : ∀ t<n, cmat.mul n D cmat.id t j=D t j := by intro t ht; exact cmat.mul_id_right n D t j hj
+  rw [cmat.mul_congr_right n _ _ D i j c,cmat.mul_id_right n _ i j hj] at h
+  exact h
+
++ cmat.frame_dual.offset (n k : ℕ) (H U F L : ℕ → ℕ → ℂ) :
+    cmat.frame_dual n H (cuwa.madd U (cmat.mul k F L))=
+    cuwa.madd (cmat.frame_dual n H U) (cmat.mul k (cmat.adj L) (cmat.frame_dual n H F))
+  have e : cmat.adj (cuwa.madd U (cmat.mul k F L))=cuwa.madd (cmat.adj U) (cmat.mul k (cmat.adj L) (cmat.adj F))
+    funext i; funext j
+    have a := cmat.adj_mul k F L i j
+    unfold cmat.adj at a ⊢; unfold cuwa.madd; rw [complex.conj_add,a]; rfl
+  funext i; funext j; unfold cmat.frame_dual
+  rw [e,cuwa.mul_add_l,cmat.mul_rect_assoc]; rfl
++ cmat.frame_dual.shear (n k : ℕ) (H D F U L : ℕ → ℕ → ℂ) (unit : cmat.is_unitary n H D)
+    (fixed : ∀ i<n, ∀ l<k, cmat.mul n D F i l=F i l)
+    (motion : ∀ i<n, ∀ l<k, cmat.mul n D U i l=cuwa.madd U (cmat.mul k F L) i l) :
+    let P := cmat.frame_dual n H F in let R := cmat.frame_dual n H U in
+    ∀ j<n, (∀ i<k, cmat.mul n P D i j=P i j) ∧
+      ∀ i<k, cmat.mul n R D i j=cuwa.msub R (cmat.mul k (cmat.adj L) P) i j
+  intro j hj
+  have e : ∀ i<k, cmat.mul n (cmat.frame_dual n H F) D i j=cmat.frame_dual n H F i j
+    intro i hi
+    exact cmat.frame_dual.transport n H D F F unit i j hj (by intro t ht; exact fixed t ht i hi)
+  refine ⟨e,?_⟩; intro i hi
+  have h := cmat.frame_dual.transport n H D U (cuwa.madd U (cmat.mul k F L)) unit i j hj (by intro t ht; exact motion t ht i hi)
+  rw [cmat.frame_dual.offset,cuwa.mul_add_l,cmat.mul_rect_assoc,cmat.mul_congr_right k _ _ _ i j e] at h
+  unfold cuwa.msub
+  rw [←h]; ring

@@ -1,0 +1,48 @@
+-- A vector killed by the negative projection lies in a positive subspace.
+import modular.split_frame_projection
+import complex_analysis
+
+-> cuwa.split_rows (n b k : ℕ) (H : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i, b≤i → i<n → i≠b+k → ∀ j<n, H i j=cmat.id (2*(b+k)-i) j
+
++ cuwa.frame_projection.term (n b k : ℕ) (len : n=b+(2*k+1))
+    (H : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (rows : cuwa.split_rows n b k H)
+    (R : ℕ → ℝ) (p : ∀ i<k, 0<R i) (x : ℕ → ℂ)
+    (zero : ∀ i, b≤i → i<b+(k+1) → cmat.apply n (cuwa.frame_projection b k R) x i=complex.zero)
+    (i : ℕ) (hi : i<n) :
+    0≤complex.re (complex.mul (complex.conj (x i)) (cmat.apply n H x i)) ∧
+    (complex.re (complex.mul (complex.conj (x i)) (cmat.apply n H x i))≤0 → x i=complex.zero)
+  by_cases h : i<b
+  · have row : ∀ j<n, H i j=complex.mul complex.one (cmat.id i j)
+      intro j hj; rw [sig.head i h j hj,complex.one_mul]
+    rw [cuwa.row_apply n H i i hi _ row x,complex.one_mul]
+    apply cuwa.frame_projection.scalar _ _ 1 (by linarith)
+    left; rw [complex.of_real_one,complex.one_mul]
+  by_cases c : i=b+k
+  · have e := cuwa.frame_projection.center n b k len R x (zero (b+k) (by omega) (by omega))
+    rw [c,e]; simp
+  have row : ∀ j<n, H i j=complex.mul complex.one (cmat.id (2*(b+k)-i) j)
+    intro j hj; rw [rows i (by omega) hi c j hj,complex.one_mul]
+  rw [cuwa.row_apply n H i _ (by omega) _ row x,complex.one_mul]
+  by_cases lt : i<b+k
+  · apply cuwa.frame_projection.scalar _ _ _ (p (i-b) (by omega))
+    left; exact cuwa.frame_projection.early n b k len R x i (by omega) lt (zero i (by omega) (by omega))
+  have e := cuwa.frame_projection.early n b k len R x (2*(b+k)-i) (by omega) (by omega) (zero _ (by omega) (by omega))
+  have rev : 2*(b+k)-(2*(b+k)-i)=i := by omega
+  rw [rev] at e
+  apply cuwa.frame_projection.scalar _ _ _ (p (2*(b+k)-i-b) (by omega))
+  right; exact e
+
++ cuwa.frame_projection.kernel (n b k : ℕ) (len : n=b+(2*k+1))
+    (H : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (rows : cuwa.split_rows n b k H)
+    (R : ℕ → ℝ) (p : ∀ i<k, 0<R i) (x : ℕ → ℂ)
+    (zero : ∀ i, b≤i → i<b+(k+1) → cmat.apply n (cuwa.frame_projection b k R) x i=complex.zero)
+    (le : complex.re (cmat.pairing n H x x)≤0) :
+    ∀ i<n, x i=complex.zero
+  intro i hi
+  have term := cuwa.frame_projection.term n b k len H sig rows R p x zero
+  have bd := single_le_sum.real (fun j => complex.re (complex.mul (complex.conj (x j)) (cmat.apply n H x j))) n i (fun j hj => (term j hj).1) hi
+  unfold cmat.pairing cdot at le
+  rw [csum.re_eq] at le
+  apply (term i hi).2
+  linarith

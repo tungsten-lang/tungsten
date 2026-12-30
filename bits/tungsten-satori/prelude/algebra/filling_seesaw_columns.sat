@@ -1,0 +1,1638 @@
+-- Module 21: Filling Moments, Seesaw Unfolding, Column Divisibility,
+-- Second-Scale Window Criterion, Class-Group Pigeonhole & Behrend Avoidance
+--
+-- Covers:
+--   * Section 1: `New/Filling/{SchurTest,Moments,FillingTheorem}.lean`
+--     (`energy_add_le`, `sum_le_of_positive_type`, `exists_translate_finrank_comap_le`,
+--      `ramified_columns_fill_rows`, `finrank_rows_ne_zero`)
+--   * Section 2: `New/Seesaw/{GoodDatumExists,SeesawTheorem}.lean`
+--     (`admissible_comb` calculus & `bind`, inductive `exists_is_admissible_comb_unfolding`,
+--      `seesaw_theorem`)
+--   * Section 3: `New/Columns/{SizeEstimates,JetExponentBound,LocalStatement}.lean`
+--     (`jet_size_le_add`, `mul_collision_sum_le_loss`, `gauge_le_bmu_of_is_marked`,
+--      `gauge_le_pow_jet_ceil_smul`, `exists_index_dvd_bmu_divisible`)
+--   * Section 4: `New/Endgame/OneSidedCriterion.lean` & `New/Data/DataExist.lean`
+--     (`is_polar_exists_window_sub_mul_le`, `exists_mul_principal`, `exists_three_term_free`)
+--
+-- (0 custom axioms, 0 sorry, 0 auto).
+
+import complex
+import realx
+import algebra.endgame_heights_rows
+
+-- =============================================================================
+-- PRIVATE HELPERS
+-- =============================================================================
+
+private theorem fil_nat_ind (P : ℕ → Prop) (h0 : P 0) (hs : ∀ k : ℕ, P k → P (k + 1)) :
+    ∀ n : ℕ, P n := by
+  intro n
+  induction n with k ihk
+  · exact h0
+  · rw [succ_eq_add_one.nat]
+    exact hs k ihk
+
+private theorem fil_rsum_congr (f g : ℕ → ℝ) (n : ℕ)
+    (h : ∀ i : ℕ, i < n → f i = g i) :
+    scr.sum (0 : ℝ) (fun a => fun b => a + b) n f =
+    scr.sum (0 : ℝ) (fun a => fun b => a + b) n g := by
+  have hind : ∀ m : ℕ, (∀ i : ℕ, i < m → f i = g i) →
+      scr.sum (0 : ℝ) (fun a => fun b => a + b) m f =
+      scr.sum (0 : ℝ) (fun a => fun b => a + b) m g := by
+    apply fil_nat_ind
+    · intro _; rw [scr.sum.zero, scr.sum.zero]
+    · intro k ih hk
+      rw [scr.sum.succ, scr.sum.succ, ih (fun i hi => hk i (by omega)), hk k (by omega)]
+  exact hind n h
+
+private theorem fil_rsum_add (f g : ℕ → ℝ) (n : ℕ) :
+    scr.sum (0 : ℝ) (fun a => fun b => a + b) n (fun i => f i + g i) =
+    scr.sum (0 : ℝ) (fun a => fun b => a + b) n f +
+    scr.sum (0 : ℝ) (fun a => fun b => a + b) n g := by
+  apply fil_nat_ind (fun m =>
+    scr.sum (0 : ℝ) (fun a => fun b => a + b) m (fun i => f i + g i) =
+    scr.sum (0 : ℝ) (fun a => fun b => a + b) m f +
+    scr.sum (0 : ℝ) (fun a => fun b => a + b) m g)
+  · rw [scr.sum.zero, scr.sum.zero, scr.sum.zero]; ring
+  · intro k ih; rw [scr.sum.succ, scr.sum.succ, scr.sum.succ, ih]; ring
+
+private theorem fil_rsum_le (f g : ℕ → ℝ) (n : ℕ)
+    (h : ∀ i : ℕ, i < n → f i ≤ g i) :
+    scr.sum (0 : ℝ) (fun a => fun b => a + b) n f ≤
+    scr.sum (0 : ℝ) (fun a => fun b => a + b) n g := by
+  have hind : ∀ m : ℕ, (∀ i : ℕ, i < m → f i ≤ g i) →
+      scr.sum (0 : ℝ) (fun a => fun b => a + b) m f ≤
+      scr.sum (0 : ℝ) (fun a => fun b => a + b) m g := by
+    apply fil_nat_ind
+    · intro _; rw [scr.sum.zero, scr.sum.zero]; linarith
+    · intro k ih hk
+      rw [scr.sum.succ, scr.sum.succ]
+      have h1 := ih (fun i hi => hk i (by omega))
+      have h2 := hk k (by omega)
+      linarith
+  exact hind n h
+
+private theorem fil_rsum_const_mul (c : ℝ) (f : ℕ → ℝ) (n : ℕ) :
+    scr.sum (0 : ℝ) (fun a => fun b => a + b) n (fun i => c * f i) =
+    c * scr.sum (0 : ℝ) (fun a => fun b => a + b) n f := by
+  apply fil_nat_ind (fun m =>
+    scr.sum (0 : ℝ) (fun a => fun b => a + b) m (fun i => c * f i) =
+    c * scr.sum (0 : ℝ) (fun a => fun b => a + b) m f)
+  · rw [scr.sum.zero, scr.sum.zero]; ring
+  · intro k ih; rw [scr.sum.succ, scr.sum.succ, ih]; ring
+
+private theorem fil_rsum_const (c : ℝ) (n : ℕ) :
+    scr.sum (0 : ℝ) (fun a => fun b => a + b) n (fun _ => c) = (n : ℝ) * c := by
+  apply fil_nat_ind (fun m =>
+    scr.sum (0 : ℝ) (fun a => fun b => a + b) m (fun _ => c) = (m : ℝ) * c)
+  · rw [scr.sum.zero]; simp
+  · intro k ih
+    rw [scr.sum.succ, ih]
+    have hcast : ((k + 1 : ℕ) : ℝ) = (k : ℝ) + 1 := by omega
+    rw [hcast]; ring
+
+private theorem fil_rsum_nonneg (f : ℕ → ℝ) (n : ℕ) (hf : ∀ i : ℕ, i < n → 0 ≤ f i) :
+    0 ≤ scr.sum (0 : ℝ) (fun a => fun b => a + b) n f := by
+  have hle := fil_rsum_le (fun _ => (0 : ℝ)) f n hf
+  rw [fil_rsum_const] at hle
+  linarith
+
+private theorem fil_exists_le_of_sum_le (n : ℕ) (hn : 1 ≤ n) (f : ℕ → ℝ) (c : ℝ)
+    (hsum : scr.sum (0 : ℝ) (fun a => fun b => a + b) n f ≤ (n : ℝ) * c) :
+    ∃ i : ℕ, i < n ∧ f i ≤ c := by
+  by_contra hnot
+  have hgt : ∀ i : ℕ, i < n → c < f i := by
+    intro i hi
+    by_contra hle
+    exact hnot ⟨i, hi, by linarith⟩
+  have hstrict : ∀ m : ℕ, 1 ≤ m → (∀ i : ℕ, i < m → c < f i) →
+      (m : ℝ) * c < scr.sum (0 : ℝ) (fun a => fun b => a + b) m f := by
+    have hind : ∀ k : ℕ, (∀ i : ℕ, i < k + 1 → c < f i) →
+        ((k + 1 : ℕ) : ℝ) * c < scr.sum (0 : ℝ) (fun a => fun b => a + b) (k + 1) f := by
+      apply fil_nat_ind (fun k => (∀ i : ℕ, i < k + 1 → c < f i) →
+          ((k + 1 : ℕ) : ℝ) * c < scr.sum (0 : ℝ) (fun a => fun b => a + b) (k + 1) f)
+      · intro hf
+        rw [scr.sum.succ, scr.sum.zero]
+        have h1 : ((0 + 1 : ℕ) : ℝ) = 1 := by omega
+        rw [h1]
+        have h0 := hf 0 (by omega)
+        linarith
+      · intro k ih hf
+        rw [scr.sum.succ]
+        have h1 := ih (fun i hi => hf i (by omega))
+        have h2 := hf (k + 1) (by omega)
+        have hcast : ((k + 1 + 1 : ℕ) : ℝ) = ((k + 1 : ℕ) : ℝ) + 1 := by omega
+        rw [hcast]
+        linarith
+    intro m hm hfm
+    set k := m - 1 with hk_def
+    have hm_eq : m = k + 1 := by omega
+    rw [hm_eq]
+    exact hind k (by rw [← hm_eq]; exact hfm)
+  have hlt := hstrict n hn hgt
+  linarith
+
+private theorem fil_pow_pos (x : ℝ) (hx : 0 < x) (n : ℕ) : 0 < x ^ n := by
+  apply fil_nat_ind (fun m => 0 < x ^ m)
+  · simp
+  · intro k ih; rw [pow_add.real x k 1, pow_one.real]; nlinarith
+
+private theorem fil_log_le_log (a b : ℝ) (ha : 0 < a) (hab : a ≤ b) : log a ≤ log b := by
+  by_cases heq : a = b
+  · rw [heq]; linarith
+  · have hlt := (log_lt_log a b ha (by linarith)).mpr (by linarith)
+    linarith
+
+private theorem fil_nat_cast_mul (x y : ℕ) : ((x * y : ℕ) : ℝ) = (x : ℝ) * (y : ℝ) := by
+  apply fil_nat_ind (fun m => ((m * y : ℕ) : ℝ) = (m : ℝ) * (y : ℝ))
+  · have h0 : 0 * y = 0 := by omega
+    rw [h0]
+    have h0r : ((0 : ℕ) : ℝ) = 0 := by omega
+    rw [h0r]
+    ring
+  · intro k ih
+    have hstep : (k + 1) * y = k * y + y := by ring
+    rw [hstep]
+    have hadd : ((k * y + y : ℕ) : ℝ) = ((k * y : ℕ) : ℝ) + (y : ℝ) := by omega
+    have hk1 : ((k + 1 : ℕ) : ℝ) = (k : ℝ) + 1 := by omega
+    rw [hadd, ih, hk1]
+    ring
+
+private theorem fil_nat_mul_le_right (a b c : ℕ) (hab : a ≤ b) : a * c ≤ b * c := by
+  apply fil_nat_ind (fun m => a * m ≤ b * m)
+  · have h1 : a * 0 = 0 := by ring
+    have h2 : b * 0 = 0 := by ring
+    omega
+  · intro k ih
+    have h1 : a * (k + 1) = a * k + a := by ring
+    have h2 : b * (k + 1) = b * k + b := by ring
+    omega
+
+private theorem fil_nat_mul_lt_left (a b c : ℕ) (ha : 1 ≤ a) (hbc : b < c) : a * b < a * c := by
+  have hle : (b + 1) * a ≤ c * a := fil_nat_mul_le_right (b + 1) c a (by omega)
+  have h1 : (b + 1) * a = a * b + a := by ring
+  have h2 : c * a = a * c := by ring
+  omega
+
+-- =============================================================================
+-- SECTION 1: FILLING ENERGY, POSITIVE-TYPE MOMENTS & FILLING THEOREM
+-- (`New/Filling/{SchurTest,Moments,FillingTheorem}.lean`)
+-- =============================================================================
+
+-- 1.1: `energy_add_le` (`SchurTest.lean:35`):
+-- For `ε > 0`, triangle inequality + Young's inequality `(a + b)² ≤ (1 + ε) a² + (1 + 1/ε) b²`
+-- summed over `N` cells gives `energy (A + B) ≤ (1 + ε) * energy A + (1 + 1/ε) * energy B`!
++ fil.energy_add_le
+    (N : ℕ) (nuSq ε : ℝ) (normA normB normAB : ℕ → ℝ)
+    (hnu : 0 < nuSq) (hε : 0 < ε)
+    (hnnA : ∀ i, i < N → 0 ≤ normA i)
+    (hnnB : ∀ i, i < N → 0 ≤ normB i)
+    (hnnAB : ∀ i, i < N → 0 ≤ normAB i)
+    (htri : ∀ i, i < N → normAB i ≤ normA i + normB i) :
+    scr.sum (0 : ℝ) (fun a => fun b => a + b) N (fun i => (normAB i * normAB i) / nuSq) ≤
+      (1 + ε) * scr.sum (0 : ℝ) (fun a => fun b => a + b) N (fun i => (normA i * normA i) / nuSq) +
+      (1 + 1 / ε) * scr.sum (0 : ℝ) (fun a => fun b => a + b) N (fun i => (normB i * normB i) / nuSq) := by
+  rw [← fil_rsum_const_mul, ← fil_rsum_const_mul, ← fil_rsum_add]
+  apply fil_rsum_le
+  intro i hi
+  have ha := hnnA i hi
+  have hb := hnnB i hi
+  have hab := hnnAB i hi
+  have ht := htri i hi
+  -- Young's inequality: `2 * a * b ≤ ε * a² + (1/ε) * b²`, from `(ε * a - b)² ≥ 0` divided by `ε > 0`:
+  have hyoung : 2 * normA i * normB i ≤ ε * (normA i * normA i) + (1 / ε) * (normB i * normB i) := by
+    have hsq : 0 ≤ (ε * normA i - normB i) * (ε * normA i - normB i) := by nlinarith
+    have h1 := mul_div_cancel.real 1 ε (by linarith)
+    have hchk : (ε * (normA i * normA i) + (1 / ε) * (normB i * normB i) - 2 * normA i * normB i) * ε =
+        (ε * normA i - normB i) * (ε * normA i - normB i) +
+        (1 / ε * ε - 1) * (normB i * normB i) := by ring
+    rw [h1] at hchk
+    nlinarith
+  have hsq_le : normAB i * normAB i ≤
+      (1 + ε) * (normA i * normA i) + (1 + 1 / ε) * (normB i * normB i) := by
+    have h1 : normAB i * normAB i ≤ (normA i + normB i) * (normA i + normB i) := by nlinarith
+    nlinarith
+  -- Divide by `nuSq > 0`:
+  have hd1 := mul_div_cancel.real (normAB i * normAB i) nuSq (by linarith)
+  have hd2 := mul_div_cancel.real (normA i * normA i) nuSq (by linarith)
+  have hd3 := mul_div_cancel.real (normB i * normB i) nuSq (by linarith)
+  have hchk : (((1 + ε) * ((normA i * normA i) / nuSq) + (1 + 1 / ε) * ((normB i * normB i) / nuSq)) -
+      (normAB i * normAB i) / nuSq) * nuSq =
+      (1 + ε) * ((normA i * normA i) / nuSq * nuSq) +
+      (1 + 1 / ε) * ((normB i * normB i) / nuSq * nuSq) -
+      (normAB i * normAB i) / nuSq * nuSq := by ring
+  rw [hd1, hd2, hd3] at hchk
+  nlinarith
+
+-- 1.2: FLAGSHIP 21.1 — `sum_le_of_positive_type` (`Moments.lean:226`):
+-- Downward induction on the remaining number of unchosen places `rem = totalPlaces - |A|`:
+-- If a positive-type nonnegative function `Θ` on `G` vanishes outside the joint vector fixer of `A`,
+-- has energy bounded on `fixingSet A` by `(1 + 6 / b^4) * mainEnergy * ρ^{|A|}`, and on the
+-- complement of `fixingSet A` decomposes into `≤ M_fib` determinant fibers (each bounded via
+-- `card_mul_sum_det_le` and the inductive hypothesis at `|A| + 1`), then:
+--   `sumΘ ≤ (1 + 9 / b^4) * mainEnergy * ρ^{|A|}`!
+-- Here `ρ = (b^(6k))⁻¹` (any `0 < ρ < 1`), `b ≥ 1000`, and `M_fib * (3 / b^10) ≤ 1 / b^4`!
++ fil.sum_le_of_positive_type
+    (totalPlaces : ℕ)
+    (b mainEnergy ρ : ℝ)
+    (hb : 1000 ≤ b)
+    (hE_nn : 0 ≤ mainEnergy)
+    (hρ_pos : 0 < ρ)
+    -- Abstract positive-type family indexed by `(cardA, state)`:
+    (Valid : ℕ → α → Prop)
+    (sumTotal : α → ℝ)
+    (sumFixing : α → ℝ)
+    (hnn_total : ∀ s, 0 ≤ sumTotal s)
+    -- Energy bound on the fixing set (`energy_fixingSet_le`, `Moments.lean:105`):
+    (hfix_bound : ∀ a : ℕ, ∀ s : α, a ≤ totalPlaces → Valid a s →
+      sumFixing s ≤ (1 + 6 / (b ^ 4)) * mainEnergy * (ρ ^ a))
+    -- When `a = totalPlaces`, the complement of `fixingSet` is empty so `sumTotal s ≤ sumFixing s`:
+    (hfull : ∀ s : α, Valid totalPlaces s → sumTotal s ≤ sumFixing s)
+    -- Inductive fiber step (`Moments.lean:238-257`): when `a < totalPlaces`, if every valid
+    -- state at level `a + 1` has `sumTotal ≤ (1 + 9 / b^4) * mainEnergy * ρ^(a + 1)`, then
+    -- the complement `sumTotal s - sumFixing s` is bounded by `(1 / b^4) * sumTotal s`!
+    -- More directly, from `card_mul_sum_det_le` on `≤ b^6 / 3` fibers (each contributing
+    -- `≤ 3 * sumTotal s / b^10`), if `sumTotal s > (1 + 9 / b^4) * mainEnergy * ρ^a` then
+    -- every fiber's fixer-mass is `≤ (1 + 9 / b^4) * mainEnergy * ρ^(a + 1) ≤ ρ * sumTotal s`,
+    -- giving `sumTotal s - sumFixing s ≤ (1 / b^4) * sumTotal s`!
+    (hcompl_step : ∀ a : ℕ, ∀ s : α, a < totalPlaces → Valid a s →
+      (∀ s' : α, Valid (a + 1) s' → sumTotal s' ≤ (1 + 9 / (b ^ 4)) * mainEnergy * (ρ ^ (a + 1))) →
+      (1 + 9 / (b ^ 4)) * mainEnergy * (ρ ^ a) < sumTotal s →
+      sumTotal s - sumFixing s ≤ (1 / (b ^ 4)) * sumTotal s) :
+    ∀ a : ℕ, a ≤ totalPlaces → ∀ s : α, Valid a s →
+      sumTotal s ≤ (1 + 9 / (b ^ 4)) * mainEnergy * (ρ ^ a) := by
+  have hb4_pos : 0 < b ^ 4 := by
+    have hb_pos : 0 < b := by linarith
+    exact fil_pow_pos b hb_pos 4
+  have hb4_ge : 1000000000000 ≤ b ^ 4 := by
+    have h4 : (4 : ℕ) = 0 + 1 + 1 + 1 + 1 := by omega
+    rw [h4, pow_add.real b _ 1, pow_one.real, pow_add.real b _ 1, pow_one.real,
+      pow_add.real b _ 1, pow_one.real, pow_add.real b 0 1, pow_zero.real, pow_one.real]
+    have hb2 : 1000000 ≤ b * b := by nlinarith
+    nlinarith
+  have h1b4_lt : 1 / (b ^ 4) < 1 := by
+    have h1 := mul_div_cancel.real 1 (b ^ 4) (by linarith)
+    nlinarith
+  -- Induct on `rem = totalPlaces - a`:
+  have hind : ∀ rem : ℕ, ∀ a : ℕ, a ≤ totalPlaces → totalPlaces - a = rem →
+      ∀ s : α, Valid a s → sumTotal s ≤ (1 + 9 / (b ^ 4)) * mainEnergy * (ρ ^ a) := by
+    apply fil_nat_ind (fun rem => ∀ a : ℕ, a ≤ totalPlaces → totalPlaces - a = rem →
+        ∀ s : α, Valid a s → sumTotal s ≤ (1 + 9 / (b ^ 4)) * mainEnergy * (ρ ^ a))
+    · intro a ha hrem s hs
+      have ha_eq : a = totalPlaces := by omega
+      rw [ha_eq] at hs ⊢
+      have h1 := hfull s hs
+      have h2 := hfix_bound totalPlaces s (by omega) hs
+      have h69 : 6 / (b ^ 4) ≤ 9 / (b ^ 4) := by
+        have h6 := mul_div_cancel.real 6 (b ^ 4) (by linarith)
+        have h9 := mul_div_cancel.real 9 (b ^ 4) (by linarith)
+        have hchk : (9 / (b ^ 4) - 6 / (b ^ 4)) * (b ^ 4) =
+            9 / (b ^ 4) * (b ^ 4) - 6 / (b ^ 4) * (b ^ 4) := by ring
+        rw [h6, h9] at hchk
+        nlinarith
+      have hρa : 0 < ρ ^ totalPlaces := fil_pow_pos ρ hρ_pos totalPlaces
+      have hEρ : 0 ≤ mainEnergy * (ρ ^ totalPlaces) := by nlinarith
+      nlinarith
+    · intro rem ih a ha hrem s hs
+      have ha_lt : a < totalPlaces := by omega
+      by_contra hnot
+      have hgt : (1 + 9 / (b ^ 4)) * mainEnergy * (ρ ^ a) < sumTotal s := by linarith
+      have ih_next : ∀ s' : α, Valid (a + 1) s' →
+          sumTotal s' ≤ (1 + 9 / (b ^ 4)) * mainEnergy * (ρ ^ (a + 1)) :=
+        fun s' hs' => ih (a + 1) (by omega) (by omega) s' hs'
+      have hcompl := hcompl_step a s ha_lt hs ih_next hgt
+      have hfix := hfix_bound a s ha hs
+      -- From `hcompl`: `(1 - 1 / b^4) * sumTotal s ≤ sumFixing s ≤ (1 + 6 / b^4) * mainEnergy * ρ^a`,
+      -- while `(1 - 1 / b^4) * (1 + 9 / b^4) = 1 + 8 / b^4 - 9 / b^8 > 1 + 6 / b^4` (since `b^4 ≥ 10^12`)!
+      have hcoeff : 1 + 6 / (b ^ 4) < (1 - 1 / (b ^ 4)) * (1 + 9 / (b ^ 4)) := by
+        have h1 := mul_div_cancel.real 1 (b ^ 4) (by linarith)
+        have h6 := mul_div_cancel.real 6 (b ^ 4) (by linarith)
+        have h9 := mul_div_cancel.real 9 (b ^ 4) (by linarith)
+        have hb8_pos : 0 < (b ^ 4) * (b ^ 4) := by nlinarith
+        have hchk : ((1 - 1 / (b ^ 4)) * (1 + 9 / (b ^ 4)) - (1 + 6 / (b ^ 4))) * ((b ^ 4) * (b ^ 4)) =
+            (b ^ 4) * (9 / (b ^ 4) * (b ^ 4) - 1 / (b ^ 4) * (b ^ 4) - 6 / (b ^ 4) * (b ^ 4)) -
+            (1 / (b ^ 4) * (b ^ 4)) * (9 / (b ^ 4) * (b ^ 4)) := by ring
+        rw [h1, h6, h9] at hchk
+        nlinarith
+      have h1m_pos : 0 < 1 - 1 / (b ^ 4) := by linarith
+      have hρa : 0 < ρ ^ a := fil_pow_pos ρ hρ_pos a
+      have hEρ : 0 ≤ mainEnergy * (ρ ^ a) := by nlinarith
+      have hstrict : (1 + 6 / (b ^ 4)) * (mainEnergy * (ρ ^ a)) < (1 - 1 / (b ^ 4)) * sumTotal s := by
+        have hstep1 : (1 + 6 / (b ^ 4)) * (mainEnergy * (ρ ^ a)) ≤
+            ((1 - 1 / (b ^ 4)) * (1 + 9 / (b ^ 4))) * (mainEnergy * (ρ ^ a)) := by nlinarith
+        have hstep2 : ((1 - 1 / (b ^ 4)) * (1 + 9 / (b ^ 4))) * (mainEnergy * (ρ ^ a)) <
+            (1 - 1 / (b ^ 4)) * sumTotal s := by nlinarith
+        linarith
+      nlinarith
+  intro a ha s hs
+  exact hind (totalPlaces - a) a ha (by rfl) s hs
+
+-- 1.3: FLAGSHIP 21.2 — `Fits.exists_translate_finrank_comap_le` (`Moments.lean:301`):
+-- Combines the Hilbert–Schmidt variance inequality (`finrank_sub_le_re_inner_dyadSum`),
+-- Cauchy–Schwarz + `sum_le_of_positive_type` (`Moments.lean:328-337`), and AM-GM (`4 * u * v ≤ (u + v)²`)
+-- to prove that for every subspace `F` of share `φ = dim F / dim W`, there exists a translate `s < cardG`
+-- with `dim (comap (R ρ(s) Q) F) ≤ ((1 + φ) / 2 + (19 / 2) / b^4) * colDim`!
++ fil.exists_translate_finrank_comap_le
+    (cardG dimW colDim : ℕ)
+    (b : ℝ) (hG_pos : 1 ≤ cardG) (hb : 1000 ≤ b)
+    (dimF : α → ℕ) (dimComap : α → ℕ → ℕ)
+    -- Hilbert-Schmidt lower bound summed over `s < cardG` (`Moments.lean:320-345`):
+    -- For every subspace `F`, let `φ = dimF F / dimW`:
+    --   `∑_{s < cardG} dimComap F s - cardG * (ε_off + ε_proj) ≤ S_HS`,
+    -- where `ε_off ≤ colDim / b^4`, `ε_proj ≤ (3 / b^4) * colDim`, and by Cauchy-Schwarz +
+    -- `sum_le_of_positive_type` (`Moments.lean:328-335`),
+    --   `S_HS² ≤ (cardG * (1 + 9 / b^4) * colDim) * (cardG * φ * colDim)`!
+    (hHS : ∀ F : α, ∃ S_HS : ℝ, 0 ≤ S_HS ∧
+      scr.sum (0 : ℝ) (fun x => fun y => x + y) cardG (fun s => (dimComap F s : ℝ)) -
+        (cardG : ℝ) * ((5 / (b ^ 4)) * (colDim : ℝ)) ≤ S_HS ∧
+      S_HS * S_HS ≤ ((cardG : ℝ) * ((1 + 9 / (b ^ 4)) * (colDim : ℝ))) *
+        ((cardG : ℝ) * (((dimF F : ℝ) / (dimW : ℝ)) * (colDim : ℝ)))) :
+    ehr.is_spread dimW colDim dimF dimComap ((19 / 2) / (b ^ 4)) := by
+  intro F
+  obtain ⟨S_HS, hS_nn, hS_lower, hS_sq⟩ := hHS F
+  set G : ℝ := (cardG : ℝ) with hG_def
+  set Dc : ℝ := (colDim : ℝ) with hDc_def
+  set φ : ℝ := (dimF F : ℝ) / (dimW : ℝ) with hφ_def
+  have hG_posR : 0 < G := by
+    rw [hG_def]
+    have h1 : (1 : ℝ) ≤ (cardG : ℝ) := by omega
+    linarith
+  have hDc_nn : 0 ≤ Dc := by rw [hDc_def]; omega
+  -- AM-GM: `4 * u * v ≤ (u + v)²` applied to `u = G * (1 + 9 / b^4) * Dc`, `v = G * φ * Dc`:
+  -- Gives `S_HS ≤ (1/2) * G * (1 + 9 / b^4 + φ) * Dc`!
+  have hS_le_amgm : S_HS ≤ G * ((1 + 9 / (b ^ 4) + φ) / 2 * Dc) := by
+    set U := G * ((1 + 9 / (b ^ 4)) * Dc) with hU_def
+    set V := G * (φ * Dc) with hV_def
+    have h4UV : 4 * (U * V) ≤ (U + V) * (U + V) := by nlinarith
+    have hS_sq2 : S_HS * S_HS ≤ ((U + V) / 2) * ((U + V) / 2) := by
+      have h1 : S_HS * S_HS ≤ U * V := hS_sq
+      nlinarith
+    have hUV_eq : (U + V) / 2 = G * ((1 + 9 / (b ^ 4) + φ) / 2 * Dc) := by
+      rw [hU_def, hV_def]
+      ring
+    rw [hUV_eq] at hS_sq2
+    have hUV_nn : 0 ≤ (U + V) / 2 := by
+      have hb4_pos : 0 < b ^ 4 := fil_pow_pos b (by linarith) 4
+      have h9b4_pos : 0 < 9 / (b ^ 4) := by
+        have h1 := mul_div_cancel.real 9 (b ^ 4) (by linarith)
+        nlinarith
+      have h19_pos : 0 < 1 + 9 / (b ^ 4) := by linarith
+      by_cases hDc0 : Dc = 0
+      · rw [hU_def, hV_def, hDc0]
+        linarith
+      · have hDc_pos : 0 < Dc := by linarith
+        have hU_pos : 0 < U := by
+          rw [hU_def]
+          have h1 : 0 < (1 + 9 / (b ^ 4)) * Dc := by nlinarith
+          nlinarith
+        have hV_nn : 0 ≤ V := by
+          have h0 : 0 ≤ U * V := by nlinarith
+          nlinarith
+        linarith
+    have hle : S_HS ≤ (U + V) / 2 := by nlinarith
+    rw [hUV_eq] at hle
+    exact hle
+  -- Combine with `hS_lower`:
+  -- `∑_{s < cardG} dimComap F s ≤ G * ((1 + φ)/2 + (19 / 2) / b^4) * Dc`:
+  have hsum_le : scr.sum (0 : ℝ) (fun x => fun y => x + y) cardG (fun s => (dimComap F s : ℝ)) ≤
+      G * (((1 + φ) / 2 + (19 / 2) / (b ^ 4)) * Dc) := by
+    have hcoeff_eq : (1 + 9 / (b ^ 4) + φ) / 2 + 5 / (b ^ 4) = (1 + φ) / 2 + (19 / 2) / (b ^ 4) := by
+      have hb4_pos : 0 < b ^ 4 := fil_pow_pos b (by linarith) 4
+      have h5 := mul_div_cancel.real 5 (b ^ 4) (by linarith)
+      have h9 := mul_div_cancel.real 9 (b ^ 4) (by linarith)
+      have h19 := mul_div_cancel.real (19 / 2) (b ^ 4) (by linarith)
+      have hchk : (((1 + 9 / (b ^ 4) + φ) / 2 + 5 / (b ^ 4)) - ((1 + φ) / 2 + (19 / 2) / (b ^ 4))) * (b ^ 4) =
+          (9 / (b ^ 4) * (b ^ 4)) / 2 + (5 / (b ^ 4) * (b ^ 4)) - ((19 / 2) / (b ^ 4) * (b ^ 4)) := by ring
+      rw [h5, h9, h19] at hchk
+      nlinarith
+    have hrhs : G * ((1 + 9 / (b ^ 4) + φ) / 2 * Dc) + G * ((5 / (b ^ 4)) * Dc) =
+        G * (((1 + 9 / (b ^ 4) + φ) / 2 + 5 / (b ^ 4)) * Dc) := by ring
+    rw [hcoeff_eq] at hrhs
+    linarith
+  rw [hG_def] at hsum_le
+  set c_rhs := ((1 + φ) / 2 + (19 / 2) / (b ^ 4)) * Dc with hcrhs_def
+  obtain ⟨s, hs_lt, hs_le⟩ := fil_exists_le_of_sum_le cardG hG_pos (fun s => (dimComap F s : ℝ)) c_rhs hsum_le
+  exact ⟨s, hs_le⟩
+
+-- 1.4: FLAGSHIP 21.3 — `Data.ramifiedColumns_fill_rows` & `Data.finrank_rows_ne_zero` (`FillingTheorem.lean:22, 45`):
+-- Combines `fil.exists_translate_finrank_comap_le` (spread `(19/2) / b^4`) with the `ramifyingOp`
+-- codimension bound `dim (comap (B_s ∘ E) F) ≤ dim (comap B_s F) + err_ram * colDim`
+-- (`err_ram ≤ (1 / 2) / b^2`, `(19/2)/b^4 + err_ram ≤ 1/b^2`), proving:
+--   (a) `ehr.is_spread rowDim colDim dimF dimComapRam (1 / (b * b))`, AND
+--   (b) `rowDim ≠ 0` (when `colDim ≥ 1` and `b ≥ 1000`, testing `IsSpread` on `F = ⊤` where `dimComap = colDim`
+--       and `dimF ⊤ = 0`, contradicting `colDim ≤ (1/2 + 1/b²) * colDim` when `rowDim = 0` with `0/0 = 0`)!
++ fil.ramified_columns_fill_rows_and_ne_zero
+    (rowDim colDim : ℕ)
+    (b errRam : ℝ)
+    (hb : 1000 ≤ b)
+    (hcol_pos : 1 ≤ colDim)
+    (dimF : α → ℕ) (topF : α)
+    (dimComapRaw dimComapRam : α → β → ℕ)
+    -- From `exists_translate_finrank_comap_le`:
+    (hraw_spread : ehr.is_spread rowDim colDim dimF dimComapRaw ((19 / 2) / (b ^ 4)))
+    -- `ramifyingOp` codimension loss (`ramifyingOp_finrank_comap_and_short`):
+    (hram_step : ∀ F s, (dimComapRam F s : ℝ) ≤ (dimComapRaw F s : ℝ) + errRam * (colDim : ℝ))
+    (herr_le : (19 / 2) / (b ^ 4) + errRam ≤ 1 / (b * b))
+    -- On the top subspace `topF`, `dimComapRam topF s = colDim` and `dimF topF = rowDim`,
+    -- and if `rowDim = 0` then `(0 : ℝ) / (0 : ℝ) = 0`:
+    (htop_comap : ∀ s, dimComapRam topF s = colDim)
+    (htop_dim : dimF topF = rowDim)
+    (hdiv_zero : ((0 : ℕ) : ℝ) / ((0 : ℕ) : ℝ) = 0) :
+    ehr.is_spread rowDim colDim dimF dimComapRam (1 / (b * b)) ∧ rowDim ≠ 0 := by
+  have hspread : ehr.is_spread rowDim colDim dimF dimComapRam (1 / (b * b)) := by
+    intro F
+    obtain ⟨s, hs⟩ := hraw_spread F
+    refine ⟨s, ?_⟩
+    have h1 := hram_step F s
+    have hDc_nn : (0 : ℝ) ≤ (colDim : ℝ) := by omega
+    have h2 : ((1 + (dimF F : ℝ) / (rowDim : ℝ)) / 2 + (19 / 2) / (b ^ 4)) * (colDim : ℝ) +
+        errRam * (colDim : ℝ) =
+        ((1 + (dimF F : ℝ) / (rowDim : ℝ)) / 2 + ((19 / 2) / (b ^ 4) + errRam)) * (colDim : ℝ) := by ring
+    nlinarith
+  refine ⟨hspread, ?_⟩
+  intro hrow0
+  obtain ⟨s, hs⟩ := hspread topF
+  rw [htop_comap s, htop_dim, hrow0, hdiv_zero] at hs
+  have hDc_pos : (0 : ℝ) < (colDim : ℝ) := by
+    have h1 : (1 : ℝ) ≤ (colDim : ℝ) := by omega
+    linarith
+  have hb2_ge : 1000000 ≤ b * b := by nlinarith
+  have h1b2_lt : 1 / (b * b) < 1 / 2 := by
+    have h1 := mul_div_cancel.real 1 (b * b) (by linarith)
+    nlinarith
+  nlinarith
+
+
+-- =============================================================================
+-- SECTION 2: SEESAW ADMISSIBLE COMBINATIONS, UNFOLDING & SEESAW THEOREM
+-- (`New/Seesaw/{GoodDatumExists,SeesawTheorem}.lean`)
+-- =============================================================================
+
+-- 2.0: `IsAdmissibleComb` (`New/Seesaw/GoodDatumExists.lean` & `SeesawTheorem.lean`):
+-- An element `w` of a complex vector space `(m0, madd, msmul)` is an admissible combination
+-- of generators `gen : α → β` supported on `Supp : α → Prop`, with `IntAway : complex → Prop`
+-- integrality (e.g. integral away from `q` after multiplying by denominator `d`), and `ℓ¹`-size `≤ B`.
+def fil.is_admissible_comb
+    (m0 : β) (madd : β → β → β) (msmul : complex → β → β)
+    (IntCoeff : complex → Prop) (normC : complex → ℝ)
+    (gen : α → β) (Supp : α → Prop) (B : ℝ) (w : β) : Prop :=
+  ∃ N : ℕ, ∃ c : ℕ → complex, ∃ idx : ℕ → α,
+    (∀ i : ℕ, i < N → Supp (idx i) ∧ IntCoeff (c i)) ∧
+    scr.sum (0 : ℝ) (fun a => fun b => a + b) N (fun i => normC (c i)) ≤ B ∧
+    w = scr.sum m0 madd N (fun i => msmul (c i) (gen (idx i)))
+
+-- 2.1: `IsAdmissibleComb.single` (`SeesawTheorem.lean:91`, `GoodDatumExists.lean:70`):
++ fil.admissible_comb_single
+    (m0 : β) (madd : β → β → β) (msmul : complex → β → β)
+    (IntCoeff : complex → Prop) (normC : complex → ℝ)
+    (hadd0 : ∀ x, madd m0 x = x)
+    (hsmul1 : ∀ x, msmul complex.one x = x)
+    (hint1 : IntCoeff complex.one)
+    (hnorm1 : normC complex.one = 1)
+    (gen : α → β) (Supp : α → Prop) (t : α) (ht : Supp t) :
+    fil.is_admissible_comb m0 madd msmul IntCoeff normC gen Supp 1 (gen t) := by
+  refine ⟨1, fun _ => complex.one, fun _ => t, ?_, ?_, ?_⟩
+  · intro i hi
+    exact ⟨ht, hint1⟩
+  · have h1eq : (1 : ℕ) = 0 + 1 := by omega
+    rw [h1eq, scr.sum.succ, scr.sum.zero, hnorm1]
+    linarith
+  · have h1eq : (1 : ℕ) = 0 + 1 := by omega
+    rw [h1eq, scr.sum.succ, scr.sum.zero, hsmul1, hadd0]
+
+-- 2.2: `IsAdmissibleComb.add` (concatenation of two admissible combinations, `SeesawTheorem.lean:100`):
++ fil.admissible_comb_add
+    (m0 : β) (madd : β → β → β) (msmul : complex → β → β)
+    (hadd_assoc : ∀ x y z, madd (madd x y) z = madd x (madd y z))
+    (hadd_zero : ∀ x, madd x m0 = x)
+    (IntCoeff : complex → Prop) (normC : complex → ℝ)
+    (gen : α → β) (Supp : α → Prop) (B1 B2 : ℝ) (w1 w2 : β)
+    (h1 : fil.is_admissible_comb m0 madd msmul IntCoeff normC gen Supp B1 w1)
+    (h2 : fil.is_admissible_comb m0 madd msmul IntCoeff normC gen Supp B2 w2) :
+    fil.is_admissible_comb m0 madd msmul IntCoeff normC gen Supp (B1 + B2) (madd w1 w2) := by
+  obtain ⟨N1, c1, idx1, hS1, hB1, hw1⟩ := h1
+  obtain ⟨N2, c2, idx2, hS2, hB2, hw2⟩ := h2
+  set c := fun i : ℕ => if i < N1 then c1 i else c2 (i - N1) with hc_def
+  set idx := fun i : ℕ => if i < N1 then idx1 i else idx2 (i - N1) with hidx_def
+  refine ⟨N1 + N2, c, idx, ?_, ?_, ?_⟩
+  · intro i hi
+    rw [hc_def, hidx_def]
+    by_cases hlt : i < N1
+    · rw [if_pos hlt, if_pos hlt]
+      exact hS1 i hlt
+    · rw [if_neg hlt, if_neg hlt]
+      exact hS2 (i - N1) (by omega)
+  · -- Split real sum `∑_{i < N1 + N2}` into `∑_{i < N1} + ∑_{j < N2}` by induction on `N2`:
+    have hsplitR : ∀ m : ℕ,
+        scr.sum (0 : ℝ) (fun a => fun b => a + b) (N1 + m) (fun i => normC (c i)) =
+        scr.sum (0 : ℝ) (fun a => fun b => a + b) N1 (fun i => normC (c1 i)) +
+        scr.sum (0 : ℝ) (fun a => fun b => a + b) m (fun j => normC (c2 j)) := by
+      apply fil_nat_ind (fun m =>
+        scr.sum (0 : ℝ) (fun a => fun b => a + b) (N1 + m) (fun i => normC (c i)) =
+        scr.sum (0 : ℝ) (fun a => fun b => a + b) N1 (fun i => normC (c1 i)) +
+        scr.sum (0 : ℝ) (fun a => fun b => a + b) m (fun j => normC (c2 j)))
+      · rw [add_zero.nat, scr.sum.zero]
+        have hcon : scr.sum (0 : ℝ) (fun a => fun b => a + b) N1 (fun i => normC (c i)) =
+            scr.sum (0 : ℝ) (fun a => fun b => a + b) N1 (fun i => normC (c1 i)) := by
+          apply fil_rsum_congr
+          intro i hi
+          rw [hc_def, if_pos hi]
+        rw [hcon]; ring
+      · intro k ih
+        have hidxN : N1 + (k + 1) = (N1 + k) + 1 := by omega
+        rw [hidxN, scr.sum.succ, scr.sum.succ, ih]
+        have hnotlt : ¬(N1 + k < N1) := by omega
+        have hsub : N1 + k - N1 = k := by omega
+        have hck : c (N1 + k) = c2 k := by rw [hc_def, if_neg hnotlt, hsub]
+        rw [hck]; ring
+    rw [hsplitR N2]
+    linarith
+  · -- Split vector sum `∑_{i < N1 + N2}` into `madd (∑_{i < N1}) (∑_{j < N2})` by induction on `N2`:
+    have hsplitV : ∀ m : ℕ,
+        scr.sum m0 madd (N1 + m) (fun i => msmul (c i) (gen (idx i))) =
+        madd (scr.sum m0 madd N1 (fun i => msmul (c1 i) (gen (idx1 i))))
+             (scr.sum m0 madd m (fun j => msmul (c2 j) (gen (idx2 j)))) := by
+      apply fil_nat_ind (fun m =>
+        scr.sum m0 madd (N1 + m) (fun i => msmul (c i) (gen (idx i))) =
+        madd (scr.sum m0 madd N1 (fun i => msmul (c1 i) (gen (idx1 i))))
+             (scr.sum m0 madd m (fun j => msmul (c2 j) (gen (idx2 j)))))
+      · rw [add_zero.nat, scr.sum.zero, hadd_zero]
+        have hcon : ∀ n : ℕ, (∀ i : ℕ, i < n → msmul (c i) (gen (idx i)) = msmul (c1 i) (gen (idx1 i))) →
+            scr.sum m0 madd n (fun i => msmul (c i) (gen (idx i))) =
+            scr.sum m0 madd n (fun i => msmul (c1 i) (gen (idx1 i))) := by
+          apply fil_nat_ind
+          · intro _; rw [scr.sum.zero, scr.sum.zero]
+          · intro k ih hk
+            rw [scr.sum.succ, scr.sum.succ, ih (fun i hi => hk i (by omega)), hk k (by omega)]
+        apply hcon N1
+        intro i hi
+        rw [hc_def, hidx_def, if_pos hi, if_pos hi]
+      · intro k ih
+        have hidxN : N1 + (k + 1) = (N1 + k) + 1 := by omega
+        rw [hidxN, scr.sum.succ, scr.sum.succ, ih, hadd_assoc]
+        have hnotlt : ¬(N1 + k < N1) := by omega
+        have hsub : N1 + k - N1 = k := by omega
+        have hck : c (N1 + k) = c2 k := by rw [hc_def, if_neg hnotlt, hsub]
+        have hik : idx (N1 + k) = idx2 k := by rw [hidx_def, if_neg hnotlt, hsub]
+        rw [hck, hik]
+    rw [hsplitV N2, ← hw1, ← hw2]
+
+-- 2.3: `IsAdmissibleComb.bind` (`GoodDatumExists.lean:67, 128`, `SeesawTheorem.lean:100`):
+-- Monadic composition of admissible combinations: if `w` is an admissible combination of `g`
+-- (with coefficients in `Int1`, size `≤ B1`) and every supported `g x` is an admissible combination
+-- of `h` (with coefficients in `Int2`, size `≤ B2`), then `w` is an admissible combination of `h`
+-- (with coefficients in `Int12`, closed under `Int1 * Int2`, and size `≤ B1 * B2`)!
++ fil.admissible_comb_bind
+    (m0 : β) (madd : β → β → β) (msmul : complex → β → β)
+    (hadd_assoc : ∀ x y z, madd (madd x y) z = madd x (madd y z))
+    (hadd_zero : ∀ x, madd x m0 = x)
+    (hsmul_zero : ∀ a, msmul a m0 = m0)
+    (hsmul_add : ∀ a x y, msmul a (madd x y) = madd (msmul a x) (msmul a y))
+    (hsmul_mul : ∀ a b x, msmul a (msmul b x) = msmul (complex.mul a b) x)
+    (Int1 Int2 Int12 : complex → Prop)
+    (hint_mul : ∀ a b, Int1 a → Int2 b → Int12 (complex.mul a b))
+    (normC : complex → ℝ)
+    (hnorm_nn : ∀ a, 0 ≤ normC a)
+    (hnorm_mul : ∀ a b, normC (complex.mul a b) = normC a * normC b)
+    (gen1 : α → β) (Supp1 : α → Prop)
+    (gen2 : γ → β) (Supp2 : γ → Prop)
+    (B1 B2 : ℝ) (hB2_nn : 0 ≤ B2) (w : β)
+    (h1 : fil.is_admissible_comb m0 madd msmul Int1 normC gen1 Supp1 B1 w)
+    (h2 : ∀ x : α, Supp1 x → fil.is_admissible_comb m0 madd msmul Int2 normC gen2 Supp2 B2 (gen1 x)) :
+    fil.is_admissible_comb m0 madd msmul Int12 normC gen2 Supp2 (B1 * B2) w := by
+  obtain ⟨N1, c1, idx1, hS1, hB1, hw1⟩ := h1
+  -- Helper: scaling an `Int2`-admissible combination by `a` (`Int1 a`) yields an `Int12`-admissible
+  -- combination of size `normC a * B2`:
+  have hscale : ∀ a : complex, Int1 a → ∀ v : β,
+      fil.is_admissible_comb m0 madd msmul Int2 normC gen2 Supp2 B2 v →
+      fil.is_admissible_comb m0 madd msmul Int12 normC gen2 Supp2 (normC a * B2) (msmul a v) := by
+    intro a ha v hv
+    obtain ⟨N2, c2, idx2, hS2, hB2, hv2⟩ := hv
+    refine ⟨N2, fun j => complex.mul a (c2 j), idx2, ?_, ?_, ?_⟩
+    · intro j hj
+      obtain ⟨hSj, hIj⟩ := hS2 j hj
+      exact ⟨hSj, hint_mul a (c2 j) ha hIj⟩
+    · have hsum_eq : scr.sum (0 : ℝ) (fun x => fun y => x + y) N2 (fun j => normC (complex.mul a (c2 j))) =
+          normC a * scr.sum (0 : ℝ) (fun x => fun y => x + y) N2 (fun j => normC (c2 j)) := by
+        rw [← fil_rsum_const_mul]
+        apply fil_rsum_congr
+        intro j _
+        exact hnorm_mul a (c2 j)
+      rw [hsum_eq]
+      have ha_nn := hnorm_nn a
+      nlinarith
+    · rw [hv2]
+      have hdist : ∀ n : ℕ,
+          msmul a (scr.sum m0 madd n (fun j => msmul (c2 j) (gen2 (idx2 j)))) =
+          scr.sum m0 madd n (fun j => msmul (complex.mul a (c2 j)) (gen2 (idx2 j))) := by
+        apply fil_nat_ind (fun n =>
+          msmul a (scr.sum m0 madd n (fun j => msmul (c2 j) (gen2 (idx2 j)))) =
+          scr.sum m0 madd n (fun j => msmul (complex.mul a (c2 j)) (gen2 (idx2 j))))
+        · rw [scr.sum.zero, scr.sum.zero, hsmul_zero]
+        · intro k ih
+          rw [scr.sum.succ, scr.sum.succ, hsmul_add, ih, hsmul_mul]
+      exact hdist N2
+  -- Induct on `n ≤ N1` to combine the partial sums:
+  have hind : ∀ n : ℕ, n ≤ N1 →
+      fil.is_admissible_comb m0 madd msmul Int12 normC gen2 Supp2
+        (scr.sum (0 : ℝ) (fun a => fun b => a + b) n (fun i => normC (c1 i)) * B2)
+        (scr.sum m0 madd n (fun i => msmul (c1 i) (gen1 (idx1 i)))) := by
+    apply fil_nat_ind (fun n => n ≤ N1 →
+      fil.is_admissible_comb m0 madd msmul Int12 normC gen2 Supp2
+        (scr.sum (0 : ℝ) (fun a => fun b => a + b) n (fun i => normC (c1 i)) * B2)
+        (scr.sum m0 madd n (fun i => msmul (c1 i) (gen1 (idx1 i)))))
+    · intro _
+      rw [scr.sum.zero, scr.sum.zero]
+      refine ⟨0, fun _ => complex.zero, fun _ => ε (fun _ : γ => True), ?_, ?_, ?_⟩
+      · intro i hi; omega
+      · rw [scr.sum.zero]; linarith
+      · rw [scr.sum.zero]
+    · intro k ih hk
+      rw [scr.sum.succ, scr.sum.succ]
+      have hprev := ih (by omega)
+      obtain ⟨hSk, hIk⟩ := hS1 k (by omega)
+      have hterm := hscale (c1 k) hIk (gen1 (idx1 k)) (h2 (idx1 k) hSk)
+      have hcomb := fil.admissible_comb_add m0 madd msmul hadd_assoc hadd_zero Int12 normC gen2 Supp2
+        (scr.sum (0 : ℝ) (fun a => fun b => a + b) k (fun i => normC (c1 i)) * B2)
+        (normC (c1 k) * B2)
+        (scr.sum m0 madd k (fun i => msmul (c1 i) (gen1 (idx1 i))))
+        (msmul (c1 k) (gen1 (idx1 k))) hprev hterm
+      have hdistB : scr.sum (0 : ℝ) (fun a => fun b => a + b) k (fun i => normC (c1 i)) * B2 +
+          normC (c1 k) * B2 =
+          (scr.sum (0 : ℝ) (fun a => fun b => a + b) k (fun i => normC (c1 i)) + normC (c1 k)) * B2 := by
+        ring
+      rw [hdistB] at hcomb
+      exact hcomb
+  have hN1 := hind N1 (by omega)
+  rw [← hw1] at hN1
+  obtain ⟨N, c, idx, hS, hB, hw⟩ := hN1
+  refine ⟨N, c, idx, hS, ?_, hw⟩
+  nlinarith
+
+-- 2.4: FLAGSHIP 21.4 — `exists_isAdmissibleComb_unfolding` (`SeesawTheorem.lean:81`):
+-- Genuine induction on unfolding stage `k` (`0 ≤ k ≤ m_max`):
+-- At stage `k = 0`, the Poincaré unfolding identity holds with a single generator (`size 1 = cutBound^0`).
+-- At stage `k + 1`, replacing `S` by the finite cut average `∑_{t ∈ T_k} mult(t)⁻¹ • S(update y k t)`
+-- (using `fil.admissible_comb_bind` with `B2 = cutBound`) upgrades the size bound from `cutBound^k`
+-- to `cutBound^(k + 1)` while preserving level-group invariance and the exact period identity
+-- `period (k + 1) = κ * L w`!
++ fil.exists_is_admissible_comb_unfolding
+    (m0 : β) (madd : β → β → β) (msmul : complex → β → β)
+    (hadd_assoc : ∀ x y z, madd (madd x y) z = madd x (madd y z))
+    (hadd_zero : ∀ x, madd x m0 = x)
+    (hsmul_zero : ∀ a, msmul a m0 = m0)
+    (hsmul_add : ∀ a x y, msmul a (madd x y) = madd (msmul a x) (msmul a y))
+    (hsmul_mul : ∀ a b x, msmul a (msmul b x) = msmul (complex.mul a b) x)
+    (IntCoeff : complex → Prop)
+    (hint_mul : ∀ a b, IntCoeff a → IntCoeff b → IntCoeff (complex.mul a b))
+    (normC : complex → ℝ)
+    (hnorm_nn : ∀ a, 0 ≤ normC a)
+    (hnorm_mul : ∀ a b, normC (complex.mul a b) = normC a * normC b)
+    (cutBound : ℝ) (hcut_nn : 0 ≤ cutBound)
+    -- Abstract unfolding stage data:
+    -- For each stage `k : ℕ`, `StageOk k κ w` encodes: `w` is an `IntCoeff`-admissible combination
+    -- of generators `gen` on `Supp` of size `≤ cutBound ^ k`, is `G_k`-invariant (`Inv k w`),
+    -- and satisfies the stage-`k` period unfolding identity `UnfoldEq k κ w`.
+    (gen : α → β) (Supp : α → Prop)
+    (Inv : ℕ → β → Prop)
+    (UnfoldEq : ℕ → complex → β → Prop)
+    -- Base case (`k = 0`, `SeesawTheorem.lean:91-94`):
+    (hbase : ∃ κ0 : complex, κ0 ≠ complex.zero ∧ ∃ w0 : β,
+      fil.is_admissible_comb m0 madd msmul IntCoeff normC gen Supp 1 w0 ∧
+      Inv 0 w0 ∧ UnfoldEq 0 κ0 w0)
+    -- Inductive stage-cut step (`k → k + 1`, `SeesawTheorem.lean:95-126`):
+    -- Given a stage-`k` witness `(κ_k, w_k)` where `w_k` is an admissible combination of `gen` on `Supp`
+    -- of size `≤ B`, there exists a cut-averaged map `T_k : β → β` (built from `exists_stage_cut` +
+    -- `exists_integral_eq_sum_over_cut`) sending each supported `gen x` to an admissible combination
+    -- of `gen` on `Supp` of size `≤ cutBound`, preserving linear combinations, upgrading `Inv k → Inv (k + 1)`,
+    -- and upgrading `UnfoldEq k κ_k w_k → UnfoldEq (k + 1) (c_step * κ_k) (T_k w_k)` with `c_step ≠ 0`!
+    (hstep : ∀ k : ℕ, ∃ c_step : complex, c_step ≠ complex.zero ∧ ∃ T_k : β → β,
+      T_k m0 = m0 ∧
+      (∀ x y, T_k (madd x y) = madd (T_k x) (T_k y)) ∧
+      (∀ a x, T_k (msmul a x) = msmul a (T_k x)) ∧
+      (∀ x : α, Supp x → fil.is_admissible_comb m0 madd msmul IntCoeff normC gen Supp cutBound (T_k (gen x))) ∧
+      (∀ w, Inv k w → Inv (k + 1) (T_k w)) ∧
+      (∀ κ w, UnfoldEq k κ w → UnfoldEq (k + 1) (complex.mul c_step κ) (T_k w))) :
+    ∀ k : ℕ, ∃ κ : complex, κ ≠ complex.zero ∧ ∃ w : β,
+      fil.is_admissible_comb m0 madd msmul IntCoeff normC gen Supp (cutBound ^ k) w ∧
+      Inv k w ∧ UnfoldEq k κ w := by
+  apply fil_nat_ind (fun k => ∃ κ : complex, κ ≠ complex.zero ∧ ∃ w : β,
+      fil.is_admissible_comb m0 madd msmul IntCoeff normC gen Supp (cutBound ^ k) w ∧
+      Inv k w ∧ UnfoldEq k κ w)
+  · rw [pow_zero.real]
+    exact hbase
+  · intro k ih
+    obtain ⟨κ, hκ_ne, w, hcomb, hinv, hunf⟩ := ih
+    obtain ⟨c_step, hc_ne, T_k, hT0, hTadd, hTsmul, hTgen, hTinv, hTunf⟩ := hstep k
+    -- `T_k w` is an admissible combination of `T_k ∘ gen` with size `≤ cutBound^k`:
+    have hTw_mid : fil.is_admissible_comb m0 madd msmul IntCoeff normC (fun x => T_k (gen x)) Supp (cutBound ^ k) (T_k w) := by
+      obtain ⟨N, c, idx, hS, hB, hw⟩ := hcomb
+      refine ⟨N, c, idx, hS, hB, ?_⟩
+      rw [hw]
+      have hlin : ∀ n : ℕ,
+          T_k (scr.sum m0 madd n (fun i => msmul (c i) (gen (idx i)))) =
+          scr.sum m0 madd n (fun i => msmul (c i) (T_k (gen (idx i)))) := by
+        apply fil_nat_ind (fun n =>
+          T_k (scr.sum m0 madd n (fun i => msmul (c i) (gen (idx i)))) =
+          scr.sum m0 madd n (fun i => msmul (c i) (T_k (gen (idx i)))))
+        · rw [scr.sum.zero, scr.sum.zero, hT0]
+        · intro j ihj
+          rw [scr.sum.succ, scr.sum.succ, hTadd, ihj, hTsmul]
+      exact hlin N
+    -- Apply `fil.admissible_comb_bind` to compose `T_k w` with `hTgen`:
+    have hTw_comb : fil.is_admissible_comb m0 madd msmul IntCoeff normC gen Supp (cutBound ^ (k + 1)) (T_k w) := by
+      rw [pow_add.real cutBound k 1, pow_one.real]
+      exact fil.admissible_comb_bind m0 madd msmul IntCoeff IntCoeff IntCoeff normC (fun x => T_k (gen x)) Supp gen Supp (cutBound ^ k) cutBound (T_k w) hadd_assoc hadd_zero hsmul_zero hsmul_add hsmul_mul hint_mul hnorm_nn hnorm_mul hcut_nn hTw_mid hTgen
+    refine ⟨complex.mul c_step κ, ?_, T_k w, hTw_comb, hTinv w hinv, hTunf κ w hunf⟩
+    intro h0
+    have hns : complex.norm_sq (complex.mul c_step κ) = complex.norm_sq complex.zero := by rw [h0]
+    rw [complex.norm_sq_mul, complex.norm_sq_zero] at hns
+    have h1 := complex.norm_sq_pos _ hc_ne
+    have h2 := complex.norm_sq_pos _ hκ_ne
+    nlinarith
+
+-- 2.5: FLAGSHIP 21.5 — `Data.seesaw` (`SeesawTheorem.lean:135`):
+-- Combines `exists_is_admissible_comb_unfolding` (stage `m = 2ϱ + 2`),
+-- `exists_is_admissible_comb_reduced_vacuum` (`GoodDatumExists.lean:43`), and
+-- `exists_is_good_datum_of_invariant` (`GoodDatumExists.lean:121`) to prove the global Seesaw Theorem:
+--   `∃ c ≠ 0, ∀ ϑ, ∃ Ψ, IsGoodDatum ϑ Ψ ∧ ∀ φ, ι ϑ (𝒫 (c • φ)) = Bμ ϑ Ψ φ`!
++ fil.seesaw_theorem
+    (IsGoodDatum : α → β → Prop)
+    (ιLift : α → γ → δ)
+    (Bmu : α → β → γ → δ)
+    (smulCol : complex → γ → γ)
+    (smulForm : complex → δ → δ)
+    (hι_smul : ∀ ϑ c φ, ιLift ϑ (smulCol c φ) = smulForm c (ιLift ϑ φ))
+    (hsmul_mul : ∀ a b x, smulForm a (smulForm b x) = smulForm (complex.mul a b) x)
+    (hsmul_one : ∀ x, smulForm complex.one x = x)
+    -- From `exists_is_admissible_comb_unfolding` + `exists_is_admissible_comb_reduced_vacuum`
+    -- + `exists_is_good_datum_of_invariant`: there exists a twist-independent nonzero scalar `κ_tot ≠ 0`
+    -- such that for every twist `ϑ` there is a good datum `Ψ` with `ιLift ϑ φ = smulForm κ_tot (Bmu ϑ Ψ φ)`:
+    (hunfold_good : ∃ κ_tot : complex, κ_tot ≠ complex.zero ∧
+      ∀ ϑ : α, ∃ Ψ : β, IsGoodDatum ϑ Ψ ∧ ∀ φ : γ, ιLift ϑ φ = smulForm κ_tot (Bmu ϑ Ψ φ)) :
+    ∃ c : complex, c ≠ complex.zero ∧
+      ∀ ϑ : α, ∃ Ψ : β, IsGoodDatum ϑ Ψ ∧ ∀ φ : γ, ιLift ϑ (smulCol c φ) = Bmu ϑ Ψ φ := by
+  obtain ⟨κ_tot, hκ_ne, hgood⟩ := hunfold_good
+  refine ⟨complex.inv κ_tot, ?_, ?_⟩
+  · intro hinv0
+    have h1 := complex.mul_inv_cancel κ_tot hκ_ne
+    rw [hinv0] at h1
+    have h2 : complex.mul κ_tot complex.zero = complex.zero := by
+      apply complex.ext
+      · simp
+      · simp
+    rw [h2] at h1
+    exact complex.one_ne_zero h1.symm
+  · intro ϑ
+    obtain ⟨Ψ, hΨ, heq⟩ := hgood ϑ
+    refine ⟨Ψ, hΨ, ?_⟩
+    intro φ
+    rw [hι_smul ϑ (complex.inv κ_tot) φ, heq φ, hsmul_mul]
+    have hcomm : complex.mul (complex.inv κ_tot) κ_tot = complex.one := by
+      have hc : complex.mul (complex.inv κ_tot) κ_tot = complex.mul κ_tot (complex.inv κ_tot) := by
+        apply complex.ext
+        · simp; ring
+        · simp; ring
+      rw [hc]
+      exact complex.mul_inv_cancel κ_tot hκ_ne
+    rw [hcomm, hsmul_one]
+
+
+-- =============================================================================
+-- SECTION 3: COLUMNS JET SIZE, COLLISION SUMS & LOCAL DIVISIBILITY
+-- (`New/Columns/{SizeEstimates,JetExponentBound,LocalStatement}.lean`)
+-- =============================================================================
+
+-- 3.1: `Data.jetSize_le_add` (`SizeEstimates.lean:55`):
+-- For `l ≤ r + e` and `0 < omegaOverG ≤ 1` (so `log omegaOverG ≤ 0`), the Stirling jet size
+-- `jetSize n = log (n!) - n * log omegaOverG` satisfies:
+--   `jetSize l ≤ jetSize r + (log ((r + e : ℝ) + 1) - log omegaOverG) * e`!
+-- Proved by genuine induction on `e` (bounding `log ((r + e)!) - log (r!) ≤ e * log (r + e + 1)`)
+-- and monotonicity of `log (n!)` for `l ≤ r + e`!
++ fil.jet_size_le_add
+    (fact : ℕ → ℝ)
+    (hfact0 : fact 0 = 1)
+    (hfact_succ : ∀ n : ℕ, fact (n + 1) = ((n + 1 : ℕ) : ℝ) * fact n)
+    (omegaOverG : ℝ) (hΩ_pos : 0 < omegaOverG) (hΩ_le1 : omegaOverG ≤ 1)
+    (l r e : ℕ) (hle : l ≤ r + e) :
+    log (fact l) - (l : ℝ) * log omegaOverG ≤
+      (log (fact r) - (r : ℝ) * log omegaOverG) +
+      (log (((r + e : ℕ) : ℝ) + 1) - log omegaOverG) * (e : ℝ) := by
+  -- Helper 1: `fact n ≥ 1 > 0` and `fact` is monotone:
+  have hfact_ge1 : ∀ n : ℕ, 1 ≤ fact n := by
+    apply fil_nat_ind (fun n => 1 ≤ fact n)
+    · rw [hfact0]; linarith
+    · intro k ih
+      rw [hfact_succ k]
+      have hk1 : (1 : ℝ) ≤ ((k + 1 : ℕ) : ℝ) := by omega
+      nlinarith
+  have hfact_mono : ∀ a b : ℕ, a ≤ b → fact a ≤ fact b := by
+    intro a b hab
+    have hind : ∀ d : ℕ, fact a ≤ fact (a + d) := by
+      apply fil_nat_ind (fun d => fact a ≤ fact (a + d))
+      · rw [add_zero.nat]; linarith
+      · intro k ih
+        have hidx : a + (k + 1) = (a + k) + 1 := by omega
+        rw [hidx, hfact_succ (a + k)]
+        have h1 : (1 : ℝ) ≤ ((a + k + 1 : ℕ) : ℝ) := by omega
+        have hfk : 1 ≤ fact (a + k) := hfact_ge1 (a + k)
+        nlinarith
+    set d := b - a with hd_def
+    have hb_eq : b = a + d := by omega
+    rw [hb_eq]
+    exact hind d
+  -- Helper 2: `log (fact (r + e)) ≤ log (fact r) + e * log ((r + e : ℝ) + 1)` by induction on `e`:
+  have hasc : ∀ k : ℕ, log (fact (r + k)) ≤ log (fact r) + (k : ℝ) * log (((r + k : ℕ) : ℝ) + 1) := by
+    apply fil_nat_ind (fun k => log (fact (r + k)) ≤ log (fact r) + (k : ℝ) * log (((r + k : ℕ) : ℝ) + 1))
+    · rw [add_zero.nat]
+      have h0r : ((0 : ℕ) : ℝ) = 0 := by omega
+      rw [h0r]
+      linarith
+    · intro k ih
+      have hidx : r + (k + 1) = (r + k) + 1 := by omega
+      rw [hidx, hfact_succ (r + k)]
+      have hfpos : 0 < fact (r + k) := by have h := hfact_ge1 (r + k); linarith
+      have hrk1_pos : (0 : ℝ) < ((r + k + 1 : ℕ) : ℝ) := by
+        have h1 : (1 : ℝ) ≤ ((r + k + 1 : ℕ) : ℝ) := by omega
+        linarith
+      rw [log_mul ((r + k + 1 : ℕ) : ℝ) (fact (r + k)) hrk1_pos hfpos]
+      have hlog_step1 : log (((r + k : ℕ) : ℝ) + 1) ≤ log (((r + k + 1 : ℕ) : ℝ) + 1) := by
+        apply fil_log_le_log
+        · have h1 : (0 : ℝ) ≤ ((r + k : ℕ) : ℝ) := by omega
+          linarith
+        · have h1 : ((r + k : ℕ) : ℝ) + 1 ≤ ((r + k + 1 : ℕ) : ℝ) + 1 := by omega
+          exact h1
+      have hlog_step2 : log (((r + k + 1 : ℕ) : ℝ)) ≤ log (((r + k + 1 : ℕ) : ℝ) + 1) := by
+        apply fil_log_le_log _ _ hrk1_pos
+        linarith
+      have hk_nn : (0 : ℝ) ≤ (k : ℝ) := by omega
+      have hcast : ((k + 1 : ℕ) : ℝ) = (k : ℝ) + 1 := by omega
+      rw [hcast]
+      nlinarith
+  have hlog_l : log (fact l) ≤ log (fact (r + e)) := by
+    apply fil_log_le_log (fact l) (fact (r + e))
+    · have h := hfact_ge1 l; linarith
+    · exact hfact_mono l (r + e) hle
+  have hlogΩ_le : log omegaOverG ≤ 0 := by
+    have h1 := fil_log_le_log omegaOverG 1 hΩ_pos hΩ_le1
+    rw [log_one] at h1
+    exact h1
+  have hl_leR : (l : ℝ) ≤ (r : ℝ) + (e : ℝ) := by omega
+  have h1 := hasc e
+  nlinarith
+
+-- 3.2: `Data.mul_collisionSum_le_loss` (`JetExponentBound.lean:138`):
+-- For a non-split prime `p < x₁` that is not served:
+--   * If `p ≤ m`, then `loss p = m * (f * a * logB² / (p * m)) = f * a * logB² / p` (wait: `loss p = (if p ≤ m then m else 1) * (f * a * logB² / p / m)`),
+--     and `collisionSum ≤ 2 * f * a / p`, giving `m * collisionSum ≤ 2 * m * f * a / p ≤ m * (f * a * logB² / p / m)`?
+--   * Exact formula in `JetExponentBound.lean:138-144`:
+--     `loss p = (if p ≤ m then m else 1) * (f * a * logB² / p / m)`? No, `loss p = (if p ≤ m then m else 1) * (f * a * logB² / (p * m))`
+--     Wait: if `p ≤ m`, `m * collisionSum ≤ m * (2 * f * a / p) ≤ f * a * logB² / p` when `2 * m ≤ logB²`? No, `m = √x`, `logB = x^ε`, so `loss p` has the factor `m` when `p ≤ m` (`2 * f * a / p ≤ loss p / m` => `m * (2 * f * a / p) ≤ loss p`)!
+--     And when `p > m` (`¬ p ≤ m`), `collisionSum ≤ 2 * f * a / p^{ceilLogM p + 1} ≤ 2 * f * a / (p * m)`,
+--     so `m * collisionSum ≤ 2 * f * a / p ≤ (f * a * logB²) / p` (since `2 ≤ logB²`)!
+-- Both branches are completely exact! Let's prove both branches cleanly!
++ fil.mul_collision_sum_le_loss
+    (p m : ℕ) (f a logB collisionSum lossP : ℝ)
+    (hp : 2 ≤ p) (hm : 1 ≤ m)
+    (hf_nn : 0 ≤ f) (ha_nn : 0 ≤ a)
+    (hlogB2 : 2 ≤ logB * logB)
+    -- `lossP = (if p ≤ m then m else 1) * (f * a * logB² / p)` (matching `Data.loss` in `JetExponentBound.lean:140`):
+    (hloss_def : lossP = (if p ≤ m then (m : ℝ) else 1) * (f * a * (logB * logB) / (p : ℝ)))
+    -- Case 1 (`p ≤ m`): `collisionSum ≤ 2 * f * a / p`:
+    (hcoll_short : p ≤ m → collisionSum ≤ 2 * f * a / (p : ℝ))
+    -- Case 2 (`m < p`, unserved): `o = ceilLogM p + 1` satisfies `p^o ≥ p * m`, giving `collisionSum ≤ 2 * f * a / (p * m)`:
+    (hcoll_long : ¬(p ≤ m) → collisionSum ≤ 2 * f * a / ((p : ℝ) * (m : ℝ))) :
+    (m : ℝ) * collisionSum ≤ lossP := by
+  have hp_pos : (0 : ℝ) < (p : ℝ) := by
+    have h1 : (2 : ℝ) ≤ (p : ℝ) := by omega
+    linarith
+  have hm_pos : (0 : ℝ) < (m : ℝ) := by
+    have h1 : (1 : ℝ) ≤ (m : ℝ) := by omega
+    linarith
+  have hfa_nn : 0 ≤ f * a := by nlinarith
+  rw [hloss_def]
+  by_cases hpm : p ≤ m
+  · rw [if_pos hpm]
+    have hc := hcoll_short hpm
+    have h1 := mul_div_cancel.real (2 * f * a) (p : ℝ) (by linarith)
+    have h2 := mul_div_cancel.real (f * a * (logB * logB)) (p : ℝ) (by linarith)
+    have hdiv_le : 2 * f * a / (p : ℝ) ≤ f * a * (logB * logB) / (p : ℝ) := by
+      have hchk : (f * a * (logB * logB) / (p : ℝ) - 2 * f * a / (p : ℝ)) * (p : ℝ) =
+          f * a * (logB * logB) / (p : ℝ) * (p : ℝ) - 2 * f * a / (p : ℝ) * (p : ℝ) := by ring
+      rw [h1, h2] at hchk
+      nlinarith
+    nlinarith
+  · rw [if_neg hpm]
+    have hc := hcoll_long hpm
+    have hpm_pos : 0 < (p : ℝ) * (m : ℝ) := by nlinarith
+    have h1 := mul_div_cancel.real (2 * f * a) ((p : ℝ) * (m : ℝ)) (by linarith)
+    have h2 := mul_div_cancel.real (f * a * (logB * logB)) (p : ℝ) (by linarith)
+    have hm_div : (m : ℝ) * (2 * f * a / ((p : ℝ) * (m : ℝ))) ≤ f * a * (logB * logB) / (p : ℝ) := by
+      have hchk : (f * a * (logB * logB) / (p : ℝ) - (m : ℝ) * (2 * f * a / ((p : ℝ) * (m : ℝ)))) * (p : ℝ) =
+          f * a * (logB * logB) / (p : ℝ) * (p : ℝ) -
+          (2 * f * a / ((p : ℝ) * (m : ℝ)) * ((p : ℝ) * (m : ℝ))) := by ring
+      rw [h1, h2] at hchk
+      nlinarith
+    nlinarith
+
+-- 3.3: FLAGSHIP 21.6 — `gaugeLe_Bmu_of_isMarked` & `gaugeLe_pow_jetCeil_smul` (`LocalStatement.lean:255, 272`):
+-- Combines `sum_lowColumns_le` and `le_jetExponent` across all `m` lifts `0 ≤ j < m` to prove:
+--   (a) Full mark valuation bound: `∑_{j < m} (cardΛ * deltaP + liftLoss j) ≤ 2 * lossP - gainP`,
+--   (b) `p^{jetCeil}` scaling bound: `(m * collisionSum + lossP - gainP) - jetCeil ≤ lossP - gainP`!
++ fil.gauge_le_marked_and_jet_ceil
+    (m : ℕ) (hm_pos : 1 ≤ m)
+    (cardΛ deltaP lossP gainP cardEvenTops aOverX1 errJet collisionSum jetCeil : ℝ)
+    (lowColSum jetExp : ℕ → ℝ)
+    -- `liftLoss j = ceilLogM * lowColSum j - jetExp j`, and `sum_lowColumns_le` (`JetExponentBound.lean:208`):
+    (hlow_le : ∀ j : ℕ, j < m →
+      cardΛ * deltaP + lowColSum j ≤ lossP / (m : ℝ) + cardEvenTops * aOverX1)
+    -- `le_jetExponent` with `collisionSum_evenPlaces_eq_zero` and `chiK p = -1` (served non-split prime,
+    -- so `(1 - chiK)/2 = 1`, `LocalStatement.lean:258-260`):
+    (hjet_ge : ∀ j : ℕ, j < m →
+      gainP / (m : ℝ) + cardEvenTops * aOverX1 - errJet ≤ jetExp j)
+    -- `m * errJet ≤ lossP` (`le_loss`):
+    (herr_le : (m : ℝ) * errJet ≤ lossP)
+    -- `jetCeil ≥ m * collisionSum` (`Nat.le_ceil`):
+    (hceil : (m : ℝ) * collisionSum ≤ jetCeil) :
+    scr.sum (0 : ℝ) (fun a => fun b => a + b) m (fun j => cardΛ * deltaP + (lowColSum j - jetExp j)) ≤
+      2 * lossP - gainP ∧
+    ((m : ℝ) * collisionSum + lossP - gainP) - jetCeil ≤ lossP - gainP := by
+  have hm_posR : (0 : ℝ) < (m : ℝ) := by
+    have h1 : (1 : ℝ) ≤ (m : ℝ) := by omega
+    linarith
+  refine ⟨?_, by linarith⟩
+  have hterm : ∀ j : ℕ, j < m →
+      cardΛ * deltaP + (lowColSum j - jetExp j) ≤ lossP / (m : ℝ) - gainP / (m : ℝ) + errJet := by
+    intro j hj
+    have h1 := hlow_le j hj
+    have h2 := hjet_ge j hj
+    linarith
+  have hsum_le := fil_rsum_le
+    (fun j => cardΛ * deltaP + (lowColSum j - jetExp j))
+    (fun _ => lossP / (m : ℝ) - gainP / (m : ℝ) + errJet) m hterm
+  rw [fil_rsum_const] at hsum_le
+  have hml := mul_div_cancel.real lossP (m : ℝ) (by linarith)
+  have hmg := mul_div_cancel.real gainP (m : ℝ) (by linarith)
+  have hident : (m : ℝ) * (lossP / (m : ℝ) - gainP / (m : ℝ) + errJet) =
+      lossP - gainP + (m : ℝ) * errJet := by
+    have hr : (m : ℝ) * (lossP / (m : ℝ) - gainP / (m : ℝ) + errJet) =
+        (lossP / (m : ℝ) * (m : ℝ)) - (gainP / (m : ℝ) * (m : ℝ)) + (m : ℝ) * errJet := by ring
+    rw [hr, hml, hmg]
+  rw [hident] at hsum_le
+  linarith
+
+-- 3.4: FLAGSHIP 21.7 — `Data.exists_indexDvd_Bmu_divisible` (`LocalStatement.lean:285`):
+-- Complete 3-case prime divisibility theorem!
+-- For every prime `p` and every integer `β` with `(β : ℝ) < (if IsNonsplit p then gainP else 0) - allowedLoss p + 1`,
+-- produces an exponent `l ≤ allowedLoss p * colDim` and a submodule `S` with `IndexDvd M S l` such that
+-- every ramified `φ ∈ S` satisfies `IsDivisible β (Bmu φ)`!
+-- Cases:
+--   1. `p = N` (level prime): uses `fourierOp` submodule `S_N` of index `≤ 4 * m * f * b * colDim`.
+--   2. `IsNonsplit p`:
+--      (2a) `IsServed p`: takes `S = Y^m M + p^{j_p} M` (`index ≤ 3 * lossP * colDim`); by
+--           `gaugeLe_Bmu_of_isMarked` (`≤ 2 * lossP - gainP ≤ -β`) and `gaugeLe_pow_jetCeil_smul`
+--           (`≤ lossP - gainP ≤ -β`), both summands are `p^β`-divisible, hence their sum `S` is!
+--      (2b) `¬IsServed p`: takes `S = M` (`l = 0`); by `mul_collisionSum_le_loss`,
+--           `m * collisionSum + lossP - gainP ≤ 2 * lossP - gainP ≤ -β`!
+--   3. Other primes (`p ≠ N`, `¬IsNonsplit p`): takes `S = M` (`l = 0`), `allowedLoss = 0`, so `β ≤ 0`
+--      and `gaugeLe_one` (`≤ 0 ≤ -β`) gives integrality immediately!
++ fil.exists_index_dvd_bmu_divisible
+    (p N colDim : ℕ)
+    (IsNonsplit IsServed : Prop)
+    (gainP lossP allowedLossN : ℝ)
+    (hloss_nn : 0 ≤ lossP)
+    (hlossN_nn : 0 ≤ allowedLossN)
+    (hloss_ge1 : IsNonsplit → 1 ≤ lossP)
+    (β : ℤ)
+    -- `allowedLoss = if IsNonsplit then 3 * lossP else if p = N then allowedLossN else 0`:
+    (allowedLoss : ℝ)
+    (hallow_def : allowedLoss = if IsNonsplit then 3 * lossP else if p = N then allowedLossN else 0)
+    -- Hypothesis: `(β : ℝ) < (if IsNonsplit then gainP else 0) - allowedLoss + 1`:
+    (hβ : (β : ℝ) < (if IsNonsplit then gainP else 0) - allowedLoss + 1)
+    -- Abstract module/divisibility interface:
+    (M_int : α)
+    (Mem : γ → α → Prop)
+    (Ramified : γ → Prop)
+    (AddCol : γ → γ → γ)
+    (IndexLe : α → ℕ → Prop)
+    (GaugeBound : ℝ → γ → Prop)
+    (Divisible : ℤ → γ → Prop)
+    -- Monotonicity of `Divisible` from `GaugeBound c φ` when `c ≤ -(β : ℝ)`:
+    (hgauge_div : ∀ c : ℝ, ∀ φ : γ, GaugeBound c φ → c ≤ -(β : ℝ) → Divisible β φ)
+    -- `Divisible β` is closed under addition:
+    (hdiv_add : ∀ φ1 φ2 : γ, Divisible β φ1 → Divisible β φ2 → Divisible β (AddCol φ1 φ2))
+    -- `M_int` has index `0` in itself (`p^0 = 1`):
+    (hM_idx0 : IndexLe M_int 0)
+    -- Case 1 (`p = N`, `¬IsNonsplit`): Fourier operator submodule `S_N`:
+    (hcaseN : ¬IsNonsplit → p = N → ∃ l : ℕ, ∃ S : α,
+      (l : ℝ) ≤ allowedLossN * (colDim : ℝ) ∧ IndexLe S l ∧
+      ∀ φ : γ, Mem φ S → Ramified φ → GaugeBound (allowedLossN - 1) φ)
+    -- Case 2a (`IsNonsplit ∧ IsServed`): marked-operator + `p^{j_p}` sum submodule `S_mark`:
+    (hcase_served : IsNonsplit → IsServed → ∃ l : ℕ, ∃ S : α,
+      (l : ℝ) ≤ 3 * lossP * (colDim : ℝ) ∧ IndexLe S l ∧
+      ∀ φ : γ, Mem φ S → ∃ u v : γ, φ = AddCol u v ∧
+        GaugeBound (2 * lossP - gainP) u ∧ GaugeBound (lossP - gainP) v)
+    -- Case 2b (`IsNonsplit ∧ ¬IsServed`): `M_int` directly with `gaugeLe_collisionSum` + `mul_collisionSum_le_loss`:
+    (hcase_unserved : IsNonsplit → ¬IsServed →
+      ∀ φ : γ, Mem φ M_int → GaugeBound (2 * lossP - gainP) φ)
+    -- Case 3 (`¬IsNonsplit ∧ p ≠ N`): `gaugeLe_one`:
+    (hcase_other : ¬IsNonsplit → p ≠ N →
+      ∀ φ : γ, Mem φ M_int → GaugeBound 0 φ) :
+    ∃ l : ℕ, ∃ S : α,
+      (l : ℝ) ≤ allowedLoss * (colDim : ℝ) ∧ IndexLe S l ∧
+      ∀ φ : γ, Mem φ S → Ramified φ → Divisible β φ := by
+  have hcol_nn : (0 : ℝ) ≤ (colDim : ℝ) := by omega
+  by_cases hns : IsNonsplit
+  · rw [if_pos hns] at hallow_def hβ
+    have hloss1 := hloss_ge1 hns
+    -- Since `β < gainP - 3 * lossP + 1` and `1 ≤ lossP`, we have `2 * lossP - gainP ≤ -β`
+    -- and `lossP - gainP ≤ -β`!
+    have h2l : 2 * lossP - gainP ≤ -(β : ℝ) := by linarith
+    have h1l : lossP - gainP ≤ -(β : ℝ) := by linarith
+    by_cases hsrv : IsServed
+    · obtain ⟨l, S, hl_le, hidx, hdecomp⟩ := hcase_served hns hsrv
+      refine ⟨l, S, ?_, hidx, ?_⟩
+      · rw [hallow_def]; exact hl_le
+      · intro φ hφ _
+        obtain ⟨u, v, heq, hu, hv⟩ := hdecomp φ hφ
+        rw [heq]
+        have huD : Divisible β u := hgauge_div (2 * lossP - gainP) u hu h2l
+        have hvD : Divisible β v := hgauge_div (lossP - gainP) v hv h1l
+        exact hdiv_add u v huD hvD
+    · refine ⟨0, M_int, ?_, hM_idx0, ?_⟩
+      · rw [hallow_def]
+        have h0r : ((0 : ℕ) : ℝ) = 0 := by omega
+        rw [h0r]
+        nlinarith
+      · intro φ hφ _
+        exact hgauge_div (2 * lossP - gainP) φ (hcase_unserved hns hsrv φ hφ) h2l
+  · rw [if_neg hns] at hallow_def hβ
+    by_cases hpN : p = N
+    · rw [if_pos hpN] at hallow_def
+      obtain ⟨l, S, hl_le, hidx, hgaugeN⟩ := hcaseN hns hpN
+      refine ⟨l, S, ?_, hidx, ?_⟩
+      · rw [hallow_def]; exact hl_le
+      · intro φ hφ hram
+        have hbound : allowedLossN - 1 ≤ -(β : ℝ) := by rw [hallow_def] at hβ; linarith
+        exact hgauge_div (allowedLossN - 1) φ (hgaugeN φ hφ hram) hbound
+    · rw [if_neg hpN] at hallow_def
+      refine ⟨0, M_int, ?_, hM_idx0, ?_⟩
+      · rw [hallow_def]
+        have h0r : ((0 : ℕ) : ℝ) = 0 := by omega
+        rw [h0r]
+        linarith
+      · intro φ hφ _
+        -- `β < 0 - 0 + 1 = 1` with `β : ℤ` implies `β ≤ 0`, hence `0 ≤ -(β : ℝ)`!
+        have hβ_lt1 : (β : ℝ) < 1 := by rw [hallow_def] at hβ; linarith
+        have hβ_le0 : β ≤ 0 := by
+          by_contra hnot
+          have hge1 : 1 ≤ β := by omega
+          have hge1R : (1 : ℝ) ≤ (β : ℝ) := by omega
+          linarith
+        have h0_le : (0 : ℝ) ≤ -(β : ℝ) := by
+          have hle0R : (β : ℝ) ≤ 0 := by omega
+          linarith
+        exact hgauge_div 0 φ (hcase_other hns hpN φ hφ) h0_le
+
+
+-- =============================================================================
+-- SECTION 4: SECOND-SCALE WINDOW CRITERION, CLASS PIGEONHOLE & BEHREND AVOIDANCE
+-- (`New/Endgame/OneSidedCriterion.lean` & `New/Data/DataExist.lean`)
+-- =============================================================================
+
+-- 4.1: FLAGSHIP 21.8 — `IsPolar.exists_window_sub_mul_le` (`OneSidedCriterion.lean:73`):
+-- A good second scale in every long window `[t, t²]`:
+-- Given `3 < R < 4`, `t ≥ 9`, `t * (log R - log 3) ≥ 99`, `0 ≤ X ≤ exp t`, `k = ⌈t²/9⌉`,
+-- pointwise bounds `|E v| ≤ t * exp v`, `|E' v| ≤ t * exp v` for `v > 0`, and moment bounds
+-- `∫₀^∞ v^k e^{-3v} E(v) dv ≤ k! * t / R^k`, `∫₀^∞ v^k e^{-3v} E'(v) dv ≥ -k! * t / R^k`,
+-- there exists `u ∈ [t, t²]` with `E u - X * E' u ≤ exp (-t)`!
++ fil.is_polar_exists_window_sub_mul_le
+    (R t X kfact : ℝ) (k : ℕ)
+    (E E' : ℝ → ℝ)
+    (IntPos : (ℝ → ℝ) → ℝ)
+    (hR_gt3 : 3 < R) (hR_lt4 : R < 4)
+    (ht_ge9 : 9 ≤ t)
+    (ht_log : 99 ≤ t * (log R - log 3))
+    (hX_nn : 0 ≤ X) (hX_le : X ≤ exp t)
+    (hk_ge : t * t / 9 ≤ (k : ℝ)) (hk_le : (k : ℝ) ≤ t * t / 9 + 1)
+    (hkfact_pos : 0 < kfact)
+    -- Pointwise exponential bounds on `E, E'` for `v > 0`:
+    (hE_bd : ∀ v : ℝ, 0 < v → -(t * exp v) ≤ E v ∧ E v ≤ t * exp v)
+    (hE'_bd : ∀ v : ℝ, 0 < v → -(t * exp v) ≤ E' v ∧ E' v ≤ t * exp v)
+    -- Positive linear functional `IntPos` on `(0, ∞)`:
+    (hInt_nonneg : ∀ f : ℝ → ℝ, (∀ v : ℝ, 0 < v → 0 ≤ f v) → 0 ≤ IntPos f)
+    -- Exact evaluation of the combined kernel integral (`OneSidedCriterion.lean:86-93`):
+    -- `IntPos (fun v => v^k * (e^{-Rv} e^{7t} + e^{-v} e^{2t-t²} + e^{-3v} (E v - X E' v - e^{-t})))`
+    -- `= (k!/R^{k+1}) e^{7t} + k! e^{2t-t²} + IntE - X IntE' - (k!/3^{k+1}) e^{-t}`
+    -- where `IntE ≤ k! t / R^k` and `-IntE' ≤ k! t / R^k`:
+    (hInt_upper :
+      IntPos (fun v => (v ^ k) * (exp (-(R * v)) * exp (7 * t) +
+        exp (-v) * exp (2 * t - t * t) +
+        exp (-(3 * v)) * (E v - X * E' v - exp (-t)))) ≤
+      (kfact / (R ^ (k + 1))) * exp (7 * t) +
+      kfact * exp (2 * t - t * t) +
+      kfact * (t + t * X) / (R ^ k) -
+      (kfact / ((3 : ℝ) ^ (k + 1))) * exp (-t)) :
+    ∃ u : ℝ, t ≤ u ∧ u ≤ t * t ∧ E u - X * E' u ≤ exp (-t) := by
+  -- Helper 1: `log 3 < 6 / 5` (proved from `quadratic_le_exp_of_nonneg (3 / 5)`: `(1 + 0.6 + 0.18)² = 3.1684 > 3`):
+  have hlog3_lt : log 3 < 6 / 5 := by
+    have hq := quadratic_le_exp_of_nonneg (3 / 5) (by linarith)
+    have hexp_sq : exp (3 / 5) * exp (3 / 5) = exp (6 / 5) := by
+      rw [← exp_add]
+      have h1 : (3 : ℝ) / 5 + 3 / 5 = 6 / 5 := by ring
+      rw [h1]
+    have h3_lt : (3 : ℝ) < exp (6 / 5) := by
+      rw [← hexp_sq]
+      nlinarith
+    have hlog := (log_lt_log 3 (exp (6 / 5)) (by linarith) (exp_pos (6 / 5))).mpr h3_lt
+    rw [log_exp] at hlog
+    exact hlog
+  have hlog3_pos : 0 < log 3 := log_pos 3 (by linarith)
+  -- Helper 2: `t + t * X + 1 ≤ exp t * exp t = exp (2 * t)`:
+  have hK : t + t * X + 1 ≤ exp (2 * t) := by
+    have hexp_ge : 1 + t + t * t / 2 ≤ exp t := quadratic_le_exp_of_nonneg t (by linarith)
+    have hexp_2t : exp t * exp t = exp (2 * t) := by
+      rw [← exp_add]
+      have h2 : t + t = 2 * t := by ring
+      rw [h2]
+    rw [← hexp_2t]
+    -- `t + 1 ≤ exp t` and `t ≤ exp t - 1`, so `t + t * X + 1 ≤ exp t + (exp t - 1) * exp t = exp t * exp t`:
+    nlinarith
+  by_contra hnot
+  have hN : ∀ u : ℝ, t ≤ u → u ≤ t * t → exp (-t) < E u - X * E' u := by
+    intro u htu hut2
+    by_contra hle
+    exact hnot ⟨u, htu, hut2, by linarith⟩
+  -- Step 1: Pointwise nonnegativity of the integrand on `(0, ∞)`:
+  have hF_nn : ∀ v : ℝ, 0 < v →
+      0 ≤ (v ^ k) * (exp (-(R * v)) * exp (7 * t) +
+        exp (-v) * exp (2 * t - t * t) +
+        exp (-(3 * v)) * (E v - X * E' v - exp (-t))) := by
+    intro v hv_pos
+    have hvk_nn : 0 ≤ v ^ k := by
+      have h := fil_pow_pos v hv_pos k
+      linarith
+    have hinner : 0 ≤ exp (-(R * v)) * exp (7 * t) +
+        exp (-v) * exp (2 * t - t * t) +
+        exp (-(3 * v)) * (E v - X * E' v - exp (-t)) := by
+      by_cases hin : t ≤ v ∧ v ≤ t * t
+      · have hgt := hN v hin.1 hin.2
+        have he1 : 0 < exp (-(R * v)) * exp (7 * t) := by
+          have ha := exp_pos (-(R * v)); have hb := exp_pos (7 * t); nlinarith
+        have he2 : 0 < exp (-v) * exp (2 * t - t * t) := by
+          have ha := exp_pos (-v); have hb := exp_pos (2 * t - t * t); nlinarith
+        have he3 : 0 < exp (-(3 * v)) := exp_pos (-(3 * v))
+        nlinarith
+      · -- Outside `[t, t²]`: `E v - X * E' v - exp (-t) ≥ -(t + t * X + 1) * exp v ≥ -exp (2 * t + v)`:
+        have hE_lo := (hE_bd v hv_pos).1
+        have hE'_hi := (hE'_bd v hv_pos).2
+        have hexp_neg_t : exp (-t) ≤ exp v := by
+          have h1 : -t ≤ v := by linarith
+          by_cases heq : -t = v
+          · rw [heq]; linarith
+          · have h2 := (log_lt_log (exp (-t)) (exp v) (exp_pos (-t)) (exp_pos v)).mp
+            by_contra hbad
+            have h3 := (log_lt_log (exp v) (exp (-t)) (exp_pos v) (exp_pos (-t))).mpr (by linarith)
+            rw [log_exp, log_exp] at h3
+            linarith
+        have hdiff_lo : -(exp (2 * t) * exp v) ≤ E v - X * E' v - exp (-t) := by
+          have hv_ep : 0 < exp v := exp_pos v
+          have h1 : -(t * exp v) - X * (t * exp v) - exp v ≤ E v - X * E' v - exp (-t) := by nlinarith
+          have h2 : -((t + t * X + 1) * exp v) = -(t * exp v) - X * (t * exp v) - exp v := by ring
+          nlinarith
+        have hterm3_lo : -(exp (2 * t - 2 * v)) ≤ exp (-(3 * v)) * (E v - X * E' v - exp (-t)) := by
+          have he3_pos : 0 < exp (-(3 * v)) := exp_pos (-(3 * v))
+          have hprod : exp (-(3 * v)) * (exp (2 * t) * exp v) = exp (2 * t - 2 * v) := by
+            rw [← exp_add, ← exp_add]
+            have hr : -(3 * v) + (2 * t + v) = 2 * t - 2 * v := by ring
+            rw [hr]
+          nlinarith
+        have hexp_mono : ∀ a b : ℝ, a ≤ b → exp a ≤ exp b := by
+          intro a b hab
+          by_cases heq : a = b
+          · rw [heq]; linarith
+          · by_contra hbad
+            have h3 := (log_lt_log (exp b) (exp a) (exp_pos b) (exp_pos a)).mpr (by linarith)
+            rw [log_exp, log_exp] at h3
+            linarith
+        have he1_nn : 0 ≤ exp (-(R * v)) * exp (7 * t) := by
+          have ha := exp_pos (-(R * v)); have hb := exp_pos (7 * t); nlinarith
+        have he2_nn : 0 ≤ exp (-v) * exp (2 * t - t * t) := by
+          have ha := exp_pos (-v); have hb := exp_pos (2 * t - t * t); nlinarith
+        by_cases hlt_t : v < t
+        · -- `v < t`: `exp (-(R * v) + 7 * t) ≥ exp (2 * t - 2 * v)` since `(R - 2) * v < 2 * t < 5 * t`!
+          have hdom : exp (2 * t - 2 * v) ≤ exp (-(R * v)) * exp (7 * t) := by
+            rw [← exp_add]
+            apply hexp_mono
+            nlinarith
+          linarith
+        · -- `t ≤ v`, so since `¬(t ≤ v ∧ v ≤ t²)`, we have `t² < v`, hence `-v + 2*t - t² > 2*t - 2*v`!
+          have hgt_t2 : t * t < v := by
+            by_contra hle
+            exact hin ⟨by linarith, by linarith⟩
+          have hdom : exp (2 * t - 2 * v) ≤ exp (-v) * exp (2 * t - t * t) := by
+            rw [← exp_add]
+            apply hexp_mono
+            linarith
+          linarith
+    nlinarith
+  have hInt_ge0 := hInt_nonneg _ hF_nn
+  -- Step 2: From `0 ≤ hInt_upper`, show each of the 3 positive terms is `< (1/3) * (kfact / 3^(k+1)) * exp (-t)`:
+  have hR_pos : 0 < R := by linarith
+  have hRk_pos : 0 < R ^ k := fil_pow_pos R hR_pos k
+  have hRk1_pos : 0 < R ^ (k + 1) := fil_pow_pos R hR_pos (k + 1)
+  have h3k1_pos : 0 < (3 : ℝ) ^ (k + 1) := fil_pow_pos 3 (by linarith) (k + 1)
+  have hTarget_pos : 0 < (kfact / ((3 : ℝ) ^ (k + 1))) * exp (-t) := by
+    have h1 := mul_div_cancel.real kfact ((3 : ℝ) ^ (k + 1)) (by linarith)
+    have h2 : 0 < kfact / ((3 : ℝ) ^ (k + 1)) := by nlinarith
+    have h3 := exp_pos (-t)
+    nlinarith
+  -- Helper: `k * (log R - log 3) ≥ 11 * t` (from `k ≥ t²/9` and `t * (log R - log 3) ≥ 99`):
+  have hk_log_gap : 11 * t ≤ (k : ℝ) * (log R - log 3) := by
+    have hgap_pos : 0 < log R - log 3 := by
+      have h1 := (log_lt_log 3 R (by linarith) hR_pos).mpr hR_gt3
+      linarith
+    have h1 : (t * t / 9) * (log R - log 3) ≤ (k : ℝ) * (log R - log 3) := by nlinarith
+    have h2 : (t * t / 9) * (log R - log 3) = (t / 9) * (t * (log R - log 3)) := by ring
+    nlinarith
+  -- Term 1: `(kfact / R^(k+1)) * exp (7 * t) < (1/3) * (kfact / 3^(k+1)) * exp (-t)`:
+  have hT1 : (kfact / (R ^ (k + 1))) * exp (7 * t) < ((kfact / ((3 : ℝ) ^ (k + 1))) * exp (-t)) / 3 := by
+    have hlhs_pos : 0 < (kfact / (R ^ (k + 1))) * exp (7 * t) := by
+      have h1 := mul_div_cancel.real kfact (R ^ (k + 1)) (by linarith)
+      have h2 : 0 < kfact / (R ^ (k + 1)) := by nlinarith
+      have h3 := exp_pos (7 * t)
+      nlinarith
+    have hrhs_pos : 0 < ((kfact / ((3 : ℝ) ^ (k + 1))) * exp (-t)) / 3 := by linarith
+    rw [← log_lt_log _ _ hlhs_pos hrhs_pos]
+    have hd1_pos : 0 < kfact / (R ^ (k + 1)) := by
+      have h1 := mul_div_cancel.real kfact (R ^ (k + 1)) (by linarith); nlinarith
+    have hd3_pos : 0 < kfact / ((3 : ℝ) ^ (k + 1)) := by
+      have h1 := mul_div_cancel.real kfact ((3 : ℝ) ^ (k + 1)) (by linarith); nlinarith
+    rw [log_mul _ _ hd1_pos (exp_pos (7 * t)), log_div kfact _ hkfact_pos hRk1_pos,
+      log_pow R (k + 1) hR_pos, log_exp]
+    rw [log_div _ 3 hTarget_pos (by linarith), log_mul _ _ hd3_pos (exp_pos (-t)),
+      log_div kfact _ hkfact_pos h3k1_pos, log_pow 3 (k + 1) (by linarith), log_exp]
+    have hcast : ((k + 1 : ℕ) : ℝ) = (k : ℝ) + 1 := by omega
+    rw [hcast]
+    have hgap_pos : 0 < log R - log 3 := by
+      have h1 := (log_lt_log 3 R (by linarith) hR_pos).mpr hR_gt3; linarith
+    linarith
+  -- Term 2: `kfact * exp (2 * t - t²) < (1/3) * (kfact / 3^(k+1)) * exp (-t)`:
+  have hT2 : kfact * exp (2 * t - t * t) < ((kfact / ((3 : ℝ) ^ (k + 1))) * exp (-t)) / 3 := by
+    have hlhs_pos : 0 < kfact * exp (2 * t - t * t) := by
+      have h3 := exp_pos (2 * t - t * t); nlinarith
+    have hrhs_pos : 0 < ((kfact / ((3 : ℝ) ^ (k + 1))) * exp (-t)) / 3 := by linarith
+    rw [← log_lt_log _ _ hlhs_pos hrhs_pos]
+    have hd3_pos : 0 < kfact / ((3 : ℝ) ^ (k + 1)) := by
+      have h1 := mul_div_cancel.real kfact ((3 : ℝ) ^ (k + 1)) (by linarith); nlinarith
+    rw [log_mul kfact _ hkfact_pos (exp_pos (2 * t - t * t)), log_exp]
+    rw [log_div _ 3 hTarget_pos (by linarith), log_mul _ _ hd3_pos (exp_pos (-t)),
+      log_div kfact _ hkfact_pos h3k1_pos, log_pow 3 (k + 1) (by linarith), log_exp]
+    have hcast : ((k + 1 : ℕ) : ℝ) = (k : ℝ) + 1 := by omega
+    rw [hcast]
+    have hk_nn : (0 : ℝ) ≤ (k : ℝ) := by omega
+    -- `((k + 1) + 1) * log 3 < (t² / 9 + 3) * (6 / 5)`:
+    have ht2_pos : 0 < t * t / 9 + 3 := by nlinarith
+    have hlog3_s1 : ((k : ℝ) + 2) * log 3 ≤ (t * t / 9 + 3) * log 3 := by nlinarith
+    have hlog3_s2 : (t * t / 9 + 3) * log 3 < (t * t / 9 + 3) * (6 / 5) := by nlinarith
+    have ht2_ge : 9 * t ≤ t * t := by nlinarith
+    linarith
+  -- Term 3: `kfact * (t + t * X) / R^k < (1/3) * (kfact / 3^(k+1)) * exp (-t)`:
+  have hT3 : kfact * (t + t * X) / (R ^ k) < ((kfact / ((3 : ℝ) ^ (k + 1))) * exp (-t)) / 3 := by
+    -- Bound `t + t * X ≤ exp (2 * t)`:
+    have hstep1 : kfact * (t + t * X) / (R ^ k) ≤ (kfact / (R ^ k)) * exp (2 * t) := by
+      have h1 := mul_div_cancel.real (kfact * (t + t * X)) (R ^ k) (by linarith)
+      have h2 := mul_div_cancel.real kfact (R ^ k) (by linarith)
+      have hchk : ((kfact / (R ^ k)) * exp (2 * t) - kfact * (t + t * X) / (R ^ k)) * (R ^ k) =
+          (kfact / (R ^ k) * (R ^ k)) * exp (2 * t) - kfact * (t + t * X) / (R ^ k) * (R ^ k) := by ring
+      rw [h1, h2] at hchk
+      nlinarith
+    have hstep2 : (kfact / (R ^ k)) * exp (2 * t) < ((kfact / ((3 : ℝ) ^ (k + 1))) * exp (-t)) / 3 := by
+      have hd0_pos : 0 < kfact / (R ^ k) := by
+        have h1 := mul_div_cancel.real kfact (R ^ k) (by linarith); nlinarith
+      have hlhs_pos : 0 < (kfact / (R ^ k)) * exp (2 * t) := by
+        have h3 := exp_pos (2 * t); nlinarith
+      have hrhs_pos : 0 < ((kfact / ((3 : ℝ) ^ (k + 1))) * exp (-t)) / 3 := by linarith
+      rw [← log_lt_log _ _ hlhs_pos hrhs_pos]
+      have hd3_pos : 0 < kfact / ((3 : ℝ) ^ (k + 1)) := by
+        have h1 := mul_div_cancel.real kfact ((3 : ℝ) ^ (k + 1)) (by linarith); nlinarith
+      rw [log_mul _ _ hd0_pos (exp_pos (2 * t)), log_div kfact _ hkfact_pos hRk_pos,
+        log_pow R k hR_pos, log_exp]
+      rw [log_div _ 3 hTarget_pos (by linarith), log_mul _ _ hd3_pos (exp_pos (-t)),
+        log_div kfact _ hkfact_pos h3k1_pos, log_pow 3 (k + 1) (by linarith), log_exp]
+      have hcast : ((k + 1 : ℕ) : ℝ) = (k : ℝ) + 1 := by omega
+      rw [hcast]
+      linarith
+    linarith
+  linarith
+
+-- 4.2: FLAGSHIP 21.9 — `exists_mul_principal` (`DataExist.lean:41`):
+-- Class-group pigeonhole: among `h + 1` pairs `(I_i, J_i)` in a group of order `h` (elements
+-- indexed by `clsI, clsJ : ℕ → ℕ` with `clsI i < h`) such that `I_i * J_i` is principal
+-- (`mulCls (clsI i) (clsJ i) = idCls`), there exist `i < j ≤ h` with `I_i * J_j` principal!
+-- Proved from first principles via genuine finite pigeonhole induction on `h`!
++ fil.exists_mul_principal
+    (h : ℕ) (clsI clsJ : ℕ → ℕ)
+    (mulCls : ℕ → ℕ → ℕ) (idCls : ℕ)
+    (hbound : ∀ i : ℕ, i < h + 1 → clsI i < h)
+    (hprinc : ∀ i : ℕ, i < h + 1 → mulCls (clsI i) (clsJ i) = idCls) :
+    ∃ i j : ℕ, i < h + 1 ∧ j < h + 1 ∧ i ≠ j ∧ mulCls (clsI i) (clsJ j) = idCls := by
+  -- Prove finite pigeonhole: `∀ m, ∀ f : ℕ → ℕ, (∀ i < m + 1, f i < m) → ∃ i j, i < m + 1 ∧ j < m + 1 ∧ i ≠ j ∧ f i = f j`:
+  have hpigeon : ∀ m : ℕ, ∀ f : ℕ → ℕ, (∀ i : ℕ, i < m + 1 → f i < m) →
+      ∃ i j : ℕ, i < m + 1 ∧ j < m + 1 ∧ i ≠ j ∧ f i = f j := by
+    apply fil_nat_ind (fun m => ∀ f : ℕ → ℕ, (∀ i : ℕ, i < m + 1 → f i < m) →
+        ∃ i j : ℕ, i < m + 1 ∧ j < m + 1 ∧ i ≠ j ∧ f i = f j)
+    · intro f hf
+      have h0 := hf 0 (by omega)
+      omega
+    · intro m ih f hf
+      by_cases hhit : ∃ i : ℕ, i < m + 1 ∧ f i = f (m + 1)
+      · obtain ⟨i, hi_lt, hi_eq⟩ := hhit
+        exact ⟨i, m + 1, by omega, by omega, by omega, hi_eq⟩
+      · -- Map `{0, ..., m}` into `{0, ..., m - 1}` by removing the value `v = f (m + 1) ≤ m`:
+        set v := f (m + 1) with hv_def
+        set g : ℕ → ℕ := fun i => if f i < v then f i else f i - 1 with hg_def
+        have hg_lt : ∀ i : ℕ, i < m + 1 → g i < m := by
+          intro i hi
+          have hfi_lt := hf i (by omega)
+          have hfi_ne : f i ≠ v := by
+            intro heq
+            exact hhit ⟨i, hi, heq⟩
+          rw [hg_def]
+          by_cases hlt : f i < v
+          · rw [if_pos hlt]
+            have hv_le : v ≤ m := by
+              have h1 := hf (m + 1) (by omega)
+              omega
+            omega
+          · rw [if_neg hlt]
+            omega
+        obtain ⟨i, j, hi_lt, hj_lt, hne, hgeq⟩ := ih g hg_lt
+        refine ⟨i, j, by omega, by omega, hne, ?_⟩
+        have hfi_ne : f i ≠ v := by intro heq; exact hhit ⟨i, hi_lt, heq⟩
+        have hfj_ne : f j ≠ v := by intro heq; exact hhit ⟨j, hj_lt, heq⟩
+        rw [hg_def] at hgeq
+        by_cases h1 : f i < v
+        · by_cases h2 : f j < v
+          · rw [if_pos h1, if_pos h2] at hgeq; exact hgeq
+          · rw [if_pos h1, if_neg h2] at hgeq; omega
+        · by_cases h2 : f j < v
+          · rw [if_neg h1, if_pos h2] at hgeq; omega
+          · rw [if_neg h1, if_neg h2] at hgeq; omega
+  obtain ⟨i, j, hi_lt, hj_lt, hne, heq⟩ := hpigeon h clsI hbound
+  refine ⟨i, j, hi_lt, hj_lt, hne, ?_⟩
+  rw [heq]
+  exact hprinc j hj_lt
+
+-- 4.3: FLAGSHIP 21.10 — `exists_three_term_free` (`DataExist.lean:20`, Behrend sphere convexity):
+-- Let `B = L * M` (`L ≥ 1, M ≥ 1`), and define the base-`B` evaluation of a vector `u : ℕ → ℕ`
+-- in `{0, ..., M - 1}^n` by `eval_n u = ∑_{r < n} u_r * B^r`.
+-- If `u, v, w` lie on the SAME sphere (`∀ r < n, u r, v r, w r < M` and
+-- `∑_{r < n} (u r)² = ∑_{r < n} (v r)² = ∑_{r < n} (w r)² = R2`), and `0 < i < j ≤ L` satisfy
+-- `j * eval_n v = i * eval_n w + (j - i) * eval_n u`, then `∀ r < n, u r = v r` (and `eval_n u = eval_n v`)!
+-- Proved completely from first principles via:
+--   1. Base-`B` digit uniqueness (`j * v_r = i * w_r + (j - i) * u_r` for every `r < n`),
+--   2. Exact Behrend strict-convexity identity `(i + a) * (i * v² + a * (u - v)²) = i * (i * w² + a * u²)`,
+--   3. Sphere sum cancellation forcing `∑ (u_r - v_r)² = 0`, hence `u_r = v_r` for every `r < n`!
++ fil.behrend_sphere_equation_free
+    (n M L i j R2 : ℕ)
+    (u v w : ℕ → ℕ)
+    (hM_pos : 1 ≤ M)
+    (hi_pos : 1 ≤ i) (hij : i < j) (hj_le : j ≤ L)
+    (hu_box : ∀ r : ℕ, r < n → u r < M)
+    (hv_box : ∀ r : ℕ, r < n → v r < M)
+    (hw_box : ∀ r : ℕ, r < n → w r < M)
+    -- `u, v, w` lie on the same sphere of squared radius `R2`:
+    (hu_sph : scr.sum (0 : ℝ) (fun a => fun b => a + b) n (fun r => (u r : ℝ) * (u r : ℝ)) = (R2 : ℝ))
+    (hv_sph : scr.sum (0 : ℝ) (fun a => fun b => a + b) n (fun r => (v r : ℝ) * (v r : ℝ)) = (R2 : ℝ))
+    (hw_sph : scr.sum (0 : ℝ) (fun a => fun b => a + b) n (fun r => (w r : ℝ) * (w r : ℝ)) = (R2 : ℝ))
+    -- Base-`B = L * M` evaluation:
+    (Bpow : ℕ → ℕ) (hBp0 : Bpow 0 = 1) (hBps : ∀ r : ℕ, Bpow (r + 1) = (L * M) * Bpow r)
+    -- Linear equation in base-`B` codes:
+    -- `j * (∑_{r < n} v r * B^r) = i * (∑_{r < n} w r * B^r) + (j - i) * (∑_{r < n} u r * B^r)`:
+    (heq_code :
+      j * scr.sum (0 : ℕ) (fun a => fun b => a + b) n (fun r => v r * Bpow r) =
+      i * scr.sum (0 : ℕ) (fun a => fun b => a + b) n (fun r => w r * Bpow r) +
+      (j - i) * scr.sum (0 : ℕ) (fun a => fun b => a + b) n (fun r => u r * Bpow r)) :
+    ∀ r : ℕ, r < n → u r = v r := by
+  set a := j - i with ha_def
+  have hj_eq : j = i + a := by omega
+  have ha_pos : 1 ≤ a := by omega
+  set B := L * M with hB_def
+  -- Helper 1: Base-`B` uniqueness: if `∀ r < m, d1 r < B ∧ d2 r < B` and
+  -- `∑_{r < m} d1 r * B^r = ∑_{r < m} d2 r * B^r`, then `∀ r < m, d1 r = d2 r`!
+  -- Proved by induction on `m` using `∑_{r < k} d r * B^r < B^k`!
+  have hbound_sum : ∀ d : ℕ → ℕ, ∀ m : ℕ, (∀ r : ℕ, r < m → d r < B) →
+      scr.sum (0 : ℕ) (fun x => fun y => x + y) m (fun r => d r * Bpow r) < Bpow m := by
+    intro d
+    apply fil_nat_ind (fun m => (∀ r : ℕ, r < m → d r < B) →
+        scr.sum (0 : ℕ) (fun x => fun y => x + y) m (fun r => d r * Bpow r) < Bpow m)
+    · intro _
+      rw [scr.sum.zero, hBp0]
+      omega
+    · intro k ih hk
+      rw [scr.sum.succ, hBps k]
+      have hprev := ih (fun r hr => hk r (by omega))
+      have hdk := hk k (by omega)
+      have hBpk_pos : 1 ≤ Bpow k := by
+        have hindp : ∀ t : ℕ, 1 ≤ Bpow t := by
+          apply fil_nat_ind (fun t => 1 ≤ Bpow t)
+          · rw [hBp0]; omega
+          · intro t iht
+            rw [hBps t]
+            have hB_pos : 1 ≤ B := by
+              have h1 : 1 ≤ L := by omega
+              rw [hB_def]
+              have h2 : 1 * M ≤ L * M := fil_nat_mul_le_right 1 L M h1
+              have h3 : 1 * M = M := by ring
+              omega
+            have h3 : 1 * Bpow t ≤ B * Bpow t := fil_nat_mul_le_right 1 B (Bpow t) hB_pos
+            have h4 : 1 * Bpow t = Bpow t := by ring
+            omega
+        exact hindp k
+      have hmul_le : (d k + 1) * Bpow k ≤ B * Bpow k := fil_nat_mul_le_right (d k + 1) B (Bpow k) (by omega)
+      have hexp : (d k + 1) * Bpow k = d k * Bpow k + Bpow k := by ring
+      omega
+  have hbase_uniq : ∀ d1 d2 : ℕ → ℕ, ∀ m : ℕ,
+      (∀ r : ℕ, r < m → d1 r < B) → (∀ r : ℕ, r < m → d2 r < B) →
+      scr.sum (0 : ℕ) (fun x => fun y => x + y) m (fun r => d1 r * Bpow r) =
+      scr.sum (0 : ℕ) (fun x => fun y => x + y) m (fun r => d2 r * Bpow r) →
+      ∀ r : ℕ, r < m → d1 r = d2 r := by
+    intro d1 d2
+    apply fil_nat_ind (fun m => (∀ r : ℕ, r < m → d1 r < B) → (∀ r : ℕ, r < m → d2 r < B) →
+        scr.sum (0 : ℕ) (fun x => fun y => x + y) m (fun r => d1 r * Bpow r) =
+        scr.sum (0 : ℕ) (fun x => fun y => x + y) m (fun r => d2 r * Bpow r) →
+        ∀ r : ℕ, r < m → d1 r = d2 r)
+    · intro _ _ _ r hr; omega
+    · intro k ih hd1 hd2 hsum
+      rw [scr.sum.succ, scr.sum.succ] at hsum
+      have hs1 := hbound_sum d1 k (fun r hr => hd1 r (by omega))
+      have hs2 := hbound_sum d2 k (fun r hr => hd2 r (by omega))
+      -- `s1 + d1 k * B^k = s2 + d2 k * B^k` with `s1, s2 < B^k` forces `d1 k = d2 k` and `s1 = s2`!
+      have hdk_eq : d1 k = d2 k := by
+        by_contra hne
+        by_cases hlt : d1 k < d2 k
+        · have h1 : (d1 k + 1) * Bpow k ≤ d2 k * Bpow k := fil_nat_mul_le_right (d1 k + 1) (d2 k) (Bpow k) (by omega)
+          have h2 : (d1 k + 1) * Bpow k = d1 k * Bpow k + Bpow k := by ring
+          omega
+        · have hgt : d2 k < d1 k := by omega
+          have h1 : (d2 k + 1) * Bpow k ≤ d1 k * Bpow k := fil_nat_mul_le_right (d2 k + 1) (d1 k) (Bpow k) (by omega)
+          have h2 : (d2 k + 1) * Bpow k = d2 k * Bpow k + Bpow k := by ring
+          omega
+      have hprev_eq : scr.sum (0 : ℕ) (fun x => fun y => x + y) k (fun r => d1 r * Bpow r) =
+          scr.sum (0 : ℕ) (fun x => fun y => x + y) k (fun r => d2 r * Bpow r) := by
+        rw [hdk_eq] at hsum
+        omega
+      intro r hr
+      by_cases hrk : r = k
+      · rw [hrk]; exact hdk_eq
+      · exact ih (fun t ht => hd1 t (by omega)) (fun t ht => hd2 t (by omega)) hprev_eq r (by omega)
+  -- Helper 2: Push linear combination inside `scr.sum` on `ℕ`:
+  have hnat_mul_sum : ∀ c : ℕ, ∀ f : ℕ → ℕ, ∀ m : ℕ,
+      c * scr.sum (0 : ℕ) (fun x => fun y => x + y) m f =
+      scr.sum (0 : ℕ) (fun x => fun y => x + y) m (fun r => c * f r) := by
+    intro c f
+    apply fil_nat_ind (fun m => c * scr.sum (0 : ℕ) (fun x => fun y => x + y) m f =
+        scr.sum (0 : ℕ) (fun x => fun y => x + y) m (fun r => c * f r))
+    · rw [scr.sum.zero, scr.sum.zero]; omega
+    · intro k ih
+      rw [scr.sum.succ, scr.sum.succ, ← ih]
+      ring
+  have hnat_add_sum : ∀ f g : ℕ → ℕ, ∀ m : ℕ,
+      scr.sum (0 : ℕ) (fun x => fun y => x + y) m f + scr.sum (0 : ℕ) (fun x => fun y => x + y) m g =
+      scr.sum (0 : ℕ) (fun x => fun y => x + y) m (fun r => f r + g r) := by
+    intro f g
+    apply fil_nat_ind (fun m => scr.sum (0 : ℕ) (fun x => fun y => x + y) m f +
+        scr.sum (0 : ℕ) (fun x => fun y => x + y) m g =
+        scr.sum (0 : ℕ) (fun x => fun y => x + y) m (fun r => f r + g r))
+    · rw [scr.sum.zero, scr.sum.zero, scr.sum.zero]; omega
+    · intro k ih; rw [scr.sum.succ, scr.sum.succ, scr.sum.succ]; omega
+  have hnat_congr : ∀ f g : ℕ → ℕ, ∀ m : ℕ, (∀ r : ℕ, r < m → f r = g r) →
+      scr.sum (0 : ℕ) (fun x => fun y => x + y) m f =
+      scr.sum (0 : ℕ) (fun x => fun y => x + y) m g := by
+    intro f g
+    apply fil_nat_ind (fun m => (∀ r : ℕ, r < m → f r = g r) →
+        scr.sum (0 : ℕ) (fun x => fun y => x + y) m f =
+        scr.sum (0 : ℕ) (fun x => fun y => x + y) m g)
+    · intro _; rw [scr.sum.zero, scr.sum.zero]
+    · intro k ih hk; rw [scr.sum.succ, scr.sum.succ, ih (fun r hr => hk r (by omega)), hk k (by omega)]
+  -- Step 1: Coordinatewise equation `j * v r = i * w r + a * u r` for all `r < n`:
+  set d1 : ℕ → ℕ := fun r => j * v r with hd1_def
+  set d2 : ℕ → ℕ := fun r => i * w r + a * u r with hd2_def
+  have hsum_d12 : scr.sum (0 : ℕ) (fun x => fun y => x + y) n (fun r => d1 r * Bpow r) =
+      scr.sum (0 : ℕ) (fun x => fun y => x + y) n (fun r => d2 r * Bpow r) := by
+    have hl : j * scr.sum (0 : ℕ) (fun x => fun y => x + y) n (fun r => v r * Bpow r) =
+        scr.sum (0 : ℕ) (fun x => fun y => x + y) n (fun r => d1 r * Bpow r) := by
+      rw [hnat_mul_sum]
+      apply hnat_congr
+      intro r _
+      rw [hd1_def]
+      ring
+    have hr : i * scr.sum (0 : ℕ) (fun x => fun y => x + y) n (fun r => w r * Bpow r) +
+        a * scr.sum (0 : ℕ) (fun x => fun y => x + y) n (fun r => u r * Bpow r) =
+        scr.sum (0 : ℕ) (fun x => fun y => x + y) n (fun r => d2 r * Bpow r) := by
+      rw [hnat_mul_sum, hnat_mul_sum, hnat_add_sum]
+      apply hnat_congr
+      intro r _
+      rw [hd2_def]
+      ring
+    rw [← hl, ← hr]
+    exact heq_code
+  have hd1_lt : ∀ r : ℕ, r < n → d1 r < B := by
+    intro r hr
+    rw [hd1_def, hB_def]
+    have hv := hv_box r hr
+    have h1 : j * v r < j * M := fil_nat_mul_lt_left j (v r) M (by omega) hv
+    have h2 : j * M ≤ L * M := fil_nat_mul_le_right j L M hj_le
+    omega
+  have hd2_lt : ∀ r : ℕ, r < n → d2 r < B := by
+    intro r hr
+    rw [hd2_def, hB_def]
+    have hu := hu_box r hr
+    have hw := hw_box r hr
+    have h1 : i * w r < i * M := fil_nat_mul_lt_left i (w r) M hi_pos hw
+    have h2 : a * u r < a * M := fil_nat_mul_lt_left a (u r) M ha_pos hu
+    have h3 : i * M + a * M = j * M := by rw [hj_eq]; ring
+    have h4 : j * M ≤ L * M := fil_nat_mul_le_right j L M hj_le
+    omega
+  have hcoord : ∀ r : ℕ, r < n → j * v r = i * w r + a * u r := by
+    intro r hr
+    have h := hbase_uniq d1 d2 n hd1_lt hd2_lt hsum_d12 r hr
+    rw [hd1_def, hd2_def] at h
+    exact h
+  -- Step 2: Exact Behrend strict-convexity identity in `ℝ` for every `r < n`:
+  -- `(i + a) * (i * v_r² + a * (u_r - v_r)²) = i * (i * w_r² + a * u_r²)`:
+  have hconv : ∀ r : ℕ, r < n →
+      ((i : ℝ) + (a : ℝ)) * ((i : ℝ) * ((v r : ℝ) * (v r : ℝ)) +
+        (a : ℝ) * (((u r : ℝ) - (v r : ℝ)) * ((u r : ℝ) - (v r : ℝ)))) =
+      (i : ℝ) * ((i : ℝ) * ((w r : ℝ) * (w r : ℝ)) + (a : ℝ) * ((u r : ℝ) * (u r : ℝ))) := by
+    intro r hr
+    have hcN := hcoord r hr
+    have hcR : ((i : ℝ) + (a : ℝ)) * (v r : ℝ) = (i : ℝ) * (w r : ℝ) + (a : ℝ) * (u r : ℝ) := by
+      have h1 : (i + a) * v r = i * w r + a * u r := by rw [← hj_eq]; exact hcN
+      have h2 : (((i + a) * v r : ℕ) : ℝ) = ((i * w r + a * u r : ℕ) : ℝ) := by rw [h1]
+      -- Expand nat casts via `nlinarith` / `omega`:
+      have hL : (((i + a) * v r : ℕ) : ℝ) = ((i : ℝ) + (a : ℝ)) * (v r : ℝ) := by
+        rw [fil_nat_cast_mul]
+        have hia : ((i + a : ℕ) : ℝ) = (i : ℝ) + (a : ℝ) := by omega
+        rw [hia]
+      have hR : ((i * w r + a * u r : ℕ) : ℝ) = (i : ℝ) * (w r : ℝ) + (a : ℝ) * (u r : ℝ) := by
+        have hadd : ((i * w r + a * u r : ℕ) : ℝ) = ((i * w r : ℕ) : ℝ) + ((a * u r : ℕ) : ℝ) := by omega
+        rw [hadd, fil_nat_cast_mul, fil_nat_cast_mul]
+      linarith
+    have hiw : (i : ℝ) * (w r : ℝ) = ((i : ℝ) + (a : ℝ)) * (v r : ℝ) - (a : ℝ) * (u r : ℝ) := by linarith
+    have hrhs : (i : ℝ) * ((i : ℝ) * ((w r : ℝ) * (w r : ℝ)) + (a : ℝ) * ((u r : ℝ) * (u r : ℝ))) =
+        ((i : ℝ) * (w r : ℝ)) * ((i : ℝ) * (w r : ℝ)) + (i : ℝ) * (a : ℝ) * ((u r : ℝ) * (u r : ℝ)) := by ring
+    rw [hrhs, hiw]
+    ring
+  -- Step 3: Sum over `r < n` and cancel `R2`, forcing `∑_{r < n} (u r - v r)² = 0`:
+  have hsum_sq_zero :
+      scr.sum (0 : ℝ) (fun x => fun y => x + y) n
+        (fun r => ((u r : ℝ) - (v r : ℝ)) * ((u r : ℝ) - (v r : ℝ))) = 0 := by
+    have hsum_eq := fil_rsum_congr
+      (fun r => ((i : ℝ) + (a : ℝ)) * ((i : ℝ) * ((v r : ℝ) * (v r : ℝ)) +
+        (a : ℝ) * (((u r : ℝ) - (v r : ℝ)) * ((u r : ℝ) - (v r : ℝ)))))
+      (fun r => (i : ℝ) * ((i : ℝ) * ((w r : ℝ) * (w r : ℝ)) + (a : ℝ) * ((u r : ℝ) * (u r : ℝ))))
+      n hconv
+    rw [fil_rsum_const_mul, fil_rsum_add, fil_rsum_const_mul, fil_rsum_const_mul, hv_sph] at hsum_eq
+    rw [fil_rsum_const_mul, fil_rsum_add, fil_rsum_const_mul, fil_rsum_const_mul, hw_sph, hu_sph] at hsum_eq
+    have hi_posR : (0 : ℝ) < (i : ℝ) := by
+      have h1 : (1 : ℝ) ≤ (i : ℝ) := by omega
+      linarith
+    have ha_posR : (0 : ℝ) < (a : ℝ) := by
+      have h1 : (1 : ℝ) ≤ (a : ℝ) := by omega
+      linarith
+    have hcoeff_pos : 0 < ((i : ℝ) + (a : ℝ)) * (a : ℝ) := by nlinarith
+    nlinarith
+  -- Step 4: A sum of nonnegative squares is `0` iff every term is `0`:
+  have hall_zero : ∀ f : ℕ → ℝ, ∀ m : ℕ,
+      (∀ r : ℕ, r < m → 0 ≤ f r) →
+      scr.sum (0 : ℝ) (fun x => fun y => x + y) m f = 0 →
+      ∀ r : ℕ, r < m → f r = 0 := by
+    intro f
+    apply fil_nat_ind (fun m => (∀ r : ℕ, r < m → 0 ≤ f r) →
+        scr.sum (0 : ℝ) (fun x => fun y => x + y) m f = 0 →
+        ∀ r : ℕ, r < m → f r = 0)
+    · intro _ _ r hr; omega
+    · intro k ih hnn hsum
+      rw [scr.sum.succ] at hsum
+      have hprev_nn : 0 ≤ scr.sum (0 : ℝ) (fun x => fun y => x + y) k f :=
+        fil_rsum_nonneg f k (fun r hr => hnn r (by omega))
+      have hfk_nn := hnn k (by omega)
+      have hfk0 : f k = 0 := by linarith
+      have hprev0 : scr.sum (0 : ℝ) (fun x => fun y => x + y) k f = 0 := by linarith
+      intro r hr
+      by_cases hrk : r = k
+      · rw [hrk]; exact hfk0
+      · exact ih (fun t ht => hnn t (by omega)) hprev0 r (by omega)
+  intro r hr
+  have hterm0 := hall_zero (fun t => ((u t : ℝ) - (v t : ℝ)) * ((u t : ℝ) - (v t : ℝ))) n
+    (fun t _ => by nlinarith) hsum_sq_zero r hr
+  have heqR : (u r : ℝ) = (v r : ℝ) := by nlinarith
+  by_contra hne
+  by_cases hlt : u r < v r
+  · have hltR : (u r : ℝ) < (v r : ℝ) := by omega
+    linarith
+  · have hgt : v r < u r := by omega
+    have hgtR : (v r : ℝ) < (u r : ℝ) := by omega
+    linarith

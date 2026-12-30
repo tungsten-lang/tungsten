@@ -1,6 +1,6 @@
 -- Test branchwise positions and the distinction between supported,
 -- passing, and unsupported rules. The large count uses no grid.
-import log_monomial_ties
+import log.monomial_ties
 
 -> ties2.duo : qp.Rule := qp_or mlp.twins mlp.twins
 -> ties2.low : qp.Rule := qp_lt mlp.xy mlp.two

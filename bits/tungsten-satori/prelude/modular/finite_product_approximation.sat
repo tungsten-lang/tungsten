@@ -1,0 +1,22 @@
+-- Simultaneous approximation of two linear tests, with the
+-- same rational matrix for every place and for both tests.
+import modular.finite_product_error
+
++ fher.rep.approx_products (d N b k h : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (J X R : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (j : fher.rep (cm_field d N) b b J) (x : fher.rep (cm_field d N) b k X) (r : fher.rep (cm_field d N) k h R) :
+    let E := cm_field d N in
+    ∃ G, (∀ i<b, ∀ l<k, E (G i l)) ∧
+      let T := fun w i l => complex.sub (X w i l) (G i l) in
+      frame_ring.matrix E b k (frame_ring.prod b J T) ∧
+      frame_ring.matrix E b h (frame_ring.prod k (frame_ring.prod b J T) R)
+  obtain ⟨D,p,left⟩ := fher.rep.clear_rect d N b b ok J j
+  obtain ⟨Q,q,right⟩ := fher.rep.clear_rect d N k h ok R r
+  have mem := F.field.1.2.2.2.2 _ _ (csubfield.of_nat_mem _ F.field D) (csubfield.of_nat_mem _ F.field Q)
+  have nz := complex.mul_ne_zero _ _ (ccm_box.den_ne_zero D p) (ccm_box.den_ne_zero Q q)
+  obtain ⟨G,a,err⟩ := fher.rep.approx d N b k ok (complex.mul (ccm_box.den D) (ccm_box.den Q)) mem nz X x
+  have c : frame_ring.entry (cm_field d N) (fun _ => ccm_box.den Q)
+    refine ⟨by intro w fw; exact csubfield.of_nat_mem _ F.field Q,by intro v w fv fw same; rfl,?_⟩
+    intro w fw; obtain ⟨l,pw⟩ := fw; exact cpadic_place.nat_le_one l w pw Q
+  refine ⟨G,a,?_⟩
+  exact frame_ring.error_products _ F b k h J (fun w i l => complex.sub (X w i l) (G i l)) R (ccm_box.den D) (ccm_box.den Q) nz c left err right

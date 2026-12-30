@@ -1,0 +1,6 @@
+import modular.gaussian_conditional_rows
+
+#axioms gr.rows.uniform
+#axioms gr.draw.congruent
+#axioms gr.core.cut
+#axioms gr.core.cols

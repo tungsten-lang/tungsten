@@ -1,0 +1,53 @@
+-- The cofactor inverse is a total matrix. Control entries outside the active square.
+import algebra.smith_hecke
+
++ cmat.inv_move_row (n : ℕ) (A : Mat n n) (i u j : ℕ) (same : ∀ k<n-1, k<i ↔ k<u) :
+    cmat.inv n A i j=complex.mul (complex.mul (csign i) (csign u)) (cmat.inv n A u j)
+  have minor : cmat.det (n-1) (minor_mat A j i)=cmat.det (n-1) (minor_mat A j u)
+    apply cmat.det_congr; intro a aa b bb; unfold minor_mat
+    by_cases before : b<i
+    · rw [if_pos before,if_pos ((same b bb).mp before)]
+    · have after : ¬b<u := by intro yes; exact before ((same b bb).mpr yes)
+      rw [if_neg before,if_neg after]
+  unfold cmat.inv cmat.adjugate cmat.cofactor; rw [minor,←csign.mul j i,←csign.mul j u]
+  have unit := csign.sq_eq_one u
+  calc
+    complex.mul (complex.inv (cmat.det n A)) (complex.mul (complex.mul (csign j) (csign i)) (cmat.det (n-1) (minor_mat A j u)))=complex.mul (complex.mul (csign u) (csign u)) (complex.mul (complex.inv (cmat.det n A)) (complex.mul (complex.mul (csign j) (csign i)) (cmat.det (n-1) (minor_mat A j u)))) := by rw [unit,complex.one_mul]
+    _=complex.mul (complex.mul (csign i) (csign u)) (complex.mul (complex.inv (cmat.det n A)) (complex.mul (complex.mul (csign j) (csign u)) (cmat.det (n-1) (minor_mat A j u)))) := by ring
+
++ cmat.inv_move_col (n : ℕ) (A : Mat n n) (i j v : ℕ) (same : ∀ k<n-1, k<j ↔ k<v) :
+    cmat.inv n A i j=complex.mul (complex.mul (csign j) (csign v)) (cmat.inv n A i v)
+  have minor : cmat.det (n-1) (minor_mat A j i)=cmat.det (n-1) (minor_mat A v i)
+    apply cmat.det_congr; intro a aa b bb; unfold minor_mat
+    by_cases before : a<j
+    · rw [if_pos before,if_pos ((same a aa).mp before)]
+    · have after : ¬a<v := by intro yes; exact before ((same a aa).mpr yes)
+      rw [if_neg before,if_neg after]
+  unfold cmat.inv cmat.adjugate cmat.cofactor; rw [minor,←csign.mul j i,←csign.mul v i]
+  have unit := csign.sq_eq_one v
+  calc
+    complex.mul (complex.inv (cmat.det n A)) (complex.mul (complex.mul (csign j) (csign i)) (cmat.det (n-1) (minor_mat A v i)))=complex.mul (complex.mul (csign v) (csign v)) (complex.mul (complex.inv (cmat.det n A)) (complex.mul (complex.mul (csign j) (csign i)) (cmat.det (n-1) (minor_mat A v i)))) := by rw [unit,complex.one_mul]
+    _=complex.mul (complex.mul (csign j) (csign v)) (complex.mul (complex.inv (cmat.det n A)) (complex.mul (complex.mul (csign v) (csign i)) (cmat.det (n-1) (minor_mat A v i)))) := by ring
+
++ cmat.inv_identity_commutes (n : ℕ) (A : Mat n n) :
+    cmat.mul n (cmat.inv n cmat.id) (cmat.inv n A)=cmat.mul n (cmat.inv n A) (cmat.inv n cmat.id)
+  funext i; funext j; by_cases empty : n=0
+  · rw [empty]; unfold cmat.mul; rfl
+  · set u := if i<n then i else n-1 with hu; set v := if j<n then j else n-1 with hv
+    have low : u<n := by rw [hu]; by_cases bound : i<n; (rw [if_pos bound]; omega); (rw [if_neg bound]; omega)
+    have col : v<n := by rw [hv]; by_cases bound : j<n; (rw [if_pos bound]; omega); (rw [if_neg bound]; omega)
+    have left : ∀ k<n-1, k<i ↔ k<u := by intro k kk; rw [hu]; by_cases bound : i<n; (rw [if_pos bound]); (rw [if_neg bound]; constructor <;> (intro h; omega))
+    have right : ∀ k<n-1, k<j ↔ k<v := by intro k kk; rw [hv]; by_cases bound : j<n; (rw [if_pos bound]); (rw [if_neg bound]; constructor <;> (intro h; omega))
+    set s := complex.mul (complex.mul (csign i) (csign u)) (complex.mul (csign j) (csign v)) with hs
+    have reduce : ∀ X Y : Mat n n, cmat.mul n (cmat.inv n X) (cmat.inv n Y) i j=complex.mul s (cmat.mul n (cmat.inv n X) (cmat.inv n Y) u v)
+      intro X Y; unfold cmat.mul; rw [←csum.scale_left]; apply csum.congr; intro k kk
+      rw [cmat.inv_move_row n X i u k left,cmat.inv_move_col n Y k j v right,hs]; ring
+    have det : cmat.det n cmat.id≠complex.zero := by rw [cmat.det_id]; exact complex.one_ne_zero
+    have one : cmat.eq_on n (cmat.inv n cmat.id) cmat.id := by intro a aa b bb; rw [←cmat.mul_id_right n (cmat.inv n cmat.id) a b bb,cmat.inv_mul_eq_id n cmat.id det a aa b bb]
+    have l := cmat.mul_congr_left n (cmat.inv n cmat.id) cmat.id (cmat.inv n A) u v (by intro k kk; exact one u low k kk)
+    have r := cmat.mul_congr_right n (cmat.inv n A) (cmat.inv n cmat.id) cmat.id u v (by intro k kk; exact one k kk v col)
+    rw [reduce cmat.id A,reduce A cmat.id,l,r,cmat.mul_id_left n _ u v low,cmat.mul_id_right n _ u v col]
+
+#axioms cmat.inv_move_row
+#axioms cmat.inv_move_col
+#axioms cmat.inv_identity_commutes

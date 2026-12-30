@@ -1,0 +1,34 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Transfer box counts to either integral coordinate of a
+-- jointly uniform Gaussian draw. No sample is replaced.
+import modular.gaussian_integer_projections
+
++ rd.marginal (m g i t : ℕ) (p : 0<m) (l : i<g) (x : ℤ) (z : ℕ → GaussInt) :
+    (draw.copies (gi.box m) g).total (fun y => rd.hit m x (rd.part t (y i))*gi.mod_event m g y z)=
+    rd.hit m x (rd.part t (z i))
+  have e : (fun y => rd.hit m x (rd.part t (y i))*gi.mod_event m g y z)=
+      (fun y => rd.hit m x (rd.part t (z i))*gi.mod_event m g y z)
+    funext y;by_cases h : ∀ j<g, gi.residue (gi.nat m) (y j) (z j)
+    · rw [rd.change m x _ _ (rd.proj m t _ _ (h i l))]
+    unfold gi.mod_event draw.event draw.ind;rw [if_neg h];ring
+  rw [e,draw.mul_total,gi.tile.partition _ _ _ (gi.box.tile m p),mul_one.real]
+
++ rd.axis.flat (V : FiniteDraw (ℕ → GaussInt)) (m g i t : ℕ)
+    (p : 0<m) (v : gi.uniform V m g) (l : i<g) : rd.uniform (rd.axis V i t) m
+  refine ⟨v.1,?_⟩;intro x
+  set E := draw.copies (gi.box m) g with e
+  have h := gi.tile.pos _ _ (gi.box.tile m p)
+  have b : 0<(E.size:ℝ) := by rw [e];exact (cast_pos.real _).mpr (draw.copies.pos (gi.box m) h g)
+  have q : ∀ y, V.total (gi.mod_event m g y)*(E.size:ℝ)=(V.size:ℝ)
+    intro y;rw [e,draw.copies.size];exact v.2 y
+  have f := draw.fiber_average V E (gi.mod_event m g) q (fun y => rd.hit m x (rd.part t (y i)))
+    (fun y => rd.hit m x (rd.part t (y i))) (by intro z;rw [e];exact rd.marginal m g i t p l x z)
+  have c := draw.copies.coordinate (gi.box m) h (fun z => rd.hit m x (rd.part t z)) g i l
+  rw [←e,rd.grid m t p x] at c
+  have z : ((gi.box m).size:ℝ)=(m:ℝ)*(m:ℝ) := by unfold gi.box;simp [cast_mul.real]
+  rw [z] at c
+  have a : E.total (fun y => rd.hit m x (rd.part t (y i)))*(m:ℝ)=(E.size:ℝ) := by nlinarith [(cast_pos.real m).mpr p]
+  have w : V.total (fun y => rd.hit m x (rd.part t (y i)))*(m:ℝ)*(E.size:ℝ)=(V.size:ℝ)*(E.size:ℝ)
+    rw [mul_comm.real (V.total (fun y => rd.hit m x (rd.part t (y i)))),mul_assoc.real,f,←mul_assoc.real,mul_comm.real (m:ℝ),a];ring
+  have j : V.total (fun y => rd.hit m x (rd.part t (y i)))*(m:ℝ)=(V.size:ℝ) := by nlinarith
+  exact j

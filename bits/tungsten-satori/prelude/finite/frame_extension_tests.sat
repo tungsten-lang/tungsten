@@ -1,0 +1,64 @@
+-- The last outer product is determined even when the choice of
+-- sign for the added vector is left free.
+import finite.equiangular_completion
+
++ fqm.test (k n : ℕ) (a : ℝ) (A : ℕ → ℕ → ℝ) (v : ℕ → ℝ)
+    (h : fqm.data k (n+1) a (fbi.more n A v)) (x y : ℕ → ℝ) :
+    fop.form k n A x y+finite_l2.dot k v x*finite_l2.dot k v y = fqm.scale k a*finite_l2.dot k x y
+  have g := fqm.second k (n+1) a _ h x y
+  have e : fop.form k (n+1) (fbi.more n A v) x y =
+      fop.form k n A x y+finite_l2.dot k v x*finite_l2.dot k v y
+    unfold fop.form; unfold finite_l2.dot; rw [sum_below_succ]
+    congr 1
+    · apply sum_below.congr; intro i hi; rw [fbi.map,fbi.more,if_neg (by omega)]
+    · rw [fbi.map,fbi.more,if_pos (by rfl)]; unfold finite_l2.dot; trivial
+  rw [e,←(fqm.parameters k (n+1) h.1 a h.2.2.1).1] at g
+  have p := h.2.1
+  have z : a*(fop.form k n A x y+finite_l2.dot k v x*finite_l2.dot k v y-fqm.scale k a*finite_l2.dot k x y) = 0 := by linarith
+  obtain u | u := (mul_eq_zero.real _ _).mp z <;> linarith
+
++ fqm.signs (k n : ℕ) (y : 2*(n+1) = k*(k+1)) (a : ℝ) (A : ℕ → ℕ → ℝ)
+    (p : 0 < a) (z : a^2 = (k:ℝ)+2) (h : sqf.frame k n A A ((k:ℝ)+1) 1)
+    (i j : ℕ) (hi : i < n) (hj : j < n) :
+    (fqm.scale k a*finite_l2.dot k (A i) (A j)-fop.form k n A (A i) (A j))^2 = 1
+  obtain ⟨v,g⟩ := fqm.complete k n y a A p z h
+  have b : ∀ t < n, (finite_l2.dot k v (A t))^2 = 1
+    intro t ht; have w := g.2.2.2.2 n (by omega) t (by omega)
+    rw [fbi.more,if_pos (by rfl),if_neg (by omega),fp.unit,if_neg (by omega)] at w; linarith
+  rw [←fqm.test k n a A v g]
+  have t := b i hi; have u := b j hj
+  linear_combination (finite_l2.dot k v (A j))^2*t+u
+
++ fqm.only_line (k n : ℕ) (a : ℝ) (A : ℕ → ℕ → ℝ) (v w : ℕ → ℝ)
+    (h : fqm.data k (n+1) a (fbi.more n A v)) (g : fqm.data k (n+1) a (fbi.more n A w)) :
+    (∀ i < k, v i = w i) ∨ (∀ i < k, v i = -w i)
+  have t : ∀ i < k, ∀ j < k, v i*v j = w i*w j
+    intro i hi j hj
+    have x := fqm.test k n a A v h (fp.unit i) (fp.unit j)
+    have y := fqm.test k n a A w g (fp.unit i) (fp.unit j)
+    rw [fp.read k i v hi,fp.read k j v hj] at x
+    rw [fp.read k i w hi,fp.read k j w hj] at y; linarith
+  have b : ∃ i < k, v i ≠ 0
+    by_contra bad; have p := h.2.1
+    have q := h.2.2.2.1 n (by omega)
+    rw [fbi.more,if_pos (by rfl)] at q
+    have z : finite_l2.dot k v v = 0
+      apply sum_below.eq_zero.real; intro i hi
+      have l : v i = 0 := by by_contra e; exact bad ⟨i,hi,e⟩
+      rw [l]; ring
+    linarith
+  obtain ⟨i,hi,u⟩ := b
+  have y : (v i-w i)*(v i+w i) = 0 := by linarith [t i hi i hi]
+  obtain r | r := (mul_eq_zero.real _ _).mp y
+  · left; intro j hj; have l : w i = v i := by linarith
+    have f := t i hi j hj; rw [l] at f
+    have e : v i*(v j-w j) = 0 := by linarith
+    obtain z | z := (mul_eq_zero.real _ _).mp e
+    · exfalso; exact u z
+    · linarith
+  · right; intro j hj; have l : w i = -v i := by linarith
+    have f := t i hi j hj; rw [l] at f
+    have e : v i*(v j+w j) = 0 := by linarith
+    obtain z | z := (mul_eq_zero.real _ _).mp e
+    · exfalso; exact u z
+    · linarith

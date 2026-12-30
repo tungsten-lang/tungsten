@@ -1,0 +1,7 @@
+import modular.unitary_haar_windows
+
+#axioms uhaar.radius.pos
+#axioms uhaar.rules.spec
+#axioms uhaar.window.positive
+#axioms uhaar.window.ball
+#axioms uhaar.window.volume

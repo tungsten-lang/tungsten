@@ -1,0 +1,37 @@
+-- The fixed columns can be discarded. Reverse the active ones to
+-- put the first variable of a triangular row at the last corner.
+import modular.hua_block_determinant
+import modular.hua_product_bound
+
+-> cmat.hua_reverse (d : ℕ) (G : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := G i (d-1-j)
+
++ cmat.hua_det.reverse (b d : ℕ) (G : ℕ → ℕ → ℂ) :
+    cmat.hua_det b d (cmat.hua_reverse d G)=cmat.hua_det b d G
+  have i : ∀ u<d, ∀ v<d, d-1-u=d-1-v → u=v := by intro u hu v hv e; omega
+  have e : cmat.det d (cmat.hua_gram b G)=cmat.det d (cmat.hua_gram b (cmat.hua_reverse d G))
+    apply cmat.det.relabel d (fun j => d-1-j) (by intro j hj; omega) i
+    intro u hu v hv; unfold cmat.hua_gram
+    have a : cmat.id (d-1-u) (d-1-v)=cmat.id u v
+      unfold cmat.id; by_cases p : u=v
+      · rw [p]; simp
+      have q : d-1-u≠d-1-v := by intro l; exact p (i u hu v hv l)
+      rw [if_neg q,if_neg p]
+    rw [a]; unfold cmat.gram_cols cmat.mul cmat.adj cmat.hua_reverse; trivial
+  unfold cmat.hua_det; rw [e]
+
++ cmat.hua_det.columns (b p d : ℕ) (G : ℕ → ℕ → ℂ) (h : p≤d) :
+    cmat.hua_det b p G≤cmat.hua_det b d G
+  induction d with h d ih h
+  · have e : p=0 := by omega
+    rw [e]; linarith
+  rw [succ_eq_add_one.nat] at h ⊢
+  by_cases u : p=d+1
+  · rw [u]; linarith
+  exact le_trans.real _ _ _ (ih (by omega)) (cmat.hua_det.col b d G)
+
++ cuwa.hua_kernel.active (b p d e : ℕ) (G : ℕ → ℕ → ℂ) (h : p≤d) :
+    cuwa.hua_kernel b d e G≤cuwa.hua_kernel b p e (cmat.hua_reverse p G)
+  have a := cmat.hua_det.columns b p d G h
+  have u := cmat.hua_det.lower b p G
+  unfold cuwa.hua_kernel; rw [cmat.hua_det.reverse]
+  exact pow_le_pow_left.real _ _ e (one_div_nonneg.real (cmat.hua_det b d G) (by linarith)) (one_div_le_one_div_of_le.real (cmat.hua_det b p G) (cmat.hua_det b d G) (by linarith) a)

@@ -1,0 +1,4 @@
+import modular.cone_split_associativity
+
+#axioms bp.split.associate
+#axioms bp.split.mixed

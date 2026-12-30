@@ -1,0 +1,28 @@
+-- Every diagonal magnitude is exactly the applied column scale.
+import modular.bessel_triangular_pairing
+import modular.bounded_isotropic_dual
+import analysis.zeta_continuation
+
++ bframe.moments.diag_abs (k : ℕ) (V : ℕ → ℕ → ℂ) (z : ℕ → ℂ) (g : bframe.moments k V)
+    (i : ℕ) (hi : i<k+2) :
+    complex.abs (bframe.inner k (bframe.scaled V z) (bframe.opposite k V) i i)=complex.abs (z i)
+  rw [bframe.opposite.inner]; by_cases a : i=0
+  · have u : i+0=0 := by omega
+    rw [if_pos a,g i 0 (by omega) (by intro e; omega),if_pos u,complex.mul_one,complex.abs_conj]
+  have u : i+(2*k+2-i)≠0 := by omega
+  have v : i+(2*k+2-i)=2*k+2 := by omega
+  rw [if_neg a,g i (2*k+2-i) (by omega) (by intro e; constructor <;> omega),if_neg u,if_pos v]
+  have e : complex.mul (complex.conj (z i)) (complex.neg complex.one)=complex.neg (complex.conj (z i)) := by ring
+  rw [e,complex.abs_neg,complex.abs_conj]
+
++ bframe.moments.diag_inv (k : ℕ) (V : ℕ → ℕ → ℂ) (z : ℕ → ℂ)
+    (g : bframe.moments k V) (nz : ∀ i<k+2, z i≠complex.zero)
+    (i : ℕ) (hi : i<k+2) :
+    complex.abs (complex.inv (bframe.inner k (bframe.scaled V z) (bframe.opposite k V) i i))=complex.abs (complex.inv (z i))
+  rw [complex.abs_inv_eq _ (bframe.moments.diagonal k V z g nz i hi),bframe.moments.diag_abs k V z g i hi,complex.abs_inv_eq _ (nz i hi)]
+
++ bframe.sign.bound (n : ℕ) : cmat.entry_bound n n (cmat.diag_real bframe.sign) 1
+  intro i hi j hj; unfold cmat.diag_real; by_cases e : i=j
+  · rw [if_pos e,complex.abs_of_real]; unfold bframe.sign
+    rw [abs_pow.real]; norm_num; rw [one_pow.real]; linarith
+  rw [if_neg e,complex.abs_zero]; linarith

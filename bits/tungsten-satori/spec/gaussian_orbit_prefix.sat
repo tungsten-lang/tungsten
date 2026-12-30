@@ -1,0 +1,10 @@
+import modular.gaussian_orbit_prefix
+
+#axioms go.depth
+#axioms go.end
+#axioms go.uniform
+#axioms go.more
+#axioms go.include
+#axioms go.at_layer
+#axioms go.move
+#axioms go.transport

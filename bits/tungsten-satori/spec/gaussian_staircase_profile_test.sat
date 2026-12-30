@@ -1,0 +1,5 @@
+import modular.gaussian_staircase_profile_test
+
+#axioms gi.K.deep
+#axioms gi.profile_short
+#axioms gi.profile_of_periods

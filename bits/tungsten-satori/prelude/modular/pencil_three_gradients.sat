@@ -1,0 +1,34 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Solve at three marks directly before adding the fourth.
+import modular.pencil_one_gradient
+import modular.parabolic_indexed_triples
+import modular.parabolic_rank_approximation
+
++ nz.torus (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
+    (T : OrbitTriple α) (g : δ) (s : yx.triple P T g)
+    (x : α) (p u j : ℕ) (a d t : ℝ) (pd : 0<d) (pt : 0<t)
+    (b : yx.translate P.U T x p u j a P.N d)
+    (l : wx.gaps t (wx.row p u a (j+1)) (wx.row p u a j)) :
+    P.N*d*(t*(P.U.len x)^2)≤P.X.contact T.lo (P.U.scale P.N (P.U.scale t x)) g
+  obtain ⟨v,c,e⟩ := h
+  obtain ⟨gr,H,iso,y,stable⟩ := b
+  have k := v.1;have n := v.2.2.1
+  have up := yx.up P.U k x T.up H P.N n (stable 0 1 (by linarith) (by linarith) (by intro i z pz;linarith))
+  have r := stable t 1 (by linarith) (by linarith) (by intro i z pz;linarith [l i z pz])
+  rw [yx.unit P.U k T.up] at r
+  have f := yx.product P.U k (P.U.scale d x) T.y T.up H iso up _ r y
+  have w := yx.scale_split P.U k T _ P.N (by linarith) (yx.scale_split P.U k T x t (by linarith) gr)
+  have z := yx.torus P m v c (yx.one P e) T g s _ w
+  rw [k.1.1.2.1 d (by linarith),k.1.1.1 _ x,k.1.1.2.1 P.N (by linarith),k.1.1.2.1 t (by linarith),rc.diag P.U k.1.1 k.1.2.1] at f
+  linarith
+
++ nz.solve (P : UnitPencil α δ) (e : yx.exists P) (V : δ → α)
+    (T : OrbitTriple α) (d : yx.distinct T) (i : ℕ) (l : yx.last T<i) :
+    ∃ g w, hn.gradient P.B P.X (yx.sum P T) g ∧ zx.enlarged P T i (V g) w
+  obtain ⟨a,b,c⟩ := d
+  have ap := yx.apart T.lo T.mid T.hi i a b c l
+  have ap3 : pl.apart 3 (bz.nodes T i) := by intro j hj k hk;exact ap j (by omega) k (by omega)
+  obtain ⟨g,t⟩ := e 3 (bz.nodes T i) (yx.four T.down T.y T.up T.up) ap3
+  rw [bz.pack] at t
+  obtain ⟨w,b⟩ := zx.solve P e T d i l (yx.third P (V g))
+  exact ⟨g,w,t,b⟩

@@ -1,0 +1,22 @@
+namespace duel
+
+// Fixed total work. The dependency within a lane is serial.
+@overflow(wrap)
+priv fn lane(index: u64) -> u64 {
+    let x = index + 131
+    for i in 0..30000000 {
+        x = ((x << 13) ^ (x >> 7) ^ i) & 2147483647
+    }
+    x
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let start = std.perf.now_ns()
+    let outputs = provide { std.tasks.Tasks = std.tasks.PoolTasks } {
+        std.tasks.run_workers(32u64, lane)
+    }
+    let elapsed = std.perf.now_ns() - start
+    let total: u64 = 0
+    for i in 0..outputs.len() { total += outputs[i] }
+    std.sys.Stdio.write_out("$elapsed $total\n")?
+}

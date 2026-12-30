@@ -1,0 +1,45 @@
+-- The inner mean refines the mesh. Only the outer mean exhausts the group.
+import modular.haar_frame_shells
+import modular.positive_linear_mean
+
+-> uhaar.sum (n : ℕ) (H : Mat n n) (ρ : ℝ) (f : Mat n n → ℂ) (j t : ℕ) : ℂ :=
+  (uhaar.rules n H ρ j t).sum f
+
+-> uhaar.integral (n : ℕ) (H : Mat n n) (ρ : ℝ) (f : Mat n n → ℂ) : ℂ :=
+  ltest.mean (fun j => ltest.mean (uhaar.sum n H ρ f j))
+
++ uhaar.window.lower (n : ℕ) (H : Mat n n) (ρ : ℝ) (p : 0<ρ) (le : ρ≤1) (j : ℕ)
+    (S : ℕ → AmpRule (Mat n n)) (h : uhaar.window n H ρ j S) :
+    ∃ m : ℕ, ∀ t, m≤t → 1≤(S t).mass (cmat.rball n (ρ+ρ) cmat.id)
+  obtain ⟨m,b⟩ := packing.fine.linear.2 (sqrt (n:ℝ)+ρ) ρ p
+  refine ⟨m,?_⟩;intro t ht
+  have sym : ∀ a x y, cmat.is_unitary n H x → cmat.is_unitary n H y → uhaar.mesh n a x y → uhaar.mesh n a y x
+    intro a x y cx cy e;exact ⟨e.2,e.1⟩
+  have sub : ∀ x, cmat.is_unitary n H x → cmat.rball n ρ cmat.id x → cmat.double_ball n (uhaar.radius n j) x
+    intro x cx q;exact cmat.rball.subset n ρ _ le (uhaar.radius.pos n j).2 x q
+  apply packing.windowed.reference_mass (cmat.is_unitary n H) (cmat.rball n ρ cmat.id) (cmat.double_ball n (uhaar.radius n j)) (uhaar.mesh n) S h sym sub (cmat.rball n (ρ+ρ) cmat.id) t
+  intro x y cx q cy dy e
+  exact cmat.rball.grow n ρ (1/((t:ℝ)+1)) ρ ρ (by linarith) (by linarith [one_div_pos.real _ (packing.fine.linear.1 t)]) (b t ht) cmat.id x y q e
+
++ uhaar.mean.interval (x : ℕ → ℂ) (a B : ℝ)
+    (bd : ∀ i, complex.abs (x i)≤B) (real : ∀ i, complex.im (x i)=0)
+    (low : ∃ k, ∀ i, k≤i → a≤complex.re (x i)) :
+    complex.abs (ltest.mean x)≤B ∧ complex.im (ltest.mean x)=0 ∧ a≤complex.re (ltest.mean x)
+  refine ⟨ltest.controlled.eventual ltest.mean ltest.mean.spec x B 0 (by intro i hi;exact bd i),?_,?_⟩
+  · have e : (fun i => complex.conj (x i))=x
+      funext i;apply complex.ext
+      · rfl
+      simp;linarith [real i]
+    have v := ltest.controlled.conj ltest.mean ltest.mean.spec x B bd
+    rw [e] at v
+    have y : complex.im (ltest.mean x)=complex.im (complex.conj (ltest.mean x)) := by rw [←v]
+    rw [complex.conj_im] at y;linarith
+  apply ltest.mean.lower_eventual x B bd a
+  intro ε pe;obtain ⟨k,p⟩ := low;refine ⟨k,?_⟩;intro i hi;linarith [p i hi]
+
++ uhaar.integral.interval (n : ℕ) (H : Mat n n) (ρ : ℝ) (f : Mat n n → ℂ) (a B : ℝ)
+    (bd : ∀ j t, complex.abs (uhaar.sum n H ρ f j t)≤B) (real : ∀ j t, complex.im (uhaar.sum n H ρ f j t)=0)
+    (low : ∀ j, ∃ k, ∀ t, k≤t → a≤complex.re (uhaar.sum n H ρ f j t)) :
+    complex.abs (uhaar.integral n H ρ f)≤B ∧ complex.im (uhaar.integral n H ρ f)=0 ∧ a≤complex.re (uhaar.integral n H ρ f)
+  have h := fun (j : ℕ) => uhaar.mean.interval (uhaar.sum n H ρ f j) a B (bd j) (real j) (low j)
+  exact uhaar.mean.interval (fun j => ltest.mean (uhaar.sum n H ρ f j)) a B (fun j => (h j).1) (fun j => (h j).2.1) ⟨0,fun j hj => (h j).2.2⟩

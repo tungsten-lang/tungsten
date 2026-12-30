@@ -1,0 +1,3 @@
+✓ def tri : ℕ → ℕ
+✓ gauss : ∀ n, 2 * tri n = n * (n + 1)   [oracle:arith, oracle:ring]
+── gauss.sat: OK — 245 theorems, 46 definitions, 177 axioms, 1542 lines, 0.001 s

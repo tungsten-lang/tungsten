@@ -1,0 +1,35 @@
+-- A scalar Jacobi identity for operators whose commutators
+-- with selected parameters are given by exterior products.
+import finite.signed_action
+
+-> fja.curve (d : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) (W : α → α → ℝ) (i j : α) : Prop :=
+  ∀ x y, fvc.dot d S (T i x) (T j y)-fvc.dot d S (T j x) (T i y) =
+    W j x*W i y-W i x*W j y
+
+-> fja.curl (T : α → α → α) (W : α → α → ℝ) (i j x : α) : ℝ :=
+  W i (T j x)-W j (T i x)
+
+-> fja.cycle (W : α → α → ℝ) (L : α → α → α → ℝ) (i j k x y : α) : ℝ :=
+  W i y*L j k x+W j y*L k i x+W k y*L i j x
+
+-> fja.law (E : α → Prop) (W : α → α → ℝ) (L : α → α → α → ℝ) : Prop :=
+  (∀ i j x, L i j x = -(L j i x)) ∧
+    ∀ i, E i → ∀ j, E j → ∀ k x y, fja.cycle W L i j k x y+fja.cycle W L i j k y x = 0
+
++ fja.rotate (d : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) (h : fvc.action d S T)
+    (i j k x y : α) :
+    fvc.dot d S (T i (T k x)) (T j y) = fvc.dot d S (T i (T j y)) (T k x)
+  rw [h.1,fvc.swap]
+
++ fja.jacobi (d : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) (h : fvc.action d S T)
+    (E : α → Prop) (W : α → α → ℝ) (q : ∀ i, E i → ∀ j, fja.curve d S T W i j) :
+    fja.law E W (fja.curl T W)
+  constructor
+  · intro i j x; rw [fja.curl]; ring
+  intro i hi j hj k x y
+  have a := q i hi j (T k x) y; have b := q j hj k (T i x) y; have c := q i hi k (T j x) y
+  rw [fja.rotate d S T h i j k x y,fja.rotate d S T h j i k x y] at a
+  rw [fja.rotate d S T h j k i x y,fja.rotate d S T h k j i x y] at b
+  rw [fja.rotate d S T h i k j x y,fja.rotate d S T h k i j x y] at c
+  rw [fja.cycle,fja.curl]
+  linear_combination -a-b+c-(q i hi j (T k y) x)-(q j hj k (T i y) x)+(q i hi k (T j y) x)

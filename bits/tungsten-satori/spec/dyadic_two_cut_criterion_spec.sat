@@ -1,4 +1,4 @@
-import dyadic_two_cut_criterion
+import dyadic.two_cut_criterion
 
 -- One reversed split is harmless. Transverse splits have
 -- realizable endpoints and exclude every interior parameter.

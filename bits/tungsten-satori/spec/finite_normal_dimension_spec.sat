@@ -1,4 +1,4 @@
-import finite_normal_dimension
+import finite.normal_dimension
 
 -> ovt.plane (i j : ℕ) : ℝ := if i < 2 then fp.unit i j else 0
 -> ovt.tail (i j : ℕ) : ℝ := if i = 0 then 0 else fp.unit i j

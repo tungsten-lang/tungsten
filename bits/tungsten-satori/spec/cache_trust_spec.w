@@ -84,6 +84,31 @@ begin
   File.write(prelude + "-notes/claim.sat", "axiom claim : 1 = 2\n")
   s = check(root, prelude + "-notes", "import claim")
   expect("an axiom beside the prelude was untagged", s.theorems["claim"].tags == ["axiom:claim"])
+
+  # ---- namespaced prelude modules also resolve legacy prefix_name imports to the same cache entry
+  File.mkdir_p(prelude + "/dyadic")
+  File.write(prelude + "/dyadic/sample_ns.sat", "+ ns_ok : 1 + 1 = 2 := by decide\n")
+  s_dot = check(root, base + "/x", "import dyadic.sample_ns")
+  expect("namespaced import failed", s_dot.theorems["ns_ok"] != nil)
+  s_leg = check(root, base + "/x", "import dyadic_sample_ns")
+  expect("legacy prefixed import failed", s_leg.theorems["ns_ok"] != nil)
+  expect("legacy and dotted imports diverged on canonical name", s_leg.canonical_module_name("dyadic_sample_ns") == "dyadic.sample_ns")
+  s_both = check(root, base + "/x", "import dyadic.sample_ns\nimport dyadic_sample_ns")
+  expect("mixing legacy and dotted imports failed", s_both.failures == 0 && s_both.theorems["ns_ok"] != nil)
+
+  # ---- parallel DAG prewarming builds independent leaves before their parent
+  File.mkdir_p(base + "/dag")
+  File.write(base + "/dag/l1.sat", "+ l1_ok : 2 + 2 = 4 := by decide\n")
+  File.write(base + "/dag/l2.sat", "+ l2_ok : 3 + 3 = 6 := by decide\n")
+  File.write(base + "/dag/top.sat", "import l1\nimport l2\n+ top_ok : 4 + 6 = 10 := by decide\n")
+  sp = Session.new(root)
+  sp.quiet = true
+  sp.satc_jobs = 2
+  sp.load_prelude
+  res = sp.prewarm_imports_list([["top", base + "/dag", false, true]])
+  expect("parallel DAG prewarm did not build all 3 modules", res[0] == 3 && res[1] == 0)
+  sp2 = check(root, base + "/dag", "import top")
+  expect("prewarmed DAG top module did not load", sp2.theorems["top_ok"] != nil && sp2.theorems["l1_ok"] != nil && sp2.theorems["l2_ok"] != nil)
 ensure
   if previous == nil
     Env.delete("SATORI_CACHE_DIR")
@@ -104,6 +129,46 @@ standalone = satc_checker_sig(lib + "/satori.w", lib)
 expect("the sources have no signature", sources != nil)
 expect("two binaries share a signature", standalone != sources && standalone != satc_checker_sig(lib + "/kernel.w", lib))
 expect("an unknown checker was given a signature", satc_checker_sig(nil, lib) == nil && satc_checker_sig("/t/bin/tungsten-compiler", "/nonexistent") == nil && satc_checker_sig("/nonexistent/satori", lib) == nil)
+
+# ---- checker source discovery covers every checker file and ignores discovery/
+checker_files = satc_checker_files(lib)
+expect("checker source discovery failed", checker_files != nil && checker_files.include?("checker.w") && checker_files.include?("tactics/core.w") && checker_files.include?("solvers/map_transport.w"))
+expect("discovery files leaked into the checker cache key", !checker_files.any?(-> (f) f.starts_with?("discovery/") || f == "satori.w"))
+# Walk every local `use` reachable from checker.w and assert it is hashed.
+queue = ["checker.w"]
+visited = {"checker.w" => true}
+while !queue.empty?()
+  cur = queue.pop
+  dir = path_dirname(lib + "/" + cur)
+  File.read(lib + "/" + cur).split("\n").each -> (line)
+    if line.starts_with?("use ")
+      target = line.slice(4, line.size - 4).strip
+      if !target.starts_with?("..")
+        cand = dir + "/" + target + ".w"
+        if File.exist?(cand) && cand.starts_with?(lib + "/")
+          rel = cand.slice(lib.size + 1, cand.size - lib.size - 1)
+          expect("checker dependency missing from satc key: " + rel, checker_files.include?(rel))
+          if !visited.has_key?(rel)
+            visited[rel] = true
+            queue.push(rel)
+# Changing a file in lib/discovery/ must leave the checker signature unchanged.
+probe_dir = File.realpath(Env.get("TMPDIR", "/tmp")) + "/satori-sig-probe-" + marker.pid.to_s
+File.mkdir_p(probe_dir + "/discovery")
+File.mkdir_p(probe_dir + "/tactics")
+File.write(probe_dir + "/kernel.w", "k1\n")
+File.write(probe_dir + "/checker.w", "c1\n")
+File.write(probe_dir + "/tactics/core.w", "t1\n")
+File.write(probe_dir + "/discovery/heuristics.w", "d1\n")
+begin
+  sig1 = satc_checker_sig("/t/bin/tungsten-compiler", probe_dir)
+  File.write(probe_dir + "/discovery/heuristics.w", "d2\n")
+  sig2 = satc_checker_sig("/t/bin/tungsten-compiler", probe_dir)
+  expect("discovery edit invalidated checker cache key", sig1 != nil && sig1 == sig2)
+  File.write(probe_dir + "/tactics/core.w", "t2\n")
+  sig3 = satc_checker_sig("/t/bin/tungsten-compiler", probe_dir)
+  expect("tactics edit kept stale checker cache key", sig3 != sig1)
+ensure
+  Process.spawn(["/bin/rm", "-rf", probe_dir]).wait
 
 # ---- what a split worker printed
 whole = ["⟦2⟧", "✓ bad : 1 = 2   \[sorry\]", "⟦/2 abc⟧", "── f: OK"]

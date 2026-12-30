@@ -1,0 +1,3 @@
+import modular.absolute_node_mass
+
+#axioms amp.node_total.bound

@@ -2,7 +2,7 @@
 -- the primes above 2. The parameter x is twice the real part of zeta_7.
 import number_theory.cm_places_and_residue_fields
 import number_theory.nf_residue
-import finite_range
+import finite.range
 
 -> frame_scalar.cubic (x : ℂ) : ℂ :=
   complex.sub (complex.mul x (complex.sub (complex.add (complex.mul x x) x)

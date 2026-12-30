@@ -1,0 +1,66 @@
+-- A common upper coordinate u encodes all orientations of a cap.
+-- For a triangle use the largest of its three prices.
+import dyadic.weighted_caps
+import envelope_budget
+
+-> dwg.legal (c : dwg.Cap) : Prop := 0 < c.a ∧ 2*c.a+c.b ≤ c.d
+
+-> dwg.hull (cs : list dwg.Cap) (L x y z : ℝ) : Prop :=
+  ∃ u : ℝ, u ≤ L ∧ 0 ≤ x ∧ x ≤ u ∧ 0 ≤ y ∧ y ≤ u ∧ 0 ≤ z ∧ z ≤ u ∧
+    ∀ c ∈ cs, dwg.bound c (x+y+z) u L
+
++ dwg.corner (c : dwg.Cap) (h : dwg.sound c) : 2*c.a+c.b ≤ c.d
+  have t := h 0 1 _ _ _ (by decide) (db.triangle_corners 0 1 (by decide)).2.1
+  unfold dwg.bound at t
+  have f : ((2:ℕ):ℝ) = 2 := by decide
+  rw [←cast_le.real,cast_add.real,cast_mul.real,f]
+  by_contra bad
+  have u : (c.d:ℝ) < 2*(c.a:ℝ)+(c.b:ℝ) := by linarith
+  linarith [mul_lt_mul_of_pos_right.real _ _ _ u (log_pos 2 (by decide))]
+
++ dwg.largest (x y z : ℝ) :
+    ∃ u : ℝ, x ≤ u ∧ y ≤ u ∧ z ≤ u ∧ (u = x ∨ u = y ∨ u = z)
+  by_cases a : x ≤ y
+  · by_cases b : y ≤ z
+    · exact ⟨z,by linarith,by linarith,by linarith,by right; right; rfl⟩
+    · exact ⟨y,by linarith,by linarith,by linarith,by right; left; rfl⟩
+  · by_cases b : x ≤ z
+    · exact ⟨z,by linarith,by linarith,by linarith,by right; right; rfl⟩
+    · exact ⟨x,by linarith,by linarith,by linarith,by left; rfl⟩
+
++ db.price_hull (cs : list dwg.Cap) (ok : all dwg.sound cs) (d : ℕ) (s x y z : ℝ)
+    (hs : 0 < s) (h : db.triangle d s x y z) :
+    dwg.hull cs (s*log 2) x y z
+  obtain ⟨u,i,j,k,m⟩ := dwg.largest x y z
+  obtain ⟨a,b,c⟩ := db.triangle_bounds d s x y z hs h
+  refine ⟨u,?_,a.1,i,b.1,j,c.1,k,?_⟩
+  · obtain e | f | g := m <;> linarith [a.2,b.2,c.2]
+  · intro r t; have v := list.all_mem _ _ r t ok
+    obtain e | f | g := m
+    · have w := v d s z y x hs (db.triangle_flip d s x y z hs h)
+      rw [e]; unfold dwg.bound at w ⊢; linarith
+    · have w := v d s z x y hs (db.triangle_flip d s y x z hs (db.triangle_swap d s x y z hs h))
+      rw [f]; unfold dwg.bound at w ⊢; linarith
+    · rw [g]; exact v d s x y z hs h
+
+-> dwg.line (c : dwg.Cap) : envp.Row := envp.Row.mk (3*c.a+c.b) c.a c.d
+
++ dwg.lines (cs : list dwg.Cap) (pos : all dwg.legal cs) :
+    ∀ r ∈ map dwg.line cs, 0 < r.c
+  rw [←list.all_iff,list.all_map]; apply list.all_of_mem; intro c m
+  have i := (list.all_mem _ _ c m pos).1
+  change 0 < 3*c.a+c.b; omega
+
++ dwg.region (cs : list dwg.Cap) (L w u : ℝ) :
+    all (envp.holds L w u) (envp.ceiling :: map dwg.line cs) ↔
+      u ≤ L ∧ ∀ c ∈ cs, dwg.bound c (3*u-w) u L
+  have e : envp.holds L w u envp.ceiling ↔ u ≤ L
+    change ((1:ℕ):ℝ)*u ≤ ((1:ℕ):ℝ)*L+((0:ℕ):ℝ)*w ↔ u ≤ L
+    rw [cast_one.real,cast_zero.real]; constructor <;> intro h <;> linarith
+  have k : ∀ c, envp.holds L w u (dwg.line c) ↔ dwg.bound c (3*u-w) u L
+    intro c
+    change ((3*c.a+c.b:ℕ):ℝ)*u ≤ (c.d:ℝ)*L+(c.a:ℝ)*w ↔ dwg.bound c (3*u-w) u L
+    have v : ((3:ℕ):ℝ) = 3 := by decide
+    rw [cast_add.real,cast_mul.real,v]; unfold dwg.bound
+    constructor <;> intro h <;> linarith
+  simp only [all,e,list.all_map,list.all_iff,k]

@@ -933,6 +933,16 @@ if handoff_path != ""
 
 AMBIENT_TOOLCHAIN = ambient_toolchain_identity()
 
+# TLS=1 / TUNGSTEN_TLS=1 asks for TLS in the programs a compiler builds. The
+# toolchain itself (the stage compilers, their images, the bits) is built on
+# a runtime without TLS, and a TLS=1 link refuses such a runtime, so the
+# switch is taken out of this build's environment, and said so: nothing built
+# here is quietly given the stub in a TLS build's name.
+if env("TLS") != nil || env("TUNGSTEN_TLS") != nil
+  eputs("tungsten build: TLS=1 is not applied to the toolchain's own build: the compiler and the bits are built without TLS (the programs they compile with TLS=1 get it)")
+  ccall("w_unsetenv", "TLS")
+  ccall("w_unsetenv", "TUNGSTEN_TLS")
+
 # The compiler switches this build inherited from its environment
 # (TUNGSTEN_FREE=0, TUNGSTEN_DEFINES, the cache and BIGINT toggles, ...: see
 # tungsten_tuning_environment in bin/commands/store.sh, the one list both this
@@ -1037,25 +1047,12 @@ TUNING_KEY = TUNING_ENV == "" ? "" : "\ntuning-environment\n" + TUNING_ENV
   cached_probe_write("zstd", fp, value)
   value
 
+# The OpenSSL prefix of a TLS=1 build ("" when there is none). One rule decides
+# it: the compiler's `openssl_lookup` (compiler/lib/driver/ir.w), which
+# bin/commands/toolchain.sh implements for everything outside the compiler.
+# Not cached: the answer follows the environment (TUNGSTEN_TLS_PREFIX).
 -> probe_openssl_prefix
-  markers = []
-  brew = build_homebrew_prefix("")
-  formula_prefix = build_homebrew_prefix("openssl@3")
-  if brew != ""
-    markers.push(brew + "/bin/brew")
-  if formula_prefix != ""
-    markers.push(formula_prefix)
-  fp = marker_fingerprint(markers)
-  cached = cached_probe_read("openssl_prefix", fp)
-  if cached != nil && cached.size >= 1
-    return cached[0]
-  prefix = formula_prefix
-  if prefix == "" && regular_file?("/usr/include/openssl/ssl.h")
-    prefix = "/usr"
-  value = []
-  value.push(prefix)
-  cached_probe_write("openssl_prefix", fp, value)
-  prefix
+  capture("bash " + shq(ROOT + "/bin/commands/toolchain.sh") + " openssl prefix 2>/dev/null").strip
 
 # ── System install helpers (tungsten install / build --install) ─
 

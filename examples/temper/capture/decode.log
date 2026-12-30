@@ -1,0 +1,22 @@
+out/Tungsten.mp4
+stream|codec_name=hevc|width=1920|height=1080|pix_fmt=yuv420p10le|r_frame_rate=60/1|duration=120.000000|nb_frames=7200
+stream|codec_name=aac|sample_rate=48000|channels=2|r_frame_rate=0/0|duration=120.000000|nb_frames=5698
+stream|codec_name=unknown|r_frame_rate=0/0|duration=120.000000|nb_frames=1
+    I:         -14.0 LUFS
+    LRA:        16.5 LU
+    Peak:       -1.7 dBFS
+out/Tungsten-share.mp4
+stream|codec_name=h264|width=1280|height=720|pix_fmt=yuv420p|r_frame_rate=60/1|duration=120.000000|nb_frames=7200
+stream|codec_name=aac|sample_rate=48000|channels=2|r_frame_rate=0/0|duration=120.000000|nb_frames=5665
+stream|codec_name=unknown|r_frame_rate=0/0|duration=120.000000|nb_frames=1
+stream|codec_name=bin_data|r_frame_rate=0/0|duration=120.000000|nb_frames=14
+    I:         -14.0 LUFS
+    LRA:        16.5 LU
+    Peak:       -1.6 dBFS
+out/Tungsten-intro.mp4
+stream|codec_name=h264|width=1920|height=1080|pix_fmt=yuv420p|r_frame_rate=60/1|duration=8.000000|nb_frames=480
+stream|codec_name=aac|sample_rate=48000|channels=2|r_frame_rate=0/0|duration=8.000000|nb_frames=378
+stream|codec_name=unknown|r_frame_rate=0/0|duration=8.000000|nb_frames=1
+    I:         -13.4 LUFS
+    LRA:        15.1 LU
+    Peak:       -1.8 dBFS

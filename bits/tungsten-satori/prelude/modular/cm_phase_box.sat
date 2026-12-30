@@ -1,0 +1,183 @@
+-- Each integral phase matrix is represented by an array of digits, with N reserved for zero.
+import modular.cm_phase_matrix
+
++ cm_trace.phase_entries_of_minimal_grade (d N n r k : ℕ) (Y : Mat n r) (field : ctp.field_ok d N) (four : 4∣N) (five : 5≤d) (six : 6∣N)
+    (ints : ∀ i<n, ∀ j<r, cm_int d N (Y i j)) (occupied : k≤cmat.nonzero_entries n r Y)
+    (edge : 2*cm_trace.matrix_grade d N n r Y≤euler_totient N*k) :
+    cmat.nonzero_entries n r Y=k ∧ ∀ i<n, ∀ j<r, Y i j≠complex.zero → ∃ l<N, cpow_nat (zeta_q N) l=Y i j
+  set f := euler_totient N with hf; set size := cmat.nonzero_entries n r Y with hs; set h := cm_trace.matrix_grade d N n r Y with hh
+  have fp : 0<f := by rw [hf]; have pos := euler_totient.pos N field.N1_pos; omega
+  have mass := cm_trace.matrix_grade_support (d := d) (N := N) (n := n) (r := r) (Y := Y) (field := field) (four := four) (ints := ints)
+  rw [←hf,←hs,←hh] at mass
+  have size_eq : size=k := by by_contra diff; have gt := mul_lt_mul_of_pos_left.nat k size f (by omega) fp; omega
+  refine ⟨size_eq,?_⟩; intro i ii j jj live
+  have one := cm_trace.entry_surplus (d := d) (N := N) (n := n) (r := r) (Y := Y) (field := field) (four := four) (ints := ints) (i := i) (j := j) (ii := ii) (jj := jj) (nz := live)
+  rw [←hf,←hs,←hh,size_eq] at one
+  apply cm_trace.norm_grade_phase d N field four five six (Y i j) (ints i ii j jj) live; rw [←hf]; omega
+
+#axioms cm_trace.phase_entries_of_minimal_grade
+
+
+
+-> cm_trace.phase_digit (N k : ℕ) : ℂ := if k<N then cpow_nat (zeta_q N) k else complex.zero
+
++ cm_trace.phase_digit_injective (N a b : ℕ) (np : 0<N) (aa : a<N+1) (bb : b<N+1) (val : cm_trace.phase_digit N a=cm_trace.phase_digit N b) : a=b
+  have root : zeta_q N≠complex.zero := by intro zero; have norm : complex.norm_sq (zeta_q N)=1 := (uproot.cexp_is_unitary_prim N np).2.1; rw [zero] at norm; unfold complex.norm_sq at norm; simp at norm
+  unfold cm_trace.phase_digit at val; by_cases pa : a<N
+  · by_cases pb : b<N
+    · rw [if_pos pa,if_pos pb] at val; exact zeta_q.pow_inj N (by omega) a b pa pb val
+    · rw [if_pos pa,if_neg pb] at val; exfalso; exact cpow_nat.ne_zero (zeta_q N) root a val
+  · by_cases pb : b<N
+    · rw [if_neg pa,if_pos pb] at val; exfalso; exact cpow_nat.ne_zero (zeta_q N) root b val.symm
+    · omega
+
+-> cm_trace.phase_box (N n r code i j : ℕ) : ℂ :=
+  if i<n ∧ j<r then cm_trace.phase_digit N (ff.base_decode (N+1) (ff.base_decode ((N+1)^n) code j) i) else complex.zero
+
++ cm_trace.phase_box_injective (N n r a b : ℕ) (np : 0<N) (aa : a<((N+1)^n)^r) (bb : b<((N+1)^n)^r)
+    (same : cm_trace.phase_box N n r a=cm_trace.phase_box N n r b) : a=b
+  set base := N+1 with hb; set stride := base^n with hs
+  have bp : 0<base := by rw [hb]; omega
+  have sp : 0<stride := by rw [hs]; exact pow_pos.nat base n bp
+  have cols : ∀ j<r, ff.base_decode stride a j=ff.base_decode stride b j
+    intro j jj; set x := ff.base_decode stride a j with hx; set y := ff.base_decode stride b j with hy
+    have xb : x<base^n := by rw [←hs,hx]; exact ff.base_decode_lt stride a j sp
+    have yb : y<base^n := by rw [←hs,hy]; exact ff.base_decode_lt stride b j sp
+    have each : ∀ i<n, ff.base_decode base x i=ff.base_decode base y i
+      intro i ii; have val : cm_trace.phase_box N n r a i j=cm_trace.phase_box N n r b i j := by rw [same]
+      unfold cm_trace.phase_box at val; simp only [if_pos (by exact ⟨ii,jj⟩),←hb,←hs,←hx,←hy] at val
+      apply cm_trace.phase_digit_injective N _ _ np (by rw [←hb]; exact ff.base_decode_lt base x i bp) (by rw [←hb]; exact ff.base_decode_lt base y i bp) val
+    have eq := ff.base_encode_congr base n (ff.base_decode base x) (ff.base_decode base y) each
+    rw [ff.base_encode_decode base n bp x xb,ff.base_encode_decode base n bp y yb] at eq; exact eq
+  have out := ff.base_encode_congr stride r (ff.base_decode stride a) (ff.base_decode stride b) cols
+  rw [ff.base_encode_decode stride r sp a aa,ff.base_encode_decode stride r sp b bb] at out; exact out
+
++ cm_trace.phase_box_cover (N n r : ℕ) (W : Mat n r)
+    (phase : ∀ i<n, ∀ j<r, W i j≠complex.zero → ∃ k<N, cpow_nat (zeta_q N) k=W i j)
+    (pad : ∀ i j : ℕ, ¬(i<n ∧ j<r) → W i j=complex.zero) : ∃ a<((N+1)^n)^r, cm_trace.phase_box N n r a=W
+  set base := N+1 with hb; set stride := base^n with hs
+  have bp : 0<base := by rw [hb]; omega
+  have sp : 0<stride := by rw [hs]; exact pow_pos.nat base n bp
+  set digit := fun j i => if W i j=complex.zero then N else choice (fun k => k<N ∧ cpow_nat (zeta_q N) k=W i j) with hd
+  have entry : ∀ j<r, ∀ i<n, digit j i<base ∧ cm_trace.phase_digit N (digit j i)=W i j
+    intro j jj i ii; rw [hd,hb]; by_cases z : W i j=complex.zero
+    · rw [if_pos z]; constructor; (omega); unfold cm_trace.phase_digit; rw [if_neg (by omega),z]
+    · rw [if_neg z]; have val := choice.spec _ (phase i ii j jj z); obtain ⟨lt,eq⟩ := val
+      refine ⟨(by omega),?_⟩; unfold cm_trace.phase_digit; rw [if_pos lt,eq]
+  set col := fun j => ff.base_encode base n (digit j) with hc
+  have digits : ∀ j<r, ∀ i<n, digit j i<base := by intro j jj i ii; exact (entry j jj i ii).1
+  have bound : ∀ j<r, col j<stride := by intro j jj; rw [hc,hs]; exact ff.base_encode_lt base n bp (digit j) (digits j jj)
+  use ff.base_encode stride r col; refine ⟨ff.base_encode_lt stride r sp col bound,?_⟩
+  funext i; funext j; unfold cm_trace.phase_box; by_cases inside : i<n ∧ j<r
+  · rw [if_pos inside,←hb,←hs,ff.base_decode_encode stride r sp col bound j,if_pos inside.2,hc,ff.base_decode_encode base n bp (digit j) (digits j inside.2) i,if_pos inside.1]
+    exact (entry j inside.2 i inside.1).2
+  · rw [if_neg inside,pad i j inside]
+
++ cm_trace.sum_phase_box (N n r : ℕ) (np : 0<N) (dom : Mat n r → Prop) (f : Mat n r → ℂ) (z : ℂ) (total : cfam_sum dom f z)
+    (phase : ∀ W, dom W → f W≠complex.zero → ∀ i<n, ∀ j<r, W i j≠complex.zero → ∃ k<N, cpow_nat (zeta_q N) k=W i j)
+    (pad : ∀ W, dom W → f W≠complex.zero → ∀ i j : ℕ, ¬(i<n ∧ j<r) → W i j=complex.zero) :
+    z=csum (((N+1)^n)^r) (fun a => let W := cm_trace.phase_box N n r a in if dom W then f W else complex.zero)
+  set size := ((N+1)^n)^r with hs; set tab := cm_trace.phase_box N n r with ht; set live := fun W => f W≠complex.zero with hl
+  have sum := (cfam_sum.restrict_zero_terms dom live f z (by intro W hit off; by_contra nz; apply off; rw [hl]; exact nz)).mp total
+  have cover : ∀ W, dom W ∧ live W → ∃ a<size, tab a=W
+    intro W hit; rw [hl] at hit; rw [hs,ht]; exact cm_trace.phase_box_cover N n r W (phase W hit.1 hit.2) (pad W hit.1 hit.2)
+  have packed := cfam_sum.masked_box (fun W => dom W ∧ live W) f size tab (by intro a aa b bb eq; rw [ht] at eq; rw [hs] at aa bb; exact cm_trace.phase_box_injective N n r a b np aa bb eq) cover
+  rw [cfam_sum.unique _ _ _ _ sum packed]; apply csum.congr; intro a aa; by_cases member : dom (tab a)
+  · rw [if_pos member]; by_cases nz : live (tab a)
+    · rw [if_pos (by exact ⟨member,nz⟩)]
+    · rw [if_neg (by intro both; exact nz both.2)]; symm; by_contra h; apply nz; rw [hl]; exact h
+  · rw [if_neg member,if_neg (by intro hit; exact member hit.1)]
+
+#axioms cm_trace.phase_digit_injective
+#axioms cm_trace.phase_box_injective
+#axioms cm_trace.phase_box_cover
+#axioms cm_trace.sum_phase_box
++ cm_trace.phase_box_grade (d N n r code : ℕ) (field : ctp.field_ok d N) (four : 4∣N) :
+    let W := cm_trace.phase_box N n r code in (∀ i<n, ∀ j<r, cm_int d N (W i j)) ∧ 2*cm_trace.matrix_grade d N n r W=euler_totient N*cmat.nonzero_entries n r W
+  set W := cm_trace.phase_box N n r code with hW; set f := euler_totient N with hf
+  have iz := (cm_int.subring d N field.d4 field.N1_pos).1
+  have np : 0<N := by have pos := field.N1_pos; omega
+  have root : zeta_q N≠complex.zero := by intro zero; have norm : complex.norm_sq (zeta_q N)=1 := (uproot.cexp_is_unitary_prim N np).2.1; rw [zero] at norm; unfold complex.norm_sq at norm; simp at norm
+  have cell : ∀ i<n, ∀ j<r, cm_int d N (W i j) ∧ 2*cm_trace.norm_grade d N (W i j)=f*(if W i j=complex.zero then 0 else 1)
+    intro i ii j jj; rw [hW]; unfold cm_trace.phase_box; rw [if_pos (by exact ⟨ii,jj⟩)]; unfold cm_trace.phase_digit
+    set a := ff.base_decode (N+1) (ff.base_decode ((N+1)^n) code j) i with ha
+    by_cases inside : a<N
+    · rw [if_pos inside,if_neg (cpow_nat.ne_zero (zeta_q N) root a),mul_one.nat,hf]
+      exact ⟨cm_int.pow_zeta_mem d N field.d4 field.N1_pos a,cm_trace.norm_grade_zeta d N field four a⟩
+    · rw [if_neg inside,if_pos (by rfl),mul_zero.nat,(cm_trace.norm_grade_bounds d N field four complex.zero iz).1 rfl,mul_zero.nat]; exact ⟨iz,rfl⟩
+  refine ⟨fun i ii j jj => (cell i ii j jj).1,?_⟩
+  unfold cm_trace.matrix_grade cmat.nonzero_entries; rw [←sum_const_mul.nat,←sum_const_mul.nat]; apply sum_congr.nat; intro i ii
+  rw [←sum_const_mul.nat,←sum_const_mul.nat]; apply sum_congr.nat; intro j jj; exact (cell i ii j jj).2
+
+#axioms cm_trace.phase_box_grade
+
+-- The first shell with at least k occupied entries is a finite sum indexed by the number of nonzero digits.
++ cm_trace.sum_minimal_phase_shell (d N n r k h : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (five : 5≤d) (six : 6∣N)
+    (base : Mat n r → Prop) (weight : Mat n r → ℂ) (x : ℂ) (edge : 2*h=euler_totient N*k)
+    (pad : ∀ W, base W → ∀ i j : ℕ, ¬(i<n ∧ j<r) → W i j=complex.zero) :
+    let ints := fun W => ∀ i<n, ∀ j<r, cm_int d N (W i j) in let grade := cm_trace.matrix_grade d N n r in
+    (∀ W, base W → ints W → grade W=h → weight W≠complex.zero → k≤cmat.nonzero_entries n r W) →
+    cfam_sum (fun W => base W ∧ ints W ∧ grade W=h) weight x →
+    x=csum (((N+1)^n)^r) (fun a => let W := cm_trace.phase_box N n r a in if base W ∧ cmat.nonzero_entries n r W=k then weight W else complex.zero)
+  intro occupied total
+  set ints := fun W => ∀ i<n, ∀ j<r, cm_int d N (W i j) with hi; set grade := cm_trace.matrix_grade d N n r with hg
+  set dom := fun W => base W ∧ ints W ∧ grade W=h with hd; set tab := cm_trace.phase_box N n r with ht; set f := euler_totient N with hf
+  have fp : 0<f := by rw [hf]; have pos := euler_totient.pos N field.N1_pos; omega
+  have stored : cfam_sum dom weight x := by rw [hd,hi]; exact total
+  have phases : ∀ W, dom W → weight W≠complex.zero → ∀ i<n, ∀ j<r, W i j≠complex.zero → ∃ l<N, cpow_nat (zeta_q N) l=W i j
+    intro W hit nz; rw [hd,hi] at hit; have bound := occupied W hit.1 hit.2.1 hit.2.2 nz
+    have room : 2*cm_trace.matrix_grade d N n r W≤euler_totient N*k := by rw [←hg,hit.2.2,←hf,edge]; omega
+    have rigid := cm_trace.phase_entries_of_minimal_grade d N n r k W field four five six hit.2.1 bound room; exact rigid.2
+  have eq := cm_trace.sum_phase_box N n r (by have pos := field.N1_pos; omega) dom weight x stored phases (by intro W hit nz; rw [hd] at hit; exact pad W hit.1)
+  rw [←ht] at eq; rw [eq]; apply csum.congr; intro a aa
+  have val := cm_trace.phase_box_grade d N n r a field four; rw [←ht,←hg,←hf] at val
+  have yes : dom (tab a) ↔ base (tab a) ∧ cmat.nonzero_entries n r (tab a)=k
+    rw [hd]; constructor
+    · intro hit; have same := val.2; rw [hit.2.2,edge] at same
+      refine ⟨hit.1,?_⟩; by_contra diff; by_cases lt : k<cmat.nonzero_entries n r (tab a)
+      · have gt := mul_lt_mul_of_pos_left.nat k (cmat.nonzero_entries n r (tab a)) f lt fp; omega
+      · have gt := mul_lt_mul_of_pos_left.nat (cmat.nonzero_entries n r (tab a)) k f (by omega) fp; omega
+    · intro hit; have same := val.2; rw [hit.2,←edge] at same; exact ⟨hit.1,(by rw [hi]; exact val.1),(by omega)⟩
+  by_cases keep : dom (tab a); (rw [if_pos keep,if_pos (yes.mp keep)]); rw [if_neg keep,if_neg (by intro hit; exact keep (yes.mpr hit))]
+
+#axioms cm_trace.sum_minimal_phase_shell
+-- The level built from CM parameters supplies every field and divisibility hypothesis of the trace rigidity theorem.
++ cm_params.trace_phase_field (N0 d s : ℕ) (par : cm_params N0 d) :
+    ctp.field_ok d (cm_N1 N0 s) ∧ 4∣cm_N1 N0 s ∧ 5≤d ∧ 6∣cm_N1 N0 s
+  refine ⟨ctf.field_ok_of_params N0 d s par,ctf.four_dvd N0 d s par,(by have gt := cm_params.lt_d N0 d par; omega),?_⟩
+  obtain ⟨k,eq⟩ := (dvd.iff_exists 18480 N0 (by decide)).mp par.dvd_N0
+  unfold cm_N1; exact (dvd.iff_exists 6 (N0*cm_tower_deg s) (by decide)).mpr ⟨3080*k*cm_tower_deg s,by rw [eq]; ring⟩
+
+#axioms cm_params.trace_phase_field
+
+-- A shell reading uses the same digit table for every finite weight.
+-> cm_trace.phase_shell_reading (N n r k : ℕ) (base : Mat n r → Prop) (weight : Mat n r → ℂ) : ℂ :=
+  csum (((N+1)^n)^r) (fun a => let W := cm_trace.phase_box N n r a in if base W ∧ cmat.nonzero_entries n r W=k then weight W else complex.zero)
+
++ cm_trace.phase_shell_reading_sub (N n r k : ℕ) (left right : Mat n r → Prop) (u v : Mat n r → ℂ) :
+    complex.sub (cm_trace.phase_shell_reading N n r k left u) (cm_trace.phase_shell_reading N n r k right v)=
+      csum (((N+1)^n)^r) (fun a => let W := cm_trace.phase_box N n r a in
+        complex.sub (if left W ∧ cmat.nonzero_entries n r W=k then u W else complex.zero) (if right W ∧ cmat.nonzero_entries n r W=k then v W else complex.zero))
+  unfold cm_trace.phase_shell_reading; rw [csum.sub]
+
+#axioms cm_trace.phase_shell_reading_sub
+
++ cm_trace.minimal_phase_reading (d N n r k h : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (five : 5≤d) (six : 6∣N)
+    (base keep : Mat n r → Prop) (weight : Mat n r → ℂ) (x : ℂ) (edge : 2*h=euler_totient N*k)
+    (pad : ∀ W, base W → ∀ i j : ℕ, ¬(i<n ∧ j<r) → W i j=complex.zero) :
+    let ints := fun W => ∀ i<n, ∀ j<r, cm_int d N (W i j) in let grade := cm_trace.matrix_grade d N n r in
+    (∀ W, base W → ints W → grade W=h → weight W≠complex.zero → k≤cmat.nonzero_entries n r W ∧ keep W) →
+    cfam_sum (fun W => base W ∧ ints W ∧ grade W=h) weight x →
+    x=cm_trace.phase_shell_reading N n r k (fun W => base W ∧ keep W) weight
+  intro support total; set ints := fun W => ∀ i<n, ∀ j<r, cm_int d N (W i j) with hi
+  set grade := cm_trace.matrix_grade d N n r with hg; set dom := fun W => base W ∧ ints W ∧ grade W=h with hd
+  have src : cfam_sum dom weight x := by rw [hd,hi]; exact total
+  have masked := (cfam_sum.restrict_zero_terms dom keep weight x (by intro W hit off; rw [hd,hi] at hit; by_contra nz; exact off (support W hit.1 hit.2.1 hit.2.2 nz).2)).mp src
+  have order : ∀ W, dom W ∧ keep W ↔ (base W ∧ keep W) ∧ ints W ∧ grade W=h
+    intro W; rw [hd]; constructor; (intro hit; exact ⟨⟨hit.1.1,hit.2⟩,hit.1.2⟩); intro hit; exact ⟨⟨hit.1.1,hit.2⟩,hit.1.2⟩
+  have sum := cfam_sum.congr (fun W => dom W ∧ keep W) (fun W => (base W ∧ keep W) ∧ ints W ∧ grade W=h) weight weight x order (by intro W hit; rfl) masked
+  unfold cm_trace.phase_shell_reading
+  have value := cm_trace.sum_minimal_phase_shell d N n r k h (fun W => base W ∧ keep W) weight x field four five six edge (by intro W hit; exact pad W hit.1)
+  rw [hi,hg] at sum; exact value (by intro W hit integer at_h nz; rw [←hg] at at_h; exact (support W hit.1 integer at_h nz).1) sum
+
+#axioms cm_trace.minimal_phase_reading

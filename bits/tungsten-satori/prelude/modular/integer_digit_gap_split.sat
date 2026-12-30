@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The two terms C' and D in ForcesLocalParabolicDegree.
+-- A reversed rising profile takes the excess above the ramp.
+import modular.integer_filtration_samples
+
+-> tx.low (t x : ℝ) : ℝ := if x≤t then x else t
+-> tx.high (u t x : ℝ) : ℝ := u-tx.low t x
+
+-> tx.split (b c : ℕ → ℝ → ℝ) (u v t : ℝ) : Prop :=
+  ∀ j x, 0<x →
+    0≤tx.low t x*b j x ∧ 0≤v*c j x ∧ tx.low t x*b j x≤v*c j x+x ∧
+    0≤tx.high u t x*b j x ∧ u*b j x=tx.low t x*b j x+tx.high u t x*b j x
+
++ tx.bit (p r : ℕ) (b : ℕ → ℝ → ℝ) (f : rd.period p r b) (j : ℕ) (x : ℝ) :
+    b j x=0 ∨ b j x=1
+  obtain ⟨a,n,m,_,_,eq⟩ := f;rw [eq];unfold rd.strip
+  by_cases l : a<x ∧ x≤(p:ℝ)*a ∧ j<n
+  · rw [if_pos l,if_neg (by intro h;linarith [l.2.1,h.1])];right;ring
+  rw [if_neg l];by_cases t : (p:ℝ)*a<x ∧ x≤(p:ℝ)*((p:ℝ)*a) ∧ j<m
+  · rw [if_pos t];right;ring
+  rw [if_neg t];left;ring
+
++ tx.peel (p r : ℕ) (b c : ℕ → ℝ → ℝ) (fb : rd.period p (r+1) b) (fc : rd.period p r c)
+    (u v : ℝ) (nu : 0≤u) (nv : 0≤v) : tx.split b c u v u
+  intro j x px
+  have a : 0≤tx.low u x ∧ tx.low u x≤x ∧ tx.low u x≤u
+    unfold tx.low;by_cases h : x≤u
+    · rw [if_pos h];exact ⟨by linarith,by linarith,h⟩
+    rw [if_neg h];exact ⟨nu,by linarith,by linarith⟩
+  obtain ⟨l,t,e⟩ := a
+  unfold tx.high
+  obtain m | m := tx.bit p (r+1) b fb j x <;> obtain n | n := tx.bit p r c fc j x <;> rw [m,n] <;> exact ⟨by linarith,by linarith,by linarith,by linarith,by ring⟩
+
++ tx.fee (p a : ℝ) (hp : 1≤p) (ha : 0<a) : pl.gain p a (p*a)=bx.fee p a
+  have t := darboux.congr_interior _ (fun x => if x≤p*a then 1 else (p*a)*(1/x)) _ _ _
+    (darboux.const a (p*a) 1 (by nlinarith)) (by intro x m n;rw [if_pos (by linarith)])
+  have e := darboux.integral_agrees;unfold darboux.agrees at e
+  unfold pl.gain bx.fee;rw [e _ _ _ _ t];ring

@@ -1,0 +1,5 @@
+import modular.distributed_pair_values
+
+#axioms amp.cell.balance
+#axioms amp.cut_product.pair
+#axioms amp.cut_product.distribute

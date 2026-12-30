@@ -1,0 +1,50 @@
+-- A matrix with a nontrivial kernel loses at least one dimension
+-- in the trace inequality. Symmetry and positivity are unnecessary.
+import finite.pair_contraction
+import finite.detecting_rows
+import finite.two_distance_bound
+
++ ftr.cauchy (n : ℕ) (A B : ℕ → ℕ → ℝ) :
+    (smq.inner n A B)^2 ≤ smq.inner n A A*smq.inner n B B
+  have z : 0 ≤ smq.inner n A A := by unfold smq.inner; apply sum_nonneg.real; intro i hi; exact fp.norm _ _
+  by_cases p : smq.inner n A A = 0
+  · have r := (sum_below.eq_zero_iff.real (fun i => finite_l2.dot n (A i) (A i)) n (by intro i hi; exact fp.norm _ _)).mp p
+    have e : smq.inner n A B = 0
+      unfold smq.inner; apply sum_below.eq_zero.real; intro i hi
+      unfold finite_l2.dot; apply sum_below.eq_zero.real; intro j hj; rw [fsq.norm_zero n _ (r i hi) j hj]; ring
+    rw [e,p]; linarith
+  let D := stq.mix (smq.inner n A B) (-smq.inner n A A) A B
+  have t : 0 ≤ smq.inner n D D := by unfold smq.inner; apply sum_nonneg.real; intro i hi; exact fp.norm _ _
+  rw [D_def,stq.bilinear] at t
+  by_contra bad
+  have a := mul_pos.real (smq.inner n A A) ((smq.inner n A B)^2-smq.inner n A A*smq.inner n B B) (by linarith) (by linarith)
+  linarith
+
++ ftr.kernel (n : ℕ) (A : ℕ → ℕ → ℝ) (x : ℕ → ℝ) (h : fbi.orth n n A x)
+    (v : finite_l2.dot n x x ≠ 0) :
+    (smq.tr n A)^2 ≤ ((n:ℝ)-1)*smq.inner n A A
+  let c := 1/finite_l2.dot n x x
+  let R := stq.mix 1 (-c) fp.unit (smq.dyad x)
+  have e : smq.inner n A (smq.dyad x) = 0
+    rw [stq.quadratic]; unfold finite_l2.dot; apply sum_below.eq_zero.real; intro i hi; rw [fp.apply,h i hi]; ring
+  have u : smq.inner n A R = smq.tr n A := by rw [R_def,stq.linear,stq.identity,e]; ring
+  have t : smq.tr n fp.unit = (n:ℝ)
+    unfold smq.tr; apply sum_below.eq_one.real; intro i hi; rw [fp.unit,if_pos (by rfl)]
+  have b : c*finite_l2.dot n x x = 1 := by rw [c_def,mul_div_cancel.real _ _ v]
+  have f : smq.inner n R R = (n:ℝ)-1
+    rw [R_def,stq.bilinear,stq.identity,smq.swap n fp.unit _,stq.identity,t,stq.dyad,smq.dyad_inner]
+    linear_combination (c*finite_l2.dot n x x-1)*b
+  have a := ftr.cauchy n A R; rw [u,f] at a; linarith
+
++ ftr.faithful (n : ℕ) (A : ℕ → ℕ → ℝ)
+    (h : ((n:ℝ)-1)*smq.inner n A A < (smq.tr n A)^2) : fsq.faithful n A
+  intro x p
+  have v : finite_l2.dot n x x = 0 := by by_contra b; linarith [ftr.kernel n A x p b]
+  exact fsq.norm_zero n x v
+
++ ftr.detect (k n : ℕ) (A : ℕ → ℕ → ℝ)
+    (h : ((k:ℝ)-1)*ftd.square k n A < (smq.tr k (sqf.form n A))^2) : flr.detect k n A
+  rw [ftd.axis] at h
+  intro x p; apply ftr.faithful k (sqf.form n A) h x
+  intro i hi; rw [fop.entry,fop.act,finite_l2.transform]
+  apply sum_below.eq_zero.real; intro j hj; change fbi.map k A x j*A j i = 0; rw [fbi.map,p j hj]; ring

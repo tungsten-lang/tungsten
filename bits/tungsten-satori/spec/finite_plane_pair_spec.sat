@@ -1,4 +1,4 @@
-import finite_plane_pair
+import finite.plane_pair
 
 + pxt.shared : fpl.joint 4 (fbi.map 1 fp.unit) (fbi.map 1 fp.unit)
   refine ⟨fp.unit 2,by decide,?_,?_⟩ <;> intro x <;>

@@ -1,0 +1,3 @@
+import modular.bounded_transition_series
+
+#axioms fher.transition_tight

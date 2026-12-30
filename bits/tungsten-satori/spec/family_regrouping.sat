@@ -1,0 +1,6 @@
+import modular.family_regrouping
+
+#axioms cfam_sum.bucket.active
+#axioms cfam_sum.bucket.slice
+#axioms cfam_sum.bucket.sum
+#axioms cfam_sum.bucket.total

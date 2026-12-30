@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The constant coefficient and the higher coefficients
+-- of (T P) at a point r.
+import modular.hasse_linear_factor
+
++ bz.nil (J : TaylorModule σ) (r : ℕ) (x : ℕ → σ) (i : ℕ) :
+    zx.series J r x i 0=J.zero
+  unfold zx.series;rw [nat_rec_zero]
+
++ bz.next (J : TaylorModule σ) (r : ℕ) (x : ℕ → σ) (i n : ℕ) :
+    zx.series J r x i (n+1)=J.add (zx.series J r x i n) (zx.term J r x i n)
+  unfold zx.series;rw [←succ_eq_add_one.nat n,nat_rec_succ]
+
++ bz.first (J : TaylorModule σ) (h : zx.module J) (r : ℕ) (x : ℕ → σ) (i : ℕ) :
+    zx.series J r x i (0+1)=x i
+  rw [bz.next,bz.nil,bz.start J h,h.1]
+
++ bz.initial (J : TaylorModule σ) (h : zx.module J) (r : ℕ) (x : ℕ → σ) (j : ℕ) :
+    zx.term J r (bz.raise J x) 0 (j+1)=J.coord r (zx.term J r x 0 j)
+  unfold zx.term;rw [zero_add.nat,zero_add.nat,bz.succ,choose_self,choose_self,zx.unit J h,zx.unit J h]
+  unfold zx.shift;rw [←succ_eq_add_one.nat j,nat_rec_succ]
+
++ bz.constant (J : TaylorModule σ) (h : zx.module J) (r : ℕ) (x : ℕ → σ) (n : ℕ) :
+    zx.series J r (bz.raise J x) 0 (n+1)=J.coord r (zx.series J r x 0 n)
+  induction n with n ih
+  · rw [bz.first J h,bz.nil,h.2.2.2.1]
+    rfl
+  rw [succ_eq_add_one.nat,bz.next _ _ _ _ (n+1),ih,bz.next J r x,bz.initial J h,h.2.2.2.2]
+
++ bz.higher (J : TaylorModule σ) (h : zx.module J) (r : ℕ) (x : ℕ → σ) (i n : ℕ) :
+    zx.series J r (bz.raise J x) (i+1) (n+1)=J.add (zx.series J r x i (n+1)) (J.coord r (zx.series J r x (i+1) n))
+  induction n with n ih
+  · rw [bz.first J h,bz.first J h,bz.nil,h.2.2.2.1,bz.succ,h.2.1,h.1]
+  rw [succ_eq_add_one.nat,bz.next J r (bz.raise J x) _ (n+1),ih,bz.cross J h]
+  rw [bz.next J r x i (n+1),bz.next J r x (i+1) n,h.2.2.2.2,bz.join J h]

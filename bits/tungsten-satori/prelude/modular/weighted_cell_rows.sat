@@ -1,0 +1,119 @@
+-- Keep the target index during source-cell unfolding, then sum each target row.
+import modular.free_orbit_majorant
+import modular.weighted_pair_period
+import modular.free_double_orbit
+
++ cfam_sum.product_rows (P : α → Prop) (R : β → Prop) (f : α × β → ℂ) (B : ℝ)
+    (abs : cfam_abs (fun v => P (fst v) ∧ R (snd v)) f B)
+    (s : α → ℂ) (row : ∀ a, P a → cfam_sum R (fun b => f (a,b)) (s a)) :
+    cfam_sum P s (cfam_sum.total (fun v => P (fst v) ∧ R (snd v)) f)
+  set Q := fun v => P (fst v) ∧ R (snd v) with hq
+  have into : ∀ v, Q v → P (fst v)
+    intro v hv;rw [hq] at hv;exact hv.1
+  have rows : ∀ a, P a → cfam_sum (fun v => Q v ∧ fst v=a) f (s a)
+    intro a ha
+    have mem : ∀ v, Q v ∧ fst v=a → R (snd v)
+      intro v hv;rw [hq] at hv;exact hv.1.2
+    have eta : ∀ v : α × β, (fst v,snd v)=v := by intro v;cases v with i j;rfl
+    have e : ∀ v, Q v ∧ fst v=a → (a,snd v)=v
+      intro v hv;rw [←hv.2,eta]
+    have inj : ∀ u v, Q u ∧ fst u=a → Q v ∧ fst v=a → snd u=snd v → u=v
+      intro u v hu hv eq;have t := e u hu;rw [eq,e v hv] at t;exact t.symm
+    have onto : ∀ b, R b → ∃ v, (Q v ∧ fst v=a) ∧ snd v=b
+      intro b hb;rw [hq];exact ⟨(a,b),⟨⟨ha,hb⟩,rfl⟩,rfl⟩
+    have z := cfam_sum.reindex (fun v => Q v ∧ fst v=a) R (fun v => snd v) mem inj onto (fun b => f (a,b)) (s a) (row a ha)
+    apply cfam_sum.congr _ _ _ _ _ (by intro v;trivial) _ z
+    intro v hv;rw [e v hv]
+  exact cfam_sum.fiber (fun v : α × β => fst v) Q P into f B abs s rows _ (cfam_abs.has_total Q f B abs)
+
++ amp.cell.rows (D P L : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv)
+    (sub : ∀ a, P a → D a) (stable : ∀ a b, P a → L b → P (mul a b))
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : (β → Prop) → β) (choose : ∀ S, (∃ z, S z) → S (pick S))
+    (t : β) (reg : ∀ a b, D a → D b → pull a t=pull b t → a=b)
+    (R : γ → Prop) (f : α × γ → ℂ) (B : ℝ) (abs : cfam_abs (fun v => P (fst v) ∧ R (snd v)) f B) :
+    cfam_sum.total (fun a => P a ∧ amp.cell L one pull pick (pull a t))
+      (fun a => cfam_sum.total (fun w => L (fst w) ∧ R (snd w)) (fun w => f (mul a (fst w),snd w)))=
+      cfam_sum.total (fun v => P (fst v) ∧ R (snd v)) f
+  set X := fun a => P a ∧ amp.cell L one pull pick (pull a t) with hx
+  set Y := fun w => L (fst w) ∧ R (snd w) with hy
+  set Q := fun v => P (fst v) ∧ R (snd v) with hq
+  have into : ∀ a b, X a → Y b → Q (mul a (fst b),snd b)
+    intro a b ha hb;rw [hx] at ha;rw [hy] at hb;rw [hq];exact ⟨stable _ _ ha.1 hb.1,hb.2⟩
+  have eta : ∀ v : α × γ, (fst v,snd v)=v := by intro v;cases v with i j;rfl
+  have inj : ∀ a b c d, X a → Y b → X c → Y d → (mul a (fst b),snd b)=(mul c (fst d),snd d) → a=c ∧ b=d
+    intro a b c d h k u v eq;rw [hx] at h u;rw [hy] at k v
+    have s : fst (mul a (fst b),snd b)=fst (mul c (fst d),snd d) := by rw [eq]
+    have r : snd (mul a (fst b),snd b)=snd (mul c (fst d),snd d) := by rw [eq]
+    have e : mul a (fst b)=mul c (fst d) := s
+    have p := amp.cell.unique_coset D L one mul inv g l pull act pick t a c (sub _ h.1) (sub _ u.1) h.2 u.2 _ _ k.1 v.1 e
+    rw [p] at e
+    have q := cspa.cancel_left D one mul inv g c _ _ (sub _ u.1) (l.le _ k.1) (l.le _ v.1) e
+    have z : snd b=snd d := r
+    have e0 : (fst b,snd b)=(fst d,snd d) := by rw [q,z]
+    rw [eta b,eta d] at e0;exact ⟨p,e0⟩
+  have onto : ∀ v, Q v → ∃ a b, X a ∧ Y b ∧ (mul a (fst b),snd b)=v
+    intro v h;rw [hq] at h
+    have dz := sub _ h.1
+    obtain ⟨a,ha,cell⟩ := amp.cell.pick_right D L one mul inv g l pull act pick choose t reg _ dz
+    have e : (mul (mul (fst v) a) (inv a),snd v)=v
+      rw [cspa.mul_inv_cancel_right D one mul inv g _ _ dz (l.le a ha),eta]
+    rw [hx,hy]
+    exact ⟨mul (fst v) a,(inv a,snd v),⟨stable _ _ h.1 ha,cell⟩,⟨l.inv_in a ha,h.2⟩,e⟩
+  exact cfam_sum.total.rows X (fun _ => Y) Q (fun a b => (mul a (fst b),snd b)) into inj onto f B abs
+
+-> amp.frame_row (pull : α → β → β) (p : α) (W Z : β → ℕ → ℂ) (w : β → ℂ) (x y : ℕ) (t : β) (v : α × α) : ℂ :=
+  amp.weighted_pair W Z w (fun u => pull (snd v) (pull p u)) x y (pull (fst v) t)
+
++ amp.weighted_sum.rows (D P L : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv)
+    (sub : ∀ a, P a → D a) (stable : ∀ a b, P a → L b → P (mul a b))
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : (β → Prop) → β) (choose : ∀ S, (∃ z, S z) → S (pick S))
+    (t : β) (reg : ∀ a b, D a → D b → pull a t=pull b t → a=b)
+    (R : α → Prop) (r : cspa.sub D R one mul inv)
+    (p : α) (dp : D p) (free : ∀ a b, L a → R b → mul a p=mul p b → a=one)
+    (W Z : β → ℕ → ℂ) (w : β → ℂ) (x y : ℕ)
+    (left : ∀ a, L a → ∀ u, W (pull a u) x=W u x)
+    (B : ℝ) (abs : cfam_abs (fun v => P (fst v) ∧ R (snd v)) (amp.frame_row pull p W Z w x y t) B) :
+    amp.period P pull (amp.cell L one pull pick)
+      (amp.weighted_sum (amp.term_orbit D L R mul p) pull W Z w x y) t=
+      cfam_sum.total (fun v => P (fst v) ∧ R (snd v)) (amp.frame_row pull p W Z w x y t)
+  rw [←amp.cell.rows D P L one mul inv g l sub stable pull act pick choose t reg R _ B abs]
+  unfold amp.period;apply cfam_sum.total.agree;intro a ha
+  unfold amp.weighted_sum
+  rw [amp.term_orbit.free_total D L R one mul inv g l r p dp free]
+  apply cfam_sum.total.agree;intro v hv
+  have e : fst (mul a (fst v),snd v)=mul a (fst v) := by rfl
+  have h : snd (mul a (fst v),snd v)=snd v := by rfl
+  have b := l.le _ hv.1;have c := r.le _ hv.2
+  unfold amp.frame_row amp.weighted_pair
+  rw [e,h,act _ _ (g.mul_in _ _ b dp) c,act _ _ b dp,act _ _ (sub _ ha.1) b,left _ hv.1]
+
++ amp.weighted_sum.unfold (D P L : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv)
+    (sub : ∀ a, P a → D a) (stable : ∀ a b, P a → L b → P (mul a b))
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : (β → Prop) → β) (choose : ∀ S, (∃ z, S z) → S (pick S))
+    (t : β) (reg : ∀ a b, D a → D b → pull a t=pull b t → a=b)
+    (R : α → Prop) (r : cspa.sub D R one mul inv)
+    (p : α) (dp : D p) (free : ∀ a b, L a → R b → mul a p=mul p b → a=one)
+    (W Z : β → ℕ → ℂ) (w Ω : β → ℂ) (x y : ℕ)
+    (left : ∀ a, L a → ∀ u, W (pull a u) x=W u x)
+    (right : ∀ b, R b → ∀ u, Z (pull b u) y=Z u y)
+    (sum : ∀ a, P a → cfam_sum R (fun b => w (pull b (pull p (pull a t)))) (Ω (pull p (pull a t))))
+    (B : ℝ) (abs : cfam_abs (fun v => P (fst v) ∧ R (snd v)) (amp.frame_row pull p W Z w x y t) B) :
+    cfam_sum P (fun a => amp.weighted_pair W Z Ω (pull p) x y (pull a t))
+      (amp.period P pull (amp.cell L one pull pick)
+        (amp.weighted_sum (amp.term_orbit D L R mul p) pull W Z w x y) t)
+  rw [amp.weighted_sum.rows D P L one mul inv g l sub stable pull act pick choose t reg R r p dp free W Z w x y left B abs]
+  apply cfam_sum.product_rows P R (amp.frame_row pull p W Z w x y t) B abs
+  intro a ha
+  have s := cfam_sum.const_mul _ _ _ (complex.mul (W (pull a t) x) (complex.conj (Z (pull p (pull a t)) y))) (sum a ha)
+  unfold amp.frame_row amp.weighted_pair
+  apply cfam_sum.congr _ _ _ _ _ (by intro b;trivial) _ s
+  intro b hb
+  have e : fst (a,b)=a := by rfl
+  have h : snd (a,b)=b := by rfl
+  rw [e,h,right b hb]

@@ -1,5 +1,5 @@
-import dyadic_wire_decomposition
-import dyadic_wire_limit
+import dyadic.wire_decomposition
+import dyadic.wire_limit
 import interval_ties
 
 -- 4q² ≤ q⁴ + 4 with an interior tie at sqrt 2. The square

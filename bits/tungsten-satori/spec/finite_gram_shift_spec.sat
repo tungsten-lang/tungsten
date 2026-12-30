@@ -1,4 +1,4 @@
-import finite_gram_shift
+import finite.gram_shift
 
 + rqt.shift_ok : fsq.faithful 2 (fqr.shift 2 fp.unit)
   exact ftr.faithful 2 _ (by decide)

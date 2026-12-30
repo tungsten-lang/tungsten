@@ -1,0 +1,58 @@
+-- Only the first b rows affect the argument of the Hua kernel.
+-- Their operation on the dual columns is read on the frame.
+import modular.hua_translated_dual
+import modular.hua_normalized_offset
+import modular.transport_weighted_dual
+
+-> hua.head_step (n b p : ℕ) (H A X : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<b, ∀ j<n, A i j=complex.sub (cmat.id i j) (cmat.mul p X (fun r => H (b+r)) i j)
+
++ hua.head_step.evaluate (n b p : ℕ) (room : b≤n) (H A X : ℕ → ℕ → ℂ)
+    (step : hua.head_step n b p H A X)
+    (E T : ℕ → ℕ → ℂ) (i j : ℕ) (hi : i<b)
+    (read : ∀ r<p, cmat.mul n H E (b+r) j=cmat.adj T r j) :
+    cmat.mul n A E i j=complex.sub (E i j) (cmat.mul p X (cmat.adj T) i j)
+  have h : cmat.mul n A E i j=cmat.mul n (cuwa.msub cmat.id (cmat.mul p X (fun r => H (b+r)))) E i j
+    apply cmat.mul_congr_left; intro r hr; exact step i hi r hr
+  rw [h,cuwa.mul_sub_l,cmat.mul_id_left n E i j (by omega),cmat.mul_rect_assoc]
+  have eq : cmat.mul p X (cmat.mul n (fun r => H (b+r)) E) i j=cmat.mul p X (cmat.adj T) i j
+    apply cmat.mul_congr_right; intro r hr; exact read r hr
+  rw [eq]
+
++ hua.comparison.read (n b k d : ℕ) (room : b+k<n) (le : d≤k+1)
+    (H Y Z T : ℕ → ℕ → ℂ) (R w : ℕ → ℝ) (herm : cmat.is_hermitian n H)
+    (y : cmat.det n Y≠complex.zero) (u : cmat.is_unitary n H Y)
+    (v : 0<cuwa.frame_volume n b k R Y) (reg : cmat.det d Z≠complex.zero) :
+    let S := cuwa.leading_normalizer d T Z in
+    let D := cuwa.frame_functionals k d S Z (cuwa.frame_map n b k R Y) in
+    let E := cmat.mul n Y (cuwa.weighted_dual w (cmat.mul n D Y)) in
+    cuwa.dual_equations n d w H (cmat.mul n D Y) →
+    ∀ r<d, ∀ j<d, cmat.mul n H E (b+r) j=cmat.adj T r j
+  intro eq r hr j hj
+  have h := cuwa.dual_equations.forms n d w H _ herm eq
+  have dual := cuwa.frame_dual_columns.transport n d H Y (cuwa.frame_functionals k d (cuwa.leading_normalizer d T Z) Z (cuwa.frame_map n b k R Y)) _ u y h
+  have id := cuwa.frame_map.identity n b k R Y v
+  rw [cuwa.frame_dual_columns.metric n d H _ _ herm dual (b+r) j (by omega) hj]
+  rw [cuwa.frame_functionals.read b k d _ _ _ id r j (by omega),hua.normalizer.adjoint d T Z reg r hr j]
+
++ hua.comparison.motion (n b k : ℕ) (room : b+k<n) (R : ℕ → ℝ)
+    (Y Z A : ℕ → ℕ → ℂ) (y : cmat.det n Y≠complex.zero) (z : cmat.det n Z≠complex.zero)
+    (v : 0<cuwa.frame_volume n b k R Y) (reg : cmat.det n A≠complex.zero) (fix : cuwa.fixes_frame n b k A)
+    (act : cmat.eq_on n Z (cmat.mul n A Y))
+    (p d : ℕ) (pd : p≤d) (le : d≤k+1)
+    (H X W T B : ℕ → ℕ → ℂ) (w : ℕ → ℝ) (herm : cmat.is_hermitian n H)
+    (u : cmat.is_unitary n H Y) (nz : cmat.det d W≠complex.zero)
+    (step : hua.head_step n b p H A X) :
+    let S := cuwa.leading_normalizer d T W in
+    let D := fun V => cuwa.frame_functionals k d S W (cuwa.frame_map n b k R V) in
+    let E := fun V => cmat.mul n V (cuwa.weighted_dual w (cmat.mul n (D V) V)) in
+    cuwa.dual_equations n d w H (cmat.mul n (D Y) Y) →
+    ∀ i<b, ∀ j<d, cuwa.msub B (E Z) i j=hua.action p (cuwa.msub B (E Y)) X T i j
+  intro eq i hi j hj
+  have read := hua.comparison.read n b k d room le H Y W T R w herm y u v nz eq
+  have trans := hua.comparison.translate n b k room R Y Z A y z v reg fix act d (cuwa.leading_normalizer d T W) W w i j (by omega)
+  have atj : ∀ r<p, cmat.mul n H (cmat.mul n Y (cuwa.weighted_dual w (cmat.mul n
+      (cuwa.frame_functionals k d (cuwa.leading_normalizer d T W) W (cuwa.frame_map n b k R Y)) Y))) (b+r) j=cmat.adj T r j
+    intro r hr; exact read r (by omega) j hj
+  have h := hua.head_step.evaluate n b p (by omega) H A X step _ T i j hi atj
+  unfold hua.action cuwa.msub; rw [trans,h]; ring

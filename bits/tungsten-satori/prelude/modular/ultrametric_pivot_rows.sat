@@ -1,0 +1,54 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A matrix whose rows become integral after adding a multiple of a
+-- specified pivot row pays only for that one row in the determinant.
+import algebra.smith_hecke
+
++ cmat.pivot.clear (v : ℂ → ℝ) (n r : ℕ) (hr : r<n) (A : ℕ → ℕ → ℂ)
+    (clear : ∀ i<n, i≠r → ∃ c : ℂ, ∀ j<n, v (complex.add (A i j) (complex.mul c (A r j)))≤1) :
+    ∀ k : ℕ, k≤n → ∃ B : ℕ → ℕ → ℂ, cmat.det n B=cmat.det n A ∧
+      (∀ i, i=r ∨ k≤i → ∀ j, B i j=A i j) ∧ (∀ i<k, i≠r → ∀ j<n, v (B i j)≤1)
+  intro k;induction k with h m ih h
+  · refine ⟨A,rfl,?_,?_⟩
+    · intro i _ j;rfl
+    intro i hi;omega
+  rw [succ_eq_add_one.nat] at h ⊢
+  obtain ⟨B,d,s,t⟩ := ih (by omega)
+  by_cases a : m=r
+  · refine ⟨B,d,?_,?_⟩
+    · intro i u j;exact s i (by omega) j
+    intro i hi ne;exact t i (by omega) ne
+  obtain ⟨c,hc⟩ := clear m (by omega) a
+  refine ⟨set_row B m (fun j => complex.add (B m j) (complex.mul c (B r j))),?_,?_,?_⟩
+  · rw [cmat.det_add_row_mul n B m r (by omega) hr a c,d]
+  · intro i u j;rw [set_row.ne _ _ _ _ _ (by omega)];exact s i (by omega) j
+  intro i hi ne j hj;by_cases eq : i=m
+  · rw [eq,set_row.eq,s m (by omega),s r (by omega)];exact hc j hj
+  rw [set_row.ne _ _ _ _ _ eq];exact t i (by omega) ne j hj
+
++ cmat.pivot.bound (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (n r : ℕ) (hr : r<n)
+    (A : ℕ → ℕ → ℂ) (z : ℂ) (pos : 0<v z) (row : ∀ j<n, v (A r j)≤v z)
+    (clear : ∀ i<n, i≠r → ∃ c : ℂ, ∀ j<n, v (complex.add (A i j) (complex.mul c (A r j)))≤1) :
+    v (cmat.det n A)≤v z
+  obtain ⟨B,d,s,t⟩ := cmat.pivot.clear v n r hr A clear n (by omega)
+  have nz : z≠complex.zero := by intro e;rw [e,hv.1.1] at pos;linarith
+  have pair : v z*v (complex.inv z)=1 := by rw [←hv.1.2.2.2,complex.mul_inv_cancel z nz,hv.1.2.1]
+  have b := is_ultrametric_norm.det_le v hv n (set_row B r (fun j => complex.mul (complex.inv z) (B r j))) 1 (by linarith)
+  have all : ∀ i<n, ∀ j<n, v (set_row B r (fun j => complex.mul (complex.inv z) (B r j)) i j)≤1
+    intro i hi j hj;by_cases eq : i=r
+    · rw [eq,set_row.eq,s r (by omega),hv.1.2.2.2]
+      linarith [mul_le_mul_of_nonneg_left.real _ _ _ (row j hj) (hv.1.2.2.1 (complex.inv z))]
+    rw [set_row.ne _ _ _ _ _ eq];exact t i hi eq j hj
+  have e : set_row B r (B r)=B
+    funext i;funext j;by_cases eq : i=r
+    · rw [eq,set_row.eq]
+    rw [set_row.ne _ _ _ _ _ eq]
+  have det := cmat.det_row_linear n B r (complex.inv z) complex.zero (B r) (B r) hr
+  simp only [complex.zero_mul,complex.add_zero,e,d] at det
+  have y := b all
+  have one : ∀ m : ℕ, (1:ℝ)^m=1
+    intro m;induction m with k ih
+    · rw [pow_zero.real]
+    rw [succ_eq_add_one.nat,pow_succ.real,ih,mul_one.real]
+  rw [det,hv.1.2.2.2,one] at y
+  have g := mul_le_mul_of_nonneg_left.real _ _ _ y (le_of_lt.real _ _ pos)
+  rw [←mul_assoc.real,pair] at g;linarith

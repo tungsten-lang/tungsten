@@ -1,0 +1,6 @@
+import modular.open_cell_frame_weight
+
+#axioms bframe.frame_weight.column
+#axioms bframe.frame_weight.upper
+#axioms bframe.frame_weight.reciprocal
+#axioms bframe.frame_weight.room

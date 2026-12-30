@@ -1,4 +1,4 @@
-import dyadic_cut_reweighting
+import dyadic.cut_reweighting
 
 -- The middle singleton breaks one of the two antipodal pairs.
 -- Concentration and reweighting still detect the obstruction.

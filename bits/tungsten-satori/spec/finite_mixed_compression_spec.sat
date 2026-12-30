@@ -1,4 +1,4 @@
-import finite_mixed_compression
+import finite.mixed_compression
 
 + cmt.no_outputs (d : ℕ) (F : α → ℕ → ℝ) (E : α → Prop) (H : α → β → ℕ → ℝ) (R : β → Prop) (a : fcm.mixed d F E H R) (t : β) (r : R t)
     (b : ∀ x, E x → ∀ u, R u → fcm.support d 0 fp.unit (H x u)) :

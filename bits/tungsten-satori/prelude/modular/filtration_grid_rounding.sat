@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Signed truncation at a common denominator. Both signs
+-- are needed since a flag may have negative jumps.
+import analysis.classical_landau_osc
+
+-> zx.round (z : ℝ) : ℝ :=
+  if 0≤z then (nat_floor z:ℝ) else -(nat_floor (-z):ℝ)
+
+-> zx.integer (z : ℝ) : Prop := ∃ m : ℕ, z=(m:ℝ) ∨ z= -(m:ℝ)
+
++ zx.truncate (z : ℝ) :
+    zx.integer (zx.round z) ∧ -1≤z-zx.round z ∧ z-zx.round z≤1
+  unfold zx.round
+  by_cases l : 0≤z
+  · rw [if_pos l]
+    obtain ⟨p,q⟩ := nat_floor.spec z l
+    rw [cast_add.real,cast_one.real] at q
+    refine ⟨⟨nat_floor z,?_⟩,?_,?_⟩
+    · left;rfl
+    · linarith
+    linarith
+  rw [if_neg l]
+  obtain ⟨p,q⟩ := nat_floor.spec (-z) (by linarith)
+  rw [cast_add.real,cast_one.real] at q
+  refine ⟨⟨nat_floor (-z),?_⟩,?_,?_⟩
+  · right;rfl
+  · linarith
+  linarith
+
++ zx.precision (z t e : ℝ) (p : 0<t) (h : 1≤t*e) :
+    zx.integer (t*(zx.round (t*z)/t)) ∧ (z-zx.round (t*z)/t)^2≤e^2
+  obtain ⟨b,l,u⟩ := zx.truncate (t*z)
+  have eq : t*(zx.round (t*z)/t)=zx.round (t*z) := by field_simp <;> linarith
+  rw [eq]
+  have a : -e≤z-zx.round (t*z)/t := by nlinarith
+  have d : z-zx.round (t*z)/t≤e := by nlinarith
+  exact ⟨b,by nlinarith⟩

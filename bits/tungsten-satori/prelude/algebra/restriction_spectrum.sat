@@ -1,0 +1,268 @@
+import algebra.quotient_dimension
+
+-- An eigenbasis of the quotient by U, with the stronger eigenvalue
+-- equations modulo P. Enlarging U can remove lines but never changes
+-- the weight assigned to a representative of a remaining line.
+-> branch.value (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ)
+    (P : (ℕ → ℂ) → Prop) (H : ℕ → ℂ) (U : (ℕ → ℂ) → Prop) (g : ℝ → ℝ) (z : ℝ) : Prop :=
+  ∃ m e p a, cx.Frame n U m e p ∧ (∀ i < m, roots.eigen B P H (e i) (a i)) ∧
+    (∑ i < m, g (complex.re (a i))) = z
+
+-- Interpolate on a finite eigenbasis and one extra eigenline. At
+-- each step remove one value a by taking a divided difference. This
+-- works for repeated eigenvalues, with no order on the complex field.
++ branch.interpolate (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop)
+    (S : cx.Simple n B P) (H : ℕ → ℂ) (h : cx.block n H) (f : (ℕ → ℂ) → ℂ) (F : cx.Dual P f)
+    (m : ℕ) (a : ℕ → ℂ) (b : ℂ) :
+    ∀ g : ℂ → ℂ, ∃ q, cx.Dual P q ∧ ∀ z t, roots.eigen B P H z t →
+      (t = b ∨ ∃ i < m, t = a i) → q z = complex.mul (g t) (f z)
+  induction m with g m ih g
+  · refine ⟨(fun z => complex.mul (g b) (f z)),⟨⟨?_,?_⟩,?_⟩,?_⟩
+    · intro x y; rw [F.lin.plus]; ring
+    · intro r x; rw [F.lin.times]; ring
+    · intro x X; rw [F.kill x X,complex.mul_zero]
+    intro z t w mem
+    obtain eq | ⟨i,hi,eq⟩ := mem
+    · rw [eq]
+    omega
+  rw [succ_eq_add_one.nat]
+  set r := a m with dr
+  set d := (fun t => complex.mul (complex.sub (g t) (g r)) (complex.inv (complex.sub t r))) with dd
+  obtain ⟨q,Q,prev⟩ := ih d
+  have L := kill.ad n B P S H h q Q
+  refine ⟨(fun z => complex.add (complex.mul (g r) (f z)) (complex.sub (q (B H z)) (complex.mul r (q z)))),⟨⟨?_,?_⟩,?_⟩,?_⟩
+  · intro x y; rw [S.lie.plusR,F.lin.plus,Q.lin.plus,Q.lin.plus]; ring
+  · intro c x; rw [S.lie.timesR,F.lin.times,Q.lin.times,Q.lin.times]; ring
+  · intro x X; rw [F.kill x X,Q.kill x X,L.kill x X]; ring
+  intro z t w mem
+  rw [w q Q]
+  by_cases same : t = r
+  · rw [same]; ring
+  have old : t = b ∨ ∃ i < m, t = a i := by
+    obtain eq | ⟨i,hi,eq⟩ := mem
+    · left; exact eq
+    have ne : i ≠ m := by intro id; rw [id] at eq; apply same; rw [dr]; exact eq
+    right; exact ⟨i,by omega,eq⟩
+  have nz : complex.sub t r ≠ complex.zero := by
+    intro eq; apply same; apply complex.ext
+    · have re := congrArg complex.re eq; simp at re; linarith
+    have im := congrArg complex.im eq; simp at im; linarith
+  have law : complex.mul (d t) (complex.sub t r) = complex.sub (g t) (g r) := by
+    rw [dd,complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.mul_one]
+  rw [prev z t w old]
+  have eq : complex.add (complex.mul (g r) (f z))
+      (complex.sub (complex.mul t (complex.mul (d t) (f z))) (complex.mul r (complex.mul (d t) (f z)))) =
+      complex.mul (complex.add (g r) (complex.mul (d t) (complex.sub t r))) (f z) := by ring
+  rw [eq,law]; ring
+
++ branch.row (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop)
+    (S : cx.Simple n B P) (H : ℕ → ℂ) (h : cx.block n H)
+    (m : ℕ) (e : ℕ → ℕ → ℂ) (p : ℕ → (ℕ → ℂ) → ℂ) (A : cx.Frame n P m e p)
+    (f : (ℕ → ℂ) → ℂ) (F : cx.Dual P f) (x : ℕ → ℂ) (X : cx.block n x)
+    (diag : f x = complex.one) (g : ℝ → ℝ) (a : ℕ → ℂ) (b : ℂ)
+    (rows : ∀ i < m, roots.eigen B P H (e i) (a i)) (wt : roots.eigen B P H x b) :
+    (∑ i < m, g (complex.re (a i)) * complex.re (complex.mul (f (e i)) (p i x))) = g (complex.re b)
+  obtain ⟨q,Q,eval⟩ := branch.interpolate n B P S H h f F m a b (fun z => complex.of_real (g (complex.re z)))
+  have eq := congrArg complex.re (A.expand q Q x X)
+  rw [csum.re,eval x b wt (by left; rfl),diag,complex.mul_one,complex.of_real_re] at eq
+  rw [← eq]
+  apply sum_below.congr; intro i hi
+  rw [eval _ _ (rows i hi) (by right; exact ⟨i,hi,rfl⟩),complex.mul_assoc]
+  simp only [complex.mul_re,complex.of_real_re,complex.of_real_im]; ring
+
++ branch.unique (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop)
+    (S : cx.Simple n B P) (H : ℕ → ℂ) (h : cx.block n H)
+    (g : ℝ → ℝ) (r s : ℝ) (left : branch.value n B P H P g r) (right : branch.value n B P H P g s) : r = s
+  obtain ⟨m,e,p,a,A,rows,eq⟩ := left
+  obtain ⟨k,x,q,b,D,cols,same⟩ := right
+  rw [← eq,← same]
+  have change : ∀ j < k, (∑ i < m, g (complex.re (a i)) * complex.re (complex.mul (q j (e i)) (p i (x j)))) = g (complex.re (b j)) := by
+    intro j hj
+    exact branch.row n B P S H h m e p A (q j) (D.dual j hj) (x j) (D.inside j hj) (D.diag j hj) g a (b j) rows (cols j hj)
+  rw [← sum_below.congr _ _ k change,sum_below.swap.real]
+  apply sum_below.congr; intro i hi
+  have t := congrArg complex.re (D.expand (p i) (A.dual i hi) (e i) (A.inside i hi))
+  rw [csum.re,A.diag i hi,complex.one_re] at t
+  rw [sum_const_mul.real]
+  have comm : ∀ j < k, complex.re (complex.mul (q j (e i)) (p i (x j))) = complex.re (complex.mul (p i (x j)) (q j (e i))) := by
+    intro j hj; rw [complex.mul_comm]
+  rw [sum_below.congr _ _ k comm,t]; ring
+
+prop_structure branch.Space (n : ℕ) (U : (ℕ → ℂ) → Prop) :=
+  sub : cx.Subspace U
+  inside : ∀ x, U x → cx.block n x
+
+-- A prefix is described by its annihilator. The next independent
+-- column consumes exactly one dimension and adds one evaluation.
+-> branch.span (n : ℕ) (U : (ℕ → ℂ) → Prop) (v : ℕ → ℕ → ℂ) (j : ℕ) (x : ℕ → ℂ) : Prop :=
+  cx.block n x ∧ ∀ f, cx.Dual U f → (∀ i < j, f (v i) = complex.zero) → f x = complex.zero
+
++ branch.sub (n : ℕ) (U : (ℕ → ℂ) → Prop) (A : branch.Space n U) (v : ℕ → ℕ → ℂ) (j : ℕ) :
+    branch.Space n (branch.span n U v j)
+  refine ⟨⟨?_,?_,?_⟩,by intro x X; exact X.1⟩
+  · exact ⟨A.inside _ A.sub.zero,by intro f F old; exact F.kill _ A.sub.zero⟩
+  · intro x y X Y
+    refine ⟨cx.plus n x y X.1 Y.1,?_⟩
+    intro f F old; rw [F.lin.plus,X.2 f F old,Y.2 f F old,complex.add_zero]
+  intro a x X
+  refine ⟨cx.scale n a x X.1,?_⟩
+  intro f F old; rw [F.lin.times,X.2 f F old,complex.mul_zero]
+
++ branch.start (n : ℕ) (U : (ℕ → ℂ) → Prop) (A : branch.Space n U) (v : ℕ → ℕ → ℂ) :
+    branch.span n U v 0 = U
+  funext x
+  constructor
+  · intro X
+    apply roots.vanish U A.sub n A.inside x
+    intro f F; exact X.2 f F (by intro i hi; omega)
+  intro X; exact ⟨A.inside x X,by intro f F old; exact F.kill x X⟩
+
++ branch.join (n : ℕ) (U : (ℕ → ℂ) → Prop) (A : branch.Space n U) (v : ℕ → ℕ → ℂ)
+    (j : ℕ) (inside : ∀ i < j, cx.block n (v i)) :
+    branch.span n U v (j+1) = (fun x => cx.block n x ∧ cx.hull (branch.span n U v j) (v j) x)
+  funext x; constructor
+  · intro X
+    refine ⟨X.1,?_⟩
+    intro f F last
+    apply X.2 f ⟨F.lin,by intro y Y; exact F.kill y ⟨A.inside _ Y,by intro g G old; exact G.kill y Y⟩⟩
+    intro i hi
+    by_cases eq : i = j
+    · rw [eq]; exact last
+    apply F.kill (v i); refine ⟨inside i (by omega),?_⟩
+    intro g G old; exact old i (by omega)
+  intro X; refine ⟨X.1,?_⟩
+  intro f F old
+  exact X.2 f ⟨F.lin,by intro y Y; exact Y.2 f F (by intro i hi; exact old i (by omega))⟩ (old j (by omega))
+
++ branch.split (n : ℕ) (U : (ℕ → ℂ) → Prop) (A : branch.Space n U)
+    (v : ℕ → ℂ) (live : ¬ U v) (x : ℕ → ℂ) (X : cx.hull U v x) :
+    ∃ y a, U y ∧ x = cx.add y (cx.mul a v)
+  obtain ⟨f,F,one⟩ := cx.pick U A.sub n A.inside v live
+  refine ⟨cx.diff x (cx.mul (f x) v),f x,?_,?_⟩
+  · apply roots.vanish U A.sub n A.inside
+    intro g G
+    have L : cx.Dual U (fun z => complex.sub (g z) (complex.mul (f z) (g v))) := by
+      refine ⟨⟨?_,?_⟩,?_⟩
+      · intro a b; rw [G.lin.plus,F.lin.plus]; ring
+      · intro a b; rw [G.lin.times,F.lin.times]; ring
+      intro z Z; rw [G.kill z Z,F.kill z Z]; ring
+    have eq := X _ L (by rw [one]; ring)
+    rw [cx.diff,G.lin.plus,G.lin.times,G.lin.times]
+    have law : ∀ a b, complex.add a (complex.mul (complex.neg complex.one) b) = complex.sub a b := by intro a b; ring
+    rw [law]; exact eq
+  funext i; simp only [cx.diff,cx.add,cx.mul]; ring
+
++ branch.cost (n : ℕ) (U : (ℕ → ℂ) → Prop) (A : branch.Space n U)
+    (v : ℕ → ℂ) (V : cx.block n v) (live : ¬ U v) :
+    cx.codim U n = cx.codim (fun x => cx.block n x ∧ cx.hull U v x) n + 1
+  obtain ⟨f,F,one⟩ := cx.pick U A.sub n A.inside v live
+  set W := (fun x => cx.block n x ∧ cx.hull U v x) with dw
+  have C := cx.hull_sub U A.sub v
+  have sub : cx.Subspace W := by
+    rw [dw]
+    refine ⟨⟨A.inside _ A.sub.zero,C.zero⟩,?_,?_⟩
+    · intro x y X Y; exact ⟨cx.plus n _ _ X.1 Y.1,C.plus _ _ X.2 Y.2⟩
+    intro a x X; exact ⟨cx.scale n _ _ X.1,C.times _ _ X.2⟩
+  have into : ∀ x, U x → W x := by
+    rw [dw]; intro x X; exact ⟨A.inside x X,by intro g G old; exact G.kill x X⟩
+  have mem : W v := by rw [dw]; exact ⟨V,by intro g G old; exact old⟩
+  have lo := cx.step n U W A.sub sub into v V live mem
+  have ker : ∀ x, W x → f x = complex.zero → U x := by
+    rw [dw]; intro x X dead
+    obtain ⟨y,a,Y,eq⟩ := branch.split n U A v live x X.2
+    rw [eq,F.lin.plus,F.kill _ Y,F.lin.times,one,complex.mul_one,complex.zero_add] at dead
+    have id : x = y := by rw [eq,dead]; funext i; simp only [cx.add,cx.mul]; ring
+    rw [id]; exact Y
+  have hi := size.hyper U W sub f (by intro x y X Y a; rw [F.lin.plus,F.lin.times]) ker n
+  omega
+
++ branch.pack (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (H : ℕ → ℂ)
+    (U : (ℕ → ℂ) → Prop) (A : branch.Space n U) (v : ℕ → ℕ → ℂ) (a : ℕ → ℂ) (m : ℕ) :
+    (∀ i < m, cx.block n (v i) ∧ roots.eigen B P H (v i) (a i) ∧ ¬ branch.span n U v i (v i)) →
+    cx.codim U n = cx.codim (branch.span n U v m) n + m ∧
+    ∀ g z, branch.value n B P H (branch.span n U v m) g z →
+      branch.value n B P H U g (z + (∑ i < m, g (complex.re (a i))))
+  induction m with all m ih all
+  · rw [branch.start n U A v]
+    refine ⟨by omega,?_⟩
+    intro g z rest; rw [sum_below_zero,add_zero.real]; exact rest
+  rw [succ_eq_add_one.nat] at all ⊢
+  obtain ⟨V,weight,live⟩ := all m (by omega)
+  have C := branch.sub n U A v m
+  obtain ⟨cost,prev⟩ := ih (by intro i hi; exact all i (by omega))
+  have step := branch.cost n _ C _ V live
+  rw [← branch.join n U A v m (by intro i hi; exact (all i (by omega)).1)] at step
+  refine ⟨by omega,?_⟩
+  intro g z rest
+  rw [branch.join n U A v m (by intro i hi; exact (all i (by omega)).1)] at rest
+  obtain ⟨k,e,p,b,D,rows,eq⟩ := rest
+  obtain ⟨f,F,one⟩ := cx.pick _ C.sub n C.inside _ live
+  obtain ⟨x,q,R,last,before⟩ := cx.adjoin n _ _ V f F one k e p D C.inside
+  have add : branch.value n B P H (branch.span n U v m) g (z+g (complex.re (a m))) := by
+    refine ⟨k+1,x,q,(fun i => if i < k then b i else a m),R,?_,?_⟩
+    · intro i hi
+      by_cases lt : i < k
+      · rw [if_pos lt,(before i lt).1]; exact rows i lt
+      have id : i = k := by omega
+      rw [if_neg lt,id,last]; exact weight
+    rw [sum_below_succ,if_neg (by omega)]
+    have same : ∀ i < k, g (complex.re (if i < k then b i else a m)) = g (complex.re (b i)) := by
+      intro i hi; rw [if_pos hi]
+    rw [sum_below.congr _ _ k same,eq]
+  have law : z + (∑ i < m+1, g (complex.re (a i))) =
+      z + g (complex.re (a m)) + (∑ i < m, g (complex.re (a i))) := by rw [sum_below_succ]; ring
+  rw [law]; exact prev g _ add
+
+-- Separate the nonzero root lines first. Their complement is
+-- generated by weight zero, even for a singular choice of H.
++ branch.roots (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P)
+    (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T)
+    (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t)
+    (m : ℕ) (w : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (rs.root n B P T) m w)
+    (H : ℕ → ℂ) (mem : T H) (g : ℝ → ℝ) (gz : g 0 = 0) :
+    branch.value n B P H P g (∑ i < m, g (complex.re (w i H)))
+  obtain ⟨e,f,law⟩ := size.separate n B P S K T R sys zero m w L
+  have A : branch.Space n P := ⟨S.ideal.sub,S.ideal.inside⟩
+  have all : ∀ i < m, cx.block n (e i) ∧ roots.eigen B P H (e i) (w i H) ∧ ¬ branch.span n P e i (e i) := by
+    intro i hi
+    obtain ⟨X,line,F,nz,off⟩ := law i hi
+    refine ⟨X.1,X.2 H mem,?_⟩
+    intro prev
+    apply nz
+    apply prev.2 (f i) ⟨F.lin,by intro x X; exact F.kill x (size.inside n B P S K T R zero x X)⟩
+    intro j hj
+    exact off _ _ (law j (by omega)).1 (L.diff i hi j hj)
+  have pack := branch.pack n B P H P A e (fun i => w i H) m all
+  have C := branch.sub n P A e m
+  have gen : cx.generates n (branch.span n P e m) (roots.null n B P T) := by
+    intro U W inc nil
+    have sub : ∀ x, P x → U x := by
+      intro x X; apply inc; exact ⟨A.inside _ X,by intro q Q old; exact Q.kill _ X⟩
+    apply R.maximal.split.span U W sub
+    intro x X joint
+    obtain ⟨v,V⟩ := joint
+    by_cases dead : P x
+    · exact sub _ dead
+    by_cases hit : ∃ t, T t ∧ v t ≠ complex.zero
+    · obtain ⟨i,hi,same⟩ := L.all v ⟨⟨x,V,dead⟩,hit⟩
+      have X0 : roots.space n B P T (w i) x := by
+        refine ⟨X,?_⟩; intro t ht; rw [← same t ht]; exact V.2 t ht
+      obtain ⟨a,h⟩ := (law i hi).2.1 x X0
+      apply inc; refine ⟨X,?_⟩
+      intro q Q old
+      have out := Q.kill _ h
+      rw [cx.diff,Q.lin.plus,Q.lin.times,Q.lin.times,old i hi,complex.mul_zero,complex.mul_zero,complex.add_zero] at out
+      exact out
+    apply nil _ X
+    apply (roots.zero n B P S T x).mpr
+    refine ⟨X,?_⟩
+    intro t ht
+    have z : v t = complex.zero := by by_contra bad; exact hit ⟨t,ht,bad⟩
+    rw [← z]; exact V.2 t ht
+  obtain ⟨k,x,p,D,cols,le⟩ := cx.select n _ (cx.codim (branch.span n P e m) n) _ C.sub C.inside gen (by omega)
+  have tail : branch.value n B P H (branch.span n P e m) g 0 := by
+    refine ⟨k,x,p,(fun i => complex.zero),D,?_,?_⟩
+    · intro i hi; exact ((roots.zero n B P S T _).mp (cols i hi)).2 H mem
+    rw [complex.zero_re,gz,sum_below.zero.real]
+  have result := pack.2 g 0 tail
+  rw [zero_add.real] at result; exact result

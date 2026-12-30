@@ -1,0 +1,4 @@
+import modular.graded_head_congruence
+
+#axioms cuwa.head_reading.adjoint
+#axioms cuwa.head_expansion.of_congruence

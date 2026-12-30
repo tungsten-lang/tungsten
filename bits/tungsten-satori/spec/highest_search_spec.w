@@ -59,6 +59,9 @@ small.weyl(lines)
 if !lines.join("\n").include?("weyl.sample 6 36") || !HighestGap.new(e6,2,26).emit().include?("weyl.dimension 6 36")
   raise "missing principal character proof"
 
+if !lines.join("\n").include?("weyl.squareDimensions 6 36") || lines.join("\n").split("-- square dimension ").size != 4
+  raise "missing E6 tensor-square dimensions"
+
 # Dominant regular endpoints need a true cancellation, while an orbit
 # lying on a shifted wall pairs with itself. A2 needs both mechanisms.
 cartan = highest_cartan("A2",2)
@@ -89,8 +92,12 @@ if symplectic.model.weights[0] != [0,0,0,0,0,1,0] || symplectic.form_sign() != 2
   raise "lost the E7 minuscule representation or alternating form"
 lines = []
 symplectic.emit(lines,"fund",true)
-WeylCharacter.new(matrix,symplectic.model.weights).emit(lines,"fund")
+WeylCharacter.new(matrix,symplectic.model.weights).emit(lines,"fund",symplectic.model.minuscule)
 src = lines.join("\n")
-if !src.include?("hw.pairDense 7 56 2") || !src.include?("wc.paths 7 56 0") || !src.include?("hw.expand 7 56")
+if !src.include?("hw.pairDense 7 56 2") || src.include?("wc.paths") || !src.include?("hw.expand 7 56")
   raise "did not reduce the sparse E7 checks"
-<< "Highest-weight synthesis, E7 pairing, Weyl cancellations and dimension cutoffs passed"
+if !src.include?("wc.Pieri 7 56") || !src.include?("wc.Square 7 56") || src.split("-- square row ").size != 5
+  raise "wrong E7 tensor-square support"
+if !proof.join("\n").include?("wc.Tensor 2 15") || proof.join("\n").include?("wc.Pieri")
+  raise "applied the minuscule rule to repeated weights"
+<< "Highest-weight synthesis, E7 tensor square, Weyl cancellations and dimension cutoffs passed"

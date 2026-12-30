@@ -1,0 +1,41 @@
+-- A map preserving a sufficiently rich family of alternating forms
+-- preserves orthogonality to every fixed vector.
+import finite.alternating_extension
+
+-> fal.rich (k : ℕ) (P : (ℕ → ℝ) → ℕ → ℝ) : Prop :=
+  ∀ u a, ∃ v, finite_l2.dot k u v = 0 ∧ finite_l2.dot k a v = 0 ∧
+    (∃ i < k, v i ≠ 0) ∧
+    ∀ x y, fal.wedge k u v (P x) (P y) = fal.wedge k u v x y
+
++ fal.cancel (a b x y s t c : ℝ) (p : a*y-x*b = 0) (q : a*t-s*b = 0)
+    (r : x*t-s*y = c) (f : c ≠ 0) : a = 0
+  have e : a*c = 0 := by linear_combination x*q-s*p-a*r
+  obtain d | d := (mul_eq_zero.real _ _).mp e
+  · exact d
+  · exfalso; exact f d
+
++ fal.orth (k : ℕ) (P : (ℕ → ℝ) → ℕ → ℝ) (r : fal.rich k P)
+    (u x : ℕ → ℝ) (p : finite_l2.dot k u x = 0) : finite_l2.dot k u (P x) = 0
+  by_contra bad
+  obtain ⟨v,a,b,⟨i,hi,nz⟩,h⟩ := r u x
+  have f : finite_l2.dot k v v ≠ 0 := by intro t; exact nz (fsq.norm_zero k v t i hi)
+  have d : fal.wedge k u v x (P x) = 0
+    unfold fal.wedge; rw [p,finite_l2.dot_comm k v x,b]; ring
+  have e : fal.wedge k u v x v = 0
+    unfold fal.wedge; rw [p,a]; ring
+  have g : fal.wedge k u v (P x) v ≠ 0
+    unfold fal.wedge; rw [a]; intro t; exact mul_ne_zero.real _ _ bad f (by linarith)
+  have t := h x (P x); rw [d] at t
+  have l := h x v; rw [e] at l
+  have D := h (P x) v; unfold fal.wedge at t l D g
+  exact bad (fal.cancel _ _ _ _ _ _ _ t l D g)
+
++ fal.line (k : ℕ) (P : (ℕ → ℝ) → ℕ → ℝ) (r : fal.rich k P)
+    (Q : (ℕ → ℝ) → ℕ → ℝ) (a : ∀ u x, finite_l2.dot k u (P x) = finite_l2.dot k x (Q u))
+    (i : ℕ) (hi : i < k) (x : ℕ → ℝ) : P x i = x i*P (fp.unit i) i
+  let w := fun j => x j-x i*fp.unit i j
+  have e : finite_l2.dot k (fp.unit i) w = 0
+    rw [flr.basis k i hi,w_def,fp.unit]; ring
+  have b := fal.orth k P r _ _ e
+  rw [a,w_def,fp.subtract,←a,←a,flr.basis k i hi,flr.basis k i hi] at b
+  linarith

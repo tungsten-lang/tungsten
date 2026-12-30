@@ -1,0 +1,129 @@
+-- Apply the first restriction to one complete copy of the middle
+-- tensor. Every valid local label has one canonical code. Ignoring
+-- other codes prevents extra summands from aliases of db.fst/snd.
+import dyadic.substitution
+
+-> dt.site (R : ℕ → ℕ → ℝ) (i : ℕ) : ℝ :=
+  db.bit (dr.site i = i) * R (db.fst i) (db.snd i)
+
+-> dt.end (R : ℕ → ℕ → ℕ → ℝ) (i : ℕ) : ℝ :=
+  db.bit (dr.end i = i) * R (db.fst i) (db.fst (db.snd i)) (db.snd (db.snd i))
+
+-> dt.last (R : ℕ → ℕ → ℕ → ℕ → ℝ) (i : ℕ) : ℝ :=
+  db.bit (dt.port (dt.w i) (dt.x i) (dt.y i) (dt.l i) = i) * R (dt.w i) (dt.l i) (dt.x i) (dt.y i)
+
+-> dt.identity (m : ℕ) : dt.Net :=
+  dt.Net.mk (dc.D (fun i => i)) (dc.A (fun i => i)) (dc.A (fun i => i))
+    (fun p => dc.P m (fun i => i) (dt.w p) (dt.x p) (dt.y p) (dt.l p))
+
++ dt.site_read (L : ℕ) (R : ℕ → ℕ → ℝ) (s z a : ℕ) (cap : db.pair z a < L) :
+    R z a = dt.dot L (dt.site R) (fun x => dc.D (fun i => i) s x z a)
+  symm; unfold dt.dot; apply dr.single _ _ _ _ cap
+  · have e := db.pair_spec z a
+    simp [dt.site,dr.site,dc.D,db.bit,e.1,e.2]
+  · intro i hi ne; unfold dt.site; unfold dc.D
+    by_cases h : db.fst i = z ∧ a = db.snd i
+    · have no : dr.site i ≠ i := by unfold dr.site; rw [h.1,←h.2]; exact (by intro eq; exact ne eq.symm)
+      simp [db.bit,no]
+    · unfold db.bit; rw [if_neg h,mul_zero.real]
+
++ dt.end_read (L : ℕ) (R : ℕ → ℕ → ℕ → ℝ) (z a i : ℕ) (cap : db.pair z (db.pair a i) < L) :
+    R z a i = dt.dot L (dt.end R) (fun x => dc.A (fun j => j) x z a i)
+  symm; unfold dt.dot; apply dr.single _ _ _ _ cap
+  · have e := db.pair_spec z (db.pair a i); have t := db.pair_spec a i
+    simp [dt.end,dr.end,dc.A,db.bit,e.1,e.2,t.1,t.2]
+  · intro j hj ne; unfold dt.end; unfold dc.A
+    by_cases h : db.fst j = z ∧ a = db.fst (db.snd j) ∧ i = db.snd (db.snd j)
+    · have no : dr.end j ≠ j
+        unfold dr.end; rw [h.1,←h.2.1,←h.2.2]; intro eq; exact ne eq.symm
+      simp [db.bit,no]
+    · unfold db.bit; rw [if_neg h,mul_zero.real]
+
++ dt.decode (w x y l : ℕ) :
+    dt.w (dt.port w x y l) = w ∧ dt.x (dt.port w x y l) = x ∧
+    dt.y (dt.port w x y l) = y ∧ dt.l (dt.port w x y l) = l
+  have a := db.pair_spec w x; have b := db.pair_spec y l
+  have e := db.pair_spec (db.pair w x) (db.pair y l)
+  unfold dt.port; unfold dt.w; unfold dt.x; unfold dt.y; unfold dt.l
+  rw [e.1,e.2]; exact ⟨a.1,a.2,b.1,b.2⟩
+
++ dt.last_read (L m : ℕ) (R : ℕ → ℕ → ℕ → ℕ → ℝ) (z k i j : ℕ)
+    (hz : z < m) (cap : dt.port z i j k < L) :
+    R z k i j = dt.dot L (dt.last R) (fun p => dc.P m (fun a => a) (dt.w p) (dt.x p) (dt.y p) (dt.l p) z k i j)
+  symm; unfold dt.dot; apply dr.single _ _ _ _ cap
+  · obtain ⟨a,b,c,e⟩ := dt.decode z i j k
+    simp [dt.last,dc.P,db.bit,a,b,c,e,hz]
+  · intro p hp ne; unfold dt.last; unfold dc.P
+    by_cases h : dt.w p < m ∧ z = dt.w p ∧ k = dt.l p ∧ dt.x p = i ∧ dt.y p = j
+    · have no : dt.port (dt.w p) (dt.x p) (dt.y p) (dt.l p) ≠ p
+        rw [←h.2.1,←h.2.2.1,h.2.2.2.1,h.2.2.2.2]; intro eq; exact ne eq.symm
+      simp [db.bit,no]
+    · unfold db.bit; rw [if_neg h,mul_zero.real]
+
+-> dt.weights (D A B : ℕ → ℕ → ℕ → ℕ → ℝ) (P : ℕ → ℕ → ℕ → ℕ → ℝ) (r : ℕ) : dt.Weights :=
+  dt.Weights.mk (fun s => dt.site (D s (db.out r s))) (dt.end (A (db.outA r))) (dt.end (B (db.outB r))) (dt.last P)
+
++ dt.small (D A B : ℕ → ℕ → ℕ → ℕ → ℝ) (P : ℕ → ℕ → ℕ → ℕ → ℝ) (r h : ℕ)
+    (u : db.bounded h D) (v : db.maps h A B) (p : ∀ z k i j, seg.dyadic h (P z k i j)) :
+    dt.Small h (dt.weights D A B P r)
+  refine ⟨?_,?_,?_,?_⟩
+  · intro s i; simp [dt.weights,dt.site,dt.end,dt.last]; apply dr.mask; exact u _ _ _ _
+  · intro i; simp [dt.weights,dt.site,dt.end,dt.last]; apply dr.mask; exact (v (db.outA r) (db.fst i) (db.fst (db.snd i)) (db.snd (db.snd i))).1
+  · intro i; simp [dt.weights,dt.site,dt.end,dt.last]; apply dr.mask; exact (v (db.outB r) (db.fst i) (db.fst (db.snd i)) (db.snd (db.snd i))).2
+  · intro i; simp [dt.weights,dt.site,dt.end,dt.last]; apply dr.mask; exact p _ _ _ _
+
+-- A single exponential box suffices for all the local coordinates.
+-> dt.width (b : ℕ) : ℕ := dr.mix b b + dr.end_rate b + dr.mix (dr.mix b b) (dr.mix b b)
+
++ dt.cover (b c n i : ℕ) (h : i < 2^(c*n)) (p : c ≤ dt.width b) : i < 2^(dt.width b*n)
+  have t := pow_le_pow_right.nat 2 (c*n) (dt.width b*n) (by decide) (mul_le_mul_right.nat n _ _ p)
+  omega
+
++ dt.endpoint (b n z a i : ℕ) (hn : 0 < n) (hz : z < 2^(b*n)) (ha : a < 2^(b*n)) (hi : i < 2^(b*n)) :
+    db.pair z (db.pair a i) < 2^(dt.width b*n)
+  apply dt.cover b (dr.end_rate b)
+  · exact dr.pair_bound b (dr.mix b b) n _ _ hn hz (dr.pair_bound b b n a i hn ha hi)
+  · unfold dt.width; omega
+
++ dt.product_id (d : ℕ) (ys : list db.Cell) (n : ℕ) (hn : 0 < n)
+    (D A B : ℕ → ℕ → ℕ → ℕ → ℝ) (P : ℕ → ℕ → ℕ → ℕ → ℝ) (r z k : ℕ)
+    (hz : z < (length ys)^n) (hk : k < db.degree d (db.at ys n z)) :
+    dt.Product d (2^(dt.width (dr.rate d ys)*n)) (dt.weights D A B P r) (dt.identity ((length ys)^n))
+      D A B P r z k (db.at ys n z) (db.face d (db.at ys n z) k)
+  set b := dr.rate d ys with eq
+  have word : dr.fee d (db.at ys n z) ≤ b*n := by rw [eq]; exact dr.word d ys n z
+  have faces := dr.faces d (b*n) _ word
+  have dim := faces.2 k; obtain ⟨rows,cols,other⟩ := dim
+  have tag : z < 2^(b*n) := by have h := dr.blocks d ys n; rw [eq]; omega
+  have slice : k < 2^(b*n) := by have h := faces.1; omega
+  unfold dr.fee at word
+  have left := pow_le_pow_right.nat 2 (db.at ys n z).u (b*n) (by decide) (by omega)
+  have right := pow_le_pow_right.nat 2 (db.at ys n z).v (b*n) (by decide) (by omega)
+  refine ⟨?_,?_,?_,?_⟩
+  · intro s hs i hi; have q := other s hs
+    have cap := dr.pair_bound b b n z i hn tag (by omega)
+    exact dt.site_read _ (D s (db.out r s)) s z i (dt.cover b _ n _ cap (by unfold dt.width; omega))
+  · intro a ha i hi; exact dt.end_read _ (A (db.outA r)) z a i (dt.endpoint b n z a i hn tag (by omega) (by omega))
+  · intro a ha i hi; exact dt.end_read _ (B (db.outB r)) z a i (dt.endpoint b n z a i hn tag (by omega) (by omega))
+  · intro i hi j hj
+    have u := dr.pair_bound b b n z i hn tag (by omega)
+    have v := dr.pair_bound b b n j k hn (by omega) slice
+    have cap := dr.pair_bound _ _ n _ _ hn u v
+    have port : dt.port z i j k < 2^(dt.width b*n) := dt.cover b _ n _ cap (by unfold dt.width; omega)
+    exact dt.last_read _ _ P z k i j hz port
+
+-> dt.target (d : ℕ) (ys : list db.Cell) (n : ℕ) (t : dt.Out) : ℝ :=
+  db.output d ys n t.r (dt.w t.p) (dt.x t.p) (dt.y t.p) (dt.l t.p)
+
++ dt.recover (d : ℕ) (ys : list db.Cell) (n : ℕ) (hn : 0 < n)
+    (D A B : ℕ → ℕ → ℕ → ℕ → ℝ) (P : ℕ → ℕ → ℕ → ℕ → ℝ) (r h : ℕ)
+    (s : dt.Small h (dt.weights D A B P r)) :
+    dt.probe d (2^(dt.width (dr.rate d ys)*n)) (dt.weights D A B P r) (dt.target d ys n) =
+      db.action d (db.at ys n) ((length ys)^n) D A B P r
+  have e : dt.target d ys n = dt.response d (db.at ys n) ((length ys)^n) (dt.identity ((length ys)^n))
+    funext t; symm
+    exact dc.action d ys ys n t.r (dt.w t.p) (dt.x t.p) (dt.y t.p) (dt.l t.p) (fun i => i) (fun i => i) (by intro i hi; exact ⟨hi,rfl,rfl⟩)
+  rw [e]
+  have lin := dt.rule d (dt.width (dr.rate d ys)*n) h _ s
+  apply dt.substitute d _ _ _ D A B P r _ _ _ lin
+  intro z hz k hk; exact dt.product_id d ys n hn D A B P r z k hz hk

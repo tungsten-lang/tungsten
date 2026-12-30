@@ -1,0 +1,46 @@
+-- Orient cuts away from site zero. In every nonempty subfamily
+-- a smallest side lies inside or outside each other side.
+import dyadic.compatible_prices
+import sum_support
+
+-> lam.plan (d n : ℕ) (V : ℕ → ℕ → Prop) : Prop :=
+  (∀ i < n, ¬V i 0 ∧ ∃ a < d+2, V i a) ∧ dmix.compatible d n V
+
++ lam.root (d n : ℕ) (U : ℕ → ℕ → Prop) (p : ∀ i < n, dmix.proper d (U i)) (c : dmix.compatible d n U) :
+    lam.plan d n (fun i => dmix.side 0 (U i))
+  constructor
+  · intro i hi; refine ⟨dct.outside _ _,?_⟩
+    unfold dmix.side; by_cases l : U i 0
+    · rw [if_pos l]; exact (p i hi).2
+    rw [if_neg l]; exact (p i hi).1
+  intro i hi j hj; exact dmix.normalize d 0 _ _ (c i hi j hj)
+
+-> lam.size (d : ℕ) (V : ℕ → Prop) : ℝ := ∑ i < d+2, db.bit (V i)
+
++ lam.strict (d : ℕ) (V W : ℕ → Prop) (s : dmix.sub d V W) (a : ℕ) (ha : a < d+2) (x : W a) (y : ¬V a) :
+    lam.size d V < lam.size d W
+  have p : ∀ i < d+2, 0 ≤ db.bit (W i)-db.bit (V i)
+    intro i hi; unfold db.bit; by_cases l : V i
+    · rw [if_pos l,if_pos (s i hi l)]; linarith
+    rw [if_neg l]; by_cases g : W i <;> simp [g] <;> linarith
+  have z := sum_below.eq_zero_iff.real _ _ p
+  have t : (∑ i < d+2, (0:ℝ)) ≤ ∑ i < d+2, db.bit (W i)-db.bit (V i) := by apply sum_le.real; exact p
+  rw [sum_sub.real,sum_below.zero.real] at t; rw [sum_sub.real] at z
+  unfold lam.size; by_contra bad
+  have q := z.mp (by linarith) a ha
+  unfold db.bit at q; rw [if_pos x,if_neg y] at q; linarith
+
++ lam.inside (d : ℕ) (V W : ℕ → Prop) (x : ¬V 0) (y : ¬W 0) (c : ¬dmix.crossing d V W)
+    (le : lam.size d V ≤ lam.size d W) : dmix.sub d V W ∨ dmix.sub d V (dmix.flip W)
+  by_cases meet : ∃ i < d+2, V i ∧ W i
+  · obtain ⟨a,ha,u,v⟩ := meet
+    left; obtain h | h := dmix.orient d V W c 0 a (by omega) ha x y u v
+    · exact h
+    intro i hi b; by_contra q; linarith [lam.strict d W V h i hi b q]
+  right; intro i hi t u; exact meet ⟨i,hi,t,u⟩
+
++ lam.first (d n : ℕ) (V : ℕ → ℕ → Prop) (p : lam.plan d n V) (R : ℕ → Prop) (ne : ∃ i < n, R i) :
+    ∃ i < n, R i ∧ ∀ j < n, R j → dmix.sub d (V i) (V j) ∨ dmix.sub d (V i) (dmix.flip (V j))
+  obtain ⟨i,hi,r,m⟩ := fpo.least _ _ (fpo.real n (fun k => lam.size d (V k))) R ne
+  refine ⟨i,hi,r,?_⟩; intro j hj t
+  exact lam.inside d _ _ (p.1 i hi).1 (p.1 j hj).1 (p.2 i hi j hj) (m j hj t)

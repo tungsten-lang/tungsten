@@ -1,0 +1,9 @@
+function,padding,entry,mod_64,instructions,other_entries_moved
+_w:big_ops,0,4296027488,32,8897,0
+_w:big_ops,8,4296027496,40,8897,0
+_w:big_ops,16,4296027504,48,8897,0
+_w:big_ops,24,4296027512,56,8897,0
+_w:big_ops,32,4296027520,0,8897,0
+_w:big_ops,40,4296027528,8,8897,0
+_w:big_ops,48,4296027536,16,8897,0
+_w:big_ops,56,4296027544,24,8897,0

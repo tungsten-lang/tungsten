@@ -1,0 +1,32 @@
+-- The constant in the finite comparison disappears when one
+-- evaluates at the simultaneous point.
+import dyadic.split_point
+
++ db.split_value (d n : ℕ) (V : ℕ → ℕ → Prop) (plan : lam.plan d n V)
+    (w : ℕ → ℝ) (p : sbox.weights n w) :
+    ∃ F, sc.Val db.old (db.oldBelow d) F ∧ ∀ X r, lrank.price d n V w X r → F X ≤ r
+  obtain ⟨H,h,t⟩ := db.split_point d n 1 (by decide) V plan w p
+  refine ⟨fun X => spectral.value 1 (H X),sc.evaluate db.old (db.oldBelow d) 1 (by decide) H h,?_⟩
+  intro X r e
+  have a := spectral.value_mono 1 (H X) (1*log r) (by decide) (t X r e)
+  have b := (lrank.budget d n 1 V w).positive X r e
+  rw [spectral.value_log 1 r (by decide) b] at a; exact a
+
++ db.split_subrank (d n : ℕ) (V : ℕ → ℕ → Prop) (plan : lam.plan d n V)
+    (w : ℕ → ℝ) (p : sbox.weights n w) (Y : db.Old) (r : ℝ) (q : lrank.price d n V w Y r)
+    (m : ℕ) (pm : 0 < m) (cmp : db.oldBelow d (sc.num db.old m) Y) : (m:ℝ) ≤ r
+  obtain ⟨F,v,t⟩ := db.split_value d n V plan w p
+  have f := sc.diagonal db.old (db.oldBelow d) F v (m-1)
+  have l : m-1+1 = m := by omega
+  rw [l] at f
+  have a := v.mono _ _ cmp
+  have e : F (sc.num db.old m) = (m:ℝ) := f
+  rw [e] at a; exact le_trans.real _ _ _ a (t Y r q)
+
++ db.split_power_bound (d n : ℕ) (V : ℕ → ℕ → Prop) (plan : lam.plan d n V)
+    (w : ℕ → ℝ) (p : sbox.weights n w) (Y : db.Old) (r : ℝ) (q : lrank.price d n V w Y r)
+    (m k : ℕ) (pm : 0 < m) (cmp : db.oldBelow d (sc.num db.old m) (seg.power db.old Y k)) :
+    (m:ℝ) ≤ r^k
+  obtain ⟨g,u⟩ := q
+  have z := lrank.iso _ _ _ _ _ _ _ (lrank.power n V w g (dp.form d Y) r u k) (da.symm _ _ (dp.power d Y k))
+  exact db.split_subrank d n V plan w p (seg.power db.old Y k) (r^k) ⟨g*k,z⟩ m pm cmp

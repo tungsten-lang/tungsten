@@ -1,0 +1,97 @@
+-- The center belongs to the punctured matrix. The other three
+-- determinants are independent of the free corner entry.
+import modular.hua_corner_coefficients
+import modular.complex_cauchy_grid
+
++ cmat.hua_det.congr (b d : ℕ) (G H : ℕ → ℕ → ℂ) (eq : ∀ i<b, ∀ j<d, G i j=H i j) :
+    cmat.hua_det b d G=cmat.hua_det b d H
+  have t : cmat.det d (cmat.hua_gram b G)=cmat.det d (cmat.hua_gram b H)
+    apply cmat.det_congr; intro i hi j hj
+    have e : cmat.gram_cols b G i j=cmat.gram_cols b H i j
+      unfold cmat.gram_cols cmat.mul cmat.adj
+      apply csum.congr; intro k hk; rw [eq k hk i hi,eq k hk j hj]
+    unfold cmat.hua_gram; rw [e]
+  unfold cmat.hua_det; rw [t]
+
++ cmat.hua_det.corner (b d : ℕ) (G H : ℕ → ℕ → ℂ)
+    (same : ∀ i<b+1, ∀ j<d+1, (i<b ∨ j<d) → H i j=G i j) :
+    let T := cmat.hua_det b d G in
+    cmat.hua_det (b+1) (d+1) H=T*(cmat.hua_det b (d+1) G/T*(cmat.hua_det (b+1) d G/T)+
+      complex.norm_sq (complex.sub (H b d) (hua.shift b d G 0 1)))
+  set F := fun z i j => if i=b ∧ j=d then z else H i j with hF
+  have e : ∀ z, ∀ i<b+1, ∀ j<d+1, (i<b ∨ j<d) → F z i j=G i j
+    intro z i hi j hj u
+    have n : ¬(i=b ∧ j=d) := by intro r; obtain ⟨l,k⟩ := r; obtain h|h := u <;> omega
+    rw [hF,if_neg n]; exact same i hi j hj u
+  have t : ∀ z, F z b d=z := by intro z; rw [hF,if_pos (by constructor <;> rfl)]
+  have u : F (H b d)=H
+    funext i; funext j; rw [hF]
+    by_cases h : i=b ∧ j=d
+    · rw [if_pos h,h.1,h.2]
+    rw [if_neg h]
+  have p : 0<cmat.hua_det b d G := by linarith [cmat.hua_det.lower b d G]
+  have c := hua.border.diagonal _ _ p _ (hua.border.row b d G)
+  have a := hua.border.diagonal _ _ p _ (hua.border.col b d G)
+  have l := hua.border.complete (cmat.hua_det b d G) (cmat.hua_det b (d+1) G) (cmat.hua_det (b+1) d G) p (hua.shift b d G 0 1) (hua.shift b d G 1 0) (fun z => cmat.hua_det (b+1) (d+1) (F z)) (by intro z; rw [hua.border.two b d G (F z) (e z),t,c,a]) (H b d)
+  rw [←l,u]
+
++ hua.corner.grid (b d n m : ℕ) (G : ℕ → ℕ → ℂ) (F : ℕ → ℕ → ℕ → ℕ → ℂ) (z α : ℂ)
+    (same : ∀ i<n, ∀ j<m, ∀ u<b+1, ∀ v<d+1, (u<b ∨ v<d) → F i j u v=G u v)
+    (step : ∀ i<n, ∀ j<m, F i j b d=complex.add z (complex.mul α (hua.square i j))) :
+    let T := cmat.hua_det b d G in
+    ∀ i<n, ∀ j<m, cmat.hua_det (b+1) (d+1) (F i j)=
+      T*(cmat.hua_det b (d+1) G/T*(cmat.hua_det (b+1) d G/T)+
+        complex.norm_sq (complex.add (complex.sub z (hua.shift b d G 0 1)) (complex.mul α (hua.square i j))))
+  intro i hi j hj
+  have v : complex.sub (complex.add z (complex.mul α (hua.square i j))) (hua.shift b d G 0 1)=
+      complex.add (complex.sub z (hua.shift b d G 0 1)) (complex.mul α (hua.square i j)) := by ring
+  rw [cmat.hua_det.corner b d G (F i j) (same i hi j hj),step i hi j hj,v]
+
+-> hua.row_kernel (b d e : ℕ) (G : ℕ → ℕ → ℂ) : ℝ :=
+  (cmat.hua_det b d G/cmat.hua_det (b+1) d G)^e
+
++ hua.row_kernel.pivot (b d n m e : ℕ) (G : ℕ → ℕ → ℂ) (F : ℕ → ℕ → ℕ → ℕ → ℂ) (z α : ℂ)
+    (pos : 0<complex.norm_sq α) (small : complex.norm_sq α≤1)
+    (same : ∀ i<n, ∀ j<m, ∀ u<b+1, ∀ v<d+1, (u<b ∨ v<d) → F i j u v=G u v)
+    (step : ∀ i<n, ∀ j<m, F i j b d=complex.add z (complex.mul α (hua.square i j))) :
+    cmat.hua_det b d G*complex.norm_sq α*(∑ i<n, ∑ j<m, hua.row_kernel b (d+1) (e+2) (F i j))≤
+      cmat.hua_det b (d+1) G*64*hua.row_kernel b d (e+1) G
+  have a := hua.cauchy.pivot (cmat.hua_det b d G) (cmat.hua_det b (d+1) G) (cmat.hua_det (b+1) d G) (cmat.hua_det.lower b d G) (cmat.hua_det.col b d G) (cmat.hua_det.row b d G) (complex.sub z (hua.shift b d G 0 1)) α pos small n m e (fun i j => cmat.hua_det (b+1) (d+1) (F i j)) (hua.corner.grid b d n m G F z α same step)
+  have r : (∑ i<n, ∑ j<m, hua.row_kernel b (d+1) (e+2) (F i j))=
+      (∑ i<n, ∑ j<m, (cmat.hua_det b (d+1) G/cmat.hua_det (b+1) (d+1) (F i j))^(e+2))
+    apply sum_congr.real; intro i hi; apply sum_congr.real; intro j hj
+    have h : cmat.hua_det b (d+1) (F i j)=cmat.hua_det b (d+1) G
+      apply cmat.hua_det.congr
+      intro u hu v hv; exact same i hi j hj u (by omega) v hv (by left; omega)
+    unfold hua.row_kernel; rw [h]
+  rw [r]; unfold hua.row_kernel; exact a
+
+-- This normalization cancels the determinant of the smaller interior
+-- at every step. Only the initial row pays a determinant.
+-> hua.row_factor (b d e : ℕ) (G : ℕ → ℕ → ℂ) : ℝ :=
+  hua.row_kernel b d e G/cmat.hua_det b d G
+
++ hua.row_factor.pos (b d e : ℕ) (G : ℕ → ℕ → ℂ) : 0<hua.row_factor b d e G
+  have t := cmat.hua_det.lower b d G
+  have c := cmat.hua_det.lower (b+1) d G
+  unfold hua.row_factor hua.row_kernel
+  exact div_pos.real _ (cmat.hua_det b d G) (pow_pos.real _ e (div_pos.real (cmat.hua_det b d G) (cmat.hua_det (b+1) d G) (by linarith) (by linarith))) (by linarith)
+
++ hua.row_factor.pivot (b d n m e : ℕ) (G : ℕ → ℕ → ℂ) (F : ℕ → ℕ → ℕ → ℕ → ℂ) (z α : ℂ)
+    (pos : 0<complex.norm_sq α) (small : complex.norm_sq α≤1)
+    (same : ∀ i<n, ∀ j<m, ∀ u<b+1, ∀ v<d+1, (u<b ∨ v<d) → F i j u v=G u v)
+    (step : ∀ i<n, ∀ j<m, F i j b d=complex.add z (complex.mul α (hua.square i j))) :
+    complex.norm_sq α*(∑ i<n, ∑ j<m, hua.row_factor b (d+1) (e+2) (F i j))≤64*hua.row_factor b d (e+1) G
+  have a := hua.row_kernel.pivot b d n m e G F z α pos small same step
+  have r : (∑ i<n, ∑ j<m, hua.row_factor b (d+1) (e+2) (F i j))=
+      (∑ i<n, ∑ j<m, hua.row_kernel b (d+1) (e+2) (F i j))/cmat.hua_det b (d+1) G
+    rw [div_def.real _ (cmat.hua_det b (d+1) G),←sum_mul_const.real]
+    apply sum_congr.real; intro i hi; rw [←sum_mul_const.real]; apply sum_congr.real; intro j hj
+    have h : cmat.hua_det b (d+1) (F i j)=cmat.hua_det b (d+1) G
+      apply cmat.hua_det.congr
+      intro u hu v hv; exact same i hi j hj u (by omega) v hv (by left; omega)
+    unfold hua.row_factor; rw [h,div_def.real _ (cmat.hua_det b (d+1) G)]
+  have t : 0<cmat.hua_det b d G := by linarith [cmat.hua_det.lower b d G]
+  have l : 0<cmat.hua_det b (d+1) G := by linarith [cmat.hua_det.lower b (d+1) G]
+  rw [r]; unfold hua.row_factor
+  rw [←mul_div_assoc.real,←mul_div_assoc.real,div_le_div_iff.real _ _ _ _ l t]; nlinarith

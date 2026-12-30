@@ -1,4 +1,4 @@
-import finite_normal_tetrahedron
+import finite.normal_tetrahedron
 
 -- The witnesses in a tetrahedron really name four distinct tests.
 + xtt.separate (d : ℕ) (L : ℕ → α → ℕ → ℝ) (A : ℕ → α) (i j m l : ℕ) (p : ℕ → ℝ)

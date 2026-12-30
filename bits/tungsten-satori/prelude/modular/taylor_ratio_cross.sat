@@ -1,0 +1,41 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A common rescaling of the two differences cancels in the
+-- ratio. No additive identification on all slopes is needed.
+import modular.taylor_digit_cancel
+
+-> zz.scale (A : CommRing σ) (b c g m n D : σ) : Prop :=
+  A.mul (sz.sub A b c) (A.mul n D)=A.mul (sz.sub A g c) (A.mul m D)
+
++ zz.cross (A : CommRing σ) (b c g m n D t : σ)
+    (scale : zz.scale A b c g m n D)
+    (pos : A.mul (A.mul (A.mul (sz.sub A b c) g) t) D=A.mul (A.mul (sz.sub A g c) b) D) :
+    A.mul (sz.sub A b c) (A.mul (A.mul (A.mul m g) t) D)=
+    A.mul (sz.sub A b c) (A.mul (A.mul n b) D)
+  unfold zz.scale at scale
+  rw [A.mul_assoc (A.mul m g),A.mul_assoc m,pz.exchange A (sz.sub A b c) m,
+    ←A.mul_assoc (sz.sub A b c),←A.mul_assoc (A.mul (sz.sub A b c) g),pos,
+    A.mul_assoc (sz.sub A g c),pz.exchange A (sz.sub A g c) b,
+    pz.exchange A m b,pz.exchange A m (sz.sub A g c),←scale,
+    pz.exchange A b (sz.sub A b c),←A.mul_assoc b n,A.mul_comm b n]
+
++ zz.fit (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ) (z : α) (d : ℝ)
+    (I J : σ → Prop) (o : iz.model M E r) (l : bz.linear C) (j : ez.stable M C)
+    (pen : tz.pencil M A U V I J) (diag : sz.graph C A U V I J z d)
+    (p k : ℕ) (field : hz.field M.A p) (e a : σ) (cyc : tz.cyclic A I J e)
+    (span : sz.spans A I J a) (b c g m n t : σ)
+    (x : vz.at A U J e b (rz.diff M.A (p^k) 3 0))
+    (y : vz.at A U J e c (rz.diff M.A (p^k) 3 1))
+    (w : vz.at A U J e g (rz.diff M.A (p^k) 3 2))
+    (u : vz.at A U J e m (rz.diff M.A (p^k) 1 0))
+    (v : vz.at A U J e n (rz.diff M.A (p^k) 1 2))
+    (scale : zz.scale A b c g m n (A.mul a e))
+    (pos : A.mul (A.mul (A.mul (sz.sub A b c) g) t) (A.mul a e)=A.mul (A.mul (sz.sub A g c) b) (A.mul a e)) :
+    sz.cong A J (A.mul t e) (tz.image M U (p^k) e)
+  have op := vz.diff M E r o (p^k)
+  have prod := vz.product M A U V I J pen e cyc
+  have num := prod _ _ n b (op 1 2 (by omega)) (op 3 0 (by omega)) v x
+  have den := prod _ _ m g (op 1 0 (by omega)) (op 3 2 (by omega)) u w
+  have eq := zz.cross A b c g m n _ t scale pos
+  have cond := zz.cancel M C A U V I J z d l j pen diag e a cyc span _ _ _ (op 3 0 (by omega)) (op 3 1 (by omega)) (op 1 0 (by omega)) (vz.triangle M.A o.1.1.1.1 p k field 3 1 0) b c x y _ _ eq
+  exact vz.ratio M E r A U V I J o (p^k) pen e cyc (A.mul n b) (A.mul m g) t num den (vz.clear A I J e a cyc span _ _ cond)

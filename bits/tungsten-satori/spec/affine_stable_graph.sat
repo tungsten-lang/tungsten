@@ -1,0 +1,5 @@
+import modular.affine_stable_graph
+
+#axioms nz.pair
+#axioms nz.length
+#axioms nz.stable

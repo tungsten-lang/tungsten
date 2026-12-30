@@ -1,0 +1,7 @@
+import modular.rational_divisor_mass
+
+#axioms divisorial.not_small
+#axioms divisorial.one
+#axioms divisorial.of_prime
+#axioms divisorial.mul
+#axioms divisorial.sum

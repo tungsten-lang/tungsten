@@ -1,0 +1,64 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A removable logarithmic derivative is incompatible with a nontrivial
+-- zero of any order. The numerator and denominator are kept separate.
+import analysis.classical_landau_osc
+
++ compact.unbounded_log (D : ℂ → ℂ) (z : ℂ) (a : ℕ → ℂ) (r : ℝ)
+    (ps : is_cpower_series_at D z a r) (zero : D z=complex.zero) (nz : ∃ k, a k≠complex.zero)
+    (δ M : ℝ) (pd : 0<δ) (pm : 0≤M) :
+    ∃ s, complex.re z<complex.re s ∧ complex.abs (complex.sub s z)<δ ∧ D s≠complex.zero ∧
+      M<complex.abs (complex.neg (complex.mul (cderiv_at D s) (complex.inv (D s))))
+  obtain ⟨m,d,C,mm,hd,hc,u⟩ := is_cpower_series_at.log_deriv_decomp D z a r ps zero nz
+  have pos : 0<C+M+1 := by linarith
+  set t := min (min δ d) (1/(C+M+1))/2 with eq
+  have pt : 0<t
+    have l := one_div_pos.real _ pos
+    have a : 0<min δ d := by apply lt_min.real <;> linarith
+    have b : 0<min (min δ d) (1/(C+M+1)) := by apply lt_min.real <;> linarith
+    rw [eq];linarith
+  have dt : t<δ ∧ t<d
+    have v := min_le_left.real (min δ d) (1/(C+M+1))
+    constructor <;> linarith [min_le_left.real δ d,min_le_right.real δ d]
+  have small : t<1/(C+M+1) := by linarith [min_le_right.real (min δ d) (1/(C+M+1))]
+  set s := complex.add z (complex.of_real t) with es
+  have step : complex.sub s z=complex.of_real t := by rw [es];ring
+  have dist : complex.abs (complex.sub s z)=t := by rw [step,complex.abs_of_real_nonneg t (by linarith)]
+  have right : complex.re z<complex.re s := by rw [es];simp;linarith
+  have ne : s≠z := by intro e;rw [e] at right;linarith
+  obtain ⟨v,_,w⟩ := u s ne (by linarith [dt.2])
+  refine ⟨s,right,by linarith [dt.1],v,?_⟩
+  have b := complex.abs_sub_abs_le (complex.neg (complex.mul (complex.of_real (m:ℝ)) (complex.inv (complex.sub s z)))) (complex.neg (complex.mul (cderiv_at D s) (complex.inv (D s))))
+  rw [complex.abs_sub_comm] at b
+  have h : complex.sub s z≠complex.zero := by intro e;rw [e,complex.abs_zero] at dist;linarith
+  rw [complex.abs_neg (complex.mul (complex.of_real (m:ℝ)) (complex.inv (complex.sub s z))),complex.abs_mul,complex.abs_of_real_nonneg _ (cast_nonneg.real m),complex.abs_inv_eq _ h,dist] at b
+  have m1 := (cast_le.real _ _).mpr mm;rw [cast_one.real] at m1
+  have big : C+M+1<(m:ℝ)/t
+    apply (lt_div_iff.real _ _ _ pt).mpr;linarith [(lt_div_iff.real _ _ _ pos).mp small]
+  rw [←mul_div_assoc.real,mul_one.real] at b;linarith
+
++ compact.no_log_zero (D A B : ℂ → ℂ) (z : ℂ) (a : ℕ → ℂ) (r : ℝ)
+    (ps : is_cpower_series_at D z a r) (nz : ∃ k, a k≠complex.zero)
+    (ha : is_canalytic_at A z) (hb : is_canalytic_at B z) (ne : B z≠complex.zero)
+    (id : ∀ s, complex.re z<complex.re s →
+      complex.mul (A s) (D s)=complex.mul (B s) (cderiv_at D s)) : D z≠complex.zero
+  intro zero
+  have pos : 0<complex.abs (B z)/2
+    by_contra bad;exact ne ((complex.abs_eq_zero _).mp (by linarith [complex.abs_nonneg (B z)]))
+  obtain ⟨u,U,h⟩ := ha
+  obtain ⟨v,V,k⟩ := hb
+  obtain ⟨d,pd,c⟩ := is_cpower_series_at.continuous_at _ _ _ _ h 1 (by linarith)
+  obtain ⟨e,pe,f⟩ := is_cpower_series_at.continuous_at _ _ _ _ k _ pos
+  have pm := div_pos.real (complex.abs (A z)+1) _ (by linarith [complex.abs_nonneg (A z)]) pos
+  obtain ⟨s,right,dist,ds,blow⟩ := compact.unbounded_log D z a r ps zero nz (min d e) ((complex.abs (A z)+1)/(complex.abs (B z)/2)) (by apply lt_min.real <;> linarith) (by linarith)
+  have small : complex.abs (A s)<complex.abs (A z)+1 := by linarith [complex.abs_sub_abs_le (A s) (A z),c s (by linarith [min_le_left.real d e])]
+  have large : complex.abs (B z)/2<complex.abs (B s)
+    have l := complex.abs_sub_abs_le (B z) (B s)
+    rw [complex.abs_sub_comm] at l
+    linarith [f s (by linarith [min_le_right.real d e])]
+  have eq : complex.mul (B s) (complex.mul (cderiv_at D s) (complex.inv (D s)))=A s
+    rw [←complex.mul_assoc,←id s right,complex.mul_assoc,complex.mul_inv_cancel _ ds,complex.mul_one]
+  have mag : complex.abs (B s)*complex.abs (complex.mul (cderiv_at D s) (complex.inv (D s)))=complex.abs (A s)
+    rw [←complex.abs_mul,eq]
+  rw [complex.abs_neg] at blow
+  have gt := (div_lt_iff.real _ _ _ pos).mp blow
+  nlinarith [complex.abs_nonneg (complex.mul (cderiv_at D s) (complex.inv (D s)))]

@@ -1,0 +1,5 @@
+import modular.inverse_flag_minors
+
+#axioms cuwa.frame_product.reverse
+#axioms cuwa.frame_product.reverse_det
+#axioms cuwa.frame_disc.reverse

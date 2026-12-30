@@ -851,7 +851,27 @@ ELF_R_AARCH64_RELATIVE     = 1027
     @needed_libs.push(soname)
     nil
 
-  -> map_flag_to_soname(lib_short)
+  # libssl and libcrypto carry their major in the soname (libssl.so.4,
+  # libssl.so.3), and the unversioned name exists only with the development
+  # package. A TLS=1 link names its OpenSSL with -L (the compiler's
+  # `openssl_lookup`; none for the system's own): record the soname found
+  # there, OpenSSL 4 before 3, so the program loads the major it was linked
+  # against. Unverified on Linux as of 2026-12-07 (written on macOS).
+  -> openssl_soname(lib_short, lib_dirs)
+    dirs = lib_dirs + ["/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/lib64", "/usr/lib"]
+    di = 0
+    while di < dirs.size()
+      majors = ["4", "3"]
+      mi = 0
+      while mi < majors.size()
+        name = "lib" + lib_short + ".so." + majors[mi]
+        return name if file?(dirs[di] + "/" + name)
+        mi += 1
+      di += 1
+    "lib" + lib_short + ".so"
+
+  -> map_flag_to_soname(lib_short, lib_dirs = [])
+    return openssl_soname(lib_short, lib_dirs) if lib_short == "ssl" || lib_short == "crypto"
     return "libc.so.6"       if lib_short == "c"
     return "libm.so.6"       if lib_short == "m"
     return "libpthread.so.0" if lib_short == "pthread"
@@ -886,8 +906,8 @@ ELF_R_AARCH64_RELATIVE     = 1027
         add_needed_lib("libzstd.so.1") if needs[:zstd] == true
         add_needed_lib("libopenblas.so.0") if needs[:blas] == true
         if needs[:tls] == true
-          add_needed_lib("libssl.so.3")
-          add_needed_lib("libcrypto.so.3")
+          add_needed_lib(openssl_soname("ssl", []))
+          add_needed_lib(openssl_soname("crypto", []))
         add_needed_lib("libnghttp2.so.14") if needs[:http2] == true
 
     if extra_link_args != nil && extra_link_args != ""
@@ -919,14 +939,20 @@ ELF_R_AARCH64_RELATIVE     = 1027
             i += 1
         toks.push(sb.to_s())
 
+      lib_dirs = []
       ti = 0
       while ti < toks.size()
         tk = toks[ti]
-        if tk == "-l" && ti + 1 < toks.size()
-          add_needed_lib(map_flag_to_soname(toks[ti + 1]))
+        if tk == "-L" && ti + 1 < toks.size()
+          lib_dirs.push(toks[ti + 1])
+          ti += 1
+        elsif tk.starts_with?("-L") && tk.size() > 2
+          lib_dirs.push(tk.slice(2, tk.size() - 2))
+        elsif tk == "-l" && ti + 1 < toks.size()
+          add_needed_lib(map_flag_to_soname(toks[ti + 1], lib_dirs))
           ti += 1
         elsif tk.starts_with?("-l") && tk.size() > 2
-          add_needed_lib(map_flag_to_soname(tk.slice(2, tk.size() - 2)))
+          add_needed_lib(map_flag_to_soname(tk.slice(2, tk.size() - 2), lib_dirs))
         elsif tk == "--export-dynamic" || tk == "-rdynamic"
           @export_dynamic = true
         elsif (tk == "--info-plist" || tk == "-info-plist") && ti + 1 < toks.size()

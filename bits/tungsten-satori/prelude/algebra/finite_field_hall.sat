@@ -1488,7 +1488,7 @@ private + ffh_csum_pred_bij (M1 M2 : ℕ) (P1 P2 : ℕ → Prop) (f g : ℕ → 
       have hv := fvec.decode_valid q n y hq0
       have hBiv_v := fmat.apply_valid q fadd fneg fmul finv hf n Bi _ hBiv hv
       set a_vec : ℕ → ℕ := fmat.apply fadd fmul n Bi (fvec.decode q n y)
-      have ha_v : fvec.valid q n a_vec := by rw [a_vec_def]; exact hBiv_v
+      have ha_v : fvec.valid q n a_vec := hBiv_v
       set z_vec : ℕ → ℕ := fun s => a_vec (w + s)
       have hz_v : fvec.valid q (n - w) z_vec := fun s hs => by rw [z_vec_def]; exact ha_v (w + s) (by omega)
       have ha_lt : fvec.encode q w a_vec < q ^ w := fvec.encode_lt q w hq0 a_vec (fun i hi => ha_v i (by omega))

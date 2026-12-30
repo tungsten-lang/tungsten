@@ -1,0 +1,40 @@
+-- The search returns the first counterexample to a universal
+-- predicate. Replay checks even the default against the same predicate.
+import log.trace_cover
+
+-> frc.seek (d : α) (p : α → Prop) : list α → α
+  | [] => d
+  | x :: xs => if p x then frc.seek d p xs else x
+
++ frc.seek_ok (d : α) (p : α → Prop) (xs : list α) (k : ¬all p xs) :
+    frc.seek d p xs ∈ xs ∧ ¬p (frc.seek d p xs)
+  induction xs with k x xs ih k
+  · simp only [all] at k
+  · simp only [all] at k; simp only [frc.seek,mem_cons]
+    by_cases h : p x
+    · rw [if_pos h]; have a := ih (by tauto); exact ⟨by right; exact a.1,a.2⟩
+    · rw [if_neg h]; exact ⟨by left; rfl,h⟩
+
++ frc.hit (xs : list α) (v : α → Prop) (h : frc.covers xs v)
+    (d : α) (p : α → Prop) (k : ¬∀ i, v i → p i) :
+    v (frc.seek d p xs) ∧ ¬p (frc.seek d p xs)
+  have u := frc.seek_ok d p xs (by intro a; exact k ((h p).mp a))
+  have e := (h v).mpr (by intro i m; exact m)
+  exact ⟨list.all_mem v xs _ u.1 e,u.2⟩
+
+-> frc.inside (rs : list fme.Row) (i : ℕ) : Prop := i < length rs
+
+-> frc.legal (rs : list fme.Row) (c : Prop) : frc.Step (frc.Step ℕ) → Prop :=
+  frc.ok (frc.ok (frc.inside rs) (frc.read rs)) (frc.eval c (frc.read rs))
+
+-> frc.bottom (rs : list fme.Row) (b c : Prop) (t : frc.Step (frc.Step ℕ)) : fme.Row :=
+  frc.eval b (frc.eval c (frc.read rs)) t
+
+-> frc.paths (rs : list fme.Row) (c : Prop) : list (frc.Step (frc.Step ℕ)) :=
+  frc.moves (frc.eval c (frc.read rs)) (frc.moves (frc.read rs) (frc.keys rs))
+
++ frc.paths_ok (rs : list fme.Row) (c : Prop) : frc.covers (frc.paths rs c) (frc.legal rs c)
+  have k : frc.covers (frc.keys rs) (frc.inside rs) := frc.keys_at rs
+  have u := frc.moves_ok (frc.keys rs) _ (frc.read rs) k
+  unfold frc.paths; unfold frc.legal
+  exact frc.moves_ok _ _ (frc.eval c (frc.read rs)) u

@@ -1,0 +1,4 @@
+import modular.retained_matrix_energy
+
+#axioms cmat.frob_norm_sq.retain
+#axioms cmat.cross_pull.relative_le

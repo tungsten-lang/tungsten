@@ -1,0 +1,42 @@
+-- Transport nested nonemptiness and infinitude tests through
+-- exponentiation. The target must lie in the positive quadrant.
+import log.polygon
+import finite.count_embed
+
++ fme.ask_exp (P Q : ℝ → Prop) (e : ∀ u, P u ↔ Q (exp u))
+    (p : ∀ x, Q x → 0 < x) (bulk : Prop) : fme.ask bulk P ↔ fme.ask bulk Q
+  unfold fme.ask; by_cases t : bulk
+  · rw [if_pos t,if_pos t]; constructor
+    · intro h k; apply h; apply fc.project Q P log k
+      intro u v; exact ⟨exp u,(e u).mp v,log_exp u⟩
+    · intro h k; apply h; apply fc.project P Q exp k
+      intro x v; have a := exp_log x (p x v)
+      exact ⟨log x,(e _).mpr (by rw [a]; exact v),a⟩
+  · rw [if_neg t,if_neg t]; constructor
+    · intro h; obtain ⟨u,v⟩ := h; exact ⟨exp u,(e u).mp v⟩
+    · intro h; obtain ⟨x,v⟩ := h
+      exact ⟨log x,(e _).mpr (by rw [exp_log x (p x v)]; exact v)⟩
+
++ fme.has (b : Prop) (P : ℝ → Prop) (h : fme.ask b P) : ∃ y, P y
+  unfold fme.ask at h; by_cases i : b
+  · rw [if_pos i] at h; exact pg.has P h
+  · rw [if_neg i] at h; exact h
+
++ fme.quant_exp (P Q : ℝ × ℝ → Prop) (e : ∀ u v, P (u,v) ↔ Q (exp u,exp v))
+    (p : ∀ x y, Q (x,y) → 0 < x ∧ 0 < y) (b c : Prop) :
+    fme.quant P b c ↔ fme.quant Q b c
+  unfold fme.quant; apply fme.ask_exp
+  · intro u; apply fme.ask_exp
+    · exact e u
+    · intro y h; exact (p (exp u) y h).2
+  · intro x h; obtain ⟨y,k⟩ := fme.has c _ h; exact (p x y k).1
+
++ fme.large_exp (P Q : ℝ × ℝ → Prop) (e : ∀ u v, P (u,v) ↔ Q (exp u,exp v))
+    (p : ∀ x y, Q (x,y) → 0 < x ∧ 0 < y) (t : pg.Test) :
+    pg.large P t ↔ pg.large Q t
+  rw [←fme.mode_at,←fme.mode_at]; cases t <;> simp only [fme.mode,fme.quant_exp P Q e p]
+
++ fme.rank_exp (P Q : ℝ × ℝ → Prop) (e : ∀ u v, P (u,v) ↔ Q (exp u,exp v))
+    (p : ∀ x y, Q (x,y) → 0 < x ∧ 0 < y) :
+    pg.rank P = pg.rank Q
+  apply pg.flag_ext; intro t; rw [pg.flag_rank,pg.flag_rank]; exact fme.large_exp P Q e p t

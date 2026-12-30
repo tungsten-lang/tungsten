@@ -1,5 +1,5 @@
-import finite_normal_completion
-import finite_fano_frame
+import finite.normal_completion
+import finite.fano_frame
 
 + nqt.correct_gap : fhn.room 47 11 ∧ ¬fhn.room 47 12 ∧ ¬((8-1)*(8-1) < 47+2)
   decide

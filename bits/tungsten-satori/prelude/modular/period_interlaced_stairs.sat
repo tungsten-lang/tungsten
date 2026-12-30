@@ -1,0 +1,46 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Lift/DigitPoint/Periods.exists_interlaced_le_stairs.
+-- The shorter profile is the minimum with stairs of depth n.
+import modular.period_profile_bounds
+
+-> pw.below (n : ℕ) (c : ℝ) (a : ℕ → ℕ → ℝ → ℝ) (j : ℕ) : ℕ → ℝ → ℝ :=
+  pw.clip (stair.row n j*c) (a j)
+
+-> pw.interlace (c : ℝ) (a b : ℕ → ℕ → ℝ → ℝ) : Prop :=
+  ∀ j k u, 1<u → a (j+1) k u≤b j k u ∧ b j k u≤a j k u ∧ a j k u≤b j k u+c*u
+
++ pw.interlaced (n : ℕ) (c : ℝ) (a : ℕ → ℕ → ℝ → ℝ) (hc : 0<c)
+    (h : pw.under (n+1) c a) : pw.interlace c a (pw.below n c a)
+  intro j k u l
+  have lo := h.2 (j+1) k u l
+  have e : stair.row (n+1) (j+1)=stair.row n j
+    have q : n+1-(j+1)=n-j := by omega
+    unfold stair.row;rw [q]
+  rw [e] at lo
+  have hi := h.2 j k u l
+  have step : stair.row (n+1) j≤stair.row n j+1 := by linarith [(stair.row.step (n+1) j).2]
+  have p := mul_pos.real c u hc (by linarith)
+  have b := mul_le_mul_of_nonneg_right.real _ _ (c*u) step (by linarith)
+  unfold pw.below pw.clip;rw [if_pos l]
+  by_cases t : a j k u≤stair.row n j*c*u
+  · rw [if_pos t];refine ⟨h.1.2.1 j k u,?_,?_⟩ <;> linarith
+  rw [if_neg t];refine ⟨?_,?_,?_⟩ <;> linarith
+
++ pw.below.under (n : ℕ) (c : ℝ) (a : ℕ → ℕ → ℝ → ℝ) (hc : 0<c)
+    (h : pw.under (n+1) c a) : pw.under n c (pw.below n c a)
+  have inter := pw.interlaced n c a hc h
+  refine ⟨⟨?_,?_,?_⟩,?_⟩
+  · intro j;exact pw.clip.good _ (mul_nonneg.real _ c (stair.row.bound n j).1 (by linarith)) _ (h.1.1 j)
+  · intro j k u;by_cases l : 1<u
+    · exact le_trans.real _ _ _ (inter (j+1) k u l).2.1 (inter j k u l).1
+    unfold pw.below pw.clip;simp only [if_neg l];linarith
+  · intro j hj k u;unfold pw.below pw.clip;rw [stair.row.zero n j hj,zero_mul.real,zero_mul.real]
+    by_cases l : 1<u
+    · rw [if_pos l];by_cases t : a j k u≤0
+      · rw [if_pos t];linarith [pw.nonneg _ (h.1.1 j) k u]
+      rw [if_neg t]
+    rw [if_neg l]
+  intro j k u l;unfold pw.below pw.clip;rw [if_pos l]
+  by_cases t : a j k u≤stair.row n j*c*u
+  · rw [if_pos t];linarith
+  rw [if_neg t];linarith

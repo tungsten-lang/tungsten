@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- SmallIntegers.lean, Nat.mod_add_mul_div_add_le. Read the
+-- chart over Z first, keeping the result in the natural numbers.
+import modular.finite_product_draws
+
+-> vx.digit (q i x y : ℕ) : ℕ := x%q^3+i*(x/q^3)+(q^3-i)*y
+
++ vx.room (q i : ℕ) (p : 0<q) (h : i<q^2) : i≤q^3
+  have a := pow_le_pow_right.nat q 2 3 (by omega) (by omega);omega
+
++ vx.identity (q i x y : ℕ) (p : 0<q) (l : i<q^2) :
+    ((vx.digit q i x y):ℤ)=(x:ℤ)+(((q^3:ℕ):ℤ)-(i:ℤ))*((y:ℤ)-((x/q^3:ℕ):ℤ))
+  have e : ((q^3*(x/q^3)+x%q^3:ℕ):ℤ)=(x:ℤ) := by rw [div_add_mod.nat]
+  rw [cast_add.int,cast_mul.int] at e
+  unfold vx.digit
+  rw [cast_add.int,cast_add.int,cast_mul.int,cast_mul.int,cast_sub.int _ _ (vx.room q i p l)]
+  linarith
+
++ vx.shrink (q e i x y : ℕ) (p : 0<q) (l : i<q^2)
+    (large : 2+2^(e+4)≤q) (a : x≤(2*q)^(e+4)) (b : y≤q^e) :
+    vx.digit q i x y≤q^(e+4)
+  have c := pow_pos.nat q 3 p
+  have r := mod_lt.nat x _ c
+  have u := pow_le_pow_right.nat q 3 (e+3) (by omega) (by omega)
+  have f : (2*q)^(e+4)=2^(e+4)*q^(e+1)*q^3
+    rw [mul_pow.nat,pow_add.nat q e 4,pow_add.nat q e 1];ring
+  have g : x/q^3<2^(e+4)*q^(e+1)+1
+    apply (div_lt_iff_lt_mul.nat _ _ _ c).mpr
+    rw [f] at a;linarith
+  have h := mul_le_mul_left.nat i (x/q^3) (2^(e+4)*q^(e+1)) (by omega)
+  have j := mul_le_mul_right.nat (2^(e+4)*q^(e+1)) i (q^2) (by omega)
+  have k := mul_le_mul_left.nat (q^3-i) y (q^e) b
+  have m := mul_le_mul_right.nat (q^e) (q^3-i) (q^3) (by omega)
+  have n := mul_le_mul_right.nat (q^(e+3)) _ _ large
+  unfold vx.digit
+  rw [pow_add.nat q e 3] at u;rw [pow_add.nat q e 3] at n
+  rw [pow_add.nat q e 1] at j;rw [pow_add.nat q e 1] at h
+  rw [pow_add.nat q e 4];linarith

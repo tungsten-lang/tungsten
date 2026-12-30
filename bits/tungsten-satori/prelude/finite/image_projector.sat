@@ -1,0 +1,49 @@
+-- Project onto the image of U using the inverse of UᵀU on its support.
+import finite.form_support
+
+-> fsv.image (k : ℕ) (U X : ℕ → ℕ → ℝ) (i : ℕ) : ℕ → ℝ :=
+  fbi.map k U (fp.apply k X (U i))
+
++ fsv.trace (k d : ℕ) (U H X : ℕ → ℕ → ℝ) (g : fsv.gram k d U H) :
+    smq.tr d (fsv.image k U X) = smq.inner k H X
+  rw [smq.swap,←smq.replace k X (sqf.form d U) H g]
+  unfold smq.tr; unfold fsv.image; unfold fbi.map; unfold finite_l2.dot
+  rw [sum_below.swap.real]; unfold smq.inner; apply sum_below.congr; intro i hi
+  have e : ∀ t, fp.apply k X (U t) i = fbi.map k U (X i) t
+    intro t; rw [fp.apply,fbi.map,finite_l2.dot_comm]
+  rw [finite_l2.dot_comm,fop.entry,fop.act,finite_l2.transform]
+  apply sum_below.congr; intro t ht; rw [e]; ring
+
++ fsv.dual (k : ℕ) (H P X : ℕ → ℕ → ℝ) (h : fsv.inv k H P X)
+    (v : ℕ → ℝ) (f : fov.fix k P v) : ∀ i < k, fp.apply k H (fp.apply k X v) i = v i
+  obtain ⟨s,p,h0,e,u,y⟩ := h
+  intro i hi
+  have a : ∀ j < k, fp.apply k X (H i) j = P i j
+    intro j hj; rw [fp.apply,finite_l2.dot_comm,y i hi j hj]
+  change finite_l2.dot k (H i) (fp.apply k X v) = v i
+  rw [←fsv.adj k X e,fci.replace k (fp.apply k X (H i)) (P i) a]; exact f i hi
+
++ fsv.project (k d : ℕ) (U H P X : ℕ → ℕ → ℝ) (g : fsv.gram k d U H) (h : fsv.inv k H P X) :
+    fp.proj d (fsv.image k U X) ∧ smq.tr d (fsv.image k U X) = smq.tr k P
+  have f := fsv.rows k d U H P g h.2.2.1
+  constructor
+  · intro i hi j hj
+    unfold fsv.image; rw [fsv.form k d U H g,fci.replace k _ _ (fsv.dual k H P X h (U i) (f i hi))]
+    rw [←fsv.adj k X h.2.2.2.1,finite_l2.dot_comm]; rfl
+  rw [fsv.trace k d U H X g]; unfold smq.inner; unfold smq.tr
+  apply sum_below.congr; intro i hi; exact h.2.2.2.2.2 i hi i hi
+
++ fsv.cover (k d c : ℕ) (U H P X : ℕ → ℕ → ℝ) (g : fsv.gram k d U H) (h : fsv.inv k H P X)
+    (p : 0 < smq.tr k P) (l : (d:ℝ)-(c:ℝ)-1 < smq.tr k P) : fcm.range d c (fbi.map k U)
+  let R := fsv.image k U X
+  have s : smq.sym R
+    intro i j; rw [R_def,fsv.image,fbi.map,←fsv.adj k X h.2.2.2.1,finite_l2.dot_comm]
+  obtain ⟨v,t⟩ := fsv.project k d U H P X g h
+  rw [←R_def] at v t
+  obtain ⟨V,e⟩ := fcm.solve d c R s (by rw [t]; exact p)
+    (by rw [fov.tr d R v,t,pow_two.real]; exact mul_lt_mul_of_pos_right.real l p)
+  refine ⟨V,?_⟩; intro z a
+  obtain ⟨x,b⟩ := e z a
+  refine ⟨fp.apply k X (finite_l2.transform d U x),?_⟩
+  intro y; apply fsv.same; intro i hi
+  rw [←b i hi,R_def,fsv.image,finite_l2.dot_comm,←fbi.adjoint, fbi.map,←fsv.adj k X h.2.2.2.1]

@@ -1,0 +1,5 @@
+import modular.weighted_chart_rule
+
+#axioms AmpRule.chart_weight.nn
+#axioms AmpRule.chart_weight.mass
+#axioms AmpRule.chart_weight.sum

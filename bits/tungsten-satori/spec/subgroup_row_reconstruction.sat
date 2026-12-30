@@ -1,0 +1,5 @@
+import modular.subgroup_row_reconstruction
+
+#axioms amp.part.subgroup
+#axioms galg.orbit_table.row_main
+#axioms galg.orbit_table.row_absent

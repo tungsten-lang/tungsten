@@ -1,0 +1,3 @@
+import modular.graded_divided_lattice
+
+#axioms cuwa.shifted_lattice.divided

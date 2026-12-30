@@ -1,0 +1,44 @@
+-- Every entry of the image projector is a quadratic measurement
+-- of the original vector. Transport the two resolutions entrywise.
+import finite.quadratic_trace
+
+-> fsv.test (k : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (X : ℕ → ℕ → ℝ) (i j a : ℕ) : ℕ → ℝ :=
+  fp.apply k (M i) (fp.apply k X (M j a))
+
++ fsv.eval (k : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (X : ℕ → ℕ → ℝ) (x : fsv.sym k X) (i j : ℕ)
+    (s : smq.sym (M i)) (t : smq.sym (M j)) (y : ℕ → ℝ) :
+    smq.inner k (fsv.test k M X i j) (smq.dyad y) = fsv.image k (fbt.rows k M y) X i j
+  have g : ∀ a < k, fp.apply k (fsv.test k M X i j) y a = fp.apply k (M j) (fp.apply k X (fp.apply k (M i) y)) a
+    intro a ha
+    change finite_l2.dot k (fp.apply k (M i) (fp.apply k X (M j a))) y =
+      finite_l2.dot k (M j a) (fp.apply k X (fp.apply k (M i) y))
+    rw [fsv.adj k (M i) (by intro b hb c hc; exact s b c),fsv.adj k X x]
+  rw [stq.quadratic,fci.replace k _ _ g,fsv.adj k (M j) (by intro b hb c hc; exact t b c),
+    finite_l2.dot_comm,fsv.image,fbi.map,fbt.rows]
+
++ fsv.average (k : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (X : ℕ → ℕ → ℝ)
+    (x : fsv.sym k X) (i j : ℕ) :
+    smq.inner k (fsv.test k M X i j) fp.unit = fsv.avg k M X i j
+  rw [stq.identity,smq.tr,fsv.avg,fbt.total]
+  apply sum_below.congr; intro a ha
+  change finite_l2.dot k (M i a) (fp.apply k X (M j a)) = finite_l2.dot k (M j a) (fp.apply k X (M i a))
+  rw [←fsv.adj k X x,finite_l2.dot_comm]
+
++ fsv.off (k : ℕ) (P Q D : ℕ → ℕ → ℝ) (b : Q = stq.mix 1 (-1) fp.unit P)
+    (u : ∀ a < k, fov.fix k P (D a)) : smq.inner k D Q = 0
+  rw [b,stq.linear,stq.identity,smq.swap k D P,fxt.inclusion k P D u]; ring
+
++ fsv.zero (k : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (X P Q : ℕ → ℕ → ℝ)
+    (b : Q = stq.mix 1 (-1) fp.unit P) (i j : ℕ) (s : smq.sym (M i))
+    (u : ∀ a < k, fov.fix k P (M i a)) : smq.inner k (fsv.test k M X i j) Q = 0
+  apply fsv.off k P Q _ b; intro a ha; rw [fsv.test]
+  exact fsv.hold k P (M i) (by intro c hc e he; exact s c e) u _
+
++ fsv.entry (k n : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (A : ℕ → ℕ → ℝ)
+    (a : ∀ i < n, T i = smq.dyad (A i))
+    (M : ℕ → ℕ → ℕ → ℝ) (X : ℕ → ℕ → ℝ) (x : fsv.sym k X) (i j : ℕ)
+    (s : smq.sym (M i)) (t : smq.sym (M j))
+    (z : ℕ → ℝ) (D : ℕ → ℕ → ℝ) (h : fsv.synth k n T z D) :
+    (∑ l < n, z l*fsv.image k (fbt.rows k M (A l)) X i j) = smq.inner k (fsv.test k M X i j) D
+  rw [←fsv.pair k n T z D h]; apply sum_below.congr; intro l hl
+  rw [a l hl,fsv.eval k M X x i j s t]

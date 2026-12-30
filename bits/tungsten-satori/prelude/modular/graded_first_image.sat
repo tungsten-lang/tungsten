@@ -1,0 +1,26 @@
+-- The modulus uses the product of one fixed representative.
+-- Only the first k rows of a second product are needed here.
+import modular.graded_frame_row_factor
+import modular.graded_frame_congruence
+import modular.finite_scaled_image
+
++ cuwa.first_column_bound (N0 d s n k l q g h : ℕ) (par : cm_params N0 d) (pg : 1≤g)
+    (Z Z0 : ℕ → ℕ → ℂ) (eq : cmat.eq_on (k+1) Z Z0)
+    (Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (v x : ℝ)
+    (rows : cuwa.rows_index (cm_field d (cm_N1 N0 s)) k (cuwa.section_level k l) Z v)
+    (a : frame_ring.image_bound (cm_field d (cm_N1 N0 s)) (k+1) k h (fun _ => cmat.adj Z) Y x) :
+    let N := cm_N1 N0 s in
+    frame_ring.image_bound (cm_field d N) (k+1) (k+(k+1)) h (cuwa.product_columns n k l q g Z0) Y
+      ((g:ℝ)^(2*cuwa.section_level k l*euler_totient N)*x)
+  have F := frame_ring.cm N0 d s par
+  have fact := cuwa.rows_index.factors _ k (cuwa.section_level k l) Z v rows
+  obtain ⟨T,t,f,m,idx,bd,L,u,hit⟩ := frame_ring.image_bound.scale N0 d s (k+1) k h (cuwa.section_level k l) g par pg (fun _ => cmat.adj Z) Y x fact a
+  refine ⟨T,t,f,m,idx,bd,?_⟩
+  unfold cuwa.product_columns
+  apply frame_ring.adjoin.left _ F k (k+1) h
+  refine ⟨L,u,?_⟩
+  intro w fw i hi j hj
+  rw [←hit w fw i hi j hj]
+  apply cmat.mul_congr_left; intro r hr
+  unfold cuwa.product_rows cmat.scalar_multiple cmat.adj
+  rw [eq r (by omega) i hi]

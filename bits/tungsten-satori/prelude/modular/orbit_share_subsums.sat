@@ -1,0 +1,75 @@
+-- A list containing the support dominates any partial sum.
+import modular.stabilizer_weights
+import algebra.orbital_fourier
+
++ cfam_list.support_le (P : α → Prop) (k r : ℕ) (L X : ℕ → α)
+    (small : cfam_list P r X) (F : α → ℝ) (nn : ∀ a, 0≤F a)
+    (cover : ∀ a, P a → F a≠0 → cfs.mem k L a) :
+    (∑ t<r, F (X t))≤∑ j<k, F (L j)
+  set p := fun t => choice (fun j => j<k ∧ L j=X t) with hp
+  have read : ∀ t<r, F (X t)≠0 → p t<k ∧ L (p t)=X t
+    intro t ht ne; rw [hp]; exact choice.spec _ (cover _ (small.1 t ht) ne)
+  have inj : ∀ t<r, ∀ u<r, F (X t)≠0 → F (X u)≠0 → p t=p u → t=u
+    intro t ht u hu a b e; by_contra ne; apply small.2 t ht u hu ne
+    rw [←(read t ht a).2,e,(read u hu b).2]
+  have h := sum_below.restricted_injection_le.real k r (fun t => F (X t)≠0) p (fun j => F (L j)) (by intro j hj; exact nn _) (by intro t ht a; exact (read t ht a).1) inj
+  apply le_trans.real _ _ _ _ h
+  apply sum_le.real; intro t ht
+  by_cases e : F (X t)≠0
+  · rw [if_pos e,(read t ht e).2]; linarith
+  have a : F (X t)=0 := by by_contra z; exact e z
+  rw [if_neg e,a]; linarith
+
++ amp.orbit_share.partial (U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp U one mul inv) (pull : α → β → β)
+    (act : ∀ a b, U a → U b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (h : β → ℝ) (nn : ∀ z, 0≤h z) (y : β)
+    (k : ℕ) (L : ℕ → α) (list : cfam_list U k L)
+    (cover : ∀ a, U a → h (pull a y)≠0 → cfs.mem k L a)
+    (r : ℕ) (X : ℕ → α) (sub : cfam_list U r X) :
+    (∑ j<r, amp.orbit_share U pull h (pull (X j) y))≤1
+  have s := cfam_sum.of_list_support U (fun a => complex.of_real (h (pull a y))) k L list
+    (by intro a ha live; apply cover a ha; intro hz; apply live; rw [hz,complex.of_real_zero])
+  rw [csum.of_real_eq] at s
+  set d := ∑ j<k, h (pull (L j) y) with hd
+  have w : ∀ i<r, amp.orbit_share U pull h (pull (X i) y)=(1/max 1 d)*h (pull (X i) y)
+    intro i hi
+    have a := amp.orbit_share.reindex U one mul inv g pull act (fun z => complex.of_real (h z)) y (complex.of_real d) (X i) (sub.1 i hi)
+    have b := cfam_sum.eq_total _ _ _ (a.mp s)
+    unfold amp.orbit_share; rw [b,complex.of_real_re]
+  have bound : (∑ j<r, h (pull (X j) y))≤d
+    rw [hd]; exact cfam_list.support_le U k r L X sub (fun a => h (pull a y)) (by intro a; exact nn _) cover
+  rw [sum_below.congr _ _ r w,sum_const_mul.real]
+  have t := le_max_left.real 1 d
+  rw [mul_comm.real,←mul_div_assoc.real,mul_one.real]
+  apply (div_le_iff.real _ _ _ (by linarith)).mpr; linarith [le_max_right.real 1 d]
++ amp.orbit_share.window (U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp U one mul inv) (pull : α → β → β)
+    (act : ∀ a b, U a → U b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (h : β → ℝ) (nn : ∀ z, 0≤h z)
+    (k : ℕ) (L : ℕ → α) (list : cfam_list U k L)
+    (cover : ∀ a, U a → ∀ z, h z≠0 → h (pull a z)≠0 → cfs.mem k L a)
+    (y : β) (r : ℕ) (X : ℕ → α) (sub : cfam_list U r X) :
+    (∑ j<r, amp.orbit_share U pull h (pull (X j) y))≤1
+  by_cases e : ∃ u, U u ∧ h (pull u y)≠0
+  · obtain ⟨u,hu,nz⟩ := e
+    have ok : cfam_list U k (fun i => mul u (L i))
+      constructor
+      · intro i hi; exact g.mul_in u _ hu (list.1 i hi)
+      intro i hi j hj ne eq; apply list.2 i hi j hj ne
+      exact cspa.cancel_left U one mul inv g u _ _ hu (list.1 i hi) (list.1 j hj) eq
+    have c : ∀ a, U a → h (pull a y)≠0 → cfs.mem k (fun i => mul u (L i)) a
+      intro a ha live
+      have v := g.mul_in _ _ (g.inv_in u hu) ha
+      have eq : mul u (mul (inv u) a)=a
+        rw [←g.assoc _ _ _ hu (g.inv_in u hu) ha,g.mul_inv u hu,g.one_mul a ha]
+      have hit : h (pull (mul (inv u) a) (pull u y))≠0
+        rw [←act _ _ hu v,eq]; exact live
+      obtain ⟨i,hi,b⟩ := cover _ v _ nz hit
+      use i; refine ⟨hi,?_⟩; rw [b,eq]
+    exact amp.orbit_share.partial U one mul inv g pull act h nn y k (fun i => mul u (L i)) ok c r X sub
+  have z : (∑ j<r, amp.orbit_share U pull h (pull (X j) y))=0
+    apply sum_below.eq_zero.real; intro j hj
+    have off : h (pull (X j) y)=0 := by by_contra ne; exact e ⟨X j,sub.1 j hj,ne⟩
+    unfold amp.orbit_share; rw [off,mul_zero.real]
+  rw [z]; linarith

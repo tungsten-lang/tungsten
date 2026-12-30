@@ -1,0 +1,49 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Use saturation for all marks, for the coarse flag
+-- as well as the flags representing an arbitrary test.
+import modular.section_saturated_tests
+import modular.section_grid_model
+
+structure JetAtlas ρ σ τ η :=
+  (base : SectionAtlas ρ σ τ)
+  (lattice : ρ → JetLattice η)
+
+-> dz.lift (J : JetLattice η) (S : SectionRanks β) (C : SectionChart α σ) (P : UnitPencil α δ)
+    (G : β → σ → Prop) (r : (σ → Prop) → ℝ) (V : δ → α)
+    (s : ℕ → ℕ) (X : ℕ → α) (c : ℝ) (A : ℕ → β) (w : δ) : Prop :=
+  P.X.finite w ∧ cz.samples S C G c A (V w) ∧
+  c^2*(P.U.len (V w))^2=cz.energy (cz.mass S) (S.rank S.top) (cz.profile S C r c (V w)) S.N ∧
+  c^2*(P.B.len w)^2=cz.read S A (cz.pair S A) ∧
+  c^2*cz.contacts P S.n s X w=cz.read S A (cz.contact S) ∧
+  c^2*P.X.deg w≤cz.read S A S.quot ∧ dz.approx J S P s X (fun i => az.rank C.H r (X i)) c A w
+
+-> dz.grid (M : JetAtlas ρ σ τ η) (k : ρ) (C : SectionChart α σ)
+    (P : UnitPencil α δ) (r : (σ → Prop) → ℝ) (V : δ → α)
+    (n : ℕ) (s : ℕ → ℕ) (c : ℝ) : Prop :=
+  ∀ X, bz.weights (az.grid C.H C.U c) n X →
+    ∀ L, bz.range C.J C.H n X c L → ∃ S : SectionRanks τ,
+      S.n=n ∧ S.L=L ∧ dz.supply (M.lattice k) S ∧ cz.observe S C ((SectionAtlas.G M.base k)) r ∧
+      (∀ d, S.span d=SectionAtlas.gen M.base k d (bz.gamma C.J C.H n X c L d)) ∧
+      ∀ A, cz.flag S A → ∃ w, dz.lift (M.lattice k) S C P ((SectionAtlas.G M.base k)) r V s X c A w
+
+-> dz.atlas (M : JetAtlas ρ σ τ η) (k : ρ) (C : SectionChart α σ)
+    (P : UnitPencil α δ) (r : (σ → Prop) → ℝ) (V : δ → α) (s : ℕ → ℕ) : Prop :=
+  (∀ d A, C.span d A=(SectionAtlas.G M.base k) (SectionAtlas.gen M.base k d A)) ∧
+  ∀ L : ℝ, ∃ c, 0<c ∧ L≤c ∧ dz.grid M k C P r V 3 s c ∧ dz.grid M k C P r V 4 s c
+
++ dz.grid_data (M : JetAtlas ρ σ τ η) (k : ρ) (C : SectionChart α σ)
+    (P : UnitPencil α δ) (r : (σ → Prop) → ℝ) (V : δ → α)
+    (n : ℕ) (s : ℕ → ℕ) (c : ℝ) (d : dz.grid M k C P r V n s c) :
+    cz.grid M.base k C P r V n s c
+  intro X x L l
+  obtain ⟨S,u,v,b,o,g,t⟩ := d X x L l
+  refine ⟨S,u,v,dz.provide (M.lattice k) S b,o,g,?_⟩
+  intro A a
+  obtain ⟨w,f,j,y,z,h,i,s1⟩ := t A a
+  exact ⟨w,f,j,y,z,h,i,dz.tests (M.lattice k) S P s X (fun m => az.rank C.H r (X m)) c A w s1⟩
+
++ dz.atlas_data (M : JetAtlas ρ σ τ η) (k : ρ) (C : SectionChart α σ)
+    (P : UnitPencil α δ) (r : (σ → Prop) → ℝ) (V : δ → α)
+    (s : ℕ → ℕ) (d : dz.atlas M k C P r V s) : cz.atlas M.base k C P r V s
+  refine ⟨d.1,?_⟩;intro L;obtain ⟨c,p,l,t,w⟩ := d.2 L
+  exact ⟨c,p,l,dz.grid_data M k C P r V 3 s c t,dz.grid_data M k C P r V 4 s c w⟩

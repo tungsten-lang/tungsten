@@ -1,0 +1,5 @@
+import modular.scalar_high_digits
+
+#axioms wx.blocks
+#axioms wx.whole
+#axioms wx.remainder

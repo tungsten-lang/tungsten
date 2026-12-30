@@ -1,4 +1,4 @@
-import finite_walsh_compression
+import finite.walsh_compression
 
 + wft.rectangular (X Y : ℕ → ℕ → ℝ) (g : wcp.integral 3 17 11 X Y) :
     ∃ U V : ℕ → ℕ, (∀ i < 17, U i < 8) ∧ (∀ j < 11, V j < 8) ∧

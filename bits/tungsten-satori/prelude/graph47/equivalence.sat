@@ -1,0 +1,45 @@
+-- A complete family witnesses the original frame in both directions.
+-- The class sizes and all block equations follow from table validity.
+import graph47.table
+import graph47.extract
+import graph47.reconstruction
+import simple.pairing_graph
+
++ g47.valid_size (m : ℕ) (B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (u : g47.table m B C) :
+    m ≤ 960 ∧ (m = 960 ↔ ∀ c < 3, g47.count m C c = 320)
+  exact g47.limit m _ B C u.2.2 (g47.validate m B C u)
+
++ g47.criterion : sqf.exists_at 47 ↔ ∃ F B C, srg.regular 165 36 3 9 F ∧ g47.family 960 F B C
+  constructor
+  · intro f; obtain ⟨E,h⟩ := spn.graph_forty_seven.mp f; exact g47.necessary E h
+  · intro f; obtain ⟨F,B,C,h,g⟩ := f
+    obtain ⟨A,p⟩ := g47.rebuild F h 960 B C g
+    exact ⟨1128,A,A,48,1,by decide,by decide,by decide,p⟩
+
++ g47.tables : sqf.exists_at 47 ↔ ∃ B C, g47.table 960 B C
+  rw [g47.criterion]; constructor
+  · intro f; obtain ⟨F,B,C,h,g⟩ := f
+    exact ⟨B,C,(g47.table_of F B C h g).1⟩
+  · intro f; obtain ⟨B,C,u⟩ := f
+    exact ⟨g47.infer 960 B C,B,C,u.2.2,g47.validate 960 B C u⟩
+
++ g47.neighbors : sqf.exists_at 47 → ∃ F, srg.regular 243 66 9 21 F
+  intro f; obtain ⟨E,h⟩ := spn.graph_forty_seven.mp f
+  have e : ∃ j < 1127, 0 ≠ j ∧ E 0 j = 0
+    by_contra g
+    have p : (∑ j < 1127, E 0 j) = ∑ j < 1127, (1-fp.unit 0 j)
+      apply sum_below.congr; intro j hj; by_cases b : j = 0
+      · rw [b,h.1.1 0 (by decide),fp.unit,if_pos (by rfl)]; ring
+      rw [fp.unit,if_neg b]
+      obtain v | v := h.1.2.1 0 (by decide) j hj
+      · exfalso; exact g ⟨j,hj,by omega,v⟩
+      · rw [v]; ring
+    have q : (∑ j < 1127, fp.unit 0 j) = 1
+      rw [←sum_below.single.real (fun i => 1) 1127 0 (by decide)]
+      apply sum_below.congr; intro j hj; unfold fp.unit; ring
+    rw [h.2.1 0 (by decide),sum_sub.real,sum_const.real,q] at p
+    have v : ((1127:ℕ):ℝ) = 1127 := by decide
+    linarith
+  obtain ⟨j,hj,v,t⟩ := e
+  obtain ⟨T,_,q⟩ := g47.nonedge E h 0 j (by decide) hj v t
+  exact ⟨gnb.local E T,q⟩

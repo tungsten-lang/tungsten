@@ -1,0 +1,9 @@
+import modular.gram_section_swept_support
+
+#axioms sgrid.radius.loss
+#axioms sgrid.radius.room
+#axioms sgrid.radius.ge
+#axioms sgrid.radius.swept
+#axioms sgrid.weight.abs
+#axioms sgrid.twist.energy
+#axioms sgrid.allowance.radius

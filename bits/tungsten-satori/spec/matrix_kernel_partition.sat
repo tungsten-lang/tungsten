@@ -1,0 +1,3 @@
+import modular.matrix_kernel_partition
+
+#axioms cmat.kernel_partition.exists

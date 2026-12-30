@@ -1,0 +1,34 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The scaled contact test replaces the middle face in the torus calculation.
+import modular.pencil_degree_from_middle
+import modular.pencil_middle_comparison
+
++ oz.torus (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m) (c : yx.constants P)
+    (ex : yx.exists P) (one : yx.single P) (T : OrbitTriple α) (g : δ) (s : oz.triple P T g)
+    (x : α) (b : yx.split P.U T x) :
+    P.U.inner (P.U.join x T.up) T.y-P.U.inner T.up T.y≤P.X.contact T.lo x g
+  have a := oz.test P m ⟨h,c,ex⟩ T g s T.up
+  have l := yx.upper P m h c one T.hi T.up g s.2.1.1
+  have d := (oz.saturated P m ⟨h,c,ex⟩ T g s).2.2
+  obtain ⟨r,e⟩ := yx.graded P.U h.1.1 T x s.1 b
+  have u := yx.ascent P m h c T.lo T.down (P.U.join x T.up) g
+  rw [e] at u
+  linarith [oz.middle P m ⟨h,c,ex⟩ T g s _ r]
+
++ oz.hit (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
+    (T : OrbitTriple α) (g : δ) (s : oz.triple P T g)
+    (x : α) (p u j : ℕ) (a d t : ℝ) (pd : 0<d) (pt : 0<t)
+    (b : yx.translate P.U T x p u j a P.N d)
+    (l : wx.gaps t (wx.row p u a (j+1)) (wx.row p u a j)) :
+    P.N*d*(t*(P.U.len x)^2)≤P.X.contact T.lo (P.U.scale P.N (P.U.scale t x)) g
+  obtain ⟨v,c,e⟩ := h
+  obtain ⟨gr,H,iso,y,stable⟩ := b
+  have k := v.1;have n := v.2.2.1
+  have up := yx.up P.U k x T.up H P.N n (stable 0 1 (by linarith) (by linarith) (by intro i z pz;linarith))
+  have r := stable t 1 (by linarith) (by linarith) (by intro i z pz;linarith [l i z pz])
+  rw [yx.unit P.U k T.up] at r
+  have f := yx.product P.U k (P.U.scale d x) T.y T.up H iso up _ r y
+  have w := yx.scale_split P.U k T _ P.N (by linarith) (yx.scale_split P.U k T x t (by linarith) gr)
+  have z := oz.torus P m v c e (yx.one P e) T g s _ w
+  rw [k.1.1.2.1 d (by linarith),k.1.1.1 _ x,k.1.1.2.1 P.N (by linarith),k.1.1.2.1 t (by linarith),rc.diag P.U k.1.1 k.1.2.1] at f
+  linarith

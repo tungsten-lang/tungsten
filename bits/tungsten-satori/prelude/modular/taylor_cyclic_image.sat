@@ -1,0 +1,41 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The horizontal image, and then the scalar, are choices from
+-- proved nonempty sets. The same scalar works on every active pair.
+import modular.taylor_cyclic_sections
+
+-> tz.image (M : JetGeometry σ η) (U : σ → σ) (q : ℕ) (e : σ) : σ :=
+  choice (fun z => tz.relate M q (U e) (U z))
+
+-> tz.scalar (A : CommRing σ) (J : σ → Prop) (e y : σ) : σ :=
+  choice (fun s => sz.cong A J (A.mul s e) y)
+
++ tz.at_image (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r) (U : σ → σ) (q : ℕ) (e : σ) (h : tz.range M U) :
+    tz.relate M q (U e) (U (tz.image M U q e))
+  unfold tz.image
+  exact choice.spec (fun z => tz.relate M q (U e) (U z)) (tz.column M E r o q U h e)
+
++ tz.active (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (A : CommRing σ) (U V : σ → σ) (I J : σ → Prop) (o : iz.model M E r)
+    (q : ℕ) (h : tz.pencil M A U V I J) (e : σ) (he : sz.ann A I e) :
+    sz.ann A I (tz.image M U q e)
+  have g := tz.at_image M E r o U q e h.1
+  have k := tz.at_image M E r o V q e h.2.1
+  have u : sz.cong A J (A.mul A.one e) e := by rw [A.one_mul];intro y hy;rfl
+  exact (tz.line_map M E r A U V I J o q A.one (h.2.2 A.one) _ _ _ _ g k he u).1
+
++ tz.at_scalar (A : CommRing σ) (I J : σ → Prop) (e y : σ)
+    (cyc : tz.cyclic A I J e) (hy : sz.ann A I y) :
+    sz.cong A J (A.mul (tz.scalar A J e y) e) y
+  unfold tz.scalar
+  exact choice.spec (fun s => sz.cong A J (A.mul s e) y) (cyc.2 y hy)
+
++ tz.independent (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (A : CommRing σ) (U V : σ → σ) (I J : σ → Prop) (o : iz.model M E r)
+    (q : ℕ) (h : tz.pencil M A U V I J) (e : σ) (cyc : tz.cyclic A I J e)
+    (s b : σ) (f : tz.anchor M A U J e s q) (g : tz.anchor M A U J e b q)
+    (x : σ) (hx : sz.ann A I x) : sz.cong A J (A.mul s x) (A.mul b x)
+  have w := tz.at_image M E r o V q x h.2.1
+  have z := tz.transport M E r A U V I J o q h e cyc s f _ _ hx w
+  have y := tz.transport M E r A U V I J o q h e cyc b g _ _ hx w
+  intro t ht;rw [z t ht,y t ht]

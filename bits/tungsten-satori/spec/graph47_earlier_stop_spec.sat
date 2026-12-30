@@ -1,4 +1,4 @@
-import graph47_earlier_stop
+import graph47.earlier_stop
 
 + nqt.steps : 949-912 = 37 ∧ 953-949 = 4
   decide

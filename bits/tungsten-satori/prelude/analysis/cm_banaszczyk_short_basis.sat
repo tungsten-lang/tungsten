@@ -1,0 +1,2362 @@
+-- Polynomial-Constant CM Short Bases via Banaszczyk Transference (Module M, prefix `cmbs.`).
+--
+-- Discharges `cscb.short_basis` (`modular/cm_short_basis.sat`) with the polynomial constant
+--   `cmbs.c d N1 n = 12 * φ(N1) * n² * d * N1 + 1`
+-- (`log c = O(log φ + log n + log d + log N1)`), slashing the `csbp.log_class_count_le`
+-- exponent by a full factor of `n²` (from `O(φ³ n⁴ log N1)` down to `O(φ³ n² log N1)`):
+--   1. Euler's Trace-Dual Different Lemma (`cmbs.trace_dual_dvd`):
+--        `z ∈ E`, `(∀ a ∈ 𝓞_E, Tr_{E/ℚ}(a z) ∈ ℤ)  ⇒  d · N1 · z ∈ 𝓞_E`
+--      via quadratic trace inversion (`d % 4 = 3`) + `cyclotomic_synth_div` + `cm_rel_different_gen.dvd_N1`.
+--   2. Unscaled real Minkowski embedding `cmbs.M_lat` (`2 X × 2 X`, `X = φ(N1) n`) from `fcdb.cm_lat_mat`,
+--      exact trace inner product `⟨ι(u), ι(v)⟩ = (1/2) Tr_{E/ℚ}(h(u, v))`, integral Gram matrix `G_Λ`,
+--      and rational preimage of any dual lattice vector (`cmbs.dual_vec_rational`).
+--   3. ℤ-HNF real basis `(A, Ainv)` of `ι(L_g)` via `rlt.int_sublattice_basis`, strong-approximation
+--      membership `u' = d · N1 · u ∈ L_g` via `cscb.approx_good` with scalar `Yi = (Q² D_u)⁻¹ I_n`,
+--      and dual-lattice minimum lower bound `‖y‖² ≥ 1 / (d · N1)²` (`cmbs.dual_min_sq`).
+--   4. Banaszczyk transference (`rlt.banaszczyk_transference`) + Frobenius perturbation invertibility
+--      (`rlt.frob_pert_invertible`) → `cmbs.short_basis`, `cmbs.log_c_le`, `cmbs.log_B_le`,
+--      and `cmbs.log_class_count_le`.
+--
+-- Proved unconditionally on Satori's HOL kernel (0 custom axioms, 0 sorry, 0 auto).
+
+import analysis.real_lattice_transference
+import analysis.fock_cm_doubling_bridge
+import modular.cm_short_basis_exists
+import modular.cm_short_basis_constants
+import number_theory.cm_even_trace
+
+-- ====================================================================================
+-- SECTION 1: EULER'S TRACE-DUAL DIFFERENT LEMMA (`cmbs.trace_dual_dvd`)
+-- ====================================================================================
+
+private theorem cmbs_complex_mul_eq_zero (a b : ℂ) (h : complex.mul a b = complex.zero) :
+    a = complex.zero ∨ b = complex.zero := by
+  by_cases ha : a = complex.zero
+  · left; exact ha
+  · right; by_contra hb; exact complex.mul_ne_zero a b ha hb h
+
+private theorem cmbs_complex_eq_of_sub_zero (a b : ℂ) (h : complex.sub a b = complex.zero) : a = b := by
+  calc a = complex.add (complex.sub a b) b := by ring
+    _ = complex.add complex.zero b := by rw [h]
+    _ = b := by ring
+
+private theorem cmbs_quad_c0_conj_eq (d : ℕ) :
+    complex.conj (quad_c0 d) = complex.mul (complex.of_real (1 / 2)) (complex.sub complex.one (quad_sqrt_neg d)) := by
+  apply complex.ext
+  · unfold quad_c0 quad_sqrt_neg complex.of_real complex.one; simp [complex.mul_re, complex.sub_re]
+  · unfold quad_c0 quad_sqrt_neg complex.of_real complex.one; simp [complex.mul_im, complex.sub_im]; linarith
+
+private theorem cmbs_quad_c0_eq (d : ℕ) :
+    quad_c0 d = complex.mul (complex.of_real (1 / 2)) (complex.add complex.one (quad_sqrt_neg d)) := by
+  apply complex.ext
+  · unfold quad_c0 quad_sqrt_neg complex.of_real complex.one; simp [complex.mul_re, complex.add_re]
+  · unfold quad_c0 quad_sqrt_neg complex.of_real complex.one; simp [complex.mul_im, complex.add_im]; linarith
+
+private theorem cmbs_quad_c0_conj_mem_int (d : ℕ) : quad_int d (complex.conj (quad_c0 d)) := by
+  refine ⟨1, -1, ?_⟩
+  apply complex.ext
+  · unfold quad_c0 c_of_int complex.of_real; simp [complex.add_re, complex.mul_re]
+  · unfold quad_c0 c_of_int complex.of_real; simp [complex.add_im, complex.mul_im]; linarith
+
+-- Step 1A: Quadratic trace-dual different lemma for K = ℚ(√-d), d ≡ 3 (mod 4):
+-- If y ∈ K satisfies Tr_{K/ℚ}(y) ∈ ℤ and Tr_{K/ℚ}(conj(ω_d) · y) ∈ ℤ, then d · y ∈ 𝓞_K.
+private theorem cmbs_quad_trace_dual (d : ℕ) (hd4 : d % 4 = 3) (y : ℂ) (hy : quad_field d y)
+    (ht1 : czint (complex.add y (complex.conj y)))
+    (ht2 : czint (complex.add (complex.mul (complex.conj (quad_c0 d)) y) (complex.conj (complex.mul (complex.conj (quad_c0 d)) y)))) :
+    quad_int d (complex.mul (complex.of_real (d : ℝ)) y) := by
+  obtain ⟨a, b, ha, hb, hy_eq⟩ := hy
+  have htr1_eq : complex.add y (complex.conj y) = complex.mul (complex.of_real 2) a := by
+    rw [hy_eq, complex.conj_add, complex.conj_mul, crat.conj_eq a ha, crat.conj_eq b hb, quad_sqrt_neg.conj]
+    have h2 : complex.of_real 2 = complex.add complex.one complex.one := by
+      apply complex.ext <;> unfold complex.of_real complex.one <;> simp [complex.add_re, complex.add_im] <;> ring
+    rw [h2]; ring
+  have htr2_eq : complex.add (complex.mul (complex.conj (quad_c0 d)) y) (complex.conj (complex.mul (complex.conj (quad_c0 d)) y)) =
+      complex.add a (complex.mul (complex.of_real (d : ℝ)) b) := by
+    rw [hy_eq, cmbs_quad_c0_conj_eq, complex.conj_mul, complex.conj_add, complex.conj_mul,
+        complex.conj_mul, complex.conj_of_real, complex.conj_sub, complex.conj_one,
+        crat.conj_eq a ha, crat.conj_eq b hb, quad_sqrt_neg.conj]
+    have hsq := quad_sqrt_neg.sq d
+    have h2half : complex.add (complex.of_real (1 / 2)) (complex.of_real (1 / 2)) = complex.one := by
+      apply complex.ext <;> unfold complex.of_real complex.one <;> simp [complex.add_re, complex.add_im] <;> ring
+    have hexp : complex.add
+        (complex.mul (complex.mul (complex.of_real (1 / 2)) (complex.sub complex.one (quad_sqrt_neg d))) (complex.add a (complex.mul b (quad_sqrt_neg d))))
+        (complex.mul (complex.mul (complex.of_real (1 / 2)) (complex.sub complex.one (complex.neg (quad_sqrt_neg d)))) (complex.add a (complex.mul b (complex.neg (quad_sqrt_neg d))))) =
+        complex.sub
+          (complex.mul (complex.add (complex.of_real (1 / 2)) (complex.of_real (1 / 2))) a)
+          (complex.mul (complex.add (complex.of_real (1 / 2)) (complex.of_real (1 / 2))) (complex.mul b (complex.mul (quad_sqrt_neg d) (quad_sqrt_neg d)))) := by ring
+    rw [hexp, h2half, hsq]; ring
+  rw [htr1_eq] at ht1
+  rw [htr2_eq] at ht2
+  obtain ⟨t1, ht1_eq⟩ := ht1
+  obtain ⟨t2, ht2_eq⟩ := ht2
+  let k : ℕ := (d + 1) / 2
+  have hk2 : 2 * k = d + 1 := by rw [k_def]; omega
+  refine ⟨(k : ℤ) * t1 - t2, 2 * t2 - t1, ?_⟩
+  have hc1 : c_of_int ((k : ℤ) * t1 - t2) = complex.sub (complex.mul (complex.of_real (k : ℝ)) (c_of_int t1)) (c_of_int t2) := by
+    unfold c_of_int
+    rw [int_cast_sub.real, int_cast_mul.real]
+    apply complex.ext <;> unfold complex.of_real <;> simp [complex.sub_re, complex.sub_im, complex.mul_re, complex.mul_im] <;> ring
+  have hc2 : c_of_int (2 * t2 - t1) = complex.sub (complex.mul (complex.of_real 2) (c_of_int t2)) (c_of_int t1) := by
+    unfold c_of_int
+    rw [int_cast_sub.real, int_cast_mul.real]
+    apply complex.ext <;> unfold complex.of_real <;> simp [complex.sub_re, complex.sub_im, complex.mul_re, complex.mul_im] <;> ring
+  rw [hc1, hc2, ← ht1_eq, ← ht2_eq, cmbs_quad_c0_eq, hy_eq]
+  have hkr : complex.mul (complex.of_real (k : ℝ)) (complex.of_real 2) = complex.add (complex.of_real (d : ℝ)) complex.one := by
+    have hk_r : (k : ℝ) * 2 = (d : ℝ) + 1 := by
+      have hc : ((2 * k : ℕ) : ℝ) = ((d + 1 : ℕ) : ℝ) := by rw [hk2]
+      rw [cast_mul.real, cast_add.real, cast_one.real] at hc
+      have h2 : ((2 : ℕ) : ℝ) = 2 := by norm_num
+      linarith
+    apply complex.ext <;> unfold complex.of_real complex.one <;> simp [complex.mul_re, complex.mul_im, complex.add_re, complex.add_im]
+    linarith
+  have hhalf2 : complex.mul (complex.of_real 2) (complex.of_real (1 / 2)) = complex.one := by
+    apply complex.ext <;> unfold complex.of_real complex.one <;> simp [complex.mul_re, complex.mul_im] <;> ring
+  have hrw1 : complex.mul (complex.of_real (k : ℝ)) (complex.mul (complex.of_real 2) a) =
+      complex.mul (complex.mul (complex.of_real (k : ℝ)) (complex.of_real 2)) a := by ring
+  have hrw2 : complex.mul (complex.sub (complex.mul (complex.of_real 2) (complex.add a (complex.mul (complex.of_real (d : ℝ)) b))) (complex.mul (complex.of_real 2) a))
+      (complex.mul (complex.of_real (1 / 2)) (complex.add complex.one (quad_sqrt_neg d))) =
+      complex.mul (complex.mul (complex.of_real 2) (complex.of_real (1 / 2)))
+        (complex.mul (complex.mul (complex.of_real (d : ℝ)) b) (complex.add complex.one (quad_sqrt_neg d))) := by ring
+  rw [hrw1, hkr, hrw2, hhalf2]; ring
+
+-- Step 1B: K-linearity of cm_trace.relative and Euler's relative different lemma:
+private theorem cmbs_rel_trace_quad_mul (d N1 : ℕ) (F : ctp.field_ok d N1) (α x : ℂ)
+    (hα : quad_field d α) (hx : cm_field d N1 x) :
+    cm_trace.relative d N1 (complex.mul α x) = complex.mul α (cm_trace.relative d N1 x) := by
+  unfold cm_trace.relative
+  rw [← csum.scale_left]
+  apply csum.congr; intro v _
+  by_cases hv : zmod.is_unit N1 v
+  · rw [if_pos hv, if_pos hv]
+    have hαE := cm_field.of_quad d N1 F.prime F.d4 F.N1_pos F.not_dvd α hα
+    rw [cm_gal.map_mul d N1 v F.prime F.d4 F.N1_pos F.not_dvd hv α x hαE hx,
+        cm_gal.fix_quad d N1 v F.prime F.d4 F.N1_pos F.not_dvd hv α hα]
+  · rw [if_neg hv, if_neg hv, complex.mul_zero]
+
+private theorem cmbs_synth_div_mem_int (d N1 k : ℕ) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1) :
+    cm_int d N1 (cyclotomic_synth_div N1 k (zeta_q N1)) := by
+  have hOE := cm_int.subring d N1 hd4 hN1
+  unfold cyclotomic_synth_div
+  apply csubring.csum_mem (cm_int d N1) hOE
+  intro t _
+  obtain ⟨c, hc⟩ := cyclotomic_cpoly.czint N1 hN1 (k + 1 + t)
+  have h1 : cm_int d N1 (cyclotomic_cpoly N1 (k + 1 + t)) := by
+    rw [hc]; exact cm_int.of_int d N1 hd4 hN1 c
+  exact hOE.2.2.2.2 _ _ h1 (cm_int.pow_zeta_mem d N1 hd4 hN1 t)
+
+private theorem cmbs_synth_div_gal (d N1 k v : ℕ) (F : ctp.field_ok d N1) (hv : zmod.is_unit N1 v) :
+    cm_gal d N1 v (cyclotomic_synth_div N1 k (zeta_q N1)) =
+      cyclotomic_synth_div N1 k (cpow_nat (zeta_q N1) v) := by
+  have hE := cm_field.subfield d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  have hzm := cm_field.zeta_mem d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  unfold cyclotomic_synth_div
+  have hmem : ∀ t < euler_totient N1 - k, cm_field d N1 (complex.mul (cyclotomic_cpoly N1 (k + 1 + t)) (cpow_nat (zeta_q N1) t)) := by
+    intro t _
+    have h1 := cm_field.of_quad d N1 F.prime F.d4 F.N1_pos F.not_dvd _ (quad_field.of_crat d _ (cyclotomic_cpoly.crat N1 (k + 1 + t) F.N1_pos))
+    exact hE.1.2.2.2.2 _ _ h1 (csubring.cpow_mem _ hE.1 (zeta_q N1) hzm t)
+  rw [cm_gal.map_csum d N1 v F.prime F.d4 F.N1_pos F.not_dvd hv _ _ hmem]
+  apply csum.congr; intro t _
+  have h1q := quad_field.of_crat d _ (cyclotomic_cpoly.crat N1 (k + 1 + t) F.N1_pos)
+  have h1 := cm_field.of_quad d N1 F.prime F.d4 F.N1_pos F.not_dvd _ h1q
+  have h2 := csubring.cpow_mem _ hE.1 (zeta_q N1) hzm t
+  rw [cm_gal.map_mul d N1 v F.prime F.d4 F.N1_pos F.not_dvd hv _ _ h1 h2,
+      cm_gal.fix_quad d N1 v F.prime F.d4 F.N1_pos F.not_dvd hv _ h1q,
+      cm_gal.map_pow d N1 v F.prime F.d4 F.N1_pos F.not_dvd hv (zeta_q N1) hzm t,
+      cm_gal.zeta d N1 v F.prime F.d4 F.N1_pos F.not_dvd hv]
+
+private theorem cmbs_euler_rel_diff (d N1 : ℕ) (F : ctp.field_ok d N1) (hN1_2 : 2 ≤ N1) (z1 : ℂ) (hz1 : cm_field d N1 z1)
+    (hrel : ∀ b : ℂ, cm_int d N1 b → quad_int d (cm_trace.relative d N1 (complex.mul b z1))) :
+    cm_int d N1 (complex.mul (cm_rel_different_gen N1) z1) := by
+  have hE := cm_field.subfield d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  let m := euler_totient N1
+  let c : ℕ → ℂ := fun k => cm_trace.relative d N1 (complex.mul (cyclotomic_synth_div N1 k (zeta_q N1)) z1)
+  have hc_int : ∀ k < m, quad_int d (c k) := by
+    intro k _; rw [c_def]
+    exact hrel _ (cmbs_synth_div_mem_int d N1 k F.d4 F.N1_pos)
+  have heval : cpoly_eval c m (zeta_q N1) = complex.mul (cm_rel_different_gen N1) z1 := by
+    unfold cpoly_eval
+    have hcon1 : csum m (fun k => complex.mul (c k) (cpow_nat (zeta_q N1) k)) =
+        csum m (fun k => csum N1 (fun v => complex.mul
+          (if zmod.is_unit N1 v then cm_gal d N1 v (complex.mul (cyclotomic_synth_div N1 k (zeta_q N1)) z1) else complex.zero)
+          (cpow_nat (zeta_q N1) k))) := by
+      apply csum.congr; intro k _; rw [c_def]; unfold cm_trace.relative; rw [← csum.scale_right]
+    rw [hcon1, csum.swap]
+    have h1lt : 1 < N1 := by omega
+    have hu1 : zmod.is_unit N1 1 := zmod.unit_one N1 hN1_2
+    have hcon2 : csum N1 (fun v => csum m (fun k => complex.mul
+          (if zmod.is_unit N1 v then cm_gal d N1 v (complex.mul (cyclotomic_synth_div N1 k (zeta_q N1)) z1) else complex.zero)
+          (cpow_nat (zeta_q N1) k))) =
+        csum N1 (fun v => if v = 1 then complex.mul (cm_rel_different_gen N1) z1 else complex.zero) := by
+      apply csum.congr; intro v hv
+      by_cases huv : zmod.is_unit N1 v
+      · have hfac : csum m (fun k => complex.mul
+              (if zmod.is_unit N1 v then cm_gal d N1 v (complex.mul (cyclotomic_synth_div N1 k (zeta_q N1)) z1) else complex.zero)
+              (cpow_nat (zeta_q N1) k)) =
+            complex.mul (cm_gal d N1 v z1)
+              (cpoly_eval (fun k => cyclotomic_synth_div N1 k (cpow_nat (zeta_q N1) v)) m (zeta_q N1)) := by
+          unfold cpoly_eval; rw [← csum.scale_left]
+          apply csum.congr; intro k _
+          rw [if_pos huv]
+          have hbk := cm_int.to_cm_field d N1 _ (cmbs_synth_div_mem_int d N1 k F.d4 F.N1_pos)
+          rw [cm_gal.map_mul d N1 v F.prime F.d4 F.N1_pos F.not_dvd huv _ z1 hbk hz1,
+              cmbs_synth_div_gal d N1 k v F huv]
+          ring
+        rw [hfac]
+        by_cases hv1 : v = 1
+        · rw [if_pos hv1, hv1]
+          have hz1_pow : cpow_nat (zeta_q N1) 1 = zeta_q N1 := by
+            have h10 : (1 : ℕ) = 0 + 1 := by decide
+            rw [h10, cpow_nat.succ_eq, cpow_nat.zero_def, complex.one_mul]
+          rw [hz1_pow, m_def, cyclotomic_synth_div.eval_at_self N1 (zeta_q N1),
+              cm_gal.one d N1 F.prime F.d4 F.N1_pos F.not_dvd z1 hz1]
+          unfold cm_rel_different_gen; ring
+        · rw [if_neg hv1]
+          have hroot_v : cpoly_eval (cyclotomic_cpoly N1) (euler_totient N1 + 1) (cpow_nat (zeta_q N1) v) = complex.zero := cyclotomic_cpoly.eval_prim_root_zero N1 v F.N1_pos huv
+          have hz1_pow : cpow_nat (zeta_q N1) 1 = zeta_q N1 := by
+            have h10 : (1 : ℕ) = 0 + 1 := by decide
+            rw [h10, cpow_nat.succ_eq, cpow_nat.zero_def, complex.one_mul]
+          have hroot_1 : cpoly_eval (cyclotomic_cpoly N1) (euler_totient N1 + 1) (zeta_q N1) = complex.zero := by
+            rw [← hz1_pow]; exact cyclotomic_cpoly.eval_prim_root_zero N1 1 F.N1_pos hu1
+          have hmul0 := cyclotomic_synth_div.eval_mul_sub N1 F.N1_pos (cpow_nat (zeta_q N1) v) (zeta_q N1) hroot_v
+          rw [hroot_1, ← m_def] at hmul0
+          obtain hsub0 | hval0 := cmbs_complex_mul_eq_zero _ _ hmul0
+          · exfalso
+            have heq := cmbs_complex_eq_of_sub_zero _ _ hsub0
+            have heq' : cpow_nat (zeta_q N1) v = cpow_nat (zeta_q N1) 1 := by rw [hz1_pow]; exact heq.symm
+            exact hv1 (zeta_q.pow_inj N1 F.N1_pos v 1 hv h1lt heq')
+          · rw [hval0, complex.mul_zero]
+      · have hvne1 : v ≠ 1 := by intro heq; rw [heq] at huv; exact huv hu1
+        rw [if_neg hvne1]
+        apply csum.zero_of_all_zero; intro k _; rw [if_neg huv, complex.zero_mul]
+    rw [hcon2, csum.single N1 1 (fun _ => complex.mul (cm_rel_different_gen N1) z1) h1lt]
+  unfold cm_int cspan
+  refine ⟨c, fun j hj => hc_int j (by rw [m_def]; exact hj), ?_⟩
+  rw [← heval]; unfold cpoly_eval; rw [m_def]
+
+-- FLAGSHIP 1: EULER'S TRACE-DUAL DIFFERENT LEMMA FOR E = ℚ(√-d, ζ_{N1}) (0 CUSTOM AXIOMS!)
+theorem cmbs.trace_dual_dvd (d N1 : ℕ) (F : ctp.field_ok d N1) (hN1_2 : 2 ≤ N1) (z : ℂ) (hz : cm_field d N1 z)
+    (htr : ∀ a : ℂ, cm_int d N1 a → czint (cm_trace.absolute d N1 (complex.mul a z))) :
+    cm_int d N1 (complex.mul (complex.of_real ((d * N1 : ℕ) : ℝ)) z) := by
+  have hE := cm_field.subfield d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  have hOE := cm_int.subring d N1 F.d4 F.N1_pos
+  have hd_mem : cm_field d N1 (complex.of_real (d : ℝ)) := cm_field.of_quad d N1 F.prime F.d4 F.N1_pos F.not_dvd _ (quad_field.of_crat d _ (crat.of_nat d))
+  let z1 := complex.mul (complex.of_real (d : ℝ)) z
+  have hz1 : cm_field d N1 z1 := by rw [z1_def]; exact hE.1.2.2.2.2 _ _ hd_mem hz
+  have hrel_int : ∀ b : ℂ, cm_int d N1 b → quad_int d (cm_trace.relative d N1 (complex.mul b z1)) := by
+    intro b hb
+    have hbE := cm_int.to_cm_field d N1 b hb
+    have hbz : cm_field d N1 (complex.mul b z) := hE.1.2.2.2.2 _ _ hbE hz
+    have hcomm : complex.mul b z1 = complex.mul (complex.of_real (d : ℝ)) (complex.mul b z) := by rw [z1_def]; ring
+    rw [hcomm, cmbs_rel_trace_quad_mul d N1 F (complex.of_real (d : ℝ)) (complex.mul b z) (quad_field.of_crat d _ (crat.of_nat d)) hbz]
+    let y := cm_trace.relative d N1 (complex.mul b z)
+    have hy : quad_field d y := by rw [y_def]; exact cm_trace.relative_quad d N1 F.prime F.d4 F.N1_pos F.not_dvd _ hbz
+    have ht1 : czint (complex.add y (complex.conj y)) := by
+      rw [y_def]; exact htr b hb
+    have ht2 : czint (complex.add (complex.mul (complex.conj (quad_c0 d)) y) (complex.conj (complex.mul (complex.conj (quad_c0 d)) y))) := by
+      have hc0_qi := cmbs_quad_c0_conj_mem_int d
+      have hc0_qf := quad_int.to_quad_field d _ hc0_qi
+      have hc0_int := cm_int.of_quad_int d N1 F.d4 F.N1_pos _ hc0_qi
+      have hmul_int : cm_int d N1 (complex.mul (complex.conj (quad_c0 d)) b) := hOE.2.2.2.2 _ _ hc0_int hb
+      have htr_c0 := htr _ hmul_int
+      have hrel_c0 : cm_trace.relative d N1 (complex.mul (complex.mul (complex.conj (quad_c0 d)) b) z) =
+          complex.mul (complex.conj (quad_c0 d)) y := by
+        have ha : complex.mul (complex.mul (complex.conj (quad_c0 d)) b) z = complex.mul (complex.conj (quad_c0 d)) (complex.mul b z) := by ring
+        rw [ha, cmbs_rel_trace_quad_mul d N1 F _ _ hc0_qf hbz, y_def]
+      unfold cm_trace.absolute at htr_c0
+      rw [hrel_c0] at htr_c0
+      exact htr_c0
+    rw [← y_def]
+    exact cmbs_quad_trace_dual d F.d4 y hy ht1 ht2
+  have hdiff_z1 := cmbs_euler_rel_diff d N1 F hN1_2 z1 hz1 hrel_int
+  obtain ⟨q, hq_int, hq_eq⟩ := cm_rel_different_gen.dvd_N1 d N1 F.d4 F.N1_pos
+  have hprod_int := hOE.2.2.2.2 _ _ hq_int hdiff_z1
+  have hrew : complex.mul q (complex.mul (cm_rel_different_gen N1) z1) =
+      complex.mul (complex.of_real ((d * N1 : ℕ) : ℝ)) z := by
+    rw [z1_def]
+    have h1 : complex.mul q (complex.mul (cm_rel_different_gen N1) (complex.mul (complex.of_real (d : ℝ)) z)) =
+        complex.mul (complex.mul (complex.of_real (d : ℝ)) (complex.mul (cm_rel_different_gen N1) q)) z := by ring
+    rw [h1, hq_eq, cast_mul.real]
+    have hmul : complex.mul (complex.of_real (d : ℝ)) (complex.of_real (N1 : ℝ)) = complex.of_real ((d : ℝ) * (N1 : ℝ)) := by
+      apply complex.ext <;> unfold complex.of_real <;> simp [complex.mul_re, complex.mul_im] <;> ring
+    rw [hmul]
+  rw [← hrew]
+  exact hprod_int
+
+-- ====================================================================================
+-- SECTION 2: UNSCALED MINKOWSKI EMBEDDING M_Λ, EXACT TRACE INNER PRODUCT, & DUAL RATIONALITY
+-- ====================================================================================
+
+private theorem cmbs_cmat_mul_congr (m : ℕ) (A1 A2 B1 B2 : ℕ → ℕ → ℂ) (i j : ℕ)
+    (hA : ∀ k < m, A1 i k = A2 i k) (hB : ∀ k < m, B1 k j = B2 k j) :
+    cmat.mul m A1 B1 i j = cmat.mul m A2 B2 i j := by
+  unfold cmat.mul; apply csum.congr; intro k hk; rw [hA k hk, hB k hk]
+
+private theorem cmbs_cmat_apply_congr (m : ℕ) (A1 A2 : ℕ → ℕ → ℂ) (v1 v2 : ℕ → ℂ) (i : ℕ)
+    (hA : ∀ k < m, A1 i k = A2 i k) (hv : ∀ k < m, v1 k = v2 k) :
+    cmat.apply m A1 v1 i = cmat.apply m A2 v2 i := by
+  unfold cmat.apply; apply csum.congr; intro k hk; rw [hA k hk, hv k hk]
+
+private theorem cmbs_cmat_apply_id (m : ℕ) (v : ℕ → ℂ) (i : ℕ) (hi : i < m) :
+    cmat.apply m cmat.id v i = v i := by
+  unfold cmat.apply cmat.id
+  have hc : csum m (fun j => complex.mul (if i = j then complex.one else complex.zero) (v j)) =
+      csum m (fun j => if j = i then v i else complex.zero) := by
+    apply csum.congr; intro j _
+    by_cases h : j = i
+    · rw [if_pos h.symm, if_pos h, h, complex.one_mul]
+    · have h2 : i ≠ j := by omega
+      rw [if_neg h2, if_neg h, complex.zero_mul]
+  rw [hc, mg.csum_ite_eq m i hi]
+
+def cmbs.kap_r (d : ℕ) : ℝ := sqrt (2 * pi / sqrt (d : ℝ))
+
+def cmbs.M_lat (d N1 n : ℕ) : ℕ → ℕ → ℝ :=
+  rlt.rscale (1 / cmbs.kap_r d) (fcdb.cm_lat_mat d N1 n 1)
+
+def cmbs.M_lat_inv (d N1 n : ℕ) : ℕ → ℕ → ℝ :=
+  rlt.rscale (cmbs.kap_r d) (fcdb.cm_lat_mat_inv d N1 n 1)
+
+def cmbs.vec_of_coord (d N1 : ℕ) (c : ℕ → ℝ) (i : ℕ) : ℂ :=
+  csum (2 * euler_totient N1) (fun h => complex.mul (complex.of_real (c (i * (2 * euler_totient N1) + h))) (cm_lattice_basis d N1 h))
+
+private theorem cmbs_kap_r_pos (d : ℕ) (hd : 1 ≤ d) : 0 < cmbs.kap_r d := by
+  unfold cmbs.kap_r
+  have hd_pos : (0 : ℝ) < (d : ℝ) := (cast_pos.real d).mpr (by omega)
+  have hsd_pos : 0 < sqrt (d : ℝ) := sqrt_pos (d : ℝ) hd_pos
+  have hpi_pos : 0 < pi := by linarith [pi_bounds.1]
+  have hdiv_pos : 0 < 2 * pi / sqrt (d : ℝ) := by
+    rw [div_def.real (2 * pi) (sqrt (d : ℝ))]
+    exact mul_pos.real (2 * pi) (1 / sqrt (d : ℝ)) (by linarith) (one_div_pos.real _ hsd_pos)
+  exact sqrt_pos _ hdiv_pos
+
+private theorem cmbs_kap_eq_of_real (d : ℕ) : ctd.kap d = complex.of_real (cmbs.kap_r d) := by
+  unfold ctd.kap cmbs.kap_r; trivial
+
+theorem cmbs.M_lat_mul_inv (d N1 n : ℕ) (F : ctp.field_ok d N1) (hn : 1 ≤ n) :
+    ∀ i < 2 * (euler_totient N1 * n), ∀ j < 2 * (euler_totient N1 * n),
+      cmat.mul (2 * (euler_totient N1 * n)) (mg.of_real_mat (cmbs.M_lat d N1 n)) (mg.of_real_mat (cmbs.M_lat_inv d N1 n)) i j = cmat.id i j := by
+  have hd1 : 1 ≤ d := by have hp := F.prime.1; omega
+  have hkp := cmbs_kap_r_pos d hd1
+  have hkn : cmbs.kap_r d ≠ 0 := by linarith
+  have hinv_ne : 1 / cmbs.kap_r d ≠ 0 := by have hp := one_div_pos.real _ hkp; linarith
+  have hinv_inv : 1 / (1 / cmbs.kap_r d) = cmbs.kap_r d := by
+    have h1 := mul_inv_cancel.real (cmbs.kap_r d) hkn
+    have h2 := mul_inv_cancel.real (1 / cmbs.kap_r d) hinv_ne
+    calc 1 / (1 / cmbs.kap_r d)
+        = (cmbs.kap_r d * (1 / cmbs.kap_r d)) * (1 / (1 / cmbs.kap_r d)) := by rw [h1]; ring
+      _ = cmbs.kap_r d * ((1 / cmbs.kap_r d) * (1 / (1 / cmbs.kap_r d))) := by ring
+      _ = cmbs.kap_r d := by rw [h2]; ring
+  have hbase := fcdb.cm_lat_mat_mul_inv d N1 n 1 F hn (by decide)
+  have hsc := rlt.rscale_mul_inv (2 * (euler_totient N1 * n)) (1 / cmbs.kap_r d) hinv_ne (fcdb.cm_lat_mat d N1 n 1) (fcdb.cm_lat_mat_inv d N1 n 1) hbase
+  rw [hinv_inv] at hsc
+  unfold cmbs.M_lat cmbs.M_lat_inv
+  exact hsc
+
+theorem cmbs.M_lat_inv_mul (d N1 n : ℕ) (F : ctp.field_ok d N1) (hn : 1 ≤ n) :
+    ∀ i < 2 * (euler_totient N1 * n), ∀ j < 2 * (euler_totient N1 * n),
+      cmat.mul (2 * (euler_totient N1 * n)) (mg.of_real_mat (cmbs.M_lat_inv d N1 n)) (mg.of_real_mat (cmbs.M_lat d N1 n)) i j = cmat.id i j := by
+  have hd1 : 1 ≤ d := by have hp := F.prime.1; omega
+  have hkp := cmbs_kap_r_pos d hd1
+  have hkn : cmbs.kap_r d ≠ 0 := by linarith
+  have hbase := fcdb.cm_lat_mat_inv_mul d N1 n 1 F hn (by decide)
+  unfold cmbs.M_lat_inv cmbs.M_lat
+  exact rlt.rscale_mul_inv (2 * (euler_totient N1 * n)) (cmbs.kap_r d) hkn (fcdb.cm_lat_mat_inv d N1 n 1) (fcdb.cm_lat_mat d N1 n 1) hbase
+
+private theorem cmbs_ccl_sc_one (d : ℕ) : ccl.sc d 1 = complex.of_real (cmbs.kap_r d) := by
+  unfold ccl.sc ccm_box.fraction
+  rw [cmbs_kap_eq_of_real]
+  have h1 : complex.inv (ccm_box.den 1) = complex.one := by
+    apply complex.inv_unique
+    unfold ccm_box.den
+    apply complex.ext <;> unfold complex.of_real complex.one <;> simp
+  rw [h1, complex.mul_one]
+
+-- Exact entry formula for cmbs.M_lat:
+private theorem cmbs_M_lat_entry_re (d N1 n p j : ℕ) (hd : 1 ≤ d) (hp : p < euler_totient N1 * n) :
+    cmbs.M_lat d N1 n p j =
+      if j / (2 * euler_totient N1) = p % n then
+        complex.re (ctp.emb d N1 (p / n) (cm_lattice_basis d N1 (j % (2 * euler_totient N1))))
+      else 0 := by
+  have hkp := cmbs_kap_r_pos d hd
+  have hc := mul_inv_cancel.real (cmbs.kap_r d) (by linarith)
+  unfold cmbs.M_lat rlt.rscale fcdb.cm_lat_mat fpt.unpack_c
+  rw [if_pos hp]
+  unfold ccl.col
+  by_cases heq : j / (2 * euler_totient N1) = p % n
+  · rw [if_pos heq, if_pos heq, cmbs_ccl_sc_one]
+    have hre : complex.re (complex.mul (complex.of_real (cmbs.kap_r d)) (ctp.emb d N1 (p / n) (cm_lattice_basis d N1 (j % (2 * euler_totient N1))))) =
+        cmbs.kap_r d * complex.re (ctp.emb d N1 (p / n) (cm_lattice_basis d N1 (j % (2 * euler_totient N1)))) := by
+      unfold complex.of_real; simp [complex.mul_re]; ring
+    rw [hre]
+    have hrw : 1 / cmbs.kap_r d * (cmbs.kap_r d * complex.re (ctp.emb d N1 (p / n) (cm_lattice_basis d N1 (j % (2 * euler_totient N1))))) =
+        (cmbs.kap_r d * (1 / cmbs.kap_r d)) * complex.re (ctp.emb d N1 (p / n) (cm_lattice_basis d N1 (j % (2 * euler_totient N1)))) := by ring
+    rw [hrw, hc]; ring
+  · rw [if_neg heq, if_neg heq]; unfold complex.zero; simp
+
+private theorem cmbs_M_lat_entry_im (d N1 n p j : ℕ) (hd : 1 ≤ d) (hp : p < euler_totient N1 * n) :
+    cmbs.M_lat d N1 n (euler_totient N1 * n + p) j =
+      if j / (2 * euler_totient N1) = p % n then
+        complex.im (ctp.emb d N1 (p / n) (cm_lattice_basis d N1 (j % (2 * euler_totient N1))))
+      else 0 := by
+  have hkp := cmbs_kap_r_pos d hd
+  have hc := mul_inv_cancel.real (cmbs.kap_r d) (by linarith)
+  unfold cmbs.M_lat rlt.rscale fcdb.cm_lat_mat fpt.unpack_c
+  have hnlt : ¬ (euler_totient N1 * n + p < euler_totient N1 * n) := by omega
+  have hlt2 : euler_totient N1 * n + p < 2 * (euler_totient N1 * n) := by omega
+  have hsub : euler_totient N1 * n + p - euler_totient N1 * n = p := by omega
+  rw [if_neg hnlt, if_pos hlt2, hsub]
+  unfold ccl.col
+  by_cases heq : j / (2 * euler_totient N1) = p % n
+  · rw [if_pos heq, if_pos heq, cmbs_ccl_sc_one]
+    have him : complex.im (complex.mul (complex.of_real (cmbs.kap_r d)) (ctp.emb d N1 (p / n) (cm_lattice_basis d N1 (j % (2 * euler_totient N1))))) =
+        cmbs.kap_r d * complex.im (ctp.emb d N1 (p / n) (cm_lattice_basis d N1 (j % (2 * euler_totient N1)))) := by
+      unfold complex.of_real; simp [complex.mul_im]
+    rw [him]
+    have hrw : 1 / cmbs.kap_r d * (cmbs.kap_r d * complex.im (ctp.emb d N1 (p / n) (cm_lattice_basis d N1 (j % (2 * euler_totient N1))))) =
+        (cmbs.kap_r d * (1 / cmbs.kap_r d)) * complex.im (ctp.emb d N1 (p / n) (cm_lattice_basis d N1 (j % (2 * euler_totient N1)))) := by ring
+    rw [hrw, hc]; ring
+  · rw [if_neg heq, if_neg heq]; unfold complex.zero; simp
+
+private theorem cmbs_vec_of_coord_mem (d N1 : ℕ) (F : ctp.field_ok d N1) (c : ℕ → ℝ) (i : ℕ)
+    (hc : ∀ h < 2 * euler_totient N1, crat (complex.of_real (c (i * (2 * euler_totient N1) + h)))) :
+    cm_field d N1 (cmbs.vec_of_coord d N1 c i) := by
+  have hE := cm_field.subfield d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  unfold cmbs.vec_of_coord
+  apply csubring.csum_mem (cm_field d N1) hE.1
+  intro h hh
+  have h1 := cm_field.of_quad d N1 F.prime F.d4 F.N1_pos F.not_dvd _ (quad_field.of_crat d _ (hc h hh))
+  exact hE.1.2.2.2.2 _ _ h1 (cm_lattice_basis.int d N1 F.prime F.d4 F.N1_pos F.not_dvd h hh).1
+
+private theorem cmbs_vec_of_zvec_int (d N1 : ℕ) (F : ctp.field_ok d N1) (z : ℕ → ℤ) (i : ℕ) :
+    cm_int d N1 (cmbs.vec_of_coord d N1 (mpoi.zvec_to_r z) i) := by
+  have hOE := cm_int.subring d N1 F.d4 F.N1_pos
+  unfold cmbs.vec_of_coord mpoi.zvec_to_r
+  apply csubring.csum_mem (cm_int d N1) hOE
+  intro h hh
+  have h1 : cm_int d N1 (complex.of_real ((z (i * (2 * euler_totient N1) + h) : ℤ) : ℝ)) := by
+    have he : complex.of_real ((z (i * (2 * euler_totient N1) + h) : ℤ) : ℝ) = c_of_int (z (i * (2 * euler_totient N1) + h)) := by
+      unfold c_of_int; trivial
+    rw [he]; exact cm_int.of_int d N1 F.d4 F.N1_pos _
+  have h2 : cm_int d N1 (cm_lattice_basis d N1 h) := (cm_int.iff_cnf_int d N1 F.prime F.d4 F.N1_pos F.not_dvd _).mpr (cm_lattice_basis.int d N1 F.prime F.d4 F.N1_pos F.not_dvd h hh)
+  exact hOE.2.2.2.2 _ _ h1 h2
+
+-- Block-sum reduction: ∑_{j < n * B} (if j / B = q then F(j % B) * c j else 0) = ∑_{h < B} F h * c (q * B + h).
+private theorem cmbs_block_rsum (n B q : ℕ) (hq : q < n) (F : ℕ → ℝ) (c : ℕ → ℝ) :
+    (∑ j < n * B, (if j / B = q then F (j % B) else 0) * c j) = ∑ h < B, F h * c (q * B + h) := by
+  have hpos : 0 < B ∨ B = 0 := by omega
+  obtain hBp | hB0 := hpos
+  · have hcs := ccl.block_mul n B q hq complex.one (fun h => complex.of_real (F h)) (fun j => complex.of_real (c j))
+    have hre : complex.re (csum (n * B) (fun j => complex.mul (if j / B = q then complex.mul complex.one (complex.of_real (F (j % B))) else complex.zero) (complex.of_real (c j)))) =
+        complex.re (complex.mul complex.one (csum B (fun h => complex.mul (complex.of_real (F h)) (complex.of_real (c (q * B + h)))))) := by
+      rw [hcs]
+    rw [csum.re, complex.one_mul, csum.re] at hre
+    have hL : (∑ j < n * B, complex.re (complex.mul (if j / B = q then complex.mul complex.one (complex.of_real (F (j % B))) else complex.zero) (complex.of_real (c j)))) =
+        ∑ j < n * B, (if j / B = q then F (j % B) else 0) * c j := by
+      apply sum_below.congr; intro j _
+      by_cases he : j / B = q
+      · rw [if_pos he, if_pos he, complex.one_mul]; unfold complex.of_real; simp [complex.mul_re]; ring
+      · rw [if_neg he, if_neg he, complex.zero_mul]; unfold complex.zero; simp
+    have hR : (∑ h < B, complex.re (complex.mul (complex.of_real (F h)) (complex.of_real (c (q * B + h))))) =
+        ∑ h < B, F h * c (q * B + h) := by
+      apply sum_below.congr; intro h _; unfold complex.of_real; simp [complex.mul_re]; ring
+    rw [hL, hR] at hre; exact hre
+  · rw [hB0, mul_zero.nat, sum_below_zero, sum_below_zero]
+
+-- Applying M_lat to a rational coordinate vector c produces Re/Im of ctp.emb(vec_of_coord c)!
+theorem cmbs.M_lat_apply_re_im (d N1 n : ℕ) (F : ctp.field_ok d N1) (hn : 1 ≤ n)
+    (c : ℕ → ℝ) (hc : ∀ j < 2 * (euler_totient N1 * n), crat (complex.of_real (c j)))
+    (p : ℕ) (hp : p < euler_totient N1 * n) :
+    rlt.rapply (2 * (euler_totient N1 * n)) (cmbs.M_lat d N1 n) c p =
+      complex.re (ctp.emb d N1 (p / n) (cmbs.vec_of_coord d N1 c (p % n))) ∧
+    rlt.rapply (2 * (euler_totient N1 * n)) (cmbs.M_lat d N1 n) c (euler_totient N1 * n + p) =
+      complex.im (ctp.emb d N1 (p / n) (cmbs.vec_of_coord d N1 c (p % n))) := by
+  have hd1 : 1 ≤ d := by have hpr := F.prime.1; omega
+  have hE := cm_field.subfield d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  have hdim : 2 * (euler_totient N1 * n) = n * (2 * euler_totient N1) := by ring
+  have hmod_lt : p % n < n := mod_lt.nat p n (by omega)
+  have hdiv_lt : p / n < euler_totient N1 := by
+    have hmul : p < n * euler_totient N1 := by
+      have hc' : euler_totient N1 * n = n * euler_totient N1 := by ring
+      omega
+    exact (div_lt_iff_lt_mul.nat p (euler_totient N1) n (by omega)).mpr (by have hc' : euler_totient N1 * n = n * euler_totient N1 := by ring; omega)
+  have hps := ctp.place_spec N1 (p / n) hdiv_lt
+  have hemb_vec : ctp.emb d N1 (p / n) (cmbs.vec_of_coord d N1 c (p % n)) =
+      csum (2 * euler_totient N1) (fun h => complex.mul (complex.of_real (c (p % n * (2 * euler_totient N1) + h))) (ctp.emb d N1 (p / n) (cm_lattice_basis d N1 h))) := by
+    unfold ctp.emb cmbs.vec_of_coord
+    have hmem : ∀ h < 2 * euler_totient N1, cm_field d N1 (complex.mul (complex.of_real (c (p % n * (2 * euler_totient N1) + h))) (cm_lattice_basis d N1 h)) := by
+      intro h hh
+      have hidx : p % n * (2 * euler_totient N1) + h < 2 * (euler_totient N1 * n) := by
+        rw [hdim]
+        have h1 : (p % n + 1) * (2 * euler_totient N1) ≤ n * (2 * euler_totient N1) := mul_le_mul_of_nonneg_right.nat (p % n + 1) n (2 * euler_totient N1) (by omega) (by omega)
+        have h2 : (p % n + 1) * (2 * euler_totient N1) = p % n * (2 * euler_totient N1) + 2 * euler_totient N1 := by ring
+        omega
+      have h1 := cm_field.of_quad d N1 F.prime F.d4 F.N1_pos F.not_dvd _ (quad_field.of_crat d _ (hc _ hidx))
+      exact hE.1.2.2.2.2 _ _ h1 (cm_lattice_basis.int d N1 F.prime F.d4 F.N1_pos F.not_dvd h hh).1
+    rw [cm_gal.map_csum d N1 (ctp.place N1 (p / n)) F.prime F.d4 F.N1_pos F.not_dvd hps.2.1 _ _ hmem]
+    apply csum.congr; intro h hh
+    have hidx : p % n * (2 * euler_totient N1) + h < 2 * (euler_totient N1 * n) := by
+      rw [hdim]
+      have h1 : (p % n + 1) * (2 * euler_totient N1) ≤ n * (2 * euler_totient N1) := mul_le_mul_of_nonneg_right.nat (p % n + 1) n (2 * euler_totient N1) (by omega) (by omega)
+      have h2 : (p % n + 1) * (2 * euler_totient N1) = p % n * (2 * euler_totient N1) + 2 * euler_totient N1 := by ring
+      omega
+    have hq := quad_field.of_crat d _ (hc _ hidx)
+    have h1 := cm_field.of_quad d N1 F.prime F.d4 F.N1_pos F.not_dvd _ hq
+    rw [cm_gal.map_mul d N1 (ctp.place N1 (p / n)) F.prime F.d4 F.N1_pos F.not_dvd hps.2.1 _ _ h1 (cm_lattice_basis.int d N1 F.prime F.d4 F.N1_pos F.not_dvd h hh).1,
+        cm_gal.fix_quad d N1 (ctp.place N1 (p / n)) F.prime F.d4 F.N1_pos F.not_dvd hps.2.1 _ hq]
+  constructor
+  · unfold rlt.rapply
+    rw [hdim]
+    have hcon : (∑ j < n * (2 * euler_totient N1), cmbs.M_lat d N1 n p j * c j) =
+        ∑ j < n * (2 * euler_totient N1), (if j / (2 * euler_totient N1) = p % n then complex.re (ctp.emb d N1 (p / n) (cm_lattice_basis d N1 (j % (2 * euler_totient N1)))) else 0) * c j := by
+      apply sum_below.congr; intro j _; rw [cmbs_M_lat_entry_re d N1 n p j hd1 hp]
+    rw [hcon, cmbs_block_rsum n (2 * euler_totient N1) (p % n) hmod_lt (fun h => complex.re (ctp.emb d N1 (p / n) (cm_lattice_basis d N1 h))) c, hemb_vec, csum.re]
+    apply sum_below.congr; intro h _
+    unfold complex.of_real; simp [complex.mul_re]; ring
+  · unfold rlt.rapply
+    rw [hdim]
+    have hcon : (∑ j < n * (2 * euler_totient N1), cmbs.M_lat d N1 n (euler_totient N1 * n + p) j * c j) =
+        ∑ j < n * (2 * euler_totient N1), (if j / (2 * euler_totient N1) = p % n then complex.im (ctp.emb d N1 (p / n) (cm_lattice_basis d N1 (j % (2 * euler_totient N1)))) else 0) * c j := by
+      apply sum_below.congr; intro j _; rw [cmbs_M_lat_entry_im d N1 n p j hd1 hp]
+    rw [hcon, cmbs_block_rsum n (2 * euler_totient N1) (p % n) hmod_lt (fun h => complex.im (ctp.emb d N1 (p / n) (cm_lattice_basis d N1 h))) c, hemb_vec, csum.im]
+    apply sum_below.congr; intro h _
+    unfold complex.of_real; simp [complex.mul_im]; ring
+
+-- Sum reindexing: ∑_{t < φ(N1)} F(ctp.place N1 t) = ∑_{v < N1} (if zmod.is_unit N1 v then F v else 0).
+private theorem cmbs_csum_places_eq_units (N1 : ℕ) (F : ℕ → ℂ) :
+    csum (euler_totient N1) (fun t => F (ctp.place N1 t)) =
+      csum N1 (fun v => if zmod.is_unit N1 v then F v else complex.zero) := by
+  have hgen : ∀ k ≤ N1,
+      csum (ctp.idx N1 k) (fun t => F (ctp.place N1 t)) =
+        csum k (fun v => if zmod.is_unit N1 v then F v else complex.zero) := by
+    intro k
+    induction k with h0 r ih hr
+    · rw [ctp.idx_zero, csum.zero, csum.zero]
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      rw [ctp.idx_succ, csum.succ r]
+      by_cases hur : zmod.is_unit N1 r
+      · rw [if_pos hur, if_pos hur, csum.succ (ctp.idx N1 r), ih (by omega), ctp.place_idx N1 r hur (by omega)]
+      · rw [if_neg hur, if_neg hur, add_zero.nat, ih (by omega), complex.add_zero]
+  have htot := hgen N1 (by omega)
+  rw [ctp.idx_total] at htot
+  exact htot
+
+-- Product reindexing: ∏_{t < φ(N1)} F(ctp.place N1 t) = ∏_{v < N1} (if zmod.is_unit N1 v then F v else 1).
+private theorem cmbs_cprod_places_eq_units (N1 : ℕ) (F : ℕ → ℂ) :
+    cprod_c (euler_totient N1) (fun t => F (ctp.place N1 t)) =
+      cprod_c N1 (fun v => if zmod.is_unit N1 v then F v else complex.one) := by
+  have hgen : ∀ k ≤ N1,
+      cprod_c (ctp.idx N1 k) (fun t => F (ctp.place N1 t)) =
+        cprod_c k (fun v => if zmod.is_unit N1 v then F v else complex.one) := by
+    intro k
+    induction k with h0 r ih hr
+    · rw [ctp.idx_zero, cprod_c.zero_eq, cprod_c.zero_eq]
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      rw [ctp.idx_succ, cprod_c.succ_eq]
+      by_cases hur : zmod.is_unit N1 r
+      · rw [if_pos hur, if_pos hur, cprod_c.succ_eq, ih (by omega), ctp.place_idx N1 r hur (by omega)]
+      · rw [if_neg hur, if_neg hur, add_zero.nat, ih (by omega), complex.mul_one]
+  have htot := hgen N1 (by omega)
+  rw [ctp.idx_total] at htot
+  exact htot
+
+private theorem cmbs_rsum_split_add (a b : ℕ) (f : ℕ → ℝ) :
+    (∑ i < a + b, f i) = (∑ i < a, f i) + (∑ i < b, f (a + i)) := by
+  induction b with r ih
+  · rw [add_zero.nat, sum_below_zero]; ring
+  · rw [succ_eq_add_one.nat, ← add_assoc.nat, sum_below_succ, sum_below_succ, ih]; ring
+
+private theorem cmbs_rsum_add (m : ℕ) (f g : ℕ → ℝ) :
+    (∑ i < m, (f i + g i)) = (∑ i < m, f i) + (∑ i < m, g i) := by
+  induction m with r ih
+  · rw [sum_below_zero, sum_below_zero, sum_below_zero]; ring
+  · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, sum_below_succ, ih]; ring
+
+private theorem cmbs_rsum_swap (a b : ℕ) (f : ℕ → ℕ → ℝ) :
+    (∑ i < a, ∑ j < b, f i j) = ∑ j < b, ∑ i < a, f i j := by
+  induction a with r ih
+  · rw [sum_below_zero]
+    have hz : (∑ j < b, ∑ i < 0, f i j) = ∑ j < b, (0 : ℝ) := by
+      apply sum_below.congr; intro j _; rw [sum_below_zero]
+    rw [hz]
+    have h0 : ∀ k : ℕ, (∑ j < k, (0 : ℝ)) = 0 := by
+      intro k; induction k with u iu; (rw [sum_below_zero]); (rw [succ_eq_add_one.nat, sum_below_succ, iu]; ring)
+    exact (h0 b).symm
+  · rw [succ_eq_add_one.nat, sum_below_succ, ih, ← cmbs_rsum_add]
+    apply sum_below.congr; intro j _; rw [sum_below_succ]
+
+-- 2D sum splitting: ∑_{p < f * n} G p = ∑_{t < f} ∑_{i < n} G (t * n + i).
+private theorem cmbs_rsum_mul (f n : ℕ) (G : ℕ → ℝ) :
+    (∑ p < f * n, G p) = ∑ t < f, ∑ i < n, G (t * n + i) := by
+  induction f with r ih
+  · rw [zero_mul.nat, sum_below_zero, sum_below_zero]
+  · rw [succ_eq_add_one.nat]
+    have hmul : (r + 1) * n = r * n + n := by ring
+    rw [hmul, cmbs_rsum_split_add, sum_below_succ, ih]
+
+-- Exact Trace Inner Product Identity:
+--   ⟨M_Λ c1, M_Λ c2⟩_{ℝ^{2X}} = Re((1/2) · Tr_{E/ℚ}(h(vec c1, vec c2)))!
+theorem cmbs.rdot_eq_half_trace (d N1 n : ℕ) (F : ctp.field_ok d N1) (hn : 1 ≤ n)
+    (c1 c2 : ℕ → ℝ)
+    (hc1 : ∀ j < 2 * (euler_totient N1 * n), crat (complex.of_real (c1 j)))
+    (hc2 : ∀ j < 2 * (euler_totient N1 * n), crat (complex.of_real (c2 j))) :
+    complex.of_real (rlt.rdot (2 * (euler_totient N1 * n))
+        (rlt.rapply (2 * (euler_totient N1 * n)) (cmbs.M_lat d N1 n) c1)
+        (rlt.rapply (2 * (euler_totient N1 * n)) (cmbs.M_lat d N1 n) c2)) =
+      complex.mul (complex.of_real (1 / 2))
+        (cm_trace.absolute d N1 (csbe.hp n (cmbs.vec_of_coord d N1 c1) (cmbs.vec_of_coord d N1 c2))) := by
+  let X := euler_totient N1 * n
+  let u := cmbs.vec_of_coord d N1 c1
+  let v := cmbs.vec_of_coord d N1 c2
+  have hE := cm_field.subfield d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  have hdim : 2 * X = n * (2 * euler_totient N1) := by rw [X_def]; ring
+  have hu_mem : ∀ i < n, cm_field d N1 (u i) := by
+    intro i hi; rw [u_def]; apply cmbs_vec_of_coord_mem d N1 F c1 i
+    intro h hh
+    have hidx : i * (2 * euler_totient N1) + h < 2 * (euler_totient N1 * n) := by
+      rw [← X_def, hdim]
+      have h1 : (i + 1) * (2 * euler_totient N1) ≤ n * (2 * euler_totient N1) := mul_le_mul_of_nonneg_right.nat (i + 1) n (2 * euler_totient N1) (by omega) (by omega)
+      have h2 : (i + 1) * (2 * euler_totient N1) = i * (2 * euler_totient N1) + 2 * euler_totient N1 := by ring
+      omega
+    exact hc1 _ hidx
+  have hv_mem : ∀ i < n, cm_field d N1 (v i) := by
+    intro i hi; rw [v_def]; apply cmbs_vec_of_coord_mem d N1 F c2 i
+    intro h hh
+    have hidx : i * (2 * euler_totient N1) + h < 2 * (euler_totient N1 * n) := by
+      rw [← X_def, hdim]
+      have h1 : (i + 1) * (2 * euler_totient N1) ≤ n * (2 * euler_totient N1) := mul_le_mul_of_nonneg_right.nat (i + 1) n (2 * euler_totient N1) (by omega) (by omega)
+      have h2 : (i + 1) * (2 * euler_totient N1) = i * (2 * euler_totient N1) + 2 * euler_totient N1 := by ring
+      omega
+    exact hc2 _ hidx
+  -- First express rdot as ∑_{p < X} Re(conj(emb(u)) * emb(v)):
+  have hrdot_split : rlt.rdot (2 * X) (rlt.rapply (2 * X) (cmbs.M_lat d N1 n) c1) (rlt.rapply (2 * X) (cmbs.M_lat d N1 n) c2) =
+      ∑ p < X, complex.re (complex.mul (complex.conj (ctp.emb d N1 (p / n) (u (p % n)))) (ctp.emb d N1 (p / n) (v (p % n)))) := by
+    unfold rlt.rdot
+    have h2X : 2 * X = X + X := by ring
+    rw [h2X, cmbs_rsum_split_add, ← cmbs_rsum_add]
+    apply sum_below.congr; intro p hp
+    have hp' : p < euler_totient N1 * n := by rw [← X_def]; exact hp
+    have h1 := cmbs.M_lat_apply_re_im d N1 n F hn c1 hc1 p hp'
+    have h2 := cmbs.M_lat_apply_re_im d N1 n F hn c2 hc2 p hp'
+    rw [← X_def, ← u_def] at h1
+    rw [← X_def, ← v_def] at h2
+    rw [h2X] at h1 h2
+    rw [h1.1, h1.2, h2.1, h2.2]
+    simp [complex.mul_re, complex.conj_re, complex.conj_im]; ring
+  -- Now show ∑_{p < X} Re(...) = Re(cm_trace.relative d N1 (csbe.hp n u v)):
+  have hrel_re : (∑ p < X, complex.re (complex.mul (complex.conj (ctp.emb d N1 (p / n) (u (p % n)))) (ctp.emb d N1 (p / n) (v (p % n))))) =
+      complex.re (cm_trace.relative d N1 (csbe.hp n u v)) := by
+    rw [X_def, cmbs_rsum_mul (euler_totient N1) n]
+    unfold cm_trace.relative
+    rw [← cmbs_csum_places_eq_units N1 (fun w => cm_gal d N1 w (csbe.hp n u v)), csum.re]
+    apply sum_below.congr; intro t ht
+    have hps := ctp.place_spec N1 t ht
+    have hhp_gal : cm_gal d N1 (ctp.place N1 t) (csbe.hp n u v) =
+        csum n (fun i => complex.mul (complex.conj (ctp.emb d N1 t (u i))) (ctp.emb d N1 t (v i))) := by
+      unfold csbe.hp
+      have hterm_mem : ∀ i < n, cm_field d N1 (complex.mul (complex.conj (u i)) (v i)) := by
+        intro i hi
+        exact hE.1.2.2.2.2 _ _ (cm_field.conj_closed d N1 F.prime F.d4 F.N1_pos F.not_dvd (u i) (hu_mem i hi)) (hv_mem i hi)
+      rw [cm_gal.map_csum d N1 (ctp.place N1 t) F.prime F.d4 F.N1_pos F.not_dvd hps.2.1 n _ hterm_mem]
+      apply csum.congr; intro i hi
+      have hcu := cm_field.conj_closed d N1 F.prime F.d4 F.N1_pos F.not_dvd (u i) (hu_mem i hi)
+      rw [cm_gal.map_mul d N1 (ctp.place N1 t) F.prime F.d4 F.N1_pos F.not_dvd hps.2.1 _ _ hcu (hv_mem i hi),
+          cm_gal.conj_comm d N1 (ctp.place N1 t) F.prime F.d4 F.N1_pos F.not_dvd hps.2.1 (u i) (hu_mem i hi)]
+      unfold ctp.emb; trivial
+    rw [hhp_gal, csum.re]
+    apply sum_below.congr; intro i hi
+    have hdiv : (t * n + i) / n = t := by
+      have h1 := div_add_mod.nat (t * n + i) n
+      have h2 := mod_lt.nat (t * n + i) n (by omega)
+      have hq : (t * n + i) / n = t ∧ (t * n + i) % n = i := by
+        have hlt : (t * n + i) / n < t + 1 := by
+          by_contra hge
+          have h3 : n * (t + 1) ≤ n * ((t * n + i) / n) := mul_le_mul_of_nonneg_left.nat (t + 1) ((t * n + i) / n) n (by omega) (by omega)
+          have h4 : n * (t + 1) = t * n + n := by ring
+          omega
+        have hge : t ≤ (t * n + i) / n := by
+          by_contra hlt2
+          have h3 : n * ((t * n + i) / n) + n ≤ n * t := by
+            have h4 : (t * n + i) / n + 1 ≤ t := by omega
+            have h5 := mul_le_mul_of_nonneg_left.nat ((t * n + i) / n + 1) t n h4 (by omega)
+            have h6 : n * ((t * n + i) / n + 1) = n * ((t * n + i) / n) + n := by ring
+            omega
+          have h4 : n * t = t * n := by ring
+          omega
+        have hdeq : (t * n + i) / n = t := by omega
+        rw [hdeq] at h1
+        have hcomm : n * t = t * n := by ring
+        exact ⟨hdeq, by omega⟩
+      exact hq.1
+    have hmod : (t * n + i) % n = i := by
+      have h1 := div_add_mod.nat (t * n + i) n
+      rw [hdiv] at h1
+      have hcomm : n * t = t * n := by ring
+      omega
+    rw [hdiv, hmod]
+  rw [← X_def, ← u_def, ← v_def, hrdot_split, hrel_re]
+  unfold cm_trace.absolute
+  apply complex.ext
+  · unfold complex.of_real; simp [complex.mul_re, complex.add_re, complex.conj_re]; ring
+  · unfold complex.of_real; simp [complex.mul_im, complex.add_im, complex.conj_im]; ring
+
+-- Rational preimage of any vector y ∈ ℝ^{2X} with Q · (M_Λ^T y) ∈ ℤ^{2X}:
+theorem cmbs.dual_vec_rational (d N1 n Q : ℕ) (F : ctp.field_ok d N1) (hn : 1 ≤ n) (hQ : 1 ≤ Q)
+    (y : ℕ → ℝ)
+    (hint : ∀ j < 2 * (euler_totient N1 * n),
+      czint (complex.of_real ((Q : ℝ) * rlt.rdot (2 * (euler_totient N1 * n)) y (fun r => cmbs.M_lat d N1 n r j)))) :
+    ∃ q : ℕ → ℝ,
+      (∀ j < 2 * (euler_totient N1 * n), crat (complex.of_real (q j))) ∧
+      (∀ r < 2 * (euler_totient N1 * n), y r = rlt.rapply (2 * (euler_totient N1 * n)) (cmbs.M_lat d N1 n) q r) := by
+  let m := 2 * (euler_totient N1 * n)
+  let M := cmbs.M_lat d N1 n
+  let Minv := cmbs.M_lat_inv d N1 n
+  let G : ℕ → ℕ → ℝ := fun a b => rlt.rdot m (fun r => M r a) (fun r => M r b)
+  -- Step 1: Every entry of G is an integer (hence rational), and G = M^T * M is invertible!
+  have hG_rat : ∀ a b : ℕ, crat (if a < m ∧ b < m then mg.of_real_mat G a b else complex.zero) := by
+    intro a b
+    by_cases hab : a < m ∧ b < m
+    · rw [if_pos hab]
+      unfold mg.of_real_mat
+      rw [G_def]
+      let ea : ℕ → ℝ := fun j => if j = a then 1 else 0
+      let eb : ℕ → ℝ := fun j => if j = b then 1 else 0
+      have hea_rat : ∀ j < m, crat (complex.of_real (ea j)) := by
+        intro j _; rw [ea_def]; by_cases h : j = a
+        · rw [if_pos h]; exact crat.of_nat 1
+        · rw [if_neg h]; exact crat.of_nat 0
+      have heb_rat : ∀ j < m, crat (complex.of_real (eb j)) := by
+        intro j _; rw [eb_def]; by_cases h : j = b
+        · rw [if_pos h]; exact crat.of_nat 1
+        · rw [if_neg h]; exact crat.of_nat 0
+      have hcol_a : ∀ r < m, rlt.rapply m M ea r = M r a := by
+        intro r _; unfold rlt.rapply
+        have hcon : (∑ j < m, M r j * ea j) = ∑ j < m, if j = a then M r a else 0 := by
+          apply sum_below.congr; intro j _; rw [ea_def]
+          by_cases h : j = a; (rw [if_pos h, if_pos h, h]; ring); (rw [if_neg h, if_neg h]; ring)
+        rw [hcon]
+        have hc := mg.csum_ite_eq m a hab.1 (complex.of_real (M r a))
+        have hre : complex.re (csum m (fun j => if j = a then complex.of_real (M r a) else complex.zero)) = complex.re (complex.of_real (M r a)) := by rw [hc]
+        rw [csum.re] at hre
+        have hL : (∑ j < m, complex.re (if j = a then complex.of_real (M r a) else complex.zero)) = ∑ j < m, if j = a then M r a else 0 := by
+          apply sum_below.congr; intro j _; by_cases h : j = a; (rw [if_pos h, if_pos h]; unfold complex.of_real; simp); (rw [if_neg h, if_neg h]; unfold complex.zero; simp)
+        rw [hL] at hre; unfold complex.of_real at hre; simp at hre; exact hre
+      have hcol_b : ∀ r < m, rlt.rapply m M eb r = M r b := by
+        intro r _; unfold rlt.rapply
+        have hcon : (∑ j < m, M r j * eb j) = ∑ j < m, if j = b then M r b else 0 := by
+          apply sum_below.congr; intro j _; rw [eb_def]
+          by_cases h : j = b; (rw [if_pos h, if_pos h, h]; ring); (rw [if_neg h, if_neg h]; ring)
+        rw [hcon]
+        have hc := mg.csum_ite_eq m b hab.2 (complex.of_real (M r b))
+        have hre : complex.re (csum m (fun j => if j = b then complex.of_real (M r b) else complex.zero)) = complex.re (complex.of_real (M r b)) := by rw [hc]
+        rw [csum.re] at hre
+        have hL : (∑ j < m, complex.re (if j = b then complex.of_real (M r b) else complex.zero)) = ∑ j < m, if j = b then M r b else 0 := by
+          apply sum_below.congr; intro j _; by_cases h : j = b; (rw [if_pos h, if_pos h]; unfold complex.of_real; simp); (rw [if_neg h, if_neg h]; unfold complex.zero; simp)
+        rw [hL] at hre; unfold complex.of_real at hre; simp at hre; exact hre
+      have hdot_eq : rlt.rdot m (fun r => M r a) (fun r => M r b) =
+          rlt.rdot m (rlt.rapply m M ea) (rlt.rapply m M eb) := by
+        unfold rlt.rdot; apply sum_below.congr; intro r hr; rw [hcol_a r hr, hcol_b r hr]
+      have hea_rat' : ∀ j < 2 * (euler_totient N1 * n), crat (complex.of_real (ea j)) := by intro j hj; exact hea_rat j (by rw [m_def]; exact hj)
+      have heb_rat' : ∀ j < 2 * (euler_totient N1 * n), crat (complex.of_real (eb j)) := by intro j hj; exact heb_rat j (by rw [m_def]; exact hj)
+      rw [hdot_eq, m_def, M_def, cmbs.rdot_eq_half_trace d N1 n F hn ea eb hea_rat' heb_rat']
+      have hE := cm_field.subfield d N1 F.prime F.d4 F.N1_pos F.not_dvd
+      have hhp_mem : cm_field d N1 (csbe.hp n (cmbs.vec_of_coord d N1 ea) (cmbs.vec_of_coord d N1 eb)) := by
+        unfold csbe.hp; apply csubring.csum_mem (cm_field d N1) hE.1; intro i hi
+        have hu := cmbs_vec_of_coord_mem d N1 F ea i (fun h hh => hea_rat _ (by rw [m_def]; have hdim : 2 * (euler_totient N1 * n) = n * (2 * euler_totient N1) := by ring; rw [hdim]; have h1 := mul_le_mul_of_nonneg_right.nat (i + 1) n (2 * euler_totient N1) (by omega) (by omega); have h2 : (i + 1) * (2 * euler_totient N1) = i * (2 * euler_totient N1) + 2 * euler_totient N1 := by ring; omega))
+        have hv := cmbs_vec_of_coord_mem d N1 F eb i (fun h hh => heb_rat _ (by rw [m_def]; have hdim : 2 * (euler_totient N1 * n) = n * (2 * euler_totient N1) := by ring; rw [hdim]; have h1 := mul_le_mul_of_nonneg_right.nat (i + 1) n (2 * euler_totient N1) (by omega) (by omega); have h2 : (i + 1) * (2 * euler_totient N1) = i * (2 * euler_totient N1) + 2 * euler_totient N1 := by ring; omega))
+        exact hE.1.2.2.2.2 _ _ (cm_field.conj_closed d N1 F.prime F.d4 F.N1_pos F.not_dvd _ hu) hv
+      have hhalf_rat : crat (complex.of_real (1 / 2)) := ⟨1, 2, by decide, by left; norm_num⟩
+      exact crat.mul _ _ hhalf_rat (cm_trace.rational d N1 F.prime F.d4 F.N1_pos F.not_dvd _ hhp_mem)
+    · rw [if_neg hab]; exact crat.of_nat 0
+  let Gc : ℕ → ℕ → ℂ := fun a b => if a < m ∧ b < m then mg.of_real_mat G a b else complex.zero
+  have hGc_eq_mul : ∀ i < m, ∀ j < m, Gc i j = cmat.mul m (cmat.transpose (mg.of_real_mat M)) (mg.of_real_mat M) i j := by
+    intro i hi j hj
+    rw [Gc_def, if_pos ⟨hi, hj⟩, G_def]
+    unfold mg.of_real_mat rlt.rdot cmat.mul cmat.transpose
+    have hcs : csum m (fun r => complex.mul (complex.of_real (M r i)) (complex.of_real (M r j))) =
+        complex.of_real (∑ r < m, M r i * M r j) := by
+      have hgen : ∀ t : ℕ, csum t (fun r => complex.mul (complex.of_real (M r i)) (complex.of_real (M r j))) =
+          complex.of_real (∑ r < t, M r i * M r j) := by
+        intro t; induction t with k ik
+        · rw [csum.zero, sum_below_zero]; apply complex.ext <;> unfold complex.of_real complex.zero <;> simp
+        · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ, ik, complex.mul_of_real, ← complex.of_real_add]
+      exact hgen m
+    rw [hcs]
+  have hG_inv_mat : ∀ i < m, ∀ j < m, cmat.mul m Gc (cmat.mul m (mg.of_real_mat Minv) (cmat.transpose (mg.of_real_mat Minv))) i j = cmat.id i j := by
+    intro i hi j hj
+    have hcon : cmat.mul m Gc (cmat.mul m (mg.of_real_mat Minv) (cmat.transpose (mg.of_real_mat Minv))) i j =
+        cmat.mul m (cmat.mul m (cmat.transpose (mg.of_real_mat M)) (mg.of_real_mat M)) (cmat.mul m (mg.of_real_mat Minv) (cmat.transpose (mg.of_real_mat Minv))) i j := by
+      apply cmbs_cmat_mul_congr; (intro k hk; exact hGc_eq_mul i hi k hk); (intro _ _; rfl)
+    rw [hcon, cmat.mul_assoc]
+    have hmid : ∀ k < m, cmat.mul m (mg.of_real_mat M) (cmat.mul m (mg.of_real_mat Minv) (cmat.transpose (mg.of_real_mat Minv))) k j =
+        cmat.transpose (mg.of_real_mat Minv) k j := by
+      intro k hk
+      rw [← cmat.mul_assoc]
+      have h1 : cmat.mul m (cmat.mul m (mg.of_real_mat M) (mg.of_real_mat Minv)) (cmat.transpose (mg.of_real_mat Minv)) k j =
+          cmat.mul m cmat.id (cmat.transpose (mg.of_real_mat Minv)) k j := by
+        apply cmbs_cmat_mul_congr; (intro l hl; rw [M_def, Minv_def, m_def]; exact cmbs.M_lat_mul_inv d N1 n F hn k (by rw [← m_def]; exact hk) l (by rw [← m_def]; exact hl)); (intro _ _; rfl)
+      rw [h1, cmat.mul_id_left m _ k j hk]
+    have h2 : cmat.mul m (cmat.transpose (mg.of_real_mat M)) (cmat.mul m (mg.of_real_mat M) (cmat.mul m (mg.of_real_mat Minv) (cmat.transpose (mg.of_real_mat Minv)))) i j =
+        cmat.mul m (cmat.transpose (mg.of_real_mat M)) (cmat.transpose (mg.of_real_mat Minv)) i j := by
+      apply cmbs_cmat_mul_congr; (intro _ _; rfl); (intro k hk; exact hmid k hk)
+    rw [h2]
+    have htr : cmat.mul m (cmat.transpose (mg.of_real_mat M)) (cmat.transpose (mg.of_real_mat Minv)) i j =
+        cmat.mul m (mg.of_real_mat Minv) (mg.of_real_mat M) j i := by
+      unfold cmat.mul cmat.transpose; apply csum.congr; intro k _; ring
+    rw [htr, M_def, Minv_def, m_def, cmbs.M_lat_inv_mul d N1 n F hn j (by rw [← m_def]; exact hj) i (by rw [← m_def]; exact hi)]
+    unfold cmat.id; by_cases hij : j = i; (rw [if_pos hij, if_pos hij.symm]); (have hne : i ≠ j := by omega; rw [if_neg hij, if_neg hne])
+  have hdetGc_ne : cmat.det m Gc ≠ complex.zero := by
+    intro h0
+    have h1 := cmat.det_mul m Gc (cmat.mul m (mg.of_real_mat Minv) (cmat.transpose (mg.of_real_mat Minv)))
+    have h2 := cmat.det_congr m _ _ hG_inv_mat
+    rw [h2, cmat.det_id, h0, complex.zero_mul] at h1
+    have hr : complex.re complex.one = complex.re complex.zero := by rw [h1]
+    unfold complex.one complex.zero at hr; simp at hr
+  -- Step 2: q = G⁻¹ (M^T y) has rational entries and satisfies M q = y!
+  let Ginv : ℕ → ℕ → ℂ := cmat.inv m Gc
+  have hGinv_rat : ∀ i j : ℕ, crat (Ginv i j) := by
+    intro i j; rw [Ginv_def]; exact csubfield.matrix_inv crat crat.subfield m Gc (fun a b => by rw [Gc_def]; exact hG_rat a b) i j
+  let v_rhs : ℕ → ℝ := fun j => rlt.rdot m y (fun r => M r j)
+  have hv_rat : ∀ j < m, crat (complex.of_real (v_rhs j)) := by
+    intro j hj
+    have hQz := hint j (by rw [← m_def]; exact hj)
+    have hQrat : crat (complex.of_real (Q : ℝ)) := crat.of_nat Q
+    have hQne : complex.of_real (Q : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero Q (by omega)
+    have hQinv := crat.subfield.2 _ hQrat hQne
+    have hQz_rat : crat (complex.of_real ((Q : ℝ) * v_rhs j)) := by
+      rw [v_rhs_def, m_def, M_def]
+      obtain ⟨kz, hkz⟩ := hQz
+      rw [hkz]; exact crat.of_int kz
+    have hprod := crat.mul _ _ hQinv hQz_rat
+    have heq : complex.mul (complex.inv (complex.of_real (Q : ℝ))) (complex.of_real ((Q : ℝ) * v_rhs j)) = complex.of_real (v_rhs j) := by
+      have hsplit : complex.of_real ((Q : ℝ) * v_rhs j) = complex.mul (complex.of_real (Q : ℝ)) (complex.of_real (v_rhs j)) := by
+        rw [complex.mul_of_real]
+      rw [hsplit, ← complex.mul_assoc, complex.inv_mul_cancel _ hQne, complex.one_mul]
+    rw [heq] at hprod; exact hprod
+  let q_c : ℕ → ℂ := fun i => csum m (fun j => complex.mul (Ginv i j) (complex.of_real (v_rhs j)))
+  have hqc_rat : ∀ i : ℕ, crat (q_c i) := by
+    intro i; rw [q_c_def]; apply csubring.csum_mem crat crat.subfield.1
+    intro j hj; exact crat.mul _ _ (hGinv_rat i j) (hv_rat j hj)
+  let q : ℕ → ℝ := fun i => complex.re (q_c i)
+  have hq_of_real : ∀ i : ℕ, complex.of_real (q i) = q_c i := by
+    intro i; rw [q_def]
+    have him : complex.im (q_c i) = 0 := crat.im_zero (q_c i) (hqc_rat i)
+    apply complex.ext <;> unfold complex.of_real <;> simp; exact him.symm
+  refine ⟨q, ?_, ?_⟩
+  · intro j _; rw [hq_of_real j]; exact hqc_rat j
+  · -- Prove M^T (M q) = M^T y, hence M q = y by multiplying by (M⁻¹)^T!
+    have hMT_eq : ∀ a < m, cmat.apply m (cmat.transpose (mg.of_real_mat M)) (cmat.apply m (mg.of_real_mat M) q_c) a =
+        cmat.apply m (cmat.transpose (mg.of_real_mat M)) (mg.of_real_vec y) a := by
+      intro a ha
+      have hL : cmat.apply m (cmat.transpose (mg.of_real_mat M)) (cmat.apply m (mg.of_real_mat M) q_c) a =
+          cmat.apply m Gc q_c a := by
+        rw [← cmat.apply_mul]
+        unfold cmat.apply; apply csum.congr; intro b hb; rw [hGc_eq_mul a ha b hb]
+      rw [hL]
+      have hG_qc : cmat.apply m Gc q_c a = complex.of_real (v_rhs a) := by
+        have heq_app : q_c = cmat.apply m Ginv (mg.of_real_vec v_rhs) := by
+          funext i; rw [q_c_def]; unfold cmat.apply mg.of_real_vec; trivial
+        rw [heq_app, ← cmat.apply_mul]
+        have hcon : cmat.apply m (cmat.mul m Gc Ginv) (mg.of_real_vec v_rhs) a =
+            cmat.apply m cmat.id (mg.of_real_vec v_rhs) a := by
+          unfold cmat.apply; apply csum.congr; intro b hb
+          rw [Ginv_def, cmat.mul_inv_eq_id m Gc hdetGc_ne a ha b hb]
+        rw [hcon, cmbs_cmat_apply_id m _ a ha]; unfold mg.of_real_vec; trivial
+      rw [hG_qc, v_rhs_def]
+      unfold rlt.rdot cmat.apply cmat.transpose mg.of_real_mat mg.of_real_vec
+      have hgen : ∀ t : ℕ, csum t (fun r => complex.mul (complex.of_real (M r a)) (complex.of_real (y r))) =
+          complex.of_real (∑ r < t, y r * M r a) := by
+        intro t; induction t with k ik
+        · rw [csum.zero, sum_below_zero]; apply complex.ext <;> unfold complex.of_real complex.zero <;> simp
+        · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ, ik, complex.mul_of_real, ← complex.of_real_add]
+          have hcomm : M k a * y k = y k * M k a := by ring
+          rw [hcomm]
+      rw [hgen m]
+    intro r hr
+    have hr_m : r < m := by rw [m_def]; exact hr
+    have hmul_left : cmat.apply m (cmat.transpose (mg.of_real_mat Minv)) (cmat.apply m (cmat.transpose (mg.of_real_mat M)) (cmat.apply m (mg.of_real_mat M) q_c)) r =
+        cmat.apply m (cmat.transpose (mg.of_real_mat Minv)) (cmat.apply m (cmat.transpose (mg.of_real_mat M)) (mg.of_real_vec y)) r := by
+      apply cmbs_cmat_apply_congr; (intro _ _; rfl); (intro a ha; exact hMT_eq a ha)
+    have hcancel : ∀ v_c : ℕ → ℂ, cmat.apply m (cmat.transpose (mg.of_real_mat Minv)) (cmat.apply m (cmat.transpose (mg.of_real_mat M)) v_c) r = v_c r := by
+      intro v_c
+      rw [← cmat.apply_mul]
+      have hcon : cmat.apply m (cmat.mul m (cmat.transpose (mg.of_real_mat Minv)) (cmat.transpose (mg.of_real_mat M))) v_c r =
+          cmat.apply m cmat.id v_c r := by
+        unfold cmat.apply; apply csum.congr; intro k hk
+        have htr : cmat.mul m (cmat.transpose (mg.of_real_mat Minv)) (cmat.transpose (mg.of_real_mat M)) r k =
+            cmat.mul m (mg.of_real_mat M) (mg.of_real_mat Minv) k r := by
+          unfold cmat.mul cmat.transpose; apply csum.congr; intro l _; ring
+        rw [htr, M_def, Minv_def, m_def, cmbs.M_lat_mul_inv d N1 n F hn k (by rw [← m_def]; exact hk) r hr]
+        unfold cmat.id; by_cases hkr : k = r; (rw [if_pos hkr, if_pos hkr.symm]); (have hne : r ≠ k := by omega; rw [if_neg hkr, if_neg hne])
+      rw [hcon, cmbs_cmat_apply_id m v_c r hr_m]
+    rw [hcancel, hcancel] at hmul_left
+    have hre : complex.re (cmat.apply m (mg.of_real_mat M) q_c r) = complex.re (mg.of_real_vec y r) := by rw [hmul_left]
+    unfold mg.of_real_vec complex.of_real at hre
+    unfold cmat.apply mg.of_real_mat at hre
+    rw [csum.re] at hre
+    have hL : (∑ j < m, complex.re (complex.mul (complex.of_real (M r j)) (q_c j))) = rlt.rapply m M q r := by
+      unfold rlt.rapply; apply sum_below.congr; intro j _
+      rw [← hq_of_real j, complex.mul_of_real]; unfold complex.of_real; simp
+    rw [hL, m_def, M_def] at hre; simp at hre; exact hre.symm
+
+-- ====================================================================================
+-- SECTION 3: ℤ-HNF BASIS OF ι(L_g), STRONG-APPROXIMATION DUALITY, & DUAL MINIMUM
+-- ====================================================================================
+
+-- Step 3A: If h(u', v) ∈ 𝓞_E for every v ∈ L_g, then u' ∈ L_g (using `cscb.approx_good` with scalar Yi = (Q² D_u)⁻¹ I_n)!
+private theorem cmbs_mem_lat_of_pair_int (N0 d s n Q : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (go : cwct.ok d (cm_N1 N0 s) n g) (hQ : 1 ≤ Q)
+    (hGQ : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, ∀ k < n, w (complex.mul (ccm_box.den Q) (cwct.G g w i k)) ≤ 1)
+    (u' : ℕ → ℂ) (hu'_E : ∀ i < n, cm_field d (cm_N1 N0 s) (u' i))
+    (hpair : ∀ v : ℕ → ℂ, (∀ i < n, cm_field d (cm_N1 N0 s) (v i)) → csbe.lat n g v →
+      cm_int d (cm_N1 N0 s) (csbe.hp n u' v)) :
+    csbe.lat n g u' := by
+  have F := ctf.field_ok_of_params N0 d s hP
+  set N1 := cm_N1 N0 s with N1_def
+  have hE := cm_field.subfield d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  -- Find a common natural denominator Du ≥ 1 clearing all coordinates of u':
+  have hnf := cm_field.cnf d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  have hrep_u' : ∀ i < n, cm_finite_phase.represented (cm_field d N1) (fun _ => u' i) :=
+    fun i hi => ⟨fun _ => u' i, cm_finite_phase.family.constant (cm_field d N1) _ hnf (u' i) (hu'_E i hi), fun _ _ => by rfl⟩
+  obtain ⟨Du, hDu, hcl_Du⟩ := cwop.common_clear d N1 F (fun i _ => u' i) n hrep_u'
+  have hclear_Du : ∀ i < n, ∀ w : ℂ → ℝ, cfin_place w → w (complex.mul (complex.of_real (Du : ℝ)) (u' i)) ≤ 1 := by
+    intro i hi w fw; obtain ⟨p0, pw0⟩ := fw
+    have hc := hcl_Du i hi p0 w pw0
+    unfold ccm_box.den at hc; exact hc
+  -- Set M = Q * Du, K = Q * M = Q * Q * Du, and Yi = (1 / K) * I_n:
+  let M := Q * Du
+  let K := Q * M
+  have hM_pos : 1 ≤ M := by rw [M_def]; nlinarith
+  have hK_pos : 1 ≤ K := by rw [K_def]; nlinarith
+  have hK_ne : complex.of_real (K : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero K (by omega)
+  let Ki := complex.inv (complex.of_real (K : ℝ))
+  have hKi_E : cm_field d N1 Ki := by
+    rw [Ki_def]; exact hE.2 _ (cm_field.of_quad d N1 F.prime F.d4 F.N1_pos F.not_dvd _ (quad_field.of_crat d _ (crat.of_nat K))) hK_ne
+  let Yi : ℕ → ℕ → ℂ := fun i j => if i = j then Ki else complex.zero
+  have hYi_E : ∀ i < n, ∀ j < n, cm_field d N1 (Yi i j) := by
+    intro i _ j _; rw [Yi_def]; by_cases h : i = j; (rw [if_pos h]; exact hKi_E); (rw [if_neg h]; exact hE.1.1)
+  have hgood := cscb.approx_good N0 d s n hP g (by rw [← N1_def]; exact go) Yi (by intro i hi j hj; rw [← N1_def]; exact hYi_E i hi j hj)
+  rw [← N1_def] at hgood
+  let X := cscb.approx d N1 n Yi g
+  rw [← X_def] at hgood
+  -- For any fixed column j0 < n, define v_i := K * X_{i, j0} ∈ E and prove v ∈ L_g AND w(g(w)⁻¹ v - e_{j0}) ≤ w(M)!
+  have hv_props : ∀ j0 < n,
+      (∀ i < n, cm_field d N1 (complex.mul (complex.of_real (K : ℝ)) (X i j0))) ∧
+      (∀ w : ℂ → ℝ, cfin_place w → ∀ i < n,
+        w (complex.sub (csum n (fun k => complex.mul (cwct.G g w i k) (complex.mul (complex.of_real (K : ℝ)) (X k j0)))) (cmat.id i j0)) ≤ w (complex.of_real (M : ℝ))) := by
+    intro j0 hj0
+    let v : ℕ → ℂ := fun i => complex.mul (complex.of_real (K : ℝ)) (X i j0)
+    refine ⟨?_, ?_⟩
+    · intro i hi
+      have hK_E := cm_field.of_quad d N1 F.prime F.d4 F.N1_pos F.not_dvd _ (quad_field.of_crat d _ (crat.of_nat K))
+      exact hE.1.2.2.2.2 _ _ hK_E (hgood.1 i hi j0 hj0).1
+    · intro w fw i hi
+      obtain ⟨p, pw⟩ := fw
+      have hnear := hgood.2 w ⟨p, pw⟩
+      -- Note: (Yi * g(w))_{k, j0} = Ki * g(w)_{k, j0}!
+      have hYi_g : ∀ k < n, cmat.mul n Yi (g w) k j0 = complex.mul Ki (g w k j0) := by
+        intro k hk; unfold cmat.mul
+        have hcon : csum n (fun l => complex.mul (Yi k l) (g w l j0)) =
+            csum n (fun l => if l = k then complex.mul Ki (g w k j0) else complex.zero) := by
+          apply csum.congr; intro l _; rw [Yi_def]
+          by_cases hkl : k = l; (rw [if_pos hkl, if_pos hkl.symm, hkl]); (have hne : l ≠ k := by omega; rw [if_neg hkl, if_neg hne, complex.zero_mul])
+        rw [hcon, mg.csum_ite_eq n k hk]
+      -- Define δ_k := X_{k, j0} - Ki * g(w)_{k, j0} (with w(δ_k) ≤ 1):
+      let δ : ℕ → ℂ := fun k => complex.sub (X k j0) (complex.mul Ki (g w k j0))
+      have hδ_le : ∀ k < n, w (δ k) ≤ 1 := by
+        intro k hk; rw [δ_def]
+        have hn1 := hnear k hk j0 hj0
+        rw [hYi_g k hk] at hn1
+        have hneg : complex.sub (X k j0) (complex.mul Ki (g w k j0)) = complex.neg (complex.sub (complex.mul Ki (g w k j0)) (X k j0)) := by ring
+        rw [hneg, cpadic_place.neg_val p w pw]; exact hn1
+      have hv_split : ∀ k < n, complex.mul (complex.of_real (K : ℝ)) (X k j0) = complex.add (g w k j0) (complex.mul (complex.of_real (K : ℝ)) (δ k)) := by
+        intro k _; rw [δ_def, Ki_def]
+        have hcK := complex.mul_inv_cancel (complex.of_real (K : ℝ)) hK_ne
+        have halg : complex.mul (complex.of_real (K : ℝ)) (X k j0) = complex.add (complex.mul (complex.mul (complex.of_real (K : ℝ)) (complex.inv (complex.of_real (K : ℝ)))) (g w k j0)) (complex.mul (complex.of_real (K : ℝ)) (complex.sub (X k j0) (complex.mul (complex.inv (complex.of_real (K : ℝ))) (g w k j0)))) := by ring
+        rw [halg, hcK, complex.one_mul]
+      have hGg_id : csum n (fun k => complex.mul (cwct.G g w i k) (g w k j0)) = cmat.id i j0 := by
+        have hunit := go.1 w i hi j0 hj0
+        exact hunit
+      have hdiff_eq : complex.sub (csum n (fun k => complex.mul (cwct.G g w i k) (complex.mul (complex.of_real (K : ℝ)) (X k j0)))) (cmat.id i j0) =
+          csum n (fun k => complex.mul (complex.of_real (M : ℝ)) (complex.mul (complex.mul (ccm_box.den Q) (cwct.G g w i k)) (δ k))) := by
+        have hsum_split : csum n (fun k => complex.mul (cwct.G g w i k) (complex.mul (complex.of_real (K : ℝ)) (X k j0))) =
+            complex.add (csum n (fun k => complex.mul (cwct.G g w i k) (g w k j0)))
+                        (csum n (fun k => complex.mul (cwct.G g w i k) (complex.mul (complex.of_real (K : ℝ)) (δ k)))) := by
+          rw [← csum.add]; apply csum.congr; intro k hk; rw [hv_split k hk]; ring
+        rw [hsum_split, hGg_id]
+        have hsub : complex.sub (complex.add (cmat.id i j0) (csum n (fun k => complex.mul (cwct.G g w i k) (complex.mul (complex.of_real (K : ℝ)) (δ k))))) (cmat.id i j0) =
+            csum n (fun k => complex.mul (cwct.G g w i k) (complex.mul (complex.of_real (K : ℝ)) (δ k))) := by ring
+        rw [hsub]; apply csum.congr; intro k _
+        have hK_eq : complex.of_real (K : ℝ) = complex.mul (complex.of_real (M : ℝ)) (ccm_box.den Q) := by
+          rw [K_def, cast_mul.real]; unfold ccm_box.den
+          apply complex.ext <;> unfold complex.of_real <;> simp [complex.mul_re, complex.mul_im] <;> ring
+        rw [hK_eq]; ring
+      rw [hdiff_eq]
+      apply cpadic_place.csum_le p w pw n _ (w (complex.of_real (M : ℝ))) (cpadic_place.nonneg p w pw _)
+      intro k hk
+      rw [cpadic_place.mul p w pw, cpadic_place.mul p w pw]
+      have h1 := hGQ w ⟨p, pw⟩ i hi k hk
+      have h2 := hδ_le k hk
+      have hnnM := cpadic_place.nonneg p w pw (complex.of_real (M : ℝ))
+      have hnn1 := cpadic_place.nonneg p w pw (complex.mul (ccm_box.den Q) (cwct.G g w i k))
+      have hnn2 := cpadic_place.nonneg p w pw (δ k)
+      have hp12 : w (complex.mul (ccm_box.den Q) (cwct.G g w i k)) * w (δ k) ≤ 1 := by nlinarith
+      have hmul := mul_le_mul_of_nonneg_left.real _ 1 (w (complex.of_real (M : ℝ))) hp12 hnnM
+      linarith
+  -- Now prove u' ∈ L_g: fix any finite place w0 and coordinate j0 < n, and test at w := cm_conj_place w0!
+  intro w0 fw0 j0 hj0
+  obtain ⟨p0, pw0⟩ := fw0
+  let w := cm_conj_place w0
+  have pw : cpadic_place p0 w := by rw [w_def]; exact cm_conj_place.is_place p0 w0 pw0
+  have hcw_eq : cm_conj_place w = w0 := by
+    funext z; rw [w_def]; unfold cm_conj_place; rw [complex.conj_conj]
+  let v : ℕ → ℂ := fun i => complex.mul (complex.of_real (K : ℝ)) (X i j0)
+  have hvp := hv_props j0 hj0
+  have hv_E : ∀ i < n, cm_field d N1 (v i) := by intro i hi; rw [v_def]; exact hvp.1 i hi
+  have hv_lat : csbe.lat n g v := by
+    intro w' fw' i hi
+    obtain ⟨p', pw'⟩ := fw'
+    have hsub : w' (complex.sub (csum n (fun k => complex.mul (cwct.G g w' i k) (v k))) (cmat.id i j0)) ≤ w' (complex.of_real (M : ℝ)) := by
+      have hc : csum n (fun k => complex.mul (cwct.G g w' i k) (v k)) = csum n (fun k => complex.mul (cwct.G g w' i k) (complex.mul (complex.of_real (K : ℝ)) (X k j0))) := by
+        apply csum.congr; intro k _; rw [v_def]
+      rw [hc]; exact hvp.2 w' ⟨p', pw'⟩ i hi
+    have hM1 := cpadic_place.nat_le_one p' w' pw' M
+    have hid1 : w' (cmat.id i j0) ≤ 1 := by
+      unfold cmat.id; by_cases hij : i = j0
+      · rw [if_pos hij, cpadic_place.one p' w' pw']; linarith
+      · rw [if_neg hij, cpadic_place.zero p' w' pw']; linarith
+    have heq : csum n (fun k => complex.mul (cwct.G g w' i k) (v k)) =
+        complex.add (complex.sub (csum n (fun k => complex.mul (cwct.G g w' i k) (v k))) (cmat.id i j0)) (cmat.id i j0) := by ring
+    rw [heq]
+    exact nfres.add_le p' w' pw' _ _ 1 (by linarith) hid1
+  have hhp_int := hpair v hv_E hv_lat
+  have hhp_le1 : w (csbe.hp n u' v) ≤ 1 := cm_int.padic_le_one d N1 p0 w F.d4 F.N1_pos pw _ hhp_int
+  -- Express hp n u' v via csbe.pair_local at place w (so cm_conj_place w = w0!):
+  have hloc := csbe.pair_local n g go.1 (csbe.cm u') (csbe.cm v) w 0 (by omega) 0 (by omega)
+  rw [← csbe.hp_mat n u' v 0 0, hcw_eq] at hloc
+  -- Let a_i := (g(w0)⁻¹ u')_i, b_i := (g(w)⁻¹ v)_i; then hp n u' v = ∑_i conj(a_i) * b_i!
+  let a : ℕ → ℂ := fun i => csum n (fun k => complex.mul (cwct.G g w0 i k) (u' k))
+  let b : ℕ → ℂ := fun i => csum n (fun k => complex.mul (cwct.G g w i k) (v k))
+  have hhp_ab : csbe.hp n u' v = csum n (fun i => complex.mul (complex.conj (a i)) (b i)) := by
+    rw [hloc]; unfold cmat.mul cmat.adj csbe.cm
+    apply csum.congr; intro i _; rw [a_def, b_def]
+  -- Split b_i = id(i, j0) + err_i:
+  have hsplit : complex.conj (a j0) =
+      complex.sub (csbe.hp n u' v) (csum n (fun i => complex.mul (complex.conj (a i)) (complex.sub (b i) (cmat.id i j0)))) := by
+    rw [hhp_ab]
+    have hsing : complex.conj (a j0) = csum n (fun i => complex.mul (complex.conj (a i)) (cmat.id i j0)) := by
+      have hcon : csum n (fun i => complex.mul (complex.conj (a i)) (cmat.id i j0)) =
+          csum n (fun i => if i = j0 then complex.conj (a j0) else complex.zero) := by
+        apply csum.congr; intro i _; unfold cmat.id
+        by_cases hij : i = j0; (rw [if_pos hij, if_pos hij, hij, complex.mul_one]); (rw [if_neg hij, if_neg hij, complex.mul_zero])
+      rw [hcon, mg.csum_ite_eq n j0 hj0]
+    rw [hsing]
+    have hsub_s : complex.sub (csum n (fun i => complex.mul (complex.conj (a i)) (b i)))
+        (csum n (fun i => complex.mul (complex.conj (a i)) (complex.sub (b i) (cmat.id i j0)))) =
+        csum n (fun i => complex.mul (complex.conj (a i)) (cmat.id i j0)) := by
+      rw [← csum.sub]; apply csum.congr; intro i _; ring
+    exact hsub_s.symm
+  -- Bound w(err_sum) ≤ 1 using M * a_i is w0-integral and w(b_i - id(i, j0)) ≤ w(M)!
+  have ha_M : ∀ i < n, w0 (complex.mul (complex.of_real (M : ℝ)) (a i)) ≤ 1 := by
+    intro i hi; rw [a_def, ← csum.scale_left]
+    apply cpadic_place.csum_le p0 w0 pw0 n _ 1 (by linarith)
+    intro k hk
+    have hM_eq : complex.of_real (M : ℝ) = complex.mul (ccm_box.den Q) (complex.of_real (Du : ℝ)) := by
+      rw [M_def, cast_mul.real]; unfold ccm_box.den; rw [complex.mul_of_real]
+    have hrw : complex.mul (complex.of_real (M : ℝ)) (complex.mul (cwct.G g w0 i k) (u' k)) =
+        complex.mul (complex.mul (ccm_box.den Q) (cwct.G g w0 i k)) (complex.mul (complex.of_real (Du : ℝ)) (u' k)) := by
+      rw [hM_eq]; ring
+    rw [hrw, cpadic_place.mul p0 w0 pw0]
+    have h1 := hGQ w0 ⟨p0, pw0⟩ i hi k hk
+    have h2 := hclear_Du k hk w0 ⟨p0, pw0⟩
+    have hnn1 := cpadic_place.nonneg p0 w0 pw0 (complex.mul (ccm_box.den Q) (cwct.G g w0 i k))
+    have hnn2 := cpadic_place.nonneg p0 w0 pw0 (complex.mul (complex.of_real (Du : ℝ)) (u' k))
+    nlinarith
+  have herr_le1 : w (csum n (fun i => complex.mul (complex.conj (a i)) (complex.sub (b i) (cmat.id i j0)))) ≤ 1 := by
+    apply cpadic_place.csum_le p0 w pw n _ 1 (by linarith)
+    intro i hi
+    rw [cpadic_place.mul p0 w pw]
+    have hb_err : w (complex.sub (b i) (cmat.id i j0)) ≤ w (complex.of_real (M : ℝ)) := by
+      rw [b_def]
+      have hc : csum n (fun k => complex.mul (cwct.G g w i k) (v k)) = csum n (fun k => complex.mul (cwct.G g w i k) (complex.mul (complex.of_real (K : ℝ)) (X k j0))) := by
+        apply csum.congr; intro k _; rw [v_def]
+      rw [hc]; exact hvp.2 w ⟨p0, pw⟩ i hi
+    have hconj_a : w (complex.conj (a i)) = w0 (a i) := by
+      rw [w_def]; unfold cm_conj_place; rw [complex.conj_conj]
+    have hM_w : w (complex.of_real (M : ℝ)) = w0 (complex.of_real (M : ℝ)) := by
+      rw [w_def]; unfold cm_conj_place; rw [complex.conj_of_real]
+    rw [hconj_a]
+    have hnn_a := cpadic_place.nonneg p0 w0 pw0 (a i)
+    have hmul := mul_le_mul_of_nonneg_left.real _ (w (complex.of_real (M : ℝ))) (w0 (a i)) hb_err hnn_a
+    rw [hM_w, ← cpadic_place.mul p0 w0 pw0] at hmul
+    have haM := ha_M i hi
+    rw [complex.mul_comm] at haM
+    have hcomm : w0 (a i) * w (complex.sub (b i) (cmat.id i j0)) = w (complex.sub (b i) (cmat.id i j0)) * w0 (a i) := by ring
+    rw [hcomm]; linarith
+  have hwa : w (complex.conj (a j0)) ≤ 1 := by
+    rw [hsplit]
+    exact nfres.sub_le p0 w pw _ _ 1 hhp_le1 herr_le1
+  have hconj_aj0 : w (complex.conj (a j0)) = w0 (a j0) := by
+    rw [w_def]; unfold cm_conj_place; rw [complex.conj_conj]
+  rw [hconj_aj0, a_def] at hwa
+  exact hwa
+
+-- Step 3B: Positive real algebraic integer in E has ∑_{t < f} σ_t(x) ≥ 1:
+private theorem cmbs_pos_alg_int_trace_ge_one (d N1 : ℕ) (F : ctp.field_ok d N1) (z : ℂ)
+    (hz_int : cm_int d N1 z)
+    (hpos : ∀ t < euler_totient N1, complex.im (ctp.emb d N1 t z) = 0 ∧ 0 < complex.re (ctp.emb d N1 t z)) :
+    (1 : ℝ) ≤ ∑ t < euler_totient N1, complex.re (ctp.emb d N1 t z) := by
+  let f := euler_totient N1
+  have hf_pos : 1 ≤ f := by rw [f_def]; exact euler_totient.pos N1 F.N1_pos
+  have hnorm_qi := cm_norm_K.mem_quad_int d N1 F.prime F.d4 F.N1_pos F.not_dvd z hz_int
+  have hnorm_eq : cm_norm_K d N1 z = cprod_c f (fun t => ctp.emb d N1 t z) := by
+    unfold cm_norm_K ctp.emb
+    rw [f_def, cmbs_cprod_places_eq_units N1 (fun v => cm_gal d N1 v z)]
+  have hprod_real_pos : ∀ k ≤ f,
+      complex.im (cprod_c k (fun t => ctp.emb d N1 t z)) = 0 ∧
+      complex.re (cprod_c k (fun t => ctp.emb d N1 t z)) = ∏ t < k, complex.re (ctp.emb d N1 t z) ∧
+      0 < ∏ t < k, complex.re (ctp.emb d N1 t z) := by
+    intro k
+    induction k with h0 r ih hr
+    · rw [cprod_c.zero_eq, prod_below_zero]; unfold complex.one; simp
+    · rw [succ_eq_add_one.nat] at hr ⊢
+      have hpr := ih (by omega)
+      have htr := hpos r (by omega)
+      rw [cprod_c.succ_eq, prod_below_succ, complex.mul_im, complex.mul_re, hpr.1, hpr.2.1, htr.1]
+      refine ⟨by ring, by ring, mul_pos.real _ _ hpr.2.2 htr.2⟩
+  have hpf := hprod_real_pos f (by omega)
+  rw [← hnorm_eq] at hpf
+  -- Since cm_norm_K d N1 z ∈ quad_int d AND has im = 0 AND re > 0, its re is an integer ≥ 1!
+  obtain ⟨a_int, b_int, hq_eq⟩ := hnorm_qi
+  have hb0 : b_int = 0 := by
+    have him : complex.im (cm_norm_K d N1 z) = ((b_int : ℤ) : ℝ) * (sqrt (d : ℝ) / 2) := by
+      rw [hq_eq]; unfold c_of_int quad_c0 complex.of_real; simp [complex.add_im, complex.mul_im]; ring
+    rw [hpf.1] at him
+    have hd_pos : (0 : ℝ) < (d : ℝ) := (cast_pos.real d).mpr (by have hp := F.prime.1; omega)
+    have hsd_pos : 0 < sqrt (d : ℝ) / 2 := by have h := sqrt_pos (d : ℝ) hd_pos; linarith
+    have hmul0 : ((b_int : ℤ) : ℝ) * (sqrt (d : ℝ) / 2) = 0 := by linarith
+    obtain hz1 | hz2 := (mul_eq_zero.real _ _).mp hmul0
+    · have h0 : ((b_int : ℤ) : ℝ) = ((0 : ℤ) : ℝ) := by rw [int_cast_zero.real]; exact hz1
+      exact (int_cast_inj.real b_int 0).mp h0
+    · linarith
+  have ha_ge1 : (1 : ℝ) ≤ ∏ t < f, complex.re (ctp.emb d N1 t z) := by
+    have hre : complex.re (cm_norm_K d N1 z) = ((a_int : ℤ) : ℝ) := by
+      rw [hq_eq, hb0]; unfold c_of_int quad_c0 complex.of_real; simp [complex.add_re, complex.mul_re]
+    rw [hpf.2.1] at hre
+    have ha_pos : (0 : ℤ) < a_int := by
+      have hlt : ((0 : ℤ) : ℝ) < ((a_int : ℤ) : ℝ) := by rw [int_cast_zero.real]; linarith [hpf.2.2]
+      exact (int_cast_lt.real 0 a_int).mp hlt
+    have ha_ge : (1 : ℤ) ≤ a_int := by omega
+    have hcr := int_cast_le_m44 1 a_int ha_ge
+    rw [int_cast_one.real] at hcr; linarith
+  -- If ∏_{t < f} x_t ≥ 1 with x_t > 0, then ∃ t0 < f with x_{t0} ≥ 1, so ∑_{t < f} x_t ≥ 1!
+  have hex_ge1 : ∃ t0 < f, (1 : ℝ) ≤ complex.re (ctp.emb d N1 t0 z) := by
+    by_contra hall_lt
+    have hprod_lt1 : ∀ k ≤ f, 1 ≤ k → (∏ t < k, complex.re (ctp.emb d N1 t z)) < 1 := by
+      intro k
+      induction k with h0 h0' r ih hr hr1
+      · omega
+      · rw [succ_eq_add_one.nat] at hr hr1 ⊢
+        rw [prod_below_succ]
+        have hr_lt : complex.re (ctp.emb d N1 r z) < 1 := by
+          by_contra hge; apply hall_lt; exact ⟨r, by omega, by linarith⟩
+        have hr_pos := (hpos r (by omega)).2
+        by_cases hr0 : r = 0
+        · rw [hr0] at hr_lt; rw [hr0, prod_below_zero]; linarith
+        · have hprev := ih (by omega) (by omega)
+          have hm1 := mul_lt_mul_of_pos_right.real _ 1 (complex.re (ctp.emb d N1 r z)) hprev hr_pos
+          linarith
+    have hlt := hprod_lt1 f (by omega) hf_pos
+    linarith
+  obtain ⟨t0, ht0, hge1⟩ := hex_ge1
+  have hterm_nn : ∀ t < f, 0 ≤ complex.re (ctp.emb d N1 t z) := by
+    intro t ht; rw [f_def] at ht; exact le_of_lt.real 0 _ (hpos t ht).2
+  have hsingle := single_le_sum.real (fun t => complex.re (ctp.emb d N1 t z)) f t0 hterm_nn ht0
+  rw [← f_def]
+  linarith
+
+def cmbs.lat_vec (d N1 m Q : ℕ) (T : ℕ → ℕ → ℤ) (k : ℕ → ℤ) (i : ℕ) : ℂ :=
+  complex.mul (complex.of_real (1 / (Q : ℝ))) (cmbs.vec_of_coord d N1 (fun a => ((∑ j < m, T a j * k j : ℤ) : ℝ)) i)
+
+-- Step 3C: Construction of real basis (A, Ainv) of ι(L_g) and sharp dual minimum δ = 1 / (d * N1)!
+theorem cmbs.lat_basis_and_dual_min (N0 d s n : ℕ) (hP : cm_params N0 d) (hn : 1 ≤ n)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (go : cwct.ok d (cm_N1 N0 s) n g) :
+    ∃ (A Ainv : ℕ → ℕ → ℝ) (Q : ℕ) (T : ℕ → ℕ → ℤ),
+      1 ≤ Q ∧
+      (∀ i < 2 * (euler_totient (cm_N1 N0 s) * n), ∀ j < 2 * (euler_totient (cm_N1 N0 s) * n),
+        cmat.mul (2 * (euler_totient (cm_N1 N0 s) * n)) (mg.of_real_mat A) (mg.of_real_mat Ainv) i j = cmat.id i j) ∧
+      (∀ i < 2 * (euler_totient (cm_N1 N0 s) * n), ∀ j < 2 * (euler_totient (cm_N1 N0 s) * n),
+        cmat.mul (2 * (euler_totient (cm_N1 N0 s) * n)) (mg.of_real_mat Ainv) (mg.of_real_mat A) i j = cmat.id i j) ∧
+      (∀ k : ℕ → ℤ,
+        (∀ i < n, cm_field d (cm_N1 N0 s) (cmbs.lat_vec d (cm_N1 N0 s) (2 * (euler_totient (cm_N1 N0 s) * n)) Q T k i)) ∧
+        csbe.lat n g (cmbs.lat_vec d (cm_N1 N0 s) (2 * (euler_totient (cm_N1 N0 s) * n)) Q T k) ∧
+        (∀ p < euler_totient (cm_N1 N0 s) * n,
+          rlt.rapply (2 * (euler_totient (cm_N1 N0 s) * n)) A (mpoi.zvec_to_r k) p =
+            complex.re (ctp.emb d (cm_N1 N0 s) (p / n) (cmbs.lat_vec d (cm_N1 N0 s) (2 * (euler_totient (cm_N1 N0 s) * n)) Q T k (p % n))) ∧
+          rlt.rapply (2 * (euler_totient (cm_N1 N0 s) * n)) A (mpoi.zvec_to_r k) (euler_totient (cm_N1 N0 s) * n + p) =
+            complex.im (ctp.emb d (cm_N1 N0 s) (p / n) (cmbs.lat_vec d (cm_N1 N0 s) (2 * (euler_totient (cm_N1 N0 s) * n)) Q T k (p % n))))) ∧
+      (∀ w : ℕ → ℤ, mpoi.is_zvec (2 * (euler_totient (cm_N1 N0 s) * n)) w → (∃ i < 2 * (euler_totient (cm_N1 N0 s) * n), w i ≠ 0) →
+        (1 / ((d * (cm_N1 N0 s) : ℕ) : ℝ)) * (1 / ((d * (cm_N1 N0 s) : ℕ) : ℝ)) ≤
+          rlt.rnorm_sq (2 * (euler_totient (cm_N1 N0 s) * n)) (rlt.rapply (2 * (euler_totient (cm_N1 N0 s) * n)) (rlt.rtrans Ainv) (mpoi.zvec_to_r w))) := by
+  have F := ctf.field_ok_of_params N0 d s hP
+  have Grep := cwct.G_rep N0 d s n hP g go
+  set N1 := cm_N1 N0 s with N1_def
+  set m := 2 * (euler_totient N1 * n) with m_def
+  have hN1_2 : 2 ≤ N1 := by
+    rw [N1_def]; unfold cm_N1
+    have h1 := cm_params.N0_ge N0 d hP
+    have h2 := cm_tower_deg.pos s
+    nlinarith
+  have hE := cm_field.subfield d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  have hOE := cm_int.subring d N1 F.d4 F.N1_pos
+  -- Obtain common denominator Q ≥ 1 clearing g and G = g⁻¹:
+  obtain ⟨D1, hD1, cl1⟩ := clmn.fam_clear d N1 n F g go.2
+  obtain ⟨D2, hD2, cl2⟩ := clmn.fam_clear d N1 n F (cwct.G g) Grep.entries
+  let Q := D1 * D2
+  have hQ : 1 ≤ Q := by rw [Q_def]; nlinarith
+  have hQ_pos : (0 : ℝ) < (Q : ℝ) := (cast_pos.real Q).mpr (by omega)
+  have hQ_ne : (Q : ℝ) ≠ 0 := by linarith
+  have gQ : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, ∀ k < n, w (complex.mul (ccm_box.den Q) (g w i k)) ≤ 1 := by
+    intro w fw i hi k hk; obtain ⟨l, pw⟩ := fw
+    rw [Q_def]; exact cwop.clears_mul D1 D2 _ (cl1 i hi k hk) l w pw
+  have GQ : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, ∀ k < n, w (complex.mul (ccm_box.den Q) (cwct.G g w i k)) ≤ 1 := by
+    intro w fw i hi k hk; obtain ⟨l, pw⟩ := fw
+    have c : cm_adelic.clears (D1 * D2) (fun w => cwct.G g w i k) := by
+      rw [mul_comm.nat D1 D2]; exact cwop.clears_mul D2 D1 _ (cl2 i hi k hk)
+    rw [Q_def]; exact c l w pw
+  -- Define integer subgroup H ≤ ℤ^m representing Q · L_g ⊆ Λ ≅ ℤ^m:
+  let vecQ : (ℕ → ℤ) → ℕ → ℂ := fun z i =>
+    complex.mul (complex.of_real (1 / (Q : ℝ))) (cmbs.vec_of_coord d N1 (mpoi.zvec_to_r z) i)
+  let H : (ℕ → ℤ) → Prop := fun z => csbe.lat n g (vecQ z)
+  have hvecQ_add : ∀ u v : ℕ → ℤ, ∀ i : ℕ, vecQ (fun j => u j + v j) i = complex.add (vecQ u i) (vecQ v i) := by
+    intro u v i; rw [vecQ_def]; unfold cmbs.vec_of_coord mpoi.zvec_to_r
+    have hma : ∀ a x y : ℂ, complex.mul a (complex.add x y) = complex.add (complex.mul a x) (complex.mul a y) := by intro a x y; ring
+    rw [← hma, ← csum.add]
+    have hcon : csum (2 * euler_totient N1) (fun h => complex.mul (complex.of_real (((u (i * (2 * euler_totient N1) + h) + v (i * (2 * euler_totient N1) + h) : ℤ) : ℝ))) (cm_lattice_basis d N1 h)) =
+        csum (2 * euler_totient N1) (fun h => complex.add (complex.mul (complex.of_real ((u (i * (2 * euler_totient N1) + h) : ℤ) : ℝ)) (cm_lattice_basis d N1 h)) (complex.mul (complex.of_real ((v (i * (2 * euler_totient N1) + h) : ℤ) : ℝ)) (cm_lattice_basis d N1 h))) := by
+      apply csum.congr; intro h _
+      rw [int_cast_add.real]
+      have ha : complex.of_real (((u (i * (2 * euler_totient N1) + h) : ℤ) : ℝ) + ((v (i * (2 * euler_totient N1) + h) : ℤ) : ℝ)) =
+          complex.add (complex.of_real ((u (i * (2 * euler_totient N1) + h) : ℤ) : ℝ)) (complex.of_real ((v (i * (2 * euler_totient N1) + h) : ℤ) : ℝ)) := by
+        rw [complex.of_real_add]
+      rw [ha]; ring
+    rw [hcon]
+  have hvecQ_neg : ∀ u : ℕ → ℤ, ∀ i : ℕ, vecQ (fun j => -u j) i = complex.neg (vecQ u i) := by
+    intro u i; rw [vecQ_def]; unfold cmbs.vec_of_coord mpoi.zvec_to_r
+    have hcon : csum (2 * euler_totient N1) (fun h => complex.mul (complex.of_real (((-u (i * (2 * euler_totient N1) + h) : ℤ) : ℝ))) (cm_lattice_basis d N1 h)) =
+        complex.neg (csum (2 * euler_totient N1) (fun h => complex.mul (complex.of_real ((u (i * (2 * euler_totient N1) + h) : ℤ) : ℝ)) (cm_lattice_basis d N1 h))) := by
+      rw [← cfs.csum_neg]; apply csum.congr; intro h _
+      rw [int_cast_neg_m44]
+      have hn1 : complex.of_real (-((u (i * (2 * euler_totient N1) + h) : ℤ) : ℝ)) = complex.neg (complex.of_real ((u (i * (2 * euler_totient N1) + h) : ℤ) : ℝ)) := by
+        apply complex.ext <;> unfold complex.of_real <;> simp [complex.neg_re, complex.neg_im] <;> ring
+      rw [hn1]; ring
+    rw [hcon]; ring
+  have hH_sub : rlt.is_int_subgroup m H := by
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · rw [H_def]; intro w fw i hi
+      obtain ⟨p, pw⟩ := fw
+      have hz : csum n (fun k => complex.mul (cwct.G g w i k) (vecQ rlt.zvec0 k)) = complex.zero := by
+        apply csum.zero_of_all_zero; intro k _
+        rw [vecQ_def]; unfold cmbs.vec_of_coord mpoi.zvec_to_r rlt.zvec0
+        have h0 : csum (2 * euler_totient N1) (fun h => complex.mul (complex.of_real 0) (cm_lattice_basis d N1 h)) = complex.zero := by
+          apply csum.zero_of_all_zero; intro h _
+          have hc0 : complex.of_real 0 = complex.zero := by apply complex.ext <;> unfold complex.of_real complex.zero <;> simp
+          rw [hc0, complex.zero_mul]
+        rw [h0, complex.mul_zero, complex.mul_zero]
+      rw [hz, cpadic_place.zero p w pw]; linarith
+    · intro u v hu hv; rw [H_def] at hu hv ⊢
+      intro w fw i hi; obtain ⟨p, pw⟩ := fw
+      have hs : csum n (fun k => complex.mul (cwct.G g w i k) (vecQ (fun j => u j + v j) k)) =
+          complex.add (csum n (fun k => complex.mul (cwct.G g w i k) (vecQ u k))) (csum n (fun k => complex.mul (cwct.G g w i k) (vecQ v k))) := by
+        rw [← csum.add]; apply csum.congr; intro k _; rw [hvecQ_add u v k]; ring
+      rw [hs]; exact nfres.add_le p w pw _ _ 1 (hu w ⟨p, pw⟩ i hi) (hv w ⟨p, pw⟩ i hi)
+    · intro u hu; rw [H_def] at hu ⊢
+      intro w fw i hi; obtain ⟨p, pw⟩ := fw
+      have hs : csum n (fun k => complex.mul (cwct.G g w i k) (vecQ (fun j => -u j) k)) =
+          complex.neg (csum n (fun k => complex.mul (cwct.G g w i k) (vecQ u k))) := by
+        rw [← cfs.csum_neg]; apply csum.congr; intro k _; rw [hvecQ_neg u k]; ring
+      rw [hs, cpadic_place.neg_val p w pw]; exact hu w ⟨p, pw⟩ i hi
+    · intro u v heq hu; rw [H_def] at hu ⊢
+      apply csbe.lat_congr n g (vecQ u) (vecQ v) hu
+      intro k hk; rw [vecQ_def]; unfold cmbs.vec_of_coord mpoi.zvec_to_r
+      have hcon : csum (2 * euler_totient N1) (fun h => complex.mul (complex.of_real ((u (k * (2 * euler_totient N1) + h) : ℤ) : ℝ)) (cm_lattice_basis d N1 h)) =
+          csum (2 * euler_totient N1) (fun h => complex.mul (complex.of_real ((v (k * (2 * euler_totient N1) + h) : ℤ) : ℝ)) (cm_lattice_basis d N1 h)) := by
+        apply csum.congr; intro h hh
+        have hidx : k * (2 * euler_totient N1) + h < m := by
+          rw [m_def]; have hdim : 2 * (euler_totient N1 * n) = n * (2 * euler_totient N1) := by ring
+          rw [hdim]; have h1 := mul_le_mul_of_nonneg_right.nat (k + 1) n (2 * euler_totient N1) (by omega) (by omega)
+          have h2 : (k + 1) * (2 * euler_totient N1) = k * (2 * euler_totient N1) + 2 * euler_totient N1 := by ring
+          omega
+        rw [heq _ hidx]
+      rw [hcon]
+  -- Every Q² · e_j lies in H (since (1/Q) * Q² = Q clears g(w)⁻¹):
+  have hH_full : ∀ j < m, H (fun i => if i = j then ((Q * Q : ℕ) : ℤ) else 0) := by
+    intro j hj; rw [H_def]
+    intro w fw i hi; obtain ⟨p, pw⟩ := fw
+    apply cpadic_place.csum_le p w pw n _ 1 (by linarith)
+    intro k hk
+    let e_int : ℕ → ℤ := fun a => if a = j then 1 else 0
+    have hvec_eq : vecQ (fun a => if a = j then ((Q * Q : ℕ) : ℤ) else 0) k =
+        complex.mul (ccm_box.den Q) (cmbs.vec_of_coord d N1 (mpoi.zvec_to_r e_int) k) := by
+      rw [vecQ_def]; unfold cmbs.vec_of_coord mpoi.zvec_to_r ccm_box.den
+      rw [← csum.scale_left, ← csum.scale_left]
+      apply csum.congr; intro h _
+      rw [e_int_def]
+      by_cases he : k * (2 * euler_totient N1) + h = j
+      · rw [if_pos he, if_pos he, cast_mul.int, int_cast_mul.real, int_cast_one.real]
+        have hcQ := mul_inv_cancel.real (Q : ℝ) hQ_ne
+        have hre : complex.mul (complex.of_real (1 / (Q : ℝ))) (complex.mul (complex.of_real ((Q : ℝ) * (Q : ℝ))) (cm_lattice_basis d N1 h)) =
+            complex.mul (complex.of_real (Q : ℝ)) (complex.mul (complex.of_real 1) (cm_lattice_basis d N1 h)) := by
+          have hs : complex.mul (complex.of_real (1 / (Q : ℝ))) (complex.of_real ((Q : ℝ) * (Q : ℝ))) = complex.of_real (Q : ℝ) := by
+            rw [complex.mul_of_real]
+            have hrw : 1 / (Q : ℝ) * ((Q : ℝ) * (Q : ℝ)) = (Q : ℝ) * ((Q : ℝ) * (1 / (Q : ℝ))) := by ring
+            rw [hrw, hcQ]
+            have h1 : (Q : ℝ) * 1 = (Q : ℝ) := by ring
+            rw [h1]
+          have ho : complex.of_real 1 = complex.one := by apply complex.ext <;> unfold complex.of_real complex.one <;> simp
+          rw [← complex.mul_assoc, hs, ho, complex.one_mul]
+        exact hre
+      · rw [if_neg he, if_neg he, int_cast_zero.real]
+        have hc0 : complex.of_real 0 = complex.zero := by apply complex.ext <;> unfold complex.of_real complex.zero <;> simp
+        rw [hc0]; ring
+    rw [hvec_eq]
+    have hrw : complex.mul (cwct.G g w i k) (complex.mul (ccm_box.den Q) (cmbs.vec_of_coord d N1 (mpoi.zvec_to_r e_int) k)) =
+        complex.mul (complex.mul (ccm_box.den Q) (cwct.G g w i k)) (cmbs.vec_of_coord d N1 (mpoi.zvec_to_r e_int) k) := by ring
+    rw [hrw, cpadic_place.mul p w pw]
+    have h1 := GQ w ⟨p, pw⟩ i hi k hk
+    have h2 := cm_int.padic_le_one d N1 p w F.d4 F.N1_pos pw _ (cmbs_vec_of_zvec_int d N1 F e_int k)
+    have hnn1 := cpadic_place.nonneg p w pw (complex.mul (ccm_box.den Q) (cwct.G g w i k))
+    have hnn2 := cpadic_place.nonneg p w pw (cmbs.vec_of_coord d N1 (mpoi.zvec_to_r e_int) k)
+    nlinarith
+  -- Apply rlt.int_sublattice_basis to H (with bound M = Q * Q ≥ 1)!
+  obtain ⟨T, Tinv, hT_up, hT_diag, hT_col, hT_span, hT_lin, hT_mul_inv, hT_inv_mul⟩ := rlt.int_sublattice_basis m (Q * Q) (by nlinarith) H hH_sub hH_full
+  -- Define A := (1 / Q) * M_lat * T_real and Ainv := Q * Tinv * M_lat_inv:
+  let Tr : ℕ → ℕ → ℝ := fun a b => ((T a b : ℤ) : ℝ)
+  let M_lat := cmbs.M_lat d N1 n
+  let M_inv := cmbs.M_lat_inv d N1 n
+  let A : ℕ → ℕ → ℝ := fun i j => (1 / (Q : ℝ)) * (∑ r < m, M_lat i r * Tr r j)
+  let Ainv : ℕ → ℕ → ℝ := fun i j => (Q : ℝ) * (∑ r < m, Tinv i r * M_inv r j)
+  have hAc_eq : ∀ i < m, ∀ j < m, mg.of_real_mat A i j =
+      complex.mul (complex.of_real (1 / (Q : ℝ))) (cmat.mul m (mg.of_real_mat M_lat) (mg.of_real_mat Tr) i j) := by
+    intro i _ j _; rw [A_def]; unfold mg.of_real_mat cmat.mul
+    have hgen : ∀ t : ℕ, csum t (fun r => complex.mul (complex.of_real (M_lat i r)) (complex.of_real (Tr r j))) =
+        complex.of_real (∑ r < t, M_lat i r * Tr r j) := by
+      intro t; induction t with k ik
+      · rw [csum.zero, sum_below_zero]; apply complex.ext <;> unfold complex.of_real complex.zero <;> simp
+      · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ, ik, complex.mul_of_real, ← complex.of_real_add]
+    rw [hgen m, ← complex.mul_of_real]
+  have hAinvc_eq : ∀ i < m, ∀ j < m, mg.of_real_mat Ainv i j =
+      complex.mul (complex.of_real (Q : ℝ)) (cmat.mul m (mg.of_real_mat Tinv) (mg.of_real_mat M_inv) i j) := by
+    intro i _ j _; rw [Ainv_def]; unfold mg.of_real_mat cmat.mul
+    have hgen : ∀ t : ℕ, csum t (fun r => complex.mul (complex.of_real (Tinv i r)) (complex.of_real (M_inv r j))) =
+        complex.of_real (∑ r < t, Tinv i r * M_inv r j) := by
+      intro t; induction t with k ik
+      · rw [csum.zero, sum_below_zero]; apply complex.ext <;> unfold complex.of_real complex.zero <;> simp
+      · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ, ik, complex.mul_of_real, ← complex.of_real_add]
+    rw [hgen m, ← complex.mul_of_real]
+  have hQ_canc : complex.mul (complex.of_real (1 / (Q : ℝ))) (complex.of_real (Q : ℝ)) = complex.one := by
+    have hc := mul_inv_cancel.real (Q : ℝ) hQ_ne
+    rw [complex.mul_of_real]
+    have hc' : 1 / (Q : ℝ) * (Q : ℝ) = 1 := by linarith
+    rw [hc', complex.of_real_one]
+  have hAAinv : ∀ i < m, ∀ j < m, cmat.mul m (mg.of_real_mat A) (mg.of_real_mat Ainv) i j = cmat.id i j := by
+    intro i hi j hj
+    have hcon : cmat.mul m (mg.of_real_mat A) (mg.of_real_mat Ainv) i j =
+        cmat.mul m (cmat.mul m (mg.of_real_mat M_lat) (mg.of_real_mat Tr)) (cmat.mul m (mg.of_real_mat Tinv) (mg.of_real_mat M_inv)) i j := by
+      unfold cmat.mul; apply csum.congr; intro k hk
+      rw [hAc_eq i hi k hk, hAinvc_eq k hk j hj]
+      have hrw : complex.mul (complex.mul (complex.of_real (1 / (Q : ℝ))) (cmat.mul m (mg.of_real_mat M_lat) (mg.of_real_mat Tr) i k))
+          (complex.mul (complex.of_real (Q : ℝ)) (cmat.mul m (mg.of_real_mat Tinv) (mg.of_real_mat M_inv) k j)) =
+          complex.mul (complex.mul (complex.of_real (1 / (Q : ℝ))) (complex.of_real (Q : ℝ)))
+            (complex.mul (cmat.mul m (mg.of_real_mat M_lat) (mg.of_real_mat Tr) i k) (cmat.mul m (mg.of_real_mat Tinv) (mg.of_real_mat M_inv) k j)) := by ring
+      rw [hrw, hQ_canc, complex.one_mul]
+      unfold cmat.mul; trivial
+    rw [hcon, cmat.mul_assoc]
+    have hmid : ∀ r < m, cmat.mul m (mg.of_real_mat Tr) (cmat.mul m (mg.of_real_mat Tinv) (mg.of_real_mat M_inv)) r j = mg.of_real_mat M_inv r j := by
+      intro r hr; rw [← cmat.mul_assoc]
+      have h1 : cmat.mul m (cmat.mul m (mg.of_real_mat Tr) (mg.of_real_mat Tinv)) (mg.of_real_mat M_inv) r j = cmat.mul m cmat.id (mg.of_real_mat M_inv) r j := by
+        apply cmbs_cmat_mul_congr; (intro l hl; rw [Tr_def, hT_mul_inv r hr l hl]); (intro _ _; rfl)
+      rw [h1, cmat.mul_id_left m _ r j hr]
+    have h2 : cmat.mul m (mg.of_real_mat M_lat) (cmat.mul m (mg.of_real_mat Tr) (cmat.mul m (mg.of_real_mat Tinv) (mg.of_real_mat M_inv))) i j =
+        cmat.mul m (mg.of_real_mat M_lat) (mg.of_real_mat M_inv) i j := by
+      apply cmbs_cmat_mul_congr; (intro _ _; rfl); (intro r hr; exact hmid r hr)
+    rw [h2, M_lat_def, M_inv_def, m_def]
+    exact cmbs.M_lat_mul_inv d N1 n F hn i (by rw [← m_def]; exact hi) j (by rw [← m_def]; exact hj)
+  have hAinvA : ∀ i < m, ∀ j < m, cmat.mul m (mg.of_real_mat Ainv) (mg.of_real_mat A) i j = cmat.id i j := by
+    intro i hi j hj
+    have hcon : cmat.mul m (mg.of_real_mat Ainv) (mg.of_real_mat A) i j =
+        cmat.mul m (cmat.mul m (mg.of_real_mat Tinv) (mg.of_real_mat M_inv)) (cmat.mul m (mg.of_real_mat M_lat) (mg.of_real_mat Tr)) i j := by
+      unfold cmat.mul; apply csum.congr; intro k hk
+      rw [hAinvc_eq i hi k hk, hAc_eq k hk j hj]
+      have hrw : complex.mul (complex.mul (complex.of_real (Q : ℝ)) (cmat.mul m (mg.of_real_mat Tinv) (mg.of_real_mat M_inv) i k))
+          (complex.mul (complex.of_real (1 / (Q : ℝ))) (cmat.mul m (mg.of_real_mat M_lat) (mg.of_real_mat Tr) k j)) =
+          complex.mul (complex.mul (complex.of_real (1 / (Q : ℝ))) (complex.of_real (Q : ℝ)))
+            (complex.mul (cmat.mul m (mg.of_real_mat Tinv) (mg.of_real_mat M_inv) i k) (cmat.mul m (mg.of_real_mat M_lat) (mg.of_real_mat Tr) k j)) := by ring
+      rw [hrw, hQ_canc, complex.one_mul]
+      unfold cmat.mul; trivial
+    rw [hcon, cmat.mul_assoc]
+    have hmid : ∀ r < m, cmat.mul m (mg.of_real_mat M_inv) (cmat.mul m (mg.of_real_mat M_lat) (mg.of_real_mat Tr)) r j = mg.of_real_mat Tr r j := by
+      intro r hr; rw [← cmat.mul_assoc]
+      have h1 : cmat.mul m (cmat.mul m (mg.of_real_mat M_inv) (mg.of_real_mat M_lat)) (mg.of_real_mat Tr) r j = cmat.mul m cmat.id (mg.of_real_mat Tr) r j := by
+        apply cmbs_cmat_mul_congr; (intro l hl; rw [M_inv_def, M_lat_def, m_def]; exact cmbs.M_lat_inv_mul d N1 n F hn r (by rw [← m_def]; exact hr) l (by rw [← m_def]; exact hl)); (intro _ _; rfl)
+      rw [h1, cmat.mul_id_left m _ r j hr]
+    have h2 : cmat.mul m (mg.of_real_mat Tinv) (cmat.mul m (mg.of_real_mat M_inv) (cmat.mul m (mg.of_real_mat M_lat) (mg.of_real_mat Tr))) i j =
+        cmat.mul m (mg.of_real_mat Tinv) (mg.of_real_mat Tr) i j := by
+      apply cmbs_cmat_mul_congr; (intro _ _; rfl); (intro r hr; exact hmid r hr)
+    rw [h2, Tr_def]; exact hT_inv_mul i hi j hj
+  -- Helper: A * k = M_lat * ((1/Q) * (T k)):
+  have hA_apply : ∀ (k : ℕ → ℤ) (r : ℕ), r < m →
+      rlt.rapply m A (mpoi.zvec_to_r k) r =
+        rlt.rapply m M_lat (fun a => (1 / (Q : ℝ)) * ((∑ j < m, T a j * k j : ℤ) : ℝ)) r := by
+    intro k r _
+    unfold rlt.rapply mpoi.zvec_to_r
+    have hL : (∑ j < m, A r j * ((k j : ℤ) : ℝ)) = (1 / (Q : ℝ)) * ∑ j < m, (∑ a < m, M_lat r a * Tr a j) * ((k j : ℤ) : ℝ) := by
+      rw [← sum_const_mul.real]; apply sum_below.congr; intro j _; rw [A_def]; ring
+    have hswap : (∑ j < m, (∑ a < m, M_lat r a * Tr a j) * ((k j : ℤ) : ℝ)) =
+        ∑ a < m, M_lat r a * ∑ j < m, Tr a j * ((k j : ℤ) : ℝ) := by
+      have h1 : (∑ j < m, (∑ a < m, M_lat r a * Tr a j) * ((k j : ℤ) : ℝ)) =
+          ∑ j < m, ∑ a < m, M_lat r a * (Tr a j * ((k j : ℤ) : ℝ)) := by
+        apply sum_below.congr; intro j _
+        have hmul : (∑ a < m, M_lat r a * Tr a j) * ((k j : ℤ) : ℝ) = ((k j : ℤ) : ℝ) * ∑ a < m, M_lat r a * Tr a j := by ring
+        rw [hmul, ← sum_const_mul.real]; apply sum_below.congr; intro a _; ring
+      rw [h1, cmbs_rsum_swap]
+      apply sum_below.congr; intro a _; rw [← sum_const_mul.real]
+    have hTk : ∀ a < m, (∑ j < m, Tr a j * ((k j : ℤ) : ℝ)) = ((∑ j < m, T a j * k j : ℤ) : ℝ) := by
+      intro a _; rw [Tr_def]
+      have hgen : ∀ t : ℕ, (∑ j < t, ((T a j : ℤ) : ℝ) * ((k j : ℤ) : ℝ)) = ((∑ j < t, T a j * k j : ℤ) : ℝ) := by
+        intro t; induction t with u iu
+        · rw [sum_below_zero, sum_below_zero, int_cast_zero.real]
+        · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, int_cast_add.real, int_cast_mul.real, iu]
+      exact hgen m
+    rw [hL, hswap, ← sum_const_mul.real]
+    apply sum_below.congr; intro a ha; rw [hTk a ha]; ring
+  -- Helper: Every k ∈ ℤ^m gives v_k ∈ L_g with M_lat-image equal to A k:
+  have hAk_spec : ∀ k : ℕ → ℤ,
+      (∀ i < n, cm_field d N1 (cmbs.lat_vec d N1 m Q T k i)) ∧
+      csbe.lat n g (cmbs.lat_vec d N1 m Q T k) ∧
+      (∀ p < euler_totient N1 * n,
+        rlt.rapply m A (mpoi.zvec_to_r k) p = complex.re (ctp.emb d N1 (p / n) (cmbs.lat_vec d N1 m Q T k (p % n))) ∧
+        rlt.rapply m A (mpoi.zvec_to_r k) (euler_totient N1 * n + p) = complex.im (ctp.emb d N1 (p / n) (cmbs.lat_vec d N1 m Q T k (p % n)))) := by
+    intro k
+    let tk : ℕ → ℤ := fun a => ∑ j < m, T a j * k j
+    let ck : ℕ → ℝ := fun a => (1 / (Q : ℝ)) * ((tk a : ℤ) : ℝ)
+    have hck_rat : ∀ a < m, crat (complex.of_real (ck a)) := by
+      intro a _; rw [ck_def]
+      have hmul : complex.of_real (1 / (Q : ℝ) * ((tk a : ℤ) : ℝ)) = complex.mul (complex.of_real (1 / (Q : ℝ))) (complex.of_real ((tk a : ℤ) : ℝ)) := by
+        rw [complex.mul_of_real]
+      rw [hmul]
+      have h1 : crat (complex.of_real (1 / (Q : ℝ))) := ⟨1, Q, by omega, by left; rw [cast_one.real]⟩
+      have h2 : crat (complex.of_real ((tk a : ℤ) : ℝ)) := by
+        have hc : complex.of_real ((tk a : ℤ) : ℝ) = c_of_int (tk a) := by unfold c_of_int; trivial
+        rw [hc]; exact crat.of_int (tk a)
+      exact crat.mul _ _ h1 h2
+    have hvk_eq : ∀ i : ℕ, cmbs.lat_vec d N1 m Q T k i = cmbs.vec_of_coord d N1 ck i := by
+      intro i; unfold cmbs.lat_vec cmbs.vec_of_coord; rw [← csum.scale_left]
+      apply csum.congr; intro h _; rw [ck_def, tk_def]
+      have hm : complex.of_real (1 / (Q : ℝ) * ((∑ j < m, T (i * (2 * euler_totient N1) + h) j * k j : ℤ) : ℝ)) =
+          complex.mul (complex.of_real (1 / (Q : ℝ))) (complex.of_real ((∑ j < m, T (i * (2 * euler_totient N1) + h) j * k j : ℤ) : ℝ)) := by
+        rw [complex.mul_of_real]
+      rw [hm]; ring
+    refine ⟨?_, ?_, ?_⟩
+    · intro i hi
+      rw [hvk_eq i]
+      apply cmbs_vec_of_coord_mem d N1 F ck i
+      intro h hh; exact hck_rat _ (by rw [m_def]; have hdim : 2 * (euler_totient N1 * n) = n * (2 * euler_totient N1) := by ring; rw [hdim]; have h1 := mul_le_mul_of_nonneg_right.nat (i + 1) n (2 * euler_totient N1) (by omega) (by omega); have h2 : (i + 1) * (2 * euler_totient N1) = i * (2 * euler_totient N1) + 2 * euler_totient N1 := by ring; omega)
+    · have hlin := hT_lin k
+      rw [H_def] at hlin
+      apply csbe.lat_congr n g _ _ hlin
+      intro i _
+      have hzr : mpoi.zvec_to_r (fun a => ∑ j < m, T a j * k j) = (fun a => ((∑ j < m, T a j * k j : ℤ) : ℝ)) := by
+        funext a; unfold mpoi.zvec_to_r; simp
+      rw [vecQ_def, hzr]; unfold cmbs.lat_vec; trivial
+    · intro p hp
+      have hreim := cmbs.M_lat_apply_re_im d N1 n F hn ck (by intro j hj; exact hck_rat j (by rw [m_def]; exact hj)) p hp
+      rw [hA_apply k p (by rw [m_def]; omega), hA_apply k (euler_totient N1 * n + p) (by rw [m_def]; omega)]
+      have hck_eq : (fun a => 1 / (Q : ℝ) * ((∑ j < m, T a j * k j : ℤ) : ℝ)) = ck := by funext a; rw [ck_def, tk_def]
+      rw [hck_eq, hvk_eq (p % n), M_lat_def, m_def]
+      exact hreim
+  -- Helper: Conversely, EVERY v ∈ L_g (with entries in E) has a coordinate k ∈ ℤ^m with A k = ι(v)!
+  have hlat_surj : ∀ v : ℕ → ℂ, (∀ i < n, cm_field d N1 (v i)) → csbe.lat n g v →
+      ∃ k : ℕ → ℤ, mpoi.is_zvec m k ∧
+        ∀ i < n, v i = complex.mul (complex.of_real (1 / (Q : ℝ))) (cmbs.vec_of_coord d N1 (fun a => ((∑ j < m, T a j * k j : ℤ) : ℝ)) i) := by
+    intro v hv_E hv_lat
+    -- First show Q * v_i ∈ 𝓞_E for every i < n (since v = g(w) (g(w)⁻¹ v) and Q g(w) is w-integral)!
+    have hQv_int : ∀ i < n, cm_int d N1 (complex.mul (ccm_box.den Q) (v i)) := by
+      intro i hi
+      rw [cm_int.iff_cnf_int d N1 F.prime F.d4 F.N1_pos F.not_dvd]
+      refine ⟨?_, ?_⟩
+      · unfold ccm_box.den
+        exact hE.1.2.2.2.2 _ _ (cm_field.of_quad d N1 F.prime F.d4 F.N1_pos F.not_dvd _ (quad_field.of_crat d _ (crat.of_nat Q))) (hv_E i hi)
+      · intro p w pw
+        have hv_eq : v i = csum n (fun k => complex.mul (g w i k) (csum n (fun l => complex.mul (cwct.G g w k l) (v l)))) := by
+          have hcan := cscb.cancel n (g w) (cwct.G g w) (csbe.cm v) (cscb.G_right n g go.1 w) i hi 0 (by omega)
+          unfold cmat.mul csbe.cm at hcan
+          exact hcan.symm
+        rw [hv_eq, ← csum.scale_left]
+        apply cpadic_place.csum_le p w pw n _ 1 (by linarith)
+        intro k hk
+        have hrw : complex.mul (ccm_box.den Q) (complex.mul (g w i k) (csum n (fun l => complex.mul (cwct.G g w k l) (v l)))) =
+            complex.mul (complex.mul (ccm_box.den Q) (g w i k)) (csum n (fun l => complex.mul (cwct.G g w k l) (v l))) := by ring
+        rw [hrw, cpadic_place.mul p w pw]
+        have h1 := gQ w ⟨p, pw⟩ i hi k hk
+        have h2 := hv_lat w ⟨p, pw⟩ k hk
+        have hnn1 := cpadic_place.nonneg p w pw (complex.mul (ccm_box.den Q) (g w i k))
+        have hnn2 := cpadic_place.nonneg p w pw (csum n (fun l => complex.mul (cwct.G g w k l) (v l)))
+        nlinarith
+    -- Write Q * v_i in cm_lattice_basis via cscb.coef:
+    let z : ℕ → ℤ := fun a =>
+      if a < m then cscb.coef d N1 (complex.mul (ccm_box.den Q) (v (a / (2 * euler_totient N1)))) (a % (2 * euler_totient N1)) else 0
+    have hz_eq : ∀ i < n, v i = vecQ z i := by
+      intro i hi
+      have hQv_eq : complex.mul (ccm_box.den Q) (v i) = cmbs.vec_of_coord d N1 (mpoi.zvec_to_r z) i := by
+        have hsp := cscb.coef_spec d N1 F _ ((cm_int.iff_cnf_int d N1 F.prime F.d4 F.N1_pos F.not_dvd _).mp (hQv_int i hi))
+        rw [hsp]; unfold cint_comb cmbs.vec_of_coord mpoi.zvec_to_r
+        apply csum.congr; intro h hh
+        have hidx : i * (2 * euler_totient N1) + h < m := by
+          rw [m_def]; have hdim : 2 * (euler_totient N1 * n) = n * (2 * euler_totient N1) := by ring
+          rw [hdim]; have h1 := mul_le_mul_of_nonneg_right.nat (i + 1) n (2 * euler_totient N1) (by omega) (by omega)
+          have h2 : (i + 1) * (2 * euler_totient N1) = i * (2 * euler_totient N1) + 2 * euler_totient N1 := by ring
+          omega
+        have hf_pos : 0 < 2 * euler_totient N1 := by have h := euler_totient.pos N1 F.N1_pos; omega
+        have hdiv : (i * (2 * euler_totient N1) + h) / (2 * euler_totient N1) = i := by
+          have h1 := div_add_mod.nat (i * (2 * euler_totient N1) + h) (2 * euler_totient N1)
+          have h2 := mod_lt.nat (i * (2 * euler_totient N1) + h) (2 * euler_totient N1) hf_pos
+          have hlt : (i * (2 * euler_totient N1) + h) / (2 * euler_totient N1) < i + 1 := by
+            by_contra hge
+            have h3 := mul_le_mul_of_nonneg_left.nat (i + 1) ((i * (2 * euler_totient N1) + h) / (2 * euler_totient N1)) (2 * euler_totient N1) (by omega) (by omega)
+            have h4 : (2 * euler_totient N1) * (i + 1) = i * (2 * euler_totient N1) + 2 * euler_totient N1 := by ring
+            omega
+          have hge : i ≤ (i * (2 * euler_totient N1) + h) / (2 * euler_totient N1) := by
+            by_contra hlt2
+            have h3 := mul_le_mul_of_nonneg_left.nat ((i * (2 * euler_totient N1) + h) / (2 * euler_totient N1) + 1) i (2 * euler_totient N1) (by omega) (by omega)
+            have h4 : (2 * euler_totient N1) * ((i * (2 * euler_totient N1) + h) / (2 * euler_totient N1) + 1) = (2 * euler_totient N1) * ((i * (2 * euler_totient N1) + h) / (2 * euler_totient N1)) + 2 * euler_totient N1 := by ring
+            have h5 : (2 * euler_totient N1) * i = i * (2 * euler_totient N1) := by ring
+            omega
+          omega
+        have hmod : (i * (2 * euler_totient N1) + h) % (2 * euler_totient N1) = h := by
+          have h1 := div_add_mod.nat (i * (2 * euler_totient N1) + h) (2 * euler_totient N1)
+          rw [hdiv] at h1
+          have hcomm : (2 * euler_totient N1) * i = i * (2 * euler_totient N1) := by ring
+          omega
+        rw [z_def, if_pos hidx, hdiv, hmod]
+        unfold c_of_int; trivial
+      rw [vecQ_def, ← hQv_eq]; unfold ccm_box.den
+      rw [← complex.mul_assoc, hQ_canc, complex.one_mul]
+    have hz_in : H z := by
+      rw [H_def]; exact csbe.lat_congr n g v (vecQ z) hv_lat hz_eq
+    obtain ⟨k, hk_z, hk_eq⟩ := hT_span z hz_in
+    refine ⟨k, hk_z, ?_⟩
+    intro i hi
+    rw [hz_eq i hi, vecQ_def]
+    unfold cmbs.vec_of_coord mpoi.zvec_to_r
+    have hcon : csum (2 * euler_totient N1) (fun h => complex.mul (complex.of_real ((z (i * (2 * euler_totient N1) + h) : ℤ) : ℝ)) (cm_lattice_basis d N1 h)) =
+        csum (2 * euler_totient N1) (fun h => complex.mul (complex.of_real ((∑ j < m, T (i * (2 * euler_totient N1) + h) j * k j : ℤ) : ℝ)) (cm_lattice_basis d N1 h)) := by
+      apply csum.congr; intro h hh
+      have hidx : i * (2 * euler_totient N1) + h < m := by
+        rw [m_def]; have hdim : 2 * (euler_totient N1 * n) = n * (2 * euler_totient N1) := by ring
+        rw [hdim]; have h1 := mul_le_mul_of_nonneg_right.nat (i + 1) n (2 * euler_totient N1) (by omega) (by omega)
+        have h2 : (i + 1) * (2 * euler_totient N1) = i * (2 * euler_totient N1) + 2 * euler_totient N1 := by ring
+        omega
+      rw [hk_eq _ hidx]
+    rw [hcon]
+  -- Now prove the dual minimum lower bound for every nonzero w ∈ ℤ^m!
+  refine ⟨A, Ainv, Q, T, hQ, hAAinv, hAinvA, hAk_spec, ?_⟩
+  intro w hw_z ⟨i0, hi0, hwi0⟩
+  let y := rlt.rapply m (rlt.rtrans Ainv) (mpoi.zvec_to_r w)
+  -- Key pairing property: for EVERY k ∈ ℤ^m, ⟨y, A k⟩ = ∑_{j < m} w_j k_j ∈ ℤ!
+  have hy_pair : ∀ k : ℕ → ℤ,
+      rlt.rdot m y (rlt.rapply m A (mpoi.zvec_to_r k)) = ((∑ j < m, w j * k j : ℤ) : ℝ) := by
+    intro k
+    unfold rlt.rdot rlt.rapply rlt.rtrans mpoi.zvec_to_r
+    have h1 : (∑ r < m, y r * ∑ j < m, A r j * ((k j : ℤ) : ℝ)) =
+        ∑ j < m, (∑ r < m, A r j * y r) * ((k j : ℤ) : ℝ) := by
+      have ha : (∑ r < m, y r * ∑ j < m, A r j * ((k j : ℤ) : ℝ)) =
+          ∑ r < m, ∑ j < m, (A r j * y r) * ((k j : ℤ) : ℝ) := by
+        apply sum_below.congr; intro r _; rw [← sum_const_mul.real]; apply sum_below.congr; intro j _; ring
+      rw [ha, cmbs_rsum_swap]
+      apply sum_below.congr; intro j _
+      have hb : (∑ r < m, A r j * y r) * ((k j : ℤ) : ℝ) = ((k j : ℤ) : ℝ) * ∑ r < m, A r j * y r := by ring
+      rw [hb, ← sum_const_mul.real]; apply sum_below.congr; intro r _; ring
+    have hATy : ∀ j < m, (∑ r < m, A r j * y r) = ((w j : ℤ) : ℝ) := by
+      intro j hj
+      have h2 : (∑ r < m, A r j * y r) = ∑ l < m, (∑ r < m, Ainv l r * A r j) * ((w l : ℤ) : ℝ) := by
+        have ha : (∑ r < m, A r j * y r) = ∑ r < m, ∑ l < m, (Ainv l r * A r j) * ((w l : ℤ) : ℝ) := by
+          apply sum_below.congr; intro r _; rw [y_def]; unfold rlt.rapply rlt.rtrans mpoi.zvec_to_r
+          rw [← sum_const_mul.real]; apply sum_below.congr; intro l _; ring
+        rw [ha, cmbs_rsum_swap]
+        apply sum_below.congr; intro l _
+        have hb : (∑ r < m, Ainv l r * A r j) * ((w l : ℤ) : ℝ) = ((w l : ℤ) : ℝ) * ∑ r < m, Ainv l r * A r j := by ring
+        rw [hb, ← sum_const_mul.real]; apply sum_below.congr; intro r _; ring
+      rw [h2]
+      have hkr : ∀ l < m, (∑ r < m, Ainv l r * A r j) = if l = j then 1 else 0 := by
+        intro l hl
+        have hid := hAinvA l hl j hj
+        have hre : complex.re (cmat.mul m (mg.of_real_mat Ainv) (mg.of_real_mat A) l j) = complex.re (cmat.id l j) := by rw [hid]
+        unfold cmat.mul mg.of_real_mat at hre; rw [csum.re] at hre
+        have hL : (∑ r < m, complex.re (complex.mul (complex.of_real (Ainv l r)) (complex.of_real (A r j)))) = ∑ r < m, Ainv l r * A r j := by
+          apply sum_below.congr; intro r _; rw [complex.mul_of_real]; unfold complex.of_real; simp
+        rw [hL] at hre
+        unfold cmat.id at hre; by_cases hlj : l = j
+        · rw [if_pos hlj] at hre; rw [if_pos hlj]; unfold complex.one at hre; simp at hre; exact hre
+        · rw [if_neg hlj] at hre; rw [if_neg hlj]; unfold complex.zero at hre; simp at hre; exact hre
+      have hcon : (∑ l < m, (∑ r < m, Ainv l r * A r j) * ((w l : ℤ) : ℝ)) =
+          ∑ l < m, if l = j then ((w j : ℤ) : ℝ) else 0 := by
+        apply sum_below.congr; intro l hl; rw [hkr l hl]
+        by_cases hlj : l = j; (rw [if_pos hlj, if_pos hlj, hlj]; ring); (rw [if_neg hlj, if_neg hlj]; ring)
+      rw [hcon]
+      have hc := mg.csum_ite_eq m j hj (complex.of_real ((w j : ℤ) : ℝ))
+      have hre : complex.re (csum m (fun l => if l = j then complex.of_real ((w j : ℤ) : ℝ) else complex.zero)) = complex.re (complex.of_real ((w j : ℤ) : ℝ)) := by rw [hc]
+      rw [csum.re] at hre
+      have hL : (∑ l < m, complex.re (if l = j then complex.of_real ((w j : ℤ) : ℝ) else complex.zero)) = ∑ l < m, if l = j then ((w j : ℤ) : ℝ) else 0 := by
+        apply sum_below.congr; intro l _; by_cases hlj : l = j; (rw [if_pos hlj, if_pos hlj]; unfold complex.of_real; simp); (rw [if_neg hlj, if_neg hlj]; unfold complex.zero; simp)
+      rw [hL] at hre; unfold complex.of_real at hre; simp at hre; exact hre
+    rw [h1]
+    have hcon2 : (∑ j < m, (∑ r < m, A r j * y r) * ((k j : ℤ) : ℝ)) = ∑ j < m, ((w j : ℤ) : ℝ) * ((k j : ℤ) : ℝ) := by
+      apply sum_below.congr; intro j hj; rw [hATy j hj]
+    rw [hcon2]
+    have hgen : ∀ t : ℕ, (∑ j < t, ((w j : ℤ) : ℝ) * ((k j : ℤ) : ℝ)) = ((∑ j < t, w j * k j : ℤ) : ℝ) := by
+      intro t; induction t with r ih
+      · rw [sum_below_zero, sum_below_zero, int_cast_zero.real]
+      · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, int_cast_add.real, int_cast_mul.real, ih]
+    exact hgen m
+  -- Since Q · col_j(M_lat) = A k_j ∈ ι(L_g), Q · ⟨y, col_j(M_lat)⟩ ∈ ℤ, so y = M_lat q for rational q!
+  have hy_M_int : ∀ j < m, czint (complex.of_real ((Q : ℝ) * rlt.rdot m y (fun r => M_lat r j))) := by
+    intro j hj
+    have hej_in : H (fun a => if a = j then ((Q * Q : ℕ) : ℤ) else 0) := hH_full j hj
+    obtain ⟨kj, _, hkj_eq⟩ := hT_span _ hej_in
+    have hAkj : ∀ r < m, rlt.rapply m A (mpoi.zvec_to_r kj) r = (Q : ℝ) * M_lat r j := by
+      intro r hr
+      rw [hA_apply kj r hr]
+      unfold rlt.rapply
+      have hcon : (∑ a < m, M_lat r a * (1 / (Q : ℝ) * ((∑ l < m, T a l * kj l : ℤ) : ℝ))) =
+          ∑ a < m, if a = j then (Q : ℝ) * M_lat r j else 0 := by
+        apply sum_below.congr; intro a ha
+        rw [← hkj_eq a ha]
+        by_cases haj : a = j
+        · rw [if_pos haj, if_pos haj, haj, cast_mul.int, int_cast_mul.real]
+          have hc := mul_inv_cancel.real (Q : ℝ) hQ_ne
+          have hrw : M_lat r j * (1 / (Q : ℝ) * ((Q : ℝ) * (Q : ℝ))) = ((Q : ℝ) * (1 / (Q : ℝ))) * ((Q : ℝ) * M_lat r j) := by ring
+          rw [hrw, hc]; ring
+        · rw [if_neg haj, if_neg haj, int_cast_zero.real]; ring
+      rw [hcon]
+      have hc := mg.csum_ite_eq m j hj (complex.of_real ((Q : ℝ) * M_lat r j))
+      have hre : complex.re (csum m (fun a => if a = j then complex.of_real ((Q : ℝ) * M_lat r j) else complex.zero)) = complex.re (complex.of_real ((Q : ℝ) * M_lat r j)) := by rw [hc]
+      rw [csum.re] at hre
+      have hL : (∑ a < m, complex.re (if a = j then complex.of_real ((Q : ℝ) * M_lat r j) else complex.zero)) = ∑ a < m, if a = j then (Q : ℝ) * M_lat r j else 0 := by
+        apply sum_below.congr; intro a _; by_cases haj : a = j; (rw [if_pos haj, if_pos haj]; unfold complex.of_real; simp); (rw [if_neg haj, if_neg haj]; unfold complex.zero; simp)
+      rw [hL] at hre; unfold complex.of_real at hre; simp at hre; exact hre
+    have hdot_eq : (Q : ℝ) * rlt.rdot m y (fun r => M_lat r j) = rlt.rdot m y (rlt.rapply m A (mpoi.zvec_to_r kj)) := by
+      unfold rlt.rdot; rw [← sum_const_mul.real]
+      apply sum_below.congr; intro r hr; rw [hAkj r hr]; ring
+    rw [hdot_eq, hy_pair kj]
+    have hc : complex.of_real ((∑ l < m, w l * kj l : ℤ) : ℝ) = c_of_int (∑ l < m, w l * kj l) := by unfold c_of_int; trivial
+    rw [hc]; exact czint.of_int _
+  obtain ⟨q, hq_rat, hy_eq_Mq⟩ := cmbs.dual_vec_rational d N1 n Q F hn hQ y (by intro j hj; rw [← m_def, ← M_lat_def]; exact hy_M_int j (by rw [m_def]; exact hj))
+  let u : ℕ → ℂ := cmbs.vec_of_coord d N1 q
+  have hu_E : ∀ i < n, cm_field d N1 (u i) := by
+    intro i hi; rw [u_def]; apply cmbs_vec_of_coord_mem d N1 F q i
+    intro h hh; exact hq_rat _ (by have hdim : 2 * (euler_totient N1 * n) = n * (2 * euler_totient N1) := by ring; rw [hdim]; have h1 := mul_le_mul_of_nonneg_right.nat (i + 1) n (2 * euler_totient N1) (by omega) (by omega); have h2 : (i + 1) * (2 * euler_totient N1) = i * (2 * euler_totient N1) + 2 * euler_totient N1 := by ring; omega)
+  -- Show u' := (d * N1) * u satisfies h(u', v) ∈ 𝓞_E for every v ∈ L_g!
+  let u' : ℕ → ℂ := fun i => complex.mul (complex.of_real ((d * N1 : ℕ) : ℝ)) (u i)
+  have hu'_E : ∀ i < n, cm_field d N1 (u' i) := by
+    intro i hi; rw [u'_def]
+    exact hE.1.2.2.2.2 _ _ (cm_field.of_quad d N1 F.prime F.d4 F.N1_pos F.not_dvd _ (quad_field.of_crat d _ (crat.of_nat (d * N1)))) (hu_E i hi)
+  have hu'_pair : ∀ v : ℕ → ℂ, (∀ i < n, cm_field d N1 (v i)) → csbe.lat n g v → cm_int d N1 (csbe.hp n u' v) := by
+    intro v hv_E hv_lat
+    have hhp_scale : csbe.hp n u' v = complex.mul (complex.of_real ((d * N1 : ℕ) : ℝ)) (csbe.hp n u v) := by
+      unfold csbe.hp; rw [← csum.scale_left]
+      apply csum.congr; intro i _; rw [u'_def, complex.conj_mul, complex.conj_of_real]; ring
+    rw [hhp_scale]
+    have hhp_E : cm_field d N1 (csbe.hp n u v) := by
+      unfold csbe.hp; apply csubring.csum_mem (cm_field d N1) hE.1; intro i hi
+      exact hE.1.2.2.2.2 _ _ (cm_field.conj_closed d N1 F.prime F.d4 F.N1_pos F.not_dvd _ (hu_E i hi)) (hv_E i hi)
+    apply cmbs.trace_dual_dvd d N1 F hN1_2 (csbe.hp n u v) hhp_E
+    intro a ha_int
+    -- Since a ∈ 𝓞_E and v ∈ L_g, av := a · v ∈ L_g!
+    let av : ℕ → ℂ := fun i => complex.mul a (v i)
+    have hav_E : ∀ i < n, cm_field d N1 (av i) := by
+      intro i hi; rw [av_def]; exact hE.1.2.2.2.2 _ _ (cm_int.to_cm_field d N1 a ha_int) (hv_E i hi)
+    have hav_lat : csbe.lat n g av := by
+      intro w1 fw1 i hi; obtain ⟨p1, pw1⟩ := fw1
+      have hsc : csum n (fun k => complex.mul (cwct.G g w1 i k) (av k)) =
+          complex.mul a (csum n (fun k => complex.mul (cwct.G g w1 i k) (v k))) := by
+        rw [← csum.scale_left]; apply csum.congr; intro k _; rw [av_def]; ring
+      rw [hsc, cpadic_place.mul p1 w1 pw1]
+      have h1 := cm_int.padic_le_one d N1 p1 w1 F.d4 F.N1_pos pw1 a ha_int
+      have h2 := hv_lat w1 ⟨p1, pw1⟩ i hi
+      have hnn1 := cpadic_place.nonneg p1 w1 pw1 a
+      have hnn2 := cpadic_place.nonneg p1 w1 pw1 (csum n (fun k => complex.mul (cwct.G g w1 i k) (v k)))
+      nlinarith
+    obtain ⟨kv, _, hkv_eq⟩ := hlat_surj av hav_E hav_lat
+    let cv : ℕ → ℝ := fun idx => (1 / (Q : ℝ)) * ((∑ j < m, T idx j * kv j : ℤ) : ℝ)
+    have hcv_rat : ∀ idx < m, crat (complex.of_real (cv idx)) := by
+      intro idx _; rw [cv_def]
+      have hm : complex.of_real (1 / (Q : ℝ) * ((∑ j < m, T idx j * kv j : ℤ) : ℝ)) =
+          complex.mul (complex.of_real (1 / (Q : ℝ))) (complex.of_real ((∑ j < m, T idx j * kv j : ℤ) : ℝ)) := by
+        rw [complex.mul_of_real]
+      rw [hm]
+      have h1 : crat (complex.of_real (1 / (Q : ℝ))) := ⟨1, Q, by omega, by left; rw [cast_one.real]⟩
+      have h2 : crat (complex.of_real ((∑ j < m, T idx j * kv j : ℤ) : ℝ)) := by
+        have hc : complex.of_real ((∑ j < m, T idx j * kv j : ℤ) : ℝ) = c_of_int (∑ j < m, T idx j * kv j) := by unfold c_of_int; trivial
+        rw [hc]; exact crat.of_int _
+      exact crat.mul _ _ h1 h2
+    have hav_vec : ∀ i < n, av i = cmbs.vec_of_coord d N1 cv i := by
+      intro i hi; rw [hkv_eq i hi]; unfold cmbs.vec_of_coord; rw [← csum.scale_left]
+      apply csum.congr; intro h _; rw [cv_def]
+      have hm : complex.of_real (1 / (Q : ℝ) * ((∑ j < m, T (i * (2 * euler_totient N1) + h) j * kv j : ℤ) : ℝ)) =
+          complex.mul (complex.of_real (1 / (Q : ℝ))) (complex.of_real ((∑ j < m, T (i * (2 * euler_totient N1) + h) j * kv j : ℤ) : ℝ)) := by
+        rw [complex.mul_of_real]
+      rw [hm]; ring
+    have hhp_av : complex.mul a (csbe.hp n u v) = csbe.hp n u (cmbs.vec_of_coord d N1 cv) := by
+      unfold csbe.hp; rw [← csum.scale_left]
+      apply csum.congr; intro i hi; rw [← hav_vec i hi, av_def]; ring
+    have hdot_av : rlt.rdot m (rlt.rapply m M_lat q) (rlt.rapply m M_lat cv) = ((∑ j < m, w j * kv j : ℤ) : ℝ) := by
+      rw [← hy_pair kv]; unfold rlt.rdot; apply sum_below.congr; intro r hr
+      have hr2 : r < 2 * (euler_totient N1 * n) := by rw [← m_def]; exact hr
+      have hy_r := hy_eq_Mq r hr2
+      rw [← m_def, ← M_lat_def] at hy_r
+      rw [← hy_r, hA_apply kv r hr, cv_def]
+    have htr_half := cmbs.rdot_eq_half_trace d N1 n F hn q cv hq_rat (by intro j hj; exact hcv_rat j (by rw [m_def]; exact hj))
+    rw [← m_def, ← M_lat_def, ← u_def, hdot_av, ← hhp_av] at htr_half
+    have h2tr : cm_trace.absolute d N1 (complex.mul a (csbe.hp n u v)) =
+        complex.mul (complex.of_real 2) (complex.of_real ((∑ j < m, w j * kv j : ℤ) : ℝ)) := by
+      rw [htr_half]
+      have h2h : complex.mul (complex.of_real 2) (complex.of_real (1 / 2)) = complex.one := by
+        apply complex.ext <;> unfold complex.of_real complex.one <;> simp [complex.mul_re, complex.mul_im] <;> ring
+      rw [← complex.mul_assoc, h2h, complex.one_mul]
+    rw [h2tr]
+    have hc2 : complex.mul (complex.of_real 2) (complex.of_real ((∑ j < m, w j * kv j : ℤ) : ℝ)) =
+        c_of_int (2 * (∑ j < m, w j * kv j)) := by
+      unfold c_of_int; rw [int_cast_mul.real, complex.mul_of_real]
+      have h2 : ((2 : ℤ) : ℝ) = 2 := by norm_num
+      rw [h2]
+    rw [hc2]; exact czint.of_int _
+  -- By strong approximation, u' ∈ L_g!
+  have hu'_lat : csbe.lat n g u' := cmbs_mem_lat_of_pair_int N0 d s n Q hP hn g (by rw [← N1_def]; exact go) hQ GQ u' (by intro i hi; rw [← N1_def]; exact hu'_E i hi) (by intro v hvE hvl; rw [← N1_def]; exact hu'_pair v (by intro i hi; rw [N1_def]; exact hvE i hi) hvl)
+  -- And u' ≠ 0 (since y = Ainv^T w ≠ 0):
+  have hu'_nz : ∃ i < n, u' i ≠ complex.zero := by
+    by_contra hall0
+    have hy0 : ∀ r < m, y r = 0 := by
+      intro r hr
+      have hreim_q : ∀ p < euler_totient N1 * n,
+          rlt.rapply m M_lat q p = complex.re (ctp.emb d N1 (p / n) (u (p % n))) ∧
+          rlt.rapply m M_lat q (euler_totient N1 * n + p) = complex.im (ctp.emb d N1 (p / n) (u (p % n))) := by
+        intro p hp; rw [M_lat_def, m_def, u_def]
+        exact cmbs.M_lat_apply_re_im d N1 n F hn q hq_rat p hp
+      have hu0 : ∀ i < n, u i = complex.zero := by
+        intro i hi
+        have hu'0 : u' i = complex.zero := by by_contra hne; apply hall0; exact ⟨i, hi, hne⟩
+        rw [u'_def] at hu'0
+        have hdN1_ne : complex.of_real ((d * N1 : ℕ) : ℝ) ≠ complex.zero := by
+          have hd1 : 1 ≤ d := by have hp := F.prime.1; omega
+          have hN1 := F.N1_pos
+          exact complex.of_real_nat_ne_zero (d * N1) (by nlinarith)
+        obtain hz1 | hz2 := cmbs_complex_mul_eq_zero _ _ hu'0
+        · exfalso; exact hdN1_ne hz1
+        · exact hz2
+      have hr2 : r < 2 * (euler_totient N1 * n) := by rw [← m_def]; exact hr
+      rw [hy_eq_Mq r hr2, ← m_def, ← M_lat_def]
+      by_cases hrX : r < euler_totient N1 * n
+      · rw [(hreim_q r hrX).1, hu0 (r % n) (mod_lt.nat r n (by omega))]
+        have hps := ctp.place_spec N1 (r / n) (by have h := (div_lt_iff_lt_mul.nat r (euler_totient N1) n (by omega)).mpr (by have hc : euler_totient N1 * n = n * euler_totient N1 := by ring; omega); exact h)
+        unfold ctp.emb; rw [cm_gal.map_zero d N1 _ F.prime F.d4 F.N1_pos F.not_dvd hps.2.1]; unfold complex.zero; simp
+      · let p := r - euler_totient N1 * n
+        have hp : p < euler_totient N1 * n := by rw [p_def]; rw [m_def] at hr; omega
+        have hr_eq : r = euler_totient N1 * n + p := by rw [p_def]; omega
+        rw [hr_eq, (hreim_q p hp).2, hu0 (p % n) (mod_lt.nat p n (by omega))]
+        have hps := ctp.place_spec N1 (p / n) (by have h := (div_lt_iff_lt_mul.nat p (euler_totient N1) n (by omega)).mpr (by have hc : euler_totient N1 * n = n * euler_totient N1 := by ring; omega); exact h)
+        unfold ctp.emb; rw [cm_gal.map_zero d N1 _ F.prime F.d4 F.N1_pos F.not_dvd hps.2.1]; unfold complex.zero; simp
+    -- Contradiction: ⟨y, A e_{i0}⟩ = w i0 ≠ 0!
+    let ei0 : ℕ → ℤ := fun j => if j = i0 then 1 else 0
+    have hdot0 := hy_pair ei0
+    have hL0 : rlt.rdot m y (rlt.rapply m A (mpoi.zvec_to_r ei0)) = 0 := by
+      unfold rlt.rdot
+      have hz : (∑ r < m, y r * rlt.rapply m A (mpoi.zvec_to_r ei0) r) = ∑ r < m, (0 : ℝ) := by
+        apply sum_below.congr; intro r hr; rw [hy0 r hr]; ring
+      rw [hz]
+      have hgen : ∀ t : ℕ, (∑ r < t, (0 : ℝ)) = 0 := by
+        intro t; induction t with k ik; (rw [sum_below_zero]); (rw [succ_eq_add_one.nat, sum_below_succ, ik]; ring)
+      exact hgen m
+    have hR : (∑ j < m, w j * ei0 j) = w i0 := by
+      have hcon : (∑ j < m, w j * ei0 j) = ∑ j < m, if j = i0 then w i0 else 0 := by
+        apply sum_below.congr; intro j _; rw [ei0_def]
+        by_cases h : j = i0; (rw [if_pos h, if_pos h, h]; ring); (rw [if_neg h, if_neg h]; ring)
+      rw [hcon]
+      have hgen : ∀ t : ℕ, i0 < t → (∑ j < t, if j = i0 then w i0 else 0) = w i0 := by
+        intro t; induction t with h0 k ik hk
+        · omega
+        · rw [succ_eq_add_one.nat] at hk ⊢; rw [sum_below_succ]
+          by_cases hke : k = i0
+          · rw [if_pos hke]
+            have hz : (∑ j < k, if j = i0 then w i0 else 0) = 0 := by
+              have hcon2 : (∑ j < k, if j = i0 then w i0 else 0) = ∑ j < k, (0 : ℤ) := by
+                apply sum_below.congr; intro j hj; have hne : j ≠ i0 := by omega; rw [if_neg hne]
+              rw [hcon2]
+              have hsz : ∀ s : ℕ, (∑ j < s, (0 : ℤ)) = 0 := by intro s; induction s with a ia; (rw [sum_below_zero]); (rw [succ_eq_add_one.nat, sum_below_succ, ia]; ring)
+              exact hsz k
+            rw [hz]; ring
+          · rw [if_neg hke, ik (by omega)]; ring
+      exact hgen m hi0
+    rw [hL0, hR] at hdot0
+    have h0 : ((w i0 : ℤ) : ℝ) = ((0 : ℤ) : ℝ) := by rw [int_cast_zero.real]; exact hdot0.symm
+    exact hwi0 ((int_cast_inj.real (w i0) 0).mp h0)
+  -- Finally, h(u', u') ∈ 𝓞_E is totally positive ⇒ ∑_{t < f} σ_t(h(u', u')) ≥ 1!
+  have hhp_u'_int : cm_int d N1 (csbe.hp n u' u') := hu'_pair u' hu'_E hu'_lat
+  have hhp_pos : ∀ t < euler_totient N1,
+      complex.im (ctp.emb d N1 t (csbe.hp n u' u')) = 0 ∧
+      0 < complex.re (ctp.emb d N1 t (csbe.hp n u' u')) ∧
+      complex.re (ctp.emb d N1 t (csbe.hp n u' u')) = ∑ i < n, complex.norm_sq (ctp.emb d N1 t (u' i)) := by
+    intro t ht
+    have hps := ctp.place_spec N1 t ht
+    have hemb : ctp.emb d N1 t (csbe.hp n u' u') =
+        csum n (fun i => complex.of_real (complex.norm_sq (ctp.emb d N1 t (u' i)))) := by
+      unfold ctp.emb csbe.hp
+      have hterm : ∀ i < n, cm_field d N1 (complex.mul (complex.conj (u' i)) (u' i)) := by
+        intro i hi; exact hE.1.2.2.2.2 _ _ (cm_field.conj_closed d N1 F.prime F.d4 F.N1_pos F.not_dvd _ (hu'_E i hi)) (hu'_E i hi)
+      rw [cm_gal.map_csum d N1 (ctp.place N1 t) F.prime F.d4 F.N1_pos F.not_dvd hps.2.1 n _ hterm]
+      apply csum.congr; intro i hi
+      have hcu := cm_field.conj_closed d N1 F.prime F.d4 F.N1_pos F.not_dvd _ (hu'_E i hi)
+      rw [cm_gal.map_mul d N1 (ctp.place N1 t) F.prime F.d4 F.N1_pos F.not_dvd hps.2.1 _ _ hcu (hu'_E i hi),
+          cm_gal.conj_comm d N1 (ctp.place N1 t) F.prime F.d4 F.N1_pos F.not_dvd hps.2.1 _ (hu'_E i hi),
+          complex.mul_comm, complex.mul_conj]
+    rw [hemb]
+    have hcs_real : csum n (fun i => complex.of_real (complex.norm_sq (ctp.emb d N1 t (u' i)))) =
+        complex.of_real (∑ i < n, complex.norm_sq (ctp.emb d N1 t (u' i))) := by
+      have hgen : ∀ k : ℕ, csum k (fun i => complex.of_real (complex.norm_sq (ctp.emb d N1 t (u' i)))) =
+          complex.of_real (∑ i < k, complex.norm_sq (ctp.emb d N1 t (u' i))) := by
+        intro k; induction k with r ir
+        · rw [csum.zero, sum_below_zero]; apply complex.ext <;> unfold complex.of_real complex.zero <;> simp
+        · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ, ir, ← complex.of_real_add]
+      exact hgen n
+    rw [hcs_real]; unfold complex.of_real; simp
+    obtain ⟨j0, hj0, huj0⟩ := hu'_nz
+    have hemb_nz : ctp.emb d N1 t (u' j0) ≠ complex.zero := by
+      intro hz; unfold ctp.emb at hz
+      have hsp := cm_gal_aut.spec d N1 (ctp.place N1 t) F.prime F.d4 F.N1_pos F.not_dvd hps.2.1
+      rw [← hsp.2 (u' j0) (hu'_E j0 hj0)] at hz
+      have hinv := complex.mul_inv_cancel (u' j0) huj0
+      have hm1 : cm_gal_aut d N1 (ctp.place N1 t) (complex.mul (u' j0) (complex.inv (u' j0))) = cm_gal_aut d N1 (ctp.place N1 t) complex.one := by rw [hinv]
+      rw [hsp.1.2.2.1, hz, complex.zero_mul, hsp.1.1] at hm1
+      have hre : complex.re complex.zero = complex.re complex.one := by rw [hm1]
+      unfold complex.zero complex.one at hre; simp at hre
+    have hpj := complex.norm_sq_pos _ hemb_nz
+    have hle := single_le_sum.real (fun i => complex.norm_sq (ctp.emb d N1 t (u' i))) n j0 (fun i _ => complex.norm_sq_nonneg _) hj0
+    linarith
+  have hhp_pos_pair : ∀ t < euler_totient N1, complex.im (ctp.emb d N1 t (csbe.hp n u' u')) = 0 ∧ 0 < complex.re (ctp.emb d N1 t (csbe.hp n u' u')) :=
+    fun t ht => ⟨(hhp_pos t ht).1, (hhp_pos t ht).2.1⟩
+  have htr_ge1 := cmbs_pos_alg_int_trace_ge_one d N1 F (csbe.hp n u' u') hhp_u'_int hhp_pos_pair
+  -- Relate ∑_{t < f} re(emb t (hp u' u')) to ((d * N1)^2) * rnorm_sq m y!
+  have hnorm_rel : (∑ t < euler_totient N1, complex.re (ctp.emb d N1 t (csbe.hp n u' u'))) =
+      (((d * N1 : ℕ) : ℝ) * ((d * N1 : ℕ) : ℝ)) * rlt.rnorm_sq m y := by
+    have hL : (∑ t < euler_totient N1, complex.re (ctp.emb d N1 t (csbe.hp n u' u'))) =
+        (((d * N1 : ℕ) : ℝ) * ((d * N1 : ℕ) : ℝ)) * ∑ p < euler_totient N1 * n, complex.norm_sq (ctp.emb d N1 (p / n) (u (p % n))) := by
+      rw [cmbs_rsum_mul (euler_totient N1) n, ← sum_const_mul.real]
+      apply sum_below.congr; intro t ht
+      rw [(hhp_pos t ht).2.2, ← sum_const_mul.real]
+      apply sum_below.congr; intro i hi
+      have hdiv : (t * n + i) / n = t := by
+        have h1 := div_add_mod.nat (t * n + i) n
+        have h2 := mod_lt.nat (t * n + i) n (by omega)
+        have hlt : (t * n + i) / n < t + 1 := by
+          by_contra hge; have h3 := mul_le_mul_of_nonneg_left.nat (t + 1) ((t * n + i) / n) n (by omega) (by omega)
+          have h4 : n * (t + 1) = t * n + n := by ring; omega
+        have hge : t ≤ (t * n + i) / n := by
+          by_contra hlt2; have h3 := mul_le_mul_of_nonneg_left.nat ((t * n + i) / n + 1) t n (by omega) (by omega)
+          have h4 : n * ((t * n + i) / n + 1) = n * ((t * n + i) / n) + n := by ring
+          have h5 : n * t = t * n := by ring; omega
+        omega
+      have hmod : (t * n + i) % n = i := by
+        have h1 := div_add_mod.nat (t * n + i) n; rw [hdiv] at h1
+        have hcomm : n * t = t * n := by ring; omega
+      rw [hdiv, hmod, u'_def]
+      have hps := ctp.place_spec N1 t ht
+      unfold ctp.emb
+      have hdN1_q := quad_field.of_crat d _ (crat.of_nat (d * N1))
+      have hdN1_E := cm_field.of_quad d N1 F.prime F.d4 F.N1_pos F.not_dvd _ hdN1_q
+      rw [cm_gal.map_mul d N1 _ F.prime F.d4 F.N1_pos F.not_dvd hps.2.1 _ _ hdN1_E (hu_E i hi),
+          cm_gal.fix_quad d N1 _ F.prime F.d4 F.N1_pos F.not_dvd hps.2.1 _ hdN1_q,
+          complex.norm_sq_mul]
+      have hns : complex.norm_sq (complex.of_real ((d * N1 : ℕ) : ℝ)) = ((d * N1 : ℕ) : ℝ) * ((d * N1 : ℕ) : ℝ) := by
+        unfold complex.norm_sq complex.of_real; simp
+      rw [hns]
+    have hR : rlt.rnorm_sq m y = ∑ p < euler_totient N1 * n, complex.norm_sq (ctp.emb d N1 (p / n) (u (p % n))) := by
+      unfold rlt.rnorm_sq rlt.rdot
+      have h2X : m = euler_totient N1 * n + euler_totient N1 * n := by rw [m_def]; ring
+      rw [h2X, cmbs_rsum_split_add, ← cmbs_rsum_add]
+      apply sum_below.congr; intro p hp
+      have h1 := cmbs.M_lat_apply_re_im d N1 n F hn q hq_rat p hp
+      rw [hy_eq_Mq p (by omega), hy_eq_Mq (euler_totient N1 * n + p) (by omega)]
+      rw [h1.1, h1.2, ← u_def]
+      unfold complex.norm_sq; trivial
+    rw [hL, hR]
+  have hdN1_pos : (0 : ℝ) < ((d * N1 : ℕ) : ℝ) := by
+    have hd1 : 1 ≤ d := by have hp := F.prime.1; omega
+    have hN1 := F.N1_pos
+    exact (cast_pos.real (d * N1)).mpr (by nlinarith)
+  have hinv_pos : 0 < 1 / ((d * N1 : ℕ) : ℝ) := one_div_pos.real _ hdN1_pos
+  have hinv_sq_pos : 0 < (1 / ((d * N1 : ℕ) : ℝ)) * (1 / ((d * N1 : ℕ) : ℝ)) := mul_pos.real _ _ hinv_pos hinv_pos
+  have hc := mul_inv_cancel.real ((d * N1 : ℕ) : ℝ) (by linarith)
+  have hge_y : (1 : ℝ) ≤ (((d * N1 : ℕ) : ℝ) * ((d * N1 : ℕ) : ℝ)) * rlt.rnorm_sq m y := by linarith
+  have hmul := mul_le_mul_of_nonneg_left.real 1 _ ((1 / ((d * N1 : ℕ) : ℝ)) * (1 / ((d * N1 : ℕ) : ℝ))) hge_y (by linarith)
+  have hsimp : ((1 / ((d * N1 : ℕ) : ℝ)) * (1 / ((d * N1 : ℕ) : ℝ))) * ((((d * N1 : ℕ) : ℝ) * ((d * N1 : ℕ) : ℝ)) * rlt.rnorm_sq m y) =
+      rlt.rnorm_sq m y := by
+    have hrw : ((1 / ((d * N1 : ℕ) : ℝ)) * (1 / ((d * N1 : ℕ) : ℝ))) * ((((d * N1 : ℕ) : ℝ) * ((d * N1 : ℕ) : ℝ)) * rlt.rnorm_sq m y) =
+        (((d * N1 : ℕ) : ℝ) * (1 / ((d * N1 : ℕ) : ℝ))) * (((d * N1 : ℕ) : ℝ) * (1 / ((d * N1 : ℕ) : ℝ))) * rlt.rnorm_sq m y := by ring
+    rw [hrw, hc]; ring
+  rw [hsimp] at hmul
+  rw [← y_def]
+  linarith
+
+-- ====================================================================================
+-- SECTION 4: BANASZCZYK POLYNOMIAL SHORT BASIS & SHARP O(φ³ n² log N1) CLASS COUNT
+-- ====================================================================================
+
+def cmbs.c (d N1 n : ℕ) : ℝ :=
+  12 * ((euler_totient N1 : ℕ) : ℝ) * (n : ℝ) * (n : ℝ) * (d : ℝ) * (N1 : ℝ) + 1
+
+theorem cmbs.c_ge_one (d N1 n : ℕ) : (1 : ℝ) ≤ cmbs.c d N1 n := by
+  unfold cmbs.c
+  have h1 := cast_nonneg.real (euler_totient N1)
+  have h2 := cast_nonneg.real n
+  have h3 := cast_nonneg.real d
+  have h4 := cast_nonneg.real N1
+  have p1 : 0 ≤ ((euler_totient N1 : ℕ) : ℝ) * (n : ℝ) := mul_nonneg.real _ _ h1 h2
+  have p2 : 0 ≤ ((euler_totient N1 : ℕ) : ℝ) * (n : ℝ) * (n : ℝ) := mul_nonneg.real _ _ p1 h2
+  have p3 : 0 ≤ ((euler_totient N1 : ℕ) : ℝ) * (n : ℝ) * (n : ℝ) * (d : ℝ) := mul_nonneg.real _ _ p2 h3
+  have p4 : 0 ≤ ((euler_totient N1 : ℕ) : ℝ) * (n : ℝ) * (n : ℝ) * (d : ℝ) * (N1 : ℝ) := mul_nonneg.real _ _ p3 h4
+  linarith
+
+private theorem cmbs_place_zero_eq_one (N1 : ℕ) (hN1 : 2 ≤ N1) : ctp.place N1 0 = 1 := by
+  have hu1 : zmod.is_unit N1 1 := zmod.unit_one N1 (by omega)
+  have hidx1 : ctp.idx N1 1 = 0 := by
+    have h1 : (1 : ℕ) = 0 + 1 := by decide
+    rw [h1, ctp.idx_succ, ctp.idx_zero]
+    have hnot0 : ¬ zmod.is_unit N1 0 := by
+      intro ⟨b, _, hb⟩
+      have h0 : 0 * b % N1 = 0 := by rw [zero_mul.nat]; exact (div_mod_of_lt.nat 0 N1 (by omega)).2
+      have h1m : 1 % N1 = 1 := (div_mod_of_lt.nat 1 N1 (by omega)).2
+      rw [h0, h1m] at hb; omega
+    rw [if_neg hnot0]; omega
+  rw [← hidx1]; exact ctp.place_idx N1 1 hu1 (by omega)
+
+-- FLAGSHIP 2: POLYNOMIAL-CONSTANT CM SHORT BASIS VIA BANASZCZYK TRANSFERENCE (0 CUSTOM AXIOMS!)
+-- For EVERY cm_params N0 d, EVERY s, EVERY rank n, and EVERY point g ∈ cwct.ok:
+--   there exists a short basis Y ∈ GL_n(E) of L_g with |Φ_j(Y_{ab})| ≤ 12 φ(N1) n² d N1 + 1!
+theorem cmbs.short_basis (N0 d s n : ℕ) (hP : cm_params N0 d) :
+    cscb.short_basis N0 d s n (cmbs.c d (cm_N1 N0 s) n) := by
+  have F := ctf.field_ok_of_params N0 d s hP
+  unfold cscb.short_basis
+  set N1 := cm_N1 N0 s with N1_def
+  have hE := cm_field.subfield d N1 F.prime F.d4 F.N1_pos F.not_dvd
+  intro g go
+  by_cases hn0 : n = 0
+  · refine ⟨cmat.id, cmat.id, ?_, ?_, ?_⟩
+    · intro i hi; omega
+    · intro i hi; omega
+    · intro w _ i hi; omega
+  · have hn : 1 ≤ n := by omega
+    let f := euler_totient N1
+    let X := f * n
+    let m := 2 * X
+    have hm_eq : 2 * (euler_totient N1 * n) = m := by rw [m_def, X_def, f_def]
+    have hf_pos : 1 ≤ f := by rw [f_def]; exact euler_totient.pos N1 F.N1_pos
+    have hm_pos : 1 ≤ m := by rw [m_def, X_def]; nlinarith
+    have hd1 : 1 ≤ d := by have hp := F.prime.1; omega
+    have hN1_2 : 2 ≤ N1 := by
+      rw [N1_def]; unfold cm_N1
+      have h1 := cm_params.N0_ge N0 d hP
+      have h2 := cm_tower_deg.pos s
+      nlinarith
+    obtain ⟨A, Ainv, Q, T, hQ, hAAinv, hAinvA, hAk_spec, hdual_min⟩ := cmbs.lat_basis_and_dual_min N0 d s n hP hn g (by rw [← N1_def]; exact go)
+    rw [← N1_def, hm_eq] at hAAinv hAinvA hAk_spec hdual_min
+    let δ : ℝ := 1 / ((d * N1 : ℕ) : ℝ)
+    have hdN1_pos : (0 : ℝ) < ((d * N1 : ℕ) : ℝ) := (cast_pos.real (d * N1)).mpr (by nlinarith)
+    have hδ_pos : 0 < δ := by rw [δ_def]; exact one_div_pos.real _ hdN1_pos
+    let R : ℝ := 4 * (f : ℝ) * (n : ℝ) * ((d * N1 : ℕ) : ℝ)
+    let M : ℝ := 2 * (n : ℝ) * R
+    have hR_pos : 0 < R := by
+      rw [R_def]
+      have h1 : (0 : ℝ) < (f : ℝ) := (cast_pos.real f).mpr (by omega)
+      have h2 : (0 : ℝ) < (n : ℝ) := (cast_pos.real n).mpr (by omega)
+      have p1 := mul_pos.real 4 (f : ℝ) (by linarith) h1
+      have p2 := mul_pos.real _ (n : ℝ) p1 h2
+      exact mul_pos.real _ _ p2 hdN1_pos
+    have hM_pos : 0 < M := by
+      rw [M_def]
+      have h2 : (0 : ℝ) < (n : ℝ) := (cast_pos.real n).mpr (by omega)
+      exact mul_pos.real _ R (by linarith) hR_pos
+    have htrans_bound : (4 * (m : ℝ) * (m : ℝ)) / (δ * δ) = R * R := by
+      have hm_r : (m : ℝ) = 2 * (f : ℝ) * (n : ℝ) := by
+        rw [m_def, X_def, cast_mul.real, cast_mul.real]
+        have h2 : ((2 : ℕ) : ℝ) = 2 := by norm_num
+        rw [h2]; ring
+      rw [hm_r, R_def, δ_def, div_def.real _ ((1 / ((d * N1 : ℕ) : ℝ)) * (1 / ((d * N1 : ℕ) : ℝ)))]
+      have hc := mul_inv_cancel.real ((d * N1 : ℕ) : ℝ) (by linarith)
+      have hinv2_ne : (1 / ((d * N1 : ℕ) : ℝ)) * (1 / ((d * N1 : ℕ) : ℝ)) ≠ 0 := by
+        have hp := mul_pos.real _ _ (one_div_pos.real _ hdN1_pos) (one_div_pos.real _ hdN1_pos); linarith
+      have hc2 := mul_inv_cancel.real ((1 / ((d * N1 : ℕ) : ℝ)) * (1 / ((d * N1 : ℕ) : ℝ))) hinv2_ne
+      have hinv_eq : 1 / ((1 / ((d * N1 : ℕ) : ℝ)) * (1 / ((d * N1 : ℕ) : ℝ))) = ((d * N1 : ℕ) : ℝ) * ((d * N1 : ℕ) : ℝ) := by
+        have hprod : ((1 / ((d * N1 : ℕ) : ℝ)) * (1 / ((d * N1 : ℕ) : ℝ))) * (((d * N1 : ℕ) : ℝ) * ((d * N1 : ℕ) : ℝ)) = 1 := by
+          have hrw : ((1 / ((d * N1 : ℕ) : ℝ)) * (1 / ((d * N1 : ℕ) : ℝ))) * (((d * N1 : ℕ) : ℝ) * ((d * N1 : ℕ) : ℝ)) =
+              (((d * N1 : ℕ) : ℝ) * (1 / ((d * N1 : ℕ) : ℝ))) * (((d * N1 : ℕ) : ℝ) * (1 / ((d * N1 : ℕ) : ℝ))) := by ring
+          rw [hrw, hc]; ring
+        calc 1 / ((1 / ((d * N1 : ℕ) : ℝ)) * (1 / ((d * N1 : ℕ) : ℝ)))
+            = (1 / ((1 / ((d * N1 : ℕ) : ℝ)) * (1 / ((d * N1 : ℕ) : ℝ)))) * 1 := by ring
+          _ = (1 / ((1 / ((d * N1 : ℕ) : ℝ)) * (1 / ((d * N1 : ℕ) : ℝ)))) * (((1 / ((d * N1 : ℕ) : ℝ)) * (1 / ((d * N1 : ℕ) : ℝ))) * (((d * N1 : ℕ) : ℝ) * ((d * N1 : ℕ) : ℝ))) := by rw [hprod]
+          _ = (((1 / ((d * N1 : ℕ) : ℝ)) * (1 / ((d * N1 : ℕ) : ℝ))) * (1 / ((1 / ((d * N1 : ℕ) : ℝ)) * (1 / ((d * N1 : ℕ) : ℝ))))) * (((d * N1 : ℕ) : ℝ) * ((d * N1 : ℕ) : ℝ)) := by ring
+          _ = ((d * N1 : ℕ) : ℝ) * ((d * N1 : ℕ) : ℝ) := by rw [hc2]; ring
+      rw [hinv_eq]; ring
+    -- For each column j < n, pick target x_j (equal to M at coordinate r = j, 0 elsewhere) and choose k_j by Banaszczyk transference!
+    let target : ℕ → ℕ → ℝ := fun j r => if r = j then M else 0
+    have hdual_δ : ∀ w : ℕ → ℤ, mpoi.is_zvec m w → (∃ i < m, w i ≠ 0) → δ * δ ≤ rlt.rnorm_sq m (rlt.rapply m (rlt.rtrans Ainv) (mpoi.zvec_to_r w)) := by
+      intro w hw hnz; rw [δ_def]; exact hdual_min w hw hnz
+    have hex_k : ∀ j < n, ∃ k : ℕ → ℤ,
+        mpoi.is_zvec m k ∧
+        rlt.rnorm_sq m (fun r => rlt.rapply m A (mpoi.zvec_to_r k) r - target j r) < R * R := by
+      intro j _
+      obtain ⟨k, hk_z, hk_lt⟩ := rlt.banaszczyk_transference m hm_pos A Ainv δ hδ_pos hAAinv hAinvA hdual_δ (target j)
+      rw [htrans_bound] at hk_lt
+      exact ⟨k, hk_z, hk_lt⟩
+    let kcol : ℕ → ℕ → ℤ := fun j => choice (fun k => mpoi.is_zvec m k ∧ rlt.rnorm_sq m (fun r => rlt.rapply m A (mpoi.zvec_to_r k) r - target j r) < R * R)
+    have hkcol_spec : ∀ j < n,
+        mpoi.is_zvec m (kcol j) ∧
+        rlt.rnorm_sq m (fun r => rlt.rapply m A (mpoi.zvec_to_r (kcol j)) r - target j r) < R * R := by
+      intro j hj; rw [kcol_def]
+      exact choice.spec (fun k => mpoi.is_zvec m k ∧ rlt.rnorm_sq m (fun r => rlt.rapply m A (mpoi.zvec_to_r k) r - target j r) < R * R) (hex_k j hj)
+    -- Assemble Y : ℕ → ℕ → ℂ with column j = v(kcol j) (and 0 outside < n):
+    let Y : ℕ → ℕ → ℂ := fun i j =>
+      if i < n ∧ j < n then cmbs.lat_vec d N1 m Q T (kcol j) i else complex.zero
+    have hY_E : ∀ i j : ℕ, cm_field d N1 (Y i j) := by
+      intro i j; rw [Y_def]
+      by_cases hij : i < n ∧ j < n
+      · rw [if_pos hij]; exact (hAk_spec (kcol j)).1 i hij.1
+      · rw [if_neg hij]; exact hE.1.1
+    -- Frobenius perturbation bound: ∑_{i < n} ∑_{j < n} |Y_{ij} - M δ_{ij}|² < n * R² < M²!
+    have hFrob_lt : (∑ i < n, ∑ j < n, complex.norm_sq (complex.sub (Y i j) (if i = j then complex.of_real M else complex.zero))) < M * M := by
+      rw [cmbs_rsum_swap]
+      have hcol_lt : ∀ j < n, (∑ i < n, complex.norm_sq (complex.sub (Y i j) (if i = j then complex.of_real M else complex.zero))) < R * R := by
+        intro j hj
+        have hlt_j := (hkcol_spec j hj).2
+        have hsum_le : (∑ i < n, complex.norm_sq (complex.sub (Y i j) (if i = j then complex.of_real M else complex.zero))) ≤
+            rlt.rnorm_sq m (fun r => rlt.rapply m A (mpoi.zvec_to_r (kcol j)) r - target j r) := by
+          -- Coordinates i < n correspond to p = 0 * n + i = i (where ctp.emb 0 = id)!
+          unfold rlt.rnorm_sq rlt.rdot
+          have h2X : m = X + X := by rw [m_def]; ring
+          rw [h2X, cmbs_rsum_split_add, ← h2X]
+          have hX_split : X = n + (f - 1) * n := by
+            let k1 := f - 1
+            have hf1 : f = 1 + k1 := by rw [k1_def]; omega
+            rw [X_def, ← k1_def, hf1]; ring
+          have hfirst_le : (∑ i < n, (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) i - target j i) * (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) i - target j i)) ≤
+              ∑ p < X, (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) p - target j p) * (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) p - target j p) := by
+            rw [hX_split, cmbs_rsum_split_add]
+            have hnn : 0 ≤ ∑ p < (f - 1) * n, (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) (n + p) - target j (n + p)) * (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) (n + p) - target j (n + p)) := by
+              apply sum_nonneg.real; intro p _
+              have hx := rlt.rnorm_sq_nonneg 1 (fun _ => rlt.rapply m A (mpoi.zvec_to_r (kcol j)) (n + p) - target j (n + p))
+              unfold rlt.rnorm_sq rlt.rdot at hx
+              have h1 : (1 : ℕ) = 0 + 1 := by decide
+              rw [h1, sum_below_succ, sum_below_zero] at hx; linarith
+            linarith
+          have hsecond_le : (∑ i < n, (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) (X + i) - target j (X + i)) * (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) (X + i) - target j (X + i))) ≤
+              ∑ p < X, (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) (X + p) - target j (X + p)) * (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) (X + p) - target j (X + p)) := by
+            have hsp := cmbs_rsum_split_add n ((f - 1) * n) (fun p => (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) (X + p) - target j (X + p)) * (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) (X + p) - target j (X + p)))
+            rw [← hX_split] at hsp
+            rw [hsp]
+            have hnn : 0 ≤ ∑ p < (f - 1) * n, (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) (X + (n + p)) - target j (X + (n + p))) * (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) (X + (n + p)) - target j (X + (n + p))) := by
+              apply sum_nonneg.real; intro p _
+              have hx := rlt.rnorm_sq_nonneg 1 (fun _ => rlt.rapply m A (mpoi.zvec_to_r (kcol j)) (X + (n + p)) - target j (X + (n + p)))
+              unfold rlt.rnorm_sq rlt.rdot at hx
+              have h1 : (1 : ℕ) = 0 + 1 := by decide
+              rw [h1, sum_below_succ, sum_below_zero] at hx; linarith
+            linarith
+          have hpair_eq : (∑ i < n, complex.norm_sq (complex.sub (Y i j) (if i = j then complex.of_real M else complex.zero))) =
+              (∑ i < n, (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) i - target j i) * (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) i - target j i)) +
+              (∑ i < n, (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) (X + i) - target j (X + i)) * (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) (X + i) - target j (X + i))) := by
+            rw [← cmbs_rsum_add]; apply sum_below.congr; intro i hi
+            have hiX : i < euler_totient N1 * n := by
+              have h1 : 1 * n ≤ f * n := mul_le_mul_of_nonneg_right.nat 1 f n hf_pos (by omega)
+              rw [f_def] at h1; omega
+            have hspec := (hAk_spec (kcol j)).2.2 i hiX
+            have hdiv0 : i / n = 0 := (div_mod_of_lt.nat i n hi).1
+            have hmod0 : i % n = i := (div_mod_of_lt.nat i n hi).2
+            have hemb0 : ctp.emb d N1 0 (Y i j) = Y i j := by
+              unfold ctp.emb; rw [cmbs_place_zero_eq_one N1 hN1_2]
+              exact cm_gal.one d N1 F.prime F.d4 F.N1_pos F.not_dvd (Y i j) (hY_E i j)
+            have hY_eq_v : Y i j = cmbs.lat_vec d N1 m Q T (kcol j) i := by
+              rw [Y_def, if_pos ⟨hi, hj⟩]
+            have hX_eq : euler_totient N1 * n = X := by rw [X_def, f_def]
+            rw [hdiv0, hmod0, ← hY_eq_v, hemb0, hX_eq] at hspec
+            rw [hspec.1, hspec.2]
+            have hXi_ne : X + i ≠ j := by rw [X_def]; have h1 : 1 * n ≤ f * n := mul_le_mul_of_nonneg_right.nat 1 f n hf_pos (by omega); omega
+            rw [target_def, if_neg hXi_ne]
+            unfold complex.norm_sq
+            by_cases hij : i = j
+            · rw [if_pos hij, if_pos hij]; unfold complex.of_real; simp [complex.sub_re, complex.sub_im]
+            · rw [if_neg hij, if_neg hij]; unfold complex.zero; simp [complex.sub_re, complex.sub_im]
+          linarith
+        linarith
+      have htot_lt : (∑ j < n, ∑ i < n, complex.norm_sq (complex.sub (Y i j) (if i = j then complex.of_real M else complex.zero))) < (n : ℝ) * (R * R) := by
+        have hgen : ∀ k ≤ n, 1 ≤ k → (∑ j < k, ∑ i < n, complex.norm_sq (complex.sub (Y i j) (if i = j then complex.of_real M else complex.zero))) < (k : ℝ) * (R * R) := by
+          intro k
+          induction k with h0 h0' r ih hr hr1
+          · omega
+          · rw [succ_eq_add_one.nat] at hr hr1 ⊢
+            rw [sum_below_succ, cast_add.real, cast_one.real]
+            have hcr := hcol_lt r (by omega)
+            by_cases hr0 : r = 0
+            · rw [hr0, sum_below_zero, cast_zero.real]; rw [hr0] at hcr; linarith
+            · have hp := ih (by omega) (by omega)
+              have hrw : ((r : ℝ) + 1) * (R * R) = (r : ℝ) * (R * R) + R * R := by ring
+              linarith
+        exact hgen n (by omega) hn
+      have hnR2_lt : (n : ℝ) * (R * R) < M * M := by
+        rw [M_def]
+        have hn1 : (1 : ℝ) ≤ (n : ℝ) := by have c := (cast_le.real 1 n).mpr hn; rw [cast_one.real] at c; exact c
+        have hRR_pos : 0 < R * R := mul_pos.real R R hR_pos hR_pos
+        have h4n2 : (n : ℝ) < 4 * (n : ℝ) * (n : ℝ) := by nlinarith
+        have hm := mul_lt_mul_of_pos_right.real (n : ℝ) (4 * (n : ℝ) * (n : ℝ)) (R * R) h4n2 hRR_pos
+        have hrw : (2 * (n : ℝ) * R) * (2 * (n : ℝ) * R) = 4 * (n : ℝ) * (n : ℝ) * (R * R) := by ring
+        linarith
+      linarith
+    have hdetY_ne : cmat.det n Y ≠ complex.zero := rlt.frob_pert_invertible n Y M hM_pos hFrob_lt
+    let Yi := cmat.inv n Y
+    refine ⟨Y, Yi, ?_, ?_, ?_⟩
+    · intro i hi j hj
+      refine ⟨hY_E i j, ?_, ?_⟩
+      · rw [Yi_def]; exact csubfield.matrix_inv (cm_field d N1) hE n Y hY_E i j
+      · -- Prove cscb.small d N1 (cmbs.c d N1 n) (Y i j):
+        intro u hu huv
+        have ht_lt : ctp.idx N1 u < f := by rw [f_def]; exact ctp.idx_lt_total N1 u huv hu
+        let t := ctp.idx N1 u
+        have hpl : ctp.place N1 t = u := by rw [t_def]; exact ctp.place_idx N1 u huv hu
+        have haut := (cm_gal_aut.spec d N1 u F.prime F.d4 F.N1_pos F.not_dvd huv).2 (Y i j) (hY_E i j)
+        rw [haut, ← hpl]
+        let p := t * n + i
+        have hpX : p < euler_totient N1 * n := by
+          rw [p_def, ← f_def]
+          have h1 := mul_le_mul_of_nonneg_right.nat (t + 1) f n (by omega) (by omega)
+          have h2 : (t + 1) * n = t * n + n := by ring
+          omega
+        have hdiv : p / n = t := by
+          rw [p_def]; have h1 := div_add_mod.nat (t * n + i) n
+          have h2 := mod_lt.nat (t * n + i) n (by omega)
+          have hlt : (t * n + i) / n < t + 1 := by
+            by_contra hge; have h3 := mul_le_mul_of_nonneg_left.nat (t + 1) ((t * n + i) / n) n (by omega) (by omega)
+            have h4 : n * (t + 1) = t * n + n := by ring; omega
+          have hge : t ≤ (t * n + i) / n := by
+            by_contra hlt2; have h3 := mul_le_mul_of_nonneg_left.nat ((t * n + i) / n + 1) t n (by omega) (by omega)
+            have h4 : n * ((t * n + i) / n + 1) = n * ((t * n + i) / n) + n := by ring
+            have h5 : n * t = t * n := by ring; omega
+          omega
+        have hmod : p % n = i := by
+          rw [p_def]; have h1 := div_add_mod.nat (t * n + i) n
+          rw [← p_def, hdiv, p_def] at h1
+          have hcomm : n * t = t * n := by ring; omega
+        have hspec := (hAk_spec (kcol j)).2.2 p hpX
+        have hY_eq_v : Y i j = cmbs.lat_vec d N1 m Q T (kcol j) i := by
+          rw [Y_def, if_pos ⟨hi, hj⟩]
+        rw [hdiv, hmod, ← hY_eq_v] at hspec
+        -- Bound |ctp.emb t (Y i j) - target j p|² ≤ rnorm_sq m (A (kcol j) - target j) < R²!
+        have hXp_ne : X + p ≠ j := by rw [X_def]; have h1 := mul_le_mul_of_nonneg_right.nat 1 f n hf_pos (by omega); omega
+        have hdiff_sq_le : complex.norm_sq (complex.sub (ctp.emb d N1 t (Y i j)) (complex.of_real (target j p))) < R * R := by
+          have hlt_j := (hkcol_spec j hj).2
+          have hns : complex.norm_sq (complex.sub (ctp.emb d N1 t (Y i j)) (complex.of_real (target j p))) =
+              (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) p - target j p) * (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) p - target j p) +
+              (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) (X + p) - target j (X + p)) * (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) (X + p) - target j (X + p)) := by
+            have hX_eq : euler_totient N1 * n = X := by rw [X_def, f_def]
+            rw [hX_eq] at hspec
+            rw [hspec.1, hspec.2]
+            have htg0 : target j (X + p) = 0 := by rw [target_def, if_neg hXp_ne]
+            rw [htg0]; unfold complex.norm_sq complex.of_real; simp [complex.sub_re, complex.sub_im]; ring
+          have h2le : (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) p - target j p) * (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) p - target j p) +
+              (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) (X + p) - target j (X + p)) * (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) (X + p) - target j (X + p)) ≤
+              rlt.rnorm_sq m (fun r => rlt.rapply m A (mpoi.zvec_to_r (kcol j)) r - target j r) := by
+            unfold rlt.rnorm_sq rlt.rdot
+            have h2X : m = X + X := by rw [m_def]; ring
+            rw [h2X, cmbs_rsum_split_add, ← h2X]
+            have hsq_nn1 : ∀ r < X, 0 ≤ (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) r - target j r) * (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) r - target j r) := by
+              intro r _
+              have hx := rlt.rnorm_sq_nonneg 1 (fun _ => rlt.rapply m A (mpoi.zvec_to_r (kcol j)) r - target j r)
+              unfold rlt.rnorm_sq rlt.rdot at hx
+              have h10 : (1 : ℕ) = 0 + 1 := by decide
+              rw [h10, sum_below_succ, sum_below_zero] at hx; linarith
+            have hsq_nn2 : ∀ r < X, 0 ≤ (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) (X + r) - target j (X + r)) * (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) (X + r) - target j (X + r)) := by
+              intro r _
+              have hx := rlt.rnorm_sq_nonneg 1 (fun _ => rlt.rapply m A (mpoi.zvec_to_r (kcol j)) (X + r) - target j (X + r))
+              unfold rlt.rnorm_sq rlt.rdot at hx
+              have h10 : (1 : ℕ) = 0 + 1 := by decide
+              rw [h10, sum_below_succ, sum_below_zero] at hx; linarith
+            have hpX' : p < X := by rw [X_def, f_def]; exact hpX
+            have h1 := single_le_sum.real (fun r => (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) r - target j r) * (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) r - target j r)) X p hsq_nn1 hpX'
+            have h2 := single_le_sum.real (fun r => (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) (X + r) - target j (X + r)) * (rlt.rapply m A (mpoi.zvec_to_r (kcol j)) (X + r) - target j (X + r))) X p hsq_nn2 hpX'
+            linarith
+          linarith
+        have habs_diff : complex.abs (complex.sub (ctp.emb d N1 t (Y i j)) (complex.of_real (target j p))) ≤ R := by
+          have hsq := complex.abs_sq (complex.sub (ctp.emb d N1 t (Y i j)) (complex.of_real (target j p)))
+          have hnn := complex.abs_nonneg (complex.sub (ctp.emb d N1 t (Y i j)) (complex.of_real (target j p)))
+          by_contra hgt
+          have hlt : R < complex.abs (complex.sub (ctp.emb d N1 t (Y i j)) (complex.of_real (target j p))) := by linarith
+          have hm1 := mul_lt_mul_of_pos_right.real R _ R hlt hR_pos
+          have hm2 := mul_lt_mul_of_pos_left.real R _ (complex.abs (complex.sub (ctp.emb d N1 t (Y i j)) (complex.of_real (target j p)))) hlt (by linarith)
+          linarith
+        have htri : complex.abs (ctp.emb d N1 t (Y i j)) ≤ complex.abs (complex.sub (ctp.emb d N1 t (Y i j)) (complex.of_real (target j p))) + complex.abs (complex.of_real (target j p)) := by
+          have heq : ctp.emb d N1 t (Y i j) = complex.add (complex.sub (ctp.emb d N1 t (Y i j)) (complex.of_real (target j p))) (complex.of_real (target j p)) := by ring
+          have ht := complex.abs_add_le (complex.sub (ctp.emb d N1 t (Y i j)) (complex.of_real (target j p))) (complex.of_real (target j p))
+          rw [← heq] at ht; exact ht
+        have htg_le : complex.abs (complex.of_real (target j p)) ≤ M := by
+          rw [target_def]; by_cases hpj : p = j
+          · rw [if_pos hpj, complex.abs_of_real, abs_of_nonneg.real M (by linarith)]; linarith
+          · rw [if_neg hpj, complex.abs_of_real, abs_of_nonneg.real 0 (by linarith)]; linarith
+        have hMR_le : R + M ≤ cmbs.c d N1 n := by
+          rw [M_def, R_def]; unfold cmbs.c
+          rw [cast_mul.real d N1, f_def]
+          have hn1 : (1 : ℝ) ≤ (n : ℝ) := by have c := (cast_le.real 1 n).mpr hn; rw [cast_one.real] at c; exact c
+          have hbase_nn : 0 ≤ ((euler_totient N1 : ℕ) : ℝ) * (n : ℝ) * ((d : ℝ) * (N1 : ℝ)) := by
+            have h1 := cast_nonneg.real (euler_totient N1)
+            have h2 := cast_nonneg.real n
+            have h3 := cast_nonneg.real d
+            have h4 := cast_nonneg.real N1
+            exact mul_nonneg.real _ _ (mul_nonneg.real _ _ h1 h2) (mul_nonneg.real _ _ h3 h4)
+          have h1 := mul_le_mul_of_nonneg_right.real 1 (n : ℝ) (((euler_totient N1 : ℕ) : ℝ) * (n : ℝ) * ((d : ℝ) * (N1 : ℝ))) hn1 hbase_nn
+          have hrw1 : 4 * ((euler_totient N1 : ℕ) : ℝ) * (n : ℝ) * ((d : ℝ) * (N1 : ℝ)) + 2 * (n : ℝ) * (4 * ((euler_totient N1 : ℕ) : ℝ) * (n : ℝ) * ((d : ℝ) * (N1 : ℝ))) =
+              4 * (1 * (((euler_totient N1 : ℕ) : ℝ) * (n : ℝ) * ((d : ℝ) * (N1 : ℝ)))) + 8 * ((n : ℝ) * (((euler_totient N1 : ℕ) : ℝ) * (n : ℝ) * ((d : ℝ) * (N1 : ℝ)))) := by ring
+          have hrw2 : 12 * ((euler_totient N1 : ℕ) : ℝ) * (n : ℝ) * (n : ℝ) * (d : ℝ) * (N1 : ℝ) =
+              12 * ((n : ℝ) * (((euler_totient N1 : ℕ) : ℝ) * (n : ℝ) * ((d : ℝ) * (N1 : ℝ)))) := by ring
+          linarith
+        unfold ctp.emb at htri habs_diff
+        linarith
+    · intro i hi j hj
+      rw [Yi_def]; exact cmat.mul_inv_eq_id n Y hdetY_ne i hi j hj
+    · intro w fw i hi j hj
+      have hlat_j := (hAk_spec (kcol j)).2.1 w fw i hi
+      unfold cmat.mul
+      have hcon : csum n (fun k => complex.mul (cwct.G g w i k) (Y k j)) =
+          csum n (fun k => complex.mul (cwct.G g w i k) (cmbs.lat_vec d N1 m Q T (kcol j) k)) := by
+        apply csum.congr; intro k hk; rw [Y_def, if_pos ⟨hk, hj⟩]
+      rw [hcon]; exact hlat_j
+
+-- Polynomial upper bound on cmbs.c and logarithmic bound on cmbs.c:
+theorem cmbs.c_le (d N1 n : ℕ) (hN1 : 1 ≤ N1) :
+    cmbs.c d N1 n ≤ 13 * ((N1 : ℝ) * (N1 : ℝ)) * (((n : ℝ) + 1) * ((n : ℝ) + 1)) * ((d : ℝ) + 3) := by
+  unfold cmbs.c
+  have hphi_le : ((euler_totient N1 : ℕ) : ℝ) ≤ (N1 : ℝ) := by
+    have hle : euler_totient N1 ≤ N1 := by
+      unfold euler_totient
+      have hgen : ∀ k : ℕ, (∑ i < k, if zmod.is_unit N1 i then 1 else 0) ≤ k := by
+        intro k; induction k with r ih
+        · rw [sum_below_zero]; omega
+        · rw [succ_eq_add_one.nat, sum_below_succ]
+          by_cases hu : zmod.is_unit N1 r; (rw [if_pos hu]; omega); (rw [if_neg hu]; omega)
+      exact hgen N1
+    exact (cast_le.real _ _).mpr hle
+  have hN1_ge1 : (1 : ℝ) ≤ (N1 : ℝ) := by have c := (cast_le.real 1 N1).mpr hN1; rw [cast_one.real] at c; exact c
+  have hn_nn := cast_nonneg.real n
+  have hd_nn := cast_nonneg.real d
+  have hf_nn := cast_nonneg.real (euler_totient N1)
+  have h1 : ((euler_totient N1 : ℕ) : ℝ) * (N1 : ℝ) ≤ (N1 : ℝ) * (N1 : ℝ) := mul_le_mul_of_nonneg_right.real _ (N1 : ℝ) (N1 : ℝ) hphi_le (by linarith)
+  have h2 : (n : ℝ) * (n : ℝ) ≤ ((n : ℝ) + 1) * ((n : ℝ) + 1) := by nlinarith
+  have h3 : (d : ℝ) ≤ (d : ℝ) + 3 := by linarith
+  have h12 : (((euler_totient N1 : ℕ) : ℝ) * (N1 : ℝ)) * ((n : ℝ) * (n : ℝ)) ≤
+      ((N1 : ℝ) * (N1 : ℝ)) * (((n : ℝ) + 1) * ((n : ℝ) + 1)) := by
+    have ma := mul_le_mul_of_nonneg_right.real _ _ ((n : ℝ) * (n : ℝ)) h1 (mul_nonneg.real _ _ hn_nn hn_nn)
+    have mb := mul_le_mul_of_nonneg_left.real _ _ ((N1 : ℝ) * (N1 : ℝ)) h2 (mul_nonneg.real _ _ (by linarith) (by linarith))
+    linarith
+  have h123 : (((euler_totient N1 : ℕ) : ℝ) * (N1 : ℝ)) * ((n : ℝ) * (n : ℝ)) * (d : ℝ) ≤
+      ((N1 : ℝ) * (N1 : ℝ)) * (((n : ℝ) + 1) * ((n : ℝ) + 1)) * ((d : ℝ) + 3) := by
+    have ma := mul_le_mul_of_nonneg_right.real _ _ (d : ℝ) h12 hd_nn
+    have hnn_prod : 0 ≤ ((N1 : ℝ) * (N1 : ℝ)) * (((n : ℝ) + 1) * ((n : ℝ) + 1)) := by
+      have p1 : 0 ≤ (N1 : ℝ) * (N1 : ℝ) := mul_nonneg.real _ _ (by linarith) (by linarith)
+      have p2 : 0 ≤ ((n : ℝ) + 1) * ((n : ℝ) + 1) := mul_nonneg.real _ _ (by linarith) (by linarith)
+      exact mul_nonneg.real _ _ p1 p2
+    have mb := mul_le_mul_of_nonneg_left.real _ _ (((N1 : ℝ) * (N1 : ℝ)) * (((n : ℝ) + 1) * ((n : ℝ) + 1))) h3 hnn_prod
+    linarith
+  have hge1 : (1 : ℝ) ≤ ((N1 : ℝ) * (N1 : ℝ)) * (((n : ℝ) + 1) * ((n : ℝ) + 1)) * ((d : ℝ) + 3) := by
+    have a1 : (1 : ℝ) ≤ (N1 : ℝ) * (N1 : ℝ) := by nlinarith
+    have a2 : (1 : ℝ) ≤ ((n : ℝ) + 1) * ((n : ℝ) + 1) := by nlinarith
+    have a3 : (1 : ℝ) ≤ (d : ℝ) + 3 := by linarith
+    have b1 := mul_le_mul_of_nonneg_right.real 1 ((N1 : ℝ) * (N1 : ℝ)) (((n : ℝ) + 1) * ((n : ℝ) + 1)) a1 (by linarith)
+    have b2 : (1 : ℝ) ≤ ((N1 : ℝ) * (N1 : ℝ)) * (((n : ℝ) + 1) * ((n : ℝ) + 1)) := by linarith
+    have b3 := mul_le_mul_of_nonneg_right.real 1 _ ((d : ℝ) + 3) b2 (by linarith)
+    linarith
+  have hrew : ((euler_totient N1 : ℕ) : ℝ) * (n : ℝ) * (n : ℝ) * (d : ℝ) * (N1 : ℝ) =
+      (((euler_totient N1 : ℕ) : ℝ) * (N1 : ℝ)) * ((n : ℝ) * (n : ℝ)) * (d : ℝ) := by ring
+  linarith
+
+-- FLAGSHIP 3: LOGARITHMIC SHORT-BASIS BOUND (O(log N1 + log n + log d) — ZERO n² OR φ²!)
+theorem cmbs.log_c_le (d N1 n : ℕ) (hN1 : 1 ≤ N1) :
+    log (cmbs.c d N1 n) ≤ log 13 + 2 * log (N1 : ℝ) + 2 * log ((n : ℝ) + 1) + log ((d : ℝ) + 3) := by
+  have hc1 := cmbs.c_ge_one d N1 n
+  have hcl := cmbs.c_le d N1 n hN1
+  have hN1_pos : (0 : ℝ) < (N1 : ℝ) := (cast_pos.real N1).mpr (by omega)
+  have hn1_pos : (0 : ℝ) < (n : ℝ) + 1 := by linarith [cast_nonneg.real n]
+  have hd3_pos : (0 : ℝ) < (d : ℝ) + 3 := by linarith [cast_nonneg.real d]
+  have p1 : 0 < (N1 : ℝ) * (N1 : ℝ) := mul_pos.real _ _ hN1_pos hN1_pos
+  have p2 : 0 < ((n : ℝ) + 1) * ((n : ℝ) + 1) := mul_pos.real _ _ hn1_pos hn1_pos
+  have q1 : 0 < 13 * ((N1 : ℝ) * (N1 : ℝ)) := mul_pos.real 13 _ (by linarith) p1
+  have q2 : 0 < 13 * ((N1 : ℝ) * (N1 : ℝ)) * (((n : ℝ) + 1) * ((n : ℝ) + 1)) := mul_pos.real _ _ q1 p2
+  have q3 : 0 < 13 * ((N1 : ℝ) * (N1 : ℝ)) * (((n : ℝ) + 1) * ((n : ℝ) + 1)) * ((d : ℝ) + 3) := mul_pos.real _ _ q2 hd3_pos
+  have hmono := (log_le_log (cmbs.c d N1 n) _ (by linarith) q3).mpr hcl
+  rw [log_mul _ ((d : ℝ) + 3) q2 hd3_pos, log_mul _ _ q1 p2, log_mul 13 _ (by linarith) p1,
+      log_mul (N1 : ℝ) (N1 : ℝ) hN1_pos hN1_pos, log_mul ((n : ℝ) + 1) ((n : ℝ) + 1) hn1_pos hn1_pos] at hmono
+  linarith
+
+-- FLAGSHIP 4: SHARP O(φ³ n² log N1) LOG-CLASS-COUNT BOUND (slashes csbp.log_B_poly by n²!)
+theorem cmbs.log_B_le (d N1 n : ℕ) (hN1 : 1 ≤ N1) :
+    log ((csbk.B N1 n (csbk.Bd d N1) (csbk.CE N1) (cmbs.c d N1 n) : ℕ) : ℝ) ≤
+      4 * ((euler_totient N1 : ℕ) : ℝ) * (n : ℝ) * (n : ℝ) *
+        (log 21 + 2 * log 2 + 4 * log 13 +
+          (2 * ((euler_totient N1 : ℕ) : ℝ) * ((euler_totient N1 : ℕ) : ℝ) + 2 * ((euler_totient N1 : ℕ) : ℝ) + 13) * log (N1 : ℝ) +
+          12 * log ((n : ℝ) + 1) + 6 * log ((d : ℝ) + 3)) := by
+  have lb := csbk.log_B_le d N1 n hN1 (cmbs.c d N1 n)
+  have lc := cmbs.log_c_le d N1 n hN1
+  have hc1 := cmbs.c_ge_one d N1 n
+  have hcc : cmbs.c d N1 n * cmbs.c d N1 n + 1 ≤ 2 * (cmbs.c d N1 n * cmbs.c d N1 n) := by nlinarith
+  have hcp1 : 0 < cmbs.c d N1 n * cmbs.c d N1 n + 1 := by nlinarith
+  have hcp2 : 0 < cmbs.c d N1 n * cmbs.c d N1 n := mul_pos.real _ _ (by linarith) (by linarith)
+  have hl1 := (log_le_log (cmbs.c d N1 n * cmbs.c d N1 n + 1) (2 * (cmbs.c d N1 n * cmbs.c d N1 n)) hcp1 (by linarith)).mpr hcc
+  rw [log_mul 2 (cmbs.c d N1 n * cmbs.c d N1 n) (by linarith) hcp2, log_mul (cmbs.c d N1 n) (cmbs.c d N1 n) (by linarith) (by linarith)] at hl1
+  have hinner : log 21 + (2 * ((euler_totient N1 : ℕ) : ℝ) * ((euler_totient N1 : ℕ) : ℝ) + 2 * ((euler_totient N1 : ℕ) : ℝ) + 5) * log (N1 : ℝ) +
+      4 * log ((n : ℝ) + 1) + 2 * log (cmbs.c d N1 n * cmbs.c d N1 n + 1) + 2 * log ((d : ℝ) + 3) ≤
+      log 21 + 2 * log 2 + 4 * log 13 +
+        (2 * ((euler_totient N1 : ℕ) : ℝ) * ((euler_totient N1 : ℕ) : ℝ) + 2 * ((euler_totient N1 : ℕ) : ℝ) + 13) * log (N1 : ℝ) +
+        12 * log ((n : ℝ) + 1) + 6 * log ((d : ℝ) + 3) := by linarith
+  have hk0 : 0 ≤ 4 * ((euler_totient N1 : ℕ) : ℝ) * (n : ℝ) * (n : ℝ) := by
+    have hf := cast_nonneg.real (euler_totient N1)
+    have hn := cast_nonneg.real n
+    have p1 := mul_nonneg.real 4 ((euler_totient N1 : ℕ) : ℝ) (by linarith) hf
+    have p2 := mul_nonneg.real _ (n : ℝ) p1 hn
+    exact mul_nonneg.real _ (n : ℝ) p2 hn
+  have hm := mul_le_mul_of_nonneg_left.real _ _ (4 * ((euler_totient N1 : ℕ) : ℝ) * (n : ℝ) * (n : ℝ)) hinner hk0
+  linarith
+
+-- FLAGSHIP 5: SHARP EXPLICIT CLASS-COUNT REPRESENTATIVES (O(φ³ n² log N1), 0 CUSTOM AXIOMS!)
+theorem cmbs.log_class_count_le (N0 d s n : ℕ) (hP : cm_params N0 d) :
+    ∃ Rp : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ,
+      (∀ k < csbk.B (cm_N1 N0 s) n (csbk.Bd d (cm_N1 N0 s)) (csbk.CE (cm_N1 N0 s)) (cmbs.c d (cm_N1 N0 s) n),
+        cwct.ok d (cm_N1 N0 s) n (Rp k)) ∧
+      (∀ g : (ℂ → ℝ) → ℕ → ℕ → ℂ, cwct.ok d (cm_N1 N0 s) n g →
+        ∃ k < csbk.B (cm_N1 N0 s) n (csbk.Bd d (cm_N1 N0 s)) (csbk.CE (cm_N1 N0 s)) (cmbs.c d (cm_N1 N0 s) n),
+          csrp.same_class (cm_field d (cm_N1 N0 s)) n g (Rp k)) ∧
+      log ((csbk.B (cm_N1 N0 s) n (csbk.Bd d (cm_N1 N0 s)) (csbk.CE (cm_N1 N0 s)) (cmbs.c d (cm_N1 N0 s) n) : ℕ) : ℝ) ≤
+        4 * ((euler_totient (cm_N1 N0 s) : ℕ) : ℝ) * (n : ℝ) * (n : ℝ) *
+          (log 21 + 2 * log 2 + 4 * log 13 +
+            (2 * ((euler_totient (cm_N1 N0 s) : ℕ) : ℝ) * ((euler_totient (cm_N1 N0 s) : ℕ) : ℝ) + 2 * ((euler_totient (cm_N1 N0 s) : ℕ) : ℝ) + 13) * log ((cm_N1 N0 s : ℕ) : ℝ) +
+            12 * log ((n : ℝ) + 1) + 6 * log ((d : ℝ) + 3)) := by
+  have F := ctf.field_ok_of_params N0 d s hP
+  have hc1 := cmbs.c_ge_one d (cm_N1 N0 s) n
+  have hsb := cmbs.short_basis N0 d s n hP
+  obtain ⟨Rp, h1, h2⟩ := csbk.class_count_explicit N0 d s n (cmbs.c d (cm_N1 N0 s) n) hP (by linarith) hsb
+  have hB := cmbs.log_B_le d (cm_N1 N0 s) n F.N1_pos
+  exact ⟨Rp, h1, h2, hB⟩
+
+-- ====================================================================================
+-- #axioms AUDIT (must report 0 custom axioms — oracle:arith, oracle:ring only)
+-- ====================================================================================
+#axioms cmbs.trace_dual_dvd
+#axioms cmbs.M_lat_mul_inv
+#axioms cmbs.rdot_eq_half_trace
+#axioms cmbs.dual_vec_rational
+#axioms cmbs.lat_basis_and_dual_min
+#axioms cmbs.short_basis
+#axioms cmbs.log_c_le
+#axioms cmbs.log_B_le
+#axioms cmbs.log_class_count_le

@@ -1,7 +1,7 @@
 -- The cost with two k-label matching blocks and as few as
 -- k(k+1)/2 - 1 scalar terms is still too high at exponent 46/25.
 import exponential_cost_score
-import log_convex
+import log.convex
 
 -> sfm.cost (x : ℝ) : ℝ := x*(x+5)/2-1
 

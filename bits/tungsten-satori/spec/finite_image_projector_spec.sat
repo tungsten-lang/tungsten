@@ -1,4 +1,4 @@
-import finite_image_projector
+import finite.image_projector
 
 + svt.same_rank (k d e : ℕ) (U V H P X : ℕ → ℕ → ℝ) (h : fsv.inv k H P X)
     (a : fsv.gram k d U H) (b : fsv.gram k e V H) :

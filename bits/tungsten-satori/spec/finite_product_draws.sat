@@ -1,0 +1,8 @@
+import modular.finite_product_draws
+
+#axioms draw.rect
+#axioms draw.mix_total
+#axioms draw.mix_all
+#axioms draw.mix_size
+#axioms draw.mix_pos
+#axioms draw.swap

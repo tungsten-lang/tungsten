@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A uniform digit flag and the shear given by a variable on
+-- the sample space. Restriction forgets the uniform coordinate.
+import modular.cone_limit_representatives
+import modular.parabolic_stage_limit
+
+structure DigitProbe α β γ :=
+  (U : ResidueCone α)
+  (V : ResidueCone β)
+  (G : ResidueCone γ)
+  (S : ShearedProduct α β γ)
+  (v : α)
+
+-> ux.point (A : DigitProbe α β γ) : β := tx.restrict A.G A.S A.v
+
+-> ux.digit (A : DigitProbe α β γ) (M : ℝ) (y : β) : Prop :=
+  tx.space A.U ∧ tx.space A.V ∧ nf.space A.G ∧ tx.product A.U A.V A.G A.S ∧
+    A.U.len A.v=M ∧ tx.along A.S A.v y
+
++ ux.bound (A : DigitProbe α β γ) (M : ℝ) (y : β) (a : ux.digit A M y) :
+    A.V.len (ux.point A)≤M
+  obtain ⟨u,h,g,s,v,_⟩ := a
+  rw [←v];exact tx.bound A.U A.V A.G A.S s u h g A.v
+
++ ux.lower (A : DigitProbe α β γ) (M : ℝ) (y : β) (a : ux.digit A M y)
+    (t η e : ℝ) (ne : 0≤η) (pe : 0<e) (full : M^2*(M^2-t^2)≤η^2)
+    (sq : M^2*t^2≤M^2*(A.V.len (ux.point A))^2+e^2) :
+    M^2≤A.V.inner (ux.point A) y+η+e
+  have small := ux.bound A M y a
+  obtain ⟨u,h,g,s,v,along⟩ := a
+  have n := h.2.1 (ux.point A)
+  obtain ⟨r,nr,l,cost⟩ := tx.loss M _ t η e (by linarith) n small ne pe full sq
+  have z := tx.absorb A.U A.V A.G A.S s u h g A.v A.v y along r nr (by rw [v];exact l)
+  rw [rc.diag A.U u.1.1 u.1.2.1,v] at z
+  unfold ux.point;linarith

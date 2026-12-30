@@ -316,6 +316,13 @@ typedef struct {
 static void release_coverage(AirCoverage *g);
 typedef struct Assets {
     void *hardware;
+#ifdef __APPLE__
+    void *map;
+    TUMapInk *ink;
+    TUMapPose *poses;
+    TUMapFrame map_frame;
+    int ink_count,ink_limit,map_pose_count,map_pose_limit;
+#endif
     uint64_t trace_frame;
     Texture2D traced;
     TUTraceStats trace_stats;
@@ -506,10 +513,15 @@ static void release_surface_programs(Assets *a) {
 
 static void release_instance_stream(Assets *a);
 
+static Assets *active_map;
 V w_tu_release(V handle) {
     Assets *a=assets(handle);
 #ifdef __APPLE__
     tu_metal_close(a->hardware);
+    if(active_map==a) active_map=NULL;
+    tu_map_close(a->map);
+    MemFree(a->ink);
+    MemFree(a->poses);
     if(a->traced.id) UnloadTexture(a->traced);
 #endif
     Assets **link=&banks;
@@ -1003,20 +1015,47 @@ V w_tu_capture(V file) {
     UnloadImage(frame);
     return YES(ok);
 }
+#include "map_draw.h"
 V w_tu_text(V font,V text,V x,V y,V size,V spacing,V color) {
     int i=slot(font);
+#ifdef __APPLE__
+    if(active_map && i<FONT_COUNT) return map_text(i,str(text),XY(x,y),F(size),F(spacing),C(color));
+#endif
     if(i<FONT_COUNT) DrawTextEx(fonts[i],str(text),XY(x,y),F(size),F(spacing),C(color));
     return W_NIL;
 }
+V w_tu_text_width(V font,V text,V size,V spacing) {
+    int i=slot(font);
+    if(i>=FONT_COUNT) return w_int(0);
+    return w_int((int)ceilf(MeasureTextEx(fonts[i],str(text),F(size),F(spacing)).x));
+}
+V w_tu_triangle_2d(V ax,V ay,V bx,V by,V cx,V cy,V color) {
+    Vector2 a=XY(ax,ay), b=XY(bx,by), c=XY(cx,cy);
+#ifdef __APPLE__
+    if(active_map) return map_triangle(a,b,c,C(color));
+#endif
+    if ((b.x-a.x)*(c.y-a.y) > (b.y-a.y)*(c.x-a.x)) DrawTriangle(a,c,b,C(color));
+    else DrawTriangle(a,b,c,C(color));
+    return W_NIL;
+}
 V w_tu_box(V x,V y,V w,V h,V color) {
+#ifdef __APPLE__
+    if(active_map) return map_rect((Rectangle){I(x),I(y),I(w),I(h)},(Rectangle){0},-1,C(color));
+#endif
     DrawRectangle(I(x),I(y),I(w),I(h),C(color));
     return W_NIL;
 }
 V w_tu_line(V x,V y,V a,V b,V thick,V color) {
+#ifdef __APPLE__
+    if(active_map) return map_line(XY(x,y),XY(a,b),F(thick),C(color));
+#endif
     DrawLineEx(XY(x,y),XY(a,b),F(thick),C(color));
     return W_NIL;
 }
 V w_tu_disk(V x,V y,V radius,V color) {
+#ifdef __APPLE__
+    if(active_map) return map_disk(XY(x,y),F(radius),C(color));
+#endif
     DrawCircleV(XY(x,y),F(radius),C(color));
     return W_NIL;
 }
@@ -1992,6 +2031,18 @@ V w_tu_exchange(V handle,V first,V second) {
 
 V w_tu_upload(V handle,V id,V pickable,V mirror_limit,V indexed,V origin) {
     Assets *a=assets(handle);
+#ifdef __APPLE__
+    if(a->map) {
+        Mesh mesh=a->draft;
+        if(I(id)<0 || I(id)>=65536 || a->weighted || a->segment_count || I(origin)>=0 ||
+           pickable==W_TRUE || indexed==W_TRUE || !tu_map_upload(a->map,I(id),mesh.vertexCount,mesh.vertices,mesh.normals,mesh.colors)) {
+            w_raise(w_string("Metal maps require plain, unsegmented triangle batches"));
+            return W_NIL;
+        }
+        a->draft.vertexCount=a->draft.triangleCount=0;
+        return w_int(mesh.triangleCount);
+    }
+#endif
     Batch *batch=mesh_slot(a,I(id));
     if(!batch) return W_NIL;
     int from=I(origin);

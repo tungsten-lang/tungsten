@@ -1,4 +1,4 @@
-import finite_frame_probe
+import finite.frame_probe
 
 -> tvq.energy (i : ℕ) : ℝ := if i = 0 then 100 else if i = 1 then 3 else 0
 

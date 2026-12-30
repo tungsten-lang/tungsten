@@ -1,0 +1,21 @@
+-- No independence hypothesis is needed. Different pairs of
+-- points may be separated at different places.
+import modular.orbit_packing_cost
+import adelic
+
++ packing.scalar.product (C : α → Prop) (E : ℕ → α → α → Prop) (m : ℕ)
+    (F : α → ℕ → ℝ) (K : ℕ → ℝ) (nn : ∀ x, C x → ∀ t<m, 0≤F x t)
+    (h : ∀ t<m, packing.scalar C (E t) (fun x => F x t) (K t)) :
+    ∀ n : ℕ, ∀ Y : ℕ → α, (∀ i<n, C (Y i)) →
+      (∀ i<n, ∀ j<n, (∀ t<m, E t (Y i) (Y j)) → i=j) →
+      (∑ i<n, real_prod m (F (Y i)))≤real_prod m K
+  set w := fun t => choice (fun g => packing.factor C (E t) g (K t) ∧ ∀ x, C x → F x t≤g x) with hw
+  have a : ∀ t<m, packing.factor C (E t) (w t) (K t) ∧ ∀ x, C x → F x t≤w t x
+    intro t ht; rw [hw]; exact choice.spec _ (h t ht)
+  intro n Y inside sep
+  have b := packing.product_bound C E w K m (by intro t ht; exact (a t ht).1) n Y inside sep
+  rw [real_prod.eq_prod_below m K]
+  apply le_trans.real _ _ _ _ b; apply sum_le.real; intro i hi
+  rw [←real_prod.eq_prod_below]
+  apply real_prod.le_of_le _ _ _ (nn _ (inside i hi))
+  intro t ht; exact (a t ht).2 _ (inside i hi)

@@ -1,0 +1,3 @@
+import modular.fixed_positive_mean
+
+#axioms amp.fixed_part.positive_mean

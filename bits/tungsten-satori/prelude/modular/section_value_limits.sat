@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Dimensions increase to the rank of the space of all values.
+import modular.section_deficit_limits
+
+-> cz.grows (f : ℕ → ℝ) (b : ℝ) : Prop :=
+  (∀ i j, i≤j → f i≤f j) ∧ (∀ i, f i≤b) ∧ ∀ t, (∀ i, f i≤t) → b≤t
+
++ cz.sup (f : ℕ → ℝ) (b : ℝ) (s : cz.grows f b) : cz.limit f b
+  obtain ⟨m,u,l⟩ := s
+  intro e p
+  have a : ∃ i, b-e≤f i
+    by_contra bad
+    have v : ∀ i, f i≤b-e
+      intro i;by_contra t;apply bad;exact ⟨i,by linarith⟩
+    linarith [l (b-e) v]
+  obtain ⟨i,q⟩ := a
+  refine ⟨i,?_⟩;intro j r;constructor <;> linarith [m i j r,u j]
+
++ cz.minus (f : ℕ → ℝ) (x t : ℝ) (a : cz.limit f x) :
+    cz.limit (fun k => t-f k) (t-x)
+  intro e p;obtain ⟨M,m⟩ := a e p
+  refine ⟨M,?_⟩;intro k l;obtain ⟨u,v⟩ := m k l
+  constructor <;> linarith
+
++ cz.back (f g : ℕ → ℝ) (x : ℝ) (a : cz.limit f x)
+    (e : ∀ k, g (k+1)=f k) : cz.limit g x
+  intro d p;obtain ⟨N,n⟩ := a d p
+  refine ⟨N+1,?_⟩;intro k l
+  have eq : k-1+1=k := by omega
+  have y := e (k-1);rw [eq] at y;rw [y]
+  exact n (k-1) (by omega)
+
++ cz.finite_sum (f : ℕ → ℕ → ℝ) (b : ℕ → ℝ) (m : ℕ) :
+    (∀ j<m, cz.limit (f j) (b j)) → cz.limit (fun k => ∑ j<m, f j k) (∑ j<m, b j)
+  induction m with h m ih h
+  · intro e p;refine ⟨0,?_⟩;intro k l;rw [sum_below_zero,sum_below_zero];constructor <;> linarith
+  have s := ih (by intro j hj;exact h j (by omega))
+  have w := cz.add _ _ _ _ s (h m (by omega))
+  rw [succ_eq_add_one.nat,sum_below_succ,sum_below_succ];exact w

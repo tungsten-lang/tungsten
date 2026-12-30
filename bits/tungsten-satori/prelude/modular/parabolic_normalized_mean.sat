@@ -1,0 +1,36 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Divide the node filtration by M=m*t. The squared norm is
+-- bounded by the average of the squared norms. Constant tests
+-- give the opposite inequality for the average pairing.
+import modular.parabolic_node_energy
+
+-> hn.mean (B : ResidueCone δ) (m : ℕ) (t : ℝ) (g : δ) : δ :=
+  B.scale (1/((m:ℝ)*t)) g
+
++ hn.weight (m : ℕ) (t : ℝ) (hm : 0<m) (ht : 0<t) :
+    0<(m:ℝ)*t ∧ 0≤1/((m:ℝ)*t) ∧ ((m:ℝ)*t)*(1/((m:ℝ)*t))=1
+  have pos := mul_pos.real _ _ ((cast_pos.real m).mpr hm) ht
+  exact ⟨pos,div_nonneg.real _ _ (by linarith) (by linarith),by field_simp <;> nlinarith⟩
+
++ hn.normalize (M z w : ℝ) (p : 0<M) (e : M*(1/M)=1) (b : z^2≤M*w) :
+    M*((1/M)^2*z^2)≤w
+  have u : (M*(1/M))^2=1 := by rw [e];ring
+  have a : (M*(1/M))^2*z^2=z^2 := by rw [u];ring
+  nlinarith
+
++ hn.average (D : GaussianDigits α) (B : ResidueCone δ) (X : ParabolicBundle α δ)
+    (b : hn.bundle D B X) (a : gi.information D) (d : bp.radial D)
+    (m : ℕ) (r : ℕ → ℕ) (Y : ℕ → α) (t : ℝ) (g : δ) (hm : 0<m) (ht : 0<t)
+    (grad : hn.nodes D B X m r Y t g) :
+    X.finite (hn.mean B m t g) ∧
+    (m:ℝ)*t*(B.len (hn.mean B m t g))^2≤(∑ i<m, t*(bp.len D (Y i))^2) ∧
+    ∀ x, (∑ i<m, t*D.inner (Y i) x)≤(m:ℝ)*t*B.inner (hn.mean B m t g) (X.constant x)
+  obtain ⟨p,n,e⟩ := hn.weight m t hm ht
+  have scale := b.2.2.2.2.2.2.2.1 g _ grad.1 n
+  refine ⟨scale.1,?_,?_⟩
+  · unfold hn.mean;rw [rc.norm_scaled B b.1.1 b.1.2.1 g _ n]
+    apply hn.normalize _ _ _ p e
+    linarith [hn.energy D B X b a m r Y t g ht grad,hn.square m (fun i => bp.len D (Y i)) t ht hm,b.2.2.1 g grad.1]
+  intro x;unfold hn.mean
+  rw [b.1.1.1 _ (X.constant x),b.1.1.2.1 _ n,←mul_assoc.real,e,one_mul.real,b.1.1.1 (X.constant x) g]
+  exact hn.constant D B X b a d m r Y t g ht grad x

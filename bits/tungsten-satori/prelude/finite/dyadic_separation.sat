@@ -1,0 +1,47 @@
+-- Nonzero rational differences are detected at every sufficiently
+-- high precision. A bound on the numerator suffices.
+import finite.walsh_congruence
+
++ fwt.descend : ∀ l : ℕ, ∀ a b : ℤ, ∀ x : ℝ,
+    0-(l:ℤ) ≤ a → a ≤ (l:ℤ) → a ≠ 0 → (b:ℝ)*x = (a:ℝ) →
+      ∃ t z : ℤ, (t:ℝ)*x = 2^l*(1+2*(z:ℝ))
+  intro l; induction l with a b x u v g e l ih a b x u v g e
+  · exfalso; omega
+  · rw [succ_eq_add_one.nat] at u v ⊢
+    have c : ((2:ℤ):ℝ) = 2 := by decide
+    by_cases s : a = 2*(a/2)
+    · have y := congrArg (fun n : ℤ => (n:ℝ)) s
+      rw [int_cast_mul.real,c] at y
+      obtain ⟨t,z,p⟩ := ih (a/2) b (x*(1/2)) (by omega) (by omega) (by omega) (by linarith)
+      refine ⟨t,z,?_⟩; rw [pow_succ.real]; linarith
+    · have w : a = 1+2*(a/2) := by omega
+      have y := congrArg (fun n : ℤ => (n:ℝ)) w
+      rw [int_cast_add.real,int_cast_one.real,int_cast_mul.real,c] at y
+      refine ⟨2^(l+1)*b,a/2,?_⟩
+      rw [int_cast_mul.real,fwt.power,mul_assoc.real,e,y]
+
++ fwt.eventual (x : ℝ) (f : fpar.fraction x) (g : x ≠ 0) :
+    ∃ n : ℕ, ∀ l : ℕ, n ≤ l → fwt.detect l x
+  obtain ⟨a,b,t,e⟩ := f
+  have p : a ≠ 0
+    intro w; rw [w,int_cast_zero.real] at e; exact mul_ne_zero.real _ _ t g e
+  have r : ∃ n : ℕ, 0-(n:ℤ) ≤ a ∧ a ≤ (n:ℤ)
+    by_cases y : 0 ≤ a
+    · have z := int_of_nat_of_int a y; exact ⟨nat_of_int a,by omega⟩
+    · have z := int_of_nat_of_int (0-a) (by omega); exact ⟨nat_of_int (0-a),by omega⟩
+  obtain ⟨n,h,u⟩ := r
+  refine ⟨n,?_⟩
+  intro l hl
+  obtain ⟨d,z,v⟩ := fwt.descend l a b x (by omega) (by omega) p e
+  refine ⟨d,z,?_⟩
+  linear_combination (1/2^l)*v + (1+2*(z:ℝ))*(fwt.inv l)
+
++ fwt.bounded (d : ℕ) : ∀ l, fwt.width d l+1 ≤ 2^d
+  induction d with l d ih l
+  · simp [fwt.width]
+  · rw [succ_eq_add_one.nat,walsh.double_size]
+    by_cases z : l = 0
+    · rw [z,fwt.none]; have a := pow_pos.nat 2 d (by decide); omega
+    · have u : l = (l-1)+1 := by omega
+      rw [u,fwt.step]
+      have a := ih ((l-1)+1); have b := ih (l-1); omega

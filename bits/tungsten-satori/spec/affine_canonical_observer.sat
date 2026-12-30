@@ -1,0 +1,4 @@
+import modular.affine_canonical_observer
+
+#axioms iz.mono
+#axioms iz.image

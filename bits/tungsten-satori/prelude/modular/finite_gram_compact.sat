@@ -1,0 +1,35 @@
+-- A compact right change of basis preserves an integral
+-- invertible Gram matrix, even when the two places differ.
+import modular.finite_matrix_dual
+import modular.integral_basis_compression
+
++ cuwa.gram.compact (n : ℕ) (H X Y A B : ℕ → ℕ → ℂ)
+    (w : ℂ → ℝ) (fw : cfin_place w)
+    (g : cmat.is_val_gl w n (cuwa.gram n H X Y))
+    (a : cmat.is_val_gl w n A) (b : cmat.is_val_gl (cm_conj_place w) n B) :
+    cmat.is_val_gl w n (cuwa.gram n H (cmat.mul n X A) (cmat.mul n Y B))
+  rw [←cuwa.gram.compose]
+  have star := cmat.is_val_gl.star (cm_conj_place w) n B b
+  have cc : cm_conj_place (cm_conj_place w)=w
+    funext z; unfold cm_conj_place; rw [complex.conj_conj]
+  rw [cc] at star
+  obtain ⟨p,pw⟩ := fw; have hv := cpadic_place.ultrametric p w pw
+  exact cmat.is_val_gl_mul w hv n _ _ (cmat.is_val_gl_mul w hv n _ _ star g) a
+
++ cuwa.gram.reorder_compact (n : ℕ) (H : ℕ → ℕ → ℂ)
+    (X K : (ℂ → ℝ) → ℕ → ℕ → ℂ) (σ : ℕ → ℕ) (s : cuwa.reindex n σ)
+    (g : frame_ring.compact n (fun w => cmat.mul n (cmat.adj (X (cm_conj_place w))) (cmat.mul n H (X w))))
+    (k : frame_ring.compact n K) :
+    let T := fun w => cuwa.cols σ (cmat.mul n (X w) (K w)) in
+    frame_ring.compact n (fun w => cuwa.gram n H (T w) (T (cm_conj_place w)))
+  have c : frame_ring.compact n (fun w => cuwa.cols σ (K w))
+    intro w fw; have kw := k w fw; obtain ⟨p,pw⟩ := fw
+    exact cuwa.reindex.gl_cols n σ s w (cpadic_place.ultrametric p w pw) _ kw
+  intro w fw
+  have fc : cfin_place (cm_conj_place w)
+    obtain ⟨p,pw⟩ := fw; exact ⟨p,cm_conj_place.is_place p w pw⟩
+  have gram : cmat.is_val_gl w n (cuwa.gram n H (X w) (X (cm_conj_place w)))
+    have e : cmat.mul n (cmat.adj (X (cm_conj_place w))) (cmat.mul n H (X w))=cuwa.gram n H (X w) (X (cm_conj_place w))
+      funext i; funext j; unfold cuwa.gram; rw [cmat.mul_assoc]
+    rw [←e]; exact g w fw
+  exact cuwa.gram.compact n H _ _ (cuwa.cols σ (K w)) (cuwa.cols σ (K (cm_conj_place w))) w fw gram (c w fw) (c _ fc)

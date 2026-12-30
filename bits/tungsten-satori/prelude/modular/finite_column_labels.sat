@@ -1,0 +1,40 @@
+-- Code h columns by h digits, using any full-rank
+-- integral lattice contained in the target image.
+import modular.finite_column_comparison
+import modular.finite_inverse_weight_sum
+
+-> frame_ring.digits (E : ℂ → Prop) (p q h m : ℕ) (K : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (c : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ) : Prop :=
+  (∀ Y, frame_ring.matrix E p h Y → ∀ j<h, c Y j<m) ∧
+  ∀ Y Z, frame_ring.matrix E p h Y → frame_ring.matrix E p h Z →
+    (∀ j<h, c Y j=c Z j) → frame_ring.mod_cols E p q h K Y Z
+
++ clmn.frame_index.digits (N0 d s p h : ℕ) (par : cm_params N0 d)
+    (D : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.frame (cm_field d (cm_N1 N0 s)) p p D)
+    (int : frame_ring.matrix (cm_field d (cm_N1 N0 s)) p p D) (v : ℝ)
+    (idx : clmn.frame_index (cm_field d (cm_N1 N0 s)) p D v) :
+    ∃ m : ℕ, 1≤m ∧ (m:ℝ)=v ∧ ∃ c, frame_ring.digits (cm_field d (cm_N1 N0 s)) p p h m D c
+  obtain ⟨m,pos,eq,c,bd,hit⟩ := clmn.frame_index.codes N0 d s p par D a int v idx
+  refine ⟨m,pos,eq,fun Y j => c (frame_ring.col Y j),?_,?_⟩
+  · intro Y y j hj; exact bd _ (frame_ring.matrix.col _ _ p h Y y j hj)
+  intro Y Z y z same
+  apply frame_ring.mod_cols.lift d (cm_N1 N0 s) p h D Y Z
+  intro j hj
+  exact hit _ _ (frame_ring.matrix.col _ _ p h Y y j hj) (frame_ring.matrix.col _ _ p h Z z j hj) (same j hj)
+
+-> frame_ring.modulus (E : ℂ → Prop) (p q : ℕ) (K : (ℂ → ℝ) → ℕ → ℕ → ℂ) (v : ℝ) : Prop :=
+  ∃ D, fher.frame E p p D ∧ frame_ring.matrix E p p D ∧ clmn.frame_index E p D v ∧
+    frame_ring.mod_cols E p q p K D frame_ring.zero
+
++ frame_ring.modulus.labels (N0 d s p q h : ℕ) (par : cm_params N0 d)
+    (K : (ℂ → ℝ) → ℕ → ℕ → ℂ) (v : ℝ) (mod : frame_ring.modulus (cm_field d (cm_N1 N0 s)) p q K v) :
+    let E := cm_field d (cm_N1 N0 s) in
+    ∃ k : ℕ, (k:ℝ)=v^h ∧ ∃ L : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ,
+      (∀ Y, frame_ring.matrix E p h Y → L Y<k) ∧
+      ∀ Y Z, frame_ring.matrix E p h Y → frame_ring.matrix E p h Z → L Y=L Z → frame_ring.mod_cols E p q h K Y Z
+  obtain ⟨D,a,int,idx,inc⟩ := mod
+  obtain ⟨m,pos,eq,c,bd,hit⟩ := clmn.frame_index.digits N0 d s p h par D a int v idx
+  refine ⟨m^h,by rw [cast_pow.real,eq],fun Y => encode_vec m h (c Y),?_,?_⟩
+  · intro Y y; exact encode_vec.lt m h pos _ (bd Y y)
+  intro Y Z y z same
+  exact frame_ring.mod_cols.weaken _ (frame_ring.cm N0 d s par) p q p h K D Y Z inc (hit Y Z y z (encode_vec.inj m h pos _ _ (bd Y y) (bd Z z) same))

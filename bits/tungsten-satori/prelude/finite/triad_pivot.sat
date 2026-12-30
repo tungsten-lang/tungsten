@@ -1,0 +1,40 @@
+-- Pivot in the orthogonal complement of the previously selected axes.
+import finite.triad_link
+
++ fjr.project (d : ℕ) (F G : α → ℕ → ℝ) (pair : fhn.pair d F G)
+    (a : ℝ) (aa : a*a = 1) (o : fvc.onto d (fvc.avg d F G a))
+    (z : ℕ → ℝ) (l : fjn.aligned d F G a z) :
+    ∃ v, fjn.shared d F G v ∧ ∀ w, fjn.shared d F G w → finite_l2.dot d v w = finite_l2.dot d w z
+  obtain ⟨i,v,t,g⟩ := fjn.parts d F G pair a aa (fvc.avg d F G a) (by rfl) o z l
+  exact ⟨v,t,by intro w h; exact fjn.component d F G a (fvc.avg d F G a) (by rfl) i v z g w h⟩
+
++ fjr.pivot (d : ℕ) (F G : α → ℕ → ℝ) (v z : ℕ → ℝ) (t : fjn.shared d F G v)
+    (g : ∀ w, fjn.shared d F G w → finite_l2.dot d v w = finite_l2.dot d w z)
+    (u : ℕ → ℝ) (h : fjn.shared d F G u) (e : finite_l2.dot d u z ≠ 0) :
+    ∃ p, finite_l2.dot d p p = 1 ∧ fjn.shared d F G p ∧ finite_l2.dot d p z ≠ 0 ∧
+      ∀ w, fjn.shared d F G w → finite_l2.dot d p w = 0 → finite_l2.dot d w z = 0
+  obtain ⟨p,r,s,f⟩ := fjr.unit d F G v t u (by rw [g u h]; exact e)
+  refine ⟨p,r,s,?_,?_⟩
+  · intro b
+    have m := (f p).mpr (by rw [g p s,b]); linarith
+  intro w q j; rw [←g w q]; exact (f w).mp j
+
++ fjr.pivot_next (d : ℕ) (F G : α → ℕ → ℝ) (v z : ℕ → ℝ) (t : fjn.shared d F G v)
+    (g : ∀ w, fjn.shared d F G w → finite_l2.dot d v w = finite_l2.dot d w z)
+    (p : ℕ → ℝ) (r : finite_l2.dot d p p = 1) (s : fjn.shared d F G p)
+    (u : ℕ → ℝ) (h : fjn.shared d F G u) (b : finite_l2.dot d p u = 0) (e : finite_l2.dot d u z ≠ 0) :
+    ∃ w, fjn.plane d F G p w ∧ finite_l2.dot d w z ≠ 0 ∧
+      ∀ q, fjr.triad d F G p w q → finite_l2.dot d q z = 0
+  let y := fun i => v i-finite_l2.dot d v p*p i
+  have a : fjn.shared d F G y
+    constructor
+    · intro x; rw [y_def,fp.subtract,t.1 x,s.1 x]; ring
+    intro x; rw [y_def,fp.subtract,t.2 x,s.2 x]; ring
+  have j : ∀ x, fjn.shared d F G x → finite_l2.dot d p x = 0 → finite_l2.dot d y x = finite_l2.dot d x z
+    intro x h0 l; rw [y_def,fp.subtract,l,g x h0]; ring
+  obtain ⟨w,m,n,f⟩ := fjr.unit d F G y a u (by rw [j u h b]; exact e)
+  have i : finite_l2.dot d p w = 0
+    rw [finite_l2.dot_comm]; apply (f p).mpr; rw [y_def,fp.subtract,r]; ring
+  refine ⟨w,⟨r,s,m,n,i⟩,?_,?_⟩
+  · intro l; have q := (f w).mpr (by rw [j w n i,l]); linarith
+  intro q l; rw [←j q l.2.2.1 l.2.2.2.1]; exact (f q).mp l.2.2.2.2

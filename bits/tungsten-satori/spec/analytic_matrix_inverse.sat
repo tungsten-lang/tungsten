@@ -1,0 +1,5 @@
+import modular.analytic_matrix_inverse
+
+#axioms ktype.an.inv
+#axioms ktype.an.regular
+#axioms ktype.an.tends

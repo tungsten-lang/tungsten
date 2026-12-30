@@ -1,0 +1,4 @@
+import modular.graded_divided_cancel
+
+#axioms cuwa.divided_cancel
+#axioms cuwa.divided_pair

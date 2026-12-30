@@ -1,0 +1,42 @@
+-- Finite box cutoffs for bounded-energy subsets of an enumerated Gaussian lattice.
+import modular.fock_theta_cells
+import analysis.family_sum_support
+
++ fock.lattice_shells.sublevel (n rank : ℕ) (x : ℕ → Vec n) (C b : ℝ) (shell : fock.lattice_shells n rank x C b) (H : ℝ) :
+    ∃ R : ℕ, ∀ t k : ℕ, k<gaussian.box_cut rank t → complex.re (cdot n (x k) (x k))≤H → k<gaussian.box_cut rank R
+  have bp := shell.decay; have pos : 0<2*b := by linarith
+  obtain ⟨r,greater⟩ := exists_nat_gt.real (H/(2*b))
+  have thresh : H<(2*b)*(r:ℝ) := by have e := (div_lt_iff.real H (r:ℝ) (2*b) pos).mp greater; nlinarith
+  have mono : ∀ j l : ℕ, j≤l → gaussian.box_cut rank j≤gaussian.box_cut rank l
+    intro j l le; unfold gaussian.box_cut; exact pow_le_pow_left.nat _ _ rank (by omega) (by omega)
+  use r+1; apply nat.induct (fun t => ∀ k : ℕ, k<gaussian.box_cut rank t → complex.re (cdot n (x k) (x k))≤H → k<gaussian.box_cut rank (r+1))
+  · intro k bound low; have le := mono 0 (r+1) (by omega); omega
+  · intro t ih k bound low
+    by_cases small : t<r+1
+    · have le := mono (t+1) (r+1) (by omega); omega
+    · by_cases prior : k<gaussian.box_cut rank t
+      · exact ih k prior low
+      · set base := gaussian.box_cut rank t with hb
+        have j : k-base<gaussian.box_cut rank (t+1)-base := by omega
+        have lower := shell.lower t (k-base) (by rw [←hb]; exact j)
+        have ix : gaussian.box_cut rank t+(k-base)=k := by rw [←hb]; omega
+        rw [ix] at lower
+        have rt := (cast_le.real r t).mpr (by omega); have one := (cast_le.real 1 t).mpr (by omega); rw [cast_one.real] at one
+        have more := mul_nonneg.real (2*b) ((t:ℝ)-(r:ℝ)) (by linarith) (by linarith)
+        have sq := mul_nonneg.real (b*(t:ℝ)) ((t:ℝ)-1) (mul_nonneg.real _ _ (by linarith) (by linarith)) (by linarith)
+        exfalso; nlinarith
+
++ cfam_sum.masked_box (P : α → Prop) (f : α → ℂ) (n : ℕ) (x : ℕ → α)
+    (inj : ∀ i<n, ∀ j<n, x i=x j → i=j) (cover : ∀ a, P a → ∃ j<n, x j=a) :
+    cfam_sum P f (csum n (fun j => if P (x j) then f (x j) else complex.zero))
+  set box := fun a => ∃ j<n, x j=a with hb; set g := fun a => if P a then f a else complex.zero with hg
+  have list : cfam_list box n x := by refine ⟨?_,(by intro i ii j jj ne eq; exact ne (inj i ii j jj eq))⟩; intro j jj; rw [hb]; exact ⟨j,jj,by rfl⟩
+  have total := cfam_sum.finite box g n x list (by intro a hit; rw [hb] at hit; exact hit)
+  have cut := (cfam_sum.restrict_zero_terms box P g _ (by intro a mem off; rw [hg,if_neg off])).mp total
+  rw [hg] at cut
+  apply cfam_sum.congr (fun a => box a ∧ P a) P _ f _ _ _ cut
+  · intro a; constructor; (intro h; exact h.2); intro pa; exact ⟨(by rw [hb]; exact cover a pa),pa⟩
+  · intro a hit; rw [if_pos hit.2]
+
+#axioms fock.lattice_shells.sublevel
+#axioms cfam_sum.masked_box

@@ -1,0 +1,40 @@
+-- A tight short arc forces all subarcs to be tight. Covered
+-- chords may cross one another inside the same short arc.
+import dyadic.chord_bounds
+
+-> dhc.short_arc (L : ℝ) (w : ℕ → ℝ) (a b : ℕ) : Prop :=
+  dhc.prefix w b-dhc.prefix w a ≤ L
+
+-> dhc.cover (n : ℕ) (L : ℝ) (w : ℕ → ℝ) (C : ℕ → ℕ → Prop) (i j : ℕ) : Prop :=
+  C i j ∨ ∃ a b, a ≤ i ∧ j ≤ b ∧ b < n ∧ C a b ∧ dhc.short_arc L w a b
+
++ db.tight_subarc (d : ℕ) (s : ℝ) (v : ℕ → ℕ) (p : dpg.perm (d+2) v)
+    (w : ℕ → ℝ) (g : dpg.face (d+2) (s*log 2) w)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (e : ∀ i < d+2, dpg.read (d+2) v H i = w i)
+    (a i j b : ℕ) (l : a ≤ i) (m : i ≤ j) (r : j ≤ b) (k : b < d+2)
+    (q : dhc.short_arc (s*log 2) w a b)
+    (t : dhx.edge H (v a) (v b) = dhc.dist (s*log 2) (dhc.prefix w) a b) :
+    dhx.edge H (v i) (v j) = dhc.dist (s*log 2) (dhc.prefix w) i j
+  unfold dhc.short_arc at q
+  rw [dhc.near (s*log 2) (dhc.prefix w) a b q] at t
+  have u := dhc.path d s v p w H h e
+  have x := dhx.triangle d s H h (v a) (v i) (v b) (p.1 i (by omega))
+  have y := dhx.triangle d s H h (v i) (v j) (v b) (p.1 j (by omega))
+  have f := db.chord_bound d s v p w g.2 H h e i j m (by omega)
+  have z : dhc.dist (s*log 2) (dhc.prefix w) i j ≤ dhc.prefix w j-dhc.prefix w i
+    unfold dhc.dist; exact min_le_left.real _ _
+  linarith [u a i l (by omega),u j b r k]
+
++ db.chord_cover (d : ℕ) (s : ℝ) (hs : 0 < s) (v : ℕ → ℕ) (a : dpg.perm (d+2) v)
+    (w : ℕ → ℝ) (p : dpg.face (d+2) (s*log 2) w) (C : ℕ → ℕ → Prop)
+    (q : dhc.noncrossing (d+2) C) :
+    ∃ H, spectral.Point (db.Odata d s) H ∧ (∀ i < d+2, dpg.read (d+2) v H i = w i) ∧
+      ∀ i j, i < j → j < d+2 → dhc.cover (d+2) (s*log 2) w C i j →
+        dhx.edge H (v i) (v j) = dhc.dist (s*log 2) (dhc.prefix w) i j
+  obtain ⟨H,h,e,u⟩ := db.noncrossing_face d s hs v a w p C q
+  refine ⟨H,h,e,?_⟩; intro i j m k c
+  obtain z | z := c
+  · exact u i j m k z
+  · obtain ⟨l,r,t,f,g,y,b⟩ := z
+    exact db.tight_subarc d s v a w p H h e l i j r t (by omega) f g b (u l r (by omega) g y)

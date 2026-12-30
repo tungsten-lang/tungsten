@@ -1,0 +1,22 @@
+-- Keep the chart on the right when changing a frame representative.
+import modular.translated_frame_action
+import modular.embedded_product_radius
+import modular.cm_left_unitary_std
+
++ cuwa.fixes_frame.emb (d N n b k : ℕ) (ok : ctp.field_ok d N) (A : ℕ → ℕ → ℂ)
+    (fix : cuwa.fixes_frame n b k A) (i : ℕ) (hi : i<euler_totient N) :
+    cuwa.fixes_frame n b k (ckgp.emb_fam d N A i)
+  intro r hr c hc; unfold ckgp.emb_fam; rw [fix r hr c hc,clus.emb_id d N i ok hi]
+
++ fgl.arch.fixed_chart (d N n b k : ℕ) (room : b+k<n) (ok : ctp.field_ok d N)
+    (R : ℕ → ℝ) (A : ℕ → ℕ → ℂ) (T Y : ℕ → ℕ → ℕ → ℂ) (i : ℕ) (hi : i<euler_totient N)
+    (fix : cuwa.fixes_frame n b k A) (a : cmat.det n (ckgp.emb_fam d N A i)≠complex.zero)
+    (y : cmat.det n (cuwa.right_chart n (T i) (Y i))≠complex.zero)
+    (z : cmat.det n (cuwa.right_chart n (T i) (fgl.arch d N n A Y i))≠complex.zero) :
+    cuwa.frame_volume n b k R (cuwa.right_chart n (T i) (fgl.arch d N n A Y i))=
+      cuwa.frame_volume n b k R (cuwa.right_chart n (T i) (Y i))
+  have e := fgl.arch.right_chart d N n A T Y i hi
+  have h := fgl.arch.acts_at d N n i A (fun t => cuwa.right_chart n (T t) (Y t)) hi
+  have v := cuwa.frame_volume.congr n b k room R _ _ z (cmat.eq_on_trans n _ _ _ e h)
+  rw [v]
+  exact cuwa.frame_volume.fixed n b k room R _ _ a y (cuwa.fixes_frame.emb d N n b k ok A fix i hi)

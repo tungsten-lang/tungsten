@@ -1,0 +1,19 @@
+import modular.taylor_contact_exchange
+
+#axioms ad.exchange
+#axioms ad.meet
+#axioms ad.modular
+#axioms ad.reversal
+#axioms ad.end_row
+#axioms ad.difference
+#axioms ad.rank
+#axioms ad.positive
+#axioms ad.transform
+#axioms ad.product
+#axioms ad.diagonal
+#axioms ad.energy
+#axioms ad.distance
+#axioms ad.entries
+#axioms ad.estimate
+#axioms ad.norm
+#axioms ad.vanish

@@ -1,0 +1,6 @@
+import modular.identity_cell_series
+
+#axioms amp.pair.same_cell
+#axioms amp.coefficient.identity_cell
+#axioms amp.stabilizer.single
+#axioms cfam_sum.remove_part

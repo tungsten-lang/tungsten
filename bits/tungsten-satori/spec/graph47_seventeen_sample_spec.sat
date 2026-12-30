@@ -1,7 +1,7 @@
-import graph47_seventeen_sample
+import graph47.seventeen_sample
 
-import simple_pairing_seventeen
-import graph47_sixteen_sample
+import simple.pairing_seventeen
+import graph47.sixteen_sample
 
 + svt.table : fqm.near 47 1111 ↔ ∃ B, g47.table 943 B g47.band
   rw [←fsv.short,g47.seventeen_short]

@@ -1,4 +1,4 @@
-import finite_quadratic_trace
+import finite.quadratic_trace
 
 + svt.cost (n : ℕ) (l : (n:ℝ) = 1111) (w : ℕ → ℝ)
     (a : (∑ i < n, w i) = 5712) (b : (∑ i < n, w i*w i) = 29376)

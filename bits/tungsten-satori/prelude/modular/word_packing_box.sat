@@ -1,6 +1,6 @@
 -- Counting by repeated coding. Fixed losses in the coordinate
 -- comparison disappear on taking arbitrarily long words.
-import finite_range
+import finite.range
 import algebra.vandermonde_siegel
 import analysis.classical_landau_osc
 

@@ -1,0 +1,67 @@
+-- Charge original row positions, retaining the fixed box for free.
+-- All size tests supply a bound on every subset of the branch.
+import core_weighted
+import log.reopt
+
++ mpw.bounded (bs rs : list fme.Row) (t : pg.Test) (ks : list ℕ) :
+    mwt.bounded ks (mnc.good bs rs t) (mnc.bound t)
+  intro js m; exact mpr.bound bs rs t js
+
+-> mpw.best (w : ℕ → ℕ) (bs rs : list fme.Row) (t : pg.Test)
+    (cs : list mcf.Pin) (i : ℕ) (is : list ℕ) : Prop :=
+  mpr.candidate bs rs t cs i is ∧
+    ∀ js, mpr.candidate bs rs t cs i js → mwt.cost w is ≤ mwt.cost w js
+
++ mpw.best_iff (w : ℕ → ℕ) (bs rs : list fme.Row) (t : pg.Test)
+    (cs : list mcf.Pin) (i : ℕ) (is : list ℕ) :
+    mpw.best w bs rs t cs i is ↔ mpr.consistent cs i rs ∧
+      mwt.best w (mpr.need cs i) (mpr.keys cs i rs) (mnc.good bs rs t) is
+  simp only [mpw.best,mpr.candidate,mpr.normalize]
+  constructor
+  · intro h; refine ⟨h.1.1.1,⟨h.1.1.2,h.1.2⟩,?_⟩
+    intro js k; exact h.2 js ⟨⟨h.1.1.1,k.1⟩,k.2⟩
+  · intro h; refine ⟨⟨⟨h.1,h.2.1.1⟩,h.2.1.2⟩,?_⟩
+    intro js k; exact h.2.2 js ⟨k.1.2,k.2⟩
+
+-> mpw.check (w : ℕ → ℕ) (bs rs : list fme.Row) (t : pg.Test)
+    (cs : list mcf.Pin) (i : ℕ) (a : mnc.Cert) : Prop :=
+  mpr.consistent cs i rs ∧
+    mwt.check w (mpr.need cs i) (mpr.keys cs i rs) (mnc.good bs rs t) (mnc.bound t) a.ids
+      (frc.verify (bs ++ mnc.rows rs a.ids) t a.trace)
+
++ mpw.check_iff (w : ℕ → ℕ) (bs rs : list fme.Row) (t : pg.Test)
+    (cs : list mcf.Pin) (i : ℕ) (a : mnc.Cert) :
+    mpw.check w bs rs t cs i a ↔ mpw.best w bs rs t cs i a.ids ∧
+      frc.verify (bs ++ mnc.rows rs a.ids) t a.trace
+  have v : frc.verify (bs ++ mnc.rows rs a.ids) t a.trace → ¬mnc.good bs rs t a.ids
+    exact frc.test_sound (bs ++ mnc.rows rs a.ids) t a.trace
+  rw [mpw.check,mwt.check_iff w _ _ (mpr.distinct cs i rs) _ (mnc.good_down bs rs t) _
+    (mpw.bounded bs rs t (mpr.keys cs i rs)) a.ids _ v,mpw.best_iff]
+  tauto
+
++ mpw.bind_iff (w : ℕ → ℕ) (bs rs : list fme.Row) (t : pg.Test)
+    (cs : list mcf.Pin) (i : ℕ) (is : list ℕ) :
+    mpw.check w bs rs t cs i (mnc.bind bs rs t is) ↔ mpw.best w bs rs t cs i is
+  rw [mpw.check_iff]; constructor
+  · intro k; exact k.1
+  · intro h; exact ⟨h,frc.test_complete (bs ++ mnc.rows rs is) t h.1.2⟩
+
+-> mpw.search (w : ℕ → ℕ) (bs rs : list fme.Row) (t : pg.Test)
+    (cs : list mcf.Pin) (i : ℕ) : mnc.Cert :=
+  mnc.bind bs rs t (mwt.solve w (mpr.need cs i) (mpr.keys cs i rs) (mnc.good bs rs t) (mnc.bound t))
+
++ mpw.search_ok (w : ℕ → ℕ) (bs rs : list fme.Row) (t : pg.Test)
+    (cs : list mcf.Pin) (i : ℕ) (is : list ℕ) (k : mpr.candidate bs rs t cs i is) :
+    mpw.check w bs rs t cs i (mpw.search w bs rs t cs i) ∧
+    mco.unique (mpw.search w bs rs t cs i).ids ∧
+    length (mpw.search w bs rs t cs i).ids ≤ length (mpr.locked cs i rs) + mnc.bound t
+  have u := (mpr.normalize cs i rs is).mp k.1
+  have a := mwt.solve_ok w (mpr.need cs i) _ (mpr.distinct cs i rs) _ (mnc.good_down bs rs t)
+    _ (mpw.bounded bs rs t (mpr.keys cs i rs)) is ⟨u.2,k.2⟩
+  refine ⟨?_,a.2⟩
+  rw [mpw.search,mpw.bind_iff,mpw.best_iff]; exact ⟨u.1,a.1⟩
+
++ mpw.unit_check (bs rs : list fme.Row) (t : pg.Test)
+    (cs : list mcf.Pin) (i : ℕ) (a : mnc.Cert) :
+    mpw.check (fun j => 1) bs rs t cs i a ↔ mpr.check bs rs t cs i a
+  rw [mpw.check_iff,mpr.check_iff,mpw.best_iff,mwt.unit_iff,mpr.best_iff]

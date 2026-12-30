@@ -1,0 +1,77 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Normalized place weights collected over each rational prime.
+import modular.frobenius_sheet_mass
+
+-> ladder.weight (Q p : ℕ) : ℝ := if Q≤p ∧ prime p then log (p:ℝ) else 0
+
++ ladder.weight.bounds (Q t p : ℕ) (pt : 1≤(t:ℝ)) (h : p<t+1) :
+    0≤ladder.weight Q p ∧ ladder.weight Q p≤(t:ℝ)-1
+  unfold ladder.weight
+  by_cases hp : Q≤p ∧ prime p
+  · rw [if_pos hp]
+    have two : 2≤p := hp.2.1
+    have l := (cast_le.real 1 p).mpr (by omega);rw [cast_one.real] at l
+    exact ⟨log_nonneg _ l,by linarith [log_le_sub_one (p:ℝ) (by linarith),(cast_le.real p t).mpr (by omega)]⟩
+  rw [if_neg hp];constructor <;> linarith
+
++ ladder.weight.total (Q t : ℕ) (pt : 1≤(t:ℝ)) :
+    (∑ p<t+1, ladder.weight Q p)≤(t:ℝ)^2
+  have h := sum_le.real (ladder.weight Q) (fun _ => (t:ℝ)-1) (t+1) (by intro i hi;exact (ladder.weight.bounds Q t i pt hi).2)
+  rw [sum_const.real,cast_succ.real] at h;linarith
+
++ ladder.base_prime (Q k : ℕ) (rough : pcount.rough Q k) (power : is_prime_power k) :
+    Q<min_fac k ∧ min_fac k≤k ∧ prime (min_fac k)
+  have a := min_fac.spec k power.1
+  refine ⟨?_,a.2.1,min_fac.prime k power.1⟩
+  obtain ⟨p,e,hp,he,eq⟩ := (is_prime_power.iff k).mp power
+  obtain ⟨i,low,hi,pi,dv⟩ := rough
+  rw [eq,min_fac.of_prime_pow p e hp he]
+  rw [eq] at dv
+  have two : 2≤p := hp.1
+  have le := le_of_dvd.nat p i (by omega) (prime_dvd_of_dvd_pow.nat i p e pi dv)
+  omega
+
+-> ladder.at_prime (Q : ℕ) (f : ℕ → ℝ) (k : ℕ) : ℝ :=
+  if pcount.rough Q k ∧ is_prime_power k then f k else 0
+
++ ladder.distribute (Q t k : ℕ) (f : ℕ → ℝ) (le : k≤t) :
+    (∑ p<t+1, ladder.weight Q p*(ladder.at_prime Q f k*(if p=min_fac k then 1 else 0)))=
+      if pcount.rough Q k then von_mangoldt k*f k else 0
+  unfold ladder.at_prime von_mangoldt
+  by_cases h : pcount.rough Q k ∧ is_prime_power k
+  · obtain ⟨a,b,c⟩ := ladder.base_prime Q k h.1 h.2
+    rw [if_pos h,if_pos h.1,if_pos h.2]
+    have one := sum_below.single.real (fun p => ladder.weight Q p*f k) (t+1) (min_fac k) (by omega)
+    simp only [mul_one.real] at one
+    have live : Q≤min_fac k ∧ prime (min_fac k) := ⟨by omega,c⟩
+    have w : ladder.weight Q (min_fac k)=log (min_fac k:ℝ) := by unfold ladder.weight;rw [if_pos live]
+    rw [w] at one
+    rw [←one];apply sum_below.congr;intro p hp;ring
+  rw [if_neg h]
+  simp only [zero_mul.real,mul_zero.real,sum_const.real]
+  by_cases u : pcount.rough Q k
+  · have v : ¬is_prime_power k := by intro y;exact h ⟨u,y⟩
+    rw [if_pos u,if_neg v,zero_mul.real]
+  rw [if_neg u]
+
+-> ladder.local_gain (Q N : ℕ) (A : ℝ) (f : ℕ → ℝ) (p : ℕ) : ℝ :=
+  A*(if p=Q then 1 else 0)+(∑ k<N, ladder.at_prime Q f k*(if p=min_fac k then 1 else 0))
+
++ ladder.collect (Q t N : ℕ) (A : ℝ) (f : ℕ → ℝ) (primeQ : prime Q) (le : Q≤t) (cap : N≤t+1) :
+    (∑ p<t+1, ladder.weight Q p*ladder.local_gain Q N A f p)=
+      (∑ k<N, if pcount.rough Q k then von_mangoldt k*f k else 0)+log (Q:ℝ)*A
+  have cut : (∑ p<t+1, ladder.weight Q p*(A*(if p=Q then 1 else 0)))=log (Q:ℝ)*A
+    have one := sum_below.single.real (fun p => ladder.weight Q p*A) (t+1) Q (by omega)
+    simp only [mul_one.real] at one
+    have live : Q≤Q ∧ prime Q := ⟨by omega,primeQ⟩
+    have w : ladder.weight Q Q=log (Q:ℝ) := by unfold ladder.weight;rw [if_pos live]
+    rw [w] at one
+    rw [←one];apply sum_below.congr;intro p hp;ring
+  unfold ladder.local_gain
+  have expand : ∀ a b c : ℝ, a*(b+c)=a*b+a*c := by intro a b c;ring
+  simp only [expand]
+  rw [sum_add.real,cut,add_comm.real]
+  rw [←sum_const_mul.real]
+  rw [sum_below.swap.real]
+  congr 1;apply sum_below.congr;intro k hk
+  exact ladder.distribute Q t k f (by omega)

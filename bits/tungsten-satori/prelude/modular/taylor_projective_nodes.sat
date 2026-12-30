@@ -1,0 +1,43 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Translate the triple itself. Its two finite nodes are an origin
+-- and its successor in the residue field. The node at infinity is fixed.
+import modular.taylor_projective_site
+
+-> vz.shift (T : OrbitTriple α) (G : α → α) (i j : ℕ) : OrbitTriple α :=
+  OrbitTriple.mk i j T.hi (G T.down) (G T.y) (G T.up) (G T.value)
+
+-> vz.next (A : CommRing σ) (p : ℕ) (R : ℕ → σ) (i j w : ℕ) : Prop :=
+  i≠j ∧ i≠w ∧ j≠w ∧ vz.mod A p (R j) (A.add (R i) A.one)
+
++ vz.move (K : ResidueCone α) (A : CommRing σ) (T : OrbitTriple α) (p : ℕ) (R : ℕ → σ)
+    (i j : ℕ) (G : α → α) (iso : kz.embedding K K G) (h : vz.next A p R i j T.hi) :
+    yx.distinct (vz.shift T G i j) ∧ pz.move K T (vz.shift T G i j) G ∧
+    vz.origin A p R (vz.shift T G i j) (R i)
+  have e : vz.mod A p (R i) (R i)
+    refine ⟨A.zero,?_⟩;rw [CommRing.mul_zero A,A.add_comm,A.zero_add]
+  exact ⟨⟨h.1,h.2.1,h.2.2.1⟩,⟨iso,rfl,rfl,rfl⟩,⟨e,h.2.2.2⟩⟩
+
+-> vz.shifts (P : UnitPencil α δ) (L : σ → α → α) (R : ℕ → σ) (v : α) (i : ℕ) : α :=
+  L (R (P.node i)) v
+
+-> vz.family (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (v : α) (d : ℝ) (p u n q : ℕ) (l r : σ)
+    (L : σ → α → α) (R : ℕ → σ) (I : σ → Prop) (e b : σ) : Prop :=
+  vz.origin A p R T A.zero ∧
+  (∃ m : ℕ, ∀ i, m<i → ∃ Y, vz.site D P A T (P.U.scale d v) d p u n i l r L R I e b Y) ∧
+  ∀ i<q^2, ∃ j, vz.next A p R (P.node i) j T.hi ∧
+    ∃ m : ℕ, ∀ t, m<t → ∃ Z, vz.site D P A (vz.shift T (L (R (P.node i))) (P.node i) j)
+      (L (R (P.node i)) (P.U.scale d v)) d p u n t l r L R I e b Z
+
+-> vz.choose (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (v : α) (d : ℝ) (p u n : ℕ) (l r : σ)
+    (L : σ → α → α) (R : ℕ → σ) (I : σ → Prop) (e b : σ) (i : ℕ) : RatioSite ρ α σ :=
+  choice (fun Y => vz.site D P A T (P.U.scale d v) d p u n i l r L R I e b Y)
+
++ vz.sample (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (v : α) (d : ℝ) (p u n i : ℕ) (l r : σ)
+    (L : σ → α → α) (R : ℕ → σ) (I : σ → Prop) (e b : σ)
+    (h : ∃ Y, vz.site D P A T (P.U.scale d v) d p u n i l r L R I e b Y) :
+    vz.site D P A T (P.U.scale d v) d p u n i l r L R I e b (vz.choose D P A T v d p u n l r L R I e b i)
+  unfold vz.choose
+  exact choice.spec (fun Y => vz.site D P A T (P.U.scale d v) d p u n i l r L R I e b Y) h

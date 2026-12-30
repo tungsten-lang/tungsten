@@ -1,0 +1,60 @@
+-- Squaring the common arithmetic progression isolates the desired
+-- diagonal. This avoids a separate progression-free subset.
+import dyadic.three_action
+
+-> lzr.good (u : ℕ → ℕ) : Prop := 2*u 1 ≤ u 0+u 2
+-> lzr.face (u : ℕ → ℕ) : Prop := 2*u 1 = u 0+u 2
+-> lzr.grade (h : ℕ → ℕ) (s x : ℕ) : ℕ := h (db.fst x)*h (db.fst x)
+
++ lzr.rule : dwf.Rule 3 lzr.good lzr.face
+  refine ⟨?_,?_,?_⟩
+  · exact ⟨by decide,by decide⟩
+  · intro x y p q; unfold lzr.good at p q ⊢; unfold lzr.face; unfold dwf.plus
+    constructor
+    · omega
+    · constructor
+      · intro h; exact ⟨by omega,by omega⟩
+      · intro h; obtain ⟨a,b⟩ := h; omega
+  · intro x y p q; unfold lzr.face at q ⊢; rw [←p 1 (by decide),←p 0 (by decide),←p 2 (by decide),q]
+
++ lzr.square (x y z : ℕ) (e : x+z = 2*y) :
+    2*(y*y) ≤ x*x+z*z ∧ (2*(y*y) = x*x+z*z → x = y)
+  by_cases a : x = y
+  · have b : z = y := by omega
+    rw [a,b]; exact ⟨by omega,by intro t; rfl⟩
+  have d : 2*(y*y) < x*x+z*z
+    by_cases t : y < x
+    · have l : ∃ v : ℕ, 0 < v ∧ x = y+v ∧ y = z+v := by exact ⟨x-y,by omega,by omega,by omega⟩
+      obtain ⟨v,p,q,r⟩ := l
+      rw [q,r]; linarith [mul_pos.nat _ _ p p]
+    · have l : ∃ v : ℕ, 0 < v ∧ z = y+v ∧ y = x+v := by exact ⟨y-x,by omega,by omega,by omega⟩
+      obtain ⟨v,p,q,r⟩ := l
+      rw [q,r]; linarith [mul_pos.nat _ _ p p]
+  exact ⟨by omega,by intro l; omega⟩
+
++ lzr.filter (n a b c k : ℕ) (f h : ℕ → ℕ) (p : trw.Family n a b c k f h) (e : a+b+c = n) :
+    dwf.map 3 (fun i => i) lzr.good lzr.face (lzr.grade h)
+      (lzr.target k (16^a) (16^b) (16^c)) (dj.diag (18^n) lzr.full) (lzr.W n a b c k f)
+  intro x; rw [lzr.eval,lzr.act]
+  by_cases v : ∀ s < 3, lzr.valid k (16^a) (16^b) (16^c) s (x s)
+  · have t : db.bit (∀ s < 3, lzr.valid k (16^a) (16^b) (16^c) s (x s)) = 1 := by unfold db.bit; rw [if_pos v]
+    rw [t,one_mul.real,one_mul.real]
+    by_cases u : lzr.tie x
+    · rw [lzr.tie_value n a b c k f h p x v u]
+      have i : db.bit (lzr.tie x) = 1 := by unfold db.bit; rw [if_pos u]
+      rw [i,one_mul.real]; obtain ⟨r,s⟩ := u
+      unfold dwf.term; unfold lzr.good; unfold lzr.face; unfold dwf.read; unfold lzr.grade
+      rw [r,s]; exact ⟨by intro t; omega,by intro t; omega⟩
+    · have i : db.bit (lzr.tie x) = 0 := by unfold db.bit; rw [if_neg u]
+      rw [i,zero_mul.real]
+      by_cases o : lzr.output n f x = 0
+      · rw [o]; exact dwf.zero _ _ _
+      · obtain ⟨s,r⟩ := lzr.mixed n a b c k f h p e x v o
+        have j := lzr.square _ _ _ s
+        exact ⟨fun _ => j.1,by intro t; exfalso; exact u (r (j.2 t)),by intro t; exfalso; exact t rfl⟩
+  · have t : db.bit (∀ s < 3, lzr.valid k (16^a) (16^b) (16^c) s (x s)) = 0 := by unfold db.bit; rw [if_neg v]
+    rw [t,zero_mul.real,zero_mul.real]; exact dwf.zero _ _ _
+
++ lzr.order (n a b c k : ℕ) (f h : ℕ → ℕ) (p : trw.Family n a b c k f h) (e : a+b+c = n) :
+    da.Order 3 (lzr.target k (16^a) (16^b) (16^c)) (dj.diag (18^n) lzr.full)
+  exact dwf.pointwise 2 3 (fun i => i) (by intro i hi; omega) _ _ lzr.rule (lzr.grade h) _ _ (lzr.finite k (16^a) (16^b) (16^c)) (dj.finite (18^n) lzr.full) (lzr.W n a b c k f) (by intro s hs i j; exact lzr.dyadic n a b c k f s hs i j) (lzr.filter n a b c k f h p e)

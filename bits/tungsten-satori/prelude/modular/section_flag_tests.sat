@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The constant part of a step filtration can have either
+-- sign. It uses equality at the whole bundle.
+import modular.section_corank_series
+
+-> cz.flag (S : SectionRanks β) (A : ℕ → β) : Prop :=
+  (∀ i, S.finite (A i)) ∧ (∀ i j, i≤j → S.le (A i) (A j)) ∧
+  ∀ j, S.N≤j → A j=S.top
+
+-> cz.read (S : SectionRanks β) (A : ℕ → β) (f : β → ℝ) : ℝ :=
+  (cz.mass S-(S.N:ℝ))*f S.top+(∑ j<S.N, f (A j))
+
+-> cz.test (S : SectionRanks β) (U : (β → ℝ) → ℝ) : Prop :=
+  ∃ m : ℕ, ∃ x : ℕ → β, ∃ b : ℕ → ℝ, ∃ t : ℝ,
+    (∀ i<m, S.finite (x i) ∧ 0≤b i) ∧
+    ∀ f, U f=t*f S.top+(∑ i<m, b i*f (x i))
+
++ cz.top (S : SectionRanks β) (h : cz.system S) :
+    cz.deg S S.top=cz.pair S S.span S.top
+  have w := cz.support S h S.N
+  rw [cz.late S h S.N (by omega)] at w;exact w
+
++ cz.optimal (S : SectionRanks β) (h : cz.system S) :
+    cz.flag S S.span ∧ cz.read S S.span (cz.deg S)=cz.read S S.span (cz.pair S S.span)
+  refine ⟨⟨h.2.1.1,h.2.1.2.1,cz.late S h⟩,?_⟩
+  have eq := sum_below.congr (fun i => cz.deg S (S.span i)) (fun i => cz.pair S S.span (S.span i)) S.N
+    (by intro i l;exact cz.support S h i)
+  unfold cz.read;rw [cz.top S h,eq]
+
++ cz.variational (S : SectionRanks β) (h : cz.system S) (U : (β → ℝ) → ℝ)
+    (u : cz.test S U) : U (cz.deg S)≤U (cz.pair S S.span)
+  obtain ⟨m,x,b,t,l,e⟩ := u
+  rw [e,e,cz.top S h]
+  have c : ∀ i<m, b i*cz.deg S (x i)≤b i*cz.pair S S.span (x i)
+    intro i p;have s := l i p
+    nlinarith [s.2,cz.majorant S h _ s.1]
+  linarith [sum_le.real _ _ m c]

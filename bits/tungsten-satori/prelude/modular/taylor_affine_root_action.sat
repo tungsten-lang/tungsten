@@ -1,0 +1,34 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Read negative affine coordinates before taking the grid power.
+-- Mark three is the zero coordinate, so D(3,i) is the negative coordinate.
+import modular.taylor_residue_frobenius
+
+-> vz.eigen (B : AffineLine σ) (A : CommRing σ) (f : σ → σ) (i : ℕ) (x : σ) : Prop :=
+  ∀ v, f (B.N i v)=A.mul x (f v)
+
++ vz.iterate (B : AffineLine σ) (A : CommRing σ) (f : σ → σ)
+    (a : ez.algebra B) (zero : ∀ v, B.J.coord 3 v=B.J.zero)
+    (i : ℕ) (x : σ) (ev : vz.eigen B A f i x) (n : ℕ) (v : σ) :
+    f (rz.diff B n 3 i v)=A.mul (sz.power A n x) (f v)
+  have t : ez.delta B 3 i=B.N i := by funext z;exact (nz.coordinate B a zero i z).2
+  unfold rz.diff;rw [t,tz.iter f (B.N i) (A.mul x) ev,vz.times]
+
++ vz.eval (B : AffineLine σ) (A : CommRing σ) (f : σ → σ)
+    (a : ez.algebra B) (zero : ∀ v, B.J.coord 3 v=B.J.zero)
+    (p k : ℕ) (ch : hz.char B p) (add : vz.additive B.J A f) (per : vz.periodic A p)
+    (i : ℕ) (x : σ) (ev : vz.eigen B A f i (vz.root A p k x)) (v : σ) :
+    f (rz.diff B (p^k) 3 i v)=A.mul x (f v)
+  rw [vz.iterate B A f a zero i _ ev]
+  exact vz.residue B A f a add p ch _ _ (vz.root_spec A p k per x) v
+
+-> vz.fraction (A : CommRing σ) (t x inv g : σ) : σ :=
+  A.mul inv (A.mul (sz.sub A t x) g)
+
++ vz.clear_pole (B : AffineLine σ) (A : CommRing σ) (f : σ → σ)
+    (a : ez.algebra B) (p : ℕ) (ch : hz.char B p) (add : vz.additive B.J A f)
+    (h t x inv g v : σ) (unit : vz.mod A p (A.mul (sz.sub A h x) inv) A.one) :
+    vz.position A h t x (A.mul (vz.fraction A t x inv g) (f v)) (A.mul g (f v))
+  have e := vz.residue B A f a add p ch _ _ unit v
+  rw [A.one_mul] at e
+  unfold vz.position vz.fraction
+  rw [A.mul_assoc inv,←A.mul_assoc (sz.sub A h x) inv,pz.exchange A (A.mul (sz.sub A h x) inv),e,A.mul_assoc]

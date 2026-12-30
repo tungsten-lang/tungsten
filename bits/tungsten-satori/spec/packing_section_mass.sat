@@ -1,0 +1,7 @@
+import modular.packing_section_mass
+
+#axioms packing.rescaled.count
+#axioms packing.rescaled.section
+#axioms packing.same_scale.mean
+#axioms packing.same_scale.right
+#axioms packing.section.penalty

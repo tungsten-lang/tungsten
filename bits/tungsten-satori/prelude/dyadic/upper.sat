@@ -1,0 +1,47 @@
+-- A fixed rank diagonal. At every positive power, one copy of its
+-- power suffices. The size depends only on the original tensor.
+import dyadic.diagonal
+
+-> dr.rank (d : ℕ) (xs : list db.Cell) : ℕ := 2^(dr.key_rate d (dr.rate d xs))
+
++ dr.positive (d : ℕ) (xs : list db.Cell) : 0 < dr.rank d xs
+  exact pow_pos.nat 2 (dr.key_rate d (dr.rate d xs)) (by decide)
+
++ dr.ab_bound (d : ℕ) (xs : list db.Cell) (n r : ℕ) (hn : 0 < n)
+    (ne : db.ab_entry d xs n r ≠ 0) :
+    dr.key d r < (dr.rank d xs)^n
+  have h : db.active d xs n r
+    by_contra no; apply ne; unfold db.ab_entry; simp [no]
+  unfold dr.rank; rw [←pow_mul.nat]
+  exact dr.key_bound d xs n r _ hn (dr.core d _ _ (dr.word d xs n (db.za r))).1 h
+
++ dr.output_bound (d : ℕ) (xs : list db.Cell) (n r w x y l : ℕ) (hn : 0 < n)
+    (ne : db.output d xs n r w x y l ≠ 0) :
+    dr.key d r < (dr.rank d xs)^n
+  have h : db.test d (db.face d (db.at xs n (db.za r)) l) xs n r
+    by_contra no; apply ne; unfold db.output; simp [no]
+  unfold dr.rank; rw [←pow_mul.nat]
+  exact dr.key_bound d xs n r _ hn ((dr.faces d _ _ (dr.word d xs n (db.za r))).2 l) h
+
++ dr.upper_old (d : ℕ) (xs : list db.Cell) :
+    db.closed_order d xs (db.repeat db.unit (dr.rank d xs))
+  intro eps pe c pc; refine ⟨c,1,?_⟩; intro n hn
+  refine ⟨1,by decide,dr.budget eps pe n,dr.D,dr.scaled d (c*n) (db.ab_entry d xs n),dr.B,?_,?_,?_⟩
+  · intro s r z i; unfold dr.D; exact db.bit_height _ _
+  · intro x z a i; constructor
+    · unfold dr.scaled; unfold dr.A; exact dr.mask _ _ _ (dr.weight_height d (c*n) (db.ab_entry d xs n) z)
+    · unfold dr.B; exact db.bit_height _ _
+  · intro r; rw [one_mul.nat,db.len_repeat,dr.diagonal_closed d (c*n) _ n r _ (dr.positive d xs)]
+    exact dr.read d (c*n) _ (db.ab_entry d xs n) r (dr.ab_key d xs n r) (dr.ab_bound d xs n r (by omega))
+
++ dr.upper_new (d : ℕ) (xs : list db.Cell) :
+    db.open_order d xs (db.repeat db.unit (dr.rank d xs))
+  intro eps pe c pc; refine ⟨0,c,1,?_⟩; intro n hn
+  refine ⟨1,by decide,dr.budget eps pe n,dr.D,dr.A,dr.B,fun w x y l z k i j => dr.weight d (c*n) (fun row => db.output d xs n row w x y l) z,?_,?_,?_,?_⟩
+  · intro s r z i; unfold dr.D; exact db.bit_height _ _
+  · intro x z a i; unfold dr.A; unfold dr.B; exact ⟨db.bit_height _ _,db.bit_height _ _⟩
+  · intro w x y l z k i j; exact dr.weight_height _ _ _ _
+  · intro r w x y l; rw [one_mul.nat,db.len_repeat,dr.diagonal_open d (c*n) _ n r (fun row => db.output d xs n row w x y l) (dr.positive d xs)]
+    apply dr.read d (c*n) ((dr.rank d xs)^n) (fun row => db.output d xs n row w x y l) r
+    · exact dr.output_key d xs n r w x y l
+    · exact dr.output_bound d xs n r w x y l (by omega)

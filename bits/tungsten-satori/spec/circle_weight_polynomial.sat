@@ -1,0 +1,7 @@
+import modular.circle_weight_polynomial
+
+#axioms ktype.power_mul
+#axioms ktype.weight.poly
+#axioms ktype.weight.zero
+#axioms ktype.torus.regular
+#axioms ktype.weight.factor

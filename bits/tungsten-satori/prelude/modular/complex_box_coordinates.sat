@@ -1,0 +1,35 @@
+-- A finite box with n choices per real axis. The final complex
+-- coordinate is the last pair of digits.
+import modular.complex_cauchy_grid
+import modular.cm_principal_residues
+import modular.fock_unitary_reindex
+
+-> hua.digit (N d t j : ℕ) : ℕ := nfmk.digit (fun _ => N) d t j
+
++ hua.digit.append (N d t u j : ℕ) (hu : u<N) :
+    hua.digit N (d+1) (t*N+u) j=(if j=d then u else hua.digit N d t j)
+  have h := div_mod_unique.nat (t*N+u) N t u (by ring) hu
+  unfold hua.digit; rw [nfmk.digit_succ,←h.1,←h.2]
+
++ hua.pair.bound (n m i j : ℕ) (hi : i<n) (hj : j<m) : i*m+j<n*m
+  have l := mul_le_mul_of_nonneg_right.nat (i+1) n m (by omega) (by omega)
+  have a : (i+1)*m=i*m+m := by ring
+  omega
+
+-> hua.vector (n d t j : ℕ) : ℂ :=
+  hua.square (hua.digit (n*n) d t j/n) (hua.digit (n*n) d t j%n)
+
++ hua.vector.earlier (n d t i j : ℕ) (hi : i<n) (hj : j<n) (r : ℕ) (hr : r<d) :
+    hua.vector n (d+1) (t*(n*n)+(i*n+j)) r=hua.vector n d t r
+  unfold hua.vector; rw [hua.digit.append (n*n) d t (i*n+j) r (hua.pair.bound n n i j hi hj),if_neg (by omega)]
+
++ hua.vector.last (n d t i j : ℕ) (hi : i<n) (hj : j<n) :
+    hua.vector n (d+1) (t*(n*n)+(i*n+j)) d=hua.square i j
+  have a := div_mod_unique.nat (i*n+j) n i j (by ring) hj
+  unfold hua.vector; rw [hua.digit.append (n*n) d t (i*n+j) d (hua.pair.bound n n i j hi hj),if_pos (by rfl),←a.1,←a.2]
+
++ hua.vector.split (n d : ℕ) (f : ℕ → ℝ) :
+    (∑ t<(n*n)^(d+1), f t)=∑ t<(n*n)^d, ∑ i<n, ∑ j<n, f (t*(n*n)+(i*n+j))
+  have e : (n*n)^(d+1)=(n*n)^d*(n*n) := by rw [pow_succ.nat (n*n) d]
+  rw [e,sum_below.rectangular.real]
+  apply sum_congr.real; intro t ht; rw [sum_below.rectangular.real]

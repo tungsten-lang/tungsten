@@ -1,0 +1,49 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Real-axis input to Landau. No zero-free assumption on the critical
+-- strip is needed. Include the regularized value at one.
+import modular.theta_tail_strip
+import modular.principal_log_derivative
+
++ compact.zeta_real (t : ℝ) (p : 0<t) (r : t<1) :
+    classical_L.zeta_fn (complex.of_real t)≠complex.zero
+  have a : complex.of_real t≠complex.zero
+    intro e;have v : complex.re (complex.of_real t)=complex.re complex.zero := by rw [e]
+    simp at v;linarith
+  have b : complex.of_real t≠complex.one
+    intro e;have v : complex.re (complex.of_real t)=complex.re complex.one := by rw [e]
+    simp at v;linarith
+  have g := classical_gamma.ne_zero_re_pos dchar.trivial_one (complex.of_real t) (by simp;linarith)
+  intro bad
+  rw [classical_L.zeta_fn_eq_inv_gamma_mul_Lambda _ a b g] at bad
+  have z : classical_Lambda_triv (complex.of_real t)=complex.zero
+    have v : complex.mul (classical_gamma dchar.trivial_one (complex.of_real t)) (complex.mul (complex.inv (classical_gamma dchar.trivial_one (complex.of_real t))) (classical_Lambda_triv (complex.of_real t)))=complex.zero := by rw [bad,complex.mul_zero]
+    rw [←complex.mul_assoc,complex.mul_inv_cancel _ g,complex.one_mul] at v
+    exact v
+  have e : complex.sub complex.one (complex.of_real t)=complex.of_real (1-t) := by ring
+  unfold classical_Lambda_triv at z
+  rw [e,complex.inv_of_real t (by linarith),complex.inv_of_real (1-t) (by linarith)] at z
+  have eq : complex.re (complex.add (complex.sub (complex.neg (complex.of_real (1/t))) (complex.of_real (1/(1-t)))) (riemann_theta_tail_int (complex.of_real t)))=complex.re complex.zero := by rw [z]
+  simp at eq
+  have B := compact.theta_tail (complex.of_real t) (by simp;linarith) (by simp;linarith)
+  have v := complex.re_abs_le (riemann_theta_tail_int (complex.of_real t))
+  have lt : 1<1/t := (lt_div_iff.real _ _ _ p).mpr (by linarith)
+  have gt : 1<1/(1-t) := (lt_div_iff.real _ _ _ (by linarith)).mpr (by linarith)
+  linarith [le_abs_self.real (complex.re (riemann_theta_tail_int (complex.of_real t)))]
+
++ pcount.D.real (Q : ℕ) (h : 2≤Q) (t : ℝ) (p : 0<t) :
+    pcount.D Q (complex.of_real t)≠complex.zero
+  by_cases eq : t=1
+  · rw [eq,complex.of_real_one];unfold pcount.D
+    exact classical_L_reg.at_one_ne_zero (pcount.principal Q) (pcount.principal.valid Q h) (pcount.principal.trivial Q)
+  have pos : 0<complex.re (complex.of_real t) := by simp
+  have ne : complex.sub (complex.of_real t) complex.one≠complex.zero
+    intro e;have v : complex.re (complex.sub (complex.of_real t) complex.one)=complex.re complex.zero := by rw [e]
+    simp at v;apply eq;linarith
+  have b : complex.of_real t≠complex.one := by intro e;apply ne;rw [e];ring
+  have nz : classical_L.zeta_fn (complex.of_real t)≠complex.zero
+    by_cases r : t<1
+    · exact compact.zeta_real t p r
+    exact classical_L.zeta_fn_ne_zero_re_ge_one (complex.of_real t) (by simp;linarith) b
+  have v := induced_euler_ratio.ne_zero_re_pos (fact Q) dchar.trivial_one dchar.trivial_one_valid (complex.of_real t) pos
+  rw [pcount.D.eq Q h (complex.of_real t) pos b,pcount.principal.zeta Q h (complex.of_real t)]
+  exact complex.mul_ne_zero _ _ ne (complex.mul_ne_zero _ _ v nz)

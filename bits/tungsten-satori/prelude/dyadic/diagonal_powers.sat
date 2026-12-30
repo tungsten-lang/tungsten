@@ -1,0 +1,48 @@
+-- The powers of any supported binary diagonal have a dense alphabet.
+-- The label maps need only be inverses on the two displayed blocks.
+import dyadic.subset_diagonal
+
++ dj.double (P : ℕ → Prop) (m : ℕ) :
+    da.Iso (da.product (dj.diag 2 P) (dj.diag m P)) (dj.diag (m+m) P)
+  refine ⟨fun s x => if P s then (if db.fst x = 0 then db.snd x else m+db.snd x) else 0,
+    fun s y => if P s then (if y < m then db.pair 0 y else db.pair 1 (y-m)) else db.pair 0 0,?_⟩
+  intro A B h
+  simp [da.product,dj.diag,dj.two,sum_below.split.real]
+  congr 1
+  · apply sum_below.congr; intro i hi; apply h; intro s; by_cases p : P s
+    · simp [da.pair,dj.label,p,hi,(db.pair_spec _ _).1,(db.pair_spec _ _).2]; simp [db.pair]
+    · simp [da.pair,dj.label,p,db.pair]
+  · apply sum_below.congr; intro i hi; apply h; intro s; by_cases p : P s
+    · have e : ¬m+i < m := by omega
+      have f : m+i-m = i := by omega
+      simp [da.pair,dj.label,p,e,f,(db.pair_spec _ _).1,(db.pair_spec _ _).2]; simp [db.pair]
+    · simp [da.pair,dj.label,p,db.pair]
+
++ dj.uncut (d : ℕ) (P : ℕ → Prop) (active : ∀ s, P s → s < d+2) (X : db.Old)
+    (rep : dj.rep d X P) : da.Iso (dp.form d X) (dj.diag 2 P)
+  unfold dj.rep at rep
+  refine da.trans _ _ _ rep ?_
+  have u : ∀ k, db.limit (d+2) (dj.label P k) = dj.label P k
+    intro k; funext s; unfold db.limit
+    by_cases t : s < d+2
+    · rw [if_pos t]
+    · rw [if_neg t]; unfold dj.label; rw [if_neg (by intro p; exact t (active s p))]
+  apply dm.ident; intro F; simp [dm.cut,da.map,dj.diag,u]
+
++ dj.power_form (d : ℕ) (P : ℕ → Prop) (X : db.Old) (x : da.Iso (dp.form d X) (dj.diag 2 P))
+    (k : ℕ) : da.Iso (dp.form d (seg.power db.old X k)) (dj.diag (2^k) P)
+  induction k with k ih
+  · have t : da.Iso (dp.form d db.old.one) da.unit
+      change da.Iso (da.table d (dr.lift d ((db.identity 1).get d))) da.unit
+      rw [da.lift_one]; exact da.table_one d d
+    have a : da.Iso da.unit (dj.diag 1 P)
+      have e : dj.label P 0 = (fun _ => 0)
+        funext s; unfold dj.label; by_cases p : P s <;> simp [p]
+      apply dm.ident; intro F; simp [da.unit,da.atom,dj.diag,dr.one_sum,e]
+    rw [pow_zero.nat]; exact da.trans _ _ _ t a
+  · have t := dp.mul d (seg.power db.old X k) X
+    have f := da.comm _ _ (dp.finite d (seg.power db.old X k)) (dp.finite d X)
+    have u := da.trans _ _ _ (da.trans _ _ _ t f) (da.congr _ _ _ _ x ih)
+    have e : 2^(k+1) = (2:ℕ)^k+2^k := by rw [pow_succ.nat]; omega
+    rw [succ_eq_add_one.nat,e]
+    exact da.trans _ _ _ u (dj.double P (2^k))

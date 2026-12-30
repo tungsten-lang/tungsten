@@ -1,0 +1,20 @@
+-- A direct dimension estimate does not need the Weyl formula.
+import modular.polynomial_coefficient_dimension
+import algebra.rh_schur_5
+
++ schur.dim.polynomial (n : ℕ) (κ : ℕ → ℕ) :
+    schur.dim n κ≤(schur.deg n κ+1)^(n*n)
+  exact mvpoly.dimension_bound (n*n) (schur.deg n κ) (schur.dim n κ) (schur.basis n κ) (schur.basis_deg_le n κ) (schur.basis_spec n κ).2.1
+
++ schur.dim.single_row (n : ℕ) (κ : ℕ → ℕ) (size : 1<n)
+    (row : ∀ j<n, j≠1 → κ j=0) :
+    schur.dim n κ≤(κ 1+1)^(n*n)
+  have e : schur.deg n κ=κ 1
+    unfold schur.deg
+    have h : (∑ j<n, j*κ j)=(∑ j<n, κ j*(if j=1 then 1 else 0))
+      apply sum_congr.nat; intro j hj; by_cases l : j=1
+      · rw [if_pos l,l]; ring
+      rw [if_neg l,row j hj l]; ring
+    rw [h,sum_below.single.nat κ n 1 size]
+  have m := schur.dim.polynomial n κ
+  rw [e] at m; exact m

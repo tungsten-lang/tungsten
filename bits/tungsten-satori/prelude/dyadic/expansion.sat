@@ -1,0 +1,74 @@
+-- A finite coordinate expansion. Each atom has one natural label
+-- at each site. Coefficients may be signed, and labels may repeat.
+import dyadic.transitivity
+
+structure da.Form := (eval : ((ℕ → ℕ) → ℝ) → ℝ)
+
+-> da.Listing (M : da.Form) (m h : ℕ) : Prop :=
+  ∃ a : ℕ → ℝ, ∃ x : ℕ → ℕ → ℕ, (∀ i, seg.dyadic h (a i)) ∧
+    ∀ f, M.eval f = ∑ i < m, a i * f (x i)
+
+-> da.Finite (M : da.Form) : Prop := ∃ m h, da.Listing M m h
+
+-> da.atom (a : ℝ) (x : ℕ → ℕ) : da.Form := da.Form.mk (fun f => a * f x)
+-> da.sum (m : ℕ) (M : ℕ → da.Form) : da.Form := da.Form.mk (fun f => ∑ i < m, (M i).eval f)
+-> da.map (g : (ℕ → ℕ) → ℕ → ℕ) (M : da.Form) : da.Form := da.Form.mk (fun f => M.eval (fun x => f (g x)))
+
++ da.single (h : ℕ) (a : ℝ) (p : seg.dyadic h a) (x : ℕ → ℕ) : da.Listing (da.atom a x) 1 h
+  exact ⟨fun _ => a,fun _ => x,by intro i; exact p,by intro f; simp [da.atom,dr.one_sum]⟩
+
++ da.remap (g : (ℕ → ℕ) → ℕ → ℕ) (M : da.Form) (t : da.Finite M) : da.Finite (da.map g M)
+  obtain ⟨m,h,a,x,u,v⟩ := t
+  exact ⟨m,h,a,fun i => g (x i),u,by intro f; exact v (fun c => f (g c))⟩
+
++ da.append (M N K : da.Form) (e : ∀ f, K.eval f = M.eval f + N.eval f)
+    (p : da.Finite M) (q : da.Finite N) : da.Finite K
+  obtain ⟨m,h,a,x,u,v⟩ := p; obtain ⟨n,g,b,y,w,t⟩ := q
+  refine ⟨m+n,h+g,fun i => if i < m then a i else b (i-m),fun i => if i < m then x i else y (i-m),?_,?_⟩
+  · intro i; by_cases k : i < m
+    · rw [if_pos k]; exact dt.pad _ _ _ (u i) (by omega)
+    · rw [if_neg k]; exact dt.pad _ _ _ (w (i-m)) (by omega)
+  · intro f; rw [e,v,t,sum_below.split.real]
+    congr 1
+    · apply sum_below.congr; intro i hi; rw [if_pos hi,if_pos hi]
+    · apply sum_below.congr; intro i hi
+      have no : ¬m+i < m := by omega
+      have sub : m+i-m = i := by omega
+      rw [if_neg no,if_neg no,sub]
+
++ da.finite_sum (m : ℕ) (M : ℕ → da.Form) (p : ∀ i, da.Finite (M i)) : da.Finite (da.sum m M)
+  induction m with m ih
+  · exact ⟨0,0,fun _ => 0,fun _ _ => 0,by intro i; exact dr.zero 0,by intro f; rfl⟩
+  · apply da.append (da.sum m M) (M m) _ _ ih (p m)
+    intro f; simp [da.sum,sum_below]
+
+-> da.pair (x y : ℕ → ℕ) (s : ℕ) : ℕ := db.pair (x s) (y s)
+-> da.product (M N : da.Form) : da.Form :=
+  da.Form.mk (fun f => M.eval (fun x => N.eval (fun y => f (da.pair x y))))
+
++ da.list_product (M N : da.Form) (m n h g : ℕ) (p : da.Listing M m h) (q : da.Listing N n g) :
+    da.Listing (da.product M N) (m*n) (h+g)
+  obtain ⟨a,x,u,v⟩ := p; obtain ⟨b,y,w,t⟩ := q
+  refine ⟨fun i => a (i/n)*b (i%n),fun i => da.pair (x (i/n)) (y (i%n)),?_,?_⟩
+  · intro i; exact db.dyadic_mul _ _ _ _ (u (i/n)) (w (i%n))
+  · intro f; simp [da.product,v,t,dt.chunks]
+    apply sum_below.congr; intro i hi; rw [←sum_const_mul.real]
+    apply sum_below.congr; intro j hj
+    have e := div_mod_unique.nat (i*n+j) n i j (by rw [mul_comm.nat i n]) hj
+    rw [←e.1,←e.2,mul_assoc.real]
+
++ da.finite_product (M N : da.Form) (p : da.Finite M) (q : da.Finite N) : da.Finite (da.product M N)
+  obtain ⟨m,h,u⟩ := p; obtain ⟨n,g,v⟩ := q
+  exact ⟨m*n,h+g,da.list_product M N m n h g u v⟩
+
++ da.scale (M : da.Form) (p : da.Finite M) (a : ℝ) (f : (ℕ → ℕ) → ℝ) :
+    M.eval (fun x => a*f x) = a*M.eval f
+  obtain ⟨m,h,b,y,u,v⟩ := p
+  rw [v,v,←sum_const_mul.real]; apply sum_below.congr; intro i hi; ring
+
++ da.flip (M N : da.Form) (p : da.Finite M) (q : da.Finite N) (f : (ℕ → ℕ) → (ℕ → ℕ) → ℝ) :
+    M.eval (fun x => N.eval (fun y => f x y)) = N.eval (fun y => M.eval (fun x => f x y))
+  obtain ⟨m,h,a,x,u,v⟩ := p; obtain ⟨n,g,b,y,w,t⟩ := q
+  simp only [v,t,←sum_const_mul.real]
+  rw [sum_below.swap.real (fun i j => a i * (b j * f (x i) (y j))) m n]
+  apply sum_below.congr; intro j hj; apply sum_below.congr; intro i hi; ring

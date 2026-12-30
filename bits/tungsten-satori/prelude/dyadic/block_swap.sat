@@ -1,0 +1,109 @@
+-- A product block (i,j) is numbered |Y|*i+j. Its transpose in
+-- Y times X has number |X|*j+i. Swap every digit of a power word.
+import dyadic.slice_swap
+
++ ds.length (xs ys : list db.Cell) : length (db.cross ys xs) = length xs * length ys
+  induction xs with x xs ih
+  · simp [db.cross,length]
+  · simp only [db.cross,length_append,db.len_map,ih,length]; ring
+
++ ds.lookup (xs ys : list db.Cell) :
+    ∀ i j, i < length xs → j < length ys →
+      list.getD db.unit (db.cross ys xs) (length ys*i+j) =
+        db.cell_mul (list.getD db.unit xs i) (list.getD db.unit ys j)
+  induction xs with i j bad hj x xs ih i j hi hj
+  · change i < 0 at bad; omega
+  · change i < length xs+1 at hi
+    by_cases e : i = 0
+    · rw [e,mul_zero.nat,zero_add.nat]
+      simp only [db.cross,list.getD_zero]
+      rw [dc.left _ _ j (by rw [db.len_map]; exact hj),db.lookup_map (db.cell_mul x) db.unit db.unit ys j hj]
+    · have k : i-1+1 = i := by omega
+      have eq : length ys*i+j = length (map (db.cell_mul x) ys)+(length ys*(i-1)+j)
+        rw [db.len_map,←k,left_distrib.nat,mul_one.nat,k]; ring
+      rw [eq]; simp only [db.cross]; rw [dc.right,ih (i-1) j (by omega) hj]
+      have l := list.getD_succ db.unit x xs (i-1); rw [k] at l; rw [l]
+
+-> ds.flip (a b i : ℕ) : ℕ := a*(i%b)+i/b
+
++ ds.letter (xs ys : list db.Cell) (i : ℕ) (h : i < length (db.cross ys xs)) :
+    ds.flip (length xs) (length ys) i < length (db.cross xs ys) ∧
+    ds.flip (length ys) (length xs) (ds.flip (length xs) (length ys) i) = i ∧
+    ds.cells (list.getD db.unit (db.cross ys xs) i)
+      (list.getD db.unit (db.cross xs ys) (ds.flip (length xs) (length ys) i))
+  rw [ds.length] at h ⊢
+  obtain ⟨a,b⟩ := ds.split _ _ i h
+  have e := div_mod_unique.nat (length xs*(i%length ys)+i/length ys) (length xs) (i%length ys) (i/length ys) rfl a
+  have t := ds.lookup xs ys _ _ a b; rw [div_add_mod.nat] at t
+  unfold ds.flip; refine ⟨dr.join_lt _ _ _ _ b a,?_,?_⟩
+  · rw [←e.1,←e.2,div_add_mod.nat]
+  · rw [t,ds.lookup ys xs _ _ b a]; exact ds.exchange _ _
+
+-> ds.words (xs ys : list db.Cell) (n : ℕ) : Prop :=
+  ∃ f g : ℕ → ℕ, ∀ i < (length xs)^n, f i < (length ys)^n ∧ g (f i) = i ∧
+    ds.cells (db.at xs n i) (db.at ys n (f i))
+
++ ds.lift (xs ys : list db.Cell) (f g : ℕ → ℕ)
+    (h : ∀ i < length xs, f i < length ys ∧ g (f i) = i ∧
+      ds.cells (list.getD db.unit xs i) (list.getD db.unit ys (f i))) (n : ℕ) :
+    ds.words xs ys n
+  induction n with n ih
+  · refine ⟨fun i => i,fun i => i,?_⟩
+    intro i hi; rw [pow_zero.nat] at hi ⊢; exact ⟨hi,rfl,ds.unit⟩
+  · obtain ⟨F,G,w⟩ := ih
+    refine ⟨fun i => length ys * F (i/length xs) + f (i%length xs),
+      fun j => length xs * G (j/length ys) + g (j%length ys),?_⟩
+    intro i hi
+    rw [succ_eq_add_one.nat,pow_succ.nat] at hi ⊢
+    obtain ⟨m,k⟩ := ds.split _ _ _ hi
+    obtain ⟨a,b,c⟩ := h (i%length xs) k
+    obtain ⟨u,v,t⟩ := w (i/length xs) m
+    have qr := div_mod_unique.nat (length ys * F (i/length xs) + f (i%length xs))
+      (length ys) (F (i/length xs)) (f (i%length xs)) rfl a
+    refine ⟨dr.join_lt _ _ _ _ u a,?_,?_⟩
+    · rw [←qr.1,←qr.2,v,b,div_add_mod.nat]
+    · unfold db.at at t ⊢; simp only [db.word,db.fuse,←qr.1,←qr.2]
+      exact ds.fuse _ _ _ _ c t
+
+-- Extend the finite injection by the identity outside the two equal
+-- ranges. Off-diagonal output tags then stay distinct, even if invalid.
+-> ds.injects (f : ℕ → ℕ) : Prop := ∀ i j, f i = f j → i = j
+
+prop_structure ds.Plan (d : ℕ) (xs ys : list db.Cell) (n : ℕ) (f : ℕ → ℕ) (F : ℕ → ds.Route) :=
+  labels : ds.range ((length xs)^n) ((length ys)^n) f
+  unique : ds.injects f
+  data : ∀ i < (length xs)^n, ds.Faces d (db.at xs n i) (db.at ys n (f i)) (F i)
+
++ ds.extend (m : ℕ) (f g : ℕ → ℕ) (p : ∀ i < m, f i < m ∧ g (f i) = i) :
+    ds.range m m (fun i => if i < m then f i else i) ∧ ds.injects (fun i => if i < m then f i else i)
+  have t : ds.range m m (fun i => if i < m then f i else i)
+    intro i; by_cases h : i < m
+    · rw [if_pos h]; exact ⟨by intro u; exact h,by intro u; exact (p i h).1⟩
+    · rw [if_neg h]
+  refine ⟨t,?_⟩; intro i j eq
+  have e : i < m ↔ j < m := by rw [←t i,eq,t j]
+  by_cases h : i < m
+  · rw [if_pos h,if_pos (e.mp h)] at eq
+    have u := (p i h).2; rw [eq,(p j (e.mp h)).2] at u; exact u.symm
+  · have k : ¬ j < m := by intro z; exact h (e.mpr z)
+    rw [if_neg h,if_neg k] at eq; exact eq
+
++ ds.plan (d : ℕ) (xs ys : list db.Cell) (n : ℕ) (size : length xs = length ys)
+    (words : ds.words xs ys n) : ∃ f F, ds.Plan d xs ys n f F
+  obtain ⟨f,g,w⟩ := words
+  have ext := ds.extend ((length xs)^n) f g (by intro i hi; exact ⟨by rw [size]; exact (w i hi).1,(w i hi).2.1⟩)
+  have all : ∀ i : ℕ, ∃ R, i < (length xs)^n → ds.Faces d (db.at xs n i) (db.at ys n (f i)) R
+    intro i; by_cases h : i < (length xs)^n
+    · obtain ⟨R,r⟩ := ds.faces d _ _ (w i h).2.2
+      exact ⟨R,by intro u; exact r⟩
+    · exact ⟨ds.id,by intro u; exact False.elim (h u)⟩
+  obtain ⟨F,p⟩ := choice.function _ all
+  refine ⟨fun i => if i < (length xs)^n then f i else i,F,?_,ext.2,?_⟩
+  · rw [←size]; exact ext.1
+  · intro i hi; rw [if_pos hi]; exact p i hi
+
++ ds.transpose (d : ℕ) (xs ys : list db.Cell) (n : ℕ) :
+    ∃ f F, ds.Plan d (db.cross ys xs) (db.cross xs ys) n f F
+  apply ds.plan
+  · rw [ds.length,ds.length,mul_comm.nat]
+  · exact ds.lift _ _ _ _ (ds.letter xs ys) n

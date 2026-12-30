@@ -1,0 +1,6 @@
+import modular.quadrature_product_cutoff
+
+#axioms amp.quad.density
+#axioms amp.masked_product.factor
+#axioms amp.masked_product.integral
+#axioms amp.test_accuracy.of_mask

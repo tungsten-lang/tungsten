@@ -1,0 +1,53 @@
+-- Center at three fourteenths of the projection off the
+-- constant direction. Keep every equation over exact reals.
+import finite.normal_variance
+
+-> fov.one (i : ℕ) : ℝ := 1
+
+-> fov.base : ℕ → ℕ → ℝ :=
+  stq.mix (3/14) (-(1/70)) fp.unit (smq.dyad fov.one)
+
+-> fov.centered (d : ℕ) (D : ℕ → ℕ → ℝ) : Prop :=
+  smq.tr d D = 0 ∧ fp.null d D fov.one
+
+-> fov.mean (n : ℕ) (P : ℕ → ℕ → ℕ → ℝ) : ℕ → ℕ → ℝ :=
+  stq.mix (1/1113) (-1) (fbt.total n P) fov.base
+
++ fov.total (d n : ℕ) (P : ℕ → ℕ → ℕ → ℝ) (x : ℕ → ℝ) (i : ℕ) :
+    fp.apply d (fbt.total n P) x i = ∑ j < n, fp.apply d (P j) x i
+  rw [fp.apply,finite_l2.dot,fbt.total,sum_below.swap.real]
+  apply sum_below.congr; intro j hj; rw [sum_mul_const.real]
+
++ fov.center (d n : ℕ) (h : (d:ℝ) = 15) (l : (n:ℝ) = 1113)
+    (P : ℕ → ℕ → ℕ → ℝ) (p : ∀ i < n, smq.tr d (P i) = 3)
+    (b : ∀ i < n, fp.null d (P i) fov.one) : fov.centered d (fov.mean n P)
+  have c : finite_l2.dot d fov.one fov.one = 15
+    rw [←h]; unfold finite_l2.dot; apply sum_below.eq_one.real; intro i hi; rw [fov.one]; ring
+  constructor
+  · have t : smq.tr d (fbt.total n P) = (n:ℝ)*3
+      rw [←stq.identity,smq.swap,fbt.linear,←sum_const.real]
+      apply sum_below.congr; intro i hi; rw [smq.swap,stq.identity,p i hi]
+    rw [fov.mean,stq.trace,t,fov.base,stq.trace,fov.id,stq.dyad,c,h,l]; ring
+  intro i hi
+  have a : fp.apply d (fbt.total n P) fov.one i = 0
+    rw [fov.total]; apply sum_below.eq_zero.real; intro j hj; exact b j hj i hi
+  have e : fp.apply d fov.base fov.one i = 0
+    have j := fov.unit d fov.one i hi
+    have y : fp.apply d fov.base fov.one i = (3/14)*fp.apply d fp.unit fov.one i-(1/70)*finite_l2.dot d fov.one fov.one
+      unfold fp.apply; unfold finite_l2.dot; rw [←sum_const_mul.real,←sum_const_mul.real,←sum_sub.real]
+      apply sum_below.congr; intro w hw; rw [fov.base,stq.mix,smq.dyad,fov.one]; ring
+    rw [y,j,c,fov.one]; ring
+  have y : fp.apply d (fov.mean n P) fov.one i = (1/1113)*fp.apply d (fbt.total n P) fov.one i-fp.apply d fov.base fov.one i
+    unfold fp.apply; unfold finite_l2.dot; rw [←sum_const_mul.real,←sum_sub.real]
+    apply sum_below.congr; intro w hw; rw [fov.mean,stq.mix]; ring
+  rw [y,a,e]; ring
+
++ fov.offset (d : ℕ) (P : ℕ → ℕ → ℝ) (p : fp.null d P fov.one) :
+    smq.inner d P fov.base = (3/14)*smq.tr d P
+  have e : finite_l2.dot d (fp.apply d P fov.one) fov.one = 0
+    rw [finite_l2.dot_comm]; exact flr.zero d fov.one (fp.apply d P fov.one) p
+  rw [fov.base,stq.linear,stq.identity,stq.quadratic,e]; ring
+
++ fov.sum (d n : ℕ) (P : ℕ → ℕ → ℕ → ℝ) (Y : ℕ → ℕ → ℝ) (e : fp.null d Y fov.one) :
+    (∑ i < n, smq.inner d Y (P i)) = 1113*(smq.inner d Y (fov.mean n P)+(3/14)*smq.tr d Y)
+  rw [fov.mean,stq.linear,fbt.linear,fov.offset d Y e]; ring

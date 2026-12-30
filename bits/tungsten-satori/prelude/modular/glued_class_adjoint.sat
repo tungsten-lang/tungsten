@@ -1,0 +1,47 @@
+-- Stabilizer-weighted adjoint of the signed samples of the actual physical field period.
+import modular.glued_row_pairing
+import modular.class_point_frame
+
++ GluedThetaRow.source_space.class_adjoint (n count : ℕ) (on : α → Prop) (rows : α → ℕ → ℕ → GluedThetaRow β)
+    (field : β → Prop) (line : ℂ) (scale : α → ℕ) (G : Mat n n) (I : FunctionSamples (α × ℕ)) (F : MetricFrame)
+    (space : GluedThetaRow.source_space n count on rows field line scale G I F)
+    (S : MetricFrame) (aut : ℕ → ℕ) (positive : ∀ i<S.ambient, 0<aut i) (metric : S.metric=cmat.diag_real (fun i => 1/(aut i : ℝ)))
+    (arg : ℕ → α) (ready : ∀ i<S.ambient, on (arg i)) (mult : ℕ → ℕ) (mp : ∀ i<S.ambient, 1≤mult i)
+    (v w : ℕ → ℕ → ℂ) (inside : ∀ h<count, F.contains (v h)) :
+    let A := fun i h => (rows (arg i) (scale (arg i)*mult i) h).product (v h) (w h) in
+    ∀ (x : Vec S.ambient) (coeff : ℕ → ℂ), let z := fun h => complex.conj (coeff h) in
+      let physical := fun i => GluedThetaRow.field_value field line count rows v w coeff (arg i) in
+      cdot count (S.table_adjoint A x) z=def_forms.class_sum S.ambient aut (period.test x physical) ∧
+      ((∃ i<S.ambient, physical i≠complex.zero) ↔ 0<complex.re (cdot count (S.table_adjoint A physical) z))
+  set A := fun i h => (rows (arg i) (scale (arg i)*mult i) h).product (v h) (w h) with hA
+  have pd : cmat.is_pd S.ambient S.metric := by rw [metric]; exact def_forms.class_weight_pd S.ambient aut positive
+  intro x coeff; set z := fun h => complex.conj (coeff h) with hz
+  set phys := fun i => GluedThetaRow.field_value field line count rows v w coeff (arg i) with hp
+  have eval : ∀ i<S.ambient, phys i=cmat.apply count A z i
+    intro i ii; rw [hp,hA,hz]; unfold cmat.apply
+    exact GluedThetaRow.source_space.field_eq_columns n count on rows field line scale G I F space (arg i) (ready i ii) (mult i) (mp i ii) v w coeff inside
+  have diag : ∀ u : Vec S.ambient, ∀ i<S.ambient, cmat.apply S.ambient S.metric u i=complex.mul (complex.of_real (1/(aut i : ℝ))) (u i)
+    intro u i ii; rw [metric]; unfold cmat.apply
+    have term : ∀ k<S.ambient, complex.mul (cmat.diag_real (fun t => 1/(aut t : ℝ)) i k) (u k)=(if k=i then complex.mul (complex.of_real (1/(aut i : ℝ))) (u i) else complex.zero)
+      intro k kk; unfold cmat.diag_real; by_cases eq : k=i
+      · rw [eq,if_pos (by rfl),if_pos (by rfl)]
+      · rw [if_neg eq,if_neg (by omega),complex.zero_mul]
+    rw [csum.congr S.ambient _ _ term,csum.single S.ambient i (fun _ => complex.mul (complex.of_real (1/(aut i : ℝ))) (u i)) ii]
+  have read : ∀ u : Vec S.ambient, cdot count (S.table_adjoint A u) z=def_forms.class_sum S.ambient aut (period.test u phys)
+    intro u; rw [←MetricFrame.table_pairing S count A pd.1 u z]; unfold cmat.pairing cdot def_forms.class_sum period.test
+    apply csum.congr; intro i ii; rw [diag _ i ii,←eval i ii]; ring
+  refine ⟨read x,?_⟩; rw [read phys]
+  have norm : def_forms.class_sum S.ambient aut (period.test phys phys)=def_forms.class_sum S.ambient aut (fun i => complex.of_real (complex.norm_sq (phys i)))
+    apply def_forms.class_sum_congr; intro i ii; unfold period.test; rw [complex.conj_mul_self_eq]
+  rw [norm,def_forms.class_sum_re]; simp only [complex.of_real_re]; constructor
+  · intro some; obtain ⟨i,ii,nz⟩ := some; have nonzero : phys i≠complex.zero := by rw [hp]; exact nz
+    exact def_forms.class_sum_real_pos S.ambient aut (fun k => complex.norm_sq (phys k)) positive (by intro k kk; exact complex.norm_sq_nonneg _) i ii (complex.norm_sq_pos (phys i) nonzero)
+  · intro pos; by_contra none
+    have vanish : ∀ i<S.ambient, phys i=complex.zero := by intro i ii; by_contra nz; rw [hp] at nz; exact none ⟨i,ii,nz⟩
+    have eq : def_forms.class_sum_real S.ambient aut (fun k => complex.norm_sq (phys k))=0
+      unfold def_forms.class_sum_real; have terms : ∀ k<S.ambient, (1/(aut k : ℝ))*complex.norm_sq (phys k)=0 := by intro k kk; rw [vanish k kk]; unfold complex.norm_sq complex.zero; simp
+      have total : (∑ k<S.ambient, (1/(aut k : ℝ))*complex.norm_sq (phys k))=(∑ k<S.ambient, (0 : ℝ)) := by apply sum_below.congr; exact terms
+      rw [total,sum_const.real]; ring
+    linarith
+
+#axioms GluedThetaRow.source_space.class_adjoint

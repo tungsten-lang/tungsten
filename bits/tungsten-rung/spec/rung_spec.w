@@ -446,6 +446,23 @@ describe "rung integration replies" ->
     expect(p.index("No model has answered yet") != nil).to eq(true)
     expect(p.index("read-only copies of the staged files (a.md)") != nil).to eq(true)
     expect(p.index("round 1, step 2") != nil).to eq(true)
+    expect(p.index("The rung before yours") == nil).to eq(true)
+
+  it "shows the rung before, clipped at whole lines" ->
+    long = ""
+    i = 0
+    while i < 4000
+      long = long + "line " + i.to_s + " of a long answer\n"
+      i += 1
+    prev = {"round" => 2, "step" => 3, "answers" => [["m1", long]], "verdict" => "improved: no\n"}
+    p = rung_model_prompt({"task" => "Do X.", "deliverable" => "", "state" => "S", "round" => 2, "step" => 4, "rels" => [], "prev" => prev})
+    expect(p.index("# The rung before yours (round 2, step 3)") != nil).to eq(true)
+    expect(p.index("## Answer from m1\n\nline 0 of a long answer") != nil).to eq(true)
+    expect(p.index("line 3999 of a long answer") == nil).to eq(true)
+    expect(p.index("\[… cut here: the answer is ") != nil).to eq(true)
+    expect(p.index("improved: no") != nil).to eq(true)
+    expect(rung_prev_clip("short\n")).to eq("short")
+    expect(rung_previous_block({"round" => 1, "step" => 1, "answers" => [], "verdict" => ""})).to eq("")
 
 # ---- whole ladders against the fake registry ------------------------------------------------
 
@@ -482,6 +499,18 @@ describe "rung ladders" ->
     expect(File.exist?(out + "/steps/r01-s01-alpha/integrate/prompt.md")).to eq(true)
     expect(File.exist?(out + "/lock.json")).to eq(false)
     expect(spec_count_lines(SPEC_DIR + "/alpha.count")).to eq(2)
+    # each rung sees the rung before it: its own answer and the integrator's verdict
+    a1 = rung_read(out + "/steps/r01-s01-alpha/calls/alpha/prompt.md")
+    expect(a1.index("The rung before yours") == nil).to eq(true)
+    b1 = rung_read(out + "/steps/r01-s02-beta+gamma/calls/beta/prompt.md")
+    expect(b1.index("# The rung before yours (round 1, step 1)") != nil).to eq(true)
+    expect(b1.index("## Answer from alpha\n\nIMPROVE by alpha") != nil).to eq(true)
+    expect(b1.index("## The integrator's verdict on it\n\nimproved: yes") != nil).to eq(true)
+    expect(b1.index("Referee it first") != nil).to eq(true)
+    a2 = rung_read(out + "/steps/r02-s01-alpha/calls/alpha/prompt.md")
+    expect(a2.index("# The rung before yours (round 1, step 2)") != nil).to eq(true)
+    expect(a2.index("## Answer from beta\n\nIMPROVE by beta") != nil).to eq(true)
+    expect(a2.index("## Answer from gamma\n\ngamma: nothing new") != nil).to eq(true)
 
   it "resumes after max rounds and after an interrupted step without redoing finished calls" ->
     p = spec_prompt("resume.md", "---\nmodels: alpha, beta\n---\nTask two.\n")

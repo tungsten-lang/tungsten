@@ -1,0 +1,30 @@
+-- A linear functional on a hyperplane needs one fewer coordinate.
+import finite.biorthogonal
+
++ fqt.omit (d p : ℕ) (b : p < d+1) (f : ℕ → ℝ) (h : f p = 0) :
+    (∑ i < d, f (rank.omit d p i)) = (∑ i < d+1, f i)
+  rw [sum_below_succ]
+  by_cases e : p < d
+  · have u := sum_below.single.real (fun i => f d) d p e
+    rw [←u,←sum_add.real]
+    apply sum_below.congr; intro i hi
+    unfold rank.omit; by_cases a : i = p
+    · rw [if_pos a,if_pos a,a,h]; ring
+    · rw [if_neg a,if_neg a]; ring
+  · have a : d = p := by omega
+    have t : f d = 0 := by rw [a,h]
+    rw [t,add_zero.real]
+    apply sum_below.congr; intro i hi
+    unfold rank.omit; rw [if_neg (by omega)]
+
++ fqt.restrict (d p : ℕ) (b : p < d+1) (w : ℕ → ℝ) (a : w p ≠ 0) :
+    ∃ L R : (ℕ → ℝ) → ℕ → ℝ, ∀ x y, finite_l2.dot (d+1) y w = 0 →
+      finite_l2.dot d (L x) (R y) = finite_l2.dot (d+1) x y
+  let u := fun (x : ℕ → ℝ) i => x i-(x p/w p)*w i
+  refine ⟨fun x i => u x (rank.omit d p i),fun y i => y (rank.omit d p i),?_⟩
+  intro x y h
+  have t : u x p = 0 := by rw [u_def,mul_div_cancel.real _ _ a]; ring
+  have g := fqt.omit d p b (fun i => u x i*y i) (by rw [t]; ring)
+  have e : finite_l2.dot (d+1) (u x) y = finite_l2.dot (d+1) x y
+    rw [u_def,fp.subtract,finite_l2.dot_comm _ w y,h]; ring
+  rw [←e]; exact g

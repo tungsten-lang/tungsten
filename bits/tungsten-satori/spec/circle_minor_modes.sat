@@ -1,0 +1,9 @@
+import modular.circle_minor_modes
+
+#axioms ktype.band.change
+#axioms ktype.band.mul
+#axioms ktype.band.scale
+#axioms ktype.band.circle
+#axioms ktype.turn.compact
+#axioms ktype.turn.unit
+#axioms ktype.band.minor

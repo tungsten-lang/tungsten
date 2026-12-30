@@ -181,7 +181,7 @@ import modular.matched_block_spectrum
 
 -- Pair an arbitrary rectangular block test with the original source samples.
 -> SplitPrincipalPlaces.source_name_test (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
-    (K : Mat (V.square_frame B.large B.columns).dim (V.square_frame B.small B.columns).dim) : ℂ :=
+    (K : (ℕ → ℕ → ℂ)) : ℂ :=
   let J := V.sample_frame B in let move := V.refined_left B (V.gamma_digits B e piG s) in let test := fun h => K (V.top_sample B h) (V.bottom_sample B h) in
   csum J.ambient (fun b => complex.mul (complex.mul (J.sample_row test (move b)) (J.inverse_fiber_size move (move b))) (V.source_name B E piG b))
 
@@ -210,7 +210,7 @@ import modular.matched_block_spectrum
 
 -- A discrepancy has a witness among the original inclusion samples, after the two metric rows are evaluated.
 -> SplitPrincipalPlaces.source_name_comparison (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
-    (I K : Mat (V.square_frame B.large B.columns).dim (V.square_frame B.small B.columns).dim) (x z : ℂ) : Prop :=
+    (I K : (ℕ → ℕ → ℂ)) (x z : ℂ) : Prop :=
   let J := V.sample_frame B in let move := V.refined_left B (V.gamma_digits B e piG s) in let row := fun D : ℕ → ℕ → ℂ => J.sample_row (fun h => D (V.top_sample B h) (V.bottom_sample B h)) in
   x=V.source_name_test B E e piG s I ∧ z=V.source_name_test B E e piG s K ∧
     (x=z ↔ V.source_name_test B E e piG s (fun i j => complex.sub (I i j) (K i j))=complex.zero) ∧

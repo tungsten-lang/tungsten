@@ -1,4 +1,4 @@
-import finite_plane_action
+import finite.plane_action
 
 -- Swap two perpendicular axes using a single real parameter.
 -> pxt.axis (i : ℕ) (x : ℝ) : ℕ → ℝ := fdj.scale x (fp.unit i)

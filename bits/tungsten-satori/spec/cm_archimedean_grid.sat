@@ -1,0 +1,4 @@
+import modular.cm_archimedean_grid
+
+#axioms ctp.round.scaled
+#axioms ctp.round.natural

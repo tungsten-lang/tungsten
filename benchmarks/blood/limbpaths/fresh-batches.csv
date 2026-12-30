@@ -1,0 +1,6 @@
+case,round,order,iterations,steps,cinder_ns,clang_ns,blood_ns,old_cinder_ns,old_clang_ns,checksum
+fresh,1,clang/blood/old_cinder/old_clang/cinder,128,500000,3083,2249,1337411875,2833,2374,64000192
+fresh,2,blood/old_cinder/old_clang/cinder/clang,128,500000,3041,2416,1333212167,3083,2291,64000192
+fresh,3,old_cinder/old_clang/cinder/clang/blood,128,500000,3000,2291,1333728375,3083,2291,64000192
+fresh,4,old_clang/cinder/clang/blood/old_cinder,128,500000,3041,2291,1344029416,3000,2458,64000192
+fresh,5,cinder/clang/blood/old_cinder/old_clang,128,500000,2875,2291,1330214375,2833,2249,64000192

@@ -1,5 +1,5 @@
 import algebra.sl2_quotient
-import finite_sum_complex
+import finite.sum_complex
 
 -- Extend the structure constants of a ground-field frame by two
 -- finite sums. The output is padded because each p(v) is padded.

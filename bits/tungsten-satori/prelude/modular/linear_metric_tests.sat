@@ -1,0 +1,52 @@
+-- A common linear test commutes with pullback of a matrix.
+import modular.contractive_metric_basis
+
++ amp.test_map.mul_right (L : (β → ℂ) → ℂ → Prop) (lin : amp.test_map L) (m : ℕ)
+    (A : β → ℕ → ℕ → ℂ) (B U : ℕ → ℕ → ℂ)
+    (h : ∀ i<m, ∀ j<m, L (fun u => A u i j) (B i j)) (i j : ℕ) (hi : i<m) :
+    L (fun u => cmat.mul m (A u) U i j) (cmat.mul m B U i j)
+  unfold cmat.mul
+  apply lin.sum m (fun k u => complex.mul (A u i k) (U k j)); intro k hk
+  have e := lin.scale (fun u => A u i k) (B i k) (U k j) (h i hi k hk)
+  have f : (fun u => complex.mul (U k j) (A u i k))=(fun u => complex.mul (A u i k) (U k j)) := by funext u; ring
+  rw [f,complex.mul_comm (U k j) (B i k)] at e; exact e
+
++ amp.test_map.metric (L : (β → ℂ) → ℂ → Prop) (lin : amp.test_map L) (m : ℕ)
+    (A : β → ℕ → ℕ → ℂ) (B U : ℕ → ℕ → ℂ)
+    (h : ∀ i<m, ∀ j<m, L (fun u => A u i j) (B i j)) (i j : ℕ) (hi : i<m) :
+    L (fun u => cmat.pull_metric m U (A u) i j) (cmat.pull_metric m U B i j)
+  have left : ∀ i<m, ∀ j<m, L (fun u => cmat.mul m (cmat.adj U) (A u) i j) (cmat.mul m (cmat.adj U) B i j)
+    intro a ha b hb; unfold cmat.mul
+    apply lin.sum m (fun k u => complex.mul (cmat.adj U a k) (A u k b)); intro k hk
+    exact lin.scale _ _ _ (h k hk b hb)
+  exact amp.test_map.mul_right L lin m (fun u => cmat.mul m (cmat.adj U) (A u)) (cmat.mul m (cmat.adj U) B) U left i j hi
+
++ amp.rank_one.metric (m : ℕ) (U : ℕ → ℕ → ℂ) (w : ℕ → ℂ) (i j : ℕ) :
+    cmat.pull_metric m U (fun a b => complex.mul (w a) (complex.conj (w b))) i j=
+      complex.mul (cmat.apply m (cmat.adj U) w i) (complex.conj (cmat.apply m (cmat.adj U) w j))
+  have left : ∀ b, cmat.mul m (cmat.adj U) (fun a b => complex.mul (w a) (complex.conj (w b))) i b=
+      complex.mul (cmat.apply m (cmat.adj U) w i) (complex.conj (w b))
+    intro b; unfold cmat.mul cmat.apply; rw [←csum.scale_right]; apply csum.congr; intro a ha; ring
+  unfold cmat.pull_metric
+  change csum m (fun b => complex.mul (cmat.mul m (cmat.adj U) (fun a b => complex.mul (w a) (complex.conj (w b))) i b) (U b j))=complex.mul (cmat.apply m (cmat.adj U) w i) (complex.conj (cmat.apply m (cmat.adj U) w j))
+  simp only [left]; unfold cmat.apply cmat.adj; rw [csum.conj,←csum.scale_left]; apply csum.congr; intro b hb
+  rw [complex.conj_mul,complex.conj_conj]; ring
++ amp.test_map.translated_gram (L : (β → ℂ) → ℂ → Prop) (lin : amp.test_map L) (m : ℕ)
+    (W : β → ℕ → ℂ) (B U : ℕ → ℕ → ℂ)
+    (h : ∀ i<m, ∀ j<m, L (fun u => complex.mul (W u i) (complex.conj (W u j))) (B i j))
+    (T : β → β) (p : ℂ) (unit : complex.norm_sq p=1)
+    (cov : ∀ u, ∀ i<m, W (T u) i=complex.mul p (cmat.apply m (cmat.adj U) (W u) i))
+    (i j : ℕ) (hi : i<m) (hj : j<m) :
+    L (fun u => complex.mul (W (T u) i) (complex.conj (W (T u) j))) (cmat.pull_metric m U B i j)
+  have eq : (fun u => complex.mul (W (T u) i) (complex.conj (W (T u) j)))=
+      (fun u => cmat.pull_metric m U (fun a b => complex.mul (W u a) (complex.conj (W u b))) i j)
+    funext u
+    rw [amp.rank_one.metric,cov u i hi,cov u j hj,complex.conj_mul]
+    have a : complex.mul p (complex.conj p)=complex.one := by rw [complex.mul_conj,unit]; apply complex.ext <;> simp
+    have b : ∀ x y, complex.mul (complex.mul p x) (complex.mul (complex.conj p) y)=complex.mul x y
+      intro x y
+      have d : complex.mul (complex.mul p x) (complex.mul (complex.conj p) y)=complex.mul (complex.mul p (complex.conj p)) (complex.mul x y) := by ring
+      rw [d,a]; ring
+    exact b _ _
+  rw [eq]
+  exact amp.test_map.metric L lin m (fun u a b => complex.mul (W u a) (complex.conj (W u b))) B U h i j hi

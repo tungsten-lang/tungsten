@@ -1,0 +1,41 @@
+-- Partition a rational diagonal into exceptions, ordinary entries
+-- missing both signs at the requested precision, and the remaining hits.
+import simple.walsh_selection
+
++ swt.unit (l : ℕ) (x : ℝ) (h : fwt.near l x) : fpar.unit x
+  obtain ⟨s,a,u,v,e⟩ := h
+  obtain z | z := fpar.split _ a
+  · refine ⟨u,u+2^l*v,?_⟩
+    rw [z] at e
+    rw [int_cast_add.real,int_cast_mul.real,fwt.power]; linarith
+  · refine ⟨u,2^l*v-u-1,?_⟩
+    rw [z] at e
+    rw [int_cast_sub.real,int_cast_sub.real,int_cast_mul.real,int_cast_one.real,fwt.power]; linarith
+
+-> swt.hits (k r l : ℕ) (A B : ℕ → ℕ → ℝ) : ℕ :=
+  sel.count r (fun i => fwt.near l (swt.diag k A B i))
+
++ swt.partition (k r l : ℕ) (p : 3 < k) (y : 2*r = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B) :
+    sel.count r (sws.bad k A B) + swt.count k r l A B + swt.hits k r l A B = r
+  have e : swt.count k r l A B + swt.hits k r l A B =
+      sel.count r (fun i => fpar.unit (finite_l2.dot k (A i) (B i)))
+    unfold swt.count; unfold swt.hits; unfold sel.count
+    rw [←sum_add.nat]; apply sum_below.congr; intro i hi
+    change sel.hit (swt.miss l (swt.diag k A B i)) + sel.hit (fwt.near l (swt.diag k A B i)) =
+      sel.hit (fpar.unit (swt.diag k A B i))
+    unfold swt.miss; unfold sel.hit
+    by_cases t : fwt.near l (swt.diag k A B i)
+    · simp [t,swt.unit l _ t]
+    · simp [t]
+  rw [add_assoc.nat,e]; exact sws.ordinary k r p y A B h
+
++ spn.hits (k r n l : ℕ) (p : 3 < k) (y : 2*r = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B)
+    (a : sel.count r (sws.bad k A B) = n)
+    (b : n+1+k+fwt.width (k-(n+1)) l < r) :
+    r+1 ≤ n+k+fwt.width (k-(n+1)) l + swt.hits k r l A B
+  have e := swt.partition k r l p y A B h
+  have g := spn.residues k r n (swt.count k r l A B) l A B h (by omega) (by omega)
+  unfold swt.allowed at g
+  obtain z | z := g <;> omega

@@ -1,0 +1,49 @@
+-- The archimedean dilation of a positive test and the finite congruences of the same integral matrix.
+import modular.doubled_cartan_test
+import modular.cm_source_residue_blocks
+import algebra.first_column_coordinates
+
++ CartanBlock.positive_real_dilate (C : CartanBlock) (S : SchurLetters) (f : ℕ) (c : ℝ) (x z : Vec S.variables) (v : Vec C.p)
+    (scale : ∀ i<S.variables, z i=complex.mul (complex.of_real c) (x i)) :
+    C.positive (S.covector f z) v=complex.mul (complex.of_real (c^(S.degree f))) (C.positive (S.covector f x) v)
+  have law := SchurLetters.covector_real_dilate S f c x z scale
+  unfold CartanBlock.positive; rw [←csum.scale_left]; apply csum.congr; intro i ii; rw [law i]; ring
+
++ ccm_cong.of_nat_progression (E : ℂ → Prop) (field : csubfield E) (a b q k : ℕ) (eq : a=b+q*k) :
+    ccm_cong E (ccm_box.den q) (cmat.nat_entry a) (cmat.nat_entry b)
+  use complex.of_real (k : ℝ); constructor
+  · exact csubring.contains_czint (cnf_int E) (cnf_int.subring E field) _ (czint.of_nat k)
+  · unfold cmat.nat_entry ccm_box.den; rw [eq,cast_add.real,cast_mul.real,complex.of_real_add,complex.of_real_mul]
+
+-> FiniteVacuumPacket.integer_source_value (F : FiniteVacuumPacket) (d N n r : ℕ) (A : (ℂ → ℝ) → Mat n n) (R : (ℂ → ℝ) → Mat r r)
+    (scale : (ℂ → ℝ) → ℂ) (B : ℕ → ℕ → ℕ) : ℂ :=
+  let Z := fun w => cmat.mul r (cmat.mul n (A w) (cmat.scalar_multiple (scale w) (fun i j => cmat.nat_entry (B i j)))) (R w) in
+  F.act d N (cm_adelic.vacuum d N (n*r)) (cm_adelic.flatten r Z)
+
++ FiniteVacuumPacket.integer_source_period (F : FiniteVacuumPacket) (d N prec q n r : ℕ) (E : ℂ → Prop) (field : csubfield E)
+    (A : (ℂ → ℝ) → Mat n n) (R : (ℂ → ℝ) → Mat r r) (scale : (ℂ → ℝ) → ℂ)
+    (dim : F.coordinates=n*r) (clear : F.cleared_phases d N prec)
+    (left : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den q) (A w)))
+    (right : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w r (R w)) (unit : ∀ w : ℂ → ℝ, cfin_place w → w (scale w)≤1)
+    (X Y : ℕ → ℕ → ℕ) (near : ∀ i<n, ∀ j<r, ∃ k : ℕ, Y i j=X i j+q*(prec*prec)*k) :
+    F.integer_source_value d N n r A R scale X=F.integer_source_value d N n r A R scale Y
+  unfold FiniteVacuumPacket.integer_source_value
+  have eq := FiniteVacuumPacket.source_period F d N prec q n r E A R scale dim clear left right unit
+  apply eq (fun i j => cmat.nat_entry (X i j)) (fun i j => cmat.nat_entry (Y i j))
+  intro i ii j jj; obtain ⟨k,hit⟩ := near i ii j jj
+  exact ccm_cong.of_nat_progression E field (Y i j) (X i j) (q*(prec*prec)) k hit
+
+#axioms CartanBlock.positive_real_dilate
+#axioms ccm_cong.of_nat_progression
+#axioms FiniteVacuumPacket.integer_source_period
+
++ cm_gal.det_ne_zero (d N u n : ℕ) (prime : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (unit : zmod.is_unit N u) (Y : Mat n n)
+    (entries : ∀ i<n, ∀ j<n, cm_field d N (Y i j)) (det : cmat.det n Y≠complex.zero) :
+    cmat.det n (cmat.map (cm_gal d N u) Y)≠complex.zero
+  set s := cm_gal_aut d N u with hs
+  have ext := cm_gal_aut.spec d N u prime d4 np nd unit; rw [←hs] at ext
+  have eq : cmat.det n (cmat.map (cm_gal d N u) Y)=cmat.det n (cmat.map s Y)
+    apply cmat.det_congr; intro i ii j jj; unfold cmat.map; exact (ext.2 (Y i j) (entries i ii j jj)).symm
+  rw [eq,←cfield_aut.det s ext.1]; exact cfield_aut.ne_zero s ext.1 (cmat.det n Y) det
+
+#axioms cm_gal.det_ne_zero

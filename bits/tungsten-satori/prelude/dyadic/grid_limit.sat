@@ -1,0 +1,41 @@
+-- Square grids with side 2^a. At full price the last summand
+-- consumes its entire weight, leaving a cost of only 2*2^a.
+import dyadic.grid_triangle
+
++ dit.pow (a : ℕ) (t : 0 < a) : 1 < 2^a
+  have u := pow_le_pow_right.nat 2 1 a (by decide) (by omega)
+  have v : 2^1 = (2:ℕ) := by decide
+  omega
+
++ dit.square (x y z B : ℝ) (h : dit.bounds x y z B) (a m : ℕ) (b : 0 < a) (e : 2^a = m+1) :
+    dit.grid m m (m*m) (2*(m+1)) (m*m) x y z B
+  have r : 0 < m := by have j := dit.pow a b; omega
+  have t := mul_pos.nat m m r r
+  exact h m m (m*m) (2*(m+1)) (m*m) t (by omega) (by omega) t (by linarith)
+
++ dit.log_sizes (a m : ℕ) (e : 2^a = m+1) :
+    log ((m+1:ℕ):ℝ) = (a:ℝ)*log 2 ∧ log ((2*(m+1):ℕ):ℝ) = log 2+(a:ℝ)*log 2
+  have c : ((2:ℕ):ℝ) = 2 := by decide
+  have t : log ((m+1:ℕ):ℝ) = (a:ℝ)*log 2
+    rw [←e,cast_pow.real,c,log_pow 2 a (by decide)]
+  refine ⟨t,?_⟩
+  rw [cast_mul.real,c,log_mul 2 _ (by decide) ((cast_pos.real (m+1)).mpr (by omega)),t]
+
++ dit.residual (x y z B : ℝ) (a m : ℕ) (e : 2^a = m+1)
+    (t : dit.grid m m (m*m) (2*(m+1)) (m*m) x y z B) :
+    ((2*(m+1):ℕ):ℝ)*log 2*((a:ℝ)*(x+y-B)-B) ≤ ((m*m:ℕ):ℝ)*log ((m*m:ℕ):ℝ)*(B-z)
+  obtain ⟨f,g⟩ := dit.log_sizes a m e
+  unfold dit.grid at t; rw [f,g] at t; linarith
+
++ dit.rigid (x y B : ℝ) (h : dit.bounds x y B B) : x+y ≤ B
+  have r : x+y-B ≤ 0
+    apply sc.limit _ _ B
+    intro a u
+    let m := 2^a-1
+    have e : 2^a = m+1 := by rw [m_def]; have v := dit.pow a u; omega
+    have t := dit.residual x y B B a m e (dit.square x y B B h a m u e)
+    have f := mul_pos.real _ _ ((cast_pos.real (2*(m+1))).mpr (by omega)) (log_pos 2 (by decide))
+    by_contra bad
+    have j : 0 < (a:ℝ)*(x+y-B)-B := by linarith
+    linarith [mul_pos.real _ _ f j]
+  linarith

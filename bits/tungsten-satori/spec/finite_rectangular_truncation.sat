@@ -1,0 +1,5 @@
+import modular.finite_rectangular_truncation
+
+#axioms cmat.reduce.tail
+#axioms frame_ring.matrix.truncate
+#axioms frame_ring.matrix.truncate_cols

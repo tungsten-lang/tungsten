@@ -1,0 +1,4 @@
+import modular.finite_rectangular_approximation
+
+#axioms fher.rep.approx
+#axioms fher.rep.clear_rect

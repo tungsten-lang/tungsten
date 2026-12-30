@@ -1,4 +1,4 @@
-import finite_fano_frame
+import finite.fano_frame
 
 + rqt.reinsert : ∃ B, fqm.data 7 28 3 B ∧ ∀ i < 21, B i = fqr.by_sign i
   have p := (fqr.no_extra 7 21 3 _ fp.unit).mpr fqr.basis7

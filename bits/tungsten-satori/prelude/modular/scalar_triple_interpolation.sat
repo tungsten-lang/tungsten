@@ -1,0 +1,31 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The distinguished triple and its coordinate changes
+-- determine the local contacts and orbit degree together.
+import modular.scalar_orbit_degree
+import modular.scalar_period_orbit
+
+-> yx.frames (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α) : Prop :=
+  yx.base A.P (q^2) ∧ tx.problem A.Q (q^2) ∧ vx.regular (vx.probe A) ∧
+  tx.action A.S A.P A.Q (q^2) A.F ∧ 0<A.d ∧
+  (wx.interlace (wx.row p u a (j+1)) (wx.row p u a j) →
+    ∃ F T, yx.recoverable A.P F T A.w ∧ yx.axes A.P F T A.w A.v p u j a A.d ∧
+      ∀ i<q^2, yx.move A.P F A.w (A.P.node i) (x i) p u j a A.d)
+
++ yx.construct (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α)
+    (hp : 0<p) (pa : 0<a) (r : yx.frames A p u j q a x)
+    (mass : (A.P.U.len A.v)^2=wx.mass p u a (j+1)+wx.mass p u a j) :
+    wx.orbit A p u j q a x
+  obtain ⟨h,b,v,k,d,f⟩ := r
+  obtain ⟨F,T,s,axes,moves⟩ := f (wx.pencil p u j a hp pa).1
+  have fee := yx.estimate A.P F _ h T A.w A.v p u j a A.d hp pa d s axes
+  have e := yx.origin A.P F T A.w A.v p u j a A.d s axes
+  have base := yx.size A.P F _ h T A.w s _ _ _ _ _ _ _ d e
+  refine ⟨h.1,b,v,k,fun _ => fee,?_⟩
+  intro i hi;have t := moves i hi
+  have w := yx.size A.P F _ h T A.w s _ _ _ _ _ _ _ d t
+  have norm : A.P.U.len (x i)=A.P.U.len A.v := by nlinarith
+  refine ⟨norm,?_⟩;intro l pl gaps
+  have m := yx.moved A.P F _ h T A.w s _ _ _ _ _ _ _ l d pl t gaps
+  rw [norm,mass] at m
+  rw [wx.count p u (j+1) a l hp pa (by linarith),wx.count p u j a l hp pa (by linarith)]
+  unfold tx.weights at m;linarith

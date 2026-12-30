@@ -1,0 +1,44 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- On the square of a draw use the two coordinate projections.
+-- The invariant projection estimates and the comparison against
+-- the independent copy are separate inputs to the preservation test.
+import modular.cone_nearest_ray
+import modular.gaussian_period_exchange
+import modular.gaussian_residue_average
+
++ gr.square (V : FiniteDraw (ℕ → GaussInt)) (m g : ℕ) (v : gi.uniform V m g) :
+    gr.joint m g (gr.copy V V.size) (gr.fresh V.size V)
+  exact gr.joint.cols V.size m g V (fun i _ => V.run i) v (gr.copy.cols V V.size m g v.1 v)
+
+-> ms.copy (P : PeriodPair α) (V : FiniteDraw (ℕ → GaussInt)) (r s : ℕ) (d : ℕ → ℝ → ℝ) : α :=
+  ms.stack P (gr.fresh V.size V) r s d
+
+-> ms.projection (K : ResidueCone β) (A : α → β) (p g : ℕ) (P : PeriodPair α) (Z : β → β) : Prop :=
+  (∀ x, ∀ t : ℝ, 0≤t → (K.dist x (Z x))^2≤(K.dist x (K.scale t (Z x)))^2) ∧
+  ∀ V r s, gi.uniform V (p^(r+s)) g →
+    gr.joint (p^(r+s)) g (gr.copy V V.size) (gr.fresh V.size V) →
+    ∀ d, pw.good d →
+      (∀ e, pw.good e → rc.pull K A (ms.copy P V r s d) (ms.stack P V r s e)≤
+        K.inner (A (ms.stack P V r s e)) (Z (A (ms.stack P V r s d)))) ∧
+      ∀ C : ℝ, 0≤C → K.inner (A (ms.stack P V r s (fun _ _ => C))) (Z (A (ms.stack P V r s d)))≤0
+
++ ms.copy_test (D : GaussianDigits α) (K : ResidueCone β) (A : α → β) (Z : β → β)
+    (m : bp.radial D) (c : bp.cone D) (k : rc.metric K) (kc : rc.cone K) (a : rc.map D K A)
+    (ge : ∀ x y, D.inner x y≤rc.pull K A x y) (p g : ℕ) (P : PeriodPair α) (law : ms.addition D p g P)
+    (proj : ms.projection K A p g P Z) (V : FiniteDraw (ℕ → GaussInt)) (r s : ℕ)
+    (v : gi.uniform V (p^(r+s)) g) (d e : ℕ → ℝ → ℝ) (hd : pw.good d) (he : pw.good e)
+    (C : ℝ) (sum : ∀ i u, d i u+e i u=C)
+    (ex : rc.pull K A (ms.stack P V r s d) (ms.stack P V r s e)-D.inner (ms.stack P V r s d) (ms.stack P V r s e)≤
+      rc.pull K A (ms.copy P V r s d) (ms.stack P V r s e)) :
+    rc.pull K A (ms.stack P V r s d) (ms.stack P V r s e)≤D.inner (ms.stack P V r s d) (ms.stack P V r s e)
+  have t := proj.2 V r s v (gr.square V _ g v) d hd
+  have n : 0≤C := by linarith [sum 0 1,pw.nonneg d hd 0 1,pw.nonneg e he 0 1]
+  have null := t.2 C n
+  rw [ms.flat D p g P law V r s v d e hd he C sum] at null
+  have foot := rc.nearest K k kc _ _ (proj.1 (A (ms.stack P V r s d)))
+  exact rc.preserve D K A m c k kc a ge _ _ _ _ ex foot (t.1 e he) null
+
++ ms.kept.mid (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α) (R S : α → α → ℝ)
+    (r : ms.kept D p g P R) (s : ms.kept D p g P S) : ms.kept D p g P (bp.mid R S)
+  intro V n l v d e hd he C sum;unfold bp.mid
+  linarith [r V n l v d e hd he C sum,s V n l v d e hd he C sum]

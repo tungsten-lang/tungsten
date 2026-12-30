@@ -1,0 +1,163 @@
+-- Descent of the finite Weil action through a compact stabilizer.
+import modular.cm_weil_compact_transport
+import modular.cm_weil_local_sources
+
++ cwop.omega.compact_stabilizer (N0 d s n : ℕ) (par : cm_params N0 d) (G A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (gu : cm_adelic.left_unitary n G) (au : cm_adelic.left_unitary n A) (bu : cm_adelic.left_unitary n B)
+    (ac : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (A w))
+    (bc : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (B w))
+    (commute : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n (G w) (A w)) (cmat.mul n (B w) (G w)))
+    (c : ℂ) (J : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (loc : cwop.finite_local n f) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    let N := cm_N1 N0 s in let E := cm_field d N in
+    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => G w i j)) →
+    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => A w i j)) →
+    cwop.reproduced d N n f → cwop.sources d N n G f J u → csdr.rep_pt d N n z →
+    (∀ x : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n x → f (clus.mv n B x)=f x) →
+    cwop.omega d N n G c J u f (clus.mv n A z)=cwop.omega d N n G c J u f z
+  intro gr ar rf src rz fixed
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE
+  set GA := fun w => cmat.mul n (G w) (A w) with hGA
+  set BG := fun w => cmat.mul n (B w) (G w) with hBG
+  set v := fun j => clus.mv n (ccpa.ginv A) (u j) with hv
+  set test := clus.act n B f with ht
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have same : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (GA w) (BG w)
+    intro w fw; rw [hGA,hBG]; exact commute w fw
+  have s1 : cwop.sources d N n GA f J v
+    rw [hGA,hv]; exact cwop.sources_act_right d N n ok G A au ac (by rw [←hE]; exact ar) f J u src
+  have s2 := (cwop.sources.matrix_congr d N n GA BG same f loc J v).mp s1
+  have tsource : cwop.sources d N n G test J v
+    rw [ht]; apply (cwop.sources_act_left d N n G B bu bc f J v).mpr
+    rw [←hBG]; exact s2
+  have terms : ∀ x : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n x → test (clus.mv n G x)=f (clus.mv n G x)
+    intro x rx; rw [ht,clus.act_def]; exact fixed (clus.mv n G x) (csdr.rep_pt.mv d N n ok G x (by rw [←hE]; exact gr) rx)
+  have out : cwop.sources d N n G f J v
+    refine ⟨tsource.rep,?_,tsource.distinct⟩
+    intro x rx ne; apply tsource.cover x rx; rw [terms x rx]; exact ne
+  have first := cwop.act_omega d N n G A au ac f loc c J u z
+  rw [clus.act_def,←hGA,←hv] at first
+  have second := cwop.omega.matrix_congr d N n GA BG same f loc c J v z
+  have third := cwop.omega_act_left d N n G B c J v f z
+  rw [←ht,←hBG] at third
+  have replace : cwop.omega d N n G c J v test z=cwop.omega d N n G c J v f z
+    unfold cwop.omega; congr 1; apply csum.congr; intro j jj; unfold cwop.term; rw [terms (v j) (out.rep j jj)]
+  have collapse := cwop.omega_indep N0 d s n par G gu (by rw [←hN,←hE]; exact gr) f (by rw [←hN]; exact rf) c J J v u
+  rw [←hN] at collapse
+  rw [first,second,←third,replace,collapse out src z rz]
+
+#axioms cwop.omega.compact_stabilizer
+
++ cm_adelic.hom_action.left_rows (n r : ℕ) (rp : 0<r) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    clus.mv (n*r) (cm_adelic.hom_action r A (fun _ => cmat.id)) (cm_adelic.flatten r X)=
+      cm_adelic.flatten r (cmat.place_product n A X)
+  rw [cm_adelic.hom_action.flatten]; funext w; funext i
+  unfold cm_adelic.flatten cmat.place_product
+  exact cmat.mul_id_right r (cmat.mul n (A w) (X w)) (i/r) (i%r) (mod_lt.nat i r rp)
+
++ cm_adelic.hom_action.left_rows_mul (n r : ℕ) (rp : 0<r) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) :
+    cmat.mul (n*r) (cm_adelic.hom_action r A (fun _ => cmat.id) w)
+      (cm_adelic.hom_action r B (fun _ => cmat.id) w)=cm_adelic.hom_action r (cmat.place_product n A B) (fun _ => cmat.id) w
+  funext i; funext j
+  unfold cm_adelic.hom_action cmat.place_product
+  rw [cmat.kronecker_mul n r rp]; unfold cmat.kronecker
+  have eq : cmat.transpose cmat.id=cmat.id := by funext p; funext q; exact cmat.transpose_id p q
+  rw [eq,cmat.mul_id_right r cmat.id (i%r) (j%r) (mod_lt.nat j r rp)]
+
++ SplitDividedLattice.omega_packet_stabilizer (L : SplitDividedLattice (ℂ → ℝ)) (N0 d s r ell : ℕ) (rp : 0<r)
+    (par : cm_params N0 d) (factor : L.factors) (star : L.star=cm_conj_place)
+    (F : FiniteVacuumPacket) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (J : ℕ)
+    (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let n := L.rank in let m := n*r in
+    let G := cm_adelic.hom_action r L.inverse (fun _ => cmat.id) in
+    cm_adelic.left_unitary n A →
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (A w)) →
+    F.fixes_at_level n r ell (L.conjugate_action A) →
+    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => L.inverse w i j)) →
+    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => A w i j)) →
+    F.coordinates=m → F.cleared_phases d N ell →
+    (∀ j<F.terms, csdr.rep_pt d N m (F.center j)) →
+    (∀ j<F.terms, ∀ y : (ℂ → ℝ) → ℕ → ℂ, F.phase j y=cm_adelic.translate_phase d N F.coordinates (F.center j) y) →
+    cwop.sources d N m G F.value J u → csdr.rep_pt d N m (cm_adelic.flatten r X) →
+    cwop.omega d N m G c J u F.value (cm_adelic.flatten r (cmat.place_product n A X))=
+      cwop.omega d N m G c J u F.value (cm_adelic.flatten r X)
+  intro au0 ac0 stabilizes inv ar0 dim phases centers phys src rx
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE
+  set n := L.rank with hn; set m := n*r with hm
+  set G := cm_adelic.hom_action r L.inverse (fun _ => cmat.id) with hG
+  set B := L.conjugate_action A with hB
+  set AH := cm_adelic.hom_action r A (fun _ => cmat.id) with hAH
+  set BH := cm_adelic.hom_action r B (fun _ => cmat.id) with hBH
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at nf
+  have lu := SplitDividedLattice.pair_unitaries L factor star; rw [←hn] at lu
+  have bu0 : cm_adelic.left_unitary n B
+    rw [hB,hn]; unfold SplitDividedLattice.conjugate_action cmat.place_product
+    rw [←hn]; exact cm_adelic.left_unitary_product n L.inverse _ lu.2 (cm_adelic.left_unitary_product n A L.gamma au0 lu.1)
+  have bc0 : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (B w)
+    have fixed : F.fixes_at_level n r ell B := stabilizes
+    unfold FiniteVacuumPacket.fixes_at_level at fixed
+    cases fixed with principal permutation
+    · exact cm_adelic.principal_compact n ell B principal bu0
+    · exact permutation.1
+  have ri : cm_adelic.right_unitary r (fun _ => cmat.id) := cm_adelic.left_unitary.right r _ (cm_adelic.identity_unitary r)
+  have gu : cm_adelic.left_unitary m G := by rw [hm,hG]; exact cm_adelic.hom_action.unitary n r L.inverse _ lu.2 ri
+  have au : cm_adelic.left_unitary m AH := by rw [hm,hAH]; exact cm_adelic.hom_action.unitary n r A _ au0 ri
+  have bu : cm_adelic.left_unitary m BH := by rw [hm,hBH]; exact cm_adelic.hom_action.unitary n r B _ bu0 ri
+  have right : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w r cmat.id
+    intro w fw; obtain ⟨p,pw⟩ := fw; exact cmat.is_val_gl_id w (cpadic_place.ultrametric p w pw) r
+  have ac : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w m (AH w)
+    rw [hm,hAH]; exact cm_adelic.hom_action.compact n r A _ ac0 right
+  have bc : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w m (BH w)
+    rw [hm,hBH]; exact cm_adelic.hom_action.compact n r B _ bc0 right
+  have id : ∀ i<r, ∀ j<r, cm_finite_phase.represented E (fun _ => cmat.id i j) := by intro i ii j jj; exact cmat.identity_represented _ _ nf i j
+  have gre : ∀ i<m, ∀ j<m, cm_finite_phase.represented E (fun w => G w i j)
+    rw [hm,hG]; exact cm_adelic.hom_action.represented E nf.1 n r L.inverse _ inv id
+  have are : ∀ i<m, ∀ j<m, cm_finite_phase.represented E (fun w => AH w i j)
+    rw [hm,hAH]; exact cm_adelic.hom_action.represented E nf.1 n r A _ ar0 id
+  have row : ∀ w : ℂ → ℝ, cmat.eq_on n (cmat.mul n (L.inverse w) (A w)) (cmat.mul n (B w) (L.inverse w))
+    intro w i ii j jj
+    have inverse := (SplitDividedLattice.unitary L w factor).1; rw [←hn] at inverse
+    have mid : ∀ k<n, cmat.mul n (cmat.mul n (A w) (L.gamma w)) (L.inverse w) k j=A w k j
+      intro k kk; rw [cmat.mul_assoc,cmat.mul_congr_right n (A w) _ cmat.id k j (by intro b bb; exact inverse b bb j jj),cmat.mul_id_right n (A w) k j jj]
+    rw [hB]; unfold SplitDividedLattice.conjugate_action cmat.place_product
+    rw [←hn,cmat.mul_assoc n (L.inverse w) (cmat.mul n (A w) (L.gamma w)) (L.inverse w),cmat.mul_congr_right n (L.inverse w) _ (A w) i j mid]
+  have commute : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on m (cmat.mul m (G w) (AH w)) (cmat.mul m (BH w) (G w))
+    intro w fw i ii j jj
+    rw [hm] at ii jj
+    have first : cmat.mul m (G w) (AH w)=cm_adelic.hom_action r (cmat.place_product n L.inverse A) (fun _ => cmat.id) w
+      rw [hm,hG,hAH]; exact cm_adelic.hom_action.left_rows_mul n r rp L.inverse A w
+    have second : cmat.mul m (BH w) (G w)=cm_adelic.hom_action r (cmat.place_product n B L.inverse) (fun _ => cmat.id) w
+      rw [hm,hBH,hG]; exact cm_adelic.hom_action.left_rows_mul n r rp B L.inverse w
+    rw [first,second]; unfold cm_adelic.hom_action cmat.kronecker cmat.place_product
+    rw [row w (i/r) ((div_lt_iff_lt_mul.nat i n r rp).mpr ii) (j/r) ((div_lt_iff_lt_mul.nat j n r rp).mpr jj)]
+  have fixed : ∀ x : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N m x → F.value (clus.mv m BH x)=F.value x
+    intro x rx0
+    have phys0 : F.act d N (cm_adelic.vacuum d N (n*r))=F.value
+      rw [←hm,←dim]; exact FiniteVacuumPacket.act_vacuum F d N phys
+    have hit := FiniteVacuumPacket.value_of_fixes_at_level F d N n r ell B (cm_adelic.unflatten r x)
+      (by rw [←hm]; exact dim) phys0 phases bu0 stabilizes
+    rw [←cm_adelic.hom_action.left_rows n r rp,cm_adelic.flatten_unflatten,←hm,←hBH] at hit; exact hit
+  have loc : cwop.finite_local m F.value := by rw [←dim]; exact FiniteVacuumPacket.value_finite_local F d N phys
+  have reproduces := cwop.packet_reproduced N0 d s m par F dim (by rw [←hN]; exact phys) (by rw [←hN]; exact centers)
+  rw [←hN] at reproduces
+  have law := cwop.omega.compact_stabilizer N0 d s m par G AH BH gu au bu ac bc commute c J u F.value loc (cm_adelic.flatten r X)
+  rw [←hN,←hE] at law
+  have value := law gre are reproduces src rx fixed
+  rw [hm,hAH,cm_adelic.hom_action.left_rows n r rp,←hm] at value
+  exact value
+
+#axioms cm_adelic.hom_action.left_rows
+#axioms cm_adelic.hom_action.left_rows_mul
+#axioms SplitDividedLattice.omega_packet_stabilizer
+
++ cwop.omega.finite_local (d N n : ℕ) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (c : ℂ) (J : ℕ)
+    (u : ℕ → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    cwop.finite_local n (cwop.omega d N n G c J u f)
+  intro X Y h
+  unfold cwop.omega; congr 1; apply csum.congr; intro j jj
+  unfold cwop.term cwop.ker
+  rw [cm_adelic.vacuum_translate.congr_finite d N n _ X Y h]
+
+#axioms cwop.omega.finite_local

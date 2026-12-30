@@ -1,0 +1,53 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The remaining addition rule is digitPoint_add_coneAdd. All
+-- hypotheses on the vectors are finite joint histograms or equalities.
+import modular.period_single_geometry
+
+-> gr.sum (g : ℕ) (U V W : FiniteDraw (ℕ → GaussInt)) : Prop :=
+  U.size=W.size ∧ V.size=W.size ∧
+  ∀ i<W.size, ∀ k<g, W.run i k=gi.add (U.run i k) (V.run i k)
+
+-> ms.exchange (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α) : Prop :=
+  ∀ U V W r s, gr.joint (p^(r+s)) g U V → gr.sum g U V W →
+    ∀ a b e d, pw.ok r a → pw.ok s b → pw.ok r e → pw.ok s d → pw.le a e → pw.le b d →
+      D.space.join (P.point W a b) (P.point V e d)=D.space.join (P.point U a b) (P.point V e d)
+
+-> ms.refines (P : PeriodPair α) : Prop :=
+  ∀ (V : FiniteDraw (ℕ → GaussInt)) (l : ℕ), 0<V.size → 0<l → ∀ r s a b,
+    pw.ok r a → pw.ok s b → P.point (gr.copy V l) a b=P.point V a b
+
++ gr.sum.swap (g : ℕ) (U V W : FiniteDraw (ℕ → GaussInt)) (h : gr.sum g U V W) : gr.sum g V U W
+  refine ⟨h.2.1,h.1,?_⟩;intro i hi k hk;rw [h.2.2 i hi k hk,gi.add_comm]
+
++ gr.diff.sum (g : ℕ) (V E : FiniteDraw (ℕ → GaussInt)) :
+    gr.sum g (gr.draw V.size E.size (gr.diff V E)) (gr.fresh V.size E) (gr.copy V E.size)
+  refine ⟨rfl,rfl,?_⟩;intro i hi k hk
+  unfold gr.fresh gr.copy gr.draw;simp
+  ext <;> (unfold gr.diff gi.sub gi.add;simp;ring)
+
++ ms.insert (D : GaussianDigits α) (p g : ℕ) (hp : 0<p) (P : PeriodPair α) (fr : bp.frame D p)
+    (h : ms.geometry D p g P) (V E : FiniteDraw (ℕ → GaussInt)) (r s : ℕ)
+    (v : gi.uniform V (p^(r+s)) g) (e : gi.uniform E (p^(r+s)) g)
+    (a b d : ℕ → ℕ → ℝ → ℝ) (ha : pw.ok r a) (hb : pw.ok r b) (hd : pw.ok s d)
+    (y : α) (obs : ms.site D P V.size y) :
+    D.pair p (ms.first P (gr.copy V E.size) b) y≤D.pair p
+      (D.space.join (ms.first P (gr.copy V E.size) b) (P.point (gr.fresh V.size E) a d)) y
+  set x := P.point (gr.fresh V.size E) a d with ex
+  have site : ms.site D P (V.size*E.size) x
+    rw [ex];exact ms.site.here D P (gr.fresh V.size E) r s a d ha hd
+  have short := gi.uniform.truncate V p r (r+s) g hp (by omega) v
+  have fresh : gi.uniform (gr.fresh V.size E) (p^(r+s)) g
+    exact gr.rows.uniform V.size E.size (p^(r+s)) g (fun _ => E.run) ⟨v.1,e.1,by intro i hi;exact e⟩
+  have ind : ms.hidden D P (p^r) g (gr.copy V E.size) D.zero x
+    unfold ms.hidden;right;right
+    refine ⟨V.size,E.size,(fun i _ => V.run i),rfl,gr.copy.cols V _ _ _ e.1 short,?_,?_⟩
+    · unfold ms.other;trivial
+    unfold ms.other;right;exact ⟨E.run,r,s,a,d,ha,hd,ex⟩
+  have tx := ms.independent D p g hp P fr h _ _ _ ind b hb
+  have pos := h.2.2.1
+  have u : gi.uniform (gr.copy V E.size) (p^(r+0)) g
+    rw [add_zero.nat];exact gr.copy.uniform V _ _ _ e.1 short
+  have nn : 0≤D.inner x (ms.first P (gr.copy V E.size) b) := pos _ r 0 u b pw.blank hb (pw.blank.ok 0) _ x site
+  have l : D.pair p (ms.first P (gr.copy V E.size) b) x≤D.inner x (ms.first P (gr.copy V E.size) b) := by linarith
+  have nx : 0≤D.inner y x := by rw [ex];exact pos _ r s fresh a d ha hd _ y obs
+  linarith [bp.increase D p fr.2.1 fr.2.2.1 fr.2.2.2.2 fr.2.2.2.1 _ x y l]

@@ -1,6 +1,6 @@
 -- A nonzero dependence between three rows of length two induces
 -- the three equations of finite_three_squares.
-import finite_three_squares
+import finite.three_squares
 import frame_level_separation
 import frame_small_examples
 

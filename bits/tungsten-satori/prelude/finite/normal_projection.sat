@@ -1,0 +1,57 @@
+-- An orthogonal projector onto the common kernel of the columns.
+import finite.parallel_projection
+
+-> fov.normal (k d : ℕ) (U P : ℕ → ℕ → ℝ) : Prop :=
+  fp.proj d P ∧ (∀ i < d, fpl.normal d (fbi.map k U) (P i)) ∧
+    ∀ v, fpl.normal d (fbi.map k U) v → fov.fix d P v
+
++ fov.project (k d n : ℕ) (U : ℕ → ℕ → ℕ → ℝ) (o : 0 < n)
+    (g : ∀ i < n, ∀ x y, finite_l2.dot d (fbi.map k (U i) x) (fbi.map k (U i) y) =
+      finite_l2.dot d (fbi.map k (U 0) x) (fbi.map k (U 0) y)) :
+    ∃ r : ℕ, ∃ P, ∀ i < n, fov.normal k d (U i) (P i) ∧ smq.tr d (P i) = (d:ℝ)-(r:ℝ)
+  let V := fun i j => fbi.map k (U i) (fp.unit j)
+  obtain ⟨r,P,t,_⟩ := fov.parallel d n V o (by intro i hi x y; rw [V_def]; exact g i hi _ _) k
+  refine ⟨r,P,?_⟩; intro i hi
+  obtain ⟨⟨u,v,w⟩,l⟩ := t i hi
+  refine ⟨⟨u,?_,?_⟩,?_⟩
+  · intro j hj x; rw [←fbi.adjoint]
+    apply flr.zero; intro y hy
+    rw [←fp.read k y _ hy,finite_l2.dot_comm,fbi.adjoint]; have t := v y hy j hj; rw [V_def] at t; exact t
+  · intro x a; apply w; intro j hj; rw [V_def,finite_l2.dot_comm]; exact a _
+  unfold fp.loss at l; rw [sum_sub.real,sum_const.real] at l
+  unfold smq.tr; linarith
+
++ fov.tr (d : ℕ) (P : ℕ → ℕ → ℝ) (p : fp.proj d P) :
+    smq.inner d P P = smq.tr d P
+  unfold smq.inner; unfold smq.tr; apply sum_below.congr; intro i hi; exact p i hi i hi
+
++ fov.perp (k d : ℕ) (U P : ℕ → ℕ → ℝ) (p : fov.normal k d U P) :
+    smq.inner d P (fhn.gram k U) = 0
+  unfold smq.inner; apply sum_below.eq_zero.real; intro i hi; exact p.2.1 i hi (U i)
+
++ fov.fixed (d : ℕ) (P : ℕ → ℕ → ℝ) (x : ℕ → ℝ) (h : fov.fix d P x) :
+    smq.inner d P (smq.dyad x) = finite_l2.dot d x x
+  rw [stq.quadratic]; exact fci.replace d (fp.apply d P x) x h x
+
++ fov.cross (d : ℕ) (P Q : ℕ → ℕ → ℝ) (p : fp.proj d P) (q : fp.proj d Q) :
+    smq.inner d P Q = ∑ i < d, finite_l2.dot d (fp.apply d P (Q i)) (fp.apply d P (Q i))
+  have e : ∀ i, finite_l2.dot d (fp.apply d P (Q i)) (fp.apply d P (Q i)) =
+      ∑ j < d, finite_l2.dot d (P j) (Q i)*Q i j
+    intro i; rw [←fp.pair d P p]; unfold finite_l2.dot; apply sum_below.congr; intro j hj; rw [fp.apply,finite_l2.dot]
+  simp only [e]; rw [sum_below.swap.real]; unfold smq.inner; apply sum_below.congr; intro i hi
+  have y := fp.reproduce d Q q (P i) i hi
+  rw [fp.apply,finite_l2.dot_comm d (Q i) (P i)] at y
+  rw [←y,finite_l2.dot]; apply sum_below.congr; intro j hj
+  rw [fp.sym d Q q i j hi hj,mul_comm.real]; congr 1; apply sum_below.congr; intro l hl; ring
+
++ fov.overlap (d : ℕ) (P Q : ℕ → ℕ → ℝ) (p : fp.proj d P) (q : fp.proj d Q)
+    (v : ℕ → ℝ) (h : finite_l2.dot d v v = 1) (a : fov.fix d P v) (b : fov.fix d Q v) :
+    1 ≤ smq.inner d P Q
+  rw [fov.cross d P Q p q,←h,finite_l2.dot]; apply sum_le.real; intro i hi
+  let x := fp.apply d P (Q i)
+  have e : finite_l2.dot d x v = v i
+    rw [x_def,finite_l2.dot_comm,fp.adjoint d P p,finite_l2.dot_comm,fci.replace d (fp.apply d P v) v (by intro j hj; exact a j hj),finite_l2.dot_comm]
+    exact b i hi
+  have t := fp.norm d (fun j => x j-v i*v j)
+  rw [fp.subtract,finite_l2.dot_comm d x,fp.subtract,finite_l2.dot_comm d v (fun j => x j-v i*v j),fp.subtract,finite_l2.dot_comm d v x,e,h] at t
+  rw [←x_def]; change v i*v i ≤ finite_l2.dot d x x; linarith

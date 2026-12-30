@@ -1,7 +1,7 @@
 -- A family of lower and upper bounds has a common point exactly
 -- when every opposing pair is compatible. For infinitely many
 -- solutions each lower bound must be strictly below each upper.
-import finite_separation
+import finite.separation
 import power_bounds
 import plane_finiteness
 

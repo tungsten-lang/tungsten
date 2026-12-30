@@ -1,0 +1,55 @@
+-- Three samples certify the global integer optimum. A neighbor
+-- may skip eight, the singular alphabet of the shifted identity.
+import dyadic.matching_samples
+
+-> mkc.next (i j : ℕ) : Prop := i+1 = j ∨ (i = 7 ∧ j = 9)
+
++ mkc.skip (i j k : ℕ) (p : mkc.next i j) (q : k ≠ 8) (a : k < j) : k ≤ i
+  unfold mkc.next at p; omega
+
+structure mkc.Bracket :=
+  (A : mxp.Ratio)
+  (B : mxp.Ratio)
+  (r : mxp.Ratio)
+  (l : mkc.Sample)
+  (m : mkc.Sample)
+  (u : mkc.Sample)
+
+-> mkc.valid (w : mkc.Bracket) : Prop :=
+  w.m.k ≠ 8 ∧ mkc.next w.l.k w.m.k ∧ mkc.next w.m.k w.u.k ∧
+  mkc.outer w.A w.B w.r w.l ∧ mkc.inner w.A w.B w.r w.m ∧ mkc.outer w.A w.B w.r w.u
+
+-> mkc.rate (w : mkc.Bracket) (k : ℕ) : ℝ :=
+  mxp.score (k:ℝ) (mkc.exact_cost w.A w.B (k:ℝ))
+
++ mkc.separate (w : mkc.Bracket) (h : mkc.valid w)
+    (k : ℕ) (a : 1 < k) (b : k ≠ 8) (e : k ≠ w.m.k) :
+    mkc.rate w w.m.k < mxp.num w.r ∧ mxp.num w.r < mkc.rate w k
+  obtain ⟨v,i,j,l,m,u⟩ := h
+  have low := mkc.inner_ok _ _ _ _ m
+  have c := mkc.curve (mxp.num w.A) (mxp.num w.B)
+  have p : ∀ x, 1 < x → 0 < mkc.exact_cost w.A w.B x
+    intro x hx; exact mkc.pos (mxp.num w.A) (mxp.num w.B) x hx
+  have y : (w.l.k:ℝ) < (w.m.k:ℝ)
+    rw [cast_lt.real]; unfold mkc.next at i; omega
+  have z : (w.m.k:ℝ) < (w.u.k:ℝ)
+    rw [cast_lt.real]; unfold mkc.next at j; omega
+  have outside : (k:ℝ) ≤ (w.l.k:ℝ) ∨ (w.u.k:ℝ) ≤ (k:ℝ)
+    rw [cast_le.real,cast_le.real]
+    by_cases t : k < w.m.k
+    · left; exact mkc.skip _ _ _ i b t
+    · right; by_contra bad
+      have g := mkc.skip _ _ k j b (by omega); omega
+  have left := mkc.outer_ok _ _ _ _ l
+  have right := mkc.outer_ok _ _ _ _ u
+  exact ⟨low,mxp.bracket (mkc.exact_cost w.A w.B) c p _ _ _ _ (mkc.at _ l.1) y z left low right _ (mkc.at k a) outside⟩
+
++ db.matching_optimal (w : mkc.Bracket) (h : mkc.valid w)
+    (k : ℕ) (a : 1 < k) (b : k ≠ 8) :
+    mkc.rate w w.m.k ≤ mkc.rate w k ∧ (mkc.rate w w.m.k = mkc.rate w k ↔ k = w.m.k)
+  by_cases e : k = w.m.k
+  · rw [e]; linarith
+  · obtain ⟨l,r⟩ := mkc.separate w h k a b e
+    refine ⟨by linarith,?_⟩; constructor
+    · intro t; exfalso; linarith
+    · intro t; exfalso; exact e t

@@ -1,4 +1,4 @@
-import finite_sixteen_completion
+import finite.sixteen_completion
 
 + xtt.extend (A : ℕ → ℕ → ℝ) (g : sqf.frame 47 1112 A A 48 1) :
     ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < 1112, B i = A i) ∧

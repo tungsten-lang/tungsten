@@ -1,5 +1,5 @@
-import finite_overlap_pair
-import finite_plane_insert
+import finite.overlap_pair
+import finite.plane_insert
 
 -- The difference above 25,000 is positive but less than one
 -- before integer rounding. Diagonal pairs count with weight three.

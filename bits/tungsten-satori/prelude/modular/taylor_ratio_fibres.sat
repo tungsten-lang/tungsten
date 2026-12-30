@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Recover a scalar label and its filtered graph from an actual
+-- operator. The label acts on the active quotient only.
+import modular.taylor_ratio_operators
+
+-> zz.reading (A : CommRing σ) (U : σ → σ) (J : σ → Prop)
+    (e : σ) (f : σ → σ) : σ :=
+  choice (fun b => vz.at A U J e b f)
+
++ zz.read (M : JetGeometry σ η) (A : CommRing σ) (U V : σ → σ)
+    (I J : σ → Prop) (pen : tz.pencil M A U V I J)
+    (e : σ) (cyc : tz.cyclic A I J e) (f : σ → σ) (op : vz.operator M f) :
+    vz.at A U J e (zz.reading A U J e f) f
+  obtain ⟨x,h⟩ := vz.column M f U op pen.1 e
+  obtain ⟨b,k⟩ := cyc.2 x (yz.active M A U V I J pen f op e x cyc.1 h)
+  have ok : ∃ b, vz.at A U J e b f := ⟨b,x,h,k⟩
+  unfold zz.reading;exact choice.spec (fun b => vz.at A U J e b f) ok
+
++ zz.fibre (M : JetGeometry σ η) (C : SectionChart α σ)
+    (A : CommRing σ) (U V : σ → σ) (L : σ → α → α)
+    (z : α) (d : ℝ) (I J : σ → Prop) (pen : tz.pencil M A U V I J)
+    (lines : yz.lines C A U V L z d I J) (e : σ) (cyc : tz.cyclic A I J e)
+    (f : σ → σ) (op : vz.operator M f) (onto : ∀ x, ∃ y, f y=x) (s : σ) (label : vz.at A U J e s f)
+    (x y : σ) :
+    C.H (L s z) d (C.J.add (U x) (V y)) ↔
+      C.H (L A.one z) d (C.J.add (f (U x)) (V y))
+  obtain ⟨u,eq⟩ := vz.column M f U op pen.1 x
+  have diag := yz.diag C A U V L z d I J lines
+  have a := vz.act M A U V f I J op pen e s cyc label x u
+  rw [lines s x y,eq,diag u y]
+  constructor
+  · intro left;have k := a left.1 eq
+    refine ⟨k.1,?_⟩;intro t ht;rw [←k.2 t ht,left.2 t ht]
+  intro right
+  obtain ⟨v,ev⟩ := yz.preimage M f V op onto pen.2.1 u
+  have ax := ((vz.diag M A U V f I J op pen x v u u eq ev).mp ⟨right.1,by intro t ht;rfl⟩).1
+  have k := a ax eq
+  refine ⟨ax,?_⟩;intro t ht;rw [k.2 t ht,right.2 t ht]

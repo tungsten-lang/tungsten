@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Testing a positive filtration on a subspace reads off
+-- the integral of its clipping to that subspace.
+import modular.filtration_indicator_mass
+
++ mz.read (P : JetGeometry σ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart P r C K)
+    (A : σ → Prop) (a : P.ok A)
+    (y w : α) (p : mz.pos C y) (t : mz.trim C A y w) :
+    K.inner (mz.atom C A) y=K.inner w C.a
+  have u := mz.indicator P r C K h A a
+  have q := mz.nonneg C A y w p t
+  have f : mz.inside C A w
+    intro z v j;exact ((t z v).mp j).2
+  have z := mz.indicator P r C K h _ (mz.null P r C K h).1
+  have d : mz.pos C (C.S 1 (mz.origin C)) := mz.shift C K h.2.1 _ (mz.positive _ _ _ z) 1 (by linarith)
+  have l := mz.local P r C K h A a _ y w (mz.positive _ _ _ u) p (mz.support _ _ _ u (mz.zero P r C K h A a)) t
+  have j := mz.local P r C K h A a w _ _ q d f (mz.slice P r C K h A a)
+  rw [h.1.1.1.1 w,h.1.1.1.1 w,h.2.1.1.2.2.2.1,mz.vanish P r C K h] at j
+  linarith
+
++ mz.layer (P : JetGeometry σ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart P r C K)
+    (A : σ → Prop) (a : P.ok A) (x y : α) (c : ℝ)
+    (p : mz.pos C x) (i : mz.inside C A x) (q : mz.pos C y) (d : 0≤c) :
+    K.inner (mz.clip C A (C.S c x)) y=K.inner x y+c*K.inner (mz.atom C A) y
+  have s := mz.shift C K h.2.1 x p c d
+  have t := mz.restrict P r C K h A a y q
+  have b := mz.restrict P r C K h A a _ s
+  have v := mz.nonneg C A _ _ s b
+  have f := mz.nonneg C A _ _ q t
+  have m : mz.inside C A (mz.clip C A y)
+    intro z u g;exact ((t z u).mp g).2
+  have n : mz.inside C A (mz.clip C A (C.S c x))
+    intro z u g;exact ((b z u).mp g).2
+  have e := mz.local P r C K h A a _ _ _ f s m b
+  rw [h.1.1.1.1 (mz.clip C A y),h.1.1.1.1 (mz.clip C A y),h.2.1.1.2.2.2.1] at e
+  rw [mz.local P r C K h A a _ _ _ v q n t,mz.local P r C K h A a _ _ _ p q i t,mz.read P r C K h A a _ _ q t]
+  exact e.symm

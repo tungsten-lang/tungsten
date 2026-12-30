@@ -1,0 +1,32 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Approximation of any finite test against a fixed lifted
+-- flag. All coordinates must use the same cover and test.
+-- There is no optimality or gradient condition on either one.
+import modular.section_test_coordinates
+import modular.section_frobenius_substitution
+
+-> cz.approx (S : SectionRanks β) (P : UnitPencil α δ) (s : ℕ → ℕ)
+    (X : ℕ → α) (B : ℕ → ℝ → ℝ) (c : ℝ) (A : ℕ → β) (w : δ) : Prop :=
+  ∀ y, P.X.finite y → ∀ e : ℝ, 0<e →
+    ∃ T : SectionRanks β, ∃ q p U, 0<q ∧ cz.substitute S T B c q p ∧ cz.test T U ∧
+      ((q:ℝ)*c)^2*(cz.contacts P S.n s X y-e)≤U (cz.contact T) ∧
+      U T.quot≤((q:ℝ)*c)^2*(P.X.deg y+e) ∧
+      U (cz.pulled S T q p A)≤((q:ℝ)*c)^2*(P.B.inner w y+e)
+
++ cz.dual (S : SectionRanks β) (h : cz.system S) (P : UnitPencil α δ)
+    (s : ℕ → ℕ) (X : ℕ → α) (B : ℕ → ℝ → ℝ) (c : ℝ) (l : 0<c) (w : δ)
+    (a : cz.approx S P s X B c S.span w) (y : δ) (f : P.X.finite y) :
+    hn.objective P.X S.n s X y≤P.B.inner w y
+  have t : ∀ e : ℝ, 0<e → cz.contacts P S.n s X y-e-(P.X.deg y+e)≤P.B.inner w y+e
+    intro e pe
+    obtain ⟨T,q,p,U,pq,i,b,u,v,z⟩ := a y f e pe
+    have d := cz.scale S T h B c l q p i
+    have m := cz.variational T d.1 U b
+    rw [cz.linear T U b,←cz.transport S T h q p d] at m
+    have pc := mul_pos.real _ _ ((cast_pos.real q).mpr pq) l
+    apply cz.cancel _ _ _ pc
+    linarith
+  have k : cz.contacts P S.n s X y-P.X.deg y≤P.B.inner w y
+    by_contra bad
+    linarith [t ((cz.contacts P S.n s X y-P.X.deg y-P.B.inner w y)/4) (by linarith)]
+  exact k

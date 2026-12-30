@@ -1,4 +1,4 @@
-import simple_pairing_anchor_rank
+import simple.pairing_anchor_rank
 
 + cmt.shorter : (∃ A, sqf.frame 47 1110 A A 48 1 ∧ fcm.test 47 1110 A 0 1) ↔
     ∃ A, fqr.prefix 47 1077 7 A ∧ fcm.test 47 1077 A 0 1

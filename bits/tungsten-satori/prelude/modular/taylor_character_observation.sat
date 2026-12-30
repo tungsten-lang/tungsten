@@ -1,0 +1,29 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Compare the polynomial output with the observed flag. Only the
+-- finite product description of the two flags enters this step.
+import modular.taylor_character_span
+
++ sz.observe (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (A : CommRing σ) (U V : σ → σ)
+    (o : iz.model M E r) (b : bz.base C K) (j : ez.stable M C) (lin : bz.linear C)
+    (T : OrbitTriple α) (p k u n D : ℕ) (field : hz.field M.A p) (after : jz.after M p D)
+    (a d : ℝ) (ha : 0<a) (hd : 0<d) (scale : d≤((p^k:ℕ):ℝ)/jz.scale p D)
+    (l v : σ) (partition : sz.partition A l v)
+    (t : ℕ → σ) (x y : σ)
+    (left : A.mul (sz.labels A t 1 0) x=A.one) (right : A.mul (sz.labels A t 3 2) y=A.one)
+    (s : σ) (ratio : s=sz.ratio A (p^k) t x y)
+    (w : α)
+    (dm : ∀ g i m, C.H T.y g (C.J.add (U i) (V m)) ↔ sz.binary A p u n l v A.one d g i m)
+    (dw : ∀ g i m, C.H w g (C.J.add (U i) (V m)) ↔ sz.binary A p u n l v s d g i m)
+    (axes : sz.split C U V T (((p^k:ℕ):ℝ)/jz.scale p D))
+    (seed : sz.characters M A V (sz.test A p u (n+1) a d (sz.mask A p a l v))
+      (fun z => z=sz.generator A p u n (sz.piece u n l v)) t)
+    (weights : bz.weights C.U 3 (yx.four T.down T.y T.up T.up)) :
+    (∀ x, C.H w 0 x) ∧ rz.presentation M C (yx.four T.down T.y T.up T.up) p w
+  constructor
+  · intro z;obtain ⟨i,m,h⟩ := axes.1 z;rw [h,dw];left;linarith
+  refine ⟨weights,?_⟩;intro eps pe
+  obtain ⟨N,late,generate⟩ := sz.synthesize M E r C K A U V o b j lin T p k u n D field after a d ha hd scale l v partition t x y left right s ratio dm axes seed (weights 1 (by omega)) eps pe
+  refine ⟨N,late,?_⟩
+  intro g z hz;obtain ⟨i,m,h⟩ := axes.1 z;rw [h] at hz ⊢
+  exact generate g i m ((dw g i m).mp hz)

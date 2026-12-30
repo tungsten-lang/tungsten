@@ -1,0 +1,35 @@
+-- An approximately normalized averaging kernel can be tested before multiplying by node weights.
+import modular.quadrature_coupling
+
++ amp.kernel.error (c s a δ : ℝ) (na : 0≤a) (err : |c-s|≤δ) :
+    |c*a-a*s|≤δ*a
+  have e : c*a-a*s=(c-s)*a := by ring
+  rw [e,abs_mul.real,abs_of_nonneg.real a na]
+  exact mul_le_mul_of_nonneg_right.real _ _ _ err na
+
++ amp.quad.kernel (n m : ℕ) (X : ℕ → α) (Y : ℕ → β) (a d : ℕ → ℝ)
+    (K : ℕ → ℕ → ℝ) (f : α → ℂ) (g : β → ℂ) (L B δ : ℝ)
+    (na : ∀ i<n, 0≤a i) (nd : ∀ j<m, 0≤d j) (nb : 0≤B) (ne : 0≤δ)
+    (nn : ∀ i<n, ∀ j<m, 0≤K i j)
+    (row : ∀ i<n, (∑ j<m, d j*K i j)≤2)
+    (left : ∀ i<n, f (X i)≠complex.zero → |1-(∑ j<m, d j*K i j)|≤δ)
+    (right : ∀ j<m, g (Y j)≠complex.zero → |L-(∑ i<n, a i*K i j)|≤δ)
+    (bf : ∀ i<n, complex.abs (f (X i))≤B)
+    (bg : ∀ j<m, complex.abs (g (Y j))≤B)
+    (near : ∀ i<n, ∀ j<m, K i j≠0 → complex.abs (complex.sub (f (X i)) (g (Y j)))≤δ) :
+    complex.abs (complex.sub (amp.quad n X a f) (complex.mul (complex.of_real L) (amp.quad m Y d g)))≤
+      δ*((B+2)*(∑ i<n, a i)+B*(∑ j<m, d j))
+  have cols : ∀ j, (∑ i<n, a i*(d j*K i j))=d j*(∑ i<n, a i*K i j)
+    intro j;rw [←sum_const_mul.real];apply sum_congr.real;intro i hi;ring
+  apply amp.quad.couple n m X Y a d (fun i j => a i*(d j*K i j)) f g L B δ na nd nb ne
+  · intro i hi j hj;exact mul_nonneg.real _ _ (na i hi) (mul_nonneg.real _ _ (nd j hj) (nn i hi j hj))
+  · intro i hi;rw [sum_const_mul.real]
+    nlinarith [mul_le_mul_of_nonneg_left.real _ _ _ (row i hi) (na i hi)]
+  · intro i hi z;rw [sum_const_mul.real]
+    have t := amp.kernel.error 1 _ _ _ (na i hi) (left i hi z)
+    rw [one_mul.real] at t;exact t
+  · intro j hj z;rw [cols j]
+    exact amp.kernel.error L _ _ _ (nd j hj) (right j hj z)
+  · exact bf
+  · exact bg
+  intro i hi j hj nz;apply near i hi j hj;intro z;apply nz;rw [z];ring

@@ -1,0 +1,64 @@
+-- The tail of a symmetric matrix completion supplies the
+-- contractions for the improved insertion bound.
+import finite.normal_moments
+import finite.residual_insert
+
++ fhn.restore (k n d : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (a c : ℝ)
+    (h : smq.data k (n+d) T (a^2-1) c) (t : ∀ i < n+d, smq.tr k (T i) = a)
+    (A : ℕ → ℕ → ℝ) (b : ∀ i < n, T i = smq.dyad (A i))
+    (r : flr.detect k n A) (o : 0 < n) (u : 0 < d) (p : 0 < a) (l : ((d:ℝ)-2)*((d:ℝ)-1) < 2*a^2) :
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+  have g := h.2.2.2.2.2
+  let M := fbt.tail n T
+  have v : ∀ i < d, smq.sym (M i)
+    intro i hi; rw [M_def,fbt.tail]; exact h.2.2.2.1 (n+i) (by omega)
+  have e : fbt.cross k d M := by rw [M_def]; exact fbt.remainder k n d T _ _ h A b
+  have m : ∀ i < d, smq.tr k (M i) = a
+    intro i hi; rw [M_def,fbt.tail,t (n+i) (by omega)]
+  have j : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = (a^2-1)*fp.unit i j+1
+    intro i hi j hj; rw [M_def]; unfold fbt.tail; rw [g (n+i) (by omega) (n+j) (by omega)]
+    unfold fp.unit; by_cases q : j = i
+    · rw [if_pos q,if_pos (by omega)]
+    · rw [if_neg q,if_neg (by omega)]
+  have z : ∀ i < n, ∀ j < d, smq.inner k (M j) (smq.dyad (A i)) = 1
+    intro i hi j hj; rw [←b i hi,M_def,fbt.tail,g (n+j) (by omega) i (by omega),fp.unit,if_neg (by omega)]; ring
+  exact fhn.extract k d n M a v e m j A r o z u p l
+
+-> fhn.room (k d : ℕ) : Prop := d ≤ k ∧ (d-2)*(d-1) < 2*(k+2)
+
++ fhn.less (k d m : ℕ) (b : fhn.room k d) (l : m ≤ d) : fhn.room k m
+  have t : (m-2)*(m-1) ≤ (d-2)*(d-1)
+    have x : m-2 ≤ d-2 := by omega
+    have y : m-1 ≤ d-1 := by omega
+    nlinarith
+  obtain ⟨u,v⟩ := b
+  exact ⟨by omega,by omega⟩
+
++ fhn.cast (k d : ℕ) (b : fhn.room k d) (a : ℝ) (z : a^2 = (k:ℝ)+2) (l : 0 < d) :
+    ((d:ℝ)-2)*((d:ℝ)-1) < 2*a^2
+  by_cases q : d = 1
+  · rw [q,cast_one.real,z]; linarith [cast_nonneg.real k]
+  have t := (cast_lt.real _ _).mpr b.2
+  have c : ((2:ℕ):ℝ) = 2 := by decide
+  have h : ((d-2:ℕ):ℝ)+2 = (d:ℝ)
+    have e : d-2+2 = d := by omega
+    rw [←c,←cast_add.real,e]
+  have g : ((d-1:ℕ):ℝ)+1 = (d:ℝ)
+    have e : d-1+1 = d := by omega
+    rw [←cast_one.real,←cast_add.real,e]
+  have x : ((d-2:ℕ):ℝ) = (d:ℝ)-2 := by linarith
+  have y : ((d-1:ℕ):ℝ) = (d:ℝ)-1 := by linarith
+  simp only [cast_mul.real,cast_add.real,c,x,y] at t
+  rw [z]; exact t
+
++ fhn.insert (k n l : ℕ) (u : 3 ≤ k) (y : 2*(n+(l+1)) = k*(k+1)) (b : fhn.room k (l+1))
+    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+  have f := fqr.span k n (l+1) u b.1 y a A p z h
+  have m : n+l+1 = n+(l+1) := by omega
+  obtain ⟨T,e,t,g⟩ := fqm.extend_matrices k n l (by rw [m]; exact y) a A p z h
+  have v : (k:ℝ)+1 = a^2-1 := by linarith
+  rw [m,v] at e; rw [m] at t
+  have s := b.1
+  exact fhn.restore k n (l+1) T a _ e t A g f (by nlinarith) (by omega) p (fhn.cast k _ b a z (by omega))

@@ -42,7 +42,7 @@ number of generators or theorem statement is supplied.
    give the ordered law C(p,q). The three-stage cascade requires three
    rounds because a new generator in the second round uses a generator
    from the first.
-3. [DETOUR](../../lib/discovery_frontier.w) compares the closed family
+3. [DETOUR](../../lib/discovery/discovery_frontier.w) compares the closed family
    with up to three reductions. A projection tries to recover the original
    parameters when they occur as independent coordinates of the embedding.
    A translation solves for a two-sided unit of the bilinear part, or tries

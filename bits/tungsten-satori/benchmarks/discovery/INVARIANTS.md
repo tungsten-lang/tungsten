@@ -16,7 +16,7 @@ D=bits/tungsten-satori/benchmarks/discovery
 ## How coordinates become reusable expressions
 
 The `hidden` input expands a polynomial of degree eight. These are the
-expressions recovered by the [search](../../lib/invariant_discovery.w).
+expressions recovered by the [search](../../lib/discovery/invariant_discovery.w).
 
 ```text
 u = x
@@ -48,7 +48,7 @@ basis, adjoining a generator and its products with every existing axis.
 For a generator of weight d, the new weights are the old weights times d.
 Unused coordinates are zero on the input image.
 
-[DETOUR](../../lib/discovery_frontier.w) explores pivot orders. A state
+[DETOUR](../../lib/discovery/discovery_frontier.w) explores pivot orders. A state
 contains the residual polynomial, the remaining variables, the weights
 and the occupied slots. Each extra dimension costs 256, enough to
 prioritize a narrower algebra over a shorter list of shift terms. For

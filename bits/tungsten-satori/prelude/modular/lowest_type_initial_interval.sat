@@ -1,0 +1,50 @@
+import modular.polar_deformation_limit
+
++ ktype.patch.uniform (n : ℕ) (s : ℕ → ℝ) (m : ℕ → ℤ) (P Z : Mat n n) (p : cmat.is_pd n P) (z : cmat.is_pd n Z) :
+    ∃ r M : ℝ, 0<r ∧ 0<M ∧ ∀ j x, cmat.in_max_compact n s j → cmat.in_max_compact n s x →
+      ∀ w, complex.abs (complex.sub w (complex.of_real 0))<r → ktype.patch n m P (ktype.shift n Z w) j x
+  apply ktype.disc n s (complex.of_real 0) (fun j x w _ => ktype.patch n m P (ktype.shift n Z w) j x)
+  intro J X W j x g h k a b y u v big
+  have t := ktype.shift.limit n Z z W v
+  have l := ktype.orbit.limit n _ _ _ _ (cmat.tends.const n P) y
+  have q := ktype.orbit.pd n s P j p a
+  have c := ktype.orbit.limit n _ _ _ _ t u
+  have d : cmat.tends n (fun i => ktype.orbit n (ktype.shift n Z (W i)) (X i)) cmat.id
+    apply cmat.tends.congr n _ _ _ _ c _ (ktype.orbit.id n s x b);intro i;exact cmat.eq_on_refl n _
+  obtain ⟨N,r⟩ := ktype.accretive.open n _ _ (cmat.pd_identity n) t
+  obtain ⟨M,s1⟩ := ktype.product.open n _ _ _ q l t
+  obtain ⟨R,s2⟩ := ktype.product.open n _ _ _ q l d
+  have aa : cmat.is_accretive n (ktype.orbit n P j) := q.2
+  have bb : cmat.is_accretive n cmat.id := (cmat.pd_identity n).2
+  have f := ktype.defect.limit n m _ _ (ktype.orbit n P j) cmat.id l d aa bb
+  rw [ktype.defect.id n m _ aa] at f
+  obtain ⟨D,s3⟩ := f (1/2) (by linarith)
+  refine ⟨N+M+R+D,r (N+M+R+D) (by omega),s1 (N+M+R+D) (by omega),s2 (N+M+R+D) (by omega),?_⟩
+  have e := s3 (N+M+R+D) (by omega)
+  have o : ∀ c, complex.sub c complex.zero=c := by intro c;ring
+  rw [o] at e;exact le_of_lt.real _ _ e
++ ktype.initial.of_order (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (dim : 1≤n) (hs : cmat.is_sign_vec n s)
+    (pos : 0<dsnear.compact.norm n s l) (d : dsnear.divergence_identity n s l)
+    (order : ktype.refines n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l)) :
+    ktype.initial n s l
+  intro X L Z x nc b u z
+  obtain ⟨U,P,f⟩ := cmat.polar.factors.exists n s X hs x
+  obtain ⟨r,M,p,q,h⟩ := ktype.patch.uniform n s (dsnear.param_add_rho n l) P Z f.positive z
+  refine ⟨r,p,?_⟩;intro t lo hi lt
+  have w : complex.abs (complex.sub (complex.of_real t) (complex.of_real 0))<r
+    have e : complex.sub (complex.of_real t) (complex.of_real 0)=complex.of_real t := by apply complex.ext <;> simp <;> ring
+    rw [e,complex.abs_of_real,abs_of_nonneg.real t (by linarith)];exact lt
+  have v : ktype.near n s (dsnear.param_add_rho n l) P (ktype.shift n Z (complex.of_real t))
+    refine ⟨f.positive.2,(h L L b b _ w).1,?_,?_,?_⟩
+    · intro j a;exact (h j L a b _ w).2.1
+    · intro j k a c;exact (h j k a c _ w).2.2.1
+    intro j k a c;exact (h j k a c _ w).2.2.2
+  have y : cmat.is_indef_unitary n s (cmat.mul n L (ktype.shift n Z (complex.of_real t)))
+    exact ktype.flow.unit n s L Z t b u z (by linarith) hi
+  exact ktype.equation.near n s l U L P _ X dim hs (ktype.stationary n s l d) pos order f.compact b x y f.product v
+
++ ktype.noncompact.of_order (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (dim : 1≤n) (hs : cmat.is_sign_vec n s)
+    (pos : 0<dsnear.compact.norm n s l) (d : dsnear.divergence_identity n s l)
+    (order : ktype.refines n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l)) :
+    ktype.noncompact n s l
+  exact ktype.noncompact.continue n s l dim hs pos d (ktype.initial.of_order n s l dim hs pos d order)

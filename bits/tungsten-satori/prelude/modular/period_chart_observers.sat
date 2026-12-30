@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Every observer and hidden draw in the original periods is
+-- also an observer or hidden draw in the bounded chart.
+import modular.period_profile_pullback
+
++ sx.at (L : ℝ) (l : 0<L) (Q : PeriodPair α) (V : FiniteDraw (ℕ → GaussInt)) (x : α)
+    (h : ms.at_draw (sx.chart L Q) V x) : ms.at_draw Q V x
+  obtain ⟨r,s,a,b,ha,hb,e⟩ := h
+  exact ⟨r,s,sx.profile L a,sx.profile L b,sx.profile.ok L l r a ha,sx.profile.ok L l s b hb,e⟩
+
++ sx.site (D : GaussianDigits α) (L : ℝ) (l : 0<L) (Q : PeriodPair α) (n : ℕ) (x : α)
+    (h : ms.site D (sx.chart L Q) n x) : ms.site D Q n x
+  unfold ms.site;obtain z | a | b := h
+  · left;exact z
+  · obtain ⟨V,e,t⟩ := a;right;left;exact ⟨V,e,sx.at L l Q V x t⟩
+  right;right;exact b
+
++ sx.other (D : GaussianDigits α) (L : ℝ) (l : 0<L) (Q : PeriodPair α) (n m : ℕ) (x : α)
+    (h : ms.other D (sx.chart L Q) n m x) : ms.other D Q n m x
+  unfold ms.other;obtain z | a := h
+  · left;exact z
+  obtain ⟨Y,t⟩ := a;right;exact ⟨Y,sx.at L l Q _ x t⟩
+
++ sx.hidden (D : GaussianDigits α) (L : ℝ) (l : 0<L) (Q : PeriodPair α) (m g : ℕ)
+    (V : FiniteDraw (ℕ → GaussInt)) (x y : α) (h : ms.hidden D (sx.chart L Q) m g V x y) :
+    ms.hidden D Q m g V x y
+  unfold ms.hidden;obtain z | a | b := h
+  · left;exact z
+  · obtain ⟨n,j,G,e,c,t,u⟩ := a;right;left
+    exact ⟨n,j,G,e,c,sx.site D L l Q n x t,sx.site D L l Q n y u⟩
+  obtain ⟨n,j,G,e,c,t,u⟩ := b;right;right
+  exact ⟨n,j,G,e,c,sx.other D L l Q n j x t,sx.other D L l Q n j y u⟩
+
++ sx.chart.positive (D : GaussianDigits α) (p g : ℕ) (L : ℝ) (l : 0<L) (Q : PeriodPair α)
+    (h : ms.positive D p g Q) : ms.positive D p g (sx.chart L Q)
+  intro V r s v a b ha hb n y t
+  exact h V r s v _ _ (sx.profile.ok L l r a ha) (sx.profile.ok L l s b hb) n y (sx.site D L l Q n y t)

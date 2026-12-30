@@ -1,4 +1,4 @@
-import finite_twisted_tests
+import finite.twisted_tests
 
 + trk.small : flr.cost 7 0 28 ∧ flr.cost 7 1 21 ∧ flr.cost 7 7 21
   decide

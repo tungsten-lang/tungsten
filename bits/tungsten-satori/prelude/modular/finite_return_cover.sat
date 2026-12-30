@@ -1,0 +1,41 @@
+-- A finite list of possible nonzero terms gives a finite cover of
+-- their support by inverse translates of the original window.
+import modular.chart_period_extension
+
++ amp.return_cover (P : α → Prop) (inv : α → α) (pull : α → β → β)
+    (C B F : β → Prop) (n : ℕ) (X : ℕ → α)
+    (sym : ∀ a, P a → P (inv a))
+    (undo : ∀ a, P a → ∀ y, C y → pull (inv a) (pull a y)=y)
+    (reach : ∀ y, C y → F y → ∃ a, P a ∧ B (pull a y) ∧ C (pull a y))
+    (hit : ∀ a, P a → ∀ t, C t → B t → F (pull a t) → cfs.mem n X a)
+    (mem : cfam_list P n X) :
+    ∀ y, C y → F y → ∃ i, i<n ∧ B (pull (inv (X i)) y)
+  intro y cy fy
+  obtain ⟨a,ha,bt,ct⟩ := reach y cy fy
+  have e := undo a ha y cy
+  obtain ⟨i,hi,eq⟩ := hit (inv a) (sym a ha) (pull a y) ct bt (by rw [e];exact fy)
+  refine ⟨i,hi,?_⟩
+  have v := undo (X i) (mem.1 i hi) (pull a y) ct
+  have s : pull (X i) (pull a y)=y := by rw [eq,e]
+  rw [s] at v;rw [v];exact bt
+
++ amp.return_cover.radius (C : β → Prop) (D : ℝ → β → Prop) (mono : ∀ M N, M≤N → ∀ y, D M y → D N y)
+    (B : ℝ) (pull : α → β → β) (n : ℕ) (X : ℕ → α)
+    (bound : ∀ i<n, ∃ K, ∀ y, C y → D B (pull (X i) y) → D K y) :
+    ∃ M, B≤M ∧ ∀ y, C y → (D B y ∨ ∃ i, i<n ∧ D B (pull (X i) y)) → D M y
+  induction n with bound k ih bound
+  · refine ⟨B,by linarith,?_⟩
+    intro y hy h;obtain inB | h' := h
+    · exact inB
+    obtain ⟨i,hi,r⟩ := h';omega
+  obtain ⟨M,le,v⟩ := ih (by intro i hi; exact bound i (by omega))
+  obtain ⟨K,g⟩ := bound k (by omega)
+  have m : M≤max M K := le_max_left.real M K
+  have z : K≤max M K := le_max_right.real M K
+  refine ⟨max M K,by linarith,?_⟩
+  intro y hy h;obtain inB | h' := h
+  · exact mono B _ (by linarith) y inB
+  obtain ⟨i,hi,r⟩ := h'
+  by_cases e : i=k
+  · rw [e] at r;exact mono K _ z y (g y hy r)
+  exact mono M _ m y (v y hy (by right;exact ⟨i,by omega,r⟩))

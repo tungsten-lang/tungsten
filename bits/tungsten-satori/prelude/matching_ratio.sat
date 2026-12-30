@@ -1,7 +1,7 @@
 -- A multiplicative triangle and an additive exchange bound
 -- control the smaller of two ratios. This also works for
 -- nonsymmetric ratio thresholds.
-import dyadic_shifted_gap
+import dyadic.shifted_gap
 
 + mratio.bound (X Y Z A B C : ℝ) (c : 0 < Z)
     (p : 0 < A) (q : 0 < B) (nonneg : 0 ≤ C) (t : X ≤ Y*Z) (m : X ≤ Y+Z+C)

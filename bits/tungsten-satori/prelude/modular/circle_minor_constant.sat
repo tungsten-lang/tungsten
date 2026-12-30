@@ -1,0 +1,57 @@
+-- At phase zero the complementary columns disappear. On the retained
+-- columns principal minors multiply, which computes the constant term.
+import modular.circle_minor_polynomial
+
++ ktype.phase.unit (q : ℕ) (hq : 1≤q) (i : ℕ) : complex.abs (ktype.phase q i)=1
+  exact csv.abs_zeta_pow q i hq
+
++ ktype.poly.constant (d : ℕ) (F : ℂ → ℂ) (a : ℂ) (p : ktype.poly d F (F complex.zero))
+    (eq : ∀ z, z≠complex.zero → F z=a) : F complex.zero=a
+  have c := ktype.poly.circle d F _ p (d+1) (by omega)
+  have b := ktype.poly.circle d (fun _ => a) a (ktype.poly.const d a) (d+1) (by omega)
+  have z : complex.of_real ((d+1:ℕ):ℝ)≠complex.zero
+    intro e
+    have y : complex.re (complex.of_real ((d+1:ℕ):ℝ))=complex.re complex.zero := by rw [e]
+    rw [complex.of_real_re,cast_add.real,cast_one.real] at y
+    have x : complex.re complex.zero=0 := by rfl
+    linarith [cast_nonneg.real d]
+  apply ktype.cancel _ _ _ z
+  rw [complex.mul_comm _ (F complex.zero),complex.mul_comm _ a,←c,←b]
+  apply csum.congr;intro i hi;apply eq
+  intro e;have t := ktype.phase.unit (d+1) (by omega) i;rw [e,complex.abs_zero] at t;linarith
+
++ ktype.diag_mul (n : ℕ) (P : ℕ → Prop) (d : ℕ → ℂ) (B : Mat n n) :
+    cmat.principal_minor n P (cmat.mul n (cmat.diag d) B)=
+    complex.mul (cmat.principal_minor n P (cmat.diag d)) (cmat.principal_minor n P B)
+  apply cmat.principal_minor_mul;intro i hi j hj k hk p r s
+  left;unfold cmat.diag;rw [if_neg (by intro e;rw [←e] at r;exact r p)]
+
++ ktype.coeff.slice (n : ℕ) (h t : ℤ) (w : ℕ → ℤ) (A B : Mat n n) (le : t≤h) (high : ∀ i<n, w i≤h)
+    (z : ℂ) (nz : z≠complex.zero) :
+    let P := fun i => t≤w i in
+    ktype.coeff n h t w (ktype.slice P A) B z=complex.mul (cmat.principal_minor n P A) (cmat.principal_minor n P B)
+  set P := fun i => t≤w i with e
+  have r : cmat.principal_minor n P (ktype.torus h w z)≠complex.zero
+    unfold ktype.torus;rw [ktype.principal_diag];apply cprod_c.ne_zero;intro i hi
+    by_cases p : P i
+    · rw [if_pos p];exact hmat.cpow_nat_ne_zero z nz _
+    rw [if_neg p];exact complex.one_ne_zero
+  have a : cmat.principal_minor n P (ktype.slice P A)=cmat.principal_minor n P A
+    apply cmat.principal_minor_congr
+    · intro i hi;exact ⟨fun h => h,fun h => h⟩
+    intro i hi j hj p q;unfold ktype.slice;rw [if_pos q]
+  have b : cmat.principal_minor n P (cmat.mul n (ktype.slice P A) (cmat.mul n (ktype.torus h w z) B))=
+      complex.mul (cmat.principal_minor n P (ktype.slice P A)) (cmat.principal_minor n P (cmat.mul n (ktype.torus h w z) B))
+    apply cmat.principal_minor_mul;intro i hi j hj k hk p q g;left;unfold ktype.slice;rw [if_neg q]
+  rw [e] at a b r ⊢
+  apply ktype.cancel _ _ _ r
+  rw [←ktype.coeff.factor n h t w _ B z le high nz,b,a]
+  unfold ktype.torus;rw [ktype.diag_mul];ring
+
++ ktype.coeff.zero (n : ℕ) (l h t : ℤ) (w : ℕ → ℤ) (A B : Mat n n)
+    (le : l≤t) (th : t≤h) (range : ∀ i<n, l≤w i ∧ w i≤h) :
+    ktype.coeff n h t w A B complex.zero=
+    complex.mul (cmat.principal_minor n (fun i => t≤w i) A) (cmat.principal_minor n (fun i => t≤w i) B)
+  have u : ∀ i<n, w i≤h := by intro i hi;exact (range i hi).2
+  rw [ktype.coeff.zero_slice n h t w A B th u]
+  exact ktype.poly.constant _ _ _ (ktype.coeff.poly n l h t w (ktype.slice (fun i => t≤w i) A) B le th range) (ktype.coeff.slice n h t w A B th u)

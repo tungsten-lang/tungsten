@@ -1,0 +1,27 @@
+-- The weight only needs to be positive where the endpoint is active.
+import modular.orbit_schur_comparison
+
++ amp.schur_weight.scalar (x y a b : ℝ) (pa : 0<a) (pb : 0<b) :
+    2*(x*y)≤x^2*(a/b)+y^2*(b/a)
+  have e : (x^2*(a/b)+y^2*(b/a))*(a*b)=x^2*a*a+y^2*b*b
+    have t : (x^2*(a/b)+y^2*(b/a))*(a*b)=x^2*a*(a/b*b)+y^2*b*(b/a*a) := by ring
+    rw [t,mul_div_cancel.real a b (by linarith),mul_div_cancel.real b a (by linarith)]
+  by_contra no
+  have h := mul_lt_mul_of_pos_right.real (x^2*(a/b)+y^2*(b/a)) (2*(x*y)) (a*b) (by linarith) (mul_pos.real _ _ pa pb)
+  rw [e] at h;nlinarith [sq_nonneg.real (x*a-y*b)]
+
+-> amp.schur_weight (X Y V : β → ℝ) (x y : β) : ℝ :=
+  if Y y=0 then 0 else (X x)^2*(V x/V y)
+
++ amp.schur_weight.compare (X Y V : β → ℝ)
+    (h : ∀ x, X x≠0 → 0<V x) (k : ∀ y, Y y≠0 → 0<V y) (x y : β) :
+    2*(X x*Y y)≤amp.schur_weight X Y V x y+amp.schur_weight Y X V y x
+  unfold amp.schur_weight
+  by_cases a : X x=0
+  · rw [if_pos a];by_cases b : Y y=0
+    · rw [if_pos b,a];nlinarith
+    rw [if_neg b,a];nlinarith
+  rw [if_neg a];by_cases b : Y y=0
+  · rw [if_pos b,b];nlinarith
+  rw [if_neg b]
+  exact amp.schur_weight.scalar _ _ _ _ (h x a) (k y b)

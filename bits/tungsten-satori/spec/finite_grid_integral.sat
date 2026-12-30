@@ -1,0 +1,7 @@
+import modular.finite_grid_integral
+
+#axioms packing.integral.grid_sum
+#axioms packing.integral.grid
+#axioms packing.isometry.comp
+#axioms packing.integral.weighted_grid
+#axioms cfam_sum.unit_list

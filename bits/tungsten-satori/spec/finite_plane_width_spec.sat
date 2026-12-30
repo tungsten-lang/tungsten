@@ -1,4 +1,4 @@
-import finite_plane_width
+import finite.plane_width
 
 -- Four directions can exhaust a four-dimensional image.
 + pxt.narrow : ¬fpl.wide 4 (fun w => w)

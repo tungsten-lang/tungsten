@@ -1,0 +1,52 @@
+-- Freeness at a hit follows from the global cell itself. For the
+-- partition identity it is needed only on the support of the test.
+import modular.chart_transport_limit
+
++ amp.free.before (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (a : α) (da : D a) (y : β) (free : ∀ b c, D b → D c → pull b (pull a y)=pull c (pull a y) → b=c) :
+    ∀ b c, D b → D c → pull b y=pull c y → b=c
+  intro b c db dc e
+  have h := amp.free.translate D one mul inv g pull act (inv a) (g.inv_in a da) (pull a y) free
+  rw [←act a (inv a) da (g.inv_in a da),g.mul_inv a da] at h
+  apply h b c db dc
+  rw [←act one b g.one_in db,←act one c g.one_in dc,g.one_mul b db,g.one_mul c dc,e]
+
++ amp.chart_slice.sum_all (n : ℕ) (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (P : ℕ → ℕ → α → Prop) (h : amp.atlas n D one mul inv P)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : ((ℕ × β) → Prop) → ℕ × β) (i j k : ℕ) (hi : i<n) (hj : j<n)
+    (Y : ℕ → β) (q : ℕ → ℂ) (F : β → ℂ) :
+    let C := amp.class_cell n D P pull pick in
+    cfam_sum (P i j) (amp.chart_sum k Y (fun l => complex.mul (q l) (F (Y l))) pull (C j) (fun _ => complex.one))
+      (amp.chart_slice P pull C i j k Y q F)
+  unfold amp.chart_slice amp.cell_count
+  apply amp.chart_sum.total
+  intro l hl; use complex.abs complex.one
+  apply cfam_abs.unique_hit; intro a b ha hb
+  have u := ha.2.1; have v := hb.2.1
+  rw [amp.class_orbit.translate n D one mul inv g P h pull act i j hi hj a ha.1 (Y l)] at u
+  rw [amp.class_orbit.translate n D one mul inv g P h pull act i j hi hj b hb.1 (Y l),u] at v
+  have free := amp.free.before D one mul inv g pull act a (h.carrier _ hi _ hj _ ha.1) (Y l) ha.2.2
+  apply free a b (h.carrier _ hi _ hj _ ha.1) (h.carrier _ hi _ hj _ hb.1)
+  have e : snd (j,pull a (Y l))=snd (j,pull b (Y l)) := by rw [v]
+  exact e
+
++ amp.class_cell.split_on (n : ℕ) (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (P : ℕ → ℕ → α → Prop) (h : amp.atlas n D one mul inv P)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : ((ℕ × β) → Prop) → ℕ × β) (choose : ∀ S, (∃ y, S y) → S (pick S))
+    (i k : ℕ) (hi : i<n) (X : ℕ → β) (q : ℕ → ℂ) (C : β → Prop) (F : β → ℂ)
+    (free : ∀ y, C y → F y≠complex.zero → ∀ a b, D a → D b → pull a y=pull b y → a=b) :
+    amp.cell_integral k q X C F=
+      csum n (fun j => amp.chart_slice P pull (amp.class_cell n D P pull pick) i j k X q (amp.cell_value C F))
+  unfold amp.chart_slice amp.cell_integral; rw [csum.swap]
+  apply csum.congr; intro l hl
+  rw [csum.scale_left]; unfold amp.cell_value
+  by_cases c : C (X l)
+  · rw [if_pos c,if_pos c]
+    by_cases z : F (X l)=complex.zero
+    · rw [z]; ring
+    rw [amp.class_cell.partition n D one mul inv g P h pull act pick choose i hi _ (free _ c z),complex.mul_one]
+  rw [if_neg c,if_neg c]; ring

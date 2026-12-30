@@ -1,0 +1,38 @@
+-- A box lists possible labels separately at each site. The list
+-- need not be injective, and there is no condition on inactive sites.
+import dyadic.duality
+import finite.preorder_extrema
+
+-> sbox.weights (n : ℕ) (w : ℕ → ℝ) : Prop :=
+  (∀ i < n, 0 ≤ w i) ∧ (∑ i < n, w i) = 1
+
+-> sbox.mean (n : ℕ) (w : ℕ → ℝ) (D : ℕ → ℕ) : ℝ :=
+  exp (∑ i < n, w i * log (D i:ℝ))
+
+-> sbox.in_box (n : ℕ) (D : ℕ → ℕ) (u : ℕ → ℕ → ℕ) (x : ℕ → ℕ) : Prop :=
+  ∀ i < n, ∃ j < D i, x i = u i j
+
+-> sbox.fits (n : ℕ) (M : da.Form) (D : ℕ → ℕ) : Prop :=
+  da.Finite M ∧ (∀ i < n, 0 < D i) ∧ ∃ u, ∀ f,
+    (∀ x, sbox.in_box n D u x → f x = 0) → M.eval f = 0
+
++ sbox.mult (n : ℕ) (w : ℕ → ℝ) (D E : ℕ → ℕ)
+    (p : ∀ i < n, 0 < D i) (q : ∀ i < n, 0 < E i) :
+    sbox.mean n w (fun i => D i*E i) = sbox.mean n w D*sbox.mean n w E
+  unfold sbox.mean; rw [←exp_add,←sum_add.real]; congr 1
+  apply sum_below.congr; intro i hi
+  have a : 0 < (D i:ℝ) := by rw [←cast_zero.real,cast_lt.real]; exact p i hi
+  have b : 0 < (E i:ℝ) := by rw [←cast_zero.real,cast_lt.real]; exact q i hi
+  rw [cast_mul.real,log_mul _ _ a b]; ring
+
++ sbox.cheap (n : ℕ) (hn : 0 < n) (w : ℕ → ℝ) (p : sbox.weights n w)
+    (D : ℕ → ℕ) (q : ∀ i < n, 0 < D i) : ∃ i < n, (D i:ℝ) ≤ sbox.mean n w D
+  have b : ∀ i < n, 0 < (D i:ℝ) := by intro i hi; rw [←cast_zero.real,cast_lt.real]; exact q i hi
+  obtain ⟨i,hi,u,t⟩ := fpo.least n _ (fpo.real n (fun j => log (D j:ℝ))) (fun _ => True) ⟨0,hn,by trivial⟩
+  refine ⟨i,hi,?_⟩
+  have a : (∑ j < n, w j * log (D i:ℝ)) ≤ ∑ j < n, w j * log (D j:ℝ)
+    apply sum_le.real; intro j hj
+    exact mul_le_mul_of_nonneg_left.real _ _ _ (t j hj (by trivial)) (p.1 j hj)
+  rw [sum_mul_const.real,p.2,one_mul.real] at a
+  have e := (exp_le_exp _ _).mpr a
+  rw [exp_log _ (b i hi)] at e; exact e

@@ -1,0 +1,51 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Each member contains the successor of every strict predecessor.
+-- Inflation suffices here, even when g is not monotone.
+import modular.predicate_union_tower
+
++ wz.regular (B : α → Prop) (g : (α → Prop) → α → Prop)
+    (inc : ∀ X, wz.sub X (g X)) (X : α → Prop) (x : wz.tower B g X) :
+    wz.tower B g X ∧ wz.good B g X
+  apply x (fun U => wz.tower B g U ∧ wz.good B g U)
+  refine ⟨⟨wz.seed B g,?_⟩,?_,?_⟩
+  · intro Y y h;left;exact wz.equal Y B h (wz.bottom B g inc Y y)
+  · intro Z z;refine ⟨wz.step B g Z z.1,?_⟩
+    intro Y y h
+    obtain l | r := wz.compare B g inc Z z.1 z.2 Y y
+    · right;obtain e | e := z.2 Y y l
+      · rw [e];exact wz.refl (g Z)
+      exact wz.trans (g Y) Z (g Z) e (inc Z)
+    left;exact wz.equal Y (g Z) h r
+  intro S e h;refine ⟨wz.join B g S e (fun U u => (h U u).1),?_⟩
+  intro Y y t
+  obtain l | r := wz.split S Y
+  · left;exact wz.equal Y (wz.union S) t l
+  right;obtain ⟨Z,z,n⟩ := r
+  obtain a | b := wz.compare B g inc Z (h Z z).1 (h Z z).2 Y y
+  · obtain d | d := (h Z z).2 Y y a
+    · exfalso;apply n;rw [d];exact wz.refl Z
+    exact wz.trans (g Y) Z (wz.union S) d (wz.inside S Z z)
+  exfalso;exact n (wz.trans Z (g Z) Y (inc Z) b)
+
++ wz.ordered (B : α → Prop) (g : (α → Prop) → α → Prop)
+    (inc : ∀ X, wz.sub X (g X)) : wz.chain (wz.tower B g)
+  intro X Y x y
+  obtain l | r := wz.compare B g inc X x (wz.regular B g inc X x).2 Y y
+  · right;exact l
+  left;exact wz.trans X (g X) Y (inc X) r
+
++ wz.fixed (B : α → Prop) (g : (α → Prop) → α → Prop)
+    (inc : ∀ X, wz.sub X (g X)) (P : (α → Prop) → Prop)
+    (seed : P B) (step : ∀ X, P X → P (g X))
+    (join : ∀ S, (∃ X, S X) → wz.chain S → (∀ X, S X → P X) → P (wz.union S)) :
+    ∃ X, P X ∧ wz.sub (g X) X
+  have top := wz.join B g (wz.tower B g) ⟨B,wz.seed B g⟩ (fun X x => x)
+  have all : ∀ X, wz.tower B g X → wz.tower B g X ∧ P X
+    intro X x;apply x (fun Y => wz.tower B g Y ∧ P Y)
+    refine ⟨⟨wz.seed B g,seed⟩,?_,?_⟩
+    · intro Y y;exact ⟨wz.step B g Y y.1,step Y y.2⟩
+    intro S e h;refine ⟨wz.join B g S e (fun U u => (h U u).1),?_⟩
+    apply join S e
+    · intro U V u v;exact wz.ordered B g inc U V (h U u).1 (h V v).1
+    intro U u;exact (h U u).2
+  exact ⟨wz.union (wz.tower B g),(all _ top).2,wz.inside (wz.tower B g) _ (wz.step B g _ top)⟩

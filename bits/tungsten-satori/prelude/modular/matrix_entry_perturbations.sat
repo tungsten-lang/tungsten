@@ -1,0 +1,59 @@
+-- Entrywise perturbations commute with adjoints and signed inversion.
+import modular.polar_term_variation
+import modular.cross_gram_entry_bounds
+import modular.diagonal_intertwiners
+
++ cmat.close_entries.weaken (n : ℕ) (X Y : ℕ → ℕ → ℂ) (B δ C ε : ℝ)
+    (z : cmat.close_entries n X Y B δ) (b : B≤C) (d : δ≤ε) :
+    cmat.close_entries n X Y C ε
+  refine ⟨cmat.entry_bound.weaken n n X B C z.1 b,cmat.entry_bound.weaken n n Y B C z.2.1 b,?_⟩
+  intro i hi j hj;exact le_trans.real _ _ _ (z.2.2 i hi j hj) d
+
++ cmat.close_entries.congr (n : ℕ) (X Y U V : ℕ → ℕ → ℂ) (B δ : ℝ)
+    (z : cmat.close_entries n X Y B δ) (u : cmat.eq_on n X U) (v : cmat.eq_on n Y V) :
+    cmat.close_entries n U V B δ
+  refine ⟨?_,?_,?_⟩
+  · intro i hi j hj;rw [←u i hi j hj];exact z.1 i hi j hj
+  · intro i hi j hj;rw [←v i hi j hj];exact z.2.1 i hi j hj
+  intro i hi j hj;rw [←u i hi j hj,←v i hi j hj];exact z.2.2 i hi j hj
+
++ cmat.close_entries.adjoint (n : ℕ) (X Y : ℕ → ℕ → ℂ) (B δ : ℝ)
+    (z : cmat.close_entries n X Y B δ) :
+    cmat.close_entries n (cmat.adj X) (cmat.adj Y) B δ
+  refine ⟨cmat.entry_bound.adjoint n n X B z.1,cmat.entry_bound.adjoint n n Y B z.2.1,?_⟩
+  intro i hi j hj;unfold cmat.adj;rw [←complex.conj_sub,complex.abs_conj];exact z.2.2 j hj i hi
+
++ cmat.close_entries.unitary (n : ℕ) (X : ℕ → ℕ → ℂ) (u : cmat.is_unitary n cmat.id X) :
+    cmat.close_entries n X X 1 0
+  have t : cmat.entry_bound n n X 1 := by intro i hi j hj;exact cmat.unitary_entry_abs_le_one n X u i j hi hj
+  refine ⟨t,t,?_⟩;intro i hi j hj;rw [complex.sub_self,complex.abs_zero];linarith
+
++ cmat.close_entries.mul (n : ℕ) (X Y U V : ℕ → ℕ → ℂ) (B δ C ε : ℝ)
+    (x : cmat.close_entries n X Y B δ) (u : cmat.close_entries n U V C ε) :
+    cmat.close_entries n (cmat.mul n X U) (cmat.mul n Y V) ((n : ℝ)*(B*C)) ((n : ℝ)*(B*ε+δ*C))
+  refine ⟨cmat.entry_bound.mul n n n X U B C x.1 u.1,cmat.entry_bound.mul n n n Y V B C x.2.1 u.2.1,?_⟩
+  intro i hi j hj;unfold cmat.mul;rw [←csum.sub,←sum_const.real (B*ε+δ*C) n]
+  apply le_trans.real _ _ _ (cfs.csum_abs_le n (fun k => complex.sub (complex.mul (X i k) (U k j)) (complex.mul (Y i k) (V k j))));apply sum_le.real
+  intro k hk;exact complex.product_gap _ _ _ _ B C δ ε (x.1 i hi k hk) (u.2.1 k hk j hj) (x.2.2 i hi k hk) (u.2.2 k hk j hj)
+
++ cmat.indef_unitary.inverse_entry (n : ℕ) (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s)
+    (X : ℕ → ℕ → ℂ) (u : cmat.is_indef_unitary n s X) (i j : ℕ) (hi : i<n) (hj : j<n) :
+    cmat.inv n X i j=complex.mul (complex.mul (complex.of_real (s i)) (complex.of_real (s j))) (complex.conj (X j i))
+  rw [(cmat.indef_unitary_inv_eq n s hs X u).2 i hi j hj,cmat.diag_real.apply_right n s (cmat.mul n (cmat.diag_real s) (cmat.adj X)) i j hj,cmat.diag_real.apply n s (cmat.adj X) i j hi]
+  unfold cmat.adj;ring
+
++ cmat.close_entries.inverse (n : ℕ) (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s)
+    (X Y : ℕ → ℕ → ℂ) (u : cmat.is_indef_unitary n s X) (v : cmat.is_indef_unitary n s Y)
+    (B δ : ℝ) (z : cmat.close_entries n X Y B δ) :
+    cmat.close_entries n (cmat.inv n X) (cmat.inv n Y) B δ
+  have w : ∀ i<n, complex.abs (complex.of_real (s i))=1
+    intro i hi;rw [complex.abs_of_real];have a := hs i hi;cases a with l r
+    · rw [l];norm_num
+    rw [r];norm_num
+  refine ⟨?_,?_,?_⟩
+  · intro i hi j hj;rw [cmat.indef_unitary.inverse_entry n s hs X u i j hi hj,complex.abs_mul,complex.abs_mul,w i hi,w j hj,complex.abs_conj];linarith [z.1 j hj i hi]
+  · intro i hi j hj;rw [cmat.indef_unitary.inverse_entry n s hs Y v i j hi hj,complex.abs_mul,complex.abs_mul,w i hi,w j hj,complex.abs_conj];linarith [z.2.1 j hj i hi]
+  intro i hi j hj
+  have t : ∀ x y z : ℂ, complex.sub (complex.mul x y) (complex.mul x z)=complex.mul x (complex.sub y z) := by intro x y z;ring
+  rw [cmat.indef_unitary.inverse_entry n s hs X u i j hi hj,cmat.indef_unitary.inverse_entry n s hs Y v i j hi hj,t,←complex.conj_sub,complex.abs_mul,complex.abs_mul,w i hi,w j hj,complex.abs_conj]
+  linarith [z.2.2 j hj i hi]

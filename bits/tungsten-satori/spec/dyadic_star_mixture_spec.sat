@@ -1,5 +1,5 @@
-import dyadic_star_mixture
-import dyadic_cut_reweighting
+import dyadic.star_mixture
+import dyadic.cut_reweighting
 
 -- Six sites with four classes. One cut is reversed, one
 -- repeats the first, and the last class pays no charge.

@@ -1,0 +1,91 @@
+59327	run	session done 0 link core=miss slots=2 runner=59537	247	2719.557
+59539	run	session done 0 link core=miss slots=0	247	2584.441
+59327	check report.w	session done 0 check-full	200 OK	18.738
+59327	run	session done 0 patch objects=1 runner=59537	249	9.302
+59539	run	session done 0 link core=memory slots=0	249	580.409
+59327	run	session done 0 patch objects=1 runner=59537	251	10.498
+59539	run	session done 0 link core=memory slots=0	251	656.431
+59327	run	session done 0 patch objects=1 runner=59537	253	10.057
+59539	run	session done 0 link core=memory slots=0	253	871.764
+59539	run	session done 0 link core=memory slots=0	255	672.101
+59327	run	session done 0 patch objects=1 runner=59537	255	10.213
+59327	run	session done 0 patch objects=1 runner=59537	257	9.788
+59539	run	session done 0 link core=memory slots=0	257	668.399
+59327	run	session done 0 patch objects=1 runner=59537	259	12.484
+59539	run	session done 0 link core=memory slots=0	259	761.931
+59327	run	session done 0 patch objects=1 runner=59537	261	13.628
+59539	run	session done 0 link core=memory slots=0	261	857.769
+59327	run	session done 0 patch objects=1 runner=59537	263	9.75
+59539	run	session done 0 link core=memory slots=0	263	676.134
+59327	run	session done 0 patch objects=1 runner=59537	265	9.854
+59539	run	session done 0 link core=memory slots=0	265	713.976
+59327	run	session done 0 patch objects=1 runner=59537	267	10.622
+59539	run	session done 0 link core=memory slots=0	267	735.928
+59539	run	session done 0 link core=memory slots=0	269	635.726
+59327	run	session done 0 patch objects=1 runner=59537	269	26.651
+59327	check report.w	session done 0 check-edit leaves=1	200 OK	0.683
+59327	check report.w	session done 0 check-edit leaves=1	200 OK	0.786
+59327	check report.w	session done 0 check-edit leaves=1	200 OK	0.854
+59327	check report.w	session done 0 check-edit leaves=1	200 OK	0.867
+59327	check report.w	session done 0 check-edit leaves=1	200 OK	1.441
+59327	check report.w	session done 0 check-edit leaves=1	200 OK	0.708
+59327	check report.w	session done 0 check-edit leaves=1	200 OK	0.737
+59327	check report.w	session done 0 check-edit leaves=1	200 OK	0.909
+59327	check report.w	session done 0 check-edit leaves=1	200 OK	0.725
+59327	check report.w	session done 0 check-edit leaves=1	200 OK	0.737
+59327	check report.w	session done 0 check-edit leaves=1	200 OK	0.82
+59327	check report.w	session done 0 check-hit	200 OK	0.505
+59327	check report.w	session done 0 check-hit	200 OK	0.505
+59327	check report.w	session done 0 check-hit	200 OK	0.33
+59327	check report.w	session done 0 check-hit	200 OK	0.347
+59327	check report.w	session done 0 check-hit	200 OK	0.314
+59327	check report.w	session done 0 check-hit	200 OK	0.354
+59327	check report.w	session done 0 check-hit	200 OK	0.332
+59327	check report.w	session done 0 check-hit	200 OK	0.312
+59327	check report.w	session done 0 check-hit	200 OK	0.315
+59327	check report.w	session done 0 check-hit	200 OK	0.365
+59327	check report.w	session done 0 check-hit	200 OK	0.412
+59327	check report.w	session done 0 check-edit leaves=1	200 OK	0.908
+59327	run	session done 0 patch objects=1 runner=59537	293	9.688
+59327	check report.w	session done 0 check-edit leaves=1	200 OK	0.762
+59327	run	session done 0 patch objects=1 runner=59537	295	8.097
+59327	check report.w	session done 0 check-edit leaves=1	200 OK	0.845
+59327	run	session done 0 patch objects=1 runner=59537	297	9.623
+59327	check report.w	session done 0 check-edit leaves=1	200 OK	0.941
+59327	run	session done 0 patch objects=1 runner=59537	299	11.248
+59327	check report.w	session done 0 check-edit leaves=1	200 OK	0.931
+59327	run	session done 0 patch objects=1 runner=59537	301	10.939
+59327	check report.w	session done 0 check-edit leaves=1	200 OK	0.887
+59327	run	session done 0 patch objects=1 runner=59537	303	16.084
+59327	check report.w	session done 0 check-edit leaves=1	200 OK	0.99
+59327	run	session done 0 patch objects=1 runner=59537	305	12.225
+59327	check report.w	session done 0 check-edit leaves=1	200 OK	0.989
+59327	run	session done 0 patch objects=1 runner=59537	307	11.433
+59327	check report.w	session done 0 check-edit leaves=1	200 OK	0.926
+59327	run	session done 0 patch objects=1 runner=59537	309	15.325
+59327	check report.w	session done 0 check-edit leaves=1	200 OK	0.859
+59327	run	session done 0 patch objects=1 runner=59537	311	9.802
+59327	check report.w	session done 0 check-edit leaves=1	200 OK	0.906
+59327	run	session done 0 patch objects=1 runner=59537	313	9.916
+59327	run	session done 0 reuse runner=59537	313	5.318
+59327	run	session done 0 reuse runner=59537	313	4.795
+59327	run	session done 0 reuse runner=59537	313	4.63
+59327	run	session done 0 reuse runner=59537	313	4.093
+59327	run	session done 0 reuse runner=59537	313	5.58
+59327	run	session done 0 reuse runner=59537	313	5.586
+59327	run	session done 0 reuse runner=59537	313	5.156
+59327	run	session done 0 reuse runner=59537	313	5.391
+59327	run	session done 0 reuse runner=59537 renew	313	4.055
+benchmarks/carnage/resident.rb:69:in 'Session#measure': reuse runner=59537 renew (RuntimeError)
+	from benchmarks/carnage/resident.rb:111:in 'block (3 levels) in Object#resident_series'
+	from benchmarks/carnage/resident.rb:108:in 'Array#each'
+	from benchmarks/carnage/resident.rb:108:in 'block (2 levels) in Object#resident_series'
+	from benchmarks/carnage/resident.rb:103:in 'Integer#times'
+	from benchmarks/carnage/resident.rb:103:in 'block in Object#resident_series'
+	from benchmarks/carnage/resident.rb:96:in 'Array#each'
+	from benchmarks/carnage/resident.rb:96:in 'Object#resident_series'
+	from benchmarks/carnage/resident.rb:167:in 'block (2 levels) in <main>'
+	from /opt/homebrew/Cellar/ruby/4.1.0/lib/ruby/4.1.0/tmpdir.rb:105:in 'Dir.mktmpdir'
+	from benchmarks/carnage/resident.rb:167:in 'block in <main>'
+	from benchmarks/carnage/resident.rb:166:in 'Array#each'
+	from benchmarks/carnage/resident.rb:166:in '<main>'

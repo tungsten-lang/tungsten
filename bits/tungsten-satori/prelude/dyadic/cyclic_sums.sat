@@ -1,0 +1,47 @@
+-- Sum the three cyclic rotations of any positive expression.
+-- The same valuation attains the lower bound for all expressions.
+import dyadic.cyclic_center
+import expression_log_mean
+
+-> db.cycle (e : sc.Expr) : db.New :=
+  db.new.add (db.new.add (db.tri_expr e) (sc.realize db.new (trf.args db.bp db.ab db.ap) e))
+    (sc.realize db.new (trf.args db.ab db.ap db.bp) e)
+
++ trf.rotation (d : ℕ) (V : db.New → ℝ) (v : sc.Val db.new (db.newBelow d) V)
+    (X Y Z : db.New) (e : sc.Expr) :
+    V (sc.realize db.new (trf.args X Y Z) e) = trf.at e (V X) (V Y) (V Z)
+  unfold trf.at
+  apply sc.evaluate_expr db.new (db.newBelow d) V v
+  intro i; by_cases a : i = 0 <;> by_cases b : i = 1 <;> simp [trf.args,a,b]
+
++ db.cycle_eval (d : ℕ) (V : db.New → ℝ) (v : sc.Val db.new (db.newBelow d) V) (e : sc.Expr) :
+    V (db.cycle e) = trf.at e (V db.ap) (V db.bp) (V db.ab) +
+      trf.at e (V db.bp) (V db.ab) (V db.ap) + trf.at e (V db.ab) (V db.ap) (V db.bp)
+  unfold db.cycle
+  rw [v.add,v.add,db.tri_eval d V v,trf.rotation d V v,trf.rotation d V v]
+
++ trf.args_pos (x y z : ℝ) (i : 0 < x) (j : 0 < y) (k : 0 < z) :
+    ∀ n, 0 < trf.args x y z n
+  intro n; by_cases a : n = 0 <;> by_cases b : n = 1 <;> simp [trf.args,a,b] <;> linarith
+
++ trf.cyclic_mean (e : sc.Expr) (x y z t : ℝ) (i : 0 < x) (j : 0 < y) (k : 0 < z) (p : 0 < t)
+    (h : 3*log t ≤ log x+log y+log z) :
+    3*trf.at e t t t ≤ trf.at e x y z + trf.at e y z x + trf.at e z x y
+  unfold trf.at
+  have ok : ∀ n, 3*log (trf.args t t t n) ≤ log (trf.args x y z n)+log (trf.args y z x n)+log (trf.args z x y n)
+    intro n; by_cases a : n = 0 <;> by_cases b : n = 1 <;> simp [trf.args,a,b] <;> linarith
+  exact sc.mean _ _ _ _ (trf.args_pos _ _ _ i j k) (trf.args_pos _ _ _ j k i) (trf.args_pos _ _ _ k i j) (trf.args_pos _ _ _ p p p) ok e
+
+-> db.cycle_min (d : ℕ) (e : sc.Expr) : ℝ :=
+  3*trf.at e (db.center d) (db.center d) (db.center d)
+
++ db.cycle_floor (d : ℕ) (V : db.New → ℝ) (v : sc.Val db.new (db.newBelow d) V) (e : sc.Expr) :
+    db.cycle_min d e ≤ V (db.cycle e)
+  rw [db.cycle_eval d V v]
+  exact trf.cyclic_mean e _ _ _ _ (v.positive db.ap) (v.positive db.bp) (v.positive db.ab) (trf.center_pos d) (db.center_floor d V v)
+
++ db.cycle_point (d : ℕ) :
+    ∃ V, sc.Val db.new (db.newBelow d) V ∧ ∀ e, V (db.cycle e) = db.cycle_min d e
+  obtain ⟨V,v,i,j,k⟩ := db.center_point d
+  refine ⟨V,v,?_⟩; intro e
+  unfold db.cycle_min; rw [db.cycle_eval d V v,i,j,k]; ring

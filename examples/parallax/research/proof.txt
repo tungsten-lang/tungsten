@@ -1,0 +1,3 @@
+✓ def odds : ℕ → ℕ
+✓ square : ∀ n, odds n = n * n   [oracle:ring]
+── research/growth.sat: OK — 250 theorems, 46 definitions, 177 axioms, 1561 lines, 0.001 s

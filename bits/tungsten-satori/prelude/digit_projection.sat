@@ -1,6 +1,6 @@
 -- A family of integer linear maps indexed by words w of n digits
 -- in base m. Count equalities without any distribution assumptions.
-import finite_selection
+import finite.selection
 
 -> linw.dot (b m : ℕ) : ℕ → ℕ → ℕ → ℕ
   | 0, x, w => 0

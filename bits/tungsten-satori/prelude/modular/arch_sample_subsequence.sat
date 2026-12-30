@@ -1,0 +1,33 @@
+-- One cofinal subsequence for every archimedean component.
+import modular.matrix_patch_limits
+import modular.uniform_arch_window
+import modular.arch_displacement_radius
+
++ fgl.bounded_sample.select (N n : ℕ) (B : ℝ) (X : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (b : ∀ t, fgl.bounded_sample N n B (X t)) :
+    ∃ A : ℕ → ℕ → ℕ → ℂ, ∃ f : ℕ → ℕ, (∀ t, t≤f t) ∧
+      ∀ i<euler_totient N, cmat.tends n (fun t => X (f t) i) (A i)
+  have stable : select.along (cmat.tends n)
+    intro a v f u w; exact cmat.tends.along n a v u f w
+  have pick : ∀ a : ℕ → ℕ → ℕ → ℂ, (∀ t, cmat.radius n (a t)≤B) →
+      ∃ v f, (∀ t, t≤f t) ∧ cmat.tends n (fun t => a (f t)) v
+    intro a h; apply select.matrix B n a
+    intro t i hi j hj
+    exact le_trans.real _ _ _ (cmat.radius.ge_entry n (a t) i hi j hj) (h t)
+  exact select.family (fun u => cmat.radius n u≤B) (cmat.tends n) stable pick (euler_totient N) X (by intro t i hi; exact (b t i hi).2.1)
+
++ fgl.arch.step.limit (N n : ℕ) (L : ℕ → ℝ) (fine : packing.fine L) (B : ℝ)
+    (X Y : ℕ → ℕ → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℕ → ℂ)
+    (f : ℕ → ℕ) (big : ∀ t, t≤f t) (b : ∀ t, fgl.bounded_sample N n B (X t))
+    (step : ∀ t, fgl.arch.step N n (fgl.arch.patch n L (f t)) (X t) (Y t))
+    (x : ∀ i<euler_totient N, cmat.tends n (fun t => X t i) (A i)) :
+    ∀ i<euler_totient N, cmat.tends n (fun t => Y t i) (A i)
+  intro i hi j hj k hk ε p
+  obtain ⟨m,r⟩ := fine.2 B (ε/2) (by linarith)
+  obtain ⟨w,a⟩ := x i hi j hj k hk (ε/2) (by linarith)
+  refine ⟨m+w,?_⟩; intro t ht
+  have e := fgl.arch.step.error N n L (f t) B (X t) (Y t) (b t) (step t) i hi
+  have v := cmat.radius.ge_entry n (dsnear.mat_sub (Y t i) (X t i)) j hj k hk
+  unfold dsnear.mat_sub at v
+  have h := r (f t) (by have l := big t; omega)
+  linarith [a t (by omega),complex.abs_sub_triangle (Y t i j k) (X t i j k) (A i j k)]

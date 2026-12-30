@@ -1,0 +1,8 @@
+import modular.synthesis_local_tests
+
+#axioms amp.flat_fields.test
+#axioms amp.gram_variation.eventually
+#axioms packing.bounded_test.norm_sum
+#axioms packing.bounded_test.norm_variation
+#axioms packing.bounded_test.domain
+#axioms amp.gram_variation.with_target

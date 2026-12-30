@@ -1,0 +1,25 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Zero height price allows m=k^5 nodes with t=a/k^3.
+-- Thus m*t=a*k² while the total node loss is O(a/k).
+import modular.parabolic_box_growth
+
++ hn.scales (z M a η : ℝ) (hz : 1≤z) (ha : 0<a) (h : 0≤η) (small : z^6*η≤1) :
+    ∃ t E, 0<t ∧ (t*M)^2+2*a^2*η≤2*a*E ∧
+      z^5*t=a*z^2 ∧ z*(z^5*E)=a*(M^2+2) ∧ z*η≤1
+  have p := pow_pos.real z 3 (by linarith)
+  have l := pow_pos.real z 6 (by linarith)
+  set t := a/z^3 with et
+  set E := (a*(M^2+2))/z^6 with eu
+  have k : z^3*t=a := by rw [et];field_simp <;> linarith
+  have v : z^6*E=a*(M^2+2) := by rw [eu];field_simp <;> linarith
+  refine ⟨t,E,by rw [et];exact div_pos.real _ _ ha p,?_,?_,by linarith,?_⟩
+  · have e : (z^3*t*M)^2=(a*M)^2 := by rw [k]
+    have w : z^6*((t*M)^2+2*a^2*η)≤z^6*(2*a*E)
+      have c : 2*a*(z^6*E)=2*a*(a*(M^2+2)) := by rw [v]
+      linarith [mul_le_mul_of_nonneg_left.real _ _ (a^2) small (sq_nonneg.real a),sq_nonneg.real (a*M),sq_nonneg.real a]
+    nlinarith
+  · have c : z^2*(z^3*t)=z^2*a := by rw [k]
+    linarith
+  have a1 : 1≤z^5 := by nlinarith [pow_pos.real z 4 (by linarith)]
+  have a2 : z≤z^6 := by nlinarith
+  nlinarith

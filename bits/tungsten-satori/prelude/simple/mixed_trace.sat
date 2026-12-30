@@ -1,0 +1,32 @@
+-- Trace of the ordered-pair action when the product is minus the identity.
+import finite.alternating_scalar
+import simple.mixed_invariants
+
+-> flm.negative (k : ℕ) (U V : (ℕ → ℝ) → ℕ → ℝ) : Prop :=
+  ∀ x y, finite_l2.dot k x (U (V y)) = -finite_l2.dot k x y
+
++ flm.adjoint (k : ℕ) (U V : (ℕ → ℝ) → ℕ → ℝ) (u : flr.self k U) (v : flr.self k V)
+    (x y : ℕ → ℝ) : finite_l2.dot k x (flm.prod U V y) = finite_l2.dot k y (flm.prod V U x)
+  unfold flm.prod; rw [u x (V y),finite_l2.dot_comm k (V y),v (U x) y]
+
++ flm.cross (k : ℕ) (U V : (ℕ → ℝ) → ℕ → ℝ) (u : flr.self k U) (e : flm.negative k U V)
+    (x y : ℕ → ℝ) : finite_l2.dot k (U x) (V y) = -finite_l2.dot k x y
+  rw [finite_l2.dot_comm k (U x),u (V y) x,e x y]
+
++ flm.component (k : ℕ) (U : (ℕ → ℝ) → ℕ → ℝ) (p : flr.self k U)
+    (i j : ℕ) (hi : i < k) (hj : j < k) : U (fp.unit i) j = U (fp.unit j) i
+  rw [←flr.basis k j hj,p (fp.unit j) (fp.unit i),flr.basis k i hi]
+
++ flm.swap_trace (k m : ℕ) (L R : ℕ → ℕ) (g : flm.grid k m L R)
+    (U V : (ℕ → ℝ) → ℕ → ℝ) (u : flr.self k U) (v : flr.self k V)
+    (e : flm.negative k U V) (z : ℕ → ℝ) :
+    (∑ i < k, flm.X m L R z (U (fp.unit i)) (V (fp.unit i))) = -finite_l2.dot m (flm.tr k L R) z
+  have a : ∀ t < m, (∑ i < k, flm.entry L R (U (fp.unit i)) (V (fp.unit i)) t) = -flm.tr k L R t
+    intro t ht; unfold flm.tr; rw [←flm.cross k U V u e]; apply sum_below.congr
+    intro i hi
+    change U (fp.unit i) (L t)*V (fp.unit i) (R t) = U (fp.unit (L t)) i*V (fp.unit (R t)) i
+    rw [flm.component k U u i _ hi (g.2.1 t ht).1,flm.component k V v i _ hi (g.2.1 t ht).2]
+  unfold flm.X; unfold finite_l2.dot; rw [sum_below.swap.real]
+  have b : ∀ x : ℝ, -x = (-1)*x := by intro x; ring
+  rw [b,←sum_const_mul.real]; apply sum_below.congr; intro t ht
+  rw [sum_mul_const.real,a t ht]; ring

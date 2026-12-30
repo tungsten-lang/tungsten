@@ -1,0 +1,6 @@
+import modular.orbit_node_support
+
+#axioms l2.energy.live
+#axioms amp.node_mass.live
+#axioms amp.node_mass.nonneg
+#axioms amp.orbit_mass.on_finite

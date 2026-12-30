@@ -1,4 +1,4 @@
-import graph47_extract
+import graph47.extract
 
 + tgr.complement : g47.weight 2 = 99 ∧ sel.adjust (2 = 2) 165 (g47.weight 2) = 66
   decide

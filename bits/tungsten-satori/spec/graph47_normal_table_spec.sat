@@ -1,4 +1,4 @@
-import graph47_normal_table
+import graph47.normal_table
 
 + nqt.equal_answers : (∃ B, g47.rank912 B) ↔ ∃ B, g47.rank913 B
   rw [←g47.rank912_iff,←g47.rank913_iff]

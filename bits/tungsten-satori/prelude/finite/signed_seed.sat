@@ -1,0 +1,37 @@
+-- Compress all commutator equations to the codimension of the
+-- central subspace. The parameter and operator spaces coincide.
+import finite.signed_skew
+
++ fvc.family (d : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) (h : fvc.action d S T)
+    (o : fvc.onto d S) (E : α → Prop) (t : ∀ x, E x → fvc.central d S T x) :
+    fcm.mixed d S E (fun x u => S (T x u)) (fun _ => True)
+  constructor
+  · intro u r w; obtain ⟨z,g⟩ := o w
+    refine ⟨S (T u z),?_⟩; intro x l
+    have m : fvc.dot d S z (T x u) = fvc.dot d S (T u z) x
+      rw [fvc.swap,h.2 x u,h.1 u,fvc.swap]
+    rw [g]; exact m
+  intro x l y m u a v b
+  have p := t x l y v u
+  rw [h.1,h.1 y (T x v),fvc.swap d S (T y v),fvc.swap d S (T x v)] at p
+  exact p
+
++ fvc.seed (d c : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) (h : fvc.action d S T)
+    (o : fvc.onto d S) (E : α → Prop) (t : ∀ x, E x → fvc.central d S T x)
+    (a : α) (U : ℕ → ℕ → ℝ) (b : ∀ z, fbi.orth d c U z →
+      ∃ x, E x ∧ ∀ v, finite_l2.dot d z (S v) = fvc.dot d S x v) :
+    ∃ m, m+m ≤ c ∧ ∃ P, ∀ x, E x → fbi.orth d m P (S x) → ∀ v, fvc.quiet d S T (T x v)
+  have s : ∀ x, E x → ∀ D, fvc.operator d S T D → ∀ u, fcm.support d c U (S (T x (D u)))
+    intro x l D r u z p
+    obtain ⟨y,f,g⟩ := b z p
+    rw [finite_l2.dot_comm,g]
+    obtain ⟨i,j,e⟩ := r
+    exact (fvc.perp d S T h y ((fvc.equiv d S T h y).mp (t y f)) _
+      (by exact ⟨i,j,T x u,fvc.shift d S T h x (t x l) i j u _ (e u)⟩))
+  obtain ⟨D,r⟩ := fvc.operator_for d S T o a a
+  obtain ⟨m,l,P,q⟩ := fsk.compress d S E (fun x y => S (T x y)) (fvc.operator d S T)
+    (fvc.family d S T h o E t) (fvc.skew d S T h E t) D (by exact ⟨a,a,r⟩) a c U s
+  refine ⟨m,l,P,?_⟩; intro x f p v i j z
+  obtain ⟨C,g⟩ := fvc.operator_for d S T o i j
+  have y : fvc.dot d S (T x (C v)) z = 0 := q x f p C (by exact ⟨i,j,g⟩) v (S z)
+  rw [fvc.shift d S T h x (t x f) i j v _ (g v)] at y; linarith

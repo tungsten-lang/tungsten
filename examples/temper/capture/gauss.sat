@@ -1,0 +1,6 @@
+-> tri : ℕ → ℕ
+  | 0 => 0
+  | n + 1 => tri n + (n + 1)
+
++ gauss (n : ℕ) : 2 * tri n = n * (n + 1)
+  auto

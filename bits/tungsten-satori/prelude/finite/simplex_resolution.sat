@@ -1,0 +1,44 @@
+-- Resolve any symmetric test matrix against a full matrix simplex.
+import finite.crossed_energy
+
++ fsv.pick (k : ℕ) (D : ℕ → ℕ → ℝ) (i j : ℕ) (hi : i < k) (hj : j < k) :
+    (∑ a < k, ∑ b < k, D a b*(fp.unit i a*fp.unit j b)) = D i j
+  have e : ∀ a, (∑ b < k, D a b*(fp.unit i a*fp.unit j b)) = D a j*fp.unit i a
+    intro a; rw [←fp.read k j (D a) hj,finite_l2.dot,←sum_mul_const.real]
+    apply sum_below.congr; intro b hb; ring
+  simp only [e]; exact fp.read k i (fun a => D a j) hi
+
++ fsv.resolve (k n : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (r c : ℝ) (h : smq.data k n T r c)
+    (D : ℕ → ℕ → ℝ) (s : fsv.sym k D) (i j : ℕ) (hi : i < k) (hj : j < k) :
+    2*(∑ t < n, smq.inner k D (T t)*T t i j) = r*(smq.tr k D*fp.unit i j+2*D i j)
+  let W := fsv.block n T i j
+  have match0 : (∑ t < n, smq.inner k D (T t)*T t i j) = smq.inner k D W
+    rw [W_def,fsv.block,fov.combine]; apply sum_below.congr; intro t ht; ring
+  have e : 2*smq.inner k D W = r*(smq.inner k D fp.unit*fp.unit i j+
+      (∑ a < k, ∑ b < k, D a b*(fp.unit i a*fp.unit j b))+
+      (∑ a < k, ∑ b < k, D a b*(fp.unit j a*fp.unit i b)))
+    unfold smq.inner; rw [←sum_const_mul.real,←sum_mul_const.real,←sum_add.real,←sum_add.real,←sum_const_mul.real]
+    apply sum_below.congr; intro a ha
+    unfold finite_l2.dot; rw [←sum_const_mul.real,←sum_mul_const.real,←sum_add.real,←sum_add.real,←sum_const_mul.real]
+    apply sum_below.congr; intro b hb
+    have u : 2*W a b = smq.delta r i j a b
+      rw [W_def,fsv.block,fov.combo,finite_l2.transform]; exact smq.moment k n T r c h i j a b hi hj ha hb
+    rw [smq.delta] at u; linear_combination (D a b)*u
+  rw [match0,e,stq.identity,fsv.pick k D i j hi hj,fsv.pick k D j i hj hi,s j hj i hi]; ring
+
++ fsv.prefix (k n d : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (h : smq.data k (n+d) T 48 168)
+    (D : ℕ → ℕ → ℝ) (s : fsv.sym k D) (c : ℝ)
+    (u : ∀ j < d, smq.inner k D (T (n+j)) = c)
+    (i j : ℕ) (hi : i < k) (hj : j < k) :
+    (∑ t < n, (smq.inner k D (T t)-c)*T t i j) =
+      48*D i j+(24*smq.tr k D-168*c)*fp.unit i j
+  have a := fsv.resolve k (n+d) T 48 168 h D s i j hi hj
+  have b := h.2.2.2.2.1 i hi j hj
+  rw [sum_below.split.real] at a b
+  have e : (∑ t < d, smq.inner k D (T (n+t))*T (n+t) i j) = c*(∑ t < d, T (n+t) i j)
+    rw [←sum_const_mul.real]; apply sum_below.congr; intro t ht; rw [u t ht]
+  have l : (∑ t < n, (smq.inner k D (T t)-c)*T t i j) =
+      (∑ t < n, smq.inner k D (T t)*T t i j)-c*(∑ t < n, T t i j)
+    rw [←sum_const_mul.real,←sum_sub.real]; apply sum_below.congr; intro t ht; ring
+  rw [e] at a; rw [l]; have q : c*((∑ t < n, T t i j)+(∑ t < d, T (n+t) i j)) = c*(168*fp.unit i j) := by rw [b]
+  linarith

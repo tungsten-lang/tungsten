@@ -1,0 +1,39 @@
+-- The full Gram expansion cancels when the central block
+-- satisfies the trace equation.
+import modular.graded_eichler_gram
+
++ cmat.is_unitary.add_id (n : ℕ) (H Q : ℕ → ℕ → ℂ)
+    (bal : ∀ i<n, ∀ j<n, complex.add (cmat.cross_gram n H Q cmat.id i j)
+      (cmat.cross_gram n H cmat.id Q i j)=complex.neg (cmat.cross_gram n H Q Q i j)) :
+    cmat.is_unitary n H (cuwa.madd cmat.id Q)
+  intro i hi j hj
+  have right : ∀ U, cmat.cross_gram n H U (cuwa.madd cmat.id Q) i j=
+      complex.add (cmat.cross_gram n H U cmat.id i j) (cmat.cross_gram n H U Q i j)
+    intro U; unfold cmat.cross_gram; rw [cuwa.mul_add_r]
+  have id : cmat.cross_gram n H cmat.id cmat.id i j=H i j
+    have e : cmat.adj cmat.id=cmat.id := by funext r; funext t; exact cmat.adj_id r t
+    unfold cmat.cross_gram cmat.frame_dual; rw [e,cmat.mul_id_right n _ i j hj,cmat.mul_id_left n _ i j hi]
+  have closed : cmat.cross_gram n H (cuwa.madd cmat.id Q) (cuwa.madd cmat.id Q) i j=H i j
+    rw [cmat.cross_gram.left_sum,right,right,id]
+    have insert : ∀ a b c d, complex.add (complex.add a b) (complex.add c d)=complex.add a (complex.add (complex.add c b) d)
+      intro a b c d; ring
+    rw [insert,bal i hi j hj]; ring
+  exact closed
+
++ cmat.eichler.unitary (n k : ℕ) (H X U C P W : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H)
+    (iso : ∀ t<k, ∀ l<k, cmat.cross_gram n H X X t l=complex.zero)
+    (orth : ∀ t<k, ∀ l<k, cmat.cross_gram n H X U t l=complex.zero)
+    (bal : ∀ a<k, ∀ b<k, complex.add (cmat.adj C a b) (C a b)=complex.neg (cmat.cross_gram n H U U a b))
+    (p : P=cmat.frame_dual n H X) (w : W=cuwa.msub (cmat.mul k C P) (cmat.frame_dual n H U)) :
+    cmat.is_unitary n H (cuwa.madd cmat.id (cmat.eichler.shift k X U P W))
+  apply cmat.is_unitary.add_id
+  intro i hi j hj
+  have reverse : ∀ A B, complex.conj (cmat.mul k (cmat.adj A) B j i)=cmat.mul k (cmat.adj B) A i j
+    intro A B
+    have e : cmat.adj (cmat.adj A)=A := by funext t; funext u; exact cmat.adj_adj A t u
+    have h := cmat.adj_mul k (cmat.adj A) B i j; rw [e] at h; exact h
+  rw [cmat.cross_gram.flip n H cmat.id _ herm i j,cmat.eichler.linear n k H X U P W i j hj]
+  rw [cmat.eichler.linear n k H X U P W j i hi,complex.conj_add,reverse,reverse,←p]
+  rw [cmat.eichler.quadratic n k H X U P W herm iso orth i j]
+  exact cmat.eichler.balance k C _ P (cmat.frame_dual n H U) W bal w i j

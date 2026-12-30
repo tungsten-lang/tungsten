@@ -1,0 +1,32 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The normalized observation agrees at every real
+-- threshold. Passing from a fine index to its block
+-- loses only the nonnegative remainder.
+import modular.affine_fixed_flag_fibres
+
+-> jz.seen (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (A : ℕ → τ) (s : ℕ) (R c t : ℝ) (v : σ) : Prop :=
+  v=P.A.J.zero ∨ ∃ i : ℕ, c*t≤R-(i:ℝ) ∧ gz.fibre P E r (A i) s v
+
++ jz.threshold (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (A : ℕ → τ) (s q : ℕ) (b : 0<q)
+    (h : ∀ j, ∀ i<q, ∀ v, gz.fibre P E r (jz.refine P E q A (j*q+i)) s v ↔ gz.fibre P E r (A j) s v)
+    (R c t : ℝ) (v : σ) :
+    jz.seen P E r (jz.refine P E q A) s ((q:ℝ)*R) ((q:ℝ)*c) t v ↔ jz.seen P E r A s R c t v
+  have u := (cast_pos.real q).mpr b
+  unfold jz.seen;constructor
+  · intro a;obtain z | w := a
+    · left;exact z
+    obtain ⟨i,l,j⟩ := w
+    have e : i/q*q+i%q=i := by rw [mul_comm.nat,div_add_mod.nat]
+    have d := h (i/q) (i%q) (mod_lt.nat i q b) v
+    rw [e] at d
+    have y : (((i/q*q+i%q):ℕ):ℝ)=(i:ℝ) := by rw [e]
+    rw [cast_add.real,cast_mul.real] at y
+    right;refine ⟨i/q,?_,d.mp j⟩
+    by_contra bad;nlinarith [cast_nonneg.real (i%q)]
+  intro a;obtain z | w := a
+  · left;exact z
+  obtain ⟨j,l,m⟩ := w
+  right;refine ⟨j*q+0,?_,(h j 0 b v).mpr m⟩
+  rw [add_zero.nat,cast_mul.real];nlinarith

@@ -20,7 +20,9 @@ use ./a64
     op = @op
     return nil if op == :livein
     rd = @reg
-    if op == :reload
+    if op == :from_fp
+      a.fmov_x_d(rd, @imm)
+    elsif op == :reload
       a.ldr_x(rd, R_SP, @imm, R_X17)
     elsif op == :load
       a.ldr_x(rd, @lhs.reg, @imm)
@@ -98,7 +100,9 @@ use ./a64
     slot = @fc.fn_ir.val_slot[val]
     return nil if slot == nil || slot < 0
     reg = @fc.slot_reg_g[slot]
-    if reg == nil
+    if reg == nil && @fc.word_regs != nil && @fc.word_regs[slot] != nil
+      src = append(:from_fp, nil, nil, @fc.word_regs[slot])
+    elsif reg == nil
       src = append(:reload, nil, nil, @fc.spill_offset(slot))
     else
       src = append(:livein, nil, nil, 0)

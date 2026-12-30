@@ -1,0 +1,27 @@
+-- Convert the flattened column Gram limits to a quadratic estimate
+-- on one complete class, including the empty block.
+import modular.gram_cell_limits
+import modular.single_target_entry
+
++ amp.class_gram_limit (c m i : ℕ) (hi : i<c) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ → ℕ → ℕ) (Y : ℕ → ℕ → ℕ → β) (q : ℕ → ℕ → ℕ → ℂ)
+    (h : ∀ x<c*m, cmat.row_limit m (k (x/m))
+      (fun t l => amp.gram_sample m x W (C (x/m)) (Y (x/m) t l) (q (x/m) t l))
+      (fun j => complex.mul (complex.of_real 1) (cmat.id j (x%m)))) (v : ℕ → ℂ) :
+    ctends_to (fun t => amp.cell_integral (k i t) (q i t) (Y i t) (C i)
+      (fun u => complex.of_real (complex.norm_sq (cdot m v (W u))))) (cdot m v v)
+  apply amp.cell_limit.gram (k i) (Y i) (q i) (C i) m W v
+  intro a ha b hb
+  have hx : i*m+a<c*m
+    have le := mul_le_mul_right.nat m (i+1) c (by omega)
+    nlinarith
+  obtain ⟨r,s⟩ := galg.flat_coord m i a ha
+  have lim := h _ hx b hb
+  have sym : cmat.id b a=cmat.id a b
+    unfold cmat.id
+    by_cases eq : a=b
+    · rw [eq]
+    have ne : b≠a := by omega
+    rw [if_neg eq,if_neg ne]
+  simp only [r,amp.gram_sample.cell,s,complex.of_real_one,complex.one_mul,sym] at lim
+  exact lim

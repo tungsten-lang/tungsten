@@ -1,0 +1,53 @@
+-- Test every nonnegative uniform margin by the two endpoint
+-- prices. At arity zero the wire is forced to have full price.
+import dyadic.profile_minimum
+
++ dh.top (d n : ℕ) (s : ℝ) (hs : 0 < s)
+    (a b : ℕ → ℝ) (P : ℕ → ℕ → Prop) (c : ℕ → ℝ) (z : ℝ) :
+    ∃ H, spectral.Point (db.Odata d s) H ∧ H db.wire = s*log 2 ∧
+      dh.value d n a b P c z H = dh.spine d n a b c z*(s*log 2)
+  have p := mul_pos.real s _ hs (log_pos 2 (by decide))
+  by_cases hd : 0 < d
+  · obtain ⟨H,h,e,y,v⟩ := db.profile_witness d n 0 hd s (s*log 2) hs (by linarith) (by linarith) a b P c z
+    refine ⟨H,h,e,?_⟩; rw [v]; ring
+  have u : d = 0 := by omega
+  rw [u]
+  obtain ⟨H,h,e,y⟩ := db.path_top 0 s hs
+  have m := dh.charge_equal 0 n s hs H h P c (by rw [y,e]; ring)
+  refine ⟨H,h,e,?_⟩; unfold dh.value; rw [m]
+  unfold dh.spine; unfold dh.cost; unfold dh.bill; unfold dh.fee; rw [e]; simp only [sum_below_zero]; ring
+
++ dh.bottom (d n i : ℕ) (hi : i < d) (s : ℝ) (hs : 0 < s)
+    (a b : ℕ → ℝ) (P : ℕ → ℕ → Prop) (c : ℕ → ℝ) (z : ℝ) :
+    ∃ H, spectral.Point (db.Odata d s) H ∧ H db.wire = 0 ∧
+      dh.value d n a b P c z H = dh.slack n a b P c i*(s*log 2)
+  have p := mul_pos.real s _ hs (log_pos 2 (by decide))
+  obtain ⟨H,h,e,y,v⟩ := db.profile_witness d n i hi s 0 hs (by decide) (by linarith) a b P c z
+  refine ⟨H,h,e,?_⟩; rw [v]; ring
+
++ db.profile_margin (d n : ℕ) (s : ℝ) (hs : 0 < s)
+    (a b : ℕ → ℝ) (P : ℕ → ℕ → Prop) (c : ℕ → ℝ) (z : ℝ) (pos : ∀ j < n, 0 ≤ c j)
+    (y : ℝ) (hy : 0 ≤ y) :
+    (∀ H, spectral.Point (db.Odata d s) H → y*(s*log 2) ≤ dh.value d n a b P c z H) ↔
+      y ≤ dh.spine d n a b c z ∧ ∀ i < d, y ≤ dh.slack n a b P c i
+  constructor
+  · intro g
+    have p := mul_pos.real s _ hs (log_pos 2 (by decide))
+    have r : ∀ x : ℝ, y*(s*log 2) ≤ x*(s*log 2) → y ≤ x
+      intro x h; by_contra bad; linarith [mul_lt_mul_of_pos_right.real x y _ (by linarith) p]
+    constructor
+    · obtain ⟨H,h,e,t⟩ := dh.top d n s hs a b P c z
+      apply r; rw [←t]; exact g H h
+    · intro i hi; obtain ⟨H,h,e,t⟩ := dh.bottom d n i hi s hs a b P c z
+      apply r; rw [←t]; exact g H h
+  · intro g H h
+    have u := mul_le_mul_of_nonneg_right.real _ _ _ g.1 (db.wire_range d s H h).1
+    have v := dh.floor d s hs H h (dh.slack n a b P c) y hy g.2
+    linarith [db.profile_bound d n s hs H h a b P c pos z]
+
++ db.profile_support (d n : ℕ) (s : ℝ) (hs : 0 < s)
+    (a b : ℕ → ℝ) (P : ℕ → ℕ → Prop) (c : ℕ → ℝ) (z : ℝ) (pos : ∀ j < n, 0 ≤ c j) :
+    (∀ H, spectral.Point (db.Odata d s) H → 0 ≤ dh.value d n a b P c z H) ↔
+      0 ≤ dh.spine d n a b c z ∧ ∀ i < d, 0 ≤ dh.slack n a b P c i
+  have t := db.profile_margin d n s hs a b P c z pos 0 (by decide)
+  rw [zero_mul.real] at t; exact t

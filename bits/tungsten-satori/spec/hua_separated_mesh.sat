@@ -1,0 +1,5 @@
+import modular.hua_separated_mesh
+
+#axioms hua.cells.cover
+#axioms hua.separated.place
+#axioms hua.action.shift

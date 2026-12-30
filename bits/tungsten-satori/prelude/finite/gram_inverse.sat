@@ -1,0 +1,64 @@
+-- A square pair of dual systems is also dual on the columns.
+-- An off-diagonal constant in the pairing matrix can be removed
+-- by subtracting one common vector from all scaled rows.
+import finite.pair_reconstruction
+
++ fbi.columns (n : ℕ) (P Q : ℕ → ℕ → ℝ) (h : fbi.pair n n P Q) (i j : ℕ)
+    (a : i < n) (b : j < n) :
+    (∑ t < n, P t i*Q t j) = if i = j then 1 else 0
+  have d := fbi.reconstruct n n P Q h (by omega) (fp.unit j) i a
+  have e : (∑ t < n, P t i*Q t j) = finite_l2.transform n P (fbi.map n Q (fp.unit j)) i
+    apply sum_below.congr; intro t ht
+    have g := fp.read n j (Q t) b
+    change P t i*Q t j = finite_l2.dot n (Q t) (fp.unit j)*P t i
+    rw [g]; ring
+  rw [e,←d]; rfl
+
+-> fbi.gram (n : ℕ) (P Q : ℕ → ℕ → ℝ) (d b : ℝ) : Prop :=
+  ∀ i < n, ∀ j < n, finite_l2.dot n (P i) (Q j) = d*fp.unit i j+b
+
+-> fbi.total (n : ℕ) (Q : ℕ → ℕ → ℝ) (j : ℕ) : ℝ := ∑ t < n, Q t j
+
++ fbi.row_sum (n : ℕ) (P Q : ℕ → ℕ → ℝ) (d b : ℝ) (h : fbi.gram n P Q d b)
+    (i : ℕ) (a : i < n) :
+    finite_l2.dot n (P i) (fbi.total n Q) = d+(n:ℝ)*b
+  have e : finite_l2.dot n (P i) (fbi.total n Q) = ∑ j < n, finite_l2.dot n (P i) (Q j)
+    unfold finite_l2.dot; unfold fbi.total
+    rw [sum_below.swap.real (fun j t => P i t*Q j t)]
+    apply sum_below.congr; intro t ht; rw [sum_const_mul.real]
+  have z : (∑ t < n, fp.unit i t) = 1
+    have f := fp.read n i (fun _ => 1) a
+    unfold finite_l2.dot at f; simp only [one_mul.real] at f; exact f
+  rw [e]
+  have u : (∑ j < n, finite_l2.dot n (P i) (Q j)) = (∑ j < n, d*fp.unit i j+b)
+    apply sum_below.congr; intro j hj; exact h i a j hj
+  rw [u,sum_add.real,sum_const_mul.real,z,sum_const.real]; ring
+
+-> fbi.adjust (n : ℕ) (Q : ℕ → ℕ → ℝ) (c d : ℝ) (t j : ℕ) : ℝ :=
+  (1/(c*d))*(c*Q t j-fbi.total n Q j)
+
++ fbi.dual (n : ℕ) (P Q : ℕ → ℕ → ℝ) (d b c : ℝ) (h : fbi.gram n P Q d b)
+    (u : c*b = d+(n:ℝ)*b) (v : c*d ≠ 0) : fbi.pair n n P (fbi.adjust n Q c d)
+  intro i a j e
+  have f : finite_l2.dot n (P i) (fbi.adjust n Q c d j) =
+      (1/(c*d))*(c*finite_l2.dot n (P i) (Q j)-finite_l2.dot n (P i) (fbi.total n Q))
+    unfold finite_l2.dot; rw [←sum_const_mul.real,←sum_sub.real,←sum_const_mul.real]
+    apply sum_below.congr; intro l hl; unfold fbi.adjust; ring
+  rw [f,h i a j e,fbi.row_sum n P Q d b h i a,←u]
+  have w : c*(d*fp.unit i j+b)-c*b = c*d*fp.unit i j := by ring
+  rw [w,←mul_assoc.real,mul_div_cancel.real _ _ v]
+  unfold fp.unit; by_cases t : i = j
+  · rw [t]; ring
+  · rw [if_neg (by omega),if_neg t]; ring
+
++ fbi.inverse (n : ℕ) (P Q : ℕ → ℕ → ℝ) (d b c : ℝ) (h : fbi.gram n P Q d b)
+    (u : c*b = d+(n:ℝ)*b) (v : c*d ≠ 0) (i j : ℕ) (a : i < n) (e : j < n) :
+    c*(∑ t < n, P t i*Q t j)-fbi.total n P i*fbi.total n Q j =
+      c*d*(if i = j then 1 else 0)
+  rw [←fbi.columns n P _ (fbi.dual n P Q d b c h u v) i j a e]
+  unfold fbi.total; rw [←sum_const_mul.real,←sum_mul_const.real,←sum_sub.real,←sum_const_mul.real]
+  apply sum_below.congr; intro t ht
+  unfold fbi.adjust; unfold fbi.total
+  have l : c*d*(1/(c*d)) = 1 := by rw [mul_comm.real,mul_div_cancel.real _ _ v]
+  have g := congrArg (fun z => z*(P t i*(c*Q t j-(∑ l < n, Q l j)))) l
+  linarith

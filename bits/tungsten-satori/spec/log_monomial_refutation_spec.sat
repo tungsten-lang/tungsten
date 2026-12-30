@@ -1,6 +1,6 @@
 -- Verify both polarities, exact size certificates, arity bounds,
 -- universal laws and substitution modulo finitely many pairs.
-import log_monomial_laws
+import log.monomial_laws
 
 -> rmd.x : sc.Expr := sc_arg 0
 -> rmd.y : sc.Expr := sc_arg 1

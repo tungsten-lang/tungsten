@@ -4,7 +4,7 @@
 
 import padic
 import binomial
-import finite_field
+import finite.field
 import algebra.gram_legendre
 
 -- 1. Exact Legendre Formula & Base-p Digit-Sum Identity

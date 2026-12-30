@@ -1,4 +1,4 @@
-import finite_plane_alternation
+import finite.plane_alternation
 
 + pxt.alternating (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T) (i j a b : α) :
     finite_l2.dot d (fpl.com T i j (F a)) (G b)+finite_l2.dot d (fpl.com T b a (F i)) (G j) = 0

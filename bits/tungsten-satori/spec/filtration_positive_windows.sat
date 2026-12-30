@@ -1,0 +1,7 @@
+import modular.filtration_positive_windows
+
+#axioms mz.positive
+#axioms mz.support
+#axioms mz.shift
+#axioms mz.nonneg
+#axioms mz.dilate

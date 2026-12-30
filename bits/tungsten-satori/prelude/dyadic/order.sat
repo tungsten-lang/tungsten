@@ -1,0 +1,95 @@
+-- Local linear restrictions on concrete coordinates. The enlarged
+-- order tests every output at p, including both off-diagonal bundles.
+-- The old order uses independent local maps with one shared ab index.
+import dyadic.coordinates
+
+-- Sum over one coordinate per additional old site. Each D s is an
+-- independent matrix from (block z, input q s) to this site's output.
+-> db.grid (dim : ℕ → ℕ) : ℕ → ((ℕ → ℕ) → ℝ) → ℝ
+  | 0, f => f (fun _ => 0)
+  | d+1, f => ∑ j < dim d, db.grid dim d (fun q => f (fun s => if s = d then j else q s))
+
+-> db.local_prod (D : ℕ → ℕ → ℕ → ℕ → ℝ) (r z : ℕ) (q : ℕ → ℕ) : ℕ → ℝ
+  | 0 => 1
+  | d+1 => db.local_prod D r z q d * D d (db.out r d) z (q d)
+
+-> db.coeff (d : ℕ) (T : db.Array) (D : ℕ → ℕ → ℕ → ℕ → ℝ) (r z a b : ℕ) : ℝ :=
+  db.grid T.dim d (fun q => db.entry d T a b q * db.local_prod D r z q d)
+
+-> db.bounded (h : ℕ) (D : ℕ → ℕ → ℕ → ℕ → ℝ) : Prop :=
+  ∀ s r z a, seg.dyadic h (D s r z a)
+
+-> db.maps (h : ℕ) (A B : ℕ → ℕ → ℕ → ℕ → ℝ) : Prop :=
+  ∀ r z a i, seg.dyadic h (A r z a i) ∧ seg.dyadic h (B r z a i)
+
+-> db.open_eval (d : ℕ) (Z : ℕ → db.Cell) (m : ℕ) (D A B : ℕ → ℕ → ℕ → ℕ → ℝ)
+    (P : ℕ → ℕ → ℕ → ℝ) (r : ℕ) : ℝ :=
+  ∑ z < m, ∑ a < (db.core d (Z z)).rows, ∑ b < (db.core d (Z z)).cols,
+    ∑ i < 2^(Z z).u, ∑ j < 2^(Z z).v,
+      (db.coeff d (db.core d (Z z)) D r z a b * A (db.outA r) z a i * B (db.outB r) z b j) * P z i j
+
+-> db.closed_eval (d : ℕ) (Z : ℕ → db.Cell) (m : ℕ) (D A B : ℕ → ℕ → ℕ → ℕ → ℝ) (r : ℕ) : ℝ :=
+  ∑ z < m, ∑ a < (db.core d (Z z)).rows, ∑ b < (db.core d (Z z)).cols,
+    ∑ k < 2^(Z z).u, db.coeff d (db.core d (Z z)) D r z a b * A (db.outA r) z a k * B (db.outB r) z b k
+
+-- Full restriction on d+3 sites. Each p input consists of its block,
+-- two bundle indices and an index in the unrestricted p factor.
+-> db.part (d : ℕ) (T : db.Cell) (M : db.Array) (D A B : ℕ → ℕ → ℕ → ℕ → ℝ)
+    (P : ℕ → ℕ → ℝ) (r z : ℕ) : ℝ :=
+  ∑ a < M.rows, ∑ b < M.cols, ∑ i < 2^T.u, ∑ j < 2^T.v,
+    (db.coeff d M D r z a b * A (db.outA r) z a i * B (db.outB r) z b j) * P i j
+
+-> db.action (d : ℕ) (Z : ℕ → db.Cell) (m : ℕ) (D A B : ℕ → ℕ → ℕ → ℕ → ℝ)
+    (P : ℕ → ℕ → ℕ → ℕ → ℝ) (r : ℕ) : ℝ :=
+  ∑ z < m, ∑ k < db.degree d (Z z),
+    db.part d (Z z) (db.face d (Z z) k) D A B (P z k) r z
+
++ db.action_singleton (d : ℕ) (Z : ℕ → db.Cell) (m : ℕ) (D A B : ℕ → ℕ → ℕ → ℕ → ℝ)
+    (P : ℕ → ℕ → ℕ → ℕ → ℝ) (r : ℕ) (h : ∀ z, (Z z).extra = []) :
+    db.action d Z m D A B P r = db.open_eval d Z m D A B (fun z => P z 0) r
+  unfold db.action; unfold db.open_eval
+  apply sum_below.congr; intro z hz
+  have deg : db.degree d (Z z) = 1 := by unfold db.degree; rw [if_pos (h z)]
+  have face : db.face d (Z z) 0 = db.core d (Z z) := by unfold db.face; rw [if_pos (h z)]
+  rw [deg]; simp only [sum_below,zero_add.real,face]; unfold db.part; trivial
+
+-> db.open_order (d : ℕ) (xs ys : list db.Cell) : Prop :=
+  ∀ eps : ℝ, 0 < eps → ∀ c : ℕ, 0 < c → ∃ g h N : ℕ, ∀ n : ℕ, N ≤ n →
+    ∃ copies : ℕ, 0 < copies ∧ (copies : ℝ) ≤ exp (eps * (n : ℝ) * log 2) ∧
+    ∃ D A B : ℕ → ℕ → ℕ → ℕ → ℝ, ∃ P : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℝ,
+      db.bounded (g*n) D ∧ db.maps (g*n) A B ∧ (∀ w x y l z k i j, seg.dyadic (h*n) (P w x y l z k i j)) ∧
+      ∀ r w x y l, seg.error (c*n) (db.output d xs n r w x y l)
+        (db.action d (db.at ys n) (copies*(length ys)^n) D A B (P w x y l) r)
+
+-> db.closed_order (d : ℕ) (xs ys : list db.Cell) : Prop :=
+  ∀ eps : ℝ, 0 < eps → ∀ c : ℕ, 0 < c → ∃ g N : ℕ, ∀ n : ℕ, N ≤ n →
+    ∃ copies : ℕ, 0 < copies ∧ (copies : ℝ) ≤ exp (eps * (n : ℝ) * log 2) ∧
+    ∃ D A B : ℕ → ℕ → ℕ → ℕ → ℝ, db.bounded (g*n) D ∧ db.maps (g*n) A B ∧
+      ∀ r, seg.error (c*n) (db.ab_entry d xs n r)
+        (db.closed_eval d (db.at ys n) (copies*(length ys)^n) D A B r)
+
+-> db.newBelow (d : ℕ) (X Y : db.New) : Prop := db.open_order d (db.newBlocks X) (db.newBlocks Y)
+
+-- One can split off any number of literal trailing binary identities
+-- in each old block. The same splitting is used at every power.
+-> db.represents (X : db.Old) (xs : list db.Cell) : Prop :=
+  db.oldBlocks X = map db.unpack xs ∧ all (fun x : db.Cell => x.u = x.v ∧ x.extra = []) xs
+
+-> db.oldBelow (d : ℕ) (X Y : db.Old) : Prop :=
+  ∃ xs ys, db.represents X xs ∧ db.represents Y ys ∧ db.closed_order d xs ys
+
+-> db.units (B : seg.Ops α) (s : ℝ) (x : α) (v : ℝ) : Prop :=
+  (x = B.one ∧ v = 0) ∨ ∃ n : ℕ, x = seg.more B B.one n ∧ v = s * log ((n+1 : ℕ) : ℝ)
+
+-> db.system (B : seg.Ops α) (le : α → α → Prop) (s : ℝ) : spectral.Data α :=
+  spectral.Data.mk (db.units B s) le (fun x y z => z = B.mul x y)
+    (fun x y z t => z = B.add x y ∧ t = s)
+
+-> db.Odata (d : ℕ) (s : ℝ) : spectral.Data db.Old := db.system db.old (db.oldBelow d) s
+-> db.Ndata (d : ℕ) (s : ℝ) : spectral.Data db.New := db.system db.new (db.newBelow d) s
+
++ db.fixed (B : seg.Ops α) (le : α → α → Prop) (s : ℝ) : seg.Fixed (db.system B le s) s B
+  refine ⟨?_,?_,?_⟩
+  · simp [db.system,db.units]
+  · intro x y; simp [db.system]
+  · intro x y; simp [db.system]

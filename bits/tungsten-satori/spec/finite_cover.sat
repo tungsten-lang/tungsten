@@ -1,4 +1,4 @@
-import finite_cover
+import finite.cover
 
 -- No two of 6, 10 and 15 generate the unit ideal in ℤ.
 -> gen (i : ℕ) : ℤ := if i=0 then 6 else if i=1 then 10 else 15

@@ -20,12 +20,14 @@ WK_CONTINUE = 2
 WK_RETURN = 3
 
 + WkAct
+  rw :strict
   rw :f, :fobj, :fe, :this, :locals, :env, :argc, :args, :nt, :sig, :label, :rv, :env_at_entry, :coro, :pos, :caller, :a0, :a1, :a2, :a3, :disp
 
   -> new(@f, @fobj, @fe, @this, n)
     @pos = 0
     @caller = nil
     @locals = Array.new(n, nil)
+    @strict = @f != nil && @f.strict
     @env = @fe
     @argc = 0
     @args = nil
@@ -43,6 +45,7 @@ WK_RETURN = 3
 
   -> reset(f, fobj, fe, this, n)
     @f = f
+    @strict = f != nil && f.strict
     @fobj = fobj
     @fe = fe
     @this = this
@@ -96,9 +99,13 @@ WK_POOL = []
     # Read the final register count: the VM can compile on this call.
     # A walker frame may also have received an OSR result at nlocals.
     f = act.f ## JaFunc
-    vc = f.vm
-    used = vc != nil && vc != false ? vc.nregs : f.nlocals + 1
     l = act.locals
+    # A throwing proper tail call can already have restored its caller's
+    # realm. Use the activation's own capacity for a linked frame.
+    used = l.size
+    if !f.analysis.image
+      vc = f.vm
+      used = vc != nil && vc != false ? vc.nregs : f.nlocals + 1
     wk_clear_locals(l, used < l.size ? used : l.size)
     act.reset(nil, nil, nil, nil, 0)
     WK_POOL.push(act)
@@ -197,8 +204,8 @@ WK_LAZY_BODIES = [Env.get("BLADE_JS_LAZY", "0") == "1" && Env.get("BLADE_JS_UNIT
   ensure
     p.release_simd_lex
 
-# An analysed program belongs to one invocation. Only its renderer can
-# claim it, validate literals, install bindings and create executable code.
+# The worker hands an analysis to a single renderer invocation. The owner
+# validates literals before it can publish a candidate or install bindings.
 + JsPreparedScript
   -> new(@src, @analysis, @features)
     nil
@@ -217,17 +224,22 @@ WK_LAZY_BODIES = [Env.get("BLADE_JS_LAZY", "0") == "1" && Env.get("BLADE_JS_UNIT
   rx_rtab_get(JS_RX_ID_CONT_IDX)
   true
 
--> wk_prepare_classic(src)
+-> wk_prepare_classic(src, for_image = nil)
+  for_image = for_image == nil ? wk_auto_image?(src) : (for_image && WK_SCRIPT_CACHE_ON && JS_NATIVE_HEAP && src.size <= WK_SCRIPT_MAX)
   features = JS_NON_SAFARI_FEATURES[0]
   p = JsParser.new(src, false, true)
+  p.image_entry = JsScriptSeal.new if for_image
   begin
     an = JaAnalysis.new(p.parse_program(), false)
+    an.image_refs = [] if for_image && p.count <= WK_SCRIPT_MAX_NODES
     return nil if !an.prepare_classic()
     JsPreparedScript.new(src, an, features)
   rescue e
     nil
   ensure
     p.release_simd_lex
+
+use script_cache
 
 # Run a script (mode nil), indirect eval code (:eval) or the source new Function builds.
 # Returns the completion value of the last expression statement.
@@ -245,7 +257,9 @@ WK_LAZY_BODIES = [Env.get("BLADE_JS_LAZY", "0") == "1" && Env.get("BLADE_JS_UNIT
       prog = hit[0]
       an = hit[1]
   if an == nil
-    timing = JS_REALM[0] == nil ? nil : JS_REALM[0].script_timing_hook
+    owner = JS_REALM[0]
+    timing = owner == nil ? nil : owner.script_timing_hook
+    cache = mode == nil ? wk_script_cache(owner, src, true) : nil
     t_parse0 = (prof || timing != nil || (WK_PARSE_CACHE_HOOK[1] != nil && mode == nil)) ? clock() : ~0.0
     w_p0 = prof ? js_prof_w_live() : 0
     # Large script AST + semantic analysis allocates almost 100% live nodes until done;
@@ -254,7 +268,10 @@ WK_LAZY_BODIES = [Env.get("BLADE_JS_LAZY", "0") == "1" && Env.get("BLADE_JS_UNIT
     GC.disable if pause_gc
     begin
       p = nil
-      if template != nil && mode == nil
+      if cache != nil
+        an = cache.link(owner, src, url)
+        prog = an.program if an != nil
+      if prog == nil && template != nil && mode == nil
         begin
           if template.is_a?(JsPreparedScript)
             an = template.take_analysis(src)
@@ -267,6 +284,7 @@ WK_LAZY_BODIES = [Env.get("BLADE_JS_LAZY", "0") == "1" && Env.get("BLADE_JS_UNIT
           an = nil
       if prog == nil
         p = JsParser.new(src, false)
+        p.image_entry = JsScriptSeal.new if cache != nil
         p.lazy = WK_LAZY_BODIES[0] && mode == nil && src.size >= 4096 && WK_PARSE_CACHE_HOOK[0] == nil && WK_PARSE_CACHE_HOOK[1] == nil
         begin
           prog = p.parse_program()
@@ -278,10 +296,20 @@ WK_LAZY_BODIES = [Env.get("BLADE_JS_LAZY", "0") == "1" && Env.get("BLADE_JS_UNIT
       w_a0 = prof ? js_prof_w_live() : 0
       fresh = an == nil
       an = JaAnalysis.new(prog, false) if fresh
-      an.src = src
-      an.url = url
-      an.eval_mode = mode != nil
-      an.run if fresh
+      if !an.image
+        an.src = src
+        an.url = url
+        an.eval_mode = mode != nil
+        an.image_refs = [] if fresh && cache != nil && p != nil && p.count <= WK_SCRIPT_MAX_NODES
+        an.run if fresh
+        refs = an.image_refs
+        an.image_refs = nil
+        if cache != nil && refs != nil
+          an.classic_script = true
+          an.line0 = JS_SCRIPT_AT[0]
+          an.col0 = JS_SCRIPT_AT[1]
+          cache.publish(owner, an, refs)
+          refs = nil
       timing.call(t_an0 - t_parse0, clock() - t_an0) if timing != nil
       if p != nil && p.lazy_count > 0
         r = JS_REALM[0]
@@ -297,7 +325,8 @@ WK_LAZY_BODIES = [Env.get("BLADE_JS_LAZY", "0") == "1" && Env.get("BLADE_JS_UNIT
       GC.enable if pause_gc
     if mode == nil && WK_PARSE_CACHE_HOOK[1] != nil
       WK_PARSE_CACHE_HOOK[1].call(src, url, [prog, an], (clock() - t_parse0) * ~1000.0)
-  if mode == nil
+  if mode == nil && !an.image
+    an.classic_script = an.src == src
     an.line0 = JS_SCRIPT_AT[0]
     an.col0 = JS_SCRIPT_AT[1]
   r0 = JS_REALM[0]
@@ -306,11 +335,12 @@ WK_LAZY_BODIES = [Env.get("BLADE_JS_LAZY", "0") == "1" && Env.get("BLADE_JS_UNIT
   WK_PRE_RUN[0].call(an) if WK_PRE_RUN[0] != nil && mode == nil
   p_nfns = an.funcs != nil ? an.funcs.size : 0
   f = an.funcs[0]
-  an.funcs.each ->(g)
-    next if g.unsupported0 == nil
-    u0 = g.unsupported0.to_s
-    u0 = u0.slice(13, u0.size - 13) if u0.starts_with?("SyntaxError: ")
-    js_throw(js_make_error("SyntaxError", u0))
+  if !an.image
+    an.funcs.each ->(g)
+      next if g.unsupported0 == nil
+      u0 = g.unsupported0.to_s
+      u0 = u0.slice(13, u0.size - 13) if u0.starts_with?("SyntaxError: ")
+      js_throw(js_make_error("SyntaxError", u0))
   c = f.code
   if c != nil && c.entry != 0
     # a loaded unit compiled the script itself
@@ -331,7 +361,7 @@ WK_LAZY_BODIES = [Env.get("BLADE_JS_LAZY", "0") == "1" && Env.get("BLADE_JS_UNIT
     rv = act.rv
   ensure
     JS_CUR_ACT[0] = act.caller
-    if JS_GC_ON[0]
+    if JS_GC_ON[0] && !an.image
       has_inner = an.funcs != nil && an.funcs.size > 1
       an.program = nil
       f.node = nil
@@ -732,7 +762,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
     JS_CUR_ACT[0] = act.caller
     wk_release(act)
     if !wk_same?(r, WK_TAIL)
-      if JS_GC_ON[0] && jf.one_shot
+      if JS_GC_ON[0] && jf.one_shot && !jf.analysis.image
         jf.one_shot = false
         jf.node = nil
         if jf.scopes != nil
@@ -986,14 +1016,14 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
       js_throw_type("null is not an object") if bv == JS_NULL
       key = p.has?(F_COMPUTED) ? js_to_property_key(raw_key) : raw_key
       ok = jset(bv, key, v, js_enc_recv(this))
-      js_throw_type("Attempted to assign to readonly property.") if !ok && act.f.strict
+      js_throw_type("Attempted to assign to readonly property.") if !ok && act.strict
     else
       o = wk_ev(p.a, act)
       if p.b.kind == :private_name
         js_priv_set(o, wk_read_ref(p.b.x, act), v)
       else
         key = p.has?(F_COMPUTED) ? wk_ev(p.b, act) : p.b.str
-        js_setv(o, key, v, act.f.strict)
+        js_setv(o, key, v, act.strict)
   elsif k == :array_pattern
     wk_bind_array(p, v, act, decl)
   elsif k == :object_pattern
@@ -1041,13 +1071,13 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
         x = wk_ev(e.b, act) if e.kind == :assign_pattern && x == nil
         js_throw_type("null is not an object") if mo == JS_NULL
         ok = jset(mo, mk, x, js_enc_recv(sthis))
-        js_throw_type("Attempted to assign to readonly property.") if !ok && act.f.strict
+        js_throw_type("Attempted to assign to readonly property.") if !ok && act.strict
       elsif mem
         x = wk_ev(e.b, act) if e.kind == :assign_pattern && x == nil
         if t.b.kind == :private_name
           js_priv_set(mo, mk, x)
         else
-          js_setv(mo, mk, x, act.f.strict)
+          js_setv(mo, mk, x, act.strict)
       elsif e != nil
         wk_bind(e.kind == :rest ? e.a : e, x, act, decl)
       i += 1
@@ -1090,7 +1120,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
         x = wk_ev(e.b.b, act) if e.b.kind == :assign_pattern && x == nil
         js_throw_type("null is not an object") if mo == JS_NULL
         ok = jset(mo, mk, x, js_enc_recv(sthis))
-        js_throw_type("Attempted to assign to readonly property.") if !ok && act.f.strict
+        js_throw_type("Attempted to assign to readonly property.") if !ok && act.strict
       elsif !decl && t.kind == :member
         # the target's object and key first, then the value (§13.15.5.6)
         mo = wk_ev(t.a, act)
@@ -1100,7 +1130,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
         if t.b.kind == :private_name
           js_priv_set(mo, mk, x)
         else
-          js_setv(mo, mk, x, act.f.strict)
+          js_setv(mo, mk, x, act.strict)
       elsif !decl && t.kind == :ident && (act.f.dynamic || t.x.binding.kind == :dyn_eval)
         # ResolveBinding BEFORE GetV(v, key) (§13.15.5.6)
         dyn = wk_dyn_find(t.str, t.x, act)
@@ -1108,7 +1138,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
         x = wk_ev(e.b.b, act) if e.b.kind == :assign_pattern && x == nil
         if dyn != nil
           if dyn[0] == :with
-            wk_with_set(dyn[1], t.str, x, act.f.strict)
+            wk_with_set(dyn[1], t.str, x, act.strict)
           else
             dyn[1][t.str] = x
         else
@@ -1206,7 +1236,7 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
   h = ref.hops
   if h == nil
     h = ref.scope.func.analysis.env_hops(ref.scope, ref.binding.scope)
-    ref.hops = h
+    ref.hops = h if !ref.scope.func.analysis.image
   h
 
 -> wk_const?(b)
@@ -1214,6 +1244,10 @@ WK_TC = [nil, nil, 0, nil, nil, nil, nil, nil]
 
 -> wk_cell(b)
   b = b ## JaBinding
+  if b.scope.func.analysis.image
+    return js_lcell(b.name) if b.kind == :lexical
+    lc = js_lexical_map()[b.name]
+    return lc != nil ? lc : js_gcell(b.name)
   if b.kind != :lexical
     lm = js_lexical_map()
     n = lm.size
@@ -1261,10 +1295,9 @@ WK_REF_FE = 0 - (1 << 45)
 -> wk_tdz?(v)
   (wvalue_bits(v) ## i64) == (wvalue_bits(JS_TDZ) ## i64)
 
--> wk_ref_fill(ref, act)
+-> wk_ref_fill(ref, f)
   ref = ref ## JaRef
-  act = act ## WkAct
-  f = act.f ## JaFunc
+  f = f ## JaFunc
   r = WK_NOFAST
   w = WK_NOFAST
   wt = false
@@ -1313,7 +1346,8 @@ WK_REF_FE = 0 - (1 << 45)
   ref = ref ## JaRef
   act = act ## WkAct
   if !wk_same?(ref.fast_f, act.f)
-    wk_ref_fill(ref, act)
+    return JS_TDZ if ref.scope.func.analysis.image
+    wk_ref_fill(ref, act.f)
   m = ref.rfast
   return JS_TDZ if m == WK_NOFAST
   wk_ref_load(m, act)
@@ -1323,7 +1357,8 @@ WK_REF_FE = 0 - (1 << 45)
   ref = ref ## JaRef
   act = act ## WkAct
   if !wk_same?(ref.fast_f, act.f)
-    wk_ref_fill(ref, act)
+    return false if ref.scope.func.analysis.image
+    wk_ref_fill(ref, act.f)
   m = ref.wfast
   return false if m == WK_NOFAST
   return false if !init && ref.wtdz && wk_tdz?(wk_ref_load(m, act))
@@ -1360,7 +1395,7 @@ WK_REF_FE = 0 - (1 << 45)
   return v if wk_ref_fast_set(ref, v, act, init)
   b = ref.binding ## JaBinding
   js_throw_type("Attempted to assign to readonly property.") if b.kind == :import
-  return js_gset(js_gcell(b.name), v, act.f.strict) if b.kind == :dyn_eval
+  return js_gset(js_gcell(b.name), v, act.strict) if b.kind == :dyn_eval
   if b.global?
     if b.kind == :lexical
       return init ? js_linit(wk_cell(b), v, wk_const?(b)) : js_lset(wk_cell(b), v)
@@ -1368,9 +1403,9 @@ WK_REF_FE = 0 - (1 << 45)
     if lm.size > 0
       lc = lm[b.name]
       return js_lset(lc, v) if lc != nil
-    return js_gset(wk_cell(b), v, act.f.strict)
+    return js_gset(wk_cell(b), v, act.strict)
   if b.kind == :self
-    js_throw_type("Attempted to assign to readonly property.") if act.f.strict
+    js_throw_type("Attempted to assign to readonly property.") if act.strict
     return v
   if !init && (b.kind == :let || b.kind == :const || b.kind == :class || b.kind == :class_inner || b.kind == :param)
     cur = b.slot >= 0 ? js_env_get(wk_env_at(act, wk_hops(ref)), b.slot) : act.locals[b.lidx]
@@ -1392,7 +1427,7 @@ WK_REF_FE = 0 - (1 << 45)
   if act.f.dynamic || b.kind == :dyn_eval
     dyn = wk_dyn_find(b.name, ref, act)
     if dyn != nil
-      return dyn[0] == :with ? wk_with_get(dyn[1], b.name, act.f.strict) : dyn[1][b.name]
+      return dyn[0] == :with ? wk_with_get(dyn[1], b.name, act.strict) : dyn[1][b.name]
   return js_gget(js_gcell(b.name)) if b.kind == :dyn_eval
   if b.global?
     c = wk_cell(b) ## JS:GlobalCell
@@ -1419,11 +1454,11 @@ WK_REF_FE = 0 - (1 << 45)
     dyn = wk_dyn_find(b.name, ref, act)
     if dyn != nil
       if dyn[0] == :with
-        wk_with_set(dyn[1], b.name, v, act.f.strict)
+        wk_with_set(dyn[1], b.name, v, act.strict)
       else
         dyn[1][b.name] = v
       return v
-  return js_gset(js_gcell(b.name), v, act.f.strict) if b.kind == :dyn_eval
+  return js_gset(js_gcell(b.name), v, act.strict) if b.kind == :dyn_eval
   if b.global?
     if b.kind == :lexical
       return init ? js_linit(wk_cell(b), v, wk_const?(b)) : js_lset(wk_cell(b), v)
@@ -1431,10 +1466,10 @@ WK_REF_FE = 0 - (1 << 45)
     if lm.size > 0
       lc = lm[b.name]
       return js_lset(lc, v) if lc != nil
-    return js_gset(wk_cell(b), v, act.f.strict)
+    return js_gset(wk_cell(b), v, act.strict)
   if b.kind == :self
     # a named function expression's own name is immutable: ignored in sloppy code
-    js_throw_type("Attempted to assign to readonly property.") if act.f.strict
+    js_throw_type("Attempted to assign to readonly property.") if act.strict
     return v
   if !init && (b.kind == :let || b.kind == :const || b.kind == :class || b.kind == :class_inner || b.kind == :param)
     cur = b.slot >= 0 ? js_env_get(wk_env_at(act, wk_hops(ref)), b.slot) : act.locals[b.lidx]
@@ -1451,7 +1486,7 @@ WK_REF_FE = 0 - (1 << 45)
 -> wk_write(b, v, act)
   b = b ## JaBinding
   act = act ## WkAct
-  return js_gset(wk_cell(b), v, act.f.strict) if b.global?
+  return js_gset(wk_cell(b), v, act.strict) if b.global?
   if b.slot >= 0
     js_env_set(act.env, b.slot, v)
     return v
@@ -1510,7 +1545,7 @@ WK_REF_FE = 0 - (1 << 45)
     if dyn != nil && dyn[0] == :dyn
       dyn[1][b.name] = v
       return v
-  return js_gset(wk_cell(b), v, act.f.strict) if b.global?
+  return js_gset(wk_cell(b), v, act.strict) if b.global?
   if b.slot >= 0
     js_env_set(wk_env_at(act, act.f.analysis.env_hops(jf.def_scope, b.scope)), b.slot, v)
     return v
@@ -1604,7 +1639,7 @@ WK_REF_FE = 0 - (1 << 45)
         v = wk_ev(d.b, act)
         if dyn != nil
           if dyn[0] == :with
-            wk_with_set(dyn[1], d.a.str, v, act.f.strict)
+            wk_with_set(dyn[1], d.a.str, v, act.strict)
           else
             dyn[1][d.a.str] = v
         else
@@ -1649,7 +1684,7 @@ WK_REF_FE = 0 - (1 << 45)
         if dyn != nil
           dyn[1][jf.annexb.name] = v
         else
-          js_gset(js_gcell(jf.annexb.name), v, act.f.strict)
+          js_gset(js_gcell(jf.annexb.name), v, act.strict)
       else
         wk_write_ref_static(aref, v, act)
   elsif k == :switch
@@ -1697,6 +1732,7 @@ WK_REF_FE = 0 - (1 << 45)
   nil
 
 -> wk_block(node, list, act)
+  return nil if node == JS_EMPTY_BLOCK
   node = node ## JsNode
   act = act ## WkAct
   sc = node.x
@@ -2525,7 +2561,7 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
       if act.f.dynamic || a.x.binding.kind == :dyn_eval
         dyn = wk_dyn_find(a.str, a.x, act)
         if dyn != nil
-          return js_typeof(dyn[0] == :with ? wk_with_get(dyn[1], a.str, act.f.strict) : dyn[1][a.str])
+          return js_typeof(dyn[0] == :with ? wk_with_get(dyn[1], a.str, act.strict) : dyn[1][a.str])
       if a.x.binding.global?
         c = wk_cell(a.x.binding)
         if c.value == JS_HOLE && (a.x.binding.kind == :lexical || js_lexical_map().has_key?(a.str))
@@ -2542,7 +2578,7 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
         return true if ce.has?(F_OPTIONAL) && js_nullish?(o)
         key = ce.has?(F_COMPUTED) ? wk_ev(ce.b, act) : ce.b.str
         wk_throw_nullish(o, act, e) if js_nullish?(o)
-        return js_delete(o, key, act.f.strict)
+        return js_delete(o, key, act.strict)
       wk_chain(ce, act)
       return true
     if a.kind == :member
@@ -2553,7 +2589,7 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
       o = wk_ev(a.a, act)
       key = a.has?(F_COMPUTED) ? wk_ev(a.b, act) : a.b.str
       wk_throw_nullish(o, act, e) if js_nullish?(o)
-      return js_delete(o, key, act.f.strict)
+      return js_delete(o, key, act.strict)
     if a.kind == :ident
       if act.f.dynamic || a.x.binding.kind == :dyn_eval
         dyn = wk_dyn_find(a.str, a.x, act)
@@ -2589,10 +2625,10 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
     if act.f.dynamic || t.x.binding.kind == :dyn_eval
       dyn = wk_dyn_find(t.str, t.x, act)
       if dyn != nil
-        old = js_tonumeric(dyn[0] == :with ? wk_with_get(dyn[1], t.str, act.f.strict) : dyn[1][t.str])
+        old = js_tonumeric(dyn[0] == :with ? wk_with_get(dyn[1], t.str, act.strict) : dyn[1][t.str])
         nv = js_inc(old, inc)
         if dyn[0] == :with
-          wk_with_set(dyn[1], t.str, nv, act.f.strict)
+          wk_with_set(dyn[1], t.str, nv, act.strict)
         else
           dyn[1][t.str] = nv
         return e.has?(F_PREFIX) ? nv : old
@@ -2610,7 +2646,7 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
     old = js_tonumeric(jget(bv, key, js_enc_recv(this)))
     nv = js_inc(old, inc)
     ok = jset(bv, key, nv, js_enc_recv(this))
-    js_throw_type("Attempted to assign to readonly property.") if !ok && act.f.strict
+    js_throw_type("Attempted to assign to readonly property.") if !ok && act.strict
     return e.has?(F_PREFIX) ? nv : old
   o = wk_ev(t.a, act)
   if t.b.kind == :private_name
@@ -2626,14 +2662,14 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
     wk_throw_nullish(o, act, t) if js_nullish?(o)
     old = js_tonumeric(js_getp_ic(o, key, wk_ic(e)))
     nv = js_inc(old, inc)
-    js_setp_ic(o, key, nv, wk_ic(t), act.f.strict)
+    js_setp_ic(o, key, nv, wk_ic(t), act.strict)
     return e.has?(F_PREFIX) ? nv : old
   raw_key = wk_ev(t.b, act)
   wk_throw_nullish(o, act, t) if js_nullish?(o)
   key = js_to_property_key(raw_key)
   old = js_tonumeric(js_getv(o, key))
   nv = js_inc(old, inc)
-  js_setv(o, key, nv, act.f.strict)
+  js_setv(o, key, nv, act.strict)
   e.has?(F_PREFIX) ? nv : old
 
 -> wk_assign(e, act)
@@ -2652,20 +2688,20 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
         if op == "="
           v = wk_ev(e.b, act)
         elsif op == "&&=" || op == "||=" || op == "??="
-          cur = dyn[0] == :with ? wk_with_get(dyn[1], t.str, act.f.strict) : dyn[1][t.str]
+          cur = dyn[0] == :with ? wk_with_get(dyn[1], t.str, act.strict) : dyn[1][t.str]
           return cur if op == "&&=" && !js_truthy(cur)
           return cur if op == "||=" && js_truthy(cur)
           return cur if op == "??=" && !js_nullish?(cur)
           v = wk_ev(e.b, act)
         else
-          cur = dyn[0] == :with ? wk_with_get(dyn[1], t.str, act.f.strict) : dyn[1][t.str]
+          cur = dyn[0] == :with ? wk_with_get(dyn[1], t.str, act.strict) : dyn[1][t.str]
           v = wk_assign_op(e, cur, wk_ev(e.b, act))
         if dyn[0] == :with
-          wk_with_set(dyn[1], t.str, v, act.f.strict)
+          wk_with_set(dyn[1], t.str, v, act.strict)
         else
           dyn[1][t.str] = v
         return v
-    strict_unres = act.f.strict && op == "=" && ref.binding.kind == :global && wk_same?(wk_cell(ref.binding).value, JS_HOLE) && !js_lexical_map().has_key?(ref.binding.name)
+    strict_unres = act.strict && op == "=" && ref.binding.kind == :global && wk_same?(wk_cell(ref.binding).value, JS_HOLE) && !js_lexical_map().has_key?(ref.binding.name)
     if op == "="
       v = wk_ev(e.b, act)
       js_throw_reference("Can't find variable: " + ref.binding.name) if strict_unres
@@ -2693,7 +2729,7 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
       js_throw_type("null is not an object") if bv == JS_NULL
       key = t.has?(F_COMPUTED) ? js_to_property_key(raw_key) : raw_key
       ok = jset(bv, key, v, js_enc_recv(this))
-      js_throw_type("Attempted to assign to readonly property.") if !ok && act.f.strict
+      js_throw_type("Attempted to assign to readonly property.") if !ok && act.strict
       return v
     js_throw_type("null is not an object") if bv == JS_NULL
     key = t.has?(F_COMPUTED) ? js_to_property_key(raw_key) : raw_key
@@ -2704,7 +2740,7 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
     else
       v = wk_binop(op.slice(0, op.size - 1), cur, wk_ev(e.b, act))
     ok = jset(bv, key, v, js_enc_recv(this))
-    js_throw_type("Attempted to assign to readonly property.") if !ok && act.f.strict
+    js_throw_type("Attempted to assign to readonly property.") if !ok && act.strict
     return v
   o = wk_ev(t.a, act)
   if t.b.kind == :private_name
@@ -2729,14 +2765,14 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
     cur = js_getv(o, key)
     return cur if (op == "&&=" && !js_truthy(cur)) || (op == "||=" && js_truthy(cur)) || (op == "??=" && !js_nullish?(cur))
     v = wk_ev(e.b, act)
-    js_setv(o, key, v, act.f.strict)
+    js_setv(o, key, v, act.strict)
     return v
   if !t.has?(F_COMPUTED)
     key = t.b.str
     wk_throw_nullish(o, act, t) if op != "=" && js_nullish?(o)
     v = op == "=" ? wk_ev(e.b, act) : wk_assign_op(e, js_getp_ic(o, key, wk_ic(e)), wk_ev(e.b, act))
     wk_throw_nullish(o, act, e) if js_nullish?(o)
-    js_setp_ic(o, key, v, wk_ic(t), act.f.strict)
+    js_setp_ic(o, key, v, wk_ic(t), act.strict)
     return v
   raw_key = wk_ev(t.b, act)
   if op == "="
@@ -2747,12 +2783,12 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
         o[ii] = v
         return v
     wk_throw_nullish(o, act, e) if js_nullish?(o)
-    js_setv(o, raw_key, v, act.f.strict)
+    js_setv(o, raw_key, v, act.strict)
     return v
   wk_throw_nullish(o, act, t) if js_nullish?(o)
   key = js_to_property_key(raw_key)
   v = wk_assign_op(e, js_getv(o, key), wk_ev(e.b, act))
-  js_setv(o, key, v, act.f.strict)
+  js_setv(o, key, v, act.strict)
   v
 
 # ---- JavaScriptCore's wording for errors the evaluator raises ----
@@ -2964,7 +3000,7 @@ WK_AOPS = {"+=" => 1, "-=" => 2, "*=" => 3, "/=" => 4, "%=" => 5, "|=" => 14, "&
 -> wk_dynamic_callee(c, act)
   dyn = wk_dyn_find(c.str, c.x, act)
   return [nil, wk_read_ref_static(c.x, act)] if dyn == nil
-  return [dyn[1], wk_with_get(dyn[1], c.str, act.f.strict)] if dyn[0] == :with
+  return [dyn[1], wk_with_get(dyn[1], c.str, act.strict)] if dyn[0] == :with
   [nil, dyn[1][c.str]]
 
 -> wk_call_expr(e, act)
@@ -3096,7 +3132,7 @@ WK_SPEC_MAX = 4096
   src = js_eval_code(src) if !js_string?(src)
   return src if !js_string?(src)
   p = JsParser.new(src, false)
-  p.ctx = p.ctx | C_STRICT if act.f.strict
+  p.ctx = p.ctx | C_STRICT if act.strict
   prog = nil
   begin
     prog = p.parse_program()
@@ -3104,7 +3140,7 @@ WK_SPEC_MAX = 4096
     p.release_simd_lex
     js_throw(wk_syntax_error(p, e))
   p.release_simd_lex
-  an = JaAnalysis.new(prog, act.f.strict)
+  an = JaAnalysis.new(prog, act.strict)
   an.src = src
   an.url = act.f.analysis.url
   an.eval_mode = true
@@ -3407,10 +3443,10 @@ WK_SPEC_MAX = 4096
 -> wk_class(n, act)
   cs = n.x
   saved = act.env
-  saved_strict = act.f.strict
+  saved_strict = act.strict
   # Class decorators are evaluated BEFORE entering strict class scope (§15.7.14)
   class_decs = wk_eval_decorators(n.b, act)
-  act.f.strict = true
+  act.strict = true
   begin
     wk_scope_enter(cs, act)
     # a fresh private name per #x
@@ -3613,10 +3649,10 @@ WK_SPEC_MAX = 4096
       js_call(class_extra_inits[i], f, 0, nil, nil, nil, nil, nil)
       i += 1
   rescue ex
-    act.f.strict = saved_strict
+    act.strict = saved_strict
     act.env = saved
     raise ex
-  act.f.strict = saved_strict
+  act.strict = saved_strict
   act.env = saved
   f
 
@@ -3669,7 +3705,7 @@ WK_SPEC_MAX = 4096
   p = jget_prototype_of(fo.home)
   js_throw_type("null is not an object") if p == JS_NULL
   ok = jset(p, key, v, js_enc_recv(this))
-  js_throw_type("Attempted to assign to readonly property.") if !ok && act.f.strict
+  js_throw_type("Attempted to assign to readonly property.") if !ok && act.strict
   v
 
 # super(...args) in a derived constructor (or an arrow inside one).

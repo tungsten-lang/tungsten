@@ -10,7 +10,7 @@ session.run_import("real")
 session.run_source(proof_declarations("bits/tungsten-satori/prelude/arith.sat", ["abs_cases.real", "abs_of_nonpos.real", "sq_abs.real", "abs_cases.rat", "abs_of_nonpos.rat", "one_div_pos.real", "eq_one_div_of_mul_eq_one.real", "sum_below_zero", "sum_below_succ", "cast_add.int", "int_cast_add.real", "cast_add.real", "cast_zero.real", "cast_one.real", "cast_succ.real", "sum_const.real", "sum_mul_const.real", "sum_add.real", "sum_le.real"]))
 session.run_source(proof_declarations("bits/tungsten-satori/prelude/realx.sat", ["exp_neg_mul", "exp_neg", "exp_sub", "one_lt_exp", "exp_lt_exp_of_lt", "exp_le_exp", "log_one", "log_mul", "log_div", "log_le_log"]))
 session.run_source(proof_declarations("bits/tungsten-satori/prelude/exp_convex.sat", ["exp_tangent_le", "exp_weighted_jensen", "exp_midpoint_le", "one_add_lt_exp", "exp_tangent_lt", "exp_weighted_jensen_lt", "exp_midpoint_lt"]))
-session.run_source(proof_declarations("bits/tungsten-satori/prelude/log_convex.sat", ["log_tangent_le", "log_tangent_lt"]))
+session.run_source(proof_declarations("bits/tungsten-satori/prelude/log/convex.sat", ["log_tangent_le", "log_tangent_lt"]))
 lemmas = ["mul_log_tangent_le", "mul_log_tangent_lt", "sub_one_le_mul_log", "neg_mul_log_le_scale", "neg_mul_log_le_of_le", "sum_below.entropy_le_log.real"]
 session.run_source(proof_declarations("bits/tungsten-satori/prelude/entropy.sat", lemmas))
 session.run_source(proof_declarations("bits/tungsten-satori/prelude/order.sat", ["sq_nonneg.real"]))

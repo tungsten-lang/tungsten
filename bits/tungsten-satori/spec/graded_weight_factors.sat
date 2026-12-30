@@ -1,0 +1,6 @@
+import modular.graded_weight_factors
+
+#axioms cuwa.inv_power.nn
+#axioms cuwa.charge.nn
+#axioms cuwa.charge.eq
+#axioms cuwa.directed_weight.factor

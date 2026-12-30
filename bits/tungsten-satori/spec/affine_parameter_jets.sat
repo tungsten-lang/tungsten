@@ -1,0 +1,6 @@
+import modular.affine_parameter_jets
+
+#axioms ez.trim
+#axioms ez.first
+#axioms ez.next
+#axioms ez.local

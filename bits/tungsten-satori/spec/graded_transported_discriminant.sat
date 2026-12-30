@@ -1,0 +1,4 @@
+import modular.graded_transported_discriminant
+
+#axioms cuwa.same_head.raw_scale
+#axioms cuwa.row_image.discriminant

@@ -1,0 +1,50 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The same reduction and witnesses work in either orientation.
+-- Reversing the periods exchanges the two depth parameters.
+import modular.gaussian_stack_comparison
+
++ ms.flip.at (P : PeriodPair α) (V : FiniteDraw (ℕ → GaussInt)) (x : α)
+    (h : ms.at_draw (ms.flip P) V x) : ms.at_draw P V x
+  obtain ⟨r,s,a,b,u,v,e⟩ := h;exact ⟨s,r,b,a,v,u,e⟩
+
++ ms.flip.site (D : GaussianDigits α) (P : PeriodPair α) (n : ℕ) (x : α)
+    (h : ms.site D (ms.flip P) n x) : ms.site D P n x
+  unfold ms.site;obtain z | a | b := h
+  · left;exact z
+  · obtain ⟨V,e,t⟩ := a;right;left;exact ⟨V,e,ms.flip.at P V x t⟩
+  right;right;exact b
+
++ ms.flip.other (D : GaussianDigits α) (P : PeriodPair α) (n l : ℕ) (x : α)
+    (h : ms.other D (ms.flip P) n l x) : ms.other D P n l x
+  unfold ms.other;obtain z | a := h
+  · left;exact z
+  obtain ⟨Y,t⟩ := a;right;exact ⟨Y,ms.flip.at P _ x t⟩
+
++ ms.flip.hidden (D : GaussianDigits α) (P : PeriodPair α) (m g : ℕ)
+    (V : FiniteDraw (ℕ → GaussInt)) (x y : α) (h : ms.hidden D (ms.flip P) m g V x y) :
+    ms.hidden D P m g V x y
+  unfold ms.hidden;obtain z | a | b := h
+  · left;exact z
+  · obtain ⟨n,l,G,e,c,t,u⟩ := a;right;left
+    exact ⟨n,l,G,e,c,ms.flip.site D P n x t,ms.flip.site D P n y u⟩
+  obtain ⟨n,l,G,e,c,t,u⟩ := b;right;right
+  exact ⟨n,l,G,e,c,ms.flip.other D P n l x t,ms.flip.other D P n l y u⟩
+
++ ms.flip.regular (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α) (h : ms.regular D p g P) :
+    ms.regular D p g (ms.flip P)
+  obtain ⟨geo,ex,ref⟩ := h
+  obtain ⟨blank,add,pos,R,red,full,keep⟩ := geo
+  refine ⟨⟨?_,?_,?_,R,red,?_,?_⟩,?_,?_⟩
+  · intro V;exact blank V
+  · intro V r s u a b d ha hb hd;rw [add_comm.nat r s] at u
+    exact add V s r u b a d hb ha hd
+  · intro V r s u a b ha hb n y site;rw [add_comm.nat r s] at u
+    exact pos V s r u b a hb ha n y (ms.flip.site D P n y site)
+  · intro V r s x y ind C nc;rw [add_comm.nat r s] at ind
+    obtain ⟨o,rev,l,t,all⟩ := full V s r x y (ms.flip.hidden D P _ _ V x y ind) C nc
+    exact ⟨o,rev,l,t,by intro a b ha hb;exact all b a hb ha⟩
+  · intro V r s u d e hd he C sum;rw [add_comm.nat r s] at u
+    exact keep V s r u d e hd he C sum
+  · intro U V W r s j sum a b e d ha hb he hd l q;rw [add_comm.nat r s] at j
+    exact ex U V W s r j sum b a d e hb ha hd he q l
+  intro V l v t r s a b ha hb;exact ref V l v t s r b a hb ha

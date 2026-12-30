@@ -1,0 +1,46 @@
+-- The size comparison matters exactly when the request has
+-- more than one symbol and at least two visible sites.
+import dyadic.alphabet_cuts
+
+-> db.alphabet_test (d m n : ℕ) (P Q : ℕ → Prop) : Prop :=
+  m = 1 ∨ ¬dhx.wide d P ∨ (m ≤ n ∧ ∀ i < d+2, P i → Q i)
+
++ dal.required (d m n : ℕ) (P Q : ℕ → Prop) (a : 1 < m) (b : 0 < n)
+    (t : db.oldBelow d (db.alphabet m P) (db.alphabet n Q))
+    (i j : ℕ) (hi : i < d+2) (hj : j < d+2) (p : P i) (q : P j) (e : i ≠ j) :
+    m ≤ n ∧ Q i
+  obtain ⟨H,h,f⟩ := db.alphabet_cut_point d (fun s => i = s) 1 (by decide) ⟨i,hi,rfl⟩ ⟨j,hj,e⟩
+  have u : db.crosses d (fun s => i = s) P := ⟨⟨i,hi,p,rfl⟩,⟨j,hj,q,e⟩⟩
+  have v := h.monotone (db.alphabet m P) (db.alphabet n Q) t
+  rw [f m P (by omega),f n Q b,if_pos u,one_mul.real] at v
+  have x : 1 < (m:ℝ) := by rw [←cast_one.real,cast_lt.real]; omega
+  by_cases w : db.crosses d (fun s => i = s) Q
+  · rw [if_pos w,one_mul.real] at v
+    obtain ⟨k,hk,z,r⟩ := w.1
+    have l := (log_le_log (m:ℝ) (n:ℝ) (by linarith) ((cast_pos.real n).mpr b)).mp v
+    exact ⟨(cast_le.real _ _).mp l,by rw [r]; exact z⟩
+  · rw [if_neg w] at v; exfalso; linarith [log_pos (m:ℝ) x]
+
++ db.alphabet_iff (d m n : ℕ) (P Q : ℕ → Prop) (a : 0 < m) (b : 0 < n) :
+    db.oldBelow d (db.alphabet m P) (db.alphabet n Q) ↔ db.alphabet_test d m n P Q
+  constructor
+  · intro t; by_cases l : m = 1
+    · left; exact l
+    · right; by_cases u : dhx.wide d P
+      · right; obtain ⟨x,hx,y,hy,p,q,e⟩ := u
+        have z := dal.required d m n P Q (by omega) b t
+        refine ⟨(z x y hx hy p q e).1,?_⟩; intro i hi r
+        by_cases v : i = x
+        · rw [v]; exact (z x y hx hy p q e).2
+        · exact (z i x hi hx r p v).2
+      · left; exact u
+  · intro t; apply (db.duality_old d 1 (by decide) _ _).mpr; intro H h
+    have v := dal.nonneg d 1 H h (db.alphabet n Q)
+    unfold db.alphabet_test at t; obtain l | u | w := t
+    · rw [l]; have p := logw.one _ (dal.adds d 1 H h P); linarith
+    · rw [dal.thin d 1 H h m P a u]; exact v
+    · by_cases z : dhx.wide d P
+      · obtain ⟨x,hx,y,hy,p,q,e⟩ := z
+        have l := h.monotone (db.alphabet m P) (db.alphabet n P) (db.alphabet_mono d m n P ⟨x,hx,p⟩ a w.1)
+        exact le_trans.real _ _ _ l (h.monotone (db.alphabet n P) (db.alphabet n Q) (db.alphabet_subset d n P Q b w.2))
+      · rw [dal.thin d 1 H h m P a z]; exact v

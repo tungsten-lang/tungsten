@@ -1,0 +1,28 @@
+-- A level at least B^20 gives decay of at least 73 powers
+-- of the tail scale per unit of positive mixed rank.
+import modular.graded_codimension_factor
+
++ cuwa.codim_factor.decay (n f : ℕ) (B g T : ℝ) (b : 2≤B) (t : 2≤T)
+    (scale : T^4=B^(n*f)) (level : B^20≤g) :
+    0≤cuwa.codim_factor n f B g (2*T^2) ∧ T^73*cuwa.codim_factor n f B g (2*T^2)≤1
+  have pb : 0<B := by linarith
+  have pt : 0<T := by linarith
+  have pg : 0<g := by linarith [pow_pos.real B 20 pb]
+  have r : 0≤2*T^2 := by nlinarith
+  unfold cuwa.codim_factor
+  refine ⟨mul_nonneg.real _ _ (pow_nonneg.real _ (n*f) (div_nonneg.real B g (by linarith) (by linarith))) r,?_⟩
+  have h := pow_le_pow_left.real (B^20) g (n*f) (pow_nonneg.real B 20 (by linarith)) level
+  have eq : (B^20)^(n*f)=(B^(n*f))^20
+    rw [←pow_mul.real,mul_comm.nat 20 (n*f),pow_mul.real]
+  rw [eq,←scale] at h
+  have key : T^73*T^4*(2*T^2)≤(T^4)^20
+    have le := mul_le_mul_of_nonneg_left.real _ _ (T^79) t (pow_nonneg.real T 79 (by linarith))
+    linarith
+  rw [div_pow.real,←scale,mul_comm.real _ (2*T^2),←mul_div_assoc.real,←mul_div_assoc.real]
+  apply (div_le_iff.real _ _ _ (pow_pos.real g (n*f) pg)).mpr
+  linarith
+
++ cuwa.codim_factor.one (T a : ℝ) (p : 2≤T) (nn : 0≤a) (decay : T^73*a≤1) :
+    a≤1
+  have h := one_le_pow.real T 73 (by linarith)
+  nlinarith

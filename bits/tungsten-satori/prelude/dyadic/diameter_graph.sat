@@ -1,0 +1,102 @@
+-- The graph of full-price pairs is complete bipartite on its
+-- non-isolated vertices. Fixing just one full edge recovers both
+-- vertex classes, including all zero-distance copies of its ends.
+import dyadic.chord_pairs
+import dyadic.cut_point
+import dyadic.cut_fan
+import dyadic.spectral_point
+
++ xw.distinct (i j k l : ℕ) (a : i ≠ j) (b : i ≠ k) (c : i ≠ l)
+    (e : j ≠ k) (f : j ≠ l) (g : k ≠ l) : five.Distinct 4 (xw.pick i j k l)
+  let inv := fun t => if t = i then 0 else if t = j then 1 else if t = k then 2 else 3
+  have p : ∀ t < 4, inv (xw.pick i j k l t) = t
+    intro t ht; rw [inv_def]
+    have r : t = 0 ∨ t = 1 ∨ t = 2 ∨ t = 3 := by omega
+    obtain u | v | w | z := r
+    · rw [u]; simp [xw.pick]
+    · rw [v]; simp [xw.pick,if_neg (by omega)]
+    · rw [w]; simp [xw.pick,if_neg (by omega)]
+    · rw [z]; simp [xw.pick,if_neg (by omega)]
+  intro x hx y hy t
+  have r := p x hx; rw [t,p y hy] at r; omega
+
++ xw.binary (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (i j k l : ℕ) (ai : i < d+2) (aj : j < d+2) (ak : k < d+2) (al : l < d+2)
+    (x : dhx.edge H i k = s*log 2) (y : dhx.edge H j l = s*log 2) :
+    dhx.edge H i j = 0 ∨ dhx.edge H i j = s*log 2
+  have p := mul_pos.real _ _ hs (log_pos 2 (by decide))
+  have b : i ≠ k
+    intro e; rw [e] at x; have z : dhx.edge H k k = 0 := dj.loop_price d k ak s H h; linarith
+  have f : j ≠ l
+    intro e; rw [e] at y; have z : dhx.edge H l l = 0 := dj.loop_price d l al s H h; linarith
+  by_cases a : i = j
+  · left; rw [a]; exact dj.loop_price d j aj s H h
+  by_cases c : i = l
+  · right; rw [c,dhx.reverse d s H h l j]; exact y
+  by_cases e : j = k
+  · right; rw [e]; exact x
+  by_cases g : k = l
+  · left
+    have r := (db.full_edge_iff d j l aj al s H h).mp y i ai
+    unfold db.between at r; rw [g] at x; linarith
+  have t : xw.valid d i j k l := by exact ⟨by omega,ai,aj,ak,al,xw.distinct i j k l a b c e f g⟩
+  have m := xw.layout d i j k l t (fun u => u) (dpg.id (d+2))
+  obtain v | w := db.full_matching d t.1 s hs H h (xw.pick i j k l) m.1 m.2 x y
+  · left; exact v.1
+  · right; exact w.2.2.1
+
++ xw.opposite (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (x i j : ℕ) (ai : i < d+2)
+    (a : dhx.edge H x i = 0) (b : dhx.edge H x j = s*log 2) :
+    dhx.edge H i j = s*log 2
+  have l := dhx.triangle d s H h x i j ai
+  have u : dhx.edge H i j ≤ s*log 2 := dhx.full d s H h (dj.ends i j)
+  linarith
+
++ db.diameter_graph (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (x y : ℕ) (ax : x < d+2) (ay : y < d+2) (e : dhx.edge H x y = s*log 2)
+    (i j : ℕ) (ai : i < d+2) (aj : j < d+2) :
+    dhx.edge H i j = s*log 2 ↔
+    (dhx.edge H x i = 0 ∧ dhx.edge H x j = s*log 2) ∨ (dhx.edge H x i = s*log 2 ∧ dhx.edge H x j = 0)
+  constructor
+  · intro t
+    have m := (db.full_edge_iff d i j ai aj s H h).mp t x ax
+    unfold db.between at m
+    obtain l | r := xw.binary d s hs H h x i y j ax ai ay aj e t
+    · left; exact ⟨l,by linarith⟩
+    · right; exact ⟨r,by linarith⟩
+  · intro t; obtain l | r := t
+    · exact xw.opposite d s H h x i j ai l.1 l.2
+    · rw [dhx.reverse d s H h i j]; exact xw.opposite d s H h x j i aj r.2 r.1
+
+-- Only the requested pairs must be full. A realizing point may also
+-- saturate additional pairs across the cut.
+-> db.full_on (d : ℕ) (s : ℝ) (E : ℕ → ℕ → Prop) : Prop :=
+  ∃ H, spectral.Point (db.Odata d s) H ∧ ∀ i < d+2, ∀ j < d+2, E i j → dhx.edge H i j = s*log 2
+
+-> db.bipartite (d : ℕ) (E : ℕ → ℕ → Prop) : Prop :=
+  ∃ U : ℕ → Prop, ∀ i < d+2, ∀ j < d+2, E i j → (U i ∧ ¬U j) ∨ (¬U i ∧ U j)
+
++ db.full_on_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (E : ℕ → ℕ → Prop) :
+    db.full_on d s E ↔ db.bipartite d E
+  by_cases r : ∃ x < d+2, ∃ y < d+2, E x y
+  · obtain ⟨x,ax,y,ay,xy⟩ := r; constructor
+    · intro u; obtain ⟨H,h,t⟩ := u
+      have p := mul_pos.real _ _ hs (log_pos 2 (by decide))
+      refine ⟨fun i => dhx.edge H x i = 0,?_⟩; intro i ai j aj ij
+      obtain l | m := (db.diameter_graph d s hs H h x y ax ay (t x ax y ay xy) i j ai aj).mp (t i ai j aj ij)
+      · left; exact ⟨l.1,by have z := l.2; intro e; linarith⟩
+      · right; exact ⟨by have z := m.1; intro e; linarith,m.2⟩
+    · intro u; obtain ⟨U,t⟩ := u
+      have z : (∃ i < d+2, U i) ∧ ∃ j < d+2, ¬U j
+        obtain l | m := t x ax y ay xy
+        · exact ⟨⟨x,ax,l.1⟩,⟨y,ay,l.2⟩⟩
+        · exact ⟨⟨y,ay,m.2⟩,⟨x,ax,m.1⟩⟩
+      obtain ⟨H,h,f⟩ := db.cut_point d U s hs z.1 z.2
+      refine ⟨H,h,?_⟩; intro i ai j aj ij
+      have l := f (dj.ends i j) ⟨i,ai,by left; rfl⟩
+      rw [if_pos ((dhx.cross_edge d U i j ai aj).mpr (t i ai j aj ij))] at l; exact l
+  · constructor
+    · intro u; refine ⟨fun i => False,?_⟩; intro i ai j aj ij; exfalso; exact r ⟨i,ai,j,aj,ij⟩
+    · intro u; obtain ⟨H,h⟩ := (db.point_old_iff d s).mpr (by linarith)
+      refine ⟨H,h,?_⟩; intro i ai j aj ij; exfalso; exact r ⟨i,ai,j,aj,ij⟩

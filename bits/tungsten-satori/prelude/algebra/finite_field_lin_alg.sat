@@ -7,7 +7,7 @@
 -- characters / good idempotent `Data.e_0` (`prelude/algebra/green_label_idempotents.sat`).
 
 import algebra.fin_group_characters
-import finite_field
+import finite.field
 
 -- ====================================================================================
 -- SECTION 0: CONCRETE FINITE FIELDS (`FinField`, `FinFieldHom`, `k^x`, FROBENIUS)

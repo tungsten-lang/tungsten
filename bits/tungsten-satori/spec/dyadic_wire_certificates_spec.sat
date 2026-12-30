@@ -1,4 +1,4 @@
-import dyadic_wire_certificates
+import dyadic.wire_certificates
 
 -> cert_test.x : sc.Expr := sc_arg 0
 -> cert_test.xx : sc.Expr := sc_product cert_test.x cert_test.x

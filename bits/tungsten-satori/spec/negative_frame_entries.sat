@@ -1,0 +1,7 @@
+import modular.negative_frame_entries
+
+#axioms cmat.apply.row_energy
+#axioms complex.norm_sq.difference
+#axioms cmat.negative_frame.entry
+#axioms cmat.negative_frame.move
+#axioms cmat.negative_frame.transport

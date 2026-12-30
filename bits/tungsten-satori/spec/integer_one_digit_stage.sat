@@ -1,0 +1,4 @@
+import modular.integer_one_digit_stage
+
+#axioms rd.powers
+#axioms rd.observed

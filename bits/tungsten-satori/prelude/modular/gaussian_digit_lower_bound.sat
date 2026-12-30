@@ -1,0 +1,23 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- HeightLowerBound/Main.lean, index_inequality. Supply the sample,
+-- bounds, period decomposition, and prime tests on the same draw.
+import modular.gaussian_height_pencil
+
++ gi.lower (D : GaussianDigits α) (T : ℝ) (opp : gi.opposites D) (info : gi.information D)
+    (local : gi.local D T) (pen : gi.pencil D T)
+    (Q : ℕ) (top : T<(Q:ℝ)) (q : 100≤Q) (pr : prime Q) :
+    ladder.lower D.space (gi.points D) 5 Q 2 gi.label
+  intro σ s u far n m t r g pn pm pg qt wide room z hz
+  have two : ((2:ℕ):ℝ)=2 := by norm_num
+  rw [two] at hz ⊢
+  have h := (exp_le_exp _ _).mpr far
+  rw [exp_log _ (by linarith)] at h
+  have l : 10≤exp u := by linarith
+  have p := gi.prime.large Q q
+  have bound := gi.ladder.size Q r n m z p hz
+  have nn := mul_nonneg.real _ _ (cast_nonneg.real r) (log_nonneg (Q:ℝ) (by linarith))
+  obtain ⟨a,b⟩ := gi.ladder.points D Q r n m σ g t (exp u) z (by omega) qt room hz s
+  obtain ⟨o,bal⟩ := gi.ladder.balance D opp Q r n m σ g (exp u) (by omega) pn pm pg s l
+  refine ⟨D.point (gi.ladder.draw Q r n m σ g) g 1 n σ,D.point (gi.ladder.draw Q r n m σ g) g (exp u) m 0,o,a,b,bal.1,?_⟩
+  apply gi.tests D T local pen _ _ _ _ _ _ _ _ top q pr qt (by linarith) bal.2.1
+  exact gi.ladder.gain D T info local Q r n m σ g t (exp u) z o top q qt room bound pg pn pm s l (by linarith) bal

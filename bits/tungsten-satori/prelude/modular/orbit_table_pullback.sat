@@ -1,0 +1,52 @@
+-- Orbit tables use transposed indices. Pullback of their kernels by
+-- X corresponds to multiplying the representing columns by conj(X).
+import modular.column_metric_covariance
+import modular.orbit_correlation_mean
+import algebra.orbit_intertwiner
+
++ galg.orbit_coeff.pull (n d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q X : ℕ → ℕ → ℂ) (s x y : ℕ) :
+    galg.orbit_coeff d ρ (cmat.mul n Q (cmat.map complex.conj X)) s x y=
+    cmat.pull_metric n X (galg.orbit_coeff d ρ Q s) x y
+  set B := cmat.map complex.conj X with hB
+  set Z := cmat.mul d (ρ s) Q with hZ
+  have eq : cmat.mul d (ρ s) (cmat.mul n Q B)=cmat.mul n Z B
+    funext i; funext j; rw [hZ,cmat.mul_rect_assoc d n]
+  have adj : cmat.adj (cmat.mul n Z B)=cmat.mul n (cmat.adj B) (cmat.adj Z)
+    funext i; funext j; rw [cmat.adj_mul]
+  have value : galg.orbit_coeff d ρ Q s=cmat.transpose (cmat.mul d (cmat.adj Z) Q)
+    funext i; funext j; unfold cmat.transpose; rw [hZ,galg.orbit_coeff.mul]
+  have a : cmat.transpose B=cmat.adj X := by rw [hB]; funext i; funext j; unfold cmat.adj cmat.map cmat.transpose; trivial
+  have b : cmat.transpose (cmat.adj B)=X
+    rw [hB]; funext i; funext j; unfold cmat.transpose cmat.adj cmat.map; rw [complex.conj_conj]
+  rw [galg.orbit_coeff.mul,eq,adj,cmat.mul_rect_assoc n d]
+  have mid : cmat.mul d (cmat.adj Z) (cmat.mul n Q B)=cmat.mul n (cmat.mul d (cmat.adj Z) Q) B
+    funext i; funext j; rw [cmat.mul_rect_assoc d n]
+  rw [mid]
+  have tr : cmat.transpose (cmat.mul n (cmat.mul d (cmat.adj Z) Q) B)=cmat.mul n (cmat.adj X) (galg.orbit_coeff d ρ Q s)
+    funext i; funext j; rw [cmat.transpose_mul,a,value]
+  have u := cmat.transpose_mul n (cmat.adj B) (cmat.mul n (cmat.mul d (cmat.adj Z) Q) B) x y
+  rw [tr,b] at u; exact u
+
++ galg.orbit_table.pull (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (n : ℕ) (F : ℕ → ℕ → ℕ → ℂ) (X : ℕ → ℕ → ℂ)
+    (p : cmat.is_psd (N*n) (galg.orbit_table m v n F)) :
+    cmat.is_psd (N*n) (galg.orbit_table m v n (fun s => cmat.pull_metric n X (F s)))
+  obtain ⟨d,ρ,Q,rep,h⟩ := (galg.orbit_table.positive_iff N e m v G n F).mp p
+  apply (galg.orbit_table.positive_iff N e m v G n _).mpr
+  refine ⟨d,ρ,cmat.mul n Q (cmat.map complex.conj X),rep,?_⟩
+  intro s hs x hx y hy
+  rw [galg.orbit_coeff.pull]
+  have eq : cmat.eq_on n (galg.orbit_coeff d ρ Q s) (F s) := h s hs
+  exact cmat.pull_metric.congr n X X _ _ (cmat.eq_on_refl n X) eq x hx y hy
++ galg.orbit_table.row_product (n : ℕ) (A U : ℕ → ℕ → ℂ) (x y : ℕ) :
+    cmat.mul n A (cmat.map complex.conj U) x y=cmat.apply n (cmat.adj U) (A x) y
+  unfold cmat.mul cmat.map cmat.apply cmat.adj; apply csum.congr; intro i hi; ring
+
++ galg.orbit_table.pull_covariance (n : ℕ) (X A B U : ℕ → ℕ → ℂ)
+    (law : ∀ x<n, ∀ y<n, A x y=cmat.apply n (cmat.adj U) (B x) y)
+    (comm : cmat.eq_on n (cmat.mul n X (cmat.map complex.conj U)) (cmat.mul n (cmat.map complex.conj U) X)) :
+    ∀ x<n, ∀ y<n, cmat.pull_metric n X A x y=cmat.apply n (cmat.adj U) (cmat.pull_metric n X B x) y
+  have e : cmat.eq_on n A (cmat.mul n B (cmat.map complex.conj U))
+    intro i hi j hj; rw [galg.orbit_table.row_product,law i hi j hj]
+  intro x hx y hy
+  rw [cmat.pull_metric.right n X A B _ e comm x hx y hy,galg.orbit_table.row_product]

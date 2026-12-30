@@ -1,4 +1,4 @@
-import finite_equiangular_pair
+import finite.equiangular_pair
 
 + tjq.plane : ∃ u v, fqm.data 2 3 2 (fqm.append_pair 1 (fun i j => 1) u v)
   exact fqm.complete_pair 2 1 (by decide) 2 _ (by decide) (by decide) (by decide)

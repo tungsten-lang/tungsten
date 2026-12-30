@@ -1,4 +1,4 @@
-import finite_crossing_tail
+import finite.crossing_tail
 
 -- Three lines sharing a coordinate. Their squared norms are three.
 -> tvq.arm (i j : ℕ) : ℝ := if j = 0 ∨ j = 2*i+1 ∨ j = 2*i+2 then 1 else 0

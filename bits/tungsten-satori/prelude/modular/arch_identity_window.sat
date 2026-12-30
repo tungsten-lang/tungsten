@@ -1,0 +1,27 @@
+-- An idempotent action on a nonsingular tuple has identity matrices
+-- at every archimedean place. Its representatives may have zero padding.
+import modular.arch_displacement_radius
+import modular.two_factor_frobenius
+import modular.fock_unit_period
+
++ fgl.arch.fixed_identity (p N n : ℕ) (A : ℕ → ℕ → ℂ)
+    (Y : ℕ → ℕ → ℕ → ℂ) (e : Y=fgl.arch p N n A (fun _ => cmat.id))
+    (fix : fgl.arch p N n A Y=Y) (reg : ∀ i<euler_totient N, cmat.det n (Y i)≠complex.zero) :
+    ∀ i<euler_totient N, cmat.eq_on n (Y i) cmat.id
+  intro i hi
+  have b := fgl.arch.acts_at p N n i A Y hi
+  rw [fix] at b
+  have h := fcoord.quotient n _ _ _ (reg i hi) b
+  have one := fgl.arch.acts_at p N n i A (fun _ => cmat.id) hi
+  rw [←e] at one
+  intro j hj k hk
+  rw [one j hj k hk,cmat.mul_id_right n _ j k hk,h j hj k hk,cmat.mul_inv_eq_id n _ (reg i hi) j hj k hk]
+
++ fgl.bounded_sample.identity (N n : ℕ) (R : ℝ) (r : sqrt (n : ℝ)≤R)
+    (Y : ℕ → ℕ → ℕ → ℂ) (e : ∀ i<euler_totient N, cmat.eq_on n (Y i) cmat.id) :
+    fgl.bounded_sample N n R Y
+  intro i hi
+  have h := e i hi
+  have inv := cmat.inv_identity_on n (Y i) h
+  rw [cmat.det_congr n (Y i) cmat.id h,cmat.det_id,cmat.radius.congr n _ _ h,cmat.radius.congr n _ _ inv,cmat.radius.id]
+  exact ⟨complex.one_ne_zero,r,r⟩

@@ -566,7 +566,7 @@ from this faithful-action command. The default limit of 64 independent
 columns bounds the size of the emitted matrix checks. Set
 `--max-dimension N` before the type to change it.
 
-The [search](../../lib/highest_certificate.w) reflects simple coroots
+The [search](../../lib/discovery/highest_certificate.w) reflects simple coroots
 to generate the positive coroots. It visits each nonzero dominant
 weight once by adding nodes in nondecreasing order. The Weyl product
 increases on every branch, so a dimension above the cap rules out all
@@ -618,21 +618,25 @@ requested dimension is attained.
 
 Use `ruby "$D/run.rb" --weyl /tmp/satori` to audit the following cases.
 
-- Synthesize the E₇ 56 with its alternating form and the E₆ 27 with
-  its dual. Verify the multivariate character certificates for all
-  three and for A₁, A₂, C₃, G₂ and F₄. The [independent check](weyl_checks.rb)
-  inverts each Cartan matrix to recover lowering depths and compares
+- Synthesize 14 spectra across A₁–A₄, B₃, C₃, C₄, D₄, G₂, F₄, E₆
+  and E₇. These include both E₆ duals, the alternating E₇ 56 and
+  repeated weights in A₂ and A₃. The [independent check](weyl_checks.rb)
+  recovers lowering depths by inverting the Cartan matrix and compares
   every coefficient of the principal character polynomials.
+- Check the translated character formula for all 14 spectra. For the
+  eight minuscule squares independently rebuild the reflection orbit,
+  select the dominant translates and compare every label and dimension.
+  The E₇ square gives 1 + 133 + 1,463 + 1,539 = 3,136.
 - Prove the E₆ dimension gaps 2–26 and 28 and the E₇ gap 2–55.
-  Reject attempts to exclude 27 and 56, and eleven damaged certificates
-  covering reflections, cancellation, the pairing, the generator rows,
-  the diagram and the principal specialization.
+  Reject attempts to exclude 27 and 56 and 17 damaged claims, including
+  omitted and spurious terms, wrong sizes, invalid orbit assumptions,
+  broken cancellations and an incorrect moment identity.
 - Starting from a [ternary contraction of a binary form](tensor_degree16.sat),
   recover the 78-dimensional bracket, its six principal strings, both
-  27-dimensional actions and their invariant pairing. Audit the
-  reduction to a 52-dimensional quotient and the conditional bound of
-  78. Independently check 296 classical characters, 5,133 diagrams and
-  all 8,349 residual partitions in the F₄ moment exclusion.
+  27-dimensional actions and their invariant pairing. Audit the sharp
+  bound of 78 from the input embeddings alone. Independently check
+  296 classical characters, 5,133 diagrams and all 8,349 residual
+  partitions in the F₄ moment exclusion.
 
 ```sh
 /tmp/satori discover-highest --weyl --form alternating E7 > /tmp/e7.sat &&
@@ -842,7 +846,7 @@ and child-process CPU time for discovery plus fresh audit, including startup.
 
 ### Weighted DETOUR enumeration
 
-[The proof graph](../../lib/discovery_frontier.w) uses a separate
+[The proof graph](../../lib/discovery/discovery_frontier.w) uses a separate
 arrival time for each route. At an alternative, the next possible
 completion has the lowest cost of any live route. When a tactic has
 several obligations its bound is the tactic weight plus the sum of
@@ -856,7 +860,7 @@ bound. Unused branches need no further probes. Sharing requires the
 same conclusion, named hypotheses, local variables, depth and unfolding
 allowance. Routes reaching that state can have different prior costs.
 
-[The weights](../../lib/discovery.w) are heuristics. A structural step
+[The weights](../../lib/discovery/discovery.w) are heuristics. A structural step
 costs one unit, an application two and `nlinarith` eight. `ring` costs
 three for ordinary scalar equalities and ten for complex ones because
 it normalizes both projections. Unfolding costs more on large goals.
@@ -876,7 +880,7 @@ preclude a guarantee of global optimality or minimum running time.
 
 ### Automatic coordinates
 
-[Coordinate search](../../lib/coordinates.w) matches P = F(G) over ℚ
+[Coordinate search](../../lib/discovery/coordinates.w) matches P = F(G) over ℚ
 or ℝ with up to eight input variables. It normalizes G to be monic with
 zero constant term and tries outer degrees k from two through eight.
 Each exponent in the leading monomial of P must be divisible by k.
@@ -914,7 +918,7 @@ for how much of the Frey construction this supplies.
 
 ### Algebraic extensions and inverse coordinates
 
-[Extension search](../../lib/extension_witness.w) reduces successive
+[Extension search](../../lib/discovery/extension_witness.w) reduces successive
 powers of a proposed generator H modulo the supplied polynomials Dᵢ.
 Exact elimination seeks a dependence through degree 32. For a requested
 coordinate T, search stops as soon as the remainders span T. Repeated
@@ -935,7 +939,7 @@ has an independent reference computed as a cubic norm.
 
 For a free generator the statement asks for H, one inverse polynomial
 for each coordinate and a matrix of cofactors.
-[Primitive search](../../lib/primitive_search.w) enumerates standard
+[Primitive search](../../lib/discovery/primitive_search.w) enumerates standard
 monomials up to quotient dimension n = 32. Their span contains every
 element of the quotient. The search also keeps the original axes as
 possible short representatives. Each prescribed point value of H
@@ -1002,7 +1006,7 @@ minimal degree or field structure.
 
 ### Gröbner bases and proof replay
 
-[Ideal reduction](../../lib/polynomial_ideal.w) accepts up to eight
+[Ideal reduction](../../lib/solvers/polynomial_ideal.w) accepts up to eight
 variables and twelve equations. Pairwise coprime leading terms allow
 direct division. For overlapping heads, search chooses a variable
 occurring as a pure power in just one term of a row. A variable absent
@@ -1039,7 +1043,7 @@ direct division and the quadratic multiplier search both fail.
 
 ### Polynomial and rational functions
 
-[The generator](../../lib/invention.w) handles
+[The generator](../../lib/discovery/invention.w) handles
 univariate polynomials and homogeneous binary forms of degree at most seven
 over ℚ and ℝ. It groups coefficients of the universal variables, splits
 signed unknowns into differences of nonnegative ones, and solves a bounded
@@ -1128,7 +1132,7 @@ square ratios where the descent hypotheses fail.
 
 ### Detecting zeros and constructing squares
 
-[Norm search](../../lib/norm_witness.w) looks for U² + d V².
+[Norm search](../../lib/discovery/norm_witness.w) looks for U² + d V².
 A factor (x−a)² + d b² gives a pair of conjugate roots, or a repeated
 real root when b = 0. Exact division tries integer centers from −4 to
 4 and heights b from 0 to 4 through degree eight. Multiplication uses
@@ -1139,7 +1143,7 @@ x² − 11x + 87/2 becomes (x−11/2)² + 53(1/2)². The proposed extension
 is a way to generate rational coordinates. Replay needs only the
 expanded polynomial identity and positivity of d.
 
-For multivariate sums, [the Gram search](../../lib/semidefinite.w)
+For multivariate sums, [the Gram search](../../lib/solvers/semidefinite.w)
 tests sign points on up to six axes. At a real zero, the basis vector v
 must satisfy Gv = 0 for any positive semidefinite Gram matrix G.
 Averaging over sign changes that preserve the input removes entries

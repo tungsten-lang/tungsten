@@ -1,0 +1,92 @@
+0.7|4.93|book|960|720|89|0|middle|#f9f7f1|How far can you go
+1.82|4.93|book|960|829|96|0|middle|#f9f7f1|in one second?
+5|9.94|head|960|611|190|31|middle|#f5fbff|TUNGSTEN
+6.1|9.61|small|960|912|32|9|middle|#b2dcff|A LANGUAGE FOR SCIENCE
+10.1|14.95|code|128|280|43|0|start|#f6fdff|c = 299_792_458 m/s
+10.6|14.95|code|128|362|45|0|start|#8be4ff|<< c * 1 s ¦ km
+12.34|14.95|display|122|850|166|0|start|#ffffff|299792.458 km
+15|19.95|small|136|235|26|7|start|#8be4ff|EXACT FRACTIONS
+15.05|19.95|code|136|434|61|0|start|#ffffff|<< 30 * (1/30)
+16.9|19.95|display|127|756|308|0|start|#ffffff|1/1
+17.3|19.95|book|138|866|52|0|start|#9cd6ff|Thirty frames. One second.
+# Geometrical induction
+20|24.92|small|135|193|30|8|start|#83cfff|SATORI    /    PROOF
+20.07|24.92|book|131|369|78|0|start|#ffffff|Every square is a
+20.41|24.92|book|131|455|78|0|start|#ffffff|sum of odd numbers.
+20.85|24.92|code|135|619|54|0|start|#e5ecfa|1 + 3 + … + (2n − 1)
+21.78|24.92|display|132|797|157|0|start|#ffffff|= n²
+23|24.92|small|136|910|33|1|start|#89d6ff|Proved by induction for every natural n.
+# Research
+25.02|29.94|small|125|161|28|4|start|#87d8ff|UNSTABLEMATHS     /     OPENAI MATH
+25.14|29.94|display|119|358|124|1|start|#ffffff|748 manuscripts
+25.46|29.94|book|124|457|65|0|start|#d5e7fa|379 research families
+26.24|29.94|small|127|641|33|2|start|#9bddff|BORSUK IN NINE DIMENSIONS
+26.69|29.94|book|123|756|64|0|start|#ffffff|One set needs exactly
+26.97|29.94|book|123|834|64|0|start|#ffffff|11 smaller pieces.
+25.2|29.94|small|126|972|25|0|start|#b1c4de|December 12 inventory    /    Projector set, illustrated
+30|34.91|small|126|158|29|4|start|#9cdbff|METAFLIP     /     MATRICES OVER GF(2)
+30.13|34.91|code|126|310|47|0|start|#fffaff|10 × 16   ·   16 × 17
+30.42|34.91|display|120|539|136|0|start|#ffffff|2,720  →  1,694
+30.64|34.91|book|127|625|60|0|start|#e8eeff|scalar multiplications
+31.79|34.91|small|126|810|44|0|start|#89d6ff|596 candidate improvements
+32.14|34.91|small|126|876|37|0|start|#d8e6fc|across the September search
+31.9|34.91|small|126|968|24|0|start|#afc5dd|After a partial prior-art check. Counts exclude additions.
+# The collision
+35.36|38.82|small|124|864|33|5|start|#ffffff|74     /     W
+35.63|38.82|head|121|962|63|3|start|#ffffff|TUNGSTEN
+42.15|44.83|head|960|953|86|12|middle|#ffffff|BLOOD
+45.04|49.9|small|960|175|34|6|middle|#ffffff|TUNGSTEN   /   BLOOD  0.0.23
+45.24|49.9|display|545|566|258|0|middle|#ffffff|1.71×
+45.48|49.9|small|545|664|37|6|middle|#ffdad6|SMALL LOOPS
+45.85|49.9|display|1375|566|258|0|middle|#ffffff|1.98×
+46.01|49.9|small|1375|664|37|6|middle|#ffdad6|LARGE LOOPS
+46.77|49.9|book|960|837|62|0|middle|#ffffff|Four wins in four, including N-body.
+45.32|49.9|small|960|970|29|0|middle|#fbd7da|Geometric mean of Blood time ÷ tuned Tungsten time. One thread, nine runs per size, M3 Max.
+# Multiplication
+50|54.94|small|960|253|34|7|middle|#fffaff|BIGINT     /     ≈ 8 MILLION BITS PER OPERAND
+50.11|54.94|display|960|615|293|2|middle|#ffffff|4.97 ms
+50.75|54.94|book|960|742|69|0|middle|#ffffff|81.8× the throughput of Blood
+51.51|54.94|small|960|854|35|0|middle|#ffffff|GMP   14.79 ms                 Blood   406.66 ms
+50.02|54.93|small|960|968|26|0|middle|#daf3ff|Approximate operand size. Tungsten parallel, GMP and Blood single-core. Five trials on M3 Max.
+# A disagreement
+55.18|59.91|book|960|462|83|0|middle|#ffffff|“Physical units baked into a general-purpose
+55.35|59.91|book|960|572|83|0|middle|#ffffff|language is a bold, confusing choice.”
+55.7|59.91|small|960|734|30|6|middle|#86ddff|QWEN4   /   35B-A3B
+60|63.3|book|960|530|84|0|middle|#ffffff|“I want my units where I can see them.”
+60.39|63.3|small|960|680|30|6|middle|#ffb788|CODEX   /   GPT-6
+# HTTP, actual fast and routing paths
+63.38|69.94|small|116|155|32|5|start|#8bddff|HAMMER     /     HTTP/1.1
+63.41|69.94|display|110|413|231|2|start|#ffffff|187,610
+63.65|69.94|book|116|501|62|0|start|#ffffff|Forge max replies per second
+64.2|69.94|code|120|635|41|0|start|#ffffff|Bun       186,590    Deno    182,520
+64.44|69.94|code|120|709|41|0|start|#ffffff|Rust std  166,400    Go      158,380
+64.67|69.94|code|120|783|41|0|start|#ffffff|Node      135,430    Router  106,490
+65.2|69.94|small|120|889|31|0|start|#87dfff|wrk measured 186,148 on Forge max. Router uses full Forge.
+63.63|69.94|small|120|964|26|0|start|#d2e3ec|32 connections, 12-byte loopback reply. Median of three 3 s trials on M3 Max. Different worker models.
+70.04|74.88|small|960|200|36|5|middle|#ffffff|THREE UNIX PORTS    /    262,144 LINES
+70.23|74.88|display|377|590|190|0|middle|#ffffff|12.5×
+70.59|74.88|display|960|590|190|0|middle|#ffffff|1.62×
+70.94|74.88|display|1543|590|190|0|middle|#ffffff|3.80×
+70.23|74.88|code|377|704|54|0|middle|#ffffff|grep -Fc
+70.59|74.88|code|960|704|54|0|middle|#ffffff|diff -q
+70.94|74.88|code|1543|704|54|0|middle|#ffffff|wc -l
+71.38|74.88|book|960|862|54|0|middle|#ffffff|Fixed phrase. Equal files. Line count.
+70.22|74.88|small|960|976|29|0|middle|#e5f5ff|macOS time ÷ Tungsten time. Single-purpose implementations, 17 MB files, 11 runs on M3 Max.
+# The closing movement
+77.12|79.95|small|960|509|32|7|middle|#a3e1ff|TUNGSTEN
+77.37|79.95|book|960|605|73|0|middle|#ffffff|draws the light.
+80.06|84.94|book|960|486|75|0|middle|#ffffff|And plays the music.
+80.7|84.94|small|960|607|35|3|middle|#beeaff|1,404 NOTES   /   TUNGSTEN ARRANGER
+81.6|84.94|small|960|914|30|1|middle|#ffffff|Each point follows a note in the performance.
+85.05|89.92|small|960|212|33|6|middle|#ffffff|4K   /   HEVC MAIN 10
+85.14|89.92|display|522|588|216|0|middle|#ffffff|84.95
+85.34|89.92|small|522|685|39|3|middle|#9be8ff|TUNGSTEN AV
+85.6|89.92|display|1398|588|216|0|middle|#ffffff|83.96
+85.76|89.92|small|1398|685|39|3|middle|#ffffff|FFMPEG 9.1
+86|89.92|book|960|836|57|0|middle|#ffffff|Frames per second on the same encoder.
+85.09|89.92|small|960|958|28|0|middle|#e1f0ff|6 RGBA frames looped to 120. Fast bilinear. Median of five on M3 Max. Timing ranges overlap.
+90.28|94.66|book|960|449|87|0|middle|#ffffff|Tungsten compiles itself.
+91.22|94.66|book|960|567|87|0|middle|#ffffff|It rendered all 3,000 frames.
+95|99.69|head|960|604|190|31|middle|#ffffff|TUNGSTEN
+95.37|99.69|small|960|749|37|8|middle|#a4e7ff|PSEUDOCODE THAT RUNS
+96.55|99.69|code|960|914|42|0|middle|#f7fbff|tungsten-lang.org

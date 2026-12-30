@@ -2,7 +2,7 @@
 -- Lift the original formula to the y coordinate and compare
 -- y to the certified x in the same fiber.
 import tower_count
-import finite_count_order
+import finite.count_order
 
 -> fc.row : list ℝ → list (list ℝ)
   | [] => []

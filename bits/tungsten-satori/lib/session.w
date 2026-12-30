@@ -3,20 +3,28 @@
 
 SATC_TOOLCHAIN_CACHE = {}
 
-SATC_LIB_FILES = [
-  "term.w", "printer.w", "checkers.w", "eval.w", "kernel.w", "derived.w",
-  "lexer.w", "parser.w", "elab.w", "shape.w", "simp.w", "arith.w", "integer_intervals.w",
-  "finite_choices.w", "omega_guards.w", "omega_partitions.w", "omega_sums.w",
-  "integer_differences.w", "integer_exclusions.w", "distinct_interval.w", "congruence.w",
-  "proposition_table.w", "proposition_parity.w", "proposition_clauses.w", "proposition_implications.w",
-  "predicate_logic.w", "identity_closure.w", "invariant_predicate.w", "simple_ideal.w", "decomposition_certificate.w",
-  "mixed_minimum.w", "split_obstruction.w", "relation_paths.w", "counted_paths.w", "ranking_run.w",
-  "normalization_search.w", "descent_search.w", "ranking_search.w", "satbridge.w",
-  "transfer.w", "polynomial.w", "polynomial_ideal.w", "polynomial_sign.w", "semidefinite.w", "square_certificate.w", "residue_search.w", "auto_composition.w", "tactics.w", "pattern.w",
-  "sequence_models.w", "algebra_laws.w", "structural_induction.w", "finite_reindex.w", "list_predicates.w", "tail_search.w", "analytic_search.w", "incremental.w", "session.w", "satori.w", "find.w", "invention.w", "coordinates.w", "primitive_search.w", "extension_witness.w", "norm_witness.w",
-  "symmetry.w", "auxiliary.w", "discovery_bridges.w", "separated_product.w", "discovery_frontier.w", "exchange_discovery.w", "structure_discovery.w", "invariant_discovery.w", "algebra_discovery.w", "root_discovery.w", "cubic_discovery.w", "construction_discovery.w", "tensor_discovery.w", "representation_basis.w", "vector_discovery.w", "exceptional_discovery.w", "discovery.w",
-  "ambient_extension.w", "auxiliary_lift.w", "fundamental_module.w", "highest_certificate.w", "input_minimum.w", "map_transport.w", "metric_gap.w", "natural_bracket.w", "operator_paths.w", "sl2_conic.w", "sl2_transport.w", "unitary_certificate.w"
-]
+# Prefixed families moved from prelude root into subdirectories. Legacy
+# `import <prefix>_<name>` statements resolve transparently to `<prefix>.<name>`.
+PRELUDE_NAMESPACE_PREFIXES = ["dyadic", "finite", "graph47", "simple", "log"]
+
+# Files under lib/ that are never loaded by the proof checker (discovery entry
+# point and standalone spec helpers). Everything under lib/discovery/ is also
+# excluded so edits to discovery heuristics never invalidate .satc caches.
+SATC_NON_CHECKER_FILES = ["satori.w", "eval_ref.w", "packing_bounds.w"]
+
+-> satc_checker_files(lib_dir)
+  if lib_dir == nil || lib_dir == "" || !File.exist?(lib_dir + "/kernel.w") || !File.exist?(lib_dir + "/checker.w")
+    return nil
+  prefix = lib_dir.ends_with?("/") ? lib_dir : lib_dir + "/"
+  disc_prefix = prefix + "discovery/"
+  files = []
+  collect = -> (path)
+    if path.ends_with?(".w") && !path.starts_with?(disc_prefix)
+      rel = path.slice(prefix.size, path.size - prefix.size)
+      if !SATC_NON_CHECKER_FILES.include?(rel)
+        files.push(rel)
+  File.walk(lib_dir, collect)
+  files.size > 0 ? files.sort : nil
 
 -> satori_cache_dir
   env = Env.get("SATORI_CACHE_DIR")
@@ -51,27 +59,28 @@ SATC_LIB_FILES = [
 
 # Names the checker that is running, or nil if that is unknown. Nothing is
 # cached without it. A standalone binary is named by its own bytes, along
-# with the sources it was built from when they are still there.
+# with the checker sources (excluding lib/discovery/) when they are on disk.
 -> satc_checker_sig(exe, lib_dir)
   if exe == nil || exe == ""
     return nil
   sb = StringBuffer()
-  sb.append("satc-v3")
+  sb.append("satc-v4")
   from_source = satc_runs_from_source?(exe)
   if !from_source
     if !File.exist?(exe)
       return nil
     sb.append(":binary:")
     sb.append(Digest.file64(exe).to_s)
-  complete = true
-  SATC_LIB_FILES.each -> (fname)
-    p = lib_dir + "/" + fname
-    if File.exist?(p)
-      sb.append(":")
-      sb.append(Digest.file64(p).to_s)
-    else
-      complete = false
-  !from_source || complete ? Digest.sha256(sb.to_s) : nil
+  files = satc_checker_files(lib_dir)
+  if files == nil
+    return from_source ? nil : Digest.sha256(sb.to_s)
+  prefix = lib_dir.ends_with?("/") ? lib_dir : lib_dir + "/"
+  files.each -> (rel)
+    sb.append(":")
+    sb.append(rel)
+    sb.append("=")
+    sb.append(Digest.file64(prefix + rel).to_s)
+  Digest.sha256(sb.to_s)
 
 # The folder this code came from. Interpreted, `__DIR__` is the main
 # script's folder, such as spec/ or bin/.
@@ -704,7 +713,7 @@ SATC_LIB_FILES = [
   ro :tactic_aliases, :tactic_stack
   rw :tactic_fuel
   ro :auto_default_names, :hyp_names
-  rw :prelude_mode, :quiet, :only, :no_cache, :keep_messages, :auto_rule_index, :auto_default_index, :suppress_stdout, :current_dir, :in_subbuild
+  rw :prelude_mode, :quiet, :only, :no_cache, :keep_messages, :auto_rule_index, :auto_default_index, :suppress_stdout, :current_dir, :in_subbuild, :satc_jobs
 
   -> new(@root)
     @tactic_aliases = {}
@@ -752,6 +761,7 @@ SATC_LIB_FILES = [
     @loading_prelude = false
     @suppress_stdout = false
     @in_subbuild = Env.get("SATORI_IN_SUBBUILD") == "1"
+    @satc_jobs = 0
     @quiet = false
     @no_cache = Env.get("SATORI_NO_CACHE") == "1"
     @stats = {"theorems" => 0, "defs" => 0, "axioms" => 0, "lines" => 0}
@@ -1107,8 +1117,24 @@ SATC_LIB_FILES = [
   -> in_prelude?(path)
     path.starts_with?(prelude_dir + "/")
 
+  -> canonical_module_name(name)
+    if File.exist?(prelude_dir + "/" + name.gsub(".", "/") + ".sat")
+      return name
+    if !name.include?(".")
+      i = 0
+      while i < PRELUDE_NAMESPACE_PREFIXES.size
+        prefix = PRELUDE_NAMESPACE_PREFIXES[i]
+        lead = prefix + "_"
+        if name.starts_with?(lead) && name.size > lead.size
+          rest = name.slice(lead.size, name.size - lead.size)
+          if File.exist?(prelude_dir + "/" + prefix + "/" + rest + ".sat")
+            return prefix + "." + rest
+        i += 1
+    name
+
   -> module_file(name, cur_dir)
-    path = prelude_dir + "/" + name.gsub(".", "/") + ".sat"
+    canon = canonical_module_name(name)
+    path = prelude_dir + "/" + canon.gsub(".", "/") + ".sat"
     if File.exist?(path)
       return path
     path = cur_dir + "/" + name + ".sat"
@@ -1129,8 +1155,9 @@ SATC_LIB_FILES = [
     dir = path_dirname(found)
     parts = [inprel ? "P" : "U", info[0]]
     imports.each -> (imp)
-      below = module_file(imp, dir)
-      parts.push(imp + "=" + (below == nil ? "missing" : module_info(below, inprel)[1]))
+      canon = canonical_module_name(imp)
+      below = module_file(canon, dir)
+      parts.push(canon + "=" + (below == nil ? "missing" : module_info(below, inprel)[1]))
     info[1] = Digest.sha256(parts.join("\n"))
     info
 
@@ -1143,57 +1170,200 @@ SATC_LIB_FILES = [
   -> satc_path(found, mode_tag, tree_sig)
     satc_mod_dir + "/mod-" + Digest.sha256([satc_toolchain_sig(@root), prelude_sig, mode_tag, found, tree_sig].join(":")) + ".satc"
 
-  -> collect_uncached_imports(name, cur_dir, prel, quiet, visited, plan)
+  -> resolve_satc_jobs
+    if @satc_jobs > 0
+      return @satc_jobs
+    env = Env.get("SATORI_SATC_JOBS")
+    if env != nil && env != ""
+      n = env.to_i
+      if n > 0
+        return n
+    exe = System.executable_path
+    if exe == nil || exe == "" || satc_runs_from_source?(exe)
+      return 1
+    cpus = System.cpu_count
+    if cpus <= 1
+      return 1
+    cpus > 8 ? 8 : cpus
+
+  -> collect_uncached_dag_node(name, cur_dir, prel, quiet, nodes, deps, roots_below, in_stack)
+    name = canonical_module_name(name)
     found = module_file(name, cur_dir)
-    if found == nil || visited.has_key?(found)
-      return
-    visited[found] = true
+    if found == nil
+      return []
     inprel = prel || in_prelude?(found)
     q = quiet || inprel
+    mode_tag = (inprel ? "P" : "U") + (q ? "Q" : "V")
+    node_key = mode_tag + ":" + found
+    if roots_below.has_key?(node_key)
+      return roots_below[node_key]
+    if in_stack.has_key?(node_key)
+      return []
+    in_stack[node_key] = true
     info = module_info(found, inprel)
     fdir = path_dirname(found)
+    child_roots = []
+    seen_child = {}
     info[2].each -> (imp)
-      if !@loaded.has_key?(imp)
-        collect_uncached_imports(imp, fdir, inprel, q, visited, plan)
-    mode_tag = (inprel ? "P" : "U") + (q ? "Q" : "V")
+      cimp = canonical_module_name(imp)
+      if !@loaded.has_key?(cimp)
+        sub = collect_uncached_dag_node(cimp, fdir, inprel, q, nodes, deps, roots_below, in_stack)
+        sub.each -> (ck)
+          if !seen_child.has_key?(ck)
+            seen_child[ck] = true
+            child_roots.push(ck)
+    in_stack.delete(node_key)
     path = satc_path(found, mode_tag, info[1])
     if !File.exist?(path)
-      plan.push([fdir, name, mode_tag, path])
+      nodes[node_key] = [fdir, name, mode_tag, path]
+      deps[node_key] = child_roots
+      roots_below[node_key] = [node_key]
+      return [node_key]
+    roots_below[node_key] = child_roots
+    child_roots
+
+  # Command line to build one .satc entry in an isolated child process.
+  -> satc_builder_argv(cur_dir, mod_name, mode_tag)
+    bin = Env.get("SATORI_BIN")
+    if bin == nil || bin == ""
+      exe = System.executable_path
+      if exe != nil && exe != "" && !satc_runs_from_source?(exe)
+        bin = exe
+    if bin != nil && bin != "" && File.exist?(bin)
+      return ["/bin/sh", "-c", "SATORI_IN_SUBBUILD=1 SATORI_ROOT=\"$1\" \"$0\" --build-satc \"$2\" \"$3\" \"$4\" > /dev/null", bin, @root, cur_dir, mod_name, mode_tag]
+    roots = [@root, Dir.pwd, satc_lib_dir(@root) + "/../../.."]
+    i = 0
+    while i < roots.size
+      r = roots[i]
+      tbin = r + "/bin/tungsten"
+      sw = r + "/bits/tungsten-satori/bin/satori.w"
+      if File.exist?(tbin) && File.exist?(sw)
+        return ["/bin/sh", "-c", "SATORI_IN_SUBBUILD=1 SATORI_ROOT=\"$1\" \"$0\" \"$2\" -- --build-satc \"$3\" \"$4\" \"$5\" > /dev/null", tbin, @root, sw, cur_dir, mod_name, mode_tag]
+      i += 1
+    nil
 
   # A module that fails here is checked again by its importer, which reports
   # the errors.
   -> spawn_satc_builder(cur_dir, mod_name, mode_tag)
-    bin = Env.get("SATORI_BIN")
-    if bin == nil || bin == ""
-      exe = System.executable_path
-      if exe != nil && exe != "" && !satc_interpreter?(exe)
-        bin = exe
-    if bin != nil && bin != "" && File.exist?(bin)
-      p = Process.spawn(["/bin/sh", "-c", "SATORI_IN_SUBBUILD=1 SATORI_ROOT=\"$1\" \"$0\" --build-satc \"$2\" \"$3\" \"$4\" > /dev/null", bin, @root, cur_dir, mod_name, mode_tag])
-      p.wait
-      return
-    tbin = @root + "/bin/tungsten"
-    sw = @root + "/bits/tungsten-satori/bin/satori.w"
-    if File.exist?(tbin) && File.exist?(sw)
-      p = Process.spawn(["/bin/sh", "-c", "SATORI_IN_SUBBUILD=1 SATORI_ROOT=\"$1\" \"$0\" \"$2\" -- --build-satc \"$3\" \"$4\" \"$5\" > /dev/null", tbin, @root, sw, cur_dir, mod_name, mode_tag])
-      p.wait
+    argv = satc_builder_argv(cur_dir, mod_name, mode_tag)
+    if argv != nil
+      Process.spawn(argv).wait
+
+  # Build uncached modules in topological dependency order, running up to
+  # `resolve_satc_jobs` independent modules concurrently via a ready queue.
+  # Returns [built_count, failed_count, worker_count].
+  -> prewarm_dag(nodes, deps)
+    if nodes.size == 0
+      return [0, 0, 1]
+    remaining = {}
+    parents = {}
+    ready = []
+    nodes.keys.sort.each -> (key)
+      ds = deps[key] || []
+      remaining[key] = ds.size
+      if ds.size == 0
+        ready.push(key)
+      ds.each -> (d)
+        if parents[d] == nil
+          parents[d] = []
+        parents[d].push(key)
+    jobs = resolve_satc_jobs
+    if jobs > nodes.size
+      jobs = nodes.size
+    if jobs < 1
+      jobs = 1
+    built = 0
+    failed = 0
+    qhead = 0
+    if jobs == 1
+      while qhead < ready.size
+        key = ready[qhead]
+        qhead += 1
+        item = nodes[key]
+        if !File.exist?(item[3])
+          spawn_satc_builder(item[0], item[1], item[2])
+        if File.exist?(item[3])
+          built += 1
+          ps = parents[key]
+          if ps != nil
+            ps.each -> (p)
+              remaining[p] = remaining[p] - 1
+              if remaining[p] == 0
+                ready.push(p)
+        else
+          failed += 1
+      return [built, failed, 1]
+    running = []
+    begin
+      while qhead < ready.size || !running.empty?()
+        while running.size < jobs && qhead < ready.size
+          key = ready[qhead]
+          qhead += 1
+          item = nodes[key]
+          if File.exist?(item[3])
+            ps = parents[key]
+            if ps != nil
+              ps.each -> (p)
+                remaining[p] = remaining[p] - 1
+                if remaining[p] == 0
+                  ready.push(p)
+            next
+          argv = satc_builder_argv(item[0], item[1], item[2])
+          if argv == nil
+            failed += 1
+            next
+          proc = Process.spawn(argv)
+          running.push([proc, key, item])
+        progressed = false
+        still = []
+        running.each -> (entry)
+          st = entry[0].poll
+          if st == nil
+            still.push(entry)
+          else
+            progressed = true
+            if File.exist?(entry[2][3])
+              built += 1
+              ps = parents[entry[1]]
+              if ps != nil
+                ps.each -> (p)
+                  remaining[p] = remaining[p] - 1
+                  if remaining[p] == 0
+                    ready.push(p)
+            else
+              failed += 1
+        running = still
+        if !progressed && !running.empty?()
+          sleep(~0.005)
+    ensure
+      running.each -> (entry)
+        entry[0].kill
+        entry[0].wait
+    [built, failed, jobs]
+
+  -> prewarm_imports_list(entries)
+    nodes = {}
+    deps = {}
+    roots_below = {}
+    in_stack = {}
+    entries.each -> (e)
+      if !@loaded.has_key?(e[0])
+        collect_uncached_dag_node(e[0], e[1], e[2], e[3], nodes, deps, roots_below, in_stack)
+    prewarm_dag(nodes, deps)
 
   -> prewarm_uncached_imports(name, cur_dir, prel, quiet)
-    visited = {}
-    plan = []
-    collect_uncached_imports(name, cur_dir, prel, quiet, visited, plan)
-    plan.each -> (item)
-      if !File.exist?(item[3])
-        spawn_satc_builder(item[0], item[1], item[2])
-        if !File.exist?(item[3])
-          return false
-    true
+    res = prewarm_imports_list([[name, cur_dir, prel, quiet]])
+    res[1] == 0
 
   -> run_file(path, incremental = false)
     src = File.read(path)
     note_source("main", Digest.sha256(src))
     old_dir = @current_dir
     @current_dir = path_dirname(path)
+    if !@no_cache && !@k.audit && !@in_subbuild && @only == nil && satc_toolchain_sig(@root) != nil
+      entries = scan_import_names(src).map -> (imp) [imp, @current_dir, @prelude_mode, @quiet]
+      if entries.size > 0
+        prewarm_imports_list(entries)
     cache = nil
     if incremental && !@no_cache && !@k.audit && @only == nil && @failures == 0 && @mod_sigs["prelude"] != nil && satc_toolchain_sig(@root) != nil
       cache = DeclarationCache.new(satc_mod_dir, path, src, satc_toolchain_sig(@root), @mod_sigs["prelude"])
@@ -1216,6 +1386,7 @@ SATC_LIB_FILES = [
     @sources.slice(0, 16)
 
   -> run_import(name)
+    name = canonical_module_name(name)
     if @loaded.has_key?(name)
       return
     @loaded[name] = true
@@ -1617,7 +1788,7 @@ SATC_LIB_FILES = [
       begin
         exec(c, cache)
         if cache != nil && c.kind != :theorem
-          sig = c.kind == :import ? @mod_sigs[c.name] : ""
+          sig = c.kind == :import ? @mod_sigs[canonical_module_name(c.name)] : ""
           if sig == nil || @failures > 0
             cache = nil
           else
@@ -1651,21 +1822,22 @@ SATC_LIB_FILES = [
       raise "auto registration requires a proved theorem declaration"
     case c.kind
     when :import
+      imp_name = canonical_module_name(c.name)
       if @rec != nil
         cur_rec = @rec
         @rec = nil
         begin
-          run_import(c.name)
+          run_import(imp_name)
         ensure
           @rec = cur_rec
-        cur_rec.add_import(c.name, @mod_sigs[c.name])
+        cur_rec.add_import(imp_name, @mod_sigs[imp_name])
       else
-        run_import(c.name)
+        run_import(imp_name)
       if c.alias_name != nil
-        @elab.add_import_alias(c.alias_name, c.name)
+        @elab.add_import_alias(c.alias_name, imp_name)
       else
-        @elab.register_mod_dep(@current_mod, c.name)
-        @elab.mark_bare_import(c.name)
+        @elab.register_mod_dep(@current_mod, imp_name)
+        @elab.mark_bare_import(imp_name)
     when :tactic
       register_tactic(resolve_decl_name(c.name, c.is_private), c.params, c.body)
     when :mutual

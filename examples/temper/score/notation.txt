@@ -1,0 +1,24 @@
+key 1 -1 minor
+key 53 2 major
+time 1 4 4
+staff 1 treble
+staff 5 treble
+staff 6 treble
+staff 7 treble
+staff 9 bass
+staff 10 bass
+staff 11 bass
+staff 13 bass
+staff 14 bass
+staff 15 bass
+staff 17 treble
+staff 18 treble
+staff 20 treble
+staff 22 treble
+staff 23 treble
+staff 24 treble
+staff 25 treble
+staff 26 alto
+staff 27 bass
+staff 28 bass
+staff 31 treble

@@ -1,0 +1,6 @@
+import modular.frobenius_metric_contraction
+
+#axioms cmat.contractive.adjoint
+#axioms cmat.contractive.left_energy
+#axioms cmat.contractive.right_energy
+#axioms cmat.contractive.energy

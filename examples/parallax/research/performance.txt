@@ -1,0 +1,10 @@
+  escape: strings ok: cello v2 (cello, section of 2): 51 notes in 51 onsets, per string A:0 D:7 G:40 C:4; positions q2-q6; double stops 0, chords 0 (broken 0), divided notes 0, pizz. 0; chokes 0 (0 before the written end), bow left 0, clipped for pizz. 0, slurs broken 0; bow changes warned 0
+  escape: strings ok: violin v9 (violin, section of 2): 86 notes in 86 onsets, per string E:13 A:38 D:31 G:4; positions 1st-4th; double stops 0, chords 0 (broken 0), divided notes 0, pizz. 0; chokes 16 (0 before the written end), bow left 0, clipped for pizz. 0, slurs broken 0; bow changes warned 0
+  synth part (engine/synthpop.w): voice 1 pad, 220 notes, no effects
+  synth part (engine/synthpop.w): voice 3 sub, 143 notes, no effects
+  synth part (engine/synthpop.w): voice 4 pluck, 263 notes, no effects
+  synth part (engine/synthpop.w): voice 5 pluck, 196 notes, no effects
+  synth part (engine/synthpop.w): voice 6 saw, 186 notes, no effects
+  escape: chain: room hall (FDN reverb) | send none | EQ/filters none | limiter/compressor none | output: one linear gain to a -1 dBFS peak, 0.4 s fade after the 1 s tail
+  escape: output gain 1.9376171618932512 (peak before it 0.45932706290151687)
+escape: 1404 notes, 100 s, orchestra, equal A=440, hall

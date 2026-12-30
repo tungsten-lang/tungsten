@@ -50,11 +50,14 @@ LL_INT_CYCLE_REGS = 0x7F
     nb = blocks.size()
     return nil if nb == 1 || nb > LL_INT_MAX_BLOCKS
     by_slot = {}
+    @path_homes = []
     temps = []           # register of each of the first bits
     homes.keys.each ->(off)
       if homes[off] <= R_X15
         by_slot[off] = 1 << temps.size()
-        temps.push(homes[off])
+        reg = homes[off]
+        @path_homes.push([off, by_slot[off], reg]) if reg >= R_X13 && reg <= R_X15
+        temps.push(reg)
     count = LL_INT_MAX_SLOTS - temps.size()
     count = cands.size() if cands.size() < count
     i = 0
@@ -119,6 +122,86 @@ LL_INT_CYCLE_REGS = 0x7F
       busy.push(mask)
       i += 1
     busy
+
+  # One stack slot can represent many disjoint SSA values. A call on one
+  # path vetoes a volatile home for the whole slot. Split out just the
+  # loads and zero extensions that fit in idle block temporaries. Keep
+  # x4..x8 free for argument staging, indirect results and indexed loops.
+  -> promote_path_loads(homes, taken)
+    return if @path_homes.empty?() || @fn_ir.has_returns_twice
+    blocks = @fn_ir.blocks
+    slots = @fn_ir.val_slot
+    uses = @fn_ir.val_uses
+    @incoming = nil
+    @buf = [0, 0, 0, 0]
+    blocks.each ->(block)
+      insts = block.insts
+      next if insts.empty?() || insts.last().op != :cond_br
+      i = 0
+      while i < insts.size()
+        load = insts[i]
+        i += 1
+        next if load.op != :load && load.op != :zext
+        next if load.ty != LLTY_PTR && (load.ty < LLTY_I8 || load.ty > LLTY_I64)
+        id = load.dst
+        next if id < 0 || uses[id] < 2 || slots[id] < 0 || homes[slots[id]] != nil
+        next if clobber?(load)
+        if @incoming == nil
+          @incoming = ll_incoming_counts(blocks)
+        @region = []
+        @budget = 64
+        # Count actual operands, including repeated reads. A missed use
+        # (including a PHI input or a use past a clobber) rejects the split.
+        next if path_reads(block.id, i, id, block.id) != uses[id] || @region.size() < 2
+        busy = 0
+        @region.each ->(b)
+          busy = busy | slots_in(b)
+        k = 0
+        while k < @path_homes.size()
+          entry = @path_homes[k]
+          k += 1
+          next if (busy & entry[1]) != 0 || (taken & (1 << entry[2])) != 0
+          slots[id] = entry[0]
+          @region.each ->(b)
+            # Reserve the temporary for later splits in these blocks.
+            @kills[b] = @kills[b] | entry[1]
+          break
+    nil
+
+  # Follow only single-entry branches. No join or backedge can re-enter
+  # this tree without executing the definition. A clobber on a side exit
+  # with no further reads is harmless. Bound work even on failed walks.
+  -> path_reads(b, index, id, root)
+    block = @fn_ir.blocks[b]
+    return 0 if index == 0 && (b == 0 || b == root || @incoming[b] != 1 || !block.phis.empty?())
+    reads = 0
+    insts = block.insts
+    while index < insts.size()
+      @budget -= 1
+      break if @budget < 0
+      ins = insts[index]
+      index += 1
+      kill = clobber?(ins)
+      if kill
+        # A plain direct call consumes all scalar arguments before
+        # destroying x13..x15. Symbol arguments can invoke a resolver.
+        break if ins.op != :call || ins.clobbers_operand_regs?() || ins.extra == nil || !@owner.direct_gpr_args?(ins)
+        if @tls
+          j = 0
+          while j < ins.extra.size() && ins.extra[j][1] != LLOP_SYM
+            j += 1
+          break if j < ins.extra.size()
+      n = ins.collect_val_uses(@buf, -1)
+      j = 0
+      while j < n
+        reads += 1 if @buf[j] == id
+        j += 1
+      break if kill
+      if ins.op == :cond_br || ins.op == :br
+        reads += path_reads(ins.succ_at(0), 0, id, root)
+        reads += path_reads(ins.v2, 0, id, root) if ins.op == :cond_br
+    @region.push(b) if reads > 0
+    reads
 
   # The slots that block `b` writes, or that are alive in it. The copies into the PHIs of a successor run at its end.
   -> slots_in(b)

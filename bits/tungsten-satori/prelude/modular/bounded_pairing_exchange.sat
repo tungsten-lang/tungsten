@@ -1,0 +1,70 @@
+-- Exchange two bounded linear tests without assuming countable additivity.
+-- Uniform approximation by finite sums of separated tests is essential.
+import modular.haar_normalized_translates
+
+prop_structure uhaar.test (C : α → Prop) (L : (α → ℂ) → ℂ) (B : ℝ) :=
+  pos : 0<B
+  add : ∀ f g, L (fun x => complex.add (f x) (g x))=complex.add (L f) (L g)
+  scale : ∀ z f, L (fun x => complex.mul z (f x))=complex.mul z (L f)
+  bound : ∀ f, ∀ δ : ℝ, 0<δ → (∀ x, C x → complex.abs (f x)≤δ) → complex.abs (L f)≤δ*B
+
++ uhaar.test.close (C : α → Prop) (L : (α → ℂ) → ℂ) (B : ℝ) (h : uhaar.test C L B)
+    (f g : α → ℂ) (δ : ℝ) (p : 0<δ)
+    (e : ∀ x, C x → complex.abs (complex.sub (f x) (g x))≤δ) :
+    complex.abs (complex.sub (L f) (L g))≤δ*B
+  have r : L f=complex.add (L (fun x => complex.sub (f x) (g x))) (L g)
+    rw [←h.add (fun x => complex.sub (f x) (g x)) g];congr 1;funext x;ring
+  have a : complex.sub (L f) (L g)=L (fun x => complex.sub (f x) (g x)) := by rw [r];ring
+  rw [a];exact h.bound _ δ p e
+
++ uhaar.test.csum (C : α → Prop) (L : (α → ℂ) → ℂ) (B : ℝ) (h : uhaar.test C L B)
+    (m : ℕ) (f : ℕ → α → ℂ) :
+    L (fun x => csum m (fun i => f i x))=csum m (fun i => L (f i))
+  induction m with m ih
+  · simp only [csum.zero]
+    have z := h.scale complex.zero (fun _ => complex.zero)
+    simp only [complex.zero_mul] at z;exact z
+  · have e : succ m=m+1 := by omega
+    rw [e];simp only [csum.succ]
+    rw [h.add (fun x => csum m (fun i => f i x)) (f m),ih]
+
+-> uhaar.separated (m : ℕ) (f g : ℕ → α → ℂ) (x y : α) : ℂ :=
+    csum m (fun i => complex.mul (f i x) (g i y))
+
++ uhaar.test.finite (C D : α → Prop) (L R : (α → ℂ) → ℂ) (B M : ℝ)
+    (h : uhaar.test C L B) (k : uhaar.test D R M)
+    (m : ℕ) (f g : ℕ → α → ℂ) :
+    L (fun x => R (fun y => uhaar.separated m f g x y))=
+    R (fun y => L (fun x => uhaar.separated m f g x y))
+  have a : ∀ x, R (fun y => uhaar.separated m f g x y)=csum m (fun i => complex.mul (R (g i)) (f i x))
+    intro x;unfold uhaar.separated
+    rw [uhaar.test.csum D R M k m (fun i y => complex.mul (f i x) (g i y))]
+    apply csum.congr;intro i hi;rw [k.scale (f i x) (g i),complex.mul_comm]
+  have b : ∀ y, L (fun x => uhaar.separated m f g x y)=csum m (fun i => complex.mul (L (f i)) (g i y))
+    intro y;unfold uhaar.separated
+    rw [uhaar.test.csum C L B h m (fun i x => complex.mul (f i x) (g i y))]
+    apply csum.congr;intro i hi;rw [complex.mul_comm]
+    have e : (fun x => complex.mul (f i x) (g i y))=(fun x => complex.mul (g i y) (f i x)) := by funext x;ring
+    rw [e,h.scale (g i y) (f i)]
+  simp only [a,b]
+  rw [uhaar.test.csum C L B h m (fun i x => complex.mul (R (g i)) (f i x)),uhaar.test.csum D R M k m (fun i y => complex.mul (L (f i)) (g i y))]
+  apply csum.congr;intro i hi;rw [h.scale (R (g i)) (f i),k.scale (L (f i)) (g i),complex.mul_comm]
+
++ uhaar.test.exchange (C D : α → Prop) (L R : (α → ℂ) → ℂ) (B M : ℝ)
+    (h : uhaar.test C L B) (k : uhaar.test D R M) (F : α → α → ℂ)
+    (sep : ∀ δ : ℝ, 0<δ → ∃ m f g, ∀ x y, C x → D y →
+      complex.abs (complex.sub (F x y) (uhaar.separated m f g x y))≤δ) :
+    L (fun x => R (F x))=R (fun y => L (fun x => F x y))
+  apply cfs.eq_of_abs_sub_lt;intro ε p
+  have bp := h.pos
+  have mp := k.pos
+  have q := mul_pos.real _ _ bp mp
+  set δ := (ε/3)/(B*M) with e
+  have pd : 0<δ := by rw [e];exact div_pos.real _ _ (by linarith) q
+  have d : δ*(B*M)=ε/3 := by rw [e,mul_div_cancel.real _ _ (by linarith)]
+  obtain ⟨m,f,g,v⟩ := sep δ pd
+  have a := uhaar.test.close C L B h (fun x => R (F x)) (fun x => R (uhaar.separated m f g x)) (δ*M) (mul_pos.real _ _ pd mp) (fun x cx => uhaar.test.close D R M k (F x) (uhaar.separated m f g x) δ pd (fun y cy => v x y cx cy))
+  have b := uhaar.test.close D R M k (fun y => L (fun x => F x y)) (fun y => L (fun x => uhaar.separated m f g x y)) (δ*B) (mul_pos.real _ _ pd bp) (fun y cy => uhaar.test.close C L B h (fun x => F x y) (fun x => uhaar.separated m f g x y) δ pd (fun x cx => v x y cx cy))
+  have z := uhaar.test.finite C D L R B M h k m f g
+  rw [complex.abs_sub_comm,←z] at b
+  apply lt_of_le_of_lt.real _ _ _ (complex.abs_sub_triangle (L (fun x => R (F x))) (L (fun x => R (uhaar.separated m f g x))) (R (fun y => L (fun x => F x y))));linarith

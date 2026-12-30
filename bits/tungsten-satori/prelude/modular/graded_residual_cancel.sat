@@ -1,0 +1,24 @@
+-- Removing the two intersection factors from the volume
+-- inequality leaves the complementary block and the indices.
+import modular.graded_chart_lattice
+
++ cuwa.shifted_lattice.nonneg (d N L n b k p q : ℕ) (A U V W : ℕ → ℕ → ℂ)
+    (J : (ℂ → ℝ) → ℕ → ℕ → ℂ) (t : ℝ)
+    (lat : cuwa.shifted_lattice d N L n b k p q A U V W J t) : 0≤t
+  obtain ⟨C,Z,y,_,_,_,_,eq⟩ := lat
+  rw [←eq]; unfold cuwa.link_disc_sq
+  apply mul_nonneg.real
+  · apply ccm_norm.nonneg
+  nlinarith
+
++ cuwa.residual_cancel (x y z a v w s h d : ℝ) (pos : 0<y) (nn : 0≤z)
+    (low : a^2≤x) (total : (x*y*z)*(v*w*s)^2≤d^2) (res : d^2≤h*y) :
+    (a*s)^2*z*(v*w)^2≤h
+  have nn0 : 0≤y*z*(v*w*s)^2
+    exact mul_nonneg.real (y*z) ((v*w*s)^2) (mul_nonneg.real y z (by linarith) nn) (by nlinarith)
+  have bound := mul_le_mul_of_nonneg_right.real _ _ _ low nn0
+  by_contra bad
+  have gt : h<(a*s)^2*z*(v*w)^2 := by linarith
+  have strict := mul_lt_mul_of_pos_right.real _ _ y gt pos
+  simp only [pow_two.real] at total res bound strict
+  linarith

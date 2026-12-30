@@ -1,0 +1,8 @@
+import modular.finite_affine_cuts
+
+#axioms fa.line
+#axioms fa.cut
+#axioms fa.const
+#axioms fa.lift
+#axioms fa.zip
+#axioms fa.plus

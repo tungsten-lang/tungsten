@@ -1,0 +1,55 @@
+1000f7b54: 927fba6d    	and	x13, x19, #0xfffffffffffe
+1000f7b58: 910041b5    	add	x21, x13, #0x10
+1000f7b5c: 927fbacd    	and	x13, x22, #0xfffffffffffe
+1000f7b60: 910041b4    	add	x20, x13, #0x10
+1000f7b64: aa1503e0    	mov	x0, x21
+1000f7b68: aa1403e1    	mov	x1, x20
+1000f7b6c: f90073f3    	str	x19, [sp, #0xe0]
+1000f7b70: f90077f4    	str	x20, [sp, #0xe8]
+1000f7b74: f9007bf5    	str	x21, [sp, #0xf0]
+1000f7b78: f9007ff6    	str	x22, [sp, #0xf8]
+1000f7b7c: f90083f7    	str	x23, [sp, #0x100]
+1000f7b80: f90087f8    	str	x24, [sp, #0x108]
+1000f7b84: f9008bf9    	str	x25, [sp, #0x110]
+1000f7b88: f9008ffa    	str	x26, [sp, #0x118]
+1000f7b8c: f90093fb    	str	x27, [sp, #0x120]
+1000f7b90: f90097fc    	str	x28, [sp, #0x128]
+1000f7b94: aa0003f4    	mov	x20, x0
+1000f7b98: aa0103f5    	mov	x21, x1
+1000f7b9c: f94002a8    	ldr	x8, [x21]
+1000f7ba0: 9bc87d09    	umulh	x9, x8, x8
+1000f7ba4: 9b087d08    	mul	x8, x8, x8
+1000f7ba8: f9000288    	str	x8, [x20]
+1000f7bac: a9402aa8    	ldp	x8, x10, [x21]
+1000f7bb0: 9b087d4b    	mul	x11, x10, x8
+1000f7bb4: 9bc87d48    	umulh	x8, x10, x8
+1000f7bb8: d37ffd0a    	lsr	x10, x8, #63
+1000f7bbc: 93cbfd08    	extr	x8, x8, x11, #0x3f
+1000f7bc0: ab0b0529    	adds	x9, x9, x11, lsl #1
+1000f7bc4: f9000689    	str	x9, [x20, #0x8]
+1000f7bc8: f94006a9    	ldr	x9, [x21, #0x8]
+1000f7bcc: 9bc97d2b    	umulh	x11, x9, x9
+1000f7bd0: 9b097d29    	mul	x9, x9, x9
+1000f7bd4: ba090108    	adcs	x8, x8, x9
+1000f7bd8: 9a0b0149    	adc	x9, x10, x11
+1000f7bdc: a9012688    	stp	x8, x9, [x20, #0x10]
+1000f7be0: f100013f    	cmp	x9, #0x0
+1000f7be4: d2800073    	mov	x19, #0x3               ; =3
+1000f7be8: 9a930673    	cinc	x19, x19, ne
+1000f7bec: aa1303e9    	mov	x9, x19
+1000f7bf0: f94073f3    	ldr	x19, [sp, #0xe0]
+1000f7bf4: f94077f4    	ldr	x20, [sp, #0xe8]
+1000f7bf8: f9407bf5    	ldr	x21, [sp, #0xf0]
+1000f7bfc: f9407ff6    	ldr	x22, [sp, #0xf8]
+1000f7c00: f94083f7    	ldr	x23, [sp, #0x100]
+1000f7c04: f94087f8    	ldr	x24, [sp, #0x108]
+1000f7c08: f9408bf9    	ldr	x25, [sp, #0x110]
+1000f7c0c: f9408ffa    	ldr	x26, [sp, #0x118]
+1000f7c10: f94093fb    	ldr	x27, [sp, #0x120]
+1000f7c14: f94097fc    	ldr	x28, [sp, #0x128]
+1000f7c18: aa0903f7    	mov	x23, x9
+1000f7c1c: 927cae6d    	and	x13, x19, #0xfffffffffff0
+1000f7c20: 910011ae    	add	x14, x13, #0x4
+1000f7c24: b90001d7    	str	w23, [x14]
+1000f7c28: aa1303e0    	mov	x0, x19
+1000f7c2c: 140005e1    	b	0x1000f93b0 <_main+0xf58e0>

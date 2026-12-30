@@ -1,6 +1,6 @@
 -- Reuse contradictions across alternatives, negations, queries
 -- and arities. Include changed boundaries and poisoned caches.
-import log_monomial_learn
+import log.monomial_learn
 
 -> lcm.low : qp.Rule := qp_lt mlp.xy mlp.two
 -> lcm.tiny : qp.Rule := qp_lt mlp.xy sc_one

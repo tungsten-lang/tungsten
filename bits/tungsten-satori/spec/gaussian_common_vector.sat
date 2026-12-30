@@ -1,0 +1,6 @@
+import modular.gaussian_common_vector
+
+#axioms gi.shift.given
+#axioms gi.shift.uniform
+#axioms gi.sample.uniform
+#axioms gi.sample.small

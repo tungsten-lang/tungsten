@@ -1,4 +1,4 @@
-import dyadic_listing_rule
+import dyadic.listing_rule
 -> je.x : sc.Expr := sc_arg 0
 -> je.y : sc.Expr := sc_arg 1
 -> je.two : sc.Expr := sc_sum sc_one sc_one

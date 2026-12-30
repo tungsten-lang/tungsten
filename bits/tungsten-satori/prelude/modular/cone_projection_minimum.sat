@@ -1,0 +1,49 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Minimize the distance using real completeness and
+-- completeness of the smaller cone. The larger cone
+-- need not be complete.
+import modular.cone_minimizing_sequences
+
++ kz.approach (H : ResidueCone γ) (J : α → γ) (x : α) (v : γ) :
+    ∃ b s, kz.floor H J v b ∧ ∀ i : ℕ, (H.dist v (J (s i)))^2≤b+hz.step i
+  set A := fun t : ℝ => ∃ y, t= -((H.dist v (J y))^2) with eq
+  have ne : ∃ t, A t := by rw [eq];exact ⟨-((H.dist v (J x))^2),x,by rfl⟩
+  have ub : upper_bound A 0
+    rw [eq];intro t w;obtain ⟨y,e⟩ := w;linarith [sq_nonneg.real (H.dist v (J y))]
+  obtain ⟨a,p,l⟩ := sup_exists A ne ⟨0,ub⟩
+  have f : kz.floor H J v (-a)
+    intro y;have z := p (-((H.dist v (J y))^2)) (by rw [eq];exact ⟨y,by rfl⟩)
+    linarith
+  have u : ∀ i, ∃ y, (H.dist v (J y))^2≤ -a+hz.step i
+    intro i;by_contra bad
+    have w : upper_bound A (a-hz.step i)
+      rw [eq];intro t c;obtain ⟨y,e⟩ := c
+      by_contra d;apply bad;exact ⟨y,by linarith⟩
+    linarith [l _ w,hz.positive i]
+  refine ⟨-a,fun i => choice (fun y => (H.dist v (J y))^2≤ -a+hz.step i),f,?_⟩
+  intro i;exact choice.spec _ (u i)
+
++ kz.lower (d b : ℝ) (h : 0≤d)
+    (a : ∀ e : ℝ, 0<e → ∃ r : ℝ, d≤r+e ∧ r^2≤b+e) : d^2≤b
+  by_contra bad
+  have p : 0<2*d+2 := by linarith
+  have y := div_pos.real (d^2-b) (2*d+2) (by linarith) p
+  obtain ⟨r,l,t⟩ := a _ y
+  have z := mul_div_cancel.real (d^2-b) (2*d+2) (by linarith)
+  nlinarith [sq_nonneg.real (d-r)]
+
++ kz.minimum (K : ResidueCone α) (H : ResidueCone γ) (J : α → γ)
+    (k : tx.space K) (h : tx.space H) (j : kz.embedding K H J) (c : kz.complete K)
+    (u : α) (v : γ) : ∃ x, kz.floor H J v ((H.dist v (J x))^2)
+  obtain ⟨b,s,l,a⟩ := kz.approach H J u v
+  obtain ⟨x,w⟩ := c s (kz.candidate K H J k.1 h.1 j v b l s a)
+  have z : (H.dist v (J x))^2≤b
+    apply kz.lower _ _ (h.2.2 v (J x))
+    intro e p;obtain ⟨n,t⟩ := w e p
+    obtain ⟨m,q⟩ := hz.small e p
+    have y : H.dist (J (s (n+m))) (J x)=K.dist (s (n+m)) x
+      exact tx.root _ _ (h.2.2 (J (s (n+m))) (J x)) (k.2.2 (s (n+m)) x) (kz.iso K H J k.1 h.1 j (s (n+m)) x)
+    refine ⟨H.dist v (J (s (n+m))),?_,?_⟩
+    · linarith [tx.triangle H h v (J (s (n+m))) (J x),t (n+m) (by omega)]
+    linarith [a (n+m),q (n+m) (by omega)]
+  refine ⟨x,?_⟩;intro y;linarith [l y]

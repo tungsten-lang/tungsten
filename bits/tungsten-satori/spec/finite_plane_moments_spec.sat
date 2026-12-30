@@ -1,4 +1,4 @@
-import finite_plane_moments
+import finite.plane_moments
 
 + pxt.margin47 : (14-3)*(14-1) < 3*(47+2) ∧ ¬((14-2)*(14-1) < 2*(47+2))
   decide

@@ -1,4 +1,4 @@
-import finite_signed_trace_width
+import finite.signed_trace_width
 
 + jnx.narrow (k d : ℕ) (U V X : ℕ → ℕ → ℝ)
     (p : fp.proj d (fsv.image k U X)) (pair : fhn.pair d (fbi.map k U) (fbi.map k V))

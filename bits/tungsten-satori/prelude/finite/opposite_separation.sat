@@ -1,0 +1,44 @@
+-- Orient a basis along an active measurement from the other sign.
+-- Two independent active measurements there would silence both
+-- coordinates here after only two scalar constraints.
+import finite.double_escape
+
+-> fjn.live (d n : ℕ) (L : ℕ → α → ℕ → ℝ) (F G : α → ℕ → ℝ) (a : ℝ) : Prop :=
+  ∃ x i, fva.side d F G a x ∧ i < n ∧ ∃ z, fjn.shared d F G z ∧ finite_l2.dot d z (L i x) ≠ 0
+
+-> fjn.free (d n : ℕ) (L : ℕ → α → ℕ → ℝ) (F G : α → ℕ → ℝ) (a : ℝ) : Prop :=
+  ∀ p w, fjn.plane d F G p w → ∀ P, ∃ x, fva.side d F G a x ∧ fbi.orth d 2 P (F x) ∧
+    ¬(fjn.values d n L x p ∧ fjn.values d n L x w)
+
++ fjn.orient (d : ℕ) (F G : α → ℕ → ℝ) (b : ¬fxt.thin d F G) (h : fjn.full d F G)
+    (z : ℕ → ℝ) (u : ∃ v, fjn.shared d F G v ∧ finite_l2.dot d v z ≠ 0) :
+    ∃ p w, fjn.plane d F G p w ∧ finite_l2.dot d p z ≠ 0 ∧ finite_l2.dot d w z = 0
+  obtain ⟨p,w,g,l⟩ := fjn.basis d F G b z
+  refine ⟨p,w,g,?_,l⟩
+  obtain ⟨v,t,r⟩ := u; intro y; apply r; rw [fjn.coords d F G h p w g v t,l,y]; ring
+
++ fjn.separate (d n : ℕ) (F G : α → ℕ → ℝ) (pair : fhn.pair d F G)
+    (a : ℝ) (aa : a*a = 1) (o : fvc.onto d (fvc.avg d F G a))
+    (b : ¬fxt.thin d F G) (h : fjn.full d F G)
+    (L : ℕ → α → ℕ → ℝ) (r : ∀ i < n, fhn.pair d F (L i)) (s : ∀ i < n, fhn.pair d G (L i))
+    (t : ∀ i < n, ∀ j < n, fhn.pair d (L i) (L j))
+    (pull : ∀ i < n, ∀ w, ∃ z, ∀ x, finite_l2.dot d w (L i x) = finite_l2.dot d z (F x))
+    (active : fjn.live d n L F G (-a)) (escape : fjn.free d n L F G a) :
+    ∃ p w, fjn.plane d F G p w ∧ (∀ x, fva.side d F G a x → fjn.values d n L x p) ∧
+      ∀ y, fva.side d F G (-a) y → fjn.values d n L y w
+  obtain ⟨y,i,u,hi,z⟩ := active
+  obtain ⟨p,w,g,m,l⟩ := fjn.orient d F G b h _ z
+  have e : ∀ v, fva.side d F G (-a) v → fjn.values d n L v w
+    intro v f j hj; by_contra bad
+    obtain ⟨P,r0⟩ := pull i hi w
+    obtain ⟨Q,s0⟩ := pull j hj w
+    obtain ⟨x,q,k,no⟩ := escape p w g (fbi.more 1 (fun _ => P) Q)
+    obtain ⟨k0,k1⟩ := flr.more d 1 (fun _ => P) Q _ k
+    obtain ⟨a0,b0⟩ := fjn.linked d n F G pair a aa o p w g h L r s x y q u
+    have zero := fjn.first d n L t x y p w i hi a0 (b0 i hi) m l (by left; rw [r0]; exact k0 0 (by decide))
+    have link := (fjn.linked d n F G pair a aa o p w g h L r s x v q f).1
+    exact no ⟨zero,fjn.second_row d n L t x v p w j hj link bad zero (by rw [s0]; exact k1)⟩
+  refine ⟨p,w,g,?_,e⟩
+  intro x q
+  obtain ⟨a0,b0⟩ := fjn.linked d n F G pair a aa o p w g h L r s x y q u
+  exact fjn.first d n L t x y p w i hi a0 (b0 i hi) m l (by right; exact e y u)

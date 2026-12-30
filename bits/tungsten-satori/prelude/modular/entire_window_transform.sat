@@ -1,0 +1,52 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The integral gives the analytic extension at 0 and 1 without division.
+import modular.compact_complex_integral
+
++ mellin.window.bound (q : ℝ) (s : ℂ) (p : 2≤q) :
+    ∃ C : ℝ, 0≤C ∧ ∀ x : ℝ, 1≤x →
+      complex.abs (mellin.integrand (mellin.window q) s x)*exp (1*|(1:ℝ)|*log x)≤C*exp ((-1)*x)
+  set r := complex.re (complex.sub s complex.one) with eq
+  refine ⟨exp ((|r|+1)*log (2*q)+2*q),le_of_lt.real _ _ (exp_pos ((|r|+1)*log (2*q)+2*q)),?_⟩
+  intro x l
+  unfold mellin.integrand
+  rw [complex.abs_smul,abs_of_nonneg.real _ (mellin.window.nn q x),cpow_real.abs_eq]
+  unfold rpow
+  rw [←eq,mul_assoc.real,←exp_add,←exp_add]
+  by_cases h : x≤2*q
+  · have lo := log_nonneg x l
+    have hi := (log_le_log x (2*q) (by linarith) (by linarith)).mpr h
+    have m := mul_le_mul.real _ _ _ _ (le_abs_self.real r) hi lo (abs_nonneg.real r)
+    have u := (exp_le_exp (r*log x+1*log x) ((|r|+1)*log (2*q)+2*q+(-1)*x)).mpr (by linarith)
+    nlinarith [mellin.window.le_one q x,exp_pos (r*log x+1*log x)]
+  rw [mellin.window.right q x (by linarith) (by linarith),zero_mul.real]
+  exact le_of_lt.real _ _ (exp_pos ((|r|+1)*log (2*q)+2*q+(-1)*x))
+
++ mellin.window.entire (q : ℝ) (p : 2≤q) (s0 : ℂ) : is_canalytic_at (mellin.wtransform q) s0
+  set g := mellin.integrand (mellin.window q) s0 with eg
+  have h : corr.regular (2*q) g := by rw [eg];exact mellin.wregular q s0 p
+  obtain ⟨C,nc,b⟩ := mellin.window.bound q s0 p
+  have e := exp_mellin_int.is_cpower_series_at g 1 s0 1 C 1 (by linarith) nc (by linarith) (by intro x hx;exact h.1 x (by linarith)) (by intro x hx;exact h.2.1 x (by linarith)) (by rw [eg];exact b)
+  have eq : (fun s => clim (fun n : ℕ => cint (fun u => complex.mul (g u) (complex.exp (complex.smul (1*log u) (complex.sub s s0)))) 1 (1+(n:ℝ))))=mellin.wtransform q
+    funext s
+    have val : (fun u => complex.mul (g u) (complex.exp (complex.smul (1*log u) (complex.sub s s0))))=mellin.integrand (mellin.window q) s
+      funext u;rw [eg,one_mul.real]
+      have v : complex.add (complex.sub s0 complex.one) (complex.sub s s0)=complex.sub s complex.one := by ring
+      have k := cpow_real.add_exp u (complex.sub s0 complex.one) (complex.sub s s0)
+      rw [v] at k
+      unfold mellin.integrand;rw [k];unfold cpow_real;ring
+    rw [val]
+    apply clim.eq_of_tends_to
+    apply compact.limit _ _ _ (mellin.wexists q s p)
+    intro x hx;unfold mellin.integrand;rw [mellin.window.right q x (by linarith) hx];ring
+  rw [eq] at e
+  have lift : ∀ a, is_cpower_series_at (mellin.wtransform q) s0 a 1 → is_canalytic_at (mellin.wtransform q) s0 := by intro a ha;exact ⟨a,1,ha⟩
+  exact lift _ e
+
++ mellin.bump.entire (q : ℝ) (p : 2≤q) (s : ℂ) : is_canalytic_at (mellin.btransform q) s
+  have u := is_canalytic_at.comp_affine (mellin.wtransform q) (-1) complex.one s (by linarith) (mellin.window.entire q p (complex.add (complex.smul (-1) s) complex.one))
+  have k : (fun t => mellin.wtransform q (complex.add (complex.smul (-1) t) complex.one))=(fun t => mellin.wtransform q (complex.sub complex.one t))
+    funext t;have v : complex.add (complex.smul (-1) t) complex.one=complex.sub complex.one t := by ring
+    rw [v]
+  rw [k] at u
+  have m : mellin.btransform q=(fun t => complex.mul (mellin.wtransform q t) (mellin.wtransform q (complex.sub complex.one t))) := by funext t;rfl
+  rw [m];exact is_canalytic_at.mul _ _ s (mellin.window.entire q p s) u

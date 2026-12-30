@@ -1,0 +1,167 @@
+Hash insertion on Apple M3 Max    /    ARM64 Mach-O release executables
+The argument to w_hash_set in the Clang build is a tagged key.
+In the earlier experiment a second use of its mixed hash boxed the result.
+The final version passes the full word directly to the append helper.
+
+Intermediate Clang build    /    w_hash_set, from the last multiply to the append call
+10011a29c: 9b097d09     mul     x9, x8, x9
+10011a2a0: ca497d28     eor     x8, x9, x9, lsr #31
+10011a2a4: d36ffd29     lsr     x9, x9, #47
+10011a2a8: b5000089     cbnz    x9, 0x10011a2b8 <_w_hash_set+0xb8>
+10011a2ac: d2ffff49     mov     x9, #-0x6000000000000
+10011a2b0: aa090108     orr     x8, x8, x9
+10011a2b4: 14000009     b       0x10011a2d8 <_w_hash_set+0xd8>
+10011a2b8: aa0003f6     mov     x22, x0
+10011a2bc: aa0803e0     mov     x0, x8
+10011a2c0: aa0103f7     mov     x23, x1
+10011a2c4: d2800001     mov     x1, #0x0
+10011a2c8: 97fdbc50     bl      0x100089408 <___wy_edcc101d>
+10011a2cc: aa1703e1     mov     x1, x23
+10011a2d0: aa0003e8     mov     x8, x0
+10011a2d4: aa1603e0     mov     x0, x22
+10011a2d8: 92e000a9     mov     x9, #-0x5000000000001
+10011a2dc: 9340bd03     sbfx    x3, x8, #0, #48
+10011a2e0: eb09011f     cmp     x8, x9
+10011a2e4: 54000568     b.hi    0x10011a390 <_w_hash_set+0x190>
+10011a2e8: aa0303e9     mov     x9, x3
+10011a2ec: b940068a     ldr     w10, [x20, #0x4]
+10011a2f0: d100054a     sub     x10, x10, #0x1
+10011a2f4: 8a090149     and     x9, x10, x9
+10011a2f8: f940128a     ldr     x10, [x20, #0x20]
+10011a2fc: b8697949     ldr     w9, [x10, x9, lsl #2]
+10011a300: 37f80109     tbnz    w9, #0x1f, 0x10011a320 <_w_hash_set+0x120>
+10011a304: f9400a8a     ldr     x10, [x20, #0x10]
+10011a308: f869794a     ldr     x10, [x10, x9, lsl #3]
+10011a30c: eb01015f     cmp     x10, x1
+10011a310: 54000081     b.ne    0x10011a320 <_w_hash_set+0x120>
+10011a314: f9400e88     ldr     x8, [x20, #0x18]
+10011a318: f8297913     str     x19, [x8, x9, lsl #3]
+10011a31c: 14000016     b       0x10011a374 <_w_hash_set+0x174>
+10011a320: 529fff49     mov     w9, #0xfffa
+10011a324: eb0902bf     cmp     x21, x9
+10011a328: 54000221     b.ne    0x10011a36c <_w_hash_set+0x16c>
+10011a32c: 92e000a9     mov     x9, #-0x5000000000001
+10011a330: eb09011f     cmp     x8, x9
+10011a334: 54000668     b.hi    0x10011a400 <_w_hash_set+0x200>
+10011a338: d28f82a4     mov     x4, #0x7c15
+10011a33c: f2afe944     movk    x4, #0x7f4a, lsl #16
+10011a340: f2cf3724     movk    x4, #0x79b9, lsl #32
+10011a344: f2f3c6e4     movk    x4, #0x9e37, lsl #48
+10011a348: aa0003f5     mov     x21, x0
+10011a34c: 927cac00     and     x0, x0, #0xfffffffffff0
+10011a350: aa0103f4     mov     x20, x1
+10011a354: aa1303e2     mov     x2, x19
+10011a358: 97fdb22a     bl      0x100086c00 <___wy_038b15af>
+
+Final Clang build    /    w_hash_set, from the last multiply to the append call
+100119f10: 9b0b7d4a     mul     x10, x10, x11
+100119f14: ca4a7d43     eor     x3, x10, x10, lsr #31
+100119f18: b940050a     ldr     w10, [x8, #0x4]
+100119f1c: d100054a     sub     x10, x10, #0x1
+100119f20: 8a03014a     and     x10, x10, x3
+100119f24: f940110b     ldr     x11, [x8, #0x20]
+100119f28: b86a796a     ldr     w10, [x11, x10, lsl #2]
+100119f2c: 37f8010a     tbnz    w10, #0x1f, 0x100119f4c <_w_hash_set+0xcc>
+100119f30: f940090b     ldr     x11, [x8, #0x10]
+100119f34: f86a796b     ldr     x11, [x11, x10, lsl #3]
+100119f38: eb01017f     cmp     x11, x1
+100119f3c: 54000081     b.ne    0x100119f4c <_w_hash_set+0xcc>
+100119f40: f9400d08     ldr     x8, [x8, #0x18]
+100119f44: f82a7913     str     x19, [x8, x10, lsl #3]
+100119f48: 14000013     b       0x100119f94 <_w_hash_set+0x114>
+100119f4c: 529fff48     mov     w8, #0xfffa
+100119f50: eb08013f     cmp     x9, x8
+100119f54: 540001c1     b.ne    0x100119f8c <_w_hash_set+0x10c>
+100119f58: d28f82a4     mov     x4, #0x7c15
+100119f5c: f2afe944     movk    x4, #0x7f4a, lsl #16
+100119f60: f2cf3724     movk    x4, #0x79b9, lsl #32
+100119f64: f2f3c6e4     movk    x4, #0x9e37, lsl #48
+100119f68: aa0003f5     mov     x21, x0
+100119f6c: 927cac00     and     x0, x0, #0xfffffffffff0
+100119f70: aa0103f4     mov     x20, x1
+100119f74: aa1303e2     mov     x2, x19
+100119f78: 97fdb332     bl      0x100086c40 <___wy_038b15af>
+
+Integer append helper    /    81 identical instructions
+Cinder starts at 1000fee00 and Clang at 100086c40. Branches below use offsets from the entry.
+  000  b9400805  ldr     w5, [x0, #0x8]
+  004  b9400c06  ldr     w6, [x0, #0xc]
+  008  b9400007  ldr     w7, [x0]
+  00c  b9400408  ldr     w8, [x0, #0x4]
+  010  52800b09  mov     w9, #0x58
+  014  0a0900a9  and     w9, w5, w9
+  018  7100213f  cmp     w9, #0x8
+  01c  54000901  b.ne    +0x13c
+  020  6b0700df  cmp     w6, w7
+  024  540008c1  b.ne    +0x13c
+  028  110004e7  add     w7, w7, #0x1
+  02c  8b080509  add     x9, x8, x8, lsl #1
+  030  eb07093f  cmp     x9, x7, lsl #2
+  034  54000849  b.ls    +0x13c
+  038  f9401009  ldr     x9, [x0, #0x20]
+  03c  d100050a  sub     x10, x8, #0x1
+  040  8a0a006b  and     x11, x3, x10
+  044  d379fc63  lsr     x3, x3, #57
+  048  8b08092c  add     x12, x9, x8, lsl #2
+  04c  f86b698d  ldr     x13, [x12, x11]
+  050  b200c3ee  mov     x14, #0x101010101010101
+  054  9b037dcf  mul     x15, x14, x3
+  058  ca0f01af  eor     x15, x13, x15
+  05c  cb0e01f0  sub     x16, x15, x14
+  060  aa2f03ef  mvn     x15, x15
+  064  8a0f0210  and     x16, x16, x15
+  068  9201c210  and     x16, x16, #0x8080808080808080
+  06c  b5000690  cbnz    x16, +0x13c
+  070  9201c1ad  and     x13, x13, #0x8080808080808080
+  074  b400064d  cbz     x13, +0x13c
+  078  dac001ad  rbit    x13, x13
+  07c  dac011ad  clz     x13, x13
+  080  8b4d0d6b  add     x11, x11, x13, lsr #3
+  084  8a0a016b  and     x11, x11, x10
+  088  cb08052e  sub     x14, x9, x8, lsl #1
+  08c  53187cad  lsr     w13, w5, #24
+  090  710101bf  cmp     w13, #0x40
+  094  540000a0  b.eq    +0xa8
+  098  3500004d  cbnz    w13, +0xa0
+  09c  36280345  tbz     w5, #0x5, +0x104
+  0a0  9acd242f  lsr     x15, x1, x13
+  0a4  14000003  b       +0xb0
+  0a8  9b047c2f  mul     x15, x1, x4
+  0ac  d360fdef  lsr     x15, x15, #32
+  0b0  8a0a01ef  and     x15, x15, x10
+  0b4  8b0f05ce  add     x14, x14, x15, lsl #1
+  0b8  794001d0  ldrh    w16, [x14]
+  0bc  529ffff1  mov     w17, #0xffff
+  0c0  6b11021f  cmp     w16, w17
+  0c4  540001e0  b.eq    +0x100
+  0c8  710101bf  cmp     w13, #0x40
+  0cc  54000381  b.ne    +0x13c
+  0d0  f940080d  ldr     x13, [x0, #0x10]
+  0d4  f87079ad  ldr     x13, [x13, x16, lsl #3]
+  0d8  9b047dad  mul     x13, x13, x4
+  0dc  d371fdad  lsr     x13, x13, #49
+  0e0  8a0a01ad  and     x13, x13, x10
+  0e4  cb08052f  sub     x15, x9, x8, lsl #1
+  0e8  cb080def  sub     x15, x15, x8, lsl #3
+  0ec  8b0d05ef  add     x15, x15, x13, lsl #1
+  0f0  794001ed  ldrh    w13, [x15]
+  0f4  6b1101bf  cmp     w13, w17
+  0f8  54000221  b.ne    +0x13c
+  0fc  790001f0  strh    w16, [x15]
+  100  790001c6  strh    w6, [x14]
+  104  a9413c0e  ldp     x14, x15, [x0, #0x10]
+  108  b9000007  str     w7, [x0]
+  10c  b9000c07  str     w7, [x0, #0xc]
+  110  f82679c1  str     x1, [x14, x6, lsl #3]
+  114  f82679e2  str     x2, [x15, x6, lsl #3]
+  118  b82b7926  str     w6, [x9, x11, lsl #2]
+  11c  8b0b018d  add     x13, x12, x11
+  120  390001a3  strb    w3, [x13]
+  124  f1003d7f  cmp     x11, #0xf
+  128  54000062  b.hs    +0x134
+  12c  8b0801ad  add     x13, x13, x8
+  130  390001a3  strb    w3, [x13]
+  134  d2800020  mov     x0, #0x1
+  138  d65f03c0  ret
+  13c  d2800000  mov     x0, #0x0
+  140  d65f03c0  ret

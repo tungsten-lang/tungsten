@@ -1,0 +1,50 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- FullNorm/Criterion.lean uses each individual residue as well as
+-- their tuple. Derive the single-coordinate frequencies from the tuple.
+import modular.finite_draw_coordinates
+import modular.gaussian_residue_entropy
+
+-> gi.coordinate (n τ i : ℕ) (x : GaussInt) (v : ℕ → GaussInt) : ℝ :=
+  gi.hit (gi.depth n) x (gi.act τ (v i))
+
++ gi.coordinate.expand (n τ g i : ℕ) (l : i<g) (x : GaussInt) (v : ℕ → GaussInt) :
+    (draw.copies (gi.lift n) g).total (fun y => gi.hit (gi.depth n) x (y i)*gi.class_at n τ g y v)=
+      gi.coordinate n τ i x v
+  have eq : (fun y => gi.hit (gi.depth n) x (y i)*gi.class_at n τ g y v)=
+      (fun y => gi.coordinate n τ i x v*gi.class_at n τ g y v)
+    funext y
+    by_cases h : ∀ j<g, gi.residue (gi.depth n) (y j) (gi.act τ (v j))
+    · have r : gi.residue (gi.depth n) x (y i) ↔ gi.residue (gi.depth n) x (gi.act τ (v i))
+        constructor
+        · intro u;exact gi.residue.trans _ _ _ _ u (h i l)
+        intro u;exact gi.residue.trans _ _ _ _ u (gi.residue.swap _ _ _ (h i l))
+      have w : gi.hit (gi.depth n) x (y i)=gi.coordinate n τ i x v
+        unfold gi.coordinate gi.hit;unfold gi.residue at r;rw [r]
+      rw [w]
+    unfold gi.class_at draw.event draw.ind;rw [if_neg h];ring
+  rw [eq,draw.mul_total,gi.class_at.partition,mul_one.real]
+
++ gi.sheet_uniform.coordinate (V : FiniteDraw (ℕ → GaussInt)) (n τ g : ℕ) (h : gi.sheet_uniform V n τ g)
+    (i : ℕ) (l : i<g) (x : GaussInt) :
+    V.total (gi.coordinate n τ i x)*((5^n:ℕ):ℝ)=(V.size:ℝ)
+  set E := draw.copies (gi.lift n) g with e
+  have p := gi.tile.pos _ _ (gi.lift.tile n)
+  have pos : 0<(E.size:ℝ) := by rw [e];exact (cast_pos.real _).mpr (draw.copies.pos _ p g)
+  have a : ∀ y, V.total (gi.class_at n τ g y)*(E.size:ℝ)=(V.size:ℝ)
+    intro y;rw [e,draw.copies.size,gi.lift.size];exact h.2 y
+  have b := draw.fiber_average V E (gi.class_at n τ g) a (gi.coordinate n τ i x)
+    (fun y => gi.hit (gi.depth n) x (y i)) (by rw [e];exact gi.coordinate.expand n τ g i l x)
+  have c := draw.copies.coordinate (gi.lift n) p (gi.hit (gi.depth n) x) g i l
+  rw [gi.tile.count _ _ (gi.lift.tile n),gi.lift.size,mul_one.real,←e] at c
+  have d : V.total (gi.coordinate n τ i x)*((5^n:ℕ):ℝ)*(E.size:ℝ)=(V.size:ℝ)*(E.size:ℝ)
+    rw [mul_comm.real (V.total (gi.coordinate n τ i x)),mul_assoc.real,b,←mul_assoc.real, mul_comm.real (((5^n:ℕ)):ℝ),c];ring
+  nlinarith
+
++ gi.sheet_uniform.additive (V : FiniteDraw (ℕ → GaussInt)) (n τ g : ℕ) (h : gi.sheet_uniform V n τ g) :
+    (∑ i<g, draw.entropy V (fun x => gi.coordinate n τ i (gi.act τ (x i))))=gi.digit_entropy V n τ g
+  have e : (∑ i<g, draw.entropy V (fun x => gi.coordinate n τ i (gi.act τ (x i))))=
+      (∑ i<g, log ((5^n:ℕ):ℝ))
+    apply sum_below.congr;intro i l
+    apply draw.entropy.flat V _ _ h.1 (pow_pos.nat 5 n (by decide))
+    intro x;exact gi.sheet_uniform.coordinate V n τ g h i l (gi.act τ (x i))
+  rw [e,sum_const.real,gi.sheet_uniform.entropy V n τ g h,cast_pow.real (5^n) g,log_pow _ _ ((cast_pos.real _).mpr (pow_pos.nat 5 n (by decide)))]

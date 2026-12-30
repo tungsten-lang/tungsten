@@ -1,0 +1,145 @@
+-- Free first columns AX and fixed remaining columns Z. Cofactor expansion in the fixed columns
+-- keeps every coefficient in the original ring, including when the fixed columns are dependent.
+import algebra.first_column_coordinates
+import analysis.cm_schur_minors
+
+-> cmat.fixed_columns (n h : ℕ) (A Z X : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if j<h then cmat.mul n A X i j else Z i j
+
+-> mvpoly.fixed_columns (n h : ℕ) (extra : ℕ) : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ) → (ℕ → ℕ) → ℂ :=
+  nat_rec (fun A Z => mvpoly.row_subst h n n A (mvpoly.minor h n h (fun i => i)))
+    (fun k rec A Z => csm.lc (h+k+1) (fun j => complex.mul (csign (h+k+j)) (Z j (h+k)))
+      (fun j => rec (fun i => A (if i<j then i else i+1)) (fun i => Z (if i<j then i else i+1)))) extra
+
+private + fixed_columns_succ (n h k : ℕ) (A Z : ℕ → ℕ → ℂ) :
+    mvpoly.fixed_columns n h (k+1) A Z=csm.lc (h+k+1) (fun j => complex.mul (csign (h+k+j)) (Z j (h+k)))
+      (fun j => mvpoly.fixed_columns n h k (fun i => A (if i<j then i else i+1)) (fun i => Z (if i<j then i else i+1)))
+  unfold mvpoly.fixed_columns; rw [←succ_eq_add_one.nat k,nat_rec_succ]
+
++ mvpoly.fixed_columns.weight (n h : ℕ) (hn : h≤n) (k : ℕ) :
+    ∀ A Z : ℕ → ℕ → ℂ, mvpoly.mem_nabla n n h (fun c => if c<h then 1 else 0) (mvpoly.fixed_columns n h k A Z)
+  apply nat.induct (fun r => ∀ A Z : ℕ → ℕ → ℂ, mvpoly.mem_nabla n n h (fun c => if c<h then 1 else 0) (mvpoly.fixed_columns n h r A Z))
+  · intro A Z; unfold mvpoly.fixed_columns; rw [nat_rec_zero]
+    apply mvpoly.row_subst_mem_nabla; exact mvpoly.minor_mem_nabla h n h (fun i => i) hn (by intro i ii; exact ii)
+  · intro r ih A Z
+    set F := fun j => mvpoly.fixed_columns n h r (fun i => A (if i<j then i else i+1)) (fun i => Z (if i<j then i else i+1)) with hF
+    set c := fun j => complex.mul (csign (h+r+j)) (Z j (h+r)) with hc
+    have each : ∀ j<h+r+1, mvpoly.mem_nabla n n h (fun t => if t<h then 1 else 0) (F j)
+      intro j jj; rw [hF]; exact ih (fun i => A (if i<j then i else i+1)) (fun i => Z (if i<j then i else i+1))
+    have total := csm.mem_nabla_csum n n h (fun t => if t<h then 1 else 0) F c (h+r+1) each
+    rw [fixed_columns_succ,←hc,←hF]; exact total
+
++ mvpoly.fixed_columns.eval (n h : ℕ) (hn : h≤n) (k : ℕ) :
+    ∀ A Z X : ℕ → ℕ → ℂ, mvpoly.eval (n*n) h (mvpoly.fixed_columns n h k A Z) (mvpoly.mat_vec n X)=
+      cmat.det (h+k) (cmat.fixed_columns n h A Z X)
+  apply nat.induct (fun r => ∀ A Z X : ℕ → ℕ → ℂ, mvpoly.eval (n*n) h (mvpoly.fixed_columns n h r A Z) (mvpoly.mat_vec n X)=
+    cmat.det (h+r) (cmat.fixed_columns n h A Z X))
+  · intro A Z X; unfold mvpoly.fixed_columns; rw [nat_rec_zero,add_zero.nat]
+    have wt := mvpoly.minor_mem_nabla h n h (fun i => i) hn (by intro i ii; exact ii)
+    rw [mvpoly.eval_row_subst h n n h A X _ wt.1,mvpoly.minor_eval h n h (fun i => i) (cmat.mul n A X) hn (by intro i ii; exact ii)]
+    apply cmat.det_congr; intro i ii j jj; unfold cmat.fixed_columns; rw [if_pos jj]
+  · intro r ih A Z X; set m := h+r with hm; set M := cmat.fixed_columns n h A Z X with hM
+    have card : h+(r+1)=m+1 := by rw [hm]; omega
+    rw [fixed_columns_succ,csm.eval_lc,card,←cmat.det_transpose (m+1) M,cmat.det_succ_eq]; simp only [←hm]
+    apply csum.congr; intro j jj
+    set A1 := fun i => A (if i<j then i else i+1) with hA1; set Z1 := fun i => Z (if i<j then i else i+1) with hZ1
+    have smaller : cmat.det m (cmat.fixed_columns n h A1 Z1 X)=cmat.det m (minor_mat (cmat.transpose M) m j)
+      rw [←cmat.det_transpose m (cmat.fixed_columns n h A1 Z1 X)]; apply cmat.det_congr; intro b bb c cc
+      by_cases first : b<h <;> by_cases before : c<j <;> simp [minor_mat,cmat.transpose,hM,cmat.fixed_columns,bb,before,first,hA1,hZ1,cmat.mul]
+    have entry : cmat.transpose M m j=Z j m := by unfold cmat.transpose; rw [hM]; unfold cmat.fixed_columns; rw [if_neg (by rw [hm]; omega)]
+    rw [ih A1 Z1 X,smaller,entry]; ring
+
+#axioms mvpoly.fixed_columns.weight
+#axioms mvpoly.fixed_columns.eval
+
++ mvpoly.fixed_columns.subring (n h : ℕ) (R : ℂ → Prop) (ringR : csubring R) (k : ℕ) :
+    ∀ A Z : ℕ → ℕ → ℂ, (∀ i<h+k, ∀ j<n, R (A i j)) → (∀ i<h+k, ∀ j<h+k, h≤j → R (Z i j)) →
+      ∀ b : ℕ → ℕ, sernau.is_midx (n*n) b → R (mvpoly.fixed_columns n h k A Z b)
+  apply nat.induct (fun k => ∀ A Z : ℕ → ℕ → ℂ, (∀ i<h+k, ∀ j<n, R (A i j)) → (∀ i<h+k, ∀ j<h+k, h≤j → R (Z i j)) →
+      ∀ b : ℕ → ℕ, sernau.is_midx (n*n) b → R (mvpoly.fixed_columns n h k A Z b))
+  · intro A Z ra rz b bb; unfold mvpoly.fixed_columns; rw [nat_rec_zero]; rw [add_zero.nat] at ra
+    have ints : ∀ e : ℕ → ℕ, sernau.is_midx (h*n) e → R (mvpoly.minor h n h (fun i => i) e)
+      intro e ee; exact csubring.contains_czint R ringR _ (mvpoly.minor_czint h n h (fun i => i) e)
+    exact mvpoly.row_subst_subring h n n R ringR A (mvpoly.minor h n h (fun i => i)) ra ints b bb
+  · intro k ih A Z ra rz b bb; rw [fixed_columns_succ,csm.lc_apply]; apply csubring.csum_mem R ringR; intro j jj
+    have skip : ∀ i<h+k, (if i<j then i else i+1)<h+(k+1) := by intro i ii; by_cases before : i<j <;> simp [before] <;> omega
+    have sg : R (csign (h+k+j))
+      unfold csign; by_cases even : (h+k+j)%2=0
+      · rw [if_pos even]; exact ringR.2.1
+      · rw [if_neg even]; exact ringR.2.2.2.1 _ ringR.2.1
+    apply ringR.2.2.2.2
+    · exact ringR.2.2.2.2 _ _ sg (rz j (by omega) (h+k) (by omega) (by omega))
+    · exact ih (fun i => A (if i<j then i else i+1)) (fun i => Z (if i<j then i else i+1))
+        (by intro i ii u uu; exact ra _ (skip i ii) u uu)
+        (by intro i ii u uu hu; exact rz _ (skip i ii) u (by omega) hu) b bb
+
+#axioms mvpoly.fixed_columns.subring
+
++ mvpoly.column_product (n J : ℕ) (h : ℕ → ℕ) (F : ℕ → (ℕ → ℕ) → ℂ)
+    (each : ∀ i<J, mvpoly.mem_nabla n n (h i) (fun c => if c<h i then 1 else 0) (F i)) :
+    mvpoly.mem_nabla n n (mvpoly.col_deg J h) (mvpoly.col_weight J h) (sernau.mvps_prod (n*n) J F) ∧
+    ∀ X : Mat n n, mvpoly.eval (n*n) (mvpoly.col_deg J h) (sernau.mvps_prod (n*n) J F) (mvpoly.mat_vec n X)=
+      cprod_c J (fun i => mvpoly.eval (n*n) (h i) (F i) (mvpoly.mat_vec n X))
+  induction J with e k ih e
+  · have base := mvpoly.minor_prod_mem_nabla n n 0 h (fun _ r => r) (by intro j jj; omega) (by intro j jj r rr; omega)
+    have unit : sernau.mvps_prod (n*n) 0 F=sernau.mvps_one (n*n) := rfl
+    have empty : mvpoly.minor_prod n n 0 h (fun _ r => r)=sernau.mvps_one (n*n) := rfl
+    rw [empty] at base; rw [unit]; refine ⟨base,?_⟩; intro X; rw [mvpoly.eval_one,cprod_c.zero_eq]
+  · rw [succ_eq_add_one.nat] at e ⊢; obtain ⟨weight,value⟩ := ih (by intro j jj; exact e j (by omega))
+    have prod : sernau.mvps_prod (n*n) (k+1) F=sernau.mvps_mul (n*n) (sernau.mvps_prod (n*n) k F) (F k) := rfl
+    have deg : mvpoly.col_deg (k+1) h=mvpoly.col_deg k h+h k := by unfold mvpoly.col_deg; rw [sum_below_succ]
+    have wt : mvpoly.col_weight (k+1) h=(fun c => mvpoly.col_weight k h c+(if c<h k then 1 else 0)) := by funext c; unfold mvpoly.col_weight; rw [sum_below_succ]
+    rw [prod,deg,wt]; have last := e k (by omega)
+    refine ⟨mvpoly.mem_nabla_mul n n (mvpoly.col_deg k h) (h k) (mvpoly.col_weight k h) (fun c => if c<h k then 1 else 0) _ _ weight last,?_⟩
+    intro X; rw [mvpoly.eval_mul _ _ _ _ _ _ weight.1 last.1,cprod_c.succ_eq,value X]
+
++ mvpoly.product_subring (X J : ℕ) (R : ℂ → Prop) (ringR : csubring R) (F : ℕ → (ℕ → ℕ) → ℂ)
+    (each : ∀ i<J, ∀ b : ℕ → ℕ, sernau.is_midx X b → R (F i b)) :
+    ∀ b : ℕ → ℕ, sernau.is_midx X b → R (sernau.mvps_prod X J F b)
+  induction J with e b bb k ih e b bb
+  · have unit : sernau.mvps_prod X 0 F=sernau.mvps_one X := rfl
+    rw [unit]; unfold sernau.mvps_one; by_cases zero : ∀ i<X, b i=0
+    · rw [if_pos zero]; exact ringR.2.1
+    · rw [if_neg zero]; exact ringR.1
+  · rw [succ_eq_add_one.nat] at e ⊢
+    have step : sernau.mvps_prod X (k+1) F=sernau.mvps_mul X (sernau.mvps_prod X k F) (F k) := rfl
+    rw [step]; unfold sernau.mvps_mul; apply csubring.csum_mem R ringR; intro t tt
+    set a := sernau.box_at X b t with ha
+    have valid : sernau.is_midx X a := by rw [ha]; exact ((sernau.box_at_spec X b).2.1 t tt).1
+    have diff : sernau.is_midx X (sernau.midx_sub b a) := by intro i ii; unfold sernau.midx_sub; rw [bb i ii]; omega
+    exact ringR.2.2.2.2 _ _ (ih (by intro i ii; exact e i (by omega)) a valid) (e k (by omega) (sernau.midx_sub b a) diff)
+
+#axioms mvpoly.column_product
+#axioms mvpoly.product_subring
+
+-> schur.fixed_column_product (n : ℕ) (w extra : ℕ → ℕ) (A Z : ℕ → ℕ → ℕ → ℂ) : (ℕ → ℕ) → ℂ :=
+  sernau.mvps_prod (n*n) (schur.col_count n w) (fun j => mvpoly.fixed_columns n (schur.col_height n w j) (extra j) (A j) (Z j))
+
++ schur.fixed_column_product.coordinates (n : ℕ) (w extra : ℕ → ℕ) (A Z : ℕ → ℕ → ℕ → ℂ) :
+    let P := schur.fixed_column_product n w extra A Z in let v := schur.first_cols_coord n w P in
+    (∀ b : ℕ → ℕ, sernau.is_midx (n*n) b → schur.to_poly n w v b=P b) ∧
+    (∀ X : Mat n n, mvpoly.eval (n*n) (schur.deg n w) (schur.to_poly n w v) (mvpoly.mat_vec n X)=
+      cprod_c (schur.col_count n w) (fun j => cmat.det (schur.col_height n w j+extra j) (cmat.fixed_columns n (schur.col_height n w j) (A j) (Z j) X))) ∧
+    ∀ (R : ℂ → Prop), csubring R → (∀ j<schur.col_count n w, let h := schur.col_height n w j in
+      (∀ r<h+extra j, ∀ u<n, R (A j r u)) ∧ (∀ r<h+extra j, ∀ c<h+extra j, h≤c → R (Z j r c))) →
+      ∀ i : ℕ, R (complex.mul (schur.hook_number n w) (v i))
+  set J := schur.col_count n w with hJ; set h := schur.col_height n w with hh
+  set F := fun j => mvpoly.fixed_columns n (h j) (extra j) (A j) (Z j) with hF
+  set P := schur.fixed_column_product n w extra A Z with hP
+  have product : sernau.mvps_prod (n*n) J F=P := by rw [hJ,hF,hh,hP]; rfl
+  have bound : ∀ j<J, h j≤n := by rw [hJ,hh]; exact schur.col_height_le n w
+  have terms : ∀ j<J, mvpoly.mem_nabla n n (h j) (fun c => if c<h j then 1 else 0) (F j)
+    intro j jj; rw [hF]; exact mvpoly.fixed_columns.weight n (h j) (bound j jj) (extra j) (A j) (Z j)
+  obtain ⟨wt,ev⟩ := mvpoly.column_product n J h F terms
+  have deg : mvpoly.col_deg J h=schur.deg n w := by rw [hJ,hh]; exact schur.col_deg_eq_deg n w
+  have shape : mvpoly.col_weight J h=schur.diagram_weight n w := by rw [hJ,hh]; funext c; exact schur.col_weight_eq_diagram_weight n w c
+  rw [product,deg,shape] at wt; rw [product,deg] at ev
+  have rep := schur.first_cols_coord.reconstruct n w P wt
+  refine ⟨rep,?_,?_⟩
+  · intro X; rw [mvpoly.eval_congr (n*n) (schur.deg n w) _ P (mvpoly.mat_vec n X) rep,ev X]
+    apply cprod_c.congr; intro j jj; rw [hF]; exact mvpoly.fixed_columns.eval n (h j) (bound j jj) (extra j) (A j) (Z j) X
+  · intro R ringR integral i; apply schur.first_cols_coord.subring n w P R ringR
+    rw [←product]; apply mvpoly.product_subring (n*n) J R ringR F
+    intro j jj b bb; rw [hF]; exact mvpoly.fixed_columns.subring n (h j) R ringR (extra j) (A j) (Z j) (integral j jj).1 (integral j jj).2 b bb
+
+#axioms schur.fixed_column_product.coordinates

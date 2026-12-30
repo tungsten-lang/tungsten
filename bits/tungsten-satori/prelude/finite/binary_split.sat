@@ -1,0 +1,38 @@
+-- A signed column p reads the bit in column p for p < n
+-- and its complement in column p-n otherwise.
+import finite.binary_listing
+import finite.embedding
+
+-> fbr.bit (n p : ℕ) (x : ℕ → ℝ) : ℝ :=
+  if p < n then x p else 1-x (p-n)
+
+-> fbr.rows (m n : ℕ) (A : ℕ → ℕ → ℝ) : Prop :=
+  (∀ i < m, sel.bits n (A i)) ∧
+  ∀ i < m, ∀ j < m, i ≠ j → ¬(∀ t < n, A i t = A j t)
+
++ fbr.divide (m n : ℕ) (A : ℕ → ℕ → ℝ) (u : 1 < m) (h : fbr.rows m n A) :
+    ∃ i < m, ∃ p < 2*n, fbr.bit n p (A i) = 1 ∧ m ≤ 2*sel.count m (fun j => fbr.bit n p (A j) = 0)
+  have a : ∃ t < n, A 0 t ≠ A 1 t
+    by_contra b; apply h.2 0 (by omega) 1 u (by decide)
+    intro t ht; by_contra e; exact b ⟨t,ht,e⟩
+  obtain ⟨t,ht,v⟩ := a
+  have b : (A 0 t = 0 ∧ A 1 t = 1) ∨ (A 0 t = 1 ∧ A 1 t = 0)
+    obtain q | q := h.1 0 (by omega) t ht
+    · left; obtain s | s := h.1 1 u t ht
+      · exfalso; apply v; linarith
+      exact ⟨q,s⟩
+    right; obtain s | s := h.1 1 u t ht
+    · exact ⟨q,s⟩
+    exfalso; apply v; linarith
+  have l : n+t-n = t := by omega
+  have e : sel.count m (fun j => fbr.bit n t (A j) = 0)+sel.count m (fun j => fbr.bit n (n+t) (A j) = 0) = m
+    unfold sel.count; rw [←sum_add.nat]; apply sum_below.eq_one.nat
+    intro j hj; unfold sel.hit; rw [fbr.bit,if_pos ht,if_neg (by omega),l]
+    obtain s | s := h.1 j hj t ht <;> rw [s] <;> decide
+  by_cases g : m ≤ 2*sel.count m (fun j => fbr.bit n t (A j) = 0)
+  · obtain w | w := b
+    · exact ⟨1,u,t,by omega,by rw [fbr.bit,if_pos ht,w.2],g⟩
+    exact ⟨0,by omega,t,by omega,by rw [fbr.bit,if_pos ht,w.1],g⟩
+  obtain w | w := b
+  · refine ⟨0,by omega,n+t,by omega,?_,by omega⟩; rw [fbr.bit,if_neg (by omega),l,w.1]; ring
+  refine ⟨1,u,n+t,by omega,?_,by omega⟩; rw [fbr.bit,if_neg (by omega),l,w.2]; ring

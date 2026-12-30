@@ -1,0 +1,31 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Evaluate a single additive character. A value of that character
+-- determines the action on the active quotient.
+import modular.taylor_projective_position
+
+-> vz.probe (A : CommRing σ) (U : σ → σ) (I : σ → Prop) (b : σ) (f : σ → σ) : Prop :=
+  ∀ x, sz.ann A I x → f (U x)=A.mul b x
+
++ vz.read (M : JetGeometry σ η) (A : CommRing σ) (U V : σ → σ) (I J : σ → Prop)
+    (pen : tz.pencil M A U V I J) (e b : σ) (cyc : tz.cyclic A I J e) (hb : J b)
+    (f : σ → σ) (probe : vz.probe A U I b f) (g : σ → σ) (op : vz.operator M g) :
+    ∃ c, vz.at A U J e c g ∧ f (g (U e))=A.mul c (A.mul b e)
+  obtain ⟨y,hy⟩ := vz.column M g U op pen.1 e
+  obtain ⟨z,hz⟩ := vz.column M g V op pen.2.1 e
+  have ax := (vz.diag M A U V g I J op pen e e y z hy hz).mpr ⟨cyc.1,by intro t ht;rfl⟩
+  obtain ⟨c,hc⟩ := cyc.2 y ax.1
+  refine ⟨c,⟨y,hy,hc⟩,?_⟩
+  rw [hy,probe y ax.1,←hc b hb,pz.exchange A b c]
+
++ vz.cross (A : CommRing σ) (a b c d h t x : σ)
+    (l : A.mul h (A.mul a x)=A.mul c x) (r : A.mul h (A.mul d x)=A.mul t (A.mul b x)) :
+    A.mul (A.mul (A.mul a b) t) x=A.mul (A.mul c d) x
+  rw [A.mul_assoc,A.mul_assoc,pz.exchange A b t,←r,pz.exchange A a h,pz.exchange A a d,
+    pz.exchange A h d,l,pz.exchange A d c,A.mul_assoc c d]
+
++ vz.clear (A : CommRing σ) (I J : σ → Prop) (e b : σ)
+    (cyc : tz.cyclic A I J e) (span : sz.spans A I J b) (x y : σ)
+    (eq : A.mul x (A.mul b e)=A.mul y (A.mul b e)) :
+    sz.cong A J (A.mul x e) (A.mul y e)
+  apply tz.cong A I J b span _ _ (sz.scale A I e x cyc.1) (sz.scale A I e y cyc.1)
+  rw [pz.exchange A b x,pz.exchange A b y,eq]

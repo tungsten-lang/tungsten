@@ -1,0 +1,19 @@
+-- Keep the cost of one unit of overlap independent of the target.
+import finite.triad_width
+
++ fjr.weight (x y t b L o j Z : ℝ) (p : 0 < t) (q : 0 < b) (l : 0 ≤ L) (e : (b+t)*(Z-j*b) ≤ b*L^2)
+    (h : x+y ≤ -L) (m : y^2 ≤ t*(o-j)) : Z ≤ b*o+x^2
+  have u : L^2 ≤ (x+y)^2 := by nlinarith
+  have v : b*t*L^2 ≤ (b+t)*(t*x^2+b*(t*(o-j)))
+    have c : b*t*(x+y)^2 ≤ (b+t)*(t*x^2+b*y^2) := by nlinarith [sq_nonneg.real (t*x-b*y)]
+    linarith [mul_le_mul_of_nonneg_left.real _ _ _ u (mul_nonneg.real b t (by linarith) (by linarith)),
+      mul_le_mul_of_nonneg_left.real _ _ ((b+t)*b) m (by nlinarith)]
+  by_contra bad
+  have f : b*o+x^2 < Z := by linarith
+  have g := mul_lt_mul_of_pos_left.real _ _ (t*(b+t)) f (by nlinarith)
+  linarith [mul_le_mul_of_nonneg_left.real _ _ t e (by linarith)]
+
++ fjr.floor (k d : ℕ) (U V P Q : ℕ → ℕ → ℝ)
+    (p : fov.normal k d U P) (q : fov.normal k d V Q)
+    (l : ¬fjn.full d (fbi.map k U) (fbi.map k V)) : 3 ≤ smq.inner d P Q
+  by_contra bad; exact l (fjn.full_of k d U V P Q p q (by linarith))

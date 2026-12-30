@@ -1,0 +1,7 @@
+import modular.variable_class_grid
+
+#axioms amp.layout.sequence
+#axioms amp.layout.real
+#axioms amp.cell_weight.range
+#axioms amp.layout.mass
+#axioms amp.layout.integral

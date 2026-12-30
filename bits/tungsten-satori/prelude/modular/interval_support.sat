@@ -1,0 +1,14 @@
+import complex_sum
+import determinant
+
++ csum.support_interval (n b k : ℕ) (f : ℕ → ℂ) (room : b+k≤n)
+    (away : ∀ t<n, ¬(b≤t ∧ t<b+k) → f t=complex.zero) :
+    csum n f=csum k (fun t => f (b+t))
+  have left : csum b f=complex.zero
+    apply csum.zero_of_all_zero; intro t ht; exact away t (by omega) (by omega)
+  have right : csum (n-(b+k)) (fun t => f (b+k+t))=complex.zero
+    apply csum.zero_of_all_zero; intro t ht; exact away (b+k+t) (by omega) (by omega)
+  have split := csum.split_add (b+k) (n-(b+k)) f
+  have len : b+k+(n-(b+k))=n := by omega
+  rw [len,right,complex.add_zero,csum.split_add,left,complex.zero_add] at split
+  exact split

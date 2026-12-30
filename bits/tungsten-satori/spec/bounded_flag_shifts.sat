@@ -1,0 +1,6 @@
+import modular.bounded_flag_shifts
+
+#axioms cuwa.real_frame_fix.id
+#axioms cuwa.real_frame_fix.inverse
+#axioms cuwa.flag_cols.shift
+#axioms cuwa.flag_cols.shift_bound

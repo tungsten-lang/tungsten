@@ -1,0 +1,15 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Recover the four mixed tests by evaluating one variable at a time.
+import modular.taylor_active_characters
+
++ sz.marks (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ) (I J : σ → Prop)
+    (z : α) (d : ℝ) (t : ℕ → σ) (o : iz.model M E r)
+    (zero : ∀ v, M.A.J.coord 3 v=M.A.J.zero)
+    (g : sz.graph C A U V I J z d) (a : sz.characters M A V I J t) :
+    sz.four M C A U V I z d (sz.labels A t)
+  intro i j hi hj x hx
+  have v : sz.active A V I (V x) := ⟨x,hx,rfl⟩
+  obtain ⟨w,hw,e⟩ := (nz.invariant M E r o _ a.1 i j (by omega) _).mpr v
+  rw [e]
+  exact (g (A.mul (sz.labels A t i j) x) w).mpr ⟨sz.scale A I x (sz.labels A t i j) hx,sz.evaluate M E r A V I J t o zero a i j hi hj x w hx hw e⟩

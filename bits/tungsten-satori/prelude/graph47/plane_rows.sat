@@ -1,0 +1,28 @@
+-- The two missing directions allow a residual test with
+-- 49 vacancies and no auxiliary rows in dimension 47.
+import graph47.normal_table
+import finite.plane_ranked
+
++ g47.plane_row (m d r : ℕ) (y : m+d = 960) (l : 0 < d) (q : d+r = 49)
+    (F X B P : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F) (p : g47.model F X)
+    (u : g47.family m F B C) (t : fqr.test 47 (168+m) r 7 (g47.layout X B C) P) :
+    ∃ c b, g47.fits m F B C c b
+  obtain ⟨A,g,v⟩ := fpl.ranked 47 (by decide) 7 (by decide) (by decide) d (168+m) r q (by omega) _ P
+    (g47.arrange F X h.1 p m B C u) t
+  exact g47.from_extension m d y l F X B C h p u A g v
+
++ g47.finish_plane (F X : ℕ → ℕ → ℝ) (h : srg.regular 165 36 3 9 F) (p : g47.model F X) (d : ℕ) :
+    ∀ m r, m+d = 960 → d+r = 49 → ∀ B P C, g47.family m F B C →
+      fqr.test 47 (168+m) r 7 (g47.layout X B C) P → g47.completable m F B C
+  induction d with m r y l B P C u t d ih m r y l B P C u t
+  · have z : m = 960 := by omega
+    rw [z] at u ⊢; exact ⟨B,C,u,by intro i hi; exact ⟨by rfl,by rfl⟩⟩
+  obtain ⟨c,b,f⟩ := g47.plane_row m (d+1) r (by omega) (by omega) (by omega) F X B P C h p u t
+  let D := fbi.more m B b
+  let E := fun j => if j = m then c else C j
+  have g : g47.family (m+1) F D E := by rw [D_def,E_def]; exact g47.add_row m F B C u c b f
+  have a : g47.prefix m B C D E
+    intro i hi; rw [D_def,E_def,fbi.more,if_neg (by omega),if_neg (by omega)]; exact ⟨by rfl,by rfl⟩
+  obtain ⟨Q,w⟩ := g47.pass_test m r X B D P C E a t
+  obtain ⟨U,V,j,z⟩ := ih (m+1) (r+1) (by omega) (by omega) D Q E g w
+  refine ⟨U,V,j,?_⟩; intro i hi; rw [(z i (by omega)).1,(z i (by omega)).2]; exact a i hi

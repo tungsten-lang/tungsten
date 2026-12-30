@@ -1,0 +1,6 @@
+import modular.supported_period_sum
+
+#axioms amp.rule_test.agree
+#axioms amp.rule_test.total
+#axioms amp.cell_length.entry
+#axioms amp.orbit_support.normal_pair

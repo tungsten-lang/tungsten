@@ -1,0 +1,51 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- ParabolicDegree.lean, le_inner_reduce_fibre_hnFiltration.
+-- First choose the fibre map, then allow all admissible local
+-- values. No marked value is an input to the fibre map.
+import modular.parabolic_mark_descent
+
+-> tx.model (A : ι → TaylorStage κ μ ν ξ ζ) (D : GaussianDigits α) (Z : IntegerDigits α)
+    (B : ResidueCone δ) (X : ParabolicBundle α δ) (H : ResidueCone γ) (J : α → γ)
+    (T : GaussInt → γ) (W : FiniteDraw GaussInt) (p q n : ℕ) (a M η : ℝ)
+    (C : DigitPairing) (b c : ℕ → ℝ → ℝ) : Prop :=
+  (∀ u, M^2*(M^2-(H.len (T (gi.nat u)))^2)≤η^2) ∧
+  ∃ F : δ → ℕ → α, (∀ g u, bp.len D (F g u)≤B.len g) ∧
+    ∀ m r Y g u, hn.outside m r u → hn.gradient B X (hn.objective X m r Y) g →
+    ∀ l, (∀ i<m, tx.mark D Z H J T W p q a (r i) (l i)) →
+      tx.stages A H C b c p n m a M (T (gi.nat u)) (J (F g u)) (fun i => J (Y i)) l
+
++ tx.select (m : ℕ) (P : ℕ → α → Prop) (z : α) (h : ∀ i<m, ∃ l, P i l) :
+    ∃ l : ℕ → α, ∀ i<m, P i (l i)
+  have all : ∀ i, ∃ y, i<m → P i y
+    intro i;by_cases b : i<m
+    · obtain ⟨w,e⟩ := h i b;exact ⟨w,by intro _;exact e⟩
+    exact ⟨z,by intro hi;omega⟩
+  use fun i => choice (fun y => i<m → P i y)
+  intro i hi;exact (choice.spec _ (all i)) hi
+
++ tx.trace (A : ι → TaylorStage κ μ ν ξ ζ) (D : GaussianDigits α) (Z : IntegerDigits α)
+    (B : ResidueCone δ) (X : ParabolicBundle α δ) (H : ResidueCone γ) (J : α → γ)
+    (T : GaussInt → γ) (W : FiniteDraw GaussInt) (p q n r : ℕ) (a M η : ℝ)
+    (C : DigitPairing) (b c : ℕ → ℝ → ℝ)
+    (d : bp.radial D) (h : tx.space H) (j : nf.embedding D H J)
+    (hp : 0<p) (pn : 0<n) (pa : 0<a) (nm : 0≤M) (ne : 0≤η)
+    (fc : rd.period p r c) (fb : rd.period p (r+1) b)
+    (count : tx.integrals C p n a) (mass : M^2=rd.mass (p*n)+rd.mass n)
+    (model : tx.model A D Z B X H J T W p q n a M η C b c) :
+    hn.trace D B X H J T (hn.extend D M (hn.ray D Z H J T W p q n a M η)) (bx.fee (p:ℝ) a)
+  obtain ⟨full,F,short,st⟩ := model
+  intro m s Y g u off grad
+  refine ⟨F g u,short g u,?_⟩
+  intro v ok
+  have each : ∀ i<m, ∃ l : PencilMark γ, tx.mark D Z H J T W p q a (s i) l ∧
+      v i+M*H.dist l.target (J (Y i))+η*l.u≤tx.value p n a l
+    intro i hi;exact tx.choose D Z H J T W p q n a M η d h j hp pn pa nm mass _ _ _ (ok i hi)
+  obtain ⟨l,marks⟩ := tx.select m _ (PencilMark.mk 0 0 (T (gi.nat u))) each
+  have stage := st m s Y g u off grad l (by intro i hi;exact (marks i hi).1)
+  have sign : ∀ i<m, 0≤PencilMark.u (l i) ∧ 0≤PencilMark.v (l i) ∧ PencilMark.v (l i)≤PencilMark.u (l i)
+    intro i hi;exact tx.sign D Z H J T W p q a (s i) (l i) pa (marks i hi).1
+  have t := tx.descent A H C b c p r n m a M η (T (gi.nat u)) (J (F g u)) (fun i => J (Y i)) l h hp pn pa nm ne fc fb count mass (full u) sign stage
+  have pay : (∑ i<m, v i+M*H.dist (PencilMark.target (l i)) (J (Y i))+η*PencilMark.u (l i))≤(∑ i<m, tx.value p n a (l i))
+    apply sum_le.real;intro i hi;exact (marks i hi).2
+  rw [sum_add.real,sum_add.real,sum_const_mul.real,sum_const_mul.real] at pay
+  linarith

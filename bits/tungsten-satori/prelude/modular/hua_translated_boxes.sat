@@ -1,0 +1,64 @@
+-- Distinct translated boxes need only be separated on one axis.
+-- No assumption aligns the grid origins of different boxes.
+import modular.hua_box_spacing
+
+-> hua.boxes (q p b f : ℕ) (h : ℝ) (s : ℕ → ℕ → ℝ) (X : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (a t i r j : ℕ) : ℂ :=
+  complex.add (X a i r j) (hua.places q p b f h s t i r j)
+
++ hua.boxes.unique (m q p b f : ℕ) (qp : 0<q) (R h : ℝ) (span : R=(q:ℝ)*h)
+    (s : ℕ → ℕ → ℝ) (pos : ∀ i<f, ∀ j<p, 0<h/s i j)
+    (X : ℕ → ℕ → ℕ → ℕ → ℂ) (sep : hua.separated m f b p R s X)
+    (a c t u : ℕ) (ha : a<m) (hc : c<m) (ht : t<hua.box_count q p b f) (hu : u<hua.box_count q p b f)
+    (near : ∀ i<f, ∀ r<b, ∀ j<p, hua.close (h/s i j)
+      (hua.boxes q p b f h s X a t i r j) (hua.boxes q p b f h s X c u i r j)) :
+    a=c ∧ t=u
+  have g : ∀ i<f, ∀ r<b, ∀ j<p, hua.close (R/s i j) (X a i r j) (X c i r j) ∧
+      (X a i r j=X c i r j → hua.index q p b f t i r j=hua.index q p b f u i r j)
+    intro i hi r hr j hj
+    have w := near i hi r hr j hj
+    unfold hua.boxes at w; rw [hua.index.read,hua.index.read] at w
+    rw [span,mul_div_assoc.real]
+    exact hua.spacing.square (h/s i j) (X a i r j) (X c i r j) (pos i hi j hj) q _ _ qp (hua.index.bound q p b f t i r j qp hj) (hua.index.bound q p b f u i r j qp hj) w
+  have k := sep a ha c hc (by intro i hi r hr j hj; exact (g i hi r hr j hj).1)
+  refine ⟨k,?_⟩
+  apply hua.index.unique q p b f t u qp ht hu
+  intro i hi r hr j hj; exact (g i hi r hr j hj).2 (by rw [k])
+
+-> hua.flatten (N : ℕ) (F : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (t : ℕ) : ℕ → ℕ → ℕ → ℂ :=
+  F (t/N) (t%N)
+
++ hua.boxes.separated (m q p b f : ℕ) (qp : 0<q) (R h : ℝ) (span : R=(q:ℝ)*h)
+    (s : ℕ → ℕ → ℝ) (pos : ∀ i<f, ∀ j<p, 0<h/s i j)
+    (X : ℕ → ℕ → ℕ → ℕ → ℂ) (sep : hua.separated m f b p R s X) :
+    hua.separated (m*hua.box_count q p b f) f b p h s (hua.flatten (hua.box_count q p b f) (hua.boxes q p b f h s X))
+  intro t ht u hu near
+  set N := hua.box_count q p b f with hN
+  have np : 0<N := by rw [hN]; exact hua.box_count.pos q p b f qp
+  have tt := (div_lt_iff_lt_mul.nat t m N np).mpr ht
+  have uu := (div_lt_iff_lt_mul.nat u m N np).mpr hu
+  unfold hua.flatten at near
+  have a : t%N<hua.box_count q p b f := by rw [←hN]; exact mod_lt.nat t N np
+  have c : u%N<hua.box_count q p b f := by rw [←hN]; exact mod_lt.nat u N np
+  obtain ⟨l,r⟩ := hua.boxes.unique m q p b f qp R h span s pos X sep _ _ _ _ tt uu a c near
+  have g := div_add_mod.nat t N; rw [l,r,div_add_mod.nat] at g; omega
+
++ hua.flatten.sum (N m b d e f : ℕ) (F : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) :
+    (∑ k<m*N, hua.weight b d e f (hua.flatten N F k))=
+      ∑ a<m, ∑ t<N, hua.weight b d e f (F a t)
+  rw [sum_below.rectangular.real]
+  apply sum_congr.real; intro a ha; apply sum_congr.real; intro t ht
+  have u := div_mod_unique.nat (a*N+t) N a t (by ring) ht
+  unfold hua.flatten; rw [←u.1,←u.2]
+
++ hua.boxes.read (m q p b f : ℕ) (qp : 0<q) (h : ℝ) (s : ℕ → ℕ → ℝ)
+    (X : ℕ → ℕ → ℕ → ℕ → ℂ) (F : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (A T : ℕ → ℕ → ℕ → ℂ)
+    (read : ∀ a<m, ∀ t<hua.box_count q p b f, ∀ i<f, ∀ u<b, ∀ j<p,
+      F a t i u j=hua.action p (A i) (hua.boxes q p b f h s X a t i) (T i) u j) :
+    let N := hua.box_count q p b f in
+    ∀ k<m*N, ∀ i<f, ∀ u<b, ∀ j<p,
+      hua.flatten N F k i u j=hua.action p (A i) (hua.flatten N (hua.boxes q p b f h s X) k i) (T i) u j
+  intro k hk i hi u hu j hj
+  have l := hua.box_count.pos q p b f qp
+  unfold hua.flatten
+  exact read _ ((div_lt_iff_lt_mul.nat k m _ l).mpr hk) _ (mod_lt.nat k _ l) i hi u hu j hj

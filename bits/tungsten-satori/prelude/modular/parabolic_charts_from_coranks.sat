@@ -1,0 +1,21 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Apply the rank computation at each admissible observer.
+import modular.parabolic_rank_data_from_spans
+import modular.section_grid_computation
+
+-> cz.data (D : SectionAtlas ρ σ τ) (P : UnitPencil α δ) (V : δ → α)
+    (i : ℕ) (T : OrbitTriple α) : Prop :=
+  az.fibre P V ∧ ∃ C : SectionChart α σ, ∃ l b r, D.jets l=C.J ∧ bz.base C P.U ∧ bz.linear C ∧ bz.ranks C ∧
+    az.tests P V C.a b ∧ az.space P.U C.a C.H r (C.B^2) ∧ cz.atlas D l C P r V (bz.nodes T i)
+
+-> cz.triple (D : SectionAtlas ρ σ τ) (P : UnitPencil α δ) (F : ℕ → δ → α)
+    (T : OrbitTriple α) (g : δ) : Prop :=
+  yx.distinct T ∧ yx.triple P T g ∧ ∀ i, yx.last T<i → cz.data D P (F i) i T
+
++ cz.recover (D : SectionAtlas ρ σ τ) (P : UnitPencil α δ) (m : ℕ) (h : yx.base P m)
+    (F : ℕ → δ → α) (T : OrbitTriple α) (g : δ) (s : cz.triple D P F T g) :
+    yx.recoverable P F T g
+  apply bz.recover D.jets P m h F T g
+  refine ⟨s.1,s.2.1,?_⟩;intro i l
+  obtain ⟨v,C,k,b,r,e,j,a,u,tests,space,tabs⟩ := s.2.2 i l
+  exact ⟨v,C,k,b,r,e,j,a,u,tests,space,cz.tables D k C P m h.1 j r (F i) _ tabs⟩

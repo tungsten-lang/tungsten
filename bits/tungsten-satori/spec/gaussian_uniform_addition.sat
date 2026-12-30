@@ -1,0 +1,6 @@
+import modular.gaussian_uniform_addition
+
+#axioms draw.constant_sum
+#axioms gi.flat.shift
+#axioms gi.flat.left
+#axioms gi.flat.right

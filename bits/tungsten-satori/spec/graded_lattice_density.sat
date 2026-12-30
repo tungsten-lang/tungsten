@@ -1,0 +1,6 @@
+import modular.graded_lattice_density
+
+#axioms csbe.density.cancel
+#axioms csbe.density.product
+#axioms csbe.density.absorb
+#axioms cuwa.siegel.of_density

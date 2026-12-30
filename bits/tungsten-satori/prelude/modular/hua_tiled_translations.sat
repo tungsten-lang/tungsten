@@ -1,0 +1,51 @@
+-- Flatten the tile and the fine point into a single translation.
+-- Its value does not depend on the translated family.
+import modular.hua_tile_choice
+
+-> hua.translations (p b f q : ℕ) (Q : ℕ → ℕ → ℕ) (R h : ℝ) (s : ℕ → ℕ → ℝ)
+    (v i r j : ℕ) : ℂ :=
+  let L := hua.box_count q p b f in
+  let z := hua.tile p b f Q (v/L) i r j in
+  complex.add (complex.mul (complex.of_real (R/s i j)) (hua.square (z/Q i j) (z%Q i j)))
+    (hua.places q p b f h s (v%L) i r j)
+
+-> hua.translate (X Z : ℕ → ℕ → ℕ → ℕ → ℂ) (a v i r j : ℕ) : ℂ :=
+  complex.add (X a i r j) (Z v i r j)
+
++ hua.translations.eq (p b f q N : ℕ) (Q : ℕ → ℕ → ℕ) (R h : ℝ) (s : ℕ → ℕ → ℝ)
+    (X : ℕ → ℕ → ℕ → ℕ → ℂ) (k t : ℕ) (ht : t<hua.box_count q p b f) (i : ℕ) :
+    let L := hua.box_count q p b f in
+    let Z := hua.translations p b f q Q R h s in
+    let Y := hua.flatten N (hua.tiles p b f Q R s X) in
+    hua.boxes q p b f h s Y k t i=hua.translate X Z (k/N) (k%N*L+t) i
+  have e := div_mod_unique.nat (k%N*hua.box_count q p b f+t) (hua.box_count q p b f) (k%N) t (by ring) ht
+  funext r; funext j
+  unfold hua.boxes hua.flatten hua.tiles hua.at_digit hua.translate hua.translations
+  rw [←e.1,←e.2,complex.add_assoc]
+
+-> hua.split_grid (N L : ℕ) (F : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (k t : ℕ) : ℕ → ℕ → ℕ → ℂ :=
+  F (k/N) (k%N*L+t)
+
++ hua.split_grid.read (m p b f q N : ℕ) (Q : ℕ → ℕ → ℕ) (R h : ℝ) (s : ℕ → ℕ → ℝ)
+    (np : 0<N) (X : ℕ → ℕ → ℕ → ℕ → ℂ) (A T : ℕ → ℕ → ℕ → ℂ)
+    (F : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (read : ∀ a<m, ∀ v<N*hua.box_count q p b f, ∀ i<f, ∀ u<b, ∀ j<p,
+      F a v i u j=hua.action p (A i) (hua.translate X (hua.translations p b f q Q R h s) a v i) (T i) u j) :
+    let L := hua.box_count q p b f in
+    let Y := hua.flatten N (hua.tiles p b f Q R s X) in
+    ∀ k<m*N, ∀ t<L, ∀ i<f, ∀ u<b, ∀ j<p,
+      hua.split_grid N L F k t i u j=hua.action p (A i) (hua.boxes q p b f h s Y k t i) (T i) u j
+  intro k hk t ht i hi u hu j hj
+  rw [hua.translations.eq p b f q N Q R h s X k t ht i]
+  unfold hua.split_grid
+  exact read (k/N) ((div_lt_iff_lt_mul.nat k m N np).mpr hk) _ (hua.pair.bound N _ _ t (mod_lt.nat k N np) ht) i hi u hu j hj
+
++ hua.split_grid.sum (N L m b d e f : ℕ) (F : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) :
+    (∑ k<m*N, ∑ t<L, hua.weight b d e f (hua.split_grid N L F k t))=
+      ∑ a<m, ∑ v<N*L, hua.weight b d e f (F a v)
+  rw [sum_below.rectangular.real m N]
+  apply sum_congr.real; intro a ha
+  rw [sum_below.rectangular.real N L]
+  apply sum_congr.real; intro u hu; apply sum_congr.real; intro t ht
+  have h := div_mod_unique.nat (a*N+u) N a u (by ring) hu
+  unfold hua.split_grid; rw [←h.1,←h.2]

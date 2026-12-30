@@ -1,0 +1,14 @@
+-- Any such projection gives the two bounded readings. The
+-- first frame is upper unitriangular in the chosen coordinates.
+import modular.graded_projection_readings
+
++ cuwa.bounded_readings.project (n b p : ℕ) (room : b+p≤n)
+    (B : ℝ) (s : ℂ → ℂ) (aut : cfield_aut s) (A M : ℕ → ℕ → ℂ)
+    (unit : ∀ i<p, ∀ j<p, j≤i → M i (b+j)=cmat.id i j)
+    (l : ∀ i<p, ∀ j<p, complex.abs (M i (b+j))≤B)
+    (r : ∀ i<p, ∀ j<p, complex.abs (cmat.mul n M (cmat.map s A) i (b+j))≤B) :
+    cuwa.bounded_readings n b p B s A
+  refine ⟨cuwa.flag_cols b M,cuwa.flag_cols b (cmat.mul n M (cmat.map s A)),?_,l,r,?_⟩
+  · exact cmat.det_unit_upper p (cuwa.flag_cols b M) unit
+  intro v x y i hi
+  exact cuwa.flag_reading.apply n b p room s aut M A v x y i

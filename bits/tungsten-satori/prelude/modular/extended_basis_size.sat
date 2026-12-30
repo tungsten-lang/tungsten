@@ -1,0 +1,39 @@
+-- Adjoining an identity block incurs only the change from an
+-- entry bound to the Frobenius norm in the full dimension.
+import modular.controlled_basis_choice
+import modular.embedded_product_radius
+import modular.rectangular_entry_bounds
+import algebra.weyl_cartan_products
+
++ cmat.entry_bound.block (d n : ℕ) (X : Mat d d) (U : Mat n n) (B : ℝ)
+    (b : 0≤B) (x : cmat.entry_bound d d X B) (u : cmat.entry_bound n n U B) :
+    cmat.entry_bound (d+n) (d+n) (cmat.block_diag d X U) B
+  intro i hi j hj; unfold cmat.block_diag
+  by_cases a : i<d
+  · rw [if_pos a]; by_cases c : j<d
+    · rw [if_pos c]; exact x i a j c
+    rw [if_neg c,complex.abs_zero]; exact b
+  rw [if_neg a]; by_cases c : j<d
+  · rw [if_pos c,complex.abs_zero]; exact b
+  rw [if_neg c]; exact u (i-d) (by omega) (j-d) (by omega)
+
++ bframe.size.bound (d n : ℕ) (U : Mat n n) (B : ℝ) (b : 1≤B)
+    (nz : cmat.det n U≠complex.zero) (u : cmat.entry_bound n n U B)
+    (v : cmat.entry_bound n n (cmat.inv n U) B) :
+    bframe.size (d+n) d U≤1+2*((d+n : ℕ) : ℝ)*B
+  have nn : 0≤B := by linarith
+  have id := cmat.entry_bound.weaken d d cmat.id 1 B (cmat.entry_bound.id d) b
+  have a := cmat.entry_bound.block d n cmat.id U B nn id u
+  have r : cmat.det d cmat.id≠complex.zero := by rw [cmat.det_id]; exact complex.one_ne_zero
+  have e : cmat.entry_bound d d (cmat.inv d cmat.id) B
+    intro i hi j hj
+    rw [←cmat.mul_id_right d (cmat.inv d cmat.id) i j hj,cmat.inv_mul_eq_id d cmat.id r i hi j hj]
+    exact id i hi j hj
+  have y := cmat.entry_bound.block d n _ _ B nn e v
+  have z : cmat.entry_bound (d+n) (d+n) (cmat.inv (d+n) (cmat.block_diag d cmat.id U)) B
+    intro i hi j hj; rw [cmat.inv_block_diag d n _ _ r nz i hi j hj]
+    exact y i hi j hj
+  unfold cmat.entry_bound at a z
+  have x := cmat.radius.of_entries (d+n) _ B nn a
+  have t := cmat.radius.of_entries (d+n) _ B nn z
+  unfold bframe.size; linarith

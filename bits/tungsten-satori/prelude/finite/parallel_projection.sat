@@ -1,0 +1,50 @@
+-- Matrices with identical column Gram matrices have normal projections
+-- with the same integral loss. Project each column in lockstep.
+import finite.parallel_cut
+
+-> fov.done (d m : ℕ) (V P : ℕ → ℕ → ℝ) : Prop :=
+  fp.proj d P ∧ (∀ j < m, fp.null d P (V j)) ∧
+    ∀ u, fbi.orth d m V u → fov.fix d P u
+
++ fov.parallel (d n : ℕ) (V : ℕ → ℕ → ℕ → ℝ) (o : 0 < n)
+    (g : ∀ i < n, ∀ x y, finite_l2.dot d (V i x) (V i y) = finite_l2.dot d (V 0 x) (V 0 y)) (m : ℕ) :
+    ∃ r : ℕ, ∃ P, (∀ i < n, fov.done d m (V i) (P i) ∧ fp.loss d (P i) = (r:ℝ)) ∧
+      ∀ i < n, ∀ x y, fov.res d (P i) (V i x) (V i y) = fov.res d (P 0) (V 0 x) (V 0 y)
+  induction m with m ih
+  · refine ⟨0,fun i => fp.unit,?_,?_⟩
+    · intro i hi; exact ⟨⟨fp.id d,by intro j hj; omega,by intro u a; exact fov.unit d u⟩,by rw [fp.no_loss,cast_zero.real]⟩
+    intro i hi x y; rw [fov.res,fci.replace d (fp.apply d fp.unit (V i x)) (V i x) (by intro j hj; exact fov.unit d (V i x) j hj),
+      fci.replace d (fp.apply d fp.unit (V 0 x)) (V 0 x) (by intro j hj; exact fov.unit d (V 0 x) j hj),g i hi]
+  obtain ⟨r,P,p,b⟩ := ih
+  let c := fov.res d (P 0) (V 0 m) (V 0 m)
+  have e : ∀ i < n, c = fov.res d (P i) (V i m) (V i m)
+    intro i hi; rw [c_def,b i hi]
+  by_cases t : c = 0
+  · refine ⟨r,P,?_,b⟩; intro i hi
+    obtain ⟨⟨u,v,w⟩,l⟩ := p i hi
+    refine ⟨⟨u,?_,?_⟩,l⟩
+    · intro j hj; by_cases a : j = m
+      · have z := e i hi; rw [t,fov.res,fp.pair d _ u] at z
+        rw [a]; exact fsq.norm_zero d (fp.apply d (P i) (V i m)) (by linarith)
+      exact v j (by omega)
+    intro y h; exact w y (by intro j hj; exact h j (by omega))
+  have a : ∀ i, ∃ R, i < n → (fov.done d (m+1) (V i) R ∧ fp.loss d R = ((r+1:ℕ):ℝ)) ∧
+      ∀ x y, fov.res d R (V i x) (V i y) = fov.res d (P 0) (V 0 x) (V 0 y)-
+        (fov.res d (P 0) (V 0 m) (V 0 y)/c)*fov.res d (P 0) (V 0 m) (V 0 x)
+    intro i; by_cases hi : i < n
+    · obtain ⟨⟨u,v,w⟩,l⟩ := p i hi
+      obtain ⟨R,f,h,z,k,s,y⟩ := fov.step d _ u (V i m) c (e i hi) t
+      refine ⟨R,?_⟩; intro h0
+      refine ⟨⟨⟨f,?_,?_⟩,by rw [h,l,cast_succ.real]⟩,?_⟩
+      · intro j hj; by_cases j0 : j = m
+        · rw [j0]; exact z
+        exact k _ (v j (by omega))
+      · intro x r0; apply s x (w x (by intro j hj; exact r0 j (by omega)))
+        rw [finite_l2.dot_comm]; exact r0 m (by omega)
+      intro x j; rw [y,b i hi,b i hi m j,b i hi m x]
+    exact ⟨fp.unit,by intro f; omega⟩
+  obtain ⟨Q,l⟩ := choice.function (fun i R => i < n → (fov.done d (m+1) (V i) R ∧ fp.loss d R = ((r+1:ℕ):ℝ)) ∧
+      ∀ x y, fov.res d R (V i x) (V i y) = fov.res d (P 0) (V 0 x) (V 0 y)-
+        (fov.res d (P 0) (V 0 m) (V 0 y)/c)*fov.res d (P 0) (V 0 m) (V 0 x)) a
+  refine ⟨r+1,Q,by intro i hi; exact (l i hi).1,?_⟩
+  intro i hi x y; rw [(l i hi).2,(l 0 o).2]

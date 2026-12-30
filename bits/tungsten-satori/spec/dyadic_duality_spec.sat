@@ -1,5 +1,5 @@
-import dyadic_cancellation
-import dyadic_wire_polynomials
+import dyadic.cancellation
+import dyadic.wire_polynomials
 
 -- Ties must be allowed. At every point the two sides have the same
 -- price, so a strict comparison test alone cannot handle this case.

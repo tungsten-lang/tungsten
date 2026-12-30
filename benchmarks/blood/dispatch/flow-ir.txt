@@ -1,0 +1,105 @@
+Flow probe    /    emitted IR excerpts before full LTO
+First column gives line numbers in the local compiler outputs.
+Blood    /    0022-shard_0.ll
+
+    61  define internal fastcc noundef i64 @blood$duel_duel.advance_call$e1c5cb7bddddf7f62ef8dbd1aac5da05(i64 noundef %arg_0) noinline nofree nosync memory(argmem: read) willreturn mustprogress #0 {
+    62  entry_alloca:
+    63    %slot_0 = alloca i64, align 8
+    64    store i64 %arg_0, ptr %slot_0, align 8
+    65    br label %bb_0
+    66  bb_0:
+    67    %r_1 = load i64, ptr %slot_0, align 8
+    68    %r_2 = mul i64 %r_1, 1664525
+    69    %r_4 = add i64 %r_2, 1013904223
+    70    %r_6 = and i64 %r_4, 2147483647
+    71    ret i64 %r_6
+
+    85  define internal fastcc noundef i64 @blood$duel_duel.callback_loop$da5d92dafc4b2a4685acaf2e3112ae72(i64 noundef %arg_0, i64 noundef %arg_1, ptr noalias nonnull readonly align 8 dereferenceable(16) %arg_2) inlinehint align 64 #0 {
+    86  entry_alloca:
+    87    %slot_0 = alloca i64, align 8
+    88    %slot_1 = alloca i64, align 8
+
+   124    %r_10 = load i64, ptr %slot_7, align 8
+   125    store i64 %r_10, ptr %slot_6, align 8
+   126    br label %bb_1
+   127  bb_5:
+   128    %r_12 = load i64, ptr %slot_3, align 8
+   129    %fcv_0 = load { ptr, ptr }, ptr %areg_20, align 8
+   130    %fct_0 = extractvalue { ptr, ptr } %fcv_0, 0
+   131    %fce_0 = extractvalue { ptr, ptr } %fcv_0, 1
+   132    %r_13 = call fastcc i64 %fct_0(i64 %r_12, ptr %fce_0)
+   133    store i64 %r_13, ptr %slot_3, align 8
+
+   881    store i64 %r_183, ptr %slot_41, align 8
+   882    %r_192 = load i64, ptr %slot_41, align 8
+   883    switch i64 %r_192, label %bb_83 [
+   884      i64 0, label %bb_76
+   885      i64 1, label %bb_77
+   886      i64 2, label %bb_78
+   887      i64 3, label %bb_79
+   888      i64 4, label %bb_80
+   889      i64 5, label %bb_81
+   890      i64 6, label %bb_82
+   891    ]
+
+   968    store i64 %r_220, ptr %slot_48, align 8
+   969    %r_229 = load i64, ptr %slot_48, align 8
+   970    switch i64 %r_229, label %bb_106 [
+   971      i64 0, label %bb_99
+   972      i64 7, label %bb_100
+   973      i64 12, label %bb_101
+   974      i64 23, label %bb_102
+   975      i64 37, label %bb_103
+   976      i64 45, label %bb_104
+   977      i64 61, label %bb_105
+   978    ]
+
+Tungsten    /    flow.ll
+
+102905  define internal i64 @__wy_b40187d9(i64 %.count, i64 %.initial, i64 %.step) #0 {
+102906  __entry:
+102907    %vs.1 = alloca i64, align 8
+102908    %vs.2 = alloca i64, align 8
+
+102919    %t5 = load i64, ptr %vs.1, align 8
+102920    %t6 = call i64 @__w_int_fast(i64 %t5)
+102921    %t8.ic = getelementptr inbounds [24 x i8], ptr @.ic, i64 3407
+102922    %t8 = call i64 @w_method_call_cached_1_any(i64 %.step, i64 u0xfff90006c6c61638, i64 %t6, ptr %t8.ic)
+102923    %t9 = call i64 @__w_cast_i64_fast(i64 %t8)
+102924    store i64 %t9, ptr %vs.1, align 8
+102925    %t10 = load i64, ptr %vs.2, align 8
+102926    %t11 = add i64 %t10, 1
+
+102980    %t9 = load i64, ptr %vs.1, align 8
+102981    %t10 = call i64 @__w_int_fast(i64 %t9)
+102982    %t12 = or i64 0, u0xfff900000000733c
+102983    %t14.ic = getelementptr inbounds [24 x i8], ptr @.ic, i64 3408
+102984    %t14 = call i64 @w_method_call_cached_1_any(i64 %t8, i64 %t12, i64 %t10, ptr %t14.ic)
+102985    %t15 = call i64 @__w_cast_i64_fast(i64 %t14)
+102986    store i64 %t15, ptr %vs.1, align 8
+102987    %t16 = load i64, ptr %vs.2, align 8
+102988    %t17 = add i64 %t16, 1
+
+103240    %t165 = ashr i64 %t164, 15
+103241    %t166 = and i64 %t165, 7
+103242    switch i64 %t166, label %case.default.42 [
+103243      i64 0, label %case.arm.44
+103244      i64 1, label %case.arm.45
+103245      i64 2, label %case.arm.46
+103246      i64 3, label %case.arm.47
+103247      i64 4, label %case.arm.48
+103248      i64 5, label %case.arm.49
+103249      i64 6, label %case.arm.50
+103250    ]
+
+103302    %t181 = ashr i64 %t180, 15
+103303    %t182 = and i64 %t181, 63
+103304    switch i64 %t182, label %case.default.56 [
+103305      i64 0, label %case.arm.58
+103306      i64 7, label %case.arm.59
+103307      i64 12, label %case.arm.60
+103308      i64 23, label %case.arm.61
+103309      i64 37, label %case.arm.62
+103310      i64 45, label %case.arm.63
+103311      i64 61, label %case.arm.64
+103312    ]

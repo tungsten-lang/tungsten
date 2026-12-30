@@ -1,4 +1,4 @@
-import graph47_cross
+import graph47.cross
 
 + tgr.degree (F A : ℕ → ℕ → ℝ) (u : srg.regular 165 36 3 9 F) (a : g47.class 320 F A) :
     (∑ j < 320, g47.small A 319 j) = 99

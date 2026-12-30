@@ -4,13 +4,18 @@ set -eu
 cd "$(dirname "$0")"
 test "$(uname)" = Darwin || { echo "Run on macOS" >&2; exit 1; }
 mkdir -p build
-version=$(awk -F '"' '/^version / {print $2}' Bitfile)
-printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Invalid Bitfile version" >&2; exit 1; }
 case "${1:-}" in
   "") name=Tidelight; program=tidelight; category=strategy-games ;;
   --meridian) name=Meridian; program=meridian; category=games ;;
-  *) echo "Usage: ./package-macos [--meridian]" >&2; exit 1 ;;
+  --platte) name=Platte; program=platte; category=strategy-games ;;
+  *) echo "Usage: ./package-macos [--meridian|--platte]" >&2; exit 1 ;;
 esac
+if test "$program" = platte; then
+  version=$(cat trail/VERSION)
+else
+  version=$(awk -F '"' '/^version / {print $2}' Bitfile)
+fi
+printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Invalid version" >&2; exit 1; }
 ./compile --release -o "build/$program" "$program.w"
 stage=$(mktemp -d "$PWD/build/package.XXXXXXXX")
 # Only the verified release archive escapes the staging directory.
@@ -30,6 +35,11 @@ if test "$program" = meridian; then
   icon="$stage/meridian.png"
   ./build/meridian --poster "$stage/cover"
   sips -c 1080 1080 "$stage/cover.png" --out "$icon" >/dev/null
+elif test "$program" = platte; then
+  mkdir -p "$contents/Resources/assets"
+  cp -R assets/shaders assets/Cottonwood.trail assets/Crossroads.trail "$contents/Resources/assets/"
+  icon="$stage/platte.png"
+  ./build/platte --icon "$icon"
 else
   tools/stage-assets "$contents/Resources/assets"
   icon=tools/lighthouse.png
@@ -77,4 +87,3 @@ codesign --verify --deep --strict "$app"
 otool -L "$exe"
 ditto -c -k --keepParent "$app" "$stage/$name-macOS.zip"
 tools/save-release "$stage/$name-macOS.zip" "$name-$version-macOS.zip"
-printf 'Packaged %s\n' "$PWD/releases/$version/$name-$version-macOS.zip"

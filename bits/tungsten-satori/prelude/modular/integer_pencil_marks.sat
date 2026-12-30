@@ -1,0 +1,61 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The test at infinity sees Y. Finite tests see X+sY.
+-- Translation absorption is needed only for the full variable.
+import modular.parabolic_light_conditions
+
+-> pl.line (W : FiniteDraw GaussInt) (j : ℕ) : FiniteDraw ℤ :=
+  if j=0 then bx.bottom W else bx.line W (j-1)
+
+-> pl.absorbs (D : GaussianDigits α) (Z : IntegerDigits α) (P : LiftPencil α)
+    (W : FiniteDraw GaussInt) (p q n : ℕ) (a η : ℝ) : Prop :=
+  ∀ j, pl.listed p q j → ∀ u : ℝ, 0≤u → u≤(p:ℝ)*a →
+    u*rd.mass n+pl.gain (p:ℝ) a u≤P.score j (D.scale u (rd.raw Z (pl.line W j)))+u*η
+
+-> pl.inputs (D : GaussianDigits α) (Z : IntegerDigits α) (P : LiftPencil α)
+    (W : FiniteDraw GaussInt) (p q n : ℕ) (a δ R : ℝ) : Prop :=
+  ∃ η M, pl.budget p q a η M δ R ∧ pl.regular D Z P M ∧ pl.absorbs D Z P W p q n a η
+
+-> pl.tests (D : GaussianDigits α) (Z : IntegerDigits α) (P : LiftPencil α)
+    (W : FiniteDraw GaussInt) (p q n : ℕ) (a t δ R : ℝ) : Prop :=
+  pl.light D P p q δ R 0 (D.scale ((p:ℝ)*t) (rd.info Z (bx.bottom W) (q^4))) ((p:ℝ)*t*rd.mass n+bx.hub (p:ℝ) a t) ∧
+  ∀ s m, (s<p ∧ m=q^6) ∨ bx.probe q p m s →
+    pl.light D P p q δ R (s+1) (D.scale a (rd.info Z (bx.line W s) m)) (a*rd.mass (p*n))
+
++ pl.marks (D : GaussianDigits α) (Z : IntegerDigits α) (P : LiftPencil α) (H : ResidueCone γ)
+    (J : α → γ) (L : IntegerLimit γ) (p q n : ℕ) (a t δ R : ℝ)
+    (fr : bp.frame D p) (sc : rd.scalar D Z H J L p) (nest : rd.nested D Z)
+    (hp : 0<p) (pn : 0<n) (l : p≤q) (pt : 0<t) (le : t≤a)
+    (V : FiniteDraw ℤ) (v : 0<V.size) (b : bx.small V q)
+    (data : pl.inputs D Z P (bx.sample V q) p q n a δ R) :
+    pl.tests D Z P (bx.sample V q) p q n a t δ R
+  obtain ⟨η,M,law,reg,abs⟩ := data
+  have h : 0<q := by omega
+  have pp := (cast_pos.real p).mpr hp
+  have one : 1≤(p:ℝ) := (cast_le.real 1 p).mpr (by omega)
+  have mark := pl.shift D Z P p q a η M δ R reg fr.2.1 fr.2.2.2.1 h law
+  have bound := rd.displacement D Z H J L p fr.2.1 sc nest
+  constructor
+  · have pole : pl.listed p q 0 := by left;rfl
+    have pu : 0≤(p:ℝ)*t := by nlinarith
+    have up : (p:ℝ)*t≤(p:ℝ)*a := by nlinarith
+    have full := abs 0 pole _ pu up
+    have bot : ∀ W, pl.line W 0=bx.bottom W := by intro W;rfl
+    rw [bot] at full
+    have flat := bx.bottom.tight V q v h b
+    exact mark 0 (bx.bottom (bx.sample V q)) (q^4) ((p:ℝ)*t) ((p:ℝ)*t*rd.mass n+bx.hub (p:ℝ) a t) pole pu up flat (bound _ _ _ h flat) full
+  intro s m c
+  have z : (s≤p ∨ s=q^3) ∧ rd.tight (bx.line (bx.sample V q) s) q m
+    obtain r | u := c
+    · rw [r.2];exact ⟨by left;omega,bx.near.tight V q s v h b (by omega)⟩
+    refine ⟨?_,bx.probe.tight V p q v h b l m s u⟩
+    unfold bx.probe at u;obtain x | y := u
+    · left;obtain zero | prime := x.2 <;> omega
+    right;exact y.2
+  have listed : pl.listed p q (s+1) := by right;exact ⟨s,rfl,z.1⟩
+  have pa : 0≤a := by linarith
+  have top : a≤(p:ℝ)*a := by nlinarith
+  have full := abs (s+1) listed a pa top
+  have eq : s+1-1=s := by omega
+  have line : ∀ W, pl.line W (s+1)=bx.line W s := by intro W;unfold pl.line;rw [if_neg (by omega),eq]
+  rw [line,pl.finite_value p n a hp pn (by linarith)] at full
+  exact mark (s+1) (bx.line (bx.sample V q) s) m a (a*rd.mass (p*n)) listed pa top z.2 (bound _ _ _ h z.2) full

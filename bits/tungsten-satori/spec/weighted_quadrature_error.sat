@@ -1,0 +1,13 @@
+import modular.weighted_quadrature_error
+
+#axioms csum.weighted_square
+#axioms AmpRule.transform.square
+#axioms AmpRule.square_weights.nonneg
+#axioms AmpRule.square_weights.sum
+#axioms AmpRule.square_weights.cost
+#axioms AmpRule.l2_control.of_square
+#axioms AmpRule.cost.nonneg
+#axioms AmpRule.cost.mono
+#axioms AmpRule.cost.pair
+#axioms AmpRule.l2_control.residual
+#axioms l2.energy.scalar_error

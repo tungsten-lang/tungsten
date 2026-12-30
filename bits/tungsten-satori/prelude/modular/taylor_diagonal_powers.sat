@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Evaluate the four factors in the ring. The product acts on
+-- the one-digit character quotient even if the chosen lifts differ.
+import modular.taylor_residue_layer
+
+-> sz.power (A : CommRing σ) (q : ℕ) (x : σ) : σ := hz.iter (A.mul x) q A.one
+
+-> sz.factor (A : CommRing σ) (q : ℕ) (m : ℕ → ℕ → σ) (i j : ℕ) : σ :=
+  A.mul (sz.power A q (m 1 i)) (sz.power A q (m 3 j))
+
+-> sz.parameter (A : CommRing σ) (p q : ℕ) (m : ℕ → ℕ → σ) (s : σ) : Prop :=
+  ∃ k, A.mul (sz.factor A q m 0 2) s=A.add (sz.factor A q m 2 0) (A.mul (pz.prime A p) k)
+
++ sz.pow_unit (A : CommRing σ) (q : ℕ) (a b : σ) (h : A.mul a b=A.one) :
+    A.mul (sz.power A q a) (sz.power A q b)=A.one
+  unfold sz.power;induction q with q ih
+  · rw [hz.start,hz.start,A.one_mul]
+  rw [succ_eq_add_one.nat,hz.next,hz.next,A.mul_assoc,pz.exchange A _ b,←A.mul_assoc a b,h,A.one_mul,ih]
+
++ sz.choose (A : CommRing σ) (p q : ℕ) (m : ℕ → ℕ → σ)
+    (a b : σ) (l : A.mul (m 1 0) a=A.one) (r : A.mul (m 3 2) b=A.one) :
+    sz.parameter A p q m (A.mul (A.mul (sz.power A q a) (sz.power A q b)) (sz.factor A q m 2 0))
+  have e : A.mul (sz.factor A q m 0 2) (A.mul (sz.power A q a) (sz.power A q b))=A.one
+    unfold sz.factor
+    rw [A.mul_assoc,pz.exchange A _ (sz.power A q a),←A.mul_assoc,sz.pow_unit A q _ _ l,
+      A.one_mul,sz.pow_unit A q _ _ r]
+  refine ⟨A.zero,?_⟩
+  rw [←A.mul_assoc,e,A.one_mul,CommRing.mul_zero A,A.add_comm,A.zero_add]
+
++ sz.compare (A : CommRing σ) (p : ℕ) (I J : σ → Prop) (h : sz.layer A p I J)
+    (q : ℕ) (m : ℕ → ℕ → σ) (s : σ) (eq : sz.parameter A p q m s) (x y : σ)
+    (hx : sz.ann A I x) (hy : sz.cong A J (A.mul s x) y) :
+    sz.cong A J (A.mul (sz.factor A q m 0 2) y) (A.mul (sz.factor A q m 2 0) x)
+  obtain ⟨k,e⟩ := eq
+  intro z hz
+  rw [pz.exchange A z _ y,←hy z hz,←pz.exchange A z _ (A.mul s x),←A.mul_assoc _ s x]
+  exact sz.lift A p I J h _ _ k x e hx z hz

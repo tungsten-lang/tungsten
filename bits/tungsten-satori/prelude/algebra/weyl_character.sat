@@ -1,5 +1,5 @@
 import arith
-import finite_sum_linear
+import finite.sum_linear
 
 -- Dynkin labels, with the negated Cartan matrix used by hw.check.
 -- Monomials X w u evaluate exp(w u) at any real torus point. Listing
@@ -58,10 +58,11 @@ prop_structure wc.Action (l m : ℕ) (a : ℕ → ℕ → ℝ) (X : ℕ → (ℕ
     exact ih t (by omega) (by omega)
   intro w hw; exact all m w hw hw
 
-+ wc.expand (l m d : ℕ) (a v : ℕ → ℕ → ℝ) (X : ℕ → (ℕ → ℝ) → ℝ) (sign : ℕ → ℝ)
-    (G : wc.Action l m a X sign) (p : ℕ → ℕ → ℕ) (S : wc.stable l d a v p) :
-    (∑ b < d, wc.alt m X sign (wc.shift (v b))) =
-      wc.alt m X sign (fun j => 1) * (∑ b < d, X 0 (v b))
+-- Translating a stable spectrum by any weight factors its alternant.
++ wc.translate (l m d : ℕ) (a v : ℕ → ℕ → ℝ) (X : ℕ → (ℕ → ℝ) → ℝ) (sign : ℕ → ℝ)
+    (G : wc.Action l m a X sign) (p : ℕ → ℕ → ℕ) (S : wc.stable l d a v p) (u : ℕ → ℝ) :
+    (∑ b < d, wc.alt m X sign (fun j => u j + v b j)) =
+      wc.alt m X sign u * (∑ b < d, X 0 (v b))
   unfold wc.alt
   rw [sum_below.swap.real,← sum_mul_const.real]
   apply sum_below.congr
@@ -69,11 +70,15 @@ prop_structure wc.Action (l m : ℕ) (a : ℕ → ℕ → ℝ) (X : ℕ → (ℕ
   rw [← wc.invariant l m d a v X sign G p S w hw,← sum_const_mul.real]
   apply sum_below.congr
   intro b hb
-  have factor : X w (wc.shift (v b)) = X w (fun j => 1) * X w (v b) := by
-    rw [← G.product w hw]
-    apply G.labels w hw
-    intro j hj; rw [wc.shift]
+  have factor : X w (fun j => u j + v b j) = X w u * X w (v b) := by
+    exact G.product w hw u (v b)
   rw [factor]; ring
+
++ wc.expand (l m d : ℕ) (a v : ℕ → ℕ → ℝ) (X : ℕ → (ℕ → ℝ) → ℝ) (sign : ℕ → ℝ)
+    (G : wc.Action l m a X sign) (p : ℕ → ℕ → ℕ) (S : wc.stable l d a v p) :
+    (∑ b < d, wc.alt m X sign (wc.shift (v b))) =
+      wc.alt m X sign (fun j => 1) * (∑ b < d, X 0 (v b))
+  exact wc.translate l m d a v X sign G p S (fun j => 1)
 
 -- An odd word joins each non-leading shifted row to its mate. A
 -- singular row is its own mate via a conjugate of a wall reflection.

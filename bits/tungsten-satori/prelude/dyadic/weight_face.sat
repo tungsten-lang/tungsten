@@ -1,0 +1,69 @@
+-- A local projection may pick up terms of strictly higher weight.
+-- The weight inequality survives products, and equality is a face
+-- on which the projection is already exact.
+import dyadic.exact_map
+
+-> dface.term (B a b c t : ℕ) (x y : ℝ) : Prop :=
+  (a+b+c < 3*t → y = 0) ∧ (a+b+c = 3*t → x = y) ∧
+  (x ≠ 0 → a = t ∧ b = t ∧ c = t ∧ t ≤ B)
+
++ dface.zero (B a b c t : ℕ) : dface.term B a b c t 0 0
+  exact ⟨by intro h; rfl,by intro h; rfl,by intro h; exfalso; exact h rfl⟩
+
++ dface.times (B C a b c t i j k u : ℕ) (x y v w : ℝ)
+    (r : dface.term B a b c t x y) (s : dface.term C i j k u v w) :
+    dface.term (B+C) (a+i) (b+j) (c+k) (t+u) (x*v) (y*w)
+  obtain ⟨r1,r2,r3⟩ := r; obtain ⟨s1,s2,s3⟩ := s
+  have p : a+b+c < 3*t → x = 0
+    intro lt; by_contra h; obtain ⟨l,m,n,o⟩ := r3 h; omega
+  have q : i+j+k < 3*u → v = 0
+    intro lt; by_contra h; obtain ⟨l,m,n,o⟩ := s3 h; omega
+  refine ⟨?_,?_,?_⟩
+  · intro lt; by_cases e : a+b+c < 3*t
+    · rw [r1 e,zero_mul.real]
+    · rw [s1 (by omega),mul_zero.real]
+  · intro eq; by_cases e : a+b+c < 3*t
+    · rw [p e,r1 e,zero_mul.real,zero_mul.real]
+    · by_cases f : i+j+k < 3*u
+      · rw [q f,s1 f,mul_zero.real,mul_zero.real]
+      · rw [r2 (by omega),s2 (by omega)]
+  · intro h
+    obtain ⟨l,m,n,o⟩ := r3 (by intro e; apply h; rw [e,zero_mul.real])
+    obtain ⟨d,f,g,z⟩ := s3 (by intro e; apply h; rw [e,mul_zero.real])
+    exact ⟨by omega,by omega,by omega,by omega⟩
+
+-> dface.map (n i j k l B : ℕ) (w : ℕ → ℕ) (M N : da.Form) (W : ℕ → ℕ → ℕ → ℝ) : Prop :=
+  ∀ x, dface.term B (w (x i)) (w (x j)) (w (x k)) (w (x l)) (da.value n M x) (da.act n N W x)
+
+-> dface.cross (W V : ℕ → ℕ → ℕ → ℝ) : ℕ → ℕ → ℕ → ℝ := fun s i j => db.bit (da.ok s i)*da.cross W V s i j
+
++ dface.product (n i j k l B C : ℕ) (a b : ℕ → ℕ) (M N X Y : da.Form)
+    (m : da.Finite M) (r : da.Finite N) (x : da.Finite X) (y : da.Finite Y)
+    (W V : ℕ → ℕ → ℕ → ℝ) (f : dface.map n i j k l B a M N W) (g : dface.map n i j k l C b X Y V) :
+    dface.map n i j k l (B+C) (fun z => a (db.fst z) + b (db.snd z))
+      (da.product M X) (da.product N Y) (dface.cross W V)
+  unfold dface.map; intro z
+  have h : dface.cross W V = (fun s i j => db.bit (da.ok s i)*da.cross W V s i j) := by rfl
+  rw [h]
+  rw [da.val_mul n M X m x,da.mask n _ (da.finite_product _ _ r y) (da.cross W V) da.ok z,da.act_mul n N Y r y]
+  by_cases h : ∀ s < n, da.ok s (z s)
+  · unfold db.bit; rw [if_pos h,one_mul.real,one_mul.real]
+    exact dface.times _ _ _ _ _ _ _ _ _ _ _ _ _ _ (f (da.low z)) (g (da.tail z))
+  · unfold db.bit; rw [if_neg h,zero_mul.real,zero_mul.real]
+    exact dface.zero _ _ _ _ _
+
++ dface.power (n i j k l B h : ℕ) (a : ℕ → ℕ) (M N : da.Form)
+    (m : da.Finite M) (r : da.Finite N) (W : ℕ → ℕ → ℕ → ℝ)
+    (w : ∀ s i j, seg.dyadic h (W s i j)) (f : dface.map n i j k l B a M N W) (p : ℕ) :
+    ∃ b V, (∀ s u v, seg.dyadic (h*p) (V s u v)) ∧
+      dface.map n i j k l (B*p) b (da.pow M p) (da.pow N p) V
+  induction p with p ih
+  · refine ⟨fun _ => 0,fun _ i j => db.bit (i = j),by intro s u v; exact db.bit_height _ _,?_⟩
+    intro x; rw [da.identity]
+    exact ⟨by intro z; omega,by intro z; rfl,by intro z; exact ⟨rfl,rfl,rfl,by omega⟩⟩
+  · obtain ⟨b,V,y,g⟩ := ih
+    rw [succ_eq_add_one.nat,left_distrib.nat,left_distrib.nat,mul_one.nat,mul_one.nat,add_comm.nat (B*p) B,add_comm.nat (h*p) h]
+    refine ⟨fun z => a (db.fst z)+b (db.snd z),dface.cross W V,?_,?_⟩
+    · intro s u v; unfold dface.cross; unfold da.cross; apply dr.mask
+      exact db.dyadic_mul h (h*p) _ _ (w s (db.fst u) (db.fst v)) (y s (db.snd u) (db.snd v))
+    · exact dface.product n i j k l B (B*p) a b M N _ _ m r (da.finite_pow _ m p) (da.finite_pow _ r p) W V f g

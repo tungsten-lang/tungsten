@@ -1,0 +1,7 @@
+import modular.taylor_opposite_ratio
+
+#axioms zz.balance
+#axioms zz.opposite
+#axioms zz.den
+#axioms zz.num
+#axioms zz.onto

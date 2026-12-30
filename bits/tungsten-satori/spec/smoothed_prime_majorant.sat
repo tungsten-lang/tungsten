@@ -1,0 +1,7 @@
+import modular.smoothed_prime_majorant
+
+#axioms pcount.smooth.cont
+#axioms pcount.remainder.cont
+#axioms pcount.gap.cont
+#axioms pcount.remainder.nn
+#axioms pcount.gap.nn

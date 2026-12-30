@@ -1,0 +1,53 @@
+-- The trace suffices for lower bounds. There is no convergence
+-- hypothesis on the trace or on individual entries.
+import modular.independent_tensor_actions
+import modular.quadrature_schur
+
++ cmat.tensor_family.unitary (d : ℕ → ℕ) (p : ∀ i, 0<d i) (A : ℕ → ℕ → ℕ → ℂ) (f : ℕ)
+    (h : ∀ i<f, cmat.is_unitary (d i) cmat.id (A i)) :
+    cmat.is_unitary (fg.pi_card d f) cmat.id (cmat.tensor_family d A f)
+  induction f with h k ih h
+  · rw [cmat.tensor_family.zero]; exact unitary.id_mem _ _
+  rw [succ_eq_add_one.nat] at h ⊢
+  have size : fg.pi_card d (k+1)=fg.pi_card d k*d k := by rfl
+  have u : ∀ i<k, cmat.is_unitary (d i) cmat.id (A i) := by intro i hi; exact h i (by omega)
+  rw [size,cmat.tensor_family.step]
+  have e : cmat.eq_on (fg.pi_card d k*d k) (cmat.kronecker (d k) cmat.id cmat.id) cmat.id
+    intro i hi j hj; exact cmat.kronecker_id _ _ (p k) i j hi hj
+  have a := cmat.kronecker_is_unitary _ _ (p k) _ _ _ _ (ih u) (h k (by omega))
+  set m := fg.pi_card d k*d k with hm
+  set X := cmat.kronecker (d k) (cmat.tensor_family d A k) (A k) with hX
+  have b := cmat.mul_eq_on _ _ _ _ _ (cmat.eq_on_refl m (cmat.adj X)) e
+  have c := cmat.mul_eq_on _ _ _ _ _ b (cmat.eq_on_refl m X)
+  intro i hi j hj; rw [←c i hi j hj,a i hi j hj]; exact e i hi j hj
+
++ cmat.scalar_trace.lower (m : ℕ) (T : ℕ → ℕ → ℂ) (a : ℂ) (pos : 0<m)
+    (scalar : cmat.eq_on m T (cmat.scalar_multiple a cmat.id))
+    (tr : (m : ℝ)≤complex.re (cmat.trace m T)) : 1≤complex.re a
+  have diag : ∀ i<m, T i i=a
+    intro i hi; rw [scalar i hi i hi]; unfold cmat.scalar_multiple cmat.id; ring
+  unfold cmat.trace at tr
+  rw [csum.congr m _ (fun _ => a) diag,csum.const] at tr
+  unfold complex.smul at tr
+  have p := (cast_lt.real 0 m).mpr pos; rw [cast_zero.real] at p
+  have u : (m : ℝ)≤(m : ℝ)*complex.re a := tr
+  by_contra no; nlinarith
+
++ amp.invariant.energy (m : ℕ) (p : 0<m) (S : (ℕ → ℕ → ℂ) → Prop)
+    (sc : cmat.scalar_commutant m S) (unit : ∀ A, S A → cmat.is_unitary m cmat.id A)
+    (k : ℕ → ℕ) (q : ℕ → ℕ → ℂ) (W : ℕ → ℕ → ℕ → ℂ)
+    (inv : ∀ A, S A → amp.invariant m k q W A)
+    (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L)
+    (tr : (m : ℝ)≤complex.re (L (fun t => amp.power m (k t) (q t) (W t)))) :
+    ∃ a : ℂ, 1≤complex.re a ∧ cmat.eq_on m
+      (ltest.matrix L (fun t => amp.moment (k t) (q t) (W t))) (cmat.scalar_multiple a cmat.id)
+  set X := fun t => amp.moment (k t) (q t) (W t) with hX
+  have e : (m : ℝ)≤complex.re (cmat.trace m (ltest.matrix L X))
+    rw [←ltest.trace L h m X,hX]; simp only [amp.power.trace] at tr; exact tr
+  have comm : ∀ A, S A → cmat.eq_on m (cmat.mul m (ltest.matrix L X) A) (cmat.mul m A (ltest.matrix L X))
+    intro A u; apply ltest.commute L h m A X (unit A u)
+    intro i hi j hj; rw [hX]
+    have diff := inv A u i hi j hj
+    simp only [amp.moment.rotate] at diff; exact diff
+  obtain ⟨a,r⟩ := sc _ comm
+  exact ⟨a,cmat.scalar_trace.lower m _ a p r e,r⟩

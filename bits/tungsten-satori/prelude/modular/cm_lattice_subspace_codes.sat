@@ -1,0 +1,36 @@
+-- Congruence in a k-dimensional subspace costs only Q^(2fk) labels.
+import modular.cm_lattice_subspace_lift
+
++ csbe.dq.read (b k Q : ℕ) (E : ℂ → Prop) (A X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : frame_ring.matrix E b k A) (t u : (ℂ → ℝ) → ℕ → ℂ) (x y : ℕ → ℂ)
+    (e : clus.mv k A t=csbe.read b X x) (g : clus.mv k A u=csbe.read b X y)
+    (near : ∀ w, cfin_place w → ∀ i<k, w (csbe.dq Q (t w) (u w) i)≤1) :
+    csbe.lat b X (csbe.dq Q x y)
+  have h := fher.mv_int E b k A a (fun w => csbe.dq Q (t w) (u w)) near
+  have eq : clus.mv k A (fun w => csbe.dq Q (t w) (u w))=csbe.read b X (csbe.dq Q x y)
+    funext w; funext i
+    have t0 : clus.mv k A (fun w => csbe.dq Q (t w) (u w)) w i=csbe.dq Q (clus.mv k A t w) (clus.mv k A u w) i
+      exact csbe.dq.mv k Q A (t w) (u w) w i
+    rw [t0,e,g]; exact (csbe.dq.mv b Q (ccpa.ginv X) x y w i).symm
+  rw [eq] at h; exact h
+
++ csbe.sub_lat.codes (N0 d s b k Q : ℕ) (par : cm_params N0 d) (hQ : 1≤Q)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ok : cwct.ok d (cm_N1 N0 s) b X)
+    (B : ℕ → ℕ → ℂ) (fr : cmat.coordinate_frame (cm_field d (cm_N1 N0 s)) b k B) :
+    ∃ c : (ℕ → ℂ) → ℕ,
+      (∀ v, csbe.sub_lat (cm_field d (cm_N1 N0 s)) b k X B v → c v<Q^(2*euler_totient (cm_N1 N0 s)*k)) ∧
+      ∀ x y, csbe.sub_lat (cm_field d (cm_N1 N0 s)) b k X B x → csbe.sub_lat (cm_field d (cm_N1 N0 s)) b k X B y →
+        c x=c y → csbe.lat b X (csbe.dq Q x y)
+  have F := ctf.field_ok_of_params N0 d s par
+  have frame := fher.class_coordinates.frame _ _ b k F X ok B fr
+  obtain ⟨v,M,a,_⟩ := fher.lattice_volume.exists _ _ b k F (frame_ring.cm N0 d s par) _ frame
+  obtain ⟨l,bd,hit⟩ := csbe.scalar_codes N0 d s k Q par hQ
+  set G := frame_ring.prod k (fher.class_coordinates b X B) M with hG
+  set T := fun u => choice (fun t => clic.P0 d (cm_N1 N0 s) k t ∧ clus.mv k G t=csbe.read b X u) with hT
+  have lift : ∀ u, csbe.sub_lat (cm_field d (cm_N1 N0 s)) b k X B u → clic.P0 d (cm_N1 N0 s) k (T u) ∧ clus.mv k G (T u)=csbe.read b X u
+    intro u h; rw [hT,hG]; exact choice.spec _ (csbe.sub_lat.lift _ _ b k F X B fr M a u h)
+  refine ⟨fun u => l (T u),?_,?_⟩
+  · intro u h; exact bd _ (lift u h).1
+  intro x y hx hy eq
+  have mat : frame_ring.matrix (cm_field d (cm_N1 N0 s)) b k G := by rw [hG]; exact a.2.mat
+  exact csbe.dq.read b k Q _ G X mat (T x) (T y) x y (lift x hx).2 (lift y hy).2 (hit _ _ (lift x hx).1 (lift y hy).1 eq)

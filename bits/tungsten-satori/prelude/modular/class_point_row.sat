@@ -1,0 +1,11 @@
+-- At a class point only the occupied row contributes to the weighted sum.
+import modular.class_point_frame
+
++ ClassValueFrame.point_row_congr (W : ClassValueFrame) (c : ℕ) (v : ℕ → Vec (W.fiber)) (K J : Mat (W.classes) (W.fiber))
+    (hc : c<W.classes) (same : ∀ a<W.fiber, K c a=J c a) :
+    def_forms.class_sum W.classes W.aut (fun g => csum W.fiber (fun a => complex.mul (K g a) (def_forms.delta_values W.aut c v g a)))=
+    def_forms.class_sum W.classes W.aut (fun g => csum W.fiber (fun a => complex.mul (J g a) (def_forms.delta_values W.aut c v g a)))
+  rw [ClassValueFrame.class_sum_point W c K v hc,ClassValueFrame.class_sum_point W c J v hc]
+  unfold ClassValueFrame.stabilizer_pair; congr 1; apply csum.congr; intro t tt; apply csum.congr; intro a aa; rw [same a aa]
+
+#axioms ClassValueFrame.point_row_congr

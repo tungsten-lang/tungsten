@@ -1,0 +1,54 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Choose one flag sequence at each point. The scalar
+-- projection is independent of that choice.
+import modular.affine_scalar_distances
+
+-> lz.selected (P : JetGeometry σ η) (E : SectionFamily τ η)
+    (A : ScalarFibre α τ δ) (x : δ) : ℕ → WeightedSteps τ := choice (lz.rep P E A x)
+
+-> lz.fibre (P : JetGeometry σ η) (E : SectionFamily τ η)
+    (A : ScalarFibre α τ δ) (K : ResidueCone α) (x : δ) : α :=
+  lz.output A.Z.F K (kz.at A.D (lz.selected P E A x))
+
++ lz.choose (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (A : ScalarFibre α τ δ) (z : lz.core P E r p U A)
+    (x : δ) : lz.rep P E A x (lz.selected P E A x)
+  unfold lz.selected;apply choice.spec
+  obtain ⟨W,w,i⟩ := z.2.2.2.2.2.2.2.2.2.2 x
+  exact ⟨W,w,i⟩
+
++ lz.contract (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (A : ScalarFibre α τ δ) (z : lz.core P E r p U A)
+    (x y : δ) (W T : ℕ → WeightedSteps τ) (u : lz.rep P E A x W) (v : lz.rep P E A y T) :
+    U.U.dist (lz.output A.Z.F U.U (kz.at A.D W)) (lz.output A.Z.F U.U (kz.at A.D T))≤U.B.dist x y
+  have t := lz.short _ z.2.2.2.2.2.2.1 _ z.2.2.2.1 z.2.2.2.2.2.1 _ _
+    (lz.bound P E r p U A z _ _ u) (lz.bound P E r p U A z _ _ v) _ (lz.dist P E r p U A z x y W T u v)
+  nlinarith [z.2.2.2.2.1.2.2 x y]
+
++ lz.identify (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (A : ScalarFibre α τ δ) (z : lz.core P E r p U A)
+    (x : δ) (W : ℕ → WeightedSteps τ) (u : lz.rep P E A x W) :
+    lz.fibre P E A U.U x=lz.output A.Z.F U.U (kz.at A.D W)
+  have s := lz.choose P E r p U A z x
+  have d := lz.contract P E r p U A z x x _ W s u
+  rw [z.2.2.2.2.1.1.2.1.1] at d
+  have k := z.2.2.2.1
+  unfold lz.fibre;apply k.1.2.2
+  nlinarith [k.2.2 (lz.output A.Z.F U.U (kz.at A.D (lz.selected P E A x))) (lz.output A.Z.F U.U (kz.at A.D W))]
+
++ lz.projected (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (A : ScalarFibre α τ δ) (z : lz.core P E r p U A)
+    (x : δ) (W : ℕ → WeightedSteps τ) (u : lz.rep P E A x W)
+    (y : α) (h : A.Z.F (fun i => A.D i (W i)=y)) :
+    lz.fibre P E A U.U x=y ∧ U.B.len x=U.U.len y
+  have w := lz.identify P E r p U A z x W u
+  obtain ⟨b,m,hp,k,a,c,f,t,l,d,g⟩ := z
+  rw [w];refine ⟨lz.fixed _ f _ k c _ y h,?_⟩
+  apply tx.root _ _ (a.2.1 x) (k.2.1 y)
+  have q := l W W x x u.1 u.1 u.2 u.2
+  rw [rc.diag U.B a.1.1 a.1.2.1] at q
+  have v : tx.tends A.Z.F (fun i => U.U.inner (A.D i (W i)) (A.D i (W i))) ((U.U.len y)^2)
+    intro e p0;apply f.1.2.1 _ _ h;intro i j
+    rw [j,rc.diag U.U k.1.1 k.1.2.1];constructor <;> linarith
+  apply kz.same A.Z.F f.1 p hp _ _ _ _ q v
+  intro i;rw [d i _ _ (u.1 i) (u.1 i)];exact kz.diagonal P E r b m _ (u.1 i)

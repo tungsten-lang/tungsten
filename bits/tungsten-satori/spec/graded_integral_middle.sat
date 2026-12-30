@@ -1,0 +1,3 @@
+import modular.graded_integral_middle
+
+#axioms cuwa.middle_values.integral

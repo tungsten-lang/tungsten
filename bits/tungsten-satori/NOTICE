@@ -1,0 +1,31 @@
+The Satori proof files that cite abc-lean adapt Lean statements and proofs
+to Satori. Their headers identify the source project. The revision recorded
+in the sources is 6b1a33c1a32933e35fb9584b09ac00f74f4eea16.
+
+https://github.com/lsernau/abc-lean/tree/6b1a33c1a32933e35fb9584b09ac00f74f4eea16
+https://github.com/lsernau/abc-lean/blob/6b1a33c1a32933e35fb9584b09ac00f74f4eea16/ATTRIBUTION.md
+
+The Apache License 2.0 is included in LICENSE-APACHE at the root of the
+Tungsten distribution. The upstream notice follows.
+
+abc, Riemann, Vojta and related theorems, in Lean 4
+Copyright 2026 Anthropic, PBC
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product is a rewriting of the public Lean proof in the release of Alpöge et al. (https://math.mit.edu/~drew/alpoge-anon-claude/).
+The definitions in src/Definitions and the statements of the stronger forms in src/Theorems are adapted, with
+changes, from the statement files of that release, and lakefile.toml is adapted from it. The other Lean files were
+written with that release's proofs as a guide.
+The material from the release is included under Apache 2.0.
+
+This product depends on, but does not include, Lean 4 (https://github.com/leanprover/lean4) and Mathlib
+(https://github.com/leanprover-community/mathlib4), both under the Apache License, Version 2.0, and Mathlib's
+dependencies. The build tool fetches Mathlib and its dependencies from their public repositories at the revisions
+pinned in lake-manifest.json: batteries, aesop, Qq, ProofWidgets4, import-graph, LeanSearchClient and plausible
+under the Apache License, Version 2.0, and Cli (leanprover/lean4-cli) under the MIT License (Copyright (c) 2021
+mhuisi).
+
+Some declarations, or parts of their proofs, adapt definitions, statements and proofs from Mathlib, with changes
+(copyright the Mathlib authors, Apache License, Version 2.0).
+See ATTRIBUTION.md.

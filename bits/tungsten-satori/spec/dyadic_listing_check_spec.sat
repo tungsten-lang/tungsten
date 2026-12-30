@@ -1,4 +1,4 @@
-import dyadic_listing_check
+import dyadic.listing_check
 -> jz.x : sc.Expr := sc_arg 0
 -> jz.y : sc.Expr := sc_arg 1
 -> jz.two : sc.Expr := sc_sum sc_one sc_one

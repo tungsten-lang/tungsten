@@ -1,0 +1,6 @@
+import modular.moved_flag_gram
+
+#axioms cuwa.moved_columns.apply
+#axioms cuwa.moved_columns.psd
+#axioms cuwa.moved_columns.left
+#axioms cuwa.moved_columns.metric

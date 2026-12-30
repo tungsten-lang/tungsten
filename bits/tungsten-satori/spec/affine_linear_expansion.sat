@@ -1,0 +1,7 @@
+import modular.affine_linear_expansion
+
+#axioms ez.shift
+#axioms ez.commute
+#axioms ez.times
+#axioms ez.terms
+#axioms ez.series

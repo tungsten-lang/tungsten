@@ -11,6 +11,12 @@
 + lambda_have (a b : ℕ) (h : a = b) : a = b
   have t := preserve (fun x => a = x) h
   exact t
++ lambda_tactics : ∀ a : ℕ, a = a := fun a => by
+  have h : ∀ b : ℕ, b = b := fun b => by
+    have h' : b = b := by
+      rfl
+    exact h'
+  exact h a
 -> reflexive_at (x : α) : Prop := x = x
 + lambda_alias (a : α) : reflexive_at a := preserve (fun (x : α) => x = x) a (by rfl)
 + lambda_alias_applied (a : α) (h : reflexive_at a) : a = a := preserve (fun (x : α) => reflexive_at x) a h

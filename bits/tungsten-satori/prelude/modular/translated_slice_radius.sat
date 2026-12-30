@@ -1,0 +1,27 @@
+import modular.swept_support_radius
+import modular.polar_inverse_factors
+
++ cmat.double_ball.shift (n : ℕ) (R C : ℝ) (A X Y U V : Mat n n)
+    (x : cmat.double_ball n R X) (y : cmat.double_ball n R Y)
+    (u : cmat.double_ball n C U) (a : cmat.eq_on n U (cmat.mul n A X))
+    (b : cmat.eq_on n V (cmat.mul n A Y)) :
+    cmat.double_ball n (C*R*R) V
+  have nz : cmat.det n (cmat.inv n X)≠complex.zero
+    intro z
+    have h := cmat.det_congr n _ _ (cmat.mul_inv_eq_id n X x.1)
+    rw [cmat.det_mul,z,complex.mul_zero,cmat.det_id] at h;exact complex.one_ne_zero h.symm
+  have v : cmat.radius n (cmat.inv n (cmat.inv n X))≤R
+    rw [←cmat.radius.congr n _ _ (cmat.inv_inv_eq n X x.1)];exact x.2.1
+  have h : cmat.eq_on n A (cmat.mul n U (cmat.inv n X))
+    have t := cmat.mul_eq_on n _ _ _ _ a (cmat.eq_on_refl n (cmat.inv n X))
+    exact cmat.eq_on_symm n _ _ (cmat.eq_on_trans n _ _ _ t (cmat.polar.cancel_right n A X (cmat.inv n X) (by unfold cmat.eq_on;exact cmat.mul_inv_eq_id n X x.1)))
+  have r := cmat.radius.bounded_left n U _ A u.1 nz h R C x.2.2 v u.2.1 u.2.2
+  exact cmat.radius.bounded_left n A Y V r.1 y.1 b R (C*R) y.2.1 y.2.2 r.2.1 r.2.2
+
++ fgl.bounded_sample.shift (N n : ℕ) (R C : ℝ) (A X Y U V : ℕ → Mat n n)
+    (x : fgl.bounded_sample N n R X) (y : fgl.bounded_sample N n R Y)
+    (u : fgl.bounded_sample N n C U)
+    (a : ∀ i<euler_totient N, cmat.eq_on n (U i) (cmat.mul n (A i) (X i)))
+    (b : ∀ i<euler_totient N, cmat.eq_on n (V i) (cmat.mul n (A i) (Y i))) :
+    fgl.bounded_sample N n (C*R*R) V
+  intro i hi;exact cmat.double_ball.shift n R C (A i) (X i) (Y i) (U i) (V i) (x i hi) (y i hi) (u i hi) (a i hi) (b i hi)

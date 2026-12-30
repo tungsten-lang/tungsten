@@ -1,4 +1,4 @@
-import graph47_class_moments
+import graph47.class_moments
 
 + rqt.pair_totals : g47.totals fp.unit 0 1 = 56 ∧ g47.totals fp.unit 165 1 = 72 ∧
     g47.totals (fun i j => 0) 165 0 = 0

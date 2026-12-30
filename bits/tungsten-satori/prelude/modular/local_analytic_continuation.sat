@@ -1,0 +1,72 @@
+-- Real-interval continuation with a different holomorphic extension
+-- at each point. This permits the polar frame to vary between charts.
+import modular.analytic_compact_average
+
+-> ktype.germ (f : ℝ → ℂ) (a : ℝ) : Prop :=
+  ∃ F : ℂ → ℂ, is_canalytic_at F (complex.of_real a) ∧ ∃ r : ℝ, 0<r ∧
+    ∀ t : ℝ, 0≤t → t≤1 → |t-a|<r → f t=F (complex.of_real t)
+
++ ktype.germ.sub (f g : ℝ → ℂ) (a : ℝ) (u : ktype.germ f a) (v : ktype.germ g a) :
+    ktype.germ (fun t => complex.sub (f t) (g t)) a
+  obtain ⟨F,c,r,p,h⟩ := u;obtain ⟨G,d,s,q,k⟩ := v
+  refine ⟨fun z => complex.sub (F z) (G z),is_canalytic_at.sub F G _ c d,min r s,lt_min.real r s 0 p q,?_⟩
+  intro t l m e;rw [h t l m (by linarith [min_le_left.real r s]),k t l m (by linarith [min_le_right.real r s])]
+
++ ktype.germ.extend (f : ℝ → ℂ) (a : ℝ) (p : 0<a) (b : a≤1) (h : ktype.germ f a)
+    (v : ∀ t : ℝ, 0≤t → t<a → f t=complex.zero) :
+    ∃ δ : ℝ, 0<δ ∧ ∀ t : ℝ, a≤t → t≤1 → t<a+δ → f t=complex.zero
+  obtain ⟨F,⟨c,r,s⟩,d,u,e⟩ := h
+  have ray : ∀ y : ℝ, 0<y → y<min a d →
+      F (complex.add (complex.of_real a) (complex.smul y (complex.neg complex.one)))=complex.zero
+    intro y l m
+    have z : complex.add (complex.of_real a) (complex.smul y (complex.neg complex.one))=complex.of_real (a-y) := by apply complex.ext <;> simp <;> ring
+    have w : a-y-a=0-y := by ring
+    have k : |a-y-a|<d := by rw [w,abs_neg.real,abs_of_nonneg.real y (by linarith)];linarith [min_le_right.real a d]
+    have q : 0≤a-y := by linarith [min_le_left.real a d]
+    rw [z,←e (a-y) q (by linarith) k];exact v (a-y) q (by linarith)
+  have nz : complex.neg complex.one≠complex.zero
+    intro j;have z : complex.re (complex.neg complex.one)=complex.re complex.zero := by rw [j]
+    simp at z
+  have zero := is_cpower_series_at.coeff_zero_of_ray F (complex.of_real a) (complex.neg complex.one) c r (min a d) s nz (lt_min.real a d 0 p u) ray
+  refine ⟨min r d,lt_min.real r d 0 s.1 u,?_⟩;intro t l m j
+  have small : |t-a|<min r d := by rw [abs_of_nonneg.real _ (by linarith)];linarith
+  have near : complex.abs (complex.sub (complex.of_real t) (complex.of_real a))<r
+    rw [←complex.of_real_sub,complex.abs_of_real];linarith [min_le_left.real r d]
+  rw [e t (by linarith) m (by linarith [min_le_right.real r d])]
+  have lim := s.2.2 _ near
+  simp only [zero,complex.zero_mul] at lim
+  have z : (fun i => csum i (fun _ => complex.zero))=(fun _ => complex.zero)
+    funext i;exact csum.zero_of_all_zero i _ (by intro k hk;rfl)
+  rw [z] at lim;exact ctends_to.unique _ _ _ lim (ctends_to.const complex.zero)
+
++ ktype.continue (f : ℝ → ℂ) (h : ∀ t : ℝ, 0≤t → t≤1 → ktype.germ f t)
+    (v : ∃ δ : ℝ, 0<δ ∧ ∀ t : ℝ, 0≤t → t≤1 → t<δ → f t=complex.zero) :
+    f 1=complex.zero
+  obtain ⟨δ,p,start⟩ := v
+  set T := fun t => 0≤t ∧ t≤1 ∧ ∀ u : ℝ, 0≤u → u≤t → f u=complex.zero with hT
+  set b := min 1 (δ/2) with hb
+  have bp : 0<b := by rw [hb];exact lt_min.real 1 (δ/2) 0 (by linarith) (by linarith)
+  have bl : b≤1 := by rw [hb];exact min_le_left.real _ _
+  have bt : b ∈ T
+    rw [hT];refine ⟨by linarith,bl,?_⟩;intro u m n
+    apply start u m (by linarith);rw [hb] at n;linarith [min_le_right.real 1 (δ/2)]
+  have bound : upper_bound T 1 := by intro u m;rw [hT] at m;exact m.2.1
+  obtain ⟨a,q⟩ := sup_exists T ⟨b,bt⟩ ⟨1,bound⟩
+  have l : 0<a := by linarith [is_sup.le_of_mem T a b q bt]
+  have r := q.2 1 bound
+  have left : ∀ u : ℝ, 0≤u → u<a → f u=complex.zero
+    intro u m n;obtain ⟨x,c,g⟩ := is_sup.exists_gt T a u q n
+    rw [hT] at c;exact c.2.2 u m (by linarith)
+  obtain ⟨d,m,k⟩ := ktype.germ.extend f a l r (h a (by linarith) r) left
+  have z : a=1
+    by_contra ne
+    set w := min 1 (a+d/2) with hw
+    have big : a<w := by rw [hw];exact lt_min.real 1 (a+d/2) a (by linarith) (by linarith)
+    have wl : w≤1 := by rw [hw];exact min_le_left.real _ _
+    have good : w ∈ T
+      rw [hT];refine ⟨by linarith,wl,?_⟩
+      intro u x y;by_cases t : u<a
+      · exact left u x t
+      apply k u (by linarith) (by linarith);rw [hw] at y;linarith [min_le_right.real 1 (a+d/2)]
+    linarith [is_sup.le_of_mem T a w q good]
+  exact k 1 (by linarith) (by linarith) (by linarith)

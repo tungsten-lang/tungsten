@@ -1,0 +1,53 @@
+-- Restriction to the common neighbors of a pair preserves the
+-- complete incidence data by finite weighted summation.
+import finite.graph_intersections
+import finite.binary_listing
+
+-> gnb.common (E : ℕ → ℕ → ℝ) (i j t : ℕ) : ℝ := E i t*E j t
+
+-> gnb.local (E : ℕ → ℕ → ℝ) (T : ℕ → ℕ) (i j : ℕ) : ℝ := E (T i) (T j)
+
+-> gnb.view (E : ℕ → ℕ → ℝ) (T : ℕ → ℕ) (i j : ℕ) : ℝ := E i (T j)
+
++ gnb.induced (n m : ℕ) (E : ℕ → ℕ → ℝ) (s : srg.graph n E) (T : ℕ → ℕ)
+    (g : ∀ i < m, T i < n) : srg.graph m (gnb.local E T)
+  refine ⟨?_,?_,?_⟩
+  · intro i hi; exact s.1 _ (g i hi)
+  · intro i hi j hj; exact s.2.1 _ (g i hi) _ (g j hj)
+  · intro i hi j hj; exact s.2.2 _ (g i hi) _ (g j hj)
+
++ gnb.select (n m : ℕ) (d l u : ℝ) (E : ℕ → ℕ → ℝ) (h : srg.regular n d l u E)
+    (i j : ℕ) (hi : i < n) (hj : j < n) (e : i ≠ j) (v : u+(l-u)*E i j = (m:ℝ)) :
+    ∃ T, sel.full n m (gnb.common E i j) T
+  apply sel.exact_list
+  · intro t ht; rw [gnb.common]
+    obtain a | a := h.1.2.1 i hi t ht <;> obtain b | b := h.1.2.1 j hj t ht <;> rw [a,b] <;> decide
+  · have t := h.2.2 i hi j hj; rw [fp.unit,if_neg (by omega),v] at t
+    change finite_l2.dot n (E i) (E j) = (m:ℝ); linarith
+
++ gnb.both (n m : ℕ) (E : ℕ → ℕ → ℝ) (s : srg.graph n E)
+    (i j : ℕ) (hi : i < n) (hj : j < n) (T : ℕ → ℕ) (p : sel.full n m (gnb.common E i j) T)
+    (t : ℕ) (ht : t < m) : T t < n ∧ i ≠ T t ∧ j ≠ T t ∧ E i (T t) = 1 ∧ E j (T t) = 1
+  obtain ⟨g,r⟩ := p.1 t ht; rw [gnb.common] at r
+  have x : E i (T t) = 1
+    obtain v | v := s.2.1 i hi _ g
+    · rw [v] at r; linarith
+    · exact v
+  rw [x,one_mul.real] at r
+  refine ⟨g,?_,?_,x,r⟩
+  · intro e; rw [←e,s.1 i hi] at x; linarith
+  · intro e; rw [←e,s.1 j hj] at r; linarith
+
++ gnb.total (n m : ℕ) (E : ℕ → ℕ → ℝ) (i j : ℕ)
+    (T : ℕ → ℕ) (p : sel.full n m (gnb.common E i j) T) (t : ℕ) :
+    (∑ l < m, gnb.view E T t l) = gnb.three n E i j t
+  have h := p.2.2 (E t)
+  unfold gnb.view; rw [h]; unfold gnb.three; unfold fqm.product
+  apply sum_below.congr; intro l hl; rw [gnb.common,gnb.ones]; ring
+
++ gnb.cross (n m : ℕ) (E : ℕ → ℕ → ℝ) (i j : ℕ)
+    (T : ℕ → ℕ) (p : sel.full n m (gnb.common E i j) T) (t v : ℕ) :
+    finite_l2.dot m (gnb.view E T t) (gnb.view E T v) = gnb.four n E i j t v
+  have h := p.2.2 (fun l => E t l*E v l)
+  unfold finite_l2.dot; unfold gnb.view; rw [h]; unfold gnb.four; unfold fqm.product
+  apply sum_below.congr; intro l hl; rw [gnb.common]; ring

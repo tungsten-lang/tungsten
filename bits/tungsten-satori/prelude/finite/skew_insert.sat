@@ -1,0 +1,18 @@
+-- The old variance criterion covers the first sixteen steps.
+-- For larger gaps use the skew compression and Jacobi extension.
+import finite.skew_restore
+
++ fjc.insert (k n l : ℕ) (u : 47 ≤ k) (y : 2*(n+(l+1)) = k*(k+1)) (b : fja.room k (l+1))
+    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+  by_cases j : l+1 ≤ 16
+  · exact fva.insert k n l (by omega) y (fja.small k (l+1) u j) a A p z h
+  have f := fqr.span k n (l+1) (by omega) (by have w := b.1; omega) y a A p z h
+  have m : n+l+1 = n+(l+1) := by omega
+  obtain ⟨T,e,t,g⟩ := fqm.extend_matrices k n l (by rw [m]; exact y) a A p z h
+  have v : (k:ℝ)+1 = a^2-1 := by linarith
+  rw [m,v] at e; rw [m] at t
+  have s := b.1
+  have room := fja.cast k (l+1) b a z (by omega)
+  exact fja.restore k n (l+1) T a _ e t A g f (by nlinarith) (by omega) s p z room

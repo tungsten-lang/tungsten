@@ -1,0 +1,44 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Evaluation at the individual primes needed in the local index argument.
+import modular.local_prime_correlations
+
++ ladder.at_cutoff (Q N : ℕ) (A : ℝ) (f : ℕ → ℝ) :
+    ladder.local_gain Q N A f Q=A
+  have e : (∑ k<N, ladder.at_prime Q f k*(if Q=min_fac k then 1 else 0))=0
+    apply sum_below.eq_zero.real;intro k hk
+    unfold ladder.at_prime
+    by_cases v : pcount.rough Q k ∧ is_prime_power k
+    · have gt := (ladder.base_prime Q k v.1 v.2).1
+      have ne : Q≠min_fac k := by omega
+      rw [if_neg ne,mul_zero.real]
+    rw [if_neg v,zero_mul.real]
+  unfold ladder.local_gain;rw [e,mul_one.real,add_zero.real]
+
++ ladder.power_iff (Q i k : ℕ) (pi : prime i) (hi : Q<i) :
+    ((pcount.rough Q k ∧ is_prime_power k) ∧ i=min_fac k) ↔ ∃ j : ℕ, 1≤j ∧ k=i^j
+  constructor
+  · intro h
+    obtain ⟨p,j,pr,pj,eq⟩ := (is_prime_power.iff k).mp h.1.2
+    have e := h.2;rw [eq,min_fac.of_prime_pow p j pr pj] at e
+    exact ⟨j,pj,by rw [e,eq]⟩
+  intro h
+  obtain ⟨j,pj,e⟩ := h
+  have pp := (is_prime_power.iff k).mpr ⟨i,j,pi,pj,e⟩
+  have a := min_fac.spec k pp.1
+  have b : min_fac k=i := by rw [e,min_fac.of_prime_pow i j pi pj]
+  rw [b] at a
+  exact ⟨⟨⟨i,hi,a.2.1,pi,a.2.2.1⟩,pp⟩,by rw [b]⟩
+
++ ladder.above_cutoff (Q N : ℕ) (A : ℝ) (f : ℕ → ℝ) (i : ℕ) (pi : prime i) (hi : Q<i) :
+    ladder.local_gain Q N A f i=(∑ k<N, if ∃ j : ℕ, 1≤j ∧ k=i^j then f k else 0)
+  have ne : i≠Q := by omega
+  unfold ladder.local_gain;rw [if_neg ne,mul_zero.real,zero_add.real]
+  apply sum_below.congr;intro k hk;unfold ladder.at_prime
+  by_cases h : ∃ j : ℕ, 1≤j ∧ k=i^j
+  · have v := (ladder.power_iff Q i k pi hi).mpr h
+    rw [if_pos h,if_pos v.1,if_pos v.2,mul_one.real]
+  rw [if_neg h]
+  by_cases b : pcount.rough Q k ∧ is_prime_power k
+  · have c : i≠min_fac k := by intro e;exact h ((ladder.power_iff Q i k pi hi).mp ⟨b,e⟩)
+    rw [if_neg c,mul_zero.real]
+  rw [if_neg b,zero_mul.real]

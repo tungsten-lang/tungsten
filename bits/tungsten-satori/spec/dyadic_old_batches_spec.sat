@@ -1,4 +1,4 @@
-import dyadic_old_batches
+import dyadic.old_batches
 
 -- The two arities differ already for two slots and one wire.
 + batch_test.two :

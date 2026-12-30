@@ -1,0 +1,5 @@
+import modular.cell_cut_weight
+
+#axioms amp.cut_weight.large
+#axioms amp.cut_weight.pay
+#axioms amp.cell_majorant.weighted

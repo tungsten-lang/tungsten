@@ -1,5 +1,5 @@
-import dyadic_wire_sample
-import dyadic_wire_limit
+import dyadic.wire_sample
+import dyadic.wire_limit
 
 -> wl.x : sc.Expr := sc_arg 0
 -> wl.two : sc.Expr := ic.integer 1

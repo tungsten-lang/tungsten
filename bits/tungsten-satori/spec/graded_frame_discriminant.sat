@@ -1,0 +1,5 @@
+import modular.graded_frame_discriminant
+
+#axioms fher.class_frame.discriminant
+#axioms fher.class_frame.readings
+#axioms cuwa.common_basis.frame_discriminant

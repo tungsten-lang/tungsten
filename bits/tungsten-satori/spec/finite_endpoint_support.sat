@@ -1,0 +1,5 @@
+import modular.finite_endpoint_support
+
+#axioms cfam_list.of_pair_codes
+#axioms amp.term_orbit.finite_endpoints
+#axioms amp.term_orbit.finite_samples

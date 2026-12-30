@@ -1,0 +1,3 @@
+import modular.graded_archimedean_reduction
+
+#axioms cuwa.reduced.arch_all

@@ -1,0 +1,3 @@
+import modular.finite_period_column
+
+#axioms amp.fixed.period

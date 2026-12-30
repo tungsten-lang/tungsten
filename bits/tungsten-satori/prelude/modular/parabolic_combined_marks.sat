@@ -1,0 +1,34 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Nodes first, then the finite conditions and finally the
+-- point at infinity. All three use the same indexing convention.
+import modular.parabolic_light_budget
+
+-> hn.append (m n : ℕ) (r s : ℕ → α) (y : α) (i : ℕ) : α :=
+  if i<m then r i else if i<m+n then s (i-m) else y
+
+-> hn.marks (m n : ℕ) (r s : ℕ → ℕ) : ℕ → ℕ :=
+  hn.append m n r (fun i => s i+1) 0
+
++ hn.sum (m n : ℕ) (r s : ℕ → ℕ) (Y x : ℕ → α) (y : α) (S : ℕ → α → ℝ) :
+    (∑ i<m+n+1, S (hn.marks m n r s i) (hn.append m n Y x y i))=
+    (∑ i<m, S (r i) (Y i))+hn.bill S n s x y
+  rw [sum_below_succ,sum_below.split.real _ m n]
+  have a : (∑ i<m, S (hn.marks m n r s i) (hn.append m n Y x y i))=(∑ i<m, S (r i) (Y i))
+    apply sum_below.congr;intro i hi;unfold hn.marks hn.append;simp [hi]
+  have b : (∑ i<n, S (hn.marks m n r s (m+i)) (hn.append m n Y x y (m+i)))=(∑ i<n, S (s i+1) (x i))
+    apply sum_below.congr;intro i hi
+    have l : ¬m+i<m := by omega
+    have u : m+i<m+n := by omega
+    have v : m+i-m=i := by omega
+    unfold hn.marks hn.append;simp [l,u,v]
+  have c : S (hn.marks m n r s (m+n)) (hn.append m n Y x y (m+n))=S 0 y
+    have l : ¬m+n<m := by omega
+    have u : ¬m+n<m+n := by omega
+    unfold hn.marks hn.append;simp [l,u]
+  rw [a,b,c];unfold hn.bill;ring
+
++ hn.combined (X : ParabolicBundle α δ) (m n : ℕ) (r s : ℕ → ℕ) (Y x : ℕ → α) (y : α) (w : δ) :
+    hn.objective X (m+n+1) (hn.marks m n r s) (hn.append m n Y x y) w=
+      hn.objective X m r Y w+hn.load X n s x y w
+  have e := hn.sum m n r s Y x y (fun k z => X.contact k z w)
+  unfold hn.bill at e;unfold hn.objective hn.load;linarith

@@ -1,0 +1,56 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A version of power_series.coeff_unique using equality on a ray.
+-- This lets a real-axis analytic continuation control nonnegative moments.
+import analysis.power_series
+
++ landau.ray (f g : ℂ → ℂ) (z0 : ℂ) (a b : ℕ → ℂ) (r1 r2 : ℝ)
+    (h1 : is_cpower_series_at f z0 a r1) (h2 : is_cpower_series_at g z0 b r2)
+    (same : ∀ t : ℝ, 0<t → f (complex.add z0 (complex.smul t complex.one))=g (complex.add z0 (complex.smul t complex.one))) :
+    ∀ n : ℕ, a n = b n
+  set r := min r1 r2 with hr
+  have hr_pos : 0 < r := by rw [hr]; exact lt_min.real r1 r2 0 h1.1 h2.1
+  have h1s := is_cpower_series_at.shrink f z0 a r1 r h1 hr_pos (by rw [hr]; exact min_le_left.real r1 r2)
+  have h2s := is_cpower_series_at.shrink g z0 b r2 r h2 hr_pos (by rw [hr]; exact min_le_right.real r1 r2)
+  obtain ⟨M1, hM1, hMaj1⟩ := h1s.2.1
+  obtain ⟨M2, hM2, hMaj2⟩ := h2s.2.1
+  have hdiff : is_cpower_series_at (fun z => complex.sub (f z) (g z)) z0 (fun k => complex.sub (a k) (b k)) r
+    unfold is_cpower_series_at
+    constructor; exact hr_pos
+    constructor
+    · use M1 + M2; constructor; linarith; intro k
+      have ht := complex.abs_sub_le_sum (a k) (b k)
+      have hm := mul_le_mul_of_nonneg_right.real (complex.abs (complex.sub (a k) (b k))) (complex.abs (a k) + complex.abs (b k)) (r ^ k) ht (pow_nonneg.real r (by linarith) k)
+      linarith [hMaj1 k, hMaj2 k]
+    · intro z hz
+      have hl := ctends_to.sub (fun N => csum N (fun k => complex.mul (a k) (cpow_nat (complex.sub z z0) k))) (fun N => csum N (fun k => complex.mul (b k) (cpow_nat (complex.sub z z0) k))) (f z) (g z) (h1s.2.2 z hz) (h2s.2.2 z hz)
+      have hfe : (fun N => complex.sub (csum N (fun k => complex.mul (a k) (cpow_nat (complex.sub z z0) k))) (csum N (fun k => complex.mul (b k) (cpow_nat (complex.sub z z0) k)))) = (fun N => csum N (fun k => complex.mul (complex.sub (a k) (b k)) (cpow_nat (complex.sub z z0) k)))
+        funext N
+        have hgen : ∀ M : ℕ, complex.sub (csum M (fun k => complex.mul (a k) (cpow_nat (complex.sub z z0) k))) (csum M (fun k => complex.mul (b k) (cpow_nat (complex.sub z z0) k))) = csum M (fun k => complex.mul (complex.sub (a k) (b k)) (cpow_nat (complex.sub z z0) k))
+          intro M; induction M with m ihm
+          · rw [csum.zero, csum.zero, csum.zero]; apply complex.ext <;> simp
+          · rw [succ_eq_add_one.nat, csum.succ, csum.succ, csum.succ, ← ihm]; apply complex.ext <;> simp <;> ring
+        exact hgen N
+      rw [hfe] at hl; exact hl
+  have hcz := is_cpower_series_at.coeff_zero_of_ray (fun z => complex.sub (f z) (g z)) z0 complex.one (fun k => complex.sub (a k) (b k)) r r hdiff complex.one_ne_zero hr_pos (by intro t p _;rw [same t p,complex.sub_self])
+  intro n
+  have hn := hcz n
+  apply complex.ext
+  · have hr0 : complex.re (complex.sub (a n) (b n)) = complex.re complex.zero := by rw [hn]
+    simp at hr0; linarith
+  · have hi0 : complex.im (complex.sub (a n) (b n)) = complex.im complex.zero := by rw [hn]
+    simp at hi0; linarith
+
++ landau.real_eq (F G : ℂ → ℂ) (a : ℝ) (l : a≤3)
+    (hf : ∀ x : ℝ, a<x → is_canalytic_at F (complex.of_real x))
+    (hg : ∀ x : ℝ, a<x → is_canalytic_at G (complex.of_real x))
+    (same : ∀ z, 3<complex.re z → F z=G z)
+    (x : ℝ) (h : a<x) : F (complex.of_real x)=G (complex.of_real x)
+  have step : ∀ t : ℝ, 0≤t → t≤1 →
+      ∃ y : ℝ, a<y ∧ complex.add (complex.of_real 4) (complex.smul t (complex.sub (complex.of_real x) (complex.of_real 4)))=complex.of_real y
+    intro t u v;exact ⟨4+t*(x-4),by nlinarith,by ring⟩
+  apply is_canalytic_on.identity_segment F G (complex.of_real 4) (complex.of_real x) 1 (by linarith)
+  · intro t u v;obtain ⟨y,p,e⟩ := step t u v;rw [e];exact hf y p
+  · intro t u v;obtain ⟨y,p,e⟩ := step t u v;rw [e];exact hg y p
+  intro z hz
+  have m := complex.re_abs_le (complex.sub z (complex.of_real 4));simp at m
+  exact same z (by linarith [neg_le_abs.real (complex.re z-4)])

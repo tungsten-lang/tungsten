@@ -1,0 +1,6 @@
+import modular.matrix_stacked_constraints
+
+#axioms cmat.from_rows.test_product
+#axioms cmat.from_rows.det_test
+#axioms cmat.from_rows.mem
+#axioms cmat.from_cols.mem

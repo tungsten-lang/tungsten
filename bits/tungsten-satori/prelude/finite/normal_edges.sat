@@ -1,0 +1,54 @@
+-- An edge carries a common normal that detects its opposite edge.
+import finite.normal_switch
+
+-> fxt.net (k d n : ℕ) (L : ℕ → (ℕ → ℝ) → ℕ → ℝ) (A : ℕ → ℕ → ℝ) : Prop :=
+  fhn.tests d n L A ∧ (∀ i < n, fxt.small d (L i)) ∧
+  (∀ i < n, ∀ j < n, fpl.joint d (L i) (L j)) ∧ ∀ i < n, ∃ U, L i = fbi.map k U
+
+-> fxt.edge (d : ℕ) (L : ℕ → α → ℕ → ℝ) (A : ℕ → α) (i j m l : ℕ) (p : ℕ → ℝ) : Prop :=
+  fpl.normal d (L i) p ∧ fpl.normal d (L j) p ∧ finite_l2.dot d p (L m (A l)) ≠ 0
+
+-- Any common diagonal value gives a family of symmetric tests.
++ fxt.tests (k d n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ i < d, smq.sym (M i)) (h : fbt.cross k d M)
+    (A : ℕ → ℕ → ℝ) (r : flr.detect k n A)
+    (p : ∀ i < n, ∀ j < n, ∀ l < d, fbt.B k M (A i) (A i) l = fbt.B k M (A j) (A j) l) :
+    fhn.tests d n (fun i => fbt.B k M (A i)) A
+  refine ⟨?_,?_,?_⟩
+  · intro i hi j hj; constructor
+    · intro y z; rw [fbt.fold k d M s h (A i),fbt.fold k d M s h (A j),fci.replace d _ _ (p i hi j hj)]
+    intro y z; exact fbt.exchange k d M s h (A i) y (A j) z
+  · intro i hi j hj u; exact fbt.flip k d M s u (A i) (A j)
+  intro i hi u e
+  obtain ⟨x,g⟩ := e
+  by_contra b
+  have z : fbi.orth k n A (fbt.vec k d M u (A i))
+    intro j hj; rw [←fbt.pair]; by_contra t; exact b ⟨j,hj,t⟩
+  apply g; rw [fbt.pair]; exact flr.span k n A r _ z x
+
++ fxt.flip (d : ℕ) (L : ℕ → α → ℕ → ℝ) (A : ℕ → α) (i j m l : ℕ) (p : ℕ → ℝ)
+    (b : fxt.edge d L A i j m l p) : fxt.edge d L A j i m l p
+  exact ⟨b.2.1,b.1,b.2.2⟩
+
++ fxt.rev (d n : ℕ) (L : ℕ → α → ℕ → ℝ) (A : ℕ → α) (t : fhn.tests d n L A)
+    (i j m l : ℕ) (hm : m < n) (hl : l < n) (p : ℕ → ℝ)
+    (b : fxt.edge d L A i j m l p) : fxt.edge d L A i j l m p
+  exact ⟨b.1,b.2.1,by rw [t.2.1 l hl m hm p]; exact b.2.2⟩
+
++ fxt.pivot (k d n : ℕ) (L : ℕ → (ℕ → ℝ) → ℕ → ℝ) (A : ℕ → ℕ → ℝ) (t : fxt.net k d n L A)
+    (i j m l : ℕ) (hi : i < n) (hj : j < n) (hm : m < n) (hl : l < n) (p q r : ℕ → ℝ)
+    (P : fxt.edge d L A i j m l p) (Q : fxt.edge d L A i m j l q)
+    (R : fxt.common d (L i) (L l) r) (a : ¬fpl.inside d (L i) (L j (A m))) :
+    fxt.edge d L A i l j m r
+  obtain ⟨⟨z,b⟩,u,v⟩ := R
+  refine ⟨u,v,?_⟩; intro h
+  apply a
+  exact (t.2.1 i hi p q r P.1 Q.1 u (L m (A l)) (L j (A l)) z P.2.2 (Q.2.1 (A l)) (by rw [t.1.2.1 m hm l hl r,v (A m)]) Q.2.2
+    (by rw [t.1.2.1 j hj l hl r,v (A j)]) b _ (P.2.1 (A m)) (by rw [t.1.2.1 j hj m hm q,Q.2.1 (A j)]) h)
+
++ fxt.close (k d n : ℕ) (L : ℕ → (ℕ → ℝ) → ℕ → ℝ) (A : ℕ → ℕ → ℝ) (t : fxt.net k d n L A)
+    (i j m l : ℕ) (hi : i < n) (hj : j < n) (hm : m < n) (hl : l < n) (p q r : ℕ → ℝ)
+    (P : fxt.edge d L A i j m l p) (Q : fxt.edge d L A i m j l q) (R : fxt.edge d L A i l j m r)
+    (z : ℕ → ℝ) (a : finite_l2.dot d p z = 0) (b : finite_l2.dot d q z = 0) (c : finite_l2.dot d r z = 0) :
+    fpl.inside d (L i) z
+  exact (t.2.1 i hi p q r P.1 Q.1 R.1 (L m (A l)) (L j (A l)) (L j (A m)) P.2.2 (Q.2.1 (A l))
+    (by rw [t.1.2.1 m hm l hl r,R.2.1 (A m)]) Q.2.2 (by rw [t.1.2.1 j hj l hl r,R.2.1 (A j)]) R.2.2 z a b c)

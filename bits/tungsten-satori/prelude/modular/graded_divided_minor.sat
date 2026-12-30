@@ -1,0 +1,31 @@
+-- Recover the full norm of the modulus from the index of
+-- the divided two-row frame, including the factor at infinity.
+import modular.graded_divided_lattice
+import modular.graded_marked_minor
+
++ cuwa.divided_rows.recover (q : ℂ) (nz : q≠complex.zero) (M : ℕ → ℕ → ℂ) :
+    complex.mul q (cmat.det 2 (cuwa.divided_rows q M))=cmat.det 2 M
+  rw [cuwa.divided_rows.det,←complex.mul_assoc,complex.mul_inv_cancel q nz,complex.one_mul]
+
++ clmn.frame_index.divided (N0 d s Q : ℕ) (par : cm_params N0 d) (pos : 1≤Q)
+    (A : ℕ → ℕ → ℂ) (reg : cmat.gl_over (cm_field d (cm_N1 N0 s)) 2 A)
+    (C : (ℂ → ℝ) → ℕ → ℕ → ℂ) (v : ℝ) (c : fher.frame (cm_field d (cm_N1 N0 s)) 2 2 C)
+    (idx : clmn.frame_index (cm_field d (cm_N1 N0 s)) 2 C v)
+    (int : frame_ring.matrix (cm_field d (cm_N1 N0 s)) 2 2 (frame_ring.prod 2 (fun _ => cuwa.divided_rows (ccm_box.den Q) A) C)) :
+    let N := cm_N1 N0 s in
+    (Q:ℝ)^(2*euler_totient N)≤ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) (cmat.det 2 A)*v
+  have ok := ctf.field_ok_of_params N0 d s par
+  have lat := cm_field.ccm_lattice_basis _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have nz := ccm_box.den_ne_zero Q pos
+  have eq := cuwa.divided_rows.recover _ nz A
+  have full : cmat.gl_over (cm_field d (cm_N1 N0 s)) 2 (cuwa.divided_rows (ccm_box.den Q) A)
+    refine ⟨cuwa.divided_rows.mem _ lat.nf.1 _ (csubfield.of_nat_mem _ lat.nf.1 Q) nz A reg.1,?_⟩
+    intro h; rw [h,complex.mul_zero] at eq; apply reg.2; rw [←eq]
+  have fr := fher.frame.scale _ _ 2 lat.nf _ full C c
+  have vol := clmn.frame_index.scale N0 d s 2 par _ full C c v idx
+  have low := clmn.frame_index.integral _ _ 2 ok _ fr int _ vol
+  rw [←eq,ccm_norm.mul _ _ _ _ _ _ lat]
+  unfold ccm_box.den at low ⊢
+  rw [ccm_norm.nat_cast _ _ _ _ _ _ lat,mul_assoc.real]
+  have k := mul_le_mul_of_nonneg_left.real _ _ ((Q:ℝ)^(2*euler_totient (cm_N1 N0 s))) low (pow_nonneg.real _ _ (cast_nonneg.real Q))
+  rw [mul_one.real] at k; exact k

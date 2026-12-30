@@ -1,0 +1,21 @@
+-- A single natural number encodes f independent columns
+-- with b-1 free digits each.
+import modular.finite_free_column
+import algebra.vector_fourier
+
+-> fmat.free_digits (q b f a j : ℕ) : ℕ → ℕ :=
+  fvec.decode q (b-1) (fvec.decode (q^(b-1)) f a j)
+
++ fmat.free_digits.small (q b f a j : ℕ) (pq : 0<q) :
+    ∀ i<b-1, fmat.free_digits q b f a j i<q
+  unfold fmat.free_digits; exact fvec.decode_valid q (b-1) _ pq
+
++ fmat.free_digits.inj (q b f a t : ℕ) (pq : 0<q)
+    (ha : a<q^((b-1)*f)) (ht : t<q^((b-1)*f))
+    (eq : ∀ j<f, ∀ i<b-1, fmat.free_digits q b f a j i=fmat.free_digits q b f t j i) :
+    a=t
+  have pos := pow_pos.nat q (b-1) pq
+  rw [pow_mul.nat] at ha ht
+  apply fvec.decode.inj (q^(b-1)) f pos a t ha ht
+  intro j hj
+  exact fvec.decode.inj q (b-1) pq _ _ (fvec.decode_valid _ f a pos j hj) (fvec.decode_valid _ f t pos j hj) (eq j hj)

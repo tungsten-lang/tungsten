@@ -1,0 +1,43 @@
+-- Bounds for the attained maximum in a fixed fiber, together with
+-- examples at every admissible wire price below the top endpoint.
+import dyadic.anchor_bound
+import dyadic.fiber_ceiling
+
++ db.fiber_bounds (d : ℕ) (hd : 0 < d) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    ∃ G, db.extension d s H G ∧ 0 ≤ db.excess H G ∧
+      2*(s*log 2-H db.wire) ≤ (d:ℝ)*(db.excess H G+H db.wire) ∧
+      2*(s*log 2) ≤ ((d:ℝ)+1)*(db.excess H G+H db.wire) ∧
+      db.excess H G ≤ 2*(s*log 2)-H db.wire ∧
+      db.excess H G ≤ s*log 7-2*H db.wire ∧
+      (∀ F, db.extension d s H F → db.excess H F ≤ db.excess H G) ∧
+      (∀ z : ℝ, db.relative d s H db.spokes db.ab z ↔ db.excess H G < z)
+  obtain ⟨G,g,lo,up,m,t⟩ := db.excess_ceiling d s H h
+  obtain ⟨F,f,a,b⟩ := db.anchor_bound d hd s hs H h
+  have l : F db.ap + F db.bp ≤ db.excess H G + H db.wire
+    have u := m F f; unfold db.excess at u ⊢; linarith
+  refine ⟨G,g,lo,?_,?_,?_,up,m,t hs⟩
+  · linarith [mul_le_mul_of_nonneg_left.real _ _ (d:ℝ) l (cast_nonneg.real d)]
+  · linarith [mul_le_mul_of_nonneg_left.real _ _ ((d:ℝ)+1) l (by linarith [cast_nonneg.real d])]
+  · have r : db.triangle d s (G db.ap) (G db.bp) (H db.wire) := by exact ⟨G,g.1,rfl,rfl,g.2 db.wire⟩
+    have u := db.triangle_bounds d s _ _ _ hs r
+    unfold db.excess; linarith [u.1.2,u.2.1.2]
+
++ db.above_examples (d : ℕ) (hd : 0 < d) (s w : ℝ) (hs : 0 < s) (lo : 0 ≤ w) (hi : w < s*log 2) :
+    ∃ H, spectral.Point (db.Odata d s) H ∧ H db.wire = w ∧
+      ∃ G, db.extension d s H G ∧ db.excess H G = 2*(s*log 2-w) ∧ 0 < db.excess H G
+  obtain ⟨H,h,u,a,b,p,f⟩ := db.anchor_family (d-1) s w hs lo (by linarith)
+  have e : d-1+1 = d := by omega
+  rw [e] at p h
+  obtain ⟨G,g,x,y⟩ := p
+  exact ⟨H,h,u,G,g,by unfold db.excess; rw [x,y,u]; ring,by unfold db.excess; linarith⟩
+
++ db.full_diagonal_fiber (d : ℕ) (hd : 0 < d) (s : ℝ) (hs : 0 < s) :
+    ∃ H, spectral.Point (db.Odata d s) H ∧ H db.wire = 0 ∧
+      (∀ x y : ℝ, db.pair_at d s H x y ↔ x = y ∧ 0 ≤ x ∧ x ≤ s*log 2) ∧
+      (∀ z : ℝ, db.relative d s H db.spokes db.ab z ↔ 2*(s*log 2) < z)
+  have l := mul_pos.real s _ hs (log_pos 2 (by decide))
+  obtain ⟨H,h,u,a,b,p,f⟩ := db.anchor_family (d-1) s 0 hs (by decide) (by linarith)
+  have e : d-1+1 = d := by omega
+  rw [e] at h a
+  exact ⟨H,h,u,db.anchor_full d (d-1) (by omega) s H h u a,db.anchor_threshold d (d-1) (by omega) s hs H h u a⟩

@@ -1,6 +1,6 @@
 -- Consequences for plans with rounded powers and term costs.
 import six_dual_prices
-import dyadic_six_planes
+import dyadic.six_planes
 
 + cw6.round (p : cw6.Plan) (X Y Z : ℕ) (u : cw6.fits p X Y Z)
     (x y z L : ℝ) (a : 0 ≤ x) (b : 0 ≤ y) (c : 0 ≤ z) (l : 0 ≤ L)

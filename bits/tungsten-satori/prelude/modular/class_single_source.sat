@@ -1,0 +1,23 @@
+-- Realize a class transform through a single prescribed source function.
+import modular.class_kernel_image
+
+-> ClassThetaKernel.single_source_matrix (K : ClassThetaKernel α) (S : MetricFrame) (e : ℕ → α → ℂ) (base : α) (q : ℕ) : Mat (S.ambient) (K.forms.space.dim) :=
+  fun i r => if i=q then complex.mul (complex.inv (e q base)) (K.rows r base) else complex.zero
+
++ ClassThetaKernel.single_source_column (K : ClassThetaKernel α) (S : MetricFrame) (e : ℕ → α → ℂ) (base : α) (q : ℕ) (hq : q<S.ambient) (x : α) (r : ℕ) :
+    period.columns S.ambient e (K.single_source_matrix S e base q) r x=complex.mul (complex.mul (e q x) (complex.inv (e q base))) (K.rows r base)
+  unfold period.columns period.synthesis ClassThetaKernel.single_source_matrix
+  set a := complex.mul (complex.inv (e q base)) (K.rows r base) with ha
+  have eq : ∀ i<S.ambient, complex.mul (e i x) (if i=q then a else complex.zero)=(if i=q then complex.mul (e i x) a else complex.zero)
+    intro i hi; by_cases hit : i=q
+    · simp only [if_pos hit]
+    · simp only [if_neg hit,complex.mul_zero]
+  rw [csum.congr S.ambient _ _ eq,csum.single S.ambient q (fun i => complex.mul (e i x) a) hq,ha,complex.mul_assoc]
+
++ ClassThetaKernel.single_source_fixed (K : ClassThetaKernel α) (S : MetricFrame) (e : ℕ → α → ℂ) (base : α) (q : ℕ) (hq : q<S.ambient)
+    (nonzero : e q base≠complex.zero) (x : α) (fixed : e q x=e q base) (rows : ∀ r<K.forms.space.dim, K.rows r x=K.rows r base) :
+    ∀ r<K.forms.space.dim, period.columns S.ambient e (K.single_source_matrix S e base q) r x=K.rows r x
+  intro r rr; rw [ClassThetaKernel.single_source_column K S e base q hq x r,fixed,complex.mul_inv_cancel _ nonzero,complex.one_mul,rows r rr]
+
+#axioms ClassThetaKernel.single_source_column
+#axioms ClassThetaKernel.single_source_fixed

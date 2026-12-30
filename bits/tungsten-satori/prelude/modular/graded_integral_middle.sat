@@ -1,0 +1,35 @@
+-- Integrality of the middle readings follows from transport
+-- of the flag and the unimodular local Gram matrices.
+import modular.graded_middle_pairing
+
++ cuwa.middle_values.integral (E : ℂ → Prop) (r n b k : ℕ) (nf : cnf E r) (F : frame_ring.base E)
+    (room : b+k<n) (H A : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H)
+    (h : ∀ i<n, ∀ j<n, E (H i j)) (a : ∀ i<n, ∀ j<n, E (A i j))
+    (J T M : (ℂ → ℝ) → ℕ → ℕ → ℂ) (m : cuwa.middle_basis E n b k J M)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (T w) (J w)) cmat.id)
+    (gl : frame_ring.compact n (fun w => cuwa.gram n H (T w) (T (cm_conj_place w))))
+    (live : ∀ w, cfin_place w → ∀ i<n, ∀ j<k+1, w (cmat.mul n (J w) A i (b+j))≤1) :
+    frame_ring.matrix E (k+1) (b+1) (cuwa.middle_values n b k H A M)
+  have rep : fher.rep E (k+1) (b+1) (cuwa.middle_values n b k H A M)
+    unfold cuwa.middle_values
+    apply fher.rep.mul E r (k+1) (b+1) (b+1) nf _ M _ m.1.rep
+    apply fher.rep.fixed E r (k+1) (b+1) nf
+    intro i hi j hj
+    have u : cuwa.middle_slot b k j<n
+      unfold cuwa.middle_slot; by_cases y : j<b
+      · rw [if_pos y]; omega
+      rw [if_neg y]; omega
+    unfold cuwa.middle_columns cuwa.frame_head cmat.adj cmat.mul
+    apply F.closed; apply csubring.csum_mem E nf.1.1; intro l hl
+    exact nf.1.1.2.2.2.2 _ _ (h _ u l hl) (a l hl (b+i) (by omega))
+  intro i hi j hj
+  apply frame_ring.entry.of_rep E _ (rep i hi j hj)
+  intro w fw
+  have cv := frame_ring.at_conj w fw
+  rw [cuwa.middle_values.local n b k room H A _ _ _ _ M w herm (inv w fw) (inv _ cv) i j hi]
+  obtain ⟨p,pw⟩ := fw
+  apply cmat.val_product_entry p n w pw
+  · intro l hl; apply cmat.val_product_entry p n w pw
+    · intro t ht; exact live _ cv t ht i hi
+    intro t ht; exact (gl w ⟨p,pw⟩).1 t ht l hl
+  intro t ht; exact (m.2.mat t ht j hj).integral w ⟨p,pw⟩

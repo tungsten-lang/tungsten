@@ -1,0 +1,35 @@
+-- Uniform power envelope when the same R bounds dimension, labels and entries.
+import modular.polar_integral_variation
+
++ dsnear.psi.power_cost (n N L : ℕ) (β R δ : ℝ)
+    (pos : 1≤n) (count : n*n≤N) (size : (L : ℝ)≤β) (large : 2400≤β)
+    (big : (n : ℝ)≤R) (r : β≤R) (p : 0≤δ) :
+    2*β^(16*N)*(12*(L : ℝ)*(R^9*δ*(2*((n : ℝ)*R^4))^n))≤R^(34*N)*δ
+  have b : 0≤R := by linarith
+  have s : 2*((n : ℝ)*R^4)≤R^6
+    have h : 2*(n : ℝ)≤R^2 := by nlinarith
+    linarith [mul_le_mul_of_nonneg_right.real _ _ _ h (pow_nonneg.real R 4 b)]
+  have j : 0≤2*((n : ℝ)*R^4) := by nlinarith [cast_nonneg.real n,pow_nonneg.real R 4 b]
+  have k := pow_le_pow_left.real _ _ n j s
+  have w : 0≤R^9*δ := by nlinarith [pow_nonneg.real R 9 b]
+  have t := mul_le_mul_of_nonneg_left.real _ _ _ k w
+  have l : 12*(L : ℝ)≤R^2 := by nlinarith
+  have f := mul_le_mul.real _ _ _ _ l t (by nlinarith [pow_nonneg.real _ n j]) (by nlinarith)
+  have y := pow_le_pow_left.real β R (16*N) (by linarith) r
+  have u : 2*β^(16*N)≤R*R^(16*N) := by nlinarith [pow_nonneg.real β (16*N) (by linarith)]
+  have v : 0≤R^9*δ*(2*((n : ℝ)*R^4))^n := by nlinarith [pow_nonneg.real _ n j]
+  have z := mul_le_mul.real _ _ _ _ u f (by nlinarith [cast_nonneg.real L]) (by nlinarith [pow_nonneg.real R (16*N) b])
+  have e : R*R^(16*N)*(R^2*(R^9*δ*(R^6)^n))=R^(16*N+12+6*n)*δ
+    rw [pow_add.real R (16*N+12) (6*n),pow_add.real R (16*N) 12,pow_mul.real R 6 n];ring
+  rw [e] at z
+  have h := pow_le_pow_right.real R (16*N+12+6*n) (34*N) (by linarith) (by nlinarith)
+  exact le_trans.real _ _ _ z (mul_le_mul_of_nonneg_right.real _ _ _ h p)
+
++ dsnear.psi.power_variation (n N L : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (β : ℝ)
+    (pos : 1≤n) (hs : cmat.is_sign_vec n s) (lab : dsnear.labels n L l)
+    (count : n*n≤N) (size : (L : ℝ)≤β) (large : 2400≤β)
+    (A D : ℕ → ℕ → ℂ) (u : cmat.is_indef_unitary n s A) (v : cmat.is_indef_unitary n s D)
+    (R δ : ℝ) (big : (n : ℝ)≤R) (r : β≤R) (p : 0≤δ) (q : δ≤1) (h : cmat.close_entries n A D R (δ*δ)) :
+    complex.abs (complex.sub (dsnear.psi n s l A) (dsnear.psi n s l D))≤R^(34*N)*δ
+  have t := dsnear.psi.variation n N L s l β pos hs lab count size large A D u v R δ big (by linarith) p q h
+  exact le_trans.real _ _ _ t (dsnear.psi.power_cost n N L β R δ pos count size large big r p)

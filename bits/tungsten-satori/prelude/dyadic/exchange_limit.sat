@@ -1,0 +1,52 @@
+-- An exponential term with a fixed positive coefficient cannot
+-- be covered at all powers by a strictly smaller positive base.
+import dyadic.matching_exchange
+import dyadic.support_star
+
++ xw.growth (a b x y : ℝ) (p : 0 < a) (q : 0 < b) (u : 0 < x) (v : 0 < y)
+    (h : ∀ n : ℕ, a*x^n ≤ b*y^n) : x ≤ y
+  by_contra l
+  have z := (log_lt_log y x v u).mpr (by linarith)
+  obtain ⟨n,t⟩ := exists_nat_gt.real ((log b-log a)/(log x-log y))
+  have m := (div_lt_iff.real (log b-log a) (n:ℝ) (log x-log y) (by linarith)).mp t
+  have r := (log_le_log _ _ (mul_pos.real a _ p (pow_pos.real x n u)) (mul_pos.real b _ q (pow_pos.real y n v))).mpr (h n)
+  rw [log_mul _ _ p (pow_pos.real x n u),log_mul _ _ q (pow_pos.real y n v),log_pow x n u,log_pow y n v] at r
+  linarith
+
++ xw.dominant (P R Y : ℝ) (p : 0 < P) (r : 0 < R) (a : P ≤ Y) (b : 2 ≤ Y) (s : R < 2)
+    (h : ∀ n : ℕ, (4:ℝ)^n ≤ P^n+2^n*(2^n+1)*R/2) : 4 ≤ Y
+  apply xw.growth (2-R) (2+R) 4 Y (by linarith) (by linarith) (by decide) (by linarith)
+  intro n
+  have t := h n
+  have e : (4:ℝ)^n = 2^n*2^n := by rw [←mul_pow.real]; congr 1; decide
+  have u := pow_le_pow_left.real P Y n (by linarith) a
+  have v := mul_le_mul_of_nonneg_right.real _ _ R (pow_le_pow_left.real 2 Y n (by decide) b) (by linarith)
+  rw [e] at t ⊢; linarith
+
++ xw.saturate (P R : ℝ) (p : 0 < P) (r : 0 < R)
+    (h : ∀ n : ℕ, (4:ℝ)^n ≤ P^n+2^n*(2^n+1)*R/2) : 4 ≤ P ∨ 2 ≤ R
+  by_cases a : 2 ≤ R
+  · right; exact a
+  left; by_cases b : 2 ≤ P
+  · exact xw.dominant P R P p r (by linarith) b (by linarith) h
+  · have t := xw.dominant P R 2 p r (by linarith) (by decide) (by linarith) h
+    linarith
+
++ xw.dyadic (d i j n : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    spectral.value s (H (dal.edge i j (2^n))) = spectral.value s (dhx.edge H i j)^n
+  have t := logw.power _ (dal.adds d s H h (dj.ends i j)) 2 (by decide) n
+  have u := dal.same d s H h _ _ (dal.binary d (dj.ends i j))
+  change H (db.alphabet (2^n) (dj.ends i j)) = (n:ℝ)*H (db.alphabet 2 (dj.ends i j)) at t
+  rw [←u] at t
+  unfold spectral.value; unfold dal.edge; rw [t,mul_div_assoc.real,exp_nat_mul]; rfl
+
++ db.matching_powers (d n : ℕ) (p : 2 ≤ d) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    spectral.value s (dhx.edge H 0 2+dhx.edge H 1 3)^n ≤
+    spectral.value s (dhx.edge H 0 3+dhx.edge H 1 2)^n + 2^n*(2^n+1)*spectral.value s (dhx.edge H 2 3)/2
+  have v := sc.evaluate db.old (db.oldBelow d) s hs H h
+  have t := db.matching_bound d (2^n) p (pow_pos.nat 2 n (by decide)) _ v
+  have e : ((2:ℕ):ℝ) = 2 := by decide
+  have u : H (dal.edge 2 3 2) = dhx.edge H 2 3 := by symm; exact dal.same d s H h _ _ (dal.binary d (dj.ends 2 3))
+  rw [xw.dyadic d 0 2 n s H h,xw.dyadic d 1 3 n s H h,xw.dyadic d 0 3 n s H h,xw.dyadic d 1 2 n s H h,u,cast_pow.real,e] at t
+  rw [spectral.value_add,spectral.value_add,mul_pow.real,mul_pow.real]; exact t

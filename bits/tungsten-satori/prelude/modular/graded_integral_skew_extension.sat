@@ -1,0 +1,40 @@
+-- All operations in the skew extension use integral entries.
+-- Adjoint reverses the two dimensions and conjugates the place.
+import modular.graded_padded_adjugate
+
++ cnf_int.closed_conj (E : ℂ → Prop) (F : frame_ring.base E) (z : ℂ) (h : cnf_int E z) :
+    cnf_int E (complex.conj z)
+  exact ⟨F.closed _ h.1,by intro p w pw; exact h.2 p (cm_conj_place w) (cm_conj_place.is_place p w pw)⟩
+
++ cmat.integral_rect.adj (E : ℂ → Prop) (F : frame_ring.base E) (k p : ℕ) (A : ℕ → ℕ → ℂ)
+    (a : cmat.integral_rect E k p A) : cmat.integral_rect E p k (cmat.adj A)
+  intro i hi j hj; exact cnf_int.closed_conj E F _ (a j hj i hi)
+
++ cmat.integral_rect.mul (E : ℂ → Prop) (f : csubfield E) (k p r : ℕ) (A B : ℕ → ℕ → ℂ)
+    (a : cmat.integral_rect E k p A) (b : cmat.integral_rect E p r B) :
+    cmat.integral_rect E k r (cmat.mul p A B)
+  have ring := cnf_int.subring E f
+  intro i hi j hj; unfold cmat.mul; apply csubring.csum_mem _ ring
+  intro t ht; exact ring.2.2.2.2 _ _ (a i hi t ht) (b t ht j hj)
+
++ cmat.integral_rect.leading (E : ℂ → Prop) (f : csubfield E) (p k d : ℕ) (le : d≤p)
+    (Z : ℕ → ℕ → ℂ) (z : cmat.integral_rect E p p Z) :
+    cnf_int E (cmat.det d Z) ∧ cmat.integral_rect E p k (cmat.leading_adjugate d Z)
+  have ring := cnf_int.subring E f
+  have top : ∀ i<d, ∀ j<d, cnf_int E (Z i j)
+    intro i hi j hj; exact z i (by omega) j (by omega)
+  refine ⟨csubring.det_bounded _ ring d Z top,?_⟩
+  intro i hi j hj; unfold cmat.leading_adjugate cmat.pad_matrix
+  by_cases cut : i<d ∧ j<d
+  · rw [if_pos cut]; exact csubring.adjugate_bounded _ ring d Z top i cut.1 j cut.2
+  rw [if_neg cut]; exact ring.1
+
++ cmat.skew_extension.integral (E : ℂ → Prop) (F : frame_ring.base E) (k : ℕ) (z : ℂ)
+    (R T : ℕ → ℕ → ℂ) (a : cnf_int E z) (r : cmat.integral_rect E k k R) (t : cmat.integral_rect E k k T) :
+    cmat.integral_rect E k k (cmat.skew_extension k z R T)
+  have ring := cnf_int.subring E F.field
+  have right := cmat.integral_rect.mul E F.field k k k (cmat.adj R) T (cmat.integral_rect.adj E F k k R r) t
+  intro i hi j hj; unfold cmat.skew_extension cuwa.msub cmat.scalar_multiple
+  apply csubring.sub_mem _ ring
+  · exact csubring.sub_mem _ ring _ _ (ring.2.2.2.2 _ _ (cnf_int.closed_conj E F z a) (t i hi j hj)) (ring.2.2.2.2 _ _ a (cnf_int.closed_conj E F _ (t j hj i hi)))
+  exact right i hi j hj

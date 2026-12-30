@@ -1,4 +1,4 @@
-import finite_pair_factorization
+import finite.pair_factorization
 
 -> tjq.P : ℕ → ℕ → ℝ := smq.dyad (fun i => if i = 0 then 1 else 2)
 -> tjq.Q : ℕ → ℕ → ℝ := smq.dyad (fun i => if i = 0 then 1 else -2)

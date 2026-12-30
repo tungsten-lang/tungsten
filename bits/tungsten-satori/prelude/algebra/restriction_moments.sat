@@ -1,0 +1,63 @@
+import algebra.restriction_link
+import algebra.f4_moments
+
+-- Recover the entire restriction character away from the zero
+-- coefficient. The total dimension also fixes that coefficient.
++ branch.character (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P)
+    (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T)
+    (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t)
+    (m : ℕ) (w : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (rs.root n B P T) m w)
+    (H : ℕ → ℂ) (mem : T H) (k : ℕ) (data : branch.Restriction n B P H k) :
+    ∃ l d, l ≤ cx.codim P n - (k+4) ∧ (∑ i < l, d i) = cx.codim P n - (k+4) ∧
+      (∀ i < l, 0 < d i ∧ d i ≤ cx.codim P n - (k+4) ∧ ∀ j < i, d j ≤ d i) ∧
+      ∀ g : ℝ → ℝ, g 0 = 0 →
+        branch.char k g + branch.char 2 g + (∑ i < l, branch.char (d i - 1) g) = ∑ i < m, g (complex.re (w i H))
+  obtain ⟨price,l,d,count,size,parts,values⟩ := data
+  refine ⟨l,d,count,size,parts,?_⟩
+  intro g gz
+  have roots := branch.roots n B P S K T R sys zero m w L H mem g gz
+  exact branch.unique n B P S H (R.maximal.split.inside H mem) g _ _ (values g) roots
+
++ branch.even (k p : ℕ) (which : p = 2 ∨ p = 4) :
+    (moment.raw (k+1) p : ℝ) = branch.char k (fun x => x^p)
+  rw [moment.raw,cast_sum.real,branch.char]
+  apply sum_below.congr; intro i hi
+  have eq : k+1-1 = k := by omega
+  rw [eq,cast_pow.real,branch.wt]
+  have two : ((2 : ℕ) : ℝ) = 2 := by decide
+  by_cases low : 2*i ≤ k
+  · have cut : 2*i-k = 0 := by omega
+    rw [cut,add_zero.nat,cast_sub.real _ _ low,cast_mul.real,two]
+  have cut : k-2*i = 0 := by omega
+  rw [cut,zero_add.nat,cast_sub.real _ _ (by omega),cast_mul.real,two]
+  obtain e | e := which <;> rw [e] <;> ring
+
++ branch.moment (k l : ℕ) (d : ℕ → ℕ) (pos : ∀ i < l, 0 < d i)
+    (m : ℕ) (u : ℕ → ℝ)
+    (values : ∀ g : ℝ → ℝ, g 0 = 0 →
+      branch.char k g + branch.char 2 g + (∑ i < l, branch.char (d i - 1) g) = ∑ i < m, g (u i))
+    (p : ℕ) (which : p = 2 ∨ p = 4) : moment.matches k l d m u p
+  have rows : ∀ i < l, (moment.raw (d i) p : ℝ) = branch.char (d i - 1) (fun x => x^p) := by
+    intro i hi
+    have lt := pos i hi
+    have eq : d i - 1 + 1 = d i := by omega
+    have hit := branch.even (d i - 1) p which
+    rw [eq] at hit; exact hit
+  have adj : (moment.raw 3 p : ℝ) = branch.char 2 (fun x => x^p) := branch.even 2 p which
+  unfold moment.matches
+  rw [cast_add.real,cast_add.real,cast_sum.real,sum_below.congr _ _ l rows,branch.even k p which,adj]
+  exact values (fun x => x^p) (by obtain e | e := which <;> rw [e] <;> ring)
+
++ branch.incompatible (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P)
+    (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T)
+    (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t)
+    (w : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (rs.root n B P T) 48 w)
+    (H : ℕ → ℂ) (mem : T H) (data : branch.Restriction n B P H 16) (dim : cx.codim P n = 52)
+    (trace : 108*(∑ i < 48, complex.re (w i H)^4) = 5*(∑ i < 48, complex.re (w i H)^2)^2) : False
+  obtain ⟨l,d,count,size,parts,values⟩ := branch.character n B P S K T R sys zero 48 w L H mem 16 data
+  have rest : cx.codim P n - (16+4) = 32 := by omega
+  rw [rest] at count size parts
+  have useMoments := branch.moment 16 l d (by intro i hi; exact (parts i hi).1) 48 (fun i => complex.re (w i H)) values
+  have two := useMoments 2 (by left; rfl)
+  have four := useMoments 4 (by right; rfl)
+  exact moment.incompatible l d count size parts (fun i => complex.re (w i H)) two four trace

@@ -1,0 +1,40 @@
+-- Pass a relative kernel bound through the selected mean and its axis pairing.
+import modular.bessel_field_continuity
+import modular.weighted_difference_estimates
+
++ BesselGraphSum.field.variation (G : BesselGraphSum) (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
+    (size : n=d+(2*k+2))
+    (rank : G.n=n) (val : G.kernel=K) (sample : G.sample=bframe.samples n d k N Q)
+    (L : (ℕ → ℂ) → ℂ) (ok : ltest.controlled L) (i : ℕ) (M : ℝ) (nn : 0≤M)
+    (resp : ∀ S, bframe.member d k N S → complex.abs (cmat.apply G.m (G.response S) G.v i)≤M)
+    (X Y : ℕ → ℕ → ℂ) (T : ℝ) (nz : 0≤T)
+    (kr : ∀ S, bframe.member d k N S → T*complex.abs (complex.sub (K (cmat.mul n S X)) (K (cmat.mul n S Y)))≤Q.majorant (chsp.trunc n S)) :
+    complex.abs (complex.sub (G.field L X i) (G.field L Y i))*T≤M*(2*16^(8*Q.N)*1)
+  obtain ⟨pos,b,f,geom⟩ := bframe.model.geometry n d k a N p l K Q h
+  have mass := bframe.model.mass n d k a N p l K Q h size G sample
+  have bound : ∀ t, (G.sample t).mean (fun S => Q.majorant (chsp.trunc n S))≤2*16^(8*Q.N)*1
+    intro t; rw [sample]
+    have s := bframe.model.separated n d k a N p l K Q h size t
+    exact (LaplacePair.separated.mass Q l (dsnear.axis.test Q.m d a) (bframe.member d k N) (chsp.trunc n) (bframe.move n) f geom b pos (bframe.move.member n d k N size) t _ s).2
+  have eq : ∀ Z, G.field L Z i=L (fun t => (G.sample t).sum (fun S => complex.mul (K (cmat.mul n S Z)) (cmat.apply G.m (G.response S) G.v i)))
+    intro Z; unfold BesselGraphSum.field
+    congr 1; funext t; unfold BesselGraphSum.integral BesselGraphSum.term AmpRule.sum
+    simp only [rank,val]
+  simp only [eq]
+  exact ltest.controlled.variation L ok G.sample (bframe.member d k N) mass.2.2.2.1 (fun S => Q.majorant (chsp.trunc n S)) (2*16^(8*Q.N)*1) bound (fun S => cmat.apply G.m (G.response S) G.v i) M nn resp (fun S => K (cmat.mul n S X)) (fun S => K (cmat.mul n S Y)) T nz kr
+
++ BesselGraphSum.field.pair_loss (G : BesselGraphSum) (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
+    (size : n=d+(2*k+2))
+    (rank : G.n=n) (val : G.kernel=K) (sample : G.sample=bframe.samples n d k N Q)
+    (L : (ℕ → ℂ) → ℂ) (ok : ltest.controlled L)
+    (resp : ∀ i<G.m, ∀ S, bframe.member d k N S → complex.abs (cmat.apply G.m (G.response S) G.v i)≤∑ j<G.m, complex.abs (G.v j))
+    (X Y : ℕ → ℕ → ℂ) (T : ℝ) (nz : 0≤T)
+    (kr : ∀ S, bframe.member d k N S → T*complex.abs (complex.sub (K (cmat.mul n S X)) (K (cmat.mul n S Y)))≤Q.majorant (chsp.trunc n S)) :
+    (complex.re (cdot G.m G.v (G.field L Y))-complex.re (cdot G.m G.v (G.field L X)))*T≤
+      (∑ i<G.m, complex.abs (G.v i))*((∑ i<G.m, complex.abs (G.v i))*(2*16^(8*Q.N)*1))
+  apply cdot.re_loss G.m G.v _ _ T _ nz
+  have nn : 0≤∑ j<G.m, complex.abs (G.v j) := by apply sum_nonneg.real;intro j hj;apply complex.abs_nonneg
+  intro i hi
+  exact BesselGraphSum.field.variation G n d k a N p l K Q h size rank val sample L ok i _ nn (resp i hi) X Y T nz kr

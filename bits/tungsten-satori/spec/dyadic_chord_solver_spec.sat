@@ -1,4 +1,4 @@
-import dyadic_chord_certificate
+import dyadic.chord_certificate
 
 -- The two-site case constrains the same wire from both sides.
 -> dcs.none (i j : ℕ) : ℝ := 0

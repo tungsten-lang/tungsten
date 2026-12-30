@@ -3,7 +3,7 @@ use ../lib/printer
 use ../lib/checkers
 use ../lib/eval
 use ../lib/kernel
-use ../lib/congruence
+use ../lib/solvers/congruence
 
 # Repeated searches can change direction, connected component and shortest
 # explanation. Previously visited nodes must not supply a proof or its tags.

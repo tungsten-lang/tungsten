@@ -1,0 +1,8 @@
+import modular.independent_finite_coordinates
+
+#axioms draw.copies.step
+#axioms draw.copies.size
+#axioms draw.copies.pos
+#axioms draw.push.all
+#axioms draw.copies.all
+#axioms draw.event.step

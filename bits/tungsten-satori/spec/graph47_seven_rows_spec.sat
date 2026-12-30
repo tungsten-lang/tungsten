@@ -1,4 +1,4 @@
-import graph47_seven_rows
+import graph47.seven_rows
 
 + tvq.first_free (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ)
     (h : srg.regular 165 36 3 9 F) (g : g47.family 953 F B C) : ∃ c b, g47.fits 953 F B C c b

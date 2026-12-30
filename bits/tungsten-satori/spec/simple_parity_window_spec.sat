@@ -1,5 +1,5 @@
-import simple_parity_window
-import simple_pairing_six
+import simple.parity_window
+import simple.pairing_six
 
 + sptwo.even : fpar.exception (2/3)
   exact ⟨3,0-1,by decide⟩

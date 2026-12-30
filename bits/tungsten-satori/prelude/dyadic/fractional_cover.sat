@@ -1,0 +1,44 @@
+-- Fractional certificates allow arbitrary overlaps. A site pays
+-- once for each incident request and once for each star allocation.
+import dyadic.star_budget
+
++ dhx.total (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t : ℕ)
+    (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (hs : 0 < s) :
+    H (db.fan d a b k)-H (db.fan d u v t) =
+      ((k:ℝ)+(dh.limit d a b u v:ℝ)-((∑ i < d, (u i+v i):ℕ):ℝ)-(t:ℝ))*H db.wire +
+      (∑ i < d, (((a i+b i:ℕ):ℝ)-((u i+v i:ℕ):ℝ))*dh.half d H i) +
+      (∑ i < d, (dhx.gap a b u v i:ℝ)*dhx.off d H (dh.side a b u v) i)
+  have e : dh.cost d H (dh.cast a) (dh.cast b)-dh.cost d H (dh.cast u) (dh.cast v) =
+      ((dh.limit d a b u v:ℝ)-((∑ i < d, (u i+v i):ℕ):ℝ))*H db.wire +
+      (∑ i < d, (((a i+b i:ℕ):ℝ)-((u i+v i:ℕ):ℝ))*dh.half d H i) +
+      (∑ i < d, (dhx.gap a b u v i:ℝ)*dhx.off d H (dh.side a b u v) i)
+    unfold dh.cost; unfold dh.limit
+    rw [←sum_sub.real,cast_sum.real,cast_sum.real,←sum_sub.real,←sum_mul_const.real,←sum_add.real,←sum_add.real]
+    apply sum_below.congr; intro i hi
+    exact dhx.balance a b u v i _ _ _ _ (dh.bounds d i hi s hs H h).2.2.2
+  rw [db.fan_price d a b k s H h,db.fan_price d u v t s H h]; linarith
+
++ db.fractional_cover (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (r : ℕ → ℝ)
+    (sites : dhx.local d a b u v n P c) (leg : dhx.legal d n (dh.side a b u v) P c r)
+    (load : ∀ i < d, dh.load n P r i ≤ (dhx.gap a b u v i:ℝ))
+    (spine : (dh.need d u v t n c:ℝ) ≤ ((k+dh.limit d a b u v:ℕ):ℝ)+(∑ j < n, r j)) :
+    db.oldBelow d (db.hyperfan d u v t n P c) (db.fan d a b k)
+  rw [db.duality_old d 1 (by decide)]; intro H h
+  have hs : (0:ℝ) < 1 := by decide
+  have u0 : (∑ i < d, (dh.hits n P c i:ℝ)*dh.half d H i) ≤
+      ∑ i < d, (((a i+b i:ℕ):ℝ)-((u i+v i:ℕ):ℝ))*dh.half d H i
+    apply sum_le.real; intro i hi
+    have y := (cast_le.real _ _).mpr (sites i hi); rw [cast_add.real (u i+v i)] at y
+    apply mul_le_mul_of_nonneg_right.real _ _ _ _ (dh.bounds d i hi 1 hs H h).1
+    linarith
+  have v0 : (∑ i < d, dh.load n P r i*dhx.off d H (dh.side a b u v) i) ≤
+      ∑ i < d, (dhx.gap a b u v i:ℝ)*dhx.off d H (dh.side a b u v) i
+    apply sum_le.real; intro i hi
+    exact mul_le_mul_of_nonneg_right.real _ _ _ (load i hi) (dhx.off_pos d 1 H h hs (dh.side a b u v) i hi)
+  unfold dh.need at spine; rw [cast_add.real,cast_add.real,cast_add.real] at spine
+  have b0 : ((∑ j < n, c j:ℕ):ℝ)-(∑ j < n, r j) ≤
+      (k:ℝ)+(dh.limit d a b u v:ℝ)-((∑ i < d, (u i+v i):ℕ):ℝ)-(t:ℝ) := by linarith
+  have w0 := mul_le_mul_of_nonneg_right.real _ _ _ b0 (db.wire_range d 1 H h).1
+  rw [db.hyperfan_price d u v t n P c 1 H h]
+  linarith [dhx.total d a b k u v t 1 H h hs,dhx.estimate d n 1 H h hs _ P c r leg]

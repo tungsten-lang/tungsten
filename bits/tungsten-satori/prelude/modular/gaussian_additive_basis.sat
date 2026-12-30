@@ -1,0 +1,48 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The reduction of a Gaussian integer under Frobenius is determined by
+-- its values on 1 and i. The image ring need not be a field.
+import gaussian_int
+import algebra.char_p_frobenius
+
++ gi.induction (P : GaussInt → Prop) (z : P gi.zero) (one : P gi.one) (unit : P gi.I)
+    (add : ∀ x y, P x → P y → P (gi.add x y)) (neg : ∀ x, P x → P (gi.neg x)) :
+    ∀ x, P x
+  have mult : ∀ x, P x → ∀ n : ℕ, P (GaussInt.mk ((n:ℤ)*x.re) ((n:ℤ)*x.im))
+    intro x hx n;induction n with k ih
+    · rw [cast_zero.int,zero_mul.int,zero_mul.int];exact z
+    rw [succ_eq_add_one.nat,cast_succ.int]
+    have eq : GaussInt.mk (((k:ℤ)+1)*x.re) (((k:ℤ)+1)*x.im)=
+        gi.add (GaussInt.mk ((k:ℤ)*x.re) ((k:ℤ)*x.im)) x
+      ext <;> (unfold gi.add;simp;ring)
+    rw [eq];exact add _ x ih hx
+  have all : ∀ x, P x → ∀ n : ℤ, P (GaussInt.mk (n*x.re) (n*x.im))
+    intro x hx n
+    by_cases h : 0≤n
+    · have m := mult x hx (nat_of_int n);rw [int_of_nat_of_int n h] at m;exact m
+    have m := mult x hx (nat_of_int (-n));rw [int_of_nat_of_int (-n) (by linarith)] at m
+    have eq : GaussInt.mk (n*x.re) (n*x.im)=gi.neg (GaussInt.mk ((-n)*x.re) ((-n)*x.im))
+      ext <;> (unfold gi.neg;simp;ring)
+    rw [eq];exact neg _ m
+  intro x
+  have a := all gi.one one x.re
+  have b := all gi.I unit x.im
+  have e : x=gi.add (GaussInt.mk (x.re*gi.one.re) (x.re*gi.one.im)) (GaussInt.mk (x.im*gi.I.re) (x.im*gi.I.im))
+    ext <;> (unfold gi.add gi.one gi.I;simp;ring)
+  rw [e];exact add _ _ a b
+
++ gi.agree (p : ℕ) (r0 r1 : α) (A : α → α → α) (N : α → α) (M : α → α → α)
+    (R : sernau.is_char_p_ring p r0 r1 A N M) (f g : GaussInt → α)
+    (hf : ∀ x y, f (gi.add x y)=A (f x) (f y)) (hg : ∀ x y, g (gi.add x y)=A (g x) (g y))
+    (one : f gi.one=g gi.one) (unit : f gi.I=g gi.I) : ∀ x, f x=g x
+  obtain ⟨assoc,comm,z,neg,rest⟩ := R
+  have cancel : ∀ a b c, A a c=A b c → a=b
+    intro a b c h
+    have e : A (A a c) (N c)=A (A b c) (N c) := by rw [h]
+    rw [assoc,assoc,neg,z,z] at e;exact e
+  have zero : f gi.zero=g gi.zero
+    apply cancel _ _ (f gi.one)
+    rw [←hf,one,←hg,gi.zero_add,one]
+  apply gi.induction (fun x => f x=g x) zero one unit
+  · intro x y hx hy;rw [hf,hg,hx,hy]
+  intro x hx;apply cancel _ _ (f x)
+  rw [comm,←hf,gi.add_right_neg,zero,hx,comm (g (gi.neg x)),←hg,gi.add_right_neg]

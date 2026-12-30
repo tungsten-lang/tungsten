@@ -1,0 +1,46 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- An exact representative system has a unique index and carry.
+-- A general uniform sample may repeat representatives.
+import modular.finite_product_draws
+import gaussian_int
+
+-> gi.tile (D : FiniteDraw GaussInt) (m : GaussInt) : Prop :=
+  ∀ z, ∃ i, i<D.size ∧ ∃ a, z=gi.add (D.run i) (gi.mul m a) ∧
+    ∀ j<D.size, ∀ b, z=gi.add (D.run j) (gi.mul m b) → j=i ∧ b=a
+
+-> gi.hit (m z x : GaussInt) : ℝ := if ∃ a, z=gi.add x (gi.mul m a) then 1 else 0
+
+-> gi.flat (D : FiniteDraw GaussInt) (m : GaussInt) (d : ℕ) : Prop :=
+  0<D.size ∧ ∀ z, D.total (gi.hit m z)*(d:ℝ)=(D.size:ℝ)
+
++ gi.tile.pos (D : FiniteDraw GaussInt) (m : GaussInt) (t : gi.tile D m) : 0<D.size
+  obtain ⟨i,h,_⟩ := t gi.zero;omega
+
++ gi.tile.count (D : FiniteDraw GaussInt) (m : GaussInt) (t : gi.tile D m) (z : GaussInt) :
+    D.total (gi.hit m z)=1
+  obtain ⟨i,l,a,e,u⟩ := t z
+  have v : D.total (gi.hit m z)=(∑ j<D.size, (1:ℝ)*(if j=i then 1 else 0))
+    unfold FiniteDraw.total;apply sum_below.congr;intro j hj
+    unfold gi.hit
+    by_cases q : j=i
+    · rw [if_pos q,q]
+      have h : ∃ b, z=gi.add (D.run i) (gi.mul m b) := ⟨a,e⟩
+      rw [if_pos h];ring
+    have no : ¬∃ b, z=gi.add (D.run j) (gi.mul m b)
+      intro ex;obtain ⟨b,w⟩ := ex;exact q (u j hj b w).1
+    rw [if_neg no,if_neg q];ring
+  rw [v];exact sum_below.single.real (fun _ => 1) D.size i l
+
++ gi.tile.flat (D : FiniteDraw GaussInt) (m : GaussInt) (t : gi.tile D m) :
+    gi.flat D m D.size
+  refine ⟨gi.tile.pos D m t,?_⟩;intro z;rw [gi.tile.count D m t z];ring
+
++ gi.hit.translate (m z x y : GaussInt) : gi.hit m z (gi.add x y)=gi.hit m (gi.sub z y) x
+  have eq : (∃ a, z=gi.add (gi.add x y) (gi.mul m a)) ↔ (∃ a, gi.sub z y=gi.add x (gi.mul m a))
+    constructor
+    · intro h;obtain ⟨a,e⟩ := h;use a;rw [e]
+      ext <;> (unfold gi.add gi.sub;simp;ring)
+    intro h;obtain ⟨a,e⟩ := h;use a
+    have r : z=gi.add (gi.sub z y) y := by ext <;> (unfold gi.add gi.sub;simp;ring)
+    rw [r,e];ext <;> (unfold gi.add;simp;ring)
+  unfold gi.hit;rw [eq]

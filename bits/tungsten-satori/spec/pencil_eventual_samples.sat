@@ -1,0 +1,4 @@
+import modular.pencil_eventual_samples
+
+#axioms nz.from_scalar
+#axioms nz.eventual

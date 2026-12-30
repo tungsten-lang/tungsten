@@ -1,6 +1,6 @@
 -- A transformation that separates classes on a finite quotient
 -- reaches every class. It need not be constant on representatives.
-import finite_transversal
+import finite.transversal
 
 + transversal.onto (P : α → Prop) (R : α → α → Prop)
     (common : ∀ a b c, R a b → R a c → R b c) (n : ℕ) (f : ℕ → α)

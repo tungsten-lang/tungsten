@@ -1,4 +1,4 @@
-import dyadic_quadratic_complete
+import dyadic.quadratic_complete
 
 -> quad.x : sc.Expr := sc_arg 0
 -> quad.y : sc.Expr := sc_arg 1

@@ -1,0 +1,60 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The first r digits lie on the first period. Further digits
+-- lie on the second, with the sheet already aligned by Frobenius.
+import modular.gaussian_independent_sequence
+import modular.orbit_digit_induction
+
+-> go.low (r n : ℕ) : ℕ := n-(n-r)
+-> go.high (r n : ℕ) : ℕ := n-r
+
+-> go.layer (P : PeriodPair α) (r : ℕ) (d : ℕ → ℝ → ℝ)
+    (V : FiniteDraw (ℕ → GaussInt)) (n : ℕ) : α :=
+  ms.stack P V (go.low r n) (go.high r n) d
+
+-> go.path (P : PeriodPair α) (V : FiniteDraw (ℕ → GaussInt)) (r : ℕ)
+    (d : ℕ → ℝ → ℝ) (n i : ℕ) : α := go.layer P r d (gr.turn V i) n
+
+-> go.at (P : PeriodPair α) (V : FiniteDraw (ℕ → GaussInt)) (r n : ℕ) (x : α) : Prop :=
+  ∃ a b, pw.ok (go.low r n) a ∧ pw.ok (go.high r n) b ∧ x=P.point V a b
+
+-> go.space (P : PeriodPair α) (V : FiniteDraw (ℕ → GaussInt)) (r n i : ℕ) (x : α) : Prop :=
+  go.at P (gr.turn V i) r n x
+
++ go.depth (r n : ℕ) : go.low r n+go.high r n=n
+  unfold go.low go.high;omega
+
++ go.end (P : PeriodPair α) (V : FiniteDraw (ℕ → GaussInt)) (r s : ℕ)
+    (d : ℕ → ℝ → ℝ) : go.path P V r d (r+s) 0=ms.stack P V r s d
+  unfold go.path go.layer;rw [gr.turn.zero]
+  have l : go.low r (r+s)=r := by unfold go.low;omega
+  have h : go.high r (r+s)=s := by unfold go.high;omega
+  rw [l,h]
+
++ go.uniform (V : FiniteDraw (ℕ → GaussInt)) (p g N : ℕ) (hp : 0<p) (v : gi.uniform V (p^N) g)
+    (r n i : ℕ) (h : n≤N) : gi.uniform (gr.turn V i) (p^(go.low r n+go.high r n)) g
+  rw [go.depth];exact gr.turn.uniform V _ g (gi.uniform.truncate V p n N g hp h v) i
+
++ go.more (r n : ℕ) (h : r≤n) (a : ℕ → ℕ → ℝ → ℝ) (ha : pw.ok r a) : pw.ok n a
+  exact ⟨ha.1,ha.2.1,by intro j l;exact ha.2.2 j (by omega)⟩
+
++ go.include (P : PeriodPair α) (V : FiniteDraw (ℕ → GaussInt)) (r n m : ℕ)
+    (l : n≤m) (x : α) (a : go.at P V r n x) : go.at P V r m x
+  obtain ⟨u,v,hu,hv,e⟩ := a
+  have lo : go.low r n≤go.low r m := by unfold go.low;omega
+  have hi : go.high r n≤go.high r m := by unfold go.high;omega
+  exact ⟨u,v,go.more _ _ lo u hu,go.more _ _ hi v hv,e⟩
+
++ go.at_layer (P : PeriodPair α) (V : FiniteDraw (ℕ → GaussInt)) (r n : ℕ)
+    (d : ℕ → ℝ → ℝ) (hd : pw.good d) : go.at P V r n (go.layer P r d V n)
+  exact ⟨pw.add (go.low r n) pw.blank d,pw.add (go.high r n) pw.blank d,pw.add.ok _ _ _ (pw.blank.ok (go.low r n)) hd,pw.add.ok _ _ _ (pw.blank.ok (go.high r n)) hd,rfl⟩
+
++ go.move (P : PeriodPair α) (V W : FiniteDraw (ℕ → GaussInt)) (h : gr.agree P V W)
+    (r n : ℕ) (x : α) (a : go.at P V r n x) : go.at P W r n x
+  obtain ⟨u,v,hu,hv,e⟩ := a
+  exact ⟨u,v,hu,hv,by rw [e,h _ _ _ _ hu hv]⟩
+
++ go.transport (P : PeriodPair α) (V W : FiniteDraw (ℕ → GaussInt)) (h : gr.agree P V W)
+    (r : ℕ) (d : ℕ → ℝ → ℝ) (hd : pw.good d) :
+    go.layer P r d V=go.layer P r d W
+  funext n
+  exact h _ _ _ _ (pw.add.ok (go.low r n) _ _ (pw.blank.ok (go.low r n)) hd) (pw.add.ok (go.high r n) _ _ (pw.blank.ok (go.high r n)) hd)

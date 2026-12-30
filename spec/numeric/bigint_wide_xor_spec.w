@@ -35,7 +35,7 @@
 
 # Each word is different, including the overlap of the final blocks.
 # Subtraction supplies an independent complement.
-[9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 31, 33, 47, 49, 63, 65].each ->(words)
+[9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 31, 32, 33, 47, 48, 49, 63, 64, 65, 80, 96].each ->(words)
   pattern = 1
   i = 1
   while i < words

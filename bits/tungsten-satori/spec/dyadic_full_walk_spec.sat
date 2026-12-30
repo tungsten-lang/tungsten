@@ -1,4 +1,4 @@
-import dyadic_full_walk
+import dyadic.full_walk
 
 -> xfs.pentagon (i j : ℕ) : Prop := i+1 = j ∨ (i = 0 ∧ j = 4)
 -> xfs.loop (i j : ℕ) : Prop := i = 1 ∧ j = 1

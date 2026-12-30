@@ -38,7 +38,14 @@ LL_VEC_MEMORY = 2
 # Could `ins` read a symbol's address?
 -> ll_symbol_operand?(ins)
   return true if ins.k0 == LLOP_SYM || ins.k1 == LLOP_SYM || ins.k2 == LLOP_SYM
-  ins.op == :gep && ins.extra != nil
+  # GEP terms are [kind, index, scale]. An ordinary field offset or
+  # SSA index does not invoke the thread-local address resolver.
+  if ins.op == :gep && ins.extra != nil
+    i = 0
+    while i < ins.extra.size()
+      return true if ins.extra[i][0] == LLOP_SYM
+      i += 1
+  false
 
 + LLA64VecRegs
   rw :home     # value id -> register, or -1 for memory
@@ -808,6 +815,48 @@ LL_VEC_MEMORY = 2
       raise "Cinder arm64: unsupported vector operation " + p.to_s() if !emit_vec_unary?(p, rd, x, ins.ty2)
     vec_commit(dst, rd)
     nil
+
+  # The pair displacement is a signed seven-bit multiple of 16. Require
+  # ordinary accesses to the same SSA base with both values in registers.
+  -> vector_pair?(lo, hi)
+    return false if !lo.whole_vector?() || hi.op != lo.op || !hi.whole_vector?()
+    return false if lo.guarded_access?() || hi.guarded_access?()
+    return false if lo.v2 < -1024 || lo.v2 > 1008 || (lo.v2 & 15) != 0 || hi.v2 != lo.v2 + 16
+    if lo.op == :load
+      return false if lo.k0 != LLOP_VAL || hi.k0 != LLOP_VAL || lo.v0 != hi.v0
+      l = vec_home(lo.dst)
+      h = vec_home(hi.dst)
+      return l != nil && h != nil && l != h
+    return false if lo.k1 != LLOP_VAL || hi.k1 != LLOP_VAL || lo.v1 != hi.v1
+    lo.k0 == LLOP_VAL && hi.k0 == LLOP_VAL && vec_home(lo.v0) != nil && vec_home(hi.v0) != nil
+
+  -> emit_vector_pair(lo, hi)
+    if lo.op == :load
+      @a.ldp_q(vec_home(lo.dst), vec_home(hi.dst), reg_op64(R_X10, lo.k0, lo.v0, LLTY_PTR), lo.v2)
+    else
+      @a.stp_q(vec_home(lo.v0), vec_home(hi.v0), reg_op64(R_X10, lo.k1, lo.v1, LLTY_PTR), lo.v2)
+
+  -> adjacent_vectors(insts, i)
+    first = insts[i]
+    second = insts[i + 1]
+    if vector_pair?(first, second)
+      emit_vector_pair(first, second)
+      return 2
+    # Two input streams often alternate A0 B0 A1 B1. Move A1 across B0
+    # only when all four are plain loads and their destinations differ.
+    if first.op == :load && second.op == :load && i + 3 < insts.size()
+      third = insts[i + 2]
+      fourth = insts[i + 3]
+      if vector_pair?(first, third) && vector_pair?(second, fourth)
+        a = vec_home(first.dst)
+        b = vec_home(second.dst)
+        c = vec_home(third.dst)
+        d = vec_home(fourth.dst)
+        if a != b && a != d && c != b && c != d
+          emit_vector_pair(first, third)
+          emit_vector_pair(second, fourth)
+          return 4
+    0
 
   -> emit_vec_load(ins, base, off)
     rd = vec_target(ins.dst)

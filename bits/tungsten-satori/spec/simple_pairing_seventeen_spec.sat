@@ -1,4 +1,4 @@
-import simple_pairing_seventeen
+import simple.pairing_seventeen
 
 + svt.old : fqm.near 47 1111 ↔ fqm.near 47 1112
   rw [←fsv.short,←fxt.short]

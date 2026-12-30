@@ -2,7 +2,7 @@
 -- relations admit strictly decreasing ranking functions.
 import dependent_choice
 import omega_bounds
-import finite_set
+import finite.set
 import graph
 
 -- A point with the flag set can step to any ordinary point. An

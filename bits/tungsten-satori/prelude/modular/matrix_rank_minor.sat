@@ -2,7 +2,7 @@
 -- row and column spaces, including when the matrix is singular.
 import modular.residue_row_basis
 import algebra.projection_denominator
-import finite_range
+import finite.range
 
 -> cmat.has_minor (n : ℕ) (A : ℕ → ℕ → ℂ) (m : ℕ) : Prop :=
   ∃ s t, (∀ i<m, s i<n) ∧ (∀ i<m, t i<n) ∧ cmat.det m (fun i j => A (s i) (t j))≠complex.zero

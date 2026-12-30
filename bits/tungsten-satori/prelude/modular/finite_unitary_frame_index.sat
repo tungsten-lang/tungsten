@@ -1,0 +1,49 @@
+-- A unitary adelic matrix and its inverse have the same
+-- index. Their product gives the identity, so both indices are one.
+import modular.finite_frame_adjoint_index
+import modular.finite_frame_index_change
+import modular.finite_frame_triangular_basis
+
++ cwct.ok.finite_frame (d N b : ℕ) (F : frame_ring.base (cm_field d N))
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : cwct.ok d N b X) :
+    fher.frame (cm_field d N) b b X
+  exact ⟨x.2,frame_ring.star_mat X,fher.star_rep _ F b b X x.2,x.1⟩
+
++ cwct.ok.frame_index (N0 d s b : ℕ) (par : cm_params N0 d)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : cwct.ok d (cm_N1 N0 s) b X) :
+    clmn.frame_index (cm_field d (cm_N1 N0 s)) b X 1
+  have ok := ctf.field_ok_of_params N0 d s par
+  have F := frame_ring.cm N0 d s par
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have fr := cwct.ok.finite_frame _ _ b F X x
+  have star := fher.frame.star _ F b X fr
+  obtain ⟨v,idx⟩ := clmn.frame_index.of_frame _ _ b ok X fr
+  have inv := clmn.frame_index.star N0 d s b par X fr v idx
+  have prod := clmn.frame_index.mul _ _ b nf _ X star fr v v inv idx
+  have e := clmn.frame_index.identity _ _ b ok _ (v*v) prod (by intro w fw; exact x.1 w)
+  have ev : v=1 := by nlinarith [idx.1]
+  rw [ev] at idx; exact idx
+
++ clmn.frame_index.congr (E : ℂ → Prop) (b : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) (u : ℝ)
+    (idx : clmn.frame_index E b A u) (eq : ∀ w, cfin_place w → cmat.eq_on b (A w) (B w)) :
+    clmn.frame_index E b B u
+  obtain ⟨p,k,test⟩ := idx
+  refine ⟨p,k,?_⟩; intro j hj M W a
+  rw [←test j hj M W a]
+  unfold clmn.frame_volume clmn.volume
+  rw [←real_prod.eq_prod_below,←real_prod.eq_prod_below]; apply real_prod.congr; intro i hi
+  rw [cmat.det_congr b (A (W i)) (B (W i)) (eq (W i) (a.1.1 i hi))]
+
++ clmn.frame_index.fixed (N0 d s b : ℕ) (par : cm_params N0 d) (P : ℕ → ℕ → ℂ)
+    (p : cmat.gl_over (cm_field d (cm_N1 N0 s)) b P) :
+    let N := cm_N1 N0 s in
+    clmn.frame_index (cm_field d N) b (fun _ => P) (ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) (cmat.det b P))
+  have ok := ctf.field_ok_of_params N0 d s par
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have fr := cmat.coordinate_frame.finite _ _ b b nf cmat.id (cmat.coordinate_frame.id _ nf.1 b)
+  obtain ⟨v,a⟩ := clmn.frame_index.of_frame _ _ b ok _ fr
+  have e := clmn.frame_index.identity _ _ b ok _ v a (by intro w fw i hi j hj; rfl)
+  have ix := clmn.frame_index.scale N0 d s b par P p _ fr v a
+  rw [e,mul_one.real] at ix
+  apply clmn.frame_index.congr _ b _ _ _ ix
+  intro w fw i hi j hj; exact cmat.mul_id_right b P i j hj

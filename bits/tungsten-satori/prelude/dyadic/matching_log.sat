@@ -1,0 +1,49 @@
+-- Transfer the unrounded cost to prices without a rational grid.
+import dyadic.matching_curve
+import dyadic.shifted_gap
+
++ mkc.input (s K x y A : ℝ) (hs : 0 < s) (p : 1 < K)
+    (t : y*log 2 = x*log K) (h : x ≤ s*log 2*A) :
+    spectral.value s y ≤ exp (A*log K)
+  have w := (xz.scale s K x y 1 A p t).mp (by linarith)
+  unfold spectral.value; rw [exp_le_exp,div_le_iff.real _ _ _ hs]; linarith
+
++ mkc.output (s K x y D : ℝ) (hs : 0 < s) (p : 1 < K) (pd : 0 < D)
+    (t : y*log 2 = x*log K) (h : spectral.value s y ≤ D) :
+    x ≤ s*log 2*mxp.score K D
+  have z : exp (y/s) ≤ exp (log D) := by rw [exp_log D pd]; exact h
+  rw [exp_le_exp,div_le_iff.real _ _ _ hs] at z
+  have f : mxp.score K D*log K = log D
+    unfold mxp.score; exact mul_div_cancel.real _ _ (by linarith [log_pos K p])
+  have u : 1*y ≤ mxp.score K D*(s*log K)
+    have l : mxp.score K D*(s*log K) = s*(mxp.score K D*log K) := by ring
+    rw [l,f]; linarith
+  have v := (xz.scale s K x y 1 (mxp.score K D) p t).mpr u; linarith
+
++ mkc.price_bound (d k : ℕ) (p : 2 ≤ d) (u : 1 < k) (e : k ≠ 8)
+    (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (A B : ℝ) (a : dhx.edge H 0 3+dhx.edge H 1 2 ≤ s*log 2*A)
+    (b : dhx.edge H 2 3+dhx.edge H 0 1 ≤ s*log 2*B) :
+    dhx.edge H 0 2+dhx.edge H 1 3 ≤ s*log 2*mxp.score (k:ℝ) (mkc.cost A B (k:ℝ))
+  have y : 0 < k := by omega
+  have pk := mkc.at k u
+  have m := mkc.input s _ _ _ A hs pk (xz.sum_log d k 0 3 1 2 y s H h) a
+  have n := mkc.input s _ _ _ B hs pk (xz.sum_log d k 2 3 0 1 y s H h) b
+  have v := sc.evaluate db.old (db.oldBelow d) s hs H h
+  have t := db.shifted_bound d k p y e _ v
+  simp only [] at t; rw [spectral.value_add] at m n
+  apply mkc.output s _ _ _ _ hs pk (mkc.pos A B _ pk) (xz.sum_log d k 0 2 1 3 y s H h)
+  rw [spectral.value_add]; unfold mkc.cost; unfold mkc.overhead; linarith
+
++ db.matching_log (d k : ℕ) (p : 2 ≤ d) (u : 1 < k) (e : k ≠ 8)
+    (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (v : ℕ → ℕ) (q : ∀ i < 4, v i < d+2) (f : five.Distinct 4 v)
+    (A B : ℝ)
+    (a : dhx.edge H (v 0) (v 3)+dhx.edge H (v 1) (v 2) ≤ s*log 2*A)
+    (b : dhx.edge H (v 2) (v 3)+dhx.edge H (v 0) (v 1) ≤ s*log 2*B) :
+    dhx.edge H (v 0) (v 2)+dhx.edge H (v 1) (v 3) ≤ s*log 2*mxp.score (k:ℝ) (mkc.cost A B (k:ℝ))
+  obtain ⟨G,g,t⟩ := db.transport_prices d 4 (fun i => i) v (by intro i hi; omega) q (by intro i hi j hj l; exact l) f s H h
+  rw [←t 0 (by decide) 3 (by decide),←t 1 (by decide) 2 (by decide)] at a
+  rw [←t 2 (by decide) 3 (by decide),←t 0 (by decide) 1 (by decide)] at b
+  rw [←t 0 (by decide) 2 (by decide),←t 1 (by decide) 3 (by decide)]
+  exact mkc.price_bound d k p u e s hs G g A B a b

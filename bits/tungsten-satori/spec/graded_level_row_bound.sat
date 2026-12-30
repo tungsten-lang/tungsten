@@ -1,0 +1,6 @@
+import modular.graded_level_row_bound
+
+#axioms frame_ring.primitive.local
+#axioms cuwa.row_product.pos
+#axioms cuwa.inv_power.restrict
+#axioms cuwa.row_product.bound

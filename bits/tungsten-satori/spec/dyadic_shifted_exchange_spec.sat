@@ -1,4 +1,4 @@
-import dyadic_chord_shifted
+import dyadic.chord_shifted
 
 -- Non-dyadic last-site normalization, including a negative multiplier.
 + xyt.low : db.oldBelow 2 (xw.lines 3 2 3) (xy.source 3)

@@ -122,3 +122,14 @@ import algebra.highest_gap
 + weyl.a1Dimension (n : ℕ) :
     weyl.value 1 1 (fun b j => 1) (fun j => n) = (n+1)*weyl.value 1 1 (fun b j => 1) (fun j => 0)
   exact weyl.dimension 1 1 (fun b j => 1) (fun j => n) (n+1) (fun b => b) (weyl.a1 n)
+
+-- Each surviving row of a minuscule tensor square has a dominant
+-- integral label. Verify its Weyl product against the same coroots,
+-- and account for every dimension of the tensor product.
+-> weyl.squareDimensions (l k : ℕ) (r : ℕ → ℕ → ℕ) (d : ℕ) (v : ℕ → ℕ → ℝ)
+    (keep : ℕ → ℕ) (w : ℕ → ℕ → ℕ) (size : ℕ → ℕ) : Prop :=
+  (∑ b < d, size b) = d*d ∧ ∀ b < d,
+    if keep b = 1 then
+      (∀ j < l, (w b j : ℝ) = v 0 j + v b j) ∧
+      weyl.value l k r (w b) = size b * weyl.value l k r (fun j => 0)
+    else size b = 0

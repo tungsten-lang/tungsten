@@ -1,0 +1,8 @@
+import modular.gaussian_split_powers
+
+#axioms gi.comax.swap
+#axioms gi.comax.product
+#axioms gi.comax.depth
+#axioms gi.comax.reflect
+#axioms gi.comax.pair
+#axioms gi.comax.divides

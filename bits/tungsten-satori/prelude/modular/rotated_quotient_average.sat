@@ -1,0 +1,37 @@
+import modular.circle_geometric_average
+
+-> ktype.err (a b : ℂ) : ℂ := complex.sub complex.one (complex.div a b)
+
++ ktype.band.err (d : ℕ) (D : ℂ → ℂ) (b : ℂ) (h : ktype.band d D b) (ne : b≠complex.zero) :
+    ktype.band d (fun z => ktype.err (D z) b) complex.zero
+  obtain ⟨P,p,e⟩ := ktype.band.scale d D b (complex.neg (complex.inv b)) h
+  have t := ktype.poly.add d _ _ _ _ (ktype.poly.const d complex.one) p
+  have r : complex.add complex.one (complex.mul (complex.neg (complex.inv b)) b)=complex.zero
+    calc
+      complex.add complex.one (complex.mul (complex.neg (complex.inv b)) b)=complex.sub complex.one (complex.mul (complex.inv b) b) := by ring
+      _ = complex.zero := by rw [complex.inv_mul_cancel b ne,complex.sub_self]
+  rw [r] at t;refine ⟨fun z => complex.add complex.one (P z),t,?_⟩;intro z u;rw [←e z u];unfold ktype.err complex.div;ring
+
++ ktype.band.quot (d : ℕ) (N D : ℂ → ℂ) (a b : ℂ) (h : ktype.band d N a) (ne : ∀ z, complex.abs z=1 → D z≠complex.zero) :
+    ktype.band d (fun z => complex.mul (complex.div (N z) (D z)) (complex.sub complex.one (ktype.err (D z) b))) (complex.div a b)
+  have p := ktype.band.scale d N a (complex.inv b) h
+  rw [complex.mul_comm (complex.inv b) a] at p
+  unfold complex.div;apply ktype.band.change _ _ _ _ p;intro z u
+  unfold ktype.err complex.div
+  calc
+    complex.mul (complex.mul (N z) (complex.inv (D z))) (complex.sub complex.one (complex.sub complex.one (complex.mul (D z) (complex.inv b)))) = complex.mul (complex.mul (complex.inv (D z)) (D z)) (complex.mul (complex.inv b) (N z)) := by ring
+    _ = complex.mul (complex.inv b) (N z) := by rw [complex.inv_mul_cancel _ (ne z u),complex.one_mul]
++ ktype.avg.quot (n : ℕ) (s : ℕ → ℝ) (m : ℕ → ℤ) (N D A B : Mat n n → ℂ)
+    (p : ktype.modes n s m N A) (q : ktype.modes n s m D B)
+    (fixed : ∀ x z, cmat.in_max_compact n s x → complex.abs z=1 → B (cmat.mul n x (ktype.turn n m z))=B x)
+    (nz : ∀ x, cmat.in_max_compact n s x → D x≠complex.zero ∧ B x≠complex.zero)
+    (f : ktype.cont n s (fun x => complex.div (N x) (D x))) (e : ktype.cont n s (fun x => ktype.err (D x) (B x)))
+    (small : ∀ x, cmat.in_max_compact n s x → complex.abs (ktype.err (D x) (B x))≤1/2) :
+    ktype.avg n s (fun x => complex.div (N x) (D x))=ktype.avg n s (fun x => complex.div (A x) (B x))
+  apply ktype.avg.geometric n s m _ _ _ f e _ _ small
+  · obtain ⟨d,h⟩ := p;refine ⟨d,?_⟩;intro x a
+    have b : ∀ z, complex.abs z=1 → D (cmat.mul n x (ktype.turn n m z))≠complex.zero
+      intro z u;exact (nz _ (cmat.in_max_compact.mul n s x _ a (ktype.turn.compact n s m z u))).1
+    apply ktype.band.change _ _ _ _ (ktype.band.quot d _ _ _ (B x) (h x a) b);intro z u;rw [fixed x z a u]
+  obtain ⟨d,h⟩ := q;refine ⟨d,?_⟩;intro x a
+  apply ktype.band.change _ _ _ _ (ktype.band.err d _ _ (h x a) (nz x a).2);intro z u;rw [fixed x z a u]

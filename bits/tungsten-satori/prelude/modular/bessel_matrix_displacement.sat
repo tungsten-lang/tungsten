@@ -1,0 +1,50 @@
+-- Transfer a Frobenius ball through the selected basis and then a right translation.
+import modular.bessel_kernel_variation
+import modular.bounded_orbit_shift
+import modular.arch_displacement_radius
+import modular.matrix_patch_limits
+
++ bframe.matrix.at_one (n : ℕ) (W : Mat n n) (reg : cmat.det n W≠complex.zero) :
+    cmat.eq_on n (bframe.matrix n W cmat.id) cmat.id
+  exact cmat.in_basis.one n W _ reg (chsp.trunc.eq n cmat.id)
+
++ bframe.matrix.displacement (n : ℕ) (W X : Mat n n) (reg : cmat.det n W≠complex.zero) :
+    cmat.radius n (dsnear.mat_sub (bframe.matrix n W X) cmat.id)≤cmat.radius n (dsnear.mat_sub X cmat.id)*bframe.distortion n W
+  have one := cmat.in_basis.one n W cmat.id reg (cmat.eq_on_refl n cmat.id)
+  have t : cmat.eq_on n (dsnear.mat_sub (bframe.matrix n W X) cmat.id) (cmat.in_basis n W (dsnear.mat_sub (chsp.trunc n X) cmat.id))
+    intro i hi j hj
+    have e : cmat.mul n W (dsnear.mat_sub (chsp.trunc n X) cmat.id)=dsnear.mat_sub (cmat.mul n W (chsp.trunc n X)) (cmat.mul n W cmat.id)
+      funext u;funext v;rw [dsnear.mul_sub];rfl
+    have q := one i hi j hj;unfold cmat.in_basis at q
+    unfold bframe.matrix cmat.in_basis;rw [e,dsnear.sub_mul,q];rfl
+  have f : cmat.eq_on n (dsnear.mat_sub (chsp.trunc n X) cmat.id) (dsnear.mat_sub X cmat.id)
+    intro i hi j hj;unfold dsnear.mat_sub;rw [chsp.trunc.eq n X i hi j hj]
+  rw [cmat.radius.congr n _ _ t,←cmat.radius.congr n _ _ f]
+  exact cmat.radius.sandwich n W (dsnear.mat_sub (chsp.trunc n X) cmat.id) (cmat.inv n W)
+
++ bframe.orbit.origin (n : ℕ) (W X : Mat n n) :
+    cmat.radius n (bframe.orbit n W X cmat.id)=cmat.radius n (bframe.matrix n W X)
+  have e : chsp.trunc n (cmat.mul n cmat.id X)=chsp.trunc n X
+    funext i;funext j;unfold chsp.trunc
+    by_cases hi : i<n
+    · rw [cmat.mul_id_left n X i j hi]
+    simp [hi]
+  unfold bframe.orbit bframe.matrix;rw [e]
+
++ cmat.close_entries.translate (n : ℕ) (S X Z : Mat n n) (e : cmat.eq_on n Z (cmat.mul n S X))
+    (R δ : ℝ) (big : 1≤R) (dim : 1+sqrt (n : ℝ)≤R) (s : cmat.radius n S≤R)
+    (small : cmat.radius n (dsnear.mat_sub X cmat.id)≤1)
+    (tiny : R*cmat.radius n (dsnear.mat_sub X cmat.id)≤δ) :
+    cmat.close_entries n Z S (R*R) δ
+  have b : cmat.radius n X≤R := by linarith [cmat.radius.from_id n X]
+  have z := cmat.radius.mul n S X
+  rw [←cmat.radius.congr n _ _ e] at z
+  have p := mul_le_mul.real _ _ _ _ s b (cmat.radius.nn n X) (by linarith)
+  have y := cmat.radius.right_error n S Z X e
+  have k := mul_le_mul_of_nonneg_right.real _ _ _ s (cmat.radius.nn n (dsnear.mat_sub X cmat.id))
+  refine ⟨?_,?_,?_⟩
+  · intro i hi j hj;linarith [cmat.radius.ge_entry n Z i hi j hj]
+  · intro i hi j hj;nlinarith [cmat.radius.ge_entry n S i hi j hj]
+  intro i hi j hj
+  have t : cmat.radius n (dsnear.mat_sub Z S)≤δ := by linarith
+  exact le_trans.real _ _ _ (cmat.radius.ge_entry n (dsnear.mat_sub Z S) i hi j hj) t

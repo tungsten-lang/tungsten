@@ -1,0 +1,25 @@
+-- A controlled extension of the limit ignores every finite prefix.
+import modular.ultralimit_graph
+
++ ltest.controlled.eventual (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (x : ℕ → ℂ) (C : ℝ) (K : ℕ) (bd : ∀ t, K≤t → complex.abs (x t)≤C) :
+    complex.abs (L x)≤C
+  set y := fun t => if K≤t then x t else complex.zero with hy
+  have b : ∀ t, complex.abs (y t)≤C
+    intro t; rw [hy]; by_cases yes : K≤t
+    · rw [if_pos yes]; exact bd t yes
+    rw [if_neg yes,complex.abs_zero]; linarith [bd K (by omega),complex.abs_nonneg (x K)]
+  have e : ctends_to (fun t => complex.sub (x t) (y t)) complex.zero
+    intro ε ep; use K; intro t ht
+    rw [hy,if_pos ht]
+    have zero : complex.sub (complex.sub (x t) (x t)) complex.zero=complex.zero := by ring
+    rw [zero,complex.abs_zero]; exact ep
+  rw [ltest.same L h.1 x y e]; exact h.2 y C b
+
++ ltest.controlled.error (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (x y : ℕ → ℂ) (C : ℝ) (K : ℕ) (bd : ∀ t, K≤t → complex.abs (complex.sub (x t) (y t))≤C) :
+    complex.abs (complex.sub (L x) (L y))≤C
+  have b : ∀ t, K≤t → complex.abs (ltest.sub x y complex.one t)≤C
+    intro t ht; unfold ltest.sub; rw [complex.one_mul]; exact bd t ht
+  have e := ltest.controlled.eventual L h _ C K b
+  rw [h.1.2,complex.one_mul] at e; exact e

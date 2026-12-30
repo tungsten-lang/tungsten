@@ -1,0 +1,4 @@
+import modular.compact_phase_translations
+
+#axioms ktype.left
+#axioms ktype.adj

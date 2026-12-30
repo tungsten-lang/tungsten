@@ -1,0 +1,6 @@
+import modular.graded_head_local_bases
+
+#axioms cuwa.head_readable.reindex
+#axioms cuwa.head_readable.monomial
+#axioms cuwa.string.head_unit
+#axioms cuwa.string.head_readable

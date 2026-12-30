@@ -1,4 +1,4 @@
-import finite_jacobi_extension
+import finite.jacobi_extension
 
 -- A nonconstant bias on the coordinate tests. Recover every entry
 -- from the first three pivots by the polarized Jacobi identity.

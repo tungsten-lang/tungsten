@@ -1,0 +1,49 @@
+-- Pass to the limit in the projected volumes and their products.
+import modular.inverse_column_limits
+import modular.projected_frame_volume
+import modular.rational_arch_action
+import analysis.classical_landau_osc
+
++ real_prod.tends (n : ℕ) (F : ℕ → ℕ → ℝ) (v : ℕ → ℝ)
+    (h : ∀ i<n, tends_to (fun t => F t i) (v i)) :
+    tends_to (fun t => real_prod n (F t)) (real_prod n v)
+  induction n with h m ih h
+  · simp only [real_prod.zero]; exact tends_to.const 1
+  rw [succ_eq_add_one.nat] at h ⊢
+  simp only [real_prod.succ]
+  exact tends_to.mul _ _ _ _ (ih (by intro i hi; exact h i (by omega))) (h m (by omega))
+
++ tends_to.div_pos (a b : ℕ → ℝ) (A B : ℝ)
+    (ha : tends_to a A) (hb : tends_to b B) (p : 0<B) (q : ∀ i, 0<b i) :
+    tends_to (fun i => a i/b i) (A/B)
+  have ne : complex.of_real B≠complex.zero
+    intro z; have e : complex.re (complex.of_real B)=complex.re complex.zero := by rw [z]
+    simp at e; linarith
+  have l := ctends_to.inv _ _ (ctends_to.of_real b B hb) ne
+  have c := ((ctends_to.iff_re_im _ _).mp l).1
+  have e : ∀ t, complex.re (complex.inv (complex.of_real (b t)))=1/b t
+    intro t; rw [complex.inv_of_real _ (by linarith [q t]),complex.of_real_re]
+  rw [complex.inv_of_real B (by linarith),complex.of_real_re] at c
+  simp only [e] at c
+  have f := tends_to.mul a (fun t => 1/b t) A (1/B) ha c
+  simp only [←mul_div_assoc.real,mul_one.real] at f; exact f
+
++ cuwa.frame_volume.tends (n b k : ℕ) (room : b+k<n)
+    (R : ℕ → ℝ) (F : ℕ → Mat n n) (A : Mat n n) (h : cmat.tends n F A)
+    (reg : cmat.det n A≠complex.zero) :
+    tends_to (fun t => cuwa.frame_volume n b k R (F t)) (cuwa.frame_volume n b k R A)
+  have g := cmat.tends.mul n _ _ _ _ (cmat.tends.const n (cuwa.frame_projection b k R)) (cmat.tends.inv n F A h reg)
+  unfold cuwa.frame_volume
+  apply ctends_to.abs
+  apply cmat.tends.det (k+1) (fun t => cuwa.frame_product n b (cuwa.frame_projection b k R) (cmat.inv n (F t))) (cuwa.frame_product n b (cuwa.frame_projection b k R) (cmat.inv n A))
+  intro i hi j hj; unfold cuwa.frame_product
+  exact g (b+i) (by omega) (b+j) (by omega)
+
++ fgl.arch.tends (d N n : ℕ) (a : Mat n n)
+    (X : ℕ → ℕ → Mat n n) (Y : ℕ → Mat n n)
+    (lim : ∀ i<euler_totient N, cmat.tends n (fun t => X t i) (Y i)) :
+    ∀ i<euler_totient N, cmat.tends n (fun t => fgl.arch d N n a (X t) i) (fgl.arch d N n a Y i)
+  intro i hi r hr s hs
+  have g := cmat.tends.mul n _ _ _ _ (cmat.tends.const n (ckgp.emb_fam d N a i)) (lim i hi)
+  unfold fgl.arch; simp only [if_pos ⟨hi,hr,hs⟩]
+  exact g r hr s hs

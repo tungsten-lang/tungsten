@@ -1,0 +1,14 @@
+import modular.taylor_moving_ab_peak
+
+#axioms ac.ab_level
+#axioms ac.ab_section
+#axioms ac.ab_pack
+#axioms ac.ab_span
+#axioms ac.ab_zero_poly
+#axioms ac.shifted
+#axioms ac.back
+#axioms ac.evaluate
+#axioms ac.pair
+#axioms ac.ab_solve
+#axioms ac.sparse
+#axioms ac.cancel_delta

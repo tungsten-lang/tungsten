@@ -10,7 +10,7 @@ session.run_import("real")
 exp_rules = ["exp_tangent_le", "exp_weighted_jensen", "exp_midpoint_le", "one_add_lt_exp", "exp_tangent_lt", "exp_weighted_jensen_lt", "exp_midpoint_lt"]
 log_rules = ["log_tangent_le", "log_tangent_lt", "log_weighted_jensen", "log_weighted_jensen_lt", "log_midpoint_le", "log_midpoint_lt"]
 session.run_source(proof_declarations("bits/tungsten-satori/prelude/exp_convex.sat", exp_rules))
-session.run_source(proof_declarations("bits/tungsten-satori/prelude/log_convex.sat", log_rules))
+session.run_source(proof_declarations("bits/tungsten-satori/prelude/log/convex.sat", log_rules))
 examples = ["exp_lower", "exp_negative", "exp_support", "exp_weighted", "exp_middle", "exp_zero_weights", "log_support", "log_support_strict", "log_weighted", "log_weighted_strict", "log_middle", "log_middle_strict", "log_equal", "log_zero_weights", "log_one_zero_weight", "log_scaled"]
 session.run_source(proof_declarations("bits/tungsten-satori/spec/strict_jensen.sat", examples))
 if session.failures != 0

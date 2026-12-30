@@ -857,7 +857,11 @@
   literal = ensure_i64_value(wfn, lower_string(ctx, Tungsten:AST:String.new(pattern)))
   filled = next_temp(wfn)
   if second == nil
-    emit_wire_call_direct_i64(wfn, nil, [buf, literal, first, last], nil, nil, "w_strbuf_try_fill", nil, nil, filled)
+    # LLVM links the native runtime separately. Give a single ASCII
+    # byte an inline reserve check. Cinder selects its own fill loop.
+    byte_fill = wire_target[:llvm_apple_m3_max] && utf8_byte_length(pattern) == 1 && pattern.byte_at(0) < 128
+    helper = byte_fill ? "__w_strbuf_byte_fast" : "w_strbuf_try_fill"
+    emit_wire_call_direct_i64(wfn, nil, [buf, literal, first, last], nil, nil, helper, nil, nil, filled)
   else
     other = ensure_i64_value(wfn, lower_string(ctx, Tungsten:AST:String.new(second)))
     args = [buf, literal, other, first, last, alternating ? "1" : "0"]

@@ -1,0 +1,75 @@
+-- In a signed decomposition of a positive outer product the
+-- positive rows span the whole support. So do the negative rows
+-- together with the target. State both facts using annihilators.
+import finite.selected_kernel
+import finite.projected_welch
+
+-> fqh.signed (k n : ℕ) (A : ℕ → ℕ → ℝ) (w x : ℕ → ℝ) (r : ℝ) : Prop :=
+  ∀ y, (∑ i < n, w i*(finite_l2.dot k (A i) y)^2) = r*(finite_l2.dot k x y)^2
+
++ fqh.vanish (n : ℕ) (w z : ℕ → ℝ) (p : ∀ i < n, 0 < w i → z i = 0)
+    (h : 0 ≤ ∑ i < n, w i*(z i)^2) :
+    ∀ i < n, w i ≠ 0 → z i = 0
+  have b : ∀ i < n, 0 ≤ -1*(w i*(z i)^2)
+    intro i hi; by_cases t : 0 < w i
+    · rw [p i hi t]; linarith
+    · have g := mul_nonneg.real (-w i) ((z i)^2) (by linarith) (by nlinarith)
+      linarith
+  have f : (∑ i < n, -1*(w i*(z i)^2)) = 0
+    have u := sum_nonneg.real _ n b
+    rw [sum_const_mul.real] at u ⊢; linarith
+  intro i hi u
+  have e := (sum_below.eq_zero_iff.real _ n b).mp f i hi
+  have l : w i*(z i)^2 = 0 := by linarith
+  obtain o | o := (mul_eq_zero.real _ _).mp l
+  · exfalso; exact u o
+  · nlinarith
+
++ fqh.positive (k n : ℕ) (A : ℕ → ℕ → ℝ) (w x : ℕ → ℝ) (r : ℝ)
+    (p : 0 ≤ r) (g : fqh.signed k n A w x r) (y : ℕ → ℝ)
+    (h : ∀ i < n, 0 < w i → finite_l2.dot k (A i) y = 0) :
+    ∀ i < n, w i ≠ 0 → finite_l2.dot k (A i) y = 0
+  apply fqh.vanish n w (fun i => finite_l2.dot k (A i) y) h
+  rw [g y]; exact mul_nonneg.real _ _ p (by nlinarith)
+
++ fqh.negative (k n : ℕ) (A : ℕ → ℕ → ℝ) (w x : ℕ → ℝ) (r : ℝ)
+    (g : fqh.signed k n A w x r) (y : ℕ → ℝ) (b : finite_l2.dot k x y = 0)
+    (h : ∀ i < n, w i < 0 → finite_l2.dot k (A i) y = 0) :
+    ∀ i < n, w i ≠ 0 → finite_l2.dot k (A i) y = 0
+  have v : 0 ≤ ∑ i < n, (-1*w i)*(finite_l2.dot k (A i) y)^2
+    have e : (∑ i < n, (-1*w i)*(finite_l2.dot k (A i) y)^2) =
+        -1*(∑ i < n, w i*(finite_l2.dot k (A i) y)^2)
+      rw [←sum_const_mul.real]; apply sum_below.congr; intro i hi; ring
+    rw [e,g y,b]; linarith
+  intro i hi t
+  have m : ∀ j < n, 0 < -1*w j → finite_l2.dot k (A j) y = 0
+    intro j hj s; exact h j hj (by linarith)
+  have z := fqh.vanish n (fun j => -1*w j) (fun j => finite_l2.dot k (A j) y) m v
+  exact z i hi (by intro c; apply t; linarith)
+
++ fqh.project (k n : ℕ) (A : ℕ → ℕ → ℝ) (P : ℕ → Prop) :
+    ∃ Q, fp.proj k Q ∧ fp.loss k Q ≤ (sel.count n P:ℝ) ∧ ∀ i < n, P i → fp.null k Q (A i)
+  obtain ⟨T,p⟩ := sel.enumerate n P (sel.count n P) (by rfl)
+  obtain ⟨Q,q,_,z,f⟩ := fp.family k fp.unit (fp.id k) (fun i => A (T i)) (sel.count n P)
+  rw [fp.no_loss,zero_add.real] at z
+  refine ⟨Q,q,z,?_⟩; intro i hi v
+  obtain ⟨j,hj,u⟩ := p i hi v; rw [←u]; exact f j hj
+
++ fqh.spans (k n : ℕ) (A : ℕ → ℕ → ℝ) (w x : ℕ → ℝ) (r : ℝ)
+    (p : 0 ≤ r) (g : fqh.signed k n A w x r) :
+    ∃ Q R, fp.proj k Q ∧ fp.proj k R ∧
+      fp.loss k Q ≤ (sel.count n (fun i => 0 < w i):ℝ) ∧
+      fp.loss k R ≤ (sel.count n (fun i => w i < 0):ℝ)+1 ∧
+      ∀ i < n, w i ≠ 0 → fp.null k Q (A i) ∧ fp.null k R (A i)
+  obtain ⟨Q,q,z,f⟩ := fqh.project k n A (fun i => 0 < w i)
+  obtain ⟨U,u,l,a⟩ := fqh.project k n A (fun i => w i < 0)
+  obtain ⟨R,t,b,e,h⟩ := fp.step k U u x
+  refine ⟨Q,R,q,t,z,by linarith,?_⟩; intro i hi v; constructor
+  · intro j hj; rw [fp.apply,finite_l2.dot_comm]
+    have b : ∀ m < n, 0 < w m → finite_l2.dot k (A m) (Q j) = 0
+      intro m hm o; rw [finite_l2.dot_comm]; exact f m hm o j hj
+    exact fqh.positive k n A w x r p g (Q j) b i hi v
+  · intro j hj; rw [fp.apply,finite_l2.dot_comm]
+    have d : ∀ m < n, w m < 0 → finite_l2.dot k (A m) (R j) = 0
+      intro m hm o; rw [finite_l2.dot_comm]; exact h _ (a m hm o) j hj
+    exact fqh.negative k n A w x r g (R j) (by rw [finite_l2.dot_comm]; exact e j hj) d i hi v

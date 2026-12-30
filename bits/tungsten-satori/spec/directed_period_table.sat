@@ -1,0 +1,3 @@
+import modular.directed_period_table
+
+#axioms amp.directed_sum.table

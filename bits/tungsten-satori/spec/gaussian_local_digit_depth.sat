@@ -1,0 +1,6 @@
+import modular.gaussian_local_digit_depth
+
+#axioms gi.root.iff
+#axioms gi.K.square
+#axioms gi.K.le_root
+#axioms gi.sample.local

@@ -1,7 +1,7 @@
 -- If the ratio of magnitudes is even, shift a normalized
 -- pairing matrix by the all-ones matrix. Its diagonal is odd
 -- and all other entries are even, so n cannot exceed k+1.
-import finite_parity_rank
+import finite.parity_rank
 import symmetric_frame
 
 + fpar.diagonal (r z : ℝ) (u : ℕ) (a : z ≠ 0)

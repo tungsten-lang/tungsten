@@ -1,0 +1,6 @@
+import modular.compact_circle_average
+
+#axioms ktype.avg.rotate
+#axioms ktype.avg.square
+#axioms ktype.avg.mass
+#axioms ktype.test.cont

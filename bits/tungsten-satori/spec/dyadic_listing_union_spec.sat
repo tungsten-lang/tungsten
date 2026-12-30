@@ -1,4 +1,4 @@
-import dyadic_listing_union
+import dyadic.listing_union
 
 -> jb.x : sc.Expr := sc_arg 0
 -> jb.y : sc.Expr := sc_arg 1

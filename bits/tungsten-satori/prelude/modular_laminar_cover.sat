@@ -1,0 +1,50 @@
+-- A sum of rank-one terms along any of the active cuts.
+-- The real budget is an upper bound on the number of terms.
+import modular_laminar_contraction
+
+-> lam.cover (d n h : ℕ) (V : ℕ → ℕ → Prop) (R : ℕ → Prop) (K : (ℕ → ℕ) → ℝ) (r : ℝ) : Prop :=
+  ∀ P : ((ℕ → ℕ) → ℝ) → ℝ → Prop,
+    P (fun _ => 0) 0 →
+    (∀ j < n, R j → ∀ A B, lam.local d h (V j) A → lam.local d h (dmix.flip (V j)) B →
+      P (fun x => A x*B x) 1) →
+    (∀ F G a b, P F a → P G b → P (fun x => F x+G x) (a+b)) →
+    (∀ F a b, a ≤ b → P F a → P F b) → P K r
+
++ lam.zero (d n h : ℕ) (V : ℕ → ℕ → Prop) (R : ℕ → Prop) :
+    lam.cover d n h V R (fun _ => 0) 0
+  intro P z t s b; exact z
+
++ lam.leaf (d n h : ℕ) (V : ℕ → ℕ → Prop) (R : ℕ → Prop) (j : ℕ) (hj : j < n) (q : R j)
+    (A B : (ℕ → ℕ) → ℝ) (f : lam.local d h (V j) A) (g : lam.local d h (dmix.flip (V j)) B) :
+    lam.cover d n h V R (fun x => A x*B x) 1
+  intro P z t s b; exact t j hj q A B f g
+
++ lam.add (d n h : ℕ) (V : ℕ → ℕ → Prop) (R : ℕ → Prop) (F G : (ℕ → ℕ) → ℝ) (a b : ℝ)
+    (p : lam.cover d n h V R F a) (q : lam.cover d n h V R G b) :
+    lam.cover d n h V R (fun x => F x+G x) (a+b)
+  intro P z t s v; exact s _ _ _ _ (p P z t s v) (q P z t s v)
+
++ lam.weaken (d n h : ℕ) (V : ℕ → ℕ → Prop) (R : ℕ → Prop) (F : (ℕ → ℕ) → ℝ) (a b : ℝ)
+    (l : a ≤ b) (p : lam.cover d n h V R F a) : lam.cover d n h V R F b
+  intro P z t s v; exact v _ _ _ l (p P z t s v)
+
++ lam.pos (d n h : ℕ) (V : ℕ → ℕ → Prop) (R : ℕ → Prop) (F : (ℕ → ℕ) → ℝ) (a : ℝ)
+    (p : lam.cover d n h V R F a) : 0 ≤ a
+  apply p (fun _ t => 0 ≤ t) <;> intros <;> linarith
+
++ lam.none (d n h : ℕ) (V : ℕ → ℕ → Prop) (R : ℕ → Prop) (F : (ℕ → ℕ) → ℝ) (a : ℝ)
+    (p : lam.cover d n h V R F a) (e : ¬∃ i < n, R i) (x : ℕ → ℕ) : F x = 0
+  apply p (fun K _ => K x = 0)
+  · rfl
+  · intro i hi u; exfalso; exact e ⟨i,hi,u⟩
+  · intro K L v w u t; rw [u,t,zero_add.real]
+  intro K v w l t; exact t
+
++ lam.collect (d n h : ℕ) (V : ℕ → ℕ → Prop) (R : ℕ → Prop) (K : ℕ → (ℕ → ℕ) → ℝ)
+    (a : ℝ) (m : ℕ) : (∀ i < m, lam.cover d n h V R (K i) a) →
+    lam.cover d n h V R (fun x => ∑ i < m, K i x) ((m:ℝ)*a)
+  induction m with p m ih p
+  · rw [cast_zero.real,zero_mul.real]; exact lam.zero d n h V R
+  rw [succ_eq_add_one.nat,cast_succ.real,right_distrib.real,one_mul.real]
+  simp only [sum_below_succ]
+  exact lam.add _ _ _ _ _ _ _ _ _ (ih (by intro i hi; exact p i (by omega))) (p m (by omega))

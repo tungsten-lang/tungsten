@@ -1,0 +1,42 @@
+-- Fix a site a in P. Among the sides containing x but missing a
+-- that meet P, one point of P witnesses all the intersections.
+import dyadic.anchored_cuts
+import dyadic.star_prices
+
+-> dct.towards (a x : ℕ) (V : ℕ → Prop) (i : ℕ) : Prop :=
+  dmix.side a V x ∧ dmix.side a V i
+
++ dct.outside (a : ℕ) (V : ℕ → Prop) : ¬dmix.side a V a
+  unfold dmix.side; by_cases t : V a
+  · rw [if_pos t]; unfold dmix.flip; tauto
+  rw [if_neg t]; exact t
+
++ dct.chain (d n : ℕ) (U : ℕ → ℕ → Prop) (c : dmix.compatible d n U)
+    (a x : ℕ) (ha : a < d+2) (hx : x < d+2) :
+    dmix.chain d n (fun k => dct.towards a x (U k))
+  intro i hi j hj
+  by_cases u : dmix.side a (U i) x
+  · by_cases v : dmix.side a (U j) x
+    · have p := dmix.orient d _ _ (dmix.normalize d a _ _ (c i hi j hj)) a x ha hx
+        (dct.outside a _) (dct.outside a _) u v
+      obtain l | r := p
+      · left; intro y hy t; exact ⟨v,l y hy t.2⟩
+      right; intro y hy t; exact ⟨u,r y hy t.2⟩
+    right; intro y hy t; exfalso; exact v t.1
+  left; intro y hy t; exfalso; exact u t.1
+
+-> dct.projects (d n : ℕ) (U : ℕ → ℕ → Prop) (P : ℕ → Prop) (a b x : ℕ) : Prop :=
+  ∀ k < n, dmix.side a (U k) x → db.crosses d (U k) P → dmix.side a (U k) b
+
++ dct.project (d n : ℕ) (U : ℕ → ℕ → Prop) (c : dmix.compatible d n U)
+    (P : ℕ → Prop) (a x : ℕ) (ha : a < d+2) (hx : x < d+2)
+    (p : ∃ i < d+2, P i ∧ a ≠ i) :
+    ∃ b < d+2, P b ∧ a ≠ b ∧ dct.projects d n U P a b x
+  have z := dmix.order d n _ (dct.chain d n U c a x ha hx)
+  obtain ⟨b,hb,u,g⟩ := fpo.greatest _ _ z (fun i => P i ∧ a ≠ i) p
+  refine ⟨b,hb,u.1,u.2,?_⟩
+  intro k hk r t
+  rw [←dmix.same d a] at t
+  obtain ⟨j,hj,y,l⟩ := t.1
+  have ne : a ≠ j := by intro e; rw [←e] at l; exact dct.outside a _ l
+  exact (g j hj ⟨y,ne⟩ k hk ⟨r,l⟩).2

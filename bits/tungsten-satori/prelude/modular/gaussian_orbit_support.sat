@@ -1,0 +1,54 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The common full-period opposite may be chosen once for all
+-- observers on the row coordinate (Central.exists_isOpposite).
+import modular.gaussian_orbit_prefix
+
+-> go.row (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α) (R : α → α → ℝ) : Prop :=
+  ∀ V r s, gi.uniform V (p^(r+s)) g → ∀ j : ℕ, 0<j → ∃ o,
+    bp.reverse D R (ms.stack P (gr.fresh j V) r s pw.one) o ∧
+    (∀ a b, pw.ok r a → pw.ok s b → bp.split D (ms.stack P (gr.fresh j V) r s pw.one) o (P.point (gr.fresh j V) a b)) ∧
+    ∀ x, ms.site D P j x → 0≤D.inner x o
+
+-> go.base (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α) (R : α → α → ℝ) : Prop :=
+  (∀ W, P.point W pw.blank pw.blank=D.zero) ∧ ms.addition D p g P ∧
+  ms.positive D p g P ∧ ms.refines P ∧ ms.full D p g P R ∧ go.row D p g P R
+
+-- Ordinary metric on the prefix indicators of two disjoint regions.
+-> go.measure (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α) (r N : ℕ)
+    (d e : ℕ → ℝ → ℝ) : Prop :=
+  ∃ L : ℝ, ∀ W, gi.uniform W (p^N) g → ∀ n m, n≤N → m≤N →
+    D.inner (go.layer P r d W n) (go.layer P r e W m)=0 ∧
+    (n≤m → D.inner (go.layer P r d W n) (go.layer P r d W m)=(n:ℝ)*L)
+
++ go.site (D : GaussianDigits α) (P : PeriodPair α) (W : FiniteDraw (ℕ → GaussInt))
+    (r n : ℕ) (x : α) (a : go.at P W r n x) : ms.site D P W.size x
+  obtain ⟨b,c,h,k,e⟩ := a;rw [e];exact ms.site.here D P W _ _ b c h k
+
++ go.room (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α) (R : α → α → ℝ)
+    (b : go.base D p g P R) (hp : 0<p) (r N : ℕ) (V : FiniteDraw (ℕ → GaussInt))
+    (v : gi.uniform V (p^N) g) : oc.room D N (go.space P V r)
+  refine ⟨?_,?_,?_⟩
+  · intro n m h t i x w;exact go.include P _ r n m h x w
+  · intro i;exact ⟨pw.blank,pw.blank,pw.blank.ok (go.low r N),pw.blank.ok (go.high r N),(b.1 _).symm⟩
+  intro i j x y hx hy
+  obtain ⟨a,c,ha,hc,eq⟩ := hy
+  rw [eq]
+  exact b.2.2.1 _ _ _ (go.uniform V p g N hp v r N j (by omega)) a c ha hc _ x (go.site D P _ r N x hx)
+
++ go.total (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α) (add : ms.addition D p g P)
+    (hp : 0<p) (r N : ℕ) (V : FiniteDraw (ℕ → GaussInt)) (v : gi.uniform V (p^N) g)
+    (d e : ℕ → ℝ → ℝ) (hd : pw.good d) (he : pw.good e) (s : ∀ k u, d k u+e k u=1)
+    (n : ℕ) (hn : n≤N) (i : ℕ) :
+    oc.total D (go.path P V r d) (go.path P V r e) n i=go.path P V r pw.one n i
+  exact (ms.flat D p g P add _ _ _ (go.uniform V p g N hp v r n i hn) d e hd he 1 s).symm
+
++ go.mixed (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α) (add : ms.addition D p g P)
+    (hp : 0<p) (r N : ℕ) (V : FiniteDraw (ℕ → GaussInt)) (v : gi.uniform V (p^N) g)
+    (d e : ℕ → ℝ → ℝ) (hd : pw.good d) (he : pw.good e)
+    (n : ℕ) (hn : n<N) (i : ℕ) :
+    go.space P V r (n+1) i (oc.half D (go.path P V r d) (go.path P V r e) n i)
+  have old := go.at_layer P (gr.turn V i) r n e he
+  obtain ⟨a,b,ha,hb,eq⟩ := go.include P _ r n (n+1) (by omega) _ old
+  have t := add _ _ _ (go.uniform V p g N hp v r (n+1) i (by omega)) a b d ha hb hd
+  rw [←eq] at t
+  exact ⟨pw.add (go.low r (n+1)) a d,pw.add (go.high r (n+1)) b d,pw.add.ok _ _ _ ha hd,pw.add.ok _ _ _ hb hd,t.symm⟩

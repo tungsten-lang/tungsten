@@ -1,0 +1,6 @@
+import modular.open_frame_neighborhood
+
+#axioms cuwa.cell_regular.scalar
+#axioms cuwa.cell_regular.of_minor
+#axioms cuwa.frame_disc.neighborhood
+#axioms cuwa.frame_disc.room

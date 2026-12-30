@@ -1,4 +1,4 @@
-import dyadic_wire_select
+import dyadic.wire_select
 -> oi.x : sc.Expr := sc_arg 0
 -> oi.two : sc.Expr := sc_sum sc_one sc_one
 -> oi.square : sc.Expr := sc_product oi.x oi.x

@@ -1,0 +1,7 @@
+import modular.matrix_independent_extension
+
+#axioms cmat.inj_cols.gram_det
+#axioms cmat.inj_cols.missing
+#axioms cmat.col_span.zero_on
+#axioms cmat.col_span.of_scale
+#axioms cmat.inj_cols.extend

@@ -22,7 +22,7 @@ SATORI_GC=1 /tmp/satori discover-cubic "$D/roots_split.sat" > /tmp/cubic.sat &&
 
 The [norm and root search](ROOTS.md) constructs a composition product
 and the Jordan algebra J of Hermitian matrices with unit e. Write
-x² = x ∘ x and x³ = x² ∘ x. The [cubic solver](../../lib/cubic_discovery.w)
+x² = x ∘ x and x³ = x² ∘ x. The [cubic solver](../../lib/discovery/cubic_discovery.w)
 looks for a linear τ, quadratic S and cubic N satisfying
 
 ```text

@@ -1,0 +1,33 @@
+-- Join finite lists of representatives, dropping repetitions
+-- even when two different fibres contain the same class.
+import finite.transversal
+
++ transversal.family (P : ℕ → α → Prop) (R : α → α → Prop)
+    (each : ∀ i, ∃ n f, transversal (P i) R n f) :
+    ∃ n f, ∀ i, transversal (P i) R (n i) (f i)
+  obtain ⟨n,size⟩ := choice.function (fun i k => ∃ f, transversal (P i) R k f) each
+  obtain ⟨f,ok⟩ := choice.function (fun i g => transversal (P i) R (n i) g) size
+  exact ⟨n,f,ok⟩
+
++ transversal.union (P : ℕ → α → Prop) (R : α → α → Prop)
+    (common : ∀ a b c, R a b → R a c → R b c) (M : ℕ)
+    (each : ∀ i, ∃ n f, transversal (P i) R n f) :
+    ∃ n f, transversal (fun x => ∃ i<M, P i x) R n f
+  obtain ⟨n,f,ok⟩ := transversal.family P R each
+  have cov : ∀ x, (∃ i<M, P i x) → ∃ i<M, ∃ j<(∑ t<M, n t), (∃ u<M, P u (f i j)) ∧ R (f i j) x
+    intro x hx; obtain ⟨i,hi,px⟩ := hx
+    obtain ⟨j,hj,e⟩ := (ok i).2.2 x px
+    have le := single_le_sum.nat n M i (by intro u hu; omega) hi
+    exact ⟨i,hi,j,by omega,⟨i,hi,(ok i).1 j hj⟩,e⟩
+  obtain ⟨k,_,g,a⟩ := transversal.of_rectangle (fun x => ∃ i<M, P i x) R common f M (∑ t<M, n t) cov
+  exact ⟨k,g,a⟩
+
++ transversal.cells (P : ℕ → ℕ → ℕ → ℕ → α → Prop) (R : α → α → Prop)
+    (common : ∀ a b c, R a b → R a c → R b c) (M c : ℕ) (n : ℕ → ℕ → ℕ)
+    (same : ∀ s j a u x y, P s j a u x → P s j a u y → R x y) :
+    ∃ k f, transversal (fun x => ∃ s<M, ∃ j<c, ∃ a<n s j, ∃ u<n s j, P s j a u x) R k f
+  apply transversal.union (fun s x => ∃ j<c, ∃ a<n s j, ∃ u<n s j, P s j a u x) R common M
+  intro s; apply transversal.union (fun j x => ∃ a<n s j, ∃ u<n s j, P s j a u x) R common c
+  intro j
+  obtain ⟨k,_,f,h⟩ := transversal.of_fibres (fun x => ∃ a<n s j, ∃ u<n s j, P s j a u x) R common (n s j) (n s j) (P s j) (by intro x hx; exact hx) (by intro a ha u hu x y px py; exact same s j a u x y)
+  exact ⟨k,f,h⟩

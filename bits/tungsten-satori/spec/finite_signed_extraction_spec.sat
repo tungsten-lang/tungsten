@@ -1,4 +1,4 @@
-import finite_signed_extraction
+import finite.signed_extraction
 
 -- An actual two-dimensional projection with a nonzero radical.
 -> jtq.axis (x : ℕ → ℝ) : ℕ → ℝ := fdj.scale (x 0) (fp.unit 0)

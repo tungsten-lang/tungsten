@@ -1,0 +1,5 @@
+import modular.period_stack_geometry
+
+#axioms pw.fill
+#axioms pw.sum_flat
+#axioms ms.flat

@@ -1,0 +1,8 @@
+import modular.hasse_product_rows
+
+#axioms bz.nil
+#axioms bz.next
+#axioms bz.first
+#axioms bz.initial
+#axioms bz.constant
+#axioms bz.higher

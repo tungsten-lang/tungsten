@@ -1,0 +1,8 @@
+import modular.polar_pair_modes
+
+#axioms ktype.num.modes
+#axioms ktype.den.modes
+#axioms ktype.sep.ne
+#axioms ktype.defect.limit
+#axioms ktype.orbit.limit
+#axioms ktype.pair.limit

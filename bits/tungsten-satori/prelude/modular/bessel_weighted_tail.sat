@@ -1,0 +1,26 @@
+-- A single scalar multiplier is fixed before integration.
+-- For the multiplier one the radius condition is vacuous.
+import modular.coefficient_cut_gain
+import modular.bessel_orbit_moment
+
++ bframe.ambient.weighted_tail (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
+    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2*k+2))
+    (Y : ℕ → ℕ → ℂ) (v : cmat.is_unitary n (bframe.metric d k N) Y)
+    (R : ℝ) (r : 0≤R) (S : Mat n n) (u : bframe.member d k N S) (low : R≤cmat.radius n (bframe.orbit n W Y S))
+    (j : ℕ) (D z : ℝ) (large : 36*(Q.N+j)≤Q.gap) (pd : 0≤D)
+    (pz : 0≤z) (price : z≤D^(18*j))
+    (far : z≠1 → 2*sqrt (n : ℝ)*D≤cmat.radius n (bframe.orbit n W Y S)) :
+    z*complex.abs (K (cmat.mul n S Y))*R^(10*Q.N)≤(2*sqrt (n : ℝ))^(10*Q.N)*(fcoord.envelope n (bframe.orbit n W Y S))^(8*Q.N)
+  by_cases one : z=1
+  · rw [one,one_mul.real]
+    exact bframe.ambient.tail n d k a N p l K Q W Y R S h g size v r u low
+  obtain ⟨pos,b,f,geom⟩ := bframe.model.geometry n d k a N p l K Q h
+  have coeff := f.left
+  have dim := h.factors.dim
+  have signs := (LaplacePair.factors.bounds Q l (dsnear.axis.test Q.m d a) f).hs
+  rw [g.rank] at coeff dim signs
+  have us : cmat.is_unitary n (bframe.metric d k N) S := by rw [size]; exact u.unit
+  rw [g.value _ (unitary.mul_mem n (bframe.metric d k N) S Y us v)]
+  have isom : cmat.is_indef_unitary n Q.sign (bframe.orbit n W Y S) := by exact bframe.ambient.unitary n d k N W K Q Y S g size v u
+  exact dsnear.coefficient.weighted_tail n Q.sign Q.w Q.gap Q.psi (bframe.orbit n W Y S) Q.N j R D z coeff dim signs isom large r low pd pz price (far one)

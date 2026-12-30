@@ -1,0 +1,24 @@
+Host compiler /opt/homebrew/opt/llvm/bin/clang
+Edited oracle native process 2068.178 ms
+  cinder codegen: 101 ms | direct-link: 24 ms (cinder opt: -O3 math=precise no-debug lto=thin passes=[always-inline,inline,lto-internalize,ipa-sccp,const-fold,sroa,jump-threading,if-conversion,gvn,licm,strength-reduce,carry-chains,simd,unroll-loops,unswitch-loops,dce,lto-dce,peephole,reg-promote,machine-ir,leaf-frame-elim])
+  frontend parse cache: memory 0 hits, 0 misses; disk 34 hits, 0 misses, 0 stores, 39 small bypasses
+ 0.038s load+parse
+  core cache: hit 20ccb2932e0c8cf7 (2874 functions, disk)
+  library WIRE cache: miss f8fffa2d74b19024 (5 functions, disk stored)
+ 0.041s load Core graph
+ 0.000s load library graph
+  target probe cache: disk (0 memory, 1 disk, 0 misses); native CPU disk
+  function emit cache: 753 hits, 3 misses, 24 bypassed; disk hit, library stored
+ 0.207s lowering to wire
+ 0.005s cfg+ssa
+ 0.001s ownership
+ 0.016s escape
+ 0.003s free insertion
+ 0.013s content hash
+ 0.000s target detect
+ 0.025s emit llvm ir
+ 0.305s TOTAL COMPILE TIME
+  2880 functions (407 no escapees, 1654 pure)
+ 0.005s write .ll file
+ 0.136s cinder
+[cinder-profile] function cache: reused=797 available=888 built=4

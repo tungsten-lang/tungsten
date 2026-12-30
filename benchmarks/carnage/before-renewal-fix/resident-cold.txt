@@ -1,0 +1,27 @@
+18167	check report.w	session done 0 check-full	200 OK	240.024
+carnage stop error: connect /var/folders/rj/g3wclvtx5tjgv6rm001r29lc0000gn/T/carnage-48f8c9864f788964.sock: No such file or directory (os error 2)
+18493	check report.w	session done 0 check-full	200 OK	273.979
+carnage stop error: connect /var/folders/rj/g3wclvtx5tjgv6rm001r29lc0000gn/T/carnage-934ba83b4ecb9d87.sock: No such file or directory (os error 2)
+carnage stop error: connect /var/folders/rj/g3wclvtx5tjgv6rm001r29lc0000gn/T/carnage-1cab608e44099bfb.sock: No such file or directory (os error 2)
+19161	check report.w	session done 0 check-full	200 OK	213.362
+19685	check report.w	session done 0 check-full	200 OK	371.031
+carnage stop error: connect /var/folders/rj/g3wclvtx5tjgv6rm001r29lc0000gn/T/carnage-c10d0f9336d63ffc.sock: No such file or directory (os error 2)
+19980	check report.w	session done 0 check-full	200 OK	401.79
+carnage stop error: connect /var/folders/rj/g3wclvtx5tjgv6rm001r29lc0000gn/T/carnage-f1d0af356a3da653.sock: No such file or directory (os error 2)
+20359	check report.w	session done 0 check-full	200 OK	286.667
+carnage stop error: connect /var/folders/rj/g3wclvtx5tjgv6rm001r29lc0000gn/T/carnage-1b85fd92d015f5aa.sock: No such file or directory (os error 2)
+carnage stop error: connect /var/folders/rj/g3wclvtx5tjgv6rm001r29lc0000gn/T/carnage-371ab7ede8207e3d.sock: No such file or directory (os error 2)
+21237	check report.w	session done 0 check-full	200 OK	297.126
+21570	check report.w	session done 0 check-full	200 OK	312.278
+carnage stop error: connect /var/folders/rj/g3wclvtx5tjgv6rm001r29lc0000gn/T/carnage-ade8f2f175325fa9.sock: No such file or directory (os error 2)
+21932	check report.w	session done 0 check-full	200 OK	356.983
+carnage stop error: connect /var/folders/rj/g3wclvtx5tjgv6rm001r29lc0000gn/T/carnage-a2b3e44738fa0110.sock: No such file or directory (os error 2)
+23010	run	session done 0 link core=miss slots=2 runner=23495	247	3836.443
+24434	run	session done 0 link core=miss slots=2 runner=25154	247	3773.515
+29036	run	session done 0 link core=miss slots=2 runner=29620	247	4236.94
+30618	run	session done 0 link core=miss slots=2 runner=31596	247	4695.793
+33609	run	session done 0 link core=miss slots=2 runner=34519	247	5019.814
+35492	run	session done 0 link core=miss slots=2 runner=36442	247	4803.447
+39906	run	session done 0 link core=miss slots=2 runner=40598	247	4952.75
+41662	run	session done 0 link core=miss slots=2 runner=42195	247	3505.387
+43771	run	session done 0 link core=miss slots=2 runner=44666	247	3903.93

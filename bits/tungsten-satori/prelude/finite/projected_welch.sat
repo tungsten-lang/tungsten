@@ -1,0 +1,58 @@
+-- Welch's trace bound using the loss of any projection that
+-- annihilates the vectors. The projection need not have minimal loss.
+import finite.symmetric_linear
+import finite.two_distance_bound
+
++ fqh.measure (k : ℕ) (Q : ℕ → ℕ → ℝ) (q : fp.proj k Q) :
+    smq.inner k (stq.mix 1 (-1) fp.unit Q) (stq.mix 1 (-1) fp.unit Q) = fp.loss k Q
+  have e : smq.inner k Q Q = smq.tr k Q
+    unfold smq.inner; unfold smq.tr; apply sum_below.congr; intro i hi; rw [q i hi i hi]
+  have t : smq.tr k fp.unit = (k:ℝ)
+    unfold smq.tr; apply sum_below.eq_one.real; intro i hi; rw [fp.unit,if_pos (by rfl)]
+  rw [stq.bilinear,smq.swap k fp.unit Q,stq.identity,stq.identity,t,e]
+  unfold fp.loss; rw [sum_sub.real,sum_const.real]; unfold smq.tr; ring
+
++ fqh.orthogonal (k m : ℕ) (A Q : ℕ → ℕ → ℝ) (h : ∀ i < m, fp.null k Q (A i)) :
+    smq.inner k (sqf.form m A) Q = 0
+  unfold smq.inner; apply sum_below.eq_zero.real; intro i hi
+  rw [fop.entry]
+  have f : fop.act k m A (Q i) i = ∑ t < m, finite_l2.dot k (A t) (Q i)*A t i
+    unfold fop.act; unfold finite_l2.transform; unfold fbi.map; trivial
+  rw [f]; apply sum_below.eq_zero.real; intro t ht
+  have u := h t ht i hi; rw [fp.apply] at u
+  rw [finite_l2.dot_comm,u]; ring
+
++ fqh.welch (k m : ℕ) (A Q : ℕ → ℕ → ℝ) (a : ℝ) (q : fp.proj k Q)
+    (h : ∀ i < m, fp.null k Q (A i)) (b : ∀ i < m, finite_l2.dot k (A i) (A i) = a) :
+    ((m:ℝ)*a)^2 ≤ ftd.square k m A*fp.loss k Q
+  let S := sqf.form m A
+  let R := stq.mix 1 (-1) fp.unit Q
+  have e : smq.inner k S R = (m:ℝ)*a
+    rw [R_def,S_def,stq.linear,stq.identity,fqh.orthogonal k m A Q h]
+    unfold smq.tr; rw [ftd.trace k m A a b]; ring
+  have l : smq.inner k R R = fp.loss k Q := by rw [R_def,fqh.measure k Q q]
+  have t : smq.inner k S S = ftd.square k m A := by rw [S_def,ftd.axis,smq.inner]
+  have f : 0 ≤ ftd.square k m A := by rw [ftd.axis]; apply sum_nonneg.real; intro i hi; exact fp.norm _ _
+  have g : ∀ x y, 0 ≤ smq.inner k (stq.mix x y S R) (stq.mix x y S R)
+    intro x y; unfold smq.inner; apply sum_nonneg.real; intro i hi; exact fp.norm _ _
+  by_cases z : ftd.square k m A = 0
+  · have zero : (∑ i < k, finite_l2.dot k (S i) (S i)) = 0 := by rw [←z,←t,smq.inner]
+    have d := (sum_below.eq_zero_iff.real (fun i => finite_l2.dot k (S i) (S i)) k (by intro i hi; exact fp.norm _ _)).mp zero
+    have u : smq.inner k S R = 0
+      unfold smq.inner; apply sum_below.eq_zero.real; intro i hi
+      unfold finite_l2.dot; apply sum_below.eq_zero.real; intro j hj; rw [fsq.norm_zero k _ (d i hi) j hj]; ring
+    rw [←e,u,z]; linarith
+  have v := g ((m:ℝ)*a) (-ftd.square k m A)
+  rw [stq.bilinear,t,l,e] at v
+  by_contra bad
+  have u := mul_pos.real (ftd.square k m A) (((m:ℝ)*a)^2-ftd.square k m A*fp.loss k Q) (by linarith) (by linarith)
+  linarith
+
++ fqh.equiangular (k m : ℕ) (A Q : ℕ → ℕ → ℝ) (a : ℝ) (q : fp.proj k Q)
+    (h : ∀ i < m, fp.null k Q (A i)) (b : ftd.roots k m A a 0 (-1)) (u : 0 < m) :
+    (m:ℝ)*a^2 ≤ (a^2-1+(m:ℝ))*fp.loss k Q
+  have e := fqh.welch k m A Q a q h b.1
+  have t : ftd.square k m A = (m:ℝ)*(a^2-1+(m:ℝ)) := by linarith [ftd.polynomial k m A a 0 (-1) b]
+  rw [t] at e; by_contra bad
+  have z := mul_pos.real (m:ℝ) ((m:ℝ)*a^2-(a^2-1+(m:ℝ))*fp.loss k Q) ((cast_pos.real m).mpr u) (by linarith)
+  linarith

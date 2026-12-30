@@ -1,0 +1,47 @@
+-- Charge bits both for the coefficient height and for the
+-- number of terms. This budget is additive on tensor products.
+import modular_partition_rank
+
+-> lrank.small (h : ℕ) (M : da.Form) : Prop :=
+  ∃ m g b, da.Listing M m g ∧ (m:ℝ) ≤ 2^b ∧ g+b ≤ h
+
++ lrank.finite (h : ℕ) (M : da.Form) (p : lrank.small h M) : da.Finite M
+  obtain ⟨m,g,b,q,x,z⟩ := p; exact ⟨m,g,q⟩
+
++ lrank.pad (g h : ℕ) (M : da.Form) (p : lrank.small g M) (l : g ≤ h) : lrank.small h M
+  obtain ⟨m,a,b,q,x,z⟩ := p; exact ⟨m,a,b,q,x,by omega⟩
+
++ lrank.atom (x : ℕ → ℕ) : lrank.small 0 (da.atom 1 x)
+  exact ⟨1,0,0,da.single 0 1 (da.one 0) x,by decide,by decide⟩
+
++ lrank.map (h : ℕ) (M : da.Form) (p : lrank.small h M) (f : (ℕ → ℕ) → ℕ → ℕ) :
+    lrank.small h (da.map f M)
+  obtain ⟨m,g,b,⟨a,x,u,v⟩,l,z⟩ := p
+  exact ⟨m,g,b,⟨a,fun i => f (x i),u,by intro F; exact v (fun x => F (f x))⟩,l,z⟩
+
++ lrank.mul (g h : ℕ) (M N : da.Form) (p : lrank.small g M) (q : lrank.small h N) :
+    lrank.small (g+h) (da.product M N)
+  obtain ⟨m,a,b,u,y,t⟩ := p; obtain ⟨n,c,d,v,z,w⟩ := q
+  refine ⟨m*n,a+c,b+d,da.list_product _ _ _ _ _ _ u v,?_,by omega⟩
+  rw [cast_mul.real,pow_add.real]
+  have r := mul_le_mul_of_nonneg_right.real _ _ _ y (cast_nonneg.real n)
+  exact le_trans.real _ _ _ r (mul_le_mul_of_nonneg_left.real _ _ _ z (pow_nonneg.real 2 b (by decide)))
+
+-> lrank.part (d : ℕ) (V : ℕ → Prop) (A : da.Form) (W : ℕ → ℕ → ℕ → ℝ) (x : ℕ → ℕ) : ℝ :=
+  A.eval (fun y => da.prod (fun i => if V i then W i (x i) (y i) else 1) (d+2))
+
++ lrank.height (d g h : ℕ) (V : ℕ → Prop) (A : da.Form) (p : lrank.small g A)
+    (W : ℕ → ℕ → ℕ → ℝ) (ht : ∀ i x y, seg.dyadic h (W i x y)) :
+    lam.local d (g+h*(d+2)) V (lrank.part d V A W)
+  constructor
+  · intro x; obtain ⟨m,c,b,⟨a,y,u,v⟩,l,z⟩ := p
+    rw [lrank.part,v]
+    apply dt.pad (c+h*(d+2)+b) _ _ _ (by omega)
+    apply seg.dyadic_sum _ _ _ _ l; intro k; apply db.dyadic_mul c (h*(d+2)) _ _ (u k)
+    apply dq.prod; intro i; by_cases w : V i
+    · rw [if_pos w]; exact ht _ _ _
+    rw [if_neg w]; exact da.one h
+  intro x y e; unfold lrank.part; congr 1; funext r; apply da.prod_eq; intro i hi
+  by_cases w : V i
+  · rw [if_pos w,if_pos w,e i hi w]
+  rw [if_neg w,if_neg w]

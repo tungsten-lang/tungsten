@@ -1,0 +1,39 @@
+-- Each class is a two-distance set in 44 coordinates. Its
+-- characteristic polynomial has roots -7/5 and 3/5.
+import graph47.residual
+import finite.tight_moments
+
+-> g47.class (m : ℕ) (F B : ℕ → ℕ → ℝ) : Prop :=
+  (∀ i < m, g47.block F (B i)) ∧
+  ∀ i < m, ∀ j < m, i ≠ j → finite_l2.dot 165 (B i) (B j) = 18 ∨ finite_l2.dot 165 (B i) (B j) = 30
+
+-> g47.vectors (X B : ℕ → ℕ → ℝ) (i : ℕ) : ℕ → ℝ := g47.lift X (B i)
+
++ g47.roots (m : ℕ) (F B X : ℕ → ℕ → ℝ) (p : g47.model F X) (h : g47.class m F B) :
+    ftd.roots 44 m (g47.vectors X B) (33/5) (4/5) (-21/25)
+  constructor
+  · intro i hi
+    have b := h.1 i hi
+    have e : finite_l2.dot 165 (B i) (B i) = 66
+      rw [←b.2.1]; unfold finite_l2.dot; apply sum_below.congr
+      intro j hj; obtain t | t := b.1 j hj <;> rw [t] <;> ring
+    rw [g47.vectors,g47.dot F X p _ _ b b,e]; ring
+  · intro i hi j hj e
+    rw [g47.vectors,g47.dot F X p _ _ (h.1 i hi) (h.1 j hj)]
+    obtain t | t := h.2 i hi j hj e <;> rw [t] <;> ring
+
++ g47.bound (m : ℕ) (F B : ℕ → ℕ → ℝ) (f : srg.regular 165 36 3 9 F) (h : g47.class m F B) :
+    m ≤ 320
+  obtain ⟨X,p⟩ := g47.model_exists F f
+  by_cases t : 0 < m
+  · have w : ((44:ℕ):ℝ) = 44 := by decide
+    have y := ftd.relative 44 m _ _ _ _ (3*(m:ℝ)/20) (g47.roots m F B X p h) (by rw [w]; ring) (by decide) t
+    rw [←cast_le.real]
+    have z : ((320:ℕ):ℝ) = 320 := by decide
+    rw [z]; linarith
+  · omega
+
++ g47.tight (F B X : ℕ → ℕ → ℝ) (p : g47.model F X) (h : g47.class 320 F B) :
+    (∀ i < 44, fbi.total 320 (g47.vectors X B) i = 0) ∧
+    ∀ i < 44, ∀ j < 44, sqf.form 320 (g47.vectors X B) i j = 48*fp.unit i j
+  exact ftd.equality 44 320 _ _ _ _ 48 (g47.roots 320 F B X p h) (by decide) (by decide) (by decide)

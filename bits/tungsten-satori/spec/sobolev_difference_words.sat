@@ -1,0 +1,9 @@
+import modular.sobolev_difference_words
+
+#axioms sgrid.word_max.step
+#axioms sgrid.word_max.sum
+#axioms sgrid.integral.linear
+#axioms sgrid.energy.step
+#axioms sgrid.energy.trace
+#axioms sgrid.energy.words
+#axioms sgrid.regular.vector

@@ -1,4 +1,4 @@
-import simple_pairing_small
+import simple.pairing_small
 
 + tqc.spans (A B : ℕ → ℕ → ℝ) (h : spn.frame 7 28 A B)
     (S : ℕ → ℕ) (g : sws.listing 22 28 S) :

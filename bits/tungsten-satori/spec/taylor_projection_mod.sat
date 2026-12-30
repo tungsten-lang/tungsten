@@ -1,0 +1,12 @@
+import modular.taylor_projection_mod
+
+#axioms ae.mod
+#axioms ae.lift
+#axioms ae.compose
+#axioms ae.fixed
+#axioms ae.basis_of
+#axioms ae.switch
+#axioms ae.graph_of
+#axioms ae.vertical
+#axioms ae.transport
+#axioms ae.bands

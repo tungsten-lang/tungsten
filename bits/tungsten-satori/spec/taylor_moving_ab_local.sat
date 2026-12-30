@@ -1,0 +1,17 @@
+import modular.taylor_moving_ab_local
+
+#axioms ac.ab_local
+#axioms ac.ab_at_grid
+#axioms ac.ab_place
+#axioms ac.separate
+#axioms ac.times
+#axioms ac.neg
+#axioms ac.reverse
+#axioms ac.reciprocal
+#axioms ac.value
+#axioms ac.unit
+#axioms ac.ratio
+#axioms ac.named
+#axioms ac.inject
+#axioms ac.at_power
+#axioms ac.four

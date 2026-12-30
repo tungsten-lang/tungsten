@@ -1,0 +1,59 @@
+-- For a crossing-symmetric pair, contract once and twice
+-- against a vector on which both quadratic forms have value one.
+import finite.symmetric_extension
+
+-> stq.cross (k : ℕ) (P Q : ℕ → ℕ → ℝ) : Prop :=
+  ∀ i < k, ∀ j < k, ∀ l < k, ∀ m < k,
+    P i j*P l m+Q i j*Q l m = P i l*P j m+Q i l*Q j m
+
++ stq.tail (k n : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (r c : ℝ) (h : smq.data k (n+1+1) T r c)
+    (A : ℕ → ℕ → ℝ) (b : ∀ i < n, T i = smq.dyad (A i)) :
+    stq.cross k (T n) (T (n+1))
+  intro i hi j hj l hl m hm
+  have e := smq.crossing k (n+1+1) T r c h i j l m hi hj hl hm
+  have u : smq.product n T i j l m = smq.product n T i l j m
+    unfold smq.product; apply sum_below.congr; intro t ht; rw [b t ht,smq.dyad]; ring
+  unfold smq.product at e u
+  rw [sum_below_succ,sum_below_succ,sum_below_succ,sum_below_succ,u] at e; linarith
+
++ stq.contract (k : ℕ) (P Q : ℕ → ℕ → ℝ) (h : stq.cross k P Q)
+    (s : smq.sym P) (t : smq.sym Q) (x : ℕ → ℝ) (i j l : ℕ) (hi : i < k) (hj : j < k) (hl : l < k) :
+    fp.apply k P x i*P j l+fp.apply k Q x i*Q j l = fp.apply k P x j*P i l+fp.apply k Q x j*Q i l
+  unfold fp.apply; unfold finite_l2.dot
+  rw [←sum_mul_const.real,←sum_mul_const.real,←sum_mul_const.real,←sum_mul_const.real,←sum_add.real,←sum_add.real]
+  apply sum_below.congr; intro m hm
+  have e := h m hm i hi j hj l hl
+  rw [s m i,t m i,s m j,t m j] at e
+  linear_combination x m*e
+
++ stq.quadratic (k : ℕ) (P : ℕ → ℕ → ℝ) (x : ℕ → ℝ) :
+    smq.inner k P (smq.dyad x) = finite_l2.dot k (fp.apply k P x) x
+  unfold smq.inner; unfold finite_l2.dot; apply sum_below.congr; intro i hi
+  rw [fp.apply]; unfold finite_l2.dot; rw [←sum_mul_const.real]
+  apply sum_below.congr; intro j hj; rw [smq.dyad]; ring
+
++ stq.double (k : ℕ) (P Q : ℕ → ℕ → ℝ) (h : stq.cross k P Q)
+    (s : smq.sym P) (t : smq.sym Q) (x : ℕ → ℝ)
+    (e : smq.inner k P (smq.dyad x) = 1) (f : smq.inner k Q (smq.dyad x) = 1)
+    (i j : ℕ) (hi : i < k) (hj : j < k) :
+    P i j+Q i j = fp.apply k P x i*fp.apply k P x j+fp.apply k Q x i*fp.apply k Q x j
+  have u : smq.inner k P (smq.dyad x)*P i j+smq.inner k Q (smq.dyad x)*Q i j =
+      fp.apply k P x i*finite_l2.dot k (P j) x+fp.apply k Q x i*finite_l2.dot k (Q j) x
+    rw [stq.quadratic,stq.quadratic]; unfold finite_l2.dot
+    rw [←sum_mul_const.real,←sum_mul_const.real,←sum_const_mul.real,←sum_const_mul.real,←sum_add.real,←sum_add.real]
+    apply sum_below.congr; intro m hm
+    have v := stq.contract k P Q h s t x m i j hm hi hj
+    rw [s m j,t m j] at v; linear_combination x m*v
+  rw [e,f,one_mul.real,one_mul.real] at u; exact u
+
++ stq.residual (k : ℕ) (P Q : ℕ → ℕ → ℝ) (h : stq.cross k P Q)
+    (s : smq.sym P) (t : smq.sym Q) (x : ℕ → ℝ)
+    (e : smq.inner k P (smq.dyad x) = 1) (f : smq.inner k Q (smq.dyad x) = 1)
+    (u v : ℕ → ℝ) (a : u = fp.apply k P x) (b : v = fp.apply k Q x) :
+    ∀ i < k, ∀ j < k, ∀ l < k,
+      (u i-v i)*(P j l-u j*u l) = (u j-v j)*(P i l-u i*u l)
+  intro i hi j hj l hl; rw [a,b]
+  have g := stq.double k P Q h s t x e f i l hi hl
+  have d := stq.double k P Q h s t x e f j l hj hl
+  have z := stq.contract k P Q h s t x i j l hi hj hl
+  linear_combination z-fp.apply k Q x i*d+fp.apply k Q x j*g

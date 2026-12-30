@@ -1,0 +1,46 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Subgroups between the sampling lattice and the whole
+-- integer plane have constant fibre counts on the same draw.
+import modular.partition_reduced_cancellation
+
+-> ix.lattice (W : FiniteDraw GaussInt) (L : ℤ → ℤ → Prop) (i j : ℕ) : Prop :=
+  L ((W.run i).re-(W.run j).re) ((W.run i).im-(W.run j).im)
+
++ ix.hit (W : FiniteDraw GaussInt) (d : ℕ) (L : ℤ → ℤ → Prop) (h : bx.flat W d L) (x y : ℤ) :
+    ∃ k, k<W.size ∧ L (x-(W.run k).re) (y-(W.run k).im)
+  by_contra bad
+  have v : W.total (fun z => draw.ind (L (x-z.re) (y-z.im)))=0
+    have e : (∑ i<W.size, (0:ℝ))=0 := by rw [sum_const.real];ring
+    rw [←e];unfold FiniteDraw.total;apply sum_below.congr;intro k hk
+    unfold draw.ind;rw [if_neg (by intro t;exact bad ⟨k,hk,t⟩)]
+  have t := h.2 x y;rw [v] at t;linarith [(cast_pos.real _).mpr h.1]
+
++ ix.lattice.rel (W : FiniteDraw GaussInt) (L : ℤ → ℤ → Prop) (s : bx.subgroup L) :
+    ix.rel (ix.lattice W L)
+  constructor
+  · intro i;have g : ∀ x : ℤ, x-x=0 := by intro x;ring
+    unfold ix.lattice;rw [g,g];exact s.1
+  intro i j k a b
+  have v := s.2 _ _ _ _ b a
+  have e : ∀ x y z : ℤ, x-z-(x-y)=y-z := by intro x y z;ring
+  rw [e,e] at v;exact v
+
++ ix.lattice.flat (W : FiniteDraw GaussInt) (d : ℕ) (L M : ℤ → ℤ → Prop)
+    (s : bx.subgroup L) (h : bx.flat W d L) (t : bx.subgroup M) (le : ∀ x y, L x y → M x y) :
+    ix.flat W.size (ix.lattice W M)
+  refine ⟨h.1,ix.lattice.rel W M t,?_⟩;intro i hi
+  have v : ∀ a b x y : ℤ, M (x-a) (y-b) → (M x y ↔ M a b)
+    intro a b x y e;constructor
+    · intro u;have r := t.2 _ _ _ _ u e
+      have f : ∀ x a : ℤ, x-(x-a)=a := by intro x a;ring
+      rw [f,f] at r;exact r
+    intro u;have r := t.2 _ _ _ _ u (t.2 _ _ _ _ t.1 e)
+    have f : ∀ x a : ℤ, a-(0-(x-a))=x := by intro x a;ring
+    rw [f,f] at r;exact r
+  have z := bx.invariant W d L s h ((W.run 0).re-(W.run i).re) ((W.run 0).im-(W.run i).im)
+    (fun u => draw.ind (M ((W.run i).re-u.re) ((W.run i).im-u.im)))
+    (fun u => draw.ind (M ((W.run 0).re-u.re) ((W.run 0).im-u.im)))
+  have w : ∀ a b x y : ℤ, x+(b-a)-y=(b-y)-(a-x) := by intro a b x y;ring
+  apply z;intro x y l
+  have e := le _ _ l
+  rw [w,w] at e;rw [←v _ _ _ _ e]

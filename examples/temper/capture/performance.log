@@ -1,0 +1,17 @@
+temper: keyfollow: examples/temper/score/notation.txt: keys=1:-1:minor,53:2:major
+  temper: strings ok: cello v10 (cello, solo): 20 notes in 20 onsets, per string A:0 D:6 G:13 C:1; positions q2-q2; double stops 0, chords 0 (broken 0), divided notes 0, pizz. 0; chokes 0 (0 before the written end), bow left 0, clipped for pizz. 0, slurs broken 0; bow changes warned 0
+  temper: strings ok: violin v24 (violin, section of 6): 159 notes in 158 onsets, per string E:55 A:101 D:3 G:0; positions 1st-3rd; double stops 1, chords 0 (broken 0), divided notes 0, pizz. 0; chokes 12 (0 before the written end), bow left 0, clipped for pizz. 0, slurs broken 0; bow changes warned 0
+  temper: strings ok: violin v25 (violin, section of 4): 328 notes in 328 onsets, per string E:6 A:86 D:192 G:44; positions 2nd-2nd; double stops 0, chords 0 (broken 0), divided notes 0, pizz. 0; chokes 0 (0 before the written end), bow left 0, clipped for pizz. 0, slurs broken 0; bow changes warned 0
+  temper: strings ok: viola v26 (viola, section of 4): 54 notes in 54 onsets, per string A:0 D:0 G:19 C:35; positions 1st-1st; double stops 0, chords 0 (broken 0), divided notes 0, pizz. 0; chokes 0 (0 before the written end), bow left 0, clipped for pizz. 0, slurs broken 0; bow changes warned 0
+  temper: strings ok: cello v27 (cello, section of 4): 261 notes in 261 onsets, per string A:60 D:96 G:96 C:9; positions q1-q7; double stops 0, chords 0 (broken 0), divided notes 0, pizz. 0; chokes 0 (0 before the written end), bow left 0, clipped for pizz. 0, slurs broken 0; bow changes warned 0
+  temper: strings ok: double bass v28 (double bass, section of 3): 53 notes in 53 onsets, per string G:0 D:15 A:29 E:9; positions q1-q1; double stops 0, chords 0 (broken 0), divided notes 0, pizz. 0; chokes 0 (0 before the written end), bow left 0, clipped for pizz. 0, slurs broken 0; bow changes warned 0
+  temper: strings ok: violin v31 (violin, solo): 14 notes in 14 onsets, per string E:7 A:7 D:0 G:0; positions 1st-1st; double stops 0, chords 0 (broken 0), divided notes 0, pizz. 0; chokes 0 (0 before the written end), bow left 0, clipped for pizz. 0, slurs broken 0; bow changes warned 0
+  synth part (engine/synthpop.w): voice 11 sub, 20 notes, no effects
+  synth part (engine/synthpop.w): voice 14 pad, 4 notes, no effects
+  synth part (engine/synthpop.w): voice 17 pad, 5 notes, no effects
+  synth part (engine/synthpop.w): voice 18 pluck, 12 notes, no effects
+  synth part (engine/synthpop.w): voice 20 pluck, 6 notes, no effects
+  synth part (engine/synthpop.w): voice 22 pluck, 32 notes, no effects
+  temper: chain: room hall (FDN reverb) | send none | EQ/filters none | limiter/compressor none | output: one linear gain to a -1 dBFS peak, 0.4 s fade after the 8 s tail
+  temper: output gain 1.2455363814510538 (peak before it 0.7145515885799716)
+temper: 1308 notes, 116 s, orchestra, equal A=440, hall

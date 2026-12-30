@@ -1,0 +1,31 @@
+-- Pass the separation certificate to the three-pivot sign theorem.
+import finite.triad_signs
+
++ fjr.extract (k n d c : ℕ) (size : c ≤ 4) (A : ℕ → ℕ → ℝ) (r : flr.detect k n A)
+    (M : ℕ → ℕ → ℕ → ℝ) (p : ∀ i < d, smq.sym (M i)) (g : fbt.cross k d M)
+    (u v : ℕ → ℝ) (pair : fhn.pair d (fbt.B k M u) (fbt.B k M v))
+    (s : ∀ i < n, fhn.pair d (fbt.B k M u) (fbt.B k M (A i)))
+    (same : ∀ i < n, ∀ y, finite_l2.dot d y (fbt.B k M (A i) (A i)) = finite_l2.dot d y (fbt.B k M u u))
+    (full : fjr.full d (fbt.B k M u) (fbt.B k M v)) (a : ℝ) (e : a*a = 1)
+    (cut : fjn.cut d c (fbt.B k M u) (fbt.B k M v) a (fvc.avg d (fbt.B k M u) (fbt.B k M v) a))
+    (b : ¬fvc.width d (2+3) (fbt.B k M u) (fbt.B k M v) a)
+    (split : fjr.split d n (fun i => fbt.B k M (A i)) (fbt.B k M u) (fbt.B k M v) a) :
+    fvc.signs d n A (fbt.B k M) u
+  by_contra bad
+  obtain ⟨z,w,y,l,q,f⟩ := split
+  have detect : fvc.detect d 2 (fbt.B k M) u v a w
+    intro P
+    obtain ⟨x,h,g0,no⟩ := fjr.escape k n d c 2 3 (by omega) A r M p g u v pair s full a e cut bad b z w y l P
+    refine ⟨x,h,g0,?_⟩; by_contra none; apply no
+    refine ⟨(q x h).1,?_,(q x h).2⟩; intro i hi; by_contra j; exact none ⟨A i,j⟩
+  have nn : -(-a) = a := by ring
+  have neg : (-a)*(-a) = 1 := by linarith
+  apply bad
+  apply (fjr.signs k n d c size A M p g u v w l.1.2.2.2.1.1 l.1.2.2.2.1.2 l.1.2.2.1 pair (-a) neg
+    (by intro x hx; exact fjn.extend k n d A r M p x w (f x hx)) z y l full)
+  · rw [nn]; intro x hx; exact fjn.extend k n d A r M p x z (q x hx).1
+  · rw [nn]; intro x hx; exact fjn.extend k n d A r M p x y (q x hx).2
+  · rw [nn]; exact cut
+  · rw [nn]; exact b
+  · rw [nn]; exact fvc.rank k n d 2 A r M p u v w a s detect
+  exact same

@@ -1,4 +1,4 @@
-import dyadic_spectral_point
+import dyadic.spectral_point
 
 -- The two boundary values are both part of the finite code.
 + point_test.endpoints :

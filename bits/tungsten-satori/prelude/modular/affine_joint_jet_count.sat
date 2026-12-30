@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Joint jet rank from single-row rank-nullity. The
+-- count works at the boundary k=N, including N=0.
+import modular.affine_jet_cutoff
+
+-> ez.total (r : (σ → Prop) → ℝ) (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (n : ℕ) : ℝ :=
+  ∑ i<n, ∑ j<2*L i, r (ez.Y H L i j)
+
++ ez.block (P : JetGeometry σ η) (e : ez.ambient P) (b : ez.scalars P)
+    (r : (σ → Prop) → ℝ) (m : ℝ) (d : ez.rank P r m)
+    (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (n : ℕ) (a : ez.list P H L (n+1)) (k j : ℕ) :
+    ez.N L n+j≤k → P.B.rank (ez.prefix P H L n j k)=
+      P.B.rank (ez.keep P P.all H L n k)-(j:ℝ)*m+(∑ i<j, r (ez.Y H L n i))
+  induction j with l j ih l
+  · unfold ez.prefix ez.cut;rw [nat_rec_zero,sum_below_zero];ring
+  have t := a n (by omega)
+  have v := ez.cost P e r m d n k j (by omega) _ (ez.partial P e H L n a j k)
+    (ez.Y H L n j) (t.2.2 _) (t.1.1 _) (ez.surject P e b H L n a j k (by omega))
+  have u := ih (by omega)
+  rw [succ_eq_add_one.nat,cast_add.real,cast_one.real,sum_below_succ]
+  unfold ez.prefix at u;unfold ez.prefix at v;unfold ez.prefix
+  rw [ez.succ,v,u];ring
+
++ ez.joint (P : JetGeometry σ η) (e : ez.ambient P) (b : ez.scalars P)
+    (r : (σ → Prop) → ℝ) (m : ℝ) (d : ez.rank P r m)
+    (u : ∀ k : ℕ, P.B.rank (P.all k)=(k:ℝ)*m)
+    (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (k n : ℕ) :
+    ez.list P H L n → ez.N L n≤k →
+    P.B.rank (ez.keep P P.all H L n k)=((k:ℝ)-(ez.N L n:ℝ))*m+ez.total r H L n
+  induction n with a l n ih a l
+  · rw [ez.base,u];unfold ez.N ez.total;rw [sum_below_zero,sum_below_zero];ring
+  rw [succ_eq_add_one.nat,ez.N_next] at l
+  rw [succ_eq_add_one.nat,←ez.finish P e H L n a k (by omega),ez.block P e b r m d H L n a k (2*L n) l]
+  rw [ih (by intro i t;exact a i (by omega)) (by omega),ez.N_next,cast_add.real]
+  unfold ez.total;rw [sum_below_succ];ring

@@ -1,0 +1,1516 @@
+-- Analytic Module H: Fock-to-CM Theta Doubling Bridge (`fcdb.`).
+--
+-- Directly connects Analytic Module G (`analysis.fock_parabolic_theta_bridge`, `fpt.`) to
+-- the concrete CM Weil / doubling / κ-character stack (`clmn.`, `cawp.`, `cswo.`, `cztl.`,
+-- `cmsl.`, `cswt.`, `ccl.`, `ckch.`) toward unconditional rank-one `κ₁(ζ) = 1` and
+-- `cwee.theta_inv` in every rank:
+--
+--   * Section 1: Exact 4-factor Bruhat/Siegel decomposition in `U(1, 1)(E)` (`J_W = chsp.jsig 1`):
+--       `diag(ζ, 1) = n_+(B) · m(a) · diag(1, -1) · n_+(B)`
+--     for every `ζ ∈ E¹` (`ζ ≠ 1`), with skew-Hermitian `B = (ζ + 1)/(2(ζ - 1))`,
+--     `a = -2ζ/(ζ - 1)`, `a' = (ζ - 1)/2`, and compact reflection `w0 = diag(1, -1)`
+--     (`fcdb.diag_zeta_bruhat`, `fcdb.w0_unitary_and_compact`, `fcdb.kappa_neg_one`).
+--   * Section 2: Concrete CM Archimedean–Rational Dictionary (`cztl.rt` ↔ `fyi.heis_W_act`,
+--     `ctd.real_image` ↔ `cawp.bact`) and exact `cztl.rt` Heisenberg covariance (`hAR` of
+--     `cswo.theta_W_levi` and `cswo.theta_W_nplus`) for Fock-model parabolic images
+--     (`fcdb.rt_fock_levi_cov`, `fcdb.rt_fock_unip_cov`).
+--   * Section 3: Invertible `2X × 2X` real CM-lattice basis matrix `fcdb.cm_lat_mat` (`det ≠ 0`
+--     and explicit inverse `Linv` from `ccl.col_inj`), exact shifted CM-lattice `X`-slice
+--     Poisson summation for `ω_∞(m(a)) arch_W` and `ω_∞(n(B)) arch_W` (`hexp1`), and exact
+--     adelic `ZT_∞` cancellation (`fcdb.cm_slice_poisson_fock_{levi,unip}{,_zero_term}`,
+--     `fcdb.cm_adelic_zt_fock_levi_cancel`).
+--   * Section 4: Finite `vac_W` phase-cancellation identity on `X(𝔸_f)` (`fcdb.vac_W_on_X`)
+--     and compact reflection `w0 = diag(1, -1)` invariance of `ω_W` and `θ_W`
+--     (`fcdb.omega_W_w0_vac_W`, `fcdb.theta_W_w0_vac_W`).
+--
+-- Proved unconditionally on Satori's HOL kernel (0 custom axioms, 0 sorry, 0 auto).
+
+import analysis.fock_parabolic_theta_bridge
+import modular.cm_zero_term_law
+import modular.cm_kappa_character
+import modular.cm_lattice_charts
+import algebra.trace_charpoly
+
+-- ====================================================================================
+-- SECTION 1: EXACT 4-FACTOR BRUHAT/SIEGEL DECOMPOSITION IN `U(1, 1)(E)`
+--   diag(ζ, 1) = n_+(B) · m(a) · diag(1, -1) · n_+(B)   for all ζ ∈ E¹, ζ ≠ 1.
+-- ====================================================================================
+
+def fcdb.w0 : ℕ → ℕ → ℂ :=
+  cmat.block_diag 1 cmat.id (fun _ _ => complex.neg complex.one)
+
+def fcdb.zeta_B (ζ : ℂ) : ℕ → ℕ → ℂ :=
+  fun _ _ => complex.mul (complex.add ζ complex.one) (complex.inv (complex.mul (complex.of_real 2) (complex.sub ζ complex.one)))
+
+def fcdb.zeta_a (ζ : ℂ) : ℕ → ℕ → ℂ :=
+  fun _ _ => complex.mul (complex.neg (complex.mul (complex.of_real 2) ζ)) (complex.inv (complex.sub ζ complex.one))
+
+def fcdb.zeta_ap (ζ : ℂ) : ℕ → ℕ → ℂ :=
+  fun _ _ => complex.mul (complex.sub ζ complex.one) (complex.of_real (1 / 2))
+
+private theorem fcdb_two_ne_zero : complex.of_real 2 ≠ complex.zero := by
+  intro h
+  have hr : complex.re (complex.of_real 2) = complex.re complex.zero := by rw [h]
+  simp at hr; linarith
+
+private theorem fcdb_conj_neg (z : ℂ) : complex.conj (complex.neg z) = complex.neg (complex.conj z) := by
+  apply complex.ext <;> simp
+
+private theorem fcdb_conj_exp (z : ℂ) : complex.conj (complex.exp z) = complex.exp (complex.conj z) := by
+  apply complex.ext
+  · unfold complex.conj complex.exp; simp
+    have h0 : 0 - complex.im z = -complex.im z := by ring
+    rw [h0, cos_neg]
+  · unfold complex.conj complex.exp; simp
+    have h0 : 0 - complex.im z = -complex.im z := by ring
+    rw [h0, sin_neg]; ring
+
+private theorem fcdb_det_one (A : ℕ → ℕ → ℂ) : cmat.det 1 A = A 0 0 := by
+  have h1 : (1 : ℕ) = 0 + 1 := by omega
+  rw [h1, cmat.det_succ_eq 0 A]
+  unfold cmat.cofactor
+  rw [h1, csum.succ, csum.zero, complex.zero_add, cmat.det_zero_eq]
+  unfold csign; apply complex.ext <;> simp <;> ring
+
+private theorem fcdb_id_00 : cmat.id 0 0 = complex.one := by
+  unfold cmat.id; apply complex.ext <;> simp
+
+private theorem fcdb_nplus_1_entries (M : ℕ → ℕ → ℂ) :
+    chsp.nplus 1 M 0 0 = complex.add complex.one (M 0 0) ∧
+    chsp.nplus 1 M 0 1 = complex.neg (M 0 0) ∧
+    chsp.nplus 1 M 1 0 = M 0 0 ∧
+    chsp.nplus 1 M 1 1 = complex.sub complex.one (M 0 0) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · have h : chsp.nplus 1 M 0 0 = complex.add (cmat.id 0 0) (M 0 0) := by rfl
+    rw [h, fcdb_id_00]
+  · unfold chsp.nplus chsp.blk chsp.neg; trivial
+  · unfold chsp.nplus chsp.blk; trivial
+  · have h : chsp.nplus 1 M 1 1 = complex.sub (cmat.id 0 0) (M 0 0) := by rfl
+    rw [h, fcdb_id_00]
+
+private theorem fcdb_levi_1_entries (A B : ℕ → ℕ → ℂ) :
+    chsp.levi 1 A B 0 0 = complex.mul (complex.of_real (1 / 2)) (complex.add (A 0 0) (B 0 0)) ∧
+    chsp.levi 1 A B 0 1 = complex.mul (complex.of_real (1 / 2)) (complex.sub (A 0 0) (B 0 0)) ∧
+    chsp.levi 1 A B 1 0 = complex.mul (complex.of_real (1 / 2)) (complex.sub (A 0 0) (B 0 0)) ∧
+    chsp.levi 1 A B 1 1 = complex.mul (complex.of_real (1 / 2)) (complex.add (A 0 0) (B 0 0)) := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> unfold chsp.levi chsp.blk chsp.smul chsp.add chsp.sub chsp.half <;> rfl
+
+private theorem fcdb_two_eq : complex.of_real 2 = complex.add complex.one complex.one := by
+  apply complex.ext <;> simp; ring
+
+private theorem fcdb_half_add_half : complex.add (complex.of_real (1 / 2)) (complex.of_real (1 / 2)) = complex.one := by
+  apply complex.ext <;> simp; ring
+
+private theorem fcdb_two_mul_half : complex.mul (complex.of_real 2) (complex.of_real (1 / 2)) = complex.one := by
+  apply complex.ext <;> simp
+
+private theorem fcdb_emb_neg (d N s : ℕ) (hF : ctp.field_ok d N) (hs : s < euler_totient N)
+    (z : ℂ) (hz : cm_field d N z) :
+    ctp.emb d N s (complex.neg z) = complex.neg (ctp.emb d N s z) := by
+  have fld := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have hu := (ctp.place_spec N s hs).2.1
+  have hsub : complex.neg z = complex.sub complex.zero z := by ring
+  rw [hsub, ctp.emb_def, ctp.emb_def,
+      cm_gal.map_sub d N (ctp.place N s) hF.prime hF.d4 hF.N1_pos hF.not_dvd hu complex.zero z fld.1.1 hz,
+      cm_gal.map_zero d N (ctp.place N s) hF.prime hF.d4 hF.N1_pos hF.not_dvd hu]; ring
+
+private theorem fcdb_real_image_neg (d N n : ℕ) (hF : ctp.field_ok d N)
+    (v : ℕ → ℂ) (hv : cthj.rat_vec d N n v) :
+    ctd.real_image d N n (fun i => complex.neg (v i)) = fun p => complex.neg (ctd.real_image d N n v p) := by
+  funext p; unfold ctd.real_image
+  by_cases hp : p < euler_totient N * n
+  · rw [if_pos hp, if_pos hp]
+    have cp := ctd.coord_place d N n p hp
+    unfold ctp.coord
+    rw [fcdb_emb_neg d N (p / n) hF cp.1 (v (p % n)) (hv.1 (p % n) cp.2)]; ring
+  · rw [if_neg hp, if_neg hp]; ring
+
+private theorem fcdb_cm_csum (d N : ℕ) (hF : ctp.field_ok d N) (m : ℕ) (f : ℕ → ℂ)
+    (hf : ∀ k < m, cm_field d N (f k)) : cm_field d N (csum m f) := by
+  have fld := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  induction m with k ih
+  · rw [csum.zero]; exact fld.1.1
+  · rw [succ_eq_add_one.nat, csum.succ]
+    exact fld.1.2.2.1 _ _ (ih (fun j hj => hf j (by omega))) (hf k (by omega))
+
+private theorem fcdb_fun_app (f g : ℕ → ℂ) (h : f = g) (p : ℕ) : f p = g p := by rw [h]
+
+private theorem fcdb_csum_id (n i : ℕ) (hi : i < n) (w : ℕ → ℂ) :
+    csum n (fun k => complex.mul (cmat.id i k) (w k)) = w i :=
+  cmat.mul_id_left n (fun k _ => w k) i 0 hi
+
+private theorem fcdb_cm_of_real_two (d N : ℕ) (hF : ctp.field_ok d N) :
+    cm_field d N (complex.of_real 2) := by
+  have fld := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have h1 := fld.1.2.1
+  rw [fcdb_two_eq]; exact fld.1.2.2.1 complex.one complex.one h1 h1
+
+private theorem fcdb_cm_half (d N : ℕ) (hF : ctp.field_ok d N) :
+    cm_field d N (complex.of_real (1 / 2)) := by
+  have fld := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have h2 := fcdb_cm_of_real_two d N hF
+  have hi := fld.2 (complex.of_real 2) h2 fcdb_two_ne_zero
+  have heq : complex.of_real (1 / 2) = complex.inv (complex.of_real 2) := by
+    have hmul : complex.mul (complex.of_real (1 / 2)) (complex.of_real 2) = complex.one := by
+      apply complex.ext <;> simp
+    have hcan : complex.mul (complex.of_real 2) (complex.inv (complex.of_real 2)) = complex.one :=
+      complex.mul_inv_cancel (complex.of_real 2) fcdb_two_ne_zero
+    calc complex.of_real (1 / 2)
+        = complex.mul (complex.of_real (1 / 2)) complex.one := (complex.mul_one _).symm
+      _ = complex.mul (complex.of_real (1 / 2)) (complex.mul (complex.of_real 2) (complex.inv (complex.of_real 2))) := by rw [hcan]
+      _ = complex.mul (complex.mul (complex.of_real (1 / 2)) (complex.of_real 2)) (complex.inv (complex.of_real 2)) := by ring
+      _ = complex.inv (complex.of_real 2) := by rw [hmul, complex.one_mul]
+  rw [heq]; exact hi
+
+private theorem fcdb_sub_ne_zero (ζ : ℂ) (hne : ζ ≠ complex.one) :
+    complex.sub ζ complex.one ≠ complex.zero := by
+  intro h; apply hne
+  calc ζ = complex.add (complex.sub ζ complex.one) complex.one := by ring
+    _ = complex.add complex.zero complex.one := by rw [h]
+    _ = complex.one := by ring
+
+private theorem fcdb_conj_inv_of_unit (ζ : ℂ) (hu : complex.mul (complex.conj ζ) ζ = complex.one) :
+    complex.conj ζ = complex.inv ζ ∧ ζ ≠ complex.zero := by
+  have hnz : ζ ≠ complex.zero := by
+    intro h; rw [h, complex.mul_zero] at hu; exact complex.one_ne_zero hu.symm
+  refine ⟨?_, hnz⟩
+  calc complex.conj ζ = complex.mul (complex.conj ζ) complex.one := (complex.mul_one _).symm
+    _ = complex.mul (complex.conj ζ) (complex.mul ζ (complex.inv ζ)) := by rw [complex.mul_inv_cancel ζ hnz]
+    _ = complex.mul (complex.mul (complex.conj ζ) ζ) (complex.inv ζ) := by ring
+    _ = complex.inv ζ := by rw [hu, complex.one_mul]
+
+private theorem fcdb_mul_2_eval (A B : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul 2 A B i j = complex.add (complex.mul (A i 0) (B 0 j)) (complex.mul (A i 1) (B 1 j)) := by
+  unfold cmat.mul
+  have h2 : (2 : ℕ) = 1 + 1 := by omega
+  have h1 : (1 : ℕ) = 0 + 1 := by omega
+  rw [h2, csum.succ, h1, csum.succ, csum.zero, complex.zero_add]
+
+theorem fcdb.zeta_B_mem_and_skew (d N : ℕ) (hF : ctp.field_ok d N) (ζ : ℂ)
+    (hζE : cm_field d N ζ) (hu : complex.mul (complex.conj ζ) ζ = complex.one) (hne : ζ ≠ complex.one) :
+    cmsl.ent d N 1 (fcdb.zeta_B ζ) ∧ chsp.skew 1 (fcdb.zeta_B ζ) := by
+  have fld := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have hsub_ne := fcdb_sub_ne_zero ζ hne
+  have h2sub_ne : complex.mul (complex.of_real 2) (complex.sub ζ complex.one) ≠ complex.zero :=
+    complex.mul_ne_zero _ _ fcdb_two_ne_zero hsub_ne
+  constructor
+  · intro i _ j _
+    unfold fcdb.zeta_B
+    have hnum : cm_field d N (complex.add ζ complex.one) := fld.1.2.2.1 ζ complex.one hζE fld.1.2.1
+    have hsub : cm_field d N (complex.sub ζ complex.one) := by
+      have heq : complex.sub ζ complex.one = complex.add ζ (complex.neg complex.one) := by ring
+      rw [heq]; exact fld.1.2.2.1 ζ (complex.neg complex.one) hζE (fld.1.2.2.2.1 complex.one fld.1.2.1)
+    have hden : cm_field d N (complex.mul (complex.of_real 2) (complex.sub ζ complex.one)) :=
+      fld.1.2.2.2.2 _ _ (fcdb_cm_of_real_two d N hF) hsub
+    exact fld.1.2.2.2.2 _ _ hnum (fld.2 _ hden h2sub_ne)
+  · intro i _ j _
+    unfold cmat.adj chsp.neg fcdb.zeta_B
+    have hcu := fcdb_conj_inv_of_unit ζ hu
+    have hconj_den_ne : complex.conj (complex.mul (complex.of_real 2) (complex.sub ζ complex.one)) ≠ complex.zero := by
+      intro h
+      have h1 : complex.conj (complex.conj (complex.mul (complex.of_real 2) (complex.sub ζ complex.one))) = complex.conj complex.zero := by rw [h]
+      rw [complex.conj_conj, cswt.conj_zero] at h1
+      exact h2sub_ne h1
+    -- `conj((ζ + 1) / (2(ζ - 1))) = -(ζ + 1) / (2(ζ - 1))` since `conj(ζ) · ζ = 1`!
+    have hcross : complex.mul (complex.conj (complex.add ζ complex.one)) (complex.mul (complex.of_real 2) (complex.sub ζ complex.one))
+        = complex.mul (complex.neg (complex.add ζ complex.one)) (complex.conj (complex.mul (complex.of_real 2) (complex.sub ζ complex.one))) := by
+      rw [complex.conj_add, complex.conj_one, complex.conj_mul, complex.conj_of_real, complex.conj_sub, complex.conj_one]
+      have h1 : complex.mul (complex.add (complex.conj ζ) complex.one) (complex.mul (complex.of_real 2) (complex.sub ζ complex.one))
+          = complex.mul (complex.of_real 2) (complex.sub (complex.add (complex.mul (complex.conj ζ) ζ) ζ) (complex.add (complex.conj ζ) complex.one)) := by ring
+      have h2 : complex.mul (complex.neg (complex.add ζ complex.one)) (complex.mul (complex.of_real 2) (complex.sub (complex.conj ζ) complex.one))
+          = complex.mul (complex.of_real 2) (complex.sub (complex.add ζ complex.one) (complex.add (complex.mul (complex.conj ζ) ζ) (complex.conj ζ))) := by ring
+      rw [h1, h2, hu]; ring
+    rw [complex.conj_mul, complex.conj_inv _ h2sub_ne]
+    have hstep1 : complex.mul (complex.conj (complex.add ζ complex.one)) (complex.inv (complex.conj (complex.mul (complex.of_real 2) (complex.sub ζ complex.one))))
+        = complex.mul (complex.mul (complex.conj (complex.add ζ complex.one)) (complex.mul (complex.of_real 2) (complex.sub ζ complex.one))) (complex.mul (complex.inv (complex.mul (complex.of_real 2) (complex.sub ζ complex.one))) (complex.inv (complex.conj (complex.mul (complex.of_real 2) (complex.sub ζ complex.one))))) := by
+      have hc : complex.mul (complex.mul (complex.of_real 2) (complex.sub ζ complex.one)) (complex.inv (complex.mul (complex.of_real 2) (complex.sub ζ complex.one))) = complex.one := complex.mul_inv_cancel _ h2sub_ne
+      calc complex.mul (complex.conj (complex.add ζ complex.one)) (complex.inv (complex.conj (complex.mul (complex.of_real 2) (complex.sub ζ complex.one))))
+          = complex.mul (complex.mul (complex.conj (complex.add ζ complex.one)) complex.one) (complex.inv (complex.conj (complex.mul (complex.of_real 2) (complex.sub ζ complex.one)))) := by rw [complex.mul_one]
+        _ = complex.mul (complex.mul (complex.conj (complex.add ζ complex.one)) (complex.mul (complex.mul (complex.of_real 2) (complex.sub ζ complex.one)) (complex.inv (complex.mul (complex.of_real 2) (complex.sub ζ complex.one))))) (complex.inv (complex.conj (complex.mul (complex.of_real 2) (complex.sub ζ complex.one)))) := by rw [hc]
+        _ = complex.mul (complex.mul (complex.conj (complex.add ζ complex.one)) (complex.mul (complex.of_real 2) (complex.sub ζ complex.one))) (complex.mul (complex.inv (complex.mul (complex.of_real 2) (complex.sub ζ complex.one))) (complex.inv (complex.conj (complex.mul (complex.of_real 2) (complex.sub ζ complex.one))))) := by ring
+    rw [hstep1, hcross]
+    have hstep2 : complex.mul (complex.mul (complex.neg (complex.add ζ complex.one)) (complex.conj (complex.mul (complex.of_real 2) (complex.sub ζ complex.one)))) (complex.mul (complex.inv (complex.mul (complex.of_real 2) (complex.sub ζ complex.one))) (complex.inv (complex.conj (complex.mul (complex.of_real 2) (complex.sub ζ complex.one)))))
+        = complex.mul (complex.mul (complex.neg (complex.add ζ complex.one)) (complex.inv (complex.mul (complex.of_real 2) (complex.sub ζ complex.one)))) (complex.mul (complex.conj (complex.mul (complex.of_real 2) (complex.sub ζ complex.one))) (complex.inv (complex.conj (complex.mul (complex.of_real 2) (complex.sub ζ complex.one))))) := by ring
+    rw [hstep2, complex.mul_inv_cancel _ hconj_den_ne]; ring
+
+theorem fcdb.zeta_a_mem_and_inv (d N : ℕ) (hF : ctp.field_ok d N) (ζ : ℂ)
+    (hζE : cm_field d N ζ) (hu : complex.mul (complex.conj ζ) ζ = complex.one) (hne : ζ ≠ complex.one) :
+    cmsl.ent d N 1 (fcdb.zeta_a ζ) ∧
+    cmsl.ent d N 1 (fcdb.zeta_ap ζ) ∧
+    (∀ i < 1, ∀ j < 1, cmat.mul 1 (cmat.adj (fcdb.zeta_a ζ)) (fcdb.zeta_ap ζ) i j = cmat.id i j) ∧
+    (∀ i < 1, ∀ j < 1, cmat.mul 1 (cmat.adj (fcdb.zeta_ap ζ)) (fcdb.zeta_a ζ) i j = cmat.id i j) ∧
+    (∀ i < 1, ∀ j < 1, cmat.mul 1 (fcdb.zeta_ap ζ) (cmat.adj (fcdb.zeta_a ζ)) i j = cmat.id i j) ∧
+    cmat.det 1 (fcdb.zeta_a ζ) ≠ complex.zero := by
+  have fld := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have hsub_ne := fcdb_sub_ne_zero ζ hne
+  have hnz := (fcdb_conj_inv_of_unit ζ hu).2
+  have hconj_sub_ne : complex.conj (complex.sub ζ complex.one) ≠ complex.zero := by
+    intro h
+    have h1 : complex.conj (complex.conj (complex.sub ζ complex.one)) = complex.conj complex.zero := by rw [h]
+    rw [complex.conj_conj, cswt.conj_zero] at h1; exact hsub_ne h1
+  have hprod : complex.mul (complex.conj (fcdb.zeta_a ζ 0 0)) (fcdb.zeta_ap ζ 0 0) = complex.one := by
+    unfold fcdb.zeta_a fcdb.zeta_ap
+    rw [complex.conj_mul, fcdb_conj_neg, complex.conj_mul, complex.conj_of_real, complex.conj_inv _ hsub_ne]
+    -- `conj(-2 ζ) * (ζ - 1) * (1/2) = -(conj ζ * ζ - conj ζ) = -(1 - conj ζ) = conj(ζ - 1)`!
+    have hnum : complex.mul (complex.neg (complex.mul (complex.of_real 2) (complex.conj ζ))) (complex.mul (complex.sub ζ complex.one) (complex.of_real (1 / 2)))
+        = complex.conj (complex.sub ζ complex.one) := by
+      rw [complex.conj_sub, complex.conj_one]
+      have h2h : complex.mul (complex.of_real 2) (complex.of_real (1 / 2)) = complex.one := by
+        apply complex.ext <;> simp
+      calc complex.mul (complex.neg (complex.mul (complex.of_real 2) (complex.conj ζ))) (complex.mul (complex.sub ζ complex.one) (complex.of_real (1 / 2)))
+          = complex.mul (complex.mul (complex.of_real 2) (complex.of_real (1 / 2))) (complex.sub (complex.conj ζ) (complex.mul (complex.conj ζ) ζ)) := by ring
+        _ = complex.sub (complex.conj ζ) complex.one := by rw [h2h, hu, complex.one_mul]
+    calc complex.mul (complex.mul (complex.neg (complex.mul (complex.of_real 2) (complex.conj ζ))) (complex.inv (complex.conj (complex.sub ζ complex.one)))) (complex.mul (complex.sub ζ complex.one) (complex.of_real (1 / 2)))
+        = complex.mul (complex.mul (complex.neg (complex.mul (complex.of_real 2) (complex.conj ζ))) (complex.mul (complex.sub ζ complex.one) (complex.of_real (1 / 2)))) (complex.inv (complex.conj (complex.sub ζ complex.one))) := by ring
+      _ = complex.mul (complex.conj (complex.sub ζ complex.one)) (complex.inv (complex.conj (complex.sub ζ complex.one))) := by rw [hnum]
+      _ = complex.one := complex.mul_inv_cancel _ hconj_sub_ne
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro i _ j _; unfold fcdb.zeta_a
+    have hsub : cm_field d N (complex.sub ζ complex.one) := by
+      have heq : complex.sub ζ complex.one = complex.add ζ (complex.neg complex.one) := by ring
+      rw [heq]; exact fld.1.2.2.1 ζ (complex.neg complex.one) hζE (fld.1.2.2.2.1 complex.one fld.1.2.1)
+    exact fld.1.2.2.2.2 _ _ (fld.1.2.2.2.1 _ (fld.1.2.2.2.2 _ _ (fcdb_cm_of_real_two d N hF) hζE)) (fld.2 _ hsub hsub_ne)
+  · intro i _ j _; unfold fcdb.zeta_ap
+    have hsub : cm_field d N (complex.sub ζ complex.one) := by
+      have heq : complex.sub ζ complex.one = complex.add ζ (complex.neg complex.one) := by ring
+      rw [heq]; exact fld.1.2.2.1 ζ (complex.neg complex.one) hζE (fld.1.2.2.2.1 complex.one fld.1.2.1)
+    exact fld.1.2.2.2.2 _ _ hsub (fcdb_cm_half d N hF)
+  · intro i hi j hj
+    have hi0 : i = 0 := by omega
+    have hj0 : j = 0 := by omega
+    have h1 : (1 : ℕ) = 0 + 1 := by omega
+    rw [hi0, hj0, fcdb_id_00]; unfold cmat.mul cmat.adj
+    rw [h1, csum.succ, csum.zero, complex.zero_add]; exact hprod
+  · intro i hi j hj
+    have hi0 : i = 0 := by omega
+    have hj0 : j = 0 := by omega
+    have h1 : (1 : ℕ) = 0 + 1 := by omega
+    rw [hi0, hj0, fcdb_id_00]; unfold cmat.mul cmat.adj
+    rw [h1, csum.succ, csum.zero, complex.zero_add]
+    have hcp : complex.conj (complex.mul (complex.conj (fcdb.zeta_a ζ 0 0)) (fcdb.zeta_ap ζ 0 0)) = complex.conj complex.one := by rw [hprod]
+    rw [complex.conj_mul, complex.conj_conj, complex.conj_one, complex.mul_comm] at hcp; exact hcp
+  · intro i hi j hj
+    have hi0 : i = 0 := by omega
+    have hj0 : j = 0 := by omega
+    have h1 : (1 : ℕ) = 0 + 1 := by omega
+    rw [hi0, hj0, fcdb_id_00]; unfold cmat.mul cmat.adj
+    rw [h1, csum.succ, csum.zero, complex.zero_add, complex.mul_comm]; exact hprod
+  · rw [fcdb_det_one]
+    intro hz; rw [hz, cswt.conj_zero, complex.zero_mul] at hprod
+    exact complex.one_ne_zero hprod.symm
+
+-- EXACT 4-FACTOR BRUHAT/SIEGEL IDENTITY IN `U(1, 1)(E)`:
+--   diag(ζ, 1) = n_+(B) · m(a) · diag(1, -1) · n_+(B)   for every ζ ∈ E¹, ζ ≠ 1.
+theorem fcdb.diag_zeta_bruhat (ζ : ℂ) (hu : complex.mul (complex.conj ζ) ζ = complex.one) (hne : ζ ≠ complex.one)
+    (i j : ℕ) (hi : i < 2) (hj : j < 2) :
+    cmat.block_diag 1 (fun _ _ => ζ) cmat.id i j =
+      cmat.mul 2 (chsp.nplus 1 (fcdb.zeta_B ζ))
+        (cmat.mul 2 (chsp.levi 1 (fcdb.zeta_a ζ) (fcdb.zeta_ap ζ))
+          (cmat.mul 2 fcdb.w0 (chsp.nplus 1 (fcdb.zeta_B ζ)))) i j := by
+  have hsub_ne := fcdb_sub_ne_zero ζ hne
+  have h2sub_ne : complex.mul (complex.of_real 2) (complex.sub ζ complex.one) ≠ complex.zero :=
+    complex.mul_ne_zero _ _ fcdb_two_ne_zero hsub_ne
+  set B : ℂ := fcdb.zeta_B ζ 0 0 with hB_def
+  set a : ℂ := fcdb.zeta_a ζ 0 0 with ha_def
+  set ap : ℂ := fcdb.zeta_ap ζ 0 0 with hap_def
+  -- Key scalar identities relating `B, a, ap` to `ζ`:
+  have h2Ba : complex.mul (complex.of_real 2) (complex.mul B ap) = complex.mul (complex.add ζ complex.one) (complex.of_real (1 / 2)) := by
+    rw [hB_def, hap_def]; unfold fcdb.zeta_B fcdb.zeta_ap
+    have hcan : complex.mul (complex.mul (complex.of_real 2) (complex.sub ζ complex.one)) (complex.inv (complex.mul (complex.of_real 2) (complex.sub ζ complex.one))) = complex.one :=
+      complex.mul_inv_cancel _ h2sub_ne
+    calc complex.mul (complex.of_real 2) (complex.mul (complex.mul (complex.add ζ complex.one) (complex.inv (complex.mul (complex.of_real 2) (complex.sub ζ complex.one)))) (complex.mul (complex.sub ζ complex.one) (complex.of_real (1 / 2))))
+        = complex.mul (complex.mul (complex.mul (complex.of_real 2) (complex.sub ζ complex.one)) (complex.inv (complex.mul (complex.of_real 2) (complex.sub ζ complex.one)))) (complex.mul (complex.add ζ complex.one) (complex.of_real (1 / 2))) := by ring
+      _ = complex.mul (complex.add ζ complex.one) (complex.of_real (1 / 2)) := by rw [hcan, complex.one_mul]
+  have hquad : complex.add a (complex.mul (complex.of_real 4) (complex.mul (complex.mul B B) ap)) = ap := by
+    have h4B : complex.mul (complex.of_real 4) (complex.mul (complex.mul B B) ap)
+        = complex.mul (complex.mul (complex.add ζ complex.one) (complex.add ζ complex.one)) (complex.inv (complex.mul (complex.of_real 2) (complex.sub ζ complex.one))) := by
+      have h4 : complex.mul (complex.of_real 4) (complex.mul (complex.mul B B) ap)
+          = complex.mul (complex.of_real 2) (complex.mul B (complex.mul (complex.of_real 2) (complex.mul B ap))) := by
+        have h22 : complex.mul (complex.of_real 2) (complex.of_real 2) = complex.of_real 4 := by apply complex.ext <;> simp
+        rw [← h22]; ring
+      rw [h4, h2Ba, hB_def]; unfold fcdb.zeta_B
+      have h2h : complex.mul (complex.of_real 2) (complex.of_real (1 / 2)) = complex.one := by apply complex.ext <;> simp
+      calc complex.mul (complex.of_real 2) (complex.mul (complex.mul (complex.add ζ complex.one) (complex.inv (complex.mul (complex.of_real 2) (complex.sub ζ complex.one)))) (complex.mul (complex.add ζ complex.one) (complex.of_real (1 / 2))))
+          = complex.mul (complex.mul (complex.of_real 2) (complex.of_real (1 / 2))) (complex.mul (complex.mul (complex.add ζ complex.one) (complex.add ζ complex.one)) (complex.inv (complex.mul (complex.of_real 2) (complex.sub ζ complex.one)))) := by ring
+        _ = complex.mul (complex.mul (complex.add ζ complex.one) (complex.add ζ complex.one)) (complex.inv (complex.mul (complex.of_real 2) (complex.sub ζ complex.one))) := by rw [h2h, complex.one_mul]
+    rw [h4B, ha_def, hap_def]; unfold fcdb.zeta_a fcdb.zeta_ap
+    have ha2 : complex.mul (complex.neg (complex.mul (complex.of_real 2) ζ)) (complex.inv (complex.sub ζ complex.one))
+        = complex.mul (complex.neg (complex.mul (complex.of_real 4) ζ)) (complex.inv (complex.mul (complex.of_real 2) (complex.sub ζ complex.one))) := by
+      have hc : complex.mul (complex.of_real 2) (complex.inv (complex.of_real 2)) = complex.one := complex.mul_inv_cancel _ fcdb_two_ne_zero
+      rw [complex.inv_mul _ _ fcdb_two_ne_zero hsub_ne]
+      have h22 : complex.mul (complex.of_real 2) (complex.of_real 2) = complex.of_real 4 := by apply complex.ext <;> simp
+      calc complex.mul (complex.neg (complex.mul (complex.of_real 2) ζ)) (complex.inv (complex.sub ζ complex.one))
+          = complex.mul (complex.mul (complex.of_real 2) (complex.inv (complex.of_real 2))) (complex.mul (complex.neg (complex.mul (complex.of_real 2) ζ)) (complex.inv (complex.sub ζ complex.one))) := by rw [hc, complex.one_mul]
+        _ = complex.mul (complex.neg (complex.mul (complex.mul (complex.of_real 2) (complex.of_real 2)) ζ)) (complex.mul (complex.inv (complex.of_real 2)) (complex.inv (complex.sub ζ complex.one))) := by ring
+        _ = complex.mul (complex.neg (complex.mul (complex.of_real 4) ζ)) (complex.mul (complex.inv (complex.of_real 2)) (complex.inv (complex.sub ζ complex.one))) := by rw [h22]
+    rw [ha2]
+    have hnum : complex.add (complex.neg (complex.mul (complex.of_real 4) ζ)) (complex.mul (complex.add ζ complex.one) (complex.add ζ complex.one))
+        = complex.mul (complex.sub ζ complex.one) (complex.sub ζ complex.one) := by
+      have h4 : complex.of_real 4 = complex.add (complex.add complex.one complex.one) (complex.add complex.one complex.one) := by
+        apply complex.ext <;> simp; ring
+      rw [h4]; ring
+    have hsum : complex.add (complex.mul (complex.neg (complex.mul (complex.of_real 4) ζ)) (complex.inv (complex.mul (complex.of_real 2) (complex.sub ζ complex.one))))
+        (complex.mul (complex.mul (complex.add ζ complex.one) (complex.add ζ complex.one)) (complex.inv (complex.mul (complex.of_real 2) (complex.sub ζ complex.one))))
+        = complex.mul (complex.mul (complex.sub ζ complex.one) (complex.sub ζ complex.one)) (complex.inv (complex.mul (complex.of_real 2) (complex.sub ζ complex.one))) := by
+      rw [← hnum]; ring
+    rw [hsum, complex.inv_mul _ _ fcdb_two_ne_zero hsub_ne]
+    have hhalf : complex.inv (complex.of_real 2) = complex.of_real (1 / 2) := by
+      have hmul : complex.mul (complex.of_real 2) (complex.of_real (1 / 2)) = complex.one := by apply complex.ext <;> simp
+      calc complex.inv (complex.of_real 2) = complex.mul (complex.inv (complex.of_real 2)) complex.one := (complex.mul_one _).symm
+        _ = complex.mul (complex.inv (complex.of_real 2)) (complex.mul (complex.of_real 2) (complex.of_real (1 / 2))) := by rw [hmul]
+        _ = complex.mul (complex.mul (complex.of_real 2) (complex.inv (complex.of_real 2))) (complex.of_real (1 / 2)) := by ring
+        _ = complex.of_real (1 / 2) := by rw [complex.mul_inv_cancel _ fcdb_two_ne_zero, complex.one_mul]
+    rw [hhalf]
+    calc complex.mul (complex.mul (complex.sub ζ complex.one) (complex.sub ζ complex.one)) (complex.mul (complex.of_real (1 / 2)) (complex.inv (complex.sub ζ complex.one)))
+        = complex.mul (complex.mul (complex.sub ζ complex.one) (complex.inv (complex.sub ζ complex.one))) (complex.mul (complex.sub ζ complex.one) (complex.of_real (1 / 2))) := by ring
+      _ = complex.mul (complex.sub ζ complex.one) (complex.of_real (1 / 2)) := by rw [complex.mul_inv_cancel _ hsub_ne, complex.one_mul]
+  -- Evaluate the 4 matrix entries `(0,0), (0,1), (1,0), (1,1)` of each factor:
+  have hnp := fcdb_nplus_1_entries (fcdb.zeta_B ζ)
+  have hnp00 : chsp.nplus 1 (fcdb.zeta_B ζ) 0 0 = complex.add complex.one B := by rw [hnp.1, ← hB_def]
+  have hnp01 : chsp.nplus 1 (fcdb.zeta_B ζ) 0 1 = complex.neg B := by rw [hnp.2.1, ← hB_def]
+  have hnp10 : chsp.nplus 1 (fcdb.zeta_B ζ) 1 0 = B := by rw [hnp.2.2.1, ← hB_def]
+  have hnp11 : chsp.nplus 1 (fcdb.zeta_B ζ) 1 1 = complex.sub complex.one B := by rw [hnp.2.2.2, ← hB_def]
+  have hlv := fcdb_levi_1_entries (fcdb.zeta_a ζ) (fcdb.zeta_ap ζ)
+  have hlv00 : chsp.levi 1 (fcdb.zeta_a ζ) (fcdb.zeta_ap ζ) 0 0 = complex.mul (complex.of_real (1 / 2)) (complex.add a ap) := by rw [hlv.1, ← ha_def, ← hap_def]
+  have hlv01 : chsp.levi 1 (fcdb.zeta_a ζ) (fcdb.zeta_ap ζ) 0 1 = complex.mul (complex.of_real (1 / 2)) (complex.sub a ap) := by rw [hlv.2.1, ← ha_def, ← hap_def]
+  have hlv10 : chsp.levi 1 (fcdb.zeta_a ζ) (fcdb.zeta_ap ζ) 1 0 = complex.mul (complex.of_real (1 / 2)) (complex.sub a ap) := by rw [hlv.2.2.1, ← ha_def, ← hap_def]
+  have hlv11 : chsp.levi 1 (fcdb.zeta_a ζ) (fcdb.zeta_ap ζ) 1 1 = complex.mul (complex.of_real (1 / 2)) (complex.add a ap) := by rw [hlv.2.2.2, ← ha_def, ← hap_def]
+  have hw00 : fcdb.w0 0 0 = complex.one := by unfold fcdb.w0 cmat.block_diag; apply complex.ext <;> simp
+  have hw01 : fcdb.w0 0 1 = complex.zero := by unfold fcdb.w0 cmat.block_diag; trivial
+  have hw10 : fcdb.w0 1 0 = complex.zero := by unfold fcdb.w0 cmat.block_diag; trivial
+  have hw11 : fcdb.w0 1 1 = complex.neg complex.one := by unfold fcdb.w0 cmat.block_diag; trivial
+  -- Reduce the RHS product to a polynomial in `B, a, ap` and close each `(i, j) ∈ {0,1}²` by `h2Ba` & `hquad`:
+  have h2h := fcdb_two_eq
+  have h4h : complex.of_real 4 = complex.mul (complex.of_real 2) (complex.of_real 2) := by apply complex.ext <;> simp
+  have h12 := fcdb_half_add_half
+  interval_cases i <;> interval_cases j
+  · -- (0, 0) = ζ
+    rw [fcdb_mul_2_eval, fcdb_mul_2_eval, fcdb_mul_2_eval, fcdb_mul_2_eval, fcdb_mul_2_eval, fcdb_mul_2_eval, fcdb_mul_2_eval,
+        hnp00, hnp01, hnp10, hlv00, hlv01, hlv10, hlv11, hw00, hw01, hw10, hw11]
+    unfold cmat.block_diag
+    have hL : ζ = complex.add (complex.mul (complex.of_real (1 / 2)) (complex.add (complex.add a (complex.mul (complex.of_real 4) (complex.mul (complex.mul B B) ap))) ap)) (complex.mul (complex.of_real 2) (complex.mul B ap)) := by
+      have h2ap : complex.mul (complex.of_real (1 / 2)) (complex.add ap ap) = ap := by
+        calc complex.mul (complex.of_real (1 / 2)) (complex.add ap ap)
+            = complex.mul (complex.add (complex.of_real (1 / 2)) (complex.of_real (1 / 2))) ap := by ring
+          _ = ap := by rw [h12, complex.one_mul]
+      rw [hquad, h2ap, h2Ba, hap_def]; unfold fcdb.zeta_ap
+      calc ζ = complex.mul (complex.add (complex.of_real (1 / 2)) (complex.of_real (1 / 2))) ζ := by rw [h12, complex.one_mul]
+        _ = complex.add (complex.mul (complex.sub ζ complex.one) (complex.of_real (1 / 2))) (complex.mul (complex.add ζ complex.one) (complex.of_real (1 / 2))) := by ring
+    rw [hL, h4h, h2h]; ring
+  · -- (0, 1) = 0
+    rw [fcdb_mul_2_eval, fcdb_mul_2_eval, fcdb_mul_2_eval, fcdb_mul_2_eval, fcdb_mul_2_eval, fcdb_mul_2_eval, fcdb_mul_2_eval,
+        hnp00, hnp01, hnp11, hlv00, hlv01, hlv10, hlv11, hw00, hw01, hw10, hw11]
+    unfold cmat.block_diag
+    have hL : complex.mk 0 0 = complex.mul (complex.of_real (1 / 2)) (complex.sub ap (complex.add a (complex.mul (complex.of_real 4) (complex.mul (complex.mul B B) ap)))) := by
+      have hz : complex.mul (complex.of_real (1 / 2)) (complex.sub ap (complex.add a (complex.mul (complex.of_real 4) (complex.mul (complex.mul B B) ap)))) = complex.zero := by rw [hquad]; ring
+      rw [hz]; rfl
+    rw [hL, h4h, h2h]; ring
+  · -- (1, 0) = 0
+    rw [fcdb_mul_2_eval, fcdb_mul_2_eval, fcdb_mul_2_eval, fcdb_mul_2_eval, fcdb_mul_2_eval, fcdb_mul_2_eval, fcdb_mul_2_eval,
+        hnp00, hnp10, hnp11, hlv00, hlv01, hlv10, hlv11, hw00, hw01, hw10, hw11]
+    unfold cmat.block_diag
+    have hL : complex.mk 0 0 = complex.mul (complex.of_real (1 / 2)) (complex.sub (complex.add a (complex.mul (complex.of_real 4) (complex.mul (complex.mul B B) ap))) ap) := by
+      have hz : complex.mul (complex.of_real (1 / 2)) (complex.sub (complex.add a (complex.mul (complex.of_real 4) (complex.mul (complex.mul B B) ap))) ap) = complex.zero := by rw [hquad]; ring
+      rw [hz]; rfl
+    rw [hL, h4h, h2h]; ring
+  · -- (1, 1) = 1
+    rw [fcdb_mul_2_eval, fcdb_mul_2_eval, fcdb_mul_2_eval, fcdb_mul_2_eval, fcdb_mul_2_eval, fcdb_mul_2_eval, fcdb_mul_2_eval,
+        hnp01, hnp10, hnp11, hlv00, hlv01, hlv10, hlv11, hw00, hw01, hw10, hw11]
+    unfold cmat.block_diag
+    have hL : complex.mk 1 0 = complex.sub (complex.mul (complex.of_real 2) (complex.mul B ap)) (complex.mul (complex.of_real (1 / 2)) (complex.add (complex.add a (complex.mul (complex.of_real 4) (complex.mul (complex.mul B B) ap))) ap)) := by
+      have h2ap : complex.mul (complex.of_real (1 / 2)) (complex.add ap ap) = ap := by
+        calc complex.mul (complex.of_real (1 / 2)) (complex.add ap ap)
+            = complex.mul (complex.add (complex.of_real (1 / 2)) (complex.of_real (1 / 2))) ap := by ring
+          _ = ap := by rw [h12, complex.one_mul]
+      have ho : complex.one = complex.sub (complex.mul (complex.of_real 2) (complex.mul B ap)) (complex.mul (complex.of_real (1 / 2)) (complex.add (complex.add a (complex.mul (complex.of_real 4) (complex.mul (complex.mul B B) ap))) ap)) := by
+        rw [hquad, h2ap, h2Ba, hap_def]; unfold fcdb.zeta_ap
+        calc complex.one = complex.add (complex.of_real (1 / 2)) (complex.of_real (1 / 2)) := h12.symm
+          _ = complex.sub (complex.mul (complex.add ζ complex.one) (complex.of_real (1 / 2))) (complex.mul (complex.sub ζ complex.one) (complex.of_real (1 / 2))) := by ring
+      rw [← ho]; rfl
+    rw [hL, h4h, h2h]; ring
+
+theorem fcdb.w0_unitary_and_compact (d N : ℕ) (hF : ctp.field_ok d N) :
+    cmat.is_unitary 2 (chsp.jsig 1) fcdb.w0 ∧
+    cmsl.ent d N 2 fcdb.w0 ∧
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w 2 fcdb.w0) := by
+  have fld := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  refine ⟨?_, ?_, ?_⟩
+  · intro i hi j hj
+    rw [fcdb_mul_2_eval, fcdb_mul_2_eval, fcdb_mul_2_eval]
+    unfold cmat.adj fcdb.w0 cmat.block_diag chsp.jsig cmat.id
+    interval_cases i <;> interval_cases j <;> simp <;> ring
+  · intro i hi j hj
+    unfold fcdb.w0 cmat.block_diag cmat.id
+    interval_cases i <;> interval_cases j <;> simp
+    · exact fld.1.2.1
+    · exact fld.1.1
+    · exact fld.1.1
+    · exact fld.1.2.2.2.1 complex.one fld.1.2.1
+  · intro w fw i hi j hj
+    obtain ⟨p, pw⟩ := fw
+    unfold fcdb.w0 cmat.block_diag cmat.id
+    interval_cases i <;> interval_cases j
+    · rw [if_pos (by omega), if_pos (by omega), if_pos (by rfl), cpadic_place.one p w pw]; linarith
+    · rw [if_pos (by omega), if_neg (by omega), cpadic_place.zero p w pw]; linarith
+    · rw [if_neg (by omega), if_pos (by omega), cpadic_place.zero p w pw]; linarith
+    · rw [if_neg (by omega), if_neg (by omega), cpadic_place.neg p w pw, cpadic_place.one p w pw]; linarith
+
+-- `κ₁(-1) = 1` directly from `ckch.kappa_compact` (whenever `Θ_vac_1 ≢ 0`).
+theorem fcdb.kappa_neg_one (N0 d s : ℕ) (hP : cm_params N0 d)
+    (y0 : ℕ → ℂ) (h0 : ctd.theta d (cm_N1 N0 s) 1 (cm_adelic.vacuum d (cm_N1 N0 s) 1) y0 ≠ complex.zero) :
+    ckch.kappa N0 d s 1 (fun _ _ => complex.neg complex.one) = complex.one := by
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have fld := cm_field.subfield d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have hu : cmat.is_unitary 1 cmat.id (fun _ _ => complex.neg complex.one) := by
+    intro i hi j hj
+    have hi0 : i = 0 := by omega
+    have hj0 : j = 0 := by omega
+    have h1 : (1 : ℕ) = 0 + 1 := by omega
+    rw [hi0, hj0]; unfold cmat.mul cmat.adj cmat.id
+    rw [h1, csum.succ, csum.zero, complex.zero_add, csum.succ, csum.zero, complex.zero_add,
+        fcdb_conj_neg, complex.conj_one]; simp; ring
+  have hE : ∀ i < 1, ∀ j < 1, cm_field d (cm_N1 N0 s) ((fun (_ _ : ℕ) => complex.neg complex.one) i j) :=
+    fun _ _ _ _ => fld.1.2.2.2.1 complex.one fld.1.2.1
+  have hgl : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w 1 (fun _ _ => complex.neg complex.one) := by
+    intro w ⟨p, pw⟩
+    have hint : cmat.is_val_int w 1 (fun _ _ => complex.neg complex.one) := by
+      intro _ _ _ _; rw [cpadic_place.neg p w pw, cpadic_place.one p w pw]; linarith
+    have hmul : cmat.eq_on 1 (cmat.mul 1 (fun _ _ => complex.neg complex.one) (fun _ _ => complex.neg complex.one)) cmat.id := by
+      intro i hi j hj
+      have hi0 : i = 0 := by omega
+      have hj0 : j = 0 := by omega
+      have h1 : (1 : ℕ) = 0 + 1 := by omega
+      rw [hi0, hj0, fcdb_id_00]; unfold cmat.mul
+      rw [h1, csum.succ, csum.zero, complex.zero_add]; ring
+    exact ⟨hint, ⟨fun _ _ => complex.neg complex.one, hint, hmul, hmul⟩⟩
+  exact ckch.kappa_compact N0 d s 1 hP (by omega) (fun _ _ => complex.neg complex.one) hu hE hgl y0 h0
+
+-- ====================================================================================
+-- SECTION 2: CM ARCHIMEDEAN-RATIONAL DICTIONARY & EXACT `cztl.rt` PARABOLIC COVARIANCE
+--   (`hAR` of `cswo.theta_W_levi` and `cswo.theta_W_nplus` for Fock-model images!)
+-- ====================================================================================
+
+-- Exact match: `conj(cswo.bw(diag v, diag g))` = product of `fock.heis_phase` on V and V⁻
+-- at `(-A v_head, -A v_tail)` and `(A g_head, A g_tail)`!
+theorem fcdb.conj_bw_rat_eq_fock_phase (d N n : ℕ) (hF : ctp.field_ok d N)
+    (v g : ℕ → ℂ) (hv : cthj.rat_vec d N (n + n) v) (hg : cthj.rat_vec d N (n + n) g) :
+    complex.conj (cswo.bw d N n (cm_adelic.diagonal d N v) (cm_adelic.diagonal d N g))
+      = complex.mul
+          (fock.heis_phase (euler_totient N * n) (fun _ => False)
+            (fun i => complex.neg (ctd.real_image d N n (cswt.vhead n v) i))
+            (ctd.real_image d N n (cswt.vhead n g)))
+          (fock.heis_phase (euler_totient N * n) (fun _ => True)
+            (fun i => complex.neg (ctd.real_image d N n (cswt.vtail n v) i))
+            (ctd.real_image d N n (cswt.vtail n g))) := by
+  have sv := ckch.rat_vec_split d N n n v hv
+  have sg := ckch.rat_vec_split d N n n g hg
+  have hhead_v : cm_adelic.diagonal d N (cswt.vhead n v) = (fun w i => if i < n then cm_adelic.diagonal d N v w i else complex.zero) := by
+    funext w; funext i; unfold cm_adelic.diagonal cswt.vhead
+    by_cases hi : i < n
+    · rw [if_pos hi, if_pos hi]
+    · rw [if_neg hi, if_neg hi, complex.mul_zero]
+  -- Simplify `cswo.bw` using head/tail of `cm_adelic.diagonal`:
+  have hbw_eq : cswo.bw d N n (cm_adelic.diagonal d N v) (cm_adelic.diagonal d N g)
+      = complex.mul
+          (cm_adelic.bicharacter d N n (cm_adelic.diagonal d N (cswt.vhead n v)) (cm_adelic.diagonal d N (cswt.vhead n g)))
+          (complex.conj (cm_adelic.bicharacter d N n (cm_adelic.diagonal d N (cswt.vtail n v)) (cm_adelic.diagonal d N (cswt.vtail n g)))) := by
+    unfold cswo.bw
+    have h1 : cm_adelic.bicharacter d N n (cm_adelic.diagonal d N v) (cm_adelic.diagonal d N g)
+        = cm_adelic.bicharacter d N n (cm_adelic.diagonal d N (cswt.vhead n v)) (cm_adelic.diagonal d N (cswt.vhead n g)) := by
+      unfold cm_adelic.bicharacter
+      congr 1; funext w; unfold cm_adelic.phase_argument
+      congr 1; congr 1; apply csum.congr; intro i hi
+      unfold cm_adelic.diagonal cswt.vhead; rw [if_pos hi, if_pos hi]
+    have h2 : cm_adelic.tail n (cm_adelic.diagonal d N v) = cm_adelic.diagonal d N (cswt.vtail n v) := by
+      funext w; funext i; unfold cm_adelic.tail cm_adelic.diagonal cswt.vtail; trivial
+    have h3 : cm_adelic.tail n (cm_adelic.diagonal d N g) = cm_adelic.diagonal d N (cswt.vtail n g) := by
+      funext w; funext i; unfold cm_adelic.tail cm_adelic.diagonal cswt.vtail; trivial
+    rw [h1, h2, h3]
+  rw [hbw_eq, complex.conj_mul, complex.conj_conj,
+      ctd.std_product d N n hF _ _ sv.1 sg.1, ctd.std_product d N n hF _ _ sv.2.1 sg.2.1]
+  have hconj_exp : ∀ (X : ℕ) (a b : ℕ → ℂ),
+      complex.conj (complex.exp (complex.mul (complex.of_real (1 / 2)) (complex.sub (cdot X b a) (cdot X a b))))
+        = fock.heis_phase X (fun _ => False) (fun i => complex.neg (a i)) b := by
+    intro X a b
+    rw [fcdb_conj_exp, complex.conj_mul, complex.conj_of_real, complex.conj_sub, cdot.conj_symm, cdot.conj_symm]
+    unfold fock.heis_phase fock.phase_term
+    congr 1
+    have hneg : csum X (fun i => complex.mul (if False then complex.neg (complex.of_real (1 / 2)) else complex.of_real (1 / 2))
+        (complex.sub (complex.mul (complex.conj (b i)) (complex.neg (a i))) (complex.mul (complex.conj (complex.neg (a i))) (b i))))
+        = complex.mul (complex.of_real (1 / 2)) (complex.sub (cdot X a b) (cdot X b a)) := by
+      have hcon : ∀ i < X,
+          complex.mul (if False then complex.neg (complex.of_real (1 / 2)) else complex.of_real (1 / 2))
+            (complex.sub (complex.mul (complex.conj (b i)) (complex.neg (a i))) (complex.mul (complex.conj (complex.neg (a i))) (b i)))
+          = complex.mul (complex.of_real (1 / 2))
+            (complex.sub (complex.mul (complex.conj (a i)) (b i)) (complex.mul (complex.conj (b i)) (a i))) := by
+        intro i _; rw [if_neg (by intro h; exact h), fcdb_conj_neg]; ring
+      rw [csum.congr X _ _ hcon, csum.scale_left, csum.sub]; unfold cdot; trivial
+    exact hneg.symm
+  have hpos_exp : ∀ (X : ℕ) (a b : ℕ → ℂ),
+      complex.exp (complex.mul (complex.of_real (1 / 2)) (complex.sub (cdot X b a) (cdot X a b)))
+        = fock.heis_phase X (fun _ => True) (fun i => complex.neg (a i)) b := by
+    intro X a b
+    unfold fock.heis_phase; congr 1; symm
+    have hcon : ∀ i < X,
+        fock.phase_term (fun _ => True) (fun k => complex.neg (a k)) b i
+        = complex.mul (complex.of_real (1 / 2))
+          (complex.sub (complex.mul (complex.conj (b i)) (a i)) (complex.mul (complex.conj (a i)) (b i))) := by
+      intro i _; unfold fock.phase_term
+      have hre_rec : ∀ z : ℂ, complex_rec (fun f0 _ => f0) z = complex.re z := by intro z; unfold complex.re; trivial
+      have him_rec : ∀ z : ℂ, complex_rec (fun _ f1 => f1) z = complex.im z := by intro z; unfold complex.im; trivial
+      apply complex.ext <;> simp [hre_rec, him_rec] <;> ring
+    rw [csum.congr X _ _ hcon, csum.scale_left, csum.sub]; unfold cdot; trivial
+  congr 1
+  · exact hconj_exp (euler_totient N * n) (ctd.real_image d N n (cswt.vhead n v)) (ctd.real_image d N n (cswt.vhead n g))
+  · exact hpos_exp (euler_totient N * n) (ctd.real_image d N n (cswt.vtail n v)) (ctd.real_image d N n (cswt.vtail n g))
+
+-- Exact match: `cztl.rt d N n v Φ g` on lifted archimedean functions `Φ(g) = Φ_arch(A g_head, A g_tail)`
+-- equals `fyi.heis_W_act X (-A v_head) (-A v_tail) Φ_arch (A g_head) (A g_tail)`!
+def fcdb.lift_arch (d N n : ℕ) (Φ : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (g : ℕ → ℂ) : ℂ :=
+  Φ (ctd.real_image d N n (cswt.vhead n g)) (ctd.real_image d N n (cswt.vtail n g))
+
+theorem fcdb.rt_lift_arch (d N n : ℕ) (hF : ctp.field_ok d N)
+    (Φ : (ℕ → ℂ) → (ℕ → ℂ) → ℂ)
+    (v g : ℕ → ℂ) (hv : cthj.rat_vec d N (n + n) v) (hg : cthj.rat_vec d N (n + n) g) :
+    cztl.rt d N n v (fcdb.lift_arch d N n Φ) g
+      = fyi.heis_W_act (euler_totient N * n)
+          (fun i => complex.neg (ctd.real_image d N n (cswt.vhead n v) i))
+          (fun i => complex.neg (ctd.real_image d N n (cswt.vtail n v) i))
+          Φ
+          (ctd.real_image d N n (cswt.vhead n g))
+          (ctd.real_image d N n (cswt.vtail n g)) := by
+  have sv := ckch.rat_vec_split d N n n v hv
+  have sg := ckch.rat_vec_split d N n n g hg
+  unfold cztl.rt fcdb.lift_arch fyi.heis_W_act
+  rw [if_pos hg, fcdb.conj_bw_rat_eq_fock_phase d N n hF v g hv hg]
+  have hh_add : ctd.real_image d N n (cswt.vhead n (cmsl.vadd g v))
+      = fun i => complex.sub (ctd.real_image d N n (cswt.vhead n g) i) (complex.neg (ctd.real_image d N n (cswt.vhead n v) i)) := by
+    have hv_eq : cswt.vhead n (cmsl.vadd g v) = fun i => complex.add (cswt.vhead n g i) (cswt.vhead n v i) := by
+      funext i; unfold cswt.vhead cmsl.vadd
+      by_cases hi : i < n
+      · rw [if_pos hi, if_pos hi, if_pos hi]
+      · rw [if_neg hi, if_neg hi, if_neg hi, complex.add_zero]
+    rw [hv_eq, ctd.real_image_add d N n hF _ _ sg.1 sv.1]
+    funext i; ring
+  have ht_add : ctd.real_image d N n (cswt.vtail n (cmsl.vadd g v))
+      = fun i => complex.sub (ctd.real_image d N n (cswt.vtail n g) i) (complex.neg (ctd.real_image d N n (cswt.vtail n v) i)) := by
+    have hv_eq : cswt.vtail n (cmsl.vadd g v) = fun i => complex.add (cswt.vtail n g i) (cswt.vtail n v i) := by
+      funext i; unfold cswt.vtail cmsl.vadd; trivial
+    rw [hv_eq, ctd.real_image_add d N n hF _ _ sg.2.1 sv.2.1]
+    funext i; ring
+  rw [hh_add, ht_add]
+
+-- Exact match: `ctd.real_image d N n (clus.vec n a v)` = `cawp.bact n (φ(N)) (cawp.emb_fam d N a) (ctd.real_image d N n v)`!
+theorem fcdb.real_image_vec_eq_bact (d N n : ℕ) (hF : ctp.field_ok d N)
+    (a : ℕ → ℕ → ℂ) (ha : cmsl.ent d N n a) (v : ℕ → ℂ) (hv : cthj.rat_vec d N n v) :
+    ctd.real_image d N n (clus.vec n a v)
+      = cawp.bact n (euler_totient N) (cawp.emb_fam d N a) (ctd.real_image d N n v) := by
+  rw [cawp.real_image_congr d N n (clus.vec n a v) (cmat.apply n a v) (fun i hi => by unfold clus.vec cmat.apply; rw [if_pos hi])]
+  exact cawp.real_image_apply d N n hF a ha v hv.1
+
+-- Exact CM-field Fock-model Levi–Heisenberg covariance (`hAR` for `cswo.theta_W_levi`!):
+-- Let `a, a' ∈ GL_n(E)` with `a† a' = I` (`a'† a = I`), so `a_inv := a'†` satisfies `a_inv · a = I`
+-- and `a_inv† = a'`. Under `A := cawp.emb_fam d N (cmat.adj a')`:
+--   `cztl.rt d N n v (lift_arch (fock_levi_val A y y')) g`
+--   `= heis_shift_coeff · lift_arch (fock_levi_val A (y + v1') (y' + v2')) g`
+-- where `(v1', v2')` is EXACTLY `-A(chsp.levi n a a' v)`!
+theorem fcdb.rt_fock_levi_cov (d N n : ℕ) (hF : ctp.field_ok d N)
+    (a a' : ℕ → ℕ → ℂ) (ha : cmsl.ent d N n a) (ha' : cmsl.ent d N n a')
+    (h1 : ∀ i < n, ∀ j < n, cmat.mul n (cmat.adj a) a' i j = cmat.id i j)
+    (h2 : ∀ i < n, ∀ j < n, cmat.mul n (cmat.adj a') a i j = cmat.id i j)
+    (y y' v g : ℕ → ℂ) (hv : cthj.rat_vec d N (n + n) v) (hg : cthj.rat_vec d N (n + n) g) :
+    let X := euler_totient N * n in
+    let A := cawp.emb_fam d N (cmat.adj a') in
+    let pv := clus.vec (n + n) (chsp.levi n a a') v in
+    let v1' := fun i => complex.neg (ctd.real_image d N n (cswt.vhead n pv) i) in
+    let v2' := fun i => complex.neg (ctd.real_image d N n (cswt.vtail n pv) i) in
+    cztl.rt d N n v (fcdb.lift_arch d N n (fpw.fock_levi_val n (euler_totient N) A y y')) g
+      = complex.mul (fpt.heis_shift_coeff X v1' v2' y y')
+          (fcdb.lift_arch d N n
+            (fpw.fock_levi_val n (euler_totient N) A
+              (fun i => complex.add (y i) (v1' i))
+              (fun i => complex.add (y' i) (v2' i))) g) := by
+  let X := euler_totient N * n
+  let A := cawp.emb_fam d N (cmat.adj a')
+  let Ainv := cawp.emb_fam d N a
+  let pv := clus.vec (n + n) (chsp.levi n a a') v
+  let v1' := fun i => complex.neg (ctd.real_image d N n (cswt.vhead n pv) i)
+  let v2' := fun i => complex.neg (ctd.real_image d N n (cswt.vtail n pv) i)
+  have sv := ckch.rat_vec_split d N n n v hv
+  have fld := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have hinv : ∀ s < euler_totient N, ∀ i < n, ∀ j < n, cmat.mul n (A s) (Ainv s) i j = cmat.id i j := by
+    intro s hs i hi j hj
+    have hu := (ctp.place_spec N s hs).2.1
+    rw [A_def, Ainv_def]; unfold cawp.emb_fam cmat.mul
+    have hterms : ∀ k < n, cm_field d N (complex.mul (cmat.adj a' i k) (a k j)) := by
+      intro k hk
+      have hadj : cm_field d N (cmat.adj a' i k) :=
+        cm_field.conj_closed d N hF.prime hF.d4 hF.N1_pos hF.not_dvd _ (ha' k hk i hi)
+      exact fld.1.2.2.2.2 _ _ hadj (ha k hk j hj)
+    have hcon : ∀ k < n, complex.mul (ctp.emb d N s (cmat.adj a' i k)) (ctp.emb d N s (a k j))
+        = cm_gal d N (ctp.place N s) (complex.mul (cmat.adj a' i k) (a k j)) := by
+      intro k hk
+      have hadj : cm_field d N (cmat.adj a' i k) :=
+        cm_field.conj_closed d N hF.prime hF.d4 hF.N1_pos hF.not_dvd _ (ha' k hk i hi)
+      rw [ctp.emb_def, ctp.emb_def,
+          cm_gal.map_mul d N (ctp.place N s) hF.prime hF.d4 hF.N1_pos hF.not_dvd hu _ _ hadj (ha k hk j hj)]
+    rw [csum.congr n _ _ hcon, ← cm_gal.map_csum d N (ctp.place N s) hF.prime hF.d4 hF.N1_pos hF.not_dvd hu n _ hterms]
+    have hm : csum n (fun k => complex.mul (cmat.adj a' i k) (a k j)) = cmat.id i j := h2 i hi j hj
+    rw [hm]; unfold cmat.id
+    by_cases hij : i = j
+    · rw [if_pos hij]; exact cm_gal.map_one d N (ctp.place N s) hF.prime hF.d4 hF.N1_pos hF.not_dvd hu
+    · rw [if_neg hij]; exact cm_gal.map_zero d N (ctp.place N s) hF.prime hF.d4 hF.N1_pos hF.not_dvd hu
+  -- Decompose `v = (v_h, v_t) = (c_rat + d_rat, c_rat - d_rat)` in `E^n`:
+  let c_rat : ℕ → ℂ := fun i => complex.mul (complex.of_real (1 / 2)) (complex.add (cswt.vhead n v i) (cswt.vtail n v i))
+  let d_rat : ℕ → ℂ := fun i => complex.mul (complex.of_real (1 / 2)) (complex.sub (cswt.vhead n v i) (cswt.vtail n v i))
+  let c_arch : ℕ → ℂ := fun p => complex.neg (ctd.real_image d N n c_rat p)
+  let d_arch : ℕ → ℂ := fun p => complex.neg (ctd.real_image d N n d_rat p)
+  have hcd_rat : cthj.rat_vec d N n c_rat ∧ cthj.rat_vec d N n d_rat := by
+    have hh := fcdb_cm_half d N hF
+    constructor
+    · constructor
+      · intro i hi; rw [c_rat_def]; exact fld.1.2.2.2.2 _ _ hh (fld.1.2.2.1 _ _ (sv.1.1 i hi) (sv.2.1.1 i hi))
+      · intro i hi; rw [c_rat_def, sv.1.2 i hi, sv.2.1.2 i hi, complex.add_zero, complex.mul_zero]
+    · constructor
+      · intro i hi; rw [d_rat_def]
+        have hsub_eq : complex.sub (cswt.vhead n v i) (cswt.vtail n v i) = complex.add (cswt.vhead n v i) (complex.neg (cswt.vtail n v i)) := by ring
+        rw [hsub_eq]; exact fld.1.2.2.2.2 _ _ hh (fld.1.2.2.1 _ _ (sv.1.1 i hi) (fld.1.2.2.2.1 _ (sv.2.1.1 i hi)))
+      · intro i hi; rw [d_rat_def, sv.1.2 i hi, sv.2.1.2 i hi]; ring
+  have hvh_cd : (fun p => complex.neg (ctd.real_image d N n (cswt.vhead n v) p))
+      = fun p => complex.add (c_arch p) (d_arch p) := by
+    have hv_sum : cswt.vhead n v = fun i => complex.add (c_rat i) (d_rat i) := by
+      funext i; rw [c_rat_def, d_rat_def]
+      calc cswt.vhead n v i = complex.mul (complex.add (complex.of_real (1 / 2)) (complex.of_real (1 / 2))) (cswt.vhead n v i) := by rw [fcdb_half_add_half, complex.one_mul]
+        _ = complex.add (complex.mul (complex.of_real (1 / 2)) (complex.add (cswt.vhead n v i) (cswt.vtail n v i))) (complex.mul (complex.of_real (1 / 2)) (complex.sub (cswt.vhead n v i) (cswt.vtail n v i))) := by ring
+    rw [hv_sum, ctd.real_image_add d N n hF _ _ hcd_rat.1 hcd_rat.2]
+    funext p; rw [c_arch_def, d_arch_def]; ring
+  have hvt_cd : (fun p => complex.neg (ctd.real_image d N n (cswt.vtail n v) p))
+      = fun p => complex.sub (c_arch p) (d_arch p) := by
+    have hv_sub : cswt.vtail n v = fun i => complex.add (c_rat i) (complex.neg (d_rat i)) := by
+      funext i; rw [c_rat_def, d_rat_def]
+      calc cswt.vtail n v i = complex.mul (complex.add (complex.of_real (1 / 2)) (complex.of_real (1 / 2))) (cswt.vtail n v i) := by rw [fcdb_half_add_half, complex.one_mul]
+        _ = complex.add (complex.mul (complex.of_real (1 / 2)) (complex.add (cswt.vhead n v i) (cswt.vtail n v i))) (complex.neg (complex.mul (complex.of_real (1 / 2)) (complex.sub (cswt.vhead n v i) (cswt.vtail n v i)))) := by ring
+    have hnd : cthj.rat_vec d N n (fun i => complex.neg (d_rat i)) := cztl.rat_neg d N n fld d_rat hcd_rat.2
+    rw [hv_sub, ctd.real_image_add d N n hF _ _ hcd_rat.1 hnd, fcdb_real_image_neg d N n hF d_rat hcd_rat.2]
+    funext p; rw [c_arch_def, d_arch_def]; ring
+  -- Check `cawp.fadj A = cawp.emb_fam d N a'` (on `< φ(N)` and `< n`):
+  have hfadj_eq : ∀ s < euler_totient N, ∀ i < n, ∀ j < n, cawp.fadj A s i j = cawp.emb_fam d N a' s i j := by
+    intro s hs i hi j hj
+    rw [A_def]; unfold cawp.fadj cawp.emb_fam cmat.adj
+    rw [ctp.emb_def, ctp.emb_def,
+        cm_gal.conj_comm d N (ctp.place N s) hF.prime hF.d4 hF.N1_pos hF.not_dvd (ctp.place_spec N s hs).2.1 (a' i j) (ha' i hi j hj),
+        complex.conj_conj]
+  -- Compute `c' = bact Ainv c_arch = -A(a c_rat)` and `d' = bact (fadj A) d_arch = -A(a' d_rat)`:
+  have hc'_eq : cawp.bact n (euler_totient N) Ainv c_arch = fun p => complex.neg (ctd.real_image d N n (clus.vec n a c_rat) p) := by
+    rw [Ainv_def, fcdb.real_image_vec_eq_bact d N n hF a ha c_rat hcd_rat.1]
+    funext p; by_cases hp : p < euler_totient N * n
+    · have cp := ctd.coord_place d N n p hp
+      have hp_eq : p = (p / n) * n + p % n := by have hdm := div_add_mod.nat p n; linarith [mul_comm.nat n (p / n)]
+      rw [hp_eq, cawp.bact_at n (euler_totient N) _ c_arch _ _ cp.1 cp.2, cawp.bact_at n (euler_totient N) _ _ _ _ cp.1 cp.2, c_arch_def]
+      unfold cmat.apply; rw [← csum.neg]; apply csum.congr; intro k _; ring
+    · rw [cawp.bact_out n (euler_totient N) _ _ p hp, cawp.bact_out n (euler_totient N) _ _ p hp, c_arch_def]
+  have hd'_eq : cawp.bact n (euler_totient N) (cawp.fadj A) d_arch = fun p => complex.neg (ctd.real_image d N n (clus.vec n a' d_rat) p) := by
+    rw [cawp.bact_congr n (euler_totient N) (cawp.fadj A) (cawp.emb_fam d N a') hfadj_eq d_arch,
+        fcdb.real_image_vec_eq_bact d N n hF a' ha' d_rat hcd_rat.2]
+    funext p; by_cases hp : p < euler_totient N * n
+    · have cp := ctd.coord_place d N n p hp
+      have hp_eq : p = (p / n) * n + p % n := by have hdm := div_add_mod.nat p n; linarith [mul_comm.nat n (p / n)]
+      rw [hp_eq, cawp.bact_at n (euler_totient N) _ d_arch _ _ cp.1 cp.2, cawp.bact_at n (euler_totient N) _ _ _ _ cp.1 cp.2, d_arch_def]
+      unfold cmat.apply; rw [← csum.neg]; apply csum.congr; intro k _; ring
+    · rw [cawp.bact_out n (euler_totient N) _ _ p hp, cawp.bact_out n (euler_totient N) _ _ p hp, d_arch_def]
+  -- Match `vhead (levi a a' v) = a c_rat + a' d_rat` and `vtail (levi a a' v) = a c_rat - a' d_rat` on `< n`:
+  have hpv_h : ∀ i < n, cswt.vhead n pv i = complex.add (clus.vec n a c_rat i) (clus.vec n a' d_rat i) := by
+    intro i hi; have hi2 : i < n + n := by omega
+    rw [pv_def]; unfold cswt.vhead clus.vec
+    rw [if_pos hi, if_pos hi2, if_pos hi, if_pos hi, csum.split_add n n, ← csum.add, ← csum.add]
+    apply csum.congr; intro k hk
+    unfold chsp.levi chsp.blk chsp.smul chsp.add chsp.sub chsp.half
+    have hnk : ¬ (n + k < n) := by omega
+    have hsub : n + k - n = k := by omega
+    rw [if_pos hi, if_pos hk, if_pos hi, if_neg hnk, hsub, c_rat_def, d_rat_def]
+    unfold cswt.vhead cswt.vtail; rw [if_pos hk]
+    ring
+  have hpv_t : ∀ i < n, cswt.vtail n pv i = complex.sub (clus.vec n a c_rat i) (clus.vec n a' d_rat i) := by
+    intro i hi; have hni2 : n + i < n + n := by omega
+    rw [pv_def]; unfold cswt.vtail clus.vec
+    rw [if_pos hni2, if_pos hi, if_pos hi, csum.split_add n n, ← csum.add, ← csum.sub]
+    apply csum.congr; intro k hk
+    unfold chsp.levi chsp.blk chsp.smul chsp.add chsp.sub chsp.half
+    have hni : ¬ (n + i < n) := by omega
+    have hnk : ¬ (n + k < n) := by omega
+    have hsi : n + i - n = i := by omega
+    have hsk : n + k - n = k := by omega
+    rw [if_neg hni, if_pos hk, if_neg hni, if_neg hnk, hsi, hsk, c_rat_def, d_rat_def]
+    unfold cswt.vhead cswt.vtail; rw [if_pos hk]; ring
+  -- `clus.vec n a c_rat` and `clus.vec n a' d_rat` are already `cthj.rat_vec d N n`:
+  have hrat_ac : cthj.rat_vec d N n (clus.vec n a c_rat) := by
+    constructor
+    · intro i hi; unfold clus.vec; rw [if_pos hi]
+      apply fcdb_cm_csum d N hF; intro k hk; exact fld.1.2.2.2.2 _ _ (ha i hi k hk) (hcd_rat.1.1 k hk)
+    · intro i hi; unfold clus.vec; rw [if_neg (by omega)]
+  have hrat_ad : cthj.rat_vec d N n (clus.vec n a' d_rat) := by
+    constructor
+    · intro i hi; unfold clus.vec; rw [if_pos hi]
+      apply fcdb_cm_csum d N hF; intro k hk; exact fld.1.2.2.2.2 _ _ (ha' i hi k hk) (hcd_rat.2.1 k hk)
+    · intro i hi; unfold clus.vec; rw [if_neg (by omega)]
+  have hv1'_eq : v1' = fun p => complex.add (cawp.bact n (euler_totient N) Ainv c_arch p) (cawp.bact n (euler_totient N) (cawp.fadj A) d_arch p) := by
+    have hcon : ctd.real_image d N n (cswt.vhead n pv) = ctd.real_image d N n (fun i => complex.add (clus.vec n a c_rat i) (clus.vec n a' d_rat i)) :=
+      cawp.real_image_congr d N n _ _ hpv_h
+    rw [hc'_eq, hd'_eq]; funext p; rw [v1'_def, hcon, ctd.real_image_add d N n hF _ _ hrat_ac hrat_ad]; ring
+  have hv2'_eq : v2' = fun p => complex.sub (cawp.bact n (euler_totient N) Ainv c_arch p) (cawp.bact n (euler_totient N) (cawp.fadj A) d_arch p) := by
+    have hnad : cthj.rat_vec d N n (fun i => complex.neg (clus.vec n a' d_rat i)) := cztl.rat_neg d N n fld _ hrat_ad
+    have hpt : ∀ i < n, cswt.vtail n pv i = complex.add (clus.vec n a c_rat i) (complex.neg (clus.vec n a' d_rat i)) := by
+      intro i hi; rw [hpv_t i hi]; ring
+    have hcon : ctd.real_image d N n (cswt.vtail n pv) = ctd.real_image d N n (fun i => complex.add (clus.vec n a c_rat i) (complex.neg (clus.vec n a' d_rat i))) :=
+      cawp.real_image_congr d N n _ _ hpt
+    rw [hc'_eq, hd'_eq]; funext p
+    rw [v2'_def, hcon, ctd.real_image_add d N n hF _ _ hrat_ac hnad, fcdb_real_image_neg d N n hF _ hrat_ad]; ring
+  rw [fcdb.rt_lift_arch d N n hF _ v g hv hg, hvh_cd, hvt_cd]
+  unfold fcdb.lift_arch
+  have hcov := fpt.fock_levi_heis_cov n (euler_totient N) A Ainv hinv c_arch d_arch y y'
+    (ctd.real_image d N n (cswt.vhead n g)) (ctd.real_image d N n (cswt.vtail n g))
+  rw [A_def] at hcov
+  rw [hcov]
+  have h1p : ∀ i, complex.add (cawp.bact n (euler_totient N) Ainv c_arch i) (cawp.bact n (euler_totient N) (cawp.fadj A) d_arch i) = v1' i :=
+    fun i => (fcdb_fun_app _ _ hv1'_eq i).symm
+  have h2p : ∀ i, complex.sub (cawp.bact n (euler_totient N) Ainv c_arch i) (cawp.bact n (euler_totient N) (cawp.fadj A) d_arch i) = v2' i :=
+    fun i => (fcdb_fun_app _ _ hv2'_eq i).symm
+  have harg1 : (fun i => complex.add (y i) (complex.add (cawp.bact n (euler_totient N) Ainv c_arch i) (cawp.bact n (euler_totient N) (cawp.fadj A) d_arch i)))
+      = fun i => complex.add (y i) (v1' i) := by funext i; rw [h1p i]
+  have harg2 : (fun i => complex.add (y' i) (complex.sub (cawp.bact n (euler_totient N) Ainv c_arch i) (cawp.bact n (euler_totient N) (cawp.fadj A) d_arch i)))
+      = fun i => complex.add (y' i) (v2' i) := by funext i; rw [h2p i]
+  rw [← A_def, hv1'_eq.symm, hv2'_eq.symm, harg1, harg2, v1'_def, v2'_def, pv_def, A_def]
+
+-- Hermitian archimedean family `B_s = (-i / π) · τ_s(B0)` for skew-Hermitian `B0 ∈ M_n(E)`.
+def fcdb.unip_B_fam (d N : ℕ) (B0 : ℕ → ℕ → ℂ) (s i j : ℕ) : ℂ :=
+  complex.mul (complex.mk 0 (-1 / pi)) (ctp.emb d N s (B0 i j))
+
+theorem fcdb.unip_B_fam_herm (d N n : ℕ) (hF : ctp.field_ok d N)
+    (B0 : ℕ → ℕ → ℂ) (hB0 : cmsl.ent d N n B0) (hskew : chsp.skew n B0) :
+    ∀ s < euler_totient N, ∀ i < n, ∀ j < n,
+      complex.conj (fcdb.unip_B_fam d N B0 s j i) = fcdb.unip_B_fam d N B0 s i j := by
+  intro s hs i hi j hj
+  unfold fcdb.unip_B_fam
+  rw [complex.conj_mul]
+  have hcm : complex.conj (ctp.emb d N s (B0 j i)) = ctp.emb d N s (complex.conj (B0 j i)) := by
+    rw [ctp.emb_def, ctp.emb_def]
+    exact (cm_gal.conj_comm d N (ctp.place N s) hF.prime hF.d4 hF.N1_pos hF.not_dvd (ctp.place_spec N s hs).2.1 (B0 j i) (hB0 j hj i hi)).symm
+  have hsk : complex.conj (B0 j i) = complex.neg (B0 i j) := hskew i hi j hj
+  have hneg_emb : ctp.emb d N s (complex.neg (B0 i j)) = complex.neg (ctp.emb d N s (B0 i j)) :=
+    fcdb_emb_neg d N s hF hs (B0 i j) (hB0 i hi j hj)
+  rw [hcm, hsk, hneg_emb]
+  apply complex.ext <;> simp <;> ring
+
+-- Exact CM-field Fock-model Unipotent–Heisenberg covariance (`hAR` for `cswo.theta_W_nplus`!):
+-- For skew-Hermitian `B0 ∈ M_n(E)` (`B0† = -B0`), with `B := fcdb.unip_B_fam d N B0`:
+--   `cztl.rt d N n v (lift_arch (fock_unip_val B y y')) g`
+--   `= heis_shift_coeff · lift_arch (fock_unip_val B (y + v1') (y' + v2')) g`
+-- where `(v1', v2')` is EXACTLY `-A(chsp.nplus n B0 v)`!
+theorem fcdb.rt_fock_unip_cov (d N n : ℕ) (hF : ctp.field_ok d N)
+    (B0 : ℕ → ℕ → ℂ) (hB0 : cmsl.ent d N n B0) (hskew : chsp.skew n B0)
+    (y y' v g : ℕ → ℂ) (hv : cthj.rat_vec d N (n + n) v) (hg : cthj.rat_vec d N (n + n) g) :
+    let X := euler_totient N * n in
+    let B := fcdb.unip_B_fam d N B0 in
+    let pv := clus.vec (n + n) (chsp.nplus n B0) v in
+    let v1' := fun i => complex.neg (ctd.real_image d N n (cswt.vhead n pv) i) in
+    let v2' := fun i => complex.neg (ctd.real_image d N n (cswt.vtail n pv) i) in
+    cztl.rt d N n v (fcdb.lift_arch d N n (fpw.fock_unip_val n (euler_totient N) B y y')) g
+      = complex.mul (fpt.heis_shift_coeff X v1' v2' y y')
+          (fcdb.lift_arch d N n
+            (fpw.fock_unip_val n (euler_totient N) B
+              (fun i => complex.add (y i) (v1' i))
+              (fun i => complex.add (y' i) (v2' i))) g) := by
+  let X := euler_totient N * n
+  let B := fcdb.unip_B_fam d N B0
+  let pv := clus.vec (n + n) (chsp.nplus n B0) v
+  let v1' := fun i => complex.neg (ctd.real_image d N n (cswt.vhead n pv) i)
+  let v2' := fun i => complex.neg (ctd.real_image d N n (cswt.vtail n pv) i)
+  have hpi_ne : pi ≠ 0 := by linarith [pi_bounds.1]
+  have fld := cm_field.subfield d N hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have sv := ckch.rat_vec_split d N n n v hv
+  let c_rat : ℕ → ℂ := fun i => complex.mul (complex.of_real (1 / 2)) (complex.add (cswt.vhead n v i) (cswt.vtail n v i))
+  let d_rat : ℕ → ℂ := fun i => complex.mul (complex.of_real (1 / 2)) (complex.sub (cswt.vhead n v i) (cswt.vtail n v i))
+  let c_arch : ℕ → ℂ := fun p => complex.neg (ctd.real_image d N n c_rat p)
+  let d_arch : ℕ → ℂ := fun p => complex.neg (ctd.real_image d N n d_rat p)
+  have hcd_rat : cthj.rat_vec d N n c_rat ∧ cthj.rat_vec d N n d_rat := by
+    have hh := fcdb_cm_half d N hF
+    constructor
+    · constructor
+      · intro i hi; rw [c_rat_def]; exact fld.1.2.2.2.2 _ _ hh (fld.1.2.2.1 _ _ (sv.1.1 i hi) (sv.2.1.1 i hi))
+      · intro i hi; rw [c_rat_def, sv.1.2 i hi, sv.2.1.2 i hi, complex.add_zero, complex.mul_zero]
+    · constructor
+      · intro i hi; rw [d_rat_def]
+        have hsub_eq : complex.sub (cswt.vhead n v i) (cswt.vtail n v i) = complex.add (cswt.vhead n v i) (complex.neg (cswt.vtail n v i)) := by ring
+        rw [hsub_eq]; exact fld.1.2.2.2.2 _ _ hh (fld.1.2.2.1 _ _ (sv.1.1 i hi) (fld.1.2.2.2.1 _ (sv.2.1.1 i hi)))
+      · intro i hi; rw [d_rat_def, sv.1.2 i hi, sv.2.1.2 i hi]; ring
+  have hvh_cd : (fun p => complex.neg (ctd.real_image d N n (cswt.vhead n v) p))
+      = fun p => complex.add (c_arch p) (d_arch p) := by
+    have hv_sum : cswt.vhead n v = fun i => complex.add (c_rat i) (d_rat i) := by
+      funext i; rw [c_rat_def, d_rat_def]
+      calc cswt.vhead n v i = complex.mul (complex.add (complex.of_real (1 / 2)) (complex.of_real (1 / 2))) (cswt.vhead n v i) := by rw [fcdb_half_add_half, complex.one_mul]
+        _ = complex.add (complex.mul (complex.of_real (1 / 2)) (complex.add (cswt.vhead n v i) (cswt.vtail n v i))) (complex.mul (complex.of_real (1 / 2)) (complex.sub (cswt.vhead n v i) (cswt.vtail n v i))) := by ring
+    rw [hv_sum, ctd.real_image_add d N n hF _ _ hcd_rat.1 hcd_rat.2]
+    funext p; rw [c_arch_def, d_arch_def]; ring
+  have hvt_cd : (fun p => complex.neg (ctd.real_image d N n (cswt.vtail n v) p))
+      = fun p => complex.sub (c_arch p) (d_arch p) := by
+    have hv_sub : cswt.vtail n v = fun i => complex.add (c_rat i) (complex.neg (d_rat i)) := by
+      funext i; rw [c_rat_def, d_rat_def]
+      calc cswt.vtail n v i = complex.mul (complex.add (complex.of_real (1 / 2)) (complex.of_real (1 / 2))) (cswt.vtail n v i) := by rw [fcdb_half_add_half, complex.one_mul]
+        _ = complex.add (complex.mul (complex.of_real (1 / 2)) (complex.add (cswt.vhead n v i) (cswt.vtail n v i))) (complex.neg (complex.mul (complex.of_real (1 / 2)) (complex.sub (cswt.vhead n v i) (cswt.vtail n v i)))) := by ring
+    have hnd : cthj.rat_vec d N n (fun i => complex.neg (d_rat i)) := cztl.rat_neg d N n fld d_rat hcd_rat.2
+    rw [hv_sub, ctd.real_image_add d N n hF _ _ hcd_rat.1 hnd, fcdb_real_image_neg d N n hF d_rat hcd_rat.2]
+    funext p; rw [c_arch_def, d_arch_def]; ring
+  -- `2π i · bact B d_arch = -2 · A(B0 d_rat)`:
+  have h2pi_mul : complex.mul (complex.mk 0 (2 * pi)) (complex.mk 0 (-1 / pi)) = complex.of_real 2 := by
+    apply complex.ext <;> simp; field_simp; ring
+  have h2Bd : (fun p => complex.mul (complex.mk 0 (2 * pi)) (cawp.bact n (euler_totient N) B d_arch p))
+      = fun p => complex.neg (complex.mul (complex.of_real 2) (ctd.real_image d N n (clus.vec n B0 d_rat) p)) := by
+    rw [fcdb.real_image_vec_eq_bact d N n hF B0 hB0 d_rat hcd_rat.2]
+    funext p; by_cases hp : p < euler_totient N * n
+    · have cp := ctd.coord_place d N n p hp
+      have hp_eq : p = (p / n) * n + p % n := by have hdm := div_add_mod.nat p n; linarith [mul_comm.nat n (p / n)]
+      rw [hp_eq, cawp.bact_at n (euler_totient N) B d_arch _ _ cp.1 cp.2,
+          cawp.bact_at n (euler_totient N) (cawp.emb_fam d N B0) _ _ _ cp.1 cp.2]
+      unfold cmat.apply; rw [← csum.scale_left, ← csum.scale_left, ← csum.neg]
+      apply csum.congr; intro k _
+      rw [B_def, d_arch_def]; unfold fcdb.unip_B_fam cawp.emb_fam
+      calc complex.mul (complex.mk 0 (2 * pi)) (complex.mul (complex.mul (complex.mk 0 (-1 / pi)) (ctp.emb d N (p / n) (B0 (p % n) k))) (complex.neg (ctd.real_image d N n d_rat ((p / n) * n + k))))
+          = complex.neg (complex.mul (complex.mul (complex.mk 0 (2 * pi)) (complex.mk 0 (-1 / pi))) (complex.mul (ctp.emb d N (p / n) (B0 (p % n) k)) (ctd.real_image d N n d_rat ((p / n) * n + k)))) := by ring
+        _ = complex.neg (complex.mul (complex.of_real 2) (complex.mul (ctp.emb d N (p / n) (B0 (p % n) k)) (ctd.real_image d N n d_rat ((p / n) * n + k)))) := by rw [h2pi_mul]
+    · rw [cawp.bact_out n (euler_totient N) B d_arch p hp, cawp.bact_out n (euler_totient N) _ _ p hp, d_arch_def]
+      unfold ctd.real_image; rw [if_neg hp]; ring
+  -- Define `2 B0 d_rat`:
+  let bd_rat : ℕ → ℂ := fun i => complex.mul (complex.of_real 2) (clus.vec n B0 d_rat i)
+  have hrat_bd : cthj.rat_vec d N n bd_rat := by
+    constructor
+    · intro i hi; rw [bd_rat_def]; unfold clus.vec; rw [if_pos hi]
+      have hcs : cm_field d N (csum n (fun k => complex.mul (B0 i k) (d_rat k))) := by
+        apply fcdb_cm_csum d N hF; intro k hk; exact fld.1.2.2.2.2 _ _ (hB0 i hi k hk) (hcd_rat.2.1 k hk)
+      exact fld.1.2.2.2.2 _ _ (fcdb_cm_of_real_two d N hF) hcs
+    · intro i hi; rw [bd_rat_def]; unfold clus.vec; rw [if_neg (by omega), complex.mul_zero]
+  have hri_bd : ctd.real_image d N n bd_rat = fun p => complex.mul (complex.of_real 2) (ctd.real_image d N n (clus.vec n B0 d_rat) p) := by
+    funext p; unfold ctd.real_image
+    by_cases hp : p < euler_totient N * n
+    · rw [if_pos hp, if_pos hp]
+      have cp := ctd.coord_place d N n p hp
+      have hu := (ctp.place_spec N (p / n) cp.1).2.1
+      unfold ctp.coord; rw [bd_rat_def]
+      have hvec_mem : cm_field d N (clus.vec n B0 d_rat (p % n)) := by
+        unfold clus.vec; rw [if_pos cp.2]
+        apply fcdb_cm_csum d N hF; intro k hk; exact fld.1.2.2.2.2 _ _ (hB0 (p % n) cp.2 k hk) (hcd_rat.2.1 k hk)
+      rw [ctp.emb_def, ctp.emb_def,
+          cm_gal.map_mul d N (ctp.place N (p / n)) hF.prime hF.d4 hF.N1_pos hF.not_dvd hu _ _ (fcdb_cm_of_real_two d N hF) hvec_mem]
+      have h2f : cm_gal d N (ctp.place N (p / n)) (complex.of_real 2) = complex.of_real 2 := by
+        rw [fcdb_two_eq,
+            cm_gal.map_add d N (ctp.place N (p / n)) hF.prime hF.d4 hF.N1_pos hF.not_dvd hu complex.one complex.one fld.1.2.1 fld.1.2.1,
+            cm_gal.map_one d N (ctp.place N (p / n)) hF.prime hF.d4 hF.N1_pos hF.not_dvd hu]
+      rw [h2f]; ring
+    · rw [if_neg hp, if_neg hp]; ring
+  -- Match `vhead (nplus B0 v) = v_h + 2 B0 d_rat` and `vtail (nplus B0 v) = v_t + 2 B0 d_rat` on `< n`:
+  have hpv_h : ∀ i < n, cswt.vhead n pv i = complex.add (cswt.vhead n v i) (bd_rat i) := by
+    intro i hi; have hi2 : i < n + n := by omega
+    rw [pv_def, bd_rat_def]; unfold cswt.vhead clus.vec
+    rw [if_pos hi, if_pos hi2, if_pos hi, if_pos hi, csum.split_add n n]
+    have hsplit : csum n (fun k => complex.mul (chsp.nplus n B0 i k) (v k))
+        = complex.add (v i) (csum n (fun k => complex.mul (B0 i k) (v k))) := by
+      have hcon : ∀ k < n, complex.mul (chsp.nplus n B0 i k) (v k)
+          = complex.add (complex.mul (cmat.id i k) (v k)) (complex.mul (B0 i k) (v k)) := by
+        intro k hk; unfold chsp.nplus chsp.blk chsp.add; rw [if_pos hi, if_pos hk]; ring
+      rw [csum.congr n _ _ hcon, csum.add, fcdb_csum_id n i hi v]
+    have htail : csum n (fun k => complex.mul (chsp.nplus n B0 i (n + k)) (v (n + k)))
+        = complex.neg (csum n (fun k => complex.mul (B0 i k) (v (n + k)))) := by
+      rw [← csum.neg]; apply csum.congr; intro k hk
+      have hsk : n + k - n = k := by omega
+      unfold chsp.nplus chsp.blk chsp.neg
+      rw [if_pos hi, if_neg (by omega), hsk]; ring
+    rw [hsplit, htail]
+    have hbd_eq : complex.mul (complex.of_real 2) (csum n (fun k => complex.mul (B0 i k) (d_rat k)))
+        = complex.sub (csum n (fun k => complex.mul (B0 i k) (v k))) (csum n (fun k => complex.mul (B0 i k) (v (n + k)))) := by
+      rw [← csum.scale_left, ← csum.sub]; apply csum.congr; intro k hk
+      rw [d_rat_def]; unfold cswt.vhead cswt.vtail; rw [if_pos hk]
+      calc complex.mul (complex.of_real 2) (complex.mul (B0 i k) (complex.mul (complex.of_real (1 / 2)) (complex.sub (v k) (v (n + k)))))
+          = complex.mul (complex.mul (complex.of_real 2) (complex.of_real (1 / 2))) (complex.mul (B0 i k) (complex.sub (v k) (v (n + k)))) := by ring
+        _ = complex.sub (complex.mul (B0 i k) (v k)) (complex.mul (B0 i k) (v (n + k))) := by rw [fcdb_two_mul_half, complex.one_mul]; ring
+    rw [hbd_eq]; ring
+  have hpv_t : ∀ i < n, cswt.vtail n pv i = complex.add (cswt.vtail n v i) (bd_rat i) := by
+    intro i hi; have hni2 : n + i < n + n := by omega
+    rw [pv_def, bd_rat_def]; unfold cswt.vtail clus.vec
+    rw [if_pos hni2, if_pos hi, csum.split_add n n]
+    have hhead : csum n (fun k => complex.mul (chsp.nplus n B0 (n + i) k) (v k))
+        = csum n (fun k => complex.mul (B0 i k) (v k)) := by
+      apply csum.congr; intro k hk
+      have hsi : n + i - n = i := by omega
+      unfold chsp.nplus chsp.blk; rw [if_neg (by omega), if_pos hk, hsi]
+    have htail : csum n (fun k => complex.mul (chsp.nplus n B0 (n + i) (n + k)) (v (n + k)))
+        = complex.sub (v (n + i)) (csum n (fun k => complex.mul (B0 i k) (v (n + k)))) := by
+      have hcon : ∀ k < n, complex.mul (chsp.nplus n B0 (n + i) (n + k)) (v (n + k))
+          = complex.sub (complex.mul (cmat.id i k) (v (n + k))) (complex.mul (B0 i k) (v (n + k))) := by
+        intro k hk
+        have hsi : n + i - n = i := by omega
+        have hsk : n + k - n = k := by omega
+        unfold chsp.nplus chsp.blk chsp.sub
+        rw [if_neg (by omega), if_neg (by omega), hsi, hsk]; ring
+      rw [csum.congr n _ _ hcon, csum.sub, fcdb_csum_id n i hi (fun k => v (n + k))]
+    rw [hhead, htail]
+    have hbd_eq : complex.mul (complex.of_real 2) (csum n (fun k => complex.mul (B0 i k) (d_rat k)))
+        = complex.sub (csum n (fun k => complex.mul (B0 i k) (v k))) (csum n (fun k => complex.mul (B0 i k) (v (n + k)))) := by
+      rw [← csum.scale_left, ← csum.sub]; apply csum.congr; intro k hk
+      rw [d_rat_def]; unfold cswt.vhead cswt.vtail; rw [if_pos hk]
+      calc complex.mul (complex.of_real 2) (complex.mul (B0 i k) (complex.mul (complex.of_real (1 / 2)) (complex.sub (v k) (v (n + k)))))
+          = complex.mul (complex.mul (complex.of_real 2) (complex.of_real (1 / 2))) (complex.mul (B0 i k) (complex.sub (v k) (v (n + k)))) := by ring
+        _ = complex.sub (complex.mul (B0 i k) (v k)) (complex.mul (B0 i k) (v (n + k))) := by rw [fcdb_two_mul_half, complex.one_mul]; ring
+    rw [hbd_eq]; ring
+  have hv1'_eq : v1' = fun p => complex.add (complex.add (c_arch p) (complex.mul (complex.mk 0 (2 * pi)) (cawp.bact n (euler_totient N) B d_arch p))) (d_arch p) := by
+    have hcon : ctd.real_image d N n (cswt.vhead n pv) = ctd.real_image d N n (fun i => complex.add (cswt.vhead n v i) (bd_rat i)) :=
+      cawp.real_image_congr d N n _ _ hpv_h
+    funext p
+    rw [v1'_def, hcon, ctd.real_image_add d N n hF _ _ sv.1 hrat_bd, hri_bd]
+    have hp1 := fcdb_fun_app _ _ hvh_cd p
+    have hp2 := fcdb_fun_app _ _ h2Bd p
+    rw [hp2]
+    calc complex.neg (complex.add (ctd.real_image d N n (cswt.vhead n v) p) (complex.mul (complex.of_real 2) (ctd.real_image d N n (clus.vec n B0 d_rat) p)))
+        = complex.add (complex.neg (ctd.real_image d N n (cswt.vhead n v) p)) (complex.neg (complex.mul (complex.of_real 2) (ctd.real_image d N n (clus.vec n B0 d_rat) p))) := by ring
+      _ = complex.add (complex.add (c_arch p) (d_arch p)) (complex.neg (complex.mul (complex.of_real 2) (ctd.real_image d N n (clus.vec n B0 d_rat) p))) := by rw [hp1]
+      _ = complex.add (complex.add (c_arch p) (complex.neg (complex.mul (complex.of_real 2) (ctd.real_image d N n (clus.vec n B0 d_rat) p)))) (d_arch p) := by ring
+  have hv2'_eq : v2' = fun p => complex.sub (complex.add (c_arch p) (complex.mul (complex.mk 0 (2 * pi)) (cawp.bact n (euler_totient N) B d_arch p))) (d_arch p) := by
+    have hcon : ctd.real_image d N n (cswt.vtail n pv) = ctd.real_image d N n (fun i => complex.add (cswt.vtail n v i) (bd_rat i)) :=
+      cawp.real_image_congr d N n _ _ hpv_t
+    funext p
+    rw [v2'_def, hcon, ctd.real_image_add d N n hF _ _ sv.2.1 hrat_bd, hri_bd]
+    have hp1 := fcdb_fun_app _ _ hvt_cd p
+    have hp2 := fcdb_fun_app _ _ h2Bd p
+    rw [hp2]
+    calc complex.neg (complex.add (ctd.real_image d N n (cswt.vtail n v) p) (complex.mul (complex.of_real 2) (ctd.real_image d N n (clus.vec n B0 d_rat) p)))
+        = complex.add (complex.neg (ctd.real_image d N n (cswt.vtail n v) p)) (complex.neg (complex.mul (complex.of_real 2) (ctd.real_image d N n (clus.vec n B0 d_rat) p))) := by ring
+      _ = complex.add (complex.sub (c_arch p) (d_arch p)) (complex.neg (complex.mul (complex.of_real 2) (ctd.real_image d N n (clus.vec n B0 d_rat) p))) := by rw [hp1]
+      _ = complex.sub (complex.add (c_arch p) (complex.neg (complex.mul (complex.of_real 2) (ctd.real_image d N n (clus.vec n B0 d_rat) p)))) (d_arch p) := by ring
+  rw [fcdb.rt_lift_arch d N n hF _ v g hv hg, hvh_cd, hvt_cd]
+  unfold fcdb.lift_arch
+  have hH : ∀ s < euler_totient N, ∀ i < n, ∀ j < n, complex.conj (B s j i) = B s i j := by
+    rw [B_def]; exact fcdb.unip_B_fam_herm d N n hF B0 hB0 hskew
+  have hcov := fpt.fock_unip_heis_cov n (euler_totient N) B hH c_arch d_arch y y'
+    (ctd.real_image d N n (cswt.vhead n g)) (ctd.real_image d N n (cswt.vtail n g))
+  rw [B_def] at hcov
+  rw [hcov]
+  have h1p : ∀ i, complex.add (complex.add (c_arch i) (complex.mul (complex.mk 0 (2 * pi)) (cawp.bact n (euler_totient N) B d_arch i))) (d_arch i) = v1' i :=
+    fun i => (fcdb_fun_app _ _ hv1'_eq i).symm
+  have h2p : ∀ i, complex.sub (complex.add (c_arch i) (complex.mul (complex.mk 0 (2 * pi)) (cawp.bact n (euler_totient N) B d_arch i))) (d_arch i) = v2' i :=
+    fun i => (fcdb_fun_app _ _ hv2'_eq i).symm
+  have harg1 : (fun i => complex.add (y i) (complex.add (complex.add (c_arch i) (complex.mul (complex.mk 0 (2 * pi)) (cawp.bact n (euler_totient N) B d_arch i))) (d_arch i)))
+      = fun i => complex.add (y i) (v1' i) := by funext i; rw [h1p i]
+  have harg2 : (fun i => complex.add (y' i) (complex.sub (complex.add (c_arch i) (complex.mul (complex.mk 0 (2 * pi)) (cawp.bact n (euler_totient N) B d_arch i))) (d_arch i)))
+      = fun i => complex.add (y' i) (v2' i) := by funext i; rw [h2p i]
+  rw [← B_def, hv1'_eq.symm, hv2'_eq.symm, harg1, harg2, v1'_def, v2'_def, pv_def, B_def]
+
+
+-- ====================================================================================
+-- SECTION 3: INVERTIBLE 2X × 2X REAL CM-LATTICE BASIS MATRIX, SHIFTED X-SLICE POISSON
+--   SUMMATION FOR FOCK-MODEL PARABOLIC IMAGES, AND ADELIC ZT_∞ CANCELLATION
+-- ====================================================================================
+
+-- Real-matrix determinant & inverse helpers:
+private theorem fcdb_csign_im (k : ℕ) : complex.im (csign k) = 0 := by
+  unfold csign
+  by_cases h : k % 2 = 0
+  · rw [if_pos h]; unfold complex.one; simp
+  · rw [if_neg h]; unfold complex.neg complex.one; simp
+
+private theorem fcdb_nat_ind (P : ℕ → Prop) (h0 : P 0) (hs : ∀ k, P k → P (k + 1)) (m : ℕ) : P m := by
+  induction m with k ih
+  · exact h0
+  · rw [succ_eq_add_one.nat]; exact hs k ih
+
+private theorem fcdb_csum_im_zero (N : ℕ) (g : ℕ → ℂ) (hg : ∀ j < N, complex.im (g j) = 0) :
+    complex.im (csum N g) = 0 := by
+  have hP : ∀ M, (∀ j < M, complex.im (g j) = 0) → complex.im (csum M g) = 0 := by
+    intro M
+    apply fcdb_nat_ind (fun K => (∀ j < K, complex.im (g j) = 0) → complex.im (csum K g) = 0)
+    · intro _; rw [csum.zero]; unfold complex.zero; simp
+    · intro r ihr hgr
+      rw [csum.succ, complex.add_im]
+      have h1 := ihr (fun j hj => hgr j (by omega))
+      have h2 := hgr r (by omega)
+      rw [h1, h2]; ring
+  exact hP N hg
+
+private theorem fcdb_det_of_real_im (m : ℕ) :
+    ∀ L : ℕ → ℕ → ℝ, complex.im (cmat.det m (mg.of_real_mat L)) = 0 := by
+  apply fcdb_nat_ind (fun K => ∀ L : ℕ → ℕ → ℝ, complex.im (cmat.det K (mg.of_real_mat L)) = 0)
+  · intro L; rw [cmat.det_zero_eq]; unfold complex.one; simp
+  · intro k ih L
+    rw [cmat.det_succ_eq k (mg.of_real_mat L)]
+    apply fcdb_csum_im_zero
+    intro j _
+    unfold mg.of_real_mat
+    have hmin : minor_mat (mg.of_real_mat L) k j = mg.of_real_mat (fun r c => L (if r < k then r else r + 1) (if c < j then c else c + 1)) := by
+      funext r; funext c; unfold minor_mat mg.of_real_mat; trivial
+    have hdim : complex.im (cmat.det k (minor_mat (mg.of_real_mat L) k j)) = 0 := by
+      rw [hmin]; exact ih _
+    have hsim := fcdb_csign_im (k + j)
+    have hprod_im : complex.im (complex.mul (complex.of_real (L k j)) (cmat.det k (minor_mat (mg.of_real_mat L) k j))) = 0 := by
+      rw [complex.mul_im, hdim]; unfold complex.of_real; simp
+    rw [complex.mul_im, hsim, hprod_im]; ring
+
+private theorem fcdb_inv_of_real_im (m : ℕ) (L : ℕ → ℕ → ℝ) (i j : ℕ) :
+    complex.im (cmat.inv m (mg.of_real_mat L) i j) = 0 := by
+  unfold cmat.inv cmat.adjugate cmat.cofactor
+  have hdet_im := fcdb_det_of_real_im m L
+  have hinv_im : complex.im (complex.inv (cmat.det m (mg.of_real_mat L))) = 0 := by
+    unfold complex.inv; simp; rw [hdet_im, sub_self.real, zero_div.real]
+  have hmin : minor_mat (mg.of_real_mat L) j i = mg.of_real_mat (fun r c => L (if r < j then r else r + 1) (if c < i then c else c + 1)) := by
+    funext r; funext c; unfold minor_mat mg.of_real_mat; trivial
+  have hmd_im : complex.im (cmat.det (m - 1) (minor_mat (mg.of_real_mat L) j i)) = 0 := by
+    rw [hmin]; exact fcdb_det_of_real_im (m - 1) _
+  have hsim := fcdb_csign_im (j + i)
+  have hcof_im : complex.im (complex.mul (csign (j + i)) (cmat.det (m - 1) (minor_mat (mg.of_real_mat L) j i))) = 0 := by
+    rw [complex.mul_im, hmd_im, hsim]; ring
+  rw [complex.mul_im, hinv_im, hcof_im]; ring
+
+def fcdb.real_mat_inv (m : ℕ) (L : ℕ → ℕ → ℝ) (i j : ℕ) : ℝ :=
+  complex.re (cmat.inv m (mg.of_real_mat L) i j)
+
+theorem fcdb.of_real_mat_inv (m : ℕ) (L : ℕ → ℕ → ℝ) :
+    mg.of_real_mat (fcdb.real_mat_inv m L) = cmat.inv m (mg.of_real_mat L) := by
+  funext i; funext j; unfold mg.of_real_mat fcdb.real_mat_inv
+  apply complex.ext
+  · unfold complex.of_real; simp
+  · unfold complex.of_real; simp; exact (fcdb_inv_of_real_im m L i j).symm
+
+-- The concrete `2X × 2X` real CM-lattice basis matrix (`X = φ(N1) * n`) from `ccl.col d N1 n D`:
+-- column `j < 2X` is `fpt.unpack_c X (fun p => ccl.col d N1 n D p j)`, whose `pack_c X` is `ccl.col`.
+def fcdb.cm_lat_mat (d N1 n D : ℕ) (r j : ℕ) : ℝ :=
+  fpt.unpack_c (euler_totient N1 * n) (fun p => ccl.col d N1 n D p j) r
+
+def fcdb.cm_lat_mat_inv (d N1 n D : ℕ) (r j : ℕ) : ℝ :=
+  fcdb.real_mat_inv (2 * (euler_totient N1 * n)) (fcdb.cm_lat_mat d N1 n D) r j
+
+-- Invertibility of the `2X × 2X` real CM-lattice basis matrix (`det ≠ 0`, `re(det) ≠ 0`,
+-- and exact two-sided real inverse `fcdb.cm_lat_mat_inv`) directly from `ccl.col_inj`!
+theorem fcdb.cm_lat_mat_det_ne_zero (d N1 n D : ℕ) (hF : ctp.field_ok d N1) (hn : 1 ≤ n) (hD : 1 ≤ D) :
+    cmat.det (2 * (euler_totient N1 * n)) (mg.of_real_mat (fcdb.cm_lat_mat d N1 n D)) ≠ complex.zero ∧
+    complex.re (cmat.det (2 * (euler_totient N1 * n)) (mg.of_real_mat (fcdb.cm_lat_mat d N1 n D))) ≠ 0 := by
+  let X := euler_totient N1 * n
+  let L := fcdb.cm_lat_mat d N1 n D
+  have hdim : 2 * X = n * (2 * euler_totient N1) := by rw [X_def]; ring
+  have hdet_ne : cmat.det (2 * X) (mg.of_real_mat L) ≠ complex.zero := by
+    intro hdet0
+    obtain ⟨v, ⟨j0, hj0, hvj0⟩, hker⟩ := cmat.exists_nonzero_ker_of_det_zero (2 * X) (mg.of_real_mat L) hdet0
+    have hre_row : ∀ p < X, csum (2 * X) (fun j => complex.mul (complex.of_real (complex.re (ccl.col d N1 n D p j))) (v j)) = complex.zero := by
+      intro p hp
+      have hr := hker p (by omega)
+      have hcon : ∀ j < 2 * X, complex.mul (mg.of_real_mat L p j) (v j)
+          = complex.mul (complex.of_real (complex.re (ccl.col d N1 n D p j))) (v j) := by
+        intro j _; rw [L_def]; unfold mg.of_real_mat fcdb.cm_lat_mat fpt.unpack_c
+        rw [← X_def, if_pos hp]
+      unfold cmat.apply at hr
+      rw [← csum.congr (2 * X) _ _ hcon]; exact hr
+    have him_row : ∀ p < X, csum (2 * X) (fun j => complex.mul (complex.of_real (complex.im (ccl.col d N1 n D p j))) (v j)) = complex.zero := by
+      intro p hp
+      have hr := hker (X + p) (by omega)
+      have hcon : ∀ j < 2 * X, complex.mul (mg.of_real_mat L (X + p) j) (v j)
+          = complex.mul (complex.of_real (complex.im (ccl.col d N1 n D p j))) (v j) := by
+        intro j _; rw [L_def]; unfold mg.of_real_mat fcdb.cm_lat_mat fpt.unpack_c
+        have hnlt : ¬ (X + p < X) := by omega
+        have hlt2 : X + p < 2 * X := by omega
+        have hsub : X + p - X = p := by omega
+        rw [← X_def, if_neg hnlt, if_pos hlt2, hsub]
+      unfold cmat.apply at hr
+      rw [← csum.congr (2 * X) _ _ hcon]; exact hr
+    have hcol_split : ∀ z : ℂ, z = complex.add (complex.of_real (complex.re z)) (complex.mul complex.I (complex.of_real (complex.im z))) := by
+      intro z; apply complex.ext <;> simp
+    have hconj_split : ∀ z : ℂ, complex.conj z = complex.sub (complex.of_real (complex.re z)) (complex.mul complex.I (complex.of_real (complex.im z))) := by
+      intro z; apply complex.ext <;> simp <;> ring
+    have h1 : ∀ p < euler_totient N1 * n, csum (n * (2 * euler_totient N1)) (fun j => complex.mul (ccl.col d N1 n D p j) (v j)) = complex.zero := by
+      intro p hp
+      rw [← hdim]
+      have hcon : ∀ j < 2 * X, complex.mul (ccl.col d N1 n D p j) (v j)
+          = complex.add
+              (complex.mul (complex.of_real (complex.re (ccl.col d N1 n D p j))) (v j))
+              (complex.mul complex.I (complex.mul (complex.of_real (complex.im (ccl.col d N1 n D p j))) (v j))) := by
+        intro j _
+        calc complex.mul (ccl.col d N1 n D p j) (v j)
+            = complex.mul (complex.add (complex.of_real (complex.re (ccl.col d N1 n D p j))) (complex.mul complex.I (complex.of_real (complex.im (ccl.col d N1 n D p j))))) (v j) := by rw [← hcol_split]
+          _ = complex.add (complex.mul (complex.of_real (complex.re (ccl.col d N1 n D p j))) (v j)) (complex.mul complex.I (complex.mul (complex.of_real (complex.im (ccl.col d N1 n D p j))) (v j))) := by ring
+      rw [csum.congr (2 * X) _ _ hcon, csum.add, csum.scale_left, hre_row p (by rw [X_def]; exact hp), him_row p (by rw [X_def]; exact hp)]; ring
+    have h2 : ∀ p < euler_totient N1 * n, csum (n * (2 * euler_totient N1)) (fun j => complex.mul (complex.conj (ccl.col d N1 n D p j)) (v j)) = complex.zero := by
+      intro p hp
+      rw [← hdim]
+      have hcon : ∀ j < 2 * X, complex.mul (complex.conj (ccl.col d N1 n D p j)) (v j)
+          = complex.sub
+              (complex.mul (complex.of_real (complex.re (ccl.col d N1 n D p j))) (v j))
+              (complex.mul complex.I (complex.mul (complex.of_real (complex.im (ccl.col d N1 n D p j))) (v j))) := by
+        intro j _
+        calc complex.mul (complex.conj (ccl.col d N1 n D p j)) (v j)
+            = complex.mul (complex.sub (complex.of_real (complex.re (ccl.col d N1 n D p j))) (complex.mul complex.I (complex.of_real (complex.im (ccl.col d N1 n D p j))))) (v j) := by rw [← hconj_split]
+          _ = complex.sub (complex.mul (complex.of_real (complex.re (ccl.col d N1 n D p j))) (v j)) (complex.mul complex.I (complex.mul (complex.of_real (complex.im (ccl.col d N1 n D p j))) (v j))) := by ring
+      rw [csum.congr (2 * X) _ _ hcon, csum.sub, csum.scale_left, hre_row p (by rw [X_def]; exact hp), him_row p (by rw [X_def]; exact hp)]; ring
+    have hzero := ccl.col_inj d N1 n D hF hn hD v h1 h2 j0 (by rw [← hdim]; exact hj0)
+    exact hvj0 hzero
+  rw [← X_def, ← L_def]
+  refine ⟨hdet_ne, ?_⟩
+  intro hre0
+  apply hdet_ne
+  apply complex.ext
+  · rw [hre0]; unfold complex.zero; simp
+  · rw [fcdb_det_of_real_im (2 * X) L]; unfold complex.zero; simp
+
+theorem fcdb.cm_lat_mat_mul_inv (d N1 n D : ℕ) (hF : ctp.field_ok d N1) (hn : 1 ≤ n) (hD : 1 ≤ D) :
+    ∀ i < 2 * (euler_totient N1 * n), ∀ j < 2 * (euler_totient N1 * n),
+      cmat.mul (2 * (euler_totient N1 * n))
+        (mg.of_real_mat (fcdb.cm_lat_mat d N1 n D))
+        (mg.of_real_mat (fcdb.cm_lat_mat_inv d N1 n D)) i j = cmat.id i j := by
+  intro i hi j hj
+  have heq : fcdb.cm_lat_mat_inv d N1 n D = fcdb.real_mat_inv (2 * (euler_totient N1 * n)) (fcdb.cm_lat_mat d N1 n D) := by
+    funext r; funext c; unfold fcdb.cm_lat_mat_inv; trivial
+  rw [heq, fcdb.of_real_mat_inv]
+  have hdet := (fcdb.cm_lat_mat_det_ne_zero d N1 n D hF hn hD).1
+  exact cmat.mul_inv_eq_id (2 * (euler_totient N1 * n)) (mg.of_real_mat (fcdb.cm_lat_mat d N1 n D)) hdet i hi j hj
+
+theorem fcdb.cm_lat_mat_inv_mul (d N1 n D : ℕ) (hF : ctp.field_ok d N1) (hn : 1 ≤ n) (hD : 1 ≤ D) :
+    ∀ i < 2 * (euler_totient N1 * n), ∀ j < 2 * (euler_totient N1 * n),
+      cmat.mul (2 * (euler_totient N1 * n))
+        (mg.of_real_mat (fcdb.cm_lat_mat_inv d N1 n D))
+        (mg.of_real_mat (fcdb.cm_lat_mat d N1 n D)) i j = cmat.id i j := by
+  intro i hi j hj
+  have heq : fcdb.cm_lat_mat_inv d N1 n D = fcdb.real_mat_inv (2 * (euler_totient N1 * n)) (fcdb.cm_lat_mat d N1 n D) := by
+    funext r; funext c; unfold fcdb.cm_lat_mat_inv; trivial
+  rw [heq, fcdb.of_real_mat_inv]
+  have hdet := (fcdb.cm_lat_mat_det_ne_zero d N1 n D hF hn hD).1
+  exact cmat.inv_mul_eq_id (2 * (euler_totient N1 * n)) (mg.of_real_mat (fcdb.cm_lat_mat d N1 n D)) hdet i hi j hj
+
+-- Exact correspondence between integer vectors `k : ℕ → ℤ` in `fpt.slice_lat_vec` and CM-lattice points `D⁻¹ 𝓞_E^n`:
+def fcdb.cm_lat_pt (d N1 n D : ℕ) (k : ℕ → ℤ) (i : ℕ) : ℂ :=
+  if i < n then
+    complex.mul (ccm_box.fraction D)
+      (csum (2 * euler_totient N1) (fun h => complex.mul (c_of_int (k (i * (2 * euler_totient N1) + h))) (cm_lattice_basis d N1 h)))
+  else complex.zero
+
+theorem fcdb.cm_lat_pt_rat (d N1 n D : ℕ) (hF : ctp.field_ok d N1) (hD : 1 ≤ D) (k : ℕ → ℤ) :
+    cthj.rat_vec d N1 n (fcdb.cm_lat_pt d N1 n D k) := by
+  have fld := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have frE := cm_field.of_quad d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd _ (ccl.fraction_quad d D hD)
+  have bint := (cm_field.int_basis d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd).1
+  constructor
+  · intro i hi; unfold fcdb.cm_lat_pt; rw [if_pos hi]
+    have hcs : cm_field d N1 (csum (2 * euler_totient N1) (fun h => complex.mul (c_of_int (k (i * (2 * euler_totient N1) + h))) (cm_lattice_basis d N1 h))) := by
+      apply fcdb_cm_csum d N1 hF; intro h hh
+      have hz := cm_field.of_quad d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd _ (quad_field.of_crat d _ (crat.of_int (k (i * (2 * euler_totient N1) + h))))
+      exact fld.1.2.2.2.2 _ _ hz (bint h hh).1
+    exact fld.1.2.2.2.2 _ _ frE hcs
+  · intro i hi; unfold fcdb.cm_lat_pt; rw [if_neg (by omega)]
+
+theorem fcdb.cm_lat_vec_eq_real_image (d N1 n D : ℕ) (hF : ctp.field_ok d N1) (hn : 1 ≤ n) (hD : 1 ≤ D)
+    (x0 : ℕ → ℂ) (hx0 : cthj.rat_vec d N1 n x0) (k : ℕ → ℤ) (p : ℕ) (hp : p < euler_totient N1 * n) :
+    let X := euler_totient N1 * n in
+    fszt.pack_c X
+      (fpt.slice_lat_vec X (fcdb.cm_lat_mat d N1 n D) (fpt.unpack_c X (ctd.real_image d N1 n x0)) k) p
+    = ctd.real_image d N1 n (fun i => complex.add (fcdb.cm_lat_pt d N1 n D k i) (x0 i)) p := by
+  let X := euler_totient N1 * n
+  have hdim : 2 * X = n * (2 * euler_totient N1) := by rw [X_def]; ring
+  have hpack_lat : fszt.pack_c X
+      (fpt.slice_lat_vec X (fcdb.cm_lat_mat d N1 n D) (fpt.unpack_c X (ctd.real_image d N1 n x0)) k) p
+      = complex.add
+          (csum (n * (2 * euler_totient N1)) (fun j => complex.mul (ccl.col d N1 n D p j) (c_of_int (k j))))
+          (ctd.real_image d N1 n x0 p) := by
+    have hsum_c : ∀ M : ℕ, ∀ f : ℕ → ℂ,
+        complex.mk (∑ j < M, complex.re (f j) * mpoi.zvec_to_r k j) (∑ j < M, complex.im (f j) * mpoi.zvec_to_r k j)
+        = csum M (fun j => complex.mul (f j) (c_of_int (k j))) := by
+      intro M f; induction M with r ihr
+      · rw [sum_below_zero, sum_below_zero, csum.zero]; apply complex.ext <;> simp
+      · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, csum.succ, ← ihr]
+        unfold mpoi.zvec_to_r c_of_int complex.of_real
+        apply complex.ext <;> simp <;> ring
+    have hre_sum : (∑ j < 2 * X, fcdb.cm_lat_mat d N1 n D p j * mpoi.zvec_to_r k j)
+        = ∑ j < 2 * X, complex.re (ccl.col d N1 n D p j) * mpoi.zvec_to_r k j := by
+      apply sum_below.congr; intro j _
+      unfold fcdb.cm_lat_mat fpt.unpack_c; rw [if_pos hp]
+    have him_sum : (∑ j < 2 * X, fcdb.cm_lat_mat d N1 n D (X + p) j * mpoi.zvec_to_r k j)
+        = ∑ j < 2 * X, complex.im (ccl.col d N1 n D p j) * mpoi.zvec_to_r k j := by
+      apply sum_below.congr; intro j _
+      unfold fcdb.cm_lat_mat fpt.unpack_c
+      have hnlt : ¬ (X + p < X) := by omega
+      have hlt2 : X + p < 2 * X := by omega
+      have hsub : X + p - X = p := by omega
+      rw [← X_def, if_neg hnlt, if_pos hlt2, hsub]
+    unfold fszt.pack_c fpt.slice_lat_vec
+    rw [hre_sum, him_sum]
+    have hx_re : fpt.unpack_c X (ctd.real_image d N1 n x0) p = complex.re (ctd.real_image d N1 n x0 p) := by
+      unfold fpt.unpack_c; rw [if_pos (by rw [X_def]; exact hp)]
+    have hx_im : fpt.unpack_c X (ctd.real_image d N1 n x0) (X + p) = complex.im (ctd.real_image d N1 n x0 p) := by
+      unfold fpt.unpack_c
+      have hnlt : ¬ (X + p < X) := by omega
+      have hlt2 : X + p < 2 * X := by rw [X_def]; omega
+      have hsub : X + p - X = p := by omega
+      rw [if_neg hnlt, if_pos hlt2, hsub]
+    rw [hx_re, hx_im, ← hdim, ← hsum_c (2 * X) (fun j => ccl.col d N1 n D p j)]
+    apply complex.ext <;> simp
+  have hcol_pt : csum (n * (2 * euler_totient N1)) (fun j => complex.mul (ccl.col d N1 n D p j) (c_of_int (k j)))
+      = ctd.real_image d N1 n (fcdb.cm_lat_pt d N1 n D k) p := by
+    have q := mod_lt.nat p n (by omega)
+    have t : p / n < euler_totient N1 := (div_lt_iff_lt_mul.nat p (euler_totient N1) n (by omega)).mpr hp
+    have pl := ctp.place_spec N1 (p / n) t
+    have fld := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+    have frE := cm_field.of_quad d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd _ (ccl.fraction_quad d D hD)
+    have bint := (cm_field.int_basis d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd).1
+    have hterms : ∀ h < 2 * euler_totient N1,
+        cm_field d N1 (complex.mul (c_of_int (k (p % n * (2 * euler_totient N1) + h))) (cm_lattice_basis d N1 h)) := by
+      intro h hh
+      have hz := cm_field.of_quad d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd _ (quad_field.of_crat d _ (crat.of_int (k (p % n * (2 * euler_totient N1) + h))))
+      exact fld.1.2.2.2.2 _ _ hz (bint h hh).1
+    have hcs_mem : cm_field d N1 (csum (2 * euler_totient N1) (fun h => complex.mul (c_of_int (k (p % n * (2 * euler_totient N1) + h))) (cm_lattice_basis d N1 h))) :=
+      fcdb_cm_csum d N1 hF _ _ hterms
+    rw [ccl.col_sum d N1 n D p hn _]
+    unfold ctd.real_image ctp.coord fcdb.cm_lat_pt ccl.sc
+    rw [if_pos hp, if_pos q, ctp.emb_def,
+        cm_gal.map_mul d N1 (ctp.place N1 (p / n)) hF.prime hF.d4 hF.N1_pos hF.not_dvd pl.2.1 _ _ frE hcs_mem,
+        cm_gal.fix_quad d N1 (ctp.place N1 (p / n)) hF.prime hF.d4 hF.N1_pos hF.not_dvd pl.2.1 _ (ccl.fraction_quad d D hD),
+        cm_gal.map_csum d N1 (ctp.place N1 (p / n)) hF.prime hF.d4 hF.N1_pos hF.not_dvd pl.2.1 _ _ hterms]
+    have hinner : csum (2 * euler_totient N1) (fun h => cm_gal d N1 (ctp.place N1 (p / n)) (complex.mul (c_of_int (k (p % n * (2 * euler_totient N1) + h))) (cm_lattice_basis d N1 h)))
+        = csum (2 * euler_totient N1) (fun h => complex.mul (ctp.emb d N1 (p / n) (cm_lattice_basis d N1 h)) (c_of_int (k (p % n * (2 * euler_totient N1) + h)))) := by
+      apply csum.congr; intro h hh
+      have hzQ := quad_field.of_crat d _ (crat.of_int (k (p % n * (2 * euler_totient N1) + h)))
+      have hzE := cm_field.of_quad d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd _ hzQ
+      rw [cm_gal.map_mul d N1 (ctp.place N1 (p / n)) hF.prime hF.d4 hF.N1_pos hF.not_dvd pl.2.1 _ _ hzE (bint h hh).1,
+          cm_gal.fix_quad d N1 (ctp.place N1 (p / n)) hF.prime hF.d4 hF.N1_pos hF.not_dvd pl.2.1 _ hzQ,
+          ctp.emb_def]; ring
+    rw [hinner]; ring
+  rw [← X_def, hpack_lat, hcol_pt, ctd.real_image_add d N1 n hF _ _ (fcdb.cm_lat_pt_rat d N1 n D hF hD k) hx0]
+
+-- Direct CM-lattice shifted `X`-slice Poisson summation for Fock-model Levi and Unipotent images!
+theorem fcdb.cm_slice_poisson_fock_levi (d N1 n D : ℕ) (hF : ctp.field_ok d N1) (hn : 1 ≤ n) (hD : 1 ≤ D)
+    (A : ℕ → ℕ → ℕ → ℂ) (y y' b : ℕ → ℂ) (x0 : ℕ → ℝ) :
+    let S := euler_totient N1 in
+    let X := S * n in
+    let L := fcdb.cm_lat_mat d N1 n D in
+    let Linv := fcdb.cm_lat_mat_inv d N1 n D in
+    ∃ V : ℂ,
+      (∃ B1 : ℝ, cfam_abs (mpoi.is_zvec (2 * X))
+        (fun k => fyi.intertwine_integrand X (fpw.fock_levi_val n S A y y') b (fpt.slice_lat_vec X L x0 k)) B1) ∧
+      (∃ B2 : ℝ, cfam_abs (mpoi.is_zvec (2 * X))
+        (fpt.slice_lat_dual X L Linv (fpt.levi_y_Q n S A) (fpt.levi_y_beta n S A y y') (fpt.levi_y_C n S A y y') b x0) B2) ∧
+      cfam_sum (mpoi.is_zvec (2 * X))
+        (fun k => fyi.intertwine_integrand X (fpw.fock_levi_val n S A y y') b (fpt.slice_lat_vec X L x0 k)) V ∧
+      cfam_sum (mpoi.is_zvec (2 * X))
+        (fpt.slice_lat_dual X L Linv (fpt.levi_y_Q n S A) (fpt.levi_y_beta n S A y y') (fpt.levi_y_C n S A y y') b x0) V :=
+  fpt.slice_poisson_fock_levi n (euler_totient N1) A y y' b
+    (fcdb.cm_lat_mat d N1 n D) (fcdb.cm_lat_mat_inv d N1 n D) x0
+    (fcdb.cm_lat_mat_mul_inv d N1 n D hF hn hD)
+    (fcdb.cm_lat_mat_inv_mul d N1 n D hF hn hD)
+
+theorem fcdb.cm_slice_poisson_fock_levi_zero_term (d N1 n D : ℕ)
+    (A : ℕ → ℕ → ℕ → ℂ) (y y' b : ℕ → ℂ) (x0 : ℕ → ℝ) :
+    let S := euler_totient N1 in
+    let X := S * n in
+    let L := fcdb.cm_lat_mat d N1 n D in
+    let Linv := fcdb.cm_lat_mat_inv d N1 n D in
+    fpt.slice_lat_dual X L Linv (fpt.levi_y_Q n S A) (fpt.levi_y_beta n S A y y') (fpt.levi_y_C n S A y y') b x0 (fun _ => (0 : ℤ))
+      = complex.mul
+          (complex.inv (complex.of_real |complex.re (cmat.det (2 * X) (mg.of_real_mat L))|))
+          (cawp.levi_op n S A (fyi.y_kernel X y y') b) :=
+  fpt.slice_poisson_fock_levi_zero_term n (euler_totient N1) A y y' b
+    (fcdb.cm_lat_mat d N1 n D) (fcdb.cm_lat_mat_inv d N1 n D) x0
+
+theorem fcdb.cm_slice_poisson_fock_unip (d N1 n D : ℕ) (hF : ctp.field_ok d N1) (hn : 1 ≤ n) (hD : 1 ≤ D)
+    (B : ℕ → ℕ → ℕ → ℂ) (y y' b : ℕ → ℂ) (x0 : ℕ → ℝ) :
+    let S := euler_totient N1 in
+    let X := S * n in
+    let L := fcdb.cm_lat_mat d N1 n D in
+    let Linv := fcdb.cm_lat_mat_inv d N1 n D in
+    ∃ V : ℂ,
+      (∃ B1 : ℝ, cfam_abs (mpoi.is_zvec (2 * X))
+        (fun k => fyi.intertwine_integrand X (fpw.fock_unip_val n S B y y') b (fpt.slice_lat_vec X L x0 k)) B1) ∧
+      (∃ B2 : ℝ, cfam_abs (mpoi.is_zvec (2 * X))
+        (fpt.slice_lat_dual X L Linv (fpt.unip_y_Q n S B) (fpt.unip_y_beta n S y y') (fpt.unip_y_C n S y y') b x0) B2) ∧
+      cfam_sum (mpoi.is_zvec (2 * X))
+        (fun k => fyi.intertwine_integrand X (fpw.fock_unip_val n S B y y') b (fpt.slice_lat_vec X L x0 k)) V ∧
+      cfam_sum (mpoi.is_zvec (2 * X))
+        (fpt.slice_lat_dual X L Linv (fpt.unip_y_Q n S B) (fpt.unip_y_beta n S y y') (fpt.unip_y_C n S y y') b x0) V :=
+  fpt.slice_poisson_fock_unip n (euler_totient N1) B y y' b
+    (fcdb.cm_lat_mat d N1 n D) (fcdb.cm_lat_mat_inv d N1 n D) x0
+    (fcdb.cm_lat_mat_mul_inv d N1 n D hF hn hD)
+    (fcdb.cm_lat_mat_inv_mul d N1 n D hF hn hD)
+
+theorem fcdb.cm_slice_poisson_fock_unip_zero_term (d N1 n D : ℕ)
+    (B : ℕ → ℕ → ℕ → ℂ) (y y' b : ℕ → ℂ) (x0 : ℕ → ℝ) :
+    let S := euler_totient N1 in
+    let X := S * n in
+    let L := fcdb.cm_lat_mat d N1 n D in
+    let Linv := fcdb.cm_lat_mat_inv d N1 n D in
+    fpt.slice_lat_dual X L Linv (fpt.unip_y_Q n S B) (fpt.unip_y_beta n S y y') (fpt.unip_y_C n S y y') b x0 (fun _ => (0 : ℤ))
+      = complex.mul
+          (complex.inv (complex.of_real |complex.re (cmat.det (2 * X) (mg.of_real_mat L))|))
+          (cawp.unip_op n S B (fyi.y_kernel X y y') b) :=
+  fpt.slice_poisson_fock_unip_zero_term n (euler_totient N1) B y y' b
+    (fcdb.cm_lat_mat d N1 n D) (fcdb.cm_lat_mat_inv d N1 n D) x0
+
+-- Adelic Fock-model Levi zero-term cancellation under our `fcdb.rt_fock_levi_cov` convention (`A = emb_fam(a'†)`):
+theorem fcdb.cm_adelic_zt_fock_levi_cancel (N0 d s n : ℕ) (hP : cm_params N0 d)
+    (a' : ℕ → ℕ → ℂ) (ha' : cmsl.ent d (cm_N1 N0 s) n a')
+    (hdet : cmat.det n (cmat.adj a') ≠ complex.zero)
+    (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list (cm_field d (cm_N1 N0 s)) M w)
+    (hcov : ∀ v : ℂ → ℝ, cfin_place v → v (cmat.det n (cmat.adj a')) ≠ 1 → ∃ j < M, cnf_same (cm_field d (cm_N1 N0 s)) v (w j))
+    (y y' : ℕ → ℂ) :
+    let S := euler_totient (cm_N1 N0 s) in
+    let A := cawp.emb_fam d (cm_N1 N0 s) (cmat.adj a') in
+    mg.has_int (2 * (S * n))
+      (fun v => complex.mul (complex.inv (clmn.chi_fin N0 d s M w (cmat.det n (cmat.adj a'))))
+        (fyi.intertwine_integrand (S * n) (fpw.fock_levi_val n S A y y') (fun _ => complex.zero) v))
+      (fyi.y_kernel (S * n) y y' (fun _ => complex.zero)) := by
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hadj_mem : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) (cmat.adj a' i j) := by
+    intro i hi j hj; unfold cmat.adj
+    exact cm_field.conj_closed d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd _ (ha' j hj i hi)
+  exact fpt.adelic_zt_fock_levi_cancel N0 d s n hP (cmat.adj a') hadj_mem hdet M w hw hcov y y'
+
+-- ====================================================================================
+-- SECTION 4: FINITE `vac_W` ON `X(𝔸_f)` & COMPACT REFLECTION `w0 = diag(1, -1)` INVARIANCE
+-- ====================================================================================
+
+-- On the diagonal isotropic subspace `X(𝔸_f) = { (a, a) } ⊆ W(𝔸_f)`, the quadratic phase
+-- of `vac` and `conj(vac)` cancels identically, leaving the exact lattice indicator `1_{Λ}(a)`!
+theorem fcdb.vac_W_on_X (d N n : ℕ) (a : (ℂ → ℝ) → ℕ → ℂ) :
+    cswt.vac_W d N n (cm_adelic.join n a a)
+      = if (∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, w (a w i) ≤ 1) then complex.one else complex.zero := by
+  unfold cswt.vac_W cswt.vac_neg
+  rw [cm_adelic.tail_join n a a]
+  have hvac_eq : cm_adelic.vacuum d N n (cm_adelic.join n a a) = cm_adelic.vacuum d N n a := by
+    unfold cm_adelic.vacuum
+    have hiff : (∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, w (cm_adelic.join n a a w i) ≤ 1)
+        ↔ (∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, w (a w i) ≤ 1) := by
+      constructor
+      · intro h w fw i hi; have h1 := h w fw i hi; rw [cm_adelic.join_apply_first n a a w i hi] at h1; exact h1
+      · intro h w fw i hi; rw [cm_adelic.join_apply_first n a a w i hi]; exact h w fw i hi
+    by_cases hint : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, w (a w i) ≤ 1
+    · rw [if_pos (hiff.mpr hint), if_pos hint]
+      congr 1; funext w; unfold cm_adelic.phase_argument
+      congr 1; congr 1; apply csum.congr; intro i hi
+      rw [cm_adelic.join_apply_first n a a (cm_conj_place w) i hi, cm_adelic.join_apply_first n a a w i hi]
+    · have hnot : ¬ (∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, w (cm_adelic.join n a a w i) ≤ 1) := by
+        intro h; exact hint (hiff.mp h)
+      rw [if_neg hnot, if_neg hint]
+  rw [hvac_eq]
+  unfold cm_adelic.vacuum
+  by_cases hint : ∀ w : ℂ → ℝ, cfin_place w → ∀ i < n, w (a w i) ≤ 1
+  · rw [if_pos hint, if_pos hint]
+    set z := cm_finite_phase.char d N (cm_adelic.phase_argument d N n (quad_c0 d) a a) with hz_def
+    have habs : complex.abs z = 1 := by rw [hz_def]; exact cm_finite_phase.unit d N _
+    have hns : complex.norm_sq z = 1 := by
+      have hsq := sq_sqrt (complex.norm_sq_nonneg z)
+      have ha2 : complex.abs z * complex.abs z = complex.norm_sq z := by unfold complex.abs; exact hsq
+      rw [habs, one_mul.real] at ha2; exact ha2.symm
+    have hmul : complex.mul z (complex.conj z) = complex.of_real (complex.norm_sq z) := by
+      unfold complex.norm_sq; apply complex.ext <;> simp <;> ring
+    rw [hmul, hns]; unfold complex.of_real complex.one; trivial
+  · rw [if_neg hint, if_neg hint, complex.zero_mul]
+
+-- Saturation scalar of `w0 = diag(1, -1)` is `1` (`cwfc.act_compact`):
+theorem fcdb.act_scalar_w0 (N0 d s : ℕ) (hP : cm_params N0 d) :
+    cwop.act_scalar N0 d s 2 (fun _ => fcdb.w0) = complex.one := by
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hw := fcdb.w0_unitary_and_compact d (cm_N1 N0 s) hF
+  have hu : cmat.is_unitary 2 cmat.id fcdb.w0 := by
+    intro i hi j hj
+    rw [fcdb_mul_2_eval, fcdb_mul_2_eval, fcdb_mul_2_eval]
+    unfold cmat.adj fcdb.w0 cmat.block_diag cmat.id
+    interval_cases i <;> interval_cases j <;> simp <;> ring
+  have unit := cwte.unit 2 fcdb.w0 hu
+  have hgr := cwte.rep_const d (cm_N1 N0 s) 2 hF fcdb.w0 hw.2.1
+  have hgl : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w 2 fcdb.w0 := by
+    intro w fw
+    have hsq : cmat.eq_on 2 (cmat.mul 2 fcdb.w0 fcdb.w0) cmat.id := by
+      intro i hi j hj
+      rw [fcdb_mul_2_eval]
+      unfold fcdb.w0 cmat.block_diag cmat.id
+      interval_cases i <;> interval_cases j <;> simp <;> ring
+    exact ⟨hw.2.2 w fw, ⟨fcdb.w0, hw.2.2 w fw, hsq, hsq⟩⟩
+  exact cwfc.act_compact N0 d s 2 hP (fun _ => fcdb.w0) unit hgr hgl
+
+-- Exact invariance of `vac_W` under `ω_W(w0)` (single source `u 0 = 0`, saturation scalar `1`):
+theorem fcdb.omega_W_w0_vac_W (N0 d s : ℕ) (hP : cm_params N0 d) (z : (ℂ → ℝ) → ℕ → ℂ) :
+    cswt.omega_W d (cm_N1 N0 s) 1 (fun _ => fcdb.w0)
+      (cwop.act_scalar N0 d s 2 (fun _ => fcdb.w0))
+      1 (fun _ _ _ => complex.zero) (cswt.vac_W d (cm_N1 N0 s) 1) z
+    = cswt.vac_W d (cm_N1 N0 s) 1 z := by
+  rw [fcdb.act_scalar_w0 N0 d s hP, cswt.omega_W_def, complex.one_mul]
+  have h1 : (1 : ℕ) = 0 + 1 := by omega
+  rw [h1, csum.succ, csum.zero, complex.zero_add]
+  have hmv0 : clus.mv (1 + 1) (fun _ => fcdb.w0) (fun _ _ => complex.zero) = fun _ _ => complex.zero := by
+    funext w; funext i; unfold clus.mv
+    have hz : ∀ k < 2, complex.mul (fcdb.w0 i k) complex.zero = complex.zero := fun k _ => complex.mul_zero _
+    exact csum.zero_of_all_zero 2 _ hz
+  have hvac0 : cswt.vac_W d (cm_N1 N0 s) 1 (fun _ _ => complex.zero) = complex.one := by
+    have hj0 : (fun (_ : ℂ → ℝ) (_ : ℕ) => complex.zero) = cm_adelic.join 1 (fun _ _ => complex.zero) (fun _ _ => complex.zero) := by
+      funext w; funext i; unfold cm_adelic.join
+      by_cases hi : i < 1
+      · rw [if_pos hi]
+      · rw [if_neg hi]
+    rw [hj0, fcdb.vac_W_on_X]
+    rw [if_pos (by intro w ⟨p, pw⟩ _ _; rw [cpadic_place.zero p w pw]; linarith)]
+  have hker0 : cswt.ker_W d (cm_N1 N0 s) 1 z (fun _ _ => complex.zero) = cswt.vac_W d (cm_N1 N0 s) 1 z := by
+    rw [cswt.ker_W_eq]
+    unfold cswt.heis_W
+    have hb1 : cm_adelic.bicharacter d (cm_N1 N0 s) 1 (fun _ _ => complex.neg complex.zero) z = complex.one := by
+      have hF := ctf.field_ok_of_params N0 d s hP
+      have hneg0 : (fun (_ : ℂ → ℝ) (_ : ℕ) => complex.neg complex.zero) = fun _ _ => complex.zero := by
+        funext w; funext i; ring
+      rw [hneg0]; unfold cm_adelic.bicharacter
+      apply cm_finite_phase.integral d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+      intro p w pw; unfold cm_adelic.phase_argument
+      have h1' : (1 : ℕ) = 0 + 1 := by omega
+      rw [h1', csum.succ, csum.zero, complex.zero_add, cswt.conj_zero, complex.zero_mul, complex.mul_zero, complex.mul_zero, cpadic_place.zero p w pw]; linarith
+    have hb2 : cm_adelic.bicharacter d (cm_N1 N0 s) 1 (cm_adelic.tail 1 (fun _ _ => complex.neg complex.zero)) (cm_adelic.tail 1 z) = complex.one := by
+      have hF := ctf.field_ok_of_params N0 d s hP
+      have hneg0 : cm_adelic.tail 1 (fun (_ : ℂ → ℝ) (_ : ℕ) => complex.neg complex.zero) = fun _ _ => complex.zero := by
+        funext w; funext i; unfold cm_adelic.tail; ring
+      rw [hneg0]; unfold cm_adelic.bicharacter
+      apply cm_finite_phase.integral d (cm_N1 N0 s) hF.prime hF.d4 hF.N1_pos hF.not_dvd
+      intro p w pw; unfold cm_adelic.phase_argument
+      have h1' : (1 : ℕ) = 0 + 1 := by omega
+      rw [h1', csum.succ, csum.zero, complex.zero_add, cswt.conj_zero, complex.zero_mul, complex.mul_zero, complex.mul_zero, cpadic_place.zero p w pw]; linarith
+    have hsh : cm_adelic.shift z (fun _ _ => complex.neg complex.zero) = z := by
+      funext w; funext i; unfold cm_adelic.shift; ring
+    rw [hb1, hb2, complex.conj_one, hsh]; ring
+  rw [← h1, hmv0, hvac0, hker0, complex.one_mul]
+
+theorem fcdb.theta_W_w0_vac_W (N0 d s : ℕ) (hP : cm_params N0 d) (y y' : ℕ → ℂ) :
+    cswt.theta_W d (cm_N1 N0 s) 1
+      (cswt.omega_W d (cm_N1 N0 s) 1 (fun _ => fcdb.w0)
+        (cwop.act_scalar N0 d s 2 (fun _ => fcdb.w0))
+        1 (fun _ _ _ => complex.zero) (cswt.vac_W d (cm_N1 N0 s) 1)) y y'
+    = cswt.theta_W d (cm_N1 N0 s) 1 (cswt.vac_W d (cm_N1 N0 s) 1) y y' := by
+  have heq : cswt.omega_W d (cm_N1 N0 s) 1 (fun _ => fcdb.w0)
+      (cwop.act_scalar N0 d s 2 (fun _ => fcdb.w0))
+      1 (fun _ _ _ => complex.zero) (cswt.vac_W d (cm_N1 N0 s) 1)
+      = cswt.vac_W d (cm_N1 N0 s) 1 := by
+    funext z; exact fcdb.omega_W_w0_vac_W N0 d s hP z
+  rw [heq]
+
+-- ====================================================================================
+-- KERNEL AXIOM AUDITS (EVERY PUBLIC THEOREM MUST REPORT 0 CUSTOM AXIOMS)
+-- ====================================================================================
+#axioms fcdb.zeta_B_mem_and_skew
+#axioms fcdb.zeta_a_mem_and_inv
+#axioms fcdb.diag_zeta_bruhat
+#axioms fcdb.w0_unitary_and_compact
+#axioms fcdb.kappa_neg_one
+#axioms fcdb.conj_bw_rat_eq_fock_phase
+#axioms fcdb.rt_lift_arch
+#axioms fcdb.real_image_vec_eq_bact
+#axioms fcdb.rt_fock_levi_cov
+#axioms fcdb.unip_B_fam_herm
+#axioms fcdb.rt_fock_unip_cov
+#axioms fcdb.of_real_mat_inv
+#axioms fcdb.cm_lat_mat_det_ne_zero
+#axioms fcdb.cm_lat_mat_mul_inv
+#axioms fcdb.cm_lat_mat_inv_mul
+#axioms fcdb.cm_lat_pt_rat
+#axioms fcdb.cm_lat_vec_eq_real_image
+#axioms fcdb.cm_slice_poisson_fock_levi
+#axioms fcdb.cm_slice_poisson_fock_levi_zero_term
+#axioms fcdb.cm_slice_poisson_fock_unip
+#axioms fcdb.cm_slice_poisson_fock_unip_zero_term
+#axioms fcdb.cm_adelic_zt_fock_levi_cancel
+#axioms fcdb.vac_W_on_X
+#axioms fcdb.act_scalar_w0
+#axioms fcdb.omega_W_w0_vac_W
+#axioms fcdb.theta_W_w0_vac_W

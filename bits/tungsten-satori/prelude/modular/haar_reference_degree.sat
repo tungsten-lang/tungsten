@@ -1,0 +1,76 @@
+-- A calibration ball on which the kernel is large gives a *small*
+-- formal degree. This prevents silently identifying two Haar scales.
+import modular.haar_normalized_translates
+
++ bframe.model.majorant_cap (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : Mat n n → ℂ) (Q : LaplacePair (Mat n n)) (h : bframe.model n d k a N p l K Q) :
+    1≤Q.N ∧ Q.majorant (chsp.trunc n cmat.id)≤2^(8*Q.N)
+  obtain ⟨pos,b,f,geom⟩ := bframe.model.geometry n d k a N p l K Q h
+  obtain ⟨r,z⟩ := (LaplacePair.geometry.shells Q l (dsnear.axis.test Q.m d a) (bframe.member d k N) (chsp.trunc n) (bframe.move n) f geom).1 cmat.id (bframe.member.one d k N)
+  have t := one_le_pow.real 2 ((Q.layers (chsp.trunc n)).level cmat.id) (by linarith)
+  have small := (div_le_iff.real 2 2 (2^((Q.layers (chsp.trunc n)).level cmat.id)) (by linarith [t])).mpr (by linarith)
+  exact ⟨pos,pow_le_pow_left.real _ _ (8*Q.N) r (le_trans.real _ _ _ z small)⟩
+
++ uhaar.peak_lower (n m : ℕ) (K : Mat n n → ℂ)
+    (ext : ∀ X Y, cmat.eq_on n X Y → K X=K Y) (unit : K cmat.id=complex.one)
+    (b : ℝ) (big : 16≤b) (pos : 1≤m) (X : Mat n n)
+    (h : b^(1000*m)*complex.abs (complex.sub (K (cmat.mul n cmat.id X)) (K (cmat.mul n cmat.id cmat.id)))≤2^(8*m)) :
+    1/4≤complex.norm_sq (K X)
+  have e : ∀ Y, K (cmat.mul n cmat.id Y)=K Y
+    intro Y;apply ext;intro i hi j hj;exact cmat.mul_id_left n Y i j hi
+  rw [e,e,unit] at h
+  have p := pow_le_pow_left.real 2 b (8*m+1) (by linarith) (by linarith)
+  have u := pow_le_pow_right.real b (8*m+1) (1000*m) (by linarith) (by omega)
+  rw [pow_succ.real] at p
+  have low : (2:ℝ)^(8*m)*2≤b^(1000*m) := by linarith
+  have v := mul_le_mul_of_nonneg_right.real _ _ _ low (complex.abs_nonneg (complex.sub (K X) complex.one))
+  have t : complex.abs (complex.sub (K X) complex.one)≤1/2
+    by_contra no
+    have a : (2:ℝ)^(8*m)*1<2^(8*m)*(2*complex.abs (complex.sub (K X) complex.one))
+      apply mul_lt_mul_of_pos_left.real _ _ _ _ (pow_pos.real 2 (8*m) (by linarith));linarith
+    linarith
+  have w := complex.re_abs_le (complex.sub (K X) complex.one)
+  rw [abs_le.real,complex.sub_re] at w
+  have y : complex.re complex.one=1 := by rfl
+  have x : 1/2≤complex.re (K X) := by linarith [w.1]
+  unfold complex.norm_sq;nlinarith [sq_nonneg.real (complex.im (K X))]
+
++ uhaar.peak_cap (n : ℕ) (H : Mat n n) (K : Mat n n → ℂ)
+    (ext : ∀ X Y, cmat.eq_on n X Y → K X=K Y)
+    (sym : ∀ X, cmat.is_unitary n H X → K (cmat.inv n X)=complex.conj (K X))
+    (high : ∀ X, cmat.is_unitary n H X → complex.abs (K X)≤1)
+    (ρ : ℝ) (p : 0<ρ) (le : ρ≤1)
+    (hit : ∀ X, cmat.is_unitary n H X → cmat.rball n (ρ+ρ) cmat.id X → 1/4≤complex.norm_sq (K X))
+    (h : uhaar.normalized n H ρ K) :
+    1/4≤uhaar.energy n H ρ K ∧ uhaar.degree n H ρ K≤4
+  obtain ⟨B,bp,bound,_,_⟩ := h.integrable
+  have w := uhaar.rules.spec n H ρ p le
+  have pos := fun (j t : ℕ) => uhaar.window.positive n H ρ j (uhaar.rules n H ρ j) (w j) t
+  have bd : ∀ j, 1/4≤complex.re (ltest.mean (uhaar.sum n H ρ (uhaar.square K) j))
+    intro j
+    have top : ∀ t, complex.abs (uhaar.sum n H ρ (uhaar.square K) j t)≤B
+      intro t;exact le_trans.real _ _ _ (uhaar.square.bound n H K ext sym high _ (pos j t)) (bound j _ (w j) t cmat.id (unitary.id_mem n H))
+    apply ltest.mean.lower_eventual _ B top
+    intro δ pd;obtain ⟨m,z⟩ := uhaar.window.lower n H ρ p le j _ (w j)
+    refine ⟨m,?_⟩;intro t ht
+    have a := (AmpRule.square_interval _ _ _ (pos j t) K hit high).1
+    unfold uhaar.sum;rw [AmpRule.square.eval _ _ (pos j t) K,complex.of_real_re]
+    linarith [z t ht]
+  have val : 1/4≤uhaar.energy n H ρ K
+    unfold uhaar.energy uhaar.integral
+    apply ltest.mean.lower_eventual _ B
+    · intro j;apply ltest.controlled.eventual ltest.mean ltest.mean.spec _ B 0;intro t ht
+      exact le_trans.real _ _ _ (uhaar.square.bound n H K ext sym high _ (pos j t)) (bound j _ (w j) t cmat.id (unitary.id_mem n H))
+    intro ε pe;refine ⟨0,?_⟩;intro j hj;linarith [bd j]
+  refine ⟨val,?_⟩;unfold uhaar.degree
+  apply (div_le_iff.real _ _ _ (by linarith)).mpr;linarith
+
++ uhaar.scale_conversion (E b : ℝ) (p : 1/4≤E) (q : 4<b) :
+    1<b*E ∧ 0<1/(b*E) ∧ 1/(b*E)<1 ∧ b*(1/(b*E)*E)=1 ∧
+    ∀ c : ℝ, b*(c*E)=1 → c=1/(b*E)
+  have u : 1<b*E := by nlinarith
+  have z := mul_div_cancel.real 1 (b*E) (by linarith)
+  refine ⟨u,one_div_pos.real _ (by linarith),?_,by linarith,?_⟩
+  · apply (div_lt_iff.real _ _ _ (by linarith)).mpr;linarith
+  intro c h
+  apply (eq_div_iff.real _ _ _ (by linarith)).mpr;linarith

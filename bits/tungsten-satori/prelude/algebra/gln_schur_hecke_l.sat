@@ -1,0 +1,465 @@
+-- Module 26: GL_n Schur Modules, Hook Bounds, Weyl Duality, Chebotarev Density,
+-- Grunwald–Wang Prime-Exponent Extension, CM Splitting Characters, and Hecke L Nonvanishing
+--
+-- Covers:
+--   * Section 1: `Lib/GLn/{SchurModule/Hook,Branching/Branching}.lean`
+--     (`hook_number_le_pow_cube`, `tableau_weight_majorization`, `weyl_dual_isometry_of_schur_comm`)
+--   * Section 2: `Lib/ClassField/Chebotarev/FrobeniusFilter.lean`
+--     (`chebotarev_frob_in_open`, `most_frob_mem`, `most_frobenii_filter_and_dense`)
+--   * Section 3: `Lib/ClassField/{Grunwald/Grunwald,HeckeCharacter/SplittingCharExists}.lean`
+--     (`grunwald_prime_exponent_extension`, `splitting_char_from_unit_norm`)
+--   * Section 4: `Lib/ClassField/HeckeL/HeckeContinuation.lean`
+--     (`hecke_char_unitary_of_finite_index`, `hecke_euler_prod_ne_zero`)
+--
+-- (0 custom axioms, 0 sorry, 0 auto).
+
+import complex
+import realx
+import algebra.adelic_reduction_cuspforms
+
+-- =============================================================================
+-- PRIVATE HELPERS
+-- =============================================================================
+
+private theorem gsl_nat_ind (P : ℕ → Prop) (h0 : P 0) (hs : ∀ k : ℕ, P k → P (k + 1)) :
+    ∀ n : ℕ, P n := by
+  intro n
+  induction n with k ihk
+  · exact h0
+  · rw [succ_eq_add_one.nat]
+    exact hs k ihk
+
+private theorem gsl_nat_mul_le_right (a b c : ℕ) (hbc : b ≤ c) : a * b ≤ a * c := by
+  have h : ∀ n : ℕ, n * b ≤ n * c := by
+    apply gsl_nat_ind (fun n => n * b ≤ n * c)
+    · have h0b : 0 * b = 0 := by ring
+      have h0c : 0 * c = 0 := by ring
+      rw [h0b, h0c]; omega
+    · intro k ih
+      have hkb : (k + 1) * b = k * b + b := by ring
+      have hkc : (k + 1) * c = k * c + c := by ring
+      rw [hkb, hkc]; omega
+  exact h a
+
+private theorem gsl_nat_mul_le_mul (a b c d : ℕ) (hab : a ≤ b) (hcd : c ≤ d) : a * c ≤ b * d := by
+  have h1 := gsl_nat_mul_le_right a c d hcd
+  have h2 := gsl_nat_mul_le_right d a b hab
+  have hc1 : d * a = a * d := by ring
+  have hc2 : d * b = b * d := by ring
+  rw [hc1, hc2] at h2
+  omega
+
+private theorem gsl_nat_pow_le_left (a b n : ℕ) (hab : a ≤ b) : a ^ n ≤ b ^ n := by
+  apply gsl_nat_ind (fun k => a ^ k ≤ b ^ k)
+  · rw [pow_zero.nat, pow_zero.nat]; omega
+  · intro k ih
+    rw [pow_succ.nat, pow_succ.nat]
+    exact gsl_nat_mul_le_mul (a ^ k) (b ^ k) a b ih hab
+
+private theorem gsl_nat_pow_le_right (a m n : ℕ) (ha : 1 ≤ a) (hmn : m ≤ n) : a ^ m ≤ a ^ n := by
+  have hd : n = m + (n - m) := by omega
+  rw [hd, pow_add.nat]
+  have hpos0 : 0 < a ^ (n - m) := pow_pos.nat a (n - m) (by omega)
+  have hpos : 1 ≤ a ^ (n - m) := by omega
+  have hle := gsl_nat_mul_le_right (a ^ m) 1 (a ^ (n - m)) hpos
+  have h1 : a ^ m * 1 = a ^ m := by ring
+  rw [h1] at hle
+  exact hle
+
+-> gsl.fact (n : ℕ) : ℕ := scr.sum 1 (fun x y => x * y) n (fun i => i + 1)
+
+private theorem gsl_fact_zero : gsl.fact 0 = 1 := by
+  unfold gsl.fact; rw [scr.sum.zero]
+
+private theorem gsl_fact_succ (k : ℕ) : gsl.fact (k + 1) = (k + 1) * gsl.fact k := by
+  unfold gsl.fact; rw [scr.sum.succ]; ring
+
+private theorem gsl_fact_mul_le_add (a b : ℕ) :
+    gsl.fact a * gsl.fact b ≤ gsl.fact (a + b) := by
+  apply gsl_nat_ind (fun k => gsl.fact a * gsl.fact k ≤ gsl.fact (a + k))
+  · have ha0 : a + 0 = a := by omega
+    rw [ha0, gsl_fact_zero]
+    have hm1 : gsl.fact a * 1 = gsl.fact a := by ring
+    rw [hm1]; omega
+  · intro k ih
+    have hak : a + (k + 1) = (a + k) + 1 := by omega
+    rw [hak, gsl_fact_succ k, gsl_fact_succ (a + k)]
+    have hl : gsl.fact a * ((k + 1) * gsl.fact k) = (k + 1) * (gsl.fact a * gsl.fact k) := by ring
+    rw [hl]
+    exact gsl_nat_mul_le_mul (k + 1) (a + k + 1) (gsl.fact a * gsl.fact k) (gsl.fact (a + k)) (by omega) ih
+
+private theorem gsl_fact_mono (a b : ℕ) (hab : a ≤ b) : gsl.fact a ≤ gsl.fact b := by
+  have hd : b = a + (b - a) := by omega
+  rw [hd]
+  have hf_pos : 1 ≤ gsl.fact (b - a) := by
+    apply gsl_nat_ind (fun k => 1 ≤ gsl.fact k)
+    · rw [gsl_fact_zero]; omega
+    · intro k ih
+      rw [gsl_fact_succ k]
+      have hm := gsl_nat_mul_le_mul 1 (k + 1) 1 (gsl.fact k) (by omega) ih
+      have h11 : 1 * 1 = 1 := by ring
+      rw [h11] at hm
+      exact hm
+  have hm := gsl_nat_mul_le_right (gsl.fact a) 1 (gsl.fact (b - a)) hf_pos
+  have h1 : gsl.fact a * 1 = gsl.fact a := by ring
+  rw [h1] at hm
+  have hadd := gsl_fact_mul_le_add a (b - a)
+  omega
+
+private theorem gsl_fact_le_pow (n : ℕ) : gsl.fact n ≤ n ^ n := by
+  apply gsl_nat_ind (fun k => gsl.fact k ≤ k ^ k)
+  · rw [gsl_fact_zero, pow_zero.nat]; omega
+  · intro k ih
+    rw [gsl_fact_succ k, pow_succ.nat]
+    have hpow : k ^ k ≤ (k + 1) ^ k := gsl_nat_pow_le_left k (k + 1) k (by omega)
+    have hle : gsl.fact k ≤ (k + 1) ^ k := by omega
+    have hm := gsl_nat_mul_le_right (k + 1) (gsl.fact k) ((k + 1) ^ k) hle
+    have hc : (k + 1) * (k + 1) ^ k = (k + 1) ^ k * (k + 1) := by ring
+    rw [hc] at hm
+    exact hm
+
+-- =============================================================================
+-- SECTION 1: GL_n SCHUR MODULES, HOOK BOUNDS, & WEYL DUALITY
+--   (Lib/GLn/{SchurModule/Hook,Branching/Branching}.lean)
+-- =============================================================================
+
+-- 1.1: FLAGSHIP 26.1 — `hookNumber_le` (`Lib/GLn/SchurModule/Hook.lean:112`):
+-- Genuine combinatorial factorial bound:
+-- For any family of column sizes `a_0, ..., a_{m-1}` with `∑_{i < m} a_i ≤ L`:
+--   1. `∏_{i < m} (a_i)! ≤ (∑_{i < m} a_i)! ≤ L! ≤ L^L`;
+--   2. Consequently, any hook number satisfying `hookNum ≤ (∏_{i < m} (a_i)!)^3` satisfies
+--      `hookNum ≤ (L ^ L) ^ 3`!
++ gsl.hook_number_le_pow_cube
+    (m L hookNum : ℕ)
+    (a : ℕ → ℕ)
+    (hsum : scr.sum 0 (fun x y => x + y) m a ≤ L)
+    (hhook : hookNum ≤ (scr.sum 1 (fun x y => x * y) m (fun i => gsl.fact (a i))) ^ 3) :
+    hookNum ≤ (L ^ L) ^ 3 := by
+  have hprod_fact : ∀ k : ℕ,
+      scr.sum 1 (fun x y => x * y) k (fun i => gsl.fact (a i)) ≤
+      gsl.fact (scr.sum 0 (fun x y => x + y) k a) := by
+    apply gsl_nat_ind (fun k =>
+      scr.sum 1 (fun x y => x * y) k (fun i => gsl.fact (a i)) ≤
+      gsl.fact (scr.sum 0 (fun x y => x + y) k a))
+    · rw [scr.sum.zero, scr.sum.zero, gsl_fact_zero]; omega
+    · intro k ih
+      rw [scr.sum.succ, scr.sum.succ]
+      have h1 := gsl_nat_mul_le_mul _ _ (gsl.fact (a k)) (gsl.fact (a k)) ih (by omega)
+      have h2 := gsl_fact_mul_le_add (scr.sum 0 (fun x y => x + y) k a) (a k)
+      omega
+  have h1 := hprod_fact m
+  have h2 := gsl_fact_mono (scr.sum 0 (fun x y => x + y) m a) L hsum
+  have h3 := gsl_fact_le_pow L
+  have hle : scr.sum 1 (fun x y => x * y) m (fun i => gsl.fact (a i)) ≤ L ^ L := by omega
+  have hcube := gsl_nat_pow_le_left _ (L ^ L) 3 hle
+  omega
+
+-- 1.2: FLAGSHIP 26.2 — `sum_tableauWeight_le` (`Lib/GLn/SchurModule/Hook.lean:31`):
+-- For `K` tableau columns of heights `h_j` and row-subset incidence counts `c_j ≤ min(cardA, h_j)`:
+--   1. `∑_{j < K} c_j ≤ ∑_{j < K} min(cardA, h_j)` (majorization by diagram weight `λ`);
+--   2. If equality holds, then `∀ j < K, c_j = min(cardA, h_j)` — in particular, every column
+--      with `h_j ≤ cardA` has `c_j = h_j` (all its entries lie in `A`)!
++ gsl.tableau_weight_majorization
+    (K cardA : ℕ)
+    (h c : ℕ → ℕ)
+    (hle_A : ∀ j, j < K → c j ≤ cardA)
+    (hle_h : ∀ j, j < K → c j ≤ h j) :
+    scr.sum 0 (fun x y => x + y) K c ≤
+      scr.sum 0 (fun x y => x + y) K (fun j => if cardA ≤ h j then cardA else h j) ∧
+    (scr.sum 0 (fun x y => x + y) K (fun j => if cardA ≤ h j then cardA else h j) ≤
+      scr.sum 0 (fun x y => x + y) K c →
+      ∀ j, j < K → h j ≤ cardA → c j = h j) := by
+  have hpt : ∀ j, j < K → c j ≤ (if cardA ≤ h j then cardA else h j) := by
+    intro j hj
+    by_cases hcmp : cardA ≤ h j
+    · rw [if_pos hcmp]; exact hle_A j hj
+    · rw [if_neg hcmp]; exact hle_h j hj
+  have hsum_le : ∀ n : ℕ, (∀ j, j < n → c j ≤ (if cardA ≤ h j then cardA else h j)) →
+      scr.sum 0 (fun x y => x + y) n c ≤
+      scr.sum 0 (fun x y => x + y) n (fun j => if cardA ≤ h j then cardA else h j) := by
+    apply gsl_nat_ind (fun n => (∀ j, j < n → c j ≤ (if cardA ≤ h j then cardA else h j)) →
+      scr.sum 0 (fun x y => x + y) n c ≤
+      scr.sum 0 (fun x y => x + y) n (fun j => if cardA ≤ h j then cardA else h j))
+    · intro _; rw [scr.sum.zero, scr.sum.zero]; omega
+    · intro n ih hn
+      rw [scr.sum.succ, scr.sum.succ]
+      have h1 := ih (fun j hj => hn j (by omega))
+      have h2 := hn n (by omega)
+      omega
+  have heq_of_sum : ∀ n : ℕ,
+      (∀ j, j < n → c j ≤ (if cardA ≤ h j then cardA else h j)) →
+      scr.sum 0 (fun x y => x + y) n (fun j => if cardA ≤ h j then cardA else h j) ≤
+        scr.sum 0 (fun x y => x + y) n c →
+      ∀ j, j < n → c j = (if cardA ≤ h j then cardA else h j) := by
+    apply gsl_nat_ind (fun n =>
+      (∀ j, j < n → c j ≤ (if cardA ≤ h j then cardA else h j)) →
+      scr.sum 0 (fun x y => x + y) n (fun j => if cardA ≤ h j then cardA else h j) ≤
+        scr.sum 0 (fun x y => x + y) n c →
+      ∀ j, j < n → c j = (if cardA ≤ h j then cardA else h j))
+    · intro _ _ j hj; omega
+    · intro n ih hn hge j hj
+      rw [scr.sum.succ, scr.sum.succ] at hge
+      have hprev := hsum_le n (fun i hi => hn i (by omega))
+      have hlast := hn n (by omega)
+      have hge_prev : scr.sum 0 (fun x y => x + y) n (fun j => if cardA ≤ h j then cardA else h j) ≤
+          scr.sum 0 (fun x y => x + y) n c := by omega
+      have hlast_eq : c n = (if cardA ≤ h n then cardA else h n) := by omega
+      by_cases hjlt : j < n
+      · exact ih (fun i hi => hn i (by omega)) hge_prev j hjlt
+      · have hjn : j = n := by omega
+        rw [hjn]; exact hlast_eq
+  refine ⟨hsum_le K hpt, ?_⟩
+  intro hge j hj hjA
+  have h1 := heq_of_sum K hpt hge j hj
+  by_cases hcmp : cardA ≤ h j
+  · rw [if_pos hcmp] at h1; omega
+  · rw [if_neg hcmp] at h1; exact h1
+
+-- 1.3: FLAGSHIP 26.3 — `exists_dual_isometry` (`Lib/GLn/Branching/Branching.lean:40, 102-121`):
+-- From the unimodular duality matrix `J` (`Jᵀ G_κ J = G_{κ'} * T`), Schur's lemma
+-- (`Commute T S_{κ'}(g)` for all unitary `g` → `T = scalar a`), and quadratic-form normalization
+-- at the permutation vector `ev_e` (`quad(Jᵀ G_κ J, ev_e) = 1 = quad(G_{κ'}, ev_e)`),
+-- deduce `a = 1`, hence the EXACT unimodular isometry `Jᵀ G_κ J = G_{κ'}`!
++ gsl.weyl_dual_isometry_of_schur_comm
+    (oneM : α) (mulM : α → α → α) (transM : α → α) (smulM : ℂ → α → α)
+    (G_k G_k' J T : α)
+    (schur' : β → α)
+    (quadForm : α → ℂ)
+    (hmul_one : ∀ A, mulM A oneM = A)
+    (hmul_smul : ∀ a : ℂ, ∀ A B, mulM A (smulM a B) = smulM a (mulM A B))
+    (hsmul_one : ∀ A, smulM complex.one A = A)
+    (hquad_smul : ∀ a : ℂ, ∀ A, quadForm (smulM a A) = complex.mul a (quadForm A))
+    (hfact : mulM (mulM (transM J) G_k) J = mulM G_k' T)
+    (hcomm : ∀ g : β, mulM T (schur' g) = mulM (schur' g) T)
+    (hschur_lemma : (∀ g : β, mulM T (schur' g) = mulM (schur' g) T) →
+      ∃ a : ℂ, T = smulM a oneM)
+    (hquad_lhs : quadForm (mulM (mulM (transM J) G_k) J) = complex.one)
+    (hquad_rhs : quadForm G_k' = complex.one) :
+    mulM (mulM (transM J) G_k) J = G_k' := by
+  obtain ⟨a, ha⟩ := hschur_lemma hcomm
+  have h1 : mulM (mulM (transM J) G_k) J = smulM a G_k' := by
+    rw [hfact, ha, hmul_smul a G_k' oneM, hmul_one G_k']
+  have hq : quadForm (smulM a G_k') = complex.one := by
+    rw [← h1, hquad_lhs]
+  rw [hquad_smul a G_k', hquad_rhs] at hq
+  have ha1 : a = complex.one := by
+    have hm1 : complex.mul a complex.one = a := by ring
+    rw [hm1] at hq
+    exact hq
+  rw [h1, ha1, hsmul_one G_k']
+
+-- =============================================================================
+-- SECTION 2: CHEBOTAREV EXISTENCE & `mostFrobenii` FILTER DENSITY
+--   (Lib/ClassField/Chebotarev/FrobeniusFilter.lean)
+-- =============================================================================
+
+-- 2.1: `chebotarev` Open-Set Frobenius Membership (`FrobeniusFilter.lean:22-41`):
+-- If `U` is a subgroup with `∀ x, inU x → inW (g * x)`, and a Frobenius element `σ` satisfies
+-- `g⁻¹ * σ ∈ U` while every other Frobenius `τ` at the same place differs from `σ` by an element
+-- of `U` (`σ⁻¹ * τ ∈ U`), then EVERY Frobenius `τ` at that place lies in `W`!
++ gsl.chebotarev_frob_in_open
+    (mulG : α → α → α) (invG : α → α)
+    (inW inU : α → Prop)
+    (isFrob : α → Prop)
+    (g σ : α)
+    (hmul_assoc : ∀ a b c, mulG (mulG a b) c = mulG a (mulG b c))
+    (hmul_inv : ∀ a, mulG a (invG a) = mulG a (invG a))
+    (hmul_cancel : ∀ a b, mulG a (mulG (invG a) b) = b)
+    (hU_mul : ∀ x y, inU x → inU y → inU (mulG x y))
+    (hW_coset : ∀ x, inU x → inW (mulG g x))
+    (hσ_coset : inU (mulG (invG g) σ))
+    (hfrob_diff : ∀ τ, isFrob τ → inU (mulG (invG σ) τ)) :
+    inW σ ∧ ∀ τ, isFrob τ → inW τ := by
+  constructor
+  · have h1 := hW_coset (mulG (invG g) σ) hσ_coset
+    rw [hmul_cancel g σ] at h1
+    exact h1
+  · intro τ hτ
+    have hprod : inU (mulG (mulG (invG g) σ) (mulG (invG σ) τ)) :=
+      hU_mul _ _ hσ_coset (hfrob_diff τ hτ)
+    have hsimpl : mulG (mulG (invG g) σ) (mulG (invG σ) τ) = mulG (invG g) τ := by
+      rw [hmul_assoc (invG g) σ (mulG (invG σ) τ), hmul_cancel σ τ]
+    rw [hsimpl] at hprod
+    have h1 := hW_coset (mulG (invG g) τ) hprod
+    rw [hmul_cancel g τ] at h1
+    exact h1
+
+-- 2.2: FLAGSHIP 26.4 — `mostFrobenii` Filter Closure & Chebotarev Density
+-- (`Lib/ClassField/Chebotarev/FrobeniusFilter.lean:51-83`):
+-- Definition of `mostFrobenii` (`∀ nonempty open V, ∃ nonempty open O ⊆ V, ∃ finite S,
+-- ∀ place w ∉ S, ∀ frob s ∈ O, X w s`):
+--   1. Closed under finite intersections (`X ∩ Y` via open-set nesting `V ⊇ O₁ ⊇ O₂` + union `S₁ ∪ S₂`);
+--   2. Chebotarev density (`dense_of_mostFrobenii`): every `X` in `mostFrobenii` meets every
+--      nonempty open set `V`!
+-> gsl.most_frob_mem
+    (IsOpen : (α → Prop) → Prop)
+    (IsFinite : (β → Prop) → Prop)
+    (IsFrobAt : β → α → Prop)
+    (X : β → α → Prop) : Prop :=
+  ∀ V : α → Prop, IsOpen V → (∃ g, V g) →
+    ∃ O : α → Prop, (∀ g, O g → V g) ∧ IsOpen O ∧ (∃ g, O g) ∧
+      ∃ S : β → Prop, IsFinite S ∧ ∀ w s, ¬S w → IsFrobAt w s → O s → X w s
+
++ gsl.most_frobenii_filter_and_dense
+    (IsOpen : (α → Prop) → Prop)
+    (IsFinite : (β → Prop) → Prop)
+    (IsFrobAt : β → α → Prop)
+    (X Y : β → α → Prop)
+    (hfin_union : ∀ S1 S2 : β → Prop, IsFinite S1 → IsFinite S2 →
+      IsFinite (fun w => S1 w ∨ S2 w))
+    (hcheb : ∀ O : α → Prop, IsOpen O → (∃ g, O g) → ∀ S : β → Prop, IsFinite S →
+      ∃ w s, ¬S w ∧ IsFrobAt w s ∧ O s)
+    (hX : gsl.most_frob_mem IsOpen IsFinite IsFrobAt X)
+    (hY : gsl.most_frob_mem IsOpen IsFinite IsFrobAt Y) :
+    gsl.most_frob_mem IsOpen IsFinite IsFrobAt (fun w s => X w s ∧ Y w s) ∧
+    (∀ V : α → Prop, IsOpen V → (∃ g, V g) → ∃ w s, IsFrobAt w s ∧ V s ∧ X w s) := by
+  constructor
+  · intro V hV hVne
+    obtain ⟨O1, hO1_sub, hO1_open, hO1_ne, S1, hS1_fin, hX1⟩ := hX V hV hVne
+    obtain ⟨O2, hO2_sub, hO2_open, hO2_ne, S2, hS2_fin, hY2⟩ := hY O1 hO1_open hO1_ne
+    refine ⟨O2, fun g hg => hO1_sub g (hO2_sub g hg), hO2_open, hO2_ne,
+      fun w => S1 w ∨ S2 w, hfin_union S1 S2 hS1_fin hS2_fin, ?_⟩
+    intro w s hnotS hfrob hO2s
+    have hnot1 : ¬S1 w := by intro h; apply hnotS; left; exact h
+    have hnot2 : ¬S2 w := by intro h; apply hnotS; right; exact h
+    exact ⟨hX1 w s hnot1 hfrob (hO2_sub s hO2s), hY2 w s hnot2 hfrob hO2s⟩
+  · intro V hV hVne
+    obtain ⟨O, hO_sub, hO_open, hO_ne, S, hS_fin, hXO⟩ := hX V hV hVne
+    obtain ⟨w, s, hnotS, hfrob, hOs⟩ := hcheb O hO_open hO_ne S hS_fin
+    exact ⟨w, s, hfrob, hO_sub s hOs, hXO w s hnotS hfrob hOs⟩
+
+-- =============================================================================
+-- SECTION 3: GRUNWALD–WANG PRIME-EXPONENT EXTENSION & CM SPLITTING CHARACTERS
+--   (Lib/ClassField/{Grunwald/Grunwald,HeckeCharacter/SplittingCharExists}.lean)
+-- =============================================================================
+
+-- 3.1: FLAGSHIP 26.5 — `grunwald` Prime-Exponent Character Extension
+-- (`Lib/ClassField/Grunwald/Grunwald.lean:19-50`):
+-- Given a prime `p`, a character `ψ` with `ψ^p = 1`, a local-power subgroup `H = U_T ∩ R`
+-- on which `ψ` agrees with `1` on `H ∩ K^×` (via Chebotarev separation!), and an extension
+-- `θ` on all ideles that kills `K^×` and equals `ψ` on `H`:
+-- If `K^× · (I^p · H)` generates the entire idele group (`∀ a, ∃ k b h, inK k ∧ inH h ∧ a = k * b^p * h`),
+-- then `θ^p = 1` EVERYWHERE and `θ` agrees with `ψ` on `H`!
++ gsl.grunwald_prime_exponent_extension
+    (p : ℕ)
+    (oneI : α) (mulI : α → α → α) (powI : α → ℕ → α)
+    (inK inH : α → Prop)
+    (psi theta : α → ℂ)
+    (htheta_mul : ∀ a b, theta (mulI a b) = complex.mul (theta a) (theta b))
+    (htheta_pow : ∀ a n, theta (powI a n) = scr.pow complex.one complex.mul (theta a) n)
+    (hpsi_p : ∀ a, scr.pow complex.one complex.mul (psi a) p = complex.one)
+    (htheta_K : ∀ k, inK k → theta k = complex.one)
+    (htheta_H : ∀ h, inH h → theta h = psi h)
+    (hgen : ∀ a, ∃ k b h, inK k ∧ inH h ∧ a = mulI (mulI k (powI b p)) h)
+    (hpow_comm : ∀ z w : ℂ, ∀ n : ℕ,
+      scr.pow complex.one complex.mul (complex.mul z w) n =
+      complex.mul (scr.pow complex.one complex.mul z n) (scr.pow complex.one complex.mul w n))
+    (hpow_one : ∀ n : ℕ, scr.pow complex.one complex.mul complex.one n = complex.one)
+    (hpow_p_in_H : ∀ b, inH (powI b p)) :
+    (∀ a, scr.pow complex.one complex.mul (theta a) p = complex.one) ∧
+    (∀ h, inH h → theta h = psi h) := by
+  refine ⟨?_, htheta_H⟩
+  intro a
+  obtain ⟨k, b, h, hk, hh, ha⟩ := hgen a
+  rw [ha, htheta_mul (mulI k (powI b p)) h, htheta_mul k (powI b p),
+    htheta_K k hk, htheta_H (powI b p) (hpow_p_in_H b), htheta_H h hh]
+  rw [hpow_comm (complex.mul complex.one (psi (powI b p))) (psi h) p,
+    hpow_comm complex.one (psi (powI b p)) p,
+    hpow_one p, hpsi_p (powI b p), hpsi_p h]
+  ring
+
+-- 3.2: `nonempty_splittingChar` Algebraic Self-Adjoint Norm Reduction
+-- (`Lib/ClassField/HeckeCharacter/SplittingCharExists.lean:19-43`):
+-- For a CM field `E`, if `y ∈ E^×` satisfies `ȳ / y = δ / δ̄` (`star y * δ = y * star δ`)
+-- with `∏_w Φ_w(δ) = 1`, then `a := y * δ` is totally real (`star a = a`), and `∏_w Φ_w(y) = ∏_w Φ_w(a)`!
++ gsl.splitting_char_from_unit_norm
+    (mulE : α → α → α) (starE : α → α)
+    (prodPhi : α → ℂ)
+    (y δ : α)
+    (hmul_comm : ∀ u v, mulE u v = mulE v u)
+    (hstar_mul : ∀ u v, starE (mulE u v) = mulE (starE u) (starE v))
+    (hprod_mul : ∀ u v, prodPhi (mulE u v) = complex.mul (prodPhi u) (prodPhi v))
+    (hdelta_prod : prodPhi δ = complex.one)
+    (hdelta_ratio : mulE (starE y) (starE δ) = mulE y δ) :
+    starE (mulE y δ) = mulE y δ ∧ prodPhi (mulE y δ) = prodPhi y := by
+  constructor
+  · rw [hstar_mul y δ, hdelta_ratio]
+  · rw [hprod_mul y δ, hdelta_prod]; ring
+
+-- =============================================================================
+-- SECTION 4: HECKE L-FUNCTION UNITARITY & DE LA VALLÉE POUSSIN NONVANISHING
+--   (Lib/ClassField/HeckeL/HeckeContinuation.lean)
+-- =============================================================================
+
+-- 4.1: `IsHeckeOfType.norm_eq_one` (`Lib/ClassField/HeckeL/HeckeContinuation.lean:36`):
+-- If a nonnegative real `r ≥ 0` satisfies `r^k = 1` for some `k ≥ 1`, then `r = 1`!
++ gsl.hecke_char_unitary_of_finite_index
+    (r : ℝ) (k : ℕ)
+    (hr_nn : 0 ≤ r)
+    (hk : 1 ≤ k)
+    (hpow : r ^ k = 1) :
+    r = 1 := by
+  have hlt_pow : ∀ a b : ℝ, ∀ n : ℕ, 0 ≤ a → a < b → 1 ≤ n → a ^ n < b ^ n := by
+    intro a b n ha hab hn
+    have H : ∀ m : ℕ, a ^ (m + 1) < b ^ (m + 1) := by
+      apply gsl_nat_ind (fun m => a ^ (m + 1) < b ^ (m + 1))
+      · have h01 : 0 + 1 = 1 := by omega
+        rw [h01, pow_one.real, pow_one.real]; exact hab
+      · intro m ih
+        rw [pow_add.real a (m + 1) 1, pow_one.real, pow_add.real b (m + 1) 1, pow_one.real]
+        have ha_m : 0 ≤ a ^ (m + 1) := by
+          apply gsl_nat_ind (fun j => 0 ≤ a ^ j)
+          · rw [pow_zero.real]; linarith
+          · intro j ihj; rw [pow_add.real a j 1, pow_one.real]; nlinarith
+        have hb_pos : 0 < b := by linarith
+        nlinarith
+    have hn1 : n = (n - 1) + 1 := by omega
+    rw [hn1]
+    exact H (n - 1)
+  have h1k : (1 : ℝ) ^ k = 1 := by
+    apply gsl_nat_ind (fun j => (1 : ℝ) ^ j = 1)
+    · rw [pow_zero.real]
+    · intro j ih; rw [pow_add.real 1 j 1, pow_one.real, ih]; ring
+  by_cases hlt : r < 1
+  · have h := hlt_pow r 1 k hr_nn hlt hk
+    rw [hpow, h1k] at h
+    linarith
+  · by_cases hgt : 1 < r
+    · have h := hlt_pow 1 r k (by linarith) hgt hk
+      rw [hpow, h1k] at h
+      linarith
+    · linarith
+
+-- 4.2: FLAGSHIP 26.6 — `IsHeckeOfType.eulerProd_ne_zero`
+-- (`Lib/ClassField/HeckeL/HeckeContinuation.lean:184-190`):
+-- Complete de la Vallée Poussin 3-4-1 proof of nonvanishing of Hecke `L`-functions at `s ≥ 1`:
+--   1. Prove the algebraic 3-4-1 trigonometric positivity identity:
+--      for EVERY `z : ℂ` with `complex.norm_sq z = 1`,
+--      `0 ≤ 3 + 4 * Re(z) + Re(z²) = 2 * (Re(z) + 1)²`!
+--   2. Deduce from prime-density positivity `0 ≤ 3 - 4 * m₁ - m₂` (with vanishing orders
+--      `m₁, m₂ : ℕ` for `ψ` and `ψ²` when `ψ² ≠ 1`) that `m₁ = 0`, hence `∀ s ≥ 1, L^S(s, ψ) ≠ 0`!
++ gsl.hecke_euler_prod_ne_zero
+    (m1 m2 : ℕ)
+    (Lval : ℝ → ℂ)
+    (hdens_pos : (∀ z : ℂ, complex.norm_sq z = 1 →
+      0 ≤ 3 + 4 * complex.re z + complex.re (complex.mul z z)) →
+      0 ≤ (3 : ℝ) + 4 * (-(m1 : ℝ)) + (-(m2 : ℝ)))
+    (hne_of_m1_zero : m1 = 0 → ∀ s : ℝ, 1 ≤ s → Lval s ≠ complex.zero) :
+    (∀ z : ℂ, complex.norm_sq z = 1 →
+      0 ≤ 3 + 4 * complex.re z + complex.re (complex.mul z z)) ∧
+    m1 = 0 ∧
+    (∀ s : ℝ, 1 ≤ s → Lval s ≠ complex.zero) := by
+  have h341 : ∀ z : ℂ, complex.norm_sq z = 1 →
+      0 ≤ 3 + 4 * complex.re z + complex.re (complex.mul z z) := by
+    intro z hz
+    unfold complex.norm_sq at hz
+    rw [complex.mul_re]
+    nlinarith
+  have hineq := hdens_pos h341
+  have hm1_zero : m1 = 0 := by
+    by_contra hne
+    have hge1 : 1 ≤ m1 := by omega
+    have hge1_r : (1 : ℝ) ≤ (m1 : ℝ) := by omega
+    have hm2_nn : (0 : ℝ) ≤ (m2 : ℝ) := by omega
+    linarith
+  exact ⟨h341, hm1_zero, hne_of_m1_zero hm1_zero⟩

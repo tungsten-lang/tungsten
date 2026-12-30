@@ -1,0 +1,6 @@
+import modular.graded_term_sum
+
+#axioms cuwa.term_sum.le
+#axioms cuwa.term_sum.scale
+#axioms cuwa.term_sum.swap
+#axioms cuwa.sum_labels

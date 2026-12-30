@@ -1,0 +1,43 @@
+-- The mass comparison only sees the cutoff support. The modulus of continuity is separate.
+import modular.quadrature_product_cutoff
+
+-> amp.kernel_mass (n m : ℕ) (X Y : ℕ → α) (a d : ℕ → ℝ) (K : ℕ → ℕ → ℝ)
+    (u : α → ℝ) (L δ : ℝ) : Prop :=
+    (∀ i<n, ∀ j<m, 0≤K i j) ∧
+    (∀ i<n, (∑ j<m, d j*K i j)≤2) ∧
+    (∀ i<n, u (X i)≠0 → |1-(∑ j<m, d j*K i j)|≤δ) ∧
+    (∀ j<m, u (Y j)≠0 → |L-(∑ i<n, a i*K i j)|≤δ)
+
+-> amp.kernel_grid (f : ℕ) (n : ℕ → ℕ) (Y : ℕ → ℕ → α) (d : ℕ → ℕ → ℝ)
+    (u : ℕ → α → ℝ) (F : AmpRule (ℕ → α)) (K : ℕ → ℕ → ℝ)
+    (L h B δ : ℝ) (P : ℕ → (α → ℂ) → Prop) : Prop :=
+    0≤B ∧ 0≤δ ∧ (δ*((B+2)*(∑ i<F.size, complex.re (F.weight i))+B*real_prod f (fun t => ∑ j<n t, d t j))≤h) ∧
+    amp.kernel_mass F.size (fg.pi_card n f) F.point (amp.pi_nodes n Y f) (fun i => complex.re (F.weight i)) (amp.pi_weights n d f) K (fun z => real_prod f (fun t => u t (z t))) L δ ∧
+    ∀ E, (∀ t<f, P t (E t)) →
+    (∀ i<F.size, complex.abs (amp.masked_product f u E (F.point i))≤B) ∧
+    (∀ j<fg.pi_card n f, complex.abs (amp.masked_product f u E (amp.pi_nodes n Y f j))≤B) ∧
+    ∀ i<F.size, ∀ j<fg.pi_card n f, K i j≠0 →
+      complex.abs (complex.sub (amp.masked_product f u E (F.point i)) (amp.masked_product f u E (amp.pi_nodes n Y f j)))≤δ
+
++ amp.masked_product.support (f : ℕ) (u : ℕ → α → ℝ) (E : ℕ → α → ℂ) (z : ℕ → α)
+    (nz : amp.masked_product f u E z≠complex.zero) : real_prod f (fun t => u t (z t))≠0
+  intro zero;apply nz;unfold amp.masked_product;rw [zero,complex.of_real_zero,complex.zero_mul]
++ amp.kernel_grid.compare (f : ℕ) (n : ℕ → ℕ) (Y : ℕ → ℕ → α) (d : ℕ → ℕ → ℝ)
+    (u : ℕ → α → ℝ) (F : AmpRule (ℕ → α)) (K : ℕ → ℕ → ℝ)
+    (L h B δ : ℝ) (P : ℕ → (α → ℂ) → Prop)
+    (na : ∀ i<F.size, 0≤complex.re (F.weight i)) (nd : ∀ t<f, ∀ j<n t, 0≤d t j)
+    (grid : amp.kernel_grid f n Y d u F K L h B δ P)
+    (E : ℕ → α → ℂ) (ok : ∀ t<f, P t (E t)) :
+    amp.test_accuracy f n Y (fun t i => d t i*u t (Y t i)) F (F.density_weights (fun z => real_prod f (fun t => u t (z t)))) L h E
+  obtain ⟨nb,ne,cost,mass,tests⟩ := grid
+  obtain ⟨nn,row,left,right⟩ := mass
+  obtain ⟨bf,bg,near⟩ := tests E ok
+  rw [←amp.pi_weights.total n d f] at cost
+  apply amp.test_accuracy.of_mask f n Y d u F L h E
+  apply le_trans.real _ _ _ _ cost
+  apply amp.quad.kernel F.size (fg.pi_card n f) F.point (amp.pi_nodes n Y f) (fun i => complex.re (F.weight i)) (amp.pi_weights n d f) K (amp.masked_product f u E) (amp.masked_product f u E) L B δ na (amp.pi_weights.nonneg n d f nd) nb ne nn row
+  · intro i hi nz;exact left i hi (amp.masked_product.support f u E (F.point i) nz)
+  · intro j hj nz;exact right j hj (amp.masked_product.support f u E (amp.pi_nodes n Y f j) nz)
+  · exact bf
+  · exact bg
+  exact near

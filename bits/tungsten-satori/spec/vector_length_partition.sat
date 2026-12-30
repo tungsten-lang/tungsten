@@ -1,0 +1,6 @@
+import modular.vector_length_partition
+
+#axioms l2.portion.sum
+#axioms l2.portion.bound
+#axioms l2.energy.uniform
+#axioms amp.cell_length.uniform

@@ -1,0 +1,33 @@
+-- Full column rank is necessary and sufficient for the anchor
+-- condition. A failed rank check decodes to a nonzero form.
+import finite.anchor_matrix
+
++ fcm.zero (k l : ℕ) (a b : ℕ → ℕ) (h : symc.basis k l a b)
+    (Q : ℕ → ℕ → ℝ) (s : smq.sym Q) :
+    (∀ t < l, fcm.coords a b Q t = 0) ↔ ∀ x y, fcm.eval k Q x y = 0
+  constructor
+  · intro p x y
+    have e := fcm.read k l a b h Q s x y
+    rw [flr.zero l _ _ p] at e; linarith
+  intro p t ht
+  have v := h.1.1 t ht
+  have e := p (fp.unit (a t)) (fp.unit (b t))
+  rw [fcm.eval,finite_l2.dot_comm,fp.read k (a t) _ (by omega),fbi.map,fp.read k (b t) _ v.2] at e
+  exact e
+
++ fcm.rank (k l n : ℕ) (a b : ℕ → ℕ) (h : symc.basis k l a b)
+    (A : ℕ → ℕ → ℝ) (i j : ℕ) :
+    fcm.test k n A i j ↔ flr.detect l (n+(k+k)) (fcm.matrix k n a b A i j)
+  constructor
+  · intro p w r t ht
+    let Q := stq.decode l a b w
+    have s : smq.sym Q := by rw [Q_def]; exact stq.sym l a b w
+    have e : ∀ v < l, fcm.coords a b Q v = w v
+      intro v hv; rw [fcm.coords,Q_def,stq.read k l a b h w v hv]
+    have m : fbi.orth l (n+(k+k)) (fcm.matrix k n a b A i j) (fcm.coords a b Q)
+      intro v hv; rw [finite_l2.dot_comm,fci.replace l _ _ e,finite_l2.dot_comm]; exact r v hv
+    obtain ⟨f,g,u⟩ := (fcm.kernel k l n a b h A i j Q s).mp m
+    rw [←e t ht]; exact (fcm.zero k l a b h Q s).mpr (p Q s f g u) t ht
+  intro p Q s f g u
+  apply (fcm.zero k l a b h Q s).mp
+  exact p _ ((fcm.kernel k l n a b h A i j Q s).mpr ⟨f,g,u⟩)

@@ -1,0 +1,29 @@
+-- Enumerate exactly the units in their chosen order, retaining one
+-- absolute value per infinite place for the square root of the CM norm.
+import number_theory.nf_cm_lattice
+import analysis.cm_theta_products
+import analysis.cm_least_valuation
+
++ ctp.place.product (N : ℕ) (f : ℕ → ℝ) :
+    real_prod (euler_totient N) (fun i => f (ctp.place N i))=
+      ∏ j<N, if zmod.is_unit N j then f j else (1:ℝ)
+  have step : ∀ r, r≤N → real_prod (ctp.idx N r) (fun i => f (ctp.place N i))=
+      ∏ j<r, if zmod.is_unit N j then f j else (1:ℝ)
+    intro r; induction r with le k ih le
+    · rw [ctp.idx_zero,real_prod.zero,prod_below_zero]
+    rw [succ_eq_add_one.nat] at le ⊢
+    rw [ctp.idx_succ,prod_below_succ]
+    by_cases unit : zmod.is_unit N k
+    · rw [if_pos unit,if_pos unit,real_prod.succ,ctp.place_idx N k unit (by omega),ih (by omega)]
+    rw [if_neg unit,if_neg unit,add_zero.nat,mul_one.real,ih (by omega)]
+  have h := step N (by omega)
+  rw [ctp.idx_total] at h; exact h
+
++ ccm_norm.place_product (N : ℕ) (φ : ℕ → ℂ → ℂ) (z : ℂ) :
+    real_prod (euler_totient N) (fun i => complex.abs (φ (ctp.place N i) z))=
+      sqrt (ccm_norm N (zmod.is_unit N) φ z)
+  have h := ctp.place.product N (fun j => complex.abs (φ j z)*complex.abs (φ j z))
+  rw [real_prod.mul] at h
+  symm; apply sqrt_eq_of_mul_self
+  · apply clv.rprod_nonneg; intro i hi; exact complex.abs_nonneg _
+  unfold ccm_norm; exact h

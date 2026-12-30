@@ -1,0 +1,47 @@
+-- Two linked normals with a nonzero pairing can orient every
+-- third normal. At least one of the two pairings is nonzero.
+import finite.normal_coherence
+import choice
+
++ fhn.other (d : ℕ) (G H : α → ℕ → ℝ) (v w u : ℕ → ℝ)
+    (c : fhn.normal d H u) (h : fhn.active d v G) (g : ¬fhn.active d v H)
+    (e : fhn.link d G H w u) : fhn.active d w H
+  exact fhn.move d H G u w (fhn.reverse d G H w u e) (fhn.apart d G H v u c h g)
+
++ fhn.attach (d n : ℕ) (L : ℕ → α → ℕ → ℝ) (A : ℕ → α) (t : fhn.tests d n L A)
+    (N : ∀ i < n, ∃ v, fhn.normal d (L i) v)
+    (i j : ℕ) (hi : i < n) (hj : j < n) (v w : ℕ → ℝ)
+    (a : fhn.normal d (L i) v) (b : fhn.normal d (L j) w)
+    (e : fhn.link d (L i) (L j) v w) (h : fhn.active d v (L j)) :
+    ∃ U, ∀ k < n, fhn.normal d (L k) (U k) ∧
+      fhn.link d (L i) (L k) v (U k) ∧ fhn.link d (L j) (L k) w (U k)
+  apply choice.function (fun k u => k < n → fhn.normal d (L k) u ∧
+    fhn.link d (L i) (L k) v u ∧ fhn.link d (L j) (L k) w u)
+  intro k; by_cases hk : k < n
+  · obtain ⟨u,c⟩ := N k hk
+    by_cases g : fhn.active d v (L k)
+    · obtain ⟨r,f,l⟩ := fhn.orient d _ _ v u (t.1 i hi k hk) a c
+      exact ⟨r,by intro _; exact ⟨f,l,fhn.coherent d n L A t N i j k hi hj hk v w r a b f e l h g⟩⟩
+    obtain ⟨r,f,l⟩ := fhn.orient d _ _ w u (t.1 j hj k hk) b c
+    exact ⟨r,by intro _; exact ⟨f,fhn.automatic d _ _ v r (t.1 i hi k hk) a f g,l⟩⟩
+  exact ⟨v,by intro z; exfalso; exact hk z⟩
+
++ fhn.third (d n : ℕ) (L : ℕ → α → ℕ → ℝ) (A : ℕ → α) (t : fhn.tests d n L A)
+    (N : ∀ i < n, ∃ v, fhn.normal d (L i) v)
+    (i j : ℕ) (hi : i < n) (hj : j < n) (v w : ℕ → ℝ)
+    (a : fhn.normal d (L i) v) (b : fhn.normal d (L j) w)
+    (e : fhn.link d (L i) (L j) v w) (h : fhn.active d v (L j))
+    (U : ℕ → ℕ → ℝ) (p : ∀ k < n, fhn.normal d (L k) (U k) ∧
+      fhn.link d (L i) (L k) v (U k) ∧ fhn.link d (L j) (L k) w (U k)) :
+    ∃ m < n, fhn.active d v (L m) ∧ fhn.active d w (L m) ∧
+      ∀ k < n, fhn.link d (L m) (L k) (U m) (U k)
+  obtain ⟨m,hm,y⟩ := t.2.2 j hj v h
+  have g : fhn.active d v (L m) := ⟨A j,by rw [t.2.1 m hm j hj v]; exact y⟩
+  have r : fhn.active d w (L m) := ⟨A i,by rw [t.2.1 m hm i hi w,←e (A m)]; exact y⟩
+  refine ⟨m,hm,g,r,?_⟩
+  intro k hk
+  obtain ⟨c,f,l⟩ := p m hm
+  obtain ⟨o,x,z⟩ := p k hk
+  by_cases u : fhn.active d v (L k)
+  · exact fhn.coherent d n L A t N i m k hi hm hk v _ _ a c o f x g u
+  exact fhn.coherent d n L A t N j m k hj hm hk w _ _ b c o l z r (fhn.other d _ _ v w _ o h u z)

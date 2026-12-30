@@ -1,0 +1,80 @@
+-- Each place receives its own 2h² real coordinates. The width there is P(t)^(-8).
+import modular.gram_weighted_trace
+
+-> sgrid.chart (h N : ℕ) (P : ℕ → ℝ) (Z : ℕ → ℕ → ℕ → ℂ) (x : ℕ → ℕ) (t : ℕ) : ℕ → ℕ → ℂ :=
+  sgrid.gram h N (P t) (Z t) (fun i => x (t*(2*h^2)+i))
+
+-> sgrid.jacobian (f h b : ℕ) (Z : ℕ → ℕ → ℕ → ℂ) : ℝ :=
+  real_prod f (fun t => (cuwa.frame_disc (h-1) 1 (Z t))^b)
+
+-> sgrid.floor (f h b : ℕ) (Z : ℕ → ℕ → ℕ → ℂ) : ℝ :=
+  real_prod f (fun t => (cuwa.frame_disc (h-1) 1 (Z t)/2)^b)
+
+-> sgrid.integral (f h b N : ℕ) (P : ℕ → ℝ) (Z : ℕ → ℕ → ℕ → ℂ) (E : (ℕ → ℕ) → ℝ) : ℝ :=
+  sgrid.average N (f*(2*h^2)) (fun x => sgrid.jacobian f h b (sgrid.chart h N P Z x)*E x) / (real_prod f P)^(16*h^2)
+
+-> sgrid.regular (f h : ℕ) (P : ℕ → ℝ) (Z : ℕ → ℕ → ℕ → ℂ) : Prop :=
+  ∀ t<f, 2≤P t ∧ 0<cuwa.frame_disc (h-1) 1 (Z t) ∧
+    ∀ Y, cmat.entry_gap h (Z t) Y (1/(P t)^6) →
+    cuwa.frame_disc (h-1) 1 (Z t)/2≤cuwa.frame_disc (h-1) 1 Y ∧ cuwa.cell_regular (h-1) (P t) Y
+
++ sgrid.chart.center (h N : ℕ) (P : ℕ → ℝ) (Z : ℕ → ℕ → ℕ → ℂ) :
+    sgrid.chart h N P Z (fun _ => 0)=Z
+  funext t;unfold sgrid.chart;exact sgrid.gram.center h N (P t) (Z t)
+
++ sgrid.regular.point (f h N : ℕ) (P : ℕ → ℝ) (Z : ℕ → ℕ → ℕ → ℂ)
+    (reg : sgrid.regular f h P Z) (n : 0<N) (x : ℕ → ℕ) (box : ∀ i<f*(2*h^2), x i≤N)
+    (t : ℕ) (ht : t<f) :
+    cuwa.frame_disc (h-1) 1 (Z t)/2≤cuwa.frame_disc (h-1) 1 (sgrid.chart h N P Z x t) ∧
+      cuwa.cell_regular (h-1) (P t) (sgrid.chart h N P Z x t)
+  have local := (reg t ht).2.2
+  apply local
+  unfold sgrid.chart;apply sgrid.gram.near h N (P t) (Z t) n (reg t ht).1
+  intro i hi;apply box
+  have v := mul_le_mul_right.nat (2*h^2) (t+1) f (by omega)
+  nlinarith
+
++ sgrid.regular.floor (f h b N : ℕ) (P : ℕ → ℝ) (Z : ℕ → ℕ → ℕ → ℂ)
+    (reg : sgrid.regular f h P Z) (n : 0<N) :
+    0<sgrid.floor f h b Z ∧ ∀ x : ℕ → ℕ, (∀ i<f*(2*h^2), x i≤N) →
+      sgrid.floor f h b Z≤sgrid.jacobian f h b (sgrid.chart h N P Z x)
+  have pos : ∀ t<f, 0<cuwa.frame_disc (h-1) 1 (Z t)/2 := by intro t ht;linarith [(reg t ht).2.1]
+  unfold sgrid.floor sgrid.jacobian
+  constructor
+  · apply real_prod.pos;intro t ht;exact pow_pos.real _ b (pos t ht)
+  intro x hx;apply real_prod.le_of_le
+  · intro t ht;exact pow_nonneg.real _ b (le_of_lt.real _ _ (pos t ht))
+  intro t ht;exact pow_le_pow_left.real _ _ b (le_of_lt.real _ _ (pos t ht)) (sgrid.regular.point f h N P Z reg n x hx t ht).1
++ sgrid.regular.normalize (f h b N : ℕ) (P : ℕ → ℝ) (Z : ℕ → ℕ → ℕ → ℂ)
+    (reg : sgrid.regular f h P Z) (E : (ℕ → ℕ) → ℝ) (T : ℝ) (nt : 0≤T)
+    (test : T≤(2:ℝ)^(f*(2*h^2))*sgrid.average N (f*(2*h^2)) (fun x => sgrid.jacobian f h b (sgrid.chart h N P Z x)*E x)) :
+    T≤(real_prod f P)^(18*h^2)*sgrid.integral f h b N P Z E
+  have p := real_prod.pos f P (by intro i hi;linarith [(reg i hi).1])
+  have q : (2:ℝ)^f≤real_prod f P
+    rw [←real_prod.const_eq_pow];apply real_prod.le_of_le
+    · intro i hi;linarith
+    intro i hi;exact (reg i hi).1
+  have c := pow_le_pow_left.real _ _ (2*h^2) (pow_nonneg.real 2 f (by linarith)) q
+  rw [←pow_mul.real] at c
+  set a := sgrid.average N (f*(2*h^2)) (fun x => sgrid.jacobian f h b (sgrid.chart h N P Z x)*E x) with ha
+  have nn : 0≤a
+    by_contra bad
+    have neg := mul_lt_mul_of_pos_left.real a 0 ((2:ℝ)^(f*(2*h^2))) (by linarith) (pow_pos.real 2 _ (by linarith))
+    linarith
+  have u := le_trans.real _ _ _ test (mul_le_mul_of_nonneg_right.real _ _ _ c nn)
+  unfold sgrid.integral;rw [←ha,←mul_div_assoc.real]
+  apply (le_div_iff.real _ _ _ (pow_pos.real (real_prod f P) (16*h^2) p)).mpr
+  have v := mul_le_mul_of_nonneg_right.real _ _ _ u (pow_nonneg.real _ (16*h^2) (le_of_lt.real _ _ p))
+  have e : 18*h^2=2*h^2+16*h^2 := by omega
+  rw [e,pow_add.real];linarith
++ sgrid.regular.operator (f h b N : ℕ) (P : ℕ → ℝ) (Z : ℕ → ℕ → ℕ → ℂ)
+    (reg : sgrid.regular f h P Z) (n : 0<N)
+    (k m s : ℕ) (w d : ℕ → ℝ) (nw : ∀ i<k, 0≤w i) (nd : ∀ i<s, 0≤d i)
+    (V : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ) :
+    sgrid.floor f h b Z*amp.grid_cost k m s w d (V Z)≤
+      (real_prod f P)^(18*h^2)*sgrid.integral f h b N P Z
+        (sgrid.cost k m s w d N (f*(2*h^2)) (fun x => V (sgrid.chart h N P Z x)))
+  obtain ⟨a,q⟩ := sgrid.regular.floor f h b N P Z reg n
+  have v := sgrid.weighted.operator N (f*(2*h^2)) n (sgrid.floor f h b Z) (le_of_lt.real _ _ a) (fun x => sgrid.jacobian f h b (sgrid.chart h N P Z x)) q k m s w d nw nd (fun x => V (sgrid.chart h N P Z x))
+  apply sgrid.regular.normalize f h b N P Z reg _ _ (mul_nonneg.real _ _ (le_of_lt.real _ _ a) (amp.grid_cost.spec k m s w d (V Z) nw).1.1)
+  simp only [sgrid.chart.center] at v;exact v

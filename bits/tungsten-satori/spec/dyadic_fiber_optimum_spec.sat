@@ -1,5 +1,5 @@
 -- Arbitrary scales, including the collapsed segment at zero.
-import dyadic_fiber_optimum
+import dyadic.fiber_optimum
 
 + fo.zero (d : ℕ) (H : db.Old → ℝ) (p : spectral.Point (db.Odata d 0) H) :
     ∃ G, db.extension d 0 H G ∧ G db.ap = 0 ∧ G db.bp = 0

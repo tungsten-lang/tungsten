@@ -1,4 +1,4 @@
-import finite_anchor_threshold
+import finite.anchor_threshold
 
 + cmt.three_gap : ((15:ℝ)-4)*(15-1) < 4*49 ∧ ¬fpl.room 47 15
   decide

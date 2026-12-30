@@ -1,0 +1,57 @@
+-- A partition has an exact price vector as soon as its two
+-- classes each have a zero-price star and the centers are separated.
+import dyadic.support_star
+
+-> db.crosses (d : ℕ) (U P : ℕ → Prop) : Prop :=
+  (∃ i < d+2, P i ∧ U i) ∧ (∃ j < d+2, P j ∧ ¬U j)
+
+-> dhx.prices (d : ℕ) (U : ℕ → Prop) (s : ℝ) (H : db.Old → ℝ) : Prop :=
+  ∀ P, dhx.live d P → du.cost H P = (if db.crosses d U P then s*log 2 else 0)
+
++ dhx.full (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (P : ℕ → Prop) :
+    du.cost H P ≤ s*log 2
+  have a : ∀ i < d+2, P i → dj.prefix d d i := by intro i hi p; unfold dj.prefix; unfold dj.ends; omega
+  have t := dh.monotone d s H h P (dj.prefix d d) ⟨d,by omega,by right; left; rfl⟩ a
+  have u : du.cost H (dj.prefix d d) = s*log 2 := dj.cost_full d s H h
+  rw [u] at t; exact t
+
++ dhx.triangle (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (x i j : ℕ) (hi : i < d+2) :
+    dhx.edge H x j ≤ dhx.edge H x i + dhx.edge H i j
+  have v := db.join_diagonal d _ _ _ _ _ _ (dj.form d (dj.ends x i)) (dj.form d (dj.ends i j))
+    (dj.form d (dj.ends x j)) ⟨i,hi,by right; rfl,by left; rfl⟩
+    (by intro k hk; unfold dj.ends; intro z; omega)
+  exact dj.price d s H h _ _ _ v
+
++ dhx.lower (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (x y i j : ℕ)
+    (hi : i < d+2) (hj : j < d+2) (P : ℕ → Prop) (a : P i) (b : P j) :
+    dhx.edge H x y ≤ dhx.edge H x i + du.cost H P + dhx.edge H y j
+  have m : ∀ k < d+2, dj.ends i j k → P k
+    intro k hk z; obtain u | v := z
+    · rw [u]; exact a
+    · rw [v]; exact b
+  have f : dhx.edge H i j ≤ du.cost H P := dh.monotone d s H h (dj.ends i j) P ⟨i,hi,a⟩ m
+  have t := dhx.triangle d s H h i j y hj; rw [dhx.reverse d s H h j y] at t
+  linarith [dhx.triangle d s H h x i y hi]
+
++ dhx.free (d x : ℕ) (hx : x < d+2) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (P : ℕ → Prop) (live : dhx.live d P) (f : ∀ i < d+2, P i → dhx.edge H x i = 0) :
+    du.cost H P = 0
+  have a := db.star_price d x hx s H h P (d+2) (by intro i hi p; right; exact hi)
+  have b : (∑ i < d+2, if P i then dhx.edge H x i else 0) = 0
+    apply sum_below.eq_zero.real; intro i hi; by_cases p : P i
+    · rw [if_pos p,f i hi p]
+    · rw [if_neg p]
+  linarith [dhx.nonneg d s H h P live]
+
++ dhx.at_centers (d x y : ℕ) (hx : x < d+2) (hy : y < d+2) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (U : ℕ → Prop) (e : dhx.edge H x y = s*log 2)
+    (a : ∀ i < d+2, U i → dhx.edge H x i = 0)
+    (b : ∀ i < d+2, ¬U i → dhx.edge H y i = 0) : dhx.prices d U s H
+  intro P live; by_cases t : db.crosses d U P
+  · rw [if_pos t]; obtain ⟨r,l⟩ := t; obtain ⟨i,hi,p,u⟩ := r; obtain ⟨j,hj,q,v⟩ := l
+    linarith [dhx.lower d s H h x y i j hi hj P p q,dhx.full d s H h P,a i hi u,b j hj v]
+  · rw [if_neg t]; by_cases r : ∃ i < d+2, P i ∧ U i
+    · apply dhx.free d x hx s H h P live; intro j hj q
+      apply a j hj; by_contra z; exact t ⟨r,j,hj,q,z⟩
+    · apply dhx.free d y hy s H h P live; intro j hj q
+      apply b j hj; intro z; exact r ⟨j,hj,q,z⟩

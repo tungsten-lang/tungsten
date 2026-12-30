@@ -1,0 +1,29 @@
+-- Strict positivity at the distinguished embedding. This lets
+-- us impose orthogonality over the field without normalizing vectors.
+import modular.graded_link_positive
+
++ cuwa.middle_metric.definite (b : ℕ) (N : ℝ) (pos : 0<N) :
+    cmat.is_pd (b+1) (cuwa.middle_metric b (complex.of_real N))
+  refine ⟨(cuwa.middle_metric.positive b N (by linarith)).1,?_⟩
+  intro v nz; obtain ⟨i,hi,ne⟩ := nz
+  rw [cuwa.middle_metric.pair]; unfold cuwa.middle_pair
+  have e : complex.mul (complex.conj (v b)) (complex.mul (complex.of_real N) (v b))=complex.of_real (N*complex.norm_sq (v b))
+    rw [complex.of_real_mul,←complex.conj_mul_self_eq]; ring
+  rw [e]; simp
+  have p := complex.norm_sq_pos (v i) ne
+  by_cases lt : i<b
+  · have h := single_le_sum.real (fun j => complex.norm_sq (v j)) b i (by intro j hj; exact complex.norm_sq_nonneg (v j)) lt
+    rw [cdot.self_re]; linarith [mul_nonneg.real N _ (by linarith) (complex.norm_sq_nonneg (v b))]
+  have last : i=b := by omega
+  rw [last] at p; linarith [cdot.self_re_nonneg b v,mul_pos.real _ _ pos p]
+
++ cuwa.middle_metric.mem (E : ℂ → Prop) (f : csubfield E) (b : ℕ) (c : ℂ) (a : E c) :
+    ∀ i<b+1, ∀ j<b+1, E (cuwa.middle_metric b c i j)
+  intro i hi j hj; unfold cuwa.middle_metric
+  apply f.1.2.2.2.2
+  · by_cases h : i<b
+    · rw [if_pos h]; exact f.1.2.1
+    rw [if_neg h]; exact a
+  unfold cmat.id; by_cases h : i=j
+  · rw [if_pos h]; exact f.1.2.1
+  rw [if_neg h]; exact f.1.1

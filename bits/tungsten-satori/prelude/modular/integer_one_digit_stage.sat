@@ -1,0 +1,47 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Remaining geometric inputs for a single increment. The
+-- three pencil tests refer to the same fibre, the same product
+-- draw and the same information map as the mean comparison.
+import modular.integer_reduced_mean
+
+-> bx.f (Z : IntegerDigits α) (W : FiniteDraw GaussInt) (q : ℕ) : α := Z.info W.size (bx.noise q)
+-> bx.extra (Z : IntegerDigits α) (W : FiniteDraw GaussInt) (q n : ℕ) : α := Z.info W.size (bx.rest q n)
+
+-> rd.stage (D : GaussianDigits α) (Z : IntegerDigits α) (K : ResidueCone β) (A : α → β)
+    (O : β → Prop) (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ)
+    (V : FiniteDraw ℤ) (W : FiniteDraw GaussInt) (p q n : ℕ) (lo t e : ℝ) (w : β) (c b : ℕ → ℝ → ℝ) : Prop :=
+  bx.fresh D Z K A O H J V W q (p*n) n (bx.f Z W q) (rd.info Z (bx.bottom W) n)
+    (bx.extra Z W q n) (Z.point V b) (bx.both Z A W (p*n) n 0) (L.value V b) ∧
+  bx.pencil Z K A O W p q lo t e (rd.mass (p*n)) (rd.mass n) w ∧
+  bx.mean K A H J w (A (D.space.join (Z.point V b) (bx.f Z W q))) (H.join (L.value V b) (J (bx.f Z W q)))
+    (L.value (bx.bottom W) c) (rd.mass (p*n)) (rd.mass n) e
+
+-> rd.stages (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β) (A : α → β)
+    (O : β → Prop) (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ) : Prop :=
+  bx.rules Z K A O ∧ bx.apart Z K A O ∧
+  ∀ r lo c b, 0<lo → rd.period p r c → rd.period p (r+1) b → rd.more p lo c b →
+    ∀ V, rd.uniform V (p^(r+1)) → ∀ e : ℝ, 0<e → e≤1 →
+    ∃ k t w, r<k ∧ 0<t ∧ lo=(1+e)*t ∧ rd.stage D Z K A O H J L V (bx.sample V (p^k)) p (p^k) (p^r) lo t e w c b
+
++ rd.powers (p k r : ℕ) (top : r<k) : (∃ i : ℕ, p^k=i*p) ∧ ∃ i : ℕ, p^k=i*p^r
+  constructor
+  · use p^(k-1);rw [←pow_succ.nat];have v : k-1+1=k := by omega
+    rw [v]
+  use p^(k-r);rw [←pow_add.nat];have v : k-r+r=k := by omega
+  rw [v]
+
++ rd.observed (Z : IntegerDigits α) (K : ResidueCone β) (A : α → β) (O : β → Prop)
+    (h : nf.space K) (law : bx.rules Z K A O) (apart : bx.apart Z K A O)
+    (V : FiniteDraw ℤ) (v : 0<V.size) (p q n : ℕ) (hp : 1<p) (hq : 0<q) (hn : 0<n)
+    (pd : ∃ i : ℕ, q=i*p) (nd : ∃ i : ℕ, q=i*n)
+    (W : FiniteDraw GaussInt) (eq : W=bx.sample V q) (w : β) (a t e U B : ℝ)
+    (ht : 0<t) (he : 0<e) (small : e≤1) (coord : a=(1+e)*t)
+    (pen : bx.pencil Z K A O W p q a t e U B w) (bottom : B≤K.inner w (bx.low Z A W n)) :
+    U+B≤K.inner w (bx.both Z A W (p*n) n 0)+3*(((p:ℝ)+2)*e)
+  have l : 2≤(p:ℝ) := by linarith [(cast_le.real 2 p).mpr (by omega)]
+  have cap := bx.cap.zero Z K A O W p q (by omega) a t e U B w pen
+  have b := bx.probes Z K A O h apart V v W p q l hq eq a t e U B w ht he small coord pen
+  have x := b (q^7) (q^3) (by right;exact ⟨rfl,rfl⟩)
+  have y := b (q^6) 0 (by left;exact ⟨rfl,by left;rfl⟩)
+  have z := b (q^6) p (by left;exact ⟨rfl,by right;rfl⟩)
+  linarith [bx.erase Z K A O h law V p q n v (by omega) hq hn pd nd W eq w _ cap]

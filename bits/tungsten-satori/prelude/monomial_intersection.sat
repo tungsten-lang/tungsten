@@ -1,7 +1,7 @@
 -- A transverse intersection belongs to the dyadic spectrum exactly
 -- when its log coordinates meet the box and arity constraints.
-import log_intersection
-import log_monomial_count
+import log.intersection
+import log.monomial_count
 
 -> mlp.det (p q : mlp.Line) : ℝ := mlp.X p*mlp.Y q-mlp.Y p*mlp.X q
 -> mlp.u (p q : mlp.Line) : ℝ := (mlp.H p*mlp.Y q-mlp.Y p*mlp.H q)/mlp.det p q

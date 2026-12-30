@@ -1,0 +1,5 @@
+import modular.finite_axis_coordinate
+
+#axioms galg.grid.ratio
+#axioms galg.grid.right_labels
+#axioms galg.grid.left_labels

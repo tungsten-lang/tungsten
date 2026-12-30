@@ -1,0 +1,5 @@
+import modular.section_jet_lattice
+
+#axioms dz.image_le
+#axioms dz.restrict
+#axioms dz.quotient

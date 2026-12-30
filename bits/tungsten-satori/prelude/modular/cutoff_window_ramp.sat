@@ -1,0 +1,66 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The cutoff probe is a constant r-n on the first n digits after
+-- dividing the ramp by u. Its contact uses the actual stack length.
+import modular.two_stack_polygon_mass
+import modular.window_total_length
+import modular.separated_sheet_windows
+
+-> stair.ramp (r n j : ℕ) (u : ℝ) : ℝ := if j<n then (r:ℝ)-(n:ℝ) else 0
+
++ stair.ramp.allowed (r n : ℕ) (l : n≤r) : stair.allowed r (stair.ramp r n)
+  constructor
+  · intro j;exact steps.finite.const (if j<n then (r:ℝ)-(n:ℝ) else 0)
+  intro j u
+  have v := (cast_le.real _ _).mpr l
+  unfold stair.ramp
+  by_cases e : j<n
+  · rw [if_pos e]
+    have x : (r:ℝ)-(n:ℝ)≤stair.row r j
+      unfold stair.row;rw [cast_sub.real r j (by omega)]
+      linarith [(cast_le.real j n).mpr (by omega)]
+    refine ⟨by linarith,x,?_⟩
+    by_cases a : j+1<n
+    · rw [if_pos a];linarith
+    rw [if_neg a];linarith
+  have b : ¬j+1<n := by omega
+  rw [if_neg e,if_neg b];exact ⟨by linarith,(stair.row.bound r j).1,by linarith⟩
+
++ stair.ramp.read (r n : ℕ) (u : ℝ) :
+    stair.read (stair.level n 1 u) (fun j => stair.ramp r n j u)=
+      ((r:ℝ)-(n:ℝ))*mellin.windows 5 n u
+  have h := stair.level.le n 1 u
+  have e := stair.level.cast n 1 u (by linarith)
+  have w : u/1=u := by ring
+  rw [w] at e
+  rw [←e,mul_comm.real];unfold stair.read
+  apply sum_below.eq_const.real;intro j hj;unfold stair.ramp;rw [if_pos (by omega)]
+
++ stair.unit.mass (n : ℕ) :
+    darboux.has_integral (mellin.windows 5 n) 1 10 (ladder.length 5 1 n)
+  have u : ∀ x : ℝ, x/1=x := by intro x;ring
+  have a := darboux.integral_agrees;unfold darboux.agrees at a
+  unfold ladder.length;simp only [u]
+  have l := darboux.congr_interior _ (mellin.windows 5 n) _ _ _ (darboux.const 0 1 0 (by linarith))
+    (by intro x lo hi;exact (mellin.windows.left 5 n x (by linarith)).symm)
+  have r := steps.local.stack _ (steps.local.const 1) 5 1 (by linarith) n
+  simp only [one_mul.real,mul_one.real] at r
+  obtain ⟨I,w⟩ := r 1 10 (by linarith)
+  have m := darboux.adjacent _ _ _ _ _ _ l w
+  rw [zero_mul.real,zero_add.real] at m
+  rw [a _ _ _ _ m];exact w
+
++ stair.length.scale (s : ℝ) (n : ℕ) (p : 0<s) :
+    ladder.length 5 s n=s*ladder.length 5 1 n
+  have a := darboux.integral_agrees;unfold darboux.agrees at a
+  unfold ladder.length
+  rw [a _ _ _ _ (ladder.stack.mass 5 s (10*s) n p (by linarith) (by linarith)),
+    a _ _ _ _ (ladder.stack.mass 5 1 10 n (by linarith) (by linarith) (by linarith))]
+  ring
+
++ stair.ramp.contact (r n : ℕ) (s : ℝ) (p : 0<s) :
+    s*stair.contact n 1 (stair.ramp r n)=((r:ℝ)-(n:ℝ))*ladder.length 5 s n
+  have a := darboux.integral_agrees;unfold darboux.agrees at a
+  have d := darboux.scale _ _ _ _ ((r:ℝ)-(n:ℝ)) (stair.unit.mass n)
+  unfold stair.contact
+  simp only [stair.ramp.read]
+  rw [a _ _ _ _ d,stair.length.scale s n p];ring

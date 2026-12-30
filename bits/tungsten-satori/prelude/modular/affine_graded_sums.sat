@@ -1,0 +1,42 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Additivity of every Hasse row, including the observer.
+import modular.affine_graded_ramification
+
+-> rz.sum (J : TaylorModule σ) (f : ℕ → σ) (n : ℕ) : σ :=
+  nat_rec J.zero (fun j v => J.add v (f j)) n
+
++ rz.sum_next (J : TaylorModule σ) (f : ℕ → σ) (n : ℕ) :
+    rz.sum J f (n+1)=J.add (rz.sum J f n) (f n)
+  unfold rz.sum;rw [←succ_eq_add_one.nat,nat_rec_succ]
+
++ rz.add (A : AffineLine σ) (a : ez.algebra A) (x y : ℕ → σ) (s i k : ℕ) :
+    ez.jet A s k (fun j => A.J.add (x j) (y j)) i=
+      A.J.add (ez.jet A s k x i) (ez.jet A s k y i)
+  have w : ∀ n, zx.series A.J s (fun j => A.J.add (x j) (y j)) i n=
+      A.J.add (zx.series A.J s x i n) (zx.series A.J s y i n)
+    intro n;induction n with n ih
+    · rw [bz.nil,bz.nil,bz.nil,a.1.1]
+    rw [succ_eq_add_one.nat,bz.next,bz.next,bz.next,ih]
+    unfold zx.term;rw [ez.shift A a,zx.distrib A.J a.1,bz.join A.J a.1]
+  exact w _
+
++ rz.empty (A : AffineLine σ) (a : ez.algebra A) (s k i : ℕ) :
+    ez.jet A s k (fun _ => A.J.zero) i=A.J.zero
+  have w : ∀ n, zx.series A.J s (fun _ => A.J.zero) i n=A.J.zero
+    intro n;induction n with n ih
+    · rw [bz.nil]
+    rw [succ_eq_add_one.nat,bz.next,ih,a.1.1]
+    unfold zx.term zx.shift
+    have u : ∀ r, nat_rec A.J.zero (fun _ x => A.J.coord s x) r=A.J.zero
+      intro r;induction r with r g
+      · rw [nat_rec_zero]
+      rw [nat_rec_succ,g,a.1.2.2.2.1]
+    rw [u,zx.empty A.J a.1]
+  exact w _
+
++ rz.plus (M : JetGeometry σ η) (C : SectionChart α σ)
+    (a : ez.algebra M.A) (j : ez.stable M C) (l : bz.linear C)
+    (z : α) (c : ℝ) (i L d : ℕ) (x y : ℕ → σ)
+    (u : rz.row M C z c i L d x) (v : rz.row M C z c i L d y) :
+    rz.row M C z c i L d (fun k => M.A.J.add (x k) (y k))
+  intro k;rw [rz.add M.A a,j.1];exact l.2.2.2.1 _ _ _ _ (u k) (v k)

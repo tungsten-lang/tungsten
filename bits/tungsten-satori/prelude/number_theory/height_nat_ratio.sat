@@ -1,0 +1,31 @@
+-- Rational ratios with a placewise valuation credit in the numerator.
+import number_theory.height_multiples
+
++ complex.ratio_of_equal_nat_products (a b c d : ℕ) (bp : 0<b) (cp : 0<c) (same : a*c=b*d) :
+    complex.mul (complex.of_real (a:ℝ)) (complex.inv (complex.of_real (b:ℝ)))=
+      complex.mul (complex.of_real (d:ℝ)) (complex.inv (complex.of_real (c:ℝ)))
+  have eq : complex.mul (complex.of_real (a:ℝ)) (complex.of_real (c:ℝ))=complex.mul (complex.of_real (b:ℝ)) (complex.of_real (d:ℝ)) := by rw [←complex.of_real_mul,←complex.of_real_mul,←cast_mul.real,←cast_mul.real,same]
+  set A := complex.of_real (a:ℝ) with hA; set B := complex.of_real (b:ℝ) with hB; set C := complex.of_real (c:ℝ) with hC; set D := complex.of_real (d:ℝ) with hD
+  have ib := complex.mul_inv_cancel B (by rw [hB]; exact complex.of_real_nat_ne_zero b bp)
+  have ic := complex.mul_inv_cancel C (by rw [hC]; exact complex.of_real_nat_ne_zero c cp)
+  have left : complex.mul (complex.mul A (complex.inv B)) (complex.mul C (complex.inv C))=complex.mul (complex.mul A C) (complex.mul (complex.inv B) (complex.inv C)) := by ring
+  have right : complex.mul (complex.mul B D) (complex.mul (complex.inv B) (complex.inv C))=complex.mul (complex.mul D (complex.inv C)) (complex.mul B (complex.inv B)) := by ring
+  rw [eq,right,ib,ic,complex.mul_one,complex.mul_one] at left; exact left
+
++ height_le.nat_ratio_of_local_orders (p : α → ℕ) (w : α → ℂ → ℝ) (places : place_family p w) (c k : ℕ) (cp : 0<c) (kp : 0<k)
+    (n : α → ℕ) (np : ∀ i, 0<n i) (ord : ∀ i, vp (p i) k≤vp (p i) (n i)) :
+    height_le p w (log (c:ℝ)-log (k:ℝ)) (fun i => complex.mul (complex.of_real ((n i:ℕ):ℝ)) (complex.inv (complex.of_real (c:ℝ))))
+  set x := fun i => complex.mul (complex.of_real ((n i:ℕ):ℝ)) (complex.inv (complex.of_real (c:ℝ))) with hx
+  set A := complex.of_real (c:ℝ) with hA
+  have cancel := complex.mul_inv_cancel A (by rw [hA]; exact complex.of_real_nat_ne_zero c cp)
+  have loc : ∀ i, w i (complex.mul A (x i))≤w i (complex.of_real (k:ℝ))
+    intro i; have val := cpadic_place.compare_nat_denominators (p i) k (n i) (w i) (places i) kp (np i) (ord i) complex.one
+    simp only [complex.mul_one] at val; rw [hx]
+    have swap : complex.mul A (complex.mul (complex.of_real ((n i:ℕ):ℝ)) (complex.inv A))=complex.mul (complex.of_real ((n i:ℕ):ℝ)) (complex.mul A (complex.inv A)) := by ring
+    rw [swap,cancel,complex.mul_one]; exact val
+  have res := height_le.of_common_denominator p w places c cp x (fun _ => complex.of_real (k:ℝ)) (-(log (k:ℝ))) (height_le.nat_numerator p w places k kp) (by rw [←hA]; exact loc)
+  have cost : log (c:ℝ)+(-(log (k:ℝ)))=log (c:ℝ)-log (k:ℝ) := by ring
+  rw [cost] at res; exact res
+
+#axioms complex.ratio_of_equal_nat_products
+#axioms height_le.nat_ratio_of_local_orders

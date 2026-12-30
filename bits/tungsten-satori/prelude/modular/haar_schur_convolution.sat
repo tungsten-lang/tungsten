@@ -1,0 +1,39 @@
+-- Apply the normalization to the same right convolution as the graph code.
+-- This is an iterated mean, with no assertion of finite-rule equality.
+import modular.haar_projected_coefficient
+import modular.bessel_right_convolution
+
+-> uhaar.right_mean (n : ℕ) (H : Mat n n) (ρ b : ℝ) (K : Mat n n → ℂ) (X : Mat n n) : ℂ :=
+    ltest.mean (fun j => ltest.mean (fun t => bframe.right_conv n (uhaar.rules n H ρ j t) b K K X))
+
++ uhaar.right_mean.eval (n : ℕ) (H : Mat n n) (ρ : ℝ) (pr : 0<ρ) (le : ρ≤1)
+    (K : Mat n n → ℂ) (sym : ∀ X, cmat.is_unitary n H X → K (cmat.inv n X)=complex.conj (K X))
+    (b : ℝ) (X : Mat n n) :
+    uhaar.right_mean n H ρ b K X=complex.mul (complex.of_real b) (uhaar.correlation n H ρ K X)
+  unfold uhaar.correlation;rw [←uhaar.integral.scale]
+  have e : uhaar.right_mean n H ρ b K X=
+      uhaar.integral n H ρ (fun Y => complex.mul (complex.mul (complex.of_real b) (K (cmat.inv n Y))) (K (cmat.mul n X Y)))
+    unfold uhaar.right_mean uhaar.integral bframe.right_conv;congr 1;funext j;congr 1;funext t;unfold uhaar.sum;trivial
+  rw [e];apply uhaar.integral.congr n H ρ pr le
+  intro Y y;unfold uhaar.pair;rw [sym Y y];ring
+
++ uhaar.right_mean.corrected (n : ℕ) (H : Mat n n) (ρ : ℝ) (pr : 0<ρ) (le : ρ≤1)
+    (K : Mat n n → ℂ) (sym : ∀ X, cmat.is_unitary n H X → K (cmat.inv n X)=complex.conj (K X))
+    (h : uhaar.normalized n H ρ K) (b c : ℝ) (cal : b*(c*uhaar.energy n H ρ K)=1) (X : Mat n n) :
+    complex.mul (complex.of_real c) (uhaar.right_mean n H ρ b K X)=
+    complex.mul (complex.of_real (uhaar.degree n H ρ K)) (uhaar.correlation n H ρ K X)
+  obtain ⟨B,p,m,low,up⟩ := h.integrable
+  have eq : c*b=uhaar.degree n H ρ K
+    unfold uhaar.degree;apply (eq_div_iff.real _ _ _ (by linarith)).mpr;linarith
+  rw [uhaar.right_mean.eval n H ρ pr le K sym,←eq,complex.of_real_mul];ring
+
++ uhaar.correlation.id (n : ℕ) (H : Mat n n) (ρ : ℝ) (pr : 0<ρ) (le : ρ≤1)
+    (K : Mat n n → ℂ) (ext : ∀ X Y, cmat.eq_on n X Y → K X=K Y)
+    (h : uhaar.normalized n H ρ K) :
+    complex.mul (complex.of_real (uhaar.degree n H ρ K)) (uhaar.correlation n H ρ K cmat.id)=complex.one
+  have e : uhaar.correlation n H ρ K cmat.id=uhaar.integral n H ρ (uhaar.square K)
+    unfold uhaar.correlation;apply uhaar.integral.congr n H ρ pr le
+    intro Y y;unfold uhaar.pair uhaar.square
+    have m : K (cmat.mul n cmat.id Y)=K Y := by apply ext;intro i hi j hj;exact cmat.mul_id_left n Y i j hi
+    rw [m,complex.mul_conj]
+  rw [e];exact h.unit

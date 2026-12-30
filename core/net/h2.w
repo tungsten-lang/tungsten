@@ -10,60 +10,53 @@
 
 HUFF_TREE = [nil]
 
-# A binary tree as flat arrays: node k has children l[k], r[k]; sym[k] >= 0 at leaves.
+# The 257 symbols form a complete tree with 256 internal nodes. Each
+# node owns two consecutive edges. A positive edge points to another
+# pair, a negative one encodes -(symbol + 1), and zero is unassigned.
 -> huff_tree
   if HUFF_TREE[0] == nil
-    l = [-1]
-    r = [-1]
-    sym = [-1]
+    edges = i64[512]
+    free = 2
     s = 0
     while s < 257
       code = HUFF_CODE[s]
-      len = HUFF_LEN[s]
       node = 0
-      bit = len - 1
-      while bit >= 0
-        b = (code >> bit) & 1
-        nxt = b == 0 ? l[node] : r[node]
-        if nxt < 0
-          l.push(-1)
-          r.push(-1)
-          sym.push(-1)
-          nxt = l.size - 1
-          if b == 0
-            l[node] = nxt
-          else
-            r[node] = nxt
-        node = nxt
+      bit = HUFF_LEN[s] - 1
+      while bit > 0
+        pos = node + ((code >> bit) & 1)
+        if edges[pos] == 0
+          edges[pos] = free
+          free += 2
+        node = edges[pos]
         bit -= 1
-      sym[node] = s
+      edges[node + (code & 1)] = -1 - s
       s += 1
-    HUFF_TREE[0] = [l, r, sym]
+    HUFF_TREE[0] = edges
   HUFF_TREE[0]
 
 -> huff_decode(b, off, len)
-  t = huff_tree()
-  l = t[0]
-  r = t[1]
-  sym = t[2]
-  out = ByteArray.new(0)
-  node = 0
+  edges = huff_tree() ## i64[]
+  # The shortest code is five bits. Reserve once, then return just the
+  # decoded prefix, without growing a buffer one symbol at a time.
+  out = ByteArray.new((len * 8) / 5) ## u8[]
+  used = 0 ## i64
+  node = 0 ## i64
   i = off
   e = off + len
   while i < e
-    byte = b[i]
-    bit = 7
+    byte = b[i] ## i64
+    bit = 7 ## i64
     while bit >= 0
-      node = ((byte >> bit) & 1) == 0 ? l[node] : r[node]
-      raise "HPACK: bad Huffman code" if node < 0
-      s = sym[node]
-      if s >= 0
-        raise "HPACK: EOS in string" if s == 256
-        out.push(s)
+      node = edges[node + ((byte >> bit) & 1)]
+      if node <= 0
+        raise "HPACK: bad Huffman code" if node == 0
+        raise "HPACK: EOS in string" if node == -257
+        out[used] = -1 - node
+        used += 1
         node = 0
       bit -= 1
     i += 1
-  out
+  used == out.size ? out : bslice(out, 0, used)
 
 # HPACK/QPACK prefixed integer at b[o] with an n-bit prefix: [value, next offset].
 -> hp_int(b, o, n)

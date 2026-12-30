@@ -1,0 +1,6 @@
+import modular.graded_eichler_rows
+
+#axioms cuwa.eichler.apply
+#axioms cuwa.eichler.product
+#axioms cuwa.eichler.on_head
+#axioms cuwa.eichler.on_top

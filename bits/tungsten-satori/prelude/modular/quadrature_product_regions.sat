@@ -1,0 +1,48 @@
+-- The mass of a rectangle with arbitrary local weights factors exactly.
+import modular.quadrature_product_balls
+
++ real_prod.indicator (f : ℕ) (P : ℕ → Prop) :
+    real_prod f (fun t => if P t then 1 else 0)=(if ∀ t<f, P t then 1 else 0)
+  induction f with k ih
+  · have a : ∀ t<0, P t := by intro t ht;omega
+    rw [real_prod.zero,if_pos a]
+  rw [succ_eq_add_one.nat,real_prod.succ,ih]
+  by_cases prev : ∀ t<k, P t
+  · rw [if_pos prev]
+    by_cases last : P k
+    · have all : ∀ t<k+1, P t
+        intro t ht;by_cases eq : t=k
+        · rw [eq];exact last
+        exact prev t (by omega)
+      rw [if_pos last,if_pos all];ring
+    have off : ¬(∀ t<k+1, P t) := by intro a;exact last (a k (by omega))
+    rw [if_neg last,if_neg off];ring
+  have off : ¬(∀ t<k+1, P t) := by intro a;apply prev;intro t ht;exact a t (by omega)
+  rw [if_neg prev,if_neg off];ring
+
++ amp.region.product (f : ℕ) (n : ℕ → ℕ) (Y : ℕ → ℕ → α) (d : ℕ → ℕ → ℝ) (D : ℕ → α → Prop) :
+    amp.region (fg.pi_card n f) (amp.pi_nodes n Y f) (amp.pi_weights n d f) (fun z => ∀ t<f, D t (z t))=
+      real_prod f (fun t => amp.region (n t) (Y t) (d t) (D t))
+  have eq := amp.pi_weights.integral n d Y f (fun t x => if D t x then 1 else 0)
+  have step : ∀ t, (∑ i<n t, d t i*(if D t (Y t i) then 1 else 0))=amp.region (n t) (Y t) (d t) (D t)
+    intro t;unfold amp.region;apply sum_congr.real;intro i hi
+    by_cases h : D t (Y t i)
+    · rw [if_pos h,if_pos h];ring
+    rw [if_neg h,if_neg h];ring
+  simp only [step] at eq
+  rw [←eq];unfold amp.region;apply sum_congr.real;intro i hi
+  rw [real_prod.indicator f (fun t => D t (amp.pi_nodes n Y f i t))]
+  by_cases h : ∀ t<f, D t (amp.pi_nodes n Y f i t)
+  · rw [if_pos h,if_pos h];ring
+  rw [if_neg h,if_neg h];ring
++ amp.homogeneous.product (f : ℕ) (n : ℕ → ℕ) (Y : ℕ → ℕ → α) (d : ℕ → ℕ → ℝ)
+    (C U : (ℕ → α) → Prop) (H V : ℕ → α → Prop) (E : ℕ → ℕ → α → α → Prop) (l : ℕ)
+    (ch : ∀ x, C x → ∀ t<f, H t (x t)) (uv : ∀ x, C x → U x → ∀ t<f, V t (x t))
+    (nd : ∀ t<f, ∀ j<n t, 0≤d t j)
+    (loc : ∀ t<f, amp.homogeneous (H t) (V t) (E t) l (amp.region (n t) (Y t) (d t))) :
+    amp.homogeneous C U (fun i x y => ∀ t<f, E t i (x t) (y t)) l (amp.region (fg.pi_card n f) (amp.pi_nodes n Y f) (amp.pi_weights n d f))
+  intro i hi x y cx cy uy
+  rw [amp.region.product f n Y d (fun t => E t i (x t)),amp.region.product f n Y d (fun t => E t (i+1) (y t))]
+  apply real_prod.le_of_le
+  · intro t ht;exact (amp.region.bounds (n t) (Y t) (d t) (nd t ht) (E t i (x t))).1
+  intro t ht;exact loc t ht i hi _ _ (ch x cx t ht) (ch y cy t ht) (uv y cy uy t ht)

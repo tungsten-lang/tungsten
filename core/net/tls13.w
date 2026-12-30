@@ -856,6 +856,7 @@ TLS_SIGALGS = [0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601]
     @rhdr = ByteArray.new(5)
     @hsbuf = ByteArray.new(0)
     @write_lock = Mutex.new
+    @read_lock = Mutex.new
     @app = ByteArray.new(0)
     @rkey = nil
     @riv = nil
@@ -953,10 +954,15 @@ TLS_SIGALGS = [0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601]
         @rpos = 0
         @rend = keep
       space = @rbuf.size - @rend
-      if @fd >= 0
+      if @sock == nil
         base = ccall_nobox("w_array_data_ptr", @rbuf) ## i64
         dl = ccall_nobox("__w_deadline_ticks_after_ms", 20000 ## i64) ## i64
-        got = ccall_nobox("w_socket_read_fd_until", @fd ## i64, base + (@rend ## i64), space ## i64, dl) ## i64
+        @read_lock.lock
+        begin
+          fd = @fd
+          got = fd < 0 ? 0 : ccall_nobox("w_socket_read_fd_until", fd ## i64, base + (@rend ## i64), space ## i64, dl) ## i64
+        ensure
+          @read_lock.unlock
         raise "TLS: connection closed" if got <= 0
         @rend += got
       else
@@ -974,8 +980,11 @@ TLS_SIGALGS = [0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601]
     len = bget16(@rbuf, @rpos + 3)
     fill(5 + len)
     bmove(@rhdr, 0, @rbuf, @rpos, 5)
-    body = bslice(@rbuf, @rpos + 5, len)
-    @rpos = @rpos + 5 + len
+    start = @rpos + 5
+    @rpos = start + len
+    # Encrypted records are consumed synchronously by AEAD, before
+    # the next fill can reuse the buffer. Plain records escape to callers.
+    body = @rkey != nil && type == 23 ? @rbuf[start...@rpos] : bslice(@rbuf, start, len)
     if @rpos == @rend
       @rpos = 0
       @rend = 0
@@ -1001,6 +1010,11 @@ TLS_SIGALGS = [0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601]
       while k >= 0 && pt[k] == 0
         k -= 1
       raise "TLS: empty inner plaintext" if k < 0
+      # AEAD returned a fresh buffer. Without padding only the inner
+      # content type needs to come off the end of it.
+      if k == pt.size - 1
+        inner_type = pt.pop
+        return [inner_type, pt]
       return [pt[k], bslice(pt, 0, k)]
     raise "TLS: expected encrypted record" if @rkey != nil && !@tls.tls12 && !(type == 20 && @tls.state != :done)
     [type, body]
@@ -1132,11 +1146,17 @@ TLS_SIGALGS = [0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601]
   -> wait_readable(ms)
     return true if @closed || @fd < 0 || @rend - @rpos > 0
     dl = ccall_nobox("__w_deadline_ticks_after_ms", ms ## i64) ## i64
-    r = ccall_nobox("w_socket_park_until", @fd ## i64, 1 ## i64, dl) ## i64
+    @read_lock.lock
+    begin
+      fd = @fd
+      r = fd < 0 ? 1 : ccall_nobox("w_socket_park_until", fd ## i64, 1 ## i64, dl) ## i64
+    ensure
+      @read_lock.unlock
     r != 0
 
   -> close
     @write_lock.lock
+    fd = @fd
     begin
       a = ByteArray.new(2)
       a[0] = 1
@@ -1145,11 +1165,16 @@ TLS_SIGALGS = [0x0403, 0x0804, 0x0401, 0x0503, 0x0805, 0x0501, 0x0806, 0x0601]
     rescue e
       nil
     ensure
-      @write_lock.unlock
-    if @fd >= 0
-      fd = @fd
+      @closed = true
       @fd = -1
+      @write_lock.unlock
+    if fd >= 0
+      # Wake a reader after close_notify. Closing a descriptor while another
+      # thread polls it can leave poll asleep or let the OS reuse it too soon.
+      ccall_nobox("shutdown", fd ## i64, 2 ## i64)
+      @read_lock.lock
       ccall_nobox("w_socket_close_fd", fd ## i64)
+      @read_lock.unlock
     elsif @sock != nil
       @sock.close
     nil

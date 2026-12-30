@@ -1,0 +1,3 @@
+import modular.affine_projected_tables
+
+#axioms kz.tables

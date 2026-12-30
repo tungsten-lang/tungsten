@@ -1,4 +1,4 @@
-import graph47_rank_table
+import graph47.rank_table
 
 + rqt.column : g47.fill319 fp.unit 319 0 = 127 ∧ g47.fill319 fp.unit 318 1 = 0
   have t : (∑ i < 319, fp.unit i 0) = 1

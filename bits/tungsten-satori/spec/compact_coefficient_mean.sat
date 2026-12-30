@@ -1,0 +1,7 @@
+import modular.compact_coefficient_mean
+
+#axioms ktype.avg.test
+#axioms ktype.uniform
+#axioms ktype.avg.spec
+#axioms ktype.avg.invariant
+#axioms ktype.avg.conj

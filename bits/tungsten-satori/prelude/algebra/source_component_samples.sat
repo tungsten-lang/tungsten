@@ -1,0 +1,35 @@
+-- On a translation component, a regular frame of fixed source forms reduces the number of affine tests.
+import algebra.column_variation_rank
+import algebra.translate_component
+
++ MetricFrame.source_component_samples (S : MetricFrame) (src : ℕ → α → ℂ) (count : ℕ) (shift : ℕ → α → α)
+    (base : α) (D : α → Prop) (db : D base) (inside : ∀ x, D x → translate_component count shift base x)
+    (fixed : ∀ a<S.dim, ∀ k<count, ∀ x, period.columns S.ambient src S.basis a (shift k x)=period.columns S.ambient src S.basis a x) :
+    ∃ I : FunctionSamples α, 0<I.size ∧ I.size≤S.ambient+1 ∧ (S.regular → I.size+S.dim≤S.ambient+1) ∧
+      (∀ h<I.size, D (I.point h)) ∧ ∀ (v : Vec S.ambient) (z : ℂ),
+        (∀ x, D x → period.synthesis S.ambient src v x=z) ↔ ∀ h<I.size, period.synthesis S.ambient src v (I.point h)=z
+  set arg := fun x => if D x then x else base with ha
+  have arg_in : ∀ x, D (arg x) := by intro x; rw [ha]; by_cases dx : D x; (rw [if_pos dx]; exact dx); rw [if_neg dx]; exact db
+  have at_base : arg base=base := by rw [ha,if_pos db]
+  obtain ⟨J,H,law⟩ := period.exists_constant_space S.ambient src arg base cmat.id (cmat.pd_identity S.ambient)
+  have good : ∀ a<S.dim, ∀ x, period.columns S.ambient src S.basis a (arg x)=period.columns S.ambient src S.basis a (arg base) := by
+    intro a aa x; rw [at_base]; exact translate_component.invariant count shift (period.columns S.ambient src S.basis a) base (arg x) (fixed a aa) (inside _ (arg_in x))
+  have cap := period.constant_space.fixed_subframe (S := S) (sp := law) (fixed := good)
+  set point := fun h => if h=J.size then base else arg (J.point h) with hp
+  have last : point J.size=base := by rw [hp,if_pos (by rfl)]
+  have other : ∀ h<J.size, point h=arg (J.point h) := by intro h hh; rw [hp,if_neg (by omega)]
+  have all : ∀ h<J.size+1, D (point h) := by
+    intro h hh; by_cases end0 : h=J.size; (rw [end0,last]; exact db); rw [other h (by omega)]; exact arg_in _
+  use FunctionSamples.mk (J.size+1) point
+  have dims := law.dimension
+  refine ⟨by change 0<J.size+1; omega,by change J.size+1≤S.ambient+1; omega,?_,all,?_⟩
+  · intro reg; change J.size+1+S.dim≤S.ambient+1; have b := cap.2 reg; omega
+  · intro v z; constructor
+    · intro ok h hh; exact ok (point h) (all h hh)
+    · intro tests
+      have at0 : period.synthesis S.ambient src v base=z := by rw [←last]; exact tests J.size (by change J.size<J.size+1; omega)
+      have contained : H.contains v
+        apply (law.sample v).mpr; intro h hh; rw [at_base,at0,←other h hh]; exact tests h (by change h<J.size+1; omega)
+      intro x dx; have same := (law.contains v).mp contained x; rw [at_base,ha,if_pos dx] at same; rw [same,at0]
+
+#axioms MetricFrame.source_component_samples

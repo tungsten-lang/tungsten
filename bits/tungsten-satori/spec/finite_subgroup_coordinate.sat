@@ -1,0 +1,5 @@
+import modular.finite_subgroup_coordinate
+
+#axioms galg.same_coset.trans
+#axioms galg.same_coset.symm
+#axioms galg.subgroup_coordinate.exists

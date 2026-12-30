@@ -1,0 +1,23 @@
+Quench-Sound, 720000 stereo frames. Onset 208647, peak -2.70 dBFS, clock line -36.0 dB below mean power.
+Boiling-Sound, 960000 stereo frames. Onset 97940, peak -2.00 dBFS, clock line -48.5 dB below mean power.
+Real-Time, 72000 stereo frames. Onset 20865, peak -5.08 dBFS, clock line -47.3 dB below mean power.
+10× audio verified 5116 impacts including 2909 descendants, 1596 air oscillations, 1210 air releases.
+30× audio verified 4081 impacts including 2074 descendants, 1377 air oscillations, 952 air releases.
+1× audio verified 5116 impacts including 2909 descendants, 1596 air oscillations, 1210 air releases.
+60× audio verified 2780 impacts including 1668 descendants, 922 air oscillations, 726 air releases.
+10× audio verified 287 midair contacts, 131 mergers, 156 rebounds and 0 breakups.
+30× audio verified 278 midair contacts, 129 mergers, 149 rebounds and 0 breakups.
+1× audio verified 287 midair contacts, 131 mergers, 156 rebounds and 0 breakups.
+60× audio verified 104 midair contacts, 46 mergers, 58 rebounds and 0 breakups.
+10× verified 1813 W strikes, 25710 vapor intervals and 1751 releases.
+30× verified 1562 W strikes, 11247 vapor intervals and 1527 releases.
+1× verified 1813 W strikes, 25710 vapor intervals and 1751 releases.
+60× verified 737 W strikes, 6485 vapor intervals and 732 releases.
+10× verified 4075 decomposition pulses, 29921 oxidation pulses.
+30× verified 1081 decomposition pulses, 4922 oxidation pulses.
+1× verified 4075 decomposition pulses, 29921 oxidation pulses.
+60× verified 858 decomposition pulses, 4709 oxidation pulses.
+10× verified 6594 broken bonds, 259 releases, 1578 metal taps and 2 landings.
+30× verified 1486 broken bonds, 46 releases, 0 metal taps and 0 landings.
+1× verified 6594 broken bonds, 259 releases, 1578 metal taps and 2 landings.
+60× verified 1399 broken bonds, 48 releases, 0 metal taps and 0 landings.

@@ -1,0 +1,19 @@
+-- Pass a uniform scalar estimate to the Hilbert norm, with
+-- the sharp square root of the number of coordinates.
+import algebra.energy_layers
+
++ l2.energy.weighted_bound (n : ℕ) (X : ℕ → ℂ) (z w B : ℝ)
+    (p : 0≤z) (q : 0≤w) (b : 0≤B) (h : ∀ i<n, complex.abs (X i)*(z*w)≤B) :
+    z*sqrt (l2.energy n X)*w≤sqrt (n : ℝ)*B
+  have nn := mul_nonneg.real _ _ p q
+  have le : l2.energy n X*(z*w)^2≤(n : ℝ)*B^2
+    unfold l2.energy; rw [←sum_mul_const.real]
+    apply sum_below.le_const.real; intro i hi
+    have t := pow_le_pow_left.real _ _ 2 (mul_nonneg.real _ _ (complex.abs_nonneg (X i)) nn) (h i hi)
+    rw [mul_pow.real,pow_two.real (complex.abs (X i)),complex.abs_sq] at t
+    exact t
+  have ns : 0≤(n : ℝ) := by positivity
+  have en := l2.energy.nonneg n X
+  have u := sqrt_le_sqrt _ _ (mul_nonneg.real _ _ en (pow_nonneg.real _ 2 nn)) le
+  rw [sqrt_mul _ _ en (pow_nonneg.real _ 2 nn),sqrt_mul _ _ ns (pow_nonneg.real _ 2 b),sqrt_sq _ nn,sqrt_sq _ b] at u
+  linarith

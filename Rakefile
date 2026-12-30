@@ -216,7 +216,7 @@ RELEASE_PACKAGE_TASKS = RUBY_PLATFORM.match?(/darwin/) ? %w[test:release_package
 
 CONTRACT_TASKS = %w[
   parity unit_registry_superset regex_lexer_parity c_vm ccall_contracts cli_contracts uncaught_errors
-  typed_raw_wire compiler_images spec_classify compile_profiles fmt generic_constraints http_tls lint
+  typed_raw_wire compiler_images spec_classify compile_profiles fmt generic_constraints http_tls tls_openssl lint
   repl_contracts bit_install cache_gc cache_location run_lock build_store app_info_plist runtime_sources
   compiler_image_env host_cc_rule performance_ci frontend_fuzz fast_parse_parity linear_wire_postprocess
   compile_reuse recycle_scopes memory_limit build_self_host gc_stress
@@ -287,7 +287,8 @@ namespace :test do
 
   desc "Verify cached and parallel compiles emit the same IR as plain ones"
   task :compile_reuse do
-    scripts = %w[test-incremental-core-cache test-function-emit-cache test-library-wire-cache
+    run_command "ruby", File.join(ROOT, "scripts/test-native-session.rb")
+    scripts = %w[test-incremental-core-cache test-function-emit-cache test-library-wire-cache test-entry-wire-cache test-feedback-cache
                  test-direct-buffer-emitter test-parallel-compile-batch test-parallel-function-emitter
                  test-parallel-midend]
     run_commands(*scripts.map { |name| ["bash", File.join(ROOT, "scripts/#{name}.sh")] })
@@ -316,6 +317,11 @@ namespace :test do
   desc "Run verified in-process HTTPS client contracts against local OpenSSL"
   task :http_tls do
     run_command "bash", File.join(ROOT, "scripts/test-http-tls.sh")
+  end
+
+  desc "Run TLS=1 build contracts: the OpenSSL lookup, linkage, client, server, refused certificates"
+  task :tls_openssl do
+    run_command "bash", File.join(ROOT, "scripts/test-tls-openssl.sh")
   end
 
   desc "Run self-hosted lint diagnostic and no-mutation contracts"

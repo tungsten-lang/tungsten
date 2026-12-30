@@ -193,21 +193,20 @@ def ir_needs_zstd_runtime?(ir)
   ir.include?("@w_slab_init_static_zstd(") || ir.include?("@w_zstd_compress_llvm_escaped(")
 end
 
+# Which OpenSSL a TLS=1 build uses is one rule: bin/commands/toolchain.sh
+# openssl, the compiler's own lookup (compiler/lib/driver/ir.w) in shell.
+# It prints nothing and fails when there is none, and then so does this.
 TLS_ENABLED = ENV["TLS"] || ENV["TUNGSTEN_TLS"]
-OPENSSL_PREFIX = if TLS_ENABLED
-                   find_header(
-                     "/usr/include/openssl/ssl.h",
-                     Tungsten::SystemDependencies.brew_header("openssl@3", "openssl/ssl.h"),
-                   )
-                 end
-TLS_FLAGS = if TLS_ENABLED && OPENSSL_PREFIX
-              f = ["-DTUNGSTEN_TLS"]
-              f += ["-I#{OPENSSL_PREFIX}/include", "-L#{OPENSSL_PREFIX}/lib"] unless OPENSSL_PREFIX == "/usr"
-              f + ["-lssl", "-lcrypto"]
+TLS_FLAGS = if TLS_ENABLED
+              toolchain = File.expand_path("toolchain.sh", __dir__)
+              cflags = `bash #{Shellwords.escape(toolchain)} openssl cflags`
+              cflags_ok = $?.success?
+              ldflags = `bash #{Shellwords.escape(toolchain)} openssl ldflags`
+              raise "TLS requested but no OpenSSL 4 or 3 was found" unless cflags_ok && $?.success? && !ldflags.strip.empty?
+              ["-DTUNGSTEN_TLS", *cflags.split, *ldflags.split]
             else
               []
             end
-raise "TLS requested but OpenSSL headers were not found" if TLS_ENABLED && !OPENSSL_PREFIX
 
 # HTTP/2 support (opt-in via HTTP2=1)
 HTTP2_ENABLED = ENV["HTTP2"] || ENV["TUNGSTEN_HTTP2"]
@@ -271,7 +270,7 @@ URING_FLAGS = if LINUX && ENV["USE_IOURING"] && find_header("/usr/include/liburi
 PROGRAM_RUNTIME_SRCS = runtime_sources(
   "program",
   (URING_FLAGS.any? ? "event-iouring" : "event"),
-  (TLS_ENABLED && OPENSSL_PREFIX ? "tls" : "tls-stub"),
+  (TLS_ENABLED ? "tls" : "tls-stub"),
   *HTTP2_SETS, *HTTP3_SETS,
 ).freeze
 METAL_FRAMEWORK_FLAGS = MACOS ? ["-framework", "Metal", "-framework", "Foundation", "-framework", "IOKit", "-framework", "CoreFoundation"] : []

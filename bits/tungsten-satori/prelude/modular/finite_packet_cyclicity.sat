@@ -1,0 +1,53 @@
+-- Extract a point evaluation of any finite packet as a vacuum using represented Heisenberg translations.
+import modular.ordinary_lattice_projection
+
++ FiniteVacuumPacket.act_on_represented (P : FiniteVacuumPacket) (d N m : ℕ) (ok : ctp.field_ok d N) (f g : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    let E := cm_field d N in let rep := fun z => ∀ i<m, cm_finite_phase.represented E (fun w => z w i) in
+    (∀ j<P.terms, rep (P.center j)) → (∀ y, rep y → f y=g y) → ∀ x, rep x → P.act d N f x=P.act d N g x
+  intro pc eq x fx; set E := cm_field d N with hE; have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at field
+  unfold FiniteVacuumPacket.act; apply csum.congr; intro j jj; unfold cm_adelic.heisenberg
+  have arg : ∀ i<m, cm_finite_phase.represented E (fun w => cm_adelic.shift x (P.center j) w i) := by
+    intro i ii; unfold cm_adelic.shift; exact cm_finite_phase.represented.add E field _ _ (fx i ii) (pc j jj i ii)
+  rw [eq _ arg]
+
++ FiniteVacuumPacket.single_mode_act_test (d N m : ℕ) (a : (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    (FiniteVacuumPacket.single_mode d N m a).act d N f x=cm_adelic.heisenberg d N m a f x
+  set U := FiniteVacuumPacket.single_mode d N m a with hU
+  have len : U.terms=1 := by rw [hU]; rfl
+  have coord : U.coordinates=m := by rw [hU]; rfl
+  have center : U.center 0=a := by rw [hU]; rfl
+  have weight : U.coefficient 0=complex.one := by rw [hU]; rfl
+  unfold FiniteVacuumPacket.act; rw [len,coord,cthl.csum_one,weight,center,complex.one_mul]
+
++ FiniteVacuumPacket.extract_at (F : FiniteVacuumPacket) (N0 d t m : ℕ) (par : cm_params N0 d) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let rep := fun z => ∀ i<m, cm_finite_phase.represented E (fun w => z w i) in
+    let vac := cm_adelic.vacuum d N m in let f := F.act d N vac in F.coordinates=m → (∀ j<F.terms, rep (F.center j)) → rep x →
+    ∃ A : FiniteVacuumPacket, A.coordinates=m ∧ (∀ j<A.terms, rep (A.center j)) ∧ ∀ y, rep y → A.act d N f y=complex.mul (f x) (vac y)
+  intro fd fc fx; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set vac := cm_adelic.vacuum d N m with hv; set f := F.act d N vac with hf
+  set U := FiniteVacuumPacket.single_mode d N m x with hU; set H := U.compose F d N with hH; set g := H.act d N vac with hg; set h := U.act d N f with hh
+  have ud : U.coordinates=m := by rw [hU]; rfl
+  have uc : U.center=(fun _ => x) := by rw [hU]; rfl
+  have uf : ∀ j<U.terms, ∀ i<m, cm_finite_phase.represented E (fun w => U.center j w i) := by rw [uc]; intro j jj; exact fx
+  have ok := ctf.field_ok_of_params N0 d t par; rw [←hN] at ok
+  have shape := FiniteVacuumPacket.compose.represented U F d N m ok; simp only [←hE,←hH] at shape; have header := shape ud uf fc
+  have eq : ∀ y, (∀ i<m, cm_finite_phase.represented E (fun w => y w i)) → g y=h y
+    intro y fy; have law := FiniteVacuumPacket.compose.act U F d N ok (by rw [fd,ud]) vac y; simp only [ud,←hE,←hH,←hg,←hf,←hh] at law; exact law uf fc fy
+  set o := fun (_ : ℂ → ℝ) (_ : ℕ) => complex.zero with ho
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at nf
+  have fo : ∀ i<m, cm_finite_phase.represented E (fun w => o w i) := by rw [ho]; intro i ii; exact ⟨fun _ => complex.zero,cm_finite_phase.family.constant E _ nf _ nf.1.1.1,by intro w fw; rfl⟩
+  have delta : cm_adelic.shift o x=x := by funext w; funext i; rw [ho]; unfold cm_adelic.shift; ring
+  have unit := cm_adelic.bicharacter_one d N m ok.prime ok.d4 ok.N1_pos ok.not_dvd x o (by intro w i ii; rw [ho]; ring)
+  have sample : g o=f x := by rw [eq o fo,hh,hU,FiniteVacuumPacket.single_mode_act_test]; unfold cm_adelic.heisenberg; rw [unit,delta,complex.one_mul]
+  have proj := FiniteVacuumPacket.lattice_projection H N0 d t m par; simp only [←hN,←hE,←hv,←hg,←ho] at proj
+  obtain ⟨q,a,qp,rows,pc,avg⟩ := proj header.1 header.2
+  set p := q^(2*euler_totient N*m) with hp; set P := cm_adelic.lattice_projector d N m p a with hP; set A := P.compose U d N with hA
+  have pd : P.coordinates=m := by rw [hP]; rfl
+  have shapeA := FiniteVacuumPacket.compose.represented P U d N m ok; simp only [←hE,←hA] at shapeA; have keep := shapeA pd pc uf
+  use A; refine ⟨keep.1,keep.2,?_⟩; intro y fy
+  have pair := FiniteVacuumPacket.compose.act P U d N ok (by rw [pd,ud]) f y; simp only [pd,←hE,←hA,←hh] at pair
+  have diff := FiniteVacuumPacket.act_on_represented P d N m ok g h; simp only [←hE] at diff
+  have val := avg y fy; rw [sample] at val; rw [pair pc uf fy,←diff pc eq y fy,val]
+
+#axioms FiniteVacuumPacket.act_on_represented
+#axioms FiniteVacuumPacket.single_mode_act_test
+#axioms FiniteVacuumPacket.extract_at

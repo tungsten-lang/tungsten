@@ -1,0 +1,3 @@
+import modular.residue_principal_label
+
+#axioms cspr.gl_label.principal

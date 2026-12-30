@@ -1,0 +1,5 @@
+import modular.finite_partition_entropy
+
+#axioms ix.value
+#axioms ix.add
+#axioms ix.index

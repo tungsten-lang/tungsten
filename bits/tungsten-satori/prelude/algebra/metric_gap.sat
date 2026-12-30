@@ -1,6 +1,6 @@
 -- The alternating three-form K([x,y],z) and the scalar Jacobi identity.
 -- No assumption about bracket coordinates or the dimension is needed.
-import finite_rank
+import finite.rank
 import algebra.simple_ideal
 
 + metric.cycle.rat (br : α → α → α) (K : α → α → ℚ)

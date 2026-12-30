@@ -1,4 +1,4 @@
-import graph47_plane_table
+import graph47.plane_table
 
 + pxt.equal_answers : (∃ B, g47.rank911 B) ↔ ∃ B, g47.rank912 B
   rw [←g47.rank911_iff,←g47.rank912_iff]

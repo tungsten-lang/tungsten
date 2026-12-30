@@ -1,6 +1,6 @@
 -- Sizes of two finite representative systems for the same additive quotient agree.
 import modular.cm_packet_lattice_representatives
-import finite_range
+import finite.range
 
 + ctd.rep_system.size_le (K H : (ℕ → ℂ) → Prop) (hH : ctd.subgroup H) (m n : ℕ) (y z : ℕ → ℕ → ℂ)
     (a : ctd.rep_system K H m y) (b : ctd.rep_system K H n z) : m≤n

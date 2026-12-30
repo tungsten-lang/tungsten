@@ -1,5 +1,5 @@
 -- An actual signed matrix, sparse coordinates, and the tensor order.
-import dyadic_fiber_ceiling
+import dyadic.fiber_ceiling
 
 -> tceil.A (i j : ℕ) : ℝ := if i = 0 then (if j = 0 then -1 else 2) else (if j = 0 then 3 else 4)
 -> tceil.B (j k : ℕ) : ℝ := if j = 0 then (if k = 0 then 5 else -6) else (if k = 0 then 7 else 8)

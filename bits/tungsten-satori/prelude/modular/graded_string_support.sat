@@ -1,0 +1,46 @@
+-- The first k+1 columns of the string meet no head or late rows.
+import modular.graded_block_order
+import modular.rectangular_entry_bounds
+
++ cuwa.string_block.early (n b k : ℕ) (A : ℕ → ℕ → ℂ) (j r : ℕ) (room : b+k<n)
+    (a : cuwa.string_block n b k A) (hj : j<k+1) (hr : r<n) (no : ¬(b≤r ∧ r<b+j)) :
+    A r (b+j)=cmat.id r (b+j)
+  apply a r hr (b+j) (by omega)
+  intro e;obtain x | y := e
+  · unfold cuwa.string_grade at x
+    have later : ¬b+j<b := by omega
+    rw [if_neg later] at x
+    by_cases s : r<b
+    · rw [if_pos s] at x;omega
+    rw [if_neg s] at x;exact no ⟨by omega,by omega⟩
+  have u := y.2;omega
+
++ cuwa.string_block.support (n b k : ℕ) (A : ℕ → ℕ → ℂ) (j r : ℕ) (room : b+k<n)
+    (a : cuwa.string_block n b k A) (hj : j<k+1) (hr : r<n) (nz : A r (b+j)≠complex.zero) :
+    ∃ u, u≤j ∧ r=b+u
+  have u : b≤r ∧ r≤b+j
+    by_contra no;apply nz
+    have ne : r≠b+j := by intro e;exact no ⟨by omega,by omega⟩
+    have t : ¬(b≤r ∧ r<b+j) := by intro h;exact no ⟨h.1,by have u := h.2;omega⟩
+    have eq := cuwa.string_block.early n b k A j r room a hj hr t
+    rw [eq]
+    unfold cmat.id;rw [if_neg ne]
+  exact ⟨r-b,by omega,by omega⟩
+
++ cuwa.string_block.pair (n b k : ℕ) (room : b+k<n) (A : ℕ → ℕ → ℂ) (a : cuwa.string_block n b k A)
+    (V : ℕ → ℕ → ℂ) (pair : ∀ i<k+1, ∀ j<k+1, j≤i → V (b+i) (b+j)=cmat.id i j)
+    (i : ℕ) (hi : i<k+1) (j : ℕ) (hj : j<k+1) (le : j≤i) :
+    cmat.mul n V A (b+i) (b+j)=cmat.id i j
+  have shift : ∀ u, cmat.id (b+i) (b+u)=cmat.id i u
+    intro u;unfold cmat.id;by_cases t : i=u
+    · rw [if_pos (by omega),if_pos t]
+    rw [if_neg (by omega),if_neg t]
+  have eq : cmat.mul n V A (b+i) (b+j)=cmat.mul n cmat.id A (b+i) (b+j)
+    unfold cmat.mul; apply csum.congr; intro r hr
+    by_cases z : A r (b+j)=complex.zero
+    · rw [z];ring
+    obtain ⟨u,hu,e⟩ := cuwa.string_block.support n b k A j r room a hj hr z
+    rw [e,pair i hi u (by omega) (by omega),shift]
+  have p : ¬(b≤b+i ∧ b+i<b+j) := by intro z;have q := z.2;omega
+  have t := cuwa.string_block.early n b k A j (b+i) room a hj (by omega) p
+  rw [eq,cmat.mul_id_left n A (b+i) (b+j) (by omega),t,shift]

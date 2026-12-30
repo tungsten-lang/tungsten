@@ -1,0 +1,36 @@
+-- Seventeen missing lines, with no additional rank witness.
+import finite.seventeen_restore
+import finite.completion_cutoff
+
++ fsv.insert (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1111 A A 48 1) :
+    ∃ v, finite_l2.dot 47 v v = 7 ∧ ∀ i < 1111, (finite_l2.dot 47 (A i) v)^2 = 1
+  have r : ((47:ℕ):ℝ)+1 = 48 := by decide
+  have c : fqm.scale 47 7 = 168 := by decide
+  rw [←r] at h
+  have f := fqr.span 47 1111 17 (by decide) (by decide) (by decide) 7 A (by decide) (by decide) h
+  obtain ⟨T,e,t,g⟩ := fqm.extend_matrices 47 1111 16 (by decide) 7 A (by decide) (by decide) h
+  have m : 1111+16+1 = 1111+17 := by decide
+  rw [m,r,c] at e; rw [m] at t
+  exact fsv.restore 47 1111 17 (by decide) (by decide) (by decide) (by decide) (by decide) T e t A g f (by decide)
+
++ fsv.threshold : fxt.cutoff 47 1128 1111 7
+  have r : ((47:ℕ):ℝ)+1 = 48 := by decide
+  apply fxt.lower_cut 47 1128 1111 7 (by decide) (by decide)
+  · intro n l u A h
+    exact fxt.threshold n (by omega) u A h
+  intro A h; rw [r] at h; exact fsv.insert A h
+
++ fsv.complete (n : ℕ) (l : 1111 ≤ n) (u : n ≤ 1128)
+    (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 n A A 48 1) :
+    ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < n, B i = A i) ∧
+      ∀ x, finite_l2.dot 47 x x = 7 →
+        ((∀ i < n, (finite_l2.dot 47 (A i) x)^2 = 1) ↔ ∃ i < 1128, n ≤ i ∧ fqh.line 47 x (B i))
+  have r : ((47:ℕ):ℝ)+1 = 48 := by decide
+  rw [←r] at h
+  exact fxt.recognize 47 1128 1111 7 fsv.threshold n l u (by left; omega) A h
+
++ fsv.seventeen (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1111 A A 48 1) :
+    ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < 1111, B i = A i) ∧
+      ∀ x, finite_l2.dot 47 x x = 7 →
+        ((∀ i < 1111, (finite_l2.dot 47 (A i) x)^2 = 1) ↔ ∃ i < 1128, 1111 ≤ i ∧ fqh.line 47 x (B i))
+  exact fsv.complete 1111 (by decide) (by decide) A h

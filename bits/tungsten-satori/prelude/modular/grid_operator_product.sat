@@ -1,0 +1,66 @@
+import modular.grid_diagonal_energy
+import modular.least_synthesis_bound
+
++ amp.optimal_grid.trace (k m n : ℕ) (w d : ℕ → ℝ) (W : ℕ → ℕ → ℕ → ℂ) (B : ℝ)
+    (nw : ∀ a<k, 0≤w a) (nd : ∀ i<n, 0≤d i) (opt : amp.optimal_grid k m n w d W B) :
+    B≤∑ a<k, w a*(∑ i<n, d i*l2.energy m (W a i))
+  have ne : ∀ a<k, 0≤∑ i<n, d i*l2.energy m (W a i)
+    intro a ha;apply sum_nonneg.real;intro i hi;exact mul_nonneg.real _ _ (nd i hi) (l2.energy.nonneg m (W a i))
+  apply opt.2.2
+  · apply sum_nonneg.real;intro a ha;exact mul_nonneg.real _ _ (nw a ha) (ne a ha)
+  apply amp.grid_bound.trace k m n w d W _ nw nd
+  unfold amp.family_energy
+  simp only [←sum_const_mul.real]
+  rw [sum_below.swap.real];apply sum_le.real;intro a ha;apply sum_le.real;intro i hi;linarith
++ amp.optimal_grid.product (f : ℕ) (k m n : ℕ → ℕ) (w d : ℕ → ℕ → ℝ)
+    (X : ℕ → ℕ → α) (Y : ℕ → ℕ → β) (V : ℕ → α → β → ℕ → ℂ) (B : ℕ → ℝ)
+    (nw : ∀ t<f, ∀ a<k t, 0≤w t a) (one : ∀ t<f, (∑ a<k t, w t a)=1)
+    (nd : ∀ t<f, ∀ i<n t, 0≤d t i)
+    (opt : ∀ t<f, amp.optimal_grid (k t) (m t) (n t) (w t) (d t) (fun a i => V t (X t a) (Y t i)) (B t))
+    (L Z : ℝ) (nl : 0≤L)
+    (lim : ∀ a<fg.pi_card k f, L*(∑ i<fg.pi_card n f, amp.pi_weights n d f i*
+      real_prod f (fun t => l2.energy (m t) (V t (amp.pi_nodes k X f a t) (amp.pi_nodes n Y f i t))))≤Z) :
+    L*real_prod f B≤Z
+  set E := fun t x => ∑ i<n t, d t i*l2.energy (m t) (V t x (Y t i)) with hE
+  have le : ∀ t<f, B t≤∑ a<k t, w t a*E t (X t a)
+    intro t ht;rw [hE];exact amp.optimal_grid.trace (k t) (m t) (n t) (w t) (d t) (fun a i => V t (X t a) (Y t i)) (B t) (nw t ht) (nd t ht) (opt t ht)
+  have r := real_prod.le_of_le f B (fun t => ∑ a<k t, w t a*E t (X t a)) (by intro t ht;exact (opt t ht).1) le
+  apply le_trans.real _ _ _ (mul_le_mul_of_nonneg_left.real _ _ L r nl)
+  rw [←amp.pi_weights.integral k w X f E,←sum_const_mul.real]
+  have z : (∑ a<fg.pi_card k f, amp.pi_weights k w f a*Z)=Z
+    rw [sum_mul_const.real,amp.pi_weights.probability k w f one,one_mul.real]
+  rw [←z];apply sum_le.real;intro a ha
+  have q := lim a ha
+  rw [amp.pi_weights.integral n d Y f (fun t y => l2.energy (m t) (V t (amp.pi_nodes k X f a t) y))] at q
+  rw [←mul_assoc.real,mul_comm.real L _,mul_assoc.real,hE]
+  exact mul_le_mul_of_nonneg_left.real _ _ _ q (amp.pi_weights.nonneg k w f nw a ha)
++ amp.grid_accuracy.weaken (k m n : ℕ) (W : ℕ → α → ℕ → ℂ) (F : AmpRule α)
+    (b : ℕ → ℝ) (Y : ℕ → α) (d : ℕ → ℝ) (L h H : ℝ)
+    (acc : amp.grid_accuracy k m n W F b Y d L h) (le : h≤H) :
+    amp.grid_accuracy k m n W F b Y d L H
+  intro i hi j hj;exact le_trans.real _ _ _ (acc i hi j hj) le
+
++ amp.grid_accuracy.tolerance (m : ℕ) (h ε : ℝ) (p : 0<h) (q : 0<ε) :
+    ∃ δ : ℝ, 0<δ ∧ δ≤h ∧ δ≤ε ∧ (m:ℝ)*δ≤ε
+  have nn := cast_nonneg.real m
+  have a : 0<(m:ℝ)+1 := by linarith
+  set δ := min h (ε/((m:ℝ)+1)) with e
+  have pos : 0<δ := by rw [e];exact lt_min.real _ _ _ p (div_pos.real _ _ q a)
+  have u : δ*((m:ℝ)+1)≤ε := by apply (le_div_iff.real _ _ _ a).mp;rw [e];exact min_le_right.real _ _
+  refine ⟨δ,pos,?_,?_,?_⟩
+  · rw [e];exact min_le_left.real _ _
+  · linarith [mul_nonneg.real _ _ nn (le_of_lt.real _ _ pos)]
+  linarith
+
++ amp.grid_cost.normalized (p q H ε B E : ℝ) (one : 1≤p) (two : 1≤q)
+    (pe : 0<ε) (nb : 0≤B) (ne : 0≤E)
+    (op : B≤min (H*p+1+ε) (H*q+1+ε)+1+ε) (en : E≤min (H*p+1+ε) (H*q+1+ε)+ε) :
+    (4*(B*E))/(p*q)≤4*((H+2+2*ε)*(H+1+2*ε))
+  have x : B≤(H+2+2*ε)*p
+    have r := mul_le_mul_of_nonneg_left.real 1 p (2+2*ε) one (by linarith)
+    linarith [min_le_left.real (H*p+1+ε) (H*q+1+ε)]
+  have y : E≤(H+1+2*ε)*q
+    have r := mul_le_mul_of_nonneg_left.real 1 q (1+2*ε) two (by linarith)
+    linarith [min_le_right.real (H*p+1+ε) (H*q+1+ε)]
+  apply (div_le_iff.real _ _ (p*q) (mul_pos.real _ _ (by linarith) (by linarith))).mpr
+  linarith [mul_le_mul.real _ _ _ _ x y ne (by linarith)]

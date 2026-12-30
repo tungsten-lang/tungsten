@@ -1,0 +1,54 @@
+-- Replace a requested infinite fiber by strict separation of
+-- all its nonconstant bounds. Retain weak constant constraints.
+import log.helly
+import log.trace_cover
+
+-> phx.tight (b c : Prop) (r : fme.Row) : fme.Row :=
+  fme.Row.mk r.a r.b r.p r.q r.c (r.weak ∧ (c → r.p = r.q) ∧ (b → r.a = r.b))
+
++ phx.flags (x : ℝ) (a b : ℕ) (d : ℝ) (i j : Prop) (k : i ↔ j) :
+    fme.holds 0 x (fme.Row.mk 0 0 a b d i) ↔ fme.holds 0 x (fme.Row.mk 0 0 a b d j)
+  change mx.cmp i 0 (log (fme.pos d)+(0-0)*0+((a:ℝ)-(b:ℝ))*x) ↔
+    mx.cmp j 0 (log (fme.pos d)+(0-0)*0+((a:ℝ)-(b:ℝ))*x)
+  rw [k]
+
++ phx.keep (b c : Prop) (x : ℝ) (r : fme.Row) (h : frc.flat r) :
+    fme.holds 0 x (fme.shift (phx.tight b c r)) ↔
+      fme.holds 0 x (phx.tight False b (fme.shift r))
+  unfold frc.flat at h
+  exact phx.flags x r.a r.b r.c (r.weak ∧ (c → r.p = r.q) ∧ (b → r.a = r.b)) (r.weak ∧ (b → r.a = r.b) ∧ (False → 0 = 0)) (by tauto)
+
++ phx.cross (b c : Prop) (k : b → c) (x : ℝ) (r s : fme.Row) (h : fme.lower r) :
+    fme.holds 0 x (fme.cross False (phx.tight b c r) (phx.tight b c s)) ↔
+      fme.holds 0 x (phx.tight False b (fme.cross c r s))
+  have i : r.p ≠ r.q := by unfold fme.lower at h; omega
+  have m : (¬False ∧ (r.weak ∧ (c → r.p = r.q) ∧ (b → r.a = r.b)) ∧
+      (s.weak ∧ (c → s.p = s.q) ∧ (b → s.a = s.b))) ↔
+      ((¬c ∧ r.weak ∧ s.weak) ∧ (b → (fme.cross c r s).p = (fme.cross c r s).q) ∧ (False → (0:ℕ) = 0))
+    by_cases j : c
+    · simp only [j,i]
+    · have n : ¬b := by tauto
+      simp only [j,n]
+  exact phx.flags x (fme.cross c r s).p (fme.cross c r s).q (fme.cross c r s).c _ _ m
+
++ phx.steps (rs : list fme.Row) (g : fme.Row → fme.Row) (p : fme.Row → Prop) (b : Prop) :
+    all p (fme.project b (map g rs)) ↔
+      (∀ i ∈ rs, frc.flat (g i) → p (fme.shift (g i))) ∧
+      (∀ i ∈ rs, fme.lower (g i) → ∀ j ∈ rs, fme.upper (g j) → p (fme.cross b (g i) (g j)))
+  have a : frc.table (map g rs) (fun r => r ∈ rs) g
+    intro q; rw [list.all_map,list.all_iff]
+  rw [frc.project _ _ _ a b p,frc.both]; simp only [frc.eval]
+
++ phx.project (rs : list fme.Row) (b c : Prop) (k : b → c) (x : ℝ) :
+    all (fme.holds 0 x) (fme.project False (map (phx.tight b c) rs)) ↔
+      all (fun r => fme.holds 0 x (phx.tight False b r)) (fme.project c rs)
+  have g : frc.table rs (fun r => r ∈ rs) (fun r => r)
+    intro p; exact list.all_iff _ _
+  rw [phx.steps,frc.project _ _ _ g c (fun r => fme.holds 0 x (phx.tight False b r)),frc.both]
+  constructor
+  · intro h; constructor
+    · intro i m e; exact (phx.keep b c x i e).mp (h.1 i m e)
+    · intro i m e j n f; exact (phx.cross b c k x i j e).mp (h.2 i m e j n f)
+  · intro h; constructor
+    · intro i m e; exact (phx.keep b c x i e).mpr (h.1 i m e)
+    · intro i m e j n f; exact (phx.cross b c k x i j e).mpr (h.2 i m e j n f)

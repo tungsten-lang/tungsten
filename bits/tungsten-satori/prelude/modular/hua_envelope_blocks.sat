@@ -1,0 +1,32 @@
+-- All rows embed into a rectangular list. Empty rows are allowed.
+import modular.hua_envelope_embedding
+import modular.complex_box_coordinates
+
+-> finite_mask.block (n : ℕ) (A : ℕ → ℕ → α) (t : ℕ) : α := A (t/n) (t%n)
+
++ finite_mask.block.at (n : ℕ) (A : ℕ → ℕ → α) (j i : ℕ) (hi : i<n) :
+    finite_mask.block n A (j*n+i)=A j i
+  have e := div_mod_unique.nat (j*n+i) n j i (by ring) hi
+  unfold finite_mask.block; rw [←e.1,←e.2]
+
++ finite_mask.block.all (r n : ℕ) (A : ℕ → ℕ → α) (P : α → Prop)
+    (each : ∀ j<r, ∀ i<n, P (A j i)) :
+    ∀ t<r*n, P (finite_mask.block n A t)
+  intro t ht
+  have pos : 0<n
+    by_cases z : n=0
+    · rw [z,mul_zero.nat] at ht; omega
+    omega
+  exact each (t/n) ((div_lt_iff_lt_mul.nat t r n pos).mpr ht) (t%n) (mod_lt.nat t n pos)
+
++ hua.envelope.block (b k r n M : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (v : ℕ → ℝ)
+    (B : ℕ → ℕ → ℕ → ℕ → ℂ) (w : ℕ → ℕ → ℝ) (j : ℕ) (hj : j<r)
+    (back : ∀ i<n, ∀ t<n, hua.same_head b k (B j i) (B j t) → hua.same_head b k (A i) (A t))
+    (eq : ∀ i<n, v i=w j i) :
+    hua.envelope b k n M A v≤hua.envelope b k (r*n) M (finite_mask.block n B) (finite_mask.block n w)
+  apply hua.envelope.embed b k n (r*n) M (fun i => j*n+i) A (finite_mask.block n B) v (finite_mask.block n w)
+  · intro i hi; exact hua.pair.bound r n j i hj hi
+  · intro i hi t ht e; omega
+  · intro i hi t ht h; rw [finite_mask.block.at n B j i hi,finite_mask.block.at n B j t ht] at h
+    exact back i hi t ht h
+  intro i hi; rw [finite_mask.block.at n w j i hi,eq i hi]

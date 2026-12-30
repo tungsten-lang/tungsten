@@ -1,0 +1,48 @@
+import modular.compact_phase_translations
+import modular.haar_square_normalization
+import modular.discrete_coefficient_continuity
+
++ ktype.avg.rotate (n : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (F G : Mat n n → ℂ) (c : ktype.cont n s F)
+    (T : ℕ → Mat n n → Mat n n) (inv : ∀ i t, packing.invariant (cmat.in_max_compact n s) (cmat.close n t) (T i))
+    (a : ℂ) (law : ∀ k, cmat.in_max_compact n s k →
+      csum (ktype.order n w) (fun i => F (T i k))=complex.mul (complex.mul (ktype.size n w) a) (G k)) :
+    ktype.avg n s F=complex.mul a (ktype.avg n s G)
+  have t := ktype.avg.test n s
+  have h := uhaar.test.congr _ _ _ t (fun k => csum (ktype.order n w) (fun i => F (T i k)))
+    (fun k => complex.mul (complex.mul (ktype.size n w) a) (G k)) law
+  rw [uhaar.test.csum _ _ _ t (ktype.order n w) (fun i k => F (T i k)),t.scale (complex.mul (ktype.size n w) a) G] at h
+  have e : csum (ktype.order n w) (fun i => ktype.avg n s (fun k => F (T i k)))=
+      csum (ktype.order n w) (fun _ => ktype.avg n s F)
+    apply csum.congr;intro i hi;exact ktype.avg.invariant n s F c (T i) (inv i)
+  have d : csum (ktype.order n w) (fun _ => ktype.avg n s F)=complex.mul (ktype.size n w) (ktype.avg n s F)
+    rw [csum.const];unfold ktype.size;apply complex.ext <;> simp <;> ring
+  rw [e,d] at h
+  apply ktype.cancel _ _ _ (ktype.size.ne n w);rw [h];ring
+
+
++ ktype.avg.square (n : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (a : ℝ)
+    (lim : tends_to (fun t => (cmat.compact.rule n s t).mean (dsnear.polar.mass n w)) a) :
+    ktype.avg n s (uhaar.square (hmat.weight_minors n w))=complex.of_real a
+  have e : (fun t => (cmat.compact.rule n s t).sum (uhaar.square (hmat.weight_minors n w)))=
+      (fun t => complex.of_real ((cmat.compact.rule n s t).mean (dsnear.polar.mass n w)))
+    funext t;unfold dsnear.polar.mass
+    exact AmpRule.square.eval (cmat.compact.rule n s t) (cmat.in_max_compact n s) ((cmat.compact.rule.spec n s).pos t) (hmat.weight_minors n w)
+  unfold ktype.avg;apply ltest.mean.spec.1.1;rw [e];exact ctends_to.of_real _ a lim
+
++ ktype.avg.mass (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (dim : 1≤n) :
+    ktype.avg n s (uhaar.square (hmat.weight_minors n (dsnear.lowest_k_type n s l)))=
+    complex.of_real (dsnear.compact.norm n s l)
+  apply ktype.avg.square
+  exact dsnear.polar.unshift n s _ _ _ (dsnear.compact.norm.spec n s l dim)
+
+-> ktype.test (n : ℕ) (w : ℕ → ℤ) (F : Mat n n → ℂ) (k : Mat n n) : ℂ :=
+  complex.mul (complex.conj (hmat.weight_minors n w k)) (F k)
+
+-> ktype.project (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (F : Mat n n → ℂ) : ℂ :=
+  ktype.avg n s (ktype.test n (dsnear.lowest_k_type n s l) F)
+
++ ktype.test.cont (n : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (F : Mat n n → ℂ) (c : ktype.cont n s F) :
+    ktype.cont n s (ktype.test n w F)
+  intro X A u h v
+  have r := cmat.tends.weight n X A h (cmat.compact.regular n s A u) w
+  exact ctends_to.mul _ _ _ _ (ctends_to.adjoint _ _ r) (c X A u h v)

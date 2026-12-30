@@ -1,0 +1,3 @@
+import modular.graded_partner_columns
+
+#axioms cuwa.partner_op.columns

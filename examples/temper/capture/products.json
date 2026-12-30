@@ -1,0 +1,23 @@
+{
+  "100000": {
+    "digits": 60198,
+    "sha256": "76e74efcef983da969440b39cc66f633bf0648102b327f068337fedb32c8ddb3",
+    "tw": true,
+    "gmp": true,
+    "blood": true
+  },
+  "1000000": {
+    "digits": 601984,
+    "sha256": "338fdb55d482fb8d81a9807a2cc605103094a0d99cba00dd3caac5bc1ef55ba5",
+    "tw": true,
+    "gmp": true,
+    "blood": true
+  },
+  "8000000": {
+    "digits": 4815869,
+    "sha256": "8b6fbe3f3c019ea4c4cb8ecddaec80d7e4a80bceec8b9d9e36f5318deff2caa8",
+    "tw": true,
+    "gmp": true,
+    "blood": true
+  }
+}

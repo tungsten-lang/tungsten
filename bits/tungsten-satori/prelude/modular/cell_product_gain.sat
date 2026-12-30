@@ -1,0 +1,38 @@
+-- One exceptional place is enough. No inverse of a local
+-- factor is needed, so zero factors cause no case split.
+import modular.cell_majorant
+import padic.product_formula
+import analysis.cm_least_valuation
+
++ real_prod.le_one_factor (k : ℕ) (f g : ℕ → ℝ) (δ : ℝ)
+    (nn : ∀ i<k, 0≤f i) (h : ∀ i<k, f i≤g i)
+    (j : ℕ) (hj : j<k) (improved : f j≤δ*g j) :
+    real_prod k f≤δ*real_prod k g
+  have a : real_prod k f≤real_prod k (fun i => (if i=j then δ else 1)*g i)
+    apply real_prod.le_of_le _ _ _ nn
+    intro i hi; by_cases e : i=j
+    · rw [if_pos e,e]; exact improved
+    rw [if_neg e,one_mul.real]; exact h i hi
+  rw [real_prod.mul k (fun i => if i=j then δ else 1) g,sernau.real_prod_single_one k j δ hj] at a
+  exact a
+
++ amp.cell_majorant.product (n m k : ℕ) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (A V : β → Prop) (f g : β → ℕ → ℝ) (δ : ℝ) (p : 0≤δ)
+    (e : ∀ u, ∀ i<k, 0≤g u i)
+    (off : ∀ u, ¬V u → sqrt (l2.energy m (W u))=0)
+    (norm : ∀ u, sqrt (l2.energy m (W u))=real_prod k (f u))
+    (loc : ∀ u, V u → ∀ i<k, 0≤f u i ∧ f u i≤g u i)
+    (gain : ∀ j<n, ∀ u, C j u → V u → ¬A u → ∃ i<k, f u i≤δ*g u i) :
+    amp.cell_majorant n m W C A (fun u => real_prod k (g u)) δ
+  have nn : ∀ u, 0≤real_prod k (g u) := by intro u; exact clv.rprod_nonneg k (g u) (e u)
+  refine ⟨p,nn,?_⟩
+  intro j hj u h
+  by_cases v : V u
+  · rw [norm u]
+    have x : ∀ i<k, 0≤f u i := by intro i hi; exact (loc u v i hi).1
+    have y : ∀ i<k, f u i≤g u i := by intro i hi; exact (loc u v i hi).2
+    refine ⟨real_prod.le_of_le k _ _ x y,?_⟩
+    intro a; obtain ⟨i,hi,b⟩ := gain j hj u h v a
+    exact real_prod.le_one_factor k (f u) (g u) δ x y i hi b
+  rw [off u v]
+  exact ⟨nn u,fun a => mul_nonneg.real _ _ p (nn u)⟩

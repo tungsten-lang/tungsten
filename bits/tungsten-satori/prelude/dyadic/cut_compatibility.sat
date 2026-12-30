@@ -1,0 +1,48 @@
+-- A pair of splits is incompatible if all four intersections
+-- are inhabited on active sites. Reversing either split leaves
+-- both the criterion and all charges unchanged.
+import dyadic.nested_cuts
+
+-> dmix.flip (V : ℕ → Prop) (x : ℕ) : Prop := ¬V x
+
+-> dmix.crossing (d : ℕ) (V W : ℕ → Prop) : Prop :=
+  db.crosses d V W ∧ db.crosses d V (dmix.flip W)
+
++ dmix.invert (d : ℕ) (V P : ℕ → Prop) :
+    db.crosses d (dmix.flip V) P ↔ db.crosses d V P
+  constructor
+  · intro q; obtain ⟨i,hi,a,b⟩ := q.2
+    exact ⟨⟨i,hi,a,by unfold dmix.flip at b; tauto⟩,q.1⟩
+  intro q; obtain ⟨i,hi,a,b⟩ := q.1
+  exact ⟨q.2,i,hi,a,by unfold dmix.flip; tauto⟩
+
++ dmix.flip_proper (d : ℕ) (V : ℕ → Prop) (h : dmix.proper d V) : dmix.proper d (dmix.flip V)
+  obtain ⟨i,hi,u⟩ := h.1
+  exact ⟨h.2,i,hi,by unfold dmix.flip; tauto⟩
+
++ dmix.symm (d : ℕ) (V W : ℕ → Prop) (q : dmix.crossing d V W) : dmix.crossing d W V
+  obtain ⟨a,ha,i,j⟩ := q.1.1; obtain ⟨b,hb,k,l⟩ := q.1.2
+  obtain ⟨c,hc,r,t⟩ := q.2.1; obtain ⟨e,he,x,y⟩ := q.2.2
+  exact ⟨⟨⟨a,ha,j,i⟩,c,hc,t,r⟩,⟨b,hb,l,k⟩,e,he,y,x⟩
+
++ dmix.invert_crossing (d : ℕ) (V W : ℕ → Prop) :
+    dmix.crossing d (dmix.flip V) W ↔ dmix.crossing d V W
+  unfold dmix.crossing; rw [dmix.invert,dmix.invert]
+
++ dmix.one_side (d : ℕ) (V W : ℕ → Prop) (h : ¬db.crosses d V W) :
+    dmix.sub d W V ∨ dmix.sub d W (dmix.flip V)
+  by_cases a : ∃ i < d+2, W i ∧ V i
+  · left; intro j hj u; by_contra t; exact h ⟨a,j,hj,u,t⟩
+  right; intro j hj u t; exact a ⟨j,hj,u,t⟩
+
++ dmix.orient (d : ℕ) (V W : ℕ → Prop) (h : ¬dmix.crossing d V W)
+    (a b : ℕ) (ha : a < d+2) (hb : b < d+2) (x : ¬V a) (y : ¬W a) (i : V b) (j : W b) :
+    dmix.sub d V W ∨ dmix.sub d W V
+  by_cases l : db.crosses d V W
+  · have r : ¬db.crosses d V (dmix.flip W) := by intro u; exact h ⟨l,u⟩
+    obtain p | p := dmix.one_side d V _ r
+    · exfalso; exact x (p a ha y)
+    left; intro k hk u; by_contra z; exact p k hk z u
+  obtain p | p := dmix.one_side d V W l
+  · right; exact p
+  exfalso; exact p b hb j i

@@ -1,0 +1,5 @@
+import modular.finite_column_congruence
+
+#axioms frame_ring.mod_cols.change
+#axioms frame_ring.mod_cols.prod
+#axioms frame_ring.mod_cols.combine

@@ -1,0 +1,7 @@
+import modular.contractive_metric_basis
+
+#axioms cmat.pull_metric.pairing
+#axioms cmat.metric_basis.cancel
+#axioms cmat.pull_metric.contracts
+#axioms cmat.contractive_basis
+#axioms cmat.contractive_family

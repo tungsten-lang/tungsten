@@ -28,3 +28,6 @@ use driver/ir
 use driver/shard_codegen
 use driver/link
 use driver/pipeline
+use driver/feedback
+use driver/session_channel
+use driver/session

@@ -1,0 +1,15 @@
+import modular.taylor_projection_vanish
+
+#axioms ae.vanish
+#axioms ae.shifted
+#axioms ae.coordinates
+#axioms ae.stable
+#axioms ae.weights
+#axioms ae.change
+#axioms ae.map
+#axioms ae.read
+#axioms ae.monos
+#axioms ae.zero
+#axioms ae.multiple
+#axioms ae.scale
+#axioms ae.chain

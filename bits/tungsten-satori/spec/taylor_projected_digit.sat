@@ -1,0 +1,5 @@
+import modular.taylor_projected_digit
+
+#axioms tz.dual_mem
+#axioms tz.pair
+#axioms tz.cong

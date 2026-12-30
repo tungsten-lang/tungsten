@@ -1,0 +1,39 @@
+-- Take the adjoint at the conjugate place. The two sets
+-- of columns become integral coefficients on the rows of Z
+-- and an error divisible by the scalar modulus.
+import modular.graded_dual_head_reading
+import modular.graded_frame_congruence
+
+-> cuwa.head_expansion (E : ℂ → Prop) (b k g : ℕ) (z : ℂ) (Z X Y : ℕ → ℕ → ℂ)
+    (J : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∃ U V, frame_ring.matrix E b k U ∧ frame_ring.matrix E b (k+1) V ∧
+    ∀ w, cfin_place w → ∀ i<b, ∀ j<k+1, complex.sub (cmat.mul b (J w) X i j) (cmat.mul b (J w) Y i j)=
+      complex.add (complex.mul (ccm_box.den g) (cmat.mul k (U w) Z i j)) (complex.mul (complex.conj z) (V w i j))
+
++ cuwa.head_reading.adjoint (b : ℕ) (A : ℕ → ℕ → ℂ) (L : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (w : ℂ → ℝ) (i j : ℕ) :
+    complex.conj (cuwa.head_reading b A L (cm_conj_place w) j i)=cmat.mul b (ccpa.ginv L w) (cuwa.flag_cols b A) i j
+  have e := cmat.adj_mul b (cmat.adj (cuwa.flag_cols b A)) (L (cm_conj_place w)) i j
+  have id : cmat.adj (cmat.adj (cuwa.flag_cols b A))=cuwa.flag_cols b A := by funext a; funext c; rw [cmat.adj_adj]
+  rw [id] at e; unfold cuwa.head_reading frame_ring.prod ccpa.ginv; unfold cmat.adj at e ⊢; exact e
+
++ cuwa.head_expansion.of_congruence (E : ℂ → Prop) (F : frame_ring.base E) (b k g n l q : ℕ)
+    (Z A B : ℕ → ℕ → ℂ) (L : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (rel : frame_ring.mod_cols E (k+1) (k+(k+1)) b (cuwa.product_columns n k l q g Z)
+      (cuwa.head_reading b A L) (cuwa.head_reading b B L)) :
+    cuwa.head_expansion E b k g (cuwa.product_modulus n q g (cmat.det l Z)) Z
+      (cuwa.flag_cols b A) (cuwa.flag_cols b B) (ccpa.ginv L)
+  unfold cuwa.product_columns at rel
+  obtain ⟨C,D,x,y,hit⟩ := (frame_ring.adjoin.solve E (k+1) k (k+1) b _ _ _ _).mp rel
+  refine ⟨frame_ring.star_mat C,frame_ring.star_mat D,frame_ring.matrix.star E F _ _ C x,frame_ring.matrix.star E F _ _ D y,?_⟩
+  intro w fw i hi j hj
+  have e := hit (cm_conj_place w) (frame_ring.at_conj w fw) j hj i hi
+  unfold cuwa.product_rows at e
+  rw [cmat.scalar_multiple_mul k,cmat.scalar_multiple_mul (k+1),cmat.mul_id_left (k+1) _ j i hj] at e
+  have adj : complex.conj (cmat.mul k (cmat.adj Z) (C (cm_conj_place w)) j i)=cmat.mul k (frame_ring.star_mat C w) Z i j
+    have a := cmat.adj_mul k (cmat.adj Z) (C (cm_conj_place w)) i j
+    have id : cmat.adj (cmat.adj Z)=Z := by funext x; funext y; rw [cmat.adj_adj]
+    rw [id] at a; unfold frame_ring.star_mat; unfold cmat.adj at a ⊢; exact a
+  have real : complex.conj (ccm_box.den g)=ccm_box.den g := by unfold ccm_box.den; rw [complex.conj_of_real]
+  rw [←cuwa.head_reading.adjoint b A L w i j,←cuwa.head_reading.adjoint b B L w i j,←complex.conj_sub,←e]
+  rw [complex.conj_add,complex.conj_mul,real,adj,complex.conj_mul]; rfl

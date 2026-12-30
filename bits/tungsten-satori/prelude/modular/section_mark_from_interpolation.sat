@@ -1,0 +1,36 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The local degree is read on interpolation spaces.
+-- The same number works after imposing earlier marks,
+-- as soon as their section deficit has a limit.
+import modular.section_other_parameter
+import modular.section_deficit_formula
+
+-> dz.mark (H : JetSpaces β) (R : ℕ) (d D : ℕ → ℝ) (r a : ℝ) : Prop :=
+  dz.filtrations H R r ∧ dz.at_mark H ∧ dz.away H ∧
+  (∀ k, d k=H.B.rank (H.C k)) ∧ D=dz.dim H.B H.C H.Z (2*R) ∧
+  cz.slope (dz.weight R (dz.dim H.B H.I H.Z) (dz.dim H.B H.I H.O)) a
+
++ dz.point (H : JetSpaces β) (R : ℕ) (d D : ℕ → ℝ) (r a x : ℝ)
+    (h : dz.mark H R d D r a) (u : cz.limit (cz.deficit r d) x) :
+    cz.point R d D a
+  obtain ⟨b,s,w,f,z,g⟩ := h
+  have e : dz.dim H.B H.C H.Z 0=d
+    funext k;rw [(dz.start H R r b k).1,f]
+  rw [←e] at u
+  refine ⟨dz.dim H.B H.C H.Z,e,?_,?_,?_⟩
+  · rw [z]
+  · intro j l;exact dz.growth H b.1 s w j
+  exact dz.replace R _ _ _ _ a r x u (dz.saturated H R r b s) (fun (k : ℕ) => (dz.start H R r b k).2) (dz.delay_of_steps H R r b) g
+
++ dz.prefix (H : ℕ → JetSpaces β) (L : ℕ → ℕ) (d : ℕ → ℕ → ℝ) (a : ℕ → ℝ) (r q : ℝ)
+    (base : cz.grows (cz.deficit r (d 0)) q) (n : ℕ) :
+    (∀ i<n, dz.mark (H i) (L i) (d i) (d (i+1)) r (a i)) →
+    ∀ i<n, cz.point (L i) (d i) (d (i+1)) (a i)
+  induction n with s i l n ih s i l
+  · omega
+  have t := ih (by intro j p;exact s j (by omega))
+  by_cases b : i<n
+  · exact t i b
+  have eq : i=n := by omega
+  rw [eq]
+  exact dz.point (H n) (L n) (d n) (d (n+1)) r (a n) _ (s n (by omega)) (cz.impose L d a q r base n t)

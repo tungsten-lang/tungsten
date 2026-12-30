@@ -1,0 +1,51 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Lib/Analysis/Mellin/Window.lean, hasMellin_autocorrelation.
+import modular.mellin_compact_integrand
+
+-> mellin.wtransform (q : ℝ) (s : ℂ) : ℂ := cint (mellin.integrand (mellin.window q) s) 1 (2*q)
+
++ mellin.wregular (q : ℝ) (s : ℂ) (p : 2≤q) :
+    corr.regular (2*q) (mellin.integrand (mellin.window q) s)
+  apply mellin.regular
+  · intro x px;exact mellin.window.cont q x
+  exact ⟨by intro x px l;exact mellin.window.left q x l,by intro x h;exact mellin.window.right q x (by linarith) h⟩
+
++ mellin.wexists (q : ℝ) (s : ℂ) (p : 2≤q) :
+    c_has_integral (mellin.integrand (mellin.window q) s) 1 (2*q) (mellin.wtransform q s)
+  set F := mellin.integrand (mellin.window q) s with eq
+  have r : corr.regular (2*q) F := by rw [eq];exact mellin.wregular q s p
+  obtain ⟨u,a⟩ := darboux.continuous (corr.re F) 1 (2*q) (by linarith) (by intro x l h;exact r.1 x (by linarith))
+  obtain ⟨v,b⟩ := darboux.continuous (corr.im F) 1 (2*q) (by linarith) (by intro x l h;exact r.2.1 x (by linarith))
+  have e : c_has_integral F 1 (2*q) (complex.mk u v) := ⟨a,b⟩
+  have k : mellin.wtransform q s=complex.mk u v := by unfold mellin.wtransform;rw [←eq];exact cint.eq_of_has_integral _ _ _ _ e
+  rw [k];exact e
+
++ mellin.kernel (u v : ℝ → ℝ) (s : ℂ) (t x : ℝ) (pt : 0<t) (px : 0<x) :
+    corr.kernel (mellin.integrand u s) (mellin.integrand v (complex.sub complex.one s)) t x=
+      complex.smul (u (t*x)*v x) (cpow_real t (complex.sub s complex.one))
+  have eq : complex.add (complex.sub s complex.one) (complex.sub (complex.sub complex.one s) complex.one)=complex.sub complex.zero complex.one := by ring
+  have z : cpow_real x complex.zero=complex.one
+    have e : complex.smul (log x) complex.zero=complex.zero := by ring
+    unfold cpow_real;rw [e,complex.exp_zero]
+  have h : complex.smul x (complex.mul (cpow_real x (complex.sub s complex.one)) (cpow_real x (complex.sub (complex.sub complex.one s) complex.one)))=complex.one
+    rw [←cpow_real.add_exp,eq,mellin.step complex.zero x px,z]
+  unfold corr.kernel mellin.integrand;rw [mellin.mul_base _ _ _ pt px]
+  have e : ∀ a b c : ℂ, complex.smul x (complex.mul (complex.smul (u (t*x)) (complex.mul a b)) (complex.smul (v x) c))=
+      complex.mul (complex.smul (u (t*x)*v x) a) (complex.smul x (complex.mul b c)) := by intro a b c;ring
+  rw [e,h,complex.mul_one]
+
++ mellin.product_formula (q a : ℝ) (s : ℂ) (p : 2≤q) (box : corr.box a (2*q)) :
+    c_has_integral (mellin.integrand (mellin.bump q) s) a (2*q)
+      (complex.mul (mellin.wtransform q s) (mellin.wtransform q (complex.sub complex.one s)))
+  apply corr.product _ _ _ _ _ _ _ box (mellin.wregular q s p) (mellin.wregular q (complex.sub complex.one s) p) (mellin.wexists q s p) (mellin.wexists q (complex.sub complex.one s) p)
+  intro t l h
+  have pt : 0<t := by linarith [box.1]
+  have val : darboux.has_integral (mellin.product q t) 1 (2*q) (mellin.bump q t)
+    exact darboux.agrees.continuous darboux.integral darboux.integral_agrees 1 (2*q) (mellin.product q t) (by linarith) (by intro x u v;exact mellin.bump.cont q t x)
+  refine c_has_integral.congr (fun x => complex.smul (mellin.product q t x) (cpow_real t (complex.sub s complex.one))) _ _ _ _ ?_ (by intro x u v;exact (mellin.kernel (mellin.window q) (mellin.window q) s t x pt (by linarith)).symm)
+  unfold c_has_integral mellin.integrand
+  constructor
+  · have k := darboux.scale _ _ _ _ (complex.re (cpow_real t (complex.sub s complex.one))) val
+    simp;rw [mul_comm.real (mellin.bump q t)];apply darboux.congr _ _ _ _ _ k;intro x u v;ring
+  have k := darboux.scale _ _ _ _ (complex.im (cpow_real t (complex.sub s complex.one))) val
+  simp;rw [mul_comm.real (mellin.bump q t)];apply darboux.congr _ _ _ _ _ k;intro x u v;ring

@@ -1,0 +1,6 @@
+study matched 5495 flake states
+study matched 6713 flight segments, 277 midair contacts with 11229 film samples and 6912 residue samples
+return matched 6971 flake states
+return matched 6829 flight segments, 281 midair contacts with 11624 film samples and 7625 residue samples
+cascade matched 54632 flake states
+cascade matched 7492 flight segments, 287 midair contacts with 24357 film samples and 25417 residue samples

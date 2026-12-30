@@ -1,0 +1,53 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A uniform level loss may tend to zero. The grades, block
+-- length and offsets may vary with the vector being tested.
+import modular.affine_graded_span
+
+-> rz.presentation (M : JetGeometry σ η) (C : SectionChart α σ)
+    (X : ℕ → α) (p : ℕ) (z : α) : Prop :=
+  bz.weights C.U 3 X ∧ ∀ e : ℝ, 0<e → ∃ d, jz.after M p d ∧
+    ∀ t v, C.H z t v → rz.generated M C X p (jz.scale p d) (t-e) v
+
++ rz.exact (M : JetGeometry σ η) (C : SectionChart α σ)
+    (X : ℕ → α) (p : ℕ) (z : α) (w : bz.weights C.U 3 X)
+    (d : ℕ) (h : jz.after M p d) (b : 0<jz.scale p d)
+    (f : ∀ t v, C.H z t v → rz.generated M C X p (jz.scale p d) t v) :
+    rz.presentation M C X p z
+  refine ⟨w,?_⟩;intro e he;refine ⟨d,h,?_⟩
+  intro t v hv B ok zero add mem
+  apply f t v hv B ok zero add
+  intro L k r y g m l;exact mem L k r y g m (by nlinarith)
+
++ rz.limit (M : JetGeometry σ η) (C : SectionChart α σ) (P : UnitPencil α δ)
+    (a : ez.algebra M.A) (b : bz.base C P.U) (j : ez.stable M C) (l : bz.linear C)
+    (u : ez.scalars M) (p : ℕ) (w : hz.field M.A p) (m : ℕ) (h : nz.base P m)
+    (s : ℕ → ℕ) (ap : pl.apart 4 s) (V : δ → α) (metric : nz.metric P s V)
+    (tab : ∀ k, jz.after M p k → ∀ Y, bz.weights (az.grid C.H C.U (jz.scale p k)) 3 Y →
+      ∀ y, bz.grad P 3 s Y y → rz.formula C Y (jz.scale p k) (V y))
+    (X : ℕ → α) (g : δ) (r : bz.grad P 3 s X g) (z : α) (input : rz.presentation M C X p z) :
+    az.le C.H z (V g)
+  have sep : pl.apart 3 s := by intro i hi t ht;exact ap i (by omega) t (by omega)
+  have dist : P.U.dist (C.meet z (C.S 0 (V g))) z≤0
+    apply tx.erase _ _ (12*C.B)
+    intro e pe
+    obtain ⟨d,after,f⟩ := input.2 e pe
+    obtain ⟨D,d0⟩ := jz.fixes M.A p w 4
+    obtain ⟨k,large,prec⟩ := jz.large p w.1.1 (D+d) (1/e)
+    obtain ⟨Y,y,o,gy,dy⟩ := nz.round C P m h b V 3 s metric (by omega) sep X g r input.1
+      (jz.scale p k) e (jz.positive p w.1.1 k) pe ((div_le_iff.real _ _ _ pe).mp prec)
+    have t0 := tab k (d0 k (by omega)) Y o.1 y gy
+    have sub : az.le C.H z (C.S (0+3*e) (V y))
+      intro t v hv;rw [b.1.2.2.1]
+      have hv0 := rz.include M C P.U a b j l u p w X Y d k after (by omega) o _ t0 _ v (f t v hv)
+      exact b.1.2.1 _ _ _ _ (by linarith) hv0
+    have pos : 0≤3*e*C.B := by nlinarith [b.1.1]
+    have z0 : P.U.dist z z=0 := h.1.1.1.2.1.1 z
+    have bound := bz.closure C P.U b h.1.1 z (V g) z (V y) 0 (3*e) pos (by linarith) (by linarith) sub
+    linarith
+  have eq : C.meet z (C.S 0 (V g))=z
+    apply h.1.1.1.2.2
+    nlinarith [h.1.1.2.2 (C.meet z (C.S 0 (V g))) z]
+  intro t v hv
+  have f := b.2.2.2.2.1 z (C.S 0 (V g)) t v
+  have p0 : t-0=t := by ring
+  rw [eq,b.1.2.2.1,p0] at f;exact (f.mp hv).2

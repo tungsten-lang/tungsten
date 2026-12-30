@@ -1,0 +1,18 @@
+-- A projected translation by an inverse product can be performed in two steps.
+import modular.archimedean_turn_products
+import algebra.smith_hecke
+
++ fgl.arch.turn.inverse_product (N n : ℕ) (ρ : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ)
+    (pr : fgl.arch.projection N n ρ) (X U z : ℕ → ℕ → ℕ → ℂ)
+    (rx : ∀ t<euler_totient N, cmat.det n (X t)≠complex.zero)
+    (ru : ∀ t<euler_totient N, cmat.det n (U t)≠complex.zero) :
+    fgl.arch.turn n ρ (fun t => cmat.inv n (cmat.mul n (X t) (U t))) z=
+      fgl.arch.turn n ρ (fun t => cmat.inv n (cmat.mul n cmat.id (U t))) (fgl.arch.turn n ρ (fun t => cmat.inv n (X t)) z)
+  rw [fgl.arch.turn.product N n ρ pr]
+  unfold fgl.arch.turn;apply pr.unique;intro t ht
+  have id : cmat.eq_on n (U t) (cmat.mul n cmat.id (U t))
+    intro i hi j hj;rw [cmat.mul_id_left n (U t) i j hi]
+  have u := cmat.inv_congr n (U t) _ id (ru t ht)
+  have eq := cmat.mul_eq_on n _ _ _ _ u (cmat.eq_on_refl n (cmat.inv n (X t)))
+  have v := cmat.inv_mul_eq n (X t) (U t) (rx t ht) (ru t ht)
+  exact cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_trans n _ _ _ (cmat.eq_on_symm n _ _ v) eq) (cmat.eq_on_refl n (z t))

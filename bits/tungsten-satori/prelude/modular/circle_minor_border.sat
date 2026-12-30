@@ -1,0 +1,62 @@
+-- A polynomial border for the Fourier mode selected by a principal minor.
+-- The top left diagonal absorbs all negative powers of the phase.
+import modular.circle_constant_term
+
++ ktype.cancel (c a b : ℂ) (nz : c≠complex.zero) (h : complex.mul c a=complex.mul c b) : a=b
+  have u : complex.mul (complex.inv c) (complex.mul c a)=complex.mul (complex.inv c) (complex.mul c b) := by rw [h]
+  rw [←complex.mul_assoc,←complex.mul_assoc,complex.inv_mul_cancel c nz,complex.one_mul,complex.one_mul] at u;exact u
+
++ ktype.row (n : ℕ) (u : ℕ → ℂ) (A : Mat n n) (i j : ℕ) (hi : i<n) :
+    cmat.mul n (cmat.diag u) A i j=complex.mul (u i) (A i j)
+  unfold cmat.mul cmat.diag
+  rw [←csum.single n i (fun k => complex.mul (u k) (A k j)) hi]
+  apply csum.congr;intro k hk
+  by_cases e : k=i
+  · rw [e,if_pos (by rfl),if_pos (by rfl)]
+  rw [if_neg (by omega),if_neg e,complex.zero_mul]
+
++ ktype.principal_diag (n : ℕ) (P : ℕ → Prop) (d : ℕ → ℂ) :
+    cmat.principal_minor n P (cmat.diag d)=cprod_c n (fun i => if P i then d i else complex.one)
+  unfold cmat.principal_minor;rw [←cmat.det_diag]
+  apply cmat.det_congr;intro i hi j hj
+  unfold cmat.principal_minor_mat cmat.diag cmat.id
+  by_cases b : P i <;> by_cases c : i=j <;> simp [b,c]
+
+-> ktype.rows (P : ℕ → Prop) (A : ℕ → ℕ → ℂ) (e : ℕ → ℂ) (i j : ℕ) : ℂ :=
+    if P i then complex.mul (A i j) (e j) else complex.zero
+
+-> ktype.rest (P : ℕ → Prop) (i j : ℕ) : ℂ := if P i then complex.zero else cmat.id i j
+
+-> ktype.border (n : ℕ) (P : ℕ → Prop) (A B : Mat n n) (u e : ℕ → ℂ) : Mat (n+n) (n+n) :=
+    chsp.blk n (cmat.diag u) (chsp.neg B) (ktype.rows P A e) (ktype.rest P)
+
++ ktype.border.factor (n : ℕ) (P : ℕ → Prop) (A B : Mat n n) (u e d v : ℕ → ℂ) (q : ℂ)
+    (inv : ∀ i<n, complex.mul (u i) (v i)=complex.one)
+    (step : ∀ i<n, complex.mul q (complex.mul (e i) (v i))=d i)
+    (diag : ∀ i<n, (if P i then q else complex.one)=complex.mul (if P i then d i else complex.one) (u i)) :
+    cmat.principal_minor n P (cmat.mul n A (cmat.mul n (cmat.diag d) B))=
+    complex.mul (cmat.principal_minor n P (cmat.diag d)) (cmat.det (n+n) (ktype.border n P A B u e))
+  set V := fun i j => complex.mul (v i) (B i j) with hv
+  set S := fun i j => complex.add (cmat.mul n (ktype.rows P A e) V i j) (ktype.rest P i j) with hs
+  have eq : ∀ i<n, ∀ j<n, cmat.mul n (cmat.diag u) V i j=B i j
+    intro i hi j hj;rw [ktype.row n u V i j hi,hv,←complex.mul_assoc,inv i hi,complex.one_mul]
+  have det := cmat.det_solve_block n n (cmat.diag u) B (ktype.rows P A e) (ktype.rest P) V S eq (by intro i hi j hj;rw [hs])
+  set w := fun i => if P i then q else complex.one with hw
+  have read : cmat.eq_on n (cmat.principal_minor_mat P (cmat.mul n A (cmat.mul n (cmat.diag d) B))) (cmat.mul n (cmat.diag w) S)
+    intro i hi j hj;rw [ktype.row n w S i j hi,hs,hw];unfold cmat.principal_minor_mat ktype.rest
+    by_cases p : P i
+    · rw [if_pos p,if_pos p,if_pos p,complex.add_zero]
+      have l : ∀ k<n, cmat.mul n (cmat.diag d) B k j=complex.mul (d k) (B k j)
+        intro k hk;exact ktype.row n d B k j hk
+      unfold cmat.mul at l ⊢
+      rw [←csum.scale_left];apply csum.congr;intro k hk
+      rw [l k hk,←step k hk,hv];unfold ktype.rows;rw [if_pos p];ring
+    rw [if_neg p,if_neg p,if_neg p,complex.one_mul]
+    have z : cmat.mul n (ktype.rows P A e) V i j=complex.zero
+      unfold cmat.mul;apply csum.zero_of_all_zero;intro k hk;unfold ktype.rows;rw [if_neg p,complex.zero_mul]
+    rw [z];ring
+  have scale : cmat.det n (cmat.diag w)=complex.mul (cmat.principal_minor n P (cmat.diag d)) (cmat.det n (cmat.diag u))
+    rw [ktype.principal_diag,cmat.det_diag,cmat.det_diag,←cprod_c.mul,hw];apply cprod_c.congr;exact diag
+  unfold cmat.eq_on at read
+  have a := cmat.det_congr n _ _ read
+  rw [cmat.det_mul,scale,complex.mul_assoc,←det] at a;exact a

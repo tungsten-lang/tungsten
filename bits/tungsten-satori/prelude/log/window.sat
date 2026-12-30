@@ -1,0 +1,85 @@
+-- The greatest lower and least upper cut. Take a finite piece of
+-- length log 2 on an unbounded side. Equal cuts can only certify
+-- a point when all active inequalities allow equality.
+import log.extremum
+import log.edge
+
+structure fw.Pair := (lo : fw.Root) (hi : fw.Root)
+
+-> fw.left (x : fw.Root) (rs : list fme.Row) : fw.Root :=
+  fw.best fme.lower (fw.edge x) rs
+
+-> fw.right (x : fw.Root) (rs : list fme.Row) : fw.Root :=
+  fw.neg (fw.best fme.upper (fun r => fw.neg (fw.edge x r)) rs)
+
++ fw.left_at (x : fw.Root) (rs : list fme.Row) (k : pg.any fme.lower rs) :
+    ∃ i ∈ rs, fme.lower i ∧ fw.val (fw.left x rs) = fme.edge (fw.val x) i ∧
+      ∀ j ∈ rs, fme.lower j → fme.edge (fw.val x) j ≤ fme.edge (fw.val x) i
+  obtain ⟨i,m,u,e,h⟩ := fw.best_ok fme.lower (fw.edge x) rs k
+  rw [fw.lower_at x i u] at e
+  refine ⟨i,m,u,e,?_⟩; intro j n v
+  have p := h j n v; rw [fw.lower_at x i u,fw.lower_at x j v] at p; exact p
+
++ fw.right_at (x : fw.Root) (rs : list fme.Row) (k : pg.any fme.upper rs) :
+    ∃ i ∈ rs, fme.upper i ∧ fw.val (fw.right x rs) = fme.edge (fw.val x) i ∧
+      ∀ j ∈ rs, fme.upper j → fme.edge (fw.val x) i ≤ fme.edge (fw.val x) j
+  obtain ⟨i,m,u,e,h⟩ := fw.best_ok fme.upper (fun r => fw.neg (fw.edge x r)) rs k
+  refine ⟨i,m,u,?_,?_⟩
+  · rw [fw.right,fw.neg_at,e,fw.neg_at,fw.upper_at x i u]; ring
+  · intro j n v; have p := h j n v
+    simp only [fw.neg_at,fw.upper_at x i u,fw.upper_at x j v] at p; linarith
+
+-> fw.window (x : fw.Root) (rs : list fme.Row) : fw.Pair :=
+  if pg.any fme.lower rs then
+    if pg.any fme.upper rs then fw.Pair.mk (fw.left x rs) (fw.right x rs)
+    else fw.Pair.mk (fw.left x rs) (fw.add (fw.left x rs) fw.step)
+  else if pg.any fme.upper rs then
+    fw.Pair.mk (fw.add (fw.right x rs) (fw.neg fw.step)) (fw.right x rs)
+  else fw.Pair.mk fw.zero fw.step
+
+-> fw.safe (x : ℝ) (rs : list fme.Row) (b : Prop) (a c : ℝ) : Prop :=
+  (∀ i ∈ rs, fme.lower i → fme.edge x i ≤ a) ∧
+  (∀ j ∈ rs, fme.upper j → c ≤ fme.edge x j) ∧
+  (a < c ∨ (¬b ∧ a = c ∧ fme.between rs fme.lower fme.upper (fme.edge x) fme.Row.weak a))
+
++ fw.bounded (x : fw.Root) (rs : list fme.Row) (b : Prop)
+    (k : fme.compatible rs fme.lower fme.upper (fme.edge (fw.val x)) fme.Row.weak b)
+    (l : pg.any fme.lower rs) (h : pg.any fme.upper rs) :
+    fw.safe (fw.val x) rs b (fw.val (fw.left x rs)) (fw.val (fw.right x rs))
+  obtain ⟨i,m,u,e,g⟩ := fw.left_at x rs l
+  obtain ⟨j,n,v,t,f⟩ := fw.right_at x rs h
+  rw [e,t]; refine ⟨g,f,?_⟩
+  obtain p | p := k i m u j n v
+  · left; exact p
+  · right; refine ⟨p.1.1,p.2,?_⟩; intro r a; constructor
+    · intro w; rw [p.2]; obtain z | z := k r a w j n v
+      · left; exact z
+      · right; exact ⟨z.1.2.1,z.2⟩
+    · intro w; obtain z | z := k i m u r a w
+      · left; exact z
+      · right; exact ⟨z.1.2.2,z.2⟩
+
++ fw.window_ok (x : fw.Root) (rs : list fme.Row) (b : Prop)
+    (k : fme.compatible rs fme.lower fme.upper (fme.edge (fw.val x)) fme.Row.weak b) :
+    fw.safe (fw.val x) rs b (fw.val (fw.window x rs).lo) (fw.val (fw.window x rs).hi)
+  unfold fw.window; by_cases l : pg.any fme.lower rs
+  · rw [if_pos l]; by_cases h : pg.any fme.upper rs
+    · rw [if_pos h]; exact fw.bounded x rs b k l h
+    · rw [if_neg h]
+      change fw.safe (fw.val x) rs b (fw.val (fw.left x rs)) (fw.val (fw.add (fw.left x rs) fw.step))
+      obtain ⟨i,m,u,e,g⟩ := fw.left_at x rs l
+      rw [fw.add_at,e]; refine ⟨g,?_,?_⟩
+      · intro j n v; exfalso; exact h ((fw.any_iff fme.upper rs).mpr ⟨j,n,v⟩)
+      · left; linarith [fw.step_pos]
+  · rw [if_neg l]; by_cases h : pg.any fme.upper rs
+    · rw [if_pos h]
+      change fw.safe (fw.val x) rs b (fw.val (fw.add (fw.right x rs) (fw.neg fw.step))) (fw.val (fw.right x rs))
+      obtain ⟨j,n,v,t,f⟩ := fw.right_at x rs h
+      rw [fw.add_at,fw.neg_at,t]; refine ⟨?_,f,?_⟩
+      · intro i m u; exfalso; exact l ((fw.any_iff fme.lower rs).mpr ⟨i,m,u⟩)
+      · left; linarith [fw.step_pos]
+    · rw [if_neg h]; change fw.safe (fw.val x) rs b (fw.val fw.zero) (fw.val fw.step)
+      refine ⟨?_,?_,?_⟩
+      · intro i m u; exfalso; exact l ((fw.any_iff fme.lower rs).mpr ⟨i,m,u⟩)
+      · intro j n v; exfalso; exact h ((fw.any_iff fme.upper rs).mpr ⟨j,n,v⟩)
+      · left; rw [fw.zero_at]; exact fw.step_pos

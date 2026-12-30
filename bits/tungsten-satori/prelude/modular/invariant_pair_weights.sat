@@ -1,0 +1,27 @@
+-- Real weights on the two endpoints of a correlation kernel.
+import modular.invariant_pair_restriction
+
+-> amp.weight_node (A : β → ℝ) (W : β → ℕ → ℂ) (u : β) (x : ℕ) : ℂ :=
+  complex.mul (complex.of_real (A u)) (W u x)
+
++ amp.bare.weight (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ)
+    (p : ℕ × α) (A : β → ℝ) (u : β) :
+    amp.bare m x y pull (amp.weight_node A W) p u=
+      complex.mul (complex.of_real (A u*A (pull (snd p) u))) (amp.bare m x y pull W p u)
+  unfold amp.bare cmat.row_block cmat.kernel_row amp.weight_node
+  by_cases e : y/m=fst p
+  · rw [if_pos e,if_pos e,complex.conj_mul,complex.conj_of_real,complex.of_real_mul]; ring
+  rw [if_neg e,if_neg e,complex.mul_zero]
+
++ amp.bare.weight_change (D H : α → Prop) (mul : α → α → α) (sub : ∀ a, H a → D a)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ t, pull (mul a b) t=pull b (pull a t))
+    (A : β → ℝ) (stable : ∀ a, H a → ∀ t, A (pull a t)=A t)
+    (m x y : ℕ) (W : β → ℕ → ℂ) (p : ℕ × α) (dp : D (snd p))
+    (a : α) (pair : amp.common H H mul (snd p) a) (z : ℂ)
+    (h : ∀ t, amp.bare m x y pull W p (pull a t)=complex.mul z (amp.bare m x y pull W p t)) :
+    ∀ t, amp.bare m x y pull (amp.weight_node A W) p (pull a t)=complex.mul z (amp.bare m x y pull (amp.weight_node A W) p t)
+  intro t; obtain ⟨ha,b,hb,rel⟩ := pair
+  have e : pull (snd p) (pull a t)=pull b (pull (snd p) t)
+    rw [←act _ _ (sub _ ha) dp t,rel,act _ _ dp (sub _ hb) t]
+  rw [amp.bare.weight,amp.bare.weight,stable a ha t,e,stable b hb (pull (snd p) t)]
+  rw [h t]; ring

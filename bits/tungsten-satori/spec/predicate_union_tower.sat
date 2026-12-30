@@ -1,0 +1,7 @@
+import modular.predicate_union_tower
+
+#axioms wz.seed
+#axioms wz.step
+#axioms wz.join
+#axioms wz.bottom
+#axioms wz.compare

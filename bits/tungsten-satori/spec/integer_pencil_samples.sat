@@ -1,0 +1,6 @@
+import modular.integer_pencil_samples
+
+#axioms bx.near.tight
+#axioms bx.far.tight
+#axioms bx.bottom.tight
+#axioms bx.probe.tight

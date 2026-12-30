@@ -1,0 +1,48 @@
+-- The same anchors remain available after every insertion.
+import finite.anchor_extraction
+import finite.plane_completion
+
++ fcm.restore (k n d m : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (a c : ℝ)
+    (h : smq.data k (n+d) T (a^2-1) c) (t : ∀ i < n+d, smq.tr k (T i) = a)
+    (A : ℕ → ℕ → ℝ) (b : ∀ i < n, T i = smq.dyad (A i))
+    (r : flr.detect k n A) (o : 0 < n) (u : (m+m)+(m+m) < d) (q : fcm.pins k n A) (p : 0 < a) (y : a^2-1 ≠ 0) (l : ((d:ℝ)-(m:ℝ)-1)*((d:ℝ)-1) < ((m:ℝ)+1)*a^2) :
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+  have g := h.2.2.2.2.2
+  let M := fbt.tail n T
+  have v : ∀ i < d, smq.sym (M i)
+    intro i hi; rw [M_def,fbt.tail]; exact h.2.2.2.1 (n+i) (by omega)
+  have e : fbt.cross k d M := by rw [M_def]; exact fbt.remainder k n d T _ _ h A b
+  have t0 : ∀ i < d, smq.tr k (M i) = a
+    intro i hi; rw [M_def,fbt.tail,t (n+i) (by omega)]
+  have j : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = (a^2-1)*fp.unit i j+1
+    intro i hi j hj; rw [M_def]; unfold fbt.tail; rw [g (n+i) (by omega) (n+j) (by omega)]
+    unfold fp.unit; by_cases q : j = i
+    · rw [if_pos q,if_pos (by omega)]
+    · rw [if_neg q,if_neg (by omega)]
+  have z : ∀ i < n, ∀ j < d, smq.inner k (M j) (smq.dyad (A i)) = 1
+    intro i hi j hj; rw [←b i hi,M_def,fbt.tail,g (n+j) (by omega) i (by omega),fp.unit,if_neg (by omega)]; ring
+  exact fcm.extract k d n m M a v e t0 j A r o z u q p y l
+
+-- Allow a different codimension bound at each step.
+-> fcm.room (k d : ℕ) : Prop :=
+  d ≤ k ∧ ∀ m ≤ d, fpl.room k m ∨ ∃ c : ℕ, (c+c)+(c+c) < m ∧
+    ((m:ℝ)-(c:ℝ)-1)*((m:ℝ)-1) < ((c:ℝ)+1)*((k:ℝ)+2)
+
++ fcm.less (k d m : ℕ) (b : fcm.room k d) (l : m ≤ d) : fcm.room k m
+  have a := b.1
+  exact ⟨by omega,by intro i hi; exact b.2 i (by omega)⟩
+
++ fcm.insert (k n l : ℕ) (u : 9 ≤ k) (y : 2*(n+(l+1)) = k*(k+1)) (b : fcm.room k (l+1))
+    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (h : sqf.frame k n A A ((k:ℝ)+1) 1) (q : fcm.pins k n A) :
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+  obtain r | j := b.2 (l+1) (by omega)
+  · exact fpl.insert k n l u y r a A p z h
+  obtain ⟨c,t0,j0⟩ := j
+  have f := fqr.span k n (l+1) (by omega) b.1 y a A p z h
+  have m : n+l+1 = n+(l+1) := by omega
+  obtain ⟨T,e,t,g⟩ := fqm.extend_matrices k n l (by rw [m]; exact y) a A p z h
+  have v : (k:ℝ)+1 = a^2-1 := by linarith
+  rw [m,v] at e; rw [m] at t
+  have s := b.1
+  exact fcm.restore k n (l+1) c T a _ e t A g f (by nlinarith) t0 q p (by linarith [cast_nonneg.real k]) (by rw [z]; exact j0)

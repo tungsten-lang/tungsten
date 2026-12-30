@@ -1,0 +1,71 @@
+-- Check a cache hit first. Only misses run the incremental
+-- feasibility test. Every failed test teaches the next branch.
+import log.learn_cache
+import log.pruning
+import fold
+
+structure lcf.Book := (cuts : list lcf.Cut) (hits : ℕ) (tests : ℕ)
+structure lcf.Result := (xs : list (list fme.Row)) (book : lcf.Book)
+
+-> lcf.start (cs : list lcf.Cut) : lcf.Book := lcf.Book.mk (lcf.load cs) 0 0
+-> lcf.skip (b : lcf.Book) : lcf.Book := lcf.Book.mk b.cuts (b.hits+1) b.tests
+-> lcf.pass (b : lcf.Book) : lcf.Book := lcf.Book.mk b.cuts b.hits (b.tests+1)
+-> lcf.save (b : lcf.Book) (w : lcf.Cut) : lcf.Book := lcf.Book.mk (lcf.add w b.cuts) b.hits (b.tests+1)
+
+-> lcf.grows (a b : lcf.Book) : Prop :=
+  all lcf.check b.cuts ∧ ∀ xs, lcf.hit xs a.cuts → lcf.hit xs b.cuts
+
++ lcf.grow_refl (a : lcf.Book) (h : all lcf.check a.cuts) : lcf.grows a a
+  exact ⟨h,by intro xs k; exact k⟩
+
++ lcf.grow_trans (a b c : lcf.Book) (h : lcf.grows a b) (k : lcf.grows b c) : lcf.grows a c
+  exact ⟨k.1,by intro xs m; exact k.2 xs (h.2 xs m)⟩
+
++ lcf.save_ok (b : lcf.Book) (v : all lcf.check b.cuts) (w : lcf.Cut) (k : lcf.check w) :
+    lcf.grows b (lcf.save b w)
+  refine ⟨lcf.add_ok w b.cuts k v,?_⟩
+  intro xs h; exact (lcf.add_at xs w b.cuts).mpr (by right; exact h)
+
+-> lcf.prepend (rs : list fme.Row) (z : lcf.Result) : lcf.Result :=
+  lcf.Result.mk (rs :: z.xs) z.book
+
+-> lcf.step (r : fme.Row) (rs : list fme.Row) (k : lcf.Book → lcf.Result) (b : lcf.Book) : lcf.Result :=
+  if lcf.hit (r :: rs) b.cuts then k (lcf.skip b)
+  else if hp.safe r rs then lcf.prepend (r :: rs) (k (lcf.pass b))
+  else k (lcf.save b (lcf.learn r rs))
+
+-> lcf.scan (r : fme.Row) (xs : list (list fme.Row)) : lcf.Book → lcf.Result :=
+  list.foldr (lcf.step r) xs (fun b => lcf.Result.mk [] b)
+
++ lcf.cons (r : fme.Row) (rs : list fme.Row) (xs : list (list fme.Row)) (b : lcf.Book) :
+    lcf.scan r (rs :: xs) b = lcf.step r rs (lcf.scan r xs) b
+  unfold lcf.scan; rw [list.foldr_cons]
+
++ lcf.step_ok (r : fme.Row) (rs : list fme.Row) (xs : list (list fme.Row)) (k : phx.feasible rs)
+    (g : lcf.Book → lcf.Result) (ih : ∀ b : lcf.Book, all lcf.check b.cuts →
+      (g b).xs = hp.push r xs ∧ lcf.grows b (g b).book) (b : lcf.Book) (v : all lcf.check b.cuts) :
+    (lcf.step r rs g b).xs = hp.push r (rs :: xs) ∧ lcf.grows b (lcf.step r rs g b).book
+  by_cases h : lcf.hit (r :: rs) b.cuts
+  · have n : ¬hp.safe r rs
+      intro p; exact lcf.block _ _ v h ((hp.extend _ _).mpr ⟨k,p⟩)
+    simp only [lcf.step,hp.push,if_pos h,if_neg n]
+    exact ih (lcf.skip b) v
+  · by_cases e : hp.safe r rs
+    · simp only [lcf.step,hp.push,if_neg h,if_pos e]
+      have a := ih (lcf.pass b) v
+      constructor
+      · change (r :: rs) :: (g (lcf.pass b)).xs = (r :: rs) :: hp.push r xs
+        rw [a.1]
+      · exact a.2
+    · simp only [lcf.step,hp.push,if_neg h,if_neg e]
+      have t := lcf.save_ok b v (lcf.learn r rs) (lcf.learn_ok _ _ e).1
+      have u := ih (lcf.save b (lcf.learn r rs)) t.1
+      exact ⟨u.1,lcf.grow_trans _ _ _ t u.2⟩
+
++ lcf.scan_ok (r : fme.Row) (xs : list (list fme.Row)) (k : all phx.feasible xs) :
+    ∀ b : lcf.Book, all lcf.check b.cuts →
+      (lcf.scan r xs b).xs = hp.push r xs ∧ lcf.grows b (lcf.scan r xs b).book
+  induction xs with k b v rs xs ih k b v
+  · unfold lcf.scan; rw [list.foldr_nil]; exact ⟨rfl,lcf.grow_refl b v⟩
+  · simp only [all] at k
+    rw [lcf.cons]; exact lcf.step_ok r rs xs k.1 (lcf.scan r xs) (ih k.2) b v

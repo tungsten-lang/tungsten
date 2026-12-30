@@ -1,0 +1,44 @@
+-- Apply local bounds to product nodes. The grid does not require uniform weights.
+import modular.synthesis_product
+
+-> amp.pi_nodes (n : ℕ → ℕ) (Y : ℕ → ℕ → α) (f i t : ℕ) : α :=
+  Y t (green.pi_coord n f i t)
+
++ amp.pi_nodes.all (n : ℕ → ℕ) (Y : ℕ → ℕ → α) (f : ℕ) (P : ℕ → α → Prop)
+    (pos : ∀ t<f, 0<n t) (h : ∀ t<f, ∀ i<n t, P t (Y t i)) :
+    ∀ i<fg.pi_card n f, ∀ t<f, P t (amp.pi_nodes n Y f i t)
+  intro i hi t ht
+  exact h t ht _ (green.pi_coord_lt n f pos i hi t ht)
+
++ amp.pi_weights.integral (n : ℕ → ℕ) (d : ℕ → ℕ → ℝ) (Y : ℕ → ℕ → α) (f : ℕ) (E : ℕ → α → ℝ) :
+    (∑ i<fg.pi_card n f, amp.pi_weights n d f i*real_prod f (fun t => E t (amp.pi_nodes n Y f i t)))=
+      real_prod f (fun t => ∑ i<n t, d t i*E t (Y t i))
+  rw [←amp.pi_weights.total n (fun t i => d t i*E t (Y t i)) f]
+  apply sum_congr.real;intro i hi
+  unfold amp.pi_weights amp.pi_nodes
+  rw [real_prod.mul]
++ amp.grid_bound.transfer (F : AmpRule α) (k m n : ℕ) (w d : ℕ → ℝ) (W : ℕ → α → ℕ → ℂ)
+    (Y : ℕ → α) (b : ℕ → ℝ) (B L : ℝ) (nl : 0≤L)
+    (bound : amp.grid_bound k m n w d (fun a i => W a (Y i)) B)
+    (dom : ∀ g : ℕ → ℕ → ℂ, (∑ i<F.size, b i*complex.norm_sq (amp.synthesis k m w W g (F.point i)))≤
+      L*(∑ i<n, d i*complex.norm_sq (amp.synthesis k m w W g (Y i)))) :
+    F.synthesis_bound k m w W b (L*B)
+  intro g
+  have e : ∀ i, amp.synthesis k m w W g (Y i)=amp.synthesis k m w (fun a i => W a (Y i)) g i
+    intro i;unfold amp.synthesis;trivial
+  have z := dom g;simp only [e] at z
+  rw [mul_assoc.real]
+  exact le_trans.real _ _ _ z (mul_le_mul_of_nonneg_left.real _ _ _ (bound g) nl)
++ amp.grid_bound.transfer_error (F : AmpRule α) (k m n : ℕ) (w d : ℕ → ℝ) (W : ℕ → α → ℕ → ℂ)
+    (Y : ℕ → α) (b : ℕ → ℝ) (B L δ : ℝ) (nl : 0≤L)
+    (bound : amp.grid_bound k m n w d (fun a i => W a (Y i)) B)
+    (dom : ∀ g : ℕ → ℕ → ℂ, (∑ i<F.size, b i*complex.norm_sq (amp.synthesis k m w W g (F.point i)))≤
+      L*(∑ i<n, d i*complex.norm_sq (amp.synthesis k m w W g (Y i)))+δ*amp.family_energy k m w g) :
+    F.synthesis_bound k m w W b (L*B+δ)
+  intro g
+  have e : ∀ i, amp.synthesis k m w W g (Y i)=amp.synthesis k m w (fun a i => W a (Y i)) g i
+    intro i;unfold amp.synthesis;trivial
+  have z := dom g;simp only [e] at z
+  have v := mul_le_mul_of_nonneg_left.real _ _ _ (bound g) nl
+  have r : ∀ u : ℝ, (L*B+δ)*u=L*(B*u)+δ*u := by intro u;ring
+  rw [r];linarith

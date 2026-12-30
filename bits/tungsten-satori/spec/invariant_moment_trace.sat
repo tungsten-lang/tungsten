@@ -1,0 +1,6 @@
+import modular.invariant_moment_trace
+
+#axioms cmat.scalar_trace.eq
+#axioms amp.invariant.trace
+#axioms amp.moment.exact_scalar
+#axioms amp.invariant.trace_pair

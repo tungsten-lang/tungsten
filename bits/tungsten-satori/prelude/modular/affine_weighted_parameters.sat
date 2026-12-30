@@ -1,0 +1,51 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The diagonal at another point is invertible. Solve
+-- the weighted Taylor conditions successively, starting
+-- with the constant term.
+import modular.affine_weighted_steps
+
++ ez.at_mark (A : AffineLine σ) (a : ez.algebra A) (s : ℕ) (H : ℝ → σ → Prop)
+    (b : ez.linear A H) (R j k : ℕ) (x : ℕ → σ) (p : ez.poly A k x) :
+    ez.step A s H R (j+1) (k+1) (ez.mul A s x) ↔ ez.step A s H R j k x
+  have e : ∀ i : ℕ, ((j+1:ℕ):ℝ)-(R:ℝ)-((i+1:ℕ):ℝ)=(j:ℝ)-(R:ℝ)-(i:ℝ)
+    intro i;rw [cast_add.real,cast_add.real,cast_one.real];ring
+  constructor
+  · intro u;refine ⟨p,?_⟩;intro i t
+    have q := u.2 (i+1) (by omega)
+    rw [e,ez.local A a s k x p] at q;exact q
+  intro u;refine ⟨ez.length A a s k x p,?_⟩;intro i
+  induction i with l i ih l
+  · rw [ez.root A a s k x p];exact b.1 _
+  rw [succ_eq_add_one.nat,e,ez.local A a s k x p];exact u.2 _ (by omega)
+
++ ez.above (A : AffineLine σ) (s : ℕ) (H : ℝ → σ → Prop) (b : ez.linear A H)
+    (R j k : ℕ) (x : ℕ → σ) (u : ez.step A s H R j k x) (i : ℕ) :
+    H ((j:ℝ)-(R:ℝ)-(i:ℝ)) (ez.jet A s k x i)
+  by_cases l : i<k
+  · exact u.2 i l
+  rw [ez.end A s k x i (by omega)];exact b.1 _
+
++ ez.away (A : AffineLine σ) (a : ez.algebra A) (r s : ℕ) (d : r≠s) (H : ℝ → σ → Prop)
+    (b : ez.linear A H) (R j k : ℕ) (x : ℕ → σ) (p : ez.poly A k x) :
+    ez.step A r H R j (k+1) (ez.mul A s x) ↔ ez.step A r H R j k x
+  have m := b.2.2.2 r s d
+  have c : ∀ i : ℕ, i<k → H ((j:ℝ)-(R:ℝ)-(i:ℝ)) (ez.jet A r k x i) →
+      (H ((j:ℝ)-(R:ℝ)-((i+1:ℕ):ℝ)) (ez.jet A r (k+1) (ez.mul A s x) (i+1)) ↔
+       H ((j:ℝ)-(R:ℝ)-((i+1:ℕ):ℝ)) (ez.jet A r k x (i+1)))
+    intro i l t
+    have z : H ((j:ℝ)-(R:ℝ)-((i+1:ℕ):ℝ)) (ez.jet A r k x i)
+      apply b.2.1 _ _ _ _ t
+      rw [cast_add.real,cast_one.real];linarith
+    rw [ez.next A a r s k x p i l,b.2.2.1 _ _ _ z,m]
+  constructor
+  · intro u;refine ⟨p,?_⟩;intro i
+    induction i with l i ih l
+    · have q := u.2 0 (by omega)
+      rw [ez.first A a r s k x p] at q;exact (m _ _).mp q
+    rw [succ_eq_add_one.nat]
+    exact (c i (by omega) (ih (by omega))).mp (u.2 _ (by omega))
+  intro u;refine ⟨ez.length A a s k x p,?_⟩;intro i
+  induction i with l i ih l
+  · rw [ez.first A a r s k x p];exact (m _ _).mpr (ez.above A r H b R j k x u 0)
+  rw [succ_eq_add_one.nat]
+  exact (c i (by omega) (u.2 i (by omega))).mpr (ez.above A r H b R j k x u (i+1))

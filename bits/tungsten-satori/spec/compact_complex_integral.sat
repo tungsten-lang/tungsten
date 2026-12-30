@@ -1,0 +1,5 @@
+import modular.compact_complex_integral
+
+#axioms compact.vanish
+#axioms compact.enlarge
+#axioms compact.limit

@@ -1,0 +1,22 @@
+-- Two-set counting on a bounded range.
+import finite.selection
+
++ sel.disjoint (n : ℕ) (P Q : ℕ → Prop) (h : ∀ i < n, P i → Q i → False) :
+    sel.count n P + sel.count n Q ≤ n
+  unfold sel.count; rw [←sum_add.nat]
+  have t : ∀ i < n, sel.hit (P i)+sel.hit (Q i) ≤ 1
+    intro i hi; unfold sel.hit; by_cases p : P i
+    · have b : ¬Q i := by intro q; exact h i hi p q
+      simp [p,b]
+    · by_cases q : Q i <;> simp [p,q]
+  have b := sum_below.le_const.nat _ 1 n t
+  rw [mul_one.nat] at b; exact b
+
++ sel.overlap (n : ℕ) (P Q : ℕ → Prop) :
+    sel.count n P + sel.count n Q ≤ n + sel.count n (fun i => P i ∧ Q i)
+  have t : (∑ i < n, 1) = n := by rw [sum_const.nat,mul_one.nat]
+  unfold sel.count
+  have a : (∑ i < n, sel.hit (P i)+sel.hit (Q i)) ≤ (∑ i < n, 1+sel.hit (P i ∧ Q i))
+    apply sum_le.nat; intro i hi; unfold sel.hit
+    by_cases p : P i <;> by_cases q : Q i <;> simp [p,q]
+  rw [sum_add.nat,sum_add.nat,t] at a; exact a

@@ -1,0 +1,6 @@
+import modular.two_stack_local_contact
+
+#axioms gi.strip.contact
+#axioms gi.strip.both
+#axioms stair.blank.energy
+#axioms gi.strip.null

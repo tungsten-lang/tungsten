@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Realize the integer hypothesis of prime_side_of_natural with one
+-- uniform error coefficient. Only the replication threshold depends on u.
+import modular.two_scale_height_index
+
++ ladder.integer (X : HeightSpace α) (valid : X.valid) (sym : ∀ x y, X.dist x y=X.dist y x)
+    (P : ℕ → ℝ → ℕ → ℝ → α → Prop) (q C y0 : ℝ) (Q d : ℕ) (op label : ℕ → ℕ → ℕ)
+    (upper : ladder.upper X P q C y0) (lower : ladder.lower X P q Q d label)
+    (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (primeQ : prime Q) (unit : ∀ γ<d, op γ 0=γ) (nc : 0≤C) :
+    ∃ K : ℝ, 0≤K ∧ ladder.integer_bound q Q d op (pcount.sheet d label) K
+  set c := max (max 1 y0) (192*(log (2*(Q:ℝ))+1)) with eq
+  have top : max 1 y0≤c := by rw [eq];exact le_max_left.real _ _
+  have pc : 1≤c := by linarith [le_max_left.real 1 y0]
+  have py : y0≤c := by linarith [le_max_right.real 1 y0]
+  have lo : 192*(log (2*(Q:ℝ))+1)≤c := by rw [eq];exact le_max_right.real _ _
+  have dc := cast_nonneg.real d
+  have ch : 0≤ladder.charge q (d:ℝ) (Q:ℝ)
+    unfold ladder.charge
+    have l := log_nonneg (Q:ℝ) (by nlinarith)
+    nlinarith [ladder.area.pos q p,sqrt_nonneg (d:ℝ)]
+  refine ⟨(d:ℝ)*(C*(c+1)+ladder.charge q (d:ℝ) (Q:ℝ)),mul_nonneg.real _ _ dc (by nlinarith),?_⟩
+  intro σ hs u far
+  obtain ⟨t,qt,wide,up⟩ := ladder.cover q u Q p far cut
+  have pu := (ladder.step q u p far).1
+  have l : 192*log (t:ℝ)≤c*u := by nlinarith
+  refine ⟨c*u,by nlinarith,?_⟩
+  intro n m ok
+  obtain ⟨pn,pm,en,em⟩ := ok
+  obtain ⟨pz,hn,hm⟩ := ladder.threshold c y0 u (n:ℝ) (m:ℝ) pc py pu pn pm
+  have room : 192*log (t:ℝ)*((n:ℝ)+(m:ℝ))≤c*u*((n:ℝ)+(m:ℝ)) := by nlinarith
+  have h := ladder.from_heights X valid sym P q C y0 Q d op label upper lower p cut primeQ unit σ hs u far n m ((cast_pos.real _).mp pn) ((cast_pos.real _).mp pm) t qt wide _ pz room hn hm en em
+  obtain ⟨a,b⟩ := ladder.log_cost c u (n:ℝ) (m:ℝ) pc pu pn pm
+  have step := mul_le_mul_of_nonneg_left.real _ _ _ (mul_le_mul_of_nonneg_left.real _ _ _ a ch) dc
+  have err := mul_le_mul_of_nonneg_left.real _ _ _ (mul_le_mul_of_nonneg_left.real _ _ _ b nc) dc
+  unfold ladder.cost at h;linarith

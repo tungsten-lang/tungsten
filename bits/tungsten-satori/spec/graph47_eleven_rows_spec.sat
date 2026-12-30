@@ -1,4 +1,4 @@
-import graph47_eleven_rows
+import graph47.eleven_rows
 
 + nqt.early (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ)
     (h : srg.regular 165 36 3 9 F) (u : g47.family 949 F B C) : g47.completable 949 F B C

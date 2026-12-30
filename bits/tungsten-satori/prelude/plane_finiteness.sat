@@ -1,7 +1,7 @@
 -- A finite first projection and finite fibers suffice even when no
 -- bound on their sizes is supplied to the decision procedure.
 import fiber_projection
-import finite_count_embed
+import finite.count_embed
 
 -> pg.starts (P : ℝ × ℝ → Prop) (x : ℝ) : Prop := ∃ y, P (x,y)
 

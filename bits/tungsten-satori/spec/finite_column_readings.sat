@@ -1,0 +1,4 @@
+import modular.finite_column_readings
+
+#axioms frame_ring.reduction.list
+#axioms frame_ring.reduction.codes

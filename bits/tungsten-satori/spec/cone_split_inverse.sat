@@ -1,0 +1,5 @@
+import modular.cone_split_inverse
+
+#axioms ix.opposite
+#axioms ix.undo
+#axioms ix.partial

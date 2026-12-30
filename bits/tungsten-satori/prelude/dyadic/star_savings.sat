@@ -1,0 +1,65 @@
+-- At the chosen placement Q, each site has a near arm.
+-- If a support is uncut, its near arms all have the same center.
+import dyadic.hyperfan_cuts
+
+-> dhx.sum (d : ℕ) (P : ℕ → Prop) (f : ℕ → ℝ) : ℝ :=
+  ∑ i < d, if P i then f i else 0
+-> dhx.off (d : ℕ) (H : db.Old → ℝ) (Q : ℕ → Prop) (i : ℕ) : ℝ :=
+  (if Q i then H (db.bc d i) else H (db.ac d i))-dh.half d H i
+-> dhx.near (d : ℕ) (Q : ℕ → Prop) : ℕ → ℕ :=
+  fun i => if Q i then d else d+1
+
++ dhx.off_pos (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (hs : 0 < s) (Q : ℕ → Prop) :
+    ∀ i < d, 0 ≤ dhx.off d H Q i
+  intro i hi; obtain ⟨u,x,y,z⟩ := dh.bounds d i hi s hs H h; unfold dhx.off
+  by_cases a : Q i
+  · rw [if_pos a]; linarith
+  · rw [if_neg a]; linarith
+
++ dhx.center (d : ℕ) (Q P : ℕ → Prop) (m : ¬db.crosses d (dhx.side d Q) P) :
+    ∃ x < d+2, (∀ i < d+2, P i → i = x ∨ i < d) ∧ ∀ i < d, P i → dhx.near d Q i = x
+  by_cases z : ∃ i < d+2, P i ∧ dhx.side d Q i
+  · have e : ∀ i < d+2, P i → dhx.side d Q i
+      intro i hi p; by_contra r; exact m ⟨z,i,hi,p,r⟩
+    refine ⟨d,by omega,?_,?_⟩
+    · intro i hi p; have r := e i hi p; unfold dhx.side at r; omega
+    · intro i hi p; unfold dhx.near; rw [if_pos ((dhx.side_at d Q i hi).mp (e i (by omega) p))]
+  · have e : ∀ i < d+2, P i → ¬dhx.side d Q i
+      intro i hi p r; exact z ⟨i,hi,p,r⟩
+    refine ⟨d+1,by omega,?_,?_⟩
+    · intro i hi p; have z0 : i ≠ d := by intro v; exact e i hi p (by left; exact v)
+      omega
+    · intro i hi p; have r := e i (by omega) p; rw [dhx.side_at d Q i hi] at r
+      unfold dhx.near; rw [if_neg r]
+
++ dhx.near_price (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (Q : ℕ → Prop) (i : ℕ) (hi : i < d) :
+    dhx.edge H (dhx.near d Q i) i = dh.half d H i + dhx.off d H Q i
+  unfold dhx.near; unfold dhx.off; by_cases p : Q i
+  · rw [if_pos p,if_pos p,dhx.armB d s H h i hi]; ring
+  · rw [if_neg p,if_neg p,dhx.armA d s H h i hi]; ring
+
++ db.uncut_price (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (Q P : ℕ → Prop)
+    (m : ¬db.crosses d (dhx.side d Q) P) :
+    du.cost H P ≤ dhx.sum d P (dh.half d H) + dhx.sum d P (dhx.off d H Q)
+  obtain ⟨x,hx,f,g⟩ := dhx.center d Q P m
+  apply le_trans.real _ _ _ (db.star_price d x hx s H h P d f)
+  unfold dhx.sum; rw [←sum_add.real]; apply sum_le.real; intro i hi; by_cases p : P i
+  · rw [if_pos p,if_pos p,if_pos p,←g i hi p,dhx.near_price d s H h Q i hi]; linarith
+  · simp only [if_neg p]
+
++ db.enlarge_price (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (hs : 0 < s) (P : ℕ → Prop) :
+    du.cost H P ≤ H db.wire + dhx.sum d P (dh.half d H)
+  have e : ∀ i < d+2, P i → dh.page d d P i
+    intro i hi p; unfold dh.page; unfold dj.ends; by_cases l : i < d
+    · left; exact ⟨l,p⟩
+    · right; omega
+  have z := dh.monotone d s H h P (dh.page d d P) ⟨d,by omega,by right; left; rfl⟩ e
+  apply le_trans.real _ _ _ z; exact db.page_bound d P s hs H h
+
++ dhx.price (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (hs : 0 < s) (Q P : ℕ → Prop)
+    (c r : ℝ) (lo : 0 ≤ r) (hi : r ≤ c) (cut : db.crosses d (dhx.side d Q) P → r = 0) :
+    c*du.cost H P ≤ c*dhx.sum d P (dh.half d H) + r*dhx.sum d P (dhx.off d H Q) + (c-r)*H db.wire
+  have b := mul_le_mul_of_nonneg_left.real _ _ (c-r) (db.enlarge_price d s H h hs P) (by linarith)
+  by_cases t : db.crosses d (dhx.side d Q) P
+  · have e := cut t; rw [e] at b ⊢; nlinarith
+  · nlinarith [mul_le_mul_of_nonneg_left.real _ _ r (db.uncut_price d s H h Q P t) lo]

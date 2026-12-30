@@ -1,0 +1,31 @@
+-- Each weighted coefficient is a product of two one-point tests.
+-- Only the target weight has to be real for this factorization.
+import modular.bounded_test_operations
+
++ packing.bounded_test.congr (C : α → Prop) (E : ℕ → α → α → Prop)
+    (f g : α → ℂ) (h : packing.bounded_test C E f) (e : ∀ x, C x → f x=g x) :
+    packing.bounded_test C E g
+  obtain ⟨a,M,p,u⟩ := h; refine ⟨?_,M,p,?_⟩
+  · intro ε r; obtain ⟨i,hi⟩ := a ε r
+    refine ⟨i,?_⟩; intro t ht x y cx cy xy
+    rw [←e x cx,←e y cy]; exact hi t ht x y cx cy xy
+  intro x cx; rw [←e x cx]; exact u x cx
+
++ packing.bounded_test.paired (C : α → Prop) (E : ℕ → α → α → Prop)
+    (k : ℕ) (T U : ℕ → α → α) (iso : ∀ i<k, packing.isometry C E (T i) (U i))
+    (f g v w : α → ℂ) (real : ∀ x, complex.conj (w x)=w x)
+    (a : packing.bounded_test C E (fun x => complex.mul (f x) (v x)))
+    (b : packing.bounded_test C E (fun x => complex.mul (g x) (w x))) :
+    packing.bounded_test C E (fun x => complex.mul (csum k (fun i =>
+      complex.mul (complex.mul (f x) (complex.conj (g (T i x)))) (w (T i x)))) (v x))
+  have s : packing.bounded_test C E (fun x => csum k (fun i =>
+      complex.mul (complex.mul (f x) (v x)) (complex.conj (complex.mul (g (T i x)) (w (T i x))))))
+    apply packing.bounded_test.csum C E k (fun i x => complex.mul (complex.mul (f x) (v x)) (complex.conj (complex.mul (g (T i x)) (w (T i x)))))
+    intro i hi
+    have u := packing.bounded_test.pull C E (T i) (U i) (iso i hi) (fun x => complex.mul (g x) (w x)) b
+    have z := packing.bounded_test.conj C E (fun x => complex.mul (g (T i x)) (w (T i x))) u
+    exact packing.bounded_test.mul C E _ _ a z
+  apply packing.bounded_test.congr C E _ _ s
+  intro x cx
+  rw [←csum.scale_right]; apply csum.congr
+  intro i hi; rw [complex.conj_mul,real]; ring

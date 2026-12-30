@@ -1,6 +1,6 @@
 -- On a σ-finite measure space, bound the lower integral by testing all finite
 -- nonnegative sums of indicators. Volume A m gives the finite measure of A.
-import finite_sum
+import finite.sum
 
 -> lower_integral.bound (volume : set α → ℝ → Prop) (f : α → ℝ) (B : ℝ) : Prop :=
   ∀ (n : ℕ) (A : ℕ → set α) (c m : ℕ → ℝ),

@@ -1,0 +1,55 @@
+-- Recover the summand from the local coordinate interval at every
+-- active site. Mixed intervals contribute zero, including at d = 0
+-- where both end coordinates are still present.
+import dyadic.old_table
+
+-> dm.tag (d : ℕ) (M : db.Array) (s i : ℕ) : ℕ :=
+  if s < d+2 then (if i < dm.axes d M s then db.pair 0 i else db.pair 1 (i-dm.axes d M s)) else 0
+
+-> dm.untag (d : ℕ) (M : db.Array) (s i : ℕ) : ℕ :=
+  if s < d+2 then (if db.fst i = 0 then db.snd i else dm.axes d M s+db.snd i) else 0
+
++ dm.left (d : ℕ) (M : db.Array) (x : ℕ → ℕ) (h : ∀ s < d+2, x s < dm.axes d M s) :
+    da.Rel (dm.tag d M) (dm.untag d M) (db.limit (d+2) x)
+      (db.limit (d+2) (da.tag 0 (db.limit (d+2) x)))
+  intro s; by_cases t : s < d+2
+  · simp only [dm.tag,dm.untag,db.limit,if_pos t,da.tag,if_pos (h s t),(db.pair_spec _ _).1,(db.pair_spec _ _).2,if_pos (by decide)]
+  · simp [dm.tag,dm.untag,db.limit,t]
+
++ dm.right_tag (d : ℕ) (M : db.Array) (x : ℕ → ℕ) :
+    da.Rel (dm.tag d M) (dm.untag d M) (db.limit (d+2) (fun s => dm.axes d M s+x s))
+      (db.limit (d+2) (da.tag 1 (db.limit (d+2) x)))
+  intro s; by_cases t : s < d+2
+  · have a : ¬dm.axes d M s+x s < dm.axes d M s := by omega
+    have b : dm.axes d M s+x s-dm.axes d M s = x s := by omega
+    simp only [dm.tag,dm.untag,db.limit,if_pos t,da.tag,if_neg a,b,(db.pair_spec _ _).1,(db.pair_spec _ _).2,if_neg (by decide)]; rfl
+  · simp [dm.tag,dm.untag,db.limit,t]
+
++ dm.expand (d : ℕ) (M N : db.Array) (F : (ℕ → ℕ) → ℝ) :
+    (dm.table d (db.plus d M N)).eval F =
+      (dm.table d M).eval F +
+      (dm.table d N).eval (fun y => F (db.limit (d+2) (fun s => dm.axes d M s+y s)))
+  rw [dm.eval,dm.eval,dm.eval,dm.axes_add]
+  apply dm.grid_split; intro x; rw [dm.entry_sum, right_distrib.real]
+  by_cases l : ∀ s < d+2, x s < dm.axes d M s
+  · have u : ¬(∀ s < d+2, dm.axes d M s ≤ x s)
+      intro a; have b := a d (by omega); have c := l d (by omega); omega
+    simp only [if_pos l,if_neg u,zero_mul.real]
+  · simp only [if_neg l,zero_mul.real]
+    by_cases u : ∀ s < d+2, dm.axes d M s ≤ x s
+    · rw [if_pos u,if_pos u]; congr 1; congr 1; congr 1
+      apply dr.limits; intro s hs
+      unfold db.limit; rw [if_pos hs]; have b := u s hs; omega
+    · simp only [if_neg u,zero_mul.real]
+
++ dm.sum (d : ℕ) (M N : db.Array) :
+    da.Iso (dm.table d (db.plus d M N)) (dm.cut (d+2) (da.cat (dm.table d M) (dm.table d N)))
+  refine ⟨dm.tag d M,dm.untag d M,?_⟩; intro A B h
+  rw [dm.expand]; simp [dm.cut,da.map,da.cat,dm.eval]
+  congr 1
+  · apply dt.grid_eq; intro x hx; rw [h _ _ (dm.left d M x hx)]
+  · apply dt.grid_eq; intro x hx
+    have t : db.limit (d+2) (fun s => dm.axes d M s+db.limit (d+2) x s) =
+        db.limit (d+2) (fun s => dm.axes d M s+x s)
+      apply dr.limits; intro s hs; unfold db.limit; rw [if_pos hs]
+    rw [t,h _ _ (dm.right_tag d M x)]

@@ -1,0 +1,42 @@
+-- Compare two points through one common negative frame.
+import modular.negative_frame_radius
+import modular.bessel_frame_group
+import modular.bessel_matrix_inverse
+import modular.embedded_hermitian_isometry
+
++ cmat.negative_frame.reverse (n h : ℕ) (H P A : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H) (pos : cmat.positive_kernel n h H P) (neg : cmat.negative_frame n h H A)
+    (T : ℕ → ℕ → ℂ) (iso : cmat.is_unitary n H T) (nz : cmat.det n T≠complex.zero) (B : ℝ) (p : ℕ)
+    (big : 2≤B) (dim : (n:ℝ)≤B) (len : (h:ℝ)≤B) (m : cmat.entry_bound n n H B)
+    (s : cmat.entry_bound n h A (B^p)) (t : cmat.entry_bound n h (cmat.mul n T A) (B^p)) :
+    cmat.radius n (cmat.inv n T)≤B^(2*p+5)
+  have iso' := unitary.inverse_mem n H T nz iso
+  have neg' := cmat.negative_frame.move n h H A T neg iso
+  apply cmat.negative_frame.radius n h H P _ herm pos neg' _ iso' B p big dim len m t
+  intro i hi j hj
+  rw [←cmat.mul_assoc,cmat.mul_congr_left n _ cmat.id A i j (cmat.inv_mul_eq_id n T nz i hi),cmat.mul_id_left n A i j hi]
+  exact s i hi j hj
+
++ cmat.negative_frame.compare (n h : ℕ) (H P A : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H) (pos : cmat.positive_kernel n h H P) (neg : cmat.negative_frame n h H A)
+    (X Y T : ℕ → ℕ → ℂ) (ux : cmat.is_unitary n H X) (uy : cmat.is_unitary n H Y)
+    (rx : cmat.det n X≠complex.zero) (ry : cmat.det n Y≠complex.zero)
+    (eq : cmat.eq_on n T (cmat.mul n (cmat.inv n X) Y))
+    (B : ℝ) (p : ℕ) (big : 2≤B) (dim : (n:ℝ)≤B) (len : (h:ℝ)≤B) (m : cmat.entry_bound n n H B)
+    (s : cmat.entry_bound n h (cmat.mul n (cmat.inv n X) A) (B^p))
+    (t : cmat.entry_bound n h (cmat.mul n (cmat.inv n Y) A) (B^p)) :
+    cmat.det n T≠complex.zero ∧ cmat.radius n T≤B^(2*p+5) ∧ cmat.radius n (cmat.inv n T)≤B^(2*p+5)
+  have v := unitary.inverse_mem n H X rx ux
+  have u := unitary.representative n H T _ eq (unitary.mul_mem n H _ _ v uy)
+  have w := cmat.negative_frame.move n h H A (cmat.inv n Y) neg (unitary.inverse_mem n H Y ry uy)
+  have right : cmat.eq_on n (cmat.mul n T (cmat.inv n Y)) (cmat.inv n X)
+    intro i hi j hj
+    rw [cmat.mul_congr_left n T _ _ i j (eq i hi),cmat.mul_assoc,cmat.mul_congr_right n _ _ cmat.id i j (by intro k hk;exact cmat.mul_inv_eq_id n Y ry k hk j hj),cmat.mul_id_right n _ i j hj]
+  have reg : cmat.det n T≠complex.zero
+    apply cmat.det_of_inverse_product n T (cmat.mul n (cmat.inv n Y) X)
+    intro i hi j hj;rw [←cmat.mul_assoc,cmat.mul_congr_left n _ _ X i j (right i hi)]
+    exact cmat.inv_mul_eq_id n X rx i hi j hj
+  have g : cmat.entry_bound n h (cmat.mul n T (cmat.mul n (cmat.inv n Y) A)) (B^p)
+    intro i hi j hj;rw [←cmat.mul_assoc,cmat.mul_congr_left n _ _ A i j (right i hi)]
+    exact s i hi j hj
+  exact ⟨reg,cmat.negative_frame.radius n h H P _ herm pos w T u B p big dim len m t g,cmat.negative_frame.reverse n h H P _ herm pos w T u reg B p big dim len m t g⟩

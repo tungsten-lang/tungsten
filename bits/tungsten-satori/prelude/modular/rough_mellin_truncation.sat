@@ -1,0 +1,54 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Lib/LFunction/PrimeError.lean. On every bounded interval we can use a
+-- single finite truncation even though the defining cutoff depends on x.
+import modular.smoothed_prime_error
+import modular.mellin_partial_atom
+
+-> pcount.cut (Q : ℕ) (Λ : ℕ → ℝ) (m : ℕ) : ℝ := if pcount.rough Q m then Λ m else 0
+
+-> pcount.dterm (Q : ℕ) (Λ : ℕ → ℝ) (s : ℂ) (k : ℕ) : ℂ :=
+  complex.smul (pcount.cut Q Λ (k+1)) (cpow_real ((k+1:ℕ):ℝ) (complex.neg s))
+
+-> pcount.itrunc (q : ℝ) (Q : ℕ) (Λ : ℕ → ℝ) (s : ℂ) (X : ℝ) (k : ℕ) : ℂ :=
+  complex.smul (pcount.cut Q Λ (k+1)) (cint (mellin.atom q ((k+1:ℕ):ℝ) s) 1 X)
+
+-> pcount.density (q : ℝ) (Q : ℕ) (Λ : ℕ → ℝ) (s : ℂ) (x : ℝ) : ℂ :=
+  complex.smul (pcount.smooth q Q Λ x) (mellin.decay s x)
+
++ pcount.fixed (q : ℝ) (Q : ℕ) (Λ : ℕ → ℝ) (x X : ℝ) (p : 2≤q) (px : 1≤x) (le : x≤X) :
+    pcount.smooth q Q Λ x=(∑ k<nat_floor (2*q*X), pcount.term q Q Λ x (k+1))
+  have a := nat_floor.mono (2*q*x) (2*q*X) (by nlinarith) (by nlinarith)
+  have aux : ∀ n : ℕ, nat_floor (2*q*x)≤n →
+      (∑ k<n+1, pcount.term q Q Λ x k)=pcount.smooth q Q Λ x
+    intro n hn
+    set N := nat_floor (2*q*x)+1 with eq
+    have len : n+1=N+(n+1-N) := by omega
+    have z : (∑ i<n+1-N, pcount.term q Q Λ x (N+i))=0
+      apply sum_below.eq_zero.real;intro i hi
+      exact pcount.term.finite q Q Λ x (by linarith) (by linarith) _ (by omega)
+    rw [len,sum_below.split.real,z,add_zero.real,eq];rfl
+  have e : ¬pcount.rough Q 0 := by intro h;obtain ⟨i,l,r,b⟩ := h;omega
+  have zero : pcount.term q Q Λ x 0=0 := by unfold pcount.term;rw [if_neg e]
+  have v := aux _ a;rw [sum_range_succ'.real,zero,add_zero.real] at v;exact v.symm
+
++ pcount.integrate_sum (q : ℝ) (Q : ℕ) (Λ : ℕ → ℝ) (s : ℂ) (X : ℝ) (p : 2≤q) (px : 1≤X) (n : ℕ) :
+    c_has_integral (fun x => complex.smul (∑ k<n, pcount.term q Q Λ x (k+1)) (mellin.decay s x)) 1 X
+      (csum n (pcount.itrunc q Q Λ s X))
+  induction n with i ih
+  · rw [csum.zero];apply compact.vanish _ _ _ px;intro x l r;rw [sum_below_zero];ring
+  have v := c_has_integral.scale_real _ _ _ (pcount.cut Q Λ (i+1)) _ (mellin.atom.integrable q ((i+1:ℕ):ℝ) s 1 X p (by linarith) px)
+  have e : pcount.itrunc q Q Λ s X i=complex.smul (pcount.cut Q Λ (i+1)) (cint (mellin.atom q ((i+1:ℕ):ℝ) s) 1 X) := by rfl
+  rw [succ_eq_add_one.nat,csum.succ,e]
+  apply c_has_integral.congr _ _ _ _ _ (c_has_integral.add _ _ _ _ _ _ ih v)
+  intro x l r;rw [sum_below_succ]
+  have h : pcount.term q Q Λ x (i+1)=pcount.cut Q Λ (i+1)*mellin.bump q (((i+1:ℕ):ℝ)/x)
+    unfold pcount.term pcount.cut
+    by_cases hit : pcount.rough Q (i+1)
+    · rw [if_pos hit,if_pos hit]
+    rw [if_neg hit,if_neg hit,zero_mul.real]
+  rw [h];unfold mellin.atom;ring
+
++ pcount.integrate (q : ℝ) (Q : ℕ) (Λ : ℕ → ℝ) (s : ℂ) (X : ℝ) (p : 2≤q) (px : 1≤X) :
+    c_has_integral (pcount.density q Q Λ s) 1 X (csum (nat_floor (2*q*X)) (pcount.itrunc q Q Λ s X))
+  apply c_has_integral.congr _ _ _ _ _ (pcount.integrate_sum q Q Λ s X p px (nat_floor (2*q*X)))
+  intro x l r;unfold pcount.density;rw [pcount.fixed q Q Λ x X p l r]

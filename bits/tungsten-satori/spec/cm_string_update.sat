@@ -1,0 +1,5 @@
+import modular.cm_string_update
+
+#axioms cuwa.band.multiple
+#axioms cuwa.string_update.rational
+#axioms cuwa.string_update.embedded

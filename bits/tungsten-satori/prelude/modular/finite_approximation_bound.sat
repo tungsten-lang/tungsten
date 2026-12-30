@@ -1,0 +1,10 @@
+-- A uniform scaled estimate on all witnesses passes to the limit.
+import modular.finite_approximation_pairs
+
++ fin_filter.approx.bound (P : α → β → Prop) (w : α → β → ℝ) (b t U : ℝ) (pos : 0<t)
+    (h : fin_filter.approx P w b) (est : ∀ a u, P a u → t*w a u≤U) : t*b≤U
+  by_contra no
+  have lt : U/t<b := (div_lt_iff.real U b t pos).mpr (by nlinarith)
+  obtain ⟨a,u,p,x⟩ := h (U/t) lt
+  have hi := (div_lt_iff.real U (w a u) t pos).mp x
+  nlinarith [est a u p]

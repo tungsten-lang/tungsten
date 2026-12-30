@@ -1,0 +1,9 @@
+import modular.period_weight_layers
+
+#axioms pw.const
+#axioms pw.single
+#axioms pw.plus
+#axioms pw.cut
+#axioms pw.clip.good
+#axioms pw.nonneg
+#axioms pw.balance

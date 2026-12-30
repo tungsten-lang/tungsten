@@ -1,0 +1,96 @@
+-- A real log coordinate log(a)/n encodes the rate a^(1/n).
+-- Total arithmetic uses positive defaults. The certificate checker
+-- separately rejects malformed roots, including degree zero.
+import log.polygon
+
+structure fw.Root := (a : ℝ) (n : ℕ)
+
+-> fw.ok (x : fw.Root) : Prop := 0 < x.a ∧ 0 < x.n
+-> fw.rad (x : fw.Root) : ℝ := fme.pos x.a
+-> fw.den (x : fw.Root) : ℕ := if 0 < x.n then x.n else 1
+-> fw.val (x : fw.Root) : ℝ := log (fw.rad x) / (fw.den x : ℝ)
+-> fw.fix (x : fw.Root) : fw.Root := fw.Root.mk (fw.rad x) (fw.den x)
+
++ fw.positive (x : fw.Root) : 0 < fw.rad x
+  exact fme.positive x.a
+
++ fw.degree (x : fw.Root) : 0 < fw.den x
+  unfold fw.den; by_cases i : 0 < x.n
+  · rw [if_pos i]; exact i
+  · rw [if_neg i]; decide
+
++ fw.pos (x : fw.Root) : 0 < (fw.den x : ℝ)
+  exact (cast_pos.real _).mpr (fw.degree x)
+
++ fw.base (x : fw.Root) : log (fw.rad x) = fw.val x * (fw.den x : ℝ)
+  exact (mul_div_cancel.real (log (fw.rad x)) (fw.den x:ℝ) (by linarith [fw.pos x])).symm
+
++ fw.read (a : ℝ) (n : ℕ) (i : 0 < a) (j : 0 < n) :
+    fw.val (fw.Root.mk a n) = log a / (n:ℝ)
+  change log (fme.pos a) / ((if 0 < n then n else 1 : ℕ):ℝ) = log a / (n:ℝ)
+  rw [fme.pos_eq a i,if_pos j]
+
++ fw.fixed (x : fw.Root) : fw.ok (fw.fix x) ∧ fw.val (fw.fix x) = fw.val x
+  constructor
+  · change 0 < fw.rad x ∧ 0 < fw.den x; exact ⟨fw.positive x,fw.degree x⟩
+  · exact fw.read _ _ (fw.positive x) (fw.degree x)
+
++ fw.rate (x : fw.Root) (k : fw.ok x) : (exp (fw.val x))^x.n = x.a
+  have h : (x.n:ℝ)*fw.val x = log x.a
+    have p := fw.base x
+    rw [fw.rad,fme.pos_eq x.a k.1,fw.den,if_pos k.2] at p
+    rw [mul_comm.real]; exact p.symm
+  rw [←exp_nat_mul,h,exp_log _ k.1]
+
+-- Reduce cross powers by a common factor. Check the proposed
+-- multipliers directly, so correctness only needs a positive
+-- common degree and does not depend on gcd being maximal.
+structure fw.Weights := (l : ℕ) (r : ℕ)
+
+-> fw.fits (a b : ℕ) (z : fw.Weights) : Prop :=
+  0 < z.l ∧ a*z.l = b*z.r
+
+-> fw.reduce (a b : ℕ) (z : fw.Weights) : fw.Weights :=
+  if fw.fits a b z then z else fw.Weights.mk b a
+
+-> fw.align (a b : ℕ) : fw.Weights :=
+  fw.reduce a b (fw.Weights.mk (b / gcd a b) (a / gcd a b))
+
++ fw.reduce_ok (a b : ℕ) (i : 0 < b) (z : fw.Weights) :
+    fw.fits a b (fw.reduce a b z)
+  unfold fw.reduce; by_cases h : fw.fits a b z
+  · rw [if_pos h]; exact h
+  · rw [if_neg h]; change 0 < b ∧ a*b = b*a; exact ⟨i,by ring⟩
+
+-> fw.weights (x y : fw.Root) : fw.Weights := fw.align (fw.den x) (fw.den y)
+-> fw.common (x y : fw.Root) : ℕ := fw.den x * (fw.weights x y).l
+
++ fw.aligned (x y : fw.Root) :
+    0 < fw.common x y ∧ fw.common x y = fw.den y * (fw.weights x y).r
+  have h : fw.fits (fw.den x) (fw.den y) (fw.weights x y)
+    unfold fw.weights; unfold fw.align
+    exact fw.reduce_ok _ _ (fw.degree y) _
+  exact ⟨mul_pos.nat _ _ (fw.degree x) h.1,h.2⟩
+
+-> fw.power (x : fw.Root) (n : ℕ) : ℝ := (fw.rad x)^n
+
++ fw.pow_pos (x : fw.Root) (n : ℕ) : 0 < fw.power x n
+  exact pow_pos.real _ _ (fw.positive x)
+
++ fw.scaled (x : fw.Root) (n k : ℕ) (h : k = fw.den x * n) :
+    log (fw.power x n) = fw.val x * (k:ℝ)
+  rw [fw.power,log_pow _ _ (fw.positive x),fw.base x,h,cast_mul.real]; ring
+
+-> fw.cmp (w : Prop) (x y : fw.Root) : Prop :=
+  mx.cmp w (fw.power x (fw.weights x y).l) (fw.power y (fw.weights x y).r)
+
++ fw.cmp_at (w : Prop) (x y : fw.Root) :
+    fw.cmp w x y ↔ mx.cmp w (fw.val x) (fw.val y)
+  have a := fw.aligned x y
+  have e := fw.scaled x (fw.weights x y).l (fw.common x y) rfl
+  have f := fw.scaled y (fw.weights x y).r (fw.common x y) a.2
+  have p := (cast_pos.real _).mpr a.1
+  rw [fw.cmp,←fme.log_cmp _ _ _ (fw.pow_pos x (fw.weights x y).l) (fw.pow_pos y (fw.weights x y).r),e,f,mx.scale _ _ _ _ p]
+
++ fw.lt (x y : fw.Root) : fw.cmp False x y ↔ fw.val x < fw.val y
+  rw [fw.cmp_at]; simp only [mx.cmp]

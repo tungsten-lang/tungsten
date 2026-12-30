@@ -1,0 +1,7 @@
+import modular.product_rule_ball_mass
+
+#axioms amp.product_mass.eq
+#axioms amp.product_mass.rectangle
+#axioms AmpRule.positive.real_weights
+#axioms amp.product_mass.homogeneous
+#axioms fgl.arch.rball.product

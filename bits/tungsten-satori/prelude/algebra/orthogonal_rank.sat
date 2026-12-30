@@ -1,7 +1,7 @@
 -- Two steps of symmetric elimination in arbitrary signature.
 -- If there is no pivot left the residual form is alternating as well
 -- as symmetric, so it vanishes by polarization. Zero pads a missing slot.
-import finite_rank
+import finite.rank
 
 + ortho.pivot.rat (m : ℚ → ℚ → α → α → α) (o : α) (K : α → α → ℚ)
     (sym : ∀ x y, K x y = K y x) (lin : ∀ a b x y z, K (m a b x y) z = a*K x z + b*K y z)

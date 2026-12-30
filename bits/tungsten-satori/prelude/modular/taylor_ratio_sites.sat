@@ -1,0 +1,48 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Data at a quadruple of marked nodes. The family of character
+-- pairings is required on the shear orbit of one weight.
+import modular.taylor_cyclic_image
+
+structure RatioSite ρ α σ :=
+  (idx : ρ)
+  (model : SectionChart α σ)
+  (left : σ → σ)
+  (right : σ → σ)
+  (power : ℕ)
+  (grid : ℕ)
+
+-> tz.chart (D : ρ → FlagSite σ τ η δ) (S : RatioSite ρ α σ) : SectionChart α σ :=
+  iz.chart (D S.idx).geom (D S.idx).family (D S.idx).rank S.model
+
+-> tz.point (D : ρ → FlagSite σ τ η δ) (S : RatioSite ρ α σ) (p : ℕ) (e : σ) : σ :=
+  tz.image (D S.idx).geom S.left (p^S.power) e
+
+-> tz.site (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (z : α) (d : ℝ) (p i : ℕ)
+    (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (S : RatioSite ρ α σ) : Prop :=
+  iz.model (D S.idx).geom (D S.idx).family (D S.idx).rank ∧
+    hz.geometry (D S.idx).geom (D S.idx).family p ∧
+    nz.shape (tz.chart D S) P.U (D S.idx).rank ∧ nz.levels (D S.idx).geom (tz.chart D S) ∧
+    nz.model (D S.idx).geom (fz.extend (D S.idx).geom (D S.idx).family
+      (gz.fibre (D S.idx).geom (D S.idx).family (D S.idx).rank)) (D S.idx).rank p P (D S.idx).Z (tz.chart D S) (bz.nodes T i) ∧
+    jz.after (D S.idx).geom p S.grid ∧ d≤((p^S.power:ℕ):ℝ)/jz.scale p S.grid ∧
+    tz.orbit (tz.chart D S) A S.left S.right F L z ∧
+    sz.split (tz.chart D S) S.left S.right T (((p^S.power:ℕ):ℝ)/jz.scale p S.grid) ∧
+    bz.weights (tz.chart D S).U 3 (yx.four T.down T.y T.up T.up)
+
++ tz.prepare (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (z : α) (a d : ℝ) (p u n i : ℕ) (mask : ℝ → σ)
+    (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (S : RatioSite ρ α σ)
+    (k : tx.space P.U) (hd : 0<d) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (act : tz.action P.U A p mask F L) (strip : tz.strip A p u n a d mask F z)
+    (data : tz.site D P A T z d p i F L S) :
+    bz.base (tz.chart D S) P.U ∧ bz.linear (tz.chart D S) ∧ ez.stable (D S.idx).geom (tz.chart D S) ∧
+    tz.pencil (D S.idx).geom A S.left S.right (sz.test A p u (n+1) a d mask) (sz.test A p u n a d mask)
+  obtain ⟨o,geo,form,levels,source,after,scale,orbit,axes,weights⟩ := data
+  set C := tz.chart D S with eq
+  have c0 : (((D S.idx).geom).A).J=C.J := by rw [eq];rfl
+  obtain ⟨l,j⟩ := nz.linear _ _ _ o C c0 levels
+  obtain ⟨f0,w⟩ := nz.geometry _ _ _ o C P.U j form
+  have b : bz.base C P.U := by rw [eq] at f0;rw [eq];exact iz.base (D S.idx).geom (D S.idx).family (D S.idx).rank S.model P.U f0
+  have h : mz.chart (D S.idx).geom (D S.idx).rank C P.U := ⟨k,b,w,j,o.2.2.2,o.2.2.1,source.1,mz.bottom _ _ _ o,o.1.1.2.1.2.1⟩
+  exact ⟨b,l,j,tz.graphs _ _ C P.U A h l S.left S.right T weights opp p u n a d _ hd scale mask F L z axes act strip orbit⟩

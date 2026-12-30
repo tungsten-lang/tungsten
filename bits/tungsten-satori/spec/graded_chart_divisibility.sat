@@ -1,0 +1,3 @@
+import modular.graded_chart_divisibility
+
+#axioms cuwa.chart_divisibility.of_transition

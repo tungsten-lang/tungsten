@@ -1,0 +1,66 @@
+-- Specializing the nonvanishing estimate to indicator weights
+-- controls each individual denominator factor.
+import modular.weight_minor_variation
+import modular.polar_integral_limit
+import modular.polar_matrix_limits
+import algebra.valuation_extend
+
++ cmat.indef_unitary.det_abs (n : ℕ) (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s)
+    (X : ℕ → ℕ → ℂ) (u : cmat.is_indef_unitary n s X) : complex.abs (cmat.det n X)=1
+  have t := cmat.indef_unitary_principal_minor_compl n s hs X u (fun _ => True)
+  rw [cmat.principal_minor_of_forall_not n _ X (by intro i hi h;exact h trivial),cmat.principal_minor_of_forall n _ X (by intro i hi;trivial)] at t
+  have e : complex.abs (cmat.det n X)*complex.abs (cmat.det n X)=1
+    have y : complex.abs (complex.mul (cmat.det n X) (complex.conj (cmat.det n X)))=1 := by rw [←t,complex.abs_one_eq]
+    rw [complex.abs_mul,complex.abs_conj] at y
+    exact y
+  nlinarith [complex.abs_nonneg (cmat.det n X)]
+
++ hmat.weight_minors.indicator (n : ℕ) (hn : 1≤n) (P : ℕ → Prop) (A : ℕ → ℕ → ℂ) (nz : cmat.det n A≠complex.zero) :
+    hmat.weight_minors n (fun i => -(if P i then (-1 : ℤ) else 0)) A=cmat.principal_minor n P A
+  have l : ∀ i<n, 0≤ -(if P i then (-1 : ℤ) else 0)
+    intro i hi;by_cases e : P i
+    · rw [if_pos e];omega
+    rw [if_neg e];omega
+  have h : ∀ i<n, -(if P i then (-1 : ℤ) else 0)≤1
+    intro i hi;by_cases e : P i
+    · rw [if_pos e];omega
+    rw [if_neg e];omega
+  rw [hmat.weight_minors_eq_bounds n hn _ A nz 0 1 l h]
+  unfold hmat.weight_minors_bounds
+  have z : hmat.czpow (cmat.det n A) 0=complex.one := by unfold hmat.czpow;trivial
+  have one : ∀ f, cprod_c 1 f=f 0
+    intro f;have g := cprod_c.succ_eq 0 f;rw [cprod_c.zero_eq,complex.one_mul] at g;exact g
+  rw [z,complex.one_mul,one]
+  apply cmat.principal_minor_congr
+  · intro i hi;by_cases w : P i
+    · rw [if_pos w];constructor; (intro t;exact w); intro t;omega
+    rw [if_neg w];constructor; (intro t;omega);intro t;exfalso;exact w t
+  intro i hi j hj a b;rfl
+
++ dsnear.polar.minor_bounds (n : ℕ) (s : ℕ → ℝ) (pos : 1≤n) (hs : cmat.is_sign_vec n s)
+    (A K Z x : ℕ → ℕ → ℂ) (u : cmat.is_indef_unitary n s A) (a : cmat.polar.factors n s A K Z) (hx : cmat.in_max_compact n s x) :
+    let V := cmat.mul n (cmat.mul n (cmat.adj x) Z) x in
+    complex.abs (cmat.det n V)=1 ∧ ∀ P, 1≤complex.abs (cmat.principal_minor n P V)
+  constructor
+  · rw [cmat.det_unitary_conj n Z x hx.2.1];exact cmat.indef_unitary.det_abs n s hs Z a.unit
+  intro P
+  have t := dsnear.polar.nonzero n s hs A K Z u a.compact a.unit a.positive a.product (fun i => if P i then (-1 : ℤ) else 0) x hx
+  have nz : cmat.det n (cmat.mul n (cmat.mul n (cmat.adj x) Z) x)≠complex.zero
+    rw [cmat.det_unitary_conj n Z x hx.2.1];exact (cmat.indef_unitary_inv_eq n s hs Z a.unit).1
+  rw [hmat.weight_minors.indicator n pos P _ nz] at t;exact t
+
++ hmat.weight_minors.reciprocal_gap (n L : ℕ) (w : ℕ → ℤ) (X Y : ℕ → ℕ → ℂ)
+    (pos : 1≤n) (low : ∀ i<n, -(L : ℤ)≤w i) (up : ∀ i<n, w i≤(L : ℤ))
+    (u : complex.abs (cmat.det n X)=1 ∧ ∀ P, 1≤complex.abs (cmat.principal_minor n P X))
+    (v : complex.abs (cmat.det n Y)=1 ∧ ∀ P, 1≤complex.abs (cmat.principal_minor n P Y))
+    (B δ : ℝ) (one : 1≤B) (p : 0≤δ) (x : cmat.entry_bound n n X B) (y : cmat.entry_bound n n Y B)
+    (diff : cmat.entry_gap n X Y δ) :
+    complex.disk_gap (complex.inv (hmat.weight_minors n w X)) (complex.inv (hmat.weight_minors n w Y)) (3*(L : ℝ)*(δ*(2*((n : ℝ)*B))^n))
+  have a := u.1;have b := v.1
+  have hx : cmat.det n X≠complex.zero := by intro e;rw [e,complex.abs_zero] at a;linarith
+  have hy : cmat.det n Y≠complex.zero := by intro e;rw [e,complex.abs_zero] at b;linarith
+  apply hmat.weight_minors.product_gap n L w X Y complex.inv _ complex.inv_one complex.inv_product pos low up hx hy
+  · rw [complex.inv_inv _ hx,complex.inv_inv _ hy]
+    exact ⟨by linarith,by linarith,cmat.entry_gap.det n (n : ℝ) B δ one (cast_nonneg.real n) p (by linarith) X Y x y diff⟩
+  intro P
+  exact complex.disk_gap.inv _ _ _ (u.2 P) (v.2 P) (cmat.entry_gap.minor n P X Y B δ one p x y diff)

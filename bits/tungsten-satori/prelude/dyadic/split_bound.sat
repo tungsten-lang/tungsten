@@ -1,0 +1,42 @@
+-- For a fixed family the observation overhead is only linear
+-- in the tensor exponent. Absorb it in the comparison gap.
+import dyadic.split_powers
+
++ lrank.robust (d n m g h b k : ℕ) (hn : 0 < n) (sz : (m:ℝ) ≤ 2^b)
+    (V : ℕ → ℕ → Prop) (plan : lam.plan d n V) (w : ℕ → ℝ) (pos : sbox.weights n w)
+    (P : ℕ → Prop) (all : ∀ i < d+2, P i) (M : da.Form) (r : ℝ) (p : lrank.cost n V w g M r)
+    (c : da.Cert (d+2) k h (2+n*b) (dj.diag m P) M) :
+    (m:ℝ) ≤ ((n:ℝ)*(bf.width (g+h*(d+2)+n*b) b:ℝ))*((k:ℝ)*r)
+  obtain ⟨W,u,e⟩ := c
+  have q := lam.collect d n (g+h*(d+2)) V (fun _ => True) (fun i => da.act (d+2) M (W i)) r k
+    (by intro i hi; exact lrank.trial d n g h V w hn pos M r p (W i) (u i))
+  rw [mul_assoc.real]; exact lam.partition_bound d n m _ b sz V plan P all _ _ q e
+
++ lrank.growth (n a m N : ℕ) :
+    ∃ k : ℕ, N ≤ k ∧ 2 ≤ k ∧ (n:ℝ)*(bf.width (a*k) (m*k):ℝ) ≤ 2^k
+  obtain ⟨k,hk,pk,w⟩ := dx.growth (n*bf.width a m) N
+  have t : bf.width (a*k) (m*k) ≤ bf.width a m*k
+    unfold bf.width; simp only [right_distrib.nat]; omega
+  have p := mul_le_mul_left.nat n _ _ t; rw [←mul_assoc.nat] at p
+  have e : n*bf.width (a*k) (m*k) ≤ 2^k := by omega
+  have f := (dq.cast _ _).mp e
+  rw [cast_mul.real] at f; exact ⟨k,hk,pk,f⟩
+
++ lrank.bound (d n m g : ℕ) (hn : 0 < n) (V : ℕ → ℕ → Prop) (plan : lam.plan d n V)
+    (w : ℕ → ℝ) (pos : sbox.weights n w) (P : ℕ → Prop) (all : ∀ i < d+2, P i)
+    (M : da.Form) (r : ℝ) (p : lrank.cost n V w g M r) (cmp : da.Order (d+2) (dj.diag m P) M) :
+    (m:ℝ) ≤ 4*r
+  obtain ⟨h,N,run⟩ := cmp 1 (by decide) (2+n*m) (by omega)
+  obtain ⟨k,hk,pk,t⟩ := lrank.growth n (g+h*(d+2)+n*m) m N
+  obtain ⟨l,pay,a⟩ := run k hk
+  have s := lrank.valid n V w g M r p
+  have b := da.transfer _ _ _ _ _ _ _ _ (da.symm _ _ (sbox.diagonal_power m P k)) (da.refl (da.pow M k))
+    (da.finite_pow _ (dj.finite m P) k) (da.finite_pow _ s.1 k) a
+  have z : 2+n*(m*k) ≤ (2+n*m)*k := by rw [right_distrib.nat,mul_assoc.nat]; omega
+  have c := da.pad (d+2) l l (h*k) (h*k) ((2+n*m)*k) (2+n*(m*k)) (by omega) _ _ (da.finite_pow _ s.1 k) b (by omega) (by omega) z
+  have u := lrank.robust d n (m^k) (g*k) (h*k) (m*k) l hn (sbox.size m k) V plan w pos P all _ _ (lrank.power _ _ _ _ _ _ p k) c
+  have f : g*k+h*k*(d+2)+n*(m*k) = (g+h*(d+2)+n*m)*k := by ring
+  rw [cast_pow.real,f] at u
+  have e := pay.2; rw [one_mul.real,exp_nat_mul,exp_log 2 (by decide)] at e
+  have nn := mul_nonneg.real _ _ (cast_nonneg.real n) (cast_nonneg.real (bf.width ((g+h*(d+2)+n*m)*k) (m*k)))
+  exact sw.cancel k pk (m:ℝ) r _ (l:ℝ) (by linarith [s.2]) nn (cast_nonneg.real l) t e u

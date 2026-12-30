@@ -1,0 +1,31 @@
+-- Simultaneous interpolation in a prescribed metric subspace of source functions.
+import algebra.coefficient_columns
+import algebra.finite_function_samples
+
+-> MetricFrame.interpolate_columns (S : MetricFrame) (e : ℕ → α → ℂ) (I : FunctionSamples α) (data : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul S.dim S.basis (cmat.mul I.size (I.cardinals S.dim (period.columns S.ambient e S.basis)) data)
+
++ MetricFrame.interpolate_columns_project (S : MetricFrame) (e : ℕ → α → ℂ) (I : FunctionSamples α) (data : ℕ → ℕ → ℂ) (reg : S.regular) :
+    S.project_columns (S.interpolate_columns e I data)=S.interpolate_columns e I data
+  funext i; funext a; unfold MetricFrame.interpolate_columns MetricFrame.project_columns
+  exact cmat.project_frame_fixes_span S.ambient S.dim S.metric S.basis _ reg i a
+
++ MetricFrame.interpolate_columns_at (S : MetricFrame) (e : ℕ → α → ℂ) (I : FunctionSamples α) (D : α → Prop)
+    (base : I.basis S.dim (period.columns S.ambient e S.basis) D) (data : ℕ → ℕ → ℂ) (h a : ℕ) (hh : h<I.size) :
+    period.columns S.ambient e (S.interpolate_columns e I data) a (I.point h)=data h a
+  unfold MetricFrame.interpolate_columns; rw [period.columns_mul]
+  exact FunctionSamples.basis.interpolate_values I S.dim (period.columns S.ambient e S.basis) D base (fun q => data q a) h hh
+
++ MetricFrame.interpolate_columns_transport (S : MetricFrame) (e : ℕ → α → ℂ) (I : FunctionSamples α) (D : α → Prop)
+    (base : I.basis S.dim (period.columns S.ambient e S.basis) D) (data : ℕ → ℕ → ℂ) (h : ℕ) (hh : h<I.size) (x : α) (z : ℂ)
+    (moves : ∀ i<S.dim, period.columns S.ambient e S.basis i x=complex.mul z (period.columns S.ambient e S.basis i (I.point h))) :
+    ∀ a, period.columns S.ambient e (S.interpolate_columns e I data) a x=complex.mul z (data h a)
+  intro a; rw [←MetricFrame.interpolate_columns_at S e I D base data h a hh]
+  set A := cmat.mul I.size (I.cardinals S.dim (period.columns S.ambient e S.basis)) data with hA
+  unfold MetricFrame.interpolate_columns; simp only [←hA,period.columns_mul]
+  unfold period.columns period.synthesis at moves ⊢; rw [←csum.scale_left]
+  apply csum.congr; intro i ii; rw [moves i ii]; ring
+
+#axioms MetricFrame.interpolate_columns_project
+#axioms MetricFrame.interpolate_columns_at
+#axioms MetricFrame.interpolate_columns_transport

@@ -1,0 +1,23 @@
+-- Price a signed power basis using the column and scale bounds.
+import modular.signed_completion_bound
+import modular.bessel_power_basis
+
++ bframe.basis.bounded (k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ) (c : ℕ → ℝ)
+    (pos : 0<N) (nz : p≠complex.zero) (B : ℝ) (b : 2≤B) (n : ((2*k+2 : ℕ) : ℝ)≤B)
+    (g : bframe.moments k (bframe.columns (fun j => w j-a) c))
+    (v : cmat.entry_bound (2*k+2) (2*k+2) (bframe.columns (fun j => w j-a) c) B)
+    (hi : ∀ i<k+2, complex.abs (bframe.scale k N p i)≤B)
+    (lo : ∀ i<k+2, complex.abs (complex.inv (bframe.scale k N p i))≤B) :
+    ∃ U, bframe.basis k w a N p U ∧ cmat.entry_bound (2*k+2) (2*k+2) U (B^(2*(10+40*(k+2))))
+  have l : B≤B^2 := by nlinarith
+  have z := bframe.scale.nonzero k N p pos nz
+  have u : cmat.entry_bound (2*k+2) (k+2) (bframe.scaled (bframe.columns (fun j => w j-a) c) (bframe.scale k N p)) (B^2)
+    intro r hr i h; unfold bframe.scaled
+    have e : B^2=B*B := by ring
+    rw [complex.abs_mul,e]
+    exact mul_le_mul.real _ _ _ _ (hi i h) (v r hr i (by omega)) (complex.abs_nonneg _) (by linarith)
+  have low : ∀ i<k+2, complex.abs (complex.inv (bframe.scale k N p i))≤B^2
+    intro i h; exact le_trans.real _ _ _ (lo i h) l
+  obtain ⟨U,r,e,f⟩ := bframe.moments.complete_bound k (bframe.columns (fun j => w j-a) c) (bframe.scale k N p) g z (B^2) (by linarith) (by linarith) (cmat.entry_bound.weaken _ _ _ _ _ v l) u low (complex.of_real N) (bframe.scale.head k N p) (bframe.scale.middle k N p pos)
+  rw [←pow_mul.real] at f
+  exact ⟨U,⟨bframe.regular k _ _ (bframe.positive N pos) r,r,bframe.chain.of_columns k w a N p U c pos nz e⟩,f⟩

@@ -1,0 +1,7 @@
+import modular.cone_distance_identities
+
+#axioms bp.diag
+#axioms bp.zero_dist
+#axioms bp.dist_congr
+#axioms bp.inner_congr
+#axioms bp.twice

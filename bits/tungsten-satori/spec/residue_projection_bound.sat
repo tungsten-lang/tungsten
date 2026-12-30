@@ -1,0 +1,6 @@
+import modular.residue_projection_bound
+
+#axioms rc.diag
+#axioms rc.young
+#axioms rc.defect
+#axioms rc.preserve

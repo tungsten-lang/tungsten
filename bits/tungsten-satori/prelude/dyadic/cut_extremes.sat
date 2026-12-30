@@ -1,0 +1,36 @@
+-- Zero and full prices are detected exactly by the cuts with
+-- positive mass. The conclusions ignore repeated and unused rows.
+import dyadic.anchored_cuts
+import sum_support
+import circular_separation
+
++ dmix.zero (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (pos : ∀ i < n, 0 ≤ w i) (P : ℕ → Prop) :
+    dmix.cost d n U w P = 0 ↔ ∀ i < n, 0 < w i → ¬db.crosses d (U i) P
+  have a : ∀ i < n, 0 ≤ (if db.crosses d (U i) P then w i else 0)
+    intro i hi; by_cases e : db.crosses d (U i) P
+    · rw [if_pos e]; exact pos i hi
+    rw [if_neg e]; linarith
+  rw [dmix.cost,sum_below.eq_zero_iff.real _ _ a]
+  constructor
+  · intro q i hi p e; have b := q i hi; rw [if_pos e] at b; linarith
+  intro q i hi; by_cases e : db.crosses d (U i) P
+  · rw [if_pos e]; have t : ¬0 < w i := by intro r; exact q i hi r e
+    linarith [pos i hi]
+  rw [if_neg e]
+
++ dmix.full (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (pos : ∀ i < n, 0 ≤ w i) (P : ℕ → Prop) :
+    dmix.cost d n U w P = (∑ i < n, w i) ↔ ∀ i < n, 0 < w i → db.crosses d (U i) P
+  have a : ∀ i < n, 0 ≤ w i-(if db.crosses d (U i) P then w i else 0)
+    intro i hi; by_cases e : db.crosses d (U i) P
+    · rw [if_pos e]; linarith
+    rw [if_neg e]; linarith [pos i hi]
+  have t := sum_below.eq_zero_iff.real _ _ a; rw [sum_sub.real] at t
+  unfold dmix.cost; constructor
+  · intro q i hi p; by_contra bad
+    have b := t.mp (by linarith) i hi; rw [if_neg bad] at b; linarith
+  intro q; apply sum_below.congr; intro i hi
+  by_cases e : db.crosses d (U i) P
+  · rw [if_pos e]
+  rw [if_neg e]
+  have r : ¬0 < w i := by intro u; exact e (q i hi u)
+  linarith [pos i hi]

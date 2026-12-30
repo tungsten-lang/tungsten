@@ -1,0 +1,3 @@
+import modular.sample_node_mass
+
+#axioms amp.node.mass

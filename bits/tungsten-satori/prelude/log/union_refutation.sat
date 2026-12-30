@@ -1,0 +1,41 @@
+-- Match one refutation to every branch, in order. Failure on
+-- a finite union is equivalent to failure on every branch.
+import log.test_refutation
+import log.union
+
+-> frc.reject (t : pg.Test) : list (list fme.Row) → list frc.No → Prop
+  | [], [] => True
+  | [], w :: ws => False
+  | rs :: xs, [] => False
+  | rs :: xs, w :: ws => frc.verify rs t w ∧ frc.reject t xs ws
+
+-> frc.search (xs : list (list fme.Row)) (t : pg.Test) : list frc.No :=
+  map (fun rs => frc.prove rs t) xs
+
++ frc.reject_sound (xs : list (list fme.Row)) (t : pg.Test) :
+    ∀ ws, frc.reject t xs ws → ¬fme.run xs t
+  induction xs with ws h k rs xs ih ws h k
+  · exact k
+  · cases ws with a w ys ind a <;> simp only [frc.reject] at a
+    change fme.test rs t ∨ fme.run xs t at k
+    obtain u | u := k
+    · exact frc.test_sound rs t w a.1 u
+    · exact ih ys a.2 u
+
++ frc.reject_complete (xs : list (list fme.Row)) (t : pg.Test) (h : ¬fme.run xs t) :
+    frc.reject t xs (frc.search xs t)
+  unfold frc.search; unfold fme.run at h; induction xs with h rs xs ih h
+  · simp only [frc.reject,map]
+  · simp only [pg.any] at h
+    simp only [frc.reject,map]
+    exact ⟨frc.test_complete rs t (by tauto),ih (by tauto)⟩
+
++ frc.reject_iff (xs : list (list fme.Row)) (t : pg.Test) :
+    frc.reject t xs (frc.search xs t) ↔ ¬pg.large (fme.contains xs) t
+  rw [←fme.run_iff]; exact ⟨frc.reject_sound xs t _,frc.reject_complete xs t⟩
+
++ frc.union_iff (xs : list (list fme.Row)) (t : pg.Test) :
+    (∃ ws, frc.reject t xs ws) ↔ ¬pg.large (fme.contains xs) t
+  rw [←fme.run_iff]; constructor
+  · intro h; obtain ⟨ws,k⟩ := h; exact frc.reject_sound xs t ws k
+  · intro h; exact ⟨frc.search xs t,frc.reject_complete xs t h⟩

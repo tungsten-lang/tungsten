@@ -1,0 +1,42 @@
+import dyadic.active_mixture
+import dyadic.star_mixture
+
+-- The four singleton rows together with the internal edge.
+-> tree4.row (j i : ℕ) : Prop := if j = 4 then i < 2 else i = j
+
++ tree4.valid : dmix.valid 2 5 tree4.row := by decide
++ tree4.internal : ¬dstar.layout 2 5 tree4.row 2 (fun i => i) (fun j => j%4) := by decide
+
++ tree4.all (s : ℝ) (hs : 0 < s) : db.reweight 2 5 tree4.row s
+  exact (db.reweight_criterion 2 5 tree4.row s hs).mpr tree4.valid
+
++ tree4.equal (s : ℝ) (hs : 0 < s) :
+    db.cut_mixture 2 5 tree4.row (fun _ => (s*log 2)/5) s
+  apply db.compatible_mixture 2 5 tree4.row _ s hs tree4.valid.1 tree4.valid.2
+  · intro i hi; linarith [mul_pos.real _ _ hs (log_pos 2 (by decide))]
+  rw [sum_const.real]; have z : ((5:ℕ):ℝ) = 5 := by decide
+  rw [z]; ring
+
+-- Adding a crossing row destroys the universal property.
+-- Assigning that row weight zero recovers the original family.
+-> tree4.extra (j i : ℕ) : Prop := if j = 5 then i = 1 ∨ i = 2 else tree4.row j i
+
++ tree4.cross : ¬dmix.valid 2 6 tree4.extra := by decide
+
++ tree4.not_all (s : ℝ) (hs : 0 < s) : ¬db.reweight 2 6 tree4.extra s
+  intro h; exact tree4.cross ((db.reweight_criterion 2 6 tree4.extra s hs).mp h)
+
++ tree4.zero (s : ℝ) (hs : 0 < s) (w : ℕ → ℝ) (p : ∀ i < 6, 0 ≤ w i)
+    (e : (∑ i < 6, w i) = s*log 2) (z : w 5 = 0) : db.cut_mixture 2 6 tree4.extra w s
+  apply db.active_mixture 2 6 tree4.extra w s hs _ p e
+  have l : ∀ i < 6, 0 < w i → i < 5
+    intro i hi u; have t : i ≠ 5 := by intro k; rw [k] at u; linarith
+    omega
+  have q : dmix.valid 2 5 tree4.extra := by decide
+  constructor
+  · intro i hi u; exact q.1 i (l i hi u)
+  intro i hi j hj u v; exact q.2 i (l i hi u) j (l j hj v)
+
++ tree4.improper (s : ℝ) (hs : 0 < s) : ¬db.reweight 2 1 (fun _ _ => True) s
+  have q : ¬dmix.valid 2 1 (fun _ _ => True) := by decide
+  intro h; exact q ((db.reweight_criterion 2 1 (fun _ _ => True) s hs).mp h)

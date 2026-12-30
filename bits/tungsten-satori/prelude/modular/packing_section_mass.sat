@@ -1,0 +1,83 @@
+-- Count only nodes in a prescribed set, even if the rule lives on a much larger window.
+import modular.shared_packing_scale
+
++ packing.rescaled.count (C A D : α → Prop) (E : ℕ → α → α → Prop)
+    (S : ℕ → AmpRule α) (s : packing.rescaled C A D E S) (t : ℕ) :
+    packing.list (fun x => C x ∧ D x) (E t) (S t).size (S t).point ∧
+    packing.top (fun x => C x ∧ D x) (E t) (S t).size ∧
+    0≤complex.re ((S t).weight 0) ∧
+    (S t).mass D=complex.re ((S t).weight 0)*((S t).size:ℝ) ∧
+    ∀ H, (S t).mass H=complex.re ((S t).weight 0)*packing.count (S t).size (S t).point H
+  obtain ⟨X,c,p,y,e⟩ := s
+  obtain ⟨m,n,F,G,h,b⟩ := y t
+  have pos := (cast_le.real _ _).mpr h.reference;rw [cast_one.real] at pos
+  have size : (packing.scaled m n G).size=n := by rfl
+  have point : (packing.scaled m n G).point=G := by rfl
+  have w : (packing.scaled m n G).weight 0=complex.of_real (1/(m:ℝ)) := by rfl
+  rw [e,b,AmpRule.rescale.size,AmpRule.rescale.point,AmpRule.rescale.weight,size,point,w,←complex.of_real_mul,complex.of_real_re]
+  refine ⟨h.points,h.top,le_of_lt.real _ _ (mul_pos.real _ _ p (one_div_pos.real (m:ℝ) (by linarith))),?_,?_⟩
+  · rw [AmpRule.rescale.mass,packing.scaled.total_mass D m n G (by intro i hi;exact (h.points.1 i hi).2)];ring
+  intro H;rw [AmpRule.rescale.mass,packing.scaled.mass];ring
+
++ packing.rescaled.section (C A D Y H : α → Prop) (E : ℕ → α → α → Prop)
+    (S R : ℕ → AmpRule α) (s : packing.rescaled C A D E S) (r : packing.rescaled C A Y E R)
+    (t : ℕ) (eq : (S t).weight 0=(R t).weight 0) (k : ℕ) (T : ℕ → α → α)
+    (move : ∀ i<k, ∀ x, C x → C (T i x))
+    (ref : ∀ i<k, ∀ x y, C x → C y → E t (T i x) (T i y) → E t x y)
+    (cover : ∀ x, C x → H x → ∃ i, i<k ∧ D (T i x)) :
+    (R t).mass H≤(k:ℝ)*(S t).mass D
+  have a := packing.rescaled.count C A D E S s t
+  have b := packing.rescaled.count C A Y E R r t
+  have top := packing.top.covered C D H (E t) (S t).size a.2.1 k T move ref cover
+  have lim : packing.count (R t).size (R t).point H≤((k*(S t).size:ℕ):ℝ)
+    apply packing.count.le_top (fun x => C x ∧ H x) (E t) _ top (R t).size (R t).point H (fun x => x)
+    · intro i hi yes;exact ⟨(b.1.1 i hi).1,yes⟩
+    intro i hi j hj one two e;exact b.1.2 i hi j hj e
+  rw [cast_mul.real] at lim
+  rw [b.2.2.2.2 H,a.2.2.2.1,eq]
+  linarith [mul_le_mul_of_nonneg_left.real _ _ _ lim b.2.2.1]
+
+
++ packing.same_scale.mean (C A D H : α → Prop) (E : ℕ → α → α → Prop)
+    (S R : ℕ → AmpRule α) (h : packing.same_scale C A D H E S R)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (M N : ℝ) (mass : ∀ t, (S t).mass D≤M) (bound : ∀ t, (R t).mass H≤N)
+    (sub : ∀ x, C x → D x → H x)
+    (f : α → ℂ) (supp : ∀ x, C x → f x≠complex.zero → D x) (test : packing.uniform_test C E f) :
+    ltest.mean (fun t => (S t).sum f)=ltest.mean (fun t => (R t).sum f)
+  obtain ⟨X,Y,c,p,u,v,e,r⟩ := h
+  have a : packing.rescaled C A H E R := ⟨Y,c,p,v,r⟩
+  have b : packing.rescaled C A D E S := ⟨X,c,p,u,e⟩
+  have pos : 0<(M+N+1)/c
+    have z := AmpRule.mass.nonnegative (S 0) _ D (packing.rescaled.positive C A D E S b 0)
+    have w := AmpRule.mass.nonnegative (R 0) _ H (packing.rescaled.positive C A H E R a 0)
+    exact div_pos.real _ _ (by linarith [mass 0,bound 0]) p
+  have lim : ∀ t, (X t).mass D+(Y t).mass H≤(M+N+1)/c
+    intro t;have l := mass t;have m := bound t
+    rw [e,AmpRule.rescale.mass] at l;rw [r,AmpRule.rescale.mass] at m
+    apply (le_div_iff.real _ _ _ p).mpr;linarith
+  have keep : ∀ x, C x → f x≠complex.zero → (D x ↔ H x)
+    intro x hx nz;exact ⟨sub x hx,fun _ => supp x hx nz⟩
+  rw [e,r];exact packing.windowed.common_mean C A D H E X Y u v sym _ pos lim c f keep test
+
++ packing.same_scale.right (C A D H : α → Prop) (E : ℕ → α → α → Prop)
+    (S R : ℕ → AmpRule α) (h : packing.same_scale C A D H E S R) :
+    packing.rescaled C A H E R
+  obtain ⟨X,Y,c,p,u,v,e,r⟩ := h
+  exact ⟨Y,c,p,v,r⟩
+
++ packing.section.penalty (B M n E : ℝ) (r : ℕ) (b : 1≤B)
+    (m : M≤B^(r^7-5*r^6)) (p : 0≤M) (u : n≤B^(r^7)) (q : 0≤n)
+    (cost : E*B^(34*r^7)≤n*M*(n*M)) :
+    E≤1/B^(30*r^7)
+  have l := le_trans.real _ _ _ m (pow_le_pow_right.real B (r^7-5*r^6) (r^7) b (by omega))
+  have a := mul_le_mul.real _ _ _ _ u l p (by linarith)
+  have z := mul_le_mul.real _ _ _ _ a a (mul_nonneg.real _ _ q p) (by nlinarith)
+  have h := le_trans.real _ _ _ cost z
+  rw [←pow_add.real,←pow_add.real] at h
+  have eq : 34*r^7=30*r^7+(r^7+r^7+(r^7+r^7)) := by omega
+  rw [eq,pow_add.real,←mul_assoc.real] at h
+  apply (le_div_iff.real _ _ _ (pow_pos.real B (30*r^7) (by linarith))).mpr
+  by_contra no
+  have d := mul_pos.real (E*B^(30*r^7)-1) (B^(r^7+r^7+(r^7+r^7))) (by linarith) (pow_pos.real B (r^7+r^7+(r^7+r^7)) (by linarith))
+  linarith

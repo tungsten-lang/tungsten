@@ -1,0 +1,22 @@
+-- Pointwise membership in the column span is enough. The
+-- integral section chooses coefficients coherently across places.
+import modular.finite_frame_lattice
+import modular.matrix_column_retraction
+
++ fher.lattice_basis.coordinates (E : ℂ → Prop) (F : frame_ring.base E) (n k h : ℕ)
+    (A C X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (basis : fher.lattice_basis E n k A C)
+    (int : frame_ring.matrix E n h X)
+    (span : ∀ w, cfin_place w → cmat.columns_in n k h (A w) (X w)) :
+    ∃ L, frame_ring.matrix E k h L ∧ ∀ w, cfin_place w → ∀ i<n, ∀ j<h,
+      X w i j=cmat.mul k (A w) (cmat.mul k (C w) (L w)) i j
+  obtain ⟨D,d,sec⟩ := basis.2.section
+  refine ⟨frame_ring.prod n D X,frame_ring.matrix.mul E F k n h D X d int,?_⟩
+  intro w fw i hi j hj
+  have e : cmat.eq_on k (cmat.mul k (cmat.mul n (D w) (A w)) (C w)) cmat.id
+    intro l hl t ht; rw [cmat.mul_rect_assoc]; exact sec w fw l hl t ht
+  have rev := cmat.right_inverse_of_left k (C w) _ e
+  have back : cmat.eq_on k (cmat.mul n (cmat.mul k (C w) (D w)) (A w)) cmat.id
+    intro l hl t ht; rw [cmat.mul_rect_assoc]; exact rev l hl t ht
+  rw [cmat.columns_in.product n k h (A w) (X w) _ back (span w fw) i j hi hj]
+  unfold frame_ring.prod; apply cmat.mul_congr_right
+  intro l hl; exact cmat.mul_rect_assoc k n (C w) (D w) (X w) l j

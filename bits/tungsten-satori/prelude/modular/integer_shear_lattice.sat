@@ -1,0 +1,41 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The kernel of (x+t*y mod m, y mod n). Describe inclusion
+-- and the sum of two kernels using explicit integer witnesses.
+import modular.integer_box_old_residue
+
+-> bx.dv (m : ℕ) (x : ℤ) : Prop := ∃ a : ℤ, x=(m:ℤ)*a
+-> bx.lat (m n t : ℕ) (x y : ℤ) : Prop := bx.dv m (x+(t:ℤ)*y) ∧ bx.dv n y
+-> bx.covers (u v b m n t : ℕ) : Prop :=
+  ∀ x y, bx.lat u v b x y → bx.lat m n t x y
+-> bx.combined (m n t l d : ℕ) : Prop :=
+  ∀ x y, bx.lat d n 0 x y ↔ ∃ a b, bx.lat m n t a b ∧ bx.lat l n 0 (x-a) (y-b)
+
++ bx.factor (m n : ℕ) (h : ∃ k : ℕ, m=k*n) (z : ℤ) (a : bx.dv m z) : bx.dv n z
+  obtain ⟨k,e⟩ := h;obtain ⟨i,b⟩ := a
+  use (k:ℤ)*i;rw [b,e,cast_mul.int];ring
+
++ bx.merge (m n t l : ℕ) (hm : ∃ k : ℕ, m=k*(t*n)) (hl : ∃ k : ℕ, l=k*(t*n)) :
+    bx.combined m n t l (t*n)
+  intro x y;constructor
+  · intro h;obtain ⟨⟨i,r⟩,j,w⟩ := h
+    rw [cast_mul.int] at r
+    refine ⟨x,-(n:ℤ)*i,⟨⟨0,by linarith⟩,-i,by ring⟩,⟨0,by ring⟩,j+i,by linarith⟩
+  intro h;obtain ⟨a,b,v,w⟩ := h
+  obtain ⟨i,c⟩ := bx.factor m (t*n) hm _ v.1
+  obtain ⟨j,e⟩ := bx.factor l (t*n) hl _ w.1
+  obtain ⟨u,f⟩ := v.2;obtain ⟨r,g⟩ := w.2
+  rw [cast_mul.int,f] at c;rw [cast_mul.int] at e
+  refine ⟨⟨i+j-u,?_⟩,r+u,by linarith⟩
+  rw [cast_mul.int];linarith
+
++ bx.refine (u v t m n : ℕ) (hu : ∃ k : ℕ, u=k*m) (hv : ∃ k : ℕ, v=k*n) :
+    bx.covers u v t m n t
+  intro x y h;exact ⟨bx.factor u m hu _ h.1,bx.factor v n hv _ h.2⟩
+
++ bx.drop (u v t m n : ℕ) (hu : ∃ k : ℕ, u=k*m) (hv : ∃ k : ℕ, v=k*n)
+    (h : ∃ k : ℕ, t*v=k*m) : bx.covers u v t m n 0
+  intro x y e;obtain ⟨i,a⟩ := bx.factor u m hu _ e.1
+  obtain ⟨k,q⟩ := h
+  have z : (t:ℤ)*(v:ℤ)=(k:ℤ)*(m:ℤ) := by rw [←cast_mul.int,q,cast_mul.int]
+  refine ⟨?_,bx.factor v n hv _ e.2⟩
+  obtain ⟨j,b⟩ := e.2;use i-(k:ℤ)*j;rw [b,←mul_assoc.int,z] at a;linarith

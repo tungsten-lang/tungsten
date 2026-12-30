@@ -1,0 +1,5 @@
+import modular.graded_head_integrality
+
+#axioms cuwa.flat.inclusion
+#axioms cuwa.head_projection.necessary
+#axioms cuwa.head_primitive

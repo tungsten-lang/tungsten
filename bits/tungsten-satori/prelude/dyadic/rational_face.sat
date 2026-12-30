@@ -1,0 +1,51 @@
+-- Move the common denominator to the last site before taking
+-- powers. This preserves every coefficient, including off the face.
+import dyadic.common_denominator
+
+-> xq.scale (t : ℝ) (W : ℕ → ℕ → ℕ → ℝ) (s i j : ℕ) : ℝ := t*W s i j
+
++ xq.scale_act (n : ℕ) (N : da.Form) (r : da.Finite N) (W : ℕ → ℕ → ℕ → ℝ)
+    (t : ℝ) (x : ℕ → ℕ) :
+    da.act n N (xq.scale t W) x = t^n*da.act n N W x
+  have h : da.prod (fun _ => t) n = t^n
+    induction n with n ih
+    · simp [da.prod]
+    · rw [succ_eq_add_one.nat,pow_succ.real]; simp only [da.prod,ih]
+  unfold da.act; rw [←da.scale N r]; congr 1; funext y
+  unfold xq.scale; rw [da.prod_mul (fun _ => t) (fun s => W s (x s) (y s)) n,h]
+
++ xq.power (t : ℝ) (u : t ≠ 0) (n : ℕ) : t^n ≠ 0
+  induction n with h n ih h
+  · rw [pow_zero.real] at h; exact xq.one.2 h
+  · rw [succ_eq_add_one.nat,pow_succ.real] at h; exact mul_ne_zero.real _ _ ih u h
+
++ xq.clear (n : ℕ) (N : da.Form) (r : da.Finite N) (W : ℕ → ℕ → ℕ → ℝ)
+    (t : ℝ) (u : t ≠ 0) (w : ∀ s < n, ∀ i j, dsa.int (t*W s i j)) :
+    ∃ V, (∀ s < n, ∀ i j, dsa.int (V s i j)) ∧ ∀ x, da.act (n+1) N V x = da.act (n+1) N W x
+  refine ⟨xw.last n (1/t^(n+1)) (xq.scale t W),?_,?_⟩
+  · intro s hs i j; unfold xw.last; rw [if_neg (by omega)]; exact w s hs i j
+  · intro x
+    rw [xw.last_act n N r,xq.scale_act _ N r,←mul_assoc.real,mul_div_cancel.real _ _ (xq.power t u (n+1)),one_mul.real]
+
++ dwf.rational (n k : ℕ) (site : ℕ → ℕ) (hi : ∀ i < k, site i < n+1)
+    (good face : (ℕ → ℕ) → Prop) (rule : dwf.Rule k good face)
+    (a : ℕ → ℕ → ℕ) (M N : da.Form) (m : da.Finite M) (r : da.Finite N)
+    (W : ℕ → ℕ → ℕ → ℝ) (w : ∀ s < n, ∀ i j, xq.rational (W s i j))
+    (f : dwf.map (n+1) site good face a M N W) : da.Order (n+1) M N
+  obtain ⟨A,B,e⟩ := dl.trim (n+1) M N m r W
+  obtain ⟨t,u,h⟩ := xq.crop n A B W w
+  obtain ⟨V,v,g⟩ := xq.clear n N r (dl.crop A B W) t u.2 h
+  apply dwf.pointwise n k site hi good face rule a M N m r V
+  · intro s hs i j; exact dsa.dyadic _ (v s hs i j)
+  · intro x; rw [g]; obtain l | z := e x
+    · rw [l]; exact f x
+    · rw [z.1,z.2]; exact dwf.zero _ _ _
+
++ xq.projective (n : ℕ) (M N : da.Form) (m : da.Finite M) (r : da.Finite N)
+    (W : ℕ → ℕ → ℕ → ℝ) (w : ∀ s < n, ∀ i j, xq.rational (W s i j))
+    (t : ℝ) (u : t ≠ 0) (g : ∀ x, da.act (n+1) N W x = t*da.value (n+1) M x) :
+    da.Order (n+1) M N
+  apply dwf.rational n 0 (fun _ => 0) (by intro i hi; omega) _ _ xw.all (fun _ _ => 0) _ _ m r (xw.last n (1/t) W)
+  · intro s hs i j; unfold xw.last; rw [if_neg (by omega)]; exact w s hs i j
+  · intro x; refine ⟨by intro h; trivial,?_,by intro h; trivial⟩
+    intro h; rw [xw.last_act n N r,g,←mul_assoc.real,mul_div_cancel.real 1 t u,one_mul.real]

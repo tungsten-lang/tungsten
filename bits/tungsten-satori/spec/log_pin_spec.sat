@@ -1,6 +1,6 @@
 -- Pin original positions, even when rows coincide. All ranks here
 -- are zero-based within the surviving globally minimum explanations.
-import log_pin_split
+import log.pin_split
 
 -> rf2.or : qp.Rule := qp_or mlp.twins mlp.twins
 -> rf2.at_one : qp.Rule := qp_and (qp_eq (sc_arg 0) sc_one) (qp_eq (sc_arg 1) sc_one)

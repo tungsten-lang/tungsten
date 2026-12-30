@@ -1,0 +1,43 @@
+-- Congruence of columns modulo an adelic image. The generator
+-- matrix K may be rectangular and need not have full rank.
+import modular.finite_frame_quotient
+
+-> frame_ring.mod_cols (E : ℂ → Prop) (p q h : ℕ) (K Y Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∃ T, frame_ring.matrix E q h T ∧ ∀ w, cfin_place w → ∀ i<p, ∀ j<h,
+    cmat.mul q (K w) (T w) i j=complex.sub (Y w i j) (Z w i j)
+
+-> frame_ring.zero (w : ℂ → ℝ) (i j : ℕ) : ℂ := complex.zero
+
++ frame_ring.mod_cols.change (E : ℂ → Prop) (p q h : ℕ) (K Y Z A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (rel : frame_ring.mod_cols E p q h K Y Z)
+    (eq : ∀ w, cfin_place w → ∀ i<p, ∀ j<h, complex.sub (Y w i j) (Z w i j)=complex.sub (A w i j) (B w i j)) :
+    frame_ring.mod_cols E p q h K A B
+  obtain ⟨T,t,hit⟩ := rel
+  refine ⟨T,t,?_⟩; intro w fw i hi j hj; rw [hit w fw i hi j hj,eq w fw i hi j hj]
+
++ frame_ring.mod_cols.prod (E : ℂ → Prop) (F : frame_ring.base E) (p q h r : ℕ)
+    (K Y Z U : (ℂ → ℝ) → ℕ → ℕ → ℂ) (rel : frame_ring.mod_cols E p q h K Y Z)
+    (u : frame_ring.matrix E h r U) :
+    frame_ring.mod_cols E p q r K (frame_ring.prod h Y U) (frame_ring.prod h Z U)
+  obtain ⟨T,t,hit⟩ := rel
+  refine ⟨frame_ring.prod h T U,frame_ring.matrix.mul E F q h r T U t u,?_⟩
+  intro w fw i hi j hj; unfold frame_ring.prod
+  rw [←cmat.mul_rect_assoc]
+  have e : cmat.mul h (cmat.mul q (K w) (T w)) (U w) i j=
+      cmat.mul h (fun l k => complex.sub (Y w l k) (Z w l k)) (U w) i j
+    apply cmat.mul_congr_left; intro k hk; exact hit w fw i hi k hk
+  rw [e]; unfold cmat.mul; rw [←csum.sub]; apply csum.congr; intro k hk; ring
+
++ frame_ring.mod_cols.combine (E : ℂ → Prop) (F : frame_ring.base E) (p q h : ℕ)
+    (K Y Z A B X W : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : frame_ring.mod_cols E p q h K Y Z)
+    (b : frame_ring.mod_cols E p q h K A B)
+    (eq : ∀ w, cfin_place w → ∀ i<p, ∀ j<h,
+      complex.sub (complex.sub (Y w i j) (Z w i j)) (complex.sub (A w i j) (B w i j))=
+        complex.sub (X w i j) (W w i j)) :
+    frame_ring.mod_cols E p q h K X W
+  obtain ⟨T,t,hit⟩ := a; obtain ⟨U,u,other⟩ := b
+  refine ⟨fun w i j => complex.sub (T w i j) (U w i j),?_,?_⟩
+  · intro i hi j hj; exact frame_ring.entry.sub E F _ _ (t i hi j hj) (u i hi j hj)
+  intro w fw i hi j hj
+  rw [←eq w fw i hi j hj,←hit w fw i hi j hj,←other w fw i hi j hj]
+  unfold cmat.mul; rw [←csum.sub]; apply csum.congr; intro k hk; ring

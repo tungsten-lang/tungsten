@@ -1,0 +1,66 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Adding a common layer to the first r digits. All functions here
+-- are extended by zero above the last digit.
+import modular.period_weight_layers
+
+-> pw.ok (r : ℕ) (a : ℕ → ℕ → ℝ → ℝ) : Prop :=
+  (∀ j, pw.good (a j)) ∧ (∀ j k u, a (j+1) k u≤a j k u) ∧
+  ∀ j, r≤j → ∀ k u, a j k u=0
+
+-> pw.under (r : ℕ) (c : ℝ) (a : ℕ → ℕ → ℝ → ℝ) : Prop :=
+  pw.ok r a ∧ ∀ j k u, 1<u → a j k u≤stair.row r j*(c*u)
+
+-> pw.add (r : ℕ) (a : ℕ → ℕ → ℝ → ℝ) (d : ℕ → ℝ → ℝ) (j k : ℕ) (u : ℝ) : ℝ :=
+  if j<r then a j k u+d k u else a j k u
+
+-> pw.blank (j k : ℕ) (u : ℝ) : ℝ := 0
+
++ pw.blank.ok (r : ℕ) : pw.ok r pw.blank
+  unfold pw.blank
+  exact ⟨by intro j;exact pw.const 0 (by linarith),by intro j k u;linarith,by intro j l k u;rfl⟩
+
++ pw.add.ok (r : ℕ) (a : ℕ → ℕ → ℝ → ℝ) (d : ℕ → ℝ → ℝ)
+    (h : pw.ok r a) (g : pw.good d) : pw.ok r (pw.add r a d)
+  refine ⟨?_,?_,?_⟩
+  · intro j;have t : pw.add r a d j=(fun k u => if j<r then a j k u+d k u else a j k u) := by rfl
+    rw [t];by_cases e : j<r
+    · simp only [if_pos e];exact pw.plus _ _ (h.1 j) g
+    simp only [if_neg e];exact h.1 j
+  · intro j k u;unfold pw.add;have v := h.2.1 j k u
+    by_cases e : j+1<r
+    · rw [if_pos e,if_pos (by omega)];linarith
+    rw [if_neg e]
+    by_cases l : j<r
+    · rw [if_pos l];linarith [pw.nonneg d g k u]
+    rw [if_neg l];exact v
+  intro j l k u;unfold pw.add;rw [if_neg (by omega)];exact h.2.2 j l k u
+
++ pw.extend (n : ℕ) (a : ℕ → ℕ → ℝ → ℝ) (h : pw.ok n a) : pw.ok (n+1) a
+  exact ⟨h.1,h.2.1,by intro j hj;exact h.2.2 j (by omega)⟩
+
++ pw.add.under (n : ℕ) (c : ℝ) (a : ℕ → ℕ → ℝ → ℝ) (d : ℕ → ℝ → ℝ)
+    (h : pw.under n c a) (g : pw.good d) (b : ∀ k u, 1<u → d k u≤c*u) :
+    pw.under (n+1) c (pw.add (n+1) a d)
+  refine ⟨pw.add.ok _ _ d (pw.extend n a h.1) g,?_⟩
+  intro j k u l;unfold pw.add
+  by_cases e : j<n+1
+  · have r : stair.row (n+1) j=stair.row n j+1
+      have eq : n+1-j=n-j+1 := by omega
+      unfold stair.row;rw [eq,cast_add.real,cast_one.real]
+    rw [if_pos e,r];linarith [h.2 j k u l,b k u l]
+  rw [if_neg e,h.1.2.2 j (by omega),stair.row.zero (n+1) j (by omega)]
+  linarith
+
++ pw.add.zero (r : ℕ) (a : ℕ → ℕ → ℝ → ℝ) :
+    pw.add r a (fun _ _ => 0)=a
+  funext j;funext k;funext u;unfold pw.add
+  by_cases l : j<r
+  · rw [if_pos l];linarith
+  rw [if_neg l]
+
++ pw.add.balance (r : ℕ) (a : ℕ → ℕ → ℝ → ℝ) (d e : ℕ → ℝ → ℝ) :
+    pw.add r (pw.add r a (pw.sub d e)) e=pw.add r (pw.add r a d) (pw.sub e d)
+  funext j;funext k;funext u;unfold pw.add
+  by_cases l : j<r
+  · simp only [if_pos l];linarith [pw.balance d e k u]
+  simp only [if_neg l]

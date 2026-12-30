@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Use one adapted basis per flag. No continuity or
+-- density of the grid is required as an input.
+import modular.filtration_grid_rounding
+import modular.filtration_joint_moments
+
+-> zx.apartments (K : ResidueCone α) (a : α) (M : α → ℕ) (G : α → (ℕ → ℝ) → α) : Prop :=
+  ∀ x, ∃ u, ∀ v, zx.moments K a x (G x v) (M x) u v
+
+-> zx.grid (M : α → ℕ) (G : α → (ℕ → ℝ) → α) (t : ℝ) (y : α) : Prop :=
+  ∃ x v, G x v=y ∧ ∀ j<M x, zx.integer (t*v j)
+
++ zx.near (K : ResidueCone α) (h : tx.space K) (a x y : α)
+    (n : ℕ) (u v : ℕ → ℝ) (m : zx.moments K a x y n u v) (e : ℝ)
+    (pe : 0<e) (b : ∀ j<n, (u j-v j)^2≤e^2) : K.dist x y≤e
+  obtain ⟨pn,_,_,r,s,p⟩ := m
+  have l : (∑ j<n, (u j)^2+(v j)^2-2*(u j*v j))≤(n:ℝ)*e^2
+    apply sum_below.le_const.real;intro j hj;linarith [b j hj]
+  rw [sum_sub.real,sum_add.real,sum_const_mul.real,r,s,p] at l
+  have d := h.1.1.2.2.1 x y
+  have w : (n:ℝ)*(K.dist x y)^2≤(n:ℝ)*e^2 := by rw [d];linarith
+  have f : (K.dist x y)^2≤e^2 := by nlinarith [(cast_pos.real n).mpr pn]
+  nlinarith
+
++ zx.dense (K : ResidueCone α) (h : tx.space K) (a : α) (M : α → ℕ)
+    (G : α → (ℕ → ℝ) → α) (s : zx.apartments K a M G) (t e : ℝ)
+    (pt : 0<t) (pe : 0<e) (b : 1≤t*e) (x : α) :
+    ∃ y, zx.grid M G t y ∧ K.dist x y≤e
+  obtain ⟨u,r⟩ := s x
+  set v := fun j => zx.round (t*u j)/t with eq
+  refine ⟨G x v,⟨x,v,?_,?_⟩,?_⟩
+  · rfl
+  · intro j hj;rw [eq];exact (zx.precision (u j) t e pt b).1
+  apply zx.near K h a x (G x v) (M x) u v (r v) e pe
+  intro j hj;rw [eq];exact (zx.precision (u j) t e pt b).2

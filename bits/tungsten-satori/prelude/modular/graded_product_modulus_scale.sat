@@ -1,0 +1,23 @@
+-- A common rational factor for the congruence calculation.
+-- The remaining factor will be the minor times its conjugate.
+import modular.graded_frame_minor_bound
+
+-> cuwa.product_scale (n q g : ℕ) : ℕ := q^(n^4)*g
+
++ cuwa.product_scale.pos (n q g : ℕ) (pq : 1≤q) (pg : 1≤g) : 1≤cuwa.product_scale n q g
+  unfold cuwa.product_scale
+  have a := pow_pos.nat q (n^4) (by omega)
+  have c := mul_pos.nat (q^(n^4)) g (by omega) (by omega); omega
+
++ cuwa.product_scale.bound (n q g : ℕ) (one : 1≤n) (B : ℝ) (big : 1≤B)
+    (a : (q:ℝ)≤B^11) (b : (g:ℝ)≤B^22) :
+    (cuwa.product_scale n q g:ℝ)≤B^(33*n^4)
+  have u := pow_le_pow_left.real (q:ℝ) (B^11) (n^4) (cast_nonneg.real q) a
+  have v := mul_le_mul_of_nonneg_right.real _ _ _ u (cast_nonneg.real g)
+  have t := mul_le_mul_of_nonneg_left.real _ _ _ b (pow_nonneg.real (B^11) (n^4) (by linarith [cast_nonneg.real q]))
+  have e : 11*n^4+22≤33*n^4 := by have p := pow_pos.nat n 4 (by omega); omega
+  have cost := pow_le_pow_right.real B _ _ big e
+  unfold cuwa.product_scale
+  rw [cast_mul.real,cast_pow.real]
+  rw [pow_add.real,pow_mul.real] at cost
+  linarith

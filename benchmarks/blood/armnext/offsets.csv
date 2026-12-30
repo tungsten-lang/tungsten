@@ -1,0 +1,17 @@
+function,padding,entry,mod_64,instructions,same_stream
+_w_bigint_shl,0,0x10011f730,48,254,True
+_w_bigint_xor_wide_raw,0,0x100167510,16,198,True
+_w_bigint_shl,8,0x10011f738,56,254,True
+_w_bigint_xor_wide_raw,8,0x100167518,24,198,True
+_w_bigint_shl,16,0x10011f740,0,254,True
+_w_bigint_xor_wide_raw,16,0x100167520,32,198,True
+_w_bigint_shl,24,0x10011f748,8,254,True
+_w_bigint_xor_wide_raw,24,0x100167528,40,198,True
+_w_bigint_shl,32,0x10011f750,16,254,True
+_w_bigint_xor_wide_raw,32,0x100167530,48,198,True
+_w_bigint_shl,40,0x10011f758,24,254,True
+_w_bigint_xor_wide_raw,40,0x100167538,56,198,True
+_w_bigint_shl,48,0x10011f760,32,254,True
+_w_bigint_xor_wide_raw,48,0x100167540,0,198,True
+_w_bigint_shl,56,0x10011f768,40,254,True
+_w_bigint_xor_wide_raw,56,0x100167548,8,198,True

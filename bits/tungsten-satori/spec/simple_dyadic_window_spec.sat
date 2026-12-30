@@ -1,4 +1,4 @@
-import simple_dyadic_window
+import simple.dyadic_window
 import frame_small_examples
 
 -> dwt.B (i j : ℕ) : ℝ := frs.right i j/2

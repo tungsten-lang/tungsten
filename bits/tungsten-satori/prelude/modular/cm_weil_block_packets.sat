@@ -1,0 +1,85 @@
+-- Normalized Weil action on physical box-product packets.
+import modular.cm_weil_block_scalar
+import modular.cm_weil_block_sources
+import modular.weil_packet_sources
+
++ FiniteVacuumPacket.value_box_product (F G : FiniteVacuumPacket) (N0 d s : ℕ) (par : cm_params N0 d)
+    (x : (ℂ → ℝ) → ℕ → ℂ) :
+    let N := cm_N1 N0 s in let E := cm_field d N in
+    (∀ i<F.terms, ∀ j<F.coordinates, cm_finite_phase.family E (fun w => F.center i w j)) →
+    (∀ i<G.terms, ∀ j<G.coordinates, cm_finite_phase.family E (fun w => G.center i w j)) →
+    (∀ i<F.terms, ∀ z : (ℂ → ℝ) → ℕ → ℂ, F.phase i z=cm_adelic.translate_phase d N F.coordinates (F.center i) z) →
+    (∀ i<G.terms, ∀ z : (ℂ → ℝ) → ℕ → ℂ, G.phase i z=cm_adelic.translate_phase d N G.coordinates (G.center i) z) →
+    csdr.rep_pt d N (F.coordinates+G.coordinates) x →
+    (F.box_product G d N).value x=cwop.box_test F.coordinates F.value G.value x
+  intro ff gg pf pg hx
+  set N := cm_N1 N0 s with hN
+  set T := F.box_product G d N with hT
+  have shape : T.coordinates=F.coordinates+G.coordinates := by rw [hT]; rfl
+  have pt : ∀ i<T.terms, ∀ z : (ℂ → ℝ) → ℕ → ℂ, T.phase i z=cm_adelic.translate_phase d N T.coordinates (T.center i) z
+    intro i ii z; rw [hT]; rfl
+  have law := FiniteVacuumPacket.box_product_vacuum F G N0 d s par x (by rw [←hN]; exact ff) (by rw [←hN]; exact gg) (by rw [←hN]; exact hx)
+  rw [←hN,←hT,←shape,FiniteVacuumPacket.act_vacuum T d N pt,FiniteVacuumPacket.act_vacuum F d N pf,FiniteVacuumPacket.act_vacuum G d N pg] at law
+  unfold cwop.box_test; exact law
+
++ cwop.omega.normalized_physical_box_product (F G : FiniteVacuumPacket) (N0 d s K J : ℕ) (par : cm_params N0 d)
+    (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) (u v : ℕ → (ℂ → ℝ) → ℕ → ℂ) (z : (ℂ → ℝ) → ℕ → ℂ)
+    (ha : cm_adelic.left_unitary F.coordinates A) (hb : cm_adelic.left_unitary G.coordinates B) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let n := F.coordinates in let r := G.coordinates in
+    let D := fun w => cmat.block_diag n (A w) (B w) in let T := F.box_product G d N in let U := cwop.box_rows n J u v in
+    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => A w i j)) →
+    (∀ i<r, ∀ j<r, cm_finite_phase.represented E (fun w => B w i j)) →
+    (∀ i<F.terms, ∀ j<n, cm_finite_phase.family E (fun w => F.center i w j)) →
+    (∀ i<G.terms, ∀ j<r, cm_finite_phase.family E (fun w => G.center i w j)) →
+    (∀ i<F.terms, ∀ x : (ℂ → ℝ) → ℕ → ℂ, F.phase i x=cm_adelic.translate_phase d N n (F.center i) x) →
+    (∀ i<G.terms, ∀ x : (ℂ → ℝ) → ℕ → ℂ, G.phase i x=cm_adelic.translate_phase d N r (G.center i) x) →
+    cwop.sources d N n A F.value K u → cwop.sources d N r B G.value J v →
+    csdr.rep_pt d N (n+r) z →
+    cwop.sources d N (n+r) D T.value (K*J) U ∧
+    cwop.omega d N (n+r) D (cwop.act_scalar N0 d s (n+r) D) (K*J) U T.value z=
+      complex.mul (cwop.omega d N n A (cwop.act_scalar N0 d s n A) K u F.value z)
+        (cwop.omega d N r B (cwop.act_scalar N0 d s r B) J v G.value (cm_adelic.tail n z))
+  intro ar br fc gc fp gp us vs zr
+  set N := cm_N1 N0 s with hN
+  set n := F.coordinates with hn
+  set r := G.coordinates with hr
+  set D := fun w => cmat.block_diag n (A w) (B w) with hD
+  set T := F.box_product G d N with hT
+  set U := cwop.box_rows n J u v with hU
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have dr : ∀ i<n+r, ∀ j<n+r, cm_finite_phase.represented (cm_field d N) (fun w => D w i j)
+    rw [hD]; exact cmat.block_diag_represented (cm_field d N) (2*euler_totient N) n r nf A B ar br
+  have fc' : ∀ i<F.terms, ∀ j<F.coordinates, cm_finite_phase.family (cm_field d (cm_N1 N0 s)) (fun w => F.center i w j)
+    rw [←hN,←hn]; exact fc
+  have gc' : ∀ i<G.terms, ∀ j<G.coordinates, cm_finite_phase.family (cm_field d (cm_N1 N0 s)) (fun w => G.center i w j)
+    rw [←hN,←hr]; exact gc
+  have fp' : ∀ i<F.terms, ∀ x : (ℂ → ℝ) → ℕ → ℂ, F.phase i x=cm_adelic.translate_phase d (cm_N1 N0 s) F.coordinates (F.center i) x
+    rw [←hN,←hn]; exact fp
+  have gp' : ∀ i<G.terms, ∀ x : (ℂ → ℝ) → ℕ → ℂ, G.phase i x=cm_adelic.translate_phase d (cm_N1 N0 s) G.coordinates (G.center i) x
+    rw [←hN,←hr]; exact gp
+  have same : ∀ x : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N (n+r) x →
+      T.value (clus.mv (n+r) D x)=cwop.box_test n F.value G.value (clus.mv (n+r) D x)
+    intro x rx
+    have moved := csdr.rep_pt.mv d N (n+r) ok D x dr rx
+    have eq := FiniteVacuumPacket.value_box_product F G N0 d s par (clus.mv (n+r) D x) fc' gc' fp' gp' (by rw [←hN,←hn,←hr]; exact moved)
+    rw [←hN,←hT,←hn] at eq; exact eq
+  have coords : ∀ x y : (ℂ → ℝ) → ℕ → ℂ, (∀ w : ℂ → ℝ, ∀ i<n, x w i=y w i) → F.value x=F.value y
+    intro x y xy; exact FiniteVacuumPacket.value_physical_coordinates F d N (by rw [←hn]; exact fp) x y (by rw [←hn]; exact xy)
+  have box : cwop.sources d N (n+r) D (cwop.box_test n F.value G.value) (K*J) U
+    rw [hD,hU]; exact cwop.sources.box_product d N n r K J A B F.value G.value u v coords us vs
+  have scalar := cwop.act_scalar.block_diag N0 d s n r A B par ha hb (by rw [←hN]; exact ar) (by rw [←hN]; exact br)
+  rw [←hD] at scalar
+  have prod := cwop.omega.box_product N0 d s n r K J par A B (cwop.act_scalar N0 d s n A) (cwop.act_scalar N0 d s r B) F.value G.value u v z coords
+    (by rw [←hN]; exact zr) (by rw [←hN]; exact us.rep) (by rw [←hN]; exact vs.rep)
+  rw [←hN,←hD,←hU,←scalar] at prod
+  constructor
+  · refine ⟨box.rep,?_,box.distinct⟩
+    intro x rx nz; rw [same x rx] at nz; exact box.cover x rx nz
+  · have e : cwop.omega d N (n+r) D (cwop.act_scalar N0 d s (n+r) D) (K*J) U T.value z =
+        cwop.omega d N (n+r) D (cwop.act_scalar N0 d s (n+r) D) (K*J) U (cwop.box_test n F.value G.value) z
+      unfold cwop.omega; congr 1; apply csum.congr; intro k kk; unfold cwop.term; rw [same (U k) (box.rep k kk)]
+    rw [e]; exact prod
+
+#axioms FiniteVacuumPacket.value_box_product
+#axioms cwop.omega.normalized_physical_box_product

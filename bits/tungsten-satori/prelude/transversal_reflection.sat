@@ -1,5 +1,5 @@
 -- Counting by reflection, including a possible middle stratum.
-import finite_transversal
+import finite.transversal
 
 + transversal.partition (P L R : α → Prop) (n m : ℕ) (f g : ℕ → α)
     (split : ∀ x, P x ↔ L x ∨ R x) (disjoint : ∀ x, L x → ¬R x)

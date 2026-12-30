@@ -1,0 +1,43 @@
+-- The whole space has discriminant one. By duality this
+-- also settles the zero-dimensional term.
+import modular.graded_perpendicular_sum
+
++ cuwa.unscaled_disc.full (N0 d s b : ℕ) (par : cm_params N0 d)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : cwct.ok d (cm_N1 N0 s) b X)
+    (B : ℕ → ℕ → ℂ) (a : cmat.coordinate_frame (cm_field d (cm_N1 N0 s)) b b B) :
+    cuwa.unscaled_disc d (cm_N1 N0 s) b b X B=1
+  have ok := ctf.field_ok_of_params N0 d s par
+  have F := frame_ring.cm N0 d s par
+  have u := (cuwa.unscaled_disc.spec _ _ b b ok F X x B a).2
+  have id := cmat.coordinate_frame.id _ F.field b
+  apply fher.discriminant.unique _ _ b b ok F X B _ 1 u
+  apply cuwa.same_head.discriminant N0 d s b b par X B cmat.id 1 a id (cuwa.same_head.full _ b B cmat.id a id)
+  refine ⟨1,⟨X,⟨cwct.ok.finite_frame _ _ b F X x,?_⟩,cwct.ok.frame_index N0 d s b par X x⟩,?_⟩
+  · apply frame_ring.primitive.identity _ F b; intro w fw i hi j hj
+    unfold fher.class_coordinates frame_ring.prod
+    have row : ∀ t<b, cmat.mul b (ccpa.ginv X w) cmat.id i t=ccpa.ginv X w i t
+      intro t ht; exact cmat.mul_id_right b _ i t ht
+    rw [cmat.mul_congr_left b _ _ _ i j row]; exact ccpa.ginv_left b X x.1 w i hi j hj
+  rw [fher.gram_norm.id d _ b ok,sqrt_one,one_mul.real]
+
++ cuwa.head_mass.full (N0 d s b : ℕ) (par : cm_params N0 d)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : cwct.ok d (cm_N1 N0 s) b X) (U : ℝ) (large : 1≤U) :
+    cuwa.head_mass d (cm_N1 N0 s) b b X U
+  intro r B heads
+  have h := (cast_le.real _ _).mpr (cuwa.distinct_heads.full _ b r B heads)
+  rw [cast_one.real] at h
+  have lim : (∑ t<r, (1:ℝ))≤U := by rw [sum_const.real,mul_one.real]; linarith
+  apply le_trans.real _ _ _ _ lim
+  apply sum_le.real; intro t ht
+  rw [cuwa.unscaled_disc.full N0 d s b par X x (B t) (heads.1 t ht)]
+  unfold cuwa.inv_power; rw [one_pow.real]; norm_num
++ cuwa.single_lattice_estimate.of_proper (N0 d s b : ℕ) (par : cm_params N0 d) (H : ℝ) (pos : 1≤H)
+    (proper : ∀ m, 1≤m → m<b → ∀ X, cwct.ok d (cm_N1 N0 s) b X →
+       cuwa.head_mass d (cm_N1 N0 s) b m X (cuwa.head_allowance (H^10000) b (euler_totient (cm_N1 N0 s)) m)) :
+    cuwa.single_lattice_estimate d (cm_N1 N0 s) b H
+  intro m hm le X x
+  apply cuwa.head_mass.perp N0 d s b m (b-m) par (by omega) X x
+  by_cases top : m=b
+  · rw [top]; apply cuwa.head_mass.full N0 d s b par X x
+    unfold cuwa.head_allowance; apply one_le_pow.real; exact one_le_pow.real H 10000 pos
+  exact proper m hm (by omega) X x

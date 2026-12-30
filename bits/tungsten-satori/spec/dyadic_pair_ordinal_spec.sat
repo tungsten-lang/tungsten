@@ -1,4 +1,4 @@
-import dyadic_inverse_rank
+import dyadic.inverse_rank
 -> odp.x : sc.Expr := sc_arg 0
 -> odp.y : sc.Expr := sc_arg 1
 -> odp.two : sc.Expr := sc_sum sc_one sc_one

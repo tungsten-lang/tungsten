@@ -1,0 +1,18 @@
+/// Repeats 3^A * 7^B; the caller times different repeat counts.
+namespace bigmul
+
+pub fn main() fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    provide { std.sys.Host } {
+        let a = std.os.args()
+        let k = std.num.parse_u64(a[0])?
+        let reps = std.num.parse_u64(a[1])?
+        let x = std.bigint.BigInt.from_u64(3).pow((k * 1000 / 1585).to_u32())
+        let y = std.bigint.BigInt.from_u64(7).pow((k * 1000 / 2808).to_u32())
+        let bits: u64 = 0
+        for i in 0..reps {
+            let z = x.mul(y)
+            bits += z.bit_len()
+        }
+        std.sys.Stdio.write_out("$bits\n")?
+    }
+}

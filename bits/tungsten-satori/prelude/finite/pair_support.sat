@@ -1,0 +1,62 @@
+-- Rank bounds with reserved coordinates and annihilators.
+import finite.biorthogonal
+
++ fbi.extra (n m : ℕ) (X Y : ℕ → ℕ → ℝ) (p : fbi.pair n m X Y)
+    (u v z : ℕ → ℝ) (h : fbi.orth n m Y u) (e : finite_l2.dot n u v = 1)
+    (g : fbi.orth n m X z) (d : finite_l2.dot n u z = 0)
+    (t : ℕ) (ht : t < n) (a : z t ≠ 0) : m+2 ≤ n
+  have b := fbi.extend n m X Y p u v h e
+  have c := fbi.keep n m X u v z g d
+  have w := fbi.bound n (m+1+1) _ _ (fbi.extend n (m+1) _ _ (fbi.flip n (m+1) _ _ b) z _ c (fbi.pivot n t ht z a))
+  omega
+
++ fbi.reserve (n m : ℕ) (X Y : ℕ → ℕ → ℝ) (p : fbi.pair n m X Y)
+    (u v z : ℕ → ℝ) (h : fbi.orth n m Y u) (e : finite_l2.dot n u v = 1)
+    (g : fbi.orth n m X z) (d : finite_l2.dot n u z = 0)
+    (i : ℕ) (hi : i < n) (r : ∀ j < m, Y j i = 0) (a : v i = 0) (b : z i = 0)
+    (t : ℕ) (ht : t < n) (c : z t ≠ 0) : m+3 ≤ n
+  have k : fbi.orth n m Y (fp.unit i)
+    intro j hj; rw [fp.read n i _ hi,r j hj]
+  have l := fbi.more_orth n m Y v _ k (by rw [fp.read n i v hi,a])
+  have f := fbi.extend n m X Y p u v h e
+  have w : finite_l2.dot n (fp.unit i) (fp.unit i) = 1
+    rw [fp.read n i _ hi]; simp [fp.unit]
+  have o : finite_l2.dot n (fp.unit i) z = 0
+    rw [finite_l2.dot_comm,fp.read n i _ hi,b]
+  have y := fbi.extra n (m+1) _ _ f _ _ z l w (fbi.keep n m X u v z g d) o t ht c
+  omega
+
+-- Each missing coordinate on the test side can be paired with
+-- a new unit row. Earlier rows may have nonzero entries there.
++ fbi.zeros (n : ℕ) (f : ℕ → ℕ) (k : ℕ) :
+    ∀ (m : ℕ) (X Y : ℕ → ℕ → ℝ), fbi.pair n m X Y → (∀ i < k, f i < n) →
+    (∀ i < k, ∀ j < k, f i = f j → i = j) →
+    (∀ i < k, ∀ j < m, Y j (f i) = 0) → m+k ≤ n
+  induction k with m X Y p a b c k ih m X Y p a b c
+  · exact fbi.bound n m X Y p
+  · have s := a k (by omega)
+    have e : finite_l2.dot n (fp.unit (f k)) (fp.unit (f k)) = 1
+      rw [fp.read n _ _ s]; simp [fp.unit]
+    have h : fbi.orth n m Y (fp.unit (f k))
+      intro j hj; rw [fp.read n _ _ s,c k (by omega) j hj]
+    have t := fbi.extend n m X Y p _ _ h e
+    have u : ∀ i < k, ∀ j < m+1, fbi.more m Y (fp.unit (f k)) j (f i) = 0
+      intro i hi j hj; unfold fbi.more; by_cases z : j = m
+      · have ne : f i ≠ f k := by intro r; have x := b i (by omega) k (by omega) r; omega
+        rw [if_pos z,fp.unit,if_neg ne]
+      · rw [if_neg z]; exact c i (by omega) j (by omega)
+    have r := ih (m+1) _ _ t (by intro i hi; exact a i (by omega)) (by intro i hi j hj; exact b i (by omega) j (by omega)) u
+    omega
+
+-- A test family supported on a singleton has at most one row.
++ fbi.singleton (n m : ℕ) (X Y : ℕ → ℕ → ℝ) (p : fbi.pair n m X Y)
+    (t : ℕ) (ht : t < n) (a : ∀ j < m, ∀ i < n, i ≠ t → Y j i = 0) : m ≤ 1
+  apply rank.bound.real 1 m (fun i k => X i t) (fun j k => Y j t)
+  intro i hi j hj
+  have e : finite_l2.dot n (X i) (Y j) = X i t * Y j t
+    rw [←sum_below.single.real (fun k => X i k*Y j k) n t ht]
+    unfold finite_l2.dot; apply sum_below.congr; intro k hk; by_cases h : k = t
+    · rw [if_pos h,mul_one.real]
+    · rw [if_neg h,a j hj k hk h]; ring
+  have r : (1:ℕ) = 0+1 := by decide
+  rw [←p i hi j hj,e,r,sum_below_succ]; simp

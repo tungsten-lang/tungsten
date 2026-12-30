@@ -1,0 +1,36 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Scale a constant weight in the metric, without assuming
+-- homogeneity of the digit realization on period profiles.
+import modular.noise_period_inner
+
++ lm.constant (p k : ℕ) (hp : 1<p) (a b : ℝ) :
+    lm.sheet p k (fun _ _ => a) (fun _ _ => b)=a*b*lm.sheet p k pw.one pw.one
+  have t := darboux.scale _ _ _ _ (a*b) (lm.integral p k hp pw.one pw.one pw.one.good pw.one.good)
+  have m : (fun u => a*b*lm.term p k pw.one pw.one u)=lm.term p k (fun _ _ => a) (fun _ _ => b)
+    funext u;unfold lm.term pw.one;ring
+  rw [m] at t
+  have h := darboux.integral_agrees;unfold darboux.agrees at h;exact h _ _ _ _ t
+
++ lm.flat (p g r : ℕ) (hp : 1<p) (a b : ℝ) :
+    lm.form p g r 0 (pw.flat r a) pw.blank (pw.flat r b) pw.blank=
+    a*b*lm.form p g r 0 (pw.flat r 1) pw.blank (pw.flat r 1) pw.blank
+  unfold lm.form pw.flat;rw [lm.rows.blank p 0 hp pw.blank,lm.sum p r r hp,lm.sum p r r hp]
+  have q : (fun (_ : ℕ) (_ : ℝ) => (1:ℝ))=pw.one := by rfl
+  unfold lm.both;rw [lm.constant p 0 hp a b,lm.constant p 1 hp a b,q];ring
+
++ lm.scaled (D : GaussianDigits α) (p g : ℕ) (Q : PeriodPair α) (hp : 1<p)
+    (rad : bp.radial D) (info : gi.information D) (sep : lm.separated D) (gram : lm.gram D p g Q)
+    (W : FiniteDraw (ℕ → GaussInt)) (r : ℕ) (w : gi.uniform W (p^r) g) (t : ℝ) (nt : 0≤t) :
+    Q.point W (pw.flat r t) pw.blank=D.scale t (Q.point W (pw.flat r 1) pw.blank)
+  have v : gi.uniform W (p^(r+0)) g := by rw [add_zero.nat];exact w
+  have a : pw.ok r (pw.flat r t) := pw.add.ok r _ _ (pw.blank.ok r) (pw.const t nt)
+  have b : pw.ok r (pw.flat r 1) := pw.add.ok r _ _ (pw.blank.ok r) pw.one.good
+  have z := pw.blank.ok 0
+  obtain ⟨len,pair⟩ := info.1 t (Q.point W (pw.flat r 1) pw.blank) nt
+  apply sep;apply bp.zero_dist D rad
+  unfold bp.len;rw [len,pair]
+  have l := lm.square D p g Q rad gram W r 0 v _ _ a z
+  have u := lm.square D p g Q rad gram W r 0 v _ _ b z
+  unfold bp.len at l u
+  rw [l,mul_pow.real,u,gram W r 0 v _ _ _ _ a z b z,lm.flat p g r hp t t,lm.flat p g r hp t 1]
+  linarith

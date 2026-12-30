@@ -1,0 +1,42 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Produce an actual bounded coefficient sequence. The three jet
+-- conditions quantify over all orders, including order zero.
+import modular.taylor_single_coefficients
+
+-> uz.poly (M : JetGeometry σ η) (C : SectionChart α σ) (T : OrbitTriple α)
+    (c : ℝ) (q n : ℕ) (v : σ) : Prop :=
+  ∃ x, rz.all M C (yx.four T.down T.y T.up T.up) c (yx.four 0 n q 0) q x ∧
+    ez.jet M.A 3 (q+1) x 0=v
+
++ uz.section (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (o : iz.model M E r)
+    (b : bz.base C K) (j : ez.stable M C) (l : bz.linear C) (T : OrbitTriple α)
+    (c : ℝ) (h : 0<c) (p k n : ℕ) (w : hz.field M.A p) (v : σ)
+    (data : uz.witness M C T c (p^k) n v) : uz.poly M C T c (p^k) n v
+  obtain ⟨x,y,g,m,f⟩ := data
+  obtain ⟨a,d,_,e⟩ := rz.section M C K o.1.1.1.1 b j l o.1.2.2.2.1 (yx.four T.down T.y T.up T.up) c h (yx.four 0 n (p^k) 0) p k w 1 (rz.two x y) g m
+  rw [one_mul.nat] at d e
+  exact ⟨a,d,by rw [e,f]⟩
+
++ uz.null (M : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (a : ez.algebra M.A) (b : bz.base C K) (j : ez.stable M C)
+    (T : OrbitTriple α) (c : ℝ) (q n : ℕ) : uz.poly M C T c q n M.A.J.zero
+  set x := (fun i : ℕ => M.A.J.zero) with e
+  have p : ez.poly M.A 0 x := by intro i hi;rw [e]
+  have z : ∀ i t, ez.jet M.A i (q+1) x t=M.A.J.zero
+    intro i t;rw [ez.extend M.A a i 0 x p t _ (by omega),ez.end M.A i 0 x t (by omega)]
+  refine ⟨x,⟨?_,?_⟩,z 3 0⟩
+  · intro i hi;exact p i (by omega)
+  intro i hi t;rw [z];exact rz.forget M C K b j _ _
+
++ uz.span (M : JetGeometry σ η) (C : SectionChart α σ) (T : OrbitTriple α)
+    (c t : ℝ) (hc : 0<c) (p k n : ℕ) (ht : t≤(n:ℝ)/c)
+    (v : σ) (data : uz.witness M C T c (p^k) n v) :
+    rz.generated M C (yx.four T.down T.y T.up T.up) p c t v
+  obtain ⟨x,y,g,m,f⟩ := data
+  intro B ok zero add gen;rw [←f]
+  apply gen (yx.four 0 n (p^k) 0) k 1 (rz.two x y) g m
+  have l0 : yx.four 0 n (p^k) 0 0=0 := by rfl
+  have l1 : yx.four 0 n (p^k) 0 1=n := by rfl
+  have l2 : yx.four 0 n (p^k) 0 2=p^k := by rfl
+  rw [rz.top,one_mul.nat,l0,l1,l2];nlinarith [bz.rescale c (n:ℝ) hc]

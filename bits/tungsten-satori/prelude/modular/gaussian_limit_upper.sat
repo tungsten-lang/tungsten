@@ -1,0 +1,31 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The length bound must precede the readout. Use only the
+-- shortness half of the uniform comparison for the unit profile.
+import modular.gaussian_scalar_compatibility
+
++ rd.bound (H : ResidueCone γ) (F : DigitLimit γ) (p g r s : ℕ)
+    (h : nf.space H) (u : nf.uniform H F p g r s) (n : nf.noise H F r s) :
+    (H.len (F.E (pw.flat r 1) (pw.flat s 1)))^2≤
+      lm.form p g r s (pw.flat r 1) (pw.flat s 1) (pw.flat r 1) (pw.flat s 1)
+  have a : pw.ok r (pw.flat r 1) := pw.add.ok r _ _ (pw.blank.ok r) pw.one.good
+  have b : pw.ok s (pw.flat s 1) := pw.add.ok s _ _ (pw.blank.ok s) pw.one.good
+  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,tests⟩ := n 1 (by linarith)
+  have v := (tests _ _ a b (pw.le.self _) (pw.le.self _)).1
+  rw [←rc.diag H h.1 h.2.1 (F.U (pw.flat r 1) (pw.flat s 1)),u _ _ _ _ a b a b] at v
+  exact v
+
++ rd.energy (D : GaussianDigits α) (p g r s : ℕ) (V : FiniteDraw (ℕ → GaussInt))
+    (hp : 1<p) (pg : 0<g) (info : gi.information D) (v : gi.uniform V (p^(r+s)) g) :
+    (bp.len D (D.info V g (p^(r+s))))^2=(g:ℝ)*(2*rd.mass (p^(r+s)))
+  have q : 0<(p:ℝ) := by linarith [lm.one p hp]
+  have t := lm.prefix p g r s r s hp (by omega) (by omega) pw.one pw.one
+  rw [lm.both.unit p hp] at t
+  rw [lm.normal D p g r s hp pg info V v];unfold rd.mass
+  rw [cast_pow.real,log_pow _ _ q]
+  have a : lm.form p g r s (pw.flat r 1) (pw.flat s 1) (pw.flat r 1) (pw.flat s 1)=
+      ((r+s:ℕ):ℝ)*((g:ℝ)*(2*log (p:ℝ))) := t
+  rw [a];ring
+
++ rd.rigid (K : ResidueCone β) (h : nf.space K) (x y : β)
+    (l : (K.len x)^2≤(K.len y)^2) (seen : (K.len y)^2≤K.inner x y) : x=y
+  apply h.2.2;rw [h.1.2.2.1];linarith

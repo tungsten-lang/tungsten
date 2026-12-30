@@ -1,0 +1,1252 @@
+-- Module 27: CM Curve Jets & Tight Frames, Admissible Data Logarithmic Scales,
+-- Discrete-Series Gaussian Shape & Fock Decay, and Analytic Number Theory (Pólya–Vinogradov,
+-- Quadratic-Twist Zero Density, Auxiliary Primes, & Polar Landau)
+--
+-- Covers:
+--   * Section 1: `New/Curve/{KatzDivisibility,LiveSum,TightFrameExists}.lean`
+--     (`submult_tendsto_zero_of_lt_one`, `katz_divisibility_limit`, `live_inv_pow_partial_sums`,
+--      `frobenius_coin_representation`)
+--   * Section 2: `New/Data/{Magnitudes,DataExist}.lean`
+--     (`has_log_upper`, `has_log_lower`, `has_log_bound_calculus`, `round_up_mem_icc`,
+--      `exists_nat_pow_near`)
+--   * Section 3: `New/DiscreteSeries/GaussianShape.lean` & `New/Weil/FockCoeffDecay.lean`
+--     (`gap_weighted_norm_sq_layer_cake`, `ds_coeff_gaussian_shape_pointwise`,
+--      `fock_coeff_decay_pointwise`)
+--   * Section 4: `Lib/Analytic/{PolyaVinogradov,QuadraticTwist,Primes,Landau}/*.lean`
+--     (`divisor_count_le_two_sqrt`, `polya_vinogradov_sieve`, `three_lines_zero_density_step`,
+--      `aux_prime_cauchy_weight`, `polar_landau_abscissa_contradiction`)
+--
+-- (0 custom axioms, 0 sorry, 0 auto).
+
+import complex
+import realx
+import trig_calculus
+import algebra.gln_schur_hecke_l
+
+-- =============================================================================
+-- PRIVATE HELPERS
+-- =============================================================================
+
+private theorem cds_nat_ind (P : ℕ → Prop) (h0 : P 0) (hs : ∀ k : ℕ, P k → P (k + 1)) :
+    ∀ n : ℕ, P n := by
+  intro n
+  induction n with k ih
+  · exact h0
+  · rw [succ_eq_add_one.nat]
+    exact hs k ih
+
+private theorem cds_well_order (P : ℕ → Prop) :
+    (∃ n : ℕ, P n) → ∃ m : ℕ, P m ∧ ∀ k : ℕ, k < m → ¬P k := by
+  intro hex
+  obtain ⟨N, hN⟩ := hex
+  have hstrong : ∀ n : ℕ, (∀ m : ℕ, m ≤ n → P m → ∃ k : ℕ, P k ∧ ∀ j : ℕ, j < k → ¬P j) := by
+    apply cds_nat_ind
+    · intro m hm hPm
+      have hm0 : m = 0 := by omega
+      rw [hm0] at hPm
+      exact ⟨0, hPm, fun j hj => by omega⟩
+    · intro n ih m hm hPm
+      by_cases hexle : ∃ r : ℕ, r ≤ n ∧ P r
+      · obtain ⟨r, hrle, hPr⟩ := hexle
+        exact ih r hrle hPr
+      · refine ⟨m, hPm, ?_⟩
+        intro j hj hPj
+        have hjle : j ≤ n := by omega
+        exact hexle ⟨j, hjle, hPj⟩
+  exact hstrong N N (by omega) hN
+
+private theorem cds_bernoulli (u : ℝ) (hu : 0 ≤ u) :
+    ∀ n : ℕ, 1 + (n : ℝ) * u ≤ (1 + u) ^ n := by
+  apply cds_nat_ind
+  · rw [cast_zero.real, pow_zero.real]; linarith
+  · intro k ih
+    rw [cast_succ.real, pow_succ.real]
+    have h1 : 0 ≤ (k : ℝ) := cast_nonneg.real k
+    nlinarith
+
+private theorem cds_real_pow_nonneg (x : ℝ) (hx : 0 ≤ x) : ∀ n : ℕ, 0 ≤ x ^ n := by
+  apply cds_nat_ind
+  · rw [pow_zero.real]; linarith
+  · intro k ih
+    rw [pow_succ.real]
+    nlinarith
+
+private theorem cds_real_pow_pos (x : ℝ) (hx : 0 < x) : ∀ n : ℕ, 0 < x ^ n := by
+  apply cds_nat_ind
+  · rw [pow_zero.real]; linarith
+  · intro k ih
+    rw [pow_succ.real]
+    nlinarith
+
+private theorem cds_real_pow_anti (x : ℝ) (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
+    ∀ m n : ℕ, m ≤ n → x ^ n ≤ x ^ m := by
+  intro m n hmn
+  have hd_ex : ∃ d : ℕ, n = m + d := ⟨n - m, by omega⟩
+  obtain ⟨d, hd⟩ := hd_ex
+  rw [hd]
+  have hd_ind : ∀ k : ℕ, x ^ (m + k) ≤ x ^ m := by
+    apply cds_nat_ind
+    · have hm0 : m + 0 = m := by omega
+      rw [hm0]; linarith
+    · intro k ih
+      have hmk : m + (k + 1) = (m + k) + 1 := by omega
+      rw [hmk, pow_succ.real]
+      have hnn : 0 ≤ x ^ (m + k) := cds_real_pow_nonneg x hx0 (m + k)
+      nlinarith
+  exact hd_ind d
+
+private theorem cds_sum_nonneg_and_le (f : ℕ → ℝ) (hf : ∀ i : ℕ, 0 ≤ f i) :
+    ∀ n : ℕ, 0 ≤ scr.sum 0 (fun x y => x + y) n f ∧
+      ∀ r : ℕ, r < n → f r ≤ scr.sum 0 (fun x y => x + y) n f := by
+  apply cds_nat_ind
+  · refine ⟨?_, ?_⟩
+    · rw [scr.sum.zero]; linarith
+    · intro r hr; omega
+  · intro k ih
+    rw [scr.sum.succ]
+    refine ⟨by linarith [ih.1, hf k], ?_⟩
+    intro r hr
+    by_cases hrk : r < k
+    · linarith [ih.2 r hrk, hf k]
+    · have heq : r = k := by omega
+      rw [heq]
+      linarith [ih.1]
+
+-- =============================================================================
+-- SECTION 1: CM CURVE JETS, KATZ DIVISIBILITY LIMIT, LIVE SUM, & TIGHT FRAMES
+-- =============================================================================
+
+-- 1.1 Submultiplicative sequence with c n < 1 tends to 0 (`New/Curve/KatzDivisibility.lean`).
+theorem cds.submult_tendsto_zero_of_lt_one
+    (c : ℕ → ℝ)
+    (hc0 : ∀ k : ℕ, 0 ≤ c k)
+    (hsub : ∀ a b : ℕ, c (a + b) ≤ c a * c b)
+    (n : ℕ) (hn : 1 ≤ n) (hcn : c n < 1) :
+    ∀ ε : ℝ, 0 < ε → ∃ L : ℕ, ∀ k : ℕ, L ≤ k → c k < ε := by
+  intro ε hε
+  have hS := cds_sum_nonneg_and_le c hc0 n
+  let M : ℝ := scr.sum 0 (fun x y => x + y) n c + 1
+  have hMpos : 0 < M := by linarith [hS.1]
+  have hcr : ∀ r : ℕ, r < n → c r ≤ M := by
+    intro r hr
+    linarith [hS.2 r hr]
+  have hqr : ∀ q : ℕ, ∀ r : ℕ, r < n → c (q * n + r) ≤ c n ^ q * M := by
+    apply cds_nat_ind
+    · intro r hr
+      have h0 : 0 * n + r = r := by omega
+      rw [h0, pow_zero.real]
+      linarith [hcr r hr]
+    · intro q ih r hr
+      have hstep : (q + 1) * n + r = n + (q * n + r) := by ring
+      rw [hstep, pow_succ.real]
+      have h1 := hsub n (q * n + r)
+      have h2 := ih r hr
+      have hcn0 : 0 ≤ c n := hc0 n
+      nlinarith
+  have hQ : ∃ Q : ℕ, c n ^ Q * M < ε := by
+    by_cases hcn0 : c n = 0
+    · refine ⟨1, ?_⟩
+      have hp1 : c n ^ 1 = 0 := by rw [pow_one.real, hcn0]
+      rw [hp1]
+      linarith
+    · have hcn_pos : 0 < c n := by
+        have hge := hc0 n
+        by_contra hle
+        exact hcn0 (by linarith)
+      let u : ℝ := 1 / c n - 1
+      have hcn_ne : c n ≠ 0 := by linarith
+      have h1u : (1 + u) * c n = 1 := by
+        have hmul : 1 / c n * c n = 1 := mul_div_cancel.real 1 (c n) hcn_ne
+        have hdef : 1 + u = 1 / c n := by linarith [u_def]
+        rw [hdef]; exact hmul
+      have hu_pos : 0 < u := by nlinarith
+      obtain ⟨Q, hQgt⟩ := exists_nat_gt.real (M / (ε * u))
+      refine ⟨Q, ?_⟩
+      have hbern := cds_bernoulli u (by linarith) Q
+      have hpow_mul : (1 + u) ^ Q * c n ^ Q = 1 := by
+        have hprod : ∀ m : ℕ, (1 + u) ^ m * c n ^ m = 1 := by
+          apply cds_nat_ind
+          · rw [pow_zero.real, pow_zero.real]; ring
+          · intro m ihm
+            rw [pow_succ.real, pow_succ.real]
+            have hre : (1 + u) ^ m * (1 + u) * (c n ^ m * c n) = ((1 + u) ^ m * c n ^ m) * ((1 + u) * c n) := by ring
+            rw [hre, ihm, h1u]; ring
+        exact hprod Q
+      have hεu_pos : 0 < ε * u := by nlinarith
+      have hM_lt : M < (Q : ℝ) * (ε * u) := by
+        have hmul := mul_div_cancel.real M (ε * u) (by linarith)
+        nlinarith
+      have h1Qu_pos : 0 < 1 + (Q : ℝ) * u := by
+        have hQn : 0 ≤ (Q : ℝ) := cast_nonneg.real Q
+        nlinarith
+      have hcnQ_pos : 0 < c n ^ Q := cds_real_pow_pos (c n) hcn_pos Q
+      have hprod_le : (1 + (Q : ℝ) * u) * c n ^ Q ≤ 1 := by nlinarith
+      nlinarith
+  obtain ⟨Q, hQlt⟩ := hQ
+  refine ⟨Q * n, ?_⟩
+  intro k hk
+  have hn_pos : 0 < n := by omega
+  let q : ℕ := k / n
+  let r : ℕ := k % n
+  have hkr : k = q * n + r := by
+    have hd := div_add_mod.nat k n
+    rw [← q_def, ← r_def] at hd
+    have hcomm : q * n = n * q := by ring
+    omega
+  have hrlt : r < n := by
+    have hm := mod_lt.nat k n hn_pos
+    omega
+  have hQle : Q ≤ q := by
+    by_contra hlt
+    have hq1 : q + 1 ≤ Q := by omega
+    have hmul_le : (q + 1) * n ≤ Q * n := by nlinarith
+    nlinarith
+  have h1 := hqr q r hrlt
+  rw [← hkr] at h1
+  have h2 := cds_real_pow_anti (c n) (hc0 n) (by linarith) Q q hQle
+  nlinarith
+
+-- 1.2 Katz divisibility sharpness limit (`New/Curve/KatzDivisibility.lean:15-42`).
+theorem cds.katz_divisibility_limit
+    (c : ℕ → ℝ) (ϖ : ℝ) (hϖ : 0 < ϖ)
+    (hc0 : ∀ k : ℕ, 0 ≤ c k)
+    (hsub : ∀ a b : ℕ, c (a + b) ≤ c a * c b)
+    (hobs : ∀ l : ℕ, ∃ k : ℕ, l ≤ k ∧ ϖ ≤ c k) :
+    ∀ n : ℕ, 1 ≤ n → 1 ≤ c n := by
+  intro n hn
+  by_contra hlt
+  have hcn : c n < 1 := by linarith
+  obtain ⟨L, hL⟩ := cds.submult_tendsto_zero_of_lt_one c hc0 hsub n hn hcn ϖ hϖ
+  obtain ⟨k, hkL, hkϖ⟩ := hobs L
+  have hklt := hL k hkL
+  linarith
+
+-- 1.3 Live inverse-power exact partial sums & bounds (`New/Curve/LiveSum.lean:96`).
+theorem cds.live_inv_pow_partial_sums (p : ℕ) (hp : 2 ≤ p) (c : ℝ) (N : ℕ) :
+    ((p : ℝ) ^ 2 - 1) * scr.sum 0 (fun x y => x + y) N (fun k => c / (p : ℝ) ^ (2 * k + 1))
+      = c * (p : ℝ) * (1 - 1 / (p : ℝ) ^ (2 * N)) ∧
+    ((p : ℝ) - 1) * scr.sum 0 (fun x y => x + y) N (fun k => c / (p : ℝ) ^ (k + 1))
+      = c * (1 - 1 / (p : ℝ) ^ N) ∧
+    (0 ≤ c →
+      scr.sum 0 (fun x y => x + y) N (fun k => c / (p : ℝ) ^ (2 * k + 1))
+        ≤ c * (p : ℝ) / ((p : ℝ) ^ 2 - 1) ∧
+      scr.sum 0 (fun x y => x + y) N (fun k => c / (p : ℝ) ^ (k + 1))
+        ≤ c / ((p : ℝ) - 1)) := by
+  have hpR : (2 : ℝ) ≤ (p : ℝ) := by
+    have hcast : ((2 : ℕ) : ℝ) ≤ (p : ℝ) := (cast_le.real 2 p).mpr hp
+    have h2 : ((2 : ℕ) : ℝ) = 2 := by
+      have h2n : (2 : ℕ) = 1 + 1 := rfl
+      rw [h2n, cast_add.real, cast_one.real]; ring
+    linarith
+  have hp_pos : 0 < (p : ℝ) := by linarith
+  have hdiv11 : (1 : ℝ) / 1 = 1 := by
+    have hm := mul_div_cancel.real 1 1 (by linarith)
+    linarith
+  have hodd : ∀ m : ℕ,
+      ((p : ℝ) ^ 2 - 1) * scr.sum 0 (fun x y => x + y) m (fun k => c / (p : ℝ) ^ (2 * k + 1))
+        = c * (p : ℝ) * (1 - 1 / (p : ℝ) ^ (2 * m)) := by
+    apply cds_nat_ind
+    · rw [scr.sum.zero]
+      have h0 : 2 * 0 = 0 := by omega
+      rw [h0, pow_zero.real, hdiv11]; ring
+    · intro k ih
+      rw [scr.sum.succ]
+      have hpk_pos : 0 < (p : ℝ) ^ (2 * k) := cds_real_pow_pos (p : ℝ) hp_pos (2 * k)
+      have hpk1_pos : 0 < (p : ℝ) ^ (2 * k + 1) := cds_real_pow_pos (p : ℝ) hp_pos (2 * k + 1)
+      have hpk2_pos : 0 < (p : ℝ) ^ (2 * (k + 1)) := cds_real_pow_pos (p : ℝ) hp_pos (2 * (k + 1))
+      have h2k1 : (p : ℝ) ^ (2 * k + 1) = (p : ℝ) ^ (2 * k) * (p : ℝ) := by rw [pow_succ.real]
+      have h2k2 : (p : ℝ) ^ (2 * (k + 1)) = (p : ℝ) ^ (2 * k) * (p : ℝ) ^ 2 := by
+        have heq : 2 * (k + 1) = (2 * k + 1) + 1 := by omega
+        rw [heq, pow_succ.real, pow_succ.real]; ring
+      have hc1 : c / (p : ℝ) ^ (2 * k + 1) * (p : ℝ) ^ (2 * k + 1) = c :=
+        mul_div_cancel.real c ((p : ℝ) ^ (2 * k + 1)) (by linarith)
+      have hc0 : 1 / (p : ℝ) ^ (2 * k) * (p : ℝ) ^ (2 * k) = 1 :=
+        mul_div_cancel.real 1 ((p : ℝ) ^ (2 * k)) (by linarith)
+      have hc2 : 1 / (p : ℝ) ^ (2 * (k + 1)) * (p : ℝ) ^ (2 * (k + 1)) = 1 :=
+        mul_div_cancel.real 1 ((p : ℝ) ^ (2 * (k + 1))) (by linarith)
+      have hmul_eq : (((p : ℝ) ^ 2 - 1) * (scr.sum 0 (fun x y => x + y) k (fun j => c / (p : ℝ) ^ (2 * j + 1)) + c / (p : ℝ) ^ (2 * k + 1))) * (p : ℝ) ^ (2 * (k + 1))
+          = (c * (p : ℝ) * (1 - 1 / (p : ℝ) ^ (2 * (k + 1)))) * (p : ℝ) ^ (2 * (k + 1)) := by
+        have hstep1 : ((p : ℝ) ^ 2 - 1) * (scr.sum 0 (fun x y => x + y) k (fun j => c / (p : ℝ) ^ (2 * j + 1)) + c / (p : ℝ) ^ (2 * k + 1))
+            = c * (p : ℝ) * (1 - 1 / (p : ℝ) ^ (2 * k)) + ((p : ℝ) ^ 2 - 1) * (c / (p : ℝ) ^ (2 * k + 1)) := by
+          linarith [ih]
+        rw [hstep1]
+        have hA : c * (p : ℝ) * (1 - 1 / (p : ℝ) ^ (2 * k)) * (p : ℝ) ^ (2 * (k + 1))
+            = c * (p : ℝ) * ((p : ℝ) ^ (2 * (k + 1)) - (1 / (p : ℝ) ^ (2 * k) * (p : ℝ) ^ (2 * k)) * (p : ℝ) ^ 2) := by
+          rw [h2k2]; ring
+        have hB : ((p : ℝ) ^ 2 - 1) * (c / (p : ℝ) ^ (2 * k + 1)) * (p : ℝ) ^ (2 * (k + 1))
+            = ((p : ℝ) ^ 2 - 1) * ((c / (p : ℝ) ^ (2 * k + 1) * (p : ℝ) ^ (2 * k + 1)) * (p : ℝ)) := by
+          rw [h2k2, h2k1]; ring
+        have hC : c * (p : ℝ) * (1 - 1 / (p : ℝ) ^ (2 * (k + 1))) * (p : ℝ) ^ (2 * (k + 1))
+            = c * (p : ℝ) * ((p : ℝ) ^ (2 * (k + 1)) - 1 / (p : ℝ) ^ (2 * (k + 1)) * (p : ℝ) ^ (2 * (k + 1))) := by ring
+        rw [hc0] at hA
+        rw [hc1] at hB
+        rw [hC, hc2]
+        have hdist : (c * (p : ℝ) * (1 - 1 / (p : ℝ) ^ (2 * k)) + ((p : ℝ) ^ 2 - 1) * (c / (p : ℝ) ^ (2 * k + 1))) * (p : ℝ) ^ (2 * (k + 1)) = c * (p : ℝ) * (1 - 1 / (p : ℝ) ^ (2 * k)) * (p : ℝ) ^ (2 * (k + 1)) + ((p : ℝ) ^ 2 - 1) * (c / (p : ℝ) ^ (2 * k + 1)) * (p : ℝ) ^ (2 * (k + 1)) := by ring
+        rw [hdist, hA, hB]; ring
+      nlinarith
+  have hall : ∀ m : ℕ,
+      ((p : ℝ) - 1) * scr.sum 0 (fun x y => x + y) m (fun k => c / (p : ℝ) ^ (k + 1))
+        = c * (1 - 1 / (p : ℝ) ^ m) := by
+    apply cds_nat_ind
+    · rw [scr.sum.zero, pow_zero.real, hdiv11]; ring
+    · intro k ih
+      rw [scr.sum.succ]
+      have hpk_pos : 0 < (p : ℝ) ^ k := cds_real_pow_pos (p : ℝ) hp_pos k
+      have hpk1_pos : 0 < (p : ℝ) ^ (k + 1) := cds_real_pow_pos (p : ℝ) hp_pos (k + 1)
+      have hsucc : (p : ℝ) ^ (k + 1) = (p : ℝ) ^ k * (p : ℝ) := by rw [pow_succ.real]
+      have hc0 : 1 / (p : ℝ) ^ k * (p : ℝ) ^ k = 1 := mul_div_cancel.real 1 ((p : ℝ) ^ k) (by linarith)
+      have hc1 : c / (p : ℝ) ^ (k + 1) * (p : ℝ) ^ (k + 1) = c := mul_div_cancel.real c ((p : ℝ) ^ (k + 1)) (by linarith)
+      have hc2 : 1 / (p : ℝ) ^ (k + 1) * (p : ℝ) ^ (k + 1) = 1 := mul_div_cancel.real 1 ((p : ℝ) ^ (k + 1)) (by linarith)
+      have hstep1 : ((p : ℝ) - 1) * (scr.sum 0 (fun x y => x + y) k (fun j => c / (p : ℝ) ^ (j + 1)) + c / (p : ℝ) ^ (k + 1))
+          = c * (1 - 1 / (p : ℝ) ^ k) + ((p : ℝ) - 1) * (c / (p : ℝ) ^ (k + 1)) := by
+        linarith [ih]
+      have hmul_eq : (((p : ℝ) - 1) * (scr.sum 0 (fun x y => x + y) k (fun j => c / (p : ℝ) ^ (j + 1)) + c / (p : ℝ) ^ (k + 1))) * (p : ℝ) ^ (k + 1)
+          = (c * (1 - 1 / (p : ℝ) ^ (k + 1))) * (p : ℝ) ^ (k + 1) := by
+        rw [hstep1]
+        have hA : c * (1 - 1 / (p : ℝ) ^ k) * (p : ℝ) ^ (k + 1)
+            = c * ((p : ℝ) ^ (k + 1) - (1 / (p : ℝ) ^ k * (p : ℝ) ^ k) * (p : ℝ)) := by
+          rw [hsucc]; ring
+        have hB : ((p : ℝ) - 1) * (c / (p : ℝ) ^ (k + 1)) * (p : ℝ) ^ (k + 1)
+            = ((p : ℝ) - 1) * (c / (p : ℝ) ^ (k + 1) * (p : ℝ) ^ (k + 1)) := by ring
+        have hC : c * (1 - 1 / (p : ℝ) ^ (k + 1)) * (p : ℝ) ^ (k + 1)
+            = c * ((p : ℝ) ^ (k + 1) - 1 / (p : ℝ) ^ (k + 1) * (p : ℝ) ^ (k + 1)) := by ring
+        rw [hc0] at hA
+        rw [hc1] at hB
+        rw [hC, hc2]
+        have hdist : (c * (1 - 1 / (p : ℝ) ^ k) + ((p : ℝ) - 1) * (c / (p : ℝ) ^ (k + 1))) * (p : ℝ) ^ (k + 1) = c * (1 - 1 / (p : ℝ) ^ k) * (p : ℝ) ^ (k + 1) + ((p : ℝ) - 1) * (c / (p : ℝ) ^ (k + 1)) * (p : ℝ) ^ (k + 1) := by ring
+        rw [hdist, hA, hB]; ring
+      nlinarith
+  refine ⟨hodd N, hall N, ?_⟩
+  intro hc_nn
+  have hp2_pos : 0 < (p : ℝ) ^ 2 - 1 := by nlinarith
+  have hp1_pos : 0 < (p : ℝ) - 1 := by linarith
+  have h1N_pos : 0 < (p : ℝ) ^ (2 * N) := cds_real_pow_pos (p : ℝ) hp_pos (2 * N)
+  have hN_pos : 0 < (p : ℝ) ^ N := cds_real_pow_pos (p : ℝ) hp_pos N
+  have hinv2_nn : 0 ≤ 1 / (p : ℝ) ^ (2 * N) := by
+    have hm := mul_div_cancel.real 1 ((p : ℝ) ^ (2 * N)) (by linarith)
+    nlinarith
+  have hinv1_nn : 0 ≤ 1 / (p : ℝ) ^ N := by
+    have hm := mul_div_cancel.real 1 ((p : ℝ) ^ N) (by linarith)
+    nlinarith
+  have hdiv2 : c * (p : ℝ) / ((p : ℝ) ^ 2 - 1) * ((p : ℝ) ^ 2 - 1) = c * (p : ℝ) :=
+    mul_div_cancel.real (c * (p : ℝ)) ((p : ℝ) ^ 2 - 1) (by linarith)
+  have hdiv1 : c / ((p : ℝ) - 1) * ((p : ℝ) - 1) = c :=
+    mul_div_cancel.real c ((p : ℝ) - 1) (by linarith)
+  refine ⟨?_, ?_⟩
+  · have h1 := hodd N
+    nlinarith
+  · have h2 := hall N
+    nlinarith
+
+-- 1.4 Frobenius / Sylvester coin representation for tight frames (`New/Curve/TightFrameExists.lean:105-112`).
+theorem cds.frobenius_coin_representation
+    (N c R m u v : ℕ)
+    (hN : 1 ≤ N) (hc : 1 ≤ c)
+    (hbez : c * u = N * v + 1)
+    (hm : R * (c + N) + (N - 1) * (c - 1) ≤ m) :
+    ∃ A B : ℕ, (A + R) * c + (B + R) * N = m := by
+  let M : ℕ := m - R * (c + N)
+  have hM_ge : (N - 1) * (c - 1) ≤ M := by omega
+  have hM_add : R * (c + N) + M = m := by omega
+  let A : ℕ := (M * u) % N
+  have hNpos : 0 < N := by omega
+  have hAlt : A < N := by
+    have hm := mod_lt.nat (M * u) N hNpos
+    omega
+  have hAle : A ≤ N - 1 := by omega
+  let q : ℕ := (M * u) / N
+  have hdiv : M * u = N * q + A := by
+    have hd := div_add_mod.nat (M * u) N
+    rw [← q_def, ← A_def] at hd
+    exact hd.symm
+  have heq : M + N * (M * v) = c * A + N * (c * q) := by
+    have h1 : c * (M * u) = c * (N * q + A) := by rw [hdiv]
+    have h2 : c * (M * u) = M * (c * u) := by ring
+    rw [hbez] at h2
+    nlinarith
+  have hcA_le_upper : c * A ≤ M + (N - 1) := by
+    have h1 : c * A ≤ c * (N - 1) := by nlinarith
+    let c1 : ℕ := c - 1
+    have hcs : c = c1 + 1 := by omega
+    have h2 : c * (N - 1) = (N - 1) * c1 + (N - 1) := by rw [hcs]; ring
+    rw [c1_def] at h2
+    omega
+  have hmv_le : M * v ≤ c * q := by
+    by_contra hgt
+    have h1 : c * q + 1 ≤ M * v := by omega
+    have h2 : N * (c * q) + N ≤ N * (M * v) := by nlinarith
+    omega
+  let B : ℕ := c * q - M * v
+  have hNB : B * N + c * A = M := by
+    have h2 : c * q = M * v + B := by omega
+    have h1 : N * (c * q) = N * (M * v) + N * B := by rw [h2]; ring
+    nlinarith
+  refine ⟨A, B, ?_⟩
+  nlinarith
+
+-- =============================================================================
+-- SECTION 2: LOGARITHMIC SIZE CALCULUS & ADMISSIBLE DATA SCALES
+-- =============================================================================
+
+-> cds.has_log_upper (F l : ℝ) : Prop := |F| ≤ exp l
+-> cds.has_log_lower (F l : ℝ) : Prop := exp l ≤ F
+
+-- 2.1 Logarithmic size calculus (`New/Data/Magnitudes.lean:18-126`).
+theorem cds.has_log_bound_calculus
+    (F G l l' : ℝ) (A : ℕ) :
+    (cds.has_log_upper F l → cds.has_log_upper G l' → cds.has_log_upper (F * G) (l + l')) ∧
+    (cds.has_log_lower F l → cds.has_log_lower G l' → cds.has_log_lower (F * G) (l + l')) ∧
+    (cds.has_log_upper F l → cds.has_log_upper G l' →
+      cds.has_log_upper (F + G) ((if l ≤ l' then l' else l) + 1)) ∧
+    (cds.has_log_lower F l → cds.has_log_upper (1 / F) (0 - l)) ∧
+    (cds.has_log_upper F l → cds.has_log_upper (F ^ A) ((A : ℝ) * l)) ∧
+    (cds.has_log_upper F l → cds.has_log_lower G l' → l < l' → F < G) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro hF hG
+    unfold cds.has_log_upper at *
+    rw [abs_mul.real, exp_add]
+    have h1 : 0 ≤ |F| := abs_nonneg.real F
+    have h2 : 0 ≤ |G| := abs_nonneg.real G
+    nlinarith
+  · intro hF hG
+    unfold cds.has_log_lower at *
+    rw [exp_add]
+    have h1 : 0 < exp l := exp_pos l
+    have h2 : 0 < exp l' := exp_pos l'
+    nlinarith
+  · intro hF hG
+    unfold cds.has_log_upper at *
+    have htri : |F + G| ≤ |F| + |G| := abs_add.real F G
+    have he1 : 2 ≤ exp 1 := by linarith [exp_ge_one_add 1]
+    rw [exp_add]
+    by_cases hle : l ≤ l'
+    · rw [if_pos hle]
+      have hel : exp l ≤ exp l' := (exp_le_exp l l').mpr hle
+      have hep : 0 < exp l' := exp_pos l'
+      nlinarith
+    · rw [if_neg hle]
+      have hel : exp l' ≤ exp l := (exp_le_exp l' l).mpr (by linarith)
+      have hep : 0 < exp l := exp_pos l
+      nlinarith
+  · intro hF
+    unfold cds.has_log_lower at hF
+    unfold cds.has_log_upper
+    have hep : 0 < exp l := exp_pos l
+    have hFpos : 0 < F := by linarith
+    have hinv_pos : 0 < 1 / F := by
+      have hm := mul_div_cancel.real 1 F (by linarith)
+      nlinarith
+    rw [abs_of_pos.real (1 / F) hinv_pos, exp_neg l]
+    exact one_div_le_one_div_of_le.real (exp l) F hep hF
+  · intro hF
+    unfold cds.has_log_upper at *
+    rw [exp_nat_mul]
+    have hpow : ∀ n : ℕ, |F ^ n| ≤ exp l ^ n := by
+      apply cds_nat_ind
+      · rw [pow_zero.real, pow_zero.real, abs_of_pos.real 1 (by linarith)]; linarith
+      · intro k ih
+        rw [pow_succ.real, pow_succ.real, abs_mul.real]
+        have h1 : 0 ≤ |F ^ k| := abs_nonneg.real (F ^ k)
+        have h2 : 0 ≤ |F| := abs_nonneg.real F
+        nlinarith
+    exact hpow A
+  · intro hF hG hlt
+    unfold cds.has_log_upper at hF
+    unfold cds.has_log_lower at hG
+    have hFle : F ≤ |F| := le_abs_self.real F
+    have helt : exp l < exp l' := (exp_lt_exp l l').mpr hlt
+    linarith
+
+-- 2.2 Rounding up to a multiple of N₁ (`New/Data/Magnitudes.lean:169`).
+theorem cds.round_up_mem_icc (N1 : ℕ) (hN1 : 1 ≤ N1) (F : ℝ) (hF : 0 < F) :
+    ∃ k : ℕ, F ≤ ((k * N1 : ℕ) : ℝ) ∧ ((k * N1 : ℕ) : ℝ) ≤ F + (N1 : ℝ) := by
+  have hN1R : (1 : ℝ) ≤ (N1 : ℝ) := by
+    have h1 := (cast_le.real 1 N1).mpr hN1
+    rw [cast_one.real] at h1; exact h1
+  obtain ⟨M, hM⟩ := exists_nat_gt.real F
+  have hex : ∃ n : ℕ, F ≤ ((n * N1 : ℕ) : ℝ) := by
+    refine ⟨M, ?_⟩
+    rw [cast_mul.real]
+    have hMn : 0 ≤ (M : ℝ) := cast_nonneg.real M
+    nlinarith
+  obtain ⟨k, hk_ge, hk_min⟩ := cds_well_order (fun n => F ≤ ((n * N1 : ℕ) : ℝ)) hex
+  refine ⟨k, hk_ge, ?_⟩
+  by_cases hk0 : k = 0
+  · rw [hk0]
+    have h0 : ((0 * N1 : ℕ) : ℝ) = 0 := by
+      have hz : 0 * N1 = 0 := by omega
+      rw [hz, cast_zero.real]
+    rw [h0]; linarith
+  · let k1 : ℕ := k - 1
+    have hlt : k1 < k := by omega
+    have hnot := hk_min k1 hlt
+    have hprev : ((k1 * N1 : ℕ) : ℝ) < F := by linarith
+    have hk1 : k = k1 + 1 := by omega
+    have heq : k * N1 = k1 * N1 + N1 := by rw [hk1]; ring
+    rw [heq, cast_add.real]
+    linarith
+
+-- 2.3 Dyadic / triadic near-power existence (`New/Data/DataExist.lean:61`).
+theorem cds.exists_nat_pow_near (x y : ℝ) (hx : 1 ≤ x) (hy : 1 < y) :
+    ∃ k : ℕ, x ≤ y ^ k ∧ y ^ k ≤ y * x := by
+  let u : ℝ := y - 1
+  have hu : 0 < u := by linarith
+  obtain ⟨M, hM⟩ := exists_nat_gt.real (x / u)
+  have hex : ∃ n : ℕ, x ≤ y ^ n := by
+    refine ⟨M, ?_⟩
+    have hb := cds_bernoulli u (by linarith) M
+    have h1u : 1 + u = y := by linarith [u_def]
+    rw [h1u] at hb
+    have hmul := mul_div_cancel.real x u (by linarith)
+    nlinarith
+  obtain ⟨k, hk_ge, hk_min⟩ := cds_well_order (fun n => x ≤ y ^ n) hex
+  refine ⟨k, hk_ge, ?_⟩
+  by_cases hk0 : k = 0
+  · rw [hk0, pow_zero.real]; nlinarith
+  · have hlt : k - 1 < k := by omega
+    have hnot := hk_min (k - 1) hlt
+    have hprev : y ^ (k - 1) < x := by linarith
+    have hks : k = (k - 1) + 1 := by omega
+    rw [hks, pow_succ.real]
+    nlinarith
+
+-- =============================================================================
+-- SECTION 3: DISCRETE-SERIES GAUSSIAN SHAPE & DEGREE-UNIFORM FOCK DECAY
+-- =============================================================================
+
+private theorem cds_sum_comm (M n : ℕ) (f : ℕ → ℕ → ℝ) :
+    scr.sum 0 (fun x y => x + y) M (fun t => scr.sum 0 (fun x y => x + y) n (fun i => f t i)) =
+    scr.sum 0 (fun x y => x + y) n (fun i => scr.sum 0 (fun x y => x + y) M (fun t => f t i)) := by
+  have hM : ∀ m : ℕ,
+      scr.sum 0 (fun x y => x + y) m (fun t => scr.sum 0 (fun x y => x + y) n (fun i => f t i)) =
+      scr.sum 0 (fun x y => x + y) n (fun i => scr.sum 0 (fun x y => x + y) m (fun t => f t i)) := by
+    apply cds_nat_ind
+    · rw [scr.sum.zero]
+      have hz : ∀ k : ℕ, scr.sum 0 (fun x y => x + y) k (fun i => scr.sum 0 (fun x y => x + y) 0 (fun t => f t i)) = 0 := by
+        apply cds_nat_ind
+        · rw [scr.sum.zero]
+        · intro k ih
+          rw [scr.sum.succ, scr.sum.zero, ih]; ring
+      exact (hz n).symm
+    · intro m ihm
+      rw [scr.sum.succ, ihm]
+      have hadd : ∀ k : ℕ, scr.sum 0 (fun x y => x + y) k (fun i => scr.sum 0 (fun x y => x + y) m (fun t => f t i)) + scr.sum 0 (fun x y => x + y) k (fun i => f m i) = scr.sum 0 (fun x y => x + y) k (fun i => scr.sum 0 (fun x y => x + y) (m + 1) (fun t => f t i)) := by
+        apply cds_nat_ind
+        · rw [scr.sum.zero, scr.sum.zero, scr.sum.zero]; ring
+        · intro k ihk
+          rw [scr.sum.succ, scr.sum.succ, scr.sum.succ, scr.sum.succ]
+          linarith [ihk]
+      exact hadd n
+  exact hM M
+
+private theorem cds_sum_congr (n : ℕ) (f g : ℕ → ℝ) (h : ∀ i : ℕ, i < n → f i = g i) :
+    scr.sum 0 (fun x y => x + y) n f = scr.sum 0 (fun x y => x + y) n g := by
+  have hind : ∀ k : ℕ, (∀ i : ℕ, i < k → f i = g i) →
+      scr.sum 0 (fun x y => x + y) k f = scr.sum 0 (fun x y => x + y) k g := by
+    apply cds_nat_ind
+    · intro _; rw [scr.sum.zero, scr.sum.zero]
+    · intro k ih hk
+      rw [scr.sum.succ, scr.sum.succ]
+      have hprev := ih (fun i hi => hk i (by omega))
+      have hlast := hk k (by omega)
+      linarith
+  exact hind n h
+
+private theorem cds_sum_indicator_lt (M a : ℕ) (ha : a ≤ M) (c : ℝ) :
+    scr.sum 0 (fun x y => x + y) M (fun t => if t < a then c else 0) = (a : ℝ) * c := by
+  have hind : ∀ m : ℕ,
+      scr.sum 0 (fun x y => x + y) m (fun t => if t < a then c else 0)
+        = ((if m ≤ a then m else a : ℕ) : ℝ) * c := by
+    apply cds_nat_ind
+    · rw [scr.sum.zero]
+      have h0 : (0 : ℕ) ≤ a := by omega
+      rw [if_pos h0, cast_zero.real]; ring
+    · intro m ihm
+      rw [scr.sum.succ, ihm]
+      by_cases hlt : m < a
+      · have h1 : m ≤ a := by omega
+        have h2 : m + 1 ≤ a := by omega
+        rw [if_pos hlt, if_pos h1, if_pos h2, cast_succ.real]; ring
+      · have hnot2 : ¬(m + 1 ≤ a) := by omega
+        rw [if_neg hlt, if_neg hnot2]
+        by_cases h1 : m ≤ a
+        · have heq : m = a := by omega
+          rw [if_pos h1, heq]; ring
+        · rw [if_neg h1]; ring
+  have hM := hind M
+  by_cases hMa : M ≤ a
+  · have heq : M = a := by omega
+    rw [if_pos hMa] at hM
+    rw [heq] at hM ⊢
+    exact hM
+  · rw [if_neg hMa] at hM; exact hM
+
+private theorem cds_sum_indicator_xor (M a b : ℕ) (ha : a ≤ M) (hb : b ≤ M) (c : ℝ) :
+    scr.sum 0 (fun x y => x + y) M (fun t => if (t < a ∧ ¬(t < b)) ∨ (¬(t < a) ∧ t < b) then c else 0) = ((if a ≤ b then b - a else a - b : ℕ) : ℝ) * c := by
+  have hind : ∀ m : ℕ, scr.sum 0 (fun x y => x + y) m (fun t => if (t < a ∧ ¬(t < b)) ∨ (¬(t < a) ∧ t < b) then c else 0) + 2 * scr.sum 0 (fun x y => x + y) m (fun t => if t < a ∧ t < b then c else 0) = scr.sum 0 (fun x y => x + y) m (fun t => if t < a then c else 0) + scr.sum 0 (fun x y => x + y) m (fun t => if t < b then c else 0) := by
+    apply cds_nat_ind
+    · rw [scr.sum.zero, scr.sum.zero, scr.sum.zero, scr.sum.zero]; ring
+    · intro m ihm
+      rw [scr.sum.succ, scr.sum.succ, scr.sum.succ, scr.sum.succ]
+      by_cases hma : m < a
+      · by_cases hmb : m < b
+        · have hxor : ¬((m < a ∧ ¬(m < b)) ∨ (¬(m < a) ∧ m < b)) := by
+            intro h
+            obtain h1 | h2 := h
+            · exact h1.2 hmb
+            · exact h2.1 hma
+          rw [if_neg hxor, if_pos ⟨hma, hmb⟩, if_pos hma, if_pos hmb]; linarith
+        · have hxor : (m < a ∧ ¬(m < b)) ∨ (¬(m < a) ∧ m < b) := by left; exact ⟨hma, hmb⟩
+          have hand : ¬(m < a ∧ m < b) := by intro h; exact hmb h.2
+          rw [if_pos hxor, if_neg hand, if_pos hma, if_neg hmb]; linarith
+      · by_cases hmb : m < b
+        · have hxor : (m < a ∧ ¬(m < b)) ∨ (¬(m < a) ∧ m < b) := by right; exact ⟨hma, hmb⟩
+          have hand : ¬(m < a ∧ m < b) := by intro h; exact hma h.1
+          rw [if_pos hxor, if_neg hand, if_neg hma, if_pos hmb]; linarith
+        · have hxor : ¬((m < a ∧ ¬(m < b)) ∨ (¬(m < a) ∧ m < b)) := by
+            intro h
+            obtain h1 | h2 := h
+            · exact hma h1.1
+            · exact hmb h2.2
+          have hand : ¬(m < a ∧ m < b) := by intro h; exact hma h.1
+          rw [if_neg hxor, if_neg hand, if_neg hma, if_neg hmb]; linarith
+  have hM := hind M
+  have haS := cds_sum_indicator_lt M a ha c
+  have hbS := cds_sum_indicator_lt M b hb c
+  by_cases hab : a ≤ b
+  · rw [if_pos hab]
+    have hand_eq : scr.sum 0 (fun x y => x + y) M (fun t => if t < a ∧ t < b then c else 0)
+        = scr.sum 0 (fun x y => x + y) M (fun t => if t < a then c else 0) := by
+      apply cds_sum_congr
+      intro t ht
+      by_cases hta : t < a
+      · have htb : t < b := by omega
+        rw [if_pos ⟨hta, htb⟩, if_pos hta]
+      · have hnot : ¬(t < a ∧ t < b) := by intro h; exact hta h.1
+        rw [if_neg hnot, if_neg hta]
+    rw [hand_eq, haS, hbS] at hM
+    have hsub : b = (b - a) + a := by omega
+    have hcast : (b : ℝ) = ((b - a : ℕ) : ℝ) + (a : ℝ) := by
+      rw [hsub, cast_add.real]
+      have hre : (b - a + a - a : ℕ) = b - a := by omega
+      rw [hre]
+    rw [hcast] at hM
+    linarith
+  · rw [if_neg hab]
+    have hand_eq : scr.sum 0 (fun x y => x + y) M (fun t => if t < a ∧ t < b then c else 0)
+        = scr.sum 0 (fun x y => x + y) M (fun t => if t < b then c else 0) := by
+      apply cds_sum_congr
+      intro t ht
+      by_cases htb : t < b
+      · have hta : t < a := by omega
+        rw [if_pos ⟨hta, htb⟩, if_pos htb]
+      · have hnot : ¬(t < a ∧ t < b) := by intro h; exact htb h.2
+        rw [if_neg hnot, if_neg htb]
+    rw [hand_eq, haS, hbS] at hM
+    have hsub : a = (a - b) + b := by omega
+    have hcast : (a : ℝ) = ((a - b : ℕ) : ℝ) + (b : ℝ) := by
+      rw [hsub, cast_add.real]
+      have hre : (a - b + b - b : ℕ) = a - b := by omega
+      rw [hre]
+    rw [hcast] at hM
+    linarith
+
+-- 3.1 Layer-cake identity for gap-weighted Frobenius norm & diagonal trace (`New/DiscreteSeries/GaussianShape.lean:18-25`).
+theorem cds.gap_weighted_norm_sq_layer_cake
+    (M n : ℕ) (w : ℕ → ℕ) (hw : ∀ i : ℕ, i < n → w i ≤ M)
+    (X2 : ℕ → ℕ → ℝ) (D : ℕ → ℝ) :
+    scr.sum 0 (fun x y => x + y) M
+      (fun t => scr.sum 0 (fun x y => x + y) n
+        (fun i => scr.sum 0 (fun x y => x + y) n
+          (fun j => if (t < w i ∧ ¬(t < w j)) ∨ (¬(t < w i) ∧ t < w j) then X2 i j else 0)))
+    = scr.sum 0 (fun x y => x + y) n
+        (fun i => scr.sum 0 (fun x y => x + y) n
+          (fun j => ((if w i ≤ w j then w j - w i else w i - w j : ℕ) : ℝ) * X2 i j)) ∧
+    scr.sum 0 (fun x y => x + y) M
+      (fun t => scr.sum 0 (fun x y => x + y) n (fun i => if t < w i then D i else 0))
+    = scr.sum 0 (fun x y => x + y) n (fun i => (w i : ℝ) * D i) := by
+  refine ⟨?_, ?_⟩
+  · rw [cds_sum_comm M n]
+    apply cds_sum_congr
+    intro i hi
+    rw [cds_sum_comm M n]
+    apply cds_sum_congr
+    intro j hj
+    exact cds_sum_indicator_xor M (w i) (w j) (hw i hi) (hw j hj) (X2 i j)
+  · rw [cds_sum_comm M n]
+    apply cds_sum_congr
+    intro i hi
+    exact cds_sum_indicator_lt M (w i) (hw i hi) (D i)
+
+-- 3.2 Pointwise Gaussian-shape integrand dichotomy (`New/DiscreteSeries/GaussianShape.lean:85-99`).
+theorem cds.ds_coeff_gaussian_shape_dichotomy
+    (q G δ T n2 H0 rAbs W : ℝ)
+    (hq : 0 ≤ q) (hG : 0 ≤ G) (hδ0 : 0 ≤ δ) (hT : 1 ≤ T) (hn2 : n2 ≤ T)
+    (hδT : δ * T ≤ 1 / 1000000000000)
+    (hH0_pos : 0 < H0) (hH0_lb : exp (0 - 10 * T) ≤ H0)
+    (hr_bd : rAbs ≤ 1000000 * δ * (q + G / 2 + n2))
+    (hW0 : 0 ≤ W) (hW_bd : W ≤ exp (0 - G / 2)) :
+    (rAbs < 1 / 20 → 2 * rAbs * (exp (0 - q) * W) ≤ (exp (0 - q) / 10) * W) ∧
+    (1 / 20 ≤ rAbs → exp (0 - q) * W / H0 ≤ exp (0 - 100 * T)) := by
+  refine ⟨?_, ?_⟩
+  · intro hrlt
+    have hex_pos : 0 < exp (0 - q) := exp_pos (0 - q)
+    have hprod_nn : 0 ≤ exp (0 - q) * W := by nlinarith
+    nlinarith
+  · intro hrge
+    have h1 : 1 / 20 * T ≤ 1000000 * (δ * T) * (q + G / 2 + n2) := by
+      have hre : 1000000 * (δ * T) * (q + G / 2 + n2) = (1000000 * δ * (q + G / 2 + n2)) * T := by ring
+      rw [hre]
+      nlinarith
+    have hsum_nn : 0 ≤ q + G / 2 + n2 := by
+      have hpos_rhs : 0 ≤ 1000000 * δ * (q + G / 2 + n2) := by linarith
+      by_contra hneg
+      have hneg' : q + G / 2 + n2 < 0 := by linarith
+      nlinarith
+    have h2 : 1000000 * (δ * T) * (q + G / 2 + n2) ≤ (1 / 1000000) * (q + G / 2 + n2) := by
+      have hcoef : 1000000 * (δ * T) ≤ 1 / 1000000 := by linarith
+      nlinarith
+    have h3 : 50000 * T ≤ q + G / 2 + n2 := by linarith
+    have h4 : 110 * T ≤ q + G / 2 := by linarith
+    have hex_mul : exp (0 - q) * exp (0 - G / 2) = exp (0 - (q + G / 2)) := by
+      rw [← exp_add]
+      have harg : (0 - q) + (0 - G / 2) = 0 - (q + G / 2) := by ring
+      rw [harg]
+    have hprod_le : exp (0 - q) * W ≤ exp (0 - (q + G / 2)) := by
+      have hex_pos : 0 < exp (0 - q) := exp_pos (0 - q)
+      rw [← hex_mul]
+      nlinarith
+    have hnum_le : exp (0 - (q + G / 2)) ≤ exp (0 - 110 * T) :=
+      (exp_le_exp (0 - (q + G / 2)) (0 - 110 * T)).mpr (by linarith)
+    have hsplit : exp (0 - 110 * T) = exp (0 - 100 * T) * exp (0 - 10 * T) := by
+      rw [← exp_add]
+      have harg : (0 - 100 * T) + (0 - 10 * T) = 0 - 110 * T := by ring
+      rw [harg]
+    have hle_mul : exp (0 - q) * W ≤ exp (0 - 100 * T) * H0 := by
+      have he100_pos : 0 < exp (0 - 100 * T) := exp_pos (0 - 100 * T)
+      nlinarith
+    have hdiv := mul_div_cancel.real (exp (0 - q) * W) H0 (by linarith)
+    nlinarith
+
+-- 3.3 Degree-uniform Fock Heisenberg matrix-coefficient decay (`New/Weil/FockCoeffDecay.lean:13-35`).
+theorem cds.fock_coeff_decay_pointwise
+    (A n : ℕ) (hA : 1 ≤ A) (σ y x x' : ℝ)
+    (hσ : 1 ≤ σ) (hy : 0 < y) (hx : 0 ≤ x) (hx' : 0 ≤ x')
+    (htri : y ≤ σ * x + x') :
+    y ^ 2 ≤ 2 * σ ^ 2 * (x ^ 2 + x' ^ 2) ∧
+    (y ^ 2 / (4 * (((A + n : ℕ) : ℝ) * σ ^ 2))) ^ n * (((n : ℝ) / (A : ℝ) + 1) ^ A)
+      ≤ exp ((n : ℝ) * (x ^ 2 + x' ^ 2) / (2 * ((A + n : ℕ) : ℝ))) := by
+  have h1 : y ≤ σ * (x + x') := by nlinarith
+  have hsq : y ^ 2 ≤ 2 * σ ^ 2 * (x ^ 2 + x' ^ 2) := by
+    have h2 : (x + x') ^ 2 ≤ 2 * (x ^ 2 + x' ^ 2) := by nlinarith [sq_nonneg.real (x - x')]
+    have h3 : y ^ 2 ≤ (σ * (x + x')) ^ 2 := by nlinarith
+    have h4 : (σ * (x + x')) ^ 2 = σ ^ 2 * (x + x') ^ 2 := by ring
+    have hσ2_nn : 0 ≤ σ ^ 2 := by nlinarith
+    nlinarith
+  refine ⟨hsq, ?_⟩
+  have hAR : (1 : ℝ) ≤ (A : ℝ) := by
+    have h := (cast_le.real 1 A).mpr hA
+    rw [cast_one.real] at h; exact h
+  have hAn_pos : 0 < ((A + n : ℕ) : ℝ) := by
+    rw [cast_add.real]
+    have hn_nn : 0 ≤ (n : ℝ) := cast_nonneg.real n
+    linarith
+  have hσ2_pos : 0 < σ ^ 2 := by nlinarith
+  have hden_pos : 0 < 4 * (((A + n : ℕ) : ℝ) * σ ^ 2) := by nlinarith
+  let S : ℝ := (x ^ 2 + x' ^ 2) / (2 * ((A + n : ℕ) : ℝ))
+  let base : ℝ := y ^ 2 / (4 * (((A + n : ℕ) : ℝ) * σ ^ 2))
+  have hbase_nn : 0 ≤ base := by
+    have hm := mul_div_cancel.real (y ^ 2) (4 * (((A + n : ℕ) : ℝ) * σ ^ 2)) (by linarith)
+    rw [← base_def] at hm
+    nlinarith
+  have hbase_le_S : base ≤ S := by
+    have hm1 := mul_div_cancel.real (y ^ 2) (4 * (((A + n : ℕ) : ℝ) * σ ^ 2)) (by linarith)
+    rw [← base_def] at hm1
+    have hm2 := mul_div_cancel.real (x ^ 2 + x' ^ 2) (2 * ((A + n : ℕ) : ℝ)) (by linarith)
+    have hS_mul : S * (4 * (((A + n : ℕ) : ℝ) * σ ^ 2)) = 2 * σ ^ 2 * (x ^ 2 + x' ^ 2) := by
+      have hre : S * (4 * (((A + n : ℕ) : ℝ) * σ ^ 2)) = (S * (2 * ((A + n : ℕ) : ℝ))) * (2 * σ ^ 2) := by ring
+      rw [hre, S_def, hm2]; ring
+    nlinarith
+  have hS_le_exp : S ≤ exp (S - 1) := by
+    have he := exp_ge_one_add (S - 1)
+    linarith
+  have hbase_le_exp : base ≤ exp (S - 1) := by linarith
+  have hpow_le : ∀ (u v : ℝ), 0 ≤ u → u ≤ v → ∀ k : ℕ, u ^ k ≤ v ^ k := by
+    intro u v hu huv
+    apply cds_nat_ind
+    · rw [pow_zero.real, pow_zero.real]; linarith
+    · intro k ih
+      rw [pow_succ.real, pow_succ.real]
+      have huk : 0 ≤ u ^ k := cds_real_pow_nonneg u hu k
+      nlinarith
+  have hpart1 : base ^ n ≤ exp ((n : ℝ) * (S - 1)) := by
+    have h := hpow_le base (exp (S - 1)) hbase_nn hbase_le_exp n
+    rw [← exp_nat_mul] at h
+    exact h
+  have hc2_nn : 0 ≤ (n : ℝ) / (A : ℝ) + 1 := by
+    have hm := mul_div_cancel.real (n : ℝ) (A : ℝ) (by linarith)
+    have hn_nn : 0 ≤ (n : ℝ) := cast_nonneg.real n
+    nlinarith
+  have hc2_le : (n : ℝ) / (A : ℝ) + 1 ≤ exp ((n : ℝ) / (A : ℝ)) := by
+    linarith [exp_ge_one_add ((n : ℝ) / (A : ℝ))]
+  have hpart2 : ((n : ℝ) / (A : ℝ) + 1) ^ A ≤ exp (n : ℝ) := by
+    have h := hpow_le ((n : ℝ) / (A : ℝ) + 1) (exp ((n : ℝ) / (A : ℝ))) hc2_nn hc2_le A
+    rw [← exp_nat_mul] at h
+    have hcancel : (A : ℝ) * ((n : ℝ) / (A : ℝ)) = (n : ℝ) := by
+      have hm := mul_div_cancel.real (n : ℝ) (A : ℝ) (by linarith)
+      linarith
+    rw [hcancel] at h
+    exact h
+  have hmul : base ^ n * ((n : ℝ) / (A : ℝ) + 1) ^ A ≤ exp ((n : ℝ) * (S - 1)) * exp (n : ℝ) := by
+    have hb_nn : 0 ≤ base ^ n := cds_real_pow_nonneg base hbase_nn n
+    have hc_nn : 0 ≤ ((n : ℝ) / (A : ℝ) + 1) ^ A := cds_real_pow_nonneg ((n : ℝ) / (A : ℝ) + 1) hc2_nn A
+    nlinarith
+  have hexp_eq : exp ((n : ℝ) * (S - 1)) * exp (n : ℝ) = exp ((n : ℝ) * (x ^ 2 + x' ^ 2) / (2 * ((A + n : ℕ) : ℝ))) := by
+    rw [← exp_add]
+    have harg : (n : ℝ) * (S - 1) + (n : ℝ) = (n : ℝ) * S := by ring
+    rw [harg]
+    have hmul_div : (n : ℝ) * S = (n : ℝ) * (x ^ 2 + x' ^ 2) / (2 * ((A + n : ℕ) : ℝ)) := by
+      have hm1 := mul_div_cancel.real (x ^ 2 + x' ^ 2) (2 * ((A + n : ℕ) : ℝ)) (by linarith)
+      have hm2 := mul_div_cancel.real ((n : ℝ) * (x ^ 2 + x' ^ 2)) (2 * ((A + n : ℕ) : ℝ)) (by linarith)
+      have h1' : (n : ℝ) * S * (2 * ((A + n : ℕ) : ℝ)) = (n : ℝ) * (S * (2 * ((A + n : ℕ) : ℝ))) := by ring
+      rw [S_def] at h1'
+      rw [hm1] at h1'
+      rw [← S_def] at h1'
+      nlinarith
+    rw [hmul_div]
+  rw [hexp_eq] at hmul
+  rw [base_def] at hmul
+  exact hmul
+
+-- =============================================================================
+-- SECTION 4: PÓLYA–VINOGRADOV, QUADRATIC TWISTS, AUXILIARY PRIMES, & LANDAU
+-- =============================================================================
+
+private theorem cds_nat_sum_le_card_inj (M s : ℕ) (P : ℕ → Prop) (f : ℕ → ℕ)
+    (hf_lt : ∀ d : ℕ, d < M → P d → f d < s)
+    (hf_inj : ∀ d1 d2 : ℕ, d1 < M → d2 < M → P d1 → P d2 → f d1 = f d2 → d1 = d2) :
+    scr.sum 0 (fun x y => x + y) M (fun d => if P d then (1 : ℕ) else 0) ≤ s := by
+  have hind : ∀ k : ℕ, k ≤ M →
+      scr.sum 0 (fun x y => x + y) k (fun d => if P d then (1 : ℕ) else 0)
+      ≤ scr.sum 0 (fun x y => x + y) s (fun j => if ∃ d : ℕ, d < k ∧ P d ∧ f d = j then (1 : ℕ) else 0) := by
+    apply cds_nat_ind
+    · intro _
+      rw [scr.sum.zero]
+      omega
+    · intro k ih hkM
+      rw [scr.sum.succ]
+      by_cases hPk : P k
+      · rw [if_pos hPk]
+        have hfk_lt : f k < s := hf_lt k (by omega) hPk
+        have hstep : scr.sum 0 (fun x y => x + y) s (fun j => if ∃ d : ℕ, d < k ∧ P d ∧ f d = j then (1 : ℕ) else 0) + 1 ≤ scr.sum 0 (fun x y => x + y) s (fun j => if ∃ d : ℕ, d < k + 1 ∧ P d ∧ f d = j then (1 : ℕ) else 0) := by
+          have hbump : ∀ m : ℕ, m ≤ s → scr.sum 0 (fun x y => x + y) m (fun j => if ∃ d : ℕ, d < k ∧ P d ∧ f d = j then (1 : ℕ) else 0) + (if f k < m then 1 else 0) ≤ scr.sum 0 (fun x y => x + y) m (fun j => if ∃ d : ℕ, d < k + 1 ∧ P d ∧ f d = j then (1 : ℕ) else 0) := by
+            apply cds_nat_ind
+            · intro _
+              rw [scr.sum.zero, scr.sum.zero]
+              have hnot : ¬(f k < 0) := by omega
+              rw [if_neg hnot]; omega
+            · intro m ihm hm_le
+              rw [scr.sum.succ, scr.sum.succ]
+              have hprev := ihm (by omega)
+              by_cases hmeq : f k = m
+              · have hnot_lt : ¬(f k < m) := by omega
+                have hlt_succ : f k < m + 1 := by omega
+                have hnot_old : ¬(∃ d : ℕ, d < k ∧ P d ∧ f d = m) := by
+                  intro hex
+                  obtain ⟨d, hdk, hPd, hfd⟩ := hex
+                  have heq_dk : d = k := hf_inj d k (by omega) (by omega) hPd hPk (by omega)
+                  omega
+                have hnew : ∃ d : ℕ, d < k + 1 ∧ P d ∧ f d = m := ⟨k, by omega, hPk, hmeq⟩
+                rw [if_neg hnot_lt] at hprev
+                rw [if_pos hlt_succ, if_neg hnot_old, if_pos hnew]
+                omega
+              · by_cases hlt_m : f k < m
+                · have hlt_succ : f k < m + 1 := by omega
+                  rw [if_pos hlt_m] at hprev
+                  rw [if_pos hlt_succ]
+                  by_cases hold : ∃ d : ℕ, d < k ∧ P d ∧ f d = m
+                  · obtain ⟨d, hdk, hPd, hfd⟩ := hold
+                    have hnew : ∃ d : ℕ, d < k + 1 ∧ P d ∧ f d = m := ⟨d, by omega, hPd, hfd⟩
+                    rw [if_pos hold, if_pos hnew]; omega
+                  · rw [if_neg hold]
+                    by_cases hnew : ∃ d : ℕ, d < k + 1 ∧ P d ∧ f d = m
+                    · rw [if_pos hnew]; omega
+                    · rw [if_neg hnew]; omega
+                · have hnot_succ : ¬(f k < m + 1) := by omega
+                  rw [if_neg hlt_m] at hprev
+                  rw [if_neg hnot_succ]
+                  by_cases hold : ∃ d : ℕ, d < k ∧ P d ∧ f d = m
+                  · obtain ⟨d, hdk, hPd, hfd⟩ := hold
+                    have hnew : ∃ d : ℕ, d < k + 1 ∧ P d ∧ f d = m := ⟨d, by omega, hPd, hfd⟩
+                    rw [if_pos hold, if_pos hnew]; omega
+                  · rw [if_neg hold]
+                    by_cases hnew : ∃ d : ℕ, d < k + 1 ∧ P d ∧ f d = m
+                    · rw [if_pos hnew]; omega
+                    · rw [if_neg hnew]; omega
+          have hb := hbump s (by omega)
+          rw [if_pos hfk_lt] at hb
+          exact hb
+        have hprev := ih (by omega)
+        omega
+      · rw [if_neg hPk]
+        have hmono : ∀ m : ℕ,
+            scr.sum 0 (fun x y => x + y) m (fun j => if ∃ d : ℕ, d < k ∧ P d ∧ f d = j then (1 : ℕ) else 0)
+            ≤ scr.sum 0 (fun x y => x + y) m (fun j => if ∃ d : ℕ, d < k + 1 ∧ P d ∧ f d = j then (1 : ℕ) else 0) := by
+          apply cds_nat_ind
+          · rw [scr.sum.zero, scr.sum.zero]; omega
+          · intro m ihm
+            rw [scr.sum.succ, scr.sum.succ]
+            by_cases hold : ∃ d : ℕ, d < k ∧ P d ∧ f d = m
+            · obtain ⟨d, hdk, hPd, hfd⟩ := hold
+              have hnew : ∃ d : ℕ, d < k + 1 ∧ P d ∧ f d = m := ⟨d, by omega, hPd, hfd⟩
+              rw [if_pos hold, if_pos hnew]; omega
+            · rw [if_neg hold]
+              by_cases hnew : ∃ d : ℕ, d < k + 1 ∧ P d ∧ f d = m
+              · rw [if_pos hnew]; omega
+              · rw [if_neg hnew]; omega
+        have hprev := ih (by omega)
+        have hm := hmono s
+        omega
+  have hle_s : ∀ m : ℕ,
+      scr.sum 0 (fun x y => x + y) m (fun j => if ∃ d : ℕ, d < M ∧ P d ∧ f d = j then (1 : ℕ) else 0) ≤ m := by
+    apply cds_nat_ind
+    · rw [scr.sum.zero]; omega
+    · intro m ihm
+      rw [scr.sum.succ]
+      by_cases hex : ∃ d : ℕ, d < M ∧ P d ∧ f d = m
+      · rw [if_pos hex]; omega
+      · rw [if_neg hex]; omega
+  have h1 := hind M (by omega)
+  have h2 := hle_s s
+  omega
+
+-- 4.1 Elementary divisor count bound `d(r) ≤ 2 √r` (`Lib/Analytic/PolyaVinogradov/PolyaVinogradov.lean:38-43`).
+theorem cds.divisor_count_le_two_sqrt (r : ℕ) (hr : 1 ≤ r) :
+    ((scr.sum 0 (fun x y => x + y) (r + 1)
+      (fun d => if 1 ≤ d ∧ ∃ q : ℕ, d * q = r then (1 : ℕ) else 0) : ℕ) : ℝ)
+      ≤ 2 * sqrt (r : ℝ) := by
+  have hex : ∃ n : ℕ, r < (n + 1) * (n + 1) := ⟨r, by nlinarith⟩
+  obtain ⟨s, hs_gt, hs_min⟩ := cds_well_order (fun n => r < (n + 1) * (n + 1)) hex
+  have hs_le : s * s ≤ r := by
+    by_cases hs0 : s = 0
+    · rw [hs0]; omega
+    · have hnot := hs_min (s - 1) (by omega)
+      have hs1 : (s - 1) + 1 = s := by omega
+      rw [hs1] at hnot
+      omega
+  have hsmall : scr.sum 0 (fun x y => x + y) (r + 1) (fun d => if (1 ≤ d ∧ ∃ q : ℕ, d * q = r) ∧ d ≤ s then (1 : ℕ) else 0) ≤ s := by
+    refine cds_nat_sum_le_card_inj (r + 1) s (fun d => (1 ≤ d ∧ ∃ q : ℕ, d * q = r) ∧ d ≤ s) (fun d => d - 1) ?_ ?_
+    · intro d hd hPd; omega
+    · intro d1 d2 _ _ hP1 hP2 heq; omega
+  have hlarge : scr.sum 0 (fun x y => x + y) (r + 1) (fun d => if (1 ≤ d ∧ ∃ q : ℕ, d * q = r) ∧ s < d then (1 : ℕ) else 0) ≤ s := by
+    refine cds_nat_sum_le_card_inj (r + 1) s (fun d => (1 ≤ d ∧ ∃ q : ℕ, d * q = r) ∧ s < d) (fun d => r / d - 1) ?_ ?_
+    · intro d hd hPd
+      obtain ⟨⟨hd1, ⟨q, hq⟩⟩, hds⟩ := hPd
+      have hq_pos : 1 ≤ q := by
+        by_contra h0
+        have hq0 : q = 0 := by omega
+        rw [hq0] at hq
+        omega
+      have hq_le_s : q ≤ s := by
+        by_contra hgt
+        have hq1 : s + 1 ≤ q := by omega
+        have hd1' : s + 1 ≤ d := by omega
+        have hmul : (s + 1) * (s + 1) ≤ d * q := by nlinarith
+        omega
+      have hdiv : r / d = q := by
+        have hu := div_mod_unique.nat r d q 0 (by nlinarith) (by omega)
+        exact hu.1.symm
+      rw [hdiv]
+      omega
+    · intro d1 d2 _ _ hP1 hP2 heq
+      obtain ⟨⟨hd1, ⟨q1, hq1⟩⟩, hds1⟩ := hP1
+      obtain ⟨⟨hd2, ⟨q2, hq2⟩⟩, hds2⟩ := hP2
+      have hq1_pos : 1 ≤ q1 := by
+        by_contra h0; have h : q1 = 0 := by omega
+        rw [h] at hq1; omega
+      have hq2_pos : 1 ≤ q2 := by
+        by_contra h0; have h : q2 = 0 := by omega
+        rw [h] at hq2; omega
+      have hdiv1 : r / d1 = q1 := (div_mod_unique.nat r d1 q1 0 (by nlinarith) (by omega)).1.symm
+      have hdiv2 : r / d2 = q2 := (div_mod_unique.nat r d2 q2 0 (by nlinarith) (by omega)).1.symm
+      rw [hdiv1, hdiv2] at heq
+      have hqeq : q1 = q2 := by omega
+      rw [hqeq] at hq1
+      have hd_eq : d1 * q2 = d2 * q2 := by omega
+      by_contra hne
+      by_cases hlt : d1 < d2
+      · have h1 : (d1 + 1) * q2 ≤ d2 * q2 := by nlinarith
+        nlinarith
+      · have h2 : (d2 + 1) * q2 ≤ d1 * q2 := by nlinarith
+        nlinarith
+  have hsplit : ∀ k : ℕ, scr.sum 0 (fun x y => x + y) k (fun d => if 1 ≤ d ∧ ∃ q : ℕ, d * q = r then (1 : ℕ) else 0) = scr.sum 0 (fun x y => x + y) k (fun d => if (1 ≤ d ∧ ∃ q : ℕ, d * q = r) ∧ d ≤ s then (1 : ℕ) else 0) + scr.sum 0 (fun x y => x + y) k (fun d => if (1 ≤ d ∧ ∃ q : ℕ, d * q = r) ∧ s < d then (1 : ℕ) else 0) := by
+    apply cds_nat_ind
+    · rw [scr.sum.zero, scr.sum.zero, scr.sum.zero]; omega
+    · intro k ih
+      rw [scr.sum.succ, scr.sum.succ, scr.sum.succ]
+      by_cases hP : 1 ≤ k ∧ ∃ q : ℕ, k * q = r
+      · rw [if_pos hP]
+        by_cases hks : k ≤ s
+        · have hnot : ¬((1 ≤ k ∧ ∃ q : ℕ, k * q = r) ∧ s < k) := by intro h; omega
+          rw [if_pos ⟨hP, hks⟩, if_neg hnot]; omega
+        · have hgt : s < k := by omega
+          have hnot : ¬((1 ≤ k ∧ ∃ q : ℕ, k * q = r) ∧ k ≤ s) := by intro h; omega
+          rw [if_neg hnot, if_pos ⟨hP, hgt⟩]; omega
+      · have hnot1 : ¬((1 ≤ k ∧ ∃ q : ℕ, k * q = r) ∧ k ≤ s) := by intro h; exact hP h.1
+        have hnot2 : ¬((1 ≤ k ∧ ∃ q : ℕ, k * q = r) ∧ s < k) := by intro h; exact hP h.1
+        rw [if_neg hP, if_neg hnot1, if_neg hnot2]; omega
+  have htot : scr.sum 0 (fun x y => x + y) (r + 1)
+      (fun d => if 1 ≤ d ∧ ∃ q : ℕ, d * q = r then (1 : ℕ) else 0) ≤ 2 * s := by
+    have hsp := hsplit (r + 1)
+    omega
+  have hcast : ((scr.sum 0 (fun x y => x + y) (r + 1)
+      (fun d => if 1 ≤ d ∧ ∃ q : ℕ, d * q = r then (1 : ℕ) else 0) : ℕ) : ℝ) ≤ 2 * (s : ℝ) := by
+    have hc := (cast_le.real _ (2 * s)).mpr htot
+    rw [cast_mul.real] at hc
+    have h2 : ((2 : ℕ) : ℝ) = 2 := by
+      have h2n : (2 : ℕ) = 1 + 1 := rfl
+      rw [h2n, cast_add.real, cast_one.real]; ring
+    rw [h2] at hc; exact hc
+  have hs_sqrt : (s : ℝ) ≤ sqrt (r : ℝ) := by
+    rw [le_sqrt_iff (r : ℝ) (s : ℝ) (cast_nonneg.real r) (cast_nonneg.real s)]
+    have hc := (cast_le.real (s * s) r).mpr hs_le
+    rw [cast_mul.real] at hc
+    rw [pow_two.real]
+    exact hc
+  linarith
+
+-- 4.2 Pólya–Vinogradov Möbius sieve reduction (`Lib/Analytic/PolyaVinogradov/PolyaVinogradov.lean:30-43`).
+theorem cds.polya_vinogradov_sieve
+    (M r : ℕ) (hM : 1 ≤ M) (hr : 1 ≤ r)
+    (totalSum : ℝ) (termS : ℕ → ℝ) (logq : ℝ) (hlogq : 0 ≤ logq)
+    (htri : totalSum ≤ scr.sum 0 (fun x y => x + y) (r + 1)
+      (fun d => if 1 ≤ d ∧ ∃ q : ℕ, d * q = r then termS d else 0))
+    (hprim : ∀ d : ℕ, 1 ≤ d → (∃ q : ℕ, d * q = r) → termS d ≤ sqrt (M : ℝ) * (1 + logq)) :
+    totalSum ≤ 2 * sqrt (((M * r : ℕ) : ℝ)) * (1 + logq) := by
+  let B : ℝ := sqrt (M : ℝ) * (1 + logq)
+  have hB_nn : 0 ≤ B := by
+    have hs := sqrt_nonneg (M : ℝ)
+    nlinarith [B_def]
+  have hsum_le : ∀ k : ℕ,
+      scr.sum 0 (fun x y => x + y) k (fun d => if 1 ≤ d ∧ ∃ q : ℕ, d * q = r then termS d else 0)
+      ≤ ((scr.sum 0 (fun x y => x + y) k (fun d => if 1 ≤ d ∧ ∃ q : ℕ, d * q = r then (1 : ℕ) else 0) : ℕ) : ℝ) * B := by
+    apply cds_nat_ind
+    · rw [scr.sum.zero, scr.sum.zero, cast_zero.real]; linarith
+    · intro k ih
+      rw [scr.sum.succ, scr.sum.succ, cast_add.real]
+      by_cases hP : 1 ≤ k ∧ ∃ q : ℕ, k * q = r
+      · rw [if_pos hP, if_pos hP, cast_one.real]
+        have ht := hprim k hP.1 hP.2
+        nlinarith [B_def]
+      · rw [if_neg hP, if_neg hP, cast_zero.real]
+        linarith
+  have h1 := hsum_le (r + 1)
+  have hdiv := cds.divisor_count_le_two_sqrt r hr
+  have h2 : totalSum ≤ (2 * sqrt (r : ℝ)) * B := by nlinarith
+  have hsqrt_mul : sqrt (((M * r : ℕ) : ℝ)) = sqrt (M : ℝ) * sqrt (r : ℝ) := by
+    rw [cast_mul.real]
+    exact sqrt_mul (M : ℝ) (r : ℝ) (cast_nonneg.real M) (cast_nonneg.real r)
+  rw [hsqrt_mul]
+  rw [B_def] at h2
+  nlinarith
+
+-- 4.3 Hadamard three-lines interpolation & Markov zero-density bound (`Lib/Analytic/QuadraticTwist/ZeroFreeTwist.lean:25-70, 147-188`).
+theorem cds.three_lines_zero_density_step
+    (η T G σ : ℝ) (hη : 0 < η) (hT : 1 ≤ T) (hG : 0 ≤ G)
+    (hσ1 : 1 / 2 + 9 * η ≤ σ) (hσ2 : σ ≤ 1)
+    (x : ℕ) (isBad : ℕ → Prop) (tail : ℕ → ℝ) (T2η C T2pη : ℝ)
+    (hT2η : 0 < T2η) (htail0 : ∀ d : ℕ, 0 ≤ tail d)
+    (hbad : ∀ d : ℕ, d < x → isBad d → T2η ≤ tail d)
+    (hmean : scr.sum 0 (fun x y => x + y) x tail ≤ 2 * C * T2pη) :
+    (let θ := (σ - 1 / 2) / (3 / 2);
+     let a := (9 + G ^ 2) * exp (4 * η * log T);
+     exp ((1 - θ) * log a + θ * log (a / T)) ≤ (9 + G ^ 2) / exp (2 * η * log T)) ∧
+    scr.sum 0 (fun x y => x + y) x (fun d => if isBad d then (1 : ℝ) else 0) * T2η ≤ 2 * C * T2pη := by
+  refine ⟨?_, ?_⟩
+  · let θ : ℝ := (σ - 1 / 2) / (3 / 2)
+    let a : ℝ := (9 + G ^ 2) * exp (4 * η * log T)
+    have hTpos : 0 < T := by linarith
+    have hlogT : 0 ≤ log T := by
+      by_cases hT1 : T = 1
+      · rw [hT1, log_one]; linarith
+      · have hgt : 1 < T := by
+          by_contra hle; exact hT1 (by linarith)
+        linarith [log_pos T hgt]
+    have h9G_pos : 0 < 9 + G ^ 2 := by nlinarith
+    have ha_pos : 0 < a := by
+      have he := exp_pos (4 * η * log T)
+      nlinarith [a_def]
+    have hθ_ge : 6 * η ≤ θ := by
+      have hm := mul_div_cancel.real (σ - 1 / 2) (3 / 2) (by linarith)
+      nlinarith [θ_def]
+    have hlog_a : log a = log (9 + G ^ 2) + 4 * η * log T := by
+      rw [a_def, log_mul (9 + G ^ 2) (exp (4 * η * log T)) h9G_pos (exp_pos (4 * η * log T)), log_exp]
+    have hlog_div : log (a / T) = log a - log T := log_div a T ha_pos hTpos
+    have hexp_arg : (1 - θ) * log a + θ * log (a / T) = log (9 + G ^ 2) + (4 * η - θ) * log T := by
+      rw [hlog_div, hlog_a]; ring
+    have hrhs_eq : (9 + G ^ 2) / exp (2 * η * log T) = exp (log (9 + G ^ 2) - 2 * η * log T) := by
+      rw [exp_sub, exp_log (9 + G ^ 2) h9G_pos]
+    rw [← θ_def, ← a_def, hexp_arg, hrhs_eq]
+    apply (exp_le_exp _ _).mpr
+    nlinarith
+  · have hind : ∀ k : ℕ, k ≤ x →
+        scr.sum 0 (fun x y => x + y) k (fun d => if isBad d then (1 : ℝ) else 0) * T2η
+        ≤ scr.sum 0 (fun x y => x + y) k tail := by
+      apply cds_nat_ind
+      · intro _; rw [scr.sum.zero, scr.sum.zero]; linarith
+      · intro k ih hkx
+        rw [scr.sum.succ, scr.sum.succ]
+        have hprev := ih (by omega)
+        by_cases hb : isBad k
+        · rw [if_pos hb]
+          have hbk := hbad k (by omega) hb
+          linarith
+        · rw [if_neg hb]
+          have htk := htail0 k
+          linarith
+    have h1 := hind x (by omega)
+    linarith
+
+-- 4.4 Auxiliary-prime Cauchy weight identity & outside-window inequalities (`Lib/Analytic/Primes/AuxiliaryPrimes.lean:100-119`).
+theorem cds.aux_prime_cauchy_weight
+    (W U : ℝ) (hW : 16 ≤ W) (hU : W ≤ U)
+    (z : ℂ) (hz : complex.norm_sq z = 1 / W) :
+    let sw := sqrt W in
+    let x := complex.re z in
+    let y := complex.im z in
+    let w := complex.add complex.one (complex.mk (sw * x) (sw * y)) in
+    let τ := W / 2 * (1 + sw * x) in
+    let E := 2 - U * x - sw / 4 * complex.re (complex.mul w w) in
+    0 ≤ τ ∧ τ ≤ W ∧ E = 2 - (U + τ) * x ∧
+    (∀ ln : ℝ, 0 ≤ ln → ln < U → x ≤ 1 / U → ln * (1 / U - x) ≤ E) ∧
+    (∀ ln : ℝ, U + W < ln → 1 / U < x → ln * (1 / U - x) ≤ E) ∧
+    (∀ ln : ℝ, U ≤ ln → ln ≤ U + W → 1 / U < x → ln * (0 - 1 / 4 - x) ≤ E) := by
+  let sw : ℝ := sqrt W
+  let x : ℝ := complex.re z
+  let y : ℝ := complex.im z
+  let w : ℂ := complex.add complex.one (complex.mk (sw * x) (sw * y))
+  let τ : ℝ := W / 2 * (1 + sw * x)
+  let E : ℝ := 2 - U * x - sw / 4 * complex.re (complex.mul w w)
+  have hW_pos : 0 < W := by linarith
+  have hsw_pos : 0 < sw := by rw [sw_def]; exact sqrt_pos W hW_pos
+  have hsw_sq : sw * sw = W := by rw [sw_def]; exact (sqrt_spec W (by linarith)).2
+  have hns_eq : x * x + y * y = 1 / W := by
+    unfold complex.norm_sq at hz
+    rw [← x_def, ← y_def] at hz
+    exact hz
+  have hx2_le : x * x ≤ 1 / W := by nlinarith
+  have hswx_sq : (sw * x) * (sw * x) ≤ 1 := by
+    have hm := mul_div_cancel.real 1 W (by linarith)
+    have hre : (sw * x) * (sw * x) = (sw * sw) * (x * x) := by ring
+    rw [hre, hsw_sq]
+    nlinarith
+  have hswx_lo : -1 ≤ sw * x := by nlinarith
+  have hswx_hi : sw * x ≤ 1 := by nlinarith
+  have hτ0 : 0 ≤ τ := by nlinarith [τ_def]
+  have hτW : τ ≤ W := by nlinarith [τ_def]
+  have hre_ww : complex.re (complex.mul w w) = 2 * sw * x * (1 + sw * x) := by
+    have hre_w : complex.re w = 1 + sw * x := by
+      rw [w_def]; unfold complex.add; unfold complex.one; rfl
+    have him_w : complex.im w = sw * y := by
+      rw [w_def]; unfold complex.add; unfold complex.one
+      have h0 : (0 : ℝ) + sw * y = sw * y := by ring
+      exact h0
+    have hmul_re : complex.re (complex.mul w w) = complex.re w * complex.re w - complex.im w * complex.im w := by
+      rw [complex.mul_re]
+    rw [hmul_re, hre_w, him_w]
+    have hxy : (sw * x) * (sw * x) + (sw * y) * (sw * y) = 1 := by
+      have hm := mul_div_cancel.real 1 W (by linarith)
+      have hre : (sw * x) * (sw * x) + (sw * y) * (sw * y) = (sw * sw) * (x * x + y * y) := by ring
+      rw [hre, hsw_sq, hns_eq]
+      linarith
+    nlinarith
+  have hE_eq : E = 2 - (U + τ) * x := by
+    rw [E_def, hre_ww, τ_def]
+    have hre : sw / 4 * (2 * sw * x * (1 + sw * x)) = (sw * sw) / 2 * (1 + sw * x) * x := by ring
+    rw [hre, hsw_sq]; ring
+  have hU_pos : 0 < U := by linarith
+  have hU_inv : 1 / U * U = 1 := mul_div_cancel.real 1 U (by linarith)
+  rw [← sw_def, ← x_def, ← y_def, ← w_def, ← τ_def, ← E_def]
+  refine ⟨hτ0, hτW, hE_eq, ?_, ?_, ?_⟩
+  · intro ln hln0 hlnU hxle
+    rw [hE_eq]
+    have h1 : ln * (1 / U - x) ≤ U * (1 / U - x) := by nlinarith
+    have h2 : U * (1 / U - x) = 1 - U * x := by nlinarith
+    have hτx : τ * x ≤ 1 := by
+      have h3 : (1 + sw * x) * (sw * x) ≤ 2 := by nlinarith
+      have h4 : sw * x ≤ 1 := hswx_hi
+      -- Wait: τ * x = (W/2)*(1 + sw*x)*x; when x ≤ 0, τ*x ≤ 0 ≤ 1; when 0 < x ≤ 1/U, τ*x ≤ W*(1/U) ≤ 1!
+      by_cases hx0 : x ≤ 0
+      · nlinarith
+      · have hWx : W * x ≤ 1 := by nlinarith
+        nlinarith
+    linarith
+  · intro ln hlnUW hxgt
+    rw [hE_eq]
+    have h1 : ln * (1 / U - x) ≤ (U + W) * (1 / U - x) := by nlinarith
+    have h2 : (U + W) * (1 / U - x) = 1 + W / U - (U + W) * x := by
+      have hm := mul_div_cancel.real W U (by linarith)
+      have hWU_eq : W * (1 / U) = W / U := by
+        have h1' : (W * (1 / U)) * U = W * (1 / U * U) := by ring
+        rw [hU_inv] at h1'
+        nlinarith
+      nlinarith
+    have hWU : W / U ≤ 1 := by
+      have hm := mul_div_cancel.real W U (by linarith)
+      nlinarith
+    have hτ_le_W : τ * x ≤ W * x := by
+      have hinv_pos : 0 < 1 / U := by nlinarith
+      have hx_pos : 0 < x := by linarith
+      nlinarith
+    linarith
+  · intro ln hlnU hlnUW hxgt
+    rw [hE_eq]
+    have h4sw : 4 * sw ≤ W := by nlinarith
+    have hx_le_sw : sw * x ≤ 1 := hswx_hi
+    have hWx_le : W * x ≤ sw := by
+      have hre : W * x = sw * (sw * x) := by
+        have h1 : sw * (sw * x) = (sw * sw) * x := by ring
+        rw [h1, hsw_sq]
+      rw [hre]; nlinarith
+    have hdiff : (U + τ - ln) * x ≤ W * x := by
+      have hpos_x : 0 < x := by
+        have hinv_pos : 0 < 1 / U := by nlinarith
+        linarith
+      nlinarith
+    have hU4 : sw ≤ ln / 4 := by linarith
+    nlinarith
+
+-- 4.5 Polar Landau abscissa-of-convergence contradiction (`Lib/Analytic/Landau/PolarLandau.lean:88-136`).
+theorem cds.polar_landau_abscissa_contradiction
+    (β a : ℝ) (S : ℝ → Prop) (r : ℂ → ℂ)
+    (hβa : β ≤ a)
+    (hub : ∀ t : ℝ, ¬S t → t ≤ a)
+    (hsup : ∀ t : ℝ, t < a → ∃ σ : ℝ, t < σ ∧ σ ≤ a ∧ ¬S σ)
+    (htaylor : β < a → ∃ ε : ℝ, 0 < ε ∧
+      ∀ z σ : ℝ, a < z → z < a + ε / 2 → a - ε / 2 < σ → σ < z → S z → S σ)
+    (hext : ∀ ρ : ℂ, a < complex.re ρ → r ρ = complex.zero) :
+    a = β ∧ ∀ ρ : ℂ, β < complex.re ρ → r ρ = complex.zero := by
+  have ha_eq : a = β := by
+    by_contra hne
+    have hlt : β < a := by
+      by_contra hle
+      exact hne (by linarith)
+    obtain ⟨ε, hε, hcont⟩ := htaylor hlt
+    let z : ℝ := a + ε / 4
+    have haz : a < z := by linarith [z_def]
+    have hzu : z < a + ε / 2 := by linarith [z_def]
+    have hSz : S z := by
+      by_contra hnot
+      have hle := hub z hnot
+      linarith
+    let t : ℝ := a - ε / 4
+    have hta : t < a := by linarith [t_def]
+    obtain ⟨σ, htσ, hσa, hnotS⟩ := hsup t hta
+    have hσ_lo : a - ε / 2 < σ := by linarith [t_def]
+    have hσ_hi : σ < z := by linarith [z_def]
+    have hSσ := hcont z σ haz hzu hσ_lo hσ_hi hSz
+    exact hnotS hSσ
+  refine ⟨ha_eq, ?_⟩
+  intro ρ hρ
+  rw [← ha_eq] at hρ
+  exact hext ρ hρ

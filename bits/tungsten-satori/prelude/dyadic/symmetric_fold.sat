@@ -1,0 +1,27 @@
+-- Fold a symmetric kernel without discarding its diagonal.
+import dyadic.exterior_sum
+
++ xy.split (f : ℕ → ℕ → ℝ) (n : ℕ) :
+    (∑ i < n, ∑ j < n, f i j) = (∑ j < n, ∑ i < j, (f i j+f j i)) + ∑ i < n, f i i
+  induction n with n ih
+  · simp
+  · have e : (∑ i < n, ∑ j < n+1, f i j) = (∑ i < n, ∑ j < n, f i j) + ∑ i < n, f i n
+      rw [←sum_add.real]; apply sum_below.congr; intro i hi; rw [sum_below_succ]
+    rw [succ_eq_add_one.nat,sum_below_succ,e,ih,sum_below_succ,sum_below_succ,sum_add.real,sum_below_succ]; ring
+
++ xy.fold (n : ℕ) (a b : ℕ → ℝ) (h : ℕ → ℕ → ℝ) (s : ∀ i j, h i j = h j i) :
+    (∑ j < n, ∑ i < j, (a i+a j)*(b i+b j)*h i j) =
+    (∑ i < n, ∑ j < n, a i*b j*h i j) + ∑ i < n, a i*b i*((∑ j < n, h i j)-2*h i i)
+  let f := fun i j => (a i*b j+a i*b i)*h i j
+  have u : (∑ i < n, ∑ j < n, f i j) =
+      (∑ j < n, ∑ i < j, (a i+a j)*(b i+b j)*h i j) + ∑ i < n, f i i
+    rw [xy.split]; congr 1
+    apply sum_below.congr; intro j hj; apply sum_below.congr; intro i hi
+    rw [f_def,s j i]; ring
+  have r : (∑ i < n, ∑ j < n, f i j) =
+      ((∑ i < n, ∑ j < n, a i*b j*h i j) + ∑ i < n, a i*b i*((∑ j < n, h i j)-2*h i i)) + ∑ i < n, f i i
+    rw [←sum_add.real,←sum_add.real]; apply sum_below.congr; intro i hi
+    have v : (∑ j < n, f i j) = (∑ j < n, a i*b j*h i j) + a i*b i*(∑ j < n, h i j)
+      rw [←sum_const_mul.real,←sum_add.real]; apply sum_below.congr; intro j hj; rw [f_def]; ring
+    rw [v,f_def]; ring
+  rw [u] at r; linarith

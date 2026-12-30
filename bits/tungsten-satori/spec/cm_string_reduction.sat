@@ -1,0 +1,3 @@
+import modular.cm_string_reduction
+
+#axioms cuwa.capped.all

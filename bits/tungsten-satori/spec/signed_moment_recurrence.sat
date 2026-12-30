@@ -1,0 +1,6 @@
+import modular.signed_moment_recurrence
+
+#axioms moment.shift.zero
+#axioms moment.shift.succ
+#axioms moment.factor.zero
+#axioms moment.shift.full

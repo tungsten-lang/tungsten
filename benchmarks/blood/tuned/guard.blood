@@ -1,0 +1,32 @@
+namespace duel
+
+@overflow(wrap)
+pub fn main() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let args = std.os.args()
+    let n = args[0].parse_u64()?
+    let state = args[1].parse_u64()?
+    let data = Vec.filled<u64>(n, 0)
+    for j in 0..n {
+        state = state * 6364136223846793005 + 1
+        data[j] = state ^ (state >> 27)
+    }
+    let start = std.perf.now_ns()
+    let a: u64 = 3
+    let b: u64 = 7
+    let c: u64 = 11
+    let i = n
+    while i > 0 {
+        i -= 1
+        let v = data[i]
+        let aa = a + v
+        if v < b { data[i] = aa }
+        let delta = if a > v { a + b } else { b - a }
+        c = (c + delta) ^ aa
+        b = b ^ a
+        a = aa
+    }
+    let result = (a ^ b) + c
+    let elapsed = std.perf.now_ns() - start
+    for j in 0..n { result += data[j] }
+    std.sys.Stdio.write_out("$elapsed $result\n")?
+}

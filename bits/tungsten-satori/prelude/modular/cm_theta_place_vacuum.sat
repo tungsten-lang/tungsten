@@ -1,0 +1,34 @@
+-- Canonical theta values are insensitive to a reordering of the archimedean places.
+import modular.cm_theta_place_order
+import algebra.twisted_hecke_volume
+
++ ctd.pull_places.vacuum (N m : ℕ) (place : ℕ → ℕ) (z : ℕ → ℂ)
+    (labels : ∀ t<euler_totient N, place t<N ∧ zmod.is_unit N (place t))
+    (distinct : ∀ t<euler_totient N, ∀ u<euler_totient N, place t=place u → t=u) :
+    fock.vacuum (euler_totient N*m) (ctd.pull_places N m place z)=fock.vacuum (euler_totient N*m) z
+  set p := euler_totient N with hp; set n := p*m with hn
+  set r := fun i => ctp.idx N (place (i/m))*m+i%m with hr
+  have indices : ∀ i<n, 0<m ∧ i/m<p ∧ i%m<m
+    intro i ii; have mp : 0<m := by by_contra no; have e : m=0 := by omega; rw [hn,e,mul_zero.nat] at ii; omega
+    exact ⟨mp,(div_lt_iff_lt_mul.nat i p m mp).mpr (by rw [←hn]; exact ii),mod_lt.nat i m mp⟩
+  have perm : rperm.is_perm n r
+    constructor
+    · intro i ii; have bound := indices i ii
+      have sel := labels (i/m) bound.2.1
+      have a := ctp.idx_lt_total N (place (i/m)) sel.2 sel.1
+      have up := mul_le_mul_right.nat m (ctp.idx N (place (i/m))+1) p (by rw [hp]; omega)
+      rw [hr,hn]; have rem := bound.2.2; nlinarith
+    · intro i ii j jj eq
+      have ib := indices i ii; have jb := indices j jj
+      have a := div_mod_unique.nat (r i) m (ctp.idx N (place (i/m))) (i%m) (by rw [hr]; ring) ib.2.2
+      have b := div_mod_unique.nat (r j) m (ctp.idx N (place (j/m))) (j%m) (by rw [hr]; ring) jb.2.2
+      have ind : ctp.idx N (place (i/m))=ctp.idx N (place (j/m)) := by rw [a.1,b.1,eq]
+      have same := distinct (i/m) ib.2.1 (j/m) jb.2.1 (ctp.idx_inj N _ _ (labels (i/m) ib.2.1).2 (labels (j/m) jb.2.1).2 ind)
+      have rest : i%m=j%m := by rw [a.2,b.2,eq]
+      have left := div_add_mod.nat i m; have right := div_add_mod.nat j m; rw [same,rest] at left; omega
+  have relabel : ctd.pull_places N m place z=(fun i => z (r i)) := by funext i; rw [hr]; rfl
+  rw [relabel]; unfold fock.vacuum cdot; rw [csum.re_eq,csum.re_eq]
+  have equal := rperm.sum_comp_real n r (fun i => complex.re (complex.mul (complex.conj (z i)) (z i))) perm
+  rw [equal]
+
+#axioms ctd.pull_places.vacuum

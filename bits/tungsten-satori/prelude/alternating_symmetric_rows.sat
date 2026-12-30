@@ -1,7 +1,7 @@
 -- Symmetric contractions vanish on the opposite side. Keep
 -- their membership in the row space in double-orthogonal form.
 import alternating_contraction
-import finite_coordinate_pivots
+import finite.coordinate_pivots
 
 -> alt.null (k n : ℕ) (X : ℕ → ℕ → ℕ → ℝ) (u : ℕ → ℝ) : Prop :=
   ∀ i < k, ∀ j < k, finite_l2.dot n u (X i j) = 0

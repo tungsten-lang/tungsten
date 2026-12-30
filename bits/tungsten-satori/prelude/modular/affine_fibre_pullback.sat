@@ -1,0 +1,36 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- At a point s the fibre of the pullback contains the
+-- values of all old sections at the image of s. Both
+-- bundles have finite degree and the same rank.
+import modular.affine_pullback_degree
+import modular.affine_canonical_observer
+
++ jz.contains (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (u : gz.complete P r) (o : gz.order P r)
+    (p : ℕ) (g : hz.geometry P E p) (k s t : ℕ)
+    (h : hz.iter (P.A.N s) (p^k)=P.A.N t) (x : τ) :
+    ∀ v, gz.fibre P E r x t v → gz.fibre P E r (hz.pull P E (p^k) x) s v
+  have a := gz.build P E b.1 r u x t
+  have z := gz.build P E b.1 r u (hz.pull P E (p^k) x) s
+  have w : ∀ d, P.ok (gz.values P E x t d)
+    intro d
+    have f : ez.small P (d+1) (E.sec x (d+1)) := b.1.2.2.2.2.1 x (d+1)
+    exact u.2.1 _ _ f t
+  apply iz.least P b.1.1 r u o _ _ _ w a z.1
+  intro d v j;obtain ⟨y,l,e⟩ := j
+  have m := hz.transfer P E r b p g k x d y l
+  apply z.2.1 (d*p^k) v;refine ⟨ez.subst P.A (p^k) y,m,?_⟩
+  rw [hz.value P.A b.1.1.1.1 s t p k g.1.1 g.1.2.1 h d y (b.1.2.2.2.2.1 x _ y l),e]
+
++ jz.fibre (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (u : gz.complete P r) (o : gz.order P r)
+    (p : ℕ) (g : hz.geometry P E p) (k s t : ℕ)
+    (h : hz.iter (P.A.N s) (p^k)=P.A.N t) (x : τ) (l : ez.finite P E x) :
+    ∀ v, gz.fibre P E r (hz.pull P E (p^k) x) s v ↔ gz.fibre P E r x t v
+  have m := (jz.degree P E r b p g k x l).1
+  have a := gz.build P E b.1 r u x t
+  have z := gz.build P E b.1 r u (hz.pull P E (p^k) x) s
+  have w := jz.contains P E r b u o p g k s t h x
+  have e := (o _ _ a.1 z.1 w).2
+  have d := gz.dimension P E b.1 r b.2.2 u
+  intro v;exact ⟨e (by linarith [d _ m s,d x l t,(hz.induced P E r b p g k x).1]) v,w v⟩

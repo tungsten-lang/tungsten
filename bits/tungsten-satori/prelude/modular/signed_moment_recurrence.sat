@@ -1,0 +1,31 @@
+-- Insert one linear factor at a time into a finite moment sum.
+import arith
+
+-> moment.shift (n : ℕ) (x w : ℕ → ℝ) (p s : ℕ) : ℝ :=
+  ∑ i<n, w i*(x i)^s*(∏ j<p, x i-x j)
+
++ moment.shift.zero (n : ℕ) (x w : ℕ → ℝ) (s : ℕ) :
+    moment.shift n x w 0 s=(∑ i<n, w i*(x i)^s)
+  unfold moment.shift; simp only [prod_below_zero,mul_one.real]
+
++ moment.shift.succ (n : ℕ) (x w : ℕ → ℝ) (p s : ℕ) :
+    moment.shift n x w (p+1) s=moment.shift n x w p (s+1)-x p*moment.shift n x w p s
+  unfold moment.shift
+  rw [←sum_const_mul.real,←sum_sub.real]
+  apply sum_below.congr; intro i hi
+  rw [prod_below_succ,pow_add.real,pow_one.real]; ring
+
++ moment.factor.zero (x : ℕ → ℝ) (n : ℕ) :
+    ∀ i<n, (∏ j<n, x i-x j)=0
+  induction n with i hi p ih i hi
+  · omega
+  rw [succ_eq_add_one.nat,prod_below_succ]
+  by_cases e : i=p
+  · rw [e]; ring
+  rw [ih i (by omega)]; ring
+
++ moment.shift.full (n : ℕ) (x w : ℕ → ℝ) :
+    moment.shift n x w n 0=0
+  unfold moment.shift
+  rw [←sum_below.zero.real n]; apply sum_below.congr; intro i hi
+  rw [moment.factor.zero x n i hi]; ring

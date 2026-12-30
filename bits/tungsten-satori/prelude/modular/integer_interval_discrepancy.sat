@@ -1,0 +1,55 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Count positive indices in a half-open interval. The scaled endpoints
+-- may coincide or occur in reverse order.
+import arith
+
+-> steps.below (n : ℕ) (x : ℝ) : ℝ :=
+  ∑ i<n, if (i:ℝ)+1≤x then 1 else 0
+
++ steps.full (n : ℕ) (x : ℝ) (h : (n:ℝ)≤x) : steps.below n x=(n:ℝ)
+  have e : steps.below n x=(∑ i<n, (1:ℝ))
+    unfold steps.below;apply sum_below.congr;intro i hi
+    have b := (cast_le.real (i+1) n).mpr (by omega);rw [cast_succ.real] at b
+    rw [if_pos (by linarith)]
+  rw [e,sum_const.real,mul_one.real]
+
++ steps.floor (n : ℕ) (x : ℝ) (p : 0≤x) :
+    x≤(n:ℝ) → x-1<steps.below n x ∧ steps.below n x≤x
+  induction n with h k ih h
+  · unfold steps.below;rw [sum_below_zero];rw [cast_zero.real] at h;constructor <;> linarith
+  rw [succ_eq_add_one.nat,cast_succ.real] at h
+  rw [succ_eq_add_one.nat]
+  by_cases full : (k:ℝ)+1≤x
+  · rw [steps.full _ _ (by rw [cast_succ.real];exact full),cast_succ.real];constructor <;> linarith
+  have e : steps.below (k+1) x=steps.below k x := by unfold steps.below;rw [sum_below_succ,if_neg full,add_zero.real]
+  rw [e];by_cases large : (k:ℝ)≤x
+  · rw [steps.full _ _ large];constructor <;> linarith
+  exact ih (by linarith)
+
+-> steps.count (n : ℕ) (a b : ℝ) : ℝ :=
+  ∑ i<n, if a<(i:ℝ)+1 ∧ (i:ℝ)+1≤b then 1 else 0
+
++ steps.interval (n : ℕ) (a b : ℝ) (pa : 0≤a) (hb : b≤(n:ℝ)) :
+    |steps.count n a b-max (b-a) 0|≤1
+  by_cases order : a≤b
+  · have e : steps.count n a b=steps.below n b-steps.below n a
+      unfold steps.count steps.below;rw [←sum_sub.real]
+      apply sum_below.congr;intro i hi
+      by_cases l : (i:ℝ)+1≤a
+      · have no : ¬(a<(i:ℝ)+1 ∧ (i:ℝ)+1≤b) := by intro t;linarith [t.1]
+        rw [if_neg no,if_pos l,if_pos (by linarith)];ring
+      rw [if_neg l];by_cases r : (i:ℝ)+1≤b
+      · have yes : a<(i:ℝ)+1 ∧ (i:ℝ)+1≤b := ⟨by linarith,r⟩
+        rw [if_pos yes,if_pos r];ring
+      have no : ¬(a<(i:ℝ)+1 ∧ (i:ℝ)+1≤b) := by intro t;exact r t.2
+      rw [if_neg no,if_neg r];ring
+    obtain ⟨u,v⟩ := steps.floor n a pa (by linarith)
+    obtain ⟨s,t⟩ := steps.floor n b (by linarith) hb
+    rw [e,max_eq_left.real _ _ (by linarith)]
+    apply (abs_le.real _ _).mpr;constructor <;> linarith
+  have zero : steps.count n a b=0
+    unfold steps.count;apply sum_below.eq_zero.real;intro i hi
+    have no : ¬(a<(i:ℝ)+1 ∧ (i:ℝ)+1≤b) := by intro t;linarith [t.1,t.2]
+    rw [if_neg no]
+  rw [zero,max_eq_right.real _ _ (by linarith)]
+  apply (abs_le.real _ _).mpr;constructor <;> linarith

@@ -1,0 +1,92 @@
+-- If all but k lines are known (k+1 when k is odd), the
+-- angle test recovers precisely the omitted lines.
+import finite.frame_distance
+import finite.equiangular_pair
+
+-> fqh.small (k d : ℕ) : Prop :=
+  d ≤ k ∨ (d ≤ k+1 ∧ ∃ j : ℕ, k = 2*j+1)
+
++ fqh.limit (k n : ℕ) (A : ℕ → ℕ → ℝ) (a : ℝ) (h : fqm.data k n a A)
+    (x : ℕ → ℝ) (e : finite_l2.dot k x x = a) (d : ℕ) (b : fqh.small k d)
+    (p : fqh.distance k n A x ≤ d) : fqh.distance k n A x ≤ 1
+  by_contra bad
+  obtain ⟨l,t⟩ := fqh.count_bound k n A a h x e (fqh.distance k n A x) (by omega) (by rfl)
+  obtain u | u := b
+  · omega
+  obtain ⟨s,j,f⟩ := u
+  obtain ⟨i,g⟩ := t (by omega); omega
+
++ fqh.erased (k n : ℕ) (A : ℕ → ℕ → ℝ) (a : ℝ) (h : fqm.data k n a A)
+    (P : ℕ → Prop) (b : fqh.small k (sel.count n P)) (x : ℕ → ℝ) (e : finite_l2.dot k x x = a) :
+    (∀ i < n, ¬P i → (finite_l2.dot k (A i) x)^2 = 1) ↔ ∃ i < n, P i ∧ fqh.line k x (A i)
+  constructor
+  · intro t
+    have v : fqh.distance k n A x ≤ sel.count n P
+      rw [fqh.distance]; unfold sel.count; apply sum_le.nat; intro i hi
+      unfold sel.hit; by_cases s : P i
+      · rw [if_pos s]; by_cases z : fqh.weight k A x i ≠ 0 <;> simp [z]
+      · have y : ¬fqh.weight k A x i ≠ 0
+          intro z; apply z; rw [fqh.weight,t i hi s]; ring
+        rw [if_neg s,if_neg y]; omega
+    obtain ⟨i,hi,l,r⟩ := fqh.member k n A a h x e (fqh.limit k n A a h x e _ b v)
+    refine ⟨i,hi,?_,l⟩; by_contra s; apply r; rw [fqh.weight,t i hi s]; ring
+  · intro g; obtain ⟨j,hj,t,v⟩ := g; intro i hi p
+    have z : j ≠ i := by intro o; rw [o] at t; exact p t
+    rw [fqh.same k x (A j) v (A i),h.2.2.2.2 i hi j hj,fp.unit,if_neg z]; ring
+
++ fqh.suffix (n m : ℕ) (p : m ≤ n) : sel.count n (fun i => m ≤ i) = n-m
+  have z : (∑ i < m, sel.hit (m ≤ i)) = 0
+    apply sum_below.eq_zero.nat; intro i hi; unfold sel.hit; rw [if_neg (by omega)]
+  have f : (∑ i < n-m, sel.hit (m ≤ m+i)) = n-m
+    apply sum_below.eq_one.nat; intro i hi; unfold sel.hit; rw [if_pos (by omega)]
+  have y : n = m+(n-m) := by omega
+  unfold sel.count; rw [y,sum_below.split.nat,z,f]; omega
+
++ fqh.recover (k n m : ℕ) (A : ℕ → ℕ → ℝ) (a : ℝ) (h : fqm.data k n a A)
+    (p : m ≤ n) (b : fqh.small k (n-m)) (x : ℕ → ℝ) (e : finite_l2.dot k x x = a) :
+    (∀ i < m, (finite_l2.dot k (A i) x)^2 = 1) ↔ ∃ i < n, m ≤ i ∧ fqh.line k x (A i)
+  have z : fqh.small k (sel.count n (fun i => m ≤ i)) := by rw [fqh.suffix n m p]; exact b
+  rw [←fqh.erased k n A a h (fun i => m ≤ i) z x e]
+  constructor
+  · intro f i hi b; exact f i (by omega)
+  · intro f i hi; exact f i (by omega) (by omega)
+
++ fqh.unique (k n : ℕ) (A B : ℕ → ℕ → ℝ) (a : ℝ) (h : fqm.data k n a A)
+    (g : fqm.data k n a B) (P : ℕ → Prop) (b : fqh.small k (sel.count n P))
+    (u : ∀ i < n, ¬P i → fqh.line k (B i) (A i)) :
+    ∀ j < n, P j → ∃ i < n, P i ∧ fqh.line k (B j) (A i)
+  intro j hj v
+  apply (fqh.erased k n A a h P b (B j) (g.2.2.2.1 j hj)).mp
+  intro i hi e
+  have z : i ≠ j := by intro o; rw [o] at e; exact e v
+  rw [finite_l2.dot_comm,←fqh.same k (B i) (A i) (u i hi e) (B j),g.2.2.2.2 j hj i hi,fp.unit,if_neg z]; ring
+
++ fqm.pair_iff (k n : ℕ) (a : ℝ) (A : ℕ → ℕ → ℝ) (u v : ℕ → ℝ)
+    (h : fqm.data k (n+2) a (fqm.append_pair n A u v))
+    (x : ℕ → ℝ) (e : finite_l2.dot k x x = a) :
+    (∀ i < n, (finite_l2.dot k (A i) x)^2 = 1) ↔ fqh.line k x u ∨ fqh.line k x v
+  have t : 2 ≤ k
+    have f := h.1
+    by_contra z; have y : k = 0 ∨ k = 1 := by omega
+    obtain r | r := y <;> rw [r] at f <;> omega
+  have b : fqh.small k (n+2-n) := by left; omega
+  have l := fqh.recover k (n+2) n _ a h (by omega) b x e
+  have f : ∀ i < n, fqm.append_pair n A u v i = A i
+    intro i hi; rw [fqm.append_pair,fbi.more,if_neg (by omega),if_neg (by omega)]
+  have j : fqm.append_pair n A u v n = u
+    rw [fqm.append_pair,fbi.more,if_neg (by omega),if_pos (by rfl)]
+  have q : fqm.append_pair n A u v (n+1) = v
+    rw [fqm.append_pair,fbi.more,if_pos (by rfl)]
+  constructor
+  · intro g
+    obtain ⟨i,hi,m,s⟩ := l.mp (by intro i hi; rw [f i hi]; exact g i hi)
+    by_cases o : i = n
+    · left; rw [o,j] at s; exact s
+    · right; have r : i = n+1 := by omega
+      rw [r,q] at s; exact s
+  · intro g i hi; rw [←f i hi]
+    have z : ∃ m < n+2, n ≤ m ∧ fqh.line k x (fqm.append_pair n A u v m)
+      obtain r | r := g
+      · exact ⟨n,by omega,by omega,by rw [j]; exact r⟩
+      · exact ⟨n+1,by omega,by omega,by rw [q]; exact r⟩
+    exact l.mpr z i hi

@@ -1,0 +1,45 @@
+-- A list contained in a box, with all pairwise differences
+-- in the same box. One congruence class can be translated
+-- to the origin and divided by two, halving the diameter.
+import modular.cm_lattice_subspace_codes
+import modular.cm_lattice_minimum
+
++ cmat.col_span.dq (b k Q : ℕ) (B : ℕ → ℕ → ℂ) (x y : ℕ → ℂ)
+    (a : cmat.col_span b k B x) (c : cmat.col_span b k B y) :
+    cmat.col_span b k B (csbe.dq Q x y)
+  obtain ⟨u,e⟩ := a; obtain ⟨v,g⟩ := c
+  use csbe.dq Q u v; intro i hi
+  have h : cmat.apply k B (csbe.dq Q u v) i=csbe.dq Q (cmat.apply k B u) (cmat.apply k B v) i
+    exact csbe.dq.mv k Q (fun _ => B) u v (fun _ => 0) i
+  rw [h]; unfold csbe.dq; rw [e i hi,g i hi]
+
+-> csbe.cluster (d N b m : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (B : ℕ → ℕ → ℂ)
+    (z r : ℕ) (V : ℕ → ℕ → ℂ) : Prop :=
+  (∀ i<r, csbe.sub_lat (cm_field d N) b m X B (V i)) ∧
+  (∀ i<r, ∀ j<b, cscb.small d N ((2:ℝ)^z) (V i j)) ∧
+  (∀ i<r, ∀ t<r, ∀ j<b, cscb.small d N ((2:ℝ)^z) (complex.sub (V i j) (V t j))) ∧
+  ∀ i<r, ∀ t<r, (∀ j<b, V i j=V t j) → i=t
+
++ csbe.dq.delta (Q : ℕ) (x y u : ℕ → ℂ) (j : ℕ) :
+    complex.sub (csbe.dq Q x u j) (csbe.dq Q y u j)=csbe.dq Q x y j
+  unfold csbe.dq; ring
+
++ csbe.cluster.half (d N b m : ℕ) (F : ctp.field_ok d N) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (B : ℕ → ℕ → ℂ)
+    (z r : ℕ) (V : ℕ → ℕ → ℂ) (h : csbe.cluster d N b m X B (z+1) r V)
+    (n : ℕ) (p : ℕ → ℕ) (valid : ∀ i<n, p i<r) (inj : ∀ i<n, ∀ j<n, p i=p j → i=j)
+    (same : ∀ i<n, ∀ j<n, csbe.lat b X (csbe.dq 2 (V (p i)) (V (p j)))) :
+    csbe.cluster d N b m X B z n (fun i => csbe.dq 2 (V (p i)) (V (p 0)))
+  have nf := cm_field.cnf d N F.prime F.d4 F.N1_pos F.not_dvd
+  have small : ∀ i<n, ∀ t<n, ∀ j<b, cscb.small d N ((2:ℝ)^z) (csbe.dq 2 (V (p i)) (V (p t)) j)
+    intro i hi t ht j hj
+    have a := h.2.2.1 _ (valid i hi) _ (valid t ht) j hj
+    exact csbe.scale_small d N F 2 (by omega) _ ((2:ℝ)^z) _ a (by rw [pow_succ.real]; norm_num; linarith)
+  refine ⟨?_,?_,?_,?_⟩
+  · intro i hi
+    have a := h.1 _ (valid i hi); have c := h.1 _ (valid 0 (by omega))
+    exact ⟨csbe.dq.mem _ nf.1 b 2 (by omega) _ _ a.1 c.1,same i hi 0 (by omega),cmat.col_span.dq b m 2 B _ _ a.2.2 c.2.2⟩
+  · intro i hi; exact small i hi 0 (by omega)
+  · intro i hi t ht j hj; rw [csbe.dq.delta]; exact small i hi t ht j hj
+  intro i hi t ht eq; apply inj i hi t ht; apply h.2.2.2 _ (valid i hi) _ (valid t ht)
+  intro j hj; by_contra ne; apply csbe.dq_ne 2 (by omega) _ _ j ne
+  rw [←csbe.dq.delta 2 (V (p i)) (V (p t)) (V (p 0)) j,eq j hj]; ring

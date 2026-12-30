@@ -1,4 +1,4 @@
-import simple_walsh_window
+import simple.walsh_window
 
 + wst.twenty_six (A B : ℕ → ℕ → ℝ) (h : spn.frame 26 351 A B) :
     338 ≤ sel.count 351 (fun i => fpar.unit (finite_l2.dot 26 (A i) (B i)))

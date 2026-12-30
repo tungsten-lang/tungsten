@@ -1,0 +1,36 @@
+-- A neighborhood swept out by any collection of left translations.
+import modular.bounded_arch_translation
+import modular.rectangular_arch_cover
+
+-> cmat.double_ball (n : ℕ) (R : ℝ) (Y : ℕ → ℕ → ℂ) : Prop :=
+  cmat.det n Y≠complex.zero ∧ cmat.radius n Y≤R ∧ cmat.radius n (cmat.inv n Y)≤R
+
+-> cmat.swept_ball (n : ℕ) (R : ℝ) (Ω : (ℕ → ℕ → ℂ) → Prop) (z : ℕ → ℕ → ℂ) : Prop :=
+  ∃ X Y, Ω X ∧ cmat.double_ball n R Y ∧ cmat.eq_on n z (cmat.mul n X Y)
+
++ cmat.swept_ball.bound (n : ℕ) (R S : ℝ) (Ω : (ℕ → ℕ → ℂ) → Prop)
+    (size : ∀ X, Ω X → cmat.double_ball n S X)
+    (z : ℕ → ℕ → ℂ) (hit : cmat.swept_ball n R Ω z) :
+    cmat.double_ball n (S*R) z
+  obtain ⟨X,Y,x,y,act⟩ := hit
+  obtain ⟨a,b,c⟩ := size X x
+  exact cmat.radius.bounded_left n X Y z a y.1 act R S y.2.1 y.2.2 b c
+
++ cmat.swept_ball.product (N n : ℕ) (R : ℕ → ℝ) (e d : ℕ)
+    (Ω : ℕ → (ℕ → ℕ → ℂ) → Prop)
+    (size : ∀ t<euler_totient N, ∀ X, Ω t X → cmat.double_ball n ((R t)^e) X)
+    (z : ℕ → ℕ → ℕ → ℂ)
+    (hit : ∀ t<euler_totient N, cmat.swept_ball n ((R t)^d) (Ω t) (z t)) :
+    fgl.arch.rectangle N n (fun t => (R t)^(e+d)) z
+  intro t ht;rw [pow_add.real]
+  exact cmat.swept_ball.bound n ((R t)^d) ((R t)^e) (Ω t) (size t ht) (z t) (hit t ht)
+
++ cuwa.open_radius.sweep (m n f e : ℕ) (large : 1≤m) (dim : 1≤n)
+    (h : 10000*f*(m^7*(n*n))≤n^5) (cost : e≤m^4) :
+    2*f+4*(39*m^3*f*e)≤n^5
+  have a : 1≤m^7 := by have s := pow_le_pow_left.nat 1 m 7 (by omega) large;omega
+  have b := mul_le_mul_left.nat (m^3) _ _ cost
+  have t := mul_le_mul_left.nat (m^7) 1 (n*n) (by nlinarith)
+  have v : 2+4*(39*m^3*e)≤10000*(m^7*(n*n)) := by nlinarith
+  have w := mul_le_mul_right.nat f _ _ v
+  nlinarith

@@ -1,0 +1,3 @@
+import modular.vanishing_period
+
+#axioms amp.period.off

@@ -1,0 +1,7 @@
+import modular.graded_weight_sum
+
+#axioms cuwa.pair_sum.square
+#axioms cuwa.directed_weight.sum
+#axioms cuwa.directed_weight.table
+#axioms cuwa.directed_weight.price
+#axioms cuwa.directed_weight.gap

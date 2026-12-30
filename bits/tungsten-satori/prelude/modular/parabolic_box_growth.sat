@@ -1,0 +1,24 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- With p≥100, the box already pays for the linear
+-- displacement cost at every positive exponent.
+import modular.parabolic_mean_conditions
+
++ hn.wide (p k : ℕ) (hp : 100≤p) :
+    3*(k:ℝ)^2≤((p^k:ℕ):ℝ)
+  have w : 100≤(p:ℝ) := (cast_le.real 100 p).mpr hp
+  induction k with i ih
+  · simp
+  have pos : 1≤((p^i:ℕ):ℝ) := (cast_le.real 1 (p^i)).mpr (by have u := pow_pos.nat p i (by omega);omega)
+  rw [succ_eq_add_one.nat,pow_succ.nat,cast_mul.real,cast_add.real,cast_one.real]
+  nlinarith [sq_nonneg.real ((i:ℝ)-1)]
+
++ hn.displacement (p k : ℕ) (hp : 100≤p) :
+    (k:ℝ)*sqrt (3/((p^k:ℕ):ℝ))≤1
+  have z := (cast_pos.real _).mpr (pow_pos.nat p k (by omega))
+  have u := hn.wide p k hp
+  have l := div_nonneg.real 3 ((p^k:ℕ):ℝ) (by linarith) (by linarith [z])
+  have d := mul_le_mul_of_nonneg_right.real _ _ _ u l
+  have e : ((p^k:ℕ):ℝ)*(3/((p^k:ℕ):ℝ))=3 := by field_simp <;> linarith
+  have a : ((k:ℝ)*sqrt (3/((p^k:ℕ):ℝ)))^2≤1
+    rw [mul_pow.real,sq_sqrt _ l];linarith
+  nlinarith

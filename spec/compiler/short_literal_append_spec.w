@@ -278,3 +278,50 @@ grow_pattern(137)
   sized_fill(n, n + 4)
   sized_fill(n, 256)
 << "PASS repeated byte boundaries"
+
+# Keep an unaligned prefix and a non-ASCII flag. Exercise the guarded
+# stores, overlapping tail, exact fit, and fallback to the growing buffer.
+-> fill_byte_tail(n, capacity) (i64 i64)
+  b = StringBuffer(capacity)
+  b << "\u00e9!"
+  i = -3 ## i64
+  while i < n - 3
+    b << "x"
+    i += 1
+  raise "byte fill exit" if i != n - 3
+  raise "byte fill flags" if b.to_s().ascii?
+  raise "byte fill tail" if b.to_s() != "\u00e9!" + "x" * n
+  b << "?"
+  raise "append after byte fill" if b.to_s() != "\u00e9!" + "x" * n + "?"
+  b.clear()
+  i = 0 ## i64
+  while i < n
+    b << "\0"
+    i += 1
+  raise "embedded NUL fill" if b.to_s() != "\0" * n
+
+[0, 1, 63, 64, 65, 95, 127, 128, 129, 191, 192, 193, 255, 256, 257, 4096].each ->(n)
+  fill_byte_tail(n, n + 4)
+  fill_byte_tail(n, 16)
+
+# A single ASCII byte can be filled in place. The prefix is already
+# non-ASCII. Exercise the last usable byte, growth and skipped ranges.
+-> fill_nul(start, limit, capacity) (i64 i64 i64)
+  buf = StringBuffer(capacity)
+  buf << "\u00e9!"
+  i = start ## i64
+  while i < limit
+    buf << "\0"
+    i += 1
+  n = start < limit ? limit - start : 0
+  raise "NUL count" if i != start + n
+  raise "ASCII bit overwritten" if buf.to_s().ascii?
+  buf << "end"
+  raise "damaged NUL prefix or tail" if buf.to_s() != "\u00e9!" + ("\0" * n) + "end"
+
+fill_nul(0, 0, 16)
+fill_nul(2, -3, 16)
+[63, 64, 65, 4096, 65536, 65537].each ->(n)
+  fill_nul(-2, n - 2, n + 4)
+  fill_nul(-2, n - 2, n + 3)
+<< "PASS byte fill capacity edges"

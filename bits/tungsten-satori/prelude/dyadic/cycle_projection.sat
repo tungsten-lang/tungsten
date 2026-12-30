@@ -1,0 +1,63 @@
+-- Each local map reads one packed (start,step) pair. Reject gaps in
+-- the pairing code, out-of-range digits, and nonzero dummy labels.
+import dyadic.cycle_labels
+
+-> dc4.good (d K s z : ℕ) : Prop :=
+  db.pair (db.fst z) (db.snd z) = z ∧ db.fst z < K ∧ db.snd z < K ∧
+    (¬dj.prefix d 2 s → z = db.pair 0 0)
+
+-> dc4.hit (d K : ℕ) (x : ℕ → ℕ) (a b c e : ℕ) : Prop :=
+  (∀ s < d+2, dc4.good d K s (x s)) ∧ dc4.fits d x a b c e
+
+-> dc4.agree (d : ℕ) (x : ℕ → ℕ) (u v : ℕ) : Prop :=
+  ∀ s < d+2, x s = db.pair (dj.label (dj.prefix d 2) u s) (dj.label (dj.prefix d 2) v s)
+
++ dc4.only (d K : ℕ) (x : ℕ → ℕ) (a b c e i j k l : ℕ)
+    (p : dc4.hit d K x a b c e) (q : dc4.hit d K x i j k l) :
+    a = i ∧ b = j ∧ c = k ∧ e = l
+  have u := dc4.labels d x _ _ _ _ p.2
+  have v := dc4.labels d x _ _ _ _ q.2
+  exact ⟨by rw [u.1.1,v.1.1],by rw [u.2.1.2,v.2.1.2],by rw [u.2.2.2.1,v.2.2.2.1],by rw [u.1.2,v.1.2]⟩
+
++ dc4.start (d : ℕ) (x : ℕ → ℕ) (u v : ℕ) (p : dc4.agree d x u v)
+    (s : ℕ) (hs : s < d+2) (h : dj.prefix d 2 s) : x s = db.pair u v
+  rw [p s hs]; unfold dj.label; rw [if_pos h,if_pos h]
+
++ dc4.origin (d : ℕ) (x : ℕ → ℕ) (u v : ℕ) (p : dc4.agree d x u v) :
+    x 0 = db.pair u v
+  exact dc4.start d x u v p 0 (by omega) (by left; decide)
+
++ dc4.recover (d K : ℕ) (x : ℕ → ℕ) (a b c e : ℕ) (p : dc4.hit d K x a b c e)
+    (bal : dc4.balance d x) :
+    ∃ u < K, ∃ v < K, dc4.agree d x u v
+  have h := p.1 0 (by omega)
+  refine ⟨db.fst (x 0),h.2.1,db.snd (x 0),h.2.2.1,?_⟩
+  intro s hs; have g := p.1 s hs
+  unfold dj.label
+  by_cases t : dj.prefix d 2 s
+  · obtain ⟨u,v⟩ := dc4.rigid d x _ _ _ _ p.2 bal s t
+    rw [if_pos t,if_pos t,←u,←v]; exact g.1.symm
+  · rw [if_neg t,if_neg t]; exact g.2.2.2 t
+
++ dc4.off (d a b c e s : ℕ) (h : ¬dj.prefix d 2 s) :
+    dc4.row d a b c e s = db.pair (db.pair 0 0) (db.pair 0 0)
+  have t : ¬(s < 2 ∨ s = d ∨ s = d+1) := by exact h
+  have i : s ≠ 0 := by intro z; apply t; left; omega
+  have j : s ≠ 1 := by intro z; apply t; left; omega
+  have k : s ≠ d := by intro z; apply t; right; left; exact z
+  have l : s ≠ d+1 := by intro z; apply t; right; right; exact z
+  simp [dc4.row,da.pair,dj.label,dj.ends,i,j,k,l]
+
++ dc4.realize (d K : ℕ) (x : ℕ → ℕ) (u v : ℕ) (hu : u < K) (hv : v < K)
+    (p : dc4.agree d x u v) : dc4.hit d K x u (u+v) (u+2*v) (u+3*v)
+  constructor
+  · intro s hs; rw [p s hs]
+    unfold dc4.good; rw [(db.pair_spec _ _).1,(db.pair_spec _ _).2]
+    by_cases t : dj.prefix d 2 s
+    · simp [dj.label,t,hu,hv]
+    · have k : 0 < K := by omega
+      simp [dj.label,t,k]
+  · intro s hs
+    by_cases t : dj.prefix d 2 s
+    · rw [dc4.start d x u v p s hs t,(db.pair_spec _ _).1,(db.pair_spec _ _).2]; rfl
+    · unfold dc4.code; rw [dc4.off _ _ _ _ _ _ t,dc4.off _ _ _ _ _ _ t]

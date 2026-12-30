@@ -1,0 +1,28 @@
+import dyadic.relative_mixture
+
+-- Splitting mass among a cut and its reversal has no effect.
+-- This example also has a fifth site and a hidden row.
+-> rtest.side (i x : ℕ) : Prop :=
+  if i = 0 then x = 0 ∨ x = 3 else if i = 1 then x = 1 ∨ x = 2 else
+  if i = 2 then x = 0 ∨ x = 1 else if i = 3 then x = 4 else x = 0
+-> rtest.share (i : ℕ) : ℝ :=
+  if i = 0 then 4/20 else if i = 1 then 5/20 else if i = 2 then 9/20 else 1/20
+
++ rtest.table : (∑ i < 5, rtest.share i) = 1 ∧
+    dmix.hidden 5 rtest.side rtest.share 0 1 2 3 = 1/20 ∧
+    dmix.block 5 rtest.side rtest.share 0 3 2 1 = 9/20
+  decide
+
++ rtest.rounded : drel.check 5 rtest.side rtest.share 0 1 2 3
+    (drel.Test.mk 9 10 15) (drel.Test.mk 9 10 15) (drel.Test.mk 17 20 14)
+  decide
+
++ rtest.no (s : ℝ) (hs : 0 < s) :
+    ¬db.cut_mixture 3 5 rtest.side (fun i => (s*log 2)*rtest.share i) s
+  exact db.relative_mixture 3 5 rtest.side rtest.share s hs 0 1 2 3 (by decide) _ _ _ rtest.rounded
+
+-- Weakening the last exponent no longer certifies the same root.
++ rtest.no_round_up : ¬drel.valid (drel.Test.mk 21 25 14) := by decide
+
++ rtest.no_equality : ¬drel.excludes (drel.Test.mk 1 1 14) (drel.Test.mk 1 1 14) (drel.Test.mk 1 1 14)
+  decide

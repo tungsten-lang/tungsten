@@ -1,0 +1,3 @@
+import modular.hua_adjoint_minor
+
+#axioms hua.embedded_minor.adjoint

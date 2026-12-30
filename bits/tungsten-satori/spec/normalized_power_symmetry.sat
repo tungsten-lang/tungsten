@@ -1,0 +1,6 @@
+import modular.normalized_power_symmetry
+
+#axioms amp.normal_length.square
+#axioms amp.normal_power.live
+#axioms amp.normal_power.congr
+#axioms amp.normal_power.phase

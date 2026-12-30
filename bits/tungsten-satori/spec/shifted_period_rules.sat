@@ -1,0 +1,3 @@
+import modular.shifted_period_rules
+
+#axioms amp.rule_test.shift

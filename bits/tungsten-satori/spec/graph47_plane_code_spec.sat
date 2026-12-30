@@ -1,4 +1,4 @@
-import graph47_plane_code
+import graph47.plane_code
 
 + pxt.locations : g47.keep 892 = 910 ∧ g47.keep 893 = 911 ∧ 310+310+273 = 893
   decide

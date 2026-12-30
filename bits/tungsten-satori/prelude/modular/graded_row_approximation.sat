@@ -1,0 +1,28 @@
+-- The local simultaneous solution gives one rational
+-- correction with the same two integrality properties.
+import modular.graded_rational_rows
+
+-> cuwa.local_rows (E : ℂ → Prop) (b k l : ℕ) (q : ℂ) (Z X Y : ℕ → ℕ → ℂ)
+    (J : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∃ U, fher.rep E b k U ∧ frame_ring.matrix E b k (frame_ring.prod b J U) ∧
+    frame_ring.matrix E b l (frame_ring.prod b J (fun w => cuwa.row_test k l q Z X Y (U w)))
+
++ cuwa.local_rows.rational (d N b k l : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (le : l≤k+1) (q : ℂ) (mem : cm_field d N q) (ne : q≠complex.zero)
+    (Z X Y : ℕ → ℕ → ℂ) (nz : cmat.det l Z≠complex.zero)
+    (z : ∀ i<k+1, ∀ j<l, cm_field d N (Z i j))
+    (x : ∀ i<b, ∀ j<l, cm_field d N (X i j)) (y : ∀ i<b, ∀ j<l, cm_field d N (Y i j))
+    (J : (ℂ → ℝ) → ℕ → ℕ → ℂ) (j : fher.rep (cm_field d N) b b J)
+    (sol : cuwa.local_rows (cm_field d N) b k l q Z X Y J) :
+    ∃ G, cuwa.row_lattice (cm_field d N) b k J G ∧
+      cuwa.row_lattice (cm_field d N) b l J (cuwa.row_test k l q Z X Y G)
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have inv := cmat.field_inverse.of_det _ F.field l Z (by intro i hi t ht; exact z i (by omega) t ht) nz
+  have e : ∀ i<k, ∀ t<l, cm_field d N (cmat.mul l Z (cmat.inv l Z) i t)
+    intro i hi t ht; unfold cmat.mul; apply csubring.csum_mem _ F.field.1
+    intro a ha; exact F.field.1.2.2.2.2 _ _ (z i (by omega) a ha) (inv.inverse_entries a ha t ht)
+  obtain ⟨U,u,left,right⟩ := sol
+  have r := fher.rep.fixed _ _ k l nf _ e
+  obtain ⟨G,g,a,c⟩ := fher.rep.approx_products d N b k l ok F J U _ j u r
+  have p := cuwa.row_test.integral _ F b k l q Z X Y G J U left right a c
+  exact ⟨G,⟨g,p.1⟩,cuwa.row_test.field _ F.field b k l le q mem ne Z X Y G nz z x y g,p.2⟩

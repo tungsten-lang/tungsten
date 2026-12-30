@@ -1,7 +1,7 @@
 -- Continuity of real-valued expressions, from the epsilon-delta definition.
 import real
 import real_bounds
-import finite_sum
+import finite.sum
 
 @[auto] + continuous_at.id (x : ℝ) : continuous_at (fun y => y) x
   unfold continuous_at

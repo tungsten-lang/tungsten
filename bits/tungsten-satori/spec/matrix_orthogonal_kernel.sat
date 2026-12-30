@@ -1,0 +1,4 @@
+import modular.matrix_orthogonal_kernel
+
+#axioms cmat.inj_cols.orthogonal_kernel
+#axioms cmat.col_span.right_block

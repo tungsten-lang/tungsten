@@ -1,0 +1,48 @@
+-- The price used here is exact for the listed inequalities. The
+-- hull is an outer approximation to the actual spectral triples.
+import dyadic.hull_projection
+
+-> db.hull_rate (cs : list dwg.Cap) (a b c : ℕ) : envp.Rate :=
+  if a+b+c = 0 then envp.Rate.mk 0 1 else envp.reduce (envp.price (map dwg.line cs) (a+b+c) (dwg.least a b c))
+
+-> db.hull_budget (cs : list dwg.Cap) (m n a b c : ℕ) : Prop :=
+  envp.fits m n (db.hull_rate cs a b c)
+
++ db.hull_budget_iff (cs : list dwg.Cap) (ok : all dwg.legal cs) (m n a b c : ℕ)
+    (p : 0 < m) (q : 0 < n) :
+    db.hull_budget cs m n a b c ↔ dwg.limits cs a b c (log 2) (log (n:ℝ)-log (m:ℝ))
+  have l := log_nonneg 2 (by decide)
+  unfold db.hull_budget; unfold db.hull_rate
+  by_cases t : a+b+c = 0
+  · rw [if_pos t,envp.fits_iff m n p q]
+    have i : a = 0 := by omega
+    have j : b = 0 := by omega
+    have k : c = 0 := by omega
+    rw [i,j,k]
+    change ((0:ℕ):ℝ)*log 2 ≤ ((1:ℕ):ℝ)*(log (n:ℝ)-log (m:ℝ)) ↔ dwg.limits cs 0 0 0 (log 2) (log (n:ℝ)-log (m:ℝ))
+    rw [cast_zero.real,cast_one.real]; constructor
+    · intro u x y z h; rw [cast_zero.real]; linarith
+    · intro u
+      have h : dwg.hull cs (log 2) 0 0 0
+        refine ⟨0,l,by decide,by decide,by decide,by decide,by decide,by decide,?_⟩
+        intro r e; unfold dwg.bound; linarith [mul_nonneg.real _ _ (cast_nonneg.real r.d) l]
+      have f := u 0 0 0 h; linarith
+  · rw [if_neg t,envp.budget_iff _ (a+b+c) _ m n (by omega) p q (dwg.lines cs ok)]
+    exact (dwg.project cs ok a b c _ _ l).symm
+
+-> db.hull_check (cs : list dwg.Cap) (X Y : dnet.Word) : Prop :=
+  0 < X.m ∧ 0 < Y.m ∧ db.hull_budget cs X.m Y.m (X.a-Y.a) (X.b-Y.b) (X.c-Y.c)
+
++ db.hull_word (cs : list dwg.Cap) (ok : all dwg.legal cs) (valid : all dwg.sound cs)
+    (d : ℕ) (X Y : dnet.Word) (e : db.hull_check cs X Y) :
+    db.newBelow d (dnet.tensor X) (dnet.tensor Y)
+  obtain ⟨p,q,t⟩ := e; apply (dnet.order d X Y p q).mpr
+  intro x y z h
+  have a := db.price_hull cs valid d 1 x y z (by decide) h
+  rw [one_mul.real] at a
+  have v := (db.hull_budget_iff cs ok X.m Y.m _ _ _ p q).mp t x y z a
+  obtain ⟨u,i,j,k,l,r,s,w,b⟩ := a
+  have f : ∀ m n : ℕ, ∀ y : ℝ, 0 ≤ y → ((m:ℝ)-(n:ℝ))*y ≤ ((m-n:ℕ):ℝ)*y
+    intro m n y z; have e := (cast_le.real m (n+(m-n))).mpr (by omega); rw [cast_add.real] at e
+    linarith [mul_le_mul_of_nonneg_right.real _ _ _ e z]
+  linarith [f X.a Y.a x j,f X.b Y.b y l,f X.c Y.c z s]

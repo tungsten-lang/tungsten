@@ -1,6 +1,6 @@
 -- A symmetric pairing with the forced ratio is a scaled orthogonal
 -- projection, even when its initial two vector lists differ.
-import finite_projection_gram
+import finite.projection_gram
 import asymmetric_frame_ratio
 
 -> fpr.value (k n : ℕ) : ℝ := (k:ℝ)+1+(n:ℝ)

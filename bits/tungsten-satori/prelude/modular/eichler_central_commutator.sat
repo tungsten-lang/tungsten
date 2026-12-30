@@ -1,0 +1,58 @@
+-- If D fixes F and sends U to U+FL, passing D through the
+-- translation changes the central parameter by L* minus L.
+import modular.eichler_dual_transport
+
+-> cmat.eichler.correction (L : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cuwa.msub (cmat.adj L) L
+
++ cmat.eichler.correction.skew (L : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.adj (cmat.eichler.correction L) i j=complex.neg (cmat.eichler.correction L i j)
+  unfold cmat.eichler.correction cuwa.msub cmat.adj
+  rw [complex.conj_sub,complex.conj_conj]; ring
+
++ cmat.eichler.correction.rows (n k : ℕ) (D C L P R : ℕ → ℕ → ℂ) (j : ℕ)
+    (fix : ∀ i<k, cmat.mul n P D i j=P i j)
+    (shear : ∀ i<k, cmat.mul n R D i j=cuwa.msub R (cmat.mul k (cmat.adj L) P) i j) :
+    let W := cuwa.msub (cmat.mul k C P) R in
+    let Y := cuwa.msub (cmat.mul k (cuwa.madd C (cmat.eichler.correction L)) P) R in
+    ∀ i<k, cmat.mul n W D i j=cuwa.madd Y (cmat.mul k L P) i j
+  intro i hi
+  rw [cuwa.mul_sub_l,cmat.mul_rect_assoc,cmat.mul_congr_right k _ _ P i j fix,shear i hi]
+  unfold cuwa.madd cuwa.msub
+  rw [cuwa.mul_add_l]; unfold cmat.eichler.correction; rw [cuwa.mul_sub_l]; ring
++ cmat.eichler.shift.commute (n k : ℕ) (D F U L P W Y : ℕ → ℕ → ℂ)
+    (fixed : ∀ i<n, ∀ l<k, cmat.mul n D F i l=F i l)
+    (motion : ∀ i<n, ∀ l<k, cmat.mul n D U i l=cuwa.madd U (cmat.mul k F L) i l)
+    (i j : ℕ) (hi : i<n)
+    (fix : ∀ l<k, cmat.mul n P D l j=P l j)
+    (rows : ∀ l<k, cmat.mul n W D l j=cuwa.madd Y (cmat.mul k L P) l j) :
+    cmat.mul n (cmat.eichler.shift k F U P W) D i j=cmat.mul n D (cmat.eichler.shift k F U P Y) i j
+  unfold cmat.eichler.shift
+  rw [cuwa.mul_add_l,cuwa.mul_add_r,cmat.mul_rect_assoc k n F W D,cmat.mul_rect_assoc k n U P D]
+  rw [←cmat.mul_rect_assoc n k D F Y,←cmat.mul_rect_assoc n k D U P]
+  rw [cmat.mul_congr_right k F _ _ i j rows,cmat.mul_congr_right k U _ P i j fix]
+  rw [cmat.mul_congr_left k _ F Y i j (fixed i hi),cmat.mul_congr_left k _ _ P i j (motion i hi)]
+  rw [cuwa.mul_add_r,cuwa.mul_add_l,cmat.mul_rect_assoc]; ring
++ cuwa.eichler.commute (n b k : ℕ) (g t : ℂ) (H D G S L : ℕ → ℕ → ℂ)
+    (unit : cmat.is_unitary n H D) :
+    let F := cuwa.flag_cols b cmat.id in let U := cuwa.eichler.head b G in
+    (∀ i<n, ∀ l<k, cmat.mul n D F i l=F i l) →
+    (∀ i<n, ∀ l<k, cmat.mul n D U i l=cuwa.madd U (cmat.mul k F L) i l) →
+    cmat.eq_on n (cmat.mul n (cuwa.eichler n b k g t H G S) D)
+      (cmat.mul n D (cuwa.eichler n b k g t H G (cuwa.madd S (cmat.eichler.correction L))))
+  intro fixed motion i hi j hj
+  set F := cuwa.flag_cols b cmat.id with hF
+  set U := cuwa.eichler.head b G with hU
+  set P := cmat.frame_dual n H F with hP
+  set R := cmat.frame_dual n H U with hR
+  set C := cmat.eichler.center n g t H U S with hC
+  have e : cmat.eichler.center n g t H U (cuwa.madd S (cmat.eichler.correction L))=cuwa.madd C (cmat.eichler.correction L)
+    rw [hC]; funext a; funext c; unfold cmat.eichler.center cuwa.msub cuwa.madd; ring
+  obtain ⟨fix,shear⟩ := cmat.frame_dual.shear n k H D F U L unit fixed motion j hj
+  rw [←hP] at fix shear; rw [←hR] at shear
+  have rows := cmat.eichler.correction.rows n k D C L P R j fix shear
+  have a := cmat.eichler.shift.commute n k D F U L P (cuwa.msub (cmat.mul k C P) R) (cuwa.msub (cmat.mul k (cuwa.madd C (cmat.eichler.correction L)) P) R) fixed motion i j hi fix rows
+  rw [←e,hC,hP,hR,hF,hU] at a
+  unfold cuwa.eichler; rw [cuwa.mul_add_l,cuwa.mul_add_r,cmat.mul_id_left n D i j hi,cmat.mul_id_right n D i j hj,cuwa.mul_sc_l,cuwa.mul_sc_r]
+  unfold cuwa.eichler.step cuwa.eichler.rows cuwa.eichler.dual
+  rw [a]

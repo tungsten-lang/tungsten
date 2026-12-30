@@ -1,4 +1,4 @@
-import finite_plane_completion
+import finite.plane_completion
 
 + pxt.edge47 : fpl.room 47 14 ∧ ¬fpl.room 47 15 ∧ ¬fhn.room 47 12
   decide

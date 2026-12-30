@@ -1,0 +1,35 @@
+-- The mean of the discarded pairs uses the original node values.
+import modular.sample_cut_partition
+import modular.finite_rule_difference
+
+-> amp.discarded (P : α → Prop) (b : α → ℕ) (A : β → Prop)
+    (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ) (t : ℕ) : ℂ :=
+  complex.mul (complex.inv ν) (csum (k t) (fun i =>
+    cfam_sum.total (fun a => (P a ∧ b a≠0) ∧ ¬(A (Y t i) ∧ A (pull a (Y t i))))
+      (amp.node m x y pull W C (Y t i) (q t i))))
+
++ amp.positive_mean.difference (P Q : α → Prop) (sub : ∀ a, P a → Q a) (b : α → ℕ) (A : β → Prop)
+    (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ) (V : β → ℂ)
+    (sum : ∀ u, cfam_sum (fun a => Q a ∧ C (y/m) (pull a u)) (fun a => W (pull a u) (y%m)) (V u)) :
+    complex.sub (amp.positive_mean P b (amp.column_samples m x y pull W C k Y q) ν)
+      (amp.positive_mean P b (amp.column_samples m x y pull (amp.restrict_node A W) C k Y q) ν)=
+    ltest.mean (amp.discarded P b A m x y pull W C k Y q ν)
+  set D := fun a => P a ∧ b a≠0 with hD
+  have inc : ∀ a, D a → Q a := by intro a ha; rw [hD] at ha; exact sub a ha.1
+  set f := fun t => cfam_sum.normalized D (amp.column_samples m x y pull W C k Y q t) ν with hf
+  set g := fun t => cfam_sum.normalized D (amp.column_samples m x y pull (amp.restrict_node A W) C k Y q t) ν with hg
+  have e : ltest.sub f g complex.one=amp.discarded P b A m x y pull W C k Y q ν
+    funext t; unfold ltest.sub; rw [complex.one_mul,hf,hg]
+    have col : ∀ Z, amp.column_samples m x y pull Z C k Y q t=
+        (fun a => csum (k t) (fun i => amp.node m x y pull Z C (Y t i) (q t i) a))
+      intro Z; funext a; unfold amp.column_samples amp.node; rw [amp.fixed.eval]
+    rw [col,col]
+    unfold amp.discarded; rw [hD] at inc ⊢
+    apply cfam_sum.normalized.difference (fun a => P a ∧ b a≠0) (k t) ν (fun i => amp.node m x y pull W C (Y t i) (q t i)) (fun i => amp.node m x y pull (amp.restrict_node A W) C (Y t i) (q t i)) (fun i a => A (Y t i) ∧ A (pull a (Y t i)))
+    · intro i hi; exact amp.node.sum (fun a => P a ∧ b a≠0) Q inc m x y pull W C (Y t i) (q t i) _ (sum (Y t i))
+    intro i hi a; exact amp.node.restrict m x y pull W C A (Y t i) (q t i) a
+  have r := ltest.mean.spec.1.2 f g complex.one
+  rw [e,complex.one_mul,hf,hg,hD] at r
+  exact r.symm

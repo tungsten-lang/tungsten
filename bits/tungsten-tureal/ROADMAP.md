@@ -3539,3 +3539,42 @@ The [kit measurements](releases/0.81.0/Beacon-0.81.0/Measurements.md) include [f
 The extracted kit contained the same Meridian executable, film, charts and 65 reference images as the tested files. Its one-lap launcher averaged 56.49 fps. Its 600-frame close-up launcher averaged 50.90 fps with a GPU median of 19.483 ms. Neither run had a host interval over 33.33 ms, a shadow queue spill or an audio underrun.
 
 The release used the [private toolchain recipe](#rebuilding-with-the-december-16-checkout). Camera and frame timing specs passed with the compiler, interpreter and Ruby implementation. The 5,400-deadline test and the one-million-frame concurrent stereo queue test passed. The ad hoc signed local release occupies 757 MiB, including the 307 MiB ZIP, extracted kit, standalone apps, film and evidence. After `./clean` removed 1.2 GiB of temporary output, [standalone verification](releases/0.81.0/evidence/clean-release.log) checked all four checksums, both signatures, six launchers, 65 views, restored state and the editor. The build directory remained absent.
+
+## Trail & Error • Platte Valley
+
+- [x] Read the original expedition, loadout, frontier and market rules.
+- [x] Add a reusable isometric hex map with raised terrain picking and weighted routes.
+- [x] Build the seeded expedition, settlement economy, competing trade and replay.
+- [x] Implement and play through the 3D map and interactive field journal.
+- [x] Verify the standalone game, save round trips and cleanup.
+
+[Platte Valley 0.1.0](trail/README.md) adapts the frontier expedition as a single-player settlement game on Tureal’s portable renderer. The 127-hex valley has an animated river, a working freight road, a competing company and three travelers who can lead a new expedition. The week-seven example is a journal of legal orders. It can be replayed from the packing screen.
+
+The new hex picker projects the sightline into axial coordinates at ground level and at the maximum terrain height. In a local release comparison against a full scan, 10,000 rotating picks on 127 cells averaged 1.3 µs each, down from 4.5 µs. Another 1,000 picks on 3,169 cells averaged 1 µs, down from 85 µs. All selections matched. The terrain shader compares four packed shadow depths with a correction for the slope of the surface.
+
+The hex and expedition specs passed on the compiler, interpreter and Ruby implementation. The campaign test won in week 24 and checked both loss conditions. Hidden playthroughs at 1440 × 900 and 1024 × 680 verified pointer orders, one-parcel rebuilding, shadow reuse during freight movement, bidding, saves, victory and a new expedition as Eli.
+
+After cleanup, the standalone Mac ZIP passed checksum and signature checks. A fresh extraction reproduced the [opening](releases/Platte-0.1.0/Wagon.png) and [week-seven town](releases/Platte-0.1.0/Cottonwood.png) captures byte for byte. The app, ZIP, checksum and two views occupy 15 MiB. The build directory stayed absent.
+
+## Platte Valley 0.2.0
+
+- [x] Render the map, shadows and interface in Metal with the portable path available.
+- [x] Add production choices, scheduled freight, market demand and a rival that responds to the player.
+- [x] Verify both renderers, test saves and play through the revised campaign.
+- [x] Package the new demo and check it after removing disposable build output.
+
+The [Crossroads demo](releases/Platte-0.2.0/Crossroads.png) opens in week 15. Ada owes $10 for flour already on the road, Mara buys timber for cash and ore, and Hale is deciding whether to compete for the fort or a regional buyer. A staffed mill can produce exports or build an emergency food reserve. [The field guide](trail/README.md) covers route controls and rebuilding the demo.
+
+[MetalMap](lib/metal_map.w) supports unsegmented, vertex-colored procedural triangle batches, the orbit camera, per-node placement and directional shadows. Its material entry point is `mapSurface` in [prairie.metal](assets/shaders/prairie.metal). The Metal renderer keeps unchanged mesh slots resident, reuses shadow depth while the camera or non-casting wagons move, clips scene shading to the map and composites the HUD in one ordered draw. On macOS it resolves to a CAMetalLayer drawable when available. Raylib handles input, fonts and window creation. The portable scene renderer remains selectable with `--portable`.
+
+The local Apple Silicon release drew 38,382 triangles with 4× MSAA. Each profile used 90 rotating frames at 1440 × 900 after eight warm-up frames. The hidden tests exclude live display pacing. Wall times include the HUD, scene submission and synchronization.
+
+| Measurement | Median | 95th percentile |
+| --- | ---: | ---: |
+| Metal frame | 1.518 ms | 1.971 ms |
+| Metal GPU command buffer | 0.496 ms | 0.622 ms |
+| Portable frame | 1.802 ms | 2.097 ms |
+
+Both renderers passed pointer-driven checks at 1024 × 680 and 1440 × 900. The Crossroads captures scored 0.9874 SSIM against one another. The native Metal drawable, offscreen Metal and copy fallback returned identical pixels. The hex, campaign and trade suites passed on all three Tungsten implementations, including version-one journal migration, timed deliveries, reserves, hunger, a change in Hale’s buyer after a route pause and wins in weeks 23 and 24.
+
+The ZIP checksum and app signature passed after a clean extraction with no build tree. The locally signed app, ZIP, checksum and two stills occupy 15 MiB.

@@ -30,6 +30,67 @@ ct_chacha = aead_seal(0x1303, k256, iv12, pt, aad)
 dec_chacha = aead_open(0x1303, k256, iv12, ct_chacha, aad)
 tls_check("aead.chacha20_poly1305", beq(dec_chacha, pt))
 
+# A pooled owner may close while the reader is parked. Keep the peer open
+# and silent so only local shutdown can wake it before its deadline.
++ TlsPollFixture < TlsConn
+  -> new(@fd)
+    @sock = nil
+    @closed = false
+    @read_lock = Mutex.new
+    @write_lock = Mutex.new
+    @rpos = 0
+    @rend = 0
+    @wkey = nil
+
+pair = ByteArray.new(8)
+pair_ptr = ccall_nobox("w_array_data_ptr", pair) ## i64
+rc = ccall_nobox("socketpair", 1 ## i64, 1 ## i64, 0 ## i64, pair_ptr) ## i64
+tls_check("close.socketpair", rc == 0)
+local_fd = raw_load_i32(pair_ptr, 0) ## i64
+peer_fd = raw_load_i32(pair_ptr, 4) ## i64
+pending = TlsPollFixture.new(local_fd)
+waiter = Thread.new -> pending.wait_readable(5000)
+sleep(~0.01)
+pending.close
+tls_check("close.wakes_reader", waiter.join(1000) && waiter.join)
+ccall_nobox("close", peer_fd)
+
+# Feed complete records through the normal receive path without a socket.
++ TlsRecordFixture < TlsConn
+  -> new(@rkey, @riv, @rbuf)
+    @tls = Tls13.new("example.com", ["h2"])
+    @rhdr = ByteArray.new(5)
+    @rpos = 0
+    @rend = @rbuf.size
+    @rseq = 0
+
+-> fixture_record(key, iv, inner)
+  hdr = « 17 03 03 00 00 »
+  hdr[4] = inner.size + 16
+  bcat(hdr, aead_seal(0x1301, key, iv, inner, hdr))
+
+record_key = brand(16)
+record_iv = ByteArray.new(12)
+first_record = fixture_record(record_key, record_iv, « 41 00 17 »)
+next_iv = ByteArray.new(12)
+next_iv[11] = 1
+second_record = fixture_record(record_key, next_iv, « 42 16 00 00 »)
+wire = bcat(first_record, second_record)
+reader = TlsRecordFixture.new(record_key, record_iv, wire)
+one = reader.read_record()
+two = reader.read_record()
+# The receive buffer can be overwritten immediately after the read.
+wire[5] = wire[5] ^ 1
+wire[first_record.size + 5] = wire[first_record.size + 5] ^ 1
+tls_check("record.trailing_zero", one[0] == 23 && beq(one[1], « 41 00 »))
+tls_check("record.padded_at_offset", two[0] == 22 && beq(two[1], « 42 »))
+rejected = false
+begin
+  TlsRecordFixture.new(record_key, record_iv, wire).read_record()
+rescue e
+  rejected = e.to_s.include?("authentication failed")
+tls_check("record.authentication", rejected)
+
 # 2. Build a synthetic TLS 1.3 Certificate payload with leaf OCSP (ext 5) + SCT (ext 18).
 raw_cert = ByteArray.new(0)
 raw_cert.push(0)           # certificate_request_context len = 0

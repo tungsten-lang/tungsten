@@ -1,4 +1,4 @@
-import finite_sum
+import finite.sum
 
 -- The only closure rule is local. The first index is deliberately named i.
 + sum_closed (P : ℕ → Prop) (f : ℕ → ℕ) (i : ℕ)

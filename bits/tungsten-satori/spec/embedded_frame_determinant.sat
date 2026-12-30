@@ -1,0 +1,3 @@
+import modular.embedded_frame_determinant
+
+#axioms cuwa.frame_product.embedding

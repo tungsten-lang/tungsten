@@ -106,9 +106,8 @@ JA_EMPTY_ARR = []
   "SyntaxError: Cannot declare a let variable twice: '" + nm + "'."
 
 + JaFunc
-  rw :node, :parent, :index, :scope, :strict, :arrow, :uses_this, :uses_args, :dynamic, :free, :fclass, :single, :inner, :binding, :self_binding, :self_scope, :unsupported, :name, :def_scope, :nparams, :params, :this_binding, :body_scope, :script, :nlocals, :code, :scopes, :analysis, :in_if, :single_ref, :annexb, :unsupported0, :simple, :args_binding, :mapped_args, :args_len_only, :param_nodes, :param_copies, :method_kind, :is_static, :home, :class_ctor, :derived, :default_ctor, :field_init, :class_node, :nt_binding, :fo_binding, :eval_dyn_vars, :has_tail, :has_dispose, :mod_rec, :one_shot, :spec
+  rw :node, :parent, :index, :scope, :strict, :arrow, :uses_this, :uses_args, :dynamic, :free, :fclass, :single, :inner, :binding, :self_binding, :self_scope, :unsupported, :name, :def_scope, :nparams, :params, :this_binding, :body_scope, :script, :nlocals, :scopes, :analysis, :in_if, :single_ref, :annexb, :unsupported0, :simple, :args_binding, :mapped_args, :args_len_only, :param_nodes, :param_copies, :method_kind, :is_static, :home, :class_ctor, :derived, :default_ctor, :field_init, :class_node, :nt_binding, :fo_binding, :eval_dyn_vars, :has_tail, :has_dispose, :mod_rec, :one_shot, :spec
   rw :body_loop    # first-call VM decision, recorded by the statement walk
-  rw :vm, :vm_n   # tier 0's register code for the body (wkvm.w): nil not yet, false never; calls before it
 
   rw :body_bigint  # Possible straight-line kernel, including BigInt.asIntN/asUintN
 
@@ -169,6 +168,38 @@ JA_EMPTY_ARR = []
     @has_dispose = false
     @mod_rec = nil
 
+  # Private analyses own these fields directly. All tiers go through
+  # these accessors, including compilation triggered by the first call.
+  -> code
+    return @code if @analysis == nil || !@analysis.image
+    @analysis.image.link.codes[@index]
+
+  -> code=(v)
+    if @analysis != nil && @analysis.image
+      @analysis.image.link.codes[@index] = v
+    else
+      @code = v
+
+  -> vm
+    return @vm if @analysis == nil || !@analysis.image
+    @analysis.image.link.vms[@index]
+
+  -> vm=(v)
+    if @analysis != nil && @analysis.image
+      @analysis.image.link.vms[@index] = v
+    else
+      @vm = v
+
+  -> vm_n
+    return @vm_n if @analysis == nil || !@analysis.image
+    @analysis.image.link.calls[@index]
+
+  -> vm_n=(v)
+    if @analysis != nil && @analysis.image
+      @analysis.image.link.calls[@index] = v
+    else
+      @vm_n = v
+
   # What tier 1 cannot compile yet (the function stays in tier 0).
   -> fail(why)
     @unsupported = why if @unsupported == nil
@@ -181,12 +212,18 @@ JA_EMPTY_ARR = []
 
 + JaAnalysis
   rw :program, :funcs, :strict, :bind_count, :scope_count, :unsupported_counts, :src, :eval_mode, :url
+  rw :classic_script, :image, :image_refs
+  ro :needs_realm
   # spec: direct eval code whose callers' scopes hold no name an eval added. Names resolve once,
   # as if no later eval will add one; wk_undo_static puts its functions right if one does.
   rw :spec
   rw :line0, :col0   # where the source starts in its resource (a script inside an HTML page)
 
   -> new(@program, @strict)
+    @classic_script = false
+    @image = nil
+    @image_refs = nil
+    @needs_realm = false
     @src = nil
     @url = nil
     @line0 = 0
@@ -219,6 +256,7 @@ JA_EMPTY_ARR = []
     self
 
   -> global_lexical?(name)
+    @needs_realm = true
     raise "Needs global scope" if @pending_regex != nil
     js_lexical_map().has_key?(name)
 
@@ -788,7 +826,7 @@ JA_EMPTY_ARR = []
           b.value_uses += 1
     elsif k == :class_decl
       cb = resolve(s.str, sc)
-      s.c = JaRef.new(cb, sc)
+      s.c = new_ref(cb, sc)
       walk_class(s, sc, cb)
     elsif k == :block
       bs = block_scope(sc, s, s.list)
@@ -932,14 +970,14 @@ JA_EMPTY_ARR = []
       elsif d.kind == :class_decl
         nm = d.str != nil ? d.str : "*default*"
         cb = resolve(nm, sc)
-        d.c = JaRef.new(cb, sc)
+        d.c = new_ref(cb, sc)
         walk_class(d, sc, cb)
         name_fn(d, "default") if d.str == nil
       else
         walk_expr(d, sc)
         name_fn(d, "default")
         b = resolve("*default*", sc)
-        s.c = JaRef.new(b, sc)
+        s.c = new_ref(b, sc)
         note_write(b, sc, s.pos)
     else
       f.fail(k.to_s)
@@ -1045,7 +1083,7 @@ JA_EMPTY_ARR = []
     elsif k == :bigint
       f.body_bigint = true
     elsif k == :this
-      e.x = JaRef.new(nil, sc)
+      e.x = new_ref(nil, sc)
       note_this(sc)
     elsif k == :binary || k == :logical
       if e.a.kind == :private_name
@@ -1220,7 +1258,7 @@ JA_EMPTY_ARR = []
       walk_class(e, sc, nil)
     elsif k == :super
       # super.x / super.m() / super(...): the home object and this of the enclosing method
-      e.x = JaRef.new(nil, sc)
+      e.x = new_ref(nil, sc)
       note_special(sc, :fo)
       note_this(sc)
     elsif k == :tagged_template
@@ -1244,10 +1282,10 @@ JA_EMPTY_ARR = []
       if e.str == "new.target"
         g = enclosing_non_arrow(f)
         f.fail0("SyntaxError: new.target is only valid inside functions or static blocks.") if g == nil || g.script || g.mod_rec != nil
-        e.x = JaRef.new(nil, sc)
+        e.x = new_ref(nil, sc)
         note_special(sc, :nt)
       elsif e.str == "import.meta"
-        e.x = JaRef.new(nil, sc)
+        e.x = new_ref(nil, sc)
       else
         f.fail0(e.str)
     elsif k == :import_call
@@ -1388,7 +1426,7 @@ JA_EMPTY_ARR = []
         b = fs.declare(self, p.str, :param)
         jf.params = [] if jf.params.size == 0
         jf.params.push(b)
-        p.x = JaRef.new(b, fs)
+        p.x = new_ref(b, fs)
       else
         jf.simple = false
         nlen = i if nlen < 0 && (p.kind == :assign_pattern || p.kind == :rest)
@@ -1575,11 +1613,17 @@ JA_EMPTY_ARR = []
 
   # ---- references ----
 
+  # Only a cache candidate needs all reference paths before execution.
+  -> new_ref(b, sc)
+    ref = JaRef.new(b, sc)
+    @image_refs.push(ref) if @image_refs != nil
+    ref
+
   # Resolve an identifier node and annotate it with its JaRef.
   -> ref(node, sc)
     node = node ## JsNode
     b = resolve(node.str, sc)
-    node.x = JaRef.new(b, sc)
+    node.x = new_ref(b, sc)
     b
 
   # The binding name refers to from sc (declaring an implicit global when unresolved).
@@ -1712,7 +1756,7 @@ JA_EMPTY_ARR = []
         if pb == nil
           pb = cs.declare(self, "#" + m.a.str, :private)
           pb.writes = 1
-        m.a.x = JaRef.new(pb, cs)
+        m.a.x = new_ref(pb, cs)
       i += 1
     ctor = nil
     i = 0
@@ -1774,7 +1818,7 @@ JA_EMPTY_ARR = []
   -> priv_ref(node, sc)
     b = resolve("#" + node.str, sc)
     sc.func.fail0("SyntaxError: Cannot reference undeclared private names: \"#" + node.str + "\"") if b.kind != :private
-    node.x = JaRef.new(b, sc)
+    node.x = new_ref(b, sc)
     note_read(b, sc, node.pos, false)
     b
 
@@ -1956,6 +2000,7 @@ JA_EMPTY_ARR = []
     nil
 
   -> release
+    return nil if @image
     if JS_GC_ON[0]
       @src = nil
       return nil

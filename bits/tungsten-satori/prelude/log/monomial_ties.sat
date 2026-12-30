@@ -1,0 +1,135 @@
+-- Distinct explanations are indexed by their branchwise sets of
+-- source positions. Reordering positions and changing traces do
+-- not create additional explanations.
+import log.tie_choices
+import log.monomial_minimum
+
+-> mlp.options (d : ℕ) (f : qp.Rule) (t : pg.Test) : list (list (list ℕ)) :=
+  mnc.factors (mlp.box d) t (mlp.clauses f False)
+
+-> mlp.all_min (d : ℕ) (f : qp.Rule) (t : pg.Test) : list (list (list ℕ)) :=
+  if mlp.ready f then mco.grid (mlp.options d f t) else []
+
+-> mlp.ways (d : ℕ) (f : qp.Rule) (t : pg.Test) : ℕ :=
+  if mlp.ready f then mco.ways (mlp.options d f t) else 0
+
+-> mlp.rebuild (d : ℕ) (f : qp.Rule) (t : pg.Test) (v : list (list ℕ)) : list mnc.Cert :=
+  mnc.rebuild (mlp.box d) t (mlp.clauses f False) v
+
++ mlp.all_size (d : ℕ) (f : qp.Rule) (t : pg.Test) : length (mlp.all_min d f t) = mlp.ways d f t
+  by_cases k : mlp.ready f
+  · rw [mlp.all_min,mlp.ways,if_pos k,if_pos k,mco.grid_size]
+  · rw [mlp.all_min,mlp.ways,if_neg k,if_neg k]; rfl
+
++ mlp.all_once (d : ℕ) (f : qp.Rule) (t : pg.Test) : mco.unique (mlp.all_min d f t)
+  by_cases k : mlp.ready f
+  · rw [mlp.all_min,if_pos k]; exact mnc.vector_once (mlp.box d) t (mlp.clauses f False)
+  · rw [mlp.all_min,if_neg k]; trivial
+
++ mlp.all_at (d : ℕ) (f : qp.Rule) (t : pg.Test) (v : list (list ℕ)) :
+    v ∈ mlp.all_min d f t ↔ mlp.ready f ∧ v ∈ mnc.vectors (mlp.box d) t (mlp.clauses f False)
+  by_cases k : mlp.ready f
+  · rw [mlp.all_min,if_pos k]; exact ⟨by intro h; exact ⟨k,h⟩,by intro h; exact h.2⟩
+  · rw [mlp.all_min,if_neg k]; simp only [mem_nil]; tauto
+
++ mlp.all_sound (d : ℕ) (f : qp.Rule) (t : pg.Test) (v : list (list ℕ)) (h : v ∈ mlp.all_min d f t) :
+    mlp.min_check d f t (mlp.rebuild d f t v) ∧ map mnc.Cert.ids (mlp.rebuild d f t v) = v
+  rw [mlp.all_at] at h
+  have a := mnc.vector_ok (mlp.box d) t (mlp.clauses f False) v h.2
+  exact ⟨⟨h.1,a.1⟩,a.2⟩
+
++ mlp.all_complete (d : ℕ) (f : qp.Rule) (t : pg.Test) (ws : list mnc.Cert)
+    (h : mlp.min_check d f t ws) :
+    ∃ v, v ∈ mlp.all_min d f t ∧ mnc.matches ws v ∧
+      ∀ u ∈ mlp.all_min d f t, mnc.matches ws u → u = v
+  obtain ⟨v,m,a⟩ := mnc.vector_complete (mlp.box d) t (mlp.clauses f False) ws h.2
+  refine ⟨v,(mlp.all_at d f t v).mpr ⟨h.1,m⟩,a,?_⟩
+  intro u k l; rw [mlp.all_at] at k
+  exact mnc.vector_unique (mlp.box d) t (mlp.clauses f False) ws u v k.2 m l a
+
++ mlp.ways_iff (d : ℕ) (f : qp.Rule) (t : pg.Test) :
+    0 < mlp.ways d f t ↔ ∃ ws, mlp.min_check d f t ws
+  rw [←mlp.all_size,mco.positive]; constructor
+  · intro h; obtain ⟨v,m⟩ := h
+    exact ⟨mlp.rebuild d f t v,(mlp.all_sound d f t v m).1⟩
+  · intro h; obtain ⟨ws,k⟩ := h
+    obtain ⟨v,m,a,n⟩ := mlp.all_complete d f t ws k; exact ⟨v,m⟩
+
++ mlp.ways_rates (d : ℕ) (f : qp.Rule) (k : mlp.ready f) (t : pg.Test) (s : ℝ) (hs : 0 < s) :
+    0 < mlp.ways d f t ↔ ¬pg.large (qp.attained d s f) t
+  rw [mlp.ways_iff,mlp.min_rates d f k t s hs]
+
++ mnc.ways_append (bs : list fme.Row) (t : pg.Test) (xs ys : list (list fme.Row)) :
+    mnc.ways bs t (xs ++ ys) = mnc.ways bs t xs * mnc.ways bs t ys
+  unfold mnc.ways; unfold mnc.factors
+  induction xs with rs xs ih
+  · simp only [append,map,mco.ways]; ring
+  · simp only [append,map,mco.ways,ih]; ring
+
++ mlp.ways_or (d : ℕ) (f g : qp.Rule) (t : pg.Test) :
+    mlp.ways d (qp_or f g) t = mlp.ways d f t * mlp.ways d g t
+  by_cases a : mlp.ready f
+  · by_cases b : mlp.ready g
+    · have c : mlp.ready (qp_or f g) := by simp only [mlp.ready]; exact ⟨a,b⟩
+      simp only [mlp.ways,if_pos c,if_pos a,if_pos b]
+      exact mnc.ways_append (mlp.box d) t (mlp.clauses f False) (mlp.clauses g False)
+    · have c : ¬mlp.ready (qp_or f g) := by simp only [mlp.ready]; tauto
+      simp only [mlp.ways,if_neg c,if_neg b]; ring
+  · have c : ¬mlp.ready (qp_or f g) := by simp only [mlp.ready]; tauto
+    simp only [mlp.ways,if_neg c,if_neg a]; ring
+
+-- The group q can represent a single position or several aliases.
+-> mlp.mandatory (d : ℕ) (f : qp.Rule) (t : pg.Test) (i : ℕ) (q : ℕ → Prop) : Prop :=
+  mlp.ready f ∧ mnc.every (mlp.box d) t (mlp.clauses f False) i (fun is => ¬mco.avoids q is)
+
+-> mlp.forced (d : ℕ) (f : qp.Rule) (t : pg.Test) (i j : ℕ) : Prop :=
+  mlp.mandatory d f t i (fun x => x = j)
+
++ mlp.mandatory_iff (d : ℕ) (f : qp.Rule) (t : pg.Test) (i : ℕ) (q : ℕ → Prop) :
+    mlp.mandatory d f t i q ↔ 0 < mlp.ways d f t ∧
+      ∀ ws, mlp.min_check d f t ws → mco.at (fun is => ¬mco.avoids q is) (map mnc.Cert.ids ws) i
+  rw [mlp.mandatory,mnc.every_iff _ _ _ _ _ (mnc.hitting q),←mnc.ways_iff]
+  constructor
+  · intro h; refine ⟨?_,?_⟩
+    · rw [mlp.ways,if_pos h.1]; exact h.2.1
+    · intro ws k; exact h.2.2 ws k.2
+  · intro h
+    obtain ⟨ws,k⟩ := (mlp.ways_iff d f t).mp h.1
+    refine ⟨k.1,?_,?_⟩
+    · have a := h.1; rw [mlp.ways,if_pos k.1] at a; exact a
+    · intro vs l; exact h.2 vs ⟨k.1,l⟩
+
++ mlp.forced_iff (d : ℕ) (f : qp.Rule) (t : pg.Test) (i j : ℕ) :
+    mlp.forced d f t i j ↔ 0 < mlp.ways d f t ∧
+      ∀ ws, mlp.min_check d f t ws → mco.at (fun is : list ℕ => j ∈ is) (map mnc.Cert.ids ws) i
+  have u : ∀ is : list ℕ, (¬mco.avoids (fun x => x = j) is) ↔ j ∈ is
+    intro is; rw [mco.avoids,list.all_iff]; constructor
+    · intro k; by_contra l; exact k (by intro a m e; rw [e] at m; exact l m)
+    · intro k v; exact v j k rfl
+  rw [mlp.forced,mlp.mandatory_iff]; simp only [u]
+
+-- Each copy is a distinct branch of the expanded rule.
+-> mlp.copies (f : qp.Rule) : ℕ → qp.Rule
+  | 0 => f
+  | n + 1 => qp_or f (mlp.copies f n)
+
++ mlp.copy_count (d : ℕ) (f : qp.Rule) (t : pg.Test) (n : ℕ) :
+    mlp.ways d (mlp.copies f n) t = mlp.ways d f t ^ (n+1)
+  induction n with n ih
+  · simp only [mlp.copies,pow_one.nat]
+  · simp only [mlp.copies,mlp.ways_or,ih,succ_eq_add_one.nat]
+    rw [pow_succ_left.nat (mlp.ways d f t) (n+1)]
+
+-> mlp.twins : qp.Rule :=
+  qp_and (qp_lt (sc_arg 0) sc_one) (qp_lt (sc_arg 1) sc_one)
+
++ mlp.two_ways (d : ℕ) (t : pg.Test) : mlp.ways d mlp.twins t = 2
+  by_cases h : d = 0
+  · rw [h]; cases t <;> decide
+  · have k : mlp.ways 1 mlp.twins t = 2 := by cases t <;> decide
+    have j : mlp.box d = mlp.box 1 := by simp only [mlp.box,if_neg h]; rfl
+    simp only [mlp.ways,mlp.options,j]; exact k
+
++ mlp.exponential (d n : ℕ) (t : pg.Test) :
+    length (mlp.all_min d (mlp.copies mlp.twins n) t) = 2 ^ (n+1)
+  rw [mlp.all_size,mlp.copy_count,mlp.two_ways]

@@ -1,0 +1,35 @@
+-- Bound a sum over distinct tuples by the mass of one entry
+-- raised to the tuple length. Entries may have multiple names.
+import modular.finite_label_sum
+import modular.finite_transversal_row_sums
+
++ transversal.tuple_mass (P : α → Prop) (R : α → α → Prop)
+    (refl : ∀ x, R x x) (sym : ∀ x y, R x y → R y x)
+    (common : ∀ x y z, R x y → R x z → R y z)
+    (w : α → ℝ) (nn : ∀ x, P x → 0≤w x) (eq : ∀ x y, R x y → w x=w y)
+    (C : ℝ) (mass : ∀ c X, (∀ t<c, P (X t)) → (∀ t<c, ∀ u<c, R (X t) (X u) → t=u) →
+      (∑ t<c, w (X t))≤C)
+    (n d : ℕ) (A : ℕ → ℕ → α)
+    (live : ∀ i<n, ∀ j<d, P (A i j))
+    (distinct : ∀ i<n, ∀ t<n, (∀ j<d, R (A i j) (A t j)) → i=t) :
+    (∑ i<n, real_prod d (fun j => w (A i j)))≤C^d
+  have form : ∀ i<n, ∀ j<d, ∃ x, P x ∧ R x (A i j)
+    intro i hi j hj; exact ⟨A i j,live i hi j hj,refl _⟩
+  obtain ⟨c,X,ok,inj,hit⟩ := transversal.rows P R sym common n (fun _ => d) A form
+  set k := fun i j => choice (fun t => t<c ∧ R (X t) (A i j)) with hk
+  have label : ∀ i<n, ∀ j<d, k i j<c ∧ R (X (k i j)) (A i j)
+    intro i hi j hj; rw [hk]
+    exact choice.spec (fun t => t<c ∧ R (X t) (A i j)) (hit i hi j hj)
+  have sep : ∀ i<n, ∀ t<n, (∀ j<d, k i j=k t j) → i=t
+    intro i hi t ht same
+    apply distinct i hi t ht; intro j hj
+    have a := (label i hi j hj).2; rw [same j hj] at a
+    exact common _ _ _ a (label t ht j hj).2
+  have e : (∑ i<n, real_prod d (fun j => w (A i j)))=∑ i<n, real_prod d (fun j => w (X (k i j)))
+    apply sum_below.congr; intro i hi; apply real_prod.congr; intro j hj
+    exact (eq _ _ (label i hi j hj).2).symm
+  have pos : ∀ v<c, 0≤w (X v) := by intro v hv; exact nn _ (ok v hv)
+  have bd := label_sum.injective n d (fun _ => c) k (fun _ v => w (X v)) (by intro j hj i hi; exact (label i hi j hj).1) (fun _ _ => pos) sep
+  rw [real_prod.const_eq_pow] at bd
+  rw [e]
+  exact le_trans.real _ _ _ bd (pow_le_pow_left.real (∑ t<c, w (X t)) C d (sum_nonneg.real (fun t => w (X t)) c pos) (mass c X ok inj))

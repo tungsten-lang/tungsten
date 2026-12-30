@@ -1,0 +1,47 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A finite chain of interlaced digit profiles at a single
+-- stage. B.accept j I z means that z absorbs the variable I
+-- for profile j. All draws use the same ambient sample space.
+import modular.parabolic_good_shear
+import modular.small_integer_shear
+import modular.integer_box_carry_entropy
+import modular.noise_projection_loss
+
+structure ScalarStage α β γ δ ε :=
+  (base : ℕ)
+  (V : ResidueCone β)
+  (mass : ℕ → ℝ)
+  (accept : ℕ → FiniteDraw ℕ → β → Prop)
+  (whole : ℕ → DigitProbe α β γ)
+  (pencil : ℕ → ℕ → FiniteDraw ℕ → FiniteDraw ℕ → TaylorStage α β γ δ ε)
+  (other : ℕ → ℕ → FiniteDraw ℕ → FiniteDraw ℕ → DigitProbe α β γ)
+
+-> vx.uniform (B : ScalarStage α β γ δ ε) (j : ℕ) (I : FiniteDraw ℕ) (e : ℝ) : Prop :=
+  ∀ z, B.accept j I z → B.mass j≤(B.V.len z)^2+e
+
+-> vx.below (B : ScalarStage α β γ δ ε) (j q c : ℕ) : Prop :=
+  ∃ I : FiniteDraw ℕ, 0<I.size ∧ I.all (fun n => n≤q^(4*j)) ∧ vx.uniform B j I ((c:ℝ)/(q:ℝ))
+
+-> vx.residue (B : ScalarStage α β γ δ ε) (j : ℕ) (A : DigitProbe α β γ) : Prop :=
+  vx.regular A ∧ A.V=B.V ∧ (A.U.len A.v)^2=B.mass j ∧
+  A.V.len (ux.point A)=A.U.len A.v ∧ ∀ y, B.accept j (vx.box (B.base^j)) y → tx.along A.S A.v y
+
++ vx.full (A : DigitProbe α β γ) (a : vx.regular A)
+    (e : A.V.len (ux.point A)=A.U.len A.v) : vx.near A 0
+  obtain ⟨u,v,g,s,_⟩ := a
+  intro z h
+  unfold ux.point at e
+  have l := tx.absorb A.U A.V A.G A.S s u v g A.v A.v z h 0 (by linarith) (by rw [e];linarith)
+  rw [rc.diag A.U u.1.1 u.1.2.1] at l
+  have b := v.1.1.2.2.1 (tx.restrict A.G A.S A.v) z
+  rw [e] at b;linarith [sq_nonneg.real (A.V.dist (tx.restrict A.G A.S A.v) z)]
+
++ vx.start (B : ScalarStage α β γ δ ε) (j q c : ℕ)
+    (p : 0<B.base) (a : vx.residue B j (B.whole j)) (hq : 0<q) (room : B.base^j≤q^(4*j)) :
+    vx.below B j q c
+  refine ⟨vx.box (B.base^j),pow_pos.nat _ _ p,?_,?_⟩
+  · intro i hi;change i<B.base^j at hi;change i≤q^(4*j);omega
+  intro z h;obtain ⟨r,v,m,n,k⟩ := a
+  have t := vx.full _ r n z (k z h)
+  rw [m,v] at t
+  linarith [div_nonneg.real _ _ (cast_nonneg.real c) (cast_nonneg.real q)]

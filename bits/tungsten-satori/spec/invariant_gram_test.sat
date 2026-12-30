@@ -1,0 +1,3 @@
+import modular.invariant_gram_test
+
+#axioms amp.gram_part.select

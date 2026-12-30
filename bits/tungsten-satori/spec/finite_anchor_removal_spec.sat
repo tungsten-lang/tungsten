@@ -1,4 +1,4 @@
-import finite_anchor_removal
+import finite.anchor_removal
 
 + cmt.block_size : 1077-2+(47-2)+(47-2) > 1128
   decide

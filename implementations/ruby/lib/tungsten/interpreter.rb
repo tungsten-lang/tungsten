@@ -2785,13 +2785,14 @@ module Tungsten
             # symbolic matching), so Math.sin(2π) routes through them rather
             # than raw ::Math, which rejects Quantities.
             @builtins[node.name].call(nil, [evaluate(node.args[0])], nil)
-          elsif recv.name == "Math" && %w[floor ceil expm1 log1p asin acos atan cbrt].include?(node.name) && node.args&.size == 1
+          elsif recv.name == "Math" && %w[abs floor ceil expm1 log1p asin acos atan cbrt].include?(node.name) && node.args&.size == 1
             # Keep the Ruby tree-walker on the same native math paths as the
-            # primary interpreter/compiler. Ruby has no floor/ceil module
-            # functions, so those two retain their explicit conversions.
+            # primary interpreter/compiler. Math.abs, floor and ceil return
+            # floats even when the input is an integer.
             number = evaluate(node.args[0]).to_f
             begin
               case node.name
+              when "abs" then number.abs
               when "floor" then number.floor.to_f
               when "ceil" then number.ceil.to_f
               when "expm1" then Math.expm1(number)
@@ -3051,6 +3052,13 @@ module Tungsten
         end
 
         return visit_call(node.self_call) if builtin_self_answers?(name)
+
+        # String methods written in Core can call native operations on
+        # implicit self, e.g. the two-argument replace in dasherize.
+        if self_obj.is_a?(::String) && node.has_parens && !node.block
+          result = call_primitive_method_from_nodes(self_obj, name, node.args, nil)
+          return result unless result.equal?(NO_DIRECT_CALL)
+        end
 
         # Δ-prefixed identifier: an UNDEFINED `Δx` reads as `x - x'`
         # (x - @1.x) — the prime-notation delta. Mirrors the compiled
@@ -5411,6 +5419,16 @@ module Tungsten
         if node.cached_layout_shape == shape
           value = @env.slot_values[node.cached_slot]
           return value if !value.equal?(Environment::UNDEFINED) && !value.is_a?(Tungsten::AST::Def)
+        end
+
+        # A later global must not capture a bare method read, including
+        # one inherited from a base class. Parameters and block captures
+        # still take precedence. Check before using a cached parent slot.
+        receiver = @self_stack.last
+        if receiver.is_a?(Runtime::WObject) && !node.is_self &&
+           !@env.defined_locally_or_in_scope?(node.name) &&
+           (method = resolve_w_method(node, receiver.w_class, node.name))
+          return call_w_method_from_nodes(receiver, method, [], nil, call_node: node)
         end
 
         if (ce = node.cached_env)

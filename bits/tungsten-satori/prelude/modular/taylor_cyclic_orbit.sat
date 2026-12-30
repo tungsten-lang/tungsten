@@ -1,0 +1,40 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Construct both observation sequences from the two-band geometry.
+import modular.taylor_ratio_family
+
+-> tz.frames (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α) : Prop :=
+  nz.initial A.P (q^2) ∧ tx.problem A.Q (q^2) ∧ vx.regular (vx.probe A) ∧
+  tx.action A.S A.P A.Q (q^2) A.F ∧ 0<A.d ∧
+  (wx.interlace (wx.row p u a (j+1)) (wx.row p u a j) →
+    ∃ T, yx.distinct T ∧ (A.P.U.len (A.P.U.join T.down T.up))^2≤0 ∧
+      hn.gradient A.P.B A.P.X (yx.sum A.P T) A.w ∧
+      A.P.X.contact T.lo (A.P.U.scale A.P.N (A.P.U.scale a A.v)) A.w≤
+        A.P.U.inner (A.P.fibre A.w) (A.P.U.scale A.P.N (A.P.U.scale a A.v)) ∧
+      ∃ F : α → ℝ → σ → σ → Prop, ∃ B : CommRing σ, ∃ l r H R L Q k,
+      pz.profile A.P.U T A.v p u j a A.P.N A.d F (pz.system B p (sz.mask B p a l r)) H R ∧
+      sz.partition B l r ∧ tz.truncated B p k ∧ tz.action A.P.U B p (sz.mask B p a l r) F L ∧
+      tz.family D A.P B T A.v A.d p u j q k l r L Q x)
+
++ tz.frames_of_sites (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε)
+    (p u j q : ℕ) (a : ℝ) (x : ℕ → α) (hp : 0<p) (pa : 0<a)
+    (r : tz.frames D A p u j q a x) : rz.frames D A p u j q a x
+  obtain ⟨init,b,v,k,d,f⟩ := r
+  refine ⟨init,b,v,k,d,?_⟩;intro inter
+  obtain ⟨T,distinct,opp,grad,test,F,B,valid,l,r0,H,R,L,Q,m,form,part,tr,act,fam⟩ := f inter
+  have space := (nz.constants _ _ init).1.1
+  have profile := form
+  obtain ⟨_,_,_,_,_,_,_,strip,_⟩ := profile
+  obtain ⟨hp2,samples,moves⟩ := tz.sites D A.P B T A.v a A.d p u j q m l r0 F L Q x pa d tr part act strip fam
+  have proj := tz.bands B p u j a l r0 part hp2 pa
+  have span := sz.spanning B p u j a A.d (sz.mask B p a l r0) (sz.piece u j l r0) proj d
+  have cyc := tz.generate B p u j m a A.d (sz.mask B p a l r0) (sz.piece u j l r0) tr proj hp pa d
+  have track := tz.track D A.P B T A.v a A.d p u j (sz.mask B p a l r0) F L H R Q space pa d opp form act samples _ cyc
+  refine ⟨T,distinct,opp,grad,test,F,pz.system B p (sz.mask B p a l r0),H,R,tz.list D B (sz.test B p u j a A.d (sz.mask B p a l r0)) (tz.dual B p u j m (sz.piece u j l r0)) p Q,form,track,?_⟩
+  intro i hi
+  exact tz.shifted D A.P B T A.v a A.d p u j (sz.mask B p a l r0) F L H R Q space pa d opp form act samples _ _ span cyc _ _ (moves i hi)
+
++ tz.construct (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α)
+    (hp : 0<p) (pa : 0<a) (r : tz.frames D A p u j q a x)
+    (mass : (A.P.U.len A.v)^2=wx.mass p u a (j+1)+wx.mass p u a j) :
+    wx.orbit A p u j q a x
+  exact rz.construct D A p u j q a x hp pa (tz.frames_of_sites D A p u j q a x hp pa r) mass

@@ -1,0 +1,4 @@
+import modular.finite_column_factor
+
+#axioms frame_ring.factors.prod
+#axioms frame_ring.factors.scale

@@ -1,4 +1,4 @@
-import graph47_read_block
+import graph47.read_block
 
 + tjq.zero_column : g47.bits_of (fun i j => 0) (fun i => 0) 1 = 2/5
   decide

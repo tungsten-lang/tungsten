@@ -1,0 +1,3 @@
+import modular.parabolic_mark_descent
+
+#axioms tx.descent

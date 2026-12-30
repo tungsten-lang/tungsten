@@ -1,0 +1,35 @@
+-- Apply the Ostrowski–Taussky inequality to a negative congruence
+-- of the reduced transfer matrix.
+import modular.hua_gram_determinant
+import modular.cm_split_fourier_sum
+import analysis.zeta_euler_poussin
+
+-> cuwa.negative_form (d : ℕ) (S M : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  fun i j => complex.neg (cmat.mul d (cmat.mul d S M) (cmat.adj S) i j)
+
+-> cuwa.hua_dominates (b d : ℕ) (S M G : ℕ → ℕ → ℂ) : Prop :=
+  let F := cuwa.negative_form d S M in
+  cmat.is_psd d (fun i j => complex.sub (complex.add (F i j) (cmat.adj F i j)) (cmat.hua_gram b G i j))
+
++ cmat.abs_det.neg (d : ℕ) (M : ℕ → ℕ → ℂ) :
+    complex.abs (cmat.det d (fun i j => complex.neg (M i j)))=complex.abs (cmat.det d M)
+  have e : (fun i j => complex.neg (M i j))=(fun i j => complex.mul (complex.neg complex.one) (M i j))
+    funext i; funext j; ring
+  have a : complex.abs (cprod_c d (fun _ => complex.neg complex.one))=1
+    apply cprod_c.abs_unit; intro i hi; rw [complex.abs_neg,complex.abs_one_eq]
+  rw [e,cmat.det_const_scale,complex.abs_mul,a,one_mul.real]
+
++ cuwa.negative_form.det (d : ℕ) (S M : ℕ → ℕ → ℂ) :
+    complex.abs (cmat.det d (cuwa.negative_form d S M))=
+      (complex.abs (cmat.det d S))^2*complex.abs (cmat.det d M)
+  have f : cuwa.negative_form d S M=(fun i j => complex.neg (cmat.mul d (cmat.mul d S M) (cmat.adj S) i j))
+    funext i; funext j; unfold cuwa.negative_form; trivial
+  rw [f,cmat.abs_det.neg d (cmat.mul d (cmat.mul d S M) (cmat.adj S)),cmat.det_mul,cmat.det_mul,cmat.det_adj,complex.abs_mul,complex.abs_mul,complex.abs_conj]; ring
+
++ cuwa.hua_dominates.det (b d : ℕ) (S M G : ℕ → ℕ → ℂ)
+    (h : cuwa.hua_dominates b d S M G) :
+    cmat.hua_det b d G≤(2:ℝ)^d*((complex.abs (cmat.det d S))^2*complex.abs (cmat.det d M))
+  unfold cuwa.hua_dominates at h
+  have e := cmat.ostrowski_taussky d (cmat.hua_gram b G) (cuwa.negative_form d S M) (cmat.hua_gram.psd b d G) h
+  rw [cuwa.negative_form.det] at e
+  exact e

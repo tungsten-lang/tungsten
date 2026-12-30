@@ -1,0 +1,22 @@
+import dyadic.crossing_singleton
+import dyadic.individual_mixture
+
+-- The weights and orientations from ifit.remaining.
+-> wtest.c (i : ℕ) : ℝ := if i = 2 then 5/7 else 1/7
+-> wtest.r (i : ℕ) : ℕ := if i = 2 then 5 else 1
+
++ wtest.prices :
+    dmix.dist 3 dwey.rows wtest.c 0 2 = 1 ∧ dmix.dist 3 dwey.rows wtest.c 1 3 = 2/7 ∧
+    dmix.dist 3 dwey.rows wtest.c 1 2 = 1/7 ∧ dmix.dist 3 dwey.rows wtest.c 2 3 = 1/7 := by decide
+
++ wtest.excluded (s : ℝ) (hs : 0 < s) :
+    ¬db.cut_mixture 2 3 dwey.rows (fun i => (s*log 2)*(if i = 2 then 5/7 else 1/7)) s
+  exact db.endpoint_mixture 2 3 dwey.rows wtest.c s hs 0 1 2 3 (by decide) (by decide)
+
++ wtest.not_tight : ¬db.mixture_tight 2 3 dwey.rows wtest.r 7
+  intro t
+  have b := db.weighted_mixture_iff 2 3 dwey.rows 1 (by decide) wtest.r 7 (by decide) wtest.c (by decide)
+  exact wtest.excluded 1 (by decide) (b.mpr t)
+
++ wtest.boundary : ¬dwey.reject 3 dwey.rows (fun i => if i = 0 then 0 else 1/2) 0 1 2 3 := by decide
++ wtest.reversed : ¬dwey.reject 3 dwey.rows wtest.c 2 1 0 3 := by decide

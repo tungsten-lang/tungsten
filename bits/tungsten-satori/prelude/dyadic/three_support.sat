@@ -1,0 +1,44 @@
+-- Nonzero entries have at most one omission per position.
+-- At total size n they therefore have an ordered partition.
+import dyadic.three_stream
+import ternary_grading
+
++ lzr.unique (x y z u v w : ℕ)
+    (p : u%3 = 0 ↔ x%17 = 0) (q : v%3 = 1 ↔ y%17 = 0) (r : w%3 = 2 ↔ z%17 = 0)
+    (a : lzr.coeff (x%17) (y%17) (z%17) ≠ 0) :
+    sel.hit (u%3 = 0)+sel.hit (v%3 = 1)+sel.hit (w%3 = 2) ≤ 1
+  obtain ⟨i,j,k⟩ := lzr.sparse (x%17) (y%17) (z%17) (mod_lt.nat x 17 (by decide)) (mod_lt.nat y 17 (by decide)) (mod_lt.nat z 17 (by decide)) a
+  unfold sel.hit; rw [p,q,r]
+  by_cases l : x%17 = 0
+  · obtain ⟨s,t⟩ := i l; rw [if_pos l,if_neg (by omega),if_neg (by omega)]; omega
+  rw [if_neg l]
+  by_cases o : y%17 = 0
+  · obtain ⟨s,t⟩ := j o; rw [if_pos o,if_neg (by omega)]; omega
+  rw [if_neg o]; by_cases d : z%17 = 0 <;> simp [d]
+
++ lzr.index (u v w : ℕ)
+    (h : sel.hit (u%3 = 0)+sel.hit (v%3 = 1)+sel.hit (w%3 = 2) = 1) :
+    ∃ d < 3, (u%3 = 0 ↔ d = 0) ∧ (v%3 = 1 ↔ d = 1) ∧ (w%3 = 2 ↔ d = 2)
+  unfold sel.hit at h
+  by_cases p : u%3 = 0 <;> by_cases q : v%3 = 1 <;> by_cases r : w%3 = 2 <;> simp [p,q,r] at h
+  · exact ⟨0,by decide,by simp [p],by simp [q],by simp [r]⟩
+  · exact ⟨1,by decide,by simp [p],by simp [q],by simp [r]⟩
+  · exact ⟨2,by decide,by simp [p],by simp [q],by simp [r]⟩
+
++ lzr.support (n : ℕ) : ∀ u v w x y z,
+    lzr.omits 0 n u x → lzr.omits 1 n v y → lzr.omits 2 n w z → lzr.prod n x y z ≠ 0 →
+    trw.size 0 n u+trw.size 1 n v+trw.size 2 n w ≤ n ∧
+    (trw.size 0 n u+trw.size 1 n v+trw.size 2 n w = n → ∃ t < 3^n, trw.mix n u v w t)
+  induction n with u v w x y z p q r e n ih u v w x y z p q r e
+  · exact ⟨by simp [trw.size],by intro t; exact ⟨0,by decide,by trivial,by trivial,by trivial⟩⟩
+  · rw [succ_eq_add_one.nat] at p q r e ⊢
+    simp only [lzr.omits] at p q r; simp only [lzr.prod] at e
+    obtain ⟨a,b⟩ := ih _ _ _ _ _ _ p.2 q.2 r.2 (by intro t; apply e; rw [t,mul_zero.real])
+    have d := lzr.unique _ _ _ _ _ _ p.1 q.1 r.1 (by intro t; apply e; rw [t,zero_mul.real])
+    simp only [trw.size]; refine ⟨by omega,?_⟩; intro l
+    obtain ⟨i,hi,A,B,C⟩ := lzr.index u v w (by omega)
+    obtain ⟨t,ht,R,S,T⟩ := b (by omega)
+    refine ⟨t*3+i,by rw [pow_succ.nat]; omega,?_,?_,?_⟩
+    · exact (trw.test 0 n u t i hi).mpr ⟨A,R⟩
+    · exact (trw.test 1 n v t i hi).mpr ⟨B,S⟩
+    · exact (trw.test 2 n w t i hi).mpr ⟨C,T⟩

@@ -1,0 +1,5 @@
+import modular.open_cell_nominal_weight
+
+#axioms l2.tail_scale.exponential
+#axioms fg.pi_card.five
+#axioms cuwa.nominal_factor.product

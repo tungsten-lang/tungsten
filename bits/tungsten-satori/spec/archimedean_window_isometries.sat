@@ -1,0 +1,6 @@
+import modular.archimedean_window_isometries
+
+#axioms fgl.arch.turn.radii
+#axioms fgl.arch.turn.bound
+#axioms fgl.arch.turn.reflect
+#axioms fgl.arch.turn.isometry

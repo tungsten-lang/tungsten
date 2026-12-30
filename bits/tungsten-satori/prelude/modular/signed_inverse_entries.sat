@@ -1,0 +1,26 @@
+-- The reverse permutation and the signs preserve magnitudes.
+-- The central row of the inverse has an extra factor 1/N.
+import modular.inverse_from_fixed_gram
+import modular.signed_triangular_diagonal
+import modular.bessel_power_basis
+
++ bframe.sign.abs (i : ℕ) : |bframe.sign i|=1
+  unfold bframe.sign; rw [abs_pow.real]; norm_num; rw [one_pow.real]
+
++ bframe.basis.inverse_entries (k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ)
+    (U : ℕ → ℕ → ℂ) (g : bframe.basis k w a N p U) (pos : 1≤N)
+    (B : ℝ) (e : cmat.entry_bound (2*k+2) (2*k+2) U B) :
+    cmat.entry_bound (2*k+2) (2*k+2) (cmat.inv (2*k+2) U) B
+  have nn := bframe.positive N (by linarith)
+  have v := bframe.form.inverse k (complex.of_real N) nn
+  have gram := g.gram; unfold bframe.inner at gram
+  have r := cmat.inverse_from_gram (2*k+2) (cmat.diag_real bframe.sign) U _ _ g.regular gram v
+  intro i hi j hj
+  have u := e j hj _ (bframe.reverse.spec k i hi).1
+  rw [r i hi j hj,bframe.form.mul k _ _ i j hi,cmat.frame_dual.diagonal _ _ U _ j hj]
+  by_cases mid : i=k+1
+  · rw [if_pos mid,complex.abs_mul,complex.abs_neg,complex.abs_inv_eq _ nn,complex.abs_mul,complex.abs_of_real,complex.abs_of_real,complex.abs_conj,bframe.sign.abs,mul_one.real,abs_of_nonneg.real N (by linarith)]
+    have t := one_div_le_one_div_of_le.real 1 N (by linarith) pos
+    have l := complex.abs_nonneg (U j (bframe.reverse k i))
+    nlinarith
+  rw [if_neg mid,complex.one_mul,complex.abs_mul,complex.abs_conj,complex.abs_of_real,bframe.sign.abs,mul_one.real]; exact u

@@ -1,0 +1,38 @@
+-- Add answers on disjoint parts. One infinite part already
+-- settles the union even when the other part is unresolved.
+import finite.count_answer
+
+-> fc.add : fc.Answer → fc.Answer → fc.Answer
+  | fc_exact m, fc_exact n => fc_exact (m+n)
+  | fc_exact m, fc_infinite => fc_infinite
+  | fc_exact m, fc_more => fc_more
+  | fc_infinite, b => fc_infinite
+  | fc_more, fc_exact n => fc_more
+  | fc_more, fc_infinite => fc_infinite
+  | fc_more, fc_more => fc_more
+
++ fc.add_done (a b : fc.Answer) (i : fc.done a) (j : fc.done b) : fc.done (fc.add a b)
+  cases a with m
+  · cases b with n
+    · trivial
+    · trivial
+    · exfalso; exact j
+  · trivial
+  · exfalso; exact i
+
++ fc.add_ok (P Q R : α → Prop) (a b : fc.Answer) (u : fc.correct P a) (v : fc.correct Q b)
+    (e : ∀ x, R x ↔ P x ∨ Q x) (sep : ∀ x, P x → ¬Q x) : fc.correct R (fc.add a b)
+  have l : set.finite R → set.finite P
+    intro k; exact set.finite_mono P R (by intro x t; apply (e x).mpr; left; exact t) k
+  have h : set.finite R → set.finite Q
+    intro k; exact set.finite_mono Q R (by intro x t; apply (e x).mpr; right; exact t) k
+  cases a with m
+  · cases b with n
+    · exact fc.union P Q R m n u v e sep
+    · change ¬set.finite Q at v; change ¬set.finite R; intro k; exact v (h k)
+    · trivial
+  · change ¬set.finite P at u; change ¬set.finite R; intro k; exact u (l k)
+  · cases b with n
+    · trivial
+    · change ¬set.finite Q at v; change ¬set.finite R; intro k; exact v (h k)
+    · trivial

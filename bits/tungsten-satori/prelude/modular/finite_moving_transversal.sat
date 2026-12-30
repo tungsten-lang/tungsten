@@ -1,7 +1,7 @@
 -- Take a single set of indices for all sufficiently late stages of a
 -- finite table of Cauchy sequences, even when several rows coalesce.
 import modular.finite_vector_values
-import finite_transversal
+import finite.transversal
 
 + finlim.vector.residue (d N m : ℕ) (field : ctp.field_ok d N)
     (X : ℕ → ((ℂ → ℝ) → ℕ → ℂ)) (x : finlim.vector d N m X) :

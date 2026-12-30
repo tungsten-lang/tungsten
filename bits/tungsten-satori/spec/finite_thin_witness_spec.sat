@@ -1,4 +1,4 @@
-import finite_thin_witness
+import finite.thin_witness
 
 -- Two coordinate lines in three dimensions have just one common normal.
 -> vat.axis (i j : ℕ) : ℝ := fp.unit 1 i*fp.unit 0 j

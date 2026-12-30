@@ -1,7 +1,7 @@
 -- Mixed differences on a finite cycle. Both orientations of a cut
 -- occur in the sum. The diagonal is immaterial for separation.
-import dyadic_hamiltonian
-import dyadic_cut_point
+import dyadic.hamiltonian
+import dyadic.cut_point
 
 -> darc.arc (i j x : ℕ) : Prop := (i < x ∧ x ≤ j) ∨ (j < x ∧ x ≤ i)
 

@@ -1,0 +1,30 @@
+-- Transfer a right-translate test from an ambient space to the domain of integration.
+import algebra.metric_period_readings
+
++ complex_integral_rules.zero_on_range (J : (α → ℂ) → ℂ → Prop) (I : (β → ℂ) → ℂ → Prop)
+    (embed : β → α) (hI : complex_integral_rules I)
+    (restrict : ∀ (f : α → ℂ) (u : ℂ), J f u ↔ I (fun z => f (embed z)) u)
+    (f : α → ℂ) (zero : ∀ z, f (embed z)=complex.zero) : J f complex.zero
+  apply (restrict f complex.zero).mpr
+  have same : (fun z => f (embed z))=(fun (_ : β) => complex.zero) := by funext z; exact zero z
+  rw [same]; exact hI.zero
+
++ complex_integral_rules.zero_of_orbit_sum_on_support (J : (α → ℂ) → ℂ → Prop) (hJ : complex_integral_rules J)
+    (D : α → Prop) (support : ∀ f : α → ℂ, (∀ x, D x → f x=complex.zero) → J f complex.zero)
+    (n : ℕ) (T : ℕ → α → α) (f g : α → ℂ) (u : ℂ) (positive : 0<n)
+    (integrable : J (period.test f g) u) (fixed : ∀ y<n, ∀ x, f (T y x)=f x)
+    (move : ∀ y<n, J (fun x => period.test f g (T y x)) u)
+    (cancel : ∀ x, D x → csum n (fun y => g (T y x))=complex.zero) :
+    u=complex.zero
+  set test := period.test f (fun x => csum n (fun y => g (T y x))) with ht
+  have total := complex_integral_rules.orbit_test J hJ n T f g u fixed move
+  rw [←ht] at total
+  have zero : J test complex.zero
+    apply support; intro x dx; rw [ht]; unfold period.test; rw [cancel x dx,complex.mul_zero]
+  have value := hJ.unique _ _ _ total zero
+  set mass := complex.of_real (n : ℝ) with hm
+  have nz : mass≠complex.zero := by rw [hm]; exact complex.of_real_nat_ne_zero n positive
+  by_contra live; exact complex.mul_ne_zero mass u nz live value
+
+#axioms complex_integral_rules.zero_on_range
+#axioms complex_integral_rules.zero_of_orbit_sum_on_support

@@ -1,0 +1,32 @@
+-- Compare the index of the row space to any integral family
+-- in its kernel whose final block is invertible.
+import modular.finite_frame_complement_bound
+import modular.matrix_graph_determinant
+
++ fher.lattice_volume.graph_le (d N n p l : ℕ) (ok : ctp.field_ok d N) (size : n=p+l)
+    (Q : ℕ → ℕ → ℂ) (head : cmat.eq_on p Q cmat.id)
+    (U D : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.frame (cm_field d N) l l D)
+    (int : ∀ w, cfin_place w → ∀ i<n, ∀ j<l, w (U w i j)≤1)
+    (tail : ∀ w, cfin_place w → ∀ i<l, ∀ j<l, U w (p+i) j=D w i j)
+    (ker : ∀ w, cfin_place w → ∀ i<p, ∀ j<l, cmat.mul n Q (U w) i j=complex.zero)
+    (t v : ℝ) (row : fher.lattice_volume (cm_field d N) n p (fun _ => cmat.transpose Q) t)
+    (idx : clmn.frame_index (cm_field d N) l D v) : t≤v
+  rw [size] at int ker row
+  obtain ⟨B,b,ib⟩ := row
+  obtain ⟨R,r,left⟩ := b.2.section
+  have gl := fher.frame.square _ l D a
+  apply clmn.frame_index.compare_dims d N p l ok B D b.1 a t v ib idx
+  intro w fw
+  have top : ∀ i<p, ∀ j<p+l, w (R w i j)≤1
+    intro i hi j hj; exact (r i hi j hj).integral w fw
+  have bot : ∀ i<p+l, p≤i → ∀ j<p+l, w (cmat.graph_rows p (U w) i j)≤1
+    intro i hi lo j hj; unfold cmat.graph_rows; rw [if_neg (by omega)]
+    exact int w fw j hj (i-p) (by omega)
+  have read : ∀ i<p+l, ∀ j<p, cmat.mul (p+l) (cmat.graph_rows p (U w)) (cmat.transpose Q) i j=cmat.id i j
+    intro i hi j hj; exact cmat.graph_rows.read p l Q (U w) head (ker w fw) i hi j hj
+  have det := cmat.graph_rows.det p l (U w) (D w) (tail w fw)
+  have reg := gl.regular w fw
+  rw [←det] at reg ⊢
+  have e := left w fw; unfold frame_ring.prod at e
+  obtain ⟨q,pw⟩ := fw
+  exact cmat.replace_rows.bound p l w (cpadic_place.ultrametric q w pw) _ _ (R w) (B w) reg read e top bot

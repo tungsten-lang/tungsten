@@ -1,0 +1,43 @@
+-- Sum once over all subspaces represented in a family of
+-- coordinate systems. The per-subspace comparison only has
+-- to handle a list with distinct source indices.
+import modular.graded_full_discriminant_sum
+import modular.finite_transversal_row_sums
+
+-> cuwa.unscaled_disc (d N b h : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (B : ℕ → ℕ → ℂ) : ℝ :=
+  choice (fher.discriminant d N b h X B)
+
++ cuwa.unscaled_disc.spec (d N b h : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ox : cwct.ok d N b X) (B : ℕ → ℕ → ℂ)
+    (fr : cmat.coordinate_frame (cm_field d N) b h B) :
+    0<cuwa.unscaled_disc d N b h X B ∧ fher.discriminant d N b h X B (cuwa.unscaled_disc d N b h X B)
+  obtain ⟨u,hp,disc⟩ := fher.discriminant.exists d N b h ok F X ox B fr
+  have eq : cuwa.unscaled_disc d N b h X B=u
+    unfold cuwa.unscaled_disc; apply choice.unique _ u disc
+    intro v hv; exact fher.discriminant.unique d N b h ok F X B v u hv disc
+  rw [eq]; exact ⟨hp,disc⟩
+
+-> cuwa.head_mass (d N b h : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (U : ℝ) : Prop :=
+  ∀ c B, cuwa.distinct_heads (cm_field d N) b h c B →
+    (∑ t<c, cuwa.inv_power (b+1) (cuwa.unscaled_disc d N b h X (B t)))≤U
+
++ cuwa.same_head.symm (E : ℂ → Prop) (b h : ℕ) (B C : ℕ → ℕ → ℂ)
+    (rel : cuwa.same_head E b h B C) : cuwa.same_head E b h C B
+  intro x; exact ⟨(rel x).mpr,(rel x).mp⟩
+
+-> cuwa.transport_heads (E : ℂ → Prop) (b h n : ℕ) (r : ℕ → ℕ) (S : ℕ → ℕ → ℕ → ℕ → ℂ) : Prop :=
+  (∀ i<n, ∀ j<r i, ∃ B, cmat.coordinate_frame E b h B ∧ cuwa.same_head E b h B (S i j)) ∧
+    ∀ i<n, ∀ j<r i, ∀ k<r i, cuwa.same_head E b h (S i j) (S i k) → j=k
+
++ cuwa.head_mass.merge (d N b h : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (U Q : ℝ)
+    (mass : cuwa.head_mass d N b h X U) (nn : 0≤Q)
+    (n : ℕ) (r : ℕ → ℕ) (S : ℕ → ℕ → ℕ → ℕ → ℂ) (w : ℕ → ℕ → ℝ)
+    (heads : cuwa.transport_heads (cm_field d N) b h n r S)
+    (part : ∀ B, cmat.coordinate_frame (cm_field d N) b h B →
+      ∀ m, ∀ f g : ℕ → ℕ, (∀ i<m, f i<n ∧ g i<r (f i) ∧ cuwa.same_head (cm_field d N) b h B (S (f i) (g i))) →
+      (∀ i<m, ∀ j<m, f i=f j → i=j) → (∑ i<m, w (f i) (g i))≤cuwa.inv_power (b+1) (cuwa.unscaled_disc d N b h X B)*Q) :
+    (∑ i<n, ∑ j<r i, w i j)≤U*Q
+  apply transversal.row_sum (cmat.coordinate_frame (cm_field d N) b h) (cuwa.same_head (cm_field d N) b h) (cuwa.same_head.symm _ b h) (cuwa.same_head.common _ b h) n r S w heads.1 heads.2 (fun B => cuwa.inv_power (b+1) (cuwa.unscaled_disc d N b h X B)*Q) (U*Q) part
+  intro c B a e
+  rw [sum_mul_const.real]
+  exact mul_le_mul_of_nonneg_right.real _ _ Q (mass c B ⟨a,e⟩) nn

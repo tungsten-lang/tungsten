@@ -1,0 +1,45 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The only flag coordinates read from the lift are the
+-- lattice steps. Recover intermediate thresholds by rounding.
+import modular.section_observer_energy
+
+-> cz.samples (S : SectionRanks β) (C : SectionChart α σ) (G : β → σ → Prop)
+    (c : ℝ) (A : ℕ → β) (z : α) : Prop :=
+  az.grid C.H C.U c z ∧ (∀ t v, cz.mass S<c*t → C.H z t v → v=C.J.zero) ∧
+  ∀ i : ℕ, ∀ v, C.H z ((cz.mass S-(i:ℝ))/c) v ↔ G (A i) v
+
++ cz.whole (n : ℕ) (L : ℕ → ℕ) : ∃ R : ℕ, bz.top n L=(R:ℝ)
+  induction n with n ih
+  · refine ⟨0,?_⟩;unfold bz.top;rw [sum_below_zero]
+  obtain ⟨M,m⟩ := ih
+  refine ⟨M+L n,?_⟩;unfold bz.top at m;unfold bz.top
+  rw [succ_eq_add_one.nat,sum_below_succ,cast_add.real,m]
+
++ cz.lower (R : ℕ) (x : ℝ) (l : x≤(R:ℝ)) :
+    ∃ d : ℕ, az.ceil x=(R:ℝ)-(d:ℝ)
+  have a : zx.integer (R:ℝ) := by refine ⟨R,?_⟩;left;rfl
+  have u := az.ceiling _ _ a l
+  obtain ⟨m,h⟩ := (az.bounds x).1
+  obtain b | b := h
+  · have i := (cast_le.real m R).mp (by linarith)
+    refine ⟨R-m,?_⟩;rw [cast_sub.real R m i];linarith
+  refine ⟨R+m,?_⟩;rw [cast_add.real];linarith
+
++ cz.fill (S : SectionRanks β) (C : SectionChart α σ) (K : ResidueCone α) (h : bz.base C K)
+    (G : β → σ → Prop) (c : ℝ) (p : 0<c) (A : ℕ → β) (z : α)
+    (b : cz.samples S C G c A z) : cz.steps S C G c A z
+  intro t v;constructor
+  · intro a
+    by_cases l : cz.mass S<c*t
+    · left;exact b.2.1 t v l a
+    obtain ⟨R,r⟩ := cz.whole S.n S.L
+    have e : cz.mass S=(R:ℝ) := r
+    obtain ⟨d,u⟩ := cz.lower R (c*t) (by linarith)
+    have q := (b.1.2 t v).mpr a
+    unfold az.cut at q;rw [u,←e] at q
+    right;exact ⟨d,by linarith [(az.bounds (c*t)).2.2],(b.2.2 d v).mp q⟩
+  intro a;obtain e | l := a
+  · rw [e];exact h.2.2.2.1 _ _
+  obtain ⟨d,r,w⟩ := l
+  have y : t≤(cz.mass S-(d:ℝ))/c := by nlinarith [bz.rescale c (cz.mass S-(d:ℝ)) p]
+  exact h.1.2.1 z _ t v y ((b.2.2 d v).mpr w)

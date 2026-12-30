@@ -1,0 +1,66 @@
+-- A single padding term raises each of the three exponents to
+-- their sum. On the lower plane the resulting demand has exactly
+-- the price of a diagonal. Everywhere else it costs at least that.
+import dyadic.facet_polynomials
+import dyadic.triangle_comparison
+
+-> tfc.pad (t : seg.Term db.Old) : seg.Term db.Old :=
+  seg.Term.mk 1 (db.repeat db.wire (t.u+t.v)) (t.v+length t.body) (t.u+length t.body)
+-> tfc.size (t : seg.Term db.Old) : ℕ := t.u+t.v+length t.body
+-> tfc.diag (t : seg.Term db.Old) : ℕ := t.n*2^(tfc.size t+tfc.size t)
+
++ tfc.positive (t : seg.Term db.Old) (p : 0 < t.n) : 0 < tfc.diag t
+  exact mul_pos.nat _ _ p (pow_pos.nat 2 (tfc.size t+tfc.size t) (by decide))
+
++ tfc.pad_pos (x y z : ℝ) (t : seg.Term db.Old) : 0 < tfc.price x y z (tfc.pad t)
+  rw [tfc.cost]; apply mul_pos.real
+  · exact dnet.positive 1 (by decide)
+  · exact exp_pos _
+
++ tfc.balance (x y z : ℝ) (t : seg.Term db.Old) :
+    tfc.price x y z t*tfc.price x y z (tfc.pad t) = (t.n:ℝ)*exp ((tfc.size t:ℝ)*(x+y+z))
+  rw [tfc.cost,tfc.cost]
+  simp [tfc.pad,tfc.size,db.len_repeat,cast_add.real]
+  rw [mul_assoc.real,←exp_add]; congr 1; congr 1; ring
+
++ tfc.number (t : seg.Term db.Old) :
+    (tfc.diag t:ℝ) = (t.n:ℝ)*exp ((tfc.size t:ℝ)*(2*log 2))
+  unfold tfc.diag; rw [cast_mul.real,sw.two,cast_add.real]
+  have a : ((tfc.size t:ℝ)+(tfc.size t:ℝ))*log 2 = (tfc.size t:ℝ)*(2*log 2) := by ring
+  rw [a]
+
++ tfc.minimum (x y z : ℝ) (r : 2*log 2 ≤ x+y+z) (t : seg.Term db.Old) :
+    (tfc.diag t:ℝ) ≤ tfc.price x y z t*tfc.price x y z (tfc.pad t)
+  rw [tfc.number,tfc.balance]
+  apply mul_le_mul_of_nonneg_left.real _ _ _ _ (cast_nonneg.real t.n)
+  rw [exp_le_exp]; exact mul_le_mul_of_nonneg_left.real _ _ _ r (cast_nonneg.real (tfc.size t))
+
++ tfc.valid_times (t : seg.Term db.Old) (p : 0 < t.n) (ts : list (seg.Term db.Old)) (q : seg.valid ts) :
+    seg.valid (map (seg.times t) ts)
+  obtain ⟨a,b⟩ := q
+  constructor
+  · cases ts with w ws
+    · obtain ⟨i,g⟩ := a; simp at g
+    · exact ⟨seg.times t w,by simp [map]⟩
+  · rw [list.all_map]; apply list.all_of_mem; intro w r
+    exact mul_pos.nat _ _ p (list.all_mem _ ts w r b)
+
++ tfc.distribute (x y z : ℝ) (t : seg.Term db.Old) (ts : list (seg.Term db.Old)) :
+    tfc.total x y z (map (seg.times t) ts) = tfc.price x y z t*tfc.total x y z ts
+  unfold tfc.total; unfold seg.total; unfold tfc.price
+  induction ts with w ws ih
+  · simp [map,sum_list]
+  · simp only [map,sum_list,seg.multiply,ih]; ring
+
++ tfc.diagonal_bound (x y z : ℝ) (ok : tfc.region x y z) (m : ℕ) (p : 0 < m)
+    (ts : list (seg.Term db.Old)) (q : seg.valid ts)
+    (v : db.newBelow 0 (sc.num db.new m) (tfc.build ts)) :
+    (m:ℝ) ≤ 4*tfc.total x y z ts
+  have e : db.newBlocks (sc.num db.new m) = db.repeat (sw.cell 0 0) m
+    change db.newBlocks (seg.more db.new (db.New.mk [sw.cell 0 0]) (m-1)) = db.repeat (sw.cell 0 0) m
+    rw [db.more_new]; have a : m-1+1 = m := by omega
+    rw [a]
+  unfold db.newBelow at v; rw [e,tfc.blocks ts q] at v
+  have u := tfc.bound m 0 0 p x y z ok _ (tfc.plain_map (db.expand ts)) (by rw [db.len_map]; exact db.valid_len ts q) v
+  have a : sw.rate x y (sw.cell 0 0) = 1 := by simp [sw.rate,sw.cell,exp_zero]
+  rw [a,mul_one.real] at u; rw [tfc.sum]; exact u

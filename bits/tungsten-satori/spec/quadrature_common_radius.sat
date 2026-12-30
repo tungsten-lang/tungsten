@@ -1,0 +1,7 @@
+import modular.quadrature_common_radius
+
+#axioms amp.common_increment
+#axioms amp.homogeneous.increase
+#axioms amp.homogeneous.first
+#axioms amp.homogeneous.interval
+#axioms amp.homogeneous.common

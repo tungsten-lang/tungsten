@@ -1,0 +1,44 @@
+-- The same list covers both sums. Multiplying by the source weight
+-- makes the statement valid beyond its support as well.
+import modular.distributed_pair_values
+
++ amp.list_value.distribute (D L R P : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (mem : ∀ a, P a → D a)
+    (stable : ∀ a b, P a → amp.term_orbit D L R mul a b → P b)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ t, pull (mul a b) t=pull b (pull a t))
+    (m x y : ℕ) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (p : (β → Prop) → β) (choose : ∀ S, (∃ v, S v) → S (p S))
+    (cell : C (y/m)=amp.cell R one pull p)
+    (left : ∀ b, L b → ∀ u, W (pull b u) (x%m)=W u (x%m))
+    (right : ∀ b, R b → ∀ v, W (pull b v) (y%m)=W v (y%m))
+    (w : β → ℂ)
+    (t : β) (free : ∀ a b, D a → D b → pull a t=pull b t → a=b)
+    (q : (β → Prop) → β) (cq : ∀ S, (∃ v, S v) → S (q S)) (src : C (x/m)=amp.cell L one pull q)
+    (part : ∀ a, P a → W (pull a t) (y%m)≠complex.zero → cfam_sum R (fun v => w (pull v (pull a t))) complex.one)
+    (A : β → Prop) (V : β → ℂ)
+    (vs : ∀ u, V u≠complex.zero → A u) (ws : ∀ u, w u≠complex.zero → A u)
+    (xs : ∀ u, C (x/m) u → W u (x%m)≠complex.zero → A u)
+    (ys : ∀ u, C (y/m) u → W u (y%m)≠complex.zero → A u)
+    (k : ℕ) (X : ℕ → α) (mems : cfam_list P k X)
+    (cover : ∀ a, P a → (∃ u, A u ∧ A (pull a u)) → cfs.mem k X a) :
+    complex.mul (amp.list_value m x y pull W C k X (amp.select L pull (C (x/m)) t)) (V t)=
+      complex.mul (csum k (fun i => complex.mul (amp.node_product m x y W t (pull (X i) t)) (w (pull (X i) t)))) (V t)
+  by_cases z : V t=complex.zero
+  · rw [z,complex.mul_zero,complex.mul_zero]
+  have freeL : ∀ a b, L a → L b → pull a t=pull b t → a=b
+    intro a b ha hb; exact free a b (l.le a ha) (l.le b hb)
+  have law : ∀ a b, L a → L b → ∀ u, pull (mul a b) u=pull b (pull a u)
+    intro a b ha hb; exact act a b (l.le a ha) (l.le b hb)
+  obtain ⟨b,hb,hit,e,uniq,all⟩ := amp.cell.selected L one mul inv (cspa.sub.group _ _ _ _ _ g l) pull law q cq t freeL
+  rw [←src] at hit e
+  rw [e]
+  have orig := cfam_sum.of_list_support P (fun a => amp.cut_product m x y pull W C (pull b t) complex.one (y/m,a)) k X mems
+    (by intro a ha live; obtain ⟨c,n,d,v⟩ := amp.cut_product.live_pair m x y pull W C (pull b t) a live; exact cover a ha ⟨pull b t,xs _ c n,ys _ d v⟩)
+  have new := cfam_sum.of_list_support P (fun a => complex.mul (amp.node_product m x y W t (pull a t)) (w (pull a t))) k X mems
+    (by intro a ha live; apply cover a ha; refine ⟨t,vs t z,?_⟩; apply ws; intro u; apply live; rw [u,complex.mul_zero])
+  have moved : ∀ a, P a → W (pull a (pull b t)) (y%m)≠complex.zero → cfam_sum R (fun v => w (pull v (pull a (pull b t)))) complex.one
+    intro a ha; rw [←act b a (l.le b hb) (mem a ha) t]
+    exact part _ ((amp.term_orbit.moves D L R P one mul inv g l r mem stable).1 b a hb ha)
+  have h := amp.cut_product.distribute D L R P one mul inv g l r mem stable pull act m x y W C p choose cell left right w t free b hb hit moved _ _ orig new
+  unfold amp.list_value; rw [h]

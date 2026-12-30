@@ -1,4 +1,4 @@
-import finite_central_family
+import finite.central_family
 
 + cmt.exchange (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T) (x y : α) (u : ∀ v, finite_l2.dot d v (F x) = finite_l2.dot d v (G y)) (i : α) (z : ℕ → ℝ) :
     T x (T i z) = T i (T x z)

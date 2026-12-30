@@ -1,0 +1,44 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A period on either side increases the number of occupied
+-- digits by one, exactly on the new half-open interval.
+import modular.integer_noise_removal
+import modular.integer_pencil_fibres
+import modular.gaussian_coordinate_marginal
+
+-> rd.strip (p : ℕ) (a : ℝ) (r s j : ℕ) (x : ℝ) : ℝ :=
+  (if a<x ∧ x≤(p:ℝ)*a ∧ j<r then 1 else 0)+
+  (if (p:ℝ)*a<x ∧ x≤(p:ℝ)*((p:ℝ)*a) ∧ j<s then 1 else 0)
+
+-> rd.period (p d : ℕ) (w : ℕ → ℝ → ℝ) : Prop :=
+  ∃ a r s, 0<a ∧ d=r+s ∧ w=rd.strip p a r s
+
+-> rd.more (p : ℕ) (lo : ℝ) (c b : ℕ → ℝ → ℝ) : Prop :=
+  ∀ x, ((lo<x ∧ x≤(p:ℝ)*lo) → b 0 x=1 ∧ ∀ j, b (j+1) x=c j x) ∧
+    (¬(lo<x ∧ x≤(p:ℝ)*lo) → ∀ j, b j x=c j x)
+
++ rd.first (p : ℕ) (a : ℝ) (r s : ℕ) : rd.more p a (rd.strip p a r s) (rd.strip p a (r+1) s)
+  intro x;unfold rd.strip;constructor
+  · intro h;have l : ¬(p:ℝ)*a<x := by linarith [h.2]
+    constructor
+    · simp [h.1,h.2,l];rw [if_pos (by omega)]
+    intro j;have e : j+1<r+1 ↔ j<r := by constructor <;> intro z <;> omega
+    simp [h.1,h.2,l,e]
+  intro h j
+  have u : ∀ i, ¬(a<x ∧ x≤(p:ℝ)*a ∧ j<i) := by intro i z;exact h ⟨z.1,z.2.1⟩
+  rw [if_neg (u (r+1)),if_neg (u r)]
+
++ rd.second (p : ℕ) (a : ℝ) (r s : ℕ) :
+    rd.more p ((p:ℝ)*a) (rd.strip p a r s) (rd.strip p a r (s+1))
+  intro x;unfold rd.strip;constructor
+  · intro h;have l : ¬x≤(p:ℝ)*a := by linarith [h.1]
+    constructor
+    · simp [h.1,h.2,l];rw [if_pos (by omega)]
+    intro j;have e : j+1<s+1 ↔ j<s := by constructor <;> intro z <;> omega
+    simp [h.1,h.2,l,e]
+  intro h j
+  have u : ∀ i, ¬((p:ℝ)*a<x ∧ x≤(p:ℝ)*((p:ℝ)*a) ∧ j<i) := by intro i z;exact h ⟨z.1,z.2.1⟩
+  rw [if_neg (u (s+1)),if_neg (u s)]
+
++ rd.empty (p : ℕ) (a : ℝ) : rd.strip p a 0 0=(fun _ _ => 0)
+  funext j;funext x;unfold rd.strip;have e : ¬j<0 := by omega
+  simp [e]

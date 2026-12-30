@@ -1,0 +1,5 @@
+import modular.uniform_finite_orbits
+
+#axioms packing.continuous.mass
+#axioms amp.orbit_share.continuous
+#axioms amp.atlas.weight.continuous

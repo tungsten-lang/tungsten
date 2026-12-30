@@ -1,0 +1,16 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Sum the gains from length zero. This is the identity
+-- needed before taking a local degree limit.
+import modular.section_jet_pairing
+
++ dz.zero (R : ℕ) (F O : ℕ → ℕ → ℝ) (h : dz.divide R F O) :
+    dz.weight R F O 0=0
+  unfold dz.weight
+  have a : ∀ j<dz.height R 0, F (j+1) 0-O (j+1) 0=0
+    intro j b;rw [h.1,h.2.1];ring
+  rw [sum_below.eq_zero.real _ _ a,h.1];ring
+
++ dz.sum (R : ℕ) (F O : ℕ → ℕ → ℝ) (h : dz.divide R F O) (k : ℕ) :
+    (∑ i<k, cz.gain R F i)=dz.weight R F O k
+  simp only [←dz.gain R F O h]
+  rw [sum_telescope.real,dz.zero R F O h];ring

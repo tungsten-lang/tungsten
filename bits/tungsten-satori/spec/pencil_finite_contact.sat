@@ -1,0 +1,4 @@
+import modular.pencil_finite_contact
+
+#axioms nz.origin
+#axioms nz.empty

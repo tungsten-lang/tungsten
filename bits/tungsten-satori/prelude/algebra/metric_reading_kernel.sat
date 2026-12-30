@@ -1,7 +1,7 @@
 -- Intersect a metric frame with successive homogeneous coordinate readings.
 import algebra.metric_row_kernel
 import algebra.finite_function_samples
-import finite_range
+import finite.range
 
 + MetricFrame.gram_pd (F : MetricFrame) (reg : F.regular) (pd : cmat.is_pd F.ambient F.metric) : cmat.is_pd F.dim F.gram
   constructor

@@ -1,0 +1,66 @@
+-- All three maps have integer entries, including the row
+-- and column corrections on the two extra boundaries.
+import dyadic.sum_grid
+
+-> dsa.X (x i j : ℕ) : ℝ := db.bit (x = db.pair 0 (db.pair i j))
+-> dsa.T (x : ℕ) : ℝ := db.bit (x = db.pair 1 0)
+-> dsa.Y (y i : ℕ) : ℝ := db.bit (y = db.pair 0 (db.pair i 0))
+-> dsa.Z (z j : ℕ) : ℝ := db.bit (z = db.pair 0 (db.pair 0 j))
+
+-> dsa.A (m n x : ℕ) : ℕ → ℝ :=
+  dsa.pack m n (fun i j => dsa.X x i j+dsa.T x) (-(dsa.T x))
+-> dsa.B (m n k y : ℕ) : ℕ → ℝ :=
+  dsa.pack m n (dsa.left m n (dsa.Y y) (dsa.tile n k y)) (∑ i < m+1, dsa.Y y i)
+-> dsa.C (m n k z : ℕ) : ℕ → ℝ :=
+  dsa.pack m n (dsa.right m n (dsa.Z z) (dsa.tile n k z)) (∑ j < n+1, dsa.Z z j)
+-> dsa.W (m n k s : ℕ) : ℕ → ℕ → ℝ :=
+  if s = 0 then dsa.A m n else if s = 1 then dsa.B m n k else dsa.C m n k
+
+-> dsa.int (x : ℝ) : Prop := ∃ z : ℤ, x = (z:ℝ)
+
++ dsa.zero : dsa.int 0
+  exact ⟨0,int_cast_zero.real.symm⟩
++ dsa.bit (p : Prop) : dsa.int (db.bit p)
+  unfold db.bit; by_cases h : p
+  · rw [if_pos h]; exact ⟨1,int_cast_one.real.symm⟩
+  · rw [if_neg h]; exact dsa.zero
++ dsa.neg (x : ℝ) (a : dsa.int x) : dsa.int (-x)
+  obtain ⟨i,h⟩ := a; exact ⟨0-i,by rw [int_cast_sub.real,int_cast_zero.real,h]; ring⟩
++ dsa.add (x y : ℝ) (a : dsa.int x) (b : dsa.int y) : dsa.int (x+y)
+  obtain ⟨i,h⟩ := a; obtain ⟨j,k⟩ := b; exact ⟨i+j,by rw [int_cast_add.real,h,k]⟩
++ dsa.sum (f : ℕ → ℝ) (a : ∀ i, dsa.int (f i)) (n : ℕ) : dsa.int (∑ i < n, f i)
+  induction n with n ih
+  · exact dsa.zero
+  · rw [succ_eq_add_one.nat,sum_below_succ]; exact dsa.add _ _ ih (a n)
++ dsa.dyadic (x : ℝ) (h : dsa.int x) : ∃ b, seg.dyadic b x
+  obtain ⟨i,e⟩ := h; obtain ⟨b,t⟩ := dr.big (|x|)
+  exact ⟨b,t,(2:ℤ)^b*i,by rw [int_cast_mul.real,seg.cast_two,e]⟩
++ dsa.tiles (n k x i j : ℕ) : dsa.int (dsa.tile n k x i j)
+  unfold dsa.tile; by_cases e : i*n+j < k
+  · rw [if_pos e]; exact dsa.bit _
+  · rw [if_neg e]; exact dsa.zero
+
++ dsa.integral (m n k s x t : ℕ) : dsa.int (dsa.W m n k s x t)
+  unfold dsa.W; by_cases a : s = 0
+  · rw [if_pos a]; unfold dsa.A; unfold dsa.pack; by_cases l : t < (m+1)*(n+1)
+    · rw [if_pos l]; apply dsa.add <;> exact dsa.bit _
+    · rw [if_neg l]; apply dsa.neg; exact dsa.bit _
+  rw [if_neg a]; by_cases b : s = 1
+  · rw [if_pos b]; unfold dsa.B; unfold dsa.pack; by_cases l : t < (m+1)*(n+1)
+    · rw [if_pos l]; unfold dsa.left; apply dsa.add
+      · exact dsa.bit _
+      · unfold dsa.row; by_cases c : t%(n+1) < n
+        · rw [if_pos c]; by_cases d : t/(n+1) < m
+          · rw [if_pos d]; exact dsa.tiles _ _ _ _ _
+          · rw [if_neg d]; apply dsa.neg; apply dsa.sum; intro i; exact dsa.tiles _ _ _ _ _
+        · rw [if_neg c]; exact dsa.zero
+    · rw [if_neg l]; apply dsa.sum; intro i; exact dsa.bit _
+  · rw [if_neg b]; unfold dsa.C; unfold dsa.pack; by_cases l : t < (m+1)*(n+1)
+    · rw [if_pos l]; unfold dsa.right; apply dsa.add
+      · exact dsa.bit _
+      · unfold dsa.col; by_cases c : t/(n+1) < m
+        · rw [if_pos c]; by_cases d : t%(n+1) < n
+          · rw [if_pos d]; exact dsa.tiles _ _ _ _ _
+          · rw [if_neg d]; apply dsa.neg; apply dsa.sum; intro j; exact dsa.tiles _ _ _ _ _
+        · rw [if_neg c]; exact dsa.zero
+    · rw [if_neg l]; apply dsa.sum; intro j; exact dsa.bit _

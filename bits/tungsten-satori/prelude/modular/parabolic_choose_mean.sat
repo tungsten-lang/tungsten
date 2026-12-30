@@ -1,0 +1,26 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Select the nodes and form the variational filtration.
+-- The choice of the mean precedes the marked test.
+import modular.parabolic_reduced_fibres
+import modular.parabolic_degree_room
+
++ hn.choose (D : GaussianDigits α) (Z : IntegerDigits α) (B : ResidueCone δ) (X : ParabolicBundle α δ)
+    (H : ResidueCone γ) (J : α → γ) (T : GaussInt → γ) (L : ℕ → α)
+    (W : FiniteDraw GaussInt) (p q n : ℕ) (a M η : ℝ) (pa : 0<a)
+    (d : bp.radial D) (i : gi.information D) (h : nf.space H) (j : nf.embedding D H J) (sc : ix.scale D H J)
+    (b : hn.bundle D B X) (near : hn.lifts H J T L) (short : ∀ u, (H.len (T u))^2≤M^2)
+    (S : ℕ → α → ℝ) (sup : hn.envelope (hn.extend D M (hn.ray D Z H J T W p q n a M η)) S)
+    (ctl : hn.control D B X S L (bx.fee (p:ℝ) a))
+    (m : ℕ) (t E e : ℝ) (hm : 0<m) (ht : 0<t) (node : (t*M)^2+2*a^2*η≤2*a*E)
+    (nn : 0≤pl.allowance p q a η M)
+    (cost : hn.budget p m t E (pl.allowance p q a η M) (pl.radius p q a) (bx.fee (p:ℝ) a) (bx.fee (p:ℝ) a+a*e^2)) :
+    ∃ r g, hn.nodes D B X m r (fun i => L (r i-1)) t g ∧
+      pl.meets D (hn.lift X S (hn.mean B m t g)) p q (pl.allowance p q a η M) (pl.radius p q a) (bx.fee (p:ℝ) a+a*e^2)
+  obtain ⟨u,r,off,far,above,least⟩ := hn.select D p q m L
+  obtain ⟨g,grad⟩ := b.2.2.2.2.2.2.2.2 m r (fun i => D.scale t (L (r i-1))) off.1
+  refine ⟨r,g,grad,?_⟩
+  apply hn.meets D B X b i d S L _ ctl m p q r (fun i => L (r i-1)) t g hm ht grad u off far above least E _ _ _ nn cost
+  intro l hl
+  have v := hn.node D Z H J T W p q n a M η S d h j sc sup t E pa ht node (r l-1) _ (near (r l-1)) (short _)
+  have w : r l-1+1=r l := by have y := far l hl;omega
+  rw [w] at v;exact v

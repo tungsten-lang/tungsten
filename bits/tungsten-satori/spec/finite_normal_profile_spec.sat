@@ -1,4 +1,4 @@
-import finite_normal_profile
+import finite.normal_profile
 
 + vat.projection : smq.tr 3 (fva.normal 2 fp.unit fp.unit) = 1 ∧
     smq.inner 3 (fva.normal 2 fp.unit fp.unit) (fhn.gram 2 fp.unit) = 0

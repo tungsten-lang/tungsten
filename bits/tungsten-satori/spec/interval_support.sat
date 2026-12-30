@@ -1,0 +1,3 @@
+import modular.interval_support
+
+#axioms csum.support_interval

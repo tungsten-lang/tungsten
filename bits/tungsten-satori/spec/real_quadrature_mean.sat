@@ -1,0 +1,8 @@
+import modular.real_quadrature_mean
+
+#axioms packing.integral.scale
+#axioms packing.integral.split
+#axioms packing.integral.mono
+#axioms packing.rescaled.product
+#axioms packing.integral.transport
+#axioms packing.integral.partition

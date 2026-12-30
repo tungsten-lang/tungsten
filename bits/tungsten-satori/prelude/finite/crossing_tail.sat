@@ -1,0 +1,37 @@
+-- Delete an arbitrary prefix of dyads from a matrix simplex.
+-- The remaining fourth moment still obeys the crossing law.
+import finite.crossing_moments
+
+-> fbt.tail (n : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (i : ℕ) : ℕ → ℕ → ℝ := T (n+i)
+
++ fbt.remainder (k n d : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (r c : ℝ)
+    (h : smq.data k (n+d) T r c) (A : ℕ → ℕ → ℝ) (b : ∀ i < n, T i = smq.dyad (A i)) :
+    fbt.cross k d (fbt.tail n T)
+  intro i hi j hj l hl m hm
+  have f := smq.crossing k (n+d) T r c h i j l m hi hj hl hm
+  have u : smq.product n T i j l m = smq.product n T i l j m
+    unfold smq.product; apply sum_below.congr; intro t ht; rw [b t ht,smq.dyad]; ring
+  unfold smq.product at f u ⊢
+  rw [sum_below.split.real,sum_below.split.real,u] at f
+  unfold fbt.tail; linarith
+
++ fbt.restore (k n d : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (a c : ℝ)
+    (h : smq.data k (n+d) T (a^2-1) c) (t : ∀ i < n+d, smq.tr k (T i) = a)
+    (A : ℕ → ℕ → ℝ) (b : ∀ i < n, T i = smq.dyad (A i))
+    (r : flr.detect k n A) (o : 0 < n) (u : 0 < d) (l : ((d:ℝ)-1)^2 < a^2) :
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+  have g := h.2.2.2.2.2
+  let M := fbt.tail n T
+  have v : ∀ i < d, smq.sym (M i)
+    intro i hi; rw [M_def,fbt.tail]; exact h.2.2.2.1 (n+i) (by omega)
+  have e : fbt.cross k d M := by rw [M_def]; exact fbt.remainder k n d T _ _ h A b
+  have m : ∀ i < d, smq.tr k (M i) = a
+    intro i hi; rw [M_def,fbt.tail,t (n+i) (by omega)]
+  have j : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = (a^2-1)*fp.unit i j+1
+    intro i hi j hj; rw [M_def]; unfold fbt.tail; rw [g (n+i) (by omega) (n+j) (by omega)]
+    unfold fp.unit; by_cases q : j = i
+    · rw [if_pos q,if_pos (by omega)]
+    · rw [if_neg q,if_neg (by omega)]
+  have z : ∀ i < n, ∀ j < d, smq.inner k (M j) (smq.dyad (A i)) = 1
+    intro i hi j hj; rw [←b i hi,M_def,fbt.tail,g (n+j) (by omega) i (by omega),fp.unit,if_neg (by omega)]; ring
+  exact fbt.extract k d n M a v e m j A r o z u l

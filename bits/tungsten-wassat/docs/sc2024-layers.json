@@ -126,5 +126,29 @@
     "replay_s": 1612.541459,
     "report_sha256": "2a4cc021905584c18fcda0016f49f2ea2dae10fa2c861554570a25a55065e735",
     "verified": "s VERIFIED"
+  },
+  {
+    "instanceid": "4e366e723d75fe39bf6db9a24ffb059b",
+    "input_sha256": "38eb4adc813cf17df040afa06a582ad0924c00e162b50873a43bf17fd0cd7e44",
+    "config_sha256": "9e2a9f5fa08fae0483434b7f63c09b2dc2714191c68a70778e0a1a7e149d4737",
+    "solver_sha256": "0953b5e6d244aa97eec4d0177e80026a9263026b030f801d2b224dd3f3426038",
+    "rc": 20,
+    "wall": 4040.507209,
+    "mode": "heavy",
+    "output_sha256": "19503c514cb9f988ffa4a2851e8ad93135a6bdcd4cab5972123bea304c052923",
+    "result": "unsat",
+    "proof_sha256": "5b205f0506eeedd9dcaa46b32b0809bf1e4314da65d9fe78b9786c738376f688",
+    "proof_bytes": 6842138037,
+    "written": 6842138037,
+    "compressed": false,
+    "checker": "drat-trim",
+    "checker_sha256": "cdc538a6b65537b47e4c95a99ae3759768b7c708b72ffecd59e8b36ac94c184b",
+    "checker_args": [
+      "-w"
+    ],
+    "replay_s": 3721.473557,
+    "report_sha256": "6c747882cb471c6b1b14573d1622b1ecb5cdde1dda2c0a6024637506795b197e",
+    "verified": "s VERIFIED",
+    "recovered_trial_sha256": "03951d8e7cddccebd9f597cfa4475549383aadf03dd81b2132dd8ac173e77bdb"
   }
 ]

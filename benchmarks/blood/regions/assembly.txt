@@ -1,0 +1,333 @@
+Release arm64 Mach-O excerpts from llvm-objdump. Addresses and A64 words are hexadecimal.
+
+Cinder sparse and mixed control. Guard, loop and restart.
+1000fda0c: eb03001f    	cmp	x0, x3
+1000fda10: 5400004b    	b.lt	0x1000fda18 <_main+0xfa008>
+1000fda14: 14000909    	b	0x1000ffe38 <_main+0xfc428>
+1000fda18: aa1803e4    	mov	x4, x24
+1000fda1c: d28cc1a5    	mov	x5, #0x660d             ; =26125
+1000fda20: f2a00325    	movk	x5, #0x19, lsl #16
+1000fda24: d29e6be6    	mov	x6, #0xf35f             ; =62303
+1000fda28: f2a78dc6    	movk	x6, #0x3c6e, lsl #16
+1000fda2c: d2840027    	mov	x7, #0x2001             ; =8193
+1000fda30: aa1b03ed    	mov	x13, x27
+1000fda34: d10015ad    	sub	x13, x13, #0x5
+1000fda38: 92504db1    	and	x17, x13, #0xffff00000000000f
+1000fda3c: b5000531    	cbnz	x17, 0x1000fdae0 <_main+0xfa0d0>
+1000fda40: b400050d    	cbz	x13, 0x1000fdae0 <_main+0xfa0d0>
+1000fda44: 394021b1    	ldrb	w17, [x13, #0x8]
+1000fda48: 362004d1    	tbz	w17, #0x4, 0x1000fdae0 <_main+0xfa0d0>
+1000fda4c: b9400da8    	ldr	w8, [x13, #0xc]
+1000fda50: f100091f    	cmp	x8, #0x2
+1000fda54: 54000463    	b.lo	0x1000fdae0 <_main+0xfa0d0>
+1000fda58: a9413db1    	ldp	x17, x15, [x13, #0x10]
+1000fda5c: a9403a2d    	ldp	x13, x14, [x17]
+1000fda60: cb0d01ce    	sub	x14, x14, x13
+1000fda64: dac001ce    	rbit	x14, x14
+1000fda68: dac011ce    	clz	x14, x14
+1000fda6c: 9b051849    	madd	x9, x2, x5, x6
+1000fda70: 92407929    	and	x9, x9, #0x7fffffff
+1000fda74: 9353fd2a    	asr	x10, x9, #19
+1000fda78: 9ac4214a    	lsl	x10, x10, x4
+1000fda7c: 8b07014a    	add	x10, x10, x7
+1000fda80: 9240bd4a    	and	x10, x10, #0xffffffffffff
+1000fda84: d2ffff51    	mov	x17, #-0x6000000000000  ; =-1688849860263936
+1000fda88: aa11014a    	orr	x10, x10, x17
+1000fda8c: cb0d0151    	sub	x17, x10, x13
+1000fda90: 9ace2e31    	ror	x17, x17, x14
+1000fda94: eb08023f    	cmp	x17, x8
+1000fda98: 9a9f3231    	csel	x17, x17, xzr, lo
+1000fda9c: f87179f1    	ldr	x17, [x15, x17, lsl #3]
+1000fdaa0: d2ffff4a    	mov	x10, #-0x6000000000000  ; =-1688849860263936
+1000fdaa4: 9a8a322a    	csel	x10, x17, x10, lo
+1000fdaa8: 9370fd51    	asr	x17, x10, #48
+1000fdaac: b1001a3f    	cmn	x17, #0x6
+1000fdab0: 54000121    	b.ne	0x1000fdad4 <_main+0xfa0c4>
+1000fdab4: 9340bd4a    	sbfx	x10, x10, #0, #48
+1000fdab8: 8b0a0021    	add	x1, x1, x10
+1000fdabc: 91000400    	add	x0, x0, #0x1
+1000fdac0: aa0903e2    	mov	x2, x9
+1000fdac4: eb03001f    	cmp	x0, x3
+1000fdac8: 54fffd2b    	b.lt	0x1000fda6c <_main+0xfa05c>
+1000fdacc: aa0103fa    	mov	x26, x1
+1000fdad0: 140008da    	b	0x1000ffe38 <_main+0xfc428>
+1000fdad4: f9001be0    	str	x0, [sp, #0x30]
+1000fdad8: aa0103fa    	mov	x26, x1
+1000fdadc: aa0203f5    	mov	x21, x2
+1000fdae0: f9401be9    	ldr	x9, [sp, #0x30]
+
+Cinder fallback on irregular tables.
+1000fdb64: 14000028    	b	0x1000fdc04 <_main+0xfa1f4>
+1000fdb68: 1000058c    	adr	x12, 0x1000fdc18 <_main+0xfa208>
+1000fdb6c: a940418c    	ldp	x12, x16, [x12]
+1000fdb70: ca41782b    	eor	x11, x1, x1, lsr #30
+1000fdb74: 9b0c7d6b    	mul	x11, x11, x12
+1000fdb78: ca4b6d6b    	eor	x11, x11, x11, lsr #27
+1000fdb7c: 9b107d6b    	mul	x11, x11, x16
+1000fdb80: ca4b7d6b    	eor	x11, x11, x11, lsr #31
+1000fdb84: b940052c    	ldr	w12, [x9, #0x4]
+1000fdb88: a941392d    	ldp	x13, x14, [x9, #0x10]
+1000fdb8c: f940112f    	ldr	x15, [x9, #0x20]
+1000fdb90: 8b0c09f1    	add	x17, x15, x12, lsl #2
+1000fdb94: d100058c    	sub	x12, x12, #0x1
+1000fdb98: 39402130    	ldrb	w16, [x9, #0x8]
+1000fdb9c: 36180470    	tbz	w16, #0x3, 0x1000fdc28 <_main+0xfa218>
+1000fdba0: d379fd70    	lsr	x16, x11, #57
+1000fdba4: 8a0c016b    	and	x11, x11, x12
+1000fdba8: 8b0b0229    	add	x9, x17, x11
+1000fdbac: 3dc00120    	ldr	q0, [x9]
+1000fdbb0: 4e010e01    	dup.16b	v1, w16
+1000fdbb4: 6e228c42    	cmeq.16b	v2, v2, v2
+1000fdbb8: 6e218c01    	cmeq.16b	v1, v0, v1
+1000fdbbc: 6e228c02    	cmeq.16b	v2, v0, v2
+1000fdbc0: 4ea21c21    	orr.16b	v1, v1, v2
+1000fdbc4: 0f0c8421    	shrn.8b	v1, v1, #0x4
+1000fdbc8: 9e660030    	fmov	x16, d1
+1000fdbcc: dac00210    	rbit	x16, x16
+1000fdbd0: dac01210    	clz	x16, x16
+1000fdbd4: 8b50096b    	add	x11, x11, x16, lsr #2
+1000fdbd8: 37300290    	tbnz	w16, #0x6, 0x1000fdc28 <_main+0xfa218>
+1000fdbdc: 8a0c016b    	and	x11, x11, x12
+1000fdbe0: b8ab79f0    	ldrsw	x16, [x15, x11, lsl #2]
+1000fdbe4: f100021f    	cmp	x16, #0x0
+1000fdbe8: ca90fe09    	eor	x9, x16, x16, asr #63
+1000fdbec: f86979b1    	ldr	x17, [x13, x9, lsl #3]
+1000fdbf0: f86979c9    	ldr	x9, [x14, x9, lsl #3]
+1000fdbf4: d2ffff50    	mov	x16, #-0x6000000000000  ; =-1688849860263936
+1000fdbf8: 9a90a130    	csel	x16, x9, x16, ge
+1000fdbfc: fa41a224    	ccmp	x17, x1, #0x4, ge
+1000fdc00: 54000321    	b.ne	0x1000fdc64 <_main+0xfa254>
+1000fdc04: 9370fe11    	asr	x17, x16, #48
+1000fdc08: b1001a3f    	cmn	x17, #0x6
+1000fdc0c: 54000661    	b.ne	0x1000fdcd8 <_main+0xfa2c8>
+1000fdc10: 9340be00    	sbfx	x0, x16, #0, #48
+
+Clang sparse and mixed control.
+1000870cc: f100069f    	cmp	x20, #0x1
+1000870d0: 5400040b    	b.lt	0x100087150 <_w:other+0xf14>
+1000870d4: d2800018    	mov	x24, #0x0               ; =0
+1000870d8: 529e6bf9    	mov	w25, #0xf35f            ; =62303
+1000870dc: 72a78dd9    	movk	w25, #0x3c6e, lsl #16
+1000870e0: 528cc1bb    	mov	w27, #0x660d            ; =26125
+1000870e4: 72a0033b    	movk	w27, #0x19, lsl #16
+1000870e8: 1b1b66a8    	madd	w8, w21, w27, w25
+1000870ec: 92407915    	and	x21, x8, #0x7fffffff
+1000870f0: d3537908    	ubfx	x8, x8, #19, #12
+1000870f4: 9ad62108    	lsl	x8, x8, x22
+1000870f8: 8b080348    	add	x8, x26, x8
+1000870fc: 91400901    	add	x1, x8, #0x2, lsl #12   ; =0x2000
+100087100: aa1703e0    	mov	x0, x23
+100087104: 9402558b    	bl	0x10011c730 <_w_index_raw_i64>
+100087108: 8b180018    	add	x24, x0, x24
+10008710c: f1000694    	subs	x20, x20, #0x1
+100087110: 54fffec1    	b.ne	0x1000870e8 <_w:other+0xeac>
+100087114: aa1803f5    	mov	x21, x24
+
+Blood sparse and mixed control.
+100002e50: f941fbf6    	ldr	x22, [sp, #0x3f0]
+100002e54: f941f7eb    	ldr	x11, [sp, #0x3e8]
+100002e58: f941d7ec    	ldr	x12, [sp, #0x3a8]
+100002e5c: f941d3ed    	ldr	x13, [sp, #0x3a0]
+100002e60: f941e3ee    	ldr	x14, [sp, #0x3c0]
+100002e64: f941dfef    	ldr	x15, [sp, #0x3b8]
+100002e68: fa4c21c0    	ccmp	x14, x12, #0x0, hs
+100002e6c: fa402984    	ccmp	x12, #0x0, #0x4, hs
+100002e70: fa401ac4    	ccmp	x22, #0x0, #0x4, ne
+100002e74: 1a9f17fb    	cset	w27, eq
+100002e78: 52840030    	mov	w16, #0x2001            ; =8193
+100002e7c: d29df2b1    	mov	x17, #0xef95            ; =61333
+100002e80: f2bbd051    	movk	x17, #0xde82, lsl #16
+100002e84: f2c4a871    	movk	x17, #0x2543, lsl #32
+100002e88: f2fa2691    	movk	x17, #0xd134, lsl #48
+100002e8c: 6f00e403    	movi.2d	v3, #0000000000000000
+100002e90: 4f04e404    	movi.16b	v4, #0x80
+100002e94: 3dc017e2    	ldr	q2, [sp, #0x50]
+100002e98: 1400000d    	b	0x100002ecc <__text+0x27cc>
+100002e9c: 6e248c00    	cmeq.16b	v0, v0, v4
+100002ea0: 4e221c00    	and.16b	v0, v0, v2
+100002ea4: 4e23bc00    	addp.16b	v0, v0, v3
+100002ea8: 4e20bc00    	addp.16b	v0, v0, v0
+100002eac: 4e20bc00    	addp.16b	v0, v0, v0
+100002eb0: 1e260008    	fmov	w8, s0
+100002eb4: 340004e8    	cbz	w8, 0x100002f50 <__text+0x2850>
+100002eb8: d2800008    	mov	x8, #0x0                ; =0
+100002ebc: 92407b18    	and	x24, x24, #0x7fffffff
+100002ec0: 8b170117    	add	x23, x8, x23
+100002ec4: f10006b5    	subs	x21, x21, #0x1
+100002ec8: 540006e0    	b.eq	0x100002fa4 <__text+0x28a4>
+100002ecc: 1b195318    	madd	w24, w24, w25, w20
+100002ed0: 3707ff5b    	tbnz	w27, #0x0, 0x100002eb8 <__text+0x27b8>
+100002ed4: d3537b08    	ubfx	x8, x24, #19, #12
+100002ed8: 9ad32108    	lsl	x8, x8, x19
+100002edc: 8b100101    	add	x1, x8, x16
+100002ee0: 9b117c28    	mul	x8, x1, x17
+100002ee4: 93c88102    	ror	x2, x8, #0x20
+100002ee8: 8a1c0048    	and	x8, x2, x28
+100002eec: d37df108    	lsl	x8, x8, #3
+100002ef0: 3ce86b40    	ldr	q0, [x26, x8]
+100002ef4: 53197c48    	lsr	w8, w2, #25
+100002ef8: 4e010d01    	dup.16b	v1, w8
+100002efc: 6e218c01    	cmeq.16b	v1, v0, v1
+100002f00: 4e221c21    	and.16b	v1, v1, v2
+100002f04: 4e23bc21    	addp.16b	v1, v1, v3
+100002f08: 4e21bc21    	addp.16b	v1, v1, v1
+100002f0c: 4e21bc21    	addp.16b	v1, v1, v1
+100002f10: 1e260028    	fmov	w8, s1
+100002f14: 34fffc48    	cbz	w8, 0x100002e9c <__text+0x279c>
+100002f18: 8a0a0049    	and	x9, x2, x10
+100002f1c: 5ac00108    	rbit	w8, w8
+100002f20: 5ac01108    	clz	w8, w8
+100002f24: 8b090d08    	add	x8, x8, x9, lsl #3
+100002f28: eb16011f    	cmp	x8, x22
+100002f2c: 54fffc62    	b.hs	0x100002eb8 <__text+0x27b8>
+100002f30: b8687960    	ldr	w0, [x11, x8, lsl #2]
+100002f34: eb00019f    	cmp	x12, x0
+100002f38: 540000c9    	b.ls	0x100002f50 <__text+0x2850>
+100002f3c: f86079a8    	ldr	x8, [x13, x0, lsl #3]
+100002f40: eb01011f    	cmp	x8, x1
+100002f44: 54000061    	b.ne	0x100002f50 <__text+0x2850>
+100002f48: f86079e8    	ldr	x8, [x15, x0, lsl #3]
+100002f4c: 17ffffdc    	b	0x100002ebc <__text+0x27bc>
+
+Cinder O3 scalar.o, nested_calls. x22 is restored on both exits.
+00000000000009a0 <_nested_calls>:
+     9a0: a9bf7bfd     	stp	x29, x30, [sp, #-0x10]!
+     9a4: 910003fd     	mov	x29, sp
+     9a8: d10383ff     	sub	sp, sp, #0xe0
+     9ac: f9004bf3     	str	x19, [sp, #0x90]
+     9b0: f9004ff4     	str	x20, [sp, #0x98]
+     9b4: f90053f5     	str	x21, [sp, #0xa0]
+     9b8: f90057f6     	str	x22, [sp, #0xa8]
+     9bc: f9005bf7     	str	x23, [sp, #0xb0]
+     9c0: f9005ff8     	str	x24, [sp, #0xb8]
+     9c4: f90063f9     	str	x25, [sp, #0xc0]
+     9c8: f90067fa     	str	x26, [sp, #0xc8]
+     9cc: f9006bfb     	str	x27, [sp, #0xd0]
+     9d0: f9006ffc     	str	x28, [sp, #0xd8]
+     9d4: aa0003f5     	mov	x21, x0
+     9d8: f90007e1     	str	x1, [sp, #0x8]
+     9dc: aa0203f6     	mov	x22, x2
+     9e0: aa0303f7     	mov	x23, x3
+     9e4: aa0403f8     	mov	x24, x4
+     9e8: aa0503f9     	mov	x25, x5
+     9ec: aa0603fa     	mov	x26, x6
+     9f0: aa0703fb     	mov	x27, x7
+     9f4: f9400ba9     	ldr	x9, [x29, #0x10]
+     9f8: aa0903fc     	mov	x28, x9
+     9fc: f9400fa9     	ldr	x9, [x29, #0x18]
+     a00: f90027e9     	str	x9, [sp, #0x48]
+     a04: f94013a9     	ldr	x9, [x29, #0x20]
+     a08: f9002be9     	str	x9, [sp, #0x50]
+     a0c: f94017a9     	ldr	x9, [x29, #0x28]
+     a10: f9002fe9     	str	x9, [sp, #0x58]
+     a14: f10002bf     	cmp	x21, #0x0
+     a18: 5400004c     	b.gt	0xa20 <_nested_calls+0x80>
+     a1c: 14000064     	b	0xbac <_nested_calls+0x20c>
+     a20: f9000bf6     	str	x22, [sp, #0x10]
+     a24: f94007f6     	ldr	x22, [sp, #0x8]
+     a28: d2800069     	mov	x9, #0x3                ; =3
+     a2c: aa1603f3     	mov	x19, x22
+     a30: aa0903f6     	mov	x22, x9
+     a34: d2800062     	mov	x2, #0x3                ; =3
+     a38: aa1503e1     	mov	x1, x21
+     a3c: aa1303e0     	mov	x0, x19
+     a40: 94000000     	bl	0xa40 <_nested_calls+0xa0>
+		0000000000000a40:  ARM64_RELOC_BRANCH26	_combine_args
+     a44: aa0003f4     	mov	x20, x0
+     a48: d340168d     	ubfx	x13, x20, #0, #6
+     a4c: f10045bf     	cmp	x13, #0x11
+     a50: 54000220     	b.eq	0xa94 <_nested_calls+0xf4>
+     a54: d10006d3     	sub	x19, x22, #0x1
+     a58: b5000113     	cbnz	x19, 0xa78 <_nested_calls+0xd8>
+     a5c: ca150296     	eor	x22, x20, x21
+     a60: d10006b5     	sub	x21, x21, #0x1
+     a64: f10002bf     	cmp	x21, #0x0
+     a68: 540000ec     	b.gt	0xa84 <_nested_calls+0xe4>
+     a6c: f90007f6     	str	x22, [sp, #0x8]
+     a70: f9400bf6     	ldr	x22, [sp, #0x10]
+     a74: 1400004e     	b	0xbac <_nested_calls+0x20c>
+     a78: aa1303f6     	mov	x22, x19
+     a7c: aa1403f3     	mov	x19, x20
+     a80: 17ffffed     	b	0xa34 <_nested_calls+0x94>
+     a84: d2800069     	mov	x9, #0x3                ; =3
+     a88: aa1603f3     	mov	x19, x22
+     a8c: aa0903f6     	mov	x22, x9
+     a90: 17ffffe9     	b	0xa34 <_nested_calls+0x94>
+     a94: f90007f6     	str	x22, [sp, #0x8]
+     a98: f9400bf6     	ldr	x22, [sp, #0x10]
+     a9c: 14000001     	b	0xaa0 <_nested_calls+0x100>
+     aa0: aa1403f5     	mov	x21, x20
+
+Cinder quotient correction. Carry out means the negative residual crossed zero.
+10010ad00: 9b0280a6    	msub	x6, x5, x2, x0
+10010ad04: 9bc37ca7    	umulh	x7, x5, x3
+10010ad08: 9b037ca8    	mul	x8, x5, x3
+10010ad0c: eb080021    	subs	x1, x1, x8
+10010ad10: fa0700c6    	sbcs	x6, x6, x7
+10010ad14: 54000202    	b.hs	0x10010ad54 <_main+0x107344>
+10010ad18: d10004a5    	sub	x5, x5, #0x1
+10010ad1c: ab030021    	adds	x1, x1, x3
+10010ad20: ba0200c6    	adcs	x6, x6, x2
+10010ad24: 54000182    	b.hs	0x10010ad54 <_main+0x107344>
+10010ad28: d10004a5    	sub	x5, x5, #0x1
+10010ad2c: ab030021    	adds	x1, x1, x3
+10010ad30: ba0200c6    	adcs	x6, x6, x2
+10010ad34: 54000102    	b.hs	0x10010ad54 <_main+0x107344>
+10010ad38: d10004a5    	sub	x5, x5, #0x1
+10010ad3c: ab030021    	adds	x1, x1, x3
+10010ad40: ba0200c6    	adcs	x6, x6, x2
+10010ad44: 54000082    	b.hs	0x10010ad54 <_main+0x107344>
+10010ad48: d10004a5    	sub	x5, x5, #0x1
+10010ad4c: ab030021    	adds	x1, x1, x3
+10010ad50: ba0200c6    	adcs	x6, x6, x2
+10010ad54: aa0503e0    	mov	x0, x5
+10010ad58: a9000486    	stp	x6, x1, [x4]
+10010ad5c: d65f03c0    	ret
+
+Cinder small balanced product. Scratch alignment before the split.
+100115440: a9bf7bfd    	stp	x29, x30, [sp, #-0x10]!
+100115444: 910003fd    	mov	x29, sp
+100115448: d10ac3ff    	sub	sp, sp, #0x2b0
+10011544c: f90143f3    	str	x19, [sp, #0x280]
+100115450: f90147f4    	str	x20, [sp, #0x288]
+100115454: f9014bf5    	str	x21, [sp, #0x290]
+100115458: f9014ff6    	str	x22, [sp, #0x298]
+10011545c: f90153f7    	str	x23, [sp, #0x2a0]
+100115460: aa0003f4    	mov	x20, x0
+100115464: aa0103f6    	mov	x22, x1
+100115468: aa0203f7    	mov	x23, x2
+10011546c: aa0303f3    	mov	x19, x3
+100115470: 910023f5    	add	x21, sp, #0x8
+100115474: f100227f    	cmp	x19, #0x8
+100115478: 5400006b    	b.lt	0x100115484 <_main+0x111a74>
+10011547c: f100667f    	cmp	x19, #0x19
+100115480: 5400014d    	b.le	0x1001154a8 <_main+0x111a98>
+100115484: aa1303e4    	mov	x4, x19
+100115488: aa1703e3    	mov	x3, x23
+10011548c: aa1303e2    	mov	x2, x19
+100115490: aa1603e1    	mov	x1, x22
+100115494: aa1403e0    	mov	x0, x20
+100115498: 940134a0    	bl	0x100162718 <_main+0x15ed08>
+10011549c: aa0003f4    	mov	x20, x0
+1001154a0: aa1403e0    	mov	x0, x20
+1001154a4: 14000011    	b	0x1001154e8 <_main+0x111ad8>
+1001154a8: 9100066d    	add	x13, x19, #0x1
+1001154ac: 9341fdae    	asr	x14, x13, #1
+1001154b0: d34005cd    	ubfx	x13, x14, #0, #2
+1001154b4: f10009bf    	cmp	x13, #0x2
+1001154b8: 54000061    	b.ne	0x1001154c4 <_main+0x111ab4>
+1001154bc: 9101fead    	add	x13, x21, #0x7f
+1001154c0: 9279e1b5    	and	x21, x13, #0xffffffffffffff80
+1001154c4: d2800005    	mov	x5, #0x0                ; =0
+1001154c8: aa1503e4    	mov	x4, x21
+1001154cc: aa1303e3    	mov	x3, x19
+1001154d0: aa1703e2    	mov	x2, x23
+1001154d4: aa1603e1    	mov	x1, x22
+1001154d8: aa1403e0    	mov	x0, x20
+1001154dc: 940136ef    	bl	0x100163098 <_main+0x15f688>
+1001154e0: aa0003f4    	mov	x20, x0
+1001154e4: aa1403e0    	mov	x0, x20
+1001154e8: f94143f3    	ldr	x19, [sp, #0x280]
+1001154ec: f94147f4    	ldr	x20, [sp, #0x288]
+1001154f0: f9414bf5    	ldr	x21, [sp, #0x290]
+1001154f4: f9414ff6    	ldr	x22, [sp, #0x298]

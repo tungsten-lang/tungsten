@@ -1,0 +1,8 @@
+import modular.busemann_four_points
+
+#axioms bp.nonneg
+#axioms bp.zero
+#axioms bp.sym
+#axioms bp.pair_zero
+#axioms bp.young
+#axioms bp.scaled

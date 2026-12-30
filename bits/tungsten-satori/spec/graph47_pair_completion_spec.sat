@@ -1,4 +1,4 @@
-import graph47_pair_completion
+import graph47.pair_completion
 
 + tjq.band : g47.band 319 = 0 ∧ g47.band 320 = 1 ∧ g47.band 640 = 2 ∧ g47.band 957 = 2
   decide

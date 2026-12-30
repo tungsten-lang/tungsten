@@ -1,5 +1,5 @@
-import dyadic_pair_strict
-import dyadic_wire_limit
+import dyadic.pair_strict
+import dyadic.wire_limit
 
 -> dsq.x : sc.Expr := sc_arg 0
 -> dsq.y : sc.Expr := sc_arg 1

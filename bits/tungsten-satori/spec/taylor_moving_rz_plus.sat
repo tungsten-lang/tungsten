@@ -1,0 +1,11 @@
+import modular.taylor_moving_rz_plus
+
+#axioms ac.rz_plus
+#axioms ac.rz_piece
+#axioms ac.rz_combine
+#axioms ac.rz_section
+#axioms ac.rz_include
+#axioms ac.rz_limit
+#axioms ac.rz_value
+#axioms ac.rz_read
+#axioms ac.rz_tracked

@@ -1,0 +1,50 @@
+-- Select actual indices from a bounded array. The same coefficients
+-- interpolate its dot products against every test vector.
+import finite.pair_reconstruction
+import finite.dot_join
+
+-> fri.pivots (k n d : ℕ) (X : ℕ → ℕ → ℝ) (T : ℕ → ℕ) (P : ℕ → ℕ → ℝ) : Prop :=
+  (∀ i < d, T i < n) ∧ fbi.pair k d P (fun i => X (T i))
+
++ fri.choose (k n : ℕ) (X : ℕ → ℕ → ℝ) :
+    ∃ d T P, d ≤ k ∧ fri.pivots k n d X T P ∧
+      ∀ z, fbi.orth k d (fun i => X (T i)) z → fbi.orth k n X z
+  by_contra bad
+  have b : ∀ d : ℕ, d ≤ k+1 → ∃ T P, fri.pivots k n d X T P
+    induction d with a d ih a
+    · exact ⟨(fun i => i),fp.unit,by intro i hi; omega,by intro i hi; omega⟩
+    · rw [succ_eq_add_one.nat] at a ⊢
+      obtain ⟨T,P,h⟩ := ih (by omega)
+      have t : ∃ z, ∃ j < n, fbi.orth k d (fun i => X (T i)) z ∧ finite_l2.dot k (X j) z ≠ 0
+        by_contra g; apply bad; refine ⟨d,T,P,by omega,h,?_⟩
+        intro z p j hj; by_contra v; exact g ⟨z,j,hj,p,v⟩
+      obtain ⟨z,j,hj,f,r⟩ := t
+      let u := fdj.scale (1/finite_l2.dot k (X j) z) z
+      have e : finite_l2.dot k u (X j) = 1
+        rw [u_def,fdj.left,finite_l2.dot_comm k z,mul_div_cancel.real _ _ r]
+      have v : fbi.orth k d (fun i => X (T i)) u
+        intro i hi; rw [finite_l2.dot_comm,u_def,fdj.left,finite_l2.dot_comm k z,f i hi]; ring
+      have l := fbi.extend k d P _ h.2 u (X j) v e
+      refine ⟨(fun i => if i = d then j else T i),fbi.clear k d P u (X j),?_,?_⟩
+      · intro i hi; by_cases w : i = d
+        · rw [if_pos w]; exact hj
+        rw [if_neg w]; exact h.1 i (by omega)
+      intro i hi s hs; have o := l i hi s hs
+      unfold fbi.more at o; by_cases q : s = d
+      · rw [if_pos q] at o ⊢; exact o
+      · rw [if_neg q] at o ⊢; exact o
+  obtain ⟨T,P,h⟩ := b (k+1) (by omega)
+  have l := fbi.bound k (k+1) _ _ h.2; omega
+
++ fri.interpolate (k n : ℕ) (X : ℕ → ℕ → ℝ) :
+    ∃ d T L, d ≤ k ∧ (∀ i < d, T i < n) ∧
+      ∀ z, ∀ j < n, finite_l2.dot k (X j) z =
+        finite_l2.dot d (fun i => finite_l2.dot k (X (T i)) z) (L j)
+  obtain ⟨d,T,P,b,h,g⟩ := fri.choose k n X
+  refine ⟨d,T,(fun j => fbi.map k P (X j)),b,h.1,?_⟩
+  intro z j hj
+  have t := g _ (fbi.residual k d P _ h.2 z) j hj
+  rw [fbi.rest_dot,fbi.adjoint] at t
+  have v : finite_l2.dot k (X j) z =
+      finite_l2.dot d (fbi.map k (fun i => X (T i)) z) (fbi.map k P (X j)) := by linarith
+  exact v

@@ -1,5 +1,5 @@
-import finite_diagonal_optimum
-import simple_pairing_no_five
+import finite.diagonal_optimum
+import simple.pairing_no_five
 
 + fpt.weak : forr.test 5 14 16
   decide

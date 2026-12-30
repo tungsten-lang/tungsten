@@ -3,7 +3,7 @@
 --   pu = Qy − z(z+1),     s = y − Q(Q+u²),
 --   pF = Q − s² + u²,    pJ = z − sQ.
 -- A unit p gives a unique solution over any commutative ring.
-import finite_cover
+import finite.cover
 import localized_derivation
 
 structure chart_data α := (u : α) (s : α) (f : α) (j : α)

@@ -399,7 +399,7 @@
     order = clang_dispatch_order_path()
     if order != nil
       tuning += "|order=" + wyhash64_hex_string(read_file(order))
-  ["irbin-v7-root-context", tuning, incremental_root_context(), c_includes, incremental_abs_path(file_path), incremental_abs_path(out_path), exe, em.to_s(), cc_identity, ar_identity, release_mode.to_s(), debug_enabled.to_s(), cpu_target_mode, march_flags(), dev_mode.to_s(), fast_mode.to_s(), math_mode.to_s(), opt_level_override, extra_opt_flags.join(","), frame_pointers.to_s(), intern_algo, no_lto.to_s(), explicit_lto.to_s() + ":" + full_lto.to_s(), cross_target, cross_sysroot, ra, ram, perf_instrument_mode.to_s(), incremental_env_s("TUNGSTEN_PERF_INSTRUMENT"), incremental_env_s("SDKROOT"), incremental_env_s("MACOSX_DEPLOYMENT_TARGET"), incremental_env_s("CPATH"), incremental_env_s("C_INCLUDE_PATH"), incremental_env_s("CPLUS_INCLUDE_PATH"), incremental_env_s("LIBRARY_PATH"), incremental_env_s("PKG_CONFIG_PATH"), incremental_env_s("PKG_CONFIG_LIBDIR"), incremental_env_s("TLS"), incremental_env_s("TUNGSTEN_TLS"), incremental_env_s("TUNGSTEN_TLS_CFLAGS"), incremental_env_s("TUNGSTEN_TLS_LDFLAGS"), incremental_env_s("TUNGSTEN_GPU_DIALECTS"), incremental_env_s("TUNGSTEN_CLANG_OPT"), incremental_env_s("TUNGSTEN_MARCH_ARGS"), incremental_env_s("TUNGSTEN_CARRY_UNROLL"), incremental_env_s("TUNGSTEN_LOOP_LANES"), incremental_env_s("TUNGSTEN_REVERSE_LOOPS"), incremental_env_s("TUNGSTEN_FLOAT_PARAMS"), incremental_env_s("TUNGSTEN_UNROLL_LOOPS"), incremental_env_s("TUNGSTEN_FREE"), incremental_env_s("TUNGSTEN_LOOP_RELEASE"), incremental_env_s("TUNGSTEN_PARAM_INFER"), incremental_env_s("TUNGSTEN_DEMOTE_TOP_LEVEL"), incremental_env_s("TUNGSTEN_MIMALLOC"), incremental_env_s("TUNGSTEN_LLVM_FASTCC"), incremental_env_s("TUNGSTEN_BOUNDS_CHECKS"), incremental_env_s("TUNGSTEN_PARALLEL_CODEGEN"), incremental_env_s("TUNGSTEN_CORE_REACHABILITY"), incremental_env_s("TUNGSTEN_LAZY_CONTENT_HASH"), incremental_env_s("TUNGSTEN_DYNAMIC_EXPORTS"), incremental_env_s("TUNGSTEN_C_INCLUDES"), incremental_env_s("TUNGSTEN_DEFINES"), incremental_env_s("TUNGSTEN_SERVICE_BINDINGS"), incremental_env_s("BIT_HOME"), incremental_env_s("TUNGSTEN_ROOT"), incremental_env_s("TUNGSTEN_CC"), incremental_env_s("TUNGSTEN_AR"), incremental_env_s("TUNGSTEN_BACKEND"), incremental_env_s("TUNGSTEN_SYMBOL_PREFIX_HEX"), info_plist_identity(), defs].join("|")
+  ["irbin-v7-root-context", tuning, incremental_root_context(), c_includes, incremental_abs_path(file_path), incremental_abs_path(out_path), exe, em.to_s(), cc_identity, ar_identity, release_mode.to_s(), debug_enabled.to_s(), cpu_target_mode, march_flags(), dev_mode.to_s(), fast_mode.to_s(), math_mode.to_s(), opt_level_override, extra_opt_flags.join(","), frame_pointers.to_s(), intern_algo, no_lto.to_s(), explicit_lto.to_s() + ":" + full_lto.to_s(), cross_target, cross_sysroot, ra, ram, perf_instrument_mode.to_s(), incremental_env_s("TUNGSTEN_PERF_INSTRUMENT"), incremental_env_s("SDKROOT"), incremental_env_s("MACOSX_DEPLOYMENT_TARGET"), incremental_env_s("CPATH"), incremental_env_s("C_INCLUDE_PATH"), incremental_env_s("CPLUS_INCLUDE_PATH"), incremental_env_s("LIBRARY_PATH"), incremental_env_s("PKG_CONFIG_PATH"), incremental_env_s("PKG_CONFIG_LIBDIR"), incremental_env_s("TLS"), incremental_env_s("TUNGSTEN_TLS"), incremental_env_s("TUNGSTEN_TLS_CFLAGS"), incremental_env_s("TUNGSTEN_TLS_LDFLAGS"), incremental_env_s("TUNGSTEN_TLS_PREFIX"), tls_ldflags(), incremental_env_s("TUNGSTEN_GPU_DIALECTS"), incremental_env_s("TUNGSTEN_CLANG_OPT"), incremental_env_s("TUNGSTEN_MARCH_ARGS"), incremental_env_s("TUNGSTEN_CARRY_UNROLL"), incremental_env_s("TUNGSTEN_LOOP_LANES"), incremental_env_s("TUNGSTEN_REVERSE_LOOPS"), incremental_env_s("TUNGSTEN_FLOAT_PARAMS"), incremental_env_s("TUNGSTEN_UNROLL_LOOPS"), incremental_env_s("TUNGSTEN_FREE"), incremental_env_s("TUNGSTEN_LOOP_RELEASE"), incremental_env_s("TUNGSTEN_PARAM_INFER"), incremental_env_s("TUNGSTEN_DEMOTE_TOP_LEVEL"), incremental_env_s("TUNGSTEN_MIMALLOC"), incremental_env_s("TUNGSTEN_LLVM_FASTCC"), incremental_env_s("TUNGSTEN_BOUNDS_CHECKS"), incremental_env_s("TUNGSTEN_PARALLEL_CODEGEN"), incremental_env_s("TUNGSTEN_CORE_REACHABILITY"), incremental_env_s("TUNGSTEN_LAZY_CONTENT_HASH"), incremental_env_s("TUNGSTEN_DYNAMIC_EXPORTS"), incremental_env_s("TUNGSTEN_C_INCLUDES"), incremental_env_s("TUNGSTEN_DEFINES"), incremental_env_s("TUNGSTEN_SERVICE_BINDINGS"), incremental_env_s("BIT_HOME"), incremental_env_s("TUNGSTEN_ROOT"), incremental_env_s("TUNGSTEN_CC"), incremental_env_s("TUNGSTEN_AR"), incremental_env_s("TUNGSTEN_BACKEND"), incremental_env_s("TUNGSTEN_SYMBOL_PREFIX_HEX"), info_plist_identity(), defs].join("|")
 
 # Content-addressed final-link cache. The early irbin cache deliberately keys
 # source and output paths so it can skip every compiler phase. This cache keys
@@ -432,7 +432,7 @@
   incremental_abs_path(runtime_objs) + ":" + (mt == nil ? "missing" : mt.to_s())
 
 -> link_artifact_cache_slot(ll_text, runtime_objs, needs_zstd)
-  if !incremental_cache_enabled?() || env("TUNGSTEN_LINK_CACHE") == "0"
+  if session_mode || !incremental_cache_enabled?() || env("TUNGSTEN_LINK_CACHE") == "0"
     return nil
   # A path-valued C include can itself include arbitrary headers. Reusing only
   # from its own mtime would be unsound, so leave FFI builds on the ordinary
@@ -517,8 +517,9 @@
 
 # A warm build bypasses lowering. Replay only on a confirmed hit, after
 # every dependency and the installed binary have passed validation.
--> replay_deprecations
-  g_incremental[:deprecations].each -> (warning)
+-> replay_deprecations(warnings)
+  return if warnings == nil
+  warnings.each -> (warning)
     ccall("w_eputs", warning)
 
 # Manifest check plus install: on success the cached binary + sidemap land
@@ -531,7 +532,7 @@
   # running process dies SIGKILL from code-sign invalidation).
   if !driver_copy_file_atomic(slot + ".bin", out_path, true)
     return false
-  replay_deprecations()
+  replay_deprecations(g_incremental[:deprecations])
   # In use: keep the store's age sweep away (renewed at most once a day).
   raw_path = env("PATH")
   if raw_path != nil && raw_path != ""
@@ -628,7 +629,7 @@
   # intermediate artifacts a cache hit would never produce).
   incr_slot = nil
   incr_id = nil
-  if !emit_wire && !emit_ll_only_arg && !keep_ll && incremental_env_s("TUNGSTEN_LL_PATH") == "" && incremental_env_s("TUNGSTEN_LL_DONE_MARKER") == "" && incremental_cache_enabled?
+  if !session_mode && !affected_mode && !emit_wire && !emit_ll_only_arg && !keep_ll && incremental_env_s("TUNGSTEN_LL_PATH") == "" && incremental_env_s("TUNGSTEN_LL_DONE_MARKER") == "" && incremental_cache_enabled?
     incr_id = incremental_identity(file_path, out_path)
     if incr_id != nil
       incr_slot = incremental_cache_slot(file_path, out_path, incr_id)
@@ -808,7 +809,7 @@
   ok = false
   begin
     if run_cache_current?(source_path, stage, binary)
-      replay_deprecations()
+      replay_deprecations(g_incremental[:deprecations])
       ok = true
     else
       ok = compile_one(source_path, stage, false, verbose, intern_algo, false, true, false)
@@ -840,10 +841,20 @@
 # or linking. This is the same stage-2 frontend used by executable builds, so
 # `tungsten -c` cannot accept a different language from `tungsten compile`.
 -> check_one(file_path, verbose = false)
-  loader = Loader.new(verbose)
-  ast = loader.load_program_ast(file_path)
-  compile_to_wire(ast, file_path, verbose, fast_mode, math_mode, loader.manifest_files())
-  gpu_preflight(ast, file_path)
+  slot = feedback_slot(file_path, "check", verbose)
+  if slot != nil && feedback_current?(slot[:previous])
+    feedback_trace("hit")
+    replay_deprecations(slot[:previous][:deprecations])
+  else
+    feedback_trace(slot == nil ? "bypass" : "miss")
+    inputs = slot == nil ? nil : {probes: {}, sources: {}}
+    loader = Loader.new(verbose, inputs)
+    ast = loader.load_program_ast(file_path)
+    lower_ast(ast, file_path, verbose, fast_mode, build_defines, math_mode, false, loader.manifest_files())
+    gpu = gpu_preflight(ast, file_path)
+    if slot != nil && gpu[:kernels].size() == 0 && loader_toolchain_state[:split_warning] != true && feedback_current?(inputs)
+      inputs[:deprecations] = ast_get(ast, :deprecation_warnings)
+      feedback_publish(slot, inputs)
   << "200 OK"
   true
 

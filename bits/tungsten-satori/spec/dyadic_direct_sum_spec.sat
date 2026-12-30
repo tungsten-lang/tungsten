@@ -1,4 +1,4 @@
-import dyadic_direct_sum
+import dyadic.direct_sum
 
 -- A word can cross a block boundary at every digit. Both wire
 -- digits are independent in the open order, even off the diagonal.

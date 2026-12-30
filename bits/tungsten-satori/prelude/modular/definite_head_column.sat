@@ -1,0 +1,31 @@
+-- A column whose tail already contributes the full diagonal
+-- pairing has no component in a positive definite summand.
+import modular.graded_block_isometry
+import modular.cm_gram_descent
+
++ cuwa.head_column.zero (n b : ℕ) (le : b≤n) (H X : Mat n n)
+    (head : ∀ i<n, ∀ t<n, i<b ∨ t<b → H i t=cmat.id i t)
+    (u : cmat.is_unitary n H X) (j : ℕ) (hj : j<n) (out : b≤j)
+    (tail : ∀ t<n, b≤t → complex.mul (cmat.mul n (cmat.adj X) H j t) (X t j)=
+      complex.mul (H j t) (cmat.id t j)) :
+    ∀ i<b, X i j=complex.zero
+  set f := fun t => complex.mul (complex.conj (X t j)) (X t j) with hf
+  have split : cmat.mul n (cmat.mul n (cmat.adj X) H) X j j=
+      complex.add (csum b f) (cmat.mul n H cmat.id j j)
+    rw [←csum.truncate b n le f]
+    unfold cmat.mul; rw [←csum.add]; apply csum.congr
+    intro t ht; by_cases h : t<b
+    · have p : cmat.mul n (cmat.adj X) H j t=complex.conj (X t j)
+        have eq : cmat.mul n (cmat.adj X) H j t=cmat.mul n (cmat.adj X) cmat.id j t
+          unfold cmat.mul; apply csum.congr; intro i hi; rw [head i hi t ht (by right; exact h)]
+        rw [eq,cmat.mul_id_right n _ j t ht]; rfl
+      unfold cmat.mul at p
+      have z : cmat.id t j=complex.zero := by unfold cmat.id; rw [if_neg (by omega)]
+      rw [p,if_pos h,hf,z]; ring
+    rw [if_neg h,complex.zero_add]; exact tail t ht (by omega)
+  rw [u j hj j hj,cmat.mul_id_right n H j j hj] at split
+  have z : csum b f=complex.zero
+    have e : csum b f=complex.sub (complex.add (csum b f) (H j j)) (H j j) := by ring
+    rw [e,←split]; ring
+  rw [hf] at z
+  exact cm_gram.self_zero b (fun i => X i j) z

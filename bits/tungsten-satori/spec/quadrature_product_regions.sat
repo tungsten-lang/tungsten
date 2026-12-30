@@ -1,0 +1,5 @@
+import modular.quadrature_product_regions
+
+#axioms real_prod.indicator
+#axioms amp.region.product
+#axioms amp.homogeneous.product

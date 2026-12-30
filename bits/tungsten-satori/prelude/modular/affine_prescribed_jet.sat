@@ -1,0 +1,49 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Multiply by one factor per zero. At each earlier
+-- mark the factor scales the prescribed value by a
+-- nonzero difference, so the target can be chosen first.
+import modular.affine_interpolation_zeros
+import modular.affine_rank_construction
+
++ ez.N_next (L : ℕ → ℕ) (n : ℕ) : ez.N L (n+1)=ez.N L n+2*L n
+  unfold ez.N;rw [sum_below_succ]
+
++ ez.insert (P : JetGeometry σ η) (a : ez.algebra P.A) (b : ez.scalars P)
+    (L : ℕ → ℕ) (n r : ℕ) (d : n<r)
+    (h : ∀ k, ez.N L n<k → ∀ v, ∃ x, ez.clear P.A L n k x ∧ ez.jet P.A r k x 0=v) (j : ℕ) :
+    ∀ k, ez.N L n+j<k → ∀ v, ∃ x, ez.clear P.A L n k x ∧ ez.ord P.A n j k x ∧ ez.jet P.A r k x 0=v
+  induction j with k l v j ih k l v
+  · obtain ⟨x,t,u⟩ := h k (by omega) v
+    exact ⟨x,t,⟨t.1,by intro i w;omega⟩,u⟩
+  obtain ⟨w,e⟩ := b.1 r n (by omega) v
+  obtain ⟨x,t,u,g⟩ := ih (k-1) (by omega) w
+  have q : k=k-1+1 := by omega
+  rw [q,succ_eq_add_one.nat]
+  refine ⟨ez.mul P.A n x,ez.hide P.A a L n n _ x t,(ez.order P.A a n j _ x t.1).mpr u,?_⟩
+  rw [ez.first P.A a r n _ x t.1,g,e]
+
++ ez.prescribe (P : JetGeometry σ η) (a : ez.algebra P.A) (b : ez.scalars P)
+    (L : ℕ → ℕ) (r n : ℕ) :
+    n≤r → ∀ k, ez.N L n<k → ∀ v, ∃ x, ez.clear P.A L n k x ∧ ez.jet P.A r k x 0=v
+  induction n with d k l v n ih d k l v
+  · unfold ez.N at l;rw [sum_below_zero] at l
+    obtain ⟨x,t,u⟩ := ez.constant P.A a r v k l
+    exact ⟨x,⟨t,by intro i y;omega⟩,u⟩
+  rw [succ_eq_add_one.nat,ez.N_next] at l
+  obtain ⟨x,t,u,g⟩ := ez.insert P a b L n r (by omega) (ih (by omega)) (2*L n) k l v
+  refine ⟨x,⟨t.1,?_⟩,g⟩;intro i m
+  by_cases z : i=n
+  · rw [z];exact u
+  exact t.2 i (by omega)
+
++ ez.prescribe_row (P : JetGeometry σ η) (a : ez.algebra P.A) (b : ez.scalars P)
+    (L : ℕ → ℕ) (n j : ℕ) :
+    ∀ k, ez.N L n+j<k → ∀ v, ∃ x, ez.clear P.A L n k x ∧ ez.ord P.A n j k x ∧ ez.jet P.A n k x j=v
+  induction j with k l v j ih k l v
+  · obtain ⟨x,t,u⟩ := ez.prescribe P a b L n n (by omega) k (by omega) v
+    exact ⟨x,t,⟨t.1,by intro i y;omega⟩,u⟩
+  obtain ⟨x,t,u,g⟩ := ih (k-1) (by omega) v
+  have q : k=k-1+1 := by omega
+  rw [q,succ_eq_add_one.nat]
+  refine ⟨ez.mul P.A n x,ez.hide P.A a L n n _ x t,(ez.order P.A a n j _ x t.1).mpr u,?_⟩
+  rw [ez.local P.A a n _ x t.1,g]

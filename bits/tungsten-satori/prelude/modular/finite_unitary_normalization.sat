@@ -1,0 +1,31 @@
+-- Apply the inverse of a norm-one scalar to a class representative.
+-- Its coordinate map then acquires the original scalar.
+import modular.finite_frame_unitary_gram
+import modular.finite_block_isometry
+import modular.cm_divided_pullback
+
+-> fher.normalize_class (u : (ℂ → ℝ) → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    (ℂ → ℝ) → ℕ → ℕ → ℂ := fher.dilate (fun w => complex.inv (u w)) X
+
++ fher.normalize_class.inverse (u : (ℂ → ℝ) → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (nz : ∀ w, u w≠complex.zero) (unit : ∀ w, complex.mul (u w) (complex.conj (u (cm_conj_place w)))=complex.one)
+    (w : ℂ → ℝ) : ccpa.ginv (fher.normalize_class u X) w=cmat.scalar_multiple (u w) (ccpa.ginv X w)
+  have e : complex.inv (complex.conj (u (cm_conj_place w)))=u w
+    apply complex.inv_unique; rw [complex.mul_comm,unit w]
+  funext i; funext j; unfold ccpa.ginv fher.normalize_class fher.dilate cmat.adj cmat.scalar_multiple
+  rw [complex.conj_mul,complex.conj_inv _ (nz (cm_conj_place w)),e]
+
++ fher.normalize_class.ok (d N b : ℕ) (f : csubfield (cm_field d N))
+    (u : (ℂ → ℝ) → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : cm_finite_phase.idele (cm_field d N) u)
+    (unit : ∀ w, complex.mul (u w) (complex.conj (u (cm_conj_place w)))=complex.one)
+    (x : cwct.ok d N b X) : cwct.ok d N b (fher.normalize_class u X)
+  refine ⟨?_,fher.rep.dilate _ f b _ X (cm_finite_phase.idele.inv _ u a) x.2⟩
+  intro w i hi j hj
+  have e := fher.normalize_class.inverse u X a.nz unit w
+  rw [ccpa.ginv_eq,ccpa.ginv_eq] at e
+  rw [e]; unfold fher.normalize_class fher.dilate
+  rw [cmat.scalar_multiple.product,complex.mul_inv_cancel _ (a.nz w),complex.one_mul,x.1 w i hi j hj]
+
++ cmat.apply.scalar_multiple (n : ℕ) (a : ℂ) (M : ℕ → ℕ → ℂ) (y : ℕ → ℂ) (i : ℕ) :
+    cmat.apply n (cmat.scalar_multiple a M) y i=complex.mul a (cmat.apply n M y i)
+  exact cmat.scalar_multiple_mul n a M (fun t _ => y t) i 0

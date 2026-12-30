@@ -1,4 +1,4 @@
-import simple_mixed_dimension
+import simple.mixed_dimension
 
 + trk.correction (A B : ℕ → ℕ → ℝ) (p : spn.frame 7 28 A B) :
     ∃ U V, flm.law 7 28 A B (fun i => 1/spn.gap 7 A B i) U V

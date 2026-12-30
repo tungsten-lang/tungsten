@@ -1,0 +1,63 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The site supplies the underlying spaces. The observer,
+-- Taylor module and span comparison are computed from it.
+import modular.affine_observed_tables
+import modular.parabolic_indexed_triples
+import modular.parabolic_extension_from_ranks
+
+structure SectionSite σ τ η :=
+  (geom : JetGeometry σ η)
+  (family : SectionFamily τ η)
+  (rank : (σ → Prop) → ℝ)
+
+-> iz.jets (D : ρ → SectionSite σ τ η) (k : ρ) : TaylorModule σ := (((D k).geom).A).J
+
+-> iz.local (M : SectionSite σ τ η) (P : UnitPencil α δ) (V : δ → α)
+    (s : ℕ → ℕ) (p : ℕ) (C : SectionChart α σ) : Prop :=
+  iz.shape C P.U ∧ bz.linear C ∧ ez.stable M.geom C ∧
+    (∃ b, az.tests P V C.a b) ∧ az.space P.U C.a C.H M.rank (C.B^2) ∧
+    iz.grids M.geom M.family M.rank C P V s p
+
+-> iz.data (D : ρ → SectionSite σ τ η) (P : UnitPencil α δ) (V : δ → α)
+    (i : ℕ) (T : OrbitTriple α) (p : ℕ) : Prop :=
+  az.fibre P V ∧ ∃ k, iz.model (D k).geom (D k).family (D k).rank ∧
+    hz.geometry (D k).geom (D k).family p ∧ ∃ C : SectionChart α σ,
+    iz.local (D k) P V (bz.nodes T i) p (iz.chart (D k).geom (D k).family (D k).rank C)
+
+-> iz.triple (D : ρ → SectionSite σ τ η) (P : UnitPencil α δ) (F : ℕ → δ → α)
+    (T : OrbitTriple α) (g : δ) (p : ℕ) : Prop :=
+  yx.distinct T ∧ yx.triple P T g ∧ ∀ i, yx.last T<i → iz.data D P (F i) i T p
+
++ iz.observe (D : ρ → SectionSite σ τ η) (P : UnitPencil α δ) (m : ℕ) (h : yx.base P m)
+    (V : δ → α) (i : ℕ) (T : OrbitTriple α) (d : yx.distinct T) (l : yx.last T<i)
+    (p : ℕ) (input : iz.data D P V i T p) : az.data (iz.jets D) P V i T
+  obtain ⟨v,k,o,geo,R,fam⟩ := input
+  unfold iz.local at fam
+  set r := (D k).rank with er
+  set C := iz.chart (D k).geom (D k).family r R with eq
+  have e : iz.jets D k=C.J := by rw [eq];rfl
+  have inc : C.span=iz.span (D k).geom (D k).family r := by rw [eq];rfl
+  obtain ⟨sh,a,stable,pr,space,source⟩ := fam;obtain ⟨b,tests⟩ := pr
+  have j : bz.base C P.U := by rw [eq] at sh;rw [eq];exact iz.base (D k).geom (D k).family r R P.U sh
+  have u := iz.lifts _ _ r o C P.U inc j a stable
+  have tabs := iz.tables _ _ r o C P m h.1 V (bz.nodes T i) p inc j a stable geo source
+  obtain ⟨i0,i1,i2⟩ := d
+  have ap : pl.apart 4 (bz.nodes T i) := yx.apart T.lo T.mid T.hi i i0 i1 i2 l
+  refine ⟨v,C.B,C.a,b,C.H,r,C.S,C.U,tests,space,j.1,j.2.1,?_⟩
+  intro M;obtain ⟨c,t0,mc,t3,t4⟩ := tabs M
+  refine ⟨c,t0,mc,?_⟩;intro x y z lx ly lz g s
+  have f := bz.list (az.grid C.H C.U c) x y z lx ly lz
+  have q : bz.grad P 3 (bz.nodes T i) (yx.four x y z z) g
+    unfold bz.grad;rw [bz.pack];exact s
+  refine ⟨(t3 _ f g q).1 (by omega),?_⟩
+  intro w t
+  have l4 : bz.grad P 4 (bz.nodes T i) (bz.extra (yx.four x y z z) (yx.third P (V g))) w
+    unfold bz.grad;rw [bz.append];exact t
+  exact gz.chart (iz.jets D) C k e P m h j a u V v r space (bz.nodes T i) ap tabs c t0 t3 t4 _ g w f q l4
+
++ iz.recover (D : ρ → SectionSite σ τ η) (P : UnitPencil α δ) (m : ℕ) (h : yx.base P m)
+    (F : ℕ → δ → α) (T : OrbitTriple α) (g : δ) (p : ℕ) (s : iz.triple D P F T g p) :
+    yx.recoverable P F T g
+  apply az.recover (iz.jets D) P m h F T g
+  refine ⟨s.1,s.2.1,?_⟩
+  intro i l;exact iz.observe D P m h (F i) i T s.1 l p (s.2.2 i l)

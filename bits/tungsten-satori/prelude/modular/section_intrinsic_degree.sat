@@ -1,0 +1,32 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Use the limiting value ranks as the definition of local
+-- degree. The sum and the limit involve only 2R columns.
+import modular.section_increments_slope
+import modular.section_mark_from_interpolation
+
+-> fz.ceiling (v : ℕ → ℝ) : ℝ := choice (fun b => cz.grows v b)
+
+-> fz.degree (H : JetSpaces η) (R : ℕ) (r : ℝ) : ℝ :=
+  (∑ j<2*R, fz.ceiling (cz.value (dz.dim H.B H.C H.Z) j))-(R:ℝ)*r
+
++ fz.contact (H : JetSpaces η) (R : ℕ) (r x : ℝ)
+    (b : dz.filtrations H R r) (s : dz.at_mark H) (w : dz.away H)
+    (u : cz.limit (cz.deficit r (dz.dim H.B H.C H.Z 0)) x) :
+    cz.slope (dz.weight R (dz.dim H.B H.I H.Z) (dz.dim H.B H.I H.O)) (fz.degree H R r)
+  set F := dz.dim H.B H.C H.Z with eq
+  have v : ∀ j<2*R, cz.grows (cz.value F j) (fz.ceiling (cz.value F j))
+    intro j l;unfold fz.ceiling
+    rw [eq];exact choice.spec _ (cz.ceiling _ (dz.growth H b.1 s w j))
+  have h := fz.gain r x R F _ u v
+  obtain ⟨N,d⟩ := u 1 (by linarith)
+  have hh : cz.slope (fun k => ∑ i<k, cz.gain R F i) (fz.degree H R r)
+    rw [eq] at h;rw [eq];exact h
+  refine dz.same_slope (fun k => ∑ i<k, cz.gain R F i) (dz.weight R (dz.dim H.B H.I H.Z) (dz.dim H.B H.I H.O)) (fz.degree H R r) ((R:ℝ)*(x+1)) N hh ?_
+  intro k p
+  rw [eq,dz.sum R _ _ (dz.saturated H R r b s)]
+  have t := (d k p).2
+  unfold cz.deficit at t
+  rw [eq,←(dz.start H R r b k).2] at t
+  have e := dz.delay_of_steps H R r b k
+  obtain ⟨l,m⟩ := dz.loss R (dz.dim H.B H.I H.Z) (dz.dim H.B H.I H.O) (dz.dim H.B H.C H.Z) (dz.dim H.B H.C H.O) k (dz.dim H.B H.I H.Z 0 k-dz.dim H.B H.C H.Z 0 k) (by rfl) e
+  constructor <;> nlinarith [cast_nonneg.real R]

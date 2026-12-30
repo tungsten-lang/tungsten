@@ -1,7 +1,7 @@
 -- Contract an arbitrary number of axes against differences of
 -- binary strings. Each axis spends only b bits of precision.
 import modular_slice_codes
-import dyadic_box_product
+import dyadic.box_product
 
 -> sbox.test (m : ℕ) (u v : ℕ → ℕ) : ℕ → ((ℕ → ℕ) → ℝ) → ℝ
   | 0, F => F (fun _ => 0)

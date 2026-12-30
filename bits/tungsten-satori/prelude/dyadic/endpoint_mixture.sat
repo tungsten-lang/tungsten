@@ -1,0 +1,30 @@
+-- Certificates for a full pair and a strict local maximum across
+-- the two other sites. Fractions may be tested before scaling.
+import dyadic.full_endpoint
+import dyadic.relative_mixture
+
+-> dwey.reject (n : ℕ) (U : ℕ → ℕ → Prop) (c : ℕ → ℝ) (a b x y : ℕ) : Prop :=
+  dmix.dist n U c a x = 1 ∧ dmix.dist n U c b x < dmix.dist n U c b y ∧
+  dmix.dist n U c x y < dmix.dist n U c b y
+
++ db.endpoint_prices (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (s : ℝ) (hs : 0 < s)
+    (m : db.cut_mixture d n U w s) (a b x y : ℕ) (p : xw.valid d a b x y)
+    (e : dmix.dist n U w a x = s*log 2) :
+    dmix.dist n U w b y ≤ dmix.dist n U w b x ∨ dmix.dist n U w b y ≤ dmix.dist n U w x y
+  obtain ⟨H,h,t⟩ := dmix.point d n U _ s m
+  obtain ⟨q,ha,hb,hx,hy,o⟩ := p
+  have u : dhx.edge H a x = s*log 2 := by rw [t a ha x hx,e]
+  have r := db.full_endpoint d s hs H h a b x y ⟨q,ha,hb,hx,hy,o⟩ u
+  rw [t b hb y hy,t b hb x hx,t x hx y hy] at r; exact r
+
++ db.endpoint_mixture (d n : ℕ) (U : ℕ → ℕ → Prop) (c : ℕ → ℝ) (s : ℝ) (hs : 0 < s)
+    (a b x y : ℕ) (p : xw.valid d a b x y) (t : dwey.reject n U c a b x y) :
+    ¬db.cut_mixture d n U (fun i => (s*log 2)*c i) s
+  intro m
+  have u : dmix.dist n U (fun i => (s*log 2)*c i) a x = s*log 2 := by rw [drel.scale,t.1]; ring
+  have z := db.endpoint_prices d n U _ s hs m a b x y p u
+  simp only [drel.scale] at z
+  have v := mul_pos.real _ _ hs (log_pos 2 (by decide))
+  obtain e | e := z
+  · linarith [mul_lt_mul_of_pos_left.real _ _ _ t.2.1 v]
+  · linarith [mul_lt_mul_of_pos_left.real _ _ _ t.2.2 v]

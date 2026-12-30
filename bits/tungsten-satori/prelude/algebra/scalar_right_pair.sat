@@ -1,0 +1,21 @@
+-- In a one-dimensional right factor, testing the unit vector tests every vector.
+import algebra.bilinear_basis_test
+
++ cmat.scalar_right_pair (n : ℕ) (A : Mat n 1) (v : Vec n) (w : Vec 1) :
+    csum n (fun i => complex.mul ((A*w) i) (v i))=
+      complex.mul (csum n (fun i => complex.mul (cmat.apply 1 A (fun _ => complex.one) i) (v i))) (w 0)
+  have one : (1 : ℕ)=0+1 := by omega
+  have single : ∀ f : ℕ → ℂ, csum 1 f=f 0 := by intro f; rw [one,csum.succ,csum.zero,complex.zero_add]
+  rw [←csum.scale_right]; apply csum.congr; intro i ii
+  unfold cmat.apply; simp only [single,complex.mul_one]; ring
+
++ cmat.scalar_right_test (n m : ℕ) (A : Mat n m) (v : Vec n) (point : Vec m → Prop) (scalar : m=1)
+    (reading : ∀ w : Vec m, point w ↔ csum n (fun i => complex.mul ((A*w) i) (v i))=complex.zero) :
+    (∀ w : Vec m, point w) ↔ point (fun _ => complex.one)
+  constructor
+  · intro all; exact all _
+  · intro unit w; have hit := (reading (fun _ => complex.one)).mp unit
+    apply (reading w).mpr; rw [scalar] at hit ⊢; rw [cmat.scalar_right_pair (n := n) A v w,hit,complex.zero_mul]
+
+#axioms cmat.scalar_right_pair
+#axioms cmat.scalar_right_test

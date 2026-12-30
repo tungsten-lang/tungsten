@@ -1,0 +1,30 @@
+-- Corrections in the common unmarked subspace vanish in both
+-- rows, even when the coefficients depend on the place.
+import modular.graded_chart_marked_rows
+import modular.graded_dilated_transition
+
++ cuwa.marked_rows.flat (E : ℂ → Prop) (b p : ℕ) (N : ℂ) (U B : ℕ → ℕ → ℂ)
+    (nz : cmat.det (b+1) U≠complex.zero)
+    (link : ∀ j<p, ∃ y, cuwa.rotate b (cuwa.matrix_graph E (b+1) U) (cuwa.flat b (cmat.col B j)) (cuwa.flat b y))
+    (Z : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul (b+1) (cuwa.marked_rows b N U) (cmat.mul p (cuwa.flat_cols b B) Z) i j=complex.zero
+  have z : cmat.apply p (cuwa.flat_cols b B) (cmat.col Z j) b=complex.zero
+    unfold cmat.apply; apply csum.zero_of_all_zero
+    intro t ht; unfold cuwa.flat_cols; rw [if_neg (by omega),complex.zero_mul]
+  have u := cuwa.flat_cols.unmarked E b p U B nz link (cmat.col Z j)
+  change cmat.apply (b+1) (cuwa.marked_rows b N U) (cmat.apply p (cuwa.flat_cols b B) (cmat.col Z j)) i=complex.zero
+  rw [cuwa.marked_rows.apply,z,u]; by_cases h : i=0
+  · rw [if_pos h,complex.mul_zero]
+  rw [if_neg h,complex.mul_zero]
+
++ cuwa.marked_rows.shift (E : ℂ → Prop) (b p q : ℕ) (N : ℂ) (U B W : ℕ → ℕ → ℂ)
+    (nz : cmat.det (b+1) U≠complex.zero)
+    (link : ∀ j<p, ∃ y, cuwa.rotate b (cuwa.matrix_graph E (b+1) U) (cuwa.flat b (cmat.col B j)) (cuwa.flat b y))
+    (Z C : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    frame_ring.prod (b+1) (fun _ => cuwa.marked_rows b N U) (cuwa.shifted_cols p q (cuwa.flat_cols b B) W Z C)=
+      frame_ring.prod q (fun _ => cmat.mul (b+1) (cuwa.marked_rows b N U) W) C
+  funext w; funext i; funext j
+  have e : cuwa.shifted_cols p q (cuwa.flat_cols b B) W Z C w=
+      cuwa.madd (cmat.mul p (cuwa.flat_cols b B) (Z w)) (cmat.mul q W (C w))
+    funext r; funext t; rfl
+  unfold frame_ring.prod; rw [e,cuwa.mul_add_r,cuwa.marked_rows.flat E b p N U B nz link,complex.zero_add,cmat.mul_rect_assoc]

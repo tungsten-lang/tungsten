@@ -1,0 +1,115 @@
+Sieve of Eratosthenes    /    linked ARM64 release executables
+The inner loop sets mark[j] = 1, increments j by i and repeats while j < n.
+Addresses are specific to this build. The labels in the last column are omitted.
+
+Cinder, original sieve
+1000fe5bc: eb17035f     cmp     x26, x23
+1000fe5c0: 5400dfea     b.ge    0x1001001bc
+1000fe5c4: 927cae6d     and     x13, x19, #0xfffffffffff0
+1000fe5c8: 910041bb     add     x27, x13, #0x10
+1000fe5cc: f940036e     ldr     x14, [x27]
+1000fe5d0: 910011b6     add     x22, x13, #0x4
+1000fe5d4: b98002cf     ldrsw   x15, [x22]
+1000fe5d8: 8b1a01ed     add     x13, x15, x26
+1000fe5dc: 386d69cf     ldrb    w15, [x14, x13]
+1000fe5e0: b50181af     cbnz    x15, 0x100101614
+1000fe5e4: 910006b4     add     x20, x21, #0x1
+1000fe5e8: 9b1a7f4d     mul     x13, x26, x26
+1000fe5ec: aa0d03f5     mov     x21, x13
+1000fe5f0: eb1702bf     cmp     x21, x23
+1000fe5f4: 540000eb     b.lt    0x1000fe610
+1000fe5f8: aa1403fb     mov     x27, x20
+1000fe5fc: 9100075a     add     x26, x26, #0x1
+1000fe600: aa1b03f5     mov     x21, x27
+1000fe604: eb17035f     cmp     x26, x23
+1000fe608: 54fffdeb     b.lt    0x1000fe5c4
+1000fe60c: 140006ec     b       0x1001001bc
+1000fe610: f940036d     ldr     x13, [x27]
+1000fe614: b98002cf     ldrsw   x15, [x22]
+1000fe618: 8b1501ee     add     x14, x15, x21
+1000fe61c: d280002b     mov     x11, #0x1
+1000fe620: 382e69ab     strb    w11, [x13, x14]
+1000fe624: 8b1a02b5     add     x21, x21, x26
+1000fe628: eb1702bf     cmp     x21, x23
+1000fe62c: 54ffff2b     b.lt    0x1000fe610
+1000fe630: 14000bfb     b       0x10010161c
+100101614: aa1503fb     mov     x27, x21
+100101618: 17fff3f9     b       0x1000fe5fc
+10010161c: aa1403fb     mov     x27, x20
+100101620: 17fff3f7     b       0x1000fe5fc
+
+Tungsten with Clang
+100087104: 9100054a     add     x10, x10, #0x1
+100087108: 8b0c0129     add     x9, x9, x12
+10008710c: 9100098c     add     x12, x12, #0x2
+100087110: eb14015f     cmp     x10, x20
+100087114: 54000400     b.eq    0x100087194
+100087118: 386a690d     ldrb    w13, [x8, x10]
+10008711c: 35ffff4d     cbnz    w13, 0x100087104
+100087120: 910006b5     add     x21, x21, #0x1
+100087124: 9b0a7d4d     mul     x13, x10, x10
+100087128: eb1401bf     cmp     x13, x20
+10008712c: 54fffeca     b.ge    0x100087104
+100087130: aa0903ee     mov     x14, x9
+100087134: 390001cb     strb    w11, [x14]
+100087138: 8b0a01ce     add     x14, x14, x10
+10008713c: 8b0a01ad     add     x13, x13, x10
+100087140: eb1401bf     cmp     x13, x20
+100087144: 54ffff8b     b.lt    0x100087134
+100087148: 17ffffef     b       0x100087104
+
+Blood
+100002a24: 91000529     add     x9, x9, #0x1
+100002a28: 8b0a0108     add     x8, x8, x10
+100002a2c: 9100094a     add     x10, x10, #0x2
+100002a30: eb14013f     cmp     x9, x20
+100002a34: 54006820     b.eq    0x100003738
+100002a38: 3869680b     ldrb    w11, [x0, x9]
+100002a3c: 35ffff4b     cbnz    w11, 0x100002a24
+100002a40: 91000718     add     x24, x24, #0x1
+100002a44: 9b097d2b     mul     x11, x9, x9
+100002a48: eb14017f     cmp     x11, x20
+100002a4c: 54fffec2     b.hs    0x100002a24
+100002a50: aa0803ec     mov     x12, x8
+100002a54: 39000193     strb    w19, [x12]
+100002a58: 8b09018c     add     x12, x12, x9
+100002a5c: 8b09016b     add     x11, x11, x9
+100002a60: eb14017f     cmp     x11, x20
+100002a64: 54ffff83     b.lo    0x100002a54
+100002a68: 17ffffef     b       0x100002a24
+
+Cinder, guarded hoist experiment
+1000fe5bc: f94027e9     ldr     x9, [sp, #0x48]
+1000fe5c0: 927cad2d     and     x13, x9, #0xfffffffffff0
+1000fe5c4: f94009af     ldr     x15, [x13, #0x10]
+1000fe5c8: b98005ae     ldrsw   x14, [x13, #0x4]
+1000fe5cc: 8b0e01f3     add     x19, x15, x14
+1000fe5d0: d2800056     mov     x22, #0x2
+1000fe5d4: d2800014     mov     x20, #0x0
+1000fe5d8: eb1702df     cmp     x22, x23
+1000fe5dc: 5401818a     b.ge    0x10010160c
+1000fe5e0: 38766a6d     ldrb    w13, [x19, x22]
+1000fe5e4: b50181ad     cbnz    x13, 0x100101618
+1000fe5e8: 9100069b     add     x27, x20, #0x1
+1000fe5ec: 9b167ecd     mul     x13, x22, x22
+1000fe5f0: aa0d03f4     mov     x20, x13
+1000fe5f4: eb17029f     cmp     x20, x23
+1000fe5f8: 5400076b     b.lt    0x1000fe6e4
+1000fe5fc: 14000035     b       0x1000fe6d0
+1000fe6d0: 910006d6     add     x22, x22, #0x1
+1000fe6d4: aa1b03f4     mov     x20, x27
+1000fe6d8: eb1702df     cmp     x22, x23
+1000fe6dc: 54fff82b     b.lt    0x1000fe5e0
+1000fe6e0: 14000bcb     b       0x10010160c
+1000fe6e4: d280002b     mov     x11, #0x1
+1000fe6e8: 38346a6b     strb    w11, [x19, x20]
+1000fe6ec: 8b160294     add     x20, x20, x22
+1000fe6f0: eb17029f     cmp     x20, x23
+1000fe6f4: 54ffff8b     b.lt    0x1000fe6e4
+1000fe6f8: 17fffff6     b       0x1000fe6d0
+100100048: d2800100     mov     x0, #0x8
+10010004c: 94012729     bl      0x100149cf0
+100100050: f90027e0     str     x0, [sp, #0x48]
+100100054: f1000aff     cmp     x23, #0x2
+100100058: 54ff2b2c     b.gt    0x1000fe5bc
+10010005c: 140005dd     b       0x1001017d0

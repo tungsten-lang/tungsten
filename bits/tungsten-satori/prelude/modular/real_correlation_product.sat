@@ -1,0 +1,42 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Scalar correlation on [a,B] with 0<a≤1/B.
+import modular.dilated_primitive
+
+-> corr.support (B : ℝ) (F : ℝ → ℝ) : Prop :=
+  (∀ x, 0<x → x≤1 → F x=0) ∧ (∀ x, B≤x → F x=0)
+
+-> corr.inner (B : ℝ) (F G : ℝ → ℝ) (t : ℝ) : ℝ := darboux.integral 1 B (corr.rate F G t)
+
++ corr.ends (F : ℝ → ℝ) (a B x I : ℝ) (box : corr.box a B) (hx : 1≤x) (top : x≤B)
+    (supp : corr.support B F) (h : darboux.has_integral F 1 B I) :
+    rint F a (a*x)=0 ∧ rint F a (B*x)=I
+  obtain ⟨pa,b,c,d⟩ := box
+  have z : ∀ y, a≤y → y≤1 → darboux.has_integral F a y 0
+    intro y l r
+    have e := darboux.congr _ F _ _ _ (darboux.const a y 0 l) (by intro u i j;exact (supp.1 u (by linarith) (by linarith)).symm)
+    rw [zero_mul.real] at e;exact e
+  have tail := darboux.congr _ F _ _ _ (darboux.const B (B*x) 0 (by nlinarith)) (by intro u i j;exact (supp.2 u i).symm)
+  have full := darboux.adjacent _ _ _ _ _ _ (darboux.adjacent _ _ _ _ _ _ (z 1 b (by linarith)) h) tail
+  rw [rint.eq_of_has_integral _ _ _ _ full,rint.eq_of_has_integral _ _ _ _ (z (a*x) (by nlinarith) (by nlinarith))]
+  constructor <;> linarith
+
++ corr.integrate (F G : ℝ → ℝ) (a B I J : ℝ) (box : corr.box a B)
+    (hf : corr.cont F) (hg : corr.cont G) (supp : corr.support B F)
+    (fi : darboux.has_integral F 1 B I) (gi : darboux.has_integral G 1 B J) :
+    darboux.has_integral (corr.inner B F G) a B (I*J) ∧
+    ∀ t, a≤t → t≤B → darboux.has_integral (corr.rate F G t) 1 B (corr.inner B F G t)
+  have df := corr.diff F G a B hf hg box
+  have b := box.2.1;have c := box.2.2.1
+  have joint : ∀ t ∈ (Icc a B), ∀ x ∈ (Icc 1 B), continuous_within_box (corr.rate F G) (Icc a B) (Icc 1 B) t x
+    intro t ht x hx;exact (df t ht x hx).2.1
+  refine ⟨?_,?_⟩
+  · have h := darboux.integral.continuous_within (corr.inner B F G) a B (by linarith) (by intro t l r;exact darboux.integral.box_cont _ _ _ _ c joint t ⟨l,r⟩)
+    have val := darboux.eval_primitive (fun t => darboux.integral 1 B (corr.antideriv a F G t)) _ _ _ _ h (by intro t l r;exact darboux.integral.time_deriv (corr.antideriv a F G) (corr.rate F G) 1 B a B t c l r df)
+    have lo := darboux.congr _ (corr.antideriv a F G a) _ _ _ (darboux.const 1 B 0 c) (by intro x l r;unfold corr.antideriv;rw [(corr.ends F a B x I box l r supp fi).1,mul_zero.real])
+    have hi := darboux.congr _ (corr.antideriv a F G B) _ _ _ (darboux.scale _ _ _ _ I gi) (by intro x l r;unfold corr.antideriv;rw [(corr.ends F a B x I box l r supp fi).2,mul_comm.real])
+    have g := darboux.integral_agrees;unfold darboux.agrees at g
+    rw [g _ _ _ _ lo,g _ _ _ _ hi] at val
+    have e : darboux.integral a B (corr.inner B F G)=I*J := by linarith
+    rw [e] at h;exact h
+  intro t l r
+  exact darboux.integral.box_slice (corr.rate F G) (Icc a B) 1 B t ⟨l,r⟩ c (joint t ⟨l,r⟩)

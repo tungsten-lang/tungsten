@@ -1,0 +1,18 @@
+-- A vanishing complex discrepancy preserves upper bounds on real parts.
+import modular.finite_period_observables
+
++ ctends_to.transfer_upper (X Y : ℕ → ℂ) (B : ℝ)
+    (obs : ctends_to (fun t => complex.sub (X t) (Y t)) complex.zero)
+    (h : ∀ ε : ℝ, 0<ε → ∃ t0, ∀ t, t0≤t → complex.re (Y t)≤B+ε) :
+    ∀ ε : ℝ, 0<ε → ∃ t0, ∀ t, t0≤t → complex.re (X t)≤B+ε
+  intro ε p
+  obtain ⟨a,ha⟩ := obs (ε/2) (by linarith)
+  obtain ⟨b,hb⟩ := h (ε/2) (by linarith)
+  refine ⟨a+b,?_⟩;intro t ht
+  have u := ha t (by omega)
+  have v := hb t (by omega)
+  have z : ∀ w : ℂ, complex.sub w complex.zero=w := by intro w;ring
+  rw [z] at u
+  have e : complex.re (complex.sub (X t) (Y t))=complex.re (X t)-complex.re (Y t) := by rfl
+  have m := le_trans.real _ _ _ (le_abs_self.real (complex.re (complex.sub (X t) (Y t)))) (complex.re_abs_le (complex.sub (X t) (Y t)))
+  rw [e] at m;linarith

@@ -1,0 +1,7 @@
+import modular.packing_slice_comparison
+
+#axioms AmpRule.rescale.mean
+#axioms packing.same_scale.between
+#axioms packing.same_scale.slice
+#axioms amp.family_energy.nonneg
+#axioms packing.same_scale.synthesis

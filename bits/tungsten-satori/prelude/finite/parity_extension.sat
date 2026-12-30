@@ -1,0 +1,55 @@
+-- A parity minor together with a nonsingular triangular
+-- rectangle on its annihilator uses two further coordinates.
+import finite.parity_rank
+
++ fpar.relation (k n : ℕ) (a : k < n) (Y : ℕ → ℕ → ℝ) :
+    ∃ w i, i < n ∧ w i ≠ 0 ∧ ∀ v, (∑ j < n, finite_l2.dot k v (Y j)*w j) = 0
+  obtain ⟨w,i,h,l,g⟩ := fbi.kernel n k a (fun t j => Y j t)
+  refine ⟨w,i,l,g,?_⟩
+  intro v
+  have q : finite_l2.dot k v (finite_l2.transform n Y w) = 0
+    unfold finite_l2.dot; apply sum_below.eq_zero.real; intro t ht
+    have z : finite_l2.transform n Y w t = 0
+      rw [←h t ht]; unfold finite_l2.transform; unfold finite_l2.dot
+      apply sum_below.congr; intro j hj; ring
+    rw [z]; ring
+  rw [fbi.adjoint] at q; rw [←q]; unfold finite_l2.dot
+  apply sum_below.congr; intro j hj; unfold fbi.map; rw [finite_l2.dot_comm k (Y j)]; unfold finite_l2.dot; ring
+
++ fpar.two (k n : ℕ) (X Y : ℕ → ℕ → ℝ) (a b c d : ℕ → ℝ)
+    (g : fpar.id n (fun i j => finite_l2.dot k (X i) (Y j)))
+    (u : fbi.orth k n X c) (v : fbi.orth k n X d)
+    (x : finite_l2.dot k a c ≠ 0) (y : finite_l2.dot k a d = 0)
+    (z : finite_l2.dot k b d ≠ 0) : n+2 ≤ k
+  by_contra bad
+  let Z := fbi.more (n+1) (fbi.more n Y c) d
+  obtain ⟨w,i,h,p,t⟩ := fpar.relation k (n+1+1) (by omega) Z
+  have e : ∀ l, (∑ j < n, finite_l2.dot k l (Y j)*w j) +
+      finite_l2.dot k l c*w n + finite_l2.dot k l d*w (n+1) = 0
+    intro l; have r := t l; rw [sum_below_succ,sum_below_succ] at r
+    have s : (∑ j < n, finite_l2.dot k l (Z j)*w j) = ∑ j < n, finite_l2.dot k l (Y j)*w j
+      apply sum_below.congr; intro j hj; rw [Z_def]; unfold fbi.more
+      rw [if_neg (by omega),if_neg (by omega)]
+    rw [s,Z_def] at r; unfold fbi.more at r; simp at r; rw [if_neg (by omega)] at r; exact r
+  have f : ∀ j < n, w j = 0
+    apply fpar.faithful n _ g w; intro j hj
+    have r := e (X j); rw [u j hj,v j hj] at r; simp at r; exact r
+  have m : ∀ l, finite_l2.dot k l c*w n+finite_l2.dot k l d*w (n+1) = 0
+    intro l; have r := e l
+    have s : (∑ j < n, finite_l2.dot k l (Y j)*w j) = 0
+      apply sum_below.eq_zero.real; intro j hj; rw [f j hj]; ring
+    rw [s] at r; linarith
+  have o := m a; rw [y] at o
+  have l : w n = 0
+    obtain q | q := (mul_eq_zero.real (finite_l2.dot k a c) (w n)).mp (by linarith)
+    · exfalso; exact x q
+    · exact q
+  have s := m b; rw [l] at s
+  obtain q | q := (mul_eq_zero.real (finite_l2.dot k b d) (w (n+1))).mp (by linarith)
+  · exact z q
+  · by_cases j : i < n
+    · exact p (f i j)
+    · by_cases j1 : i = n
+      · rw [j1] at p; exact p l
+      · have j2 : i = n+1 := by omega
+        rw [j2] at p; exact p q

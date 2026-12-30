@@ -1,0 +1,45 @@
+-- Clear the second variable using XY = 2. Both operands are
+-- multiplied by the same positive denominator, including at ties.
+import expression_fractions
+import dyadic.full_rates
+import dyadic.wire_exact
+
+-> frx.top (i : ℕ) : sc.Expr := if i = 0 then sc_arg 0 else sc_sum sc_one sc_one
+-> frx.bottom (i : ℕ) : sc.Expr := if i = 0 then sc_one else sc_arg 0
+-> db.full_cross (a b : sc.Expr) : sc.Expr := frx.cross frx.top frx.bottom a b
+
++ frx.ratio (x y : ℝ) (w : x*y = 2) :
+    ∀ i, db.poly (frx.top i) x = (if i = 0 then x else y)*db.poly (frx.bottom i) x
+  intro i; by_cases e : i = 0
+  · simp [frx.top,frx.bottom,e,db.poly,sc.eval]
+  · simp only [frx.top,frx.bottom,if_neg e,db.poly,sc.eval]; linarith
+
++ db.full_cross_le (a b : sc.Expr) (x y : ℝ) (p : 0 < x) (w : x*y = 2) :
+    db.poly (db.full_cross a b) x ≤ db.poly (db.full_cross b a) x ↔ bi.at a x y ≤ bi.at b x y
+  exact frx.le frx.top frx.bottom (fun _ => x) (fun i => if i = 0 then x else y) (by intro i; exact p) (frx.ratio x y w) a b
+
++ db.full_cross_lt (a b : sc.Expr) (x y : ℝ) (p : 0 < x) (w : x*y = 2) :
+    db.poly (db.full_cross a b) x < db.poly (db.full_cross b a) x ↔ bi.at a x y < bi.at b x y
+  exact frx.lt frx.top frx.bottom (fun _ => x) (fun i => if i = 0 then x else y) (by intro i; exact p) (frx.ratio x y w) a b
+
+-> db.full_test (a b : sc.Expr) : Prop := db.wire_exact 1 (db.full_cross a b) (db.full_cross b a)
+-> db.full_strict (a b : sc.Expr) : Prop := db.wire_exact_strict 1 (db.full_cross a b) (db.full_cross b a)
+
++ dit.weak (a b : sc.Expr) :
+    db.full_test a b ↔ ∀ x : ℝ, 1 ≤ x → x ≤ 2 → db.poly (db.full_cross a b) x ≤ db.poly (db.full_cross b a) x
+  unfold db.full_test; rw [db.wire_exact_iff,db.polynomial_interval 1 (by decide)]
+
++ dit.strict (a b : sc.Expr) :
+    db.full_strict a b ↔ ∀ x : ℝ, 1 ≤ x → x ≤ 2 → db.poly (db.full_cross a b) x < db.poly (db.full_cross b a) x
+  unfold db.full_strict; rw [db.wire_exact_strict_iff 1 1 (by decide),db.strict_wire_iff 1 1 (by decide)]
+  constructor
+  · intro t x l r; exact t x l r (by intro h; omega)
+  · intro t x l r h; exact t x l r
+
++ dit.read (d : ℕ) (s : ℝ) (hs : 0 < s) (G : db.New → ℝ) (g : spectral.Point (db.Ndata d s) G)
+    (a b : sc.Expr) (x y : ℝ) (u : spectral.value s (G db.ap) = x) (v : spectral.value s (G db.bp) = y) :
+    G (db.pair_expr a) < G (db.pair_expr b) ↔ bi.at a x y < bi.at b x y
+  have r := sc.evaluate db.new (db.newBelow d) s hs G g
+  have i := db.pair_eval d _ r a; have j := db.pair_eval d _ r b
+  simp only [u,v] at i j
+  rw [←spgap.strict s _ _ hs,i,j]

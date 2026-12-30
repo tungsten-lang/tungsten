@@ -1,0 +1,5 @@
+import modular.block_row_mass
+
+#axioms l2.sum_squares
+#axioms l2.block_size.row
+#axioms l2.table.row_mass

@@ -1,0 +1,44 @@
+-- Transfers depend only on size. A real block can be replaced by
+-- a dyadic one of the same dimensions, with new active coefficients.
+import dyadic.block_resize
+import dyadic.radix_exact
+
++ db.real_block_order (B : dlx.Block) (H : dlx.realizes B)
+    (n a b c k : ℕ) (e : a+b+c = n) (p : 0 < k) (t : ∃ f h, trw.Family n a b c k f h)
+    (d : ℕ) (hd : 1 ≤ d) :
+    db.oldBelow d (dlx.request k (B.q^a) (B.q^b) (B.q^c)) (dit.local (B.r^n))
+  exact db.block_order (dlx.build B.q B.r) (dlx.replace B H) n a b c k e p t d hd
+
+-> dlx.accepts (B : dlx.Block) (n a b c k : ℕ) (x y z L : ℝ) : Prop :=
+  ((c:ℝ)*x+(b:ℝ)*y+(a:ℝ)*z)*log (B.q:ℝ)+L*log (k:ℝ) ≤ L*(n:ℝ)*log (B.r:ℝ)
+
++ dlx.weaken (B : dlx.Block) (h : dlx.realizes B) (n a b c k : ℕ)
+    (x y z L : ℝ) (l : 0 ≤ L) (v : trw.accepts B.q n a b c k x y z L) :
+    dlx.accepts B n a b c k x y z L
+  have r := dlb.lower B.r B.q _ _ _ h
+  have i : 0 < B.q+2 := by omega
+  have j : 0 < B.r := by omega
+  have f := (log_le_log _ _ (dnet.positive _ i) (dnet.positive _ j)).mpr ((cast_le.real _ _).mpr r)
+  exact le_trans.real _ _ _ v (mul_le_mul_of_nonneg_left.real _ _ _ f (mul_nonneg.real _ _ l (cast_nonneg.real n)))
+
++ dlx.complete (q n a b c k : ℕ) (p : 0 < q) (x y z L : ℝ) (l : 0 ≤ L) :
+    (∀ B : dlx.Block, dlx.realizes B → B.q = q → dlx.accepts B n a b c k x y z L) ↔
+    trw.accepts q n a b c k x y z L
+  constructor
+  · intro h; exact h (dlx.radix q) (dlx.slices _ (dlx.valid q p)) rfl
+  · intro v B h e; rw [←e] at v; exact dlx.weaken B h n a b c k x y z L l v
+
++ db.real_block_exact (B : dlx.Block) (h : dlx.realizes B) (n a b c k : ℕ)
+    (p : 0 < k) (e : a+b+c = n) (t : ∃ f h, trw.Family n a b c k f h)
+    (d : ℕ) (s x y z : ℝ) (v : db.triangle d s x y z) :
+    dlx.accepts B n a b c k x y z (s*log 2)
+  obtain ⟨F,g,r⟩ := db.triangle_sites d s x y z v
+  have u : 0 ≤ s := (db.point_old_iff (d+1) s).mp ⟨F,g⟩
+  unfold dlx.realizes at h
+  exact dlx.weaken B h n a b c k x y z _ (mul_nonneg.real _ _ u (log_nonneg 2 (by decide))) (db.radix_exact B.q n a b c k h.width p e t d s x y z v)
+
++ db.block_exact (B : dlx.Block) (h : dlx.Valid B) (n a b c k : ℕ)
+    (p : 0 < k) (e : a+b+c = n) (t : ∃ f h, trw.Family n a b c k f h)
+    (d : ℕ) (s x y z : ℝ) (v : db.triangle d s x y z) :
+    dlx.accepts B n a b c k x y z (s*log 2)
+  exact db.real_block_exact B (dlx.slices B h) n a b c k p e t d s x y z v

@@ -1,0 +1,34 @@
+-- Count a sorted prefix by bounded comparison. This avoids reducing
+-- a long recursive sum when checking concrete certificates.
+import simple.dyadic_screen
+
++ sel.prefix (n m : ℕ) (l : n ≤ m) : sel.count m (fun i => i < n) = n
+  have a : (∑ i < n, sel.hit (i < n)) = n
+    apply sum_below.eq_one.nat; intro i hi; unfold sel.hit; rw [if_pos hi]
+  have b : (∑ i < m-n, sel.hit (n+i < n)) = 0
+    apply sum_below.eq_zero.nat; intro i hi; unfold sel.hit; rw [if_neg (by omega)]
+  have h : m = n+(m-n) := by omega
+  unfold sel.count; rw [h,sum_below.split.nat,a,b]; omega
+
+-> swt.cut (m : ℕ) (D : ℕ → ℕ) (l t : ℕ) : Prop :=
+  t ≤ m ∧ ∀ i < m, D i ≤ l ↔ i < t
+
++ swt.exact (m : ℕ) (D : ℕ → ℕ) (l t : ℕ) (p : swt.cut m D l t) :
+    swt.tally m D l = t
+  have e : swt.tally m D l = sel.count m (fun i => i < t)
+    unfold swt.tally; unfold sel.count; apply sum_below.congr
+    intro i hi; exact sel.same _ _ (p.2 i hi)
+  rw [e,sel.prefix t m p.1]
+
++ swt.pass (k r n m L : ℕ) (D C : ℕ → ℕ)
+    (g : swt.allowed k r n m L)
+    (p : ∀ l < L, swt.cut m D l (C l) ∧ swt.allowed k r n (C l) l) :
+    swt.screen k r n m D
+  apply swt.stop k r n m L D g
+  intro l hl; rw [swt.exact m D l (C l) (p l hl).1]
+  exact (p l hl).2
+
++ swt.fail (k r n m l t : ℕ) (D : ℕ → ℕ)
+    (p : swt.cut m D l t) (f : ¬swt.allowed k r n t l) :
+    ¬swt.screen k r n m D
+  intro h; apply f; rw [←swt.exact m D l t p]; exact h l

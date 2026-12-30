@@ -1,0 +1,61 @@
+-- Sample any valid table, with the row count as a parameter.
+-- At 953 rows the interpolated table alone decides whether this
+-- particular sample extends. No test over other blocks is needed.
+import graph47.short_tables
+
+-> g47.store (m d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) : Prop :=
+  d ≤ 44 ∧ fcx.plan m 165 d (g47.centered Y) R S ∧
+  ∀ i < m, ∀ j < 165, Y i j = 0 ∨ (fcx.selected d R S i j ∧ Y i j = 1)
+
+-> g47.sample953 (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) : Prop :=
+  g47.store 953 d R S Y ∧ g47.table 953 (g47.unpack d R S Y) g47.band
+
++ g47.store_bound (m d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) (h : g47.store m d R S Y) :
+    fcx.size m 165 d R S ≤ 44*((m:ℝ)+121)
+  have a : (d:ℝ) ≤ 44
+    have g := h.1; rw [←cast_le.real] at g
+    have v : ((44:ℕ):ℝ) = 44 := by decide
+    rw [v] at g; exact g
+  have c : ((165:ℕ):ℝ) = 165 := by decide
+  rw [fcx.count m 165 d _ R S h.2.1,c]
+  have g := mul_nonneg.real (44-(d:ℝ)) ((m:ℝ)+121-(d:ℝ)) (by linarith) (by linarith [cast_nonneg.real m])
+  linarith
+
++ g47.budget953 (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) (h : g47.sample953 d R S Y) :
+    d ≤ 44 ∧ fcx.size 953 165 d R S ≤ 47256
+  have v := g47.store_bound 953 d R S Y h.1
+  have z : 44*(((953:ℕ):ℝ)+121) = 47256 := by decide
+  rw [z] at v; exact ⟨h.1.1,v⟩
+
++ g47.encode_table (m : ℕ) (B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (p : g47.table m B C) :
+    ∃ d R S Y, g47.store m d R S Y ∧ ∀ i < m, ∀ j < 165, g47.unpack d R S Y i j = B i j
+  obtain ⟨X,t⟩ := g47.model_exists _ p.2.2
+  have h := g47.validate m B C p
+  have w : ∀ i < m, ∀ j < 165, 4/5-2*B i j = finite_l2.dot 44 (g47.vectors X B i) (X j)
+    intro i hi j hj; rw [g47.vectors,finite_l2.dot_comm,g47.incidence _ X t _ (h.1 i hi).2 j hj]
+  obtain ⟨d,R,S,b,g,a⟩ := fcx.sample 44 m 165 B (g47.vectors X B) X (fun x => 4/5-2*x) w
+  refine ⟨d,R,S,fcx.mask d R S B,⟨b,?_,?_⟩,?_⟩
+  · unfold g47.centered; exact g
+  · intro i hi j hj; rw [fcx.mask]
+    by_cases e : fcx.selected d R S i j
+    · rw [if_pos e]; obtain u | u := (h.1 i hi).2.1 j hj
+      · left; exact u
+      · right; exact ⟨e,u⟩
+    · rw [if_neg e]; left; rfl
+  · intro i hi j hj
+    have z : fcx.fit (g47.centered (fcx.mask d R S B)) R S d i j = 4/5-2*B i j := by exact a i hi j hj
+    rw [g47.unpack,z]; ring
+
++ g47.sample953_iff : sqf.exists_at 47 ↔ ∃ d R S Y, g47.sample953 d R S Y
+  rw [g47.seven_short]; constructor
+  · intro e; obtain ⟨B,h⟩ := e
+    obtain ⟨d,R,S,Y,u,q⟩ := g47.encode_table 953 B g47.band h
+    exact ⟨d,R,S,Y,u,g47.congr_table 953 B _ g47.band h q⟩
+  intro e; obtain ⟨d,R,S,Y,u,q⟩ := e; exact ⟨g47.unpack d R S Y,q⟩
+
++ g47.restore953 (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) (h : g47.sample953 d R S Y) :
+    ∃ D E, g47.table 960 D E ∧ g47.prefix 953 (g47.unpack d R S Y) g47.band D E ∧
+      ∀ i < 953, ∀ j < 165, fcx.selected d R S i j → D i j = Y i j
+  obtain ⟨D,E,g,p,_⟩ := g47.restore_table 953 _ _ h.2 (by decide) (by decide)
+  refine ⟨D,E,g,p,?_⟩; intro i hi j hj e
+  rw [(p i hi).1,g47.unpack,fcx.exact 953 165 _ R S d h.1.2.1 i hi j hj e,g47.centered]; ring

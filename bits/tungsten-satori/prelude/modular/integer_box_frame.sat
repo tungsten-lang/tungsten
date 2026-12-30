@@ -1,6 +1,6 @@
 -- Consecutive prefixes enumerate the integer cubes [-s,s]^d in every rank.
 import modular.fock_theta_cells
-import finite_range
+import finite.range
 
 -- In dimension d+1 pair the index of a d-tuple with its last digit. Each
 -- shell lists the old d-tuples with a new last digit, then all new d-tuples.

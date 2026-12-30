@@ -1,0 +1,60 @@
+-- A signed sublist keeps the two-deletion spanning property
+-- whenever the deleted coordinates leave enough support.
+import simple.walsh_capacity
+import finite.range
+
++ sws.complement (r m t : ℕ) (S : ℕ → ℕ) (g : sws.listing m r S) (e : m+t = r) :
+    ∃ T : ℕ → ℕ, ∀ j < r, (∃ i < m, S i = j) ∨ ∃ i < t, T i = j
+  obtain ⟨T,f,u⟩ := sel.outside r m t S (by omega)
+  let R := fun i => if i < m then S i else T (i-m)
+  have b : ∀ i < r, R i < r
+    intro i hi; rw [R_def]; by_cases l : i < m
+    · rw [if_pos l]; exact g.1 i l
+    · rw [if_neg l]; exact (f (i-m) (by omega)).1
+  have a : ∀ i < r, ∀ j < r, R i = R j → i = j
+    intro i hi j hj q; rw [R_def] at q
+    by_cases l : i < m
+    · rw [if_pos l] at q; by_cases z : j < m
+      · rw [if_pos z] at q; exact g.2 i l j z q
+      · rw [if_neg z] at q; exfalso; exact (f (j-m) (by omega)).2 i l q.symm
+    · rw [if_neg l] at q; by_cases z : j < m
+      · rw [if_pos z] at q; exfalso; exact (f (i-m) (by omega)).2 j z q
+      · rw [if_neg z] at q; have w := u (i-m) (by omega) (j-m) (by omega) q; omega
+  refine ⟨T,?_⟩; intro j hj
+  obtain ⟨i,hi,z⟩ := nat.surjective_of_injective r R b a j hj
+  rw [R_def] at z; by_cases l : i < m
+  · rw [if_pos l] at z; left; exact ⟨i,l,z⟩
+  · rw [if_neg l] at z; right; exact ⟨i-m,by omega,z⟩
+
++ sws.width (k r t : ℕ) (l : 3 < k) (y : 2*r = k*(k+1)) (A B : ℕ → ℕ → ℝ)
+    (h : spn.frame k r A B) (T : ℕ → ℕ) (w : ℕ → ℝ) (s : sdi.cover r t T (sdi.obs k B w))
+    (i : ℕ) (hi : i < k) (p : w i ≠ 0) : k ≤ t+1
+  obtain ⟨U,V,f⟩ := spn.simple k r y 1 A B h
+  let X := sfm.pad r V (sdl.cols B) (sdl.cols B)
+  let Y := sfm.pad r U (spn.left k 1 A B) (sdl.cols A)
+  have g : sdl.fit k r 1 X Y
+    rw [X_def,Y_def]; exact ⟨by decide,y,sfm.transpose _ _ _ _ _ _ (sfm.matrix_of_simple _ _ _ _ _ _ _ _ _ _ f)⟩
+  have u : alt.split k r X B B
+    intro j hj a ha b hb; rw [X_def]; unfold sfm.pad; rw [if_neg (by omega)]; unfold sdl.cols; trivial
+  exact sdi.single k r t 1 X Y g B B u T w s i hi p
+
++ sws.robust (k r m t : ℕ) (l : 3 < k) (y : 2*r = k*(k+1)) (A B : ℕ → ℕ → ℝ)
+    (h : spn.frame k r A B) (S : ℕ → ℕ) (g : sws.listing m r S) (x : ℕ → ℝ)
+    (a : ∀ i < m, (x i)^2 = 1) (e : m+t = r) (b : t+3 < k) :
+    fsb.robust k m (sws.part B S x)
+  obtain ⟨T,v⟩ := sws.complement r m t S g e
+  intro i j w o ho q; by_contra bad
+  let R := fun s => if s = t then S i else if s = t+1 then S j else T s
+  have u : sdi.cover r (t+2) R (sdi.obs k B w)
+    intro z hz d
+    obtain f | f := v z hz
+    · obtain ⟨s,hs,c⟩ := f
+      by_cases i1 : s = i
+      · exact ⟨t,by omega,by rw [R_def,if_pos (by omega),←i1,c]⟩
+      by_cases j1 : s = j
+      · exact ⟨t+1,by omega,by rw [R_def,if_neg (by omega),if_pos (by omega),←j1,c]⟩
+      exfalso; apply bad; refine ⟨s,⟨hs,i1,j1⟩,?_⟩
+      rw [sws.part,sws.dot,c]
+      unfold sdi.obs at d; exact mul_ne_zero.real (x s) (finite_l2.dot k (B z) w) (by intro c1; have o1 := a s hs; rw [c1] at o1; linarith) d
+    · obtain ⟨s,hs,c⟩ := f; exact ⟨s,by omega,by rw [R_def,if_neg (by omega),if_neg (by omega),c]⟩
+  have z := sws.width k r (t+2) l y A B h R w u o ho q; omega

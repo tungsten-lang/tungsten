@@ -1,0 +1,67 @@
+-- Charge only the part of the sampling rule meeting a fixed compact region.
+import modular.identity_reference_rules
+import modular.bounded_unitary_volume
+
++ packing.windowed.inside (C B D H : α → Prop) (E : ℕ → α → α → Prop)
+    (S : ℕ → AmpRule α) (h : packing.windowed C B D E S)
+    (R : α → α → Prop) (K : ℝ) (cover : rule_packing C H R K)
+    (move : ∀ x, C x → H x → ∃ T : α → α,
+      (∀ y, C y → D y → R x y → C (T y) ∧ B (T y)) ∧
+      (∀ t y z, C y → C z → E t (T y) (T z) → E t y z))
+    (t : ℕ) : (S t).mass H≤K
+  obtain ⟨m,n,F,G,u,e⟩ := h t; rw [e]
+  have pos := packing.windows.positive C B D (E t) m n F G u
+  have w : ∀ x, C x → H x → (packing.scaled m n G).mass (R x)≤1
+    intro x cx dx
+    obtain ⟨T,inside,ref⟩ := move x cx dx
+    apply packing.scaled.le_top _ _ m u.reference u.largest n G (R x) T
+    · intro i hi; exact inside (G i) (u.points.1 i hi).1 (u.points.1 i hi).2
+    intro i hi j hj a b z
+    exact u.points.2 i hi j hj (ref t _ _ (u.points.1 i hi).1 (u.points.1 j hj).1 z)
+  have v := AmpRule.covered.of_packing (packing.scaled m n G) C H R K 1 cover w
+  have b := AmpRule.covered.bound _ C H pos K 1 (by linarith) v
+  linarith
+
++ cmat.rball.local_mass (n : ℕ) (H : ℕ → ℕ → ℂ)
+    (reg : ∀ X, cmat.is_unitary n H X → cmat.det n X≠complex.zero)
+    (ρ K R v : ℝ) (pr : 0<ρ) (p : 0<R) (L : ℕ → ℝ)
+    (S : ℕ → AmpRule (ℕ → ℕ → ℂ))
+    (pack : packing.normalized_at (cmat.is_unitary n H) (cmat.rball n ρ cmat.id) (cmat.double_ball n K) (fun t => cmat.rball n (1/L t)) S v) (t : ℕ) :
+    (S t).mass (cmat.double_ball n R)≤v*fgl.arch.cost 1 n R (1/ρ)
+  obtain ⟨pv,F,h,e⟩ := pack
+  have cover := cmat.rball.packing n (cmat.is_unitary n H) R p (fun _ => 1/ρ) 0 (one_div_pos.real ρ pr)
+  have eq : 1/(1/ρ)=ρ
+    apply (div_eq_iff.real 1 ρ (1/ρ) (by linarith [one_div_pos.real ρ pr])).mpr
+    rw [mul_comm.real,mul_div_cancel.real _ _ (by linarith)]
+  rw [eq] at cover
+  rw [e,AmpRule.rescale.mass]
+  apply mul_le_mul_of_nonneg_left.real _ _ _ _ (le_of_lt.real _ _ pv)
+  apply packing.windowed.inside (cmat.is_unitary n H) (cmat.rball n ρ cmat.id) (cmat.double_ball n K) (cmat.double_ball n R) (fun t => cmat.rball n (1/L t)) F h (cmat.rball n ρ) (fgl.arch.cost 1 n R (1/ρ)) cover
+  intro x cx hx
+  obtain ⟨T,move,ref,map⟩ := cmat.rball.translate n H reg x cmat.id cx (unitary.id_mem n H)
+  exact ⟨T,by intro y cy dy near;exact ⟨move y cy,map ρ y near⟩,by intro t y z cy cz;exact ref _ y z⟩
+
++ cmat.swept_cutoff.mass (n : ℕ) (H : ℕ → ℕ → ℂ)
+    (reg : ∀ X, cmat.is_unitary n H X → cmat.det n X≠complex.zero)
+    (ρ K S R v : ℝ) (pr : 0<ρ) (p : 0<S*(R+2)) (L : ℕ → ℝ)
+    (F : ℕ → AmpRule (ℕ → ℕ → ℂ))
+    (pack : packing.normalized_at (cmat.is_unitary n H) (cmat.rball n ρ cmat.id) (cmat.double_ball n K) (fun t => cmat.rball n (1/L t)) F v)
+    (Ω : (ℕ → ℕ → ℂ) → Prop) (size : ∀ X, Ω X → cmat.double_ball n S X) (t : ℕ) :
+    (∀ a<(F t).size, 0≤complex.re ((F t).weight a)*cmat.swept_cutoff n Ω R ((F t).point a)) ∧
+    (∑ a<(F t).size, complex.re ((F t).weight a)*cmat.swept_cutoff n Ω R ((F t).point a))≤v*fgl.arch.cost 1 n (S*(R+2)) (1/ρ)
+  have ok := packing.rescaled.positive _ _ _ _ F (packing.normalized_at.rescaled _ _ _ _ F v pack) t
+  constructor
+  · intro a ha;obtain ⟨_,w,pw,e⟩ := ok.2 a ha
+    rw [e,complex.of_real_re]
+    exact mul_nonneg.real _ _ (le_of_lt.real _ _ pw) (cmat.swept_cutoff.range n Ω R ((F t).point a)).1
+  apply le_trans.real _ _ _ _ (cmat.rball.local_mass n H reg ρ K (S*(R+2)) v pr p L F pack t)
+  unfold AmpRule.mass;apply sum_le.real;intro a ha
+  obtain ⟨_,w,pw,e⟩ := ok.2 a ha
+  rw [e,complex.of_real_re]
+  by_cases hit : cmat.double_ball n (S*(R+2)) ((F t).point a)
+  · rw [if_pos hit]
+    have u := mul_le_mul_of_nonneg_left.real _ _ w (cmat.swept_cutoff.range n Ω R ((F t).point a)).2 (by linarith)
+    linarith
+  have z : cmat.swept_cutoff n Ω R ((F t).point a)=0
+    by_contra live;apply hit;exact cmat.swept_ball.bound n (R+2) S Ω size _ (cmat.swept_cutoff.support n Ω R _ live)
+  rw [if_neg hit,z,mul_zero.real];linarith

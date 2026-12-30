@@ -1,0 +1,67 @@
+-- Split or concatenate three classes with the two prescribed
+-- cross intersections. Concatenation uses only bounded indices.
+import graph47.duality
+
+-> g47.between (A B : ℕ → ℕ → ℝ) : Prop :=
+  ∀ i < 320, ∀ j < 320, finite_l2.dot 165 (A i) (B j) = 21 ∨ finite_l2.dot 165 (A i) (B j) = 33
+
++ g47.between_parts (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : g47.family 960 F B C)
+    (a b : ℕ) (e : a ≠ b) (T S : ℕ → ℕ) (t : sel.full 960 320 (g47.part C a) T)
+    (s : sel.full 960 320 (g47.part C b) S) : g47.between (fun i => B (T i)) (fun j => B (S j))
+  intro i hi j hj
+  have x := g47.read 960 320 C a T t i hi
+  have y := g47.read 960 320 C b S s j hj
+  have z : T i ≠ S j := by intro v; rw [v,y] at x; omega
+  have p := h.2 _ (t.1 i hi).1 _ (s.1 j hj).1 z
+  rw [x,y,g47.link,if_neg e] at p; exact p
+
++ g47.split (f : sqf.exists_at 47) :
+    ∃ F A B D, srg.regular 165 36 3 9 F ∧ g47.class 320 F A ∧ g47.class 320 F B ∧
+      g47.class 320 F D ∧ g47.between B A ∧ g47.between D A ∧ g47.between B D
+  obtain ⟨F,X,C,u,h⟩ := g47.criterion.mp f
+  have b : ∀ c < 3, ∃ T, sel.full 960 320 (g47.part C c) T
+    intro c hc; have p := g47.select 960 C c
+    rw [(g47.limit 960 F X C u h).2.mp (by rfl) c hc] at p; exact p
+  obtain ⟨R,r⟩ := b 0 (by decide)
+  obtain ⟨S,s⟩ := b 1 (by decide)
+  obtain ⟨T,t⟩ := b 2 (by decide)
+  have a := g47.subclass 960 320 F X C h
+  have v := g47.between_parts F X C h
+  exact ⟨F,(fun i => X (R i)),(fun i => X (S i)),(fun i => X (T i)),u,a 0 R r,a 1 S s,a 2 T t,v 1 0 (by decide) S R s r,v 2 0 (by decide) T R t r,v 1 2 (by decide) S T s t⟩
+
++ g47.append (F A B : ℕ → ℕ → ℝ) (n : ℕ) (C : ℕ → ℕ) (c : ℕ) (hc : c < 3)
+    (p : g47.family n F B C) (h : g47.class 320 F A) (w : ∀ i < n, C i ≠ c)
+    (g : ∀ i < 320, ∀ j < n, finite_l2.dot 165 (A i) (B j) = 21 ∨ finite_l2.dot 165 (A i) (B j) = 33) :
+    g47.family (n+320) F (fbi.stack n B A) (fun i => if i < n then C i else c)
+  constructor
+  · intro i hi; unfold fbi.stack; by_cases t : i < n
+    · rw [if_pos t,if_pos t]; exact p.1 i t
+    · rw [if_neg t,if_neg t]; exact ⟨hc,h.1 (i-n) (by omega)⟩
+  intro i hi j hj e; unfold fbi.stack
+  by_cases a : i < n
+  · rw [if_pos a,if_pos a]; by_cases b : j < n
+    · rw [if_pos b,if_pos b]; exact p.2 i a j b e
+    · rw [if_neg b,if_neg b,g47.link,if_neg (w i a),finite_l2.dot_comm]; exact g (j-n) (by omega) i a
+  rw [if_neg a,if_neg a]; by_cases b : j < n
+  · have z : c ≠ C j := by have l := w j b; omega
+    rw [if_pos b,if_pos b,g47.link,if_neg z]; exact g (i-n) (by omega) j b
+  · rw [if_neg b,if_neg b,g47.link,if_pos (by rfl)]; exact h.2 (i-n) (by omega) (j-n) (by omega) (by omega)
+
++ g47.join_classes (F A B D : ℕ → ℕ → ℝ) (u : srg.regular 165 36 3 9 F)
+    (a : g47.class 320 F A) (b : g47.class 320 F B) (d : g47.class 320 F D)
+    (q : g47.between B A) (t : g47.between D A) (v : g47.between B D) : sqf.exists_at 47
+  have p : g47.family 320 F A (fun i => 0)
+    constructor
+    · intro i hi; exact ⟨by decide,a.1 i hi⟩
+    · intro i hi j hj e; rw [g47.link,if_pos (by rfl)]; exact a.2 i hi j hj e
+  let C := fun i => if i < 320 then (0:ℕ) else 1
+  have h : g47.family 640 F (fbi.stack 320 A B) C
+    rw [C_def]; exact g47.append F B A 320 _ 1 (by decide) p b (by intro i hi; decide) q
+  have r : ∀ i < 640, C i ≠ 2
+    intro i hi; rw [C_def]; by_cases w : i < 320 <;> simp [w] <;> decide
+  apply g47.criterion.mpr
+  refine ⟨F,fbi.stack 640 (fbi.stack 320 A B) D,(fun i => if i < 640 then C i else 2),u,?_⟩
+  apply g47.append F D _ 640 C 2 (by decide) h d r
+  intro i hi j hj; unfold fbi.stack; by_cases e : j < 320
+  · rw [if_pos e]; exact t i hi j e
+  · rw [if_neg e,finite_l2.dot_comm]; exact v (j-320) (by omega) i hi

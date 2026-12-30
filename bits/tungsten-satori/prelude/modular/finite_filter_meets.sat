@@ -1,0 +1,23 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Proper filters and finite simultaneous choices. The
+-- index type need not be ordered or countable.
+-> tx.filter (U : (ι → Prop) → Prop) : Prop :=
+  U (fun k => True) ∧
+  (∀ A B : ι → Prop, U A → (∀ k, A k → B k) → U B) ∧
+  (∀ A B : ι → Prop, U A → U B → U (fun k => A k ∧ B k)) ∧
+  ∀ A : ι → Prop, U A → ∃ k, A k
+
++ tx.both (U : (ι → Prop) → Prop) (h : tx.filter U) (A B : ι → Prop)
+    (a : U A) (b : U B) : U (fun k => A k ∧ B k)
+  exact h.2.2.1 A B a b
+
++ tx.meet (U : (ι → Prop) → Prop) (h : tx.filter U) (m : ℕ) (A : ℕ → ι → Prop)
+    (a : ∀ i<m, U (A i)) : U (fun k => ∀ i<m, A i k)
+  induction m with n ih
+  · apply h.2.1 _ _ h.1;intro k _ i hi;omega
+  have u := ih (by intro i hi;exact a i (by omega))
+  apply h.2.1 _ _ (tx.both U h _ _ u (a n (by omega)))
+  intro k z i hi;by_cases l : i<n
+  · exact z.1 i l
+  have eq : i=n := by omega
+  rw [eq];exact z.2

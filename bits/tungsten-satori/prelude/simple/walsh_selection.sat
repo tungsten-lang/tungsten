@@ -1,0 +1,50 @@
+-- Choose the two anchors outside both selected sets.
+-- Neither selection has to exhaust its class.
+import simple.walsh_congruence
+
++ swt.spare (r n m : ℕ) (T S : ℕ → ℕ) (a : n+m+2 ≤ r) :
+    ∃ p q, p < r ∧ q < r ∧ p ≠ q ∧ (∀ i < n, p ≠ T i ∧ q ≠ T i) ∧
+      ∀ i < m, S i ≠ p ∧ S i ≠ q
+  let L := fun j => if j < n then T j else S (j-n)
+  obtain ⟨R,b,c⟩ := sel.outside r (n+m) 2 L a
+  refine ⟨R 0,R 1,(b 0 (by decide)).1,(b 1 (by decide)).1,?_,?_,?_⟩
+  · intro h; have z := c 0 (by decide) 1 (by decide) h; omega
+  · intro i hi
+    have u := (b 0 (by decide)).2 i (by omega)
+    have v := (b 1 (by decide)).2 i (by omega)
+    rw [L_def,if_pos hi] at u v; exact ⟨u,v⟩
+  · intro i hi
+    have u := (b 0 (by decide)).2 (n+i) (by omega)
+    have v := (b 1 (by decide)).2 (n+i) (by omega)
+    have e : n+i-n = i := by omega
+    rw [L_def,if_neg (by omega),e] at u v; omega
+
+-> swt.count (k r l : ℕ) (A B : ℕ → ℕ → ℝ) : ℕ :=
+  sel.count r (fun i => swt.miss l (swt.diag k A B i))
+
++ swt.select (k r n m d l : ℕ) (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B)
+    (a : n ≤ sel.count r (sws.bad k A B)) (b : m ≤ swt.count k r l A B)
+    (e : n+m+2 ≤ r) (o : k ≤ n+1+d) : m+1 ≤ k + fwt.width d l
+  obtain ⟨T,f,t⟩ := sel.choose r (sws.bad k A B) n a
+  obtain ⟨S,g,s⟩ := sel.choose r (fun i => swt.miss l (swt.diag k A B i)) m b
+  have u : ∀ i < m, ∀ j < n, S i ≠ T j
+    intro i hi j hj z; have v := (g i hi).2.1; rw [z] at v
+    exact fpar.incompatible _ v (f j hj).2
+  have r1 : sws.listing m r S := ⟨by intro i hi; exact (g i hi).1,s⟩
+  have r2 : sws.listing n r T := ⟨by intro i hi; exact (f i hi).1,t⟩
+  obtain ⟨p,q,c,v,w,z,j0⟩ := swt.spare r n m T S e
+  obtain ⟨D,y⟩ := sws.den (fun i => finite_l2.dot k (A (S i)) (B (S i))) m (by intro i hi; exact (g i hi).2.1)
+  have l1 := sws.compress k r n m d p q A B h c v w T S D o r2 r1 z j0 u (by intro i hi; exact (f i hi).2) y
+  exact swt.test k r m d l p q A B h c v w S D r1 j0 (by intro i hi; exact (y i hi).1) l1 (by intro i hi; exact (g i hi).2)
+
+-> swt.allowed (k r n m l : ℕ) : Prop :=
+  m+1 ≤ k + fwt.width (k-(n+1)) l ∨ r ≤ n+1+k+fwt.width (k-(n+1)) l
+
++ spn.residues (k r n m l : ℕ) (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B)
+    (a : n ≤ sel.count r (sws.bad k A B)) (b : m ≤ swt.count k r l A B) :
+    swt.allowed k r n m l
+  unfold swt.allowed; by_contra bad
+  have e : ¬(m+1 ≤ k + fwt.width (k-(n+1)) l) := by intro p; apply bad; left; exact p
+  have f : ¬(r ≤ n+1+k+fwt.width (k-(n+1)) l) := by intro p; apply bad; right; exact p
+  have v := swt.select k r n (k+fwt.width (k-(n+1)) l) (k-(n+1)) l A B h a (by omega) (by omega) (by omega)
+  omega

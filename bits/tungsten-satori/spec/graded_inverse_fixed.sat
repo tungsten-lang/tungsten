@@ -1,0 +1,3 @@
+import modular.graded_inverse_fixed
+
+#axioms ckgp.emb_fam.fixed_inverse

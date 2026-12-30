@@ -1,0 +1,33 @@
+-- A unital contraction on bounded sequences respects a common
+-- closed half-plane. Use discs with centres on the positive real ray.
+import modular.ultralimit_graph
+
++ ltest.dist_square (s : ℝ) (z : ℂ) :
+    complex.norm_sq (complex.sub (complex.of_real s) z)=s*s-2*s*complex.re z+complex.abs z*complex.abs z
+  rw [complex.abs_sq]; unfold complex.norm_sq;simp;ring
+
++ ltest.controlled.lower (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (x : ℕ → ℂ) (B a : ℝ) (bound : ∀ t, complex.abs (x t)≤B)
+    (lo : ∀ t, a≤complex.re (x t)) :
+    a≤complex.re (L x)
+  by_contra no
+  have p : 0<a-complex.re (L x) := by linarith
+  set s := (B*B+1)/(a-complex.re (L x)) with hs
+  have pos : 0<s := by rw [hs]; exact div_pos.real _ _ (by nlinarith) p
+  set D := s*s-2*s*a+B*B with hd
+  have sq : ∀ t, complex.norm_sq (complex.sub (complex.of_real s) (x t))≤D
+    intro t; rw [ltest.dist_square,hd]
+    nlinarith [lo t,bound t,complex.abs_nonneg (x t)]
+  have nn : 0≤D := le_trans.real _ _ _ (complex.norm_sq_nonneg (complex.sub (complex.of_real s) (x 0))) (sq 0)
+  have test : ∀ t, complex.abs (ltest.sub (fun _ => complex.of_real s) x complex.one t)≤sqrt D
+    intro t; unfold ltest.sub;rw [complex.one_mul]
+    unfold complex.abs; exact sqrt_le_sqrt _ _ (complex.norm_sq_nonneg (complex.sub (complex.of_real s) (x t))) (sq t)
+  have c := h.2 _ _ test
+  rw [h.1.2,h.1.1 _ _ (ctends_to.const (complex.of_real s)),complex.one_mul] at c
+  unfold complex.abs at c
+  have r := (sqrt_le_iff _ _ (complex.norm_sq_nonneg (complex.sub (complex.of_real s) (L x))) (sqrt_nonneg D)).mp c
+  rw [ltest.dist_square] at r
+  have e : s*(a-complex.re (L x))=B*B+1 := by rw [hs];exact mul_div_cancel.real _ _ (by linarith)
+  have u := sqrt_spec D nn;rw [hd] at u
+  rw [hd] at r
+  nlinarith

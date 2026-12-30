@@ -1,0 +1,5 @@
+import modular.stabilizer_class_shift
+
+#axioms amp.stabilizer.conjugate
+#axioms amp.positions.shift
+#axioms amp.full_fiber.compose_over

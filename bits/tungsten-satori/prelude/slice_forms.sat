@@ -1,6 +1,6 @@
 -- Trilinear tests against a three-index real array. Each direction
 -- can be removed separately even when other directions are large.
-import finite_annihilator
+import finite.annihilator
 
 structure sl.Box := (a : ℕ) (b : ℕ) (p : ℕ) (u : ℝ) (v : ℝ)
 

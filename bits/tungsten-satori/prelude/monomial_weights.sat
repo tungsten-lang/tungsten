@@ -1,7 +1,7 @@
 -- Recognize a positive constant times a monomial. Sums are
 -- allowed when the two summands have identical exponents.
 import linear_directions
-import log_directions
+import log.directions
 
 -> mr.coeff : sc.Expr → ℝ
   | sc_one => 1

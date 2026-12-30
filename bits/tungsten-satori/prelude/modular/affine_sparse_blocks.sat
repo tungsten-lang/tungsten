@@ -1,0 +1,41 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- In f(T^q), each block of length q starts with one
+-- coefficient. No contribution reaches the following
+-- block before q multiplications.
+import modular.affine_parameter_binomial
+
++ hz.subst (A : AffineLine σ) (q : ℕ) (p : 0<q) (x : ℕ → σ) (i j : ℕ) (l : j<q) :
+    ez.subst A q x (q*i+j)=if j=0 then x i else A.J.zero
+  have t := div_mod_unique.nat (q*i+j) q i j (by ring) l
+  unfold ez.subst;rw [←t.1,←t.2]
+
++ hz.boundary (J : TaylorModule σ) (q : ℕ) (p : 0<q) (x : ℕ → σ) (i : ℕ) :
+    bz.raise J x (q*(i+1))=x (q*i+(q-1))
+  have e : q*(i+1)=q*i+(q-1)+1
+    have t : q*(i+1)=q*i+q := by ring
+    omega
+  rw [e,bz.succ]
+
++ hz.blocks (A : AffineLine σ) (a : ez.algebra A) (s q : ℕ) (p : 0<q)
+    (x : ℕ → σ) (n : ℕ) :
+    n<q → ∀ i, ∀ j<q, ez.power A s (ez.subst A q x) n (q*i+j)=hz.c A s n j (x i)
+  induction n with b i j l n ih b i j l
+  · have e : ez.power A s (ez.subst A q x) 0=ez.subst A q x := by unfold ez.power;rw [nat_rec_zero]
+    rw [e,hz.subst A q p x i j l]
+    by_cases w : j=0
+    · rw [if_pos w,w,hz.diagonal A a]
+    rw [if_neg w,hz.above A s 0 j _ (by omega)]
+  rw [succ_eq_add_one.nat,ez.power_next];unfold ez.mul
+  by_cases w : j=0
+  · have z : ∀ r, bz.raise A.J (ez.power A s (ez.subst A q x) n) (q*r)=A.J.zero
+      intro r;induction r with r u
+      · rw [mul_zero.nat];unfold bz.raise;rfl
+      rw [succ_eq_add_one.nat,hz.boundary A.J q p,ih (by omega) r (q-1) (by omega)]
+      exact hz.above A s n (q-1) _ (by omega)
+    rw [w,ih (by omega) i 0 p,add_zero.nat,z,a.1.1]
+    unfold hz.c;rw [choose_zero_right,choose_zero_right,zx.unit A.J a.1,zx.unit A.J a.1]
+    have u : ∀ m : ℕ, m-0=m := by intro m;omega
+    rw [u,u,hz.next]
+  have e : j=j-1+1 := by omega
+  rw [e,←add_assoc.nat,bz.succ,ih (by omega) i (j-1) (by omega)]
+  rw [add_assoc.nat,ih (by omega) i (j-1+1) (by omega),hz.pascal A a]

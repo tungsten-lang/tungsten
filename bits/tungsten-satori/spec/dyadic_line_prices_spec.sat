@@ -1,4 +1,4 @@
-import dyadic_line_prices
+import dyadic.line_prices
 
 -- Interior sites, duplicate extrema and reversed endpoint order.
 -> linet.u (i : ℕ) : ℝ :=

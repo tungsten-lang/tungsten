@@ -1,0 +1,21 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- One witness for the degree bound and every threshold
+-- at every point. Use R for the upper grid level, so
+-- the constant part of the finite flag is R minus n.
+import modular.affine_site_flag_pullback
+import modular.affine_fixed_flag_thresholds
+
++ jz.observed (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : iz.model P E r) (p : ℕ) (g : hz.geometry P E p) (m : ℕ) :
+    ∃ M, ∀ k, M≤k → ∀ n A, jz.flag P E n A → ∀ R : ℝ,
+      jz.steps P E (jz.stage P E n (R-(n:ℝ)) A (p^fact k)) ∧
+      jz.eval E (jz.stage P E n (R-(n:ℝ)) A (p^fact k)) (ez.quotient P E)≤((p^fact k:ℕ):ℝ)^2*jz.total P E n A ∧
+      ∀ s, s≤m → ∀ c t v,
+        jz.seen P E r (jz.refine P E (p^fact k) A) s (((p^fact k:ℕ):ℝ)*R) (((p^fact k:ℕ):ℝ)*c) t v ↔
+          jz.seen P E r A s R c t v
+  obtain ⟨M,w⟩ := jz.on_site P E r b p g m
+  have u : 2≤p := g.1.1.1
+  refine ⟨M,?_⟩;intro k z n A a R
+  obtain ⟨l,d,f⟩ := w k z n A a (R-(n:ℝ))
+  refine ⟨l,d,?_⟩;intro s h c t v
+  exact jz.threshold P E r A s _ (pow_pos.nat p (fact k) (by omega)) (f s h) R c t v

@@ -1,4 +1,4 @@
-import dyadic_square_bound
+import dyadic.square_bound
 
 + xzt.one : db.oldBelow 2 (xw.lines 1 2 3) (xz.source 1)
   exact db.scalar_exchange 2 1 (by decide) (by decide)

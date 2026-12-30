@@ -1,0 +1,67 @@
+-- Tests on an arbitrary sampling domain with one common bound in time.
+import modular.uniform_finite_orbits
+import modular.window_product_transport
+
+-> packing.bounded_test (C : α → Prop) (E : ℕ → α → α → Prop) (f : α → ℂ) : Prop :=
+  packing.uniform_test C E f ∧ ∃ M : ℝ, 0<M ∧ ∀ x, C x → complex.abs (f x)≤M
+
++ packing.bounded_test.weight (C : α → Prop) (E : ℕ → α → α → Prop)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x) (h m : α → ℝ)
+    (range : ∀ x, C x → 0≤h x ∧ h x≤1)
+    (u : packing.continuous C E (fun x => (1/max 1 (m x))*h x)) :
+    packing.bounded_test C E (fun x => complex.of_real ((1/max 1 (m x))*h x))
+  constructor
+  · intro ε p; obtain ⟨N,v⟩ := u ε p
+    refine ⟨N,?_⟩; intro t ht x y cx cy xy
+    have a := v t ht x y cx cy xy
+    have b := v t ht y x cy cx (sym t x y cx cy xy)
+    rw [←complex.of_real_sub,complex.abs_of_real,abs_le.real]
+    constructor <;> linarith
+  refine ⟨1,by linarith,?_⟩
+  intro x cx
+  obtain ⟨nn,le⟩ := packing.share.range (h x) (m x) (range x cx).1
+  rw [complex.abs_of_real,abs_of_nonneg.real _ nn]; exact le_trans.real _ _ _ le (range x cx).2
+
++ packing.bounded_test.map (C : α → Prop) (E : ℕ → α → α → Prop) (D : β → Prop) (R : ℕ → β → β → Prop)
+    (T : α → β) (image : ∀ x, C x → D (T x))
+    (map : ∀ t x y, C x → C y → E t x y → R t (T x) (T y))
+    (f : β → ℂ) (h : packing.bounded_test D R f) :
+    packing.bounded_test C E (fun x => f (T x))
+  obtain ⟨a,M,p,b⟩ := h; refine ⟨?_,M,p,?_⟩
+  · intro ε pos; obtain ⟨N,u⟩ := a ε pos
+    refine ⟨N,?_⟩; intro t ht x y cx cy xy
+    exact u t ht _ _ (image x cx) (image y cy) (map t x y cx cy xy)
+  intro x cx; exact b _ (image x cx)
+
++ amp.orbit_share.test (C : β → Prop) (E : ℕ → β → β → Prop)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (pull : α → β → β) (h : β → ℝ)
+    (range : ∀ x, C x → 0≤h x ∧ h x≤1) (test : packing.continuous C E h)
+    (cont : ∀ a, packing.continuous C E (fun x => h (pull a x)))
+    (A : β → Prop) (supp : ∀ x, h x≠0 → A x)
+    (P : α → Prop) (k : ℕ) (X : ℕ → α) (mem : cfam_list P k X)
+    (hit : ∀ a, P a → (∃ x, A x ∧ A (pull a x)) → cfs.mem k X a) :
+    packing.bounded_test C E (fun x => complex.of_real (amp.orbit_share P pull h x))
+  have u := amp.orbit_share.continuous C E sym pull h range test cont A supp P k X mem hit
+  have e : amp.orbit_share P pull h=(fun x => (1/max 1 (complex.re (cfam_sum.total P (fun a => complex.of_real (h (pull a x))))))*h x)
+    funext x; rfl
+  rw [e] at u
+  unfold amp.orbit_share
+  exact packing.bounded_test.weight C E sym h (fun x => complex.re (cfam_sum.total P (fun a => complex.of_real (h (pull a x))))) range u
+
++ amp.atlas.weight.test (C : β → Prop) (E : ℕ → β → β → Prop)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (pull : α → β → β) (h : β → ℝ)
+    (range : ∀ x, C x → 0≤h x ∧ h x≤1) (test : packing.continuous C E h)
+    (cont : ∀ a, packing.continuous C E (fun x => h (pull a x)))
+    (A : β → Prop) (supp : ∀ x, h x≠0 → A x)
+    (n : ℕ) (P : ℕ → ℕ → α → Prop) (i : ℕ)
+    (finite : ∀ j<n, ∃ k X, cfam_list (P i j) k X ∧
+      ∀ a, P i j a → (∃ x, A x ∧ A (pull a x)) → cfs.mem k X a) :
+    packing.bounded_test C E (fun x => complex.of_real (amp.atlas.weight n P pull h i x))
+  have u := amp.atlas.weight.continuous C E sym pull h range test cont A supp n P i finite
+  have e : amp.atlas.weight n P pull h i=(fun x => (1/max 1 (amp.atlas.mass n P pull h i x))*h x)
+    funext x; rfl
+  rw [e] at u
+  unfold amp.atlas.weight
+  exact packing.bounded_test.weight C E sym h (amp.atlas.mass n P pull h i) range u

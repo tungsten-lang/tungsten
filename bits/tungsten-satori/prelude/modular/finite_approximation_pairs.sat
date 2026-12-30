@@ -1,0 +1,26 @@
+-- Approximate a pair sum by squaring the sum of all sample weights.
+import modular.finite_approximation_fibres
+
++ fin_filter.approx.pairs (P : α → Prop) (R : α → α → Prop)
+    (link : α → β) (w : α → ℝ) (a0 : α)
+    (same : ∀ a e, P a → P e → R a e → link a=link e)
+    (b : β → ℝ) (r : ℕ) (u : ℕ → β) (inj : ∀ i<r, ∀ j<r, i≠j → u i≠u j)
+    (nn : ∀ i<r, 0≤b (u i))
+    (each : ∀ i<r, fin_filter.approx (fin_filter.separated (fun a => P a ∧ link a=u i) R)
+      (fun n A => ∑ a<n, w (A a)) (b (u i))) :
+    fin_filter.approx (fin_filter.separated P R) (fun n A => (∑ a<n, w (A a))^2)
+      (∑ i<r, ∑ j<r, b (u i)*b (u j))
+  have z : (∑ i<r, ∑ j<r, b (u i)*b (u j))=(∑ i<r, b (u i))^2
+    simp only [sum_const_mul.real,sum_mul_const.real]; ring
+  rw [z]
+  exact fin_filter.approx.square _ _ _ (sum_nonneg.real _ _ nn) (fin_filter.approx.fibres P R link w a0 same b r u inj each)
++ fin_filter.approx.table (P : ℕ → ℕ → ℕ → α → β → Prop) (w : α → β → ℝ)
+    (b : ℕ → ℕ → ℕ → ℝ) (a0 : α) (u0 : β) (M c : ℕ)
+    (each : ∀ s<M, ∀ i<c, ∀ j<c, fin_filter.approx (P s i j) w (b s i j)) :
+    fin_filter.approx (fun a u => ∀ s<M, ∀ i<c, ∀ j<c, P s i j (a s i j) (u s i j))
+      (fun a u => ∑ s<M, ∑ i<c, ∑ j<c, w (a s i j) (u s i j)) (∑ s<M, ∑ i<c, ∑ j<c, b s i j)
+  apply fin_filter.approx.sum (fun s a u => ∀ i<c, ∀ j<c, P s i j (a i j) (u i j)) (fun _ a u => ∑ i<c, ∑ j<c, w (a i j) (u i j)) (fun s => ∑ i<c, ∑ j<c, b s i j) (fun _ _ => a0) (fun _ _ => u0) M
+  intro s hs
+  apply fin_filter.approx.sum (fun i a u => ∀ j<c, P s i j (a j) (u j)) (fun _ a u => ∑ j<c, w (a j) (u j)) (fun i => ∑ j<c, b s i j) (fun _ => a0) (fun _ => u0) c
+  intro i hi
+  exact fin_filter.approx.sum (P s i) (fun _ => w) (b s i) a0 u0 c (each s hs i hi)

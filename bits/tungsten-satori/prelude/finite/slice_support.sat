@@ -1,0 +1,71 @@
+-- Restrict a factorization to the contributing columns.
+import finite.signed_simplex
+import finite.selection
+
++ fbi.support (n m : ℕ) (X Y : ℕ → ℕ → ℝ) (p : fbi.pair n m X Y) (P : ℕ → Prop)
+    (h : ∀ t < n, ¬ P t → ∀ i < m, ∀ j < m, X i t * Y j t = 0) :
+    m + sel.count n (fun t => ¬P t) ≤ n
+  set Z := fun j t => if P t then Y j t else 0 with ez
+  have b : fbi.pair n m X Z
+    intro i hi j hj; rw [←p i hi j hj]; unfold finite_l2.dot; apply sum_below.congr; intro t ht
+    rw [ez]; by_cases y : P t
+    · rw [if_pos y]
+    · rw [if_neg y,h t ht y i hi j hj,mul_zero.real]
+  obtain ⟨f,a,r⟩ := sel.choose n (fun t => ¬P t) (sel.count n (fun t => ¬P t)) (by omega)
+  apply fbi.zeros n f _ m X Z b (by intro i hi; exact (a i hi).1) r
+  intro i hi j hj; rw [ez,if_neg (a i hi).2]
+
+-> dlb.only (A B C : ℕ → ℕ → ℝ) (t : ℕ) : Prop :=
+  A 0 t = 0 ∧ B 0 t = 0 ∧ C 0 t ≠ 0
+
+-- No cancellation in the coefficients with two or three letters
+-- absent. The coefficients with just one absent letter may cancel.
+-> dlb.quiet (n q : ℕ) (A B C : ℕ → ℕ → ℝ) : Prop :=
+  ∀ i < q+1, ∀ t < n, A i t * (B 0 t * C 0 t) = 0
+
++ dlb.single_face (n q : ℕ) (A B C : ℕ → ℕ → ℝ) (h : dlb.face n q A B C)
+    (a : dlb.quiet n q A B C) (b : dlb.quiet n q B C A) :
+    q + sel.count n (fun t => ¬dlb.only A B C t) ≤ n
+  apply fbi.support n q _ _ (dlb.pair n q A B C h) (dlb.only A B C)
+  intro t ht k i hi j hj
+  change A (i+1) t * (B (j+1) t * C 0 t) = 0
+  by_cases z : C 0 t = 0
+  · rw [z]; ring
+  by_cases x : A 0 t = 0
+  · have y : B 0 t ≠ 0 := by intro u; exact k ⟨x,u,z⟩
+    have g := (mul_eq_zero.real _ _).mp (a (i+1) (by omega) t ht)
+    obtain u | v := g
+    · rw [u]; ring
+    · exfalso; exact mul_ne_zero.real _ _ y z v
+  · have g := (mul_eq_zero.real _ _).mp (b (j+1) (by omega) t ht)
+    obtain u | v := g
+    · rw [u]; ring
+    · exfalso; exact mul_ne_zero.real _ _ z x v
+
++ dlb.exclusive (A B C : ℕ → ℕ → ℝ) (t : ℕ) :
+    2 ≤ sel.hit (¬dlb.only A B C t) + sel.hit (¬dlb.only B C A t) + sel.hit (¬dlb.only C A B t)
+  by_cases a : A 0 t = 0 <;> by_cases b : B 0 t = 0 <;> by_cases c : C 0 t = 0 <;> simp [sel.hit,dlb.only,a,b,c] <;> decide
+
++ dlb.no_cancellation (n q : ℕ) (A B C : ℕ → ℕ → ℝ) (s : dlb.Slices n q A B C)
+    (a : dlb.quiet n q A B C) (b : dlb.quiet n q B C A) (c : dlb.quiet n q C A B) :
+    3*q ≤ n
+  have x := dlb.single_face n q A B C s.ab a b
+  have y := dlb.single_face n q B C A s.bc b c
+  have z := dlb.single_face n q C A B s.ca c a
+  have h := sum_below.const_le.nat (fun t => sel.hit (¬dlb.only A B C t) + sel.hit (¬dlb.only B C A t) + sel.hit (¬dlb.only C A B t)) 2 n (by intro t ht; exact dlb.exclusive A B C t)
+  rw [sum_add.nat,sum_add.nat] at h; unfold sel.count at x y z; omega
+
+-> dlb.nonneg (n q : ℕ) (A : ℕ → ℕ → ℝ) : Prop := ∀ i < q+1, ∀ t < n, 0 ≤ A i t
+
++ dlb.silent (n q : ℕ) (A B C : ℕ → ℕ → ℝ) (s : dlb.face n q A B C)
+    (a : dlb.nonneg n q A) (b : dlb.nonneg n q B) (c : dlb.nonneg n q C) :
+    dlb.quiet n q A B C
+  intro i hi
+  have h := s i hi 0 (by omega); rw [if_neg (by omega)] at h
+  have e : ∀ t < n, 0 ≤ A i t * (B 0 t * C 0 t)
+    intro t ht; exact mul_nonneg.real _ _ (a i hi t ht) (mul_nonneg.real _ _ (b 0 (by omega) t ht) (c 0 (by omega) t ht))
+  exact (sum_below.eq_zero_iff.real _ n e).mp h
+
++ dlb.nonnegative_bound (n q : ℕ) (A B C : ℕ → ℕ → ℝ) (s : dlb.Slices n q A B C)
+    (a : dlb.nonneg n q A) (b : dlb.nonneg n q B) (c : dlb.nonneg n q C) : 3*q ≤ n
+  exact dlb.no_cancellation n q A B C s (dlb.silent n q A B C s.ab a b c) (dlb.silent n q B C A s.bc b c a) (dlb.silent n q C A B s.ca c a b)

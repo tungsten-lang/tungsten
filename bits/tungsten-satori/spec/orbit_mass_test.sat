@@ -1,0 +1,5 @@
+import modular.orbit_mass_test
+
+#axioms amp.node_mass.at_source
+#axioms amp.orbit_test.integral
+#axioms amp.orbit_support.bound

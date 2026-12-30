@@ -1,0 +1,7 @@
+import modular.relative_gram_energy
+
+#axioms cmat.gram_lower.orthonormal
+#axioms cmat.contraction_at.adjoint
+#axioms cmat.contraction_at.left_energy
+#axioms cmat.contraction_at.right_energy
+#axioms cmat.cross_pull.relative

@@ -1928,12 +1928,14 @@ on arm64
       inv = __bdiv_preinv_miss(d, cache)
       if __bdiv_fold_cold(q, n) != 0
         powers = __bdiv_preinv_bpow_cached(d, inv, cache, sc + 16, sc)
+    # A folded remainder consumes the entire dividend, including its
+    # leading limb. Only quotient and linear paths need a separate lead.
+    if powers != 0 && q == 0
+      return __bdiv_fold_words(a, n, powers, d, inv)
     h = raw_load_u64(a, (n - 1) * 8) ## i64
     lead = 1 - __rt_ult64(h, d) ## i64
     r = h - (d & (0 - lead)) ## i64
     if powers != 0
-      if q == 0
-        return __bdiv_fold_words(a, n, powers, d, inv)
       m = n >> 1 ## i64
       low_r = __bdiv_fold_words(a + m * 8, n - m, powers, d, inv) ## i64
       raw_store_u64(q, (n - 1) * 8, lead)
@@ -1983,6 +1985,16 @@ on arm64
     if q != 0
       __bdiv_shift_digit(q, n, shift, digit)
     r - digit * d
+
+  fn __bdiv_word_remainder(src, n, d, tls) (i64 i64 i64 i64) i64
+    Tungsten.noinline!
+    # Use one normalized remainder path. With zero or one leading zero
+    # the residue is below 2*d, so one unsigned correction is sufficient.
+    shift = clz(d) ## i64
+    r = __bdiv_norm_arm(0, src, n, d << shift, __bi_div_cache(tls), tls + 15360) ## i64
+    if shift <= 1
+      return __rt_ult64(r, d) != 0 ? r : r - d
+    __rt_urem64(r, d)
 
 fn __bdiv_wide_preinv_cached(quotient, a, alen, d, cache) (i64 i64 i64 i64 i64) i64
   if alen <= 0
@@ -2308,12 +2320,8 @@ fn __bdiv_mag_mod_single(a, alen_in, d) (i64 i64 i64) i64
       i -= 1
     return r
   on arm64
-    if alen >= 8 && d > 0
-      tls = __bi_tls(0) ## i64
-      return __bdiv_scaled_arm(0, a, alen ## i64, d, __bi_div_cache(tls), tls + 15360)
-    if d < 0 && alen > 0
-      tls = __bi_tls(0) ## i64
-      return __bdiv_norm_arm(0, a, alen ## i64, d, __bi_div_cache(tls), tls + 15360)
+    if (alen >= 8 && d > 0) || (d < 0 && alen > 0)
+      return __bdiv_word_remainder(a, alen ## i64, d, __bi_tls(0))
   cache = (ccall_nobox("w_rt_bn_div_preinv_thread_cache") ## i64) + 0
   if d < 0 && alen >= 16
     # For short inputs the eight reciprocal steps to set up the
@@ -5548,14 +5556,11 @@ on arm64
 
   fn w_rt_bigint_mod_word(a, n, d, negative) (i64 i64 i64 i64) i64
     Tungsten.export!("w_rt_bigint_mod_word")
-    tls = __bi_tls(0) ## i64
+    cache = __bi_tls_slot(0) ## i64
+    tls = __bi_workspace(__bi_pool_from_cache(cache)) ## i64
     src = __bdiv_as_bigint(a) + 16 ## i64
-    r = 0 ## i64
-    if d < 0
-      r = __bdiv_norm_arm(0, src, n, d, __bi_div_cache(tls), tls + 15360)
-    else
-      r = __bdiv_scaled_arm(0, src, n, d, __bi_div_cache(tls), tls + 15360)
-    w_rt_bigint_finish_one_limb(r, negative)
+    r = __bdiv_word_remainder(src, n, d, tls) ## i64
+    __bi_finish_one_limb(r, negative, cache)
 
 # Positive 2n by n pairs, n >= 4. The small quotient certificate
 # can finish without a general division. Result slots never escape.

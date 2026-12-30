@@ -1,4 +1,4 @@
-import finite_range
+import finite.range
 
 + php (m : ℕ) : ∀ d : ℕ, ∀ f : ℕ → ℕ, (∀ x < m, f x < d) → (∀ x < m, ∀ y < m, f x = f y → x = y) → m ≤ d
   exact nat.inj_bound m

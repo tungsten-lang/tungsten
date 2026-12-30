@@ -1,0 +1,51 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Only two instances of the single-digit swap are used. The first
+-- has no extra weights. The second fills the complementary half
+-- of both profiles up to the new digit before making the swap.
+import modular.gaussian_orbit_columns
+
+-> go.cross (D : GaussianDigits α) (R : α → α → ℝ) (N : ℕ)
+    (x y X Y : ℕ → α) : Prop :=
+  (∀ n, n<N → ∀ k, k<n →
+    R (D.space.join (x (n+1)) (X n)) (D.space.join (y (k+1)) (Y k))≤
+      R (D.space.join (x (n+1)) (X n)) (D.space.join (y k) (Y (k+1)))) ∧
+  ∀ n, n<N →
+    R (D.space.join (D.space.join (x n) (y (n+1))) (D.space.join (X (n+1)) (Y (n+1))))
+      (D.space.join (D.space.join (y n) (x (n+1))) (D.space.join (X (n+1)) (Y (n+1))))≤
+    R (D.space.join (D.space.join (x n) (y (n+1))) (D.space.join (X (n+1)) (Y (n+1))))
+      (D.space.join (D.space.join (Y n) (X (n+1))) (D.space.join (x (n+1)) (y (n+1))))
+
+-> go.swap (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α) (R : α → α → ℝ)
+    (r N : ℕ) (d e : ℕ → ℝ → ℝ) : Prop :=
+  ∀ W V, gr.twin W V → gi.uniform W (p^N) g → gi.uniform V (p^N) g →
+    gr.joint (p^N) g (gr.copy W V.size) (gr.fresh W.size V) →
+    go.cross D R N (go.layer P r d (gr.copy W V.size)) (go.layer P r e (gr.copy W V.size))
+      (go.layer P r d (gr.fresh W.size V)) (go.layer P r e (gr.fresh W.size V)) ∧
+    go.cross D R N (go.layer P r d (gr.fresh W.size V)) (go.layer P r e (gr.fresh W.size V))
+      (go.layer P r d (gr.copy W V.size)) (go.layer P r e (gr.copy W V.size))
+
++ go.across (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α) (R : α → α → ℝ)
+    (ref : ms.refines P) (r N : ℕ) (V : FiniteDraw (ℕ → GaussInt)) (v : gi.uniform V (p^N) g)
+    (d e : ℕ → ℝ → ℝ) (hd : pw.good d) (he : pw.good e) (sw : go.swap D p g P R r N d e)
+    (i j : ℕ) (ne : i≠j) :
+    go.cross D R N (go.layer P r d (gr.turn V i)) (go.layer P r e (gr.turn V i))
+      (go.layer P r d (gr.turn V j)) (go.layer P r e (gr.turn V j))
+  by_cases l : i<j
+  · obtain ⟨W,t,w,pair,a,b⟩ := gr.turn.pair P ref V _ g v i j l
+    rw [go.transport P _ _ a r d hd,go.transport P _ _ a r e he,b]
+    exact (sw W V t w v pair).1
+  obtain ⟨W,t,w,pair,a,b⟩ := gr.turn.pair P ref V _ g v j i (by omega)
+  rw [go.transport P _ _ a r d hd,go.transport P _ _ a r e he,b]
+  exact (sw W V t w v pair).2
+
++ go.tests (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α) (R : α → α → ℝ)
+    (m : bp.radial D) (c : bp.cone D) (b : go.base D p g P R) (hp : 0<p)
+    (r N : ℕ) (V : FiniteDraw (ℕ → GaussInt)) (v : gi.uniform V (p^N) g)
+    (d e : ℕ → ℝ → ℝ) (hd : pw.good d) (he : pw.good e) (s : ∀ k u, d k u+e k u=1)
+    (mu : go.measure D p g P r N d e) (sw : go.swap D p g P R r N d e) :
+    oc.tests D R N (go.space P V r) (go.path P V r d) (go.path P V r e)
+  have a := go.across D p g P R b.2.2.2.1 r N V v d e hd he sw
+  refine ⟨go.flag D p g P R m b hp r N V v d e hd he s mu,go.anchor D p g P R b hp r N V v d e hd he s,
+    go.flat D p g P m c b.2.1 hp r N V v d e hd he,?_,?_⟩
+  · intro n hn k hk i j ne;exact (a i j ne).1 n hn k hk
+  intro n hn i j ne;exact (a i j ne).2 n hn

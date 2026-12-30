@@ -1,4 +1,4 @@
-import finite_crossing_factor
+import finite.crossing_factor
 
 -> tvq.axes (t : ℕ) : ℕ → ℕ → ℝ := smq.dyad (fp.unit t)
 -> tvq.hadamard (i j : ℕ) : ℝ := if i = 0 ∨ j = 0 then 1 else -1

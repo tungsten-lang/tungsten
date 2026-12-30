@@ -1,0 +1,57 @@
+-- Successively remove any finite family. A later projection keeps
+-- every null vector of an earlier one. This lets independent slice
+-- estimates be combined without choosing bases for their spans.
+import finite.projection_step
+
+-> fp.refines (n : ℕ) (Q R : ℕ → ℕ → ℝ) : Prop :=
+  ∀ u, fp.null n Q u → fp.null n R u
+
+-> fp.allowed (n : ℕ) (Q : ℕ → ℕ → ℝ) (x : ℕ → ℝ) : Prop :=
+  ∀ u, fp.null n Q u → finite_l2.dot n x u = 0
+
++ fp.row (n : ℕ) (Q : ℕ → ℕ → ℝ) (i : ℕ) (hi : i < n) : fp.allowed n Q (Q i)
+  intro u h; exact h i hi
+
++ fp.keep (n : ℕ) (Q R : ℕ → ℕ → ℝ) (p : fp.refines n Q R) (x : ℕ → ℝ) (h : fp.allowed n R x) :
+    fp.allowed n Q x
+  intro u v; exact h u (p u v)
+
++ fp.chain (n : ℕ) (Q R S : ℕ → ℕ → ℝ) (p : fp.refines n Q R) (q : fp.refines n R S) :
+    fp.refines n Q S
+  intro u h; exact q u (p u h)
+
++ fp.family (n : ℕ) (Q : ℕ → ℕ → ℝ) (q : fp.proj n Q) (V : ℕ → ℕ → ℝ) (k : ℕ) :
+    ∃ R, fp.proj n R ∧ fp.refines n Q R ∧ fp.loss n R ≤ fp.loss n Q+(k:ℝ) ∧
+      ∀ i < k, fp.null n R (V i)
+  induction k with k ih
+  · refine ⟨Q,q,by intro u h; exact h,?_,by intro i hi; omega⟩; rw [cast_zero.real]; linarith
+  · obtain ⟨R,r,p,b,f⟩ := ih
+    obtain ⟨S,s,c,e,h⟩ := fp.step n R r (V k)
+    refine ⟨S,s,fp.chain n Q R S p h,?_,?_⟩
+    · rw [succ_eq_add_one.nat,cast_succ.real]; linarith
+    · intro i hi; by_cases t : i = k
+      · rw [t]; exact e
+      · exact h _ (f i (by omega))
+
++ fp.no_loss (n : ℕ) : fp.loss n fp.unit = 0
+  apply sum_below.eq_zero.real; intro i hi; simp [fp.unit]
+
++ fp.diagonal (n : ℕ) (Q : ℕ → ℕ → ℝ) (q : fp.proj n Q) (i : ℕ) (hi : i < n) :
+    0 ≤ Q i i ∧ Q i i ≤ 1
+  have b := fp.term n (Q i) i hi; rw [q i hi i hi] at b
+  constructor <;> nlinarith
+
++ fp.coeff (n : ℕ) (Q : ℕ → ℕ → ℝ) (q : fp.proj n Q) (i j : ℕ) (hi : i < n) (hj : j < n) :
+    |Q i j| ≤ 1
+  have a := fp.term n (Q i) j hj; rw [q i hi i hi] at a
+  have b := (fp.diagonal n Q q i hi).2
+  rw [abs_le.real]; constructor <;> nlinarith
+
++ fp.residual (n : ℕ) (Q : ℕ → ℕ → ℝ) (q : fp.proj n Q) (i : ℕ) (hi : i < n) (v : ℕ → ℝ) :
+    (finite_l2.dot n (Q i) v - v i)^2 ≤ (1-Q i i)*finite_l2.dot n v v
+  set r := fun j => Q i j - 1*fp.unit i j with er
+  have f : ∀ x, finite_l2.dot n r x = finite_l2.dot n (Q i) x-x i
+    intro x; rw [er,fp.subtract,finite_l2.dot_comm n (fp.unit i) x,fp.read n i x hi,one_mul.real]
+  have e : finite_l2.dot n r r = 1-Q i i
+    rw [f,finite_l2.dot_comm,f,q i hi i hi,er]; simp [fp.unit]; ring
+  rw [←f,←e]; exact sum_below.cauchy.real n r v

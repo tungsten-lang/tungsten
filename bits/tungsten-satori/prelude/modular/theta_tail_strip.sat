@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- On the closed strip both powers have modulus at most one on [1,∞).
+-- The two rational terms in the completed zeta then dominate on (0,1).
+import analysis.classical_landau_osc
+
++ compact.theta_bound (s : ℂ) (l : 0≤complex.re s) (r : complex.re s≤1) (u : ℝ) (h : 1≤u) :
+    complex.abs (riemann_theta_integrand s u)≤4*exp (-2*u)
+  have j := jacobi_psi.spec_and_bounds u (by linarith)
+  have small : exp (-pi*u)≤1/2
+    have add : -pi*u+pi*u=0 := by ring
+    have e : exp (-pi*u)*exp (pi*u)=1 := by rw [←exp_add,add,exp_zero]
+    have p : 2≤exp (pi*u) := by nlinarith [exp_ge_one_add (pi*u),pi_bounds.1]
+    nlinarith [exp_pos (-pi*u)]
+  have b : jacobi_psi u≤2*exp (-2*u)
+    have v : exp (-pi*u)/(1-exp (-pi*u))≤2*exp (-pi*u)
+      apply (div_le_iff.real _ _ _ (by linarith)).mpr;nlinarith [exp_pos (-pi*u)]
+    have w : exp (-pi*u)≤exp (-2*u) := (exp_le_exp _ _).mpr (by nlinarith [pi_bounds.1])
+    linarith [j.2.2]
+  have pw : ∀ z, complex.re z≤0 → complex.abs (cpow_real u z)≤1
+    intro z hz;rw [cpow_real.abs_eq];exact rpow.neg_le_one _ _ h hz
+  set x := complex.sub (complex.smul (1/2) s) complex.one with ex
+  set y := complex.sub (complex.smul (1/2) (complex.sub complex.one s)) complex.one with ey
+  have t : complex.abs (complex.add (cpow_real u x) (cpow_real u y))≤2
+    linarith [complex.abs_add_le (cpow_real u x) (cpow_real u y),pw x (by rw [ex];simp;linarith),pw y (by rw [ey];simp;linarith)]
+  unfold riemann_theta_integrand
+  rw [complex.abs_smul,abs_of_nonneg.real _ j.2.1,←ex,←ey]
+  nlinarith [j.2.1]
+
++ compact.theta_tail (s : ℂ) (l : 0≤complex.re s) (r : complex.re s≤1) :
+    complex.abs (riemann_theta_tail_int s)≤2
+  have p := riemann_theta_integrand.props s
+  have v := (improper_cint.of_exp_bound _ 4 2 (by linarith) (by linarith) p.1 p.2.1 (compact.theta_bound s l r)).2 1 (by linarith)
+  have z : c_has_integral (riemann_theta_integrand s) 1 1 complex.zero
+    unfold c_has_integral;simp;exact ⟨darboux.point _ 1,darboux.point _ 1⟩
+  have t : ∀ a : ℂ, complex.sub a complex.zero=a := by intro a;ring
+  rw [cint.eq_of_has_integral _ _ _ _ z,t] at v
+  have e : exp (-2*1)≤1 := by linarith [(exp_le_exp (-2*1) 0).mpr (by linarith),exp_zero]
+  unfold riemann_theta_tail_int;linarith

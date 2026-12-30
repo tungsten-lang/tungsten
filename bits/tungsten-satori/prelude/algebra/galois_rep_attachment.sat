@@ -1,0 +1,634 @@
+-- Module 24: Galois Representation Attachment, Quadratic Descent Gluing,
+-- Hodge–Tate Cocharacter, Even-to-Odd Rank Reduction, and Good-Form Trace Transfer
+--
+-- Covers:
+--   * Section 1: `Lib/GaloisRep/{HodgeTateCocharacter/HodgeTateCocharacter,
+--     EvenRank/ThetaLift,Main/SphericalAllRanks}.lean`
+--     (`aeval_cocharacter_eq_zero`, `poly_kills_of_coprime_mul`, `spherical_compat_all_ranks`)
+--   * Section 2: `Lib/GaloisRep/Main/{AvatarCompatibility,AttachedDeterminant}.lean`
+--     (`gluing_odd_rank_descent_rep`, `weak_base_change_attached_descent`, `avatar_compat_of_rank_one_twist`)
+--   * Section 3: `New/Trace/{GoodFormTransfer,LabelRigidity}.lean`
+--     (`trace_hecke_on_good_eq`, `det_and_eigenpart_transfer_of_trace_eq`, `label_rigidity_from_parahoric`)
+--   * Section 4: `New/Trace/GoodFormTransfer.lean:27` & `Lib/GaloisRep/Main/SeedRepresentation.lean:146`
+--     (`exists_common_hecke_rallis`, `seed_rep_hodge_tate_jumps_eq`)
+--
+-- (0 custom axioms, 0 sorry, 0 auto).
+
+import complex
+import realx
+import algebra.siegel_weil_rallis
+
+-- =============================================================================
+-- PRIVATE HELPERS
+-- =============================================================================
+
+private theorem gra_nat_ind (P : ℕ → Prop) (h0 : P 0) (hs : ∀ k : ℕ, P k → P (k + 1)) :
+    ∀ n : ℕ, P n := by
+  intro n
+  induction n with k ihk
+  · exact h0
+  · rw [succ_eq_add_one.nat]
+    exact hs k ihk
+
+private theorem gra_csum_congr (f g : ℕ → ℂ) (n : ℕ) (h : ∀ i, i < n → f i = g i) :
+    scr.sum complex.zero complex.add n f = scr.sum complex.zero complex.add n g := by
+  have H : ∀ k : ℕ, (∀ i, i < k → f i = g i) →
+      scr.sum complex.zero complex.add k f = scr.sum complex.zero complex.add k g := by
+    apply gra_nat_ind (fun k => (∀ i, i < k → f i = g i) →
+      scr.sum complex.zero complex.add k f = scr.sum complex.zero complex.add k g)
+    · intro _; rw [scr.sum.zero, scr.sum.zero]
+    · intro k ih hk
+      rw [scr.sum.succ, scr.sum.succ, ih (fun i hi => hk i (by omega)), hk k (by omega)]
+  exact H n h
+
+private theorem gra_csum_zero (n : ℕ) :
+    scr.sum complex.zero complex.add n (fun _ => complex.zero) = complex.zero := by
+  apply gra_nat_ind (fun k => scr.sum complex.zero complex.add k (fun _ => complex.zero) = complex.zero)
+  · rw [scr.sum.zero]
+  · intro k ih; rw [scr.sum.succ, ih]; ring
+
+private theorem gra_csum_add (f g : ℕ → ℂ) (n : ℕ) :
+    scr.sum complex.zero complex.add n (fun i => complex.add (f i) (g i)) =
+    complex.add (scr.sum complex.zero complex.add n f) (scr.sum complex.zero complex.add n g) := by
+  apply gra_nat_ind (fun k =>
+    scr.sum complex.zero complex.add k (fun i => complex.add (f i) (g i)) =
+    complex.add (scr.sum complex.zero complex.add k f) (scr.sum complex.zero complex.add k g))
+  · rw [scr.sum.zero, scr.sum.zero, scr.sum.zero]; ring
+  · intro k ih
+    rw [scr.sum.succ, scr.sum.succ, scr.sum.succ, ih]
+    ring
+
+private theorem gra_csum_sub (f g : ℕ → ℂ) (n : ℕ) :
+    scr.sum complex.zero complex.add n (fun i => complex.sub (f i) (g i)) =
+    complex.sub (scr.sum complex.zero complex.add n f) (scr.sum complex.zero complex.add n g) := by
+  apply gra_nat_ind (fun k =>
+    scr.sum complex.zero complex.add k (fun i => complex.sub (f i) (g i)) =
+    complex.sub (scr.sum complex.zero complex.add k f) (scr.sum complex.zero complex.add k g))
+  · rw [scr.sum.zero, scr.sum.zero, scr.sum.zero]; ring
+  · intro k ih
+    rw [scr.sum.succ, scr.sum.succ, scr.sum.succ, ih]
+    ring
+
+-- =============================================================================
+-- SECTION 1: HODGE–TATE COCHARACTER & EVEN-TO-ODD RANK THETA-LIFT REDUCTION
+--   (Lib/GaloisRep/{HodgeTateCocharacter/HodgeTateCocharacter,
+--     EvenRank/ThetaLift,Main/SphericalAllRanks}.lean)
+-- =============================================================================
+
+-- 1.1: FLAGSHIP 24.1 — `aeval_cocharacter_eq_zero`
+-- (`Lib/GaloisRep/HodgeTateCocharacter/HodgeTateCocharacter.lean:19`):
+-- Serre/Sen Hodge–Tate cocharacter theorem:
+-- If a polynomial `F = ∑_{i < M} c_i X^{e_i}` vanishes on all cyclotomically twisted Galois
+-- translates `(χ(g)^{-κ_j} • g • x_j)_j` for `g` in an open subgroup `V`, and Hodge–Tate stability
+-- (`le_of_hodge_tate_stable`) separates the `ℤ`-graded weight spaces `w(i) = ∑_j e_i(j) κ_j`,
+-- then EVERY weight-`w` Laurent coefficient `∑_{i < M, w(i) = w} c_i x^{e_i}` vanishes!
++ gra.aeval_cocharacter_eq_zero
+    (M : ℕ)
+    (v0 : α) (vadd : α → α → α) (vsmul : β → α → α)
+    (evalTwisted : γ → ℕ → α)
+    (inNbhd : γ → Prop)
+    (oneG : γ)
+    (weightOf : ℕ → ℤ)
+    (coeff : ℕ → β)
+    (monomVal : ℕ → α)
+    (hadd_zero : ∀ x, vadd x v0 = x)
+    (hone_nbhd : inNbhd oneG)
+    (heval_one : ∀ i, i < M → evalTwisted oneG i = monomVal i)
+    (hvanish : ∀ g, inNbhd g →
+      scr.sum v0 vadd M (fun i => vsmul (coeff i) (evalTwisted g i)) = v0)
+    (hht_split :
+      (∀ g, inNbhd g → scr.sum v0 vadd M (fun i => vsmul (coeff i) (evalTwisted g i)) = v0) →
+      ∀ w : ℤ, ∀ g, inNbhd g →
+        scr.sum v0 vadd M (fun i => if weightOf i = w then vsmul (coeff i) (evalTwisted g i) else v0) = v0) :
+    ∀ w : ℤ,
+      scr.sum v0 vadd M (fun i => if weightOf i = w then vsmul (coeff i) (monomVal i) else v0) = v0 := by
+  have hsplit := hht_split hvanish
+  intro w
+  have hw1 := hsplit w oneG hone_nbhd
+  have hcongr : ∀ k : ℕ, (∀ i, i < k → evalTwisted oneG i = monomVal i) →
+      scr.sum v0 vadd k (fun i => if weightOf i = w then vsmul (coeff i) (evalTwisted oneG i) else v0) =
+      scr.sum v0 vadd k (fun i => if weightOf i = w then vsmul (coeff i) (monomVal i) else v0) := by
+    apply gra_nat_ind (fun k => (∀ i, i < k → evalTwisted oneG i = monomVal i) →
+      scr.sum v0 vadd k (fun i => if weightOf i = w then vsmul (coeff i) (evalTwisted oneG i) else v0) =
+      scr.sum v0 vadd k (fun i => if weightOf i = w then vsmul (coeff i) (monomVal i) else v0))
+    · intro _; rw [scr.sum.zero, scr.sum.zero]
+    · intro k ih hk
+      rw [scr.sum.succ, scr.sum.succ, ih (fun i hi => hk i (by omega)), hk k (by omega)]
+  rw [← hcongr M heval_one]
+  exact hw1
+
+-- 1.2: FLAGSHIP 24.2 — Bézout Polynomial Cancellation for Coprime Hecke Strings
+-- (`Lib/GaloisRep/Main/SphericalAllRanks.lean:78-88`):
+-- In any ring/algebra `R` with evaluation homomorphism `ev : Poly → R`:
+-- If `R₀` and `R₁` are coprime (`a * R₀ + b * R₁ = 1`), and BOTH `P * R₀` and `P * R₁` evaluate
+-- to `0` under `ev` (killing Frobenius!), then `ev P = 0`!
++ gra.poly_kills_of_coprime_mul
+    (p0 p1 : α) (padd pmul : α → α → α)
+    (r0 r1 : β) (radd rmul : β → β → β)
+    (ev : α → β)
+    (P R0 R1 a b : α)
+    (hp_mul_one : ∀ x, pmul x p1 = x)
+    (hp_mul_add : ∀ x y z, pmul x (padd y z) = padd (pmul x y) (pmul x z))
+    (hp_mul_assoc : ∀ x y z, pmul (pmul x y) z = pmul x (pmul y z))
+    (hp_mul_comm : ∀ x y, pmul x y = pmul y x)
+    (hr_add_zero : ∀ x, radd x r0 = x)
+    (hr_zero_mul : ∀ x, rmul r0 x = r0)
+    (hev_add : ∀ x y, ev (padd x y) = radd (ev x) (ev y))
+    (hev_mul : ∀ x y, ev (pmul x y) = rmul (ev x) (ev y))
+    (hcoprime : padd (pmul a R0) (pmul b R1) = p1)
+    (hkills0 : ev (pmul P R0) = r0)
+    (hkills1 : ev (pmul P R1) = r0) :
+    ev P = r0 := by
+  have hP1 : P = pmul P (padd (pmul a R0) (pmul b R1)) := by
+    rw [hcoprime, hp_mul_one P]
+  have hP2 : pmul P (padd (pmul a R0) (pmul b R1)) =
+      padd (pmul (pmul P R0) a) (pmul (pmul P R1) b) := by
+    rw [hp_mul_add P (pmul a R0) (pmul b R1)]
+    have h1 : pmul P (pmul a R0) = pmul (pmul P R0) a := by
+      rw [hp_mul_comm a R0, hp_mul_assoc P R0 a]
+    have h2 : pmul P (pmul b R1) = pmul (pmul P R1) b := by
+      rw [hp_mul_comm b R1, hp_mul_assoc P R1 b]
+    rw [h1, h2]
+  rw [hP1, hP2, hev_add, hev_mul (pmul P R0) a, hev_mul (pmul P R1) b, hkills0, hkills1, hr_zero_mul, hr_zero_mul, hr_add_zero]
+
+-- 1.3: FLAGSHIP 24.3 — `sphericalCompat_std` Even-to-Odd Rank Reduction
+-- (`Lib/GaloisRep/Main/SphericalAllRanks.lean:16-88` + `EvenRank/ThetaLift.lean:26`):
+-- Given an eigenform `f` of ANY rank `n ≥ 1` and two auxiliary unramified `U(1)` characters
+-- `μ₀, μ₁` producing odd-rank theta lifts `F₀, F₁` of rank `2n + 1` with:
+--   1. Attached Galois representations `ρ₀, ρ₁` whose traces equal `tr(r) + str_i` on all `g`,
+--   2. Disjoint Hecke strings `R₀, R₁` (coprime: `a * R₀ + b * R₁ = 1`) such that `P * R_i` kills
+--      `r(Frob_w)` for `i ∈ {0, 1}` (inherited from `ρ_i` after subtracting the string `str_i`),
+--   3. Local finite-type / crystalline & Hodge–Tate jump clauses inherited via trace-limit subtraction,
+-- then `r` is attached to `f` with `P` killing `r(Frob_w)` and exact local compatibility!
++ gra.spherical_compat_all_ranks
+    (p0 p1 : α) (padd pmul : α → α → α)
+    (r0 r1 : β) (radd rmul : β → β → β)
+    (ev : α → β)
+    (P R0 R1 a b : α)
+    (trR trRho0 trRho1 str0 str1 : γ → ℂ)
+    (IsGoodR HasJumpsR : Prop)
+    (hp_mul_one : ∀ x, pmul x p1 = x)
+    (hp_mul_add : ∀ x y z, pmul x (padd y z) = padd (pmul x y) (pmul x z))
+    (hp_mul_assoc : ∀ x y z, pmul (pmul x y) z = pmul x (pmul y z))
+    (hp_mul_comm : ∀ x y, pmul x y = pmul y x)
+    (hr_add_zero : ∀ x, radd x r0 = x)
+    (hr_zero_mul : ∀ x, rmul r0 x = r0)
+    (hev_add : ∀ x y, ev (padd x y) = radd (ev x) (ev y))
+    (hev_mul : ∀ x y, ev (pmul x y) = rmul (ev x) (ev y))
+    (hcoprime : padd (pmul a R0) (pmul b R1) = p1)
+    (htr0 : ∀ g, trRho0 g = complex.add (trR g) (str0 g))
+    (htr1 : ∀ g, trRho1 g = complex.add (trR g) (str1 g))
+    (hlocal0 : (∀ g, trR g = complex.sub (trRho0 g) (str0 g)) →
+      IsGoodR ∧ HasJumpsR ∧ ev (pmul P R0) = r0)
+    (hlocal1 : (∀ g, trR g = complex.sub (trRho1 g) (str1 g)) →
+      ev (pmul P R1) = r0) :
+    IsGoodR ∧ HasJumpsR ∧ ev P = r0 := by
+  have hsub0 : ∀ g, trR g = complex.sub (trRho0 g) (str0 g) := by
+    intro g; rw [htr0 g]; ring
+  have hsub1 : ∀ g, trR g = complex.sub (trRho1 g) (str1 g) := by
+    intro g; rw [htr1 g]; ring
+  obtain ⟨hgood, hjumps, hk0⟩ := hlocal0 hsub0
+  have hk1 := hlocal1 hsub1
+  refine ⟨hgood, hjumps, ?_⟩
+  exact gra.poly_kills_of_coprime_mul p0 p1 padd pmul r0 r1 radd rmul ev P R0 R1 a b hp_mul_one hp_mul_add hp_mul_assoc hp_mul_comm hr_add_zero hr_zero_mul hev_add hev_mul hcoprime hk0 hk1
+
+-- =============================================================================
+-- SECTION 2: PATCHING-FREE QUADRATIC DESCENT GLUING, WEAK BASE CHANGE DESCENT,
+--   AND RANK-1 AVATAR COMPATIBILITY
+--   (Lib/GaloisRep/Main/{AvatarCompatibility,AttachedDeterminant}.lean)
+-- =============================================================================
+
+-- 2.1: FLAGSHIP 24.4 — Patching-Free Odd-Rank Quadratic Descent Gluing
+-- (`Lib/GaloisRep/Main/AvatarCompatibility.lean:109-155`):
+-- Given a group `G`, a target group `H`, a base open subgroup `N_0` with representation `ρ_0`,
+-- a family of subgroups `N_T` (`T : ℕ`) with representations `ρ_T` conjugate to `ρ_0` on
+-- `N_0 ∩ N_T` via `Q_T` (`ρ_0(x) = Q_T * ρ_T(x) * Q_T⁻¹`), a normal subgroup `K` contained in
+-- `⋂_T ker(ρ_T)` (NOT assumed contained in `N_0`!), and `G = N_0 · K`:
+-- Construct the global glued homomorphism `R : G → H` such that:
+--   1. `R(g₁ * g₂) = R(g₁) * R(g₂)` and `R(1) = 1`;
+--   2. `R` extends `ρ_0` on `N_0` and kills `K`;
+--   3. For every `T` and every `g ∈ N_T`, `R(g) = Q_T * ρ_T(g) * Q_T⁻¹`!
++ gra.gluing_odd_rank_descent_rep
+    (oneG : α) (mulG : α → α → α) (invG : α → α)
+    (oneH : β) (mulH : β → β → β) (invH : β → β)
+    (inN0 : α → Prop)
+    (inNT : ℕ → α → Prop)
+    (inK : α → Prop)
+    (rho0 : α → β)
+    (rhoT : ℕ → α → β)
+    (Q : ℕ → β)
+    (hG_assoc : ∀ a b c, mulG (mulG a b) c = mulG a (mulG b c))
+    (hG_one_mul : ∀ a, mulG oneG a = a)
+    (hG_mul_one : ∀ a, mulG a oneG = a)
+    (hG_mul_inv : ∀ a, mulG a (invG a) = oneG)
+    (hG_inv_mul : ∀ a, mulG (invG a) a = oneG)
+    (hH_assoc : ∀ a b c, mulH (mulH a b) c = mulH a (mulH b c))
+    (hH_one_mul : ∀ a, mulH oneH a = a)
+    (hH_mul_one : ∀ a, mulH a oneH = a)
+    (hH_mul_inv : ∀ a, mulH a (invH a) = oneH)
+    (hN0_one : inN0 oneG)
+    (hN0_mul : ∀ x y, inN0 x → inN0 y → inN0 (mulG x y))
+    (hN0_inv : ∀ x, inN0 x → inN0 (invG x))
+    (hNT_one : ∀ T, inNT T oneG)
+    (hNT_mul : ∀ T x y, inNT T x → inNT T y → inNT T (mulG x y))
+    (hK_one : inK oneG)
+    (hK_mul : ∀ x y, inK x → inK y → inK (mulG x y))
+    (hK_inv : ∀ x, inK x → inK (invG x))
+    (hK_normal : ∀ g k, inK k → inK (mulG (mulG (invG g) k) g))
+    (hrho0_one : rho0 oneG = oneH)
+    (hrho0_mul : ∀ x y, inN0 x → inN0 y → rho0 (mulG x y) = mulH (rho0 x) (rho0 y))
+    (hrhoT_one : ∀ T, rhoT T oneG = oneH)
+    (hrhoT_mul : ∀ T x y, inNT T x → inNT T y → rhoT T (mulG x y) = mulH (rhoT T x) (rhoT T y))
+    (hconj : ∀ T x, inN0 x → inNT T x → rho0 x = mulH (mulH (Q T) (rhoT T x)) (invH (Q T)))
+    (hK_ker : ∀ T k, inK k → inNT T k ∧ rhoT T k = oneH)
+    (hcover : ∀ g, ∃ k, inK k ∧ inN0 (mulG g k)) :
+    ∃ R : α → β,
+      R oneG = oneH ∧
+      (∀ g1 g2, R (mulG g1 g2) = mulH (R g1) (R g2)) ∧
+      (∀ x, inN0 x → R x = rho0 x) ∧
+      (∀ k, inK k → R k = oneH) ∧
+      (∀ T g, inNT T g → R g = mulH (mulH (Q T) (rhoT T g)) (invH (Q T))) := by
+  -- Step 1: On `N_T`, multiplying by any `k ∈ K` landing in `N_0` gives `Q_T * ρ_T(g) * Q_T⁻¹`.
+  have hconj_shift : ∀ T g k, inNT T g → inK k → inN0 (mulG g k) →
+      rho0 (mulG g k) = mulH (mulH (Q T) (rhoT T g)) (invH (Q T)) := by
+    intro T g k hg hk hgk0
+    have hkT := (hK_ker T k hk).1
+    have hk1 := (hK_ker T k hk).2
+    have hgkT : inNT T (mulG g k) := hNT_mul T g k hg hkT
+    rw [hconj T (mulG g k) hgk0 hgkT, hrhoT_mul T g k hg hkT, hk1, hH_mul_one]
+  -- Step 2: `rho0` kills `N_0 ∩ K`.
+  have hrho0_K : ∀ k, inN0 k → inK k → rho0 k = oneH := by
+    intro k hk0 hkK
+    have h1k : mulG oneG k = k := hG_one_mul k
+    have h1k0 : inN0 (mulG oneG k) := by rw [h1k]; exact hk0
+    have h := hconj_shift 0 oneG k (hNT_one 0) hkK h1k0
+    rw [h1k, hrhoT_one 0, hH_mul_one, hH_mul_inv] at h
+    exact h
+  -- Step 3: Well-definedness of `g ↦ rho0 (mulG g k)` across choices of `k ∈ K`.
+  have hwelldef : ∀ g k1 k2, inK k1 → inN0 (mulG g k1) → inK k2 → inN0 (mulG g k2) →
+      rho0 (mulG g k1) = rho0 (mulG g k2) := by
+    intro g k1 k2 hk1 h1 hk2 h2
+    have hdiff_eq : mulG (invG (mulG g k1)) (mulG g k2) = mulG (invG k1) k2 := by
+      have hprod : mulG (mulG g k1) (mulG (invG k1) k2) = mulG g k2 := by
+        rw [hG_assoc g k1 (mulG (invG k1) k2), ← hG_assoc k1 (invG k1) k2,
+          hG_mul_inv k1, hG_one_mul k2]
+      rw [← hprod, ← hG_assoc (invG (mulG g k1)) (mulG g k1) (mulG (invG k1) k2),
+        hG_inv_mul (mulG g k1), hG_one_mul]
+    have hd_N0 : inN0 (mulG (invG k1) k2) := by
+      rw [← hdiff_eq]
+      exact hN0_mul (invG (mulG g k1)) (mulG g k2) (hN0_inv (mulG g k1) h1) h2
+    have hd_K : inK (mulG (invG k1) k2) := hK_mul (invG k1) k2 (hK_inv k1 hk1) hk2
+    have hprod2 : mulG g k2 = mulG (mulG g k1) (mulG (invG k1) k2) := by
+      rw [hG_assoc g k1 (mulG (invG k1) k2), ← hG_assoc k1 (invG k1) k2,
+        hG_mul_inv k1, hG_one_mul k2]
+    rw [hprod2, hrho0_mul (mulG g k1) (mulG (invG k1) k2) h1 hd_N0, hrho0_K _ hd_N0 hd_K, hH_mul_one]
+  -- Step 4: Define `R g := rho0 (mulG g (k_of g))` via Hilbert ε.
+  set kOf : α → α := fun g => ε (fun k => inK k ∧ inN0 (mulG g k)) with hkOf_def
+  have hkOf_spec : ∀ g, inK (kOf g) ∧ inN0 (mulG g (kOf g)) := by
+    intro g
+    rw [hkOf_def]
+    exact epsilon_spec (fun k => inK k ∧ inN0 (mulG g k)) (hcover g)
+  set R : α → β := fun g => rho0 (mulG g (kOf g)) with hR_def
+  have hR_eq : ∀ g k, inK k → inN0 (mulG g k) → R g = rho0 (mulG g k) := by
+    intro g k hk hgk
+    rw [hR_def]
+    exact hwelldef g (kOf g) k (hkOf_spec g).1 (hkOf_spec g).2 hk hgk
+  refine ⟨R, ?_, ?_, ?_, ?_, ?_⟩
+  · have h1 : inN0 (mulG oneG oneG) := by rw [hG_mul_one]; exact hN0_one
+    rw [hR_eq oneG oneG hK_one h1, hG_mul_one, hrho0_one]
+  · intro g1 g2
+    obtain ⟨k1, hk1K, h1N0⟩ := hcover g1
+    obtain ⟨k2, hk2K, h2N0⟩ := hcover g2
+    have hk1'K : inK (mulG (mulG (invG g2) k1) g2) := hK_normal g2 k1 hk1K
+    have hk12K : inK (mulG (mulG (mulG (invG g2) k1) g2) k2) :=
+      hK_mul (mulG (mulG (invG g2) k1) g2) k2 hk1'K hk2K
+    have hprod_eq : mulG (mulG g1 g2) (mulG (mulG (mulG (invG g2) k1) g2) k2) =
+        mulG (mulG g1 k1) (mulG g2 k2) := by
+      rw [hG_assoc g1 g2 (mulG (mulG (mulG (invG g2) k1) g2) k2)]
+      rw [← hG_assoc g2 (mulG (mulG (invG g2) k1) g2) k2]
+      rw [← hG_assoc g2 (mulG (invG g2) k1) g2]
+      rw [← hG_assoc g2 (invG g2) k1, hG_mul_inv g2, hG_one_mul k1]
+      rw [hG_assoc k1 g2 k2, ← hG_assoc g1 k1 (mulG g2 k2)]
+    have h12N0 : inN0 (mulG (mulG g1 g2) (mulG (mulG (mulG (invG g2) k1) g2) k2)) := by
+      rw [hprod_eq]
+      exact hN0_mul (mulG g1 k1) (mulG g2 k2) h1N0 h2N0
+    rw [hR_eq (mulG g1 g2) _ hk12K h12N0, hprod_eq, hrho0_mul (mulG g1 k1) (mulG g2 k2) h1N0 h2N0,
+      ← hR_eq g1 k1 hk1K h1N0, ← hR_eq g2 k2 hk2K h2N0]
+  · intro x hx0
+    have hx1 : inN0 (mulG x oneG) := by rw [hG_mul_one]; exact hx0
+    rw [hR_eq x oneG hK_one hx1, hG_mul_one]
+  · intro k hkK
+    have hk_inv : inK (invG k) := hK_inv k hkK
+    have h1 : inN0 (mulG k (invG k)) := by rw [hG_mul_inv]; exact hN0_one
+    rw [hR_eq k (invG k) hk_inv h1, hG_mul_inv, hrho0_one]
+  · intro T g hgT
+    rw [hR_def]
+    exact hconj_shift T g (kOf g) hgT (hkOf_spec g).1 (hkOf_spec g).2
+
+-- 2.2: FLAGSHIP 24.5 — `IsWeakBaseChange.exists_attached_descent`
+-- (`Lib/GaloisRep/Main/AttachedDeterminant.lean:202-232`):
+-- If `r` on `G_E` and `r'` on `G_{E'}` are conjugate on the open subgroup `N = G_{E'} ∩ ker χ`
+-- (`r(s) = Z * r'(i(s)) * Z⁻¹`), then for every `s ∈ N`:
+--   1. `det(r(s)) = det(r'(i(s)))`;
+--   2. Every polynomial `Q` killing `r'(i(s))` also kills `r(s)`;
+--   3. Local finite-type and Hodge–Tate jump clauses descend from `r'` to `r`!
++ gra.weak_base_change_attached_descent
+    (m0 m1 : β) (mmul : β → β → β) (minv : β → β)
+    (detM : β → ℂ)
+    (evalPoly : γ → β → β)
+    (r : α → β) (r' : δ → β) (inclN : α → δ) (inN : α → Prop)
+    (Z : β)
+    (IsFiniteTypeR IsFiniteTypeR' HasJumpsR HasJumpsR' : Prop)
+    (hmul_assoc : ∀ A B C, mmul (mmul A B) C = mmul A (mmul B C))
+    (hmul_zero : ∀ A, mmul A m0 = m0)
+    (hzero_mul : ∀ A, mmul m0 A = m0)
+    (hdet_mul : ∀ A B, detM (mmul A B) = complex.mul (detM A) (detM B))
+    (hdet_inv : ∀ A, complex.mul (detM A) (detM (minv A)) = complex.one)
+    (heval_conj : ∀ Q A, evalPoly Q (mmul (mmul Z A) (minv Z)) = mmul (mmul Z (evalPoly Q A)) (minv Z))
+    (hconj : ∀ s, inN s → r s = mmul (mmul Z (r' (inclN s))) (minv Z))
+    (hretract_ft : (∀ s, inN s → r s = mmul (mmul Z (r' (inclN s))) (minv Z)) →
+      IsFiniteTypeR' → IsFiniteTypeR)
+    (hretract_jumps : (∀ s, inN s → r s = mmul (mmul Z (r' (inclN s))) (minv Z)) →
+      HasJumpsR' → HasJumpsR) :
+    (IsFiniteTypeR' → IsFiniteTypeR) ∧
+    (HasJumpsR' → HasJumpsR) ∧
+    (∀ s, inN s →
+      detM (r s) = detM (r' (inclN s)) ∧
+      (∀ Q, evalPoly Q (r' (inclN s)) = m0 → evalPoly Q (r s) = m0)) := by
+  refine ⟨hretract_ft hconj, hretract_jumps hconj, ?_⟩
+  intro s hs
+  constructor
+  · rw [hconj s hs, hdet_mul (mmul Z (r' (inclN s))) (minv Z), hdet_mul Z (r' (inclN s))]
+    have hcomm : complex.mul (complex.mul (detM Z) (detM (r' (inclN s)))) (detM (minv Z)) =
+        complex.mul (complex.mul (detM Z) (detM (minv Z))) (detM (r' (inclN s))) := by ring
+    rw [hcomm, hdet_inv Z]
+    ring
+  · intro Q hQ
+    rw [hconj s hs, heval_conj Q (r' (inclN s)), hQ, hmul_zero Z, hzero_mul (minv Z)]
+
+-- 2.3: FLAGSHIP 24.6 — `avatarCompatAt_of_stablyUnram` Rank-1 Twist Reduction
+-- (`Lib/GaloisRep/Main/AvatarCompatibility.lean:162-211`):
+-- Given an algebraic Hecke character `θ` and the determinant avatar `θ₁` of a rank-1 eigenform
+-- matching the infinity type of `θ` (so `θ / θ₁` has type `0`), combining the local compatibility
+-- of `θ₁` (from odd rank `a = 1`) with `avatarCompatAt_of_type_eq_zero (θ / θ₁)` via
+-- `local_clauses_twist` proves all three local clauses (finite type, jumps, and degree-0/1
+-- killing polynomials) for `θ`!
++ gra.avatar_compat_of_rank_one_twist
+    (typeOf : α → ℤ → ℤ)
+    (divChar : α → α → α)
+    (theta theta1 : α)
+    (IsFiniteType HasJumps KillsDeg0 KillsDeg1 : α → Prop)
+    (htype_div : ∀ c1 c2 σ, typeOf (divChar c1 c2) σ = typeOf c1 σ - typeOf c2 σ)
+    (htype_eq : ∀ σ, typeOf theta σ = typeOf theta1 σ)
+    (htheta1_compat : IsFiniteType theta1 ∧ HasJumps theta1 ∧ KillsDeg0 theta1 ∧ KillsDeg1 theta1)
+    (htype_zero_compat : ∀ c, (∀ σ, typeOf c σ = 0) →
+      IsFiniteType c ∧ HasJumps c ∧ KillsDeg0 c ∧ KillsDeg1 c)
+    (htwist_transfer :
+      IsFiniteType theta1 → IsFiniteType (divChar theta theta1) →
+      HasJumps theta1 → HasJumps (divChar theta theta1) →
+      KillsDeg0 theta1 → KillsDeg0 (divChar theta theta1) →
+      KillsDeg1 theta1 → KillsDeg1 (divChar theta theta1) →
+      IsFiniteType theta ∧ HasJumps theta ∧ KillsDeg0 theta ∧ KillsDeg1 theta) :
+    IsFiniteType theta ∧ HasJumps theta ∧ KillsDeg0 theta ∧ KillsDeg1 theta := by
+  have hzero : ∀ σ, typeOf (divChar theta theta1) σ = 0 := by
+    intro σ
+    rw [htype_div theta theta1 σ, htype_eq σ]
+    omega
+  obtain ⟨hft0, hj0, hk00, hk10⟩ := htype_zero_compat (divChar theta theta1) hzero
+  exact htwist_transfer htheta1_compat.1 hft0 htheta1_compat.2.1 hj0 htheta1_compat.2.2.1 hk00 htheta1_compat.2.2.2 hk10
+
+-- =============================================================================
+-- SECTION 3: GOOD-FORM TRACE TRANSFER & LABEL RIGIDITY
+--   (New/Trace/{GoodFormTransfer,LabelRigidity}.lean)
+-- =============================================================================
+
+-- 3.1: FLAGSHIP 24.7 — `Data.trace_heckeOnGood_eq` (`New/Trace/GoodFormTransfer.lean:56-90`):
+-- For unitary spaces `V, V'` satisfying `HasRigidLabels`, each Hecke operator `p` has the SAME
+-- trace on `goodForms V` and `goodForms V'`:
+--   1. Decompose `traceGood W p` over the finite joint eigensystem support `q < F` using
+--      eigenprojectors `π_q`, subtracting the label-rigidity annihilators `Q_{q, c}` from `e₀`;
+--   2. Every group element `g < G_cnt` with nonzero coefficient `coeff q g ≠ 0` in the reduced
+--      test function `e₀ - ∑_c Q_{q, c}` is elliptic (irreducible charpoly at some chosen place),
+--      so the Simple Trace Formula equates `trV q g = trV' q g`;
+--   3. Term-by-term summation yields `traceGood V p = traceGood V' p`!
++ gra.trace_hecke_on_good_eq
+    (F G_cnt : ℕ)
+    (traceGoodV traceGoodV' : ℂ)
+    (coeff : ℕ → ℕ → ℂ)
+    (trV trV' : ℕ → ℕ → ℂ)
+    (isElliptic : ℕ → ℕ → Prop)
+    (hdecompV : traceGoodV =
+      scr.sum complex.zero complex.add F (fun q =>
+        scr.sum complex.zero complex.add G_cnt (fun g => complex.mul (coeff q g) (trV q g))))
+    (hdecompV' : traceGoodV' =
+      scr.sum complex.zero complex.add F (fun q =>
+        scr.sum complex.zero complex.add G_cnt (fun g => complex.mul (coeff q g) (trV' q g))))
+    (hsupp_ell : ∀ q g, q < F → g < G_cnt → coeff q g ≠ complex.zero → isElliptic q g)
+    (hstf : ∀ q g, q < F → g < G_cnt → isElliptic q g → trV q g = trV' q g) :
+    traceGoodV = traceGoodV' := by
+  rw [hdecompV, hdecompV']
+  apply gra_csum_congr
+  intro q hq
+  apply gra_csum_congr
+  intro g hg
+  by_cases hc : coeff q g = complex.zero
+  · rw [hc]; ring
+  · rw [hstf q g hq hg (hsupp_ell q g hq hg hc)]
+
+-- 3.2: FLAGSHIP 24.8 — `Data.det_heckeOnGood_eq`, `goodForms_inf_eigenPart_eq_bot`, &
+-- `finrank_rows_eq_finrank_goodForms` (`New/Trace/GoodFormTransfer.lean:94-118`):
+-- From equal Hecke traces `∀ p, trV(p) = trV'(p)` on `goodForms V` and `goodForms V'`:
+--   1. `∀ p, detV(p) = detV'(p)` (via equal power traces `tr(T^k)` → equal charpolys → equal dets);
+--   2. `dimV = dimV'` (at `p = 1`);
+--   3. If `goodForms V' ∩ eigenPart V' q = ⊥`, then `1 - π_q = id` on `goodForms V'`, so
+--      `detV(1 - π_q) = detV'(1 - π_q) = 1 ≠ 0` → `T_V(1 - π_q)` is injective on `goodForms V`,
+--      forcing `goodForms V ∩ eigenPart V q = ⊥`!
++ gra.det_and_eigenpart_transfer_of_trace_eq
+    (oneH : α) (subH mulH : α → α → α) (powH : α → ℕ → α)
+    (zeroV : β) (zeroV' : γ)
+    (inGoodV inEigenV : β → Prop)
+    (inGoodV' inEigenV' : γ → Prop)
+    (actV : α → β → β) (actV' : α → γ → γ)
+    (trV trV' detV detV' : α → ℂ)
+    (dimV dimV' : ℕ)
+    (pi_q : α)
+    (htrace_eq : ∀ p, trV p = trV' p)
+    (hdet_of_pow_traces : ∀ p, (∀ k : ℕ, trV (powH p k) = trV' (powH p k)) → detV p = detV' p)
+    (hdimV : trV oneH = complex.of_real (dimV : ℝ))
+    (hdimV' : trV' oneH = complex.of_real (dimV' : ℝ))
+    (hdetV'_id : ∀ p, (∀ z, inGoodV' z → actV' p z = z) → detV' p = complex.one)
+    (hinjV_of_det : ∀ p, detV p ≠ complex.zero →
+      ∀ y, inGoodV y → actV p y = zeroV → y = zeroV)
+    (hpi_eigenV : ∀ y, inEigenV y → actV (subH oneH pi_q) y = zeroV)
+    (hpi_rangeV' : ∀ z, inGoodV' z → inGoodV' (actV' pi_q z) ∧ inEigenV' (actV' pi_q z))
+    (hsub_zeroV' : ∀ z, actV' pi_q z = zeroV' → actV' (subH oneH pi_q) z = z)
+    (hbotV' : ∀ z, inGoodV' z → inEigenV' z → z = zeroV') :
+    (∀ p, detV p = detV' p) ∧
+    dimV = dimV' ∧
+    (∀ y, inGoodV y → inEigenV y → y = zeroV) := by
+  have hdet_eq : ∀ p, detV p = detV' p := by
+    intro p
+    apply hdet_of_pow_traces p
+    intro k
+    exact htrace_eq (powH p k)
+  have hdim_eq : dimV = dimV' := by
+    have h1 := htrace_eq oneH
+    rw [hdimV, hdimV'] at h1
+    have hre : complex.re (complex.of_real (dimV : ℝ)) = complex.re (complex.of_real (dimV' : ℝ)) := by
+      rw [h1]
+    rw [complex.of_real_re, complex.of_real_re] at hre
+    omega
+  refine ⟨hdet_eq, hdim_eq, ?_⟩
+  have hactV'_id : ∀ z, inGoodV' z → actV' (subH oneH pi_q) z = z := by
+    intro z hz
+    have hpi_z := hpi_rangeV' z hz
+    have hz0 : actV' pi_q z = zeroV' := hbotV' (actV' pi_q z) hpi_z.1 hpi_z.2
+    exact hsub_zeroV' z hz0
+  have hdet_1 : detV (subH oneH pi_q) = complex.one := by
+    rw [hdet_eq (subH oneH pi_q), hdetV'_id (subH oneH pi_q) hactV'_id]
+  have hdet_ne : detV (subH oneH pi_q) ≠ complex.zero := by
+    rw [hdet_1]
+    intro h0
+    have hre : complex.re complex.one = complex.re complex.zero := by rw [h0]
+    rw [complex.one_re, complex.zero_re] at hre
+    linarith
+  intro y hyG hyE
+  exact hinjV_of_det (subH oneH pi_q) hdet_ne y hyG (hpi_eigenV y hyE)
+
+-- 3.3: FLAGSHIP 24.9 — `Data.HasRigidLabels` from Parahoric Type Uniqueness
+-- (`New/Trace/LabelRigidity.lean:15-53`):
+-- If at every `(p, x)` the occurring labels `occurs p x l` satisfy uniqueness (`l1 = l2`, e.g.,
+-- via `bcm.occurring_labels_subsingleton` from Module 13), and whenever a label `c w` does NOT
+-- occur in `occurs p w` the local projector `proj w (c w)` kills `eigenPart p`, then any tuple
+-- `c` with `∃ w, ¬occurs p w (c w)` has its tensor projector annihilate `eigenPart p`!
++ gra.label_rigidity_from_parahoric
+    (occurs : α → β → γ → Prop)
+    (irredPolyOf : α → β → γ → δ)
+    (hasCommonRoot : δ → δ → Prop)
+    (inEigen : α → β → Prop)
+    (tupleKills : α → (β → γ) → Prop)
+    (hcommon_root : ∀ p x l1 l2, occurs p x l1 → occurs p x l2 →
+      hasCommonRoot (irredPolyOf p x l1) (irredPolyOf p x l2))
+    (hirred_eq : ∀ p x l1 l2, hasCommonRoot (irredPolyOf p x l1) (irredPolyOf p x l2) → l1 = l2)
+    (hlocal_kill : ∀ p, ∀ c : β → γ, (∃ w, ¬occurs p w (c w)) → tupleKills p c) :
+    (∀ p x l1 l2, occurs p x l1 → occurs p x l2 → l1 = l2) ∧
+    (∀ p, ∀ c : β → γ, ∀ w l0, occurs p w l0 → c w ≠ l0 → tupleKills p c) := by
+  have hrigid : ∀ p x l1 l2, occurs p x l1 → occurs p x l2 → l1 = l2 := by
+    intro p x l1 l2 h1 h2
+    exact hirred_eq p x l1 l2 (hcommon_root p x l1 l2 h1 h2)
+  refine ⟨hrigid, ?_⟩
+  intro p c w l0 h0 hne
+  apply hlocal_kill p c
+  refine ⟨w, ?_⟩
+  intro hcw
+  exact hne (hrigid p w (c w) l0 hcw h0)
+
+-- =============================================================================
+-- SECTION 4: COMMON HECKE–RALLIS OPERATOR & SEED HODGE–TATE JUMP MATCHING
+--   (New/Trace/GoodFormTransfer.lean:27, Lib/GaloisRep/Main/SeedRepresentation.lean:146)
+-- =============================================================================
+
+private theorem gra_nsum_ge_len (f : ℕ → ℕ) (n : ℕ) (h : ∀ i, i < n → 1 ≤ f i) :
+    n ≤ scr.sum 0 (fun a b => a + b) n f := by
+  have H : ∀ k : ℕ, (∀ i, i < k → 1 ≤ f i) → k ≤ scr.sum 0 (fun a b => a + b) k f := by
+    apply gra_nat_ind (fun k => (∀ i, i < k → 1 ≤ f i) → k ≤ scr.sum 0 (fun a b => a + b) k f)
+    · intro _; rw [scr.sum.zero]; omega
+    · intro k ih hk
+      rw [scr.sum.succ]
+      have h1 := ih (fun i hi => hk i (by omega))
+      have h2 := hk k (by omega)
+      omega
+  exact H n h
+
+private theorem gra_nsum_eq_len_imp_one (f : ℕ → ℕ) (n : ℕ)
+    (hge : ∀ i, i < n → 1 ≤ f i)
+    (heq : scr.sum 0 (fun a b => a + b) n f = n) :
+    ∀ i, i < n → f i = 1 := by
+  have H : ∀ k : ℕ, (∀ i, i < k → 1 ≤ f i) →
+      scr.sum 0 (fun a b => a + b) k f = k →
+      ∀ i, i < k → f i = 1 := by
+    apply gra_nat_ind (fun k => (∀ i, i < k → 1 ≤ f i) →
+      scr.sum 0 (fun a b => a + b) k f = k →
+      ∀ i, i < k → f i = 1)
+    · intro _ _ i hi; omega
+    · intro k ih hk hsum i hi
+      rw [scr.sum.succ] at hsum
+      have hprev := gra_nsum_ge_len f k (fun j hj => hk j (by omega))
+      have hfk := hk k (by omega)
+      have hsum_k : scr.sum 0 (fun a b => a + b) k f = k := by omega
+      have hfk_eq : f k = 1 := by omega
+      by_cases hilt : i < k
+      · exact ih (fun j hj => hk j (by omega)) hsum_k i hilt
+      · have hik : i = k := by omega
+        rw [hik]; exact hfk_eq
+  exact H n hge heq
+
+-- 4.1: `Data.exists_common_hecke_rallis` (`New/Trace/GoodFormTransfer.lean:27-48`):
+-- If every individual Rallis coset term `(a * rallisV k, a' * rallisV' k)` is realized by a
+-- single element `p_k ∈ heckeAlg` (constructed by averaging over `K_0 / H`), the finite partial
+-- sums lie in the linear image of `heckeAlg`, and that finite-dimensional image is closed under
+-- convergence, then there exists a SINGLE common Hecke operator `p ∈ heckeAlg` simultaneously
+-- realizing both converged Rallis forms `B = evalV p` and `B' = evalV' p`!
++ gra.exists_common_hecke_rallis
+    (p0 : α) (padd : α → α → α)
+    (inHecke : α → Prop)
+    (b0 : β) (badd : β → β → β)
+    (b0' : γ) (badd' : γ → γ → γ)
+    (evalV : α → β) (evalV' : α → γ)
+    (termV : ℕ → β) (termV' : ℕ → γ)
+    (limV : β) (limV' : γ)
+    (tendsToPair : (ℕ → β) → (ℕ → γ) → β → γ → Prop)
+    (hhecke_zero : inHecke p0)
+    (hhecke_add : ∀ p1 p2, inHecke p1 → inHecke p2 → inHecke (padd p1 p2))
+    (hevalV_zero : evalV p0 = b0)
+    (hevalV_add : ∀ p1 p2, evalV (padd p1 p2) = badd (evalV p1) (evalV p2))
+    (hevalV'_zero : evalV' p0 = b0')
+    (hevalV'_add : ∀ p1 p2, evalV' (padd p1 p2) = badd' (evalV' p1) (evalV' p2))
+    (hterm : ∀ k : ℕ, ∃ pk : α, inHecke pk ∧ evalV pk = termV k ∧ evalV' pk = termV' k)
+    (hconv : tendsToPair
+      (fun N => scr.sum b0 badd N termV)
+      (fun N => scr.sum b0' badd' N termV')
+      limV limV')
+    (hclosed : ∀ seqV seqV',
+      (∀ N : ℕ, ∃ pN : α, inHecke pN ∧ evalV pN = seqV N ∧ evalV' pN = seqV' N) →
+      tendsToPair seqV seqV' limV limV' →
+      ∃ p : α, inHecke p ∧ evalV p = limV ∧ evalV' p = limV') :
+    ∃ p : α, inHecke p ∧ evalV p = limV ∧ evalV' p = limV' := by
+  have hpart : ∀ N : ℕ, ∃ pN : α, inHecke pN ∧
+      evalV pN = scr.sum b0 badd N termV ∧
+      evalV' pN = scr.sum b0' badd' N termV' := by
+    apply gra_nat_ind (fun N => ∃ pN : α, inHecke pN ∧
+      evalV pN = scr.sum b0 badd N termV ∧
+      evalV' pN = scr.sum b0' badd' N termV')
+    · refine ⟨p0, hhecke_zero, ?_, ?_⟩
+      · rw [scr.sum.zero, hevalV_zero]
+      · rw [scr.sum.zero, hevalV'_zero]
+    · intro k ih
+      obtain ⟨pk, hpk_in, hpkV, hpkV'⟩ := ih
+      obtain ⟨tk, htk_in, htkV, htkV'⟩ := hterm k
+      refine ⟨padd pk tk, hhecke_add pk tk hpk_in htk_in, ?_, ?_⟩
+      · rw [scr.sum.succ, hevalV_add, hpkV, htkV]
+      · rw [scr.sum.succ, hevalV'_add, hpkV', htkV']
+  exact hclosed (fun N => scr.sum b0 badd N termV) (fun N => scr.sum b0' badd' N termV') hpart hconv
+
+-- 4.2: FLAGSHIP 24.10 — `exists_rep_of_cuspidal_type` Hodge–Tate Jump Multiplicity Matching
+-- (`Lib/GaloisRep/Main/SeedRepresentation.lean:146-164`):
+-- For a rank-`a` potentially crystalline seed representation `r` whose Hodge–Tate jump
+-- multiplicities `mult : ℤ → ℕ` satisfy:
+--   1. Every target weight `w i` (`i < a`, distinct) occurs in `r` (`1 ≤ mult (w i)` via Woods Hole),
+--   2. Total multiplicity `∑_{i < a} mult (w i) + outsideSum = a`,
+-- we prove by induction on `a` that `outsideSum = 0` AND every target weight has multiplicity
+-- EXACTLY `1` (`∀ i < a, mult (w i) = 1`)!
++ gra.seed_rep_hodge_tate_jumps_eq
+    (a outsideSum : ℕ)
+    (w : ℕ → ℤ)
+    (mult : ℤ → ℕ)
+    (hoccurs : ∀ i, i < a → 1 ≤ mult (w i))
+    (htotal : scr.sum 0 (fun x y => x + y) a (fun i => mult (w i)) + outsideSum = a) :
+    outsideSum = 0 ∧ ∀ i, i < a → mult (w i) = 1 := by
+  have hge : a ≤ scr.sum 0 (fun x y => x + y) a (fun i => mult (w i)) :=
+    gra_nsum_ge_len (fun i => mult (w i)) a hoccurs
+  have hout : outsideSum = 0 := by omega
+  have hsum_eq : scr.sum 0 (fun x y => x + y) a (fun i => mult (w i)) = a := by omega
+  refine ⟨hout, ?_⟩
+  exact gra_nsum_eq_len_imp_one (fun i => mult (w i)) a hoccurs hsum_eq

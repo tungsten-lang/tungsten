@@ -1,0 +1,4 @@
+import modular.period_bounded_defects
+
+#axioms sx.large
+#axioms sx.vanish

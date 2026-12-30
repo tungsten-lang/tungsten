@@ -1,0 +1,31 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Use complementary slopes at the image of e. The reflection
+-- subtracts the first summand in the coefficient space.
+import modular.taylor_graph_division
+
++ yz.subtract (M : JetGeometry σ η) (C : SectionChart α σ)
+    (A : CommRing σ) (U V : σ → σ) (L : σ → α → α) (z : α) (d : ℝ)
+    (I J : σ → Prop) (l : bz.linear C) (j : M.A.J=C.J)
+    (pen : tz.pencil M A U V I J) (lines : yz.lines C A U V L z d I J)
+    (ref : yz.reflect C A U V L z d) (e : σ) (cyc : tz.cyclic A I J e)
+    (f g h : σ → σ) (of : vz.operator M f) (og : vz.operator M g) (oh : vz.operator M h)
+    (onto : ∀ x, ∃ y, f y=x) (b c : σ)
+    (fb : vz.at A U J e b f) (gc : vz.at A U J e c g)
+    (eq : M.A.J.add (g (U e)) (h (U e))=f (U e)) :
+    vz.at A U J e (sz.sub A b c) h
+  obtain ⟨x,fx,bx⟩ := fb;obtain ⟨y,gy,cy⟩ := gc
+  obtain ⟨w,hw⟩ := vz.column M h U oh pen.1 e
+  have gen := yz.generate M A U V I J pen e cyc f of onto x fx
+  have ay := yz.active M A U V I J pen g og e y cyc.1 gy
+  obtain ⟨s,q⟩ := gen.2 (A.mul c e) (sz.scale A I e c cyc.1)
+  have sum : sz.cong A J x (A.mul b e) := by intro t ht;exact (bx t ht).symm
+  have rest := yz.other A J s x (A.mul b e) (A.mul c e) q sum
+  have k := ref s x (A.mul c e) (sz.sub A (A.mul b e) (A.mul c e))
+    ((lines s x (A.mul c e)).mpr ⟨gen.1,q⟩) ((lines (sz.sub A A.one s) x (sz.sub A (A.mul b e) (A.mul c e))).mpr ⟨gen.1,rest⟩)
+  have diag := yz.diag C A U V L z d I J lines
+  have first := (diag y (A.mul c e)).mpr ⟨ay,by intro t ht;exact (cy t ht).symm⟩
+  rw [j,gy,hw,fx] at eq
+  rw [←eq,bz.join C.J l.1] at k
+  have last := l.2.2.1 _ _ _ _ first k
+  have r := (diag w (sz.sub A (A.mul b e) (A.mul c e))).mp last
+  refine ⟨w,hw,?_⟩;rw [vz.minus];intro t ht;exact (r.2 t ht).symm

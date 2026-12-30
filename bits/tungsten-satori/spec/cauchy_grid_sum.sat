@@ -1,0 +1,8 @@
+import modular.cauchy_grid_sum
+
+#axioms hua.ramp.range
+#axioms hua.ramp.step
+#axioms hua.ramp.sum
+#axioms hua.cauchy.sum
+#axioms hua.cauchy.split
+#axioms hua.cauchy.rectangle

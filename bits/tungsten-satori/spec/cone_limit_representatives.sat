@@ -1,0 +1,5 @@
+import modular.cone_limit_representatives
+
+#axioms tx.diagonal
+#axioms tx.separation
+#axioms tx.squares

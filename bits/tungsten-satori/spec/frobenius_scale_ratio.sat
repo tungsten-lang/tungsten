@@ -1,0 +1,7 @@
+import modular.frobenius_scale_ratio
+
+#axioms jz.factorial
+#axioms jz.factor
+#axioms jz.positive
+#axioms jz.large
+#axioms jz.fixes

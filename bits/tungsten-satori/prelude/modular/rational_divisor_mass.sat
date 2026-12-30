@@ -1,0 +1,64 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Local logarithmic mass at a finite place and its degree-one truncation.
+import adelic
+import von_mangoldt
+import realx
+
+-> divisorial.at_prime (n p : ℕ) : ℝ :=
+  if prime p then ((vp p n):ℝ)*log (p:ℝ) else 0
+
++ divisorial.not_small (p n : ℕ) (hp : 2≤p) (hn : 0<n) (le : n<p) : ¬(p∣n)
+  unfold dvd;rw [(div_mod_of_lt.nat n p le).2];omega
+
++ divisorial.one (p : ℕ) : divisorial.at_prime 1 p=0
+  unfold divisorial.at_prime;by_cases a : prime p
+  · have h := a.1
+    rw [if_pos a,vp.eq_zero_of_not_dvd p 1 h (by omega) (divisorial.not_small p 1 h (by omega) (by omega)),cast_zero.real,zero_mul.real]
+  rw [if_neg a]
+
++ divisorial.of_prime (p : ℕ) (hp : prime p) (q : ℕ) :
+    divisorial.at_prime p q=log (q:ℝ)*(if q=p then 1 else 0)
+  unfold divisorial.at_prime;have b := hp.1
+  by_cases eq : q=p
+  · have e := vp.mul_p p 1 b (by omega)
+    rw [mul_one.nat,vp.eq_zero_of_not_dvd p 1 b (by omega) (divisorial.not_small p 1 b (by omega) (by omega))] at e
+    rw [if_pos eq,eq,if_pos hp,e];simp
+  rw [if_neg eq,mul_zero.real]
+  by_cases a : prime q
+  · have v := a.1
+    have nd : ¬(q∣p)
+      by_cases r : q<p
+      · exact hp.2 q r v
+      exact divisorial.not_small q p v (by omega) (by omega)
+    rw [if_pos a,vp.eq_zero_of_not_dvd q p v (by omega) nd,cast_zero.real,zero_mul.real]
+  rw [if_neg a]
+
++ divisorial.mul (a b : ℕ) (ha : 0<a) (hb : 0<b) (p : ℕ) :
+    divisorial.at_prime (a*b) p=divisorial.at_prime a p+divisorial.at_prime b p
+  unfold divisorial.at_prime
+  by_cases h : prime p
+  · have pr : is_prime_nat p := ⟨h.1,by intro x y t;exact prime_dvd_mul.nat p x y h t⟩
+    rw [if_pos h,if_pos h,if_pos h,vp.mul p a b pr ha hb,cast_add.real];ring
+  simp [h]
+
++ divisorial.sum (N : ℕ) : ∀ n : ℕ, 0<n → n≤N →
+    (∑ p<N+1, divisorial.at_prime n p)=log (n:ℝ)
+  have gen : ∀ M : ℕ, ∀ n : ℕ, 0<n → n≤M → n≤N → (∑ p<N+1, divisorial.at_prime n p)=log (n:ℝ)
+    intro M;induction M with n h t w k ih n h t w
+    · omega
+    by_cases one : n=1
+    · rw [one,cast_one.real,log_one];apply sum_below.eq_zero.real;intro p hp;exact divisorial.one p
+    have big : 2≤n := by omega
+    set p := min_fac n with ep
+    have primep : prime p := by rw [ep];exact min_fac.prime n big
+    have small := primep.1
+    have dv : p∣n := by rw [ep];unfold dvd;exact (min_fac.spec n big).2.2.1
+    obtain ⟨b,eq⟩ := (dvd.iff_exists p n (by omega)).mp dv
+    have pos : 0<b := by by_contra bad;have z : b=0 := by omega;rw [z,mul_zero.nat] at eq;omega
+    have low : p≤n := by nlinarith
+    have lt : b<n := by nlinarith
+    have fac := ih b pos (by omega) (by omega)
+    rw [eq,cast_mul.real,log_mul _ _ ((cast_pos.real p).mpr (by omega)) ((cast_pos.real b).mpr pos)]
+    simp only [divisorial.mul p b (by omega) pos,divisorial.of_prime p primep,sum_add.real]
+    rw [sum_below.single.real (fun q => log (q:ℝ)) (N+1) p (by omega),fac]
+  intro n hn h;exact gen N n hn h h

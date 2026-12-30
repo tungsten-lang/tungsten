@@ -1,0 +1,51 @@
+-- A bound for the integrand with linear dependence on the size of the labels.
+import modular.polar_minor_bounds
+import modular.discrete_weight_bounds
+import modular.definite_principal_stabilizer
+
++ dsnear.labels.lowest_int (n L : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (h : dsnear.labels n L l) (i : ℕ) (hi : i<n) :
+    -((L+L : ℕ) : ℤ)≤dsnear.lowest_k_type n s l i ∧ dsnear.lowest_k_type n s l i≤((L+L : ℕ) : ℤ)
+  have r := dsnear.abs_two_rho_le n (fun a b => s a=s b) l i
+  have j := dsnear.labels.half n L l h i hi
+  have a := h.1; have b := r.1; have c := r.2; have u := j.1; have v := j.2
+  unfold dsnear.lowest_k_type;constructor <;> omega
+
++ hmat.weight_minors.unit_disk (n L : ℕ) (w : ℕ → ℤ) (x : ℕ → ℕ → ℂ)
+    (pos : 1≤n) (low : ∀ i<n, -(L : ℤ)≤w i) (up : ∀ i<n, w i≤(L : ℤ))
+    (u : cmat.is_two_sided_unitary n x) :
+    complex.disk_gap (complex.conj (hmat.weight_minors n w x)) (complex.conj (hmat.weight_minors n w x)) 0
+  have e : cmat.entry_bound n n x 1
+    intro i hi j hj;exact cmat.unitary_entry_abs_le_one n x u.1 i j hi hj
+  have d : cmat.entry_gap n x x 0 := by intro i hi j hj;rw [complex.sub_self,complex.abs_zero];linarith
+  have b := (hmat.weight_minors.compact_gap n L w x x pos low up u u 1 0 (by linarith) (by linarith) e e d).1
+  unfold complex.disk_gap;rw [complex.sub_self,complex.abs_zero,complex.abs_conj]
+  exact ⟨b,b,by linarith⟩
+
+-> cmat.close_entries (n : ℕ) (X Y : ℕ → ℕ → ℂ) (B δ : ℝ) : Prop :=
+  cmat.entry_bound n n X B ∧ cmat.entry_bound n n Y B ∧ cmat.entry_gap n X Y δ
+
++ dsnear.polar.term.gap (n L : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ)
+    (pos : 1≤n) (hs : cmat.is_sign_vec n s) (lab : dsnear.labels n L l)
+    (A K Z D P Y x : ℕ → ℕ → ℂ)
+    (u : cmat.is_indef_unitary n s A) (a : cmat.polar.factors n s A K Z)
+    (v : cmat.is_indef_unitary n s D) (d : cmat.polar.factors n s D P Y)
+    (hx : cmat.in_max_compact n s x)
+    (B δ : ℝ) (one : 1≤B) (p : 0≤δ)
+    (k : cmat.close_entries n (cmat.mul n K x) (cmat.mul n P x) B δ)
+    (z : cmat.close_entries n (cmat.mul n (cmat.mul n (cmat.adj x) Z) x) (cmat.mul n (cmat.mul n (cmat.adj x) Y) x) B δ) :
+    complex.abs (complex.sub
+      (dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) K Z x)
+      (dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) P Y x))≤12*(L : ℝ)*(δ*(2*((n : ℝ)*B))^n)
+  have wl := dsnear.labels.lowest_int n L s l lab
+  have lo : ∀ i<n, -((L+L : ℕ) : ℤ)≤dsnear.lowest_k_type n s l i := by intro i hi;exact (wl i hi).1
+  have up : ∀ i<n, dsnear.lowest_k_type n s l i≤((L+L : ℕ) : ℤ) := by intro i hi;exact (wl i hi).2
+  have g := hmat.weight_minors.compact_gap n (L+L) (dsnear.lowest_k_type n s l) _ _ pos lo up (cmat.in_max_compact.mul n s K x a.compact hx).2 (cmat.in_max_compact.mul n s P x d.compact hx).2 B δ one p k.1 k.2.1 k.2.2
+  have h := hmat.weight_minors.unit_disk n (L+L) _ x pos lo up hx.2
+  have l1 : ∀ i<n, -((L+L : ℕ) : ℤ)≤ -dsnear.param_add_rho n l i
+    intro i hi;have t := (dsnear.labels.half n L l lab i hi).2;omega
+  have l2 : ∀ i<n, -dsnear.param_add_rho n l i≤((L+L : ℕ) : ℤ)
+    intro i hi;have t := (dsnear.labels.half n L l lab i hi).1;omega
+  have r := hmat.weight_minors.reciprocal_gap n (L+L) (fun i => -dsnear.param_add_rho n l i) _ _ pos l1 l2 (dsnear.polar.minor_bounds n s pos hs A K Z x u a hx) (dsnear.polar.minor_bounds n s pos hs D P Y x v d hx) B δ one p z.1 z.2.1 z.2.2
+  have f := (complex.disk_gap.mul _ _ _ _ _ _ (complex.disk_gap.mul _ _ _ _ _ _ g h) r).2.2
+  rw [cast_add.real] at f
+  unfold dsnear.polar.term complex.div;linarith

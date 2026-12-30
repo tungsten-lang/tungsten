@@ -1,0 +1,3 @@
+import modular.pencil_sparse_rigidity
+
+#axioms nz.rigid

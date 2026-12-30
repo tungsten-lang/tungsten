@@ -1,6 +1,6 @@
 -- Entropy bounds with zero masses allowed; log 0 needs no assigned value.
 import realx
-import log_convex
+import log.convex
 
 + mul_log_tangent_le (a x : ℝ) (ha : 0 < a) (hx : 0 ≤ x) : x*log a+x-a ≤ x*log x
   by_cases zero : x = 0

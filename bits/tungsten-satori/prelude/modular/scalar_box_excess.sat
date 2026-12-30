@@ -1,0 +1,31 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Couple the wrapped sum with the unwrapped sum. The latter
+-- is nearly uniform by projection. Only the excess costs length.
+import modular.scalar_draw_operations
+
++ vx.couple (B : ScalarStage α β γ δ ε) (j : ℕ) (h : tx.space B.V) (a : vx.operations B j)
+    (I : FiniteDraw ℕ) (m : ℕ) (pi : 0<I.size) (pm : 0<m) (b : I.all (fun x => x≤m))
+    (y : β) (hy : B.accept j (vx.box m) y) :
+    ∃ z, B.accept j (vx.add I m) z ∧ ∃ t, B.V.len t=B.V.len y ∧ (B.V.dist z t)^2≤vx.entropy I m
+  obtain ⟨_,pull,add,flag⟩ := a
+  obtain ⟨t,g,e⟩ := pull (vx.map (vx.add I m) (vx.wrap m)) m I.size pm pi rfl (vx.balance I m pm b) y hy
+  obtain ⟨w,k,l⟩ := flag (vx.add I m) (mul_pos.nat _ _ pi pm) (vx.excess m)
+  rw [vx.binary m pm] at l
+  have ok := add (vx.add I m) (vx.wrap m) (vx.excess m) (vx.restore m) t w g k
+  refine ⟨B.V.join t w,ok,t,e,?_⟩;unfold vx.entropy
+  linarith [nf.near B.V h.1 t w]
+
++ vx.radius (q x : ℝ) (p : 0<q) (a : q^2*x^2≤2) : x≤2/q
+  apply (le_div_iff.real _ _ _ p).mpr;nlinarith
+
++ vx.short (B : ScalarStage α β γ δ ε) (j : ℕ) (h : tx.space B.V) (a : vx.operations B j)
+    (I : FiniteDraw ℕ) (m q L : ℕ) (pi : 0<I.size) (pm : 0<m) (p : 0<q)
+    (wide : q^4*L≤m) (b : I.all (fun x => x≤L)) (y : β) (hy : B.accept j (vx.box m) y) :
+    ∃ z, B.accept j (vx.add I m) z ∧ B.V.len z≤B.V.len y+2/(q:ℝ)
+  have l := vx.side m q L p wide
+  have w : I.all (fun x => x≤m) := by intro i hi;have k := b i hi;omega
+  obtain ⟨z,g,t,e,r⟩ := vx.couple B j h a I m pi pm w y hy
+  have u := mul_le_mul_of_nonneg_left.real _ _ _ r (sq_nonneg.real (q:ℝ))
+  have v := vx.bound I m q L pi pm p wide b
+  have n := vx.radius _ (B.V.dist z t) ((cast_pos.real q).mpr p) (by linarith)
+  refine ⟨z,g,?_⟩;linarith [vx.reverse B.V h z t]

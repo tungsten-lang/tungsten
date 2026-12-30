@@ -1,0 +1,6 @@
+import modular.scalar_strip_weights
+
+#axioms wx.read
+#axioms wx.length
+#axioms wx.slope
+#axioms wx.degree

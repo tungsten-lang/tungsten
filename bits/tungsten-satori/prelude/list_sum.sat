@@ -415,3 +415,14 @@ import arith
     intro x hx
     exact sum_list_weighted_upper.nat ys v (f x) c (h x hx)
   linarith [sum_list_weighted_upper.nat xs w (fun x => sum_list ys (fun y => v y * f x y)) (c * sum_list ys v) rows]
+
+-- A sum over selected entries preserves a common factor of their weights.
++ list_sum.multiple_on.nat (m : ℕ) (xs : list α) (P : α → Prop) (f : α → ℕ)
+    (multiple : ∀ x ∈ xs, P x → ∃ k, f x = m * k) :
+    ∃ k, (∑ x ∈ xs, if P x then f x else 0) = m * k
+  apply sum_list_multiple.nat m xs (fun x => if P x then f x else 0)
+  intro x hx
+  by_cases hit : P x
+  · simpa [hit] using multiple x hx hit
+  · use 0
+    simp [hit]

@@ -1,0 +1,50 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- HeightLowerBound/RandomVector.lean, exists_forall_uniformMod.
+-- The same finite sample serves all the indicated Gaussian moduli.
+import modular.gaussian_house_bound
+import modular.gaussian_uniform_addition
+
+-> gi.reserve (M : ℕ) : ℕ → FiniteDraw GaussInt
+  | 0 => gi.box M
+  | n+1 => (gi.reserve M n).mix (gi.box (n+1)) gi.add
+
++ gi.reserve.step (M n : ℕ) :
+    gi.reserve M (n+1)=(gi.reserve M n).mix (gi.box (n+1)) gi.add := by rfl
+
++ gi.reserve.uniform (M n : ℕ) (p : 0<M) :
+    gi.flat (gi.reserve M n) (gi.nat M) (M*M) ∧
+    ∀ m : ℕ, 0<m → m≤n → gi.flat (gi.reserve M n) (gi.nat m) (m*m)
+  induction n with j ih
+  · constructor
+    · exact gi.box.flat M p
+    intro m l h;omega
+  rw [succ_eq_add_one.nat,gi.reserve.step]
+  have b := gi.box.flat (j+1) (by omega)
+  have keep : ∀ m d, gi.flat (gi.reserve M j) m d →
+      gi.flat ((gi.reserve M j).mix (gi.box (j+1)) gi.add) m d
+    intro m d h
+    exact gi.flat.left _ _ (fun y => y) m d h b.1
+  refine ⟨keep _ _ ih.1,?_⟩
+  intro m l h
+  by_cases e : m=j+1
+  · rw [e];exact gi.flat.right _ _ _ _ ih.1.1 b
+  exact keep _ _ (ih.2 m l (by omega))
+
++ gi.reserve.bound (M n : ℕ) (p : 0<M) :
+    (gi.reserve M n).all (fun u => gi.house u≤2*((M:ℝ)+(n:ℝ)*(n:ℝ)))
+  induction n with j ih
+  · intro i h
+    have v : gi.house ((gi.reserve M 0).run i)≤2*(M:ℝ) := gi.box.small M p i h
+    rw [cast_zero.real];linarith
+  rw [succ_eq_add_one.nat,gi.reserve.step]
+  apply draw.mix_all _ _ _ (gi.box.flat (j+1) (by omega)).1
+  intro i l k r
+  have t := gi.box.small (j+1) (by omega) k r
+  rw [cast_add.real,cast_one.real] at t ⊢
+  linarith [gi.house.add ((gi.reserve M j).run i) ((gi.box (j+1)).run k),ih i l,cast_nonneg.real j]
+
++ gi.reserve.small (M n : ℕ) (p : 0<M) (l : n*n≤M) :
+    (gi.reserve M n).all (fun u => gi.house u≤4*(M:ℝ))
+  intro i h
+  have e := (cast_le.real _ _).mpr l;rw [cast_mul.real] at e
+  linarith [gi.reserve.bound M n p i h]

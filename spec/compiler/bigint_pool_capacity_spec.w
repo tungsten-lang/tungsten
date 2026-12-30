@@ -262,6 +262,16 @@ fn check_cold_exact() i64
       if rounded != first
         return 0
       ccall_nobox("w_rt_bigint_release", rounded)
+      # Displace the rounded block into the pool. The same exact miss
+      # must still round up without consuming the other hot capacity.
+      pair = ccall_nobox("w_rt_bigint_alloc_raw_hot_exact", 2) ## i64
+      ccall_nobox("w_rt_bigint_release", pair)
+      pooled = ccall_nobox("w_rt_bigint_alloc_raw_hot_exact", 3) ## i64
+      hot = ccall_nobox("w_rt_bigint_alloc_raw_hot_exact", 2) ## i64
+      if pooled != first || hot != pair
+        return 0
+      ccall_nobox("w_rt_bigint_release", pooled)
+      ccall_nobox("w_rt_bigint_release", hot)
     bucket += 1
   ccall_nobox("w_rt_bigint_release_thread_tls")
   1

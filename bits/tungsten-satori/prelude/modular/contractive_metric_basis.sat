@@ -1,0 +1,46 @@
+-- An orthonormalizing change of coordinates contracts ordinary
+-- Euclidean lengths if the input Gram form dominates the identity.
+import algebra.unitary_basis
+import algebra.period_unfolding
+import modular.linear_gram_tests
+
++ cmat.pull_metric.pairing (n : ℕ) (A G : ℕ → ℕ → ℂ) (u v : ℕ → ℂ) :
+    cmat.pairing n G (cmat.apply n A u) (cmat.apply n A v) =
+    cmat.pairing n (cmat.pull_metric n A G) u v
+  exact cmat.pairing_columns n n n G A A u v
+
++ cmat.metric_basis.cancel (n : ℕ) (G W : ℕ → ℕ → ℂ) (basis : cmat.metric_basis n G W) :
+    cmat.eq_on n (cmat.pull_metric n (cmat.inv n W) G) cmat.id
+  have inv : cmat.eq_on n (cmat.mul n W (cmat.inv n W)) cmat.id := cmat.mul_inv_eq_id n W basis.1
+  have change := cmat.pull_metric.congr n _ _ _ _ (cmat.eq_on_refl n (cmat.inv n W)) basis.2
+  have cancel := cmat.pull_metric.congr n _ _ _ _ inv (cmat.eq_on_refl n cmat.id)
+  have one : cmat.eq_on n (cmat.pull_metric n cmat.id cmat.id) cmat.id := unitary.id_mem n cmat.id
+  have rhs := cmat.pull_metric.product n W (cmat.inv n W) cmat.id
+  intro i hi j hj
+  rw [←change i hi j hj,←rhs i hi j hj,cancel i hi j hj,one i hi j hj]
+
+-> cmat.contractive (n : ℕ) (A : ℕ → ℕ → ℂ) : Prop :=
+  ∀ v, complex.re (cdot n (cmat.apply n A v) (cmat.apply n A v))≤complex.re (cdot n v v)
+
++ cmat.pull_metric.contracts (n : ℕ) (A G : ℕ → ℕ → ℂ)
+    (lower : ∀ v, complex.re (cdot n v v)≤complex.re (cmat.pairing n G v v))
+    (h : cmat.eq_on n (cmat.pull_metric n A G) cmat.id) : cmat.contractive n A
+  intro v
+  have a := lower (cmat.apply n A v)
+  have he := cmat.pairing_congr n (cmat.pull_metric n A G) cmat.id v v h
+  rw [cmat.pull_metric.pairing,he,amp.id.pairing] at a
+  exact a
+
++ cmat.contractive_basis (n : ℕ) (G : ℕ → ℕ → ℂ) (pd : cmat.is_pd n G)
+    (lower : ∀ v, complex.re (cdot n v v)≤complex.re (cmat.pairing n G v v)) :
+    ∃ A, cmat.eq_on n (cmat.pull_metric n A G) cmat.id ∧ cmat.contractive n A
+  obtain ⟨W,basis⟩ := cmat.metric_basis.exists n G pd
+  have h := cmat.metric_basis.cancel n G W basis
+  exact ⟨cmat.inv n W,h,cmat.pull_metric.contracts n _ G lower h⟩
++ cmat.contractive_family (c n : ℕ) (G : ℕ → ℕ → ℕ → ℂ)
+    (pd : ∀ i<c, cmat.is_pd n (G i))
+    (lower : ∀ i<c, ∀ v, complex.re (cdot n v v)≤complex.re (cmat.pairing n (G i) v v)) :
+    ∃ A, ∀ i<c, cmat.eq_on n (cmat.pull_metric n (A i) (G i)) cmat.id ∧ cmat.contractive n (A i)
+  refine ⟨fun i => choice (fun A => cmat.eq_on n (cmat.pull_metric n A (G i)) cmat.id ∧ cmat.contractive n A),?_⟩
+  intro i hi
+  exact choice.spec _ (cmat.contractive_basis n (G i) (pd i hi) (lower i hi))

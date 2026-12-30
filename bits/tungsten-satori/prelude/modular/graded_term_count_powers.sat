@@ -1,0 +1,21 @@
+-- Two fixed costs and one cost per extra column.
+-- Here n is the full flag length and f the number of pairs of embeddings.
+import modular.graded_count_exponents
+
+-> cuwa.column_budget (B : ℝ) (n f : ℕ) : ℝ := B^(400*n^5*f)
+-> cuwa.block_budget (B : ℝ) (n f : ℕ) : ℝ := B^(400*n^6*f)
+
++ cuwa.count_exp.columns (n f p r i : ℕ) (one : 1≤n) (rows : p≤n) (codim : r≤i+1) :
+    400*n^6*f+(400*n^5*f*(p+r)+400*n^6*f)≤cuwa.count_exp n f i
+  have h : n≤n*(i+1) := by nlinarith
+  have a : i+1≤n*(i+1) := by nlinarith
+  have t := mul_le_mul_left.nat (400*n^5*f) (n+(p+r+n)) (5*(n*(i+1))) (by omega)
+  have e : 400*n^6*f+(400*n^5*f*(p+r)+400*n^6*f)=400*n^5*f*(n+(p+r+n)) := by ring
+  have g : cuwa.count_exp n f i=400*n^5*f*(5*(n*(i+1))) := by unfold cuwa.count_exp; ring
+  rw [e,g]; exact t
+
++ cuwa.term_cap.columns (B : ℝ) (n f p r i : ℕ) (big : 1≤B) (one : 1≤n) (rows : p≤n) (codim : r≤i+1) :
+    cuwa.block_budget B n f*((cuwa.column_budget B n f)^(p+r)*cuwa.block_budget B n f)≤cuwa.term_cap B n f i
+  unfold cuwa.term_cap cuwa.column_budget cuwa.block_budget
+  rw [←pow_mul.real,←pow_add.real B _ (400*n^6*f),←pow_add.real]
+  exact pow_le_pow_right.real B _ _ big (cuwa.count_exp.columns n f p r i one rows codim)

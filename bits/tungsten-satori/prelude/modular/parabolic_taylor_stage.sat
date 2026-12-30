@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Uniform Taylor flags, sample flags and their common
+-- product. The chart at the observer is used in both coordinates.
+import modular.cone_restricted_norm
+
+structure TaylorStage α β γ δ ε :=
+  (P : UnitPencil α δ)
+  (Q : UnitPencil β ε)
+  (G : ResidueCone γ)
+  (S : ShearedProduct α β γ)
+  (F : (ℕ → γ) → γ)
+  (v : α)
+  (w : δ)
+  (d : ℝ)
+
+-> tx.point (A : TaylorStage α β γ δ ε) : β := tx.restrict A.G A.S A.v
+
+-> tx.valid (A : TaylorStage α β γ δ ε) (m : ℕ) (M Δ : ℝ) : Prop :=
+  tx.problem A.P m ∧ tx.problem A.Q m ∧ nf.space A.G ∧ tx.product A.P.U A.Q.U A.G A.S ∧
+  tx.action A.S A.P A.Q m A.F ∧ A.P.U.len A.v=M ∧ tx.orbit A.P A.v Δ A.w A.d
+
++ tx.reduced (A : TaylorStage α β γ δ ε) (m : ℕ) (M Δ : ℝ) (a : tx.valid A m M Δ) :
+    A.Q.U.len (tx.point A)≤M
+  obtain ⟨p,q,g,s,_,e,_⟩ := a
+  rw [←e];exact tx.bound A.P.U A.Q.U A.G A.S s p.1 q.1 g A.v
+
++ tx.loss (M L t η e : ℝ) (nm : 0≤M) (nl : 0≤L) (l : L≤M) (n : 0≤η) (pe : 0<e)
+    (full : M^2*(M^2-t^2)≤η^2) (near : M^2*t^2≤M^2*L^2+e^2) :
+    ∃ r : ℝ, 0≤r ∧ M^2≤L^2+r^2 ∧ r*M≤η+e
+  have q : 0≤M^2-L^2 := by nlinarith
+  have b := sq_sqrt _ q;have p := sqrt_nonneg (M^2-L^2)
+  refine ⟨sqrt (M^2-L^2),p,by linarith,?_⟩
+  have c : (sqrt (M^2-L^2)*M)^2≤(η+e)^2
+    rw [mul_pow.real,b];nlinarith
+  nlinarith [mul_nonneg.real _ _ p nm]

@@ -204,6 +204,7 @@ wire_target = {arm64: false, cinder_arm64: false}
     incremental_core_function_count: 0,
     incremental_core_string_count: 0,
     # Raw, pre-mid-end WIRE reuse for a contiguous non-Core library cohort.
+    library_string_trace: nil,
     incremental_library_cache_key: nil,
     incremental_library_cache_path: nil,
     incremental_library_cache_paths: nil,
@@ -297,6 +298,15 @@ call_site_files = []
   core_texts = mod[:incremental_core_string_texts]
   core_texts[text] = true if core_texts != nil
   existing = mod[:string_ids_by_text][text]
+  # A suffix may be the first user of a previously interned string after
+  # an edit. Record first requests within each checkpoint interval, even
+  # for hits. Instruction order alone does not give interning order.
+  trace = mod[:library_string_trace]
+  if trace != nil
+    requested = existing == nil ? mod[:next_string] : existing
+    if trace[:seen][requested] == nil
+      trace[:ids].push(requested)
+      trace[:seen][requested] = true
   if existing != nil
     return existing
 

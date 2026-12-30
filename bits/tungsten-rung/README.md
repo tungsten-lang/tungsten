@@ -1,7 +1,9 @@
 # rung
 
-Write a task once, then run it up a ladder of models. Each model sees the task
-and the current state of the answer, then tries to improve it. After every call,
+Write a task once, then run it up a ladder of models. Each model sees the task,
+the current state of the answer, and the rung before it (that step's own
+answer, adopted or not, with the integrator's verdict), referees that rung,
+then tries to improve on it. After every call,
 an integrator model merges the new answer into the state and returns a short
 verdict: did the state improve, what changed, and which claims still need
 checking. Rounds repeat until one full round brings no improvement.
@@ -205,7 +207,11 @@ time would be judged in an arbitrary order.
 
 1. `state.md` starts out as the task. No answer has been accepted yet.
 2. Each step writes every member's `prompt.md`: the task, the deliverable, the
-   current state and "improve on this". Each call runs in its own work dir,
+   current state, "# The rung before yours" (the previous step's answer or
+   answers, adopted or not, each clipped at whole lines past 30,000
+   characters, and the integrator's verdict on them; carried across rounds,
+   absent only at the ladder's first step) and "referee it, then improve on
+   this". Each call runs in its own work dir,
    which holds read-only copies of the staged files, and its answer is saved.
 3. The integrator gets the task, the state and the step's answers. It returns
    `<rung-state>…</rung-state>`, the new state in full, and a

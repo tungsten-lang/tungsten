@@ -1,4 +1,4 @@
-import graph47_forced_rows
+import graph47.forced_rows
 
 + tjq.first_missing (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
     (u : g47.family 960 F B C) (c : ℕ) (b : ℕ → ℝ) (p : g47.fits 912 F B C c b) :

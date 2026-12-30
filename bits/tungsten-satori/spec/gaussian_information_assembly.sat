@@ -1,0 +1,4 @@
+import modular.gaussian_information_assembly
+
+#axioms rd.zero
+#axioms rd.assemble

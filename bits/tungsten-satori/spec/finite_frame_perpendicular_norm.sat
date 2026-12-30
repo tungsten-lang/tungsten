@@ -1,0 +1,3 @@
+import modular.finite_frame_perpendicular_norm
+
+#axioms fher.gram_norm.perp

@@ -1,4 +1,4 @@
-import finite_eighteen_completion
+import finite.eighteen_completion
 
 + jet.extend (A : ℕ → ℕ → ℝ) (g : sqf.frame 47 1110 A A 48 1) :
     ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < 1110, B i = A i) ∧

@@ -1178,6 +1178,17 @@ on macos && arm64 with apple_m3_max
   fn __bigint_bw_xor16_result(ap, bp, n) (i64 i64 i64) i64
     Tungsten.alwaysinline!
     result = ccall_nobox("w_bigint_alloc_hot16_raw") ## i64
+    # For a full slot the offsets are constant. Inline four disjoint
+    # groups and use the high lane of the last one for normalization.
+    if n == 16
+      rp = (result & 281474976710654) + 16 ## i64
+      __bigint_bw_xor4(rp, ap, bp)
+      __bigint_bw_xor4(rp + 32, ap + 32, bp + 32)
+      __bigint_bw_xor4(rp + 64, ap + 64, bp + 64)
+      hi = __bigint_bw_xor4(rp + 96, ap + 96, bp + 96) ## i64
+      if hi != 0
+        return __bigint_bw_publish_size(result, 16)
+      return ccall_nobox("w_bigint_seal_raw", result, 16)
     # Store the size in the same leaf as the vectors. The caller
     # can drop the header address and the narrow size across the call.
     header = result & 281474976710654 ## i64
@@ -1255,10 +1266,11 @@ fn __bigint_xor_raw(a, b) (i64 i64) i64
       if as_pos == 4
         return __bigint_bw_xor4_result(aptr + 16, bptr + 16)
       on macos && arm64 with apple_m3_max
-        if as_pos > 8 && as_pos <= 16
-          return __bigint_bw_xor16_result(aptr + 16, bptr + 16, as_pos)
-        if as_pos > 16 && as_pos <= 24
-          return __bigint_bw_xor24_result(aptr + 16, bptr + 16, as_pos)
+        # The full fixed slot has no overlapping tail. Keep its length
+        # constant across allocation and leave partial slots out of line.
+        if as_pos == 16
+          return __bigint_bw_xor16_result(aptr + 16, bptr + 16, 16)
+        return __bigint_xor_positive_equal(aptr, bptr, as_pos)
       on arm64
         if as_pos > 8
           return ccall_nobox("w_bigint_xor_wide_raw", aptr + 16, bptr + 16, as_pos)
@@ -1271,6 +1283,13 @@ fn __bigint_xor_positive_equal(aptr, bptr, as_pos) (i64 i64 i64) i64
   Tungsten.noinline!
   ap = aptr + 16 ## i64
   bp = bptr + 16 ## i64
+  on macos && arm64 with apple_m3_max
+    if as_pos > 8 && as_pos < 16
+      return __bigint_bw_xor16_result(ap, bp, as_pos)
+    if as_pos > 16 && as_pos <= 24
+      return __bigint_bw_xor24_result(ap, bp, as_pos)
+    if as_pos > 8
+      return ccall_nobox("w_bigint_xor_wide_raw", ap, bp, as_pos)
   if as_pos == 1
     r0 = __bigint_bw_load_xor1(ap, bp) ## i64
     if r0 >= 0 && r0 <= 140737488355327

@@ -1,0 +1,27 @@
+-- Entry and determinant bounds for a Gram matrix using paired basis values in its own metric.
+import algebra.metric_frame
+import algebra.compressed_gram
+
++ MetricFrame.gram_bound_of_hermitian_products (S : MetricFrame) (w : ℂ → ℝ) (pw : is_ultrametric_norm w) (a C : ℝ) (nonneg : 0≤C)
+    (metric : ∀ i<S.ambient, ∀ j<S.ambient, w (S.metric i j)≤1)
+    (pair : ∀ i<S.ambient, ∀ j<S.ambient, ∀ h<S.dim, ∀ l<S.dim,
+      w (complex.mul (complex.of_real a) (complex.mul (S.basis j l) (complex.conj (S.basis i h))))≤C) :
+    (∀ h<S.dim, ∀ l<S.dim, w (complex.mul (complex.of_real a) (S.gram h l))≤C) ∧
+    w (complex.mul (complex.of_real (a^S.dim)) (cmat.det (S.gram : Mat S.dim S.dim)))≤C^S.dim
+  set n := S.ambient with hn; set d := S.dim with hd; set A := complex.of_real a with hA
+  have expand : ∀ h l, complex.mul A (S.gram h l)=csum n (fun j => csum n (fun i =>
+      complex.mul (S.metric i j) (complex.mul A (complex.mul (S.basis j l) (complex.conj (S.basis i h))))))
+    intro h l; unfold MetricFrame.gram cmat.cross_gram cmat.frame_dual cmat.mul cmat.adj; rw [←hn,←csum.scale_left]
+    apply csum.congr; intro j jj; rw [←csum.scale_right,←csum.scale_left]; apply csum.congr; intro i ii; ring
+  have entries : ∀ h<d, ∀ l<d, w (complex.mul A (S.gram h l))≤C
+    intro h hh l ll; rw [expand h l]; apply is_ultrametric_norm.csum_le w pw n _ C nonneg; intro j jj
+    apply is_ultrametric_norm.csum_le w pw n _ C nonneg; intro i ii
+    set z := complex.mul A (complex.mul (S.basis j l) (complex.conj (S.basis i h))) with hz
+    have bound := pair i ii j jj h hh l ll; rw [←hz] at bound
+    have left := mul_le_mul_of_nonneg_right.real _ _ _ (metric i ii j jj) (pw.1.2.2.1 z)
+    rw [one_mul.real] at left; rw [pw.1.2.2.2]; exact le_trans.real _ _ _ left bound
+  refine ⟨entries,?_⟩
+  have det := is_ultrametric_norm.det_le w pw d (fun i j => complex.mul A (S.gram i j)) C nonneg entries
+  rw [hA,cmat.det_real_smul_eq] at det; exact det
+
+#axioms MetricFrame.gram_bound_of_hermitian_products

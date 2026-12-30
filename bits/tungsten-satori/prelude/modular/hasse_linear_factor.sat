@@ -1,0 +1,31 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Coefficient shift for multiplication by T. Work at
+-- an arbitrary mark r before choosing the observer as 0.
+import modular.hasse_taylor_expansion
+
+-> bz.raise (J : TaylorModule σ) (x : ℕ → σ) (i : ℕ) : σ :=
+  if i=0 then J.zero else x (i-1)
+
++ bz.succ (J : TaylorModule σ) (x : ℕ → σ) (i : ℕ) :
+    bz.raise J x (i+1)=x i
+  have p : i+1≠0 := by omega
+  have q : i+1-1=i := by omega
+  unfold bz.raise;rw [if_neg p,q]
+
++ bz.join (J : TaylorModule σ) (h : zx.module J) (a b c d : σ) :
+    J.add (J.add a b) (J.add c d)=J.add (J.add a c) (J.add b d)
+  have f := h.2.2.1
+  rw [f a b _,←f b c d,h.2.1 b c,f c b d,←f a c _]
+
++ bz.start (J : TaylorModule σ) (h : zx.module J) (r : ℕ) (x : ℕ → σ) (i : ℕ) :
+    zx.term J r x i 0=x i
+  unfold zx.term;unfold zx.shift
+  rw [add_zero.nat,choose_zero_right,zx.unit J h,nat_rec_zero]
+
++ bz.cross (J : TaylorModule σ) (h : zx.module J) (r : ℕ) (x : ℕ → σ) (i j : ℕ) :
+    zx.term J r (bz.raise J x) (i+1) (j+1)=J.add (zx.term J r x i (j+1)) (J.coord r (zx.term J r x (i+1) j))
+  have a : i+1+(j+1)=i+(j+1)+1 := by omega
+  have b : i+1+j=i+(j+1) := by omega
+  unfold zx.term;rw [a,b,bz.succ,choose_succ_succ]
+  rw [zx.join J h,h.2.1,zx.comm J h]
+  unfold zx.shift;rw [← succ_eq_add_one.nat j,nat_rec_succ]

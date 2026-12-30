@@ -1,0 +1,33 @@
+-- The unrounded constraint on any actual spectral triple.
+-- Only the masks and the arithmetic progression property enter.
+import dyadic.radix_dual
+
++ trw.tags (n a b c k : ℕ) (g : ∃ f h, trw.Family n a b c k f h) : k ≤ 2^n
+  obtain ⟨f,h,p⟩ := g
+  have t := trw.capacity n a b c k f h p 0 a 1 1 (by decide) (by intro i u; exact (p.member i u).2.1)
+  have r : ∀ j : ℕ, (1:ℕ)^j = 1
+    intro j; induction j with j ih
+    · decide
+    · rw [succ_eq_add_one.nat,pow_succ.nat,ih,one_mul.nat]
+  rw [r,r,one_mul.nat,mul_one.nat] at t; exact t
+
++ db.radix_exact (q n a b c k : ℕ) (i : 0 < q) (p : 0 < k) (e : a+b+c = n)
+    (t : ∃ f h, trw.Family n a b c k f h)
+    (d : ℕ) (s x y z : ℝ) (v : db.triangle d s x y z) :
+    trw.accepts q n a b c k x y z (s*log 2)
+  obtain ⟨H,g,A,B,C⟩ := db.triangle_sites d s x y z v
+  have w : db.oldBelow (d+1) (dlx.request k (q^a) (q^b) (q^c)) (dit.local ((q+2)^n))
+    exact db.block_order (dlx.radix q) (dlx.valid q i) n a b c k e p t (d+1) (by omega)
+  have h := g.monotone (dlx.request k (q^a) (q^b) (q^c)) (dit.local ((q+2)^n)) w
+  have m := dlx.cost k _ _ _ (pow_pos.nat q a i) (pow_pos.nat q b i) (pow_pos.nat q c i) _ s H g
+  have f := dnet.positive q i
+  rw [A,B,C,cast_pow.real,cast_pow.real,cast_pow.real,log_pow _ c f,log_pow _ b f,log_pow _ a f] at m
+  have j : 0 < q+2 := by omega
+  have r := pow_pos.nat (q+2) n j
+  have u := dit.price ((q+2)^n) r _ s H g
+  have l := (log_le_log _ _ (dnet.positive k p) (dnet.positive _ r)).mpr ((cast_le.real _ _).mpr (le_trans.nat _ _ _ (trw.tags n a b c k t) (pow_le_pow_left.nat 2 (q+2) n (by decide) (by omega))))
+  rw [cast_pow.real,log_pow _ _ (dnet.positive _ j)] at u l
+  have y0 : 0 ≤ (n:ℝ)*log ((q+2:ℕ):ℝ)-log (k:ℝ) := by linarith
+  have b0 : H dsa.full ≤ s*log 2 := dhx.full (d+1) s H g (fun j => j < 3)
+  unfold trw.accepts
+  linarith [dit.price k p _ s H g,mul_le_mul_of_nonneg_right.real _ _ _ h (log_nonneg 2 (by decide)),mul_le_mul_of_nonneg_right.real _ _ _ b0 y0]

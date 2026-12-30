@@ -1,0 +1,44 @@
+-- A correction supported off a chosen set of indices fixes the
+-- corresponding standard basis vectors, even after grade selection.
+import modular.graded_archimedean_action
+
+-> cuwa.spares (n : ℕ) (s : ℕ → Prop) (A : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<n, ∀ j<n, (s i ∨ s j) → A i j=complex.zero
+
++ cuwa.spares.slice (n t : ℕ) (d : ℕ → ℕ) (s : ℕ → Prop) (A : Mat n n) (a : cuwa.spares n s A) :
+    cuwa.spares n s (cuwa.slice t d A)
+  intro i hi j hj e;unfold cuwa.slice
+  by_cases h : d i+d j=t
+  · rw [if_pos h];exact a i hi j hj e
+  rw [if_neg h]
+
++ cuwa.spares.emb (p N n : ℕ) (s : ℕ → Prop) (A : Mat n n) (ok : ctp.field_ok p N)
+    (a : cuwa.spares n s A) (v : ℕ) (hv : v<euler_totient N) :
+    cuwa.spares n s (ckgp.emb_fam p N A v)
+  intro i hi j hj e;unfold ckgp.emb_fam
+  rw [a i hi j hj e];exact csv.emb_zero p N v ok hv
+
++ cuwa.spares.point (n c : ℕ) (d : ℕ → ℕ) (s : ℕ → Prop) (L A : Mat n n)
+    (back : cuwa.opposite n c d L) (a : cuwa.spares n s A) (i j : ℕ) (hi : i<n) (hj : j<n) (sj : s j) :
+    cuwa.point n c d L A A i j=cmat.id i j
+  set X := cuwa.decode n c d L A A with hX
+  have x : ∀ r<n, X r j=complex.zero
+    intro r hr;rw [hX];unfold cuwa.decode cmat.mul;apply csum.zero_of_all_zero;intro t ht
+    unfold cuwa.cut;by_cases e : d t+d j≤c
+    · rw [if_pos e,complex.mul_zero]
+    have zero : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+    rw [if_neg e,a t ht j hj (by right;exact sj),a j hj t ht (by left;exact sj),zero,complex.sub_self,complex.mul_zero]
+  have strict : cuwa.strict n d X := by rw [hX];exact cuwa.decode.strict n c d L A A back
+  have reg := cuwa.unipotent.det n d _ (cuwa.strict.add n d X strict)
+  have col : ∀ r<n, cuwa.madd cmat.id X r j=cmat.id r j
+    intro r hr;unfold cuwa.madd;rw [x r hr,complex.add_zero]
+  have inv := cmat.inv_mul_eq_id n (cuwa.madd cmat.id X) reg i hi j hj
+  rw [cmat.mul_congr_right n _ _ cmat.id i j col,cmat.mul_id_right n _ i j hj] at inv
+  unfold cuwa.point;rw [←hX,cuwa.cayley_entry n X reg i hi j hj,inv];ring
+
++ cuwa.spares.translate (n c : ℕ) (d : ℕ → ℕ) (s : ℕ → Prop) (L U A : Mat n n)
+    (back : cuwa.opposite n c d L) (a : cuwa.spares n s A) (i j : ℕ) (hj : j<n) (sj : s j) :
+    cmat.mul n U (cuwa.point n c d L A A) i j=U i j
+  have col : ∀ r<n, cuwa.point n c d L A A r j=cmat.id r j
+    intro r hr;exact cuwa.spares.point n c d s L A back a r j hr hj sj
+  rw [cmat.mul_congr_right n U _ cmat.id i j col,cmat.mul_id_right n U i j hj]

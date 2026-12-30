@@ -1,0 +1,6 @@
+import modular.independent_tensor_actions
+
+#axioms cmat.tensor_family.prefix_eq
+#axioms cmat.kronecker.agree
+#axioms cmat.commutes.change
+#axioms cmat.action_product.scalar

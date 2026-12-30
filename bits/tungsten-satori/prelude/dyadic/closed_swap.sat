@@ -1,0 +1,77 @@
+-- On the old support a product is a single block. Its factors are
+-- grouped before multiplication, so no p map can see an internal sum.
+-- The projection construction specializes to the unique p coordinate.
+import dyadic.swap_maps
+
++ ds.plain (xs : list db.Tensor) (n z : ℕ) :
+    (db.at [db.bare xs] n z).extra = [] ∧ (db.at [db.bare xs] n z).u = 0 ∧ (db.at [db.bare xs] n z).v = 0
+  have e : [db.bare xs] = db.repeat (db.bare xs) 1 := by rfl
+  unfold db.at; rw [e,db.word_repeat db.unit _ 1 (by decide)]
+  induction n with n ih
+  · exact ⟨rfl,rfl,rfl⟩
+  · rw [succ_eq_add_one.nat]; simp only [db.repeat,db.fuse]; simp [db.cell_mul,db.bare] at ih ⊢
+
++ ds.old_target (d : ℕ) (xs : list db.Tensor) (n r : ℕ) :
+    db.output d [db.bare xs] n r 0 0 0 0 = db.ab_entry d [db.bare xs] n r
+  rw [db.output_zero d [db.bare xs] n r 0 0 0 (ds.plain xs n (db.za r)).1]
+  unfold db.p_entry; unfold db.ab_entry
+  by_cases h : db.active d [db.bare xs] n r
+  · have w := h.2.1; have u := h.2.2.1; have v := h.2.2.2.1
+    rw [dr.one] at w
+    rw [(ds.plain xs n (db.za r)).2.1,pow_zero.nat] at u
+    rw [(ds.plain xs n (db.za r)).2.2,pow_zero.nat] at v
+    have a : db.za r = 0 := by omega
+    have b : db.ka r = 0 := by omega
+    have c : db.kb r = 0 := by omega
+    simp [h,a,b,c]
+  · simp [h]
+
++ ds.old_supply (d : ℕ) (ys : list db.Tensor) (n r : ℕ) (D A B : ℕ → ℕ → ℕ → ℕ → ℝ)
+    (P : ℕ → ℕ → ℕ → ℕ → ℝ) (e : P 0 0 0 0 = 1) :
+    db.action d (db.at [db.bare ys] n) 1 D A B P r = db.closed_eval d (db.at [db.bare ys] n) 1 D A B r
+  rw [db.action_singleton d (db.at [db.bare ys] n) 1 D A B P r (by intro z; exact (ds.plain ys n z).1)]
+  unfold db.open_eval; unfold db.closed_eval; rw [dr.one_sum,dr.one_sum]
+  apply sum_below.congr; intro a ha; apply sum_below.congr; intro b hb
+  rw [(ds.plain ys n 0).2.1,(ds.plain ys n 0).2.2,pow_zero.nat]
+  simp only [dr.one_sum,e,mul_one.real]
+
++ ds.bare_plan (d : ℕ) (xs ys : list db.Tensor) (n : ℕ) :
+    ∃ f F, ds.Plan d [db.bare (xs ++ ys)] [db.bare (ys ++ xs)] n f F
+  apply ds.plan
+  · rfl
+  · have p : ds.cells (db.bare (xs ++ ys)) (db.bare (ys ++ xs))
+      have m : ds.moves [] [] := by intro k ts; exact ds.refl k _
+      exact ⟨rfl,rfl,by simp [db.bare],m,ds.swap xs ys⟩
+    apply ds.lift [db.bare (xs ++ ys)] [db.bare (ys ++ xs)] (fun i => i) (fun i => i)
+    intro i hi; change i < 1 at hi; have e : i = 0 := by omega
+    rw [e]; exact ⟨by decide,rfl,p⟩
+
++ ds.old_action (d : ℕ) (xs ys : list db.Tensor) (n : ℕ) (f : ℕ → ℕ) (F : ℕ → ds.Route)
+    (h : ds.Plan d [db.bare xs] [db.bare ys] n f F) (r : ℕ) :
+    db.closed_eval d (db.at [db.bare ys] n) 1 (ds.D f F) (ds.A f F) (ds.B f F) r =
+      db.ab_entry d [db.bare xs] n r
+  have s := h.labels 0; rw [dr.one,dr.one] at s
+  have z : f 0 = 0 := by have l := s.mpr (by decide); omega
+  have a := h.data 0 (by rw [dr.one]; decide)
+  have k := a.slices 0
+  unfold db.degree at k
+  rw [if_pos (ds.plain xs n 0).1,if_pos (ds.plain ys n (f 0)).1] at k
+  have t : (F 0).q d 0 = 0 := by have l := k.mpr (by decide); omega
+  have e := ds.action d _ _ n f F h r 0 0 0 0
+  rw [dr.one,ds.old_target] at e
+  have one : ds.P d 1 f F 0 0 0 0 0 0 0 0 = 1
+    unfold ds.P; unfold dc.P; rw [z,t]; decide
+  rw [ds.old_supply d ys n r _ _ _ _ one] at e; exact e
+
++ ds.closed (d : ℕ) (xs ys : list db.Tensor) :
+    db.closed_order d [db.bare (xs ++ ys)] [db.bare (ys ++ xs)]
+  intro eps pe c pc; refine ⟨0,0,?_⟩; intro n hn
+  obtain ⟨f,F,h⟩ := ds.bare_plan d xs ys n
+  have maps := ds.heights f F
+  refine ⟨1,by decide,dr.budget eps pe n,ds.D f F,ds.A f F,ds.B f F,?_,?_,?_⟩
+  · rw [zero_mul.nat]; exact maps.1
+  · rw [zero_mul.nat]; exact maps.2
+  · intro r; rw [dr.one,one_mul.nat,ds.old_action d _ _ n f F h r]; exact dr.exact _ _
+
++ db.times_old (d : ℕ) (X Y : db.Old) : db.oldBelow d (db.old.mul X Y) (db.old.mul Y X)
+  exact ⟨[db.bare (db.group X ++ db.group Y)],[db.bare (db.group Y ++ db.group X)],db.rep_old (db.old.mul X Y),db.rep_old (db.old.mul Y X),ds.closed d _ _⟩

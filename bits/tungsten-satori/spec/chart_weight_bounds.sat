@@ -1,0 +1,6 @@
+import modular.chart_weight_bounds
+
+#axioms amp.cell_value.abs
+#axioms amp.chart_sum.abs
+#axioms amp.chart_sum.incoming
+#axioms amp.chart_sum.outgoing

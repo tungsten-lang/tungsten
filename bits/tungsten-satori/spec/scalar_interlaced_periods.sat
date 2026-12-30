@@ -1,0 +1,6 @@
+import modular.scalar_interlaced_periods
+
+#axioms wx.total
+#axioms wx.end
+#axioms wx.next
+#axioms wx.chain

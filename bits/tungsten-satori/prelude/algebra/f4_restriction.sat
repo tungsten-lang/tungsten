@@ -1,0 +1,15 @@
+import algebra.f4_weighted
+import algebra.restriction_moments
+
+-- On the Cartan containing the marked H the complete root list and
+-- the projected strings now give the same moments, without a label
+-- bound or an assumption about the decomposition of the quotient.
++ f4.noMarked (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop)
+    (S : cx.Simple n B P) (H v : ℕ → ℂ) (h : cx.block n H) (live : cx.block n v)
+    (hit : ¬ P (B H v)) (span : cx.generates n P (kill.weight B H))
+    (data : branch.Restriction n B P H 16) : cx.codim P n ≠ 52
+  intro dim
+  obtain ⟨K,T,u,R,mem,roots,trace⟩ := torus.f4Moments n B P S dim H v h live hit span
+  obtain ⟨C,central⟩ := tri.unconditional n B P S K T R
+  have sys := rs.system n B P S K T R C central
+  exact branch.incompatible n B P S K T R sys central u roots H mem data dim trace

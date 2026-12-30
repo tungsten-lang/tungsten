@@ -1,0 +1,83 @@
+-- Exchange the two maximal packings to bound the reference-to-window ratio.
+import modular.identity_reference_rules
+import modular.bounded_unitary_volume
+import modular.positive_unitary_balls
+import modular.covered_window_packing
+import modular.frobenius_radius
+
++ packing.rescaled.reverse_bound (C A D : α → Prop) (E : ℕ → α → α → Prop)
+    (S : ℕ → AmpRule α) (s : packing.rescaled C A D E S)
+    (R : α → α → Prop) (M : ℝ) (p : 0<M) (cover : rule_packing C A R M)
+    (move : ∀ x, C x → A x → ∃ T : α → α,
+      (∀ y, C y → A y → R x y → C (T y) ∧ D (T y)) ∧
+      (∀ t y z, C y → C z → E t (T y) (T z) → E t y z)) :
+    ∃ b : ℝ, 0<b ∧ ∀ t, b≤(S t).mass D
+  obtain ⟨F,c,cp,w,e⟩ := s
+  refine ⟨c*(1/M),mul_pos.real _ _ cp (one_div_pos.real _ p),?_⟩;intro t
+  obtain ⟨m,n,X,Y,h,eq⟩ := w t
+  have swap : packing.windowed C D A (fun _ => E t) (fun _ => packing.scaled n m X)
+    intro j;exact ⟨n,m,Y,X,⟨h.sample,h.reference,h.points,h.top,h.base,h.largest⟩,rfl⟩
+  have tr : ∀ x, C x → A x → ∃ T : α → α, (∀ y, C y → A y → R x y → C (T y) ∧ D (T y)) ∧
+      (∀ j : ℕ, ∀ y z, C y → C z → E t (T y) (T z) → E t y z)
+    intro x cx ax;obtain ⟨T,a,b⟩ := move x cx ax;exact ⟨T,a,fun j => b t⟩
+  have v := packing.windowed.bound C D A (fun _ => E t) (fun _ => packing.scaled n m X) swap R M cover tr t
+  rw [packing.scaled.total_mass A n m X (by intro i hi;exact (h.base.1 i hi).2)] at v
+  rw [e,AmpRule.rescale.mass,eq,packing.scaled.total_mass D m n Y (by intro i hi;exact (h.points.1 i hi).2)]
+  apply mul_le_mul_of_nonneg_left.real _ _ _ _ (le_of_lt.real _ _ cp)
+  have pm : 0<(m:ℝ) := (cast_pos.real m).mpr (by have a := h.reference;omega)
+  have pn : 0<(n:ℝ) := (cast_pos.real n).mpr (by have a := h.sample;omega)
+  have a := mul_le_mul_of_nonneg_right.real _ _ _ v (le_of_lt.real _ _ pn)
+  have b : (m:ℝ)≤M*(n:ℝ)
+    rw [mul_assoc.real,mul_comm.real (m:ℝ),←mul_assoc.real,mul_div_cancel.real 1 _ (by linarith)] at a;linarith
+  apply (div_le_iff.real _ _ _ p).mpr
+  have z := mul_le_mul_of_nonneg_left.real _ _ _ b (le_of_lt.real _ _ (one_div_pos.real _ pm))
+  rw [mul_div_cancel.real 1 _ (by linarith)] at z;linarith
+
++ cmat.rball.lower_from_reference (n : ℕ) (H : ℕ → ℕ → ℂ)
+    (reg : ∀ X, cmat.is_unitary n H X → cmat.det n X≠complex.zero)
+    (K : ℝ) (p : 0<K) (ρ : ℝ) (pr : 0<ρ) (L : ℕ → ℝ) (fine : packing.fine L)
+    (S : ℕ → AmpRule (ℕ → ℕ → ℂ))
+    (pack : packing.rescaled (cmat.is_unitary n H) (cmat.rball n ρ cmat.id) (cmat.double_ball n K) (fun t => cmat.rball n (1/L t)) S)
+    (big : 2*sqrt (n:ℝ)≤K)
+    (ε : ℝ) (pe : 0<ε) :
+    ∃ b : ℝ, 0<b ∧ ∃ r : ℕ, ∀ t, r≤t → ∀ y, cmat.is_unitary n H y → cmat.double_ball n (K/2) y →
+      b≤(S t).mass (cmat.rball n ε y)
+  have pp : 0<ρ+sqrt (n:ℝ) := by linarith [sqrt_nonneg (n:ℝ)]
+  obtain ⟨U,pu,c⟩ := cmat.rball.cover n (cmat.is_unitary n H) (ρ+sqrt (n:ℝ)) pp 1 (by linarith)
+  have fit : rule_packing (cmat.is_unitary n H) (cmat.rball n ρ cmat.id) (cmat.rball n 1) U
+    intro m F mem sep;apply c m F _ sep
+    intro i hi;obtain ⟨x,h⟩ := mem i hi
+    obtain ⟨d,f,g⟩ := cmat.rball.centered n ρ (F i) h
+    exact ⟨x,d,by linarith [cmat.radius.from_id n (F i)],by linarith [cmat.radius.from_id n (cmat.inv n (F i))]⟩
+  have move : ∀ x, cmat.is_unitary n H x → cmat.rball n ρ cmat.id x → ∃ T : Mat n n → Mat n n,
+      (∀ y, cmat.is_unitary n H y → cmat.rball n ρ cmat.id y → cmat.rball n 1 x y →
+        cmat.is_unitary n H (T y) ∧ cmat.double_ball n K (T y)) ∧
+      (∀ t y z, cmat.is_unitary n H y → cmat.is_unitary n H z → cmat.rball n (1/L t) (T y) (T z) → cmat.rball n (1/L t) y z)
+    intro x cx ax
+    obtain ⟨T,tr,ref,map⟩ := cmat.rball.translate n H reg x cmat.id cx (unitary.id_mem n H)
+    refine ⟨T,?_,?_⟩
+    · intro y cy ay near;exact ⟨tr y cy,cmat.rball.subset n 1 K (by linarith) big _ (map 1 y near)⟩
+    intro t y z cy cz;exact ref _ y z
+  obtain ⟨a,pa,vol⟩ := packing.rescaled.reverse_bound _ _ _ _ S pack (cmat.rball n 1) U pu fit move
+  obtain ⟨l,hl⟩ := packing.fine.linear.2 1 ε pe
+  have le := hl l (by omega);rw [one_mul.real] at le
+  set δ := 1/((l:ℝ)+1) with eq
+  have pd : 0<δ := by rw [eq];exact one_div_pos.real _ (packing.fine.linear.1 l)
+  have small : δ≤1
+    rw [eq];apply (div_le_iff.real _ _ _ (packing.fine.linear.1 l)).mpr;linarith [cast_nonneg.real l]
+  obtain ⟨r,transfer⟩ := cmat.rball.transfer n H reg K p (cmat.rball n ρ cmat.id) L fine S pack δ pd small
+  obtain ⟨M,mp,cov⟩ := cmat.rball.cover n (cmat.is_unitary n H) K p (δ/2) (by linarith)
+  refine ⟨a/M,div_pos.real _ _ pa mp,r,?_⟩;intro t ht y cy dy
+  have all : ∀ x, cmat.is_unitary n H x → cmat.double_ball n K x → (S t).mass (cmat.rball n (δ/2) x)≤(S t).mass (cmat.rball n δ y)
+    intro x cx dx;exact transfer t ht x y cx cy dy
+  have w := AmpRule.covered.of_packing (S t) (cmat.is_unitary n H) (cmat.double_ball n K) (cmat.rball n (δ/2)) M _ cov all
+  have z := packing.rescaled.positive _ _ _ _ S pack t
+  have u : (S t).positive (cmat.is_unitary n H)
+    exact ⟨z.1,fun i hi => ⟨(z.2 i hi).1.1,(z.2 i hi).2⟩⟩
+  have nn := AmpRule.mass.nonnegative (S t) _ (cmat.rball n δ y) u
+  have cost := AmpRule.covered.bound (S t) _ _ u M _ nn w
+  have part : a/M≤(S t).mass (cmat.rball n δ y)
+    apply (div_le_iff.real _ _ _ mp).mpr;linarith [vol t]
+  apply le_trans.real _ _ _ part
+  apply AmpRule.mass.mono (S t) _ _ _ u
+  intro v cv e;exact cmat.rball.mono n δ ε le y v e

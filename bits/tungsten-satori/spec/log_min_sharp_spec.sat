@@ -1,6 +1,6 @@
 -- Each half of an equality is counted separately. A corner
 -- witness can need all three rows even when every point is lost.
-import log_min_sharp
+import log.min_sharp
 
 -> mct4.point : qp.Rule := mlp.worst pg_many
 -> mct4.twice : qp.Rule := qp_or mct4.point mct4.point

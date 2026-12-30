@@ -1,0 +1,46 @@
+-- A block factors into the padded base, unrestricted array and
+-- wires. At this point no assumption is made about a p slice.
+import dyadic.wire_form
+
+-> da.matrix (d : ℕ) (T : db.Cell) : db.Array :=
+  if T.extra = [] then dr.lift d (db.core d T) else db.extended d T
+-> da.cell (d o : ℕ) (T : db.Cell) : da.Form :=
+  da.product (da.table d (da.matrix d T)) (da.wire d o T.u T.v)
+-> da.base (d : ℕ) (T : db.Cell) : da.Form := da.table d (dr.lift d (db.core d T))
+-> da.extra (d : ℕ) (T : db.Cell) : da.Form := da.table d ((db.dense T.extra).get (d+1))
+
++ da.finite_cell (d o : ℕ) (T : db.Cell) : da.Finite (da.cell d o T)
+  exact da.finite_product _ _ (da.finite_table d (da.matrix d T)) (da.finite_wire d o T.u T.v)
+
++ da.factor (d : ℕ) (T : db.Cell) :
+    da.Iso (da.table d (da.matrix d T)) (da.product (da.base d T) (da.extra d T))
+  unfold da.matrix; by_cases h : T.extra = []
+  · rw [if_pos h]; unfold da.extra; rw [h]; simp only [db.dense]
+    have a := da.congr _ _ _ _ (da.refl (da.base d T)) (da.table_one d (d+1))
+    exact da.symm _ _ (da.trans _ _ _ a (da.right (da.base d T) (da.finite_table _ _)))
+  · rw [if_neg h]; exact da.kron d (dr.lift d (db.core d T)) ((db.dense T.extra).get (d+1))
+
++ da.matrix_mul (d : ℕ) (T U : db.Cell) :
+    da.Iso (da.table d (da.matrix d (db.cell_mul T U)))
+      (da.product (da.table d (da.matrix d T)) (da.table d (da.matrix d U)))
+  have a : da.Iso (da.base d (db.cell_mul T U)) (da.product (da.base d T) (da.base d U))
+    exact da.lists d d (dr.lift d) (da.lift_one d) (da.lift_mul d) T.base U.base
+  have b : da.Iso (da.extra d (db.cell_mul T U)) (da.product (da.extra d T) (da.extra d U))
+    exact da.lists d (d+1) (fun M => M) rfl (by intro M N; rfl) T.extra U.extra
+  have x := da.trans _ _ _ (da.factor d (db.cell_mul T U)) (da.congr _ _ _ _ a b)
+  have y := da.shuffle_four (da.base d T) (da.base d U) (da.extra d T) (da.extra d U)
+    (da.finite_table _ _) (da.finite_table _ _)
+  have z := da.congr _ _ _ _ (da.factor d T) (da.factor d U)
+  exact da.trans _ _ _ (da.trans _ _ _ x y) (da.symm _ _ z)
+
++ da.cell_mul (d o : ℕ) (T U : db.Cell) (p : o = 1 ∨ U.u = U.v) :
+    da.Iso (da.cell d o (db.cell_mul T U)) (da.product (da.cell d o T) (da.cell d o U))
+  have x := da.congr _ _ _ _ (da.matrix_mul d T U) (da.wire_mul d o T.u T.v U.u U.v p)
+  have y := da.shuffle_four (da.table d (da.matrix d T)) (da.table d (da.matrix d U)) (da.wire d o T.u T.v) (da.wire d o U.u U.v)
+    (da.finite_table d (da.matrix d U)) (da.finite_wire d o T.u T.v)
+  exact da.trans _ _ _ x y
+
++ da.cell_one (d o : ℕ) : da.Iso (da.cell d o db.unit) da.unit
+  have eq : da.matrix d db.unit = (db.identity 1).get d := by exact da.lift_one d
+  unfold da.cell; rw [eq]
+  exact da.trans _ _ _ (da.congr _ _ _ _ (da.table_one d d) (da.wire_unit d o)) (da.neutral da.unit)

@@ -1,0 +1,38 @@
+-- Determine both variables of a Cartan pairing on a domain from one set of weight-space readings.
+import modular.cartan_period_readings
+import algebra.bilinear_basis_test
+
++ CartanBlock.contract_covector (C : CartanBlock) (d : Vec C.weight) (v : Vec C.p) (w : Vec C.q) :
+    csum C.p (fun i => complex.mul ((C.row_matrix d*w) i) (v i))=csum C.weight (fun k => complex.mul (d k) (C.vector v w k))
+  rw [CartanBlock.row_vector]; unfold theta_block.eval theta_block.tensor; apply csum.congr; intro i ii
+  unfold cmat.apply; rw [←csum.scale_right]; apply csum.congr; intro j jj; ring
+
++ CartanBlock.sampled_pairing (C : CartanBlock) (d : ℕ → α → ℂ) (D : α → Prop) (point : Vec C.p → Vec C.q → α → Prop)
+    (reading : ∀ x, D x → ∀ v w : ℕ → ℂ, point v w x ↔ csum C.p (fun i => complex.mul (cmat.apply C.q (C.row_matrix (fun k => d k x)) w i) (v i))=complex.zero) :
+    ∃ I : FunctionSamples α, I.basis C.weight d D ∧
+      (∀ (v : Vec C.p) (w : Vec C.q), (∀ x, D x → point v w x) ↔ ∀ j<I.size, point v w (I.point j)) ∧
+      ((∀ (v : Vec C.p) (w : Vec C.q) (x : α), D x → point v w x) ↔ ∀ q<I.size, ∀ i<C.p, ∀ j<C.q, point (fun k => cmat.id k i) (fun l => cmat.id l j) (I.point q)) ∧
+      ((∀ (v : Vec C.p) (w : Vec C.q) (x : α), D x → point v w x) ↔ ∀ q<I.size, ∀ i<C.p, ∀ j<C.q, C.row_matrix (fun k => d k (I.point q)) i j=complex.zero)
+  obtain ⟨I,base⟩ := FunctionSamples.exists_basis D C.weight d
+  have weight : ∀ x, D x → ∀ v w : ℕ → ℂ, point v w x ↔ period.synthesis C.weight d (C.vector v w) x=complex.zero
+    intro x dx v w; have law := reading x dx v w; rw [CartanBlock.contract_covector] at law; unfold period.synthesis; exact law
+  have detect : ∀ (v : Vec C.p) (w : Vec C.q), (∀ x, D x → point v w x) ↔ ∀ q<I.size, point v w (I.point q)
+    intro v w; constructor
+    · intro all q qq; exact all (I.point q) (base.domain q qq)
+    · intro hits x dx
+      have samples : ∀ q<I.size, period.synthesis C.weight d (C.vector v w) (I.point q)=complex.zero :=
+        by intro q qq; exact (weight (I.point q) (base.domain q qq) v w).mp (hits q qq)
+      exact (weight x dx v w).mpr (base.detect (C.vector v w) samples x dx)
+  have pairs : ∀ q<I.size, ((∀ v w : ℕ → ℂ, point v w (I.point q)) ↔ ∀ i<C.p, ∀ j<C.q, point (fun k => cmat.id k i) (fun l => cmat.id l j) (I.point q)) ∧
+      ((∀ i<C.p, ∀ j<C.q, point (fun k => cmat.id k i) (fun l => cmat.id l j) (I.point q)) ↔ ∀ i<C.p, ∀ j<C.q, C.row_matrix (fun k => d k (I.point q)) i j=complex.zero)
+    intro q qq; exact cmat.bilinear_basis_test (n := C.p) (m := C.q) (C.row_matrix (fun k => d k (I.point q))) (fun v w => point v w (I.point q)) (reading (I.point q) (base.domain q qq))
+  have unit : (∀ v w : ℕ → ℂ, ∀ x, D x → point v w x) ↔ ∀ q<I.size, ∀ i<C.p, ∀ j<C.q, point (fun k => cmat.id k i) (fun l => cmat.id l j) (I.point q)
+    constructor
+    · intro all q qq i ii j jj; exact all _ _ (I.point q) (base.domain q qq)
+    · intro hit v w; exact (detect v w).mpr (by intro q qq; exact ((pairs q qq).1.mpr (hit q qq)) v w)
+  use I; refine ⟨base,detect,unit,?_⟩; constructor
+  · intro all q qq; exact (pairs q qq).2.mp (unit.mp all q qq)
+  · intro zeros; apply unit.mpr; intro q qq; exact (pairs q qq).2.mpr (zeros q qq)
+
+#axioms CartanBlock.contract_covector
+#axioms CartanBlock.sampled_pairing

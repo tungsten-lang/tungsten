@@ -1,5 +1,5 @@
-import dyadic_wire_formula
-import dyadic_wire_limit
+import dyadic.wire_formula
+import dyadic.wire_limit
 
 -> wt.x : sc.Expr := sc_arg 0
 -> wt.square : sc.Expr := sc_product wt.x wt.x

@@ -1,0 +1,49 @@
+import modular.local_projection_identity
+
+-> ktype.shift (n : ℕ) (Z : Mat n n) (z : ℂ) : Mat n n :=
+  cmat.mul n (ktype.arc cmat.id Z z) (cmat.inv n (ktype.arc Z cmat.id z))
+
++ ktype.shift.limit (n : ℕ) (Z : Mat n n) (p : cmat.is_pd n Z) (W : ℕ → ℂ) (w : ctends_to W (complex.of_real 0)) :
+    cmat.tends n (fun i => ktype.shift n Z (W i)) cmat.id
+  have b := ktype.arc.regular n Z 0 p (by linarith) (by linarith)
+  have t : ktype.arc cmat.id Z (complex.of_real 0)=ktype.arc Z cmat.id (complex.of_real 0)
+    rw [ktype.arc.real,ktype.arc.real];funext i;funext j;unfold cmat.segment;ring
+  have u := ktype.an.inv n _ _ (ktype.arc.an n Z cmat.id (complex.of_real 0)) b
+  have r := ktype.an.mul n _ _ _ (ktype.arc.an n cmat.id Z (complex.of_real 0)) u
+  have a : cmat.tends n (fun i => ktype.shift n Z (W i)) (ktype.shift n Z (complex.of_real 0))
+    unfold ktype.shift;exact ktype.an.tends n _ _ r W w
+  have e : cmat.eq_on n (ktype.shift n Z (complex.of_real 0)) cmat.id
+    unfold ktype.shift;rw [t];exact cmat.mul_inv_eq_id n _ b
+  exact cmat.tends.congr n (fun i => ktype.shift n Z (W i)) (fun i => ktype.shift n Z (W i)) _ cmat.id a (fun i => cmat.eq_on_refl n (ktype.shift n Z (W i))) e
+
++ ktype.orbit.pd (n : ℕ) (s : ℕ → ℝ) (P j : Mat n n) (p : cmat.is_pd n P) (a : cmat.in_max_compact n s j) :
+    cmat.is_pd n (ktype.orbit n P j)
+  have d : cmat.adj (cmat.adj j)=j := by funext i;funext k;exact cmat.adj_adj j i k
+  have b : cmat.det n (cmat.adj (cmat.adj j))≠complex.zero := by rw [d];exact cmat.compact.regular n s j a
+  have t := cmat.polar.rotate_pd n P (cmat.adj j) p b;rw [d] at t;exact t
+
++ ktype.orbit.id (n : ℕ) (s : ℕ → ℝ) (x : Mat n n) (a : cmat.in_max_compact n s x) :
+    cmat.eq_on n (ktype.orbit n cmat.id x) cmat.id
+  have e : cmat.eq_on n (cmat.mul n (cmat.adj x) cmat.id) (cmat.adj x)
+    intro i hi j hj;exact cmat.mul_id_right n _ i j hj
+  have v : cmat.eq_on n (cmat.mul n (cmat.adj x) x) cmat.id := cmat.unitary_adj_mul_eq_id n x a.2.1
+  exact cmat.eq_on_trans n _ _ _ (cmat.mul_eq_on n _ _ _ _ e (cmat.eq_on_refl n x)) v
+
++ ktype.defect.id (n : ℕ) (m : ℕ → ℤ) (A : Mat n n) (p : cmat.is_accretive n A) :
+    ktype.defect n m A cmat.id=complex.zero
+  have e : cmat.eq_on n (cmat.mul n A cmat.id) A := by intro i hi j hj;exact cmat.mul_id_right n A i j hj
+  have b := hmat.weight_minors.accretive n (fun i => -m i) A p
+  unfold ktype.defect ktype.err ktype.den ktype.sep complex.div
+  rw [hmat.weight_minors.congr n (fun i => -m i) _ _ e,hmat.weight_minors.at_one,complex.mul_one,complex.mul_inv_cancel _ b,complex.sub_self]
++ ktype.product.open (n : ℕ) (A B : ℕ → Mat n n) (P : Mat n n) (p : cmat.is_pd n P)
+    (a : cmat.tends n A P) (b : cmat.tends n B cmat.id) :
+    ∃ N : ℕ, ∀ i, N≤i → cmat.is_accretive n (cmat.mul n (A i) (B i))
+  have e : cmat.eq_on n (cmat.mul n P cmat.id) P := by intro i hi j hj;exact cmat.mul_id_right n P i j hj
+  have t := cmat.tends.mul n A B P cmat.id a b
+  apply ktype.accretive.open n _ P p
+  exact cmat.tends.congr n _ (fun i => cmat.mul n (A i) (B i)) _ P t (fun (i : ℕ) => cmat.eq_on_refl n (cmat.mul n (A i) (B i))) e
+
+-> ktype.patch (n : ℕ) (m : ℕ → ℤ) (P T j x : Mat n n) : Prop :=
+  cmat.is_accretive n T ∧ cmat.is_accretive n (cmat.mul n (ktype.orbit n P j) T) ∧
+  cmat.is_accretive n (cmat.mul n (ktype.orbit n P j) (ktype.orbit n T x)) ∧
+  complex.abs (ktype.defect n m (ktype.orbit n P j) (ktype.orbit n T x))≤1/2

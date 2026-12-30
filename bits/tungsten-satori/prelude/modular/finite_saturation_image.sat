@@ -1,0 +1,33 @@
+-- A family of integral columns in the saturated span has
+-- image of size at most the saturation index.
+import modular.finite_column_span_coordinates
+import modular.finite_congruence_pullback
+import modular.finite_frame_saturation
+import modular.finite_column_readings
+
++ fher.saturation.image (d N n r k h : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (A X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ) (u s : ℝ)
+    (sat : fher.saturation (cm_field d N) n r k A Q u s)
+    (int : frame_ring.matrix (cm_field d N) n h X)
+    (span : ∀ w, cfin_place w → cmat.columns_in n k h (A w) (X w)) :
+    frame_ring.image_bound (cm_field d N) n r h (frame_ring.prod k A (fun _ => Q)) X s
+  obtain ⟨_,C,U,G,bas,_,gen,mg,fg,ig,eq⟩ := sat
+  obtain ⟨L,l,read⟩ := fher.lattice_basis.coordinates _ F n k h A C X bas int span
+  obtain ⟨B,D,t,b,mb,it,le,md,sol⟩ := clmn.frame_index.pullback d N h k ok F G L fg mg l s ig
+  have image : fher.row_image (cm_field d N) r k h Q (frame_ring.prod k U D)
+    apply (gen.2 h (frame_ring.prod k U D)).mpr
+    exact ⟨D,md,by intro w fw i hi j hj; rfl⟩
+  obtain ⟨P,p,hit⟩ := image
+  refine ⟨B,t,b,mb,it,le,P,p,?_⟩
+  intro w fw i hi j hj
+  have reduce : ∀ q<k, cmat.mul r Q (P w) q j=cmat.mul h (cmat.mul k (C w) (L w)) (B w) q j
+    intro q hq; rw [hit w fw q hq j hj]
+    unfold frame_ring.prod; rw [cmat.mul_rect_assoc]
+    have a : cmat.mul k (U w) (D w) q j=cmat.mul k (cmat.mul k (C w) (G w)) (D w) q j
+      apply cmat.mul_congr_left; intro t ht; exact (eq w q hq t ht).symm
+    rw [a,cmat.mul_rect_assoc]; apply cmat.mul_congr_right; intro t ht
+    exact (sol w fw t ht j hj).symm
+  have zero : ∀ z, complex.sub z complex.zero=z := by intro z; ring
+  unfold frame_ring.prod frame_ring.zero
+  rw [zero,cmat.mul_rect_assoc,cmat.mul_congr_right k _ _ _ i j reduce,←cmat.mul_rect_assoc]
+  apply cmat.mul_congr_left; intro t ht; exact (read w fw i hi t ht).symm

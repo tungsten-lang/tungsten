@@ -1,4 +1,4 @@
-import finite_eighteen_obstruction
+import finite.eighteen_obstruction
 
 + vat.eighteen (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1110 A A 48 1)
     (no : ∀ T N, smq.data 47 (1110+18) T 48 168 → (∀ i < 1110, T i = smq.dyad (A i)) →

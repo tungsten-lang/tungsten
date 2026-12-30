@@ -1,0 +1,7 @@
+import modular.period_weight_domination
+
+#axioms pw.blank.le
+#axioms pw.le.self
+#axioms pw.ceiling
+#axioms pw.boost.le
+#axioms pw.cover

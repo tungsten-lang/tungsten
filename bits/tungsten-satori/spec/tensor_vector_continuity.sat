@@ -1,0 +1,4 @@
+import modular.tensor_vector_continuity
+
+#axioms galg.pi_tensor.tends
+#axioms cmat.apply.tensor_limit

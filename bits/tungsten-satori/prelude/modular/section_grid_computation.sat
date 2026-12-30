@@ -1,0 +1,46 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Compute the actual gradient by uniqueness. The same
+-- sections serve for the length and the observer formula.
+import modular.section_grid_model
+import modular.parabolic_chart_from_spans
+
++ cz.compute (M : SectionAtlas ρ σ τ) (k : ρ) (C : SectionChart α σ)
+    (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m) (base : bz.base C P.U)
+    (r : (σ → Prop) → ℝ) (V : δ → α) (n : ℕ) (s : ℕ → ℕ) (c : ℝ) (p : 0<c)
+    (e : ∀ d A, C.span d A=M.G k (M.gen k d A)) (b : cz.grid M k C P r V n s c)
+    (X : ℕ → α) (l : bz.weights (az.grid C.H C.U c) n X) (g : δ) (a : bz.grad P n s X g)
+    (L : ℕ → ℕ) (o : bz.range C.J C.H n X c L) :
+    P.B.len g≤P.U.len (V g) ∧ ∀ t v, C.H (V g) t v ↔
+      v=C.J.zero ∨ ∃ d : ℕ, c*t≤bz.top n L-(d:ℝ) ∧ C.span d (bz.gamma C.J C.H n X c L d) v
+  obtain ⟨S,u,y,q,z,F,J⟩ := b X l L o
+  have f := (cz.optimal S q).1
+  obtain ⟨w,W⟩ := J S.span f
+  have g1 := cz.primal S q C P _ r V s X c p w W
+  rw [u] at g1
+  have eq := cz.unique P h.2.1 n s X g w a g1
+  rw [eq]
+  refine ⟨cz.length S q C P _ r z V s X c p _ f w W h.1 base,?_⟩
+  have steps := cz.fill S C P.U base (M.G k) c p S.span (V w) W.2.1
+  intro t v
+  have cut := steps t v
+  unfold cz.mass at cut
+  simp only [u,y,F] at cut
+  simp only [e];exact cut
+
++ cz.table (M : SectionAtlas ρ σ τ) (k : ρ) (C : SectionChart α σ)
+    (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m) (base : bz.base C P.U)
+    (r : (σ → Prop) → ℝ) (V : δ → α) (n : ℕ) (s : ℕ → ℕ) (c : ℝ) (p : 0<c)
+    (e : ∀ d A, C.span d A=M.G k (M.gen k d A)) (b : cz.grid M k C P r V n s c) :
+    bz.table C P V n s c
+  intro X l g a
+  have t := cz.compute M k C P m h base r V n s c p e b X l g a
+  have f : bz.weights C.U n X := by intro i v;exact (l i v).1
+  obtain ⟨R,d⟩ := bz.cover C P.U base n X f c p
+  exact ⟨fun _ => (t _ d).1,fun L o => (t L o).2⟩
+
++ cz.tables (M : SectionAtlas ρ σ τ) (k : ρ) (C : SectionChart α σ)
+    (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m) (base : bz.base C P.U)
+    (r : (σ → Prop) → ℝ) (V : δ → α) (s : ℕ → ℕ) (b : cz.atlas M k C P r V s) :
+    bz.tables C P V s
+  intro L;obtain ⟨c,p,l,u,v⟩ := b.2 L
+  exact ⟨c,p,l,cz.table M k C P m h base r V 3 s c p b.1 u,cz.table M k C P m h base r V 4 s c p b.1 v⟩

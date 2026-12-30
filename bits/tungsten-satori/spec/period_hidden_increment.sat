@@ -1,0 +1,7 @@
+import modular.period_hidden_increment
+
+#axioms ms.hidden.step
+#axioms ms.hidden.eq
+#axioms ms.hidden.le
+#axioms pw.no_digits
+#axioms ms.right_zero

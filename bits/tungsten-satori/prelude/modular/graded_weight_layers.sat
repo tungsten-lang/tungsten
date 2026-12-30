@@ -1,0 +1,30 @@
+-- In codimension i, bound the sum of the inverse
+-- discriminants and the two labelled fibres separately.
+import modular.graded_count_exponents
+import geometric
+
++ cuwa.weight_layer (i : ℕ) (z c T L U V w : ℝ) (pz : 0<z) (pc : 0<c) (pt : 0<T)
+    (nu : 0≤U) (nv : 0≤V)
+    (disc : L≤c*T^(i+1)) (cap : U*V≤T^(i+1))
+    (cost : z*c*(2*T^2)^i*w≤z*L*U*V) :
+    w≤T^2*(1/2)^i
+  have b := mul_le_mul.real _ _ _ _ disc cap (mul_nonneg.real U V nu nv) (by linarith [mul_pos.real _ _ pc (pow_pos.real T (i+1) pt)])
+  have h := mul_le_mul_of_nonneg_left.real _ _ z b (by linarith)
+  have p := mul_pos.real _ _ (mul_pos.real z c pz pc) (pow_pos.real (2*T^2) i (by nlinarith))
+  have e : z*c*(2*T^2)^i*(T^2*(1/2)^i)=z*(c*T^(i+1)*T^(i+1))
+    have k : (2:ℝ)^i*(1/2)^i=1
+      rw [←mul_pow.real]; have r : (2:ℝ)*(1/2)=1 := by norm_num
+      rw [r,one_pow.real]
+    have a : (T^2)^i=(T^i)^2 := by rw [←pow_mul.real,mul_comm.nat 2 i,pow_mul.real]
+    rw [mul_pow.real 2 (T^2) i,a,pow_succ.real]
+    have b0 : z*c*((T^i)^2)*T^2*((2:ℝ)^i*(1/2)^i)=z*c*((T^i)^2)*T^2 := by rw [k,mul_one.real]
+    linarith
+  by_contra bad
+  have g := mul_lt_mul_of_pos_left.real (T^2*(1/2)^i) w _ (by linarith) p
+  rw [e] at g; linarith
+
++ cuwa.weight_layers (r : ℕ) (T : ℝ) (w : ℕ → ℝ)
+    (bd : ∀ i<r, w i≤T^2*(1/2)^i) : (∑ i<r, w i)≤2*T^2
+  have h := sum_below.geometric_bound.real w (1/2) (-(2*T^2)) r (by intro i hi; have u := bd i hi; linarith)
+  have nn := mul_nonneg.real (T^2) _ (by nlinarith) (pow_nonneg.real (1/2) r (by norm_num))
+  linarith

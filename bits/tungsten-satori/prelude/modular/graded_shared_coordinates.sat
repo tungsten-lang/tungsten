@@ -1,0 +1,52 @@
+-- Solving with the leading minor makes the coefficients
+-- independent of the particular term in the product fibre.
+import modular.graded_shared_frame_columns
+
+-> cmat.follows (r p d : ℕ) (Z X : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<r, ∀ j<p, X i j=cmat.mul d X (cmat.mul d (cmat.inv d Z) Z) i j
+
++ cmat.follows.of_solution (r p d : ℕ) (Z X : ℕ → ℕ → ℂ) (nz : cmat.det d Z≠complex.zero)
+    (sol : ∀ j<p, ∃ x, (∀ i<d, cmat.apply d Z x i=Z i j) ∧ (∀ i<r, cmat.apply d X x i=X i j)) :
+    cmat.follows r p d Z X
+  have left : cmat.eq_on d (cmat.mul d (cmat.inv d Z) Z) cmat.id := cmat.inv_mul_eq_id d Z nz
+  intro i hi j hj
+  obtain ⟨x,a,b⟩ := sol j hj
+  have e : ∀ t<d, x t=cmat.mul d (cmat.inv d Z) Z t j
+    intro t ht; rw [←cmat.apply.undo d (cmat.inv d Z) Z left x t ht]
+    unfold cmat.mul cmat.apply; apply csum.congr; intro l hl
+    have eq := a l hl; unfold cmat.apply at eq; rw [eq]
+  rw [←b i hi]; unfold cmat.apply cmat.mul; apply csum.congr; intro t ht
+  have eq := e t ht; unfold cmat.mul at eq; rw [eq]
+
++ cmat.follows.full (r p : ℕ) (Z X : ℕ → ℕ → ℂ) (nz : cmat.det p Z≠complex.zero) :
+    cmat.follows r p p Z X
+  apply cmat.follows.of_solution r p p Z X nz
+  intro j hj; refine ⟨cmat.col cmat.id j,?_,?_⟩
+  · intro i hi; rw [cmat.apply_id_col p Z j i hj]; rfl
+  intro i hi; rw [cmat.apply_id_col p X j i hj]; rfl
+
++ cuwa.common_flag.follows (n b k d : ℕ) (len : n=b+(2*k+1)) (pos : 1≤d) (le : d≤k+1)
+    (H A Z : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H)
+    (z : ℂ) (tail : ∀ r, b+d≤r → r≤b+k → cuwa.common_flag n b A z r)
+    (same : cmat.eq_on (k+1) (cuwa.frame_product n b H A) Z) (nz : cmat.det d Z≠complex.zero) :
+    cmat.follows b (k+1) d Z (cuwa.flag_cols b A) ∧ cmat.follows k (k+1) d Z Z
+  by_cases full : d=k+1
+  · rw [full] at nz ⊢
+    exact ⟨cmat.follows.full b _ Z _ nz,cmat.follows.full k _ Z _ nz⟩
+  have sol : ∀ j<k+1, ∃ x, (∀ i<k, cmat.apply d Z x i=Z i j) ∧
+      (∀ i<b, cmat.apply d (cuwa.flag_cols b A) x i=cuwa.flag_cols b A i j)
+    intro j hj
+    obtain ⟨v,supp,eq⟩ := cuwa.common_flag.leading n b k d len pos A z tail j hj
+    refine ⟨fun t => v (b+t),?_,?_⟩
+    · intro i hi
+      have a := cuwa.flag_span.product n b k d len le H A pair j hj v supp eq i hi
+      rw [←same i (by omega) j hj,←a]
+      unfold cmat.apply; apply csum.congr; intro t ht; rw [same i (by omega) t (by omega)]
+    intro i hi; rw [←cuwa.flag_span.read n b d (by omega) A v supp i,eq i (by omega) (by omega)]; rfl
+  constructor
+  · apply cmat.follows.of_solution b (k+1) d Z _ nz; intro j hj
+    obtain ⟨x,a,c⟩ := sol j hj
+    exact ⟨x,by intro i hi; exact a i (by omega),c⟩
+  apply cmat.follows.of_solution k (k+1) d Z _ nz; intro j hj
+  obtain ⟨x,a,c⟩ := sol j hj
+  exact ⟨x,by intro i hi; exact a i (by omega),a⟩

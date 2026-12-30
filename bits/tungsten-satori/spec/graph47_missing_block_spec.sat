@@ -1,4 +1,4 @@
-import graph47_missing_block
+import graph47.missing_block
 
 + tfm.row (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F) (u : g47.family 959 F B C) :
     (∑ i < 165, g47.last B i) = 66

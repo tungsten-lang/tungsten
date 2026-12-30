@@ -1,0 +1,19 @@
+-- The coordinate space of a metric frame uses the Gram metric of its basis.
+import algebra.metric_frame
+
+-> MetricFrame.coefficient_space (F : MetricFrame) : MetricFrame :=
+  MetricFrame.mk F.dim F.dim F.gram cmat.id
+
++ MetricFrame.coefficient_space_gram (F : MetricFrame) :
+    ∀ i<F.dim, ∀ j<F.dim, F.coefficient_space.gram i j=F.gram i j
+  intro i ii j jj
+  have val : F.coefficient_space.gram=cmat.cross_gram F.dim F.gram cmat.id cmat.id := by rfl
+  rw [val]; unfold cmat.cross_gram; rw [cmat.mul_id_right F.dim _ i j jj]; unfold cmat.frame_dual
+  rw [cmat.mul_congr_left F.dim (cmat.adj cmat.id) cmat.id F.gram i j (by intro k kk; exact cmat.adj_id i k),cmat.mul_id_left F.dim F.gram i j ii]
+
++ MetricFrame.coefficient_space_regular (F : MetricFrame) (regular : F.regular) : F.coefficient_space.regular
+  have dim : F.coefficient_space.dim=F.dim := by rfl
+  unfold MetricFrame.regular at regular ⊢; rw [dim,cmat.det_congr F.dim F.coefficient_space.gram F.gram (MetricFrame.coefficient_space_gram F)]; exact regular
+
+#axioms MetricFrame.coefficient_space_gram
+#axioms MetricFrame.coefficient_space_regular

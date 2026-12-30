@@ -1,0 +1,7 @@
+import modular.finite_frame_trailing_block
+
+#axioms fher.rep.trailing
+#axioms fher.frame.trailing
+#axioms clmn.frame_index.trailing
+#axioms fher.trailing.first
+#axioms fher.trailing.last_mul

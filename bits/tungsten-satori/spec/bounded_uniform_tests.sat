@@ -1,0 +1,6 @@
+import modular.bounded_uniform_tests
+
+#axioms packing.bounded_test.weight
+#axioms packing.bounded_test.map
+#axioms amp.orbit_share.test
+#axioms amp.atlas.weight.test

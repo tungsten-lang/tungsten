@@ -1,0 +1,51 @@
+-- Both arcs give universal upper bounds by the triangle
+-- inequality. The construction attains their minimum.
+import dyadic.chord_drawing
+
++ dhc.path (d : ℕ) (s : ℝ) (v : ℕ → ℕ) (a : dpg.perm (d+2) v) (w : ℕ → ℝ)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (e : ∀ i < d+2, dpg.read (d+2) v H i = w i) (i : ℕ) :
+    ∀ j, i ≤ j → j < d+2 → dhx.edge H (v i) (v j) ≤ dhc.prefix w j-dhc.prefix w i
+  have z : ∀ k < d+2, dhx.edge H (v k) (v k) = 0
+    intro k hk; exact dj.loop_price d _ (a.1 k hk) s H h
+  induction j with l r j ih l r
+  · have f : i = 0 := by omega
+    rw [f,z 0 r]; linarith
+  · rw [succ_eq_add_one.nat] at l r ⊢
+    by_cases t : i = j+1
+    · rw [t,z (j+1) r]; linarith
+    · have f := e j (by omega); rw [dpg.read,dpg.next,if_pos r] at f
+      have q : dhc.prefix w (j+1) = dhc.prefix w j+w j := by rfl
+      have m := dhx.triangle d s H h (v i) (v j) (v (j+1)) (a.1 j (by omega))
+      linarith [ih (by omega) (by omega)]
+
++ db.chord_bound (d : ℕ) (s : ℝ) (v : ℕ → ℕ) (a : dpg.perm (d+2) v)
+    (w : ℕ → ℝ) (p : (∑ k < d+2, w k) = 2*(s*log 2))
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (e : ∀ i < d+2, dpg.read (d+2) v H i = w i) (i j : ℕ) (l : i ≤ j) (r : j < d+2) :
+    dhx.edge H (v i) (v j) ≤ dhc.dist (s*log 2) (dhc.prefix w) i j
+  have u := dhc.path d s v a w H h e
+  unfold dhc.dist; apply le_min.real
+  · exact u i j l r
+  · have f := e (d+1) (by omega)
+    rw [dpg.read,dpg.next,if_neg (by omega)] at f
+    have z : dhc.prefix w 0 = 0 := by rfl
+    have t : dhc.prefix w (d+1)+w (d+1) = 2*(s*log 2)
+      have m : d+2 = d+1+1 := by omega
+      rw [m,sum_below_succ] at p; exact p
+    have x := dhx.triangle d s H h (v j) (v (d+1)) (v 0) (a.1 (d+1) (by omega))
+    have y := dhx.triangle d s H h (v j) (v 0) (v i) (a.1 0 (by omega))
+    rw [dhx.reverse d s H h (v i) (v j)]
+    linarith [u j (d+1) (by omega) (by omega),u 0 i (by omega) (by omega)]
+
++ db.chord_floors (d : ℕ) (s : ℝ) (hs : 0 < s) (v : ℕ → ℕ) (a : dpg.perm (d+2) v)
+    (w : ℕ → ℝ) (p : dpg.face (d+2) (s*log 2) w) (C : ℕ → ℕ → Prop)
+    (q : dhc.noncrossing (d+2) C) (b : ℕ → ℕ → ℝ) :
+    (∃ H, spectral.Point (db.Odata d s) H ∧ (∀ i < d+2, dpg.read (d+2) v H i = w i) ∧
+      ∀ i j, i < j → j < d+2 → C i j → b i j ≤ dhx.edge H (v i) (v j)) ↔
+    ∀ i j, i < j → j < d+2 → C i j → b i j ≤ dhc.dist (s*log 2) (dhc.prefix w) i j
+  constructor
+  · intro t; obtain ⟨H,h,e,r⟩ := t; intro i j l u c
+    linarith [r i j l u c,db.chord_bound d s v a w p.2 H h e i j (by omega) u]
+  · intro t; obtain ⟨H,h,e,r⟩ := db.noncrossing_face d s hs v a w p C q
+    refine ⟨H,h,e,?_⟩; intro i j l u c; rw [r i j l u c]; exact t i j l u c

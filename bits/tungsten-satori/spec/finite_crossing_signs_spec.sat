@@ -1,4 +1,4 @@
-import finite_crossing_signs
+import finite.crossing_signs
 
 -> tvq.base (t : ℕ) : ℕ → ℕ → ℝ := smq.dyad (fp.unit t)
 

@@ -1,0 +1,47 @@
+-- A witnessed decomposition across a bipartition, with a
+-- uniform bit budget for the forms on either side.
+import dyadic.bounded_forms
+
+-> lrank.mix (V : ℕ → Prop) (x y : ℕ → ℕ) (i : ℕ) : ℕ := if V i then x i else y i
+
+-> lrank.split (V : ℕ → Prop) (g m : ℕ) (M : da.Form) : Prop :=
+  ∃ A B : ℕ → da.Form, (∀ i, lrank.small g (A i)) ∧ (∀ i, lrank.small g (B i)) ∧
+    ∀ f, M.eval f = ∑ i < m, (A i).eval (fun x => (B i).eval (fun y => f (lrank.mix V x y)))
+
++ lrank.relabel (V : ℕ → Prop) (g m : ℕ) (M : da.Form) (p : lrank.split V g m M)
+    (t : ℕ → ℕ → ℕ) : lrank.split V g m (da.map (da.run t) M)
+  obtain ⟨A,B,a,b,e⟩ := p
+  refine ⟨fun i => da.map (da.run t) (A i),fun i => da.map (da.run t) (B i),
+    by intro i; exact lrank.map _ _ (a i) _,by intro i; exact lrank.map _ _ (b i) _,?_⟩
+  intro F; unfold da.map; rw [e]; apply sum_below.congr; intro j hj
+  congr 1; funext x; congr 1; funext y; congr 1; funext i
+  by_cases z : V i <;> simp [da.run,lrank.mix,z]
+
++ lrank.via (x y z : ℝ) (a : x = y) (b : y = z) : x = z
+  rw [a,b]
+
++ lrank.combine (V : ℕ → Prop) (g h m n : ℕ) (M N : da.Form)
+    (s : lrank.split V g m M) (t : lrank.split V h n N) :
+    lrank.split V (g+h) (m*n) (da.product M N)
+  obtain ⟨A,B,a,b,e⟩ := s; obtain ⟨C,D,c,d,f⟩ := t
+  refine ⟨fun k => da.product (A (k/n)) (C (k%n)),fun k => da.product (B (k/n)) (D (k%n)),
+    by intro k; exact lrank.mul _ _ _ _ (a (k/n)) (c (k%n)),by intro k; exact lrank.mul _ _ _ _ (b (k/n)) (d (k%n)),?_⟩
+  intro F
+  unfold da.product
+  rw [e,dt.chunks]; apply sum_below.congr; intro i hi
+  have q := lrank.finite _ _ (b i)
+  have r := lrank.finite _ _ (a i)
+  have expand : (A i).eval (fun x => (B i).eval (fun y => N.eval (fun z => F (da.pair (lrank.mix V x y) z)))) =
+      ∑ j < n, (A i).eval (fun x => (B i).eval (fun y => (C j).eval (fun u => (D j).eval (fun v => F (da.pair (lrank.mix V x y) (lrank.mix V u v))))))
+    rw [←da.eval_sum (A i) r n (fun j x => (B i).eval (fun y => (C j).eval (fun u => (D j).eval (fun v => F (da.pair (lrank.mix V x y) (lrank.mix V u v))))))]
+    congr 1; funext x
+    rw [←da.eval_sum (B i) q n (fun j y => (C j).eval (fun u => (D j).eval (fun v => F (da.pair (lrank.mix V x y) (lrank.mix V u v)))))]
+    congr 1; funext y; exact f _
+  apply lrank.via _ (∑ j < n, (A i).eval (fun x => (B i).eval (fun y => (C j).eval (fun u => (D j).eval (fun v => F (da.pair (lrank.mix V x y) (lrank.mix V u v))))))) _
+  · exact expand
+  apply sum_below.congr; intro j hj
+  have z := div_mod_unique.nat (i*n+j) n i j (by rw [mul_comm.nat i n]) hj
+  rw [←z.1,←z.2]; congr 1; funext x
+  rw [da.flip (B i) (C j) q (lrank.finite _ _ (c j)) (fun y u => (D j).eval (fun v => F (da.pair (lrank.mix V x y) (lrank.mix V u v))))]
+  congr 1; funext u; congr 1; funext y; congr 1; funext v; congr 1; funext k
+  by_cases w : V k <;> simp [da.pair,lrank.mix,w,db.pair]

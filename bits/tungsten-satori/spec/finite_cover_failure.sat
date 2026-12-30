@@ -1,4 +1,4 @@
-import finite_cover
+import finite.cover
 
 + missing_cover (R : ring_ops α) (hr : comm_ring R) (f d u : β → α) (ids : list β) (den : ∀ i ∈ ids, d i ∈ ring_ops.powers R (f i))
     (agree : localization.compatible_fractions R f d u ids) : ∃! x, localization.represents_fractions R f d u ids x := by auto

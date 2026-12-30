@@ -1,6 +1,6 @@
 -- A ternary word describes an ordered partition. A site sees just
 -- the positions of its own symbol. Read least significant digits first.
-import finite_selection
+import finite.selection
 
 -> trw.size (s : ℕ) : ℕ → ℕ → ℕ
   | 0, x => 0

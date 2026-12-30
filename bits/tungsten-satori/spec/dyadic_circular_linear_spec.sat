@@ -1,4 +1,4 @@
-import dyadic_circular_linear
+import dyadic.circular_linear
 
 -- Compare overlapping triples in a five-cycle with signed
 -- coefficients, including an explicit minimizing witness.

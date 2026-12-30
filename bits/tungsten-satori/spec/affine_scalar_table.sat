@@ -1,0 +1,5 @@
+import modular.affine_scalar_table
+
+#axioms lz.stable
+#axioms lz.compute
+#axioms lz.table

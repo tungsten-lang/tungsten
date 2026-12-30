@@ -1,0 +1,22 @@
+-- Integral changes of column coordinates have index one.
+import modular.finite_rectangular_truncation
+import modular.finite_frame_gram_index
+
++ frame_ring.matrix.unit_index (d N n : ℕ) (ok : ctp.field_ok d N)
+    (U V : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (u : frame_ring.matrix (cm_field d N) n n U) (v : frame_ring.matrix (cm_field d N) n n V)
+    (eq : ∀ w, cmat.eq_on n (cmat.mul n (V w) (U w)) cmat.id) :
+    fher.frame (cm_field d N) n n V ∧ clmn.frame_index (cm_field d N) n V 1
+  have left : ∀ w, cmat.eq_on n (cmat.mul n (U w) (V w)) cmat.id
+    intro w; exact cmat.right_inverse_of_left n (U w) (V w) (eq w)
+  have fr : fher.frame (cm_field d N) n n V
+    refine ⟨?_,U,?_,left⟩
+    · intro i hi j hj; exact frame_ring.entry.rep _ _ (v i hi j hj)
+    intro i hi j hj; exact frame_ring.entry.rep _ _ (u i hi j hj)
+  obtain ⟨x,idx⟩ := clmn.frame_index.of_frame d N n ok V fr
+  have unit : ∀ w, cfin_place w → cmat.is_val_gl w n (V w)
+    intro w fw; refine ⟨?_,U w,?_,eq w,left w⟩
+    · intro i hi j hj; exact (v i hi j hj).integral w fw
+    intro i hi j hj; exact (u i hi j hj).integral w fw
+  have e := clmn.frame_index.unimodular d N n ok V fr x idx unit
+  rw [e] at idx; exact ⟨fr,idx⟩

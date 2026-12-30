@@ -1,0 +1,25 @@
+-- A block uses zero for absence and 1 through q for active letters.
+-- Only the three slices at zero are prescribed. The linear maps
+-- need dyadic entries on the first two sites only.
+import dyadic.sum_algorithm
+
+structure dlx.Block := (q : ℕ) (r : ℕ) (entry : ℕ → ℕ → ℕ → ℝ)
+
+-> dlx.coeff (B : dlx.Block) (x y z : ℕ) : ℝ :=
+  ∑ t < B.r, B.entry 0 x t * B.entry 1 y t * B.entry 2 z t
+
+prop_structure dlx.Valid (B : dlx.Block) :=
+  width : 0 < B.q
+  length : 0 < B.r
+  height : ∀ s < 2, ∀ x t, ∃ h, seg.dyadic h (B.entry s x t)
+  left : ∀ x < B.q+1, ∀ y < B.q+1, dlx.coeff B 0 x y = db.bit (0 < x ∧ x = y)
+  middle : ∀ x < B.q+1, ∀ y < B.q+1, dlx.coeff B x 0 y = db.bit (0 < x ∧ x = y)
+  right : ∀ x < B.q+1, ∀ y < B.q+1, dlx.coeff B x y 0 = db.bit (0 < x ∧ x = y)
+
++ dlx.sparse (B : dlx.Block) (H : dlx.Valid B) (x y z : ℕ)
+    (a : x < B.q+1) (b : y < B.q+1) (c : z < B.q+1) (p : dlx.coeff B x y z ≠ 0) :
+    (x = 0 → 0 < y ∧ y = z) ∧ (y = 0 → 0 < x ∧ x = z) ∧ (z = 0 → 0 < x ∧ x = y)
+  refine ⟨?_,?_,?_⟩
+  · intro e; rw [e,H.left _ b _ c] at p; by_contra h; unfold db.bit at p; exact p (if_neg h)
+  · intro e; rw [e,H.middle _ a _ c] at p; by_contra h; unfold db.bit at p; exact p (if_neg h)
+  · intro e; rw [e,H.right _ a _ b] at p; by_contra h; unfold db.bit at p; exact p (if_neg h)

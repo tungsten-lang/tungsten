@@ -1,4 +1,4 @@
-import simple_pairing_positive
+import simple.pairing_positive
 
 + twp.constant (A B : ℕ → ℕ → ℝ) (h : spn.frame 7 28 A B)
     (p : ∀ i < 28, 1 < (finite_l2.dot 7 (A i) (B i))^2) :

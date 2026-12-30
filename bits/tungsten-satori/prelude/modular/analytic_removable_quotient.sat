@@ -1,0 +1,109 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Remove a known zero without assuming the order is finite.
+-- The coefficient shift follows analysis.power_series.log_deriv_decomp.
+import analysis.power_series
+
++ landau.shift (f : ℂ → ℂ) (z0 : ℂ) (a : ℕ → ℂ) (r : ℝ)
+    (hps : is_cpower_series_at f z0 a r) (m : ℕ) (ha_prev : ∀ k, k<m → a k=complex.zero) :
+    ∃ g, is_canalytic_at g z0 ∧ ∀ z, complex.abs (complex.sub z z0)<r →
+      f z=complex.mul (cpow_nat (complex.sub z z0) m) (g z)
+  obtain ⟨M0, hM0, hMaj0⟩ := hps.2.1
+  have hr := hps.1
+  have hrm_pos := rpow_nat_pos r hr m
+  set b := (fun (k : ℕ) => a (k + m)) with hb
+  set g := (fun (z : ℂ) => clim (fun N => csum N (fun k => complex.mul (b k) (cpow_nat (complex.sub z z0) k)))) with hg
+  have hpow_add : ∀ (x : ℝ) (j k : ℕ), x ^ (j + k) = x ^ j * x ^ k
+    intro x j k; induction k with l ihl
+    · have h0 : j + 0 = j := by omega
+      rw [h0, pow_zero.real]; ring
+    · rw [succ_eq_add_one.nat]
+      have h1a : j + (l + 1) = (j + l) + 1 := by omega
+      rw [h1a, pow_succ.real, pow_succ.real, ihl]; ring
+  have hb_maj : ∀ k : ℕ, complex.abs (b k) * r ^ k ≤ M0 / r ^ m
+    intro k; rw [hb]
+    have h1 := hMaj0 (k + m); rw [hpow_add r k m] at h1
+    exact (le_div_iff.real (complex.abs (a (k + m)) * r ^ k) M0 (r ^ m) hrm_pos).mpr (by linarith)
+  have hg_ps : is_cpower_series_at g z0 b r
+    unfold is_cpower_series_at
+    constructor; exact hr
+    constructor
+    · use M0 / r ^ m; constructor; exact div_nonneg.real M0 (r ^ m) hM0 (by linarith); exact hb_maj
+    · intro z hz
+      set qz := complex.abs (complex.sub z z0) / r with hqz
+      have hqz0 : 0 ≤ qz := by rw [hqz]; exact div_nonneg.real (complex.abs (complex.sub z z0)) r (complex.abs_nonneg (complex.sub z z0)) (by linarith)
+      have hqz1 : qz < 1 := by rw [hqz]; exact (div_lt_iff.real (complex.abs (complex.sub z z0)) 1 r hr).mpr (by linarith)
+      have hcs : csummable (fun k => complex.mul (b k) (cpow_nat (complex.sub z z0) k))
+        apply csummable.of_abs_summable
+        apply summable.of_nonneg_le (fun k => complex.abs (complex.mul (b k) (cpow_nat (complex.sub z z0) k))) (fun k => (M0 / r ^ m) * qz ^ k)
+        · intro k; exact complex.abs_nonneg (complex.mul (b k) (cpow_nat (complex.sub z z0) k))
+        · intro k; rw [complex.abs_mul, cpow_nat.abs_eq, hqz, pow_div_pow_eq (complex.abs (complex.sub z z0)) r hr k]
+          have hrk := rpow_nat_pos r hr k
+          have hc := mul_inv_cancel.real (r ^ k) (by linarith)
+          have hm := mul_le_mul_of_nonneg_right.real (complex.abs (b k) * r ^ k) (M0 / r ^ m) (complex.abs (complex.sub z z0) ^ k / r ^ k) (hb_maj k) (div_nonneg.real (complex.abs (complex.sub z z0) ^ k) (r ^ k) (pow_nonneg.real (complex.abs (complex.sub z z0)) (complex.abs_nonneg (complex.sub z z0)) k) (by linarith))
+          have hre : complex.abs (b k) * r ^ k * (complex.abs (complex.sub z z0) ^ k / r ^ k) = complex.abs (b k) * complex.abs (complex.sub z z0) ^ k
+            rw [div_def.real (complex.abs (complex.sub z z0) ^ k) (r ^ k)]; linear_combination (complex.abs (b k) * complex.abs (complex.sub z z0) ^ k) * hc
+          linarith
+        · exact geom_summable (M0 / r ^ m) qz (div_nonneg.real M0 (r ^ m) hM0 (by linarith)) hqz0 hqz1
+      unfold csummable cconverges at hcs; obtain ⟨L, hL⟩ := hcs
+      rw [hg]; rw [clim.eq_of_tends_to (fun N => csum N (fun k => complex.mul (b k) (cpow_nat (complex.sub z z0) k))) L hL]; exact hL
+  have hfg_eq : ∀ z : ℂ, complex.abs (complex.sub z z0) < r → f z = complex.mul (cpow_nat (complex.sub z z0) m) (g z)
+    intro z hz
+    have hfl := hps.2.2 z hz
+    have hgl := hg_ps.2.2 z hz
+    have hml := ctends_to.const_mul (cpow_nat (complex.sub z z0) m) (fun N => csum N (fun k => complex.mul (b k) (cpow_nat (complex.sub z z0) k))) (g z) hgl
+    have hsh_eq : ∀ N : ℕ, csum (m + N) (fun k => complex.mul (a k) (cpow_nat (complex.sub z z0) k)) = complex.mul (cpow_nat (complex.sub z z0) m) (csum N (fun k => complex.mul (b k) (cpow_nat (complex.sub z z0) k)))
+      intro N; rw [csum.split_add m N, ← csum.scale_left]
+      have hz0 : ∀ P : ℕ, P ≤ m → csum P (fun k => complex.mul (a k) (cpow_nat (complex.sub z z0) k)) = complex.zero
+        intro P; induction P with h0 p ihp hp
+        · rw [csum.zero]
+        · rw [succ_eq_add_one.nat, csum.succ, ihp (by omega), ha_prev p (by omega), complex.zero_mul, complex.add_zero]
+      rw [hz0 m (by omega), complex.zero_add]
+      apply csum.congr; intro k _
+      rw [hb]
+      have hkm : m + k = k + m := by omega
+      rw [hkm, cpow_nat.add (complex.sub z z0) k m]; apply complex.ext <;> simp <;> ring
+    have hfl_sh : ctends_to (fun N => csum (m + N) (fun k => complex.mul (a k) (cpow_nat (complex.sub z z0) k))) (f z)
+      unfold ctends_to at hfl ⊢; intro e he; obtain ⟨N0, hN0⟩ := hfl e he; use N0; intro N hN; exact hN0 (m + N) (by omega)
+    have hfe : (fun N => csum (m + N) (fun k => complex.mul (a k) (cpow_nat (complex.sub z z0) k))) = (fun N => complex.mul (cpow_nat (complex.sub z z0) m) (csum N (fun k => complex.mul (b k) (cpow_nat (complex.sub z z0) k))))
+      funext N; exact hsh_eq N
+    rw [hfe] at hfl_sh
+    exact ctends_to.unique (fun N => complex.mul (cpow_nat (complex.sub z z0) m) (csum N (fun k => complex.mul (b k) (cpow_nat (complex.sub z z0) k)))) (f z) (complex.mul (cpow_nat (complex.sub z z0) m) (g z)) hfl_sh hml
+  exact ⟨g,⟨b,r,hg_ps⟩,hfg_eq⟩
+
++ landau.difference (z w : ℂ) (ne : z≠w) : complex.sub z w≠complex.zero
+  intro bad;apply ne;apply complex.ext
+  · have v : complex.re (complex.sub z w)=complex.re complex.zero := by rw [bad]
+    simp at v;linarith
+  have v : complex.im (complex.sub z w)=complex.im complex.zero := by rw [bad]
+  simp at v;linarith
+
++ landau.divide (f : ℂ → ℂ) (w : ℂ) (p : is_canalytic_at f w) (zero : f w=complex.zero) :
+    ∃ F, (∀ z, is_canalytic_at f z → is_canalytic_at F z) ∧
+      ∀ z, z≠w → F z=complex.mul (complex.inv (complex.sub z w)) (f z)
+  obtain ⟨a,r,h⟩ := p
+  have van : ∀ k : ℕ, k<1 → a k=complex.zero
+    intro k l;have e : k=0 := by omega
+    rw [e,is_cpower_series_at.at_center f w a r h,zero]
+  obtain ⟨g,hg,b⟩ := landau.shift f w a r h 1 van
+  set V := fun z => complex.mul (complex.inv (complex.sub z w)) (f z) with ev
+  set F := fun z => if z=w then g z else V z with ef
+  have e : ∀ z, z≠w → F z=V z := by intro z hz;rw [ef,if_neg hz]
+  refine ⟨F,?_,by rw [ev] at e;exact e⟩
+  intro z hz
+  by_cases q : z=w
+  · rw [q];apply is_canalytic_at.congr g F w r h.1 hg
+    intro u hu
+    by_cases x : u=w
+    · rw [ef,if_pos x]
+    have pow : cpow_nat (complex.sub u w) 1=complex.sub u w := by exact complex.one_mul (complex.sub u w)
+    rw [e u x,ev,b u hu,pow,←complex.mul_assoc,complex.inv_mul_cancel _ (landau.difference u w x),complex.one_mul]
+  have n := landau.difference z w q
+  have pos : 0<complex.abs (complex.sub z w)
+    by_contra bad;exact n ((complex.abs_eq_zero _).mp (by linarith [complex.abs_nonneg (complex.sub z w)]))
+  have v : is_canalytic_at V z
+    rw [ev]
+    exact is_canalytic_at.mul _ _ _ (is_canalytic_at.inv _ _ (is_canalytic_at.sub _ _ _ (is_canalytic_at.id z) (is_canalytic_at.const w z)) n) hz
+  apply is_canalytic_at.congr V F z _ pos v
+  intro u hu
+  have x : u≠w := by intro eq;rw [eq,complex.abs_sub_comm] at hu;linarith
+  exact (e u x).symm

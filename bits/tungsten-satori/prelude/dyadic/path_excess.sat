@@ -1,0 +1,55 @@
+-- A path can pay for adding its middle vertex while returning
+-- the ab wire. The increment is bounded by the path's excess.
+import dyadic.path_supply
+import dyadic.cycle_bound
+
+-> db.detour (d : ℕ) (H : db.Old → ℝ) (i : ℕ) : ℝ :=
+  dc4.path d H i - H db.wire
+
++ dpath.step (d i : ℕ) (hi : i < d) :
+    dpath.sites d i (dj.prefix d i) (dj.prefix d (i+1))
+  refine ⟨hi,by right; right; rfl,by right; left; rfl,?_⟩
+  intro s hs; unfold dj.prefix; unfold dj.ends; constructor <;> intro h <;> omega
+
++ db.path_step (d i : ℕ) (hi : i < d) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    dj.cost d H (i+1) ≤ dj.cost d H i + db.detour d H i
+  have t := db.path_price d i _ _ (dpath.step d i hi) _ _ (dj.form d (dj.prefix d i)) (dj.form d (dj.prefix d (i+1))) s H h
+  unfold dj.cost; unfold db.detour; unfold dc4.path; linarith
+
++ dpath.prefix (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (k : ℕ) :
+    k ≤ d → dj.cost d H k - H db.wire ≤ ∑ i < k, db.detour d H i
+  induction k with hk k ih hk
+  · rw [dj.cost_zero d s H h]; simp [sum_below]; linarith
+  · rw [succ_eq_add_one.nat] at hk ⊢; rw [sum_below_succ]
+    linarith [ih (by omega),db.path_step d k (by omega) s H h]
+
++ db.detour_sum (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    s*log 2 - H db.wire ≤ ∑ i < d, db.detour d H i
+  have t := dpath.prefix d s H h d (by omega); rw [dj.cost_full d s H h] at t; exact t
+
+-- Start the first two sites together. Their average excess pays
+-- for the two sites. Every subsequent increment costs one excess.
++ dpath.paired (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (M : ℝ) (cap : ∀ i < d, db.detour d H i ≤ M) (k : ℕ) :
+    2 ≤ k → k ≤ d → dj.cost d H k - H db.wire ≤ ((k:ℝ)-1)*M
+  induction k with lo hi k ih lo hi
+  · omega
+  · rw [succ_eq_add_one.nat] at lo hi ⊢
+    by_cases b : k+1 = 2
+    · have f := db.two_paths d (by omega) s H h
+      have l := cap 0 (by omega); have r := cap 1 (by omega)
+      unfold db.detour at l r
+      have two : ((2:ℕ):ℝ) = 2 := by decide
+      rw [b,two]; linarith
+    · rw [cast_succ.real]
+      nlinarith [ih (by omega) (by omega),db.path_step d k (by omega) s H h,cap k (by omega)]
+
++ db.best_detour (d : ℕ) (hd : 2 ≤ d) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    ∃ i < d, s*log 2 - H db.wire ≤ ((d:ℝ)-1)*db.detour d H i ∧
+      2*(s*log 2) ≤ (d:ℝ)*dc4.path d H i
+  obtain ⟨i,hi,b⟩ := dj.best d (dc4.path d H) (by omega)
+  have cap : ∀ j < d, db.detour d H j ≤ db.detour d H i
+    intro j hj; unfold db.detour; linarith [b j hj]
+  have u := dpath.paired d s H h _ cap d hd (by omega)
+  rw [dj.cost_full d s H h] at u
+  exact ⟨i,hi,u,le_trans.real _ _ _ (db.path_sum d hd s H h) (dc4.major d _ _ b)⟩

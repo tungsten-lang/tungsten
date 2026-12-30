@@ -1,0 +1,33 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The same infinity mark is used for any number of finite
+-- ones. Only the nodes, weights and fibre indices vary.
+import modular.parabolic_pencil_transfer
+import modular.integer_pencil_marks
+
++ pl.weigh (D : GaussianDigits α) (P : LiftPencil α) (G : FibrePencil β) (K : ResidueCone β)
+    (A : α → β) (p q : ℕ) (δ R d : ℝ) (meet : pl.meets D P p q δ R d)
+    (red : pl.reduction P G A p) (f : pl.fibres G K) (map : rc.map D K A) (k : rc.metric K)
+    (n : ℕ) (s : ℕ → ℕ) (x : ℕ → α) (y : α) (a u b c : ℝ) (pa : 0≤a) (pu : 0≤u)
+    (sep : pl.apart n (pl.res p s)) (hub : pl.light D P p q δ R 0 (D.scale u y) b)
+    (mark : ∀ i<n, pl.light D P p q δ R (s i+1) (D.scale a (x i)) c) :
+    b+(n:ℝ)*c≤d+u*G.base (A y)+(∑ i<n, a*K.inner (G.fibre (pl.res p s i)) (A (x i)))
+  have h := pl.transfer D P G K A p q δ R d meet red f n s (fun i => D.scale a (x i)) (D.scale u y) (fun _ => c) b sep hub mark
+  rw [sum_const.real,map.2 u pu y,f.2.2.1 _ u pu] at h
+  simp only [map.2 a pa,k.2.1 a pa] at h;exact h
+
++ pl.identity (p : ℕ) : pl.apart p (pl.res p (fun i => i))
+  intro i hi j hj e;unfold pl.res at e
+  rw [(div_mod_of_lt.nat i p hi).2,(div_mod_of_lt.nat j p hj).2] at e;exact e
+
++ pl.zero (p q m s : ℕ) (hp : 0<p) (pd : ∃ j : ℕ, q=j*p) (probe : bx.probe q p m s) :
+    s%p=0
+  have v : ∃ i : ℕ, s=i*p
+    unfold bx.probe at probe;obtain r | f := probe
+    · obtain z | b := r.2
+      · exact ⟨0,by rw [z];ring⟩
+      exact ⟨1,by rw [b];ring⟩
+    obtain ⟨j,e⟩ := pd
+    exact ⟨q^2*j,by rw [f.2,e];ring⟩
+  obtain ⟨i,e⟩ := v
+  have l := div_mod_unique.nat s p i 0 (by linarith) hp
+  exact l.2.symm

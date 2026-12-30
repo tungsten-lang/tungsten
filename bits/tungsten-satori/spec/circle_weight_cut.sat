@@ -1,0 +1,5 @@
+import modular.circle_weight_cut
+
+#axioms ktype.cut
+#axioms ktype.powers
+#axioms ktype.coeff.factor

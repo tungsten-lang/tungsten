@@ -1,0 +1,6 @@
+import modular.family_class_selector
+
+#axioms cfam_class.mem
+#axioms cfam_class.same
+#axioms cfam_class.unique
+#axioms cfam_class.covers

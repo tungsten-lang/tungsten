@@ -1,0 +1,68 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- New/Lift/Height/Lipschitz.lean and New/Zeta/LocalGain.lean.
+-- Use epsilon witnesses for the height infimum. No minimizer is needed.
+import arith
+
+structure HeightSpace α :=
+  (dist : α → α → ℝ)
+  (join : α → α → α)
+  (witness : α → ℝ → Prop)
+
+-> HeightSpace.valid (X : HeightSpace α) : Prop :=
+  (∀ x c, X.witness x c → 0≤c) ∧
+  (∀ x y z, X.dist x z≤X.dist x y+X.dist y z) ∧
+  ∀ x y u v, X.dist (X.join x y) (X.join u v)≤X.dist x u+X.dist y v
+
+-> height.near (X : HeightSpace α) (p : α) (r D : ℝ) : Prop :=
+  ∀ L : ℝ, 0≤L → ∀ ε : ℝ, 0<ε → ∃ u c, X.witness u c ∧ c+L*X.dist u p≤D+L*r+ε
+
+-> height.moved (X : HeightSpace α) (L : ℝ) (b : α → ℝ) (p : α) (D : ℝ) : Prop :=
+  ∀ ε : ℝ, 0<ε → ∃ u c, X.witness u c ∧ c-b u+L*X.dist u p≤D+ε
+
+-- The geometric input is required only for exact witnesses.
+-> height.pencil (X : HeightSpace α) (L : ℝ) (b : α → ℝ) : Prop :=
+  ∀ x y c d, X.witness x c → X.witness y d →
+    height.moved X L b (X.join x y) (c-b x+(d-b y))
+
+-> height.lip (X : HeightSpace α) (L : ℝ) (b : α → ℝ) : Prop :=
+  ∀ x y, b y≤b x+L*X.dist x y
+
++ height.move (X : HeightSpace α) (L : ℝ) (b : α → ℝ) (p : α) (r D : ℝ)
+    (nn : 0≤L) (lip : height.lip X L b) (h : height.near X p r D) :
+    height.moved X L b p (D+2*L*r-b p)
+  intro ε pos
+  obtain ⟨u,c,w,v⟩ := h (2*L) (by linarith) ε pos
+  exact ⟨u,c,w,by linarith [lip u p]⟩
+
++ height.join (X : HeightSpace α) (valid : X.valid) (L : ℝ) (b : α → ℝ)
+    (nn : 0≤L) (pen : height.pencil X L b) (p q : α) (A B : ℝ)
+    (hp : height.moved X L b p A) (hq : height.moved X L b q B) :
+    height.moved X L b (X.join p q) (A+B)
+  intro ε pos
+  obtain ⟨x,c,h,u⟩ := hp (ε/3) (by linarith)
+  obtain ⟨y,d,k,v⟩ := hq (ε/3) (by linarith)
+  obtain ⟨z,e,w,f⟩ := pen x y c d h k (ε/3) (by linarith)
+  have t := valid.2.1 z (X.join x y) (X.join p q)
+  have s := valid.2.2 x y p q
+  refine ⟨z,e,w,?_⟩
+  linarith [mul_le_mul_of_nonneg_left.real _ _ _ t nn,mul_le_mul_of_nonneg_left.real _ _ _ s nn]
+
++ height.lower (X : HeightSpace α) (valid : X.valid) (L : ℝ) (b : α → ℝ) (p : α) (D : ℝ)
+    (lip : ∀ u, b u≤b p+L*X.dist u p) (h : height.moved X L b p D) :
+    0≤D+b p
+  by_contra bad
+  obtain ⟨u,c,w,v⟩ := h (-(D+b p)/2) (by linarith)
+  linarith [valid.1 u c w,lip u]
+
++ height.gain (X : HeightSpace α) (valid : X.valid) (L : ℝ) (b : α → ℝ)
+    (nn : 0≤L) (lip : height.lip X L b) (sym : ∀ x y, X.dist x y=X.dist y x)
+    (pen : height.pencil X L b) (p q o : α) (r s A B : ℝ)
+    (hp : height.near X p r A) (hq : height.near X q s B) (free : height.near X o 0 0) :
+    b p+b q+b o-b (X.join (X.join p q) o)≤A+B+2*L*(r+s)
+  have a := height.move X L b p r A nn lip hp
+  have k := height.move X L b q s B nn lip hq
+  have c := height.move X L b o 0 0 nn lip free
+  have j := height.join X valid L b nn pen p q _ _ a k
+  have e := height.join X valid L b nn pen _ o _ _ j c
+  have rev : ∀ x y, b x≤b y+L*X.dist x y := by intro x y;rw [sym x y];exact lip y x
+  linarith [height.lower X valid L b (X.join (X.join p q) o) _ (by intro x;exact rev x _) e]

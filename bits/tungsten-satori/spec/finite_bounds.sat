@@ -1,4 +1,4 @@
-import finite_bounds
+import finite.bounds
 
 + offset (f : ℕ → ℝ) (hi : ℕ) (pos : ∀ i, 3 ≤ i → i < hi → 2 < f i) :
     ∃ c : ℝ, 2 < c ∧ c ≤ 7 ∧ ∀ i, 3 ≤ i → i < hi → c ≤ f i := by auto

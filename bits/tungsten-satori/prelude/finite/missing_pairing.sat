@@ -1,0 +1,47 @@
+-- Complete a missing entry of a low rank matrix over a subfield.
+-- The other entries in the chosen row, column and crossing
+-- rectangle suffice, even when the two vector lists are real.
+import finite.subfield_solution
+import finite.disjoint_bases
+
+-> fsl.cross (k : ℕ) (A B : ℕ → ℕ → ℝ) (T : ℕ → ℕ) (s t : ℕ) : ℝ :=
+  finite_l2.dot k (A (T t)) (B s)
+
++ fsl.detect (k : ℕ) (A B P : ℕ → ℕ → ℝ) (T : ℕ → ℕ) (G : ℕ → Prop)
+    (h : fbi.pair k k P (fsb.pick A T)) (s : fsb.sees k B G) :
+    fsb.sees k (fsl.cross k A B T) G
+  intro w i hi f
+  let u := finite_l2.transform k (fsb.pick A T) w
+  have p : ∃ j < k, u j ≠ 0
+    by_contra bad
+    have t : finite_l2.dot k (P i) u = 0
+      unfold finite_l2.dot; apply sum_below.eq_zero.real
+      intro j hj; have z : u j = 0 := by by_contra q; exact bad ⟨j,hj,q⟩
+      rw [z]; ring
+    rw [u_def,fbi.coeff k k _ _ (fbi.flip _ _ _ _ h) w i hi] at t; exact f t
+  obtain ⟨j,hj,g⟩ := p
+  obtain ⟨o,b,a⟩ := s u j hj g
+  refine ⟨o,b,?_⟩; rw [finite_l2.dot_comm]
+  rw [u_def,fbi.adjoint] at a
+  have e : finite_l2.dot k w (fsl.cross k A B T o) =
+      finite_l2.dot k w (fbi.map k (fsb.pick A T) (B o))
+    unfold finite_l2.dot; apply sum_below.congr; intro t ht
+    unfold fsl.cross; unfold fbi.map; unfold fsb.pick; trivial
+  rw [e]; exact a
+
++ fsl.complete (F : ℝ → Prop) (f : fsl.field F) (k : ℕ) (A B P : ℕ → ℕ → ℝ)
+    (T : ℕ → ℕ) (G : ℕ → Prop) (h : fbi.pair k k P (fsb.pick A T))
+    (s : fsb.sees k B G) (w z : ℕ → ℝ)
+    (a : ∀ j, G j → ∀ t < k, F (finite_l2.dot k (A (T t)) (B j)))
+    (b : ∀ j, G j → F (finite_l2.dot k w (B j)))
+    (c : ∀ t < k, F (finite_l2.dot k (A (T t)) z)) : F (finite_l2.dot k w z)
+  have r : ∀ j, G j → F (finite_l2.dot k (fsl.cross k A B T j) (fbi.map k P w))
+    intro j hj; rw [finite_l2.dot_comm]
+    have e : finite_l2.dot k (fbi.map k P w) (fsl.cross k A B T j) = finite_l2.dot k w (B j)
+      rw [fsb.recover k A P T h w (B j)]
+      unfold finite_l2.dot; apply sum_below.congr; intro t ht
+      unfold fbi.map; unfold fsl.cross; trivial
+    rw [e]; exact b j hj
+  have v := fsl.solution F f k G _ _ (fsl.detect k A B P T G h s) a r
+  rw [fsb.recover k A P T h w z]
+  exact fsl.product F f k (fbi.map k P w) (fun t => finite_l2.dot k (A (T t)) z) v c

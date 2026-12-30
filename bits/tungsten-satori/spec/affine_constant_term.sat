@@ -1,0 +1,6 @@
+import modular.affine_constant_term
+
+#axioms ez.decompose
+#axioms ez.offset_subst
+#axioms ez.offset_high
+#axioms ez.offset_low

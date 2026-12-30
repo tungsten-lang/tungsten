@@ -3,7 +3,7 @@ import modular.conjugate_fiber_pairing
 import modular.translated_fiber_sums
 import modular.weyl_shell_row
 
--> SplitPrincipalPlaces.fiber_character (V : SplitPrincipalPlaces) (B : DividedBlock) (X : (ℂ → ℝ) → Mat (B.large+B.small) (B.columns)) : Vec ((V.sample_frame B).dim) :=
+-> SplitPrincipalPlaces.fiber_character (V : SplitPrincipalPlaces) (B : DividedBlock) (X : (ℂ → ℝ) → Mat (B.large+B.small) (B.columns)) : (ℕ → ℂ) :=
   let U := fun k i j => complex.mul (complex.of_real (1/2)) (X (V.place k) i j) in (V.sample_frame B).basis (V.square_point (B.large+B.small) B.columns U)
 
 + SplitPrincipalPlaces.fiber_character_unit (V : SplitPrincipalPlaces) (B : DividedBlock) (X : (ℂ → ℝ) → Mat (B.large+B.small) (B.columns)) (h : ℕ) :
@@ -19,7 +19,7 @@ import modular.weyl_shell_row
     V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) → (∀ i<m, cm_finite_phase.represented E (fun w => x w i)) →
     T.coordinates=m → (∀ b<T.terms, ∀ i<m, cm_finite_phase.family E (fun w => T.center b w i)) →
     (∀ b<T.terms, ∀ w : ℂ → ℝ, cfin_place w → V.split_pairs d N w → ∀ i<m, T.center b w i=complex.zero) →
-    ∀ (cut : Vec ((V.frequency_frame m).ambient)) (beta : ℂ), let J := FiniteVacuumPacket.tensor d N m 2 (fun t => if t=0 then V.residue_packet d N m cut else T) in
+    ∀ (cut : (ℕ → ℂ)) (beta : ℂ), let J := FiniteVacuumPacket.tensor d N m 2 (fun t => if t=0 then V.residue_packet d N m cut else T) in
     let b := V.pair_frequency B d N X in let pts := fun h => cm_adelic.flatten r (V.conjugate_fiber B d N b h X) in
     let datum := fun i => cut (nfmk.reduce_sample (V.count*m) (V.frequency_radix m) i) in
     ∀ h<F.dim, complex.mul beta (J.act d N (cm_adelic.vacuum d N m) (pts h))=
@@ -132,7 +132,7 @@ import modular.weyl_shell_row
 #axioms SplitPrincipalPlaces.fiber_carrier_bound
 #axioms cfam_sum.fiber_column_periods
 
--> SplitPrincipalPlaces.inclusion_coordinates (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (piG : ℂ) : Vec ((V.sample_frame B).dim) :=
+-> SplitPrincipalPlaces.inclusion_coordinates (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (piG : ℂ) : (ℕ → ℂ) :=
   let m := (B.large+B.small)*B.columns in let sample := V.inclusion_samples E B piG in
   (V.sample_frame B).coordinates (fun i => sample (nfmk.reduce_sample (V.count*m) (V.frequency_radix m) i))
 

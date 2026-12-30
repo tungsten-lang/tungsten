@@ -1,6 +1,6 @@
 -- Actual local hits with spurious coefficients. The first
 -- has a negative second gap. The second passes the first test.
-import dyadic_bridge_frontier
+import dyadic.bridge_frontier
 
 -> tbridge.x (s : ℕ) : ℕ :=
   if s = 3 then db.pair 2 3 else if s = 4 then db.pair 0 1 else if s = 1 then db.pair 5 0 else db.pair 2 0

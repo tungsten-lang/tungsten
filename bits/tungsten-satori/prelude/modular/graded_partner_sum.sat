@@ -1,0 +1,33 @@
+-- One occurrence of a pair suffices for an upper bound.
+-- Extra occurrences add nonnegative terms.
+import modular.graded_weight_factors
+
++ cuwa.cover_single (b : ℕ) (r : ℕ → ℕ) (f : ℕ → ℕ → ℝ)
+    (nn : ∀ m<b, ∀ p<r m, 0≤f m p) (i j : ℕ) (hi : i<b) (hj : j<r i) :
+    f i j≤∑ m<b, ∑ p<r m, f m p
+  have a := single_le_sum.real (f i) (r i) j (nn i hi) hj
+  have h : ∀ m<b, 0≤∑ p<r m, f m p
+    intro m hm; apply sum_nonneg.real; exact nn m hm
+  have c := single_le_sum.real (fun m => ∑ p<r m, f m p) b i h hi
+  linarith
+
++ cuwa.partner_sum (n b : ℕ) (r : ℕ → ℕ) (w : ℕ → ℝ)
+    (q : ℕ → ℝ) (D x : ℕ → ℕ → ℝ) (y : ℕ → ℕ → ℕ → ℝ)
+    (nq : ∀ m<b, 0≤q m) (nd : ∀ m<b, ∀ p<r m, 0≤D m p)
+    (nx : ∀ m<b, ∀ p<r m, 0≤x m p)
+    (ny : ∀ m<b, ∀ p<r m, ∀ u<n, 0≤y m p u)
+    (hit : ∀ u<n, ∃ m p, m<b ∧ p<r m ∧ w u=q m*(D m p*(x m p*y m p u))) :
+    (∑ u<n, w u)≤∑ m<b, ∑ p<r m, q m*(D m p*(x m p*(∑ u<n, y m p u)))
+  have h : ∀ u<n, w u≤∑ m<b, ∑ p<r m, q m*(D m p*(x m p*y m p u))
+    intro u hu; obtain ⟨i,j,hi,hj,e⟩ := hit u hu
+    have nn : ∀ m<b, ∀ p<r m, 0≤q m*(D m p*(x m p*y m p u))
+      intro m hm p hp; apply mul_nonneg.real _ _ (nq m hm)
+      apply mul_nonneg.real _ _ (nd m hm p hp)
+      exact mul_nonneg.real _ _ (nx m hm p hp) (ny m hm p hp u hu)
+    rw [e]; exact cuwa.cover_single b r (fun m p => q m*(D m p*(x m p*y m p u))) nn i j hi hj
+  have k := sum_le.real w (fun u => ∑ m<b, ∑ p<r m, q m*(D m p*(x m p*y m p u))) n h
+  rw [sum_swap_real (fun u m => ∑ p<r m, q m*(D m p*(x m p*y m p u))) n b] at k
+  have e : (∑ m<b, ∑ u<n, ∑ p<r m, q m*(D m p*(x m p*y m p u)))=
+      ∑ m<b, ∑ p<r m, q m*(D m p*(x m p*(∑ u<n, y m p u)))
+    apply sum_congr.real; intro m hm; rw [sum_swap_real]; simp only [sum_const_mul.real]
+  rw [e] at k; exact k

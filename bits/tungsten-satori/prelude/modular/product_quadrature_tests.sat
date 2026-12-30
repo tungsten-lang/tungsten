@@ -1,0 +1,39 @@
+-- A product rule integrates separated tests without a lower bound on the local node counts.
+import modular.synthesis_nodes
+import modular.class_grid_mass
+import number_theory.cm_hecke_setup
+
+-> amp.quad (n : ℕ) (Y : ℕ → α) (d : ℕ → ℝ) (E : α → ℂ) : ℂ :=
+  csum n (fun i => complex.mul (complex.of_real (d i)) (E (Y i)))
+
+-> amp.product_test (f : ℕ) (E : ℕ → α → ℂ) (z : ℕ → α) : ℂ :=
+  cprod_c f (fun t => E t (z t))
+
++ amp.quad.real (n : ℕ) (Y : ℕ → α) (d : ℕ → ℝ) (E : α → ℝ) :
+    amp.quad n Y d (fun z => complex.of_real (E z))=complex.of_real (∑ i<n, d i*E (Y i))
+  unfold amp.quad;rw [←csum.of_real_eq];apply csum.congr;intro i hi;rw [complex.of_real_mul]
+
++ amp.product_test.real (f : ℕ) (E : ℕ → α → ℝ) :
+    amp.product_test f (fun t z => complex.of_real (E t z))=
+      (fun z => complex.of_real (real_prod f (fun t => E t (z t))))
+  funext z;unfold amp.product_test
+  rw [cprod_c.of_real,real_prod.eq_prod_below]
+
++ amp.quad.product (f : ℕ) (n : ℕ → ℕ) (Y : ℕ → ℕ → α) (d : ℕ → ℕ → ℝ) (E : ℕ → α → ℂ) :
+    amp.quad (fg.pi_card n f) (amp.pi_nodes n Y f) (amp.pi_weights n d f) (amp.product_test f E)=
+      cprod_c f (fun t => amp.quad (n t) (Y t) (d t) (E t))
+  unfold amp.quad
+  rw [←galg.pi_tensor.total n (fun t i => complex.mul (complex.of_real (d t i)) (E t (Y t i))) f]
+  apply csum.congr;intro i hi;unfold amp.pi_weights amp.product_test amp.pi_nodes
+  rw [galg.pi_tensor.product,cprod_c.mul,cprod_c.of_real,real_prod.eq_prod_below]
+
+-> amp.gram_test (W : ℕ → α → ℕ → ℂ) (a b x y : ℕ) (z : α) : ℂ :=
+  complex.mul (W a z x) (complex.conj (W b z y))
+
++ amp.gram_test.product (f : ℕ) (k m : ℕ → ℕ) (W : ℕ → (ℕ → α) → ℕ → ℂ) (V : ℕ → ℕ → α → ℕ → ℂ)
+    (split : ∀ a z, W a z=galg.pi_tensor m (fun t => V t (green.pi_coord k f a t) (z t)) f)
+    (a b x y : ℕ) :
+    amp.gram_test W a b x y=amp.product_test f (fun t => amp.gram_test (V t)
+      (green.pi_coord k f a t) (green.pi_coord k f b t) (green.pi_coord m f x t) (green.pi_coord m f y t))
+  funext z;unfold amp.product_test amp.gram_test
+  rw [split a z,split b z,galg.pi_tensor.product,galg.pi_tensor.product,cmh.cprod_conj,cprod_c.mul]

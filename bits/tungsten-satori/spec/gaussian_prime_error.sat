@@ -1,0 +1,6 @@
+import modular.gaussian_prime_error
+
+#axioms gi.sheet
+#axioms gi.fraction
+#axioms gi.prime_gain
+#axioms gi.prime_error

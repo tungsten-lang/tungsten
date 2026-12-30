@@ -1,0 +1,35 @@
+-- Pick only from the permitted part of each equivalence class.
+-- The predicate on representatives need not be invariant.
+import analysis.family_sum
+import choice
+
+-> cfam_class.pick (P : α → Prop) (R : α → α → Prop) (a : α) : α :=
+  choice (fun b => P b ∧ R a b)
+
+-> cfam_class.rep (P : α → Prop) (R : α → α → Prop) (a : α) : Prop :=
+  P a ∧ cfam_class.pick P R a=a
+
++ cfam_class.mem (P : α → Prop) (R : α → α → Prop) (refl : ∀ a, R a a)
+    (a : α) (h : P a) : P (cfam_class.pick P R a) ∧ R a (cfam_class.pick P R a)
+  exact choice.spec (fun b => P b ∧ R a b) ⟨a,h,refl a⟩
+
++ cfam_class.same (P : α → Prop) (R : α → α → Prop) (refl : ∀ a, R a a)
+    (common : ∀ a b c, R a b → R a c → R b c)
+    (a b : α) (r : R a b) : cfam_class.pick P R a=cfam_class.pick P R b
+  have eq : (fun c => P c ∧ R a c)=(fun c => P c ∧ R b c)
+    funext c; constructor
+    · intro h; exact ⟨h.1,common a b c r h.2⟩
+    intro h; exact ⟨h.1,common b a c (common a b a r (refl a)) h.2⟩
+  unfold cfam_class.pick; rw [eq]
+
++ cfam_class.unique (P : α → Prop) (R : α → α → Prop) (refl : ∀ a, R a a)
+    (common : ∀ a b c, R a b → R a c → R b c)
+    (a b : α) (x : cfam_class.rep P R a) (y : cfam_class.rep P R b) (r : R a b) : a=b
+  have e := cfam_class.same P R refl common a b r
+  rw [x.2,y.2] at e; exact e
+
++ cfam_class.covers (P : α → Prop) (R : α → α → Prop) (refl : ∀ a, R a a)
+    (common : ∀ a b c, R a b → R a c → R b c)
+    (a : α) (h : P a) : cfam_class.rep P R (cfam_class.pick P R a)
+  have b := cfam_class.mem P R refl a h
+  exact ⟨b.1,(cfam_class.same P R refl common a _ b.2).symm⟩

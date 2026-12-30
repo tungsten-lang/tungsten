@@ -1,0 +1,5 @@
+import modular.rank_one_simple_pole
+
+#axioms cmat.pivot.ratio
+#axioms cmat.pivot.cancel
+#axioms cmat.det.simple_pole

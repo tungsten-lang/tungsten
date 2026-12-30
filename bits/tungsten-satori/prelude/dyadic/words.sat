@@ -1,0 +1,133 @@
+-- Enumerate the blocks of a tensor power in mixed radix. Global copy
+-- numbers contribute additional leading digits, ignored by 'word'.
+import dyadic.blocks
+
+-> db.word (d : α) (xs : list α) : ℕ → ℕ → list α
+  | 0, z => []
+  | n+1, z => list.getD d xs (z % length xs) :: db.word d xs n (z / length xs)
+
+-> db.fuse : list db.Cell → db.Cell
+  | [] => db.unit
+  | x :: xs => db.cell_mul x (db.fuse xs)
+
+-> db.at (xs : list db.Cell) (n z : ℕ) : db.Cell :=
+  db.fuse (db.word db.unit xs n z)
+
+-> db.core (d : ℕ) (T : db.Cell) : db.Array := (db.dense T.base).get d
+
+-> db.origin : seg.Term db.Old := seg.Term.mk 1 [] 0 0
+
+-> db.sub (ts : list (seg.Term db.Old)) (n z : ℕ) : list (seg.Term db.Old) :=
+  db.word db.origin ts n z
+
++ db.len_map (f : α → β) (xs : list α) : length (map f xs) = length xs
+  induction xs with x xs ih
+  · rfl
+  · simp [map,length,ih]
+
++ db.len_repeat (x : α) (n : ℕ) : length (db.repeat x n) = n
+  induction n with n ih
+  · rfl
+  · simp [db.repeat,length,ih]
+
++ db.lookup_map (f : α → β) (d : α) (e : β) (xs : list α) :
+    ∀ i, i < length xs → list.getD e (map f xs) i = f (list.getD d xs i)
+  induction xs with i bad x xs ih i h
+  · change i < 0 at bad; omega
+  · change i < length xs + 1 at h
+    by_cases z : i = 0
+    · rw [z]; rfl
+    · have q := ih (i-1) (by omega)
+      have eq : i-1+1 = i := by omega
+      have s : map f (x :: xs) = f x :: map f xs := by rfl
+      rw [s,←eq,list.getD_succ,list.getD_succ]; exact q
+
++ db.word_map (f : α → β) (d : α) (e : β) (xs : list α) (p : 0 < length xs) (n : ℕ) :
+    ∀ z, db.word e (map f xs) n z = map f (db.word d xs n z)
+  induction n with z n ih z
+  · rfl
+  · rw [succ_eq_add_one.nat]
+    simp only [db.word,db.len_map,map,ih]
+    rw [db.lookup_map f d e xs _ (mod_lt.nat z (length xs) p)]
+
++ db.word_repeat (d x : α) (m : ℕ) (p : 0 < m) (n : ℕ) :
+    ∀ z, db.word d (db.repeat x m) n z = db.repeat x n
+  have get : ∀ k i : ℕ, i < k → list.getD d (db.repeat x k) i = x
+    intro k; induction k with i bad k ih i h
+    · omega
+    · by_cases zero : i = 0
+      · rw [zero]; rfl
+      · have eq : i-1+1 = i := by omega
+        rw [←eq,succ_eq_add_one.nat]; simp only [db.repeat,list.getD_succ]
+        exact ih (i-1) (by omega)
+  induction n with z n ih z
+  · rfl
+  · rw [succ_eq_add_one.nat]; simp only [db.word,db.len_repeat,ih,db.repeat]
+    rw [get m _ (mod_lt.nat z m p)]
+
++ db.valid_len (ts : list (seg.Term db.Old)) (h : seg.valid ts) : 0 < length (db.expand ts)
+  have q := db.up_blocks ts h
+  have live : ∀ xs : list db.Cell, 0 < length (db.nonempty db.unit xs)
+    intro xs; induction xs with x xs ih
+    · decide
+    · change 0 < length xs+1; omega
+  have p : 0 < length (db.newBlocks (db.up ts)) := live _
+  rw [q,db.len_map] at p; exact p
+
++ db.single_expand (t : seg.Term db.Old) :
+    db.expand [t] = db.repeat t t.n
+  change db.repeat t t.n ++ [] = db.repeat t t.n; exact db.end_nil _
+
++ db.fused (K : seg.Term db.Old → ℕ) (ws : list (seg.Term db.Old)) :
+    (db.fuse (map db.opened ws)).u = seg.left ws ∧
+    (db.fuse (map db.opened ws)).v = seg.right ws ∧
+    db.fuse (map (db.closed K) ws) =
+      db.Cell.mk [] (db.fuse (map db.opened ws)).base (seg.count K ws) (seg.count K ws)
+  induction ws with t ts ih
+  · exact ⟨rfl,rfl,rfl⟩
+  · obtain ⟨l,r,eq⟩ := ih
+    unfold seg.left at l ⊢; unfold seg.right at r ⊢; unfold seg.count at eq ⊢
+    simp [map,db.fuse,db.cell_mul,sum_list,l,r,eq]; simp [db.opened,db.closed]
+
+-> db.xs (t : seg.Term db.Old) : list db.Cell := db.repeat (db.opened t) t.n
+
++ db.same_target (t : seg.Term db.Old) (K : seg.Term db.Old → ℕ) (eq : t.u = t.v)
+    (kt : K t = t.u) : map (db.closed K) (db.expand [t]) = db.xs t
+  rw [db.single_expand,db.map_repeat]
+  have same : db.closed K t = db.opened t := by unfold db.closed; unfold db.opened; rw [kt,eq]
+  rw [same]; rfl
+
++ db.target_width (t : seg.Term db.Old) (p : 0 < t.n) (n z : ℕ) :
+    (db.at (db.xs t) n z).u = t.u*n
+  unfold db.at; unfold db.xs
+  rw [db.word_repeat _ _ _ p n z]
+  induction n with n ih
+  · simp [db.repeat,db.fuse,db.unit]
+  · rw [succ_eq_add_one.nat]
+    change t.u + (db.fuse (db.repeat (db.opened t) n)).u = t.u*(n+1)
+    rw [ih]; ring
+
++ db.supply_at (ts : list (seg.Term db.Old)) (valid : seg.valid ts)
+    (K : seg.Term db.Old → ℕ) (n z : ℕ) :
+    (db.at (map db.opened (db.expand ts)) n z).u = seg.left (db.sub (db.expand ts) n z) ∧
+    (db.at (map db.opened (db.expand ts)) n z).v = seg.right (db.sub (db.expand ts) n z) ∧
+    db.at (map (db.closed K) (db.expand ts)) n z =
+      db.Cell.mk [] (db.at (map db.opened (db.expand ts)) n z).base
+        (seg.count K (db.sub (db.expand ts) n z)) (seg.count K (db.sub (db.expand ts) n z))
+  unfold db.at
+  have p := db.valid_len ts valid
+  rw [db.word_map db.opened db.origin db.unit _ p,db.word_map (db.closed K) db.origin db.unit _ p]
+  exact db.fused K (db.sub (db.expand ts) n z)
+
+-- A product of lifted tensors and wires has no further p axis.
++ db.pure_word (ws : list (seg.Term db.Old)) :
+    (db.fuse (map db.opened ws)).extra = []
+  induction ws with t ts ih
+  · rfl
+  · change [] ++ (db.fuse (map db.opened ts)).extra = []; rw [ih]; rfl
+
++ db.pure (ts : list (seg.Term db.Old)) (valid : seg.valid ts) (n z : ℕ) :
+    (db.at (map db.opened (db.expand ts)) n z).extra = []
+  unfold db.at
+  rw [db.word_map db.opened db.origin db.unit _ (db.valid_len ts valid)]
+  exact db.pure_word _

@@ -1,0 +1,46 @@
+-- Project every row off one sign entry (p,q). Away from the
+-- anchor row and column, all off-diagonal entries become 0 or ±2.
+import simple.pairing_frame
+import finite.parity_projection
+
+-> spm.row (k : ℕ) (A B : ℕ → ℕ → ℝ) (p q i : ℕ) : ℕ → ℝ :=
+  fun t => A i t - (finite_l2.dot k (A i) (B q)*finite_l2.dot k (A p) (B q))*A p t
+
+-> spm.entry (k : ℕ) (A B : ℕ → ℕ → ℝ) (p q i j : ℕ) : ℝ :=
+  finite_l2.dot k (spm.row k A B p q i) (B j)
+
++ spm.expand (k : ℕ) (A B : ℕ → ℕ → ℝ) (p q i j : ℕ) :
+    spm.entry k A B p q i j = finite_l2.dot k (A i) (B j) -
+      finite_l2.dot k (A i) (B q)*finite_l2.dot k (A p) (B q)*finite_l2.dot k (A p) (B j)
+  exact fp.subtract k (A i) (A p) (B j) (finite_l2.dot k (A i) (B q)*finite_l2.dot k (A p) (B q))
+
++ spm.zero (k r : ℕ) (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B)
+    (p q : ℕ) (a : p < r) (b : q < r) (u : p ≠ q) (i : ℕ) :
+    spm.entry k A B p q i q = 0
+  rw [spm.expand]
+  linear_combination (-finite_l2.dot k (A i) (B q))*((h p a q b).mpr u)
+
++ spm.sign (k r : ℕ) (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B)
+    (p q : ℕ) (a : p < r) (b : q < r) (u : p ≠ q)
+    (i j : ℕ) (c : i < r) (d : j < r) (v : i ≠ q) (w : j ≠ p) :
+    ∃ s, s^2 = 1 ∧ spm.entry k A B p q i j = finite_l2.dot k (A i) (B j)-s
+  rw [spm.expand]
+  refine ⟨finite_l2.dot k (A i) (B q)*finite_l2.dot k (A p) (B q)*finite_l2.dot k (A p) (B j),?_,by rfl⟩
+  rw [mul_pow.real,mul_pow.real,(h i c q b).mpr v,(h p a q b).mpr u,(h p a j d).mpr (by omega)]; ring
+
++ spm.side (k r : ℕ) (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B)
+    (p q : ℕ) (a : p < r) (b : q < r) (u : p ≠ q)
+    (i j : ℕ) (c : i < r) (d : j < r) (v : i ≠ q) (w : j ≠ p) (t : i ≠ j) :
+    fpar.rem (spm.entry k A B p q i j) 0 ∧
+      (spm.entry k A B p q i j ≠ 0 → (spm.entry k A B p q i j)^2 = 4)
+  obtain ⟨s,g,e⟩ := spm.sign k r A B h p q a b u i j c d v w
+  rw [e]; have l := (h i c j d).mpr t
+  exact ⟨fpar.diff _ _ l g,fpar.doubled _ _ l g⟩
+
++ spm.diag (k r : ℕ) (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B)
+    (p q : ℕ) (a : p < r) (b : q < r) (u : p ≠ q)
+    (i : ℕ) (c : i < r) (v : i ≠ q) (w : i ≠ p) :
+    spm.entry k A B p q i i ≠ 0
+  obtain ⟨s,g,e⟩ := spm.sign k r A B h p q a b u i i c c v w
+  intro z; have f : finite_l2.dot k (A i) (B i) = s := by linarith
+  exact (h i c i c).mp (by rw [f,g]) (by rfl)

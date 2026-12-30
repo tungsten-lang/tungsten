@@ -1,0 +1,24 @@
+-- Re-express a given finite family of lifted link columns in
+-- another basis of its rational span, leaving the index bound intact.
+import modular.graded_chart_basis
+import modular.graded_chart_combinations
+
++ cuwa.chart_lifts.replace (N0 d s L n b k h : ℕ) (par : cm_params N0 d)
+    (A U V W P : ℕ → ℕ → ℂ) (J B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (u : fgl.isometry (cm_field d (cm_N1 N0 s)) (b+1) (cuwa.middle_metric b (complex.of_real (L:ℝ))) U)
+    (p : cmat.gl_over (cm_field d (cm_N1 N0 s)) h P) (eq : ∀ i<b+1, ∀ j<h, W i j=cmat.mul h V P i j)
+    (f : fher.frame (cm_field d (cm_N1 N0 s)) h h B) (x : ℝ)
+    (ix : clmn.frame_index (cm_field d (cm_N1 N0 s)) h B x)
+    (a : cuwa.chart_lifts (cm_field d (cm_N1 N0 s)) n b k h A U J (frame_ring.prod h (fun _ => V) B)) :
+    let N := cm_N1 N0 s in let E := cm_field d N in
+    ∃ C y, fher.frame E h h C ∧ clmn.frame_index E h C y ∧
+      cuwa.chart_lifts E n b k h A U J (frame_ring.prod h (fun _ => W) C) ∧
+      cuwa.link_disc_sq N (zmod.is_unit N) (cm_gal_aut d N) L b h U W y=
+        cuwa.link_disc_sq N (zmod.is_unit N) (cm_gal_aut d N) L b h U V x
+  obtain ⟨C,y,g,iy,inv,vol⟩ := clmn.frame_index.replace N0 d s h par P p B f x ix
+  have ok := ctf.field_ok_of_params N0 d s par
+  refine ⟨C,y,g,iy,?_,cuwa.link_disc_sq.change _ _ L b h ok U V W P u p eq x y vol⟩
+  apply cuwa.chart_lifts.congr _ n b k h A U J _ _ a
+  intro w fw i hi j hj; unfold frame_ring.prod
+  rw [cmat.mul_congr_left h W (cmat.mul h V P) (C w) i j (eq i hi),cmat.mul_assoc]
+  apply cmat.mul_congr_right; intro r hr; exact (inv w r hr j hj).symm

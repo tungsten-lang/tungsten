@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Recover the parabolic degree from the series of
+-- losses. Only the comparison series has finite support.
+import modular.section_corank_order
+
+-> cz.pair (S : SectionRanks β) (A : ℕ → β) (x : β) : ℝ :=
+  cz.mass S*S.rank x-(∑ j<S.N, cz.gap S A x j)
+
++ cz.series (S : SectionRanks β) (h : cz.system S) (x : β) (f : S.finite x) :
+    cz.limit (fun k => ∑ j<k, cz.loss S x j) (cz.mass S*S.rank x-cz.deg S x)
+  obtain ⟨b,m⟩ := h.2.2.2.2 x f
+  have r := h.2.2.2.1 x
+  have t := cz.riemann_roch S.n S.L (S.dim x) (S.local x) (S.quot x) (S.rank x) b m
+  unfold cz.mass cz.deg
+  refine cz.congr (cz.deficit (S.rank x) (S.dim x S.n)) (fun k => ∑ j<k, cz.loss S x j) _ t ?_
+  intro k;unfold cz.loss cz.deficit
+  simp only [←r.2]
+  rw [sum_sub.real,sum_const.real,sum_telescope.real,r.1];ring
+
++ cz.pair_limit (S : SectionRanks β) (h : cz.system S) (x : β) :
+    cz.limit (fun k => ∑ j<k, cz.gap S S.span x j) (cz.mass S*S.rank x-cz.pair S S.span x)
+  have e : cz.mass S*S.rank x-cz.pair S S.span x=(∑ j<S.N, cz.gap S S.span x j)
+    unfold cz.pair;ring
+  rw [e];exact cz.tail _ S.N (cz.vanish S h x)
+
++ cz.majorant (S : SectionRanks β) (h : cz.system S) (x : β) (f : S.finite x) :
+    cz.deg S x≤cz.pair S S.span x
+  have t := cz.order _ _ _ _ (cz.pair_limit S h x) (cz.series S h x f)
+    (by intro k;exact sum_le.real _ _ k (by intro j l;exact cz.compare S h x j))
+  linarith
+
++ cz.support (S : SectionRanks β) (h : cz.system S) (k : ℕ) :
+    cz.deg S (S.span k)=cz.pair S S.span (S.span k)
+  have f := h.2.1.1 k
+  have t := cz.order _ _ _ _ (cz.series S h _ f) (cz.pair_limit S h (S.span k))
+    (by intro m;exact sum_le.real _ _ m (by intro j l;exact cz.reverse S h k j))
+  linarith [cz.majorant S h (S.span k) f]

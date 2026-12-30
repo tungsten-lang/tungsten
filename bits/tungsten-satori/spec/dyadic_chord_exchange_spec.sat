@@ -1,5 +1,5 @@
-import dyadic_chord_exchange
-import dyadic_square_bound
+import dyadic.chord_exchange
+import dyadic.square_bound
 
 -> xzc.rim (i : ℕ) : ℝ := 1/2
 -> xzc.req (t : ℝ) (i j : ℕ) : ℝ :=

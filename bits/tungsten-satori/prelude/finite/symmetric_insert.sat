@@ -1,0 +1,56 @@
+-- Insert one symmetric matrix, leaving room for any positive
+-- number of further matrices. No independence assumption is needed.
+import finite.symmetric_kernel
+
+-> stq.list (k n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (a r : ℝ) : Prop :=
+  (∀ i < n, smq.sym (M i)) ∧ (∀ i < n, smq.tr k (M i) = a) ∧
+  ∀ i < n, ∀ j < n, smq.inner k (M i) (M j) = r*fp.unit i j+1
+
++ stq.remainder (k n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (a r c d : ℝ)
+    (g : stq.list k n M a r) (e : a*c = r+(n:ℝ)+d) (b : ((n:ℝ)+d)*a = (k:ℝ)*c) :
+    smq.sym (smq.fill n M c n) ∧ smq.tr k (smq.fill n M c n) = d*a ∧
+    (∀ i < n, smq.inner k (M i) (smq.fill n M c n) = d) ∧
+    smq.inner k (smq.fill n M c n) (smq.fill n M c n) = d*(r+d)
+  have v : smq.tr k (smq.fill n M c n) = d*a
+    have h : (∑ i < n, smq.tr k (M i)) = (n:ℝ)*a
+      rw [←sum_const.real]; apply sum_below.congr; exact g.2.1
+    rw [stq.tr_deficit,h]; linarith
+  have t : ∀ i < n, smq.inner k (M i) (smq.fill n M c n) = d
+    intro i hi
+    have l : (∑ j < n, smq.inner k (M i) (M j)) = ∑ j < n, r*fp.unit i j+1
+      apply sum_below.congr; intro j hj; rw [g.2.2 i hi j hj]
+    have f : (∑ j < n, fp.unit i j) = 1
+      have u := fp.read n i (fun j => 1) hi
+      unfold finite_l2.dot at u; simp only [one_mul.real] at u; exact u
+    rw [stq.deficit,g.2.1 i hi,l,sum_add.real,sum_const_mul.real,f,sum_const.real]; linarith
+  refine ⟨?_,v,t,?_⟩
+  · intro i j
+    have z : (∑ l < n, M l i j) = ∑ l < n, M l j i
+      apply sum_below.congr; intro l hl; rw [g.1 l hl i j]
+    rw [smq.fill,if_pos (by rfl),if_pos (by rfl),smq.unit i j,z]
+  · have h : (∑ i < n, smq.inner k (smq.fill n M c n) (M i)) = (n:ℝ)*d
+      rw [←sum_const.real]; apply sum_below.congr; intro i hi; rw [smq.swap,t i hi]
+    rw [stq.deficit k n M c (smq.fill n M c n),v,h]; linear_combination d*e
+
++ stq.insert (k n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (a r c d : ℝ)
+    (g : stq.list k n M a r) (e : a*c = r+(n:ℝ)+d) (b : ((n:ℝ)+d)*a = (k:ℝ)*c)
+    (z : 0 < r) (h : 1 < d) (y : 2*(n+1) < k*(k+1)) :
+    ∃ P, smq.sym P ∧ smq.tr k P = a ∧ (∀ i < n, smq.inner k (M i) P = 1) ∧ smq.inner k P P = r+1
+  let H := smq.fill n M c n
+  obtain ⟨s,t,u,v⟩ := stq.remainder k n M a r c d g e b
+  have pos : 0 < r*d*(d-1)
+    have tz : 0 < r*d := mul_pos.real r d z (by linarith)
+    exact mul_pos.real _ _ tz (by linarith)
+  obtain ⟨D,x,tr,l,w⟩ := stq.traceless k n M g.1 y (r*d*(d-1)) pos
+  have o : smq.inner k H D = 0
+    have zero : (∑ i < n, smq.inner k D (M i)) = 0
+      apply sum_below.eq_zero.real; intro i hi; rw [smq.swap,w i hi]
+    rw [H_def,smq.swap,stq.deficit,tr,zero]; ring
+  let f := 1/d
+  have m : f*d = 1 := by rw [f_def]; exact mul_div_cancel.real _ _ (by linarith)
+  refine ⟨stq.mix f f H D,?_,?_,?_,?_⟩
+  · intro i j; unfold smq.sym at s x; rw [stq.mix,H_def,s i j,x i j]
+  · rw [stq.trace,H_def,t,tr]; linear_combination a*m
+  · intro i hi; rw [stq.linear,w i hi,H_def,u i hi]; linarith
+  rw [stq.bilinear,o,H_def,v,l]
+  linear_combination (r+1)*(f*d+1)*m

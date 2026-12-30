@@ -1,0 +1,6 @@
+import modular.taylor_reduction
+
+#axioms tz.iter
+#axioms tz.prime
+#axioms tz.power
+#axioms tz.reduce

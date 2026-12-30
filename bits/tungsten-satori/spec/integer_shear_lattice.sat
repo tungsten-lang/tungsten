@@ -1,0 +1,6 @@
+import modular.integer_shear_lattice
+
+#axioms bx.factor
+#axioms bx.merge
+#axioms bx.refine
+#axioms bx.drop

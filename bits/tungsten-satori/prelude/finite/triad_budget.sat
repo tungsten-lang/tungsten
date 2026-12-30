@@ -1,0 +1,35 @@
+-- Count equations for the spanning and thin cases before using the pencil.
+import finite.triad_average
+
++ fjr.budget (d : ℕ) (r c : ℝ) (l : 24 ≤ d) (p : 48 ≤ r)
+    (b : 2*((d:ℝ)*((d:ℝ)-1)) ≤ 23*r) (t : c*(r+(d:ℝ)) ≤ (d:ℝ)*((d:ℝ)-1)) :
+    ∃ j m : ℕ, (d:ℝ)-(j:ℝ)-2 < (d:ℝ)-c ∧ 0 < (d:ℝ)-c ∧ j ≤ m+m+1 ∧
+      3*(j+1) < d ∧ j+j+(m+1)+(2+(m+1)) < d ∧ 2*(j+j+(m+1)+2)+j+2 < 2*d
+  have y : 24 ≤ (d:ℝ)
+    have w : ((24:ℕ):ℝ) = 24 := by decide
+    linarith [(cast_le.real _ _).mpr l]
+  by_cases g : d ≤ 27
+  · have w : (d:ℝ) ≤ 27
+      have u : ((27:ℕ):ℝ) = 27 := by decide
+      linarith [(cast_le.real _ _).mpr g]
+    have m : ((6:ℕ):ℝ) = 6 := by decide
+    have cap : c < 8
+      by_contra bad
+      nlinarith [mul_le_mul_of_nonneg_right.real 8 c (r+(d:ℝ)) (by linarith) (by linarith),
+        mul_nonneg.real (27-(d:ℝ)) (d:ℝ) (by linarith) (by linarith)]
+    exact ⟨6,3,by linarith,by linarith,by decide,by omega,by omega,by omega⟩
+  by_cases g0 : d ≤ 34
+  · have w : (d:ℝ) ≤ 34
+      have u : ((34:ℕ):ℝ) = 34 := by decide
+      linarith [(cast_le.real _ _).mpr g0]
+    have m : ((7:ℕ):ℝ) = 7 := by decide
+    have cap : c < 9
+      by_contra bad
+      nlinarith [mul_le_mul_of_nonneg_right.real 9 c (r+(d:ℝ)) (by linarith) (by linarith),
+        mul_nonneg.real (34-(d:ℝ)) (d:ℝ) (by linarith) (by linarith)]
+    exact ⟨7,3,by linarith,by linarith,by decide,by omega,by omega,by omega⟩
+  have m : ((10:ℕ):ℝ) = 10 := by decide
+  have cap : c < 12
+    by_contra bad
+    nlinarith [mul_le_mul_of_nonneg_right.real 12 c (r+(d:ℝ)) (by linarith) (by linarith)]
+  exact ⟨10,5,by linarith,by linarith,by decide,by omega,by omega,by omega⟩

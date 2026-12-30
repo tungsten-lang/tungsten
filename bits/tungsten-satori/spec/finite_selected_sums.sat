@@ -1,0 +1,5 @@
+import modular.finite_selected_sums
+
+#axioms fin_filter.only
+#axioms fin_filter.parts
+#axioms fin_filter.one_per_row

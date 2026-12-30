@@ -1,0 +1,53 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Profile on one sheet τ, repeated on g copies. Its weight at c*u
+-- on digit j is u*w j u on 1<u≤10 and zero elsewhere.
+-- The operation and laws here are geometric inputs, not axioms.
+import modular.gaussian_period_shift
+import modular.digit_stair_radius
+import modular.cutoff_window_ramp
+
+structure GaussianStrips α :=
+  (point : FiniteDraw (ℕ → GaussInt) → ℕ → ℕ → ℝ → (ℕ → ℝ → ℝ) → α)
+
+-> gi.realizes (D : GaussianDigits α) (Z : GaussianStrips α) : Prop :=
+  ∀ (V : FiniteDraw (ℕ → GaussInt)) (g K τ : ℕ) (c : ℝ) (w : ℕ → ℝ → ℝ),
+    0<V.size → 0<g → τ<2 → 0<c → stair.allowed K w →
+      D.profile V g (Z.point V g τ c w) ((g:ℝ)*stair.cost K w) ∧
+      (D.space.dist (Z.point V g τ c w) D.zero)^2≤(g:ℝ)*stair.energy K w
+
+-> stair.shared (p : ℕ) (s c : ℝ) : Prop :=
+  ∃ a : ℝ, 0<a ∧ a≤s ∧ a≤c ∧ 10*s≤(p:ℝ)*a ∧ 10*c≤(p:ℝ)*a
+
+-- IsPeriodSum.inner_digitPoint_eq_profileInner on a common period.
+-> gi.period_inner (D : GaussianDigits α) (Z : GaussianStrips α) (p : ℕ) : Prop :=
+  ∀ V g d, 0<g → gi.uniform V (p^d) g →
+    ∀ n K τ, n≤d → K≤d → τ<2 → ∀ s c, stair.shared p s c →
+      ∀ w, stair.allowed K w →
+        D.inner (D.point V g s n τ) (Z.point V g τ c w)=(g:ℝ)*stair.contact n (s/c) w
+
+-- MoveDigits.samePairing_polygon for one forward period.
+-> gi.period_step (D : GaussianDigits α) (Z : GaussianStrips α) (p : ℕ) : Prop :=
+  ∀ V g K, 0<g → gi.uniform V (p^(K+K)) g →
+    ∀ w, stair.mobile K w → ∀ τ<2, ∀ c : ℝ, 1≤c → ∀ y,
+      D.pair p (Z.point V g τ ((p:ℝ)*c) w) y=D.pair p (Z.point V g (gi.step p τ) c w) y
+
++ stair.shared.self (p : ℕ) (hp : 100≤p) (s : ℝ) (l : 0<s) : stair.shared p s s
+  have h := (cast_le.real 100 p).mpr hp
+  have e : ((100:ℕ):ℝ)=100 := by norm_num
+  exact ⟨s,l,by linarith,by linarith,by nlinarith,by nlinarith⟩
+
++ stair.shared.band (p : ℕ) (hp : 100≤p) (x : ℝ) (k : ℕ) (px : 0<x) (h : stair.band x k) :
+    stair.shared p x (k:ℝ)
+  have l := (cast_le.real 100 p).mpr hp
+  have e : ((100:ℕ):ℝ)=100 := by norm_num
+  obtain ⟨a,b⟩ := h
+  by_cases u : x≤(k:ℝ)
+  · exact ⟨x,px,by linarith,u,by nlinarith,by nlinarith⟩
+  exact ⟨(k:ℝ),by linarith,by linarith,by linarith,by nlinarith,by nlinarith⟩
+
++ gi.period_repeat (D : GaussianDigits α) (Z : GaussianStrips α) (p : ℕ)
+    (hp : 100≤p) (pr : prime p) (shift : gi.period_step D Z p)
+    (V : FiniteDraw (ℕ → GaussInt)) (g K : ℕ) (pg : 0<g) (hv : gi.uniform V (p^(K+K)) g)
+    (w : ℕ → ℝ → ℝ) (mw : stair.mobile K w) (d : ℕ) (y : α) :
+    D.pair p (Z.point V g 0 ((p^d:ℕ):ℝ) w) y=D.pair p (Z.point V g (gi.label (p^d) 0) 1 w) y
+  exact gi.shift_period p hp pr (fun τ c => D.pair p (Z.point V g τ c w) y) (by intro τ l c h;exact shift V g K pg hv w mw τ l c h y) d

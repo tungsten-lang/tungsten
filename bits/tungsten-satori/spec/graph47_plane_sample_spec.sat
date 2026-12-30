@@ -1,5 +1,5 @@
-import graph47_plane_sample
-import graph47_normal_sample
+import graph47.plane_sample
+import graph47.normal_sample
 
 + pxt.bits : 44*(893+165-44) = 44616 ∧ 44616+6+44*(10+8)+18*9 = 45576 ∧ 45620-45576 = 44
   decide

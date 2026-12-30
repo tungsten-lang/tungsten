@@ -1,0 +1,112 @@
+-- Retain globally minimum explanations meeting all pins. The
+-- candidate sets for the original minimum problem never change.
+import log.pin
+
+-> mcf.select (f : qp.Rule) (cs : list mcf.Pin) (v : list (list ℕ)) : Prop :=
+  mcf.legal (mlp.clauses f False) cs ∧ mcf.respects cs v
+
+-> mcf.accept (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (ws : list mnc.Cert) : Prop :=
+  mlp.min_check d f t ws ∧ mcf.select f cs (map mnc.Cert.ids ws)
+
+-> mcf.valid (f : qp.Rule) (cs : list mcf.Pin) : Prop :=
+  mlp.ready f ∧ mcf.legal (mlp.clauses f False) cs
+
+-> mcf.factors (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) : list (list (list ℕ)) :=
+  mrf.prune (mcf.want cs) (mlp.options d f t) 0
+
+-> mcf.family (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) : list (list (list ℕ)) :=
+  if mcf.valid f cs then mco.grid (mcf.factors d f t cs) else []
+
+-> mcf.count (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) : ℕ :=
+  if mcf.valid f cs then mco.ways (mcf.factors d f t cs) else 0
+
++ mcf.width (d : ℕ) (f : qp.Rule) (t : pg.Test) (v : list (list ℕ)) (h : v ∈ mlp.all_min d f t) :
+    length v = length (mlp.clauses f False)
+  rw [mlp.all_at] at h
+  have a := mrf.shape (mlp.options d f t) v h.2
+  rw [mlp.options,mnc.factors,mco.length] at a; exact a
+
++ mrf.none (p : α → Prop) (xs : list α) :
+    (∀ a ∈ xs, ¬p a) → [] = filter p xs
+  induction xs with h a xs ih h
+  · rfl
+  · have e := h a (by rw [mem_cons]; left; rfl)
+    rw [mrf.cons,if_neg e]; apply ih
+    intro x m; exact h x (by rw [mem_cons]; right; exact m)
+
++ mrf.all (p : α → Prop) (xs : list α) :
+    (∀ a ∈ xs, p a) → filter p xs = xs
+  induction xs with h a xs ih h
+  · rfl
+  · have e := h a (by rw [mem_cons]; left; rfl)
+    have t := ih (by intro x m; exact h x (by rw [mem_cons]; right; exact m))
+    rw [mrf.cons,if_pos e,t]
+
++ mcf.stable (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) :
+    mcf.family d f t cs = filter (mcf.select f cs) (mlp.all_min d f t)
+  by_cases k : mcf.valid f cs
+  · rw [mcf.family,if_pos k,mcf.factors,mrf.stable,mlp.all_min,if_pos k.1]
+    apply mrf.ext_on
+    intro v m
+    have h : v ∈ mlp.all_min d f t := by rw [mlp.all_min,if_pos k.1]; exact m
+    rw [mcf.allow_iff _ cs v k.2 (mcf.width d f t v h),mcf.select]
+    exact ⟨by intro e; exact ⟨k.2,e⟩,by intro e; exact e.2⟩
+  · rw [mcf.family,if_neg k]
+    apply mrf.none
+    intro v m h; rw [mlp.all_at] at m; exact k ⟨m.1,h.1⟩
+
++ mcf.member (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (v : list (list ℕ)) :
+    v ∈ mcf.family d f t cs ↔ v ∈ mlp.all_min d f t ∧ mcf.select f cs v
+  rw [mcf.stable,mco.in_filter]
+
++ mcf.once (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) :
+    mco.unique (mcf.family d f t cs)
+  rw [mcf.stable]; exact mco.unique_filter _ _ (mlp.all_once d f t)
+
++ mcf.size (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) :
+    length (mcf.family d f t cs) = mcf.count d f t cs
+  by_cases h : mcf.valid f cs
+  · rw [mcf.family,mcf.count,if_pos h,if_pos h,mco.grid_size]
+  · rw [mcf.family,mcf.count,if_neg h,if_neg h]; rfl
+
++ mcf.bound (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) :
+    mcf.count d f t cs ≤ mlp.ways d f t
+  rw [←mcf.size,mcf.stable,←mlp.all_size]; exact mrf.bound _ _
+
++ mcf.unrestricted (d : ℕ) (f : qp.Rule) (t : pg.Test) :
+    mcf.family d f t [] = mlp.all_min d f t
+  rw [mcf.stable]; apply mrf.all; intro v m
+  simp only [mcf.select,mcf.legal,mcf.respects,all]
+
++ mcf.total (d : ℕ) (f : qp.Rule) (t : pg.Test) :
+    mcf.count d f t [] = mlp.ways d f t
+  rw [←mcf.size,mcf.unrestricted,mlp.all_size]
+
++ mcf.sound (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (v : list (list ℕ))
+    (m : v ∈ mcf.family d f t cs) :
+    mcf.accept d f t cs (mlp.rebuild d f t v) ∧ map mnc.Cert.ids (mlp.rebuild d f t v) = v
+  rw [mcf.member] at m
+  have a := mlp.all_sound d f t v m.1
+  rw [mcf.accept,a.2]; exact ⟨⟨a.1,m.2⟩,rfl⟩
+
++ mcf.complete (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (ws : list mnc.Cert)
+    (h : mcf.accept d f t cs ws) :
+    ∃ v, v ∈ mcf.family d f t cs ∧ mnc.matches ws v ∧
+      ∀ u ∈ mcf.family d f t cs, mnc.matches ws u → u = v
+  obtain ⟨v,m,a,j⟩ := mlp.all_complete d f t ws h.1
+  refine ⟨v,?_,a,?_⟩
+  · rw [mcf.member]; exact ⟨m,h.2.1,(mcf.match cs ws v a).mp h.2.2⟩
+  · intro u n e; rw [mcf.member] at n; exact j u n.1 e
+
++ mcf.positive (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) :
+    0 < mcf.count d f t cs ↔ ∃ ws, mcf.accept d f t cs ws
+  rw [←mcf.size,mco.positive]; constructor
+  · intro h; obtain ⟨v,m⟩ := h
+    exact ⟨mlp.rebuild d f t v,(mcf.sound d f t cs v m).1⟩
+  · intro h; obtain ⟨ws,k⟩ := h
+    obtain ⟨v,m,a,n⟩ := mcf.complete d f t cs ws k; exact ⟨v,m⟩
+
++ mcf.rates (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin)
+    (s : ℝ) (hs : 0 < s) (h : 0 < mcf.count d f t cs) : ¬pg.large (qp.attained d s f) t
+  rw [mcf.positive] at h; obtain ⟨ws,k⟩ := h
+  exact (mlp.min_rates d f k.1.1 t s hs).mp ⟨ws,k.1⟩

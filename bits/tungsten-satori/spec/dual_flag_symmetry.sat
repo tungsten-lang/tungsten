@@ -1,0 +1,5 @@
+import modular.dual_flag_symmetry
+
+#axioms cmat.eichler.hermitian_part
+#axioms cuwa.eichler.symmetrize
+#axioms cuwa.eichler.reduce_dual

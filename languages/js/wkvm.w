@@ -924,7 +924,7 @@ fn wk_vm_int_op(op, ab, bb) (i64 i64 i64) i64
   e = e ## JsNode
   t = e.a ## JsNode
   wk_throw_nullish(o, act, e) if js_nullish?(o)
-  js_setp_ic(o, t.b.str, v, wk_ic(t), act.f.strict)
+  js_setp_ic(o, t.b.str, v, wk_ic(t), act.strict)
   v
 
 # o[k] = v (assignment node e, op "=").
@@ -935,7 +935,7 @@ fn wk_vm_int_op(op, ab, bb) (i64 i64 i64) i64
       o[ii] = v
       return v
   wk_throw_nullish(o, act, e) if js_nullish?(o)
-  js_setv(o, k, v, act.f.strict)
+  js_setv(o, k, v, act.strict)
   v
 
 # The case index wk_switch takes for d in an all-literal switch (n: no case, no default).

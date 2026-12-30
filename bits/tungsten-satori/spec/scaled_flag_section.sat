@@ -1,0 +1,5 @@
+import modular.scaled_flag_section
+
+#axioms cuwa.scaled_flag.volume
+#axioms cuwa.scaled_flag.cancel
+#axioms cuwa.inverse_flag.entry

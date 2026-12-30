@@ -1,4 +1,4 @@
-import simple_pairing_graph
+import simple.pairing_graph
 
 -> trk.cycle (i j : ℕ) : ℝ := if i+1 = j ∨ j+1 = i ∨ i+4 = j ∨ j+4 = i then 1 else 0
 

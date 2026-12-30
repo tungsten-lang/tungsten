@@ -1,0 +1,9 @@
+import modular.synthesis_product
+
+#axioms amp.pi_weights.step
+#axioms amp.pi_fields.step
+#axioms amp.pi_weights.nonneg
+#axioms amp.pi_weights.total
+#axioms amp.pi_weights.probability
+#axioms amp.grid_bound.empty
+#axioms amp.grid_bound.product

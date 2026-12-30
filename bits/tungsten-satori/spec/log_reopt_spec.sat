@@ -1,6 +1,6 @@
 -- Removing row 0 destroys the original one-row contradiction.
 -- Rows 1 and 3 coincide, but each can pair with row 2.
-import log_reopt_rank
+import log.reopt_rank
 
 -> ro2.dead : qp.Rule := qp_lt (sc_arg 0) sc_one
 -> ro2.lt : qp.Rule := qp_lt (sc_arg 0) (sc_arg 1)

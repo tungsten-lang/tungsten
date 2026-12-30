@@ -1,0 +1,244 @@
+ordinal 24
+  identical to baseline except for branch destinations
+  9b051849  madd   x9, x2, x5, x6
+  92407929  and    x9, x9, #0x7fffffff
+  9353fd2a  asr    x10, x9, #19
+  9ac4214a  lsl    x10, x10, x4
+  8b07014a  add    x10, x10, x7
+  9240bd4a  and    x10, x10, #0xffffffffffff
+  d2ffff51  mov    x17, #-0x6000000000000
+  aa11014a  orr    x10, x10, x17
+  cb0d0151  sub    x17, x10, x13
+  9ace2e31  ror    x17, x17, x14
+  eb08023f  cmp    x17, x8
+  9a9f3231  csel   x17, x17, xzr, lo
+  f87179f1  ldr    x17, [x15, x17, lsl #3]
+  d2ffff4a  mov    x10, #-0x6000000000000
+  9a8a322a  csel   x10, x17, x10, lo
+  9370fd51  asr    x17, x10, #48
+  b1001a3f  cmn    x17, #0x6
+  54002241  b.ne   target
+  9340bd4a  sbfx   x10, x10, #0, #48
+  8b0a0021  add    x1, x1, x10
+  91000400  add    x0, x0, #0x1
+  aa0903e2  mov    x2, x9
+  eb03001f  cmp    x0, x3
+  54fffd2b  b.lt   target
+
+direct 25
+  identical to baseline except for branch destinations
+  9b051849  madd   x9, x2, x5, x6
+  92407929  and    x9, x9, #0x7fffffff
+  9353fd2a  asr    x10, x9, #19
+  9ac4214a  lsl    x10, x10, x4
+  8b07014a  add    x10, x10, x7
+  9240bd4a  and    x10, x10, #0xffffffffffff
+  d2ffff51  mov    x17, #-0x6000000000000
+  aa11014a  orr    x10, x10, x17
+  8a080151  and    x17, x10, x8
+  78b179d1  ldrsh  x17, [x14, x17, lsl #1]
+  ca91fe31  eor    x17, x17, x17, asr #63
+  f87179b0  ldr    x16, [x13, x17, lsl #3]
+  f87179f1  ldr    x17, [x15, x17, lsl #3]
+  eb0a021f  cmp    x16, x10
+  d2ffff4a  mov    x10, #-0x6000000000000
+  9a8a022a  csel   x10, x17, x10, eq
+  9370fd51  asr    x17, x10, #48
+  b1001a3f  cmn    x17, #0x6
+  54001e01  b.ne   target
+  9340bd4a  sbfx   x10, x10, #0, #48
+  8b0a0021  add    x1, x1, x10
+  91000400  add    x0, x0, #0x1
+  aa0903e2  mov    x2, x9
+  eb03001f  cmp    x0, x3
+  54fffd0b  b.lt   target
+
+shifted 26
+  identical to baseline except for branch destinations
+  9b051849  madd   x9, x2, x5, x6
+  92407929  and    x9, x9, #0x7fffffff
+  9353fd2a  asr    x10, x9, #19
+  9ac4214a  lsl    x10, x10, x4
+  8b07014a  add    x10, x10, x7
+  9240bd4a  and    x10, x10, #0xffffffffffff
+  d2ffff51  mov    x17, #-0x6000000000000
+  aa11014a  orr    x10, x10, x17
+  9acc2551  lsr    x17, x10, x12
+  8a080231  and    x17, x17, x8
+  78b179d1  ldrsh  x17, [x14, x17, lsl #1]
+  ca91fe31  eor    x17, x17, x17, asr #63
+  f87179b0  ldr    x16, [x13, x17, lsl #3]
+  f87179f1  ldr    x17, [x15, x17, lsl #3]
+  eb0a021f  cmp    x16, x10
+  d2ffff4a  mov    x10, #-0x6000000000000
+  9a8a022a  csel   x10, x17, x10, eq
+  9370fd51  asr    x17, x10, #48
+  b1001a3f  cmn    x17, #0x6
+  540019a1  b.ne   target
+  9340bd4a  sbfx   x10, x10, #0, #48
+  8b0a0021  add    x1, x1, x10
+  91000400  add    x0, x0, #0x1
+  aa0903e2  mov    x2, x9
+  eb03001f  cmp    x0, x3
+  54fffceb  b.lt   target
+
+partial 70
+  identical to baseline except for branch destinations
+  9b051849  madd   x9, x2, x5, x6
+  92407929  and    x9, x9, #0x7fffffff
+  9353fd2a  asr    x10, x9, #19
+  9ac4214a  lsl    x10, x10, x4
+  8b07014a  add    x10, x10, x7
+  9240bd4a  and    x10, x10, #0xffffffffffff
+  d2ffff51  mov    x17, #-0x6000000000000
+  aa11014a  orr    x10, x10, x17
+  9acc2551  lsr    x17, x10, x12
+  8a080231  and    x17, x17, x8
+  78b17971  ldrsh  x17, [x11, x17, lsl #1]
+  b1000a3f  cmn    x17, #0x2
+  54000100  b.eq   target
+  ca91fe31  eor    x17, x17, x17, asr #63
+  f87179b0  ldr    x16, [x13, x17, lsl #3]
+  f87179d1  ldr    x17, [x14, x17, lsl #3]
+  eb0a021f  cmp    x16, x10
+  d2ffff4a  mov    x10, #-0x6000000000000
+  9a8a022a  csel   x10, x17, x10, eq
+  1400002a  b      target
+  9e670186  fmov   d6, x12
+  9e670167  fmov   d7, x11
+  d29cb72c  mov    x12, #0xe5b9
+  f2a39c8c  movk   x12, #0x1ce4, lsl #16
+  f2c8edac  movk   x12, #0x476d, lsl #32
+  f2f7eb0c  movk   x12, #0xbf58, lsl #48
+  ca4a7951  eor    x17, x10, x10, lsr #30
+  9e660090  fmov   x16, d4
+  9b0c7e31  mul    x17, x17, x12
+  ca516e31  eor    x17, x17, x17, lsr #27
+  9b107e31  mul    x17, x17, x16
+  ca517e31  eor    x17, x17, x17, lsr #31
+  d379fe30  lsr    x16, x17, #57
+  4e010e01  dup.16b       v1, w16
+  8a080231  and    x17, x17, x8
+  9e6600ab  fmov   x11, d5
+  3cf16960  ldr    q0, [x11, x17]
+  6e228c03  cmeq.16b      v3, v0, v2
+  6e218c00  cmeq.16b      v0, v0, v1
+  4ea31c00  orr.16b       v0, v0, v3
+  0f0c8400  shrn.8b       v0, v0, #0x4
+  9e660010  fmov   x16, d0
+  dac00210  rbit   x16, x16
+  dac01210  clz    x16, x16
+  8b500a31  add    x17, x17, x16, lsr #2
+  3737feb0  tbnz   w16, #0x6, target
+  8a080231  and    x17, x17, x8
+  b8b179f0  ldrsw  x16, [x15, x17, lsl #2]
+  f100021f  cmp    x16, #0x0
+  ca90fe10  eor    x16, x16, x16, asr #63
+  f87079ab  ldr    x11, [x13, x16, lsl #3]
+  f87079d0  ldr    x16, [x14, x16, lsl #3]
+  fa4aa164  ccmp   x11, x10, #0x4, ge
+  54000081  b.ne   target
+  d2ffff4a  mov    x10, #-0x6000000000000
+  9a8a220a  csel   x10, x16, x10, hs
+  14000003  b      target
+  91000631  add    x17, x17, #0x1
+  17ffffe8  b      target
+  9e6600cc  fmov   x12, d6
+  9e6600eb  fmov   x11, d7
+  9370fd51  asr    x17, x10, #48
+  b1001a3f  cmn    x17, #0x6
+  54000f01  b.ne   target
+  9340bd4a  sbfx   x10, x10, #0, #48
+  8b0a0021  add    x1, x1, x10
+  91000400  add    x0, x0, #0x1
+  aa0903e2  mov    x2, x9
+  eb03001f  cmp    x0, x3
+  54fff76b  b.lt   target
+
+grouped 50
+  identical to baseline except for branch destinations
+  9b051849  madd   x9, x2, x5, x6
+  92407929  and    x9, x9, #0x7fffffff
+  9353fd2a  asr    x10, x9, #19
+  9ac4214a  lsl    x10, x10, x4
+  8b07014a  add    x10, x10, x7
+  9240bd4a  and    x10, x10, #0xffffffffffff
+  d2ffff51  mov    x17, #-0x6000000000000
+  aa11014a  orr    x10, x10, x17
+  ca4a7951  eor    x17, x10, x10, lsr #30
+  9e660090  fmov   x16, d4
+  9b0c7e31  mul    x17, x17, x12
+  ca516e31  eor    x17, x17, x17, lsr #27
+  9b107e31  mul    x17, x17, x16
+  ca517e31  eor    x17, x17, x17, lsr #31
+  d379fe30  lsr    x16, x17, #57
+  4e010e01  dup.16b       v1, w16
+  8a080231  and    x17, x17, x8
+  9e6600ab  fmov   x11, d5
+  3cf16960  ldr    q0, [x11, x17]
+  6e228c03  cmeq.16b      v3, v0, v2
+  6e218c00  cmeq.16b      v0, v0, v1
+  4ea31c00  orr.16b       v0, v0, v3
+  0f0c8400  shrn.8b       v0, v0, #0x4
+  9e660010  fmov   x16, d0
+  dac00210  rbit   x16, x16
+  dac01210  clz    x16, x16
+  8b500a31  add    x17, x17, x16, lsr #2
+  3737feb0  tbnz   w16, #0x6, target
+  8a080231  and    x17, x17, x8
+  b8b179f0  ldrsw  x16, [x15, x17, lsl #2]
+  f100021f  cmp    x16, #0x0
+  ca90fe10  eor    x16, x16, x16, asr #63
+  f87079ab  ldr    x11, [x13, x16, lsl #3]
+  f87079d0  ldr    x16, [x14, x16, lsl #3]
+  fa4aa164  ccmp   x11, x10, #0x4, ge
+  54000081  b.ne   target
+  d2ffff4a  mov    x10, #-0x6000000000000
+  9a8a220a  csel   x10, x16, x10, hs
+  14000003  b      target
+  91000631  add    x17, x17, #0x1
+  17ffffe8  b      target
+  9370fd51  asr    x17, x10, #48
+  b1001a3f  cmn    x17, #0x6
+  540006a1  b.ne   target
+  9340bd4a  sbfx   x10, x10, #0, #48
+  8b0a0021  add    x1, x1, x10
+  91000400  add    x0, x0, #0x1
+  aa0903e2  mov    x2, x9
+  eb03001f  cmp    x0, x3
+  54fff9eb  b.lt   target
+
+paired 33
+  9b051849  madd   x9, x2, x5, x6
+  92407929  and    x9, x9, #0x7fffffff
+  9353fd2a  asr    x10, x9, #19
+  9ac4214a  lsl    x10, x10, x4
+  8b07014a  add    x10, x10, x7
+  9240bd4a  and    x10, x10, #0xffffffffffff
+  d2ffff51  mov    x17, #-0x6000000000000
+  aa11014a  orr    x10, x10, x17
+  9b0c7d50  mul    x16, x10, x12
+  8a508111  and    x17, x8, x16, lsr #32
+  8a50c510  and    x16, x8, x16, lsr #49
+  78b179f1  ldrsh  x17, [x15, x17, lsl #1]
+  78b07970  ldrsh  x16, [x11, x16, lsl #1]
+  ca91fe31  eor    x17, x17, x17, asr #63
+  ca90fe10  eor    x16, x16, x16, asr #63
+  f87179ab  ldr    x11, [x13, x17, lsl #3]
+  eb0a017f  cmp    x11, x10
+  f87079ab  ldr    x11, [x13, x16, lsl #3]
+  fa4a1164  ccmp   x11, x10, #0x4, ne
+  9a912211  csel   x17, x16, x17, hs
+  f87179d1  ldr    x17, [x14, x17, lsl #3]
+  9e6600ab  fmov   x11, d5
+  d2ffff4a  mov    x10, #-0x6000000000000
+  9a8a022a  csel   x10, x17, x10, eq
+  9370fd51  asr    x17, x10, #48
+  b1001a3f  cmn    x17, #0x6
+  54000121  b.ne   target
+  9340bd4a  sbfx   x10, x10, #0, #48
+  8b0a0021  add    x1, x1, x10
+  91000400  add    x0, x0, #0x1
+  aa0903e2  mov    x2, x9
+  eb03001f  cmp    x0, x3
+  54fffc0b  b.lt   target

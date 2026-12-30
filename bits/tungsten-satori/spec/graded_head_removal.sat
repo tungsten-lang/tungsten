@@ -1,0 +1,4 @@
+import modular.graded_head_removal
+
+#axioms cuwa.strip_head.radius
+#axioms cuwa.strip_head.radical

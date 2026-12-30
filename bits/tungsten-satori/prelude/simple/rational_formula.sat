@@ -1,0 +1,55 @@
+-- Rational normalized lists give rational simple terms and
+-- rational unrestricted blocks for any rational multiplier.
+import finite.rational_product
+
+-> sfm.rational_formula (k r : ℕ) (x y : ℝ) : Prop :=
+  ∃ U V A B C D, sfm.simple x y k r U V A B C D ∧ spn.rat k k U ∧ spn.rat k k V ∧
+    spn.rat r k A ∧ spn.rat r k B ∧ spn.rat r k C ∧ spn.rat r k D
+
++ spn.transpose (k r : ℕ) (A : ℕ → ℕ → ℝ) (p : spn.rat k r A) :
+    spn.rat r k (sdl.cols A)
+  intro i hi j hj; exact p j hj i hi
+
++ spn.left_rat (k r : ℕ) (x : ℝ) (g : fsl.rational x) (A B : ℕ → ℕ → ℝ)
+    (p : spn.frame k r A B) (a : spn.rat k r A) (b : spn.rat k r B) :
+    spn.rat r k (spn.left k x A B)
+  have f := fsl.rationals
+  have v : fsl.rational 1 := ⟨1,rat_cast_one.real⟩
+  have t : fsl.rational (2*x) := by have o : 2*x = x+x := by ring; rw [o]; exact f.2.1 _ _ g g
+  intro i hi j hj
+  have e : fsl.rational (spn.gap k A B j)
+    have m := fsl.product fsl.rational f k _ _ (a j hj) (b j hj)
+    unfold spn.gap; rw [pow_two.real]; exact f.2.2.1 _ _ (f.2.2.2.1 _ _ m m) v
+  unfold spn.left
+  exact f.2.2.2.1 _ _ (f.2.2.2.2 _ _ t e (spn.nonzero k r A B p j hj)) (a j hj i hi)
+
++ sfm.rational_blocks (k r : ℕ) (x y : ℝ) (u : fsl.rational x) (v : fsl.rational y)
+    (U V A B C D : ℕ → ℕ → ℝ) (h : sfm.simple x y k r U V A B C D)
+    (a : spn.rat r k A) (b : spn.rat r k B) (c : spn.rat r k C) (d : spn.rat r k D) :
+    sfm.rational_formula k r x y
+  have f := fsl.rationals
+  have z : ∀ i < k, ∀ j < k, ∀ l < k, ∀ m < k, fsl.rational (U i j*V l m)
+    intro i hi j hj l hl m hm
+    have r1 : fsl.rational (sfm.kernel x y i j l m)
+      unfold sfm.kernel; apply f.2.1
+      · by_cases p : i = l ∧ j = m
+        · rw [if_pos p]; exact u
+        · rw [if_neg p]; exact f.1
+      · by_cases p : i = m ∧ j = l
+        · rw [if_pos p]; exact v
+        · rw [if_neg p]; exact f.1
+    have r2 : fsl.rational (∑ t < r, A i t*B j t*C l t*D m t)
+      apply fsl.sum fsl.rational f; intro t ht
+      exact f.2.2.2.1 _ _ (f.2.2.2.1 _ _ (f.2.2.2.1 _ _ (a i hi t ht) (b j hj t ht)) (c l hl t ht)) (d m hm t ht)
+    have e : U i j*V l m = sfm.kernel x y i j l m-(∑ t < r, A i t*B j t*C l t*D m t) := by rw [h i hi j hj l hl m hm]; ring
+    rw [e]; exact f.2.2.1 _ _ r1 r2
+  obtain ⟨W,Z,p,q,t⟩ := fsl.factor k (fun i j l m => U i j*V l m) U V (by intro i hi j hj l hl m hm; rfl) z
+  refine ⟨W,Z,A,B,C,D,?_,p,q,a,b,c,d⟩
+  intro i hi j hj l hl m hm; rw [h i hi j hj l hl m hm,t i hi j hj l hl m hm]
+
++ spn.formula (k r : ℕ) (y : 2*r = k*(k+1)) (x : ℝ) (g : fsl.rational x)
+    (A B : ℕ → ℕ → ℝ) (p : spn.frame k r A B) (a : spn.rat k r A) (b : spn.rat k r B) :
+    sfm.rational_formula k r x x
+  obtain ⟨U,V,h⟩ := spn.simple k r y x A B p
+  have t := spn.transpose k r B b
+  exact sfm.rational_blocks k r x x g g U V _ _ _ _ h (spn.left_rat k r x g A B p a b) (spn.transpose k r A a) t t

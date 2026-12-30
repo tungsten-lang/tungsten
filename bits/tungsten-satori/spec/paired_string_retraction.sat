@@ -1,0 +1,4 @@
+import modular.paired_string_retraction
+
+#axioms cuwa.string.axis_integral
+#axioms cuwa.string.retraction

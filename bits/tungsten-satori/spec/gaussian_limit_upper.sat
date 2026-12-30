@@ -1,0 +1,5 @@
+import modular.gaussian_limit_upper
+
+#axioms rd.bound
+#axioms rd.energy
+#axioms rd.rigid

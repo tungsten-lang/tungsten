@@ -1,0 +1,43 @@
+-- Sum the mixed differences against integer cut demands. Counting
+-- both orders keeps the finite bounds in natural numbers.
+import dyadic.circular_linear
+import dyadic.hyperfan
+
+-> darc.toll (d n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (i j : ℕ) : ℕ :=
+  dhx.toll d n (darc.arc i j) P c
+
+-> darc.count (d n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) : ℕ :=
+  ∑ i < d+2, (∑ j < d+2, darc.toll d n P c i j)
+
+-> db.circular_tests (d m n : ℕ) (P Q : ℕ → ℕ → Prop) (c b : ℕ → ℕ) : Prop :=
+  ∀ i < d+2, ∀ j < d+2, i ≠ j → darc.toll d n P c i j ≤ darc.toll d m Q b i j
+
++ darc.cast (d n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (i j : ℕ) :
+    (darc.toll d n P c i j:ℝ) = darc.test d n P (fun k => (c k:ℝ)) i j
+  unfold darc.toll; unfold dhx.toll; unfold darc.test; rw [cast_sum.real]
+  apply sum_below.congr; intro k hk; unfold darc.hit
+  by_cases p : db.crosses d (darc.arc i j) (P k)
+  · rw [if_pos p,if_pos p]; ring
+  rw [if_neg p,if_neg p,cast_zero.real]; ring
+
++ darc.zero (d n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (i : ℕ) :
+    darc.test d n P (fun k => (c k:ℝ)) i i = 0
+  unfold darc.test; apply sum_below.eq_zero.real; intro k hk; rw [darc.empty]; ring
+
++ darc.count_cast (d n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) :
+    (darc.count d n P c:ℝ) = darc.mass (d+2) (darc.test d n P (fun k => (c k:ℝ)))
+  unfold darc.count; unfold darc.mass; rw [cast_sum.real]
+  apply sum_below.congr; intro i hi; rw [cast_sum.real]
+  apply sum_below.congr; intro j hj; exact darc.cast d n P c i j
+
++ darc.counts (d m n : ℕ) (P Q : ℕ → ℕ → Prop) (c b : ℕ → ℕ) (q : db.circular_tests d m n P Q c b) :
+    darc.count d n P c ≤ darc.count d m Q b
+  unfold darc.count; apply sum_le.nat; intro i hi; apply sum_le.nat; intro j hj
+  by_cases r : i = j
+  · rw [r,←cast_le.real,darc.cast,darc.cast,darc.zero,darc.zero]; linarith
+  exact q i hi j hj r
+
++ darc.bill_mix (d n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (s : ℝ) (H : db.Old → ℝ) :
+    4*darc.mix (d+2) (darc.weight d s H) (darc.test d n P (fun k => (c k:ℝ))) =
+    (∑ t < n, (c t:ℝ)*darc.value d (dhx.edge H) (P t))+darc.excess d s H*(darc.count d n P c:ℝ)
+  rw [darc.correct d s H _ (darc.zero d n P c),darc.count_cast,darc.linear,darc.value]

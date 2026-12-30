@@ -1,0 +1,35 @@
+-- The middle readings of the coordinate map are the target
+-- head and the source center, in that order.
+import modular.graded_lift_orthogonality
+import modular.matrix_annihilating_columns
+import modular.graded_link_projection
+import modular.graded_link_rotation
+
++ cuwa.lift.head (n b k p : ℕ) (len : n=b+(2*k+1)) (H A Y : ℕ → ℕ → ℂ) (c : ℂ)
+    (i j : ℕ) (hi : i<b) :
+    cmat.mul n (cuwa.lift n b k p H A c) Y (k-p+i) j=Y i j
+  have e : ∀ t<n, cuwa.lift n b k p H A c (k-p+i) t=cmat.id i t
+    intro t ht; have sub : k-p+i-(k-p)=i := by omega
+    unfold cuwa.lift cuwa.lift_map; rw [if_pos (by omega),if_neg (by omega),sub]
+  have id := cmat.mul_id_left n Y i j (by omega)
+  unfold cmat.mul at id ⊢; rw [←id]; apply csum.congr; intro x hx; rw [e x hx]
+
++ cuwa.lift.center (n b k p : ℕ) (len : n=b+(2*k+1)) (H A X Y : ℕ → ℕ → ℂ) (c : ℂ)
+    (nz : c≠complex.zero) (herm : cmat.eq_on n (cmat.adj H) H) (unit : cmat.is_unitary n H A)
+    (mid : ∀ t<n, H (b+k) t=complex.mul c (cmat.id (b+k) t))
+    (j : ℕ) (image : ∀ t<n, cmat.mul n A X t j=Y t j) :
+    cmat.mul n (cuwa.lift n b k p H A c) Y (k-p+b) j=X (b+k) j
+  have e : cmat.mul n (cuwa.lift n b k p H A c) Y (k-p+b) j=
+      complex.mul (complex.inv c) (cmat.mul n (cmat.adj (cmat.mul n H A)) Y (b+k) j)
+    unfold cmat.mul; rw [←csum.scale_left]; apply csum.congr; intro t ht
+    unfold cuwa.lift cuwa.lift_map; rw [if_neg (by omega)]
+    change complex.mul (complex.mul (complex.inv c) (cmat.adj (cmat.mul n H A) (b+k) t)) (Y t j)=complex.mul (complex.inv c) (complex.mul (cmat.adj (cmat.mul n H A) (b+k) t) (Y t j))
+    rw [complex.mul_assoc]
+  have r : ∀ t<n, cmat.adj (cmat.mul n H A) (b+k) t=cmat.mul n (cmat.adj A) H (b+k) t
+    intro t ht; rw [cmat.adj_mul]
+    apply cmat.mul_congr_right; intro x hx; exact herm x hx t ht
+  have val : cmat.mul n H X (b+k) j=complex.mul c (X (b+k) j)
+    rw [←cmat.mul_id_left n X (b+k) j (by omega)]
+    unfold cmat.mul; rw [←csum.scale_left]; apply csum.congr; intro t ht
+    rw [mid t ht,complex.mul_assoc]
+  rw [e,cmat.mul_congr_left _ _ _ _ _ _ r,cmat.mul_assoc,cmat.unitary.pull_column n H A X Y unit j image (b+k) (by omega),val,←complex.mul_assoc,complex.inv_mul_cancel c nz,complex.one_mul]

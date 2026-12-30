@@ -1,0 +1,6 @@
+import modular.orbit_overlap_lengths
+
+#axioms oc.size
+#axioms oc.part
+#axioms oc.same
+#axioms oc.on_top

@@ -1,0 +1,9 @@
+/work/
+/out/
+!/src/
+/src/kernels.metal
+/src/kernels.cu
+!/capture/*.log
+!/capture/*.out
+/capture/mersenne.txt
+/score/out/

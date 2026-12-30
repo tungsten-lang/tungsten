@@ -1,0 +1,22 @@
+-- For a singleton there is no restriction on the separation radius.
+import modular.relative_matrix_packing
+
++ fcoord.zoom.loose (n : ℕ) (a : ℕ → ℝ) (nn : ∀ i<n, 0≤a i) :
+    ∃ ε, 0<ε ∧ ∀ i<n, fcoord.zoom (a i) ε≤2
+  have t : 0≤(∑ i<n, a i) := sum_nonneg.real _ _ nn
+  have pos : 0<1+4*(∑ i<n, a i) := by linarith
+  refine ⟨1+4*(∑ i<n, a i),pos,?_⟩; intro i hi
+  have u := single_le_sum.real a n i nn hi
+  have v := (div_le_iff.real (4*a i) 1 _ pos).mpr (by linarith)
+  unfold fcoord.zoom;linarith
+
++ packing.point_cost (r k f : ℕ) (rp : 1≤r) (kp : k≤r) (places : f≤r^3)
+    (B d : ℝ) (big : 1≤B) (dim : d≤B^(2*r^5)) :
+    d*B^((44*(r+k)^2+3)*f)≤B^(200*r^5)
+  have a : 44*(r+k)^2+3≤192*(r*r) := by nlinarith
+  have u := mul_le_mul_of_nonneg_right.nat _ _ f a (by omega)
+  have v := mul_le_mul_of_nonneg_left.nat _ _ (192*(r*r)) places (by omega)
+  have e : 2*r^5+(44*(r+k)^2+3)*f≤200*r^5 := by nlinarith
+  have t := mul_le_mul_of_nonneg_right.real _ _ _ dim (pow_nonneg.real B ((44*(r+k)^2+3)*f) (by linarith))
+  rw [←pow_add.real] at t
+  exact le_trans.real _ _ _ t (pow_le_pow_right.real B _ _ big e)

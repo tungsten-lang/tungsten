@@ -1,0 +1,40 @@
+-- Work directly in the output coordinates. A parameter may be
+-- central even if the chosen anchors do not span this whole space.
+import finite.signed_opposite
+import finite.central_family
+
+-> fjb.adj (d : ℕ) (H : α → (ℕ → ℝ) → ℕ → ℝ) : Prop :=
+  ∀ i u v, finite_l2.dot d (H i u) v = finite_l2.dot d u (H i v)
+
+-> fjb.center (d : ℕ) (H : α → (ℕ → ℝ) → ℕ → ℝ) (x : α) : Prop :=
+  ∀ i u v, finite_l2.dot d (H x (H i u)) v = finite_l2.dot d (H i (H x u)) v
+
+-> fjb.quiet (d : ℕ) (H : α → (ℕ → ℝ) → ℕ → ℝ) (u : ℕ → ℝ) : Prop :=
+  ∀ i j z, finite_l2.dot d (H i (H j u)) z = finite_l2.dot d (H j (H i u)) z
+
+-> fjb.laws (d : ℕ) (S : α → ℕ → ℝ) (H : α → (ℕ → ℝ) → ℕ → ℝ) : Prop :=
+  fjb.adj d H ∧ (∀ i j z, finite_l2.dot d (H i (S j)) z = finite_l2.dot d (H j (S i)) z) ∧
+    ∀ u v, ∃ p, ∀ x, finite_l2.dot d v (H x u) = finite_l2.dot d p (S x)
+
++ fjb.central (d : ℕ) (S : α → ℕ → ℝ) (H : α → (ℕ → ℝ) → ℕ → ℝ) (h : fjb.laws d S H)
+    (x : α) (e : fjb.center d H x) : fjb.quiet d H (S x)
+  intro i j z
+  rw [h.1 i,h.1 j (H i (S x)),h.2.1 j x,h.2.1 i x,←h.1 i,←h.1 j (H x (S i)),
+    ←e i,←e j,h.1 x,h.1 x (H j (S i)),h.2.1 i j]
+
++ fjb.slide (d : ℕ) (H : α → (ℕ → ℝ) → ℕ → ℝ) (h : fjb.adj d H)
+    (x : α) (e : fjb.center d H x) (i j : α) (u z : ℕ → ℝ) :
+    finite_l2.dot d (H i (H j u)) (H x z) = finite_l2.dot d (H i (H j (H x u))) z
+  rw [←h x,e i,h i,e j,←h i]
+
++ fjb.move (d : ℕ) (H : α → (ℕ → ℝ) → ℕ → ℝ) (h : fjb.adj d H)
+    (x : α) (e : fjb.center d H x) (i j : α) (u z : ℕ → ℝ) :
+    finite_l2.dot d (H x (fpl.com H i j u)) z = finite_l2.dot d (fpl.com H i j (H x u)) z
+  rw [h x,fpl.com,fpl.sub,fpl.sub,fjb.slide d H h x e i j,fjb.slide d H h x e j i]
+
++ fjb.orth (d : ℕ) (H : α → (ℕ → ℝ) → ℕ → ℝ) (h : fjb.adj d H)
+    (i j : α) (u z : ℕ → ℝ) (q : fjb.quiet d H z) :
+    finite_l2.dot d (fpl.com H i j u) z = 0
+  have p := q i j u
+  rw [h i,h j (H i z),finite_l2.dot_comm d (H j z),finite_l2.dot_comm d (H i z)] at p
+  rw [fpl.com,fpl.sub,h i,h j (H i u)]; linarith

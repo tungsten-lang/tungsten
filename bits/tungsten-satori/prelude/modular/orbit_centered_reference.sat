@@ -1,0 +1,28 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Earlier coordinates see neither full stack. To retain this
+-- through averaging, carry only their products with the opposites.
+import modular.orbit_full_exchange
+
++ oc.center (D : GaussianDigits α) (p N : ℕ) (S : ℕ → ℕ → α → Prop)
+    (fr : bp.frame D p) (K : ResidueCone β) (A : α → β) (r : rc.local D p K A) (h : oc.room D N S)
+    (X Y : ℕ → ℕ → α) (u : oc.flag D N S X Y)
+    (a : oc.anchor D (rc.pull K A) N S (oc.total D X Y))
+    (n : ℕ) (hn : n<N) (j m : ℕ) (z : β)
+    (env : rc.envelope K (fun i => A (oc.half D X Y n (j+i))) m z) :
+    K.inner (A (D.space.join (oc.total D X Y n (j+(m+1))) (oc.total D X Y (n+1) (j+(m+1))))) z≤0
+  set l := j+(m+1) with el
+  have top : n+1≤N := by omega
+  have old : n≤N := by omega
+  have aux : ∀ o, (∀ i, i<l → ∀ x, S N i x → 0≤D.inner x o) → 0≤K.inner (A o) z
+    intro o known
+    rw [r.1.1]
+    apply env (A o) 0
+    intro i hi
+    have site := oc.up D N S h _ top _ _ (u.2.2.1 n hn (j+i))
+    exact le_trans.real _ _ _ (known (j+i) (by omega) _ site) (bp.red_ge D p _ fr.2.1 fr.2.2.2.2 r.2.2.2 (oc.half D X Y n (j+i)) o)
+  obtain ⟨b,rev,_,cost⟩ := a.2 n old l
+  obtain ⟨w,rw',all,cw⟩ := a.2 (n+1) top l
+  have small := h.1 n (n+1) (by omega) top l _ (u.2.1 n old l).2
+  have l1 := rc.opposite D p K A fr r _ b rev z
+  have l2 := rc.undo D p K A fr r _ _ w rw' (all _ small) z
+  linarith [aux b cost,aux w cw]

@@ -1,0 +1,6 @@
+import modular.busemann_pairing_bounds
+
+#axioms bp.base
+#axioms bp.pairing
+#axioms bp.defect
+#axioms bp.mutual

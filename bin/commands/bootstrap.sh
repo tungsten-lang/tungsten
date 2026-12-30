@@ -17,6 +17,14 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 . "$ROOT/bin/commands/system_deps.sh"
 cd "$ROOT"
+
+# TLS=1 / TUNGSTEN_TLS=1 asks for TLS in the programs a compiler builds. The
+# toolchain itself is built on a runtime without TLS, and a TLS=1 link refuses
+# such a runtime (bin/commands/build.w does the same, in the same words).
+if [ -n "${TLS+x}" ] || [ -n "${TUNGSTEN_TLS+x}" ]; then
+  printf '%s\n' "tungsten bootstrap: TLS=1 is not applied to the toolchain's own build: the compiler and the bits are built without TLS (the programs they compile with TLS=1 get it)" >&2
+  unset TLS TUNGSTEN_TLS
+fi
 . "$ROOT/bin/commands/bootstrap_helpers.sh"
 . "$ROOT/bin/commands/config.sh"
 tungsten_load_build_config

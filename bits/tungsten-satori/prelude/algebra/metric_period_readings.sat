@@ -1,0 +1,66 @@
+-- A representative of a coefficient vector from its metric readings.  The
+-- readings may determine only a coset of the kernel of the ambient metric.
+import algebra.metric_evaluation_rows
+import algebra.period_unfolding
+
+-> MetricFrame.from_readings (S : MetricFrame) (d : Vec (S.ambient)) : Vec (S.ambient) :=
+  let I := S.metric_samples in cmat.apply I.size (I.cardinals S.ambient (fun r i => S.metric i r)) (I.values d)
+
++ MetricFrame.from_readings_eval (S : MetricFrame) (u d : Vec (S.ambient)) :
+    cmat.apply S.ambient (fun _ => u) (S.from_readings d) 0=S.read_row u d
+  unfold MetricFrame.read_row FunctionSamples.observe MetricFrame.from_readings; rw [cmat.apply_mul_fun]
+
++ MetricFrame.from_readings_spec (S : MetricFrame) (v d : Vec (S.ambient))
+    (given : ∀ i<S.ambient, d i=cmat.apply S.ambient S.metric v i) (i : ℕ) (hi : i<S.ambient) :
+    cmat.apply S.ambient S.metric (S.from_readings d) i=d i
+  have visible : S.visible_row (S.metric i)
+    intro z null; exact null i hi
+  have read := (MetricFrame.read_row_iff S (S.metric i)).mp visible v
+  have same := MetricFrame.read_row_congr S (S.metric i) d (cmat.apply S.ambient S.metric v) given
+  change cmat.apply S.ambient (fun _ => S.metric i) (S.from_readings d) 0=d i
+  rw [MetricFrame.from_readings_eval,same,←read]; exact (given i hi).symm
+
+#axioms MetricFrame.from_readings_eval
+#axioms MetricFrame.from_readings_spec
+
+-- Evaluate a discrepancy against f without assuming the discrepancy vanishes
+-- pointwise. The orbit is unnormalized, as in the Petersson class sum.
++ complex_integral_rules.orbit_difference (J : (α → ℂ) → ℂ → Prop) (hJ : complex_integral_rules J)
+    (n : ℕ) (T : ℕ → α → α) (f g common : α → ℂ) (k u v : ℂ)
+    (left : J (period.test f g) u) (right : J (period.test f common) v)
+    (fixed : ∀ y<n, ∀ x : α, f (T y x)=f x)
+    (move : ∀ y<n, J (fun x => period.test f common (T y x)) v) :
+    J (period.test f (fun x => complex.sub (complex.mul k (g x)) (csum n (fun y => common (T y x)))))
+      (complex.sub (complex.mul k u) (complex.mul (complex.of_real (n : ℝ)) v))
+  set orbit := fun x => csum n (fun y => common (T y x)) with ho
+  set mass := complex.mul (complex.of_real (n : ℝ)) v with hm
+  have sum := complex_integral_rules.orbit_test J hJ n T f common v fixed move; rw [←ho,←hm] at sum
+  have neg := hJ.scale (complex.neg complex.one) _ _ sum
+  have pair := hJ.add _ _ _ _ (hJ.scale k _ _ left) neg
+  have expr : (fun x => complex.add (complex.mul k (period.test f g x)) (complex.mul (complex.neg complex.one) (period.test f orbit x)))=period.test f (fun x => complex.sub (complex.mul k (g x)) (orbit x))
+    funext x; unfold period.test; ring
+  have value : complex.add (complex.mul k u) (complex.mul (complex.neg complex.one) mass)=complex.sub (complex.mul k u) mass := by ring
+  rw [expr,value,ho] at pair; exact pair
+
+#axioms complex_integral_rules.orbit_difference
+
+-- Orthogonality of a right-translate sum to an invariant test. This only
+-- uses the integral of the whole error and its translated copies.
++ complex_integral_rules.zero_of_orbit_sum (J : (α → ℂ) → ℂ → Prop) (hJ : complex_integral_rules J)
+    (n : ℕ) (T : ℕ → α → α) (f g : α → ℂ) (u : ℂ) (positive : 0<n)
+    (integrable : J (period.test f g) u) (fixed : ∀ y<n, ∀ x : α, f (T y x)=f x)
+    (move : ∀ y<n, J (fun x => period.test f g (T y x)) u)
+    (cancel : ∀ x : α, csum n (fun y => g (T y x))=complex.zero) :
+    u=complex.zero
+  have total := complex_integral_rules.orbit_test J hJ n T f g u fixed move
+  have zero : period.test f (fun x => csum n (fun y => g (T y x)))=(fun _ => complex.zero)
+    funext x; unfold period.test; rw [cancel x,complex.mul_zero]
+  rw [zero] at total
+  have killed := hJ.unique _ _ _ total hJ.zero
+  set mass := complex.of_real (n : ℝ) with hm
+  have nz : mass≠complex.zero := by rw [hm]; exact complex.of_real_nat_ne_zero n positive
+  calc
+    u=complex.mul (complex.mul (complex.inv mass) mass) u := by rw [complex.mul_comm (complex.inv mass) mass,complex.mul_inv_cancel mass nz,complex.one_mul]
+    _=complex.zero := by rw [complex.mul_assoc,killed,complex.mul_zero]
+
+#axioms complex_integral_rules.zero_of_orbit_sum

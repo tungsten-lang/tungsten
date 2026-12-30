@@ -1,0 +1,17 @@
+build,symbol,address,functions,split_pages,words,mov_x,mov_w,ldr_sp,str_sp,adjacent_reload,reverse_copy
+armcopy,_w:BigInt#+__ovl_BigInt,0x1000e6500,1,0,84,22,0,2,2,0,0
+armcopy,_w:other,0x1000f0fc0,1,1,3232,448,2,21,6,1,0
+armcopy,_w:big_ops,0x1000f4240,1,0,7860,1008,0,876,299,0,9
+armcopy,_w_strbuf_try_fill,0x100100f10,1,0,108,12,0,0,0,0,0
+armcopy,_w_bit_shl,0x10010ca40,1,0,200,25,0,9,9,0,0
+armcopy,_w_bigint_loop_add,0x10010d5c0,1,0,104,14,0,3,3,0,0
+armcopy,_w_preflight,0x10010faf0,1,0,40,5,0,2,2,0,0
+armcopy,all,,1806,47,515566,64808,411,27747,15560,134,97
+current,_w:BigInt#+__ovl_BigInt,0x1000e5320,1,0,84,22,0,2,2,0,0
+current,_w:other,0x1000f0000,1,0,4096,448,2,21,6,1,0
+current,_w:big_ops,0x1000f4000,1,0,7372,1062,0,459,175,0,9
+current,_w_strbuf_try_fill,0x1001001d0,1,0,108,12,0,0,0,0,0
+current,_w_bit_shl,0x10010c000,1,0,200,25,0,9,9,0,0
+current,_w_bigint_loop_add,0x10010cb80,1,0,104,14,0,3,3,0,0
+current,_w_preflight,0x10010f070,1,0,40,5,0,2,2,0,0
+current,all,,1806,39,515034,65301,411,25812,14144,123,97

@@ -1,0 +1,3 @@
+import modular.split_projection_dual
+
+#axioms cuwa.negative_rows.dual

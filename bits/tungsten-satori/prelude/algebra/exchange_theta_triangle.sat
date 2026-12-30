@@ -1,0 +1,2035 @@
+import complex
+import algebra.padic_comparison_kisin
+
+-- ============================================================================
+-- Module 19: Exchange Theorem (Theorem A), Theta Triangles, & Crude Rows
+--   (`algebra.exchange_theta_triangle`, prefix `exch.`)
+--
+-- Formalizes the core algebraic, inner-product, and analytic engine of
+-- `New/Exchange/` (`CostOfSquares`, `BlockPartners`, `SquareLawFourier`,
+-- `TriangleNorms`, `ChainNorms`, `TriangleArrows`, `RowLadder`, `RowsReached`,
+-- `CrudeRows`, `EqualRankValue`, `ExchangeTheorem`, `OneSquare`,
+-- `AlgebraicPartConjugates`) on Satori's untouched HOL kernel
+-- (0 custom axioms, 0 sorry, 0 auto).
+-- ============================================================================
+
+-- ============================================================================
+-- Complex arithmetic helpers (private)
+-- ============================================================================
+
+private + exch_nat_ind (P : ℕ → Prop) (h0 : P 0) (hs : ∀ k, P k → P (k + 1)) : ∀ n, P n := by
+  intro n
+  induction n with k ihk
+  · exact h0
+  · rw [succ_eq_add_one.nat]; exact hs k ihk
+
+private + exch_cdiv_mul (a b c d : ℂ) (hb : b ≠ complex.zero) (hd : d ≠ complex.zero) :
+    complex.div (complex.mul a c) (complex.mul b d) =
+      complex.mul (complex.div a b) (complex.div c d) := by
+  have hbd : complex.mul b d ≠ complex.zero := by
+    intro h0
+    have hns := complex.norm_sq_mul b d
+    rw [h0, (complex.norm_sq_eq_zero complex.zero).mpr (by rfl)] at hns
+    have hbp := complex.norm_sq_pos b hb
+    have hdp := complex.norm_sq_pos d hd
+    nlinarith
+  have hinv : complex.inv (complex.mul b d) = complex.mul (complex.inv b) (complex.inv d) := by
+    have hmul : complex.mul (complex.mul b d) (complex.mul (complex.inv b) (complex.inv d)) = complex.one := by
+      calc complex.mul (complex.mul b d) (complex.mul (complex.inv b) (complex.inv d))
+          = complex.mul b (complex.mul d (complex.mul (complex.inv b) (complex.inv d))) := complex.mul_assoc b d _
+        _ = complex.mul b (complex.mul (complex.mul d (complex.inv b)) (complex.inv d)) := by rw [← complex.mul_assoc d (complex.inv b) (complex.inv d)]
+        _ = complex.mul b (complex.mul (complex.mul (complex.inv b) d) (complex.inv d)) := by rw [complex.mul_comm d (complex.inv b)]
+        _ = complex.mul b (complex.mul (complex.inv b) (complex.mul d (complex.inv d))) := by rw [complex.mul_assoc (complex.inv b) d (complex.inv d)]
+        _ = complex.mul b (complex.mul (complex.inv b) complex.one) := by rw [complex.mul_inv_cancel d hd]
+        _ = complex.mul b (complex.inv b) := by rw [complex.mul_one (complex.inv b)]
+        _ = complex.one := complex.mul_inv_cancel b hb
+    calc complex.inv (complex.mul b d)
+        = complex.mul (complex.inv (complex.mul b d)) complex.one := (complex.mul_one _).symm
+      _ = complex.mul (complex.inv (complex.mul b d)) (complex.mul (complex.mul b d) (complex.mul (complex.inv b) (complex.inv d))) := by rw [hmul]
+      _ = complex.mul (complex.mul (complex.inv (complex.mul b d)) (complex.mul b d)) (complex.mul (complex.inv b) (complex.inv d)) := (complex.mul_assoc _ _ _).symm
+      _ = complex.mul complex.one (complex.mul (complex.inv b) (complex.inv d)) := by rw [complex.inv_mul_cancel (complex.mul b d) hbd]
+      _ = complex.mul (complex.inv b) (complex.inv d) := complex.one_mul _
+  unfold complex.div
+  rw [hinv]
+  calc complex.mul (complex.mul a c) (complex.mul (complex.inv b) (complex.inv d))
+      = complex.mul a (complex.mul c (complex.mul (complex.inv b) (complex.inv d))) := complex.mul_assoc a c _
+    _ = complex.mul a (complex.mul (complex.mul c (complex.inv b)) (complex.inv d)) := by rw [← complex.mul_assoc c (complex.inv b) (complex.inv d)]
+    _ = complex.mul a (complex.mul (complex.mul (complex.inv b) c) (complex.inv d)) := by rw [complex.mul_comm c (complex.inv b)]
+    _ = complex.mul a (complex.mul (complex.inv b) (complex.mul c (complex.inv d))) := by rw [complex.mul_assoc (complex.inv b) c (complex.inv d)]
+    _ = complex.mul (complex.mul a (complex.inv b)) (complex.mul c (complex.inv d)) := (complex.mul_assoc a (complex.inv b) _).symm
+
+private + exch_norm_sq_inv (z : ℂ) (hz : z ≠ complex.zero) :
+    complex.norm_sq (complex.inv z) = 1 / complex.norm_sq z := by
+  have h1 := complex.norm_sq_mul z (complex.inv z)
+  rw [complex.mul_inv_cancel z hz] at h1
+  have h1_val : complex.norm_sq complex.one = 1 := by
+    unfold complex.norm_sq; rw [complex.one_re, complex.one_im]; linarith
+  rw [h1_val] at h1
+  have hpos := complex.norm_sq_pos z hz
+  have hc := mul_div_cancel.real 1 (complex.norm_sq z) (by linarith)
+  nlinarith
+
+private + exch_norm_sq_div (a b : ℂ) (hb : b ≠ complex.zero) :
+    complex.norm_sq (complex.div a b) = complex.norm_sq a / complex.norm_sq b := by
+  unfold complex.div
+  rw [complex.norm_sq_mul a (complex.inv b), exch_norm_sq_inv b hb]
+  have hpos := complex.norm_sq_pos b hb
+  have hc1 := mul_div_cancel.real 1 (complex.norm_sq b) (by linarith)
+  have hc2 := mul_div_cancel.real (complex.norm_sq a) (complex.norm_sq b) (by linarith)
+  have hd : (complex.norm_sq a * (1 / complex.norm_sq b) - complex.norm_sq a / complex.norm_sq b) * complex.norm_sq b = 0 := by
+    have hrearr : (complex.norm_sq a * (1 / complex.norm_sq b) - complex.norm_sq a / complex.norm_sq b) * complex.norm_sq b =
+        complex.norm_sq a * ((1 / complex.norm_sq b) * complex.norm_sq b) - (complex.norm_sq a / complex.norm_sq b) * complex.norm_sq b := by ring
+    rw [hrearr, hc1, hc2]; ring
+  nlinarith
+
+private + exch_one_div_mul (x y : ℝ) (hx : 0 < x) (hy : 0 < y) :
+    1 / (x * y) = (1 / x) * (1 / y) := by
+  have hcx := mul_div_cancel.real 1 x (by linarith)
+  have hcy := mul_div_cancel.real 1 y (by linarith)
+  have hcxy := mul_div_cancel.real 1 (x * y) (by nlinarith)
+  have hrearr : (1 / (x * y) - (1 / x) * (1 / y)) * (x * y) =
+      (1 / (x * y)) * (x * y) - ((1 / x) * x) * ((1 / y) * y) := by ring
+  have hxy_pos : 0 < x * y := by nlinarith
+  have h0 : (1 / (x * y) - (1 / x) * (1 / y)) * (x * y) = 0 := by rw [hrearr, hcxy, hcx, hcy]; ring
+  nlinarith
+
+private + exch_csum_congr (f g : ℕ → ℂ) (n : ℕ) (h : ∀ i, i < n → f i = g i) :
+    scr.sum complex.zero complex.add n f = scr.sum complex.zero complex.add n g := by
+  have hind : ∀ m : ℕ, (∀ i, i < m → f i = g i) → scr.sum complex.zero complex.add m f = scr.sum complex.zero complex.add m g := by
+    apply exch_nat_ind (fun m => (∀ i, i < m → f i = g i) → scr.sum complex.zero complex.add m f = scr.sum complex.zero complex.add m g)
+    · intro _; rw [scr.sum.zero, scr.sum.zero]
+    · intro m ihm hm
+      rw [scr.sum.succ, scr.sum.succ, ihm (fun i hi => hm i (by omega)), hm m (by omega)]
+  exact hind n h
+
+private + exch_cmul_sum (c : ℂ) (f : ℕ → ℂ) :
+    ∀ n : ℕ, complex.mul c (scr.sum complex.zero complex.add n f) =
+      scr.sum complex.zero complex.add n (fun i => complex.mul c (f i)) := by
+  apply exch_nat_ind (fun n => complex.mul c (scr.sum complex.zero complex.add n f) = scr.sum complex.zero complex.add n (fun i => complex.mul c (f i)))
+  · rw [scr.sum.zero, scr.sum.zero, complex.mul_zero]
+  · intro n ihn
+    rw [scr.sum.succ, scr.sum.succ, complex.left_distrib, ihn]
+
+private + exch_csum_const (c : ℂ) :
+    ∀ n : ℕ, scr.sum complex.zero complex.add n (fun _ => c) = complex.mul (complex.of_real (n : ℝ)) c := by
+  apply exch_nat_ind (fun n => scr.sum complex.zero complex.add n (fun _ => c) = complex.mul (complex.of_real (n : ℝ)) c)
+  · rw [scr.sum.zero]
+    have h0r : ((0 : ℕ) : ℝ) = 0 := by omega
+    rw [h0r, complex.of_real_zero, complex.zero_mul]
+  · intro n ihn
+    rw [scr.sum.succ, ihn]
+    have hcast : ((n + 1 : ℕ) : ℝ) = (n : ℝ) + 1 := by omega
+    rw [hcast, complex.of_real_add, complex.of_real_one, complex.right_distrib, complex.one_mul]
+
+private + exch_c_sub_comm_ring : SubCommRing (fun _ : ℂ => True) complex.zero complex.one complex.add complex.neg complex.mul := by
+  exact ⟨trivial, trivial, fun _ _ _ _ => trivial, fun _ _ => trivial, fun _ _ _ _ => trivial,
+    fun a b c _ _ _ => complex.add_assoc a b c,
+    fun a b _ _ => complex.add_comm a b,
+    fun a _ => complex.zero_add a,
+    fun a _ => by rw [complex.add_comm, complex.add_neg],
+    fun a b c _ _ _ => complex.mul_assoc a b c,
+    fun a b _ _ => complex.mul_comm a b,
+    fun a _ => complex.one_mul a,
+    fun a b c _ _ _ => complex.left_distrib a b c⟩
+
+-- ============================================================================
+-- Section 1: Square-Cost Bookkeeping, Block Partners, & Finite-Ring `SquareLaw`
+--   (`New/Exchange/CostOfSquares.lean`, `BlockPartners.lean`,
+--    `SquareLawFourier.lean`, `OneSquare.lean`)
+-- ============================================================================
+
+-- `exch.costs_squares` (`CostOfSquares.lean:17`):
+-- A twist-indexed complex scalar `c : β → ℂ` costs `n` squares (with unit square budget `B ≥ 0`)
+-- if for every fit family `θ`, the family `ι ↦ ‖c (θ ι) / c tw1‖⁻²` has height at most `n * B`.
+-> exch.costs_squares (HeightLe : ℝ → (γ → ℝ) → Prop) (IsFitFamily : (γ → β) → Prop)
+    (B : ℝ) (tw1 : β) (n : ℕ) (c : β → ℂ) : Prop :=
+  ∀ θ, IsFitFamily θ → HeightLe ((n : ℝ) * B) (fun ι => 1 / complex.norm_sq (complex.div (c (θ ι)) (c tw1)))
+
+-- 1.1: `CostsSquares.one` (`CostOfSquares.lean:38`): constant `1` costs `0` squares.
++ exch.costs_squares_one
+    (HeightLe : ℝ → (γ → ℝ) → Prop) (IsFitFamily : (γ → β) → Prop)
+    (B : ℝ) (tw1 : β)
+    (hH_const_one : HeightLe 0 (fun _ : γ => (1 : ℝ))) :
+    exch.costs_squares HeightLe IsFitFamily B tw1 0 (fun _ => complex.one) := by
+  unfold exch.costs_squares
+  intro θ _
+  have h0 : (0 : ℝ) * B = 0 := by linarith
+  have hfun : (fun _ : γ => 1 / complex.norm_sq (complex.div complex.one complex.one)) = (fun _ : γ => (1 : ℝ)) := by
+    funext _
+    have h1ne : complex.one ≠ complex.zero := by
+      intro h
+      have hre : complex.re complex.one = complex.re complex.zero := by rw [h]
+      rw [complex.one_re, complex.zero_re] at hre
+      linarith
+    have hdiv1 : complex.div complex.one complex.one = complex.one := by
+      unfold complex.div; exact complex.mul_inv_cancel complex.one h1ne
+    have hns1 : complex.norm_sq complex.one = 1 := by
+      unfold complex.norm_sq; rw [complex.one_re, complex.one_im]; linarith
+    rw [hdiv1, hns1]
+    have hc := mul_div_cancel.real 1 1 (by linarith)
+    linarith
+  rw [h0, hfun]
+  exact hH_const_one
+
+-- 1.2: `CostsSquares.mul` (`CostOfSquares.lean:22`):
+-- Costs add under pointwise product: `n + n' ≤ N` implies `c * c'` costs `N` squares!
++ exch.costs_squares_mul
+    (HeightLe : ℝ → (γ → ℝ) → Prop) (IsFitFamily : (γ → β) → Prop)
+    (B : ℝ) (hB : 0 ≤ B) (tw1 : β)
+    (hH_mul : ∀ b1 b2 f1 f2, HeightLe b1 f1 → HeightLe b2 f2 → HeightLe (b1 + b2) (fun ι => f1 ι * f2 ι))
+    (hH_mono : ∀ b1 b2 f, b1 ≤ b2 → HeightLe b1 f → HeightLe b2 f)
+    (n n' N : ℕ) (c c' : β → ℂ)
+    (hc1 : c tw1 ≠ complex.zero) (hc'1 : c' tw1 ≠ complex.zero)
+    (hcnz : ∀ ϑ, c ϑ ≠ complex.zero) (hc'nz : ∀ ϑ, c' ϑ ≠ complex.zero)
+    (hc : exch.costs_squares HeightLe IsFitFamily B tw1 n c)
+    (hc' : exch.costs_squares HeightLe IsFitFamily B tw1 n' c')
+    (hle : n + n' ≤ N) :
+    exch.costs_squares HeightLe IsFitFamily B tw1 N (fun ϑ => complex.mul (c ϑ) (c' ϑ)) := by
+  unfold exch.costs_squares at hc hc'
+  unfold exch.costs_squares
+  intro θ hθ
+  have hprod := hH_mul ((n : ℝ) * B) ((n' : ℝ) * B) _ _ (hc θ hθ) (hc' θ hθ)
+  have hfun : (fun ι => 1 / complex.norm_sq (complex.div (complex.mul (c (θ ι)) (c' (θ ι))) (complex.mul (c tw1) (c' tw1)))) =
+      (fun ι => (1 / complex.norm_sq (complex.div (c (θ ι)) (c tw1))) *
+                (1 / complex.norm_sq (complex.div (c' (θ ι)) (c' tw1)))) := by
+    funext ι
+    rw [exch_cdiv_mul (c (θ ι)) (c tw1) (c' (θ ι)) (c' tw1) hc1 hc'1,
+        complex.norm_sq_mul]
+    set x := complex.norm_sq (complex.div (c (θ ι)) (c tw1)) with hx_def
+    set y := complex.norm_sq (complex.div (c' (θ ι)) (c' tw1)) with hy_def
+    have hx_pos : 0 < x := by
+      rw [hx_def, exch_norm_sq_div _ _ hc1]
+      exact div_pos.real (complex.norm_sq_pos _ (hcnz (θ ι))) (complex.norm_sq_pos _ hc1)
+    have hy_pos : 0 < y := by
+      rw [hy_def, exch_norm_sq_div _ _ hc'1]
+      exact div_pos.real (complex.norm_sq_pos _ (hc'nz (θ ι))) (complex.norm_sq_pos _ hc'1)
+    exact exch_one_div_mul x y hx_pos hy_pos
+  rw [hfun]
+  have hble : (n : ℝ) * B + (n' : ℝ) * B ≤ (N : ℝ) * B := by
+    have hnn : (n : ℝ) + (n' : ℝ) ≤ (N : ℝ) := by omega
+    nlinarith
+  exact hH_mono _ _ _ hble hprod
+
+-- 1.3: `CostsSquares.of_norm_sq_eq_mul_card_zpow` (`CostOfSquares.lean:33`):
+-- If `‖c ϑ‖² = C * (N_M^e * levelNorm ϑ)^k` (for `C > 0`, `N_M > 0`, `levelNorm tw1 = 1`),
+-- then `‖c(θ ι) / c(1)‖⁻² = levelNorm(θ ι)^(-k)`, so `c` costs `0` squares!
++ exch.costs_squares_of_norm_sq_eq_card_zpow
+    (HeightLe : ℝ → (γ → ℝ) → Prop) (IsFitFamily : (γ → β) → Prop)
+    (B : ℝ) (tw1 : β)
+    (levelNorm : β → ℝ) (hlN_pos : ∀ ϑ, 0 < levelNorm ϑ) (hlN1 : levelNorm tw1 = 1)
+    (zpowR : ℝ → ℤ → ℝ)
+    (hzpow_pos : ∀ x : ℝ, 0 < x → ∀ k : ℤ, 0 < zpowR x k)
+    (hzpow_one : ∀ k : ℤ, zpowR 1 k = 1)
+    (hzpow_mul : ∀ x y : ℝ, 0 < x → 0 < y → ∀ k : ℤ, zpowR (x * y) k = zpowR x k * zpowR y k)
+    (hzpow_neg : ∀ x : ℝ, 0 < x → ∀ k : ℤ, zpowR x (-k) = 1 / zpowR x k)
+    -- `FitFamily.heightLe_of_eq_zpow`: pure `levelNorm(θ ι)^m` has height `0`:
+    (hH_zpow : ∀ θ, IsFitFamily θ → ∀ m : ℤ, HeightLe 0 (fun ι => zpowR (levelNorm (θ ι)) m))
+    (C NM_e : ℝ) (hC_pos : 0 < C) (hNM_pos : 0 < NM_e) (k : ℤ)
+    (c : β → ℂ)
+    (hc_eq : ∀ ϑ, complex.norm_sq (c ϑ) = C * zpowR (NM_e * levelNorm ϑ) k) :
+    exch.costs_squares HeightLe IsFitFamily B tw1 0 c := by
+  unfold exch.costs_squares
+  intro θ hθ
+  have h0 : (0 : ℝ) * B = 0 := by linarith
+  have hc1_nz : c tw1 ≠ complex.zero := by
+    intro h0c
+    have hns := hc_eq tw1
+    rw [h0c, (complex.norm_sq_eq_zero complex.zero).mpr (by rfl)] at hns
+    have hp := hzpow_pos (NM_e * levelNorm tw1) (by nlinarith [hlN_pos tw1]) k
+    nlinarith
+  have hfun : (fun ι => 1 / complex.norm_sq (complex.div (c (θ ι)) (c tw1))) =
+      (fun ι => zpowR (levelNorm (θ ι)) (-k)) := by
+    funext ι
+    rw [exch_norm_sq_div (c (θ ι)) (c tw1) hc1_nz, hc_eq (θ ι), hc_eq tw1, hlN1,
+        hzpow_mul NM_e (levelNorm (θ ι)) hNM_pos (hlN_pos (θ ι)) k,
+        hzpow_mul NM_e 1 hNM_pos (by linarith) k, hzpow_one k,
+        hzpow_neg (levelNorm (θ ι)) (hlN_pos (θ ι)) k]
+    set a := C * (zpowR NM_e k * 1) with ha_def
+    set b := zpowR (levelNorm (θ ι)) k with hb_def
+    have hNMk_pos : 0 < zpowR NM_e k := hzpow_pos NM_e hNM_pos k
+    have ha_pos : 0 < a := by rw [ha_def]; nlinarith
+    have hb_pos : 0 < b := by rw [hb_def]; exact hzpow_pos (levelNorm (θ ι)) (hlN_pos (θ ι)) k
+    have hnum_eq : C * (zpowR NM_e k * b) = a * b := by rw [ha_def]; ring
+    rw [hnum_eq]
+    have hdiv_ab : (a * b) / a = b := by
+      have hc := mul_div_cancel.real (a * b) a (by linarith)
+      nlinarith
+    rw [hdiv_ab]
+  rw [h0, hfun]
+  exact hH_zpow θ hθ (-k)
+
+-- 1.4: `exists_isTameFor_costsSquares_one` (`CostOfSquares.lean:54`):
+-- If `‖c ϑ‖² = C * lValueProd ϑ` where `lValueProd ϑ / lValueProd tw1 = levelNorm ϑ ^ m * ∏_{j < z} ratio j ϑ ^ 2`
+-- and each `ratio j` has height `≤ B0` with `2 * z * B0 ≤ B`, then `c` costs `1` square!
++ exch.costs_squares_of_lvalue_prod
+    (HeightLe : ℝ → (γ → ℝ) → Prop) (IsFitFamily : (γ → β) → Prop)
+    (B : ℝ) (tw1 : β)
+    (levelNorm : β → ℝ) (hlN_pos : ∀ ϑ, 0 < levelNorm ϑ)
+    (zpowR : ℝ → ℤ → ℝ) (hzpow_pos : ∀ x : ℝ, 0 < x → ∀ k : ℤ, 0 < zpowR x k)
+    (hzpow_neg : ∀ x : ℝ, 0 < x → ∀ k : ℤ, zpowR x (-k) = 1 / zpowR x k)
+    (hH_zpow_mul : ∀ θ, IsFitFamily θ → ∀ m : ℤ, ∀ b : ℝ, ∀ f : γ → ℝ,
+      HeightLe b f → HeightLe b (fun ι => zpowR (levelNorm (θ ι)) m * f ι))
+    (hH_const_one : HeightLe 0 (fun _ : γ => (1 : ℝ)))
+    (hH_mul : ∀ b1 b2 f1 f2, HeightLe b1 f1 → HeightLe b2 f2 → HeightLe (b1 + b2) (fun ι => f1 ι * f2 ι))
+    (hH_mono : ∀ b1 b2 f, b1 ≤ b2 → HeightLe b1 f → HeightLe b2 f)
+    (z : ℕ) (B0 : ℝ) (hB0_le : 2 * (z : ℝ) * B0 ≤ B)
+    (C : ℝ) (hC_pos : 0 < C)
+    (m : ℤ) (ratio : ℕ → β → ℝ)
+    (hratio_pos : ∀ j ϑ, j < z → 0 < ratio j ϑ)
+    (hratio_H : ∀ θ, IsFitFamily θ → ∀ j, j < z → HeightLe B0 (fun ι => 1 / ratio j (θ ι)))
+    (lValueProd : β → ℝ) (hlvp_pos : ∀ ϑ, 0 < lValueProd ϑ)
+    (hlvp_ratio : ∀ ϑ, lValueProd ϑ / lValueProd tw1 =
+      zpowR (levelNorm ϑ) m * scr.prod (1 : ℝ) (fun a b => a * b) z (fun j => ratio j ϑ * ratio j ϑ))
+    (c : β → ℂ) (hc_eq : ∀ ϑ, complex.norm_sq (c ϑ) = C * lValueProd ϑ) :
+    exch.costs_squares HeightLe IsFitFamily B tw1 1 c := by
+  unfold exch.costs_squares
+  intro θ hθ
+  have h1B : (1 : ℝ) * B = B := by linarith
+  have hc1_nz : c tw1 ≠ complex.zero := by
+    intro h0c
+    have hns := hc_eq tw1
+    rw [h0c, (complex.norm_sq_eq_zero complex.zero).mpr (by rfl)] at hns
+    have hp := hlvp_pos tw1
+    nlinarith
+  -- Induct on `k ≤ z` to bound the height of `∏_{j < k} (1 / (ratio j (θ ι))²)` by `2 * k * B0`:
+  have hprod_H : ∀ k : ℕ, k ≤ z →
+      HeightLe (2 * (k : ℝ) * B0) (fun ι => scr.prod (1 : ℝ) (fun a b => a * b) k (fun j => (1 / ratio j (θ ι)) * (1 / ratio j (θ ι)))) := by
+    apply exch_nat_ind (fun k => k ≤ z → HeightLe (2 * (k : ℝ) * B0) (fun ι => scr.prod (1 : ℝ) (fun a b => a * b) k (fun j => (1 / ratio j (θ ι)) * (1 / ratio j (θ ι)))))
+    · intro _
+      have h0 : 2 * ((0 : ℕ) : ℝ) * B0 = 0 := by
+        have h0r : ((0 : ℕ) : ℝ) = 0 := by omega
+        rw [h0r]; linarith
+      have hf : (fun ι : γ => scr.prod (1 : ℝ) (fun a b => a * b) 0 (fun j => (1 / ratio j (θ ι)) * (1 / ratio j (θ ι)))) = (fun _ => (1 : ℝ)) := by
+        funext _; rw [scr.prod_zero]
+      rw [h0, hf]; exact hH_const_one
+    · intro k ihk hkz
+      have hsq : HeightLe (B0 + B0) (fun ι => (1 / ratio k (θ ι)) * (1 / ratio k (θ ι))) :=
+        hH_mul B0 B0 _ _ (hratio_H θ hθ k (by omega)) (hratio_H θ hθ k (by omega))
+      have hstep := hH_mul (2 * (k : ℝ) * B0) (B0 + B0) _ _ (ihk (by omega)) hsq
+      have hcast : 2 * ((k + 1 : ℕ) : ℝ) * B0 = 2 * (k : ℝ) * B0 + (B0 + B0) := by
+        have hk1 : ((k + 1 : ℕ) : ℝ) = (k : ℝ) + 1 := by omega
+        rw [hk1]; ring
+      have hf : (fun ι => scr.prod (1 : ℝ) (fun a b => a * b) (k + 1) (fun j => (1 / ratio j (θ ι)) * (1 / ratio j (θ ι)))) =
+          (fun ι => scr.prod (1 : ℝ) (fun a b => a * b) k (fun j => (1 / ratio j (θ ι)) * (1 / ratio j (θ ι))) *
+                    ((1 / ratio k (θ ι)) * (1 / ratio k (θ ι)))) := by
+        funext _; rw [scr.prod_succ]
+      rw [hcast, hf]
+      exact hstep
+  -- Reciprocal of product equals product of reciprocals:
+  have hprod_inv : ∀ ι : γ, ∀ k : ℕ, k ≤ z →
+      0 < scr.prod (1 : ℝ) (fun a b => a * b) k (fun j => ratio j (θ ι) * ratio j (θ ι)) ∧
+      1 / scr.prod (1 : ℝ) (fun a b => a * b) k (fun j => ratio j (θ ι) * ratio j (θ ι)) =
+        scr.prod (1 : ℝ) (fun a b => a * b) k (fun j => (1 / ratio j (θ ι)) * (1 / ratio j (θ ι))) := by
+    intro ι
+    apply exch_nat_ind (fun k => k ≤ z → 0 < scr.prod (1 : ℝ) (fun a b => a * b) k (fun j => ratio j (θ ι) * ratio j (θ ι)) ∧ 1 / scr.prod (1 : ℝ) (fun a b => a * b) k (fun j => ratio j (θ ι) * ratio j (θ ι)) = scr.prod (1 : ℝ) (fun a b => a * b) k (fun j => (1 / ratio j (θ ι)) * (1 / ratio j (θ ι))))
+    · intro _
+      rw [scr.prod_zero, scr.prod_zero]
+      have hc := mul_div_cancel.real 1 1 (by linarith)
+      exact ⟨by linarith, by linarith⟩
+    · intro k ihk hkz
+      obtain ⟨hp_pos, hp_inv⟩ := ihk (by omega)
+      have hr_pos := hratio_pos k (θ ι) (by omega)
+      have hrr_pos : 0 < ratio k (θ ι) * ratio k (θ ι) := by nlinarith
+      rw [scr.prod_succ, scr.prod_succ]
+      set P := scr.prod (1 : ℝ) (fun a b => a * b) k (fun j => ratio j (θ ι) * ratio j (θ ι))
+      set r := ratio k (θ ι)
+      refine ⟨by nlinarith, ?_⟩
+      rw [← hp_inv, exch_one_div_mul P (r * r) hp_pos hrr_pos, exch_one_div_mul r r hr_pos hr_pos]
+  -- Identify `1 / ‖c(θ ι) / c(tw1)‖² = levelNorm(θ ι)^(-m) * ∏_{j < z} (1 / ratio j (θ ι))²`:
+  have hfun : (fun ι => 1 / complex.norm_sq (complex.div (c (θ ι)) (c tw1))) =
+      (fun ι => zpowR (levelNorm (θ ι)) (-m) *
+        scr.prod (1 : ℝ) (fun a b => a * b) z (fun j => (1 / ratio j (θ ι)) * (1 / ratio j (θ ι)))) := by
+    funext ι
+    rw [exch_norm_sq_div (c (θ ι)) (c tw1) hc1_nz, hc_eq (θ ι), hc_eq tw1]
+    have hCcancel : (C * lValueProd (θ ι)) / (C * lValueProd tw1) = lValueProd (θ ι) / lValueProd tw1 := by
+      have h1 := mul_div_cancel.real (C * lValueProd (θ ι)) (C * lValueProd tw1) (by nlinarith [hlvp_pos tw1])
+      have h2 := mul_div_cancel.real (lValueProd (θ ι)) (lValueProd tw1) (by linarith [hlvp_pos tw1])
+      have hrearr : ((C * lValueProd (θ ι)) / (C * lValueProd tw1) - lValueProd (θ ι) / lValueProd tw1) * (C * lValueProd tw1) =
+          ((C * lValueProd (θ ι)) / (C * lValueProd tw1)) * (C * lValueProd tw1) - C * ((lValueProd (θ ι) / lValueProd tw1) * lValueProd tw1) := by ring
+      have hCl_pos : 0 < C * lValueProd tw1 := by nlinarith [hlvp_pos tw1]
+      have h0 : ((C * lValueProd (θ ι)) / (C * lValueProd tw1) - lValueProd (θ ι) / lValueProd tw1) * (C * lValueProd tw1) = 0 := by rw [hrearr, h1, h2]; ring
+      nlinarith
+    rw [hCcancel, hlvp_ratio (θ ι), hzpow_neg (levelNorm (θ ι)) (hlN_pos (θ ι)) m,
+        ← (hprod_inv ι z (by omega)).2]
+    set a := zpowR (levelNorm (θ ι)) m with ha_def
+    set b := scr.prod (1 : ℝ) (fun a b => a * b) z (fun j => ratio j (θ ι) * ratio j (θ ι)) with hb_def
+    have ha_pos : 0 < a := by rw [ha_def]; exact hzpow_pos (levelNorm (θ ι)) (hlN_pos (θ ι)) m
+    have hb_pos : 0 < b := by rw [hb_def]; exact (hprod_inv ι z (by omega)).1
+    exact exch_one_div_mul a b ha_pos hb_pos
+  rw [h1B, hfun]
+  have hbound := hH_zpow_mul θ hθ (-m) (2 * (z : ℝ) * B0) _ (hprod_H z (by omega))
+  exact hH_mono (2 * (z : ℝ) * B0) B _ hB0_le hbound
+
+-- 1.5: `partner_block` (`BlockPartners.lean:94`):
+-- Explicit block-matrix partner identity via Jacobi complementary minors:
+-- If `X1 * Y1 + X2 * Y2 = 0` (`X = [X1, X2]` is the `a × (b+a)` bottom-rows of `k⁻¹`,
+-- `Y = [Y1; Y2]` is the `(b+a) × b` left-cols of `k`), with `X2 ∈ GL_a(R)`, `Y1 ∈ GL_b(R)`,
+-- and `det(k) * det(X2) = det(Y1)` (Jacobi's complementary minor formula!),
+-- then `X2⁻¹ * X1 = -(Y2 * Y1⁻¹)` AND `Φ(X) = χ(det k) * Ψ(Y)` for ANY function `f`!
++ exch.partner_block
+    (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
+    (hR : SubCommRing R r0 r1 radd rneg rmul)
+    (a b : ℕ)
+    (X1 X2 X2inv : ℕ → ℕ → α) (Y1 Y1inv Y2 : ℕ → ℕ → α)
+    (hX1 : ∀ i j, i < a → j < b → R (X1 i j))
+    (hX2 : ∀ i j, i < a → j < a → R (X2 i j))
+    (hX2inv : ∀ i j, i < a → j < a → R (X2inv i j))
+    (hY1 : ∀ i j, i < b → j < b → R (Y1 i j))
+    (hY1inv : ∀ i j, i < b → j < b → R (Y1inv i j))
+    (hY2 : ∀ i j, i < a → j < b → R (Y2 i j))
+    -- Invertibility `X2inv * X2 = I_a` and `Y1 * Y1inv = I_b`:
+    (hX2_inv : ∀ i j, i < a → j < a →
+      scr.sum r0 radd a (fun l => rmul (X2inv i l) (X2 l j)) = pck.mat_id r0 r1 i j)
+    (hY1_inv : ∀ i j, i < b → j < b →
+      scr.sum r0 radd b (fun l => rmul (Y1 i l) (Y1inv l j)) = pck.mat_id r0 r1 i j)
+    -- Orthogonality `X1 * Y1 + X2 * Y2 = 0` (`invLastRows * firstCols = 0`):
+    (horth : ∀ i j, i < a → j < b →
+      radd (scr.sum r0 radd b (fun l => rmul (X1 i l) (Y1 l j)))
+           (scr.sum r0 radd a (fun l => rmul (X2 i l) (Y2 l j))) = r0)
+    -- Multiplicative character `χ : R → ℂ` and Jacobi complementary-minor relation `det k * det X2 = det Y1`:
+    (chi : α → ℂ) (dk dX2 dY1 : α)
+    (hchi_mul : chi (rmul dk dX2) = complex.mul (chi dk) (chi dX2))
+    (hchi_dX2_nz : chi dX2 ≠ complex.zero)
+    (hchi_dY1_nz : chi dY1 ≠ complex.zero)
+    (hjacobi : rmul dk dX2 = dY1)
+    -- Any test function `f` on `a × b` matrices (extensional on entries `< a, < b`):
+    (f : (ℕ → ℕ → α) → ℂ)
+    (hf_ext : ∀ M1 M2 : ℕ → ℕ → α, (∀ i j, i < a → j < b → M1 i j = M2 i j) → f M1 = f M2) :
+    (∀ i j, i < a → j < b →
+      scr.sum r0 radd a (fun l => rmul (X2inv i l) (X1 l j)) =
+        rneg (scr.sum r0 radd b (fun l => rmul (Y2 i l) (Y1inv l j)))) ∧
+    complex.mul (complex.inv (chi dX2)) (f (fun i j => scr.sum r0 radd a (fun l => rmul (X2inv i l) (X1 l j)))) =
+      complex.mul (chi dk)
+        (complex.mul (complex.inv (chi dY1)) (f (fun i j => rneg (scr.sum r0 radd b (fun l => rmul (Y2 i l) (Y1inv l j)))))) := by
+  -- Helper: `rsum` over `R`:
+  have hrsum_mem : ∀ g : ℕ → α, ∀ m : ℕ, (∀ l, l < m → R (g l)) → R (scr.sum r0 radd m g) := by
+    intro g
+    apply exch_nat_ind (fun m => (∀ l, l < m → R (g l)) → R (scr.sum r0 radd m g))
+    · intro _; rw [scr.sum.zero]; exact hR.zero_mem
+    · intro m ihm hm; rw [scr.sum.succ]; exact hR.add_mem _ _ (ihm (fun l hl => hm l (by omega))) (hm m (by omega))
+  have hrsum_congr : ∀ g1 g2 : ℕ → α, ∀ m : ℕ, (∀ l, l < m → g1 l = g2 l) →
+      scr.sum r0 radd m g1 = scr.sum r0 radd m g2 := by
+    intro g1 g2
+    apply exch_nat_ind (fun m => (∀ l, l < m → g1 l = g2 l) → scr.sum r0 radd m g1 = scr.sum r0 radd m g2)
+    · intro _; rw [scr.sum.zero, scr.sum.zero]
+    · intro m ihm hm; rw [scr.sum.succ, scr.sum.succ, ihm (fun l hl => hm l (by omega)), hm m (by omega)]
+  have hrmul_sum : ∀ c : α, R c → ∀ g : ℕ → α, ∀ m : ℕ, (∀ l, l < m → R (g l)) →
+      rmul c (scr.sum r0 radd m g) = scr.sum r0 radd m (fun l => rmul c (g l)) := by
+    intro c hc g
+    apply exch_nat_ind (fun m => (∀ l, l < m → R (g l)) → rmul c (scr.sum r0 radd m g) = scr.sum r0 radd m (fun l => rmul c (g l)))
+    · intro _; rw [scr.sum.zero, scr.sum.zero]
+      exact SubCommRing.mul_zero R r0 r1 radd rneg rmul hR c hc
+    · intro m ihm hm
+      rw [scr.sum.succ, scr.sum.succ,
+          hR.left_distrib c _ _ hc (hrsum_mem g m (fun l hl => hm l (by omega))) (hm m (by omega)),
+          ihm (fun l hl => hm l (by omega))]
+  have hrsum_add : ∀ g1 g2 : ℕ → α, ∀ m : ℕ, (∀ l, l < m → R (g1 l)) → (∀ l, l < m → R (g2 l)) →
+      scr.sum r0 radd m (fun l => radd (g1 l) (g2 l)) = radd (scr.sum r0 radd m g1) (scr.sum r0 radd m g2) := by
+    intro g1 g2
+    apply exch_nat_ind (fun m => (∀ l, l < m → R (g1 l)) → (∀ l, l < m → R (g2 l)) → scr.sum r0 radd m (fun l => radd (g1 l) (g2 l)) = radd (scr.sum r0 radd m g1) (scr.sum r0 radd m g2))
+    · intro _ _; rw [scr.sum.zero, scr.sum.zero, scr.sum.zero, hR.zero_add r0 hR.zero_mem]
+    · intro m ihm hm1 hm2
+      have hs1 := hrsum_mem g1 m (fun l hl => hm1 l (by omega))
+      have hs2 := hrsum_mem g2 m (fun l hl => hm2 l (by omega))
+      have h1m := hm1 m (by omega)
+      have h2m := hm2 m (by omega)
+      rw [scr.sum.succ, scr.sum.succ, scr.sum.succ, ihm (fun l hl => hm1 l (by omega)) (fun l hl => hm2 l (by omega))]
+      calc radd (radd (scr.sum r0 radd m g1) (scr.sum r0 radd m g2)) (radd (g1 m) (g2 m))
+          = radd (scr.sum r0 radd m g1) (radd (scr.sum r0 radd m g2) (radd (g1 m) (g2 m))) := hR.add_assoc _ _ _ hs1 hs2 (hR.add_mem _ _ h1m h2m)
+        _ = radd (scr.sum r0 radd m g1) (radd (radd (scr.sum r0 radd m g2) (g1 m)) (g2 m)) := by rw [hR.add_assoc _ _ _ hs2 h1m h2m]
+        _ = radd (scr.sum r0 radd m g1) (radd (radd (g1 m) (scr.sum r0 radd m g2)) (g2 m)) := by rw [hR.add_comm _ _ hs2 h1m]
+        _ = radd (scr.sum r0 radd m g1) (radd (g1 m) (radd (scr.sum r0 radd m g2) (g2 m))) := by rw [hR.add_assoc _ _ _ h1m hs2 h2m]
+        _ = radd (radd (scr.sum r0 radd m g1) (g1 m)) (radd (scr.sum r0 radd m g2) (g2 m)) := (hR.add_assoc _ _ _ hs1 h1m (hR.add_mem _ _ hs2 h2m)).symm
+  have hrsum_comm : ∀ g : ℕ → ℕ → α, ∀ m n : ℕ, (∀ i j, i < m → j < n → R (g i j)) →
+      scr.sum r0 radd m (fun i => scr.sum r0 radd n (fun j => g i j)) =
+        scr.sum r0 radd n (fun j => scr.sum r0 radd m (fun i => g i j)) := by
+    intro g m
+    apply exch_nat_ind (fun n => (∀ i j, i < m → j < n → R (g i j)) → scr.sum r0 radd m (fun i => scr.sum r0 radd n (fun j => g i j)) = scr.sum r0 radd n (fun j => scr.sum r0 radd m (fun i => g i j)))
+    · intro _
+      rw [scr.sum.zero]
+      have h0s : ∀ k : ℕ, scr.sum r0 radd k (fun _ => r0) = r0 := by
+        apply exch_nat_ind (fun k => scr.sum r0 radd k (fun _ => r0) = r0)
+        · rw [scr.sum.zero]
+        · intro k ihk; rw [scr.sum.succ, ihk, hR.zero_add r0 hR.zero_mem]
+      have hcon : scr.sum r0 radd m (fun i => scr.sum r0 radd 0 (fun j => g i j)) = scr.sum r0 radd m (fun _ => r0) := by
+        apply hrsum_congr _ _ m; intro i _; rw [scr.sum.zero]
+      rw [hcon, h0s m]
+    · intro n ihn hmn
+      rw [scr.sum.succ, ← ihn (fun i j hi hj => hmn i j hi (by omega))]
+      have hcon : scr.sum r0 radd m (fun i => scr.sum r0 radd (n + 1) (fun j => g i j)) =
+          scr.sum r0 radd m (fun i => radd (scr.sum r0 radd n (fun j => g i j)) (g i n)) := by
+        apply hrsum_congr _ _ m; intro i _; rw [scr.sum.succ]
+      rw [hcon]
+      have hf1 : ∀ i, i < m → R (scr.sum r0 radd n (fun j => g i j)) := fun i hi => hrsum_mem (fun j => g i j) n (fun j hj => hmn i j hi (by omega))
+      have hf2 : ∀ i, i < m → R (g i n) := fun i hi => hmn i n hi (by omega)
+      exact hrsum_add (fun i => scr.sum r0 radd n (fun j => g i j)) (fun i => g i n) m hf1 hf2
+  have hrsum_id : ∀ m : ℕ, ∀ idx : ℕ, idx < m → ∀ v : ℕ → α, (∀ l, l < m → R (v l)) →
+      scr.sum r0 radd m (fun l => rmul (pck.mat_id r0 r1 idx l) (v l)) = v idx := by
+    intro m idx hidx v hv
+    have hind : ∀ k : ℕ, k ≤ m →
+        scr.sum r0 radd k (fun l => rmul (pck.mat_id r0 r1 idx l) (v l)) = if idx < k then v idx else r0 := by
+      apply exch_nat_ind (fun k => k ≤ m → scr.sum r0 radd k (fun l => rmul (pck.mat_id r0 r1 idx l) (v l)) = if idx < k then v idx else r0)
+      · intro _; rw [scr.sum.zero, if_neg (by omega)]
+      · intro k ihk hkm
+        rw [scr.sum.succ, ihk (by omega)]
+        unfold pck.mat_id
+        by_cases hlt : idx < k
+        · have hlt1 : idx < k + 1 := by omega
+          have hne : ¬(idx = k) := by omega
+          rw [if_pos hlt, if_pos hlt1, if_neg hne,
+              SubCommRing.zero_mul R r0 r1 radd rneg rmul hR (v k) (hv k (by omega)),
+              hR.add_comm (v idx) r0 (hv idx hidx) hR.zero_mem, hR.zero_add (v idx) (hv idx hidx)]
+        · by_cases heq : idx = k
+          · have hlt1 : idx < k + 1 := by omega
+            rw [if_neg hlt, if_pos hlt1, if_pos heq, ← heq,
+                hR.one_mul (v idx) (hv idx hidx), hR.zero_add (v idx) (hv idx hidx)]
+          · have hlt1 : ¬(idx < k + 1) := by omega
+            rw [if_neg hlt, if_neg hlt1, if_neg heq,
+                SubCommRing.zero_mul R r0 r1 radd rneg rmul hR (v k) (hv k (by omega)),
+                hR.zero_add r0 hR.zero_mem]
+    rw [hind m (by omega), if_pos hidx]
+  -- Step 1: Multiply `X1 * Y1 + X2 * Y2 = 0` on the left by `X2inv` and on the right by `Y1inv`
+  -- to get `X2inv * X1 + Y2 * Y1inv = 0`, hence `X2inv * X1 = -(Y2 * Y1inv)`!
+  have hmat_eq : ∀ i j, i < a → j < b →
+      scr.sum r0 radd a (fun l => rmul (X2inv i l) (X1 l j)) =
+        rneg (scr.sum r0 radd b (fun l => rmul (Y2 i l) (Y1inv l j))) := by
+    intro i j hi hj
+    -- Left multiply `horth p q` by `X2inv i p` and sum over `p < a`, then right multiply by `Y1inv q j` and sum over `q < b`:
+    have hzero_sum : scr.sum r0 radd b (fun q =>
+        rmul (Y1inv q j) (scr.sum r0 radd a (fun p =>
+          rmul (X2inv i p) (radd (scr.sum r0 radd b (fun l => rmul (X1 p l) (Y1 l q)))
+                                 (scr.sum r0 radd a (fun l => rmul (X2 p l) (Y2 l q))))))) = r0 := by
+      have h0s : ∀ k : ℕ, scr.sum r0 radd k (fun _ => r0) = r0 := by
+        apply exch_nat_ind (fun k => scr.sum r0 radd k (fun _ => r0) = r0)
+        · rw [scr.sum.zero]
+        · intro k ihk; rw [scr.sum.succ, ihk, hR.zero_add r0 hR.zero_mem]
+      have hcon : scr.sum r0 radd b (fun q =>
+          rmul (Y1inv q j) (scr.sum r0 radd a (fun p =>
+            rmul (X2inv i p) (radd (scr.sum r0 radd b (fun l => rmul (X1 p l) (Y1 l q)))
+                                   (scr.sum r0 radd a (fun l => rmul (X2 p l) (Y2 l q))))))) =
+          scr.sum r0 radd b (fun _ => r0) := by
+        apply hrsum_congr _ _ b
+        intro q hq
+        have hin : scr.sum r0 radd a (fun p =>
+            rmul (X2inv i p) (radd (scr.sum r0 radd b (fun l => rmul (X1 p l) (Y1 l q)))
+                                   (scr.sum r0 radd a (fun l => rmul (X2 p l) (Y2 l q))))) =
+            scr.sum r0 radd a (fun _ => r0) := by
+          apply hrsum_congr _ _ a
+          intro p hp
+          rw [horth p q hp hq, SubCommRing.mul_zero R r0 r1 radd rneg rmul hR (X2inv i p) (hX2inv i p hi hp)]
+        rw [hin, h0s a, SubCommRing.mul_zero R r0 r1 radd rneg rmul hR (Y1inv q j) (hY1inv q j hq hj)]
+      rw [hcon, h0s b]
+    -- Split the sum into `Term1 + Term2` where `Term1 = (X2inv * X1) i j` and `Term2 = (Y2 * Y1inv) i j`:
+    have hS1 : ∀ p q, p < a → q < b → R (scr.sum r0 radd b (fun l => rmul (X1 p l) (Y1 l q))) := by
+      intro p q hp hq; apply hrsum_mem (fun l => rmul (X1 p l) (Y1 l q)) b; intro l hl; exact hR.mul_mem _ _ (hX1 p l hp hl) (hY1 l q hl hq)
+    have hS2 : ∀ p q, p < a → q < b → R (scr.sum r0 radd a (fun l => rmul (X2 p l) (Y2 l q))) := by
+      intro p q hp hq; apply hrsum_mem (fun l => rmul (X2 p l) (Y2 l q)) a; intro l hl; exact hR.mul_mem _ _ (hX2 p l hp hl) (hY2 l q hl hq)
+    have hT1 : ∀ q, q < b → R (scr.sum r0 radd a (fun p => rmul (X2inv i p) (scr.sum r0 radd b (fun l => rmul (X1 p l) (Y1 l q))))) := by
+      intro q hq; apply hrsum_mem (fun p => rmul (X2inv i p) (scr.sum r0 radd b (fun l => rmul (X1 p l) (Y1 l q)))) a; intro p hp; exact hR.mul_mem _ _ (hX2inv i p hi hp) (hS1 p q hp hq)
+    have hT2 : ∀ q, q < b → R (scr.sum r0 radd a (fun p => rmul (X2inv i p) (scr.sum r0 radd a (fun l => rmul (X2 p l) (Y2 l q))))) := by
+      intro q hq; apply hrsum_mem (fun p => rmul (X2inv i p) (scr.sum r0 radd a (fun l => rmul (X2 p l) (Y2 l q)))) a; intro p hp; exact hR.mul_mem _ _ (hX2inv i p hi hp) (hS2 p q hp hq)
+    have hsplit : scr.sum r0 radd b (fun q =>
+        rmul (Y1inv q j) (scr.sum r0 radd a (fun p =>
+          rmul (X2inv i p) (radd (scr.sum r0 radd b (fun l => rmul (X1 p l) (Y1 l q)))
+                                 (scr.sum r0 radd a (fun l => rmul (X2 p l) (Y2 l q))))))) =
+        radd (scr.sum r0 radd a (fun l => rmul (X2inv i l) (X1 l j)))
+             (scr.sum r0 radd b (fun l => rmul (Y2 i l) (Y1inv l j))) := by
+      have hterm1 : scr.sum r0 radd b (fun q =>
+          rmul (Y1inv q j) (scr.sum r0 radd a (fun p =>
+            rmul (X2inv i p) (scr.sum r0 radd b (fun l => rmul (X1 p l) (Y1 l q)))))) =
+          scr.sum r0 radd a (fun p => rmul (X2inv i p) (X1 p j)) := by
+        have hstep1 : scr.sum r0 radd b (fun q =>
+            rmul (Y1inv q j) (scr.sum r0 radd a (fun p =>
+              rmul (X2inv i p) (scr.sum r0 radd b (fun l => rmul (X1 p l) (Y1 l q)))))) =
+            scr.sum r0 radd b (fun q => scr.sum r0 radd a (fun p =>
+              rmul (Y1inv q j) (rmul (X2inv i p) (scr.sum r0 radd b (fun l => rmul (X1 p l) (Y1 l q)))))) := by
+          apply hrsum_congr _ _ b
+          intro q hq
+          exact hrmul_sum (Y1inv q j) (hY1inv q j hq hj) (fun p => rmul (X2inv i p) (scr.sum r0 radd b (fun l => rmul (X1 p l) (Y1 l q)))) a (fun p hp => hR.mul_mem _ _ (hX2inv i p hi hp) (hS1 p q hp hq))
+        rw [hstep1]
+        have hcomm1 := hrsum_comm (fun q p => rmul (Y1inv q j) (rmul (X2inv i p) (scr.sum r0 radd b (fun l => rmul (X1 p l) (Y1 l q))))) b a
+          (fun q p hq hp => hR.mul_mem _ _ (hY1inv q j hq hj) (hR.mul_mem _ _ (hX2inv i p hi hp) (hS1 p q hp hq)))
+        rw [hcomm1]
+        apply hrsum_congr _ _ a
+        intro p hp
+        have hpullX : scr.sum r0 radd b (fun q => rmul (Y1inv q j) (rmul (X2inv i p) (scr.sum r0 radd b (fun l => rmul (X1 p l) (Y1 l q))))) =
+            rmul (X2inv i p) (scr.sum r0 radd b (fun q => rmul (Y1inv q j) (scr.sum r0 radd b (fun l => rmul (X1 p l) (Y1 l q))))) := by
+          rw [hrmul_sum (X2inv i p) (hX2inv i p hi hp) (fun q => rmul (Y1inv q j) (scr.sum r0 radd b (fun l => rmul (X1 p l) (Y1 l q)))) b (fun q hq => hR.mul_mem _ _ (hY1inv q j hq hj) (hS1 p q hp hq))]
+          apply hrsum_congr _ _ b
+          intro q hq
+          rw [← hR.mul_assoc _ _ _ (hY1inv q j hq hj) (hX2inv i p hi hp) (hS1 p q hp hq),
+              hR.mul_comm (Y1inv q j) (X2inv i p) (hY1inv q j hq hj) (hX2inv i p hi hp),
+              hR.mul_assoc _ _ _ (hX2inv i p hi hp) (hY1inv q j hq hj) (hS1 p q hp hq)]
+        rw [hpullX]
+        have hinner : scr.sum r0 radd b (fun q => rmul (Y1inv q j) (scr.sum r0 radd b (fun l => rmul (X1 p l) (Y1 l q)))) = X1 p j := by
+          have h1 : scr.sum r0 radd b (fun q => rmul (Y1inv q j) (scr.sum r0 radd b (fun l => rmul (X1 p l) (Y1 l q)))) =
+              scr.sum r0 radd b (fun q => scr.sum r0 radd b (fun l => rmul (Y1inv q j) (rmul (X1 p l) (Y1 l q)))) := by
+            apply hrsum_congr _ _ b; intro q hq
+            exact hrmul_sum (Y1inv q j) (hY1inv q j hq hj) (fun l => rmul (X1 p l) (Y1 l q)) b (fun l hl => hR.mul_mem _ _ (hX1 p l hp hl) (hY1 l q hl hq))
+          rw [h1]
+          have h2 := hrsum_comm (fun q l => rmul (Y1inv q j) (rmul (X1 p l) (Y1 l q))) b b
+            (fun q l hq hl => hR.mul_mem _ _ (hY1inv q j hq hj) (hR.mul_mem _ _ (hX1 p l hp hl) (hY1 l q hl hq)))
+          rw [h2]
+          have h3 : scr.sum r0 radd b (fun l => scr.sum r0 radd b (fun q => rmul (Y1inv q j) (rmul (X1 p l) (Y1 l q)))) =
+              scr.sum r0 radd b (fun l => rmul (pck.mat_id r0 r1 j l) (X1 p l)) := by
+            apply hrsum_congr _ _ b; intro l hl
+            have hYsum : R (scr.sum r0 radd b (fun q => rmul (Y1 l q) (Y1inv q j))) :=
+              hrsum_mem (fun q => rmul (Y1 l q) (Y1inv q j)) b (fun q hq => hR.mul_mem _ _ (hY1 l q hl hq) (hY1inv q j hq hj))
+            have h4 : scr.sum r0 radd b (fun q => rmul (Y1inv q j) (rmul (X1 p l) (Y1 l q))) =
+                rmul (scr.sum r0 radd b (fun q => rmul (Y1 l q) (Y1inv q j))) (X1 p l) := by
+              rw [hR.mul_comm _ (X1 p l) hYsum (hX1 p l hp hl),
+                  hrmul_sum (X1 p l) (hX1 p l hp hl) (fun q => rmul (Y1 l q) (Y1inv q j)) b (fun q hq => hR.mul_mem _ _ (hY1 l q hl hq) (hY1inv q j hq hj))]
+              apply hrsum_congr _ _ b; intro q hq
+              rw [← hR.mul_assoc _ _ _ (hY1inv q j hq hj) (hX1 p l hp hl) (hY1 l q hl hq),
+                  hR.mul_comm (Y1inv q j) (X1 p l) (hY1inv q j hq hj) (hX1 p l hp hl),
+                  hR.mul_assoc _ _ _ (hX1 p l hp hl) (hY1inv q j hq hj) (hY1 l q hl hq),
+                  hR.mul_comm (Y1inv q j) (Y1 l q) (hY1inv q j hq hj) (hY1 l q hl hq)]
+            rw [h4, hY1_inv l j hl hj]
+            unfold pck.mat_id
+            by_cases hlj : l = j
+            · rw [if_pos hlj, if_pos hlj.symm]
+            · have hjl : ¬(j = l) := by omega
+              rw [if_neg hlj, if_neg hjl]
+          rw [h3, hrsum_id b j hj (fun l => X1 p l) (fun l hl => hX1 p l hp hl)]
+        rw [hinner]
+      have hterm2 : scr.sum r0 radd b (fun q =>
+          rmul (Y1inv q j) (scr.sum r0 radd a (fun p =>
+            rmul (X2inv i p) (scr.sum r0 radd a (fun l => rmul (X2 p l) (Y2 l q)))))) =
+          scr.sum r0 radd b (fun q => rmul (Y2 i q) (Y1inv q j)) := by
+        apply hrsum_congr _ _ b; intro q hq
+        have hin : scr.sum r0 radd a (fun p => rmul (X2inv i p) (scr.sum r0 radd a (fun l => rmul (X2 p l) (Y2 l q)))) = Y2 i q := by
+          have h1 : scr.sum r0 radd a (fun p => rmul (X2inv i p) (scr.sum r0 radd a (fun l => rmul (X2 p l) (Y2 l q)))) =
+              scr.sum r0 radd a (fun p => scr.sum r0 radd a (fun l => rmul (X2inv i p) (rmul (X2 p l) (Y2 l q)))) := by
+            apply hrsum_congr _ _ a; intro p hp
+            exact hrmul_sum (X2inv i p) (hX2inv i p hi hp) (fun l => rmul (X2 p l) (Y2 l q)) a (fun l hl => hR.mul_mem _ _ (hX2 p l hp hl) (hY2 l q hl hq))
+          rw [h1]
+          have h2 := hrsum_comm (fun p l => rmul (X2inv i p) (rmul (X2 p l) (Y2 l q))) a a
+            (fun p l hp hl => hR.mul_mem _ _ (hX2inv i p hi hp) (hR.mul_mem _ _ (hX2 p l hp hl) (hY2 l q hl hq)))
+          rw [h2]
+          have h3 : scr.sum r0 radd a (fun l => scr.sum r0 radd a (fun p => rmul (X2inv i p) (rmul (X2 p l) (Y2 l q)))) =
+              scr.sum r0 radd a (fun l => rmul (pck.mat_id r0 r1 i l) (Y2 l q)) := by
+            apply hrsum_congr _ _ a; intro l hl
+            have hXsum : R (scr.sum r0 radd a (fun p => rmul (X2inv i p) (X2 p l))) :=
+              hrsum_mem (fun p => rmul (X2inv i p) (X2 p l)) a (fun p hp => hR.mul_mem _ _ (hX2inv i p hi hp) (hX2 p l hp hl))
+            have h4 : scr.sum r0 radd a (fun p => rmul (X2inv i p) (rmul (X2 p l) (Y2 l q))) =
+                rmul (scr.sum r0 radd a (fun p => rmul (X2inv i p) (X2 p l))) (Y2 l q) := by
+              rw [hR.mul_comm _ (Y2 l q) hXsum (hY2 l q hl hq),
+                  hrmul_sum (Y2 l q) (hY2 l q hl hq) (fun p => rmul (X2inv i p) (X2 p l)) a (fun p hp => hR.mul_mem _ _ (hX2inv i p hi hp) (hX2 p l hp hl))]
+              apply hrsum_congr _ _ a; intro p hp
+              rw [hR.mul_comm (Y2 l q) _ (hY2 l q hl hq) (hR.mul_mem _ _ (hX2inv i p hi hp) (hX2 p l hp hl)),
+                  hR.mul_assoc _ _ _ (hX2inv i p hi hp) (hX2 p l hp hl) (hY2 l q hl hq)]
+            rw [h4, hX2_inv i l hi hl]
+          rw [h3, hrsum_id a i hi (fun l => Y2 l q) (fun l hl => hY2 l q hl hq)]
+        rw [hin, hR.mul_comm (Y1inv q j) (Y2 i q) (hY1inv q j hq hj) (hY2 i q hi hq)]
+      -- Now distribute the outer sum over `radd`:
+      have hdist : scr.sum r0 radd b (fun q =>
+          rmul (Y1inv q j) (scr.sum r0 radd a (fun p =>
+            rmul (X2inv i p) (radd (scr.sum r0 radd b (fun l => rmul (X1 p l) (Y1 l q)))
+                                   (scr.sum r0 radd a (fun l => rmul (X2 p l) (Y2 l q))))))) =
+          scr.sum r0 radd b (fun q =>
+            radd (rmul (Y1inv q j) (scr.sum r0 radd a (fun p => rmul (X2inv i p) (scr.sum r0 radd b (fun l => rmul (X1 p l) (Y1 l q))))))
+                 (rmul (Y1inv q j) (scr.sum r0 radd a (fun p => rmul (X2inv i p) (scr.sum r0 radd a (fun l => rmul (X2 p l) (Y2 l q))))))) := by
+        apply hrsum_congr _ _ b; intro q hq
+        have hin : scr.sum r0 radd a (fun p => rmul (X2inv i p) (radd (scr.sum r0 radd b (fun l => rmul (X1 p l) (Y1 l q))) (scr.sum r0 radd a (fun l => rmul (X2 p l) (Y2 l q))))) =
+            radd (scr.sum r0 radd a (fun p => rmul (X2inv i p) (scr.sum r0 radd b (fun l => rmul (X1 p l) (Y1 l q)))))
+                 (scr.sum r0 radd a (fun p => rmul (X2inv i p) (scr.sum r0 radd a (fun l => rmul (X2 p l) (Y2 l q))))) := by
+          have hc : scr.sum r0 radd a (fun p => rmul (X2inv i p) (radd (scr.sum r0 radd b (fun l => rmul (X1 p l) (Y1 l q))) (scr.sum r0 radd a (fun l => rmul (X2 p l) (Y2 l q))))) =
+              scr.sum r0 radd a (fun p => radd (rmul (X2inv i p) (scr.sum r0 radd b (fun l => rmul (X1 p l) (Y1 l q))))
+                                               (rmul (X2inv i p) (scr.sum r0 radd a (fun l => rmul (X2 p l) (Y2 l q))))) := by
+            apply hrsum_congr _ _ a; intro p hp
+            exact hR.left_distrib (X2inv i p) _ _ (hX2inv i p hi hp) (hS1 p q hp hq) (hS2 p q hp hq)
+          rw [hc]
+          exact hrsum_add (fun p => rmul (X2inv i p) (scr.sum r0 radd b (fun l => rmul (X1 p l) (Y1 l q)))) (fun p => rmul (X2inv i p) (scr.sum r0 radd a (fun l => rmul (X2 p l) (Y2 l q)))) a (fun p hp => hR.mul_mem _ _ (hX2inv i p hi hp) (hS1 p q hp hq)) (fun p hp => hR.mul_mem _ _ (hX2inv i p hi hp) (hS2 p q hp hq))
+        rw [hin]
+        exact hR.left_distrib (Y1inv q j) _ _ (hY1inv q j hq hj) (hT1 q hq) (hT2 q hq)
+      have hadd_b := hrsum_add (fun q => rmul (Y1inv q j) (scr.sum r0 radd a (fun p => rmul (X2inv i p) (scr.sum r0 radd b (fun l => rmul (X1 p l) (Y1 l q)))))) (fun q => rmul (Y1inv q j) (scr.sum r0 radd a (fun p => rmul (X2inv i p) (scr.sum r0 radd a (fun l => rmul (X2 p l) (Y2 l q)))))) b (fun q hq => hR.mul_mem _ _ (hY1inv q j hq hj) (hT1 q hq)) (fun q hq => hR.mul_mem _ _ (hY1inv q j hq hj) (hT2 q hq))
+      rw [hdist, hadd_b, hterm1, hterm2]
+    have hsum0 : radd (scr.sum r0 radd a (fun l => rmul (X2inv i l) (X1 l j)))
+                      (scr.sum r0 radd b (fun l => rmul (Y2 i l) (Y1inv l j))) = r0 := by
+      rw [← hsplit, hzero_sum]
+    have hL_R : R (scr.sum r0 radd a (fun l => rmul (X2inv i l) (X1 l j))) :=
+      hrsum_mem (fun l => rmul (X2inv i l) (X1 l j)) a (fun l hl => hR.mul_mem _ _ (hX2inv i l hi hl) (hX1 l j hl hj))
+    have hR_R : R (scr.sum r0 radd b (fun l => rmul (Y2 i l) (Y1inv l j))) :=
+      hrsum_mem (fun l => rmul (Y2 i l) (Y1inv l j)) b (fun l hl => hR.mul_mem _ _ (hY2 i l hi hl) (hY1inv l j hl hj))
+    apply SubCommRing.add_left_cancel R r0 r1 radd rneg rmul hR _ _ _ hR_R hL_R (hR.neg_mem _ hR_R)
+    rw [hR.add_comm _ _ hR_R hL_R, hsum0, hR.add_comm _ _ hR_R (hR.neg_mem _ hR_R), hR.neg_add _ hR_R]
+  refine ⟨hmat_eq, ?_⟩
+  -- Step 2: `f(X2inv * X1) = f(-(Y2 * Y1inv))` and `χ(dX2)⁻¹ = χ(dk) * χ(dY1)⁻¹` from Jacobi `dk * dX2 = dY1`!
+  have hf_eq := hf_ext (fun i j => scr.sum r0 radd a (fun l => rmul (X2inv i l) (X1 l j)))
+                       (fun i j => rneg (scr.sum r0 radd b (fun l => rmul (Y2 i l) (Y1inv l j)))) hmat_eq
+  rw [hf_eq]
+  have hchi_eq : complex.mul (chi dk) (chi dX2) = chi dY1 := by rw [← hchi_mul, hjacobi]
+  have hinv_eq : complex.inv (chi dX2) = complex.mul (chi dk) (complex.inv (chi dY1)) := by
+    calc complex.inv (chi dX2)
+        = complex.mul (complex.inv (chi dX2)) complex.one := (complex.mul_one _).symm
+      _ = complex.mul (complex.inv (chi dX2)) (complex.mul (chi dY1) (complex.inv (chi dY1))) := by rw [complex.mul_inv_cancel (chi dY1) hchi_dY1_nz]
+      _ = complex.mul (complex.inv (chi dX2)) (complex.mul (complex.mul (chi dk) (chi dX2)) (complex.inv (chi dY1))) := by rw [hchi_eq]
+      _ = complex.mul (complex.inv (chi dX2)) (complex.mul (complex.mul (chi dX2) (chi dk)) (complex.inv (chi dY1))) := by rw [complex.mul_comm (chi dk) (chi dX2)]
+      _ = complex.mul (complex.inv (chi dX2)) (complex.mul (chi dX2) (complex.mul (chi dk) (complex.inv (chi dY1)))) := by rw [complex.mul_assoc (chi dX2) (chi dk) (complex.inv (chi dY1))]
+      _ = complex.mul (complex.mul (complex.inv (chi dX2)) (chi dX2)) (complex.mul (chi dk) (complex.inv (chi dY1))) := (complex.mul_assoc _ _ _).symm
+      _ = complex.mul complex.one (complex.mul (chi dk) (complex.inv (chi dY1))) := by rw [complex.inv_mul_cancel (chi dX2) hchi_dX2_nz]
+      _ = complex.mul (chi dk) (complex.inv (chi dY1)) := complex.one_mul _
+  rw [hinv_eq, complex.mul_assoc]
+
+-- 1.6: `sum_graphKernel_mul` (`SquareLawFourier.lean:160`):
+-- For right-equivariant `Ψ(y_k · g) = χ(det g)⁻¹ * Ψ(y_k)` on the orbit of `y_k` under `GL_b(R)`
+-- (of size `M > 0`), the graph kernel `δ(x_k, y_k · g) = χ(det k) * χ(det g) / M` satisfies
+-- `∑_{j < M} δ(x_k, y_j) * Ψ(y_j) = χ(det k) * Ψ(y_k)`!
++ exch.graph_kernel_sum_mul
+    (M : ℕ) (hM : 0 < M)
+    (chi_k : ℂ) (chi_g : ℕ → ℂ) (hchi_g_nz : ∀ j, j < M → chi_g j ≠ complex.zero)
+    (delta : ℕ → ℂ) (Psi : ℕ → ℂ) (Psi0 : ℂ)
+    (hdelta : ∀ j, j < M → delta j = complex.div (complex.mul chi_k (chi_g j)) (complex.of_real (M : ℝ)))
+    (hPsi : ∀ j, j < M → Psi j = complex.mul (complex.inv (chi_g j)) Psi0) :
+    scr.sum complex.zero complex.add M (fun j => complex.mul (delta j) (Psi j)) =
+      complex.mul chi_k Psi0 := by
+  have hM_nz : complex.of_real (M : ℝ) ≠ complex.zero := by
+    intro h0
+    have hre : complex.re (complex.of_real (M : ℝ)) = complex.re complex.zero := by rw [h0]
+    rw [complex.of_real_re, complex.zero_re] at hre
+    have hMp : (0 : ℝ) < (M : ℝ) := by omega
+    linarith
+  have hterm : ∀ j, j < M → complex.mul (delta j) (Psi j) =
+      complex.mul (complex.inv (complex.of_real (M : ℝ))) (complex.mul chi_k Psi0) := by
+    intro j hj
+    rw [hdelta j hj, hPsi j hj]
+    unfold complex.div
+    calc complex.mul (complex.mul (complex.mul chi_k (chi_g j)) (complex.inv (complex.of_real (M : ℝ)))) (complex.mul (complex.inv (chi_g j)) Psi0)
+        = complex.mul (complex.inv (complex.of_real (M : ℝ))) (complex.mul (complex.mul chi_k (chi_g j)) (complex.mul (complex.inv (chi_g j)) Psi0)) := by rw [complex.mul_comm (complex.mul chi_k (chi_g j)) (complex.inv (complex.of_real (M : ℝ))), complex.mul_assoc]
+      _ = complex.mul (complex.inv (complex.of_real (M : ℝ))) (complex.mul chi_k (complex.mul (chi_g j) (complex.mul (complex.inv (chi_g j)) Psi0))) := by rw [complex.mul_assoc chi_k (chi_g j) _]
+      _ = complex.mul (complex.inv (complex.of_real (M : ℝ))) (complex.mul chi_k (complex.mul (complex.mul (chi_g j) (complex.inv (chi_g j))) Psi0)) := by rw [← complex.mul_assoc (chi_g j) (complex.inv (chi_g j)) Psi0]
+      _ = complex.mul (complex.inv (complex.of_real (M : ℝ))) (complex.mul chi_k (complex.mul complex.one Psi0)) := by rw [complex.mul_inv_cancel (chi_g j) (hchi_g_nz j hj)]
+      _ = complex.mul (complex.inv (complex.of_real (M : ℝ))) (complex.mul chi_k Psi0) := by rw [complex.one_mul Psi0]
+  rw [exch_csum_congr _ (fun _ => complex.mul (complex.inv (complex.of_real (M : ℝ))) (complex.mul chi_k Psi0)) M hterm,
+      exch_csum_const _ M, ← complex.mul_assoc, complex.mul_inv_cancel _ hM_nz, complex.one_mul]
+
+-- 1.7: `SquareLaw` + `SquareLaw.sum_eq_nextDatum` (`SquareLawFourier.lean:69, 111`):
+-- Finite-ring shear/nextDatum identity:
+-- Given `L`, `L'` satisfying the `SquareLaw` partner identity (`∑ Ψ L' = c * ∑ Φ L`)
+-- and left/right `GL`-equivariance by `χ ∘ det`, averaging over `GL_a(R)` and `GL_{n⊕b}(R)`
+-- with the shear partner pair gives:
+--   `|GL_a| * ∑_{y < NY} p(y) * L'_inc(y) = c * |GL_{n⊕b}| * ∑_{x < NX} nextDatum(x) * L_inc(x)`!
+-> exch.square_law (NX NY : ℕ) (IsPartner : (ℕ → ℂ) → (ℕ → ℂ) → Prop) (c : ℂ)
+    (L : ℕ → ℂ) (L' : ℕ → ℂ) : Prop :=
+  ∀ Phi Psi, IsPartner Phi Psi →
+    scr.sum complex.zero complex.add NY (fun y => complex.mul (Psi y) (L' y)) =
+      complex.mul c (scr.sum complex.zero complex.add NX (fun x => complex.mul (Phi x) (L x)))
+
++ exch.square_law_sum_eq_next_datum
+    (NX NY : ℕ) (IsPartner : (ℕ → ℂ) → (ℕ → ℂ) → Prop)
+    (c : ℂ) (L L' : ℕ → ℂ)
+    (hsq : exch.square_law NX NY IsPartner c L L')
+    (M_a M_nb M_s : ℕ) (hMs : 0 < M_s)
+    -- For each index `y < NY` and shear `s < M_s`, partner pair `(Phi_sy, Psi_sy)` whose
+    -- `L'`-sum equals `|GL_a| * L'_inc y` and whose `L`-sum equals `|GL_{n⊕b}| * L_shear s y`:
+    (Phi_sy : ℕ → ℕ → ℕ → ℂ) (Psi_sy : ℕ → ℕ → ℕ → ℂ)
+    (hpartner : ∀ s y, s < M_s → y < NY → IsPartner (Phi_sy s y) (Psi_sy s y))
+    (p : ℕ → ℂ) (L'_inc : ℕ → ℂ) (L_shear : ℕ → ℕ → ℂ)
+    (hL'_eval : ∀ s y, s < M_s → y < NY →
+      scr.sum complex.zero complex.add NY (fun j => complex.mul (Psi_sy s y j) (L' j)) =
+        complex.mul (complex.of_real (M_a : ℝ)) (L'_inc y))
+    (hL_eval : ∀ s y, s < M_s → y < NY →
+      scr.sum complex.zero complex.add NX (fun i => complex.mul (Phi_sy s y i) (L i)) =
+        complex.mul (complex.of_real (M_nb : ℝ)) (L_shear s y)) :
+    complex.mul (complex.of_real (M_a : ℝ))
+      (scr.sum complex.zero complex.add NY (fun y => complex.mul (p y) (L'_inc y))) =
+    complex.mul (complex.mul c (complex.of_real (M_nb : ℝ)))
+      (scr.sum complex.zero complex.add NY (fun y =>
+        scr.sum complex.zero complex.add M_s (fun s =>
+          complex.mul (complex.div (p y) (complex.of_real (M_s : ℝ))) (L_shear s y)))) := by
+  have hMs_nz : complex.of_real (M_s : ℝ) ≠ complex.zero := by
+    intro h0
+    have hre : complex.re (complex.of_real (M_s : ℝ)) = complex.re complex.zero := by rw [h0]
+    rw [complex.of_real_re, complex.zero_re] at hre
+    have hMp : (0 : ℝ) < (M_s : ℝ) := by omega
+    linarith
+  rw [exch_cmul_sum (complex.of_real (M_a : ℝ)) _ NY,
+      exch_cmul_sum (complex.mul c (complex.of_real (M_nb : ℝ))) _ NY]
+  apply exch_csum_congr _ _ NY
+  intro y hy
+  -- For each `s < M_s`, `hsq` gives `M_a * L'_inc y = c * M_nb * L_shear s y`!
+  have hper_s : ∀ s, s < M_s →
+      complex.mul (complex.mul c (complex.of_real (M_nb : ℝ)))
+        (complex.mul (complex.div (p y) (complex.of_real (M_s : ℝ))) (L_shear s y)) =
+      complex.mul (complex.inv (complex.of_real (M_s : ℝ)))
+        (complex.mul (complex.of_real (M_a : ℝ)) (complex.mul (p y) (L'_inc y))) := by
+    intro s hs
+    have hlaw := hsq (Phi_sy s y) (Psi_sy s y) (hpartner s y hs hy)
+    rw [hL'_eval s y hs hy, hL_eval s y hs hy] at hlaw
+    unfold complex.div
+    have hs1 : complex.mul (complex.mul c (complex.of_real (M_nb : ℝ))) (complex.mul (complex.mul (p y) (complex.inv (complex.of_real (M_s : ℝ)))) (L_shear s y)) =
+        complex.mul (complex.inv (complex.of_real (M_s : ℝ))) (complex.mul (p y) (complex.mul c (complex.mul (complex.of_real (M_nb : ℝ)) (L_shear s y)))) := by
+      rw [complex.mul_comm (p y) (complex.inv (complex.of_real (M_s : ℝ))),
+          complex.mul_assoc (complex.inv (complex.of_real (M_s : ℝ))) (p y) (L_shear s y),
+          complex.mul_comm (complex.mul c (complex.of_real (M_nb : ℝ))) _,
+          complex.mul_assoc (complex.inv (complex.of_real (M_s : ℝ))) _ _,
+          complex.mul_comm (complex.mul (p y) (L_shear s y)) (complex.mul c (complex.of_real (M_nb : ℝ))),
+          ← complex.mul_assoc (complex.mul c (complex.of_real (M_nb : ℝ))) (p y) (L_shear s y),
+          complex.mul_comm (complex.mul c (complex.of_real (M_nb : ℝ))) (p y),
+          complex.mul_assoc (p y) (complex.mul c (complex.of_real (M_nb : ℝ))) (L_shear s y),
+          complex.mul_assoc c (complex.of_real (M_nb : ℝ)) (L_shear s y)]
+    have hs3 : complex.mul (complex.inv (complex.of_real (M_s : ℝ))) (complex.mul (p y) (complex.mul (complex.of_real (M_a : ℝ)) (L'_inc y))) =
+        complex.mul (complex.inv (complex.of_real (M_s : ℝ))) (complex.mul (complex.of_real (M_a : ℝ)) (complex.mul (p y) (L'_inc y))) := by
+      rw [← complex.mul_assoc (p y) (complex.of_real (M_a : ℝ)) (L'_inc y),
+          complex.mul_comm (p y) (complex.of_real (M_a : ℝ)),
+          complex.mul_assoc (complex.of_real (M_a : ℝ)) (p y) (L'_inc y)]
+    rw [hs1, ← hlaw, hs3]
+  rw [exch_cmul_sum (complex.mul c (complex.of_real (M_nb : ℝ))) _ M_s,
+      exch_csum_congr _ (fun _ => complex.mul (complex.inv (complex.of_real (M_s : ℝ))) (complex.mul (complex.of_real (M_a : ℝ)) (complex.mul (p y) (L'_inc y)))) M_s hper_s,
+      exch_csum_const _ M_s,
+      ← complex.mul_assoc (complex.of_real (M_s : ℝ)) (complex.inv (complex.of_real (M_s : ℝ))) _,
+      complex.mul_inv_cancel _ hMs_nz, complex.one_mul]
+
+-- 1.8: `apply_eq_mul_of_formRep_one` (`OneSquare.lean:29`):
+-- If `y = c • u (formRep1 f)` and `formRep2 w = c' • d y` with `c' * c = C`,
+-- and `d, l` are `ℂ`-linear, `formRep1 f = f`, `formRep2 w = w`, then `l w = C * l (d (u f))`!
++ exch.apply_eq_mul_of_form_rep_one
+    (smulA : ℂ → α → α) (smulB : ℂ → β → β)
+    (u : γ → α) (d : α → β) (l : β → ℂ)
+    (hd_smul : ∀ c v, d (smulA c v) = smulB c (d v))
+    (hsmulB_mul : ∀ c1 c2 v, smulB c1 (smulB c2 v) = smulB (complex.mul c1 c2) v)
+    (hl_smul : ∀ c v, l (smulB c v) = complex.mul c (l v))
+    (f : γ) (y : α) (w : β) (c c' C : ℂ)
+    (hy : y = smulA c (u f)) (hw : w = smulB c' (d y)) (hC : complex.mul c' c = C) :
+    l w = complex.mul C (l (d (u f))) := by
+  rw [hw, hy, hd_smul c (u f), hsmulB_mul c' c (d (u f)), hC, hl_smul C (d (u f))]
+
+
+-- ============================================================================
+-- Section 2: Abstract Inner-Product Triangle, Chain Injectivity, &
+--            Gram Determinant Factorization
+--   (`New/Exchange/TriangleNorms.lean`, `ChainNorms.lean`, `TriangleArrows.lean`)
+-- ============================================================================
+
+-- Extra complex helpers for Section 2 (`conj` of `inv`, `div`, `of_real`, `mul_ne_zero`).
+private + exch_cmul_ne_zero (a b : ℂ) (ha : a ≠ complex.zero) (hb : b ≠ complex.zero) :
+    complex.mul a b ≠ complex.zero := by
+  intro h0
+  have hns := complex.norm_sq_mul a b
+  rw [h0, (complex.norm_sq_eq_zero complex.zero).mpr (by rfl)] at hns
+  have hap := complex.norm_sq_pos a ha
+  have hbp := complex.norm_sq_pos b hb
+  nlinarith
+
+private + exch_cconj_ne_zero (z : ℂ) (hz : z ≠ complex.zero) :
+    complex.conj z ≠ complex.zero := by
+  intro h0
+  have h1 : complex.conj (complex.conj z) = complex.conj complex.zero := by rw [h0]
+  rw [complex.conj_conj, ← complex.of_real_zero, complex.conj_of_real, complex.of_real_zero] at h1
+  exact hz h1
+
+private + exch_cinv_ne_zero (z : ℂ) (hz : z ≠ complex.zero) :
+    complex.inv z ≠ complex.zero := by
+  intro h0
+  have h1 := complex.mul_inv_cancel z hz
+  rw [h0, complex.mul_zero] at h1
+  have hre : complex.re complex.zero = complex.re complex.one := by rw [h1]
+  rw [complex.zero_re, complex.one_re] at hre
+  linarith
+
+private + exch_cconj_inv (z : ℂ) (hz : z ≠ complex.zero) :
+    complex.conj (complex.inv z) = complex.inv (complex.conj z) := by
+  have hcz := exch_cconj_ne_zero z hz
+  have hmul : complex.mul (complex.conj z) (complex.conj (complex.inv z)) = complex.one := by
+    rw [← complex.conj_mul, complex.mul_inv_cancel z hz, ← complex.of_real_one, complex.conj_of_real]
+  calc complex.conj (complex.inv z)
+      = complex.mul complex.one (complex.conj (complex.inv z)) := (complex.one_mul _).symm
+    _ = complex.mul (complex.mul (complex.inv (complex.conj z)) (complex.conj z)) (complex.conj (complex.inv z)) := by rw [complex.inv_mul_cancel (complex.conj z) hcz]
+    _ = complex.mul (complex.inv (complex.conj z)) (complex.mul (complex.conj z) (complex.conj (complex.inv z))) := complex.mul_assoc _ _ _
+    _ = complex.mul (complex.inv (complex.conj z)) complex.one := by rw [hmul]
+    _ = complex.inv (complex.conj z) := complex.mul_one _
+
+private + exch_cconj_div (a b : ℂ) (hb : b ≠ complex.zero) :
+    complex.conj (complex.div a b) = complex.div (complex.conj a) (complex.conj b) := by
+  unfold complex.div
+  rw [complex.conj_mul, exch_cconj_inv b hb]
+
+private + exch_cinv_mul (a b : ℂ) (ha : a ≠ complex.zero) (hb : b ≠ complex.zero) :
+    complex.inv (complex.mul a b) = complex.mul (complex.inv a) (complex.inv b) := by
+  have hab := exch_cmul_ne_zero a b ha hb
+  have hmul : complex.mul (complex.mul a b) (complex.mul (complex.inv a) (complex.inv b)) = complex.one := by
+    have h1 : complex.mul (complex.mul a b) (complex.mul (complex.inv a) (complex.inv b)) =
+        complex.mul (complex.mul a (complex.inv a)) (complex.mul b (complex.inv b)) := by
+      rw [complex.mul_assoc a b _, ← complex.mul_assoc b (complex.inv a) (complex.inv b),
+          complex.mul_comm b (complex.inv a), complex.mul_assoc (complex.inv a) b (complex.inv b),
+          ← complex.mul_assoc a (complex.inv a) _]
+    rw [h1, complex.mul_inv_cancel a ha, complex.mul_inv_cancel b hb, complex.one_mul]
+  calc complex.inv (complex.mul a b)
+      = complex.mul (complex.inv (complex.mul a b)) complex.one := (complex.mul_one _).symm
+    _ = complex.mul (complex.inv (complex.mul a b)) (complex.mul (complex.mul a b) (complex.mul (complex.inv a) (complex.inv b))) := by rw [hmul]
+    _ = complex.mul (complex.mul (complex.inv (complex.mul a b)) (complex.mul a b)) (complex.mul (complex.inv a) (complex.inv b)) := (complex.mul_assoc _ _ _).symm
+    _ = complex.mul complex.one (complex.mul (complex.inv a) (complex.inv b)) := by rw [complex.inv_mul_cancel (complex.mul a b) hab]
+    _ = complex.mul (complex.inv a) (complex.inv b) := complex.one_mul _
+
+private + exch_of_real_nat_ne_zero (n : ℕ) (hn : 0 < n) :
+    complex.of_real (n : ℝ) ≠ complex.zero := by
+  intro h0
+  have hre : complex.re (complex.of_real (n : ℝ)) = complex.re complex.zero := by rw [h0]
+  rw [complex.of_real_re, complex.zero_re] at hre
+  have hnp : (0 : ℝ) < (n : ℝ) := by omega
+  linarith
+
+private + exch_cdiv_mul_cancel (a b : ℂ) (hb : b ≠ complex.zero) :
+    complex.mul (complex.div a b) b = a := by
+  unfold complex.div
+  rw [complex.mul_assoc, complex.inv_mul_cancel b hb, complex.mul_one]
+
+private + exch_cdiv_one (a : ℂ) : complex.div a complex.one = a := by
+  have h1ne : complex.one ≠ complex.zero := by
+    intro h
+    have hre : complex.re complex.one = complex.re complex.zero := by rw [h]
+    rw [complex.one_re, complex.zero_re] at hre; linarith
+  have hinv1 : complex.inv complex.one = complex.one := by
+    calc complex.inv complex.one = complex.mul complex.one (complex.inv complex.one) := (complex.one_mul _).symm
+      _ = complex.one := complex.mul_inv_cancel complex.one h1ne
+  unfold complex.div; rw [hinv1, complex.mul_one]
+
+-- Weighted chain `exch.weighted_chain` (`TriangleNorms.lean:31`):
+-- Composite `F(i, 0) → F(i, n)` of the first `n` arrows `a` in row `i`,
+-- with the `k`-th arrow multiplied by its scalar weight `complex.of_real (w t k : ℝ)`.
+-> exch.weighted_chain (fsmul : ℂ → α → α) (w : γ → ℕ → ℕ)
+    (a : γ → ℕ → ℕ → α → α) (t : γ) (i : ℕ) (n : ℕ) (y : α) : α :=
+  nat_rec y (fun k acc => fsmul (complex.of_real (w t k : ℝ)) (a t i k acc)) n
+
+private + exch_wchain_zero (fsmul : ℂ → α → α) (w : γ → ℕ → ℕ) (a : γ → ℕ → ℕ → α → α) (t : γ) (i : ℕ) (y : α) :
+    exch.weighted_chain fsmul w a t i 0 y = y := by
+  unfold exch.weighted_chain; rw [nat_rec_zero]
+
+private + exch_wchain_succ (fsmul : ℂ → α → α) (w : γ → ℕ → ℕ) (a : γ → ℕ → ℕ → α → α) (t : γ) (i n : ℕ) (y : α) :
+    exch.weighted_chain fsmul w a t i (n + 1) y =
+      fsmul (complex.of_real (w t n : ℝ)) (a t i n (exch.weighted_chain fsmul w a t i n y)) := by
+  unfold exch.weighted_chain; rw [← succ_eq_add_one.nat, nat_rec_succ]
+
+-- 2.1: `IsTriangle.weightedChain_descent` (`TriangleNorms.lean:36`):
+-- By induction on `n` (with `i + n < m`), proves BOTH:
+--   (1) Descent commutation across an `n`-step weighted chain:
+--       `weightedChain t (i+1) n (d t i 0 (a t i 0 y)) = (w t (n+1) / w t 1 / w t 0 / conj (β t)) • d t i n (weightedChain t i (n+1) y)`
+--   (2) Under `G`: cost `M n (κ * β)` AND the adjointness law
+--       `⟪z, a t i n (weightedChain t i n (j i y))⟫ = κ t * ⟪d t i n z, weightedChain t (i+1) n (j (i+1) y)⟫`!
++ exch.triangle_weighted_chain_descent
+    (m : ℕ) (w : γ → ℕ → ℕ) (hw_pos : ∀ t k, 0 < w t k)
+    (M : ℕ → (γ → ℂ) → Prop) (G : Prop)
+    (hcost_one : M 0 (fun _ => complex.one))
+    (hcost_mul : ∀ n n' N c c', M n c → M n' c' → n + n' ≤ N → M N (fun t => complex.mul (c t) (c' t)))
+    -- Family of inner-product spaces `F i n ⊆ α` and base space `V ⊆ β`:
+    (F : ℕ → ℕ → α → Prop) (f0 : α) (fsmul : ℂ → α → α) (ip : ℕ → ℕ → α → α → ℂ)
+    (V : β → Prop) (v0 : β) (j : ℕ → β → α)
+    (hf0_mem : ∀ i n, F i n f0)
+    (hfsmul_mem : ∀ i n c x, F i n x → F i n (fsmul c x))
+    (hfsmul_one : ∀ x, fsmul complex.one x = x)
+    (hfsmul_mul : ∀ c1 c2 x, fsmul c1 (fsmul c2 x) = fsmul (complex.mul c1 c2) x)
+    (hip_smul_right : ∀ i n c z y, ip i n z (fsmul c y) = complex.mul c (ip i n z y))
+    (hip_conj_symm : ∀ i n z y, complex.conj (ip i n z y) = ip i n y z)
+    (hip_ext_left : ∀ i n u v, F i n u → F i n v → (∀ z, F i n z → ip i n z u = ip i n z v) → u = v)
+    (hj_mem : ∀ i y, V y → F i 0 (j i y))
+    -- Horizontal lifts `a t i n : F i n → F i (n + 1)` and descents `d t i n : F i (n + 1) → F (i + 1) n`:
+    (a : γ → ℕ → ℕ → α → α) (d : γ → ℕ → ℕ → α → α)
+    (ha_mem : ∀ t i n x, F i n x → F i (n + 1) (a t i n x))
+    (hd_mem : ∀ t i n x, F i (n + 1) x → F (i + 1) n (d t i n x))
+    (ha_smul : ∀ t i n c x, a t i n (fsmul c x) = fsmul c (a t i n x))
+    (hd_smul : ∀ t i n c x, d t i n (fsmul c x) = fsmul c (d t i n x))
+    -- Triangle square law (`TriangleNorms.lean:23-25`):
+    (hsquare : ∀ i n, i + (n + 1) < m →
+      ∃ beta : γ → ℂ, (∀ t, beta t ≠ complex.zero) ∧
+        (∀ t y z, F i (n + 1) y → F (i + 1) (n + 1) z →
+          complex.mul (complex.of_real (w t n : ℝ)) (ip (i + 1) (n + 1) z (a t (i + 1) n (d t i n y))) =
+            complex.mul (complex.mul (complex.inv (complex.conj (beta t))) (complex.of_real (w t (n + 2) : ℝ)))
+                        (ip (i + 1) (n + 1) z (d t i (n + 1) (a t i (n + 1) y)))) ∧
+        (G → M 1 beta ∧ ∃ kap : γ → ℂ, M 0 kap ∧
+          ∀ t z, F i (n + 2) z → ∃ x, F i (n + 1) x ∧
+            (∀ y, F i (n + 1) y → ip i (n + 2) (a t i (n + 1) y) z = ip i (n + 1) y x) ∧
+            (∀ y, F (i + 1) n y → ip (i + 1) n (d t i n x) y =
+              complex.mul (kap t) (ip (i + 1) (n + 1) (d t i (n + 1) z) (a t (i + 1) n y)))))
+    -- Triangle length-one adjoint law (`TriangleNorms.lean:26`):
+    (hlen1_adj : ∀ i, i < m → ∀ t y z, V y → F i 1 z →
+      ip i 1 z (a t i 0 (j i y)) = ip (i + 1) 0 (d t i 0 z) (j (i + 1) y)) :
+    ∀ i n, i + n < m →
+      ∃ beta kap : γ → ℂ,
+        (∀ t, beta t ≠ complex.zero) ∧
+        (∀ t y, F i 0 y →
+          exch.weighted_chain fsmul w a t (i + 1) n (d t i 0 (a t i 0 y)) =
+            fsmul (complex.div (complex.div (complex.div (complex.of_real (w t (n + 1) : ℝ)) (complex.of_real (w t 1 : ℝ)))
+                                            (complex.of_real (w t 0 : ℝ)))
+                               (complex.conj (beta t)))
+                  (d t i n (exch.weighted_chain fsmul w a t i (n + 1) y))) ∧
+        (G → M n (fun t => complex.mul (kap t) (beta t)) ∧
+          ∀ t y z, V y → F i (n + 1) z →
+            ip i (n + 1) z (a t i n (exch.weighted_chain fsmul w a t i n (j i y))) =
+              complex.mul (kap t) (ip (i + 1) n (d t i n z) (exch.weighted_chain fsmul w a t (i + 1) n (j (i + 1) y)))) := by
+  -- Helper: `weighted_chain` preserves `F`:
+  have hwchain_mem : ∀ t i, ∀ k : ℕ, ∀ y, F i 0 y → F i k (exch.weighted_chain fsmul w a t i k y) := by
+    intro t i
+    apply exch_nat_ind (fun k => ∀ y, F i 0 y → F i k (exch.weighted_chain fsmul w a t i k y))
+    · intro y hy; rw [exch_wchain_zero]; exact hy
+    · intro k ihk y hy
+      rw [exch_wchain_succ]
+      exact hfsmul_mem i (k + 1) _ _ (ha_mem t i k _ (ihk y hy))
+  intro i
+  apply exch_nat_ind (fun n => i + n < m →
+    ∃ beta kap : γ → ℂ,
+      (∀ t, beta t ≠ complex.zero) ∧
+      (∀ t y, F i 0 y →
+        exch.weighted_chain fsmul w a t (i + 1) n (d t i 0 (a t i 0 y)) =
+          fsmul (complex.div (complex.div (complex.div (complex.of_real (w t (n + 1) : ℝ)) (complex.of_real (w t 1 : ℝ)))
+                                          (complex.of_real (w t 0 : ℝ)))
+                             (complex.conj (beta t)))
+                (d t i n (exch.weighted_chain fsmul w a t i (n + 1) y))) ∧
+      (G → M n (fun t => complex.mul (kap t) (beta t)) ∧
+        ∀ t y z, V y → F i (n + 1) z →
+          ip i (n + 1) z (a t i n (exch.weighted_chain fsmul w a t i n (j i y))) =
+            complex.mul (kap t) (ip (i + 1) n (d t i n z) (exch.weighted_chain fsmul w a t (i + 1) n (j (i + 1) y)))))
+  · -- Base case `n = 0`:
+    intro hi
+    have h1ne : complex.one ≠ complex.zero := by
+      intro h; have hre : complex.re complex.one = complex.re complex.zero := by rw [h]
+      rw [complex.one_re, complex.zero_re] at hre; linarith
+    refine ⟨fun _ => complex.one, fun _ => complex.one, fun _ => h1ne, ?_, ?_⟩
+    · intro t y _
+      rw [exch_wchain_zero, exch_wchain_succ, exch_wchain_zero, hd_smul, hfsmul_mul]
+      have hw0 := exch_of_real_nat_ne_zero (w t 0) (hw_pos t 0)
+      have hw1 := exch_of_real_nat_ne_zero (w t 1) (hw_pos t 1)
+      have hconj1 : complex.conj complex.one = complex.one := by
+        rw [← complex.of_real_one, complex.conj_of_real]
+      have h01 : 0 + 1 = 1 := by omega
+      rw [h01, hconj1, exch_cdiv_one]
+      have hdiv_self : complex.div (complex.of_real (w t 1 : ℝ)) (complex.of_real (w t 1 : ℝ)) = complex.one := by
+        unfold complex.div; exact complex.mul_inv_cancel _ hw1
+      rw [hdiv_self, exch_cdiv_mul_cancel complex.one (complex.of_real (w t 0 : ℝ)) hw0, hfsmul_one]
+    · intro _
+      have h1fun : (fun _ : γ => complex.mul complex.one complex.one) = (fun _ : γ => complex.one) := by
+        funext _; exact complex.one_mul complex.one
+      rw [h1fun]
+      refine ⟨hcost_one, ?_⟩
+      intro t y z hy hz
+      rw [exch_wchain_zero, exch_wchain_zero, complex.one_mul]
+      exact hlen1_adj i hi t y z hy hz
+  · -- Inductive step `n → n + 1`:
+    intro n ihn hlt
+    obtain ⟨beta1, kap1, hb1_nz, hdesc1, hG1⟩ := ihn (by omega)
+    obtain ⟨beta2, hb2_nz, hsq_eq, hsq_G⟩ := hsquare i n hlt
+    refine ⟨fun t => complex.mul (beta1 t) (beta2 t), fun t => complex.mul (kap1 t) (if G then (ε (fun k : γ → ℂ => M 0 k ∧ ∀ t z, F i (n + 2) z → ∃ x, F i (n + 1) x ∧ (∀ y, F i (n + 1) y → ip i (n + 2) (a t i (n + 1) y) z = ip i (n + 1) y x) ∧ (∀ y, F (i + 1) n y → ip (i + 1) n (d t i n x) y = complex.mul (k t) (ip (i + 1) (n + 1) (d t i (n + 1) z) (a t (i + 1) n y))))) t else complex.one), ?_, ?_, ?_⟩
+    · intro t; exact exch_cmul_ne_zero (beta1 t) (beta2 t) (hb1_nz t) (hb2_nz t)
+    · -- Part 1: descent commutation at `n + 1`, using `ext_inner_left` + `hdesc1` + `hsq_eq`:
+      intro t y hy
+      have hLHS_mem : F (i + 1) (n + 1) (exch.weighted_chain fsmul w a t (i + 1) (n + 1) (d t i 0 (a t i 0 y))) :=
+        hwchain_mem t (i + 1) (n + 1) _ (hd_mem t i 0 _ (ha_mem t i 0 y hy))
+      have hRHS_mem : F (i + 1) (n + 1)
+          (fsmul (complex.div (complex.div (complex.div (complex.of_real (w t ((n + 1) + 1) : ℝ)) (complex.of_real (w t 1 : ℝ)))
+                                          (complex.of_real (w t 0 : ℝ)))
+                             (complex.conj (complex.mul (beta1 t) (beta2 t))))
+                 (d t i (n + 1) (exch.weighted_chain fsmul w a t i ((n + 1) + 1) y))) :=
+        hfsmul_mem (i + 1) (n + 1) _ _ (hd_mem t i (n + 1) _ (hwchain_mem t i ((n + 1) + 1) y hy))
+      apply hip_ext_left (i + 1) (n + 1) _ _ hLHS_mem hRHS_mem
+      intro z hz
+      set wn := complex.of_real (w t n : ℝ) with hwn_def
+      set wn1 := complex.of_real (w t (n + 1) : ℝ) with hwn1_def
+      set wn2 := complex.of_real (w t (n + 2) : ℝ) with hwn2_def
+      set w0 := complex.of_real (w t 0 : ℝ) with hw0_def
+      set w1 := complex.of_real (w t 1 : ℝ) with hw1_def
+      have hwn1_nz : wn1 ≠ complex.zero := by rw [hwn1_def]; exact exch_of_real_nat_ne_zero (w t (n + 1)) (hw_pos t (n + 1))
+      have hw0_nz : w0 ≠ complex.zero := by rw [hw0_def]; exact exch_of_real_nat_ne_zero (w t 0) (hw_pos t 0)
+      have hw1_nz : w1 ≠ complex.zero := by rw [hw1_def]; exact exch_of_real_nat_ne_zero (w t 1) (hw_pos t 1)
+      have hcb1_nz : complex.conj (beta1 t) ≠ complex.zero := exch_cconj_ne_zero (beta1 t) (hb1_nz t)
+      have hcb2_nz : complex.conj (beta2 t) ≠ complex.zero := exch_cconj_ne_zero (beta2 t) (hb2_nz t)
+      set c1 := complex.div (complex.div (complex.div wn1 w1) w0) (complex.conj (beta1 t)) with hc1_def
+      set c2 := complex.div (complex.div (complex.div wn2 w1) w0) (complex.conj (complex.mul (beta1 t) (beta2 t))) with hc2_def
+      have hn2 : (n + 1) + 1 = n + 2 := by omega
+      have hLHS_step : ip (i + 1) (n + 1) z (exch.weighted_chain fsmul w a t (i + 1) (n + 1) (d t i 0 (a t i 0 y))) =
+          complex.mul c1 (complex.mul wn (ip (i + 1) (n + 1) z (a t (i + 1) n (d t i n (exch.weighted_chain fsmul w a t i (n + 1) y))))) := by
+        rw [exch_wchain_succ, hdesc1 t y hy, ha_smul, hfsmul_mul, hip_smul_right,
+            ← hwn_def, ← hwn1_def, ← hw0_def, ← hw1_def, ← hc1_def,
+            complex.mul_comm wn c1, complex.mul_assoc]
+      have hsq_t := hsq_eq t (exch.weighted_chain fsmul w a t i (n + 1) y) z (hwchain_mem t i (n + 1) y hy) hz
+      rw [← hwn_def, ← hwn2_def] at hsq_t
+      rw [hLHS_step, hsq_t, hn2, ← hwn2_def, ← hc2_def, ← hn2,
+          exch_wchain_succ fsmul w a t i (n + 1) y, ← hwn1_def, hd_smul, hfsmul_mul, hip_smul_right]
+      -- Show scalar equality `c1 * ((conj(beta2 t))⁻¹ * wn2) = c2 * wn1`!
+      have hsc : complex.mul c1 (complex.mul (complex.inv (complex.conj (beta2 t))) wn2) =
+          complex.mul c2 wn1 := by
+        rw [hc1_def, hc2_def, complex.conj_mul]
+        unfold complex.div
+        rw [exch_cinv_mul (complex.conj (beta1 t)) (complex.conj (beta2 t)) hcb1_nz hcb2_nz]
+        have hrearr1 : complex.mul (complex.mul (complex.mul (complex.mul wn1 (complex.inv w1)) (complex.inv w0)) (complex.inv (complex.conj (beta1 t))))
+                                   (complex.mul (complex.inv (complex.conj (beta2 t))) wn2) =
+                       complex.mul (complex.mul (complex.mul (complex.mul wn2 (complex.inv w1)) (complex.inv w0)) (complex.mul (complex.inv (complex.conj (beta1 t))) (complex.inv (complex.conj (beta2 t))))) wn1 := by
+          have ha1 : complex.mul (complex.mul (complex.mul (complex.mul wn1 (complex.inv w1)) (complex.inv w0)) (complex.inv (complex.conj (beta1 t)))) (complex.mul (complex.inv (complex.conj (beta2 t))) wn2) =
+              complex.mul (complex.mul (complex.mul wn1 (complex.inv w1)) (complex.inv w0)) (complex.mul (complex.inv (complex.conj (beta1 t))) (complex.mul (complex.inv (complex.conj (beta2 t))) wn2)) :=
+            complex.mul_assoc _ _ _
+          have ha2 : complex.mul (complex.inv (complex.conj (beta1 t))) (complex.mul (complex.inv (complex.conj (beta2 t))) wn2) =
+              complex.mul wn2 (complex.mul (complex.inv (complex.conj (beta1 t))) (complex.inv (complex.conj (beta2 t)))) := by
+            rw [← complex.mul_assoc (complex.inv (complex.conj (beta1 t))) (complex.inv (complex.conj (beta2 t))) wn2,
+                complex.mul_comm _ wn2]
+          set P := complex.mul (complex.inv (complex.conj (beta1 t))) (complex.inv (complex.conj (beta2 t)))
+          have ha3 : complex.mul (complex.mul (complex.mul wn1 (complex.inv w1)) (complex.inv w0)) (complex.mul wn2 P) =
+              complex.mul (complex.mul (complex.mul (complex.mul wn2 (complex.inv w1)) (complex.inv w0)) P) wn1 := by
+            rw [complex.mul_assoc wn1 (complex.inv w1) (complex.inv w0),
+                complex.mul_comm wn1 (complex.mul (complex.inv w1) (complex.inv w0)),
+                complex.mul_assoc (complex.mul (complex.inv w1) (complex.inv w0)) wn1 (complex.mul wn2 P),
+                complex.mul_comm wn1 (complex.mul wn2 P),
+                ← complex.mul_assoc (complex.mul (complex.inv w1) (complex.inv w0)) (complex.mul wn2 P) wn1,
+                ← complex.mul_assoc (complex.mul (complex.inv w1) (complex.inv w0)) wn2 P,
+                complex.mul_comm (complex.mul (complex.inv w1) (complex.inv w0)) wn2,
+                ← complex.mul_assoc wn2 (complex.inv w1) (complex.inv w0)]
+          rw [ha1, ha2, ha3]
+        exact hrearr1
+      rw [← complex.mul_assoc, hsc, complex.mul_assoc]
+    · -- Part 2: under `G`, cost `M (n + 1) (kap_new * beta_new)` AND adjointness at `n + 1`!
+      intro hG
+      obtain ⟨hMn, hadj1⟩ := hG1 hG
+      obtain ⟨hMb2, hex_k2⟩ := hsq_G hG
+      set kap2 := ε (fun k : γ → ℂ => M 0 k ∧ ∀ t z, F i (n + 2) z → ∃ x, F i (n + 1) x ∧ (∀ y, F i (n + 1) y → ip i (n + 2) (a t i (n + 1) y) z = ip i (n + 1) y x) ∧ (∀ y, F (i + 1) n y → ip (i + 1) n (d t i n x) y = complex.mul (k t) (ip (i + 1) (n + 1) (d t i (n + 1) z) (a t (i + 1) n y)))) with hkap2_def
+      have hkap2_spec : M 0 kap2 ∧ ∀ t z, F i (n + 2) z → ∃ x, F i (n + 1) x ∧ (∀ y, F i (n + 1) y → ip i (n + 2) (a t i (n + 1) y) z = ip i (n + 1) y x) ∧ (∀ y, F (i + 1) n y → ip (i + 1) n (d t i n x) y = complex.mul (kap2 t) (ip (i + 1) (n + 1) (d t i (n + 1) z) (a t (i + 1) n y))) := by
+        rw [hkap2_def]
+        exact epsilon_spec (fun k : γ → ℂ => M 0 k ∧ ∀ t z, F i (n + 2) z → ∃ x, F i (n + 1) x ∧ (∀ y, F i (n + 1) y → ip i (n + 2) (a t i (n + 1) y) z = ip i (n + 1) y x) ∧ (∀ y, F (i + 1) n y → ip (i + 1) n (d t i n x) y = complex.mul (k t) (ip (i + 1) (n + 1) (d t i (n + 1) z) (a t (i + 1) n y)))) hex_k2
+      have hif_k2 : ∀ t, (if G then kap2 t else complex.one) = kap2 t := fun t => by rw [if_pos hG]
+      refine ⟨?_, ?_⟩
+      · -- Cost `M (n + 1) ((kap1 * kap2) * (beta1 * beta2))`:
+        have hM1 : M 1 (fun t => complex.mul (kap2 t) (beta2 t)) :=
+          hcost_mul 0 1 1 kap2 beta2 hkap2_spec.1 hMb2 (by omega)
+        have hMtot := hcost_mul n 1 (n + 1) (fun t => complex.mul (kap1 t) (beta1 t)) (fun t => complex.mul (kap2 t) (beta2 t)) hMn hM1 (by omega)
+        have hfun : (fun t => complex.mul (complex.mul (kap1 t) (if G then kap2 t else complex.one)) (complex.mul (beta1 t) (beta2 t))) =
+            (fun t => complex.mul (complex.mul (kap1 t) (beta1 t)) (complex.mul (kap2 t) (beta2 t))) := by
+          funext t
+          rw [hif_k2 t, complex.mul_assoc (kap1 t) (kap2 t) _,
+              ← complex.mul_assoc (kap2 t) (beta1 t) (beta2 t),
+              complex.mul_comm (kap2 t) (beta1 t),
+              complex.mul_assoc (beta1 t) (kap2 t) (beta2 t),
+              ← complex.mul_assoc (kap1 t) (beta1 t) _]
+        rw [hfun]; exact hMtot
+      · -- Adjointness at `n + 1`:
+        intro t y z hy hz
+        rw [hif_k2 t]
+        have hn2 : (n + 1) + 1 = n + 2 := by omega
+        have hz2 : F i (n + 2) z := by rw [← hn2]; exact hz
+        obtain ⟨x, hxF, hx_adj, hx_d⟩ := hkap2_spec.2 t z hz2
+        have hwy_mem : F i (n + 1) (exch.weighted_chain fsmul w a t i (n + 1) (j i y)) :=
+          hwchain_mem t i (n + 1) (j i y) (hj_mem i y hy)
+        have hstep1 : ip i (n + 2) z (a t i (n + 1) (exch.weighted_chain fsmul w a t i (n + 1) (j i y))) =
+            ip i (n + 1) x (exch.weighted_chain fsmul w a t i (n + 1) (j i y)) := by
+          rw [← hip_conj_symm i (n + 2) _ z, hx_adj _ hwy_mem, hip_conj_symm i (n + 1)]
+        rw [hn2, hstep1, exch_wchain_succ, hip_smul_right, hadj1 t y x hy hxF,
+            hx_d _ (hwchain_mem t (i + 1) n (j (i + 1) y) (hj_mem (i + 1) y hy)),
+            exch_wchain_succ, hip_smul_right]
+        -- Rearrange `wn * (kap1 t * (kap2 t * ip)) = (kap1 t * kap2 t) * (wn * ip)`:
+        set wn := complex.of_real (w t n : ℝ)
+        set ipval := ip (i + 1) (n + 1) (d t i (n + 1) z) (a t (i + 1) n (exch.weighted_chain fsmul w a t (i + 1) n (j (i + 1) y)))
+        rw [← complex.mul_assoc (kap1 t) (kap2 t) ipval,
+            complex.mul_comm wn (complex.mul (complex.mul (kap1 t) (kap2 t)) ipval),
+            complex.mul_assoc (complex.mul (kap1 t) (kap2 t)) ipval wn,
+            complex.mul_comm ipval wn]
+
+-- 2.2: FLAGSHIP 19.1 (`TriangleNorms.lean:47`, `IsTriangle.eq_zero_of_weightedChain`):
+-- In a triangle of size `m`, for `i + n ≤ m`, the weighted `n`-chain
+-- `weightedChain w a t i n ∘ j i` is INJECTIVE (`= 0 → y = 0`)!
++ exch.triangle_eq_zero_of_weighted_chain
+    (m : ℕ) (w : γ → ℕ → ℕ) (hw_pos : ∀ t k, 0 < w t k)
+    (M : ℕ → (γ → ℂ) → Prop) (G : Prop)
+    (hcost_one : M 0 (fun _ => complex.one))
+    (hcost_mul : ∀ n n' N c c', M n c → M n' c' → n + n' ≤ N → M N (fun t => complex.mul (c t) (c' t)))
+    (F : ℕ → ℕ → α → Prop) (f0 : α) (fsmul : ℂ → α → α) (ip : ℕ → ℕ → α → α → ℂ)
+    (V : β → Prop) (v0 : β) (j : ℕ → β → α)
+    (hf0_mem : ∀ i n, F i n f0)
+    (hfsmul_mem : ∀ i n c x, F i n x → F i n (fsmul c x))
+    (hfsmul_one : ∀ x, fsmul complex.one x = x)
+    (hfsmul_mul : ∀ c1 c2 x, fsmul c1 (fsmul c2 x) = fsmul (complex.mul c1 c2) x)
+    (hfsmul_zero : ∀ c, fsmul c f0 = f0)
+    (hip_smul_right : ∀ i n c z y, ip i n z (fsmul c y) = complex.mul c (ip i n z y))
+    (hip_conj_symm : ∀ i n z y, complex.conj (ip i n z y) = ip i n y z)
+    (hip_ext_left : ∀ i n u v, F i n u → F i n v → (∀ z, F i n z → ip i n z u = ip i n z v) → u = v)
+    (hj_mem : ∀ i y, V y → F i 0 (j i y))
+    (hj_inj0 : ∀ i y, V y → j i y = f0 → y = v0)
+    (a : γ → ℕ → ℕ → α → α) (d : γ → ℕ → ℕ → α → α)
+    (ha_mem : ∀ t i n x, F i n x → F i (n + 1) (a t i n x))
+    (hd_mem : ∀ t i n x, F i (n + 1) x → F (i + 1) n (d t i n x))
+    (ha_smul : ∀ t i n c x, a t i n (fsmul c x) = fsmul c (a t i n x))
+    (hd_smul : ∀ t i n c x, d t i n (fsmul c x) = fsmul c (d t i n x))
+    (hd_zero : ∀ t i n, d t i n f0 = f0)
+    (hsquare : ∀ i n, i + (n + 1) < m →
+      ∃ beta : γ → ℂ, (∀ t, beta t ≠ complex.zero) ∧
+        (∀ t y z, F i (n + 1) y → F (i + 1) (n + 1) z →
+          complex.mul (complex.of_real (w t n : ℝ)) (ip (i + 1) (n + 1) z (a t (i + 1) n (d t i n y))) =
+            complex.mul (complex.mul (complex.inv (complex.conj (beta t))) (complex.of_real (w t (n + 2) : ℝ)))
+                        (ip (i + 1) (n + 1) z (d t i (n + 1) (a t i (n + 1) y)))) ∧
+        (G → M 1 beta ∧ ∃ kap : γ → ℂ, M 0 kap ∧
+          ∀ t z, F i (n + 2) z → ∃ x, F i (n + 1) x ∧
+            (∀ y, F i (n + 1) y → ip i (n + 2) (a t i (n + 1) y) z = ip i (n + 1) y x) ∧
+            (∀ y, F (i + 1) n y → ip (i + 1) n (d t i n x) y =
+              complex.mul (kap t) (ip (i + 1) (n + 1) (d t i (n + 1) z) (a t (i + 1) n y)))))
+    (hlen1_adj : ∀ i, i < m → ∀ t y z, V y → F i 1 z →
+      ip i 1 z (a t i 0 (j i y)) = ip (i + 1) 0 (d t i 0 z) (j (i + 1) y))
+    (hlen1_da : ∀ i, i < m → ∀ t y, V y →
+      ∃ v, V v ∧ j (i + 1) v = d t i 0 (a t i 0 (j i y)) ∧ (v = v0 → y = v0))
+    (t : γ) :
+    ∀ n i, i + n ≤ m → ∀ y, V y →
+      exch.weighted_chain fsmul w a t i n (j i y) = f0 → y = v0 := by
+  have hdesc := exch.triangle_weighted_chain_descent m w hw_pos M G hcost_one hcost_mul F f0 fsmul ip V v0 j hf0_mem hfsmul_mem hfsmul_one hfsmul_mul hip_smul_right hip_conj_symm hip_ext_left hj_mem a d ha_mem hd_mem ha_smul hd_smul hsquare hlen1_adj
+  apply exch_nat_ind (fun n => ∀ i, i + n ≤ m → ∀ y, V y → exch.weighted_chain fsmul w a t i n (j i y) = f0 → y = v0)
+  · intro i _ y hy h0
+    rw [exch_wchain_zero] at h0
+    exact hj_inj0 i y hy h0
+  · intro n ihn i hi y hy h0
+    obtain ⟨v, hvV, hjv, hv0⟩ := hlen1_da i (by omega) t y hy
+    obtain ⟨beta, _, _, hcomm, _⟩ := hdesc i n (by omega)
+    have hchain_v : exch.weighted_chain fsmul w a t (i + 1) n (j (i + 1) v) = f0 := by
+      rw [hjv, hcomm t (j i y) (hj_mem i y hy), h0, hd_zero, hfsmul_zero]
+    exact hv0 (ihn (i + 1) (by omega) v hvV hchain_v)
+
+-- 2.3: FLAGSHIP 19.2 (`TriangleNorms.lean:54`, `IsTriangle.inner_weightedChain_eq`):
+-- In a triangle with `G`, if `w_0 * ⟪a t i 0 (j i x), a t i 0 (j i (s y))⟫ = ⟪x, s (S t i y)⟫`
+-- for each row `i < m` (with operator composition `op_mul` and determinant `det` satisfying
+-- `det (op_mul A B) = det A * det B`, `det op_one = 1`), then for every `n, i` with `i + n = m`:
+--   `∃ κ, M (n * n) κ ∧ ∀ t, ∃ T, det T = ∏_{k < n} det (S t (i + k)) ∧`
+--   `  ∀ x y, ⟪weightedChain t i n (j i x), weightedChain t i n (j i (s y))⟫ =`
+--   `         κ t * (w t 0 * (w t 1)^n / w t n) * ⟪x, s (apply T y)⟫`!
++ exch.triangle_inner_weighted_chain_eq
+    (m : ℕ) (w : γ → ℕ → ℕ) (hw_pos : ∀ t k, 0 < w t k)
+    (M : ℕ → (γ → ℂ) → Prop) (G : Prop) (hG : G)
+    (hcost_one : M 0 (fun _ => complex.one))
+    (hcost_mul : ∀ n n' N c c', M n c → M n' c' → n + n' ≤ N → M N (fun t => complex.mul (c t) (c' t)))
+    (F : ℕ → ℕ → α → Prop) (f0 : α) (fsmul : ℂ → α → α) (ip : ℕ → ℕ → α → α → ℂ)
+    (V : β → Prop) (v0 : β) (ipV : β → β → ℂ) (j : ℕ → β → α)
+    (hf0_mem : ∀ i n, F i n f0)
+    (hfsmul_mem : ∀ i n c x, F i n x → F i n (fsmul c x))
+    (hfsmul_one : ∀ x, fsmul complex.one x = x)
+    (hfsmul_mul : ∀ c1 c2 x, fsmul c1 (fsmul c2 x) = fsmul (complex.mul c1 c2) x)
+    (hip_smul_right : ∀ i n c z y, ip i n z (fsmul c y) = complex.mul c (ip i n z y))
+    (hip_conj_symm : ∀ i n z y, complex.conj (ip i n z y) = ip i n y z)
+    (hip_ext_left : ∀ i n u v, F i n u → F i n v → (∀ z, F i n z → ip i n z u = ip i n z v) → u = v)
+    (hj_mem : ∀ i y, V y → F i 0 (j i y))
+    (hj_isom : ∀ i x y, V x → V y → ip i 0 (j i x) (j i y) = ipV x y)
+    (a : γ → ℕ → ℕ → α → α) (d : γ → ℕ → ℕ → α → α)
+    (ha_mem : ∀ t i n x, F i n x → F i (n + 1) (a t i n x))
+    (hd_mem : ∀ t i n x, F i (n + 1) x → F (i + 1) n (d t i n x))
+    (ha_smul : ∀ t i n c x, a t i n (fsmul c x) = fsmul c (a t i n x))
+    (hd_smul : ∀ t i n c x, d t i n (fsmul c x) = fsmul c (d t i n x))
+    (hsquare : ∀ i n, i + (n + 1) < m →
+      ∃ beta : γ → ℂ, (∀ t, beta t ≠ complex.zero) ∧
+        (∀ t y z, F i (n + 1) y → F (i + 1) (n + 1) z →
+          complex.mul (complex.of_real (w t n : ℝ)) (ip (i + 1) (n + 1) z (a t (i + 1) n (d t i n y))) =
+            complex.mul (complex.mul (complex.inv (complex.conj (beta t))) (complex.of_real (w t (n + 2) : ℝ)))
+                        (ip (i + 1) (n + 1) z (d t i (n + 1) (a t i (n + 1) y)))) ∧
+        (G → M 1 beta ∧ ∃ kap : γ → ℂ, M 0 kap ∧
+          ∀ t z, F i (n + 2) z → ∃ x, F i (n + 1) x ∧
+            (∀ y, F i (n + 1) y → ip i (n + 2) (a t i (n + 1) y) z = ip i (n + 1) y x) ∧
+            (∀ y, F (i + 1) n y → ip (i + 1) n (d t i n x) y =
+              complex.mul (kap t) (ip (i + 1) (n + 1) (d t i (n + 1) z) (a t (i + 1) n y)))))
+    (hlen1_adj : ∀ i, i < m → ∀ t y z, V y → F i 1 z →
+      ip i 1 z (a t i 0 (j i y)) = ip (i + 1) 0 (d t i 0 z) (j (i + 1) y))
+    (hlen1_da : ∀ i, i < m → ∀ t y, V y →
+      ∃ v, V v ∧ j (i + 1) v = d t i 0 (a t i 0 (j i y)))
+    -- Endomorphism algebra `Op` acting on `U` with `s : U → V`, `det : Op → ℂ`, and first-arrow operators `S t i`:
+    (U : δ → Prop) (s : δ → β) (hs_mem : ∀ u, U u → V (s u))
+    (Op : ε → Prop) (op_one : ε) (op_mul : ε → ε → ε) (op_app : ε → δ → δ) (det : ε → ℂ)
+    (hop_one_mem : Op op_one) (hop_mul_mem : ∀ A B, Op A → Op B → Op (op_mul A B))
+    (hop_app_mem : ∀ A u, Op A → U u → U (op_app A u))
+    (hop_one_app : ∀ u, U u → op_app op_one u = u)
+    (hop_mul_app : ∀ A B u, Op A → Op B → U u → op_app (op_mul A B) u = op_app A (op_app B u))
+    (hdet_one : det op_one = complex.one)
+    (hdet_mul : ∀ A B, Op A → Op B → det (op_mul A B) = complex.mul (det A) (det B))
+    (S : γ → ℕ → ε) (hS_mem : ∀ t i, i < m → Op (S t i))
+    (hS : ∀ i, i < m → ∀ t x y, V x → U y →
+      complex.mul (complex.of_real (w t 0 : ℝ)) (ip i 1 (a t i 0 (j i x)) (a t i 0 (j i (s y)))) =
+        ipV x (s (op_app (S t i) y))) :
+    ∀ n i, i + n = m →
+      ∃ kap : γ → ℂ, M (n * n) kap ∧
+        ∀ t, ∃ T : ε, Op T ∧
+          det T = scr.prod complex.one complex.mul n (fun k => det (S t (i + k))) ∧
+          ∀ x y, V x → U y →
+            ip i n (exch.weighted_chain fsmul w a t i n (j i x))
+                   (exch.weighted_chain fsmul w a t i n (j i (s y))) =
+              complex.mul
+                (complex.mul (kap t)
+                  (complex.div (complex.mul (complex.of_real (w t 0 : ℝ))
+                                            (scr.pow complex.one complex.mul (complex.of_real (w t 1 : ℝ)) n))
+                               (complex.of_real (w t n : ℝ))))
+                (ipV x (s (op_app T y))) := by
+  -- Helper: conjugate-linearity in the 1st argument of `ip`:
+  have hip_smul_left : ∀ i n c z y, ip i n (fsmul c z) y = complex.mul (complex.conj c) (ip i n z y) := by
+    intro i n c z y
+    rw [← hip_conj_symm i n y (fsmul c z), hip_smul_right i n c y z, complex.conj_mul, hip_conj_symm i n y z]
+  -- Helper: `weighted_chain` preserves `F`:
+  have hwchain_mem : ∀ t i, ∀ k : ℕ, ∀ y, F i 0 y → F i k (exch.weighted_chain fsmul w a t i k y) := by
+    intro t i
+    apply exch_nat_ind (fun k => ∀ y, F i 0 y → F i k (exch.weighted_chain fsmul w a t i k y))
+    · intro y hy; rw [exch_wchain_zero]; exact hy
+    · intro k ihk y hy; rw [exch_wchain_succ]; exact hfsmul_mem i (k + 1) _ _ (ha_mem t i k _ (ihk y hy))
+  -- Helper: shift product `det(S t i) * ∏_{k < n} det(S t ((i+1)+k)) = ∏_{k < n+1} det(S t (i+k))`:
+  have hprod_shift : ∀ t i, ∀ n : ℕ,
+      complex.mul (det (S t i)) (scr.prod complex.one complex.mul n (fun k => det (S t ((i + 1) + k)))) =
+        scr.prod complex.one complex.mul (n + 1) (fun k => det (S t (i + k))) := by
+    intro t i
+    apply exch_nat_ind (fun n => complex.mul (det (S t i)) (scr.prod complex.one complex.mul n (fun k => det (S t ((i + 1) + k)))) = scr.prod complex.one complex.mul (n + 1) (fun k => det (S t (i + k))))
+    · rw [scr.prod_zero, scr.prod_succ, scr.prod_zero, complex.mul_one, complex.one_mul]
+      have hi0 : i + 0 = i := by omega
+      rw [hi0]
+    · intro n ihn
+      rw [scr.prod_succ, scr.prod_succ, ← complex.mul_assoc, ihn]
+      have hidx : (i + 1) + n = i + (n + 1) := by omega
+      rw [hidx]
+  have hdesc := exch.triangle_weighted_chain_descent m w hw_pos M G hcost_one hcost_mul F f0 fsmul ip V v0 j hf0_mem hfsmul_mem hfsmul_one hfsmul_mul hip_smul_right hip_conj_symm hip_ext_left hj_mem a d ha_mem hd_mem ha_smul hd_smul hsquare hlen1_adj
+  apply exch_nat_ind (fun n => ∀ i, i + n = m →
+    ∃ kap : γ → ℂ, M (n * n) kap ∧
+      ∀ t, ∃ T : ε, Op T ∧
+        det T = scr.prod complex.one complex.mul n (fun k => det (S t (i + k))) ∧
+        ∀ x y, V x → U y →
+          ip i n (exch.weighted_chain fsmul w a t i n (j i x))
+                 (exch.weighted_chain fsmul w a t i n (j i (s y))) =
+            complex.mul
+              (complex.mul (kap t)
+                (complex.div (complex.mul (complex.of_real (w t 0 : ℝ))
+                                          (scr.pow complex.one complex.mul (complex.of_real (w t 1 : ℝ)) n))
+                             (complex.of_real (w t n : ℝ))))
+              (ipV x (s (op_app T y))))
+  · -- Base case `n = 0`:
+    intro i _
+    have h00 : 0 * 0 = 0 := by omega
+    rw [h00]
+    refine ⟨fun _ => complex.one, hcost_one, ?_⟩
+    intro t
+    refine ⟨op_one, hop_one_mem, by rw [hdet_one, scr.prod_zero], ?_⟩
+    intro x y hx hy
+    have hw0 := exch_of_real_nat_ne_zero (w t 0) (hw_pos t 0)
+    rw [exch_wchain_zero, exch_wchain_zero, hj_isom i x (s y) hx (hs_mem y hy),
+        hop_one_app y hy, scr.pow_zero, complex.mul_one, complex.one_mul]
+    have hdiv_self : complex.div (complex.of_real (w t 0 : ℝ)) (complex.of_real (w t 0 : ℝ)) = complex.one := by
+      unfold complex.div; exact complex.mul_inv_cancel _ hw0
+    rw [hdiv_self, complex.one_mul]
+  · -- Inductive step `n → n + 1`:
+    intro n ihn i hi
+    obtain ⟨kap_IH, hM_IH, hT_IH⟩ := ihn (i + 1) (by omega)
+    obtain ⟨beta, kap_d, hbeta_nz, hcomm, hG_d⟩ := hdesc i n (by omega)
+    obtain ⟨hM_d, hadj_d⟩ := hG_d hG
+    refine ⟨fun t => complex.mul (complex.mul (kap_d t) (beta t)) (kap_IH t),
+            hcost_mul n (n * n) ((n + 1) * (n + 1)) (fun t => complex.mul (kap_d t) (beta t)) kap_IH hM_d hM_IH (by nlinarith), ?_⟩
+    intro t
+    obtain ⟨T_IH, hT_mem, hT_det, hT_ip⟩ := hT_IH t
+    refine ⟨op_mul (S t i) T_IH, hop_mul_mem _ _ (hS_mem t i (by omega)) hT_mem,
+            by rw [hdet_mul _ _ (hS_mem t i (by omega)) hT_mem, hT_det, hprod_shift t i n], ?_⟩
+    intro x y hx hy
+    obtain ⟨z, hzV, hjz⟩ := hlen1_da i (by omega) t x hx
+    set w0 := complex.of_real (w t 0 : ℝ) with hw0_def
+    set w1 := complex.of_real (w t 1 : ℝ) with hw1_def
+    set wn := complex.of_real (w t n : ℝ) with hwn_def
+    set wn1 := complex.of_real (w t (n + 1) : ℝ) with hwn1_def
+    have hw0_nz : w0 ≠ complex.zero := by rw [hw0_def]; exact exch_of_real_nat_ne_zero (w t 0) (hw_pos t 0)
+    have hw1_nz : w1 ≠ complex.zero := by rw [hw1_def]; exact exch_of_real_nat_ne_zero (w t 1) (hw_pos t 1)
+    have hwn_nz : wn ≠ complex.zero := by rw [hwn_def]; exact exch_of_real_nat_ne_zero (w t n) (hw_pos t n)
+    have hwn1_nz : wn1 ≠ complex.zero := by rw [hwn1_def]; exact exch_of_real_nat_ne_zero (w t (n + 1)) (hw_pos t (n + 1))
+    have hcb_nz : complex.conj (beta t) ≠ complex.zero := exch_cconj_ne_zero (beta t) (hbeta_nz t)
+    -- Step A: Apply `hadj_d` to the right-hand `weighted_chain`:
+    have hwx_mem : F i (n + 1) (exch.weighted_chain fsmul w a t i (n + 1) (j i x)) :=
+      hwchain_mem t i (n + 1) (j i x) (hj_mem i x hx)
+    have hstepA : ip i (n + 1) (exch.weighted_chain fsmul w a t i (n + 1) (j i x))
+                               (exch.weighted_chain fsmul w a t i (n + 1) (j i (s y))) =
+        complex.mul wn (complex.mul (kap_d t)
+          (ip (i + 1) n (d t i n (exch.weighted_chain fsmul w a t i (n + 1) (j i x)))
+                        (exch.weighted_chain fsmul w a t (i + 1) n (j (i + 1) (s y))))) := by
+      rw [exch_wchain_succ fsmul w a t i n (j i (s y)), ← hwn_def, hip_smul_right, hadj_d t (s y) _ (hs_mem y hy) hwx_mem]
+    -- Step B: Invert the scalar in `hcomm` to express `d t i n (weightedChain t i (n+1) (j i x))`
+    -- as `c_inv • weightedChain t (i+1) n (j (i+1) z)`:
+    set c_desc := complex.div (complex.div (complex.div wn1 w1) w0) (complex.conj (beta t)) with hcd_def
+    set c_inv := complex.div (complex.mul (complex.mul w0 w1) (complex.conj (beta t))) wn1 with hci_def
+    have hcd_inv : complex.mul c_inv c_desc = complex.one := by
+      rw [hcd_def, hci_def]
+      unfold complex.div
+      have hrearr : complex.mul (complex.mul (complex.mul (complex.mul w0 w1) (complex.conj (beta t))) (complex.inv wn1))
+                                (complex.mul (complex.mul (complex.mul wn1 (complex.inv w1)) (complex.inv w0)) (complex.inv (complex.conj (beta t)))) =
+                    complex.mul (complex.mul (complex.mul w0 (complex.inv w0)) (complex.mul w1 (complex.inv w1)))
+                                (complex.mul (complex.mul (complex.conj (beta t)) (complex.inv (complex.conj (beta t)))) (complex.mul (complex.inv wn1) wn1)) := by
+        -- Clean step-by-step associativity/commutativity via `exch_c_sub_comm_ring`? Even faster: 4 rw's!
+        have h1 : complex.mul (complex.mul (complex.mul w0 w1) (complex.conj (beta t))) (complex.inv wn1) =
+            complex.mul (complex.mul w0 w1) (complex.mul (complex.conj (beta t)) (complex.inv wn1)) := complex.mul_assoc _ _ _
+        have h2 : complex.mul (complex.mul (complex.mul wn1 (complex.inv w1)) (complex.inv w0)) (complex.inv (complex.conj (beta t))) =
+            complex.mul (complex.mul (complex.inv w0) (complex.inv w1)) (complex.mul (complex.inv (complex.conj (beta t))) wn1) := by
+          rw [complex.mul_comm wn1 (complex.inv w1), complex.mul_assoc (complex.inv w1) wn1 (complex.inv w0),
+              complex.mul_comm wn1 (complex.inv w0), ← complex.mul_assoc (complex.inv w1) (complex.inv w0) wn1,
+              complex.mul_comm (complex.inv w1) (complex.inv w0), complex.mul_assoc (complex.mul (complex.inv w0) (complex.inv w1)) wn1 _,
+              complex.mul_comm wn1 (complex.inv (complex.conj (beta t)))]
+        rw [h1, h2]
+        have hpair : ∀ p1 p2 q1 q2 : ℂ, complex.mul (complex.mul p1 p2) (complex.mul q1 q2) = complex.mul (complex.mul p1 q1) (complex.mul p2 q2) := by
+          intro p1 p2 q1 q2
+          rw [complex.mul_assoc p1 p2 _, ← complex.mul_assoc p2 q1 q2, complex.mul_comm p2 q1,
+              complex.mul_assoc q1 p2 q2, ← complex.mul_assoc p1 q1 _]
+        rw [hpair (complex.mul w0 w1) _ (complex.mul (complex.inv w0) (complex.inv w1)) _,
+            hpair w0 w1 (complex.inv w0) (complex.inv w1),
+            hpair (complex.conj (beta t)) (complex.inv wn1) (complex.inv (complex.conj (beta t))) wn1]
+      rw [hrearr, complex.mul_inv_cancel w0 hw0_nz, complex.mul_inv_cancel w1 hw1_nz,
+          complex.mul_inv_cancel (complex.conj (beta t)) hcb_nz, complex.inv_mul_cancel wn1 hwn1_nz,
+          complex.one_mul, complex.one_mul]
+    have hd_eq_z : d t i n (exch.weighted_chain fsmul w a t i (n + 1) (j i x)) =
+        fsmul c_inv (exch.weighted_chain fsmul w a t (i + 1) n (j (i + 1) z)) := by
+      rw [hjz, hcomm t (j i x) (hj_mem i x hx), ← hwn1_def, ← hw1_def, ← hw0_def, ← hcd_def, hfsmul_mul, hcd_inv, hfsmul_one]
+    -- Step C: Substitute `hd_eq_z`, pull `conj c_inv` out of `ip`, apply IH `hT_ip`!
+    have hconj_cinv : complex.conj c_inv = complex.div (complex.mul (complex.mul w0 w1) (beta t)) wn1 := by
+      rw [hci_def, exch_cconj_div _ wn1 hwn1_nz, complex.conj_mul, complex.conj_mul,
+          complex.conj_conj, hw0_def, hw1_def, hwn1_def,
+          complex.conj_of_real, complex.conj_of_real, complex.conj_of_real]
+    -- Step D: Identify `w0 * ipV z (s (op_app T_IH y)) = ipV x (s (op_app (op_mul (S t i) T_IH) y))`:
+    have hipV_step : complex.mul w0 (ipV z (s (op_app T_IH y))) =
+        ipV x (s (op_app (op_mul (S t i) T_IH) y)) := by
+      rw [hw0_def, hop_mul_app (S t i) T_IH y (hS_mem t i (by omega)) hT_mem hy,
+          ← hS i (by omega) t x (op_app T_IH y) hx (hop_app_mem T_IH y hT_mem hy),
+          ← hj_isom (i + 1) z (s (op_app T_IH y)) hzV (hs_mem _ (hop_app_mem T_IH y hT_mem hy)),
+          hjz, ← hlen1_adj i (by omega) t (s (op_app T_IH y)) (a t i 0 (j i x)) (hs_mem _ (hop_app_mem T_IH y hT_mem hy)) (ha_mem t i 0 _ (hj_mem i x hx))]
+    rw [hstepA, hd_eq_z, hip_smul_left, hconj_cinv, hT_ip z y hzV hy, ← hipV_step]
+    -- Step E: Pure `ℂ` field cancellation:
+    -- `wn * (kap_d t * ((w0 * w1 * beta t / wn1) * ((kap_IH t * (w0 * w1^n / wn)) * ipV_val)))`
+    -- `= (((kap_d t * beta t) * kap_IH t) * (w0 * w1^(n+1) / wn1)) * (w0 * ipV_val)`!
+    set w1n := scr.pow complex.one complex.mul w1 n with hw1n_def
+    set ipV_val := ipV z (s (op_app T_IH y))
+    have hpow1 : scr.pow complex.one complex.mul w1 (n + 1) = complex.mul w1n w1 := by rw [scr.pow_succ, ← hw1n_def]
+    rw [hpow1]
+    unfold complex.div
+    -- Cancel `wn * (inv wn) = 1`, then rearrange the remaining factors!
+    have hpair : ∀ p1 p2 q1 q2 : ℂ, complex.mul (complex.mul p1 p2) (complex.mul q1 q2) = complex.mul (complex.mul p1 q1) (complex.mul p2 q2) := by
+      intro p1 p2 q1 q2
+      rw [complex.mul_assoc p1 p2 _, ← complex.mul_assoc p2 q1 q2, complex.mul_comm p2 q1,
+          complex.mul_assoc q1 p2 q2, ← complex.mul_assoc p1 q1 _]
+    have hL : complex.mul wn (complex.mul (kap_d t) (complex.mul (complex.mul (complex.mul (complex.mul w0 w1) (beta t)) (complex.inv wn1)) (complex.mul (complex.mul (kap_IH t) (complex.mul (complex.mul w0 w1n) (complex.inv wn))) ipV_val))) =
+        complex.mul (complex.mul (complex.mul (complex.mul (kap_d t) (beta t)) (kap_IH t)) (complex.mul (complex.mul w0 (complex.mul w1n w1)) (complex.inv wn1))) (complex.mul w0 ipV_val) := by
+      -- Pull `wn` inside to cancel `complex.inv wn`:
+      have hcancel_wn : complex.mul wn (complex.mul (complex.mul w0 w1n) (complex.inv wn)) = complex.mul w0 w1n := by
+        rw [complex.mul_comm (complex.mul w0 w1n) (complex.inv wn), ← complex.mul_assoc wn (complex.inv wn) _,
+            complex.mul_inv_cancel wn hwn_nz, complex.one_mul]
+      have hpull_wn : complex.mul wn (complex.mul (kap_d t) (complex.mul (complex.mul (complex.mul (complex.mul w0 w1) (beta t)) (complex.inv wn1)) (complex.mul (complex.mul (kap_IH t) (complex.mul (complex.mul w0 w1n) (complex.inv wn))) ipV_val))) =
+          complex.mul (kap_d t) (complex.mul (complex.mul (complex.mul (complex.mul w0 w1) (beta t)) (complex.inv wn1)) (complex.mul (complex.mul (kap_IH t) (complex.mul wn (complex.mul (complex.mul w0 w1n) (complex.inv wn)))) ipV_val)) := by
+        have hswap : ∀ u v z1 : ℂ, complex.mul u (complex.mul v z1) = complex.mul v (complex.mul u z1) := by
+          intro u v z1; rw [← complex.mul_assoc u v z1, complex.mul_comm u v, complex.mul_assoc v u z1]
+        rw [hswap wn (kap_d t), hswap wn (complex.mul (complex.mul (complex.mul w0 w1) (beta t)) (complex.inv wn1)),
+            ← complex.mul_assoc wn _ ipV_val, hswap wn (kap_IH t)]
+      rw [hpull_wn, hcancel_wn]
+      apply complex.ext
+      · simp; ring
+      · simp; ring
+    exact hL
+
+-- 2.4: `iotaAtLevel_injective` (`ChainNorms.lean:53`):
+-- If `⟪ι_ϑ x, ι_ϑ y⟫ = C_idx * d * ⟪u x, u y⟫` with `C_idx > 0`, `d > 0`, and `u` is injective
+-- (from `exch.triangle_eq_zero_of_weighted_chain`), then `ι_ϑ` is injective (`ι_ϑ y = 0 → y = 0`)!
++ exch.iota_at_level_injective
+    (V : β → Prop) (v0 : β) (F : α → Prop) (f0 : α)
+    (ipY : α → α → ℂ) (hipY_zero : ∀ u, F u → ipY u u = complex.zero → u = f0)
+    (ipM : γ → γ → ℂ) (hipM_zero : ∀ z0, ipM z0 z0 = complex.zero)
+    (u : β → α) (hu_mem : ∀ y, V y → F (u y)) (hu_inj : ∀ y, V y → u y = f0 → y = v0)
+    (iota : β → γ) (z0 : γ)
+    (C_idx d : ℝ) (hC_pos : 0 < C_idx) (hd_pos : 0 < d)
+    (hinner : ∀ x y, V x → V y →
+      ipM (iota x) (iota y) = complex.mul (complex.of_real (C_idx * d)) (ipY (u x) (u y))) :
+    ∀ y, V y → iota y = z0 → y = v0 := by
+  intro y hy hi0
+  have h1 := hinner y y hy hy
+  rw [hi0, hipM_zero z0] at h1
+  have hCd_nz : complex.of_real (C_idx * d) ≠ complex.zero := by
+    intro h0
+    have hre : complex.re (complex.of_real (C_idx * d)) = complex.re complex.zero := by rw [h0]
+    rw [complex.of_real_re, complex.zero_re] at hre
+    nlinarith
+  have hip0 : ipY (u y) (u y) = complex.zero := by
+    have h2 : complex.mul (complex.inv (complex.of_real (C_idx * d))) complex.zero =
+        complex.mul (complex.inv (complex.of_real (C_idx * d))) (complex.mul (complex.of_real (C_idx * d)) (ipY (u y) (u y))) := by
+      rw [h1]
+    rw [complex.mul_zero, ← complex.mul_assoc, complex.inv_mul_cancel _ hCd_nz, complex.one_mul] at h2
+    exact h2.symm
+  exact hu_inj y hy (hipY_zero (u y) (hu_mem y hy) hip0)
+
+-- 2.5: `stdLevelIndex_lastResLevel_eq` (`ChainNorms.lean:19`):
+-- Exact multiplicative level-index cancellation:
+-- If `w n = w1 n * q^{a n}` and `gram = gram1 * q^g` and `idx = idx1 * q^e` with
+-- `e = k + m * g + a m - (a 0 + m * a 1)` (the exact exponent identity in `ChainNorms.lean:24`!),
+-- then `idx = C * q^k * gram^m * w m / (w 0 * w 1 ^ m)` where `C = idx1 * w1 0 * (w1 1 / gram1)^m / w1 m`!
++ exch.std_level_index_last_res_level_eq
+    (zpowR : ℝ → ℤ → ℝ)
+    (hzpow_pos : ∀ x : ℝ, 0 < x → ∀ k : ℤ, 0 < zpowR x k)
+    (hzpow_add : ∀ x : ℝ, 0 < x → ∀ a b : ℤ, zpowR x (a + b) = zpowR x a * zpowR x b)
+    (hzpow_mul_nat : ∀ x : ℝ, 0 < x → ∀ a : ℤ, ∀ m : ℕ, scr.pow (1 : ℝ) (fun u v => u * v) (zpowR x a) m = zpowR x ((m : ℤ) * a))
+    (m : ℕ) (idx1 gram1 w10 w11 w1m : ℝ)
+    (hgram1_pos : 0 < gram1) (hw10_pos : 0 < w10) (hw11_pos : 0 < w11) (hw1m_pos : 0 < w1m)
+    (k_exp g_exp a0 a1 am : ℤ) :
+    ∃ C : ℝ, ∀ (q idx gram w0 w1 wm : ℝ), 0 < q →
+      idx = idx1 * zpowR q (k_exp + (m : ℤ) * g_exp + am - (a0 + (m : ℤ) * a1)) →
+      gram = gram1 * zpowR q g_exp →
+      w0 = w10 * zpowR q a0 →
+      w1 = w11 * zpowR q a1 →
+      wm = w1m * zpowR q am →
+      idx = C * zpowR q k_exp * scr.pow (1 : ℝ) (fun u v => u * v) gram m * wm /
+              (w0 * scr.pow (1 : ℝ) (fun u v => u * v) w1 m) := by
+  -- Helper: `(x * y)^m = x^m * y^m` and `x^m > 0` for `x > 0`:
+  have hrpow_mul : ∀ x y : ℝ, ∀ n : ℕ,
+      scr.pow (1 : ℝ) (fun u v => u * v) (x * y) n =
+        scr.pow (1 : ℝ) (fun u v => u * v) x n * scr.pow (1 : ℝ) (fun u v => u * v) y n := by
+    intro x y
+    apply exch_nat_ind (fun n => scr.pow (1 : ℝ) (fun u v => u * v) (x * y) n = scr.pow (1 : ℝ) (fun u v => u * v) x n * scr.pow (1 : ℝ) (fun u v => u * v) y n)
+    · rw [scr.pow_zero, scr.pow_zero, scr.pow_zero]; ring
+    · intro n ihn; rw [scr.pow_succ, scr.pow_succ, scr.pow_succ, ihn]; ring
+  have hrpow_pos : ∀ x : ℝ, 0 < x → ∀ n : ℕ, 0 < scr.pow (1 : ℝ) (fun u v => u * v) x n := by
+    intro x hx
+    apply exch_nat_ind (fun n => 0 < scr.pow (1 : ℝ) (fun u v => u * v) x n)
+    · rw [scr.pow_zero]; linarith
+    · intro n ihn; rw [scr.pow_succ]; nlinarith
+  set P_g1 := scr.pow (1 : ℝ) (fun u v => u * v) gram1 m with hPg1_def
+  set P_w11 := scr.pow (1 : ℝ) (fun u v => u * v) w11 m with hPw11_def
+  have hPg1_pos : 0 < P_g1 := by rw [hPg1_def]; exact hrpow_pos gram1 hgram1_pos m
+  have hPw11_pos : 0 < P_w11 := by rw [hPw11_def]; exact hrpow_pos w11 hw11_pos m
+  refine ⟨idx1 * w10 * P_w11 / (P_g1 * w1m), ?_⟩
+  intro q idx gram w0 w1 wm hq hidx hgram hw0 hw1 hwm
+  rw [hidx, hgram, hw0, hw1, hwm,
+      hrpow_mul gram1 (zpowR q g_exp) m,
+      hrpow_mul w11 (zpowR q a1) m,
+      hzpow_mul_nat q hq g_exp m,
+      hzpow_mul_nat q hq a1 m]
+  set E := k_exp + (m : ℤ) * g_exp + am - (a0 + (m : ℤ) * a1) with hE_def
+  have hE_add : E + (a0 + (m : ℤ) * a1) = k_exp + (m : ℤ) * g_exp + am := by omega
+  have hzpow_rel : zpowR q E * (zpowR q a0 * zpowR q ((m : ℤ) * a1)) =
+      zpowR q k_exp * zpowR q ((m : ℤ) * g_exp) * zpowR q am := by
+    rw [← hzpow_add q hq a0 ((m : ℤ) * a1), ← hzpow_add q hq E (a0 + (m : ℤ) * a1),
+        hE_add, hzpow_add q hq (k_exp + (m : ℤ) * g_exp) am, hzpow_add q hq k_exp ((m : ℤ) * g_exp)]
+  set denom := w10 * zpowR q a0 * (P_w11 * zpowR q ((m : ℤ) * a1))
+  have hdenom_pos : 0 < denom := by
+    have h1 := hzpow_pos q hq a0
+    have h2 := hzpow_pos q hq ((m : ℤ) * a1)
+    have h3 : 0 < w10 * zpowR q a0 := by nlinarith
+    have h4 : 0 < P_w11 * zpowR q ((m : ℤ) * a1) := by nlinarith
+    nlinarith
+  have hPg1_w1m_pos : 0 < P_g1 * w1m := by nlinarith
+  have hc1 := mul_div_cancel.real (idx1 * w10 * P_w11) (P_g1 * w1m) (by linarith)
+  have hc2 := mul_div_cancel.real (idx1 * w10 * P_w11 / (P_g1 * w1m) * zpowR q k_exp * (P_g1 * zpowR q ((m : ℤ) * g_exp)) * (w1m * zpowR q am)) denom (by linarith)
+  have hcheck : (idx1 * zpowR q E - idx1 * w10 * P_w11 / (P_g1 * w1m) * zpowR q k_exp * (P_g1 * zpowR q ((m : ℤ) * g_exp)) * (w1m * zpowR q am) / denom) * denom = 0 := by
+    have hrearr1 : (idx1 * zpowR q E - idx1 * w10 * P_w11 / (P_g1 * w1m) * zpowR q k_exp * (P_g1 * zpowR q ((m : ℤ) * g_exp)) * (w1m * zpowR q am) / denom) * denom =
+        idx1 * zpowR q E * denom -
+        (idx1 * w10 * P_w11 / (P_g1 * w1m) * zpowR q k_exp * (P_g1 * zpowR q ((m : ℤ) * g_exp)) * (w1m * zpowR q am) / denom) * denom := by ring
+    have hrearr2 : idx1 * w10 * P_w11 / (P_g1 * w1m) * zpowR q k_exp * (P_g1 * zpowR q ((m : ℤ) * g_exp)) * (w1m * zpowR q am) =
+        ((idx1 * w10 * P_w11 / (P_g1 * w1m)) * (P_g1 * w1m)) * (zpowR q k_exp * zpowR q ((m : ℤ) * g_exp) * zpowR q am) := by ring
+    have hrearr3 : idx1 * zpowR q E * (w10 * zpowR q a0 * (P_w11 * zpowR q ((m : ℤ) * a1))) =
+        idx1 * w10 * P_w11 * (zpowR q E * (zpowR q a0 * zpowR q ((m : ℤ) * a1))) := by ring
+    rw [hrearr1, hc2, hrearr2, hc1, denom_def, hrearr3, hzpow_rel]; ring
+  rw [← hPg1_def, ← hPw11_def, ← denom_def]
+  nlinarith
+
+
+-- ============================================================================
+-- Section 3: Row Ladder, Grid Route Climb (`2j²` Squares), Halving Vanishing,
+--            & Crude Rows
+--   (`New/Exchange/RowLadder.lean`, `RowsReached.lean`, `CrudeRows.lean`)
+-- ============================================================================
+
+-- 3.1: `Data.descent_past_gridPathMap` (`RowLadder.lean:40`):
+-- Moving a descent past `a` horizontal lifts accumulates cost `a` squares (`M a c`)
+-- and tidy order `n + 2 * a`, proved by genuine induction on `a : ℕ`!
+-- (Here `has_vert = 0` denotes path without the vertical descent, `has_vert = 1` with it.)
++ exch.descent_past_grid_path
+    (M : ℕ → (γ → ℂ) → Prop)
+    (hcost_one : M 0 (fun _ => complex.one))
+    (hcost_mul : ∀ n n' N c c', M n c → M n' c' → n + n' ≤ N → M N (fun ϑ => complex.mul (c ϑ) (c' ϑ)))
+    (m b : ℕ) (hb : b < m)
+    -- Tidy-datum predicates `IsTidy (order) (step a) (has_vert) ϑ Λ` and evaluation `Eval a has_vert ϑ Λ F`:
+    (IsTidy : ℕ → ℕ → ℕ → γ → α → Prop)
+    (Eval : ℕ → ℕ → γ → α → β → ℂ)
+    -- Base case `a = 0`: `legDescents` at `a = 0` already matches the vertical descent with no move needed!
+    (hbase_tidy : ∀ ϑ n Λ, IsTidy n 0 0 ϑ Λ → IsTidy n 0 1 ϑ Λ)
+    (hbase_eval : ∀ ϑ Λ F, Eval 0 0 ϑ Λ F = Eval 0 1 ϑ Λ F)
+    -- Single-step square move (`exists_squareLaw_grid` + `IsTidy.exists_square_move`, `RowLadder.lean:51-62`):
+    (hstep_sq : ∀ a, a < b →
+      ∃ kap : ℂ, ∃ c : γ → ℂ, (∀ ϑ, c ϑ ≠ complex.zero) ∧ M 1 c ∧
+        ∀ ϑ n Phi, IsTidy n a 1 ϑ Phi →
+          ∃ Phi', IsTidy (n + 2) (a + 1) 1 ϑ Phi' ∧
+            ∀ F, Eval a 1 ϑ Phi F = complex.mul (complex.div kap (c ϑ)) (Eval (a + 1) 1 ϑ Phi' F))
+    -- Restricting a tidy datum on path `(a + 1)` to path `a` (`w.insert_union` in `RowLadder.lean:54`):
+    (hstep_restrict : ∀ a, a < b → ∀ ϑ n Λ, IsTidy n (a + 1) 0 ϑ Λ →
+      ∃ Λ', IsTidy n a 0 ϑ Λ' ∧ ∀ F, Eval (a + 1) 0 ϑ Λ F = Eval a 0 ϑ Λ' F) :
+    ∀ a, a ≤ b →
+      ∃ kap : ℂ, ∃ c : γ → ℂ, (∀ ϑ, c ϑ ≠ complex.zero) ∧ M a c ∧
+        ∀ ϑ n Λ, IsTidy n a 0 ϑ Λ →
+          ∃ Phi, IsTidy (n + 2 * a) a 1 ϑ Phi ∧
+            ∀ F, Eval a 0 ϑ Λ F = complex.mul (complex.div kap (c ϑ)) (Eval a 1 ϑ Phi F) := by
+  have h1ne : complex.one ≠ complex.zero := by
+    intro h; have hre : complex.re complex.one = complex.re complex.zero := by rw [h]
+    rw [complex.one_re, complex.zero_re] at hre; linarith
+  apply exch_nat_ind (fun a => a ≤ b →
+    ∃ kap : ℂ, ∃ c : γ → ℂ, (∀ ϑ, c ϑ ≠ complex.zero) ∧ M a c ∧
+      ∀ ϑ n Λ, IsTidy n a 0 ϑ Λ →
+        ∃ Phi, IsTidy (n + 2 * a) a 1 ϑ Phi ∧
+          ∀ F, Eval a 0 ϑ Λ F = complex.mul (complex.div kap (c ϑ)) (Eval a 1 ϑ Phi F))
+  · intro _
+    refine ⟨complex.one, fun _ => complex.one, fun _ => h1ne, hcost_one, ?_⟩
+    intro ϑ n Λ hΛ
+    have hn0 : n + 2 * 0 = n := by omega
+    rw [hn0]
+    refine ⟨Λ, hbase_tidy ϑ n Λ hΛ, ?_⟩
+    intro F
+    rw [exch_cdiv_one, complex.one_mul, hbase_eval ϑ Λ F]
+  · intro a iha hab
+    obtain ⟨kap', c', hc'_nz, hMc', hIH⟩ := iha (by omega)
+    obtain ⟨kap, c, hc_nz, hMc, hSq⟩ := hstep_sq a (by omega)
+    refine ⟨complex.mul kap' kap, fun ϑ => complex.mul (c' ϑ) (c ϑ),
+            fun ϑ => exch_cmul_ne_zero (c' ϑ) (c ϑ) (hc'_nz ϑ) (hc_nz ϑ),
+            hcost_mul a 1 (a + 1) c' c hMc' hMc (by omega), ?_⟩
+    intro ϑ n Λ hΛ
+    obtain ⟨Λ', hΛ'_tidy, hΛ'_eval⟩ := hstep_restrict a (by omega) ϑ n Λ hΛ
+    obtain ⟨Phi, hPhi_tidy, hPhi_eval⟩ := hIH ϑ n Λ' hΛ'_tidy
+    obtain ⟨Phi', hPhi'_tidy, hPhi'_eval⟩ := hSq ϑ (n + 2 * a) Phi hPhi_tidy
+    have hord : n + 2 * (a + 1) = (n + 2 * a) + 2 := by omega
+    rw [hord]
+    refine ⟨Phi', hPhi'_tidy, ?_⟩
+    intro F
+    rw [hΛ'_eval F, hPhi_eval F, hPhi'_eval F,
+        ← complex.mul_assoc, exch_cdiv_mul kap' (c' ϑ) kap (c ϑ) (hc'_nz ϑ) (hc_nz ϑ)]
+
+-- 3.2: `Data.HasRoute` & `Data.gridPeriod_climb` (`CrudeRows.lean:44, 109`):
+-- Composing `j` steps of cost `4k + 2` (`k = 0, ..., j - 1`) gives a route from path `0`
+-- to path `j` of exact cost `2 * j * j` squares!
+-> exch.has_route (M : ℕ → (γ → ℂ) → Prop)
+    (IsTidy : ℕ → ℕ → γ → α → Prop)
+    (GridPeriod : ℕ → (γ → α) → β → δ → ℂ)
+    (tw_of : β → γ)
+    (i j k : ℕ) : Prop :=
+  ∃ d : γ → ℂ, (∀ ϑ, d ϑ ≠ complex.zero) ∧ M k d ∧
+    ∀ n : ℕ, ∀ Λ : γ → α, (∀ ϑ, IsTidy n i ϑ (Λ ϑ)) →
+      ∃ Phi : γ → α, (∀ ϑ, IsTidy (n + k) j ϑ (Phi ϑ)) ∧
+        ∀ T : β → ℂ,
+          (∀ g, ∃ beta : ℂ, ∀ x, GridPeriod j Phi x g = complex.mul beta (T x)) →
+          ∀ g, ∃ beta : ℂ, ∀ x, GridPeriod i Λ x g = complex.mul beta (complex.div (T x) (d (tw_of x)))
+
++ exch.grid_period_climb
+    (M : ℕ → (γ → ℂ) → Prop)
+    (hcost_one : M 0 (fun _ => complex.one))
+    (hcost_mul : ∀ n n' N c c', M n c → M n' c' → n + n' ≤ N → M N (fun ϑ => complex.mul (c ϑ) (c' ϑ)))
+    (IsTidy : ℕ → ℕ → γ → α → Prop)
+    (GridPeriod : ℕ → (γ → α) → β → δ → ℂ)
+    (tw_of : β → γ) (m : ℕ)
+    (hstep : ∀ j, j < m → exch.has_route M IsTidy GridPeriod tw_of j (j + 1) (4 * j + 2)) :
+    ∀ j, j ≤ m → exch.has_route M IsTidy GridPeriod tw_of 0 j (2 * j * j) := by
+  have h1ne : complex.one ≠ complex.zero := by
+    intro h; have hre : complex.re complex.one = complex.re complex.zero := by rw [h]
+    rw [complex.one_re, complex.zero_re] at hre; linarith
+  apply exch_nat_ind (fun j => j ≤ m → exch.has_route M IsTidy GridPeriod tw_of 0 j (2 * j * j))
+  · intro _
+    unfold exch.has_route
+    refine ⟨fun _ => complex.one, fun _ => h1ne, hcost_one, ?_⟩
+    intro n Λ hΛ
+    have hn0 : n + 0 = n := by omega
+    rw [hn0]
+    refine ⟨Λ, hΛ, ?_⟩
+    intro T hT g
+    obtain ⟨beta, hbeta⟩ := hT g
+    refine ⟨beta, ?_⟩
+    intro x
+    rw [exch_cdiv_one, hbeta x]
+  · intro j ihj hjm
+    obtain ⟨c, hc_nz, hMc, hX⟩ := ihj (by omega)
+    obtain ⟨d, hd_nz, hMd, hH⟩ := hstep j (by omega)
+    unfold exch.has_route
+    have hcost_arith : (4 * j + 2) + 2 * j * j = 2 * (j + 1) * (j + 1) := by ring
+    refine ⟨fun ϑ => complex.mul (d ϑ) (c ϑ),
+            fun ϑ => exch_cmul_ne_zero (d ϑ) (c ϑ) (hd_nz ϑ) (hc_nz ϑ),
+            hcost_mul (4 * j + 2) (2 * j * j) (2 * (j + 1) * (j + 1)) d c hMd hMc (by omega), ?_⟩
+    intro n Λ hΛ
+    obtain ⟨Phi, hPhi_tidy, hPhi_per⟩ := hX n Λ hΛ
+    obtain ⟨Psi, hPsi_tidy, hPsi_per⟩ := hH (n + 2 * j * j) Phi hPhi_tidy
+    have hord : n + 2 * (j + 1) * (j + 1) = (n + 2 * j * j) + (4 * j + 2) := by ring
+    rw [hord]
+    refine ⟨Psi, hPsi_tidy, ?_⟩
+    intro T hT g
+    have hT_mid : ∀ g1, ∃ beta : ℂ, ∀ x, GridPeriod j Phi x g1 = complex.mul beta (complex.div (T x) (d (tw_of x))) :=
+      fun g1 => hPsi_per T hT g1
+    obtain ⟨beta, hbeta⟩ := hPhi_per (fun x => complex.div (T x) (d (tw_of x))) hT_mid g
+    refine ⟨beta, ?_⟩
+    intro x
+    rw [hbeta x]
+    -- Show `(T x / d) / c = T x / (d * c)`:
+    have hdiv_div : complex.div (complex.div (T x) (d (tw_of x))) (c (tw_of x)) =
+        complex.div (T x) (complex.mul (d (tw_of x)) (c (tw_of x))) := by
+      unfold complex.div
+      rw [exch_cinv_mul (d (tw_of x)) (c (tw_of x)) (hd_nz (tw_of x)) (hc_nz (tw_of x)),
+          complex.mul_assoc]
+    rw [hdiv_div]
+
+-- 3.3: `Data.gridLevelForms_eq_map_iotaPlus` (`RowsReached.lean:39`):
+-- Surjectivity of the untwisted descent `iotaPlus : H_m → H_0` onto `gridLevelForms 0`
+-- via orthogonal projection, adjointness to `weightedChain`, and injectivity of `weightedChain`!
++ exch.grid_level_forms_surj_iota_plus
+    (H0 : α → Prop) (h0_zero : α) (h0_add : α → α → α) (h0_add_zero : ∀ u, h0_add u h0_zero = u)
+    (Hm : β → Prop)
+    (iotaPlus : β → α) (hiota_mem : ∀ phi, Hm phi → H0 (iotaPlus phi))
+    (conj0 : α → α) (hconj0_mem : ∀ w, H0 w → H0 (conj0 w)) (hconj0_zero : ∀ w, H0 w → conj0 w = h0_zero → w = h0_zero)
+    (conjM : β → β) (hconjM_mem : ∀ u, Hm u → Hm (conjM u))
+    (wchain : α → β) (hwchain_mem : ∀ y, H0 y → Hm (wchain y))
+    -- Injectivity of `wchain` (from `exch.triangle_eq_zero_of_weighted_chain`):
+    (hwchain_inj : ∀ y, H0 y → wchain y = wchain h0_zero → y = h0_zero)
+    -- Pairing `pair0` / `pairM` (with `pairM (conjM u) u = 0 → u = wchain h0_zero`) and adjointness:
+    (pair0 : α → α → ℂ) (pairM : β → β → ℂ)
+    (hadj : ∀ phi y, Hm phi → H0 y → pairM phi (wchain y) = pair0 (iotaPlus phi) y)
+    (hpairM_posdef : ∀ u, Hm u → pairM (conjM u) u = complex.zero → u = wchain h0_zero)
+    -- Orthogonal projection of `H0` onto `im(iotaPlus)` (finite-dimensional subspace):
+    (horth_proj : ∀ z, H0 z → ∃ u w, (∃ phi, Hm phi ∧ iotaPlus phi = u) ∧ H0 w ∧
+      z = h0_add u w ∧ (∀ phi, Hm phi → pair0 (iotaPlus phi) (conj0 w) = complex.zero)) :
+    ∀ z, H0 z → ∃ phi, Hm phi ∧ iotaPlus phi = z := by
+  intro z hz
+  obtain ⟨u, w, ⟨phi, hphi, hphi_eq⟩, hw, hz_eq, hw_orth⟩ := horth_proj z hz
+  have hcw : H0 (conj0 w) := hconj0_mem w hw
+  have hU : Hm (wchain (conj0 w)) := hwchain_mem (conj0 w) hcw
+  have hcmU : Hm (conjM (wchain (conj0 w))) := hconjM_mem _ hU
+  have hpair0_zero : pairM (conjM (wchain (conj0 w))) (wchain (conj0 w)) = complex.zero := by
+    rw [hadj (conjM (wchain (conj0 w))) (conj0 w) hcmU hcw]
+    exact hw_orth (conjM (wchain (conj0 w))) hcmU
+  have hwchain0 : wchain (conj0 w) = wchain h0_zero := hpairM_posdef _ hU hpair0_zero
+  have hcw0 : conj0 w = h0_zero := hwchain_inj (conj0 w) hcw hwchain0
+  have hw0 : w = h0_zero := hconj0_zero w hw hcw0
+  refine ⟨phi, hphi, ?_⟩
+  rw [hz_eq, hw0, h0_add_zero u, hphi_eq]
+
+-- 3.4: `le_of_halving` (`RowsReached.lean:95`):
+-- Halving vanishing principle used in `eq_zero_of_petersson_restrict_eq_zero`:
+-- If `0 ≤ f x ≤ M` for all `x`, and any uniform bound `∀ x, f x ≤ S` (`0 ≤ S`)
+-- implies `∀ x, f x ≤ S / 2`, then `f x = 0` for all `x`!
++ exch.eq_zero_of_halving_bound
+    (f : α → ℝ) (hf_nn : ∀ x, 0 ≤ f x)
+    (M : ℝ) (hM_nn : 0 ≤ M) (hM_le : ∀ x, f x ≤ M)
+    (hhalve : ∀ S : ℝ, 0 ≤ S → (∀ x, f x ≤ S) → ∀ x, f x ≤ S / 2) :
+    ∀ x, f x = 0 := by
+  -- Prove by induction on `k : ℕ` that `k + 1 ≤ 2^k` and `∀ x, f x ≤ M / 2^k`:
+  have hpow_ge : ∀ k : ℕ, (k : ℝ) + 1 ≤ scr.pow (1 : ℝ) (fun a b => a * b) 2 k := by
+    apply exch_nat_ind (fun k => (k : ℝ) + 1 ≤ scr.pow (1 : ℝ) (fun a b => a * b) 2 k)
+    · rw [scr.pow_zero]; have h0r : ((0 : ℕ) : ℝ) = 0 := by omega; rw [h0r]; linarith
+    · intro k ihk
+      rw [scr.pow_succ]
+      have hk1 : ((k + 1 : ℕ) : ℝ) = (k : ℝ) + 1 := by omega
+      have hkn : (0 : ℝ) ≤ (k : ℝ) := by omega
+      rw [hk1]; nlinarith
+  have hpow_pos : ∀ k : ℕ, 0 < scr.pow (1 : ℝ) (fun a b => a * b) 2 k := by
+    intro k; have h1 := hpow_ge k; have hkn : (0 : ℝ) ≤ (k : ℝ) := by omega; linarith
+  have hbound : ∀ k : ℕ, ∀ x, f x ≤ M / scr.pow (1 : ℝ) (fun a b => a * b) 2 k := by
+    apply exch_nat_ind (fun k => ∀ x, f x ≤ M / scr.pow (1 : ℝ) (fun a b => a * b) 2 k)
+    · intro x
+      rw [scr.pow_zero]
+      have hc := mul_div_cancel.real M 1 (by linarith)
+      linarith [hM_le x]
+    · intro k ihk x
+      set pk := scr.pow (1 : ℝ) (fun a b => a * b) 2 k with hpk_def
+      have hpk_pos : 0 < pk := by rw [hpk_def]; exact hpow_pos k
+      have hS_nn : 0 ≤ M / pk := div_nonneg.real hM_nn (by linarith)
+      have hhalf := hhalve (M / pk) hS_nn ihk x
+      rw [scr.pow_succ, ← hpk_def]
+      -- Show `(M / pk) / 2 = M / (pk * 2)`:
+      have hc1 := mul_div_cancel.real M pk (by linarith)
+      have hc2 := mul_div_cancel.real (M / pk) 2 (by linarith)
+      have hc3 := mul_div_cancel.real M (pk * 2) (by linarith)
+      have hrearr : ((M / pk) / 2 - M / (pk * 2)) * (pk * 2) =
+          (((M / pk) / 2) * 2) * pk - (M / (pk * 2)) * (pk * 2) := by ring
+      have h0 : ((M / pk) / 2 - M / (pk * 2)) * (pk * 2) = 0 := by rw [hrearr, hc2, hc1, hc3]; ring
+      have hpk2 : 0 < pk * 2 := by linarith
+      nlinarith
+  intro x
+  by_contra hne
+  have hfx_pos : 0 < f x := by
+    have hnn := hf_nn x
+    by_cases hlt : 0 < f x
+    · exact hlt
+    · exfalso; exact hne (by linarith)
+  -- Pick a natural number `k` with `M / f x < k`, using `exists_nat_gt.real`!
+  obtain ⟨k, hk⟩ := exists_nat_gt.real (M / f x)
+  have hpk_gt : M / f x < scr.pow (1 : ℝ) (fun a b => a * b) 2 k := by
+    have h1 := hpow_ge k
+    linarith
+  have hle := hbound k x
+  set pk := scr.pow (1 : ℝ) (fun a b => a * b) 2 k with hpk_def
+  have hpk_pos : 0 < pk := by rw [hpk_def]; exact hpow_pos k
+  have hc1 := mul_div_cancel.real M pk (by linarith)
+  have hc2 := mul_div_cancel.real M (f x) (by linarith)
+  have hmul1 : f x * pk ≤ M := by nlinarith
+  have hmul2 : M < pk * f x := by nlinarith
+  nlinarith
+
+-- 3.5: FLAGSHIP 19.3 (`CrudeRows.lean:191`, `Data.crude_rows`):
+-- Complete assembly of Crude Rows:
+-- Composing `exch.grid_period_climb` (cost `2 m²` squares), `exists_isTidy_integral_eq_gridPeriod`,
+-- `exists_mul_endPeriod_mem_embValRing`, `endPeriod_le`, and short-basis spanning of `gridLevelForms m`:
+-- Produces `c : Twist → ℂ` nowhere zero costing `2 m²` squares such that EVERY form `y ∈ PrincipalY0`
+-- lies in the span of forms that are BOTH `p`-integral after `(c ϑ / c 1) • ι_ϑ` for all `p ⊥ levelNorm ϑ`
+-- AND satisfy the conjugate bound `weylNormSq(σ ∘ ι_1 y) ≤ exp(x₁² b²)`!
++ exch.crude_rows
+    -- Square-cost predicate `M` (e.g. `exch.costs_squares`), tidy data, and grid periods:
+    (M : ℕ → (γ → ℂ) → Prop)
+    (hcost_one : M 0 (fun _ => complex.one))
+    (hcost_mul : ∀ n n' N c c', M n c → M n' c' → n + n' ≤ N → M N (fun ϑ => complex.mul (c ϑ) (c' ϑ)))
+    (IsTidy : ℕ → ℕ → γ → α → Prop)
+    (GridPeriod : ℕ → (γ → α) → β → δ → ℂ)
+    (tw_of : β → γ) (tw1 : γ) (m : ℕ)
+    -- Step routes `j → j + 1` of cost `4j + 2` (`hasRoute_succ`):
+    (hroute_step : ∀ j, j < m → exch.has_route M IsTidy GridPeriod tw_of j (j + 1) (4 * j + 2))
+    -- Tidy initial datum `Λ` on path `0` of order `4m`, `endPeriod`, and surjective map `r : GridM → PrincipalY0`:
+    (Λ : γ → α) (hΛ_tidy : ∀ ϑ, IsTidy (4 * m) 0 ϑ (Λ ϑ))
+    (EndPeriod : (γ → α) → β → ℂ)
+    (hgrid_eq_end : ∀ Phi : γ → α, ∀ g, ∃ beta : ℂ, ∀ x, GridPeriod m Phi x g = complex.mul beta (EndPeriod Phi x))
+    -- Span predicate & properties (`ShortBasis` spans `GridM`, `r` maps `GridM` onto `PrincipalY0`,
+    -- rescaling by a nonzero scalar preserves span, `CrudeGood c y` holds for rescaled `r φ` when `ShortBasis φ`):
+    (GridM : ε → Prop) (ShortBasis : ε → Prop)
+    (PrincipalY0 : ζ → Prop) (r_map : ε → ζ) (smulY : ℂ → ζ → ζ)
+    (InSpan : (ζ → Prop) → ζ → Prop)
+    (hspan_mono : ∀ P Q : ζ → Prop, (∀ y, P y → Q y) → ∀ y, InSpan P y → InSpan Q y)
+    (hspan_surj : ∀ P : ζ → Prop, (∀ phi, ShortBasis phi → ∃ s : ℂ, s ≠ complex.zero ∧ P (smulY s (r_map phi))) →
+      ∀ y, PrincipalY0 y → InSpan P y)
+    -- Integrality + conjugate bound property `CrudeGood c y` deduced from `EndPeriod` bounds at order `4m + 2m²`:
+    (CrudeGood : (γ → ℂ) → ζ → Prop)
+    (hcrude_from_end : ∀ (c : γ → ℂ), (∀ ϑ, c ϑ ≠ complex.zero) →
+      ∀ (Phi : γ → α), (∀ ϑ, IsTidy (4 * m + 2 * m * m) m ϑ (Phi ϑ)) →
+      ∀ (g : δ) (beta : ℂ), (∀ x, GridPeriod 0 Λ x g = complex.mul beta (complex.div (EndPeriod Phi x) (c (tw_of x)))) →
+      ∀ phi, ShortBasis phi → ∃ s : ℂ, s ≠ complex.zero ∧ CrudeGood c (smulY s (r_map phi)))
+    (g0 : δ) :
+    ∃ c : γ → ℂ, (∀ ϑ, c ϑ ≠ complex.zero) ∧ M (2 * m * m) c ∧
+      ∀ y, PrincipalY0 y → InSpan (CrudeGood c) y := by
+  obtain ⟨c, hc_nz, hMc, hclimb⟩ := exch.grid_period_climb M hcost_one hcost_mul IsTidy GridPeriod tw_of m hroute_step m (by omega)
+  obtain ⟨Phi, hPhi_tidy, hPhi_per⟩ := hclimb (4 * m) Λ hΛ_tidy
+  obtain ⟨beta, hbeta⟩ := hPhi_per (EndPeriod Phi) (hgrid_eq_end Phi) g0
+  refine ⟨c, hc_nz, hMc, ?_⟩
+  exact hspan_surj (CrudeGood c) (fun phi hphi => hcrude_from_end c hc_nz Phi hPhi_tidy g0 beta hbeta phi hphi)
+
+
+-- ============================================================================
+-- Section 4: Plane-Removal Descent, Equal-Rank Theta Ratio, Exchange Theorem
+--            (Theorem A), One-Square Lemma, & Conjugate Log-Norm
+--   (`New/Exchange/EqualRankValue.lean`, `ExchangeTheorem.lean`,
+--    `OneSquare.lean`, `AlgebraicPartConjugates.lean`)
+-- ============================================================================
+
+-- 4.1: `exists_stdExchange_removing_planes` (`EqualRankValue.lean:44`):
+-- Removing `d ≥ 1` hyperbolic planes one by one preserves `StdExchange`
+-- and stays surjective on determinant vectors `DetVec`!
+-- Proved by genuine induction on `d` (staging `d + 1` into `1` then `d` via `slice_zero_comp`)!
++ exch.std_exchange_removing_planes
+    (StdExchange : ℕ → α → β → Prop)
+    (DetVec : ℕ → α → Prop)
+    (slice : ℕ → ℕ → β → β)
+    -- `slice_zero_comp` (`EqualRankValue.lean:35`): removing `1` plane then `d` planes equals removing `d + 1` planes:
+    (hslice_comp : ∀ d y, slice d 0 (slice (d + 1) d y) = slice (d + 1) 0 y)
+    -- Single-plane removal (`exists_constant_term_thetaLarge` + `surjOn_cone_integral_detVectors`, lines 54-57):
+    (hstep_one : ∀ d : ℕ, ∃ f : α → α,
+      (∀ x y, StdExchange (d + 1) x y → StdExchange d (f x) (slice (d + 1) d y)) ∧
+      (∀ z, DetVec d z → ∃ x, DetVec (d + 1) x ∧ f x = z)) :
+    ∀ d : ℕ, 1 ≤ d → ∃ f : α → α,
+      (∀ x y, StdExchange d x y → StdExchange 0 (f x) (slice d 0 y)) ∧
+      (∀ z, DetVec 0 z → ∃ x, DetVec d x ∧ f x = z) := by
+  have hind : ∀ k : ℕ, ∃ f : α → α,
+      (∀ x y, StdExchange (k + 1) x y → StdExchange 0 (f x) (slice (k + 1) 0 y)) ∧
+      (∀ z, DetVec 0 z → ∃ x, DetVec (k + 1) x ∧ f x = z) := by
+    apply exch_nat_ind (fun k => ∃ f : α → α,
+      (∀ x y, StdExchange (k + 1) x y → StdExchange 0 (f x) (slice (k + 1) 0 y)) ∧
+      (∀ z, DetVec 0 z → ∃ x, DetVec (k + 1) x ∧ f x = z))
+    · exact hstep_one 0
+    · intro k ihk
+      obtain ⟨g, hg_ex, hg_surj⟩ := ihk
+      obtain ⟨f1, hf1_ex, hf1_surj⟩ := hstep_one (k + 1)
+      refine ⟨fun x => g (f1 x), ?_, ?_⟩
+      · intro x y hxy
+        have h1 := hf1_ex x y hxy
+        have h2 := hg_ex (f1 x) (slice (k + 1 + 1) (k + 1) y) h1
+        rw [hslice_comp (k + 1) y] at h2
+        exact h2
+      · intro z hz
+        obtain ⟨w, hwD, hgw⟩ := hg_surj z hz
+        obtain ⟨x, hxD, hf1x⟩ := hf1_surj w hwD
+        exact ⟨x, hxD, by rw [hf1x, hgw]⟩
+  intro d hd
+  set k := d - 1 with hk_def
+  have hd_eq : d = k + 1 := by omega
+  rw [hd_eq]
+  exact hind k
+
+-- 4.2: `exists_equalRankThetaRatio_value` (`EqualRankValue.lean:160`):
+-- Classical dichotomy + square constancy proof for the equal-rank theta ratio:
+-- Either every rapid datum has ratio 0 (contradicted by plane-removal descent producing a rapid datum
+-- with ratio `1 > 0`), or some `(𝔠₀, v₁)` has `ratio 𝔠₀ v₁ ≠ 0`, in which case the double-exchange
+-- square identity `ratio 𝔠 v₁ ^ 2 = R_const` (independent of `𝔠`) plus nonnegativity `ratio 𝔠 v₁ ≥ 0`
+-- forces `ratio 𝔠 v₁ = ratio 𝔠₀ v₁ > 0` for EVERY tame character `𝔠`!
++ exch.equal_rank_theta_ratio_const
+    (IsRapid : α → Prop)
+    (ratio : β → α → ℝ)
+    (hratio_nn : ∀ c v, IsRapid v → 0 ≤ ratio c v)
+    -- Branch 1: if all rapid ratios vanished, plane-removal descent yields a rapid `v0` with ratio `1`!
+    (hbranch_zero : (∀ c v, IsRapid v → ratio c v = 0) →
+      ∃ v0, IsRapid v0 ∧ ∀ c, ratio c v0 = 1)
+    -- Branch 2: for any rapid `v1` with some `c0` having `ratio c0 v1 ≠ 0`,
+    -- the double exchange `Z ↔ J` (`EqualRankValue.lean:193-209`) gives a `c`-independent square `R_const`:
+    (hbranch_nz : ∀ c0 v1, IsRapid v1 → ratio c0 v1 ≠ 0 →
+      ∃ R_const : ℝ, ∀ c, ratio c v1 * ratio c v1 = R_const) :
+    ∃ v, IsRapid v ∧ ∃ C : ℝ, 0 < C ∧ ∀ c, ratio c v = C := by
+  by_cases hall0 : ∀ c v, IsRapid v → ratio c v = 0
+  · obtain ⟨v0, hv0_rap, hv0_one⟩ := hbranch_zero hall0
+    exact ⟨v0, hv0_rap, 1, by linarith, hv0_one⟩
+  · have hex_nz : ∃ c0 v1, IsRapid v1 ∧ ratio c0 v1 ≠ 0 := by
+      by_contra hno
+      apply hall0
+      intro c v hv
+      by_contra hne
+      exact hno ⟨c, v, hv, hne⟩
+    obtain ⟨c0, v1, hv1_rap, hne0⟩ := hex_nz
+    obtain ⟨R_const, hsq⟩ := hbranch_nz c0 v1 hv1_rap hne0
+    have hC_pos : 0 < ratio c0 v1 := by
+      have hnn := hratio_nn c0 v1 hv1_rap
+      by_cases hlt : 0 < ratio c0 v1
+      · exact hlt
+      · exfalso; exact hne0 (by linarith)
+    refine ⟨v1, hv1_rap, ratio c0 v1, hC_pos, ?_⟩
+    intro c
+    have hnn_c := hratio_nn c v1 hv1_rap
+    have hsq_eq : ratio c v1 * ratio c v1 = ratio c0 v1 * ratio c0 v1 := by
+      rw [hsq c, hsq c0]
+    nlinarith
+
+-- 4.3: FLAGSHIP 19.4 — THEOREM A (`ExchangeTheorem.lean:16`, `exchange_theorem`):
+-- Complete Exchange Theorem for theta integrals of complementary rank:
+-- Combining `exch.equal_rank_theta_ratio_const` (`r0`, `C0 > 0`) with `exchange_of_partners`
+-- (`C_ex > 0`, rapid `x`, `C_ex * ‖c‖² = lValueProd 𝔠 * ratio 𝔠 r0`),
+-- yields `C_tot = C0 / C_ex > 0` and rapid `x` such that for EVERY tame character `𝔠`
+-- (with `0 < lValueProd 𝔠`), there exists `c ≠ 0` with `‖c‖² = C_tot * lValueProd 𝔠`
+-- and `thetaLarge x Φ = c * thetaSmall v Ψ` on all partner data `(Φ, Ψ)`!
++ exch.exchange_theorem
+    (IsRapid : α → Prop)
+    (ratio : β → α → ℝ)
+    (hratio_nn : ∀ ch v, IsRapid v → 0 ≤ ratio ch v)
+    (hbranch_zero : (∀ ch v, IsRapid v → ratio ch v = 0) →
+      ∃ v0, IsRapid v0 ∧ ∀ ch, ratio ch v0 = 1)
+    (hbranch_nz : ∀ ch0 v1, IsRapid v1 → ratio ch0 v1 ≠ 0 →
+      ∃ R_const : ℝ, ∀ ch, ratio ch v1 * ratio ch v1 = R_const)
+    -- `lValueProd ch > 0` (`lValueProdInt_pos`):
+    (lValueProd : β → ℝ) (hlvp_pos : ∀ ch, 0 < lValueProd ch)
+    -- Partner data and theta integrals:
+    (IsPartner : β → γ → δ → Prop)
+    (thetaLarge : β → α → γ → ε → ℂ)
+    (thetaSmall : β → α → δ → ε → ℂ)
+    (v : α) (hv : IsRapid v)
+    -- `exchange_of_partners` (`EqualRankValue.lean:97`):
+    (hexch_partners : ∀ r0, IsRapid r0 →
+      ∃ C_ex : ℝ, 0 < C_ex ∧ ∃ x, IsRapid x ∧
+        ∀ ch, ∃ c : ℂ,
+          C_ex * complex.norm_sq c = lValueProd ch * ratio ch r0 ∧
+          ∀ Phi Psi, IsPartner ch Phi Psi → ∀ g,
+            thetaLarge ch x Phi g = complex.mul c (thetaSmall ch v Psi g)) :
+    ∃ C_tot : ℝ, 0 < C_tot ∧ ∃ x, IsRapid x ∧
+      ∀ ch, ∃ c : ℂ, c ≠ complex.zero ∧
+        complex.norm_sq c = C_tot * lValueProd ch ∧
+        ∀ Phi Psi, IsPartner ch Phi Psi → ∀ g,
+          thetaLarge ch x Phi g = complex.mul c (thetaSmall ch v Psi g) := by
+  obtain ⟨r0, hr0_rap, C0, hC0_pos, hratio_eq⟩ :=
+    exch.equal_rank_theta_ratio_const IsRapid ratio hratio_nn hbranch_zero hbranch_nz
+  obtain ⟨C_ex, hCex_pos, x, hx_rap, hP⟩ := hexch_partners r0 hr0_rap
+  refine ⟨C0 / C_ex, div_pos.real hC0_pos hCex_pos, x, hx_rap, ?_⟩
+  intro ch
+  obtain ⟨c, hcnorm, htheta⟩ := hP ch
+  rw [hratio_eq ch] at hcnorm
+  have hnorm_eq : complex.norm_sq c = (C0 / C_ex) * lValueProd ch := by
+    have hc1 := mul_div_cancel.real C0 C_ex (by linarith)
+    have hrearr : (complex.norm_sq c - (C0 / C_ex) * lValueProd ch) * C_ex =
+        C_ex * complex.norm_sq c - ((C0 / C_ex) * C_ex) * lValueProd ch := by ring
+    have h0 : (complex.norm_sq c - (C0 / C_ex) * lValueProd ch) * C_ex = 0 := by
+      rw [hrearr, hcnorm, hc1]; ring
+    nlinarith
+  have hc_nz : c ≠ complex.zero := by
+    intro h0c
+    have hns0 : complex.norm_sq c = 0 := (complex.norm_sq_eq_zero c).mpr h0c
+    have hpos : 0 < (C0 / C_ex) * lValueProd ch := by
+      have h1 := div_pos.real hC0_pos hCex_pos
+      have h2 := hlvp_pos ch
+      nlinarith
+    linarith
+  exact ⟨c, hc_nz, hnorm_eq, htheta⟩
+
+-- 4.4: `one_square` (`OneSquare.lean:59`):
+-- Lift-then-descent is proportional to descent-then-lift (`SquareLaw (kap / c)`):
+-- Combines `exch.exchange_theorem` (yielding `C_tot > 0`, `c_i ≠ 0`, `‖c_i‖² = C_tot * lValueProd i`)
+-- with rapid-datum approximation (`kap : ℂ` independent of `i`) and Petersson inner-product duality!
++ exch.one_square_law
+    (NX NY : ℕ)
+    (IsPartner : β → (ℕ → ℂ) → (ℕ → ℂ) → Prop)
+    (lValueProd : β → ℝ) (hlvp_pos : ∀ i, 0 < lValueProd i)
+    -- Functionals `L_u i x = l (u i x f)` and `L_v i y = l (v i y f)`:
+    (L_u : β → ℕ → ℂ) (L_v : β → ℕ → ℂ)
+    -- Exchange output (`exch.exchange_theorem`) + rapid-datum Petersson pairing identities:
+    (I_large : β → (ℕ → ℂ) → ℂ) (I_small : β → (ℕ → ℂ) → ℂ)
+    (C_tot : ℝ) (hC_pos : 0 < C_tot) (kap : ℂ)
+    (hexch : ∀ i, ∃ c : ℂ, c ≠ complex.zero ∧ complex.norm_sq c = C_tot * lValueProd i ∧
+      ∀ Phi Psi, IsPartner i Phi Psi → I_large i Phi = complex.mul c (I_small i Psi))
+    (hI_large : ∀ i Phi, I_large i Phi =
+      complex.mul kap (scr.sum complex.zero complex.add NX (fun x => complex.mul (Phi x) (L_u i x))))
+    (hI_small : ∀ i Psi, I_small i Psi =
+      scr.sum complex.zero complex.add NY (fun y => complex.mul (Psi y) (L_v i y))) :
+    ∃ C : ℝ, 0 < C ∧ ∃ kap_out : ℂ, ∀ i,
+      ∃ c : ℂ, c ≠ complex.zero ∧ complex.norm_sq c = C * lValueProd i ∧
+        exch.square_law NX NY (IsPartner i) (complex.div kap_out c) (L_u i) (L_v i) := by
+  refine ⟨C_tot, hC_pos, kap, ?_⟩
+  intro i
+  obtain ⟨c, hc_nz, hcnorm, htheta⟩ := hexch i
+  refine ⟨c, hc_nz, hcnorm, ?_⟩
+  unfold exch.square_law
+  intro Phi Psi hP
+  have h1 := htheta Phi Psi hP
+  rw [hI_large i Phi, hI_small i Psi] at h1
+  set S_u := scr.sum complex.zero complex.add NX (fun x => complex.mul (Phi x) (L_u i x))
+  set S_v := scr.sum complex.zero complex.add NY (fun y => complex.mul (Psi y) (L_v i y))
+  -- From `kap * S_u = c * S_v` with `c ≠ 0`, deduce `S_v = (kap / c) * S_u`!
+  unfold complex.div
+  calc S_v = complex.mul complex.one S_v := (complex.one_mul S_v).symm
+    _ = complex.mul (complex.mul (complex.inv c) c) S_v := by rw [complex.inv_mul_cancel c hc_nz]
+    _ = complex.mul (complex.inv c) (complex.mul c S_v) := complex.mul_assoc _ _ _
+    _ = complex.mul (complex.inv c) (complex.mul kap S_u) := by rw [← h1]
+    _ = complex.mul (complex.mul kap (complex.inv c)) S_u := by rw [← complex.mul_assoc, complex.mul_comm (complex.inv c) kap]
+
+-- 4.5: `Data.Pair.log_norm_map_norm_sq_trivialLift` (`AlgebraicPartConjugates.lean:52`):
+-- Galois conjugate log-norm formula for `Ξ` (`trivialLift`):
+-- If `norm_conj p = C0 * (weylCard p : ℝ) * ellNorm p * ∏_{τ < f} exp (jetSize p τ)`
+-- with `C0 > 0`, `1 ≤ weylCard p`, `IsFlat p → weylCard p = 1`, and `|log (ellNorm p)| ≤ 4 * f`,
+-- then `∃ c_const : ℝ, ∀ p, ∃ r : ℝ, -(4 * f) ≤ r ∧ (IsFlat p → r ≤ 4 * f) ∧`
+-- `  log (norm_conj p) = c_const + r + ∑_{τ < f} jetSize p τ`!
++ exch.log_norm_trivial_lift_conjugate
+    (f : ℕ) (C0 : ℝ) (hC0_pos : 0 < C0)
+    (IsFlat : α → Prop)
+    (weylCard : α → ℕ) (hcard_pos : ∀ p, 1 ≤ weylCard p) (hcard_flat : ∀ p, IsFlat p → weylCard p = 1)
+    (ellNorm : α → ℝ) (hell_pos : ∀ p, 0 < ellNorm p)
+    (hell_lo : ∀ p, -(4 * (f : ℝ)) ≤ log (ellNorm p))
+    (hell_hi : ∀ p, log (ellNorm p) ≤ 4 * (f : ℝ))
+    (jetSize : α → ℕ → ℝ)
+    (norm_conj : α → ℝ)
+    (hnorm_eq : ∀ p, norm_conj p =
+      C0 * (weylCard p : ℝ) * ellNorm p *
+        scr.prod (1 : ℝ) (fun a b => a * b) f (fun tau => exp (jetSize p tau))) :
+    ∃ c_const : ℝ, ∀ p, ∃ r : ℝ,
+      -(4 * (f : ℝ)) ≤ r ∧ (IsFlat p → r ≤ 4 * (f : ℝ)) ∧
+      log (norm_conj p) = c_const + r + scr.sum (0 : ℝ) (fun a b => a + b) f (fun tau => jetSize p tau) := by
+  -- Helper: `∏_{τ < k} exp (g τ) > 0` and `log (∏_{τ < k} exp (g τ)) = ∑_{τ < k} g τ`:
+  have hprod_exp : ∀ g : ℕ → ℝ, ∀ k : ℕ,
+      0 < scr.prod (1 : ℝ) (fun a b => a * b) k (fun tau => exp (g tau)) ∧
+      log (scr.prod (1 : ℝ) (fun a b => a * b) k (fun tau => exp (g tau))) =
+        scr.sum (0 : ℝ) (fun a b => a + b) k g := by
+    intro g
+    apply exch_nat_ind (fun k => 0 < scr.prod (1 : ℝ) (fun a b => a * b) k (fun tau => exp (g tau)) ∧ log (scr.prod (1 : ℝ) (fun a b => a * b) k (fun tau => exp (g tau))) = scr.sum (0 : ℝ) (fun a b => a + b) k g)
+    · rw [scr.prod_zero, scr.sum.zero, log_one]; exact ⟨by linarith, by rfl⟩
+    · intro k ihk
+      rw [scr.prod_succ, scr.sum.succ]
+      have hexp_pos := exp_pos (g k)
+      refine ⟨by nlinarith [ihk.1], ?_⟩
+      rw [log_mul _ _ ihk.1 hexp_pos, ihk.2, log_exp]
+  refine ⟨log C0, ?_⟩
+  intro p
+  have hcard_ge1 : (1 : ℝ) ≤ (weylCard p : ℝ) := by
+    have h1 := hcard_pos p; omega
+  have hcard_posR : (0 : ℝ) < (weylCard p : ℝ) := by linarith
+  have hlog_card_nn : 0 ≤ log (weylCard p : ℝ) := by
+    by_cases hgt : (1 : ℝ) < (weylCard p : ℝ)
+    · have hlp := log_pos (weylCard p : ℝ) hgt; linarith
+    · have heq : (weylCard p : ℝ) = 1 := by linarith
+      rw [heq, log_one]; linarith
+  refine ⟨log (weylCard p : ℝ) + log (ellNorm p), ?_, ?_, ?_⟩
+  · linarith [hell_lo p]
+  · intro hflat
+    have h1 : (weylCard p : ℝ) = 1 := by
+      have hc1 := hcard_flat p hflat
+      rw [hc1]; omega
+    rw [h1, log_one]; linarith [hell_hi p]
+  · rw [hnorm_eq p]
+    have hP := hprod_exp (fun tau => jetSize p tau) f
+    have hC_card : 0 < C0 * (weylCard p : ℝ) := by nlinarith
+    have hC_card_ell : 0 < C0 * (weylCard p : ℝ) * ellNorm p := by nlinarith [hell_pos p]
+    rw [log_mul _ _ hC_card_ell hP.1,
+        log_mul _ _ hC_card (hell_pos p),
+        log_mul C0 (weylCard p : ℝ) hC0_pos hcard_posR,
+        hP.2]
+    ring

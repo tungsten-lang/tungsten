@@ -1,0 +1,54 @@
+-- Replay a root certificate for a wire rule. All sufficiently
+-- refined outputs denote the rate of the very same valuation.
+import algebraic_sample
+import dyadic.wire_formula
+
+-> qw.locate (d : ℕ) (f : qw.Rule) (n : ℕ) : alg.Root :=
+  qf.locate (db.start_rate d) 2 (qw.form f) n
+
+-> qw.accept (d : ℕ) (f : qw.Rule) (a : alg.Root) : Prop :=
+  qf.accept (db.start_rate d) 2 (qw.form f) a
+
++ qw.realize (d : ℕ) (f : qw.Rule) (t : ℝ) (i : db.start_rate d ≤ t) (j : t ≤ 2)
+    (w : qf.at t (qw.form f)) :
+    ∃ V, sc.Val db.old (db.oldBelow d) V ∧ V db.wire = t ∧ ∀ s : ℝ, 0 < s →
+      spectral.Point (db.Odata d s) (fun X => s*log (V X)) ∧ qw.holds (fun X => s*log (V X)) f
+  obtain ⟨V,v,e⟩ := (db.rate_range d t).mpr ⟨i,j⟩
+  refine ⟨V,v,e,?_⟩; intro s hs
+  have p := sc.point db.old (db.oldBelow d) s hs V v
+  refine ⟨p,?_⟩; apply (qw.translate d s hs (fun X => s*log (V X)) p f).mpr
+  rw [spectral.value_log s _ hs (v.positive db.wire),e]; exact w
+
++ qw.checked (d : ℕ) (f : qw.Rule) (a : alg.Root) (ok : qw.accept d f a) :
+    ∃ V, sc.Val db.old (db.oldBelow d) V ∧ alg.Value a (V db.wire) ∧ ∀ s : ℝ, 0 < s →
+      spectral.Point (db.Odata d s) (fun X => s*log (V X)) ∧ qw.holds (fun X => s*log (V X)) f
+  obtain ⟨t,i,j,u,w⟩ := qf.sound (db.start_rate d) 2 (qw.form f) a ok
+  obtain ⟨V,v,e,g⟩ := qw.realize d f t i j w
+  exact ⟨V,v,by rw [e]; exact u,g⟩
+
++ qw.accept_iff (d : ℕ) (f : qw.Rule) : qw.sat d f ↔ ∃ a, qw.accept d f a
+  exact qf.certificate_iff (db.start_rate d) 2 (qw.form f)
+
++ qw.eventual (d : ℕ) (f : qw.Rule) (ok : qw.sat d f) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → qw.accept d f (qw.locate d f n)
+  exact qf.complete (db.start_rate d) 2 (qw.form f) ok
+
++ qw.track (d : ℕ) (f : qw.Rule) (ok : qw.sat d f) :
+    ∃ V, sc.Val db.old (db.oldBelow d) V ∧
+      (∀ s : ℝ, 0 < s → spectral.Point (db.Odata d s) (fun X => s*log (V X)) ∧
+        qw.holds (fun X => s*log (V X)) f) ∧
+      (∀ n : ℕ, (qw.locate d f n).lo ≤ V db.wire ∧ V db.wire ≤ (qw.locate d f n).hi ∧
+        2^n*((qw.locate d f n).hi-(qw.locate d f n).lo) = 2-db.start_rate d) ∧
+      ∃ k : ℕ, ∀ n : ℕ, k ≤ n → alg.Value (qw.locate d f n) (V db.wire)
+  obtain ⟨t,u,b,k,g⟩ := (qf.locate_iff (db.start_rate d) 2 (qw.form f)).mp ok
+  obtain ⟨V,v,e,h⟩ := qw.realize d f t u.low u.high u.yes
+  refine ⟨V,v,h,?_,?_⟩
+  · intro n; rw [e]; have w := b n; exact ⟨w.low,w.high,w.width⟩
+  · rw [e]; exact ⟨k,g⟩
+
++ qw.recheck (d : ℕ) (a : alg.Root) (V : db.Old → ℝ) (v : sc.Val db.old (db.oldBelow d) V)
+    (u : alg.Value a (V db.wire)) (s : ℝ) (hs : 0 < s) (f : qw.Rule) :
+    alg.test a (qw.form f) ↔ qw.holds (fun X => s*log (V X)) f
+  rw [alg.test_iff a (V db.wire) u (qw.form f)]
+  have p := sc.point db.old (db.oldBelow d) s hs V v
+  rw [qw.translate d s hs (fun X => s*log (V X)) p f,spectral.value_log s _ hs (v.positive db.wire)]

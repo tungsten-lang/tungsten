@@ -1,0 +1,61 @@
+-- End-to-end certificate. Verify the interpolated bounded entries
+-- and recover the skipped row using the column deficits.
+import graph47.sampling
+import simple.pairing_one_short
+
++ g47.congr_table (m : ℕ) (B D : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : g47.table m B C)
+    (p : ∀ i < m, ∀ j < 165, D i j = B i j) : g47.table m D C
+  refine ⟨?_,?_,?_⟩
+  · intro i hi; have g := h.1 i hi
+    refine ⟨g.1,?_,?_⟩
+    · intro j hj; rw [p i hi j hj]; exact g.2.1 j hj
+    · rw [←g.2.2]; apply sum_below.congr; exact p i hi
+  · intro i hi j hj e
+    have r : finite_l2.dot 165 (D i) (D j) = finite_l2.dot 165 (B i) (B j)
+      unfold finite_l2.dot; apply sum_below.congr; intro l hl; rw [p i hi l hl,p j hj l hl]
+    rw [r]; exact h.2.1 i hi j hj e
+  · apply srg.transport 165 36 3 9 _ _ h.2.2; intro i hi j hj
+    have v : (∑ t < m, g47.part C 0 t*(D t i*D t j)) = ∑ t < m, g47.part C 0 t*(B t i*B t j)
+      apply sum_below.congr; intro t ht; rw [p t ht i hi,p t ht j hj]
+    rw [g47.infer,v]
+
++ g47.compress : sqf.exists_at 47 ↔ ∃ d R S Y, g47.sparse d R S Y
+  rw [g47.compact]; constructor
+  · intro e; obtain ⟨B,h⟩ := e
+    obtain ⟨d,R,S,Y,p,t⟩ := g47.pack B h
+    refine ⟨d,R,S,Y,p,?_⟩
+    unfold g47.short_table at h ⊢; exact g47.congr_table 959 B _ g47.band h t
+  · intro e; obtain ⟨d,R,S,Y,p,h⟩ := e; exact ⟨g47.unpack d R S Y,h⟩
+
++ g47.restore (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) (p : g47.sparse d R S Y) :
+    g47.table 960 (fbi.more 959 (g47.unpack d R S Y) (g47.last (g47.unpack d R S Y))) g47.band
+  have h := p.2; unfold g47.short_table at h
+  obtain ⟨c,b,g,t⟩ := g47.table_complete _ _ h
+  have v : c = 2
+    have a := g.1; by_contra w
+    have x : c = 1 := by omega
+    have f := g47.gap_sum g47.band c 1 g (by decide)
+    have k : (∑ i < 959, fp.unit 1 (g47.band i)) = 320
+      have e : 959 = 320+320+319 := by decide
+      rw [e,sum_below.split.real _ (320+320) 319,sum_below.split.real _ 320 320]
+      have y : (∑ i < 320, fp.unit 1 (g47.band i)) = 0
+        apply sum_below.eq_zero.real; intro i hi; rw [g47.band,if_pos (by omega),if_pos hi]; decide
+      have z : (∑ i < 320, fp.unit 1 (g47.band (320+i))) = ∑ i < 320, (1:ℝ)
+        apply sum_below.congr; intro i hi; rw [g47.band,if_pos (by omega),if_neg (by omega)]; decide
+      have r : (∑ i < 319, fp.unit 1 (g47.band (320+320+i))) = 0
+        apply sum_below.eq_zero.real; intro i hi; rw [g47.band,if_neg (by omega)]; decide
+      rw [y,z,r,sum_const.real]; decide
+    rw [k,x,fp.unit,if_pos (by rfl)] at f; linarith
+  have r : g47.paint g47.band c = g47.band
+    funext i; rw [g47.paint]; by_cases a : i = 959
+    · rw [if_pos a,a,v]; decide
+    · rw [if_neg a]
+  rw [r] at t; exact t
+
++ sfm.sparse (x z : ℝ) (p : x ≠ 0 ∨ z ≠ 0) :
+    sfm.realizes 47 1128 x z ↔ x = z ∧ ∃ d R S Y, g47.sparse d R S Y
+  rw [sfm.triangular_range 47 1128 (by decide) (by decide) x z p,g47.compress]
+
++ spn.sample_sparse (m : ℕ) (S : ℕ → ℕ) (D : ℕ → ℝ) (p : sws.listing m 1128 S) :
+    spn.sample 47 1128 m S D ↔ (∃ d R T Y, g47.sparse d R T Y) ∧ spn.pattern 47 m D
+  rw [spn.sample_iff 47 1128 m (by decide) (by decide) S D p,g47.compress]

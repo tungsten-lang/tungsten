@@ -1,0 +1,51 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Integrals in the base coordinate u. The weight u*w is integrated
+-- against du/u, so the mass and contact both integrate w against du.
+import modular.bounded_digit_stairs
+import modular.window_stack_correlation
+
+-> stair.cost (K : ℕ) (w : ℕ → ℝ → ℝ) : ℝ :=
+  darboux.integral 1 10 (fun u => stair.read K (fun j => w j u))
+
+-> stair.contact (n : ℕ) (s : ℝ) (w : ℕ → ℝ → ℝ) : ℝ :=
+  darboux.integral 1 10 (fun u => stair.read (stair.level n s u) (fun j => w j u))
+
++ stair.list.mass (n m K : ℕ) (y : ℝ) :
+    darboux.has_integral (fun u => stair.read K (fun j => stair.list n m y j u)) 1 10
+      (stair.cost K (stair.list n m y))
+  unfold stair.cost;apply steps.finite.integral
+  · exact steps.finite.map _ (stair.height.finite n m y) (fun N => stair.read K (stair.row N))
+  linarith
+
++ stair.list.contact (n m d : ℕ) (y s : ℝ) :
+    darboux.has_integral (fun u => stair.read (stair.level d s u) (fun j => stair.list n m y j u)) 1 10
+      (stair.contact d s (stair.list n m y))
+  unfold stair.contact;apply steps.finite.integral
+  · exact steps.finite.zip _ _ (stair.level.finite d s) (stair.height.finite n m y) (fun a N => stair.read a (stair.row N))
+  linarith
+
++ stair.list.credit (n m K : ℕ) (x k : ℝ) (px : 0<x) (pk : 0<k) (l : n+m≤K) :
+    stair.contact n 1 (stair.list n m (x/k))+stair.contact m (x/k) (stair.list n m (x/k))=
+      stair.cost K (stair.list n m (x/k))+darboux.integral 1 10 (mellin.stack_product 5 (k/x) m n)
+  have a := stair.list.contact n m n (x/k) 1
+  have b := stair.list.contact n m m (x/k) (x/k)
+  have c := stair.list.mass n m K (x/k)
+  have h := darboux.sub _ _ _ _ _ _ (darboux.add _ _ _ _ _ _ a b) c
+  have v : darboux.has_integral (mellin.stack_product 5 (k/x) m n) 1 10
+      (stair.contact n 1 (stair.list n m (x/k))+stair.contact m (x/k) (stair.list n m (x/k))-
+        stair.cost K (stair.list n m (x/k)))
+    apply darboux.congr _ _ _ _ _ h;intro u lo hi
+    have d := stair.height.le n m (x/k) u;unfold stair.height at d
+    have e := stair.row.pair (stair.level n 1 u) (stair.level m (x/k) u) K (by omega)
+    have eq : u/(x/k)=k/x*u := by field_simp <;> nlinarith
+    have one : u/1=u := by ring
+    rw [stair.level.cast n 1 u (by linarith),stair.level.cast m (x/k) u (div_pos.real _ _ px pk),eq,one] at e
+    unfold stair.list stair.height mellin.stack_product
+    linarith
+  have agree := darboux.integral_agrees;unfold darboux.agrees at agree
+  rw [agree _ _ _ _ v];ring
+
++ stair.blank.cost (K : ℕ) : stair.cost K (fun _ _ => 0)=0
+  have h := darboux.integral_agrees;unfold darboux.agrees at h
+  unfold stair.cost stair.read;simp only [sum_const.real,mul_zero.real]
+  rw [h _ _ _ _ (darboux.const 1 10 0 (by linarith)),zero_mul.real]

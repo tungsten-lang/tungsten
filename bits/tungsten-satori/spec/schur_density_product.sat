@@ -1,0 +1,4 @@
+import modular.schur_density_product
+
+#axioms real_prod.power_quotient
+#axioms amp.schur_weight.product

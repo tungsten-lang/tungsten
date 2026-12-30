@@ -1,0 +1,30 @@
+-- In the two-row case the norm of the modulus to the
+-- head dimension dominates eighty powers of the tail scale.
+import modular.graded_level_energy
+
++ cuwa.axis_decay (b f : ℕ) (B Q T : ℝ) (big : 2≤B) (tail : 2≤T)
+    (scale : T^4=B^(b*f)) (level : B^10≤Q) :
+    T^80≤(Q^(2*f))^b
+  have h := pow_le_pow_left.real (B^10) Q (2*f*b) (pow_nonneg.real B 10 (by linarith)) level
+  have eq : 10*(2*f*b)=b*f*20 := by ring
+  rw [←pow_mul.real B 10 (2*f*b),eq,pow_mul.real B (b*f) 20,←scale] at h
+  rw [←pow_mul.real Q (2*f) b]
+  linarith
+
++ cuwa.axis_decay.cost (b c : ℕ) (T X E : ℝ) (t : 2≤T) (pos : 1≤X) (dim : c≤1)
+    (big : T^80≤X^b) (pe : 0≤E) :
+    T^4*E*(2*T^2)^c*(1/X)^b≤E/T^55/T^3
+  have one : 1≤2*T^2 := by nlinarith
+  have r := pow_le_pow_right.real (2*T^2) c 1 one dim
+  rw [pow_one.real] at r
+  have u := mul_le_mul_of_nonneg_left.real _ _ (T^62) r (pow_nonneg.real T 62 (by linarith))
+  have v := mul_le_mul_of_nonneg_left.real _ _ (T^64) t (pow_nonneg.real T 64 (by linarith))
+  have hi := pow_le_pow_right.real T 65 80 (by linarith) (by omega)
+  have bound : T^62*(2*T^2)^c≤X^b := by linarith
+  have h := mul_le_mul_of_nonneg_right.real _ _ _ bound pe
+  rw [div_pow.real,one_pow.real,←mul_div_assoc.real,mul_one.real]
+  apply (div_le_iff.real _ _ _ (pow_pos.real X b (by linarith))).mpr
+  rw [mul_comm.real _ (X^b),←mul_div_assoc.real,←mul_div_assoc.real]
+  apply (le_div_iff.real _ _ _ (pow_pos.real T 3 (by linarith))).mpr
+  apply (le_div_iff.real _ _ _ (pow_pos.real T 55 (by linarith))).mpr
+  linarith

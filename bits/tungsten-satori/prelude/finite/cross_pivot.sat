@@ -1,0 +1,38 @@
+-- Fraction-free elimination for a rectangular real factorization.
+-- Q records directions that all remaining rows annihilate.
+import finite.parity_update
+
+-> wcp.dot (k : ℕ) (X Y : ℕ → ℕ → ℝ) (i j : ℕ) : ℝ := finite_l2.dot k (X i) (Y j)
+
+-> wcp.pivot (k : ℕ) (a c x : ℕ → ℝ) (t : ℕ) : ℝ :=
+  finite_l2.dot k a c*x t - finite_l2.dot k x c*a t
+
++ wcp.eval (k : ℕ) (a c x y : ℕ → ℝ) :
+    finite_l2.dot k (wcp.pivot k a c x) y =
+      finite_l2.dot k a c*finite_l2.dot k x y - finite_l2.dot k x c*finite_l2.dot k a y
+  unfold finite_l2.dot; rw [←sum_const_mul.real,←sum_const_mul.real,←sum_sub.real]
+  apply sum_below.congr; intro i hi; unfold wcp.pivot; unfold finite_l2.dot; ring
+
++ wcp.extend (k n : ℕ) (P Q : ℕ → ℕ → ℝ) (a c : ℕ → ℝ)
+    (h : fbi.pair k n P Q) (g : fbi.orth k n Q a) (t : finite_l2.dot k a c ≠ 0) :
+    ∃ R, fbi.pair k (n+1) R (fbi.more n Q c)
+  let u := fun i => (1/finite_l2.dot k a c)*a i
+  have z : ∀ v, finite_l2.dot k u v = (1/finite_l2.dot k a c)*finite_l2.dot k a v
+    intro v; rw [u_def]
+    change (∑ i < k, (1/finite_l2.dot k a c*a i)*v i) =
+      (1/finite_l2.dot k a c)*(∑ i < k, a i*v i)
+    rw [←sum_const_mul.real]; apply sum_below.congr; intro i hi; ring
+  have f : fbi.orth k n Q u
+    intro i hi; rw [finite_l2.dot_comm,z,finite_l2.dot_comm k a (Q i),g i hi]; ring
+  exact ⟨fbi.clear k n P u c,fbi.extend k n P Q h u c f (by rw [z,mul_div_cancel.real _ _ t])⟩
+
++ wcp.keep (k n : ℕ) (Q : ℕ → ℕ → ℝ) (a c x : ℕ → ℝ)
+    (h : fbi.orth k n Q a) (g : fbi.orth k n Q x) :
+    fbi.orth k (n+1) (fbi.more n Q c) (wcp.pivot k a c x)
+  apply fbi.more_orth
+  · intro i hi
+    rw [finite_l2.dot_comm,wcp.eval,finite_l2.dot_comm k x (Q i),g i hi,finite_l2.dot_comm k a (Q i),h i hi]; ring
+  · rw [finite_l2.dot_comm,wcp.eval]; ring
+
+-> wcp.rest (k : ℕ) (X : ℕ → ℕ → ℝ) (a c : ℕ → ℝ) (i : ℕ) : ℕ → ℝ :=
+  wcp.pivot k a c (X i)

@@ -1,6 +1,6 @@
 -- The two caps 2/3 and 4/3 give a minimum at k = 39. The
 -- least strict shifted ratio with denominator ≤ 329 is 151/81.
-import dyadic_matching_precision
+import dyadic.matching_precision
 
 -> mkr.plan : mkc.Bracket := mkc.Bracket.mk (mxp.Ratio.mk 2 3) (mxp.Ratio.mk 4 3) (mxp.Ratio.mk 1249 670)
   (mkc.Sample.mk 38 (47407709/4194304) (267921791/2097152))

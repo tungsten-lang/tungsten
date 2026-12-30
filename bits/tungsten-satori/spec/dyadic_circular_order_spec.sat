@@ -1,4 +1,4 @@
-import dyadic_circular_order
+import dyadic.circular_order
 
 -- On the four-cycle the opposite rim pair costs at most the two
 -- crossing diagonals on the face. The alternating cut reverses

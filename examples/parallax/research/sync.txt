@@ -1,0 +1,3 @@
+Parallax, 41.58 s, decoded audio correlation 0.99620 at zero lag
+Trailer, 41.58 s, decoded audio correlation 0.99620 at zero lag
+Quench, 6.58 s, decoded audio correlation 0.99556 at zero lag

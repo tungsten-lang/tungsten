@@ -1,0 +1,126 @@
+-- Hermitian trace grades for CM theta sums at levels divisible by four.
+import number_theory.cm_even_trace
+import modular.cm_tight_frames
+import modular.fock_unitary_reindex
+import modular.compact_weyl_covector
+import modular.determinant_character_mean
+
++ cm_trace.norm_labels (d N : ℕ) (field : ctp.field_ok d N) (place : ℕ → ℕ)
+    (labels : ∀ t<euler_totient N, place t<N ∧ zmod.is_unit N (place t))
+    (inj : ∀ t<euler_totient N, ∀ u<euler_totient N, place t=place u → t=u)
+    (a : ℂ) (ea : cm_field d N a) :
+    cm_trace.relative d N (complex.mul a (complex.conj a))=cdot (euler_totient N) (fun t => cm_gal d N (place t) a) (fun t => cm_gal d N (place t) a)
+  set f := euler_totient N with hf; set b := fun k => ctp.emb d N k a with hb; set g := fun k => complex.mul (b k) (complex.conj (b k)) with hg
+  set ix := fun t => ctp.idx N (place t) with hi
+  have bound : ∀ t<f, ix t<f := by intro t tt; rw [hi,hf]; exact ctp.idx_lt_total N (place t) (labels t tt).2 (labels t tt).1
+  have inject : ∀ t<f, ∀ u<f, ix t=ix u → t=u
+    intro t tt u uu eq; apply inj t tt u uu; apply ctp.idx_inj N _ _ (labels t tt).2 (labels u uu).2; rw [hi] at eq; exact eq
+  have reindex := csum.of_bounded_injection f ix g bound inject
+  have tr := ctf.trace_mul_conj d N field a a ea ea; have base : cm_trace.relative d N (complex.mul a (complex.conj a))=csum f g := by rw [hf,hg,hb]; exact tr
+  rw [base,←reindex]; unfold cdot
+  apply csum.congr; intro t tt; rw [hg,hb,hi]; unfold ctp.emb
+  rw [ctp.place_idx N (place t) (labels t tt).2 (labels t tt).1,complex.mul_comm]
+
++ cm_trace.even_norm (d N : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (a : ℂ) (ia : cm_int d N a) :
+    ∃ k : ℕ, cm_trace.relative d N (complex.mul a (complex.conj a))=complex.of_real (2*(k:ℝ))
+  set x := complex.mul a (complex.conj a) with hx; set H := cm_trace.relative d N x with hH
+  have ix : cm_int d N x := by rw [hx]; exact (cm_int.subring d N field.d4 field.N1_pos).2.2.2.2 _ _ ia (cm_int.conj_closed d N field.d4 field.N1_pos a ia)
+  have ea := cm_int.to_cm_field d N a ia; set v := fun k => ctp.emb d N k a with hv
+  have dot : H=cdot (euler_totient N) v v
+    rw [hH,hx,ctf.trace_mul_conj d N field a a ea ea,hv]; unfold cdot; apply csum.congr; intro k kk; rw [complex.mul_comm]
+  have im : complex.im H=0 := by rw [dot,cdot.self_im]
+  have nn : 0≤complex.re H := by rw [dot]; exact cdot.self_re_nonneg _ _
+  have half := cm_trace.half_relative_integral d N field.prime field.d4 field.N1_pos field.not_dvd four x ix
+  have quarter : crat (complex.of_real (1/4)) := by exact ⟨1,4,by decide,by left; norm_num⟩
+  have rat := crat.mul _ _ quarter (cm_trace.rational d N field.prime field.d4 field.N1_pos field.not_dvd x (cm_int.to_cm_field d N x ix))
+  have eq : complex.mul (complex.of_real (1/4)) (cm_trace.absolute d N x)=complex.mul (complex.of_real (1/2)) H
+    unfold cm_trace.absolute; rw [←hH]; apply complex.ext <;> simp [im] <;> ring
+  rw [eq] at rat; rw [←hH] at half
+  obtain ⟨b,ib⟩ := crat.czint_of_all_padic_le_one _ rat (by intro p w pw; exact cm_int.padic_le_one d N p w field.d4 field.N1_pos pw _ half)
+  have r : complex.re (complex.mul (complex.of_real (1/2)) H)=complex.re (c_of_int b) := by rw [ib]
+  unfold c_of_int at r; simp at r
+  have twice : complex.re H=2*(b:ℝ) := by rw [←r]; ring
+  have bn : 0≤b := by by_contra no; have neg := int_cast_le_real (b+1) 0 (by omega); rw [int_cast_add.real,int_cast_one.real,int_cast_zero.real] at neg; linarith
+  obtain ⟨k,bk⟩ := int_nonnegative_nat b bn; use k
+  apply complex.ext
+  · simp; rw [bk] at twice; exact twice
+  · simp
+
+#axioms cm_trace.norm_labels
+#axioms cm_trace.even_norm
+
+-> cm_trace.norm_grade (d N : ℕ) (a : ℂ) : ℕ :=
+  choice (fun k : ℕ => cm_trace.relative d N (complex.mul a (complex.conj a))=complex.of_real (2*(k:ℝ)))
+
+-> cm_trace.matrix_grade (d N n r : ℕ) (A : Mat n r) : ℕ :=
+  ∑ i<n, ∑ j<r, cm_trace.norm_grade d N (A i j)
+
++ FockLetterLayout.pack_energy (L : FockLetterLayout) (F : ℕ → ℕ → ℕ → ℂ) :
+    let x := L.pack F in complex.re (cdot (L.places*(L.rows*L.columns)) x x)=∑ i<L.rows, ∑ j<L.columns, ∑ t<L.places, complex.norm_sq (F t i j)
+  rw [cdot.self_re,sum_below.rectangular.real L.places (L.rows*L.columns)]
+  have blocks : (∑ t<L.places, ∑ k<L.rows*L.columns, complex.norm_sq (L.pack F (t*(L.rows*L.columns)+k)))=∑ t<L.places, ∑ i<L.rows, ∑ j<L.columns, complex.norm_sq (F t i j)
+    apply sum_below.congr; intro t tt; rw [sum_below.rectangular.real L.rows L.columns]; apply sum_below.congr; intro i ii; apply sum_below.congr; intro j jj
+    have slot : t*(L.rows*L.columns)+(i*L.columns+j)=L.slot t i j := by unfold FockLetterLayout.slot; ring
+    rw [slot,FockLetterLayout.pack_slot L F t i j ii jj]
+  rw [blocks,sum_below.swap.real (fun t i => ∑ j<L.columns, complex.norm_sq (F t i j)) L.places L.rows]
+  apply sum_below.congr; intro i ii; exact sum_below.swap.real (fun t j => complex.norm_sq (F t i j)) L.places L.columns
+
++ cm_trace.packed_grade (d N : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (L : FockLetterLayout) (places : L.places=euler_totient N)
+    (place : ℕ → ℕ) (labels : ∀ t<L.places, place t<N ∧ zmod.is_unit N (place t))
+    (inj : ∀ t<L.places, ∀ u<L.places, place t=place u → t=u)
+    (c : ℂ) (A : Mat L.rows L.columns) (integral : ∀ i<L.rows, ∀ j<L.columns, cm_int d N (A i j)) :
+    let x := L.pack (fun t i j => complex.mul c (cm_gal d N (place t) (A i j))) in
+    complex.re (cdot (L.places*(L.rows*L.columns)) x x)=(2*complex.norm_sq c)*(cm_trace.matrix_grade d N L.rows L.columns A:ℝ)
+  rw [FockLetterLayout.pack_energy]; unfold cm_trace.matrix_grade; rw [cast_sum.real,←sum_const_mul.real]; apply sum_below.congr; intro i ii
+  rw [cast_sum.real,←sum_const_mul.real]; apply sum_below.congr; intro j jj
+  set a := A i j with ha
+  have iz : cm_int d N a := by rw [ha]; exact integral i ii j jj
+  have eq := cm_trace.norm_labels d N field place (by rw [←places]; exact labels) (by rw [←places]; exact inj) a (cm_int.to_cm_field d N a iz)
+  have gr : cm_trace.relative d N (complex.mul a (complex.conj a))=complex.of_real (2*(cm_trace.norm_grade d N a:ℝ)) := by unfold cm_trace.norm_grade; exact choice.spec _ (cm_trace.even_norm d N field four a iz)
+  have re : complex.re (cdot (euler_totient N) (fun t => cm_gal d N (place t) a) (fun t => cm_gal d N (place t) a))=2*(cm_trace.norm_grade d N a:ℝ) := by rw [←eq,gr]; simp
+  rw [cdot.self_re,←places] at re
+  simp only [complex.norm_sq_mul,sum_const_mul.real]; rw [re]; ring
+
+#axioms FockLetterLayout.pack_energy
+#axioms cm_trace.packed_grade
+
++ cfam_sum.grade_rows (P : α → Prop) (f : α → ℂ) (grade : α → ℕ) (B : ℝ) (s : ℂ) (bound : cfam_abs P f B) (total : cfam_sum P f s) :
+    ∃ row : ℕ → ℂ, (∀ k, cfam_sum (fun a => P a ∧ grade a=k) f (row k)) ∧ cfam_abs (fun _ : ℕ => True) row B ∧ cfam_sum (fun _ : ℕ => True) row s
+  set row := fun k => choice (fun v : ℂ => cfam_sum (fun a => P a ∧ grade a=k) f v) with hr
+  have fiber : ∀ k, cfam_sum (fun a => P a ∧ grade a=k) f (row k)
+    intro k; rw [hr]; apply choice.spec; apply cfam_abs.exists_sum _ _ B; exact cfam_abs.subset P _ f B (by intro a pair; exact pair.1) bound
+  use row; refine ⟨fiber,?_,?_⟩
+  · exact cfam_abs.fiber grade P (fun _ : ℕ => True) (by intro a pa; trivial) f B bound row (by intro k hk; exact fiber k)
+  · exact cfam_sum.fiber grade P (fun _ : ℕ => True) (by intro a pa; trivial) f B bound row (by intro k hk; exact fiber k) s total
+
+#axioms cfam_sum.grade_rows
+
+-- Pull a common scalar out of each grade, even when the unweighted total need not converge.
++ cfam_sum.weighted_grade_rows (P : α → Prop) (grade : α → ℕ) (w : ℕ → ℂ) (f g : α → ℂ) (B : ℝ) (s : ℂ)
+    (unit : ∀ k, w k≠complex.zero) (factor : ∀ a, P a → f a=complex.mul (w (grade a)) (g a)) (bound : cfam_abs P f B) (total : cfam_sum P f s) :
+    ∃ row : ℕ → ℂ, (∀ k, cfam_sum (fun a => P a ∧ grade a=k) g (row k)) ∧
+      cfam_abs (fun _ : ℕ => True) (fun k => complex.mul (w k) (row k)) B ∧ cfam_sum (fun _ : ℕ => True) (fun k => complex.mul (w k) (row k)) s
+  obtain ⟨v,cell,abs,sum⟩ := cfam_sum.grade_rows P f grade B s bound total
+  set row := fun k => complex.mul (complex.inv (w k)) (v k) with hr
+  have restore : (fun k => complex.mul (w k) (row k))=v := by funext k; rw [hr,←complex.mul_assoc,complex.mul_inv_cancel _ (unit k),complex.one_mul]
+  use row; rw [restore]; refine ⟨?_,abs,sum⟩; intro k; set fiber := fun a => P a ∧ grade a=k with hf
+  have src := cfam_sum.const_mul fiber f (v k) (complex.inv (w k)) (by rw [hf]; exact cell k)
+  rw [hr]; apply cfam_sum.congr fiber fiber _ g _ (by intro a; constructor <;> intro h <;> exact h) _ src
+  intro a hit; rw [hf] at hit; rw [factor a hit.1,hit.2,←complex.mul_assoc,complex.inv_mul_cancel _ (unit k),complex.one_mul]
+
+-> CartanBlock.compact_polynomial_value (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ)
+    (H Z : ℕ → ℕ → ℕ → ℂ) (v : Vec C.weight) (x : Vec (L.places*(L.rows*L.columns))) : ℂ :=
+  let f := L.places in let n := L.rows in let r := L.columns in let b := n*r in let N := f*b in let neg := fun i => a≤(i%b)%r in
+  let U := fock.pair_places n r H Z in let A := fock.compact_substitution neg (cmat.inv N U) in let z := cmat.apply N A (fock.hol_coord neg x) in
+  complex.mul (complex.mul (fock.pair_character f n r et es H Z) (complex.conj (cmat.principal_minor N neg U))) (C.evaluate (S.covector f z) (T.covector f z) v)
+
++ CartanBlock.compact_test_polynomial (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ)
+    (H Z : ℕ → ℕ → ℕ → ℂ) (v : Vec C.weight) (x : Vec (L.places*(L.rows*L.columns)))
+    (shape : S.variables=L.places*(L.rows*L.columns)) (same : T.variables=S.variables) :
+    (∀ t<L.places, cmat.is_unitary L.rows cmat.id (H t)) → (∀ t<L.places, cmat.is_unitary L.columns cmat.id (Z t)) →
+    (∀ t<L.places, ∀ i<L.columns, ∀ j<L.columns, ¬(a≤i ↔ a≤j) → Z t i j=complex.zero) →
+    C.compact_weyl_test L S T a et es H Z v x=complex.mul (fock.vacuum (L.places*(L.rows*L.columns)) x) (C.compact_polynomial_value L S T a et es H Z v x)
+  intro hu zu sign; rw [complex.mul_comm (fock.vacuum _ x) _]; unfold CartanBlock.compact_polynomial_value; rw [complex.mul_assoc]; exact CartanBlock.compact_weyl_value C L S T a et es H Z v x shape same hu zu sign
+
+#axioms cfam_sum.weighted_grade_rows
+#axioms CartanBlock.compact_test_polynomial

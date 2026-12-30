@@ -1,0 +1,50 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- At a fixed ramified point, the surviving Taylor
+-- rows of f(T^q) are exactly the rows at multiples of q.
+import modular.affine_constant_term
+
++ ez.padded (A : AffineLine σ) (q : ℕ) (p : 0<q) (x : ℕ → σ) (k : ℕ) (h : ez.poly A k x) :
+    ez.poly A (k*q) (ez.subst A q x)
+  intro i l;unfold ez.subst
+  have t : k≤i/q
+    by_contra bad
+    have w := (div_lt_iff_lt_mul.nat i k q p).mp (by omega);omega
+  by_cases z : i%q=0
+  · rw [if_pos z,h _ t]
+  rw [if_neg z]
+
++ ez.first_block (A : AffineLine σ) (a : ez.algebra A) (s q : ℕ) (p : 0<q)
+    (x y : ℕ → σ) (v : σ) (k : ℕ) (l : ez.poly A k y)
+    (w : ez.offset A v x (ez.power A s y q)) (j : ℕ) (b : j<q) :
+    ez.jet A s (k+q) x j=if j=0 then v else A.J.zero
+  have u := (ez.silence A a s y k l q).2 j b
+  by_cases e : j=0
+  · rw [e] at u;rw [if_pos e,e]
+    have h := ez.offset_low A a v x _ w s (k+q-1)
+    have f : k+q-1+1=k+q := by omega
+    rw [f,u,a.1.2.1,a.1.1] at h;exact h
+  rw [if_neg e,ez.offset_high A v x _ w s (k+q) j (by omega),u]
+
++ ez.expansion (A : AffineLine σ) (a : ez.algebra A) (s q : ℕ) (p : 0<q)
+    (h : ez.ramifies A s q) (k : ℕ) :
+    ∀ x, ez.poly A k x → ∀ i<k, ∀ j<q,
+      ez.jet A s (k*q) (ez.subst A q x) (i*q+j)=if j=0 then ez.jet A s k x i else A.J.zero
+  induction k with x g i l j b k ih x g i l j b
+  · omega
+  rw [succ_eq_add_one.nat] at g
+  obtain ⟨y,t,u⟩ := ez.decompose A a s k x g
+  have w := ez.offset_subst A q p _ _ _ u
+  rw [h y] at w
+  have z := ez.padded A q p y k t
+  have eq : (k+1)*q=k*q+q := by ring
+  rw [succ_eq_add_one.nat,eq]
+  by_cases m : i=0
+  · rw [m,zero_mul.nat,zero_add.nat];exact ez.first_block A a s q p _ _ _ _ z w j b
+  have c : i-1+1=i := by omega
+  have d : i*q+j=((i-1)*q+j)+q
+    have f : i*q=(i-1+1)*q := by rw [c]
+    rw [f];ring
+  have v := ez.offset_high A _ _ _ u s (k+1) i (by omega)
+  have o := ez.local A a s k y t (i-1)
+  rw [c] at o
+  rw [d,ez.offset_high A _ _ _ w s (k*q+q) (((i-1)*q+j)+q) (by omega),ez.stride A a s _ (k*q) z q _,ih y t (i-1) (by omega) j b,v,o]

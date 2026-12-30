@@ -1,4 +1,4 @@
-import finite_two_distance_bound
+import finite.two_distance_bound
 
 -> tgr.line (i j : ℕ) : ℝ := if i = 0 then 1 else -1
 

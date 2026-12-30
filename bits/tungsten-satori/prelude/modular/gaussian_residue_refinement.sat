@@ -1,0 +1,41 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Tile a large modulus M=m*n by boxes for m and n. Each copy
+-- of this tile is uniform at the smaller modulus m as well.
+import modular.gaussian_common_vector
+import modular.finite_draw_coordinates
+
++ gi.nat.mul (m n : ℕ) : gi.nat (m*n)=gi.mul (gi.nat m) (gi.nat n)
+  ext <;> (unfold gi.nat gi.of_int gi.mul;simp [cast_mul.int] <;> ring)
+
++ gi.residue.weaken (m n : ℕ) (x y : GaussInt) (h : gi.residue (gi.nat (m*n)) x y) :
+    gi.residue (gi.nat m) x y
+  obtain ⟨a,e⟩ := h;rw [gi.nat.mul,gi.mul_assoc] at e
+  exact ⟨gi.mul (gi.nat n) a,e⟩
+
++ gi.tile.boxes (m n : ℕ) (pm : 0<m) (pn : 0<n) :
+    ∃ D, gi.tile D (gi.nat (m*n)) ∧ D.size=m*n*(m*n) ∧ gi.flat D (gi.nat m) (m*m)
+  use gi.append (gi.box m) (gi.box n) (gi.nat m)
+  refine ⟨?_,?_,?_⟩
+  · rw [gi.nat.mul];exact gi.tile.product _ _ _ _ (gi.box.tile m pm) (gi.box.tile n pn)
+  · unfold gi.append;rw [draw.mix_size];unfold gi.box;simp <;> ring
+  exact gi.flat.left _ _ (fun z => gi.mul (gi.nat m) z) _ _ (gi.box.flat m pm) (gi.box.flat n pn).1
+
++ gi.flat.vector (D : FiniteDraw GaussInt) (m g : ℕ) (h : gi.flat D (gi.nat m) (m*m)) :
+    gi.uniform (draw.copies D g) m g
+  refine ⟨draw.copies.pos _ h.1 g,?_⟩;intro z
+  exact draw.event.count D h.1 (m*m) g (fun j => gi.residue (gi.nat m) (z j)) (by intro j l;exact h.2 (z j))
+
++ gi.tile.partition (D : FiniteDraw GaussInt) (M g : ℕ) (h : gi.tile D (gi.nat M)) (x : ℕ → GaussInt) :
+    (draw.copies D g).total (fun y => gi.mod_event M g y x)=1
+  have pos := gi.tile.pos _ _ h
+  have q : (fun y => gi.mod_event M g y x)=gi.mod_event M g x
+    funext y
+    have e : (∀ j<g, gi.residue (gi.nat M) (y j) (x j)) ↔ ∀ j<g, gi.residue (gi.nat M) (x j) (y j)
+      constructor <;> intro u j l <;> exact gi.residue.swap _ _ _ (u j l)
+    unfold gi.mod_event draw.event;rw [e]
+  rw [q]
+  have v := draw.event.count D pos D.size g (fun j => gi.residue (gi.nat M) (x j))
+    (by intro j l;exact (gi.tile.flat D _ h).2 (x j))
+  rw [draw.copies.size] at v
+  have p := (cast_pos.real _).mpr (pow_pos.nat D.size g pos)
+  unfold gi.mod_event;nlinarith

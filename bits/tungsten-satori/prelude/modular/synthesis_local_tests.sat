@@ -1,0 +1,73 @@
+-- Uniform tests for all coefficients of a fixed finite family of shifted fields.
+import modular.packing_grid_gram
+import modular.bounded_test_operations
+import number_theory.nf_approx
+
++ amp.flat_fields.test (C : α → Prop) (E : ℕ → α → α → Prop)
+    (k m : ℕ) (W : ℕ → α → ℕ → ℂ)
+    (tests : ∀ a<k, ∀ j<m, packing.bounded_test C E (fun x => W a x j))
+    (p q : ℕ) (hp : p<k*m) (hq : q<k*m) :
+    packing.bounded_test C E (fun x => complex.mul (amp.flat_fields m W x p) (complex.conj (amp.flat_fields m W x q)))
+  obtain ⟨a,b⟩ := cmat.block_range k m p hp
+  obtain ⟨u,v⟩ := cmat.block_range k m q hq
+  unfold amp.flat_fields
+  exact packing.bounded_test.mul C E _ _ (tests _ a _ b) (packing.bounded_test.conj C E _ (tests _ u _ v))
+
++ amp.gram_variation.eventually (C P Q H : α → Prop) (E : ℕ → α → α → Prop)
+    (inside : ∀ x, C x → P x → Q x → H x)
+    (k m : ℕ) (W : ℕ → α → ℕ → ℂ)
+    (tests : ∀ a<k, ∀ j<m, packing.bounded_test (fun x => C x ∧ H x) E (fun x => W a x j))
+    (h : ℝ) (pos : 0<h) :
+    ∃ r : ℕ, ∀ t, r≤t → amp.gram_variation C P Q H (E t) k m W h
+  set good := fun p q t => ∀ x y, (C x ∧ H x) → (C y ∧ H y) → E t x y →
+    complex.abs (complex.sub (complex.mul (amp.flat_fields m W x p) (complex.conj (amp.flat_fields m W x q)))
+      (complex.mul (amp.flat_fields m W y p) (complex.conj (amp.flat_fields m W y q))))≤h with hg
+  have all : ∀ p<k*m, ∃ r : ℕ, ∀ t, r≤t → ∀ q<k*m, good p q t
+    intro p hp
+    apply nfapx.eventually_all (k*m) (good p)
+    intro q hq;rw [hg]
+    exact (amp.flat_fields.test (fun x => C x ∧ H x) E k m W tests p q hp hq).1 h pos
+  obtain ⟨r,b⟩ := nfapx.eventually_all (k*m) (fun p t => ∀ q<k*m, good p q t) all
+  refine ⟨r,?_⟩;intro t ht x y cx px qx cy hy e p hp q hq
+  rw [hg] at b;exact b t ht p hp q hq x y ⟨cx,inside x cx px qx⟩ ⟨cy,hy⟩ e
++ packing.bounded_test.norm_sum (C : α → Prop) (E : ℕ → α → α → Prop)
+    (m : ℕ) (W : α → ℕ → ℂ) (h : ∀ j<m, packing.bounded_test C E (fun x => W x j)) :
+    packing.bounded_test C E (fun x => complex.of_real (l2.energy m (W x)))
+  have e : ∀ x, complex.of_real (l2.energy m (W x))=csum m (fun j => complex.mul (complex.conj (W x j)) (W x j))
+    intro x;unfold l2.energy;rw [←csum.of_real_eq];apply csum.congr
+    intro j hj;rw [complex.conj_mul_self_eq]
+  simp only [e]
+  apply packing.bounded_test.csum C E m (fun j x => complex.mul (complex.conj (W x j)) (W x j))
+  intro j hj;exact packing.bounded_test.mul C E _ _ (packing.bounded_test.conj C E _ (h j hj)) (h j hj)
+
++ packing.bounded_test.norm_variation (C : α → Prop) (E : ℕ → α → α → Prop)
+    (m : ℕ) (W : α → ℕ → ℂ) (h : ∀ j<m, packing.bounded_test C E (fun x => W x j))
+    (δ : ℝ) (p : 0<δ) :
+    ∃ r : ℕ, ∀ t, r≤t → ∀ x y, C x → C y → E t x y → l2.energy m (W x)≤l2.energy m (W y)+δ
+  obtain ⟨r,b⟩ := (packing.bounded_test.norm_sum C E m W h).1 δ p
+  refine ⟨r,?_⟩;intro t ht x y cx cy e
+  set z := complex.sub (complex.of_real (l2.energy m (W x))) (complex.of_real (l2.energy m (W y))) with hz
+  have bound : complex.abs z≤δ := by rw [hz];exact b t ht x y cx cy e
+  have d : complex.re z=l2.energy m (W x)-l2.energy m (W y) := by rw [hz];simp
+  linarith [le_abs_self.real (complex.re z),complex.re_abs_le z]
++ packing.bounded_test.domain (C D : α → Prop) (E : ℕ → α → α → Prop) (f : α → ℂ)
+    (sub : ∀ x, D x → C x) (h : packing.bounded_test C E f) :
+    packing.bounded_test D E f
+  obtain ⟨a,M,p,b⟩ := h
+  refine ⟨?_,M,p,?_⟩
+  · intro δ r;obtain ⟨k,t⟩ := a δ r;refine ⟨k,?_⟩
+    intro l hl x y cx cy e;exact t l hl x y (sub x cx) (sub y cy) e
+  intro x dx;exact b x (sub x dx)
+
++ amp.gram_variation.with_target (C P Q H : α → Prop) (E : ℕ → α → α → Prop)
+    (inside : ∀ x, C x → P x → Q x → H x)
+    (k m : ℕ) (W : ℕ → α → ℕ → ℂ) (Z : α → ℕ → ℂ)
+    (tests : ∀ a<k, ∀ j<m, packing.bounded_test (fun x => C x ∧ H x) E (fun x => W a x j))
+    (target : ∀ j<m, packing.bounded_test (fun x => C x ∧ H x) E (fun x => Z x j))
+    (h : ℝ) (pos : 0<h) :
+    ∃ r : ℕ, ∀ t, r≤t → amp.gram_variation C P Q H (E t) k m W h ∧
+      ∀ x y, C x → P x → Q x → C y → H y → E t x y → l2.energy m (Z x)≤l2.energy m (Z y)+h
+  obtain ⟨r,a⟩ := amp.gram_variation.eventually C P Q H E inside k m W tests h pos
+  obtain ⟨s,b⟩ := packing.bounded_test.norm_variation (fun x => C x ∧ H x) E m Z target h pos
+  refine ⟨r+s,?_⟩;intro t ht;refine ⟨a t (by omega),?_⟩
+  intro x y cx px qx cy hy e;exact b t (by omega) x y ⟨cx,inside x cx px qx⟩ ⟨cy,hy⟩ e

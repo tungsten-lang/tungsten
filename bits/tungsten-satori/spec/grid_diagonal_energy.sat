@@ -1,0 +1,4 @@
+import modular.grid_diagonal_energy
+
+#axioms amp.field_gram.diagonal
+#axioms amp.grid_accuracy.diagonal

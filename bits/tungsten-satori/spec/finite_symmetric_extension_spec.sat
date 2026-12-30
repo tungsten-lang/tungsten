@@ -1,4 +1,4 @@
-import finite_symmetric_extension
+import finite.symmetric_extension
 
 + tjq.empty_square :
     ∃ T, smq.data 3 6 T 4 (2*sqrt 5) ∧ ∀ i < 6, smq.tr 3 (T i) = sqrt 5

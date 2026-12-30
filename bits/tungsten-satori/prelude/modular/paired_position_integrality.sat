@@ -1,0 +1,51 @@
+-- A level denominator for each of the two basis maps suffices.
+import modular.paired_denominator_gap
+import modular.finite_unipotent_transport
+import modular.cm_kernel_gauge_neighbor
+import algebra.class_twist
+
++ cmat.paired_clear.cancel (n : ℕ) (A U V B : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n U V) cmat.id) :
+    cmat.eq_on n (cmat.mul n (cmat.mul n A U) (cmat.mul n V B)) (cmat.mul n A B)
+  intro i hi j hj; rw [←cmat.mul.assoc]
+  apply cmat.mul_congr_left; intro k hk; exact cmat.cancel_right_entries n A U V inv i k hk
+
++ cmat.paired_clear.recover (n : ℕ) (A J T X B : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n T J) cmat.id) :
+    cmat.eq_on n (cmat.mul n (cmat.mul n (cmat.mul n A T) (cuwa.position n J T X)) (cmat.mul n J B)) (cuwa.position n A B X)
+  unfold cuwa.position
+  rw [←cmat.mul.assoc n _ (cmat.mul n J X) T]
+  have h := cmat.paired_clear.cancel n A T J X inv
+  have c := cmat.paired_clear.cancel n (cmat.mul n (cmat.mul n A T) (cmat.mul n J X)) T J B inv
+  intro i hi j hj; rw [c i hi j hj]
+  exact cmat.mul_congr_left n _ _ B i j (h i hi)
+
++ cmat.paired_clear.position (n m : ℕ) (A J T X B : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n T J) cmat.id)
+    (w : ℂ → ℝ) (v : is_ultrametric_norm w)
+    (l : cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den m) (cmat.mul n A T)))
+    (r : cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den m) (cmat.mul n J B)))
+    (h : cmat.is_val_int w n (cuwa.position n J T X)) :
+    cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den (m^2)) (cuwa.position n A B X))
+  have e := cmat.paired_clear.recover n A J T X B inv
+  have a := cmat.is_val_int_mul w v n _ _ l h
+  have f : cmat.mul n (cmat.scalar_multiple (ccm_box.den m) (cmat.mul n A T)) (cuwa.position n J T X)=
+      cmat.scalar_multiple (ccm_box.den m) (cmat.mul n (cmat.mul n A T) (cuwa.position n J T X))
+    funext i; funext j; exact cmat.scalar_multiple_mul n (ccm_box.den m) (cmat.mul n A T) (cuwa.position n J T X) i j
+  rw [f] at a
+  have g := cmat.is_val_int_mul w v n _ _ a r
+  intro i hi j hj; have z := g i hi j hj
+  rw [cmat.scalar_multiple.product,e i hi j hj] at z
+  unfold cmat.scalar_multiple ccm_box.den; rw [cast_pow.real,pow_two.real,complex.of_real_mul]; exact z
++ cmat.paired_clear.chart (n m : ℕ) (A J T G H X B : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n J T) cmat.id)
+    (w : ℂ → ℝ) (v : is_ultrametric_norm w)
+    (l : cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den m) (cmat.mul n A T)))
+    (r : cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den m) (cmat.mul n J B)))
+    (h : cmat.is_val_int w n (cuwa.position n (cmat.mul n J H) (cmat.mul n G T) X)) :
+    cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den (m^2)) (cuwa.position n (cmat.mul n A H) (cmat.mul n G B) X))
+  have i := cmat.right_inverse_of_left n T J inv
+  have q : cmat.is_val_int w n (cuwa.position n J T (cuwa.position n H G X))
+    unfold cuwa.position at h ⊢; simp only [cmat.mul.assoc] at h ⊢; exact h
+  have a := cmat.paired_clear.position n m A J T (cuwa.position n H G X) B i w v l r q
+  unfold cuwa.position at a ⊢; simp only [cmat.mul.assoc] at a ⊢; exact a

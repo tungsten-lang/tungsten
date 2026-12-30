@@ -1,0 +1,4 @@
+import modular.gaussian_residue_reading
+
+#axioms rd.axis.seen
+#axioms rd.vector

@@ -1,0 +1,6 @@
+import modular.synthesis_nodes
+
+#axioms amp.pi_nodes.all
+#axioms amp.pi_weights.integral
+#axioms amp.grid_bound.transfer
+#axioms amp.grid_bound.transfer_error

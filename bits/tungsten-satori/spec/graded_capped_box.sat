@@ -1,0 +1,3 @@
+import modular.graded_capped_box
+
+#axioms cuwa.frame_tests.box

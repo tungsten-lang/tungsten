@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The two coranks in HarderNarasimhan. The reverse
+-- inclusion on a flag step uses the shorter of two lengths.
+import modular.section_rank_system
+
+-> cz.loss (S : SectionRanks β) (x : β) (j : ℕ) : ℝ :=
+  S.rank x-S.rank (S.inside x j)
+
+-> cz.gap (S : SectionRanks β) (A : ℕ → β) (x : β) (j : ℕ) : ℝ :=
+  S.rank x-S.rank (S.cap x (A j))
+
++ cz.compare (S : SectionRanks β) (h : cz.system S) (x : β) (j : ℕ) :
+    cz.gap S S.span x j≤cz.loss S x j
+  have a := h.2.1.2.2.1 x j
+  have b := (h.1.2.2.2.2 x (S.span j)).2.2 _ a.1 a.2
+  unfold cz.gap cz.loss
+  linarith [(h.1.2.2.2.1 _ _ b).1]
+
++ cz.reverse (S : SectionRanks β) (h : cz.system S) (k j : ℕ) :
+    cz.loss S (S.span k) j≤cz.gap S S.span (S.span k) j
+  have a := h.1.2.1
+  have b := h.1.2.2.2.2 (S.span k) (S.span j)
+  have m := h.2.1.2.2.2.2
+  have r : S.le (S.cap (S.span k) (S.span j)) (S.inside (S.span k) j)
+    by_cases l : j≤k
+    · exact a _ _ _ b.2.1 (m _ j (h.2.1.2.1 _ _ l))
+    have c := m (S.span k) k (h.1.1 _)
+    exact a _ _ _ (a _ _ _ b.1 c) (h.2.1.2.2.2.1 (S.span k) k j (by omega))
+  unfold cz.loss cz.gap
+  linarith [(h.1.2.2.2.1 _ _ r).1]
+
++ cz.vanish (S : SectionRanks β) (h : cz.system S) (x : β) (j : ℕ) (l : S.N≤j) :
+    cz.gap S S.span x j=0
+  unfold cz.gap;rw [cz.late S h j l]
+  have c := h.1.2.2.2.2 x S.top
+  have m := h.1.2.2.2.1
+  linarith [(m _ _ c.1).1,(m _ _ (c.2.2 x (h.1.1 x) (h.1.2.2.1 x))).1]

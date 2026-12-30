@@ -1,0 +1,42 @@
+-- Exact normal form at the minimum length, including the
+-- converse. The weights and common rows are read off the table.
+import finite.slice_moments
+
+prop_structure dlb.Normal (n q : ℕ) (A B C : ℕ → ℕ → ℝ) :=
+  dense : ∀ t < n, A 0 t ≠ 0 ∧ B 0 t ≠ 0 ∧ C 0 t ≠ 0
+  center : dlb.centered n q (dlb.mass A B C) (dlb.ratio A)
+  gram : dlb.moments n q (dlb.mass A B C) (dlb.ratio A)
+  second : dlb.translated n q (dlb.ratio A) B
+  third : dlb.translated n q (dlb.ratio A) C
+
++ dlb.normalize (n q : ℕ) (A B C : ℕ → ℕ → ℝ) (s : dlb.Slices n q A B C)
+    (p : 2 ≤ q) (m : n ≤ q+2) : dlb.Normal n q A B C
+  have r := dlb.turn n q A B C s
+  have v := dlb.turn n q B C A r
+  have g : ∀ t < n, A 0 t ≠ 0 := by intro t ht; exact dlb.dense n q B C A r p m t ht
+  have a := dlb.base n q A g
+  have b : dlb.translated n q (dlb.ratio A) B
+    intro j hj; exact dlb.shift n q C A B v p m j hj
+  have c : dlb.translated n q (dlb.ratio A) C
+    intro j hj; exact dlb.shift n q B A C (dlb.exchange n q A B C s) p m j hj
+  have u := dlb.center n q A B C s.ab g
+  refine ⟨?_,u,?_,b,c⟩
+  · intro t ht; exact ⟨g t ht,dlb.dense n q C A B v p m t ht,dlb.dense n q A B C s p m t ht⟩
+  · intro i hi j hj
+    rw [←dlb.remove n q A B C _ _ u (by intro t ht; rfl) a b i j hi hj,s.ab i hi j hj]
+
++ dlb.rebuild (n q : ℕ) (A B C : ℕ → ℕ → ℝ) (p : 0 < q) (s : dlb.Normal n q A B C) :
+    dlb.Slices n q A B C
+  have a := dlb.base n q A (by intro t ht; exact (s.dense t ht).1)
+  have b : ∀ t < n, dlb.mass A B C t = B 0 t * C 0 t * A 0 t := by intro t ht; unfold dlb.mass; ring
+  have c : ∀ t < n, dlb.mass A B C t = C 0 t * A 0 t * B 0 t := by intro t ht; unfold dlb.mass; ring
+  refine ⟨p,?_,?_,?_⟩
+  · intro i hi j hj; rw [dlb.remove n q A B C _ _ s.center (by intro t ht; rfl) a s.second i j hi hj,s.gram i hi j hj]
+  · intro i hi j hj; rw [dlb.remove n q B C A _ _ s.center b s.second s.third i j hi hj,s.gram i hi j hj]
+  · intro i hi j hj; rw [dlb.remove n q C A B _ _ s.center c s.third a i j hi hj,s.gram i hi j hj]
+
++ dlb.classify (q : ℕ) (A B C : ℕ → ℕ → ℝ) (p : 2 ≤ q) :
+    dlb.Slices (q+2) q A B C ↔ dlb.Normal (q+2) q A B C
+  constructor
+  · intro h; exact dlb.normalize (q+2) q A B C h p (by omega)
+  · intro h; exact dlb.rebuild (q+2) q A B C (by omega) h

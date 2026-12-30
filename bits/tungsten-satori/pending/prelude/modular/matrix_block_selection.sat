@@ -1,0 +1,61 @@
+-- A change of basis preserving the blocks commutes with retaining
+-- any collection of whole rectangular blocks.
+import modular.unitary_lattice_rounding
+import modular.graded_reindex
+
+-> cuwa.select (P : ℕ → ℕ → Prop) (A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if P i j then A i j else complex.zero
+
+-> cuwa.block_test (d : ℕ → ℕ) (P : ℕ → ℕ → Prop) : Prop :=
+  ∀ i j r t, d i=d r → d t=d j → (P i j ↔ P r t)
+
++ cuwa.respects.ginv (n : ℕ) (d : ℕ → ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : ∀ w, cuwa.respects n d d (g w)) (w : ℂ → ℝ) : cuwa.respects n d d (cwct.G g w)
+  intro i hi j hj nz
+  have u : g (cm_conj_place w) j i≠complex.zero
+    intro e;apply nz;rw [cwct.G_at];unfold cmat.adj;rw [e];apply complex.ext <;> simp
+  exact (a (cm_conj_place w) j hj i hi u).symm
+
++ cuwa.position.select (n : ℕ) (d : ℕ → ℕ) (P : ℕ → ℕ → Prop) (test : cuwa.block_test d P)
+    (J T A : ℕ → ℕ → ℂ) (l : cuwa.respects n d d J) (r : cuwa.respects n d d T)
+    (i j : ℕ) (hi : i<n) (hj : j<n) :
+    cuwa.position n J T (cuwa.select P A) i j=cuwa.select P (cuwa.position n J T A) i j
+  unfold cuwa.position cuwa.select
+  by_cases h : P i j
+  · rw [if_pos h];unfold cmat.mul;apply csum.congr;intro t ht
+    by_cases z : T t j=complex.zero
+    · rw [z,complex.mul_zero,complex.mul_zero]
+    have u : cmat.mul n J (cuwa.select P A) i t=cmat.mul n J A i t
+      unfold cmat.mul;apply csum.congr;intro k hk
+      by_cases x : J i k=complex.zero
+      · rw [x,complex.zero_mul,complex.zero_mul]
+      have e := (test i j k t (l i hi k hk x) (r t ht j hj z)).mp h
+      unfold cuwa.select;rw [if_pos e]
+    unfold cmat.mul at u;rw [u]
+  rw [if_neg h];unfold cmat.mul;apply csum.zero_of_all_zero;intro t ht
+  by_cases z : T t j=complex.zero
+  · rw [z,complex.mul_zero]
+  have u : cmat.mul n J (cuwa.select P A) i t=complex.zero
+    unfold cmat.mul;apply csum.zero_of_all_zero;intro k hk
+    by_cases x : J i k=complex.zero
+    · rw [x,complex.zero_mul]
+    have e : ¬P k t := by intro p;exact h ((test i j k t (l i hi k hk x) (r t ht j hj z)).mpr p)
+    unfold cuwa.select;rw [if_neg e,complex.mul_zero]
+  unfold cmat.mul at u;rw [u,complex.zero_mul]
+
++ cuwa.lattice_multiple.select (n M : ℕ) (d : ℕ → ℕ) (P : ℕ → ℕ → Prop) (test : cuwa.block_test d P)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : ∀ w, cuwa.respects n d d (g w))
+    (A : ℕ → ℕ → ℂ) (h : cuwa.lattice_multiple n M g A) :
+    cuwa.lattice_multiple n M g (cuwa.select P A)
+  intro w fw i hi j hj
+  rw [cuwa.position.select n d P test _ _ A (cuwa.respects.ginv n d g a w) (a w) i j hi hj]
+  unfold cuwa.select;by_cases t : P i j
+  · rw [if_pos t];exact h w fw i hi j hj
+  obtain ⟨p,pw⟩ := fw
+  rw [if_neg t,cpadic_place.zero p w pw];exact cpadic_place.nonneg p w pw _
+
++ cuwa.select.entries (E : ℂ → Prop) (n : ℕ) (P : ℕ → ℕ → Prop) (A : Mat n n)
+    (z : E complex.zero) (h : cmat.entries_in E n A) : cmat.entries_in E n (cuwa.select P A)
+  intro i hi j hj;unfold cuwa.select;by_cases t : P i j
+  · rw [if_pos t];exact h i hi j hj
+  rw [if_neg t];exact z

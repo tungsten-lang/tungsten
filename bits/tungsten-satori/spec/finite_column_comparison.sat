@@ -1,0 +1,5 @@
+import modular.finite_column_comparison
+
+#axioms frame_ring.mod_cols.generated
+#axioms frame_ring.mod_cols.image
+#axioms frame_ring.mod_cols.compare

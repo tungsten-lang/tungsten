@@ -1,0 +1,37 @@
+-- A uniform denominator bound gives a lower weight with no orbit dependence.
+import modular.uniform_finite_orbits
+import modular.stabilizer_weights
+
+-> amp.overlap (P : α → Prop) (pull : α → β → β) (h : β → ℝ) (Z : ℝ) : Prop :=
+  1≤Z ∧ ∀ x, h x≠0 → complex.re (cfam_sum.total P (fun a => complex.of_real (h (pull a x))))≤Z
+
++ amp.overlap.of_list (P : α → Prop) (pull : α → β → β) (h : β → ℝ)
+    (upper : ∀ x, h x≤1) (A : β → Prop) (supp : ∀ x, h x≠0 → A x)
+    (k : ℕ) (X : ℕ → α) (mem : cfam_list P k X)
+    (hit : ∀ a, P a → (∃ x, A x ∧ A (pull a x)) → cfs.mem k X a) :
+    amp.overlap P pull h (max 1 (k : ℝ))
+  refine ⟨le_max_left.real _ _,?_⟩
+  intro x hx
+  have cover : ∀ a, P a → complex.of_real (h (pull a x))≠complex.zero → cfs.mem k X a
+    intro a ha live
+    have ne : h (pull a x)≠0 := by intro e; apply live; rw [e,complex.of_real_zero]
+    exact hit a ha ⟨x,supp x hx,supp _ ne⟩
+  rw [cfam_sum.on_list P (fun a => complex.of_real (h (pull a x))) k X mem cover,csum.re_eq]
+  have m : (∑ i<k, 1)=(k : ℝ) := by rw [sum_const.real]; ring
+  apply le_trans.real _ _ _ _ (le_max_right.real 1 (k : ℝ))
+  rw [←m]; apply sum_le.real; intro i hi; exact upper _
+
++ amp.overlap.lower (P : α → Prop) (pull : α → β → β) (h : β → ℝ)
+    (nn : ∀ x, 0≤h x) (Z : ℝ) (b : amp.overlap P pull h Z) (x : β) :
+    0≤(1/Z)*h x ∧ (1/Z)*h x≤amp.orbit_share P pull h x
+  have p : 0<Z := by linarith [b.1]
+  refine ⟨mul_nonneg.real _ _ (le_of_lt.real _ _ (one_div_pos.real Z p)) (nn x),?_⟩
+  unfold amp.orbit_share
+  by_cases live : h x≠0
+  · set d := max 1 (complex.re (cfam_sum.total P (fun a => complex.of_real (h (pull a x))))) with hd
+    have a : 1≤d := by rw [hd]; exact le_max_left.real _ _
+    have c : d≤Z := by rw [hd]; exact max_le.real _ _ _ b.1 (b.2 x live)
+    apply mul_le_mul_of_nonneg_right.real _ _ _ _ (nn x)
+    apply (div_le_div_iff.real _ _ _ _ p (by linarith)).mpr; linarith
+  have e : h x=0 := by by_contra no; exact live no
+  rw [e,mul_zero.real,mul_zero.real]; exact le_refl.real _

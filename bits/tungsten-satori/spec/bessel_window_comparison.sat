@@ -1,0 +1,6 @@
+import modular.bessel_window_comparison
+
+#axioms LaplacePair.majorant.scaled
+#axioms bframe.window.inside
+#axioms bframe.window.outside
+#axioms bframe.window.two_tails

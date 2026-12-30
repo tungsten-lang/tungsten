@@ -152,6 +152,9 @@ core_source_root_memo = {}
         visited[cur] = true
         cur = supers[cur]
     ui += 1
+  # These bindings belong only to the importing program. Core also
+  # has nested declarations absent from its top-level export list.
+  mod[:core_importer_globals] = user_globals
   nil
 
 -> prepare_stable_core_contract(mod, core_exprs, user_exprs, missing)

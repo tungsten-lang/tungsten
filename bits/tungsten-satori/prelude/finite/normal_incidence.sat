@@ -1,0 +1,70 @@
+-- A thin pair meets some third image with no joint normal.
+-- The same third test must see the gap between the first two.
+import finite.thin_pair
+import finite.product_probes
+
++ fxt.unique (d : ℕ) (F G : α → ℕ → ℝ) (t : fxt.thin d F G)
+    (w : ℕ → ℝ) (p : fpl.normal d F w) (q : fpl.normal d G w)
+    (a : ℕ → ℝ) (e : finite_l2.dot d w a ≠ 0)
+    (u : ℕ → ℝ) (f : fpl.normal d F u) (g : fpl.normal d G u) (h : finite_l2.dot d u a = 0)
+    (z : ℕ → ℝ) : finite_l2.dot d u z = 0
+  obtain ⟨y,b⟩ := t
+  by_contra bad
+  have r := b u ⟨⟨z,bad⟩,f,g⟩
+  let c := finite_l2.dot d w y/finite_l2.dot d u y
+  let v := fun i => w i-c*u i
+  apply b v
+  · refine ⟨⟨a,by intro n; rw [v_def,fp.subtract,h] at n; apply e; linarith⟩,?_,?_⟩
+    · intro x; rw [v_def,fp.subtract,p x,f x]; ring
+    intro x; rw [v_def,fp.subtract,q x,g x]; ring
+  rw [v_def,fp.subtract,c_def,mul_div_cancel.real _ _ r]; ring
+
++ fxt.incident (k n d : ℕ) (A : ℕ → ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ)
+    (B : ℕ → (ℕ → ℝ) → ℕ → ℝ) (e : B = fun i => fbt.B k M (A i))
+    (t : fhn.tests d n B A) (l : fxt.lift k n d A M)
+    (o : ∀ i < n, ∀ j < n, ∀ w, finite_l2.dot d w (B i (A i)) = finite_l2.dot d w (B j (A j)))
+    (i j r : ℕ) (hi : i < n) (hj : j < n) (hr : r < n)
+    (g : fxt.thin d (B i) (B j)) (w v : ℕ → ℝ) (a : fpl.normal d (B i) w) (b : fpl.normal d (B j) w)
+    (x y : ℕ → ℝ) (p : finite_l2.dot d w (B r x) ≠ 0)
+    (c : fpl.normal d (B i) v) (q : finite_l2.dot d v (B j y) ≠ 0) :
+    ∃ m < n, finite_l2.dot d v (B j (A m)) ≠ 0 ∧ fhn.active d w (B m)
+  by_contra bad
+  -- If the conclusion fails, the two linear forms have disjoint
+  -- support on the old rows. Their product kills i, j and r.
+  let P := fun z => finite_l2.dot d w (B r z)
+  let Q := fun z => finite_l2.dot d v (B j z)
+  have D : ∀ m < n, Q (A m) ≠ 0 → ∀ z, finite_l2.dot d w (B m z) = 0
+    intro m hm z h; rw [Q_def] at z; by_contra f; exact bad ⟨m,hm,z,h,f⟩
+  have u : ∀ m < n, P (A m)*Q (A m) = 0
+    intro m hm; by_cases z : Q (A m) = 0
+    · rw [z]; ring
+    rw [P_def,t.2.1 r hr m hm w,D m hm z]; ring
+  have L : ∃ W, ∀ z h, finite_l2.dot d W (fbt.B k M z h) = P z*Q h+Q z*P h
+    rw [P_def,Q_def,e] at u ⊢
+    simp only [fbt.pair] at u
+    obtain ⟨W,H⟩ := l r hr j hj w v (fbt.vec k d M w (A r)) (fbt.vec k d M v (A j)) (by rfl) (by rfl) u
+    refine ⟨W,?_⟩; intro z h
+    rw [H,fbt.pair,fbt.pair,fbt.pair,fbt.pair]
+  obtain ⟨W,H⟩ := L
+  have h : ∀ m z, finite_l2.dot d W (B m z) = P (A m)*Q z+Q (A m)*P z
+    intro m z; rw [e,H]
+  have F : fpl.normal d (B i) W
+    intro z; rw [h,P_def,Q_def,t.2.1 r hr i hi w,t.2.1 j hj i hi v,a (A r),c (A j)]; ring
+  have G : fpl.normal d (B j) W
+    intro z; rw [h,P_def,Q_def,t.2.1 r hr j hj w,b (A r),o j hj i hi v,c (A i)]; ring
+  have z : Q (A r) = 0 := by by_contra f; exact p (D r hr f x)
+  have J : finite_l2.dot d W (B r x) = 0
+    rw [h,z,P_def,o r hr i hi w,a (A i)]; ring
+  obtain ⟨m,hm,R⟩ := t.2.2 r hr w ⟨x,p⟩
+  -- The representing vector is a common normal orthogonal to
+  -- B r x. Thinness makes the entire product zero.
+  have U := fxt.unique d _ _ g w a b _ p W F G J (B m y)
+  rw [h] at U
+  have R0 : P (A m) ≠ 0 := by rw [P_def]; exact R
+  have Y : Q y ≠ 0 := by rw [Q_def]; exact q
+  have Z : Q (A m) = 0
+    obtain c0 | c1 := (mul_eq_zero.real _ _).mp (u m hm)
+    · exfalso; exact R0 c0
+    exact c1
+  rw [Z] at U
+  apply mul_ne_zero.real _ _ R0 Y; linarith

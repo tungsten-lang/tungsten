@@ -1,0 +1,5 @@
+import modular.affine_two_scale_counts
+
+#axioms ez.free
+#axioms ez.supply
+#axioms ez.multiple

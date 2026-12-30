@@ -1,0 +1,9 @@
+import modular.least_radius_selector
+
+#axioms amp.first_box.exists
+#axioms amp.nearest.hit
+#axioms amp.nearest.spec
+#axioms amp.nearest.bound
+#axioms amp.nearest.subset
+#axioms amp.nearest.back
+#axioms amp.nearest.forward

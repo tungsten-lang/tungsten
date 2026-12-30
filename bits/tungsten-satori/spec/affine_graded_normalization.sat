@@ -1,0 +1,7 @@
+import modular.affine_graded_normalization
+
+#axioms rz.divisible
+#axioms rz.normalize
+#axioms rz.one
+#axioms rz.scaled
+#axioms rz.preserve

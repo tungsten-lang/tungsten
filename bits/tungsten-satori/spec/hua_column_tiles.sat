@@ -1,0 +1,9 @@
+import modular.hua_column_tiles
+
+#axioms hua.radix.positive
+#axioms hua.radix.unique
+#axioms hua.radix.pos
+#axioms hua.column_count.pos
+#axioms hua.row_count.pos
+#axioms hua.tile.bound
+#axioms hua.tile.unique

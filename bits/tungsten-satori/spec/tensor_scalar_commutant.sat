@@ -1,0 +1,5 @@
+import modular.tensor_scalar_commutant
+
+#axioms cmat.kblock.decompose
+#axioms cmat.kblock.reflect
+#axioms cmat.scalar_commutant.product

@@ -1,0 +1,116 @@
+-- Compute a rank from original-position sets after replaying
+-- the evidence. Trace order need not be canonical.
+import log.reopt_access
+
++ mpr.offset (bs : list fme.Row) (t : pg.Test) (cs : list mcf.Pin) (xs : list (list fme.Row)) :
+    ∀ i ws v, v ∈ mco.grid (mpr.factors bs t cs xs i) → mnc.matches ws v →
+      mri.number mnc.key (mpr.factors bs t cs xs i) ws = mri.rank (mpr.factors bs t cs xs i) v
+  induction xs with i ws v m k rs xs ih i ws v m k
+  · simp only [mpr.factors,mco.grid,mem_cons,mem_nil] at m; rw [m]; rfl
+  · rw [mpr.step] at m; obtain ⟨is,us,a,b,c⟩ := m
+    rw [c] at k ⊢
+    cases ws with h w ws z h <;> simp only [mnc.matches] at h
+    have u : ∀ js ∈ mpr.ties bs rs t cs i, mnc.key w js ↔ js = is
+      intro js n; rw [mnc.key_iff]; constructor
+      · intro e; apply mpr.canonical bs rs t cs i js is n a
+        exact ⟨mco.chain _ _ _ h.1.1 e.2,mco.chain _ _ _ e.1 h.1.2⟩
+      · intro e; rw [e]; exact h.1
+    have j := mri.digit_eq (mnc.key w) (fun y => y = is) (mpr.ties bs rs t cs i) u
+    have l := ih (i+1) ws us b h.2
+    change mri.digit (mnc.key w) (mpr.ties bs rs t cs i) * mco.ways (mpr.factors bs t cs xs (i+1)) +
+      mri.number mnc.key (mpr.factors bs t cs xs (i+1)) ws =
+      mri.rank (mpr.ties bs rs t cs i :: mpr.factors bs t cs xs (i+1)) (is :: us)
+    rw [j,l,mri.rank_cons]; rfl
+
+-> mpr.rank (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (ws : list mnc.Cert) : list ℕ :=
+  if mpr.accept d f t cs ws then [mri.number mnc.key (mpr.options d f t cs) ws] else []
+
++ mpr.rank_eq (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (ws : list mnc.Cert)
+    (h : mpr.accept d f t cs ws) (v : list (list ℕ)) (m : v ∈ mpr.family d f t cs) (k : mnc.matches ws v) :
+    mpr.rank d f t cs ws = [mri.rank (mpr.options d f t cs) v]
+  rw [mpr.family,if_pos h.1] at m
+  rw [mpr.rank,if_pos h]
+  have a := mpr.offset (mlp.box d) t cs (mlp.clauses f False) 0 ws v m k
+  rw [mpr.options,a]
+
++ mpr.rank_miss (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (ws : list mnc.Cert) :
+    mpr.rank d f t cs ws = [] ↔ ¬mpr.accept d f t cs ws
+  by_cases k : mpr.accept d f t cs ws
+  · rw [mpr.rank,if_pos k]; constructor
+    · intro h; have l : length ([] : list ℕ) = 1 := by rw [←h]; rfl
+      simp only [length] at l
+    · intro h; exact False.elim (h k)
+  · rw [mpr.rank,if_neg k]; tauto
+
++ mpr.rank_iff (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (ws : list mnc.Cert) (i : ℕ) :
+    mpr.rank d f t cs ws = [i] ↔ mpr.accept d f t cs ws ∧
+      ∃ v, mpr.seek d f t cs i = [v] ∧ mnc.matches ws v
+  constructor
+  · intro e
+    have h : mpr.accept d f t cs ws
+      by_contra u; have z := (mpr.rank_miss d f t cs ws).mpr u
+      rw [e] at z; have l : length ([] : list ℕ) = 1 := by rw [←z]; rfl
+      simp only [length] at l
+    obtain ⟨v,m,k,j⟩ := mpr.family_complete d f t cs ws h
+    refine ⟨h,v,?_,k⟩
+    rw [mpr.rank_eq d f t cs ws h v m k] at e
+    have a := (mco.parts _ _ _ _ e).1
+    rw [←a,mpr.seek,if_pos h.1]
+    rw [mpr.family,if_pos h.1] at m
+    exact mri.seek_rank (mpr.options d f t cs) v m
+  · intro e; obtain ⟨h,v,m,k⟩ := e
+    have a := (mpr.seek_read d f t cs i v m).2
+    rw [mpr.rank_eq d f t cs ws h v a k]
+    rw [mpr.seek,if_pos h.1] at m
+    have u : all mco.unique (mpr.options d f t cs) :=
+      mpr.once (mlp.box d) t cs (mlp.clauses f False) 0
+    rw [mri.rank_seek (mpr.options d f t cs) u i v m]
+
++ mpr.rank_fetch (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ) (ws : list mnc.Cert)
+    (h : mpr.fetch d f t cs i = [ws]) : mpr.rank d f t cs ws = [i]
+  have k := mpr.fetch_read d f t cs i ws h
+  exact (mpr.rank_iff d f t cs ws i).mpr ⟨k.2.1,map mnc.Cert.ids ws,k.2.2,mnc.matches_refl ws⟩
+
++ mpr.fetch_rank (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (ws : list mnc.Cert) (i : ℕ)
+    (h : mpr.rank d f t cs ws = [i]) :
+    i < mpr.count d f t cs ∧ ∃ vs, mpr.fetch d f t cs i = [vs] ∧ mpr.accept d f t cs vs ∧
+      mnc.matches ws (map mnc.Cert.ids vs)
+  have a := (mpr.rank_iff d f t cs ws i).mp h
+  obtain ⟨v,m,k⟩ := a.2
+  have u := mpr.seek_read d f t cs i v m
+  have b := mpr.family_ok d f t cs v u.2
+  refine ⟨u.1,mlp.rebuild d f t v,?_,b.1,?_⟩
+  · rw [mpr.fetch,m]; rfl
+  · rw [b.2]; exact k
+
++ mpr.same_rank (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (ws vs : list mnc.Cert)
+    (h : mpr.accept d f t cs ws) (k : mpr.accept d f t cs vs) :
+    mpr.rank d f t cs ws = mpr.rank d f t cs vs ↔ mnc.matches ws (map mnc.Cert.ids vs)
+  obtain ⟨v,m,u,z⟩ := mpr.family_complete d f t cs vs k
+  rw [mpr.rank_eq d f t cs vs k v m u,mnc.change_keys ws vs v u]
+  constructor
+  · intro e; have a := (mpr.rank_iff d f t cs ws _).mp e
+    obtain ⟨r,l,j⟩ := a.2
+    have b := mri.seek_rank (mpr.options d f t cs) v (by rw [mpr.family,if_pos k.1] at m; exact m)
+    rw [mpr.seek,if_pos k.1,b] at l
+    have p := (mco.parts _ _ _ _ l).1; rw [p]; exact j
+  · intro e; exact mpr.rank_eq d f t cs ws h v m e
+
++ mpr.ranked_iff (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (ws : list mnc.Cert) :
+    mpr.accept d f t cs ws ↔ ∃ i, i < mpr.count d f t cs ∧ mpr.rank d f t cs ws = [i]
+  constructor
+  · intro h
+    have a : mpr.rank d f t cs ws = [mri.number mnc.key (mpr.options d f t cs) ws]
+      rw [mpr.rank,if_pos h]
+    exact ⟨mri.number mnc.key (mpr.options d f t cs) ws,(mpr.fetch_rank d f t cs ws _ a).1,a⟩
+  · intro h; obtain ⟨i,m,k⟩ := h; exact ((mpr.rank_iff d f t cs ws i).mp k).1
+
++ mpr.fetch_distinct (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (i j : ℕ) (ws vs : list mnc.Cert)
+    (a : mpr.fetch d f t cs i = [ws]) (b : mpr.fetch d f t cs j = [vs]) :
+    mnc.matches ws (map mnc.Cert.ids vs) ↔ i = j
+  have u := (mpr.fetch_read d f t cs i ws a).2.1
+  have v := (mpr.fetch_read d f t cs j vs b).2.1
+  rw [←mpr.same_rank d f t cs ws vs u v,mpr.rank_fetch d f t cs i ws a,mpr.rank_fetch d f t cs j vs b]
+  constructor
+  · intro k; exact (mco.parts _ _ _ _ k).1
+  · intro k; rw [k]

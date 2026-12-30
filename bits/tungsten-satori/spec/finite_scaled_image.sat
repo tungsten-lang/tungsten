@@ -1,0 +1,3 @@
+import modular.finite_scaled_image
+
+#axioms frame_ring.image_bound.scale

@@ -1,0 +1,46 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- One observer, one pole and one horizontal character. The finite
+-- nodes have labels u and v. Infinity is the common third input.
+import modular.taylor_projective_probe
+
+-> vz.marks (M : JetGeometry σ η) (A : CommRing σ) (U : σ → σ)
+    (I : σ → Prop) (p k : ℕ) (e b h t u v : σ) : Prop :=
+  ∃ f, vz.additive M.A.J A f ∧ vz.probe A U I b f ∧
+    vz.position A h t u (f (rz.diff M.A (p^k) 3 0 (U e))) (f (rz.diff M.A (p^k) 3 2 (U e))) ∧
+    vz.position A h t v (f (rz.diff M.A (p^k) 3 1 (U e))) (f (rz.diff M.A (p^k) 3 2 (U e)))
+
++ vz.normalize (B : AffineLine σ) (A : CommRing σ) (p k : ℕ)
+    (a : ez.algebra B) (field : hz.field B p) (f : σ → σ) (g : vz.additive B.J A f)
+    (x h t u v s : σ) (lo : vz.mod A p u s) (mid : vz.mod A p v (A.add s A.one))
+    (l : vz.position A h t u (f (rz.diff B (p^k) 3 0 x)) (f (rz.diff B (p^k) 3 2 x)))
+    (m : vz.position A h t v (f (rz.diff B (p^k) 3 1 x)) (f (rz.diff B (p^k) 3 2 x))) :
+    A.mul (sz.sub A h s) (f (rz.diff B (p^k) 1 0 x))=f (rz.diff B (p^k) 1 2 x) ∧
+    A.mul (sz.sub A h s) (f (rz.diff B (p^k) 3 0 x))=A.mul (sz.sub A t s) (f (rz.diff B (p^k) 3 2 x))
+  have left := vz.change B A f a g p field.2.1 h t u s (rz.diff B (p^k) 3 0 x) (rz.diff B (p^k) 3 2 x) lo l
+  have right := vz.change B A f a g p field.2.1 h t v (A.add s A.one) (rz.diff B (p^k) 3 1 x) (rz.diff B (p^k) 3 2 x) mid m
+  apply vz.table A h t s _ _ _ _ _ left right
+  · unfold vz.additive at g;rw [←g,vz.triangle B a p k field]
+  unfold vz.additive at g;rw [←g,vz.triangle B a p k field]
+
++ vz.recover (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (A : CommRing σ) (U V : σ → σ) (I J : σ → Prop)
+    (o : iz.model M E r) (pen : tz.pencil M A U V I J)
+    (p k : ℕ) (field : hz.field M.A p) (e b h t u v s : σ)
+    (cyc : tz.cyclic A I J e) (span : sz.spans A I J b)
+    (marks : vz.marks M A U I p k e b h t u v)
+    (lo : vz.mod A p u s) (mid : vz.mod A p v (A.add s A.one)) :
+    sz.cong A J (A.mul (sz.sub A t s) e) (tz.image M U (p^k) e)
+  obtain ⟨f,g,probe,l,m⟩ := marks
+  have pos := vz.normalize M.A A p k o.1.1.1.1 field f g (U e) h t u v s lo mid l m
+  have op := vz.diff M E r o (p^k)
+  have read := vz.read M A U V I J pen e b cyc span.1 f probe
+  obtain ⟨a0,g0,h0⟩ := read _ (op 1 0 (by omega))
+  obtain ⟨a1,g1,h1⟩ := read _ (op 3 2 (by omega))
+  obtain ⟨a2,g2,h2⟩ := read _ (op 1 2 (by omega))
+  obtain ⟨a3,g3,h3⟩ := read _ (op 3 0 (by omega))
+  rw [h0,h1,h2,h3] at pos
+  have prod := vz.product M A U V I J pen e cyc
+  have num := prod _ _ a2 a3 (op 1 2 (by omega)) (op 3 0 (by omega)) g2 g3
+  have den := prod _ _ a0 a1 (op 1 0 (by omega)) (op 3 2 (by omega)) g0 g1
+  have eq := vz.cross A a0 a1 a2 a3 _ _ _ pos.1 pos.2
+  exact vz.ratio M E r A U V I J o (p^k) pen e cyc (A.mul a2 a3) (A.mul a0 a1) (sz.sub A t s) num den (vz.clear A I J e b cyc span _ _ eq)

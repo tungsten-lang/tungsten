@@ -1,0 +1,6 @@
+import modular.cone_metric_pairing
+
+#axioms tx.scaled
+#axioms tx.four
+#axioms tx.triangle
+#axioms tx.move

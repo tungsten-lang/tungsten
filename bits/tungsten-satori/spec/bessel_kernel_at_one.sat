@@ -1,0 +1,6 @@
+import modular.bessel_kernel_at_one
+
+#axioms hmat.weight_minors.at_one
+#axioms dsnear.polar.sum_one
+#axioms dsnear.psi.at_one
+#axioms bframe.ambient.at_one

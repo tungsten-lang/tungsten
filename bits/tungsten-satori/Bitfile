@@ -11,3 +11,4 @@ bit "tungsten-wassat", local: true
 bit "tungsten-wrat", local: true
 
 executable  "satori", source: "bin/satori.w"
+executable  "satori-discover", source: "bin/satori-discover.w"

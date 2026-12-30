@@ -1,0 +1,62 @@
+-- Two projections suffice. Each one may ask either for a single
+-- solution or for infinitely many. No logarithms are evaluated.
+import log.eliminate
+import plane_rank
+
+-> fme.ground (r : fme.Row) : Prop := mx.cmp r.weak 1 (fme.pos r.c)
+
++ fme.log_cmp (w : Prop) (a b : ℝ) (i : 0 < a) (j : 0 < b) :
+    mx.cmp w (log a) (log b) ↔ mx.cmp w a b
+  have e : log a = log b ↔ a = b
+    constructor
+    · intro k; rw [←exp_log a i,k,exp_log b j]
+    · intro k; rw [k]
+  unfold mx.cmp; rw [log_lt_log _ _ i j,e]
+
++ fme.ground_at (r : fme.Row) : fme.ground r ↔ fme.holds 0 0 r
+  have e : fme.base r 0 + fme.slope r*0 = log (fme.pos r.c) := by unfold fme.base; ring
+  rw [fme.holds,e,fme.ground,←fme.log_cmp _ _ _ (by linarith) (fme.positive r.c),log_one]
+
+-> fme.region (rs : list fme.Row) (z : ℝ × ℝ) : Prop := all (fme.holds (fst z) (snd z)) rs
+
+-> fme.query (rs : list fme.Row) (b c : Prop) : Prop :=
+  all fme.ground (fme.project b (fme.project c rs))
+
+-> fme.quant (P : ℝ × ℝ → Prop) (b c : Prop) : Prop :=
+  fme.ask b (fun x => fme.ask c (pg.section P x))
+
++ fme.query_at (rs : list fme.Row) (b c : Prop) :
+    fme.query rs b c ↔ fme.quant (fme.region rs) b c
+  have e : ∀ xs, all fme.ground xs ↔ all (fme.holds 0 0) xs
+    intro xs; induction xs with r xs ih
+    · simp only [all]
+    · simp only [all,fme.ground_at,ih]
+  rw [fme.query,e,fme.eliminate,fme.quant]; apply fme.change
+  intro x; exact fme.eliminate c rs x
+
+-> fme.mode (q : Prop → Prop → Prop) : pg.Test → Prop
+  | pg_some => q False False
+  | pg_many => q True False ∨ q False True
+  | pg_area => q True True
+
++ fme.mode_at (P : ℝ × ℝ → Prop) (t : pg.Test) :
+    fme.mode (fme.quant P) t ↔ pg.large P t
+  cases t
+  · change (∃ x y, P (x,y)) ↔ ∃ z, P z
+    constructor
+    · intro h; obtain ⟨x,y,i⟩ := h; exact ⟨(x,y),i⟩
+    · intro h; obtain ⟨z,i⟩ := h; exact ⟨fst z,snd z,by rw [←fc.eta]; exact i⟩
+  · change (¬set.finite (pg.starts P) ∨ ∃ x, pg.wide P x) ↔ ¬set.finite P
+    rw [pg.finite_iff P]; tauto
+  · simp only [fme.mode,fme.quant,fme.ask,pg.large,pg.rich,pg.wide,set.finite]
+
+-> fme.test (rs : list fme.Row) (t : pg.Test) : Prop := fme.mode (fme.query rs) t
+
++ fme.test_iff (rs : list fme.Row) (t : pg.Test) :
+    fme.test rs t ↔ pg.large (fme.region rs) t
+  rw [←fme.mode_at]; cases t <;> simp only [fme.test,fme.mode,fme.query_at]
+
+-> fme.rank (rs : list fme.Row) : pg.Dimension := pg.pack (fme.test rs)
+
++ fme.rank_eq (rs : list fme.Row) : fme.rank rs = pg.rank (fme.region rs)
+  simp only [fme.rank,pg.rank,pg.pack,fme.test_iff]

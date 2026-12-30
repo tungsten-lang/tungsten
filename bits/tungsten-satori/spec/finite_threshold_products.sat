@@ -1,0 +1,8 @@
+import modular.finite_threshold_products
+
+#axioms finlim.collect.single
+#axioms finlim.collect.union
+#axioms finlim.collect.index
+#axioms finlim.collect.product
+#axioms finlim.collect.sub
+#axioms finlim.collect.image_product

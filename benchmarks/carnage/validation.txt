@@ -1,0 +1,73 @@
+ffddf62de2e8ad506a40fe36cddc9237281f491a
+19b585d58047d238d7ab10b63c84f36bcf780094
+ProductName:		macOS
+ProductVersion:		27.3.1
+BuildVersion:		26C91
+arm64
+cargo 1.100.0 (3acc79c0c 2026-11-05)
+rustc 1.100.0 (0ef1bc386 2026-11-09)
+ruby 4.1.0 (2026-12-25 revision 149c31e378) +YJIT +PRISM [arm64-darwin27]
+Python 3.15.3
+2026.07.04
+cc701bc463cee66d25acf04d79d27e3e1f8c5ce373a88a926430ec3b08375d66  build/carnage/baseline/bin/tungsten-compiler
+d29d32f5e75822595dda781984d8dfc48d541ba3eb435365d601efca0e0a79c7  bin/tungsten-compiler
+6b5ba1f74eaaabdae5556b6296b14197f94e7b8a78099dddf6cee22886cc4aee  build/carnage/baseline/cinder
+6b5ba1f74eaaabdae5556b6296b14197f94e7b8a78099dddf6cee22886cc4aee  bits/tungsten-cinder/bin/cinder
+82d7d7f90e8624dbef580f71fae10343ad043ffd78d9c85b5fa2447592798645  build/carnage/tool/release/carnage
+
+Baseline strict release build
+    VERIFIED stage 1 .ll == stage 2 .ll (129ms)
+==> Done (compiler 432ms, runtime 47ms, bits: skipped 0ms)
+Updated strict release build
+    built  stage1 15275ms
+    built  stage2 14250ms
+    VERIFIED stage 1 .ll == stage 2 .ll (57ms)
+==> Done (compiler 42864ms, runtime 50ms, bits: skipped 0ms)
+verified=1
+release=1
+cpu=native
+debug=0
+source=f4b10b52248da4389cd0d4b108b4004e2e2084879fbbf7153ebc33697e3cc06a
+
+scripts/test-feedback-cache.sh
+feedback cache checks passed
+scripts/test-entry-wire-cache.sh
+entry WIRE cache checks passed
+scripts/test-host-cc-rule.sh
+ok   path-clang: both pick clang-24
+ok   path-clang: both pick clang-22
+ok   brew-llvm: both pick brew-llvm
+ok   brew-versioned: both pick brew-llvm@23
+ok   fallback: both pick clang
+ok   explicit: both use TUNGSTEN_CC
+scripts/test-target-probe-cache.sh
+target probe cache: PASS
+scripts/test-build-store.sh
+build store contracts: PASS
+scripts/test-incremental-core-cache.sh
+incremental Core cache contract: ok
+scripts/test-library-wire-cache.sh
+library WIRE cache: OK
+scripts/test-frontend-parse-cache.sh
+frontend parse cache: ok
+
+Stable, external answer file
+before rejected bad arity
+after rejected bad arity
+cargo rejected bad arity
+carnage rejected bad arity
+{"rss_mb" => 7.84375, "driver_ready" => false, "hot_runner_ready" => true}
+
+Stable, pure assertions
+before rejected bad arity
+after rejected bad arity
+cargo rejected bad arity
+carnage rejected bad arity
+{"rss_mb" => 7.78125, "driver_ready" => false, "hot_runner_ready" => true}
+
+Nightly driver controls, Rust 1.99.0-nightly (2026-07-06)
+before rejected bad arity
+after rejected bad arity
+cargo rejected bad arity
+carnage rejected bad arity
+{"rss_mb" => 7.8125, "driver_ready" => true, "hot_runner_ready" => true}

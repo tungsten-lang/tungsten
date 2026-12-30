@@ -1,0 +1,27 @@
+-- A ratio of natural weights specifies rational star allocations.
+-- Bounds apply after rescaling to the actual deficit.
+import dyadic.split_search
+
++ dhx.hits_congr (n : ℕ) (P : ℕ → ℕ → Prop) (f g : ℕ → ℕ) (e : ∀ i < n, f i = g i) (i : ℕ) :
+    dh.hits n P f i = dh.hits n P g i
+  unfold dh.hits; apply sum_below.congr; intro j hj; rw [e j hj]
+
++ dhx.weights_congr (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (f g : ℕ → ℕ) (e : ∀ i < n, f i = g i)
+    (w : dhx.weights d a b k u v t n P c f) : dhx.weights d a b k u v t n P c g
+  have z : (∑ j < n, f j) = (∑ j < n, g j) := sum_below.congr f g n e
+  refine ⟨⟨?_,?_⟩,?_⟩
+  · rw [←z]; exact w.1.1
+  · intro i hi; rw [←z,←dhx.hits_congr n P f g e i]; exact w.1.2 i hi
+  · intro j hj; rw [←z,←e j hj]; exact w.2 j hj
+
+-> dhx.find (B : ℕ) (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) : Prop :=
+  ∃ m < B^n, dhx.weights d a b k u v t n P c (dwf.digit B n m)
+
++ db.weight_search (B : ℕ) (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) :
+    dhx.find B d a b k u v t n P c ↔
+      ∃ r, (∀ j < n, r j < B) ∧ dhx.weights d a b k u v t n P c r
+  unfold dhx.find
+  exact dwf.search B n (dhx.weights d a b k u v t n P c) (dhx.weights_congr d a b k u v t n P c)

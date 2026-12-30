@@ -1374,6 +1374,18 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
   if rt != nil && callback == nil
     mod[:fn_return_types][call_key] = normalize_type_symbol(rt)
 
+  # Keep the normal declaration updates above even on a hit. The raw i64
+  # calling convention for these definitions was registered in the pre-pass.
+  boundary = nil
+  if callback == nil && ctx[:class_name] == nil && mod[:entry_wire_restore] != nil
+    restored = mod[:entry_wire_restore][node]
+    if restored != nil
+      mod[:functions].push(restored)
+      return nil
+    if mod[:entry_wire_pending][node] == true
+      boundary = entry_wire_boundary(mod)
+      boundary[1] += 1
+
   # Build new function
   new_fn = build_function(fn_name, param_names, "i64", false, [])
   new_fn[:source_kind] = ast_kind(node)
@@ -1781,6 +1793,8 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
   lowering_infer_maps[:typed_def] = saved_typed_def
   lowering_infer_maps[:current_class_confirmed_ta_ivars] = saved_confirmed_ta_ivars
   finalize_function(new_fn)
+  if boundary != nil && entry_wire_boundary(mod) == boundary && entry_wire_edges(new_fn, [])
+    mod[:entry_wire_snapshot][:functions][name] = new_fn
   nil
 
 -> lower_fn_def(ctx, node)

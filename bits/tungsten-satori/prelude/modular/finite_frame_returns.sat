@@ -1,0 +1,34 @@
+-- A bounded transition between two representatives determines the source return.
+import modular.finite_endpoint_support
+
++ amp.term_orbit.returns (D L R : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (p : α) (dp : D p) (free : ∀ a b, L a → R b → mul a p=mul p b → a=one)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ t, pull (mul a b) t=pull b (pull a t))
+    (C B K F : β → Prop) (id : ∀ t, C t → pull one t=t)
+    (src : ∀ t, C t → F t → ∃ a, L a ∧ B (pull a t))
+    (tgt : ∀ t, C t → F t → ∃ b, R b ∧ K (pull b (pull p t)))
+    (n : ℕ) (V : ℕ → α)
+    (hit : ∀ a b, L a → R b → (∃ u, B u ∧ K (pull (mul (mul a p) b) u)) → cfs.mem n V (mul (mul a p) b)) :
+    ∃ k X, (∀ i<k, L (X i)) ∧ ∀ t, C t → F t → ∃ i, i<k ∧ B (pull (X i) t)
+  set P := fun a => L a ∧ ∃ b, R b ∧ cfs.mem n V (mul (mul a p) b) with hp
+  have sub : ∀ a, P a → L a
+    intro a h;rw [hp] at h;exact h.1
+  have two : ∀ a, P a → ∃ u v, L u ∧ R v ∧ cfs.mem 1 (fun _ => one) (mul a u) ∧ cfs.mem n V (mul (mul a p) v)
+    intro a h;rw [hp] at h;obtain ⟨ha,b,hb,z⟩ := h
+    exact ⟨inv a,b,l.inv_in _ ha,hb,⟨0,by omega,(g.mul_inv a (l.le _ ha)).symm⟩,z⟩
+  obtain ⟨k,X,list,cover⟩ := amp.term_orbit.finite_endpoints D L R one mul inv g l r p dp free P (by intro a ha;exact l.le a (sub a ha)) 1 n (fun _ => one) V two
+  refine ⟨k,fun i => inv (X i),?_,?_⟩
+  · intro i hi;exact l.inv_in _ (sub _ (list.1 i hi))
+  intro t ht live
+  obtain ⟨a,ha,bt⟩ := src t ht live
+  obtain ⟨b,hb,kt⟩ := tgt t ht live
+  have d := l.le a ha
+  have z : P (inv a)
+    rw [hp];refine ⟨l.inv_in a ha,b,hb,?_⟩
+    apply hit _ _ (l.inv_in a ha) hb
+    refine ⟨pull a t,bt,?_⟩
+    rw [act _ _ (g.mul_in _ _ (g.inv_in _ d) dp) (r.le _ hb),act _ _ (g.inv_in _ d) dp,←act _ _ d (g.inv_in _ d),g.mul_inv _ d,id t ht]
+    exact kt
+  obtain ⟨i,hi,e⟩ := cover _ z
+  refine ⟨i,hi,?_⟩;rw [e,cspa.inv_inv D one mul inv g a d];exact bt

@@ -1084,7 +1084,7 @@ CINDER_RT_ALIAS = "__cinder_rt."
 CINDER_RT_POOL = "__w_rt_bigint_cache"
 CINDER_RT_MALLOC = "cvar.WRuntimeWord.malloc"
 CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_free", "w_bigint_tdiv", "w_bigint_divexact",
-  "w_bigint_sub_equal_top_finish_raw", "w_decimal_width_i64", "w_decimal_byte_i64"]
+  "w_bigint_sub_equal_top_finish_raw", "w_decimal_width_i64", "w_decimal_byte_i64", "w_bit_shl"]
 
 # Each public root is a forwarding wrapper around a generated function.
 # Follow that first edge and then only alwaysinline helpers. A private
@@ -1095,7 +1095,11 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
   entries = {}
   i = 0
   while i < CINDER_RT_ROOTS.size()
-    todo.push(CINDER_RT_ROOTS[i])
+    # The shift body shares the recycler and lets caller constants
+    # eliminate the overloaded dispatcher. Older slices may omit it.
+    root_name = CINDER_RT_ROOTS[i]
+    if root_name != "w_bit_shl" || mod.sym_to_id[root_name] != nil && mod.fn_span_by_sym_id[mod.sym_to_id[root_name]] != nil
+      todo.push(root_name)
     i += 1
   out = StringBuffer(16384)
   out << CINDER_RT_IMPORTS

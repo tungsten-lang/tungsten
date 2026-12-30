@@ -1,0 +1,5 @@
+import modular.finite_column_value
+
+#axioms amp.list_value.sum
+#axioms amp.list_value.vanish
+#axioms amp.fixed.live_pair

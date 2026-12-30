@@ -1,0 +1,5 @@
+import modular.integer_lattice_cancellation
+
+#axioms ix.inter
+#axioms ix.exchange
+#axioms ix.rules

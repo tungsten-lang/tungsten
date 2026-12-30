@@ -1,0 +1,8 @@
+import modular.period_profile_bounds
+
+#axioms pw.blank.ok
+#axioms pw.add.ok
+#axioms pw.extend
+#axioms pw.add.under
+#axioms pw.add.zero
+#axioms pw.add.balance

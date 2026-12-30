@@ -1,0 +1,36 @@
+-- Use a common kernel for every partner. The column identities
+-- are preserved after moving to a local basis on this kernel.
+import modular.graded_column_change
+
++ cuwa.partner_op.columns (E : ℂ → Prop) (f : csubfield E) (n b k g h t : ℕ) (pos : 1≤g)
+    (len : n=b+(2*k+1)) (H A Z U B C : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H)
+    (a : fgl.isometry E n H A) (z : fgl.isometry E n H Z) (nz : cmat.det (b+1) U≠complex.zero)
+    (graph : cuwa.link E n b k A=cuwa.rotate b (cuwa.matrix_graph E (b+1) U))
+    (ker : cuwa.partner_kernel E n b k h t H A B C)
+    (basis : cuwa.common_basis E b h (cuwa.link E n b k A) (cuwa.link E n b k Z) B)
+    (V : ℕ → ℕ → ℂ) :
+    let Y := cmat.mul t (cmat.mul n (cuwa.partner_op n g A Z) (cuwa.flat_cols b C)) V in
+    cmat.columns_in n (k+k) t (cuwa.isotropic_pair b k Z) Y ∧
+    ∀ i<k+1, ∀ j<t, complex.mul (ccm_box.den g) (cmat.mul n (cuwa.frame_head n b H Z) Y i j)=
+      cmat.mul t (cuwa.frame_values n b H Z C) V i j
+  have common := cuwa.partner_kernel.common E n b k h t H A B C _ _ ker basis
+  have col : ∀ j<t,
+      cmat.col_span n (k+k) (cuwa.isotropic_pair b k Z)
+        (cmat.col (cmat.mul n (cuwa.partner_op n g A Z) (cuwa.flat_cols b C)) j) ∧
+      ∀ i<k+1, complex.mul (ccm_box.den g) (cmat.mul n (cuwa.frame_head n b H Z)
+        (cmat.mul n (cuwa.partner_op n g A Z) (cuwa.flat_cols b C)) i j)=cuwa.frame_values n b H Z C i j
+    intro j hj
+    have mem : ∀ i<b, E (cmat.col C j i) := by intro i hi; exact ker.2.2.1.1 i hi j hj
+    have zero : ∀ i<k+1, cmat.apply b (cuwa.frame_head n b H A) (cmat.col C j) i=complex.zero
+      intro i hi; have e := ker.2.2.2.2 i hi j hj
+      unfold cuwa.frame_values cmat.mul at e; unfold cmat.apply cmat.col; exact e
+    have p := cuwa.partner_op.restrict E f n b k g pos len H A Z U herm pair a z nz graph (cmat.col C j) mem (common j hj) zero
+    unfold cmat.apply cuwa.flat cmat.col at p
+    unfold cuwa.frame_values cmat.col cmat.mul cuwa.flat_cols; exact p
+  constructor
+  · apply cmat.columns_in.post n (k+k) t t _ _ V
+    intro j hj; exact (col j hj).1
+  unfold cuwa.frame_values
+  apply cmat.reading.post n b t t (k+1) _ _ _ C V
+  intro i hi j hj; exact (col j hj).2 i hi

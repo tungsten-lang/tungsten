@@ -1,0 +1,39 @@
+-- Two bounds on opposite-side sums suffice. No individual binary
+-- side caps are needed for this version of the exchange.
+import dyadic.w_exchange
+import dyadic.scalar_gap
+
+-> xt.test (k : ℕ) (A B : xz.Root) (T : ℝ) (z N : ℕ) : Prop :=
+  1 < k ∧ xz.valid (k:ℝ) A ∧ xz.valid (k:ℝ) B ∧
+  A.value+B.value+(k:ℝ)*((k:ℝ)+3)/2 ≤ T ∧ T^z < (k:ℝ)^N
+
++ xt.base (d : ℕ) (p : 2 ≤ d) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ)
+    (h : spectral.Point (db.Odata d s) H) (k : ℕ) (A B : xz.Root) (T : ℝ) (z N : ℕ)
+    (test : xt.test k A B T z N)
+    (a : xz.fits A (dhx.edge H 0 3+dhx.edge H 1 2) (s*log 2))
+    (b : xz.fits B (dhx.edge H 2 3+dhx.edge H 0 1) (s*log 2)) :
+    (z:ℝ)*(dhx.edge H 0 2+dhx.edge H 1 3) < (N:ℝ)*(s*log 2)
+  obtain ⟨u,ta,tb,l,r⟩ := test
+  have y : 0 < k := by omega
+  have pk : 1 < (k:ℝ) := by rw [←cast_one.real,cast_lt.real]; omega
+  have m := xz.upper s _ _ _ hs pk (xz.sum_log d k 0 3 1 2 y s H h) A ta a
+  have n := xz.upper s _ _ _ hs pk (xz.sum_log d k 2 3 0 1 y s H h) B tb b
+  have v := sc.evaluate db.old (db.oldBelow d) s hs H h
+  have t := db.w_bound d k p y _ v
+  simp only [] at t; rw [spectral.value_add] at m n
+  have i : spectral.value s (H (dal.edge 0 2 k)+H (dal.edge 1 3 k)) ≤ T
+    rw [spectral.value_add]; linarith
+  exact xz.finish s _ _ _ T hs pk (xz.sum_log d k 0 2 1 3 y s H h) z N i r
+
++ db.w_gap (d : ℕ) (p : 2 ≤ d) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ)
+    (h : spectral.Point (db.Odata d s) H)
+    (v : ℕ → ℕ) (q : ∀ i < 4, v i < d+2) (f : five.Distinct 4 v)
+    (k : ℕ) (A B : xz.Root) (T : ℝ) (z N : ℕ) (test : xt.test k A B T z N)
+    (a : xz.fits A (dhx.edge H (v 0) (v 3)+dhx.edge H (v 1) (v 2)) (s*log 2))
+    (b : xz.fits B (dhx.edge H (v 2) (v 3)+dhx.edge H (v 0) (v 1)) (s*log 2)) :
+    (z:ℝ)*(dhx.edge H (v 0) (v 2)+dhx.edge H (v 1) (v 3)) < (N:ℝ)*(s*log 2)
+  obtain ⟨G,g,t⟩ := db.transport_prices d 4 (fun i => i) v (by intro i hi; omega) q (by intro i hi j hj l; exact l) f s H h
+  rw [←t 0 (by decide) 3 (by decide),←t 1 (by decide) 2 (by decide)] at a
+  rw [←t 2 (by decide) 3 (by decide),←t 0 (by decide) 1 (by decide)] at b
+  rw [←t 0 (by decide) 2 (by decide),←t 1 (by decide) 3 (by decide)]
+  exact xt.base d p s hs G g k A B T z N test a b

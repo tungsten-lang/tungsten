@@ -1,0 +1,3 @@
+import modular.bessel_shifted_labels
+
+#axioms bframe.labels.decreasing

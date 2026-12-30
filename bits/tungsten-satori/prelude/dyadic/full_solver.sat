@@ -1,0 +1,76 @@
+-- The interval is independent of the old point. The extension in
+-- the counterexample theorem still agrees on every old tensor.
+import dyadic.full_polynomial
+
+-> dit.at (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (G : db.New → ℝ) (x : ℝ) : Prop :=
+  db.extension d s H G ∧ spectral.value s (G db.ap) = x
+
++ dit.realize (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (w : H db.wire = s*log 2) (x : ℝ) (l : 1 ≤ x) (r : x ≤ 2) : ∃ G, dit.at d s H G x
+  obtain ⟨y,p,q⟩ := dit.other x ⟨l,r⟩
+  obtain ⟨G,g,a,b⟩ := (db.full_rates_iff d s hs H h w x y).mpr ⟨l,p,q⟩
+  exact ⟨G,g,a⟩
+
++ dit.compare (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (w : H db.wire = s*log 2)
+    (G : db.New → ℝ) (x : ℝ) (g : dit.at d s H G x) (a b : sc.Expr) :
+    G (db.pair_expr a) < G (db.pair_expr b) ↔ db.poly (db.full_cross a b) x < db.poly (db.full_cross b a) x
+  have t := dit.rates d s hs H G g.1 w
+  rw [g.2] at t
+  rw [dit.read d s hs G g.1.1 a b x (spectral.value s (G db.bp)) g.2 (by rfl),db.full_cross_lt a b x (spectral.value s (G db.bp)) (by linarith [t.1.1]) t.2]
+
++ dit.compare_le (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (w : H db.wire = s*log 2)
+    (G : db.New → ℝ) (x : ℝ) (g : dit.at d s H G x) (a b : sc.Expr) :
+    G (db.pair_expr a) ≤ G (db.pair_expr b) ↔ db.poly (db.full_cross a b) x ≤ db.poly (db.full_cross b a) x
+  have t := dit.compare d s hs H w G x g b a
+  constructor
+  · intro h; by_contra bad; linarith [t.mpr (by linarith)]
+  · intro h; by_contra bad; linarith [t.mp (by linarith)]
+
++ db.full_test_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (w : H db.wire = s*log 2) (a b : sc.Expr) :
+    db.full_test a b ↔ ∀ G, db.extension d s H G → G (db.pair_expr a) ≤ G (db.pair_expr b)
+  rw [dit.weak]; constructor
+  · intro t G g; have l := (dit.rates d s hs H G g w).1
+    exact (dit.compare_le d s hs H w G (spectral.value s (G db.ap)) ⟨g,rfl⟩ a b).mpr (t _ l.1 l.2)
+  · intro t x l r; obtain ⟨G,g⟩ := dit.realize d s hs H h w x l r
+    exact (dit.compare_le d s hs H w G x g a b).mp (t G g.1)
+
++ db.full_strict_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (w : H db.wire = s*log 2) (a b : sc.Expr) :
+    db.full_strict a b ↔ ∀ G, db.extension d s H G → G (db.pair_expr a) < G (db.pair_expr b)
+  rw [dit.strict]; constructor
+  · intro t G g; have l := (dit.rates d s hs H G g w).1
+    exact (dit.compare d s hs H w G (spectral.value s (G db.ap)) ⟨g,rfl⟩ a b).mpr (t _ l.1 l.2)
+  · intro t x l r; obtain ⟨G,g⟩ := dit.realize d s hs H h w x l r
+    exact (dit.compare d s hs H w G x g a b).mp (t G g.1)
+
++ db.full_certificate_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (w : H db.wire = s*log 2) (a b : sc.Expr) :
+    db.full_strict a b ↔ db.relative d s H (db.pair_expr a) (db.pair_expr b) 0
+  rw [db.relative_iff d s hs,db.full_strict_iff d s hs H h w]
+  constructor <;> intro t G g <;> linarith [t G g]
+
++ db.full_touch_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (w : H db.wire = s*log 2) (a b : sc.Expr) (t : db.full_test a b) :
+    ¬db.full_strict a b ↔ ∃ G, db.extension d s H G ∧ G (db.pair_expr a) = G (db.pair_expr b)
+  have r := (db.full_test_iff d s hs H h w a b).mp t
+  rw [db.full_strict_iff d s hs H h w]
+  constructor
+  · intro k; by_contra bad; apply k; intro G g
+    by_contra l; exact bad ⟨G,g,by linarith [r G g]⟩
+  · intro u v; obtain ⟨G,g,e⟩ := u; linarith [v G g]
+
+-> db.full_search (a b : sc.Expr) (n : ℕ) : ic.Answer :=
+  db.wire_solve (db.full_cross a b) (db.full_cross b a) n 1
+
++ db.full_counter_iff (a b : sc.Expr) :
+    ¬db.full_test a b ↔ ∃ n, ∃ x, db.full_search a b n = ic_no x
+  exact db.wire_exact_no 1 (db.full_cross a b) (db.full_cross b a)
+
++ db.full_counter (a b : sc.Expr) (n : ℕ) (x : ℝ) (p : db.full_search a b n = ic_no x)
+    (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (w : H db.wire = s*log 2) :
+    ∃ G, db.extension d s H G ∧ spectral.value s (G db.ap) = x ∧ G (db.pair_expr b) < G (db.pair_expr a)
+  obtain ⟨l,r,u⟩ := db.wire_failure_rate (db.full_cross a b) (db.full_cross b a) n 1 x p
+  have e : db.start_rate 1 = 1 := by decide
+  rw [e] at l; obtain ⟨G,g⟩ := dit.realize d s hs H h w x l r
+  exact ⟨G,g.1,g.2,(dit.compare d s hs H w G x g b a).mpr u⟩

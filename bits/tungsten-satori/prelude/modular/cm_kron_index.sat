@@ -1,0 +1,459 @@
+-- The Kronecker index bound for Hom points (the index hypothesis of ccsz's `hT`, satori-rh/cm_chain_size.sat; deviation (a) of
+-- modular/cm_hom_weil_pair.sat).  Conventions of cm_hom_weil_pair (chwp.): `chwp.pt n g h` = kron(h⁻¹, gᵀ) for g of rank n and
+-- h of rank N (Hom point of rank N n), g⁻¹ = `ccpa.ginv g` = `cwct.G g` (w ↦ g(w̄)†), admissible = `cwct.ok`, N1 = cm_N1 N0 s,
+-- [Λ : Λ ∩ gΛ] = `cwsc.index`, k_w = `cmat.saturation_order` (sdv_w = `cmat.saturation_det_val` = q_w^(k_w)).
+--
+-- This module proves (0 custom axioms):
+--   1. THE LOCAL BOUND (`ckix.sdv_kron`, `ckix.ord_kron`): for A of size N and B of size n over any ultrametric v,
+--        sdv_v(A)^n · sdv_v(B)^N ≤ sdv_v(A ⊗ B),   hence   k_w(A ⊗ Bᵀ) ≤ n k_w(A) + N k_w(B)   (entries in E, w finite).
+--      Smith forms A = K diag(a) L, B = K' diag(b) L' over O_v (`cmat.smith_normal_form_of_ultrametric`) give
+--      A ⊗ B = (K ⊗ K') diag(a_(p/n) b_(p%n)) (L ⊗ L') with K ⊗ K', L ⊗ L' ∈ GL(O_v) (`cmat.kronecker_val_gl`, `ckix.kron_diag`),
+--      so sdv(A ⊗ B) = ∏_(i,j) min(1, 1/|a_i b_j|) (`cmat.val_saturator.det_val_of_smith`) ≥ ∏_(i,j) min(1,1/|a_i|) min(1,1/|b_j|)
+--      (`ckix.cap_mul`) = sdv(A)^n sdv(B)^N (`ckix.rp_rect`); transpose invariance is `cwee.sdv_transpose`.
+--   2. THE INVERSE OF A HOM POINT (`ckix.G_pt`): G⁻¹(w) = kron((h⁻¹)⁻¹(w), (g⁻¹(w))ᵀ) for G = chwp.pt n g h, and ONE list of
+--      pairwise different finite places covering the non-integral places of G⁻¹, g⁻¹ and (h⁻¹)⁻¹ (`ckix.common_list`).
+--   3. HEADLINE (`ckix.index_pt`): for admissible g (rank n), h (rank N),
+--        [Λ : Λ ∩ GΛ] ≤ [Λ : Λ ∩ gΛ]^N · [Λ : Λ ∩ hΛ]^n,    G = chwp.pt n g h,
+--      by `clic.index_local_list` on the common list, item 1 placewise (`ckix.prod_pow_le`), and index symmetry
+--      [Λ : Λ ∩ h⁻¹Λ] = [Λ : Λ ∩ hΛ] (`cwun.index_inv`).
+--   4. THE ccsz INDEX HYPOTHESIS: [Λ : Λ ∩ gΛ] ≤ e^Bg, [Λ : Λ ∩ hΛ] ≤ e^Bh give [Λ : Λ ∩ GΛ] ≤ e^(N Bg + n Bh)
+--      (`ckix.index_pt_exp`) and, for the canonical scalar a = act_scalar G and any σ with |σ a| ≤ |a|,
+--      |σ a| · [Λ : Λ ∩ GΛ] ≤ e^((N Bg + n Bh)/2) (`ckix.hT_index`, from |a|² [Λ : Λ ∩ GΛ] = 1, `clic.act_abs_sq`);
+--      `ckix.hT` packages this with `chwp.hT` into the full hT datum (G, a, K, u) of ccsz.exists_weyl_norm_sq_bmu_le for every
+--      LI ≥ (N Bg + n Bh)/2.
+--
+-- Deviations.  (a) The bound is stated with [Λ : Λ ∩ hΛ] (not h⁻¹), via `cwun.index_inv`; no n > 0 hypothesis (n = 0 is the
+-- trivial rank-0 case of `ckix.ord_kron`).  (b) `ckix.hT_index` needs |σ a| ≤ |a| as a hypothesis (true for σ = id or complex
+-- conjugation; for a general field automorphism σ the modulus of σ(act_scalar G) is not controlled here).
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import modular.cm_hom_weil_pair
+import modular.cm_weil_unitarity
+import modular.cm_weil_exact_equivariance
+import modular.residue_row_count
+
+-- ====================================================================================
+-- SECTION 1: THE LOCAL BOUND k_w(A ⊗ B) ≤ n k_w(A) + N k_w(B) (SMITH FORMS)
+-- ====================================================================================
+
++ ckix.refl (n : ℕ) : n = n := by rfl
+
+-- The Kronecker product of two diagonal matrices is diagonal with the products of the entries.
++ ckix.kron_diag (n : ℕ) (a b : ℕ → ℂ) :
+    cmat.kronecker n (cmat.diag a) (cmat.diag b) = cmat.diag (fun p => complex.mul (a (p / n)) (b (p % n)))
+  funext p
+  funext q
+  unfold cmat.kronecker cmat.diag
+  by_cases hpq : p = q
+  · rw [hpq, if_pos (ckix.refl (q / n)), if_pos (ckix.refl (q % n)), if_pos (ckix.refl q)]
+  · rw [if_neg hpq]
+    by_cases hdiv : p / n = q / n
+    · have hmod : p % n ≠ q % n
+        intro hm
+        have h1 := div_add_mod.nat p n
+        have h2 := div_add_mod.nat q n
+        rw [hdiv, hm] at h1
+        exact hpq (by omega)
+      rw [if_pos hdiv, if_neg hmod, complex.mul_zero]
+    · rw [if_neg hdiv, complex.zero_mul]
+
+-- min(1, 1/x) min(1, 1/y) ≤ min(1, 1/(x y)) for x, y ≥ 0.
++ ckix.cap_mul (x y : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) :
+    (if x ≤ 1 then (1 : ℝ) else 1 / x) * (if y ≤ 1 then (1 : ℝ) else 1 / y) ≤ (if x * y ≤ 1 then (1 : ℝ) else 1 / (x * y))
+  by_cases a : x ≤ 1
+  · by_cases b : y ≤ 1
+    · have c : x * y ≤ 1 := by nlinarith
+      rw [if_pos a, if_pos b, if_pos c]
+      linarith
+    · by_cases c : x * y ≤ 1
+      · have yp : 0 < y := by linarith
+        have u := (div_le_one.real 1 y yp).mpr (by linarith)
+        rw [if_pos a, if_neg b, if_pos c]
+        linarith
+      · have xyp : 0 < x * y := by linarith
+        have le : x * y ≤ y := by nlinarith
+        have u := one_div_le_one_div_of_le.real (x * y) y xyp le
+        rw [if_pos a, if_neg b, if_neg c]
+        linarith
+  · by_cases b : y ≤ 1
+    · by_cases c : x * y ≤ 1
+      · have xp : 0 < x := by linarith
+        have u := (div_le_one.real 1 x xp).mpr (by linarith)
+        rw [if_neg a, if_pos b, if_pos c]
+        linarith
+      · have xyp : 0 < x * y := by linarith
+        have le : x * y ≤ x := by nlinarith
+        have u := one_div_le_one_div_of_le.real (x * y) x xyp le
+        rw [if_neg a, if_pos b, if_neg c]
+        linarith
+    · have c : ¬ (x * y ≤ 1) := by nlinarith
+      rw [if_neg a, if_neg b, if_neg c, one_div_mul_one_div.real]
+      linarith
+
++ ckix.cap_nonneg (x : ℝ) (hx : 0 ≤ x) : 0 ≤ (if x ≤ 1 then (1 : ℝ) else 1 / x)
+  by_cases a : x ≤ 1
+  · rw [if_pos a]
+    linarith
+  · rw [if_neg a]
+    exact one_div_nonneg.real x hx
+
+#axioms ckix.kron_diag
+#axioms ckix.cap_mul
+
+-- The real-product identity  ∏_(p < N n) F(p / n) G(p % n) = (∏_(i<N) F i)^n (∏_(j<n) G j)^N.
++ ckix.rp_rect (N n : ℕ) (F G : ℕ → ℝ) :
+    real_prod (N * n) (fun p => F (p / n) * G (p % n)) = real_prod N F ^ n * real_prod n G ^ N
+  have r := real_prod.rectangular N n (fun k j => F k * G j)
+  have rows : ∀ k < N, real_prod n (fun j => F k * G j) = F k ^ n * real_prod n G
+    intro k hk
+    rw [real_prod.mul n (fun _ => F k) G, real_prod.const_eq_pow n (F k)]
+  rw [r, real_prod.congr N (fun k => real_prod n (fun j => F k * G j)) (fun k => F k ^ n * real_prod n G) rows]
+  rw [real_prod.mul N (fun k => F k ^ n) (fun _ => real_prod n G), real_prod.const_eq_pow N (real_prod n G), real_prod.powers N n F]
+
+-- THE LOCAL SATURATION BOUND: sdv_v(A)^n sdv_v(B)^N ≤ sdv_v(A ⊗ B)  (A of size N, B of size n; Smith forms A = K diag(a) L,
+-- B = K' diag(b) L' give A ⊗ B = (K ⊗ K') diag(a_i b_j) (L ⊗ L') and min(1, 1/|a b|) ≥ min(1, 1/|a|) min(1, 1/|b|)).
++ ckix.sdv_kron (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (N n : ℕ) (hn : 0 < n) (A B : ℕ → ℕ → ℂ) :
+    cmat.saturation_det_val v N A ^ n * cmat.saturation_det_val v n B ^ N ≤ cmat.saturation_det_val v (N * n) (cmat.kronecker n A B)
+  have hpos : ∀ z : ℂ, z ≠ complex.zero → 0 < v z
+    intro z nz
+    exact is_mult_seminorm.pos_of_ne_zero v hv.1 z nz
+  have smA := cmat.smith_normal_form_of_ultrametric v hv hpos N A
+  have smB := cmat.smith_normal_form_of_ultrametric v hv hpos n B
+  obtain ⟨KA, LA, a, ka, la, ea, oa⟩ := smA
+  obtain ⟨KB, LB, b, kb, lb, eb, ob⟩ := smB
+  have xA := cmat.val_saturator.exists_local v hv N A
+  have xB := cmat.val_saturator.exists_local v hv n B
+  have xK := cmat.val_saturator.exists_local v hv (N * n) (cmat.kronecker n A B)
+  obtain ⟨UA, IA, sA⟩ := xA
+  obtain ⟨UB, IB, sB⟩ := xB
+  obtain ⟨UK, IK, sK⟩ := xK
+  have kd := ckix.kron_diag n a b
+  have e2 : cmat.kronecker n (cmat.mul N KA (cmat.diag a)) (cmat.mul n KB (cmat.diag b)) = cmat.mul (N * n) (cmat.kronecker n KA KB) (cmat.diag (fun p => complex.mul (a (p / n)) (b (p % n))))
+    funext x
+    funext y
+    rw [← kd]
+    exact (cmat.kronecker_mul N n hn KA (cmat.diag a) KB (cmat.diag b) x y).symm
+  have eK : cmat.eq_on (N * n) (cmat.kronecker n A B) (cmat.mul (N * n) (cmat.mul (N * n) (cmat.kronecker n KA KB) (cmat.diag (fun p => complex.mul (a (p / n)) (b (p % n))))) (cmat.kronecker n LA LB))
+    intro p hp q hq
+    have pr := (div_lt_iff_lt_mul.nat p N n hn).mpr hp
+    have qr := (div_lt_iff_lt_mul.nat q N n hn).mpr hq
+    have pc := mod_lt.nat p n hn
+    have qc := mod_lt.nat q n hn
+    have e1 : cmat.kronecker n A B p q = cmat.kronecker n (cmat.mul N (cmat.mul N KA (cmat.diag a)) LA) (cmat.mul n (cmat.mul n KB (cmat.diag b)) LB) p q
+      unfold cmat.kronecker
+      rw [ea (p / n) pr (q / n) qr, eb (p % n) pc (q % n) qc]
+    rw [e1, ← cmat.kronecker_mul N n hn (cmat.mul N KA (cmat.diag a)) LA (cmat.mul n KB (cmat.diag b)) LB p q, e2]
+  have kK := cmat.kronecker_val_gl v hv N n KA KB ka kb
+  have lK := cmat.kronecker_val_gl v hv N n LA LB la lb
+  have vA := cmat.val_saturator.det_val_of_smith v hv N A UA IA KA LA a sA ka la ea
+  have vB := cmat.val_saturator.det_val_of_smith v hv n B UB IB KB LB b sB kb lb eb
+  have vK := cmat.val_saturator.det_val_of_smith v hv (N * n) (cmat.kronecker n A B) UK IK (cmat.kronecker n KA KB) (cmat.kronecker n LA LB) (fun p => complex.mul (a (p / n)) (b (p % n))) sK kK lK eK
+  rw [cmat.saturation_det_val.spec v hv N A UA IA sA, cmat.saturation_det_val.spec v hv n B UB IB sB]
+  rw [cmat.saturation_det_val.spec v hv (N * n) (cmat.kronecker n A B) UK IK sK, vA, vB, vK]
+  rw [← ckix.rp_rect N n (fun i => if v (a i) ≤ 1 then (1 : ℝ) else 1 / v (a i)) (fun j => if v (b j) ≤ 1 then (1 : ℝ) else 1 / v (b j))]
+  apply real_prod.le_of_le
+  · intro p hp
+    exact mul_nonneg.real _ _ (ckix.cap_nonneg (v (a (p / n))) (hv.1.2.2.1 (a (p / n)))) (ckix.cap_nonneg (v (b (p % n))) (hv.1.2.2.1 (b (p % n))))
+  · intro p hp
+    rw [hv.1.2.2.2]
+    exact ckix.cap_mul (v (a (p / n))) (v (b (p % n))) (hv.1.2.2.1 (a (p / n))) (hv.1.2.2.1 (b (p % n)))
+
+#axioms ckix.rp_rect
+#axioms ckix.sdv_kron
+
+-- From saturation values to saturation orders: sdv = q^k with q = |π_w| < 1 and k ≥ 0, so a lower bound on sdv is an upper
+-- bound on k.
++ ckix.ord_le_of_sdv (E : ℂ → Prop) (rank p : ℕ) (nf : cnf E rank) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (m1 m2 m3 : ℕ) (X Y Z : ℕ → ℕ → ℂ) (eX : ∀ i < m1, ∀ j < m1, E (X i j)) (eY : ∀ i < m2, ∀ j < m2, E (Y i j))
+    (eZ : ∀ i < m3, ∀ j < m3, E (Z i j)) (a b : ℕ)
+    (hle : cmat.saturation_det_val w m2 Y ^ a * cmat.saturation_det_val w m3 Z ^ b ≤ cmat.saturation_det_val w m1 X) :
+    nat_of_int (cmat.saturation_order E w m1 X) ≤ a * nat_of_int (cmat.saturation_order E w m2 Y) + b * nat_of_int (cmat.saturation_order E w m3 Z)
+  have bq := hexist.q.bounds E rank nf p w pw
+  have val : ∀ m : ℕ, ∀ M : ℕ → ℕ → ℂ, (∀ i < m, ∀ j < m, E (M i j)) →
+      cmat.saturation_det_val w m M = hexist.q E w ^ (nat_of_int (cmat.saturation_order E w m M))
+    intro m M eM
+    have rel := cmat.saturation_order.spec E rank p nf w pw m M eM
+    have kn := cmat.saturation_order.nonnegative E rank p nf w pw m M eM
+    unfold hexist.zrel at rel
+    rw [nat_of_int_nonpos (-(cmat.saturation_order E w m M)) (by linarith), pow_zero.real, mul_one.real] at rel
+    exact rel
+  rw [val m1 X eX, val m2 Y eY, val m3 Z eZ] at hle
+  rw [← pow_mul.real, ← pow_mul.real, ← pow_add.real] at hle
+  by_contra hc
+  have lt : nat_of_int (cmat.saturation_order E w m2 Y) * a + nat_of_int (cmat.saturation_order E w m3 Z) * b + 1 ≤ nat_of_int (cmat.saturation_order E w m1 X)
+    have c1 : nat_of_int (cmat.saturation_order E w m2 Y) * a = a * nat_of_int (cmat.saturation_order E w m2 Y) := by ring
+    have c2 : nat_of_int (cmat.saturation_order E w m3 Z) * b = b * nat_of_int (cmat.saturation_order E w m3 Z) := by ring
+    omega
+  have pl := pow_le_pow_of_le_one.real (hexist.q E w) _ _ (by linarith) (by linarith) lt
+  rw [pow_succ.real] at pl
+  have pp := pow_pos.real (hexist.q E w) (nat_of_int (cmat.saturation_order E w m2 Y) * a + nat_of_int (cmat.saturation_order E w m3 Z) * b) bq.1
+  nlinarith
+
+-- THE LOCAL ORDER BOUND at a Hom point:  k_w(A ⊗ Bᵀ) ≤ n k_w(A) + N k_w(B)  (A of size N, B of size n, entries in E).
++ ckix.ord_kron (E : ℂ → Prop) (rank p : ℕ) (nf : cnf E rank) (w : ℂ → ℝ) (pw : cpadic_place p w) (N n : ℕ)
+    (A B : ℕ → ℕ → ℂ) (eA : ∀ i < N, ∀ j < N, E (A i j)) (eB : ∀ i < n, ∀ j < n, E (B i j)) :
+    nat_of_int (cmat.saturation_order E w (N * n) (cmat.kronecker n A (cmat.transpose B))) ≤
+      n * nat_of_int (cmat.saturation_order E w N A) + N * nat_of_int (cmat.saturation_order E w n B)
+  by_cases hn : n = 0
+  · have int : cmat.is_val_int w (N * n) (cmat.kronecker n A (cmat.transpose B))
+      intro i hi
+      rw [hn, mul_zero.nat] at hi
+      omega
+    rw [cmat.saturation_order.of_integral E rank p nf w pw (N * n) (cmat.kronecker n A (cmat.transpose B)) int]
+    have z : nat_of_int (0 : ℤ) = 0 := nat_of_int_nonpos 0 (by omega)
+    rw [z]
+    omega
+  · have np : 0 < n := by omega
+    have hv := cpadic_place.ultrametric p w pw
+    have hpos : ∀ z : ℂ, z ≠ complex.zero → 0 < w z
+      intro z nz
+      exact is_mult_seminorm.pos_of_ne_zero w hv.1 z nz
+    have sk := ckix.sdv_kron w hv N n np A (cmat.transpose B)
+    rw [cwee.sdv_transpose w hv hpos n B] at sk
+    have eT : ∀ i < n, ∀ j < n, E (cmat.transpose B i j)
+      intro i hi j hj
+      unfold cmat.transpose
+      exact eB j hj i hi
+    have eK : ∀ i < N * n, ∀ j < N * n, E (cmat.kronecker n A (cmat.transpose B) i j)
+      intro i hi j hj
+      exact cmat.kronecker_subring N n np E nf.1.1 A (cmat.transpose B) eA eT i j hi hj
+    exact ckix.ord_le_of_sdv E rank p nf w pw (N * n) N n (cmat.kronecker n A (cmat.transpose B)) A B eK eA eB n N sk
+
+#axioms ckix.ord_le_of_sdv
+#axioms ckix.ord_kron
+
+-- ====================================================================================
+-- SECTION 2: THE INVERSE OF A HOM POINT, A COMMON PLACE LIST, AND THE GLOBAL INDEX BOUND
+-- ====================================================================================
+
+-- (pt g h)⁻¹ = kron(h⁻¹⁻¹, (g⁻¹)ᵀ) placewise, with ⁻¹ = cwct.G (w ↦ X(w̄)†) and h⁻¹ = ccpa.ginv h.
++ ckix.G_pt (n : ℕ) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) :
+    cwct.G (chwp.pt n g h) w = cmat.kronecker n (cwct.G (ccpa.ginv h) w) (cmat.transpose (cwct.G g w))
+  funext p
+  funext q
+  rw [cwct.G_at (chwp.pt n g h) w, cwct.G_at (ccpa.ginv h) w, cwct.G_at g w, chwp.pt_w n g h (cm_conj_place w), ccpa.ginv_eq h (cm_conj_place w)]
+  unfold cmat.adj cmat.kronecker cmat.transpose
+  exact complex.conj_mul _ _
+
+-- A place w is bad for one of three families when one of them is not w-integral at w.
+-> ckix.bad3 (m1 m2 m3 : ℕ) (X Y Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) : Prop :=
+  ¬ cmat.is_val_int w m1 (X w) ∨ ¬ cmat.is_val_int w m2 (Y w) ∨ ¬ cmat.is_val_int w m3 (Z w)
+
+-- One list of pairwise different finite places covering the non-integral places of three represented families.
++ ckix.common_list (N0 d s : ℕ) (hP : cm_params N0 d) (m1 m2 m3 : ℕ) (X Y Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (rX : cmat.represented_finite_gl (cm_field d (cm_N1 N0 s)) m1 X) (rY : cmat.represented_finite_gl (cm_field d (cm_N1 N0 s)) m2 Y)
+    (rZ : cmat.represented_finite_gl (cm_field d (cm_N1 N0 s)) m3 Z) :
+    ∃ L : ℕ × (ℕ → ℂ → ℝ), cwop.saturation_places_ok (cm_field d (cm_N1 N0 s)) m1 X L ∧
+      cwop.saturation_places_ok (cm_field d (cm_N1 N0 s)) m2 Y L ∧ cwop.saturation_places_ok (cm_field d (cm_N1 N0 s)) m3 Z L
+  have F := ctf.field_ok_of_params N0 d s hP
+  have nf := cm_field.cnf d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  have GD := cm_field.norm_data d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  obtain ⟨B1, bd1⟩ := rX.restricted
+  obtain ⟨B2, bd2⟩ := rY.restricted
+  obtain ⟨B3, bd3⟩ := rZ.restricted
+  have pb := cnf.places_below (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) nf (2 * cm_N1 N0 s) (fun i => zmod.is_unit (cm_N1 N0 s) (i % cm_N1 N0 s)) (cm_full_gal d (cm_N1 N0 s)) GD (B1 + B2 + B3)
+  obtain ⟨M0, pr, w0, finite, cover⟩ := pb
+  have small : ∀ w : ℂ → ℝ, cfin_place w → ckix.bad3 m1 m2 m3 X Y Z w → ∃ i < M0, cnf_same (cm_field d (cm_N1 N0 s)) w (w0 i)
+    intro w fw bw
+    obtain ⟨p, pw⟩ := fw
+    have b : p ≤ B1 + B2 + B3
+      by_contra big
+      unfold ckix.bad3 at bw
+      cases bw with b1 rest
+      · exact b1 (bd1 p w pw (by omega)).1
+      · cases rest with b2 b3
+        · exact b2 (bd2 p w pw (by omega)).1
+        · exact b3 (bd3 p w pw (by omega)).1
+    exact cover p w b pw
+  have cl := hexist.clist (cm_field d (cm_N1 N0 s)) M0 w0 (ckix.bad3 m1 m2 m3 X Y Z) small
+  obtain ⟨M, wl, list, nonint, covers⟩ := cl
+  refine ⟨(M, wl), ⟨list, ?_⟩, ⟨list, ?_⟩, ⟨list, ?_⟩⟩
+  · intro w fw ni
+    have bw : ckix.bad3 m1 m2 m3 X Y Z w
+      unfold ckix.bad3
+      left
+      exact ni
+    exact covers w fw bw
+  · intro w fw ni
+    have bw : ckix.bad3 m1 m2 m3 X Y Z w
+      unfold ckix.bad3
+      right
+      left
+      exact ni
+    exact covers w fw bw
+  · intro w fw ni
+    have bw : ckix.bad3 m1 m2 m3 X Y Z w
+      unfold ckix.bad3
+      right
+      right
+      exact ni
+    exact covers w fw bw
+
+-- ∏ q_j^(a_j) ≤ (∏ q_j^(b_j))^N (∏ q_j^(c_j))^n when a_j ≤ n c_j + N b_j and q_j ≥ 1.
++ ckix.prod_pow_le (M N n : ℕ) (q a b c : ℕ → ℕ) (hq : ∀ j < M, 1 ≤ q j) (hle : ∀ j < M, a j ≤ n * c j + N * b j) :
+    ∏ j < M, q j ^ a j ≤ (∏ j < M, q j ^ b j) ^ N * (∏ j < M, q j ^ c j) ^ n
+  have hrec : ∀ m : ℕ, m ≤ M → ∏ j < m, q j ^ a j ≤ (∏ j < m, q j ^ b j) ^ N * (∏ j < m, q j ^ c j) ^ n
+    intro m
+    induction m with h0 k ih hk
+    · rw [prod_below_zero, prod_below_zero, prod_below_zero]
+      have o1 : (1 : ℕ) ^ N = 1
+        have u := pow_le_one.nat 1 N (by omega) (by omega)
+        have l := pow_pos.nat 1 N (by omega)
+        omega
+      have o2 : (1 : ℕ) ^ n = 1
+        have u := pow_le_one.nat 1 n (by omega) (by omega)
+        have l := pow_pos.nat 1 n (by omega)
+        omega
+      rw [o1, o2]
+      omega
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      rw [prod_below_succ, prod_below_succ, prod_below_succ, mul_pow.nat, mul_pow.nat]
+      have ihk := ih (by omega)
+      have e : q k ^ (n * c k + N * b k) = (q k ^ b k) ^ N * (q k ^ c k) ^ n
+        rw [pow_add.nat, mul_comm.nat n (c k), mul_comm.nat N (b k), pow_mul.nat, pow_mul.nat, mul_comm.nat]
+      have pk : q k ^ a k ≤ q k ^ (n * c k + N * b k) := pow_le_pow_right.nat (q k) _ _ (hq k (by omega)) (hle k (by omega))
+      rw [e] at pk
+      have mm := mul_le_mul.nat _ _ _ _ ihk pk (by omega) (by omega)
+      have r : (∏ j < k, q j ^ b j) ^ N * (q k ^ b k) ^ N * ((∏ j < k, q j ^ c j) ^ n * (q k ^ c k) ^ n) =
+          (∏ j < k, q j ^ b j) ^ N * (∏ j < k, q j ^ c j) ^ n * ((q k ^ b k) ^ N * (q k ^ c k) ^ n) := by ring
+      rw [r]
+      exact mm
+  exact hrec M (by omega)
+
+#axioms ckix.G_pt
+#axioms ckix.common_list
+#axioms ckix.prod_pow_le
+
+-- THE KRONECKER INDEX BOUND (HEADLINE):  [Λ : Λ ∩ GΛ] ≤ [Λ : Λ ∩ gΛ]^N · [Λ : Λ ∩ hΛ]^n  for the Hom point G = chwp.pt n g h
+-- (g admissible of rank n, h admissible of rank N, G of rank N n).  By `clic.index_local_list` on one list covering the
+-- non-integral places of G⁻¹, g⁻¹ and (h⁻¹)⁻¹, the local bound `ckix.ord_kron` at G⁻¹(w) = kron((h⁻¹)⁻¹(w), (g⁻¹(w))ᵀ)
+-- (`ckix.G_pt`), and index symmetry [Λ : Λ ∩ h⁻¹Λ] = [Λ : Λ ∩ hΛ] (`cwun.index_inv`).
++ ckix.index_pt (N0 d s N n : ℕ) (hP : cm_params N0 d) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (og : cwct.ok d (cm_N1 N0 s) n g) (oh : cwct.ok d (cm_N1 N0 s) N h) :
+    cwsc.index d (cm_N1 N0 s) (N * n) (chwp.pt n g h) ≤ cwsc.index d (cm_N1 N0 s) n g ^ N * cwsc.index d (cm_N1 N0 s) N h ^ n
+  have F := ctf.field_ok_of_params N0 d s hP
+  have nf := cm_field.cnf d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  have oG := chwp.pt_ok N0 d s N n hP g h og oh
+  have ohi : cwct.ok d (cm_N1 N0 s) N (ccpa.ginv h) := ⟨chwp.ginv_unitary N h oh.1, ccpa.ginv_rep d (cm_N1 N0 s) N F h oh.2⟩
+  have rG := cwct.G_rep N0 d s (N * n) hP (chwp.pt n g h) oG
+  have rg := cwct.G_rep N0 d s n hP g og
+  have rh := cwct.G_rep N0 d s N hP (ccpa.ginv h) ohi
+  have cl := ckix.common_list N0 d s hP (N * n) n N (cwct.G (chwp.pt n g h)) (cwct.G g) (cwct.G (ccpa.ginv h)) rG rg rh
+  obtain ⟨L, okG, okg, okh⟩ := cl
+  have iG := clic.index_local_list N0 d s (N * n) hP (chwp.pt n g h) oG.1 oG.2 L okG
+  have ig := clic.index_local_list N0 d s n hP g og.1 og.2 L okg
+  have ih := clic.index_local_list N0 d s N hP (ccpa.ginv h) ohi.1 ohi.2 L okh
+  have inv := cwun.index_inv N0 d s N hP h oh.1 oh.2
+  have hq : ∀ j < L.1, 1 ≤ cplace_norm (cm_field d (cm_N1 N0 s)) (L.2 j)
+    intro j hj
+    obtain ⟨p, pw⟩ := okG.1.1 j hj
+    have ge := cplace_norm.ge (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) nf p (L.2 j) pw
+    have p2 : 2 ≤ p := pw.1.1
+    omega
+  have hle : ∀ j < L.1, nat_of_int (cmat.saturation_order (cm_field d (cm_N1 N0 s)) (L.2 j) (N * n) (cwct.G (chwp.pt n g h) (L.2 j))) ≤
+      n * nat_of_int (cmat.saturation_order (cm_field d (cm_N1 N0 s)) (L.2 j) N (cwct.G (ccpa.ginv h) (L.2 j))) +
+        N * nat_of_int (cmat.saturation_order (cm_field d (cm_N1 N0 s)) (L.2 j) n (cwct.G g (L.2 j)))
+    intro j hj
+    obtain ⟨p, pw⟩ := okG.1.1 j hj
+    have eh : ∀ i < N, ∀ k < N, cm_field d (cm_N1 N0 s) (cwct.G (ccpa.ginv h) (L.2 j) i k)
+      intro i hi k hk
+      exact cwct.rep_mem (cm_field d (cm_N1 N0 s)) (fun w => cwct.G (ccpa.ginv h) w i k) (rh.entries i hi k hk) (L.2 j) ⟨p, pw⟩
+    have eg : ∀ i < n, ∀ k < n, cm_field d (cm_N1 N0 s) (cwct.G g (L.2 j) i k)
+      intro i hi k hk
+      exact cwct.rep_mem (cm_field d (cm_N1 N0 s)) (fun w => cwct.G g w i k) (rg.entries i hi k hk) (L.2 j) ⟨p, pw⟩
+    rw [ckix.G_pt n g h (L.2 j)]
+    exact ckix.ord_kron (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) p nf (L.2 j) pw N n (cwct.G (ccpa.ginv h) (L.2 j)) (cwct.G g (L.2 j)) eh eg
+  have key := ckix.prod_pow_le L.1 N n (fun j => cplace_norm (cm_field d (cm_N1 N0 s)) (L.2 j))
+    (fun j => nat_of_int (cmat.saturation_order (cm_field d (cm_N1 N0 s)) (L.2 j) (N * n) (cwct.G (chwp.pt n g h) (L.2 j))))
+    (fun j => nat_of_int (cmat.saturation_order (cm_field d (cm_N1 N0 s)) (L.2 j) n (cwct.G g (L.2 j))))
+    (fun j => nat_of_int (cmat.saturation_order (cm_field d (cm_N1 N0 s)) (L.2 j) N (cwct.G (ccpa.ginv h) (L.2 j)))) hq hle
+  rw [← inv, iG, ig, ih]
+  exact key
+
+#axioms ckix.index_pt
+
+-- ====================================================================================
+-- SECTION 3: THE INDEX HYPOTHESIS OF ccsz's hT
+-- ====================================================================================
+
+-- Exponential form: [Λ : Λ ∩ gΛ] ≤ e^Bg and [Λ : Λ ∩ hΛ] ≤ e^Bh give [Λ : Λ ∩ GΛ] ≤ e^(N Bg + n Bh).
++ ckix.index_pt_exp (N0 d s N n : ℕ) (hP : cm_params N0 d) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (og : cwct.ok d (cm_N1 N0 s) n g) (oh : cwct.ok d (cm_N1 N0 s) N h) (Bg Bh : ℝ)
+    (hg : ((cwsc.index d (cm_N1 N0 s) n g : ℕ) : ℝ) ≤ exp Bg) (hh : ((cwsc.index d (cm_N1 N0 s) N h : ℕ) : ℝ) ≤ exp Bh) :
+    ((cwsc.index d (cm_N1 N0 s) (N * n) (chwp.pt n g h) : ℕ) : ℝ) ≤ exp ((N : ℝ) * Bg + (n : ℝ) * Bh)
+  have ip := ckix.index_pt N0 d s N n hP g h og oh
+  have c := (cast_le.real _ _).mpr ip
+  rw [cast_mul.real, cast_pow.real, cast_pow.real] at c
+  have pg := pow_le_pow_left.real ((cwsc.index d (cm_N1 N0 s) n g : ℕ) : ℝ) (exp Bg) N (cast_nonneg.real _) hg
+  have ph := pow_le_pow_left.real ((cwsc.index d (cm_N1 N0 s) N h : ℕ) : ℝ) (exp Bh) n (cast_nonneg.real _) hh
+  have nh := pow_nonneg.real ((cwsc.index d (cm_N1 N0 s) N h : ℕ) : ℝ) n (cast_nonneg.real _)
+  have ng := pow_nonneg.real (exp Bg) N (by linarith [exp_pos Bg])
+  have m1 := mul_le_mul_of_nonneg_right.real _ _ (((cwsc.index d (cm_N1 N0 s) N h : ℕ) : ℝ) ^ n) pg nh
+  have m2 := mul_le_mul_of_nonneg_left.real _ _ (exp Bg ^ N) ph ng
+  rw [exp_add, exp_nat_mul Bg N, exp_nat_mul Bh n]
+  linarith
+
+-- THE ccsz INDEX HYPOTHESIS for the canonical scalar a = act_scalar G of the Hom point G = chwp.pt n g h:
+--   |σ a| · [Λ : Λ ∩ GΛ] ≤ e^((N Bg + n Bh)/2)   whenever |σ a| ≤ |a|, [Λ : Λ ∩ gΛ] ≤ e^Bg, [Λ : Λ ∩ hΛ] ≤ e^Bh,
+-- from |a|² [Λ : Λ ∩ GΛ] = 1 (`clic.act_abs_sq`), so |a| [Λ : Λ ∩ GΛ] = √[Λ : Λ ∩ GΛ], and `ckix.index_pt_exp`.
++ ckix.hT_index (N0 d s N n : ℕ) (hP : cm_params N0 d) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (og : cwct.ok d (cm_N1 N0 s) n g) (oh : cwct.ok d (cm_N1 N0 s) N h) (Bg Bh : ℝ)
+    (hg : ((cwsc.index d (cm_N1 N0 s) n g : ℕ) : ℝ) ≤ exp Bg) (hh : ((cwsc.index d (cm_N1 N0 s) N h : ℕ) : ℝ) ≤ exp Bh)
+    (σ : ℂ → ℂ) (hσ : complex.abs (σ (cwop.act_scalar N0 d s (N * n) (chwp.pt n g h))) ≤ complex.abs (cwop.act_scalar N0 d s (N * n) (chwp.pt n g h))) :
+    complex.abs (σ (cwop.act_scalar N0 d s (N * n) (chwp.pt n g h))) * ((cwsc.index d (cm_N1 N0 s) (N * n) (chwp.pt n g h) : ℕ) : ℝ) ≤
+      exp (((N : ℝ) * Bg + (n : ℝ) * Bh) / 2)
+  have oG := chwp.pt_ok N0 d s N n hP g h og oh
+  have sq := clic.act_abs_sq N0 d s (N * n) hP (chwp.pt n g h) oG.1 oG.2
+  have bd := ckix.index_pt_exp N0 d s N n hP g h og oh Bg Bh hg hh
+  have ipos := cwsc.index_pos N0 d s (N * n) hP (chwp.pt n g h) oG.1 oG.2
+  have ir : (1 : ℝ) ≤ ((cwsc.index d (cm_N1 N0 s) (N * n) (chwp.pt n g h) : ℕ) : ℝ)
+    have c := (cast_le.real 1 (cwsc.index d (cm_N1 N0 s) (N * n) (chwp.pt n g h))).mpr ipos
+    rw [cast_one.real] at c
+    exact c
+  have half : ((N : ℝ) * Bg + (n : ℝ) * Bh) / 2 + ((N : ℝ) * Bg + (n : ℝ) * Bh) / 2 = (N : ℝ) * Bg + (n : ℝ) * Bh := by ring
+  have ee := exp_add (((N : ℝ) * Bg + (n : ℝ) * Bh) / 2) (((N : ℝ) * Bg + (n : ℝ) * Bh) / 2)
+  rw [half] at ee
+  rw [ee] at bd
+  have ep := exp_pos (((N : ℝ) * Bg + (n : ℝ) * Bh) / 2)
+  have xa := complex.abs_nonneg (cwop.act_scalar N0 d s (N * n) (chwp.pt n g h))
+  have ysq : (complex.abs (cwop.act_scalar N0 d s (N * n) (chwp.pt n g h)) * ((cwsc.index d (cm_N1 N0 s) (N * n) (chwp.pt n g h) : ℕ) : ℝ)) *
+      (complex.abs (cwop.act_scalar N0 d s (N * n) (chwp.pt n g h)) * ((cwsc.index d (cm_N1 N0 s) (N * n) (chwp.pt n g h) : ℕ) : ℝ)) =
+        ((cwsc.index d (cm_N1 N0 s) (N * n) (chwp.pt n g h) : ℕ) : ℝ)
+    have r : (complex.abs (cwop.act_scalar N0 d s (N * n) (chwp.pt n g h)) * ((cwsc.index d (cm_N1 N0 s) (N * n) (chwp.pt n g h) : ℕ) : ℝ)) *
+        (complex.abs (cwop.act_scalar N0 d s (N * n) (chwp.pt n g h)) * ((cwsc.index d (cm_N1 N0 s) (N * n) (chwp.pt n g h) : ℕ) : ℝ)) =
+          (complex.abs (cwop.act_scalar N0 d s (N * n) (chwp.pt n g h)) * complex.abs (cwop.act_scalar N0 d s (N * n) (chwp.pt n g h)) * ((cwsc.index d (cm_N1 N0 s) (N * n) (chwp.pt n g h) : ℕ) : ℝ)) *
+            ((cwsc.index d (cm_N1 N0 s) (N * n) (chwp.pt n g h) : ℕ) : ℝ) := by ring
+    rw [r, sq, one_mul.real]
+  have ynn : 0 ≤ complex.abs (cwop.act_scalar N0 d s (N * n) (chwp.pt n g h)) * ((cwsc.index d (cm_N1 N0 s) (N * n) (chwp.pt n g h) : ℕ) : ℝ)
+    exact mul_nonneg.real _ _ xa (by linarith)
+  have yle : complex.abs (cwop.act_scalar N0 d s (N * n) (chwp.pt n g h)) * ((cwsc.index d (cm_N1 N0 s) (N * n) (chwp.pt n g h) : ℕ) : ℝ) ≤ exp (((N : ℝ) * Bg + (n : ℝ) * Bh) / 2)
+    by_contra big
+    nlinarith
+  have sm := mul_le_mul_of_nonneg_right.real _ _ ((cwsc.index d (cm_N1 N0 s) (N * n) (chwp.pt n g h) : ℕ) : ℝ) hσ (by linarith)
+  linarith
+
+#axioms ckix.index_pt_exp
+#axioms ckix.hT_index
+
+-- THE FULL hT DATUM of ccsz.exists_weyl_norm_sq_bmu_le at a pair (g, h): the two-sided test ω(g, h) f is cwop.omega at a represented
+-- left-unitary Hom point G with a source system of (G, f) and scalar a, and |σ a| [Λ : Λ ∩ GΛ] ≤ e^LI for every
+-- LI ≥ (N Bg + n Bh)/2 (G = chwp.pt n g h, a = act_scalar G, `chwp.hT`).
++ ckix.hT (N0 d s N n : ℕ) (hP : cm_params N0 d) (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (og : cwct.ok d (cm_N1 N0 s) n g) (oh : cwct.ok d (cm_N1 N0 s) N h) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : cwfc.fin d (cm_N1 N0 s) (N * n) f)
+    (Bg Bh : ℝ) (hg : ((cwsc.index d (cm_N1 N0 s) n g : ℕ) : ℝ) ≤ exp Bg) (hh : ((cwsc.index d (cm_N1 N0 s) N h : ℕ) : ℝ) ≤ exp Bh)
+    (σ : ℂ → ℂ) (hσ : complex.abs (σ (cwop.act_scalar N0 d s (N * n) (chwp.pt n g h))) ≤ complex.abs (cwop.act_scalar N0 d s (N * n) (chwp.pt n g h)))
+    (LI : ℝ) (hLI : ((N : ℝ) * Bg + (n : ℝ) * Bh) / 2 ≤ LI) :
+    ∃ (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : ℂ) (K : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), cm_adelic.left_unitary (N * n) G ∧
+      (∀ i < N * n, ∀ k < N * n, cm_finite_phase.represented (cm_field d (cm_N1 N0 s)) (fun w => G w i k)) ∧
+      cwop.sources d (cm_N1 N0 s) (N * n) G f K u ∧ chwp.om N0 d s N n g h f = cwop.omega d (cm_N1 N0 s) (N * n) G a K u f ∧
+      complex.abs (σ a) * ((cwsc.index d (cm_N1 N0 s) (N * n) G : ℕ) : ℝ) ≤ exp LI
+  have t := chwp.hT N0 d s N n hP g h og oh f hf
+  obtain ⟨G, a, K, u, Gu, Gr, sr, eq, eG, ea⟩ := t
+  have b := ckix.hT_index N0 d s N n hP g h og oh Bg Bh hg hh σ hσ
+  have el := (exp_le_exp (((N : ℝ) * Bg + (n : ℝ) * Bh) / 2) LI).mpr hLI
+  refine ⟨G, a, K, u, Gu, Gr, sr, eq, ?_⟩
+  rw [ea, eG]
+  linarith
+
+#axioms ckix.hT

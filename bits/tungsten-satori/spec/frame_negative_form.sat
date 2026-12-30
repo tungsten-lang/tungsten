@@ -1,0 +1,5 @@
+import modular.frame_negative_form
+
+#axioms cmat.abs_det.neg
+#axioms cuwa.negative_form.det
+#axioms cuwa.hua_dominates.det

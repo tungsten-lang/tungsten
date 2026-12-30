@@ -1,0 +1,33 @@
+-- Three scalar equations suffice to isolate the third axis, even
+-- when the two pivots come from different signed vectors.
+import finite.triad_cross
+
++ fjr.third (d n : ℕ) (F G : α → ℕ → ℝ) (a : ℝ)
+    (L : ℕ → α → ℕ → ℝ) (t : ∀ i < n, ∀ j < n, fhn.pair d (L i) (L j))
+    (pull : ∀ i < n, ∀ w, ∃ z, ∀ x, finite_l2.dot d w (L i x) = finite_l2.dot d z (F x))
+    (p w z : ℕ → ℝ) (b : fjr.triad d F G p w z)
+    (link : ∀ x y, fva.side d F G a x → fva.side d F G (-a) y →
+      fjr.link d n L x y p w z ∧ ∀ i < n, finite_l2.dot d (L i x) (L i y) = 0)
+    (y : α) (u : fva.side d F G (-a) y) (i : ℕ) (hi : i < n)
+    (m : finite_l2.dot d p (L i y) ≠ 0) (l : finite_l2.dot d w (L i y) = 0)
+    (c : finite_l2.dot d z (L i y) = 0)
+    (v : α) (f : fva.side d F G (-a) v) (j : ℕ) (hj : j < n)
+    (g : finite_l2.dot d w (L j v) ≠ 0) (e : finite_l2.dot d z (L j v) = 0)
+    (big : fjr.free d n 3 L F G a) :
+    ∀ y0, fva.side d F G (-a) y0 → fjn.values d n L y0 z
+  obtain ⟨P,r⟩ := pull i hi w
+  obtain ⟨Q,s⟩ := pull i hi z
+  obtain ⟨R,h⟩ := pull j hj z
+  obtain ⟨x,q,k,no⟩ := big p w z b (fbi.more 2 (fbi.more 1 (fun _ => P) Q) R)
+  obtain ⟨k0,k1⟩ := flr.more d 2 (fbi.more 1 (fun _ => P) Q) R _ k
+  obtain ⟨k2,k3⟩ := flr.more d 1 (fun _ => P) Q _ k0
+  have A := link x y q u
+  have B := link x v q f
+  have first := fjr.first d n L t x y p w z i hi A.1 (A.2 i hi) m l c
+    (by rw [r]; exact k2 0 (by decide)) (by rw [s]; exact k3)
+  have second := fjr.second d n L t x v p w z j hj B.1 (B.2 j hj) g e first (by rw [h]; exact k1)
+  have live : ∃ a0 < n, finite_l2.dot d z (L a0 x) ≠ 0
+    by_contra none; apply no; refine ⟨first,second,?_⟩; intro a0 ha; by_contra bad; exact none ⟨a0,ha,bad⟩
+  obtain ⟨a0,ha,bad⟩ := live
+  intro y0 u0; have C := link x y0 q u0
+  exact fjr.last d n L t x y0 p w z a0 ha C.1 (C.2 a0 ha) bad first second

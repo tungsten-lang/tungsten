@@ -1,0 +1,70 @@
+-- Positive weighted unordered source sums. Square bounds on the factors suffice for their Petersson test.
+import algebra.period_unfolding
+import analysis.family_sum
+import euclidean
+
+-> period.weighted_sum (D : α → Prop) (mass : α → ℝ) (f : α → ℂ) (z : ℂ) : Prop :=
+  cfam_sum D (fun x => complex.mul (complex.of_real (mass x)) (f x)) z
+
+-> period.square_bound (D : α → Prop) (mass : α → ℝ) (f : α → ℂ) (A : ℝ) : Prop :=
+  ∀ (k : ℕ) (x : ℕ → α), cfam_list D k x → (∑ i<k, mass (x i)*(complex.abs (f (x i))*complex.abs (f (x i))))≤A
+
++ period.weighted_sum.rules (D : α → Prop) (mass : α → ℝ) : complex_integral_rules (period.weighted_sum D mass)
+  constructor
+  · unfold period.weighted_sum; intro eps pos
+    use 0,(fun _ : ℕ => choice (fun _ : α => True)); refine ⟨cfam_list.empty D _,?_⟩; intro k x mem cover
+    have van : csum k (fun i => complex.mul (complex.of_real (mass (x i))) complex.zero)=complex.zero := by apply csum.zero_of_all_zero; intro i ii; rw [complex.mul_zero]
+    rw [van,complex.sub_self,complex.abs_zero]; exact pos
+  · constructor
+    · intro f g z y first second; unfold period.weighted_sum at first second ⊢
+      have sum := cfam_sum.add D _ _ z y first second
+      have eq : (fun x => complex.mul (complex.of_real (mass x)) (complex.add (f x) (g x)))=(fun x => complex.add (complex.mul (complex.of_real (mass x)) (f x)) (complex.mul (complex.of_real (mass x)) (g x))) := by funext x; ring
+      rw [eq]; exact sum
+    · constructor
+      · intro c f z value; unfold period.weighted_sum at value ⊢
+        have eq : (fun x => complex.mul (complex.of_real (mass x)) (complex.mul c (f x)))=(fun x => complex.mul c (complex.mul (complex.of_real (mass x)) (f x))) := by funext x; ring
+        rw [eq]; exact cfam_sum.const_mul D _ z c value
+      · intro f z y zs ys; unfold period.weighted_sum at zs ys; exact cfam_sum.unique D _ z y zs ys
+
++ period.square_bound.pairing (D : α → Prop) (mass : α → ℝ) (nonneg : ∀ x, D x → 0≤mass x) (f g : α → ℂ) (A B : ℝ)
+    (sqf : period.square_bound D mass f A) (sqg : period.square_bound D mass g B) :
+    let term := fun x => complex.mul (complex.of_real (mass x)) (period.test f g x) in
+    cfam_abs D term (sqrt A*sqrt B) ∧ ∃ z : ℂ, period.weighted_sum D mass (period.test f g) z
+  set term := fun x => complex.mul (complex.of_real (mass x)) (period.test f g x) with ht
+  have bound : cfam_abs D term (sqrt A*sqrt B)
+    intro k x mem; set w := fun i => mass (x i) with hw
+    set u := fun i => complex.abs (f (x i)) with hu; set v := fun i => complex.abs (g (x i)) with hv
+    have pos : ∀ i<k, 0≤w i := by intro i ii; rw [hw]; exact nonneg _ (mem.1 i ii)
+    have cap := sum_below.weighted_cauchy_sqrt.real k w u v pos
+    set l := ∑ i<k, w i*(u i*u i) with hl; set r := ∑ i<k, w i*(v i*v i) with hr; set p := ∑ i<k, w i*(u i*v i) with hp
+    have lb : l≤A := by rw [hl,hw,hu]; exact sqf k x mem
+    have rb : r≤B := by rw [hr,hw,hv]; exact sqg k x mem
+    have fin : (∑ i<k, complex.abs (term (x i)))=p
+      rw [hp]; apply sum_below.congr; intro i ii
+      rw [ht,hw,hu,hv]; unfold period.test; rw [complex.abs_mul,complex.abs_mul,complex.abs_conj,complex.abs_of_real_nonneg _ (nonneg _ (mem.1 i ii))]
+    have ln : 0≤l := by rw [hl]; apply sum_nonneg.real; intro i ii; exact mul_nonneg.real _ _ (pos i ii) (by nlinarith)
+    have rn : 0≤r := by rw [hr]; apply sum_nonneg.real; intro i ii; exact mul_nonneg.real _ _ (pos i ii) (by nlinarith)
+    rw [fin]; exact le_trans.real p |p| _ (le_abs_self.real p) (le_trans.real _ _ _ cap (mul_le_mul.real _ _ _ _ (sqrt_le_sqrt l A ln lb) (sqrt_le_sqrt r B rn rb) (sqrt_nonneg r) (sqrt_nonneg A)))
+  refine ⟨bound,?_⟩; unfold period.weighted_sum; rw [←ht]; exact cfam_abs.exists_sum D term (sqrt A*sqrt B) bound
+
+#axioms period.weighted_sum.rules
+#axioms period.square_bound.pairing
+
++ period.square_bound.finite (D : α → Prop) (mass : α → ℝ) (pos : ∀ x, D x → 0≤mass x) (f : α → ℂ) (N : ℕ) (site : ℕ → α)
+    (list : cfam_list D N site) (cover : ∀ x, D x → ∃ i<N, site i=x) :
+    period.square_bound D mass f (∑ i<N, mass (site i)*(complex.abs (f (site i))*complex.abs (f (site i))))
+  set q := fun x => mass x*(complex.abs (f x)*complex.abs (f x)) with hq
+  have eq : ∀ k : ℕ, ∀ x : ℕ → α, cfam_list D k x → (∑ i<k, complex.abs (complex.of_real (q (x i))))=∑ i<k, q (x i)
+    intro k x ok; apply sum_below.congr; intro i ii; apply complex.abs_of_real_nonneg
+    rw [hq]; exact mul_nonneg.real _ _ (pos _ (ok.1 i ii)) (by nlinarith)
+  have known := cfam_abs.finite D (fun x => complex.of_real (q x)) N site list cover
+  intro k x ok; have cap := known k x ok; rw [eq k x ok,eq N site list,hq] at cap; exact cap
+
++ period.weighted_sum.finite_value (D : α → Prop) (mass : α → ℝ) (f : α → ℂ) (N : ℕ) (site : ℕ → α)
+    (list : cfam_list D N site) (cover : ∀ x, D x → ∃ i<N, site i=x) :
+    period.integral_value (period.weighted_sum D mass) f=csum N (fun i => complex.mul (complex.of_real (mass (site i))) (f (site i)))
+  have sum := cfam_sum.finite D (fun x => complex.mul (complex.of_real (mass x)) (f x)) N site list cover
+  unfold period.integral_value period.weighted_sum; exact choice.unique _ _ sum (by intro z yes; exact cfam_sum.unique D _ _ _ yes sum)
+
+#axioms period.square_bound.finite
+#axioms period.weighted_sum.finite_value

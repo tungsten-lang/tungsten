@@ -1,0 +1,62 @@
+-- The result and the diagnostic use a single scan of the sites.
+import dyadic.fan_obstruction
+import dyadic.cut_solver
+
+-> db.fan_decide (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) : dnet.Result :=
+  if db.fan_obstruction d a b k u v t n P c = 0 then dnet_yes else dnet_no
+
++ db.fan_yes_iff (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) :
+    db.fan_decide d a b k u v t n P c = dnet_yes ↔ db.oldBelow d (db.request d u v t n P c) (db.fan d a b k)
+  rw [←db.fan_clear]; unfold db.fan_decide
+  by_cases h : db.fan_obstruction d a b k u v t n P c = 0
+  · rw [if_pos h]; exact ⟨by intro e; exact h,by intro g; rfl⟩
+  · rw [if_neg h]; constructor
+    · intro e; exfalso; have z : dnet_no ≠ dnet_yes := by decide; exact z e
+    · intro g; exfalso; exact h g
+
++ db.fan_no_iff (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) :
+    db.fan_decide d a b k u v t n P c = dnet_no ↔ ¬db.oldBelow d (db.request d u v t n P c) (db.fan d a b k)
+  rw [←db.fan_clear]; unfold db.fan_decide
+  by_cases h : db.fan_obstruction d a b k u v t n P c = 0
+  · rw [if_pos h]; constructor
+    · intro e; exfalso; have z : dnet_yes ≠ dnet_no := by decide; exact z e
+    · intro g; exfalso; exact g h
+  · rw [if_neg h]; exact ⟨by intro e; exact h,by intro g; rfl⟩
+
++ db.fan_yes (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (e : db.fan_decide d a b k u v t n P c = dnet_yes) :
+    db.oldBelow d (db.request d u v t n P c) (db.fan d a b k)
+  exact (db.fan_yes_iff d a b k u v t n P c).mp e
+
++ db.fan_no (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (e : db.fan_decide d a b k u v t n P c = dnet_no) :
+    ¬db.oldBelow d (db.request d u v t n P c) (db.fan d a b k)
+  exact (db.fan_no_iff d a b k u v t n P c).mp e
+
++ db.fan_complete (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) :
+    db.fan_decide d a b k u v t n P c = dnet_yes ∨ db.fan_decide d a b k u v t n P c = dnet_no
+  unfold db.fan_decide; by_cases h : db.fan_obstruction d a b k u v t n P c = 0
+  · left; rw [if_pos h]
+  · right; rw [if_neg h]
+
++ dh.uniform (d k b q t : ℕ) :
+    dh.cuts d (fun i => k) (fun i => k) b (fun i => 0) (fun i => 0) t 1 (fun j i => True) (fun j => q) ↔ dbook.cuts d k b q t
+  unfold dh.cuts; unfold dh.limit; unfold dh.need; unfold dh.hits; unfold dbook.cuts
+  simp only [if_pos (by trivial : True),min_self.nat,sum_const.nat,mul_zero.nat,one_mul.nat,add_zero.nat,zero_add.nat]
+  constructor
+  · intro h; have e := h.1; refine ⟨by omega,?_⟩; by_cases l : d = 0
+    · left; exact l
+    · right; have r := h.2 0 (by omega); omega
+  · intro h; have e := h.1; refine ⟨by omega,?_⟩; intro i hi; obtain l | r := h.2
+    · exfalso; omega
+    · omega
+
++ db.fan_uniform (d k b q t : ℕ) :
+    db.fan_decide d (fun i => k) (fun i => k) b (fun i => 0) (fun i => 0) t 1 (fun j i => True) (fun j => q) = db.cut_decide d k b q t
+  by_cases h : dbook.cuts d k b q t
+  · unfold db.cut_decide; rw [if_pos h,db.fan_yes_iff,db.fan_exact,dh.uniform]; exact h
+  · unfold db.cut_decide; rw [if_neg h,db.fan_no_iff,db.fan_exact,dh.uniform]; exact h

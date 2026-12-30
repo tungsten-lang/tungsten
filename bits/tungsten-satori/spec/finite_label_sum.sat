@@ -1,0 +1,7 @@
+import modular.finite_label_sum
+
+#axioms label_sum.split
+#axioms label_sum.bound
+#axioms label_sum.product
+#axioms label_sum.at_most_one
+#axioms label_sum.injective

@@ -1,4 +1,4 @@
-import graph47_candidate_bound
+import graph47.candidate_bound
 
 + tvq.count (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
     (u : g47.family 912 F B C) :

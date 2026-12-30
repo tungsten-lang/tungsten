@@ -1,0 +1,8 @@
+import modular.finite_interval_steps
+
+#axioms steps.finite.const
+#axioms steps.finite.cut
+#axioms steps.finite.map
+#axioms steps.finite.zip
+#axioms steps.finite.local
+#axioms steps.finite.integral

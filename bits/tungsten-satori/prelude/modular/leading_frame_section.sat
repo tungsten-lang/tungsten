@@ -1,0 +1,42 @@
+-- Normalize the functionals on just the first d frame columns.
+import modular.frame_functional_weights
+import modular.dual_flag_columns
+import modular.graded_isotropic_pair
+
+-> cuwa.leading_normalizer (d : ℕ) (T Z : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul d T (cmat.inv d (cmat.adj Z))
+
+-> cuwa.frame_section (n b d : ℕ) (Y X : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul d (cuwa.flag_cols b (cmat.inv n Y)) X
+
++ cuwa.leading_normalizer.eval (d : ℕ) (T Z : ℕ → ℕ → ℂ)
+    (reg : cmat.det d Z≠complex.zero) (i j : ℕ) (hj : j<d) :
+    cmat.mul d (cuwa.leading_normalizer d T Z) (cmat.adj Z) i j=T i j
+  have r : cmat.det d (cmat.adj Z)≠complex.zero
+    rw [cmat.det_adj]; exact complex.conj_ne_zero _ reg
+  unfold cuwa.leading_normalizer
+  exact cmat.cancel_right_entries d T (cmat.inv d (cmat.adj Z)) (cmat.adj Z) (cmat.inv_mul_eq_id d (cmat.adj Z) r) i j hj
+
++ cuwa.leading_normalizer.det (d : ℕ) (T Z : ℕ → ℕ → ℂ) (reg : cmat.det d Z≠complex.zero) :
+    cmat.det d (cmat.mul d (cuwa.leading_normalizer d T Z) (cmat.adj Z))=cmat.det d T
+  apply cmat.det_congr; intro i hi j hj; exact cuwa.leading_normalizer.eval d T Z reg i j hj
+
++ cuwa.frame_functionals.leading (b k d : ℕ) (dim : d≤k+1) (T Z L : ℕ → ℕ → ℂ)
+    (reg : cmat.det d Z≠complex.zero) (id : cmat.eq_on (k+1) (cuwa.frame_slice b L) cmat.id)
+    (i j : ℕ) (hj : j<d) :
+    cuwa.frame_functionals k d (cuwa.leading_normalizer d T Z) Z L i (b+j)=T i j
+  have col : ∀ r<k+1, L r (b+j)=cmat.id r j := by intro r hr; exact id r hr j (by omega)
+  rw [←cuwa.leading_normalizer.eval d T Z reg i j hj]
+  rw [←cmat.mul_id_right (k+1) (cmat.mul d (cuwa.leading_normalizer d T Z) (cmat.adj Z)) i j (by omega)]
+  unfold cuwa.frame_functionals cmat.mul; apply csum.congr; intro r hr; rw [col r hr]
+
++ cuwa.frame_section.right (n b d : ℕ) (room : b+d≤n) (B Y T X : ℕ → ℕ → ℂ)
+    (reg : cmat.det n Y≠complex.zero)
+    (cols : ∀ i<d, ∀ j<d, B i (b+j)=T i j) (invT : cmat.eq_on d (cmat.mul d T X) cmat.id) :
+    cmat.eq_on d (cmat.mul n (cmat.mul n B Y) (cuwa.frame_section n b d Y X)) cmat.id
+  intro i hi j hj
+  unfold cuwa.frame_section
+  rw [←cmat.mul_rect_assoc,←invT i hi j hj]
+  apply cmat.mul_congr_left; intro t ht
+  rw [←cols i hi t ht]
+  exact cmat.cancel_right_entries n B Y (cmat.inv n Y) (cmat.mul_inv_eq_id n Y reg) i (b+t) (by omega)

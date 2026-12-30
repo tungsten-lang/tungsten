@@ -1,4 +1,4 @@
-import simple_pairing_frame
+import simple.pairing_frame
 import matching_frame_23
 
 + sdt.cyclic : sfm.symmetric_side 23 276 fr23.U fr23.A fr23.B ∧

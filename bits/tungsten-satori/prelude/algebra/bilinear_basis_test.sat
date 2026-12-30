@@ -1,0 +1,40 @@
+-- Unit inputs recover every entry of a rectangular bilinear form.
+import algebra.finite_function_samples
+
++ cmat.bilinear_basis_test (n m : ℕ) (A : Mat n m) (point : Vec n → Vec m → Prop)
+    (law : ∀ (v : Vec n) (w : Vec m), point v w ↔ csum n (fun k => complex.mul ((A*w) k) (v k))=complex.zero) :
+    ((∀ (v : Vec n) (w : Vec m), point v w) ↔ ∀ i<n, ∀ j<m, point (fun k => cmat.id k i) (fun l => cmat.id l j)) ∧
+    ((∀ i<n, ∀ j<m, point (fun k => cmat.id k i) (fun l => cmat.id l j)) ↔ ∀ i<n, ∀ j<m, A i j=complex.zero)
+  have unit : ∀ i<n, ∀ j<m, csum n (fun k => complex.mul (cmat.apply m A (fun l => cmat.id l j) k) (cmat.id k i))=A i j
+    intro i ii j jj
+    have eval := cmat.mul_id_right n (fun (_ : ℕ) k => cmat.apply m A (fun l => cmat.id l j) k) 0 i ii
+    unfold cmat.mul at eval; rw [eval]; unfold cmat.apply; have col := cmat.mul_id_right m A i j jj; unfold cmat.mul at col; exact col
+  have entries : (∀ i<n, ∀ j<m, point (fun k => cmat.id k i) (fun l => cmat.id l j)) ↔ ∀ i<n, ∀ j<m, A i j=complex.zero
+    constructor
+    · intro pts i ii j jj; have z := (law (fun k => cmat.id k i) (fun l => cmat.id l j)).mp (pts i ii j jj); rw [unit i ii j jj] at z; exact z
+    · intro zeros i ii j jj; apply (law _ _).mpr; rw [unit i ii j jj]; exact zeros i ii j jj
+  refine ⟨?_,entries⟩; constructor
+  · intro all i ii j jj; exact all _ _
+  · intro pts v w; have zeros := entries.mp pts; apply (law v w).mpr; apply csum.zero_of_all_zero; intro i ii
+    have z : cmat.apply m A w i=complex.zero := by unfold cmat.apply; apply csum.zero_of_all_zero; intro j jj; rw [zeros i ii j jj,complex.zero_mul]
+    rw [z,complex.zero_mul]
+
+#axioms cmat.bilinear_basis_test
+
++ FunctionSamples.bilinear_test (I : FunctionSamples α) (n m : ℕ) (A : α → Mat n m) (point : Vec n → Vec m → α → Prop)
+    (detect : ∀ (v : Vec n) (w : Vec m), (∀ q<I.size, point v w (I.point q)) → ∀ x, point v w x)
+    (reading : ∀ q<I.size, ∀ (v : Vec n) (w : Vec m), point v w (I.point q) ↔ csum n (fun k => complex.mul (((A (I.point q))*w) k) (v k))=complex.zero) :
+    ((∀ (v : Vec n) (w : Vec m) (x : α), point v w x) ↔ ∀ q<I.size, ∀ i<n, ∀ j<m, point (fun k => cmat.id k i) (fun l => cmat.id l j) (I.point q)) ∧
+    ((∀ (v : Vec n) (w : Vec m) (x : α), point v w x) ↔ ∀ q<I.size, ∀ i<n, ∀ j<m, A (I.point q) i j=complex.zero)
+  have pairs : ∀ q<I.size, ((∀ (v : Vec n) (w : Vec m), point v w (I.point q)) ↔ ∀ i<n, ∀ j<m, point (fun k => cmat.id k i) (fun l => cmat.id l j) (I.point q)) ∧
+      ((∀ i<n, ∀ j<m, point (fun k => cmat.id k i) (fun l => cmat.id l j) (I.point q)) ↔ ∀ i<n, ∀ j<m, A (I.point q) i j=complex.zero)
+    intro q qq; exact cmat.bilinear_basis_test (n := n) (m := m) (A (I.point q)) (fun v w => point v w (I.point q)) (reading q qq)
+  have law : (∀ (v : Vec n) (w : Vec m) (x : α), point v w x) ↔ ∀ q<I.size, ∀ i<n, ∀ j<m, point (fun k => cmat.id k i) (fun l => cmat.id l j) (I.point q)
+    constructor
+    · intro all q qq i ii j jj; exact all _ _ _
+    · intro unit v w; apply detect v w; intro q qq; exact ((pairs q qq).1.mpr (unit q qq)) v w
+  refine ⟨law,?_⟩; constructor
+  · intro all q qq; exact (pairs q qq).2.mp (law.mp all q qq)
+  · intro zeros; apply law.mpr; intro q qq; exact (pairs q qq).2.mpr (zeros q qq)
+
+#axioms FunctionSamples.bilinear_test

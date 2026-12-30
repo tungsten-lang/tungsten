@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The same two-term construction works at the base and at every
+-- positive level. Only the middle jet threshold changes.
+import modular.taylor_single_polynomial
+
++ uz.base (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (o : iz.model M E r) (j : ez.stable M C) (l : bz.linear C)
+    (K : ResidueCone α) (b : bz.base C K) (U V : σ → σ) (T : OrbitTriple α)
+    (p k : ℕ) (c : ℝ) (h : 0<c)
+    (axes : sz.split C U V T (((p^k:ℕ):ℝ)/c)) (full : ∀ v, C.H T.y 0 v) (x y : σ) :
+    uz.witness M C T c (p^k) 0 (C.J.add (U x) (V y))
+  have h0 : ((0:ℕ):ℝ)/c=0 := by field_simp <;> ring
+  have w := sz.slide M E r C o j l T.y 0 C.J.zero (sz.num M.A (p^k) (V y)) (sz.den M.A (p^k) (V y))
+  obtain ⟨e,he,eq⟩ := w (full _) (full _)
+  rw [←j.1] at eq
+  obtain ⟨lo,hi⟩ := axes.2.1 x
+  exact uz.solve M E r C o j l K b T p k 0 (by omega) c h (U x) (V y) (V y) e lo hi (axes.2.2 y) full (by rw [h0];exact full _) (by rw [h0];exact he) eq
+
++ uz.top (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (A : CommRing σ) (U V : σ → σ)
+    (o : iz.model M E r) (j : ez.stable M C) (l : bz.linear C) (b : bz.base C K)
+    (T : OrbitTriple α) (I J : σ → Prop) (d : ℝ) (g : sz.graph C A U V I J T.y d)
+    (e : σ) (cyc : tz.cyclic A I J e) (pen : tz.pencil M A U V I J)
+    (p q : ℕ) (layer : sz.layer A p I J) (s : σ) (eq : tz.anchor M A U J e s q)
+    (k n : ℕ) (nm : sz.num M.A (p^k)=sz.num M.A q) (dn : sz.den M.A (p^k)=sz.den M.A q)
+    (c : ℝ) (hc : 0<c) (small : n≤p^k) (le : (n:ℝ)/c≤d)
+    (axes : sz.split C U V T (((p^k:ℕ):ℝ)/c)) (full : ∀ v, C.H T.y 0 v)
+    (x y : σ) (test : sz.row A I J s x y) :
+    uz.witness M C T c (p^k) n (C.J.add (U x) (V y))
+  obtain ⟨hx,hy⟩ := (sz.diagonal A I J layer.1 layer.2.1 s x y).mp test
+  obtain ⟨w,he,f⟩ := tz.error M E r C A U V I J o j l T.y d g q pen e cyc s eq x y hx hy
+  have e0 : M.A.J.add (sz.num M.A (p^k) (V x)) w=sz.den M.A (p^k) (V y) := by rw [nm,dn];exact f
+  have h0 := sz.self C A U V I J T.y d g x hx
+  obtain ⟨lo,hi⟩ := axes.2.1 x
+  exact uz.solve M E r C o j l K b T p k n small c hc (U x) (V x) (V y) w lo hi (axes.2.2 y) full (b.1.2.1 _ _ _ _ le h0) (b.1.2.1 _ _ _ _ le he) e0

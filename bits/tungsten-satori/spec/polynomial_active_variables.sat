@@ -1,0 +1,3 @@
+import modular.polynomial_active_variables
+
+#axioms mvpoly.dimension_active

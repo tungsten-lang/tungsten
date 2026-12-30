@@ -1,0 +1,9 @@
+import modular.polar_coefficient_circle
+
+#axioms ktype.size.ne
+#axioms ktype.polar.circle
+#axioms ktype.avg.combine
+#axioms ktype.polar.value
+#axioms ktype.polar.left
+#axioms ktype.fold
+#axioms ktype.psi.circle

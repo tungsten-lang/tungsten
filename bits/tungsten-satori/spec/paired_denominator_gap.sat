@@ -1,0 +1,6 @@
+import modular.paired_denominator_gap
+
+#axioms cmat.paired_clear.sub
+#axioms cmat.frob.den
+#axioms cmat.paired_clear.frob
+#axioms cmat.paired_clear.gap

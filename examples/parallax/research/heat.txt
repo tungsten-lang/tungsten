@@ -1,0 +1,11 @@
+31 thermal snapshots checked. Peak energy errors 0.00006 J solid and 0.00025 J bath.
+Peak mass errors 0.0019 µg vapor and 1.8609 µg liquid markers.
+W gave 408.90 J to the blood and deposits. Largest sampled local temperature decrease 9.11 K.
+87.4479 mg evaporated, 52.9485 mg recondensed in the bath, 34.4994 mg vented.
+41062 nucleated, 41062 detached, 20673 collapsed, 20389 burst.
+Largest summed moist enthalpy residual 0.0000004 J.
+Detached 62.480414 µg, delivered 0.396084 µg to bath, still aloft 62.084330 µg.
+Dry deposits 235.73060 µg, on W organic 0.00000, carbon 8.07537, ash 2.91038, airborne particulate 12.76553 and gas 149.49889 µg.
+Heat from W into residue 0.604005 J, net chemical release 0.137217 J.
+Peak sampled airborne condensate 1.8586 mg.
+Intro and film agree on all 24 common heat measurements.

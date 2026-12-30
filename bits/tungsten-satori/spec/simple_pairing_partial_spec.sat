@@ -1,5 +1,5 @@
-import simple_pairing_proper
-import simple_pairing_partial
+import simple.pairing_proper
+import simple.pairing_partial
 
 + twi.first (A B : ℕ → ℕ → ℝ) (h : spn.frame 24 300 A B) :
     23 ≤ spn.inside 24 300 A B ∧ 12 ≤ spn.proper 24 300 A B

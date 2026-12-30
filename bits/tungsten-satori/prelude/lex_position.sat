@@ -1,7 +1,7 @@
 -- Each attainable pair has at most one index, and the index
 -- determines the pair. Coordinates are compared lexicographically.
 import lex_index
-import finite_count_algebra
+import finite.count_algebra
 
 + lx.trichotomy (z t : ℝ × ℝ) : lx.lt z t ∨ z = t ∨ lx.lt t z
   by_cases a : fst z < fst t

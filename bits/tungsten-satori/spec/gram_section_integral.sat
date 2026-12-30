@@ -1,0 +1,5 @@
+import modular.gram_section_integral
+
+#axioms sgrid.section.budget
+#axioms sgrid.section.single
+#axioms sgrid.gram_section_integral_le

@@ -1,0 +1,5 @@
+import modular.tensor_peak_energy
+
+#axioms l2.energy.tensor_product
+#axioms l2.energy.tensor_price
+#axioms l2.energy.half_peak

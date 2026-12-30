@@ -1,0 +1,5 @@
+import modular.hua_triangular_reading
+
+#axioms hua.top_values.last
+#axioms hua.top_values.unique
+#axioms hua.top_values.detect

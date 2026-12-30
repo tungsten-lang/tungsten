@@ -1,4 +1,4 @@
-import graph47_partition
+import graph47.partition
 
 + tgr.too_many (F B : ℕ → ℕ → ℝ) (h : srg.regular 165 36 3 9 F) : ¬g47.class 321 F B
   intro g; have t := g47.bound 321 F B h g; omega

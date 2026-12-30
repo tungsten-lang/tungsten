@@ -1,0 +1,81 @@
+-- One copy suffices for the lower comparison. A single coefficient
+-- carries the rounded inverse and every other map has height zero.
+import dyadic.selection
+
++ dr.one (n : ℕ) (x : db.Cell) : (length [x])^n = 1
+  change (1 : ℕ)^n = 1; induction n with n ih
+  · rfl
+  · rw [succ_eq_add_one.nat,pow_succ.nat,ih]; rfl
+
++ dr.unit_output (d n r w x y l : ℕ) :
+    db.output d [db.unit] n r w x y l = db.ab_entry d [db.unit] n r * db.bit (dr.tag w x y l)
+  by_cases zero : l = 0
+  · rw [zero,db.output_zero d _ n r w x y (by rw [db.at_unit]; rfl)]
+    have mul : ∀ (p : Prop) (x : ℝ), (if p then x else 0) = x * db.bit p
+      intro p x; by_cases h : p
+      · simp [h,db.bit]
+      · simp [h,db.bit]
+    simp only [db.p_entry,db.ab_entry,mul]; rw [mul_assoc.real,db.bit_mul]
+    congr 1; congr 1
+    by_cases ok : db.active d [db.unit] n r
+    · have z := ok.2.1; rw [dr.one] at z
+      have a := ok.2.2.1; have b := ok.2.2.2.1
+      rw [db.at_unit] at a b
+      change db.ka r < 1 at a; change db.kb r < 1 at b
+      have ez : db.za r = 0 := by omega
+      have ea : db.ka r = 0 := by omega
+      have eb : db.kb r = 0 := by omega
+      rw [ez,ea,eb]; simp [ok,dr.tag]
+    · simp [ok]
+  · have no : ¬(l < db.degree d (db.at [db.unit] n (db.za r)))
+      rw [db.at_unit]; change ¬(l < 1); omega
+    unfold db.output; rw [if_neg no]; simp [db.bit,dr.tag,zero]
+
++ dr.budget (eps : ℝ) (pe : 0 < eps) (n : ℕ) :
+    ((1 : ℕ) : ℝ) ≤ exp (eps * (n : ℝ) * log 2)
+  rw [cast_one.real]; apply (one_le_exp_iff _).mpr
+  exact mul_nonneg.real _ _ (mul_nonneg.real eps (n : ℝ) (by linarith) (cast_nonneg.real n)) (log_nonneg 2 (by linarith))
+
++ dr.exact (c : ℕ) (x : ℝ) : seg.error c x x
+  use (0 : ℤ); have p := one_div_pos.real _ (pow_pos.real 2 c (by linarith))
+  rw [int_cast_zero.real,mul_zero.real,abs_le.real]; constructor <;> linarith
+
++ dr.residual (c : ℕ) (p : Prop) (x : ℝ) (ok : |1-x| ≤ 1/2^c) :
+    seg.error c (db.bit p) (db.bit p*x)
+  by_cases yes : p
+  · unfold db.bit; rw [if_pos yes,one_mul.real]
+    use (0 : ℤ); rw [int_cast_zero.real,mul_zero.real]; have e : 1-x-0 = 1-x := by ring
+    rw [e]; exact ok
+  · unfold db.bit; rw [if_neg yes,zero_mul.real]; exact dr.exact _ _
+
++ dr.lower_old (d : ℕ) (xs : list db.Cell) (p : 0 < length xs) :
+    db.closed_order d [db.unit] xs
+  intro eps pe c pc
+  refine ⟨c+dr.rate d xs,1,?_⟩; intro n hn
+  obtain ⟨a,ha,b,hb,q,hq,hx⟩ := dr.pick d _ _ (dr.core d _ _ (dr.word d xs n 0))
+  obtain ⟨y,dy,ok⟩ := dr.reciprocal _ (c*n) _ (mul_pos.nat c n pc (by omega)) hx
+  refine ⟨1,by decide,dr.budget eps pe n,dr.take q,dr.takeA a y,dr.takeB b,?_,?_,?_⟩
+  · intro s r z i; unfold dr.take; exact db.bit_height _ _
+  · rw [right_distrib.nat]; exact dr.take_maps _ a b y dy
+  · intro r; rw [one_mul.nat,db.unit_entry,dr.select_closed d _ _ a b q y r (pow_pos.nat (length xs) n p) ha hb hq]
+    exact dr.residual (c*n) (dr.flag d r) _ ok
+
++ dr.lower_new (d : ℕ) (xs : list db.Cell) (p : 0 < length xs) :
+    db.open_order d [db.unit] xs
+  intro eps pe c pc
+  refine ⟨c+dr.rate d xs,0,1,?_⟩; intro n hn
+  obtain ⟨k,hk,a,ha,b,hb,q,hq,hx⟩ := dr.pick_face d _ _ (dr.word d xs n 0)
+  obtain ⟨y,dy,ok⟩ := dr.reciprocal _ (c*n) _ (mul_pos.nat c n pc (by omega)) hx
+  refine ⟨1,by decide,dr.budget eps pe n,dr.take q,dr.takeA a y,dr.takeB b,dr.takeP k,?_,?_,?_,?_⟩
+  · intro s r z i; unfold dr.take; exact db.bit_height _ _
+  · rw [right_distrib.nat]; exact dr.take_maps _ a b y dy
+  · intro w i j l z t u v; unfold dr.takeP; by_cases eq : t = k
+    · rw [if_pos eq]; exact db.bit_height _ _
+    · rw [if_neg eq]; exact dr.zero _
+  · intro r w i j l
+    rw [one_mul.nat,dr.unit_output,db.unit_entry,dr.select_open d _ _ k a b q y r w i j l (pow_pos.nat (length xs) n p) hk ha hb hq]
+    by_cases hit : dr.tag w i j l
+    · have e : db.bit (dr.tag w i j l) = 1 := by unfold db.bit; rw [if_pos hit]
+      rw [e,mul_one.real,mul_one.real]; exact dr.residual (c*n) (dr.flag d r) _ ok
+    · have e : db.bit (dr.tag w i j l) = 0 := by unfold db.bit; rw [if_neg hit]
+      rw [e,mul_zero.real,mul_zero.real]; exact dr.exact _ _

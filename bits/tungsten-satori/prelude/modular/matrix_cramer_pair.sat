@@ -1,0 +1,41 @@
+-- The first block has determinant one. Only the determinant
+-- of the second block is needed for clearing denominators.
+import modular.matrix_cramer_blocks
+
++ cmat.cramer_pair (p d : ℕ) (L T Z : ℕ → ℕ → ℂ) (w x : ℕ → ℂ)
+    (det : cmat.det p L=complex.one) (B : ℝ) (pos : 0≤B)
+    (l : ∀ i<p, ∀ j<p, complex.abs (L i j)≤B)
+    (t : ∀ i<p, ∀ j<d, complex.abs (T i j)≤B)
+    (z : ∀ i<d, ∀ j<d, complex.abs (Z i j)≤B)
+    (first : ∀ i<p, complex.abs (complex.add (cmat.apply p L w i) (cmat.apply d T x i))≤B)
+    (second : ∀ i<d, complex.abs (cmat.apply d Z x i)≤B) (k : ℕ) (hk : k<p) :
+    complex.abs (complex.mul (cmat.det d Z) (w k))≤(((p+d:ℕ):ℝ)*B)^(p+d)
+  set A := chsp.blk p L T (fun _ _ => complex.zero) Z with hA
+  have diag : cmat.det (p+d) A=cmat.det d Z
+    have e : cmat.det (p+d) A=complex.mul (cmat.det p L) (cmat.det d Z)
+      apply cmat.det_upper_split p d A L Z
+      · intro i hi j hj; rw [hA]; unfold chsp.blk; rw [if_pos hi,if_pos hj]
+      · intro i hi j hj; rw [hA]; unfold chsp.blk; rw [if_neg (by omega),if_pos hj]
+      intro i hi j hj
+      have u : p+i-p=i := by omega
+      have v : p+j-p=j := by omega
+      rw [hA]; unfold chsp.blk; rw [if_neg (by omega),if_neg (by omega),u,v]
+    rw [e,det,complex.one_mul]
+  have entries : ∀ i<p+d, ∀ j<p+d, complex.abs (A i j)≤B
+    intro i hi j hj; rw [hA]; unfold chsp.blk
+    by_cases a : i<p
+    · rw [if_pos a]; by_cases b : j<p
+      · rw [if_pos b]; exact l i a j b
+      rw [if_neg b]; exact t i a _ (by omega)
+    rw [if_neg a]; by_cases b : j<p
+    · rw [if_pos b,complex.abs_zero]; exact pos
+    rw [if_neg b]; exact z _ (by omega) _ (by omega)
+  have out : ∀ i<p+d, complex.abs (cmat.apply (p+d) A (cmat.stack_vec p w x) i)≤B
+    intro i hi; rw [hA,cmat.block_apply]
+    by_cases a : i<p
+    · rw [if_pos a]; exact first i a
+    have zero : cmat.apply p (fun _ _ => complex.zero) w (i-p)=complex.zero
+      unfold cmat.apply; apply csum.zero_of_all_zero; intro t ht; rw [complex.zero_mul]
+    rw [if_neg a,zero,complex.zero_add]; exact second _ (by omega)
+  have res := cmat.cramer_bound (p+d) A (cmat.stack_vec p w x) ((p+d:ℕ):ℝ) B (by linarith) pos entries out k (by omega)
+  rw [diag] at res; unfold cmat.stack_vec at res; rw [if_pos hk] at res; exact res

@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Apply the relation of slope c to (e,x) and its transformed pair.
+-- This transports the scalar on e to x without additivity of V.
+import modular.taylor_cyclic_graphs
+
++ tz.cross (A : CommRing σ) (J : σ → Prop) (s c e x z v : σ)
+    (a : sz.cong A J (A.mul s e) z) (b : sz.cong A J (A.mul c e) x)
+    (f : sz.cong A J (A.mul c z) v) : sz.cong A J (A.mul s x) v
+  intro y hy
+  rw [pz.exchange A y s,←b y hy,←f y hy,pz.exchange A y c z,←a y hy,
+    pz.exchange A y c,pz.exchange A y s,pz.exchange A s c]
+
++ tz.transport (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (A : CommRing σ) (U V : σ → σ) (I J : σ → Prop) (o : iz.model M E r)
+    (q : ℕ) (h : tz.pencil M A U V I J) (e : σ) (cyc : tz.cyclic A I J e)
+    (s : σ) (u : tz.anchor M A U J e s q)
+    (x v : σ) (hx : sz.ann A I x) (f : tz.relate M q (V x) (V v)) :
+    sz.cong A J (A.mul s x) v
+  obtain ⟨z,g,eq⟩ := u
+  obtain ⟨c,p⟩ := cyc.2 x hx
+  have y := tz.line_map M E r A U V I J o q c (h.2.2 c) e z x v g f cyc.1 p
+  exact tz.cross A J s c e x z v eq p y.2
+
++ tz.error (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ) (I J : σ → Prop)
+    (o : iz.model M E r) (j : ez.stable M C) (l : bz.linear C)
+    (z : α) (d : ℝ) (g : sz.graph C A U V I J z d)
+    (q : ℕ) (h : tz.pencil M A U V I J) (e : σ) (cyc : tz.cyclic A I J e)
+    (s : σ) (u : tz.anchor M A U J e s q) (x y : σ) (hx : sz.ann A I x)
+    (hy : sz.cong A J (A.mul s x) y) :
+    ∃ a, C.H z d a ∧ M.A.J.add (sz.num M.A q (V x)) a=sz.den M.A q (V y)
+  obtain ⟨v,f⟩ := tz.column M E r o q V h.2.1 x
+  have hv := tz.transport M E r A U V I J o q h e cyc s u x v hx f
+  have b := sz.scale A I x s hx
+  obtain ⟨w,t,k⟩ := sz.slide M E r C o j l z d (U (A.mul s x)) (V v) (V y) ((g (A.mul s x) v).mpr ⟨b,hv⟩) ((g (A.mul s x) y).mpr ⟨b,hy⟩)
+  refine ⟨sz.den M.A q w,(sz.den_unit M E r o _ (j.2.1 z d) q w).mpr t,?_⟩
+  rw [←j.1] at k
+  unfold tz.relate at f;rw [f,←k];unfold sz.den
+  rw [rz.distrib M.A o.1.1.1.1,rz.distrib M.A o.1.1.1.1]

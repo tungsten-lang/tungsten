@@ -1,0 +1,83 @@
+-- Test a linear reading on the basis of a metric frame.
+import algebra.column_span_frame
+import algebra.compressed_arch
+import algebra.metric_reading_kernel
+
++ MetricFrame.reading_on_span (F : MetricFrame) (r : Vec F.ambient) (v : Vec F.ambient) (mem : F.contains v) :
+    ∃ c : Vec F.dim, csum F.ambient (fun i => complex.mul (r i) (v i))=
+      csum F.dim (fun j => complex.mul (cmat.mul F.ambient (fun _ => r) F.basis 0 j) (c j))
+  obtain ⟨c,h⟩ := mem
+  use c
+  have same : csum F.ambient (fun i => complex.mul (r i) (v i))=
+      csum F.ambient (fun i => complex.mul (r i) (F.synthesize c i))
+    apply csum.congr; intro i ii; rw [h i ii]
+  have law := cmat.apply_mul_fun F.ambient F.dim (fun (_ : ℕ) => r) F.basis c
+  have entry : cmat.apply F.dim (cmat.mul F.ambient (fun _ => r) F.basis) c 0=
+      cmat.apply F.ambient (fun _ => r) (F.synthesize c) 0
+    unfold MetricFrame.synthesize; rw [law]
+  rw [same]; unfold cmat.apply at entry; exact entry.symm
+
++ MetricFrame.reading_nonzero_iff_basis (F : MetricFrame) (r : Vec F.ambient) :
+    (∃ v : Vec F.ambient, F.contains v ∧ csum F.ambient (fun i => complex.mul (r i) (v i))≠complex.zero) ↔
+      ∃ j<F.dim, csum F.ambient (fun i => complex.mul (r i) (F.basis i j))≠complex.zero
+  constructor
+  · intro witness; obtain ⟨v,mem,nz⟩ := witness
+    obtain ⟨c,eq⟩ := MetricFrame.reading_on_span F r v mem
+    by_contra no; apply nz; rw [eq]; apply csum.zero_of_all_zero
+    intro j jj
+    have zero : csum F.ambient (fun i => complex.mul (r i) (F.basis i j))=complex.zero
+      by_contra nonzero; exact no ⟨j,jj,nonzero⟩
+    unfold cmat.mul; rw [zero,complex.zero_mul]
+  · intro hit; obtain ⟨j,jj,nz⟩ := hit
+    use fun i => F.basis i j; exact ⟨MetricFrame.basis_mem F j jj,nz⟩
+
++ MetricFrame.reading_unit_of_basis (F : MetricFrame) (r : Vec F.ambient)
+    (j : ℕ) (jj : j<F.dim) (hit : csum F.ambient (fun i => complex.mul (r i) (F.basis i j))≠complex.zero) :
+    ∃ v : Vec F.ambient, F.contains v ∧ csum F.ambient (fun i => complex.mul (r i) (v i))=complex.one
+  set x := csum F.ambient (fun i => complex.mul (r i) (F.basis i j)) with hx
+  set u := fun i => complex.mul (complex.inv x) (F.basis i j) with hu
+  have nz : x≠complex.zero := hit
+  use u; constructor
+  · use fun i => complex.mul (complex.inv x) (cmat.id i j)
+    intro i ii; rw [hu]; unfold MetricFrame.synthesize cmat.apply
+    have collect : ∀ k<F.dim, complex.mul (F.basis i k) (complex.mul (complex.inv x) (cmat.id k j))=
+        complex.mul (complex.inv x) (complex.mul (F.basis i k) (cmat.id k j))
+      intro k kk; ring
+    rw [csum.congr F.dim _ _ collect,csum.scale_left]
+    have id := cmat.mul_id_right F.dim F.basis i j jj
+    unfold cmat.mul at id; rw [id]
+  · rw [hu]
+    have collect : ∀ i<F.ambient, complex.mul (r i) (complex.mul (complex.inv x) (F.basis i j))=
+        complex.mul (complex.inv x) (complex.mul (r i) (F.basis i j))
+      intro i ii; ring
+    rw [csum.congr F.ambient _ _ collect,csum.scale_left,←hx,complex.inv_mul_cancel x nz]
+
+#axioms MetricFrame.reading_on_span
+#axioms MetricFrame.reading_nonzero_iff_basis
+#axioms MetricFrame.reading_unit_of_basis
+
++ MetricFrame.exists_two_row_kernel (n : ℕ) (G : Mat n n) (r s : Vec n) (pd : cmat.is_pd n G) :
+    ∃ F : MetricFrame, F.ambient=n ∧ F.metric=G ∧ F.regular ∧ F.dim≤n ∧ n≤F.dim+2 ∧
+      ∀ v : Vec n, F.contains v ↔ csum n (fun i => complex.mul (r i) (v i))=complex.zero ∧
+        csum n (fun i => complex.mul (s i) (v i))=complex.zero
+  set R := MetricFrame.row_kernel n G r with hR
+  have base := MetricFrame.row_kernel_spec n G r pd; rw [←hR] at base
+  obtain ⟨a,m,d,reg,ker⟩ := base
+  have lower : n≤R.dim+1
+    by_cases hit : ∃ i<n, r i≠complex.zero
+    · rw [if_pos hit] at d; omega
+    · rw [if_neg hit] at d; omega
+  have upper : R.dim≤n
+    by_cases hit : ∃ i<n, r i≠complex.zero
+    · rw [if_pos hit] at d; omega
+    · rw [if_neg hit] at d; omega
+  set F := R.cut s with hF
+  have next := MetricFrame.cut_spec R s reg (by rw [a,m]; exact pd)
+  rw [←hF] at next
+  obtain ⟨fa,fm,fr,fd,fker,_⟩ := next
+  use F; refine ⟨by rw [fa,a],by rw [fm,m],fr,?_,?_,?_⟩
+  · cases fd with eq drop; (omega); omega
+  · cases fd with eq drop; (omega); omega
+  · intro v; rw [fker v,a,ker v]
+
+#axioms MetricFrame.exists_two_row_kernel

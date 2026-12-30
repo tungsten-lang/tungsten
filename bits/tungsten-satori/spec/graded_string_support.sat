@@ -1,0 +1,5 @@
+import modular.graded_string_support
+
+#axioms cuwa.string_block.early
+#axioms cuwa.string_block.support
+#axioms cuwa.string_block.pair

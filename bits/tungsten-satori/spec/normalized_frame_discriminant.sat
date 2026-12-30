@@ -1,0 +1,5 @@
+import modular.normalized_frame_discriminant
+
+#axioms cprod_c.norm_product
+#axioms cuwa.scaled_gram.det
+#axioms cuwa.frame_disc.scale

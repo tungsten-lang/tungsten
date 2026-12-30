@@ -1,4 +1,4 @@
-import finite_eighteen_action
+import finite.eighteen_action
 import finite_thin_kernel_spec
 
 -- Exercise the model on four coordinate vectors and the six edge slots.

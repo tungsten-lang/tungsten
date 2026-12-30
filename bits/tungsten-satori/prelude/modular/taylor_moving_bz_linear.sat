@@ -1,0 +1,220 @@
+-- Satori adaptation via abc-lean, 6b1a33c1a32933e35fb9584b09ac00f74f4eea16. See NOTICE and LICENSE.
+import modular.taylor_row_orbit
+
+-> ac.bz_linear (C : SectionChart α σ) : Prop :=
+  zx.module C.J ∧
+  (∀ z t x y, C.H z t x → C.H z t (C.J.add x y) → C.H z t y) ∧
+  (∀ z t x y, C.H z t x → C.H z t y → C.H z t (C.J.add x y))
+
++ ac.ez_scaled (P : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (b : bz.base C K) (l : ac.bz_linear C) (g : ez.stable P C)
+    (X : ℕ → α) (c t : ℝ) (p : 0<t) (i : ℕ) (a : az.grid C.H C.U c (X i))
+    (R : ℕ) (h : bz.bound C.J C.H (X i) ((R:ℝ)/t)) :
+    ez.fibre P (ez.rows C X c t i) R
+  have m := a.2
+  have z := g.1
+  unfold ez.fibre ez.linear ez.range ez.rows
+  refine ⟨⟨?_,?_,?_,?_⟩,?_,?_⟩
+  · intro u;rw [z];exact b.2.2.2.1 _ _
+  · intro u w v e f
+    have d : u/t≤w/t := by nlinarith [bz.rescale t u p,bz.rescale t w p]
+    exact (m _ v).mpr (b.1.2.1 _ _ _ v d ((m _ v).mp f))
+  · intro u x y e;rw [z]
+    constructor
+    · exact l.2.1 _ _ _ _ e
+    exact l.2.2 _ _ _ _ e
+  · intro r s d u v;exact g.2.2 r s d _ _ v
+  · intro u v
+    have f := bz.rescale t u p
+    have d := bz.rescale t (R:ℝ) p
+    constructor
+    · intro w;exact (m _ v).mpr ((h (u/t) v).1 (by nlinarith))
+    intro w e;rw [z];exact (h (u/t) v).2 (by nlinarith) ((m _ v).mp e)
+  intro u;exact g.2.1 _ _
+
+-> ac.ez_valid (P : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (n : ℕ) : Prop :=
+  bz.base C K ∧ ac.bz_linear C ∧ ez.stable P C ∧ 0<c ∧
+  bz.weights (az.grid C.H C.U c) n X ∧ bz.range C.J C.H n X c L
+
++ ac.ez_coarse_list (P : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (n : ℕ) (h : ac.ez_valid P C K X c L n) :
+    ez.list P (ez.rows C X c c) L n
+  obtain ⟨b,l,g,u,w,r⟩ := h;intro i t
+  exact ac.ez_scaled P C K b l g X c c u i (w i t) _ (r i t)
+
++ ac.ez_fine_list (P : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (n : ℕ) (h : ac.ez_valid P C K X c L n)
+    (q : ℕ) (p : 0<q) :
+    ez.list P (ez.rows C X c ((q:ℝ)*c)) (cz.multiply L q) n
+  obtain ⟨b,l,g,u,w,r⟩ := h;intro i t
+  have a := (cast_pos.real q).mpr p
+  have e : ((cz.multiply L q i:ℕ):ℝ)/((q:ℝ)*c)=(L i:ℝ)/c
+    unfold cz.multiply;rw [cast_mul.real];field_simp <;> ring
+  apply ac.ez_scaled P C K b l g X c _ (mul_pos.real _ _ a u) i (w i t)
+  rw [e];exact r i t
+
++ ac.ez_original (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (C : SectionChart α σ) (K : ResidueCone α) (X : ℕ → α) (c : ℝ)
+    (L : ℕ → ℕ) (n : ℕ) (h : ac.ez_valid P C K X c L n) (d : ℕ) (x : ℕ → σ) :
+    P.mem (ez.D P E (ez.rows C X c c) L E.top n (d+1)) x ↔
+    ez.poly P.A (d+1) x ∧ bz.gamma C.J C.H n X c L d x
+  rw [ez.membership P E b _ _ _ (ac.ez_coarse_list P C K X c L n h)]
+  have p := h.2.2.2.1
+  have e := h.2.2.1.1
+  constructor
+  · intro z;refine ⟨z.1,?_⟩;intro i t j u
+    have f := z.2 i t j (by omega)
+    unfold ez.Y ez.rows ez.jet at f;rw [bz.fixed c p,e] at f;exact f
+  intro z;refine ⟨z.1,?_⟩;intro i t j u
+  unfold ez.Y ez.rows ez.jet;rw [bz.fixed c p,e];exact z.2 i t j (by omega)
+
++ ac.ez_advance (P : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (n : ℕ) (h : ac.ez_valid P C K X c L n)
+    (q : ℕ) (p : 0<q) (s : ℕ) (l : s<n) (g : ez.ramifies P.A s q)
+    (a : ez.algebra P.A) (d : ℕ) (x : ℕ → σ) (u : ez.poly P.A (d+1) x)
+    (i j : ℕ) (t : i<d+1) (v : j<q)
+    (z : ez.Y (ez.rows C X c c) L s i (ez.jet P.A s (d+1) x i)) :
+    ez.Y (ez.rows C X c ((q:ℝ)*c)) (cz.multiply L q) s (i*q+j)
+      (ez.jet P.A s (d*q+1) (ez.subst P.A q x) (i*q+j))
+  have e : (d+1)*q=d*q+q := by ring
+  have w := ez.extend P.A a s _ _ (ez.inflate P.A q p x d u) (i*q+j) ((d+1)*q) (by omega)
+  rw [←w,ez.expansion P.A a s q p g _ _ u i t j v]
+  by_cases m : j=0
+  · unfold ez.Y ez.rows cz.multiply
+    rw [if_pos m,cz.round _ _ _ _ v c h.2.2.2.1]
+    unfold ez.Y ez.rows at z;rw [bz.fixed c h.2.2.2.1] at z;exact z
+  rw [if_neg m];exact (ac.ez_fine_list P C K X c L n h q p s l).1.1 _
+
++ ac.ez_transport (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (C : SectionChart α σ) (K : ResidueCone α) (X : ℕ → α) (c : ℝ)
+    (L : ℕ → ℕ) (n : ℕ) (h : ac.ez_valid P C K X c L n)
+    (q : ℕ) (p : 0<q) (g : ∀ s<n, ez.ramifies P.A s q) (d : ℕ) (x : ℕ → σ)
+    (y : P.mem (ez.D P E (ez.rows C X c c) L E.top n (d+1)) x) :
+    P.mem (ez.D P E (ez.rows C X c ((q:ℝ)*c)) (cz.multiply L q) E.top n (d*q+1)) (ez.subst P.A q x)
+  have z := (ez.membership P E b _ _ _ (ac.ez_coarse_list P C K X c L n h) _ x).mp y
+  apply (ez.membership P E b _ _ _ (ac.ez_fine_list P C K X c L n h q p) _ _).mpr
+  refine ⟨ez.inflate P.A q p x d z.1,?_⟩
+  intro s l j t
+  have e : (d+1)*q=d*q+q := by ring
+  have f : j/q<d+1 := (div_lt_iff_lt_mul.nat j (d+1) q p).mpr (by omega)
+  have w := ac.ez_advance P C K X c L n h q p s l (g s l) b.1.1.1 d x z.1 _ _
+    f (mod_lt.nat j q p) (z.2 s l _ f)
+  have u : j/q*q+j%q=j := by rw [mul_comm.nat,div_add_mod.nat]
+  rw [u] at w;exact w
+
++ ac.ez_enclose (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (C : SectionChart α σ) (K : ResidueCone α) (X : ℕ → α)
+    (c : ℝ) (L : ℕ → ℕ) (n : ℕ) (h : ac.ez_valid P C K X c L n)
+    (q : ℕ) (p : 0<q) (f : τ → τ) (g : ez.cover P E n q f) (d : ℕ) :
+    E.le (f (ez.span P E (ez.rows C X c c) L n E.top d))
+      (ez.span P E (ez.rows C X c ((q:ℝ)*c)) (cz.multiply L q) n E.top (d*q))
+  have t := ac.ez_coarse_list P C K X c L n h
+  have u := ac.ez_fine_list P C K X c L n h q p
+  set Z := ez.rows C X c c with eq
+  set Y := ez.rows C X c ((q:ℝ)*c) with ey
+  set M := cz.multiply L q with em
+  set x := ez.span P E Z L n E.top d with ex
+  have l : ez.small P (d+1) (ez.D P E Z L E.top n (d+1)) := ez.fit P E b.1 Z L n t E.top (d+1)
+  obtain ⟨V,w⟩ := g.2.1 d _ l
+  have a : P.B.le V (ez.D P E Y M (f x) n (d*q+1))
+    rw [ez.intersection P E b.1 Y M n u]
+    apply (b.1.1.1.2.2.1 _ _).mpr;intro y z
+    obtain ⟨v,j,k⟩ := (w y).mp z
+    rw [←k,ez.meet P b.1.1.1]
+    constructor
+    · apply g.2.2.2 x d v
+      rw [ex];exact (b.1.1.1.2.2.1 _ _).mp (ez.gc P E b.1 _ _ l) v j
+    rw [ey,em];rw [eq] at j
+    exact ac.ez_transport P E b.1 C K X c L n h q p (by intro s m;exact g.1 s (by omega)) d v j
+  have e := dz.image_le P.B b.1.1.1.2.1 _ _ (ez.O P n 1 (d*q+1)) a
+  rw [←ez.preserved P E r b d _ l n q p (g.1 n (by omega)) V w] at e
+  rw [ez.unmarked P E b.1 Z L n t,ez.unmarked P E b.1 Y M n u,←ex] at e
+  have j := ez.parts P E b.1 Y M n u (f x) (d*q)
+  have m := b.1.2.1.2.2.2.1 _ _ j.1
+  have z := m.2 (by linarith [m.1,g.2.2.1 x])
+  rw [←z];exact j.2
+
++ ac.ez_multiple (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (C : SectionChart α σ) (K : ResidueCone α) (X : ℕ → α)
+    (c : ℝ) (L : ℕ → ℕ) (n : ℕ) (h : ac.ez_valid P C K X c L n) (a : τ → ℕ → ℝ)
+    (q : ℕ) (p : 0<q) (f : τ → τ) (g : ez.cover P E n q f)
+    (z : τ → ℕ → ℝ) (u : ez.pairing P E (ez.rows C X c ((q:ℝ)*c)) (cz.multiply L q) n z) :
+    dz.multiple P.B (ez.coarse P E C X c L n a) (ez.fine P E C X c L n q z)
+      (fun i => az.rank C.H r (X i)) c q f
+  have v := ac.ez_fine_list P C K X c L n h q p
+  have w := ac.ez_coarse_list P C K X c L n h
+  exact ⟨ez.supply P E r b _ _ n v z u,by rfl,by rfl,ez.N_mul L n q,
+    ez.free P E r b C X c c L n w a,ez.free P E r b C X c _ _ n v z,by rfl,g.2.2.1,
+    ac.ez_enclose P E r b C K X c L n h q p f g⟩
+
+-> ac.system (M : JetGeometry σ η) (C : SectionChart α σ)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (d n : ℕ) : η :=
+  nat_rec (M.all (d+1)) (fun s V =>
+    ez.cut M s (d+1) (fun i => C.H (X s) (((L s:ℝ)-(i:ℝ))/c)) V (d+1)) n
+
++ ac.system_mem (M : JetGeometry σ η) (C : SectionChart α σ)
+    (e : ez.ambient M) (j : ez.stable M C) (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ)
+    (d n : ℕ) :
+    ∀ x, M.mem (ac.system M C X c L d n) x ↔ ez.poly M.A (d+1) x ∧ bz.gamma M.A.J C.H n X c L d x
+  induction n with x n ih x
+  · unfold ac.system;rw [nat_rec_zero,e.2.1.1]
+    constructor
+    · intro a;refine ⟨a,?_⟩;intro i hi;omega
+    intro g;exact g.1
+  have step : ac.system M C X c L d (n+1)=ez.cut M n (d+1)
+      (fun i => C.H (X n) (((L n:ℝ)-(i:ℝ))/c)) (ac.system M C X c L d n) (d+1)
+    rw [←succ_eq_add_one.nat n];unfold ac.system;rw [nat_rec_succ]
+  have ok : ∀ i : ℕ, M.ok (C.H (X n) (((L n:ℝ)-(i:ℝ))/c))
+    intro i;exact j.2.1 _ _
+  have small : ∀ y, M.mem (ac.system M C X c L d n) y → ez.poly M.A (d+1) y
+    intro y h;exact ((ih y).mp h).1
+  rw [succ_eq_add_one.nat,step,ez.conditions M e.1 e.2.1 n (d+1) _ ok _ small (d+1) x,ih x]
+  constructor
+  · intro h;refine ⟨h.1.1,?_⟩;intro i hi t ht
+    by_cases last : i=n
+    · rw [last];exact h.2 t (by omega)
+    exact h.1.2 i (by omega) t ht
+  intro g;refine ⟨⟨g.1,?_⟩,?_⟩
+  · intro i hi t ht;exact g.2 i (by omega) t ht
+  intro t ht;exact g.2 n (by omega) t (by omega)
+
++ ac.system_span (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (o : iz.model M E r) (j : ez.stable M C)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (d n : ℕ) (v : σ) :
+    iz.span M E r d (bz.gamma M.A.J C.H n X c L d) v ↔
+      iz.view M E r (E.gen (ac.system M C X c L d n)) v
+  exact iz.recover_span M E r o d _ (ez.support M.A.J C.H n X c L d) _ (ac.system_mem M C o.1.1 j X c L d n) v
+
++ ac.system_eq (M : JetGeometry σ η) (E : SectionFamily τ η) (o : ez.model M E)
+    (C : SectionChart α σ) (K : ResidueCone α) (X : ℕ → α) (c : ℝ)
+    (L : ℕ → ℕ) (n : ℕ) (h : ac.ez_valid M C K X c L n) (d : ℕ) :
+    ac.system M C X c L d n=ez.D M E (ez.rows C X c c) L E.top n (d+1)
+  have s := h.2.2.1
+  apply o.1.1.2.2.2.1
+  intro x
+  rw [ac.system_mem M C o.1 s X c L d n x,ac.ez_original M E o C K X c L n h d x,s.1]
+
++ ac.iz_specialize (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : iz.model P E r) (C : SectionChart α σ) (K : ResidueCone α)
+    (z : C.span=iz.span P E r) (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ)
+    (n : ℕ) (h : ac.ez_valid P C K X c L n) (d : ℕ) (v : σ) :
+    C.span d (bz.gamma C.J C.H n X c L d) v ↔
+      iz.view P E r (ez.span P E (ez.rows C X c c) L n E.top d) v
+  have s := h.2.2.1
+  have g := ac.system_span P E r C b s X c L d n v
+  rw [ac.system_eq P E b.1 C K X c L n h d,s.1] at g
+  rw [z];exact g
+
++ ac.iz_lifts (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : iz.model P E r) (C : SectionChart α σ) (K : ResidueCone α)
+    (z : C.span=iz.span P E r) (a : bz.base C K) (l : ac.bz_linear C) (s : ez.stable P C) :
+    gz.lifts C
+  intro X c p w L f d v u
+  have h : ac.ez_valid P C K X c L 3 := ⟨a,l,s,p,w,f⟩
+  have q := ac.ez_coarse_list P C K X c L 3 h
+  have m : ez.small P (d+1) (ez.D P E (ez.rows C X c c) L E.top 3 (d+1)) := ez.fit P E b.1 _ _ 3 q E.top (d+1)
+  have j := (ac.iz_specialize P E r b C K z X c L 3 h d v).mp u
+  obtain ⟨x,i,t⟩ := iz.value P E r b d _ m (ez.unmarked P E b.1 _ _ 3 q E.top d) v j
+  unfold ez.jet at t;rw [s.1] at t
+  exact ⟨x,((ac.ez_original P E b.1 C K X c L 3 h d x).mp i).2,t⟩

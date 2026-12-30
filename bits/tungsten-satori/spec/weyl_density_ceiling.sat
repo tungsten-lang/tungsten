@@ -1,0 +1,5 @@
+import modular.weyl_density_ceiling
+
+#axioms real_prod.uniform_abs
+#axioms bframe.weyl_numerator.ceiling
+#axioms bframe.density.ceiling

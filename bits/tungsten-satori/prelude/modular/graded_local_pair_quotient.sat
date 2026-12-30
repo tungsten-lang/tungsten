@@ -1,0 +1,26 @@
+-- Principal congruence controls one mixed entry, with independent
+-- integral lifts at w and its conjugate.
+import modular.graded_chart_pairing_lifts
+
++ cuwa.reading.quotient_integral (n : ℕ) (w : ℂ → ℝ) (fw : cfin_place w)
+    (H A B J T S L : ℕ → ℕ → ℂ) (nz : cmat.det n A≠complex.zero) (iso : cmat.is_unitary n H A)
+    (inv : cmat.eq_on n (cmat.mul n J T) cmat.id) (rev : cmat.eq_on n (cmat.mul n L S) cmat.id)
+    (gram : cmat.is_val_int w n (cuwa.gram n H T S)) (g : ℂ) (pos : g≠complex.zero)
+    (pr : cmat.principal n w (w g) (cuwa.position n J T (cmat.mul n (cmat.inv n A) B)))
+    (x y : ℕ → ℂ) (a : ∀ t<n, cm_conj_place w (cmat.apply n L x t)≤1)
+    (d : ∀ t<n, w (cmat.apply n J y t)≤1) :
+    w (complex.mul (complex.inv g)
+      (complex.neg (complex.sub (cmat.pairing n H (cmat.apply n A x) (cmat.apply n B y)) (cmat.pairing n H x y))))≤1
+  have r := cuwa.local_row.integral w fw n H T S L rev gram x a
+  obtain ⟨p,pw⟩ := fw
+  have clear : ∀ i<n, ∀ j<n, w (complex.mul complex.one
+      (complex.mul (cuwa.local_row n H T x i) (cmat.apply n J y j)))≤1
+    intro i hi j hj; rw [complex.one_mul,cpadic_place.mul p w pw]
+    have u := mul_le_mul.real _ _ _ _ (r i hi) (d j hj) (cpadic_place.nonneg p w pw _) (by linarith)
+    linarith [u]
+  have z := cuwa.reading.principal p n w pw _ _ _ complex.one g pr clear
+  rw [complex.one_mul] at z
+  have h := mul_le_mul_of_nonneg_left.real _ _ _ z (cpadic_place.nonneg p w pw (complex.inv g))
+  rw [←cpadic_place.mul p w pw (complex.inv g) g,complex.inv_mul_cancel _ pos,cpadic_place.one p w pw] at h
+  rw [cuwa.reading.transition n H A B J T nz iso inv,cpadic_place.mul p w pw,cpadic_place.neg p w pw]
+  exact h

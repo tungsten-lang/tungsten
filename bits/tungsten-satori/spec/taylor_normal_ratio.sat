@@ -1,0 +1,5 @@
+import modular.taylor_normal_ratio
+
+#axioms ab.power
+#axioms ab.den
+#axioms ab.num

@@ -80,10 +80,16 @@ class UniformTest(unittest.TestCase):
         missing = uniform.audit(self.rows).keys() & uniform.gaps(candidate, candidate=True)[0].keys()
         self.assertEqual(uniform.config(build="layers"),
                          dict(uniform.config(), executable_sha256=uniform.LAYERS_RELEASE))
-        self.assertEqual(Counter(row["mode"] for row in rows), {"independent-drat": 4, "color-drat": 1, "heavy": 1})
+        self.assertEqual(Counter(row["mode"] for row in rows), {"independent-drat": 4, "color-drat": 1, "heavy": 2})
+        recovered, = [row for row in rows if "recovered_trial_sha256" in row]
+        earlier, = [row for row in json.loads(uniform.CAPACITY.read_text())
+                    if row["instanceid"] == recovered["instanceid"]]
+        for field in ("input_sha256", "proof_sha256", "proof_bytes"):
+            self.assertEqual(recovered[field], earlier[field])
+        self.assertNotEqual(recovered["solver_sha256"], earlier["solver_sha256"])
         self.assertTrue(all(row["instanceid"] in missing for row in rows))
         previous, undecided = uniform.gaps(rows, build="layers")
-        self.assertEqual((len(previous), len(undecided)), (352, 42))
+        self.assertEqual((len(previous), len(undecided)), (351, 42))
         with self.assertRaises(ValueError):
             uniform.gaps(rows, candidate=True)
         with self.assertRaises(ValueError):

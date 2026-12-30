@@ -41,7 +41,7 @@ The result counts once, with the first generation and replay times.
 
 ## Subset and two-color proofs
 
-The [new measurements](sc2024-layers.json) cover six of the same 20
+The [new measurements](sc2024-layers.json) cover seven of the same 20
 gaps. All use the same executable and configuration as each
 other, with only the executable digest changed from the earlier releases.
 Each run starts with the original CNF and an empty output directory.
@@ -57,11 +57,15 @@ to audit this release on its own.
 | `1-ZC-512-K-67` | 0.843443 | 31.059487 | 309,484,878 |
 | `VanDerWaerden_2-3-14_186` | 143.311543 | 239.994210 | 1,023,795,390 |
 | `ctl_4291_567_2_unsat-sc2013` | 921.662989 | 1612.541459 | 1,398,439,121 |
+| `Dodecahedron-k7` | 4040.507209 | 3721.473557 | 6,842,138,037 |
 
-The scheduling run reproduced the earlier proof digest and passed a
-fresh replay. Dodecahedron generated a matching trace in 4040.507209
-seconds. Its replay was interrupted, so the six checked rows exclude it.
-The results from the two executables are audited separately.
+Scheduling and Dodecahedron reproduced the earlier proof digests and
+passed fresh replays. After three interrupted checks of Dodecahedron,
+the runner verified the saved generation record, matched the exact
+uncompressed size and SHA-256 of the archived trace, then streamed it
+through `drat-trim -w` against the original CNF. The table records the
+successful replay from the beginning. The results from the two executables
+are audited separately.
 
 ### Counting selected subsets
 

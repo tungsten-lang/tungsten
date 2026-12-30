@@ -1,0 +1,104 @@
+Source baseline
+ffddf62de2e8ad506a40fe36cddc9237281f491a
+Carnage
+19b585d58047d238d7ab10b63c84f36bcf780094
+Compiler fingerprints
+d29d32f5e75822595dda781984d8dfc48d541ba3eb435365d601efca0e0a79c7  build/carnage/previous/bin/tungsten-compiler
+46ec1ba0727ea5e856b80099bf77a16200caa61b0d0b76bfcb6b73542b2d89e9  bin/tungsten-compiler
+6b5ba1f74eaaabdae5556b6296b14197f94e7b8a78099dddf6cee22886cc4aee  bits/tungsten-cinder/bin/cinder
+82d7d7f90e8624dbef580f71fae10343ad043ffd78d9c85b5fa2447592798645  build/carnage/tool/release/carnage
+tungsten-compiler-build-v1
+compiler_sha256=46ec1ba0727ea5e856b80099bf77a16200caa61b0d0b76bfcb6b73542b2d89e9
+installable=0
+verified=1
+release=1
+cpu=native
+Original and preceding release checks
+build/carnage/baseline-build.log:    VERIFIED stage 1 .ll == stage 2 .ll (129ms)
+build/carnage/session-before-build.log:    VERIFIED stage 1 .ll == stage 2 .ll (228ms)
+Session release bootstrap
+
+==> Runtime: pure-Tungsten runtime (core/runtime/*.w)
+    CACHED runtime  122ms
+
+==> Stage 0: implementations/c VM
+    CACHED stage0    0ms
+
+==> Stage 1: implementations/c VM compiles tungsten.w
+    built  stage1 35509ms
+
+==> Cinder: zero-C direct compiler & linker
+    built  cinder 33305ms
+
+==> Stage 2: Stage-1 binary compiles tungsten.w (zero-C Cinder)
+    built  stage2 34906ms
+
+    VERIFIED stage 1 .ll == stage 2 .ll (158ms)
+
+    staged    bin/tungsten-compiler (C VM) (dev — not installable)
+
+==> Compiler images
+    built   build/compiler-images/tungsten-metal 44478ms
+    built   build/compiler-images/tungsten-repl 44822ms
+
+==> Bits: skipped
+
+==> Done (compiler 104109ms, runtime 149ms, bits: skipped 0ms)
+
+Focused checks
+native-session
+session done 0 link core=miss slots=2 runner=73419
+session done 0 check-full
+session done 0 check-hit
+session done 23 reuse runner=73419
+session done 0 check-edit leaves=1
+session done 0 patch objects=1 runner=73419
+session done 17 patch objects=2 runner=73419
+session done 17 reuse runner=73419
+session done 0 patch objects=1 runner=73419
+session done 0 link core=memory slots=2 runner=73840
+session done 23 link core=memory slots=2 runner=74009
+session done 0 link core=memory slots=2 runner=74131
+session done 1 check-full
+session done 1 error
+session done 1 check-full
+session done 0 link core=memory slots=2 runner=74256
+session done 1 error
+session done 0 link core=memory slots=2 runner=74692
+session done 0 link core=memory slots=1 runner=74887
+session done 23 reuse runner=74887
+session done 0 reuse runner=74887
+session done 1 error
+session done 0 link core=hit slots=1 runner=75288 renew
+session done 0 check-full renew
+session done 0 check-edit leaves=1 renew
+session done 17 patch objects=1 runner=75288 renew
+session done 0 patch objects=1 runner=75288 renew
+session done 0 check-full renew
+session done 0 check-full renew
+session done 0 link core=hit slots=0 renew
+native session checks passed
+feedback-cache
+feedback cache checks passed
+entry-wire-cache
+entry WIRE cache checks passed
+incremental-core-cache
+incremental Core cache contract: ok
+function-emit-cache
+function emit cache: OK
+library-wire-cache
+library WIRE cache: OK
+frontend-parse-cache
+frontend parse cache: ok
+build-store
+Refusing to empty protected directory $TMPDIR/tungsten-build-store/install
+Refusing mixed-use cache directory: $TMPDIR/tungsten-build-store/isolated
+build store contracts: PASS
+Versions
+ProductName:		macOS
+ProductVersion:		27.3.1
+BuildVersion:		26C91
+arm64
+ruby 4.1.0 (2026-12-25 revision 149c31e378) +YJIT +PRISM [arm64-darwin27]
+rustc 1.100.0 (0ef1bc386 2026-11-09)
+cargo 1.100.0 (3acc79c0c 2026-11-05)

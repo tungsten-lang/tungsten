@@ -1,0 +1,242 @@
+89960	run	session done 0 link core=miss slots=2 runner=91096	247	15599.774
+89960	check report.w	session done 0 check-full	200 OK	93.377
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	8.305
+89960	run	session done 0 patch objects=1 runner=91096	249	84.834
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	17.528
+89960	run	session done 0 patch objects=1 runner=91096	251	177.845
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	11.04
+89960	run	session done 0 patch objects=1 runner=91096	253	99.354
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	10.173
+89960	run	session done 0 patch objects=1 runner=91096	255	81.533
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	5.769
+89960	run	session done 0 patch objects=1 runner=91096	257	191.337
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	30.313
+89960	run	session done 0 patch objects=1 runner=91096	259	54.464
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	3.096
+89960	run	session done 0 patch objects=1 runner=91096	261	34.795
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	2.03
+89960	run	session done 0 patch objects=1 runner=91096	263	122.474
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	3.796
+89960	run	session done 0 patch objects=1 runner=91096	265	143.869
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	16.657
+89960	run	session done 0 patch objects=1 runner=91096	267	200.627
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	4.703
+89960	run	session done 0 patch objects=1 runner=91096	269	155.038
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	5.615
+89960	run	session done 0 patch objects=1 runner=91096	271	53.393
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	2.067
+89960	run	session done 0 patch objects=1 runner=91096	273	49.88
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	2.019
+89960	run	session done 0 patch objects=1 runner=91096	275	87.254
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	8.57
+89960	run	session done 0 patch objects=1 runner=91096	277	40.138
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	6.959
+89960	run	session done 0 patch objects=1 runner=91096	279	121.79
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	1.809
+89960	run	session done 0 patch objects=1 runner=91096	281	46.71
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	11.936
+89960	run	session done 0 patch objects=1 runner=91096	283	131.499
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	5.331
+89960	run	session done 0 patch objects=1 runner=91096	285	52.27
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	3.223
+89960	run	session done 0 patch objects=1 runner=91096	287	64.524
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	3.99
+89960	run	session done 0 patch objects=1 runner=91096	289	78.875
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	4.6
+89960	run	session done 0 patch objects=1 runner=91096	291	139.106
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	6.977
+89960	run	session done 0 patch objects=1 runner=91096	293	66.724
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	4.865
+89960	run	session done 0 patch objects=1 runner=91096	295	121.885
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	9.942
+89960	run	session done 0 patch objects=1 runner=91096	297	100.959
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	12.265
+89960	run	session done 0 patch objects=1 runner=91096	299	106.28
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	2.268
+89960	run	session done 0 patch objects=1 runner=91096	301	52.319
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	16.011
+89960	run	session done 0 patch objects=1 runner=91096	303	89.631
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	3.901
+89960	run	session done 0 patch objects=1 runner=91096 renew	305	309.022
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	287.606
+89960	run	session done 0 patch objects=1 runner=91096	307	35.351
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	8.183
+89960	run	session done 0 patch objects=1 runner=91096	309	165.208
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	13.715
+89960	run	session done 0 patch objects=1 runner=91096	311	142.005
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	10.554
+89960	run	session done 0 patch objects=1 runner=91096	313	92.197
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	3.019
+89960	run	session done 0 patch objects=1 runner=91096	315	51.101
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	4.307
+89960	run	session done 0 patch objects=1 runner=91096	317	92.537
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	3.676
+89960	run	session done 0 patch objects=1 runner=91096	319	71.863
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	3.23
+89960	run	session done 0 patch objects=1 runner=91096	321	54.263
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	11.201
+89960	run	session done 0 patch objects=1 runner=91096	323	88.365
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	13.061
+89960	run	session done 0 patch objects=1 runner=91096	325	81.296
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	14.307
+89960	run	session done 0 patch objects=1 runner=91096	327	264.681
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	12.9
+89960	run	session done 0 patch objects=1 runner=91096	329	187.794
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	4.217
+89960	run	session done 0 patch objects=1 runner=91096	331	60.427
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	30.944
+89960	run	session done 0 patch objects=1 runner=91096	333	180.777
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	2.01
+89960	run	session done 0 patch objects=1 runner=91096	335	75.509
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	6.237
+89960	run	session done 0 patch objects=1 runner=91096	337	158.057
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	38.423
+89960	run	session done 0 patch objects=1 runner=91096	339	95.991
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	2.227
+89960	run	session done 0 patch objects=1 runner=91096	341	39.642
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	3.215
+89960	run	session done 0 patch objects=1 runner=91096	343	201.191
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	2.767
+89960	run	session done 0 patch objects=1 runner=91096	345	117.847
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	11.142
+89960	run	session done 0 patch objects=1 runner=91096	347	105.478
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	14.035
+89960	run	session done 0 patch objects=1 runner=91096	349	161.333
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	2.226
+89960	run	session done 0 patch objects=1 runner=91096	351	27.604
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	18.74
+89960	run	session done 0 patch objects=1 runner=91096	353	129.231
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	2.191
+89960	run	session done 0 patch objects=1 runner=91096	355	37.39
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	11.382
+89960	run	session done 0 patch objects=1 runner=91096	357	141.986
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	31.31
+89960	run	session done 0 patch objects=1 runner=91096	359	63314.216
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	7.536
+89960	run	session done 0 patch objects=1 runner=91096	361	1059.007
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	7.24
+89960	run	session done 0 patch objects=1 runner=91096	363	362.628
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	14.057
+89960	run	session done 0 patch objects=1 runner=91096	365	123.192
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	4.644
+89960	run	session done 0 patch objects=1 runner=91096	367	75.311
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	49.879
+89960	run	session done 0 patch objects=1 runner=91096	369	85.103
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	4.019
+89960	run	session done 0 patch objects=1 runner=91096	371	44.665
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	12.288
+89960	run	session done 0 patch objects=1 runner=91096	373	127.442
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	18.556
+89960	run	session done 0 patch objects=1 runner=91096	375	98.709
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	24.764
+89960	run	session done 0 patch objects=1 runner=91096	377	56.594
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	6.85
+89960	run	session done 0 patch objects=1 runner=91096	379	41.433
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	43.189
+89960	run	session done 0 patch objects=1 runner=91096	381	287.685
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	29.813
+89960	run	session done 0 patch objects=1 runner=91096	383	297.74
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	7.833
+89960	run	session done 0 patch objects=1 runner=91096	385	295.947
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	3.701
+89960	run	session done 0 patch objects=1 runner=91096	387	298.85
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	18.707
+89960	run	session done 0 patch objects=1 runner=91096	389	426.476
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	6.075
+89960	run	session done 0 patch objects=1 runner=91096	391	160.246
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	55.701
+89960	run	session done 0 patch objects=1 runner=91096	393	257.784
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	12.467
+89960	run	session done 0 patch objects=1 runner=91096	395	210.208
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	17.636
+89960	run	session done 0 patch objects=1 runner=91096	397	71.106
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	21.443
+89960	run	session done 0 patch objects=1 runner=91096	399	117.346
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	12.097
+89960	run	session done 0 patch objects=1 runner=91096	401	81.355
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	14.624
+89960	run	session done 0 patch objects=1 runner=91096	403	189.151
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	3.535
+89960	run	session done 0 patch objects=1 runner=91096	405	33.714
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	11.191
+89960	run	session done 0 patch objects=1 runner=91096	407	64.649
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	24.236
+89960	run	session done 0 patch objects=1 runner=91096	409	60.012
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	14.968
+89960	run	session done 0 patch objects=1 runner=91096	411	73.371
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	9.296
+89960	run	session done 0 patch objects=1 runner=91096	413	216.513
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	9.507
+89960	run	session done 0 patch objects=1 runner=91096	415	84.955
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	2.054
+89960	run	session done 0 patch objects=1 runner=91096	417	49.832
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	2.427
+89960	run	session done 0 patch objects=1 runner=91096	419	71.272
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	15.9
+89960	run	session done 0 patch objects=1 runner=91096	421	115.402
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	2.069
+89960	run	session done 0 patch objects=1 runner=91096	423	33.719
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	13.163
+89960	run	session done 0 patch objects=1 runner=91096	425	209.814
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	4.33
+89960	run	session done 0 patch objects=1 runner=91096	427	69.909
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	16.39
+89960	run	session done 0 patch objects=1 runner=91096	429	115.742
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	14.236
+89960	run	session done 0 patch objects=1 runner=91096	431	146.002
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	6.127
+89960	run	session done 0 patch objects=1 runner=91096	433	169.484
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	2.158
+89960	run	session done 0 patch objects=1 runner=91096	435	49.601
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	8.165
+89960	run	session done 0 patch objects=1 runner=91096	437	130.93
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	1.942
+89960	run	session done 0 patch objects=1 runner=91096	439	28.668
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	1.763
+89960	run	session done 0 patch objects=1 runner=91096	441	23.467
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	15.156
+89960	run	session done 0 patch objects=1 runner=91096	443	156.826
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	12.44
+89960	run	session done 0 patch objects=1 runner=91096	445	110.467
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	4.634
+89960	run	session done 0 patch objects=1 runner=91096	447	151.109
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	3.587
+89960	run	session done 0 patch objects=1 runner=91096	449	49.69
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	13.327
+89960	run	session done 0 patch objects=1 runner=91096	451	183.088
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	11.906
+89960	run	session done 0 patch objects=1 runner=91096	453	67.472
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	6.602
+89960	run	session done 0 patch objects=1 runner=91096	455	88.841
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	3.19
+89960	run	session done 0 patch objects=1 runner=91096	457	116.061
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	4.591
+89960	run	session done 0 patch objects=1 runner=91096	459	81.82
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	7.559
+89960	run	session done 0 patch objects=1 runner=91096	461	61.371
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	2.399
+89960	run	session done 0 patch objects=1 runner=91096	463	169.868
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	5.622
+89960	run	session done 0 patch objects=1 runner=91096	465	138.688
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	20.222
+89960	run	session done 0 patch objects=1 runner=91096	467	93.794
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	8.05
+89960	run	session done 0 patch objects=1 runner=91096	469	84.862
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	20.586
+89960	run	session done 0 patch objects=1 runner=91096	471	154.584
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	5.005
+89960	run	session done 0 patch objects=1 runner=91096	473	89.684
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	12.529
+89960	run	session done 0 patch objects=1 runner=91096	475	159.666
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	13.889
+89960	run	session done 0 patch objects=1 runner=91096	477	46.475
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	19.068
+89960	run	session done 0 patch objects=1 runner=91096	479	66.052
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	14.5
+89960	run	session done 0 patch objects=1 runner=91096	481	125.205
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	12.425
+89960	run	session done 0 patch objects=1 runner=91096	483	119.792
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	6.915
+89960	run	session done 0 patch objects=1 runner=91096	485	84.571
+89960	check report.w	session done 0 check-edit leaves=1	200 OK	4.716
+89960	run	session done 0 patch objects=1 runner=91096	487	77.293

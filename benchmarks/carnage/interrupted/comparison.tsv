@@ -1,0 +1,87 @@
+fixture	scenario	tool	mode	median_ms	ms1	ms2	ms3	ms4	ms5	ms6	ms7	ms8	ms9
+oracle	first_test	carnage	fallback-full-test+4	1423.953	1423.953
+oracle	first_test	cargo	test-4	1117.832	1117.832
+oracle	first_test	before	native-4	2030.147	2030.147
+oracle	first_test	after	native-4	2045.655	2045.655
+oracle	first_test	affected	fallback-4	519.063	519.063
+oracle	first_test	before-interpret	interpret-4	105.34	105.34
+oracle	first_test	after-interpret	interpret-4	37.866	37.866
+oracle	first_check	carnage	daemon-no-change	3.711	3.711
+oracle	first_check	cargo	check	154.084	154.084
+oracle	first_check	before	check	97.481	97.481
+oracle	first_check	after	check	43.973	43.973
+oracle	test	before	native-4	666.324	651.426	661.097	679.904	689.313	656.001	670.434	666.324	679.855	649.601
+oracle	test	after	native-4	616.506	618.99	659.833	541.112	669.207	630.577	612.404	591.708	616.506	593.89
+oracle	test	affected	fallback-4	533.66	530.621	643.104	602.495	544.767	529.486	526.06	526.044	545.631	533.66
+oracle	test	before-interpret	interpret-4	95.695	98.433	92.882	94.441	93.097	96.235	100.698	95.695	95.263	97.752
+oracle	test	after-interpret	interpret-4	39.419	42.842	39.715	39.419	39.235	36.532	43.419	40.341	39.255	38.411
+oracle	test	carnage	daemon-hot-patch+3	50.448	50.982	50.046	50.834	48.94	48.754	51.886	48.772	51.722	50.448
+oracle	test	cargo	test-4	535.261	528.42	1731.589	543.945	518.325	489.813	535.261	584.106	504.511	607.109
+oracle	check	before	check	99.644	97.825	97.465	120.166	99.333	101.803	102.221	99.644	97.547	100.784
+oracle	check	after	check	45.433	44.739	45.433	44.637	47.419	48.167	44.519	44.912	46.946	45.563
+oracle	check	carnage	daemon-body-only	48.604	46.862	47.101	49.216	50.008	47.588	48.11	48.604	49.859	48.989
+oracle	check	cargo	check	161.018	164.805	160.623	167.162	160.503	158.766	162.4	161.018	161.559	159.783
+oracle	unchanged	before	check	101.627	103.645	98.451	97.774	99.824	101.259	101.627	103.731	103.498	104.028
+oracle	unchanged	after	check	31.337	28.938	29.713	29.099	31.337	31.362	28.625	33.065	35.741	32.036
+oracle	unchanged	carnage	daemon-no-change	4.001	3.622	4.268	3.762	4.093	4.001	3.875	4.092	4.495	3.927
+oracle	unchanged	cargo	check	24.057	23.287	23.962	22.562	22.4	24.754	24.057	25.307	26.011	27.406
+oracle	check_then_test	before	check+native-4	895.939	841.157	794.849	863.454	895.939	1053.592	1871.047	1187.101	913.275	745.633
+oracle	check_then_test	after	check+native-4	769.01	702.969	671.568	762.51	769.01	675.08	1026.514	981.136	815.969	907.622
+oracle	check_then_test	affected	check+fallback-4	818.643	640.552	596.913	707.475	1566.172	924.488	818.643	1147.69	964.367	657.038
+oracle	check_then_test	before-interpret	check+interpret-4	198.352	204.428	202.685	202.335	198.352	194.172	199.308	184.663	192.979	189.685
+oracle	check_then_test	after-interpret	check+interpret-4	84.848	91.585	87.684	88.084	84.13	83.524	84.848	84.591	86.991	80.673
+oracle	check_then_test	carnage	daemon-body-only+fallback-full-test+4	1245.62	639.594	683.312	640.953	1307.945	2431.593	2020.633	768.086	1741.658	1245.62
+oracle	check_then_test	cargo	check+test-4	1065.952	825.416	717.278	851.207	1065.952	1926.498	1174.014	1106.533	943.71	1270.366
+oracle	unchanged_test	affected	fallback-4	618.734	768.817	618.734	666.807	685.376	606.648	507.258	764.361	471.319	513.792
+oracle	unchanged_test	before	native-4	89.431	91.181	86.639	85.747	90.512	92.141	93.635	83.982	85.046	89.431
+oracle	unchanged_test	after	native-4	31.964	31.679	34.681	31.964	37.684	35.006	34.985	31.771	29.534	31.475
+oracle	negative	carnage	daemon-hot-patch	46.592	46.592
+oracle	negative	cargo	test-4	420.492	420.492
+oracle	negative	before	native-4	1003.829	1003.829
+oracle	negative	after	native-4	718.212	718.212
+oracle	negative	affected	fallback-4	685.097	685.097
+oracle	negative	before-interpret	interpret-4	86.587	86.587
+oracle	negative	after-interpret	interpret-4	34.658	34.658
+pure	first_test	carnage	fallback-full-test+4	3748.595	3748.595
+pure	first_test	cargo	test-4	403.095	403.095
+pure	first_test	before	native-4	306.71	306.71
+pure	first_test	after	native-4	305.267	305.267
+pure	first_test	affected	selected-4	116.712	116.712
+pure	first_test	before-interpret	interpret-4	77.702	77.702
+pure	first_test	after-interpret	interpret-4	28.101	28.101
+pure	first_check	carnage	daemon-no-change	3.201	3.201
+pure	first_check	cargo	check	135.167	135.167
+pure	first_check	before	check	87.831	87.831
+pure	first_check	after	check	39.443	39.443
+pure	test	before	native-4	178.553	166.66	172.036	173.868	170.574	191.898	239.366	1304.228	902.489	178.553
+pure	test	after	native-4	173.071	114.902	125.232	118.685	191.525	181.902	155.169	326.296	545.637	173.071
+pure	test	affected	selected-3	176.124	118.944	115.574	135.881	176.124	174.699	178.273	354.036	515.56	238.316
+pure	test	before-interpret	interpret-4	84.669	76.897	77.096	80.481	77.825	84.669	87.425	307.219	359.289	86.01
+pure	test	after-interpret	interpret-4	30.781	27.427	26.678	27.723	28.426	35.556	33.246	148.395	235.372	30.781
+pure	test	carnage	daemon-hot-patch+3	42.615	41.605	41.989	42.587	42.615	44.801	42.555	188.302	267.296	45.194
+pure	test	cargo	test-4	489.552	278.788	281.896	289.979	5632.459	489.552	455.161	718.827	1133.456	3293.551
+pure	check	before	check	91.844	92.814	91.378	91.844	94.306	86.723	92.561	96.19	91.034	86.072
+pure	check	after	check	41.619	41.619	42.78	41.693	43.037	39.959	41.141	42.768	39.484	39.697
+pure	check	carnage	daemon-body-only	43.953	43.762	43.953	44.536	44.669	40.624	44.865	44.058	43.918	41.824
+pure	check	cargo	check	141.72	141.605	139.984	141.72	230247.015	138.181	146.057	145.247	147.566	134.244
+pure	unchanged	before	check	85.907	84.31	84.349	87.122	92.107	84.587	85.453	85.907	106.588	112.95
+pure	unchanged	after	check	26.272	25.283	24.564	26.272	26.396	24.555	24.432	27.133	31.485	36.062
+pure	unchanged	carnage	daemon-no-change	3.144	2.883	2.968	3.493	3.144	2.987	3.105	3.409	3.983	4.87
+pure	unchanged	cargo	check	19.598	19.598	18.612	19.189	20.068	19.553	19.142	19.886	21.358	30.096
+pure	check_then_test	before	check+native-4	267.798	267.798	273.213	582.91	698.372	485.345	251.394	250.632	260.967	257.857
+pure	check_then_test	after	check+native-4	163.178	152.943	163.178	439.819	349.365	202.718	153.378	154.486	152.809	165.428
+pure	check_then_test	affected	check+selected-3	159.247	154.06	154.308	166.256	271.21	202.011	153.997	152.278	164.289	159.247
+pure	check_then_test	before-interpret	check+interpret-4	171.423	180.069	168.057	175.107	448.388	234.833	160.847	161.192	171.423	168.516
+pure	check_then_test	after-interpret	check+interpret-4	71.04	83.398	66.878	71.04	119.951	104.736	66.795	67.38	73.623	69.807
+pure	check_then_test	carnage	daemon-body-only+fallback-full-test+4	332.314	20513.193	332.314	323.001	539.964	510.695	603.947	320.001	320.543	323.635
+pure	check_then_test	cargo	check+test-4	454.506	425.18	454.506	489.5	1267.657	1247.043	485.182	407.731	426.03	441.008
+pure	unchanged_test	affected	selected-0	24.773	24.486	24.575	23.99	24.834	24.773	26.715	24.444	26.411	26.053
+pure	unchanged_test	before	native-4	78.145	76.805	75.621	79.196	219957.789	77.03	78.145	84.855	80.734	77.989
+pure	unchanged_test	after	native-4	27.994	27.994	27.2	26.535	30.725	27.692	26.775	30.661	29.078	29.022
+pure	negative	carnage	daemon-hot-patch	42.312	42.312
+pure	negative	cargo	test-4	239.43	239.43
+pure	negative	before	native-4	156.454	156.454
+pure	negative	after	native-4	112.858	112.858
+pure	negative	affected	selected-3	105.024	105.024
+pure	negative	before-interpret	interpret-4	78.348	78.348
+pure	negative	after-interpret	interpret-4	27.185	27.185

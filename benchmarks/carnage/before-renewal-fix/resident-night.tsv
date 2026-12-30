@@ -1,0 +1,16 @@
+fixture	scenario	tool	mode	median_ms	ms1	ms2	ms3	ms4	ms5	ms6	ms7	ms8	ms9
+oracle	first_test	session	link core=miss slots=2 tests=4	5455.306	5455.306
+oracle	first_test	carnage	fallback-full-test+4	2848.076	2848.076
+oracle	first_check	session	check-full	25.582	25.582
+oracle	first_check	carnage	daemon-no-change	126.004	126.004
+oracle	test	session	patch objects=1 tests=4	15.606	14.784	15.991	15.606	15.834	15.75	13.044	16.003	11.796	12.246
+oracle	test	carnage	daemon-hot-patch+3	126.771	131.403	129.663	131.121	126.771	135.502	124.503	118.436	111.503	122.055
+oracle	check	session	check-edit leaves=1	1.464	1.464	6.796	7.147	1.166	0.738	1.623	1.003	1.038	2.187
+oracle	check	carnage	daemon-driver-targeted	134.413	134.631	134.413	117.994	131.211	136.136	120.332	143.702	136.727	125.52
+oracle	unchanged	session	check-hit	0.659	0.456	0.923	0.541	2.28	0.659	0.908	0.85	0.646	0.353
+oracle	unchanged	carnage	daemon-no-change	125.658	126.725	119.628	132.328	120.969	125.941	117.718	115.105	125.658	140.867
+oracle	check_then_test	session	check-edit leaves=1+patch objects=1 tests=4	16.869	18.836	17.825	15.878	12.65	20.756	17.285	16.787	16.869	15.283
+oracle	check_then_test	carnage	daemon-driver-targeted+fallback-full-test+4	1051.257	1069.415	990.236	1051.257	933.491	1113.057	1165.467	1083.908	1043.673	1002.514
+oracle	unchanged_test	session	7x reuse tests=4, 1x reuse renew tests=4, 1x link core=hit slots=2 tests=4	6.597	7.509	8.004	6.519	6.546	7.244	6.597	5.437	19427.198	4.617
+oracle	negative	session	patch objects=1 tests=4	16.872	16.872
+oracle	negative	carnage	daemon-hot-patch	195.474	195.474

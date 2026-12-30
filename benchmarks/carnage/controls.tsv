@@ -1,0 +1,3 @@
+scenario	tool	mode	median_ms	ms1	ms2	ms3	ms4	ms5	ms6	ms7	ms8	ms9
+test	tungsten	interpret	99.055	94.366	160.362	159.348	156.452	161.173	97.726	94.125	99.055	91.99
+versions	driver+rustc	--version	62.095	65.001	80.624	86.643	90.271	62.095	57.703	61.473	60.108	58.409

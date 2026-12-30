@@ -1233,10 +1233,12 @@ MACHO_SHA256_FN_PTR = i64[3]
 
   # Configure extra libraries/frameworks/objects from `needs` and `extra_link_args`
   -> apply_link_options(needs, extra_link_args)
+    # No OpenSSL directory here: a TLS=1 link names its own with -L (the
+    # compiler's `openssl_lookup`, or `toolchain.sh openssl` from cinder.w),
+    # and an -L is searched before these.
     search_dirs = [
       "/opt/homebrew/lib",
       "/opt/homebrew/opt/zstd/lib",
-      "/opt/homebrew/opt/openssl@3/lib",
       "/opt/homebrew/opt/libnghttp2/lib",
       "/usr/local/lib",
       "/usr/lib"

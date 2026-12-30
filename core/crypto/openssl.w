@@ -1,4 +1,4 @@
-# core/crypto/openssl — the OpenSSL (libcrypto 3.x) provider behind core/crypto/backend.
+# core/crypto/openssl — the OpenSSL (libcrypto 4.x or 3.x) provider behind core/crypto/backend.
 #
 # The function table: F_X is the position of X in OSSL_NAMES. Keep the two in step when adding a
 # function (ossl_setup spot-checks the first and last entries at load).
@@ -113,11 +113,16 @@ OSSL_CSTR_NAMES = ["EC", "RSA", "ML-KEM-768", "group", "pub", "priv", "P-256", "
 # and core/crypto/backend keeps the native code.
 #
 # Library search order (first that loads and has every symbol wins):
+#   0. the libcrypto already in the process: a TLS=1 build links libssl and libcrypto
+#      (core/runtime/tls_openssl.w), and that one is used whatever else is installed, so a
+#      process never holds two OpenSSL majors. If it lacks a function, there is no library.
 #   1. $TUNGSTEN_CRYPTO_LIB                        explicit path
-#   2. <exe>/../Resources/lib/libcrypto.3.dylib    an app bundle (Blade.app/Contents/Resources/lib)
+#   2. <exe>/../Resources/lib/libcrypto.N.dylib    an app bundle (Blade.app/Contents/Resources/lib)
 #   3. <exe>/../res/lib, <exe>/../../../res/lib, ./res/lib    beside a development binary
-#   4. Homebrew: /opt/homebrew/opt/openssl@3/lib, /usr/local/opt/openssl@3/lib (macOS);
-#      libcrypto.so.3 from the loader path (Linux)
+#   4. Homebrew: /opt/homebrew/opt/openssl@N/lib, /usr/local/opt/openssl@N/lib (macOS);
+#      libcrypto.so.N from the distribution's library directories (Linux)
+# N is 4, then 3 (OSSL_MAJORS): in each place of 2 and 3, and across all of 4, OpenSSL 4 is
+# preferred, the order of the compiler's own lookup for a TLS=1 link (compiler/lib/driver/ir.w).
 # /usr/lib/libcrypto.dylib is never tried: macOS aborts a process that loads it.
 #
 # Only non-variadic functions are called (arm64 Darwin passes variadic arguments on the stack),
@@ -332,24 +337,48 @@ fn ossl_memcpy(dst, src, n) (i64 i64 i64) i64
 
 # ---- loading ----
 
+# The OpenSSL majors this provider is written against, preferred first.
+OSSL_MAJORS = ["4", "3"]
+
+# dlsym's handle for "every image already in the process" (RTLD_DEFAULT).
+on macos
+  -> ossl_default_handle
+    -2
+
+on linux
+  -> ossl_default_handle
+    0
+
 -> ossl_candidates
   cands = []
   e = Env.get("TUNGSTEN_CRYPTO_LIB", "")
   cands.push(e) if e != nil && e.size > 0
+  dirs = []
   begin
     d = System.executable_dir
     if d != nil && d.size > 0
-      cands.push(d + "/../Resources/lib/libcrypto.3.dylib")
-      cands.push(d + "/../res/lib/libcrypto.3.dylib")
-      cands.push(d + "/../../../res/lib/libcrypto.3.dylib")
+      dirs.push(d + "/../Resources/lib")
+      dirs.push(d + "/../res/lib")
+      dirs.push(d + "/../../../res/lib")
   rescue err
     nil
-  cands.push("res/lib/libcrypto.3.dylib")
-  cands.push("/opt/homebrew/opt/openssl@3/lib/libcrypto.3.dylib")
-  cands.push("/usr/local/opt/openssl@3/lib/libcrypto.3.dylib")
-  cands.push("/usr/lib/aarch64-linux-gnu/libcrypto.so.3")
-  cands.push("/usr/lib/x86_64-linux-gnu/libcrypto.so.3")
-  cands.push("/usr/lib64/libcrypto.so.3")
+  dirs.push("res/lib")
+  i = 0
+  while i < dirs.size
+    m = 0
+    while m < OSSL_MAJORS.size
+      cands.push(dirs[i] + "/libcrypto." + OSSL_MAJORS[m] + ".dylib")
+      m += 1
+    i += 1
+  m = 0
+  while m < OSSL_MAJORS.size
+    v = OSSL_MAJORS[m]
+    cands.push("/opt/homebrew/opt/openssl@" + v + "/lib/libcrypto." + v + ".dylib")
+    cands.push("/usr/local/opt/openssl@" + v + "/lib/libcrypto." + v + ".dylib")
+    cands.push("/usr/lib/aarch64-linux-gnu/libcrypto.so." + v)
+    cands.push("/usr/lib/x86_64-linux-gnu/libcrypto.so." + v)
+    cands.push("/usr/lib64/libcrypto.so." + v)
+    m += 1
   cands
 
 # Resolve every symbol of one library into a fresh table; nil when one is missing.
@@ -364,6 +393,19 @@ fn ossl_memcpy(dst, src, n) (i64 i64 i64) i64
   t
 
 -> ossl_try_load
+  # A libcrypto already in the process (a TLS=1 build's) is the only one considered: loading
+  # another beside it could put two OpenSSL majors in one process.
+  dh = ossl_default_handle()
+  linked = ccall("w_dlsym", dh, "OPENSSL_version_major")
+  if linked != nil && linked != 0
+    t = ossl_resolve(dh)
+    return false if t == nil
+    j = 0
+    while j < t.size
+      OSSL_F.push(t[j])
+      j += 1
+    OSSL_STATE[1] = "linked into the program"
+    return true
   # an explicit path that is set but unusable means "no library", not "look elsewhere"
   explicit = Env.get("TUNGSTEN_CRYPTO_LIB", "")
   cands = ossl_candidates()

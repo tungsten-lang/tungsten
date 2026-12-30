@@ -365,6 +365,25 @@
   executable's symbols, so on Linux and in Cinder executables only the place is
   printed, and `--release` without `--debug` has neither, as before.
   `scripts/test-uncaught-errors.sh`.
+- **TLS=1 builds have TLS again, on OpenSSL 4** — the move to the
+  pure-Tungsten runtime left only the "TLS: not compiled in" stubs, and a
+  `TLS=1` program linked no OpenSSL and raised at its first HTTPS call.
+  `core/runtime/tls_openssl.w` is the client and server transport again
+  (verification always on, SNI, host-name or IP check, ALPN http/1.1,
+  non-blocking handshakes under the socket timeout, the RSA entry points for
+  ACME), compiled by `core/runtime/program_slice_tls.w` for a `TLS=1` build;
+  other builds keep `tls_stub.w` and are byte-identical. Which OpenSSL is one
+  rule, `openssl_lookup` in `compiler/lib/driver/ir.w` and
+  `bin/commands/toolchain.sh openssl` for everything else: explicit
+  `TUNGSTEN_TLS_LDFLAGS` or `TUNGSTEN_TLS_PREFIX`, else OpenSSL 4 (pkg-config,
+  Homebrew `openssl@4`), else OpenSSL 3. A `TLS=1` build with no OpenSSL, or
+  handed a runtime archive without TLS, fails at compile time.
+  `core/crypto/openssl.w` uses the libcrypto a TLS build linked and otherwise
+  prefers `libcrypto.4`, so one process never holds two OpenSSL majors. A
+  refused certificate now says why (`TLS: certificate verification failed:
+  self-signed certificate`), and the server offers ALPN http/1.1 only, since
+  this runtime has no HTTP/2 server. `scripts/test-tls-openssl.sh` covers it
+  against both majors.
 - **One list of runtime sources** — `runtime/sources.txt` names every C
   translation unit of the runtime with the builds it belongs to (`program`,
   `compiler`, `tests`, `wasm`), the slot it fills (event backend, TLS or its

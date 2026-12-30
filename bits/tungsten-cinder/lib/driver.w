@@ -280,11 +280,45 @@ fn cinder_fnv64_update(p, n, h) (i64 i64 u64) u64
     ki += 1
   sb.to_s()
 
+# A TLS=1 build (the compiler's `tls_requested?`): its runtime slice is
+# core/runtime/program_slice_tls.w, which calls OpenSSL directly, and its archive
+# is named `runtime-w-v1-tls-<digest>.a` (the compiler's native_w_runtime_slice).
+-> cinder_tls_requested?
+  env("TLS") != nil || env("TUNGSTEN_TLS") != nil
+
+-> cinder_native_rt_slice
+  cinder_tls_requested?() ? "core/runtime/program_slice_tls.w" : "core/runtime/program_slice.w"
+
+# The OpenSSL link flags of a TLS=1 link that was given none (`cinder compile`
+# run by hand; the compiler passes its own). `bin/commands/toolchain.sh openssl`
+# is the compiler's lookup in shell, so both link the same OpenSSL. "" when
+# there is none: the link then fails on the undefined SSL_* symbols.
+-> cinder_tls_link_args(root)
+  memo = G_CINDER_LINK_MEMO["tls_link_args"]
+  return memo if memo != nil
+  flags = capture("bash " + cinder_shq(root + "/bin/commands/toolchain.sh") + " openssl ldflags 2>/dev/null").strip()
+  G_CINDER_LINK_MEMO["tls_link_args"] = flags
+  flags
+
+# A TLS=1 link must never get the stub: an archive handed in from outside
+# (TUNGSTEN_RUNTIME_ARCHIVE, --runtime) has to make the TLS slice's OpenSSL calls.
+# bin/cinder.w asks once, before anything is compiled, and stops when it does not.
+-> cinder_tls_archive_ok?(archive)
+  return true if !cinder_tls_requested?() || archive == nil || archive == ""
+  name = archive.split("/").last()
+  return true if name.starts_with?("runtime-w-") && name.index("-tls-") != nil
+  bytes = read_file(archive)
+  return true if bytes != nil && bytes.index("SSL_CTX_new") != nil
+  ccall("w_eputs", "cinder: TLS requested, but the runtime archive " + archive + " was built without TLS (its TLS entry points are the stub)")
+  false
+
 # Build (once, content-addressed, checkout-path-independent) and return the pure-Tungsten
-# static runtime archive `runtime-w-v1-<digest>.a` from `core/runtime/program_slice.w`!
+# static runtime archive `runtime-w-v1-<digest>.a` from `core/runtime/program_slice.w`
+# (`runtime-w-v1-tls-<digest>.a` from `program_slice_tls.w` for a TLS=1 build)!
 # ZERO C compiler, ZERO `ar`, ZERO `ranlib`; warm hit is < 1 ms and works with `PATH=""`.
 -> cinder_ensure_native_w_runtime_archive(root, target_triple = "", opt_cfg = nil)
-  return "" if !file?(root + "/core/runtime/program_slice.w")
+  slice = cinder_native_rt_slice()
+  return "" if !file?(root + "/" + slice)
   pt = cinder_parse_target(target_triple)
   return "" if pt == nil
   tgt = pt[2]
@@ -306,7 +340,11 @@ fn cinder_fnv64_update(p, n, h) (i64 i64 u64) u64
   cn_sig = cinder_backend_digest(root)
   tune_sig = cinder_native_rt_tuning_sig() + "|" + rt_cfg.tuning().identity()
   key = "runtime-w-v4|" + tgt + "|" + rt_cfg.cpu().identity() + "|" + rt_cfg.mtune + "|" + rt_dig + "|" + tc_sig + "|" + cn_sig + "|" + tune_sig
-  ar_name = "runtime-w-v1-" + cinder_fnv64_hex(key) + ".a"
+  tls_tag = ""
+  if cinder_tls_requested?()
+    key = key + "|tls"
+    tls_tag = "tls-"
+  ar_name = "runtime-w-v1-" + tls_tag + cinder_fnv64_hex(key) + ".a"
   comp_dir = cinder_comp_cache_dir(root)
   ar_path = comp_dir + "/" + ar_name
 
@@ -339,7 +377,7 @@ fn cinder_fnv64_update(p, n, h) (i64 i64 u64) u64
   un_env = ""
   if (env("TUNGSTEN_UNIT_NAMES") == nil || env("TUNGSTEN_UNIT_NAMES") == "") && file?(root + "/data/unit_names.txt")
     un_env = "TUNGSTEN_UNIT_NAMES=" + cinder_shq(root + "/data/unit_names.txt") + " "
-  cmd = "cd " + cinder_shq(root) + " && unset TUNGSTEN_ROOT && " + un_env + "TUNGSTEN_RUNTIME_SLICE=1 TUNGSTEN_INCREMENTAL=0 TUNGSTEN_LL_PATH=" + cinder_shq(tmp_ll) + " " + cinder_shq(tc) + " compile --emit-ll --release --no-debug" + tgt_flag + " core/runtime/program_slice.w --out " + cinder_shq(tmp_out)
+  cmd = "cd " + cinder_shq(root) + " && unset TUNGSTEN_ROOT && " + un_env + "TUNGSTEN_RUNTIME_SLICE=1 TUNGSTEN_INCREMENTAL=0 TUNGSTEN_LL_PATH=" + cinder_shq(tmp_ll) + " " + cinder_shq(tc) + " compile --emit-ll --release --no-debug" + tgt_flag + " " + slice + " --out " + cinder_shq(tmp_out)
   if !system(cmd)
     cinder_fast_unlink(tmp_ll)
     cinder_fast_unlink(tmp_ll + ".done")
@@ -455,7 +493,7 @@ fn cinder_fnv64_update(p, n, h) (i64 i64 u64) u64
   comp_dir = cinder_comp_cache_dir(root)
   dep_target = env("MACOSX_DEPLOYMENT_TARGET")
   dep_key = (dep_target != nil && dep_target != "") ? dep_target : "default"
-  variant = (needs[:zstd] ? "z1" : "z0") + "_" + (needs[:gc] ? "g1" : "g0") + "_" + dep_key.gsub(".", "_") + "_" + cinder_runtime_quick_stamp(root)
+  variant = (needs[:zstd] ? "z1" : "z0") + "_" + (needs[:gc] ? "g1" : "g0") + (cinder_tls_requested?() ? "_t1" : "") + "_" + dep_key.gsub(".", "_") + "_" + cinder_runtime_quick_stamp(root)
   stamp_path = comp_dir + "/cinder-link-v3-" + variant + ".txt"
 
   mem = G_CINDER_LINK_MEMO[stamp_path]
@@ -512,9 +550,9 @@ fn cinder_fnv64_update(p, n, h) (i64 i64 u64) u64
   if rt_a != "" && system("nm -u " + cinder_shq(rt_a) + " 2>/dev/null | grep -q '_mi_'")
     lib_sb << " -lmimalloc"
   if rt_a != "" && system("nm -u " + cinder_shq(rt_a) + " 2>/dev/null | grep -q '_SSL_'")
-    ossl = capture("brew --prefix openssl@3 2>/dev/null").strip()
+    ossl = cinder_tls_link_args(root)
     if ossl != ""
-      lib_sb << " -L" + cinder_shq(ossl + "/lib") + " -lssl -lcrypto"
+      lib_sb << " " + ossl
   if rt_a != "" && system("nm -u " + cinder_shq(rt_a) + " 2>/dev/null | grep -q '_nghttp2_'")
     ngh = capture("brew --prefix libnghttp2 2>/dev/null").strip()
     lib_sb << (ngh != "" ? (" -L" + cinder_shq(ngh + "/lib") + " -lnghttp2") : " -lnghttp2")

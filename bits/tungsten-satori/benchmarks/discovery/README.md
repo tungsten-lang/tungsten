@@ -618,21 +618,25 @@ requested dimension is attained.
 
 Use `ruby "$D/run.rb" --weyl /tmp/satori` to audit the following cases.
 
-- Synthesize the E₇ 56 with its alternating form and the E₆ 27 with
-  its dual. Verify the multivariate character certificates for all
-  three and for A₁, A₂, C₃, G₂ and F₄. The [independent check](weyl_checks.rb)
-  inverts each Cartan matrix to recover lowering depths and compares
+- Synthesize 14 spectra across A₁–A₄, B₃, C₃, C₄, D₄, G₂, F₄, E₆
+  and E₇. These include both E₆ duals, the alternating E₇ 56 and
+  repeated weights in A₂ and A₃. The [independent check](weyl_checks.rb)
+  recovers lowering depths by inverting the Cartan matrix and compares
   every coefficient of the principal character polynomials.
+- Check the translated character formula for all 14 spectra. For the
+  eight minuscule squares independently rebuild the reflection orbit,
+  select the dominant translates and compare every label and dimension.
+  The E₇ square gives 1 + 133 + 1,463 + 1,539 = 3,136.
 - Prove the E₆ dimension gaps 2–26 and 28 and the E₇ gap 2–55.
-  Reject attempts to exclude 27 and 56, and eleven damaged certificates
-  covering reflections, cancellation, the pairing, the generator rows,
-  the diagram and the principal specialization.
+  Reject attempts to exclude 27 and 56 and 17 damaged claims, including
+  omitted and spurious terms, wrong sizes, invalid orbit assumptions,
+  broken cancellations and an incorrect moment identity.
 - Starting from a [ternary contraction of a binary form](tensor_degree16.sat),
   recover the 78-dimensional bracket, its six principal strings, both
-  27-dimensional actions and their invariant pairing. Audit the
-  reduction to a 52-dimensional quotient and the conditional bound of
-  78. Independently check 296 classical characters, 5,133 diagrams and
-  all 8,349 residual partitions in the F₄ moment exclusion.
+  27-dimensional actions and their invariant pairing. Audit the sharp
+  bound of 78 from the input embeddings alone. Independently check
+  296 classical characters, 5,133 diagrams and all 8,349 residual
+  partitions in the F₄ moment exclusion.
 
 ```sh
 /tmp/satori discover-highest --weyl --form alternating E7 > /tmp/e7.sat &&

@@ -1,0 +1,178 @@
+import algebra.restriction_strings
+
+-- The conclusion is a single decomposition valid for every test
+-- function, without a weight or dimension cutoff.
+-> branch.Restriction (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ)
+    (P : (ℕ → ℂ) → Prop) (H : ℕ → ℂ) (k : ℕ) : Prop :=
+  k+4 ≤ cx.codim P n ∧ ∃ l d, l ≤ cx.codim P n - (k+4) ∧ (∑ i < l, d i) = cx.codim P n - (k+4) ∧
+    (∀ i < l, 0 < d i ∧ d i ≤ cx.codim P n - (k+4) ∧ ∀ j < i, d j ≤ d i) ∧
+    ∀ g, branch.value n B P H P g (branch.char k g + branch.char 2 g + (∑ i < l, branch.char (d i - 1) g))
+
++ branch.nonzero (k j : ℕ) (lt : j < k) :
+    complex.of_real (((j : ℝ)+1)*((k : ℝ)-(j : ℝ))) ≠ complex.zero
+  intro dead
+  have eq := congrArg complex.re dead
+  rw [complex.of_real_re,complex.zero_re] at eq
+  have gt := (cast_pos.real (k-j)).mpr (by omega)
+  rw [cast_sub.real k j (by omega)] at gt
+  have pos := cast_nonneg.real j
+  exact mul_ne_zero.real _ _ (by linarith) (by linarith) eq
+
++ branch.num.rat (k : ℕ) : (sl2.num.rat k : ℝ) = (k : ℝ)
+  induction k with k ih
+  · rw [sl2.base.rat,rat_cast_zero.real,cast_zero.real]
+  rw [succ_eq_add_one.nat,sl2.step.rat,rat_cast_add.real,rat_cast_one.real,ih,cast_succ.real]
+
++ branch.vector.rat (mix : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ) (br : α → α → α)
+    (L : sl2.Lie.rat mix o c br) (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ)
+    (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ) (Q : cx.Link.rat mix o br n B P p)
+    (e f h : α) (A : sl2.Action.rat mix o c (br e) (br f) (br h)) (zero : p o = cx.zero)
+    (k : ℕ) (x : α) (X : string.Head.rat mix o c (br e) (br f) (br h) k x) :
+    branch.String n B (p e) (p f) (p h) k (fun j => p (function.iterate (br f) j x))
+  have scale : ∀ a y, p (mix a 0 y o) = cx.mul (complex.of_real (a : ℝ)) (p y) := by
+    intro a y; rw [Q.map,zero]; funext i; simp only [cx.add,cx.mul,cx.zero]; ring
+  refine ⟨by intro j hj; exact Q.inside _,?_,?_,?_,?_,?_⟩
+  · intro j hj
+    have eq : br h (function.iterate (br f) j x) =
+        mix (sl2.num.rat k - 2*sl2.num.rat j) 0 (function.iterate (br f) j x) o := by
+      apply L.space.sep; intro i
+      rw [sl2.weights.rat mix o c (br e) (br f) (br h) A x _ X.wt,L.space.lin]; ring
+    have two : ((2 : ℚ) : ℝ) = 2 := by decide
+    rw [← Q.hom,eq,scale,rat_cast_sub.real,rat_cast_mul.real,two,branch.num.rat k,branch.num.rat j,branch.wt]
+  · rw [function.iterate_zero,← Q.hom,X.top,zero]
+  · intro j hj
+    refine ⟨complex.of_real (((j : ℝ)+1)*((k : ℝ)-(j : ℝ))),branch.nonzero k j hj,?_⟩
+    rw [← Q.hom,sl2.ladder.rat mix o c (br e) (br f) (br h) A x _ X.top X.wt j,scale,
+        rat_cast_mul.real,rat_cast_add.real,rat_cast_sub.real,rat_cast_one.real,branch.num.rat k,branch.num.rat j]
+  · intro j hj; rw [function.iterate_succ,Q.hom]
+  rw [← Q.hom,← function.iterate_succ,X.bot,zero]
+
++ branch.link.rat (mix : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ) (br : α → α → α)
+    (L : sl2.Lie.rat mix o c br) (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ)
+    (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ) (Q : cx.Link.rat mix o br n B P p)
+    (D : sl2.Dimension.rat mix o n) (e f h v : α)
+    (he : br h e = mix 2 0 e o) (hf : br h f = mix (-2) 0 f o) (ef : br e f = h)
+    (nv : v ≠ o) (ev : br e v = o) (k : ℕ) (large : 2 < k) (hv : br h v = mix (sl2.num.rat k) 0 v o) :
+    branch.Restriction n B P (p h) k
+  have A := gap.action.rat mix o c br L e f h he hf ef
+  have zero : p o = cx.zero := by
+    have z : mix 0 0 o o = o := by
+      apply L.space.sep; intro i; rw [L.space.lin,L.space.zero]; ring
+    have eq := Q.map 0 0 o o
+    rw [z] at eq
+    rw [eq]; funext i; simp only [cx.add,cx.mul,cx.zero]; ring
+  have lift := branch.vector.rat mix o c br L n B P p Q e f h A zero
+  have gen : branch.Spanning n B P (p e) (p f) (p h) := by
+    intro U M inc first
+    apply Q.span U M.space.sub
+    have up := sl2.finite.rat mix o c L.space n D (br e) A.em
+    have down := sl2.finite.rat mix o c L.space n D (br f) A.fm
+    apply sl2.decompose.rat mix o c (br e) (br f) (br h) A up down (fun x => U (p x))
+    · rw [zero]; exact M.space.sub.zero
+    · intro a b x y X Y; rw [Q.map]
+      exact M.space.sub.plus _ _ (M.space.sub.times (complex.of_real (a : ℝ)) _ X) (M.space.sub.times (complex.of_real (b : ℝ)) _ Y)
+    intro x d top wt bot
+    have head := first d _ (lift d x ⟨top,wt,bot⟩)
+    intro i; induction i with hi i ih hi
+    · exact head
+    rw [succ_eq_add_one.nat] at hi ⊢
+    rw [function.iterate_succ,Q.hom]; exact M.lower _ (ih (by omega))
+  have live : e ≠ o := by
+    intro dead
+    have hit := cx.active.rat mix o c L.space v (br h v) nv k (by omega) hv
+    rw [dead,L.left] at ef
+    rw [← ef,L.left] at hit; exact hit (by rfl)
+  have ee : br e e = o := by
+    apply L.space.sep; intro i
+    have eq := congrArg (c i) (L.skew e e)
+    rw [L.space.lin,L.space.zero] at eq; rw [L.space.zero]; linarith
+  have two : sl2.num.rat 2 = 2 := by decide
+  have adj := gap.head.rat mix o c br L e f h A n D 2 e ee
+    (by intro i; rw [he,L.space.lin,two]; ring)
+  have marked := gap.head.rat mix o c br L e f h A n D k v ev
+    (by intro i; rw [hv,L.space.lin]; ring)
+  have adjoint := lift 2 e adj
+  have vector := lift k v marked
+  have ne : ¬ P (p (function.iterate (br f) 0 e)) := by rw [function.iterate_zero]; exact Q.faithful e live
+  have nonzero : ¬ P (p (function.iterate (br f) 0 v)) := by rw [function.iterate_zero]; exact Q.faithful v nv
+  have result := branch.restrict n B P Q.quotient (p e) (p f) (p h) (Q.inside e) (Q.inside f) (Q.inside h) gen (fun i => p (function.iterate (br f) i e)) adjoint ne k large (fun i => p (function.iterate (br f) i v)) vector nonzero
+  exact result
+
++ branch.num.real (k : ℕ) : sl2.num.real k = (k : ℝ)
+  induction k with k ih
+  · rw [sl2.base.real,cast_zero.real]
+  rw [succ_eq_add_one.nat,sl2.step.real,ih,cast_succ.real]
+
++ branch.vector.real (mix : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ) (br : α → α → α)
+    (L : sl2.Lie.real mix o c br) (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ)
+    (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ) (Q : cx.Link.real mix o br n B P p)
+    (e f h : α) (A : sl2.Action.real mix o c (br e) (br f) (br h)) (zero : p o = cx.zero)
+    (k : ℕ) (x : α) (X : string.Head.real mix o c (br e) (br f) (br h) k x) :
+    branch.String n B (p e) (p f) (p h) k (fun j => p (function.iterate (br f) j x))
+  have scale : ∀ a y, p (mix a 0 y o) = cx.mul (complex.of_real a) (p y) := by
+    intro a y; rw [Q.map,zero]; funext i; simp only [cx.add,cx.mul,cx.zero]; ring
+  refine ⟨by intro j hj; exact Q.inside _,?_,?_,?_,?_,?_⟩
+  · intro j hj
+    have eq : br h (function.iterate (br f) j x) =
+        mix (sl2.num.real k - 2*sl2.num.real j) 0 (function.iterate (br f) j x) o := by
+      apply L.space.sep; intro i
+      rw [sl2.weights.real mix o c (br e) (br f) (br h) A x _ X.wt,L.space.lin]; ring
+    rw [← Q.hom,eq,scale,branch.num.real k,branch.num.real j,branch.wt]
+  · rw [function.iterate_zero,← Q.hom,X.top,zero]
+  · intro j hj
+    refine ⟨complex.of_real (((j : ℝ)+1)*((k : ℝ)-(j : ℝ))),branch.nonzero k j hj,?_⟩
+    rw [← Q.hom,sl2.ladder.real mix o c (br e) (br f) (br h) A x _ X.top X.wt j,scale,
+        branch.num.real k,branch.num.real j]
+  · intro j hj; rw [function.iterate_succ,Q.hom]
+  rw [← Q.hom,← function.iterate_succ,X.bot,zero]
+
++ branch.link.real (mix : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ) (br : α → α → α)
+    (L : sl2.Lie.real mix o c br) (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ)
+    (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ) (Q : cx.Link.real mix o br n B P p)
+    (D : sl2.Dimension.real mix o n) (e f h v : α)
+    (he : br h e = mix 2 0 e o) (hf : br h f = mix (-2) 0 f o) (ef : br e f = h)
+    (nv : v ≠ o) (ev : br e v = o) (k : ℕ) (large : 2 < k) (hv : br h v = mix (sl2.num.real k) 0 v o) :
+    branch.Restriction n B P (p h) k
+  have A := gap.action.real mix o c br L e f h he hf ef
+  have zero : p o = cx.zero := by
+    have z : mix 0 0 o o = o := by
+      apply L.space.sep; intro i; rw [L.space.lin,L.space.zero]; ring
+    have eq := Q.map 0 0 o o
+    rw [z] at eq
+    rw [eq]; funext i; simp only [cx.add,cx.mul,cx.zero]; ring
+  have lift := branch.vector.real mix o c br L n B P p Q e f h A zero
+  have gen : branch.Spanning n B P (p e) (p f) (p h) := by
+    intro U M inc first
+    apply Q.span U M.space.sub
+    have up := sl2.finite.real mix o c L.space n D (br e) A.em
+    have down := sl2.finite.real mix o c L.space n D (br f) A.fm
+    apply sl2.decompose.real mix o c (br e) (br f) (br h) A up down (fun x => U (p x))
+    · rw [zero]; exact M.space.sub.zero
+    · intro a b x y X Y; rw [Q.map]
+      exact M.space.sub.plus _ _ (M.space.sub.times (complex.of_real a) _ X) (M.space.sub.times (complex.of_real b) _ Y)
+    intro x d top wt bot
+    have head := first d _ (lift d x ⟨top,wt,bot⟩)
+    intro i; induction i with hi i ih hi
+    · exact head
+    rw [succ_eq_add_one.nat] at hi ⊢
+    rw [function.iterate_succ,Q.hom]; exact M.lower _ (ih (by omega))
+  have live : e ≠ o := by
+    intro dead
+    have hit := cx.active.real mix o c L.space v (br h v) nv k (by omega) hv
+    rw [dead,L.left] at ef
+    rw [← ef,L.left] at hit; exact hit (by rfl)
+  have ee : br e e = o := by
+    apply L.space.sep; intro i
+    have eq := congrArg (c i) (L.skew e e)
+    rw [L.space.lin,L.space.zero] at eq; rw [L.space.zero]; linarith
+  have two : sl2.num.real 2 = 2 := by decide
+  have adj := gap.head.real mix o c br L e f h A n D 2 e ee
+    (by intro i; rw [he,L.space.lin,two]; ring)
+  have marked := gap.head.real mix o c br L e f h A n D k v ev
+    (by intro i; rw [hv,L.space.lin]; ring)
+  have adjoint := lift 2 e adj
+  have vector := lift k v marked
+  have ne : ¬ P (p (function.iterate (br f) 0 e)) := by rw [function.iterate_zero]; exact Q.faithful e live
+  have nonzero : ¬ P (p (function.iterate (br f) 0 v)) := by rw [function.iterate_zero]; exact Q.faithful v nv
+  have result := branch.restrict n B P Q.quotient (p e) (p f) (p h) (Q.inside e) (Q.inside f) (Q.inside h) gen (fun i => p (function.iterate (br f) i e)) adjoint ne k large (fun i => p (function.iterate (br f) i v)) vector nonzero
+  exact result

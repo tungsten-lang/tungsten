@@ -1,5 +1,7 @@
 use coefficient_relations
 use quadratic_discovery
+use product_decomposition
+use fraction_discovery
 
 # Find a simultaneous change of coordinates from polynomial identities.
 # Replace each unknown function with a row of a symbolic matrix. Equate
@@ -56,19 +58,23 @@ use quadratic_discovery
     if collect(body) && !@equations.empty?()
       solve(@equations, Array.new(@count, nil))
 
-  -> collect(t)
+  -> collect(t, fractions = nil)
     if binop_opcode(t) == OP_AND
-      return collect(t.a.b) && collect(t.b)
+      return collect(t.a.b, fractions) && collect(t.b, fractions)
     binder = dest_unop_op(t, OP_ALL)
     if binder != nil && binder.tag == :lam && ty_eq(binder.ty, @ty)
-      return collect(dest_lam_fresh(binder, [t])[1])
+      return collect(dest_lam_fresh(binder, [t])[1], fractions)
     if binop_opcode(t) != OP_EQ || !ty_eq(type_of(t.b), @ty)
       return false
     a = @probe.d.beta_eta_term(tm_subst(t.a.b, @model))
     b = @probe.d.beta_eta_term(tm_subst(t.b, @model))
     recurrence_ring_cost(a, @ty.name, @budget, 6, 512)
     recurrence_ring_cost(b, @ty.name, @budget, 6, 512)
-    delta = poly_add(ring_norm(a, @ty.name, @ctx), poly_scale(ring_norm(b, @ty.name, @ctx), Q_NEG_ONE))
+    lhs = ring_norm(a, @ty.name, @ctx)
+    rhs = ring_norm(b, @ty.name, @ctx)
+    if fractions != nil
+      fractions.record(lhs, rhs)
+    delta = poly_add(lhs, poly_scale(rhs, Q_NEG_ONE))
     groups = {}
     delta.each -> (id, q)
       m = @ctx.monos[id]
@@ -238,7 +244,7 @@ use quadratic_discovery
     arities = []
     @ty = nil
     body = nil
-    while ex != nil && ex.tag == :lam && unknowns.size < 4
+    while ex != nil && ex.tag == :lam && unknowns.size < 8
       opened = dest_lam_fresh(ex, unknowns)
       f = opened[0]
       body = opened[1]
@@ -256,7 +262,8 @@ use quadratic_discovery
       arities.push(arity)
     if ex != nil || unknowns.empty?() || !@probe.auto_small_term?(body, [256])
       return []
-    if !shallow?(body, unknowns, 0)
+    scalar = arities.all?(-> (n) n == 0)
+    if (unknowns.size > 4 && !scalar) || !shallow?(body, unknowns, 0)
       return []
     @plus = @probe.k.mk_const("+", ty_funs([@ty, @ty], @ty))
     @times = @probe.k.mk_const("*", ty_funs([@ty, @ty], @ty))
@@ -273,7 +280,7 @@ use quadratic_discovery
         if !err.to_s.starts_with?("action: ") && !err.to_s.starts_with?("recurrence: ")
           raise err
     limit = arities.include?(2) ? 3 : 5
-    if arities.all?(-> (n) n == 0)
+    if scalar
       limit = 1
     degree = 1
     while degree <= limit
@@ -288,7 +295,10 @@ use quadratic_discovery
       unknowns.each_with_index -> (f, i)
         if !template(f, arities[i], degree, body)
           return []
-      if collect(body) && !@equations.empty?()
+      @fractions = scalar && @count >= 2 ? FractionDiscovery.new(@ctx, @count, self) : nil
+      if collect(body, @fractions) && !@equations.empty?()
+        if unknowns.size > 4 && @fractions.plans.empty?()
+          return []
         @grammar = ActionGrammar.new(1, @ctx)
         eliminate()
         if !@answers.empty?()
@@ -393,8 +403,10 @@ use quadratic_discovery
       return
     result = @grammar.zero(@count)
     script.reverse.each -> (edge)
-      edge[1].reverse.each -> (rule)
-        result[rule[0]-1] = @grammar.subst([rule[1]], result)[0]
+      # A basis change can mix all axes. Evaluate the whole map in
+      # the child's coordinates before overwriting any of them.
+      values = @grammar.subst(edge[1].map(-> (rule) rule[1]), result)
+      edge[1].each_with_index -> (rule, i) result[rule[0]-1] = values[i]
     if @grammar.subst(@equations, result).all?(-> (row) row.empty?())
       @route = script.map(-> (edge) edge[0])
       emit_polynomials(result)
@@ -523,11 +535,7 @@ use quadratic_discovery
                 rem = q_add(c[k], q_mul(rem, root))
                 k -= 1
               if q_zero?(rem)
-                quotient = c[1...c.size]
-                k = quotient.size-2
-                while k >= 0
-                  quotient[k] = q_add(quotient[k], q_mul(quotient[k+1], root))
-                  k -= 1
+                quotient = coefficient_deflate(c, root)[0]
                 return ([root] + rational_roots(quotient)).uniq
       return []
     if !q_zero?(c[2])
@@ -651,6 +659,19 @@ use quadratic_discovery
     if rows.size < 2 || @count < 2
       return
     relations = CoefficientRelations.new(@ctx, rows)
+    # Once a factor has a forced pure power, finish that reduction
+    # before interleaving the same norm choices for other factors.
+    derived = power_choice(relations.basis.values)
+    if derived != nil
+      assignments(out, derived[0], derived[1], 1)
+      return :forced
+    chart = relations.affine_chart()
+    if !chart.empty?()
+      offer(out, 1, [:chart, chart])
+    if @count >= 3 && rows.size >= 3
+      parts = ProductDecomposition.new(@grammar, self, rows, @vars).discover()
+      if parts != nil
+        offer(out, 1, [:split, parts[0], parts[1]])
     # First derive N(z)^k = N(target). A later search state can use
     # this norm to determine tr(z), then eliminate one coordinate.
     # No input equation is removed when adding a necessary condition.
@@ -667,11 +688,6 @@ use quadratic_discovery
       else
         rational_roots(model.trace_equation(known)).each -> (trace)
           offer(out, 2, [:trace, model.x, model.recover_x(trace)])
-    # Eliminating a product can expose a pure power only in the
-    # reduced basis, while every original row still mixes two products.
-    derived = power_choice(relations.basis.values)
-    if derived != nil
-      assignments(out, derived[0], derived[1], 1)
     ratio = relations.proportional()
     if ratio != nil
       offer(out, 1, [:assign, ratio[0], ratio[1]])
@@ -749,6 +765,11 @@ use quadratic_discovery
     if @fuel <= 0 || @work <= 0
       return []
     out = []
+    if goal.concl.val == 0 && @fractions != nil
+      @fractions.plans.each_with_index -> (plan, i)
+        offer(out, 1 + 2*i, [:poles, plan[0], plan[1]])
+      if @count > 4
+        return out
     if goal.concl.val == 0 && @count > 4
       fixed_spaces(out, rows)
     if goal.concl.val == 0 && @count == 4 && rows.size >= 4
@@ -778,7 +799,8 @@ use quadratic_discovery
           offer(out, 2, [:reduce, aux[0], row])
     allow_guess = out.size == optional
     if allow_guess
-      structural_offers(out, rows)
+      if structural_offers(out, rows) == :forced
+        return out
     # Keep the frontier narrow on large systems. An exact root can
     # compete with an elimination that might otherwise hide that root.
     candidates = pivots(rows)
@@ -794,7 +816,7 @@ use quadratic_discovery
       offer(out, candidate[0] + 3*i, [:assign, candidate[1], poly_scale(rhs, q_div(Q_NEG_ONE, p[id]))])
     if allow_guess && candidates.empty?()
       choice = choose(rows, [])
-      assignments(out, choice[0], choice[1], 8)
+      assignments(out, choice[0], choice[1], out.size == optional ? 8 : 16)
     out
 
   -> try_step(goal, step)
@@ -807,11 +829,16 @@ use quadratic_discovery
     begin
       if move[0] == :norm
         reduced = rows + [move[1]]
+      elsif move[0] == :split
+        script = move[1]
+        reduced = move[2].select(-> (p) !p.empty?())
       elsif move[0] == :reduce
         reduced = rows.dup()
         reduced[move[1]] = move[2]
       else
-        script = (move[0] == :assign_many || move[0] == :translate) ? move[1] : [[move[1], move[2]]]
+        if move[0] == :poles
+          rows = move[2] + rows
+        script = [:assign_many, :translate, :chart, :poles].include?(move[0]) ? move[1] : [[move[1], move[2]]]
         vars = @vars.dup()
         script.each -> (rule) vars[rule[0]-1] = rule[1]
         reduced = @grammar.subst(rows, vars).select -> (p) !p.empty?()

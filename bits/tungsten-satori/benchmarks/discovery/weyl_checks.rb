@@ -13,6 +13,45 @@ def weyl_multiply(poly, powers)
   end
 end
 
+# Read the square from the generated orbit indices. Recompute the
+# orbit independently, then price the surviving highest weights.
+def check_pieri(proof, type, head, weights, cartan, coroots)
+  square = proof.scan(/^-- square row (\d+) labels ([\d,]+)$/)
+  unless weights.flatten.all? { |x| x.abs <= 1 }
+    abort "applied Pieri to #{type} #{head}" unless square.empty? && !proof.include?("wc.Pieri") &&
+      proof.include?("exact wc.character ")
+    return
+  end
+
+  abort "missing #{type} Pieri proof" unless proof.include?("exact wc.pieri ") &&
+    proof.include?("+ highest.squareDimensions : weyl.squareDimensions ") &&
+    proof.include?("exact wc.square ") && proof.include?("exact wc.single ") && !proof.include?("wc.paths")
+  orbit = short_orbit(cartan, head.index(1))
+  abort "wrong #{type} orbit" unless weights.sort == orbit.sort
+  expected = orbit.filter_map do |w|
+    sum = head.zip(w).map(&:sum)
+    sum if sum.min >= 0
+  end
+  labels = square.map do |row, text|
+    w = text.split(",").map(&:to_i)
+    abort "wrong #{type} square index" unless head.zip(weights.fetch(Integer(row))).map(&:sum) == w
+    w
+  end
+  abort "incomplete #{type} square" unless labels.sort == expected.sort
+  dims = labels.map do |w|
+    size = coroots.reduce(1) { |z, a| z * Rational(a.each_index.sum { |j| a[j]*(w[j]+1) }, a.sum) }
+    abort "nonintegral Weyl dimension" unless size.denominator == 1
+    size.to_i
+  end
+  reported = proof.scan(/^-- square dimension (\d+) (\d+)$/).map { |row, size| [Integer(row), Integer(size)] }
+  expected_sizes = square.zip(dims).map { |(row, _), size| [Integer(row), size] }
+  abort "wrong #{type} constituent dimensions" unless reported == expected_sizes
+  dims.sort!
+  abort "wrong #{type} tensor dimension" unless dims.sum == weights.size**2
+  abort "wrong E7 summands" if type == "E7" && dims != [1,133,1463,1539]
+  puts "#{type} #{weights.size} squared gives #{dims.join(" + ")}"
+end
+
 def check_specialization(proof, type, head, dimension)
   _, count, _, cartan = ROOT_TYPES.fetch(type)
   coroots = tensor_coroots(cartan, count)
@@ -20,9 +59,7 @@ def check_specialization(proof, type, head, dimension)
   rows = proof.scan(/^-- weight ([-\d,]+) multiplicity (\d+)$/)
   weights = rows.flat_map { |v, m| [v.split(",").map(&:to_i)] * m.to_i }
   abort "wrong #{type} spectrum" unless weights.size == dimension && weights.first == head
-  if %w[E6 E7].include?(type)
-    abort "missing minuscule weights" unless weights.sort == short_orbit(cartan, head.index(1)).sort
-  end
+  check_pieri(proof, type, head, weights, cartan, coroots)
   depths = weights.map do |v|
     root = inverse * (Vector.elements(head) - Vector.elements(v))
     abort "invalid lowering path" unless root.all? { |x| x.denominator == 1 && x >= 0 }
@@ -35,7 +72,7 @@ def check_specialization(proof, type, head, dimension)
   args = "#{cartan.size} #{count/2} highest.coroot"
   abort "missing #{type} specialization" unless proof.include?("+ highest.grading : weyl.graded ") &&
     proof.include?("+ highest.formula : wc.Formula #{cartan.size} #{dimension} highest.a highest.v") &&
-    proof.include?("exact wc.character ") &&
+    proof.include?("exact wc.tensor ") &&
     proof.include?("+ highest.inventory : weyl.inventory ") &&
     proof.include?("exact weyl.sample #{args} highest.head #{dimension} highest.depth") &&
     proof.include?("+ highest.dimension : weyl.value #{args} highest.head = #{dimension} * weyl.value")
@@ -53,7 +90,13 @@ def weyl_examples(satori)
     ["short", "F4", [0,0,0,1], 26, []],
     ["seven", "G2", [0,1], 7, []],
     ["alternating", "C3", [0,0,1], 14, %w[--dimension 14 --form alternating]],
-    ["mixed", "A2", [2,1], 15, nil]
+    ["mixed", "A2", [2,1], 15, nil],
+    ["wedge", "A3", [0,1,0], 6, nil],
+    ["adjoint", "A3", [1,0,1], 15, nil],
+    ["exterior", "A4", [0,1,0,0], 10, nil],
+    ["spin", "B3", [0,0,1], 8, nil],
+    ["natural", "C4", [1,0,0,0], 8, nil],
+    ["halfSpin", "D4", [0,0,0,1], 8, nil]
   ]
   traces = {}
   examples.each do |name, type, head, dim, flags|
@@ -104,6 +147,12 @@ def damage_weyl(satori, path, src)
   bad = {
     "symmetry" => "hw.signedPair 7 56 1 small.E7.e small.E7.f small.E7.q small.E7.inv small.E7.mate",
     "mate" => "hw.mate 56 small.E7.q (fun b => b)",
+    "lost" => "wc.parts 6 27 minimal.v minimal.squareHead (fun b => 0)",
+    "extra" => "wc.parts 6 27 minimal.v minimal.squareHead (fun b => 1)",
+    "dimension" => "weyl.squareDimensions 6 36 minimal.coroot 27 minimal.v minimal.keep minimal.squareLabels (fun b => 0)",
+    "notShort" => "wc.short 2 15 mixed.v",
+    "wrongHead" => "wc.leading 2 15 mixed.v",
+    "moment" => "moment.matches 16 1 (fun i => 32) 48 (fun i => 0) 2",
     "reflection" => "wc.stable 6 27 minimal.a minimal.v (fun i b => b)",
     "partner" => "wc.paths 1 9 0 string.a string.v (fun b => b) string.edge string.path",
     "word" => "wc.paths 2 15 1 mixed.a mixed.v mixed.partner (fun b k => 0) mixed.path",
@@ -114,7 +163,8 @@ def damage_weyl(satori, path, src)
     "size" => "weyl.value 6 36 minimal.coroot minimal.head = 26 * weyl.value 6 36 minimal.coroot (fun j => 0)",
     "diagram" => "weyl.inventory 6 36 small.B6.a minimal.coroot minimal.next"
   }
-  lines = ["import algebra.weyl_character\n", "import algebra.weyl_dimension\n", "import algebra.highest_e6\n"]
+  lines = ["import algebra.weyl_pieri\n", "import algebra.weyl_dimension\n", "import algebra.highest_e6\n",
+           "import algebra.f4_moments\n"]
   lines << "import algebra.highest_paths\n"
   rows = File.read(File.expand_path("../../prelude/algebra/highest_e7.sat", __dir__))
   lines.concat(rows.lines.grep(/^-> small\.E7\.(?:e|f|q|inv|mate) /))
@@ -130,14 +180,13 @@ def check_degree16(proof)
   h = "degree16Grade"
   labels = proof.scan(/^\+ ([\w.]+)/).flatten
   abort "wrong choice of construction" unless proof.include?("-- #{h} natural E6 27 Jacobi 76076\n") &&
-    proof.include?("+ #{h}.inventory ") && !proof.include?("sharp simple dimension") &&
+    proof.include?("+ #{h}.inventory ") && proof.include?("-- #{h} sharp simple dimension bound 78 from the input embeddings") &&
     proof.scan(/^-- #{h} module rep\d+ highest p\d+ dimension (\d+)$/).flatten == %w[27 27]
-  reduced = proof[/^\+ #{h}\.reduction .*?(?=^\+ )/m]
-  restriction = proof[/^\+ #{h}\.restrictionBound .*?(?=^\+ |\z)/m]
-  abort "lost the F4 reduction" unless reduced&.include?("torus.between16.rat") &&
-    reduced.include?("78 ≤ n ∨ ∃ B P p") && reduced.include?("hw.result n B P 1 26 ∧ ¬ (f4.Weighted n B P ∨ moment.Restriction") &&
-    restriction&.include?("cx.codim P n = 52 → f4.Weighted n B P ∨ moment.Restriction n B P) : 78 ≤ n")
-  check_root_bound(proof, h, 52, "rat")
+  law = proof[/^\+ #{h}\.rootBound .*?(?=^\+ |^-> |^-- |\z)/m]
+  abort "lost the unconditional F4 exclusion" unless law&.include?("torus.between16.rat") &&
+    law.include?("branch.link.rat") && law.include?("f4.noMarked") &&
+    !law.match?(/moment\.Restriction|f4\.Weighted|sorry|admit/)
+  check_root_bound(proof, h, 78, "rat")
   check_source_generators(proof, h, labels, 17, 78, floor: 20)
   ops = verify_simple_orbit(proof, h, 78)
   check_simple_witness(labels, h, 17, 78)

@@ -641,8 +641,8 @@
               out[0] += "\nimport algebra.sl2_diagram"
           if @needs_middle && !out[0].include?("import algebra.quotient_middle")
             @session.run_import("algebra.quotient_middle")
-            @session.run_import("algebra.f4_weighted")
-            out[0] += "\nimport algebra.quotient_middle\nimport algebra.f4_weighted"
+            @session.run_import("algebra.f4_restriction")
+            out[0] += "\nimport algebra.quotient_middle\nimport algebra.f4_restriction"
           if @needs_f4 && !out[0].include?("import algebra.quotient_f4")
             @session.run_import("algebra.quotient_f4")
             out[0] += "\nimport algebra.quotient_f4"

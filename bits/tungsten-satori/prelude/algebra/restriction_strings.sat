@@ -1,0 +1,243 @@
+import algebra.restriction_spectrum
+import arith
+
+-- A finite string, before passage to a quotient. The only information
+-- needed about raising coefficients is that none vanishes internally.
+-> branch.wt (k i : ℕ) : ℝ := (k : ℝ) - 2*(i : ℝ)
+-> branch.char (k : ℕ) (g : ℝ → ℝ) : ℝ := ∑ i < k+1, g (branch.wt k i)
+
+prop_structure branch.String (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (E F H : ℕ → ℂ) (k : ℕ) (v : ℕ → ℕ → ℂ) :=
+  inside : ∀ i ≤ k, cx.block n (v i)
+  weight : ∀ i ≤ k, B H (v i) = cx.mul (complex.of_real (branch.wt k i)) (v i)
+  top : B E (v 0) = cx.zero
+  up : ∀ i < k, ∃ a, a ≠ complex.zero ∧ B E (v (i+1)) = cx.mul a (v i)
+  down : ∀ i < k, B F (v i) = v (i+1)
+  bot : B F (v k) = cx.zero
+
+prop_structure branch.Module (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (E F : ℕ → ℂ) (U : (ℕ → ℂ) → Prop) :=
+  space : branch.Space n U
+  raise : ∀ x, U x → U (B E x)
+  lower : ∀ x, U x → U (B F x)
+
++ branch.member (n : ℕ) (U : (ℕ → ℂ) → Prop) (A : branch.Space n U) (v : ℕ → ℕ → ℂ) (j : ℕ) :
+    ∀ x, U x → branch.span n U v j x
+  intro x X; exact ⟨A.inside x X,by intro f F old; exact F.kill x X⟩
+
++ branch.move (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (L : cx.Lie n B)
+    (t : ℕ → ℂ) (T : cx.block n t) (U : (ℕ → ℂ) → Prop) (stable : ∀ x, U x → U (B t x))
+    (v : ℕ → ℕ → ℂ) (i j : ℕ) (step : ∀ b < i, branch.span n U v j (B t (v b))) :
+    ∀ x, branch.span n U v i x → branch.span n U v j (B t x)
+  intro x X
+  refine ⟨L.closed _ _ T X.1,?_⟩
+  intro f D old
+  have pull : cx.Dual U (fun z => f (B t z)) := by
+    refine ⟨⟨?_,?_⟩,?_⟩
+    · intro y z; rw [L.plusR,D.lin.plus]
+    · intro a y; rw [L.timesR,D.lin.times]
+    intro y Y; exact D.kill _ (stable y Y)
+  exact X.2 _ pull (by intro b hb; exact (step b hb).2 f D old)
+
++ branch.up (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (L : cx.Lie n B)
+    (E F H : ℕ → ℂ) (e : cx.block n E) (U : (ℕ → ℂ) → Prop) (M : branch.Module n B E F U)
+    (k : ℕ) (v : ℕ → ℕ → ℂ) (V : branch.String n B E F H k v) (i j : ℕ) (le : i ≤ k+1) (dest : i ≤ j+1) :
+    ∀ x, branch.span n U v i x → branch.span n U v j (B E x)
+  apply branch.move n B L E e U M.raise v i j
+  intro b hb
+  have A := branch.sub n U M.space v j
+  by_cases zero : b = 0
+  · rw [zero,V.top]; exact A.sub.zero
+  set r := b-1 with dr
+  have eq : b = r+1 := by omega
+  obtain ⟨a,nz,step⟩ := V.up r (by omega)
+  rw [eq,step]; apply A.sub.times
+  refine ⟨V.inside r (by omega),?_⟩
+  intro f D old; exact old r (by omega)
+
++ branch.independent (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (L : cx.Lie n B)
+    (E F H : ℕ → ℂ) (e : cx.block n E) (U : (ℕ → ℂ) → Prop) (M : branch.Module n B E F U)
+    (k : ℕ) (v : ℕ → ℕ → ℂ) (V : branch.String n B E F H k v) (live : ¬ U (v 0)) (i : ℕ) :
+    i ≤ k → ¬ branch.span n U v i (v i)
+  induction i with le X i ih le X
+  · rw [branch.start n U M.space v] at X; exact live X
+  rw [succ_eq_add_one.nat] at le X
+  have Y := branch.up n B L E F H e U M k v V (i+1) i (by omega) (by omega) _ X
+  obtain ⟨a,nz,eq⟩ := V.up i (by omega)
+  rw [eq] at Y
+  have C := branch.sub n U M.space v i
+  have Z := C.sub.times (complex.inv a) _ Y
+  have id : cx.mul (complex.inv a) (cx.mul a (v i)) = v i := by
+    funext j; simp only [cx.mul,← complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.one_mul]
+  rw [id] at Z; exact ih (by omega) Z
+
++ branch.take (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (L : cx.Lie n B)
+    (P : (ℕ → ℂ) → Prop) (E F H : ℕ → ℂ) (e : cx.block n E) (f : cx.block n F)
+    (U : (ℕ → ℂ) → Prop) (M : branch.Module n B E F U)
+    (k : ℕ) (v : ℕ → ℕ → ℂ) (V : branch.String n B E F H k v) (live : ¬ U (v 0)) :
+    branch.Module n B E F (branch.span n U v (k+1)) ∧
+    cx.codim U n = cx.codim (branch.span n U v (k+1)) n + (k+1) ∧
+    ∀ g z, branch.value n B P H (branch.span n U v (k+1)) g z → branch.value n B P H U g (z + branch.char k g)
+  have C := branch.sub n U M.space v (k+1)
+  refine ⟨⟨C,branch.up n B L E F H e U M k v V _ _ (by omega) (by omega),?_⟩,?_⟩
+  · apply branch.move n B L F f U M.lower v (k+1) (k+1)
+    intro i hi
+    by_cases last : i = k
+    · rw [last,V.bot]; exact C.sub.zero
+    rw [V.down i (by omega)]
+    refine ⟨V.inside _ (by omega),?_⟩
+    intro p D old; exact old (i+1) (by omega)
+  have all : ∀ i < k+1, cx.block n (v i) ∧ roots.eigen B P H (v i) (complex.of_real (branch.wt k i)) ∧
+      ¬ branch.span n U v i (v i) := by
+    intro i hi
+    refine ⟨V.inside i (by omega),?_,branch.independent n B L E F H e U M k v V live i (by omega)⟩
+    intro p D; rw [V.weight i (by omega),D.lin.times]
+  obtain ⟨cost,values⟩ := branch.pack n B P H U M.space v (fun i => complex.of_real (branch.wt k i)) (k+1) all
+  refine ⟨cost,?_⟩
+  intro g z rest
+  have result := values g z rest
+  simp only [complex.of_real_re] at result
+  exact result
+
+-- The projected heads generate as a module. There is no assumption
+-- that a preselected set of source strings is independent modulo P.
+-> branch.Spanning (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ)
+    (P : (ℕ → ℂ) → Prop) (E F H : ℕ → ℂ) : Prop :=
+  ∀ U, branch.Module n B E F U → (∀ x, P x → U x) →
+    (∀ k v, branch.String n B E F H k v → U (v 0)) → ∀ x, cx.block n x → U x
+
+-> branch.inventory (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ)
+    (P : (ℕ → ℂ) → Prop) (H : ℕ → ℂ) (U : (ℕ → ℂ) → Prop) (cap : ℕ) : Prop :=
+  ∃ l d, l ≤ cx.codim U n ∧ (∑ i < l, d i) = cx.codim U n ∧
+    (∀ i < l, 0 < d i ∧ d i ≤ cap ∧ ∀ j < i, d j ≤ d i) ∧
+    ∀ g, branch.value n B P H U g (∑ i < l, branch.char (d i - 1) g)
+
++ branch.empty (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ)
+    (P : (ℕ → ℂ) → Prop) (H : ℕ → ℂ) (U : (ℕ → ℂ) → Prop) (cap : ℕ)
+    (all : ∀ x, cx.block n x → U x) : branch.inventory n B P H U cap
+  have zero := size.prefix U (cx.block n) n (by intro x X Y; exact all x X)
+  rw [size.full] at zero
+  refine ⟨0,(fun i => 0),by omega,?_,by intro i hi; omega,?_⟩
+  · rw [sum_below_zero]; omega
+  intro g
+  refine ⟨0,(fun i => cx.zero),(fun i x => complex.zero),(fun i => complex.zero),?_,by intro i hi; omega,?_⟩
+  · refine ⟨by intro i hi; omega,by intro i hi; omega,by intro i hi; omega,?_⟩
+    intro f F x X; rw [csum.zero,F.kill x (all x X)]
+  rw [sum_below_zero,sum_below_zero]
+
++ branch.collect (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (L : cx.Lie n B)
+    (P : (ℕ → ℂ) → Prop) (E F H : ℕ → ℂ) (e : cx.block n E) (f : cx.block n F)
+    (gen : branch.Spanning n B P E F H) (budget : ℕ) :
+    ∀ U cap, branch.Module n B E F U → (∀ x, P x → U x) → cx.codim U n ≤ budget →
+    (∀ k v, branch.String n B E F H k v → ¬ U (v 0) → k+1 ≤ cap) →
+    branch.inventory n B P H U cap
+  induction budget with U cap M inc cost limit budget ih U cap M inc cost limit
+  · apply branch.empty
+    intro x X; by_contra bad
+    have pos := cx.positive n U M.space.sub M.space.inside x X bad; omega
+  by_cases full : ∀ x, cx.block n x → U x
+  · exact branch.empty n B P H U cap full
+  set D := (fun k => ∃ v, branch.String n B E F H k v ∧ ¬ U (v 0)) with dd
+  have found : ∃ k, D k ∧ ∃ i < cap, rs.num k = rs.num i := by
+    by_contra miss; apply full
+    apply gen U M inc
+    intro k v V; by_contra live
+    have bound := limit k v V live
+    exact miss ⟨k,by rw [dd]; exact ⟨v,V,live⟩,k,by omega,rfl⟩
+  obtain ⟨k,hit,largest⟩ := rs.maximum D cap rs.num rs.num rs.inject found
+  rw [dd] at hit
+  obtain ⟨v,V,live⟩ := hit
+  have le := limit k v V live
+  obtain ⟨N,price,step⟩ := branch.take n B L P E F H e f U M k v V live
+  have into := branch.member n U M.space v (k+1)
+  have next : ∀ j w, branch.String n B E F H j w → ¬ branch.span n U v (k+1) (w 0) → j+1 ≤ k+1 := by
+    intro j w W out
+    have old : ¬ U (w 0) := by intro X; exact out (into _ X)
+    have bound := limit j w W old
+    have big := largest j (by rw [dd]; exact ⟨w,W,old⟩) ⟨j,by omega,rfl⟩
+    omega
+  obtain ⟨l,d,len,size,order,total⟩ := ih _ (k+1) N (by intro x X; exact into _ (inc x X)) (by omega) next
+  set b := (fun i => if i < l then d i else k+1) with db
+  have prev : ∀ i < l, b i = d i := by intro i hi; rw [db,if_pos hi]
+  have last : b l = k+1 := by rw [db,if_neg (by omega)]
+  refine ⟨l+1,b,by omega,?_,?_,?_⟩
+  · rw [sum_below_succ,last,sum_below.congr _ _ l prev]; omega
+  · intro i hi
+    by_cases lt : i < l
+    · obtain ⟨pos,small,ord⟩ := order i lt
+      rw [prev i lt]
+      refine ⟨pos,by omega,?_⟩
+      intro j hj; rw [prev j (by omega)]; exact ord j hj
+    have eq : i = l := by omega
+    rw [eq,last]; refine ⟨by omega,le,?_⟩
+    intro j hj; rw [prev j hj]; exact (order j hj).2.1
+  intro g
+  have eq : ∀ i < l, branch.char (b i - 1) g = branch.char (d i - 1) g := by intro i hi; rw [prev i hi]
+  have sub : k+1-1 = k := by omega
+  rw [sum_below_succ,last,sub,sum_below.congr _ _ l eq]
+  exact step g _ (total g)
+
+-- Keep the adjoint triple first. A second prescribed head of larger
+-- weight survives projection past all three lines of the first string.
++ branch.survive (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P)
+    (E F H : ℕ → ℂ) (h : cx.block n H)
+    (u : ℕ → ℕ → ℂ) (A : branch.String n B E F H 2 u)
+    (k : ℕ) (large : 2 < k) (v : ℕ → ℕ → ℂ) (V : branch.String n B E F H k v) (live : ¬ P (v 0)) :
+    ¬ branch.span n P u (2+1) (v 0)
+  obtain ⟨f,D,one⟩ := cx.pick P S.ideal.sub n S.ideal.inside _ live
+  set b := complex.of_real (branch.wt k 0) with db
+  obtain ⟨q,Q,eval⟩ := branch.interpolate n B P S H h f D (2+1)
+    (fun i => complex.of_real (branch.wt 2 i)) b (fun t => if t = b then complex.one else complex.zero)
+  have dead : ∀ i < 2+1, q (u i) = complex.zero := by
+    intro i hi
+    have diff : complex.of_real (branch.wt 2 i) ≠ b := by
+      rw [db]; intro eq
+      have ne := complex.of_real_inj _ _ eq
+      have gt := (cast_pos.real (k-2)).mpr (by omega)
+      rw [cast_sub.real k 2 (by omega)] at gt
+      have pos := cast_nonneg.real i
+      simp only [branch.wt,cast_zero.real] at ne gt
+      linarith
+    have wt : roots.eigen B P H (u i) (complex.of_real (branch.wt 2 i)) := by
+      intro p L; rw [A.weight i (by omega),L.lin.times]
+    rw [eval _ _ wt (by right; exact ⟨i,hi,rfl⟩),if_neg diff,complex.zero_mul]
+  intro X
+  have wt : roots.eigen B P H (v 0) b := by
+    intro p L; rw [V.weight 0 (by omega),L.lin.times,db]
+  have eq := X.2 q Q dead
+  rw [eval _ _ wt (by left; rfl),if_pos (by rfl),one,complex.mul_one] at eq
+  exact complex.one_ne_zero eq
+
+-- One sorted partition works simultaneously for every test function.
+-- The two distinguished summands are not charged to the residual list.
++ branch.restrict (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P)
+    (E F H : ℕ → ℂ) (e : cx.block n E) (f : cx.block n F) (h : cx.block n H)
+    (gen : branch.Spanning n B P E F H)
+    (u : ℕ → ℕ → ℂ) (A : branch.String n B E F H 2 u) (adj : ¬ P (u 0))
+    (k : ℕ) (large : 2 < k) (v : ℕ → ℕ → ℂ) (V : branch.String n B E F H k v) (live : ¬ P (v 0)) :
+    k+4 ≤ cx.codim P n ∧ ∃ l d, l ≤ cx.codim P n - (k+4) ∧ (∑ i < l, d i) = cx.codim P n - (k+4) ∧
+      (∀ i < l, 0 < d i ∧ d i ≤ cx.codim P n - (k+4) ∧ ∀ j < i, d j ≤ d i) ∧
+      ∀ g, branch.value n B P H P g (branch.char k g + branch.char 2 g + (∑ i < l, branch.char (d i - 1) g))
+  have M : branch.Module n B E F P :=
+    ⟨⟨S.ideal.sub,S.ideal.inside⟩,by intro x X; exact S.ideal.stable E x e X,by intro x X; exact S.ideal.stable F x f X⟩
+  obtain ⟨N,cost,first⟩ := branch.take n B S.lie P E F H e f P M 2 u A adj
+  have nz := branch.survive n B P S E F H h u A k large v V live
+  obtain ⟨J,price,second⟩ := branch.take n B S.lie P E F H e f _ N k v V nz
+  set W := branch.span n (branch.span n P u (2+1)) v (k+1) with dw
+  have rest : cx.codim W n = cx.codim P n - (k+4) := by omega
+  have into : ∀ x, P x → W x := by
+    intro x X; rw [dw]; exact branch.member n _ N.space v _ x (branch.member n P M.space u _ x X)
+  have cap : ∀ j w, branch.String n B E F H j w → ¬ W (w 0) → j+1 ≤ cx.codim W n := by
+    intro j w L hit
+    obtain ⟨_,size,_⟩ := branch.take n B S.lie P E F H e f _ J j w L hit
+    omega
+  have I := branch.collect n B S.lie P E F H e f gen (cx.codim W n) W (cx.codim W n)
+    J into (by omega) cap
+  unfold branch.inventory at I
+  rw [rest] at I
+  obtain ⟨l,d,len,size,order,values⟩ := I
+  refine ⟨by omega,l,d,len,size,order,?_⟩
+  intro g
+  have data := values g
+  have result := first g _ (second g _ data)
+  have eq : branch.char k g + branch.char 2 g + (∑ i < l, branch.char (d i - 1) g) =
+      (∑ i < l, branch.char (d i - 1) g) + branch.char k g + branch.char 2 g := by ring
+  rw [eq]; exact result

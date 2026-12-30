@@ -88,12 +88,63 @@
     entries = table.map(-> (row) select("k",row.map(-> (j) j.to_s)))
     lines.push("-> [h] (b k : ℕ) : ℕ := "+select("b",entries))
 
-  -> emit(lines,name)
+  # In a minuscule orbit the shifted non-leading rows already lie
+  # on walls. For the tensor square keep exactly the dominant sums.
+  -> pieri(lines,h)
+    args = "[@l] [@d] [h]a [h]v"
+    lines.push("+ [h]short : wc.short [@l] [@d] [h]v")
+    lines.push("  unfold wc.short")
+    lines.push("  decide")
+    lines.push("+ [h]leading : wc.leading [@l] [@d] [h]v")
+    lines.push("  unfold wc.leading")
+    lines.push("  decide")
+    lines.push("+ [h]formula : wc.Formula [args]")
+    lines.push("  exact wc.single [args] [h]reflect [h]stable [h]leading")
+    lines.push("+ [h]pieri : wc.Pieri [args]")
+    lines.push("  exact wc.pieri [args] [h]reflect [h]stable [h]short")
+    @components = {}
+    keep = Array.new(@d,"0")
+    @weights.each_with_index -> (v,b)
+      sum = []
+      @l.times -> (j) sum.push(@weights[0][j]+v[j])
+      if sum.all?(-> (x) x >= 0)
+        keep[b] = "1"
+        @components[b] = sum
+        lines.push("-- square row [b] labels "+sum.join(","))
+    lines.push("-> [h]squareHead (j : ℕ) : ℕ := "+select("j",@weights[0].map(-> (x) x.to_s)))
+    lines.push("-> [h]keep (b : ℕ) : ℕ := "+select("b",keep))
+    lines.push("+ [h]parts : wc.parts [@l] [@d] [h]v [h]squareHead [h]keep")
+    lines.push("  unfold wc.parts")
+    lines.push("  decide")
+    lines.push("+ [h]square : wc.Square [args] [h]keep")
+    lines.push("  exact wc.square [args] [h]squareHead [h]keep [h]formula [h]pieri [h]parts")
+
+  -> dimensions(lines,search,args)
+    rows = Array.new(@d,Array.new(@l,0))
+    sizes = Array.new(@d,"0")
+    @components.each -> (b,w)
+      size = search.dimension(w,@d*@d)
+      if size == nil
+        raise "roots: square constituent exceeds tensor dimension"
+      rows[b] = w
+      sizes[b] = size.to_s
+      lines.push("-- square dimension [b] [size]")
+    naturals(lines,"highest.squareLabels",rows)
+    lines.push("-> highest.squareSizes (b : ℕ) : ℕ := "+select("b",sizes))
+    lines.push("+ highest.squareDimensions : weyl.squareDimensions [args] [@d] highest.v highest.keep highest.squareLabels highest.squareSizes")
+    lines.push("  unfold weyl.squareDimensions")
+    lines.push("  decide")
+
+  -> emit(lines,name,minuscule = false)
     h = name+"."
     naturals(lines,h+"reflect",permutations())
     lines.push("+ [h]stable : wc.stable [@l] [@d] [h]a [h]v [h]reflect")
     lines.push("  unfold wc.stable")
     lines.push("  decide")
+    lines.push("+ [h]tensor : wc.Tensor [@l] [@d] [h]a [h]v")
+    lines.push("  exact wc.tensor [@l] [@d] [h]a [h]v [h]reflect [h]stable")
+    if minuscule
+      return pieri(lines,h)
     cancel()
     lines.push("-> [h]partner (b : ℕ) : ℕ := "+select("b",@partner.map(-> (k) k.to_s)))
     naturals(lines,h+"edge",@words)

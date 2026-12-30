@@ -177,7 +177,8 @@
   # One exact principal specialization suffices. Its modulus exceeds
   # both sides of the proposed dimension equation, even for a bad guess.
   -> weyl(lines)
-    WeylCharacter.new(@cartan,@model.weights).emit(lines,"highest")
+    character = WeylCharacter.new(@cartan,@model.weights)
+    character.emit(lines,"highest",@model.minuscule)
     search = HighestSearch.new(@cartan)
     inventory(lines,search,"highest.coroot")
     args = @rank.to_s+" "+search.positive.size.to_s+" highest.coroot"
@@ -199,6 +200,8 @@
     lines.push("  decide")
     lines.push("+ highest.dimension : [num] = [den]")
     lines.push("  exact weyl.sample [trace] highest.modulus (by decide) (by decide) highest.character")
+    if @model.minuscule
+      character.dimensions(lines,search,args)
 
   # State the labels explicitly, so the audit checks the multiplicity
   # of each reported weight against the actual Cartan operators.
@@ -437,7 +440,7 @@
     lines = ["import "+base,"-- highest labels "+cert.model.weights[0].join(",")]
     if options["--weyl"]
       lines.push("import algebra.weyl_dimension")
-      lines.push("import algebra.weyl_character")
+      lines.push("import algebra.weyl_pieri")
     cert.emit(lines,"highest",cert.model.lowest(cert.model) != nil)
     cert.spectrum(lines,"highest")
     if options["--weyl"]

@@ -1,0 +1,188 @@
+import algebra.weyl_character
+import algebra.fundamental_path
+
+-- A shifted point on a wall is its own sign-reversing partner.
++ wc.wall (l m : ℕ) (a : ℕ → ℕ → ℝ) (X : ℕ → (ℕ → ℝ) → ℝ) (sign : ℕ → ℝ)
+    (G : wc.Action l m a X sign) (u : ℕ → ℝ) (i : ℕ) (hi : i < l) (wall : u i = 0) :
+    wc.alt m X sign u = 0
+  have eq := wc.alternate l m a X sign G i hi u
+  have fixed : wc.reflect a i u = u := by
+    funext j; rw [wc.reflect,wall]; ring
+  rw [fixed] at eq; linarith
+
+-> wc.short (l d : ℕ) (v : ℕ → ℕ → ℝ) : Prop :=
+  ∀ b < d, ∀ i < l, mini.short (v b i)
+
+-> wc.leading (l d : ℕ) (v : ℕ → ℕ → ℝ) : Prop :=
+  0 < d ∧ ∀ b < d, 0 < b → ∃ i < l, v b i = -1
+
++ wc.single (l d : ℕ) (a v : ℕ → ℕ → ℝ) (p : ℕ → ℕ → ℕ) (S : wc.stable l d a v p)
+    (top : wc.leading l d v) : wc.Formula l d a v
+  intro m X sign G
+  rw [← wc.expand l m d a v X sign G p S]
+  apply wc.cancel d (fun b => wc.alt m X sign (wc.shift (v b))) (fun b => b) top.1 (by intro i hi; exact ⟨hi,by rfl⟩) (by rfl)
+  intro b hb live
+  obtain ⟨i,hi,neg⟩ := top.2 b hb live
+  have wall : wc.shift (v b) i = 0 := by rw [wc.shift,neg]; ring
+  rw [wc.wall l m a X sign G (wc.shift (v b)) i hi wall]; ring
+
+-- Multiplication by a minuscule character. For every dominant integral
+-- highest weight, only the dominant translates contribute. This version
+-- keeps the denominator, so specialization at a wall remains valid.
+-> wc.dominant (l : ℕ) (u : ℕ → ℕ) (v : ℕ → ℝ) : Prop :=
+  ∀ j < l, 0 ≤ (u j : ℝ) + v j
+
+-> wc.Pieri (l d : ℕ) (a v : ℕ → ℕ → ℝ) : Prop :=
+  ∀ m X sign, wc.Action l m a X sign → ∀ u : ℕ → ℕ,
+    wc.alt m X sign (fun j => 1 + (u j : ℝ)) * (∑ b < d, X 0 (v b)) =
+    ∑ b < d, if wc.dominant l u (v b) then wc.alt m X sign (fun j => 1 + (u j : ℝ) + v b j) else 0
+
++ wc.pieri (l d : ℕ) (a v : ℕ → ℕ → ℝ) (p : ℕ → ℕ → ℕ) (S : wc.stable l d a v p)
+    (short : wc.short l d v) : wc.Pieri l d a v
+  intro m X sign G u
+  rw [← wc.translate l m d a v X sign G p S (fun j => 1 + (u j : ℝ))]
+  apply sum_below.congr
+  intro b hb
+  by_cases keep : wc.dominant l u (v b)
+  · rw [if_pos keep]
+  rw [if_neg keep]
+  have wall : ∃ i < l, 1 + (u i : ℝ) + v b i = 0 := by
+    by_contra none; apply keep
+    intro i hi
+    have lo := cast_nonneg.real (u i)
+    obtain one | zero | neg := short b hb i hi
+    · linarith
+    · linarith
+    by_cases z : u i = 0
+    · apply False.elim; apply none; refine ⟨i,hi,?_⟩; rw [z,cast_zero.real,neg]; ring
+    have le := cast_nonneg.real (u i - 1)
+    rw [cast_sub.real _ _ (by omega),cast_one.real] at le; linarith
+  obtain ⟨i,hi,eq⟩ := wall
+  exact wc.wall l m a X sign G (fun j => 1 + (u j : ℝ) + v b j) i hi eq
+
+-- Closure of the orbit supplies the row map. Distinctness forces it
+-- to be an involution, so no permutation certificate is required.
++ wc.orbit (l d j : ℕ) (a v : ℕ → ℕ → ℝ) (L : mini.Table l a j d v)
+    (diag : ∀ i < l, a i i = -2) : ∃ p, wc.stable l d a v p
+  have one : ∀ i, ∃ t : ℕ → ℕ, i < l → wc.inv d t ∧ ∀ b < d, ∀ k < l, v (t b) k = wc.reflect a i (v b) k := by
+    intro i
+    by_cases hi : i < l
+    · have pick : ∀ b, ∃ c, b < d → c < d ∧ mini.shift a i (v b i) (v b) = v c := by
+        intro b
+        by_cases hb : b < d
+        · obtain ⟨c,hc,eq⟩ := L.orbit.closed (v b) ⟨b,hb,by rfl⟩ i hi
+          exact ⟨c,by intro h; exact ⟨hc,eq⟩⟩
+        exact ⟨0,by intro h; omega⟩
+      choose t step using pick
+      refine ⟨t,?_⟩
+      intro bound
+      have move : ∀ b < d, ∀ k < l, v (t b) k = wc.reflect a i (v b) k := by
+        intro b hb k hk; rw [← (step b hb).2,mini.shift,wc.reflect]
+      refine ⟨?_,move⟩
+      intro b hb
+      have hc := (step b hb).1
+      have ht := (step (t b) hc).1
+      have back : ∀ k < l, v (t (t b)) k = v b k := by
+        intro k hk
+        rw [move _ hc k hk,wc.reflect,move _ hb k hk,move _ hb i hi]
+        simp only [wc.reflect,diag i hi]; ring
+      refine ⟨hc,?_⟩
+      by_cases small : b < t (t b)
+      · obtain ⟨k,hk,ne⟩ := L.apart _ ht b small
+        exact False.elim (ne (back k hk))
+      by_cases big : t (t b) < b
+      · obtain ⟨k,hk,ne⟩ := L.apart b hb _ big
+        exact False.elim (ne (back k hk).symm)
+      omega
+    exact ⟨(fun b => b),by intro h; omega⟩
+  choose p rows using one
+  exact ⟨p,rows⟩
+
++ wc.minuscule (l d j : ℕ) (a v : ℕ → ℕ → ℝ) (L : mini.Table l a j d v)
+    (diag : ∀ i < l, a i i = -2) : wc.Formula l d a v ∧ wc.Pieri l d a v
+  obtain ⟨p,stable⟩ := wc.orbit l d j a v L diag
+  have lead : wc.leading l d v := by
+    refine ⟨L.size,?_⟩
+    intro b hb pos
+    obtain ⟨c,hc,i,hi,one,step⟩ := L.parent b hb pos
+    refine ⟨i,hi,?_⟩; rw [step,mini.shift,one,diag i hi]; ring
+  have short : wc.short l d v := by
+    intro b hb; exact L.orbit.short (v b) ⟨b,hb,by rfl⟩
+  exact ⟨wc.single l d a v p stable lead,wc.pieri l d a v p stable short⟩
+
+-- In particular this supplies the formulas at all positive ranks of A.
++ wc.natural (l : ℕ) (a : ℕ → ℕ → ℝ) (pos : 0 < l) (path : mini.path l a) :
+    wc.Formula l (l+1) a (mini.row l a) ∧ wc.Pieri l (l+1) a (mini.row l a)
+  apply wc.minuscule l (l+1) 0 a (mini.row l a) (mini.rows l a pos path)
+  intro i hi; rw [path i hi i hi,if_pos (by rfl)]
+
+-- For an arbitrary highest-weight character on the left this is the
+-- translated alternant formula for its tensor product with a stable
+-- spectrum on the right. Multiplicities are represented by repeated rows.
+-> wc.Tensor (l d : ℕ) (a v : ℕ → ℕ → ℝ) : Prop :=
+  ∀ r w, wc.Formula l r a w → ∀ m X sign, wc.Action l m a X sign →
+    wc.alt m X sign (fun j => 1) * ((∑ i < r, X 0 (w i)) * (∑ b < d, X 0 (v b))) =
+    ∑ b < d, wc.alt m X sign (fun j => wc.shift (w 0) j + v b j)
+
++ wc.tensor (l d : ℕ) (a v : ℕ → ℕ → ℝ) (p : ℕ → ℕ → ℕ) (S : wc.stable l d a v p) :
+    wc.Tensor l d a v
+  intro r w F m X sign G
+  rw [wc.translate l m d a v X sign G p S (wc.shift (w 0)),← F m X sign G]; ring
+
+-- Rank one at every highest weight, without a supplied character
+-- certificate. The shifted partner of b > 0 is n+1-b.
+-> wc.string (n b j : ℕ) : ℝ := (n : ℝ) - 2*(b : ℝ)
+
++ wc.rankOne (n : ℕ) (a : ℕ → ℕ → ℝ) (diag : a 0 0 = -2) :
+    wc.Formula 1 (n+1) a (wc.string n)
+  have stable : wc.stable 1 (n+1) a (wc.string n) (fun i b => n-b) := by
+    intro i hi
+    have z : i = 0 := by omega
+    refine ⟨by intro b hb; constructor <;> omega,?_⟩
+    intro b hb j hj
+    have zero : j = 0 := by omega
+    rw [z,zero,wc.reflect,diag]
+    simp only [wc.string,cast_sub.real n b (by omega)]; ring
+  intro m X sign G
+  rw [← wc.expand 1 m (n+1) a (wc.string n) X sign G (fun i b => n-b) stable]
+  set p := (fun b => if b = 0 then 0 else n+1-b) with dp
+  have inv : wc.inv (n+1) p := by
+    intro b hb
+    by_cases eq : b = 0
+    · rw [eq]; simp only [dp,if_pos (by rfl)] <;> omega
+    rw [dp,if_neg eq,if_neg (by omega)]; constructor <;> omega
+  apply wc.cancel (n+1) (fun b => wc.alt m X sign (wc.shift (wc.string n b))) p (by omega) inv (by rw [dp,if_pos (by rfl)])
+  intro b hb pos
+  rw [← wc.alternate 1 m a X sign G 0 (by omega) (wc.shift (wc.string n b))]
+  apply wc.equal 1 m a X sign G
+  intro j hj
+  have z : j = 0 := by omega
+  rw [z,dp,if_neg (by omega),wc.reflect,diag]
+  simp only [wc.shift,wc.string,cast_sub.real (n+1) b (by omega),cast_succ.real]; ring
+
+-- Identify every surviving term of the tensor square by its row in
+-- the original orbit. An omitted dominant row invalidates the proof.
+-> wc.parts (l d : ℕ) (v : ℕ → ℕ → ℝ) (u keep : ℕ → ℕ) : Prop :=
+  (∀ j < l, v 0 j = (u j : ℝ)) ∧
+  ∀ b < d, (keep b = 1 ↔ wc.dominant l u (v b))
+
+-> wc.Square (l d : ℕ) (a v : ℕ → ℕ → ℝ) (keep : ℕ → ℕ) : Prop :=
+  ∀ m X sign, wc.Action l m a X sign →
+    wc.alt m X sign (fun j => 1) * (∑ b < d, X 0 (v b))^2 =
+    ∑ b < d, if keep b = 1 then wc.alt m X sign (fun j => 1 + v 0 j + v b j) else 0
+
++ wc.square (l d : ℕ) (a v : ℕ → ℕ → ℝ) (u keep : ℕ → ℕ)
+    (C : wc.Formula l d a v) (D : wc.Pieri l d a v) (parts : wc.parts l d v u keep) :
+    wc.Square l d a v keep
+  intro m X sign G
+  have first : wc.alt m X sign (wc.shift (v 0)) = wc.alt m X sign (fun j => 1 + (u j : ℝ)) := by
+    apply wc.equal l m a X sign G
+    intro j hj; rw [wc.shift,parts.1 j hj]
+  rw [pow_two.real,← mul_assoc.real,C m X sign G,first,D m X sign G u]
+  apply sum_below.congr; intro b hb
+  by_cases keepRow : keep b = 1
+  · rw [if_pos ((parts.2 b hb).mp keepRow),if_pos keepRow]
+    apply wc.equal l m a X sign G
+    intro j hj; rw [parts.1 j hj]
+  have drop : ¬ wc.dominant l u (v b) := by intro pos; exact keepRow ((parts.2 b hb).mpr pos)
+  rw [if_neg drop,if_neg keepRow]

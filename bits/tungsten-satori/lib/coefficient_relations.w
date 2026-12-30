@@ -4,11 +4,14 @@
 + CoefficientRelations
   ro :basis
 
-  -> new(@ctx, @rows)
+  -> new(@ctx, @rows, priority = nil)
     @basis = {}
     @rows.each -> (p)
       row = reduce(p)
-      id = row.keys.find(-> (k) k != 0)
+      keys = row.keys
+      if priority != nil
+        keys = keys.sort_by(-> (k) -(priority[k] || 0))
+      id = keys.find(-> (k) k != 0)
       if id == nil
         next
       row = poly_scale(row, q_div(Q_ONE, row[id]))
@@ -30,6 +33,41 @@
     if rest.empty?()
       return Q_ZERO
     rest.size == 1 ? rest[0] : nil
+
+  # Squared distances to different centers share their quadratic
+  # part. Pivot on quadratic columns first, then position coordinates,
+  # keeping any purely affine scale as a free parameter when possible.
+  # The linear rows now express a whole affine chart in one step.
+  -> affine_chart()
+    priority = {}
+    positions = {}
+    count = 0
+    @rows.each -> (p)
+      quadratic = false
+      p.each -> (id, _)
+        m = @ctx.monos[id]
+        if m.empty?() || (m.size == 2 && m[1] == 1)
+          next
+        if !((m.size == 2 && m[1] == 2) || (m.size == 4 && m[1] == 1 && m[3] == 1))
+          return []
+        quadratic = true
+        priority[id] = 2
+        positions[m[0]] = true
+        if m.size == 4
+          positions[m[2]] = true
+      if quadratic
+        count += 1
+    if count < 2
+      return []
+    positions.each -> (i, _) priority[@ctx.intern_mono([i, 1])] = 1
+    rules = []
+    CoefficientRelations.new(@ctx, @rows, priority).basis.each -> (id, p)
+      if p.keys.any?(-> (k) priority[k] == 2)
+        next
+      rhs = p.dup()
+      rhs.delete(id)
+      rules.push([@ctx.monos[id][0], poly_scale(rhs, Q_NEG_ONE)])
+    rules
 
   # A nonzero observed product u*v fixes ratios between every pair
   # of factors adjacent to u. This works for both symmetric and

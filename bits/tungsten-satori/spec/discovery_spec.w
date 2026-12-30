@@ -268,7 +268,35 @@ if steps != [:norm, :trace, :norm, :trace]
 finder.propose(replay.theorems["alg.offset"].concl.b)
 if finder.route[0...3] != [:translate, :norm, :trace]
   raise "expected a translation before norm reduction"
+# Deflation must leave the coefficients available for a second pole.
+denominator = [[30, 1], [-1, 1], [-6, 1], Q_ONE]
+if finder.rational_roots(denominator).size != 3 || denominator != [[30, 1], [-1, 1], [-6, 1], Q_ONE]
+  raise "root search overwrote the denominator"
+
+# Solve from the statements, then replay only the emitted witnesses.
+# In the mixed quartic, neither quadratic field has a rational generator
+# eigenvalue. A literal coordinate split cannot separate the factors.
+decomposition = search.complete(File.read("bits/tungsten-satori/benchmarks/blind/decomposition.sat"))
+if decomposition.split("  use ").size != 14 || decomposition.include?("  auto")
+  raise "expected explicit decomposition witnesses:\n" + decomposition
+replay.run_source(decomposition)
+if replay.failures != 0 || replay.theorems["decomp.quartic"] == nil
+  raise "decomposition replay failed"
+[["fields", :split], ["space", :chart], ["double", :poles]].each -> (example)
+  finder.propose(replay.theorems["decomp." + example[0]].concl.b)
+  if !finder.route.include?(example[1])
+    raise "missing discovery step for " + example[0]
+finder.propose(replay.theorems["decomp.four"].concl.b)
+if finder.route.select(-> (step) step == :split).size != 2
+  raise "expected two successive direct product decompositions"
 checks = [
+  ["+ decomp.nosquare : ∃ a b c : ℚ, a^2+2*b*c = 29 ∧ b^2+2*c*a = 74 ∧ c^2+2*a*b = -4", "open goals: decomp.nosquare"],
+  ["+ decomp.center : ∃ x y s : ℚ, x^2+y^2 = 25*s ∧ (x-1)^2+y^2 = 20*s ∧ x^2+(y-1)^2 = 18*s ∧ x+y = 0", "open goals: decomp.center"],
+  ["+ decomp.nonreal : ∃ a b c d : ℚ, ∀ x : ℚ, (a*(x-d)+c*(x-b))*(x^2+1) = (2*x+1)*(x-b)*(x-d)", "open goals: decomp.nonreal"],
+  ["+ decomp.nopoles : ∃ a b c d : ℚ, (∀ x : ℚ, (a*(x-d)+c*(x-b))*(x^2-3*x-10) = (9*x+4)*(x-b)*(x-d)) ∧ b=d", "open goals: decomp.nopoles"],
+  ["+ decomp.polynomial : ∃ a b c d : ℚ, ∀ x : ℚ, (a*(x-d)+c*(x-b))*(x^2-3*x-10) = (4*x^2-3*x-36)*(x-b)*(x-d)", "open goals: decomp.polynomial"],
+  ["+ decomp.coupled : ∃ a b c : ℚ, a^2+2*b*c = 29 ∧ b^2+2*c*a = 74 ∧ c^2+2*a*b = -3 ∧ a+b=11", "open goals: decomp.coupled"],
+  ["+ decomp.multiplicity : ∃ a b c d e : ℚ, (∀ x : ℚ, (a*(x-b)*(x-d)+c*(x-d)+e*(x-b)^2)*(x-3)^2*(x+4) = (9*x^2-35*x+59)*(x-b)^2*(x-d)) ∧ b+d=0", "open goals: decomp.multiplicity"],
   ["+ alg.joint : ∃ a b : ℚ, a^3-3*a*b^2 = -198 ∧ 3*a^2*b-b^3 = 10 ∧ a^2+b^2 = 33", "open goals: alg.joint"],
   ["+ alg.nolift : ∃ a b : ℚ, a^3-3*a*b^2 = 0 ∧ 3*a^2*b-b^3 = 2", "open goals: alg.nolift"],
   ["+ alg.late : ∃ a b : ℚ, (a-8)^3-3*(a-8)*(b-6)^2 = -198 ∧ 3*(a-8)^2*(b-6)-(b-6)^3 = 10 ∧ a=b+1", "open goals: alg.late"],

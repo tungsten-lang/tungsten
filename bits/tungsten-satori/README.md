@@ -578,6 +578,7 @@ dimension over ℚ or ℝ.
 | 8 | 24 | sl₅ | 15–24 |
 | 12 | 48 | sl₇ | 16–48 |
 | 14 | 36 | sp₈ | 18–36 |
+| [16](benchmarks/discovery/tensor_degree16.sat) | 78 | E₆ | 20–78 |
 | [22](benchmarks/discovery/EXCEPTIONAL.md#binary-form-of-degree-22) | 52 | F₄ | 26–52 |
 
 The generated `rootBound` uses the original input maps, their linearity,
@@ -675,13 +676,13 @@ At dimension 78, [the diagram distinguishes three possibilities](prelude/algebra
 B₆ yields a symmetric 13, C₆ an alternating 12, and E₆ a faithful 27.
 For the [binary form of degree 16](benchmarks/discovery/tensor_degree16.sat),
 discovery selects E₆ by comparing principal weights and dimensions.
-With `--classified`, Satori reconstructs both 27s and their invariant
-pairing on the discovered bracket. It proves an upper bound of 78
-and reduces every smaller competitor to a quotient of dimension 52.
-The [two F₄ exclusions](benchmarks/discovery/EXCEPTIONAL.md#choosing-a-principal-construction)
-give the sharp lower bound under either a weighted Dynkin hypothesis
-or a hypothesis about the second and fourth moments of sl₂ strings.
-The unconditional numerical lower bound in the kernel remains 52.
+The generated `degree16Grade.rootBound` proves 78 ≤ n directly from
+the original embeddings. The [restriction theorem](prelude/algebra/restriction_link.sat)
+keeps the triple and the 17-dimensional string when passing to a
+simple complex quotient. Its [application to F₄](prelude/algebra/f4_restriction.sat)
+rules out the last smaller quotient by comparing second and fourth
+moments. With `--classified`, Satori also reconstructs the two dual
+27-dimensional actions and their invariant pairing on the E₆ bracket.
 
 At dimension 133, [`torus.e7`](prelude/algebra/quotient_e7.sat)
 identifies the E₇ diagram and constructs a faithful alternating
@@ -716,8 +717,14 @@ The `--weyl` option generates two complementary proofs.
 [The multivariate character proof](prelude/algebra/weyl_character.sat)
 shows A(ρ)χ = A(λ + ρ) for any signed Weyl action satisfying
 `wc.Action`. It verifies simple reflections on the full weight list
-and cancels the other shifted terms by odd reflection words. This
-works with repeated weights and needs no enumeration of the Weyl group.
+and cancels shifted terms by odd reflection words, including for
+repeated weights. The [generalized formula](prelude/algebra/weyl_pieri.sat)
+covers every rank-one string and every abstract minuscule table.
+For minuscule characters the command also finds the dominant terms
+of the tensor square and checks each Weyl dimension. For E₇ it gives
+1 + 133 + 1,463 + 1,539 = 56² without enumerating the Weyl group.
+These are character identities. They do not construct invariant
+subspaces of the tensor product.
 The existence of these certificates for every irreducible module
 remains open in the prelude.
 

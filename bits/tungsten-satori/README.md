@@ -3126,6 +3126,22 @@ Optional:
   For positive periods, `periodic_repeats` finds equal values beyond any bound,
   `periodic_tail` propagates a property from one full period, and
   `periodic_run_bound` bounds a constant run in a nonconstant sequence.
+* `import digits` gives `radix.digit base n i`, `binary.bit n i`,
+  `binary.test n i` and `binary.popcount width n`. Indices start at the
+  least significant digit. Import `binary_digits` for reconstruction.
+* `import list_access` gives `list.getD fallback xs i` and `list.tail xs`.
+  For example, `list.getD (-1 : ℤ) [4, 6] 2 = -1` holds by reduction.
+* `import small_determinants` gives row-major coordinate formulas for
+  determinants of order two, three and four over ℤ, ℚ and ℝ.
+  `pfaffian4.square` identifies a skew-symmetric determinant of order
+  four over ℚ with the square of its Pfaffian.
+* `import integer_partitions` gives `partition.sum`, `partition.all`
+  and `partition.any` over the partitions of a natural number.
+  `import symmetric_characters` also gives `symchar.character lam rho`
+  for a representation shape and a cycle type of the same size.
+* `import sequence_order` includes `sequence.crossing.real`. If a real
+  sequence starts below a level and finishes above it (allowing equality),
+  some adjacent pair brackets the level, even if the sequence oscillates.
 * `import finite_range`: finite pigeonhole and injection rules.
   `nat.inj_bound m n f bound inj` proves `m ≤ n` for an injection from
   `[0, m)` into `[0, n)`. `nat.inj_bound_le` handles inclusive endpoints

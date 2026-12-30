@@ -65,3 +65,16 @@ import arith
   intro step
   have bound := sequence.descent_length.nat f (f 0 + 1) (by intro i hi; omega [step i])
   omega
+
+-- Some adjacent pair brackets y whenever the two endpoints do.
++ sequence.crossing.real (F : ℕ → ℝ) (y : ℝ) (n : ℕ) : F 0 ≤ y → y ≤ F (n + 1) → ∃ j, j < n + 1 ∧ F j ≤ y ∧ y ≤ F (j + 1)
+  induction n with a0 a1 m ih h0 h1
+  · use 0
+    exact ⟨by omega, a0, a1⟩
+  · simp only [succ_eq_add_one.nat] at h1 ⊢
+    by_cases h : y ≤ F (m + 1)
+    · obtain ⟨j, hj, hj1, hj2⟩ := ih h0 h
+      use j
+      exact ⟨by omega, hj1, hj2⟩
+    · use m + 1
+      exact ⟨by omega, by linarith, h1⟩

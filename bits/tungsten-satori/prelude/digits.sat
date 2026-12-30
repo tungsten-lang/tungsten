@@ -17,3 +17,10 @@ import finite_sum
     binary.popcount (w+1) v = binary.popcount w v + binary.bit v w
   unfold binary.popcount
   rw [sum_below_succ]
+
++ binary.popcount_le (width v : ℕ) : binary.popcount width v ≤ width
+  induction width with k ih
+  · decide
+  · rw [succ_eq_add_one.nat, binary.popcount_succ]
+    have bit : binary.bit v k < 2 := mod_lt.nat (v/2^k) 2 (by decide)
+    omega

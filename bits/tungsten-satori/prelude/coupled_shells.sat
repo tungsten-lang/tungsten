@@ -779,18 +779,6 @@ import finite_field
 -- 3. Universal Coupled-Shell Wendt Theorem & Case-I FLT for ALL Odd Primes 3 <= p <= 109
 -- ====================================================================================
 
--- Overflow-free bounded modular exponentiation `zmod.pow_mod q a m = (a ^ m) % q`:
--> zmod.pow_mod : ℕ → ℕ → ℕ → ℕ
-  | q, _, 0 => 1 % q
-  | q, a, m + 1 => (zmod.pow_mod q a m * (a % q)) % q
-
-+ zmod.pow_mod_eq (q a m : ℕ) : zmod.pow_mod q a m = (a ^ m) % q
-  induction m with r ihr
-  · unfold zmod.pow_mod; simp [pow_zero.nat]
-  · rw [succ_eq_add_one.nat]
-    have hstep : zmod.pow_mod q a (r + 1) = (zmod.pow_mod q a r * (a % q)) % q := rfl
-    rw [hstep, ihr, pow_succ.nat a r, mul_mod.nat (a ^ r) a q]
-
 -- Fast sqrt-trial primality criterion for `decide`:
 + is_prime_nat.of_sqrt_check (n r : ℕ) (hn2 : 2 ≤ n) (hr : n < r * r)
     (hcheck : ∀ q < r, 2 ≤ q → n % q ≠ 0) : is_prime_nat n

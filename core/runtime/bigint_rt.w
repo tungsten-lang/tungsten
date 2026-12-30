@@ -269,8 +269,14 @@ fn __bi_pool_take(tls, capacity) (i64 i64) i64
 
 fn w_rt_bigint_alloc_raw(cap_in) (i64) i64
   Tungsten.export!("w_rt_bigint_alloc_raw")
+  __bi_alloc_raw_from_tls(__bi_tls_slot(0), cap_in)
+
+# An exact miss has already resolved the thread-local cache. Share the
+# capacity normalization without looking up its address a second time.
+fn __bi_alloc_raw_from_tls(tls, cap_in) (i64 i64) i64
+  Tungsten.alwaysinline!
   req = cap_in < 1 ? 1 : (cap_in & 0x7FFF_FFFF)
-  __bi_alloc_from_pool(__bi_tls_slot(0), req)
+  __bi_alloc_from_pool(tls, req)
 
 # Keep bucket selection and new storage off the hot-slot path. Callers
 # that already checked the slot can reuse the thread-local address.
@@ -376,7 +382,7 @@ fn __bi_alloc_exact_from_tls(tls, exact_cap) (i64 i64) i64
     # can still find a parked buffer after rounding up.
     if (exact_cap & (exact_cap - 1)) == 0 && raw_load_u64(tls, 0) == 0
       return __bi_alloc_fresh(exact_cap)
-  w_rt_bigint_alloc_raw(exact_cap)
+  __bi_alloc_raw_from_tls(tls, exact_cap)
 
 fn w_rt_bigint_alloc_raw_hot_sub1_exact_one() i64
   Tungsten.export!("w_rt_bigint_alloc_raw_hot_sub1_exact_one")

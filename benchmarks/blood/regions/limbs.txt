@@ -1,0 +1,86 @@
+_w:__bigint_add16_equal_exact  Cinder 42 instructions  Clang 42 instructions
+  a9401424  ldp	x4, x5, [x1]
+  a9411c26  ldp	x6, x7, [x1, #0x10]
+  a9402448  ldp	x8, x9, [x2]
+  a9412c4a  ldp	x10, x11, [x2, #0x10]
+  ab08008c  adds	x12, x4, x8
+  ba0900ad  adcs	x13, x5, x9
+  ba0a00ce  adcs	x14, x6, x10
+  ba0b00ef  adcs	x15, x7, x11
+  a900340c  stp	x12, x13, [x0]
+  a9013c0e  stp	x14, x15, [x0, #0x10]
+  a9421424  ldp	x4, x5, [x1, #0x20]
+  a9431c26  ldp	x6, x7, [x1, #0x30]
+  a9422448  ldp	x8, x9, [x2, #0x20]
+  a9432c4a  ldp	x10, x11, [x2, #0x30]
+  ba08008c  adcs	x12, x4, x8
+  ba0900ad  adcs	x13, x5, x9
+  ba0a00ce  adcs	x14, x6, x10
+  ba0b00ef  adcs	x15, x7, x11
+  a902340c  stp	x12, x13, [x0, #0x20]
+  a9033c0e  stp	x14, x15, [x0, #0x30]
+  a9441424  ldp	x4, x5, [x1, #0x40]
+  a9451c26  ldp	x6, x7, [x1, #0x50]
+  a9442448  ldp	x8, x9, [x2, #0x40]
+  a9452c4a  ldp	x10, x11, [x2, #0x50]
+  ba08008c  adcs	x12, x4, x8
+  ba0900ad  adcs	x13, x5, x9
+  ba0a00ce  adcs	x14, x6, x10
+  ba0b00ef  adcs	x15, x7, x11
+  a904340c  stp	x12, x13, [x0, #0x40]
+  a9053c0e  stp	x14, x15, [x0, #0x50]
+  a9461424  ldp	x4, x5, [x1, #0x60]
+  a9471c26  ldp	x6, x7, [x1, #0x70]
+  a9462448  ldp	x8, x9, [x2, #0x60]
+  a9472c4a  ldp	x10, x11, [x2, #0x70]
+  ba08008c  adcs	x12, x4, x8
+  ba0900ad  adcs	x13, x5, x9
+  ba0a00ce  adcs	x14, x6, x10
+  ba0b00ef  adcs	x15, x7, x11
+  a906340c  stp	x12, x13, [x0, #0x60]
+  a9073c0e  stp	x14, x15, [x0, #0x70]
+  9a9f37e0  cset	x0, hs
+  d65f03c0  ret
+_w:__bigint_sub16_equal_exact  Cinder 42 instructions  Clang 42 instructions
+  a9401424  ldp	x4, x5, [x1]
+  a9411c26  ldp	x6, x7, [x1, #0x10]
+  a9402448  ldp	x8, x9, [x2]
+  a9412c4a  ldp	x10, x11, [x2, #0x10]
+  eb08008c  subs	x12, x4, x8
+  fa0900ad  sbcs	x13, x5, x9
+  fa0a00ce  sbcs	x14, x6, x10
+  fa0b00ef  sbcs	x15, x7, x11
+  a900340c  stp	x12, x13, [x0]
+  a9013c0e  stp	x14, x15, [x0, #0x10]
+  a9421424  ldp	x4, x5, [x1, #0x20]
+  a9431c26  ldp	x6, x7, [x1, #0x30]
+  a9422448  ldp	x8, x9, [x2, #0x20]
+  a9432c4a  ldp	x10, x11, [x2, #0x30]
+  fa08008c  sbcs	x12, x4, x8
+  fa0900ad  sbcs	x13, x5, x9
+  fa0a00ce  sbcs	x14, x6, x10
+  fa0b00ef  sbcs	x15, x7, x11
+  a902340c  stp	x12, x13, [x0, #0x20]
+  a9033c0e  stp	x14, x15, [x0, #0x30]
+  a9441424  ldp	x4, x5, [x1, #0x40]
+  a9451c26  ldp	x6, x7, [x1, #0x50]
+  a9442448  ldp	x8, x9, [x2, #0x40]
+  a9452c4a  ldp	x10, x11, [x2, #0x50]
+  fa08008c  sbcs	x12, x4, x8
+  fa0900ad  sbcs	x13, x5, x9
+  fa0a00ce  sbcs	x14, x6, x10
+  fa0b00ef  sbcs	x15, x7, x11
+  a904340c  stp	x12, x13, [x0, #0x40]
+  a9053c0e  stp	x14, x15, [x0, #0x50]
+  a9461424  ldp	x4, x5, [x1, #0x60]
+  a9471c26  ldp	x6, x7, [x1, #0x70]
+  a9462448  ldp	x8, x9, [x2, #0x60]
+  a9472c4a  ldp	x10, x11, [x2, #0x70]
+  fa08008c  sbcs	x12, x4, x8
+  fa0900ad  sbcs	x13, x5, x9
+  fa0a00ce  sbcs	x14, x6, x10
+  fa0b00ef  sbcs	x15, x7, x11
+  a906340c  stp	x12, x13, [x0, #0x60]
+  a9073c0e  stp	x14, x15, [x0, #0x70]
+  aa0f03e0  mov	x0, x15
+  d65f03c0  ret

@@ -1,0 +1,11 @@
+input,machine_ir,region,instructions,reg_moves,stack_stores,stack_loads,conditional_branches
+flow,off,mapped_text,513035,59771,27867,46930,49877
+flow,off,way1,19,2,0,0,4
+flow,off,way2,22,2,0,0,5
+flow,off,miss,19,4,0,0,3
+flow,on,mapped_text,512135,58763,27838,46907,49877
+flow,on,way1,19,2,0,0,4
+flow,on,way2,22,2,0,0,5
+flow,on,miss,19,4,0,0,3
+match,off,mapped_text,527242,61091,28690,49283,51366
+match,on,mapped_text,526329,60065,28661,49260,51366

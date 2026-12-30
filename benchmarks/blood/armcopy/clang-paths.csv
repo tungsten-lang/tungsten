@@ -1,0 +1,12 @@
+symbol,old_pc,new_pc,old_count,new_count,same_words,same_assembly
+_w:big_ops,0x10008667c,0x1000866bc,3283,3283,False,True
+_w:BigInt#+__ovl_BigInt,0x1000185f4,0x100018734,146,81,False,False
+_w:BigInt#-__ovl_BigInt,0x10001883c,0x100018878,180,179,False,False
+_w:BigInt#*__ovl_BigInt,0x100018b0c,0x100018b44,122,122,False,True
+_w:__bigint_sub4_equal_raw,0x1000179cc,0x100017b0c,71,71,False,True
+_w:__bigint_mul2_raw,0x100057c04,0x100057c44,10,10,False,True
+_w:__bigint_mul4_raw,0x100057c30,0x100057c70,10,10,False,True
+_w_bigint_alloc_hot4_raw,0x100127a28,0x100127768,21,21,False,True
+_w_bigint_alloc_hot8_raw,0x100127a7c,0x1001277bc,21,21,False,True
+_w_strbuf_try_fill,0x10011d590,0x10011d750,361,63,False,False
+_w_array_range_bit_sum,0x100122fec,0x100122d2c,235,235,True,True

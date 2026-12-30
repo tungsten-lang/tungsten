@@ -1,0 +1,116 @@
+Release LLVM IR excerpts before backend optimization. SSA names are local to each function.
+
+match.w  update
+The descriptor is read twice. The store to %t391 and the load from %t405
+use equivalent addresses. See assembly.txt for the resulting single load and store.
+
+while.cond.86:
+  %t370 = load i64, ptr %vs.0, align 8
+  %t371 = icmp slt i64 %t370, %t0
+  br i1 %t371, label %while.body.87, label %while.end.88
+while.body.87:
+  %t372 = load i64, ptr %vs.3, align 8
+  %t373 = mul i64 %t372, 1664525
+  %t374 = add i64 %t373, 1013904223
+  %t375 = and i64 %t374, 2147483647
+  store i64 %t375, ptr %vs.3, align 8
+  %t377 = ashr i64 %t375, 15
+  store i64 %t377, ptr %vs.1, align 8
+  %t380 = load i64, ptr %vs.0, align 8
+  %t381 = and i64 %t380, 255
+  %t382 = and i64 %t293, 281474976710640
+  %t383 = inttoptr i64 %t382 to ptr
+  %t384 = getelementptr i8, ptr %t383, i64 16
+  %t385 = load ptr, ptr %t384, align 8, !tbaa !31416
+  %t386 = getelementptr i8, ptr %t383, i64 4
+  %t387.raw32 = load i32, ptr %t386, align 4, !tbaa !31416
+  %t387 = sext i32 %t387.raw32 to i64
+  %t390 = add i64 %t387, %t377
+  %t391 = getelementptr i64, ptr %t385, i64 %t390
+  %t392.loaded = load i64, ptr %t391, align 8, !tbaa !31417
+  %t392.res = add i64 %t392.loaded, %t381
+  store i64 %t392.res, ptr %t391, align 8, !tbaa !31417
+  %t392 = add i64 %t392.res, 0
+  %t393 = load i64, ptr %vs.2, align 8
+  %t396 = and i64 %t293, 281474976710640
+  %t397 = inttoptr i64 %t396 to ptr
+  %t398 = getelementptr i8, ptr %t397, i64 16
+  %t399 = load ptr, ptr %t398, align 8, !tbaa !31416
+  %t400 = getelementptr i8, ptr %t397, i64 4
+  %t401.raw32 = load i32, ptr %t400, align 4, !tbaa !31416
+  %t401 = sext i32 %t401.raw32 to i64
+  %t404 = add i64 %t401, %t377
+  %t405 = getelementptr i64, ptr %t399, i64 %t404
+  %t406 = load i64, ptr %t405, align 8, !tbaa !31417
+  %t407 = add i64 %t393, %t406
+  store i64 %t407, ptr %vs.2, align 8
+  %t409 = add i64 %t380, 1
+  store i64 %t409, ptr %vs.0, align 8
+  br label %while.cond.86
+
+match.w  increment
+The original seed %t642 reaches both the guarded add and the latch release.
+
+  %t642 = load i64, ptr %vs.21, align 8
+  br label %while.cond.138
+while.cond.138:
+  %t602 = load i64, ptr %vs.0, align 8
+  %t603 = call i64 @__w_to_i64_fast(i64 %.n)
+  %t604 = icmp slt i64 %t602, %t603
+  br i1 %t604, label %while.body.139, label %while.end.140
+while.body.139:
+  %t605 = load i64, ptr %vs.21, align 8
+  %t607 = or i64 0, u0xfffa000000000001
+  %t608 = call i64 @w_bigint_loop_add(i64 %t605, i64 %t607, i64 %t642)
+  %t643 = load i64, ptr %vs.21, align 8
+  store i64 %t608, ptr %vs.21, align 8
+  %t609 = load i64, ptr %vs.0, align 8
+  %t610 = add i64 %t609, 1
+  store i64 %t610, ptr %vs.0, align 8
+  call void @__w_value_release_loop_fast(i64 0, i64 %t642, i64 %t643, i64 %t608, i64 0, i64 0)
+  br label %while.cond.138
+
+controls/main.w  emit
+The caller-owned buffer is allocated outside the loop. Only the width and raw integer are passed.
+
+  %t517 = call i64 @w_strbuf_new(i64 %t516)
+  %t518 = call i64 @__w_clock()
+  store i64 %t518, ptr %vs.4, align 8
+  br label %while.cond.125
+while.cond.125:
+  %t519 = load i64, ptr %vs.0, align 8
+  %t520 = icmp slt i64 %t519, %t0
+  br i1 %t520, label %while.body.126, label %while.end.127
+while.body.126:
+  %t521 = load i64, ptr %vs.0, align 8
+  %t522 = add i64 %t521, %t1
+  %t525 = call i64 @w_decimal_width_i64(i64 %t522)
+  %t527 = call i64 @w_strbuf_append_decimal(i64 %t517, i64 %t522, i64 %t525)
+  %t529 = add i64 %t521, 1
+  store i64 %t529, ptr %vs.0, align 8
+  br label %while.cond.125
+
+borrowed_array_scope_spec.w  borrowed_payload and BorrowTest.update
+Only payload memory operations shown. Incoming payloads share scope !3000041.
+The fresh buffer and its alias share !3000042.
+
+define internal i64 @__wy_37238b44(i64 %.a, i64 %.b, i64 %.n) #0 {
+  %t21 = load i64, ptr %t20, align 8, !tbaa !31417, !alias.scope !3000041, !noalias !3000081
+  store i64 %t22, ptr %t32, align 8, !tbaa !31417, !alias.scope !3000042, !noalias !3000082
+  %t47 = load i64, ptr %t46, align 8, !tbaa !31417, !alias.scope !3000042, !noalias !3000082
+  store i64 %t47, ptr %t57, align 8, !tbaa !31417, !alias.scope !3000041, !noalias !3000081
+  %t72 = load i64, ptr %t71, align 8, !tbaa !31417, !alias.scope !3000041, !noalias !3000081
+  ret i64 %t72
+define internal i64 @__wy_6e64f0a2(i64 %.__self, i64 %.a, i64 %.b, i64 %.n) #0 {
+  %t15 = load i64, ptr %t14, align 8, !tbaa !31417, !alias.scope !3000041, !noalias !3000081
+  store i64 %t15, ptr %t25, align 8, !tbaa !31417, !alias.scope !3000042, !noalias !3000082
+  %t37 = load i64, ptr %t36, align 8, !tbaa !31417, !alias.scope !3000042, !noalias !3000082
+  store i64 %t38, ptr %t48, align 8, !tbaa !31417, !alias.scope !3000041, !noalias !3000081
+  %t60 = load i64, ptr %t59, align 8, !tbaa !31417, !alias.scope !3000041, !noalias !3000081
+  %t71 = load i64, ptr %t70, align 8, !tbaa !31417, !alias.scope !3000042, !noalias !3000082
+  ret i64 %t73
+
+!3000041 = !{!3000001}
+!3000081 = !{!3000002, !3000003}
+!3000042 = !{!3000002}
+!3000082 = !{!3000001, !3000003}

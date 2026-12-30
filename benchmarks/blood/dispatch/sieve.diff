@@ -1,0 +1,56 @@
+--- a/match.ll
++++ b/match.ll
+@@ -103131,6 +103131,17 @@
+   %t104 = ashr i64 %t103, 16
+   %t105 = call i64 @w_array_zeros(i64 8, i64 %t104)
+   store i64 2, ptr %vs.0, align 8
++  %sieve.nonempty = icmp sgt i64 %t0, 2
++  br i1 %sieve.nonempty, label %sieve.prepare, label %while.end.43
++sieve.prepare:
++  %t110 = and i64 %t105, 281474976710640
++  %t111 = inttoptr i64 %t110 to ptr
++  %t112 = getelementptr i8, ptr %t111, i64 16
++  %t113 = load ptr, ptr %t112, align 8, !tbaa !31416
++  %t114 = getelementptr i8, ptr %t111, i64 4
++  %t115.raw32 = load i32, ptr %t114, align 4, !tbaa !31416
++  %t115 = sext i32 %t115.raw32 to i64
++  %sieve.base = getelementptr i8, ptr %t113, i64 %t115
+   br label %while.cond.41
+ while.cond.41:
+   %t106 = load i64, ptr %vs.0, align 8
+@@ -103138,15 +103149,7 @@
+   br i1 %t107, label %while.body.42, label %while.end.43
+ while.body.42:
+   %t109 = load i64, ptr %vs.0, align 8
+-  %t110 = and i64 %t105, 281474976710640
+-  %t111 = inttoptr i64 %t110 to ptr
+-  %t112 = getelementptr i8, ptr %t111, i64 16
+-  %t113 = load ptr, ptr %t112, align 8, !tbaa !31416
+-  %t114 = getelementptr i8, ptr %t111, i64 4
+-  %t115.raw32 = load i32, ptr %t114, align 4, !tbaa !31416
+-  %t115 = sext i32 %t115.raw32 to i64
+-  %t118 = add i64 %t115, %t109
+-  %t119 = getelementptr i8, ptr %t113, i64 %t118
++  %t119 = getelementptr i8, ptr %sieve.base, i64 %t109
+   %t120.raw = load i8, ptr %t119, align 1, !tbaa !31417
+   %t120 = zext i8 %t120.raw to i64
+   %t121 = icmp eq i64 %t120, 0
+@@ -103165,17 +103168,7 @@
+   br i1 %t128, label %while.body.48, label %while.end.49
+ while.body.48:
+   %t130 = load i64, ptr %vs.1, align 8
+-  %t131 = and i64 %t105, 281474976710640
+-  %t132 = inttoptr i64 %t131 to ptr
+-  %t133 = getelementptr i8, ptr %t132, i64 16
+-  %t134 = load ptr, ptr %t133, align 8, !tbaa !31416
+-  %t135 = getelementptr i8, ptr %t132, i64 4
+-  %t136.raw32 = load i32, ptr %t135, align 4, !tbaa !31416
+-  %t136 = sext i32 %t136.raw32 to i64
+-  %t137 = add i64 0, 0
+-  %t138 = add i64 %t130, 0
+-  %t139 = add i64 %t136, %t130
+-  %t140 = getelementptr i8, ptr %t134, i64 %t139
++  %t140 = getelementptr i8, ptr %sieve.base, i64 %t130
+   %t141.trunc = trunc i64 1 to i8
+   store i8 %t141.trunc, ptr %t140, align 1, !tbaa !31417
+   %t141 = add i64 1, 0

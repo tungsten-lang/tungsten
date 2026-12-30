@@ -1,0 +1,5 @@
+phase,lowering_ms,emit_ir_ms,frontend_ms,emit_hits,emit_misses,n,compiled,wall_ms,emit_ms,scan_globals,ipa_summaries,mod_asm,ir_parse,ir_opt,a64_codegen,lto_merge,build_bytes,link_sign
+cold,3790,241,5104,0,3710,12,3763,859,30,21,47,6,361,5574,2149,7644,1015,102
+same,3191,225,4111,1016,2694,,,,,,,,,,,,,
+edit,3208,224,4139,1016,2694,12,9,266,31,21,49,6,12,212,54,128,416,104
+repeat,1141,190,2002,3710,0,,,,,,,,,,,,,

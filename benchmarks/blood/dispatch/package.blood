@@ -1,0 +1,5 @@
+Package {
+    name: "duel"
+    version: "0.1.0"
+    entry: "duel.main"
+}

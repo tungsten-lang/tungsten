@@ -1,0 +1,138 @@
+Wide XOR (whole 16-limb blocks)
+56 identical instruction words from Cinder and Clang. Offsets are relative to the first instruction in each excerpt.
+
+  000  36080704  tbz     w4, #0x1, +0xe0
+  004  92400c65  and     x5, x3, #0xf
+  008  b50006c5  cbnz    x5, +0xe0
+  00c  362000c3  tbz     w3, #0x4, +0x24
+  010  d1020021  sub     x1, x1, #0x80
+  014  d1020042  sub     x2, x2, #0x80
+  018  d1020000  sub     x0, x0, #0x80
+  01c  91004063  add     x3, x3, #0x10
+  020  14000015  b       +0x74
+  024  ad400420  ldp     q0, q1, [x1]
+  028  ad401444  ldp     q4, q5, [x2]
+  02c  ad410c22  ldp     q2, q3, [x1, #0x20]
+  030  ad411c46  ldp     q6, q7, [x2, #0x20]
+  034  6e241c00  eor.16b v0, v0, v4
+  038  6e251c21  eor.16b v1, v1, v5
+  03c  6e261c42  eor.16b v2, v2, v6
+  040  6e271c63  eor.16b v3, v3, v7
+  044  ad000400  stp     q0, q1, [x0]
+  048  ad010c02  stp     q2, q3, [x0, #0x20]
+  04c  ad420420  ldp     q0, q1, [x1, #0x40]
+  050  ad421444  ldp     q4, q5, [x2, #0x40]
+  054  ad430c22  ldp     q2, q3, [x1, #0x60]
+  058  ad431c46  ldp     q6, q7, [x2, #0x60]
+  05c  6e241c00  eor.16b v0, v0, v4
+  060  6e251c21  eor.16b v1, v1, v5
+  064  6e261c42  eor.16b v2, v2, v6
+  068  6e271c63  eor.16b v3, v3, v7
+  06c  ad020400  stp     q0, q1, [x0, #0x40]
+  070  ad030c02  stp     q2, q3, [x0, #0x60]
+  074  ad440420  ldp     q0, q1, [x1, #0x80]
+  078  ad441444  ldp     q4, q5, [x2, #0x80]
+  07c  ad450c22  ldp     q2, q3, [x1, #0xa0]
+  080  ad451c46  ldp     q6, q7, [x2, #0xa0]
+  084  6e241c00  eor.16b v0, v0, v4
+  088  6e251c21  eor.16b v1, v1, v5
+  08c  6e261c42  eor.16b v2, v2, v6
+  090  6e271c63  eor.16b v3, v3, v7
+  094  ad040400  stp     q0, q1, [x0, #0x80]
+  098  ad050c02  stp     q2, q3, [x0, #0xa0]
+  09c  ad460420  ldp     q0, q1, [x1, #0xc0]
+  0a0  ad461444  ldp     q4, q5, [x2, #0xc0]
+  0a4  ad470c22  ldp     q2, q3, [x1, #0xe0]
+  0a8  ad471c46  ldp     q6, q7, [x2, #0xe0]
+  0ac  6e241c00  eor.16b v0, v0, v4
+  0b0  6e251c21  eor.16b v1, v1, v5
+  0b4  6e261c42  eor.16b v2, v2, v6
+  0b8  6e271c63  eor.16b v3, v3, v7
+  0bc  ad060400  stp     q0, q1, [x0, #0xc0]
+  0c0  ad070c02  stp     q2, q3, [x0, #0xe0]
+  0c4  f1008063  subs    x3, x3, #0x20
+  0c8  91040021  add     x1, x1, #0x100
+  0cc  91040042  add     x2, x2, #0x100
+  0d0  91040000  add     x0, x0, #0x100
+  0d4  54fffa81  b.ne    +0x24
+  0d8  f85f8000  ldur    x0, [x0, #-0x8]
+  0dc  d65f03c0  ret
+
+Subtract a product, four-limb loop
+27 identical instruction words from Cinder and Clang. Offsets are relative to the first instruction in each excerpt.
+
+  000  a9412047  ldp     x7, x8, [x2, #0x10]
+  004  a8c21845  ldp     x5, x6, [x2], #0x20
+  008  9b047ca9  mul     x9, x5, x4
+  00c  9bc47cad  umulh   x13, x5, x4
+  010  9b047cca  mul     x10, x6, x4
+  014  9bc47cce  umulh   x14, x6, x4
+  018  9b047ceb  mul     x11, x7, x4
+  01c  9bc47cef  umulh   x15, x7, x4
+  020  9b047d0c  mul     x12, x8, x4
+  024  9bc47d10  umulh   x16, x8, x4
+  028  a9401825  ldp     x5, x6, [x1]
+  02c  a9412027  ldp     x7, x8, [x1, #0x10]
+  030  91008021  add     x1, x1, #0x20
+  034  eb0900a9  subs    x9, x5, x9
+  038  fa0a00ca  sbcs    x10, x6, x10
+  03c  fa0b00eb  sbcs    x11, x7, x11
+  040  fa0c010c  sbcs    x12, x8, x12
+  044  9a902610  cinc    x16, x16, lo
+  048  eb110129  subs    x9, x9, x17
+  04c  fa0d014a  sbcs    x10, x10, x13
+  050  fa0e016b  sbcs    x11, x11, x14
+  054  fa0f018c  sbcs    x12, x12, x15
+  058  9a902611  cinc    x17, x16, lo
+  05c  a901300b  stp     x11, x12, [x0, #0x10]
+  060  a8822809  stp     x9, x10, [x0], #0x20
+  064  71000463  subs    w3, w3, #0x1
+  068  54fffcc1  b.ne    +0x00
+
+Short quotient and residue
+44 identical instruction words from Cinder and Clang. Offsets are relative to the first instruction in each excerpt.
+
+  000  8b020c00  add     x0, x0, x2, lsl #3
+  004  8b020c21  add     x1, x1, x2, lsl #3
+  008  aa0203eb  mov     x11, x2
+  00c  aa0303e4  mov     x4, x3
+  010  a97f0823  ldp     x3, x2, [x1, #-0x10]
+  014  a97f0001  ldp     x1, x0, [x0, #-0x10]
+  018  d35ffc47  lsr     x7, x2, #31
+  01c  b4000467  cbz     x7, +0xa8
+  020  9ac20805  udiv    x5, x0, x2
+  024  9b0280a6  msub    x6, x5, x2, x0
+  028  9bc37ca7  umulh   x7, x5, x3
+  02c  9b037ca8  mul     x8, x5, x3
+  030  eb080021  subs    x1, x1, x8
+  034  fa0700c6  sbcs    x6, x6, x7
+  038  54000242  b.hs    +0x80
+  03c  d10004a5  sub     x5, x5, #0x1
+  040  ab030069  adds    x9, x3, x3
+  044  ba02004a  adcs    x10, x2, x2
+  048  540000e2  b.hs    +0x64
+  04c  ab090028  adds    x8, x1, x9
+  050  ba0a00c7  adcs    x7, x6, x10
+  054  d10008ac  sub     x12, x5, #0x2
+  058  9a8c20a5  csel    x5, x5, x12, hs
+  05c  9a882021  csel    x1, x1, x8, hs
+  060  9a8720c6  csel    x6, x6, x7, hs
+  064  ab090028  adds    x8, x1, x9
+  068  9a0a00c7  adc     x7, x6, x10
+  06c  ab030021  adds    x1, x1, x3
+  070  ba0200c6  adcs    x6, x6, x2
+  074  da1f00a5  sbc     x5, x5, xzr
+  078  9a882021  csel    x1, x1, x8, hs
+  07c  9a8720c6  csel    x6, x6, x7, hs
+  080  aa0503e0  mov     x0, x5
+  084  b4000064  cbz     x4, +0x90
+  088  a9000486  stp     x6, x1, [x4]
+  08c  d65f03c0  ret
+  090  b50000a6  cbnz    x6, +0xa4
+  094  f100097f  cmp     x11, #0x2
+  098  54000060  b.eq    +0xa4
+  09c  eb05003f  cmp     x1, x5
+  0a0  54000043  b.lo    +0xa8
+  0a4  d65f03c0  ret
+  0a8  92800000  mov     x0, #-0x1
+  0ac  d65f03c0  ret

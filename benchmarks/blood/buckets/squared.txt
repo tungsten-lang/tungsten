@@ -1,0 +1,92 @@
+Squared-key lookup in ARM64 release binaries
+Offsets are bytes relative to the beginning of each excerpt.
+
+Cinder, paired loop
+  9b051849  madd   x9, x2, x5, x6
+  92407929  and    x9, x9, #0x7fffffff
+  9353fd2a  asr    x10, x9, #19
+  9b0a7d4a  mul    x10, x10, x10
+  9ac4214a  lsl    x10, x10, x4
+  8b07014a  add    x10, x10, x7
+  9240bd4a  and    x10, x10, #0xffffffffffff
+  d2ffff51  mov    x17, #-0x6000000000000
+  aa11014a  orr    x10, x10, x17
+  9b0c7d50  mul    x16, x10, x12
+  8a508111  and    x17, x8, x16, lsr #32
+  8a50c510  and    x16, x8, x16, lsr #49
+  78b179f1  ldrsh  x17, [x15, x17, lsl #1]
+  78b07970  ldrsh  x16, [x11, x16, lsl #1]
+  ca91fe31  eor    x17, x17, x17, asr #63
+  ca90fe10  eor    x16, x16, x16, asr #63
+  f87179ab  ldr    x11, [x13, x17, lsl #3]
+  eb0a017f  cmp    x11, x10
+  f87079ab  ldr    x11, [x13, x16, lsl #3]
+  fa4a1164  ccmp   x11, x10, #0x4, ne
+  9a912211  csel   x17, x16, x17, hs
+  f87179d1  ldr    x17, [x14, x17, lsl #3]
+  9e6600ab  fmov   x11, d5
+  d2ffff4a  mov    x10, #-0x6000000000000
+  9a8a022a  csel   x10, x17, x10, eq
+  9370fd51  asr    x17, x10, #48
+  b1001a3f  cmn    x17, #0x6
+  54000121  b.ne   target
+  9340bd4a  sbfx   x10, x10, #0, #48
+  8b0a0021  add    x1, x1, x10
+  91000400  add    x0, x0, #0x1
+  aa0903e2  mov    x2, x9
+  eb03001f  cmp    x0, x3
+  54fffbeb  b.lt   target
+
+Clang, loop including generic call
+   0  1b1b6aa8  madd   w8, w21, w27, w26
+   4  92407915  and    x21, x8, #0x7fffffff
+   8  d3537908  ubfx   x8, x8, #19, #12
+  12  9ba87d08  umull  x8, w8, w8
+  16  9ad72108  lsl    x8, x8, x23
+  20  8b080308  add    x8, x24, x8
+  24  91400901  add    x1, x8, #0x2, lsl #12
+  28  aa1603e0  mov    x0, x22
+  32  94025df2  bl     _w_index_raw_i64
+  36  8b190019  add    x25, x0, x25
+  40  f1000694  subs   x20, x20, #0x1
+  44  54fffea1  b.ne   +0
+
+Blood, first group hit path (branches beyond this excerpt elided)
+   0  92407b18  and    x24, x24, #0x7fffffff
+   4  8b170117  add    x23, x8, x23
+   8  f10006b5  subs   x21, x21, #0x1
+  12  54001140  b.eq   +564
+  16  1b195318  madd   w24, w24, w25, w20
+  20  3707ff56  tbnz   w22, #0x0, -4
+  24  d3537b08  ubfx   x8, x24, #19, #12
+  28  9ba87d08  umull  x8, w8, w8
+  32  9ad32108  lsl    x8, x8, x19
+  36  8b110101  add    x1, x8, x17
+  40  9b1b7c28  mul    x8, x1, x27
+  44  93c88102  ror    x2, x8, #0x20
+  48  8a1c0048  and    x8, x2, x28
+  52  d37df108  lsl    x8, x8, #3
+  56  3ce86b40  ldr    q0, [x26, x8]
+  60  53197c48  lsr    w8, w2, #25
+  64  4e010d01  dup.16b       v1, w8
+  68  6e218c01  cmeq.16b      v1, v0, v1
+  72  4e221c21  and.16b       v1, v1, v2
+  76  4e23bc21  addp.16b      v1, v1, v3
+  80  4e21bc21  addp.16b      v1, v1, v1
+  84  4e21bc21  addp.16b      v1, v1, v1
+  88  1e260028  fmov   w8, s1
+  92  34fffc28  cbz    w8, -32
+  96  8a0a0049  and    x9, x2, x10
+ 100  5ac00108  rbit   w8, w8
+ 104  5ac01108  clz    w8, w8
+ 108  8b090d08  add    x8, x8, x9, lsl #3
+ 112  eb0b011f  cmp    x8, x11
+ 116  54fffc42  b.hs   -4
+ 120  b8687980  ldr    w0, [x12, x8, lsl #2]
+ 124  eb0001bf  cmp    x13, x0
+ 128  540000c9  b.ls   +152
+ 132  f86079c8  ldr    x8, [x14, x0, lsl #3]
+ 136  eb01011f  cmp    x8, x1
+ 140  54000061  b.ne   +152
+ 144  f8607a08  ldr    x8, [x16, x0, lsl #3]
+ 148  17ffffdb  b      +0

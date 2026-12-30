@@ -1,0 +1,16 @@
+build,symbol,address,functions,split_pages,words,mov_x,mov_w,ldr_sp,str_sp,adjacent_reload,reverse_copy
+merged,_w:BigInt#+__ovl_BigInt,0x1000d9340,1,0,84,22,0,2,2,0,0
+merged,_w:other,0x1000e2f80,1,1,2672,379,0,7,4,1,0
+merged,_w:big_ops,0x1000e5940,1,0,4384,586,0,324,99,0,9
+merged,_w_strbuf_try_fill,0x1000ee7f0,1,0,112,12,0,6,6,0,0
+merged,_w_bit_shl,0x1000fa560,1,0,200,29,0,0,0,0,0
+merged,_w_bigint_loop_add,0x1000fb0a0,1,0,104,14,0,3,3,0,0
+merged,_w_preflight,0x1000fe5f0,1,0,56,9,0,3,3,0,0
+merged,all,,1878,43,510830,66488,416,23242,13180,96,110
+current,_w:BigInt#+__ovl_BigInt,0x1000e7960,1,0,84,22,0,2,2,0,0
+current,_w:other,0x1000f4000,1,0,3248,452,1,15,6,1,0
+current,_w:big_ops,0x1000f72c0,1,0,8204,973,0,1051,249,0,9
+current,_w_strbuf_try_fill,0x100103a50,1,0,112,12,0,6,6,0,0
+current,_w_bigint_loop_add,0x10010fd30,1,0,180,14,0,3,3,0,0
+current,_w_preflight,0x100113100,1,0,56,9,0,3,3,0,0
+current,all,,1872,50,531294,68751,417,24195,13395,100,102

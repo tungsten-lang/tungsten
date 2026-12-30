@@ -1,0 +1,29 @@
+namespace duel
+
+// Same insertions, size check and last lookup as buckets/build_tables.w.
+@overflow(wrap)
+priv fn populate(squared: u64, seed: u64) -> u64 {
+    let h: Map<u64, u64> = Map.new()
+    for i in 0..4096 {
+        let k = i ^ (i >> 1)
+        let j = if squared == 1 { k * k } else { k }
+        h.insert(8193 + 16384 * j, k * seed)
+    }
+    if squared == 0 {
+        for i in 8192..9216 { h.insert(8193 + 16384 * i, seed) }
+    }
+    let mid: u64 = if squared == 1 { 2048 * 2048 } else { 2048 }
+    h.len() + (h.get(8193 + 16384 * mid) ?? 0)
+}
+
+@overflow(wrap)
+pub fn main() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let args = std.os.args()
+    let n = args[0].parse_u64()?
+    let squared = args[1].parse_u64()?
+    let total: u64 = 0
+    let start = std.perf.now_ns()
+    for i in 0..n { total += populate(squared, i + 1) }
+    let elapsed = std.perf.now_ns() - start
+    std.sys.Stdio.write_out("$elapsed $total\n")?
+}

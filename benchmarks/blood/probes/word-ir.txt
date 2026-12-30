@@ -1,0 +1,83 @@
+ARM64 release IR for __bdiv_preinv_bpow_fill in core/runtime/bigint_div_fft_gmp.w.
+The control uses inferred types at the initial and loop assignments to r.
+The new code specifies i64 at both assignments.
+
+Inferred residue (up to 8 allocations in the test)
+define internal i64 @__wy_a1b3df31(i64 %.bpow, i64 %.d, i64 %.dinv, i64 %.rslot) #0 {
+__entry:
+  %vs.0 = alloca i64, align 8
+  %vs.1 = alloca i64, align 8
+  %t0 = sub i64 0, %.d
+  %t1 = call i64 @__w_int_fast(i64 %t0)
+  %t3 = call i64 @__w_raw_store_u64(i64 %.bpow, i64 0, i64 %t0)
+  %t5 = call i64 @__w_raw_store_u64(i64 %.rslot, i64 0, i64 %t0)
+  store i64 1, ptr %vs.0, align 8
+  store i64 %t1, ptr %vs.1, align 8
+  br label %while.cond.0
+while.cond.0:
+  %t6 = load i64, ptr %vs.0, align 8
+  %t7 = icmp slt i64 %t6, 8
+  br i1 %t7, label %while.body.1, label %while.end.2
+while.body.1:
+  %t8 = load i64, ptr %vs.1, align 8
+  %t9 = call i64 @__w_to_i64_fast(i64 %t8)
+  %t10 = call i64 @__wy_17a9e1af(i64 %t9, i64 0, i64 %.d, i64 %.dinv, i64 %.rslot)
+  %t11.p = inttoptr i64 %.rslot to ptr
+  %t11.ep = getelementptr i8, ptr %t11.p, i64 0
+  %t11 = load i64, ptr %t11.ep, align 1
+  %t12 = call i64 @__w_int_fast(i64 %t11)
+  store i64 %t12, ptr %vs.1, align 8
+  %t13 = load i64, ptr %vs.0, align 8
+  %t14 = mul i64 %t13, 8
+  %t17 = call i64 @__w_raw_store_u64(i64 %.bpow, i64 %t14, i64 %t11)
+  %t19 = add i64 %t13, 1
+  store i64 %t19, ptr %vs.0, align 8
+  br label %while.cond.0
+while.end.2:
+  %t20 = load i64, ptr %vs.1, align 8
+  %t21 = call i64 @__w_to_i64_fast(i64 %t20)
+  %t22 = call i64 @__wy_17a9e1af(i64 %t21, i64 0, i64 %.d, i64 %.dinv, i64 %.rslot)
+  %t23.p = inttoptr i64 %.rslot to ptr
+  %t23.ep = getelementptr i8, ptr %t23.p, i64 0
+  %t23 = load i64, ptr %t23.ep, align 1
+  %t24 = call i64 @__w_raw_store_u64(i64 %.bpow, i64 64, i64 %t23)
+  ret i64 0
+}
+
+Raw residue (0 allocations in the test)
+define internal i64 @__wy_8557e11c(i64 %.bpow, i64 %.d, i64 %.dinv, i64 %.rslot) #0 {
+__entry:
+  %vs.0 = alloca i64, align 8
+  %vs.1 = alloca i64, align 8
+  %t0 = sub i64 0, %.d
+  store i64 %t0, ptr %vs.0, align 8
+  %t2 = call i64 @__w_raw_store_u64(i64 %.bpow, i64 0, i64 %t0)
+  %t4 = call i64 @__w_raw_store_u64(i64 %.rslot, i64 0, i64 %t0)
+  store i64 1, ptr %vs.1, align 8
+  br label %while.cond.0
+while.cond.0:
+  %t5 = load i64, ptr %vs.1, align 8
+  %t6 = icmp slt i64 %t5, 8
+  br i1 %t6, label %while.body.1, label %while.end.2
+while.body.1:
+  %t7 = load i64, ptr %vs.0, align 8
+  %t8 = call i64 @__wy_17a9e1af(i64 %t7, i64 0, i64 %.d, i64 %.dinv, i64 %.rslot)
+  %t9.p = inttoptr i64 %.rslot to ptr
+  %t9.ep = getelementptr i8, ptr %t9.p, i64 0
+  %t9 = load i64, ptr %t9.ep, align 1
+  store i64 %t9, ptr %vs.0, align 8
+  %t10 = load i64, ptr %vs.1, align 8
+  %t11 = mul i64 %t10, 8
+  %t13 = call i64 @__w_raw_store_u64(i64 %.bpow, i64 %t11, i64 %t9)
+  %t15 = add i64 %t10, 1
+  store i64 %t15, ptr %vs.1, align 8
+  br label %while.cond.0
+while.end.2:
+  %t16 = load i64, ptr %vs.0, align 8
+  %t17 = call i64 @__wy_17a9e1af(i64 %t16, i64 0, i64 %.d, i64 %.dinv, i64 %.rslot)
+  %t18.p = inttoptr i64 %.rslot to ptr
+  %t18.ep = getelementptr i8, ptr %t18.p, i64 0
+  %t18 = load i64, ptr %t18.ep, align 1
+  %t19 = call i64 @__w_raw_store_u64(i64 %.bpow, i64 64, i64 %t18)
+  ret i64 0
+}

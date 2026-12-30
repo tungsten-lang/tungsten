@@ -1,0 +1,15 @@
+build,symbol,address,functions,split_pages,words,mov_x,mov_w,ldr_sp,str_sp,adjacent_reload,reverse_copy
+armpath,_w:BigInt#+__ovl_BigInt,0x1000e7960,1,0,84,22,0,2,2,0,0
+armpath,_w:other,0x1000f4000,1,0,3248,452,1,15,6,1,0
+armpath,_w:big_ops,0x1000f72c0,1,0,8204,973,0,1051,249,0,9
+armpath,_w_strbuf_try_fill,0x100103a50,1,0,112,12,0,6,6,0,0
+armpath,_w_bigint_loop_add,0x10010fd30,1,0,180,14,0,3,3,0,0
+armpath,_w_preflight,0x100113100,1,0,56,9,0,3,3,0,0
+armpath,all,,1872,50,531294,68751,417,24195,13395,100,102
+current,_w:BigInt#+__ovl_BigInt,0x1000e4910,1,0,84,22,0,2,2,0,0
+current,_w:other,0x1000f0000,1,0,4096,452,1,3,1,0,0
+current,_w:big_ops,0x1000f4000,1,0,8028,972,0,17,17,0,9
+current,_w_strbuf_try_fill,0x100100560,1,0,112,12,0,6,6,0,0
+current,_w_bigint_loop_add,0x10010c9b0,1,0,104,14,0,3,3,0,0
+current,_w_preflight,0x10010fc50,1,0,56,9,0,3,3,0,0
+current,all,,1872,41,528418,68743,417,15966,10834,55,102

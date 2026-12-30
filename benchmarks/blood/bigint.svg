@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 950 616" width="950" height="616" role="img" aria-labelledby="title desc">
+<title id="title">Big integer speed by operand width on Apple M3 Max</title>
+<desc id="desc">Blood leads on many short operations. Tungsten with Cinder leads on wide multiplication, division and conversion. Factors show the faster implementation's speed relative to the other.</desc>
+<rect width="950" height="616" fill="#fafbfc" rx="14"/>
+<g font-family="system-ui, sans-serif">
+<text x="24" y="40" text-anchor="start" font-size="25" font-weight="700" fill="#172c3e">Big integer speed by operand width</text>
+<text x="24" y="71" text-anchor="start" font-size="16" font-weight="700" fill="#045b56">T  Tungsten faster</text>
+<text x="218" y="71" text-anchor="start" font-size="16" font-weight="700" fill="#8e3916">B  Blood faster</text>
+<text x="395" y="71" text-anchor="start" font-size="16" font-weight="500" fill="#526475">≈  Within 10%</text>
+<text x="924" y="71" text-anchor="end" font-size="15" font-weight="500" fill="#526475">Apple M3 Max · 12 paired rounds</text>
+<text x="259" y="111" text-anchor="middle" font-size="16" font-weight="650" fill="#35495b">256 bits</text>
+<text x="407" y="111" text-anchor="middle" font-size="16" font-weight="650" fill="#35495b">1,024 bits</text>
+<text x="555" y="111" text-anchor="middle" font-size="16" font-weight="650" fill="#35495b">4,096 bits</text>
+<text x="703" y="111" text-anchor="middle" font-size="16" font-weight="650" fill="#35495b">16,384 bits</text>
+<text x="851" y="111" text-anchor="middle" font-size="16" font-weight="650" fill="#35495b">65,536 bits</text>
+<text x="24" y="150" text-anchor="start" font-size="16" font-weight="500" fill="#172c3e">Add</text>
+<rect x="187" y="125" width="144" height="38" rx="5" fill="#ffe5d3"/>
+<text x="259" y="150" text-anchor="middle" font-size="16" font-weight="650" fill="#792e12">B  1.84×</text>
+<rect x="335" y="125" width="144" height="38" rx="5" fill="#ffc49e"/>
+<text x="407" y="150" text-anchor="middle" font-size="16" font-weight="650" fill="#792e12">B  2.01×</text>
+<rect x="483" y="125" width="144" height="38" rx="5" fill="#ffe5d3"/>
+<text x="555" y="150" text-anchor="middle" font-size="16" font-weight="650" fill="#792e12">B  1.90×</text>
+<rect x="631" y="125" width="144" height="38" rx="5" fill="#ffe5d3"/>
+<text x="703" y="150" text-anchor="middle" font-size="16" font-weight="650" fill="#792e12">B  1.25×</text>
+<rect x="779" y="125" width="144" height="38" rx="5" fill="#ffe5d3"/>
+<text x="851" y="150" text-anchor="middle" font-size="16" font-weight="650" fill="#792e12">B  1.14×</text>
+<text x="24" y="192" text-anchor="start" font-size="16" font-weight="500" fill="#172c3e">Subtract</text>
+<rect x="187" y="167" width="144" height="38" rx="5" fill="#ffc49e"/>
+<text x="259" y="192" text-anchor="middle" font-size="16" font-weight="650" fill="#792e12">B  2.19×</text>
+<rect x="335" y="167" width="144" height="38" rx="5" fill="#ffc49e"/>
+<text x="407" y="192" text-anchor="middle" font-size="16" font-weight="650" fill="#792e12">B  2.31×</text>
+<rect x="483" y="167" width="144" height="38" rx="5" fill="#ffe5d3"/>
+<text x="555" y="192" text-anchor="middle" font-size="16" font-weight="650" fill="#792e12">B  1.40×</text>
+<rect x="631" y="167" width="144" height="38" rx="5" fill="#e9eef2"/>
+<text x="703" y="192" text-anchor="middle" font-size="16" font-weight="650" fill="#425667">≈  1.08×</text>
+<rect x="779" y="167" width="144" height="38" rx="5" fill="#d2f2ec"/>
+<text x="851" y="192" text-anchor="middle" font-size="16" font-weight="650" fill="#064d49">T  1.26×</text>
+<text x="24" y="234" text-anchor="start" font-size="16" font-weight="500" fill="#172c3e">Multiply</text>
+<rect x="187" y="209" width="144" height="38" rx="5" fill="#ffe5d3"/>
+<text x="259" y="234" text-anchor="middle" font-size="16" font-weight="650" fill="#792e12">B  1.64×</text>
+<rect x="335" y="209" width="144" height="38" rx="5" fill="#ffe5d3"/>
+<text x="407" y="234" text-anchor="middle" font-size="16" font-weight="650" fill="#792e12">B  1.27×</text>
+<rect x="483" y="209" width="144" height="38" rx="5" fill="#97ddd0"/>
+<text x="555" y="234" text-anchor="middle" font-size="16" font-weight="650" fill="#064d49">T  2.06×</text>
+<rect x="631" y="209" width="144" height="38" rx="5" fill="#97ddd0"/>
+<text x="703" y="234" text-anchor="middle" font-size="16" font-weight="650" fill="#064d49">T  2.30×</text>
+<rect x="779" y="209" width="144" height="38" rx="5" fill="#97ddd0"/>
+<text x="851" y="234" text-anchor="middle" font-size="16" font-weight="650" fill="#064d49">T  3.46×</text>
+<text x="24" y="276" text-anchor="start" font-size="16" font-weight="500" fill="#172c3e">Square</text>
+<rect x="187" y="251" width="144" height="38" rx="5" fill="#e9eef2"/>
+<text x="259" y="276" text-anchor="middle" font-size="16" font-weight="650" fill="#425667">≈  1.09×</text>
+<rect x="335" y="251" width="144" height="38" rx="5" fill="#d2f2ec"/>
+<text x="407" y="276" text-anchor="middle" font-size="16" font-weight="650" fill="#064d49">T  1.16×</text>
+<rect x="483" y="251" width="144" height="38" rx="5" fill="#97ddd0"/>
+<text x="555" y="276" text-anchor="middle" font-size="16" font-weight="650" fill="#064d49">T  2.07×</text>
+<rect x="631" y="251" width="144" height="38" rx="5" fill="#97ddd0"/>
+<text x="703" y="276" text-anchor="middle" font-size="16" font-weight="650" fill="#064d49">T  2.37×</text>
+<rect x="779" y="251" width="144" height="38" rx="5" fill="#97ddd0"/>
+<text x="851" y="276" text-anchor="middle" font-size="16" font-weight="650" fill="#064d49">T  2.62×</text>
+<text x="24" y="318" text-anchor="start" font-size="16" font-weight="500" fill="#172c3e">Divide (2:1)</text>
+<rect x="187" y="293" width="144" height="38" rx="5" fill="#d2f2ec"/>
+<text x="259" y="318" text-anchor="middle" font-size="16" font-weight="650" fill="#064d49">T  1.42×</text>
+<rect x="335" y="293" width="144" height="38" rx="5" fill="#d2f2ec"/>
+<text x="407" y="318" text-anchor="middle" font-size="16" font-weight="650" fill="#064d49">T  1.31×</text>
+<rect x="483" y="293" width="144" height="38" rx="5" fill="#97ddd0"/>
+<text x="555" y="318" text-anchor="middle" font-size="16" font-weight="650" fill="#064d49">T  4.37×</text>
+<rect x="631" y="293" width="144" height="38" rx="5" fill="#97ddd0"/>
+<text x="703" y="318" text-anchor="middle" font-size="16" font-weight="650" fill="#064d49">T  7.24×</text>
+<rect x="779" y="293" width="144" height="38" rx="5" fill="#97ddd0"/>
+<text x="851" y="318" text-anchor="middle" font-size="16" font-weight="650" fill="#064d49">T  8.76×</text>
+<text x="24" y="360" text-anchor="start" font-size="16" font-weight="500" fill="#172c3e">Remainder (2:1)</text>
+<rect x="187" y="335" width="144" height="38" rx="5" fill="#d2f2ec"/>
+<text x="259" y="360" text-anchor="middle" font-size="16" font-weight="650" fill="#064d49">T  1.23×</text>
+<rect x="335" y="335" width="144" height="38" rx="5" fill="#d2f2ec"/>
+<text x="407" y="360" text-anchor="middle" font-size="16" font-weight="650" fill="#064d49">T  1.11×</text>
+<rect x="483" y="335" width="144" height="38" rx="5" fill="#97ddd0"/>
+<text x="555" y="360" text-anchor="middle" font-size="16" font-weight="650" fill="#064d49">T  2.64×</text>
+<rect x="631" y="335" width="144" height="38" rx="5" fill="#97ddd0"/>
+<text x="703" y="360" text-anchor="middle" font-size="16" font-weight="650" fill="#064d49">T  3.46×</text>
+<rect x="779" y="335" width="144" height="38" rx="5" fill="#97ddd0"/>
+<text x="851" y="360" text-anchor="middle" font-size="16" font-weight="650" fill="#064d49">T  4.89×</text>
+<text x="24" y="402" text-anchor="start" font-size="16" font-weight="500" fill="#172c3e">XOR</text>
+<rect x="187" y="377" width="144" height="38" rx="5" fill="#ffc49e"/>
+<text x="259" y="402" text-anchor="middle" font-size="16" font-weight="650" fill="#792e12">B  2.17×</text>
+<rect x="335" y="377" width="144" height="38" rx="5" fill="#ffc49e"/>
+<text x="407" y="402" text-anchor="middle" font-size="16" font-weight="650" fill="#792e12">B  2.24×</text>
+<rect x="483" y="377" width="144" height="38" rx="5" fill="#ffc49e"/>
+<text x="555" y="402" text-anchor="middle" font-size="16" font-weight="650" fill="#792e12">B  2.78×</text>
+<rect x="631" y="377" width="144" height="38" rx="5" fill="#ffc49e"/>
+<text x="703" y="402" text-anchor="middle" font-size="16" font-weight="650" fill="#792e12">B  3.49×</text>
+<rect x="779" y="377" width="144" height="38" rx="5" fill="#ffc49e"/>
+<text x="851" y="402" text-anchor="middle" font-size="16" font-weight="650" fill="#792e12">B  2.53×</text>
+<text x="24" y="444" text-anchor="start" font-size="16" font-weight="500" fill="#172c3e">Shift left 13</text>
+<rect x="187" y="419" width="144" height="38" rx="5" fill="#ffc49e"/>
+<text x="259" y="444" text-anchor="middle" font-size="16" font-weight="650" fill="#792e12">B  2.48×</text>
+<rect x="335" y="419" width="144" height="38" rx="5" fill="#ffc49e"/>
+<text x="407" y="444" text-anchor="middle" font-size="16" font-weight="650" fill="#792e12">B  2.27×</text>
+<rect x="483" y="419" width="144" height="38" rx="5" fill="#ffc49e"/>
+<text x="555" y="444" text-anchor="middle" font-size="16" font-weight="650" fill="#792e12">B  2.08×</text>
+<rect x="631" y="419" width="144" height="38" rx="5" fill="#ffe5d3"/>
+<text x="703" y="444" text-anchor="middle" font-size="16" font-weight="650" fill="#792e12">B  1.58×</text>
+<rect x="779" y="419" width="144" height="38" rx="5" fill="#ffe5d3"/>
+<text x="851" y="444" text-anchor="middle" font-size="16" font-weight="650" fill="#792e12">B  1.44×</text>
+<text x="24" y="486" text-anchor="start" font-size="16" font-weight="500" fill="#172c3e">Parse decimal</text>
+<rect x="187" y="461" width="144" height="38" rx="5" fill="#ffc49e"/>
+<text x="259" y="486" text-anchor="middle" font-size="16" font-weight="650" fill="#792e12">B  3.54×</text>
+<rect x="335" y="461" width="144" height="38" rx="5" fill="#ffe5d3"/>
+<text x="407" y="486" text-anchor="middle" font-size="16" font-weight="650" fill="#792e12">B  1.38×</text>
+<rect x="483" y="461" width="144" height="38" rx="5" fill="#97ddd0"/>
+<text x="555" y="486" text-anchor="middle" font-size="16" font-weight="650" fill="#064d49">T  2.28×</text>
+<rect x="631" y="461" width="144" height="38" rx="5" fill="#97ddd0"/>
+<text x="703" y="486" text-anchor="middle" font-size="16" font-weight="650" fill="#064d49">T  2.90×</text>
+<rect x="779" y="461" width="144" height="38" rx="5" fill="#97ddd0"/>
+<text x="851" y="486" text-anchor="middle" font-size="16" font-weight="650" fill="#064d49">T  3.95×</text>
+<text x="24" y="528" text-anchor="start" font-size="16" font-weight="500" fill="#172c3e">Format decimal</text>
+<rect x="187" y="503" width="144" height="38" rx="5" fill="#e9eef2"/>
+<text x="259" y="528" text-anchor="middle" font-size="16" font-weight="650" fill="#425667">≈  1.02×</text>
+<rect x="335" y="503" width="144" height="38" rx="5" fill="#d2f2ec"/>
+<text x="407" y="528" text-anchor="middle" font-size="16" font-weight="650" fill="#064d49">T  1.58×</text>
+<rect x="483" y="503" width="144" height="38" rx="5" fill="#97ddd0"/>
+<text x="555" y="528" text-anchor="middle" font-size="16" font-weight="650" fill="#064d49">T  3.94×</text>
+<rect x="631" y="503" width="144" height="38" rx="5" fill="#97ddd0"/>
+<text x="703" y="528" text-anchor="middle" font-size="16" font-weight="650" fill="#064d49">T  7.10×</text>
+<rect x="779" y="503" width="144" height="38" rx="5" fill="#97ddd0"/>
+<text x="851" y="528" text-anchor="middle" font-size="16" font-weight="650" fill="#064d49">T  13.10×</text>
+<text x="24" y="570" text-anchor="start" font-size="15" font-weight="500" fill="#435668">Median paired speed factor · Tungsten Cinder and Blood 0.0.22 · Higher factors indicate a larger lead.</text>
+<text x="24" y="595" text-anchor="start" font-size="15" font-weight="500" fill="#435668">Positive integers. Division and remainder reuse a divisor half as wide as the dividend.</text>
+</g></svg>

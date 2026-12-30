@@ -1,0 +1,348 @@
+Release arm64 Mach-O. llvm-objdump -d. Addresses and A64 words are hex.
+Selected excerpts, excluding cold blocks and unrelated dispatch.
+
+Previous Cinder, dense hash latch
+1000fe28c: aa0003ed    	mov	x13, x0
+1000fe290: 8b0d035a    	add	x26, x26, x13
+1000fe294: f9401be9    	ldr	x9, [sp, #0x30]
+1000fe298: 91000529    	add	x9, x9, #0x1
+1000fe29c: f9001be9    	str	x9, [sp, #0x30]
+1000fe2a0: f9401be9    	ldr	x9, [sp, #0x30]
+1000fe2a4: eb18013f    	cmp	x9, x24
+1000fe2a8: 54fff06b    	b.lt	0x1000fe0b4
+
+Cinder, dense hash entry and borrowed register
+1000fe140: f9401be9    	ldr	x9, [sp, #0x30]
+1000fe144: eb17013f    	cmp	x9, x23
+1000fe148: 5400004b    	b.lt	0x1000fe150
+1000fe14c: 140008d1    	b	0x100100490
+1000fe150: f90017f4    	str	x20, [sp, #0x28]
+1000fe154: f9401bf4    	ldr	x20, [sp, #0x30]
+1000fe158: d28cc1aa    	mov	x10, #0x660d            ; =26125
+1000fe15c: f2a0032a    	movk	x10, #0x19, lsl #16
+1000fe160: d29e6beb    	mov	x11, #0xf35f            ; =62303
+1000fe164: f2a78dcb    	movk	x11, #0x3c6e, lsl #16
+1000fe168: 9b0a2eae    	madd	x14, x21, x10, x11
+
+Cinder, dense hash latch and restore
+1000fe330: aa0003ed    	mov	x13, x0
+1000fe334: 8b0d035a    	add	x26, x26, x13
+1000fe338: 91000694    	add	x20, x20, #0x1
+1000fe33c: eb17029f    	cmp	x20, x23
+1000fe340: 54fff0cb    	b.lt	0x1000fe158
+1000fe344: f9001bf4    	str	x20, [sp, #0x30]
+1000fe348: f94017f4    	ldr	x20, [sp, #0x28]
+1000fe34c: 14000851    	b	0x100100490
+
+Cinder, positive literal increment. BL is on the fallback edge.
+1000fe778: f2ffff41    	movk	x1, #0xfffa, lsl #48
+1000fe77c: aa1503e0    	mov	x0, x21
+1000fe780: 9370fc09    	asr	x9, x0, #48
+1000fe784: b100153f    	cmn	x9, #0x5
+1000fe788: 540002c1    	b.ne	0x1000fe7e0
+1000fe78c: f2400c1f    	tst	x0, #0xf
+1000fe790: 54000281    	b.ne	0x1000fe7e0
+1000fe794: d340bc0a    	ubfx	x10, x0, #0, #48
+1000fe798: b400024a    	cbz	x10, 0x1000fe7e0
+1000fe79c: 927ff849    	and	x9, x2, #0xfffffffffffffffe
+1000fe7a0: eb00013f    	cmp	x9, x0
+1000fe7a4: 540001e0    	b.eq	0x1000fe7e0
+1000fe7a8: 9371fc49    	asr	x9, x2, #49
+1000fe7ac: b1000d3f    	cmn	x9, #0x3
+1000fe7b0: 54000181    	b.ne	0x1000fe7e0
+1000fe7b4: 79400149    	ldrh	w9, [x10]
+1000fe7b8: f100053f    	cmp	x9, #0x1
+1000fe7bc: 54000121    	b.ne	0x1000fe7e0
+1000fe7c0: b9800549    	ldrsw	x9, [x10, #0x4]
+1000fe7c4: f100013f    	cmp	x9, #0x0
+1000fe7c8: 540000cd    	b.le	0x1000fe7e0
+1000fe7cc: f9400949    	ldr	x9, [x10, #0x10]
+1000fe7d0: b1000529    	adds	x9, x9, #0x1
+1000fe7d4: 54000062    	b.hs	0x1000fe7e0
+1000fe7d8: f9000949    	str	x9, [x10, #0x10]
+1000fe7dc: 14000002    	b	0x1000fe7e4
+1000fe7e0: 94006a66    	bl	0x100119178
+1000fe7e4: aa0003f3    	mov	x19, x0
+1000fe7e8: 91000696    	add	x22, x20, #0x1
+1000fe7ec: eb1302bf    	cmp	x21, x19
+1000fe7f0: 5400e860    	b.eq	0x1001004fc
+
+Cinder, XOR and sum. Consume each pair before issuing the next.
+1000fde78: ad414530    	ldp	q16, q17, [x9, #0x20]
+1000fde7c: 6e381e10    	eor.16b	v16, v16, v24
+1000fde80: 4ef08400    	add.2d	v0, v0, v16
+1000fde84: 6e381e31    	eor.16b	v17, v17, v24
+1000fde88: 4ef18421    	add.2d	v1, v1, v17
+1000fde8c: ad424d32    	ldp	q18, q19, [x9, #0x40]
+1000fde90: 6e381e52    	eor.16b	v18, v18, v24
+1000fde94: 4ef28442    	add.2d	v2, v2, v18
+1000fde98: 6e381e73    	eor.16b	v19, v19, v24
+1000fde9c: 4ef38463    	add.2d	v3, v3, v19
+1000fdea0: ad435534    	ldp	q20, q21, [x9, #0x60]
+1000fdea4: 6e381e94    	eor.16b	v20, v20, v24
+1000fdea8: 4ef48484    	add.2d	v4, v4, v20
+1000fdeac: 6e381eb5    	eor.16b	v21, v21, v24
+1000fdeb0: 4ef584a5    	add.2d	v5, v5, v21
+1000fdeb4: acc45d36    	ldp	q22, q23, [x9], #0x80
+1000fdeb8: 6e381ed6    	eor.16b	v22, v22, v24
+1000fdebc: 4ef684c6    	add.2d	v6, v6, v22
+1000fdec0: 6e381ef7    	eor.16b	v23, v23, v24
+1000fdec4: 4ef784e7    	add.2d	v7, v7, v23
+1000fdec8: f100056b    	subs	x11, x11, #0x1
+1000fdecc: 54fffd61    	b.ne	0x1000fde78
+
+Cinder, single quotient subtract-multiply. Four limbs per iteration.
+10010a26c: a8c11845    	ldp	x5, x6, [x2], #0x10
+10010a270: a8c12047    	ldp	x7, x8, [x2], #0x10
+10010a274: 9b047ca9    	mul	x9, x5, x4
+10010a278: 9bc47cad    	umulh	x13, x5, x4
+10010a27c: 9b047cca    	mul	x10, x6, x4
+10010a280: 9bc47cce    	umulh	x14, x6, x4
+10010a284: 9b047ceb    	mul	x11, x7, x4
+10010a288: 9bc47cef    	umulh	x15, x7, x4
+10010a28c: 9b047d0c    	mul	x12, x8, x4
+10010a290: 9bc47d10    	umulh	x16, x8, x4
+10010a294: ab110129    	adds	x9, x9, x17
+10010a298: ba0d014a    	adcs	x10, x10, x13
+10010a29c: ba0e016b    	adcs	x11, x11, x14
+10010a2a0: ba0f018c    	adcs	x12, x12, x15
+10010a2a4: 9a1f0211    	adc	x17, x16, xzr
+10010a2a8: a8c11825    	ldp	x5, x6, [x1], #0x10
+10010a2ac: a8c12027    	ldp	x7, x8, [x1], #0x10
+10010a2b0: eb0900a9    	subs	x9, x5, x9
+10010a2b4: fa0a00ca    	sbcs	x10, x6, x10
+10010a2b8: fa0b00eb    	sbcs	x11, x7, x11
+10010a2bc: fa0c010c    	sbcs	x12, x8, x12
+10010a2c0: 9a912631    	cinc	x17, x17, lo
+10010a2c4: a8812809    	stp	x9, x10, [x0], #0x10
+10010a2c8: a881300b    	stp	x11, x12, [x0], #0x10
+10010a2cc: 71000463    	subs	w3, w3, #0x1
+10010a2d0: 54fffce1    	b.ne	0x10010a26c
+
+Blood, single quotient subtract-multiply. One limb per iteration.
+100017020: f8697acb    	ldr	x11, [x22, x9, lsl #3]
+100017024: 9b1a7d6c    	mul	x12, x11, x26
+100017028: ab0a018d    	adds	x13, x12, x10
+10001702c: f8697aee    	ldr	x14, [x23, x9, lsl #3]
+100017030: eb0d01cd    	subs	x13, x14, x13
+100017034: 1a9f27ee    	cset	w14, lo
+100017038: ab0a019f    	cmn	x12, x10
+10001703c: 9bda7d6a    	umulh	x10, x11, x26
+100017040: f8297a6d    	str	x13, [x19, x9, lsl #3]
+100017044: 9a0a01ca    	adc	x10, x14, x10
+100017048: 91000529    	add	x9, x9, #0x1
+10001704c: eb0902bf    	cmp	x21, x9
+100017050: 54fffe81    	b.ne	0x100017020
+
+Cinder, sparse map. The counter stays in x19.
+1000fda00: d28cc1aa    	mov	x10, #0x660d            ; =26125
+1000fda04: f2a0032a    	movk	x10, #0x19, lsl #16
+1000fda08: d29e6beb    	mov	x11, #0xf35f            ; =62303
+1000fda0c: f2a78dcb    	movk	x11, #0x3c6e, lsl #16
+1000fda10: 9b0a2eae    	madd	x14, x21, x10, x11
+1000fda14: d34079d5    	ubfx	x21, x14, #0, #31
+1000fda18: 9353feae    	asr	x14, x21, #19
+1000fda1c: 9ad821cd    	lsl	x13, x14, x24
+1000fda20: d2840029    	mov	x9, #0x2001             ; =8193
+1000fda24: 8b0d012e    	add	x14, x9, x13
+1000fda28: d340bdce    	ubfx	x14, x14, #0, #48
+1000fda2c: f2ffff4e    	movk	x14, #0xfffa, lsl #48
+1000fda30: aa0e03e1    	mov	x1, x14
+1000fda34: aa1b03e0    	mov	x0, x27
+1000fda38: d1001409    	sub	x9, x0, #0x5
+1000fda3c: 92504d2a    	and	x10, x9, #0xffff00000000000f
+1000fda40: b5000aaa    	cbnz	x10, 0x1000fdb94
+1000fda44: b4000ce9    	cbz	x9, 0x1000fdbe0
+1000fda48: d340bc2b    	ubfx	x11, x1, #0, #48
+1000fda4c: b9400d2c    	ldr	w12, [x9, #0xc]
+1000fda50: eb0c017f    	cmp	x11, x12
+1000fda54: 540000e2    	b.hs	0x1000fda70
+1000fda58: a941392d    	ldp	x13, x14, [x9, #0x10]
+1000fda5c: f86b79b1    	ldr	x17, [x13, x11, lsl #3]
+1000fda60: eb01023f    	cmp	x17, x1
+1000fda64: 54000061    	b.ne	0x1000fda70
+1000fda68: f86b79d0    	ldr	x16, [x14, x11, lsl #3]
+1000fda6c: 14000028    	b	0x1000fdb0c
+1000fda70: 1000058c    	adr	x12, 0x1000fdb20
+1000fda74: a940418c    	ldp	x12, x16, [x12]
+1000fda78: ca41782b    	eor	x11, x1, x1, lsr #30
+1000fda7c: 9b0c7d6b    	mul	x11, x11, x12
+1000fda80: ca4b6d6b    	eor	x11, x11, x11, lsr #27
+1000fda84: 9b107d6b    	mul	x11, x11, x16
+1000fda88: ca4b7d6b    	eor	x11, x11, x11, lsr #31
+1000fda8c: b940052c    	ldr	w12, [x9, #0x4]
+1000fda90: a941392d    	ldp	x13, x14, [x9, #0x10]
+1000fda94: f940112f    	ldr	x15, [x9, #0x20]
+1000fda98: 8b0c09f1    	add	x17, x15, x12, lsl #2
+1000fda9c: d100058c    	sub	x12, x12, #0x1
+1000fdaa0: 39402130    	ldrb	w16, [x9, #0x8]
+1000fdaa4: 36180470    	tbz	w16, #0x3, 0x1000fdb30
+1000fdaa8: d379fd70    	lsr	x16, x11, #57
+1000fdaac: 8a0c016b    	and	x11, x11, x12
+1000fdab0: 8b0b0229    	add	x9, x17, x11
+1000fdab4: 3dc00120    	ldr	q0, [x9]
+1000fdab8: 4e010e01    	dup.16b	v1, w16
+1000fdabc: 6e228c42    	cmeq.16b	v2, v2, v2
+1000fdac0: 6e218c01    	cmeq.16b	v1, v0, v1
+1000fdac4: 6e228c02    	cmeq.16b	v2, v0, v2
+1000fdac8: 4ea21c21    	orr.16b	v1, v1, v2
+1000fdacc: 0f0c8421    	shrn.8b	v1, v1, #0x4
+1000fdad0: 9e660030    	fmov	x16, d1
+1000fdad4: dac00210    	rbit	x16, x16
+1000fdad8: dac01210    	clz	x16, x16
+1000fdadc: 8b50096b    	add	x11, x11, x16, lsr #2
+1000fdae0: 37300290    	tbnz	w16, #0x6, 0x1000fdb30
+1000fdae4: 8a0c016b    	and	x11, x11, x12
+1000fdae8: b8ab79f0    	ldrsw	x16, [x15, x11, lsl #2]
+1000fdaec: f100021f    	cmp	x16, #0x0
+1000fdaf0: ca90fe09    	eor	x9, x16, x16, asr #63
+1000fdaf4: f86979b1    	ldr	x17, [x13, x9, lsl #3]
+1000fdaf8: f86979c9    	ldr	x9, [x14, x9, lsl #3]
+1000fdafc: d2ffff50    	mov	x16, #-0x6000000000000  ; =-1688849860263936
+1000fdb00: 9a90a130    	csel	x16, x9, x16, ge
+1000fdb04: fa41a224    	ccmp	x17, x1, #0x4, ge
+1000fdb08: 54000321    	b.ne	0x1000fdb6c
+1000fdb0c: 9370fe11    	asr	x17, x16, #48
+1000fdb10: b1001a3f    	cmn	x17, #0x6
+1000fdb14: 54000661    	b.ne	0x1000fdbe0
+1000fdb18: 9340be00    	sbfx	x0, x16, #0, #48
+1000fdb1c: 14000032    	b	0x1000fdbe4
+
+Blood, sparse map. Constants and table bases before the loop.
+100002e50: f941fbf6    	ldr	x22, [sp, #0x3f0]
+100002e54: f941f7eb    	ldr	x11, [sp, #0x3e8]
+100002e58: f941d7ec    	ldr	x12, [sp, #0x3a8]
+100002e5c: f941d3ed    	ldr	x13, [sp, #0x3a0]
+100002e60: f941e3ee    	ldr	x14, [sp, #0x3c0]
+100002e64: f941dfef    	ldr	x15, [sp, #0x3b8]
+100002e68: fa4c21c0    	ccmp	x14, x12, #0x0, hs
+100002e6c: fa402984    	ccmp	x12, #0x0, #0x4, hs
+100002e70: fa401ac4    	ccmp	x22, #0x0, #0x4, ne
+100002e74: 1a9f17fb    	cset	w27, eq
+100002e78: 52840030    	mov	w16, #0x2001            ; =8193
+100002e7c: d29df2b1    	mov	x17, #0xef95            ; =61333
+100002e80: f2bbd051    	movk	x17, #0xde82, lsl #16
+100002e84: f2c4a871    	movk	x17, #0x2543, lsl #32
+100002e88: f2fa2691    	movk	x17, #0xd134, lsl #48
+100002e8c: 6f00e403    	movi.2d	v3, #0000000000000000
+100002e90: 4f04e404    	movi.16b	v4, #0x80
+100002e94: 3dc017e2    	ldr	q2, [sp, #0x50]
+100002e98: 1400000d    	b	0x100002ecc
+100002e9c: 6e248c00    	cmeq.16b	v0, v0, v4
+100002ea0: 4e221c00    	and.16b	v0, v0, v2
+100002ea4: 4e23bc00    	addp.16b	v0, v0, v3
+100002ea8: 4e20bc00    	addp.16b	v0, v0, v0
+100002eac: 4e20bc00    	addp.16b	v0, v0, v0
+100002eb0: 1e260008    	fmov	w8, s0
+100002eb4: 340004e8    	cbz	w8, 0x100002f50
+100002eb8: d2800008    	mov	x8, #0x0                ; =0
+100002ebc: 92407b18    	and	x24, x24, #0x7fffffff
+100002ec0: 8b170117    	add	x23, x8, x23
+100002ec4: f10006b5    	subs	x21, x21, #0x1
+100002ec8: 540006e0    	b.eq	0x100002fa4
+100002ecc: 1b195318    	madd	w24, w24, w25, w20
+100002ed0: 3707ff5b    	tbnz	w27, #0x0, 0x100002eb8
+100002ed4: d3537b08    	ubfx	x8, x24, #19, #12
+100002ed8: 9ad32108    	lsl	x8, x8, x19
+100002edc: 8b100101    	add	x1, x8, x16
+100002ee0: 9b117c28    	mul	x8, x1, x17
+100002ee4: 93c88102    	ror	x2, x8, #0x20
+100002ee8: 8a1c0048    	and	x8, x2, x28
+100002eec: d37df108    	lsl	x8, x8, #3
+100002ef0: 3ce86b40    	ldr	q0, [x26, x8]
+100002ef4: 53197c48    	lsr	w8, w2, #25
+100002ef8: 4e010d01    	dup.16b	v1, w8
+100002efc: 6e218c01    	cmeq.16b	v1, v0, v1
+100002f00: 4e221c21    	and.16b	v1, v1, v2
+100002f04: 4e23bc21    	addp.16b	v1, v1, v3
+100002f08: 4e21bc21    	addp.16b	v1, v1, v1
+100002f0c: 4e21bc21    	addp.16b	v1, v1, v1
+100002f10: 1e260028    	fmov	w8, s1
+100002f14: 34fffc48    	cbz	w8, 0x100002e9c
+100002f18: 8a0a0049    	and	x9, x2, x10
+100002f1c: 5ac00108    	rbit	w8, w8
+100002f20: 5ac01108    	clz	w8, w8
+100002f24: 8b090d08    	add	x8, x8, x9, lsl #3
+100002f28: eb16011f    	cmp	x8, x22
+100002f2c: 54fffc62    	b.hs	0x100002eb8
+100002f30: b8687960    	ldr	w0, [x11, x8, lsl #2]
+100002f34: eb00019f    	cmp	x12, x0
+100002f38: 540000c9    	b.ls	0x100002f50
+100002f3c: f86079a8    	ldr	x8, [x13, x0, lsl #3]
+
+Previous Cinder, guarded update
+1000006a8: d1000400    	sub	x0, x0, #0x1
+1000006ac: 8b000ca6    	add	x6, x5, x0, lsl #3
+1000006b0: f94000c7    	ldr	x7, [x6]
+1000006b4: 8b070029    	add	x9, x1, x7
+1000006b8: eb0200ff    	cmp	x7, x2
+1000006bc: 54000042    	b.hs	0x1000006c4
+1000006c0: f90000c9    	str	x9, [x6]
+1000006c4: ca010046    	eor	x6, x2, x1
+1000006c8: 8b02002a    	add	x10, x1, x2
+1000006cc: cb01004b    	sub	x11, x2, x1
+1000006d0: eb07003f    	cmp	x1, x7
+1000006d4: 9a8b814b    	csel	x11, x10, x11, hi
+1000006d8: 8b0b0063    	add	x3, x3, x11
+1000006dc: ca090063    	eor	x3, x3, x9
+1000006e0: aa0903e1    	mov	x1, x9
+1000006e4: aa0603e2    	mov	x2, x6
+1000006e8: eb04001f    	cmp	x0, x4
+1000006ec: 54fffdec    	b.gt	0x1000006a8
+
+Cinder, guarded update
+1000006a8: d1000400    	sub	x0, x0, #0x1
+1000006ac: 8b000ca6    	add	x6, x5, x0, lsl #3
+1000006b0: f94000c7    	ldr	x7, [x6]
+1000006b4: 8b070029    	add	x9, x1, x7
+1000006b8: eb0200ff    	cmp	x7, x2
+1000006bc: 910003f1    	mov	x17, sp
+1000006c0: 9a862231    	csel	x17, x17, x6, hs
+1000006c4: f9000229    	str	x9, [x17]
+1000006c8: ca010046    	eor	x6, x2, x1
+1000006cc: 8b02002a    	add	x10, x1, x2
+1000006d0: cb01004b    	sub	x11, x2, x1
+1000006d4: eb07003f    	cmp	x1, x7
+1000006d8: 9a8b814b    	csel	x11, x10, x11, hi
+1000006dc: 8b0b0063    	add	x3, x3, x11
+1000006e0: ca090063    	eor	x3, x3, x9
+1000006e4: aa0903e1    	mov	x1, x9
+1000006e8: aa0603e2    	mov	x2, x6
+1000006ec: eb04001f    	cmp	x0, x4
+1000006f0: 54fffdcc    	b.gt	0x1000006a8
+
+Clang, first two of eight guarded updates
+1000006f8: f9400d90    	ldr	x16, [x12, #0x18]
+1000006fc: 8b0d020e    	add	x14, x16, x13
+100000700: eb0a021f    	cmp	x16, x10
+100000704: 54000042    	b.hs	0x10000070c
+100000708: f9000d8e    	str	x14, [x12, #0x18]
+10000070c: ca0d014f    	eor	x15, x10, x13
+100000710: eb1001bf    	cmp	x13, x16
+100000714: da8d85a0    	cneg	x0, x13, ls
+100000718: f940098d    	ldr	x13, [x12, #0x10]
+10000071c: 8b0e01b0    	add	x16, x13, x14
+100000720: eb0f01bf    	cmp	x13, x15
+100000724: 54000042    	b.hs	0x10000072c
+100000728: f9000990    	str	x16, [x12, #0x10]
+10000072c: ca0e01e2    	eor	x2, x15, x14
+100000730: eb0d01df    	cmp	x14, x13
+100000734: da8e85c4    	cneg	x4, x14, ls
+
+Blood, first two of eight guarded updates
+10000b04c: f9400db0    	ldr	x16, [x13, #0x18]
+10000b050: 8b0e020f    	add	x15, x16, x14
+10000b054: eb0a021f    	cmp	x16, x10
+10000b058: 54000042    	b.hs	0x10000b060
+10000b05c: f9000daf    	str	x15, [x13, #0x18]
+10000b060: eb1001df    	cmp	x14, x16
+10000b064: da8e85c0    	cneg	x0, x14, ls
+10000b068: ca0a01d1    	eor	x17, x14, x10
+10000b06c: f94009ae    	ldr	x14, [x13, #0x10]
+10000b070: 8b0f01d0    	add	x16, x14, x15
+10000b074: eb1101df    	cmp	x14, x17
+10000b078: 54000042    	b.hs	0x10000b080
+10000b07c: f90009b0    	str	x16, [x13, #0x10]
+10000b080: eb0e01ff    	cmp	x15, x14
+10000b084: da8f85e3    	cneg	x3, x15, ls
+10000b088: ca1101e2    	eor	x2, x15, x17

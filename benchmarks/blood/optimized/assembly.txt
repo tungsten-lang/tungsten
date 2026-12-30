@@ -1,0 +1,273 @@
+arm64, release executables, llvm-objdump -d. Columns give address, instruction word and disassembly.
+Cinder symbols are from CINDER_SYMBOL_MAP. Offsets relative to _main in the disassembler are incidental.
+
+Previous Cinder    _w:other   update, repeated instructions
+1000fd760: d28cc1aa     mov     x10, #0x660d            ; =26125
+1000fd764: f2a0032a     movk    x10, #0x19, lsl #16
+1000fd768: d29e6beb     mov     x11, #0xf35f            ; =62303
+1000fd76c: f2a78dcb     movk    x11, #0x3c6e, lsl #16
+1000fd770: 9b0a2f4e     madd    x14, x26, x10, x11
+1000fd774: d34079da     ubfx    x26, x14, #0, #31
+1000fd778: 934fff4e     asr     x14, x26, #15
+1000fd77c: d3401e8d     ubfx    x13, x20, #0, #8
+1000fd780: 927caf6f     and     x15, x27, #0xfffffffffff0
+1000fd784: f94009e7     ldr     x7, [x15, #0x10]
+1000fd788: b98005e8     ldrsw   x8, [x15, #0x4]
+1000fd78c: 8b0e010f     add     x15, x8, x14
+1000fd790: 8b0f0ce8     add     x8, x7, x15, lsl #3
+1000fd794: f940010f     ldr     x15, [x8]
+1000fd798: 8b0d01ee     add     x14, x15, x13
+1000fd79c: f900010e     str     x14, [x8]
+1000fd7a0: f9400108     ldr     x8, [x8]
+1000fd7a4: f9401be9     ldr     x9, [sp, #0x30]
+1000fd7a8: 8b080129     add     x9, x9, x8
+1000fd7ac: f9001be9     str     x9, [sp, #0x30]
+1000fd7b0: 91000694     add     x20, x20, #0x1
+1000fd7b4: eb18029f     cmp     x20, x24
+1000fd7b8: 54fffd4b     b.lt    0x1000fd760 <_main+0xf9d50>
+
+Cinder    _w:other   update, entry guard and setup
+1000fe278: aa1403e0     mov     x0, x20
+1000fe27c: f9401be1     ldr     x1, [sp, #0x30]
+1000fe280: aa1a03e2     mov     x2, x26
+1000fe284: aa1803e3     mov     x3, x24
+1000fe288: eb03001f     cmp     x0, x3
+1000fe28c: 5400004b     b.lt    0x1000fe294 <_main+0xfa884>
+1000fe290: 14000906     b       0x1001006a8 <_main+0xfcc98>
+1000fe294: aa1b03e4     mov     x4, x27
+1000fe298: 927cac84     and     x4, x4, #0xfffffffffff0
+1000fe29c: 91004085     add     x5, x4, #0x10
+1000fe2a0: f94000a5     ldr     x5, [x5]
+1000fe2a4: 91001084     add     x4, x4, #0x4
+1000fe2a8: b9400084     ldr     w4, [x4]
+1000fe2ac: 93407c84     sxtw    x4, w4
+1000fe2b0: d28cc1a6     mov     x6, #0x660d             ; =26125
+1000fe2b4: f2a00326     movk    x6, #0x19, lsl #16
+1000fe2b8: d29e6be7     mov     x7, #0xf35f             ; =62303
+1000fe2bc: f2a78dc7     movk    x7, #0x3c6e, lsl #16
+
+Cinder    _w:other   update, repeated instructions
+1000fe2c0: 9b061c42     madd    x2, x2, x6, x7
+1000fe2c4: d34f7849     ubfx    x9, x2, #15, #16
+1000fe2c8: 92401c0a     and     x10, x0, #0xff
+1000fe2cc: 8b090089     add     x9, x4, x9
+1000fe2d0: 8b090ca9     add     x9, x5, x9, lsl #3
+1000fe2d4: f940012b     ldr     x11, [x9]
+1000fe2d8: 8b0a016a     add     x10, x11, x10
+1000fe2dc: f900012a     str     x10, [x9]
+1000fe2e0: 8b0a0021     add     x1, x1, x10
+1000fe2e4: 91000400     add     x0, x0, #0x1
+1000fe2e8: eb03001f     cmp     x0, x3
+1000fe2ec: 54fffeab     b.lt    0x1000fe2c0 <_main+0xfa8b0>
+
+Cinder    _w:other   update, exit
+1000fe2f0: 92407842     and     x2, x2, #0x7fffffff
+1000fe2f4: aa0003f4     mov     x20, x0
+1000fe2f8: f9001be1     str     x1, [sp, #0x30]
+1000fe2fc: aa0203fa     mov     x26, x2
+1000fe300: 140008ea     b       0x1001006a8 <_main+0xfcc98>
+
+Clang     _w:other   update, main loop unrolled four times
+100086fec: 9b0922a0     madd    x0, x21, x9, x8
+100086ff0: d34f7801     ubfx    x1, x0, #15, #16
+100086ff4: 927e1582     and     x2, x12, #0xfc
+100086ff8: f8617943     ldr     x3, [x10, x1, lsl #3]
+100086ffc: 8b020063     add     x3, x3, x2
+100087000: 8b100070     add     x16, x3, x16
+100087004: f8217943     str     x3, [x10, x1, lsl #3]
+100087008: 9b092000     madd    x0, x0, x9, x8
+10008700c: d34f7801     ubfx    x1, x0, #15, #16
+100087010: f8617943     ldr     x3, [x10, x1, lsl #3]
+100087014: 8b020063     add     x3, x3, x2
+100087018: 91000463     add     x3, x3, #0x1
+10008701c: f8217943     str     x3, [x10, x1, lsl #3]
+100087020: 8b0d006d     add     x13, x3, x13
+100087024: 9b092000     madd    x0, x0, x9, x8
+100087028: d34f7801     ubfx    x1, x0, #15, #16
+10008702c: f8617943     ldr     x3, [x10, x1, lsl #3]
+100087030: 8b020063     add     x3, x3, x2
+100087034: 91000863     add     x3, x3, #0x2
+100087038: f8217943     str     x3, [x10, x1, lsl #3]
+10008703c: 8b0e006e     add     x14, x3, x14
+100087040: 1b092000     madd    w0, w0, w9, w8
+100087044: 530c7c01     lsr     w1, w0, #12
+100087048: 92407815     and     x21, x0, #0x7fffffff
+10008704c: 927d3c20     and     x0, x1, #0x7fff8
+100087050: f8606941     ldr     x1, [x10, x0]
+100087054: 8b020021     add     x1, x1, x2
+100087058: 91000c21     add     x1, x1, #0x3
+10008705c: f8206941     str     x1, [x10, x0]
+100087060: 8b0f002f     add     x15, x1, x15
+100087064: 9100118c     add     x12, x12, #0x4
+100087068: eb0c023f     cmp     x17, x12
+10008706c: 54fffc01     b.ne    0x100086fec <_w:other+0x990>
+
+Previous Cinder    _w:tree
+1000fce98: a9bf7bfd     stp     x29, x30, [sp, #-0x10]!
+1000fce9c: 910003fd     mov     x29, sp
+1000fcea0: d100c3ff     sub     sp, sp, #0x30
+1000fcea4: f90013f3     str     x19, [sp, #0x20]
+1000fcea8: aa0003f3     mov     x19, x0
+1000fceac: f1000a7f     cmp     x19, #0x2
+1000fceb0: 5400006a     b.ge    0x1000fcebc <_main+0xf94ac>
+1000fceb4: aa1303e0     mov     x0, x19
+1000fceb8: 1400000b     b       0x1000fcee4 <_main+0xf94d4>
+1000fcebc: d100066d     sub     x13, x19, #0x1
+1000fcec0: aa0d03e0     mov     x0, x13
+1000fcec4: 97fffff5     bl      0x1000fce98 <_main+0xf9488>
+1000fcec8: f9000be0     str     x0, [sp, #0x10]
+1000fcecc: d1000a6d     sub     x13, x19, #0x2
+1000fced0: aa0d03e0     mov     x0, x13
+1000fced4: 97fffff1     bl      0x1000fce98 <_main+0xf9488>
+1000fced8: aa0003ee     mov     x14, x0
+1000fcedc: f9400be9     ldr     x9, [sp, #0x10]
+1000fcee0: 8b0e0120     add     x0, x9, x14
+1000fcee4: f94013f3     ldr     x19, [sp, #0x20]
+1000fcee8: 910003bf     mov     sp, x29
+1000fceec: a8c17bfd     ldp     x29, x30, [sp], #0x10
+1000fcef0: d65f03c0     ret
+
+Cinder    _w:tree
+1000fd8a0: f100081f     cmp     x0, #0x2
+1000fd8a4: 540001eb     b.lt    0x1000fd8e0 <_main+0xf9ed0>
+1000fd8a8: a9be7bfd     stp     x29, x30, [sp, #-0x20]!
+1000fd8ac: 910003fd     mov     x29, sp
+1000fd8b0: a90153f3     stp     x19, x20, [sp, #0x10]
+1000fd8b4: aa0003f3     mov     x19, x0
+1000fd8b8: d2800014     mov     x20, #0x0               ; =0
+1000fd8bc: d1000660     sub     x0, x19, #0x1
+1000fd8c0: 97fffff8     bl      0x1000fd8a0 <_main+0xf9e90>
+1000fd8c4: d1000a73     sub     x19, x19, #0x2
+1000fd8c8: 8b140014     add     x20, x0, x20
+1000fd8cc: f1000a7f     cmp     x19, #0x2
+1000fd8d0: 54ffff6a     b.ge    0x1000fd8bc <_main+0xf9eac>
+1000fd8d4: 8b140260     add     x0, x19, x20
+1000fd8d8: a94153f3     ldp     x19, x20, [sp, #0x10]
+1000fd8dc: a8c27bfd     ldp     x29, x30, [sp], #0x20
+1000fd8e0: d65f03c0     ret
+
+Clang     _w:tree
+100086604: a9be4ff4     stp     x20, x19, [sp, #-0x20]!
+100086608: a9017bfd     stp     x29, x30, [sp, #0x10]
+10008660c: f100081f     cmp     x0, #0x2
+100086610: 540000ca     b.ge    0x100086628 <_w:tree+0x24>
+100086614: d2800013     mov     x19, #0x0               ; =0
+100086618: 8b130000     add     x0, x0, x19
+10008661c: a9417bfd     ldp     x29, x30, [sp, #0x10]
+100086620: a8c24ff4     ldp     x20, x19, [sp], #0x20
+100086624: d65f03c0     ret
+100086628: d2800013     mov     x19, #0x0               ; =0
+10008662c: aa0003f4     mov     x20, x0
+100086630: d1000400     sub     x0, x0, #0x1
+100086634: 97fffff4     bl      0x100086604 <_w:tree>
+100086638: aa0003e8     mov     x8, x0
+10008663c: d1000a80     sub     x0, x20, #0x2
+100086640: 8b130113     add     x19, x8, x19
+100086644: f100129f     cmp     x20, #0x4
+100086648: 54ffff22     b.hs    0x10008662c <_w:tree+0x28>
+10008664c: 8b130000     add     x0, x0, x19
+100086650: a9417bfd     ldp     x29, x30, [sp, #0x10]
+100086654: a8c24ff4     ldp     x20, x19, [sp], #0x20
+100086658: d65f03c0     ret
+
+Previous Cinder    _w:BigInt#+__ovl_BigInt   entry
+1000f5330: a9bf7bfd     stp     x29, x30, [sp, #-0x10]!
+1000f5334: 910003fd     mov     x29, sp
+1000f5338: d104c3ff     sub     sp, sp, #0x130
+
+Cinder    _w:BigInt#+__ovl_BigInt   entry
+1000f2bb8: a9bf7bfd     stp     x29, x30, [sp, #-0x10]!
+1000f2bbc: 910003fd     mov     x29, sp
+1000f2bc0: d10203ff     sub     sp, sp, #0x80
+
+Clang    _w:BigInt#+__ovl_BigInt   entry
+1000169ec: 927cac08     and     x8, x0, #0xfffffffffff0
+1000169f0: b9800508     ldrsw   x8, [x8, #0x4]
+1000169f4: f240001f     tst     x0, #0x1
+1000169f8: da880502     cneg    x2, x8, ne
+1000169fc: 927cac28     and     x8, x1, #0xfffffffffff0
+100016a00: b9800508     ldrsw   x8, [x8, #0x4]
+100016a04: f240003f     tst     x1, #0x1
+100016a08: da880503     cneg    x3, x8, ne
+100016a0c: f100047f     cmp     x3, #0x1
+100016a10: 54000041     b.ne    0x100016a18 <_w:BigInt#+__ovl_BigInt+0x2c>
+100016a14: 17fffbab     b       0x1000158c0 <_w:__bigint_add_word_raw>
+
+Previous Cinder    _w:BigInt#-__ovl_BigInt   entry
+1000f5a08: a9bf7bfd     stp     x29, x30, [sp, #-0x10]!
+1000f5a0c: 910003fd     mov     x29, sp
+1000f5a10: d10283ff     sub     sp, sp, #0xa0
+
+Cinder    _w:BigInt#-__ovl_BigInt   entry
+1000f2e40: a9bf7bfd     stp     x29, x30, [sp, #-0x10]!
+1000f2e44: 910003fd     mov     x29, sp
+1000f2e48: d10203ff     sub     sp, sp, #0x80
+
+Clang    _w:BigInt#-__ovl_BigInt   entry
+100016a90: 927cac08     and     x8, x0, #0xfffffffffff0
+100016a94: b9800508     ldrsw   x8, [x8, #0x4]
+100016a98: f240001f     tst     x0, #0x1
+100016a9c: da880502     cneg    x2, x8, ne
+100016aa0: 927cac28     and     x8, x1, #0xfffffffffff0
+100016aa4: b9800508     ldrsw   x8, [x8, #0x4]
+100016aa8: f240003f     tst     x1, #0x1
+100016aac: da880508     cneg    x8, x8, ne
+100016ab0: f100051f     cmp     x8, #0x1
+100016ab4: 54000041     b.ne    0x100016abc <_w:BigInt#-__ovl_BigInt+0x2c>
+100016ab8: 17fffbfb     b       0x100015aa4 <_w:__bigint_sub_word_raw>
+
+Cinder    _w:other   dot, seed and first lanes of an eight-element group
+1000fdd70: 540007a3     b.lo    0x1000fde64 <_main+0xfa454>
+1000fdd74: f144017f     cmp     x11, #0x100, lsl #12    ; =0x100000
+1000fdd78: 54000768     b.hi    0x1000fde64 <_main+0xfa454>
+1000fdd7c: 9e660010     fmov    x16, d0
+1000fdd80: d374fe10     lsr     x16, x16, #52
+1000fdd84: f110ce1f     cmp     x16, #0x433
+1000fdd88: 540006e2     b.hs    0x1000fde64 <_main+0xfa454>
+1000fdd8c: 1e644004     frintn  d4, d0
+1000fdd90: 1e602080     fcmp    d4, d0
+1000fdd94: 54000681     b.ne    0x1000fde64 <_main+0xfa454>
+1000fdd98: d2e83a10     mov     x16, #0x41d0000000000000 ; =4742290407621132288
+1000fdd9c: 4e080e06     dup.2d  v6, x16
+1000fdda0: 3dc00122     ldr     q2, [x9]
+1000fdda4: 3dc00183     ldr     q3, [x12]
+1000fdda8: 6e63dc42     fmul.2d v2, v2, v3
+1000fddac: 4e618844     frintn.2d       v4, v2
+1000fddb0: 4e62e484     fcmeq.2d        v4, v4, v2
+1000fddb4: 6ee2ecc5     facgt.2d        v5, v6, v2
+1000fddb8: 4e251c84     and.16b v4, v4, v5
+1000fddbc: 4e241c41     and.16b v1, v2, v4
+1000fddc0: 4ea41c87     mov.16b v7, v4
+
+Cinder    _w:other   dot, last lanes, commit test and ordered fallback
+1000fde18: 3dc00d83     ldr     q3, [x12, #0x30]
+1000fde1c: 6e63dc42     fmul.2d v2, v2, v3
+1000fde20: 4e618844     frintn.2d       v4, v2
+1000fde24: 4e62e484     fcmeq.2d        v4, v4, v2
+1000fde28: 6ee2ecc5     facgt.2d        v5, v6, v2
+1000fde2c: 4e251c84     and.16b v4, v4, v5
+1000fde30: 4e241ce7     and.16b v7, v7, v4
+1000fde34: 4e241c42     and.16b v2, v2, v4
+1000fde38: 4e62d421     fadd.2d v1, v1, v2
+1000fde3c: 6e31a8e4     uminv.16b       b4, v7
+1000fde40: 9e660090     fmov    x16, d4
+1000fde44: b4000110     cbz     x16, 0x1000fde64 <_main+0xfa454>
+1000fde48: 7e70d821     faddp.2d        d1, v1
+1000fde4c: 1e612800     fadd    d0, d0, d1
+1000fde50: 91010129     add     x9, x9, #0x40
+1000fde54: 9101018c     add     x12, x12, #0x40
+1000fde58: d100216b     sub     x11, x11, #0x8
+1000fde5c: f100217f     cmp     x11, #0x8
+1000fde60: 54fffa02     b.hs    0x1000fdda0 <_main+0xfa390>
+1000fde64: d341fd6b     lsr     x11, x11, #1
+1000fde68: b400016b     cbz     x11, 0x1000fde94 <_main+0xfa484>
+1000fde6c: 6d400d21     ldp     d1, d3, [x9]
+1000fde70: 6d401182     ldp     d2, d4, [x12]
+1000fde74: 1e620821     fmul    d1, d1, d2
+1000fde78: 1e640863     fmul    d3, d3, d4
+1000fde7c: 91004129     add     x9, x9, #0x10
+1000fde80: 9100418c     add     x12, x12, #0x10
+1000fde84: 1e612800     fadd    d0, d0, d1
+1000fde88: 1e632800     fadd    d0, d0, d3
+1000fde8c: f100056b     subs    x11, x11, #0x1
+1000fde90: 54fffee1     b.ne    0x1000fde6c <_main+0xfa45c>

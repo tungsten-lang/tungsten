@@ -1,0 +1,32 @@
+namespace duel
+
+// Same private 4,097-bit seed and varying count as addloops/increment.w.
+@overflow(wrap)
+priv fn fresh(n: u64) -> std.bigint.BigInt {
+    let one = std.bigint.BigInt.one()
+    let acc = one.shl(4096)
+    let i: u64 = 0
+    while i < n {
+        acc = acc.add(one)
+        i += 1
+    }
+    acc
+}
+
+@overflow(wrap)
+pub fn main() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let args = std.os.args()
+    let n = args[1].parse_u64()?
+    let rounds = args[2].parse_u64()?
+    let seed = std.bigint.BigInt.one().shl(4096)
+    let i: u64 = 0
+    let total: u64 = 0
+    let start = std.perf.now_ns()
+    while i < rounds {
+        let x = fresh(n + (i & 3))
+        total += x.to_u64_wrapping() & 16777215
+        i += 1
+    }
+    let elapsed = std.perf.now_ns() - start
+    std.sys.Stdio.write_out("$elapsed $total $seed\n")?
+}

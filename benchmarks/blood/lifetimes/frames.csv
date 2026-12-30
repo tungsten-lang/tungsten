@@ -1,0 +1,7 @@
+compiler,loops,scratch_bytes,frame_bytes
+old,1,32,112
+old,2,64,160
+old,8,256,352
+new,1,32,112
+new,2,32,128
+new,8,32,128

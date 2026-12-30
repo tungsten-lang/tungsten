@@ -1,0 +1,16 @@
+--- a/core/runtime/strings.w
++++ b/core/runtime/strings.w
+@@ -2015,10 +2015,10 @@
+     if mode <= 5
+       if mode == 0
+         return buf
+-      sz = sv$size
+-      if sz + 8 < sv$cap
++      sz = sv$size ## i64
++      if sz + 8 < (sv$cap ## i64)
+         raw_store_u64((sv$data ## i64) + sz, (str ## u64) >> 4)
+-        nsz = sz + (mode ## i64)
++        nsz = (sz + (mode ## i64)) ## i64
+         sv$size = nsz
+         raw_store_u8(sv$data ## i64, nsz, 0)
+         if ((str ## u64) & 0x0000_0808_0808_0800) != 0

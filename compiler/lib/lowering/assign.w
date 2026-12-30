@@ -130,6 +130,14 @@
   emit_wire_load_class(ctx[:func], name, temp)
   typed_value(:i64, temp)
 
+# Protected Core bodies can be reused by an entirely different program.
+# Their module scope includes Core's own bindings, never globals from
+# the importing program. Locals and captured values are resolved first.
+-> lowering_global_visible?(mod, wfn, name)
+  return false if mod[:top_level_vars] == nil || mod[:top_level_vars][name] != true
+  imported = mod[:core_importer_globals]
+  imported == nil || imported[name] != true || !lowering_in_core_body?(wfn)
+
 -> lower_var(ctx, node)
   name = node.name
   if ctx[:callback_values] != nil && ctx[:callback_values][name] != nil
@@ -141,7 +149,7 @@
   # Only a bound variable supplies the receiver of postfix factorial.
   if name.size() > 1 && name.ends_with?("!")
     base = name.slice(0, name.size() - 1)
-    if wfn[:var_slots][base] != nil || ctx[:bindings][base] != nil || wfn[:params].include?(base) || mod[:top_level_vars][base] == true
+    if wfn[:var_slots][base] != nil || ctx[:bindings][base] != nil || wfn[:params].include?(base) || lowering_global_visible?(mod, wfn, base)
       return lower_expression(ctx, Tungsten:AST:Call.new(Tungsten:AST:Var.new(base), "factorial", [], nil))
 
   # Bare zero-argument block-presence query. This must precede ordinary
@@ -343,7 +351,8 @@
   # A single-assignment literal constant (collect_top_level_static_types)
   # reads as its literal inside function and method bodies. Top-level code
   # keeps the global, which also keeps a read before the assignment nil.
-  if wfn[:name] != "main"
+  visible_global = lowering_global_visible?(mod, wfn, name)
+  if visible_global && wfn[:name] != "main"
     flits = mod[:top_level_float_literals]
     if flits != nil && flits[name] != nil
       return lower_float(ctx, flits[name])
@@ -355,7 +364,7 @@
       return typed_value(:raw_i64, clits[name].to_s())
 
   # Check if it's a top-level (module-scope) variable
-  if mod[:top_level_vars][name] == true
+  if visible_global
     top_level_raw_type = nil
     if mod[:top_level_var_types] != nil
       top_level_raw_type = mod[:top_level_var_types][name]

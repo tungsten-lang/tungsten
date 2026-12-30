@@ -49,6 +49,12 @@ if ! grep -l 'core/math.w' "$TMP"/key.* >/dev/null; then
   exit 1
 fi
 
+# Native CPU names can cover multiple feature sets. Source-level on guards
+# must be part of the identity even when the backend is Cinder.
+for report in "$TMP"/key.*; do
+  grep -q 'features=' "$report" || { echo "FAIL: missing target features in Core cache key" >&2; exit 1; }
+done
+
 # A separate compiler process must reconstruct the frozen Core graph from the
 # persistent snapshot and emit the exact same artifact.
 TUNGSTEN_LL_PATH="$TMP/solo/disk-hit.ll" \

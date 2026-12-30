@@ -327,6 +327,12 @@ incremental_core_cache_state = {
   key_text << core_abi_field(no_static_slab)
   key_text << core_abi_field(wire_target[:cinder_arm64])
   key_text << core_abi_field(wire_target[:arm64])
+  # The same -mcpu can select different source bodies through an `on`
+  # guard, including on Cinder where LLVM tuning flags are always false.
+  target = detect_target()
+  key_text << core_abi_field(target[:os])
+  key_text << core_abi_field(target[:arch])
+  key_text << core_abi_field("features=" + target[:features].join(","))
   key_text << core_abi_field(wire_target[:llvm_apple_m3_max])
   key_text << core_abi_field(release_mode)
   key_text << core_abi_field(freezes)

@@ -2934,6 +2934,13 @@ module Tungsten
           return invoke_builtin(builtin, nil, args, block)
         end
 
+        # String methods written in Core can call native operations on
+        # implicit self, e.g. the two-argument replace in dasherize.
+        if self_obj.is_a?(::String) && node.has_parens && !node.block
+          result = call_primitive_method_from_nodes(self_obj, name, node.args, nil)
+          return result unless result.equal?(NO_DIRECT_CALL)
+        end
+
         # Δ-prefixed identifier: an UNDEFINED `Δx` reads as `x - x'`
         # (x - @1.x) — the prime-notation delta. Mirrors the compiled
         # lowering's lower_var fallback; a real Δx variable or method
@@ -5143,6 +5150,16 @@ module Tungsten
         if node.cached_layout_shape == shape
           value = @env.slot_values[node.cached_slot]
           return value if !value.equal?(Environment::UNDEFINED) && !value.is_a?(Tungsten::AST::Def)
+        end
+
+        # A later global must not capture a bare method read, including
+        # one inherited from a base class. Parameters and block captures
+        # still take precedence. Check before using a cached parent slot.
+        receiver = @self_stack.last
+        if receiver.is_a?(Runtime::WObject) && !node.is_self &&
+           !@env.defined_locally_or_in_scope?(node.name) &&
+           (method = resolve_w_method(node, receiver.w_class, node.name))
+          return call_w_method_from_nodes(receiver, method, [], nil, call_node: node)
         end
 
         if (ce = node.cached_env)

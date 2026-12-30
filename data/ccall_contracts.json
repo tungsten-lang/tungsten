@@ -48731,7 +48731,7 @@
           }
         ],
         "arity": 1,
-        "source": "core/runtime/net_tls_zstd.w"
+        "source": "core/runtime/tls_stub.w"
       },
       "call_modes": [
         "ccall_nobox"
@@ -50546,7 +50546,7 @@
           }
         ],
         "arity": 2,
-        "source": "core/runtime/net_tls_zstd.w"
+        "source": "core/runtime/tls_stub.w"
       },
       "call_modes": [
         "ccall_nobox"
@@ -50562,7 +50562,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "core/runtime/net_tls_zstd.w"
+        "source": "core/runtime/tls_stub.w"
       },
       "call_modes": [
         "ccall_nobox"
@@ -50587,7 +50587,7 @@
           }
         ],
         "arity": 2,
-        "source": "core/runtime/net_tls_zstd.w"
+        "source": "core/runtime/tls_stub.w"
       },
       "call_modes": [
         "ccall_nobox"
@@ -50616,7 +50616,7 @@
           }
         ],
         "arity": 3,
-        "source": "core/runtime/net_tls_zstd.w"
+        "source": "core/runtime/tls_stub.w"
       },
       "call_modes": [
         "ccall_nobox"
@@ -50637,7 +50637,7 @@
           }
         ],
         "arity": 1,
-        "source": "core/runtime/net_tls_zstd.w"
+        "source": "core/runtime/tls_stub.w"
       },
       "call_modes": [
         "ccall_nobox"
@@ -50666,7 +50666,7 @@
           }
         ],
         "arity": 3,
-        "source": "core/runtime/net_tls_zstd.w"
+        "source": "core/runtime/tls_stub.w"
       },
       "call_modes": [
         "ccall_nobox"
@@ -54612,6 +54612,63 @@
       ]
     },
     {
+      "symbol": "w_tu_map_available",
+      "native": {
+        "symbol": "w_tu_map_available",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [],
+        "arity": 0,
+        "source": "bits/tungsten-tureal/native/map_draw.h"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "w_tu_map_begin",
+      "native": {
+        "symbol": "w_tu_map_begin",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 2,
+        "source": "bits/tungsten-tureal/native/map_draw.h"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "w_tu_map_finish",
+      "native": {
+        "symbol": "w_tu_map_finish",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [],
+        "arity": 0,
+        "source": "bits/tungsten-tureal/native/map_draw.h"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
       "symbol": "w_tu_map_info",
       "native": {
         "symbol": "w_tu_map_info",
@@ -54639,6 +54696,76 @@
         ],
         "arity": 4,
         "source": "bits/tungsten-tureal/native/textures.h"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "w_tu_map_new",
+      "native": {
+        "symbol": "w_tu_map_new",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 2,
+        "source": "bits/tungsten-tureal/native/map_draw.h"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "w_tu_map_pose",
+      "native": {
+        "symbol": "w_tu_map_pose",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 7,
+        "source": "bits/tungsten-tureal/native/map_draw.h"
       },
       "call_modes": [
         "ccall"
@@ -58038,6 +58165,39 @@
       ]
     },
     {
+      "symbol": "w_tu_text_width",
+      "native": {
+        "symbol": "w_tu_text_width",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 4,
+        "source": "bits/tungsten-tureal/native/device.c"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
       "symbol": "w_tu_thread_time",
       "native": {
         "symbol": "w_tu_thread_time",
@@ -58256,6 +58416,51 @@
           }
         ],
         "arity": 11,
+        "source": "bits/tungsten-tureal/native/device.c"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "w_tu_triangle_2d",
+      "native": {
+        "symbol": "w_tu_triangle_2d",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 7,
         "source": "bits/tungsten-tureal/native/device.c"
       },
       "call_modes": [
@@ -60673,7 +60878,7 @@
           }
         ],
         "arity": 2,
-        "source": "core/runtime/net_tls_zstd.w"
+        "source": "core/runtime/zstd_slab.w"
       },
       "call_modes": [
         "ccall"
@@ -60694,7 +60899,7 @@
           }
         ],
         "arity": 1,
-        "source": "core/runtime/net_tls_zstd.w"
+        "source": "core/runtime/zstd_slab.w"
       },
       "call_modes": [
         "ccall"
@@ -60715,7 +60920,7 @@
           }
         ],
         "arity": 1,
-        "source": "core/runtime/net_tls_zstd.w"
+        "source": "core/runtime/zstd_slab.w"
       },
       "call_modes": [
         "ccall"

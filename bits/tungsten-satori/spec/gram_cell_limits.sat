@@ -1,0 +1,7 @@
+import modular.gram_cell_limits
+
+#axioms amp.cell_integral.scale
+#axioms amp.cell_integral.sum
+#axioms amp.cell_limit.sum
+#axioms amp.test_map.cell_limit
+#axioms amp.cell_limit.gram

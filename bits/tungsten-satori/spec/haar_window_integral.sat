@@ -1,0 +1,5 @@
+import modular.haar_window_integral
+
+#axioms uhaar.window.lower
+#axioms uhaar.mean.interval
+#axioms uhaar.integral.interval

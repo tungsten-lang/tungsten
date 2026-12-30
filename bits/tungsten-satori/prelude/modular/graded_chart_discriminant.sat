@@ -1,0 +1,35 @@
+-- Squared discriminant of V with a finite basis of index y.
+-- In the full target chart the determinant is just the level.
+import modular.graded_chart_gram
+import number_theory.nf_lattice_count
+
+-> cuwa.link_disc_sq (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ) (N b h : ℕ)
+    (U V : ℕ → ℕ → ℂ) (y : ℝ) : ℝ :=
+  ccm_norm r J φ (cmat.det h (cuwa.chart_gram b (complex.of_real (N:ℝ)) U V V))*y^2
+
++ cuwa.chart_gram.det (E : ℂ → Prop) (f : csubfield E) (b : ℕ) (c : ℂ) (U : ℕ → ℕ → ℂ)
+    (u : fgl.isometry E (b+1) (cuwa.middle_metric b c) U) :
+    cmat.det (b+1) (cuwa.chart_gram b c U cmat.id cmat.id)=c
+  rw [cuwa.chart_gram.eq E f b c U cmat.id cmat.id u]
+  have id := cmat.eq_on_refl (b+1) cmat.id
+  have e := cuwa.gram.identity (b+1) (cuwa.middle_metric b c) cmat.id cmat.id id id
+  have d : cmat.det (b+1) (cmat.cross_gram (b+1) (cuwa.middle_metric b c) cmat.id cmat.id)=cmat.det (b+1) (cuwa.middle_metric b c)
+    apply cmat.det_congr; intro i hi j hj; exact e i hi j hj
+  rw [d,cuwa.middle_metric.det]
+
++ cuwa.link_disc_sq.identity (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ)
+    (g : ℕ) (β : ℕ → ℂ) (lat : ccm_lattice E r J φ g β) (N b : ℕ) (U : ℕ → ℕ → ℂ)
+    (u : fgl.isometry E (b+1) (cuwa.middle_metric b (complex.of_real (N:ℝ))) U) (y : ℝ) :
+    cuwa.link_disc_sq r J φ N b (b+1) U cmat.id y=((N:ℝ)^g*y)^2
+  have two : 2*g=g*2 := by omega
+  unfold cuwa.link_disc_sq
+  rw [cuwa.chart_gram.det E lat.nf.1 b _ U u,ccm_norm.nat_cast _ _ _ _ _ _ lat N,two,pow_mul.real,mul_pow.real]
+
++ cuwa.link_disc_sq.bound (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ)
+    (g : ℕ) (β : ℕ → ℂ) (lat : ccm_lattice E r J φ g β) (N b : ℕ) (U : ℕ → ℕ → ℂ)
+    (u : fgl.isometry E (b+1) (cuwa.middle_metric b (complex.of_real (N:ℝ))) U)
+    (y w d : ℝ) (pos : 0<y) (lo : 1≤w) (bd : ((N:ℝ)^g*y)*w≤d) :
+    cuwa.link_disc_sq r J φ N b (b+1) U cmat.id y*w^2≤d^2
+  have nn := mul_nonneg.real ((N:ℝ)^g) y (pow_nonneg.real (N:ℝ) g (by positivity)) (by linarith)
+  rw [cuwa.link_disc_sq.identity E r J φ g β lat N b U u y,←mul_pow.real,pow_two.real,pow_two.real]
+  exact mul_self_le_mul_self.real _ _ (mul_nonneg.real _ w nn (by linarith)) bd

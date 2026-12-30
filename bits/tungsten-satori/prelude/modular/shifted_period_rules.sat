@@ -1,0 +1,33 @@
+-- Apply the shift to every node of the same finite rule before
+-- taking the linear mean. Only the destination test must be fixed.
+import modular.stabilizer_class_shift
+import modular.linear_period_tests
+
++ amp.rule_test.shift (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (D Γ K H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (q : cspa.sub D Γ one mul inv) (k : cspa.sub D K one mul inv)
+    (h : cspa.sub Γ H one mul inv) (Y : ℕ → α) (reps : ∀ i<n, D (Y i)) (red : α → ℕ)
+    (O : ℕ → ℕ → ℕ → α → Prop) (ho : O=amp.over Γ K mul inv Y red) (pos : amp.positions N e r v n Γ one mul inv O)
+    (pull : α → β → β) (act : ∀ a b, Γ a → Γ b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : ℕ → (β → Prop) → β) (choose : ∀ j<n, ∀ S, (∃ z, S z) → S (pick j S))
+    (i j s : ℕ) (hi : i<n) (hj : j<n) (hs : s<N) (t : α) (o : O i s j t) (ht : H t)
+    (m : ℕ → ℕ) (w : ℕ → ℕ → ℂ) (Z : ℕ → ℕ → α) (X : ℕ → ℕ → β)
+    (mem : ∀ u, ∀ l<m u, D (Z u l))
+    (W : β → ℂ) (fixed : ∀ b, amp.stabilizer O H e j b → ∀ z, W (pull b z)=W z)
+    (x y : ℂ)
+    (a : amp.rule_test D (fun z => amp.full_fiber Γ K mul inv z (Y i)) pull (amp.cells O H e one pull pick i)
+      m w Z X (fun z => W (pull t z)) x)
+    (b : amp.rule_test D (fun z => amp.full_fiber Γ K mul inv z (Y j)) pull (amp.cells O H e one pull pick j)
+      m w Z X W y) : x=y
+  obtain ⟨⟨B,bn,bound⟩,dest⟩ := b
+  have src := a.2
+  rw [←src,←dest]; congr 1; funext u; apply csum.congr; intro l hl; congr 1
+  have grp := cspa.sub.group D Γ one mul inv g q
+  set F := fun i => amp.full_fiber Γ K mul inv (Z u l) (Y i) with hF
+  have field : ∀ i<n, ∀ a, F i a → Γ a
+    intro d hd b hb; rw [hF] at hb; exact hb.1
+  have comp : ∀ i<n, ∀ j<n, ∀ s<N, ∀ a b, F i a → O i s j b → F j (mul a b)
+    intro d hd f hf u1 hu1 b1 c1 hb hc; rw [ho] at hc; rw [hF] at hb ⊢
+    exact amp.full_fiber.compose_over D Γ K one mul inv g q k Y red d f u1 (reps d hd) (reps f hf) _ (mem u l hl) b1 c1 hb hc
+  rw [hF] at field comp
+  exact amp.positions.shift N e r v G n Γ H one mul inv grp h O pos pull act pick choose i j s hi hj hs t o ht (fun i => amp.full_fiber Γ K mul inv (Z u l) (Y i)) field comp W fixed (X u l) B (bound _ (mem u l hl) (X u l))

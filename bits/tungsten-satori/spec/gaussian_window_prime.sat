@@ -1,0 +1,7 @@
+import modular.gaussian_window_prime
+
+#axioms gi.r5.add
+#axioms gi.r5.mul
+#axioms gi.r5.onto
+#axioms gi.r5.kernel
+#axioms gi.r5.split

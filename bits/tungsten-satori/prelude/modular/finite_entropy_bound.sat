@@ -1,0 +1,25 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A log tangent bound for Shannon entropy. Sum over the
+-- original indices, allowing repeated values and empty classes.
+import modular.finite_draw_entropy
+
++ draw.log_tangent (N M c : ℝ) (n : 0<N) (m : 0<M) (p : 0<c) :
+    log (N/c)≤log M+(N/M)*(1/c)-1
+  have l := log_le_sub_one ((N/c)/M) (div_pos.real _ _ (div_pos.real _ _ n p) m)
+  rw [log_div _ _ (div_pos.real _ _ n p) m] at l
+  have q : N/c/M=N/M*(1/c) := by field_simp <;> nlinarith
+  rw [q] at l;linarith
+
++ draw.entropy.bound (D : FiniteDraw α) (K : α → α → ℝ) (M : ℝ)
+    (n : 0<D.size) (m : 0<M) (pos : ∀ i<D.size, 0<D.total (K (D.run i)))
+    (classes : D.total (fun x => 1/D.total (K x))≤M) :
+    draw.entropy D K≤log M
+  have a := (cast_pos.real _).mpr n
+  have q := sum_le.real (fun i => log ((D.size:ℝ)/D.total (K (D.run i))))
+    (fun i => log M+((D.size:ℝ)/M)*(1/D.total (K (D.run i)))-1) D.size
+    (by intro i hi;exact draw.log_tangent _ _ _ a m (pos i hi))
+  rw [sum_sub.real,sum_add.real,sum_const_mul.real,sum_const.real,sum_const.real] at q
+  have b := mul_le_mul_of_nonneg_left.real _ _ ((D.size:ℝ)/M) classes (by linarith [div_pos.real _ _ a m])
+  have e : (D.size:ℝ)/M*M=(D.size:ℝ) := by field_simp <;> nlinarith
+  unfold FiniteDraw.total at b q
+  unfold draw.entropy FiniteDraw.total;apply (div_le_iff.real _ _ _ a).mpr;linarith

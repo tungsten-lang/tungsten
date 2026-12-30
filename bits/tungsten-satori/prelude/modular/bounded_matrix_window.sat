@@ -1,0 +1,49 @@
+-- The window is one on the bounded sample region and zero
+-- outside its enlargement by one, in every direct and inverse radius.
+import modular.rational_sample_radius
+
+-> fgl.excess (n : ℕ) (B : ℝ) (Y : ℕ → ℕ → ℂ) : ℝ :=
+  max 0 (cmat.radius n Y-B)+max 0 (cmat.radius n (cmat.inv n Y)-B)
+
+-> fgl.window (N n : ℕ) (B : ℝ) (Y : ℕ → ℕ → ℕ → ℂ) : ℝ :=
+  if ∀ i<euler_totient N, cmat.det n (Y i)≠complex.zero then
+    max 0 (1-(∑ i<euler_totient N, fgl.excess n B (Y i))) else 0
+
++ fgl.excess.nn (n : ℕ) (B : ℝ) (Y : ℕ → ℕ → ℂ) : 0≤fgl.excess n B Y
+  unfold fgl.excess; linarith [le_max_left.real 0 (cmat.radius n Y-B),le_max_left.real 0 (cmat.radius n (cmat.inv n Y)-B)]
+
++ fgl.window.range (N n : ℕ) (B : ℝ) (Y : ℕ → ℕ → ℕ → ℂ) :
+    0≤fgl.window N n B Y ∧ fgl.window N n B Y≤1
+  unfold fgl.window
+  by_cases h : ∀ i<euler_totient N, cmat.det n (Y i)≠complex.zero
+  · rw [if_pos h]
+    have d : 0≤∑ i<euler_totient N, fgl.excess n B (Y i)
+      apply sum_nonneg.real; intro i hi; exact fgl.excess.nn _ _ _
+    exact ⟨le_max_left.real _ _,max_le.real _ _ _ (by linarith) (by linarith)⟩
+  rw [if_neg h]; constructor <;> linarith
+
++ fgl.window.core (N n : ℕ) (B : ℝ) (Y : ℕ → ℕ → ℕ → ℂ) (h : fgl.bounded_sample N n B Y) :
+    fgl.window N n B Y=1
+  have d : (∑ i<euler_totient N, fgl.excess n B (Y i))=0
+    have eq : (∑ i<euler_totient N, fgl.excess n B (Y i))=(∑ i<euler_totient N, (0:ℝ))
+      apply sum_congr.real
+      intro i hi; obtain ⟨a,b,c⟩ := h i hi
+      unfold fgl.excess; rw [max_eq_left.real _ _ (by linarith),max_eq_left.real _ _ (by linarith)]; linarith
+    rw [eq,sum_below.zero.real]
+  have free : ∀ i<euler_totient N, cmat.det n (Y i)≠complex.zero := by intro i hi; exact (h i hi).1
+  unfold fgl.window; rw [if_pos free,d,max_eq_right.real _ _ (by linarith)]; linarith
+
++ fgl.window.support (N n : ℕ) (B : ℝ) (Y : ℕ → ℕ → ℕ → ℂ) (nz : fgl.window N n B Y≠0) :
+    fgl.bounded_sample N n (B+1) Y
+  have free : ∀ i<euler_totient N, cmat.det n (Y i)≠complex.zero
+    by_contra h; apply nz; unfold fgl.window; rw [if_neg h]
+  have total : (∑ i<euler_totient N, fgl.excess n B (Y i))<1
+    by_contra h; apply nz; unfold fgl.window; rw [if_pos free,max_eq_left.real _ _ (by linarith)]
+  intro i hi; refine ⟨free i hi,?_⟩
+  have a := single_le_sum.real (fun j => fgl.excess n B (Y j)) (euler_totient N) i (fun j hj => fgl.excess.nn n B (Y j)) hi
+  unfold fgl.excess at a total
+  have b := le_max_left.real 0 (cmat.radius n (Y i)-B)
+  have c := le_max_left.real 0 (cmat.radius n (cmat.inv n (Y i))-B)
+  have d := le_max_right.real 0 (cmat.radius n (Y i)-B)
+  have e := le_max_right.real 0 (cmat.radius n (cmat.inv n (Y i))-B)
+  constructor <;> linarith

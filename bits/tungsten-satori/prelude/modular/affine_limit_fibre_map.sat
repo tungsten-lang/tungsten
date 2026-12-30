@@ -1,0 +1,44 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Construct the limit fibre, independently of the chosen
+-- representative. Distances can only decrease.
+import modular.affine_fibre_limit_pair
+
+-> kz.domain (P : JetGeometry σ η) (E : SectionFamily τ η) (Z : StepLimit τ δ) : Prop :=
+  ∀ x, ∃ W, jz.valid P E W ∧ Z.rep W x
+
+-> kz.lift (P : JetGeometry σ η) (E : SectionFamily τ η) (A : FibreSystem α τ δ γ) (x : δ) : γ :=
+  choice (kz.link P E A x)
+
++ kz.distance (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (A : FibreSystem α τ δ γ) (z : kz.core P E r p U A)
+    (x y : δ) (a c : γ) (u : kz.link P E A x a) (v : kz.link P E A y c) :
+    A.H.dist a c≤U.B.dist x y
+  have h := z.2.2.2.2.1;have t := z.2.2.2.2.2.1
+  have i : (A.H.dist a c)^2≤(U.B.dist x y)^2
+    rw [h.1.1.2.2.1,t.1.1.2.2.1,kz.length P E r p U A z x a u,kz.length P E r p U A z y c v]
+    linarith [kz.pair P E r p U A z x y a c u v]
+  nlinarith [h.2.2 x y]
+
++ kz.exists (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (A : FibreSystem α τ δ γ) (z : kz.core P E r p U A)
+    (W : ℕ → WeightedSteps τ) (x : δ) (w : jz.valid P E W) (a : A.Z.rep W x) :
+    ∃ y, A.R (kz.at A.D W) y
+  obtain ⟨b,m,hp,k,h,t,f,l,d,o⟩ := z
+  exact o.2 _ _ (kz.bounded P E r b m p hp A.Z U k f l A.D d W x w a)
+
++ kz.map (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (A : FibreSystem α τ δ γ) (z : kz.core P E r p U A)
+    (v : kz.domain P E A.Z) (x : δ) :
+    kz.link P E A x (kz.lift P E A x)
+  obtain ⟨W,w,a⟩ := v x
+  obtain ⟨y,l⟩ := kz.exists P E r p U A z W x w a
+  unfold kz.lift;apply choice.spec;exact ⟨y,W,w,a,l⟩
+
++ kz.identify (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (A : FibreSystem α τ δ γ) (z : kz.core P E r p U A)
+    (v : kz.domain P E A.Z) (x : δ) (y : γ) (u : kz.link P E A x y) :
+    kz.lift P E A x=y
+  have l := kz.distance P E r p U A z x x _ y (kz.map P E r p U A z v x) u
+  have h := z.2.2.2.2.1;have t := z.2.2.2.2.2.1
+  rw [h.1.2.1.1] at l;apply t.1.2.2
+  nlinarith [t.2.2 (kz.lift P E A x) y]

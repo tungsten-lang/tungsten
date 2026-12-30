@@ -1,0 +1,3 @@
+import modular.finite_shift_energy
+
+#axioms AmpRule.finite_energy

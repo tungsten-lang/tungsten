@@ -1,0 +1,49 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Splitting.lean, le_localParabolicDegree_triple.
+-- Test the gradient on the constant x+up and remove up
+-- by cancellation inside the contact at the first mark.
+import modular.parabolic_orbit_triple
+import modular.cone_split_inverse
+
+-> yx.split (K : ResidueCone α) (T : OrbitTriple α) (x : α) : Prop :=
+  0≤K.inner x T.up+K.inner x T.down
+
++ yx.graded (K : ResidueCone α) (h : nf.space K) (T : OrbitTriple α) (x : α)
+    (opp : (K.len (K.join T.down T.up))^2≤0) (s : yx.split K T x) :
+    yx.split K T (K.join x T.up) ∧ K.join T.down (K.join x T.up)=x
+  rw [nf.flip K h T.down T.up] at opp
+  have e := ix.undo K h T.up T.down x opp s
+  have q := h.2.1.2.1 (K.join x T.up) T.down
+  rw [e,h.2.1.2.1] at q
+  refine ⟨?_,by rw [nf.flip K h T.down _,e]⟩
+  unfold yx.split at s;unfold yx.split
+  have a := h.2.1.2.2 x T.up T.up
+  rw [rc.diag K h.1 h.2.1] at a
+  have b := h.2.1.2.1 T.up T.down
+  have d := ix.opposite K h T.up T.down T.up opp
+  rw [rc.diag K h.1 h.2.1] at d
+  have z := ix.opposite K h T.up T.down T.down opp
+  rw [rc.diag K h.1 h.2.1,h.1.1 T.down T.up] at z
+  nlinarith
+
++ yx.constant (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m) (c : yx.constants P)
+    (T : OrbitTriple α) (g : δ) (s : yx.triple P T g)
+    (x : α) (b : yx.split P.U T x) :
+    P.U.inner x T.y≤P.B.inner g (P.X.constant x)
+  obtain ⟨_,f,z,k⟩ := c.1 x
+  have a := s.2.1.2.2 _ f
+  unfold yx.sum at a;unfold yx.split at b
+  rw [k,k,k,z,h.1.1.1.1 T.down x,h.1.1.1.1 T.up x,h.1.1.1.1 T.y x] at a;linarith
+
++ yx.torus (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m) (c : yx.constants P)
+    (one : yx.single P) (T : OrbitTriple α) (g : δ) (s : yx.triple P T g)
+    (x : α) (b : yx.split P.U T x) :
+    P.U.inner (P.U.join x T.up) T.y-P.U.inner T.up T.y≤P.X.contact T.lo x g
+  have a := yx.compare P m h c T.mid g T.value T.up s.2.2.1
+  rw [(yx.fixed P m h c one T g s).1,h.1.1.1.1 T.y T.up] at a
+  have l := yx.upper P m h c one T.hi T.up g s.2.1.1
+  have d := yx.degree P m h c one T g s
+  obtain ⟨r,e⟩ := yx.graded P.U h.1.1 T x s.1 b
+  have u := yx.ascent P m h c T.lo T.down (P.U.join x T.up) g
+  rw [e] at u
+  linarith [yx.constant P m h c T g s _ r]

@@ -1,0 +1,31 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The two contact functions are now computed from local
+-- value ranks. The approximation tests use these exact flags.
+import modular.affine_interpolation_family
+import modular.affine_flag_tests
+
+-> fz.base (P : JetGeometry σ η) (E : SectionFamily τ η) (C : SectionChart α σ)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) : τ → ℕ → ℝ :=
+  fz.local P E (ez.rows C X c c) L
+
+-> fz.scaled (P : JetGeometry σ η) (E : SectionFamily τ η) (C : SectionChart α σ)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (q : ℕ) : τ → ℕ → ℝ :=
+  fz.local P E (ez.rows C X c ((q:ℝ)*c)) (cz.multiply L q)
+
+-> fz.approx (P : JetGeometry σ η) (E : SectionFamily τ η) (C : SectionChart α σ)
+    (U : UnitPencil α δ) (s : ℕ → ℕ) (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (n : ℕ)
+    (A : ℕ → τ) (w : δ) : Prop :=
+  ∀ y, U.X.finite y → ∀ e : ℝ, 0<e →
+    ∃ q f, 0<q ∧ ez.cover P E n q f ∧
+    ez.test (ez.coarse P E C X c L n (fz.base P E C X c L))
+      (ez.fine P E C X c L n q (fz.scaled P E C X c L q)) U s X c A w y e q f
+
++ fz.tests (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (C : SectionChart α σ) (U : UnitPencil α δ) (s : ℕ → ℕ)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (n : ℕ) (h : ez.valid P C U.U X c L n)
+    (A : ℕ → τ) (w : δ) (d : fz.approx P E C U s X c L n A w) :
+    ez.approx P E C U s X c L n (fz.base P E C X c L) A w
+  intro y t e l
+  obtain ⟨q,f,p,g,j⟩ := d y t e l
+  have a := ez.fine_list P C U.U X c L n h q p
+  exact ⟨q,f,fz.scaled P E C X c L q,p,g,fz.pairing P E b.1 b.2.1 _ _ n a,j⟩

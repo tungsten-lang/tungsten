@@ -1,0 +1,3 @@
+import modular.paired_period_fibers
+
+#axioms amp.full_fiber.pair

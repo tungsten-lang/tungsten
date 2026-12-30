@@ -1,0 +1,5 @@
+import modular.hua_weight_error
+
+#axioms cuwa.hua_kernel.stable
+#axioms hua.weight.stable
+#axioms hua.weight.stable_sum

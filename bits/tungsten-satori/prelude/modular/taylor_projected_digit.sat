@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The ring may have arbitrary residue dimension. Freeness at the
+-- last digit is exactly the division step used here.
+import modular.taylor_projection_power
+
+-> tz.truncated (A : CommRing σ) (p k : ℕ) : Prop :=
+  pz.power A p (k+1)=A.zero ∧
+  ∀ x, A.mul (pz.prime A p) x=A.zero → ∃ y, x=A.mul (pz.power A p k) y
+
+-> tz.dual (A : CommRing σ) (p u n k : ℕ) (e : σ) : σ :=
+  A.mul e (pz.power A p (k-sz.height u n))
+
++ tz.dual_mem (A : CommRing σ) (p u n k : ℕ) (a d : ℝ) (mask : ℝ → σ) (e : σ)
+    (tr : tz.truncated A p k) (proj : sz.projection A p u n a mask e) (hd : 0<d) :
+    sz.ann A (sz.test A p u (n+1) a d mask) (tz.dual A p u n k e)
+  intro y hy
+  obtain ⟨c,f⟩ := tz.cover A p u n a d mask e proj hd y hy
+  obtain ⟨z,g⟩ := sz.lower_power A p ((sz.height u n+1)+(k-sz.height u n)) (k+1) (by omega)
+  unfold tz.dual
+  rw [←A.mul_assoc,A.mul_comm y e,f,A.mul_comm (pz.power A p (sz.height u n+1)) c,
+    A.mul_assoc,tz.product A,g,tr.1,A.mul_comm A.zero,CommRing.mul_zero A,CommRing.mul_zero A]
+
++ tz.pair (A : CommRing σ) (p u n k : ℕ) (a : ℝ) (mask : ℝ → σ) (e : σ)
+    (proj : sz.projection A p u n a mask e) (le : sz.height u n≤k) :
+    A.mul (sz.generator A p u n e) (tz.dual A p u n k e)=A.mul e (pz.power A p k)
+  have g : sz.height u n+(k-sz.height u n)=k := by omega
+  unfold sz.generator tz.dual
+  rw [A.mul_assoc,pz.exchange A _ e,←A.mul_assoc e e,tz.idempotent A p u n a mask e proj,tz.product A,g]
+
++ tz.cong (A : CommRing σ) (I J : σ → Prop) (b : σ) (span : sz.spans A I J b)
+    (x y : σ) (hx : sz.ann A I x) (hy : sz.ann A I y)
+    (h : A.mul b x=A.mul b y) : sz.cong A J x y
+  intro t ht;obtain ⟨c,k⟩ := span.2 t ht
+  have l := hx _ k;have r := hy _ k
+  unfold sz.sub at l r
+  rw [←rz.undo A t (A.mul b c),CommRing.right_distrib A,l,A.zero_add,CommRing.right_distrib A,r,A.zero_add,
+    A.mul_comm b c,A.mul_assoc,A.mul_assoc,h]

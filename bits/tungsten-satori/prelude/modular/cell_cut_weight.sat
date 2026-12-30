@@ -1,0 +1,33 @@
+-- Charge the cost of the smaller bound only at the places
+-- outside the cut. The weighted norm is still a product.
+import modular.cell_product_gain
+
+-> amp.cut_weight (A : Prop) (a : ℝ) : ℝ := if A then 1 else a
+
++ amp.cut_weight.large (A : Prop) (a : ℝ) (big : 1≤a) :
+    1≤amp.cut_weight A a
+  unfold amp.cut_weight; by_cases h : A
+  · rw [if_pos h]; linarith
+  rw [if_neg h]; exact big
+
++ amp.cut_weight.pay (A : Prop) (a x : ℝ) (big : 1≤a) (off : ¬A) :
+    x≤1/a*(amp.cut_weight A a*x)
+  unfold amp.cut_weight; rw [if_neg off,←mul_assoc.real,mul_div_cancel.real 1 a (by linarith),one_mul.real]; linarith
+
++ amp.cell_majorant.weighted (n m k : ℕ) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (A V : β → Prop) (f : β → ℕ → ℝ) (Q : β → ℕ → Prop) (a : ℝ) (big : 1≤a)
+    (off : ∀ u, ¬V u → sqrt (l2.energy m (W u))=0)
+    (norm : ∀ u, sqrt (l2.energy m (W u))=real_prod k (f u))
+    (nn : ∀ u, ∀ i<k, 0≤f u i)
+    (incl : ∀ j<n, ∀ u, C j u → V u → (∀ i<k, Q u i) → A u) :
+    amp.cell_majorant n m W C A (fun u => real_prod k (fun i => amp.cut_weight (Q u i) a*f u i)) (1/a)
+  apply amp.cell_majorant.product n m k W C A V f (fun u i => amp.cut_weight (Q u i) a*f u i) (1/a) _ _ off norm
+  · linarith [one_div_pos.real a (by linarith)]
+  · intro u i hi
+    exact mul_nonneg.real _ _ (by linarith [amp.cut_weight.large (Q u i) a big]) (nn u i hi)
+  · intro u v i hi
+    have h := mul_le_mul_of_nonneg_right.real _ _ _ (amp.cut_weight.large (Q u i) a big) (nn u i hi)
+    exact ⟨nn u i hi,by linarith⟩
+  intro j hj u c v b
+  by_contra no; apply b; apply incl j hj u c v; intro i hi
+  by_contra q; exact no ⟨i,hi,amp.cut_weight.pay (Q u i) a (f u i) big q⟩

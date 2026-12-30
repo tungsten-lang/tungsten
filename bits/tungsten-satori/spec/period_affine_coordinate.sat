@@ -1,0 +1,6 @@
+import modular.period_affine_coordinate
+
+#axioms sx.coord.ends
+#axioms sx.coord.inverse
+#axioms sx.coord.strict
+#axioms fa.compose

@@ -1,0 +1,36 @@
+-- The finite pairing evaluates the left columns at the conjugate
+-- place. The same scalar divides the full and restricted pairings.
+import modular.graded_chart_corrections
+import modular.graded_chart_liouville
+import modular.cm_divided_pullback
+import modular.split_divided_lattice
+
+-> cuwa.chart_pairing (b g : ℕ) (c : ℂ) (U F : ℕ → ℕ → ℂ)
+    (X Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) : ℕ → ℕ → ℂ :=
+  clmn.divide g (cuwa.chart_difference b c U F (X (cm_conj_place w)) (Z w))
+
++ clmn.pairing.divide (m g : ℕ) (D : ℕ → ℕ → ℂ) (H C : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (w : ℂ → ℝ) (i j : ℕ) :
+    clmn.pairing m (clmn.divide g D) H C w i j=
+      complex.mul (complex.inv (complex.of_real (g:ℝ))) (clmn.pairing m D H C w i j)
+  have eq : cmat.mul m (clmn.divide g D) (C w)=clmn.divide g (cmat.mul m D (C w))
+    funext a; funext b; exact cmat.scalar_multiple_mul m (complex.inv (complex.of_real (g:ℝ))) D (C w) a b
+  unfold clmn.pairing frame_ring.prod; rw [eq]; unfold clmn.divide; rw [cmat.mul_scalar_multiple]
+
++ cuwa.chart_pairing.shift (E : ℂ → Prop) (f : csubfield E) (b g h m : ℕ) (c : ℂ)
+    (U F S Y : ℕ → ℕ → ℂ)
+    (u : fgl.isometry E (b+1) (cuwa.middle_metric b c) U)
+    (v : fgl.isometry E (b+1) (cuwa.middle_metric b c) F)
+    (e : ∀ i<h, ∀ j<b+1, cmat.mul (b+1) (cmat.inv (b+1) U) S j i=cmat.mul (b+1) (cmat.inv (b+1) F) S j i)
+    (Z R H C : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    cuwa.chart_pairing b g c U F (cuwa.shifted_cols h m S Y Z H) (cuwa.shifted_cols h m S Y R C)=
+      clmn.pairing m (clmn.divide g (cuwa.chart_difference b c U F Y Y)) H C
+  have iu := fgl.isometry.inv E f (b+1) _ U u
+  have iv := fgl.isometry.inv E f (b+1) _ F v
+  have cols : ∀ X D w, cuwa.shifted_cols h m S Y X D w=cuwa.madd (cmat.mul h S (X w)) (cmat.mul m Y (D w))
+    intro X D w; funext r; funext s; unfold cuwa.shifted_cols cuwa.madd; trivial
+  funext w; funext i; funext j
+  have z := cuwa.isometry_difference.shift (b+1) h m (cuwa.middle_metric b c) (cmat.inv (b+1) U) (cmat.inv (b+1) F) S Y (Z (cm_conj_place w)) (R w) (H (cm_conj_place w)) (C w) iu.2 iv.2 e i j
+  rw [clmn.pairing.divide]
+  unfold cuwa.chart_pairing clmn.divide cmat.scalar_multiple cuwa.chart_difference clmn.pairing frame_ring.prod frame_ring.star_mat
+  rw [cols Z H (cm_conj_place w),cols R C w,z]

@@ -1,0 +1,38 @@
+-- A rectangular code for the remaining rows uses a small fraction
+-- of the scale allowed for repeated frame images.
+import modular.hua_bounded_mesh
+import modular.graded_box_overlap
+import algebra.energy_pair_weights
+
+-> hua.reading_count (B : ℝ) (m k f : ℕ) : ℕ :=
+  hua.box_count (hua.quarters (cuwa.product_radius B m)) (k+1) k f
+
++ hua.reading_count.room (m k b : ℕ) (large : 10000≤m) (le : k+1≤m) (rank : m^9≤b+m) :
+    (5*m^2+1)*2*(k+1)*k*64≤b
+  have a : (5*m^2+1)*2≤12*m^2 := by nlinarith
+  have t := mul_le_mul.nat _ _ _ _ a le (by omega) (by omega)
+  have u := mul_le_mul.nat _ _ k m t (by omega) (by omega) (by omega)
+  have s := mul_le_mul_right.nat (m^4) 10000 m large
+  have q := pow_le_pow_right.nat m 5 9 (by omega) (by omega)
+  have v := pow_le_pow_right.nat m 1 4 (by omega) (by omega)
+  nlinarith
+
++ hua.reading_count.budget (B : ℝ) (big : 9≤B) (m k b f : ℕ)
+    (large : 10000≤m) (le : k+1≤m) (rank : m^9≤b+m) :
+    (hua.reading_count B m k f:ℝ)^16≤l2.tail_scale B b f
+  have room := hua.reading_count.room m k b large le rank
+  have e : (5*m^2+1)*2*(k+1)*k*f*64≤b*f
+    have h := mul_le_mul_right.nat f _ _ room
+    nlinarith
+  have u := hua.quarter_code.cost (k+1) k f B big (5*m^2)
+  have t := pow_le_pow_left.real _ _ 64 (cast_nonneg.real (hua.box_count (hua.quarters (B^(5*m^2))) (k+1) k f)) u
+  rw [←pow_mul.real] at t
+  have w := le_trans.real _ _ _ t (pow_le_pow_right.real B _ _ (by linarith) e)
+  obtain ⟨pos,pow⟩ := l2.tail_scale.fourth B b f (by linarith)
+  by_contra no
+  have bad := pow_lt_pow_left.real _ _ 4 (le_of_lt.real _ _ pos) (not_le.real _ _ no) (by omega)
+  rw [pow,←pow_mul.real] at bad
+  have exact64 : 16*4=64 := by omega
+  rw [exact64] at bad
+  unfold hua.reading_count cuwa.product_radius at bad
+  linarith

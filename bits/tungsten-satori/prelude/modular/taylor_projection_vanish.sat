@@ -1,0 +1,230 @@
+-- Satori adaptation via abc-lean, 6b1a33c1a32933e35fb9584b09ac00f74f4eea16. See NOTICE and LICENSE.
+import modular.taylor_projection_mod
+
++ ae.vanish (J : TaylorModule σ) (D B : σ → Prop) (U V : σ → σ) (k : ae.basis J D B U V)
+    (N : σ → Prop) (p : ae.plane J N B) (x y : σ) :
+    J.add (ae.proj J N B (U x)) (V y)=J.zero ↔ J.add (U x) (V y)=J.zero
+  have a : D (U x) := (k.2.1 (U x)).mpr ⟨x,rfl⟩
+  have b : B (V y) := (k.2.2 (V y)).mpr ⟨y,rfl⟩
+  constructor
+  · intro e;have g := ae.only J N B p _ _ (ae.spec J N B p (U x)).1 b e
+    have f := (ae.switch J D B U V k N p).2.2 x
+    rw [g,ae.left J D B k.1 J.zero k.1.2.1.1] at f
+    rw [←f];rw [g] at e;exact e
+  intro e;have g := ae.only J D B k.1 _ _ a b e
+  rw [g,ae.left J N B p J.zero p.2.1.1];rw [g] at e;exact e
+
++ ae.shifted (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ)
+    (L : σ → α → α) (z : α) (p u n : ℕ) (l r : σ) (d : ℝ)
+    (base : tz.base C A U V z d (sz.step A p u (n+1) l r) (sz.step A p u n l r))
+    (pull : tz.pull C A U V L z) (A0 : L A.zero z=z) (s : σ)
+    (comp : ∀ q, L q (L s z)=L (A.add s q) z)
+    (h : ∀ t, ae.band C (L t z) 0 d)
+    (D B N : σ → Prop) (k : ae.basis C.J D B U V) (plane : ae.plane C.J N B)
+    (top : ∀ q x y, C.H (L (A.add s q) z) d (C.J.add (ae.proj C.J N B (U x)) (V y)) ↔
+      C.H (L q z) d (C.J.add (U x) (V y))) :
+    tz.base C A (fun x => ae.proj C.J N B (U x)) V (L s z) d (sz.step A p u (n+1) l r) (sz.step A p u n l r) ∧
+    tz.pull C A (fun x => ae.proj C.J N B (U x)) V L (L s z)
+  have eq : ∀ q t x y, C.H (L (A.add s q) z) t (C.J.add (ae.proj C.J N B (U x)) (V y)) ↔
+      C.H (L q z) t (C.J.add (U x) (V y))
+    intro q t x y;rw [h (A.add s q) t,h q t,ae.vanish C.J D B U V k N plane x y,top q x y]
+  have start := eq A.zero
+  rw [A.add_comm s,A.zero_add,A0] at start
+  constructor
+  · intro t x y;rw [start t];exact base t x y
+  intro q t x y;rw [comp,eq q,start t];exact pull q t x y
+
++ ae.coordinates (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r)
+    (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K)
+    (U V : σ → σ) (T : OrbitTriple α) (c : ℝ) (pc : 0<c)
+    (opp : (K.len (K.join T.down T.up))^2≤0) (l : ac.bz_linear C) (axes : sz.split C U V T c)
+    (Z : α) (moved : (K.len (K.join Z T.up))^2≤0) :
+    ae.basis C.J (C.H T.down 0) (C.H T.up c) U V ∧ ae.plane C.J (C.H Z 0) (C.H T.up c) ∧
+    ae.band C Z (-c) 0 ∧ ae.band C T.up 0 c
+  have m := h.2.1.1.2.1
+  have full : ∀ w, ∃ u v, C.H T.down 0 u ∧ C.H T.up c v ∧ C.J.add u v=w
+    intro w;obtain ⟨x,y,e⟩ := axes.1 w
+    exact ⟨U x,V y,(axes.2.1 x).1,(axes.2.2 y).2,e.symm⟩
+  have down : ∀ w, C.H T.down (-c) w
+    intro w;obtain ⟨x,y,e⟩ := axes.1 w;rw [e]
+    exact l.2.2 _ _ _ _ (m T.down 0 (-c) (U x) (by linarith) (axes.2.1 x).1) (axes.2.2 y).1
+  have up : ∀ w, C.H T.up 0 w
+    intro w;obtain ⟨x,y,e⟩ := axes.1 w;rw [e]
+    exact l.2.2 _ _ _ _ (axes.2.1 x).2 (m T.up c 0 (V y) (by linarith) (axes.2.2 y).2)
+  obtain ⟨first,split⟩ := ae.complete M E r o C K h T.down T.up Z opp moved c pc down up full l
+  have k := ae.plane_of M E r o C K h T.down T.up c pc opp l full
+  exact ⟨ae.basis_of _ _ _ U V k axes.1 (by intro x;exact (axes.2.1 x).1) (by intro y;exact (axes.2.2 y).2),
+    ae.plane_of M E r o C K h Z T.up c pc moved l split,first,
+    ae.up M r C K h T.down T.up opp c pc down up full l⟩
+
++ ae.stable (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r)
+    (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K)
+    (Z Y w : α) (c d : ℝ) (pc : 0<c) (pd : 0<d)
+    (a : ae.band C Z (-c) 0) (b : ae.band C Y 0 c) (g : ae.band C w 0 d)
+    (opp : (K.len (K.join Z Y))^2≤0) (sp : 0≤K.inner w Y+K.inner w Z) (l : ac.bz_linear C)
+    (plane : ae.plane C.J (C.H Z 0) (C.H Y c)) :
+    ∀ v, C.H w d v → C.H w d (ae.proj C.J (C.H Z 0) (C.H Y c) v)
+  intro v hv
+  obtain ⟨x,y,hx,gx,hy,gy,e⟩ := ae.components M E r o C K h Z Y w c d pc pd a b g opp sp l v hv
+  rw [←e,ae.project _ _ _ plane x y hx hy];exact gx
+
++ ae.weights (C : SectionChart α σ) (T : OrbitTriple α) (x : C.U T.down)
+    (y : C.U T.y) (z : C.U T.up) :
+    bz.weights C.U 3 (yx.four T.down T.y T.up T.up)
+  intro i hi;by_cases a : i=0
+  · rw [a];exact x
+  by_cases b : i=1
+  · rw [b];exact y
+  have t : i=2 := by omega
+  rw [t];exact z
+
++ ae.change (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r)
+    (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K)
+    (A : CommRing σ) (U V : σ → σ) (T : OrbitTriple α) (c : ℝ) (pc : 0<c)
+    (opp : (K.len (K.join T.down T.up))^2≤0) (l : ac.bz_linear C) (axes : sz.split C U V T c)
+    (L : σ → α → α) (z : α) (p u n : ℕ) (f g : σ) (d : ℝ)
+    (base : tz.base C A U V z d (sz.step A p u (n+1) f g) (sz.step A p u n f g))
+    (pull : tz.pull C A U V L z) (hd : 0<d)
+    (I : σ → Prop) (b : σ) (graph : ae.graph C A U V (fun q => L q z) d I b)
+    (a : ae.additive C.J A U I b) (A0 : L A.zero z=z)
+    (s : σ) (iso : kz.embedding K K (L s)) (fix : L s T.up=T.up)
+    (comp : ∀ q, L q (L s z)=L (A.add s q) z)
+    (comm : L s (L A.one z)=L A.one (L s z)) (mid : T.y=L A.one z) (sp : yx.split K T z) (i j : ℕ) :
+    ∃ U', tz.base C A U' V (L s z) d (sz.step A p u (n+1) f g) (sz.step A p u n f g) ∧
+      tz.pull C A U' V L (L s z) ∧ sz.split C U' V (vz.shift T (L s) i j) c ∧
+      bz.weights C.U 3 (yx.four (L s T.down) (L s T.y) (L s T.up) (L s T.up)) ∧
+      ∀ x, ae.proj C.J (C.H T.down 0) (C.H T.up c) (U' x)=U x
+  have moved : (K.len (K.join (L s T.down) T.up))^2≤0
+    have e : (K.len (K.join (L s T.down) (L s T.up)))^2≤0
+      rw [←kz.sum K K (L s) h.1.1 h.1.1 iso,pz.length K h.1 _ iso];exact opp
+    rw [fix] at e;exact e
+  have sum : 0≤K.inner (L s z) T.up+K.inner (L s z) (L s T.down)
+    have e := iso z T.up;rw [fix] at e
+    rw [e,iso z T.down];exact sp
+  obtain ⟨k,plane,first,last⟩ := ae.coordinates M E r o C K h U V T c pc opp l axes _ moved
+  have bands := ae.bands C A U V L z p u n f g d base pull K h.2.1 hd axes.1
+  have stable := ae.stable M E r o C K h _ _ _ c d pc hd first last (bands s) moved sum l plane
+  have top := ae.transport C A U V (fun q => L q z) d I b l _ _ k graph a s _ plane stable
+  obtain ⟨init,step⟩ := ae.shifted C A U V L z p u n f g d base pull A0 s comp bands _ _ _ k plane top
+  obtain ⟨full,_,back⟩ := ae.switch _ _ _ U V k _ plane
+  refine ⟨(fun x => ae.proj C.J (C.H (L s T.down) 0) (C.H T.up c) (U x)),init,step,?_,?_,back⟩
+  · unfold sz.split sz.grade vz.shift;simp
+    rw [fix]
+    refine ⟨full,?_,?_⟩
+    · intro x;refine ⟨(ae.spec _ _ _ plane (U x)).1,?_⟩
+      rw [last 0];left;linarith
+    intro y;refine ⟨?_,(axes.2.2 y).2⟩
+    rw [first (-c)];left;linarith
+  have y : C.U (L s T.y)
+    rw [mid]
+    rw [comm,comp];exact ae.bound C K h.2.1 _ _ _ hd (bands (A.add s A.one))
+  exact ae.weights C (vz.shift T (L s) i j) (ae.bound C K h.2.1 _ (-c) 0 (by linarith) first) y (by show C.U (L s T.up);rw [fix];exact ae.bound C K h.2.1 _ _ _ pc last)
+
+-> ae.faithful (A : CommRing σ) (U : σ → σ) (I : σ → Prop) (b : σ) : Prop :=
+  ∀ x y, sz.ann A I x → U x=U y → sz.ann A I y ∧ A.mul b y=A.mul b x
+
+-> ae.table (M : JetGeometry σ η) (A : CommRing σ) (U : σ → σ) (I : σ → Prop) (b : σ) (w : ℕ → σ) : Prop :=
+  ae.faithful A U I b ∧ ∀ i j x, sz.ann A I x →
+    ∃ y, sz.ann A I y ∧ ez.delta M.A i j (U x)=U y ∧ A.mul b y=A.mul (ac.diff A w j i) (A.mul b x)
+
+-> ae.mark (M : JetGeometry σ η) (A : CommRing σ) (U : σ → σ) (I : σ → Prop) (b : σ) (e : σ) (w : ℕ → σ) : Prop :=
+  ∀ j, ∃ y, sz.ann A I y ∧ ez.delta M.A 0 j (U e)=U y ∧ A.mul b y=A.mul (ac.diff A w j 0) (A.mul b e)
+
++ ae.map (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r)
+    (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K)
+    (A : CommRing σ) (U V : σ → σ) (X Y : α) (c : ℝ)
+    (W : σ → α) (d : ℝ) (I : σ → Prop) (b : σ)
+    (k : ae.basis C.J (C.H X 0) (C.H Y c) U V) (g : ae.graph C A U V W d I b)
+    (i j : ℕ) (ne : i≠j) (x y u v : σ)
+    (e : ez.delta M.A i j (U x)=U u) (f : ez.delta M.A i j (V y)=V v) (s : σ) :
+    (sz.ann A I u ∧ sz.ann A I v ∧ A.mul s (A.mul b u)=A.mul b v) ↔
+    (sz.ann A I x ∧ sz.ann A I y ∧ A.mul s (A.mul b x)=A.mul b y)
+  have m := h.2.2.2.1
+  have r := m.2.2 i j ne (W s) d (C.J.add (U x) (V y))
+  have dis : ez.delta M.A i j (C.J.add (U x) (V y))=C.J.add (U u) (V v)
+    rw [←m.1,←e,←f]
+    have t := o.1.1.1.1
+    unfold ez.delta;rw [t.1.2.2.2.2,t.2.2.1,bz.join _ t.1]
+  rw [dis,g s,g s] at r;exact r
+
++ ae.read (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r)
+    (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K)
+    (A : CommRing σ) (U V : σ → σ) (X Y : α) (c : ℝ)
+    (W : σ → α) (d : ℝ) (I : σ → Prop) (b : σ)
+    (k : ae.basis C.J (C.H X 0) (C.H Y c) U V) (g : ae.graph C A U V W d I b) (i j : ℕ) (ne : i≠j) (x : σ) (hx : sz.ann A I x) :
+    ∃ u v, sz.ann A I u ∧ ez.delta M.A i j (U x)=U u ∧ ez.delta M.A i j (V x)=V v ∧ A.mul b u=A.mul b v
+  have f := h.2.2.2.1.2.2 i j ne
+  have a := (k.2.1 (U x)).mpr ⟨x,rfl⟩
+  have t := (k.2.2 (V x)).mpr ⟨x,rfl⟩
+  obtain ⟨u,e⟩ := (k.2.1 (ez.delta M.A i j (U x))).mp ((f X 0 (U x)).mpr a)
+  obtain ⟨v,z⟩ := (k.2.2 (ez.delta M.A i j (V x))).mp ((f Y c (V x)).mpr t)
+  have rel := ae.map M E r C K A U V X Y c W d I b i j x x u v A.one o h k g ne e z
+  rw [A.one_mul,A.one_mul] at rel
+  obtain ⟨l,_,p⟩ := rel.mpr ⟨hx,hx,rfl⟩
+  exact ⟨u,v,l,e,z,p⟩
+
++ ae.monos (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ)
+    (W : σ → α) (d : ℝ) (I : σ → Prop) (b : σ) (g : ae.graph C A U V W d I b) :
+    ae.faithful A U I b
+  intro x y a t
+  have w := (g A.one x x).mpr ⟨a,a,A.one_mul _⟩
+  rw [t,g A.one,A.one_mul] at w
+  exact ⟨w.1,w.2.2⟩
+
++ ae.zero (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r)
+    (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K)
+    (A : CommRing σ) (U V : σ → σ) (X Y : α) (c : ℝ)
+    (W : σ → α) (d : ℝ) (I : σ → Prop) (b : σ)
+    (k : ae.basis C.J (C.H X 0) (C.H Y c) U V) (g : ae.graph C A U V W d I b) :
+    ∃ x, sz.ann A I x ∧ U x=C.J.zero ∧ A.mul b x=A.zero
+  obtain ⟨x,u⟩ := (k.2.1 C.J.zero).mp k.1.2.1.1
+  obtain ⟨y,v⟩ := (k.2.2 C.J.zero).mp k.1.2.2.1.1
+  have a : ∀ s, sz.ann A I x ∧ sz.ann A I y ∧ A.mul s (A.mul b x)=A.mul b y
+    intro s;rw [←g s,←u,←v,k.1.1.1];exact h.2.1.2.2.2.1 _ _
+  have t := (a A.one).2.2;have w := (a A.zero).2.2
+  rw [A.one_mul] at t;rw [A.mul_comm A.zero,CommRing.mul_zero A] at w
+  exact ⟨x,(a A.one).1,u.symm,by rw [t];exact w.symm⟩
+
++ ae.multiple (A : CommRing σ) (I J : σ → Prop) (b e : σ)
+    (cyc : tz.cyclic A I J e) (hb : J b) (x : σ) (hx : sz.ann A I x) :
+    ∃ c, A.mul c (A.mul b e)=A.mul b x
+  obtain ⟨c,p⟩ := cyc.2 x hx
+  exact ⟨c,by rw [pz.exchange A c b];exact p b hb⟩
+
++ ae.scale (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r)
+    (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K)
+    (A : CommRing σ) (U V : σ → σ) (X Y : α) (c : ℝ)
+    (W : σ → α) (d : ℝ) (I : σ → Prop) (b : σ)
+    (k : ae.basis C.J (C.H X 0) (C.H Y c) U V) (g : ae.graph C A U V W d I b) (J : σ → Prop) (e : σ) (cyc : tz.cyclic A I J e) (hb : J b) (i j : ℕ) (t : σ)
+    (start : ∃ y, sz.ann A I y ∧ ez.delta M.A i j (U e)=U y ∧ A.mul b y=A.mul t (A.mul b e))
+    (x : σ) (hx : sz.ann A I x) :
+    ∃ y, sz.ann A I y ∧ ez.delta M.A i j (U x)=U y ∧ A.mul b y=A.mul t (A.mul b x)
+  obtain ⟨y,hy,v,z⟩ := start
+  obtain ⟨a,p⟩ := ae.multiple A I J b e cyc hb x hx
+  by_cases eq : i=j
+  · have id : U y=U y := rfl
+    obtain ⟨u,hu,f,q⟩ := ae.zero M E r C K A U V X Y c W d I b o h k g
+    have ok : U y=U u
+      rw [←v,eq,o.1.1.1.1.2.2.2.2.1,h.2.2.2.1.1,f]
+    have d0 := (ae.monos C A U V W d I b g y u hy ok).2
+    refine ⟨u,hu,?_,?_⟩
+    · rw [eq,o.1.1.1.1.2.2.2.2.1,h.2.2.2.1.1,f]
+    rw [←p,pz.exchange A t a,←z,←d0,q,CommRing.mul_zero A]
+  obtain ⟨u,m,hu,f,l,t0⟩ := ae.read M E r C K A U V X Y c W d I b i j x o h k g eq hx
+  have rel := ae.map M E r C K A U V X Y c W d I b i j e x y m a o h k g eq v l
+  have out := (rel.mpr ⟨cyc.1,hx,p⟩).2.2
+  refine ⟨u,hu,f,?_⟩
+  rw [←p,pz.exchange A t a,←z,out];exact t0
+
++ ae.chain (W : AffineLine σ) (a : ez.algebra W) (i j : ℕ) (x : σ) :
+    W.J.add (ez.delta W 0 i x) (ez.delta W i j x)=ez.delta W 0 j x
+  have t := a.2.2.2.2.1 i x
+  unfold ez.delta at t;unfold ez.delta
+  rw [a.1.2.2.1,←a.1.2.2.1 (W.N i x),a.1.2.1 (W.N i x),t,a.1.1]

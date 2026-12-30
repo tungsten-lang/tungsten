@@ -1,0 +1,34 @@
+-- Restrict first to an arbitrary subfamily, such as one orbit.
+import modular.sampled_coefficient_sum
+import modular.class_cell_partition
+
++ cfam_abs.tight.subset (P Q : α → Prop) (F : ℕ → α → ℂ)
+    (tail : cfam_abs.tight P F) (sub : ∀ a, Q a → P a) : cfam_abs.tight Q F
+  intro ε ep
+  obtain ⟨K,x,hx,N,b⟩ := tail ε ep
+  obtain ⟨M,y,I,z,hy,_,_,_,cover,_,_⟩ := cfs.partition P Q K x hx
+  have good : cfam_list Q M y := ⟨fun i hi => (hy.1 i hi).2,hy.2⟩
+  refine ⟨M,y,good,N,?_⟩
+  intro t ht
+  apply cfam_abs.subset (fun a => P a ∧ ¬cfs.mem K x a) _ (F t) ε _ (b t ht)
+  intro a h; refine ⟨sub a h.1,?_⟩
+  intro hit; obtain ⟨i,hi,e⟩ := hit
+  have q : Q (x i) := by rw [e]; exact h.1
+  obtain ⟨j,hj,u⟩ := cover i hi q
+  apply h.2; refine ⟨j,hj,?_⟩; rw [u,e]
+
++ amp.coefficient.slice (P Q : α → Prop) (b : α → ℕ) (m x y : ℕ)
+    (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ)
+    (tail : cfam_abs.tight (fun a => P a ∧ b a≠0) (amp.column_samples m x y pull W C k Y q))
+    (sub : ∀ a, Q a → P a ∧ b a≠0) :
+    cfam_sum.total Q (fun a => if b a=0 then complex.zero else amp.coefficient m x y pull W C k Y q ν a)=
+      ltest.mean (fun t => cfam_sum.normalized Q (amp.column_samples m x y pull W C k Y q t) ν)
+  have u := cfam_abs.tight.subset _ Q _ tail sub
+  have s := cfam_sum.normalized.tight_mean ltest.mean ltest.mean.spec Q _ ν u
+  have v : cfam_sum Q (fun a => if b a=0 then complex.zero else amp.coefficient m x y pull W C k Y q ν a)
+      (ltest.mean (fun t => cfam_sum.normalized Q (amp.column_samples m x y pull W C k Y q t) ν))
+    apply cfam_sum.congr Q Q _ _ _ _ _ s
+    · intro a; constructor <;> intro h <;> exact h
+    intro a ha; rw [if_neg (sub a ha).2]; unfold amp.coefficient amp.column_samples; trivial
+  exact cfam_sum.eq_total Q _ _ v

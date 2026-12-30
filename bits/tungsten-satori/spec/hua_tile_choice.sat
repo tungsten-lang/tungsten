@@ -1,0 +1,5 @@
+import modular.hua_tile_choice
+
+#axioms hua.small_side.row
+#axioms hua.small_side
+#axioms hua.tiles.choose

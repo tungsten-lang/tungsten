@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The growth hypotheses of primeSide_le_of_nat at two scales.
+-- Integer amplitudes can approximate any positive ratio at arbitrary size.
+import analysis.classical_landau_osc
+
+-> ladder.large (A n m : ℝ) : Prop :=
+  0<n ∧ 0<m ∧ exp (A*(n+m)/n)≤n ∧ exp (A*(n+m)/m)≤m
+
++ ladder.round (A b D : ℝ) (p : 0≤A) (q : 0<b) :
+    ∃ n m : ℕ, D<(n:ℝ) ∧ 1≤(n:ℝ) ∧ b*(n:ℝ)≤(m:ℝ) ∧ (m:ℝ)≤b*(n:ℝ)+1 ∧
+      ladder.large A (n:ℝ) (m:ℝ)
+  set u := exp (A*(b+2)) with eu
+  set v := exp (A*(b+2)/b)/b with ev
+  obtain ⟨n,hi⟩ := exists_nat_gt.real (max (max D 1) (max u v))
+  have l := le_max_left.real (max D 1) (max u v)
+  have r := le_max_right.real (max D 1) (max u v)
+  have big : 1≤(n:ℝ) := by linarith [le_max_right.real D 1]
+  have h := nat_floor.spec (b*(n:ℝ)) (by nlinarith)
+  set m := nat_floor (b*(n:ℝ))+1 with em
+  have small : (m:ℝ)≤b*(n:ℝ)+1 := by rw [em,cast_succ.real];linarith [h.1]
+  have high : b*(n:ℝ)<(m:ℝ) := h.2
+  have pn : 0<(n:ℝ) := by linarith
+  have pm : 0<(m:ℝ) := by nlinarith
+  have c : A*((n:ℝ)+(m:ℝ))≤A*(b+2)*(n:ℝ)
+    have t : (n:ℝ)+(m:ℝ)≤(b+2)*(n:ℝ) := by linarith
+    linarith [mul_le_mul_of_nonneg_left.real _ _ _ t p]
+  refine ⟨n,m,by linarith [le_max_left.real D 1],big,by linarith,small,pn,pm,?_,?_⟩
+  · have e := (exp_le_exp _ _).mpr ((div_le_iff.real _ _ _ pn).mpr c)
+    rw [←eu] at e;linarith [le_max_left.real u v]
+  have vv : exp (A*(b+2)/b)/b≤(n:ℝ) := by rw [←ev];linarith [le_max_right.real u v]
+  have w := (div_le_iff.real _ _ _ q).mp vv
+  have y : A*((n:ℝ)+(m:ℝ))/(m:ℝ)≤A*(b+2)/b
+    apply (div_le_iff.real _ _ _ pm).mpr
+    rw [mul_comm.real (A*(b+2)/b),←mul_div_assoc.real]
+    apply (le_div_iff.real _ _ _ q).mpr
+    have z : 0≤A*(b+2) := by nlinarith
+    linarith [mul_le_mul_of_nonneg_right.real _ _ b c (by linarith),mul_le_mul_of_nonneg_left.real _ _ _ (le_of_lt.real _ _ high) z]
+  linarith [(exp_le_exp _ _).mpr y]

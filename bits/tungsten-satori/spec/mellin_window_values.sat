@@ -1,0 +1,9 @@
+import modular.mellin_window_values
+
+#axioms compact.of_real
+#axioms mellin.power_zero
+#axioms mellin.window.values
+#axioms mellin.bump.values
+#axioms mellin.conj_exp
+#axioms mellin.window.conj
+#axioms mellin.bump.line

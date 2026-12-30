@@ -1,0 +1,7 @@
+import modular.graded_class_normalization
+
+#axioms cuwa.level_energy.scale
+#axioms cuwa.class_size.scale
+#axioms cuwa.class_size.level_scale
+#axioms cuwa.subgroup_count.pos
+#axioms cuwa.subgroup_count.allowance

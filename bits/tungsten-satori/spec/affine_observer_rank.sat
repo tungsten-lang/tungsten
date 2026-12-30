@@ -1,0 +1,3 @@
+import modular.affine_observer_rank
+
+#axioms gz.observed

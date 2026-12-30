@@ -1,0 +1,7 @@
+import modular.lowest_type_one_sided
+
+#axioms ktype.right.rot
+#axioms ktype.left.rot
+#axioms ktype.mul
+#axioms ktype.cont.right
+#axioms ktype.project.right

@@ -1,0 +1,3 @@
+import modular.finite_product_error
+
+#axioms frame_ring.error_products

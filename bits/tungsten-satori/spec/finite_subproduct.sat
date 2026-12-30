@@ -1,0 +1,3 @@
+import modular.finite_subproduct
+
+#axioms real_prod.injection_le

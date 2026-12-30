@@ -1,0 +1,76 @@
+-- Taper on a nested family of sets. The defining radius need
+-- not attain an infimum, nor is a nearest point required.
+import modular.compact_group_quadrature
+
+-> packing.taper.values (A : ℝ → α → Prop) (r : ℝ) (x : α) (w : ℝ) : Prop :=
+  w=0 ∨ (0<w ∧ w≤1 ∧ A (r+1-w) x)
+
+-> packing.taper (A : ℝ → α → Prop) (r : ℝ) (x : α) : ℝ :=
+  choice (is_sup (packing.taper.values A r x))
+
++ packing.taper.spec (A : ℝ → α → Prop) (r : ℝ) (x : α) :
+    is_sup (packing.taper.values A r x) (packing.taper A r x)
+  have h : upper_bound (packing.taper.values A r x) 1
+    intro w v; unfold packing.taper.values at v; obtain z | p := v
+    · linarith
+    exact p.2.1
+  unfold packing.taper
+  exact choice.spec _ (sup_exists (packing.taper.values A r x) ⟨0,by left; rfl⟩ ⟨1,h⟩)
+
++ packing.taper.range (A : ℝ → α → Prop) (r : ℝ) (x : α) :
+    0≤packing.taper A r x ∧ packing.taper A r x≤1
+  have s := packing.taper.spec A r x
+  refine ⟨s.1 0 (by left; rfl),?_⟩
+  apply s.2 1
+  intro w v; unfold packing.taper.values at v; obtain z | p := v
+  · linarith
+  exact p.2.1
+
++ packing.taper.core (A : ℝ → α → Prop) (r : ℝ) (x : α) (a : A r x) :
+    packing.taper A r x=1
+  have h : packing.taper.values A r x 1
+    right; refine ⟨by linarith,by linarith,?_⟩
+    have e : r+1-1=r := by ring
+    rw [e]; exact a
+  linarith [(packing.taper.spec A r x).1 1 h,(packing.taper.range A r x).2]
+
++ packing.taper.support (A : ℝ → α → Prop) (r : ℝ) (x : α) (live : packing.taper A r x≠0) :
+    ∃ b : ℝ, b<r+1 ∧ A b x
+  by_contra no
+  have l : upper_bound (packing.taper.values A r x) 0
+    intro w h; unfold packing.taper.values at h; obtain z | p := h
+    · linarith
+    exfalso; exact no ⟨r+1-w,by linarith [p.1],p.2.2⟩
+  apply live; linarith [(packing.taper.spec A r x).2 0 l,(packing.taper.range A r x).1]
+
++ packing.taper.invariant (A : ℝ → α → Prop) (r : ℝ) (x y : α)
+    (e : ∀ b, A b x ↔ A b y) :
+    packing.taper A r x=packing.taper A r y
+  have q : packing.taper.values A r x=packing.taper.values A r y
+    funext w; unfold packing.taper.values
+    constructor
+    · intro h; obtain z | v := h
+      · left; exact z
+      right; exact ⟨v.1,v.2.1,(e _).mp v.2.2⟩
+    intro h; obtain z | v := h
+    · left; exact z
+    right; exact ⟨v.1,v.2.1,(e _).mpr v.2.2⟩
+  unfold packing.taper; rw [q]
+
++ packing.taper.continuous (C : α → Prop) (E : ℕ → α → α → Prop) (A : ℝ → α → Prop) (r : ℝ)
+    (shift : ∀ ε : ℝ, 0<ε → ∃ N : ℕ, ∀ t, N≤t → ∀ x y, C x → C y → E t x y →
+      ∀ b, b≤r+1 → A b x → A (b+ε) y) :
+    packing.continuous C E (packing.taper A r)
+  intro ε p; obtain ⟨N,h⟩ := shift ε p
+  refine ⟨N,?_⟩; intro t ht x y cx cy xy
+  apply (packing.taper.spec A r x).2
+  intro w v
+  by_cases small : w≤ε
+  · linarith [(packing.taper.range A r y).1]
+  unfold packing.taper.values at v; obtain z | q := v
+  · exfalso; apply small; linarith
+  have u : packing.taper.values A r y (w-ε)
+    right; refine ⟨by linarith,by linarith [q.2.1],?_⟩
+    have e : r+1-(w-ε)=r+1-w+ε := by ring
+    rw [e]; exact h t ht x y cx cy xy (r+1-w) (by linarith [q.1]) q.2.2
+  linarith [(packing.taper.spec A r y).1 (w-ε) u]

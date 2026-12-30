@@ -1,0 +1,19 @@
+-- Reversing a transfer conjugates the leading determinant. Its
+-- absolute value at each chosen CM embedding is unchanged.
+import modular.graded_link_frame_projection
+import modular.embedded_frame_determinant
+
++ hua.embedded_minor.adjoint (a N n b d : ℕ) (ok : ctp.field_ok a N) (room : b+d≤n)
+    (H A Q : ℕ → ℕ → ℂ)
+    (h : ∀ i<n, ∀ j<n, cm_field a N (H i j)) (mem : ∀ i<n, ∀ j<n, cm_field a N (A i j))
+    (eq : cmat.eq_on d Q (cmat.adj (cuwa.frame_product n b H A)))
+    (t : ℕ) (ht : t<euler_totient N) :
+    complex.abs (cm_gal_aut a N (ctp.place N t) (cmat.det d Q))=
+      complex.abs (cm_gal_aut a N (ctp.place N t) (cmat.det d (cuwa.frame_product n b H A)))
+  have f := cm_field.subfield a N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have x := cuwa.frame_product.field _ f n b d room H A h mem
+  have c := cm_field.conj_closed a N ok.prime ok.d4 ok.N1_pos ok.not_dvd _ x
+  have u := (ctp.place_spec N t ht).2.1
+  unfold cmat.eq_on at eq
+  rw [cmat.det_congr d _ _ eq,cmat.det_adj,←ctp.emb_eq_aut a N t ok ht _ c,←ctp.emb_eq_aut a N t ok ht _ x]
+  rw [ctp.emb_def,ctp.emb_def,cm_gal.conj_comm a N (ctp.place N t) ok.prime ok.d4 ok.N1_pos ok.not_dvd u _ x,complex.abs_conj]

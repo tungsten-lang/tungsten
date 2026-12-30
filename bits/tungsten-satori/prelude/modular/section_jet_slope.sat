@@ -1,0 +1,43 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Any subsequential slope of a sequence with converging
+-- increments agrees with their limit. This also applies to
+-- a slope read along a free ultrafilter.
+import modular.section_value_limits
+import realx
+
+-> cz.slope (f : ℕ → ℝ) (x : ℝ) : Prop :=
+  ∀ e : ℝ, 0<e → ∀ N : ℕ, ∃ k : ℕ, N≤k ∧
+    (k:ℝ)*(x-e)≤f k ∧ f k≤(k:ℝ)*(x+e)
+
++ cz.band (f : ℕ → ℝ) (a b : ℝ) (N : ℕ)
+    (h : ∀ k, N≤k → a≤f (k+1)-f k ∧ f (k+1)-f k≤b) (k : ℕ) :
+    N≤k → ((k:ℝ)-(N:ℝ))*a≤f k-f N ∧ f k-f N≤((k:ℝ)-(N:ℝ))*b
+  induction k with l k ih l
+  · have t : N=0 := by omega
+    rw [t];constructor <;> linarith
+  by_cases p : N≤k
+  · obtain ⟨u,v⟩ := ih p;obtain ⟨q,r⟩ := h k p
+    rw [succ_eq_add_one.nat,cast_add.real,cast_one.real]
+    constructor <;> linarith
+  have t : N=k+1 := by omega
+  rw [succ_eq_add_one.nat,t];constructor <;> linarith
+
++ cz.unique_slope (f : ℕ → ℝ) (x y : ℝ)
+    (a : cz.limit (fun k => f (k+1)-f k) x) (b : cz.slope f y) : x=y
+  have close : ∀ e : ℝ, 0<e → x≤y+3*e ∧ y≤x+3*e
+    intro e p
+    obtain ⟨N,h⟩ := a e p
+    set d := f N-(N:ℝ)*x with eq
+    obtain ⟨M,l⟩ := exists_nat_gt.real (d/e)
+    obtain ⟨L,r⟩ := exists_nat_gt.real (-d/e)
+    obtain ⟨k,q,u,v⟩ := b e p (M+L+N+1)
+    obtain ⟨w,z⟩ := cz.band f (x-e) (x+e) N h k (by omega)
+    have o : 0<(k:ℝ) := (cast_pos.real k).mpr (by omega)
+    have left := (div_le_iff.real d (k:ℝ) e p).mp (by linarith [(cast_le.real M k).mpr (by omega)])
+    have right := (div_le_iff.real (-d) (k:ℝ) e p).mp (by linarith [(cast_le.real L k).mpr (by omega)])
+    have nn := mul_nonneg.real (N:ℝ) e (cast_nonneg.real N) (by linarith)
+    constructor <;> nlinarith
+  by_cases l : x≤y
+  · by_contra bad
+    linarith [(close ((y-x)/4) (by linarith)).2]
+  linarith [(close ((x-y)/4) (by linarith)).1]

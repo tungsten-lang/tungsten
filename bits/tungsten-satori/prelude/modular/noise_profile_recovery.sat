@@ -1,0 +1,32 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Use one and the same noise and the same two projections to
+-- recover both squared norms and the cross term.
+import modular.noise_projection_loss
+
+-> nf.test (H : ResidueCone γ) (P R : γ → γ) (n e s : γ) : Prop :=
+  (H.len e)^2≤(H.len s)^2 ∧ (H.len s)^2≤H.inner (H.join n e) s ∧
+  P s=s ∧ R (H.join n e)=e
+
++ nf.recover (H : ResidueCone γ) (h : nf.space H) (P R : γ → γ) (pr : nf.proj H P)
+    (n e s : γ) (faint : (H.len (P n))^2≤0) (a : nf.test H P R n e s) :
+    (H.len e)^2=(H.len s)^2 ∧ P (H.join n e)=s ∧ R (H.join n s)=e
+  obtain ⟨b,f,on,drop⟩ := a
+  have t := nf.exchange H h P R pr n e s faint b f on drop
+  have q := pr.1 (H.join n e) n
+  rw [t.1,(nf.origin H h _ s faint).2] at q
+  exact ⟨by linarith [nf.near H h n e],t⟩
+
++ nf.dominated (H : ResidueCone γ) (h : nf.space H) (P : γ → γ) (pr : nf.short H P)
+    (n e u s v : γ) (a : P (H.join n e)=s) (b : P (H.join n u)=v) :
+    (H.dist s v)^2≤(H.dist e u)^2
+  rw [←a,←b];exact le_trans.real _ _ _ (pr (H.join n e) (H.join n u)) (nf.translate H h n e u)
+
++ nf.transfer (H : ResidueCone γ) (h : nf.space H) (P R : γ → γ)
+    (pr : nf.proj H P) (sh : nf.short H R) (n e u s v : γ)
+    (faint : (H.len (P n))^2≤0) (a : nf.test H P R n e s) (b : nf.test H P R n u v) :
+    (H.len e)^2=(H.len s)^2 ∧ (H.len u)^2=(H.len v)^2 ∧ H.inner e u=H.inner s v
+  obtain ⟨le,x,y⟩ := nf.recover H h P R pr n e s faint a
+  obtain ⟨lu,z,w⟩ := nf.recover H h P R pr n u v faint b
+  have i := nf.dominated H h P pr.1 n e u s v x z
+  have j := nf.dominated H h R sh n s v e u y w
+  exact ⟨le,lu,by linarith [h.1.2.2.1 e u,h.1.2.2.1 s v]⟩

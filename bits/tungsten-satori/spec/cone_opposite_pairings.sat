@@ -1,0 +1,8 @@
+import modular.cone_opposite_pairings
+
+#axioms bp.opposite.bound
+#axioms bp.opposite.sizes
+#axioms bp.split.tight
+#axioms bp.split.add
+#axioms bp.split.shift
+#axioms bp.split.linear

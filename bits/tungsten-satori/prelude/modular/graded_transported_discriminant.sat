@@ -1,0 +1,42 @@
+-- The discriminant can now be read in any chart of the
+-- transported subspace, independently of the fine class.
+import modular.matrix_unitary_subspace
+import modular.graded_level_row_translate
+import modular.finite_frame_discriminant_congr
+import modular.fock_compact_matrix_input
+
++ cuwa.same_head.raw_scale (N0 d s b h : ℕ) (par : cm_params N0 d)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (C S : ℕ → ℕ → ℂ) (z : ℝ)
+    (fr : cmat.coordinate_frame (cm_field d (cm_N1 N0 s)) b h C)
+    (mem : ∀ i<b, ∀ j<h, cm_field d (cm_N1 N0 s) (S i j))
+    (reg : cmat.det h (cmat.gram_cols b S)≠complex.zero)
+    (same : cuwa.same_head (cm_field d (cm_N1 N0 s)) b h C S)
+    (disc : fher.discriminant d (cm_N1 N0 s) b h X S z) :
+    fher.discriminant d (cm_N1 N0 s) b h X C z
+  have sub : ∀ j<h, cmat.col_span b h C (cmat.col S j)
+    intro j hj
+    have hit : cmat.col_span b h S (cmat.col S j)
+      exact ⟨cmat.col cmat.id j,by intro i hi; rw [cmat.apply_id_col h S j i hj]⟩
+    exact ((same (cmat.col S j)).mpr ⟨by intro i hi; exact mem i hi j hj,hit⟩).2
+  obtain ⟨L,l,e⟩ := cmat.gram_cols.factor _ b h C S fr mem reg sub
+  exact fher.discriminant.scale N0 d s b h par X C S L l e z disc
+
++ cuwa.row_image.discriminant (N0 d s b h : ℕ) (par : cm_params N0 d) (p : ℂ) (u : (ℂ → ℝ) → ℂ)
+    (nz : ∀ w, u w≠complex.zero) (unit : ∀ w, complex.mul (u w) (complex.conj (u (cm_conj_place w)))=complex.one)
+    (X T K : (ℂ → ℝ) → ℕ → ℕ → ℂ) (G B C : ℕ → ℕ → ℂ)
+    (mem : ∀ i<b, ∀ j<b, cm_field d (cm_N1 N0 s) (G i j)) (gu : cmat.is_unitary b cmat.id G)
+    (path : ∀ w, cfin_place w → cmat.eq_on b (T w) (cmat.mul b (cmat.mul b G (X w)) (K w)))
+    (fr : cmat.coordinate_frame (cm_field d (cm_N1 N0 s)) b h B)
+    (fc : cmat.coordinate_frame (cm_field d (cm_N1 N0 s)) b h C)
+    (same : cuwa.same_head (cm_field d (cm_N1 N0 s)) b h C (cmat.mul b (cmat.adj G) B))
+    (z : ℝ) (disc : fher.discriminant d (cm_N1 N0 s) b h (fher.rescale_class (cuwa.last_scale b p) (fher.normalize_class u T)) B z) :
+    fher.discriminant d (cm_N1 N0 s) b h (cuwa.row_image b p (fher.normalize_class u X) (ccpa.ginv K)) C z
+  have F := frame_ring.cm N0 d s par
+  have a : ∀ i<b, ∀ j<b, cm_field d (cm_N1 N0 s) (cmat.adj G i j)
+    intro i hi j hj; exact F.closed _ (mem j hj i hi)
+  have m := cmat.unitary.frame_entries _ F.field b h _ B a fr
+  have gram := cmat.gram_cols.unitary b (cmat.adj G) B (cmat.unitary_adjoint b G gu)
+  have reg : cmat.det h (cmat.gram_cols b (cmat.mul b (cmat.adj G) B))≠complex.zero
+    rw [gram]; exact (cmat.coordinate_frame.gram _ F.field F.closed b h B fr).2
+  apply cuwa.same_head.raw_scale N0 d s b h par _ C _ z fc m reg same
+  exact fher.discriminant.congr d (cm_N1 N0 s) b h (fher.rescale_class (cuwa.last_scale b p) (fher.normalize_class u T)) (cuwa.row_image b p (fher.normalize_class u X) (ccpa.ginv K)) B (cmat.mul b (cmat.adj G) B) (fun w fw i hi j hj => cuwa.row_image.translate b p u nz unit X T K G B path w fw i j hi) gram z disc

@@ -1,0 +1,50 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Construct the numerical loss and all observations from
+-- the geometry of the probes and a scalar box estimate.
+import modular.integer_taylor_observations
+
+-> ux.finite (A : ι → TaylorStage κ μ ν ξ ζ) (D : GaussianDigits α) (Z : IntegerDigits α)
+    (B : ResidueCone δ) (X : ParabolicBundle α δ) (H : ResidueCone γ) (J : α → γ)
+    (T : GaussInt → γ) (W : FiniteDraw GaussInt) (p q n : ℕ) (a M : ℝ)
+    (C : DigitPairing) (b c : ℕ → ℝ → ℝ) : Prop :=
+  ∃ F : δ → ℕ → α, (∀ g u, bp.len D (F g u)≤B.len g) ∧
+    ∀ m r Y g u, hn.outside m r u → hn.gradient B X (hn.objective X m r Y) g →
+    ∀ l, (∀ i<m, tx.mark D Z H J T W p q a (r i) (l i)) →
+      tx.stages A H C b c p n m a M (T (gi.nat u)) (J (F g u)) (fun i => J (Y i)) l
+
+-> ux.sample (E : ι → DigitProbe κ μ ν) (S : ι → TaylorStage κ μ ν ξ ζ) (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ)
+    (A : α → β) (O : β → Prop) (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ)
+    (B : ResidueCone δ) (X : ParabolicBundle α δ) (W : FiniteDraw GaussInt)
+    (k r : ℕ) (a : ℝ) (c b : ℕ → ℝ → ℝ) : Prop :=
+  ∃ T P, hn.lifts H J T P ∧ ux.projections E H L W T p r b c ∧
+    ux.translation E Z H J L W T (hn.mass p (p^r)) (ux.size (p^r)) b c ∧
+    ux.opposites E A O H J T (hn.mass p (p^r)) ∧
+    ∃ l j t, 0<l ∧ r=j+t ∧ c=rd.strip p l j t ∧
+      ux.finite S D Z B X H J T W p (p^k) (p^r) a (hn.mass p (p^r)) (tx.counts p a l j t) b c
+
+-> ux.samples (E : ι → DigitProbe κ μ ν) (S : ι → TaylorStage κ μ ν ξ ζ) (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ)
+    (A : α → β) (O : β → Prop) (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ)
+    (B : ResidueCone δ) (X : ParabolicBundle α δ) : Prop :=
+  ∀ r a c b, 0<a → rd.period p r c → rd.period p (r+1) b → rd.more p a c b →
+    ∀ V, rd.uniform V (p^(r+1)) → ∀ N : ℕ,
+    ∃ k, N<k ∧ ux.sample E S D Z p A O H J L B X (bx.sample V (p^k)) k r a c b
+
++ ux.family (E : ι → DigitProbe κ μ ν) (S : ι → TaylorStage κ μ ν ξ ζ) (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ)
+    (A : α → β) (O : β → Prop) (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ)
+    (B : ResidueCone δ) (X : ParabolicBundle α δ) (hp : 2≤p) (h : tx.space H)
+    (rate : ux.rate H L p) (samples : ux.samples E S D Z p A O H J L B X) :
+    tx.samples S D Z p A O H J L B X
+  intro r a c b pa pc pb more V v e pe _ N
+  obtain ⟨K,all⟩ := ux.pair E H h L V p r b c hp v.1 rate pb pc e pe
+  obtain ⟨k,big,T,P,lifts,proj,act,neg,l,j,t,pos,eq,id,data⟩ := samples r a c b pa pc pb more V v (N+K)
+  obtain ⟨small,prove⟩ := all k (by omega)
+  have full := prove T proj
+  have pk : 0<k := by omega
+  obtain ⟨_,ne,scale,_⟩ := ux.budget k pk
+  have q := pow_pos.nat p k (by omega)
+  have n := pow_pos.nat p r (by omega)
+  have mass := (hn.full p (p^r) (by omega) n).2
+  refine ⟨k,by omega,ux.error k,T,P,ne,by linarith,lifts,?_,?_⟩
+  · exact ⟨l,j,t,pos,eq,id,by intro u;exact full (gi.nat u),data⟩
+  have center := ux.center E Z H J L V (p^k) T _ _ b c v.1 q act
+  exact ux.read E A O H J T _ _ _ _ _ _ e k pk h mass (ux.size_sq _ n) full small center neg

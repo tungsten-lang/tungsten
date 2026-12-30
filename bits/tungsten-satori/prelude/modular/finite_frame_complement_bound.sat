@@ -1,0 +1,27 @@
+-- A one-sided complement estimate. P reads the parameters of R
+-- in its first m rows. Its remaining rows vanish on R and have
+-- integral entries. No integral basis of their kernel is assumed.
+import modular.matrix_prefix_determinant
+import modular.finite_frame_initial
+
++ fher.lattice_volume.complement_le (d N n m k : ℕ) (ok : ctp.field_ok d N) (size : n=m+k)
+    (P R : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.frame (cm_field d N) n n P)
+    (read : ∀ w, cfin_place w → ∀ i<n, ∀ j<m, cmat.mul n (P w) (R w) i j=cmat.id i j)
+    (int : ∀ w, cfin_place w → ∀ i<n, m≤i → ∀ j<n, w (P w i j)≤1)
+    (u v : ℝ) (lat : fher.lattice_volume (cm_field d N) n m R u)
+    (idx : clmn.frame_index (cm_field d N) n P v) :
+    u≤v
+  rw [size] at a read int lat idx
+  obtain ⟨B,bas,b⟩ := lat
+  obtain ⟨Q,q,left⟩ := bas.2.section
+  have gl := fher.frame.square _ (m+k) P a
+  apply clmn.frame_index.compare_dims d N m (m+k) ok B P bas.1 a u v b idx
+  intro w fw
+  have top : ∀ i<m, ∀ j<m+k, w (Q w i j)≤1
+    intro i hi j hj; exact (q i hi j hj).integral w fw
+  have reg := gl.regular w fw
+  have bot := int w fw
+  have r := read w fw
+  have l := left w fw; unfold frame_ring.prod at l
+  obtain ⟨p,pw⟩ := fw
+  exact cmat.replace_rows.bound m k w (cpadic_place.ultrametric p w pw) (P w) (R w) (Q w) (B w) reg r l top bot

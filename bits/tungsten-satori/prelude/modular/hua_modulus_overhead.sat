@@ -1,0 +1,31 @@
+-- Use the congruence modulus divided by the base for the physical width.
+import modular.hua_overhead_powers
+
++ hua.overhead.collect (n : ℕ) (B T a c v u : ℝ)
+    (big : 1≤B) (a0 : 0≤a) (c0 : 0≤c) (v0 : 0≤v) (u0 : 0≤u)
+    (constants : a*u*64^n≤B^n) (center : c≤B^(9*n)) (volume : v≤T) :
+    a*c*v*(u*64^n)*B^(2*n)≤T*B^(12*n)
+  have b0 : 0≤B := by linarith
+  have x := mul_le_mul.real _ _ _ _ constants center c0 (pow_nonneg.real B n b0)
+  have z := mul_le_mul.real _ _ _ _ x volume v0 (mul_nonneg.real _ _ (pow_nonneg.real B n b0) (pow_nonneg.real B (9*n) b0))
+  have y := mul_le_mul_of_nonneg_right.real _ _ _ z (pow_nonneg.real B (2*n) b0)
+  have e : B^(12*n)=B^n*B^(9*n)*B^(2*n)
+    have l : 12*n=n+9*n+2*n := by ring
+    rw [l,pow_add.real,pow_add.real]
+  rw [e]; nlinarith
+
++ hua.overhead.width (n : ℕ) (B g : ℝ) (big : 1≤B) (gp : 0<g) :
+    (64/(g/B)^2)^n=64^n*B^(2*n)/(g^n)^2
+  have a : 64/(g/B)^2=64*B^2/g^2
+    have b : 0<B := by linarith
+    rw [div_pow.real]; field_simp
+  rw [a,div_pow.real,mul_pow.real,←pow_mul.real B 2 n,←pow_mul.real g 2 n,←pow_mul.real g n 2,mul_comm.nat n 2]
+
++ hua.overhead.bound (n : ℕ) (B g T a c v u : ℝ)
+    (big : 1≤B) (gp : 0<g) (a0 : 0≤a) (c0 : 0≤c) (v0 : 0≤v) (u0 : 0≤u)
+    (constants : a*u*64^n≤B^n) (center : c≤B^(9*n)) (volume : v≤T) :
+    a*c*v*(u*(64/(g/B)^2)^n)≤T*B^(12*n)/(g^n)^2
+  have l := hua.overhead.collect n B T a c v u big a0 c0 v0 u0 constants center volume
+  rw [hua.overhead.width n B g big gp,←mul_div_assoc.real,←mul_div_assoc.real]
+  apply div_le_div_of_nonneg_right.real _ _ _ _ (by nlinarith)
+  nlinarith

@@ -1,0 +1,5 @@
+import modular.packing_window_replacement
+
+#axioms packing.rescaled.replace_window
+#axioms packing.same_scale.translate
+#axioms packing.same_scale.cover

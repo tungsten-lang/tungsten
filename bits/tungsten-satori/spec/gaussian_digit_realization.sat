@@ -1,0 +1,6 @@
+import modular.gaussian_digit_realization
+
+#axioms fm.part.blank
+#axioms fm.expand.left
+#axioms fm.part.encode
+#axioms fm.left

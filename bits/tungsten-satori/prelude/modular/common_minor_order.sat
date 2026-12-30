@@ -1,0 +1,81 @@
+-- On the Bessel parameters the cross-sign gap exceeds both
+-- within-block rho corrections. Thus a single order works globally.
+import modular.lowest_type_continuation
+import modular.bessel_kernel_decay
+import modular.compact_matching_from_gap
+
+-> ktype.refines (n : ℕ) (w m : ℕ → ℤ) : Prop :=
+  ∀ i<n, ∀ j<n, w i<w j → m i<m j
+
++ ktype.count.le (n : ℕ) (P : ℕ → Prop) : dsnear.count_below n P≤n
+  induction n with k ih
+  · unfold dsnear.count_below;omega
+  have e : dsnear.count_below (succ k) P=dsnear.count_below k P+(if P k then 1 else 0) := by rfl
+  rw [e];by_cases a : P k
+  · rw [if_pos a];omega
+  rw [if_neg a];omega
+
++ ktype.rho (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (i : ℕ) :
+    -(n:ℤ)≤dsnear.two_rho n (fun a b => s a=s b) l i ∧ dsnear.two_rho n (fun a b => s a=s b) l i≤(n:ℤ)
+  have a := ktype.count.le n (fun j => s i=s j ∧ l j<l i)
+  have b := ktype.count.le n (fun j => s i=s j ∧ l i<l j)
+  unfold dsnear.two_rho;constructor <;> omega
+
++ ktype.refines.gap (n : ℕ) (ε l : ℕ → ℤ) (h : ℕ) (gap : orb.has_gap n ε l h) (big : 2*n≤h) :
+    ktype.refines n (dsnear.lowest_k_type n (fun i => (ε i:ℝ)) l) (dsnear.param_add_rho n l)
+  intro i hi j hj lt
+  by_cases eq : (ε i:ℝ)=(ε j:ℝ)
+  · have a : l i<l j
+      by_contra u
+      have d : i≠j := by intro r;rw [r] at lt;omega
+      have ne : l i≠l j := by intro r;exact d (gap.1 i hi j hj r)
+      have y := dsnear.lowest.dominant n ε l h gap i hi j hj eq (by omega)
+      omega
+    obtain ⟨x,p⟩ := gap.2.1 i hi
+    obtain ⟨y,q⟩ := gap.2.1 j hj
+    have e := dsnear.param.gap n l j i 1 (by omega)
+    omega
+  obtain ⟨a,b⟩ := ktype.rho n (fun i => (ε i:ℝ)) l i
+  obtain ⟨c,d⟩ := ktype.rho n (fun i => (ε i:ℝ)) l j
+  have v := dsnear.param.separated n ε l h gap i hi j hj eq
+  unfold dsnear.lowest_k_type at lt
+  cases v with e f
+  · omega
+  omega
+
++ bframe.model.refines (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : Mat n n → ℂ) (Q : LaplacePair (Mat n n)) (h : bframe.model n d k a N p l K Q) (rank : Q.d+Q.r=n) :
+    ktype.refines n (dsnear.lowest_k_type n Q.sign l) (dsnear.param_add_rho n l)
+  obtain ⟨ε,e,gap⟩ := h.factors.param
+  have b := bframe.model.gap n d k a N p l K Q h
+  have size := h.factors.count
+  have dim := h.factors.dim
+  rw [rank] at gap size dim;rw [e]
+  apply ktype.refines.gap n ε l Q.gap gap;rw [size] at b;nlinarith
+
+-> ktype.threshold (n : ℕ) (w m : ℕ → ℤ) (t : ℤ) : ℤ :=
+  hmat.int_min_of n (fun i => if t≤w i then m i else hmat.int_max_of n m+1)
+
++ ktype.threshold.spec (n : ℕ) (w m : ℕ → ℤ) (dim : 1≤n) (r : ktype.refines n w m)
+    (t : ℤ) (lt : t≤hmat.int_max_of n w) :
+    hmat.int_min_of n m≤ktype.threshold n w m t ∧ ktype.threshold n w m t≤hmat.int_max_of n m ∧
+    ∀ i<n, (ktype.threshold n w m t≤m i ↔ t≤w i)
+  obtain ⟨a,ha,v⟩ := (hmat.int_max_of_spec n dim w).2
+  have bound := (hmat.int_max_of_spec n dim m).1
+  have p := hmat.int_min_of_spec n dim (fun i => if t≤w i then m i else hmat.int_max_of n m+1)
+  obtain ⟨j,hj,u⟩ := p.2
+  have x := p.1 a ha;rw [if_pos (by omega)] at x
+  have hit : t≤w j
+    by_contra no;rw [if_neg no] at u;omega [bound a ha]
+  rw [if_pos hit] at u
+  unfold ktype.threshold
+  refine ⟨by omega [(hmat.int_min_of_spec n dim m).1 j hj],by omega [bound j hj],?_⟩
+  intro i hi;constructor
+  · intro b;by_contra no;omega [r i hi j hj (by omega)]
+  intro b;have g := p.1 i hi;rw [if_pos b] at g;exact g
+
++ ktype.threshold.minor (n : ℕ) (w m : ℕ → ℤ) (dim : 1≤n) (r : ktype.refines n w m)
+    (t : ℤ) (lt : t≤hmat.int_max_of n w) (A : Mat n n) :
+    cmat.principal_minor n (fun i => ktype.threshold n w m t≤m i) A=cmat.principal_minor n (fun i => t≤w i) A
+  have b := ktype.threshold.spec n w m t dim r lt
+  apply cmat.principal_minor_congr n _ _ A A b.2.2;intro i hi j hj p q;rfl

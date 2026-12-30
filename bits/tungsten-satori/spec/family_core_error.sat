@@ -1,0 +1,3 @@
+import modular.family_core_error
+
+#axioms cfam_sum.core_error

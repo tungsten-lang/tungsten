@@ -1,0 +1,41 @@
+-- A class projection reads integral coordinates on the unmarked
+-- subspace and on the initial part of the flag simultaneously.
+import modular.graded_chart_flat_readings
+import modular.graded_frame_value_index
+import modular.finite_frame_row_basis
+
+-> cuwa.head_projection (n b k : ℕ) (X J : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ w, cfin_place w → ∀ y, (∀ t<n, b+k≤t → y t=complex.zero) →
+    (∀ t<n, w (cmat.apply n (J w) y t)≤1) →
+    (∀ t<b, w (cmat.apply b (ccpa.ginv X w) y t)≤1) ∧ (∀ t<k, w (y (b+t))≤1)
+
++ cuwa.chart_lifts.flat_columns (E : ℂ → Prop) (r n b k h : ℕ) (nf : cnf E r)
+    (len : n=b+(2*k+1)) (H A U B : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H) (iso : cmat.is_unitary n H A)
+    (nz : cmat.det (b+1) U≠complex.zero)
+    (link : ∀ j<h, ∃ y, cuwa.rotate b (cuwa.matrix_graph E (b+1) U) (cuwa.flat b (cmat.col B j)) (cuwa.flat b y))
+    (X J C : (ℂ → ℝ) → ℕ → ℕ → ℂ) (proj : cuwa.head_projection n b k X J)
+    (lifts : cuwa.chart_lifts E n b k h A U J (frame_ring.prod h (fun _ => cuwa.flat_cols b B) C)) :
+    ∃ D, fher.rep E n h D ∧ ∀ w, cfin_place w → ∀ j<h,
+      (∀ i<b, w (frame_ring.prod h (fher.class_coordinates b X B) C w i j)≤1) ∧
+      (∀ i<k, w (D w (b+i) j)≤1) ∧
+      ∀ i<k+1, cmat.apply k (cmat.adj (cuwa.frame_product n b H A))
+        (fun t => complex.mul (complex.neg complex.one) (D w (b+t) j)) i=
+          frame_ring.prod h (fun _ => cuwa.frame_values n b H A B) C w i j
+  obtain ⟨m,P,Y,Z,f,rep,int,read⟩ := lifts
+  have d := fher.rep.mul E r n m h nf _ Z (fher.rep.fixed E r n m nf Y f.target) rep
+  refine ⟨frame_ring.prod m (fun _ => Y) Z,d,?_⟩
+  intro w fw j hj
+  have e : ∀ i<b+1, cmat.apply m (cuwa.target_side b k P Y) (cmat.col (Z w) j) i=
+      cmat.apply h (cuwa.flat_cols b B) (cmat.col (C w) j) i
+    intro i hi; exact read w fw i hi j hj
+  obtain ⟨out,lift⟩ := cuwa.lift_family.local E n b k m (by omega) A U P Y nz f _ _ e
+  have z := cuwa.flat_cols.unmarked E b h U B nz link (cmat.col (C w) j)
+  obtain ⟨head,cut,eq⟩ := cuwa.chart_lift.flat n b k h len H A U B herm pair iso _ _ _ z lift out
+  have good : ∀ t<n, w (cmat.apply n (J w) (cmat.apply m Y (cmat.col (Z w) j)) t)≤1
+    intro t ht; rw [←cmat.apply_mul_rect]; exact (int t ht j hj).integral w fw
+  obtain ⟨a,v⟩ := proj w fw _ cut good
+  refine ⟨?_,v,eq⟩
+  intro i hi; have val := a i hi
+  rw [cmat.apply.agree b _ _ _ head i,←cmat.apply_mul_rect] at val
+  exact val

@@ -1,0 +1,40 @@
+-- Reduce all complex places by the same integral matrix.
+import modular.graded_integral_slice
+import modular.rectangular_entry_bounds
+
++ cuwa.reduced.arch_all (p N M n c : ℕ) (d : ℕ → ℕ) (H L : Mat n n) (X : ℕ → Mat n n)
+    (ok : ctp.field_ok p N) (pos : 1≤M) (dual : cuwa.duality n c d H L)
+    (l : cmat.entries_in (cm_field p N) n L) (fix : ∀ s<euler_totient N, cmat.eq_on n (ckgp.emb_fam p N L s) L)
+    (clear : fher.cleared n M (fun _ => L))
+    (x : ∀ s<euler_totient N, cuwa.unipotent n d (X s) ∧ cmat.is_unitary n H (X s)) :
+    ∃ Q, cuwa.integral_group (cm_field p N) n d H Q ∧ ∃ U : ℕ → Mat n n,
+      (∀ s<euler_totient N, cmat.eq_on n (cmat.mul n (X s) (ckgp.emb_fam p N Q s)) (U s)) ∧
+      (∀ s<euler_totient N, cuwa.unipotent n d (U s) ∧ cmat.is_unitary n H (U s)) ∧
+      ∀ s<euler_totient N, cmat.entry_bound n n (cuwa.parameter n H (U s)) ((M : ℝ)*ctp.round_radius p N)
+  have f := cm_field.subfield p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have all : ∀ t, ∃ Q, cuwa.integral_group (cm_field p N) n d H Q ∧ ∃ U : ℕ → Mat n n,
+      (∀ s<euler_totient N, cmat.eq_on n (cmat.mul n (X s) (ckgp.emb_fam p N Q s)) (U s)) ∧
+      (∀ s<euler_totient N, cuwa.unipotent n d (U s) ∧ cmat.is_unitary n H (U s)) ∧
+      ∀ s<euler_totient N, cuwa.reduced n c t d H (fun z => complex.abs z≤(M : ℝ)*ctp.round_radius p N) (U s)
+    intro t; induction t with k ih
+    · refine ⟨cmat.id,cuwa.integral_group.one _ n d H f,X,?_,x,?_⟩
+      · intro s hs;exact ckgp.emb_fam.one_right p N n s (X s) ok hs
+      intro s hs i hi j hj low
+      rw [cuwa.parameter.low n c d H (X s) dual.forward (x s hs).1 i j hi hj (by omega),complex.abs_zero]
+      unfold ctp.round_radius
+      exact mul_nonneg.real _ _ (cast_nonneg.real M) (mul_nonneg.real _ (1+sqrt (p : ℝ)) (cast_nonneg.real (euler_totient N)) (by linarith [sqrt_nonneg (p : ℝ)]))
+    obtain ⟨Q,q,U,eq,u,r⟩ := ih
+    obtain ⟨A,a,b⟩ := cuwa.reduced.arch_step p N M n c k d H L U ok pos dual u r
+    obtain ⟨R,v,w⟩ := cuwa.slice.integral p N M n c (c+(k+1)) d H L A ok dual l fix clear a
+    set B := fun s => cuwa.slice (c+(k+1)) d (ckgp.emb_fam p N A s) with hB
+    refine ⟨cmat.mul n Q R,cuwa.integral_group.mul _ n d H Q R f q v,fun s => cmat.mul n (U s) (cuwa.point n c d L (B s) (B s)),?_,?_,?_⟩
+    · intro s hs;rw [hB]
+      exact ckgp.emb_fam.extend p N n s (X s) Q R (U s) _ ok hs q.1.2.2 v.1.2.2 (eq s hs) (w s hs)
+    · intro s hs;exact cuwa.point.action n c d H L (U s) (B s) dual (u s hs).1 (u s hs).2
+    intro s hs;rw [hB];exact b s hs
+  obtain ⟨Q,q,U,eq,u,r⟩ := all c
+  refine ⟨Q,q,U,eq,u,?_⟩
+  intro s hs i hi j hj
+  have a := cuwa.duality.grade_le n c d H L dual i hi
+  have b := cuwa.duality.grade_le n c d H L dual j hj
+  exact r s hs i hi j hj (by omega)

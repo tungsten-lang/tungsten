@@ -1,0 +1,31 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Inclusion and unions for predicates. In particular this works
+-- for submodules represented by their underlying predicates.
+import choice
+
+-> wz.sub (X Y : α → Prop) : Prop := ∀ x, X x → Y x
+-> wz.union (S : (α → Prop) → Prop) (x : α) : Prop := ∃ X, S X ∧ X x
+-> wz.chain (S : (α → Prop) → Prop) : Prop :=
+  ∀ X Y, S X → S Y → wz.sub X Y ∨ wz.sub Y X
+
++ wz.refl (X : α → Prop) : wz.sub X X
+  intro x h;exact h
+
++ wz.trans (X Y Z : α → Prop) (a : wz.sub X Y) (b : wz.sub Y Z) : wz.sub X Z
+  intro x h;exact b x (a x h)
+
++ wz.equal (X Y : α → Prop) (a : wz.sub X Y) (b : wz.sub Y X) : X=Y
+  funext x;exact ⟨a x,b x⟩
+
++ wz.inside (S : (α → Prop) → Prop) (X : α → Prop) (h : S X) : wz.sub X (wz.union S)
+  intro x hx;exact ⟨X,h,hx⟩
+
++ wz.least (S : (α → Prop) → Prop) (X : α → Prop)
+    (h : ∀ Y, S Y → wz.sub Y X) : wz.sub (wz.union S) X
+  intro x hx;obtain ⟨Y,y,e⟩ := hx;exact h Y y x e
+
++ wz.split (S : (α → Prop) → Prop) (X : α → Prop) :
+    wz.sub (wz.union S) X ∨ ∃ Y, S Y ∧ ¬wz.sub Y X
+  by_cases h : ∃ Y, S Y ∧ ¬wz.sub Y X
+  · right;exact h
+  left;apply wz.least;intro Y y;by_contra k;exact h ⟨Y,y,k⟩

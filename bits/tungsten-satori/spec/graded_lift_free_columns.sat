@@ -1,0 +1,6 @@
+import modular.graded_lift_free_columns
+
+#axioms cuwa.free_lift.read
+#axioms cuwa.free_lift.paired
+#axioms cuwa.free_lift.identity
+#axioms cuwa.free_lift.first

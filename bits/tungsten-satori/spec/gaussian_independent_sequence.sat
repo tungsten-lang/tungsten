@@ -1,0 +1,8 @@
+import modular.gaussian_independent_sequence
+
+#axioms gr.turn.zero
+#axioms gr.turn.fresh
+#axioms gr.turn.size
+#axioms gr.turn.uniform
+#axioms gr.align
+#axioms gr.turn.pair

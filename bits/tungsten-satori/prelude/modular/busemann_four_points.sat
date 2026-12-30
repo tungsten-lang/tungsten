@@ -1,0 +1,47 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- New/Foundations/Filtration/BusemannPairing.lean at weight one.
+-- D.pair p x y is Lean's beta(y,x). Only the observer y scales.
+import modular.gaussian_cutoff_direction
+import modular.quadratic_scale_bound
+
+-> bp.len (D : GaussianDigits α) (x : α) : ℝ := D.space.dist x D.zero
+
+-> bp.radial (D : GaussianDigits α) : Prop :=
+  (∀ x y, 0≤D.space.dist x y) ∧ (∀ x, D.space.dist x x=0) ∧
+  (∀ x y, D.space.dist x y=D.space.dist y x) ∧ (∀ x, D.scale 0 x=D.zero) ∧
+  (∀ t : ℝ, 0≤t → ∀ x y, D.space.dist (D.scale t x) (D.scale t y)=t*D.space.dist x y) ∧
+  ∀ x y, (D.space.dist x y)^2=(bp.len D x)^2+(bp.len D y)^2-2*D.inner x y
+
+-> bp.four (D : GaussianDigits α) (p : ℕ) : Prop :=
+  (∀ x y, D.inner y x≤D.pair p x y) ∧
+  (∀ t : ℝ, 0≤t → ∀ x y, D.pair p x (D.scale t y)=t*D.pair p x y) ∧
+  ∀ a b x y, 2*(D.pair p b x-D.pair p b y-(D.pair p a x-D.pair p a y))≤
+    (D.space.dist x y)^2+((bp.len D a)^2+(bp.len D b)^2-2*D.pair p b a)
+
++ bp.nonneg (D : GaussianDigits α) (m : bp.radial D) (x : α) : 0≤bp.len D x
+  exact m.1 x D.zero
+
++ bp.zero (D : GaussianDigits α) (m : bp.radial D) : bp.len D D.zero=0
+  exact m.2.1 D.zero
+
++ bp.sym (D : GaussianDigits α) (m : bp.radial D) (x y : α) : D.inner x y=D.inner y x
+  obtain ⟨_,_,sym,_,_,cos⟩ := m
+  have e := cos y x;rw [sym y x] at e;linarith [cos x y]
+
++ bp.pair_zero (D : GaussianDigits α) (p : ℕ) (m : bp.radial D) (f : bp.four D p) (x : α) :
+    D.pair p x D.zero=0
+  have q := f.2.1 0 (by linarith) x x
+  rw [m.2.2.2.1 x,zero_mul.real] at q;exact q
+
++ bp.young (D : GaussianDigits α) (p : ℕ) (m : bp.radial D) (f : bp.four D p) (a b : α) :
+    2*D.pair p b a≤(bp.len D a)^2+(bp.len D b)^2
+  have e := f.2.2 a b a a
+  rw [m.2.1 a] at e;linarith
+
++ bp.scaled (D : GaussianDigits α) (p : ℕ) (m : bp.radial D) (f : bp.four D p)
+    (a b x y : α) (t : ℝ) (ht : 0≤t) :
+    2*t*(D.pair p b x-D.pair p b y-(D.pair p a x-D.pair p a y))≤
+      (t*D.space.dist x y)^2+((bp.len D a)^2+(bp.len D b)^2-2*D.pair p b a)
+  have h := f.2.2 a b (D.scale t x) (D.scale t y)
+  rw [m.2.2.2.2.1 t ht x y,f.2.1 t ht b x,f.2.1 t ht b y,f.2.1 t ht a x,f.2.1 t ht a y] at h
+  linarith

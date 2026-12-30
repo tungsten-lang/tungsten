@@ -1,0 +1,4 @@
+import modular.graded_level_discriminant
+
+#axioms ccm_norm.relative_nat
+#axioms cuwa.full_head.discriminant

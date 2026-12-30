@@ -1,0 +1,4 @@
+import modular.wire_four_point
+
+#axioms wire.pair.lt
+#axioms wire.four_point

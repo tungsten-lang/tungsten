@@ -1,0 +1,31 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- At every point the rank of the values is the increment
+-- of the unrestricted section count. No interpolation or
+-- pre-existing fibre dimension is needed in this argument.
+import modular.affine_increasing_values
+
++ gz.rank (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (r : (σ → Prop) → ℝ) (h : ez.rank P r (E.rank E.top)) (x : τ) (s k : ℕ) :
+    r (gz.values P E x s k)=ez.dims P (E.sec x) (k+1)-ez.dims P (E.sec x) k
+  have e := b.1
+  have l := b.2.2.2.2.1 x
+  have f : ez.O P s 1 (k+1)=ez.null P s (k+1) 0
+    apply e.1.2.2.2.1;intro y;unfold ez.null
+    rw [ez.zero_test P e,e.2.1.2.2 s (k+1) 0 _ e.2.1.2.1]
+  have u : ez.small P (k+1) (E.sec x (k+1)) := l (k+1)
+  have w := h.2 s (k+1) 0 (by omega) _ u (gz.values P E x s k) (by intro y;unfold gz.values ez.val;trivial)
+  rw [←f,←ez.exact P e s _ l (ez.sec_sat P E b x s) k] at w
+  exact w.symm
+
++ gz.ranks (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (r : (σ → Prop) → ℝ) (h : ez.rank P r (E.rank E.top)) (x : τ)
+    (t : ez.finite P E x) (s : ℕ) :
+    cz.limit (fun k => r (gz.values P E x s k)) (E.rank x)
+  have m := ez.sup P E x t;unfold ez.deficit at m
+  have g := dz.initial (ez.dims P (E.sec x)) (E.rank x) (ez.quotient P E x) (ez.less P E b x) m
+  exact cz.congr _ _ _ (cz.increment _ _ _ (cz.sup _ _ g)) (gz.rank P E b r h x s)
+
++ gz.least (f : ℕ → ℝ) (v u : ℝ) (h : cz.limit f v) (l : ∀ k, f k≤u) : v≤u
+  by_contra w
+  obtain ⟨k,b⟩ := h ((v-u)/2) (by linarith)
+  linarith [(b k (by omega)).1,l k]

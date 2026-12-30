@@ -1,0 +1,6 @@
+import modular.taylor_ratio_operators
+
+#axioms zz.inject
+#axioms zz.clear
+#axioms zz.operator
+#axioms zz.sum

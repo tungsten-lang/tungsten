@@ -1,0 +1,36 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Select the integer covering both scales in HeightLowerBound/Main.lean.
+import analysis.classical_landau_osc
+
++ ladder.step (q u : ℝ) (p : 2≤q) (far : log (2*q)≤u) :
+    1≤u ∧ 1≤exp u
+  have a := log_le_sub_one ((1:ℝ)/2) (by linarith)
+  rw [log_div 1 2 (by linarith) (by linarith),log_one] at a
+  have b := (log_le_log 2 q (by linarith) (by linarith)).mpr p
+  rw [log_mul 2 q (by linarith) (by linarith)] at far
+  constructor <;> linarith [exp_ge_one_add u]
+
++ ladder.cover (q u : ℝ) (Q : ℕ) (p : 2≤q) (far : log (2*q)≤u) (cut : (2*q)^2≤(Q:ℝ)) :
+    ∃ t : ℕ, Q≤t ∧ 2*q*exp u≤(t:ℝ) ∧ log (t:ℝ)≤(log (2*(Q:ℝ))+1)*u
+  obtain ⟨l,h⟩ := ladder.step q u p far
+  have qp : 2*q≤(Q:ℝ) := by nlinarith
+  have pq : 0<(Q:ℝ) := by linarith
+  obtain ⟨j,low,hi⟩ := nat_floor.exists ((Q:ℝ)*exp u) (by nlinarith)
+  rw [cast_succ.real] at hi
+  refine ⟨j+1,?_,?_,?_⟩
+  · apply (cast_le.real _ _).mp;rw [cast_succ.real];nlinarith
+  · rw [cast_succ.real];nlinarith
+  rw [cast_succ.real]
+  have b : 0<(j:ℝ)+1 := by linarith [cast_nonneg.real j]
+  have c : (j:ℝ)+1≤2*(Q:ℝ)*exp u := by nlinarith
+  have v := (log_le_log _ (2*(Q:ℝ)*exp u) b (by linarith)).mpr c
+  rw [log_mul (2*(Q:ℝ)) (exp u) (by linarith) (exp_pos u),log_exp] at v
+  nlinarith [log_nonneg (2*(Q:ℝ)) (by linarith)]
+
++ ladder.size (L z e : ℝ) (p : 0<L) (h : L+e≤z) :
+    ∃ r : ℕ, z-L≤((r:ℝ)+1)*L+e ∧ ((r:ℝ)+1)*L+e≤z
+  obtain ⟨r,a,b⟩ := nat_floor.exists ((z-e-L)/L) (div_nonneg.real _ _ (by linarith) (by linarith))
+  rw [cast_succ.real] at b
+  have x := (le_div_iff.real _ _ _ p).mp a
+  have y := (div_lt_iff.real _ _ _ p).mp b
+  exact ⟨r,by linarith,by linarith⟩

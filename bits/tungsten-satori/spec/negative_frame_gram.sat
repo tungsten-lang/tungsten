@@ -1,0 +1,6 @@
+import modular.negative_frame_gram
+
+#axioms cuwa.negative_gram.hermitian
+#axioms cuwa.negative_gram.pairing
+#axioms cuwa.negative_gram.psd
+#axioms cuwa.dual_bound.quadratic

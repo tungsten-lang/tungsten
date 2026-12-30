@@ -1,0 +1,24 @@
+-- One finite list suffices for every column of the directed period.
+import modular.schur_weight_support
+import modular.finite_orbit_cancellation
+import modular.local_transition_support
+
+-> amp.directed_row (pull : α → β → β) (F : β → β → ℝ) (d : ℕ) (p : ℕ → α) (y : β) : ℝ :=
+  ∑ t<d, F y (pull (p t) y)
+
++ amp.directed_sum.table (P : α → Prop) (pull : α → β → β) (F : β → β → ℝ)
+    (d : ℕ) (p : ℕ → α) (y : β) (k : ℕ) (L : ℕ → α) (list : cfam_list P k L)
+    (cover : ∀ a, P a → ∀ z, F (pull a y) z≠0 → cfs.mem k L a) :
+    amp.directed_abs P pull F d p y ∧ amp.directed_sum P pull F d p y=
+      complex.of_real (∑ i<k, amp.directed_row pull F d p (pull (L i) y))
+  have s : ∀ t, cfam_sum P (amp.direction pull F p y t) (csum k (fun i => amp.direction pull F p y t (L i)))
+    intro t;apply cfam_sum.of_list_support P _ k L list
+    intro a ha nz;apply cover a ha (pull (p t) (pull a y))
+    intro h;apply nz;unfold amp.direction;rw [h,complex.of_real_zero]
+  constructor
+  · intro t ht;exact cfam_sum.exists_abs _ _ _ (s t)
+  unfold amp.directed_sum amp.directed_row
+  simp only [←csum.of_real_eq]
+  rw [csum.swap k d]
+  apply csum.congr;intro t ht
+  exact cfam_sum.eq_total P _ _ (s t)

@@ -1,0 +1,4 @@
+import modular.taylor_projective_ratio
+
+#axioms vz.product
+#axioms vz.ratio

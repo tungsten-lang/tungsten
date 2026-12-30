@@ -1,0 +1,37 @@
+-- With a product density the Schur cost is the source energy
+-- times the product of the local ratios, on active pairs.
+import modular.schur_weight_support
+import adelic
+
++ real_prod.power_quotient (n e : ℕ) (F G : ℕ → ℝ) (pos : ∀ i<n, 0<G i) :
+    real_prod n (fun i => (F i)^e)/real_prod n (fun i => (G i)^e)=
+    real_prod n (fun i => (F i/G i)^e)
+  have p : 0<real_prod n (fun i => (G i)^e)
+    apply real_prod.pos; intro i hi; exact pow_pos.real _ _ (pos i hi)
+  apply (div_eq_iff.real _ _ _ (by linarith)).mpr
+  rw [←real_prod.mul]; apply real_prod.congr; intro i hi
+  have g := pow_pos.real (G i) e (pos i hi)
+  rw [div_pow.real,mul_div_cancel.real _ _ (by linarith)]
+
++ amp.schur_weight.product (m n e : ℕ) (Z : β → ℕ → ℂ) (C D : β → Prop)
+    (F : β → ℕ → ℝ) (V : β → ℝ)
+    (prod : ∀ x, V x=real_prod n (fun i => (F x i)^e))
+    (p : ∀ y, amp.cell_length m Z D y≠0 → ∀ i<n, 0<F y i) (x y : β) :
+    amp.schur_weight (amp.cell_length m Z C) (amp.cell_length m Z D) V x y=
+      if amp.cell_length m Z C x=0 ∨ amp.cell_length m Z D y=0 then 0 else
+        l2.energy m (Z x)*real_prod n (fun i => (F x i/F y i)^e)
+  unfold amp.schur_weight
+  by_cases a : amp.cell_length m Z D y=0
+  · have cut : amp.cell_length m Z C x=0 ∨ amp.cell_length m Z D y=0 := by right; exact a
+    rw [if_pos a,if_pos cut]
+  rw [if_neg a]
+  by_cases b : amp.cell_length m Z C x=0
+  · have cut : amp.cell_length m Z C x=0 ∨ amp.cell_length m Z D y=0 := by left; exact b
+    rw [if_pos cut,b]; ring
+  have cut : ¬(amp.cell_length m Z C x=0 ∨ amp.cell_length m Z D y=0)
+    intro bad; cases bad with h h
+    · exact b h
+    exact a h
+  have cell := (amp.cell_length.live m Z C x b).1
+  rw [if_neg cut,prod x,prod y,real_prod.power_quotient n e (F x) (F y) (p y a)]
+  unfold amp.cell_length; rw [if_pos cell,sq_sqrt _ (l2.energy.nonneg m (Z x))]

@@ -1,0 +1,8 @@
+import modular.two_field_quadrature
+
+#axioms amp.cross_matrix.rotate
+#axioms amp.cross_matrix.unitary
+#axioms AmpRule.correlation.list
+#axioms AmpRule.correlation.unitary
+#axioms AmpRule.correlation.second
+#axioms AmpRule.correlation.right_action

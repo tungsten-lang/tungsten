@@ -1,0 +1,61 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Upper minus actual count. Keep the exact logarithm in the
+-- remainder so its integral will be analytic on the open half-plane.
+import modular.bounded_mellin_integrals
+import modular.classical_mellin_prime_series
+
+-> pcount.remainder (q K x : ℝ) : ℝ := mellin.main_mass q + K*log x*exp (log x/2)
+-> pcount.gap (q : ℝ) (Q : ℕ) (K x : ℝ) : ℝ :=
+  mellin.main_mass q*x+pcount.remainder q K x-pcount.smooth q Q von_mangoldt x
+
++ pcount.smooth.cont (q : ℝ) (Q : ℕ) (Λ : ℕ → ℝ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) :
+    landau.cont (pcount.smooth q Q Λ)
+  intro x hx
+  by_cases h : x=1
+  · rw [h];apply continuous_at.congr_near (fun _ => 0) _ 1 1 (by linarith) (continuous_at.const 0 1)
+    intro y v;obtain ⟨l,r⟩ := (abs_lt.real _ _).mp v
+    exact pcount.smooth.zero q Q Λ y (by linarith) (by linarith) (by nlinarith)
+  have g : 1<x := by by_contra a;apply h;linarith
+  have c : ∀ k, continuous_at (fun y => pcount.term q Q Λ y k) x
+    intro k;unfold pcount.term
+    by_cases v : pcount.rough Q k
+    · simp only [if_pos v];apply continuous_at.mul _ _ _ (continuous_at.const (Λ k) x)
+      apply continuous_at.comp (mellin.bump q) (fun y => (k:ℝ)/y) x (mellin.bump.continuous q _ p)
+      have e : (fun y => (k:ℝ)/y)=(fun y => (k:ℝ)*(1/y)) := by funext y;rw [div_def.real]
+      rw [e];exact continuous_at.mul _ _ _ (continuous_at.const (k:ℝ) x) (continuous_at.inv_pos x (by linarith))
+    simp only [if_neg v];exact continuous_at.const 0 x
+  have f : ∀ n : ℕ, continuous_at (fun y => ∑ k<n, pcount.term q Q Λ y (k+1)) x
+    intro n;induction n with m ih
+    · simp only [sum_below_zero];exact continuous_at.const 0 x
+    rw [succ_eq_add_one.nat];simp only [sum_below_succ];exact continuous_at.add _ _ _ ih (c (m+1))
+  apply continuous_at.congr_near _ _ x (x-1) (by linarith) (f (nat_floor (2*q*(2*x))))
+  intro y v;obtain ⟨l,r⟩ := (abs_lt.real _ _).mp v
+  exact pcount.fixed q Q Λ y (2*x) p (by linarith) (by linarith)
+
++ pcount.remainder.cont (q K : ℝ) : landau.cont (pcount.remainder q K)
+  intro x hx;unfold pcount.remainder;continuity [hx]
+
++ pcount.gap.cont (q : ℝ) (Q : ℕ) (K : ℝ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) :
+    landau.cont (pcount.gap q Q K)
+  intro x hx;unfold pcount.gap
+  have a := pcount.remainder.cont q K x hx
+  have b := pcount.smooth.cont q Q von_mangoldt p cut x hx
+  continuity [a,b]
+
++ pcount.remainder.nn (q K : ℝ) (p : 2≤q) (k : 0≤K) (x : ℝ) (hx : 1≤x) :
+    0≤pcount.remainder q K x
+  unfold pcount.remainder
+  have z := mul_nonneg.real _ _ k (log_nonneg x hx)
+  linarith [mellin.main_mass.pos q p,mul_nonneg.real _ (exp (log x/2)) z (by linarith [exp_pos (log x/2)])]
+
++ pcount.gap.nn (q : ℝ) (Q : ℕ) (K : ℝ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (k : 0≤K)
+    (upper : ∀ u, 0<u → pcount.error q Q von_mangoldt u≤K*u) (x : ℝ) (hx : 1≤x) :
+    0≤pcount.gap q Q K x
+  unfold pcount.gap
+  by_cases h : x=1
+  · rw [h,pcount.smooth.zero q Q von_mangoldt 1 (by linarith) (by linarith) (by nlinarith)]
+    linarith [mellin.main_mass.pos q p,pcount.remainder.nn q K p k 1 (by linarith)]
+  have v := upper (log x) (log_pos x (by by_contra a;apply h;linarith))
+  have m := darboux.integral_agrees;unfold darboux.agrees at m
+  unfold pcount.error at v;rw [exp_log x (by linarith),m _ _ _ _ (mellin.bump.mass q p)] at v
+  unfold pcount.remainder;linarith [(div_le_iff.real _ _ _ (exp_pos (log x/2))).mp v]

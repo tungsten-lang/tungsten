@@ -1,0 +1,25 @@
+-- A lower bound from coercivity is available even when a local bound is smaller.
+import modular.relative_gram_energy
+
++ cmat.gram_lower.raise (n : ℕ) (G : ℕ → ℕ → ℂ) (p : ℝ)
+    (base : ∀ v, complex.re (cdot n v v)≤complex.re (cmat.pairing n G v v))
+    (h : cmat.gram_lower n G p) :
+    ∃ q, 1≤q ∧ p≤q ∧ cmat.gram_lower n G q
+  by_cases b : 1≤p
+  · exact ⟨p,b,by linarith,h⟩
+  refine ⟨1,by linarith,by linarith,?_⟩
+  intro v;rw [one_mul.real];exact base v
+
++ amp.normalized_taper_loss (E T R M u v a b ε : ℝ)
+    (pu : 0<u) (pv : 0<v) (ha : 1≤a) (hb : 1≤b) (ua : u≤a) (vb : v≤b)
+    (r : 0≤R) (cost : T≤R) (room : 4*R≤M)
+    (main : (4*E-ε)/(u*v)≤M) (ep : 0<ε) :
+    (2*E+2*T-ε)/(a*b)≤M
+  have p := mul_pos.real u v pu pv
+  have q := mul_pos.real a b (by linarith) (by linarith)
+  have w := mul_le_mul.real u a v b ua vb (by linarith) (by linarith)
+  have z := mul_le_mul.real 1 a 1 b ha hb (by linarith) (by linarith)
+  have m := mul_le_mul_of_nonneg_left.real _ _ M w (by linarith)
+  have n := mul_le_mul_of_nonneg_left.real _ _ M z (by linarith)
+  rw [div_le_iff.real _ _ _ p] at main
+  rw [div_le_iff.real _ _ _ q];linarith

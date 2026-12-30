@@ -1,0 +1,55 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Read the stabilized trace directly. Retain the norm
+-- identity at all arities for use on the closed graph.
+import modular.pencil_gradient_domain
+
+-> nz.map (P : JetGeometry σ η) (E : SectionFamily τ η)
+    (Z : StepLimit τ δ) (U : UnitPencil α δ) (D : ℕ → WeightedSteps τ → α) : δ → α :=
+  nz.value U.U U.B (nz.trace P E Z D)
+
++ nz.realization (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (o : iz.model P E r) (p : ℕ) (g : hz.geometry P E p)
+    (Z : StepLimit τ δ) (C : SectionChart α σ) (U : UnitPencil α δ) (s : ℕ → ℕ)
+    (m : ℕ) (h : nz.base U m) (f : jz.space P E p Z U) (u : jz.contacts P E p Z C U s)
+    (D : ℕ → WeightedSteps τ → α) (j : kz.steps P E r p C D)
+    (d : kz.metric P E r p U.U D) (inc : C.span=iz.span P E r) (t : bz.base C U.U)
+    (l : bz.linear C) (w : ez.stable P C) (c : kz.complete U.U)
+    (k : ℕ) (y : jz.after P p k) (n : ℕ) (i : n≤4)
+    (X : ℕ → α) (v : bz.weights (az.grid C.H C.U (jz.scale p k)) n X)
+    (x : δ) (q : bz.grad U n s X x) :
+    nz.trace P E Z D x (nz.map P E Z U D x) ∧
+      ∀ L, bz.range C.J C.H n X (jz.scale p k) L → ∀ z a, C.H (nz.map P E Z U D x) z a ↔
+        a=C.J.zero ∨ ∃ r0 : ℕ, jz.scale p k*z≤bz.top n L-(r0:ℝ) ∧
+          C.span r0 (bz.gamma C.J C.H n X (jz.scale p k) L r0) a
+  have pos := jz.positive p g.1.1.1 k
+  have short := nz.stable P E r o g.2.2.1 p g.1.1.1 Z U f D d h.1.1 h.1.2.1
+  have base := nz.grid P E r b o p g Z C U s m h f u D j inc X k
+  unfold nz.map
+  constructor
+  · have good : bz.weights C.U n X := by intro r1 j1;exact (v r1 j1).1
+    obtain ⟨M,v0⟩ := bz.cover C U.U t n X good _ pos
+    obtain ⟨a0,g0,r1⟩ := base (fun _ => M) n y i ⟨t,l,w,pos,v,v0⟩ x q
+    rw [nz.at _ _ _ h.1.1 h.1.2.1 c short x a0 g0];exact g0
+  intro L r1
+  obtain ⟨a0,g0,r2⟩ := base L n y i ⟨t,l,w,pos,v,r1⟩ x q
+  rw [nz.at _ _ _ h.1.1 h.1.2.1 c short x a0 g0];exact r2
+
++ nz.tables (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (o : iz.model P E r) (p : ℕ) (g : hz.geometry P E p)
+    (Z : StepLimit τ δ) (C : SectionChart α σ) (U : UnitPencil α δ) (s : ℕ → ℕ)
+    (m : ℕ) (h : nz.base U m) (f : jz.space P E p Z U) (u : jz.contacts P E p Z C U s)
+    (D : ℕ → WeightedSteps τ → α) (j : kz.steps P E r p C D)
+    (d : kz.metric P E r p U.U D) (inc : C.span=iz.span P E r) (t : bz.base C U.U)
+    (l : bz.linear C) (w : ez.stable P C) (c : kz.complete U.U) :
+    ∀ L : ℝ, ∃ a, 0<a ∧ L≤a ∧ ∀ n, n≤4 →
+      bz.table C U (nz.map P E Z U D) n s a ∧
+      ∀ X, bz.weights (az.grid C.H C.U a) n X → ∀ x, bz.grad U n s X x → ∃ v, nz.trace P E Z D x v
+  obtain ⟨M,ok⟩ := jz.fixes P.A p g.1 4
+  intro L;obtain ⟨k,h0,g0⟩ := jz.large p g.1.1.1 M L
+  refine ⟨jz.scale p k,jz.positive p g.1.1.1 k,g0,?_⟩
+  intro n i;have step := nz.realization P E r b o p g Z C U s m h f u D j d inc t l w c k (ok k h0) n i
+  constructor
+  · intro X v x q;have z := step X v x q
+    have e := nz.length P E r o g.2.2.1 p g.1.1.1 Z U f D d h.1.1 h.1.2.1 _ _ z.1
+    exact ⟨by intro r0;linarith,z.2⟩
+  intro X v x q;exact ⟨nz.map P E Z U D x,(step X v x q).1⟩

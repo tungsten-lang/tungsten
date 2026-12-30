@@ -1,0 +1,50 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Compare two columns with the same horizontal coordinate.
+-- The error remains in every grade shared by the two columns.
+import modular.taylor_diagonal_powers
+
++ sz.slide (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (o : iz.model M E r) (j : ez.stable M C) (l : bz.linear C)
+    (z : α) (d : ℝ) (u x y : σ)
+    (p : C.H z d (C.J.add u x)) (q : C.H z d (C.J.add u y)) :
+    ∃ e, C.H z d e ∧ C.J.add x e=y
+  have a : ∀ v, M.A.J.coord 3 v=M.A.J.zero := by rw [j.1];exact l.2.1
+  obtain ⟨b,h,f⟩ := nz.inverse M E r o a (C.H z d) (j.2.1 z d) _ p
+  rw [j.1] at f
+  refine ⟨C.J.add b (C.J.add u y),l.2.2.2.1 _ _ _ _ h q,?_⟩
+  have m := l.1
+  rw [←m.2.2.1 b u y,←m.2.2.1,m.2.1 x, m.2.2.1 b u x,f,m.1]
+
++ sz.move (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (o : iz.model M E r) (j : ez.stable M C) (l : bz.linear C)
+    (z : α) (d : ℝ) (u v x y : σ)
+    (p : C.H z d (C.J.add u x)) (q : C.H z d (C.J.add u y))
+    (b : C.H z d (C.J.add v x)) : C.H z d (C.J.add v y)
+  obtain ⟨e,h,f⟩ := sz.slide M E r C o j l z d u x y p q
+  rw [←f,←l.1.2.2.1];exact l.2.2.2.1 _ _ _ _ b h
+
++ sz.through (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (o : iz.model M E r) (j : ez.stable M C) (l : bz.linear C)
+    (z : α) (d : ℝ) (u v x y : σ) (i s : ℕ) (ne : i≠s)
+    (p : C.H z d (C.J.add u x)) (q : C.H z d (C.J.add u y))
+    (b : C.H z d (C.J.add v (ez.delta M.A i s x))) :
+    C.H z d (C.J.add v (ez.delta M.A i s y))
+  obtain ⟨e,h,f⟩ := sz.slide M E r C o j l z d u x y p q
+  have a := o.1.1.1.1
+  have g : ez.delta M.A i s (C.J.add x e)=C.J.add (ez.delta M.A i s x) (ez.delta M.A i s e)
+    rw [←j.1];unfold ez.delta;rw [a.1.2.2.2.2,a.2.2.1,bz.join M.A.J a.1]
+  rw [←f,g,←l.1.2.2.1]
+  exact l.2.2.2.1 _ _ _ _ b ((j.2.2 i s ne z d e).mpr h)
+
+-> sz.graph (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ)
+    (I J : σ → Prop) (z : α) (d : ℝ) : Prop :=
+  ∀ x y, C.H z d (C.J.add (U x) (V y)) ↔ sz.ann A I x ∧ sz.cong A J x y
+
+-> sz.mark (M : JetGeometry σ η) (C : SectionChart α σ) (A : CommRing σ)
+    (U V : σ → σ) (I : σ → Prop) (z : α) (d : ℝ) (i s : ℕ) (c : σ) : Prop :=
+  ∀ x, sz.ann A I x → C.H z d (C.J.add (U (A.mul c x)) (ez.delta M.A i s (V x)))
+
++ sz.self (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ)
+    (I J : σ → Prop) (z : α) (d : ℝ) (g : sz.graph C A U V I J z d)
+    (x : σ) (hx : sz.ann A I x) : C.H z d (C.J.add (U x) (V x))
+  exact (g x x).mpr ⟨hx,by intro y hy;rfl⟩

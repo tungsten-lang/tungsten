@@ -1,0 +1,3 @@
+import modular.bounded_cell_samples
+
+#axioms amp.bounded_cells

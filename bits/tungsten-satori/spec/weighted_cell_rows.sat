@@ -1,0 +1,6 @@
+import modular.weighted_cell_rows
+
+#axioms cfam_sum.product_rows
+#axioms amp.cell.rows
+#axioms amp.weighted_sum.rows
+#axioms amp.weighted_sum.unfold

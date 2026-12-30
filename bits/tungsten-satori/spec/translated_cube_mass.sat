@@ -1,0 +1,5 @@
+import modular.translated_cube_mass
+
+#axioms folner.collect
+#axioms folner.mass
+#axioms folner.mass.weighted

@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Reduction is absent from the overlap hypothesis. The ordinary
+-- prefix norm is the common layer mass times the digit count.
+import modular.gaussian_orbit_support
+
++ go.flag (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α) (R : α → α → ℝ)
+    (m : bp.radial D) (b : go.base D p g P R) (hp : 0<p)
+    (r N : ℕ) (V : FiniteDraw (ℕ → GaussInt)) (v : gi.uniform V (p^N) g)
+    (d e : ℕ → ℝ → ℝ) (hd : pw.good d) (he : pw.good e) (s : ∀ k u, d k u+e k u=1)
+    (mu : go.measure D p g P r N d e) :
+    oc.flag D N (go.space P V r) (go.path P V r d) (go.path P V r e)
+  obtain ⟨L,metric⟩ := mu
+  have q : ∀ n, n≤N → ∀ i, (bp.len D (go.path P V r d n i))^2=(n:ℝ)*L
+    intro n hn i
+    rw [←bp.diag D m];exact (metric _ (gr.turn.uniform V _ g v i) n n hn hn).2 (by omega)
+  refine ⟨?_,?_,?_, ?_,?_,?_⟩
+  · intro i
+    have z : go.low r 0=0 := by unfold go.low;omega
+    have y : go.high r 0=0 := by unfold go.high;omega
+    unfold go.path go.layer ms.stack;rw [z,y,pw.no_digits,b.1]
+  · intro n hn i
+    rw [go.total D p g P b.2.1 hp r N V v d e hd he s n hn i]
+    exact ⟨go.at_layer P _ r n d hd,go.at_layer P _ r n pw.one pw.one.good⟩
+  · intro n hn i;exact go.mixed D p g P b.2.1 hp r N V v d e hd he n hn i
+  · intro n hn i j;rw [q n hn i,q n hn j]
+  · intro n hn i;rw [q n (by omega) i]
+    exact (metric _ (gr.turn.uniform V _ g v i) n (n+1) (by omega) (by omega)).2 (by omega)
+  intro n l hn hl i;exact (metric _ (gr.turn.uniform V _ g v i) n l hn hl).1
+
++ go.flat (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α)
+    (m : bp.radial D) (c : bp.cone D) (add : ms.addition D p g P) (hp : 0<p)
+    (r N : ℕ) (V : FiniteDraw (ℕ → GaussInt)) (v : gi.uniform V (p^N) g)
+    (d e : ℕ → ℝ → ℝ) (hd : pw.good d) (he : pw.good e) :
+    oc.flat D N (go.space P V r) (go.path P V r d) (go.path P V r e)
+  intro n hn i w hw;obtain ⟨x,y,hx,hy,eq⟩ := hw
+  rw [eq]
+  exact ms.products_of_add D p g P m c add _ _ _ (go.uniform V p g N hp v r n i hn) x y d e hx hy hd he

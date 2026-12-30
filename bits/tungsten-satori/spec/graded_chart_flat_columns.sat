@@ -1,0 +1,3 @@
+import modular.graded_chart_flat_columns
+
+#axioms cuwa.chart_lifts.flat_columns

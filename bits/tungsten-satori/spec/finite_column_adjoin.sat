@@ -1,0 +1,4 @@
+import modular.finite_column_adjoin
+
+#axioms frame_ring.adjoin.mul
+#axioms frame_ring.adjoin.solve

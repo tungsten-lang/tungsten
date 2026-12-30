@@ -1,0 +1,21 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The characteristic travels with the observer.
+import modular.affine_pullback_atlas
+import modular.parabolic_fibre_observers
+
+-> hz.data (D : JetAtlas ρ σ τ η) (P : UnitPencil α δ) (V : δ → α)
+    (i : ℕ) (T : OrbitTriple α) (p : ℕ) : Prop :=
+  az.fibre P V ∧ ∃ C : SectionChart α σ, ∃ l b r, SectionAtlas.jets D.base l=C.J ∧ bz.base C P.U ∧ bz.linear C ∧
+    az.tests P V C.a b ∧ az.space P.U C.a C.H r (C.B^2) ∧ hz.atlas D l C P r V (bz.nodes T i) p
+
+-> hz.triple (D : JetAtlas ρ σ τ η) (P : UnitPencil α δ) (F : ℕ → δ → α)
+    (T : OrbitTriple α) (g : δ) (p : ℕ) : Prop :=
+  yx.distinct T ∧ yx.triple P T g ∧ ∀ i, yx.last T<i → hz.data D P (F i) i T p
+
++ hz.recover (D : JetAtlas ρ σ τ η) (P : UnitPencil α δ) (m : ℕ) (h : yx.base P m)
+    (F : ℕ → δ → α) (T : OrbitTriple α) (g : δ) (p : ℕ) (s : hz.triple D P F T g p) :
+    yx.recoverable P F T g
+  apply gz.recover D P m h F T g
+  refine ⟨s.1,s.2.1,?_⟩;intro i l
+  obtain ⟨v,C,k,b,r,e,j,a,tests,space,tabs⟩ := s.2.2 i l
+  exact ⟨v,C,k,b,r,e,j,a,tests,space,hz.atlas_data D k C P r (F i) _ p tabs⟩

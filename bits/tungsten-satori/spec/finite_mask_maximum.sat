@@ -1,0 +1,8 @@
+import modular.finite_mask_maximum
+
+#axioms finite_max.by_code
+#axioms finite_mask.exists
+#axioms finite_mask.pick.spec
+#axioms finite_mask.value.nn
+#axioms finite_mask.value.change
+#axioms finite_mask.value.stable

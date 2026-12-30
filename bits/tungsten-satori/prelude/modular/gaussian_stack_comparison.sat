@@ -1,0 +1,43 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- From the full-period geometry to both period laws in the
+-- Gaussian RH construction. The argument uses no order premise.
+import modular.period_two_sided_comparison
+import modular.gaussian_period_geometry
+
+-> ms.side (D : GaussianDigits α) (p g : ℕ) (c : ℝ) (P : PeriodPair α) : Prop :=
+  ms.regular D p g P ∧ gr.shear D p g c (ms.first P) ∧ pw.full D p g (ms.first P)
+
+-> ms.periods (D : GaussianDigits α) (Z : GaussianStrips α) (p : ℕ) : Prop :=
+  ∀ g : ℕ, 0<g → ∀ c : ℝ, 0<c → ∃ P,
+    pw.charts D Z p g c (ms.first P) (ms.first (ms.flip P)) ∧
+    ms.side D p g c P ∧ ms.side D p g c (ms.flip P) ∧ ms.pythagoras D p g P
+
+-> ms.laws (D : GaussianDigits α) (Z : GaussianStrips α) (U : ℝ) : Prop :=
+  ∀ p : ℕ, U<(p:ℝ) → 100≤p → prime p →
+    bp.four D p ∧ gi.isometric D Z p ∧ ms.periods D Z p
+
++ ms.one (D : GaussianDigits α) (p g : ℕ) (c : ℝ) (hp : 0<p) (fr : bp.frame D p)
+    (P : PeriodPair α) (h : ms.side D p g c P) : gr.side D p g c (ms.first P)
+  have geo := h.1.1
+  exact ⟨⟨ms.central D p g P fr geo,ms.column D p g hp P fr geo,h.2.1⟩,h.2.2,ms.exact D p g P fr geo⟩
+
++ ms.orbits (D : GaussianDigits α) (Z : GaussianStrips α) (p : ℕ) (hp : 0<p) (fr : bp.frame D p)
+    (h : ms.periods D Z p) : gr.orbits D Z p
+  intro g pg c hc
+  obtain ⟨P,charts,l,r,py⟩ := h g pg c hc
+  have order := ms.order D p g hp P fr l.1.1 l.1.2.1 l.1.2.2
+  refine ⟨ms.first P,ms.first (ms.flip P),charts,ms.one D p g c hp fr P l,
+    ms.one D p g c hp fr _ r,order,?_⟩
+  exact ms.together D p g hp fr P l.1 r.1 py
+
++ ms.shears (D : GaussianDigits α) (Z : GaussianStrips α) (U : ℝ)
+    (v : D.space.valid) (m : bp.radial D) (cone : bp.cone D) (info : gi.information D)
+    (laws : ms.laws D Z U) : gr.geometry D Z U
+  intro p top big prime
+  obtain ⟨f,iso,periods⟩ := laws p top big prime
+  exact ⟨f,iso,ms.orbits D Z p (by omega) ⟨v,m,cone,info,f⟩ periods⟩
+
++ ms.local (D : GaussianDigits α) (Z : GaussianStrips α) (U : ℝ)
+    (v : D.space.valid) (m : bp.radial D) (cone : bp.cone D) (info : gi.information D)
+    (mass : gi.measures D Z) (laws : ms.laws D Z U) : gi.local D U
+  exact gr.local D Z U m cone info mass (ms.shears D Z U v m cone info laws)

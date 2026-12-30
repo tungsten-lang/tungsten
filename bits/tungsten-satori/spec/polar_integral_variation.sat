@@ -1,0 +1,7 @@
+import modular.polar_integral_variation
+
+#axioms dsnear.polar.term.cost
+#axioms dsnear.polar.term.variation
+#axioms dsnear.polar.integral.variation
+#axioms dsnear.compact.norm.power
+#axioms dsnear.psi.variation

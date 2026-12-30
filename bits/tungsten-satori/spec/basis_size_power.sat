@@ -1,0 +1,3 @@
+import modular.basis_size_power
+
+#axioms bframe.basis.power_size

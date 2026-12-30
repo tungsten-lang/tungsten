@@ -1,0 +1,6 @@
+import modular.subgroup_weight_total
+
+#axioms amp.orbit_share.factor_const
+#axioms amp.orbit_share.fold
+#axioms amp.orbit_share.factor_range
+#axioms cfam_sum.vanishes

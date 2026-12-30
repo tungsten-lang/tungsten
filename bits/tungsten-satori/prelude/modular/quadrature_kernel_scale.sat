@@ -1,0 +1,58 @@
+-- Calibrate the normalization by moving a single inner region into a larger one.
+import modular.quadrature_kernel_selection
+
++ amp.kernel_mass.calibrate (n m : ℕ) (X Y : ℕ → α) (a d : ℕ → ℝ) (K : ℕ → ℕ → ℝ)
+    (u : α → ℝ) (L δ : ℝ)
+    (na : ∀ i<n, 0≤a i) (nd : ∀ j<m, 0≤d j)
+    (mass : amp.kernel_mass n m X Y a d K u L δ)
+    (P Q : α → Prop)
+    (live : ∀ j<m, Q (Y j) → u (Y j)≠0)
+    (into : ∀ i<n, ∀ j<m, Q (Y j) → K i j≠0 → P (X i)) :
+    (L-δ)*amp.region m Y d Q≤2*amp.region n X a P
+  obtain ⟨nn,row,left,right⟩ := mass
+  have low : (L-δ)*amp.region m Y d Q≤∑ j<m, ∑ i<n, a i*((if Q (Y j) then d j else 0)*K i j)
+    unfold amp.region;rw [←sum_const_mul.real];apply sum_le.real;intro j hj
+    have eq : (∑ i<n, a i*((if Q (Y j) then d j else 0)*K i j))=(if Q (Y j) then d j else 0)*(∑ i<n, a i*K i j)
+      rw [←sum_const_mul.real];apply sum_congr.real;intro i hi;ring
+    rw [eq];by_cases h : Q (Y j)
+    · rw [if_pos h]
+      have z := (abs_le.real _ _).mp (right j hj (live j hj h))
+      have v : L-δ≤∑ i<n, a i*K i j := by linarith [z.2]
+      linarith [mul_le_mul_of_nonneg_right.real _ _ _ v (nd j hj)]
+    rw [if_neg h];linarith
+  rw [sum_below.swap.real] at low
+  apply le_trans.real _ _ _ low
+  unfold amp.region;rw [←sum_const_mul.real];apply sum_le.real;intro i hi
+  have upper : (∑ j<m, a i*((if Q (Y j) then d j else 0)*K i j))≤
+      ∑ j<m, (if P (X i) then a i else 0)*(d j*K i j)
+    apply sum_le.real;intro j hj
+    have z : 0≤(if P (X i) then a i else 0)*(d j*K i j)
+      apply mul_nonneg.real
+      · by_cases h : P (X i)
+        · rw [if_pos h];exact na i hi
+        rw [if_neg h];linarith
+      exact mul_nonneg.real _ _ (nd j hj) (nn i hi j hj)
+    by_cases q : Q (Y j)
+    · rw [if_pos q]
+      by_cases e : K i j=0
+      · rw [e];linarith
+      rw [if_pos (into i hi j hj q e)];linarith
+    rw [if_neg q];linarith
+  apply le_trans.real _ _ _ upper
+  rw [sum_const_mul.real]
+  by_cases p : P (X i)
+  · rw [if_pos p];linarith [mul_le_mul_of_nonneg_left.real _ _ _ (row i hi) (na i hi)]
+  rw [if_neg p];linarith
++ amp.kernel_mass.cap (n m : ℕ) (X Y : ℕ → α) (a d : ℕ → ℝ) (K : ℕ → ℕ → ℝ)
+    (u : α → ℝ) (L δ : ℝ)
+    (na : ∀ i<n, 0≤a i) (nd : ∀ j<m, 0≤d j)
+    (mass : amp.kernel_mass n m X Y a d K u L δ)
+    (P Q : α → Prop)
+    (live : ∀ j<m, Q (Y j) → u (Y j)≠0)
+    (into : ∀ i<n, ∀ j<m, Q (Y j) → K i j≠0 → P (X i))
+    (T : ℝ) (pos : 0<amp.region m Y d Q)
+    (norm : 2*amp.region n X a P≤(T-δ)*amp.region m Y d Q) : L≤T
+  have a := amp.kernel_mass.calibrate n m X Y a d K u L δ na nd mass P Q live into
+  by_contra large
+  have v : 0<L-T := by linarith
+  linarith [mul_pos.real _ _ v pos]

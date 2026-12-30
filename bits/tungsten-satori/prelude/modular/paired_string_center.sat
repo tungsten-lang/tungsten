@@ -1,0 +1,26 @@
+-- At the central column the step occurs to the zeroth power.
+-- Integrality only uses the central norm parameter.
+import modular.paired_string_integral
+
++ cuwa.string.center (b k : ℕ) (c e z y : ℂ) :
+    cuwa.string b k c e z y (b+k)=c
+  unfold cuwa.string
+  have power : ∀ t, cpow_nat t 0=complex.one := by intro t; rfl
+  have sub : b+k-(b+k)=0 := by omega
+  rw [if_neg (by omega),if_pos (by omega),sub,power,complex.mul_one]
+
++ cuwa.string.paired_center (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (b k : ℕ) (σ : ℕ → ℕ) (direct : Prop) (N x : ℂ) (hn : N≠complex.zero)
+    (int : w N≤1) (i : ℕ) :
+    let c := complex.inv (complex.neg N) in
+    let a := if direct then cuwa.string b k complex.one c (complex.neg x) x
+      else cuwa.string b k c complex.one x (complex.neg x) in
+    w (cuwa.back σ a i (b+k))≤1
+  unfold cuwa.back
+  by_cases eq : i=σ (b+k)
+  · rw [if_pos eq]; by_cases t : direct
+    · rw [if_pos t,cuwa.string.center,complex.inv_one,cpadic_place.one p w pw]; linarith
+    have neg : complex.neg N≠complex.zero
+      intro z; apply hn; rw [←complex.neg_neg N,z]; ring
+    rw [if_neg t,cuwa.string.center,complex.inv_inv _ neg,cpadic_place.neg_val p w pw]; exact int
+  rw [if_neg eq,cpadic_place.zero p w pw]; norm_num

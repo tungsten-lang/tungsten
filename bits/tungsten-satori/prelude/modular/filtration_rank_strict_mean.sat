@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Strictness of the mean from the integral of the ranks.
+-- Only the smaller profile needs left continuity.
+import modular.filtration_rank_gap
+
+-> az.decreasing (f : ℝ → ℝ) : Prop := ∀ x y, x≤y → f y≤f x
+-> az.left (f : ℝ → ℝ) : Prop :=
+  ∀ t e : ℝ, 0<e → ∃ l, l<t ∧ f l≤f t+e
+
++ az.large (p q l t : ℝ) : ∃ R : ℝ, 0≤R ∧ p≤R ∧ q≤R ∧ -R≤l ∧ t≤R
+  set a := max p q with ea
+  set b := max (-l) t with eb
+  set c := max a b with ec
+  have i : p≤a := by rw [ea];exact le_max_left.real _ _
+  have j : q≤a := by rw [ea];exact le_max_right.real _ _
+  have k : -l≤b := by rw [eb];exact le_max_left.real _ _
+  have m : t≤b := by rw [eb];exact le_max_right.real _ _
+  have n : a≤c := by rw [ec];exact le_max_left.real _ _
+  have o : b≤c := by rw [ec];exact le_max_right.real _ _
+  have r := le_max_right.real 0 c
+  refine ⟨max 0 c,le_max_left.real _ _,?_,?_,?_,?_⟩ <;> linarith
+
++ az.strict (f g : ℝ → ℝ) (d x y : ℝ) (s : az.mean f d x) (u : az.mean g d y)
+    (a : az.decreasing f) (b : az.decreasing g) (c : az.left f)
+    (le : ∀ t, f t≤g t) (m : y≤x) : ∀ t, f t=g t
+  intro t;by_contra bad
+  have i : 0<(g t-f t)/2 := by linarith [le t]
+  obtain ⟨l,lt,v⟩ := c t _ i
+  have j := mul_pos.real (g t-f l) (t-l) (by linarith) (by linarith)
+  set e := (g t-f l)*(t-l)/3 with eq
+  have p : 0<e := by rw [eq];linarith
+  obtain ⟨L,r⟩ := s e p
+  obtain ⟨M,k⟩ := u e p
+  obtain ⟨R,n,lr,mr,lo,hi⟩ := az.large L M l t
+  obtain ⟨I,h,h1,h2⟩ := r R lr n
+  obtain ⟨J,w,w1,w2⟩ := k R mr n
+  have z := az.gap f g (-R) R l t (f l) (g t) I J le lo (by linarith) hi (by intro q lq qt;exact ⟨a l q lq,b q t qt⟩) h w
+  linarith

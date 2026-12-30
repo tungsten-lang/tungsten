@@ -1,0 +1,33 @@
+-- A common neighborhood for a frame cut and a local coefficient test.
+import modular.matrix_peak_neighborhood
+import modular.bessel_orbit_moment
+import modular.matrix_subsequence_criterion
+import algebra.unitary_basis
+
++ bframe.orbit.near_identity (n : ℕ) (W : Mat n n) (reg : cmat.det n W≠complex.zero)
+    (F : ℕ → Mat n n) (h : cmat.tends n F cmat.id) :
+    ∃ k, ∀ t, k≤t → cmat.radius n (bframe.orbit n W (F t) cmat.id)≤1+sqrt (n : ℝ)
+  set X := fun t => chsp.trunc n (cmat.mul n cmat.id (F t)) with hX
+  have e : ∀ t, cmat.eq_on n (F t) (X t)
+    intro t i hi j hj
+    have d := chsp.trunc.eq n (cmat.mul n cmat.id (F t))
+    rw [hX,d i hi j hj,cmat.mul_id_left n (F t) i j hi]
+  have c := cmat.tends.congr n F X cmat.id cmat.id h e (cmat.eq_on_refl n cmat.id)
+  have u := cmat.tends.in_basis n W X cmat.id c
+  obtain ⟨k,b⟩ := cmat.tends.radius_bound n _ _ u
+  have one := cmat.in_basis.one n W cmat.id reg (cmat.eq_on_refl n cmat.id)
+  rw [cmat.radius.congr n _ _ one,cmat.radius.id,hX] at b
+  unfold bframe.orbit bframe.matrix; exact ⟨k,b⟩
+
++ bframe.orbit.peak_ball (n : ℕ) (W : Mat n n) (reg : cmat.det n W≠complex.zero)
+    (H : Mat n n) (m : ℕ) (v : ℕ → ℂ) (X : Mat n n → ℕ → ℂ)
+    (test : ∀ F : ℕ → Mat n n, (∀ t, cmat.is_unitary n H (F t)) → cmat.tends n F cmat.id →
+      ∀ j<m, ctends_to (fun t => X (F t) j) (X cmat.id j))
+    (a : ℝ) (p : 0<a) (bound : a≤16*complex.re (cdot m v (X cmat.id))) :
+    ∃ δ : ℝ, 0<δ ∧ ∀ Y, cmat.is_unitary n H Y → cmat.radius n (dsnear.mat_sub Y cmat.id)≤δ →
+      a≤32*complex.re (cdot m v (X Y)) ∧ cmat.radius n (bframe.orbit n W Y cmat.id)≤1+sqrt (n : ℝ)
+  apply cmat.neighborhood n (cmat.is_unitary n H) (fun Y => a≤32*complex.re (cdot m v (X Y)) ∧ cmat.radius n (bframe.orbit n W Y cmat.id)≤1+sqrt (n : ℝ))
+  intro F u h
+  obtain ⟨i,b⟩ := bframe.orbit.near_identity n W reg F h
+  obtain ⟨j,c⟩ := cdot.half_test m v (fun t => X (F t)) (X cmat.id) (test F u h) a p bound
+  refine ⟨i+j,?_⟩; intro t ht; exact ⟨c t (by omega),b t (by omega)⟩

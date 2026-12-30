@@ -1,0 +1,53 @@
+-- The upper triangular action on the distinguished columns normalizes their pointwise stabilizer.
+import modular.bessel_frame_group
+import modular.bessel_matrix_inverse
+import modular.compact_matrix_approximation
+import modular.graded_fixed_frame_shape
+import modular.graded_string_support
+import modular.matrix_double_coset_quotient
+
++ cuwa.fixes_frame.conjugate (n b k : ℕ) (A S : ℕ → ℕ → ℂ) (room : b+k<n)
+    (nz : cmat.det n A≠complex.zero) (a : cuwa.string_block n b k A) (s : cuwa.fixes_frame n b k S) :
+    cuwa.fixes_frame n b k (cmat.mul n (cmat.inv n A) (cmat.mul n S A))
+  apply cuwa.fixes_frame.quotient n b k room A _ nz
+  intro i hi j hj
+  rw [←cmat.mul_id_left n A i (b+j) hi]
+  unfold cmat.mul;apply csum.congr;intro t ht
+  by_cases in0 : b≤t ∧ t≤b+k
+  · have e : S i t=cmat.id i t
+      have q := s i hi (t-b) (by omega [in0.1,in0.2])
+      have z : b+(t-b)=t := by omega [in0.1]
+      rw [z] at q;exact q
+    rw [e]
+  have e := cuwa.string_block.early n b k A j t room a hj ht (by intro h;apply in0;exact ⟨h.1,by omega [h.2]⟩)
+  have ne : t≠b+j := by intro h;apply in0;constructor <;> omega
+  rw [e];unfold cmat.id;rw [if_neg ne,complex.mul_zero,complex.mul_zero]
+
++ cuwa.fixes_frame.transport (n b k : ℕ) (room : b+k<n) (A S X Y Z T : ℕ → ℕ → ℂ)
+    (nz : cmat.det n A≠complex.zero) (a : cuwa.string_block n b k A) (s : cuwa.fixes_frame n b k S)
+    (shift : cmat.eq_on n (cmat.mul n S X) Y)
+    (x : cmat.eq_on n (cmat.mul n A Z) X) (y : cmat.eq_on n (cmat.mul n A T) Y) :
+    ∃ V, cuwa.fixes_frame n b k V ∧ cmat.eq_on n (cmat.mul n V Z) T
+  have v := cuwa.fixes_frame.conjugate n b k A S room nz a s
+  refine ⟨cmat.mul n (cmat.inv n A) (cmat.mul n S A),v,?_⟩
+  have e : cmat.eq_on n (cmat.mul n (cmat.mul n S A) Z) (cmat.mul n A T)
+    intro i hi j hj;rw [cmat.mul_assoc,cmat.mul_congr_right n S _ X i j (by intro t ht;exact x t ht j hj),shift i hi j hj,y i hi j hj]
+  intro i hi j hj
+  rw [cmat.mul_assoc,cmat.mul_congr_right n (cmat.inv n A) _ (cmat.mul n A T) i j (by intro t ht;exact e t ht j hj)]
+  exact cmat.solve_left_entry n (cmat.inv n A) A T (by intro r hr t ht;exact cmat.inv_mul_eq_id n A nz r hr t ht) i j hi
+
+
++ unitary.of_right_translate (n : ℕ) (H S X Y : ℕ → ℕ → ℂ)
+    (a : cmat.det n X≠complex.zero) (b : cmat.det n Y≠complex.zero)
+    (u : cmat.is_unitary n H X) (v : cmat.is_unitary n H Y)
+    (p : cmat.eq_on n (cmat.mul n S X) Y) :
+    cmat.det n S≠complex.zero ∧ cmat.is_unitary n H S
+  have d := cmat.det_congr n (cmat.mul n S X) Y (by intro i hi j hj;exact p i hi j hj)
+  rw [cmat.det_mul] at d
+  constructor
+  · intro z;apply b;rw [←d,z,complex.zero_mul]
+  have eq : cmat.eq_on n S (cmat.mul n Y (cmat.inv n X))
+    intro i hi j hj
+    rw [←cmat.cancel_right_entries n S X (cmat.inv n X) (by intro r hr t ht;exact cmat.mul_inv_eq_id n X a r hr t ht) i j hj]
+    exact cmat.mul_congr_left n (cmat.mul n S X) Y (cmat.inv n X) i j (by intro t ht;exact p i hi t ht)
+  exact unitary.representative n H _ _ eq (unitary.mul_mem n H _ _ v (unitary.inverse_mem n H X a u))

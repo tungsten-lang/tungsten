@@ -1,0 +1,47 @@
+-- Read a row of the pulled back form by the support of a column.
+import modular.weighted_split_chart
+
++ cuwa.chart_id.conj (r t : ℕ) : complex.conj (cmat.id r t)=cmat.id r t
+  unfold cmat.id
+  by_cases h : r=t
+  · rw [if_pos h]; apply complex.ext <;> simp
+  rw [if_neg h]; apply complex.ext <;> simp
+
++ cuwa.pull_one (n i j r u : ℕ) (hr : r<n) (hu : u<n)
+    (H B : ℕ → ℕ → ℂ) (x : ℝ) (c : ℂ)
+    (col : ∀ t<n, B t i=complex.mul (complex.of_real x) (cmat.id r t))
+    (row : ∀ t<n, H r t=complex.mul c (cmat.id u t)) :
+    cmat.pull_metric n B H i j=complex.mul (complex.of_real x) (complex.mul c (B u j))
+  have a : ∀ t<n, cmat.adj B i t=complex.mul (complex.of_real x) (cmat.id r t)
+    intro t ht; unfold cmat.adj
+    rw [col t ht,complex.conj_mul,complex.conj_of_real,cuwa.chart_id.conj]
+  have l : cmat.mul n H B r j=complex.mul c (B u j) := cuwa.row_apply n H r u hu c row (fun t => B t j)
+  unfold cmat.pull_metric; rw [cmat.mul_assoc,←l]
+  exact cuwa.row_apply n (cmat.adj B) i r hr (complex.of_real x) a (fun t => cmat.mul n H B t j)
+
++ cuwa.pull_pair (n b k t : ℕ) (len : n=b+(2*k+1)) (ht : t<k)
+    (H B : ℕ → ℕ → ℂ) (rows : cuwa.split_rows n b k H) (x s : ℝ) (i j : ℕ)
+    (col : ∀ r<n, B r i=cuwa.chart_pair b k t x s r) :
+    cmat.pull_metric n B H i j=complex.add
+      (complex.mul (complex.of_real (sqrt x)) (B (b+2*k-t) j))
+      (complex.mul (complex.of_real (cuwa.chart_late x s)) (B (b+t) j))
+  have a : ∀ r<n, cmat.adj B i r=cuwa.chart_pair b k t x s r
+    intro r hr; unfold cmat.adj; rw [col r hr]
+    unfold cuwa.chart_pair; rw [complex.conj_add,complex.conj_mul,complex.conj_mul,complex.conj_of_real,complex.conj_of_real,cuwa.chart_id.conj,cuwa.chart_id.conj]
+  have e : cmat.mul n H B (b+t) j=B (b+2*k-t) j
+    have h := rows (b+t) (by omega) (by omega) (by omega)
+    have v : 2*(b+k)-(b+t)=b+2*k-t := by omega
+    rw [v] at h
+    rw [←cmat.mul_id_left n B (b+2*k-t) j (by omega)]
+    unfold cmat.mul; apply csum.congr; intro r hr; rw [h r hr]
+  have l : cmat.mul n H B (b+2*k-t) j=B (b+t) j
+    have h := rows (b+2*k-t) (by omega) (by omega) (by omega)
+    have v : 2*(b+k)-(b+2*k-t)=b+t := by omega
+    rw [v] at h
+    rw [←cmat.mul_id_left n B (b+t) j (by omega)]
+    unfold cmat.mul; apply csum.congr; intro r hr; rw [h r hr]
+  unfold cmat.pull_metric; rw [cmat.mul_assoc,←e,←l]
+  rw [←cmat.mul_id_left n (cmat.mul n H B) (b+t) j (by omega),←cmat.mul_id_left n (cmat.mul n H B) (b+2*k-t) j (by omega)]
+  unfold cmat.mul
+  rw [←csum.scale_left,←csum.scale_left,←csum.add]
+  apply csum.congr; intro r hr; rw [a r hr]; unfold cuwa.chart_pair; ring

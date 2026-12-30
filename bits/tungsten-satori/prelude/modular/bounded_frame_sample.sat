@@ -1,0 +1,63 @@
+-- No quantitative threshold is needed on the entire moving
+-- matrix. Its Frobenius bound gives a common sample radius.
+import modular.bessel_capped_orbit
+import modular.matrix_radius_solution
+import modular.bessel_frame_inverse
+
++ cmat.radius.transport (n : ℕ) (W X A Z : Mat n n) (C L : ℝ)
+    (w : cmat.det n W≠complex.zero) (x : cmat.det n X≠complex.zero)
+    (z : cmat.det n Z≠complex.zero)
+    (eq : cmat.eq_on n (cmat.mul n X W) (cmat.mul n (cmat.mul n W A) Z))
+    (c : cmat.radius n (cmat.inv n X)≤C) (l : cmat.radius n A≤L) :
+    cmat.radius n (cmat.inv n Z)≤C*L*bframe.distortion n W
+  have rel := cmat.transport_column n X W (cmat.mul n W A) Z x z eq
+  have h := cmat.radius.solve n W (cmat.inv n Z) _ w rel
+  have e := cmat.radius.mul n (cmat.inv n X) (cmat.mul n W A)
+  have a := cmat.radius.mul n W A
+  have p := mul_le_mul_of_nonneg_left.real _ _ _ l (cmat.radius.nn n W)
+  have cp : 0≤C := by linarith [cmat.radius.nn n (cmat.inv n X)]
+  have u := mul_le_mul.real _ _ _ _ c (le_trans.real _ _ _ a p) (cmat.radius.nn n (cmat.mul n W A)) cp
+  have v := mul_le_mul_of_nonneg_left.real _ _ _ (le_trans.real _ _ _ e u) (cmat.radius.nn n (cmat.inv n W))
+  unfold bframe.distortion;linarith
+
+-> bframe.sample_radius (n : ℕ) (W H : Mat n n) (C L : ℝ) : ℝ :=
+  C*L*bframe.distortion n W*(1+bframe.distortion n H)
+
++ bframe.orbit.sample (n : ℕ) (W H Z A : Mat n n) (C L : ℝ) (s : ℕ → ℝ)
+    (w : cmat.det n W≠complex.zero) (h : cmat.det n H≠complex.zero)
+    (z : cmat.det n Z≠complex.zero) (u : cmat.is_unitary n H Z)
+    (hs : cmat.is_sign_vec n s) (un : cmat.is_indef_unitary n s (bframe.orbit n W Z A))
+    (cut : cmat.radius n (bframe.orbit n W Z A)≤C) (l : cmat.radius n A≤L) :
+    cmat.radius n Z≤bframe.sample_radius n W H C L ∧
+      cmat.radius n (cmat.inv n Z)≤bframe.sample_radius n W H C L
+  have x := (cmat.indef_unitary_inv_eq n s hs (bframe.orbit n W Z A) un).1
+  have c := cmat.radius.inv n s hs (bframe.orbit n W Z A) un
+  rw [←c] at cut
+  have e := bframe.orbit.relation n W Z A w
+  have v := cmat.radius.transport n W (bframe.orbit n W Z A) A Z C L w x z e cut l
+  have p := cmat.radius.from_inverse n H Z h z u
+  have d := mul_le_mul_of_nonneg_right.real _ _ _ v (bframe.distortion.nn n H)
+  unfold bframe.sample_radius
+  have base := cmat.radius.nn n (cmat.inv n Z)
+  have low := cmat.radius.nn n Z
+  constructor <;> linarith
+
++ bframe.ambient.sample (n d k : ℕ) (N C L : ℝ) (W : Mat n n) (K : (ℕ → ℕ → ℂ) → ℂ)
+    (Q : LaplacePair (ℕ → ℕ → ℂ)) (Z A : Mat n n) (g : bframe.ambient n d k N W K Q)
+    (size : n=d+(2*k+2)) (pos : 1≤N) (hs : cmat.is_sign_vec n Q.sign)
+    (z : cmat.det n Z≠complex.zero) (un : cmat.is_unitary n (bframe.metric d k N) Z)
+    (a : bframe.member d k N A) (cut : cmat.radius n (bframe.orbit n W Z A)≤C) (l : cmat.radius n A≤L) :
+    cmat.radius n Z≤bframe.sample_radius n W (bframe.metric d k N) C L ∧
+      cmat.radius n (cmat.inv n Z)≤bframe.sample_radius n W (bframe.metric d k N) C L
+  have nz : complex.of_real N≠complex.zero
+    intro e
+    have v : complex.re (complex.of_real N)=complex.re complex.zero := by rw [e]
+    simp at v;linarith
+  have h : cmat.det n (bframe.metric d k N)≠complex.zero
+    unfold bframe.metric;rw [size,cmat.det_block_diag,cmat.det_id,complex.one_mul]
+    exact bframe.form.regular k _ nz
+  have u : cmat.is_indef_unitary n Q.sign (bframe.orbit n W Z A)
+    have v : cmat.is_unitary n (bframe.metric d k N) A := by rw [size];exact a.unit
+    unfold bframe.orbit
+    exact bframe.matrix.isometry n W _ Q.sign g.regular g.gram _ (unitary.mul_mem n (bframe.metric d k N) A Z v un)
+  exact bframe.orbit.sample n W (bframe.metric d k N) Z A C L Q.sign g.regular h z un hs u cut l

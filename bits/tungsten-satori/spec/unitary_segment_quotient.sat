@@ -1,0 +1,8 @@
+import modular.unitary_segment_quotient
+
+#axioms ktype.segment.adj
+#axioms ktype.segment.left
+#axioms ktype.segment.gram
+#axioms ktype.quotient.unit
+#axioms ktype.line.real
+#axioms ktype.line.an

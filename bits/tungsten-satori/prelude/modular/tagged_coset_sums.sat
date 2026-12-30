@@ -1,0 +1,69 @@
+-- Sum the live part of a finite list by tags. If each tag lies
+-- in a coset, it can be charged at any representative of that coset.
+import modular.hua_color_partition
+import modular.orbit_share_subsums
+
++ cfam_list.tags (D live : α → Prop) (f : α → ℝ) (M : ℕ) (tag : α → ℕ)
+    (supp : ∀ x, D x → f x≠0 → live x) (ran : ∀ x, live x → tag x<M)
+    (B : ℝ) (nn : 0≤B)
+    (pay : ∀ n X, cfam_list D n X → 0<n → (∀ i<n, live (X i)) →
+      (∀ i<n, tag (X 0)=tag (X i)) → (∑ i<n, f (X i))≤B)
+    (r : ℕ) (A : ℕ → α) (list : cfam_list D r A) :
+    (∑ t<r, f (A t))≤(M:ℝ)*B
+  set P := fun j t => live (A t) ∧ tag (A t)=j with hP
+  have split : ∀ t<r, f (A t)=∑ j<M, if P j t then f (A t) else 0
+    intro t ht; rw [hP]
+    by_cases a : live (A t)
+    · have e : ∀ j<M, (if live (A t) ∧ tag (A t)=j then f (A t) else 0)=f (A t)*(if j=tag (A t) then 1 else 0)
+        intro j hj; by_cases h : tag (A t)=j
+        · rw [if_pos ⟨a,h⟩,if_pos h.symm]; ring
+        rw [if_neg (by intro v; exact h v.2),if_neg (by intro v; exact h v.symm)]; ring
+      rw [sum_below.congr _ _ M e,sum_below.single.real (fun _ => f (A t)) M _ (ran _ a)]
+    have zero : f (A t)=0 := by by_contra nz; exact a (supp _ (list.1 t ht) nz)
+    rw [zero]; symm; apply sum_below.eq_zero.real; intro j hj; rw [if_neg (by intro v; exact a v.1)]
+  rw [sum_below.congr _ _ r split,sum_swap_real (fun t j => if P j t then f (A t) else 0) r M,←sum_const.real]
+  apply sum_le.real; intro j hj
+  obtain ⟨p,mem,inj,onto⟩ := card_pred.enumerate (P j) r
+  rw [hua.sum_enum _ r _ p mem inj onto (fun t => f (A t))]
+  set n := card_pred r (P j) with hn
+  by_cases pos : 0<n
+  · have good : ∀ i<n, live (A (p i)) ∧ tag (A (p i))=j
+      intro i hi; have z := (mem i hi).2; rw [hP] at z; exact z
+    have sub : cfam_list D n (fun i => A (p i))
+      constructor
+      · intro i hi; exact list.1 _ (mem i hi).1
+      intro i hi t ht ne; exact list.2 _ (mem i hi).1 _ (mem t ht).1 (by intro e; exact ne (inj i hi t ht e))
+    apply pay n (fun i => A (p i)) sub pos (fun i hi => (good i hi).1)
+    intro i hi; rw [(good 0 pos).2,(good i hi).2]
+  have e : n=0 := by omega
+  rw [e,sum_below_zero]; exact nn
++ cfam_list.tagged_cosets (D U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (sub : cspa.sub D U one mul inv)
+    (live good : α → Prop) (f : α → ℝ) (M : ℕ) (tag : α → ℕ)
+    (supp : ∀ x, D x → f x≠0 → live x) (ran : ∀ x, live x → tag x<M)
+    (same : ∀ x y, live x → live y → tag x=tag y → U (mul (inv x) y))
+    (rep : ∀ x, live x → ∃ a, D a ∧ good a ∧ U (mul (inv a) x))
+    (B : ℝ) (nn : 0≤B)
+    (pay : ∀ a, D a → good a → ∀ n X, cfam_list U n X → (∑ i<n, f (mul a (X i)))≤B)
+    (r : ℕ) (A : ℕ → α) (list : cfam_list D r A) :
+    (∑ t<r, f (A t))≤(M:ℝ)*B
+  have cancel : ∀ a b, D a → D b → mul a (mul (inv a) b)=b
+    intro a b ha hb; rw [←g.assoc a _ b ha (g.inv_in a ha) hb,g.mul_inv a ha,g.one_mul b hb]
+  have each : ∀ n X, cfam_list D n X → 0<n → (∀ i<n, live (X i)) →
+      (∀ i<n, tag (X 0)=tag (X i)) → (∑ i<n, f (X i))≤B
+    intro n X p pos hit eq
+    obtain ⟨a,ha,ok,cos⟩ := rep _ (hit 0 pos)
+    have h : cfam_list U n (fun j => mul (inv a) (X j))
+      constructor
+      · intro i hi
+        have t := sub.mul_in _ _ cos (same _ _ (hit 0 pos) (hit i hi) (eq i hi))
+        rw [g.assoc _ _ _ (g.inv_in a ha) (p.1 0 pos) (g.mul_in _ _ (g.inv_in _ (p.1 0 pos)) (p.1 i hi)),cancel _ _ (p.1 0 pos) (p.1 i hi)] at t
+        exact t
+      intro i hi j hj ne e
+      apply p.2 i hi j hj ne
+      rw [←cancel a _ ha (p.1 i hi),e,cancel a _ ha (p.1 j hj)]
+    have le := pay a ha ok n (fun j => mul (inv a) (X j)) h
+    have e : ∀ i<n, f (X i)=f (mul a (mul (inv a) (X i)))
+      intro i hi; rw [cancel a _ ha (p.1 i hi)]
+    rw [sum_below.congr _ _ n e]; exact le
+  exact cfam_list.tags D live f M tag supp ran B nn each r A list

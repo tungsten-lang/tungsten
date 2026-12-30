@@ -1,0 +1,35 @@
+-- Pull the row coefficients back along the square class frame.
+-- In these coordinates only the scalar error remains.
+import modular.graded_modulus_inverse
+import modular.graded_row_approximation
+
++ cuwa.row_remainder.value (b k g : ℕ) (pos : 1≤g) (z : ℂ)
+    (J Z X Y G U V : ℕ → ℕ → ℂ) (i j : ℕ)
+    (move : ∀ t<k, cmat.mul b J G i t=U i t)
+    (hit : complex.sub (cmat.mul b J X i j) (cmat.mul b J Y i j)=
+      complex.add (complex.mul (ccm_box.den g) (cmat.mul k U Z i j)) (complex.mul (complex.conj z) (V i j))) :
+    cmat.mul b J (cuwa.row_remainder k (ccm_box.den g) Z X Y G) i j=
+      complex.mul (complex.mul (complex.inv (ccm_box.den g)) (complex.conj z)) (V i j)
+  have eq : cmat.mul b J (cuwa.row_remainder k (ccm_box.den g) Z X Y G) i j=
+      complex.sub (complex.mul (complex.inv (ccm_box.den g)) (complex.sub (cmat.mul b J X i j) (cmat.mul b J Y i j))) (cmat.mul b J (cmat.mul k G Z) i j)
+    unfold cuwa.row_remainder cmat.mul
+    rw [←csum.sub,←csum.scale_left,←csum.sub]
+    apply csum.congr; intro t ht; ring
+  rw [eq,hit,←cmat.mul_rect_assoc,cmat.mul_congr_left k _ U Z i j move]
+  have cancel : ∀ a t x y : ℂ, complex.sub (complex.mul a (complex.add (complex.mul t x) y)) x=
+      complex.add (complex.sub (complex.mul (complex.mul a t) x) x) (complex.mul a y)
+    intro a t x y; ring
+  rw [cancel,complex.inv_mul_cancel _ (ccm_box.den_ne_zero g pos)]; ring
+
++ cuwa.row_test.value (b k g d : ℕ) (pos : 1≤g) (z : ℂ)
+    (J Z X Y G U V : ℕ → ℕ → ℂ) (i j : ℕ)
+    (move : ∀ t<k, cmat.mul b J G i t=U i t)
+    (hit : ∀ t<d, complex.sub (cmat.mul b J X i t) (cmat.mul b J Y i t)=
+      complex.add (complex.mul (ccm_box.den g) (cmat.mul k U Z i t)) (complex.mul (complex.conj z) (V i t))) :
+    cmat.mul b J (cuwa.row_test k d (ccm_box.den g) Z X Y G) i j=cmat.mul d V
+      (cmat.scalar_multiple (complex.mul (complex.inv (ccm_box.den g)) (complex.conj z)) (cmat.inv d Z)) i j
+  unfold cuwa.row_test; rw [←cmat.mul_rect_assoc]
+  have eq : ∀ t<d, cmat.mul b J (cuwa.row_remainder k (ccm_box.den g) Z X Y G) i t=
+      cmat.scalar_multiple (complex.mul (complex.inv (ccm_box.den g)) (complex.conj z)) V i t
+    intro t ht; exact cuwa.row_remainder.value b k g pos z J Z X Y G U V i t move (hit t ht)
+  rw [cmat.mul_congr_left d _ _ _ i j eq,cmat.scalar_multiple_mul,cmat.mul_scalar_multiple]

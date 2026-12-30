@@ -1,0 +1,41 @@
+-- A change at depth r acts additively through that depth on
+-- string rows. The upper left unitary block need not be trivial.
+import modular.cayley_grade_change
+
++ cuwa.layer.string_left (n b k r : ℕ) (U X : Mat n n) (u : cuwa.string_block n b k U)
+    (x : cuwa.layer n r (cuwa.string_grade b k) X) (i j : ℕ)
+    (hi : i<n) (hj : j<n) (start : b≤i) (low : j≤i+r) (last : b≤j) :
+    cmat.mul n U X i j=X i j
+  rw [←cmat.mul_id_left n X i j hi]
+  unfold cmat.mul;apply csum.congr;intro l hl
+  by_cases h : cuwa.string_grade b k i<cuwa.string_grade b k l
+  · have e : cuwa.string_grade b k j<cuwa.string_grade b k l+r
+      unfold cuwa.string_grade at h ⊢
+      rw [if_neg (by omega)] at h
+      rw [if_neg (by omega)];omega
+    rw [x l hl j hj e,complex.mul_zero,complex.mul_zero]
+  have no : ¬cuwa.string_order b k i l
+    intro t;obtain a | a := t
+    · exact h a
+    have z := a.1;omega
+  rw [u i hi l hl no]
+
++ cuwa.layer.string_change (n b k r : ℕ) (U X : Mat n n) (pr : 0<r)
+    (u : cuwa.string_block n b k U) (x : cuwa.layer n r (cuwa.string_grade b k) X) (i j : ℕ)
+    (hi : i<n) (hj : j<n) (start : b≤i) (low : j≤i+r) (last : b≤j) :
+    cmat.mul n U (cuwa.cayley n X) i j=complex.sub (U i j) (complex.add (X i j) (X i j))
+  have d : cuwa.strict n (cuwa.string_grade b k) X := by intro a ha f hf h;exact x a ha f hf (by omega)
+  have eq := cuwa.cayley_right n X (cuwa.unipotent.det n (cuwa.string_grade b k) _ (cuwa.strict.add n _ X d))
+  have a : cuwa.string_block n b k (cuwa.cayley n X)
+    intro s hs t ht no
+    exact cuwa.strict.image n (cuwa.string_grade b k) X d s hs t ht (by intro lt;apply no;left;exact lt)
+  set V := cmat.mul n U (cuwa.cayley n X) with hV
+  have v : cuwa.string_block n b k V := by rw [hV];exact cuwa.string_block.mul n b k U _ u a
+  have t : cmat.mul n V (cuwa.madd cmat.id X) i j=cmat.mul n U (cuwa.msub cmat.id X) i j
+    rw [hV,cmat.mul_assoc];apply cmat.mul_congr_right;intro l hl;exact eq l hl j hj
+  rw [cuwa.mul_add_r,cuwa.mul_sub_r,cmat.mul_id_right n V i j hj,cmat.mul_id_right n U i j hj,cuwa.layer.string_left n b k r V X v x i j hi hj start low last,cuwa.layer.string_left n b k r U X u x i j hi hj start low last] at t
+  have solve : ∀ a b z, complex.add a z=complex.sub b z → a=complex.sub b (complex.add z z)
+    intro a b z e
+    have h : a=complex.sub (complex.add a z) z := by ring
+    rw [h,e];ring
+  exact solve _ _ _ t

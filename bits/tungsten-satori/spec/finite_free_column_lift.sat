@@ -1,0 +1,5 @@
+import modular.finite_free_column_lift
+
+#axioms cslg.free_lift.compact
+#axioms ccpa.ginv.transpose_cong
+#axioms cslg.free_lift.injective

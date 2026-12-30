@@ -1,0 +1,38 @@
+-- The leading columns of the split basis span the entire kernel.
+import modular.matrix_coordinate_dimensions
+
++ cmat.apply.split_read (n p m : ℕ) (A V Y : ℕ → ℕ → ℂ)
+    (z : ∀ i<m, ∀ j<p, cmat.mul n A V i j=complex.zero) (x : ℕ → ℂ) (i : ℕ) (hi : i<m) :
+    cmat.apply n A (cmat.apply (p+m) (cmat.from_cols p V Y) x) i=
+      cmat.apply m (cmat.mul n A Y) (fun j => x (p+j)) i
+  have e : cmat.mul n A (cmat.from_cols p V Y)=cmat.from_cols p (cmat.mul n A V) (cmat.mul n A Y)
+    funext r; funext j; unfold cmat.mul cmat.from_cols; by_cases lt : j<p
+    · simp only [if_pos lt]
+    simp only [if_neg lt]
+  have a : cmat.apply p (cmat.mul n A V) x i=complex.zero
+    unfold cmat.apply; apply csum.zero_of_all_zero; intro j hj; rw [z i hi j hj,complex.zero_mul]
+  rw [←cmat.apply_mul_rect,e,cmat.apply_from_cols,a,complex.zero_add]
+
++ cmat.col_span.split_kernel (n p m : ℕ) (size : p+m=n) (A V Y : ℕ → ℕ → ℂ)
+    (reg : cmat.det n (cmat.from_cols p V Y)≠complex.zero)
+    (z : ∀ i<m, ∀ j<p, cmat.mul n A V i j=complex.zero)
+    (full : cmat.det m (cmat.mul n A Y)≠complex.zero) (x : ℕ → ℂ) :
+    cmat.col_span n p V x ↔ ∀ i<m, cmat.apply n A x i=complex.zero
+  constructor
+  · intro mem i hi; obtain ⟨v,h⟩ := mem
+    rw [cmat.apply.agree n A x _ h i,←cmat.apply_mul_rect]
+    unfold cmat.apply; apply csum.zero_of_all_zero; intro j hj; rw [z i hi j hj,complex.zero_mul]
+  intro zero
+  set v := cmat.apply n (cmat.inv n (cmat.from_cols p V Y)) x with hv
+  have e : ∀ i<n, cmat.apply (p+m) (cmat.from_cols p V Y) v i=x i
+    intro i hi; rw [hv,size]
+    have id : cmat.eq_on n (cmat.mul n (cmat.from_cols p V Y) (cmat.inv n (cmat.from_cols p V Y))) cmat.id := cmat.mul_inv_eq_id n _ reg
+    exact cmat.apply.undo n _ _ id x i hi
+  have late : ∀ j<m, v (p+j)=complex.zero
+    apply cmat.inj_cols.of_det m _ full (fun j => v (p+j))
+    intro i hi
+    rw [←cmat.apply.split_read n p m A V Y z v i hi,cmat.apply.agree n A _ x e i,zero i hi]
+  refine ⟨v,?_⟩; intro i hi
+  have a := e i hi
+  rw [cmat.apply_from_cols,cmat.apply_zero_on m Y (fun j => v (p+j)) late i,complex.add_zero] at a
+  exact a.symm

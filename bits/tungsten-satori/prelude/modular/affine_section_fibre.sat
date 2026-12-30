@@ -1,0 +1,47 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Form the fibre as the closed increasing union of
+-- section values. The generic rank calculation and the
+-- section deficit force the rank of this union.
+import modular.affine_evaluation_limit
+
+-> gz.upper (P : JetGeometry σ η) (r : (σ → Prop) → ℝ)
+    (A : ℕ → σ → Prop) (B : σ → Prop) : Prop :=
+  P.ok B ∧ (∀ k y, A k y → B y) ∧ is_sup (set.range (fun k => r (A k))) (r B)
+
+-> gz.complete (P : JetGeometry σ η) (r : (σ → Prop) → ℝ) : Prop :=
+  (∀ V, P.ok V → V P.A.J.zero) ∧
+  (∀ k U, ez.small P k U → ∀ s, P.ok (ez.val P k U s)) ∧
+  ∀ A, (∀ i, P.ok (A i)) → (∀ i y, A i y → A (i+1) y) → ∃ B, gz.upper P r A B
+
+-> gz.fibre (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (x : τ) (s : ℕ) : σ → Prop :=
+  choice (gz.upper P r (gz.values P E x s))
+
++ gz.build (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (r : (σ → Prop) → ℝ) (h : gz.complete P r) (x : τ) (s : ℕ) :
+    gz.upper P r (gz.values P E x s) (gz.fibre P E r x s)
+  unfold gz.fibre;apply choice.spec
+  apply h.2.2 _ _ (gz.grow P E b x s)
+  intro i
+  have w : ez.small P (i+1) (E.sec x (i+1)) := b.2.2.2.2.1 x (i+1)
+  exact h.2.1 (i+1) _ w s
+
++ gz.dimension (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (r : (σ → Prop) → ℝ) (h : ez.rank P r (E.rank E.top)) (m : gz.complete P r)
+    (x : τ) (t : ez.finite P E x) (s : ℕ) :
+    r (gz.fibre P E r x s)=E.rank x
+  have z := (gz.build P E b r m x s).2.2
+  have a := gz.least _ _ _ (gz.ranks P E b r h x t s) (is_sup.range_ge _ _ z)
+  have d := (is_sup.range_le_iff _ _ (E.rank x) z).mpr
+  have u : ∀ i, r (gz.values P E x s i)≤E.rank x
+    intro i;rw [gz.rank P E b r h];exact ez.less P E b x i
+  linarith [d u]
+
++ gz.geometry (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (r : (σ → Prop) → ℝ) (h : ez.rank P r (E.rank E.top)) (m : gz.complete P r) :
+    fz.geometry P E r (gz.fibre P E r)
+  refine ⟨b,h,?_⟩;intro x t
+  have o := gz.build P E b r m x
+  refine ⟨⟨fun i => (o i).1,fun i => m.1 _ (o i).1,gz.dimension P E b r h m x t⟩,?_⟩
+  intro k y l i
+  exact (o i).2.1 k _ (gz.unfold P E b x k y l i)

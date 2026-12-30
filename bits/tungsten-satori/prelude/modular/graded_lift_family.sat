@@ -1,0 +1,48 @@
+-- Inverting the coordinate map on its initial columns produces
+-- rational pairs on the link, in the chart of the rotated target.
+import modular.graded_lift_relation
+import modular.cm_matrix_reindex
+
+prop_structure cuwa.lift_family (E : ℂ → Prop) (n b k m : ℕ) (A U X Y : ℕ → ℕ → ℂ) :=
+  source : ∀ i<n, ∀ j<m, E (X i j)
+  target : ∀ i<n, ∀ j<m, E (Y i j)
+  image : ∀ i<n, ∀ j<m, cmat.mul n A X i j=Y i j
+  tails : ∀ i<n, b+k<i → ∀ j<m, X i j=complex.zero ∧ Y i j=complex.zero
+  graph : ∀ i<b+1, ∀ j<m, cuwa.target_side b k X Y i j=cmat.mul (b+1) U (cuwa.other_side b k X Y) i j
+
++ cuwa.lift.family (E : ℂ → Prop) (f : csubfield E) (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
+    (H A D Q U : ℕ → ℕ → ℂ) (c : ℂ) (nz : c≠complex.zero)
+    (herm : cmat.eq_on n (cmat.adj H) H) (unit : cmat.is_unitary n H A)
+    (fixed : ∀ i<k, ∀ t<n, H (b+i) t=cmat.id (b+2*k-i) t)
+    (mid : ∀ t<n, H (b+k) t=complex.mul c (cmat.id (b+k) t))
+    (pair : cuwa.pair_coordinates E n b k p A D Q)
+    (eq : cuwa.link E n b k A=cuwa.rotate b (cuwa.matrix_graph E (b+1) U))
+    (gl : cmat.gl_over E n A) (reg : cmat.gl_over E n (cuwa.lift n b k p H A c)) :
+    let Y := cmat.inv n (cuwa.lift n b k p H A c) in
+    let X := cmat.mul n (cmat.inv n A) Y in
+    cuwa.lift_family E n b k (k-p+b+1) A U X Y ∧
+      ∀ i<b+1, ∀ j<k-p+b+1, cuwa.target_side b k X Y i j=cmat.id (k-p+i) j
+  set Y := cmat.inv n (cuwa.lift n b k p H A c) with hY
+  set X := cmat.mul n (cmat.inv n A) Y with hX
+  have ainv := cmat.field_inverse.of_det E f n A gl.1 gl.2
+  have inv : cmat.field_inverse E n (cuwa.lift n b k p H A c) Y
+    rw [hY]; exact cmat.field_inverse.of_det E f n _ reg.1 reg.2
+  have mem : ∀ i<n, ∀ j<n, E (X i j)
+    rw [hX]; exact cuwa.mul_mem E f.1 n _ Y ainv.inverse_entries inv.inverse_entries
+  have img : ∀ j, ∀ i<n, cmat.mul n A X i j=Y i j
+    intro j i hi; rw [hX,←cmat.mul_assoc,cmat.mul_congr_left n _ cmat.id Y i j (ainv.right i hi),cmat.mul_id_left n Y i j hi]
+  have bot : ∀ j<k-p+b+1, ∀ i<p+k, cmat.mul n (cuwa.lift n b k p H A c) Y (k-p+b+1+i) j=complex.zero
+    intro j hj i hi; rw [inv.right _ (by omega) j (by omega)]; unfold cmat.id; rw [if_neg (by omega)]
+  have read : ∀ j, ∀ i<b+1, cuwa.target_side b k X Y i j=cmat.mul n (cuwa.lift n b k p H A c) Y (k-p+i) j
+    intro j i hi; exact cuwa.lift.target n b k p len H A X Y c nz herm unit mid j (img j) i hi
+  refine ⟨⟨?_,?_,?_,?_,?_⟩,?_⟩
+  · intro i hi j hj; exact mem i hi j (by omega)
+  · intro i hi j hj; exact inv.inverse_entries i hi j (by omega)
+  · intro i hi j hj; exact img j i hi
+  · intro i hi lo j hj
+    exact cuwa.lift.vanish E n b k p len le H A D Q X Y c herm unit fixed pair j (img j) (bot j hj) i hi lo
+  · intro i hi j hj
+    have r := cuwa.lift.relation E n b k p len le H A D Q X Y c nz herm unit fixed mid pair j (by intro t ht; exact mem t ht j (by omega)) (img j) (bot j hj)
+    have link := cuwa.rotate.congr E n b k A (cmat.col (cuwa.target_side b k X Y) j) _ _ r (read j)
+    rw [eq,cuwa.rotate.twice] at link; exact link.2 i hi
+  intro i hi j hj; rw [read j i hi,inv.right _ (by omega) j (by omega)]

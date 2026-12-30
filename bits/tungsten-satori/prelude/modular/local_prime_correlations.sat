@@ -1,0 +1,32 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A prime contributes the average over the d Frobenius labels.
+-- Powers of the cutoff prime instead give the depth correction.
+import modular.rational_prime_weights
+import modular.two_scale_refund
+
+-> ladder.fraction (q x : ℝ) (d : ℕ) (label : ℕ → ℕ → ℕ) (n m σ k : ℕ) : ℝ :=
+  (∑ i<d, if σ=label k i then 1 else 0)*
+    darboux.integral 1 (2*q) (mellin.stack_product q ((k:ℝ)/x) m n)*(1/(d:ℝ))
+
+-> ladder.rebate (q x : ℝ) (r n m : ℕ) : ℝ :=
+  ((r:ℝ)-(n:ℝ))*ladder.length q 1 n+((r:ℝ)-(m:ℝ))*ladder.length q x m
+
+-> ladder.gains (q x : ℝ) (Q d : ℕ) (label : ℕ → ℕ → ℕ) (r n m σ : ℕ) : ℕ → ℝ :=
+  ladder.local_gain Q (nat_floor (2*q*x)+1) (ladder.rebate q x r n m) (ladder.fraction q x d label n m σ)
+
++ ladder.gains.total (q x : ℝ) (Q d : ℕ) (op label : ℕ → ℕ → ℕ) (t r n m σ : ℕ)
+    (p : 2≤q) (scale : 1≤x) (cut : (2*q)^2≤(Q:ℝ)) (primeQ : prime Q)
+    (qt : Q≤t) (wide : 2*q*x≤(t:ℝ)) (unit : ∀ γ<d, op γ 0=γ) (hs : σ<d) :
+    (∑ i<t+1, ladder.weight Q i*ladder.gains q x Q d label r n m σ i)=
+      ladder.side q x Q d op (pcount.sheet d label) n m σ/(d:ℝ)+log (Q:ℝ)*ladder.rebate q x r n m
+  have lim := nat_floor.mono (2*q*x) (t:ℝ) (by nlinarith) wide
+  rw [nat_floor.of_nat t] at lim
+  unfold ladder.gains
+  rw [ladder.collect Q t _ _ _ primeQ qt (by omega),ladder.side.eq_stack q x Q d op (pcount.sheet d label) n m σ p scale cut unit hs]
+  congr 1;unfold pcount.stack
+  rw [div_def.real,←sum_mul_const.real]
+  apply sum_below.congr;intro k hk
+  by_cases h : pcount.rough Q k
+  · rw [if_pos h,if_pos h];unfold pcount.sheet ladder.fraction
+    rw [sum_const_mul.real];ring
+  rw [if_neg h,if_neg h,zero_mul.real]

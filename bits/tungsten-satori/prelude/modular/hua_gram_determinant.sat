@@ -1,0 +1,28 @@
+-- The determinant in the matrix integral is bounded below by one
+-- even for a rectangular matrix of deficient rank.
+import algebra.compressed_gram
+import algebra.auerbach_ostrowski
+
+-> cmat.hua_gram (b : ℕ) (G : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  complex.add (cmat.id i j) (cmat.gram_cols b G i j)
+
+-> cmat.hua_det (b d : ℕ) (G : ℕ → ℕ → ℂ) : ℝ :=
+  complex.abs (cmat.det d (cmat.hua_gram b G))
+
++ cmat.hua_gram.psd (b d : ℕ) (G : ℕ → ℕ → ℂ) :
+    cmat.is_psd d (cmat.hua_gram b G)
+  unfold cmat.hua_gram
+  exact cmat.is_psd_add d cmat.id (cmat.gram_cols b G) (cmat.is_psd_id d) (cmat.gram_cols_is_psd b d G)
+
++ cmat.hua_det.lower (b d : ℕ) (G : ℕ → ℕ → ℂ) :
+    1≤cmat.hua_det b d G
+  have diff : cmat.is_psd d (fun i j => complex.sub (cmat.hua_gram b G i j) (cmat.id i j))
+    apply cmat.is_psd_congr d (cmat.gram_cols b G)
+    · intro i hi j hj; unfold cmat.hua_gram; ring
+    exact cmat.gram_cols_is_psd b d G
+  have h := cmat.psd_det_le_of_le d cmat.id (cmat.hua_gram b G) (cmat.is_psd_id d) diff
+  have e : complex.re (cmat.det d cmat.id)=1 := by rw [cmat.det_id]; simp
+  rw [e] at h
+  have a := complex.re_abs_le (cmat.det d (cmat.hua_gram b G))
+  rw [abs_of_pos.real _ (by linarith)] at a
+  unfold cmat.hua_det; linarith

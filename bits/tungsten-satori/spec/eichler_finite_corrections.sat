@@ -1,0 +1,6 @@
+import modular.eichler_finite_corrections
+
+#axioms hua.eichler.radius_bound
+#axioms hua.eichler.finite
+#axioms hua.eichler.center_eq
+#axioms hua.commutator.congr

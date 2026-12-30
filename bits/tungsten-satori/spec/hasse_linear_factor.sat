@@ -1,0 +1,6 @@
+import modular.hasse_linear_factor
+
+#axioms bz.succ
+#axioms bz.join
+#axioms bz.start
+#axioms bz.cross

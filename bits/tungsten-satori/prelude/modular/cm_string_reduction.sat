@@ -1,0 +1,32 @@
+-- The radius is independent of the class stabilizer. The only
+-- requirement on its rational points is closure under these shears.
+import modular.cm_string_cap_step
+import modular.graded_archimedean_action
+
++ cuwa.capped.all (p N M n b k : ℕ) (H L : Mat n n)
+    (ok : ctp.field_ok p N) (dual : cuwa.duality n (2*k) (cuwa.string_grade b k) H L)
+    (l : cmat.entries_in (cm_field p N) n L)
+    (fix : ∀ s<euler_totient N, cmat.eq_on n (ckgp.emb_fam p N L s) L)
+    (early : cuwa.early_inverse n b k L) (pos : 1≤M)
+    (len : n=b+(2*k+1)) (B K : ℝ) (price : ((2*M : ℕ) : ℝ)*ctp.round_radius p N≤B) (nn : 0≤B) (one : 1≤K) (t : ℕ) :
+    ∃ C : ℝ, 1≤C ∧ ∀ G : (Mat n n) → Prop,
+      (∀ A, G A → cmat.entries_in (cm_field p N) n A) →
+      (∀ A, G A → ∀ r, 0<r → ∀ z : ℕ → ℂ, (∀ j, cuwa.multiple (cm_field p N) M (z j)) →
+        G (cmat.mul n A (cuwa.string_update n b k r L z))) →
+      ∀ S : ℕ → Mat n n, (∃ A, G A ∧ ∀ s<euler_totient N, cuwa.capped n b k 0
+        (cmat.mul n (S s) (ckgp.emb_fam p N A s)) B K) →
+      ∃ A, G A ∧ ∀ s<euler_totient N, cuwa.capped n b k t (cmat.mul n (S s) (ckgp.emb_fam p N A s)) B C
+  induction t with r ih
+  · refine ⟨K,one,?_⟩;intro G mem close S a;exact a
+  obtain ⟨D,d,h⟩ := ih
+  obtain ⟨C,c,f⟩ := cuwa.capped.step p N M n b k (r+1) H L ok dual l fix early pos (by omega) len B D price nn d
+  refine ⟨C,c,?_⟩;intro G mem close S a
+  obtain ⟨A,u,q⟩ := h G mem close S a
+  have e : r+1-1=r := by omega
+  rw [e] at f
+  obtain ⟨z,v,bound⟩ := f (fun s => cmat.mul n (S s) (ckgp.emb_fam p N A s)) q
+  have y := cuwa.string_update.rational p N M n b k (r+1) H L ok dual l z v
+  refine ⟨cmat.mul n A (cuwa.string_update n b k (r+1) L z),close A u (r+1) (by omega) z v,?_⟩
+  intro s hs
+  have eq := ckgp.emb_fam.extend p N n s (S s) A (cuwa.string_update n b k (r+1) L z) _ _ ok hs (mem A u) y.2.2 (cmat.eq_on_refl n (cmat.mul n (S s) (ckgp.emb_fam p N A s))) (cmat.eq_on_refl n (ckgp.emb_fam p N (cuwa.string_update n b k (r+1) L z) s))
+  exact cuwa.capped.congr n b k (r+1) _ _ B C len eq (bound s hs)

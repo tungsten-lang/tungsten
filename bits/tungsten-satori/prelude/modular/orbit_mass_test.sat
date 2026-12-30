@@ -1,0 +1,49 @@
+-- After restricting to the finite support, put all target cells
+-- in one nonnegative test on the source cell.
+import modular.orbit_node_support
+import modular.class_grid_restriction
+
+-> amp.cell_length (m : ℕ) (W : β → ℕ → ℂ) (C : β → Prop) (u : β) : ℝ :=
+  if C u then sqrt (l2.energy m (W u)) else 0
+
+-> amp.orbit_test (m j : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop) (d : ℕ) (p : ℕ → α) (u : β) : ℂ :=
+  complex.of_real (sqrt (l2.energy m (W u))*(∑ a<d, amp.cell_length m W (C j) (pull (p a) u)))
+
++ amp.node_mass.at_source (m i j : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (u : β) (q : ℝ) (hq : 0≤q) (h : C i u) (a : α) :
+    amp.node_mass m i j pull W C u (complex.of_real q) a=q*sqrt (l2.energy m (W u))*amp.cell_length m W (C j) (pull a u)
+  unfold amp.node_mass amp.indicator amp.cell_length
+  rw [if_pos h,complex.one_mul]
+  by_cases y : C j (pull a u)
+  · rw [if_pos y,if_pos y,complex.mul_one,complex.abs_of_real,abs_of_nonneg.real q hq]
+  rw [if_neg y,if_neg y,complex.mul_zero,complex.abs_zero];ring
+
++ amp.orbit_test.integral (m i j : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (d : ℕ) (p : ℕ → α) (k : ℕ) (Y : ℕ → β) (q : ℕ → ℂ)
+    (cell : ∀ r<k, C i (Y r) ∧ ∃ w : ℝ, 0<w ∧ q r=complex.of_real w) :
+    (∑ r<k, ∑ a<d, amp.node_mass m i j pull W C (Y r) (q r) (p a))=
+      complex.re (amp.cell_integral k q Y (C i) (amp.orbit_test m j pull W C d p))
+  unfold amp.cell_integral;rw [csum.re_eq];apply sum_congr.real;intro r hr
+  obtain ⟨c,w,wp,e⟩ := cell r hr
+  rw [if_pos c];unfold amp.orbit_test
+  have f : ∀ x, complex.re (complex.mul (q r) (complex.of_real x))=w*x
+    intro x;rw [e];simp;ring
+  rw [f,←mul_assoc.real,←sum_const_mul.real]
+  apply sum_congr.real;intro a ha;rw [e]
+  exact amp.node_mass.at_source m i j pull W C (Y r) w (by linarith) c (p a)
+
+-> amp.orbit_support (P : α → Prop) (m i j : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (d : ℕ) (p : ℕ → α) : Prop :=
+  cfam_list P d p ∧ (∀ l<d, ∃ u z, amp.node_mass m i j pull W C u z (p l)≠0) ∧
+    ∀ a, P a → ∀ u z, amp.node_mass m i j pull W C u z a≠0 → cfs.mem d p a
+
++ amp.orbit_support.bound (P : α → Prop) (m i j : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (d : ℕ) (p : ℕ → α) (h : amp.orbit_support P m i j pull W C d p)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (B : ℝ)
+    (cell : ∀ t, ∀ r<k t, C i (Y t r) ∧ ∃ w : ℝ, 0<w ∧ q t r=complex.of_real w)
+    (bound : ∀ ε : ℝ, 0<ε → ∃ T, ∀ t, T≤t →
+      complex.re (amp.cell_integral (k t) (q t) (Y t) (C i) (amp.orbit_test m j pull W C d p))≤B+ε) :
+    amp.orbit_mass P m i j pull W C k Y q B
+  apply amp.orbit_mass.on_finite P m i j pull W C k Y q B d p h.1 h.2.2
+  intro ε ep;obtain ⟨T,v⟩ := bound ε ep;refine ⟨T,?_⟩
+  intro t ht;rw [amp.orbit_test.integral m i j pull W C d p (k t) (Y t) (q t) (cell t)];exact v t ht

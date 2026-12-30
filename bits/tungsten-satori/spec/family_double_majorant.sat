@@ -1,0 +1,5 @@
+import modular.family_double_majorant
+
+#axioms cfam_sum.total.twice
+#axioms cfam_sum.total.columns
+#axioms cfam_sum.total.two_sided

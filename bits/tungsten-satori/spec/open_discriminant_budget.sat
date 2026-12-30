@@ -1,0 +1,3 @@
+import modular.open_discriminant_budget
+
+#axioms cuwa.class_size.open_bound

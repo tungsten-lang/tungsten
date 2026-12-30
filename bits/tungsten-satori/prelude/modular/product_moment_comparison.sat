@@ -1,0 +1,41 @@
+-- The same finite family of one-place tests controls all entries and the target energy.
+import modular.product_quadrature_tests
+import modular.packing_grid_gram
+
+-> amp.test_accuracy (f : ℕ) (n : ℕ → ℕ) (Y : ℕ → ℕ → α) (d : ℕ → ℕ → ℝ)
+    (F : AmpRule (ℕ → α)) (b : ℕ → ℝ) (L h : ℝ) (E : ℕ → α → ℂ) : Prop :=
+  complex.abs (complex.sub (amp.quad F.size F.point b (amp.product_test f E))
+    (complex.mul (complex.of_real L) (cprod_c f (fun t => amp.quad (n t) (Y t) (d t) (E t)))))≤h
+
++ amp.test_accuracy.real (f : ℕ) (n : ℕ → ℕ) (Y : ℕ → ℕ → α) (d : ℕ → ℕ → ℝ)
+    (F : AmpRule (ℕ → α)) (b : ℕ → ℝ) (L h : ℝ) (E : ℕ → α → ℝ)
+    (test : amp.test_accuracy f n Y d F b L h (fun t z => complex.of_real (E t z))) :
+    (∑ i<F.size, b i*real_prod f (fun t => E t (F.point i t)))≤
+      L*real_prod f (fun t => ∑ i<n t, d t i*E t (Y t i))+h
+  unfold amp.test_accuracy at test
+  rw [amp.product_test.real f E,amp.quad.real] at test
+  have eq : ∀ t, amp.quad (n t) (Y t) (d t) (fun z => complex.of_real (E t z))=complex.of_real (∑ i<n t, d t i*E t (Y t i))
+    intro t;exact amp.quad.real (n t) (Y t) (d t) (E t)
+  simp only [eq] at test
+  rw [cprod_c.of_real,←real_prod.eq_prod_below,←complex.of_real_mul,←complex.of_real_sub,complex.abs_of_real] at test
+  linarith [le_abs_self.real ((∑ i<F.size, b i*real_prod f (fun t => E t (F.point i t)))-L*real_prod f (fun t => ∑ i<n t, d t i*E t (Y t i)))]
+
++ amp.field_gram.quad (m n : ℕ) (Y : ℕ → α) (d : ℕ → ℝ) (W : ℕ → α → ℕ → ℂ) (p q : ℕ) :
+    amp.field_gram m n d (fun a i => W a (Y i)) p q=
+      amp.quad n Y d (amp.gram_test W (p/m) (q/m) (p%m) (q%m))
+  unfold amp.field_gram amp.moment amp.flat_fields amp.quad amp.gram_test
+  apply csum.congr;intro i hi;rw [complex.mul_assoc]
+
++ amp.grid_accuracy.of_tests (f : ℕ) (n : ℕ → ℕ) (Y : ℕ → ℕ → α) (d : ℕ → ℕ → ℝ)
+    (F : AmpRule (ℕ → α)) (b : ℕ → ℝ) (L h : ℝ)
+    (k m : ℕ → ℕ) (W : ℕ → (ℕ → α) → ℕ → ℂ) (V : ℕ → ℕ → α → ℕ → ℂ)
+    (split : ∀ a z, W a z=galg.pi_tensor m (fun t => V t (green.pi_coord k f a t) (z t)) f)
+    (tests : ∀ a<fg.pi_card k f, ∀ c<fg.pi_card k f, ∀ x<fg.pi_card m f, ∀ y<fg.pi_card m f,
+      amp.test_accuracy f n Y d F b L h (fun t => amp.gram_test (V t)
+        (green.pi_coord k f a t) (green.pi_coord k f c t) (green.pi_coord m f x t) (green.pi_coord m f y t))) :
+    amp.grid_accuracy (fg.pi_card k f) (fg.pi_card m f) (fg.pi_card n f) W F b (amp.pi_nodes n Y f) (amp.pi_weights n d f) L h
+  intro p hp q hq
+  obtain ⟨a,x⟩ := cmat.block_range _ _ p hp
+  obtain ⟨c,y⟩ := cmat.block_range _ _ q hq
+  rw [amp.field_gram.quad _ _ F.point b W,amp.field_gram.quad _ _ (amp.pi_nodes n Y f) (amp.pi_weights n d f) W,amp.gram_test.product f k m W V split,amp.quad.product]
+  exact tests _ a _ c _ x _ y

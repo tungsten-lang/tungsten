@@ -1,0 +1,52 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Impose the conditions in order. Each new mark is
+-- outside the preceding ones, and so is any later mark.
+import modular.affine_jet_filtrations
+
+-> ez.list (P : JetGeometry σ η) (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (n : ℕ) : Prop :=
+  ∀ i<n, ez.fibre P (H i) (L i)
+
+-> ez.keep (P : JetGeometry σ η) (D : ℕ → η) (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (n k : ℕ) : η :=
+  nat_rec (D k) (fun i V => P.B.cap V (ez.Z P i (H i) (L i) (2*L i) k)) n
+
++ ez.base (P : JetGeometry σ η) (D : ℕ → η) (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (k : ℕ) :
+    ez.keep P D H L 0 k=D k
+  unfold ez.keep;rw [nat_rec_zero]
+
++ ez.more (P : JetGeometry σ η) (D : ℕ → η) (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (i k : ℕ) :
+    ez.keep P D H L (i+1) k=P.B.cap (ez.keep P D H L i k) (ez.Z P i (H i) (L i) (2*L i) k)
+  unfold ez.keep;rw [←succ_eq_add_one.nat,nat_rec_succ]
+
++ ez.keep_mem (P : JetGeometry σ η) (e : ez.ambient P) (D : ℕ → η) (H : ℕ → ℝ → σ → Prop)
+    (L : ℕ → ℕ) (n k : ℕ) (x : ℕ → σ) :
+    ez.list P H L n → (P.mem (ez.keep P D H L n k) x ↔
+      P.mem (D k) x ∧ ∀ i<n, ez.step P.A i (H i) (L i) (2*L i) k x)
+  induction n with a n ih a
+  · rw [ez.base];constructor
+    · intro g;refine ⟨g,?_⟩;intro i v;omega
+    intro g;exact g.1
+  have b := a n (by omega)
+  have t := ih (by intro i v;exact a i (by omega))
+  rw [succ_eq_add_one.nat,ez.more,ez.meet P e.1,t,ez.step_mem P e.1 e.2.1 n (H n) b.2.2]
+  constructor
+  · intro g;refine ⟨g.1.1,?_⟩;intro i l
+    by_cases p : i=n
+    · rw [p];exact g.2
+    exact g.1.2 i (by omega)
+  intro g;exact ⟨⟨g.1,fun i l => g.2 i (by omega)⟩,g.2 n (by omega)⟩
+
++ ez.previous (P : JetGeometry σ η) (e : ez.ambient P) (D : ℕ → η) (H : ℕ → ℝ → σ → Prop)
+    (L : ℕ → ℕ) (n : ℕ) (a : ez.list P H L n) (k : ℕ) :
+    P.B.le (ez.keep P D H L n k) (D k)
+  apply (e.1.2.2.1 _ _).mpr;intro x l;exact ((ez.keep_mem P e D H L n k x a).mp l).1
+
++ ez.retain (P : JetGeometry σ η) (e : ez.ambient P) (D : ℕ → η) (H : ℕ → ℝ → σ → Prop)
+    (L : ℕ → ℕ) (n : ℕ) (a : ez.list P H L n) (s : ℕ) (l : n≤s) (h : ez.sat P D s) :
+    ez.sat P (ez.keep P D H L n) s
+  intro k x p
+  rw [ez.keep_mem P e D H L n _ _ a,ez.keep_mem P e D H L n _ _ a,h k x p]
+  constructor
+  · intro t;refine ⟨t.1,?_⟩;intro i v
+    exact (ez.away P.A e.1.1 i s (by omega) _ (a i v).1 _ _ k x p).mp (t.2 i v)
+  intro t;refine ⟨t.1,?_⟩;intro i v
+  exact (ez.away P.A e.1.1 i s (by omega) _ (a i v).1 _ _ k x p).mpr (t.2 i v)

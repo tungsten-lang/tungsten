@@ -1,0 +1,3 @@
+import modular.weighted_field_decay
+
+#axioms BesselGraphSum.field.weighted_decay

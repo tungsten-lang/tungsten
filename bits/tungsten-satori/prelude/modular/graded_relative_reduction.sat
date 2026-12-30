@@ -1,0 +1,63 @@
+-- Reduce in an arbitrary multiplicatively closed family. A rounding
+-- rule supplies a simultaneous approximation at all complex places
+-- whose selected layer acts through that family.
+import modular.graded_relative_step
+
+-> cuwa.relative_rounding (p N n c : ℕ) (d : ℕ → ℕ) (s : ℕ → Prop) (L : Mat n n)
+    (G : (ℕ → ℕ → ℂ) → Prop) (R : ℝ) : Prop :=
+  ∀ t, ∀ X : ℕ → ℕ → ℕ → ℂ, ∃ A,
+    cmat.entries_in (cm_field p N) n A ∧ cuwa.spares n s A ∧
+    G (cuwa.point n c d L (cuwa.slice (c+(t+1)) d A) (cuwa.slice (c+(t+1)) d A)) ∧
+    ∀ v<euler_totient N, ∀ i<n, ∀ j<n, ¬s i → ¬s j →
+      complex.abs (complex.add (X v i j) (ckgp.emb_fam p N A v i j))≤R
+
++ cuwa.relative_rounding.reduce (p N n c : ℕ) (d : ℕ → ℕ) (s : ℕ → Prop) (H L : Mat n n)
+    (G : (ℕ → ℕ → ℂ) → Prop) (F B R : ℝ) (X : ℕ → Mat n n)
+    (ok : ctp.field_ok p N) (dual : cuwa.duality n c d H L) (down : cuwa.initial_set n d s)
+    (l : cmat.entries_in (cm_field p N) n L) (fix : ∀ v<euler_totient N, cmat.eq_on n (ckgp.emb_fam p N L v) L)
+    (f : cmat.entry_bound n n H F) (b : 1≤B) (r : 0≤R) (price : cuwa.initial_cost n F B≤R)
+    (one : G cmat.id) (mem : ∀ A, G A → cmat.entries_in (cm_field p N) n A)
+    (mul : ∀ A B, G A → G B → G (cmat.mul n A B)) (round : cuwa.relative_rounding p N n c d s L G R)
+    (x : ∀ v<euler_totient N, cuwa.unipotent n d (X v) ∧ cmat.is_unitary n H (X v))
+    (init : ∀ v<euler_totient N, ∀ i<n, ∀ j<n, s j → complex.abs (X v i j)≤B) :
+    ∃ Q, G Q ∧ ∃ U : ℕ → Mat n n,
+      (∀ v<euler_totient N, cmat.eq_on n (cmat.mul n (X v) (ckgp.emb_fam p N Q v)) (U v)) ∧
+      (∀ v<euler_totient N, cuwa.unipotent n d (U v) ∧ cmat.is_unitary n H (U v)) ∧
+      (∀ v<euler_totient N, ∀ i<n, ∀ j<n, s j → U v i j=X v i j) ∧
+      ∀ v<euler_totient N, cmat.entry_bound n n (cuwa.parameter n H (U v)) R
+  have all : ∀ t, ∃ Q, G Q ∧ ∃ U : ℕ → Mat n n,
+      (∀ v<euler_totient N, cmat.eq_on n (cmat.mul n (X v) (ckgp.emb_fam p N Q v)) (U v)) ∧
+      (∀ v<euler_totient N, cuwa.unipotent n d (U v) ∧ cmat.is_unitary n H (U v)) ∧
+      (∀ v<euler_totient N, ∀ i<n, ∀ j<n, s j → U v i j=X v i j) ∧
+      ∀ v<euler_totient N, cuwa.reduced n c t d H (fun z => complex.abs z≤R) (U v)
+    intro t;induction t with k ih
+    · refine ⟨cmat.id,one,X,?_,x,?_,?_⟩
+      · intro v hv;exact ckgp.emb_fam.one_right p N n v (X v) ok hv
+      · intro v hv i hi j hj e;rfl
+      intro v hv i hi j hj low
+      rw [cuwa.parameter.low n c d H (X v) dual.forward (x v hv).1 i j hi hj (by omega),complex.abs_zero];exact r
+    obtain ⟨Q,q,U,eq,u,same,red⟩ := ih
+    obtain ⟨A,a,safe,g,err⟩ := round k (fun v => cuwa.parameter n H (U v))
+    set Y := cuwa.slice (c+(k+1)) d A with hY
+    set Z := fun v => cuwa.slice (c+(k+1)) d (ckgp.emb_fam p N A v) with hZ
+    refine ⟨cmat.mul n Q (cuwa.point n c d L Y Y),mul Q _ q g,fun v => cmat.mul n (U v) (cuwa.point n c d L (Z v) (Z v)),?_,?_,?_,?_⟩
+    · intro v hv
+      have act : cmat.eq_on n (ckgp.emb_fam p N (cuwa.point n c d L Y Y) v) (cuwa.point n c d L (Z v) (Z v))
+        rw [hY,hZ];exact cuwa.slice.place p N n c (c+(k+1)) d L A ok dual.back l fix a v hv
+      exact ckgp.emb_fam.extend p N n v (X v) Q _ (U v) _ ok hv (mem Q q) (mem _ g) (eq v hv) act
+    · intro v hv;exact cuwa.point.action n c d H L (U v) (Z v) dual (u v hv).1 (u v hv).2
+    · intro v hv i hi j hj e
+      have z : cuwa.spares n s (Z v)
+        rw [hZ];exact cuwa.spares.slice n (c+(k+1)) d s _ (cuwa.spares.emb p N n s A ok safe v hv)
+      rw [cuwa.spares.translate n c d s L (U v) (Z v) dual.back z i j hj e]
+      exact same v hv i hi j hj e
+    intro v hv
+    have bound : ∀ i<n, ∀ j<n, s j → complex.abs (U v i j)≤B
+      intro i hi j hj e;rw [same v hv i hi j hj e];exact init v hv i hi j hj e
+    rw [hZ];exact cuwa.reduced.relative_step n c k d s H L (U v) (ckgp.emb_fam p N A v) dual down (u v hv).1 (u v hv).2 F B R f b price bound (red v hv) (cuwa.spares.emb p N n s A ok safe v hv) (err v hv)
+  obtain ⟨Q,q,U,eq,u,same,red⟩ := all c
+  refine ⟨Q,q,U,eq,u,same,?_⟩
+  intro v hv i hi j hj
+  have a := cuwa.duality.grade_le n c d H L dual i hi
+  have b := cuwa.duality.grade_le n c d H L dual j hj
+  exact red v hv i hi j hj (by omega)

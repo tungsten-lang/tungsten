@@ -1,0 +1,3 @@
+import modular.definite_head_column
+
+#axioms cuwa.head_column.zero

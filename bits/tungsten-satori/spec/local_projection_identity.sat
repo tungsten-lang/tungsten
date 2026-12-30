@@ -1,0 +1,4 @@
+import modular.local_projection_identity
+
+#axioms ktype.double.row
+#axioms ktype.equation.near

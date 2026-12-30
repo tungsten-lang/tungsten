@@ -1,0 +1,6 @@
+import modular.gaussian_orbit_support
+
+#axioms go.site
+#axioms go.room
+#axioms go.total
+#axioms go.mixed

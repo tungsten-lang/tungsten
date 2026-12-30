@@ -1,0 +1,23 @@
+-- Transport unitarity to the adjoint with the inverse metric.
+import modular.cm_packet_conductor
+
++ cmat.is_unitary.adjoint (n : ℕ) (H L X : Mat n n)
+    (left : cmat.eq_on n (cmat.mul n L H) cmat.id)
+    (right : cmat.eq_on n (cmat.mul n H L) cmat.id)
+    (u : cmat.is_unitary n H X) : cmat.is_unitary n L (cmat.adj X)
+  set I := cmat.mul n L (cmat.mul n (cmat.adj X) H) with hI
+  have li : cmat.eq_on n (cmat.mul n I X) cmat.id
+    intro i hi j hj
+    rw [hI,cmat.mul_assoc,cmat.mul_congr_right n L _ H i j (by intro k hk; exact u k hk j hj)]
+    exact left i hi j hj
+  have ri := cmat.right_inverse_of_left n X I li
+  have eq : cmat.eq_on n (cmat.mul n I L) (cmat.mul n L (cmat.adj X))
+    intro i hi j hj
+    rw [hI,cmat.mul_assoc]
+    apply cmat.mul_congr_right; intro t ht
+    rw [cmat.mul_assoc,cmat.mul_congr_right n (cmat.adj X) _ cmat.id t j (by intro k hk; exact right k hk j hj),cmat.mul_id_right n _ t j hj]
+  intro i hi j hj
+  have e := cmat.mul_assoc n X I L i j
+  rw [cmat.mul_congr_left n _ cmat.id L i j (ri i hi),cmat.mul_id_left n L i j hi,cmat.mul_congr_right n X _ (cmat.mul n L (cmat.adj X)) i j (by intro k hk; exact eq k hk j hj)] at e
+  rw [cmat.mul_assoc,cmat.mul_congr_left n _ X _ i j (by intro k hk; exact cmat.adj_adj X i k)]
+  exact e.symm

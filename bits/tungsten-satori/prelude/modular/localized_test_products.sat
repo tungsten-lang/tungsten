@@ -1,0 +1,73 @@
+-- Multiply a global weight by a function controlled only on its support.
+import modular.bounded_test_operations
+import modular.normalized_gram_trace
+
++ packing.bounded_test.restrict (C D : α → Prop) (E : ℕ → α → α → Prop) (w : α → ℂ)
+    (h : packing.bounded_test C E w) :
+    packing.bounded_test (fun x => C x ∧ D x) E w
+  obtain ⟨a,M,p,u⟩ := h
+  refine ⟨?_,M,p,?_⟩
+  · intro ε q; obtain ⟨i,f⟩ := a ε q
+    refine ⟨i,?_⟩; intro t ht x y cx cy; exact f t ht x y cx.1 cy.1
+  intro x cx; exact u x cx.1
+
++ packing.bounded_test.localized (C D : α → Prop) (E : ℕ → α → α → Prop) (w f : α → ℂ)
+    (h : packing.bounded_test C E w) (support : ∀ x, C x → w x≠complex.zero → D x)
+    (v : packing.bounded_test (fun x => C x ∧ D x) E f) :
+    packing.bounded_test C E (fun x => complex.mul (w x) (f x))
+  have a := packing.bounded_test.restrict C D E w h
+  obtain ⟨b,M,p,u⟩ := packing.bounded_test.mul _ E w f a v
+  obtain ⟨K,q,k⟩ := v.2
+  refine ⟨?_,M,p,?_⟩
+  · intro ε r; obtain ⟨i,g⟩ := b ε r
+    obtain ⟨j,l⟩ := h.1 (ε/K) (div_pos.real _ _ r q)
+    refine ⟨i+j,?_⟩; intro t ht x y cx cy xy
+    by_cases both : D x ∧ D y
+    · exact g t (by omega) x y ⟨cx,both.1⟩ ⟨cy,both.2⟩ xy
+    have same : ∃ c, complex.abs c≤K ∧
+        complex.sub (complex.mul (w x) (f x)) (complex.mul (w y) (f y))=complex.mul (complex.sub (w x) (w y)) c
+      by_cases ex : w x=complex.zero
+      · by_cases ey : w y=complex.zero
+        · refine ⟨complex.zero,by rw [complex.abs_zero]; linarith,?_⟩; rw [ex,ey]; ring
+        refine ⟨f y,k y ⟨cy,support y cy ey⟩,?_⟩; rw [ex]; ring
+      have ey : w y=complex.zero := by by_contra ne; exact both ⟨support x cx ex,support y cy ne⟩
+      refine ⟨f x,k x ⟨cx,support x cx ex⟩,?_⟩; rw [ey]; ring
+    obtain ⟨c,sc,e⟩ := same
+    have bound := mul_le_mul.real _ _ _ _ (l t (by omega) x y cx cy xy) sc (complex.abs_nonneg c) (le_of_lt.real _ _ (div_pos.real _ _ r q))
+    rw [mul_div_cancel.real _ _ (by linarith)] at bound
+    rw [e,complex.abs_mul]; exact bound
+  intro x cx; by_cases e : w x=complex.zero
+  · rw [e,complex.zero_mul,complex.abs_zero]; linarith
+  exact u x ⟨cx,support x cx e⟩
+
++ packing.bounded_test.real_localized (C D : α → Prop) (E : ℕ → α → α → Prop) (w f : α → ℝ)
+    (h : packing.bounded_test C E (fun x => complex.of_real (w x))) (support : ∀ x, C x → w x≠0 → D x)
+    (v : packing.bounded_test (fun x => C x ∧ D x) E (fun x => complex.of_real (f x))) :
+    packing.bounded_test C E (fun x => complex.of_real (w x*f x))
+  have r : ∀ x, C x → complex.of_real (w x)≠complex.zero → D x
+    intro x hx ne; apply support x hx; intro a; apply ne; rw [a,complex.of_real_zero]
+  simp only [complex.of_real_mul]
+  exact packing.bounded_test.localized C D E _ _ h r v
+
++ packing.bounded_test.const (C : α → Prop) (E : ℕ → α → α → Prop) (z : ℂ) :
+    packing.bounded_test C E (fun _ => z)
+  refine ⟨?_,complex.abs z+1,by linarith [complex.abs_nonneg z],?_⟩
+  · intro ε p; refine ⟨0,?_⟩; intro t ht x y cx cy h
+    have a : complex.sub z z=complex.zero := by ring
+    rw [a,complex.abs_zero]; linarith
+  intro x cx; linarith
+
++ amp.normal_power.test (C : α → Prop) (E : ℕ → α → α → Prop)
+    (m : ℕ) (U : ℕ → ℕ → ℂ) (W : α → ℕ → ℂ)
+    (h : ∀ i<m, packing.bounded_test C E (fun x => W x i)) :
+    packing.bounded_test C E (fun x => complex.of_real (amp.normal_power m U W x))
+  set V := fun x => cmat.apply m (cmat.adj U) (W x) with hV
+  have u : ∀ i<m, packing.bounded_test C E (fun x => V x i)
+    intro i hi; rw [hV]; unfold cmat.apply
+    apply packing.bounded_test.csum C E m (fun j x => complex.mul (cmat.adj U i j) (W x j))
+    intro j hj; exact packing.bounded_test.mul C E _ _ (packing.bounded_test.const C E (cmat.adj U i j)) (h j hj)
+  have b : ∀ j<m, packing.bounded_test C E (fun x => complex.mul (V x j) (complex.conj (V x j)))
+    intro j hj; exact packing.bounded_test.mul C E _ _ (u j hj) (packing.bounded_test.conj C E _ (u j hj))
+  have t := packing.bounded_test.csum C E m (fun j x => complex.mul (V x j) (complex.conj (V x j))) b
+  simp only [complex.mul_conj,csum.of_real_eq] at t
+  rw [hV] at t; unfold amp.normal_power l2.energy; exact t

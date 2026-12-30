@@ -1,0 +1,60 @@
+-- Unfold a positive integral into finite local sums. All columns in
+-- a given class use one list, including when some entries vanish.
+import modular.weighted_fiber_union
+import modular.cell_integral_comparison
+import analysis.family_sum_support
+
++ ltest.mean.agree (x y : ℕ → ℂ) (lim : ctends_to (fun t => complex.sub (x t) (y t)) complex.zero) :
+    ltest.mean x=ltest.mean y
+  have e := ltest.scaled_agree ltest.mean ltest.mean.spec.1 complex.one x y lim
+  simp only [complex.one_mul] at e
+  exact e
+
++ amp.unscale_cell (k : ℕ) (L : ℕ → α) (q : α → ℝ) (Y : α → β) (C : β → Prop)
+    (F : β → ℂ) (ν : ℝ) (vp : 0<ν) (mem : ∀ j<k, C (Y (L j))) :
+    complex.mul (complex.inv (complex.of_real ν)) (amp.cell_integral k
+      (fun j => complex.of_real (ν*q (L j))) (fun j => Y (L j)) C F)=
+      csum k (fun j => complex.mul (complex.of_real (q (L j))) (F (Y (L j))))
+  have nz : complex.of_real ν≠complex.zero
+    intro e
+    have r : complex.re (complex.of_real ν)=complex.re complex.zero := by rw [e]
+    have z : ν=0 := r
+    linarith
+  unfold amp.cell_integral; rw [←csum.scale_left]
+  apply csum.congr; intro j hj
+  rw [if_pos (mem j hj),complex.of_real_mul,←complex.mul_assoc,←complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.one_mul]
+
++ cfam_sum.positive_terms (P : α → Prop) (q : α → ℝ) (F : α → ℂ) (S : ℂ)
+    (nn : ∀ a, P a → 0≤q a) (sum : cfam_sum P (fun a => complex.mul (complex.of_real (q a)) (F a)) S) :
+    cfam_sum (fun a => P a ∧ 0<q a) (fun a => complex.mul (complex.of_real (q a)) (F a)) S
+  have zero : ∀ a, P a → ¬0<q a → complex.mul (complex.of_real (q a)) (F a)=complex.zero
+    intro a ha no
+    have z : q a=0 := by linarith [nn a ha]
+    rw [z,complex.of_real_zero,complex.zero_mul]
+  exact (cfam_sum.restrict_zero_terms P (fun a => 0<q a) _ S zero).mp sum
++ amp.unfolded_samples (a : α) (c N m : ℕ) (P : ℕ → ℕ → α → Prop)
+    (q : ℕ → α → ℝ) (Y : ℕ → α → β) (C : ℕ → β → Prop)
+    (R : ℕ → ℕ → ℕ → ℕ → Prop) (F : ℕ → ℕ → ℕ → β → ℂ) (S : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (ν : ℝ) (vp : 0<ν) (ok : ∀ i<c, ∀ t b, P i t b → 0≤q t b ∧ C i (Y t b))
+    (sum : ∀ i<c, ∀ t, ∀ s<N, ∀ x<m, ∀ y<m, R i s x y →
+      cfam_sum (P i t) (fun b => complex.mul (complex.of_real (q t b)) (F s x y (Y t b))) (S i t s x y)) :
+    ∃ K : ℕ → ℕ → ℕ, ∃ L : ℕ → ℕ → ℕ → α,
+      (∀ i<c, ∀ t, cfam_list (fun b => P i t b ∧ 0<q t b) (K i t) (L i t)) ∧
+      ∀ i<c, ∀ s<N, ∀ x<m, ∀ y<m, R i s x y →
+        ctends_to (fun t => complex.sub (complex.mul (complex.inv (complex.of_real ν))
+          (amp.cell_integral (K i t) (fun j => complex.of_real (ν*q t (L i t j)))
+            (fun j => Y t (L i t j)) (C i) (F s x y))) (S i t s x y)) complex.zero
+  have h : ∀ i<c, ∀ t, ∀ s<N, ∀ x<m, ∀ y<m, R i s x y →
+      cfam_sum (fun b => P i t b ∧ 0<q t b) (fun b => complex.mul (complex.of_real (q t b)) (F s x y (Y t b))) (S i t s x y)
+    intro i hi t s hs x hx y hy r
+    exact cfam_sum.positive_terms (P i t) (q t) (fun b => F s x y (Y t b)) _ (by intro b hb; exact (ok i hi t b hb).1) (sum i hi t s hs x hx y hy r)
+  obtain ⟨K,L,mem,lim⟩ := cfam_sum.sample_table a c N m (fun i t b => P i t b ∧ 0<q t b) R
+    (fun i t s x y b => complex.mul (complex.of_real (q t b)) (F s x y (Y t b))) S h
+  refine ⟨K,L,mem,?_⟩; intro i hi s hs x hx y hy r
+  have eq : ∀ t, complex.mul (complex.inv (complex.of_real ν))
+      (amp.cell_integral (K i t) (fun j => complex.of_real (ν*q t (L i t j)))
+        (fun j => Y t (L i t j)) (C i) (F s x y))=
+      csum (K i t) (fun j => complex.mul (complex.of_real (q t (L i t j))) (F s x y (Y t (L i t j))))
+    intro t; apply amp.unscale_cell (K i t) (L i t) (q t) (Y t) (C i) (F s x y) ν vp
+    intro j hj; exact (ok i hi t _ ((mem i hi t).1 j hj).1).2
+  simp only [eq]; exact lim i hi s hs x hx y hy r

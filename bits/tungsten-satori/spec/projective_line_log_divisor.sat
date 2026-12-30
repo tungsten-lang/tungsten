@@ -1,0 +1,7 @@
+import modular.projective_line_log_divisor
+
+#axioms ratplace.height
+#axioms ratplace.count
+#axioms ratplace.projective
+#axioms ratplace.reduced
+#axioms ratplace.formula

@@ -1,0 +1,44 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A mixed row over a rectangular test module factors through
+-- the diagonal. Only the difference between its two ideals enters.
+import modular.affine_cleared_action
+
+-> sz.ann (A : CommRing σ) (I : σ → Prop) (a : σ) : Prop :=
+  ∀ x, I x → A.mul x a=A.zero
+
+-> sz.cong (A : CommRing σ) (J : σ → Prop) (a b : σ) : Prop :=
+  ∀ y, J y → A.mul y a=A.mul y b
+
+-> sz.row (A : CommRing σ) (I J : σ → Prop) (s a b : σ) : Prop :=
+  ∀ x y, I (A.add x (A.mul s y)) → J y → rz.dot A a b x y=A.zero
+
++ sz.cancel (A : CommRing σ) (x y z : σ) (h : A.add x y=A.add x z) : y=z
+  have k : A.add (A.neg x) (A.add x y)=A.add (A.neg x) (A.add x z) := by rw [h]
+  rw [←A.add_assoc,←A.add_assoc,CommRing.add_left_neg A,A.zero_add,A.zero_add] at k;exact k
+
++ sz.diagonal (A : CommRing σ) (I J : σ → Prop) (i0 : I A.zero) (j0 : J A.zero)
+    (s a b : σ) :
+    sz.row A I J s a b ↔ sz.ann A I a ∧ sz.cong A J (A.mul s a) b
+  constructor
+  · intro h;constructor
+    · intro x hx
+      have f := h x A.zero (by rw [CommRing.mul_zero A,A.add_comm,A.zero_add];exact hx) j0
+      unfold rz.dot at f;rw [A.mul_comm A.zero,CommRing.mul_zero A,A.add_comm,A.zero_add] at f;exact f
+    intro y hy
+    have f := h (A.neg (A.mul s y)) y (by rw [CommRing.add_left_neg A];exact i0) hy
+    unfold rz.dot at f
+    apply sz.cancel A (A.mul (A.neg (A.mul s y)) a)
+    rw [←A.mul_assoc y s a,A.mul_comm y s,←CommRing.right_distrib A,CommRing.add_left_neg A,
+      A.mul_comm A.zero a,CommRing.mul_zero A,f]
+  intro h x y p q
+  have f := h.1 _ p
+  rw [CommRing.right_distrib A,A.mul_comm s y,A.mul_assoc y s a,h.2 y q] at f
+  exact f
+
++ sz.scale (A : CommRing σ) (I : σ → Prop) (a c : σ) (h : sz.ann A I a) :
+    sz.ann A I (A.mul c a)
+  intro x hx;rw [pz.exchange A x c,h x hx,CommRing.mul_zero A]
+
++ sz.slope (A : CommRing σ) (I J : σ → Prop) (sub : ∀ x, I x → J x) (s a b : σ)
+    (h : sz.ann A I a) (q : sz.cong A J (A.mul s a) b) : sz.ann A I b
+  intro x hx;rw [←q x (sub x hx)];exact sz.scale A I a s h x hx

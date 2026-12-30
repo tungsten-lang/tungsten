@@ -1,0 +1,5 @@
+import modular.integer_local_score_bounds
+
+#axioms hn.cover
+#axioms hn.regular
+#axioms hn.absorbs

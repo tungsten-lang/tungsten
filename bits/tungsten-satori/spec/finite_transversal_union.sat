@@ -1,0 +1,5 @@
+import modular.finite_transversal_union
+
+#axioms transversal.family
+#axioms transversal.union
+#axioms transversal.cells

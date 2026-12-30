@@ -1,0 +1,45 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Basic.lean, norm_hnFibreInUnit_le and dist_hnFibreInUnit_le.
+-- Testing the two gradients against one another cancels the degrees.
+import modular.parabolic_fibre_unit
+
++ tx.cancel (n r a b : ℝ) (p : 0<n) (nn : 0≤b) (l : n*a≤r) (q : r^2≤n*b*r) : a≤b
+  by_contra bad
+  have pos : n*b<r := by nlinarith
+  have w : 0<r := by nlinarith
+  have d : 0<r-n*b := by linarith
+  linarith [mul_pos.real _ _ w d]
+
++ tx.short (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m) (x : ℕ → α) :
+    P.U.len (P.read x)≤(∑ i<m, P.U.len (x i))
+  obtain ⟨u,b,n,_,cs,deg,_,pr⟩ := h
+  obtain ⟨g,f,l,_⟩ := pr x
+  rw [f,tx.len P.U u _ _ (by linarith)] at l
+  apply tx.cancel _ _ _ _ n _ l
+  · apply sum_nonneg.real;intro i hi;exact u.2.1 (x i)
+  have w := g.2.1;unfold hn.objective tx.weights at w
+  have a : (∑ i<m, P.X.contact (P.node i) (P.U.scale P.N (x i)) (P.grad x))≤
+      (∑ i<m, P.N*P.U.len (x i)*P.B.len (P.grad x))
+    apply sum_le.real;intro i hi
+    have c := cs (P.node i) (P.U.scale P.N (x i)) (P.grad x)
+    rw [tx.len P.U u _ _ (by linarith)] at c;exact c
+  rw [sum_mul_const.real,sum_const_mul.real] at a;linarith [deg (P.grad x) g.1]
+
++ tx.stable (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m) (x y : ℕ → α) :
+    P.U.dist (P.read x) (P.read y)≤(∑ i<m, P.U.dist (x i) (y i))
+  obtain ⟨u,b,n,four,_,_,dist,pr⟩ := h
+  obtain ⟨g,fx,_⟩ := pr x;obtain ⟨w,fy,_⟩ := pr y
+  have l := dist (P.grad x) (P.grad y)
+  rw [fx,fy,tx.dist P.U u _ _ _ (by linarith)] at l
+  apply tx.cancel _ _ _ _ n _ l
+  · apply sum_nonneg.real;intro i hi;exact u.2.2 (x i) (y i)
+  have a : (∑ i<m, P.X.contact (P.node i) (tx.weights P x i) (P.grad x)-P.X.contact (P.node i) (tx.weights P y i) (P.grad x)-
+      (P.X.contact (P.node i) (tx.weights P x i) (P.grad y)-P.X.contact (P.node i) (tx.weights P y i) (P.grad y)))≤
+      (∑ i<m, P.N*P.U.dist (x i) (y i)*P.B.dist (P.grad x) (P.grad y))
+    apply sum_le.real;intro i hi
+    have c := four (P.node i) (tx.weights P x i) (tx.weights P y i) (P.grad x) (P.grad y)
+    unfold tx.weights at c;rw [tx.dist P.U u _ _ _ (by linarith)] at c;exact c
+  rw [sum_mul_const.real,sum_const_mul.real,sum_sub.real,sum_sub.real,sum_sub.real] at a
+  have t := g.2.1;have v := w.2.1;have r := g.2.2 _ w.1;have s := w.2.2 _ g.1
+  unfold hn.objective at t;unfold hn.objective at v;unfold hn.objective at r;unfold hn.objective at s
+  rw [b.1.1.2.2.1];linarith [b.1.1.1 (P.grad x) (P.grad y)]

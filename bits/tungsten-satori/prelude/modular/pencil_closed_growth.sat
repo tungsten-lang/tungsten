@@ -1,0 +1,33 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Round just the three original weights. Density of triples
+-- gives the fourth-mark growth test for the actual gradient.
+import modular.pencil_marked_growth
+
++ nz.growth (D : ρ → TaylorModule σ) (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
+    (V : δ → α) (T : OrbitTriple α) (d : yx.distinct T) (i : ℕ) (l : yx.last T<i)
+    (v : nz.metric P (bz.nodes T i) V) (C : SectionChart α σ)
+    (f : bz.base C P.U) (R : (σ → Prop) → ℝ) (F : az.space P.U C.a C.H R (C.B^2))
+    (b : α) (units : nz.tests P (bz.nodes T i) V C.a b)
+    (grid : az.mesh D P V i T C.H C.U)
+    (g : δ) (s : hn.gradient P.B P.X (yx.sum P T) g) : yx.growth P T g i (V g)
+  obtain ⟨pro,con,ex⟩ := h
+  obtain ⟨w,u⟩ := zx.solve P ex T d i l (yx.third P (V g))
+  have loss : P.U.dist (V w) (P.U.scale (1+1/3) (V g))≤0
+    apply tx.erase _ _ (8*(1+C.B));intro e p
+    obtain ⟨t,pt,big,q⟩ := grid (1/e)
+    have prec := (div_le_iff.real 1 t e p).mp big
+    have near := az.dense P.U pro.1 C.H C.a C.B C.S f.1 C.U f.2.1 t e pt p prec
+    obtain ⟨x,cx,dx⟩ := near T.down
+    obtain ⟨y,cy,dy⟩ := near T.y
+    obtain ⟨z,cz,dz⟩ := near T.up
+    obtain ⟨r,k,o,n⟩ := nz.solve P ex V (zx.replace T x y z) d i l
+    have chart := (q x y z cx cy cz r o).2 k n
+    have a := nz.three P (zx.replace T x y z) i r o
+    have a0 := nz.extra P (zx.replace T x y z) i (V r) k n
+    have eq := nz.integral D P V m pro con C.a b (bz.nodes T i) units C.H R (C.B^2) F (zx.replace T x y z) i r k o n a a0 t chart
+    have h0 := nz.error P m pro V T i v x y z g w r k s u o n eq
+    unfold zx.error at h0;linarith
+  have eq : V w=P.U.scale (1+1/3) (V g)
+    apply pro.1.1.2.2;nlinarith [pro.1.2.2 (V w) (P.U.scale (1+1/3) (V g))]
+  refine ⟨v.1 _ (nz.three P T i g s),w,u,?_⟩
+  rw [←eq,v.1 w (nz.extra P T i (V g) w u)];linarith

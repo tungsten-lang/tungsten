@@ -1,0 +1,41 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- An origin is specified by the labels of the two finite input
+-- nodes modulo p. The coordinate pole can depend on the site.
+import modular.taylor_projective_marks
+
+-> vz.origin (A : CommRing σ) (p : ℕ) (R : ℕ → σ) (T : OrbitTriple α) (s : σ) : Prop :=
+  vz.mod A p (R T.lo) s ∧ vz.mod A p (R T.mid) (A.add s A.one)
+
+-> vz.site (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (z : α) (d : ℝ) (p u n i : ℕ) (l r : σ)
+    (L : σ → α → α) (R : ℕ → σ) (I : σ → Prop) (e b : σ) (Y : RatioSite ρ α σ) : Prop :=
+  tz.raw D P A T z d p u n i l r L Y ∧
+    ∃ h, vz.marks (D Y.idx).geom A Y.left I p Y.power e b h (R i) (R T.lo) (R T.mid)
+
++ vz.locate (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (z : α) (a d : ℝ) (p u n i k : ℕ) (l r : σ)
+    (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (R : ℕ → σ) (Y : RatioSite ρ α σ)
+    (space : tx.space P.U) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (ha : 0<a) (hd : 0<d) (tr : tz.truncated A p k) (part : sz.partition A l r)
+    (act : tz.action P.U A p (sz.mask A p a l r) F L)
+    (strip : tz.strip A p u n a d (sz.mask A p a l r) F z)
+    (s e b : σ) (origin : vz.origin A p R T s)
+    (cyc : tz.cyclic A (sz.test A p u (n+1) a d (sz.mask A p a l r)) (sz.test A p u n a d (sz.mask A p a l r)) e)
+    (span : sz.spans A (sz.test A p u (n+1) a d (sz.mask A p a l r)) (sz.test A p u n a d (sz.mask A p a l r)) b)
+    (data : vz.site D P A T z d p u n i l r L R (sz.test A p u (n+1) a d (sz.mask A p a l r)) e b Y) :
+    tz.site D P A T z d p i F L Y ∧
+    sz.cong A (sz.test A p u n a d (sz.mask A p a l r)) (A.mul (sz.sub A (R i) s) e) (tz.point D Y p e)
+  obtain ⟨raw,h,m⟩ := data
+  have site := tz.lift D P A T z a d p u n i k l r F L Y ha hd tr part act strip raw
+  obtain ⟨_,_,_,pen⟩ := tz.prepare D P A T z a d p u n i (sz.mask A p a l r) F L Y space hd opp act strip site
+  refine ⟨site,?_⟩
+  exact vz.recover (D Y.idx).geom (D Y.idx).family (D Y.idx).rank A Y.left Y.right _ _ site.1 pen p Y.power site.2.1.1 e b h (R i) (R T.lo) (R T.mid) s cyc span m origin.1 origin.2
+
++ vz.compare (A : CommRing σ) (J : σ → Prop) (b : σ) (hb : J b) (t s e x y : σ)
+    (first : sz.cong A J (A.mul (sz.sub A t A.zero) e) x)
+    (last : sz.cong A J (A.mul (sz.sub A t s) e) y) :
+    A.mul b (A.add y (A.mul s e))=A.mul b x
+  have z : sz.sub A t A.zero=t
+    have w := rz.undo A t A.zero;rw [A.add_comm _ A.zero,A.zero_add] at w;exact w
+  have eq : A.add (sz.sub A t s) s=t := rz.undo A _ _
+  rw [A.left_distrib,←last b hb,←A.left_distrib,←CommRing.right_distrib A,eq,←first b hb,z]

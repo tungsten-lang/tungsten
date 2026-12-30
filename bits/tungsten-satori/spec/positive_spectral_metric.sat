@@ -1,0 +1,9 @@
+import modular.positive_spectral_metric
+
+#axioms spectral.inv_sqrt_scalar
+#axioms spectral.inv_sqrt_diagonal
+#axioms spectral.diagonal_metric
+#axioms spectral.metric_of_image
+#axioms spectral.inv_sqrt.spec
+#axioms spectral.inv_sqrt.normalizes
+#axioms spectral.inv_sqrt.intertwines

@@ -1,0 +1,4 @@
+import modular.taylor_diagonal_presentation
+
+#axioms sz.middle
+#axioms sz.shear

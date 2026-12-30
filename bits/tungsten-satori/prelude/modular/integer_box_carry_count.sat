@@ -1,0 +1,27 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Adding a nonnegative x ≤ m to a uniform residue produces
+-- exactly x carries. This calculation includes x = 0 and x = m.
+import modular.finite_entropy_binary_bound
+
+-> vx.box (m : ℕ) : FiniteDraw ℕ := FiniteDraw.mk m (fun i => i)
+-> vx.add (D : FiniteDraw ℕ) (m : ℕ) : FiniteDraw ℕ := D.mix (vx.box m) (fun x y => x+y)
+
++ vx.count (m x : ℕ) (l : x≤m) :
+    (vx.box m).total (fun y => draw.ind (m≤x+y))=(x:ℝ)
+  have r := sum_below.split.real (fun i => draw.ind (m≤x+i)) (m-x) x
+  have e : m-x+x=m := by omega
+  rw [e] at r
+  have a : (∑ i<m-x, draw.ind (m≤x+i))=(∑ i<m-x, (0:ℝ))
+    apply sum_below.congr;intro i hi;unfold draw.ind;rw [if_neg (by omega)]
+  have b : (∑ i<x, draw.ind (m≤x+(m-x+i)))=(∑ i<x, (1:ℝ))
+    apply sum_below.congr;intro i hi;unfold draw.ind;rw [if_pos (by omega)]
+  rw [a,b,sum_const.real,sum_const.real] at r
+  change (∑ i<m, draw.ind (m≤x+i))=(x:ℝ);linarith
+
++ vx.carries (D : FiniteDraw ℕ) (m L : ℕ) (p : 0<m) (lm : L≤m) (a : D.all (fun x => x≤L)) :
+    (vx.add D m).total (fun x => draw.ind (m≤x))≤(D.size:ℝ)*(L:ℝ)
+  unfold vx.add;rw [draw.mix_total D (vx.box m) _ p]
+  unfold FiniteDraw.total;apply sum_below.le_const.real;intro i hi
+  have r : D.run i≤L := a i hi
+  have w := vx.count m (D.run i) (by omega)
+  unfold FiniteDraw.total at w;rw [w];exact (cast_le.real _ _).mpr r

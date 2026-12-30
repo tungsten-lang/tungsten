@@ -1,0 +1,30 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A finite realization records the usual pairing of two
+-- ground flags, with ranks of their intersections computed
+-- before passing to the limit. No limit map is supplied.
+import modular.cone_constant_sequences
+import modular.affine_fibre_metric
+
+-> kz.metric (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (K : ResidueCone α) (D : ℕ → WeightedSteps τ → α) : Prop :=
+  ∀ k W T, jz.steps P E W → jz.steps P E T →
+    (jz.scale p k)^2*K.inner (D k W) (D k T)=jz.eval E T (kz.read P E r W)
+
+-> kz.at (D : ℕ → WeightedSteps τ → α) (W : ℕ → WeightedSteps τ) (k : ℕ) : α := D k (W k)
+
+-> kz.image (P : JetGeometry σ η) (E : SectionFamily τ η) (Z : StepLimit τ δ)
+    (R : (ℕ → α) → γ → Prop) (D : ℕ → WeightedSteps τ → α) (x : δ) (a : γ) : Prop :=
+  ∃ W, jz.valid P E W ∧ Z.rep W x ∧ R (kz.at D W) a
+
++ kz.bounded (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : iz.model P E r) (m : hz.modular E) (p : ℕ) (hp : 2≤p) (Z : StepLimit τ δ)
+    (U : UnitPencil α δ) (h : tx.space U.U) (f : jz.tail Z.F) (l : jz.pairings P E p Z U)
+    (D : ℕ → WeightedSteps τ → α) (d : kz.metric P E r p U.U D)
+    (W : ℕ → WeightedSteps τ) (x : δ) (w : jz.valid P E W) (a : Z.rep W x) :
+    Z.F (fun k => (U.U.len (kz.at D W k))^2≤U.B.inner x x+1)
+  apply f.1.2.1 _ _ (l W W x x w w a a 1 (by linarith))
+  intro k v
+  apply cz.cancel _ _ _ (jz.positive p hp k)
+  have t := d k (W k) (W k) (w k) (w k)
+  rw [rc.diag U.U h.1.1 h.1.2.1,←kz.diagonal P E r b m _ (w k)] at t
+  unfold kz.at;rw [t];exact v.2

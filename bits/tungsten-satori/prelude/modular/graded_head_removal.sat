@@ -1,0 +1,32 @@
+-- Stripping off the unitary head leaves all right translates
+-- unchanged in Frobenius norm.
+import modular.graded_block_inverse
+import modular.fock_block_pullback
+import modular.frobenius_radius
+import modular.embedded_hermitian_isometry
+
+-> cuwa.strip_head (n b : ℕ) (A : Mat n n) : Mat n n :=
+  cmat.mul n (cmat.block_diag b (cmat.adj A) cmat.id) A
+
++ cuwa.strip_head.radius (n b s : ℕ) (A Z : Mat n n) (size : n=b+s)
+    (unit : cmat.is_unitary b cmat.id A) :
+    cmat.radius n (cmat.mul n (cuwa.strip_head n b A) Z)=cmat.radius n (cmat.mul n A Z)
+  have u : cmat.is_unitary n cmat.id (cmat.block_diag b (cmat.adj A) cmat.id)
+    rw [size];exact cmat.unitary_block_sum b s (cmat.adj A) cmat.id (cmat.unitary_adjoint b A unit) (unitary.id_mem s cmat.id)
+  unfold cuwa.strip_head cmat.radius
+  rw [cuwa.position.assoc,cmat.frob_left_unitary n _ _ u]
+
++ cuwa.strip_head.radical (n b s k : ℕ) (d : ℕ → ℕ) (H A : Mat n n)
+    (size : n=b+s) (same : ∀ i<n, d i=2*cuwa.string_grade b k i)
+    (sum : fher.summand b s H) (shape : cuwa.string_block n b k A)
+    (unit : cmat.is_unitary b cmat.id A) (a : cmat.is_unitary n H A) :
+    cuwa.unipotent n d (cuwa.strip_head n b A) ∧ cmat.is_unitary n H (cuwa.strip_head n b A)
+  have t : cuwa.unipotent n (cuwa.string_grade b k) (cuwa.strip_head n b A)
+    rw [size] at shape ⊢;exact cuwa.string_block.strip b s k A shape unit
+  constructor
+  · intro i hi j hj low;apply t i hi j hj
+    have bad : ¬d i<d j := low
+    rw [same i hi,same j hj] at bad;omega
+  have u := (bgraph.compact.metric b s k H sum A unit).2.2
+  rw [←size] at u
+  exact unitary.mul_mem n H _ A u a

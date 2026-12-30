@@ -1,0 +1,4 @@
+import modular.affine_trace_tables
+
+#axioms nz.realization
+#axioms nz.tables

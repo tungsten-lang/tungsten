@@ -1,0 +1,34 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A finite enumeration of the support of a local height suffices.
+-- S records whether the place below the given place belongs to S.
+-- Cf. Theorems/Bridge/WeilFunction.lean, proximity_add_truncatedCount_le.
+import arith
+
+-> places.height (n : ℕ) (d : ℝ) (loc : ℕ → ℝ) : ℝ := (∑ i<n, loc i)/d
+
+-> places.proximity (n : ℕ) (d : ℝ) (S : ℕ → Prop) (loc : ℕ → ℝ) : ℝ :=
+  places.height n d (fun i => if S i then loc i else 0)
+
+-> places.truncated (n : ℕ) (d : ℝ) (S : ℕ → Prop) (loc norm : ℕ → ℝ) : ℝ :=
+  places.height n d (fun i => if S i then 0 else min (loc i) (norm i))
+
++ places.proximity_truncated (n : ℕ) (d : ℝ) (p : 0<d) (S : ℕ → Prop) (loc norm : ℕ → ℝ) :
+    places.proximity n d S loc+places.truncated n d S loc norm≤places.height n d loc
+  unfold places.proximity places.truncated places.height
+  rw [←add_div.real,←sum_add.real]
+  apply div_le_div_of_nonneg_right.real _ _ _ _ (le_of_lt.real _ _ p)
+  apply sum_le.real;intro i hi;by_cases a : S i
+  · rw [if_pos a,if_pos a];linarith
+  rw [if_neg a,if_neg a];linarith [min_le_left.real (loc i) (norm i)]
+
+-- The exceptional predicate is held fixed while S varies. Neither its
+-- existence nor any inequality for algebraic points is assumed globally.
++ places.ordinary_of_truncated (bad : α → Prop) (n : α → ℕ) (d : α → ℝ) (pos : ∀ x, 0<d x)
+    (tags : β → α → ℕ → Prop) (L N : α → ℕ → ℝ) (K A δ : α → ℝ) (ε : ℝ)
+    (estimate : ∀ S : β, ∃ C : ℝ, ∀ x, ¬bad x → K x+places.height (n x) (d x) (L x)≤
+      places.truncated (n x) (d x) (tags S x) (L x) (N x)+δ x+ε*A x+C) :
+    ∀ S : β, ∃ C : ℝ, ∀ x, ¬bad x →
+      places.proximity (n x) (d x) (tags S x) (L x)+K x≤δ x+ε*A x+C
+  intro S;obtain ⟨C,h⟩ := estimate S
+  refine ⟨C,?_⟩;intro x hx
+  linarith [h x hx,places.proximity_truncated (n x) (d x) (pos x) (tags S x) (L x) (N x)]

@@ -1,0 +1,24 @@
+-- Control the sum of coordinate magnitudes by evaluating a
+-- normalized matrix coefficient at the identity.
+import algebra.spectral_det
+import algebra.energy_layers
+import geometric_mean
+
++ l2.energy.of_identity (n : ℕ) (A : Mat n n) (v : Vec n)
+    (id : cmat.eq_on n A cmat.id) (h : cdot n v (cmat.apply n A v)=complex.one) :
+    l2.energy n v=1
+  have e : cdot n v (cmat.apply n A v)=cdot n v v
+    unfold cdot; apply csum.congr; intro i hi
+    have act : cmat.apply n A v i=cmat.apply n cmat.id v i
+      unfold cmat.apply; apply csum.congr; intro j hj; rw [id i hi j hj]
+    rw [act,cmat.apply_id_m50 n v i hi]
+  rw [e] at h
+  unfold l2.energy; rw [←cdot.self_re,h]; rfl
+
++ l2.energy.abs_sum (n : ℕ) (v : ℕ → ℂ) (h : l2.energy n v=1) :
+    (∑ i<n, complex.abs (v i))≤sqrt (n : ℝ)
+  have b := sum_below.sqrt_mul_le.real n (fun i => complex.norm_sq (v i)) (fun i => 1) (by intro i hi; exact complex.norm_sq_nonneg _) (by intro i hi; linarith)
+  unfold l2.energy at h
+  simp only [mul_one.real] at b
+  rw [h,sum_const.real,one_mul.real,mul_one.real] at b
+  exact b

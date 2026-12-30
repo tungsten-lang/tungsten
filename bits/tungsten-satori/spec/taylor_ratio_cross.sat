@@ -1,0 +1,4 @@
+import modular.taylor_ratio_cross
+
+#axioms zz.cross
+#axioms zz.fit

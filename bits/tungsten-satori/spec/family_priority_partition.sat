@@ -1,0 +1,5 @@
+import modular.family_priority_partition
+
+#axioms cfam_class.priority.mem
+#axioms cfam_class.priority.same
+#axioms cfam_class.priority.slice

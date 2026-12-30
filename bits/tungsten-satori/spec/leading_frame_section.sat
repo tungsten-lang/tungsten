@@ -1,0 +1,6 @@
+import modular.leading_frame_section
+
+#axioms cuwa.leading_normalizer.eval
+#axioms cuwa.leading_normalizer.det
+#axioms cuwa.frame_functionals.leading
+#axioms cuwa.frame_section.right

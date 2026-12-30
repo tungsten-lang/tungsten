@@ -1,0 +1,49 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The values of X-a_s at the other marks are fixed by a
+-- stabilizing Frobenius. This also fixes the cross ratio.
+import modular.taylor_binary_generation
+
++ rz.fixed (M : JetGeometry σ η) (a : ez.algebra M.A) (p k : ℕ)
+    (h : hz.field M.A p) (f : jz.fixed_through M (p^k)) (i s : ℕ) (u : i≤4) (v : s≤4) :
+    hz.iter (ez.delta M.A i s) (p^k)=ez.delta M.A i s
+  funext x
+  have t : 2≤p := h.1.1
+  have q := pow_pos.nat p k (by omega)
+  obtain ⟨d,y⟩ := rz.start M.A a x
+  have l := ez.length M.A a s _ _ d
+  have z := hz.value M.A a i i p k h.1 h.2.1 (f i u) 1 _ l
+  rw [hz.parameter M.A a s s p k h.1 h.2.1 (f s v),rz.const_subst M.A _ q,one_mul.nat] at z
+  have w := rz.at M.A a i s 0 _ d (p^k)
+  rw [zero_add.nat,y] at w
+  have r := ez.first M.A a i s _ _ d
+  rw [y] at r
+  have e : ez.jet M.A i (1+1) (ez.mul M.A s (rz.const M.A x)) 0=ez.delta M.A i s x := r
+  rw [w,e] at z;exact z
+
++ rz.refined_axes (M : JetGeometry σ η) (C : SectionChart α σ) (A : CommRing σ)
+    (U V : σ → σ) (T : OrbitTriple α) (s : σ) (p k d N : ℕ)
+    (a : ez.algebra M.A) (h : hz.field M.A p) (f : jz.after M p d) (b : d≤N)
+    (z : rz.axes M C A U V T s (p^k) (jz.scale p d)) :
+    ∃ n, rz.axes M C A U V T s (p^n) (jz.scale p N) ∧
+      ((p^n:ℕ):ℝ)/jz.scale p N=((p^k:ℕ):ℝ)/jz.scale p d
+  set m := fact N-fact d with em
+  have fx : jz.fixed_through M (p^m) := by rw [em];exact f N b
+  have r : (p^m:ℕ)=(jz.ratio p d N) := by rw [em];rfl
+  have t : ∀ i s, i≤4 → s≤4 → rz.diff M.A (p^(m+k)) i s=rz.diff M.A (p^k) i s
+    intro i s0 l0 l1;unfold rz.diff;rw [pow_add.nat,hz.product,rz.fixed M a p m h fx i s0 l0 l1]
+  have big := jz.positive p h.1.1 d
+  have small := jz.positive p h.1.1 N
+  have g : ((p^(m+k):ℕ):ℝ)/jz.scale p N=((p^k:ℕ):ℝ)/jz.scale p d
+    rw [pow_add.nat,r,cast_mul.real,←jz.factor p d N b]
+    have w : 0<(jz.ratio p d N:ℝ) := by nlinarith [jz.factor p d N b]
+    field_simp <;> ring
+  obtain ⟨unit,onto,lo,hi,ratio⟩ := z
+  refine ⟨m+k,⟨unit,onto,lo,?_,?_⟩,g⟩
+  · intro y
+    have neg : -((p^(m+k):ℕ):ℝ)/jz.scale p N= -((p^k:ℕ):ℝ)/jz.scale p d
+      have eq : ∀ x c : ℝ, 0<c → -x/c= -(x/c) := by intro x c p0;field_simp <;> ring
+      rw [eq _ _ small,eq _ _ big,g]
+    rw [neg,g];exact hi y
+  intro x v w
+  rw [t 1 0 (by omega) (by omega),t 1 2 (by omega) (by omega),t 3 0 (by omega) (by omega),t 3 2 (by omega) (by omega)]
+  exact ratio x v w

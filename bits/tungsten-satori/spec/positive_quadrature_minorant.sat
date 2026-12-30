@@ -1,0 +1,4 @@
+import modular.positive_quadrature_minorant
+
+#axioms AmpRule.density.sum
+#axioms packing.windowed.minorant

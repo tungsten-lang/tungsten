@@ -1,0 +1,23 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Both the test flag and its pullback use the section
+-- family fixed by the observer.
+import modular.affine_pullback_tests
+import modular.affine_canonical_grids
+
+-> hz.grid (P : JetGeometry σ η) (E : SectionFamily τ η) (C : SectionChart α σ)
+    (U : UnitPencil α δ) (G : τ → σ → Prop) (r : (σ → Prop) → ℝ) (V : δ → α)
+    (n : ℕ) (s : ℕ → ℕ) (c : ℝ) (p : ℕ) : Prop :=
+  ∀ X, bz.weights (az.grid C.H C.U c) n X →
+    ∀ L, bz.range C.J C.H n X c L →
+    ∀ A, cz.flag (ez.coarse P E C X c L n (fz.base P E C X c L)) A → ∃ w,
+      ez.paired (ez.coarse P E C X c L n (fz.base P E C X c L)) C U G r V s X c A w ∧ hz.approx P E C U s X c L n A w p
+
++ hz.grid_data (P : JetGeometry σ η) (E : SectionFamily τ η)
+    (C : SectionChart α σ) (U : UnitPencil α δ) (G : τ → σ → Prop)
+    (r : (σ → Prop) → ℝ) (V : δ → α)
+    (b : ez.ready P E r) (p : ℕ) (g : hz.geometry P E p)
+    (n : ℕ) (s : ℕ → ℕ) (c : ℝ) (h : hz.grid P E C U G r V n s c p) :
+    fz.grid P E C U G r V n s c
+  intro X x L m A t
+  obtain ⟨y,j,z⟩ := h X x L m A t
+  exact ⟨y,j,hz.tests P E r b p g C U s X c L n A y z⟩

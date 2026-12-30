@@ -1,0 +1,14 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The geometric inputs include the digit swaps, ordinary metric
+-- approximation, and local reduction, but no preservation hypothesis.
+import modular.gaussian_orbit_laws
+import modular.classical_rh_from_stacks
+
++ gi.rh_of_orbits (D : GaussianDigits α) (Z : GaussianStrips α) (valid : D.space.valid)
+    (metric : bp.radial D) (cone : bp.cone D)
+    (C T U : ℝ) (nc : 0≤C) (upper : cube.bound D.space (gi.points D) 5 C T)
+    (opp : gi.opposites D) (info : gi.information D) (mass : gi.measures D Z)
+    (K : ℕ → ResidueCone β) (A : ℕ → α → β)
+    (laws : go.laws D Z U K A) (pen : gi.pencil D U) :
+    SystemRiemannHypothesis classical_L
+  exact gi.rh_of_stacks D Z valid metric cone C T U nc upper opp info mass (go.stacks D Z U K A valid metric cone info laws) pen

@@ -1,0 +1,19 @@
+import modular.polar_coefficient_circle
+import modular.unitary_commutator_estimate
+
++ ktype.left (n : ℕ) (w : ℕ → ℤ) (A : Mat n n) (d : ℕ → ℂ)
+    (a : cmat.det n A≠complex.zero) (b : cmat.det n (cmat.diag d)≠complex.zero) :
+    hmat.weight_minors n w (cmat.mul n (cmat.diag d) A)=
+    complex.mul (hmat.weight_minors n w (cmat.diag d)) (hmat.weight_minors n w A)
+  unfold hmat.weight_minors;by_cases g : n=0
+  · simp only [if_pos g,complex.one_mul]
+  simp only [if_neg g];unfold hmat.weight_minors_bounds
+  rw [cmat.det_mul,ktype.power_mul _ _ _ b a];simp only [ktype.diag_mul,cprod_c.mul];ring
+
++ ktype.adj (n : ℕ) (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s) (F : Mat n n → ℂ) (c : ktype.cont n s F) :
+    ktype.avg n s (fun k => F (cmat.adj k))=ktype.avg n s F
+  apply ktype.avg.invariant n s F c cmat.adj;intro t
+  refine ⟨cmat.in_max_compact.adj n s hs,?_⟩;intro x y a b h
+  have e : dsnear.mat_sub (cmat.adj y) (cmat.adj x)=cmat.adj (dsnear.mat_sub y x)
+    funext i;funext j;unfold dsnear.mat_sub cmat.adj;rw [complex.conj_sub]
+  unfold cmat.close at h ⊢;rw [e,cmat.radius.adj] at h;exact h

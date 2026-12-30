@@ -1,0 +1,66 @@
+-- A list can be partitioned once, even when the active support
+-- and all the weights vary with the evaluation point.
+import modular.hua_head_fibers
+import finite_transversal
+
++ hua.card_sum (n : ℕ) (P : ℕ → Prop) (v : ℝ) :
+    (∑ x<n, if P x then v else 0)=(card_pred n P:ℝ)*v
+  unfold card_pred
+  rw [cast_sum.real,← sum_mul_const.real]
+  apply sum_below.congr; intro x hx; by_cases a : P x
+  · simp only [if_pos a,cast_one.real,one_mul.real]
+  simp only [if_neg a,cast_zero.real,zero_mul.real]
+
++ hua.sum_cover (n m M : ℕ) (E : ℕ → Prop) (R : ℕ → ℕ → Prop)
+    (cover : ∀ x<n, E x → ∃ y<m, R x y)
+    (count : ∀ y<m, card_pred n (fun x => E x ∧ R x y)≤M)
+    (w v : ℕ → ℝ) (nn : ∀ y<m, 0≤v y)
+    (supp : ∀ x<n, ¬ E x → w x=0)
+    (bound : ∀ x<n, E x → ∀ y<m, R x y → w x≤v y) :
+    (∑ x<n, w x)≤(M:ℝ)*(∑ y<m, v y)
+  have h : (∑ x<n, w x)≤∑ x<n, ∑ y<m, if E x ∧ R x y then v y else 0
+    apply sum_le.real; intro x hx
+    have pos : ∀ y<m, 0≤(if E x ∧ R x y then v y else 0)
+      intro y hy; by_cases p : E x ∧ R x y
+      · rw [if_pos p]; exact nn y hy
+      rw [if_neg p]; linarith
+    by_cases a : E x
+    · obtain ⟨y,hy,r⟩ := cover x hx a
+      have l := single_le_sum.real _ m y pos hy
+      have ok : E x ∧ R x y := ⟨a,r⟩
+      rw [if_pos ok] at l
+      exact le_trans.real _ _ _ (bound x hx a y hy r) l
+    rw [supp x hx a]; exact sum_nonneg.real _ m pos
+  rw [sum_swap_real (fun x y => if E x ∧ R x y then v y else 0) n m] at h
+  apply le_trans.real _ _ _ h
+  rw [← sum_const_mul.real]
+  apply sum_le.real; intro y hy
+  rw [hua.card_sum n (fun x => E x ∧ R x y) (v y)]
+  exact mul_le_mul_of_nonneg_right.real _ _ _ ((cast_le.real _ _).mpr (count y hy)) (nn y hy)
+
+
+-> hua.head_list (b k n m : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (p : ℕ → ℕ) : Prop :=
+  (∀ s<m, p s<n) ∧ hua.distinct_heads b k m (fun s => A (p s)) ∧
+    ∀ x<n, ∃ s<m, hua.same_head b k (A x) (A (p s))
+
++ hua.head_list.exists (b k n : ℕ) (A : ℕ → ℕ → ℕ → ℂ) :
+    ∃ m≤n, ∃ p, hua.head_list b k n m A p
+  have common : ∀ x y z, hua.same_head b k (A x) (A y) → hua.same_head b k (A x) (A z) →
+      hua.same_head b k (A y) (A z)
+    intro x y z h g i hi j hj
+    rw [← h i hi j hj,g i hi j hj]
+  have cov : ∀ x<n, ∃ y<n, y<n ∧ hua.same_head b k (A y) (A x)
+    intro x hx; refine ⟨x,hx,hx,?_⟩; intro i hi j hj; rfl
+  obtain ⟨m,le,p,ran,inj,onto⟩ := transversal.extract (fun x => x<n) (fun x y => hua.same_head b k (A x) (A y)) common (fun x => x) n cov
+  refine ⟨m,le,p,ran,inj,?_⟩; intro x hx
+  obtain ⟨s,hs,r⟩ := onto x hx
+  refine ⟨s,hs,?_⟩; intro i hi j hj; exact (r i hi j hj).symm
+
++ hua.head_fibers.sum (b k n m M : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (E : ℕ → Prop)
+    (cnt : hua.head_fibers b k n M A E)
+    (p : ℕ → ℕ) (heads : hua.head_list b k n m A p)
+    (w v : ℕ → ℝ) (nn : ∀ s<m, 0≤v s)
+    (supp : ∀ x<n, ¬ E x → w x=0)
+    (bound : ∀ x<n, E x → ∀ s<m, hua.same_head b k (A x) (A (p s)) → w x≤v s) :
+    (∑ x<n, w x)≤(M:ℝ)*(∑ s<m, v s)
+  exact hua.sum_cover n m M E (fun x s => hua.same_head b k (A x) (A (p s))) (fun x hx _ => heads.2.2 x hx) (fun s hs => cnt (A (p s))) w v nn supp bound

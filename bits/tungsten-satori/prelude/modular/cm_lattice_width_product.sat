@@ -1,0 +1,51 @@
+-- The product of the squared widths over the complex places
+-- and columns is the square root of the norm of the Gram determinant.
+import modular.cm_lattice_column_width
+
++ nfmk.jprod.congr (N : ℕ) (J : ℕ → Prop) (f g : ℕ → ℝ)
+    (h : ∀ u<N, J u → f u=g u) : nfmk.jprod N J f=nfmk.jprod N J g
+  unfold nfmk.jprod; rw [←real_prod.eq_prod_below,←real_prod.eq_prod_below]
+  apply real_prod.congr; intro u hu
+  by_cases yes : J u
+  · simp only [if_pos yes,h u hu yes]
+  simp only [if_neg yes]
+
++ nfmk.jprod.pos (N : ℕ) (J : ℕ → Prop) (f : ℕ → ℝ)
+    (h : ∀ u<N, J u → 0<f u) : 0<nfmk.jprod N J f
+  unfold nfmk.jprod; rw [←real_prod.eq_prod_below]
+  apply real_prod.pos; intro u hu
+  by_cases yes : J u
+  · rw [if_pos yes]; exact h u hu yes
+  rw [if_neg yes]; norm_num
+
+-> csbe.arch_volume (N m : ℕ) (W : ℕ → ℕ → ℝ) : ℝ :=
+  real_prod m (fun j => nfmk.jprod N (zmod.is_unit N) (fun u => W j u*W j u))
+
++ csbe.arch_volume.pos (N m : ℕ) (W : ℕ → ℕ → ℝ)
+    (pos : ∀ j<m, ∀ u<N, zmod.is_unit N u → 0<W j u) : 0<csbe.arch_volume N m W
+  unfold csbe.arch_volume; apply real_prod.pos; intro j hj; apply nfmk.jprod.pos; intro u hu a
+  exact mul_pos.real _ _ (pos j hj u hu a) (pos j hj u hu a)
+
++ csbe.width.single (d N b : ℕ) (A : ℕ → ℕ → ℂ) (j : ℕ) :
+    nfmk.jprod N (zmod.is_unit N) (fun u => csbe.width d N b A j u*csbe.width d N b A j u)=
+      sqrt (ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) (cmat.gram_cols b A j j))
+  set f := fun u => complex.abs (cm_gal_aut d N u (cmat.gram_cols b A j j)) with hf
+  have eq : nfmk.jprod N (zmod.is_unit N) (fun u => csbe.width d N b A j u*csbe.width d N b A j u)=nfmk.jprod N (zmod.is_unit N) f
+    apply nfmk.jprod.congr; intro u hu a
+    unfold csbe.width; rw [←pow_two.real,sq_sqrt _ (complex.abs_nonneg (cm_gal_aut d N u (cmat.gram_cols b A j j))),hf]
+  have nn : 0≤nfmk.jprod N (zmod.is_unit N) f
+    apply (nfmk.jprod_le N (zmod.is_unit N) f f (by intro u hu a; rw [hf]; exact ⟨complex.abs_nonneg _,by linarith⟩)).1
+  rw [eq]; symm
+  apply sqrt_eq_of_mul_self _ _ nn
+  rw [←nfmk.jprod_mul,nfmk.norm_eq,hf]
+
++ csbe.width.product (d N b m : ℕ) (F : ctp.field_ok d N) (A : ℕ → ℕ → ℂ)
+    (a : csbe.diagonal (cm_field d N) b m A) :
+    csbe.arch_volume N m (csbe.width d N b A)=sqrt (fher.gram_norm d N b m A)
+  have L := cm_field.ccm_lattice_basis d N F.prime F.d4 F.N1_pos F.not_dvd
+  unfold fher.gram_norm; rw [a.2.2]
+  have all : ∀ k, csbe.arch_volume N k (csbe.width d N b A)=sqrt (ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) (cprod_c k (fun j => cmat.gram_cols b A j j)))
+    intro k; unfold csbe.arch_volume; induction k with l ih
+    · rw [real_prod.zero,cprod_c.zero_eq,ccm_norm.one _ _ _ _ _ _ L,sqrt_one]
+    rw [succ_eq_add_one.nat,real_prod.succ,cprod_c.succ_eq,ccm_norm.mul _ _ _ _ _ _ L,sqrt_mul _ _ (ccm_norm.nonneg N (zmod.is_unit N) (cm_gal_aut d N) (cprod_c l (fun j => cmat.gram_cols b A j j))) (ccm_norm.nonneg N (zmod.is_unit N) (cm_gal_aut d N) (cmat.gram_cols b A l l)),ih,csbe.width.single]
+  exact all m

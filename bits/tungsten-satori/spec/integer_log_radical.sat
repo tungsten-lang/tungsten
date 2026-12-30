@@ -1,0 +1,8 @@
+import modular.integer_log_radical
+
+#axioms divisorial.factor.pos
+#axioms divisorial.rad.pos
+#axioms divisorial.cap.nn
+#axioms divisorial.min
+#axioms divisorial.log_product
+#axioms divisorial.truncated

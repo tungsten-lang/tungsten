@@ -1,0 +1,84 @@
+-- A change of basis on each class acts separately on each rectangular block.
+import modular.class_block_metric
+import modular.cm_stabilizer_period
+
+-> cmat.cross_pull (m : ℕ) (A B H : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul m (cmat.mul m (cmat.adj A) H) B
+
+-> cmat.class_slice (m i j : ℕ) (H : ℕ → ℕ → ℂ) (a b : ℕ) : ℂ :=
+  H (i*m+a) (j*m+b)
+
++ cmat.class_blocks.entry (n m : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (H : ℕ → ℕ → ℂ)
+    (x y : ℕ) (hx : x<n*m) (hy : y<n*m) :
+    cmat.pull_metric (n*m) (cmat.class_blocks m A) H x y=
+      cmat.cross_pull m (A (x/m)) (A (y/m)) (cmat.class_slice m (x/m) (y/m) H) (x%m) (y%m)
+  have a := cmat.block_range n m x hx
+  have p : x/m*m+x%m=x := by nlinarith [div_add_mod.nat x m]
+  have id : ∀ i<n, i<n := by intro i hi; exact hi
+  unfold cmat.pull_metric
+  rw [cmat.class_blocks.adjoint]
+  have h := cmat.block_perm.right n m (fun i => i) A id (cmat.mul (n*m) (cmat.class_blocks m (fun i => cmat.adj (A i))) H) x y hy
+  unfold cmat.class_blocks at h ⊢
+  rw [h]; unfold cmat.cross_pull
+  unfold cmat.mul
+  apply csum.congr; intro i hi
+  have f := cmat.class_blocks.apply n m (fun i => cmat.adj (A i)) (fun z => H z (y/m*m+i)) (x/m) (x%m) a.1 a.2
+  rw [p] at f
+  unfold cmat.apply cmat.class_blocks at f
+  unfold cmat.class_slice; rw [f]
+
++ cfam_sum.cross_pull (P : α → Prop) (m : ℕ) (A B : ℕ → ℕ → ℂ) (F : α → ℕ → ℕ → ℂ) (H : ℕ → ℕ → ℂ)
+    (h : ∀ a<m, ∀ b<m, cfam_sum P (fun t => F t a b) (H a b)) (x y : ℕ) :
+    cfam_sum P (fun t => cmat.cross_pull m A B (F t) x y) (cmat.cross_pull m A B H x y)
+  unfold cmat.cross_pull
+  apply cfam_sum.row_combination P m (fun t b => cmat.mul m (cmat.adj A) (F t) x b) (cmat.mul m (cmat.adj A) H x) (fun b => B b y)
+  intro b hb
+  apply cfam_sum.csum P m (fun a t => complex.mul (cmat.adj A x a) (F t a b)) (fun a => complex.mul (cmat.adj A x a) (H a b))
+  intro a ha
+  exact cfam_sum.const_mul P _ _ _ (h a ha b hb)
+
++ cfam_sum.class_blocks (P : ℕ → ℕ → α → Prop) (n m : ℕ) (A : ℕ → ℕ → ℕ → ℂ)
+    (F : α → ℕ → ℕ → ℂ) (H : ℕ → ℕ → ℂ)
+    (h : ∀ a<n*m, ∀ b<n*m, cfam_sum (P (a/m) (b/m)) (fun t => F t a b) (H a b))
+    (x y : ℕ) (hx : x<n*m) (hy : y<n*m) :
+    cfam_sum (P (x/m) (y/m)) (fun t => cmat.pull_metric (n*m) (cmat.class_blocks m A) (F t) x y)
+      (cmat.pull_metric (n*m) (cmat.class_blocks m A) H x y)
+  have eq : ∀ U, cmat.pull_metric (n*m) (cmat.class_blocks m A) U x y=
+      cmat.cross_pull m (A (x/m)) (A (y/m)) (cmat.class_slice m (x/m) (y/m) U) (x%m) (y%m)
+    intro U; exact cmat.class_blocks.entry n m A U x y hx hy
+  simp only [eq]
+  apply cfam_sum.cross_pull _ m _ _ (fun t => cmat.class_slice m (x/m) (y/m) (F t))
+  intro a ha b hb
+  have s := h _ (snf.flat_lt n m (x/m) a (cmat.block_range n m x hx).1 ha) _ (snf.flat_lt n m (y/m) b (cmat.block_range n m y hy).1 hb)
+  rw [(galg.flat_coord m (x/m) a ha).1,(galg.flat_coord m (y/m) b hb).1] at s
+  unfold cmat.class_slice; exact s
+
++ cmat.cross_pull.zero (m : ℕ) (A B H : ℕ → ℕ → ℂ) (z : ∀ a<m, ∀ b<m, H a b=complex.zero)
+    (x y : ℕ) : cmat.cross_pull m A B H x y=complex.zero
+  unfold cmat.cross_pull cmat.mul
+  apply csum.zero_of_all_zero; intro b hb
+  have h : csum m (fun a => complex.mul (cmat.adj A x a) (H a b))=complex.zero
+    apply csum.zero_of_all_zero; intro a ha; rw [z a ha b hb,complex.mul_zero]
+  rw [h,complex.zero_mul]
+
++ cmat.class_blocks.live (n m : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (H : ℕ → ℕ → ℂ)
+    (x y : ℕ) (hx : x<n*m) (hy : y<n*m)
+    (live : cmat.pull_metric (n*m) (cmat.class_blocks m A) H x y≠complex.zero) :
+    ∃ a<n*m, ∃ b<n*m, a/m=x/m ∧ b/m=y/m ∧ H a b≠complex.zero
+  by_contra no; apply live
+  rw [cmat.class_blocks.entry n m A H x y hx hy]
+  apply cmat.cross_pull.zero
+  intro a ha b hb; unfold cmat.class_slice
+  by_contra nz
+  exact no ⟨x/m*m+a,snf.flat_lt n m (x/m) a (cmat.block_range n m x hx).1 ha,y/m*m+b,snf.flat_lt n m (y/m) b (cmat.block_range n m y hy).1 hb,(galg.flat_coord m (x/m) a ha).1,(galg.flat_coord m (y/m) b hb).1,nz⟩
+
++ cfam_sum.class_blocks.zero (P : ℕ → ℕ → α → Prop) (n m : ℕ) (A : ℕ → ℕ → ℕ → ℂ)
+    (F : α → ℕ → ℕ → ℂ)
+    (h : ∀ a<n*m, ∀ b<n*m, cfam_sum (P (a/m) (b/m)) (fun t => F t a b) complex.zero)
+    (x y : ℕ) (hx : x<n*m) (hy : y<n*m) :
+    cfam_sum (P (x/m) (y/m)) (fun t => cmat.pull_metric (n*m) (cmat.class_blocks m A) (F t) x y) complex.zero
+  have e := cfam_sum.class_blocks P n m A F (fun a b => complex.zero) h x y hx hy
+  have z : cmat.pull_metric (n*m) (cmat.class_blocks m A) (fun a b => complex.zero) x y=complex.zero
+    rw [cmat.class_blocks.entry n m A _ x y hx hy]; apply cmat.cross_pull.zero
+    intro a ha b hb; unfold cmat.class_slice; trivial
+  rw [z] at e; exact e

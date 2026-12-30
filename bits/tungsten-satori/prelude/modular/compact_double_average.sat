@@ -1,0 +1,63 @@
+-- Compare a moving row with its limiting row uniformly on the
+-- compact group. Neither row needs a bound off the group.
+import modular.circle_constant_average
+
+-> ktype.bicont (n : ℕ) (s : ℕ → ℝ) (F : Mat n n → Mat n n → ℂ) : Prop :=
+  ∀ J X : ℕ → Mat n n, ∀ j x, cmat.in_max_compact n s j → cmat.in_max_compact n s x →
+    cmat.tends n J j → cmat.tends n X x → ctends_to (fun i => F (J i) (X i)) (F j x)
+
++ ktype.bicont.uniform (n : ℕ) (s : ℕ → ℝ) (F : Mat n n → Mat n n → ℂ) (h : ktype.bicont n s F)
+    (J : ℕ → Mat n n) (j : Mat n n) (a : cmat.in_max_compact n s j) (p : cmat.tends n J j) :
+    ∀ ε : ℝ, 0<ε → ∃ N : ℕ, ∀ i, N≤i → ∀ x, cmat.in_max_compact n s x →
+      complex.abs (complex.sub (F (J i) x) (F j x))≤ε
+  apply cmat.compact.uniform_limit n s (fun i => F (J i)) (F j)
+  intro f b X x u q
+  have t := ctends_to.sub _ _ _ _ (h _ X j x a u (cmat.tends.along n J j p f b) q) (h _ X j x a u (cmat.tends.const n j) q)
+  rw [complex.sub_self] at t;exact t
+
++ ktype.bicont.rules (n : ℕ) (s : ℕ → ℝ) (F : Mat n n → Mat n n → ℂ) (h : ktype.bicont n s F) :
+    ∀ ε : ℝ, 0<ε → ∃ N : ℕ, ∀ i, N≤i → ∀ j, cmat.in_max_compact n s j →
+      complex.abs (complex.sub ((cmat.compact.rule n s i).sum (F j)) (ktype.avg n s (F j)))≤ε
+  apply cmat.compact.uniform_limit n s (fun i j => (cmat.compact.rule n s i).sum (F j)) (fun j => ktype.avg n s (F j))
+  intro f b J j a p
+  have c : ktype.cont n s (F j)
+    intro X x u q _;exact h _ X j x a u (cmat.tends.const n j) q
+  intro ε v
+  obtain ⟨N,r⟩ := ktype.bicont.uniform n s F h J j a p (ε/4) (by linarith)
+  obtain ⟨M,t⟩ := (ktype.avg.spec n s (F j) c).1 (ε/4) (by linarith)
+  refine ⟨N+M,?_⟩;intro i hi
+  have z := (cmat.compact.rule.spec n s)
+  have w : complex.abs (complex.sub ((cmat.compact.rule n s (f i)).sum (F (J i))) ((cmat.compact.rule n s (f i)).sum (F j)))≤ε/4
+    rw [AmpRule.sum.difference];exact AmpRule.sum.bound _ _ (z.pos (f i)) (z.unit (f i)) _ _ (r i (by omega))
+  have d := uhaar.test.close _ _ _ (ktype.avg.test n s) (F (J i)) (F j) (ε/4) (by linarith) (r i (by omega))
+  rw [complex.abs_sub_comm] at d
+  have k := complex.abs_sub_triangle ((cmat.compact.rule n s (f i)).sum (F (J i))) ((cmat.compact.rule n s (f i)).sum (F j)) (ktype.avg n s (F j))
+  have g := complex.abs_sub_triangle ((cmat.compact.rule n s (f i)).sum (F (J i))) (ktype.avg n s (F j)) (ktype.avg n s (F (J i)))
+  have y : ∀ x, complex.sub x complex.zero=x := by intro x;ring
+  rw [y];linarith [t (f i) (by omega [b i])]
++ ktype.avg.exchange (n : ℕ) (s : ℕ → ℝ) (F : Mat n n → Mat n n → ℂ) (h : ktype.bicont n s F) :
+    ktype.avg n s (fun x => ktype.avg n s (fun j => F j x))=ktype.avg n s (fun j => ktype.avg n s (F j))
+  have t := ktype.avg.test n s
+  have e : ∀ R : AmpRule (Mat n n), R.sum (fun x => ktype.avg n s (fun j => F j x))=ktype.avg n s (fun j => R.sum (F j))
+    intro R;unfold AmpRule.sum
+    rw [uhaar.test.csum _ _ _ t R.size (fun i j => complex.mul (R.weight i) (F j (R.point i)))]
+    apply csum.congr;intro i hi;rw [t.scale]
+  have y : ctends_to (fun i => (cmat.compact.rule n s i).sum (fun x => ktype.avg n s (fun j => F j x))) (ktype.avg n s (fun j => ktype.avg n s (F j)))
+    intro ε v;obtain ⟨N,q⟩ := ktype.bicont.rules n s F h (ε/2) (by linarith)
+    refine ⟨N,?_⟩;intro i hi
+    rw [e]
+    have r := uhaar.test.close _ _ _ t (fun j => (cmat.compact.rule n s i).sum (F j)) (fun j => ktype.avg n s (F j)) (ε/2) (by linarith) (q i hi)
+    linarith
+  exact ltest.mean.spec.1.1 _ _ y
++ ktype.avg.slide (n : ℕ) (s : ℕ → ℝ) (L : Mat n n) (F : Mat n n → Mat n n → ℂ)
+    (l : cmat.in_max_compact n s L) (h : ktype.bicont n s F) :
+    ktype.avg n s (fun k => ktype.avg n s (fun x => F (cmat.mul n k (cmat.mul n L x)) x))=
+    ktype.avg n s (fun j => ktype.avg n s (F j))
+  have b : ktype.bicont n s (fun k x => F (cmat.mul n k (cmat.mul n L x)) x)
+    intro K X k x a u p q
+    exact h _ X _ x (cmat.in_max_compact.mul n s k _ a (cmat.in_max_compact.mul n s L x l u)) u (cmat.tends.mul n _ _ _ _ p (cmat.tends.mul n _ _ _ _ (cmat.tends.const n L) q)) q
+  rw [←ktype.avg.exchange n s _ b,←ktype.avg.exchange n s F h]
+  apply uhaar.test.congr _ _ _ (ktype.avg.test n s);intro x v
+  have c : ktype.cont n s (fun j => F j x)
+    intro J j a p r;exact h J _ j x a v p (cmat.tends.const n x)
+  exact ktype.avg.invariant n s _ c (fun k => cmat.mul n k (cmat.mul n L x)) (fun i => (cmat.compact.rule.spec n s).right i _ (cmat.in_max_compact.mul n s L x l v))

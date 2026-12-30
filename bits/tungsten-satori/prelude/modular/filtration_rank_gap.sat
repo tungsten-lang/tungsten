@@ -1,0 +1,23 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A strict separation on an interval survives integration
+-- even when the ambient filtration has continuous rank.
+import interval_integral
+
+-> az.mean (f : ℝ → ℝ) (d m : ℝ) : Prop :=
+  ∀ e : ℝ, 0<e → ∃ L : ℝ, ∀ R : ℝ, L≤R → 0≤R →
+    ∃ b, darboux.has_integral f (-R) R b ∧ m-e≤b-R*d ∧ b-R*d≤m+e
+
++ az.gap (f g : ℝ → ℝ) (p q a b u v x y : ℝ)
+    (le : ∀ t, f t≤g t) (pa : p≤a) (ab : a≤b) (bq : b≤q)
+    (h : ∀ t, a≤t → t≤b → f t≤u ∧ v≤g t)
+    (r : darboux.has_integral f p q x) (s : darboux.has_integral g p q y) :
+    (v-u)*(b-a)≤y-x
+  obtain ⟨l,m,i,j,e⟩ := darboux.split f p a q x pa (by linarith) r
+  obtain ⟨k,n,z,w,d⟩ := darboux.split g p a q y pa (by linarith) s
+  obtain ⟨l1,m1,i1,j1,e1⟩ := darboux.split f a b q m ab bq j
+  obtain ⟨k1,n1,z1,w1,d1⟩ := darboux.split g a b q n ab bq w
+  have left := darboux.mono f g p a l k i z (by intro t ht lt;exact le t)
+  have right := darboux.mono f g b q m1 n1 j1 w1 (by intro t ht lt;exact le t)
+  have low := darboux.le_const f a b l1 u i1 (by intro t ht lt;exact (h t ht lt).1)
+  have high := darboux.mono _ g a b _ k1 (darboux.const a b v ab) z1 (by intro t ht lt;exact (h t ht lt).2)
+  linarith

@@ -1,0 +1,5 @@
+import modular.smoothed_zeta_nonvanishing
+
+#axioms compact.extend
+#axioms pcount.D.regular
+#axioms pcount.zeta_right

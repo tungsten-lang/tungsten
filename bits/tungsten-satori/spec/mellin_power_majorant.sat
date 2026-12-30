@@ -1,0 +1,5 @@
+import modular.mellin_power_majorant
+
+#axioms landau.rpow_cont
+#axioms landau.power
+#axioms landau.subpower

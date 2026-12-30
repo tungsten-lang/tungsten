@@ -1,0 +1,29 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- BoxPair.lean, eventually_hasFullNorm_taylorCoordsAt.
+-- Take N=7 for the pair and 2*N+1=15 for each box. Absorb
+-- the remaining factor of the profile norm using M ≤ k.
+import modular.cone_full_norm_chain
+
+-> ux.error (k : ℕ) : ℝ := (1/(k:ℝ))^6
+-> ux.tiny (k : ℕ) : ℝ := (1/(k:ℝ))^15
+
++ ux.budget (k : ℕ) (p : 0<k) :
+    0≤ux.tiny k ∧ 0≤ux.error k ∧ (k:ℝ)^6*ux.error k=1 ∧
+    (k:ℝ)^2*((k:ℝ)*ux.tiny k)=(ux.error k)^2
+  have a := (cast_pos.real k).mpr p
+  have l : 0≤1/(k:ℝ) := div_nonneg.real _ _ (by linarith) (by linarith)
+  have c : (k:ℝ)*(1/(k:ℝ))=1 := by field_simp <;> linarith
+  have b : ((k:ℝ)*(1/(k:ℝ)))^6=1 := by rw [c];ring
+  have t : ((k:ℝ)*(1/(k:ℝ)))^3*(1/(k:ℝ))^12=(1/(k:ℝ))^12 := by rw [c];ring
+  unfold ux.error ux.tiny
+  exact ⟨pow_nonneg.real _ 15 l,pow_nonneg.real _ 6 l,by linarith,by linarith⟩
+
++ ux.pay (k : ℕ) (M L R v : ℝ) (p : 0<k) (n : 0≤M)
+    (sum : M^2=L^2+R^2) (big : M≤(k:ℝ)) (room : 2*L+2*R≤(k:ℝ))
+    (joint : L^2+R^2≤v^2+2*ux.tiny k*L+2*ux.tiny k*R) :
+    M^2*(M^2-v^2)≤(ux.error k)^2
+  obtain ⟨nd,_,_,rate⟩ := ux.budget k p
+  have s : M^2-v^2≤(k:ℝ)*ux.tiny k := by linarith [mul_le_mul_of_nonneg_left.real _ _ _ room nd]
+  have b : M^2≤(k:ℝ)^2 := by nlinarith
+  have r := mul_nonneg.real _ _ (cast_nonneg.real k) nd
+  linarith [mul_le_mul_of_nonneg_left.real _ _ _ s (sq_nonneg.real M),mul_le_mul_of_nonneg_left.real _ _ _ b r]

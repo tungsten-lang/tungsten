@@ -1,0 +1,9 @@
+import modular.pure_tensor_synthesis
+
+#axioms cdot.pi_tensor
+#axioms amp.synthesis.pure
+#axioms amp.family_energy.pure
+#axioms amp.synthesis.pure_energy
+#axioms amp.least_bound.scale
+#axioms amp.least_bound.product
+#axioms amp.optimal_grid.scaled_product

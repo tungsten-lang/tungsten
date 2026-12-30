@@ -1,0 +1,36 @@
+-- Inversion and the diagonal Schur integral for every positive quadrature.
+import modular.polar_coefficient_inverse
+import modular.bessel_kernel_at_one
+import modular.bessel_right_convolution
+
++ bframe.ambient.inverse (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
+    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q)
+    (Y : Mat n n) (u : cmat.is_unitary n (bframe.metric d k N) Y) (reg : cmat.det n Y≠complex.zero) :
+    K (cmat.inv n Y)=complex.conj (K Y)
+  obtain ⟨pos,b,f,geom⟩ := bframe.model.geometry n d k a N p l K Q h
+  have signs := (LaplacePair.factors.bounds Q l (dsnear.axis.test Q.m d a) f).hs
+  have eq := h.factors.psi
+  rw [g.rank] at signs eq
+  have v := unitary.inverse_mem n (bframe.metric d k N) Y reg u
+  have x := bframe.matrix.isometry n W (bframe.metric d k N) Q.sign g.regular g.gram Y u
+  have y := bframe.matrix.isometry n W (bframe.metric d k N) Q.sign g.regular g.gram (cmat.inv n Y) v
+  rw [g.value Y u,g.value (cmat.inv n Y) v,eq _ x,eq _ y]
+  apply dsnear.psi.inverse_pair n Q.sign l _ _ signs x y
+  apply cmat.eq_on_trans n _ _ _ (cmat.eq_on_symm n _ _ (bframe.matrix.product n W Y (cmat.inv n Y) g.regular))
+  unfold bframe.matrix; rw [chsp.trunc.ext n (cmat.mul n Y (cmat.inv n Y)) cmat.id (cmat.mul_inv_eq_id n Y reg)]
+  exact bframe.matrix.at_one n W g.regular
+
++ bframe.right_conv.at_one (n : ℕ) (R : AmpRule (ℕ → ℕ → ℂ)) (b : ℝ)
+    (K : (ℕ → ℕ → ℂ) → ℂ) (C : (ℕ → ℕ → ℂ) → Prop)
+    (p : R.positive C) (ext : ∀ A B, cmat.eq_on n A B → K A=K B)
+    (sym : ∀ A, C A → K (cmat.inv n A)=complex.conj (K A)) :
+    bframe.right_conv n R b K K cmat.id=complex.of_real (b*R.mean (fun A => complex.norm_sq (K A)))
+  unfold bframe.right_conv AmpRule.sum AmpRule.mean
+  rw [complex.of_real_mul,←csum.real_weights,←csum.scale_left]
+  apply csum.congr;intro i hi
+  obtain ⟨c,w,nw,r⟩ := p.2 i hi
+  have e : K (cmat.mul n cmat.id (R.point i))=K (R.point i) := by apply ext;intro j hj t ht;exact cmat.mul_id_left n (R.point i) j t hj
+  rw [r,sym _ c,e,complex.of_real_mul,←complex.mul_conj]
+  have re : complex.re (complex.of_real w)=w := by simp
+  rw [re];ring

@@ -1,0 +1,33 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The slope relation supplies the generating pair at every scalar.
+-- Choose the generator and its dual from the actual adjacent tests.
+import modular.taylor_extension_affine
+
+-> wz.local (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (z : α) (d : ℝ) (p u n i : ℕ) (l r : σ)
+    (L : σ → α → α) (R : ℕ → σ) : Prop :=
+  ∃ Y, tz.raw D P A T z d p u n i l r L Y ∧
+    ∃ w, wz.labels ((D Y.idx).geom).A A w ∧
+      wz.covariant (tz.chart D Y) A (wz.by_label ((D Y.idx).geom).A w) Y.left Y.right L z d ∧
+      wz.marks A w p Y.power (R i) (R T.lo) (R T.mid)
+
++ wz.site (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (z : α) (a d : ℝ) (p u n i k : ℕ) (l r : σ)
+    (L : σ → α → α) (R : ℕ → σ)
+    (pa : 0<a) (hd : 0<d) (tr : tz.truncated A p k) (part : sz.partition A l r)
+    (per : vz.periodic A p) (data : wz.local D P A T z d p u n i l r L R) :
+    vz.local D P A T z d p u n i l r L R (sz.test A p u (n+1) a d (sz.mask A p a l r))
+      (sz.generator A p u n (sz.piece u n l r))
+  obtain ⟨Y,raw,w,labels,cov,marks⟩ := data
+  refine ⟨Y,raw,?_⟩
+  obtain ⟨o,geo,form,levels,source,after,scale,base,pull,axes,weights⟩ := raw
+  have hp : 2≤p := geo.1.1.1
+  have proj := tz.bands A p u n a l r part hp pa
+  have span := sz.spanning A p u n a d (sz.mask A p a l r) (sz.piece u n l r) proj hd
+  have cyc := tz.generate A p u n k a d (sz.mask A p a l r) (sz.piece u n l r) tr proj (by omega) pa hd
+  have eq := wz.slope (tz.chart D Y) A Y.left Y.right L z p u n l r a d part hp pa hd base pull
+  have graph : sz.graph (tz.chart D Y) A Y.left Y.right (sz.test A p u (n+1) a d (sz.mask A p a l r)) (sz.test A p u n a d (sz.mask A p a l r)) (L A.one z) d
+    intro x y;rw [eq,A.one_mul]
+  have axis : wz.axis (tz.chart D Y).J A (wz.by_label ((D Y.idx).geom).A w) ((tz.chart D Y).H (L A.one z) d) Y.left Y.right (tz.dual A p u n k (sz.piece u n l r))
+    intro c;apply cov c;rw [eq];refine ⟨cyc.1,?_⟩;intro y h;rfl
+  exact wz.affine (D Y.idx).geom (D Y.idx).family (D Y.idx).rank (tz.chart D Y) A Y.left Y.right _ _ (L A.one z) d p Y.power _ _ _ _ _ o rfl levels geo.1 per graph cyc span.1 w labels axis marks

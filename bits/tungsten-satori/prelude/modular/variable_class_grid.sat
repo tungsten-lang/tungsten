@@ -1,0 +1,73 @@
+-- Enumerate varying finite fibres with no padding. The layout is chosen
+-- once per stage, independently of the integrand and of the weights.
+import modular.class_grid_restriction
+import algebra.finite_nested_sums
+import analysis.classical_landau_osc
+
+-> amp.layout (n : ℕ) (K : ℕ → ℕ) (m : ℕ) (I J : ℕ → ℕ) : Prop :=
+  (∀ k<m, I k<n ∧ J k<K (I k)) ∧
+  ∀ F : ℕ → ℕ → ℂ, csum m (fun k => F (I k) (J k))=csum n (fun i => csum (K i) (F i))
+
++ amp.layout.sequence (n : ℕ) (K : ℕ → ℕ → ℕ) :
+    ∃ (m : ℕ → ℕ) (I J : ℕ → ℕ → ℕ), ∀ t, amp.layout n (fun i => K i t) (m t) (I t) (J t)
+  set P := fun t (u : ℕ × ((ℕ → ℕ) × (ℕ → ℕ))) =>
+    amp.layout n (fun i => K i t) (fst u) (fst (snd u)) (snd (snd u)) with hP
+  have ex : ∀ t, ∃ u, P t u
+    intro t
+    obtain ⟨m,I,J,h⟩ := csum.flatten (fun i => K i t) n
+    use (m,(I,J)); rw [hP]; exact h
+  refine ⟨fun t => fst (choice (P t)),fun t => fst (snd (choice (P t))),fun t => snd (snd (choice (P t))),?_⟩
+  intro t
+  have h := choice.spec (P t) (ex t)
+  rw [hP] at h ⊢; exact h
+
++ amp.layout.real (n : ℕ) (K : ℕ → ℕ) (m : ℕ) (I J : ℕ → ℕ) (h : amp.layout n K m I J)
+    (F : ℕ → ℕ → ℝ) :
+    (∑ k<m, F (I k) (J k))=∑ i<n, ∑ j<K i, F i j
+  have e := h.2 (fun i j => complex.of_real (F i j))
+  have a : complex.re (csum m (fun k => complex.of_real (F (I k) (J k))))=
+      complex.re (csum n (fun i => csum (K i) (fun j => complex.of_real (F i j)))) := by rw [e]
+  simp only [csum.re_eq,complex.of_real_re] at a
+  exact a
+
+-> amp.cell_weight (ν : ℝ) (q : ℕ → ℕ → ℂ) (X : ℕ → ℕ → β) (C : ℕ → β → Prop)
+    (i j : ℕ) : ℝ :=
+  if C i (X i j) then 1/ν*complex.re (q i j) else 0
+
++ amp.cell_weight.range (ν : ℝ) (vp : 0<ν) (q : ℕ → ℕ → ℂ) (X : ℕ → ℕ → β) (C : ℕ → β → Prop)
+    (i j : ℕ) (p : ∃ r : ℝ, 0<r ∧ q i j=complex.of_real r) :
+    0≤amp.cell_weight ν q X C i j ∧ amp.cell_weight ν q X C i j≤1/ν*complex.abs (q i j)
+  obtain ⟨r,pr,eq⟩ := p
+  have a := mul_pos.real _ _ (one_div_pos.real ν vp) pr
+  unfold amp.cell_weight; rw [eq,complex.of_real_re,complex.abs_of_real,abs_of_nonneg.real _ (by linarith)]
+  by_cases c : C i (X i j)
+  · rw [if_pos c]; constructor <;> linarith
+  rw [if_neg c]; constructor <;> linarith
+
++ amp.layout.mass (n : ℕ) (K : ℕ → ℕ) (m : ℕ) (I J : ℕ → ℕ) (h : amp.layout n K m I J)
+    (ν : ℝ) (vp : 0<ν) (q : ℕ → ℕ → ℂ) (X : ℕ → ℕ → β) (C : ℕ → β → Prop)
+    (B : ℝ) (fixed : ∀ i<n, (∀ j<K i, ∃ r : ℝ, 0<r ∧ q i j=complex.of_real r) ∧
+      (∑ j<K i, complex.abs (q i j))=B) :
+    (∑ k<m, amp.cell_weight ν q X C (I k) (J k))≤(n:ℝ)*(1/ν*B)
+  rw [amp.layout.real n K m I J h (amp.cell_weight ν q X C),←sum_const.real]
+  apply sum_le.real; intro i hi
+  rw [←(fixed i hi).2,←sum_const_mul.real]
+  apply sum_le.real; intro j hj
+  exact (amp.cell_weight.range ν vp q X C i j ((fixed i hi).1 j hj)).2
+
++ amp.layout.integral (n : ℕ) (K : ℕ → ℕ) (m : ℕ) (I J : ℕ → ℕ) (h : amp.layout n K m I J)
+    (ν : ℝ) (vp : 0<ν) (q : ℕ → ℕ → ℂ) (X : ℕ → ℕ → β) (C : ℕ → β → Prop)
+    (pos : ∀ i<n, ∀ j<K i, ∃ r : ℝ, 0<r ∧ q i j=complex.of_real r)
+    (F : ℕ → β → ℂ) :
+    csum m (fun k => complex.mul (complex.of_real (amp.cell_weight ν q X C (I k) (J k))) (F (I k) (X (I k) (J k))))=
+      complex.mul (complex.inv (complex.of_real ν))
+        (csum n (fun i => amp.cell_integral (K i) (q i) (X i) (C i) (F i)))
+  rw [h.2 (fun i j => complex.mul (complex.of_real (amp.cell_weight ν q X C i j)) (F i (X i j))),←csum.scale_left]
+  apply csum.congr; intro i hi
+  unfold amp.cell_integral; rw [←csum.scale_left]
+  apply csum.congr; intro j hj
+  unfold amp.cell_weight
+  by_cases c : C i (X i j)
+  · obtain ⟨r,pr,eq⟩ := pos i hi j hj
+    rw [if_pos c,if_pos c,eq,complex.of_real_re,complex.of_real_mul,complex.inv_of_real ν (by linarith),complex.mul_assoc]
+  rw [if_neg c,if_neg c,complex.of_real_zero,complex.mul_zero_l,complex.mul_zero_r]

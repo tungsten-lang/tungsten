@@ -1,0 +1,31 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A fixed generic fibre has a representative b obtained by
+-- reduction. At good primes its distance from the residue HN
+-- fibre is at most one before division by the stage unit.
+import modular.cone_limit_representatives
+import modular.parabolic_stage_limit
+
+-> tx.cones (A : ι → TaylorStage α β γ δ ε) (k : ι) : ResidueCone β := UnitPencil.U ((A k).Q)
+-> tx.points (A : ι → TaylorStage α β γ δ ε) (k : ι) : β := tx.point (A k)
+
+-> tx.reduces (U : (ι → Prop) → Prop) (A : ι → TaylorStage α β γ δ ε)
+    (H : ResidueCone θ) (m : ℕ) (t w : θ) (X Y : ℕ → θ) (y z : ι → ℕ → β) (b : ι → β) : Prop :=
+  (∀ e : ℝ, 0<e → U (fun k => 1≤(UnitPencil.N ((A k).Q))*e)) ∧
+  U (fun k => (UnitPencil.N ((A k).Q))*ResidueCone.dist (tx.cones A k) (UnitPencil.read ((A k).Q) (z k)) (b k)≤1) ∧
+  ∃ R, tx.rep U (tx.cones A) H R ∧ R (tx.points A) t ∧ R b w ∧
+    ∀ i<m, R (fun k => y k i) (X i) ∧ R (fun k => z k i) (Y i)
+
++ tx.approach (U : (ι → Prop) → Prop) (A : ι → TaylorStage α β γ δ ε)
+    (H : ResidueCone θ) (m : ℕ) (t w : θ) (X Y : ℕ → θ) (y z : ι → ℕ → β) (b : ι → β)
+    (f : tx.filter U) (h : tx.space H) (red : tx.reduces U A H m t w X Y y z b)
+    (M e : ℝ) (p : 0<e) :
+    U (fun k => tx.approx (A k) m M (H.len t) (H.inner t w) e (fun i => H.dist (X i) (Y i)) (y k) (z k) (b k))
+  obtain ⟨large,good,R,rep,rt,repb,pairs⟩ := red
+  have near := rep.2 (tx.points A) t b w rt repb e p
+  have sq := tx.squares U f _ _ M e (tx.diagonal U f (tx.cones A) H R h.1 rep _ _ rt) p
+  have all : U (fun k => ∀ i<m, ResidueCone.dist (tx.cones A k) (y k i) (z k i)≤H.dist (X i) (Y i)+e)
+    apply tx.meet U f m (fun i k => ResidueCone.dist (tx.cones A k) (y k i) (z k i)≤H.dist (X i) (Y i)+e)
+    intro i hi
+    exact tx.separation U f (tx.cones A) H R h rep _ _ _ _ (pairs i hi).1 (pairs i hi).2 e p
+  apply f.2.1 _ _ (tx.both U f _ _ all (tx.both U f _ _ good (tx.both U f _ _ (large e p) (tx.both U f _ _ near sq))))
+  intro k l;exact ⟨l.1,l.2.1,l.2.2.1,l.2.2.2.1.2,l.2.2.2.2⟩

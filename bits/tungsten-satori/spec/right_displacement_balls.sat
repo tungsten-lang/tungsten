@@ -1,0 +1,7 @@
+import modular.right_displacement_balls
+
+#axioms cmat.rball.mono
+#axioms cmat.rstep.map
+#axioms cmat.rball.map
+#axioms cmat.rstep.chain
+#axioms cmat.rball.grow

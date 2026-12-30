@@ -1,0 +1,4 @@
+import modular.weighted_energy_omission
+
+#axioms AmpRule.energy.omission
+#axioms AmpRule.cost.omission

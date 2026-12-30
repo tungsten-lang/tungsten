@@ -1,0 +1,4 @@
+import modular.adelic_frame_quotients
+
+#axioms cuwa.frame_product.outside
+#axioms fgl.frame_part.same_frame

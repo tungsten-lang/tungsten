@@ -1,0 +1,6 @@
+import modular.matrix_gram_corrections
+
+#axioms cmat.cross_gram.pre
+#axioms cmat.cross_gram.left_sum
+#axioms cmat.cross_gram.remove_left
+#axioms cmat.cross_gram.remove_right

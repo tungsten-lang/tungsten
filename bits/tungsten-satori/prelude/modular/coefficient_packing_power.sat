@@ -1,0 +1,51 @@
+-- Multiply power estimates without expanding the powers. Keep the
+-- dimension outside the exponential so it is counted once.
+import modular.orbit_packing_cost
+
++ packing.power_step (D Q x y : ℝ) (a b : ℕ) (nn : 0≤D) (p : 1≤Q)
+    (h : 0≤x ∧ x≤D*Q^a) (k : 0≤y ∧ y≤Q^b) :
+    0≤x*y ∧ x*y≤D*Q^(a+b)
+  refine ⟨mul_nonneg.real _ _ h.1 k.1,?_⟩
+  rw [pow_add.real,←mul_assoc.real]
+  exact mul_le_mul.real _ _ _ _ h.2 k.2 k.1 (by linarith [h.1,h.2])
+
++ packing.power_base (Q x : ℝ) (n : ℕ) (nn : 0≤x) (h : x≤Q) :
+    0≤x^n ∧ x^n≤Q^n
+  exact ⟨pow_nonneg.real x n nn,pow_le_pow_left.real x Q n nn h⟩
+
++ packing.power_close (D Q x : ℝ) (a : ℕ) (d : 1≤D) (p : 2≤Q)
+    (h : 0≤x ∧ x≤D*Q^a) : 0≤1+|x| ∧ 1+|x|≤D*Q^(a+1)
+  have b : 1≤D*Q^a := by nlinarith [one_le_pow.real Q a (by linarith)]
+  rw [abs_of_nonneg.real x h.1,pow_add.real,pow_one.real,←mul_assoc.real]
+  have l := h.1; have u := h.2
+  constructor
+  · linarith
+  nlinarith
+
++ packing.axis_cost (N : ℕ) (D Q x y z : ℝ) (d : 1≤D) (p : 16≤Q)
+    (c : 0≤x ∧ x≤sqrt D) (s : 0≤y ∧ y≤Q) (r : 0≤z ∧ z≤Q) :
+    let B := sqrt D*(x*y^(10*N)*(2*16^(8*N)*1)) in
+    0≤(2*16^(8*N))*(1+|B*2^(10*N)*z^(8*N)|) ∧
+    (2*16^(8*N))*(1+|B*2^(10*N)*z^(8*N)|)≤D*Q^(44*N+3)
+  have d0 : 0≤D := by linarith
+  have p1 : 1≤Q := by linarith
+  have t : 0≤(2 : ℝ) ∧ (2 : ℝ)≤Q^1 := by rw [pow_one.real]; exact ⟨by linarith,by linarith⟩
+  have a := packing.power_base Q 16 (8*N) (by linarith) p
+  have b := packing.power_base Q 2 (10*N) (by linarith) (by linarith)
+  have h : 0≤sqrt D*x ∧ sqrt D*x≤D*Q^0
+    have u := mul_le_mul_of_nonneg_left.real _ _ _ c.2 (sqrt_nonneg D)
+    have e : sqrt D*sqrt D=D := by nlinarith [sq_sqrt D d0]
+    rw [e] at u; rw [pow_zero.real,mul_one.real]; exact ⟨mul_nonneg.real _ _ (sqrt_nonneg D) c.1,u⟩
+  have k := packing.power_step D Q _ _ _ _ d0 p1 h (packing.power_base Q y (10*N) s.1 s.2)
+  have l := packing.power_step D Q _ _ _ _ d0 p1 k t
+  have m := packing.power_step D Q _ _ _ _ d0 p1 l a
+  have n := packing.power_step D Q _ _ _ _ d0 p1 m b
+  have o := packing.power_step D Q _ _ _ _ d0 p1 n (packing.power_base Q z (8*N) r.1 r.2)
+  have f := packing.power_close D Q _ _ d (by linarith) o
+  have g := packing.power_step D Q _ _ _ _ d0 p1 f t
+  have u := packing.power_step D Q _ _ _ _ d0 p1 g a
+  have e : 0+10*N+1+8*N+10*N+8*N+1+1+8*N=44*N+3 := by ring
+  rw [e] at u
+  have e1 : sqrt D*(x*y^(10*N)*(2*16^(8*N)*1))=sqrt D*x*y^(10*N)*2*16^(8*N) := by ring
+  rw [e1,mul_comm.real (2*16^(8*N)),←mul_assoc.real]
+  exact u

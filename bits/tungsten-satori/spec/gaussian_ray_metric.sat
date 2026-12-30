@@ -1,0 +1,6 @@
+import modular.gaussian_ray_metric
+
+#axioms lm.off
+#axioms lm.point
+#axioms lm.null
+#axioms lm.rays

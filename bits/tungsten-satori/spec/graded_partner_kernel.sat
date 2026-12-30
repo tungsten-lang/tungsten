@@ -1,0 +1,4 @@
+import modular.graded_partner_kernel
+
+#axioms cuwa.partner_kernel.exists
+#axioms cuwa.partner_kernel.common

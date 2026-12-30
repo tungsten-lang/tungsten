@@ -1,0 +1,19 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Two ways to select the j powers of the translation and
+-- the k powers of the Hasse derivative. Cancellation is
+-- in the naturals before acting on any coefficient module.
+import binomial
+
++ zx.interchange (i j k : ℕ) :
+    choose (i+j) j * choose (i+j+k) k = choose (i+k) k * choose (i+k+j) j
+  have a := choose.factorial_three i j k
+  have b := choose.factorial_three i k j
+  have r : i+k+j=i+j+k := by omega
+  rw [choose.add_symm i j] at a
+  rw [choose.add_symm i k,r] at b
+  rw [r]
+  have e : (choose (i+j) j * choose (i+j+k) k)*(fact i*fact j*fact k) =
+      (choose (i+k) k * choose (i+j+k) j)*(fact i*fact j*fact k)
+    linear_combination a-b
+  have p := mul_pos.nat _ _ (mul_pos.nat _ _ (fact_pos i) (fact_pos j)) (fact_pos k)
+  nlinarith

@@ -1,0 +1,58 @@
+-- Multiply by one factor per node, omitting the distinguished node.
+-- If positive moments vanish, the surviving coefficient is isolated.
+import arith
+
+-> moment.filter (n r : ℕ) (x w c : ℕ → ℝ) (p s : ℕ) : ℝ :=
+  ∑ i<n, w i*(x i)^s*(∏ j<p, if j=r then 1 else 1-c j*x i)
+
++ moment.filter.step (n r : ℕ) (x w c : ℕ → ℝ) (p s : ℕ) (ne : p≠r) :
+    moment.filter n r x w c (p+1) s=moment.filter n r x w c p s-c p*moment.filter n r x w c p (s+1)
+  unfold moment.filter
+  rw [←sum_const_mul.real,←sum_sub.real]
+  apply sum_below.congr;intro i hi
+  rw [prod_below_succ,if_neg ne,pow_succ.real];ring
+
++ moment.filter.skip (n r : ℕ) (x w c : ℕ → ℝ) (s : ℕ) :
+    moment.filter n r x w c (r+1) s=moment.filter n r x w c r s
+  unfold moment.filter;apply sum_below.congr;intro i hi
+  rw [prod_below_succ,if_pos (by rfl),mul_one.real]
+
++ moment.filter.eval (n r : ℕ) (x w c : ℕ → ℝ) (a : ℝ)
+    (h : ∀ s<n, (∑ i<n, w i*(x i)^s)=if s=0 then a else 0) (p : ℕ) :
+    ∀ s : ℕ, (p≤r → p+s<n) → (r<p → p+s≤n) →
+      moment.filter n r x w c p s=if s=0 then a else 0
+  induction p with s l u p ih s l u
+  · unfold moment.filter; simp only [prod_below_zero,mul_one.real]
+    exact h s (by have v := l (by omega);omega)
+  rw [succ_eq_add_one.nat] at l u ⊢
+  by_cases e : p=r
+  · have t := u (by omega)
+    have f := ih s (by intro b;omega) (by intro b;omega)
+    rw [e] at f; rw [e,moment.filter.skip];exact f
+  rw [moment.filter.step n r x w c p s e]
+  have a1 : p≤r → p+(s+1)<n := by intro q;have t := l (by omega);omega
+  have a2 : r<p → p+(s+1)≤n := by intro q;have t := u (by omega);omega
+  have a3 : p≤r → p+s<n := by intro q;have t := a1 q;omega
+  have a4 : r<p → p+s≤n := by intro q;have t := a2 q;omega
+  have nz : s+1≠0 := by omega
+  rw [ih s a3 a4,ih (s+1) a1 a2,if_neg nz];ring
++ moment.filter.zero (r i : ℕ) (ne : i≠r) (c : ℕ → ℝ) (x : ℝ) (h : c i*x=1)
+    (p : ℕ) : i<p → (∏ j<p, if j=r then 1 else 1-c j*x)=0
+  induction p with lo p ih lo
+  · omega
+  rw [succ_eq_add_one.nat,prod_below_succ]
+  by_cases e : p=i
+  · rw [e,if_neg ne,h];ring
+  rw [ih (by omega)];ring
+
++ moment.filter.isolate (n r : ℕ) (hr : r<n) (x w c : ℕ → ℝ) (a : ℝ)
+    (h : ∀ s<n, (∑ i<n, w i*(x i)^s)=if s=0 then a else 0)
+    (inv : ∀ i<n, c i*x i=1) :
+    w r*(∏ j<n, if j=r then 1 else 1-c j*x r)=a
+  have e := moment.filter.eval n r x w c a h n 0 (by intro p;omega) (by intro p;omega)
+  rw [if_pos (by rfl)] at e; unfold moment.filter at e
+  rw [←e,←sum_below.single.real (fun i => w i*(∏ j<n, if j=r then 1 else 1-c j*x i)) n r hr]
+  apply sum_below.congr;intro i hi;rw [pow_zero.real]
+  by_cases eq : i=r
+  · rw [if_pos eq];ring
+  rw [if_neg eq,moment.filter.zero r i eq c (x i) (inv i hi) n hi];ring

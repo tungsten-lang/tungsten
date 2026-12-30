@@ -1,0 +1,24 @@
+-- A uniform estimate with no restrictions on the choice of
+-- positive counting scale M or nonnegative energy scale D.
+import modular.graded_codimension_factor
+
++ cuwa.class_size.weight_bound (n f m c e : ℕ) (B g T D M R Δ u s v t G H : ℝ)
+    (hb : 2≤B) (hg : 2≤g) (p : 0<T) (d : 0≤D) (pm : 0<M) (r : 1≤R) (dim : c≤m+e)
+    (pd : 0<Δ) (hu : 1≤u) (hs : 1≤s) (hv : 1≤v) (ht : 1≤t) (pg : 0<G) (ph : 0<H)
+    (bound : (Δ*u*s)*(Δ*v*t)≤(2/g)^(2*m*f)*(G*H)) :
+    2*(cuwa.class_size n T D M G*cuwa.class_size n T D M H)≤
+      T^4*D*R^e*(cuwa.codim_factor n f B g R)^m*
+        (cuwa.directed_weight n M (R^c) Δ u t+cuwa.directed_weight n M (R^c) Δ v s)
+  have pos : 0<g := by linarith
+  have nn := div_nonneg.real 2 g (by linarith) (by linarith)
+  have one : 2/g≤1 := (div_le_iff.real 2 1 g pos).mpr (by linarith)
+  have pa := pow_nonneg.real _ (m*f) nn
+  have small := pow_le_one.real _ (m*f) nn one
+  have len : 2*m*f=m*f*2 := by ring
+  rw [len,pow_mul.real (2/g) (m*f) 2] at bound
+  have pr := pow_pos.real R c (by linarith)
+  have l := cuwa.directed_weight.pos n M (R^c) Δ u t pm pr pd hu ht
+  have h := cuwa.directed_weight.pos n M (R^c) Δ v s pm pr pd hv hs
+  have bd := cuwa.class_size.pair n T D M (R^c) Δ u s v t _ G H d pm pr pd hu hs hv ht pa small pg ph bound
+  have y : 0≤cuwa.directed_weight n M (R^c) Δ u t+cuwa.directed_weight n M (R^c) Δ v s := by linarith
+  exact cuwa.codim_factor.compare n f m c e B g R D T _ _ hb pos r dim d p y bd

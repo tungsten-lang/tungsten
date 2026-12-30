@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A common Frobenius permutation on the marked points. There is
+-- no need to assume that the chosen grid already fixes all marks.
+import modular.taylor_projective_ratio
+
++ vz.power (A : AffineLine σ) (a : ez.algebra A) (p k : ℕ) (h : is_prime_nat p)
+    (b : hz.char A p) (i s u v : ℕ) (f : hz.iter (A.N i) (p^k)=A.N u)
+    (g : hz.iter (A.N s) (p^k)=A.N v) (x : σ) :
+    rz.diff A (p^k) i s x=ez.delta A u v x
+  have t : 2≤p := h.1
+  have q := pow_pos.nat p k (by omega)
+  obtain ⟨d,y⟩ := rz.start A a x
+  have l := ez.length A a v _ _ d
+  have z := hz.value A a i u p k h b f 1 _ l
+  rw [hz.parameter A a s v p k h b g,rz.const_subst A _ q,one_mul.nat] at z
+  have w := rz.at A a i s 0 _ d (p^k)
+  rw [zero_add.nat,y] at w
+  have r := ez.first A a u v _ _ d
+  rw [y] at r
+  have e : ez.jet A u (1+1) (ez.mul A v (rz.const A x)) 0=ez.delta A u v x := r
+  rw [w,e] at z;exact z
+
++ vz.chain (A : AffineLine σ) (a : ez.algebra A) (i j s : ℕ) (x : σ) :
+    A.J.add (ez.delta A i j x) (ez.delta A j s x)=ez.delta A i s x
+  have w := a.2.2.2.2.1 j x
+  unfold ez.delta at w ⊢
+  rw [a.1.2.2.1,←a.1.2.2.1 (A.N j x),a.1.2.1 (A.N j x),w,a.1.1]
+
++ vz.triangle (A : AffineLine σ) (a : ez.algebra A) (p k : ℕ)
+    (field : hz.field A p) (i j s : ℕ) (x : σ) :
+    A.J.add (rz.diff A (p^k) i j x) (rz.diff A (p^k) j s x)=rz.diff A (p^k) i s x
+  obtain ⟨h,b,f,_,g⟩ := field
+  have w := hz.action A p f g
+  rw [vz.power A a p k h b i j _ _ (w i k) (w j k),vz.power A a p k h b j s _ _ (w j k) (w s k),
+    vz.power A a p k h b i s _ _ (w i k) (w s k),vz.chain A a]

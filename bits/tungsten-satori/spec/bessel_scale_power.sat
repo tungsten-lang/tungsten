@@ -1,0 +1,4 @@
+import modular.bessel_scale_power
+
+#axioms bframe.scale.product
+#axioms bframe.scale.power

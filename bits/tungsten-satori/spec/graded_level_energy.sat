@@ -1,0 +1,6 @@
+import modular.graded_level_energy
+
+#axioms cuwa.level_energy.nonneg
+#axioms cuwa.level_energy.split
+#axioms cuwa.level_energy.top
+#axioms cuwa.level_energy.bound

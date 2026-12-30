@@ -1,0 +1,51 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The two local bounds on a logarithmic Jacobian from
+-- New/Vojta/Inequality/Determinant.lean. Row sizes may differ at infinity.
+import modular.rank_one_simple_pole
+import analysis.zeta_euler_poussin
+import number_theory.polya_vinogradov
+
++ cmat.det.row_exp (t : ℕ → ℝ) (n : ℕ) :
+    ∀ M : ℕ → ℕ → ℂ, (∀ i<n, ∀ j<n, complex.abs (M i j)≤exp (t i)) →
+      complex.abs (cmat.det n M)≤((fact n):ℝ)*exp (∑ i<n, t i)
+  induction n with M h k ih M h
+  · rw [cmat.det_zero_eq,complex.abs_one_eq,fact_zero,cast_one.real,sum_below_zero,exp_zero];linarith
+  rw [succ_eq_add_one.nat] at h ⊢
+  rw [cmat.det_succ_eq,fact_succ,cast_mul.real,sum_below_succ,exp_add]
+  apply le_trans.real _ _ _ (csum.abs_le (k+1) (fun j => complex.mul (csign (k+j)) (complex.mul (M k j) (cmat.det k (minor_mat M k j)))))
+  rw [mul_assoc.real]
+  apply sum_below.le_const.real
+  intro j hj
+  have sign : complex.abs (csign (k+j))=1
+    unfold csign;by_cases s : (k+j)%2=0
+    · rw [if_pos s,complex.abs_one_eq]
+    rw [if_neg s,complex.abs_neg,complex.abs_one_eq]
+  have sub : ∀ a<k, ∀ b<k, complex.abs (minor_mat M k j a b)≤exp (t a)
+    intro a ha b hb;unfold minor_mat;rw [if_pos ha]
+    by_cases u : b<j
+    · rw [if_pos u];exact h a (by omega) b (by omega)
+    rw [if_neg u];exact h a (by omega) (b+1) (by omega)
+  rw [complex.abs_mul,sign,one_mul.real,complex.abs_mul]
+  have e := mul_le_mul.real _ _ _ _ (h k (by omega) j hj) (ih (minor_mat M k j) sub) (complex.abs_nonneg (cmat.det k (minor_mat M k j))) (le_of_lt.real _ _ (exp_pos (t k)))
+  linarith
+
++ cmat.det.log_arch (t : ℕ → ℝ) (n : ℕ) (M : ℕ → ℕ → ℂ)
+    (rows : ∀ i<n, ∀ j<n, complex.abs (M i j)≤exp (t i)) :
+    complex.abs (cmat.det n M)≤exp (log ((fact n):ℝ)+(∑ i<n, t i))
+  rw [exp_add,exp_log _ (fact_cast_pos n)];exact cmat.det.row_exp t n M rows
+
+-- Finite place of step s above one of step e. u means all the
+-- original coordinates are units. The loss e-s is paid even in the unit case.
++ cmat.det.log_finite (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (n : ℕ)
+    (M A : ℕ → ℕ → ℂ) (x y : ℕ → ℂ) (e s : ℝ) (u : Prop) (hs : 0≤s) (he : s≤e)
+    (decomp : ∀ i<n, ∀ j<n, M i j=complex.add (A i j) (complex.mul (x i) (y j)))
+    (integral : ∀ i<n, ∀ j<n, v (A i j)≤1)
+    (bound : ∀ i<n, ∀ j<n, v (M i j)≤exp e)
+    (unit : u → ∀ i<n, ∀ j<n, v (M i j)≤exp (e-s)) :
+    v (cmat.det n M)≤exp ((e-s)+(if u then 0 else s))
+  by_cases h : u
+  · rw [if_pos h,add_zero.real]
+    exact cmat.det.simple_pole v hv n M A x y _ (by linarith [exp_ge_one_add (e-s)]) decomp integral (unit h)
+  have cancel : e-s+s=e := by ring
+  rw [if_neg h,cancel]
+  exact cmat.det.simple_pole v hv n M A x y _ (by linarith [exp_ge_one_add e]) decomp integral bound

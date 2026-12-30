@@ -1,0 +1,50 @@
+-- Right displacement is equivalent to Frobenius distance on a window
+-- that controls both matrices and inverses.
+import modular.arch_right_displacements
+import modular.rational_sample_radius
+import modular.compact_unitary_samples
+import modular.unitary_commutator_estimate
+
+-> fgl.arch.patch (n : ℕ) (L : ℕ → ℝ) (t i : ℕ) (u : ℕ → ℕ → ℂ) : Prop :=
+  cmat.radius n (dsnear.mat_sub u cmat.id)≤1/(L t)
+
++ cmat.radius.right_shift (n : ℕ) (X Y : ℕ → ℕ → ℂ) (v : cmat.det n X≠complex.zero) :
+    ∃ u, cmat.radius n (dsnear.mat_sub u cmat.id)≤cmat.radius n (cmat.inv n X)*cmat.radius n (dsnear.mat_sub Y X) ∧
+      cmat.eq_on n Y (cmat.mul n X u)
+  refine ⟨cmat.mul n (cmat.inv n X) Y,?_,?_⟩
+  · have eq : cmat.eq_on n (dsnear.mat_sub (cmat.mul n (cmat.inv n X) Y) cmat.id) (cmat.mul n (cmat.inv n X) (dsnear.mat_sub Y X))
+      intro i hi j hj; rw [dsnear.mul_sub,cmat.inv_mul_eq_id n X v i hi j hj]; rfl
+    rw [cmat.radius.congr n _ _ eq]; exact cmat.radius.mul n _ _
+  intro i hi j hj; rw [←cmat.mul_assoc,cmat.mul_congr_left n _ cmat.id Y i j (cmat.mul_inv_eq_id n X v i hi),cmat.mul_id_left n Y i j hi]
+
++ cmat.radius.right_error (n : ℕ) (X Y u : ℕ → ℕ → ℂ) (e : cmat.eq_on n Y (cmat.mul n X u)) :
+    cmat.radius n (dsnear.mat_sub Y X)≤cmat.radius n X*cmat.radius n (dsnear.mat_sub u cmat.id)
+  have eq : cmat.eq_on n (dsnear.mat_sub Y X) (cmat.mul n X (dsnear.mat_sub u cmat.id))
+    intro i hi j hj; rw [dsnear.mul_sub,cmat.mul_id_right n X i j hj]
+    unfold dsnear.mat_sub; rw [e i hi j hj]
+  rw [cmat.radius.congr n _ _ eq]; exact cmat.radius.mul n _ _
+
++ fgl.arch.step.of_error (N n : ℕ) (L : ℕ → ℝ) (t : ℕ) (p : 0<L t) (R : ℝ) (r : 0<R)
+    (x y : ℕ → ℕ → ℕ → ℂ) (b : fgl.bounded_sample N n R x)
+    (small : ∀ i<euler_totient N, cmat.radius n (dsnear.mat_sub (y i) (x i))<1/(L t*R)) :
+    fgl.arch.step N n (fgl.arch.patch n L t) x y
+  intro i hi
+  obtain ⟨v,d,a⟩ := b i hi
+  obtain ⟨u,c,e⟩ := cmat.radius.right_shift n (x i) (y i) v
+  refine ⟨u,?_,e⟩; unfold fgl.arch.patch
+  apply (le_div_iff.real _ _ _ p).mpr
+  have h := (le_div_iff.real _ _ _ (mul_pos.real _ _ p r)).mp (le_of_lt.real _ _ (small i hi))
+  have f := mul_le_mul_of_nonneg_right.real _ _ _ a (cmat.radius.nn n (dsnear.mat_sub (y i) (x i)))
+  have z := le_trans.real _ _ _ c f
+  linarith [mul_le_mul_of_nonneg_right.real _ _ _ z (le_of_lt.real _ _ p)]
+
++ fgl.arch.step.error (N n : ℕ) (L : ℕ → ℝ) (t : ℕ) (R : ℝ)
+    (x y : ℕ → ℕ → ℕ → ℂ) (b : fgl.bounded_sample N n R x)
+    (near : fgl.arch.step N n (fgl.arch.patch n L t) x y) :
+    ∀ i<euler_totient N, cmat.radius n (dsnear.mat_sub (y i) (x i))≤R*(1/(L t))
+  intro i hi
+  obtain ⟨u,a,e⟩ := near i hi
+  unfold fgl.arch.patch at a
+  have f := (b i hi).2.1
+  apply le_trans.real _ _ _ (cmat.radius.right_error n _ _ _ e)
+  exact mul_le_mul.real _ _ _ _ f a (cmat.radius.nn n (dsnear.mat_sub u cmat.id)) (le_trans.real _ _ _ (cmat.radius.nn n (x i)) f)

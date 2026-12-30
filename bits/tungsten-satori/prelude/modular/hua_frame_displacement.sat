@@ -1,0 +1,70 @@
+-- A pair A Q = U B with Q fixing the frame gives U* H A F = H B F.
+-- In these coordinates the displacement can be read one column at a time.
+import modular.hua_frame_shear
+import modular.compact_schur_samples
+import modular.flag_signature
+
++ hua.frame_shear.transport (n b k : ℕ) (room : b+k<n) (H U A B Q : ℕ → ℕ → ℂ)
+    (iso : cmat.is_unitary n H U) (fix : cuwa.fixes_frame n b k Q)
+    (eq : cmat.eq_on n (cmat.mul n A Q) (cmat.mul n U B)) (i j : ℕ) (hi : i<n) (hj : j<k+1) :
+    cmat.mul n (cmat.adj U) (cmat.mul n H A) i (b+j)=cmat.mul n H B i (b+j)
+  have a : ∀ t<n, A t (b+j)=cmat.mul n U B t (b+j)
+    intro t ht
+    rw [←eq t ht (b+j) (by omega)]
+    have q : ∀ r<n, Q r (b+j)=cmat.id r (b+j) := by intro r hr; exact fix r hr j hj
+    rw [cmat.mul_congr_right n A Q cmat.id t (b+j) q,cmat.mul_id_right n A t (b+j) (by omega)]
+  rw [←cmat.mul_assoc,cmat.mul_congr_right n _ A _ i (b+j) a,←cmat.mul_assoc]
+  exact cmat.mul_congr_left n _ H B i (b+j) (iso i hi)
+
++ hua.frame_shear.fixed (n b k : ℕ) (room : b+k<n) (H U A B : ℕ → ℕ → ℂ)
+    (fix : cuwa.fixes_frame n b k U) (j : ℕ)
+    (eq : ∀ i<n, cmat.mul n (cmat.adj U) (cmat.mul n H A) i j=cmat.mul n H B i j)
+    (r : ℕ) (hr : r<k+1) :
+    cmat.mul n H A (b+r) j=cmat.mul n H B (b+r) j
+  have f : ∀ t<n, cmat.adj U (b+r) t=cmat.id (b+r) t
+    intro t ht; unfold cmat.adj; rw [fix t ht r hr]; exact cmat.adj_id (b+r) t
+  rw [←eq (b+r) (by omega),cmat.mul_congr_left n _ cmat.id _ (b+r) j f,cmat.mul_id_left n _ (b+r) j (by omega)]
+
++ hua.frame_shear.scale (b : ℕ) (q : ℂ) (nz : q≠complex.zero) (real : complex.conj q=q)
+    (U : ℕ → ℕ → ℂ) (i j : ℕ) :
+    complex.mul q (hua.frame_shear b q U i j)=complex.neg (cmat.adj U i (b+j))
+  have h : complex.mul q (complex.neg (complex.mul (complex.inv q) (U (b+j) i)))=complex.neg (U (b+j) i)
+    have e : complex.mul q (complex.neg (complex.mul (complex.inv q) (U (b+j) i)))=
+        complex.neg (complex.mul (complex.mul q (complex.inv q)) (U (b+j) i)) := by ring
+    rw [e,complex.mul_inv_cancel q nz,complex.one_mul]
+  have v : complex.conj (complex.mul q (complex.neg (complex.mul (complex.inv q) (U (b+j) i))))=complex.conj (complex.neg (U (b+j) i)) := by rw [h]
+  rw [complex.conj_mul,real] at v
+  unfold hua.frame_shear cmat.adj; rw [v]; ring
+
++ hua.frame_shear.action (n b k : ℕ) (room : b+k<n) (H U A B : ℕ → ℕ → ℂ)
+    (sig : cuwa.flag_signature n b k H) (fix : cuwa.fixes_frame n b k U) (head : cuwa.head_fixed n b k U)
+    (q : ℂ) (nz : q≠complex.zero) (real : complex.conj q=q) (j : ℕ)
+    (eq : ∀ i<n, cmat.mul n (cmat.adj U) (cmat.mul n H A) i (b+j)=cmat.mul n H B i (b+j))
+    (i : ℕ) (hi : i<b) :
+    A i (b+j)=complex.add (B i (b+j)) (complex.mul q (cmat.mul k (hua.frame_shear b q U) (cuwa.frame_product n b H B) i j))
+  have row : ∀ Y, cmat.mul n H Y i (b+j)=Y i (b+j)
+    intro Y; rw [cmat.mul_congr_left n H cmat.id Y i (b+j) (sig.head i hi),cmat.mul_id_left n Y i (b+j) (by omega)]
+  set C := cmat.mul n H A with hC
+  set f := fun t => complex.sub (complex.mul (cmat.id i t) (C t (b+j))) (complex.mul (cmat.adj U i t) (C t (b+j))) with hf
+  have out : ∀ t<n, ¬(b≤t ∧ t<b+k) → f t=complex.zero
+    intro t ht no
+    have o : t<b ∨ b+k≤t
+      by_cases z : t<b
+      · left; exact z
+      right; by_contra v; exact no ⟨by omega,by omega⟩
+    have e : cmat.adj U i t=cmat.id i t
+      unfold cmat.adj; rw [head t ht o i hi]; exact cmat.adj_id i t
+    rw [hf,e,complex.sub_self]
+  have sum : complex.sub (A i (b+j)) (B i (b+j))=csum n f
+    have e := eq i (by omega); rw [row B] at e
+    have a : cmat.mul n cmat.id C i (b+j)=A i (b+j)
+      rw [cmat.mul_id_left n C i (b+j) (by omega),hC,row A]
+    rw [←a,←e,hf]; unfold cmat.mul; rw [csum.sub]
+  have diff : complex.sub (A i (b+j)) (B i (b+j))=complex.mul q (cmat.mul k (hua.frame_shear b q U) (cuwa.frame_product n b H B) i j)
+    rw [sum,csum.support_interval n b k f (by omega) out]
+    unfold cmat.mul; rw [←csum.scale_left]; apply csum.congr; intro r hr
+    rw [hC] at eq
+    have d := hua.frame_shear.fixed n b k room H U A B fix (b+j) eq r (by omega)
+    rw [hf,hC,d,←complex.mul_assoc,hua.frame_shear.scale b q nz real]
+    unfold cuwa.frame_product cmat.id; rw [if_neg (by omega)]; ring
+  rw [←diff]; ring

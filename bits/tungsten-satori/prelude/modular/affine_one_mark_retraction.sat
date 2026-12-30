@@ -1,0 +1,28 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Use the same optimal flag calculation at one mark.
+-- Its norm inequality also holds at this arity.
+import modular.pencil_dense_retraction
+
++ mz.retract (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (p : ℕ) (g : hz.geometry P E p)
+    (A : ScalarFibre α τ δ) (C : SectionChart α σ) (U : UnitPencil α δ) (s : ℕ → ℕ)
+    (m : ℕ) (h : yx.base U m) (z : C.span=iz.span P E r)
+    (f : jz.space P E p A.Z U) (j : lz.core P E r p U A)
+    (t0 : kz.steps P E r p C A.D)
+    (u : jz.contacts P E p A.Z C U s) (a : bz.base C U.U) (l : bz.linear C) (t : ez.stable P C)
+    (d : ℕ) (w : jz.after P p d)
+    (o : mz.chart P r C U.U) (y : α) (i : az.grid C.H C.U (jz.scale p d) y) :
+    lz.fibre P E A U.U (U.X.constant y)=y
+  have pos := jz.positive p g.1.1.1 d
+  have tab := lz.table P E r b p g A C U s m h.1 z f j t0 u a l t d w 1 (by omega)
+  have short : mz.short U (lz.fibre P E A U.U)
+    intro x y0
+    have q := lz.choose P E r p U A j
+    exact lz.contract P E r p U A j x y0 _ _ (q x) (q y0)
+  have wt : bz.weights C.U 1 (fun _ => y) := by intro i0 l0;exact i.1
+  obtain ⟨L,v⟩ := bz.cover C U.U a 1 _ wt _ pos
+  have valid : ez.valid P C U.U (fun _ => y) (jz.scale p d) (fun _ => L) 1 :=
+    ⟨a,l,t,pos,by intro i0 l0;exact i,v⟩
+  have len := (lz.compute P E r b p g A C U s m h.1 z f j t0 u _ d _ 1 w (by omega) valid _ (mz.one U m h s y)).1
+  rw [(h.2.1.1 y).1] at len
+  exact mz.grid P E r j.1 C U m h o _ s _ pos tab z short y i len

@@ -1,0 +1,5 @@
+import modular.parabolic_node_energy
+
+#axioms hn.attain
+#axioms hn.energy
+#axioms hn.constant

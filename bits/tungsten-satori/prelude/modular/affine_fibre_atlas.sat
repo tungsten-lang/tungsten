@@ -1,0 +1,23 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Use the same flags and rank lattice to prove the table
+-- formula at both scales and the lift off the three marks.
+import modular.affine_chart_from_values
+import modular.parabolic_lagrange_observers
+
+-> gz.atlas (M : JetAtlas ρ σ τ η) (k : ρ) (C : SectionChart α σ)
+    (U : UnitPencil α δ) (r : (σ → Prop) → ℝ) (V : δ → α) (s : ℕ → ℕ) : Prop :=
+  (∀ d A, C.span d A=(SectionAtlas.G M.base k) (SectionAtlas.gen M.base k d A)) ∧
+  ∃ P E, gz.observer M k P E C r ∧ ∀ L : ℝ, ∃ c, 0<c ∧ L≤c ∧
+    fz.grid P (fz.extend P E (gz.fibre P E r)) C U (SectionAtlas.G M.base k) r V 3 s c ∧
+    fz.grid P (fz.extend P E (gz.fibre P E r)) C U (SectionAtlas.G M.base k) r V 4 s c
+
++ gz.tables (M : JetAtlas ρ σ τ η) (k : ρ) (C : SectionChart α σ)
+    (U : UnitPencil α δ) (m : ℕ) (h : yx.base U m) (r : (σ → Prop) → ℝ) (V : δ → α) (s : ℕ → ℕ)
+    (b : bz.base C U.U) (l : bz.linear C) (a : gz.atlas M k C U r V s) :
+    gz.lifts C ∧ bz.tables C U V s
+  obtain ⟨w,P,E,o,t⟩ := a
+  have z : fz.atlas M k C U r V s := ⟨w,P,E,gz.fibre P E r,gz.observed M k P E C r o,t⟩
+  have y := fz.atlas_data M k C U r V s b l z
+  have d := ez.atlas_data M k C U r V s b l y
+  have v := dz.atlas_data M k C U r V s d
+  exact ⟨gz.lifts_data M k P E C r o U.U b l w,cz.tables M.base k C U m h.1 b r V s v⟩

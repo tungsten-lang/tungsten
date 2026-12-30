@@ -1,0 +1,5 @@
+import modular.orbit_share_subsums
+
+#axioms cfam_list.support_le
+#axioms amp.orbit_share.partial
+#axioms amp.orbit_share.window

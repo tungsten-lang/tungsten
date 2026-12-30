@@ -1,0 +1,44 @@
+-- Read the minimizing index relative to any one fixed basis
+-- of the unrestricted subspace lattice.
+import modular.graded_frame_value_index
+import modular.finite_frame_relative_index
+
++ fher.discriminant.ratio (g u x v t : ℝ) (pos : 0<g) (pu : 0<u) (pv : 0<v) (one : 1≤x)
+    (eq : (sqrt g*u*x)^2=g*v^2) (e : u*t=v) : t=x
+  rw [mul_assoc.real (sqrt g) u x,mul_pow.real,sq_sqrt _ (by linarith)] at eq
+  have sq : (u*x)^2=v^2
+    by_contra ne
+    have a : (u*x)^2<v^2 ∨ v^2<(u*x)^2 := by by_cases lt : (u*x)^2<v^2; (left; exact lt); (right; by_contra no; apply ne; linarith)
+    obtain l | r := a
+    · linarith [mul_lt_mul_of_pos_left.real _ _ _ l pos]
+    linarith [mul_lt_mul_of_pos_left.real _ _ _ r pos]
+  have h : 0<u*x := mul_pos.real _ _ pu (by linarith)
+  have same : u*x=v := by nlinarith
+  have y : u*(t-x)=0 := by linarith
+  obtain l | r := (mul_eq_zero.real _ _).mp y
+  · linarith
+  linarith
+
++ cuwa.value_index.relative (d N b k h : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (X M : (ℂ → ℝ) → ℕ → ℕ → ℂ) (B Z W : ℕ → ℕ → ℂ)
+    (fr : cmat.coordinate_frame (cm_field d N) b h B) (u Δ x : ℝ)
+    (basis : fher.lattice_basis (cm_field d N) b h (fher.class_coordinates b X B) M)
+    (idx : clmn.frame_index (cm_field d N) h M u) (disc : Δ=sqrt (fher.gram_norm d N b h B)*u)
+    (val : cuwa.value_index d N b k h X B Z W Δ x) :
+    let E := cm_field d N in
+    ∃ T, fher.frame E h h T ∧ frame_ring.matrix E h h T ∧ clmn.frame_index E h T x ∧
+      cuwa.frame_reading E k h Z W (frame_ring.prod h M T)
+  obtain ⟨one,⟨C,v,⟨c,vol,int,read⟩,e⟩,_⟩ := val
+  obtain ⟨T,t,a,i,j,eq,hit⟩ := fher.lattice_basis.relative d N b h ok F (fher.class_coordinates b X B) M C basis c int u v idx vol
+  have gram := fher.gram_norm.pos d N b h ok B fr
+  rw [disc] at e
+  have ratio := fher.discriminant.ratio _ u x v t gram idx.1 vol.1 one e eq
+  rw [ratio] at j
+  obtain ⟨L,r,f⟩ := read
+  refine ⟨T,a,i,j,L,r,?_⟩
+  intro w fw l hl z hz
+  rw [f w fw l hl z hz]
+  unfold frame_ring.prod
+  apply cmat.mul_congr_right
+  intro q hq
+  exact (hit w q hq z hz).symm

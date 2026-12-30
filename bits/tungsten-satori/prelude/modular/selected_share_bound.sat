@@ -1,0 +1,18 @@
+-- Use the comparison only at nonzero terms of the distributed test.
+import modular.selected_orbit_share
+
++ amp.selected_share.bound (U : α → Prop) (pull : α → β → β) (move : β → β) (w F P h L : β → ℝ)
+    (x : β) (nw : 0≤w x) (nf : 0≤F (move x)) (np : 0≤P x) (nh : 0≤h x) (nl : 0≤L x)
+    (pay : F (move x)≠0 → amp.selected_share U pull move w x≠0 →
+      h x=1 ∧ F (move x)≤P x*L x) :
+    0≤F (move x)*amp.selected_share U pull move w x ∧
+      F (move x)*amp.selected_share U pull move w x≤P x*(w x*(h x*L x))
+  have a := mul_nonneg.real _ _ np (mul_nonneg.real _ _ nw (mul_nonneg.real _ _ nh nl))
+  by_cases f : F (move x)=0
+  · rw [f,zero_mul.real]; constructor <;> linarith
+  by_cases v : amp.selected_share U pull move w x=0
+  · rw [v,mul_zero.real]; constructor <;> linarith
+  obtain ⟨core,b⟩ := pay f v
+  rw [(amp.selected_share.live U pull move w x v).2.1,core]
+  refine ⟨mul_nonneg.real _ _ nf nw,?_⟩
+  linarith [mul_le_mul_of_nonneg_right.real _ _ _ b nw]

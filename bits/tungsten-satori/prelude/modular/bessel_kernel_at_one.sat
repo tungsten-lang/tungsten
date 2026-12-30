@@ -1,0 +1,70 @@
+-- Normalize the actual polar coefficient before using it in convolution.
+import modular.bessel_matrix_displacement
+import modular.triangular_weight_shift
+import algebra.identity_metric
+import algebra.orbital_fourier
+import number_theory.hecke_u1
+import analysis.weierstrass_gamma
+
++ hmat.weight_minors.at_one (n : ℕ) (w : ℕ → ℤ) :
+    hmat.weight_minors n w cmat.id=complex.one
+  unfold hmat.weight_minors
+  by_cases a : n=0
+  · rw [if_pos a]
+  rw [if_neg a];unfold hmat.weight_minors_bounds
+  rw [cmat.det_id,hmat.czpow.identity,complex.one_mul]
+  apply cprod_c.ones; intro i hi;rw [cmat.principal_minor_id]
+
++ dsnear.polar.sum_one (n : ℕ) (s : ℕ → ℝ) (w μ : ℕ → ℤ)
+    (R : AmpRule (ℕ → ℕ → ℂ)) (p : R.positive (cmat.in_max_compact n s)) :
+    R.sum (dsnear.polar.term n w μ cmat.id cmat.id)=complex.of_real (R.mean (dsnear.polar.mass n w))
+  unfold AmpRule.sum AmpRule.mean;rw [←csum.real_weights];apply csum.congr;intro i hi
+  obtain ⟨u,r,nr,hr⟩ := p.2 i hi
+  have h : cmat.eq_on n (cmat.mul n (cmat.mul n (cmat.adj (R.point i)) cmat.id) (R.point i)) cmat.id
+    exact u.2.1
+  have o : complex.inv complex.one=complex.one := by exact complex.inv_unique _ _ (by ring)
+  rw [dsnear.polar.unframed,hmat.weight_minors.congr n _ _ _ h,hmat.weight_minors.at_one,hr,complex.of_real_mul]
+  unfold complex.div dsnear.polar.mass;rw [o,complex.mul_one];simp
+
++ dsnear.psi.at_one (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ)
+    (dim : 1≤n) (sign : cmat.is_sign_vec n s) (pos : 0<dsnear.compact.norm n s l)
+    (A : Mat n n) (u : cmat.is_indef_unitary n s A) (e : cmat.eq_on n A cmat.id) :
+    dsnear.psi n s l A=complex.one
+  have adj : cmat.adj cmat.id=cmat.id := by funext i; funext j; exact cmat.adj_id i j
+  have k : cmat.in_max_compact n s cmat.id
+    refine ⟨unitary.id_mem n (cmat.diag_real s),unitary.id_mem n cmat.id,?_⟩
+    rw [adj]; exact unitary.id_mem n cmat.id
+  have z : cmat.eq_on n A (cmat.mul n cmat.id cmat.id)
+    intro i hi j hj; rw [e i hi j hj,cmat.mul_id_left n cmat.id i j hi]
+  have v := dsnear.psi.limit n s l A cmat.id cmat.id pos sign u k k.1 (cmat.pd_identity n) z
+  have lim := dsnear.polar.unshift n s _ _ _ (dsnear.compact.norm.spec n s l dim)
+  have f := ctends_to.of_real _ _ lim
+  have eq : (fun t => (cmat.compact.rule n s t).sum (dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) cmat.id cmat.id))=
+      (fun t => complex.of_real ((cmat.compact.rule n s t).mean (dsnear.polar.mass n (dsnear.lowest_k_type n s l))))
+    funext t;exact dsnear.polar.sum_one n s (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) (cmat.compact.rule n s t) ((cmat.compact.rule.spec n s).pos t)
+  rw [eq] at v
+  have b := ctends_to.unique _ _ _ v f
+  have ne : complex.of_real (dsnear.compact.norm n s l)≠complex.zero
+    intro hz
+    have r : complex.re (complex.of_real (dsnear.compact.norm n s l))=dsnear.compact.norm n s l := by simp
+    rw [hz] at r; simp at r; linarith
+  have back : dsnear.psi n s l A=complex.mul (complex.inv (complex.of_real (dsnear.compact.norm n s l))) (complex.mul (complex.of_real (dsnear.compact.norm n s l)) (dsnear.psi n s l A))
+    rw [←complex.mul_assoc,complex.inv_mul_cancel _ ne,complex.one_mul]
+  rw [back,b,complex.inv_mul_cancel _ ne]
+
++ bframe.ambient.at_one (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
+    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) : K cmat.id=complex.one
+  obtain ⟨pos,b,f,geom⟩ := bframe.model.geometry n d k a N p l K Q h
+  have dim := h.factors.dim
+  have signs := (LaplacePair.factors.bounds Q l (dsnear.axis.test Q.m d a) f).hs
+  obtain ⟨L,sz,size,lab,_⟩ := h.labels
+  have eq := h.factors.psi
+  have cnt := h.factors.count
+  rw [g.rank] at dim signs sz lab eq cnt
+  have count : n*n≤Q.N := by rw [cnt];nlinarith
+  have norm := (dsnear.compact.positive n Q.sign l dim signs Q.N L Q.beta Q.T lab size count h.factors.big h.factors.time).2
+  have v := unitary.id_mem n (bframe.metric d k N)
+  have x := bframe.matrix.isometry n W (bframe.metric d k N) Q.sign g.regular g.gram cmat.id v
+  rw [g.value cmat.id v,eq _ x]
+  exact dsnear.psi.at_one n Q.sign l (bframe.matrix n W cmat.id) dim signs norm x (bframe.matrix.at_one n W g.regular)

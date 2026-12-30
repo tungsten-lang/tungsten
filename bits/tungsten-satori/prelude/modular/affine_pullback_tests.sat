@@ -1,0 +1,29 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Approximate the test point on the factorial scales
+-- for the same prime as the scalar stage. No choice of
+-- a cover or of its action on bundles is needed.
+import modular.affine_induced_cover
+import modular.affine_canonical_tests
+
+-> hz.test (P : JetGeometry σ η) (E : SectionFamily τ η) (C : SectionChart α σ)
+    (U : UnitPencil α δ) (s : ℕ → ℕ) (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (n : ℕ)
+    (A : ℕ → τ) (w y : δ) (e : ℝ) (q : ℕ) : Prop :=
+  ez.test (ez.coarse P E C X c L n (fz.base P E C X c L))
+    (ez.fine P E C X c L n q (fz.scaled P E C X c L q)) U s X c A w y e q (hz.pull P E q)
+
+-> hz.approx (P : JetGeometry σ η) (E : SectionFamily τ η) (C : SectionChart α σ)
+    (U : UnitPencil α δ) (s : ℕ → ℕ) (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (n : ℕ)
+    (A : ℕ → τ) (w : δ) (p : ℕ) : Prop :=
+  ∀ y, U.X.finite y → ∀ e : ℝ, 0<e → ∀ M : ℕ, ∃ k, M≤k ∧
+    hz.test P E C U s X c L n A w y e (p^fact k)
+
++ hz.tests (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (p : ℕ) (g : hz.geometry P E p)
+    (C : SectionChart α σ) (U : UnitPencil α δ) (s : ℕ → ℕ) (X : ℕ → α)
+    (c : ℝ) (L : ℕ → ℕ) (n : ℕ) (A : ℕ → τ) (w : δ)
+    (t : hz.approx P E C U s X c L n A w p) : fz.approx P E C U s X c L n A w
+  obtain ⟨m,h⟩ := hz.cover P E r b p g n
+  have u : 2≤p := g.1.1.1
+  intro y v e l
+  obtain ⟨k,i,z⟩ := t y v e l m
+  exact ⟨p^fact k,hz.pull P E (p^fact k),pow_pos.nat p (fact k) (by omega),h k i,z⟩

@@ -1,0 +1,8 @@
+import modular.finite_step_predicates
+
+#axioms sx.true
+#axioms sx.and
+#axioms sx.not
+#axioms sx.lt
+#axioms sx.gt
+#axioms sx.eq

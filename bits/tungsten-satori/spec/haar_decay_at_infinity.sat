@@ -1,0 +1,7 @@
+import modular.haar_decay_at_infinity
+
+#axioms bframe.ambient.vanish
+#axioms uhaar.vanish.translate
+#axioms uhaar.l1.left_bound
+#axioms uhaar.pair.local
+#axioms uhaar.pair.active

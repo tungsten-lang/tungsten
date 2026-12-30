@@ -1,0 +1,6 @@
+import modular.frame_coordinates
+
+#axioms cuwa.frame_volume.slice
+#axioms cuwa.frame_rows.regular
+#axioms cuwa.frame_map.identity
+#axioms cuwa.frame_map.undo

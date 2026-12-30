@@ -1,0 +1,95 @@
+-- A pure coefficient tests the product of all the local Rayleigh quotients.
+import modular.class_grid_mass
+import modular.weight_adjoint
+import modular.normalized_frame_discriminant
+import modular.grid_operator_product
+import modular.tensor_peak_energy
+import modular.open_cell_density
+
++ cdot.pi_tensor (N : ℕ → ℕ) (X Y : ℕ → ℕ → ℂ) (f : ℕ) :
+    cdot (fg.pi_card N f) (galg.pi_tensor N X f) (galg.pi_tensor N Y f)=cprod_c f (fun t => cdot (N t) (X t) (Y t))
+  unfold cdot
+  rw [←galg.pi_tensor.total N (fun t i => complex.mul (complex.conj (X t i)) (Y t i)) f]
+  apply csum.congr;intro i hi
+  rw [galg.pi_tensor.product,galg.pi_tensor.product,galg.pi_tensor.product,cprod_c.mul,cprod_c.adjoint]
+
+-> amp.pure (k m : ℕ → ℕ) (g : ℕ → ℕ → ℕ → ℂ) (f a : ℕ) : ℕ → ℂ :=
+  galg.pi_tensor m (fun t => g t (green.pi_coord k f a t)) f
+
++ amp.synthesis.pure (k m n : ℕ → ℕ) (w : ℕ → ℕ → ℝ) (W : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (g : ℕ → ℕ → ℕ → ℂ) (f i : ℕ) :
+    amp.synthesis (fg.pi_card k f) (fg.pi_card m f) (amp.pi_weights k w f) (amp.pi_fields k m n W f) (amp.pure k m g f) i=
+      cprod_c f (fun t => amp.synthesis (k t) (m t) (w t) (W t) (g t) (green.pi_coord n f i t))
+  unfold amp.synthesis
+  rw [←galg.pi_tensor.total k (fun t a => complex.mul (complex.of_real (w t a)) (cdot (m t) (g t a) (W t a (green.pi_coord n f i t)))) f]
+  apply csum.congr;intro a ha
+  rw [galg.pi_tensor.product,cprod_c.mul,cprod_c.of_real,←real_prod.eq_prod_below]
+  unfold amp.pi_fields amp.pure amp.pi_weights;rw [cdot.pi_tensor]
+
++ amp.family_energy.pure (k m : ℕ → ℕ) (w : ℕ → ℕ → ℝ) (g : ℕ → ℕ → ℕ → ℂ) (f : ℕ) :
+    amp.family_energy (fg.pi_card k f) (fg.pi_card m f) (amp.pi_weights k w f) (amp.pure k m g f)=
+      real_prod f (fun t => amp.family_energy (k t) (m t) (w t) (g t))
+  unfold amp.family_energy
+  rw [←amp.pi_weights.total k (fun t a => w t a*l2.energy (m t) (g t a)) f]
+  apply sum_congr.real;intro a ha;unfold amp.pi_weights amp.pure
+  rw [real_prod.mul,l2.energy.tensor_product]
+
++ amp.synthesis.pure_energy (k m n : ℕ → ℕ) (w d : ℕ → ℕ → ℝ) (W : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (g : ℕ → ℕ → ℕ → ℂ) (f : ℕ) :
+    (∑ i<fg.pi_card n f, amp.pi_weights n d f i*complex.norm_sq (amp.synthesis (fg.pi_card k f) (fg.pi_card m f) (amp.pi_weights k w f) (amp.pi_fields k m n W f) (amp.pure k m g f) i))=
+      real_prod f (fun t => ∑ j<n t, d t j*complex.norm_sq (amp.synthesis (k t) (m t) (w t) (W t) (g t) j))
+  rw [←amp.pi_weights.total n (fun t j => d t j*complex.norm_sq (amp.synthesis (k t) (m t) (w t) (W t) (g t) j)) f]
+  apply sum_congr.real;intro i hi;rw [amp.synthesis.pure,cprod_c.norm_product]
+  unfold amp.pi_weights;rw [real_prod.mul]
++ amp.least_bound.scale (F E : α → ℝ) (B : ℝ)
+    (best : ∀ c, 0≤c → (∀ x, F x≤c*E x) → B≤c)
+    (L C : ℝ) (nl : 0≤L) (nc : 0≤C) (test : ∀ x, L*F x≤C*E x) :
+    L*B≤C
+  by_cases p : 0<L
+  · have h : B≤C/L
+      apply best _ (div_nonneg.real _ _ nc nl);intro x
+      rw [mul_comm.real (C/L) _,←mul_div_assoc.real]
+      apply (le_div_iff.real _ _ L p).mpr;linarith [test x]
+    linarith [(le_div_iff.real _ _ L p).mp h]
+  have z : L=0 := by linarith
+  rw [z];linarith
+
++ amp.least_bound.product (seed : α) (F E : ℕ → α → ℝ) (B : ℕ → ℝ) (f : ℕ)
+    (nf : ∀ t<f, ∀ x, 0≤F t x) (ne : ∀ t<f, ∀ x, 0≤E t x) (nb : ∀ t<f, 0≤B t)
+    (best : ∀ t<f, ∀ c, 0≤c → (∀ x, F t x≤c*E t x) → B t≤c) :
+    ∀ L C : ℝ, 0≤L → 0≤C → (∀ g : ℕ → α, L*real_prod f (fun t => F t (g t))≤C*real_prod f (fun t => E t (g t))) → L*real_prod f B≤C
+  induction f with nf ne nb best L C nl nc test p ih nf ne nb best L C nl nc test
+  · have h := test (fun _ => seed)
+    rw [real_prod.zero,real_prod.zero] at h;rw [real_prod.zero];linarith
+  rw [succ_eq_add_one.nat] at nf ne nb best test ⊢
+  have n : 0≤real_prod p B := real_prod.nonneg p B (by intro t ht;exact nb t (by omega))
+  rw [real_prod.succ,←mul_assoc.real]
+  apply amp.least_bound.scale (F p) (E p) (B p) (best p (by omega)) (L*real_prod p B) C (mul_nonneg.real _ _ nl n) nc
+  intro x
+  have cmp : L*F p x*real_prod p B≤C*E p x
+    apply ih (by intro t ht;exact nf t (by omega)) (by intro t ht;exact ne t (by omega)) (by intro t ht;exact nb t (by omega)) (by intro t ht;exact best t (by omega)) (L*F p x) (C*E p x) (mul_nonneg.real _ _ nl (nf p (by omega) x)) (mul_nonneg.real _ _ nc (ne p (by omega) x))
+    intro g
+    have v := test (fun i => if i=p then x else g i)
+    have a : ∀ H : ℕ → α → ℝ, real_prod p (fun i => H i (if i=p then x else g i))=real_prod p (fun i => H i (g i))
+      intro H;apply real_prod.congr;intro i hi;rw [if_neg (by omega)]
+    rw [real_prod.succ,real_prod.succ,if_pos (by rfl),a F,a E] at v;linarith
+  linarith
++ amp.optimal_grid.scaled_product (k m n : ℕ → ℕ) (W : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (w d : ℕ → ℕ → ℝ) (B : ℕ → ℝ) (f : ℕ)
+    (nw : ∀ t<f, ∀ a<k t, 0≤w t a) (nd : ∀ t<f, ∀ i<n t, 0≤d t i)
+    (opt : ∀ t<f, amp.optimal_grid (k t) (m t) (n t) (w t) (d t) (W t) (B t))
+    (L C : ℝ) (nl : 0≤L) (nc : 0≤C)
+    (test : ∀ g, L*(∑ i<fg.pi_card n f, amp.pi_weights n d f i*complex.norm_sq (amp.synthesis (fg.pi_card k f) (fg.pi_card m f) (amp.pi_weights k w f) (amp.pi_fields k m n W f) g i))≤
+      C*amp.family_energy (fg.pi_card k f) (fg.pi_card m f) (amp.pi_weights k w f) g) :
+    L*real_prod f B≤C
+  set F := fun (t : ℕ) => fun (g : ℕ → ℕ → ℂ) => ∑ i<n t, d t i*complex.norm_sq (amp.synthesis (k t) (m t) (w t) (W t) g i) with hF
+  set E := fun (t : ℕ) => amp.family_energy (k t) (m t) (w t) with hE
+  have nf : ∀ t<f, ∀ g, 0≤F t g
+    intro t ht g;rw [hF];apply sum_nonneg.real;intro i hi;exact mul_nonneg.real _ _ (nd t ht i hi) (complex.norm_sq_nonneg (amp.synthesis (k t) (m t) (w t) (W t) g i))
+  have ne : ∀ t<f, ∀ g, 0≤E t g
+    intro t ht g;rw [hE];exact amp.family_energy.nonneg (k t) (m t) (w t) (nw t ht) g
+  have best : ∀ t<f, ∀ c, 0≤c → (∀ x, F t x≤c*E t x) → B t≤c
+    intro t ht c p h;rw [hF,hE] at h;exact (opt t ht).2.2 c p h
+  apply amp.least_bound.product (fun (a : ℕ) => fun (j : ℕ) => complex.zero) F E B f nf ne (by intro t ht;exact (opt t ht).1) best L C nl nc
+  intro g;have h := test (amp.pure k m g f)
+  rw [amp.synthesis.pure_energy,amp.family_energy.pure] at h;rw [hF,hE];exact h

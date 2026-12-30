@@ -1,0 +1,9 @@
+import modular.mellin_window_masses
+
+#axioms mellin.window.first
+#axioms mellin.window.middle
+#axioms mellin.window.last
+#axioms mellin.window.piece
+#axioms mellin.window.masses
+#axioms mellin.main_mass.explicit
+#axioms mellin.main_mass.pos

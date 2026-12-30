@@ -1,0 +1,33 @@
+-- The determinant of a scalar frame gives the exact
+-- volume used by the column congruence estimate.
+import modular.finite_unitary_frame_index
+import modular.finite_frame_completion
+import algebra.hilbert_comparison
+import algebra.valuation_row_basis
+import algebra.valuation_torsion
+
++ cmat.scalar_multiple.det_id (z : ℂ) (p : ℕ) :
+    cmat.det p (cmat.scalar_multiple z cmat.id)=cpow_nat z p
+  have e := cmat.det_row_scale p (fun _ => z) cmat.id
+  rw [cmat.det_id,complex.mul_one,cprod_c.const_eq_cpow_nat] at e
+  exact e
+
++ frame_ring.scalar_frame (E : ℂ → Prop) (r p : ℕ) (nf : cnf E r)
+    (z : ℂ) (mem : cnf_int E z) (nz : z≠complex.zero) :
+    let A := cmat.scalar_multiple z cmat.id in
+    cmat.gl_over E p A ∧ fher.frame E p p (fun _ => A) ∧ frame_ring.matrix E p p (fun _ => A)
+  have g : ∀ i<p, ∀ j<p, cnf_int E (cmat.scalar_multiple z cmat.id i j)
+    intro i hi j hj
+    have u := cnf_int.subring E nf.1
+    unfold cmat.scalar_multiple; apply u.2.2.2.2 _ _ mem
+    unfold cmat.id; by_cases eq : i=j
+    · rw [if_pos eq]; exact u.2.1
+    rw [if_neg eq]; exact u.1
+  have a : cmat.gl_over E p (cmat.scalar_multiple z cmat.id)
+    refine ⟨fun i hi j hj => (g i hi j hj).1,?_⟩
+    rw [cmat.scalar_multiple.det_id]; exact cpow_nat.ne_zero z nz p
+  have inv := cmat.field_inverse.of_det E nf.1 p _ a.1 a.2
+  refine ⟨a,fher.frame.fixed E r p p nf _ _ a.1 inv.inverse_entries inv.left,?_⟩
+  intro i hi j hj
+  refine ⟨by intro w fw; exact (g i hi j hj).1,by intro w v fw fv same; rfl,?_⟩
+  intro w fw; obtain ⟨l,pw⟩ := fw; exact (g i hi j hj).2 l w pw

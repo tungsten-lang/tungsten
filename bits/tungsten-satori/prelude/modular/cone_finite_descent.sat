@@ -1,0 +1,31 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Finite substitute for projection onto the invariant vectors.
+-- A positive gap for all pairs of distinct copies forces the
+-- squared norm of successive averages to decrease by a fixed amount.
+import modular.residue_projection_bound
+
+-> rc.mix (K : ResidueCone β) (z x : β) (t : ℝ) : β :=
+  K.join (K.scale (1-t) z) (K.scale t x)
+
++ rc.norm_scaled (K : ResidueCone β) (k : rc.metric K) (c : rc.cone K) (x : β)
+    (t : ℝ) (ht : 0≤t) : (K.len (K.scale t x))^2=t^2*(K.len x)^2
+  rw [←rc.diag K k c,k.2.1 t ht,k.1 (K.scale t x) x,k.2.1 t ht x x,rc.diag K k c];ring
+
++ rc.mix_inner (K : ResidueCone β) (k : rc.metric K) (c : rc.cone K) (z x y : β)
+    (t : ℝ) (ht : 0≤t) (lt : t≤1) :
+    (1-t)*K.inner z y+t*K.inner x y≤K.inner (rc.mix K z x t) y
+  have w := c.2.2 (K.scale (1-t) z) (K.scale t x) y
+  rw [k.1 _ y,k.1 (K.scale t x) y,k.2.1 (1-t) (by linarith),k.2.1 t ht,k.1 y z,k.1 y x] at w
+  exact w
+
++ rc.mix_drop (K : ResidueCone β) (k : rc.metric K) (c : rc.cone K) (z x : β)
+    (t d M : ℝ) (ht : 0≤t) (lt : t≤1) (step : t*(M+d)=d/2)
+    (bound : (K.len x)^2≤M) (gap : 2*K.inner z x≤2*(K.len z)^2-d) :
+    (K.len (rc.mix K z x t))^2≤(K.len z)^2-t*d/2
+  unfold rc.mix
+  rw [c.2.1,rc.norm_scaled K k c _ (1-t) (by linarith),rc.norm_scaled K k c _ t ht,
+    k.2.1 t ht,k.1 (K.scale (1-t) z) x,k.2.1 (1-t) (by linarith),k.1 x z]
+  have a := mul_le_mul_of_nonneg_left.real _ _ (t*(1-t)) gap (by nlinarith)
+  have b := mul_le_mul_of_nonneg_left.real _ _ (t^2) bound (by nlinarith)
+  have s : t*(t*(M+d))=t*(d/2) := by rw [step]
+  linarith [sq_nonneg.real (t*K.len z)]

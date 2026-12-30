@@ -1,0 +1,5 @@
+import modular.affine_flag_reading
+
+#axioms mz.all
+#axioms mz.readout
+#axioms mz.total

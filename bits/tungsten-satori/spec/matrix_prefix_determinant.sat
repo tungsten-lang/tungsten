@@ -1,0 +1,6 @@
+import modular.matrix_prefix_determinant
+
+#axioms cmat.prefix_inverse
+#axioms cmat.replace_rows.det
+#axioms cmat.replace_rows.factor
+#axioms cmat.replace_rows.bound

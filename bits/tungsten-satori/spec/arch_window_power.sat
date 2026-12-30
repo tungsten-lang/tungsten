@@ -1,0 +1,5 @@
+import modular.arch_window_power
+
+#axioms fgl.arch.cost.bound_pow
+#axioms fgl.arch.cost.exponents
+#axioms fgl.arch.cost.total

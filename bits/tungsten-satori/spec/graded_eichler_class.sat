@@ -1,0 +1,5 @@
+import modular.graded_eichler_class
+
+#axioms cuwa.eichler.integral_head
+#axioms cuwa.eichler.integral_flag
+#axioms cuwa.eichler.level

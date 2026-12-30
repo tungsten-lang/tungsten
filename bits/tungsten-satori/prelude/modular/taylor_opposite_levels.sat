@@ -1,0 +1,30 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Opposite bounded weights have disjoint levels when the sum of
+-- their levels is positive. Use the same rank as the jet geometry.
+import modular.taylor_indicator_bound
+
++ tz.disjoint (M : JetGeometry σ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K)
+    (x y : α) (p : C.U x) (q : C.U y) (opp : (K.len (K.join x y))^2≤0)
+    (t u : ℝ) (pos : 0<t+u) (v : σ) (f : C.H x t v) (g : C.H y u v) :
+    v=C.J.zero
+  have b := h.2.1
+  set B := C.H (C.meet (C.S (-t) x) (C.S (-u) y)) 0 with e
+  have ok : M.ok B := by rw [e];exact h.2.2.2.1.2.1 _ _
+  have eq : ∀ w, B w ↔ C.H x t w ∧ C.H y u w
+    intro w;rw [e,b.2.2.2.2.1,b.1.2.2.1,b.1.2.2.1]
+    have l : 0- -t=t := by ring
+    have m : 0- -u=u := by ring
+    rw [l,m]
+  have a := tz.below M r C K h B ok x p t (fun w h0 => ((eq w).mp h0).1)
+  have d := tz.below M r C K h B ok y q u (fun w h0 => ((eq w).mp h0).2)
+  have z := h.1.1.2.1.2.2 x y (mz.atom C B)
+  rw [(nf.origin K h.1.1 _ (mz.atom C B) opp).1] at z
+  have le : r B≤0
+    by_contra l
+    have m0 : 0<r B := by linarith
+    have m := mul_pos.real _ _ pos m0
+    linarith
+  obtain ⟨o,n⟩ := mz.null M r C K h
+  have small : ∀ w, w=C.J.zero → B w := by intro w e0;rw [e0];exact mz.zero M r C K h B ok
+  exact (h.2.2.2.2.1 _ _ o ok small).2 (by rw [n];exact le) v ((eq v).mpr ⟨f,g⟩)

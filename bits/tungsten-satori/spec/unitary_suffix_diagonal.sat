@@ -1,0 +1,5 @@
+import modular.unitary_suffix_diagonal
+
+#axioms cmat.suffix_diag.columns
+#axioms cmat.suffix_diag.unitary
+#axioms cmat.suffix_diag.rows

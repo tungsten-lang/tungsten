@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A product identity using only the two real integrals in c_has_integral.
+import modular.real_correlation_product
+
+-> corr.re (F : ℝ → ℂ) (x : ℝ) : ℝ := complex.re (F x)
+-> corr.im (F : ℝ → ℂ) (x : ℝ) : ℝ := complex.im (F x)
+-> corr.regular (B : ℝ) (F : ℝ → ℂ) : Prop :=
+  corr.cont (corr.re F) ∧ corr.cont (corr.im F) ∧ corr.support B (corr.re F) ∧ corr.support B (corr.im F)
+
+-> corr.kernel (F G : ℝ → ℂ) (t x : ℝ) : ℂ := complex.smul x (complex.mul (F (t*x)) (G x))
+
++ corr.product (F G W : ℝ → ℂ) (a B : ℝ) (I J : ℂ) (box : corr.box a B)
+    (f : corr.regular B F) (g : corr.regular B G)
+    (fi : c_has_integral F 1 B I) (gi : c_has_integral G 1 B J)
+    (slice : ∀ t, a≤t → t≤B → c_has_integral (corr.kernel F G t) 1 B (W t)) :
+    c_has_integral W a B (complex.mul I J)
+  unfold c_has_integral at fi gi ⊢
+  have rr := corr.integrate (corr.re F) (corr.re G) a B (complex.re I) (complex.re J) box f.1 g.1 f.2.2.1 fi.1 gi.1
+  have ii := corr.integrate (corr.im F) (corr.im G) a B (complex.im I) (complex.im J) box f.2.1 g.2.1 f.2.2.2 fi.2 gi.2
+  have ri := corr.integrate (corr.re F) (corr.im G) a B (complex.re I) (complex.im J) box f.1 g.2.1 f.2.2.1 fi.1 gi.2
+  have ir := corr.integrate (corr.im F) (corr.re G) a B (complex.im I) (complex.re J) box f.2.1 g.1 f.2.2.2 fi.2 gi.1
+  constructor
+  · have h := darboux.sub _ _ _ _ _ _ rr.1 ii.1
+    apply darboux.congr _ _ _ _ _ h
+    intro t l r
+    have j := darboux.sub _ _ _ _ _ _ (rr.2 t l r) (ii.2 t l r)
+    have s := (slice t l r).1
+    apply darboux.unique _ _ _ _ _ _ s
+    apply darboux.congr _ _ _ _ _ j
+    intro x u v;unfold corr.rate corr.re corr.im corr.kernel;simp;ring
+  have h := darboux.add _ _ _ _ _ _ ri.1 ir.1
+  apply darboux.congr _ _ _ _ _ h
+  intro t l r
+  have j := darboux.add _ _ _ _ _ _ (ri.2 t l r) (ir.2 t l r)
+  have s := (slice t l r).2
+  apply darboux.unique _ _ _ _ _ _ s
+  apply darboux.congr _ _ _ _ _ j
+  intro x u v;unfold corr.rate corr.re corr.im corr.kernel;simp;ring

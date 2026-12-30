@@ -1,0 +1,10 @@
+import modular.hasse_coefficient_module
+
+#axioms zx.none
+#axioms zx.more
+#axioms zx.unit
+#axioms zx.empty
+#axioms zx.join
+#axioms zx.product
+#axioms zx.distrib
+#axioms zx.comm

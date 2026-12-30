@@ -1,0 +1,39 @@
+-- A common change of basis X takes H into a form J that
+-- preserves the ordinary Euclidean norm.
+import modular.matrix_column_ball
+import modular.graded_projected_columns
+
+-> cuwa.boxed_columns (n b p : ℕ) (R : ℝ) (A : ℕ → ℕ → ℂ) : Prop :=
+  ∀ j<p, cmat.column_ball n A (b+j) R
+
+-> cuwa.in_frame_box (n b p : ℕ) (H : ℕ → ℕ → ℂ) (R : ℝ) (X : ℕ → ℕ → ℂ) : Prop :=
+  cuwa.boxed_columns n b p R X ∧
+    (∃ J, cmat.is_unitary n cmat.id J ∧ cmat.eq_on n (cmat.mul n (cmat.adj X) (cmat.mul n J X)) H) ∧
+    ∃ K, (∀ i<p, cmat.column_ball n K i R) ∧
+      ∀ i<p, ∀ j<p, j≤i → cmat.mul n (cmat.adj K) X i (b+j)=cmat.id i j
+
++ cuwa.in_frame_box.product (n b p : ℕ) (room : b+p≤n) (H : ℕ → ℕ → ℂ) (R : ℝ)
+    (X A : ℕ → ℕ → ℂ) (box : cuwa.in_frame_box n b p H R X)
+    (other : cuwa.boxed_columns n b p R (cmat.mul n X A)) :
+    ∀ i<p, ∀ j<p, complex.abs (cuwa.frame_product n b H A i j)≤R^2
+  obtain ⟨first,⟨J,u,eq⟩,_⟩ := box
+  intro i hi j hj
+  have v := cmat.column_ball.unitary n J (cmat.mul n X A) (b+j) R u (other j hj)
+  have bound := cmat.column_ball.entry n X (cmat.mul n J (cmat.mul n X A)) (b+i) (b+j) R (first i hi) v
+  have h := cmat.mul_congr_left n _ H A (b+i) (b+j) (eq (b+i) (by omega))
+  have e : cmat.mul n (cmat.mul n J X) A=cmat.mul n J (cmat.mul n X A)
+    funext r; funext t; exact cmat.mul_assoc n J X A r t
+  rw [cmat.mul_assoc,e] at h
+  rw [h] at bound
+  exact bound
+
++ cuwa.in_frame_box.readings (n b p : ℕ) (room : b+p≤n) (H : ℕ → ℕ → ℂ) (R : ℝ)
+    (s : ℂ → ℂ) (aut : cfield_aut s) (X A : ℕ → ℕ → ℂ) (box : cuwa.in_frame_box n b p H R X)
+    (other : cuwa.boxed_columns n b p R (cmat.mul n X (cmat.map s A))) (B : ℝ) (le : R^2≤B) :
+    cuwa.bounded_readings n b p B s A
+  obtain ⟨first,_,⟨K,k,unit⟩⟩ := box
+  apply cuwa.bounded_readings.project n b p room B s aut A (cmat.mul n (cmat.adj K) X) unit
+  · intro i hi j hj
+    exact le_trans.real _ _ _ (cmat.column_ball.entry n K X i (b+j) R (k i hi) (first j hj)) le
+  intro i hi j hj; rw [cmat.mul_assoc]
+  exact le_trans.real _ _ _ (cmat.column_ball.entry n K (cmat.mul n X (cmat.map s A)) i (b+j) R (k i hi) (other j hj)) le

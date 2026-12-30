@@ -1,0 +1,47 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The diagonal embedding and the finite fibre comparison
+-- give the required inequalities for every constant, in
+-- particular for a translation and its opposite.
+import modular.affine_projected_fibre
+
+-> kz.constants (P : JetGeometry σ η) (E : SectionFamily τ η) (U : UnitPencil α δ)
+    (A : FibreSystem α τ δ γ) : Prop :=
+  ∀ x, kz.link P E A (U.X.constant x) (kz.J A.R x)
+
++ kz.fixed (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (A : FibreSystem α τ δ γ) (z : kz.core P E r p U A)
+    (v : kz.domain P E A.Z) (c : kz.complete U.U) (i : kz.constants P E U A) :
+    az.fibre U (kz.fibre P E A)
+  have k := z.2.2.2.1;have h := z.2.2.2.2.2.1
+  have g := kz.embed _ z.2.2.2.2.2.2.1.1 U.U A.H A.R z.2.2.2.2.2.2.2.2.2
+  constructor
+  · intro x
+    have t := kz.identify P E r p U A z v _ _ (i x)
+    unfold kz.fibre;rw [t];exact kz.retract U.U A.H _ k h g c x
+  intro x y
+  have s := kz.map P E r p U A z v
+  have a := kz.distance P E r p U A z x y _ _ (s x) (s y)
+  have b := kz.short U.U A.H _ k h g c (kz.fibre P E A x) (kz.lift P E A x) (kz.lift P E A y)
+  unfold kz.fibre;linarith
+
++ kz.test (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (A : FibreSystem α τ δ γ) (z : kz.core P E r p U A)
+    (v : kz.domain P E A.Z) (c : kz.complete U.U) (i : kz.constants P E U A)
+    (w : δ) (x : α) : U.B.inner w (U.X.constant x)≤U.U.inner (kz.fibre P E A w) x
+  have k := z.2.2.2.1;have h := z.2.2.2.2.2.1
+  have g := kz.embed _ z.2.2.2.2.2.2.1.1 U.U A.H A.R z.2.2.2.2.2.2.2.2.2
+  have u := kz.pair P E r p U A z _ _ _ _ (kz.map P E r p U A z v w) (i x)
+  have a := (kz.near U.U A.H _ k h g c x (kz.lift P E A w)).2 x
+  rw [g _ _] at a;unfold kz.fibre;linarith
+
++ kz.tests (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (A : FibreSystem α τ δ γ) (z : kz.core P E r p U A)
+    (v : kz.domain P E A.Z) (c : kz.complete U.U) (i : kz.constants P E U A)
+    (C : SectionChart α σ) (h : bz.base C U.U) : ∃ b, az.tests U (kz.fibre P E A) C.a b
+  set b := C.S (-1) (U.U.scale 0 C.a) with e
+  refine ⟨b,?_,?_⟩
+  · intro x;have k := z.2.2.2.1.1.1
+    rw [e,k.1,h.1.2.2.2.1,k.1 (U.U.scale 0 C.a) x,k.2.1 0 (by linarith)];ring
+  intro w l
+  have t := kz.test P E r p U A z v c i w
+  exact ⟨t C.a,t b⟩

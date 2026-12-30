@@ -1,0 +1,29 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Extend a coefficient prefix by zero without changing
+-- the lower jets at any of the marks.
+import modular.hasse_shifted_jets
+
++ bz.prefix (J : TaylorModule σ) (r : ℕ) (x y : ℕ → σ) (k n : ℕ) :
+    (∀ i, i<k+n → x i=y i) → zx.series J r x k n=zx.series J r y k n
+  induction n with h n ih h
+  · rw [bz.nil,bz.nil]
+  rw [succ_eq_add_one.nat,bz.next,bz.next,ih (by intro i hi;exact h i (by omega))]
+  unfold zx.term;rw [h (k+n) (by omega)]
+
++ bz.last (J : TaylorModule σ) (h : zx.module J) (r : ℕ) (x : ℕ → σ) (d : ℕ) :
+    zx.jet J r x d d=x d
+  have e : d+1-d=0+1 := by omega
+  unfold zx.jet;rw [e,bz.first J h]
+
++ bz.pad (J : TaylorModule σ) (h : zx.module J) (x : ℕ → σ) (d : ℕ) :
+    ∃ y, (∀ r i, i≤d → zx.jet J r y (d+1) i=zx.jet J r x d i) ∧
+      ∀ r, zx.jet J r y (d+1) (d+1)=J.zero
+  set y := fun i => if i≤d then x i else J.zero with e
+  have z : y (d+1)=J.zero := by rw [e,if_neg (by omega)]
+  refine ⟨y,?_,?_⟩
+  · intro r i hi
+    rw [bz.trailing J h r y d i hi z]
+    unfold zx.jet;apply bz.prefix
+    intro l hl;have o : l≤d := by omega
+    rw [e,if_pos o]
+  intro r;rw [bz.last J h,z]

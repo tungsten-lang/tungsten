@@ -1,0 +1,4 @@
+import modular.finite_transversal_row_sums
+
+#axioms transversal.rows
+#axioms transversal.row_sum

@@ -1,0 +1,8 @@
+import modular.digit_strip_mass
+
+#axioms stair.read.fixed
+#axioms stair.read.finite
+#axioms stair.read.strip
+#axioms stair.weight.mass
+#axioms stair.level.shift
+#axioms stair.weight.contact

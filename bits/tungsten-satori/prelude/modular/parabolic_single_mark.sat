@@ -1,0 +1,24 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- For one weight the variational filtration equals the
+-- constant filtration. Thus the pole costs at most the degree.
+import modular.parabolic_mean_conditions
+
+-> hn.single (K : ResidueCone β) (R : ResidueCone ε) (Y : ParabolicBundle β ε) : Prop :=
+  nf.space R ∧ (∀ g, Y.finite g → 0≤Y.deg g) ∧
+  (∀ y, Y.finite (Y.constant y) ∧ Y.deg (Y.constant y)=0 ∧
+    Y.contact 0 y (Y.constant y)=(K.len y)^2 ∧ (R.len (Y.constant y))^2=(K.len y)^2) ∧
+  (∀ y g, 2*Y.contact 0 y g≤(K.len y)^2+(R.len g)^2) ∧
+  ∀ y, ∃ g, hn.gradient R Y (fun w => Y.contact 0 y w-Y.deg w) g
+
++ hn.pole (K : ResidueCone β) (R : ResidueCone ε) (Y : ParabolicBundle β ε)
+    (law : hn.single K R Y) (w : ε) (fin : Y.finite w) (y : β) :
+    Y.contact 0 y w≤R.inner w (Y.constant y)+Y.deg w
+  obtain ⟨h,nonneg,base,small,grad⟩ := law
+  obtain ⟨g,a,b,c⟩ := grad y
+  obtain ⟨ok,z,l,s⟩ := base y
+  have e := c (Y.constant y) ok;rw [z,l] at e
+  have q : g=Y.constant y
+    apply h.2.2;rw [h.1.2.2.1,s]
+    linarith [small y g,nonneg g a]
+  have v := c w fin;rw [q,h.1.1] at v
+  linarith

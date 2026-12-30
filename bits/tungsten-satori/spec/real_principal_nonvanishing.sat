@@ -1,0 +1,4 @@
+import modular.real_principal_nonvanishing
+
+#axioms compact.zeta_real
+#axioms pcount.D.real

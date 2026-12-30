@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The logarithmic integral of min(x,t) on an interval away
+-- from zero. All three positions of the cut are allowed.
+import modular.integer_digit_gap_split
+
+-> tx.int (a b : ℝ) (f : ℝ → ℝ) : ℝ :=
+  darboux.integral a b (fun x => f x*(1/x))
+-> tx.ramp (t x : ℝ) : ℝ := if x≤t then 1 else t*(1/x)
+
++ tx.constant (a b u : ℝ) (p : 0<a) (h : a≤b) :
+    darboux.has_integral (fun x => u*(1/x)) a b (u*(log b-log a))
+  apply darboux.scale
+  apply darboux.fundamental log _ _ _ h
+  · intro x m n;exact continuous_at.inv_pos _ (by linarith)
+  intro x m n
+  exact has_deriv_within.log (fun z => a≤z ∧ z≤b) x (by linarith) (by intro z l;linarith [l.1])
+
++ tx.ramp_integrable (a b t : ℝ) (p : 0<a) (h : a≤b) :
+    ∃ w, darboux.has_integral (tx.ramp t) a b w
+  by_cases l : t≤a
+  · refine ⟨t*(log b-log a),?_⟩
+    exact darboux.congr_interior _ _ _ _ _ (tx.constant a b t p h) (by intro x m n;unfold tx.ramp;rw [if_neg (by linarith)])
+  by_cases r : b≤t
+  · refine ⟨1*(b-a),?_⟩
+    exact darboux.congr_interior _ _ _ _ _ (darboux.const a b 1 h) (by intro x m n;unfold tx.ramp;rw [if_pos (by linarith)])
+  have s := darboux.congr_interior _ (tx.ramp t) _ _ _ (darboux.const a t 1 (by linarith)) (by intro x m n;unfold tx.ramp;rw [if_pos (by linarith)])
+  have z := darboux.congr_interior _ (tx.ramp t) _ _ _ (tx.constant t b t (by linarith) (by linarith)) (by intro x m n;unfold tx.ramp;rw [if_neg (by linarith)])
+  exact ⟨1*(t-a)+t*(log b-log t),darboux.adjacent _ _ _ _ _ _ s z⟩
+
++ tx.ramp_eq (a b t : ℝ) (p : 0<a) (h : a≤b) :
+    darboux.has_integral (fun x => tx.low t x*(1/x)) a b (darboux.integral a b (tx.ramp t))
+  obtain ⟨w,q⟩ := tx.ramp_integrable a b t p h
+  have e := darboux.integral_agrees;unfold darboux.agrees at e
+  rw [e _ _ _ _ q]
+  apply darboux.congr_interior _ _ _ _ _ q
+  intro x l r;unfold tx.ramp tx.low;by_cases c : x≤t
+  · rw [if_pos c,if_pos c];field_simp <;> linarith
+  rw [if_neg c,if_neg c]

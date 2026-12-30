@@ -1,0 +1,6 @@
+import modular.hua_frame_displacement
+
+#axioms hua.frame_shear.transport
+#axioms hua.frame_shear.fixed
+#axioms hua.frame_shear.scale
+#axioms hua.frame_shear.action

@@ -1,0 +1,5 @@
+import modular.period_affine_layers
+
+#axioms fa.strip
+#axioms fa.cap
+#axioms pw.affine

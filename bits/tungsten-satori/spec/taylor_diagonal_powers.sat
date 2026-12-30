@@ -1,0 +1,5 @@
+import modular.taylor_diagonal_powers
+
+#axioms sz.pow_unit
+#axioms sz.choose
+#axioms sz.compare

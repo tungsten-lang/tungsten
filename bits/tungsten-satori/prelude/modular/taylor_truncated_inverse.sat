@@ -1,0 +1,41 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Only the translation parameter must be killed by a power of p.
+-- If -p*s is available, compose its shear with p-1 copies of s.
+import modular.taylor_shear_composition
+
+-> sz.closed (K : ResidueCone α) (A : CommRing σ) (p : ℕ) (mask : ℝ → σ)
+    (F : α → ℝ → σ → σ → Prop) (n : ℕ) : Prop :=
+  ∀ s G, sz.map K A p mask F s G → A.mul (pz.power A p n) s=A.zero →
+    ∃ B, sz.map K A p mask F (A.neg s) B
+
++ sz.back (K : ResidueCone α) (A : CommRing σ) (p : ℕ) (mask : ℝ → σ)
+    (F : α → ℝ → σ → σ → Prop) (hp : 0<p) (n : ℕ) :
+    sz.closed K A p mask F n
+  induction n with n ih
+  · intro s G g h
+    unfold pz.power at h;rw [hz.start,A.one_mul] at h
+    have e : A.neg s=s
+      apply sz.cancel A s
+      rw [A.add_comm s (A.neg s),CommRing.add_left_neg A,h,A.zero_add]
+    rw [e];exact ⟨G,g⟩
+  intro s G g h
+  have step : A.mul (pz.power A p n) (A.mul (pz.prime A p) s)=A.zero
+    unfold pz.power at h ⊢
+    rw [succ_eq_add_one.nat,hz.next,A.mul_comm (pz.prime A p),A.mul_assoc] at h;exact h
+  obtain ⟨B,b⟩ := ih _ _ (sz.repeat K A p mask F s G g p) step
+  have sum : A.add s (A.mul (pz.prime A (p-1)) s)=A.mul (pz.prime A p) s
+    have more : pz.prime A ((p-1)+1)=A.add A.one (pz.prime A (p-1)) := hz.next _ _ _
+    have e : (p-1)+1=p := by omega
+    rw [e] at more
+    rw [more,CommRing.right_distrib A,A.one_mul]
+  have neg : A.neg s=A.add (A.mul (pz.prime A (p-1)) s) (A.neg (A.mul (pz.prime A p) s))
+    apply sz.cancel A s
+    rw [A.add_comm s (A.neg s),CommRing.add_left_neg A,←A.add_assoc,sum,A.add_comm,CommRing.add_left_neg A]
+  rw [neg];exact ⟨(fun z => hz.iter G (p-1) (B z)),sz.compose K A p mask F _ _ _ _ (sz.repeat K A p mask F s G g (p-1)) b⟩
+
++ sz.inverse (K : ResidueCone α) (A : CommRing σ) (p : ℕ) (mask : ℝ → σ)
+    (F : α → ℝ → σ → σ → Prop) (hp : 0<p) (n : ℕ) (trunc : pz.power A p n=A.zero)
+    (s : σ) (G : α → α) (g : sz.map K A p mask F s G) :
+    ∃ B, sz.map K A p mask F (A.neg s) B
+  apply sz.back K A p mask F hp n s G g
+  rw [trunc,A.mul_comm,CommRing.mul_zero A]

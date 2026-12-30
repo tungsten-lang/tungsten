@@ -1,0 +1,7 @@
+import modular.taylor_contact_polynomials
+
+#axioms ad.realize
+#axioms ad.unique
+#axioms ad.recover
+#axioms ad.rescale
+#axioms ad.local_limit

@@ -1,0 +1,6 @@
+import modular.polar_compact_translation
+
+#axioms ktype.orbit.product
+#axioms ktype.double.term
+#axioms ktype.double.cont
+#axioms ktype.double.product

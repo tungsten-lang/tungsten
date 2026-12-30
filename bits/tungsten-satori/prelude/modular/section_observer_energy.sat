@@ -1,0 +1,33 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The observer measures its own squared norm by the
+-- second moment of the step ranks. On a flag the step
+-- at the j-th lattice level is exactly the j-th subbundle.
+import modular.section_nested_pairing
+import modular.parabolic_common_level
+
+-> cz.observe (S : SectionRanks β) (C : SectionChart α σ) (G : β → σ → Prop)
+    (r : (σ → Prop) → ℝ) : Prop :=
+  (∀ x, G x C.J.zero) ∧ (∀ x y, S.le x y → ∀ v, G x v → G y v) ∧
+  ∀ x z t, (∀ v, C.H z t v ↔ G x v) → az.rank C.H r z t=S.rank x
+
+-> cz.steps (S : SectionRanks β) (C : SectionChart α σ) (G : β → σ → Prop)
+    (c : ℝ) (A : ℕ → β) (z : α) : Prop :=
+  ∀ t v, C.H z t v ↔ v=C.J.zero ∨ ∃ d : ℕ, c*t≤cz.mass S-(d:ℝ) ∧ G (A d) v
+
+-> cz.profile (S : SectionRanks β) (C : SectionChart α σ) (r : (σ → Prop) → ℝ)
+    (c : ℝ) (z : α) (i : ℕ) : ℝ := az.rank C.H r z ((cz.mass S-(i:ℝ))/c)
+
++ cz.ranks (S : SectionRanks β) (C : SectionChart α σ) (G : β → σ → Prop)
+    (r : (σ → Prop) → ℝ) (v : cz.observe S C G r) (c : ℝ) (p : 0<c)
+    (A : ℕ → β) (a : cz.flag S A) (z : α) (l : cz.steps S C G c A z) :
+    cz.profile S C r c z=(fun i => S.rank (A i))
+  funext i;unfold cz.profile
+  apply v.2.2;intro w
+  rw [l _ w,bz.rescale c _ p]
+  constructor
+  · intro b;cases b with e h
+    · rw [e];exact v.1 _
+    obtain ⟨j,u,t⟩ := h
+    have m : j≤i := (cast_le.real j i).mp (by linarith)
+    exact v.2.1 _ _ (a.2.1 j i m) w t
+  intro h;right;exact ⟨i,by linarith,h⟩

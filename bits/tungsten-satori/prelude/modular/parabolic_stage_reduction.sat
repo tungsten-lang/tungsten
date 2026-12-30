@@ -1,0 +1,24 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- GenericReduction.lean. Compare with the reductions z of
+-- the integral approximants, then pay the one-unit fibre error.
+import modular.parabolic_taylor_stage
+
++ tx.distance (Q : UnitPencil β ε) (m : ℕ) (q : tx.problem Q m)
+    (y z : ℕ → β) (b : β) (D : ℕ → ℝ) (e : ℝ) (pe : 0<e)
+    (weights : ∀ i<m, Q.U.dist (y i) (z i)≤D i+e)
+    (good : Q.N*Q.U.dist (Q.read z) b≤1) (large : 1≤Q.N*e) :
+    Q.U.dist (Q.read y) b≤(∑ i<m, D i)+((m:ℝ)+1)*e
+  have a := sum_le.real _ _ m weights;rw [sum_add.real,sum_const.real] at a
+  have r : Q.U.dist (Q.read z) b≤e := by nlinarith [q.2.2.1]
+  linarith [tx.stable Q m q y z,tx.triangle Q.U q.1 (Q.read y) (Q.read z) b]
+
++ tx.close (Q : UnitPencil β ε) (m : ℕ) (q : tx.problem Q m)
+    (y z : ℕ → β) (b v : β) (D : ℕ → ℝ) (e M I : ℝ) (pe : 0<e)
+    (weights : ∀ i<m, Q.U.dist (y i) (z i)≤D i+e)
+    (good : Q.N*Q.U.dist (Q.read z) b≤1) (large : 1≤Q.N*e)
+    (small : Q.U.len v≤M) (near : Q.U.inner v b≤I+e) :
+    Q.U.inner v (Q.read y)≤I+M*(∑ i<m, D i)+(1+M*((m:ℝ)+1))*e
+  have l := tx.distance Q m q y z b D e pe weights good large
+  have p := mul_le_mul_of_nonneg_left.real _ _ _ small (q.1.2.2 (Q.read y) b)
+  have n : 0≤M := by linarith [q.1.2.1 v]
+  linarith [tx.move Q.U q.1 v (Q.read y) b,mul_le_mul_of_nonneg_left.real _ _ M l n]

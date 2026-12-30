@@ -1,0 +1,3 @@
+import modular.tensor_dimension_bound
+
+#axioms fg.pi_card.uniform

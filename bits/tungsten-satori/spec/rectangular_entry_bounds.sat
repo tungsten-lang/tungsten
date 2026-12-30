@@ -1,0 +1,6 @@
+import modular.rectangular_entry_bounds
+
+#axioms cmat.entry_bound.weaken
+#axioms cmat.entry_bound.row
+#axioms cmat.entry_bound.mul
+#axioms cmat.entry_bound.id

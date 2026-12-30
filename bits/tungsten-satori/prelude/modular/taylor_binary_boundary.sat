@@ -1,0 +1,24 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Scope check. Full ring duality and an additive vertical map
+-- force p to vanish. The unit proof uses the inverse on the tests
+-- and does not impose additivity on the vertical parametrization.
+import modular.taylor_binary_reading
+
++ rz.boundary (M : JetGeometry σ η) (C : SectionChart α σ) (A : CommRing σ)
+    (U V : σ → σ) (F : α → ℝ → σ → σ → Prop) (w : α) (d : ℝ) (p : ℕ)
+    (ch : hz.char M.A p) (j : ez.stable M C) (l : bz.linear C)
+    (lin : ∀ x y, V (A.add x y)=C.J.add (V x) (V y))
+    (pair : rz.dual C A U V F w) (full : ∀ x y, F w d x y) :
+    pz.prime A p=A.zero
+  have m := l.1
+  have e : ∀ n, V (hz.iter (A.add A.one) n A.zero)=C.J.add (V A.zero) (zx.times C.J n (V A.one))
+    intro n;induction n with n ih
+    · rw [hz.start,zx.none,m.2.1,m.1]
+    rw [succ_eq_add_one.nat,hz.next,A.add_comm,lin,ih,m.2.2.1,zx.more]
+  have h := ch (V A.one);rw [j.1] at h
+  have z := e p;rw [h,m.2.1,m.1] at z
+  have test : C.H w (d+1) (C.J.add (U A.zero) (V (pz.prime A p)))
+    unfold pz.prime;rw [z];have f := (pair (d+1) A.zero A.zero).mpr;apply f
+    intro t ht x y _;unfold rz.dot;rw [CommRing.mul_zero A,CommRing.mul_zero A,A.zero_add]
+  have f := (pair (d+1) A.zero (pz.prime A p)).mp test d (by linarith) A.zero A.one (full _ _)
+  unfold rz.dot at f;rw [CommRing.mul_zero A,A.zero_add,A.one_mul] at f;exact f

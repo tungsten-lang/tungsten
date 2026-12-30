@@ -1,0 +1,7 @@
+import modular.rational_abc_transfer
+
+#axioms divisorial.rad.log_nn
+#axioms abc.exp_bound
+#axioms abc.of_three_point
+#axioms abc.three_point_of_triples
+#axioms abc.of_slopes

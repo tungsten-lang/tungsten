@@ -1,0 +1,3 @@
+import modular.frame_cut_margin
+
+#axioms bframe.cut_margin

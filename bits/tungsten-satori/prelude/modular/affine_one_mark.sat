@@ -1,0 +1,42 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A one-mark table evaluated at the gradient of a single
+-- term dominates the input filtration at every threshold.
+import modular.affine_single_jet
+
++ mz.one (U : UnitPencil α δ) (m : ℕ) (h : yx.base U m) (s : ℕ → ℕ) (x : α) :
+    bz.grad U 1 s (fun _ => x) (U.X.constant x)
+  obtain ⟨g,v⟩ := yx.one U h.2.2.1 (s 0) x
+  have l := yx.unique U m h.1 h.2.1 _ _ g v
+  have e : hn.objective U.X 1 s (fun _ => x)=(fun w => U.X.contact (s 0) x w-U.X.deg w)
+    funext w;unfold hn.objective
+    have q : (1:ℕ)=0+1 := by omega
+    rw [q,sum_below_succ,sum_below_zero];ring
+  unfold bz.grad;rw [e,←l];exact v
+
++ mz.height (L : ℕ) : bz.top 1 (fun _ => L)=(L:ℝ)
+  have q : (1:ℕ)=0+1 := by omega
+  unfold bz.top;rw [q,sum_below_succ,sum_below_zero,zero_add.real]
+
++ mz.above (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : iz.model P E r) (C : SectionChart α σ) (U : UnitPencil α δ) (m : ℕ) (h : yx.base U m)
+    (j : mz.chart P r C U.U) (V : δ → α) (s : ℕ → ℕ)
+    (c : ℝ) (p : 0<c) (a : bz.table C U V 1 s c) (x : α) (u : az.grid C.H C.U c x) :
+    az.le C.H x (V (U.X.constant x))
+  have l := j.2.1
+  have d := a (fun _ => x) (by intro i t;exact u) _ (mz.one U m h s x)
+  obtain ⟨L,z⟩ := bz.cover C U.U l 1 (fun _ => x) (by intro i t;exact u.1) c p
+  intro t v y;rw [d.2 _ z t v,mz.height]
+  by_cases e : c*t≤(L:ℝ)
+  · obtain ⟨k,i,w⟩ := mz.floor c t p L e
+    obtain ⟨f,g,r0,n⟩ := mz.power P C b.1.1.1.1 b.1.2.2.2.1 j.2.2.2.1 x _ k v ((u.2 t v).mpr y)
+    right;refine ⟨k,i,?_⟩
+    have rv : zx.jet C.J 3 f k 0=v := by rw [←j.2.2.2.1.1];exact r0
+    rw [←rv];apply l.2.2.2.2.2.2.2.2 _ _ f
+    · intro m0 p0 i0 q
+      have o : m0=0 := by omega
+      rw [o,←j.2.2.2.1.1]
+      by_cases t0 : i0=k
+      · rw [t0,w];exact n
+      have e0 : zx.jet P.A.J 0 f k i0=P.A.J.zero := g.2 i0 (by omega)
+      rw [e0,j.2.2.2.1.1];exact l.2.2.2.1 _ _
+  left;exact (z 0 (by omega) t v).2 (by nlinarith [bz.rescale c (L:ℝ) p]) y

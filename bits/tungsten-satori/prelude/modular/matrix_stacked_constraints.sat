@@ -1,0 +1,38 @@
+-- The equations in A annihilate V. If R reads V and A reads T
+-- with nonsingular products, stacking R above A costs exactly
+-- the sum of their row counts.
+import modular.matrix_full_row_kernel
+import modular.matrix_split_determinant
+
++ cmat.from_rows.test_product (n p m : ℕ) (R A V T : ℕ → ℕ → ℂ)
+    (zero : ∀ i<m, ∀ j<p, cmat.mul n A V i j=complex.zero) :
+    cmat.det (p+m) (cmat.mul n (cmat.from_rows p R A) (cmat.from_cols p V T))=
+      complex.mul (cmat.det p (cmat.mul n R V)) (cmat.det m (cmat.mul n A T))
+  apply cmat.det_upper_split p m
+  · intro i hi j hj; unfold cmat.mul cmat.from_rows cmat.from_cols; simp only [if_pos hi,if_pos hj]
+  · intro i hi j hj; rw [←zero i hi j hj]
+    have e : p+i-p=i := by omega
+    unfold cmat.mul cmat.from_rows cmat.from_cols; simp only [if_neg (by omega),if_pos hj,e]
+  intro i hi j hj; have a : p+i-p=i := by omega
+  have b : p+j-p=j := by omega
+  unfold cmat.mul cmat.from_rows cmat.from_cols; simp only [if_neg (by omega),a,b]
+
++ cmat.from_rows.det_test (n p m : ℕ) (R A V T : ℕ → ℕ → ℂ)
+    (rv : cmat.det p (cmat.mul n R V)≠complex.zero) (av : cmat.det m (cmat.mul n A T)≠complex.zero)
+    (zero : ∀ i<m, ∀ j<p, cmat.mul n A V i j=complex.zero) :
+    cmat.det (p+m) (cmat.mul n (cmat.from_rows p R A) (cmat.from_cols p V T))≠complex.zero
+  rw [cmat.from_rows.test_product n p m R A V T zero]; exact complex.mul_ne_zero _ _ rv av
+
++ cmat.from_rows.mem (E : ℂ → Prop) (n p m : ℕ) (R A : ℕ → ℕ → ℂ)
+    (r : ∀ i<p, ∀ j<n, E (R i j)) (a : ∀ i<m, ∀ j<n, E (A i j)) :
+    ∀ i<p+m, ∀ j<n, E (cmat.from_rows p R A i j)
+  intro i hi j hj; unfold cmat.from_rows; by_cases lt : i<p
+  · rw [if_pos lt]; exact r i lt j hj
+  rw [if_neg lt]; exact a _ (by omega) j hj
+
++ cmat.from_cols.mem (E : ℂ → Prop) (n p m : ℕ) (R A : ℕ → ℕ → ℂ)
+    (r : ∀ i<n, ∀ j<p, E (R i j)) (a : ∀ i<n, ∀ j<m, E (A i j)) :
+    ∀ i<n, ∀ j<p+m, E (cmat.from_cols p R A i j)
+  intro i hi j hj; unfold cmat.from_cols; by_cases lt : j<p
+  · rw [if_pos lt]; exact r i hi j lt
+  rw [if_neg lt]; exact a i hi _ (by omega)

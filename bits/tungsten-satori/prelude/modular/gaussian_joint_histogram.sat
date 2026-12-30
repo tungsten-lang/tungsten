@@ -1,0 +1,36 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A stronger form of the uniformity statement. Record sheet residues
+-- of the lift at the same index as V and count the joint event.
+import modular.gaussian_fresh_residues
+
++ draw.conditional (D : FiniteDraw α) (E : FiniteDraw β) (p : 0<E.size)
+    (f : α → β → ℝ) (w : β → ℝ) (c d : ℝ)
+    (h : ∀ b, D.total (fun a => f a b)*c=d) :
+    (∑ i<D.size*E.size, f (D.run (i/E.size)) (E.run (i%E.size))*w (E.run (i%E.size)))*c=
+      d*E.total w
+  have rect := draw.rect D.size E.size p (fun i j => f (D.run i) (E.run j)*w (E.run j))
+  rw [rect,sum_below.swap.real]
+  unfold FiniteDraw.total at h ⊢
+  rw [←sum_mul_const.real,←sum_const_mul.real]
+  apply sum_below.congr;intro j hj
+  rw [sum_mul_const.real,←h (E.run j)];ring
+
+-> gi.W (a b g i : ℕ) : ℕ → GaussInt :=
+  (draw.copies (gi.window_lift a b) g).run (i%(draw.copies (gi.window_lift a b) g).size)
+
++ gi.sample.joint (M n a b g m : ℕ) (p : 0<M) (l : 0<m) (r : m=M ∨ m≤n)
+    (x y z : ℕ → GaussInt) :
+    (∑ i<(gi.sample M n a b g).size,
+      gi.mod_event m g z ((gi.sample M n a b g).run i)*draw.ind (gi.reads a b g x y (gi.W a b g i)))*
+        (((m*m)^g:ℕ):ℝ)=((draw.copies (gi.reserve M n) g).size:ℝ)
+  have v := gi.reserve.uniform M n p
+  have flat : gi.flat (gi.reserve M n) (gi.nat m) (m*m)
+    obtain e | h := r
+    · rw [e];exact v.1
+    exact v.2 m l h
+  have e := draw.copies.pos _ (gi.tile.pos _ _ (gi.window_lift.tile a b)) g
+  have h := draw.conditional (draw.copies (gi.reserve M n) g) _ e
+    (fun u w => gi.mod_event m g z (gi.shift M u w)) (draw.event g (fun j => gi.sheets a b (x j) (y j)))
+    (((m*m)^g:ℕ):ℝ) ((draw.copies (gi.reserve M n) g).size:ℝ)
+    (by intro w;exact gi.shift.given M m g _ flat w z)
+  rw [gi.sheets.vector_count,mul_one.real] at h;exact h

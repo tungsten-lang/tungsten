@@ -1,0 +1,8 @@
+import modular.product_displacement_balls
+
+#axioms fgl.arch.rball.nearby
+#axioms fgl.arch.rball.symm
+#axioms fgl.arch.rball.mono
+#axioms fgl.arch.rball.grow
+#axioms fgl.arch.rball.translate
+#axioms fgl.arch.rball.homogeneous

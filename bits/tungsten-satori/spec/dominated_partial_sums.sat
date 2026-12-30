@@ -1,0 +1,6 @@
+import modular.dominated_partial_sums
+
+#axioms cfs.eventually.tail
+#axioms cfam_sum.partial_error
+#axioms cfam_abs.compare
+#axioms cfam_sum.dominated_sampling

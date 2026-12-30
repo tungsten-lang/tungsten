@@ -1,0 +1,5 @@
+import modular.finite_column_quotient
+
+#axioms frame_ring.matrix.col
+#axioms frame_ring.mod_cols.lift
+#axioms frame_ring.mod_cols.weaken

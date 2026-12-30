@@ -1,0 +1,6 @@
+import modular.partition_information_metric
+
+#axioms ix.mod.rel
+#axioms ix.mod.norm
+#axioms ix.nested
+#axioms ix.null

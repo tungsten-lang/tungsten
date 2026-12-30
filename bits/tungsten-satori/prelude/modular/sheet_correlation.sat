@@ -1,0 +1,41 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Certify the correlation on any interval covering the two scales.
+import modular.separated_sheet_windows
+
++ ladder.pad (f : ℝ → ℝ) (w B I : ℝ) (p : 1≤w) (le : w≤B)
+    (h : darboux.has_integral f 1 w I) (l : ∀ t, t≤1 → f t=0) (r : ∀ t, w≤t → f t=0) :
+    darboux.has_integral f 0 B I
+  have a := darboux.congr _ f _ _ _ (darboux.const 0 1 0 (by linarith)) (by intro t u v;exact (l t v).symm)
+  have b := darboux.congr _ f _ _ _ (darboux.const w B 0 le) (by intro t u v;exact (r t u).symm)
+  have v := darboux.adjacent _ _ _ _ _ _ (darboux.adjacent _ _ _ _ _ _ a h) b
+  rw [zero_mul.real,zero_mul.real,zero_add.real,add_zero.real] at v;exact v
+
++ ladder.correlation (q x k B : ℝ) (n m σ τ ω : ℕ) (p : 2≤q) (scale : 1≤x)
+    (cut : (2*q)^2≤k) (wide : 2*q≤B) :
+    darboux.has_integral (fun t => ladder.count q x n m σ τ (k*t)*ladder.count q x n m σ ω t) 0 B
+      (darboux.integral 1 (2*q) (mellin.stack_product q (k/x) m n)*(if τ=0 then 1 else 0)*(if ω=σ then 1 else 0))
+  have px : 0<x := by linarith
+  have pk : 0<k := by nlinarith
+  obtain ⟨I,h⟩ := mellin.stack_integrable q (k/x) (div_pos.real _ _ pk px) m n 1 (2*q) (by linarith)
+  have g := darboux.integral_agrees;unfold darboux.agrees at g
+  rw [g _ _ _ _ h]
+  have a := darboux.scale _ _ _ _ ((if τ=0 then (1:ℝ) else 0)*(if ω=σ then 1 else 0)) h
+  have b := darboux.congr _ (fun t => ladder.count q x n m σ τ (k*t)*ladder.count q x n m σ ω t) _ _ _ a (by intro t lo hi;rw [ladder.separate q x k n m σ τ ω p scale cut t lo];ring)
+  have e : I*(if τ=0 then 1 else 0)*(if ω=σ then 1 else 0)=((if τ=0 then (1:ℝ) else 0)*(if ω=σ then 1 else 0))*I := by ring
+  rw [e]
+  apply ladder.pad _ _ _ _ (by linarith) wide b
+  · intro t ht
+    have z : ladder.count q x n m σ ω t=0
+      unfold ladder.count
+      rw [mellin.windows.left q n t ht,mellin.windows.left q m (t/x) ((div_le_iff.real _ _ _ px).mpr (by linarith))];simp
+    rw [z,mul_zero.real]
+  intro t ht
+  rw [ladder.separate q x k n m σ τ ω p scale cut t (by linarith)]
+  unfold mellin.stack_product;rw [mellin.windows.right q n t (by linarith) ht];ring
+
++ ladder.stack.tail (q x k : ℝ) (n m : ℕ) (p : 2≤q) (px : 0<x) (high : 2*q*x≤k) :
+    darboux.integral 1 (2*q) (mellin.stack_product q (k/x) m n)=0
+  have b := (le_div_iff.real _ _ _ px).mpr high
+  have h := darboux.congr _ (mellin.stack_product q (k/x) m n) _ _ _ (darboux.const 1 (2*q) 0 (by linarith)) (by intro t ht hi;unfold mellin.stack_product;rw [mellin.windows.right q m (k/x*t) (by linarith) (by nlinarith),zero_mul.real])
+  have g := darboux.integral_agrees;unfold darboux.agrees at g
+  rw [g _ _ _ _ h];ring

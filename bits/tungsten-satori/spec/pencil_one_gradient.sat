@@ -1,0 +1,6 @@
+import modular.pencil_one_gradient
+
+#axioms nz.one
+#axioms nz.above
+#axioms nz.below
+#axioms nz.embedding

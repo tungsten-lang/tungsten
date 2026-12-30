@@ -1,0 +1,29 @@
+-- Data for one fixed frame product. The same primitive frame
+-- tests every term, but the index of its kernel may vary.
+import modular.finite_congruence_weight_sum
+import modular.graded_term_count_powers
+
+-> cuwa.column_count (d N n b i a : ℕ) (B : ℝ) (w : ℕ → ℝ) : Prop :=
+  let E := cm_field d N in let f := euler_totient N in
+  ∃ p q l h r, p≤n ∧ h≤b ∧ l=h+r ∧ r≤i+1 ∧
+    ∃ K v A Y x, frame_ring.modulus E p q K v ∧ v≤cuwa.column_budget B n f ∧
+      frame_ring.primitive E l h A ∧ (∀ j<a, frame_ring.matrix E p l (Y j)) ∧
+      (∀ j<a, w j≤cuwa.inv_power b (x j)) ∧
+      (∀ j<a, frame_ring.image_bound E p q h K (frame_ring.prod l (Y j) A) (x j)) ∧
+      fin_filter.cap a (fun j k => frame_ring.mod_cols E p q l K (Y j) (Y k)) (cuwa.block_budget B n f)
+
++ cuwa.column_count.sum (N0 d s n b i a : ℕ) (par : cm_params N0 d) (one : 1≤n)
+    (B : ℝ) (big : 1≤B) (w : ℕ → ℝ) (data : cuwa.column_count d (cm_N1 N0 s) n b i a B w) :
+    let f := euler_totient (cm_N1 N0 s) in
+    (∑ j<a, w j)≤(cuwa.column_budget B n f)^(n+(i+1))*cuwa.block_budget B n f
+  obtain ⟨p,q,l,h,r,rows,le,size,codim,K,v,A,Y,x,mod,bd,fr,int,weight,cost,cap⟩ := data
+  have block : 0≤cuwa.block_budget B n (euler_totient (cm_N1 N0 s))
+    unfold cuwa.block_budget; apply pow_nonneg.real; linarith
+  have col : 1≤cuwa.column_budget B n (euler_totient (cm_N1 N0 s))
+    unfold cuwa.column_budget; apply one_le_pow.real; exact big
+  have sum := frame_ring.primitive.weight_sum N0 d s p q l h r b a par le size K v mod A fr Y int x w weight cost _ block cap
+  obtain ⟨D,df,dt,idx,_⟩ := mod
+  have pos := idx.1
+  have up := pow_le_pow_left.real v (cuwa.column_budget B n (euler_totient (cm_N1 N0 s))) (p+r) (by linarith) bd
+  have more := pow_le_pow_right.real _ (p+r) (n+(i+1)) col (by omega)
+  exact le_trans.real _ _ _ sum (mul_le_mul_of_nonneg_right.real _ _ _ (le_trans.real _ _ _ up more) block)

@@ -1,0 +1,24 @@
+-- Apply a principal transformation to a vector expressed in the
+-- dilated basis. Its difference is divisible by the same modulus.
+import modular.graded_partner_local
+import modular.graded_head_projection
+
+-> cuwa.divided_move (n : ℕ) (q : ℂ) (U : ℕ → ℕ → ℂ) (y : ℕ → ℂ) (i : ℕ) : ℂ :=
+  complex.mul (complex.inv q) (complex.sub (cmat.apply n U y i) (y i))
+
++ cuwa.divided_move.integral (n : ℕ) (w : ℂ → ℝ) (fw : cfin_place w) (q u : ℂ) (nz : q≠complex.zero)
+    (J T U : ℕ → ℕ → ℂ) (inv : cmat.eq_on n (cmat.mul n J T) cmat.id)
+    (pr : cmat.principal n w (w q) (cuwa.position n J T U))
+    (y : ℕ → ℂ) (val : ∀ i<n, w (cmat.apply n (cmat.scalar_multiple u J) y i)≤1) :
+    ∀ i<n, w (cmat.apply n (cmat.scalar_multiple u J) (cuwa.divided_move n q U y) i)≤1
+  have v : cmat.apply n (cmat.scalar_multiple u J) y=(fun i => complex.mul u (cmat.apply n J y i))
+    funext i; rw [cmat.apply.scalar_multiple]
+  intro i hi
+  have a := cmat.principal.divide w fw n q nz _ pr _ val i hi
+  rw [v,cmat.apply_scaled_vector,cuwa.position.act n J T inv J U y i] at a
+  have e0 : cuwa.divided_move n q U y=(fun t => complex.mul (complex.inv q) (complex.sub (cmat.apply n U y t) (y t))) := by trivial
+  rw [e0]
+  rw [cmat.apply.scalar_multiple,cmat.apply_scaled_vector,cmat.apply_sub]
+  have e : complex.mul u (complex.mul (complex.inv q) (complex.sub (cmat.apply n J (cmat.apply n U y) i) (cmat.apply n J y i)))=
+      complex.mul (complex.inv q) (complex.sub (complex.mul u (cmat.apply n J (cmat.apply n U y) i)) (complex.mul u (cmat.apply n J y i))) := by ring
+  rw [e]; exact a

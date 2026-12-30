@@ -1,0 +1,6 @@
+import modular.finite_frame_local_index
+
+#axioms clmn.npow.prime_le
+#axioms clmn.npow.one_le
+#axioms clmn.tests.embed
+#axioms clmn.frame_index.local_le

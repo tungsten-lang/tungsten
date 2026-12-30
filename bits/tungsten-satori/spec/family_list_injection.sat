@@ -1,0 +1,5 @@
+import modular.family_list_injection
+
+#axioms cfam_list.inj
+#axioms cfam_list.image_inj
+#axioms cfam_list.map_of_left_inverse

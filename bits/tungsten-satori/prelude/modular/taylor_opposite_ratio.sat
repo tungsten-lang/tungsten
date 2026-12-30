@@ -1,0 +1,34 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Exchange the first two marks in the Taylor ratio. Both signs
+-- change in the swapped fraction, so the denominator is unchanged.
+import modular.taylor_graph_orbit
+
+-> zz.other (B : AffineLine σ) (q : ℕ) (x : σ) : σ :=
+  rz.diff B q 2 0 (rz.diff B q 3 1 x)
+
++ zz.balance (B : AffineLine σ) (m : ez.algebra B) (p k : ℕ)
+    (field : hz.field B p) (x : σ) :
+    B.J.add (sz.num B (p^k) x) (zz.other B (p^k) x)=sz.den B (p^k) x
+  have t := vz.triangle B m p k field
+  unfold sz.num zz.other sz.den
+  rw [←t 3 2 0 x,rz.distrib B m,sz.commute B m _ _ 1 2 2 0,
+    m.1.2.2.1,←rz.distrib B m 2 0,m.1.2.1 (rz.diff B (p^k) 1 2 x),t 3 1 2,t 1 2 0]
+
++ zz.opposite (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r) (q : ℕ) : vz.operator M (zz.other M.A q)
+  exact vz.compose M _ _ (vz.diff M E r o q 2 0 (by omega)) (vz.diff M E r o q 3 1 (by omega))
+
++ zz.den (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r) (q : ℕ) : vz.operator M (sz.den M.A q)
+  exact vz.compose M _ _ (vz.diff M E r o q 1 0 (by omega)) (vz.diff M E r o q 3 2 (by omega))
+
++ zz.num (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r) (q : ℕ) : vz.operator M (sz.num M.A q)
+  exact vz.compose M _ _ (vz.diff M E r o q 1 2 (by omega)) (vz.diff M E r o q 3 0 (by omega))
+
++ zz.onto (M : JetGeometry σ η) (b : ez.scalars M) (q : ℕ) :
+    ∀ x, ∃ y, sz.den M.A q y=x
+  intro x
+  obtain ⟨v,h⟩ := tz.onto M b 1 0 (by omega) q x
+  obtain ⟨w,f⟩ := tz.onto M b 3 2 (by omega) q v
+  exact ⟨w,by unfold sz.den;rw [f,h]⟩

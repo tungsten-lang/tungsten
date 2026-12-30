@@ -1,0 +1,4 @@
+import modular.finite_frame_inverse_prefix
+
+#axioms fher.inverse_prefix.frame
+#axioms fher.inverse_prefix.bound

@@ -1,0 +1,7 @@
+import modular.bessel_right_convolution
+
+#axioms ltest.convolution
+#axioms bframe.right_conv.graph
+#axioms BesselGraphSum.field.convolution
+#axioms BesselGraphSum.field.defect
+#axioms BesselGraphSum.field.conv_estimate

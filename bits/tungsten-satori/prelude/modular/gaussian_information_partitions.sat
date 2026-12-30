@@ -1,0 +1,41 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The Gaussian information rule is obtained from the same
+-- two-partition theorem as the integer lattice comparisons.
+import modular.finite_partition_triples
+import modular.partition_information_sum
+import modular.gaussian_information_assembly
+
++ ix.prefix (V : FiniteDraw (ℕ → GaussInt)) (m g : ℕ) : ix.rel (rd.same V m g)
+  constructor
+  · intro i k hk;use gi.zero;ext <;> (unfold gi.add gi.mul gi.zero;simp <;> ring)
+  intro i j l a b k hk;exact gi.residue.trans _ _ _ _ (gi.residue.swap _ _ _ (a k hk)) (b k hk)
+
++ ix.gaussian (V : FiniteDraw (ℕ → GaussInt)) (m g : ℕ) (pm : 0<m) (h : rd.triple V m g) :
+    ix.grid V.size (rd.same V m g) (rd.two V m g) ∧
+    ix.grid V.size (ix.mod (rd.axis V g 0) m) (ix.mod (rd.axis V g 1) m)
+  have p := (cast_pos.real _).mpr pm
+  have d := (cast_pos.real _).mpr (pow_pos.nat _ g (mul_pos.nat m m pm pm))
+  have l := mul_pos.real _ _ (mul_pos.real _ _ d p) p
+  apply ix.triple V.size (rd.same V m g) (ix.mod (rd.axis V g 0) m) (ix.mod (rd.axis V g 1) m) h.1 (ix.prefix V m g) (ix.mod.rel _ _) (ix.mod.rel _ _) _ l
+  intro i j k
+  have w := h.2 (V.run i) (rd.part 0 (V.run j g)) (rd.part 1 (V.run k g))
+  rw [←mul_assoc.real,←mul_assoc.real,←w]
+  unfold FiniteDraw.total
+  have e : (∑ t<V.size, draw.ind (rd.same V m g i t ∧ ix.mod (rd.axis V g 0) m j t ∧ ix.mod (rd.axis V g 1) m k t))=
+      (∑ t<V.size, gi.mod_event m g (V.run i) (V.run t)*rd.hit m (rd.part 0 (V.run j g)) (rd.part 0 (V.run t g))*rd.hit m (rd.part 1 (V.run k g)) (rd.part 1 (V.run t g)))
+    apply sum_below.congr;intro t ht
+    rw [rd.and,rd.and,←mul_assoc.real];unfold rd.same ix.mod rd.axis gi.mod_event draw.event rd.hit;simp
+  rw [e]
+
+-> ix.gauss (D : GaussianDigits α) (Z : IntegerDigits α) : Prop :=
+  ∀ V m g, 0<m → 0<g → gi.uniform V m g → D.info V g m=Z.info V.size (rd.same V m g)
+
++ ix.assemble (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β)
+    (A : α → β) (O : β → Prop) (f : ix.frame D Z p K A O) (v : ix.gauss D Z) :
+    rd.info_laws D Z K A
+  refine ⟨ix.null D Z f.2.2.2.2.1 f.2.1,v,?_⟩
+  intro V m g pm t;obtain ⟨l,r⟩ := ix.gaussian V m g pm t
+  have e := (ix.product D Z p K A O f _ _ _ l).2.2.2
+  have w := (ix.product D Z p K A O f _ _ _ r).2.2.2
+  have a : A (Z.info V.size (rd.two V m g))=K.join (A (rd.info Z (rd.axis V g 0) m)) (A (rd.info Z (rd.axis V g 1) m)) := w
+  rw [a] at e;exact e

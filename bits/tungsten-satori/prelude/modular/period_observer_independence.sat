@@ -1,0 +1,52 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Removing arbitrary weights on a single period is possible by
+-- peeling one layer at a time with the successively smaller moduli.
+import modular.period_hidden_increment
+import modular.period_shear_comparison
+
++ ms.commute (D : GaussianDigits α) (p : ℕ) (fr : bp.frame D p) (x z y : α) :
+    D.pair p (D.space.join x z) y=D.pair p (D.space.join z x) y
+  obtain ⟨v,m,c,info,f⟩ := fr
+  exact bp.identify D p m f _ _ (bp.commute D v m c info x z) y
+
++ ms.hidden.one (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α) (fr : bp.frame D p)
+    (h : ms.geometry D p g P) (V : FiniteDraw (ℕ → GaussInt)) (r : ℕ) (x y : α)
+    (ind : ms.hidden D P (p^r) g V x y) (a : ℕ → ℕ → ℝ → ℝ) (ha : pw.ok r a)
+    (d : ℕ → ℝ → ℝ) (hd : pw.good d) :
+    D.pair p (D.space.join x (ms.first P V (pw.add r a d))) y=D.pair p (D.space.join x (ms.first P V a)) y
+  have z : ms.hidden D P (p^(r+0)) g V x y := by rw [add_zero.nat];exact ind
+  have q := ms.hidden.eq D p g P fr h V r 0 x y z a pw.blank ha (pw.blank.ok 0) d hd
+  rw [pw.no_digits] at q;exact q
+
++ ms.blind (D : GaussianDigits α) (p g : ℕ) (hp : 0<p) (P : PeriodPair α) (fr : bp.frame D p)
+    (h : ms.geometry D p g P) (V : FiniteDraw (ℕ → GaussInt)) (x y : α) (r : ℕ) :
+    ms.hidden D P (p^r) g V x y → ∀ a, pw.ok r a →
+      D.pair p (D.space.join x (ms.first P V a)) y=D.pair p x y
+  induction r with ind a ha n ih ind a ha
+  · rw [pw.ok.zero a ha];unfold ms.first;rw [h.1 V,ms.right_zero D p fr]
+  rw [succ_eq_add_one.nat] at ind ha
+  obtain ⟨b,d,hb,hd,e⟩ := pw.split n a ha
+  rw [←e,ms.hidden.one D p g P fr h V (n+1) x y ind b (pw.extend n b hb) d hd]
+  exact ih (ms.hidden.step D P p g n hp V x y ind) b hb
+
++ ms.independent (D : GaussianDigits α) (p g : ℕ) (hp : 0<p) (P : PeriodPair α) (fr : bp.frame D p)
+    (h : ms.geometry D p g P) (V : FiniteDraw (ℕ → GaussInt)) (r : ℕ) (y : α)
+    (ind : ms.hidden D P (p^r) g V D.zero y) (a : ℕ → ℕ → ℝ → ℝ) (ha : pw.ok r a) :
+    D.pair p (ms.first P V a) y=0
+  have u := ms.blind D p g hp P fr h V D.zero y r ind a ha
+  rw [ms.commute D p fr,ms.right_zero D p fr] at u
+  obtain ⟨_,m,_,info,f⟩ := fr
+  rw [u,bp.base D p m f info y]
+
++ ms.central (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α) (fr : bp.frame D p)
+    (h : ms.geometry D p g P) : gr.central D p g (ms.first P)
+  refine ⟨h.1,?_⟩
+  intro V W l r Y size rows i j a b e d ha hb he hd
+  have ind : ms.hidden D P (p^r) g (gr.draw V.size l Y) (ms.first P V a) (ms.first P W b)
+    unfold ms.hidden;right;left
+    refine ⟨V.size,l,Y,rfl,rows,?_,?_⟩
+    · exact ms.site.here D P V i 0 a pw.blank ha (pw.blank.ok 0)
+    rw [←size];exact ms.site.here D P W j 0 b pw.blank hb (pw.blank.ok 0)
+  have q := ms.hidden.one D p g P fr h _ r _ _ ind e he d hd
+  rw [ms.commute D p fr (ms.first P V a) _ _,ms.commute D p fr (ms.first P V a) _ _] at q
+  exact q

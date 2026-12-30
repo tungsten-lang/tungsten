@@ -1,0 +1,3 @@
+import modular.taylor_character_span
+
+#axioms sz.synthesize

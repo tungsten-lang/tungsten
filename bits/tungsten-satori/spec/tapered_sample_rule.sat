@@ -1,0 +1,3 @@
+import modular.tapered_sample_rule
+
+#axioms amp.remainder.block

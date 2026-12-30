@@ -1,0 +1,5 @@
+import modular.taylor_affine_root_action
+
+#axioms vz.iterate
+#axioms vz.eval
+#axioms vz.clear_pole

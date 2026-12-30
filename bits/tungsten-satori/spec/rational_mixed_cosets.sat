@@ -1,0 +1,5 @@
+import modular.rational_mixed_cosets
+
+#axioms fgl.mixed.common
+#axioms fgl.diagonal.same
+#axioms fgl.mixed.orbit

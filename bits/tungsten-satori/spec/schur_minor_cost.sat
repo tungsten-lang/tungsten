@@ -1,0 +1,6 @@
+import modular.schur_minor_cost
+
+#axioms cuwa.schur_cost.positive
+#axioms cuwa.schur_cost.indices
+#axioms cuwa.schur_cost.product
+#axioms cuwa.schur_cost.bound

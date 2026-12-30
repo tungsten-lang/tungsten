@@ -1,0 +1,7 @@
+import modular.taylor_residue_frobenius
+
+#axioms vz.times
+#axioms vz.frob
+#axioms vz.fixed
+#axioms vz.repeat
+#axioms vz.root_spec

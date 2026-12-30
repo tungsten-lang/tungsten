@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Recover the noise partition and all of its cells by
+-- pairing the old residue of Y with (T, quotient of Y).
+import modular.integer_noise_recombination
+
++ ix.rest.rel (q n : ℕ) : ix.rel (bx.rest q n)
+  refine ⟨by intro i;exact ⟨rfl,rfl⟩,?_⟩
+  intro i j k a b;exact ⟨by rw [←a.1,b.1],by rw [←a.2,b.2]⟩
+
++ ix.noise.le (q n : ℕ) : ix.finer (bx.noise q) (bx.rest q n)
+  intro i j h;exact ⟨h.1,by rw [h.2]⟩
+
++ ix.old (V : FiniteDraw ℤ) (q n i j : ℕ) :
+    ix.mod (bx.bottom (bx.sample V q)) n i j ↔ rd.mod n (bx.last q i) (bx.last q j)
+  unfold ix.mod bx.bottom;rw [bx.value,bx.value];simp
+
++ ix.noise (V : FiniteDraw ℤ) (q n : ℕ) (pn : 0<n) :
+    ix.meet (ix.mod (bx.bottom (bx.sample V q)) n) (bx.rest q n)=bx.noise q
+  funext i;funext j;unfold ix.meet;rw [ix.old]
+  have z : rd.mod n (bx.last q i) (bx.last q j) ∧ bx.rest q n i j ↔ bx.noise q i j
+    constructor
+    · intro h;obtain ⟨⟨a,e⟩,t,b⟩ := h
+      exact ⟨t,bx.unique n pn (bx.last q i) (bx.last q j) ⟨a,by linarith⟩ b⟩
+    intro h;refine ⟨?_,ix.noise.le q n i j h⟩
+    use 0;rw [h.2];ring
+  rw [z]
+
++ ix.noise.grid (V : FiniteDraw ℤ) (q n : ℕ) (v : 0<V.size)
+    (p : 0<q) (pn : 0<n) (nd : ∃ d : ℕ, q=d*n) :
+    ix.grid (bx.sample V q).size (ix.mod (bx.bottom (bx.sample V q)) n) (bx.rest q n)
+  have t := ix.blocks V.size q _ p (ix.singleton V.size v)
+  refine ⟨ix.mod.rel _ _,ix.rest.rel q n,?_,?_⟩
+  · rw [ix.noise V q n pn];exact ix.first _ _ _ (ix.transpose _ _ _ t)
+  intro i hi j hj
+  obtain ⟨b,l,r,u⟩ := ix.last q n j (bx.last q i) p pn nd
+  obtain ⟨k,hk,_,y,w⟩ := ix.pack V.size q 0 _ _ p v l (mod_lt.nat j (q^6) (pow_pos.nat q 6 p))
+  refine ⟨k,hk,?_,w.symm,?_⟩
+  · rw [ix.old,y];exact r
+  rw [y];exact u

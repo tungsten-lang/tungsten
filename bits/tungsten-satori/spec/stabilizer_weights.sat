@@ -1,0 +1,6 @@
+import modular.stabilizer_weights
+
+#axioms amp.orbit_share.reindex
+#axioms amp.orbit_share.sum
+#axioms amp.orbit_share.core
+#axioms amp.orbit_share.range

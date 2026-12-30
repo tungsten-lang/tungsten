@@ -1,0 +1,6 @@
+import modular.transverse_negative_frame
+
+#axioms cuwa.flag_cols.apply
+#axioms cuwa.flag_cols.nonpositive
+#axioms cuwa.dual_frame.pair
+#axioms cuwa.transverse_frame.negative

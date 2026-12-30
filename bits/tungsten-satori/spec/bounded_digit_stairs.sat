@@ -1,0 +1,7 @@
+import modular.bounded_digit_stairs
+
+#axioms stair.height.finite
+#axioms stair.height.le
+#axioms stair.list.mobile
+#axioms stair.blank
+#axioms stair.allowed.bound

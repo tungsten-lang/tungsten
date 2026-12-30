@@ -1,0 +1,6 @@
+import modular.period_profile_decomposition
+
+#axioms pw.ok.zero
+#axioms pw.ok.decreasing
+#axioms pw.split
+#axioms gr.rows.shorter

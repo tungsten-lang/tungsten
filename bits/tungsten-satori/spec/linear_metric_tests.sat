@@ -1,0 +1,6 @@
+import modular.linear_metric_tests
+
+#axioms amp.test_map.mul_right
+#axioms amp.test_map.metric
+#axioms amp.rank_one.metric
+#axioms amp.test_map.translated_gram

@@ -1,0 +1,5 @@
+import modular.rescaled_window_rules
+
+#axioms packing.rescaled.positive
+#axioms packing.rescaled.witness
+#axioms packing.rescaled.allocate

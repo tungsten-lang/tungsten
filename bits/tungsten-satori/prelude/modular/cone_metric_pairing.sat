@@ -1,0 +1,36 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Scale one pair in the four-point inequality. This also
+-- recovers the triangle inequality with the exact constant.
+import modular.parabolic_off_node
+
+-> tx.space (K : ResidueCone β) : Prop :=
+  nf.space K ∧ (∀ x, 0≤K.len x) ∧ ∀ x y, 0≤K.dist x y
+
++ tx.scaled (K : ResidueCone β) (h : nf.space K) (x y : β) (t : ℝ) (ht : 0≤t) :
+    (K.dist (K.scale t x) (K.scale t y))^2=t^2*(K.dist x y)^2
+  rw [h.1.2.2.1,h.1.2.2.1,rc.norm_scaled K h.1 h.2.1 x t ht,rc.norm_scaled K h.1 h.2.1 y t ht]
+  rw [h.1.2.1 t ht,h.1.1 (K.scale t x) y,h.1.2.1 t ht,h.1.1 y x];ring
+
++ tx.four (K : ResidueCone β) (h : tx.space K) (a b x y : β) :
+    K.inner b x-K.inner b y-(K.inner a x-K.inner a y)≤K.dist x y*K.dist b a
+  apply quadscale.le _ _ _ (h.2.2 x y) (h.2.2 b a);intro t ht
+  have z := h.1.1.2.2.2 a b (K.scale t x) (K.scale t y)
+  rw [tx.scaled K h.1 x y t ht] at z
+  simp only [h.1.1.2.1 t ht] at z
+  linarith
+
++ tx.triangle (K : ResidueCone β) (h : tx.space K) (x y z : β) :
+    K.dist x z≤K.dist x y+K.dist y z
+  have v := tx.four K h y x y z
+  rw [rc.diag K h.1.1 h.1.2.1] at v
+  have a := h.1.1.2.2.1
+  nlinarith [a x z,a x y,a y z,h.2.2 x y,h.2.2 y z,h.2.2 x z]
+
++ tx.move (K : ResidueCone β) (h : tx.space K) (e x y : β) :
+    K.inner e x≤K.inner e y+K.dist x y*K.len e
+  have a := tx.four K h (K.scale 0 e) e x y
+  have n := rc.norm_scaled K h.1.1 h.1.2.1 e 0 (by linarith)
+  obtain ⟨w,l⟩ := nf.origin K h.1 (K.scale 0 e) e (by linarith)
+  have r : K.dist e (K.scale 0 e)=K.len e := by nlinarith [h.2.2 e (K.scale 0 e),h.2.1 e]
+  rw [r,(nf.origin K h.1 (K.scale 0 e) x (by linarith)).1,(nf.origin K h.1 (K.scale 0 e) y (by linarith)).1] at a
+  linarith

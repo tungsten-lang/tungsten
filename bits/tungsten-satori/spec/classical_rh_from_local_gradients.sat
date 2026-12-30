@@ -1,0 +1,4 @@
+import modular.classical_rh_from_local_gradients
+
+#axioms nz.arithmetic
+#axioms gi.rh_of_local_gradients

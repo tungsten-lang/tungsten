@@ -1,0 +1,65 @@
+-- Bound the logarithmic covolume at a coarse scale, uniformly in the level.
+import modular.frame_weight_reserve
+
++ bframe.log_covolume_sq.ceiling (b k n L G u R : ℝ)
+    (big : 1≤n) (bp : 0≤b) (kp : 0≤k) (bs : b≤n) (ks : k≤n)
+    (lp : 0≤L) (g : G≤22*L) (lev : 0≤u) (r : R≤L) :
+    bframe.log_covolume_sq b k G u R≤250*n^2*L
+  have a := mul_le_mul.real k n (b+k) (2*n) ks (by linarith) (by linarith) (by linarith)
+  have z := mul_nonneg.real k (b+k) kp (by linarith)
+  have t := mul_le_mul_of_nonneg_left.real _ _ (4*(k*(b+k))+2*k) g (by linarith)
+  have p := mul_le_mul_of_nonneg_left.real _ _ (2*(k*(b+k))) r (by linarith)
+  have q := mul_le_mul_of_nonneg_left.real _ _ k r kp
+  have c := mul_le_mul_of_nonneg_left.real _ _ (2*(k*(b+k))) (log_nonneg 2 (by linarith)) (by linarith)
+  have d := mul_nonneg.real b u bp lev
+  have e := mul_le_mul_of_nonneg_right.real _ _ L a lp
+  have f := mul_le_mul_of_nonneg_right.real k (n^2) L (by nlinarith) lp
+  have h := mul_nonneg.real (n^2) L (by nlinarith) lp
+  unfold bframe.log_covolume_sq;linarith
+
++ bframe.inverse_covolume_sq.reserve (b k n p : ℕ) (g N R L W : ℝ)
+    (big : 1≤n) (bs : b≤n) (ks : k≤n) (lp : 0≤L)
+    (gp : log g≤22*L) (lev : 1≤N) (r : log R≤L) (w : 1≤W*(exp L)^p) :
+    1≤bframe.inverse_covolume_sq b k g N R W*(exp L)^(p*2+250*n^2)
+  have np := (cast_le.real _ _).mpr big;rw [cast_one.real] at np
+  have a := bframe.log_covolume_sq.ceiling (b:ℝ) (k:ℝ) (n:ℝ) L (log g) (log N) (log R) np (cast_nonneg.real b) (cast_nonneg.real k) ((cast_le.real _ _).mpr bs) ((cast_le.real _ _).mpr ks) lp gp (log_nonneg N lev) r
+  have h : 1≤exp (-bframe.log_covolume_sq (b:ℝ) (k:ℝ) (log g) (log N) (log R))*(exp L)^(250*n^2)
+    rw [←exp_nat_mul,←exp_add,←exp_zero]
+    apply (exp_le_exp _ _).mpr
+    rw [cast_mul.real,cast_pow.real];norm_num;linarith
+  have v := one_le_pow.real _ 2 w
+  rw [mul_pow.real,←pow_mul.real] at v
+  have t := mul_le_mul.real _ _ _ _ v h (by linarith) (by linarith)
+  unfold bframe.inverse_covolume_sq;rw [pow_add.real];linarith
+
++ amp.reserve.weaken (x B : ℝ) (p q : ℕ) (big : 1≤B) (le : p≤q) (h : 1≤x*B^p) :
+    1≤x*B^q
+  have v := one_le_pow.real B (q-p) big
+  have a := mul_le_mul.real _ _ _ _ h v (by linarith) (by linarith)
+  have eq : p+(q-p)=q := by omega
+  rw [mul_assoc.real,←pow_add.real,eq] at a
+  linarith
+
++ bframe.open_factor.reserve (b k n m h a : ℕ) (g N R L W C : ℝ)
+    (large : 200≤n) (bs : b≤n) (ks : k≤n) (ms : m≤n) (hs : h≤n) (lp : 0≤L)
+    (gp : log g≤22*L) (lev : 1≤N) (r : log R≤L) (w : 1≤W*(exp L)^(2*m^2*2*n*h))
+    (pos : 0<C) (den : C≤(exp L)^(4*n^2)) (ap : 1≤a) :
+    1≤bframe.open_factor b k g N R W C a*(exp L)^(9*n^4)
+  have z := bframe.inverse_covolume_sq.reserve b k n (2*m^2*2*n*h) g N R L W (by omega) bs ks lp gp lev r w
+  have c : 1≤(1/C)*(exp L)^(4*n^2)
+    rw [mul_comm.real (1/C),←mul_div_assoc.real,mul_one.real,le_div_iff.real _ _ _ pos,one_mul.real];exact den
+  have d := (cast_le.real _ _).mpr ap;rw [cast_one.real] at d
+  have u := one_le_pow.real _ 2 d
+  have e := mul_le_mul.real _ _ _ _ c z (by linarith) (by linarith)
+  have f := mul_le_mul.real _ _ _ _ u e (by linarith) (by linarith)
+  have p := (exp_le_exp 0 L).mpr lp;rw [exp_zero] at p
+  have le : 4*n^2+(2*m^2*2*n*h*2+250*n^2)≤9*n^4
+    have q : m^2≤n^2 := by nlinarith
+    have v := mul_le_mul_right.nat (n*h) _ _ q
+    have t := mul_le_mul_right.nat (n^3) _ _ hs
+    have big : 254≤n^2 := by nlinarith
+    have s := mul_le_mul_right.nat (n^2) _ _ big
+    nlinarith
+  apply amp.reserve.weaken _ _ _ _ p le
+  unfold bframe.open_factor
+  rw [pow_add.real];linarith

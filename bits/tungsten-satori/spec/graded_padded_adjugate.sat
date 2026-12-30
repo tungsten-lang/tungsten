@@ -1,0 +1,5 @@
+import modular.graded_padded_adjugate
+
+#axioms cmat.leading_adjugate.read
+#axioms cmat.follows.adjugate
+#axioms cmat.leading_adjugate.recover

@@ -1,0 +1,58 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The slope-one graph tests just one cyclic generator against scalars.
+-- Its vertical coordinate gives both safety and evaluation on the full axis.
+import modular.taylor_scalar_division
+
+-> wz.axis (J : TaylorModule σ) (A : CommRing σ) (W : σ → σ → σ)
+    (K : σ → Prop) (U V : σ → σ) (e : σ) : Prop :=
+  ∀ c, K (J.add (W c (U e)) (V (A.mul c e)))
+
++ wz.kernel (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (W : σ → σ → σ) (o : iz.model M E r)
+    (j : M.A.J=C.J) (levels : nz.levels M C) (co : wz.coordinates M.A W)
+    (z : α) (d : ℝ) (x : σ) (hx : C.H z d x) : wz.linear C.J W (C.H z d)
+  have l := (nz.linear M E r o C j levels).1
+  have zero : C.H z d C.J.zero
+    apply l.2.2.1 z d x C.J.zero hx;rw [l.1.2.1,l.1.1];exact hx
+  refine ⟨zero,levels.2.2 z d,?_⟩
+  intro c v h;obtain ⟨i,e⟩ := co c
+  have eq : ∀ y, M.A.J.coord 3 y=M.A.J.zero := by rw [j];exact levels.1
+  rw [e,←(nz.coordinate M.A o.1.1.1.1 eq i v).2]
+  by_cases b : 3=i
+  · rw [←b,o.1.1.1.1.2.2.2.2.1,j];exact zero
+  exact (nz.invariant M E r o _ (levels.2.1 z d) 3 i b v).mpr h
+
++ wz.protect (C : SectionChart α σ) (A : CommRing σ) (W : σ → σ → σ)
+    (U V : σ → σ) (I J : σ → Prop) (z : α) (d : ℝ) (e b : σ)
+    (l : bz.linear C) (a : wz.action C.J A W) (g : sz.graph C A U V I J z d)
+    (axis : wz.axis C.J A W (C.H z d) U V e) (hb : J b) :
+    wz.safe A W (U e) (A.mul b e) (C.H z d)
+  have v := axis A.zero
+  rw [a.1,l.1.1,A.mul_comm A.zero,CommRing.mul_zero A] at v
+  have both : C.H z d (C.J.add (U A.zero) (V A.zero))
+    rw [g A.zero A.zero]
+    constructor
+    · intro y h;exact CommRing.mul_zero A y
+    intro y h;rfl
+  rw [l.1.2.1] at both
+  have u := l.2.2.1 z d _ _ v both
+  intro c h
+  have y := l.2.2.1 z d _ _ h (axis c)
+  have k := (g A.zero (A.mul c e)).mp (l.2.2.2.1 z d _ _ u y)
+  have t := k.2 b hb
+  rw [CommRing.mul_zero A,pz.exchange A b c] at t;exact t.symm
+
++ wz.probe (C : SectionChart α σ) (A : CommRing σ) (W : σ → σ → σ)
+    (U V : σ → σ) (I J : σ → Prop) (z : α) (d : ℝ) (e b : σ)
+    (g : sz.graph C A U V I J z d) (axis : wz.axis C.J A W (C.H z d) U V e)
+    (cyc : tz.cyclic A I J e) (hb : J b) (f : σ → σ) (hom : wz.map C.J A W f)
+    (van : ∀ x, C.H z d x → f x=A.zero) (val : f (U e)=A.mul b e) :
+    vz.probe A U I b f
+  intro x hx;obtain ⟨c,t⟩ := cyc.2 x hx
+  have k : sz.cong A J x (A.mul c e) := by intro y hy;exact (t y hy).symm
+  have first := van _ ((g x (A.mul c e)).mpr ⟨hx,k⟩)
+  have second := van _ (axis c)
+  have add := hom.1;unfold vz.additive at add
+  rw [add,A.add_comm] at first
+  rw [add,hom.2,val,pz.exchange A c b,t b hb,A.add_comm] at second
+  apply sz.cancel A (f (V (A.mul c e)));rw [first,second]

@@ -1,0 +1,55 @@
+-- Control as long as the first argument lies in a given window.
+import modular.bounded_test_operations
+
+-> packing.uniform_on (C : α → Prop) (E : ℕ → α → α → Prop) (U : α → Prop) (f : α → ℂ) : Prop :=
+  ∀ δ : ℝ, 0<δ → ∃ s : ℕ, ∀ t, s≤t → ∀ x y, C x → C y → U x → E t x y →
+    complex.abs (complex.sub (f x) (f y))≤δ
+
++ packing.uniform_on.of_sequences (C : α → Prop) (E : ℕ → α → α → Prop) (U : α → Prop) (f : α → ℂ)
+    (seq : ∀ (r : ℕ → ℕ) (X Y : ℕ → α), (∀ t, t≤r t) → (∀ t, C (X t)) → (∀ t, C (Y t)) →
+      (∀ t, U (X t)) → (∀ t, E (r t) (X t) (Y t)) →
+      ∃ g : ℕ → ℕ, ∃ z : ℂ, ctends_to (fun t => f (X (g t))) z ∧ ctends_to (fun t => f (Y (g t))) z) :
+    packing.uniform_on C E U f
+  intro δ p; by_contra no
+  set D := fun (n : ℕ) (v : ℕ × (α × α)) => n≤fst v ∧ C (fst (snd v)) ∧ C (snd (snd v)) ∧
+    U (fst (snd v)) ∧ E (fst v) (fst (snd v)) (snd (snd v)) ∧ ¬complex.abs (complex.sub (f (fst (snd v))) (f (snd (snd v))))≤δ with hD
+  have bad : ∀ n, ∃ v, D n v
+    intro n; by_contra miss; apply no; refine ⟨n,?_⟩
+    intro t ht x y cx cy ux near; by_contra h
+    apply miss; use (t,(x,y)); rw [hD]; exact ⟨ht,cx,cy,ux,near,h⟩
+  set v := fun n => choice (D n) with hv
+  have a : ∀ n, D n (v n)
+    intro n; rw [hv]; exact choice.spec _ (bad n)
+  rw [hD] at a
+  obtain ⟨g,z,h,k⟩ := seq (fun n => fst (v n)) (fun n => fst (snd (v n))) (fun n => snd (snd (v n))) (fun n => (a n).1) (fun n => (a n).2.1) (fun n => (a n).2.2.1) (fun n => (a n).2.2.2.1) (fun n => (a n).2.2.2.2.1)
+  obtain ⟨l,left⟩ := h (δ/2) (by linarith)
+  obtain ⟨m,right⟩ := k (δ/2) (by linarith)
+  apply (a (g (l+m))).2.2.2.2.2
+  apply le_trans.real _ _ _ (complex.abs_sub_triangle (f (fst (snd (v (g (l+m)))))) z (f (snd (snd (v (g (l+m)))))))
+  rw [complex.abs_sub_comm z]; linarith [left (l+m) (by omega),right (l+m) (by omega)]
+
++ packing.uniform_on.weighted (C : α → Prop) (E : ℕ → α → α → Prop) (U : α → Prop)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x) (f g : α → ℂ)
+    (M : ℝ) (p : 0<M) (u : ∀ x, C x → complex.abs (f x)≤M)
+    (a : packing.uniform_on C E U f) (k : packing.bounded_test C E g) (supp : ∀ x, C x → g x≠complex.zero → U x) :
+    packing.bounded_test C E (fun x => complex.mul (f x) (g x))
+  obtain ⟨b,N,q,v⟩ := k
+  refine ⟨?_,M*N,mul_pos.real _ _ p q,?_⟩
+  · intro ε r
+    set δ := ε/(M+N) with e
+    have d : 0<δ := by rw [e]; exact div_pos.real _ _ r (by linarith)
+    have cost : δ*(M+N)=ε := by rw [e,mul_div_cancel.real _ _ (by linarith)]
+    obtain ⟨i,hi⟩ := a δ d; obtain ⟨j,hj⟩ := b δ d
+    refine ⟨i+j,?_⟩; intro t ht x y cx cy xy
+    have z : complex.sub (complex.mul (f x) (g x)) (complex.mul (f y) (g y))=complex.add (complex.mul (f x) (complex.sub (g x) (g y))) (complex.mul (complex.sub (f x) (f y)) (g y)) := by ring
+    rw [z]; apply le_trans.real _ _ _ (complex.abs_add_le (complex.mul (f x) (complex.sub (g x) (g y))) (complex.mul (complex.sub (f x) (f y)) (g y)))
+    rw [complex.abs_mul,complex.abs_mul]
+    have l := mul_le_mul.real _ _ _ _ (u x cx) (hj t (by omega) x y cx cy xy) (complex.abs_nonneg (complex.sub (g x) (g y))) (by linarith)
+    by_cases z0 : g y=complex.zero
+    · rw [z0] at l; rw [z0,complex.abs_zero,mul_zero.real]; nlinarith [mul_pos.real _ _ d q]
+    have close := hi t (by omega) y x cy cx (supp y cy z0) (sym t x y cx cy xy)
+    rw [complex.abs_sub_comm] at close
+    have r0 := mul_le_mul.real _ _ _ _ close (v y cy) (complex.abs_nonneg (g y)) (by linarith)
+    linarith
+  intro x cx; rw [complex.abs_mul]
+  exact mul_le_mul.real _ _ _ _ (u x cx) (v x cx) (complex.abs_nonneg (g x)) (by linarith)

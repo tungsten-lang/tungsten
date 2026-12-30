@@ -1,0 +1,19 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- No sample, local depth, prime sum, or analytic continuation is
+-- a hypothesis. The arithmetic cone and its geometric laws still are.
+import modular.gaussian_digit_lower_bound
+import modular.classical_rh_from_heights
+
++ gi.rh_of_digits (D : GaussianDigits α) (valid : D.space.valid)
+    (sym : ∀ x y, D.space.dist x y=D.space.dist y x)
+    (C T U : ℝ) (nc : 0≤C) (upper : cube.bound D.space (gi.points D) 5 C T)
+    (opp : gi.opposites D) (info : gi.information D)
+    (local : gi.local D U) (pen : gi.pencil D U) :
+    SystemRiemannHypothesis classical_L
+  apply gi.rh_of_heights D.space valid sym (gi.points D) C T (max U 100) nc upper
+  intro Q h pr
+  have v : 100≤Q
+    apply (cast_le.real 100 Q).mp
+    have a : ((100:ℕ):ℝ)=100 := by norm_num
+    linarith [le_max_right.real U 100]
+  exact gi.lower D U opp info local pen Q (by linarith [le_max_left.real U 100]) v pr

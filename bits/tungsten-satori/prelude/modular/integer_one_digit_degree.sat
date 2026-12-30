@@ -1,0 +1,34 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- One additional period (a,p*a] contributes exactly one digit
+-- at each height in that interval. Integrate min(p*t,x)/x
+-- on this single interval, independent of the earlier layers.
+import modular.integer_residue_erasure
+
+-> bx.ramp (p a t : ℝ) : ℝ := p*t-a+p*t*(log (p*a)-log (p*t))
+-> bx.fee (p a : ℝ) : ℝ := p*a-a
+
++ bx.log (e : ℝ) (h : 0<e) : e-e^2≤log (1+e)
+  have p : 0<1+e := by linarith
+  have l := log_le_sub_one (1/(1+e)) (one_div_pos.real _ p)
+  rw [log_div _ _ (by linarith) p,log_one] at l
+  have v : 1/(1+e)*(1+e)=1 := by field_simp <;> linarith
+  have a : 1/(1+e)≤1-e+e^2
+    apply (div_le_iff.real _ _ _ p).mpr;linarith [pow_pos.real _ 3 h]
+  linarith
+
++ bx.gap (p a t e : ℝ) (hp : 0<p) (ht : 0<t) (he : 0<e) (eq : a=(1+e)*t) :
+    bx.fee p a≤bx.ramp p a t+p*t*e^2
+  have v : p*a=(1+e)*(p*t) := by rw [eq];ring
+  have d := mul_pos.real p t hp ht
+  have g : log (p*a)-log (p*t)=log (1+e)
+    rw [v,log_mul _ _ (by linarith) d];ring
+  unfold bx.fee bx.ramp;rw [g]
+  linarith [mul_le_mul_of_nonneg_left.real _ _ (p*t) (bx.log e he) (by linarith)]
+
++ bx.price (p a t e D : ℝ) (hp : 0<p) (ht : 0<t) (he : 0<e) (small : e≤1)
+    (eq : a=(1+e)*t) (top : D≤bx.fee p a+a*e^2) :
+    D-bx.ramp p a t≤(a-t)*((p+2)*e)
+  have u := bx.gap p a t e hp ht he eq
+  have l : a≤2*t := by rw [eq];nlinarith
+  have z : a-t=e*t := by linarith
+  rw [z];linarith [mul_le_mul_of_nonneg_right.real _ _ _ l (sq_nonneg.real e)]

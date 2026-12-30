@@ -1,0 +1,4 @@
+import modular.frame_transfer_minor
+
+#axioms cuwa.common_flag.transfer
+#axioms cuwa.frame_transfer.minor

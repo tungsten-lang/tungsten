@@ -1,0 +1,61 @@
+-- Each string index is its own block, including the index of
+-- middle grade. The compact head is a single further block.
+import modular.relative_lattice_rounding
+import modular.graded_string_coordinates
+import modular.graded_summand
+import modular.unitary_suffix_diagonal
+import modular.finite_idele_families
+
+-> cuwa.string_index (b i : ℕ) : ℕ := i+1-b
+
++ cuwa.early.blocks (b k : ℕ) :
+    cuwa.block_test (cuwa.string_index b) (fun i j => ¬(cuwa.early b k i ∨ cuwa.early b k j))
+  intro i j r t x y;unfold cuwa.string_index at x y
+  unfold cuwa.early
+  constructor
+  · intro h e;apply h;obtain a | a := e
+    · left;obtain ⟨l,u⟩ := a;exact ⟨by omega,by omega⟩
+    right;obtain ⟨l,u⟩ := a;exact ⟨by omega,by omega⟩
+  intro h e;apply h;obtain a | a := e
+  · left;obtain ⟨l,u⟩ := a;exact ⟨by omega,by omega⟩
+  right;obtain ⟨l,u⟩ := a;exact ⟨by omega,by omega⟩
+
++ cmat.suffix_diag.ok (d N n b : ℕ) (ok : ctp.field_ok d N) (u : (ℂ → ℝ) → ℂ)
+    (a : cm_finite_phase.idele (cm_field d N) u) (unit : ∀ w, complex.mul (u w) (complex.conj (u (cm_conj_place w)))=complex.one) :
+    cwct.ok d N n (cmat.suffix_diag b u)
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have f := cm_field.subfield _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  refine ⟨cmat.suffix_diag.unitary n b u unit,?_⟩
+  intro i hi j hj
+  by_cases m : j<b
+  · refine ⟨fun _ => cmat.id i j,cm_finite_phase.family.constant _ _ nf _ (csubring.identity_entry _ f.1 i j),?_⟩
+    intro w fw;unfold cmat.suffix_diag;rw [if_pos m,complex.one_mul]
+  by_cases e : i=j
+  · refine ⟨u,a.val,?_⟩
+    intro w fw;unfold cmat.suffix_diag cmat.id;rw [if_neg m,if_pos e,complex.mul_one]
+  refine ⟨fun _ => complex.zero,cm_finite_phase.family.constant _ _ nf _ f.1.1,?_⟩
+  intro w fw;unfold cmat.suffix_diag cmat.id;rw [if_neg e,complex.mul_zero]
+
+-> cuwa.string_lattice (n b : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (u : (ℂ → ℝ) → ℂ) (w : ℂ → ℝ) : ℕ → ℕ → ℂ :=
+  cmat.mul n (fher.border b g w) (cmat.suffix_diag b u w)
+
++ cuwa.string_lattice.respects (n b m : ℕ) (d : ℕ → ℕ) (size : n=b+m)
+    (same : ∀ i<b, ∀ j<b, d i=d j) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (u : (ℂ → ℝ) → ℂ) (w : ℂ → ℝ) :
+    cuwa.respects n d d (cuwa.string_lattice n b g u w)
+  have left : cuwa.respects n d d (fher.border b g w) := by rw [size];exact cuwa.border.respects b m d g same w
+  have right : cuwa.respects n d d (cmat.suffix_diag b u w)
+    intro i hi j hj nz
+    by_cases e : i=j
+    · rw [e]
+    exfalso;apply nz;unfold cmat.suffix_diag cmat.id;rw [if_neg e,complex.mul_zero]
+  exact cuwa.respects.mul n d d d _ _ left right
+
++ cuwa.string_lattice.ok (N0 d s n b m : ℕ) (par : cm_params N0 d) (size : n=b+m)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (u : (ℂ → ℝ) → ℂ) (go : cwct.ok d (cm_N1 N0 s) b g)
+    (a : cm_finite_phase.idele (cm_field d (cm_N1 N0 s)) u) (unit : ∀ w, complex.mul (u w) (complex.conj (u (cm_conj_place w)))=complex.one) :
+    cwct.ok d (cm_N1 N0 s) n (cuwa.string_lattice n b g u)
+  have ok := ctf.field_ok_of_params N0 d s par
+  have left : cwct.ok d (cm_N1 N0 s) n (fher.border b g) := by rw [size];exact cuwa.border.ok _ _ b m ok g go
+  have right := cmat.suffix_diag.ok d (cm_N1 N0 s) n b ok u a unit
+  unfold cuwa.string_lattice
+  exact cwct.ok_mul N0 d s n par _ _ left right

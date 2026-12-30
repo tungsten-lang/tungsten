@@ -1,0 +1,37 @@
+-- A pairing divisible by g at the finite places has volume at
+-- least g raised to the product of its size and the field degree.
+import modular.finite_frame_pairing_volume
+import modular.cm_integer_boxes
+
+-> clmn.divide (g : ℕ) (D : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.scalar_multiple (complex.inv (complex.of_real (g:ℝ))) D
+
++ clmn.divide.det (m g : ℕ) (pos : 1≤g) (D : ℕ → ℕ → ℂ) :
+    cmat.det m D=complex.mul (complex.of_real ((g:ℝ)^m)) (cmat.det m (clmn.divide g D))
+  have nz : complex.of_real (g:ℝ)≠complex.zero := ccm_box.den_ne_zero g pos
+  rw [←cmat.det_real_smul_eq]; apply cmat.det_congr
+  intro i hi j hj; unfold clmn.divide cmat.scalar_multiple
+  rw [←complex.mul_assoc,complex.mul_inv_cancel _ nz,complex.one_mul]
+
++ clmn.divide.regular (E : ℂ → Prop) (f : csubfield E) (m g : ℕ) (pos : 1≤g)
+    (D : ℕ → ℕ → ℂ) (reg : cmat.gl_over E m D) : cmat.gl_over E m (clmn.divide g D)
+  have nz : complex.of_real (g:ℝ)≠complex.zero := ccm_box.den_ne_zero g pos
+  constructor
+  · intro i hi j hj
+    exact f.1.2.2.2.2 _ _ (f.2 _ (csubfield.of_nat_mem E f g) nz) (reg.1 i hi j hj)
+  intro bad; apply reg.2; rw [clmn.divide.det m g pos D,bad,complex.mul_zero]
++ clmn.pairing.divisor (N0 d s m g : ℕ) (pos : 1≤g) (par : cm_params N0 d)
+    (D : ℕ → ℕ → ℂ) (reg : cmat.gl_over (cm_field d (cm_N1 N0 s)) m D)
+    (H C : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x y : ℝ)
+    (h : fher.frame (cm_field d (cm_N1 N0 s)) m m H) (c : fher.frame (cm_field d (cm_N1 N0 s)) m m C)
+    (ix : clmn.frame_index (cm_field d (cm_N1 N0 s)) m H x) (iy : clmn.frame_index (cm_field d (cm_N1 N0 s)) m C y)
+    (int : frame_ring.matrix (cm_field d (cm_N1 N0 s)) m m (clmn.pairing m (clmn.divide g D) H C)) :
+    let N := cm_N1 N0 s in ((g:ℝ)^m)^(2*euler_totient N)≤x*(ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) (cmat.det m D)*y)
+  have ok := ctf.field_ok_of_params N0 d s par
+  have lat := cm_field.ccm_lattice_basis _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have a := clmn.divide.regular _ lat.nf.1 m g pos D reg
+  have b := clmn.pairing.integral N0 d s m par _ a H C x y h c ix iy int
+  have nn := pow_nonneg.real ((g:ℝ)^m) (2*euler_totient (cm_N1 N0 s)) (pow_nonneg.real _ m (cast_nonneg.real g))
+  have bd := mul_le_mul_of_nonneg_left.real _ _ _ b nn
+  rw [clmn.divide.det m g pos D,ccm_norm.mul _ _ _ _ _ _ lat,←cast_pow.real,ccm_norm.nat_cast _ _ _ _ _ _ lat (g^m),cast_pow.real]
+  linarith [bd]

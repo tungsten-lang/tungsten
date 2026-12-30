@@ -1,0 +1,4 @@
+import modular.finite_primitive_splitting
+
+#axioms frame_ring.primitive.split
+#axioms frame_ring.split.read

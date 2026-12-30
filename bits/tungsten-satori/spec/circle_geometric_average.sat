@@ -1,0 +1,4 @@
+import modular.circle_geometric_average
+
+#axioms ktype.geom.step
+#axioms ktype.avg.geometric

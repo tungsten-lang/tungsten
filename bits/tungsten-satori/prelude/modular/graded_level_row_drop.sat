@@ -1,0 +1,66 @@
+-- An invertible integral change with unit determinant cannot
+-- make a nonzero residue row vanish.
+import modular.graded_level_row_bound
+import modular.finite_frame_local_index
+
++ cmat.row_small.right (q h i : ℕ) (w : ℂ → ℝ) (pw : cpadic_place q w)
+    (R T : ℕ → ℕ → ℂ) (small : ∀ j<h, w (R i j)<1) (u : cmat.is_val_int w h T) :
+    ∀ j<h, w (cmat.mul h R T i j)<1
+  intro j hj; unfold cmat.mul; apply cpadic_place.csum_lt q w pw h _ 1 (by linarith)
+  intro t ht; rw [cpadic_place.mul q w pw]
+  have le := mul_le_mul_of_nonneg_left.real _ _ _ (u t ht j hj) (cpadic_place.nonneg q w pw (R i t))
+  linarith [small t ht]
+
++ cmat.row_small.det (q h i : ℕ) (w : ℂ → ℝ) (pw : cpadic_place q w)
+    (R T : ℕ → ℕ → ℂ) (int : cmat.is_val_int w h T)
+    (active : ¬(∀ j<h, w (R i j)<1)) (small : ∀ j<h, w (cmat.mul h R T i j)<1) :
+    w (cmat.det h T)<1
+  by_contra bad
+  have le := is_ultrametric_norm.det_le w (cpadic_place.ultrametric q _ pw) h T 1 (by linarith) int
+  rw [one_pow.real] at le
+  obtain ⟨_,I,u,right,_⟩ := cmat.is_val_gl_of_unit_det q w pw h T int (by linarith)
+  have out := cmat.row_small.right q h i w pw (cmat.mul h R T) I small u
+  apply active; intro j hj
+  have e := out j hj
+  rw [cmat.mul_assoc,cmat.mul_congr_right h R (cmat.mul h T I) cmat.id i j (by intro v hv; exact right v hv j hj),cmat.mul_id_right h R i j hj] at e
+  exact e
+
++ cuwa.row_factor.le (E : ℂ → Prop) (r : ℕ) (nf : cnf E r) (q b h i : ℕ)
+    (w : ℂ → ℝ) (pw : cpadic_place q w) (Y A T : ℕ → ℕ → ℂ)
+    (int : cmat.is_val_int w h T) (mem : E (cmat.det h T)) (nz : cmat.det h T≠complex.zero)
+    (small : ∀ j<h, w (cmat.mul h (cmat.mul b A Y) T i j)<1) :
+    cuwa.row_factor q b h i w Y A≤clmn.npow E w (cmat.det h T)
+  unfold cuwa.row_factor
+  by_cases free : ∀ j<h, w (cmat.mul b A Y i j)<1
+  · rw [if_pos free]
+    have le := is_ultrametric_norm.det_le w (cpadic_place.ultrametric q _ pw) h T 1 (by linarith) int
+    rw [one_pow.real] at le
+    exact clmn.npow.one_le _ _ nf w ⟨q,pw⟩ _ mem nz le
+  rw [if_neg free]
+  exact clmn.npow.prime_le _ _ nf q w pw _ mem nz (cmat.row_small.det q h i w pw _ T int free small)
++ cuwa.row_product.le (d N b h q i f : ℕ) (ok : ctp.field_ok d N)
+    (W : ℕ → ℂ → ℝ) (places : ∀ j<f, cpadic_place q (W j))
+    (sep : ∀ j<f, ∀ k<f, cnf_same (cm_field d N) (W j) (W k) → j=k)
+    (Y A T : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (t : fher.frame (cm_field d N) h h T) (int : frame_ring.matrix (cm_field d N) h h T)
+    (v : ℝ) (idx : clmn.frame_index (cm_field d N) h T v)
+    (small : ∀ j<f, ∀ u<h, W j (cmat.mul h (cmat.mul b (A (W j)) (Y (W j))) (T (W j)) i u)<1) :
+    cuwa.row_product q b h i f W Y A≤v
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have up := clmn.frame_index.local_le d N h q f ok W places sep T t int v idx
+  have gl := fher.frame.square _ h T t
+  obtain ⟨z,hz,eq⟩ := cmat.represented_finite_gl.determinant _ nf.1 h T gl
+  have le : cuwa.row_product q b h i f W Y A≤real_prod f (fun j => clmn.npow (cm_field d N) (W j) (cmat.det h (T (W j))))
+    unfold cuwa.row_product
+    apply real_prod.le_of_le
+    · intro j hj; unfold cuwa.row_factor
+      by_cases free : ∀ u<h, W j (cmat.mul b (A (W j)) (Y (W j)) i u)<1
+      · rw [if_pos free]; norm_num
+      rw [if_neg free]; exact cast_nonneg.real q
+    intro j hj
+    have fw : cfin_place (W j) := ⟨q,places j hj⟩
+    have mem : cm_field d N (cmat.det h (T (W j))) := by rw [eq _ fw]; exact hz.mem _ fw
+    have u : cmat.is_val_int (W j) h (T (W j))
+      intro a ha l hl; exact (int a ha l hl).integral _ fw
+    exact cuwa.row_factor.le _ _ nf q b h i (W j) (places j hj) (Y (W j)) (A (W j)) (T (W j)) u mem (gl.regular _ fw) (small j hj)
+  linarith

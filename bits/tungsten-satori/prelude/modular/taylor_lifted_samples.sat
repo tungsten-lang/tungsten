@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Read the triple at late indices through its own Taylor charts.
+-- The two lists of observations need no comparison in this definition.
+import modular.taylor_congruent_charts
+import modular.pencil_unconditional_reading
+import modular.cone_isometric_inclusion
+
+-> pz.track (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (T : OrbitTriple α)
+    (g : δ) (p : ℕ) (C : DigitRing σ) (F : α → ℝ → σ → σ → Prop)
+    (z : α) (a : ℕ → σ) : Prop :=
+  ∃ L : ℕ → α → α, ∃ m : ℕ, ∀ i, m<i →
+    pz.shear C F (a i) (L i) ∧ kz.embedding P.U P.U (L i) ∧ nz.data D P g (L i z) i T p
+
++ pz.length (K : ResidueCone α) (k : tx.space K) (G : α → α) (g : kz.embedding K K G) (x : α) :
+    K.len (G x)=K.len x
+  exact tx.root _ _ (k.2.1 (G x)) (k.2.1 x) (kz.norm K K G k.1 k.1 g x)
+
++ pz.saturated (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
+    (T : OrbitTriple α) (g : δ) (p : ℕ) (C : DigitRing σ) (F : α → ℝ → σ → σ → Prop)
+    (z : α) (a : ℕ → σ) (q : pz.track D P T g p C F z a)
+    (l : yx.distinct T) (t : hn.gradient P.B P.X (yx.sum P T) g) :
+    P.U.len z=P.B.len g
+  obtain ⟨L,k,b⟩ := q
+  set i := k+yx.last T+1 with e
+  obtain ⟨_,u,data⟩ := b i (by rw [e];omega)
+  have v := pz.sample D P m h g _ i T l (by rw [e];omega) p data t
+  rw [←v.1,pz.length P.U h.1.1 (L i) u z]
+
++ pz.same (C : DigitRing σ) (h : pz.digits C) (F : α → ℝ → σ → σ → Prop)
+    (H R : α → α) (c : oz.coordinates F C.add H R)
+    (b f : ℕ → ℝ → ℝ) (r : wx.interlace b f) (d : ℝ) (n : 0≤d)
+    (z : α) (pair : oz.pair (F z) (pz.level C) (fun i t => d*b i t) (fun i t => d*f i t))
+    (s t u : σ) (same : pz.residue C s t u) (G L M : α → α)
+    (g : pz.shear C F s G) (a : pz.shear C F u L) (w : pz.shear C F t M) :
+    M (G z)=L z
+  apply c.2.1;intro l x y
+  rw [w _ _ _ _,g _ _ _ _,a _ _ _ _]
+  exact pz.replace C h c.1 b f r d n (F z) pair s t u same l x y

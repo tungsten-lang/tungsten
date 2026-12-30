@@ -1,0 +1,5 @@
+import modular.mellin_dilated_bump
+
+#axioms mellin.bump.symm
+#axioms mellin.atom.scale
+#axioms mellin.atom.full

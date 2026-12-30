@@ -1,0 +1,4 @@
+import modular.classical_rh_from_orbit_triples
+
+#axioms yx.arithmetic
+#axioms gi.rh_of_orbit_triples

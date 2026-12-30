@@ -1,0 +1,6 @@
+import modular.lowest_type_transport
+
+#axioms ktype.push.test
+#axioms ktype.image.bound
+#axioms ktype.pull.product
+#axioms ktype.push.value

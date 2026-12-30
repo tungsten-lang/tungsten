@@ -1,0 +1,56 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Specialize FixedPrime/Main.lean to the two Gaussian stacks.
+-- The test is explicit whenever the local correlation is nonzero.
+import modular.two_stack_local_contact
+import modular.gaussian_uniform_divisor
+
++ gi.K.deep (p t n : ℕ) : n≤gi.K p t n
+  unfold gi.K;rw [left_distrib.nat,mul_one.nat];omega
+
++ gi.profile_short (D : GaussianDigits α) (Z : GaussianStrips α) (p : ℕ)
+    (hp : 100≤p) (pr : prime p) (law : gi.pairing D p)
+    (model : gi.realizes D Z) (inner : gi.period_inner D Z p) (shift : gi.period_step D Z p)
+    (V : FiniteDraw (ℕ → GaussInt)) (g n m σ : ℕ) (x : ℝ) (pg : 0<g) (hs : σ<2)
+    (hv : gi.uniform V (p^((n+m)+(n+m))) g) (px : 0<x) :
+    ∃ u c, D.profile V g u c ∧ (D.space.dist u D.zero)^2≤(g:ℝ)*(90*((n:ℝ)+(m:ℝ))^3) ∧
+      (g:ℝ)*gi.correlation p n m σ x+c≤D.pair p u (D.point V g 1 n σ)+D.pair p u (D.point V g x m 0)
+  have nn := mul_nonneg.real _ _ (cast_nonneg.real g)
+    (mul_nonneg.real 90 _ (by linarith) (pow_nonneg.real ((n:ℝ)+(m:ℝ)) 3 (by linarith [cast_nonneg.real n,cast_nonneg.real m])))
+  set K := n+m with ek
+  have deep : n+m≤K := by omega
+  obtain none | some := gi.correlation.single p n m σ x hp px
+  · obtain ⟨u,h,b,f⟩ := gi.strip.null D Z model V g p pg hv.1 law
+    refine ⟨u,0,h,?_,?_⟩
+    · exact le_trans.real _ _ _ b nn
+    rw [none];linarith [f (D.point V g 1 n σ),f (D.point V g x m 0)]
+  obtain ⟨d,hd,label,band,eq⟩ := some
+  have pk := (cast_pos.real _).mpr (pow_pos.nat p d (by omega))
+  set w := stair.list n m (x/((p^d:ℕ):ℝ)) with ew
+  have h : stair.mobile K w := by rw [ew];exact stair.list.mobile _ _ _ _ deep
+  obtain ⟨mem,norm⟩ := model V g K 0 ((p^d:ℕ):ℝ) w hv.1 pg (by decide) pk h.1
+  refine ⟨Z.point V g 0 ((p^d:ℕ):ℝ) w,(g:ℝ)*stair.cost K w,mem,?_,?_⟩
+  · have v := mul_le_mul_of_nonneg_left.real _ _ _ (stair.energy.le K w h.1) (cast_nonneg.real g)
+    have d : (K:ℝ)=(n:ℝ)+(m:ℝ) := by rw [ek,cast_add.real]
+    rw [←d];exact le_trans.real _ _ _ norm v
+  have paid := gi.strip.both D Z p hp pr law inner shift V g K n m σ pg hv deep hs x px d label band w h
+  have bill := stair.list.credit n m K x ((p^d:ℕ):ℝ) px pk deep
+  rw [←ew] at bill;rw [bill] at paid
+  rw [eq];linarith
+
++ gi.profile_of_periods (D : GaussianDigits α) (Z : GaussianStrips α) (p : ℕ)
+    (hp : 100≤p) (pr : prime p) (law : gi.pairing D p)
+    (model : gi.realizes D Z) (inner : gi.period_inner D Z p) (shift : gi.period_step D Z p) :
+    gi.profile_test D p
+  intro V g t n m σ K pg pn pm hs pt e hv x far wide
+  have deep : n+m≤K := by rw [e];exact gi.K.deep _ _ _
+  have h := gi.uniform.truncate V p ((n+m)+(n+m)) (K+K) g (by omega) (by omega) hv
+  obtain ⟨u,c,mass,b,gain⟩ := gi.profile_short D Z p hp pr law model inner shift V g n m σ x pg hs h (by linarith)
+  refine ⟨u,c,mass,?_,gain⟩
+  have l := (cast_le.real _ _).mpr deep;rw [cast_add.real] at l
+  have j := pow_le_pow_left.real ((n:ℝ)+(m:ℝ)) (K:ℝ) 3 (by linarith [cast_nonneg.real n,cast_nonneg.real m]) l
+  have v := mul_le_mul_of_nonneg_left.real _ _ _ j (cast_nonneg.real g)
+  have r := stair.energy.radius p t K g hp pt
+  have nn : 0≤gi.local_norm p K t g
+    unfold gi.local_norm
+    exact mul_nonneg.real _ _ (mul_nonneg.real _ _ (cast_nonneg.real K) (cast_nonneg.real t)) (sqrt_nonneg (2*(g:ℝ)*((K:ℝ)*log (p:ℝ))))
+  nlinarith

@@ -1,0 +1,6 @@
+import modular.taylor_cyclic_image
+
+#axioms tz.at_image
+#axioms tz.active
+#axioms tz.at_scalar
+#axioms tz.independent

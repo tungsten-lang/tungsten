@@ -1,0 +1,43 @@
+-- Two bounded readings in the same coordinates. Only their
+-- equality on the intersection of the two flags is needed.
+import modular.graded_shared_vector_image
+import modular.graded_cramer_radius
+
+-> cuwa.bounded_readings (n b p : ℕ) (B : ℝ) (s : ℂ → ℂ) (A : ℕ → ℕ → ℂ) : Prop :=
+  ∃ L T : ℕ → ℕ → ℂ, cmat.det p L=complex.one ∧
+    (∀ i<p, ∀ j<p, complex.abs (L i j)≤B) ∧ (∀ i<p, ∀ j<p, complex.abs (T i j)≤B) ∧
+    ∀ u, cuwa.flag_span n b p u → cuwa.flag_span n b p (cmat.apply n A u) →
+      ∀ i<p, cmat.apply p L (cuwa.flag_reading b s (cmat.apply n A u)) i=cmat.apply p T (cuwa.flag_reading b s u) i
+
++ cuwa.bounded_readings.bound (n b k d j : ℕ) (len : n=b+(2*k+1)) (le : d≤k+1)
+    (H A : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H) (hj : j<k+1) (lo : d≤j)
+    (v : ℕ → ℂ) (supp : cuwa.flag_span n b d v)
+    (eq : ∀ i<n, (i<b ∨ b+k<i) → cmat.apply n A v i=A i (b+j))
+    (B : ℝ) (pos : 0≤B) (s : ℂ → ℂ) (aut : cfield_aut s)
+    (box : ∀ i<k+1, ∀ j<k+1, complex.abs (s (cuwa.frame_product n b H A i j))≤B)
+    (data : cuwa.bounded_readings n b (k+1) B s A) (i : ℕ) (hi : i<k) :
+    complex.abs (s (cmat.row_residual d (cuwa.frame_product n b H A) (cuwa.top_rows b A) i j))≤
+      ((((k+1+d:ℕ):ℝ)*B)^(k+1+d))
+  have sol : ∀ l<d, cmat.apply d (cuwa.frame_product n b H A) (fun t => v (b+t)) l=cuwa.frame_product n b H A l j
+    intro l hl; exact cuwa.flag_span.product n b k d len le H A pair j hj v supp eq l (by omega)
+  obtain ⟨L,T,det,l,t,read⟩ := data
+  obtain ⟨a,c⟩ := cuwa.tail_vector.shared n b k d j (by omega) le hj A v supp eq
+  have first : ∀ r<k+1, complex.abs (complex.add (cmat.apply (k+1) L (cuwa.flag_reading b s (cmat.apply n A (cuwa.tail_vector b j v))) r) (cmat.apply d T (cuwa.flag_reading b s v) r))≤B
+    intro r hr
+    rw [read _ a c r hr,cuwa.tail_vector.read n b (k+1) d j (by omega) le hj s aut T v supp r]
+    exact t r hr j hj
+  have second : ∀ r<d, complex.abs (cmat.apply d (cmat.map s (cuwa.frame_product n b H A)) (cuwa.flag_reading b s v) r)≤B
+    intro r hr
+    have e : s (cmat.apply d (cuwa.frame_product n b H A) (fun t => v (b+t)) r)=cmat.apply d (cmat.map s (cuwa.frame_product n b H A)) (cuwa.flag_reading b s v) r
+      unfold cmat.apply cmat.map; rw [cfield_aut.csum s aut]; apply csum.congr; intro t ht; unfold cuwa.flag_reading; rw [aut.2.2.1]
+    rw [←e,sol r hr]
+    exact box r (by omega) j hj
+  have entries : ∀ r<d, ∀ u<d, complex.abs (cmat.map s (cuwa.frame_product n b H A) r u)≤B
+    intro r hr u hu; exact box r (by omega) u (by omega)
+  have slice : ∀ r<k+1, ∀ u<d, complex.abs (T r u)≤B
+    intro r hr u hu; exact t r hr u (by omega)
+  have res := cmat.cramer_pair (k+1) d L T (cmat.map s (cuwa.frame_product n b H A)) (cuwa.flag_reading b s (cmat.apply n A (cuwa.tail_vector b j v))) (cuwa.flag_reading b s v) det B pos l slice entries first second i (by omega)
+  unfold cuwa.flag_reading at res
+  rw [cuwa.tail_vector.apply n b j (by omega)] at res
+  rw [cuwa.flag_span.residual n b d (by omega) _ A i j v supp sol,aut.2.2.1,cfield_aut.det s aut]
+  exact res

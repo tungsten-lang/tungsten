@@ -1,0 +1,12 @@
+import modular.hua_corner_blocks
+
+#axioms hua.slide.bound
+#axioms hua.slide.injective
+#axioms cmat.hua_block.regular
+#axioms hua.slide.inner
+#axioms hua.slide.outer
+#axioms hua.interior
+#axioms hua.border_right
+#axioms hua.border_bottom
+#axioms hua.border_corner
+#axioms hua.border.det

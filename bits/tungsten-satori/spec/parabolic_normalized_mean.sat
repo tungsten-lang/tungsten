@@ -1,0 +1,5 @@
+import modular.parabolic_normalized_mean
+
+#axioms hn.weight
+#axioms hn.normalize
+#axioms hn.average

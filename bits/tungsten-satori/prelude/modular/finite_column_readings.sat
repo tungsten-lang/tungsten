@@ -1,0 +1,42 @@
+-- Use the same generator choices across all pairs in a list.
+import modular.finite_column_labels
+
+-> frame_ring.reduction (E : ℂ → Prop) (p h : ℕ) (Y R S : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  frame_ring.matrix E h p R ∧ frame_ring.matrix E p h S ∧
+    ∀ w, ∀ i<p, ∀ j<h, cmat.mul p (cmat.mul h (Y w) (R w)) (S w) i j=Y w i j
+
++ frame_ring.reduction.list (E : ℂ → Prop) (F : frame_ring.base E) (p h n : ℕ)
+    (Y : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : ∀ i<n, frame_ring.matrix E p h (Y i)) :
+    ∃ R S, ∀ i<n, frame_ring.reduction E p h (Y i) (R i) (S i)
+  set P := fun i R => ∃ S, frame_ring.reduction E p h (Y i) R S with hP
+  set R := fun i => choice (P i) with hR
+  have e : ∀ i<n, P i (R i)
+    intro i hi; rw [hR]; apply choice.spec; rw [hP]; exact frame_ring.matrix.generators E F p h _ (a i hi)
+  rw [hP] at e
+  exact ⟨R,fun i => choice (frame_ring.reduction E p h (Y i) (R i)),fun i hi => choice.spec _ (e i hi)⟩
+
+-> frame_ring.image_bound (E : ℂ → Prop) (p q h : ℕ) (K Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : ℝ) : Prop :=
+  ∃ D v, fher.frame E h h D ∧ frame_ring.matrix E h h D ∧ clmn.frame_index E h D v ∧ v≤x ∧
+    frame_ring.mod_cols E p q h K (frame_ring.prod h Y D) frame_ring.zero
+
++ frame_ring.reduction.codes (N0 d s p q h n : ℕ) (par : cm_params N0 d)
+    (K : (ℂ → ℝ) → ℕ → ℕ → ℂ) (Y R S : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (red : ∀ i<n, frame_ring.reduction (cm_field d (cm_N1 N0 s)) p h (Y i) (R i) (S i))
+    (x : ℕ → ℝ) (cost : ∀ i<n, frame_ring.image_bound (cm_field d (cm_N1 N0 s)) p q h K (Y i) (x i))
+    (L : ℕ → ℕ) (label : ∀ i<n, ∀ j<n, L i=L j → frame_ring.mod_cols (cm_field d (cm_N1 N0 s)) p q p K
+      (frame_ring.prod h (Y i) (R i)) (frame_ring.prod h (Y j) (R j))) :
+    fin_filter.codes n h L (fun i j => frame_ring.mod_cols (cm_field d (cm_N1 N0 s)) p q h K (Y i) (Y j)) x
+  intro i hi
+  have F := frame_ring.cm N0 d s par
+  obtain ⟨D,v,fr,int,idx,le,small⟩ := cost i hi
+  obtain ⟨m,pos,eq,c,bd,hit⟩ := clmn.frame_index.digits N0 d s h h par D fr int v idx
+  have a : ∀ j<n, frame_ring.matrix (cm_field d (cm_N1 N0 s)) h h (frame_ring.prod p (R i) (S j))
+    intro j hj; exact frame_ring.matrix.mul _ F h p h _ _ (red i hi).1 (red j hj).2.1
+  have b : ∀ j<n, L j=L i → frame_ring.mod_cols (cm_field d (cm_N1 N0 s)) p q h K (Y j)
+      (frame_ring.prod p (frame_ring.prod h (Y i) (R i)) (S j))
+    intro j hj e
+    exact frame_ring.mod_cols.generated _ F p q h K (Y j) (frame_ring.prod h (Y j) (R j)) _ (S j) (red j hj).2.1 (red j hj).2.2 (label j hj i hi e)
+  refine ⟨m,pos,by rw [eq]; exact le,fun j => c (frame_ring.prod p (R i) (S j)),?_,?_⟩
+  · intro j hj same; exact bd _ (a j hj)
+  intro j hj k hk u w same
+  exact frame_ring.mod_cols.compare _ F p q h K (Y i) (Y j) (Y k) (S j) (S k) (R i) D (b j hj u) (b k hk w) small (hit _ _ (a j hj) (a k hk) same)

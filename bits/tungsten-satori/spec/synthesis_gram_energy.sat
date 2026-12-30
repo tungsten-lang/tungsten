@@ -1,0 +1,5 @@
+import modular.synthesis_gram_energy
+
+#axioms cmat.weighted_hs.real_bound
+#axioms cmat.weighted_hs.pairing
+#axioms amp.grid_bound.hs

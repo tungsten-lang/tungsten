@@ -1,0 +1,31 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The lattice intersection describes exactly the finite
+-- polynomials satisfying each original Taylor constraint.
+import modular.affine_chart_grids
+
++ ez.membership (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (n : ℕ) (g : ez.list P H L n) (k : ℕ) (x : ℕ → σ) :
+    P.mem (ez.D P E H L E.top n k) x ↔ ez.poly P.A k x ∧
+      ∀ i<n, ∀ j<k, ez.Y H L i j (ez.jet P.A i k x j)
+  unfold ez.D;rw [ez.top P E b,ez.keep_mem P b.1 P.all H L n k x g,b.1.2.1.1]
+  constructor
+  · intro h;refine ⟨h.1,?_⟩;intro i t j u
+    have f := (h.2 i t).2 j u
+    rw [ez.index] at f;exact f
+  intro h;refine ⟨h.1,?_⟩;intro i t;refine ⟨h.1,?_⟩
+  intro j u;rw [ez.index];exact h.2 i t j u
+
++ ez.original (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (C : SectionChart α σ) (K : ResidueCone α) (X : ℕ → α) (c : ℝ)
+    (L : ℕ → ℕ) (n : ℕ) (h : ez.valid P C K X c L n) (d : ℕ) (x : ℕ → σ) :
+    P.mem (ez.D P E (ez.rows C X c c) L E.top n (d+1)) x ↔
+    ez.poly P.A (d+1) x ∧ bz.gamma C.J C.H n X c L d x
+  rw [ez.membership P E b _ _ _ (ez.coarse_list P C K X c L n h)]
+  have p := h.2.2.2.1
+  have e := h.2.2.1.1
+  constructor
+  · intro z;refine ⟨z.1,?_⟩;intro i t j u
+    have f := z.2 i t j (by omega)
+    unfold ez.Y ez.rows ez.jet at f;rw [bz.fixed c p,e] at f;exact f
+  intro z;refine ⟨z.1,?_⟩;intro i t j u
+  unfold ez.Y ez.rows ez.jet;rw [bz.fixed c p,e];exact z.2 i t j (by omega)

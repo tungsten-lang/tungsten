@@ -1,0 +1,8 @@
+import modular.opposite_minor_rotation
+
+#axioms ktype.diag.adj
+#axioms ktype.column
+#axioms ktype.turn.cancel
+#axioms ktype.turn.counter
+#axioms ktype.turn.adj_right
+#axioms ktype.band.den

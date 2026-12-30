@@ -1,0 +1,6 @@
+import modular.period_sheet_indicators
+
+#axioms sx.slope
+#axioms sx.constant
+#axioms sx.mask.good
+#axioms sx.band

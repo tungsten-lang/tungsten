@@ -1,0 +1,78 @@
+-- The turns for m and -m multiply to a scalar. Conjugating
+-- by one turn is therefore inverse conjugation by the other.
+import modular.circle_minor_modes
+
++ ktype.diag.adj (d : ℕ → ℂ) :
+    cmat.adj (cmat.diag d)=cmat.diag (fun i => complex.conj (d i))
+  funext i;funext j;unfold cmat.adj cmat.diag;by_cases a : i=j
+  · rw [a,if_pos (by omega),if_pos (by omega)]
+  rw [if_neg (by omega),if_neg a];apply complex.ext <;> simp
+
++ ktype.column (n : ℕ) (d : ℕ → ℂ) (A : Mat n n) (i j : ℕ) (hj : j<n) :
+    cmat.mul n A (cmat.diag d) i j=complex.mul (A i j) (d j)
+  unfold cmat.mul cmat.diag
+  rw [←csum.single n j (fun k => complex.mul (A i k) (d j)) hj]
+  apply csum.congr;intro k hk;by_cases e : k=j
+  · rw [e,if_pos (by rfl),if_pos (by rfl)]
+  rw [if_neg (by omega),if_neg e,complex.mul_zero]
+
++ ktype.turn.cancel (a b c d y : ℂ) (r : complex.mul a b=complex.mul c d)
+    (u : complex.mul (complex.conj a) a=complex.one) (v : complex.mul (complex.conj d) d=complex.one) :
+    complex.mul (complex.mul (complex.conj a) y) c=complex.mul (complex.mul b y) (complex.conj d)
+  calc
+    complex.mul (complex.mul (complex.conj a) y) c=complex.mul (complex.mul (complex.mul (complex.conj a) y) c) (complex.mul (complex.conj d) d) := by rw [v,complex.mul_one]
+    _ = complex.mul (complex.mul (complex.mul (complex.conj a) y) (complex.conj d)) (complex.mul c d) := by ring
+    _ = complex.mul (complex.mul (complex.mul (complex.conj a) a) (complex.mul b y)) (complex.conj d) := by rw [←r];ring
+    _ = complex.mul (complex.mul b y) (complex.conj d) := by rw [u,complex.one_mul]
+
++ ktype.turn.counter (n : ℕ) (m : ℕ → ℤ) (B : Mat n n) (z : ℂ) (u : complex.abs z=1) :
+    let D := ktype.turn n m z in
+    let E := ktype.turn n (fun i => -m i) z in
+    cmat.eq_on n (cmat.mul n (cmat.mul n (cmat.adj D) B) D) (cmat.mul n (cmat.mul n E B) (cmat.adj E))
+  intro i hi j hj
+  set p := hmat.int_max_of n m with hp
+  set q := hmat.int_max_of n (fun i => -m i) with hq
+  have t : ∀ i<n, 0≤p-m i ∧ 0≤q-(-m i)
+    intro k hk;rw [hp,hq]
+    omega [(hmat.int_max_of_spec n (by omega) m).1 k hk,(hmat.int_max_of_spec n (by omega) (fun i => -m i)).1 k hk]
+  have s : ktype.exponent p m i+ktype.exponent q (fun i => -m i) i=ktype.exponent p m j+ktype.exponent q (fun i => -m i) j
+    unfold ktype.exponent
+    omega [int_of_nat_of_int _ (t i hi).1,int_of_nat_of_int _ (t j hj).1,int_of_nat_of_int _ (t i hi).2,int_of_nat_of_int _ (t j hj).2]
+  have h : ∀ k, complex.mul (complex.conj (cpow_nat z k)) (cpow_nat z k)=complex.one
+    intro k;rw [complex.conj_mul_self_eq,←complex.abs_sq,hmat.abs_cpow_nat,u,one_pow.real,one_mul.real,complex.of_real_one]
+  unfold ktype.turn ktype.torus
+  rw [←hp,←hq,ktype.diag.adj,ktype.diag.adj,ktype.column n _ _ i j hj,ktype.column n _ _ i j hj,ktype.row n _ _ i j hi,ktype.row n _ _ i j hi]
+  apply ktype.turn.cancel
+  · rw [←cpow_nat.add,←cpow_nat.add,s]
+  · exact h _
+  exact h _
+
++ ktype.turn.adj_right (n : ℕ) (w m : ℕ → ℤ) (A : Mat n n) (z : ℂ) (a : cmat.det n A≠complex.zero) (u : complex.abs z=1) :
+    hmat.weight_minors n w (cmat.mul n A (cmat.adj (ktype.turn n m z)))=
+    complex.mul (hmat.weight_minors n w A) (complex.conj (hmat.weight_minors n w (ktype.turn n m z)))
+  have c := ktype.turn.compact n (fun _ => 1) m z u
+  have h := cmat.det_unitary_norm_sq n (cmat.adj (ktype.turn n m z)) c.2.2
+  have b : cmat.det n (cmat.adj (ktype.turn n m z))≠complex.zero
+    intro e;rw [(complex.norm_sq_eq_zero _).mpr e] at h;linarith
+  rw [←hmat.weight_minors.adjoint];unfold ktype.turn ktype.torus at b ⊢
+  rw [ktype.diag.adj] at b ⊢;exact ktype.right n w A _ a b
+
+-> ktype.orbit (n : ℕ) (B x : Mat n n) : Mat n n := cmat.mul n (cmat.mul n (cmat.adj x) B) x
+
++ ktype.band.den (n : ℕ) (m : ℕ → ℤ) (A B : Mat n n)
+    (dim : 1≤n) (a : cmat.det n A≠complex.zero) (b : cmat.det n B≠complex.zero) :
+    let w := fun i => -m i in
+    ktype.band (ktype.span n w w)
+      (fun z => hmat.weight_minors n w (cmat.mul n A (ktype.orbit n B (ktype.turn n m z))))
+      (complex.mul (hmat.weight_minors n w A) (hmat.weight_minors n w B))
+  set w := fun i => -m i with hw
+  have r : ktype.refines n w w := by intro i hi j hj e;exact e
+  have h := ktype.band.minor n w w A B dim r a b
+  apply ktype.band.change _ _ _ _ h;intro z u
+  have e := ktype.turn.counter n m B z u
+  rw [←hw] at e
+  have q := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n A) e
+  have d := cmat.compact.regular n _ _ (ktype.turn.compact n (fun _ => 1) w z u)
+  have v : cmat.det n (cmat.mul n A (cmat.mul n (ktype.turn n w z) B))≠complex.zero
+    rw [cmat.det_mul,cmat.det_mul];exact complex.mul_ne_zero _ _ a (complex.mul_ne_zero _ _ d b)
+  unfold ktype.orbit;rw [hmat.weight_minors.congr n w _ _ q,←cmat.mul.assoc n A (cmat.mul n (ktype.turn n w z) B) (cmat.adj (ktype.turn n w z)),ktype.turn.adj_right n w w _ z v u,complex.mul_comm]

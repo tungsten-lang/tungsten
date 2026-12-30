@@ -1,0 +1,61 @@
+-- The denominator only has to be continuous on the set
+-- where the numerator is nonzero.
+import modular.compact_group_quadrature
+
++ packing.share.range (x a : ℝ) (p : 0≤x) :
+    0≤(1/max 1 a)*x ∧ (1/max 1 a)*x≤x
+  have m := le_max_left.real 1 a
+  have v : 0<1/max 1 a := one_div_pos.real _ (by linarith)
+  have b : 1/max 1 a≤1 := by apply (div_le_iff.real _ _ _ (by linarith)).mpr; linarith
+  exact ⟨mul_nonneg.real _ _ (by linarith) p,by linarith [mul_le_mul_of_nonneg_right.real _ _ _ b p]⟩
+
++ packing.share.increase (x y a b δ : ℝ) (p : 0≤y) (q : y≤1) (d : 0<δ)
+    (h : x≤y+δ) (j : b≤a+δ) :
+    (1/max 1 a)*x≤(1/max 1 b)*y+2*δ
+  set r := max 1 a with hr
+  set s := max 1 b with hs
+  have u : 1≤r := by rw [hr]; exact le_max_left.real _ _
+  have v : 1≤s := by rw [hs]; exact le_max_left.real _ _
+  have k : s≤r+δ
+    rw [hs]; apply max_le.real
+    · linarith
+    rw [hr]; linarith [le_max_right.real 1 a]
+  have l : 0≤(1/s)*y ∧ (1/s)*y≤y := by rw [hs]; exact packing.share.range y b p
+  have e : r*((1/r)*x)=x := by rw [←mul_assoc.real,mul_comm.real r,mul_div_cancel.real _ _ (by linarith)]; ring
+  have f : s*((1/s)*y)=y := by rw [←mul_assoc.real,mul_comm.real s,mul_div_cancel.real _ _ (by linarith)]; ring
+  by_contra no
+  have bad := mul_lt_mul_of_pos_left.real _ _ r (not_le.real _ _ no) (by linarith)
+  have m := mul_le_mul_of_nonneg_right.real _ _ _ k l.1
+  have n := mul_le_mul_of_nonneg_left.real _ _ δ (le_trans.real _ _ _ l.2 q) (by linarith)
+  linarith [mul_le_mul_of_nonneg_right.real _ _ δ u (by linarith)]
+
++ packing.continuous.divide (C : α → Prop) (E : ℕ → α → α → Prop)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (h m : α → ℝ) (range : ∀ x, C x → 0≤h x ∧ h x≤1)
+    (a : packing.continuous C E h) (b : packing.continuous (fun x => C x ∧ h x≠0) E m) :
+    packing.continuous C E (fun x => (1/max 1 (m x))*h x)
+  intro ε p
+  obtain ⟨i,u⟩ := a (ε/2) (by linarith)
+  obtain ⟨j,v⟩ := b (ε/2) (by linarith)
+  refine ⟨i+j,?_⟩; intro t ht x y cx cy xy
+  have g := u t (by omega) x y cx cy xy
+  have rx := packing.share.range (h x) (m x) (range x cx).1
+  have ry := packing.share.range (h y) (m y) (range y cy).1
+  by_cases nx : h x=0
+  · linarith [rx.2,ry.1]
+  by_cases ny : h y=0
+  · linarith [rx.2,ry.1]
+  have d := v t (by omega) y x ⟨cy,ny⟩ ⟨cx,nx⟩ (sym t x y cx cy xy)
+  linarith [packing.share.increase (h x) (h y) (m x) (m y) (ε/2) (range y cy).1 (range y cy).2 (by linarith) g d]
+
++ packing.continuous.sum (C : α → Prop) (E : ℕ → α → α → Prop) (n : ℕ) (f : ℕ → α → ℝ)
+    (h : ∀ i<n, packing.continuous C E (f i)) :
+    packing.continuous C E (fun x => ∑ i<n, f i x)
+  induction n with h k ih h
+  · intro ε p; refine ⟨0,?_⟩; intro t ht x y cx cy xy; rw [sum_below_zero,sum_below_zero]; linarith
+  intro ε p
+  obtain ⟨i,u⟩ := ih (by intro j hj; exact h j (by omega)) (ε/2) (by linarith)
+  obtain ⟨j,v⟩ := h k (by omega) (ε/2) (by linarith)
+  refine ⟨i+j,?_⟩; intro t ht x y cx cy xy
+  rw [succ_eq_add_one.nat,sum_below_succ,sum_below_succ]
+  linarith [u t (by omega) x y cx cy xy,v t (by omega) x y cx cy xy]

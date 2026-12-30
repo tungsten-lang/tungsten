@@ -1,0 +1,6 @@
+import modular.principal_cayley_chart
+
+#axioms cuwa.position.det_one
+#axioms cuwa.position.madd
+#axioms cuwa.position.msub
+#axioms cuwa.position.cayley_level

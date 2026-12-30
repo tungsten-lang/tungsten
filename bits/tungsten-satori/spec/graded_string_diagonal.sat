@@ -1,0 +1,4 @@
+import modular.graded_string_diagonal
+
+#axioms cuwa.string_grade.at
+#axioms cuwa.band.entry

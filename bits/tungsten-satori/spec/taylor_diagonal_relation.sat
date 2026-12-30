@@ -1,0 +1,6 @@
+import modular.taylor_diagonal_relation
+
+#axioms sz.cancel
+#axioms sz.diagonal
+#axioms sz.scale
+#axioms sz.slope

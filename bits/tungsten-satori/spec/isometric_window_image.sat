@@ -1,0 +1,12 @@
+import modular.isometric_window_image
+
+#axioms AmpRule.push.size
+#axioms AmpRule.push.point
+#axioms AmpRule.push.weight
+#axioms AmpRule.push.sum
+#axioms AmpRule.push.rescale
+#axioms AmpRule.push.mass
+#axioms packing.isometry.window
+#axioms packing.rescaled.push
+#axioms packing.isometry.pull_test
+#axioms packing.rescaled.push_sum

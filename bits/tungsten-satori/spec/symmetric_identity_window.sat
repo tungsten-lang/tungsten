@@ -1,0 +1,4 @@
+import modular.symmetric_identity_window
+
+#axioms fgl.arch.ball.origin
+#axioms fgl.arch.ball.inside

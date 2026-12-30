@@ -1,0 +1,5 @@
+import modular.hua_color_partition
+
+#axioms hua.sum_enum
+#axioms hua.sum_colors
+#axioms hua.grouped.of_colors

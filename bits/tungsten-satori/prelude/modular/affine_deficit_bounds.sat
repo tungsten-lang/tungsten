@@ -1,0 +1,36 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Section spaces are right adjoints to generation. Their
+-- intersection is contained in the sections of the meet.
+import modular.affine_pullback_levels
+import modular.affine_generated_degree
+
++ hz.nonnegative (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E) (x : τ)
+    (k : ℕ) : 0≤ez.deficit P E x k
+  unfold ez.deficit cz.deficit
+  induction k with k ih
+  · have w : P.B.rank (E.sec x 0)=0
+      apply b.1.1.2.2.2.2.2.2
+      intro z h j;exact b.2.2.2.2.1 x 0 z h j (by omega)
+    unfold ez.dims;rw [w];linarith
+  rw [succ_eq_add_one.nat,cast_add.real,cast_one.real]
+  linarith [ez.less P E b x k]
+
++ hz.intersection (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (x y : τ) (k : ℕ) :
+    P.B.le (P.B.cap (E.sec x k) (E.sec y k)) (E.sec (E.cap x y) k)
+  have z := b.1.1.2.1.2.1 (E.sec x k) (E.sec y k)
+  have u : ez.small P k (P.B.cap (E.sec x k) (E.sec y k))
+    intro v t;exact b.2.2.2.2.1 x k v ((b.1.1.2.2.1 _ _).mp z.1 v t)
+  have t := b.2.2.2.2.2.1 k _ u
+  exact (t _).mp ((b.2.1.2.2.2.2 x y).2.2 _ ((t x).mpr z.1) ((t y).mpr z.2))
+
++ hz.sum_rank (P : JetGeometry σ η) (a : ez.spaces P) (U V W : η)
+    (u : P.B.le U W) (v : P.B.le V W) :
+    P.B.rank U+P.B.rank V≤P.B.rank W+P.B.rank (P.B.cap U V)
+  have b := a.2.1
+  have eq : P.B.cap W V=V
+    apply a.2.2.2.1;intro x;rw [ez.meet P a]
+    exact ⟨fun t => t.2,fun t => ⟨(a.2.2.1 _ _).mp v x t,t⟩⟩
+  have f := b.2.2.2.2.2.2.1
+  have h := f W V;rw [eq] at h
+  linarith [f U V,b.1 _ _ (b.2.2.2.1 U W V u)]

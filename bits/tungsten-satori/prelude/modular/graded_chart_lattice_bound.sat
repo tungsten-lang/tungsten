@@ -1,0 +1,37 @@
+-- The archimedean estimate and the finite divisibility test
+-- concern exactly the same pair of lifted complementary lattices.
+import modular.graded_chart_local_pairing
+import modular.graded_chart_lattice
+
+-> cuwa.chart_divisibility (E : ℂ → Prop) (n b k m g : ℕ) (c : ℂ)
+    (A Z U F : ℕ → ℕ → ℂ) (J : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ X X', cuwa.chart_lifts E n b k m A U J X → cuwa.chart_lifts E n b k m Z F J X' →
+    frame_ring.matrix E m m (cuwa.chart_pairing b g c U F X X')
+
++ cuwa.chart_partition.lattice_bound (N0 d s N g n b k p q m : ℕ) (par : cm_params N0 d)
+    (pos : 1≤g) (lev : 1≤N)
+    (A Z U F B W Y : ℕ → ℕ → ℂ) (J : (ℂ → ℝ) → ℕ → ℕ → ℂ) (r t : ℕ → ℕ)
+    (u : fgl.isometry (cm_field d (cm_N1 N0 s)) (b+1) (cuwa.middle_metric b (complex.of_real (N:ℝ))) U)
+    (v : fgl.isometry (cm_field d (cm_N1 N0 s)) (b+1) (cuwa.middle_metric b (complex.of_real (N:ℝ))) F)
+    (rank : cmat.rank_minor (b+1) (cuwa.mixed (b+1) (cuwa.middle_metric b (complex.of_real (N:ℝ))) U F) m r t)
+    (part : cuwa.chart_partition (cm_field d (cm_N1 N0 s)) b p q m (complex.of_real (N:ℝ)) U F B W Y r)
+    (div : cuwa.chart_divisibility (cm_field d (cm_N1 N0 s)) n b k m g (complex.of_real (N:ℝ)) A Z U F J)
+    (x y : ℝ)
+    (a : cuwa.shifted_lattice d (cm_N1 N0 s) N n b k (p+q) m A U (cmat.from_cols p (cuwa.flat_cols b B) W) Y J x)
+    (z : cuwa.shifted_lattice d (cm_N1 N0 s) N n b k (p+q) m Z F (cmat.from_cols p (cuwa.flat_cols b B) W) Y J y) :
+    let f := euler_totient (cm_N1 N0 s) in
+    (((g:ℝ)^m)^(2*f))^2≤(((2:ℝ)^m)^(2*f))^2*(x*y)
+  have ok := ctf.field_ok_of_params N0 d s par
+  have f := cm_field.subfield _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have star := cm_field.conj_closed _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have nz : complex.of_real (N:ℝ)≠complex.zero := ccm_box.den_ne_zero N lev
+  have reg := cuwa.chart_partition.regular _ f star b p q m _ (csubfield.of_nat_mem _ f N) nz U F B W Y r t u v rank part
+  have e := (cuwa.chart_partition.difference _ f b p q m _ U F B W Y r t u v nz rank part).1
+  obtain ⟨H,X,hx,h,_,ix,left,ex⟩ := a
+  obtain ⟨C,R,cy,c,_,iy,right,ey⟩ := z
+  have int := div _ _ left right
+  have shift := cuwa.chart_pairing.shift _ f b g (p+q) m _ U F (cmat.from_cols p (cuwa.flat_cols b B) W) Y u v e X R H C
+  rw [shift] at int
+  unfold cuwa.chart_partition at part
+  have bound := cuwa.chart_difference.discriminants N0 d s N b m g par pos U F Y u v part.last.1 reg H C hx cy h c ix iy int
+  rw [ex,ey] at bound; exact bound

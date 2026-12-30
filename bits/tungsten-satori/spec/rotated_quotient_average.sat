@@ -1,0 +1,5 @@
+import modular.rotated_quotient_average
+
+#axioms ktype.band.err
+#axioms ktype.band.quot
+#axioms ktype.avg.quot

@@ -1,0 +1,69 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Two sheets in period coordinates. The index k always refers to the
+-- low period. The matching high period uses its Frobenius image.
+-- The constants include the rest of the period outside (1,10].
+import modular.gaussian_period_induction
+
+-> pw.atom (τ : ℕ) (s : ℝ) (d : ℝ → ℝ) (k : ℕ) (u : ℝ) : ℝ :=
+  if k=τ ∧ 1<u ∧ u≤10 then s*(u*d u) else 0
+
+-> pw.sub (a b : ℕ → ℝ → ℝ) (k : ℕ) (u : ℝ) : ℝ :=
+  if b k u≤a k u then a k u-b k u else 0
+
+-- Truncate by the next stair, using the zero extension for u≤1.
+-> pw.clip (s : ℝ) (a : ℕ → ℝ → ℝ) (k : ℕ) (u : ℝ) : ℝ :=
+  if 1<u then (if a k u≤s*u then a k u else s*u) else 0
+
+-- A small class of bounded measurable nonnegative weights.
+-> pw.closed (P : (ℕ → ℝ → ℝ) → Prop) : Prop :=
+  (∀ s : ℝ, 0≤s → P (fun _ _ => s)) ∧
+  (∀ τ s d, 0≤s → steps.finite d → (∀ u, 0≤d u) → P (pw.atom τ s d)) ∧
+  (∀ a b, P a → P b → P (fun k u => a k u+b k u)) ∧
+  (∀ a b, P a → P b → P (pw.sub a b)) ∧ ∀ s : ℝ, 0≤s → ∀ a, P a → P (pw.clip s a)
+
+-> pw.good (a : ℕ → ℝ → ℝ) : Prop := ∀ P, pw.closed P → P a
+
++ pw.const (s : ℝ) (ns : 0≤s) : pw.good (fun _ _ => s)
+  intro P h;exact h.1 s ns
+
++ pw.single (τ : ℕ) (s : ℝ) (d : ℝ → ℝ) (ns : 0≤s) (f : steps.finite d) (n : ∀ u, 0≤d u) :
+    pw.good (pw.atom τ s d)
+  intro P h;exact h.2.1 τ s d ns f n
+
++ pw.plus (a b : ℕ → ℝ → ℝ) (ha : pw.good a) (hb : pw.good b) :
+    pw.good (fun k u => a k u+b k u)
+  intro P h;exact h.2.2.1 a b (ha P h) (hb P h)
+
++ pw.cut (a b : ℕ → ℝ → ℝ) (ha : pw.good a) (hb : pw.good b) : pw.good (pw.sub a b)
+  intro P h;exact h.2.2.2.1 a b (ha P h) (hb P h)
+
++ pw.clip.good (s : ℝ) (ns : 0≤s) (a : ℕ → ℝ → ℝ) (ha : pw.good a) : pw.good (pw.clip s a)
+  intro P h;exact h.2.2.2.2 s ns a (ha P h)
+
++ pw.nonneg (a : ℕ → ℝ → ℝ) (ha : pw.good a) (k : ℕ) (u : ℝ) : 0≤a k u
+  apply ha (fun b => 0≤b k u)
+  refine ⟨by intro s hs;exact hs,?_,?_,?_,?_⟩
+  · intro τ s d ns f n;unfold pw.atom
+    by_cases c : k=τ ∧ 1<u ∧ u≤10
+    · rw [if_pos c];exact mul_nonneg.real _ _ ns (mul_nonneg.real u _ (by linarith [c.2.1]) (n u))
+    rw [if_neg c];linarith
+  · intro b c h l;linarith
+  · intro b c h l;unfold pw.sub
+    by_cases v : c k u≤b k u
+    · rw [if_pos v];linarith
+    rw [if_neg v];linarith
+  intro s ns b hb;unfold pw.clip
+  by_cases l : 1<u
+  · rw [if_pos l];by_cases e : b k u≤s*u
+    · rw [if_pos e];exact hb
+    rw [if_neg e];nlinarith
+  rw [if_neg l];linarith
+
++ pw.balance (a b : ℕ → ℝ → ℝ) (k : ℕ) (u : ℝ) :
+    pw.sub a b k u+b k u=a k u+pw.sub b a k u
+  unfold pw.sub
+  by_cases v : b k u≤a k u
+  · rw [if_pos v];by_cases t : a k u≤b k u
+    · rw [if_pos t];linarith
+    rw [if_neg t];linarith
+  rw [if_neg v,if_pos (by linarith)];linarith

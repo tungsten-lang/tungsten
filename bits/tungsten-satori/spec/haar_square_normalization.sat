@@ -1,0 +1,5 @@
+import modular.haar_square_normalization
+
+#axioms AmpRule.square.eval
+#axioms uhaar.square.bound
+#axioms uhaar.calibration

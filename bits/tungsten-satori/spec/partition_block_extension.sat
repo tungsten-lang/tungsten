@@ -1,0 +1,7 @@
+import modular.partition_block_extension
+
+#axioms ix.pull.rel
+#axioms ix.append.count
+#axioms ix.append.flat
+#axioms ix.singleton
+#axioms ix.mod.flat

@@ -1,0 +1,26 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A uniform explicit cutoff for k^d ≤ p^k. The tangent
+-- at 4(d+1) avoids summing the exponential series.
+import log_convex
+import realx
+
++ ux.log (p k d : ℝ) (hp : 2≤p) (hk : 1≤k) (hd : 0≤d)
+    (room : (4*(d+1))^2≤k) : d*log k≤k*log p
+  have a := log_le_sub_one ((1:ℝ)/2) (by linarith)
+  rw [log_div 1 2 (by linarith) (by linarith),log_one] at a
+  have b := (log_le_log 2 p (by linarith) (by linarith)).mpr hp
+  have s : 1/2≤log p := by linarith
+  have u : 0<4*(d+1) := by linarith
+  have h := log_tangent_le (4*(d+1)) k u (by linarith)
+  have l := mul_le_mul_of_nonneg_left.real _ _ (4*(d+1)) (log_le_sub_one _ u) (by linarith)
+  linarith [log_nonneg k hk,mul_le_mul_of_nonneg_left.real _ _ k s (by linarith)]
+
++ ux.power (p k d : ℕ) (hp : 2≤p) (pk : 0<k) (room : (4*((d:ℝ)+1))^2≤(k:ℝ)) : k^d≤p^k
+  have h := (cast_le.real 2 p).mpr hp
+  have l := (cast_pos.real k).mpr pk
+  have w : 0<(p:ℝ) := by linarith
+  apply (cast_le.real _ _).mp
+  rw [cast_pow.real,cast_pow.real]
+  apply (log_le_log _ _ (pow_pos.real _ d l) (pow_pos.real _ k w)).mp
+  rw [log_pow _ _ l,log_pow _ _ w]
+  exact ux.log _ _ _ h ((cast_le.real 1 k).mpr (by omega)) (cast_nonneg.real d) room

@@ -1,0 +1,5 @@
+import modular.pencil_constant_domain
+
+#axioms nz.constant
+#axioms nz.compare
+#axioms nz.fix_grid

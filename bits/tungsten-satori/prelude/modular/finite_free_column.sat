@@ -1,0 +1,32 @@
+-- A column of free entries above the last diagonal entry
+-- determines a shear. Read the last coordinate first to
+-- prove injectivity over an arbitrary finite field.
+import algebra.finite_field_lin_alg
+
+-> fmat.free_col (b : ℕ) (x : ℕ → ℕ) (i j : ℕ) : ℕ :=
+  if i<b-1 ∧ j=b-1 then x i else fmat.id i j
+
++ fmat.free_col.invertible (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
+    (F : FinField q add neg mul inv) (b : ℕ) (x : ℕ → ℕ) (small : ∀ i<b-1, x i<q) :
+    fmat.is_inv q add mul b (fmat.free_col b x)
+  have id := fmat.id_valid q add neg mul inv F b
+  have valid : fmat.valid q b (fmat.free_col b x)
+    intro i hi j hj; unfold fmat.free_col; by_cases h : i<b-1 ∧ j=b-1
+    · rw [if_pos h]; exact small i h.1
+    rw [if_neg h]; exact id i hi j hj
+  apply (fmat.is_inv_iff_inj q add neg mul inv F b _ valid).mpr
+  intro v hv zero i hi
+  have read : ∀ k<b, (k=b-1 ∨ v (b-1)=0) → v k=0
+    intro k hk last
+    rw [←fmat.apply_id q add neg mul inv F b v hv k hk,←zero k hk]
+    unfold fmat.apply; rw [fmat.sum_eq_scr_sum,fmat.sum_eq_scr_sum]
+    apply scr.sum_congr; intro j hj; unfold fmat.free_col
+    by_cases h : k<b-1 ∧ j=b-1
+    · have z : v j=0
+        rw [h.2]; cases last with e u
+        · omega
+        exact u
+      rw [if_pos h,z,FinField.mul_zero q add neg mul inv F _ (id k hk j hj),FinField.mul_zero q add neg mul inv F _ (small k h.1)]
+    rw [if_neg h]
+  have a := read (b-1) (by omega) (by left; rfl)
+  exact read i hi (by right; exact a)

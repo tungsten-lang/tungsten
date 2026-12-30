@@ -1,0 +1,217 @@
+-- Satori adaptation via abc-lean, 6b1a33c1a32933e35fb9584b09ac00f74f4eea16. See NOTICE and LICENSE.
+import modular.taylor_moving_ab_peak
+
++ ac.recover (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r) (p k : ℕ) (field : hz.field M.A p) (v m : σ) (x : ℕ → σ)
+    (poly : ez.poly M.A (p^k+1) x)
+    (gap : ∀ i, 0<i → i<p^k → ez.jet M.A 1 (p^k+1) x i=M.A.J.zero)
+    (z : ez.jet M.A 3 (p^k+1) x 0=v) (mid : ez.jet M.A 1 (p^k+1) x 0=m) :
+    x=ac.ab_interpolate M.A (p^k) v m
+  have a := o.1.1.1.1
+  have sol := ac.ab_solve M a o.1.2.2.2.1 p k field v m
+  have eq := ac.sparse M.A a p k field x poly gap
+  rw [eq,(ab.expand M.A a p k field (x 0) (x (p^k)) 3).1] at z
+  have constant := ac.back M.A a p k field (x 0) (x (p^k))
+  rw [z] at constant
+  rw [←constant] at eq
+  rw [eq,(ac.pair M.A a p k field v (x (p^k))).2] at mid
+  have rhs := sol.2.1
+  unfold ac.ab_interpolate at rhs
+  rw [(ac.pair M.A a p k field v (ab.lead M.A (p^k) v m)).2] at rhs
+  have d : x (p^k)=ab.lead M.A (p^k) v m
+    apply ac.cancel_delta M E r o p field (p^k) 1 3 (by omega)
+    have hp : 2≤p := field.1.1
+    have back : M.A.J.add (zx.times M.A.J (p-1) v) v=M.A.J.zero
+      have e : p-1+1=p := by omega
+      rw [←zx.more,e,field.2.1 _]
+    rw [←rhs] at mid
+    rw [←a.1.1 (rz.diff M.A (p^k) 1 3 (x (p^k))),←back,a.1.2.2.1,mid,←a.1.2.2.1,back,a.1.1]
+  unfold ac.ab_interpolate;rw [eq,d]
+
+-> ac.window (M : JetGeometry σ η) (C : SectionChart α σ) (X : ℕ → α)
+    (c : ℝ) (L : ℕ → ℕ) (q : ℕ) (x : ℕ → σ) : Prop :=
+  rz.all M C X c L q x ∧ ∀ i, 0<i → i<q → ez.jet M.A 1 (q+1) x i=M.A.J.zero
+
+-> ac.ends (M : JetGeometry σ η) (C : SectionChart α σ) (X : ℕ → α)
+    (c : ℝ) (L : ℕ → ℕ) (q : ℕ) (v m : σ) : Prop :=
+  ∀ i<3, C.H (X i) (((L i:ℝ)-(0:ℝ))/c) (M.A.J.add v (rz.diff M.A q i 3 (ab.lead M.A q v m))) ∧
+    C.H (X i) (((L i:ℝ)-(q:ℝ))/c) (ab.lead M.A q v m)
+
++ ac.test (M : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (a : ez.algebra M.A) (b : bz.base C K) (j : ez.stable M C) (p k : ℕ) (field : hz.field M.A p)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (v m : σ) :
+    ac.window M C X c L (p^k) (ac.ab_interpolate M.A (p^k) v m) ↔ ac.ends M C X c L (p^k) v m
+  set w := ab.lead M.A (p^k) v m with ew
+  have jets := ab.expand M.A a p k field (ac.center M.A (p^k) v w) w
+  unfold ac.ab_interpolate ac.ends;rw [←ew]
+  constructor
+  · intro pair i hi
+    have h := pair.1.2 i hi 0
+    have g := pair.1.2 i hi (p^k)
+    rw [ac.evaluate M.A a p k field v w i] at h
+    rw [(jets i).2.1] at g
+    exact ⟨h,g⟩
+  intro e
+  refine ⟨⟨?_,?_⟩,(jets 1).2.2⟩
+  · intro i hi;unfold ab.bin;rw [if_neg (by omega),if_neg (by omega)]
+  intro i hi t
+  by_cases lo : t=0
+  · rw [lo,ac.evaluate M.A a p k field v w i];exact (e i hi).1
+  by_cases top : t=p^k
+  · rw [top,(jets i).2.1];exact (e i hi).2
+  by_cases h : t<p^k
+  · rw [(jets i).2.2 t (by omega) h];exact rz.forget M C K b j _ _
+  rw [ez.end M.A i (p^k+1) _ t (by omega)];exact rz.forget M C K b j _ _
+
++ ac.image (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (o : iz.model M E r)
+    (b : bz.base C K) (j : ez.stable M C) (p k : ℕ) (field : hz.field M.A p)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (v m : σ) :
+    (∃ x, ac.window M C X c L (p^k) x ∧
+      ez.jet M.A 3 (p^k+1) x 0=v ∧ ez.jet M.A 1 (p^k+1) x 0=m) ↔
+    ac.ends M C X c L (p^k) v m
+  have a := o.1.1.1.1
+  have g := ac.test M C K a b j p k field X c L v m
+  constructor
+  · intro h;obtain ⟨x,data,z,mid⟩ := h
+    have eq := ac.recover M E r o p k field v m x data.1.1 data.2 z mid
+    rw [eq] at data;exact g.mp data
+  intro e;have sol := ac.ab_solve M a o.1.2.2.2.1 p k field v m
+  exact ⟨ac.ab_interpolate M.A (p^k) v m,g.mpr e,sol.1,sol.2.1⟩
+
++ ac.values (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (o : iz.model M E r)
+    (b : bz.base C K) (j : ez.stable M C) (p k : ℕ) (field : hz.field M.A p)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (v : σ) :
+    bz.values M.A.J (p^k) (ac.window M C X c L (p^k)) 3 v ↔
+      ∃ m, ac.ends M C X c L (p^k) v m
+  constructor
+  · intro h;obtain ⟨x,win,z⟩ := h
+    refine ⟨ez.jet M.A 1 (p^k+1) x 0,?_⟩
+    apply (ac.image M E r C K o b j p k field X c L v _).mp
+    exact ⟨x,win,z,rfl⟩
+  intro h;obtain ⟨m,e⟩ := h
+  obtain ⟨x,win,z,_⟩ := (ac.image M E r C K o b j p k field X c L v m).mpr e
+  exact ⟨x,win,z⟩
+
+-> ac.gap (M : JetGeometry σ η) (q n : ℕ) : η :=
+  nat_rec (M.all (q+1)) (fun i V => M.B.cap V (M.tube 1 (q+1) (i+1) (fun v => v=M.A.J.zero))) n
+
++ ac.gap_mem (M : JetGeometry σ η) (e : ez.ambient M) (q n : ℕ) (x : ℕ → σ) :
+    M.mem (ac.gap M q n) x ↔ ez.poly M.A (q+1) x ∧
+      ∀ i, 0<i → i≤n → ez.jet M.A 1 (q+1) x i=M.A.J.zero
+  induction n with n ih
+  · unfold ac.gap;rw [nat_rec_zero,e.2.1.1]
+    constructor
+    · intro g;refine ⟨g,?_⟩;intro i hi lim;omega
+    intro g;exact g.1
+  have step : ac.gap M q (n+1)=M.B.cap (ac.gap M q n) (M.tube 1 (q+1) (n+1) (fun v => v=M.A.J.zero))
+    rw [←succ_eq_add_one.nat n];unfold ac.gap;rw [nat_rec_succ,succ_eq_add_one.nat]
+  rw [succ_eq_add_one.nat,step,ez.meet M e.1,ih,e.2.1.2.2 _ _ _ _ e.2.1.2.1]
+  constructor
+  · intro h;refine ⟨h.1.1,?_⟩;intro i hi lim
+    by_cases last : i=n+1
+    · rw [last];exact h.2.2
+    exact h.1.2 i hi (by omega)
+  intro h;exact ⟨⟨h.1,fun i hi lo => h.2 i hi (by omega)⟩,h.1,h.2 (n+1) (by omega) (by omega)⟩
+
+-> ac.edge (M : JetGeometry σ η) (C : SectionChart α σ)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (q i : ℕ) : η :=
+  M.B.cap (M.tube i (q+1) 0 (C.H (X i) (((L i:ℝ)-(0:ℝ))/c)))
+    (M.tube i (q+1) q (C.H (X i) (((L i:ℝ)-(q:ℝ))/c)))
+
+-> ac.space (M : JetGeometry σ η) (C : SectionChart α σ)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (q : ℕ) : η :=
+  M.B.cap (ac.gap M q (q-1)) (M.B.cap (ac.edge M C X c L q 0)
+    (M.B.cap (ac.edge M C X c L q 1) (ac.edge M C X c L q 2)))
+
++ ac.edge_mem (M : JetGeometry σ η) (C : SectionChart α σ)
+    (e : ez.ambient M) (j : ez.stable M C) (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ)
+    (q i : ℕ) (x : ℕ → σ) (poly : ez.poly M.A (q+1) x) :
+    M.mem (ac.edge M C X c L q i) x ↔
+      C.H (X i) (((L i:ℝ)-(0:ℝ))/c) (ez.jet M.A i (q+1) x 0) ∧
+      C.H (X i) (((L i:ℝ)-(q:ℝ))/c) (ez.jet M.A i (q+1) x q)
+  have ok : ∀ t, M.ok (C.H (X i) t) := j.2.1 (X i)
+  unfold ac.edge
+  rw [ez.meet M e.1,e.2.1.2.2 i (q+1) 0 _ (ok (((L i:ℝ)-(0:ℝ))/c)),e.2.1.2.2 i (q+1) q _ (ok (((L i:ℝ)-(q:ℝ))/c))]
+  constructor
+  · intro g;exact ⟨g.1.2,g.2.2⟩
+  intro g;exact ⟨⟨poly,g.1⟩,poly,g.2⟩
+
++ ac.mem (M : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (e : ez.ambient M) (b : bz.base C K) (j : ez.stable M C) (p k : ℕ) (field : hz.field M.A p)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (x : ℕ → σ) :
+    M.mem (ac.space M C X c L (p^k)) x ↔ ac.window M C X c L (p^k) x
+  unfold ac.space;rw [ez.meet M e.1,ac.gap_mem M e,ez.meet M e.1,ez.meet M e.1]
+  constructor
+  · intro h
+    have poly := h.1.1
+    have gap : ∀ i, 0<i → i<p^k → ez.jet M.A 1 (p^k+1) x i=M.A.J.zero
+      intro i hi lim;exact h.1.2 i hi (by omega)
+    have sparse := ac.sparse M.A e.1.1 p k field x poly gap
+    have edges : ∀ i<3, M.mem (ac.edge M C X c L (p^k) i) x
+      intro i hi;by_cases l : i=0
+      · rw [l];exact h.2.1
+      by_cases m : i=1
+      · rw [m];exact h.2.2.1
+      have r : i=2 := by omega
+      rw [r];exact h.2.2.2
+    refine ⟨⟨poly,?_⟩,gap⟩
+    intro i hi t
+    have two := (ac.edge_mem M C e j X c L (p^k) i x poly).mp (edges i hi)
+    by_cases lo : t=0
+    · rw [lo];exact two.1
+    by_cases top : t=p^k
+    · rw [top];exact two.2
+    by_cases h0 : t<p^k
+    · rw [sparse,(ab.expand M.A e.1.1 p k field (x 0) (x (p^k)) i).2.2 t (by omega) h0]
+      exact rz.forget M C K b j _ _
+    rw [ez.end M.A i (p^k+1) _ t (by omega)];exact rz.forget M C K b j _ _
+  intro h
+  have edges : ∀ i<3, M.mem (ac.edge M C X c L (p^k) i) x
+    intro i hi;apply (ac.edge_mem M C e j X c L (p^k) i x h.1.1).mpr
+    exact ⟨h.1.2 i hi 0,h.1.2 i hi (p^k)⟩
+  exact ⟨⟨h.1.1,fun i hi lim => h.2 i hi (by omega)⟩,edges 0 (by omega),edges 1 (by omega),edges 2 (by omega)⟩
+
++ ac.generated (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (o : iz.model M E r)
+    (b : bz.base C K) (j : ez.stable M C) (p k : ℕ) (field : hz.field M.A p)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (v : σ) :
+    iz.span M E r (p^k) (ac.window M C X c L (p^k)) v ↔
+      iz.view M E r (E.gen (ac.space M C X c L (p^k))) v
+  have mem := ac.mem M C K o.1.1 b j p k field X c L
+  have small : ez.small M (p^k+1) (ac.space M C X c L (p^k))
+    intro x h;exact ((mem x).mp h).1.1
+  constructor
+  · intro t;unfold iz.span at t;cases t with a h
+    · obtain ⟨x,g,z⟩ := a
+      exact iz.image M E r o _ _ small v ⟨x,(mem x).mpr g,z⟩
+    obtain ⟨V,l,q,g⟩ := h
+    have inc : M.B.le V (ac.space M C X c L (p^k))
+      apply (o.1.1.1.2.2.1 _ _).mpr
+      intro x z;exact (mem x).mpr (q x z)
+    exact iz.mono M E r o _ _ (ez.span_mono M E o.1 _ _ _ l small inc) v g
+  intro h;unfold iz.span;right
+  exact ⟨ac.space M C X c L (p^k),small,fun x => (mem x).mp,h⟩
+
++ ac.inside (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (o : iz.model M E r)
+    (b : bz.base C K) (j : ez.stable M C) (p k : ℕ) (field : hz.field M.A p)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) :
+    M.B.le (ac.space M C X c L (p^k)) (ac.system M C X c L (p^k) 3)
+  apply (o.1.1.1.2.2.1 _ _).mpr
+  intro x h
+  have g := (ac.mem M C K o.1.1 b j p k field X c L x).mp h
+  have h0 := ac.system_mem M C o.1.1 j X c L (p^k) 3
+  have u : bz.gamma M.A.J C.H 3 X c L (p^k) x := by intro i hi t ht;exact g.1.2 i hi t
+  exact (h0 x).mpr ⟨g.1.1,u⟩
+
+-> ac.catalog (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (X : ℕ → α) (c : ℝ) (q : ℕ) : Prop :=
+  ∀ L, M.B.le (ac.space M C X c L q) (ac.system M C X c L q 3) ∧
+    (∀ x, M.mem (ac.space M C X c L q) x ↔ ac.window M C X c L q x) ∧
+    (∀ v m, (∃ x, M.mem (ac.space M C X c L q) x ∧
+      ez.jet M.A 3 (q+1) x 0=v ∧ ez.jet M.A 1 (q+1) x 0=m) ↔ ac.ends M C X c L q v m) ∧
+    (∀ v, bz.values M.A.J q (ac.window M C X c L q) 3 v ↔ ∃ m, ac.ends M C X c L q v m) ∧
+    (∀ v, iz.span M E r q (ac.window M C X c L q) v ↔ iz.view M E r (E.gen (ac.space M C X c L q)) v) ∧
+    ∀ v, iz.span M E r q (bz.gamma M.A.J C.H 3 X c L q) v ↔ iz.view M E r (E.gen (ac.system M C X c L q 3)) v

@@ -1,0 +1,19 @@
+-- Compare an unnormalized error with the one in the new coordinates.
+import modular.frobenius_metric_contraction
+import modular.translated_fiber_sums
+import modular.rotated_quadrature
+
++ cmat.pull_metric.subtract (n : ℕ) (X A B : ℕ → ℕ → ℂ) :
+    cmat.pull_metric n X (cmat.subtract A B)=cmat.subtract (cmat.pull_metric n X A) (cmat.pull_metric n X B)
+  have l : cmat.mul n (cmat.adj X) (cmat.subtract A B)=cmat.subtract (cmat.mul n (cmat.adj X) A) (cmat.mul n (cmat.adj X) B)
+    funext i; funext j; unfold cmat.subtract cmat.mul; rw [←csum.sub]; apply csum.congr; intro k hk; ring
+  funext i; funext j; unfold cmat.pull_metric; rw [l]
+  unfold cmat.mul cmat.subtract; rw [←csum.sub]; apply csum.congr; intro k hk; ring
+
++ cmat.contractive.error_energy (n : ℕ) (X A B T : ℕ → ℕ → ℂ)
+    (h : cmat.contractive n X) (eq : cmat.eq_on n (cmat.pull_metric n X B) T) :
+    cmat.frob_norm_sq n (cmat.subtract (cmat.pull_metric n X A) T)≤cmat.frob_norm_sq n (cmat.subtract A B)
+  have z : cmat.eq_on n (cmat.subtract (cmat.pull_metric n X A) T) (cmat.pull_metric n X (cmat.subtract A B))
+    rw [cmat.pull_metric.subtract]; intro i hi j hj; unfold cmat.subtract; rw [eq i hi j hj]
+  rw [cmat.frob_congr_on n _ _ z]
+  exact cmat.contractive.energy n X h _

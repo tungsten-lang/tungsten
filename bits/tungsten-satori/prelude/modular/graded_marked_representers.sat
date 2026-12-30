@@ -1,0 +1,48 @@
+-- The marked rows are represented for the positive metric by
+-- the last coordinate vector and its unitary image.
+import modular.graded_marked_minor
+import modular.graded_link_basis
+import modular.matrix_cross_gram_bound
+
++ cmat.pairing.unitary_column (n : ℕ) (G U : ℕ → ℕ → ℂ)
+    (u : cmat.is_unitary n G U) (nz : cmat.det n U≠complex.zero)
+    (i : ℕ) (hi : i<n) (x : ℕ → ℂ) :
+    cmat.pairing n G (cmat.col U i) x=cmat.apply n G (cmat.apply n (cmat.inv n U) x) i
+  have inv : cmat.eq_on n (cmat.mul n U (cmat.inv n U)) cmat.id := cmat.mul_inv_eq_id n U nz
+  have a : ∀ j<n, cmat.apply n U (cmat.apply n (cmat.inv n U) x) j=x j
+    intro j hj; exact cmat.apply.undo n U _ inv x j hj
+  rw [cmat.pairing.column,←cmat.apply.agree n _ _ x a i,←cmat.apply_mul_rect]
+  unfold cmat.apply; apply csum.congr; intro j hj; rw [u i hi j hj]
+
+-> cuwa.marked_cols (b : ℕ) (U : ℕ → ℕ → ℂ) (s : ℕ → ℕ) (i j : ℕ) : ℂ :=
+  if s j=0 then cmat.id i b else U i b
+
++ cuwa.marked_cols.mem (E : ℂ → Prop) (f : csubfield E) (b q : ℕ) (U : ℕ → ℕ → ℂ)
+    (u : cmat.gl_over E (b+1) U) (s : ℕ → ℕ) :
+    ∀ i<b+1, ∀ j<q, E (cuwa.marked_cols b U s i j)
+  intro i hi j hj; unfold cuwa.marked_cols; by_cases h : s j=0
+  · rw [if_pos h]; unfold cmat.id; by_cases e : i=b
+    · rw [if_pos e]; exact f.1.2.1
+    rw [if_neg e]; exact f.1.1
+  rw [if_neg h]; exact u.1 i hi b (by omega)
+
++ cuwa.marked_cols.row (b : ℕ) (N : ℂ) (U V : ℕ → ℕ → ℂ)
+    (u : cmat.is_unitary (b+1) (cuwa.middle_metric b N) U) (nz : cmat.det (b+1) U≠complex.zero)
+    (s : ℕ → ℕ) :
+    cmat.cross_gram (b+1) (cuwa.middle_metric b N) (cuwa.marked_cols b U s) V=
+      cuwa.rows s (cuwa.marked_matrix b N U V)
+  have read : ∀ x, cmat.apply (b+1) (cuwa.middle_metric b N) x b=complex.mul N (x b)
+    intro x; apply cuwa.row_apply (b+1) _ b b (by omega) N
+    intro j hj; unfold cuwa.middle_metric; rw [if_neg (by omega)]
+  funext i; funext j
+  have r : cuwa.rows s (cuwa.marked_matrix b N U V) i j=
+      cmat.apply (b+1) (cuwa.marked_rows b N U) (cmat.col V j) (s i)
+    unfold cuwa.rows cuwa.marked_matrix cmat.mul cmat.apply cmat.col; trivial
+  have t : (fun a => V a j)=cmat.col V j := by funext a; unfold cmat.col; trivial
+  rw [cmat.cross_gram_entry,t,r,cuwa.marked_rows.apply]; by_cases h : s i=0
+  · have l : (fun a => cuwa.marked_cols b U s a i)=cmat.col cmat.id b
+      funext a; unfold cuwa.marked_cols cmat.col; rw [if_pos h]
+    rw [l,cmat.pairing.coordinate (b+1) _ b (by omega),read,if_pos h]
+  have l : (fun a => cuwa.marked_cols b U s a i)=cmat.col U b
+    funext a; unfold cuwa.marked_cols cmat.col; rw [if_neg h]
+  rw [l,cmat.pairing.unitary_column (b+1) _ U u nz b (by omega),read,if_neg h]

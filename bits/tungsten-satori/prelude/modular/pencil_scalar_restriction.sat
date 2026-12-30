@@ -1,0 +1,41 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Comparison with checkpoint 33. On marked gradients the scalar
+-- projection and the closed graph give exactly the same value.
+import modular.pencil_gradient_sample
+
++ nz.restrict (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (o : iz.model P E r) (C : SectionChart α σ) (U : UnitPencil α δ)
+    (m : ℕ) (h : nz.base U m) (Z : StepLimit τ δ) (s : ℕ → ℕ) (p : ℕ)
+    (z : C.span=iz.span P E r) (u : bz.base C U.U) (l : bz.linear C)
+    (w : ez.stable P C) (g : hz.geometry P E p) (a : mz.model P E r p U Z C s)
+    (space : az.space U.U C.a C.H r (C.B^2)) (ap : pl.apart 4 s) (x : δ) (q : nz.mark U s x) :
+    lz.fibre P E (mz.system P E r U C p Z) U.U x=nz.view P E r U C p Z x
+  obtain ⟨d,c,i,f,k⟩ := a
+  obtain ⟨chart,j,y⟩ := mz.assemble P E r o p g.1.1.1 U h.1.1 C u w space d
+  have v : 0<E.rank E.top
+    rw [mz.speed P E r o C U.U chart b];nlinarith [u.1.1]
+  have t := mz.ultra P E r b p g.1.1.1 v Z U f
+  set A := mz.system P E r U C p Z with e
+  have core : lz.core P E r p U A
+    rw [e];exact ⟨o,g.2.2.1,g.1.1.1,h.1.1,h.1.2.1,c,t,f.1,f.2.2.2,y,i⟩
+  have tab := nz.tables P E r b o p g Z C U s m h f k _ j y z u l w c
+  have mesh : nz.mesh U s C (nz.trace P E Z (mz.realize P E r C U.U p))
+    intro L;obtain ⟨q0,v0,i0,h0⟩ := tab L
+    exact ⟨q0,v0,i0,fun n g0 => (h0 n g0).2⟩
+  have sh := nz.stable P E r o g.2.2.1 p g.1.1.1 Z U f _ y h.1.1 h.1.2.1
+  have close := nz.close _ _ _ h.1.1 h.1.2.1 c sh x (nz.dense U m h C u s ap _ mesh x q)
+  have hit : nz.graph U.U U.B (nz.trace P E Z (mz.realize P E r C U.U p)) x (lz.fibre P E A U.U x)
+    intro eps pe
+    obtain ⟨x0,w0,step,near⟩ := nz.dense U m h C u s ap _ mesh x q eps pe
+    refine ⟨x0,w0,step,near,?_⟩
+    obtain ⟨W,r0,o0,a0⟩ := step
+    have rep : lz.rep P E A x0 W := by rw [e];exact ⟨r0,o0⟩
+    have eq := (lz.projected P E r p U A core x0 W rep w0 (by rw [e];exact a0)).1
+    have choose := lz.choose P E r p U A core
+    have ne : U.U.dist (lz.fibre P E A U.U x) (lz.fibre P E A U.U x0)≤U.B.dist x x0 :=
+      lz.contract P E r p U A core x x0 _ _ (choose x) (choose x0)
+    rw [eq] at ne;linarith
+  have ds := nz.contract _ _ _ h.1.1 h.1.2.1 sh x x _ _ hit close
+  rw [h.1.2.1.1.2.1.1] at ds
+  unfold nz.view nz.map;apply h.1.1.1.2.2
+  nlinarith [h.1.1.2.2 (lz.fibre P E A U.U x) (nz.value U.U U.B (nz.trace P E Z (mz.realize P E r C U.U p)) x)]

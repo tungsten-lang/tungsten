@@ -1,0 +1,39 @@
+-- The first k coordinates receive the scalar, with the
+-- remaining coordinates left fixed.
+import modular.matrix_split_determinant
+import modular.finite_scalar_frame
+
+-> cmat.prefix_diag (k : ℕ) (z : ℂ) (i j : ℕ) : ℂ :=
+  complex.mul (if j<k then z else complex.one) (cmat.id i j)
+
++ cmat.prefix_diag.det (n k : ℕ) (le : k≤n) (z : ℂ) :
+    cmat.det n (cmat.prefix_diag k z)=cpow_nat z k
+  have a : ∀ i<k, ∀ j<k, cmat.prefix_diag k z i j=cmat.scalar_multiple z cmat.id i j
+    intro i hi j hj; unfold cmat.prefix_diag cmat.scalar_multiple; rw [if_pos hj]
+  have zero : ∀ i<k, ∀ j<n-k, cmat.prefix_diag k z i (k+j)=complex.zero
+    intro i hi j hj; unfold cmat.prefix_diag cmat.id
+    rw [if_neg (by omega),if_neg (by omega),complex.mul_zero]
+  have d : ∀ i<n-k, ∀ j<n-k, cmat.prefix_diag k z (k+i) (k+j)=cmat.id i j
+    intro i hi j hj; unfold cmat.prefix_diag; rw [if_neg (by omega),complex.one_mul]
+    unfold cmat.id; by_cases eq : i=j
+    · rw [if_pos (by omega),if_pos eq]
+    rw [if_neg (by omega),if_neg eq]
+  have r := cmat.det_lower_split k (n-k) (cmat.prefix_diag k z) (cmat.scalar_multiple z cmat.id) cmat.id a zero d
+  have e : k+(n-k)=n := by omega
+  rw [e,cmat.det_id,complex.mul_one,cmat.scalar_multiple.det_id] at r
+  exact r
+
++ cmat.prefix_diag.mul (n k : ℕ) (z : ℂ) (A : ℕ → ℕ → ℂ) (i j : ℕ) (hj : j<n) :
+    cmat.mul n A (cmat.prefix_diag k z) i j=complex.mul (if j<k then z else complex.one) (A i j)
+  rw [←cmat.mul_id_right n A i j hj]
+  unfold cmat.mul cmat.prefix_diag
+  rw [←csum.scale_left]
+  apply csum.congr; intro t ht; ring
+
++ cmat.prefix_diag.scale (n k : ℕ) (z : ℂ) (A : ℕ → ℕ → ℂ) (i j : ℕ) (hj : j<n)
+    (zero : k≤j → A i j=complex.zero) :
+    cmat.mul n A (cmat.prefix_diag k z) i j=complex.mul z (A i j)
+  rw [cmat.prefix_diag.mul n k z A i j hj]
+  by_cases yes : j<k
+  · rw [if_pos yes]
+  rw [zero (by omega),complex.mul_zero,complex.mul_zero]

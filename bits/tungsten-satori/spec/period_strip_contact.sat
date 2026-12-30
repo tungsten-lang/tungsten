@@ -1,0 +1,4 @@
+import modular.period_strip_contact
+
+#axioms fm.partial
+#axioms fm.contact

@@ -1,0 +1,30 @@
+-- A pointwise stabilizer leaves the pairing of the forward flag unchanged.
+import modular.open_flag_origin
+import modular.inverse_flag_minors
+import modular.graded_fixed_frame_shape
+
++ cuwa.fixes_frame.reverse_pairing (n b k h : ℕ) (room : b+k<n) (size : h=k+1)
+    (H A Q : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H)
+    (ua : cmat.is_unitary n H A) (uq : cmat.is_unitary n H Q)
+    (a : cmat.det n A≠complex.zero) (q : cmat.det n Q≠complex.zero) (fix : cuwa.fixes_frame n b k Q) :
+    cmat.is_unitary n H (cmat.inv n (cmat.mul n A Q)) ∧
+    cmat.eq_on h (cuwa.frame_product n b H (cmat.inv n (cmat.mul n A Q))) (cmat.adj (cuwa.frame_product n b H A))
+  have u := unitary.mul_mem n H A Q ua uq
+  have reg : cmat.det n (cmat.mul n A Q)≠complex.zero := by rw [cmat.det_mul];exact complex.mul_ne_zero _ _ a q
+  have rev := cuwa.frame_product.reverse n b h (by omega) H (cmat.mul n A Q) (cmat.inv n (cmat.mul n A Q)) herm u (cmat.mul_inv_eq_id n _ reg)
+  refine ⟨unitary.inverse_mem n H _ reg u,?_⟩
+  intro i hi j hj;rw [rev i hi j hj]
+  unfold cmat.adj cuwa.frame_product
+  rw [←cmat.mul_assoc,cmat.mul_congr_right n (cmat.mul n H A) Q cmat.id (b+j) (b+i) (by intro r hr;exact fix r hr i (by omega)),cmat.mul_id_right n _ (b+j) (b+i) (by omega)]
+
++ cmat.inverse_shift_action (n : ℕ) (A Q X Y Z : ℕ → ℕ → ℂ)
+    (a : cmat.det n A≠complex.zero) (q : cmat.det n Q≠complex.zero)
+    (y : cmat.eq_on n Y (cmat.mul n Q X)) (z : cmat.eq_on n Z (cmat.mul n A Y)) :
+    cmat.eq_on n (cmat.mul n (cmat.inv n (cmat.mul n A Q)) Z) X
+  have reg : cmat.det n (cmat.mul n A Q)≠complex.zero := by rw [cmat.det_mul];exact complex.mul_ne_zero _ _ a q
+  have eq : cmat.eq_on n Z (cmat.mul n (cmat.mul n A Q) X)
+    intro i hi j hj;rw [z i hi j hj,cmat.mul_assoc]
+    exact cmat.mul_congr_right n A _ _ i j (by intro r hr;exact y r hr j hj)
+  intro i hi j hj
+  rw [cmat.mul_congr_right n (cmat.inv n (cmat.mul n A Q)) Z (cmat.mul n (cmat.mul n A Q) X) i j (by intro r hr;exact eq r hr j hj)]
+  exact cmat.solve_left_entry n (cmat.inv n (cmat.mul n A Q)) (cmat.mul n A Q) X (cmat.inv_mul_eq_id n _ reg) i j hi

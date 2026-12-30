@@ -1,0 +1,40 @@
+-- Apply the finite moment identity to the actual signed Gram law.
+import modular.signed_moment_normalization
+import modular.signed_power_pairing
+
++ bframe.moments.value (k : ℕ) (t : ℕ → ℤ) (c : ℕ → ℝ)
+    (g : bframe.moments k (bframe.columns t c))
+    (a b : ℕ) (lo : a+b≤2*k+2) (top : a+b=2*k+2 → 1≤a ∧ 1≤b) :
+    ((if a=0 then c 0 else 1)*(if b=0 then c 0 else 1))*
+      (∑ i<2*k+2, bframe.weight_at c i*(t i : ℝ)^(a+b))=
+        (if a+b=0 then 1 else 0)-(if a+b=2*k+2 then 1 else 0)
+  have e := g a b lo top
+  rw [bframe.power.inner] at e
+  apply complex.of_real_inj
+  rw [e]; by_cases z : a+b=0
+  · simp only [if_pos z,if_neg (by omega)]; apply complex.ext <;> simp
+  simp only [if_neg z]; by_cases h : a+b=2*k+2
+  · simp only [if_pos h]; apply complex.ext <;> simp
+  simp only [if_neg h]; apply complex.ext <;> simp
+
++ bframe.moments.product (k : ℕ) (t : ℕ → ℤ) (c : ℕ → ℝ)
+    (g : bframe.moments k (bframe.columns t c)) :
+    c 0*c 0=(∏ j<2*k+2, -(t j : ℝ))
+  apply moment.product (2*k+2) (fun j => (t j : ℝ)) (bframe.weight_at c) (c 0*c 0)
+  intro s hs
+  by_cases h : s=2*k+2
+  · have e := bframe.moments.value k t c g 1 (2*k+1) (by omega) (by intro p; exact ⟨by omega,by omega⟩)
+    have a : 1+(2*k+1)=s := by omega
+    have b : 1≠0 := by omega
+    have d : 2*k+1≠0 := by omega
+    have v : s≠0 := by omega
+    rw [a,if_neg b,if_neg d,if_neg v,if_pos h,one_mul.real,one_mul.real] at e
+    rw [if_neg v,if_pos h,e]; ring
+  have e := bframe.moments.value k t c g 0 s (by omega) (by intro p; omega)
+  rw [zero_add.nat,if_neg h] at e
+  rw [if_neg h]
+  by_cases z : s=0
+  · simp only [if_pos z,if_pos (by rfl)] at e ⊢
+  simp only [if_neg z,if_pos (by rfl)] at e ⊢
+  rw [mul_one.real] at e
+  rw [mul_assoc.real,e]; ring

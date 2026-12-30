@@ -1,0 +1,22 @@
+-- Split the exponent allowance equally between the cost of
+-- choosing short vectors and the sum over those vectors.
+import modular.graded_short_frame_sum
+import modular.graded_box_vector_count
+
++ cuwa.head_allowance.halves (H : ℝ) (b f m : ℕ) :
+    ((H^5000)^(f*m))^(b+1)*((H^5000)^(f*(b+1)))^m=cuwa.head_allowance (H^10000) b f m
+  unfold cuwa.head_allowance
+  have e : f*m*(b+1)=f*(b+1)*m := by ring
+  have a : (H^5000)^(f*m*(b+1))=(H^5000)^(f*(b+1)*m) := by rw [e]
+  rw [←pow_mul.real (H^5000) (f*m) (b+1),a,←pow_mul.real (H^5000) (f*(b+1)) m,←mul_pow.real,←pow_add.real]
+  rfl
+
++ cuwa.head_mass.of_short (N0 d s b m : ℕ) (par : cm_params N0 d)
+    (H : ℝ) (big : 10000≤H) (dim : (b:ℝ)≤H)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ok : cwct.ok d (cm_N1 N0 s) b X)
+    (short : cuwa.siegel d (cm_N1 N0 s) b m X ((H^5000)^(euler_totient (cm_N1 N0 s)*m))) :
+    cuwa.head_mass d (cm_N1 N0 s) b m X (cuwa.head_allowance (H^10000) b (euler_totient (cm_N1 N0 s)) m)
+  rw [←cuwa.head_allowance.halves]
+  have F := ctf.field_ok_of_params N0 d s par
+  have pos := pow_nonneg.real H 5000 (by linarith)
+  exact cuwa.head_mass.of_siegel _ _ b m F (frame_ring.cm N0 d s par) X ok _ _ (pow_nonneg.real _ (euler_totient (cm_N1 N0 s)*m) pos) short (cuwa.vector_mass.prove N0 d s b par H big dim X ok)

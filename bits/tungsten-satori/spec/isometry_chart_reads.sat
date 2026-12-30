@@ -1,0 +1,6 @@
+import modular.isometry_chart_reads
+
+#axioms fgl.isometry.congr
+#axioms fgl.read.isometry
+#axioms fgl.read.inverse_pair
+#axioms cuwa.common_flag.congr

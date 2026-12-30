@@ -1,0 +1,3 @@
+import modular.finite_frame_pairing_volume
+
+#axioms clmn.pairing.integral

@@ -1,0 +1,6 @@
+import modular.graded_point_columns
+
+#axioms cuwa.spares.slice
+#axioms cuwa.spares.emb
+#axioms cuwa.spares.point
+#axioms cuwa.spares.translate

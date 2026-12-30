@@ -1,0 +1,7 @@
+import modular.finite_partition_marginals
+
+#axioms ix.pos
+#axioms ix.weight
+#axioms ix.sum
+#axioms ix.first
+#axioms ix.volume

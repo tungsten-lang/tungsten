@@ -1,0 +1,4 @@
+import modular.full_sampled_pair
+
+#axioms amp.node.value
+#axioms amp.coefficient.full

@@ -1,0 +1,41 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The new weight is bounded. Constant sections at the
+-- bottom give one end and the degree formula gives the other.
+import modular.parabolic_old_chart
+
++ bz.observer (C : SectionChart α σ) (K : ResidueCone α) (h : bz.base C K)
+    (a : bz.linear C) (X : ℕ → α) (y z : α) (c : ℝ) (p : 0<c)
+    (R : ℕ) (f : bz.range C.J C.H 3 X c (fun _ => R))
+    (l : az.jumps C.J (bz.rows C X y z c) R)
+    (o : zx.observe C.J (bz.rows C X y z c)) : bz.bound C.J C.H y (3*(R:ℝ)/c)
+  have w : ∀ v, C.H y (-(3*(R:ℝ)/c)) v
+    intro v
+    have s : zx.section C.J (bz.rows C X y z c) (fun _ => -(R:ℝ)) 0 (fun _ => v)
+      intro i hi k hk;have eq : k=0 := by omega
+      unfold bz.rows;rw [if_pos hi,eq,cast_zero.real,bz.last C.J a.1]
+      have t : (-(R:ℝ)-0)/c≤ -((R:ℝ)/c) := by field_simp <;> linarith
+      exact (f i hi ((-(R:ℝ)-0)/c) v).1 t
+    have u := o _ _ _ s
+    have e : zx.level (fun _ => -(R:ℝ)) 0/c= -(3*(R:ℝ)/c)
+      unfold zx.level;field_simp <;> linarith
+    unfold bz.rows at u
+    rw [e,bz.last C.J a.1] at u;simp at u;exact u
+  intro t v;constructor
+  · intro b;exact h.1.2.1 y _ _ v b (w v)
+  intro b r;by_contra nz
+  have q : bz.rows C X y z c 3 (c*t) v
+    have e : c*t/c=t := by field_simp <;> linarith
+    unfold bz.rows;rw [e];simp;exact r
+  have k := (l.1 (c*t) v q nz).1
+  nlinarith [bz.rescale c (3*(R:ℝ)) p]
+
++ bz.third (C : SectionChart α σ) (K : ResidueCone α) (h : bz.base C K)
+    (r : (σ → Prop) → ℝ) (m : az.space K C.a C.H r (C.B^2))
+    (x : α) (b : ℝ) (q : bz.bound C.J C.H x b) : C.U (K.scale (1/3) x)
+  have u := h.2.2.1 (K.scale (1/3) x)
+  apply u.mpr;refine ⟨b/3,?_⟩
+  intro t v
+  have s := m.2.2.2 (3*t) (1/3) (by linarith) x v
+  have e : (1/3)*(3*t)=t := by ring
+  rw [e] at s
+  exact ⟨fun a => s.mpr ((q (3*t) v).1 (by linarith)),fun a j => (q (3*t) v).2 (by linarith) (s.mp j)⟩

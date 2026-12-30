@@ -1,0 +1,40 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The mean minimizes squared loss. Testing against an
+-- arbitrary centre avoids division in Cauchy and Jensen.
+import arith
+
++ hn.cross (m : ℕ) (x : ℕ → ℝ) (t a : ℝ) (ht : 0≤t) :
+    2*(∑ i<m, t*x i)*a≤(∑ i<m, t*(x i)^2)+(m:ℝ)*t*a^2
+  have q : (∑ i<m, t*x i*(2*a))≤(∑ i<m, t*(x i)^2+t*a^2)
+    apply sum_le.real;intro i hi
+    linarith [mul_nonneg.real _ _ ht (sq_nonneg.real (x i-a))]
+  rw [sum_mul_const.real,sum_add.real,sum_const.real] at q
+  linarith
+
++ hn.square (m : ℕ) (x : ℕ → ℝ) (t : ℝ) (ht : 0<t) (hm : 0<m) :
+    (∑ i<m, t*x i)^2≤((m:ℝ)*t)*(∑ i<m, t*(x i)^2)
+  set M := (m:ℝ)*t with e
+  have p : 0<M := by rw [e];exact mul_pos.real _ _ ((cast_pos.real m).mpr hm) ht
+  set S := (∑ i<m, t*x i) with l
+  have z := hn.cross m x t (S/M) (by linarith)
+  rw [←l,←e] at z
+  have v : M*(S/M)=S := by field_simp <;> linarith
+  have a := mul_le_mul_of_nonneg_left.real _ _ M z (by linarith)
+  have b : (M*(S/M))^2=S^2 := by rw [v]
+  have c : S*(M*(S/M))=S*S := by rw [v]
+  linarith
+
++ hn.max (m : ℕ) (x : ℕ → ℝ) (hm : 0<m) : ∃ k, k<m ∧ ∀ i<m, x i≤x k
+  induction m with j ih
+  · omega
+  by_cases z : j=0
+  · use 0;refine ⟨by omega,?_⟩;intro i hi;have u : i=0 := by omega
+    rw [u];linarith
+  obtain ⟨k,h,b⟩ := ih (by omega)
+  by_cases c : x k≤x j
+  · use j;refine ⟨by omega,?_⟩;intro i hi;by_cases d : i=j
+    · rw [d];linarith
+    linarith [b i (by omega)]
+  use k;refine ⟨by omega,?_⟩;intro i hi;by_cases d : i=j
+  · rw [d];linarith
+  exact b i (by omega)

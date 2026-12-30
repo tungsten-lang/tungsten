@@ -1,0 +1,8 @@
+import modular.class_block_pairing
+
+#axioms cmat.class_blocks.entry
+#axioms cfam_sum.cross_pull
+#axioms cfam_sum.class_blocks
+#axioms cmat.cross_pull.zero
+#axioms cmat.class_blocks.live
+#axioms cfam_sum.class_blocks.zero

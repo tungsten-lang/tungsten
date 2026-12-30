@@ -1,0 +1,68 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Lib/Analysis/Mellin/Window.lean, on the positive half line.
+-- Taking max 1 x extends the window continuously by zero on the left.
+import interval_integral
+import realx
+import continuity
+
+-> mellin.window (q x : ℝ) : ℝ :=
+  2*max (min 1 (q*(1/max 1 x))-max (1/2) (1/max 1 x)) 0
+
++ mellin.window.nn (q x : ℝ) : 0≤mellin.window q x
+  unfold mellin.window;apply mul_nonneg.real _ _ (by linarith);exact le_max_right.real _ _
+
++ mellin.window.left (q x : ℝ) (h : x≤1) : mellin.window q x=0
+  have e : (1:ℝ)/1=1 := by norm_num
+  unfold mellin.window;rw [max_eq_left.real _ _ h,e]
+  have v := min_le_left.real 1 (q*1)
+  have a := le_max_right.real (1/2) 1
+  rw [max_eq_right.real _ 0 (by linarith),mul_zero.real]
+
++ mellin.window.right (q x : ℝ) (p : 1≤q) (h : 2*q≤x) : mellin.window q x=0
+  have u : 1≤x := by linarith
+  have v : q*(1/x)≤1/2
+    rw [←mul_div_assoc.real];apply (div_le_iff.real _ _ _ (by linarith)).mpr;linarith
+  have a := min_le_right.real 1 (q*(1/x))
+  have b := le_max_left.real (1/2) (1/x)
+  unfold mellin.window;rw [max_eq_right.real 1 x u,max_eq_right.real _ 0 (by linarith),mul_zero.real]
+
++ mellin.window.cont (q x : ℝ) : continuous_at (mellin.window q) x
+  have u : continuous_at (fun y => 1/max 1 y) x
+    apply continuous_at.comp (fun y => 1/y) (fun y => max 1 y) x
+    · exact continuous_at.inv_pos (max 1 x) (by linarith [le_max_left.real 1 x])
+    exact continuous_at.max _ _ x (continuous_at.const 1 x) (continuous_at.id x)
+  have e : mellin.window q=(fun y => 2*max (min 1 (q*(1/max 1 y))-max (1/2) (1/max 1 y)) 0) := by funext y;rfl
+  rw [e]
+  exact continuous_at.mul _ _ x (continuous_at.const 2 x) (continuous_at.max _ _ x (continuous_at.sub _ _ x (continuous_at.min _ _ x (continuous_at.const 1 x) (continuous_at.mul _ _ x (continuous_at.const q x) u)) (continuous_at.max _ _ x (continuous_at.const (1/2) x) u)) (continuous_at.const 0 x))
+
+-> mellin.bump (q y : ℝ) : ℝ :=
+  darboux.integral 1 (2*q) (fun t => mellin.window q (y*t)*mellin.window q t)
+
++ mellin.bump.cont (q y x : ℝ) : continuous_at (fun t => mellin.window q (y*t)*mellin.window q t) x
+  have h := continuous_at.comp (mellin.window q) (fun t => y*t) x (mellin.window.cont q (y*x)) (continuous_at.mul _ _ x (continuous_at.const y x) (continuous_at.id x))
+  exact continuous_at.mul _ _ x h (mellin.window.cont q x)
+
++ mellin.bump.nn (q y : ℝ) (p : 1≤q) : 0≤mellin.bump q y
+  unfold mellin.bump;apply darboux.integral.nonneg _ _ _ (by linarith)
+  · intro x a b;exact mellin.bump.cont q y x
+  intro x a b;exact mul_nonneg.real _ _ (mellin.window.nn q (y*x)) (mellin.window.nn q x)
+
++ mellin.bump.right (q y : ℝ) (p : 1≤q) (h : 2*q≤y) : mellin.bump q y=0
+  have hi := darboux.agrees.continuous darboux.integral darboux.integral_agrees 1 (2*q) (fun x => mellin.window q (y*x)*mellin.window q x) (by linarith) (by intro x a b;exact mellin.bump.cont q y x)
+  have le : ∀ x : ℝ, 1≤x → x≤2*q → mellin.window q (y*x)*mellin.window q x≤0
+    intro x a b;rw [mellin.window.right q (y*x) p (by nlinarith),zero_mul.real];linarith
+  have nn := mellin.bump.nn q y p;unfold mellin.bump at nn ⊢
+  linarith [darboux.le_const _ _ _ _ 0 hi le]
+
++ mellin.bump.left (q y : ℝ) (p : 1≤q) (hy : 0≤y) (h : y*(2*q)≤1) : mellin.bump q y=0
+  have hi := darboux.agrees.continuous darboux.integral darboux.integral_agrees 1 (2*q) (fun x => mellin.window q (y*x)*mellin.window q x) (by linarith) (by intro x a b;exact mellin.bump.cont q y x)
+  have le : ∀ x : ℝ, 1≤x → x≤2*q → mellin.window q (y*x)*mellin.window q x≤0
+    intro x a b;rw [mellin.window.left q (y*x) (by nlinarith),zero_mul.real];linarith
+  have nn := mellin.bump.nn q y p;unfold mellin.bump at nn ⊢
+  linarith [darboux.le_const _ _ _ _ 0 hi le]
+
+-> mellin.main_mass (q : ℝ) : ℝ := darboux.integral 1 (2*q) (mellin.window q)*log q
+
++ mellin.main_mass.nn (q : ℝ) (p : 1≤q) : 0≤mellin.main_mass q
+  have h := darboux.integral.nonneg (mellin.window q) 1 (2*q) (by linarith) (by intro x a b;exact mellin.window.cont q x) (by intro x a b;exact mellin.window.nn q x)
+  exact mul_nonneg.real _ _ h (log_nonneg q p)

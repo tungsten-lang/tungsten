@@ -1,0 +1,3 @@
+import modular.bounded_isotropic_dual
+
+#axioms cmat.cross_gram.bounded_dual

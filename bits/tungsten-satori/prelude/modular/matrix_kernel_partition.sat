@@ -1,0 +1,27 @@
+-- A subfield basis adapted to a subspace of a kernel. The
+-- last block has exactly as many columns as there are equations.
+import modular.matrix_positive_kernel_complement
+import modular.matrix_split_kernel_span
+
+prop_structure cmat.kernel_partition (E : ℂ → Prop) (n p q m : ℕ) (G A V W Y : ℕ → ℕ → ℂ) :=
+  size : p+q+m=n
+  mid : cmat.coordinate_frame E n q W
+  last : cmat.coordinate_frame E n m Y
+  basis : cmat.gl_over E n (cmat.from_cols (p+q) (cmat.from_cols p V W) Y)
+  inner : ∀ i<p, ∀ j<q, cmat.cross_gram n G V W i j=complex.zero
+  outer : ∀ i<p+q, ∀ j<m, cmat.cross_gram n G (cmat.from_cols p V W) Y i j=complex.zero
+  zero : ∀ i<m, ∀ j<p+q, cmat.mul n A (cmat.from_cols p V W) i j=complex.zero
+  test : cmat.det m (cmat.mul n A Y)≠complex.zero
+  span : ∀ x, cmat.col_span n (p+q) (cmat.from_cols p V W) x ↔ ∀ i<m, cmat.apply n A x i=complex.zero
+
++ cmat.kernel_partition.exists (E : ℂ → Prop) (f : csubfield E) (star : ∀ z, E z → E (complex.conj z))
+    (n p m : ℕ) (G A V T : ℕ → ℕ → ℂ) (pd : cmat.is_pd n G) (g : ∀ i<n, ∀ j<n, E (G i j))
+    (a : ∀ i<m, ∀ j<n, E (A i j)) (full : cmat.det m (cmat.mul n A T)≠complex.zero)
+    (v : cmat.coordinate_frame E n p V) (z : ∀ i<m, ∀ j<p, cmat.mul n A V i j=complex.zero) :
+    ∃ q W Y, cmat.kernel_partition E n p q m G A V W Y
+  have inj := cmat.coordinate_frame.inj E n p V v
+  obtain ⟨q,W,size,w,orth,zero,ind⟩ := cmat.extend_in_kernel E f star n p m G A V T pd g a full v.1 inj z
+  have mem := cmat.from_cols.mem E n p q V W v.1 w.1
+  obtain ⟨Y,y,basis,outer,test⟩ := cmat.kernel_complement E f star n (p+q) m size G A _ T pd g full mem ind zero
+  refine ⟨q,W,Y,size,w,y,basis,orth,outer,zero,test,?_⟩
+  intro x; exact cmat.col_span.split_kernel n (p+q) m size A _ Y basis.2 zero test x

@@ -1,0 +1,5 @@
+import modular.isotropic_correction_bound
+
+#axioms cmat.entry_bound.half
+#axioms cmat.entry_bound.diff
+#axioms cmat.entry_bound.correction

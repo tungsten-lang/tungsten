@@ -1,0 +1,6 @@
+import modular.mellin_correlation
+
+#axioms mellin.wregular
+#axioms mellin.wexists
+#axioms mellin.kernel
+#axioms mellin.product_formula

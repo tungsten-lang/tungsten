@@ -1,0 +1,6 @@
+import modular.window_total_length
+
+#axioms ladder.reciprocal
+#axioms ladder.harmonic
+#axioms ladder.area.pos
+#axioms ladder.length.bound

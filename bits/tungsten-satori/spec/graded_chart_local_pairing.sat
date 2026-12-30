@@ -1,0 +1,4 @@
+import modular.graded_chart_local_pairing
+
+#axioms clmn.pairing.divide
+#axioms cuwa.chart_pairing.shift

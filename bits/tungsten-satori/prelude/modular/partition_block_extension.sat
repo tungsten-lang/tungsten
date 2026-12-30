@@ -1,0 +1,44 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Append a uniform coordinate to every index. The new
+-- cell matching both old and new coordinates has the old size.
+import modular.finite_partition_marginals
+import modular.partition_information_metric
+
+-> ix.append (P : ℕ → ℕ → Prop) (d : ℕ) : ℕ → ℕ → Prop :=
+  ix.meet (ix.pull P d) (fun i j => i%d=j%d)
+
++ ix.pull.rel (P : ℕ → ℕ → Prop) (d : ℕ) (h : ix.rel P) : ix.rel (ix.pull P d)
+  refine ⟨by intro i;exact h.1 _,?_⟩
+  intro i j k a b;exact h.2 _ _ _ a b
+
++ ix.append.count (P : ℕ → ℕ → Prop) (n d : ℕ) (p : 0<d) (i : ℕ) :
+    ix.count (n*d) (ix.append P d) i=ix.count n P (i/d)
+  have e := draw.rect n d p (fun j k => draw.ind (P (i/d) j ∧ i%d=k))
+  unfold ix.count ix.append ix.meet ix.pull;rw [e]
+  apply sum_below.congr;intro j hj
+  rw [←sum_below.single.real (fun _ => draw.ind (P (i/d) j)) d (i%d) (mod_lt.nat i d p)]
+  apply sum_below.congr;intro k hk
+  have t : i%d=k ↔ k=i%d := by constructor <;> intro b <;> exact b.symm
+  rw [rd.and,t];unfold draw.ind;simp
+
++ ix.append.flat (P : ℕ → ℕ → Prop) (n d : ℕ) (p : 0<d) (h : ix.flat n P) :
+    ix.flat (n*d) (ix.append P d)
+  refine ⟨mul_pos.nat _ _ h.1 p,ix.and _ _ (ix.pull.rel P d h.2.1) (ix.key (fun i => i%d)),?_⟩
+  intro i hi;rw [ix.append.count P n d p,ix.append.count P n d p,(div_mod_of_lt.nat 0 d p).1]
+  exact h.2.2 (i/d) ((div_lt_iff_lt_mul.nat i n d p).mpr hi)
+
++ ix.singleton (n : ℕ) (p : 0<n) : ix.flat n (fun i j => i=j)
+  have e : ∀ i<n, ix.count n (fun i j => i=j) i=1
+    intro i hi;unfold ix.count
+    rw [←sum_below.single.real (fun _ => 1) n i hi]
+    apply sum_below.congr;intro j hj
+    have t : i=j ↔ j=i := by constructor <;> intro b <;> exact b.symm
+    rw [t];unfold draw.ind;simp
+  refine ⟨p,ix.key (fun i => i),?_⟩;intro i hi;rw [e i hi,e 0 p]
+
++ ix.mod.flat (V : FiniteDraw ℤ) (m : ℕ) (p : 0<m) (h : rd.uniform V m) :
+    ix.flat V.size (ix.mod V m)
+  refine ⟨h.1,ix.mod.rel V m,?_⟩;intro i hi
+  have v : ∀ j, ix.count V.size (ix.mod V m) j*(m:ℝ)=(V.size:ℝ)
+    intro j;exact h.2 (V.run j)
+  nlinarith [v i,v 0,(cast_pos.real _).mpr p]

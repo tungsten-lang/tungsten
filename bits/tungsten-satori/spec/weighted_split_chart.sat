@@ -1,0 +1,7 @@
+import modular.weighted_split_chart
+
+#axioms cuwa.chart_pair.early
+#axioms cuwa.chart_pair.late
+#axioms cuwa.chart_pair.zero
+#axioms cuwa.split_chart.head
+#axioms cuwa.split_chart.center

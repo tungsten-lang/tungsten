@@ -1,0 +1,3 @@
+import modular.finite_integral_adjugate
+
+#axioms csubring.adjugate_bounded

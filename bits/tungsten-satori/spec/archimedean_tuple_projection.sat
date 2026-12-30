@@ -1,0 +1,5 @@
+import modular.archimedean_tuple_projection
+
+#axioms fgl.arch.projection.of_origin
+#axioms fgl.arch.turn.back
+#axioms fgl.arch.turn.step

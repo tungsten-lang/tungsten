@@ -1,0 +1,8 @@
+import modular.weyl_degree_product
+
+#axioms bframe.distance_product
+#axioms bframe.row_product
+#axioms bframe.rows.initial_gap
+#axioms bframe.rows.weyl_poly
+#axioms bframe.rows.weyl_lower
+#axioms bframe.rows.degree_lower

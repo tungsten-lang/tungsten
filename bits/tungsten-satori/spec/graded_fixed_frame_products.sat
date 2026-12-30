@@ -1,0 +1,3 @@
+import modular.graded_fixed_frame_products
+
+#axioms cuwa.term_partition.of_products

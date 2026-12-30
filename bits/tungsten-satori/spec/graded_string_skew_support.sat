@@ -1,0 +1,5 @@
+import modular.graded_string_skew_support
+
+#axioms cuwa.band.zero
+#axioms cuwa.band.support
+#axioms cuwa.band.divisible

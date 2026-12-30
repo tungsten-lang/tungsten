@@ -1,0 +1,7 @@
+import modular.hua_bounded_mesh
+
+#axioms hua.quarters.bound
+#axioms hua.quarter_code.read
+#axioms hua.quarter_code.same
+#axioms hua.quarters.power
+#axioms hua.quarter_code.cost

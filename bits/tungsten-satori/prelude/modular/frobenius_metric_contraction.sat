@@ -1,0 +1,38 @@
+-- Pullback by a contraction does not increase Frobenius energy.
+import modular.contractive_metric_basis
+import modular.frobenius_midpoint
+import algebra.dyad_spread
+
++ cmat.contractive.adjoint (n : ℕ) (A : ℕ → ℕ → ℂ) (h : cmat.contractive n A) :
+    cmat.contractive n (cmat.adj A)
+  intro v
+  set w := cmat.apply n (cmat.adj A) v with hw
+  have cs := cdot.cauchy_schwarz n (cmat.apply n A w) v
+  have e : cdot n (cmat.apply n A w) v=cdot n w w
+    rw [cdot.apply_adj n n A w v,hw]
+  rw [e] at cs; unfold complex.norm_sq at cs
+  have d := mul_le_mul_of_nonneg_right.real _ _ _ (h w) (cdot.self_re_nonneg n v)
+  rw [cdot.self_im n w] at cs
+  nlinarith [cdot.self_re_nonneg n w,cdot.self_re_nonneg n v]
+
++ cmat.contractive.left_energy (n : ℕ) (A : ℕ → ℕ → ℂ) (h : cmat.contractive n A)
+    (T : ℕ → ℕ → ℂ) :
+    cmat.frob_norm_sq n (cmat.mul n A T)≤cmat.frob_norm_sq n T
+  unfold cmat.frob_norm_sq; rw [sum_below.swap.real, sum_below.swap.real (fun i j => complex.norm_sq (T i j)) n n]
+  apply sum_le.real; intro j hj
+  have b := h (fun k => T k j)
+  rw [cdot.self_re,cdot.self_re] at b
+  unfold cmat.mul; unfold cmat.apply at b; exact b
+
++ cmat.contractive.right_energy (n : ℕ) (A : ℕ → ℕ → ℂ) (h : cmat.contractive n A)
+    (T : ℕ → ℕ → ℂ) :
+    cmat.frob_norm_sq n (cmat.mul n T A)≤cmat.frob_norm_sq n T
+  have e : cmat.adj (cmat.mul n T A)=cmat.mul n (cmat.adj A) (cmat.adj T)
+    funext i; funext j; rw [cmat.adj_mul]
+  have b := cmat.contractive.left_energy n _ (cmat.contractive.adjoint n A h) (cmat.adj T)
+  rw [←e,cmat.frob_adjoint,cmat.frob_adjoint] at b; exact b
+
++ cmat.contractive.energy (n : ℕ) (A : ℕ → ℕ → ℂ) (h : cmat.contractive n A)
+    (T : ℕ → ℕ → ℂ) :
+    cmat.frob_norm_sq n (cmat.pull_metric n A T)≤cmat.frob_norm_sq n T
+  exact le_trans.real _ _ _ (cmat.contractive.right_energy n A h (cmat.mul n (cmat.adj A) T)) (cmat.contractive.left_energy n _ (cmat.contractive.adjoint n A h) T)

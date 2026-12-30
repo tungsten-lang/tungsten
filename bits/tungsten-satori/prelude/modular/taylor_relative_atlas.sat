@@ -1,0 +1,25 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Every site tests the same generator and its dual.
+import modular.taylor_relative_site
+
+-> zz.atlas (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (v : α) (d : ℝ) (p u n q : ℕ) (l r : σ)
+    (L : σ → α → α) (R : ℕ → σ) (e b : σ) : Prop :=
+  vz.origin A p R T A.zero ∧
+  (∃ m : ℕ, ∀ i, m<i → ∃ Y, zz.site D P A T (P.U.scale d v) d p u n i l r L R e b Y) ∧
+  ∀ i<q^2, ∃ j, vz.next A p R (P.node i) j T.hi ∧
+    ∃ m : ℕ, ∀ t, m<t → ∃ Z, zz.site D P A (vz.shift T (L (R (P.node i))) (P.node i) j)
+      (L (R (P.node i)) (P.U.scale d v)) d p u n t l r L R e b Z
+
+-> zz.choose (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (v : α) (d : ℝ) (p u n : ℕ) (l r : σ)
+    (L : σ → α → α) (R : ℕ → σ) (e b : σ) (i : ℕ) : RatioSite ρ α σ :=
+  choice (fun Y => zz.site D P A T (P.U.scale d v) d p u n i l r L R e b Y)
+
++ zz.sample (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (v : α) (d : ℝ) (p u n i : ℕ) (l r : σ)
+    (L : σ → α → α) (R : ℕ → σ) (e b : σ)
+    (h : ∃ Y, zz.site D P A T (P.U.scale d v) d p u n i l r L R e b Y) :
+    zz.site D P A T (P.U.scale d v) d p u n i l r L R e b (zz.choose D P A T v d p u n l r L R e b i)
+  unfold zz.choose
+  exact choice.spec (fun Y => zz.site D P A T (P.U.scale d v) d p u n i l r L R e b Y) h

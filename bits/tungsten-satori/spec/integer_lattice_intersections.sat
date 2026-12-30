@@ -1,0 +1,7 @@
+import modular.integer_lattice_intersections
+
+#axioms bx.lat.group
+#axioms bx.far.group
+#axioms bx.flat.line
+#axioms bx.common.far
+#axioms bx.common.near

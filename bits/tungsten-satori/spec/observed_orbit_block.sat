@@ -1,0 +1,3 @@
+import modular.observed_orbit_block
+
+#axioms amp.orbit_support.observed

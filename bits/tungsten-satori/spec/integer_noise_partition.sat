@@ -1,0 +1,5 @@
+import modular.integer_noise_partition
+
+#axioms bx.unique
+#axioms bx.value
+#axioms bx.regroup

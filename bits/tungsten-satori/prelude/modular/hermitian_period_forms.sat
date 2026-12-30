@@ -1,0 +1,52 @@
+-- Complex conjugation passes through the absolutely summable
+-- family, the finite real weights and the controlled linear mean.
+import modular.linear_period_tests
+import algebra.identity_metric
+
++ amp.rule_test.conjugate (D : β → Prop) (P : β → α → Prop) (pull : α → γ → γ) (C : γ → Prop)
+    (n : ℕ → ℕ) (q : ℕ → ℕ → ℝ) (Z : ℕ → ℕ → β) (Y : ℕ → ℕ → γ)
+    (mem : ∀ t, ∀ j<n t, D (Z t j)) (nn : ∀ t, ∀ j<n t, 0≤q t j)
+    (mass : ∃ M : ℝ, ∀ t, (∑ j<n t, q t j)≤M)
+    (F : γ → ℂ) (z w : ℂ) (h : amp.rule_test D P pull C n (fun t l => complex.of_real (q t l)) Z Y F z)
+    (r : amp.rule_test D P pull C n (fun t l => complex.of_real (q t l)) Z Y (fun u => complex.conj (F u)) w) :
+    w=complex.conj z
+  obtain ⟨⟨B,bn,b⟩,e⟩ := h
+  obtain ⟨M,m⟩ := mass
+  set A := fun t l => amp.period (P (Z t l)) pull C F (Y t l) with ha
+  have bound : ∀ t, complex.abs (csum (n t) (fun l => complex.mul (complex.of_real (q t l)) (A t l)))≤M*B
+    intro t; apply le_trans.real _ _ _ (cfs.csum_abs_le (n t) (fun l => complex.mul (complex.of_real (q t l)) (A t l)))
+    have a := mul_le_mul_of_nonneg_right.real _ _ _ (m t) bn
+    apply le_trans.real _ _ _ _ a
+    rw [←sum_mul_const.real]; apply sum_le.real; intro l hl
+    rw [complex.abs_mul,complex.abs_of_real,abs_of_nonneg.real _ (nn t l hl),ha]
+    exact mul_le_mul_of_nonneg_left.real _ _ _ (amp.period.bound (P (Z t l)) pull C F (Y t l) B (b _ (mem t l hl) (Y t l))).2 (nn t l hl)
+  rw [ha] at bound
+  have g := r.2
+  rw [←g,←e,←ltest.controlled.conj ltest.mean ltest.mean.spec _ (M*B) bound]
+  congr 1; funext t; rw [csum.conj]; apply csum.congr; intro l hl
+  rw [complex.conj_mul,complex.conj_of_real]; congr 1
+  have s := cfam_abs.has_total _ _ B (b _ (mem t l hl) (Y t l))
+  unfold amp.period
+  exact cfam_sum.eq_total _ _ _ (cfam_sum.conjugate _ _ _ s)
+
++ amp.rule_test.hermitian (D : β → Prop) (P : β → α → Prop) (pull : α → γ → γ) (C : γ → Prop)
+    (n : ℕ → ℕ) (q : ℕ → ℕ → ℝ) (Z : ℕ → ℕ → β) (Y : ℕ → ℕ → γ)
+    (mem : ∀ t, ∀ j<n t, D (Z t j)) (nn : ∀ t, ∀ j<n t, 0≤q t j)
+    (mass : ∃ M : ℝ, ∀ t, (∑ j<n t, q t j)≤M)
+    (m : ℕ) (W : γ → ℕ → ℂ) (G : ℕ → ℕ → ℂ)
+    (h : ∀ i<m, ∀ j<m, amp.rule_test D P pull C n (fun t l => complex.of_real (q t l)) Z Y
+      (fun u => complex.mul (W u i) (complex.conj (W u j))) (G i j)) :
+    cmat.is_hermitian m G
+  intro i hi j hj
+  have eq : (fun u => complex.conj (complex.mul (W u j) (complex.conj (W u i))))=
+      (fun u => complex.mul (W u i) (complex.conj (W u j)))
+    funext u; rw [complex.conj_mul,complex.conj_conj,complex.mul_comm]
+  apply amp.rule_test.conjugate D P pull C n q Z Y mem nn mass (fun u => complex.mul (W u j) (complex.conj (W u i))) (G j i) (G i j) (h j hj i hi)
+  rw [eq]; exact h i hi j hj
+
++ cmat.pd_of_gram_lower (n : ℕ) (G : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n G)
+    (lower : ∀ v, complex.re (cdot n v v)≤complex.re (cmat.pairing n G v v)) :
+    cmat.is_pd n G
+  refine ⟨herm,?_⟩; intro v nz
+  have p := (cmat.pd_identity n).2 v nz
+  rw [amp.id.pairing] at p; linarith [lower v]

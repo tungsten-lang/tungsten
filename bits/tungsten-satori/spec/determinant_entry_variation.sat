@@ -1,0 +1,5 @@
+import modular.determinant_entry_variation
+
+#axioms complex.product_gap
+#axioms cmat.entry_gap.det
+#axioms cmat.entry_gap.minor

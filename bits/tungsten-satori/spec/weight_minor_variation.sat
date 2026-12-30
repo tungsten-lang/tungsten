@@ -1,0 +1,6 @@
+import modular.weight_minor_variation
+
+#axioms hmat.czpow.negative_nat
+#axioms hmat.weight_minors.product_gap
+#axioms cmat.unitary.minor_disk
+#axioms hmat.weight_minors.compact_gap

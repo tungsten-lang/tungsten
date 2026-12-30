@@ -1,0 +1,8 @@
+import modular.hua_block_determinant
+
+#axioms cmat.hua_det.val
+#axioms cmat.hua_block.det
+#axioms cmat.hua_block.read
+#axioms cmat.hua_det.dual
+#axioms cmat.hua_det.row
+#axioms cmat.hua_det.col

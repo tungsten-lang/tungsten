@@ -1,0 +1,16 @@
+import modular.taylor_projection_split_sum
+
+#axioms ae.split_sum
+#axioms ae.direct
+#axioms ae.ranks
+#axioms ae.bound
+#axioms ae.complete
+#axioms ae.up
+#axioms ae.atom
+#axioms ae.inner
+#axioms ae.components
+#axioms ae.plane_of
+#axioms ae.spec
+#axioms ae.only
+#axioms ae.project
+#axioms ae.left

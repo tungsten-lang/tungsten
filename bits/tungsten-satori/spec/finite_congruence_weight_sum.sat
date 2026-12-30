@@ -1,0 +1,3 @@
+import modular.finite_congruence_weight_sum
+
+#axioms frame_ring.primitive.weight_sum

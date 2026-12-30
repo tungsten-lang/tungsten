@@ -1,0 +1,6 @@
+import modular.physical_strip_profiles
+
+#axioms fm.strip.affine
+#axioms fm.strip.ok
+#axioms fm.strip.band
+#axioms fm.strip.scale

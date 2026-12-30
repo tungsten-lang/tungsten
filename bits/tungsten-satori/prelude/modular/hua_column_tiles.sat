@@ -1,0 +1,65 @@
+-- Each column at each place can be tiled with its own square count.
+import modular.hua_translated_boxes
+
++ hua.radix.positive (d : ℕ) (R : ℕ → ℕ) (pos : ∀ j<d, 0<R j) :
+    0<prod_below d R
+  induction d with d ih
+  · rw [prod_below_zero]; omega
+  rw [succ_eq_add_one.nat,prod_below_succ]
+  exact mul_pos.nat _ _ (ih (by intro j hj; exact pos j (by omega))) (pos d (by omega))
+
++ hua.radix.unique (R : ℕ → ℕ) (d : ℕ) (pos : ∀ j<d, 0<R j) (a c : ℕ)
+    (ha : a<prod_below d R) (hc : c<prod_below d R)
+    (same : ∀ j<d, nfmk.digit R d a j=nfmk.digit R d c j) : a=c
+  have e := nfmk.enc_congr R (nfmk.digit R d a) (nfmk.digit R d c) d same
+  rw [nfmk.enc_digit R d pos a ha,nfmk.enc_digit R d pos c hc] at e; exact e
+
+-> hua.radix (Q : ℕ → ℕ → ℕ) (i j : ℕ) : ℕ := Q i j*Q i j
+
+-> hua.column_count (p : ℕ) (Q : ℕ → ℕ → ℕ) (i : ℕ) : ℕ :=
+  prod_below p (hua.radix Q i)
+
+-> hua.row_count (p f : ℕ) (Q : ℕ → ℕ → ℕ) : ℕ :=
+  prod_below f (hua.column_count p Q)
+
+-> hua.tile (p b f : ℕ) (Q : ℕ → ℕ → ℕ) (t i r j : ℕ) : ℕ :=
+  nfmk.digit (hua.radix Q i) p
+    (nfmk.digit (hua.column_count p Q) f (hua.digit (hua.row_count p f Q) b t r) i) j
+
++ hua.radix.pos (p f : ℕ) (Q : ℕ → ℕ → ℕ) (pos : ∀ i<f, ∀ j<p, 0<Q i j) :
+    ∀ i<f, ∀ j<p, 0<hua.radix Q i j
+  intro i hi j hj; exact mul_pos.nat _ _ (pos i hi j hj) (pos i hi j hj)
+
++ hua.column_count.pos (p f : ℕ) (Q : ℕ → ℕ → ℕ) (pos : ∀ i<f, ∀ j<p, 0<Q i j) :
+    ∀ i<f, 0<hua.column_count p Q i
+  intro i hi; exact hua.radix.positive p (hua.radix Q i) (hua.radix.pos p f Q pos i hi)
+
++ hua.row_count.pos (p f : ℕ) (Q : ℕ → ℕ → ℕ) (pos : ∀ i<f, ∀ j<p, 0<Q i j) :
+    0<hua.row_count p f Q
+  exact hua.radix.positive f (hua.column_count p Q) (hua.column_count.pos p f Q pos)
+
++ hua.tile.bound (p b f : ℕ) (Q : ℕ → ℕ → ℕ) (pos : ∀ i<f, ∀ j<p, 0<Q i j)
+    (t i r j : ℕ) (hi : i<f) (hj : j<p) :
+    hua.tile p b f Q t i r j<Q i j*Q i j
+  unfold hua.tile
+  have z := nfmk.digit_bound (hua.radix Q i) p (hua.radix.pos p f Q pos i hi) (nfmk.digit (hua.column_count p Q) f (hua.digit (hua.row_count p f Q) b t r) i) j hj
+  unfold hua.radix at z ⊢; exact z
+
++ hua.tile.unique (p b f : ℕ) (Q : ℕ → ℕ → ℕ) (pos : ∀ i<f, ∀ j<p, 0<Q i j)
+    (t u : ℕ) (ht : t<(hua.row_count p f Q)^b) (hu : u<(hua.row_count p f Q)^b)
+    (same : ∀ i<f, ∀ r<b, ∀ j<p, hua.tile p b f Q t i r j=hua.tile p b f Q u i r j) : t=u
+  have a := hua.row_count.pos p f Q pos
+  have c := hua.column_count.pos p f Q pos
+  apply hua.digit.unique _ b a t u ht hu
+  intro r hr
+  have l := hua.digit.bound _ b t r a hr
+  have v := hua.digit.bound _ b u r a hr
+  unfold hua.row_count at l v ⊢
+  apply hua.radix.unique (hua.column_count p Q) f c _ _ l v
+  intro i hi
+  have x := nfmk.digit_bound (hua.column_count p Q) f c (hua.digit (hua.row_count p f Q) b t r) i hi
+  have y := nfmk.digit_bound (hua.column_count p Q) f c (hua.digit (hua.row_count p f Q) b u r) i hi
+  have eq := same i hi r hr
+  unfold hua.tile at eq
+  unfold hua.column_count hua.row_count at x y eq ⊢
+  exact hua.radix.unique (hua.radix Q i) p (hua.radix.pos p f Q pos i hi) _ _ x y eq

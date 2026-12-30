@@ -1,0 +1,58 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- At the split prime 2-i we can take all representatives of norm ≤1.
+-- This avoids a general lattice reduction step in the small lift.
+import modular.gaussian_window_prime
+import modular.gaussian_house_bound
+
+-> gi.pi5 : GaussInt := GaussInt.mk 2 (-1)
+-> gi.digit (i : ℕ) : GaussInt :=
+  if i=0 then gi.zero else if i=1 then gi.one else if i=2 then gi.I else
+  if i=3 then gi.neg gi.I else gi.neg gi.one
+-> gi.five : FiniteDraw GaussInt := FiniteDraw.mk 5 gi.digit
+
++ gi.digit.spec (i : ℕ) (l : i<5) :
+    gi.r5 (gi.digit i)=(i:ℤ) ∧ gi.norm (gi.digit i)≤1
+  have h : i=0 ∨ i=1 ∨ i=2 ∨ i=3 ∨ i=4 := by omega
+  obtain a | b | c | d | e := h
+  · rw [a];decide
+  · rw [b];decide
+  · rw [c];decide
+  · rw [d];decide
+  rw [e];decide
+
++ gi.five.small : gi.five.all (fun z => gi.house z≤1)
+  intro i hi
+  have h := (int_cast_le.real _ _).mpr (gi.digit.spec i hi).2
+  rw [int_cast_one.real,←gi.house.sq] at h
+  have e : gi.house (gi.digit i)≤1 := by nlinarith
+  exact e
+
++ gi.five.tile : gi.tile gi.five gi.pi5
+  intro z
+  have p : 0≤gi.r5 z := by unfold gi.r5;omega
+  have l : gi.r5 z<5 := by unfold gi.r5;omega
+  set i := nat_of_int (gi.r5 z) with e
+  have u : (i:ℤ)=gi.r5 z := by rw [e,int_of_nat_of_int _ p]
+  have hi : i<5 := by apply (cast_lt.int _ _).mp;rw [u];exact l
+  have d := (gi.digit.spec i hi).1;rw [u] at d
+  have h : gi.r5 (gi.sub z (gi.digit i))=0
+    unfold gi.r5 at d ⊢;unfold gi.sub;simp;omega
+  obtain ⟨a,v⟩ := (gi.r5.kernel _).mp h
+  have w : z=gi.add (gi.digit i) (gi.mul gi.pi5 a)
+    have e' : gi.sub z (gi.digit i)=gi.mul gi.pi5 a := v
+    rw [←e'];ext <;> (unfold gi.sub gi.add;simp;ring)
+  refine ⟨i,hi,a,w,?_⟩
+  intro j hj b eq
+  have t : z=gi.add (gi.digit j) (gi.mul gi.pi5 b) := eq
+  have q : gi.r5 (gi.mul gi.pi5 b)=0 := (gi.r5.kernel (gi.mul gi.pi5 b)).mpr (by unfold gi.dvd;exact ⟨b,rfl⟩)
+  have j5 := (gi.digit.spec j hj).1
+  have ij : j=i
+    apply (cast_inj.int _ _).mp
+    rw [u,t,gi.r5.add,q,j5]
+    have y : (j:ℤ)<5 := (cast_lt.int j 5).mpr hj
+    omega
+  rw [ij] at t
+  have x : (gi.add (gi.digit i) (gi.mul gi.pi5 b)).re=(gi.add (gi.digit i) (gi.mul gi.pi5 a)).re := by rw [←t,←w]
+  have y : (gi.add (gi.digit i) (gi.mul gi.pi5 b)).im=(gi.add (gi.digit i) (gi.mul gi.pi5 a)).im := by rw [←t,←w]
+  unfold gi.add gi.mul gi.pi5 at x y;simp at x y
+  refine ⟨ij,?_⟩;ext <;> linarith

@@ -1,0 +1,5 @@
+import modular.trapezoid_digit_counts
+
+#axioms mellin.windows.cut
+#axioms mellin.windows.approx
+#axioms mellin.windows.uniform

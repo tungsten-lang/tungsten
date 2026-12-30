@@ -1,0 +1,4 @@
+import modular.directed_row_period
+
+#axioms amp.directed_sum.period
+#axioms amp.directed_row.nonneg

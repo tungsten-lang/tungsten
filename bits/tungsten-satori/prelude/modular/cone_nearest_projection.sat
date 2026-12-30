@@ -1,0 +1,49 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Project to the embedded complete cone. Compare on the
+-- minimizing ray and in each one-sided direction.
+import modular.cone_projection_minimum
+
+-> kz.foot (H : ResidueCone γ) (J : α → γ) (v : γ) : α :=
+  choice (fun x => kz.floor H J v ((H.dist v (J x))^2))
+
++ kz.optimum (K : ResidueCone α) (H : ResidueCone γ) (J : α → γ)
+    (k : tx.space K) (h : tx.space H) (j : kz.embedding K H J) (c : kz.complete K)
+    (u : α) (v : γ) : kz.floor H J v ((H.dist v (J (kz.foot H J v)))^2)
+  unfold kz.foot;exact choice.spec _ (kz.minimum K H J k h j c u v)
+
++ kz.near (K : ResidueCone α) (H : ResidueCone γ) (J : α → γ)
+    (k : tx.space K) (h : tx.space H) (j : kz.embedding K H J) (c : kz.complete K)
+    (u : α) (v : γ) : nf.nearest H J (kz.foot H J v) v
+  have m := kz.optimum K H J k h j c u v
+  set x := kz.foot H J v with e
+  constructor
+  · rw [rc.diag H h.1.1 h.1.2.1]
+    apply rc.nearest H h.1.1 h.1.2.1 v (J x)
+    intro t p;rw [←kz.scale K H J k.1 h.1 j t p];exact m (K.scale t x)
+  intro y
+  have w : H.inner v (J y)-H.inner (J x) (J y)≤H.len (J y)*0
+    apply quadscale.le _ _ _ (h.2.1 (J y)) (by linarith)
+    intro t p
+    have a := m (K.join x (K.scale t y))
+    rw [kz.sum K H J k.1 h.1 j,kz.scale K H J k.1 h.1 j t p,h.1.1.2.2.1,h.1.1.2.2.1,
+      h.1.2.1.2.1,rc.norm_scaled H h.1.1 h.1.2.1 _ t p,h.1.1.2.1 t p] at a
+    have b := bx.super H h.1 v (J x) (H.scale t (J y))
+    rw [h.1.1.2.1 t p] at b
+    linarith
+  linarith
+
++ kz.short (K : ResidueCone α) (H : ResidueCone γ) (J : α → γ)
+    (k : tx.space K) (h : tx.space H) (j : kz.embedding K H J) (c : kz.complete K)
+    (u : α) (v w : γ) : K.dist (kz.foot H J v) (kz.foot H J w)≤H.dist v w
+  have t := kz.near K H J k h j c u
+  have z := hn.short H J h.1 _ _ _ _ (t v) (t w)
+  rw [kz.iso K H J k.1 h.1 j] at z
+  nlinarith [h.2.2 v w]
+
++ kz.retract (K : ResidueCone α) (H : ResidueCone γ) (J : α → γ)
+    (k : tx.space K) (h : tx.space H) (j : kz.embedding K H J) (c : kz.complete K)
+    (x : α) : kz.foot H J (J x)=x
+  have t := kz.optimum K H J k h j c x (J x) x
+  rw [kz.iso K H J k.1 h.1 j,h.1.2.1.1] at t
+  have z : x=kz.foot H J (J x) := k.1.2.2 _ _ (by linarith)
+  rw [z] at t;exact z.symm

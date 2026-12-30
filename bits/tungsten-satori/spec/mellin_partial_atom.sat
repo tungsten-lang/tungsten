@@ -1,0 +1,6 @@
+import modular.mellin_partial_atom
+
+#axioms mellin.bump.continuous
+#axioms mellin.atom.integrable
+#axioms mellin.atom.abs
+#axioms mellin.atom.error

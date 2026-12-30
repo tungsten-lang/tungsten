@@ -1,0 +1,4 @@
+import modular.affine_empty_observation
+
+#axioms mz.empty
+#axioms mz.tiny

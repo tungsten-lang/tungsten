@@ -1,0 +1,17 @@
+-- Uniformity on each fixed bounded window follows from sequential
+-- continuity along the domain. Only one of the samples needs a bound.
+import modular.arch_sample_subsequence
+import modular.uniform_on_window
+
++ fgl.arch.uniform_on (N n : ℕ) (L : ℕ → ℝ) (fine : packing.fine L) (B : ℝ)
+    (C : (ℕ → ℕ → ℕ → ℂ) → Prop) (f : (ℕ → ℕ → ℕ → ℂ) → ℂ)
+    (cont : ∀ X : ℕ → ℕ → ℕ → ℕ → ℂ, ∀ A : ℕ → ℕ → ℕ → ℂ, (∀ t, C (X t)) →
+      (∀ i<euler_totient N, cmat.tends n (fun t => X t i) (A i)) → ctends_to (fun t => f (X t)) (f A)) :
+    packing.uniform_on C (fgl.arch.nearby N n (fgl.arch.patch n L)) (fgl.bounded_sample N n B) f
+  apply packing.uniform_on.of_sequences
+  intro r X Y big x y b e
+  obtain ⟨A,g,hg,a⟩ := fgl.bounded_sample.select N n B X b
+  refine ⟨g,f A,cont (fun t => X (g t)) A (fun t => x (g t)) a,?_⟩
+  apply cont (fun t => Y (g t)) A (fun t => y (g t))
+  have h : ∀ t, t≤r (g t) := by intro t; have w := hg t; have v := big (g t); omega
+  exact fgl.arch.step.limit N n L fine B (fun t => X (g t)) (fun t => Y (g t)) A (fun t => r (g t)) h (fun t => b (g t)) (fun t => (e (g t)).1) a

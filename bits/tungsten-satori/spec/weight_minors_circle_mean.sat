@@ -1,0 +1,5 @@
+import modular.weight_minors_circle_mean
+
+#axioms ktype.order.pos
+#axioms ktype.rot.mem
+#axioms ktype.circle

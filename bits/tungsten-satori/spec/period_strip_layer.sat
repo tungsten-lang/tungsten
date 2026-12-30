@@ -1,0 +1,5 @@
+import modular.period_strip_layer
+
+#axioms stair.raise.allowed
+#axioms pw.atom.ten
+#axioms gi.step.twice

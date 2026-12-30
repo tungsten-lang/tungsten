@@ -1,0 +1,5 @@
+import modular.graded_chart_combinations
+
+#axioms cuwa.chart_lifts.congr
+#axioms cuwa.chart_lifts.select
+#axioms cuwa.chart_lifts.mul

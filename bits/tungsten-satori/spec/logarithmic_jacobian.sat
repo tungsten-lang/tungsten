@@ -1,0 +1,5 @@
+import modular.logarithmic_jacobian
+
+#axioms cmat.det.row_exp
+#axioms cmat.det.log_arch
+#axioms cmat.det.log_finite

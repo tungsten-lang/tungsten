@@ -1,0 +1,5 @@
+import modular.open_frame_transport
+
+#axioms cuwa.flag_cols.right
+#axioms cuwa.frame_product.transport
+#axioms cuwa.flag_cols.transport

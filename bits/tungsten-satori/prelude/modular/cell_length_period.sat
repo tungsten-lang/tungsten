@@ -1,0 +1,36 @@
+-- Zero extension allows the two endpoints to use different cells.
+import modular.orbit_mass_test
+import modular.family_total_support
+
++ cfam_sum.total.agree (P : α → Prop) (f g : α → ℂ) (h : ∀ a, P a → f a=g a) :
+    cfam_sum.total P f=cfam_sum.total P g
+  have same : ∀ a, P a ↔ P a := by intro a;constructor <;> intro ha <;> exact ha
+  have e : (fun z => cfam_sum P f z)=(fun z => cfam_sum P g z)
+    funext z;constructor
+    · intro s;exact cfam_sum.congr P P f g z same h s
+    intro s;exact cfam_sum.congr P P g f z same (by intro a ha;symm;exact h a ha) s
+  unfold cfam_sum.total;rw [e]
+
++ amp.cell_length.nonnegative (m : ℕ) (W : β → ℕ → ℂ) (C : β → Prop) (u : β) :
+    0≤amp.cell_length m W C u
+  unfold amp.cell_length;by_cases h : C u
+  · rw [if_pos h];exact sqrt_nonneg _
+  rw [if_neg h];linarith
+
++ amp.orbit_test.mask (P : α → Prop) (m i j : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ)
+    (C : ℕ → β → Prop) (d : ℕ) (p : ℕ → α) (y : β) :
+    let X := amp.cell_length m W (C i) in
+    let Y := amp.cell_length m W (C j) in
+    amp.period P pull (C i) (amp.orbit_test m j pull W C d p) y=
+      cfam_sum.total P (fun a => complex.of_real (X (pull a y)*(∑ t<d, Y (pull (p t) (pull a y)))))
+  set Q := fun a => P a ∧ C i (pull a y) with hQ
+  set f := fun a => complex.of_real (amp.cell_length m W (C i) (pull a y)*(∑ t<d, amp.cell_length m W (C j) (pull (p t) (pull a y)))) with hf
+  have h : ∀ a, f a≠complex.zero → (Q a ↔ P a)
+    intro a nz;rw [hQ];constructor
+    · intro ha;exact ha.1
+    intro ha;refine ⟨ha,?_⟩
+    by_contra off;apply nz;rw [hf];unfold amp.cell_length;rw [if_neg off,zero_mul.real,complex.of_real_zero]
+  unfold amp.period
+  rw [←cfam_sum.total_support_congr Q P f h]
+  rw [hQ,hf];apply cfam_sum.total.agree
+  intro a ha;unfold amp.orbit_test amp.cell_length;rw [if_pos ha.2]

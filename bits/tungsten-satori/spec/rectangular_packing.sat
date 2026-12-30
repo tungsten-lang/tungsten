@@ -1,0 +1,5 @@
+import modular.rectangular_packing
+
+#axioms packing.factor.single
+#axioms rule_packing.rect
+#axioms RuleChart.factor.radius

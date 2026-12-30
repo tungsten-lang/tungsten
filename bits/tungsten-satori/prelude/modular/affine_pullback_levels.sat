@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The finite-level action is monotone. Approximating x
+-- by a finite-degree y and then using enough sections of y
+-- makes both the metric and rank errors small.
+import modular.affine_substituted_spans
+import modular.section_rank_extension
+
+-> hz.dense (P : JetGeometry σ η) (E : SectionFamily τ η) : Prop :=
+  ∀ x e, 0<e → ∃ y, ez.finite P E y ∧ hz.near E x y e
+
++ hz.levels (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (c : hz.coordinates P) (p : ℕ) (h : hz.field P.A p)
+    (k : ℕ) : hz.family E (hz.spans P E (p^k))
+  constructor
+  · intro x i;rw [hz.rank P E r b c p h k];exact ez.less P E b.1 x i
+  intro x y l i j t
+  have e := b.1
+  have u : 2≤p := h.1.1
+  have pos := pow_pos.nat p k (by omega)
+  have m : ez.small P (i+1) (E.sec x (i+1)) := e.2.2.2.2.1 x (i+1)
+  have n : ez.small P (j+1) (E.sec y (j+1)) := e.2.2.2.2.1 y (j+1)
+  have a := hz.mapped P e.1 c _ pos _ _ m
+  have d := hz.mapped P e.1 c _ pos _ _ n
+  have w := hz.push P e.1 _ _ _ _ _ a d (hz.sections P E e x y l _ _ (by omega))
+  have right := hz.size P _ pos j _ _ n d
+  have left : ez.small P (j*p^k+1) (hz.image P (p^k) (E.sec x (i+1)))
+    intro z v;exact right z ((e.1.1.2.2.1 _ _).mp w z v)
+  exact ez.span_mono P E e _ _ _ left right w
+
++ hz.enough_sections (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (c : hz.coordinates P) (u : hz.dense P E) (p : ℕ) (h : hz.field P.A p)
+    (k : ℕ) : hz.enough E (hz.spans P E (p^k))
+  intro x e v
+  obtain ⟨y,t,m⟩ := u x e v
+  obtain ⟨i,f⟩ := gz.ranks P E b.1 r b.2.2 y t 0 e v
+  refine ⟨hz.spans P E (p^k) y i,y,i,m,?_,by rfl⟩
+  rw [hz.rank P E r b c p h k,←gz.rank P E b.1 r b.2.2 y 0 i]
+  linarith [(f i (by omega)).1]

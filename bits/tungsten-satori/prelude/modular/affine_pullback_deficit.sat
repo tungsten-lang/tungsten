@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Each old increment bounds an entire block of new
+-- increments. The old span rank is reproduced by the
+-- substituted sections at the start of the block.
+import modular.affine_deficit_sum
+
++ jz.block (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (p : ℕ) (g : hz.geometry P E p) (k : ℕ) (x : τ) (d i : ℕ) :
+    jz.loss E (hz.pull P E (p^k) x) (d*p^k+i)≤jz.loss E x d
+  have a : 2≤p := g.1.1.1
+  have t : ez.small P (d+1) (E.sec x (d+1)) := b.1.2.2.2.2.1 x (d+1)
+  have m := pow_pos.nat p k (by omega)
+  have l := hz.size P _ m d _ _ t (hz.mapped P b.1.1 g.2.1 _ m _ _ t)
+  have w := hz.induced P E r b p g k x
+  set y := hz.pull P E (p^k) x with e
+  have u : E.le (hz.spans P E (p^k) x d) (E.gen (E.sec y (d*p^k+1)))
+    have v := (b.1.2.2.2.2.2.1 _ _ l y).mp (w.2 d)
+    have t1 : ez.small P (d*p^k+1) (E.sec y (d*p^k+1)) := b.1.2.2.2.2.1 y _
+    exact ez.span_mono P E b.1 _ _ _ l t1 v
+  have q := ez.rise P E b.1 (E.sec y) (b.1.2.2.2.2.1 y) 0 (ez.sec_sat P E b.1 y 0) (d*p^k+1) (d*p^k+i+1) (by omega)
+  have j := hz.mono E g.2.2.1 _ _ (b.1.2.1.2.1 _ _ _ u q)
+  rw [hz.rank P E r b g.2.1 p g.1 k,ez.sec_rank P E b.1] at j
+  unfold jz.loss;linarith [w.1]
+
++ jz.deficit (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (p : ℕ) (g : hz.geometry P E p) (k : ℕ) (x : τ) (n : ℕ) :
+    ez.deficit P E (hz.pull P E (p^k) x) n≤((p^k:ℕ):ℝ)*ez.deficit P E x n
+  have a : 2≤p := g.1.1.1
+  have l := pow_pos.nat p k (by omega)
+  have t : n≤n*p^k := by have j := mul_le_mul_right.nat n 1 (p^k) (by omega);rw [one_mul.nat,mul_comm.nat] at j;exact j
+  have u := jz.grows P E b.1 (hz.pull P E (p^k) x) n _ t
+  have z := jz.repeat (jz.loss E x) (jz.loss E (hz.pull P E (p^k) x)) n (p^k)
+    (by intro j m i h;exact jz.block P E r b p g k x j i)
+  rw [←jz.sum P E b.1,←jz.sum P E b.1] at z
+  linarith

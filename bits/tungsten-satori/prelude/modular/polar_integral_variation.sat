@@ -1,0 +1,80 @@
+-- The same Hölder estimate works for every compact quadrature point.
+import modular.polar_factor_variation
+import modular.polar_integral_continuity
+import modular.normalized_polar_coefficient
+
++ dsnear.polar.term.cost (N R δ : ℝ) (p : 0≤N) (b : N≤R) (r : 2≤R) (d : 0≤δ) :
+    N*(1*1)≤R^4 ∧ N*(1*0+R^8*δ*1)≤R^9*δ ∧
+    N*((N*(1*R^2))*1)≤R^4 ∧ N*((N*(1*R^2))*0+N*(1*(R^5*δ)+0*R^2)*1)≤R^9*δ
+  have j : 0≤R^8*δ := by nlinarith [pow_nonneg.real R 8 (by linarith)]
+  have t := mul_le_mul_of_nonneg_right.real _ _ _ b j
+  have l : N^2≤R^2 := by nlinarith
+  have a := mul_le_mul_of_nonneg_right.real _ _ (R^2) l (by nlinarith)
+  have z := pow_le_pow_right.real R 2 4 (by linarith) (by omega)
+  have f := mul_le_mul_of_nonneg_right.real (N^2) (R^4) (R^5*δ) (by linarith) (by nlinarith [pow_nonneg.real R 5 (by linarith)])
+  exact ⟨by nlinarith,by linarith,by linarith,by linarith⟩
+
++ dsnear.polar.term.variation (n L : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ)
+    (pos : 1≤n) (hs : cmat.is_sign_vec n s) (lab : dsnear.labels n L l)
+    (A K Z D P Y : ℕ → ℕ → ℂ)
+    (u : cmat.is_indef_unitary n s A) (a : cmat.polar.factors n s A K Z)
+    (v : cmat.is_indef_unitary n s D) (e : cmat.polar.factors n s D P Y)
+    (R δ : ℝ) (big : (n : ℝ)≤R) (r : 2≤R) (p : 0≤δ) (q : δ≤1) (h : cmat.close_entries n A D R (δ*δ))
+    (x : ℕ → ℕ → ℂ) (hx : cmat.in_max_compact n s x) :
+    complex.abs (complex.sub
+      (dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) K Z x)
+      (dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) P Y x))≤12*(L : ℝ)*(R^9*δ*(2*((n : ℝ)*R^4))^n)
+  have t := cmat.close_entries.unitary n x hx.2.1
+  have c := cmat.polar.factors.compact_gap n s hs A K Z D P Y a e R δ big r p q h
+  have z := cmat.polar.factors.positive_gap n s hs A K Z D P Y a e R δ big r p h
+  have f := cmat.close_entries.mul n _ _ _ _ _ _ _ _ c t
+  have g := cmat.close_entries.mul n _ _ _ _ _ _ _ _ (cmat.close_entries.mul n _ _ _ _ _ _ _ _ (cmat.close_entries.adjoint n x x _ _ t) z) t
+  obtain ⟨b1,d1,b2,d2⟩ := dsnear.polar.term.cost (n : ℝ) R δ (cast_nonneg.real n) big r p
+  have b : 1≤R^4 := by nlinarith [pow_le_pow_right.real R 1 4 (by linarith) (by omega)]
+  have d : 0≤R^9*δ := by nlinarith [pow_nonneg.real R 9 (by linarith)]
+  exact dsnear.polar.term.gap n L s l pos hs lab A K Z D P Y x u a v e hx _ _ b d (cmat.close_entries.weaken n _ _ _ _ _ _ f b1 d1) (cmat.close_entries.weaken n _ _ _ _ _ _ g b2 d2)
+
++ dsnear.polar.integral.variation (n L : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ)
+    (pos : 1≤n) (hs : cmat.is_sign_vec n s) (lab : dsnear.labels n L l)
+    (A D : ℕ → ℕ → ℂ) (u : cmat.is_indef_unitary n s A) (v : cmat.is_indef_unitary n s D)
+    (R δ : ℝ) (big : (n : ℝ)≤R) (r : 2≤R) (p : 0≤δ) (q : δ≤1) (h : cmat.close_entries n A D R (δ*δ)) :
+    complex.abs (complex.sub (dsnear.polar.integral n s l A) (dsnear.polar.integral n s l D))≤12*(L : ℝ)*(R^9*δ*(2*((n : ℝ)*R^4))^n)
+  obtain ⟨K,Z,X,k,z,b,lie,expZ,f⟩ := cmat.exists_polar_indef_unitary n s hs A u
+  obtain ⟨P,Y,T,o,y,c,lie2,expY,g⟩ := cmat.exists_polar_indef_unitary n s hs D v
+  have a : cmat.polar.factors n s A K Z := ⟨k,z,b,f⟩
+  have e : cmat.polar.factors n s D P Y := ⟨o,y,c,g⟩
+  have t := ctends_to.sub _ _ _ _ (dsnear.polar.integral.limit n s l A K Z hs u a) (dsnear.polar.integral.limit n s l D P Y hs v e)
+  have rule := cmat.compact.rule.spec n s
+  apply cfk.abs_le_of_tends _ _ _ t
+  intro j;rw [AmpRule.sum.difference]
+  exact AmpRule.sum.bound _ _ (rule.pos j) (rule.unit j) _ _ (dsnear.polar.term.variation n L s l pos hs lab A K Z D P Y u a v e R δ big r p q h)
+
++ dsnear.compact.norm.power (n N L : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (β : ℝ)
+    (hs : cmat.is_sign_vec n s) (dim : 1≤n) (lab : dsnear.labels n L l)
+    (count : n*n≤N) (size : (L : ℝ)≤β) (big : 2400≤β) :
+    1/2≤β^(16*N)*dsnear.compact.norm n s l
+  have pack := dsnear.polar.pack n N s β count (le_trans.real _ _ _ ((cast_le.real _ _).mpr lab.1) size) big
+  have w := dsnear.labels.range n L s l (dsnear.lowest_k_type n s l) lab (fun i hi => by rfl)
+  have h := cmat.compact.rule.spec n s
+  apply rule_packing.moment _ _ _ _ pack _ h.pos h.unit (fun X Y => dsnear.polar.mass n (dsnear.lowest_k_type n s l) (cmat.mul n (cmat.adj X) Y))
+  · intro X x Y y;unfold dsnear.polar.mass;apply complex.norm_sq_nonneg
+  · intro X Y x y near
+    have g := cmat.in_max_compact.mul n s _ Y (cmat.in_max_compact.adj n s hs X x) y
+    exact dsnear.minor.mass n L _ dim lab.1 w β big size _ g.2.1 near
+  intro X x;exact dsnear.compact.norm.spec n s l dim _ (cmat.in_max_compact.adj n s hs X x)
+
++ dsnear.psi.variation (n N L : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (β : ℝ)
+    (pos : 1≤n) (hs : cmat.is_sign_vec n s) (lab : dsnear.labels n L l)
+    (count : n*n≤N) (size : (L : ℝ)≤β) (large : 2400≤β)
+    (A D : ℕ → ℕ → ℂ) (u : cmat.is_indef_unitary n s A) (v : cmat.is_indef_unitary n s D)
+    (R δ : ℝ) (big : (n : ℝ)≤R) (r : 2≤R) (p : 0≤δ) (q : δ≤1) (h : cmat.close_entries n A D R (δ*δ)) :
+    complex.abs (complex.sub (dsnear.psi n s l A) (dsnear.psi n s l D))≤2*β^(16*N)*(12*(L : ℝ)*(R^9*δ*(2*((n : ℝ)*R^4))^n))
+  have low := dsnear.compact.norm.power n N L s l β hs pos lab count size large
+  have j := pow_nonneg.real β (16*N) (by linarith)
+  have norm : 0<dsnear.compact.norm n s l := by nlinarith
+  have e : ∀ x y z : ℂ, complex.sub (complex.mul x y) (complex.mul x z)=complex.mul x (complex.sub y z) := by intro x y z;ring
+  have t := dsnear.polar.integral.variation n L s l pos hs lab A D u v R δ big r p q h
+  rw [←dsnear.psi.scale n s l norm A,←dsnear.psi.scale n s l norm D,e,complex.abs_mul,complex.abs_of_real,abs_of_nonneg.real _ (by linarith)] at t
+  have a := mul_le_mul_of_nonneg_left.real _ _ _ t j
+  have b := mul_le_mul_of_nonneg_right.real _ _ _ low (complex.abs_nonneg (complex.sub (dsnear.psi n s l A) (dsnear.psi n s l D)))
+  linarith

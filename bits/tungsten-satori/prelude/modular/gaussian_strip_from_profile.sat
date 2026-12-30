@@ -1,0 +1,27 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Compute the strip contact on the same draw as the window.
+-- The common period can begin anywhere allowed by the two
+-- supports. Neither endpoint is required to coincide with its base.
+import modular.gaussian_digit_realization
+
++ fm.strip.point (X : DigitRealization α) (V : FiniteDraw (ℕ → GaussInt))
+    (g τ : ℕ) (c : ℝ) (w : ℕ → ℝ → ℝ) :
+    (fm.strips X).point V g τ c w=X.place V g (fm.single τ (stair.weight c w))
+  rfl
+
++ fm.isometric (D : GaussianDigits α) (X : DigitRealization α) (p : ℕ) (hp : 1<p)
+    (win : fm.windows D X) (gram : ∀ g : ℕ, 0<g → ∀ a : ℝ, 0<a → lm.gram D p g (fm.pair X p g a)) :
+    gi.isometric D (fm.strips X) p
+  intro V g d pg v n K τ ln lk ht a s c pa l m r z w h
+  have ps : 0<s := by linarith
+  have pc : 0<c := by linarith
+  have f := fm.window.band p n a s pa l r
+  have u := fm.strip.band p a c w m z
+  have b := fm.encode.ok p τ d a hp pa _ (fm.window.ok d n s ln)
+  have y := fm.encode.ok p τ d a hp pa _ (fm.strip.ok d K c w lk pc h)
+  have v0 : gi.uniform V (p^(d+0)) g := by rw [add_zero.nat];exact v
+  have e := gram g pg a pa V d 0 v0 _ _ _ _ b (pw.blank.ok 0) y (pw.blank.ok 0)
+  rw [fm.left X p g τ a hp pa ht V _ f,fm.left X p g τ a hp pa ht V _ u] at e
+  unfold lm.form at e
+  rw [lm.rows.blank p 0 hp pw.blank,add_zero.real,fm.contact p τ d n K a s c hp pa ht ps pc ln lk w h] at e
+  rw [win V g s n τ pg ps ht,fm.strip.point];exact e

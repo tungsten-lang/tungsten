@@ -1,0 +1,17 @@
+-- Subtract two summable rules on the same points and index set.
+import modular.restricted_family_error
+
++ cfam_sum.normalized.sub_nodes (P : α → Prop) (n : ℕ) (ν : ℂ)
+    (F G : ℕ → α → ℂ)
+    (h : ∀ i<n, cfam_sum P (F i) (cfam_sum.total P (F i)))
+    (e : ∀ i<n, cfam_sum P (G i) (cfam_sum.total P (G i))) :
+    complex.sub (cfam_sum.normalized P (fun a => csum n (fun i => F i a)) ν)
+      (cfam_sum.normalized P (fun a => csum n (fun i => G i a)) ν)=
+      complex.mul (complex.inv ν) (csum n (fun i => cfam_sum.total P (fun a => complex.sub (F i a) (G i a))))
+  have f := cfam_sum.csum P n F (fun i => cfam_sum.total P (F i)) h
+  have g := cfam_sum.csum P n G (fun i => cfam_sum.total P (G i)) e
+  have eq : complex.sub (csum n (fun i => cfam_sum.total P (F i))) (csum n (fun i => cfam_sum.total P (G i)))=
+      csum n (fun i => cfam_sum.total P (fun a => complex.sub (F i a) (G i a)))
+    rw [←csum.sub]; apply csum.congr; intro i hi; exact (cfam_sum.eq_total _ _ _ (cfam_sum.sub P (F i) (G i) _ _ (h i hi) (e i hi))).symm
+  unfold cfam_sum.normalized
+  rw [cfam_sum.eq_total _ _ _ f,cfam_sum.eq_total _ _ _ g,←eq]; ring

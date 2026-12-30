@@ -1,0 +1,53 @@
+-- A unit ball at the identity is enough for a uniform volume bound on any fixed window.
+import modular.packing_window_replacement
+import modular.arch_identity_window
+
++ fgl.arch.rball.volume (N : ℕ) (n : ℕ) (H : ℕ → ℕ → ℂ)
+    (reg : ∀ X, cmat.is_unitary n H X → cmat.det n X≠complex.zero)
+    (ρ : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ) (pr : fgl.arch.projection N n ρ)
+    (C : (ℕ → ℕ → ℕ → ℂ) → Prop)
+    (dom : ∀ X, C X ↔ (∀ i<euler_totient N, cmat.is_unitary n H (X i)) ∧ ρ X=X)
+    (A D : (ℕ → ℕ → ℕ → ℂ) → Prop) (L : ℕ → ℝ)
+    (K : ℝ) (p : 0<K)
+    (S R : ℕ → AmpRule (ℕ → ℕ → ℕ → ℂ))
+    (same : packing.same_scale C A D (fgl.bounded_sample N n K) (fgl.arch.nearby N n (fgl.arch.patch n L)) S R)
+    (core : ∀ y, C y → fgl.bounded_sample N n (2*sqrt (n:ℝ)) y → D y) (t : ℕ) :
+    (R t).mass (fun _ => True)≤fgl.arch.cost N n K 1*(S t).mass D
+  have cov := fgl.arch.packing N n K p (fun _ => 1) 0 (by linarith) C
+  apply packing.same_scale.cover C A D (fgl.bounded_sample N n K) (fgl.arch.nearby N n (fgl.arch.patch n L)) S R same (fgl.arch.nearby N n (fgl.arch.patch n (fun _ => 1)) 0) (fgl.arch.cost N n K 1) cov
+  intro x cx hx
+  have y : ∀ i<euler_totient N, cmat.is_unitary n H cmat.id := by intro i hi;exact unitary.id_mem n H
+  obtain ⟨T,move,ref,map⟩ := fgl.arch.rball.translate N n H reg ρ pr C dom L x (fun _ => cmat.id) (((dom x).mp cx).1) y
+  refine ⟨T,move,ref,?_⟩
+  intro z cz b;apply core (T z) (move z cz)
+  have near := (fgl.arch.rball.nearby N n (fun _ => 1) 0 x z).mpr b
+  have c := map _ z near
+  intro i hi
+  exact cmat.double_ball.neighbor n (sqrt (n:ℝ)) (1/1) (by linarith) cmat.id (T z i) (cmat.double_ball.center n (sqrt (n:ℝ)) (by linarith)) (c i hi)
++ fgl.arch.rball.repack (N : ℕ) (n : ℕ) (H : ℕ → ℕ → ℂ)
+    (reg : ∀ X, cmat.is_unitary n H X → cmat.det n X≠complex.zero)
+    (ρ : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ) (pr : fgl.arch.projection N n ρ)
+    (C : (ℕ → ℕ → ℕ → ℂ) → Prop)
+    (dom : ∀ X, C X ↔ (∀ i<euler_totient N, cmat.is_unitary n H (X i)) ∧ ρ X=X)
+    (A D : (ℕ → ℕ → ℕ → ℂ) → Prop) (L : ℕ → ℝ) (fine : packing.fine L)
+    (K : ℝ) (p : 0<K) (big : sqrt (n:ℝ)≤K)
+    (S : ℕ → AmpRule (ℕ → ℕ → ℕ → ℂ))
+    (pack : packing.rescaled C A D (fgl.arch.nearby N n (fgl.arch.patch n L)) S)
+    (core : ∀ y, C y → fgl.bounded_sample N n (2*sqrt (n:ℝ)) y → D y)
+    (mass : ∃ U, ∀ t, (S t).mass D≤U) :
+    ∃ R, packing.same_scale C A D (fgl.bounded_sample N n K) (fgl.arch.nearby N n (fgl.arch.patch n L)) S R ∧
+      ∃ J, ∀ t, (R t).mass (fun _ => True)≤J
+  have mem : C (ρ (fun _ => cmat.id))
+    apply (dom _).mpr;constructor
+    · intro i hi
+      exact unitary.representative n H _ _ (pr.entry (fun _ => cmat.id) i hi) (unitary.id_mem n H)
+    apply pr.unique;intro i hi;exact pr.entry (fun _ => cmat.id) i hi
+  have one : fgl.bounded_sample N n K (ρ (fun _ => cmat.id))
+    exact fgl.bounded_sample.identity N n K big _ (by intro i hi;exact pr.entry (fun _ => cmat.id) i hi)
+  have lim : ∀ t, ∃ B, rule_packing C (fgl.bounded_sample N n K) ((fgl.arch.nearby N n (fgl.arch.patch n L)) t) B
+    intro t;exact ⟨fgl.arch.cost N n K (L t),fgl.arch.packing N n K p L t (fine.1 t) C⟩
+  obtain ⟨R,same⟩ := packing.rescaled.replace_window C A D _ _ S pack lim _ mem one
+  obtain ⟨U,le⟩ := mass
+  refine ⟨R,same,fgl.arch.cost N n K 1*U,?_⟩;intro t
+  have cost := fgl.arch.cost.pos N n K 1 p (by linarith)
+  exact le_trans.real _ _ _ (fgl.arch.rball.volume N n H reg ρ pr C dom A D L K p S R same core t) (mul_le_mul_of_nonneg_left.real _ _ _ (le t) (le_of_lt.real _ _ cost))

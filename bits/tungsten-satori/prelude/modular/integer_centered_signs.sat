@@ -1,0 +1,43 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Only sign bounds for centered digits are needed. The
+-- information of the full index contains the whole draw V.
+import modular.integer_information_split
+import modular.centered_information_inverse
+
+-> ix.all (Z : IntegerDigits α) (V : FiniteDraw ℤ) : α := Z.info V.size (fun i j => i=j)
+
+-> ix.centered (D : GaussianDigits α) (Z : IntegerDigits α) (K : ResidueCone β) (A : α → β)
+    (O : β → Prop) (H : ResidueCone γ) (J : α → γ) (V : FiniteDraw ℤ) (x : α) (u : γ) : Prop :=
+  (∀ n P, ix.flat n P → 0≤H.inner u (J (Z.info n P))) ∧
+  ∀ o, O o → -D.inner x (ix.all Z V)≤K.inner (A x) o
+
++ ix.index_cost (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β)
+    (A : α → β) (O : β → Prop) (f : ix.frame D Z p K A O)
+    (V : FiniteDraw ℤ) (m : ℕ) (v : 0<V.size) (o : β) (l : O o) :
+    -D.inner (rd.info Z V m) (ix.all Z V)≤K.inner (A (rd.info Z V m)) o
+  have r := ix.mod.rel V m
+  have finer : ix.finer (fun i j => i=j) (ix.mod V m)
+    intro i j h;have e : i=j := h;rw [e];exact r.1 j
+  have t := f.2.2.2.2.1.2.1 V.size (fun i j => i=j) (ix.mod V m) v (ix.key (fun i => i)) r finer
+  have b := f.2.2.2.2.2.2.2 V.size (ix.mod V m) v r o l
+  rw [f.2.2.1.2.2.1.1] at b
+  rw [bp.sym D f.1.2.1] at t
+  change -D.inner (Z.info V.size (ix.mod V m)) (Z.info V.size (fun i j => i=j))≤K.inner (A (Z.info V.size (ix.mod V m))) o
+  linarith
+
++ ix.full_opp (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β)
+    (A : α → β) (O : β → Prop) (f : ix.frame D Z p K A O)
+    (V : FiniteDraw ℤ) (q : ℕ) (v : 0<V.size) (hq : 0<q) (W : FiniteDraw GaussInt) (eq : W=bx.sample V q) :
+    ∃ o, O o ∧ (K.len (K.join (A (bx.f Z W q)) (K.join (A (ix.all Z V)) o)))^2≤0
+  rw [eq]
+  have grid : ix.grid (bx.sample V q).size (ix.front (fun i j => i=j) q) (bx.noise q) :=
+    ix.blocks V.size q _ hq (ix.singleton V.size v)
+  have h := ix.orth D Z p K A O f _ _ _ (ix.transpose _ _ _ grid)
+  rw [ix.project D Z f.2.2.2.2.1 V q v hq _ (ix.key (fun i => i))] at h
+  exact h
+
++ ix.nonneg (D : GaussianDigits α) (Z : IntegerDigits α) (H : ResidueCone γ) (J : α → γ)
+    (x : α) (u : γ) (j : nf.embedding D H J) (near : nf.nearest H J x u)
+    (sign : ∀ n P, ix.flat n P → 0≤H.inner u (J (Z.info n P))) (n : ℕ) (P : ℕ → ℕ → Prop) (h : ix.flat n P) :
+    0≤D.inner x (Z.info n P)
+  rw [←j x (Z.info n P)];linarith [near.2 (Z.info n P),sign n P h]

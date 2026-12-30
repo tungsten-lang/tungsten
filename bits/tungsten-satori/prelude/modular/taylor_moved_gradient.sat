@@ -1,0 +1,40 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The translated gradient is obtained by the three-mark existence theorem.
+-- The input describes the translation and readings in that chart only.
+import modular.taylor_digit_action
+import modular.pencil_exact_readings
+
+-> pz.chart (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (T : OrbitTriple α)
+    (v : α) (p : ℕ) (d : ℝ) (C : DigitRing σ) (F : α → ℝ → σ → σ → Prop)
+    (a : ℕ → σ) (i : ℕ) (x : α) : Prop :=
+  ∃ S G s u, yx.distinct S ∧ S.lo=i ∧ pz.move P.U T S G ∧ x=G v ∧
+    pz.shear C F s G ∧ (∀ r, pz.residue C s (u r) (a r)) ∧
+    ∀ w, hn.gradient P.B P.X (yx.sum P S) w →
+      pz.track D P S w p C F (G (P.U.scale d v)) u
+
++ pz.shifted (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
+    (T : OrbitTriple α) (v : α) (g : δ) (p u j : ℕ) (a d : ℝ) (b : 0<d)
+    (F : α → ℝ → σ → σ → Prop) (C : DigitRing σ) (H R : α → α)
+    (f : pz.profile P.U T v p u j a P.N d F C H R)
+    (r : wx.interlace (wx.row p u a (j+1)) (wx.row p u a j))
+    (act : oz.action P.U T v p u j a P.N d H)
+    (l : yx.distinct T) (t : oz.triple P T g)
+    (o : ℕ → σ) (tr : pz.track D P T g p C F (P.U.scale d v) o)
+    (i : ℕ) (x : α) (chart : pz.chart D P T v p d C F o i x) :
+    ∃ S : OrbitTriple α, S.lo=i ∧ oz.triple P S g ∧ yx.translate P.U S x p u j a P.N d
+  obtain ⟨S,G,s,y,ap,id,moved,e,sh,res,data⟩ := chart
+  obtain ⟨c,base,iso,_,_,z,_,pair,_⟩ := f
+  obtain ⟨A,valid,mask,eq0⟩ := base
+  have k : pz.digits C := by rw [eq0];exact pz.power_tests A p mask
+  obtain ⟨w,_,w0,_⟩ := nz.solve P h.2.2 P.fibre S ap (yx.last S+1) (by omega)
+  have tr2 := data w w0
+  have same := pz.meet D P T S g w p C k F H R c _ _ r d (by linarith) _ pair s G o y sh res tr tr2
+  have s0 : oz.triple P S w
+    refine ⟨pz.opposite P.U h.1.1 T S G moved t.1,w0,?_⟩
+    have len := pz.saturated D P m h S w p C F _ y tr2 ap w0
+    rw [moved.2.2.2,z,←len,pz.length P.U h.1.1 G moved.1,pz.length P.U h.1.1 G moved.1,pz.length P.U h.1.1 H iso]
+    linarith
+  have eq := pz.rigid D P m h T S g w p l ap t s0 same
+  rw [←eq] at s0
+  refine ⟨S,id,s0,?_⟩;rw [e]
+  exact pz.transport P.U h.1.1 T S v p u j a _ _ h.1.2.2.1 b H G act moved (pz.commute C k F H R G s c sh)

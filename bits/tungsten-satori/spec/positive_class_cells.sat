@@ -1,0 +1,6 @@
+import modular.positive_class_cells
+
+#axioms amp.cell_integral.re_mono
+#axioms amp.cell_integral.re_nonneg
+#axioms amp.cell_integral.collect_lower
+#axioms amp.gram_sample.cell

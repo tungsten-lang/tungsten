@@ -1,0 +1,6 @@
+import modular.graded_gauge_bounds
+
+#axioms cuwa.gauge_positive
+#axioms cuwa.gauge_remove
+#axioms cuwa.gauge_pair
+#axioms cuwa.gauge_ratio

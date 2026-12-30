@@ -1,0 +1,60 @@
+-- A rational double coset with a frame condition only on the right.
+import modular.graded_frame_stabilizer
+import modular.matrix_double_coset_class
+import modular.selected_orbit_pairs
+import modular.rational_read_injection
+
+import modular.adelic_frame_stabilizer
+
+-> fgl.mixed (E : ℂ → Prop) (n b k : ℕ) (H : ℕ → ℕ → ℂ)
+    (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (L R : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → Prop) (A B : ℕ → ℕ → ℂ) : Prop :=
+  ∃ U Q, (fgl.isometry E n H U ∧ L (fgl.diagonal n J T U)) ∧
+    fgl.frame_group E n b k H J T R Q ∧ cmat.eq_on n (cmat.mul n A Q) (cmat.mul n U B)
+
++ fgl.mixed.common (E : ℂ → Prop) (n b k : ℕ) (H : ℕ → ℕ → ℂ)
+    (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (L R : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → Prop)
+    (field : csubfield E) (room : b+k<n) (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (l : cspa.sub (fgl.rational E n H J T) L (fgl.one n) (fgl.mul n) (fgl.inv n))
+    (r : cspa.sub (fgl.rational E n H J T) R (fgl.one n) (fgl.mul n) (fgl.inv n))
+    (A B C : ℕ → ℕ → ℂ) (x : fgl.mixed E n b k H J T L R A B) (y : fgl.mixed E n b k H J T L R A C) :
+    fgl.mixed E n b k H J T L R B C
+  obtain ⟨X,Q,u,v,h⟩ := x
+  obtain ⟨Y,S,g,j,e⟩ := y
+  have f := l.mul_in _ _ (l.inv_in _ u.2) g.2
+  rw [fgl.diagonal.quotient n J T inv X Y u.1.1.2] at f
+  have z := fgl.isometry.mul E field n H _ Y (fgl.isometry.inv E field n H X u.1) g.1
+  have right := fgl.frame_group.closed E field n b k room H J T inv R r Q S v j
+  exact ⟨cmat.mul n (cmat.inv n X) Y,cmat.mul n (cmat.inv n Q) S,⟨z,f⟩,right.2,cmat.intertwiner.common n A B C X Q Y S u.1.1.2 v.1.1.2 h e⟩
+
++ fgl.diagonal.same (n : ℕ) (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id) (w : ℂ → ℝ) (fw : cfin_place w)
+    (A B : ℕ → ℕ → ℂ) :
+    fgl.diagonal n J T A=fgl.diagonal n J T B ↔ cmat.eq_on n A B
+  constructor
+  · intro e
+    have a : cmat.eq_on n (fgl.read n J T w (fgl.diagonal n J T A)) A := fgl.read.chart n J T inv w fw (fun _ => A)
+    have b : cmat.eq_on n (fgl.read n J T w (fgl.diagonal n J T B)) B := fgl.read.chart n J T inv w fw (fun _ => B)
+    rw [e] at a; intro i hi j hj; rw [←a i hi j hj,b i hi j hj]
+  intro e; unfold fgl.diagonal; apply fgl.chart.ext; intro v fv; exact e
+
++ fgl.mixed.orbit (E : ℂ → Prop) (n b k : ℕ) (H : ℕ → ℕ → ℂ)
+    (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (L R : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → Prop)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id) (w : ℂ → ℝ) (fw : cfin_place w)
+    (rat : ∀ l, L l → fgl.rational E n H J T l) (a : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ha : fgl.rational E n H J T a) (B : ℕ → ℕ → ℂ) :
+    fgl.mixed E n b k H J T L R (fgl.read n J T w a) B ↔
+      amp.term_orbit (fgl.rational E n H J T) L (fgl.frame_part E n b k H J T R) (fgl.mul n) (fgl.diagonal n J T B) a
+  have read := fgl.read.lift E n H J T inv w fw a ha
+  constructor
+  · intro h; obtain ⟨U,Q,u,q,e⟩ := h
+    refine ⟨ha,fgl.diagonal n J T U,u.2,fgl.diagonal n J T Q,⟨Q,q,rfl⟩,?_⟩
+    have same := (fgl.diagonal.same n J T inv w fw _ _).mpr e
+    rw [←fgl.diagonal.product n J T inv,←fgl.diagonal.product n J T inv,read] at same
+    exact same.symm
+  intro h; obtain ⟨p,l,hl,r,hr,e⟩ := h
+  obtain ⟨U,u,eu⟩ := rat l hl
+  obtain ⟨Q,q,eq⟩ := hr
+  rw [eu] at hl e; rw [←eq] at e
+  refine ⟨U,Q,⟨u,hl⟩,q,?_⟩
+  apply (fgl.diagonal.same n J T inv w fw _ _).mp
+  rw [←fgl.diagonal.product n J T inv,←fgl.diagonal.product n J T inv,read]
+  exact e.symm

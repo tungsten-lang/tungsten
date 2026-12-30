@@ -1,0 +1,26 @@
+-- Pair each integral column with its dual at the conjugate
+-- place. The transformation divided by the scalar level uses
+-- only elements of the valuation ring.
+import modular.graded_eichler_transport
+import modular.definite_level_forms
+
++ cmat.eichler.integral (n k : ℕ) (w : ℂ → ℝ) (fw : cfin_place w) (g t : ℂ)
+    (eg : w g≤1) (et : w t≤1) (J T B Y H X U S : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n J T) cmat.id) (opp : cmat.eq_on n (cmat.mul n B Y) cmat.id)
+    (gram : cmat.is_val_int w n (cuwa.gram n H T Y))
+    (x : ∀ i<n, ∀ j<k, w (cmat.mul n J X i j)≤1)
+    (u : ∀ i<n, ∀ j<k, w (cmat.mul n J U i j)≤1)
+    (xb : ∀ i<n, ∀ j<k, cm_conj_place w (cmat.mul n B X i j)≤1)
+    (ub : ∀ i<n, ∀ j<k, cm_conj_place w (cmat.mul n B U i j)≤1)
+    (s : ∀ i<k, ∀ j<k, w (S i j)≤1) :
+    let P := cmat.frame_dual n H X in let R := cmat.frame_dual n H U in
+    let C := cmat.eichler.center n g t H U S in
+    cmat.is_val_int w n (cuwa.position n J T (cmat.eichler.shift k X U P (cuwa.msub (cmat.mul k C P) R)))
+  have p := cmat.frame_dual.integral n k w fw H T B Y X opp gram xb
+  have r := cmat.frame_dual.integral n k w fw H T B Y U opp gram ub
+  obtain ⟨q,pw⟩ := fw
+  have ring := def_forms.oval_subring w (cpadic_place.ultrametric q w pw)
+  have e := cmat.eichler.transport n k g t J T X U (cmat.frame_dual n H X) (cmat.frame_dual n H U) S inv
+  unfold cmat.eichler.center cmat.cross_gram
+  rw [e]
+  exact cmat.eichler.entries _ ring n k g t eg et (cmat.mul n J X) (cmat.mul n J U) (cmat.mul n (cmat.frame_dual n H X) T) (cmat.mul n (cmat.frame_dual n H U) T) S x u p r s

@@ -1,0 +1,29 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Comparison with every constant follows from the local
+-- contact upper bound. Test at arbitrary positive scale so
+-- even the value of the contact at weight zero drops out.
+import modular.parabolic_one_point_gradient
+import modular.cone_sheared_product
+
+-> yx.face (P : UnitPencil α δ) (i : ℕ) (g : δ) (v : α) : Prop :=
+  P.U.len v≤P.B.len g ∧ ∀ x, P.X.contact i x g≤P.U.inner v x
+
++ yx.limit (b c : ℝ) (h : ∀ t : ℝ, 0≤t → t*b≤c) : b≤0
+  by_contra bad
+  have p : 0<b := by linarith
+  have n : 0≤c := by linarith [h 0 (by linarith)]
+  have k := h ((c+1)/b) (by apply div_nonneg.real <;> linarith)
+  have e : (c+1)/b*b=c+1 := by field_simp <;> linarith
+  linarith
+
++ yx.compare (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m) (c : yx.constants P)
+    (i : ℕ) (g : δ) (v x : α) (f : yx.face P i g v) : P.B.inner g (P.X.constant x)≤P.U.inner v x
+  have z : P.U.len (P.U.scale 0 x)=0 := by rw [tx.len P.U h.1 x 0 (by linarith)];ring
+  have a : ∀ t : ℝ, 0≤t →
+      t*(P.B.inner g (P.X.constant x)-P.U.inner v x)≤ -P.X.contact i (P.U.scale 0 x) g
+    intro t n
+    have b := yx.ascent P m h c i (P.U.scale 0 x) (P.U.scale t x) g
+    rw [(tx.zero P.U h.1.1 _ _ z).1,c.2 t n,h.2.1.1.1.2.1 t n] at b
+    have w := f.2 (P.U.scale t x)
+    rw [h.1.1.1.2.1 t n] at w;linarith
+  linarith [yx.limit _ _ a]

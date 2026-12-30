@@ -1,0 +1,27 @@
+-- Replacing local coefficients by rational ones changes
+-- the residual by the approximation error times Z times
+-- the inverse of the leading block.
+import modular.graded_row_adjustment_lattice
+import modular.finite_product_approximation
+
+-> cuwa.row_test (k d : ℕ) (q : ℂ) (Z X Y : ℕ → ℕ → ℂ) (G : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul d (cuwa.row_remainder k q Z X Y G) (cmat.inv d Z)
+
++ cuwa.row_test.replace (k d : ℕ) (q : ℂ) (Z X Y U G : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cuwa.row_test k d q Z X Y G i j=complex.add (cuwa.row_test k d q Z X Y U i j)
+      (cmat.mul k (fun a c => complex.sub (U a c) (G a c)) (cmat.mul d Z (cmat.inv d Z)) i j)
+  have eq : ∀ l, cuwa.row_remainder k q Z X Y G i l=complex.add (cuwa.row_remainder k q Z X Y U i l)
+      (cmat.mul k (fun a c => complex.sub (U a c) (G a c)) Z i l)
+    intro l
+    have e : cmat.mul k (fun a c => complex.sub (U a c) (G a c)) Z i l=complex.sub (cmat.mul k U Z i l) (cmat.mul k G Z i l)
+      unfold cmat.mul; rw [←csum.sub]; apply csum.congr; intro a ha; ring
+    rw [e]; unfold cuwa.row_remainder; ring
+  rw [←cmat.mul_rect_assoc]; unfold cuwa.row_test cmat.mul
+  rw [←csum.add]; apply csum.congr; intro l hl
+  have e := eq l; unfold cmat.mul at e; rw [e]; ring
+
++ cuwa.row_test.left (b k d : ℕ) (q : ℂ) (J Z X Y U G : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul b J (cuwa.row_test k d q Z X Y G) i j=complex.add (cmat.mul b J (cuwa.row_test k d q Z X Y U) i j)
+      (cmat.mul k (cmat.mul b J (fun a c => complex.sub (U a c) (G a c))) (cmat.mul d Z (cmat.inv d Z)) i j)
+  rw [cmat.mul_rect_assoc]; unfold cmat.mul; rw [←csum.add]; apply csum.congr; intro l hl
+  have e := cuwa.row_test.replace k d q Z X Y U G l j; unfold cmat.mul at e; rw [e]; ring

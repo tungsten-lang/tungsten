@@ -1,0 +1,29 @@
+import modular.analytic_weight_minors
+
++ ktype.an.inv (n : ℕ) (F : ℂ → Mat n n) (z : ℂ) (h : ktype.an n F z) (reg : cmat.det n (F z)≠complex.zero) :
+    ktype.an n (fun w => cmat.inv n (F w)) z
+  have d := is_canalytic_at.inv (fun w => cmat.det n (F w)) z (ktype.an.det n F z h) reg
+  intro i hi j hj;unfold cmat.inv cmat.adjugate cmat.cofactor
+  apply is_canalytic_at.mul _ _ _ d
+  apply is_canalytic_at.const_mul
+  apply ktype.an.det (n-1) (fun w => minor_mat (F w) j i) z
+  intro p hp q hq
+  have u : (if p<j then p else p+1)<n := by by_cases b : p<j; (rw [if_pos b];omega); (rw [if_neg b];omega)
+  have v : (if q<i then q else q+1)<n := by by_cases b : q<i; (rw [if_pos b];omega); (rw [if_neg b];omega)
+  exact h _ u _ v
+
++ ktype.an.regular (n : ℕ) (F : ℂ → Mat n n) (z : ℂ) (h : ktype.an n F z) (reg : cmat.det n (F z)≠complex.zero) :
+    ∃ r : ℝ, 0<r ∧ ∀ w, complex.abs (complex.sub w z)<r → cmat.det n (F w)≠complex.zero
+  have a := hol.abs_pos _ reg
+  obtain ⟨r,p,t⟩ := canalytic.continuous_at (fun w => cmat.det n (F w)) z (ktype.an.det n F z h) _ a
+  refine ⟨r,p,?_⟩;intro w v e
+  have b := t w v
+  have h0 : complex.sub (cmat.det n (F z)) complex.zero=cmat.det n (F z) := by ring
+  rw [complex.abs_sub_comm,e,h0] at b;linarith
+
++ ktype.an.tends (n : ℕ) (F : ℂ → Mat n n) (z : ℂ) (h : ktype.an n F z) (Z : ℕ → ℂ) (t : ctends_to Z z) :
+    cmat.tends n (fun j => F (Z j)) (F z)
+  intro i hi j hj ε p
+  obtain ⟨δ,b,v⟩ := canalytic.continuous_at _ _ (h i hi j hj) ε p
+  obtain ⟨N,k⟩ := t δ b
+  refine ⟨N,?_⟩;intro m hm;exact v _ (k m hm)

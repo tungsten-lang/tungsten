@@ -1,0 +1,6 @@
+import modular.class_cell_product
+
+#axioms amp.fixed.pair
+#axioms amp.coefficient.cell_pair
+#axioms cmat.cross_pull.outer
+#axioms amp.test_map.pair_term

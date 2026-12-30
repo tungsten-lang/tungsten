@@ -1,0 +1,6 @@
+import modular.positive_product_regions
+
+#axioms finlim.product.lower
+#axioms finlim.product.upper
+#axioms amp.product_mass.lower
+#axioms amp.product_mass.total

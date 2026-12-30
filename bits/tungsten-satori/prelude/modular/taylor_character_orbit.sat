@@ -1,0 +1,32 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Assemble the original and translated samples for the Taylor stage.
+import modular.taylor_character_charts
+
+-> sz.frames (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α) : Prop :=
+  nz.initial A.P (q^2) ∧ tx.problem A.Q (q^2) ∧ vx.regular (vx.probe A) ∧
+  tx.action A.S A.P A.Q (q^2) A.F ∧ 0<A.d ∧
+  (wx.interlace (wx.row p u a (j+1)) (wx.row p u a j) →
+    ∃ T, yx.distinct T ∧ (A.P.U.len (A.P.U.join T.down T.up))^2≤0 ∧
+      hn.gradient A.P.B A.P.X (yx.sum A.P T) A.w ∧
+      A.P.X.contact T.lo (A.P.U.scale A.P.N (A.P.U.scale a A.v)) A.w≤
+        A.P.U.inner (A.P.fibre A.w) (A.P.U.scale A.P.N (A.P.U.scale a A.v)) ∧
+      ∃ F : α → ℝ → σ → σ → Prop, ∃ B : CommRing σ, ∃ e H R o L,
+      pz.profile A.P.U T A.v p u j a A.P.N A.d F (pz.system B p e) H R ∧
+      sz.samples D A.P B T (A.P.U.scale A.d A.v) a A.d p u j e F o L ∧
+      ∀ i<q^2, sz.moved D A.P B T A.v a A.d p u j e F o L (A.P.node i) (x i))
+
++ sz.frames_of_samples (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε)
+    (p u j q : ℕ) (a : ℝ) (x : ℕ → α) (hp : 0<p) (pa : 0<a)
+    (r : sz.frames D A p u j q a x) : rz.frames D A p u j q a x
+  obtain ⟨init,b,v,k,d,f⟩ := r
+  refine ⟨init,b,v,k,d,?_⟩;intro inter
+  obtain ⟨T,distinct,opp,grad,test,F,B,valid,e,H,R,o,L,form,tr,moves⟩ := f inter
+  refine ⟨T,distinct,opp,grad,test,F,pz.system B p e,H,R,o,form,sz.track D A.P B T A.v a A.d p u j e F H R o L pa d form tr,?_⟩
+  intro i hi
+  exact sz.chart D A.P B T A.v a A.d p u j e F H R o L hp pa d form tr _ _ (moves i hi)
+
++ sz.construct (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α)
+    (hp : 0<p) (pa : 0<a) (r : sz.frames D A p u j q a x)
+    (mass : (A.P.U.len A.v)^2=wx.mass p u a (j+1)+wx.mass p u a j) :
+    wx.orbit A p u j q a x
+  exact rz.construct D A p u j q a x hp pa (sz.frames_of_samples D A p u j q a x hp pa r) mass

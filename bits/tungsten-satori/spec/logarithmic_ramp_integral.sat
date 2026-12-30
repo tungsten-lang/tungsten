@@ -1,0 +1,5 @@
+import modular.logarithmic_ramp_integral
+
+#axioms tx.constant
+#axioms tx.ramp_integrable
+#axioms tx.ramp_eq

@@ -1,0 +1,6 @@
+import modular.hua_product_grid
+
+#axioms cuwa.hua_kernel.select
+#axioms hua.weight.positive
+#axioms hua.weight.grid
+#axioms hua.mesh.product

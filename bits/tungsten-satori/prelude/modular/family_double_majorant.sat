@@ -1,0 +1,62 @@
+-- A summable majorant for twice a nonnegative function controls its total.
+import modular.positive_family_entry
+import modular.glued_theta_row
+import modular.cm_stabilizer_period
+
++ cfam_sum.total.twice (P : α → Prop) (X : α → ℝ) (F : α → ℂ)
+    (z : ℂ) (s : cfam_sum P F z) (b : ∃ B, cfam_abs P F B)
+    (nn : ∀ a, P a → 0≤X a) (le : ∀ a, P a → 2*X a≤complex.re (F a)) :
+    2*complex.re (cfam_sum.total P (fun a => complex.of_real (X a)))≤complex.re z
+  obtain ⟨B,bound⟩ := b
+  set W := fun a => complex.of_real (X a) with hW
+  have ab : cfam_abs P W B
+    intro k x list;apply le_trans.real _ _ _ _ (bound k x list)
+    apply sum_le.real;intro i hi
+    have p := nn (x i) (list.1 i hi)
+    have m := le (x i) (list.1 i hi)
+    rw [hW,complex.abs_of_real,abs_of_nonneg.real _ p]
+    linarith [le_abs_self.real (complex.re (F (x i))),complex.re_abs_le (F (x i))]
+  set t := cfam_sum.total P W with ht
+  have w : cfam_sum P W t := by rw [ht];exact cfam_abs.has_total P W B ab
+  have d := cfam_sum.sub P F (fun a => complex.add (W a) (W a)) z (complex.add t t) s (cfam_sum.add P W W t t w w)
+  have e : ∀ x y : ℂ, complex.re (complex.sub x (complex.add y y))=complex.re x-(complex.re y+complex.re y) := by intro x y;rfl
+  have f : ∀ r : ℝ, complex.re (complex.of_real r)=r := by intro r;rfl
+  have p : 0≤complex.re (complex.sub z (complex.add t t))
+    apply cfam_sum.re_nonneg P _ _ d
+    intro a ha;rw [e,hW,f];linarith [le a ha]
+  rw [e] at p;linarith
+
++ cfam_sum.total.columns (P : α → Prop) (n : ℕ) (F : ℕ → α → ℂ)
+    (h : ∀ i<n, ∃ B, cfam_abs P (F i) B) :
+    cfam_sum P (fun a => csum n (fun i => F i a)) (csum n (fun i => cfam_sum.total P (F i)))
+  apply cfam_sum.csum P n F
+  intro i hi;obtain ⟨B,b⟩ := h i hi
+  exact cfam_abs.has_total P (F i) B b
+
++ cfam_sum.total.two_sided (P : α → Prop) (Q : β → Prop) (n : ℕ)
+    (u : ℕ → α → β)
+    (into : ∀ i<n, ∀ a, P a → Q (u i a))
+    (inj : ∀ i<n, ∀ a b, P a → P b → u i a=u i b → a=b)
+    (onto : ∀ i<n, ∀ b, Q b → ∃ a, P a ∧ u i a=b)
+    (F : ℕ → α → ℂ) (G : ℕ → β → ℂ) (X : α → ℝ)
+    (f : ∀ i<n, ∃ B, cfam_abs P (F i) B) (g : ∀ i<n, ∃ B, cfam_abs Q (G i) B)
+    (nn : ∀ a, P a → 0≤X a)
+    (le : ∀ a, P a → 2*X a≤(∑ i<n, complex.re (F i a))+(∑ i<n, complex.re (G i (u i a)))) :
+    2*complex.re (cfam_sum.total P (fun a => complex.of_real (X a)))≤
+      complex.re (csum n (fun i => cfam_sum.total P (F i)))+complex.re (csum n (fun i => cfam_sum.total Q (G i)))
+  set H := fun i a => G i (u i a) with hH
+  have h : ∀ i<n, ∃ B, cfam_abs P (H i) B
+    intro i hi;obtain ⟨B,b⟩ := g i hi
+    rw [hH];exact ⟨B,cfam_abs.reindex P Q (u i) (into i hi) (inj i hi) (onto i hi) (G i) B b⟩
+  have right : cfam_sum P (fun a => csum n (fun i => H i a)) (csum n (fun i => cfam_sum.total Q (G i)))
+    apply cfam_sum.csum P n H
+    intro i hi;obtain ⟨B,b⟩ := g i hi
+    rw [hH];exact cfam_sum.reindex P Q (u i) (into i hi) (inj i hi) (onto i hi) (G i) _ (cfam_abs.has_total Q (G i) B b)
+  obtain ⟨A,a⟩ := cfam_abs.csum P F n f
+  obtain ⟨B,b⟩ := cfam_abs.csum P H n h
+  have s := cfam_sum.add P _ _ _ _ (cfam_sum.total.columns P n F f) right
+  have t := cfam_abs.add P _ _ A B a b
+  have e : ∀ x y : ℂ, complex.re (complex.add x y)=complex.re x+complex.re y := by intro x y;rfl
+  rw [←e]
+  apply cfam_sum.total.twice P X _ _ s ⟨A+B,t⟩ nn
+  intro x hx;rw [e,csum.re_eq,csum.re_eq,hH];exact le x hx

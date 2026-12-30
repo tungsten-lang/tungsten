@@ -1,0 +1,52 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Products of two piecewise affine weights are integrable
+-- against du/u on every compact positive interval.
+import modular.period_affine_coordinate
+
+-> lm.local (f : ℝ → ℝ) : Prop :=
+  ∀ a b, 0<a → a≤b → ∃ I, darboux.has_integral f a b I
+
++ lm.cut (f g F : ℝ → ℝ) (h : lm.local f) (k : lm.local g)
+    (c : ℝ) (l : ∀ x, x<c → f x=F x) (r : ∀ x, c<x → g x=F x) : lm.local F
+  intro a b pa ab
+  by_cases u : b≤c
+  · obtain ⟨I,w⟩ := h a b pa ab
+    exact ⟨I,darboux.congr_interior f F a b I w (by intro x p q;exact l x (by linarith))⟩
+  by_cases v : c≤a
+  · obtain ⟨I,w⟩ := k a b pa ab
+    exact ⟨I,darboux.congr_interior g F a b I w (by intro x p q;exact r x (by linarith))⟩
+  obtain ⟨I,i⟩ := h a c pa (by linarith)
+  obtain ⟨J,j⟩ := k c b (by linarith) (by linarith)
+  have x := darboux.congr_interior f F a c I i (by intro t p q;exact l t q)
+  have y := darboux.congr_interior g F c b J j (by intro t p q;exact r t p)
+  exact ⟨I+J,darboux.adjacent _ _ _ _ _ _ x y⟩
+
++ lm.product (f g : ℝ → ℝ) (h : fa.finite f) (k : fa.finite g) :
+    lm.local (fun x => f x*g x*(1/x))
+  apply h (fun t => lm.local (fun x => t x*g x*(1/x)))
+  constructor
+  · intro a b
+    apply k (fun t => lm.local (fun x => (a*x+b)*t x*(1/x)))
+    constructor
+    · intro c d u v p l
+      apply darboux.continuous _ u v l
+      intro x m n
+      have w : ∀ y z : ℝ, continuous_at (fun t => y*t+z) x
+        intro y z;exact continuous_at.add _ _ x (continuous_at.mul _ _ x (continuous_at.const y x) (continuous_at.id x)) (continuous_at.const z x)
+      exact continuous_at.mul _ _ x (continuous_at.mul _ _ x (w a b) (w c d)) (continuous_at.inv_pos x (by linarith))
+    intro i j F hi hj c l r;apply lm.cut _ _ _ hi hj c
+    · intro x u;rw [l x u]
+    intro x u;rw [r x u]
+  intro i j F hi hj c l r;apply lm.cut _ _ _ hi hj c
+  · intro x u;rw [l x u]
+  intro x u;rw [r x u]
+
++ lm.spike (f : ℝ → ℝ) (a b t : ℝ) (h : a≤b) (z : ∀ x, x≠t → f x=0) :
+    darboux.has_integral f a b 0
+  by_cases c : t≤a
+  · exact darboux.zero_interior _ _ _ h (by intro x p q;apply z;linarith)
+  by_cases d : b≤t
+  · exact darboux.zero_interior _ _ _ h (by intro x p q;apply z;linarith)
+  have l := darboux.zero_interior f a t (by linarith) (by intro x p q;apply z;linarith)
+  have r := darboux.zero_interior f t b (by linarith) (by intro x p q;apply z;linarith)
+  have e := darboux.adjacent _ _ _ _ _ _ l r;rw [zero_add.real] at e;exact e

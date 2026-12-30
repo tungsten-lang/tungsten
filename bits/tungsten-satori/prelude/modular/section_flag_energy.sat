@@ -1,0 +1,26 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Summation by parts for the second moment of a flag.
+-- b i j is the rank of the earlier of steps i,j.
+import arith
+
+-> cz.energy (R r : ℝ) (f : ℕ → ℝ) (N : ℕ) : ℝ :=
+  (R-(N:ℝ))^2*r+(∑ i<N, (2*(R-(i:ℝ))-1)*f i)
+
++ cz.border (f : ℕ → ℝ) (b : ℕ → ℕ → ℝ)
+    (h : ∀ i j, i≤j → b i j=f i ∧ b j i=f i) (n : ℕ) :
+    (∑ i<n+1, ∑ j<n+1, b i j)=(∑ i<n, ∑ j<n, b i j)+2*(∑ i<n, f i)+f n
+  have a := sum_below.congr (fun i => b i n) f n (by intro i l;exact (h i n (by omega)).1)
+  have d := sum_below.congr (fun i => b n i) f n (by intro i l;exact (h i n (by omega)).2)
+  rw [sum_below_succ]
+  simp only [sum_below_succ]
+  rw [sum_add.real,a,d,(h n n (by omega)).1];ring
+
++ cz.moment (R r : ℝ) (f : ℕ → ℝ) (b : ℕ → ℕ → ℝ)
+    (h : ∀ i j, i≤j → b i j=f i ∧ b j i=f i) (n : ℕ) :
+    (R-(n:ℝ))^2*r+2*(R-(n:ℝ))*(∑ i<n, f i)+(∑ i<n, ∑ j<n, b i j)=cz.energy R r f n
+  induction n with n ih
+  · unfold cz.energy;simp [sum_below_zero] <;> ring
+  rw [succ_eq_add_one.nat,cz.border f b h,cast_add.real,cast_one.real,sum_below_succ]
+  unfold cz.energy at ih;unfold cz.energy
+  rw [sum_below_succ,cast_add.real,cast_one.real]
+  linarith

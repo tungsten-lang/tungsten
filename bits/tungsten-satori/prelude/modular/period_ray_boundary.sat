@@ -1,0 +1,45 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A finite upper set agrees with a strict ray except possibly
+-- at one point. Keep that point until its cost is accounted for.
+import modular.finite_step_boundary
+import modular.period_invariant_shifts
+
++ sx.threshold (A : ℝ → Prop) (h : sx.up A) :
+    ∃ t : ℝ, 1≤t ∧ t≤10 ∧ (∀ x, 1<x → x<t → ¬ A x) ∧ (∀ x, t<x → x≤10 → A x)
+  have m : sx.rising (sx.bit A) 1 10
+    intro x y u v w;unfold sx.bit
+    by_cases l : A x
+    · rw [if_pos l,if_pos (h.2 x y v l)];intro p;linarith
+    rw [if_neg l];intro p;linarith
+  obtain ⟨t,a,b,l,r⟩ := sx.boundary (sx.bit A) h.1 1 10 (by linarith) m
+  refine ⟨t,a,b,?_,?_⟩
+  · intro x u v y;have g := l x u v;unfold sx.bit at g;rw [if_pos y] at g;linarith
+  intro x u v
+  apply h.2 ((x+t)/2) x (by linarith)
+  by_contra z
+  have g := r ((x+t)/2) (by linarith) (by linarith)
+  unfold sx.bit at g;rw [if_neg z] at g;linarith
+
++ sx.ends (k : ℕ) (A : ℝ → Prop) (h : sx.up A) :
+    ∃ t : ℝ, 1≤t ∧ t≤10 ∧ (sx.mask k A=go.ray k t ∨
+      sx.mask k A=sx.add (go.ray k t) (sx.mask k (fun x => t=x)))
+  obtain ⟨t,a,b,l,r⟩ := sx.threshold A h
+  refine ⟨t,a,b,?_⟩
+  by_cases y : A t
+  · right;funext j;funext x;unfold sx.add sx.mask sx.bit go.ray go.above
+    by_cases p : j=k ∧ 1<x ∧ x≤10
+    · simp only [if_pos p]
+      by_cases w : x<t
+      · rw [if_neg (l x p.2.1 w),if_neg (by linarith),if_neg (by linarith)];ring
+      by_cases v : t<x
+      · rw [if_pos (r x v p.2.2),if_pos v,if_neg (by linarith)];ring
+      have e : t=x := by linarith
+      have u : A x := by rw [←e];exact y
+      rw [if_pos u,if_neg v,if_pos e];ring
+    simp only [if_neg p];ring
+  left;funext j;funext x;unfold sx.mask sx.bit go.ray go.above
+  by_cases p : j=k ∧ 1<x ∧ x≤10
+  · simp only [if_pos p];by_cases v : t<x
+    · rw [if_pos (r x v p.2.2),if_pos v]
+    rw [if_neg (by intro q;exact y (h.2 x t (by linarith) q)),if_neg v]
+  simp only [if_neg p]

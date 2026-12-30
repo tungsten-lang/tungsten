@@ -1,0 +1,28 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Empty flags with base zero or one prime scale have
+-- normalized self-pairing zero or the top rank.
+import modular.affine_top_normalization
+import modular.cone_scalar_ultralimit
+
+-> mz.bit (E : SectionFamily τ η) (p : ℕ) (B : ℕ → Prop) (k : ℕ) : WeightedSteps τ :=
+  WeightedSteps.mk 0 (fun _ => E.top) (fun _ => 0) (if B k then jz.scale p k else 0)
+
++ mz.bits (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (q : ez.ready P E r) (p : ℕ) (B : ℕ → Prop) :
+    jz.valid P E (mz.bit E p B)
+  intro k
+  have f : jz.flag P E 0 (fun _ => E.top)
+    exact ⟨fun _ => mz.finite P E r q,fun i j l => q.1.2.1.1 _,by intro j l;rfl⟩
+  refine ⟨f,?_⟩
+  intro i l;simp [mz.bit] <;> linarith
+
++ mz.cost (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (q : ez.ready P E r) (p : ℕ) (B : ℕ → Prop) (k : ℕ) :
+    jz.eval E (mz.bit E p B k) (ez.quotient P E)=0
+  simp [jz.eval,mz.bit,sum_below_zero,jz.top P E r q]
+
++ mz.value (E : SectionFamily τ η) (p : ℕ) (B : ℕ → Prop) (k : ℕ) :
+    jz.self E (mz.bit E p B k)=(if B k then (jz.scale p k)^2*E.rank E.top else 0)
+  by_cases t : B k
+  · simp [jz.self,jz.eval,jz.inner,mz.bit,sum_below_zero,if_pos t] <;> ring
+  simp [jz.self,jz.eval,jz.inner,mz.bit,sum_below_zero,if_neg t] <;> ring

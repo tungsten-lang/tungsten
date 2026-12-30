@@ -1,0 +1,6 @@
+import modular.gaussian_box_information
+
+#axioms gi.remainders.congruent
+#axioms gi.remainders.determined
+#axioms gi.remainders.uniform
+#axioms gi.remainders.entropy

@@ -1,0 +1,4 @@
+import modular.cm_string_cap_step
+
+#axioms cuwa.capped.congr
+#axioms cuwa.capped.step

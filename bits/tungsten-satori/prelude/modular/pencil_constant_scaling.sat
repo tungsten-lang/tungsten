@@ -1,0 +1,33 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A single-mark minimizer identifies the constant. Its
+-- supporting inequality forces scaling on the whole ray.
+import modular.pencil_finite_contact
+
+-> nz.units (P : UnitPencil α δ) : Prop :=
+  ∀ x, P.B.len (P.X.constant x)≤P.U.len x ∧ P.X.finite (P.X.constant x) ∧
+    P.X.deg (P.X.constant x)=0 ∧ ∀ i y, P.X.contact i y (P.X.constant x)=P.U.inner y x
+
+-> nz.initial (P : UnitPencil α δ) (m : ℕ) : Prop :=
+  tx.problem P m ∧ nz.units P ∧ yx.exists P
+
++ nz.constants (P : UnitPencil α δ) (m : ℕ) (a : nz.initial P m) : nz.base P m
+  obtain ⟨h,c,e⟩ := a
+  have k := h.1;have b := h.2.1
+  have len : ∀ x, P.B.len (P.X.constant x)=P.U.len x
+    intro x;have f := h.2.2.2.2.1 0 x (P.X.constant x)
+    rw [(c x).2.2.2,rc.diag _ k.1.1 k.1.2.1] at f
+    nlinarith [(c x).1,b.2.1 (P.X.constant x)]
+  refine ⟨h,⟨fun x => ⟨len x,(c x).2⟩,?_⟩,e⟩
+  intro t n x
+  obtain ⟨g,s⟩ := yx.one P e 0 x
+  have u := s.2.2 _ (c x).2.1
+  rw [(c x).2.2.2,(c x).2.2.1,rc.diag _ k.1.1 k.1.2.1] at u
+  have r : P.B.len g≤P.U.len x
+    nlinarith [h.2.2.2.2.2.1 g s.1,h.2.2.2.2.1 0 x g,k.2.1 x,s.2.1]
+  have eq : g=P.X.constant x
+    apply b.1.2.2;rw [b.1.1.2.2.1,len];nlinarith [b.2.1 g]
+  have p := s.2.2 _ (c (P.U.scale t x)).2.1
+  rw [eq,(c (P.U.scale t x)).2.2.2,(c (P.U.scale t x)).2.2.1,k.1.1.2.1 t n,rc.diag _ k.1.1 k.1.2.1] at p
+  apply b.1.2.2
+  rw [b.1.1.2.2.1,tx.len _ b _ _ n,len,len,tx.len _ k _ _ n,b.1.1.2.1 _ n,b.1.1.1]
+  nlinarith

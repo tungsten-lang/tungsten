@@ -1,0 +1,6 @@
+import modular.physical_digit_profiles
+
+#axioms fa.dilate
+#axioms fa.steps
+#axioms fm.window.ok
+#axioms fm.window.band

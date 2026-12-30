@@ -1,0 +1,7 @@
+import modular.analytic_projection_path
+
+#axioms ktype.germ.scale
+#axioms ktype.point
+#axioms ktype.path.ordinary
+#axioms ktype.path.project
+#axioms ktype.path.continue

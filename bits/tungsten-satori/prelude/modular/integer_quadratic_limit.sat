@@ -1,0 +1,31 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Remove a linear discrepancy at the same time as rounding the amplitudes.
+-- A quadratic that is negative at (1,b) eventually defeats all such errors.
+import modular.window_height_threshold
+
++ ladder.bound_abs_linear (z t w : ℝ) (p : 0≤t) (h : t≤w) : z*t≤|z|*w
+  exact mul_le_mul.real _ _ _ _ (le_abs_self.real z) h p (abs_nonneg.real z)
+
++ ladder.round.cost (B C L b n m : ℝ) (hb : 0<b) (big : 1≤n) (lo : b*n≤m) (hi : m≤b*n+1) :
+    B*n*(m-b*n)+C*(m^2-(b*n)^2)+L*(m+n+1)≤
+      (|B|+|C|*(2*b+1)+|L|*(b+3))*n
+  have h : 0≤b*n := by nlinarith
+  have s : 0≤m^2-(b*n)^2 := by nlinarith
+  have t : m^2-(b*n)^2≤(2*b+1)*n := by nlinarith
+  have a := ladder.bound_abs_linear B (n*(m-b*n)) n (by nlinarith) (by nlinarith)
+  have c := ladder.bound_abs_linear C _ _ s t
+  have l := ladder.bound_abs_linear L (m+n+1) ((b+3)*n) (by linarith) (by linarith)
+  linarith
+
++ ladder.quadratic (A B C L T : ℝ) (p : 0≤T)
+    (whole : ∀ n m : ℕ, ladder.large T (n:ℝ) (m:ℝ) →
+      0≤A*(n:ℝ)^2+B*(n:ℝ)*(m:ℝ)+C*(m:ℝ)^2+L*((m:ℝ)+(n:ℝ)+1))
+    (b : ℝ) (hb : 0<b) : 0≤A+B*b+C*b^2
+  by_contra bad
+  have gap : 0< -(A+B*b+C*b^2) := by linarith
+  obtain ⟨n,m,high,big,lo,hi,ok⟩ := ladder.round T b ((|B|+|C|*(2*b+1)+|L|*(b+3))/(-(A+B*b+C*b^2))) p hb
+  have u := (div_lt_iff.real _ _ _ gap).mp high
+  have nn : 0<(n:ℝ) := by linarith
+  have w : 0<(n:ℝ)*(-(A+B*b+C*b^2))-(|B|+|C|*(2*b+1)+|L|*(b+3)) := by linarith
+  have far := mul_pos.real _ _ w nn
+  linarith [whole n m ok,ladder.round.cost B C L b (n:ℝ) (m:ℝ) hb big lo hi]

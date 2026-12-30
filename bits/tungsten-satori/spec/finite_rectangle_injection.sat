@@ -1,0 +1,3 @@
+import modular.finite_rectangle_injection
+
+#axioms nat.rectangle_bound

@@ -1,0 +1,44 @@
+-- The discriminant and the column space are unchanged by
+-- the field-valued orthogonalization.
+import modular.matrix_field_orthogonalization
+import modular.matrix_independent_extension
+import modular.graded_merged_heads
+
++ fher.discriminant.change_basis (N0 d s b m : ℕ) (par : cm_params N0 d)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (B P : ℕ → ℕ → ℂ) (p : cmat.gl_over (cm_field d (cm_N1 N0 s)) m P)
+    (D : ℝ) (a : fher.discriminant d (cm_N1 N0 s) b m X B D) :
+    fher.discriminant d (cm_N1 N0 s) b m X (cmat.mul m B P) D
+  have F := frame_ring.cm N0 d s par
+  have inv := cmat.field_inverse.of_det _ F.field m P p.1 p.2
+  have q : cmat.gl_over (cm_field d (cm_N1 N0 s)) m (cmat.inv m P)
+    refine ⟨inv.inverse_entries,?_⟩
+    rw [cmat.det_inv m P p.2]; exact complex.inv_ne_zero _ p.2
+  have eq : ∀ i<b, ∀ j<m, B i j=cmat.mul m (cmat.mul m B P) (cmat.inv m P) i j
+    intro i hi j hj; rw [cmat.mul_rect_assoc]
+    have r := cmat.mul_inv_eq_id m P p.2
+    rw [cmat.mul_congr_right m B _ cmat.id i j (by intro k hk; exact r k hk j hj),cmat.mul_id_right m B i j hj]
+  exact fher.discriminant.scale N0 d s b m par X _ B _ q eq D a
+
+-> csbe.diagonal (E : ℂ → Prop) (b m : ℕ) (A : ℕ → ℕ → ℂ) : Prop :=
+  (∀ i<b, ∀ j<m, E (A i j)) ∧ cmat.inj_cols b m A ∧
+    cmat.det m (cmat.gram_cols b A)=cprod_c m (fun j => cmat.gram_cols b A j j)
+
++ csbe.diagonal.exists (N0 d s b m : ℕ) (par : cm_params N0 d)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ok : cwct.ok d (cm_N1 N0 s) b X)
+    (B : ℕ → ℕ → ℂ) (fr : cmat.coordinate_frame (cm_field d (cm_N1 N0 s)) b m B) :
+    ∃ A, csbe.diagonal (cm_field d (cm_N1 N0 s)) b m A ∧
+      (∀ v, cmat.col_span b m A v → cmat.col_span b m B v) ∧
+      fher.discriminant d (cm_N1 N0 s) b m X A (cuwa.unscaled_disc d (cm_N1 N0 s) b m X B)
+  have F := frame_ring.cm N0 d s par
+  have mem := (cmat.coordinate_frame.gram _ F.field F.closed b m B fr).1
+  have reg := cmat.coordinate_frame.leading _ b m B fr
+  set P := cmat.orth_change (cmat.gram_cols b B) with hP
+  have p : cmat.gl_over (cm_field d (cm_N1 N0 s)) m P
+    rw [hP]; exact cmat.orth_change.gl _ F.field m _ mem reg
+  have disc := (cuwa.unscaled_disc.spec _ _ b m (ctf.field_ok_of_params N0 d s par) F X ok B fr).2
+  refine ⟨cmat.mul m B P,⟨?_,?_,?_⟩,?_,fher.discriminant.change_basis N0 d s b m par X B P p _ disc⟩
+  · intro i hi j hj; unfold cmat.mul; apply csubring.csum_mem _ F.field.1; intro t ht
+    exact F.field.1.2.2.2.2 _ _ (fr.1 i hi t ht) (p.1 t ht j hj)
+  · exact cmat.inj_cols.mul b m m B P (cmat.coordinate_frame.inj _ b m B fr) (cmat.inj_cols.of_det m P p.2)
+  · rw [hP]; exact cmat.orth_change.product b m B (cmat.gram_cols b B) rfl reg
+  intro v h; exact (cmat.col_span.change b m B _ P p.2 (by intro i hi j hj; rfl) v).mpr h

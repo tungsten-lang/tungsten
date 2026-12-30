@@ -1,0 +1,6 @@
+import modular.product_quadrature_tests
+
+#axioms amp.quad.real
+#axioms amp.product_test.real
+#axioms amp.quad.product
+#axioms amp.gram_test.product

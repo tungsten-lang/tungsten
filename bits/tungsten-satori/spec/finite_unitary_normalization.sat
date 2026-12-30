@@ -1,0 +1,5 @@
+import modular.finite_unitary_normalization
+
+#axioms fher.normalize_class.inverse
+#axioms fher.normalize_class.ok
+#axioms cmat.apply.scalar_multiple

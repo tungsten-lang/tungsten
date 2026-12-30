@@ -1,0 +1,7 @@
+import modular.matrix_perpendicular_coordinates
+
+#axioms cmat.coordinate_frame.reader
+#axioms cmat.from_rows.prefix
+#axioms cmat.from_rows.perp_product
+#axioms cmat.from_rows.perp_dual
+#axioms cmat.from_rows.perp_gl

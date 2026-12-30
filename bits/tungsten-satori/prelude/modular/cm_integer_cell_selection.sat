@@ -1,0 +1,40 @@
+-- Select a common cell in the simultaneous complex embeddings.
+import modular.cm_integer_cell_count
+
+-> csbe.integer_sample (d N K t : ℕ) : ℂ :=
+  cint_comb (2*euler_totient N) (cm_lattice_basis d N) (nfmk.vec K t)
+
++ csbe.integer_sample.inj (d N K : ℕ) (F : ctp.field_ok d N)
+    (i j : ℕ) (hi : i<(K+1)^(2*euler_totient N)) (hj : j<(K+1)^(2*euler_totient N))
+    (eq : csbe.integer_sample d N K i=csbe.integer_sample d N K j) : i=j
+  have L := cm_field.ccm_lattice_basis d N F.prime F.d4 F.N1_pos F.not_dvd
+  have no : ∀ u v, u<v → v<(K+1)^(2*euler_totient N) → csbe.integer_sample d N K u≠csbe.integer_sample d N K v
+    intro u v lt hv e
+    have ne := (nfmk.box_diff _ _ _ _ _ _ L K u v lt hv).2.1
+    apply ne; unfold csbe.integer_sample at e; rw [e]; ring
+  by_contra ne; by_cases lt : i<j
+  · exact no i j lt hj eq
+  exact no j i (by omega) hi eq.symm
+
++ csbe.integer_cell (d N : ℕ) (F : ctp.field_ok d N) (B : ℝ) (comb : cscb.comb_ok d N B)
+    (c : ℕ → ℝ) (pos : ∀ j<N, zmod.is_unit N j → 0<c j) :
+    ∃ r, ∃ x : ℕ → ℂ, (∀ i<r, cnf_int (cm_field d N) (x i)) ∧
+      (∀ i<r, ∀ t<r, x i=x t → i=t) ∧
+      (∀ i<r, ∀ t<r, ∀ j<N, zmod.is_unit N j → complex.abs (cm_gal_aut d N j (complex.sub (x i) (x t)))≤c j) ∧
+      nfmk.jprod N (zmod.is_unit N) (fun j => c j*c j)≤(r:ℝ)*(5*B)^(2*euler_totient N)
+  have L := cm_field.ccm_lattice_basis d N F.prime F.d4 F.N1_pos F.not_dvd
+  obtain ⟨K,pk,le⟩ := nfmk.exists_K N (zmod.is_unit N) c
+  have hc : ∀ j<N, zmod.is_unit N j → 0<c j ∧ c j≤B*(K:ℝ)
+    intro j hj u; exact ⟨pos j hj u,by nlinarith [comb.1,cast_nonneg.real K,le j hj u]⟩
+  obtain ⟨I,bd,same⟩ := csbe.cells.labels d N F (B*(K:ℝ)) c pos
+  have small : ∀ i, cscb.small d N (B*(K:ℝ)) (csbe.integer_sample d N K i)
+    intro i j hj a
+    have v : ∀ t<2*euler_totient N, -(K:ℤ)≤nfmk.vec K i t ∧ nfmk.vec K i t≤(K:ℤ)
+      intro t ht; have h := nfmk.vec_bound K i t
+      exact ⟨by omega,h.2⟩
+    exact comb.2 _ K v j hj a
+  obtain ⟨r,f,h,size⟩ := fin_filter.large ((K+1)^(2*euler_totient N)) (csbe.cells N (B*(K:ℝ)) c) (fun i => I (csbe.integer_sample d N K i)) (by intro i hi; exact bd _ (small i))
+  refine ⟨r,fun i => csbe.integer_sample d N K (f i),?_,?_,?_,csbe.cells.volume N K r B comb.1 c hc size⟩
+  · intro i hi; exact cint_comb.int _ _ _ _ _ _ L (nfmk.vec K (f i))
+  · intro i hi t ht e; exact h.2.1 i hi t ht (csbe.integer_sample.inj d N K F _ _ (h.1 i hi) (h.1 t ht) e)
+  intro i hi t ht; exact same _ _ (small (f i)) (small (f t)) (h.2.2 i hi t ht)

@@ -1,0 +1,6 @@
+import modular.hua_flag_mesh
+
+#axioms hua.mesh.reverse
+#axioms hua.multiplier.upper
+#axioms hua.multiplier.diag
+#axioms hua.mesh.sum

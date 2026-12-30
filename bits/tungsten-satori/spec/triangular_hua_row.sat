@@ -1,0 +1,10 @@
+import modular.triangular_hua_row
+
+#axioms hua.triangular.prefix
+#axioms hua.triangular.agree
+#axioms hua.triangular.last
+#axioms cmat.hua_det.empty
+#axioms hua.row_factor.empty
+#axioms hua.area.pos
+#axioms hua.area.succ
+#axioms hua.triangular.sum

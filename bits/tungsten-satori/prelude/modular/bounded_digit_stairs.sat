@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A normalized profile w on 1<u≤10. At height c*u it gives
+-- digit j the actual weight u*w j u, and is zero off this interval.
+import modular.natural_window_stacks
+import modular.two_stack_staircase
+
+-> stair.allowed (K : ℕ) (w : ℕ → ℝ → ℝ) : Prop :=
+  (∀ j, steps.finite (w j)) ∧ ∀ j u, 0≤w j u ∧ w j u≤stair.row K j ∧ w (j+1) u≤w j u
+
+-> stair.mobile (K : ℕ) (w : ℕ → ℝ → ℝ) : Prop :=
+  stair.allowed K w ∧ ∀ j u, w j u≤1+w (j+1) u
+
+-> stair.height (n m : ℕ) (y u : ℝ) : ℕ := stair.level n 1 u+stair.level m y u
+-> stair.list (n m : ℕ) (y : ℝ) (j : ℕ) (u : ℝ) : ℝ := stair.row (stair.height n m y u) j
+
++ stair.height.finite (n m : ℕ) (y : ℝ) : steps.finite (stair.height n m y)
+  exact steps.finite.zip _ _ (stair.level.finite n 1) (stair.level.finite m y) (fun a b => a+b)
+
++ stair.height.le (n m : ℕ) (y u : ℝ) : stair.height n m y u≤n+m
+  have l := stair.level.le n 1 u;have r := stair.level.le m y u;unfold stair.height;omega
+
++ stair.list.mobile (n m K : ℕ) (y : ℝ) (h : n+m≤K) : stair.mobile K (stair.list n m y)
+  refine ⟨⟨?_,?_⟩,?_⟩
+  · intro j;exact steps.finite.map _ (stair.height.finite n m y) (fun N => stair.row N j)
+  · intro j u;unfold stair.list
+    refine ⟨(stair.row.bound _ _).1,?_,(stair.row.step _ _).1⟩
+    unfold stair.row;apply (cast_le.real _ _).mpr
+    have d := stair.height.le n m y u;omega
+  intro j u;exact (stair.row.step (stair.height n m y u) j).2
+
++ stair.blank (K : ℕ) : stair.mobile K (fun _ _ => 0)
+  refine ⟨⟨by intro j;exact steps.finite.const (0:ℝ),?_⟩,by intro j u;linarith⟩
+  intro j u;exact ⟨by linarith,(stair.row.bound K j).1,by linarith⟩
+
++ stair.allowed.bound (K : ℕ) (w : ℕ → ℝ → ℝ) (h : stair.allowed K w) (j : ℕ) (u : ℝ) :
+    0≤w j u ∧ w j u≤(K:ℝ)
+  exact ⟨(h.2 j u).1,le_trans.real _ _ _ (h.2 j u).2.1 (stair.row.bound K j).2⟩

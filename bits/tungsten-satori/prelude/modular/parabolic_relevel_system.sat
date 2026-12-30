@@ -1,0 +1,36 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Choose a single upper level for all marks before
+-- releveling. The resulting spans all use that level.
+import modular.parabolic_relevel_weight
+import modular.parabolic_grid_order
+
+-> bz.polynomial (C : SectionChart α σ) (n : ℕ) (X : ℕ → α)
+    (r : ℕ → ℝ) (c : ℝ) (d : ℕ) (x : ℕ → σ) : Prop :=
+  ∀ i<n, ∀ k, k≤d → C.H (X i) (r i-(k:ℝ)/c) (zx.jet C.J i x d k)
+
++ bz.prepare (C : SectionChart α σ) (K : ResidueCone α) (h : bz.base C K)
+    (n : ℕ) (X : ℕ → α) (l : bz.weights C.U n X) (r : ℕ → ℝ) (c : ℝ) (p : 0<c) :
+    ∃ R : ℕ, ∀ i<n, bz.ready C (X i) (r i) c R
+  obtain ⟨M,b⟩ := bz.cover C K h n X l c p
+  obtain ⟨N,a⟩ := bz.common n (fun i => c*r i)
+  have f := bz.room _ _ _ _ _ p M b (fun _ => M+N) (by intro i hi;omega)
+  have z := bz.rescale c ((M+N:ℕ):ℝ) p
+  refine ⟨M+N,?_⟩;intro i hi
+  refine ⟨?_,?_,f i hi⟩
+  · nlinarith [cast_nonneg.real (M+N)]
+  have t : (N:ℝ)≤((M+N:ℕ):ℝ) := (cast_le.real _ _).mpr (by omega)
+  nlinarith [a i hi]
+
++ bz.collect (C : SectionChart α σ) (K : ResidueCone α) (h : bz.base C K)
+    (n : ℕ) (X : ℕ → α) (l : bz.weights C.U n X) (r : ℕ → ℝ) (c : ℝ) (p : 0<c)
+    (d : ℕ) (x : ℕ → σ) (t : bz.polynomial C n X r c d x) :
+    ∃ R Y, bz.weights (az.grid C.H C.U c) n Y ∧ bz.range C.J C.H n Y c (fun _ => R) ∧
+      bz.ordered C n Y X (fun i => (R:ℝ)/c-r i) ∧ bz.gamma C.J C.H n Y c (fun _ => R) d x
+  obtain ⟨R,w⟩ := bz.prepare C K h n X l r c p
+  obtain ⟨Y,y⟩ := tx.select n (fun i b => bz.changes C (X i) b (r i) c R) (X 0) (by intro i hi;exact bz.relevel C K h _ _ _ _ p (w i hi))
+  refine ⟨R,Y,?_,?_,?_,?_⟩
+  · intro i hi;exact (y i hi).1
+  · intro i hi;exact (y i hi).2.1
+  · intro i hi;exact ⟨by linarith [(w i hi).2.1],(y i hi).2.2.1⟩
+  intro i hi k hk
+  exact (y i hi).2.2.2 k _ (t i hi k hk)

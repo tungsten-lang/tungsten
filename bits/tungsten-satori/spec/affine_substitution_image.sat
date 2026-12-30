@@ -1,0 +1,5 @@
+import modular.affine_substitution_image
+
+#axioms hz.mapped
+#axioms hz.size
+#axioms hz.push

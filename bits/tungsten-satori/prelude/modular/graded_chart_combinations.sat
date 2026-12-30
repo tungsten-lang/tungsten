@@ -1,0 +1,34 @@
+-- Integral combinations of lifted columns are again lifted.
+import modular.graded_chart_lifts
+import modular.finite_frame_vectors
+
++ cuwa.chart_lifts.congr (E : ℂ → Prop) (n b k h : ℕ) (A U : ℕ → ℕ → ℂ)
+    (J M W : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : cuwa.chart_lifts E n b k h A U J M)
+    (e : ∀ w, cfin_place w → ∀ i<b+1, ∀ j<h, M w i j=W w i j) :
+    cuwa.chart_lifts E n b k h A U J W
+  obtain ⟨m,X,Y,C,f,r,int,eq⟩ := a
+  refine ⟨m,X,Y,C,f,r,int,?_⟩
+  intro w fw i hi j hj; rw [eq w fw i hi j hj,e w fw i hi j hj]
+
++ cuwa.chart_lifts.select (E : ℂ → Prop) (n b k h t : ℕ) (A U : ℕ → ℕ → ℂ)
+    (J M : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : cuwa.chart_lifts E n b k h A U J M)
+    (s : ℕ → ℕ) (sub : ∀ i<t, s i<h) :
+    cuwa.chart_lifts E n b k t A U J (fun w i j => M w i (s j))
+  obtain ⟨m,X,Y,C,f,r,int,eq⟩ := a
+  refine ⟨m,X,Y,(fun w i j => C w i (s j)),f,?_,?_,?_⟩
+  · intro i hi j hj; exact r i hi (s j) (sub j hj)
+  · intro i hi j hj; exact int i hi (s j) (sub j hj)
+  intro w fw i hi j hj; exact eq w fw i hi (s j) (sub j hj)
+
++ cuwa.chart_lifts.mul (E : ℂ → Prop) (r n b k h t : ℕ) (nf : cnf E r) (F : frame_ring.base E)
+    (A U : ℕ → ℕ → ℂ) (J M W : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : cuwa.chart_lifts E n b k h A U J M)
+    (int : frame_ring.matrix E h t W) :
+    cuwa.chart_lifts E n b k t A U J (frame_ring.prod h M W)
+  obtain ⟨m,X,Y,C,f,rep,g,eq⟩ := a
+  have p := fher.rep.mul E r m h t nf C W rep (fher.matrix_rep E h t W int)
+  refine ⟨m,X,Y,frame_ring.prod h C W,f,p,?_,?_⟩
+  · have y := frame_ring.matrix.mul E F n h t _ W g int
+    apply frame_ring.matrix.match_rect E n t _ _ y
+    intro w fw i hi j hj; unfold frame_ring.prod; rw [cmat.mul_rect_assoc m h]
+  intro w fw i hi j hj; unfold frame_ring.prod; rw [←cmat.mul_rect_assoc m h]
+  apply cmat.mul_congr_left; intro s hs; exact eq w fw i hi s hs

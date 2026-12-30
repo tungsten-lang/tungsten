@@ -1,0 +1,49 @@
+-- A surviving summand in either direction connects two points
+-- in the same bounded box, independently of both sample grids.
+import modular.least_radius_selector
+
++ amp.grid_difference.live (inv : α → α) (pull : α → β → β) (C G : β → Prop)
+    (k l : ℕ) (X Y : ℕ → β) (q r : ℕ → ℂ) (F : β → ℂ) (a : α)
+    (back : ∀ y, G y → pull a (pull (inv a) y)=y)
+    (live : amp.grid_difference inv pull C G k l X Y q r F a≠complex.zero) :
+    ∃ u, C u ∧ F u≠complex.zero ∧ G (pull a u)
+  by_contra no
+  have e : ∀ u, C u → G (pull a u) → F u=complex.zero
+    intro u c hit; by_contra nz; exact no ⟨u,c,nz,hit⟩
+  have left : amp.chart_sum k X (fun b => complex.mul (q b) (amp.cell_value C F (X b))) pull G (fun _ => complex.one) a=complex.zero
+    unfold amp.chart_sum; apply csum.zero_of_all_zero; intro b hb
+    unfold amp.cell_value
+    by_cases hit : G (pull a (X b))
+    · by_cases c : C (X b)
+      · rw [if_pos c,e _ c hit]; ring
+      rw [if_neg c]; ring
+    rw [if_neg hit]; ring
+  have right : amp.chart_sum l Y (fun b => if G (Y b) then r b else complex.zero) pull C F (inv a)=complex.zero
+    unfold amp.chart_sum; apply csum.zero_of_all_zero; intro b hb
+    unfold amp.cell_value
+    by_cases g : G (Y b)
+    · by_cases c : C (pull (inv a) (Y b))
+      · have hit : G (pull a (pull (inv a) (Y b))) := by rw [back _ g]; exact g
+        rw [if_pos c,e _ c hit]; ring
+      rw [if_neg c]; ring
+    rw [if_neg g]; ring
+  apply live; unfold amp.grid_difference; rw [left,right,complex.sub_self]
+
++ amp.nearest.pair (n : ℕ) (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (P : ℕ → ℕ → α → Prop) (h : amp.atlas n D one mul inv P)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (B : ℕ → β → Prop) (mono : ∀ k r, k≤r → ∀ u, B k u → B r u)
+    (C : ℕ → β → Prop) (id : ∀ j<n, ∀ y, C j y → pull one y=y)
+    (i j z : ℕ) (hi : i<n) (hj : j<n) (a : α) (ha : P i j a)
+    (inc : ∀ u, amp.class_cell n D P pull (amp.nearest B C) j u → C j u)
+    (k l : ℕ) (X Y : ℕ → β) (q r : ℕ → ℂ) (F : β → ℂ)
+    (src : ∀ u, C i u → F u≠complex.zero → B z u)
+    (live : amp.grid_difference inv pull (C i) (amp.class_cell n D P pull (amp.nearest B C) j) k l X Y q r F a≠complex.zero) :
+    ∃ u, B z u ∧ B z (pull a u)
+  have da := h.carrier i hi j hj a ha
+  have back : ∀ y, amp.class_cell n D P pull (amp.nearest B C) j y → pull a (pull (inv a) y)=y
+    intro y gy; rw [←act (inv a) a (g.inv_in _ da) da,g.inv_mul a da,id j hj y (inc y gy)]
+  obtain ⟨u,c,nz,hit⟩ := amp.grid_difference.live inv pull (C i) _ k l X Y q r F a back live
+  have b := src u c nz
+  obtain ⟨m,le,d⟩ := amp.nearest.forward n D one mul inv g P h pull act B C i j z hi hj a ha u hit (id i hi u c) c b
+  exact ⟨u,b,mono m z le _ d⟩

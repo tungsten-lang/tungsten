@@ -1,0 +1,39 @@
+-- If G R = L, the graph [I;R] has a block of integral
+-- equations [-L G] with determinant det G.
+import modular.matrix_graph_determinant
+import modular.cm_hermitian_split
+
+-> cmat.pullback_rows (h : ℕ) (G L : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if i<h then cmat.id i j else if j<h then complex.neg (L (i-h) j) else G (i-h) (j-h)
+
++ cmat.pullback_rows.det (h k : ℕ) (G L : ℕ → ℕ → ℂ) :
+    cmat.det (h+k) (cmat.pullback_rows h G L)=cmat.det k G
+  have e : cmat.det (h+k) (cmat.pullback_rows h G L)=complex.mul (cmat.det h cmat.id) (cmat.det k G)
+    apply cmat.det_lower_split
+    · intro i hi j hj; unfold cmat.pullback_rows; rw [if_pos hi]
+    · intro i hi j hj; unfold cmat.pullback_rows; rw [if_pos hi]; unfold cmat.id; rw [if_neg (by omega)]
+    intro i hi j hj; unfold cmat.pullback_rows
+    have a : h+i-h=i := by omega
+    have b : h+j-h=j := by omega
+    rw [if_neg (by omega),if_neg (by omega),a,b]
+  rw [e,cmat.det_id,complex.one_mul]
+
++ cmat.pullback_rows.read (h k : ℕ) (G L R : ℕ → ℕ → ℂ)
+    (eq : ∀ i<k, ∀ j<h, cmat.mul k G R i j=L i j)
+    (i : ℕ) (hi : i<h+k) (j : ℕ) (hj : j<h) :
+    cmat.mul (h+k) (cmat.pullback_rows h G L) (chsp.stk h cmat.id R) i j=cmat.id i j
+  by_cases t : i<h
+  · have e : ∀ x<h+k, cmat.pullback_rows h G L i x=cmat.id i x
+      intro x hx; unfold cmat.pullback_rows; rw [if_pos t]
+    rw [cmat.mul_congr_left _ _ cmat.id _ i j e,cmat.mul_id_left _ _ i j hi,chsp.stk_lo _ _ _ i j t]
+  have id : cmat.id i j=complex.zero := by unfold cmat.id; rw [if_neg (by omega)]
+  have low : csum h (fun x => complex.mul (cmat.pullback_rows h G L i x) (chsp.stk h cmat.id R x j))=complex.neg (L (i-h) j)
+    rw [←cmat.mul_id_right h L (i-h) j hj]
+    unfold cmat.mul; rw [←csum.neg]; apply csum.congr; intro x hx
+    unfold cmat.pullback_rows; rw [if_neg t,if_pos hx,chsp.stk_lo _ _ _ x j hx,complex.mul_neg_l]
+  have high : csum k (fun x => complex.mul (cmat.pullback_rows h G L i (h+x)) (chsp.stk h cmat.id R (h+x) j))=L (i-h) j
+    rw [←eq (i-h) (by omega) j hj]; unfold cmat.mul
+    apply csum.congr; intro x hx; unfold cmat.pullback_rows
+    have e : h+x-h=x := by omega
+    rw [if_neg t,if_neg (by omega),e,chsp.stk_hi]
+  unfold cmat.mul; rw [csum.split_add h k,low,high,id]; ring

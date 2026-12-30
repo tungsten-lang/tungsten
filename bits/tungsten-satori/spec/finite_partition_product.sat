@@ -1,0 +1,8 @@
+import modular.finite_partition_product
+
+#axioms ix.swap
+#axioms ix.row
+#axioms ix.and
+#axioms ix.key
+#axioms ix.transpose
+#axioms ix.cell

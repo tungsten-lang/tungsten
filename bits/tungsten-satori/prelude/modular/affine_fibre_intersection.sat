@@ -1,0 +1,48 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Specialization takes an intersection into the intersection
+-- of the fibres. Equality holds for a comparable pair.
+import modular.affine_limit_tables
+
+-> kz.cap (P : JetGeometry σ η) (A B : σ → Prop) : σ → Prop :=
+  choice (fun D => P.ok D ∧ ∀ t, D t ↔ A t ∧ B t)
+
+-> kz.overlap (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (x y : τ) : ℝ := r (kz.cap P (iz.view P E r x) (iz.view P E r y))
+
++ kz.finite (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (m : hz.modular E) (x y : τ) (f : ez.finite P E x) (h : ez.finite P E y) :
+    ez.finite P E (E.cap x y)
+  obtain ⟨u,l,r,j,s⟩ := m.2 x y
+  obtain ⟨a,v⟩ := f;obtain ⟨c,w⟩ := h
+  have z := hz.submodular P E b x y u l r s
+  refine ⟨a+c,?_⟩
+  intro k;linarith [z k,v k,w k,hz.nonnegative P E b u k]
+
++ kz.inter (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : iz.model P E r) (x y : τ) :
+    P.ok (kz.cap P (iz.view P E r x) (iz.view P E r y)) ∧
+    ∀ t, kz.cap P (iz.view P E r x) (iz.view P E r y) t ↔ iz.view P E r x t ∧ iz.view P E r y t
+  have a := gz.build P E b.1 r b.2.2.1
+  unfold kz.cap;exact choice.spec _ (iz.inter P b.1.1 r b.2.2.1 _ _ (a x 3).1 (a y 3).1)
+
++ kz.cross (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : iz.model P E r) (m : hz.modular E) (x y : τ)
+    (f : ez.finite P E x) (h : ez.finite P E y) :
+    E.rank (E.cap x y)≤kz.overlap P E r x y ∧
+    ((E.le x y ∨ E.le y x) → E.rank (E.cap x y)=kz.overlap P E r x y)
+  have a := (gz.build P E b.1 r b.2.2.1 (E.cap x y) 3).1
+  have l := gz.dimension P E b.1 r b.2.1 b.2.2.1 _ (kz.finite P E b.1 m x y f h) 3
+  obtain ⟨v,u⟩ := kz.inter P E r b x y
+  obtain ⟨s,t,c⟩ := m.1.2.2.2.2 x y
+  have i := iz.mono P E r b
+  have o := b.2.2.2
+  have q := (o _ _ a v (by intro z w;exact (u z).mpr ⟨i _ _ s z w,i _ _ t z w⟩)).1
+  unfold kz.overlap;rw [←l];refine ⟨q,?_⟩
+  intro d
+  have e := m.1.1
+  have rev : ∀ z, kz.cap P (iz.view P E r x) (iz.view P E r y) z → iz.view P E r (E.cap x y) z
+    intro z w;obtain l0 | r0 := d
+    · exact i _ _ (c x (e x) l0) z ((u z).mp w).1
+    exact i _ _ (c y r0 (e y)) z ((u z).mp w).2
+  have z := (o _ _ v a rev).1
+  linarith

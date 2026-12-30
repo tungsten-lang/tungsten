@@ -1,0 +1,34 @@
+-- Positive samples inherit any family of absolute integral estimates.
+-- The same sequence integrates all tests dominated by a coordinate.
+import modular.dominated_cell_samples
+import modular.weighted_fiber_bound
+
++ amp.bounded_cells (a : α) (c n : ℕ) (P : ℕ → ℕ → α → Prop)
+    (q : ℕ → α → ℝ) (Y : ℕ → α → β) (C : ℕ → β → Prop) (W : β → ℕ → ℂ)
+    (A : ℕ → (β → ℂ) → ℝ → Prop) (U : ℝ)
+    (ok : ∀ i<c, ∀ t b, P i t b → 0≤q t b ∧ C i (Y t b))
+    (coord : ∀ i<c, ∀ j<n, ∃ B, 0≤B ∧ A i (fun u => W u j) B)
+    (bound : ∀ i<c, ∀ t, ∀ F B, 0≤B → A i F B →
+      cfam_abs (P i t) (fun b => complex.mul (complex.of_real (q t b)) (F (Y t b))) (U*B)) :
+    ∃ K : ℕ → ℕ → ℕ, ∃ L : ℕ → ℕ → ℕ → α,
+      (∀ i<c, ∀ t, cfam_list (fun b => P i t b ∧ 0<q t b) (K i t) (L i t)) ∧
+      (∀ i<c, ∀ t, ∀ F B, 0≤B → A i F B →
+        (∑ j<K i t, complex.abs (complex.of_real (q t (L i t j)))*complex.abs (F (Y t (L i t j))))≤U*B) ∧
+      ∀ i<c, ∀ j<n, ∀ F : β → ℂ, ∀ S : ℕ → ℂ, ∀ M : ℝ, 0≤M →
+        (∀ u, C i u → complex.abs (F u)≤M*complex.abs (W u j)) →
+        (∀ t, cfam_sum (P i t) (fun b => complex.mul (complex.of_real (q t b)) (F (Y t b))) (S t)) →
+        ctends_to (fun t => complex.sub (complex.mul (complex.inv (complex.of_real 1))
+          (amp.cell_integral (K i t) (fun l => complex.of_real (q t (L i t l)))
+            (fun l => Y t (L i t l)) (C i) F)) (S t)) complex.zero
+  have abs : ∀ i<c, ∀ t, ∀ j<n, ∃ B, cfam_abs (P i t)
+      (fun b => complex.mul (complex.of_real (q t b)) (W (Y t b) j)) B
+    intro i hi t j hj
+    obtain ⟨B,bn,h⟩ := coord i hi j hj
+    exact ⟨U*B,bound i hi t (fun u => W u j) B bn h⟩
+  obtain ⟨K,L,mem,lim⟩ := amp.dominated_cells a c n P q Y C W 1 (by linarith) ok abs
+  simp only [one_mul.real] at lim
+  refine ⟨K,L,mem,?_,lim⟩
+  intro i hi t F B bn h
+  have z := mem i hi t
+  have p : cfam_list (P i t) (K i t) (L i t) := ⟨by intro j hj; exact (z.1 j hj).1,z.2⟩
+  exact cfam_abs.sample _ (fun b => complex.of_real (q t b)) (fun b => F (Y t b)) _ (bound i hi t F B bn h) _ _ p

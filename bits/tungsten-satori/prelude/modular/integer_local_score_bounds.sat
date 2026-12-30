@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A Lipschitz envelope from local degree tests. The price
+-- of height vanishes everywhere on the residue branch.
+import modular.integer_local_degree_tests
+
++ hn.cover (D : GaussianDigits α) (M : ℝ) (P : ℕ → α → ℝ → Prop) (S : ℕ → α → ℝ)
+    (d : bp.radial D) (sup : hn.envelope (hn.extend D M P) S) (k : ℕ) (x : α) (v : ℝ)
+    (h : P k x v) : v≤S k x
+  apply is_sup.le_of_mem _ _ _ (sup k x)
+  exact ⟨x,v,h,by rw [d.2.1];linarith⟩
+
++ hn.regular (D : GaussianDigits α) (Z : IntegerDigits α) (X : ParabolicBundle α δ)
+    (M : ℝ) (P : ℕ → α → ℝ → Prop) (S : ℕ → α → ℝ) (g : δ)
+    (hm : 0≤M) (d : bp.radial D) (v : D.space.valid) (sup : hn.envelope (hn.extend D M P) S) :
+    pl.regular D Z (hn.lift X S g) M
+  constructor
+  · intro k x y
+    change S k x≤S k y+M*D.space.dist x y
+    have top := (sup k x).2
+    apply top;intro b hb
+    obtain ⟨z,w,l,a⟩ := hb
+    have e : w-M*D.space.dist y z≤S k y
+      apply is_sup.le_of_mem _ _ _ (sup k y)
+      exact ⟨z,w,l,by linarith⟩
+    have t := v.2.1 y x z;rw [d.2.2.1 y x] at t;nlinarith
+  intro V m pos u t ht;rfl
+
++ hn.absorbs (D : GaussianDigits α) (Z : IntegerDigits α) (H : ResidueCone γ) (J : α → γ)
+    (T : GaussInt → γ) (W : FiniteDraw GaussInt) (p q n : ℕ) (a M η : ℝ)
+    (X : ParabolicBundle α δ) (S : ℕ → α → ℝ) (g : δ)
+    (d : bp.radial D) (sup : hn.envelope (hn.extend D M (hn.ray D Z H J T W p q n a M η)) S) :
+    pl.absorbs D Z (hn.lift X S g) W p q n a η
+  intro k l u h t
+  set x := D.scale u (rd.raw Z (pl.line W k)) with ex
+  have r := hn.cover D M _ S d sup k x (u*rd.mass n+pl.gain (p:ℝ) a u-u*η) (by left;exact ⟨l,u,h,t,ex,rfl⟩)
+  change u*rd.mass n+pl.gain (p:ℝ) a u≤S k x+u*η
+  linarith

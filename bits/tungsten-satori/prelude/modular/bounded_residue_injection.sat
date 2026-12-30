@@ -1,0 +1,42 @@
+-- Choose a modulus larger than the diameter at all archimedean places.
+import modular.definite_matrix_list
+
++ cnf.eq_of_disk_congruence (E : ℂ → Prop) (degree : ℕ) (nf : cnf E degree)
+    (B : ℝ) (q : ℕ) (deep : 2*B<(q:ℝ)) (x y : ℂ)
+    (bx : ∀ s : ℂ → ℂ, cfield_aut s → complex.abs (s x)≤B)
+    (by0 : ∀ s : ℂ → ℂ, cfield_aut s → complex.abs (s y)≤B)
+    (same : ccm_cong E (ccm_box.den q) x y) : x=y
+  obtain ⟨z,integer,eq⟩ := same
+  have delta : complex.sub x y=complex.mul (ccm_box.den q) z := by rw [eq]; ring
+  have zero : z=complex.zero
+    apply cnf_int.zero_of_small_conjugates E degree nf z integer
+    intro s aut
+    have image : s (complex.sub x y)=s (complex.mul (ccm_box.den q) z) := by rw [delta]
+    unfold ccm_box.den at image; rw [cfield_aut.sub s aut,aut.2.2.1,cfield_aut.of_nat s aut q] at image
+    have bound := complex.abs_sub_le_sum (s x) (s y); rw [image,complex.abs_mul,complex.abs_of_real] at bound
+    rw [abs_of_nonneg.real _ (cast_nonneg.real q)] at bound
+    have a := bx s aut; have b := by0 s aut
+    by_contra no; nlinarith [cast_nonneg.real q]
+  rw [eq,zero,complex.mul_zero_r,complex.add_zero]
+
++ cnf.bounded_codes (E : ℂ → Prop) (degree : ℕ) (nf : cnf E degree) (finite : ccm_quot_fin E)
+    (n den : ℕ) (pos : 1≤den) (B : ℝ) (nn : 0≤B) (P : α → Prop) (A : α → ℕ → ℕ → ℂ)
+    (clear : ∀ a, P a → ∀ i<n, ∀ j<n, cnf_int E (complex.mul (ccm_box.den den) (A a i j)))
+    (small : ∀ a, P a → ∀ i<n, ∀ j<n, ∀ s, cfield_aut s → complex.abs (s (A a i j))≤B)
+    (inj : ∀ a b, P a → P b → cmat.eq_on n (A a) (A b) → a=b) :
+    ∃ (K : ℕ) (c : α → ℕ), (∀ a, P a → c a<K) ∧ ∀ a b, P a → P b → c a=c b → a=b
+  obtain ⟨q,deep⟩ := exists_nat_gt.real (2*B)
+  have hq : 1≤q
+    by_contra no; have e : q=0 := by omega
+    rw [e,cast_zero.real] at deep; linarith
+  obtain ⟨T,tab⟩ := ccm_quot_fin.source_classes E nf.1 finite den q pos hq
+  set code := fun a => T.block_code E q n n (A a) with hc
+  have data : ∀ a, P a → code a<T.count^(n*n) ∧ ∀ i<n, ∀ j<n,
+      ccm_cong E (ccm_box.den q) (A a i j) (T.block_sample n n (code a) i j)
+    intro a ha; rw [hc]; exact ResidueRepresentatives.block_code_spec T E den q n n tab (A a) (clear a ha)
+  refine ⟨T.count^(n*n),code,fun a ha => (data a ha).1,?_⟩
+  intro a b ha hb eq; apply inj a b ha hb; intro i hi j hj
+  have x := (data a ha).2 i hi j hj; have y := (data b hb).2 i hi j hj
+  rw [eq] at x
+  apply cnf.eq_of_disk_congruence E degree nf B q deep _ _ (small a ha i hi j hj) (small b hb i hi j hj)
+  exact ccm_cong.trans E nf.1 _ _ _ _ x (ccm_cong.symm E nf.1 _ _ _ y)

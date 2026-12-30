@@ -1,0 +1,40 @@
+-- An admissible field survives the next restriction. Its first difference
+-- can be dominated by any finite list of fields at the next level.
+import modular.sobolev_face_estimate
+
+-> sgrid.chain (N r m : ℕ) (w : ℕ → ℝ) (G : ℕ → ℝ) (U : ℕ → (ℕ → (ℕ → ℕ) → ℂ) → Prop) : Prop :=
+  ∀ j<r, ∀ V, U j V → U (j+1) V ∧
+    ∃ (l : ℕ) (C : ℝ) (W : ℕ → ℕ → (ℕ → ℕ) → ℂ), 0≤C ∧ 1+C*(l:ℝ)≤G j ∧ (∀ i<l, U (j+1) (W i)) ∧
+      ∀ x : ℕ → ℕ, (∀ i, x i<N) → (N:ℝ)^2*sgrid.norm m w (sgrid.vector_diff j V) x≤C*(∑ i<l, sgrid.norm m w (W i) x)
+
++ sgrid.chain.lower (N j m : ℕ) (n : 0<N) (w G : ℕ → ℝ) (nw : ∀ i<m, 0≤w i)
+    (U : ℕ → (ℕ → (ℕ → ℕ) → ℂ) → Prop) (h : sgrid.chain N (j+1) m w G U) (a B : ℝ) (na : 0≤a) (nb : 0≤B)
+    (cap : ∀ V, U (j+1) V → a*sgrid.cube N (j+1) (sgrid.norm m w V) (fun _ => 0)≤(N:ℝ)^(j+1)*B)
+    (V : ℕ → (ℕ → ℕ) → ℂ) (uv : U j V) :
+    a*sgrid.cube N j (sgrid.norm m w V) (fun _ => 0)≤(N:ℝ)^j*(2*G j*B)
+  obtain ⟨keep,l,C,W,nc,cost,children,edge⟩ := h j (by omega) V uv
+  have u := (cast_lt.real 0 N).mpr n;rw [cast_zero.real] at u
+  have step := mul_le_mul_of_nonneg_left.real _ _ _ (sgrid.norm.next N j m n w nw V l W C edge) na
+  have acc : a*(∑ i<l, sgrid.cube N (j+1) (sgrid.norm m w (W i)) (fun _ => 0))≤(l:ℝ)*((N:ℝ)^(j+1)*B)
+    rw [←sum_const_mul.real,←sum_const.real];apply sum_le.real;intro i hi;exact cap (W i) (children i hi)
+  have p := mul_le_mul_of_nonneg_left.real _ _ _ acc nc
+  have q := mul_le_mul_of_nonneg_right.real _ _ _ cost (mul_nonneg.real _ _ (pow_nonneg.real (N:ℝ) (j+1) (by linarith)) nb)
+  have z := cap V keep
+  rw [pow_succ.real] at p q z
+  by_contra bad
+  have t := mul_lt_mul_of_pos_left.real ((N:ℝ)^j*(2*G j*B)) (a*sgrid.cube N j (sgrid.norm m w V) (fun _ => 0)) _ (by linarith) u
+  linarith
+
++ sgrid.chain.trace (N m : ℕ) (n : 0<N) (w G : ℕ → ℝ) (nw : ∀ i<m, 0≤w i)
+    (U : ℕ → (ℕ → (ℕ → ℕ) → ℂ) → Prop) (a : ℝ) (na : 0≤a) (V : ℕ → (ℕ → ℕ) → ℂ) (uv : U 0 V) (r : ℕ) :
+    ∀ B : ℝ, 0≤B → (∀ i<r, 0≤G i) → sgrid.chain N r m w G U →
+      (∀ W, U r W → a*sgrid.cube N r (sgrid.norm m w W) (fun _ => 0)≤(N:ℝ)^r*B) →
+      a*sgrid.norm m w V (fun _ => 0)≤(2:ℝ)^r*(real_prod r G*B)
+  induction r with B nb ng h cap j ih B nb ng h cap
+  · have q := cap V uv;rw [pow_zero.real,one_mul.real] at q
+    rw [pow_zero.real,real_prod.zero,one_mul.real,one_mul.real];exact q
+  rw [succ_eq_add_one.nat] at ng h cap ⊢
+  have step := sgrid.chain.lower N j m n w G nw U h a B na nb cap
+  have hh : sgrid.chain N j m w G U := by intro i hi;exact h i (by omega)
+  have z := ih (2*G j*B) (mul_nonneg.real _ _ (by linarith [ng j (by omega)]) nb) (by intro i hi;exact ng i (by omega)) hh step
+  rw [pow_succ.real,real_prod.succ];linarith

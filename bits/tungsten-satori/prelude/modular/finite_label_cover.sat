@@ -1,0 +1,21 @@
+-- Select a representative of each occupied label. Unused entries
+-- repeat a fixed member so that the list has a specified length.
+import arith
+import choice
+
++ finite_label.cover (P : α → Prop) (R : α → α → Prop) (x : α) (px : P x)
+    (m : ℕ) (f : α → ℕ) (bd : ∀ a, P a → f a<m)
+    (same : ∀ a b, P a → P b → f a=f b → R a b) :
+    ∃ Y : ℕ → α, (∀ i<m, P (Y i)) ∧ ∀ a, P a → ∃ i<m, R a (Y i)
+  set T := fun (i : ℕ) (a : α) => P a ∧ ((∃ b, P b ∧ f b=i) → f a=i) with hT
+  have all : ∀ i, T i (choice (T i))
+    intro i; apply choice.spec
+    rw [hT]; by_cases h : ∃ b, P b ∧ f b=i
+    · obtain ⟨b,p,e⟩ := h; exact ⟨b,p,by intro u; exact e⟩
+    exact ⟨x,px,by intro u; exfalso; exact h u⟩
+  refine ⟨fun i => choice (T i),?_,?_⟩
+  · intro i hi; have p := all i; rw [hT] at p ⊢; exact p.1
+  intro a ha; have z := all (f a)
+  have p : P (choice (T (f a))) ∧ ((∃ b, P b ∧ f b=f a) → f (choice (T (f a)))=f a)
+    rw [hT] at z ⊢; exact z
+  exact ⟨f a,bd a ha,same a _ ha p.1 (p.2 ⟨a,ha,by rfl⟩).symm⟩

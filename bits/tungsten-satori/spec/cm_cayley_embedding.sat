@@ -1,0 +1,3 @@
+import modular.cm_cayley_embedding
+
+#axioms ckgp.emb_fam.cayley

@@ -1,0 +1,6 @@
+import modular.weighted_node_domination
+
+#axioms amp.weight_node.le
+#axioms amp.weight_node.abs
+#axioms amp.weight_node.sum
+#axioms amp.list_value.weighted

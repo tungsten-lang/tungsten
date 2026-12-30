@@ -1,0 +1,36 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- κ+K log(x)√x has Mellin transform regular to the right of 1/2.
+import modular.smoothed_prime_majorant
+import modular.mellin_power_majorant
+
++ pcount.remainder.growth (q K : ℝ) (p : 2≤q) (k : 0≤K) (a : ℝ) (l : 1/2<a) :
+    ∃ C, 0≤C ∧ ∀ x, 1≤x → pcount.remainder q K x≤C*rpow x a
+  have m := mellin.main_mass.pos q p
+  have v := div_nonneg.real K (a-1/2) k (by linarith)
+  refine ⟨mellin.main_mass q+K/(a-1/2),by linarith,?_⟩;intro x hx
+  have t := log_nonneg x hx
+  have r : 1≤rpow x a := by unfold rpow;linarith [exp_ge_one_add (a*log x),mul_nonneg.real a _ (by linarith) t]
+  have u : K*log x≤K/(a-1/2)*exp ((a-1/2)*log x)
+    have e : K*log x=K/(a-1/2)*((a-1/2)*log x) := by rw [←mul_assoc.real,mul_div_cancel.real _ _ (by linarith)]
+    rw [e];apply mul_le_mul_of_nonneg_left.real _ _ _ _ v;linarith [exp_ge_one_add ((a-1/2)*log x)]
+  have w := mul_le_mul_of_nonneg_right.real _ _ (exp (log x/2)) u (by linarith [exp_pos (log x/2)])
+  have j : (a-1/2)*log x+log x/2=a*log x := by ring
+  rw [mul_assoc.real (K/(a-1/2)),←exp_add,j] at w
+  unfold pcount.remainder;unfold rpow at r ⊢;nlinarith
+
++ pcount.remainder.regular (q K : ℝ) (p : 2≤q) (k : 0≤K) (s : ℂ) (hs : 1/2<complex.re s) :
+    is_canalytic_at (landau.mellin (pcount.remainder q K)) s
+  apply landau.subpower _ (pcount.remainder.cont q K) (pcount.remainder.nn q K p k)
+  · intro a l;exact pcount.remainder.growth q K p k a l
+  exact hs
+
++ pcount.gap.start (q : ℝ) (Q : ℕ) (K : ℝ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (k : 0≤K) :
+    ∃ B, 0≤B ∧ landau.bounds (pcount.gap q Q K) 3 B
+  obtain ⟨C,c,v⟩ := pcount.remainder.growth q K p k 1 (by linarith)
+  have m := mellin.main_mass.pos q p
+  have b : ∀ x, 1≤x → pcount.gap q Q K x≤(mellin.main_mass q+C)*rpow x 1
+    intro x hx
+    have o : rpow x 1=x := by unfold rpow;rw [one_mul.real,exp_log x (by linarith)]
+    have w := v x hx;rw [o] at w
+    unfold pcount.gap;rw [o];linarith [pcount.smooth.nn q Q von_mangoldt x (by linarith) von_mangoldt.nonneg]
+  exact landau.power _ (pcount.gap.cont q Q K p cut) 1 (mellin.main_mass q+C) (by linarith) b 3 (by linarith)

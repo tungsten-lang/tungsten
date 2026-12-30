@@ -1,0 +1,54 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A section system at fixed integral weights. Index j in
+-- span or inside means length j+1. N is a cutoff for free
+-- prescription of jets. Degrees and ranks can be fractional.
+import modular.section_deficit_formula
+
+structure SectionRanks β :=
+  (n : ℕ)
+  (L : ℕ → ℕ)
+  (N : ℕ)
+  (top : β)
+  (le : β → β → Prop)
+  (cap : β → β → β)
+  (rank : β → ℝ)
+  (finite : β → Prop)
+  (span : ℕ → β)
+  (inside : β → ℕ → β)
+  (dim : β → ℕ → ℕ → ℝ)
+  (local : β → ℕ → ℝ)
+  (quot : β → ℝ)
+
+-> cz.mass (S : SectionRanks β) : ℝ := bz.top S.n S.L
+
+-> cz.deg (S : SectionRanks β) (x : β) : ℝ := cz.degree S.n (S.local x) (S.quot x)
+
+-> cz.lattice (S : SectionRanks β) : Prop :=
+  (∀ x, S.le x x) ∧ (∀ x y z, S.le x y → S.le y z → S.le x z) ∧
+  (∀ x, S.le x S.top) ∧
+  (∀ x y, S.le x y → S.rank x≤S.rank y ∧ (S.rank x=S.rank y → x=y)) ∧
+  ∀ x y, S.le (S.cap x y) x ∧ S.le (S.cap x y) y ∧
+    ∀ z, S.le z x → S.le z y → S.le z (S.cap x y)
+
+-> cz.spans (S : SectionRanks β) : Prop :=
+  (∀ j, S.finite (S.span j)) ∧
+  (∀ i j, i≤j → S.le (S.span i) (S.span j)) ∧
+  (∀ x j, S.le (S.inside x j) x ∧ S.le (S.inside x j) (S.span j)) ∧
+  (∀ x i j, i≤j → S.le (S.inside x i) (S.inside x j)) ∧
+  ∀ x j, S.le (S.span j) x → S.le (S.span j) (S.inside x j)
+
+-> cz.counts (S : SectionRanks β) : Prop :=
+  (∃ b, ∀ j, S.N≤j → S.dim S.top S.n j=(j:ℝ)*S.rank S.top+b) ∧
+  (∀ x, S.dim x S.n 0=0 ∧ ∀ j, S.dim x S.n (j+1)-S.dim x S.n j=S.rank (S.inside x j)) ∧
+  ∀ x, S.finite x → cz.grows (cz.deficit (S.rank x) (S.dim x 0)) (S.quot x) ∧
+    ∀ i<S.n, cz.point (S.L i) (S.dim x i) (S.dim x (i+1)) (S.local x i)
+
+-> cz.system (S : SectionRanks β) : Prop := cz.lattice S ∧ cz.spans S ∧ cz.counts S
+
++ cz.late (S : SectionRanks β) (h : cz.system S) (j : ℕ) (l : S.N≤j) : S.span j=S.top
+  obtain ⟨lat,sp,⟨b,d⟩,r,w⟩ := h
+  have m := lat.2.2.2.1
+  have t := (r S.top).2 j
+  rw [d j l,d (j+1) (by omega),cast_add.real,cast_one.real] at t
+  have u := m (S.span j) S.top (lat.2.2.1 _)
+  exact u.2 (by linarith [u.1,(m _ _ (sp.2.2.1 S.top j).2).1])

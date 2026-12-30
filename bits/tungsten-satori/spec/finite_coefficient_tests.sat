@@ -1,0 +1,5 @@
+import modular.finite_coefficient_tests
+
+#axioms finlim.collect.pairs
+#axioms amp.gram_test.bounded
+#axioms cmat.swept_cutoff.test

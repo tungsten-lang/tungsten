@@ -1,0 +1,47 @@
+-- Representatives can repeat an orbit. Only the points on the list
+-- must be distinct. The cover need only contain the nonzero terms.
+import modular.stable_orbit_sums
+import modular.class_period_cut
+import modular.finite_zero_slice
+
++ cfam_sum.of_list_support (P : α → Prop) (f : α → ℂ) (k : ℕ) (X : ℕ → α) (list : cfam_list P k X)
+    (cover : ∀ a, P a → f a≠complex.zero → cfs.mem k X a) :
+    cfam_sum P f (csum k (fun i => f (X i)))
+  have mem : cfam_list (cfs.mem k X) k X := ⟨fun i hi => ⟨i,hi,rfl⟩,list.2⟩
+  have s := cfam_sum.finite _ f k X mem (by intro a ha; exact ha)
+  obtain ⟨B,b⟩ := cfam_sum.exists_abs _ _ _ s
+  have eq : ∀ a, f a≠complex.zero → (cfs.mem k X a ↔ P a)
+    intro a h; constructor
+    · intro m; obtain ⟨i,hi,e⟩ := m; rw [←e]; exact list.1 i hi
+    intro ha; exact cover a ha h
+  have t := cfam_sum.abs_sum_support_congr (cfs.mem k X) P f B (csum k (fun i => f (X i))) eq
+  have right := t.mp ⟨b,s⟩
+  exact right.2
+
++ amp.term_orbit.list_zero (D L R : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (P : α → Prop) (sub : ∀ x, P x → D x)
+    (stable : ∀ x y, P x → amp.term_orbit D L R mul x y → P y)
+    (F : α → ℂ) (k : ℕ) (X : ℕ → α) (list : cfam_list P k X)
+    (cover : ∀ a, P a → F a≠complex.zero → cfs.mem k X a)
+    (local : ∀ i<k, cfam_sum (amp.term_orbit D L R mul (X i)) F complex.zero) :
+    csum k (fun i => F (X i))=complex.zero
+  set Q := fun x => ∃ i<k, amp.term_orbit D L R mul (X i) x with hQ
+  have inc : ∀ x, Q x → P x
+    intro x hx; rw [hQ] at hx; obtain ⟨i,hi,o⟩ := hx
+    exact stable _ x (list.1 i hi) o
+  have mem : cfam_list Q k X
+    refine ⟨?_,list.2⟩
+    intro i hi; rw [hQ]; exact ⟨i,hi,amp.term_orbit.refl D L R one mul inv g l r _ (sub _ (list.1 i hi))⟩
+  have s := cfam_sum.of_list_support Q F k X mem (by intro a ha; exact cover a (inc a ha))
+  have closed : ∀ x y, Q x → amp.term_orbit D L R mul x y → Q y
+    intro x y hx o; rw [hQ] at hx ⊢; obtain ⟨i,hi,v⟩ := hx
+    exact ⟨i,hi,amp.term_orbit.trans D L R one mul inv g l r _ x y (sub _ (list.1 i hi)) v o⟩
+  apply amp.term_orbit.sum_zero D L R one mul inv g l r Q (by intro a ha; exact sub a (inc a ha)) closed F _ s
+  intro x hx; rw [hQ] at hx; obtain ⟨i,hi,o⟩ := hx
+  have d := sub _ (list.1 i hi)
+  have rev := amp.term_orbit.symm D L R one mul inv g l r _ x d o
+  refine cfam_sum.congr _ _ F F _ ?_ (by intro y hy; rfl) (local i hi)
+  intro y; constructor
+  · intro v; exact amp.term_orbit.trans D L R one mul inv g l r x _ y o.1 rev v
+  intro v; exact amp.term_orbit.trans D L R one mul inv g l r _ x y d o v

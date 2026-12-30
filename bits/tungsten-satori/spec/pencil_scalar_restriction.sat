@@ -1,0 +1,3 @@
+import modular.pencil_scalar_restriction
+
+#axioms nz.restrict

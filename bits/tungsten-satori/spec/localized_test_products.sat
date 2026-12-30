@@ -1,0 +1,7 @@
+import modular.localized_test_products
+
+#axioms packing.bounded_test.restrict
+#axioms packing.bounded_test.localized
+#axioms packing.bounded_test.real_localized
+#axioms packing.bounded_test.const
+#axioms amp.normal_power.test

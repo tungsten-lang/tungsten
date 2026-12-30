@@ -1,0 +1,5 @@
+import modular.gaussian_residue_triple
+
+#axioms rd.append
+#axioms rd.two.hit
+#axioms rd.triple.flat

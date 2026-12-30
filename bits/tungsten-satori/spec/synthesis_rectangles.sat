@@ -1,0 +1,8 @@
+import modular.synthesis_rectangles
+
+#axioms csum.paired_swap
+#axioms sum_below.paired_swap.real
+#axioms amp.synthesis.join
+#axioms amp.family_energy.join
+#axioms amp.grid_bound.partial
+#axioms amp.grid_bound.join

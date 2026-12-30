@@ -1,0 +1,6 @@
+import modular.hua_translated_boxes
+
+#axioms hua.boxes.unique
+#axioms hua.boxes.separated
+#axioms hua.flatten.sum
+#axioms hua.boxes.read

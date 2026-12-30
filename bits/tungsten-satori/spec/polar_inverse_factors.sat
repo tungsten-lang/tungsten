@@ -1,0 +1,10 @@
+import modular.polar_inverse_factors
+
+#axioms cmat.polar.cancel_left
+#axioms cmat.polar.cancel_right
+#axioms cmat.polar.rotate_pd
+#axioms cmat.polar.rotate
+#axioms cmat.polar.cancel_pair
+#axioms cmat.polar.factors.inverse
+#axioms cmat.polar.orbit_unit
+#axioms cmat.polar.orbit_inverse

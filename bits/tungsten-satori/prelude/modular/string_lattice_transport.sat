@@ -1,0 +1,64 @@
+-- The reciprocal form commutes with the extended class matrix on
+-- the head and with a scalar acting on every string coordinate.
+import modular.cubic_level_transfer
+
++ cmat.suffix_diag.left (n b : ℕ) (u : (ℂ → ℝ) → ℂ) (w : ℂ → ℝ) (A : ℕ → ℕ → ℂ)
+    (i j : ℕ) (hi : i<n) :
+    cmat.mul n (cmat.suffix_diag b u w) A i j=complex.mul (if i<b then complex.one else u w) (A i j)
+  rw [←cmat.mul_id_left n A i j hi]
+  unfold cmat.mul cmat.suffix_diag;rw [←csum.scale_left]
+  apply csum.congr;intro t ht;unfold cmat.id
+  by_cases e : i=t
+  · rw [e];ring
+  rw [if_neg e];ring
+
++ cmat.suffix_diag.commutes (b s : ℕ) (u : (ℂ → ℝ) → ℂ) (w : ℂ → ℝ) (L : ℕ → ℕ → ℂ)
+    (sum : fher.summand b s L) :
+    cmat.eq_on (b+s) (cmat.mul (b+s) L (cmat.suffix_diag b u w)) (cmat.mul (b+s) (cmat.suffix_diag b u w) L)
+  intro i hi j hj
+  rw [cmat.suffix_diag.columns (b+s) b u w L i j hj,cmat.suffix_diag.left (b+s) b u w L i j hi]
+  by_cases a : i<b
+  · by_cases e : j<b
+    · rw [if_pos a,if_pos e]
+    rw [sum i hi j hj (by left;exact a)]
+    have ne : i≠j := by omega
+    unfold cmat.id;rw [if_neg ne,complex.mul_zero,complex.mul_zero]
+  by_cases e : j<b
+  · rw [sum i hi j hj (by right;exact e)]
+    have ne : i≠j := by omega
+    unfold cmat.id;rw [if_neg ne,complex.mul_zero,complex.mul_zero]
+  rw [if_neg a,if_neg e]
+
++ cuwa.string_lattice.commutes (n b s : ℕ) (size : n=b+s) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (u : (ℂ → ℝ) → ℂ) (w : ℂ → ℝ) (L : ℕ → ℕ → ℂ) (sum : fher.summand b s L) :
+    cmat.eq_on n (cmat.mul n L (cuwa.string_lattice n b g u w)) (cmat.mul n (cuwa.string_lattice n b g u w) L)
+  rw [size];unfold cuwa.string_lattice
+  have h := fher.border.commutes b s L g w (by right;exact sum)
+  have v := cmat.suffix_diag.commutes b s u w L sum
+  have a := cscb.congr_r (b+s) _ _ (cmat.suffix_diag b u w) h
+  have z := cscb.congr_l (b+s) (fher.border b g w) _ _ v
+  simp only [cmat.mul.assoc] at a ⊢
+  exact cmat.eq_on_trans (b+s) _ _ _ a z
+
++ cuwa.lattice_transfer.product (n N m : ℕ) (pos : 1≤N) (E Y J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (L : ℕ → ℕ → ℂ)
+    (e : cm_adelic.left_unitary n E) (y : cm_adelic.left_unitary n Y)
+    (comm : ∀ w, cmat.eq_on n (cmat.mul n L (cmat.mul n (E w) (Y w))) (cmat.mul n (cmat.mul n (E w) (Y w)) L))
+    (a : ∀ p w, cpadic_place p w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den N) (cmat.mul n (J w) (Y w))))
+    (b : ∀ p w, cpadic_place p w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den N) L))
+    (c : ∀ p w, cpadic_place p w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den N) (cmat.mul n (ccpa.ginv Y w) (T w)))) :
+    cuwa.lattice_transfer n (m*N^3) m (fun w => cmat.mul n (E w) (Y w))
+      (fun w => cmat.mul n (J w) (ccpa.ginv E w)) (fun w => cmat.mul n (E w) (T w)) L
+  intro A h w fw i hi j hj
+  have u := cscb.G_right n (fun w => cmat.mul n (E w) (Y w)) (cwfc.prod_unitary n E Y e y) w
+  have ei : cmat.eq_on n (cmat.mul n (ccpa.ginv E w) (E w)) cmat.id
+    rw [ccpa.ginv_eq];have k := cscb.G_left n E e w;rw [cwct.G_at] at k;exact k
+  have left := cmat.paired_clear.cancel n (J w) (ccpa.ginv E w) (E w) (Y w) ei
+  have right : cmat.eq_on n (cmat.mul n (cwct.G (fun w => cmat.mul n (E w) (Y w)) w) (cmat.mul n (E w) (T w))) (cmat.mul n (ccpa.ginv Y w) (T w))
+    have eq : cwct.G (fun w => cmat.mul n (E w) (Y w)) w=cmat.mul n (ccpa.ginv Y w) (ccpa.ginv E w)
+      rw [cwct.G_at,ccpa.ginv_eq,ccpa.ginv_eq];funext i;funext j;rw [cmat.adj_mul]
+    rw [eq];exact cmat.paired_clear.cancel n (ccpa.ginv Y w) (ccpa.ginv E w) (E w) (T w) ei
+  have z := cuwa.position.change_lattice n (cmat.mul n (J w) (ccpa.ginv E w)) (cmat.mul n (E w) (T w)) L A _ _ _ _ u (comm w) left right
+  rw [z i hi j hj]
+  have v := h w fw
+  obtain ⟨p,pw⟩ := fw
+  exact cuwa.position.cubic_level p n N m w pw pos _ L _ _ (a p w pw) (b p w pw) (c p w pw) v i hi j hj

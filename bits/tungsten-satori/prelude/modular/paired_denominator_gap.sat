@@ -1,0 +1,71 @@
+-- Integral charts for two rational maps give a difference bound
+-- in the original coordinates, with no height term for the charts.
+import modular.cm_frobenius_detection
+import modular.cm_packet_conductor
+import modular.cm_divided_pullback
+import modular.split_divided_lattice
+import algebra.local_operator_denominator
+
+-> cmat.paired_clear (n m : ℕ) (L R : (ℂ → ℝ) → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℂ) : Prop :=
+  ∀ w, cfin_place w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den m) (cmat.mul n (cmat.mul n (L w) A) (R w)))
+
++ cmat.paired_clear.sub (n m : ℕ) (L R : (ℂ → ℝ) → ℕ → ℕ → ℂ) (A B : ℕ → ℕ → ℂ)
+    (a : cmat.paired_clear n m L R A) (b : cmat.paired_clear n m L R B) :
+    cmat.paired_clear n m L R (dsnear.mat_sub A B)
+  intro w pw i hi j hj
+  have x := a w pw i hi j hj
+  have y := b w pw i hi j hj
+  obtain ⟨p,h⟩ := pw
+  have e : cmat.mul n (L w) (dsnear.mat_sub A B)=dsnear.mat_sub (cmat.mul n (L w) A) (cmat.mul n (L w) B)
+    funext r; funext s; exact dsnear.mul_sub n (L w) A B r s
+  unfold cmat.scalar_multiple at x y ⊢
+  have f : ∀ a b c, complex.mul a (complex.sub b c)=complex.sub (complex.mul a b) (complex.mul a c) := by intro u v t; ring
+  rw [e,dsnear.sub_mul,f]
+  apply le_trans.real _ _ _ (is_ultrametric_norm.sub_le_max w (cpadic_place.ultrametric p w h) (complex.mul (ccm_box.den m) (cmat.mul n (cmat.mul n (L w) A) (R w) i j)) (complex.mul (ccm_box.den m) (cmat.mul n (cmat.mul n (L w) B) (R w) i j)))
+  exact max_le.real _ _ _ x y
+
++ cmat.frob.den (n m : ℕ) (A : ℕ → ℕ → ℂ) :
+    complex.of_real (cmat.frob_norm_sq n (cmat.scalar_multiple (ccm_box.den m) A))=
+      complex.mul (ccm_box.den (m^2)) (complex.of_real (cmat.frob_norm_sq n A))
+  unfold ccm_box.den
+  rw [cast_pow.real,←complex.of_real_mul]; unfold cmat.frob_norm_sq
+  have eq : (∑ i<n, ∑ j<n, complex.norm_sq (cmat.scalar_multiple (complex.of_real (m:ℝ)) A i j))=(m:ℝ)^2*(∑ i<n, ∑ j<n, complex.norm_sq (A i j))
+    rw [←sum_const_mul.real]
+    apply sum_congr.real; intro i hi; rw [←sum_const_mul.real]
+    apply sum_congr.real; intro j hj
+    unfold cmat.scalar_multiple
+    rw [complex.norm_sq_mul]
+    have e : complex.norm_sq (complex.of_real (m:ℝ))=(m:ℝ)^2 := by unfold complex.norm_sq; rw [complex.of_real_re,complex.of_real_im]; ring
+    rw [e]
+  rw [eq]
+
++ cmat.paired_clear.frob (n m : ℕ) (L R : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (l : cm_adelic.left_unitary n L) (r : cm_adelic.left_unitary n R)
+    (A : ℕ → ℕ → ℂ) (a : cmat.paired_clear n m L R A) (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) :
+    w (complex.mul (ccm_box.den (m^2)) (complex.of_real (cmat.frob_norm_sq n A)))≤1
+  have c : ∀ v, cfin_place v → cmat.is_val_int v n (cmat.mul n (cmat.mul n (L v) (cmat.scalar_multiple (ccm_box.den m) A)) (R v))
+    intro v hv
+    have e : cmat.mul n (L v) (cmat.scalar_multiple (ccm_box.den m) A)=cmat.scalar_multiple (ccm_box.den m) (cmat.mul n (L v) A)
+      funext i; funext j; exact cmat.mul_scalar_multiple n (ccm_box.den m) (L v) A i j
+    intro i hi j hj; rw [e,cmat.scalar_multiple_mul]; exact a v hv i hi j hj
+  rw [←cmat.frob.den]
+  exact cmat.frob.paired_integral n _ (L w) (L (cm_conj_place w)) (R w) (R (cm_conj_place w)) (l w) (cmat.right_inverse_of_left n _ _ (r w)) p w pw (c w ⟨p,pw⟩) (c (cm_conj_place w) ⟨p,cpadic_place.conj p w pw⟩)
++ cmat.paired_clear.gap (d N n m : ℕ) (ok : ctp.field_ok d N) (pos : 1≤m)
+    (L R : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (l : cm_adelic.left_unitary n L) (r : cm_adelic.left_unitary n R)
+    (A B : ℕ → ℕ → ℂ) (a : cmat.entries_in (cm_field d N) n A) (b : cmat.entries_in (cm_field d N) n B)
+    (u : cmat.paired_clear n m L R A) (v : cmat.paired_clear n m L R B)
+    (ε : ℝ) (p : 0≤ε) (small : (m:ℝ)*ε<1)
+    (dist : ∀ t<euler_totient N, cmat.radius n (dsnear.mat_sub (ckgp.emb_fam d N A t) (ckgp.emb_fam d N B t))≤ε) :
+    cmat.eq_on n A B
+  have F := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have x : cmat.entries_in (cm_field d N) n (dsnear.mat_sub A B)
+    intro i hi j hj; exact csubring.sub_mem _ F.1 _ _ (a i hi j hj) (b i hi j hj)
+  have y := cmat.paired_clear.sub n m L R A B u v
+  have near : ∀ t<euler_totient N, cmat.radius n (ckgp.emb_fam d N (dsnear.mat_sub A B) t)≤ε
+    intro t ht
+    have eq : cmat.eq_on n (ckgp.emb_fam d N (dsnear.mat_sub A B) t) (dsnear.mat_sub (ckgp.emb_fam d N A t) (ckgp.emb_fam d N B t))
+      intro i hi j hj; exact csv.emb_sub d N t ok ht (A i j) (B i j) (a i hi j hj) (b i hi j hj)
+    rw [cmat.radius.congr n _ _ eq]; exact dist t ht
+  have z := cmat.frob.detect d N n ok (dsnear.mat_sub A B) x m pos (cmat.paired_clear.frob n m L R l r (dsnear.mat_sub A B) y) ε p small near
+  intro i hi j hj; exact cfs.eq_of_sub_eq_zero _ _ (z i hi j hj)

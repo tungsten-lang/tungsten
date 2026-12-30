@@ -1,0 +1,46 @@
+-- Undo the last-row scaling locally. Integrality survives
+-- at all places, with strict divisibility where the level
+-- element lies in the maximal ideal.
+import modular.graded_level_row_volume
+import modular.graded_local_pullback
+
++ cuwa.last_scale.read (b i : ℕ) (p x : ℂ) (nz : p≠complex.zero)
+    (w : ℂ → ℝ) (fw : cfin_place w) (int : w p≤1)
+    (small : w (complex.mul (cuwa.last_scale b p i) x)≤1) :
+    w x≤1 ∧ (i+1=b → w x≤w p)
+  unfold cuwa.last_scale at small
+  by_cases e : i+1=b
+  · obtain ⟨q,pw⟩ := fw
+    rw [if_pos e] at small
+    have le := mul_le_mul_of_nonneg_left.real _ _ (w p) small (cpadic_place.nonneg q w pw p)
+    rw [←cpadic_place.mul q w pw,←complex.mul_assoc,complex.mul_inv_cancel p nz,complex.one_mul] at le
+    exact ⟨by linarith,by intro h; linarith⟩
+  rw [if_neg e,complex.one_mul] at small
+  exact ⟨small,by intro h; omega⟩
+
+-> cuwa.row_integral (b h : ℕ) (p : ℂ) (A Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ w, cfin_place w → ∀ i<b, ∀ j<h, w (complex.mul (cuwa.last_scale b p i) (cmat.mul b (A w) (Z w) i j))≤1
+
++ cuwa.row_integral.keep (E : ℂ → Prop) (b h : ℕ)
+    (p : ℂ) (nz : p≠complex.zero) (int : ∀ w, cfin_place w → w p≤1)
+    (A Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) (gl : ∀ w, cfin_place w → cmat.is_val_gl w b (A w))
+    (rep : fher.rep E b h Z) (a : cuwa.row_integral b h p A Z) :
+    frame_ring.matrix E b h Z
+  intro i hi j hj
+  apply frame_ring.entry.of_rep E _ (rep i hi j hj)
+  intro w fw
+  obtain ⟨_,I,u,_,left⟩ := gl w fw
+  have v : ∀ k<b, w (cmat.apply b (A w) (cmat.col (Z w) j) k)≤1
+    intro k hk
+    exact (cuwa.last_scale.read b k p _ nz w fw (int w fw) (a w fw k hk j hj)).1
+  have bound := cmat.is_val_int.apply w fw b I u _ v i hi
+  rw [cmat.apply.undo b I (A w) left (cmat.col (Z w) j) i hi] at bound
+  exact bound
+
++ cuwa.row_integral.small (q b h i : ℕ) (hi : i<b) (last : i+1=b)
+    (p : ℂ) (nz : p≠complex.zero) (A Z : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : cuwa.row_integral b h p A Z) (w : ℂ → ℝ) (pw : cpadic_place q w) (drop : w p<1) :
+    ∀ j<h, w (cmat.mul b (A w) (Z w) i j)<1
+  intro j hj
+  have le := (cuwa.last_scale.read b i p (cmat.mul b (A w) (Z w) i j) nz w ⟨q,pw⟩ (by linarith) (a w ⟨q,pw⟩ i hi j hj)).2 last
+  linarith

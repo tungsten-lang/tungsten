@@ -1,0 +1,28 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- First raise the low interval to depth r. Keeping this fixed,
+-- raise the next interval to depth s. The old digit hypothesis
+-- quantifies over all draws, including the exact box projections.
+import modular.integer_read_successor
+
++ rd.lower (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β) (A : α → β)
+    (O : β → Prop) (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ)
+    (fr : rd.frame D Z p K A H J L) (st : rd.stages D Z p K A O H J L)
+    (a : ℝ) (pa : 0<a) (r : ℕ) : rd.read Z A p r (rd.strip p a r 0)
+  induction r with i ih
+  · exact rd.start D Z p K A H J L fr a
+  rw [succ_eq_add_one.nat]
+  have c : rd.period p i (rd.strip p a i 0) := ⟨a,i,0,pa,by omega,rfl⟩
+  have b : rd.period p (i+1) (rd.strip p a (i+1) 0) := ⟨a,i+1,0,pa,by omega,rfl⟩
+  exact rd.step D Z p K A O H J L fr st i a _ _ pa c b (rd.first p a i 0) ih
+
++ rd.periods (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β) (A : α → β)
+    (O : β → Prop) (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ)
+    (fr : rd.frame D Z p K A H J L) (st : rd.stages D Z p K A O H J L)
+    (a : ℝ) (pa : 0<a) (r s : ℕ) : rd.read Z A p (r+s) (rd.strip p a r s)
+  induction s with i ih
+  · rw [add_zero.nat];exact rd.lower D Z p K A O H J L fr st a pa r
+  rw [succ_eq_add_one.nat,←add_assoc.nat]
+  have c : rd.period p (r+i) (rd.strip p a r i) := ⟨a,r,i,pa,rfl,rfl⟩
+  have b : rd.period p (r+i+1) (rd.strip p a r (i+1)) := ⟨a,r,i+1,pa,by omega,rfl⟩
+  have q := mul_pos.real _ _ ((cast_pos.real p).mpr (by have hp := fr.1;omega)) pa
+  exact rd.step D Z p K A O H J L fr st (r+i) _ _ _ q c b (rd.second p a r i) ih

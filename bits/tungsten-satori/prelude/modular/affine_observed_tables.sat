@@ -1,0 +1,29 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The only observer used on either grid is the computed
+-- fourth fibre. Use the same rank geometry for both.
+import modular.affine_observed_table
+import modular.affine_chart_from_values
+
+-> iz.grids (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (U : UnitPencil α δ) (V : δ → α) (s : ℕ → ℕ) (p : ℕ) : Prop :=
+  ∀ L : ℝ, ∃ c, 0<c ∧ L≤c ∧
+    hz.grid P (fz.extend P E (gz.fibre P E r)) C U (iz.view P E r) r V 3 s c p ∧
+    hz.grid P (fz.extend P E (gz.fibre P E r)) C U (iz.view P E r) r V 4 s c p
+
++ iz.tables (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : iz.model P E r) (C : SectionChart α σ) (U : UnitPencil α δ)
+    (m : ℕ) (h : tx.problem U m) (V : δ → α) (s : ℕ → ℕ) (p : ℕ)
+    (z : C.span=iz.span P E r) (u : bz.base C U.U) (l : bz.linear C)
+    (w : ez.stable P C) (g : hz.geometry P E p) (d : iz.grids P E r C U V s p) :
+    bz.tables C U V s
+  have o := fz.ready P E r _ (gz.geometry P E b.1 r b.2.1 b.2.2.1)
+  have e : iz.model P (fz.extend P E (gz.fibre P E r)) r := b
+  have f : hz.geometry P (fz.extend P E (gz.fibre P E r)) p := g
+  intro L;obtain ⟨c,t,a,d3,d4⟩ := d L
+  have k : ∀ n, hz.grid P (fz.extend P E (gz.fibre P E r)) C U (iz.view P E r) r V n s c p → bz.table C U V n s c
+    intro n j
+    have q := hz.grid_data P _ C U (iz.view P E r) r V o p f n s c j
+    have x := fz.grid_data P _ C U (iz.view P E r) r V u l o w n s c t q
+    have y := iz.supply P _ r e o C U V z u l w n s c t x
+    exact iz.table _ C U m h u r V n s c t y
+  exact ⟨c,t,a,k 3 d3,k 4 d4⟩

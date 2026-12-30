@@ -1,0 +1,4 @@
+import modular.invariant_pair_weights
+
+#axioms amp.bare.weight
+#axioms amp.bare.weight_change

@@ -1,0 +1,36 @@
+-- A single denominator works for every integral transition from
+-- a fixed source frame to a fixed target frame.
+import modular.rational_level_denominator
+import modular.integral_metric_action
+import algebra.class_coefficients
+import modular.cm_packet_conductor
+
++ cuwa.position.undo_two (n : ℕ) (J T L R X : ℕ → ℕ → ℂ)
+    (left : cmat.eq_on n (cmat.mul n T J) cmat.id)
+    (right : cmat.eq_on n (cmat.mul n R L) cmat.id) :
+    cmat.eq_on n (cuwa.position n T L (cuwa.position n J R X)) X
+  rw [←cuwa.position.compose]
+  have a := cmat.mul_eq_on n _ _ _ _ left (cmat.eq_on_refl n X)
+  have t := cmat.mul_eq_on n _ _ _ _ a right
+  intro i hi j hj; unfold cuwa.position
+  rw [t i hi j hj,cmat.mul_id_right n _ i j hj,cmat.mul_id_left n X i j hi]
+
++ fher.transition_denominator (d N n : ℕ) (ok : ctp.field_ok d N)
+    (J T L R : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (target : fher.rep (cm_field d N) n n T) (source : fher.rep (cm_field d N) n n L)
+    (left : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (right : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (L w) (R w)) cmat.id) :
+    ∃ m, 1≤m ∧ ∀ X, cmat.entries_in (cm_field d N) n X →
+      (∀ w, cfin_place w → cmat.is_val_gl w n (cuwa.position n (J w) (R w) X)) →
+      ∀ i<n, ∀ j<n, cnf_int (cm_field d N) (complex.mul (ccm_box.den m) (X i j))
+  obtain ⟨a,pa,t⟩ := fher.clear d N n ok T target
+  obtain ⟨b,pb,s⟩ := fher.clear d N n ok L source
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  refine ⟨a*b,by nlinarith,?_⟩
+  intro X x u i hi j hj
+  refine ⟨field.1.2.2.2.2 _ _ (csubfield.of_nat_mem _ field (a*b)) (x i hi j hj),?_⟩
+  intro p w pw
+  have fw : cfin_place w := ⟨p,pw⟩
+  have e := cuwa.position.undo_two n (J w) (T w) (L w) (R w) X (cmat.right_inverse_of_left n _ _ (left w fw)) (cmat.right_inverse_of_left n _ _ (right w fw))
+  have v := fher.cleared.position p n a b w pw (T w) (L w) _ (by intro r hr l hl; exact t r hr l hl p w pw) (by intro r hr l hl; exact s r hr l hl p w pw) (u w fw).1
+  rw [←e i hi j hj]; exact v i hi j hj

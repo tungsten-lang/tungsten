@@ -1,0 +1,39 @@
+-- The same modulus works for a partner. The level factor
+-- enters the reading, so it does not increase the image bound.
+import modular.graded_pair_reading
+import modular.finite_column_image_map
+import modular.graded_saturation_image
+
+-> cuwa.partner_lift (E : ℂ → Prop) (n b k g h : ℕ) (H A : ℕ → ℕ → ℂ)
+    (J Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∃ X, frame_ring.matrix E n h (frame_ring.prod n J X) ∧
+    (∀ w, cfin_place w → cmat.columns_in n (k+k) h (cuwa.isotropic_pair b k A) (X w)) ∧
+    ∀ w, cfin_place w → ∀ i<k+1, ∀ j<h,
+      complex.mul (ccm_box.den g) (cmat.mul n (cuwa.frame_head n b H A) (X w) i j)=Y w i j
+
++ cuwa.partner_lift.image (E : ℂ → Prop) (F : frame_ring.base E) (n b k g h m l q : ℕ)
+    (len : n=b+(2*k+1)) (H A Z : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H) (iso : cmat.is_unitary n H A)
+    (eq : cmat.eq_on (k+1) (cuwa.frame_product n b H A) Z)
+    (J Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (fr : fher.frame E n n J) (s : ℝ)
+    (cost : ∀ X, frame_ring.matrix E n h X →
+      (∀ w, cfin_place w → cmat.columns_in n (k+k) h (frame_ring.prod n J (fun _ => cuwa.isotropic_pair b k A) w) (X w)) →
+      frame_ring.image_bound E n (k+k) h (frame_ring.prod n J (fun _ => cuwa.isotropic_pair b k A)) X s)
+    (lift : cuwa.partner_lift E n b k g h H A J Y) :
+    frame_ring.image_bound E (k+1) (k+(k+1)) h (cuwa.product_columns m k l q g Z) Y s
+  obtain ⟨X,int,span,read⟩ := lift
+  have full : ∀ w, cfin_place w → cmat.columns_in n (k+k) h (cmat.mul n (J w) (cuwa.isotropic_pair b k A)) (cmat.mul n (J w) (X w))
+    intro w fw j hj
+    apply (cmat.col_span.mul n n (k+k) _ _ _).mpr
+    exact ⟨cmat.col (X w) j,by intro i hi; unfold cmat.col cmat.mul cmat.apply; trivial,span w fw j hj⟩
+  have ch : ∀ w, cfin_place w → cmat.columns_in n (k+k) h (frame_ring.prod n J (fun _ => cuwa.isotropic_pair b k A) w) (frame_ring.prod n J X w)
+    unfold frame_ring.prod; exact full
+  have a := cost (frame_ring.prod n J X) int ch
+  have bnd := frame_ring.image_bound.cancel E n (k+k) h J (fun _ => cuwa.isotropic_pair b k A) X fr s a
+  have raw : frame_ring.image_bound E (k+1) (k+k) h (frame_ring.adjoin k frame_ring.zero (cuwa.product_rows g Z)) Y s
+    apply frame_ring.image_bound.map E n (k+1) (k+k) h _ X _ Y (fun _ => cmat.scalar_multiple (ccm_box.den g) (cuwa.frame_head n b H A)) s bnd
+    · intro w fw i hi j hj; exact cuwa.frame_head.pair n b k g len H A Z herm pair iso eq w i hi j hj
+    intro w fw i hi j hj; rw [cmat.scalar_multiple_mul]; exact read w fw i hi j hj
+  obtain ⟨B,v,x,y,idx,le,hit⟩ := frame_ring.image_bound.tail E (k+1) k h _ Y s raw
+  refine ⟨B,v,x,y,idx,le,?_⟩
+  unfold cuwa.product_columns; exact frame_ring.adjoin.left E F k (k+1) h _ _ _ _ hit

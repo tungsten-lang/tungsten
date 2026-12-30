@@ -1,0 +1,86 @@
+-- For a continuous coefficient vanishing at infinity, a single net works
+-- for every bounded family of left translates. Use the displacement mesh.
+import modular.bounded_pairing_exchange
+
++ uhaar.vanish.uniform (n : ℕ) (H : Mat n n) (f : Mat n n → ℂ) (c : uhaar.cont n H f)
+    (v : uhaar.vanish n H f) :
+    packing.uniform_test (cmat.is_unitary n H) (uhaar.mesh n) f
+  intro δ pd
+  obtain ⟨R,supp⟩ := v (δ/3) (by linarith)
+  obtain ⟨m,a⟩ := uhaar.cofinal n (2*R)
+  have h : ∀ t, ∀ X Y, cmat.double_ball n R X → uhaar.mesh n t X Y → cmat.double_ball n (uhaar.radius n m) Y
+    intro t X Y x e
+    have le : 1/((t:ℝ)+1)≤1
+      apply (div_le_iff.real _ _ _ (packing.fine.linear.1 t)).mpr;linarith [cast_nonneg.real t]
+    exact a m (by omega) Y (cmat.double_ball.neighbor n R _ le X Y x e)
+  obtain ⟨s,b⟩ := uhaar.local n H f c m δ pd
+  refine ⟨s,?_⟩;intro t ht X Y u v e
+  have ne : uhaar.mesh n t Y X := ⟨e.2,e.1⟩
+  by_cases g : complex.abs (f X)≤δ/3
+  · by_cases q : complex.abs (f Y)≤δ/3
+    · linarith [complex.abs_sub_le_sum (f X) (f Y)]
+    have z := supp Y v (not_le.real _ _ q)
+    exact b t ht X Y ⟨u,h t Y X z ne⟩ ⟨v,h t Y Y z (cmat.rball.refl n _ (by linarith [one_div_pos.real _ (packing.fine.linear.1 t)]) Y)⟩ e
+  have z := supp X u (not_le.real _ _ g)
+  exact b t ht X Y ⟨u,h t X X z (cmat.rball.refl n _ (by linarith [one_div_pos.real _ (packing.fine.linear.1 t)]) X)⟩ ⟨v,h t X Y z e⟩ e
+
+
++ uhaar.net (n : ℕ) (H : Mat n n) (j t : ℕ) :
+    ∃ m : ℕ, ∃ F : ℕ → Mat n n, (∀ i<m, cmat.is_unitary n H (F i)) ∧
+      ∀ Y, cmat.is_unitary n H Y → cmat.double_ball n (uhaar.radius n j) Y → ∃ i, i<m ∧ uhaar.mesh n t Y (F i)
+  set D := fun X => cmat.is_unitary n H X ∧ cmat.double_ball n (uhaar.radius n j) X with e
+  obtain ⟨b,p,cap⟩ := cmat.rball.cover n (cmat.is_unitary n H) (uhaar.radius n j) (uhaar.radius.pos n j).1 (1/((t:ℝ)+1)) (one_div_pos.real _ (packing.fine.linear.1 t))
+  have pk : rule_packing D D (uhaar.mesh n t) b
+    intro m F pts sep;rw [e] at pts;exact cap m F (fun i hi => (pts i hi).1) sep
+  have center : D cmat.id
+    rw [e];exact ⟨unitary.id_mem n H,cmat.double_ball.center n _ (by unfold uhaar.radius;linarith [sqrt_nonneg (n:ℝ),cast_nonneg.real j])⟩
+  obtain ⟨m,F,pm,good,top⟩ := packing.largest D (uhaar.mesh n t) b pk cmat.id center
+  refine ⟨m,F,?_,?_⟩
+  · intro i hi;have h := good.1 i hi;rw [e] at h;exact h.1
+  intro Y y dy;by_contra miss
+  have sing : packing.list D (uhaar.mesh n t) 1 (fun _ => Y)
+    rw [e];exact ⟨fun i hi => ⟨y,dy⟩,by intro i hi k hk h;omega⟩
+  have sym : ∀ x z, D x → D z → uhaar.mesh n t x z → uhaar.mesh n t z x
+    intro x z a b h;exact ⟨h.2,h.1⟩
+  have no : ∀ i<1, ∀ k<m, ¬uhaar.mesh n t Y (F k)
+    intro i hi k hk h;exact miss ⟨k,hk,h⟩
+  have q := packing.top.join D (uhaar.mesh n t) sym m top 1 m (fun _ => Y) F sing good no
+  omega
+
++ uhaar.translates (n : ℕ) (H : Mat n n) (reg : ∀ X, cmat.is_unitary n H X → cmat.det n X≠complex.zero)
+    (C : Mat n n → Prop) (T : Mat n n → Mat n n) (M : ℝ)
+    (move : ∀ k, C k → cmat.is_unitary n H (T k) ∧ cmat.double_ball n M (T k))
+    (f : Mat n n → ℂ) (c : uhaar.cont n H f) (v : uhaar.vanish n H f) :
+    ∀ δ : ℝ, 0<δ → ∃ m a b, ∀ k Y, C k → cmat.is_unitary n H Y →
+      complex.abs (complex.sub (f (cmat.mul n (T k) Y)) (uhaar.separated m a b k Y))≤δ
+  intro δ p
+  obtain ⟨R,supp⟩ := v δ p
+  obtain ⟨j,large⟩ := uhaar.cofinal n (M*R)
+  obtain ⟨t,unif⟩ := uhaar.vanish.uniform n H f c v δ p
+  obtain ⟨m,F,mem,cover⟩ := uhaar.net n H j t
+  set r := fun Y => choice (fun i => i<m ∧ uhaar.mesh n t Y (F i)) with hr
+  set a := fun i k => f (cmat.mul n (T k) (F i)) with ha
+  set b := fun (i : ℕ) (Y : Mat n n) => if cmat.double_ball n (uhaar.radius n j) Y ∧ i=r Y then complex.one else complex.zero with hb
+  refine ⟨m,a,b,?_⟩;intro k Y h y
+  obtain ⟨u,nz,lo,hi⟩ := move k h
+  by_cases d : cmat.double_ball n (uhaar.radius n j) Y
+  · have w : r Y<m ∧ uhaar.mesh n t Y (F (r Y))
+      rw [hr];exact choice.spec _ (cover Y y d)
+    have z : uhaar.separated m a b k Y=a (r Y) k
+      unfold uhaar.separated;rw [←csum.single m (r Y) (fun i => a i k) w.1]
+      apply csum.congr;intro i il;rw [hb];by_cases q : i=r Y
+      · have z : cmat.double_ball n (uhaar.radius n j) Y ∧ i=r Y := ⟨d,q⟩
+        rw [if_pos z,if_pos q,complex.mul_one]
+      have z : ¬(cmat.double_ball n (uhaar.radius n j) Y ∧ i=r Y) := by intro h;exact q h.2
+      rw [if_neg z,if_neg q,complex.mul_zero]
+    rw [z,ha]
+    apply unif t (by omega) _ _ (unitary.mul_mem n H (T k) Y u y) (unitary.mul_mem n H (T k) (F (r Y)) u (mem _ w.1))
+    exact cmat.rball.map n _ Y (F (r Y)) (T k) _ _ (cmat.eq_on_refl n (cmat.mul n (T k) Y)) (cmat.eq_on_refl n (cmat.mul n (T k) (F (r Y)))) w.2
+  have z : uhaar.separated m a b k Y=complex.zero
+    unfold uhaar.separated;apply csum.zero_of_all_zero;intro i il;rw [hb];simp [d];ring
+  have sub : ∀ x, complex.sub x complex.zero=x := by intro x;ring
+  rw [z,sub];by_contra bad
+  obtain ⟨x,q,w⟩ := supp _ (unitary.mul_mem n H (T k) Y u y) (not_le.real _ _ bad)
+  apply d;apply large j (by omega)
+  have back := cmat.radius.congr n _ _ (cmat.inv_inv_eq n (T k) nz)
+  exact cmat.radius.bounded_left n (cmat.inv n (T k)) (cmat.mul n (T k) Y) Y (reg _ (unitary.inverse_mem n H _ nz u)) x (cmat.rball.undo n (T k) Y nz) R M q w hi (by linarith)

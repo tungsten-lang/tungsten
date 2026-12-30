@@ -1,0 +1,7 @@
+import modular.peak_quadrature_mass
+
+#axioms packing.bounded_test.energy
+#axioms AmpRule.energy.real
+#axioms AmpRule.energy.bound
+#axioms AmpRule.energy.peak
+#axioms packing.windowed.peak

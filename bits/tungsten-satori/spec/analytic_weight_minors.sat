@@ -1,0 +1,12 @@
+import modular.analytic_weight_minors
+
+#axioms ktype.an.sum
+#axioms ktype.an.prod
+#axioms ktype.an.pow
+#axioms ktype.an.int
+#axioms ktype.an.fixed
+#axioms ktype.an.mul
+#axioms ktype.an.det
+#axioms ktype.an.principal
+#axioms ktype.an.weight
+#axioms ktype.an.polar

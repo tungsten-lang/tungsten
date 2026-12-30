@@ -1,0 +1,17 @@
+-- Multiply the dimension factors exactly, retaining the common power.
+import adelic
+import algebra.fin_group_characters
+
++ fg.pi_card.nat_prod (d : ℕ → ℕ) (n : ℕ) : nat_prod n d=fg.pi_card d n
+  induction n with k ih
+  · rfl
+  rw [succ_eq_add_one.nat]
+  have e : nat_prod (k+1) d=nat_prod k d*d k := by rfl
+  rw [e,ih]; rfl
+
++ fg.pi_card.power (n : ℕ) (d : ℕ → ℕ) (c : ℕ → ℝ) (Q : ℝ) (a : ℕ)
+    (h : ∀ i<n, 0≤c i ∧ c i≤(d i : ℝ)*Q^a) :
+    real_prod n c≤(fg.pi_card d n : ℝ)*Q^(a*n)
+  have b := real_prod.le_of_le n c (fun i => (d i : ℝ)*Q^a) (by intro i hi; exact (h i hi).1) (by intro i hi; exact (h i hi).2)
+  rw [real_prod.mul n (fun i => (d i : ℝ)) (fun i => Q^a),←real_prod.cast_nat_prod n d,fg.pi_card.nat_prod,real_prod.const_eq_pow,←pow_mul.real] at b
+  exact b

@@ -1,0 +1,48 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Finite step functions with values of arbitrary type. A cut can
+-- have its own value at the boundary, as in half-open digit windows.
+import modular.integrable_interval_windows
+
+-> steps.closed (R : (ℝ → α) → Prop) : Prop :=
+  (∀ a, R (fun _ => a)) ∧
+  ∀ f g F, R f → R g → ∀ c : ℝ, (∀ x, x<c → f x=F x) → (∀ x, c<x → g x=F x) → R F
+
+-> steps.finite (f : ℝ → α) : Prop := ∀ R : (ℝ → α) → Prop, steps.closed R → R f
+
++ steps.finite.const (a : α) : steps.finite (fun _ => a)
+  intro R h;exact h.1 a
+
++ steps.finite.cut (f g F : ℝ → α) (h : steps.finite f) (k : steps.finite g)
+    (c : ℝ) (l : ∀ x, x<c → f x=F x) (r : ∀ x, c<x → g x=F x) : steps.finite F
+  intro R s;exact s.2 f g F (h R s) (k R s) c l r
+
++ steps.finite.map (f : ℝ → α) (h : steps.finite f) (u : α → β) : steps.finite (fun x => u (f x))
+  intro R s
+  apply h (fun t => R (fun x => u (t x)))
+  constructor
+  · intro a;exact s.1 (u a)
+  intro a b y p q c l r
+  apply s.2 _ _ _ p q c
+  · intro x hx;rw [l x hx]
+  intro x hx;rw [r x hx]
+
++ steps.finite.zip (f : ℝ → α) (g : ℝ → β) (h : steps.finite f) (k : steps.finite g)
+    (u : α → β → γ) : steps.finite (fun x => u (f x) (g x))
+  apply h (fun t => steps.finite (fun x => u (t x) (g x)))
+  constructor
+  · intro a;exact steps.finite.map g k (u a)
+  intro a b y p q c l r
+  apply steps.finite.cut _ _ _ p q c
+  · intro x hx;rw [l x hx]
+  intro x hx;rw [r x hx]
+
++ steps.finite.local (f : ℝ → ℝ) (h : steps.finite f) : steps.local f
+  apply h steps.local
+  refine ⟨steps.local.const,?_⟩
+  intro a b y p q c l r;exact steps.local.cut a b y p q c l r
+
++ steps.finite.integral (f : ℝ → ℝ) (h : steps.finite f) (a b : ℝ) (l : a≤b) :
+    darboux.has_integral f a b (darboux.integral a b f)
+  obtain ⟨I,v⟩ := steps.finite.local f h a b l
+  have s := darboux.integral_agrees;unfold darboux.agrees at s
+  rw [s _ _ _ _ v];exact v

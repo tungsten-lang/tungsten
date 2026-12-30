@@ -1,0 +1,5 @@
+import modular.graded_partner_integrality
+
+#axioms cuwa.flat_cols.post
+#axioms cuwa.partner_op.integral
+#axioms cuwa.partner_op.lattice

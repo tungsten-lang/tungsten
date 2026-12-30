@@ -1,0 +1,45 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- All the section counts, the two spans and the
+-- interpolation flags are formed in the same lattice.
+import modular.affine_generated_degree
+
+-> ez.N (L : ℕ → ℕ) (n : ℕ) : ℕ := ∑ i<n, 2*L i
+
+-> ez.D (P : JetGeometry σ η) (E : SectionFamily τ η)
+    (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (x : τ) : ℕ → ℕ → η :=
+  ez.keep P (E.sec x) H L
+
+-> ez.span (P : JetGeometry σ η) (E : SectionFamily τ η) (H : ℕ → ℝ → σ → Prop)
+    (L : ℕ → ℕ) (n : ℕ) (x : τ) (j : ℕ) : τ := E.gen (ez.D P E H L x n (j+1))
+
+-> ez.build (P : JetGeometry σ η) (E : SectionFamily τ η) (H : ℕ → ℝ → σ → Prop)
+    (L : ℕ → ℕ) (n : ℕ) (a : τ → ℕ → ℝ) : SectionRanks τ :=
+  SectionRanks.mk n L (ez.N L n) E.top E.le E.cap E.rank (ez.finite P E)
+    (ez.span P E H L n E.top) (ez.span P E H L n)
+    (fun x i => ez.dims P (ez.D P E H L x i)) a (ez.quotient P E)
+
+-> ez.flags (P : JetGeometry σ η) (E : SectionFamily τ η) (H : ℕ → ℝ → σ → Prop)
+    (L : ℕ → ℕ) (x : τ) (i : ℕ) : JetSpaces η :=
+  ez.jets P i (ez.D P E H L x i) (E.inter x) (H i) (L i)
+
++ ez.top (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E) : E.sec E.top=P.all
+  have u := b.1.2.1.1
+  have v := b.2.2.2.2
+  funext k
+  have t : ez.small P k (P.all k) := by intro x;exact (u k x).mp
+  have g := (v.2.1 k (P.all k) t E.top).mp (b.2.1.2.2.1 _)
+  apply b.1.1.2.2.2.1;intro x
+  exact ⟨fun w => (u k x).mpr (v.1 E.top k x w),(b.1.1.2.2.1 _ _).mp g x⟩
+
++ ez.fit (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (n : ℕ) (a : ez.list P H L n) (x : τ) :
+    ez.bound P (ez.D P E H L x n)
+  intro k y t
+  have v := ez.previous P b.1 (E.sec x) H L n a k
+  exact b.2.2.2.2.1 x k y ((b.1.1.2.2.1 _ _).mp v y t)
+
++ ez.after (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (n : ℕ) (a : ez.list P H L n) (x : τ) :
+    ∀ s, n≤s → ez.sat P (ez.D P E H L x n) s
+  intro s l
+  exact ez.retain P b.1 (E.sec x) H L n a s l (ez.sec_sat P E b x s)

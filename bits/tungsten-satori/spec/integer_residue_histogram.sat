@@ -1,0 +1,8 @@
+import modular.integer_residue_histogram
+
+#axioms rd.swap
+#axioms rd.trans
+#axioms rd.change
+#axioms rd.count
+#axioms rd.flat
+#axioms rd.entropy

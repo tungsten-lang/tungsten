@@ -1,0 +1,3 @@
+import modular.finite_sum_supremum
+
+#axioms hn.sum_sup

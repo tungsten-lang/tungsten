@@ -1,0 +1,7 @@
+import modular.hasse_taylor_expansion
+
+#axioms zx.move
+#axioms zx.coeff
+#axioms zx.translate
+#axioms zx.taylor
+#axioms zx.value

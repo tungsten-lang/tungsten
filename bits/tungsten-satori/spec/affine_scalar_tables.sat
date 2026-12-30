@@ -1,0 +1,4 @@
+import modular.affine_scalar_tables
+
+#axioms lz.tests
+#axioms lz.tables

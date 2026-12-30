@@ -1,0 +1,3 @@
+import modular.graded_partner_vector
+
+#axioms cuwa.partner_op.restrict

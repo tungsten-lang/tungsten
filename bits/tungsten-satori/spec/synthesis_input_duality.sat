@@ -1,0 +1,5 @@
+import modular.synthesis_input_duality
+
+#axioms amp.grid_response.pair
+#axioms amp.grid_response.square
+#axioms amp.grid_cost.response

@@ -1,0 +1,4 @@
+import modular.discarded_rule_mass
+
+#axioms amp.discarded.block
+#axioms l2.block_size.congr

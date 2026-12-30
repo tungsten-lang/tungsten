@@ -1,0 +1,38 @@
+-- Transfer a congruence in coordinates through a basis of the
+-- subspace lattice. Only the basis has to have integral image.
+import modular.cm_lattice_quotient_index
+import modular.finite_primitive_lattice
+
++ fher.lattice_basis.integral (E : ℂ → Prop) (b m : ℕ) (D M I : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (basis : fher.lattice_basis E b m D M)
+    (left : ∀ w, cmat.eq_on m (cmat.mul m (I w) (M w)) cmat.id)
+    (z : (ℂ → ℝ) → ℕ → ℂ) (h : cm_adelic.integral_at cfin_place m (clus.mv m I z)) :
+    cm_adelic.integral_at cfin_place b (clus.mv m D z)
+  have p := fher.mv_int E b m (frame_ring.prod m D M) basis.2.mat _ h
+  have e : ∀ w, ∀ i<m, clus.mv m M (clus.mv m I z) w i=z w i
+    intro w; exact ccpa.mv_mv m M I z w (cmat.right_inverse_of_left m (M w) (I w) (left w))
+  rw [←fher.mv_mul,fher.mv_ext m D _ z e] at p
+  exact p
+
++ csbe.quotient.of_volume (N0 d s b m : ℕ) (par : cm_params N0 d)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℂ) (u : ℝ)
+    (volume : fher.lattice_volume (cm_field d (cm_N1 N0 s)) b m (fher.class_coordinates b X A) u) :
+    csbe.quotient d (cm_N1 N0 s) b m X A u
+  obtain ⟨M,basis,idx⟩ := volume
+  have F := ctf.field_ok_of_params N0 d s par
+  obtain ⟨Q,q,clear⟩ := fher.clear _ _ m F M basis.1.rep
+  obtain ⟨I,irep,left⟩ := basis.1.section
+  obtain ⟨L,W,list,cover,size⟩ := csbe.kc.index N0 d s m Q par q M I basis.1 irep left clear u idx
+  have scaled := csbe.rep_sc d (cm_N1 N0 s) m Q F q I irep
+  obtain ⟨c,bd,hit⟩ := csbe.coset_map d (cm_N1 N0 s) m F (fun w => csbe.sc Q (I w)) scaled L W list cover
+  refine ⟨Q,csbe.kc d (cm_N1 N0 s) m L (fun w => csbe.sc Q (I w)) W,c,q,by rw [size]; linarith,bd,?_⟩
+  intro x y hx hy eq
+  have int : cm_adelic.integral_at cfin_place m (clus.mv m I (csbe.cv (csbe.dq Q x y)))
+    intro w fw i hi
+    have h := hit x y hx hy eq w fw i hi
+    rw [csbe.sc_dq] at h
+    exact h
+  have result := fher.lattice_basis.integral _ b m (fher.class_coordinates b X A) M I basis left _ int
+  unfold fher.class_coordinates at result
+  rw [←fher.mv_mul] at result
+  exact result

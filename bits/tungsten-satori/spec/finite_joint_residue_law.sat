@@ -1,0 +1,8 @@
+import modular.finite_joint_residue_law
+
+#axioms draw.total_mul
+#axioms draw.mul_total
+#axioms draw.event.total
+#axioms draw.event.count
+#axioms gi.sheets.count
+#axioms gi.sheets.vector_count

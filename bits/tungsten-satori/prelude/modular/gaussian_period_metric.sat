@@ -1,0 +1,33 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Express the remaining metric laws in the original height coordinate.
+-- All changes of variables, endpoints and scaling constants are proved.
+import modular.digit_strip_energy
+
+-> gi.measures (D : GaussianDigits α) (Z : GaussianStrips α) : Prop :=
+  ∀ (V : FiniteDraw (ℕ → GaussInt)) (g K τ : ℕ) (c : ℝ) (w : ℕ → ℝ → ℝ),
+    0<V.size → 0<g → τ<2 → 0<c → stair.allowed K w →
+      D.profile V g (Z.point V g τ c w)
+        ((g:ℝ)*darboux.integral c (10*c) (fun x => stair.partial c w (fun _ => K) x/x)) ∧
+      (D.space.dist (Z.point V g τ c w) D.zero)^2≤
+        (g:ℝ)*darboux.integral c (10*c) (fun x => stair.squares K (stair.weight c w) x/x)
+
+-> gi.isometric (D : GaussianDigits α) (Z : GaussianStrips α) (p : ℕ) : Prop :=
+  ∀ V g d, 0<g → gi.uniform V (p^d) g →
+    ∀ n K τ, n≤d → K≤d → τ<2 → ∀ a s c : ℝ, 0<a → a≤s → a≤c → 10*s≤(p:ℝ)*a → 10*c≤(p:ℝ)*a →
+      ∀ w, stair.allowed K w →
+        D.inner (D.point V g s n τ) (Z.point V g τ c w)=
+          (g:ℝ)*darboux.integral a ((p:ℝ)*a) (fun x => stair.partial c w (stair.level n s) x/x)
+
++ gi.strips.measured (D : GaussianDigits α) (Z : GaussianStrips α) (mass : gi.measures D Z) :
+    gi.realizes D Z
+  intro V g K τ c w pv pg h pc a
+  have v := mass V g K τ c w pv pg h pc a
+  rw [stair.weight.mass c K w pc a,stair.weight.energy c K w pc a] at v;exact v
+
++ gi.strips.inner (D : GaussianDigits α) (Z : GaussianStrips α) (p : ℕ) (iso : gi.isometric D Z p) :
+    gi.period_inner D Z p
+  intro V g d pg hv n K τ hn hk ht s c band w h
+  obtain ⟨a,pa,l,r,u,v⟩ := band
+  have eq := iso V g d pg hv n K τ hn hk ht a s c pa l r u v w h
+  rw [stair.weight.contact a ((p:ℝ)*a) s c n K w (by linarith) (by linarith) r v h] at eq
+  exact eq

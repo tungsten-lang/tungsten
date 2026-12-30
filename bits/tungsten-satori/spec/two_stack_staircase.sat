@@ -1,0 +1,7 @@
+import modular.two_stack_staircase
+
+#axioms stair.row.bound
+#axioms stair.row.step
+#axioms stair.row.zero
+#axioms stair.row.total
+#axioms stair.row.pair

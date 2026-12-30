@@ -1,0 +1,32 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Only the relative scale of the two differences is tested.
+import modular.taylor_raw_reflection
+
+-> zz.site (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (z : α) (d : ℝ) (p u n i : ℕ) (l r : σ)
+    (L : σ → α → α) (R : ℕ → σ) (e b : σ) (Y : RatioSite ρ α σ) : Prop :=
+  tz.raw D P A T z d p u n i l r L Y ∧
+    zz.marks ((D Y.idx).geom).A (tz.chart D Y) A Y.left Y.right (L A.one z) d (p^Y.power) e (A.mul b e) (R i) (R T.lo) (R T.mid)
+
++ zz.locate (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (z : α) (a d : ℝ) (p u n i k : ℕ) (l r : σ)
+    (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (R : ℕ → σ) (Y : RatioSite ρ α σ)
+    (space : tx.space P.U) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (ha : 0<a) (hd : 0<d) (tr : tz.truncated A p k) (part : sz.partition A l r)
+    (act : tz.action P.U A p (sz.mask A p a l r) F L)
+    (strip : tz.strip A p u n a d (sz.mask A p a l r) F z)
+    (s e b : σ) (origin : vz.origin A p R T s)
+    (cyc : tz.cyclic A (sz.test A p u (n+1) a d (sz.mask A p a l r)) (sz.test A p u n a d (sz.mask A p a l r)) e)
+    (span : sz.spans A (sz.test A p u (n+1) a d (sz.mask A p a l r)) (sz.test A p u n a d (sz.mask A p a l r)) b)
+    (data : zz.site D P A T z d p u n i l r L R e b Y) :
+    tz.site D P A T z d p i F L Y ∧
+    sz.cong A (sz.test A p u n a d (sz.mask A p a l r)) (A.mul (sz.sub A (R i) s) e) (tz.point D Y p e)
+  obtain ⟨raw,m⟩ := data
+  have site := tz.lift D P A T z a d p u n i k l r F L Y ha hd tr part act strip raw
+  obtain ⟨_,lin,j,pen⟩ := tz.prepare D P A T z a d p u n i (sz.mask A p a l r) F L Y space hd opp act strip site
+  refine ⟨site,?_⟩
+  obtain ⟨o,geo,form,levels,source,after,scale,base,pull,axes,weights⟩ := raw
+  have hp : 2≤p := geo.1.1.1
+  have layer := sz.interlace A p u n a d (sz.mask A p a l r) (by omega) ha (by linarith)
+  have lines := wz.slope (tz.chart D Y) A Y.left Y.right L z p u n l r a d part hp ha hd base pull
+  exact zz.recover (D Y.idx).geom (D Y.idx).family (D Y.idx).rank (tz.chart D Y) A Y.left Y.right (L A.one z) d _ _ o lin j pen (yz.diag (tz.chart D Y) A Y.left Y.right L z d (sz.test A p u (n+1) a d (sz.mask A p a l r)) (sz.test A p u n a d (sz.mask A p a l r)) lines) p Y.power geo.1 e b (R i) (R T.lo) (R T.mid) s cyc span layer origin.1 origin.2 m

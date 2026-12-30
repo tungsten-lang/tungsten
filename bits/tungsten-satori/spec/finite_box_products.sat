@@ -1,0 +1,5 @@
+import modular.finite_box_products
+
+#axioms hua.digit.bound
+#axioms hua.digit.product
+#axioms hua.digit.product_bound

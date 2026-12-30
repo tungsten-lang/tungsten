@@ -1,0 +1,34 @@
+-- The two halves of the string see opposite finite places.
+-- A unit there remains a unit after conjugation and inversion.
+import modular.paired_string_retraction
+
++ cuwa.unit_inverse (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (z : ℂ) (h : w z=1) : w (complex.inv z)=1
+  have nz : z≠complex.zero := by intro e; rw [e,cpadic_place.zero p w pw] at h; linarith
+  rw [cpadic_place.inv p w pw z nz,h]; norm_num
+
++ cuwa.string.val_unit (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (b k : ℕ) (c e z y : ℂ) (uc : w c=1) (uz : w z=1)
+    (ue : cm_conj_place w e=1) (uy : cm_conj_place w y=1) (i : ℕ) :
+    w (cuwa.string b k c e z y i)=1
+  unfold cuwa.string
+  by_cases h : i<b
+  · rw [if_pos h,cpadic_place.one p w pw]
+  rw [if_neg h]; by_cases a : i≤b+k
+  · rw [if_pos a,cpadic_place.mul p w pw,uc,cpadic_place.pow p w pw,uz,one_pow.real,one_mul.real]
+  rw [if_neg a]; apply cuwa.unit_inverse p w pw
+  have star := cm_conj_place.is_place p w pw
+  have val : cm_conj_place w (complex.mul e (cpow_nat y (i-(b+k))))=1
+    rw [cpadic_place.mul p _ star,ue,cpadic_place.pow p _ star,uy,one_pow.real,one_mul.real]
+  exact val
+
++ cuwa.axis.val_unit (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (n : ℕ) (σ : ℕ → ℕ) (a : ℕ → ℂ) (h : ∀ i, w (a i)=1) :
+    cmat.is_val_int w n (cuwa.axis σ a) ∧ cmat.is_val_int w n (cuwa.back σ a)
+  constructor
+  · intro i hi j hj; unfold cuwa.axis; by_cases e : j=σ i
+    · rw [if_pos e,h i]; linarith
+    rw [if_neg e,cpadic_place.zero p w pw]; norm_num
+  intro i hi j hj; unfold cuwa.back; by_cases e : i=σ j
+  · rw [if_pos e,cuwa.unit_inverse p w pw _ (h j)]; linarith
+  rw [if_neg e,cpadic_place.zero p w pw]; norm_num

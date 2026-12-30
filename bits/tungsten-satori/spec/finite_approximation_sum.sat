@@ -1,0 +1,4 @@
+import modular.finite_approximation_sum
+
+#axioms fin_filter.approx.sum
+#axioms fin_filter.approx.square

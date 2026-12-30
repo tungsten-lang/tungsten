@@ -1,0 +1,48 @@
+-- The common large power cancels against the discriminant before taking products.
+import modular.open_covolume_reserve
+import modular.open_cell_product
+
++ cuwa.cell_mass.reserve (n m k p : ℕ) (B U δ : ℝ)
+    (big : 1≤B) (ms : m≤n) (ks : k≤n)
+    (pos : 0<δ) (price : δ≤B^(10*m^3)) (low : 1≤U*B^(9*n^4)) :
+    1≤cuwa.cell_mass k p (B^(27*m^3)) U δ*B^(19*n^4)
+  have t : δ^k≤B^(10*n^4)
+    have a := pow_le_pow_left.real _ _ k (le_of_lt.real _ _ pos) price
+    rw [←pow_mul.real] at a
+    apply le_trans.real _ _ _ a
+    have sq : m^2≤n^2 := by nlinarith
+    have q := mul_le_mul_right.nat m _ _ sq
+    have r := mul_le_mul_right.nat (n^2) _ _ ms
+    have s := mul_le_mul_right.nat k (m^3) (n^3) (by nlinarith)
+    have z := mul_le_mul_right.nat (n^3) _ _ ks
+    exact pow_le_pow_right.real _ _ _ big (by nlinarith)
+  have u := pow_le_pow_right.real B (10*m^3) (27*m^3) big (by nlinarith)
+  have v := pow_le_pow_left.real δ (B^(27*m^3)) p (le_of_lt.real _ _ pos) (by linarith)
+  have w := one_le_pow.real 2 k (by linarith)
+  have z := mul_le_mul.real _ _ _ _ t v (pow_nonneg.real δ p (by linarith)) (pow_nonneg.real B _ (by linarith))
+  have d := pow_pos.real δ (k+p) pos
+  rw [←pow_add.real] at z
+  have a := mul_le_mul.real _ _ _ _ low w (by linarith) (by linarith)
+  have h := mul_le_mul.real _ _ _ _ a z (by linarith) (by linarith)
+  have e : 19*n^4=9*n^4+10*n^4 := by ring
+  unfold cuwa.cell_mass
+  rw [e,pow_add.real B,mul_comm.real _ (B^(9*n^4)*B^(10*n^4)),←mul_div_assoc.real,le_div_iff.real _ _ _ d]
+  linarith
+
++ real_prod.taper_reserve (n f : ℕ) (B : ℝ) (F : ℕ → ℝ)
+    (large : 1≤n) (size : f≤n^3) (big : 2≤B)
+    (h : ∀ t<f, 1≤F t*B^(19*n^4)) :
+    4*(1/B^(30*n^7))≤real_prod f F
+  have c := real_prod.reserve f F B (19*n^4) h
+  have le : 19*n^4*f≤30*n^7-2
+    have g := one_le_pow.nat n 7 large
+    have t := mul_le_mul_right.nat (n^4) _ _ size
+    have eq : n^3*n^4=n^7 := by ring
+    rw [eq] at t;omega
+  have a := amp.reserve.weaken (real_prod f F) B (19*n^4*f) (30*n^7-2) (by linarith) le c
+  have d : 4≤B^2 := by nlinarith
+  have e := mul_le_mul.real _ _ _ _ a d (by linarith) (by linarith)
+  have u : 30*n^7-2+2=30*n^7 := by omega [one_le_pow.nat n 7 large]
+  rw [mul_assoc.real,←pow_add.real,u] at e
+  rw [←mul_div_assoc.real,div_le_iff.real _ _ _ (pow_pos.real B (30*n^7) (by linarith))]
+  linarith

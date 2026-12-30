@@ -1,0 +1,6 @@
+import modular.integer_noise_removal
+
+#axioms bx.triangle
+#axioms bx.blind
+#axioms bx.remove
+#axioms bx.ball

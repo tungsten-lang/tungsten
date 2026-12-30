@@ -1,0 +1,8 @@
+import modular.polar_factor_variation
+
+#axioms cmat.polar.factors.bound
+#axioms cmat.polar.factors.left
+#axioms cmat.polar.root_cost
+#axioms cmat.polar.factors.positive_gap
+#axioms cmat.polar.compact_cost
+#axioms cmat.polar.factors.compact_gap

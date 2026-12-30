@@ -1,0 +1,41 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Supply the joint ranks and saturated flags from the
+-- same ambient geometry, at both denominators.
+import modular.affine_frobenius_spans
+
+-> ez.coarse (P : JetGeometry σ η) (E : SectionFamily τ η) (C : SectionChart α σ)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (n : ℕ) : (τ → ℕ → ℝ) → SectionRanks τ :=
+  ez.build P E (ez.rows C X c c) L n
+
+-> ez.fine (P : JetGeometry σ η) (E : SectionFamily τ η) (C : SectionChart α σ)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (n q : ℕ) : (τ → ℕ → ℝ) → SectionRanks τ :=
+  ez.build P E (ez.rows C X c ((q:ℝ)*c)) (cz.multiply L q) n
+
++ ez.free (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (C : SectionChart α σ) (X : ℕ → α)
+    (c t : ℝ) (L : ℕ → ℕ) (n : ℕ) (h : ez.list P (ez.rows C X c t) L n) (a : τ → ℕ → ℝ) :
+    cz.free (ez.build P E (ez.rows C X c t) L n a) (cz.jet (fun i => az.rank C.H r (X i)) L c t)
+  have v := ez.large P E r b _ _ _ h (ez.N L n) (by omega)
+  have e : ez.dims P (ez.D P E (ez.rows C X c t) L E.top n) (ez.N L n)=
+      ((ez.N L n:ℝ)-2*bz.top n L)*E.rank E.top+ez.total r (ez.rows C X c t) L n
+    rw [←ez.doubled];exact v
+  exact e
+
++ ez.supply (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (n : ℕ) (h : ez.list P H L n)
+    (a : τ → ℕ → ℝ) (u : ez.pairing P E H L n a) :
+    dz.supply P.B (ez.build P E H L n a)
+  exact ⟨ez.flags P E H L,ez.raw P E r b H L n h a u,by intro x i;rfl⟩
+
++ ez.multiple (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (C : SectionChart α σ) (K : ResidueCone α) (X : ℕ → α)
+    (c : ℝ) (L : ℕ → ℕ) (n : ℕ) (h : ez.valid P C K X c L n) (a : τ → ℕ → ℝ)
+    (q : ℕ) (p : 0<q) (f : τ → τ) (g : ez.cover P E n q f)
+    (z : τ → ℕ → ℝ) (u : ez.pairing P E (ez.rows C X c ((q:ℝ)*c)) (cz.multiply L q) n z) :
+    dz.multiple P.B (ez.coarse P E C X c L n a) (ez.fine P E C X c L n q z)
+      (fun i => az.rank C.H r (X i)) c q f
+  have v := ez.fine_list P C K X c L n h q p
+  have w := ez.coarse_list P C K X c L n h
+  exact ⟨ez.supply P E r b _ _ n v z u,by rfl,by rfl,ez.N_mul L n q,
+    ez.free P E r b C X c c L n w a,ez.free P E r b C X c _ _ n v z,by rfl,g.2.2.1,
+    ez.enclose P E r b C K X c L n h q p f g⟩

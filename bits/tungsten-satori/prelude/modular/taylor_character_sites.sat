@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Local input at an actual quadruple of nodes. No hypothesis
+-- about a generated span, limiting fibre or recovered reading.
+import modular.taylor_character_translation
+
+-> sz.site (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (w : α) (s : σ) (a d : ℝ) (p u n i : ℕ)
+    (mask : ℝ → σ) (F : α → ℝ → σ → σ → Prop) : Prop :=
+  ∃ idx B C U V k N t, iz.model (D idx).geom (D idx).family (D idx).rank ∧
+    hz.geometry (D idx).geom (D idx).family p ∧
+    C=iz.chart (D idx).geom (D idx).family (D idx).rank B ∧
+    nz.shape C P.U (D idx).rank ∧ nz.levels (D idx).geom C ∧
+    nz.model (D idx).geom (fz.extend (D idx).geom (D idx).family
+      (gz.fibre (D idx).geom (D idx).family (D idx).rank)) (D idx).rank p P (D idx).Z C (bz.nodes T i) ∧
+    jz.after (D idx).geom p N ∧ d≤((p^k:ℕ):ℝ)/jz.scale p N ∧
+    rz.dual C A U V F T.y ∧ rz.dual C A U V F w ∧
+    sz.split C U V T (((p^k:ℕ):ℝ)/jz.scale p N) ∧
+    sz.characters (D idx).geom A V (sz.test A p u (n+1) a d mask) (sz.test A p u n a d mask) t ∧
+    sz.parameter A p (p^k) (sz.labels A t) s ∧
+    bz.weights C.U 3 (yx.four T.down T.y T.up T.up)
+
++ sz.site_data (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (z w : α) (s : σ) (a d : ℝ)
+    (p u n i : ℕ) (mask : ℝ → σ) (F : α → ℝ → σ → σ → Prop)
+    (ha : 0<a) (hd : 0<d)
+    (pair : oz.pair (F z) (pz.level (pz.system A p mask))
+      (fun i x => d*wx.row p u a (n+1) i x) (fun i x => d*wx.row p u a n i x))
+    (mid : ∀ l x y, F T.y l x y ↔ F z l (A.add x y) y)
+    (sh : ∀ l x y, F w l x y ↔ F z l (A.add x (A.mul s y)) y)
+    (data : sz.site D P A T w s a d p u n i mask F) :
+    rz.data D P w i T p
+  obtain ⟨idx,B,C,U,V,k,N,t,o,geo,eq,form,levels,source,after,scale,dm,dw,axes,chars,par,weights⟩ := data
+  have e : (((D idx).geom).A).J=C.J := by rw [eq];rfl
+  have zero : ∀ x, ((((D idx).geom).A).J).coord 3 x=((((D idx).geom).A).J).zero := by rw [e];exact levels.1
+  have g := sz.middle C A U V F z T.y p u n a d mask hd pair mid dm
+  have marks := sz.marks (D idx).geom (D idx).family (D idx).rank C A U V _ _ T.y d t o zero g chars
+  exact sz.source D P A U V T z w s a d p u n i k N mask F idx B C ha hd pair mid sh o geo eq form levels source after scale dm dw axes (sz.labels A t) marks par weights

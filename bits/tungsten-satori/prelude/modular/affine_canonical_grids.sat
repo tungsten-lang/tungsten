@@ -1,0 +1,27 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Lift the prescribed flag and test its approximants.
+-- Both profiles use the computed local degrees.
+import modular.affine_canonical_tests
+import modular.affine_section_atlas
+
+-> fz.grid (P : JetGeometry σ η) (E : SectionFamily τ η) (C : SectionChart α σ)
+    (U : UnitPencil α δ) (G : τ → σ → Prop) (r : (σ → Prop) → ℝ) (V : δ → α)
+    (n : ℕ) (s : ℕ → ℕ) (c : ℝ) : Prop :=
+  ∀ X, bz.weights (az.grid C.H C.U c) n X →
+    ∀ L, bz.range C.J C.H n X c L →
+    ∀ A, cz.flag (ez.coarse P E C X c L n (fz.base P E C X c L)) A → ∃ w,
+      ez.paired (ez.coarse P E C X c L n (fz.base P E C X c L)) C U G r V s X c A w ∧ fz.approx P E C U s X c L n A w
+
++ fz.grid_data (P : JetGeometry σ η) (E : SectionFamily τ η)
+    (C : SectionChart α σ) (U : UnitPencil α δ) (G : τ → σ → Prop)
+    (r : (σ → Prop) → ℝ) (V : δ → α)
+    (b : bz.base C U.U) (l : bz.linear C) (o : ez.ready P E r) (w : ez.stable P C)
+    (n : ℕ) (s : ℕ → ℕ) (c : ℝ) (p : 0<c) (h : fz.grid P E C U G r V n s c) :
+    ez.grid P E C U G r V n s c
+  intro X x L m
+  have v : ez.valid P C U.U X c L n := ⟨b,l,w,p,x,m⟩
+  have u := ez.coarse_list P C U.U X c L n v
+  refine ⟨fz.base P E C X c L,fz.pairing P E o.1 o.2.1 _ _ n u,?_⟩
+  intro A t
+  obtain ⟨y,j,z⟩ := h X x L m A t
+  exact ⟨y,j,fz.tests P E r o C U s X c L n v A y z⟩

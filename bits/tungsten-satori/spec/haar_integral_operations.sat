@@ -1,0 +1,6 @@
+import modular.haar_integral_operations
+
+#axioms uhaar.integral.congr
+#axioms uhaar.integral.scale
+#axioms uhaar.integral.add
+#axioms uhaar.integral.positive

@@ -1,0 +1,57 @@
+-- A small integral squared Frobenius norm at every embedding vanishes.
+import modular.paired_matrix_trace
+import modular.cm_denominator_gap
+import modular.frobenius_midpoint
+import modular.weyl_unitary
+
++ cmat.frob.diagonal_mem (d N n : ℕ) (ok : ctp.field_ok d N)
+    (A : ℕ → ℕ → ℂ) (a : cmat.entries_in (cm_field d N) n A) (i : ℕ) (hi : i<n) :
+    cm_field d N (cmat.mul n (cmat.adj A) A i i)
+  have F := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  unfold cmat.mul; apply csubring.csum_mem _ F.1 n
+  intro j hj
+  exact F.1.2.2.2.2 _ _ (cm_field.conj_closed d N ok.prime ok.d4 ok.N1_pos ok.not_dvd _ (a j hj i hi)) (a j hj i hi)
+
++ cmat.frob.cm_mem (d N n : ℕ) (ok : ctp.field_ok d N)
+    (A : ℕ → ℕ → ℂ) (a : cmat.entries_in (cm_field d N) n A) :
+    cm_field d N (complex.of_real (cmat.frob_norm_sq n A))
+  have F := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  rw [←cmat.trace_adj_self]; unfold cmat.trace
+  exact csubring.csum_mem _ F.1 n (fun i => cmat.mul n (cmat.adj A) A i i) (by intro i hi; exact cmat.frob.diagonal_mem d N n ok A a i hi)
+
++ cmat.frob.cm_emb (d N n : ℕ) (ok : ctp.field_ok d N)
+    (A : ℕ → ℕ → ℂ) (a : cmat.entries_in (cm_field d N) n A) (t : ℕ) (ht : t<euler_totient N) :
+    ctp.emb d N t (complex.of_real (cmat.frob_norm_sq n A))=
+      complex.of_real (cmat.frob_norm_sq n (ckgp.emb_fam d N A t))
+  rw [←cmat.trace_adj_self,←cmat.trace_adj_self]
+  unfold cmat.trace
+  rw [csv.emb_csum d N t ok ht n (fun i => cmat.mul n (cmat.adj A) A i i) (by intro i hi; exact cmat.frob.diagonal_mem d N n ok A a i hi)]
+  apply csum.congr; intro i hi
+  have adj : cmat.entries_in (cm_field d N) n (cmat.adj A)
+    intro j hj k hk; exact cm_field.conj_closed d N ok.prime ok.d4 ok.N1_pos ok.not_dvd _ (a k hk j hj)
+  have eq := ckgp.emb_fam.mul d N n ok _ _ adj a t ht i hi i hi
+  unfold ckgp.emb_fam at eq ⊢; rw [eq]
+  apply cmat.mul_congr_left; intro j hj
+  exact clus.emb_conj d N t ok ht _ (a j hj i hi)
++ cmat.frob.detect (d N n : ℕ) (ok : ctp.field_ok d N)
+    (A : ℕ → ℕ → ℂ) (a : cmat.entries_in (cm_field d N) n A)
+    (m : ℕ) (pos : 1≤m)
+    (clear : ∀ p w, cpadic_place p w → w (complex.mul (ccm_box.den (m^2)) (complex.of_real (cmat.frob_norm_sq n A)))≤1)
+    (R : ℝ) (rp : 0≤R) (small : (m:ℝ)*R<1)
+    (h : ∀ t<euler_totient N, cmat.radius n (ckgp.emb_fam d N A t)≤R) :
+    ∀ i<n, ∀ j<n, A i j=complex.zero
+  have F := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have e := cmat.frob.cm_mem d N n ok A a
+  have cost : ((m^2:ℕ):ℝ)*(R^2)<1
+    rw [cast_pow.real]; nlinarith [mul_nonneg.real _ _ (cast_nonneg.real m) rp]
+  have b : ∀ t<euler_totient N, complex.abs (ctp.emb d N t (complex.of_real (cmat.frob_norm_sq n A)))≤R^2
+    intro t ht; rw [cmat.frob.cm_emb d N n ok A a t ht,←cmat.radius.square]
+    have p := cmat.radius.nn n (ckgp.emb_fam d N A t)
+    rw [complex.abs_of_real_nonneg _ (by nlinarith)]
+    nlinarith [h t ht]
+  have z := ctp.emb.detect d N ok (m^2) (one_le_pow.nat m 2 pos) _ e ⟨F.1.2.2.2.2 _ _ (csubfield.of_nat_mem _ F (m^2)) e,clear⟩ (R^2) cost b
+  rw [←complex.of_real_zero] at z
+  have g := complex.of_real_inj _ _ z
+  intro i hi j hj
+  apply (complex.norm_sq_eq_zero (A i j)).mp
+  linarith [cmat.frob_ge_entry n A i hi j hj,complex.norm_sq_nonneg (A i j)]

@@ -1,0 +1,56 @@
+-- The correction is a finite sum over target classes of families
+-- indexed only by transformations outside the source stabilizer.
+import modular.unequal_chart_sums
+
+-> amp.residual (n : ℕ) (P : ℕ → ℕ → α → Prop) (U : α → Prop)
+    (inv : α → α) (pull : α → β → β) (C : β → Prop) (G : ℕ → β → Prop)
+    (i : ℕ) (K : ℕ → ℕ → ℕ) (X : ℕ → ℕ → ℕ → β) (Q : ℕ → ℕ → ℕ → ℂ) (F : β → ℂ) (d : ℕ → ℂ) : Prop :=
+  ∃ A : ℕ → ℕ → ℂ, (∀ t, d t=csum n (A t)) ∧
+    ∀ j<n, ∀ t, cfam_sum (fun a => P i j a ∧ ¬(i=j ∧ U a))
+      (amp.grid_difference inv pull C (G j) (K i t) (K j t) (X i t) (X j t) (Q i t) (Q j t) F) (A t j)
+
++ amp.residual.decompose (n : ℕ) (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (P : ℕ → ℕ → α → Prop) (h : amp.atlas n D one mul inv P)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : ((ℕ × β) → Prop) → ℕ × β) (choose : ∀ S, (∃ y, S y) → S (pick S))
+    (i : ℕ) (hi : i<n) (K : ℕ → ℕ → ℕ) (X : ℕ → ℕ → ℕ → β) (Q : ℕ → ℕ → ℕ → ℂ) (F : β → ℂ)
+    (U : α → Prop) (sub : cspa.sub D U one mul inv) (p : (β → Prop) → β) (C : β → Prop)
+    (cell : C=amp.cell U one pull p) (inc : ∀ y, amp.class_cell n D P pull pick i y → C y)
+    (free : ∀ y, C y → F y≠complex.zero → ∀ a b, D a → D b → pull a y=pull b y → a=b)
+    (ab : ∀ j<n, ∀ t, ∀ l<K j t, ∃ B, cfam_abs (fun a => P j i a ∧ C (pull a (X j t l))) (fun a => F (pull a (X j t l))) B) :
+    let G := amp.class_cell n D P pull pick in
+    amp.residual n P U inv pull C G i K X Q F
+      (fun t => complex.sub (amp.cell_integral (K i t) (Q i t) (X i t) C F)
+        (csum n (fun j => amp.cell_integral (K j t) (Q j t) (X j t) (G j) (amp.period (P j i) pull C F))))
+  set G := amp.class_cell n D P pull pick with hG
+  use (fun t j => complex.sub (amp.chart_slice P pull G i j (K i t) (X i t) (Q i t) (amp.cell_value C F))
+        (amp.cell_integral (K j t) (Q j t) (X j t) (G j) (amp.period (P j i) pull C F)))
+  constructor
+  · intro t; rw [hG,csum.sub,amp.class_cell.split_on n D one mul inv g P h pull act pick choose i (K i t) hi (X i t) (Q i t) C F free]
+  intro j hj t
+  have law : ∀ a b, U a → U b → ∀ y, pull (mul a b) y=pull b (pull a y)
+    intro a b ha hb; exact act a b (sub.le a ha) (sub.le b hb)
+  have zero : ∀ a, P i j a → ¬¬(i=j ∧ U a) → amp.grid_difference inv pull C (G j) (K i t) (K j t) (X i t) (X j t) (Q i t) (Q j t) F a=complex.zero
+    intro a ha no
+    have hit : i=j ∧ U a := by by_contra not; exact no not
+    rw [←hit.1,cell]; rw [cell] at inc
+    exact amp.grid_difference.stabilizer U one mul inv (cspa.sub.group _ _ _ _ _ g sub) pull law p _ inc (K i t) (X i t) (Q i t) F a hit.2
+  apply (cfam_sum.restrict_zero_terms (P i j) (fun a => ¬(i=j ∧ U a)) _ _ zero).mp
+  rw [hG]
+  exact amp.grid_difference.sum n D one mul inv g P h pull act pick i j (K i t) (K j t) hi hj (X i t) (X j t) (Q i t) (Q j t) C F (ab j hj t)
+
++ amp.residual.limit (n : ℕ) (P : ℕ → ℕ → α → Prop) (U : α → Prop)
+    (inv : α → α) (pull : α → β → β) (C : β → Prop) (G : ℕ → β → Prop)
+    (i : ℕ) (K : ℕ → ℕ → ℕ) (X : ℕ → ℕ → ℕ → β) (Q : ℕ → ℕ → ℕ → ℂ) (F : β → ℂ) (d : ℕ → ℂ)
+    (h : amp.residual n P U inv pull C G i K X Q F d)
+    (cmp : ∀ j<n, amp.transport (fun a => P i j a ∧ ¬(i=j ∧ U a))
+      (fun t => amp.grid_difference inv pull C (G j) (K i t) (K j t) (X i t) (X j t) (Q i t) (Q j t) F)) :
+    ctends_to d complex.zero
+  obtain ⟨A,e,sums⟩ := h
+  have small : ∀ j<n, ctends_to (fun t => A t j) complex.zero
+    intro j hj
+    exact cfam_sum.tight_limit_zero _ _ (fun t => A t j) (sums j hj) (cmp j hj).1 (cmp j hj).2
+  have lim := cfk.tends_csum n (fun j t => A t j) (fun _ => complex.zero) small
+  have eq : d=(fun t => csum n (fun j => A t j)) := by funext t; rw [e t]
+  rw [csum.zero_of_all_zero n (fun _ => complex.zero) (by intro i hi; rfl)] at lim
+  rw [eq]; exact lim

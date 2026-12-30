@@ -1,0 +1,6 @@
+import modular.window_independent_mean
+
+#axioms packing.scaled.constant
+#axioms packing.windows.common
+#axioms packing.windowed.common
+#axioms packing.windowed.common_mean

@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Each prime over p has its own target. Pull its inner product back
+-- using norm and scaling preservation and the target four-point bound.
+import modular.cone_local_reduction
+
+structure ResidueCone β :=
+  (len : β → ℝ)
+  (inner : β → β → ℝ)
+  (scale : ℝ → β → β)
+  (dist : β → β → ℝ)
+  (join : β → β → β)
+
+-> rc.metric (K : ResidueCone β) : Prop :=
+  (∀ x y, K.inner x y=K.inner y x) ∧
+  (∀ t : ℝ, 0≤t → ∀ x y, K.inner x (K.scale t y)=t*K.inner x y) ∧
+  (∀ x y, (K.dist x y)^2=(K.len x)^2+(K.len y)^2-2*K.inner x y) ∧
+  ∀ a b x y, 2*(K.inner b x-K.inner b y-(K.inner a x-K.inner a y))≤
+    (K.dist x y)^2+(K.dist b a)^2
+
+-> rc.map (D : GaussianDigits α) (K : ResidueCone β) (A : α → β) : Prop :=
+  (∀ x, K.len (A x)=bp.len D x) ∧ ∀ t : ℝ, 0≤t → ∀ x, A (D.scale t x)=K.scale t (A x)
+
+-> rc.pull (K : ResidueCone β) (A : α → β) (x y : α) : ℝ := K.inner (A x) (A y)
+
++ rc.kernel (D : GaussianDigits α) (K : ResidueCone β) (A : α → β) (k : rc.metric K) (a : rc.map D K A) :
+    bp.kernel D (rc.pull K A)
+  obtain ⟨sym,sc,cos,four⟩ := k
+  unfold bp.kernel;unfold rc.pull;refine ⟨?_,?_,?_⟩
+  · intro x y;exact sym (A x) (A y)
+  · intro t ht x y;rw [a.2 t ht y,sc t ht]
+  intro w z x y
+  have v := four (A w) (A z) (A x) (A y)
+  rw [cos (A x) (A y),cos (A z) (A w),a.1 x,a.1 y,a.1 z,a.1 w] at v
+  linarith
+
++ rc.reduction (D : GaussianDigits α) (p : ℕ) (K : ResidueCone β) (A : α → β)
+    (k : rc.metric K) (a : rc.map D K A) (upper : ∀ x y, D.pair p x y≤K.inner (A x) (A y)) :
+    bp.reduction D p (rc.pull K A)
+  exact ⟨rc.kernel D K A k a,upper⟩

@@ -1,0 +1,11 @@
+import modular.trapezoid_correlation
+
+#axioms mellin.window.nn
+#axioms mellin.window.left
+#axioms mellin.window.right
+#axioms mellin.window.cont
+#axioms mellin.bump.cont
+#axioms mellin.bump.nn
+#axioms mellin.bump.right
+#axioms mellin.bump.left
+#axioms mellin.main_mass.nn

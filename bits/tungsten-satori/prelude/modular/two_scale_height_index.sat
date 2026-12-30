@@ -1,0 +1,36 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Two-scale index inequality and cancellation of the leading heights.
+import modular.matched_window_heights
+import modular.two_scale_log_cost
+
++ ladder.from_heights (X : HeightSpace α) (valid : X.valid) (sym : ∀ x y, X.dist x y=X.dist y x)
+    (P : ℕ → ℝ → ℕ → ℝ → α → Prop) (q C y0 : ℝ) (Q d : ℕ) (op label : ℕ → ℕ → ℕ)
+    (upper : ladder.upper X P q C y0) (lower : ladder.lower X P q Q d label)
+    (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (primeQ : prime Q) (unit : ∀ γ<d, op γ 0=γ)
+    (σ : ℕ) (hs : σ<d) (u : ℝ) (far : log (2*q)≤u) (n m : ℕ) (pn : 0<n) (pm : 0<m)
+    (t : ℕ) (qt : Q≤t) (wide : 2*q*exp u≤(t:ℝ)) (z : ℝ) (pz : 0<z)
+    (room : 192*log (t:ℝ)*((n:ℝ)+(m:ℝ))≤z)
+    (hn : y0≤z/(n:ℝ)) (hm : y0≤z/(m:ℝ)) (en : exp (z/(n:ℝ))≤(n:ℝ)) (em : exp (z/(m:ℝ))≤(m:ℝ)) :
+    ladder.side q (exp u) Q d op (pcount.sheet d label) n m σ≤
+      ladder.degree q (exp u) (n:ℝ) (m:ℝ)+(d:ℝ)*(ladder.cost C 1 n z+ladder.cost C (exp u) m z+
+        ladder.charge q (d:ℝ) (Q:ℝ)*((n:ℝ)^2+exp u*(m:ℝ)^2))
+  have hd := (cast_le.real 1 d).mpr (by omega);rw [cast_one.real] at hd
+  have qp : q≤(Q:ℝ) := by nlinarith
+  have pt : 1≤(t:ℝ) := by linarith [(cast_le.real Q t).mpr qt]
+  have room' : 192*log (t:ℝ)*((n+m:ℕ):ℝ)≤z := by rw [cast_add.real];exact room
+  obtain ⟨r,power,depth,house⟩ := ladder.depth Q t (n+m) q (d:ℝ) z p qp qt hd (by omega) room'
+  rw [cast_add.real] at depth;rw [cast_add.real] at house
+  obtain ⟨g,pg,a,b,o,ha,hb,free,test⟩ := ladder.match X P q C y0 Q d label upper lower σ hs u far n m t r pn pm qt wide power z house hn hm en em
+  unfold ladder.near at ha;unfold ladder.near at hb
+  have h := ladder.prime_index X valid sym Q t z (d:ℝ) (g:ℝ) _ a b o _ _ _ _ pt pz ((cast_pos.real _).mpr pg) ha hb free test
+  have scale := (ladder.step q u p far).2
+  rw [ladder.gains.total q (exp u) Q d op label t r n m σ p scale cut primeQ qt wide unit hs] at h
+  unfold ladder.rebate at h
+  exact ladder.adjust q (d:ℝ) (Q:ℝ) z (t:ℝ) (r:ℝ) (exp u) n m _ _ _ p hd (by linarith) pt scale pn pm pz depth room h
+
++ ladder.threshold (c y0 u n m : ℝ) (pc : 1≤c) (py : y0≤c) (pu : 1≤u) (pn : 0<n) (pm : 0<m) :
+    0<c*u*(n+m) ∧ y0≤c*u*(n+m)/n ∧ y0≤c*u*(n+m)/m
+  have h : c≤c*u := by nlinarith
+  refine ⟨by nlinarith,?_,?_⟩
+  · apply (le_div_iff.real _ _ _ pn).mpr;nlinarith
+  apply (le_div_iff.real _ _ _ pm).mpr;nlinarith

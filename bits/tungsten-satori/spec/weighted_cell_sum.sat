@@ -1,0 +1,4 @@
+import modular.weighted_cell_sum
+
+#axioms amp.cell.selected
+#axioms amp.cell.distribute.sum

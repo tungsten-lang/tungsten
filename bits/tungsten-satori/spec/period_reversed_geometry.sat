@@ -1,0 +1,7 @@
+import modular.period_reversed_geometry
+
+#axioms ms.flip.at
+#axioms ms.flip.site
+#axioms ms.flip.other
+#axioms ms.flip.hidden
+#axioms ms.flip.regular

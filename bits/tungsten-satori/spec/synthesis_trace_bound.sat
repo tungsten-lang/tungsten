@@ -1,0 +1,6 @@
+import modular.synthesis_trace_bound
+
+#axioms amp.synthesis.square
+#axioms amp.grid_bound.trace
+#axioms amp.grid_bound.pointwise
+#axioms amp.energy.pointwise

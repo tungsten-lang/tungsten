@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Obtain admissible scalar graphs from the shears of just one
+-- rectangular weight. No graph needs to be supplied separately.
+import modular.taylor_opposite_axes
+
+-> tz.action (K : ResidueCone α) (A : CommRing σ) (p : ℕ) (mask : ℝ → σ)
+    (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) : Prop :=
+  ∀ s, sz.map K A p mask F s (L s)
+
+-> tz.orbit (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ)
+    (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (z : α) : Prop :=
+  ∀ s, rz.dual C A U V F (L s z)
+
+-> tz.strip (A : CommRing σ) (p u n : ℕ) (a d : ℝ) (mask : ℝ → σ)
+    (F : α → ℝ → σ → σ → Prop) (z : α) : Prop :=
+  oz.pair (F z) (pz.level (pz.system A p mask))
+    (fun i x => d*wx.row p u a (n+1) i x) (fun i x => d*wx.row p u a n i x)
+
++ tz.graphs (M : JetGeometry σ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (A : CommRing σ) (h : mz.chart M r C K)
+    (l : bz.linear C) (U V : σ → σ) (T : OrbitTriple α)
+    (weights : bz.weights C.U 3 (yx.four T.down T.y T.up T.up))
+    (opp : (K.len (K.join T.down T.up))^2≤0)
+    (p u n : ℕ) (a d c : ℝ) (hd : 0<d) (le : d≤c)
+    (mask : ℝ → σ) (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (z : α)
+    (axes : sz.split C U V T c) (act : tz.action K A p mask F L)
+    (strip : tz.strip A p u n a d mask F z) (orbit : tz.orbit C A U V F L z) :
+    tz.pencil M A U V (sz.test A p u (n+1) a d mask) (sz.test A p u n a d mask)
+  obtain ⟨first,last⟩ := tz.axes M r C K h l U V T weights opp c (by linarith) axes
+  have j := h.2.2.2.1
+  refine ⟨first,last,?_⟩;intro s
+  have e0 : sz.test A p u (n+1) a d mask A.zero := sz.zero A p mask _ _
+  have e1 : sz.test A p u n a d mask A.zero := sz.zero A p mask _ _
+  have f : ∀ t x y, F (L s z) t x y ↔ F z t (A.add x (A.mul s y)) y
+    intro t x y;exact (act s).1 z t x y
+  refine ⟨C.H (L s z) d,j.2.1 _ _,?_⟩
+  intro x y;rw [j.1,sz.dual C A U V F z (L s z) p u n a d mask hd s strip f (orbit s),sz.diagonal A _ _ e0 e1]

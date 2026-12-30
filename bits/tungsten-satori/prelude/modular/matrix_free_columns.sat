@@ -1,0 +1,29 @@
+-- Free columns for a matrix in the form [I Q].
+import algebra.smith_hecke
+
+-> cmat.free_cols (p : ℕ) (Q : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if i<p then complex.neg (Q i (p+j)) else cmat.id (i-p) j
+
++ cmat.free_cols.last (p : ℕ) (Q : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.free_cols p Q (p+i) j=cmat.id i j
+  have sub : p+i-p=i := by omega
+  unfold cmat.free_cols; rw [if_neg (by omega),sub]
+
++ cmat.free_cols.annihilate (k p : ℕ) (le : p≤k) (A Q : ℕ → ℕ → ℂ) (i j : ℕ)
+    (hj : j<k-p) (row : A i (p+j)=cmat.mul p A Q i (p+j)) :
+    cmat.mul k A (cmat.free_cols p Q) i j=complex.zero
+  have cut : k=p+(k-p) := by omega
+  have top : csum p (fun t => complex.mul (A i t) (cmat.free_cols p Q t j))=
+      complex.neg (cmat.mul p A Q i (p+j))
+    unfold cmat.mul; rw [←csum.neg]; apply csum.congr; intro t ht
+    unfold cmat.free_cols; rw [if_pos ht,complex.mul_neg_r]
+  have bot : csum (k-p) (fun t => complex.mul (A i (p+t)) (cmat.free_cols p Q (p+t) j))=A i (p+j)
+    simp only [cmat.free_cols.last]
+    exact cmat.mul_id_right (k-p) (fun r t => A r (p+t)) i j hj
+  unfold cmat.mul; rw [cut,csum.split_add,top,bot,←row,complex.add_comm,complex.add_neg]
+
++ cmat.free_cols.kernel (k p : ℕ) (le : p≤k) (Q : ℕ → ℕ → ℂ) (head : cmat.eq_on p Q cmat.id)
+    (i j : ℕ) (hi : i<p) (hj : j<k-p) :
+    cmat.mul k Q (cmat.free_cols p Q) i j=complex.zero
+  apply cmat.free_cols.annihilate k p le Q Q i j hj
+  rw [cmat.mul_congr_left p Q cmat.id Q i (p+j) (head i hi),cmat.mul_id_left p Q i (p+j) hi]

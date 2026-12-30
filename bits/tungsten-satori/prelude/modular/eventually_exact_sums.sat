@@ -1,0 +1,45 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Triangular sums. A fixed initial segment eventually agrees exactly
+-- with the limiting series, with a summable bound on the remaining errors.
+import analysis.euler_maclaurin_strip
+import determinant
+
++ compact.sum_error (w f : ℕ → ℂ) (K : ℝ) (W : ℂ) (n m : ℕ) (le : n≤m)
+    (bound : ∀ k, complex.abs (complex.sub (complex.mul W (w k)) (f k))≤K*complex.abs (w k))
+    (head : ∀ k<n, f k=complex.mul W (w k)) :
+    complex.abs (complex.sub (complex.mul W (csum m w)) (csum m f))≤
+      K*((∑ i<m, complex.abs (w i))-(∑ i<n, complex.abs (w i)))
+  have e : csum n f=complex.mul W (csum n w)
+    rw [←csum.scale_left];apply csum.congr;intro i hi;exact head i hi
+  have len : m=n+(m-n) := by omega
+  rw [len,csum.split_add,csum.split_add,e,sum_below.split.real]
+  have sub : ∀ a b c, complex.sub (complex.mul W (complex.add a b)) (complex.add (complex.mul W a) c)=complex.sub (complex.mul W b) c := by intro a b c;ring
+  rw [sub,←csum.scale_left,←csum.sub]
+  have v := csum.abs_le_sum (m-n) (fun i => complex.sub (complex.mul W (w (n+i))) (f (n+i)))
+  have u := sum_le.real (fun i => complex.abs (complex.sub (complex.mul W (w (n+i))) (f (n+i)))) (fun i => K*complex.abs (w (n+i))) (m-n) (by intro i hi;exact bound (n+i))
+  rw [sum_const_mul.real] at u;linarith
+
++ compact.sum_limit (w : ℕ → ℂ) (L W : ℂ) (K : ℝ) (cap : ℕ → ℕ) (f : ℕ → ℕ → ℂ)
+    (pk : 0≤K) (conv : ctends_to (fun n => csum n w) L) (abs : summable (fun k => complex.abs (w k)))
+    (bound : ∀ n k, complex.abs (complex.sub (complex.mul W (w k)) (f n k))≤K*complex.abs (w k))
+    (stable : ∀ m, ∃ N, ∀ n : ℕ, N≤n → m≤cap n ∧ ∀ k<m, f n k=complex.mul W (w k)) :
+    ctends_to (fun n => csum (cap n) (f n)) (complex.mul W L)
+  intro ε pe
+  obtain ⟨J,h⟩ := ctends_to.const_mul W _ _ conv (ε/2) (by linarith)
+  unfold summable converges partial_sum at abs
+  obtain ⟨A,v⟩ := abs
+  have d : 0<4*(K+1) := by linarith
+  have de := div_pos.real _ _ pe d
+  obtain ⟨M,small⟩ := v _ de
+  obtain ⟨N,g⟩ := stable (M+J)
+  refine ⟨N,?_⟩;intro n hn
+  obtain ⟨le,eq⟩ := g n hn
+  have a := (abs_lt.real _ _).mp (small (M+J) (by omega))
+  have b := (abs_lt.real _ _).mp (small (cap n) (by omega))
+  unfold partial_sum at a;unfold partial_sum at b
+  have diff : (∑ i<cap n, complex.abs (w i))-(∑ i<M+J, complex.abs (w i))≤2*(ε/(4*(K+1))) := by linarith [a.1,b.2]
+  have e := compact.sum_error w (f n) K W _ _ le (bound n) eq
+  have val : ε/(4*(K+1))*(4*(K+1))=ε := by field_simp <;> nlinarith
+  have tri := complex.abs_sub_triangle (csum (cap n) (f n)) (complex.mul W (csum (cap n) w)) (complex.mul W L)
+  rw [complex.abs_sub_comm (csum (cap n) (f n)) (complex.mul W (csum (cap n) w))] at tri
+  linarith [h (cap n) (by omega),mul_le_mul_of_nonneg_left.real _ _ _ diff pk]

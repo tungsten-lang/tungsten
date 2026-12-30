@@ -1,0 +1,7 @@
+import modular.parabolic_triple_perturbation
+
+#axioms zx.gradient
+#axioms zx.variation
+#axioms zx.positive
+#axioms zx.old
+#axioms zx.new

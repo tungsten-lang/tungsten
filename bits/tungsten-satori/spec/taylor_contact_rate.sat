@@ -1,0 +1,19 @@
+import modular.taylor_contact_rate
+
+#axioms ad.order
+#axioms ad.charge
+#axioms ad.neg
+#axioms ad.compare
+#axioms ad.growth
+#axioms ad.degree_rate
+#axioms ad.delay
+#axioms ad.good_at
+#axioms ad.nested
+#axioms ad.absolute
+#axioms ad.gain_pad
+#axioms ad.enlarge
+#axioms ad.pad
+#axioms ad.change
+#axioms ad.start
+#axioms ad.next
+#axioms ad.telescope

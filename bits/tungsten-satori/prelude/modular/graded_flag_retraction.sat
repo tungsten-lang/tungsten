@@ -1,0 +1,47 @@
+-- An integral left inverse on just the fixed flag suffices to
+-- read off integral coordinates of arbitrary combinations.
+import modular.graded_integral_flag
+import modular.integral_basis_compression
+import number_theory.nf_residue
+
+-> cuwa.flag_retraction (n b k : ℕ) (w : ℂ → ℝ) (X : ℕ → ℕ → ℂ) : Prop :=
+  ∃ L, (∀ i<k, ∀ t<n, w (L (b+i) t)≤1) ∧
+    ∀ i<k, ∀ j<k, cmat.mul n L X (b+i) (b+j)=cmat.id (b+i) (b+j)
+
++ cuwa.flag_retraction.move (n b k : ℕ) (w : ℂ → ℝ) (X Y : ℕ → ℕ → ℂ)
+    (ret : cuwa.flag_retraction n b k w X) (eq : ∀ i<n, ∀ j<k, Y i (b+j)=X i (b+j)) :
+    cuwa.flag_retraction n b k w Y
+  obtain ⟨L,l,r⟩ := ret
+  refine ⟨L,l,?_⟩
+  intro i hi j hj; rw [cmat.mul_congr_right n L Y X (b+i) (b+j) (by intro t ht; exact eq t ht j hj)]
+  exact r i hi j hj
+
++ cuwa.flag_retraction.reindex (n b k : ℕ) (room : b+k≤n) (w : ℂ → ℝ) (hv : is_ultrametric_norm w)
+    (σ : ℕ → ℕ) (s : cuwa.reindex n σ) (K I : ℕ → ℕ → ℂ)
+    (gl : cmat.is_val_gl w n K) (inv : cmat.eq_on n (cmat.mul n K I) cmat.id) :
+    cuwa.flag_retraction n b k w (cuwa.rows σ I)
+  have left := cmat.right_inverse_of_left n I K inv
+  have r := cuwa.reindex.inverse n σ s I K left
+  have right := cmat.right_inverse_of_left n _ _ r
+  have g := cuwa.reindex.gl_cols n σ s w hv K gl
+  exact ⟨cuwa.cols σ K,by intro i hi t ht; exact g.1 (b+i) (by omega) t ht,by intro i hi j hj; exact right (b+i) (by omega) (b+j) (by omega)⟩
+
++ cuwa.flag_retraction.integral (n b k : ℕ) (w : ℂ → ℝ) (fw : cfin_place w) (X Y : ℕ → ℕ → ℂ)
+    (ret : cuwa.flag_retraction n b k w X) (j : ℕ)
+    (int : ∀ t<n, w (cmat.mul k (cuwa.flag_cols b X) Y t j)≤1) (i : ℕ) (hi : i<k) : w (Y i j)≤1
+  obtain ⟨L,l,eq⟩ := ret
+  have id : ∀ x<k, cmat.mul n L (cuwa.flag_cols b X) (b+i) x=cmat.id i x
+    intro x hx
+    change cmat.mul n L X (b+i) (b+x)=cmat.id i x
+    rw [eq i hi x hx]; unfold cmat.id
+    by_cases a : i=x
+    · rw [a]; trivial
+    rw [if_neg a,if_neg (by omega)]
+  have e : cmat.mul n L (cmat.mul k (cuwa.flag_cols b X) Y) (b+i) j=Y i j
+    rw [←cmat.mul_rect_assoc]; unfold cmat.mul
+    have u := cmat.mul_id_left k Y i j hi; unfold cmat.mul at u; rw [←u]
+    apply csum.congr; intro t ht; have h := id t ht; unfold cmat.mul at h; rw [h]
+  rw [←e]
+  obtain ⟨p,pw⟩ := fw
+  apply is_ultrametric_norm.csum_le w (cpadic_place.ultrametric p w pw) n _ 1 (by linarith)
+  intro t ht; exact nfres.mul_le_one p w pw _ _ (l i hi t ht) (int t ht)

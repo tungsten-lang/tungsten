@@ -1,0 +1,70 @@
+-- Parametrize a double orbit with trivial intersection by a product, each point once.
+import modular.selected_orbit_pairs
+import modular.class_cell_partition
+import modular.orbit_pair_transport
+import modular.cell_length_period
+
++ cfam_sum.total.reindex (P : α → Prop) (Q : β → Prop) (u : α → β) (hu : ∀ a, P a → Q (u a))
+    (inj : ∀ a b, P a → P b → u a=u b → a=b) (onto : ∀ b, Q b → ∃ a, P a ∧ u a=b) (f : β → ℂ) :
+    cfam_sum.total Q f=cfam_sum.total P (fun a => f (u a))
+  have e : (fun z => cfam_sum Q f z)=(fun z => cfam_sum P (fun a => f (u a)) z)
+    funext z; constructor
+    · intro h;exact cfam_sum.reindex P Q u hu inj onto f z h
+    intro h; exact cfam_sum.reindex_rev P Q u hu inj onto f z h
+  unfold cfam_sum.total;rw [e]
+
++ amp.term_orbit.free_pair (D L R : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (p : α) (dp : D p) (free : ∀ a b, L a → R b → mul a p=mul p b → a=one)
+    (a b c d : α) (ha : L a) (hb : R b) (hc : L c) (hd : R d)
+    (eq : mul (mul a p) b=mul (mul c p) d) :
+    a=c ∧ b=d
+  have da := l.le a ha;have db := r.le b hb;have dc := l.le c hc;have dd := r.le d hd
+  have x := g.mul_in _ _ da dp;have y := g.mul_in _ _ dc dp
+  have align : mul (mul (inv c) a) p=mul p (mul d (inv b))
+    rw [g.assoc _ _ _ (g.inv_in _ dc) da dp,cspa.right_solve D one mul inv g b _ _ db x eq]
+    rw [←g.assoc _ _ _ (g.inv_in _ dc) (g.mul_in _ _ y dd) (g.inv_in _ db)]
+    rw [←g.assoc _ _ _ (g.inv_in _ dc) y dd,cspa.inv_cancel_left D one mul inv g c p dc dp,g.assoc _ _ _ dp dd (g.inv_in _ db)]
+  have same := free _ _ (l.mul_in _ _ (l.inv_in c hc) ha) (r.mul_in _ _ hd (r.inv_in b hb)) align
+  have ac : a=c
+    apply cspa.cancel_left D one mul inv g (inv c) a c (g.inv_in _ dc) da dc
+    rw [same,g.inv_mul c dc]
+  rw [ac] at eq; exact ⟨ac,cspa.cancel_left D one mul inv g _ b d y db dd eq⟩
+
++ amp.term_orbit.free_total (D L R : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (p : α) (dp : D p) (free : ∀ a b, L a → R b → mul a p=mul p b → a=one)
+    (f : α → ℂ) :
+    cfam_sum.total (amp.term_orbit D L R mul p) f=
+      cfam_sum.total (fun w => L (fst w) ∧ R (snd w)) (fun w => f (mul (mul (fst w) p) (snd w)))
+  apply cfam_sum.total.reindex (fun w => L (fst w) ∧ R (snd w)) (amp.term_orbit D L R mul p) (fun w => mul (mul (fst w) p) (snd w))
+  · intro w h
+    have x := g.mul_in _ _ (l.le _ h.1) dp; have y := r.le _ h.2
+    exact ⟨g.mul_in _ _ x y,fst w,h.1,inv (snd w),r.inv_in _ h.2,(cspa.mul_inv_cancel_right D one mul inv g _ _ x y).symm⟩
+  · intro w z h k eq
+    obtain ⟨a,b⟩ := amp.term_orbit.free_pair D L R one mul inv g l r p dp free _ _ _ _ h.1 h.2 k.1 k.2 eq
+    have eta : ∀ t : α × α, (fst t,snd t)=t := by intro t;cases t with i j;rfl
+    have e : (fst w,snd w)=(fst z,snd z) := by rw [a,b]
+    rw [eta w,eta z] at e;exact e
+  intro q h;obtain ⟨dq,a,ha,b,hb,e⟩ := h
+  refine ⟨(a,inv b),⟨ha,r.inv_in _ hb⟩,?_⟩
+  have s : fst (a,inv b)=a := by rfl
+  have t : snd (a,inv b)=inv b := by rfl
+  rw [s,t,e,cspa.mul_inv_cancel_right D one mul inv g q b dq (r.le _ hb)]
+
+-> amp.double_pair (L R : α → Prop) (pull : α → β → β) (p : α) (W Z : β → ℕ → ℂ) (C : β → Prop) (x y : ℕ) (u : β) : ℂ :=
+  cfam_sum.total (fun w => L (fst w) ∧ R (snd w))
+    (fun w => amp.pair_term W Z C (fun v => pull (snd w) (pull p (pull (fst w) v))) x y u)
+
++ amp.pair_sum.free (D L R : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (p : α) (dp : D p) (free : ∀ a b, L a → R b → mul a p=mul p b → a=one)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ u, pull (mul a b) u=pull b (pull a u))
+    (W Z : β → ℕ → ℂ) (C : β → Prop) (x y : ℕ) :
+    amp.pair_sum (amp.term_orbit D L R mul p) pull W Z C x y=amp.double_pair L R pull p W Z C x y
+  funext u;unfold amp.pair_sum amp.double_pair
+  rw [amp.term_orbit.free_total D L R one mul inv g l r p dp free]
+  apply cfam_sum.total.agree
+  intro w h; unfold amp.pair_term
+  have x0 := l.le _ h.1;have y0 := r.le _ h.2
+  rw [act _ _ (g.mul_in _ _ x0 dp) y0 u,act _ _ x0 dp u]

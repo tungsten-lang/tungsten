@@ -1,0 +1,54 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Evaluation on the active character space. Each digit test uses
+-- its own additive functional into the original coefficient ring.
+import modular.taylor_diagonal_reading
+
+-> sz.active (A : CommRing σ) (V : σ → σ) (I : σ → Prop) (v : σ) : Prop :=
+  ∃ x, sz.ann A I x ∧ v=V x
+
+-> sz.characters (M : JetGeometry σ η) (A : CommRing σ) (V : σ → σ)
+    (I J : σ → Prop) (t : ℕ → σ) : Prop :=
+  M.ok (sz.active A V I) ∧ t 3=A.zero ∧
+  ∀ y, J y → ∃ f : σ → σ,
+    (∀ x, sz.ann A I x → f (V x)=A.mul y x) ∧
+    (∀ v w, sz.active A V I v → sz.active A V I w →
+      f (M.A.J.add v w)=A.add (f v) (f w)) ∧
+    ∀ i<3, ∀ v, sz.active A V I v → f (M.A.J.coord i v)=A.mul (t i) (f v)
+
+-> sz.labels (A : CommRing σ) (t : ℕ → σ) (i j : ℕ) : σ := A.add (A.neg (t j)) (t i)
+
++ sz.evaluate (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (A : CommRing σ) (V : σ → σ) (I J : σ → Prop) (t : ℕ → σ)
+    (o : iz.model M E r) (zero : ∀ v, M.A.J.coord 3 v=M.A.J.zero)
+    (a : sz.characters M A V I J t) (i j : ℕ) (hi : i=1 ∨ i=3) (hj : j=0 ∨ j=2)
+    (x z : σ) (hx : sz.ann A I x) (hz : sz.ann A I z)
+    (eq : ez.delta M.A i j (V x)=V z) :
+    sz.cong A J (A.mul (sz.labels A t i j) x) z
+  have u := o.1.1.1.1
+  have v : sz.active A V I (V x) := ⟨x,hx,rfl⟩
+  have w : sz.active A V I (M.A.J.coord j (V x))
+    rw [←(nz.coordinate M.A u zero j (V x)).1]
+    exact (nz.invariant M E r o _ a.1 j 3 (by omega) _).mpr v
+  have b : sz.active A V I (V z) := ⟨z,hz,rfl⟩
+  have e : M.A.J.add (M.A.J.coord j (V x)) (V z)=M.A.J.coord i (V x)
+    have k := u.2.2.2.2.1 j (V x)
+    rw [←eq];unfold ez.delta at k ⊢
+    rw [u.1.2.1 (M.A.J.coord i (V x)),←u.1.2.2.1,k,u.1.1]
+  intro y hy
+  obtain ⟨f,read,add,act⟩ := a.2.2 y hy
+  have h := add _ _ w b
+  rw [e,act j (by omega) _ v,read _ hx,read _ hz] at h
+  have g : f (M.A.J.coord i (V x))=A.mul (t i) (A.mul y x)
+    obtain l | l := hi
+    · rw [act i (by omega) _ v,read _ hx]
+    have c := o.2.2.1.1 _ a.1
+    have zz := add _ _ c c
+    rw [u.1.1] at zz
+    rw [l,zero,a.2.1,A.mul_comm A.zero,CommRing.mul_zero A]
+    apply sz.cancel A (f M.A.J.zero)
+    rw [←zz,A.add_comm,A.zero_add]
+  rw [g] at h
+  apply sz.cancel A (A.mul (t j) (A.mul y x))
+  rw [←h,pz.exchange A y,←CommRing.right_distrib A]
+  unfold sz.labels
+  rw [←A.add_assoc,A.add_comm (t j),CommRing.add_left_neg A,A.zero_add]

@@ -1,0 +1,7 @@
+import modular.positive_family_entry
+
+#axioms cfam_sum.re_bound
+#axioms cfam_sum.re_nonneg
+#axioms cfam_sum.re_hit
+#axioms ltest.controlled.re_compare
+#axioms ltest.mean.lower_limit

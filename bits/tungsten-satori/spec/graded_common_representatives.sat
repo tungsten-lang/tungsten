@@ -1,0 +1,8 @@
+import modular.graded_common_representatives
+
+#axioms cuwa.same_head.common
+#axioms cuwa.common_basis.same_head
+#axioms cuwa.head_list.exists
+#axioms cuwa.head_list.hit
+#axioms cuwa.head_list.tables
+#axioms cuwa.head_list.frames

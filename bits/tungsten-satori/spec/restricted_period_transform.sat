@@ -1,0 +1,3 @@
+import modular.restricted_period_transform
+
+#axioms amp.point_part.transform

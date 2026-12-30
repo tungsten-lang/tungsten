@@ -1,0 +1,5 @@
+import modular.gaussian_five_digits
+
+#axioms gi.digit.spec
+#axioms gi.five.small
+#axioms gi.five.tile

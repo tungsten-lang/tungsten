@@ -1,0 +1,53 @@
+-- Pass a Frobenius bound to the mean of a block, allowing an
+-- arbitrarily small eventual excess. No entrywise loss in the dimension.
+import modular.finite_link_witness
+import modular.weighted_block_sum
+import modular.cell_majorant_tail
+import modular.target_class_lattice
+
++ l2.block_size.entry (m i j : ℕ) (A : ℕ → ℕ → ℂ) (x y : ℕ) (hx : x<m) (hy : y<m) :
+    complex.abs (A (i*m+x) (j*m+y))≤l2.block_size m i j A
+  have t : x*m+y<m*m := by nlinarith
+  have u := l2.energy.component (m*m) (l2.block m i j A) (x*m+y) t
+  obtain ⟨a,b⟩ := galg.flat_coord m x y hy
+  unfold l2.block at u;rw [a,b] at u;exact u
+
++ l2.block_size.total (m i j : ℕ) (P : α → Prop) (F : α → ℕ → ℕ → ℂ)
+    (B : ℝ) (mass : ∀ k u, cfam_list P k u → (∑ a<k, l2.block_size m i j (F (u a)))≤B) :
+    l2.block_size m i j (fun x y => cfam_sum.total P (fun a => F a x y))≤B
+  have z := mass 0 (fun _ => choice (fun a : α => True)) (cfam_list.empty P _)
+  rw [sum_below_zero] at z
+  have s : ∀ x<m, ∀ y<m, cfam_sum P (fun a => F a (i*m+x) (j*m+y)) (cfam_sum.total P (fun a => F a (i*m+x) (j*m+y)))
+    intro x hx y hy
+    apply cfam_abs.has_total P _ B
+    intro k u hu
+    apply le_trans.real _ _ _ _ (mass k u hu)
+    apply sum_le.real;intro a ha;exact l2.block_size.entry m i j (F (u a)) x y hx hy
+  exact l2.block_size.absolute m i j P F (fun x y => cfam_sum.total P (fun a => F a x y)) s B z mass
+
++ l2.block_size.mean_tail (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (m i j : ℕ) (F : ℕ → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℂ)
+    (eq : ∀ x<m, ∀ y<m, A (i*m+x) (j*m+y)=L (fun t => F t (i*m+x) (j*m+y)))
+    (B : ℝ) (T : ℕ) (bd : ∀ t, T≤t → l2.block_size m i j (F t)≤B) :
+    l2.block_size m i j A≤B
+  have nn : 0≤B := by have b := bd T (by omega);unfold l2.block_size at b;linarith [sqrt_nonneg (l2.energy (m*m) (l2.block m i j (F T)))]
+  have z : ∀ t, T≤t → l2.energy (m*m) (l2.block m i j (F t))≤B^2
+    intro t ht
+    exact (sqrt_le_iff _ _ (l2.energy.nonneg (m*m) (l2.block m i j (F t))) nn).mp (bd t ht)
+  have f := l2.energy.mean_tail L h (m*m) T (fun t => l2.block m i j (F t)) (B^2) z
+  have e : l2.energy (m*m) (l2.block m i j A)=l2.energy (m*m) (fun u => L (fun t => l2.block m i j (F t) u))
+    unfold l2.energy;apply sum_congr.real;intro u hu
+    have p : 0<m := by by_contra no;have a : m=0 := by omega;rw [a,mul_zero.nat] at hu;omega
+    obtain ⟨x,y⟩ := galg.flat_range m m u hu p
+    unfold l2.block;rw [eq (u/m) x (u%m) y]
+  unfold l2.block_size;apply (sqrt_le_iff _ _ (l2.energy.nonneg (m*m) (l2.block m i j A)) nn).mpr
+  rw [e];exact f
+
++ l2.block_size.mean_limit (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (m i j : ℕ) (F : ℕ → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℂ)
+    (eq : ∀ x<m, ∀ y<m, A (i*m+x) (j*m+y)=L (fun t => F t (i*m+x) (j*m+y)))
+    (B : ℝ) (bd : ∀ ε : ℝ, 0<ε → ∃ T, ∀ t, T≤t → l2.block_size m i j (F t)≤B+ε) :
+    l2.block_size m i j A≤B
+  by_contra no
+  obtain ⟨T,t⟩ := bd ((l2.block_size m i j A-B)/2) (by linarith)
+  linarith [l2.block_size.mean_tail L h m i j F A eq _ T t]

@@ -1,0 +1,7 @@
+import modular.tensor_alphabet_rate
+
+#axioms alphabet.compare
+#axioms alphabet.law.powers
+#axioms alphabet.law.cross
+#axioms alphabet.law.rate
+#axioms alphabet.wire_pair

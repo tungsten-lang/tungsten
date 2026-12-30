@@ -1,0 +1,25 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Work at zero height price. Normalize the contacts and
+-- subtract the degree only once, after rescaling.
+import modular.parabolic_shortest_lift
+
+-> hn.lift (X : ParabolicBundle α δ) (S : ℕ → α → ℝ) (w : δ) : LiftPencil α :=
+  LiftPencil.mk S (fun _ => 0) (fun k y => X.contact k y w) (X.deg w)
+
++ hn.divide (D : GaussianDigits α) (B : ResidueCone δ) (X : ParabolicBundle α δ)
+    (b : hn.bundle D B X) (S : ℕ → α → ℝ) (g : δ) (fg : X.finite g)
+    (m : ℕ) (t : ℝ) (hm : 0<m) (ht : 0<t)
+    (n : ℕ) (s : ℕ → ℕ) (x : ℕ → α) (y : α) :
+    hn.load X n s x y g-X.deg g≤
+      (m:ℝ)*t*pl.degree (hn.lift X S (hn.mean B m t g)) n s x y
+  obtain ⟨p,l,e⟩ := hn.weight m t hm ht
+  obtain ⟨_,d,c⟩ := b.2.2.2.2.2.2.2.1 g _ fg l
+  have q := mul_le_mul_of_nonneg_left.real _ _ ((m:ℝ)*t) d (by linarith)
+  rw [←mul_assoc.real,e,one_mul.real] at q
+  have u : ∀ k v, (m:ℝ)*t*X.contact k v (hn.mean B m t g)=X.contact k v g
+    intro k v;unfold hn.mean;rw [c,←mul_assoc.real,e,one_mul.real]
+  change hn.load X n s x y g-X.deg g≤(m:ℝ)*t*(hn.load X n s x y (hn.mean B m t g)-X.deg (hn.mean B m t g))
+  unfold hn.load
+  have a : ∀ b c : ℝ, (m:ℝ)*t*(b+c)=(m:ℝ)*t*b+(m:ℝ)*t*c := by intro b c;ring
+  rw [mul_sub.real,a,u,←sum_const_mul.real]
+  simp only [u];unfold hn.mean;linarith

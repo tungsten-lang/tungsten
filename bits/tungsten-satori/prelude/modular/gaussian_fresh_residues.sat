@@ -1,0 +1,48 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- On the single index set for V, Z is the index from which U is
+-- read. Every pair of sheet residues occurs exactly once with each Z.
+import modular.gaussian_common_vector
+import modular.finite_product_fibers
+
+-> gi.reads (a b g : ℕ) (x y w : ℕ → GaussInt) : Prop :=
+  ∀ j<g, gi.sheets a b (x j) (y j) (w j)
+
++ gi.reads.one (a b g : ℕ) (x y : ℕ → GaussInt) :
+    draw.one (draw.copies (gi.window_lift a b) g).size
+      (fun i => gi.reads a b g x y ((draw.copies (gi.window_lift a b) g).run i))
+  unfold gi.reads;apply draw.one.copies (gi.window_lift a b) g (fun j => gi.sheets a b (x j) (y j))
+  intro j l;rw [gi.window_lift.size];exact gi.sheets.unique a b (x j) (y j)
+
+-> gi.fresh (V : FiniteDraw (ℕ → GaussInt)) (M a b g : ℕ) : Prop :=
+  ∃ U : FiniteDraw (ℕ → GaussInt), ∃ Z : ℕ → ℕ, ∃ W : ℕ → ℕ → GaussInt,
+    0<U.size ∧
+    (∀ i<V.size, Z i<U.size ∧ V.run i=gi.shift M (U.run (Z i)) (W i)) ∧
+    (∀ z<U.size, ∀ x y, draw.one V.size (fun i => Z i=z ∧ gi.reads a b g x y (W i))) ∧
+    (∀ x y, ∀ i<V.size, ∀ j<V.size,
+      gi.reads a b g x y (W i) → gi.reads a b g x y (W j) → W i=W j) ∧
+    ∀ i<V.size, ∀ j<V.size, Z i=Z j → ∀ k, gi.residue (gi.nat M) (V.run i k) (V.run j k)
+
++ gi.shift.residue (M : ℕ) (u v w : ℕ → GaussInt) (k : ℕ) :
+    gi.residue (gi.nat M) (gi.shift M u v k) (gi.shift M u w k)
+  apply gi.residue.trans _ _ (u k)
+  · exact ⟨v k,rfl⟩
+  apply gi.residue.swap;exact ⟨w k,rfl⟩
+
++ gi.sample.fresh (M n a b g : ℕ) (p : 0<M) : gi.fresh (gi.sample M n a b g) M a b g
+  set U := draw.copies (gi.reserve M n) g with hu
+  set E := draw.copies (gi.window_lift a b) g with he
+  have pos : 0<E.size := by rw [he];exact draw.copies.pos _ (gi.tile.pos _ _ (gi.window_lift.tile a b)) g
+  have one : ∀ x y, draw.one E.size (fun i => gi.reads a b g x y (E.run i))
+    intro x y;rw [he];exact gi.reads.one a b g x y
+  unfold gi.sample;rw [←hu,←he]
+  refine ⟨U,fun i => i/E.size,fun i => E.run (i%E.size),?_,?_,?_,?_,?_⟩
+  · rw [hu];exact draw.copies.pos _ (gi.reserve.uniform M n p).1.1 g
+  · intro i hi;exact ⟨(div_lt_iff_lt_mul.nat _ _ _ pos).mpr hi,rfl⟩
+  · intro z hz x y
+    have v : draw.one U.size (fun j => j=z) := ⟨z,hz,rfl,by intro j h eq;exact eq⟩
+    exact draw.one.mul _ _ _ _ v (one x y)
+  · intro x y i l j r s t
+    obtain ⟨k,h,_,unique⟩ := one x y
+    rw [unique (i%E.size) (mod_lt.nat _ _ pos) s,unique (j%E.size) (mod_lt.nat _ _ pos) t]
+  intro i l j r e k
+  unfold FiniteDraw.mix;simp;rw [e];exact gi.shift.residue _ _ _ _ _

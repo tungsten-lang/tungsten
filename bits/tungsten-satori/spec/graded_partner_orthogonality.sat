@@ -1,0 +1,4 @@
+import modular.graded_partner_orthogonality
+
+#axioms cuwa.frame_head.inverse_value
+#axioms cuwa.frame_head.inverse_cut

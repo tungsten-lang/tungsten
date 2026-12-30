@@ -1,0 +1,40 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Fixed-prime readout is a consequence here. The independent
+-- information rules, existence of the one-digit stages and
+-- compatibility of linear images still need an arithmetic model.
+import modular.gaussian_residue_reading
+import modular.classical_rh_from_profiles
+
+-> rd.laws (D : GaussianDigits α) (X : DigitRealization α) (Z : IntegerDigits α) (U : ℝ)
+    (K : ℕ → ResidueCone β) (A : ℕ → α → β) (O : ℕ → β → Prop)
+    (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ) : Prop :=
+  fm.basic D X ∧ nf.space H ∧ nf.embedding D H J ∧
+  ∀ p : ℕ, U<(p:ℝ) → 100≤p → prime p →
+    bp.four D p ∧ rc.local D p (K p) (A p) ∧ nf.space (K p) ∧ rd.scalar D Z H J L p ∧
+    rd.info_laws D Z (K p) (A p) ∧ rd.stages D Z p (K p) (A p) (O p) H J L ∧
+    ∀ g : ℕ, 0<g → ∀ a : ℝ, 0<a → rd.limits D X H J L p g a ∧
+      fm.local D p g a (fm.pair X p g a) (fm.P X p g a) (rc.pull (K p) (A p))
+
++ rd.profiles (D : GaussianDigits α) (X : DigitRealization α) (Z : IntegerDigits α) (U : ℝ)
+    (K : ℕ → ResidueCone β) (A : ℕ → α → β) (O : ℕ → β → Prop)
+    (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ)
+    (v : D.space.valid) (m : bp.radial D) (c : bp.cone D) (info : gi.information D)
+    (laws : rd.laws D X Z U K A O H J L) : fm.laws D X U K A H J
+  obtain ⟨base,h,j,primes⟩ := laws
+  refine ⟨base,h,j,?_⟩;intro p top big pr
+  obtain ⟨f,red,k,sc,law,st,all⟩ := primes p top big pr
+  have fr : rd.frame D Z p (K p) (A p) H J L := ⟨by omega,⟨v,m,c,info,f⟩,red,k,h,j,sc⟩
+  refine ⟨f,red,?_⟩;intro g pg a pa
+  obtain ⟨l,local⟩ := all g pg a pa
+  exact ⟨rd.vector D X Z p g a (K p) (A p) (O p) H J L fr st law l pg pa,rd.forget D X H J L p g a l,local⟩
+
++ gi.rh_of_residues (D : GaussianDigits α) (X : DigitRealization α) (Z : IntegerDigits α) (valid : D.space.valid)
+    (metric : bp.radial D) (cone : bp.cone D) (sep : lm.separated D)
+    (C T U : ℝ) (nc : 0≤C) (upper : cube.bound D.space (gi.points D) 5 C T)
+    (opp : gi.opposites D) (info : gi.information D) (mass : gi.measures D (fm.strips X))
+    (K : ℕ → ResidueCone β) (A : ℕ → α → β) (O : ℕ → β → Prop)
+    (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ)
+    (laws : rd.laws D X Z U K A O H J L) (pen : gi.pencil D U) :
+    SystemRiemannHypothesis classical_L
+  have q := rd.profiles D X Z U K A O H J L valid metric cone info laws
+  exact gi.rh_of_profiles D X valid metric cone sep C T U nc upper opp info mass K A H J q pen

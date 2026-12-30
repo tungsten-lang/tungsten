@@ -1,0 +1,6 @@
+import modular.taylor_character_translation
+
+#axioms sz.forward
+#axioms sz.turn
+#axioms sz.residue
+#axioms sz.same

@@ -1,0 +1,228 @@
+-- Satori adaptation via abc-lean, 6b1a33c1a32933e35fb9584b09ac00f74f4eea16. See NOTICE and LICENSE.
+import modular.taylor_moving_orbit
+import modular.taylor_pair_interpolation
+
+-> ac.ab_peak (C : SectionChart α σ) (w : α) : Prop :=
+  ∀ v, v≠C.J.zero → ∃ h, C.H w h v ∧ ∀ t, C.H w t v → t≤h
+
++ ac.ab_level (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ)
+    (T : OrbitTriple α) (L : σ → α → α) (z : α) (p u n : ℕ) (l r : σ) (d : ℝ)
+    (hd : 0<d) (base : tz.base C A U V z d (sz.step A p u (n+1) l r) (sz.step A p u n l r))
+    (pull : tz.pull C A U V L z) (s : σ) (axes : ∀ v, ∃ x y, v=C.J.add (U x) (V y))
+    (id : T.y=L A.one z) (bound : ∃ b, bz.bound C.J C.H T.y b) :
+    ac.ab_peak C (L s z)
+  intro v ne;obtain ⟨x,y,h⟩ := axes v
+  have eq := tz.binary C A U V L z p u n l r d base pull
+  have bad : ¬(x=A.zero ∧ y=A.zero)
+    intro q;obtain ⟨b,t⟩ := bound
+    apply ne;have w := (t (b+1) v).2 (by linarith);apply w
+    rw [id,h,eq];right;right;exact q
+  rw [h]
+  by_cases top : C.H (L s z) d (C.J.add (U x) (V y))
+  · refine ⟨d,top,?_⟩;intro t ht;rw [eq] at ht
+    obtain lo | rest := ht
+    · linarith
+    obtain mid | zero := rest
+    · exact mid.1
+    exfalso;exact bad zero
+  refine ⟨0,?_,?_⟩
+  · rw [eq];left;linarith
+  intro t ht;rw [eq] at ht
+  obtain lo | rest := ht
+  · exact lo
+  exfalso;apply top;rw [eq];right
+  obtain mid | zero := rest
+  · left;exact ⟨by linarith,mid.2⟩
+  right;exact zero
+
++ ac.ab_section (M : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (a : ez.algebra M.A) (b : bz.base C K) (j : ez.stable M C) (l : ac.bz_linear C)
+    (u : ez.scalars M) (X : ℕ → α) (c : ℝ) (h : 0<c) (L : ℕ → ℕ)
+    (p k : ℕ) (w : hz.field M.A p) (r : ℕ) (f : ℕ → σ)
+    (g : rz.grades C X c L (p^k) r f) (m : rz.middle M.A C X c L (p^k) r f) :
+    ∃ x, rz.all M C X c L (r*p^k) x ∧
+      ez.jet M.A 1 (r*p^k+1) x 0=rz.sum M.A.J f (r+1) ∧
+      ez.jet M.A 3 (r*p^k+1) x 0=rz.action M.A (p^k) r f ∧
+      (∀ i, 0<i → i<p^k → ez.jet M.A 1 (r*p^k+1) x i=M.A.J.zero) ∧
+      ∀ i, ez.jet M.A i (r*p^k+1) x 0=rz.twist M.A i (p^k) r (rz.coeff M.A (p^k) r f) (r+1)
+  have d := rz.preserve M C u j X c L _ _ _ g
+  obtain ⟨x,⟨y,o,t,v⟩,e⟩ := ac.rz_combine M C K a b j l X c h L p k w r _ d (r+1) (by omega)
+  have z := e 1;rw [rz.one M u] at z
+  refine ⟨x,⟨y,?_⟩,z,e 3,v,e⟩
+  intro i hi
+  by_cases o0 : i=0
+  · rw [o0];exact o
+  by_cases t0 : i=2
+  · rw [t0];exact t
+  have d1 : i=1 := by omega
+  rw [d1];intro n
+  by_cases n0 : n=0
+  · rw [n0,z];exact m.1
+  by_cases low : n<p^k
+  · rw [v n (by omega) low];exact rz.forget M C K b j _ _
+  have le : ((L 1:ℝ)-(n:ℝ))/c≤((L 1:ℝ)-((p^k:ℕ):ℝ))/c
+    nlinarith [(cast_le.real (p^k) n).mpr (by omega),bz.rescale c ((L 1:ℝ)-(n:ℝ)) h,
+      bz.rescale c ((L 1:ℝ)-((p^k:ℕ):ℝ)) h]
+  exact b.1.2.1 _ _ _ _ le (m.2 (ez.jet M.A 1 (r*p^k+1) x n))
+
+-> ac.ab_realizes (M : JetGeometry σ η) (C : SectionChart α σ) (T : OrbitTriple α)
+    (w : α) (c eps : ℝ) (q : ℕ) (v : σ) (x : ℕ → σ) : Prop :=
+  ez.jet M.A 3 (q+1) x 0=v ∧
+  (∀ i, 0<i → i<q → ez.jet M.A 1 (q+1) x i=M.A.J.zero) ∧
+  ((v=C.J.zero ∧ ∀ n, rz.all M C (yx.four T.down T.y T.up T.up) c (yx.four 0 n q 0) q x) ∨
+    ∃ n : ℕ, ∃ a b, (∀ h, C.H w h v → h-eps≤(n:ℝ)/c) ∧
+      rz.all M C (yx.four T.down T.y T.up T.up) c (yx.four 0 n q 0) q x ∧
+      rz.grades C (yx.four T.down T.y T.up T.up) c (yx.four 0 n q 0) q 1 (rz.two a b) ∧
+      rz.middle M.A C (yx.four T.down T.y T.up T.up) c (yx.four 0 n q 0) q 1 (rz.two a b) ∧
+      rz.action M.A q 1 (rz.two a b)=v ∧
+      ez.jet M.A 1 (q+1) x 0=M.A.J.add a b ∧
+      ∀ i, ez.jet M.A i (q+1) x 0=rz.twist M.A i q 1 (rz.coeff M.A q 1 (rz.two a b)) (1+1))
+
++ ac.ab_pack (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (o : iz.model M E r)
+    (base : bz.base C K) (j : ez.stable M C) (l : ac.bz_linear C) (T : OrbitTriple α)
+    (w : α) (c eps : ℝ) (h : 0<c) (p k n : ℕ) (field : hz.field M.A p) (v : σ)
+    (bound : ∀ t, C.H w t v → t-eps≤(n:ℝ)/c)
+    (data : uz.witness M C T c (p^k) n v) : ∃ x, ac.ab_realizes M C T w c eps (p^k) v x
+  obtain ⟨a,b,g,m,f⟩ := data
+  obtain ⟨x,all,mid,val,gap,each⟩ := ac.ab_section M C K o.1.1.1.1 base j l o.1.2.2.2.1 (yx.four T.down T.y T.up T.up) c h (yx.four 0 n (p^k) 0) p k field 1 (rz.two a b) g m
+  rw [one_mul.nat] at all mid val gap each
+  rw [rz.pair_sum M.A.J o.1.1.1.1.1] at mid
+  refine ⟨x,by rw [val,f],gap,?_⟩
+  right;exact ⟨n,a,b,bound,all,g,m,f,mid,each⟩
+
++ ac.ab_span (M : JetGeometry σ η) (C : SectionChart α σ) (T : OrbitTriple α)
+    (w : α) (c eps : ℝ) (hc : 0<c) (p k : ℕ) (v : σ) (x : ℕ → σ)
+    (data : ac.ab_realizes M C T w c eps (p^k) v x) (t : ℝ) (hv : C.H w t v) :
+    rz.generated M C (yx.four T.down T.y T.up T.up) p c (t-eps) v
+  obtain null | pair := data.2.2
+  · rw [null.1];intro B ok z add gen;exact z
+  obtain ⟨n,a,b,bound,all,g,m,f,mid,each⟩ := pair
+  exact uz.span M C T c (t-eps) hc p k n (bound t hv) v ⟨a,b,g,m,f⟩
+
++ ac.ab_zero_poly (M : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (a : ez.algebra M.A) (b : bz.base C K) (j : ez.stable M C)
+    (T : OrbitTriple α) (w : α) (c eps : ℝ) (q : ℕ) :
+    ∃ x, ac.ab_realizes M C T w c eps q M.A.J.zero x
+  set x := (fun i : ℕ => M.A.J.zero) with e
+  have p : ez.poly M.A 0 x := by intro i hi;rw [e]
+  have z : ∀ i t, ez.jet M.A i (q+1) x t=M.A.J.zero
+    intro i t;rw [ez.extend M.A a i 0 x p t _ (by omega),ez.end M.A i 0 x t (by omega)]
+  refine ⟨x,z 3 0,by intro i hi hiq;exact z 1 i,?_⟩
+  left;refine ⟨by rw [j.1],?_⟩
+  intro n;constructor
+  · intro i hi;exact p i (by omega)
+  intro i hi k;rw [z];exact rz.forget M C K b j _ _
+
+-> ac.center (A : AffineLine σ) (q : ℕ) (v w : σ) : σ :=
+  A.J.add v (hz.iter (A.N 3) q w)
+
++ ac.shifted (A : AffineLine σ) (a : ez.algebra A) (p k : ℕ) (field : hz.field A p)
+    (i j : ℕ) (step : hz.iter (A.N i) (p^k)=A.N j) (w : σ) :
+    zx.shift A.J i (p^k) w=A.J.coord j w
+  have hp : 2≤p := field.1.1
+  have pos := pow_pos.nat p k (by omega)
+  set x := ab.bin A 1 A.J.zero w with ex
+  have short : ez.poly A (1+1) x
+    intro t h;rw [ex];unfold ab.bin;rw [if_neg (by omega),if_neg (by omega)]
+  have same : ∀ t, t≤p^k → ez.subst A (p^k) x t=ab.bin A (p^k) A.J.zero w t
+    intro t h
+    by_cases u : t=p^k
+    · have e := hz.subst A (p^k) pos x 1 0 pos
+      rw [mul_one.nat,add_zero.nat] at e
+      rw [u,e,ex];unfold ab.bin;rw [if_neg (by omega)]
+    have e := hz.subst A (p^k) pos x 0 t (by omega)
+    rw [mul_zero.nat,zero_add.nat] at e
+    rw [e,ex];unfold ab.bin
+    by_cases z : t=0
+    · rw [if_pos z,if_pos z];rfl
+    rw [if_neg z,if_neg z,if_neg u]
+  have at1 := (ab.expand A a p 0 field A.J.zero w j).1
+  rw [pow_zero.nat,a.1.1] at at1
+  have high := hz.value A a i j p k field.1 field.2.1 step 1 x short
+  have replace : ez.jet A i (p^k+1) (ez.subst A (p^k) x) 0=
+      ez.jet A i (p^k+1) (ab.bin A (p^k) A.J.zero w) 0
+    unfold ez.jet;apply ez.series_eq A.J i _ _ (p^k) same;omega
+  rw [one_mul.nat,replace,(ab.expand A a p k field A.J.zero w i).1,a.1.1,ex,at1] at high
+  have unit : zx.shift A.J j 1 w=A.J.coord j w
+    have e : (1:ℕ)=0+1 := by omega
+    unfold zx.shift;rw [e,←succ_eq_add_one.nat,nat_rec_succ,nat_rec_zero]
+  rw [high,unit]
+
++ ac.back (A : AffineLine σ) (a : ez.algebra A) (p k : ℕ) (field : hz.field A p)
+    (v w : σ) : ac.center A (p^k) (A.J.add v (zx.shift A.J 3 (p^k) w)) w=v
+  obtain ⟨f,finite,step⟩ := field.2.2
+  have s := hz.action A p f step 3 k
+  unfold ac.center;rw [ac.shifted A a p k field 3 _ s,s,ez.undo A a]
+
++ ac.evaluate (A : AffineLine σ) (a : ez.algebra A) (p k : ℕ) (field : hz.field A p)
+    (v w : σ) (i : ℕ) :
+    ez.jet A i (p^k+1) (ab.bin A (p^k) (ac.center A (p^k) v w) w) 0=
+      A.J.add v (rz.diff A (p^k) i 3 w)
+  obtain ⟨f,finite,step⟩ := field.2.2
+  have t := hz.action A p f step i k
+  have s := hz.action A p f step 3 k
+  rw [(ab.expand A a p k field (ac.center A (p^k) v w) w i).1,ac.shifted A a p k field i _ t,
+    vz.power A a p k field.1 field.2.1 i 3 _ _ t s]
+  unfold ac.center ez.delta;rw [s,a.1.2.2.1,a.1.2.1 (A.N (hz.iter f k 3) w)]
+
++ ac.pair (A : AffineLine σ) (a : ez.algebra A) (p k : ℕ) (field : hz.field A p)
+    (v w : σ) :
+    ez.jet A 3 (p^k+1) (ab.bin A (p^k) (ac.center A (p^k) v w) w) 0=v ∧
+    ez.jet A 1 (p^k+1) (ab.bin A (p^k) (ac.center A (p^k) v w) w) 0=A.J.add v (rz.diff A (p^k) 1 3 w)
+  obtain ⟨f,finite,step⟩ := field.2.2
+  have s := hz.action A p f step 3 k
+  refine ⟨?_,ac.evaluate A a p k field v w 1⟩
+  rw [ac.evaluate A a p k field,vz.power A a p k field.1 field.2.1 3 3 _ _ s s,a.2.2.2.2.1,a.1.2.1,a.1.1]
+
+-> ac.ab_interpolate (A : AffineLine σ) (q : ℕ) (v m : σ) : ℕ → σ :=
+  ab.bin A q (ac.center A q v (ab.lead A q v m)) (ab.lead A q v m)
+
++ ac.ab_solve (M : JetGeometry σ η) (a : ez.algebra M.A) (onto : ez.scalars M)
+    (p k : ℕ) (field : hz.field M.A p)
+    (v m : σ) :
+    ez.jet M.A 3 (p^k+1) (ac.ab_interpolate M.A (p^k) v m) 0=v ∧
+    ez.jet M.A 1 (p^k+1) (ac.ab_interpolate M.A (p^k) v m) 0=m ∧
+    ab.jets M.A (p^k) (ac.center M.A (p^k) v (ab.lead M.A (p^k) v m)) (ab.lead M.A (p^k) v m)
+  have hp : 2≤p := field.1.1
+  have back : M.A.J.add v (zx.times M.A.J (p-1) v)=M.A.J.zero
+    rw [a.1.2.1,←zx.more]
+    have e : p-1+1=p := by omega
+    rw [e,field.2.1 _]
+  obtain ⟨u,hu⟩ := tz.onto M onto 1 3 (by omega) (p^k) (M.A.J.add (zx.times M.A.J (p-1) v) m)
+  have sol : ∃ w, M.A.J.add v (rz.diff M.A (p^k) 1 3 w)=m
+    refine ⟨u,?_⟩;rw [hu,←a.1.2.2.1,back,a.1.1]
+  have obs := ac.pair M.A a p k field v (ab.lead M.A (p^k) v m)
+  unfold ac.ab_interpolate
+  refine ⟨obs.1,?_,ab.expand M.A a p k field _ _⟩
+  rw [obs.2];unfold ab.lead;exact choice.spec _ sol
+
++ ac.sparse (A : AffineLine σ) (a : ez.algebra A) (p k : ℕ) (field : hz.field A p)
+    (x : ℕ → σ) (poly : ez.poly A (p^k+1) x)
+    (gap : ∀ i, 0<i → i<p^k → ez.jet A 1 (p^k+1) x i=A.J.zero) :
+    x=ab.bin A (p^k) (x 0) (x (p^k))
+  have empty := ab.sparsity A a p k field x gap
+  funext i;unfold ab.bin
+  by_cases lo : i=0
+  · rw [if_pos lo,lo]
+  rw [if_neg lo]
+  by_cases hi : i=p^k
+  · rw [if_pos hi,hi]
+  rw [if_neg hi]
+  by_cases h : i<p^k
+  · exact empty i (by omega) h
+  exact poly i (by omega)
+
++ ac.cancel_delta (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r) (p : ℕ) (field : hz.field M.A p)
+    (q i s : ℕ) (ne : i≠s) (x y : σ) (h : rz.diff M.A q i s x=rz.diff M.A q i s y) : x=y
+  have hp : 2≤p := field.1.1
+  set v := zx.times M.A.J (p-1) x with ev
+  have e : M.A.J.add v x=M.A.J.zero
+    have f : p-1+1=p := by omega
+    rw [ev,←zx.more,f,field.2.1 _]
+  have a := o.1.1.1.1
+  have k := rz.unit M E r o (fun w => w=M.A.J.zero) o.1.1.2.1.2.1 i s ne q
+  have b : rz.diff M.A q i s (M.A.J.add v x)=M.A.J.zero := (k _).mpr e
+  rw [rz.distrib M.A a,h,←rz.distrib M.A a] at b
+  exact sz.neg_unique M.A.J a.1 _ _ _ e ((k _).mp b)

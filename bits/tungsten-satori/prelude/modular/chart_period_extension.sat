@@ -1,0 +1,36 @@
+-- Changing the sample window preserves a chart period when all the
+-- weighted pieces agree. Finitely many transitions per chart suffice.
+import modular.finite_chart_period
+import modular.covered_window_packing
+
++ amp.atlas.period_mean.change_rule (n : ℕ) (P : ℕ → α → Prop) (pull : α → β → β)
+    (w : ℕ → β → ℝ) (S : ℕ → AmpRule β) (R : ℕ → AmpRule β) (D : β → Prop)
+    (pos : ∀ t, (S t).positive D) (pos' : ∀ t, (R t).positive D)
+    (F : β → ℂ)
+    (finite : ∀ i<n, ∃ k X, cfam_list (P i) k X ∧ ∀ a, P i a →
+      ∀ t, D t → w i t≠0 → F (pull a t)≠complex.zero → cfs.mem k X a)
+    (same : ∀ i<n, ∀ a, P i a → amp.atlas.piece pull (w i) S F a=amp.atlas.piece pull (w i) R F a) :
+    amp.atlas.period_mean n P pull w S F=amp.atlas.period_mean n P pull w R F
+  set G := fun i y => complex.mul (complex.of_real (w i y)) (cfam_sum.total (P i) (fun a => F (pull a y))) with hg
+  unfold amp.atlas.period_mean
+  have gi : ∀ i, (fun y => complex.mul (complex.of_real (w i y)) (cfam_sum.total (P i) (fun a => F (pull a y))))=G i
+    intro i;rw [hg]
+  simp only [gi]
+  rw [ltest.sum ltest.mean ltest.mean.spec.1 n (fun t i => (S t).sum (G i)),ltest.sum ltest.mean ltest.mean.spec.1 n (fun t i => (R t).sum (G i))]
+  apply csum.congr;intro i hi
+  obtain ⟨k,X,mem,hit⟩ := finite i hi
+  set H := fun j y => complex.mul (complex.of_real (w i y)) (F (pull (X j) y)) with hh
+  have eq : ∀ y, D y → G i y=csum k (fun j => H j y)
+    intro y hy;rw [hg,hh,csum.scale_left]
+    by_cases z : w i y=0
+    · rw [z,complex.of_real_zero,complex.zero_mul,complex.zero_mul]
+    rw [cfam_sum.on_list (P i) (fun a => F (pull a y)) k X mem (by intro a ha nz;exact hit a ha y hy z nz)]
+  have value : ∀ U : ℕ → AmpRule β, (∀ t, (U t).positive D) →
+      ltest.mean (fun t => (U t).sum (G i))=csum k (fun j => amp.atlas.piece pull (w i) U F (X j))
+    intro U u
+    have e : (fun t => (U t).sum (G i))=(fun t => csum k (fun j => (U t).sum (H j)))
+      funext t;exact AmpRule.sum.split_list (U t) D (u t) (G i) k H eq
+    rw [e,ltest.sum ltest.mean ltest.mean.spec.1 k (fun t j => (U t).sum (H j))]
+    apply csum.congr;intro j hj;rw [hh];unfold amp.atlas.piece;trivial
+  rw [value S pos,value R pos']
+  apply csum.congr;intro j hj;exact same i hi (X j) (mem.1 j hj)

@@ -1,0 +1,19 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Both marked sets and all refinements take place on one
+-- affine line with a common family of section spaces.
+import modular.affine_chart_comparison
+
+-> ez.atlas (M : JetAtlas ρ σ τ η) (k : ρ) (C : SectionChart α σ)
+    (U : UnitPencil α δ) (r : (σ → Prop) → ℝ) (V : δ → α) (s : ℕ → ℕ) : Prop :=
+  (∀ d A, C.span d A=(SectionAtlas.G M.base k) (SectionAtlas.gen M.base k d A)) ∧
+  ∃ P E, ez.observer M k P E C r ∧ ∀ L : ℝ, ∃ c, 0<c ∧ L≤c ∧
+    ez.grid P E C U (SectionAtlas.G M.base k) r V 3 s c ∧
+    ez.grid P E C U (SectionAtlas.G M.base k) r V 4 s c
+
++ ez.atlas_data (M : JetAtlas ρ σ τ η) (k : ρ) (C : SectionChart α σ)
+    (U : UnitPencil α δ) (r : (σ → Prop) → ℝ) (V : δ → α) (s : ℕ → ℕ)
+    (b : bz.base C U.U) (l : bz.linear C) (h : ez.atlas M k C U r V s) :
+    dz.atlas M k C U r V s
+  obtain ⟨w,P,E,o,t⟩ := h
+  refine ⟨w,?_⟩;intro L;obtain ⟨c,p,d,u,v⟩ := t L
+  exact ⟨c,p,d,ez.grid_data M k P E C U r V b l o 3 s c p u,ez.grid_data M k P E C U r V b l o 4 s c p v⟩

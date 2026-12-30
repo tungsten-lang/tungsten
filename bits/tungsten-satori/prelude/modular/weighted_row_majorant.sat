@@ -1,0 +1,41 @@
+-- The source representative and the actual target determine both row indices.
+import modular.weighted_cell_rows
+
++ amp.frame_row.absolute (D P L : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv)
+    (sub : ∀ a, P a → D a) (stable : ∀ a b, P a → L b → P (mul a b))
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : (β → Prop) → β) (choose : ∀ S, (∃ z, S z) → S (pick S))
+    (t : β) (reg : ∀ a b, D a → D b → pull a t=pull b t → a=b)
+    (R : α → Prop) (r : cspa.sub D R one mul inv)
+    (p : α) (dp : D p) (free : ∀ a b, L a → R b → mul a p=mul p b → a=one)
+    (Q : α → Prop) (over : ∀ a, P a → Q (mul a p)) (rs : ∀ a b, Q a → R b → Q (mul a b))
+    (W Z : β → ℕ → ℂ) (w : β → ℂ) (x y : ℕ)
+    (left : ∀ a, L a → ∀ u, W (pull a u) x=W u x)
+    (B E : ℝ) (source : cfam_abs (fun a => P a ∧ amp.cell L one pull pick (pull a t)) (fun a => W (pull a t) x) B)
+    (target : cfam_abs Q (fun a => complex.mul (Z (pull a t) y) (w (pull a t))) E) :
+    cfam_abs (fun v => P (fst v) ∧ R (snd v)) (amp.frame_row pull p W Z w x y t) (B*E)
+  have ex : ∀ a, P a → ∃ u, L u ∧ amp.cell L one pull pick (pull (mul a u) t)
+    intro a h;exact amp.cell.pick_right D L one mul inv g l pull act pick choose t reg a (sub a h)
+  obtain ⟨u,hu⟩ := choice.restricted P (fun a b => L b ∧ amp.cell L one pull pick (pull (mul a b) t)) ex
+  set X := fun v => P (fst v) ∧ R (snd v) with hx
+  have mem : ∀ v, X v → (P (mul (fst v) (u (fst v))) ∧ amp.cell L one pull pick (pull (mul (fst v) (u (fst v))) t)) ∧ Q (mul (mul (fst v) p) (snd v))
+    intro v h;rw [hx] at h
+    exact ⟨⟨stable _ _ h.1 (hu _ h.1).1,(hu _ h.1).2⟩,rs _ _ (over _ h.1) h.2⟩
+  have inj : ∀ v z, X v → X z → mul (fst v) (u (fst v))=mul (fst z) (u (fst z)) →
+      mul (mul (fst v) p) (snd v)=mul (mul (fst z) p) (snd z) → v=z
+    intro v z a b m n;rw [hx] at a b
+    have da := sub _ a.1;have db := sub _ b.1
+    have e := amp.term_orbit.free_endpoints D L R one mul inv g l r p dp free _ _ _ _ _ _ da db (hu _ a.1).1 (hu _ b.1).1 a.2 b.2 m n
+    rw [e] at n
+    have h := cspa.cancel_left D one mul inv g _ _ _ (g.mul_in _ _ db dp) (r.le _ a.2) (r.le _ b.2) n
+    have eta : ∀ q : α × α, (fst q,snd q)=q := by intro q;cases q with i j;rfl
+    have eq : (fst v,snd v)=(fst z,snd z) := by rw [e,h]
+    rw [eta v,eta z] at eq;exact eq
+  have le : ∀ v, X v → complex.abs (amp.frame_row pull p W Z w x y t v)≤complex.abs (W (pull (mul (fst v) (u (fst v))) t) x)*complex.abs (complex.mul (Z (pull (mul (mul (fst v) p) (snd v)) t) y) (w (pull (mul (mul (fst v) p) (snd v)) t)))
+    intro v h;rw [hx] at h
+    have da := sub _ h.1
+    unfold amp.frame_row amp.weighted_pair
+    rw [act _ _ da (l.le _ (hu _ h.1).1),left _ (hu _ h.1).1,act _ _ (g.mul_in _ _ da dp) (r.le _ h.2),act _ _ da dp]
+    simp only [complex.abs_mul,complex.abs_conj];nlinarith
+  exact cfam_abs.pair_majorant (fun a => P a ∧ amp.cell L one pull pick (pull a t)) Q X (fun v => mul (fst v) (u (fst v))) (fun v => mul (mul (fst v) p) (snd v)) (fun a => W (pull a t) x) (fun a => complex.mul (Z (pull a t) y) (w (pull a t))) (amp.frame_row pull p W Z w x y t) mem inj le B E source target

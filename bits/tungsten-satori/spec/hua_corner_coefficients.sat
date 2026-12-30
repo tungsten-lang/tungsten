@@ -1,0 +1,7 @@
+import modular.hua_corner_coefficients
+
+#axioms hua.border.col
+#axioms hua.border.row
+#axioms hua.border.two
+#axioms hua.border.diagonal
+#axioms hua.border.complete

@@ -1,0 +1,47 @@
+-- A coarse code can be much larger than a local count. Here it
+-- is used only to choose one uniform window for representatives.
+import modular.hua_triangular_reading
+import modular.hua_bounded_mesh
+import modular.cm_unitary_weak_approx
+
++ finite_code.window (D : α → Prop) (M : ℕ) (tag : α → ℕ) (ran : ∀ x, D x → tag x<M)
+    (W : ℝ → α → Prop) (local : ∀ x, D x → ∃ R, ∀ K, R≤K → W K x) :
+    ∃ K : ℝ, 1≤K ∧ ∀ x, D x → ∃ a, D a ∧ W K a ∧ tag a=tag x
+  set P := fun i x => D x ∧ tag x=i with hP
+  set A := fun i => choice (P i) with hA
+  have spec : ∀ i, (∃ x, P i x) → D (A i) ∧ tag (A i)=i
+    intro i hit; rw [hA]; have h := choice.spec _ hit; rw [hP] at h ⊢; exact h
+  set R := fun i => choice (fun r => ∀ K, r≤K → W K (A i)) with hR
+  obtain ⟨K,one,b⟩ := cuwa.fin_bound1 M R
+  refine ⟨K,one,?_⟩; intro x hx
+  have h := spec (tag x) (by use x; rw [hP]; exact ⟨hx,by rfl⟩)
+  refine ⟨A (tag x),h.1,?_,h.2⟩
+  have q : ∀ L, R (tag x)≤L → W L (A (tag x))
+    rw [hR]; exact choice.spec _ (local _ h.1)
+  exact q K (b _ (ran x hx))
+
+-> hua.raw_rows (d N b : ℕ) (A : ℕ → ℕ → ℂ) (t i j : ℕ) : ℂ :=
+  ctp.emb d N t (A (b+i) (b+j))
+
++ hua.raw_rows.same (d N n b k : ℕ) (ok : ctp.field_ok d N) (A B : ℕ → ℕ → ℂ)
+    (ia : cmat.integral_rect (cm_field d N) k (k+1) (cuwa.top_rows b A))
+    (ic : cmat.integral_rect (cm_field d N) k (k+1) (cuwa.top_rows b B))
+    (out : ∀ i<n, ¬(b≤i ∧ i<b+k) → ∀ j<k+1, A i (b+j)=B i (b+j))
+    (near : ∀ t<euler_totient N, ∀ r<k, ∀ j<k+1,
+      hua.close (1/4) (hua.raw_rows d N b A t r j) (hua.raw_rows d N b B t r j)) :
+    ∀ i<n, ∀ j<k+1, A i (b+j)=B i (b+j)
+  intro i hi j hj
+  by_cases a : b≤i ∧ i<b+k
+  · have r : i-b<k := by omega
+    have e : b+(i-b)=i := by omega
+    have x := ia (i-b) r j hj
+    have y := ic (i-b) r j hj
+    unfold cuwa.top_rows at x y; rw [e] at x y
+    apply hua.top_values.unique d N ok _ _ x y
+    intro t ht
+    have v := complex.abs_le_re_im (complex.sub (ctp.emb d N t (A i (b+j))) (ctp.emb d N t (B i (b+j))))
+    rw [complex.sub_re,complex.sub_im] at v
+    have h := near t ht (i-b) r j hj
+    unfold hua.raw_rows at h; rw [e] at h
+    obtain ⟨re,im⟩ := h; linarith
+  exact out i hi a j hj

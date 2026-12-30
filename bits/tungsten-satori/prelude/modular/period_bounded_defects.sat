@@ -1,0 +1,29 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Doubling is enough. A positive defect would produce weights
+-- with arbitrarily large defect, contradicting the unit-box bound.
+import modular.period_invariant_shifts
+
++ sx.large (E : (ℕ → ℝ → ℝ) → ℝ)
+    (dbl : ∀ x, pw.good x → 2*E x≤E (sx.add x x))
+    (d : ℕ → ℝ → ℝ) (hd : pw.good d) (u : sx.inside d) (pos : 0<E d) (n : ℕ) :
+    ∃ a, pw.good a ∧ sx.inside a ∧ ((n:ℝ)+1)*E d≤E a
+  induction n with i ih
+  · rw [cast_zero.real];exact ⟨d,hd,u,by linarith⟩
+  obtain ⟨a,h,q,l⟩ := ih
+  refine ⟨sx.add a a,pw.plus a a h h,?_,?_⟩
+  · intro k x bad;unfold sx.add;rw [q k x bad];ring
+  rw [succ_eq_add_one.nat,cast_add.real,cast_one.real]
+  linarith [dbl a h,mul_nonneg.real _ _ (cast_nonneg.real i) (le_of_lt.real _ _ pos)]
+
++ sx.vanish (E : (ℕ → ℝ → ℝ) → ℝ) (r : sx.stable E)
+    (dbl : ∀ x, pw.good x → 2*E x≤E (sx.add x x)) (C : ℝ)
+    (b : ∀ a, pw.good a → (∀ k u, a k u≤1) → E a≤C)
+    (d : ℕ → ℝ → ℝ) (hd : pw.good d) (u : sx.inside d) : E d≤0
+  by_contra bad
+  have pos : 0<E d := by linarith
+  obtain ⟨n,top⟩ := exists_nat_gt.real (C/E d)
+  obtain ⟨a,h,q,l⟩ := sx.large E dbl d hd u pos n
+  obtain ⟨L,_,le⟩ := pw.good.ceiling a h
+  obtain ⟨m,t⟩ := exists_nat_gt.real L
+  have w := sx.bound E r C b m a h q (by intro k x;linarith [(le k x).2])
+  linarith [(div_lt_iff.real _ _ _ pos).mp top]

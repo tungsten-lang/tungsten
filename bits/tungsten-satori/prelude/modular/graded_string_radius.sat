@@ -1,0 +1,34 @@
+-- The bound on the auxiliary entries may be qualitative.
+import modular.cm_string_update
+
++ cuwa.point.uniform_radius (n c : ℕ) (d : ℕ → ℕ) (L : Mat n n) (R : ℝ) (r : 0≤R)
+    (back : cuwa.opposite n c d L) :
+    ∃ C : ℝ, 1≤C ∧ ∀ A, cmat.entry_bound n n A R → cmat.radius n (cuwa.point n c d L A A)≤C
+  set Y := (n : ℝ)*(cmat.radius n L*(R+R)) with hY
+  have y : 0≤Y := by rw [hY]; exact mul_nonneg.real _ _ (cast_nonneg.real n) (mul_nonneg.real (cmat.radius n L) (R+R) (cmat.radius.nn n L) (by linarith))
+  set K := (n : ℝ)*((1+Y)*(((n : ℝ)*(1+Y))^(n-1))) with hK
+  refine ⟨max 1 ((n : ℝ)*(max 1 K)),le_max_left.real 1 _,?_⟩
+  intro A t
+  have uL : cmat.entry_bound n n L (cmat.radius n L) := by intro i hi j hj;exact cmat.radius.ge_entry n L i hi j hj
+  have a : cmat.entry_bound n n (cuwa.decode n c d L A A) Y
+    rw [hY];exact cmat.entry_bound.decode n c d L _ _ R r uL t
+  have z : cmat.entry_bound n n (cuwa.point n c d L A A) K
+    rw [hK];exact cmat.entry_bound.cayley n d _ Y (cuwa.decode.strict n c d L A A back) y a
+  have nn : 0≤max 1 K := by linarith [le_max_left.real 1 K]
+  have w := cmat.entry_bound.weaken n n _ _ _ z (le_max_right.real 1 K)
+  unfold cmat.entry_bound at w
+  exact le_trans.real _ _ _ (cmat.radius.of_entries n _ _ nn w) (le_max_right.real 1 ((n : ℝ)*max 1 K))
+
++ cuwa.string_update.radius (n b k r : ℕ) (L : Mat n n) (R : ℝ) (nn : 0≤R)
+    (l : cuwa.opposite n (2*k) (cuwa.string_grade b k) L) :
+    ∃ C : ℝ, 1≤C ∧ ∀ z : ℕ → ℂ, (∀ j<k+1, complex.abs (z j)≤R) → cmat.radius n (cuwa.string_update n b k r L z)≤C
+  obtain ⟨C,c,h⟩ := cuwa.point.uniform_radius n (2*k) (cuwa.string_grade b k) L R nn l
+  refine ⟨C,c,?_⟩;intro z t
+  apply h (cuwa.band b k r z)
+  intro i hi j hj;unfold cuwa.band cuwa.slice
+  by_cases e : cuwa.string_grade b k i+cuwa.string_grade b k j=2*k+r
+  · rw [if_pos e];unfold cuwa.panel
+    by_cases u : b+k<i ∧ b≤j ∧ j≤b+k
+    · rw [if_pos u];have v := u.2.2;exact t (j-b) (by omega)
+    rw [if_neg u,complex.abs_zero];exact nn
+  rw [if_neg e,complex.abs_zero];exact nn

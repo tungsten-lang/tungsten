@@ -1,0 +1,40 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Before prescribing a coefficient we can require all
+-- earlier jets to be zero, irrespective of their weights.
+import modular.affine_generic_fibres
+
+-> ez.clear (A : AffineLine σ) (L : ℕ → ℕ) (n k : ℕ) (x : ℕ → σ) : Prop :=
+  ez.poly A k x ∧ ∀ i<n, ez.ord A i (2*L i) k x
+
++ ez.vanishing (A : AffineLine σ) (a : ez.algebra A) (r s j k : ℕ) (x : ℕ → σ)
+    (z : ez.ord A r j k x) : ez.ord A r j (k+1) (ez.mul A s x)
+  refine ⟨ez.length A a s k x z.1,?_⟩;intro i
+  induction i with l i ih l
+  · rw [ez.first A a r s k x z.1,z.2 0 l]
+    unfold ez.delta;rw [a.1.2.2.2.1,a.2.1,a.1.1]
+  rw [succ_eq_add_one.nat] at l;rw [succ_eq_add_one.nat]
+  by_cases p : i<k
+  · rw [ez.next A a r s k x z.1 i p,z.2 i (by omega),z.2 (i+1) l]
+    unfold ez.delta;rw [a.1.2.2.2.1,a.2.1,a.1.1,a.1.1]
+  exact ez.end _ _ _ _ _ (by omega)
+
++ ez.hide (A : AffineLine σ) (a : ez.algebra A) (L : ℕ → ℕ) (n s k : ℕ) (x : ℕ → σ)
+    (z : ez.clear A L n k x) : ez.clear A L n (k+1) (ez.mul A s x)
+  refine ⟨ez.length A a s k x z.1,?_⟩;intro i l
+  exact ez.vanishing A a i s _ k x (z.2 i l)
+
++ ez.constant (A : AffineLine σ) (a : ez.algebra A) (r : ℕ) (v : σ) (k : ℕ) :
+    0<k → ∃ x, ez.poly A k x ∧ ez.jet A r k x 0=v
+  induction k with p k ih p
+  · omega
+  rw [succ_eq_add_one.nat]
+  by_cases d : 0<k
+  · obtain ⟨x,h,z⟩ := ih d
+    refine ⟨x,?_,?_⟩
+    · intro i l;exact h i (by omega)
+    rw [ez.trim A a r k x h,z]
+  have t : k=0 := by omega
+  rw [t];refine ⟨fun i => if i=0 then v else A.J.zero,?_,?_⟩
+  · intro i u;have b : i≠0 := by omega
+    rw [if_neg b]
+  exact bz.first A.J a.1 r (fun i => if i=0 then v else A.J.zero) 0

@@ -1,0 +1,3 @@
+import modular.finite_tight_support
+
+#axioms cfam_abs.tight.counting

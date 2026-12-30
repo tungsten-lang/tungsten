@@ -1,0 +1,4 @@
+import modular.frame_tail_columns
+
+#axioms cmat.tail_column.basis
+#axioms cmat.tail_column.read

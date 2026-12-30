@@ -1,0 +1,61 @@
+-- Choose a new direction at the least possible dyadic scale.
+-- Ties may be broken arbitrarily.
+import modular.cm_lattice_fresh_direction
+
++ cuwa.box_matrix.agree (k : ℕ) (Y Z : ℕ → ℕ × (ℕ → ℂ)) (a : ∀ i<k, Y i=Z i)
+    (x : ℕ → ℂ) (j : ℕ) : cmat.apply k (cuwa.box_matrix Y) x j=cmat.apply k (cuwa.box_matrix Z) x j
+  unfold cmat.apply cuwa.box_matrix; apply csum.congr; intro i hi; rw [a i hi]
+
++ cuwa.box_matrix.initial (b k : ℕ) (Y Z : ℕ → ℕ × (ℕ → ℂ)) (a : ∀ i<k, Y i=Z i) (x : ℕ → ℂ)
+    (h : cmat.col_span b k (cuwa.box_matrix Y) x) : cmat.col_span b k (cuwa.box_matrix Z) x
+  obtain ⟨u,e⟩ := h
+  use u; intro j hj; rw [←cuwa.box_matrix.agree k Y Z a u j]; exact e j hj
+
+-> csbe.greedy (d N b m : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (B : ℕ → ℕ → ℂ) (k : ℕ)
+    (Y : ℕ → ℕ × (ℕ → ℂ)) : Prop :=
+  cmat.inj_cols b k (cuwa.box_matrix Y) ∧
+  ∀ i<k, csbe.fresh d N b m X B i (cuwa.box_matrix Y) (Y i).1 (Y i).2 ∧
+    ∀ z<(Y i).1, ∀ v, csbe.sub_lat (cm_field d N) b m X B v →
+      (∀ j<b, cscb.small d N ((2:ℝ)^z) (v j)) → cmat.col_span b i (cuwa.box_matrix Y) v
+
++ csbe.greedy.step (d N b m : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (B : ℕ → ℕ → ℂ)
+    (k : ℕ) (Y : ℕ → ℕ × (ℕ → ℂ)) (old : csbe.greedy d N b m X B k Y)
+    (exists : ∃ z v, csbe.fresh d N b m X B k (cuwa.box_matrix Y) z v) :
+    ∃ Z, csbe.greedy d N b m X B (k+1) Z
+  obtain ⟨z,⟨v,u⟩,least⟩ := nat.exists_least (fun t => ∃ x, csbe.fresh d N b m X B k (cuwa.box_matrix Y) t x) exists
+  set Z := fun i => if i<k then Y i else (z,v) with hZ
+  have a : ∀ i<k, Z i=Y i := by intro i hi; rw [hZ,if_pos hi]
+  have c : ∀ i<k, Y i=Z i := by intro i hi; exact (a i hi).symm
+  have last : Z k=(z,v) := by rw [hZ,if_neg (by omega)]
+  have out : ¬cmat.col_span b k (cuwa.box_matrix Z) v
+    intro h; exact u.2.2 (cuwa.box_matrix.initial b k Z Y a v h)
+  refine ⟨Z,?_,?_⟩
+  · apply cmat.inj_cols.extend
+    · intro x ker; apply old.1 x; intro i hi
+      rw [cuwa.box_matrix.agree k Y Z c x i]; exact ker i hi
+    have e : cmat.col (cuwa.box_matrix Z) k=v := by funext j; unfold cmat.col cuwa.box_matrix; rw [last]; rfl
+    rw [e]; exact out
+  intro i hi; by_cases lt : i<k
+  · rw [a i lt]; have h := old.2 i lt
+    refine ⟨⟨h.1.1,h.1.2.1,?_⟩,?_⟩
+    · intro hit; exact h.1.2.2 (cuwa.box_matrix.initial b i Z Y (by intro j hj; exact a j (by omega)) _ hit)
+    intro t ht x l s
+    exact cuwa.box_matrix.initial b i Y Z (by intro j hj; exact c j (by omega)) _ (h.2 t ht x l s)
+  have eq : i=k := by omega
+  rw [eq,last]
+  refine ⟨⟨u.1,u.2.1,out⟩,?_⟩
+  intro t ht x l s
+  apply cuwa.box_matrix.initial b k Y Z c x
+  by_contra bad; exact least t ht ⟨x,l,s,bad⟩
+
++ csbe.greedy.exists (N0 d s b m : ℕ) (par : cm_params N0 d)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ok : cwct.ok d (cm_N1 N0 s) b X)
+    (B : ℕ → ℕ → ℂ) (fr : cmat.coordinate_frame (cm_field d (cm_N1 N0 s)) b m B) :
+    ∀ k, k≤m → ∃ Y, csbe.greedy d (cm_N1 N0 s) b m X B k Y
+  intro k; induction k with le j ih le
+  · refine ⟨fun _ => (0,fun _ => complex.zero),?_,?_⟩
+    · intro v ker i hi; omega
+    intro i hi; omega
+  rw [succ_eq_add_one.nat] at le ⊢
+  obtain ⟨Y,old⟩ := ih (by omega)
+  exact csbe.greedy.step _ _ b m X B j Y old (csbe.fresh.exists N0 d s b m par X ok B fr j (by omega) (cuwa.box_matrix Y))

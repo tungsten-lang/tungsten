@@ -1,0 +1,6 @@
+import modular.open_covolume_reserve
+
+#axioms bframe.log_covolume_sq.ceiling
+#axioms bframe.inverse_covolume_sq.reserve
+#axioms amp.reserve.weaken
+#axioms bframe.open_factor.reserve

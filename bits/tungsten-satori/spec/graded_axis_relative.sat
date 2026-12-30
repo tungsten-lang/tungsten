@@ -1,0 +1,5 @@
+import modular.graded_axis_relative
+
+#axioms cuwa.axis_decay.compare
+#axioms cuwa.axis_decay.relative
+#axioms cuwa.class_size.divided

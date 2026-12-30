@@ -1,0 +1,30 @@
+-- Compare the determinant volumes of two bases inside
+-- the same preimage lattice. The second basis need only
+-- generate a sublattice.
+import modular.finite_frame_basis_replacement
+import modular.finite_frame_reciprocal
+import modular.finite_unitary_homomorphisms
+
++ fher.lattice_basis.relative (d N b h : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (X B C : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (basis : fher.lattice_basis (cm_field d N) b h X B)
+    (fr : fher.frame (cm_field d N) h h C)
+    (keep : frame_ring.matrix (cm_field d N) b h (frame_ring.prod h X C))
+    (u v : ℝ) (ib : clmn.frame_index (cm_field d N) h B u) (ic : clmn.frame_index (cm_field d N) h C v) :
+    let E := cm_field d N in
+    ∃ T t, fher.frame E h h T ∧ frame_ring.matrix E h h T ∧ clmn.frame_index E h T t ∧
+      u*t=v ∧ ∀ w, cmat.eq_on h (cmat.mul h (B w) (T w)) (C w)
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨I,r,inv,ii,one,right,left⟩ := clmn.frame_index.inverse d N h ok B basis.1 u ib
+  have a := fher.frame.rect_mul _ _ h h h nf I C inv fr
+  have idx := clmn.frame_index.mul _ _ h nf I C inv fr r v ii ic
+  have eq : ∀ w, cmat.eq_on h (cmat.mul h (B w) (frame_ring.prod h I C w)) (C w)
+    intro w i hi j hj; unfold frame_ring.prod
+    rw [←cmat.mul_assoc,cmat.mul_congr_left h _ cmat.id (C w) i j (right w i hi),cmat.mul_id_left h _ i j hi]
+  refine ⟨frame_ring.prod h I C,r*v,a,?_,idx,?_,eq⟩
+  · obtain ⟨Z,z,prod⟩ := fher.lattice_basis.factor _ F b h X B C basis keep
+    apply frame_ring.matrix.match_rect _ h h Z _ z
+    intro w fw
+    apply cmat.left_cancel_on h (I w) (B w) (Z w) (frame_ring.prod h I C w) (left w)
+    intro i hi j hj; rw [prod w fw i hi j hj,eq w i hi j hj]
+  rw [←mul_assoc.real,one,one_mul.real]

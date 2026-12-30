@@ -1,0 +1,26 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Dropping the shortest of m+1 lifts gives an observer of
+-- length r. A lower bound measured there forces excess energy.
+import modular.parabolic_contact_variation
+
++ hn.excess (m : ℕ) (v : ℕ → ℝ) (t r z b : ℝ) (hm : 0<m) (ht : 0<t) (hz : 0≤z)
+    (least : ∀ i<m, r≤v i) (long : (∑ i<m, t*(v i)^2)+b≤r*z) :
+    (∑ i<m, t*v i)^2+2*((m:ℝ)*t)*b≤z^2
+  have u := sum_below.const_le.real (fun i => t*v i) (t*r) m (by
+    intro i hi;exact mul_le_mul_of_nonneg_left.real _ _ _ (least i hi) (by linarith))
+  have a := mul_le_mul_of_nonneg_right.real _ _ z u hz
+  have d := mul_le_mul_of_nonneg_left.real _ _ ((m:ℝ)*t) long (by linarith [(hn.weight m t hm ht).1])
+  linarith [hn.square m v t ht hm,sq_nonneg.real ((∑ i<m, t*v i)-z)]
+
++ hn.bonus (D : GaussianDigits α) (B : ResidueCone δ) (X : ParabolicBundle α δ)
+    (b : hn.bundle D B X) (a : gi.information D)
+    (m : ℕ) (r : ℕ → ℕ) (Y : ℕ → α) (t : ℝ) (g : δ) (hm : 0<m) (ht : 0<t)
+    (grad : hn.nodes D B X m r Y t g)
+    (n : ℕ) (s : ℕ → ℕ) (x : ℕ → α) (y : α) (w : δ) (z u : ℝ)
+    (least : ∀ i<m, z≤bp.len D (Y i))
+    (long : (∑ i<m, t*(bp.len D (Y i))^2)+u≤z*B.len w)
+    (fin : X.finite w)
+    (att : (B.len w)^2≤hn.objective X m r (fun i => D.scale t (Y i)) w+hn.load X n s x y w) :
+    (m:ℝ)*t*u≤hn.load X n s x y g-X.deg g+(hn.size D n x y)^2/2
+  have h := hn.excess m (fun i => bp.len D (Y i)) t z (B.len w) u hm ht (b.2.1 w) least long
+  linarith [hn.growth D B X b n s x y g w _ grad fin att,hn.energy D B X b a m r Y t g ht grad]

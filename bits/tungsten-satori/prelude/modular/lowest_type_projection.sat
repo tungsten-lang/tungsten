@@ -1,0 +1,45 @@
+-- Recover the coefficient on K by evaluating the same projection
+-- in two ways, then substitute it on either side of the formula.
+import modular.lowest_type_compact_right
+import modular.haar_continuous_tests
+
++ ktype.psi.congr (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (hs : cmat.is_sign_vec n s) (A B : Mat n n)
+    (a : cmat.is_indef_unitary n s A) (e : cmat.eq_on n A B) :
+    dsnear.psi n s l A=dsnear.psi n s l B
+  have t := cmat.tends.congr n (fun _ => A) (fun _ => A) A B (cmat.tends.const n A) (fun _ => cmat.eq_on_refl n A) e
+  have c := dsnear.psi.continuous n s l (fun _ => A) B hs (fun _ => a) t
+  exact ctends_to.unique _ _ _ (ctends_to.const (dsnear.psi n s l A)) c
+
++ ktype.psi.compact (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (dim : 1≤n)
+    (hs : cmat.is_sign_vec n s) (pos : 0<dsnear.compact.norm n s l) (Y : Mat n n) (y : cmat.in_max_compact n s Y) :
+    dsnear.psi n s l Y=hmat.weight_minors n (dsnear.lowest_k_type n s l) Y
+  have u : cmat.is_indef_unitary n s cmat.id := unitary.id_mem n (cmat.diag_real s)
+  have e : ktype.project n s l (fun k => dsnear.psi n s l (cmat.mul n cmat.id (cmat.mul n k Y)))=
+      ktype.project n s l (fun k => dsnear.psi n s l (cmat.mul n k Y))
+    apply uhaar.test.congr _ _ _ (ktype.project.test n s l dim)
+    intro k v
+    have r := ktype.mul n s cmat.id _ u (ktype.mul n s k Y v.1 y.1)
+    apply ktype.psi.congr n s l _ _ hs r
+    intro i hi j hj;exact cmat.mul_id_left n _ i j hi
+  have a := ktype.project.right_compact n s l dim hs pos
+  have b := ktype.project.right n s l dim hs pos
+  have one := dsnear.psi.at_one n s l cmat.id dim hs pos u (cmat.eq_on_refl n cmat.id)
+  rw [a cmat.id Y u y,b Y y.1,one,complex.one_mul] at e
+  have nz : complex.of_real (dsnear.compact.norm n s l)≠complex.zero
+    intro z;have v : complex.re (complex.of_real (dsnear.compact.norm n s l))=complex.re complex.zero := by rw [z]
+    simp at v;linarith
+  apply ktype.cancel _ _ _ nz;symm;exact e
+
++ ktype.projection (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (dim : 1≤n)
+    (hs : cmat.is_sign_vec n s) (pos : 0<dsnear.compact.norm n s l)
+    (X Y : Mat n n) (x : cmat.is_indef_unitary n s X) (y : cmat.is_indef_unitary n s Y)
+    (side : cmat.in_max_compact n s X ∨ cmat.in_max_compact n s Y) :
+    ktype.project n s l (fun k => dsnear.psi n s l (cmat.mul n X (cmat.mul n k Y)))=
+    complex.mul (complex.of_real (dsnear.compact.norm n s l)) (complex.mul (dsnear.psi n s l X) (dsnear.psi n s l Y))
+  have c := ktype.psi.compact n s l dim hs pos
+  cases side with p q
+  · have a := ktype.project.shift n s l dim hs pos
+    have b := ktype.project.right n s l dim hs pos
+    rw [a X Y p y,b Y y,c X p];ring
+  have h := ktype.project.right_compact n s l dim hs pos
+  rw [h X Y x q,c Y q]

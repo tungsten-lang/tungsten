@@ -1,0 +1,66 @@
+-- A supported test is evaluated by the original quadratures at scale one.
+import modular.haar_reference_calibration
+
++ uhaar.uniform (n : ℕ) (H : Mat n n) (f : Mat n n → ℂ) (c : uhaar.cont n H f) (R : ℝ)
+    (supp : ∀ X, cmat.is_unitary n H X → f X≠complex.zero → cmat.double_ball n R X) :
+    packing.uniform_test (cmat.is_unitary n H) (uhaar.mesh n) f
+  obtain ⟨m,a⟩ := uhaar.cofinal n (2*R)
+  have h : ∀ t, ∀ X Y, cmat.double_ball n R X → uhaar.mesh n t X Y → cmat.double_ball n (uhaar.radius n m) Y
+    intro t X Y x e
+    have le : 1/((t:ℝ)+1)≤1
+      apply (div_le_iff.real _ _ _ (packing.fine.linear.1 t)).mpr;linarith [cast_nonneg.real t]
+    exact a m (by omega) Y (cmat.double_ball.neighbor n R _ le X Y x e)
+  intro δ pd
+  obtain ⟨s,b⟩ := uhaar.local n H f c m δ pd
+  refine ⟨s,?_⟩;intro t ht X Y u v e
+  have ne : uhaar.mesh n t Y X := ⟨e.2,e.1⟩
+  by_cases g : f X=complex.zero
+  · by_cases q : f Y=complex.zero
+    · rw [g,q,complex.sub_self,complex.abs_zero];linarith
+    have z := supp Y v q
+    exact b t ht X Y ⟨u,h t Y X z ne⟩ ⟨v,h t Y Y z (cmat.rball.refl n _ (by linarith [one_div_pos.real _ (packing.fine.linear.1 t)]) Y)⟩ e
+  have z := supp X u g
+  exact b t ht X Y ⟨u,h t X X z (cmat.rball.refl n _ (by linarith [one_div_pos.real _ (packing.fine.linear.1 t)]) X)⟩ ⟨v,h t X Y z e⟩ e
+
++ uhaar.window.cap (n : ℕ) (H : Mat n n)
+    (reg : ∀ X, cmat.is_unitary n H X → cmat.det n X≠complex.zero)
+    (ρ R : ℝ) (pr : 0<ρ) (rp : 0<R) (S : ℕ → AmpRule (Mat n n))
+    (pack : packing.windowed (cmat.is_unitary n H) (cmat.rball n ρ cmat.id) (cmat.double_ball n R) (uhaar.mesh n) S) :
+    ∃ M : ℝ, 0<M ∧ ∀ t, (S t).mass (cmat.double_ball n R)≤M
+  obtain ⟨M,p,cov⟩ := cmat.rball.cover n (cmat.is_unitary n H) R rp ρ pr
+  refine ⟨M,p,?_⟩;intro t0
+  apply packing.windowed.bound (cmat.is_unitary n H) (cmat.rball n ρ cmat.id) (cmat.double_ball n R) (uhaar.mesh n) S pack (cmat.rball n ρ) M cov
+  intro x cx dx
+  obtain ⟨T,move,ref,map⟩ := cmat.rball.translate n H reg x cmat.id cx (unitary.id_mem n H)
+  refine ⟨T,?_,?_⟩
+  · intro y cy dy near;exact ⟨move y cy,map ρ y near⟩
+  intro t y z cy cz;exact ref _ y z
+
++ uhaar.integral.grid (n : ℕ) (H : Mat n n)
+    (reg : ∀ X, cmat.is_unitary n H X → cmat.det n X≠complex.zero)
+    (ρ R : ℝ) (pr : 0<ρ) (le : ρ≤1) (rp : 0<R) (F : ℕ → AmpRule (Mat n n))
+    (pack : packing.normalized_at (cmat.is_unitary n H) (cmat.rball n ρ cmat.id) (cmat.double_ball n R) (uhaar.mesh n) F 1)
+    (f : Mat n n → ℂ) (c : uhaar.cont n H f)
+    (supp : ∀ X, cmat.is_unitary n H X → f X≠complex.zero → cmat.double_ball n R X) :
+    uhaar.integral n H ρ f=ltest.mean (fun t => (F t).sum f)
+  obtain ⟨m,fit⟩ := uhaar.cofinal n R
+  obtain ⟨_,S,w,eq⟩ := pack
+  have e : (fun t => (F t).sum f)=(fun t => (S t).sum f)
+    funext t;rw [eq,AmpRule.rescale.sum,complex.of_real_one,complex.one_mul]
+  rw [e]
+  obtain ⟨B,b,cap⟩ := uhaar.window.cap n H reg ρ R pr rp S w
+  have cont := uhaar.uniform n H f c R supp
+  unfold uhaar.integral
+  apply ltest.mean.spec.1.1
+  intro ε p;refine ⟨m,?_⟩;intro j hj
+  have h := uhaar.rules.spec n H ρ pr le j
+  unfold uhaar.window at h
+  obtain ⟨A,a,top⟩ := uhaar.window.cap n H reg ρ (uhaar.radius n j) pr (uhaar.radius.pos n j).1 _ h
+  have mass : ∀ t, (uhaar.rules n H ρ j t).mass (cmat.double_ball n (uhaar.radius n j))+(S t).mass (cmat.double_ball n R)≤A+B
+    intro t;linarith [top t,cap t]
+  have same : ∀ x, cmat.is_unitary n H x → f x≠complex.zero → (cmat.double_ball n (uhaar.radius n j) x ↔ cmat.double_ball n R x)
+    intro x cx live;have z := supp x cx live;exact ⟨fun _ => z,fun t => fit j hj x t⟩
+  have close := packing.windowed.common (cmat.is_unitary n H) (cmat.rball n ρ cmat.id) (cmat.double_ball n (uhaar.radius n j)) (cmat.double_ball n R) (uhaar.mesh n) (uhaar.rules n H ρ j) S h w
+    (by intro t x y a b near;exact ⟨near.2,near.1⟩) (A+B) (by linarith) mass f same cont
+  have z := ltest.mean.agree (uhaar.sum n H ρ f j) (fun t => (S t).sum f) close
+  rw [z,complex.sub_self,complex.abs_zero];exact p

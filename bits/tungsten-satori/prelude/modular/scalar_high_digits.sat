@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- SmallIntegers.lean, nearlyUniformBelow_of_pow_le.
+-- Decompose the complete residue into the lower digits
+-- and a multiple of the modulus invisible to these digits.
+import modular.scalar_draw_operations
+
++ wx.blocks (n m : ℕ) (pm : 0<m) (f : ℕ → ℝ) :
+    (vx.map (vx.box (n*m)) (fun x => x%m)).total f=(n:ℝ)*(vx.box m).total f
+  have a := draw.rect n m pm (fun _ y => f y)
+  rw [sum_const.real] at a;exact a
+
+-> wx.identity (B : ScalarStage α β γ δ ε) (j n : ℕ) : Prop :=
+  ∃ v, (B.V.len v)^2=B.mass j ∧
+    ∀ z, B.accept j (vx.box n) z → B.V.inner v v≤B.V.inner v z
+
++ wx.whole (B : ScalarStage α β γ δ ε) (j n : ℕ) (s : tx.space B.V) (a : wx.identity B j n) :
+    vx.uniform B j (vx.box n) 0
+  obtain ⟨v,e,l⟩ := a
+  intro z hz;have k := l z hz
+  rw [rc.diag B.V s.1.1 s.1.2.1] at k
+  linarith [s.1.1.2.2.1 v z,sq_nonneg.real (B.V.dist v z)]
+
++ wx.remainder (B : ScalarStage α β γ δ ε) (j n m : ℕ) (s : tx.space B.V)
+    (a : vx.operations B j) (pn : 0<n) (pm : 0<m) (id : wx.identity B j (n*m))
+    (high : ∀ g : ℕ → ℕ, ∃ w, B.V.len w=0 ∧
+      B.accept j (vx.map (vx.box (n*m)) (fun x => m*g x)) w) :
+    vx.uniform B j (vx.box m) 0
+  intro y hy
+  obtain ⟨_,pull,add,_⟩ := a
+  obtain ⟨z,hz,e⟩ := pull (vx.map (vx.box (n*m)) (fun x => x%m)) m n pm pn rfl (wx.blocks n m pm) y hy
+  obtain ⟨w,nw,hw⟩ := high (fun x => x/m)
+  have along := add (vx.box (n*m)) (fun x => m*(x/m)) (fun x => x%m)
+    (by intro x;exact div_add_mod.nat x m) w z hw hz
+  have k := wx.whole B j _ s id _ along
+  rw [(tx.zero B.V s.1 w z nw).1,e] at k;exact k

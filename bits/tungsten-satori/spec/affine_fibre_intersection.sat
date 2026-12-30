@@ -1,0 +1,5 @@
+import modular.affine_fibre_intersection
+
+#axioms kz.finite
+#axioms kz.inter
+#axioms kz.cross

@@ -1,0 +1,42 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The same section criterion applies to the original
+-- triple, its inversion and all translated triples.
+import modular.parabolic_projected_fibres
+import modular.scalar_triple_interpolation
+
+-> kz.moving (D : ρ → FibreSite α σ τ η δ ω) (P : UnitPencil α δ) (F : ℕ → δ → α) (g : δ) (i : ℕ)
+    (x : α) (p u j : ℕ) (a d : ℝ) : Prop :=
+  ∃ T w, kz.triple D P F T w p ∧ (∃ k, ∀ n, k<n → F n g=F n w) ∧
+    T.lo=i ∧ yx.translate P.U T x p u j a P.N d
+
+-> kz.axes (D : ρ → FibreSite α σ τ η δ ω) (P : UnitPencil α δ) (F : ℕ → δ → α) (T : OrbitTriple α) (g : δ) (v : α)
+    (p u j : ℕ) (l d : ℝ) : Prop :=
+  ∃ up down w inf, T.up=P.U.scale P.N up ∧ T.down=P.U.scale P.N down ∧
+    yx.face P T.lo g (P.fibre g) ∧ yx.face P T.hi g inf ∧
+    P.U.inner v up=wx.band p u l j (fun t => t) ∧ P.U.inner w up=wx.band p u l (j+1) (fun t => t) ∧
+    yx.translate P.U T v p u j l P.N d ∧ kz.moving D P F g T.hi w p u j l d
+
+-> kz.frames (D : ρ → FibreSite α σ τ η δ ω) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α) : Prop :=
+  yx.base A.P (q^2) ∧ tx.problem A.Q (q^2) ∧ vx.regular (vx.probe A) ∧
+  tx.action A.S A.P A.Q (q^2) A.F ∧ 0<A.d ∧
+  (wx.interlace (wx.row p u a (j+1)) (wx.row p u a j) →
+    ∃ F T, kz.triple D A.P F T A.w p ∧ kz.axes D A.P F T A.w A.v p u j a A.d ∧
+      ∀ i<q^2, kz.moving D A.P F A.w (A.P.node i) (x i) p u j a A.d)
+
++ kz.moved (D : ρ → FibreSite α σ τ η δ ω) (P : UnitPencil α δ) (m : ℕ) (h : yx.base P m)
+    (F : ℕ → δ → α) (g : δ) (i : ℕ) (x : α) (p u j : ℕ) (a d : ℝ)
+    (s : kz.moving D P F g i x p u j a d) : yx.move P F g i x p u j a d
+  obtain ⟨T,w,r,f⟩ := s
+  exact ⟨T,w,kz.recover D P m h F T w p r,f⟩
+
++ kz.frame (D : ρ → FibreSite α σ τ η δ ω) (A : TaylorStage α β γ δ ε)
+    (p u j q : ℕ) (a : ℝ) (x : ℕ → α) (z : kz.frames D A p u j q a x) :
+    yx.frames A p u j q a x
+  obtain ⟨h,b,v,k,d,f⟩ := z
+  refine ⟨h,b,v,k,d,?_⟩;intro l
+  obtain ⟨F,T,s,axes,moves⟩ := f l
+  refine ⟨F,T,kz.recover D A.P _ h F T A.w p s,?_,?_⟩
+  · obtain ⟨up,down,w,inf,r,t,lo,hi,low,high,act,i⟩ := axes
+    exact ⟨up,down,w,inf,r,t,lo,hi,low,high,act,kz.moved D A.P _ h F A.w T.hi w p u j a A.d i⟩
+  intro i hi
+  exact kz.moved D A.P _ h F A.w (A.P.node i) (x i) p u j a A.d (moves i hi)

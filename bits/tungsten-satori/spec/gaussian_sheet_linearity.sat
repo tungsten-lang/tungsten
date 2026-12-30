@@ -1,0 +1,7 @@
+import modular.gaussian_sheet_linearity
+
+#axioms lm.sheet.add
+#axioms lm.both.add
+#axioms lm.both.zero
+#axioms lm.sheet.unit
+#axioms lm.both.unit

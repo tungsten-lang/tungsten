@@ -1,0 +1,17 @@
+-- A CM lattice has at least one embedding, so zero has zero norm.
+import number_theory.nf_lattice_count
+
++ ccm_norm.at_zero (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ)
+    (g : ℕ) (b : ℕ → ℂ) (lat : ccm_lattice E r J φ g b) :
+    ccm_norm r J φ complex.zero=0
+  obtain ⟨j,hj,mem,e⟩ := lat.id_mem
+  unfold ccm_norm
+  apply prod_eq_zero.real _ r j hj
+  rw [if_pos mem,cfield_aut.zero _ (lat.cm.aut j hj mem),complex.abs_zero,zero_mul.real]
+
++ ccm_norm.ne_zero (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ)
+    (g : ℕ) (b : ℕ → ℂ) (lat : ccm_lattice E r J φ g b) (x : ℂ) :
+    ccm_norm r J φ x≠0 ↔ x≠complex.zero
+  constructor
+  · intro h z;apply h;rw [z,ccm_norm.at_zero E r J φ g b lat]
+  intro h;have p := ccm_norm.pos E r J φ g b lat x h;linarith

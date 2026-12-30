@@ -1,0 +1,29 @@
+-- Triangularize a given finite basis by an integral right
+-- multiplier. The indices of the diagonal blocks multiply back
+-- to the original index, even when one block has size zero.
+import modular.finite_frame_generators
+import modular.finite_frame_volume_split
+
++ frame_ring.primitive.identity (E : ℂ → Prop) (F : frame_ring.base E) (n : ℕ)
+    (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (e : ∀ w, cfin_place w → cmat.eq_on n (A w) cmat.id) :
+    frame_ring.primitive E n n A
+  have id := frame_ring.matrix.id E F n
+  refine ⟨?_,fun _ => cmat.id,id,?_⟩
+  · apply frame_ring.matrix.match_rect E n n _ _ id
+    intro w fw i hi j hj; exact (e w fw i hi j hj).symm
+  intro w fw i hi j hj; rw [cmat.mul_id_left n _ i j hi]; exact e w fw i hi j hj
+
++ clmn.frame_index.triangular (d N m p k : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (size : m=p+k) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.frame (cm_field d N) m m A)
+    (t : ℝ) (idx : clmn.frame_index (cm_field d N) m A t) :
+    let E := cm_field d N in
+    ∃ B R x y, fher.upper m B ∧ fher.frame E m m B ∧ frame_ring.matrix E m m R ∧
+      (∀ w, cfin_place w → cmat.eq_on m (cmat.mul m (A w) (R w)) (B w)) ∧
+      fher.frame E p p B ∧ fher.frame E k k (fher.corner p B) ∧
+      clmn.frame_index E p B x ∧ clmn.frame_index E k (fher.corner p B) y ∧ t=x*y
+  obtain ⟨I,v,inv,vol,one,right,left⟩ := clmn.frame_index.inverse d N m ok A a t idx
+  have id := frame_ring.primitive.identity _ F m (frame_ring.prod m I A) (by intro w fw; exact left w)
+  have lat : fher.lattice_volume (cm_field d N) m m I t := by exact ⟨A,⟨a,id⟩,idx⟩
+  obtain ⟨B,x,y,bas,up,_,h,g,ix,iy,e⟩ := fher.lattice_volume.split d N m m p k ok F size I inv t lat
+  obtain ⟨R,int,eq⟩ := (fher.generators.read _ m m I A B left right).mp bas.2.mat
+  exact ⟨B,R,x,y,up,bas.1,int,eq,h,g,ix,iy,e⟩

@@ -1,0 +1,4 @@
+import modular.tapered_node_block
+
+#axioms amp.node_residual.sum
+#axioms amp.node_residual_total.bound

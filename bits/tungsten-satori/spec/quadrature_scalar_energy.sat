@@ -1,0 +1,5 @@
+import modular.quadrature_scalar_energy
+
+#axioms cmat.tensor_family.unitary
+#axioms cmat.scalar_trace.lower
+#axioms amp.invariant.energy

@@ -1,0 +1,3 @@
+import modular.graded_diagonal_closure
+
+#axioms fgl.diagonal.closed

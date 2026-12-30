@@ -1,0 +1,9 @@
+-- The coefficient box allows a closed transition region of width one.
+import modular.bessel_capped_orbit
+
++ bframe.cut_margin (r : ℕ) (b : ℝ) (base : 16≤b) (big : (r:ℝ)≤b) :
+    2*sqrt (r:ℝ)*b+1≤b^2
+  have h : 4*sqrt (r:ℝ)≤b+4
+    nlinarith [sq_sqrt (r:ℝ) (cast_nonneg.real r),sq_nonneg.real (sqrt (r:ℝ)-2)]
+  have le : 2*sqrt (r:ℝ)+1≤b := by linarith
+  nlinarith [mul_le_mul_of_nonneg_right.real _ _ b le (by linarith)]

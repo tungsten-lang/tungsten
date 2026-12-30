@@ -1,0 +1,57 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The cutoff can include or omit its endpoint. All masks are
+-- literal weights in the existing chart, even at isolated points.
+import modular.finite_step_predicates
+import modular.gaussian_ray_directions
+
+-> sx.mask (k : ℕ) (A : ℝ → Prop) (j : ℕ) (x : ℝ) : ℝ :=
+  if j=k ∧ 1<x ∧ x≤10 then sx.bit A x else 0
+
+-> sx.up (A : ℝ → Prop) : Prop := sx.legal A ∧ ∀ x y, x≤y → A x → A y
+-> sx.down (A : ℝ → Prop) : Prop := sx.legal A ∧ ∀ x y, x≤y → A y → A x
+
++ sx.slope (k : ℕ) (A : ℝ → Prop) (h : sx.legal A) (a : ℝ) (p : 0≤a) :
+    pw.good (fun j x => if j=k ∧ 1<x ∧ x≤10 ∧ A x then a*x else 0)
+  have n : ∀ x, 0≤sx.bit A x
+    intro x;unfold sx.bit;by_cases t : A x
+    · rw [if_pos t];linarith
+    rw [if_neg t];linarith
+  have e : (fun j x => if j=k ∧ 1<x ∧ x≤10 ∧ A x then a*x else 0)=pw.atom k a (sx.bit A)
+    funext j;funext x;unfold pw.atom sx.bit
+    by_cases l : A x
+    · simp [l]
+    simp [l]
+  rw [e];exact pw.single k a _ p h n
+
++ sx.constant (k : ℕ) (A : ℝ → Prop) (h : sx.legal A) (b : ℝ) (p : 0≤b) :
+    pw.good (fun j x => if j=k ∧ 1<x ∧ x≤10 ∧ A x then b else 0)
+  have t := pw.const b p
+  have v := pw.cut _ _ t (pw.cut _ _ t (sx.slope k A h b p))
+  have e : pw.sub (fun _ _ => b) (pw.sub (fun _ _ => b)
+      (fun j x => if j=k ∧ 1<x ∧ x≤10 ∧ A x then b*x else 0))=
+      (fun j x => if j=k ∧ 1<x ∧ x≤10 ∧ A x then b else 0)
+    funext j;funext x;unfold pw.sub
+    by_cases l : j=k ∧ 1<x ∧ x≤10 ∧ A x
+    · simp only [if_pos l];by_cases u : b*x≤b
+      · rw [if_pos u,if_pos (by nlinarith [l.2.1])];nlinarith [l.2.1]
+      rw [if_neg u,if_pos p];ring
+    simp only [if_neg l];rw [if_pos p,if_pos (by linarith)];ring
+  rw [e] at v;exact v
+
++ sx.mask.good (k : ℕ) (A : ℝ → Prop) (h : sx.legal A) : pw.good (sx.mask k A)
+  have e : sx.mask k A=(fun j x => if j=k ∧ 1<x ∧ x≤10 ∧ A x then (1:ℝ) else 0)
+    funext j;funext x;unfold sx.mask sx.bit;by_cases l : A x
+    · simp [l]
+    simp [l]
+  rw [e];exact sx.constant k A h 1 (by linarith)
+
++ sx.band (k : ℕ) (A B : ℝ → Prop) :
+    (fun j u => sx.mask k (fun x => A x ∧ B x) j u+sx.mask k (fun x => A x ∧ ¬ B x) j u)=sx.mask k A
+  funext j;funext u;unfold sx.mask;by_cases p : j=k ∧ 1<u ∧ u≤10
+  · simp only [if_pos p];unfold sx.bit
+    by_cases a : A u
+    · rw [if_pos a];by_cases b : B u
+      · rw [if_pos (by exact ⟨a,b⟩),if_neg (by intro q;exact q.2 b)];ring
+      rw [if_neg (by intro q;exact b q.2),if_pos (by exact ⟨a,b⟩)];ring
+    rw [if_neg a,if_neg (by intro t;exact a t.1),if_neg (by intro t;exact a t.1)];ring
+  simp only [if_neg p];ring

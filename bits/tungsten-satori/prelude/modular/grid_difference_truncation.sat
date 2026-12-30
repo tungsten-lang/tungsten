@@ -1,0 +1,44 @@
+-- Truncation commutes with the signed comparison after splitting
+-- into the inside and the outside. Estimate the latter in total variation.
+import modular.chart_weight_bounds
+
+-> amp.outside (B : β → Prop) (F : β → ℂ) (u : β) : ℂ :=
+  if B u then complex.zero else F u
+
++ amp.cell_value.split (C B : β → Prop) (F : β → ℂ) (u : β) :
+    amp.cell_value C F u=complex.add (amp.cell_value C (amp.cell_value B F) u)
+      (amp.cell_value C (amp.outside B F) u)
+  unfold amp.cell_value amp.outside
+  by_cases c : C u
+  · simp only [if_pos c]; by_cases h : B u
+    · simp only [if_pos h]; ring
+    simp only [if_neg h]; ring
+  simp only [if_neg c]; ring
+
++ amp.grid_difference.split (inv : α → α) (pull : α → β → β) (C G : β → Prop)
+    (k l : ℕ) (X Y : ℕ → β) (q r : ℕ → ℂ) (F : β → ℂ) (B : β → Prop) (a : α) :
+    amp.grid_difference inv pull C G k l X Y q r F a=
+    complex.add (amp.grid_difference inv pull C G k l X Y q r (amp.cell_value B F) a)
+      (amp.grid_difference inv pull C G k l X Y q r (amp.outside B F) a)
+  have eq : ∀ x y z w : ℂ, complex.add (complex.sub x y) (complex.sub z w)=complex.sub (complex.add x z) (complex.add y w)
+    intro x y z w; ring
+  unfold amp.grid_difference amp.chart_sum
+  rw [eq,←csum.add,←csum.add]; congr 1
+  · apply csum.congr; intro b hb
+    rw [amp.cell_value.split C B F (X b)]; ring
+  apply csum.congr; intro b hb
+  rw [amp.cell_value.split C B F (pull (inv a) (Y b))]; ring
+
++ amp.grid_difference.abs (n : ℕ) (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (P : ℕ → ℕ → α → Prop) (h : amp.atlas n D one mul inv P)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : ((ℕ × β) → Prop) → ℕ × β) (i j : ℕ) (hi : i<n) (hj : j<n)
+    (k l : ℕ) (X Y : ℕ → β) (q r : ℕ → ℂ) (C : β → Prop) (F : β → ℂ)
+    (M : ℝ) (left : (∑ b<k, complex.abs (q b))=M) (right : (∑ b<l, complex.abs (r b))=M)
+    (B : ℝ) (nn : 0≤B) (bound : ∀ u, C u → complex.abs (F u)≤B)
+    (ab : ∀ u, cfam_abs (fun a => P j i a ∧ C (pull a u)) (fun a => F (pull a u)) B) :
+    cfam_abs (P i j) (amp.grid_difference inv pull C (amp.class_cell n D P pull pick j) k l X Y q r F) (M*B+M*B)
+  have p := amp.chart_sum.outgoing n D one mul inv g P h pull act pick i j hi hj k X q C F B nn bound
+  have v := amp.chart_sum.incoming n D one mul inv g P h i j hi hj l Y r (amp.class_cell n D P pull pick j) pull C F B nn ab
+  rw [left] at p; rw [right] at v
+  exact cfam_abs.sub _ _ _ _ _ p v

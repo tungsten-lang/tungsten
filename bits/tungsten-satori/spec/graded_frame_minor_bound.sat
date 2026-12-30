@@ -1,0 +1,5 @@
+import modular.graded_frame_minor_bound
+
+#axioms cuwa.power_rank
+#axioms cuwa.product_radius.minor
+#axioms csbe.bounded_matrix.minor

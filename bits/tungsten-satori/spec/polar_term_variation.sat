@@ -1,0 +1,5 @@
+import modular.polar_term_variation
+
+#axioms dsnear.labels.lowest_int
+#axioms hmat.weight_minors.unit_disk
+#axioms dsnear.polar.term.gap

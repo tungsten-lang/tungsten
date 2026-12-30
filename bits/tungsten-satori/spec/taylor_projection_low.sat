@@ -1,0 +1,17 @@
+import modular.taylor_projection_low
+
+#axioms ae.low
+#axioms ae.top
+#axioms ae.jet_value
+#axioms ae.interpolate
+#axioms ae.mem
+#axioms ae.null
+#axioms ae.trivial
+#axioms ae.dimension
+#axioms ae.sum
+#axioms ae.gap
+#axioms ae.rank
+#axioms ae.nonpos
+#axioms ae.mono
+#axioms ae.disjoint
+#axioms ae.mean

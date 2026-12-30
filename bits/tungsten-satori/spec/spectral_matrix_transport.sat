@@ -1,0 +1,7 @@
+import modular.spectral_matrix_transport
+
+#axioms spectral.coordinates
+#axioms spectral.transport_inner
+#axioms spectral.transport_outer
+#axioms spectral.image.exists
+#axioms spectral.image.intertwines

@@ -1,0 +1,6 @@
+import modular.aligned_period_inner
+
+#axioms lm.rows.blank
+#axioms lm.rows.add
+#axioms lm.form.add
+#axioms lm.sum

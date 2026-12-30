@@ -1,0 +1,7 @@
+import modular.affine_power_substitution
+
+#axioms ez.inflate
+#axioms ez.power_next
+#axioms ez.power_length
+#axioms ez.stride
+#axioms ez.silence

@@ -1,0 +1,4 @@
+import modular.graded_axis_decay
+
+#axioms cuwa.axis_decay
+#axioms cuwa.axis_decay.cost

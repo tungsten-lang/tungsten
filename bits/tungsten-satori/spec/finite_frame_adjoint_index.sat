@@ -1,0 +1,6 @@
+import modular.finite_frame_adjoint_index
+
+#axioms fher.frame.star
+#axioms clmn.tests.conjugate
+#axioms clmn.npow.conjugate
+#axioms clmn.frame_index.star

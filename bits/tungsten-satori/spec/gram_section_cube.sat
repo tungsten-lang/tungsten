@@ -1,0 +1,5 @@
+import modular.gram_section_cube
+
+#axioms sgrid.gram.center
+#axioms sgrid.axis.range
+#axioms sgrid.gram.near

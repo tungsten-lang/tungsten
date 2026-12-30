@@ -1,0 +1,28 @@
+-- Eliminate the common tail without assuming invertibility of the minor.
+import modular.frame_tail_columns
+
++ cmat.tail_column.det (n d : ℕ) (le : d≤n) (Q T : ℕ → ℕ → ℂ)
+    (tail : ∀ j<n, d≤j → ∃ y, cmat.tail_column n d j Q T y) :
+    complex.abs (cmat.det d (cmat.mul n Q T))=complex.abs (cmat.det d Q)*complex.abs (cmat.det n T)
+  obtain ⟨U,u,keep,col⟩ := cmat.tail_column.basis n d Q T tail
+  set X := cmat.mul n (cmat.replace_rows d Q cmat.id) (cmat.mul n T U) with hX
+  set W := fun i j => X (d+i) (d+j) with hW
+  have unit : complex.abs (cmat.det (n-d) W)=1
+    apply cmat.abs_det.upper
+    · intro i hi j hj lt; rw [hW,hX]
+      exact (cmat.tail_column.read n d Q T U (d+j) (col (d+j) (by omega) (by omega))).2.1 (d+i) (by omega) (by omega) (by omega)
+    intro i hi; rw [hW,hX]
+    exact (cmat.tail_column.read n d Q T U (d+i) (col (d+i) (by omega) (by omega))).2.2 (by omega) (by omega)
+  have split : cmat.det (d+(n-d)) X=complex.mul (cmat.det d (cmat.mul n Q T)) (cmat.det (n-d) W)
+    apply cmat.det_lower_split
+    · intro i hi j hj; rw [hX,cmat.replace_rows.top n d Q _ i j hi]
+      apply cmat.mul_congr_right; intro t ht
+      exact cmat.mul.fixed_column n j (by omega) T U (keep j hj) t
+    · intro i hi j hj; rw [hX]
+      exact (cmat.tail_column.read n d Q T U (d+j) (col (d+j) (by omega) (by omega))).1 i hi
+    intro i hi j hj; rw [hW]
+  have h : d+(n-d)=n := by omega
+  rw [h] at split
+  have one : complex.abs (cmat.det n X)=complex.abs (cmat.det d (cmat.mul n Q T))
+    rw [split,complex.abs_mul,unit,mul_one.real]
+  rw [←one,hX,cmat.det_mul,cmat.det_mul,cmat.replace_rows.leading_det n d le Q,complex.abs_mul,complex.abs_mul,u,mul_one.real]

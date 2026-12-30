@@ -1,0 +1,50 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- In normalized period coordinates u lies in (1,p]. Reading
+-- the bounded chart uses the inverse of the affine rescaling.
+import modular.logarithmic_affine_products
+import modular.period_profile_pullback
+
+-> lm.read (p : ℕ) (u : ℝ) : ℝ := sx.coord (1/sx.width p) u
+-> lm.term (p k : ℕ) (d e : ℕ → ℝ → ℝ) (u : ℝ) : ℝ :=
+  d k (lm.read p u)*e k (lm.read p u)*(1/u)
+-> lm.sheet (p k : ℕ) (d e : ℕ → ℝ → ℝ) : ℝ := darboux.integral 1 (p:ℝ) (lm.term p k d e)
+-> lm.both (p : ℕ) (d e : ℕ → ℝ → ℝ) : ℝ := lm.sheet p 0 d e+lm.sheet p 1 d e
+
++ lm.one (p : ℕ) (hp : 1<p) : 1<(p:ℝ)
+  have t := (cast_lt.real 1 p).mpr hp;rw [cast_one.real] at t;exact t
+
++ lm.inverse (p : ℕ) (hp : 1<p) (u : ℝ) : sx.coord (sx.width p) (lm.read p u)=u
+  have t := (sx.coord.ends p hp).1
+  unfold lm.read sx.coord;field_simp <;> linarith
+
++ lm.range (p : ℕ) (hp : 1<p) (u : ℝ) (l : 1<u) (r : u≤(p:ℝ)) :
+    1<lm.read p u ∧ lm.read p u≤10
+  obtain ⟨t,a,b⟩ := sx.coord.ends p hp
+  have v := lm.inverse p hp u
+  constructor
+  · unfold sx.coord at a v;nlinarith
+  by_contra bad;have e := sx.coord.strict (sx.width p) 10 (lm.read p u) t (by linarith)
+  linarith
+
++ lm.integral (p k : ℕ) (hp : 1<p) (d e : ℕ → ℝ → ℝ) (h : pw.good d) (v : pw.good e) :
+    darboux.has_integral (lm.term p k d e) 1 (p:ℝ) (lm.sheet p k d e)
+  have t : 0<1/sx.width p := div_pos.real _ _ (by linarith) (sx.coord.ends p hp).1
+  have l := fa.compose _ t _ (pw.affine d h k)
+  have r := fa.compose _ t _ (pw.affine e v k)
+  obtain ⟨I,w⟩ := lm.product _ _ l r 1 (p:ℝ) (by linarith) (by linarith [lm.one p hp])
+  have q : darboux.has_integral (lm.term p k d e) 1 (p:ℝ) I := w
+  have x := darboux.integral_agrees;unfold darboux.agrees at x
+  unfold lm.sheet;rw [x _ _ _ _ q];exact q
+
++ lm.sheet.off (p k : ℕ) (hp : 1<p) (d e : ℕ → ℝ → ℝ) (t : ℝ)
+    (z : ∀ x, x≠t → d k x*e k x=0) : lm.sheet p k d e=0
+  have h : ∀ u, u≠sx.coord (sx.width p) t → lm.term p k d e u=0
+    intro u v
+    have n : lm.read p u≠t := by intro w;apply v;rw [←w,lm.inverse p hp]
+    unfold lm.term;rw [z _ n,zero_mul.real]
+  have a := darboux.integral_agrees;unfold darboux.agrees at a
+  exact a _ _ _ _ (lm.spike _ 1 (p:ℝ) _ (by linarith [lm.one p hp]) h)
+
++ lm.disjoint (p : ℕ) (hp : 1<p) (d e : ℕ → ℝ → ℝ) (t : ℝ)
+    (z : ∀ k x, x≠t → d k x*e k x=0) : lm.both p d e=0
+  unfold lm.both;rw [lm.sheet.off p 0 hp d e t (z 0),lm.sheet.off p 1 hp d e t (z 1),zero_add.real]

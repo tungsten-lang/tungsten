@@ -1,0 +1,96 @@
+-- Estimate a weighted sum by grouping the summands by
+-- a label. Only the label weights need to be nonnegative.
+import adelic
+import determinant
+
++ label_sum.split (n L : ℕ) (k : ℕ → ℕ) (f x : ℕ → ℝ)
+    (valid : ∀ i<n, k i<L) :
+    (∑ i<n, x i*f (k i))=∑ v<L, (∑ i<n, if k i=v then x i else 0)*f v
+  have e : (∑ i<n, x i*f (k i))=∑ i<n, ∑ v<L, (if k i=v then x i else 0)*f v
+    apply sum_below.congr; intro i hi
+    rw [←sum_below.single.real (fun v => x i*f v) L (k i) (valid i hi)]
+    apply sum_below.congr; intro v hv
+    by_cases hit : v=k i
+    · rw [if_pos hit,if_pos hit.symm,mul_one.real]
+    rw [if_neg hit,if_neg (by omega),mul_zero.real,zero_mul.real]
+  rw [e,sum_swap_real]
+  apply sum_below.congr; intro v hv; rw [sum_mul_const.real]
+
++ label_sum.bound (n L : ℕ) (k : ℕ → ℕ) (f x : ℕ → ℝ) (C : ℝ)
+    (valid : ∀ i<n, k i<L) (nn : ∀ v<L, 0≤f v)
+    (cap : ∀ v<L, (∑ i<n, if k i=v then x i else 0)≤C) :
+    (∑ i<n, x i*f (k i))≤C*(∑ v<L, f v)
+  rw [label_sum.split n L k f x valid,←sum_const_mul.real]
+  apply sum_le.real; intro v hv
+  exact mul_le_mul_of_nonneg_right.real _ _ _ (cap v hv) (nn v hv)
+-- The label ranges can vary. A bound on each joint
+-- fibre suffices, even when not every tuple occurs.
++ label_sum.product (n d : ℕ) (L : ℕ → ℕ) (k : ℕ → ℕ → ℕ) (f : ℕ → ℕ → ℝ)
+    (x : ℕ → ℝ) (C : ℝ)
+    (valid : ∀ j<d, ∀ i<n, k i j<L j) (nn : ∀ j<d, ∀ v<L j, 0≤f j v)
+    (cap : ∀ S : ℕ → Prop, (∀ i<n, ∀ t<n, S i → S t → ∀ j<d, k i j=k t j) →
+      (∑ i<n, if S i then x i else 0)≤C) :
+    (∑ i<n, x i*real_prod d (fun j => f j (k i j)))≤C*real_prod d (fun j => ∑ v<L j, f j v)
+  have step : ∀ r, r≤d → ∀ P : ℕ → Prop,
+      (∀ i<n, ∀ t<n, P i → P t → ∀ j<d, r≤j → k i j=k t j) →
+      (∑ i<n, (if P i then x i else 0)*real_prod r (fun j => f j (k i j)))≤C*real_prod r (fun j => ∑ v<L j, f j v)
+    intro r; induction r with h P e m ih h P e
+    · simp only [real_prod.zero,mul_one.real]
+      exact cap P (by intro i hi t ht pi pt j hj; exact e i hi t ht pi pt j hj (by omega))
+    rw [succ_eq_add_one.nat] at h e ⊢
+    have v : ∀ u<L m,
+        (∑ i<n, if k i m=u then (if P i then x i else 0)*real_prod m (fun j => f j (k i j)) else 0)≤
+        C*real_prod m (fun j => ∑ t<L j, f j t)
+      intro u hu
+      have sub : ∀ i<n, ∀ t<n, (k i m=u ∧ P i) → (k t m=u ∧ P t) → ∀ j<d, m≤j → k i j=k t j
+        intro i hi t ht pi pt j hj mj; by_cases eq : j=m
+        · rw [eq,pi.1,pt.1]
+        exact e i hi t ht pi.2 pt.2 j hj (by omega)
+      have small := ih (by omega) (fun i => k i m=u ∧ P i) sub
+      have same : (∑ i<n, if k i m=u then (if P i then x i else 0)*real_prod m (fun j => f j (k i j)) else 0)=
+          ∑ i<n, (if k i m=u ∧ P i then x i else 0)*real_prod m (fun j => f j (k i j))
+        apply sum_below.congr; intro i hi
+        by_cases hit : k i m=u
+        · rw [if_pos hit]; by_cases yes : P i
+          · have both : k i m=u ∧ P i := ⟨hit,yes⟩
+            rw [if_pos yes,if_pos both]
+          have no : ¬(k i m=u ∧ P i) := by intro both; exact yes both.2
+          rw [if_neg yes,if_neg no]
+        have no : ¬(k i m=u ∧ P i) := by intro both; exact hit both.1
+        rw [if_neg hit,if_neg no,zero_mul.real]
+      rw [same]; exact small
+    simp only [real_prod.succ,←mul_assoc.real]
+    exact label_sum.bound n (L m) (fun i => k i m) (f m) (fun i => (if P i then x i else 0)*real_prod m (fun j => f j (k i j))) _ (valid m (by omega)) (nn m (by omega)) v
+  have h := step d (by omega) (fun _ => True) (by intro i hi t ht pi pt j hj dj; omega)
+  have yes : True := by trivial
+  simp only [if_pos yes] at h; exact h
++ label_sum.at_most_one (n : ℕ) (S : ℕ → Prop) (x : ℕ → ℝ) (C : ℝ) (nc : 0≤C)
+    (single : ∀ i<n, ∀ t<n, S i → S t → i=t) (cap : ∀ i<n, S i → x i≤C) :
+    (∑ i<n, if S i then x i else 0)≤C
+  by_cases hit : ∃ t<n, S t
+  · obtain ⟨t,ht,st⟩ := hit
+    have e : (∑ i<n, if S i then x i else 0)=∑ i<n, x i*(if i=t then 1 else 0)
+      apply sum_below.congr; intro i hi
+      by_cases h : S i
+      · rw [if_pos h,if_pos (single i hi t ht h st),mul_one.real]
+      have ne : i≠t := by intro eq; apply h; rw [eq]; exact st
+      rw [if_neg h,if_neg ne,mul_zero.real]
+    rw [e,sum_below.single.real x n t ht]; exact cap t ht st
+  have zero : (∑ i<n, if S i then x i else 0)=0
+    apply sum_below.eq_zero.real; intro i hi
+    have no : ¬S i := by intro yes; exact hit ⟨i,hi,yes⟩
+    rw [if_neg no]
+  rw [zero]; exact nc
+
++ label_sum.injective (n d : ℕ) (L : ℕ → ℕ) (k : ℕ → ℕ → ℕ) (f : ℕ → ℕ → ℝ)
+    (valid : ∀ j<d, ∀ i<n, k i j<L j) (nn : ∀ j<d, ∀ v<L j, 0≤f j v)
+    (inj : ∀ i<n, ∀ t<n, (∀ j<d, k i j=k t j) → i=t) :
+    (∑ i<n, real_prod d (fun j => f j (k i j)))≤real_prod d (fun j => ∑ v<L j, f j v)
+  have cap : ∀ S : ℕ → Prop, (∀ i<n, ∀ t<n, S i → S t → ∀ j<d, k i j=k t j) →
+      (∑ i<n, if S i then (1:ℝ) else 0)≤1
+    intro S h
+    apply label_sum.at_most_one n S (fun _ => 1) 1 (by norm_num)
+    · intro i hi t ht si st; exact inj i hi t ht (h i hi t ht si st)
+    intro i hi si; linarith
+  have h := label_sum.product n d L k f (fun _ => 1) 1 valid nn cap
+  simp only [one_mul.real] at h; exact h

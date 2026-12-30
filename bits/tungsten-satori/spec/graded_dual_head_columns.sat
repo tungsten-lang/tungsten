@@ -1,0 +1,4 @@
+import modular.graded_dual_head_columns
+
+#axioms cuwa.dual_columns.rep
+#axioms cuwa.dual_columns.read

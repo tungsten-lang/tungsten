@@ -1,0 +1,4 @@
+import modular.tensor_dimension_power
+
+#axioms fg.pi_card.nat_prod
+#axioms fg.pi_card.power

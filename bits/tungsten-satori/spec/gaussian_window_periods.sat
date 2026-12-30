@@ -1,0 +1,7 @@
+import modular.gaussian_window_periods
+
+#axioms gi.periods.add
+#axioms gi.periods.stack
+#axioms gi.periods.ladder
+#axioms gi.periods.separate
+#axioms gi.sheet.mass

@@ -1,0 +1,52 @@
+-- A product budget bounds every swept region without requiring a common local radius.
+import modular.finite_subproduct
+import modular.swept_density_window
+import modular.product_moment_comparison
+
++ real_prod.dominate_entry (n : ℕ) (x : ℕ → ℝ) :
+    (∀ j<n, 1≤x j) → ∀ i<n, x i≤real_prod n x
+  intro big i hi
+  have b := real_prod.injection_le 1 n (fun j => i) x big (by intro j hj;exact hi) (by intro p hp q hq eq;omega)
+  rw [real_prod.const_eq_pow,pow_one.real] at b;exact b
+
++ cmat.swept_cutoff.radius (M : ℝ) (e : ℕ) (big : 2≤M) :
+    2*(M^e*(M^100+2))≤M^(e+102)
+  have a := pow_le_pow_right.real M 1 100 (by linarith) (by omega)
+  rw [pow_one.real] at a
+  have b : 2*(M^100+2)≤M^100*M^2
+    have p : 4≤M^2 := by nlinarith
+    have u := mul_le_mul_of_nonneg_left.real 4 (M^2) (M^100) p (by linarith)
+    linarith
+  have u := mul_le_mul_of_nonneg_left.real _ _ (M^e) b (pow_nonneg.real M e (by linarith))
+  have eq : e+102=e+(100+2) := by omega
+  rw [eq,pow_add.real,pow_add.real M 100 2];linarith
+
++ fgl.arch.swept_density.inside (N n : ℕ) (M : ℕ → ℝ) (Ω : ℕ → (ℕ → ℕ → ℂ) → Prop)
+    (e : ℕ) (K : ℝ) (high : ∀ t<euler_totient N, 2≤M t)
+    (size : ∀ t<euler_totient N, ∀ X, Ω t X → cmat.double_ball n ((M t)^e) X)
+    (room : (real_prod (euler_totient N) M)^(e+102)≤K) :
+    ∀ x, fgl.arch.swept_density N n (fun t => (M t)^100) Ω x≠0 → fgl.bounded_sample N n (K/2) x
+  intro x live i hi
+  have nz : cmat.swept_cutoff n (Ω i) ((M i)^100) (x i)≠0
+    intro z;apply live;unfold fgl.arch.swept_density
+    exact clic.real_prod_zero (euler_totient N) (fun t => cmat.swept_cutoff n (Ω t) ((M t)^100) (x t)) i hi z
+  have hit := cmat.swept_cutoff.support n (Ω i) ((M i)^100) (x i) nz
+  obtain ⟨nx,a,c⟩ := cmat.swept_ball.bound n ((M i)^100+2) ((M i)^e) (Ω i) (size i hi) (x i) hit
+  have one : ∀ t<euler_totient N, 1≤M t := by intro t ht;linarith [high t ht]
+  have lim := real_prod.dominate_entry (euler_totient N) M one i hi
+  have u := pow_le_pow_left.real (M i) _ (e+102) (by linarith [high i hi]) lim
+  have bound := cmat.swept_cutoff.radius (M i) e (high i hi)
+  exact ⟨nx,by linarith,by linarith⟩
+
++ amp.test_accuracy.reverse (f : ℕ) (n : ℕ → ℕ) (Y : ℕ → ℕ → α) (d : ℕ → ℕ → ℝ)
+    (F : AmpRule (ℕ → α)) (b : ℕ → ℝ) (L h : ℝ) (E : ℕ → α → ℝ)
+    (test : amp.test_accuracy f n Y d F b L h (fun t z => complex.of_real (E t z))) :
+    L*real_prod f (fun t => ∑ i<n t, d t i*E t (Y t i))≤
+      (∑ i<F.size, b i*real_prod f (fun t => E t (F.point i t)))+h
+  unfold amp.test_accuracy at test
+  rw [amp.product_test.real f E,amp.quad.real] at test
+  have eq : ∀ t, amp.quad (n t) (Y t) (d t) (fun z => complex.of_real (E t z))=complex.of_real (∑ i<n t, d t i*E t (Y t i))
+    intro t;exact amp.quad.real (n t) (Y t) (d t) (E t)
+  simp only [eq] at test
+  rw [cprod_c.of_real,←real_prod.eq_prod_below,←complex.of_real_mul,←complex.of_real_sub,complex.abs_of_real] at test
+  linarith [neg_le_abs.real ((∑ i<F.size, b i*real_prod f (fun t => E t (F.point i t)))-L*real_prod f (fun t => ∑ i<n t, d t i*E t (Y t i)))]

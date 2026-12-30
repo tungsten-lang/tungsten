@@ -1,0 +1,52 @@
+-- Choose one representative of each tuple of finite matrices.
+import modular.arch_right_displacements
+
+prop_structure fgl.arch.projection (N n : ℕ) (ρ : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ) :=
+  entry : ∀ X i, i<euler_totient N → cmat.eq_on n (ρ X i) (X i)
+  unique : ∀ X Y, (∀ i<euler_totient N, cmat.eq_on n (X i) (Y i)) → ρ X=ρ Y
+
++ fgl.arch.projection.of_origin (p N n : ℕ) (A : Mat n n)
+    (h : ∀ i<euler_totient N, cmat.eq_on n (fgl.arch p N n A (fun _ => cmat.id) i) cmat.id) :
+    fgl.arch.projection N n (fgl.arch p N n A)
+  constructor
+  · intro X i hi
+    have a := fgl.arch.acts_at p N n i A (fun _ => cmat.id) hi
+    have b : cmat.eq_on n (ckgp.emb_fam p N A i) cmat.id
+      intro j hj k hk
+      have t := a j hj k hk; rw [cmat.mul_id_right n _ j k hk,h i hi j hj k hk] at t; exact t.symm
+    have c := cmat.mul_eq_on n _ _ _ _ b (cmat.eq_on_refl n (X i))
+    intro j hj k hk; rw [fgl.arch.acts_at p N n i A X hi j hj k hk,c j hj k hk,cmat.mul_id_left n _ j k hj]
+  intro X Y e
+  funext i; funext j; funext k; unfold fgl.arch
+  by_cases b : i<euler_totient N ∧ j<n ∧ k<n
+  · rw [if_pos b,if_pos b]
+    exact cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (ckgp.emb_fam p N A i)) (e i b.1) j b.2.1 k b.2.2
+  rw [if_neg b,if_neg b]
+
+-> fgl.arch.turn (n : ℕ) (ρ : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ) (A X : ℕ → ℕ → ℕ → ℂ) : ℕ → ℕ → ℕ → ℂ :=
+  ρ (fun i => cmat.mul n (A i) (X i))
+
++ fgl.arch.turn.back (N n : ℕ) (ρ : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ) (proj : fgl.arch.projection N n ρ)
+    (A B : ℕ → ℕ → ℕ → ℂ) (inv : ∀ i<euler_totient N, cmat.eq_on n (cmat.mul n (B i) (A i)) cmat.id)
+    (X : ℕ → ℕ → ℕ → ℂ) (fix : ρ X=X) :
+    fgl.arch.turn n ρ B (fgl.arch.turn n ρ A X)=X
+  have eq : fgl.arch.turn n ρ B (fgl.arch.turn n ρ A X)=ρ X
+    unfold fgl.arch.turn; apply proj.unique; intro i hi
+    have a := proj.entry (fun j => cmat.mul n (A j) (X j)) i hi
+    have b := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (B i)) a
+    have c := cmat.mul_eq_on n _ _ _ _ (inv i hi) (cmat.eq_on_refl n (X i))
+    intro j hj k hk
+    rw [b j hj k hk,←cmat.mul_assoc,c j hj k hk,cmat.mul_id_left n _ j k hj]
+  rw [eq,fix]
+
++ fgl.arch.turn.step (N n : ℕ) (ρ : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ) (proj : fgl.arch.projection N n ρ)
+    (Z : ℕ → (ℕ → ℕ → ℂ) → Prop) (A X Y : ℕ → ℕ → ℕ → ℂ)
+    (h : fgl.arch.step N n Z X Y) :
+    fgl.arch.step N n Z (fgl.arch.turn n ρ A X) (fgl.arch.turn n ρ A Y)
+  intro i hi; obtain ⟨u,hu,e⟩ := h i hi; refine ⟨u,hu,?_⟩
+  have r := proj.entry (fun j => cmat.mul n (A j) (Y j)) i hi
+  have l := proj.entry (fun j => cmat.mul n (A j) (X j)) i hi
+  have a := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (A i)) e
+  have b := cmat.mul_eq_on n _ _ _ _ l (cmat.eq_on_refl n u)
+  unfold fgl.arch.turn; intro j hj k hk
+  rw [r j hj k hk,a j hj k hk,b j hj k hk,cmat.mul_assoc]

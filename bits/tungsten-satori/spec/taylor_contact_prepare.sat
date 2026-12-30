@@ -1,0 +1,15 @@
+import modular.taylor_contact_prepare
+
+#axioms ad.prepare
+#axioms ad.dot
+#axioms ad.pull
+#axioms ad.base
+#axioms ad.move_zero
+#axioms ad.preserve
+#axioms ad.weights
+#axioms ad.axes
+#axioms ad.shift_base
+#axioms ad.rotate
+#axioms ad.seed
+#axioms ad.shift
+#axioms ad.translate

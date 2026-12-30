@@ -1,0 +1,26 @@
+-- Any partial sum containing the specified core has error at most
+-- the absolute mass on its complement.
+import modular.tight_family_limit
+
++ cfam_sum.core_error (P : α → Prop) (f : α → ℂ) (s : ℂ) (sum : cfam_sum P f s)
+    (K : ℕ) (x : ℕ → α) (B : ℝ) (tail : cfam_abs (fun a => P a ∧ ¬cfs.mem K x a) f B)
+    (M : ℕ) (y : ℕ → α) (hy : cfam_list P M y) (inc : ∀ i<K, ∃ j<M, y j=x i) :
+    complex.abs (complex.sub (csum M (fun i => f (y i))) s)≤B
+  by_contra bad
+  have pos : 0<complex.abs (complex.sub (csum M (fun i => f (y i))) s)-B := by linarith
+  obtain ⟨L,u,hu,h⟩ := sum _ pos
+  obtain ⟨N,z,hz,cy,cu⟩ := cfs.merge P M y hy L u hu
+  obtain ⟨I,v,hv,off,_,add,_⟩ := cfs.diff P M y hy N z hz cy
+  have small : cfam_list (fun a => P a ∧ ¬cfs.mem K x a) I v
+    refine ⟨?_,hv.2⟩
+    intro i hi; refine ⟨hv.1 i hi,?_⟩
+    intro hit
+    obtain ⟨j,hj,e⟩ := hit
+    obtain ⟨r,hr,d⟩ := inc j hj
+    apply off i hi r hr; rw [d]; exact e.symm
+  have bd : complex.abs (complex.sub (csum M (fun i => f (y i))) (csum N (fun i => f (z i))))≤B
+    rw [complex.abs_sub_comm,add f]
+    have cancel : ∀ a b : ℂ, complex.sub (complex.add a b) a=b := by intro a b; ring
+    rw [cancel]; linarith [csum.abs_le I (fun i => f (v i)),tail I v small]
+  have near := h N z hz cu
+  linarith [complex.abs_sub_triangle (csum M (fun i => f (y i))) (csum N (fun i => f (z i))) s]

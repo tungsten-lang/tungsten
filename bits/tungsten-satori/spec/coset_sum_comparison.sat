@@ -1,0 +1,3 @@
+import modular.coset_sum_comparison
+
+#axioms amp.coset.compare_on

@@ -1,0 +1,8 @@
+import modular.hua_quadratic_corner
+
+#axioms cmat.hua_det.congr
+#axioms cmat.hua_det.corner
+#axioms hua.corner.grid
+#axioms hua.row_kernel.pivot
+#axioms hua.row_factor.pos
+#axioms hua.row_factor.pivot

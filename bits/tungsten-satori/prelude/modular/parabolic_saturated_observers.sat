@@ -1,0 +1,22 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Supply the chart at every observer away from
+-- the triple using the saturated section argument.
+import modular.section_saturated_atlas
+import modular.parabolic_charts_from_coranks
+
+-> dz.data (D : JetAtlas ρ σ τ η) (P : UnitPencil α δ) (V : δ → α)
+    (i : ℕ) (T : OrbitTriple α) : Prop :=
+  az.fibre P V ∧ ∃ C : SectionChart α σ, ∃ l b r, SectionAtlas.jets D.base l=C.J ∧ bz.base C P.U ∧ bz.linear C ∧ bz.ranks C ∧
+    az.tests P V C.a b ∧ az.space P.U C.a C.H r (C.B^2) ∧ dz.atlas D l C P r V (bz.nodes T i)
+
+-> dz.triple (D : JetAtlas ρ σ τ η) (P : UnitPencil α δ) (F : ℕ → δ → α)
+    (T : OrbitTriple α) (g : δ) : Prop :=
+  yx.distinct T ∧ yx.triple P T g ∧ ∀ i, yx.last T<i → dz.data D P (F i) i T
+
++ dz.recover (D : JetAtlas ρ σ τ η) (P : UnitPencil α δ) (m : ℕ) (h : yx.base P m)
+    (F : ℕ → δ → α) (T : OrbitTriple α) (g : δ) (s : dz.triple D P F T g) :
+    yx.recoverable P F T g
+  apply cz.recover D.base P m h F T g
+  refine ⟨s.1,s.2.1,?_⟩;intro i l
+  obtain ⟨v,C,k,b,r,e,j,a,u,tests,space,tabs⟩ := s.2.2 i l
+  exact ⟨v,C,k,b,r,e,j,a,u,tests,space,dz.atlas_data D k C P r (F i) _ tabs⟩

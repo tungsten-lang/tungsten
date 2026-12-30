@@ -1,0 +1,40 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- In a projective coordinate with pole h and observer t the
+-- normalized finite mark x satisfies (h-x)D(3,x)=(t-x)D(3,infinity).
+import modular.taylor_projective_residue
+
+-> vz.position (A : CommRing σ) (h t x u z : σ) : Prop :=
+  A.mul (sz.sub A h x) u=A.mul (sz.sub A t x) z
+
++ vz.minus (A : CommRing σ) (x y c : σ) :
+    A.mul (sz.sub A x y) c=sz.sub A (A.mul x c) (A.mul y c)
+  unfold sz.sub
+  rw [CommRing.right_distrib A,A.mul_comm (A.neg y),CommRing.mul_neg A,A.mul_comm c y]
+
++ vz.change (B : AffineLine σ) (A : CommRing σ) (f : σ → σ)
+    (a : ez.algebra B) (g : vz.additive B.J A f) (p : ℕ) (ch : hz.char B p)
+    (h t u v x y : σ) (eq : vz.mod A p u v)
+    (r : vz.position A h t u (f x) (f y)) : vz.position A h t v (f x) (f y)
+  unfold vz.position at r ⊢
+  rw [vz.minus,vz.minus,vz.residue B A f a g p ch u v eq,vz.residue B A f a g p ch u v eq] at r
+  rw [vz.minus,vz.minus];exact r
+
++ vz.mid (A : CommRing σ) (h s x : σ) :
+    A.add x (A.mul (sz.sub A h (A.add s A.one)) x)=A.mul (sz.sub A h s) x
+  have f : ∀ a b c, A.add (sz.sub A a (A.add b c)) c=sz.sub A a b
+    intro a b c
+    apply sz.cancel A b
+    rw [A.add_comm b,A.add_assoc (sz.sub A a (A.add b c)),A.add_comm c b]
+    unfold sz.sub;rw [rz.undo,A.add_comm b,rz.undo]
+  rw [vz.minus,vz.minus,CommRing.right_distrib A,A.one_mul,A.add_comm,f]
+
++ vz.table (A : CommRing σ) (h t s x y z l r : σ)
+    (low : vz.position A h t s x z) (mid : vz.position A h t (A.add s A.one) y z)
+    (left : A.add y l=x) (right : A.add y r=z) :
+    A.mul (sz.sub A h s) l=r ∧ A.mul (sz.sub A h s) x=A.mul (sz.sub A t s) z
+  refine ⟨?_,low⟩
+  have eq : A.add (A.mul (sz.sub A h s) y) (A.mul (sz.sub A h s) l)=A.mul (sz.sub A t s) z
+    rw [←A.left_distrib,left];exact low
+  apply sz.cancel A (A.mul (sz.sub A h s) y)
+  unfold vz.position at mid
+  rw [eq,←vz.mid A h s y,mid,←vz.mid A t s z,A.add_assoc,A.add_comm _ r,←A.add_assoc y r,right]

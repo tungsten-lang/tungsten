@@ -1,0 +1,67 @@
+-- A row that vanishes on the primitive columns has
+-- no index cost. All other rows have index q.
+import modular.graded_level_row_code
+import modular.graded_level_row_sum
+
+-> cuwa.row_factor (q b h i : ℕ) (w : ℂ → ℝ) (Y A : ℕ → ℕ → ℂ) : ℝ :=
+  if ∀ j<h, w (cmat.mul b A Y i j)<1 then 1 else (q:ℝ)
+
++ cuwa.row_factor.code (E : ℂ → Prop) (field : csubfield E) (q b i : ℕ) (hi : i<b)
+    (w : ℂ → ℝ) (deg : cspr.deg1 E q w) (m : ℕ) (le : m≤b)
+    (Y : ℕ → ℕ → ℂ) (mem : ∀ u<b, ∀ j<b-m, E (Y u j)) (prim : cmat.is_val_primitive w b (b-m) Y) :
+    ∃ k : (ℕ → ℕ → ℂ) → ℕ,
+      (∀ A, cuwa.residue_matrix E b w A → k A<q^b ∧ cuwa.row_index q m (k A)≤cuwa.row_factor q b (b-m) i w Y A) ∧
+      ∀ A B, cuwa.residue_matrix E b w A → cuwa.residue_matrix E b w B → k A=k B → ∀ j<b, nfres.cong w (A i j) (B i j)
+  obtain ⟨K,g,cols,ent,_⟩ := cmat.is_val_primitive.field_completion E field q b (b-m) w deg.1 (by omega) Y mem prim
+  refine ⟨cuwa.row_code q b i w K,?_,?_⟩
+  · intro A a
+    refine ⟨cuwa.row_code.lt E field q b i hi w deg K A ⟨ent,g.1⟩ a,?_⟩
+    unfold cuwa.row_index cuwa.row_factor
+    by_cases small : ∀ j<b-m, w (cmat.mul b A Y i j)<1
+    · have h := cuwa.row_code.limit E field q b i hi w deg K A Y ⟨ent,g.1⟩ a m le cols small
+      rw [if_pos small,if_pos h]; linarith
+    rw [if_neg small]
+    by_cases s : cuwa.row_code q b i w K A<q^m
+    · have h := (cast_le.real _ _).mpr deg.1.1.1; norm_num at h; rw [if_pos s]; linarith
+    rw [if_neg s]; linarith
+  intro A B a d e; exact cuwa.row_code.close E field q b i hi w deg K A B ent g a d e
+-> cuwa.row_product (q b h i f : ℕ) (W : ℕ → ℂ → ℝ) (Y A : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℝ :=
+  real_prod f (fun j => cuwa.row_factor q b h i (W j) (Y (W j)) (A (W j)))
+
++ cuwa.row_product.sum (E : ℂ → Prop) (field : csubfield E)
+    (q b m i f n : ℕ) (hi : i<b) (pq : 2≤q) (le : m≤b)
+    (W : ℕ → ℂ → ℝ) (deg : ∀ j<f, cspr.deg1 E q (W j))
+    (Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (A : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (mem : ∀ j<f, ∀ u<b, ∀ v<b-m, E (Y (W j) u v))
+    (prim : ∀ j<f, cmat.is_val_primitive (W j) b (b-m) (Y (W j)))
+    (rows : ∀ j<f, ∀ a<n, cuwa.residue_matrix E b (W j) (A a (W j)))
+    (sep : ∀ a<n, ∀ t<n, (∀ j<f, ∀ v<b, nfres.cong (W j) (A a (W j) i v) (A t (W j) i v)) → a=t) :
+    (∑ a<n, 1/(cuwa.row_product q b (b-m) i f W Y (A a))^(b+1))≤(q:ℝ)^((m+1)*f)
+  set P := fun (j : ℕ) (k : ℕ → ℕ) => j<f →
+    (∀ a<n, k a<q^b ∧ cuwa.row_index q m (k a)≤cuwa.row_factor q b (b-m) i (W j) (Y (W j)) (A a (W j))) ∧
+      ∀ a<n, ∀ t<n, k a=k t → ∀ v<b, nfres.cong (W j) (A a (W j) i v) (A t (W j) i v) with hP
+  have each : ∀ j, ∃ k, P j k
+    intro j; rw [hP]; by_cases hj : j<f
+    · obtain ⟨z,r,s⟩ := cuwa.row_factor.code E field q b i hi (W j) (deg j hj) m le (Y (W j)) (mem j hj) (prim j hj)
+      use fun a => z (A a (W j)); intro h; constructor
+      · intro a ha; exact r _ (rows j hj a ha)
+      intro a ha t ht eq; exact s _ _ (rows j hj a ha) (rows j hj t ht) eq
+    use fun _ => 0; intro h; omega
+  obtain ⟨k,data⟩ := choice.function P each
+  rw [hP] at data
+  have valid : ∀ j<f, ∀ a<n, k j a<q^b := by intro j hj a ha; exact ((data j hj).1 a ha).1
+  have inj : ∀ a<n, ∀ t<n, (∀ j<f, k j a=k j t) → a=t
+    intro a ha t ht e; apply sep a ha t ht; intro j hj
+    exact (data j hj).2 a ha t ht (e j hj)
+  have h := cuwa.row_index.product q b m f n pq le (fun a j => k j a) valid inj
+  have u : (∑ a<n, 1/(cuwa.row_product q b (b-m) i f W Y (A a))^(b+1))≤
+      ∑ a<n, 1/(real_prod f (fun j => cuwa.row_index q m (k j a)))^(b+1)
+    apply sum_le.real; intro a ha
+    have pos := real_prod.pos f (fun j => cuwa.row_index q m (k j a)) (by intro j hj; exact cuwa.row_index.pos q m _ pq)
+    apply one_div_le_one_div_of_le.real _ _ (pow_pos.real _ (b+1) pos)
+    apply pow_le_pow_left.real _ _ _ (by linarith)
+    unfold cuwa.row_product
+    apply real_prod.le_of_le
+    · intro j hj; linarith [cuwa.row_index.pos q m (k j a) pq]
+    intro j hj; exact ((data j hj).1 a ha).2
+  linarith

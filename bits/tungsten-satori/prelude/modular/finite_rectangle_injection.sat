@@ -1,0 +1,18 @@
+-- Count disjoint nonempty fibres indexed by a rectangle.
+import finite_range
+import arith
+import choice
+
++ nat.rectangle_bound (c n C : ℕ) (pos : 0<n) (P : ℕ → ℕ → ℕ → Prop)
+    (hit : ∀ i<c, ∀ a<n, ∃ k<C, P i a k)
+    (sep : ∀ i<c, ∀ j<c, ∀ a<n, ∀ t<n, ∀ k<C, P i a k → P j t k → i=j ∧ a=t) :
+    c*n≤C
+  set I := fun x => choice (fun k => k<C ∧ P (x/n) (x%n) k) with hI
+  have div : ∀ x<c*n, x/n<c := by intro x hx; exact (div_lt_iff_lt_mul.nat x c n pos).mpr hx
+  have good : ∀ x<c*n, I x<C ∧ P (x/n) (x%n) (I x)
+    intro x hx; rw [hI]; exact choice.spec _ (hit _ (div x hx) _ (mod_lt.nat x n pos))
+  apply nat.inj_bound (c*n) C I (fun x hx => (good x hx).1)
+  intro x hx y hy eq
+  have h := (good x hx).2; rw [eq] at h
+  obtain ⟨a,b⟩ := sep _ (div x hx) _ (div y hy) _ (mod_lt.nat x n pos) _ (mod_lt.nat y n pos) _ (good y hy).1 h (good y hy).2
+  have t := div_add_mod.nat x n; rw [a,b,div_add_mod.nat] at t; exact t.symm

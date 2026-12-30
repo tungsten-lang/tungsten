@@ -1,0 +1,44 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- It suffices to control a single box with a polynomial
+-- side requirement and an inverse-linear squared deficit.
+import modular.integer_taylor_loss_budget
+import modular.polynomial_exponential_cutoff
+import modular.integer_box_conditional_law
+
+-> ux.rate (H : ResidueCone γ) (L : IntegerLimit γ) (p : ℕ) : Prop :=
+  ∀ r b, rd.period p r b → ∃ C : ℝ, ∃ d : ℕ, ∀ j : ℕ, C<(j:ℝ) → 0<j →
+    ∀ m : ℕ, j^d≤m → ∀ X, ux.flat X m →
+      rd.mass (p^r)≤(H.len (L.value X b))^2+C/(j:ℝ)
+
+-> ux.size (n : ℕ) : ℝ := sqrt (rd.mass n)
+
++ ux.size_sq (n : ℕ) (h : 0<n) : (ux.size n)^2=rd.mass n
+  unfold ux.size;exact sq_sqrt _ (log_nonneg _ ((cast_le.real 1 n).mpr (by omega)))
+
++ ux.small (k : ℕ) (pk : 0<k) (C : ℝ) (l : C<(k:ℝ)) :
+    C<((k^31:ℕ):ℝ) ∧ C/((k^31:ℕ):ℝ)≤(ux.tiny k)^2
+  have v := pow_le_pow_right.nat k 1 31 (by omega) (by omega)
+  rw [pow_one.nat] at v
+  have s := (cast_le.real _ _).mpr v
+  refine ⟨by linarith,?_⟩
+  have p := (cast_pos.real k).mpr pk
+  rw [cast_pow.real];apply (div_le_iff.real _ _ _ (pow_pos.real _ 31 p)).mpr
+  have a : (ux.tiny k)^2*(k:ℝ)^31=(k:ℝ)
+    have q : (1/(k:ℝ))*(k:ℝ)=1 := by field_simp <;> linarith
+    have e : (1/(k:ℝ)*(k:ℝ))^30*(k:ℝ)=(k:ℝ) := by rw [q];ring
+    unfold ux.tiny;linarith
+  rw [a];linarith
+
++ ux.boxes (H : ResidueCone γ) (L : IntegerLimit γ) (p r : ℕ) (b : ℕ → ℝ → ℝ)
+    (hp : 2≤p) (rate : ux.rate H L p) (f : rd.period p r b) :
+    ∃ K : ℕ, ∀ k : ℕ, K<k → ∀ m : ℕ, p^k≤m → ∀ X, ux.flat X m →
+      ux.full H (ux.size (p^r)) (L.value X b) (ux.tiny k)
+  obtain ⟨C,d,large⟩ := rate r b f
+  obtain ⟨K,c⟩ := exists_nat_gt.real C
+  obtain ⟨J,j⟩ := exists_nat_gt.real ((4*(((31*d:ℕ):ℝ)+1))^2)
+  use K+J;intro k l m side X flat
+  have room := ux.power p k (31*d) hp (by omega) (by linarith [(cast_le.real J k).mpr (by omega)])
+  rw [pow_mul.nat] at room
+  obtain ⟨big,bound⟩ := ux.small k (by omega) C (by linarith [(cast_le.real K k).mpr (by omega)])
+  have t := large (k^31) big (pow_pos.nat k 31 (by omega)) m (by omega) X flat
+  unfold ux.full;rw [ux.size_sq _ (pow_pos.nat p r (by omega))];linarith

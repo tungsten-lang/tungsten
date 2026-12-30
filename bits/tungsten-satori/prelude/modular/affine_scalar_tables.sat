@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- One filter, one finite fibre realization. No separate
+-- cone of classes of ground sequences is needed.
+import modular.affine_scalar_table
+
++ lz.tests (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (A : ScalarFibre α τ δ) (z : lz.core P E r p U A)
+    (i : lz.constants P E U A)
+    (C : SectionChart α σ) (h : bz.base C U.U) : ∃ b, az.tests U (lz.fibre P E A U.U) C.a b
+  set b := C.S (-1) (U.U.scale 0 C.a) with e
+  refine ⟨b,?_,?_⟩
+  · intro x;have k := z.2.2.2.1.1.1
+    rw [e,k.1,h.1.2.2.2.1,k.1 (U.U.scale 0 C.a) x,k.2.1 0 (by linarith)];ring
+  intro w l
+  have t := lz.test P E r p U A z i w
+  exact ⟨t C.a,t b⟩
+
+-> lz.model (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (A : ScalarFibre α τ δ) (C : SectionChart α σ) (s : ℕ → ℕ) : Prop :=
+  kz.complete U.U ∧ lz.ultra A.Z.F ∧
+  kz.domain P E A.Z ∧ lz.constants P E U A ∧ kz.steps P E r p C A.D ∧ kz.metric P E r p U.U A.D ∧
+  jz.space P E p A.Z U ∧ jz.contacts P E p A.Z C U s
+
++ lz.tables (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (o : iz.model P E r) (C : SectionChart α σ) (U : UnitPencil α δ)
+    (m : ℕ) (h : tx.problem U m) (A : ScalarFibre α τ δ) (s : ℕ → ℕ) (p : ℕ)
+    (z : C.span=iz.span P E r) (u : bz.base C U.U) (l : bz.linear C)
+    (w : ez.stable P C) (g : hz.geometry P E p) (a : lz.model P E r p U A C s) :
+    az.fibre U (lz.fibre P E A U.U) ∧ (∃ y, az.tests U (lz.fibre P E A U.U) C.a y) ∧
+    bz.tables C U (lz.fibre P E A U.U) s
+  obtain ⟨c,t,i,q,j,y,f,k⟩ := a
+  have v : lz.core P E r p U A := ⟨o,g.2.2.1,g.1.1.1,h.1,h.2.1,c,t,f.1,f.2.2.2,y,i⟩
+  refine ⟨lz.constant P E r p U A v q,lz.tests P E r p U A v q C u,?_⟩
+  obtain ⟨D,ok⟩ := jz.fixes P.A p g.1 4
+  intro L;obtain ⟨n,h0,g0⟩ := jz.large p g.1.1.1 D L
+  have step := lz.table P E r b p g A C U s m h z f v j k u l w n (ok n h0)
+  exact ⟨jz.scale p n,jz.positive p g.1.1.1 n,g0,step 3 (by omega),step 4 (by omega)⟩

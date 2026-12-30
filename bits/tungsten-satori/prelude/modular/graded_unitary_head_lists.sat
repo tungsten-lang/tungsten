@@ -1,0 +1,19 @@
+-- One rational unitary per class acts on its entire list.
+-- Distinctness within a class survives this common action.
+import modular.graded_merged_heads
+import modular.matrix_unitary_subspace
+
++ cuwa.transport_heads.unitary (E : ℂ → Prop) (f : csubfield E) (star : ∀ z, E z → E (complex.conj z))
+    (b h n : ℕ) (r : ℕ → ℕ) (G : ℕ → ℕ → ℕ → ℂ) (B : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (mem : ∀ i<n, ∀ j<b, ∀ k<b, E (G i j k)) (unit : ∀ i<n, cmat.is_unitary b cmat.id (G i))
+    (heads : ∀ i<n, cuwa.distinct_heads E b h (r i) (B i)) :
+    cuwa.transport_heads E b h n r (fun i j => cmat.mul b (G i) (B i j))
+  constructor
+  · intro i hi j hj
+    have a := (heads i hi).1 j hj
+    have e := cmat.unitary.frame_entries E f b h (G i) (B i j) (mem i hi) a
+    apply cmat.gram_cols.chart E f star b h _ e
+    rw [cmat.gram_cols.unitary b (G i) (B i j) (unit i hi)]
+    exact (cmat.coordinate_frame.gram E f star b h (B i j) a).2
+  intro i hi j hj k hk s
+  exact (heads i hi).2 j hj k hk (cuwa.same_head.cancel_unitary E f b h (G i) (B i j) (B i k) (mem i hi) (unit i hi) s)

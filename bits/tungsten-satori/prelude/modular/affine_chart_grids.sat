@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A bounded grid stays admissible when the weight
+-- denominator and the lengths are multiplied together.
+import modular.affine_chart_rows
+
+-> ez.valid (P : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (n : ℕ) : Prop :=
+  bz.base C K ∧ bz.linear C ∧ ez.stable P C ∧ 0<c ∧
+  bz.weights (az.grid C.H C.U c) n X ∧ bz.range C.J C.H n X c L
+
++ ez.coarse_list (P : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (n : ℕ) (h : ez.valid P C K X c L n) :
+    ez.list P (ez.rows C X c c) L n
+  obtain ⟨b,l,g,u,w,r⟩ := h;intro i t
+  exact ez.scaled P C K b l g X c c u i (w i t) _ (r i t)
+
++ ez.fine_list (P : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (n : ℕ) (h : ez.valid P C K X c L n)
+    (q : ℕ) (p : 0<q) :
+    ez.list P (ez.rows C X c ((q:ℝ)*c)) (cz.multiply L q) n
+  obtain ⟨b,l,g,u,w,r⟩ := h;intro i t
+  have a := (cast_pos.real q).mpr p
+  have e : ((cz.multiply L q i:ℕ):ℝ)/((q:ℝ)*c)=(L i:ℝ)/c
+    unfold cz.multiply;rw [cast_mul.real];field_simp <;> ring
+  apply ez.scaled P C K b l g X c _ (mul_pos.real _ _ a u) i (w i t)
+  rw [e];exact r i t
+
++ ez.doubled (L : ℕ → ℕ) (n : ℕ) : (ez.N L n:ℝ)=2*bz.top n L
+  induction n with n ih
+  · unfold ez.N bz.top;rw [sum_below_zero,sum_below_zero,cast_zero.real];ring
+  have two : ((2:ℕ):ℝ)=2 := by norm_num
+  rw [succ_eq_add_one.nat,ez.N_next,cast_add.real,cast_mul.real,two,ih]
+  unfold bz.top;rw [sum_below_succ];ring
+
++ ez.N_mul (L : ℕ → ℕ) (n q : ℕ) : ez.N (cz.multiply L q) n=ez.N L n*q
+  induction n with n ih
+  · unfold ez.N;rw [sum_below_zero,sum_below_zero];ring
+  rw [succ_eq_add_one.nat,ez.N_next,ez.N_next,ih];unfold cz.multiply;ring

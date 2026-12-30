@@ -1,0 +1,5 @@
+import modular.finite_inverse_weight_codes
+
+#axioms fin_filter.mass
+#axioms fin_filter.inverse
+#axioms fin_filter.tuples

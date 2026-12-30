@@ -1,0 +1,33 @@
+-- Group a convergent unordered sum by its classes. Every term
+-- needs an allowed representative, which may be a different point.
+import modular.family_class_selector
+import analysis.unordered_absolute
+
++ cfam_class.section (P : α → Prop) (R : α → α → Prop) (refl : ∀ a, R a a)
+    (common : ∀ a b c, R a b → R a c → R b c)
+    (x : α) (h : ∃ a, P a ∧ R x a) :
+    cfam_class.rep P R (cfam_class.pick P R x) ∧ R x (cfam_class.pick P R x)
+  obtain ⟨a,ha,ra⟩ := h
+  rw [cfam_class.same P R refl common x a ra]
+  have e := cfam_class.mem P R refl a ha
+  exact ⟨cfam_class.covers P R refl common a ha,common a x _ (common x a x ra (refl x)) e.2⟩
+
++ cfam_class.sum (P : α → Prop) (R : α → α → Prop) (refl : ∀ a, R a a)
+    (common : ∀ a b c, R a b → R a c → R b c)
+    (S : β → Prop) (f : β → α) (cover : ∀ t, S t → ∃ a, P a ∧ R (f t) a)
+    (v : β → ℂ) (X : α → ℂ) (z : ℂ)
+    (all : cfam_sum S v z)
+    (part : ∀ a, cfam_class.rep P R a → cfam_sum (fun t => S t ∧ R (f t) a) v (X a)) :
+    cfam_sum (cfam_class.rep P R) X z
+  have h : ∀ t, S t → cfam_class.rep P R (cfam_class.pick P R (f t)) ∧ R (f t) (cfam_class.pick P R (f t))
+    intro t ht; exact cfam_class.section P R refl common _ (cover t ht)
+  obtain ⟨B,abs⟩ := cfam_sum.exists_abs S v z all
+  have aux : ∀ a, cfam_class.rep P R a → cfam_sum (fun t => S t ∧ cfam_class.pick P R (f t)=a) v (X a)
+    intro a ha
+    have e : (fun t => S t ∧ cfam_class.pick P R (f t)=a)=(fun t => S t ∧ R (f t) a)
+      funext t; constructor
+      · intro u; refine ⟨u.1,?_⟩; rw [←u.2]; exact (h t u.1).2
+      intro u; refine ⟨u.1,?_⟩
+      exact cfam_class.unique P R refl common _ _ (h t u.1).1 ha (common _ _ _ (h t u.1).2 u.2)
+    rw [e]; exact part a ha
+  exact cfam_sum.fiber (fun t => cfam_class.pick P R (f t)) S (cfam_class.rep P R) (fun t ht => (h t ht).1) v B abs X aux z all

@@ -1,0 +1,41 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Once a space generates x, its sections still generate
+-- x in every greater length. The deficit has then reached
+-- its maximum. This proves finite degree without an
+-- assumption on the degree of the generating subbundle.
+import modular.affine_section_quotient
+
++ ez.stop (f : ℕ → ℝ) (N : ℕ) (u : ∀ i, f i≤f (i+1)) (v : ∀ i, N≤i → f (i+1)≤f i) :
+    ∀ k, f k≤f N
+  have t : ∀ i j : ℕ, i≤j → f i≤f j
+    intro i j;induction j with l j ih l
+    · have e : i=0 := by omega
+      rw [e];linarith
+    rw [succ_eq_add_one.nat];by_cases c : i≤j
+    · linarith [ih c,u j]
+    have e : i=j+1 := by omega
+    rw [e];linarith
+  intro k;induction k with k ih
+  · exact t 0 N (by omega)
+  by_cases l : N≤k
+  · rw [succ_eq_add_one.nat];linarith [v k l]
+  exact t _ _ (by omega)
+
++ ez.finite_gen (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (N : ℕ) (U : η) (l : ez.small P N U) : ez.finite P E (E.gen U)
+  set x := E.gen U with eq
+  have d := b.2.2.2.2.1 x
+  have n : ez.small P N (E.sec x N) := d N
+  have a : E.le x (E.gen (E.sec x N))
+    have m := ez.gc P E b N U l;rw [←eq] at m
+    have z := ez.span_mono P E b N _ _ l n m
+    rw [←eq] at z;exact z
+  have w : ∀ k, N≤k → E.rank x≤E.rank (E.gen (E.sec x (k+1)))
+    intro k h
+    have z := ez.rise P E b (E.sec x) d 0 (ez.sec_sat P E b x 0) N (k+1) (by omega)
+    exact (b.2.1.2.2.2.1 _ _ (b.2.1.2.1 _ _ _ a z)).1
+  refine ⟨ez.deficit P E x N,?_⟩
+  apply ez.stop
+  · intro k;unfold ez.deficit cz.deficit;rw [cast_add.real,cast_one.real];linarith [ez.less P E b x k]
+  intro k h;unfold ez.deficit cz.deficit;rw [cast_add.real,cast_one.real]
+  linarith [ez.sec_rank P E b x k,w k h]

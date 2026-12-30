@@ -1,0 +1,10 @@
+import modular.alternating_pair_coordinates
+
+#axioms cuwa.alternating_slot.cases
+#axioms cuwa.alternating_slot.lt
+#axioms cuwa.pair_sign.head
+#axioms cuwa.pair_sign.minus
+#axioms cuwa.pair_sign.plus
+#axioms cuwa.pair_sign.cancel
+#axioms cuwa.pair_sign.abs
+#axioms cuwa.pair_sign.root

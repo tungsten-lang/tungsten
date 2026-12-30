@@ -1,0 +1,5 @@
+import modular.window_stack_log_mass
+
+#axioms ladder.interval.log_mass
+#axioms ladder.start.low
+#axioms ladder.stack.log_mass

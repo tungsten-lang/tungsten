@@ -1,0 +1,3 @@
+import modular.parabolic_separated_nodes
+
+#axioms hn.separate

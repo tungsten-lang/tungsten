@@ -1,0 +1,45 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- An integer layer on the two sheets is a sum of step masks.
+-- Peeling it lowers the global bound by one unless the remainder
+-- is already below one.
+import modular.period_step_partition
+
+-> sx.region (k : ℕ) (u : ℝ) : Prop := k<2 ∧ 1<u ∧ u≤10
+-> sx.inside (d : ℕ → ℝ → ℝ) : Prop := ∀ k u, ¬ sx.region k u → d k u=0
+-> sx.unit (d : ℕ → ℝ → ℝ) (k : ℕ) (u : ℝ) : ℝ := if 1≤d k u then 1 else 0
+
++ sx.level (H : (ℕ → ℝ → ℝ) → Prop) (h : sx.group H) (k : ℕ)
+    (ray : ∀ A, sx.up A → H (sx.mask k A)) (d : ℕ → ℝ → ℝ) (v : pw.good d) :
+    H (sx.mask k (fun x => 1≤d k x))
+  have t := fa.threshold (d k) (pw.affine d v k) 1
+  have z := sx.step H h k ray _ t (fun _ => True) (fun _ => True)
+    ⟨sx.true,by intro x y l a;exact a⟩ ⟨sx.true,by intro x y l a;exact a⟩
+  have e : sx.part k (fun _ => True) (fun _ => True) (fun x => if 1≤d k x then (1:ℝ) else 0)=
+      sx.mask k (fun x => 1≤d k x)
+    funext j;funext x;unfold sx.part sx.mask sx.bit
+    have a : ¬ (1:ℝ)≤0 := by linarith
+    by_cases b : 1≤d k x
+    · simp [b]
+    simp [a,b]
+  rw [e] at z;exact z
+
++ sx.unit.sum (d : ℕ → ℝ → ℝ) (u : sx.inside d) :
+    sx.unit d=sx.add (sx.mask 0 (fun x => 1≤d 0 x)) (sx.mask 1 (fun x => 1≤d 1 x))
+  funext k;funext x;unfold sx.unit sx.add sx.mask sx.bit
+  by_cases q : sx.region k x
+  · unfold sx.region at q
+    by_cases v : k=0
+    · rw [v,if_pos (by exact ⟨rfl,q.2⟩),if_neg (by intro w;omega)];ring
+    have w : k=1 := by omega
+    rw [w,if_neg (by intro w;omega),if_pos (by exact ⟨rfl,q.2⟩)];ring
+  have h : ∀ j : ℕ, j<2 → ¬ (k=j ∧ 1<x ∧ x≤10)
+    intro j l t;apply q;exact ⟨by omega,t.2⟩
+  rw [u k x q,if_neg (by linarith),if_neg (h 0 (by omega)),if_neg (h 1 (by omega))];ring
+
++ sx.unit.rest (d : ℕ → ℝ → ℝ) (v : pw.good d) (u : sx.inside d) :
+    sx.inside (pw.sub d (sx.unit d)) ∧ sx.add (pw.sub d (sx.unit d)) (sx.unit d)=d
+  constructor
+  · intro k x l;unfold pw.sub sx.unit;rw [u k x l,if_neg (by linarith),if_pos (by linarith)];ring
+  funext k;funext x;unfold sx.add pw.sub sx.unit;by_cases b : 1≤d k x
+  · rw [if_pos b,if_pos b];ring
+  rw [if_neg b,if_pos (pw.nonneg d v k x)];ring

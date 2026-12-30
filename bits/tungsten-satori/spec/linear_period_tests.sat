@@ -1,0 +1,5 @@
+import modular.linear_period_tests
+
+#axioms amp.rule_test.scale
+#axioms amp.rule_test.sum
+#axioms amp.test_map.rule

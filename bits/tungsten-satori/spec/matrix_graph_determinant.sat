@@ -1,0 +1,4 @@
+import modular.matrix_graph_determinant
+
+#axioms cmat.graph_rows.det
+#axioms cmat.graph_rows.read

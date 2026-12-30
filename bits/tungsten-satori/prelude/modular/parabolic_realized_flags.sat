@@ -1,0 +1,69 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The comparison map in a frame is computed from the
+-- single-level witnesses and the scalar limit functional.
+import modular.parabolic_flag_limits
+import modular.affine_realized_tables
+
+structure FlagSite σ τ η δ :=
+  (geom : JetGeometry σ η)
+  (family : SectionFamily τ η)
+  (rank : (σ → Prop) → ℝ)
+  (Z : StepLimit τ δ)
+
+-> mz.jets (D : ρ → FlagSite σ τ η δ) (k : ρ) : TaylorModule σ := (((D k).geom).A).J
+
+-> mz.source (M : FlagSite σ τ η δ) (P : UnitPencil α δ) (V : δ → α)
+    (s : ℕ → ℕ) (p : ℕ) (C : SectionChart α σ) : Prop :=
+  iz.shape C P.U ∧ bz.linear C ∧ ez.stable M.geom C ∧
+    az.space P.U C.a C.H M.rank (C.B^2) ∧
+    V=lz.fibre M.geom (fz.extend M.geom M.family (gz.fibre M.geom M.family M.rank)) (mz.system M.geom (fz.extend M.geom M.family (gz.fibre M.geom M.family M.rank)) M.rank P C p M.Z) P.U ∧
+    mz.model M.geom (fz.extend M.geom M.family (gz.fibre M.geom M.family M.rank)) M.rank p P M.Z C s
+
+-> mz.data (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (V : δ → α)
+    (i : ℕ) (T : OrbitTriple α) (p : ℕ) : Prop :=
+  ∃ k, iz.model (D k).geom (D k).family (D k).rank ∧
+    hz.geometry (D k).geom (D k).family p ∧ ∃ C : SectionChart α σ,
+    mz.source (D k) P V (bz.nodes T i) p (iz.chart (D k).geom (D k).family (D k).rank C)
+
+-> mz.triple (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (F : ℕ → δ → α)
+    (T : OrbitTriple α) (g : δ) (p : ℕ) : Prop :=
+  yx.distinct T ∧ yx.triple P T g ∧ ∀ i, yx.last T<i → mz.data D P (F i) i T p
+
++ mz.observe (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (m : ℕ) (h : yx.base P m)
+    (V : δ → α) (i : ℕ) (T : OrbitTriple α) (d : yx.distinct T) (l : yx.last T<i)
+    (p : ℕ) (input : mz.data D P V i T p) : az.data (mz.jets D) P V i T
+  obtain ⟨k,o,geo,R,fam⟩ := input
+  unfold mz.source at fam
+  set r := (D k).rank with er
+  set C := iz.chart (D k).geom (D k).family r R with eq
+  have e : mz.jets D k=C.J := by rw [eq];rfl
+  have inc : C.span=iz.span (D k).geom (D k).family r := by rw [eq];rfl
+  obtain ⟨sh,a,stable,space,ev,source⟩ := fam
+  have j : bz.base C P.U := by rw [eq] at sh;rw [eq];exact iz.base (D k).geom (D k).family r R P.U sh
+  have u := iz.lifts _ _ r o C P.U inc j a stable
+  have b0 := fz.ready _ _ r _ (gz.geometry _ _ o.1 r o.2.1 o.2.2.1)
+  have o0 : iz.model (D k).geom (fz.extend (D k).geom (D k).family (gz.fibre (D k).geom (D k).family r)) r := o
+  have g0 : hz.geometry (D k).geom (fz.extend (D k).geom (D k).family (gz.fibre (D k).geom (D k).family r)) p := geo
+  have full := mz.tables _ _ r b0 o0 C P m h (D k).Z (bz.nodes T i) p inc j a stable g0 source space
+  rw [←ev] at full
+  obtain ⟨v,pr,tabs⟩ := full;obtain ⟨b,tests⟩ := pr
+  obtain ⟨i0,i1,i2⟩ := d
+  have ap : pl.apart 4 (bz.nodes T i) := yx.apart T.lo T.mid T.hi i i0 i1 i2 l
+  refine ⟨v,C.B,C.a,b,C.H,r,C.S,C.U,tests,space,j.1,j.2.1,?_⟩
+  intro M;obtain ⟨c,t0,mc,t3,t4⟩ := tabs M
+  refine ⟨c,t0,mc,?_⟩;intro x y z lx ly lz g s
+  have f := bz.list (az.grid C.H C.U c) x y z lx ly lz
+  have q : bz.grad P 3 (bz.nodes T i) (yx.four x y z z) g
+    unfold bz.grad;rw [bz.pack];exact s
+  refine ⟨(t3 _ f g q).1 (by omega),?_⟩
+  intro w t
+  have l4 : bz.grad P 4 (bz.nodes T i) (bz.extra (yx.four x y z z) (yx.third P (V g))) w
+    unfold bz.grad;rw [bz.append];exact t
+  exact gz.chart (mz.jets D) C k e P m h j a u V v r space (bz.nodes T i) ap tabs c t0 t3 t4 _ g w f q l4
+
++ mz.recover (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (m : ℕ) (h : yx.base P m)
+    (F : ℕ → δ → α) (T : OrbitTriple α) (g : δ) (p : ℕ) (s : mz.triple D P F T g p) :
+    yx.recoverable P F T g
+  apply az.recover (mz.jets D) P m h F T g
+  refine ⟨s.1,s.2.1,?_⟩
+  intro i l;exact mz.observe D P m h (F i) i T s.1 l p (s.2.2 i l)

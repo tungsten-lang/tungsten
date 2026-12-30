@@ -1,0 +1,8 @@
+import modular.mellin_compact_integrand
+
+#axioms mellin.mul_base
+#axioms mellin.unit_base
+#axioms mellin.unit_power
+#axioms mellin.step
+#axioms mellin.down
+#axioms mellin.regular

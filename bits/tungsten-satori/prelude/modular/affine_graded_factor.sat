@@ -1,0 +1,40 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A product of endpoint factors. Twisting at s means multiplying
+-- by the corresponding powers of the differences of coordinates.
+import modular.affine_section_observation
+
+-> rz.const (A : AffineLine σ) (v : σ) (i : ℕ) : σ :=
+  if i=0 then v else A.J.zero
+
++ rz.start (A : AffineLine σ) (a : ez.algebra A) (v : σ) :
+    ez.poly A (0+1) (rz.const A v) ∧ ∀ i, ez.jet A i (0+1) (rz.const A v) 0=v
+  constructor
+  · intro i hi;unfold rz.const;rw [if_neg (by omega)]
+  intro i;exact bz.last A.J a.1 i (rz.const A v) 0
+
++ rz.factor (M : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (a : ez.algebra M.A) (b : bz.base C K) (j : ez.stable M C) (l : bz.linear C)
+    (z : α) (c : ℝ) (h : 0<c) (i s L d : ℕ) (x : ℕ → σ)
+    (p : ez.poly M.A (d+1) x) (r : rz.row M C z c i L d x) (n : ℕ) :
+    rz.row M C z c i (if i=s then L+n else L) (d+n) (ez.power M.A s x n)
+  induction n with n ih
+  · unfold ez.power;rw [nat_rec_zero,add_zero.nat,add_zero.nat];simp
+  have u := ez.power_length M.A a s x _ p n
+  have e : d+1+n=d+n+1 := by omega
+  rw [e] at u
+  rw [succ_eq_add_one.nat,←add_assoc.nat d n 1,ez.power_next]
+  by_cases g : i=s
+  · rw [if_pos g] at ih;rw [←g] at ih u;rw [if_pos g,←add_assoc.nat,←g]
+    exact rz.home M C K a b j z c i _ _ _ u ih
+  rw [if_neg g] at ih;rw [if_neg g]
+  exact rz.away M C K a b j l z c h i s _ _ g _ u ih
+
++ rz.at (A : AffineLine σ) (a : ez.algebra A) (i s d : ℕ) (x : ℕ → σ)
+    (p : ez.poly A (d+1) x) (n : ℕ) :
+    ez.jet A i (d+n+1) (ez.power A s x n) 0=hz.iter (ez.delta A i s) n (ez.jet A i (d+1) x 0)
+  induction n with n ih
+  · unfold ez.power;rw [nat_rec_zero,hz.start,add_zero.nat]
+  have u := ez.power_length A a s x _ p n
+  have e : d+1+n=d+n+1 := by omega
+  rw [e] at u
+  rw [succ_eq_add_one.nat,←add_assoc.nat,ez.power_next,ez.first A a i s _ _ u,ih,hz.next]

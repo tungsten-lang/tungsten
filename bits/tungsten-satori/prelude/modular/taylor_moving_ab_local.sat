@@ -1,0 +1,230 @@
+-- Satori adaptation via abc-lean, 6b1a33c1a32933e35fb9584b09ac00f74f4eea16. See NOTICE and LICENSE.
+import modular.taylor_moving_tz_sites
+
++ ac.ab_local (S : FlagSite σ τ η δ) (P : UnitPencil α δ) (C : SectionChart α σ)
+    (p : ℕ) (f nodes : ℕ → ℕ)
+    (trace : ∀ i<4, ac.ab_trace S P (iz.chart S.geom S.family S.rank C) p (f i) (nodes i)) :
+    jz.contacts (ac.ab_rechart S.geom f)
+      (fz.extend (ac.ab_rechart S.geom f) S.family (gz.fibre (ac.ab_rechart S.geom f) S.family S.rank)) p
+      S.Z (iz.chart (ac.ab_rechart S.geom f) S.family S.rank C) P nodes
+  intro i hi d z R grid bound
+  exact trace i hi d z R grid bound
+
+-> ac.ab_source (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (z : α) (d : ℝ) (p u n : ℕ) (l r : σ)
+    (L : σ → α → α) (S : RatioSite ρ α σ) : Prop :=
+  iz.model (D S.idx).geom (D S.idx).family (D S.idx).rank ∧
+    hz.geometry (D S.idx).geom (D S.idx).family p ∧
+    nz.shape (tz.chart D S) P.U (D S.idx).rank ∧ ac.nz_levels (D S.idx).geom (tz.chart D S) ∧
+    (mz.levels (D S.idx).geom (tz.chart D S) ∧ kz.complete P.U ∧
+      jz.space (D S.idx).geom (D S.idx).family p (D S.idx).Z P) ∧
+    d≤((p^S.power:ℕ):ℝ)/jz.scale p S.grid ∧
+    tz.base (tz.chart D S) A S.left S.right z d (sz.step A p u (n+1) l r) (sz.step A p u n l r) ∧
+    tz.pull (tz.chart D S) A S.left S.right L z ∧
+    sz.split (tz.chart D S) S.left S.right T (((p^S.power:ℕ):ℝ)/jz.scale p S.grid) ∧
+    bz.weights (tz.chart D S).U 3 (yx.four T.down T.y T.up T.up)
+
++ ac.ab_at_grid (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (z : α) (d : ℝ) (p u n i : ℕ) (l r : σ)
+    (L : σ → α → α) (Y : RatioSite ρ α σ)
+    (seed : ac.ab_source D P A T z d p u n l r L Y)
+    (f : ℕ → ℕ) (perm : ac.ab_perm f)
+    (trace : ∀ j<4, ac.ab_trace (D Y.idx) P (tz.chart D Y) p (f j) (bz.nodes T i j))
+    (N k : ℕ) (late : jz.after (ac.ab_rechart (D Y.idx).geom f) p N)
+    (eq : ((p^k:ℕ):ℝ)/jz.scale p N=((p^Y.power:ℕ):ℝ)/jz.scale p Y.grid) :
+    ac.tz_raw (ac.ab_pool (D Y.idx)) P A T z d p u n i l r L (ac.ab_move Y f k N)
+  obtain ⟨o,g,shape,levels,model,scale,base,pull,axes,weights⟩ := seed
+  have geo := ac.ab_geometry _ _ _ f perm p o g
+  refine ⟨geo.1,geo.2,shape,levels,
+    ⟨model.1,model.2.1,model.2.2,?_⟩,late,?_,base,pull,?_,weights⟩
+  · exact ac.ab_local (D Y.idx) P Y.model p f (bz.nodes T i) trace
+  · unfold ac.ab_move;simp;rw [eq];exact scale
+  unfold ac.ab_move;simp;rw [eq];exact axes
+
++ ac.ab_place (J : ℕ → ℕ) (cap : ℕ) (limit : ∀ j<4,J j<cap)
+    (inj : ∀ i<4, ∀ j<4, J i=J j → i=j) :
+    ∃ f, ac.ab_perm f ∧ (∀ j<4, f j=J j) ∧ ∀ j, j≤4 → f j≤cap
+  set t := (fun i : ℕ => if i=4 then cap else J i) with e
+  have distinct : ∀ i<5, ∀ j<5, t i=t j → i=j
+    intro i u j v h;rw [e] at h
+    by_cases s : i=4
+    · by_cases l : j=4
+      · omega
+      rw [if_pos s,if_neg l] at h
+      have b := limit j (by omega);omega
+    by_cases l : j=4
+    · rw [if_neg s,if_pos l] at h
+      have b := limit i (by omega);omega
+    rw [if_neg s,if_neg l] at h
+    exact inj i (by omega) j (by omega) h
+  obtain ⟨f,perm,put⟩ := ac.ab_arrange (fun i => i) t 5 (by intro i hi;exact ⟨t i,rfl⟩) distinct
+  refine ⟨f,perm,?_,?_⟩
+  · intro j hj;rw [put j (by omega),e,if_neg (by omega)]
+  intro j hj;rw [put j (by omega),e]
+  by_cases u : j=4
+  · rw [if_pos u];omega
+  rw [if_neg u];have b := limit j (by omega);omega
+
+-> ac.ab_table (S : FlagSite σ τ η δ) : FlagSite σ τ η δ := S
+
+-> ac.ab_address (S : FlagSite σ τ η δ) (Y : RatioSite ρ α σ) (f : ℕ → ℕ) (k d : ℕ) :
+    RatioSite (FlagSite σ τ η δ) α σ :=
+  RatioSite.mk (ac.ab_pool S f) Y.model Y.left Y.right k d
+
+-> ac.inv (A : CommRing σ) (D t : σ) : σ :=
+  choice (fun x => A.mul x (A.mul t D)=D)
+
+-> ac.diff (A : CommRing σ) (a : ℕ → σ) (i j : ℕ) : σ :=
+  sz.sub A (a i) (a j)
+
+-> ac.separated (A : CommRing σ) (D : σ) (a : ℕ → σ) : Prop :=
+  ∀ i j, i≠j → A.mul (ac.inv A D (ac.diff A a i j)) (A.mul (ac.diff A a i j) D)=D
+
++ ac.separate (A : CommRing σ) (D : σ) (R : TaylorRow σ) (B : AffineLine σ) (a : ℕ → σ)
+    (split : ab.split A R D) (onto : ac.ab_onto (ab.linear A R B a)) : ac.separated A D a
+  intro i j ne
+  obtain ⟨x,e⟩ := onto j i (by intro h;exact ne h.symm) (R.write A.one A.zero)
+  have r := ab.delta A R D B a split j i x
+  rw [e] at r;unfold ab.row at r
+  rw [split A.one A.zero,A.one_mul,pz.exchange A _ (R.read x)] at r
+  unfold ac.inv
+  apply choice.spec (fun z => A.mul z (A.mul (ac.diff A a i j) D)=D)
+  exact ⟨R.read x,r.symm⟩
+
++ ac.times (A : CommRing σ) (x y D : σ) (e : A.mul x D=A.mul y D) (z : σ) :
+    A.mul x (A.mul z D)=A.mul y (A.mul z D)
+  rw [pz.exchange A x z,pz.exchange A y z,e]
+
++ ac.neg (A : CommRing σ) (x y : σ) : sz.sub A x y=A.neg (sz.sub A y x)
+  apply sz.cancel A (sz.sub A y x)
+  have a := rz.undo A y x
+  unfold sz.sub;rw [A.add_comm _ (A.neg (A.add y (A.neg x))),CommRing.add_left_neg A,←A.add_assoc,a,A.add_comm,CommRing.add_left_neg A]
+
++ ac.reverse (A : CommRing σ) (x y z : σ) :
+    A.mul x (sz.sub A y z)=A.mul (A.neg x) (sz.sub A z y)
+  rw [ac.neg A y z,CommRing.mul_neg A,A.mul_comm (A.neg x),CommRing.mul_neg A,A.mul_comm x]
+
++ ac.reciprocal (A : CommRing σ) (D c x y r s h : σ)
+    (a : A.mul x (A.mul (sz.sub A h r) D)=A.mul c D)
+    (b : A.mul y (A.mul (sz.sub A h s) D)=A.mul c D) :
+    A.mul (sz.sub A x y) (A.mul (sz.sub A h r) D)=A.mul (A.neg y) (A.mul (sz.sub A s r) D)
+  have d : sz.sub A (sz.sub A h s) (sz.sub A h r)=sz.sub A r s
+    have e := ac.shift A (A.neg h) r s
+    rw [A.add_comm (A.neg h),A.add_comm (A.neg h)] at e
+    rw [←e]
+    have t : sz.sub A (sz.sub A h s) (sz.sub A h r)=sz.sub A (sz.sub A r h) (sz.sub A s h)
+      rw [ac.neg A h s,ac.neg A h r]
+      have k : A.neg (A.neg (sz.sub A r h))=sz.sub A r h := by rw [←ac.neg,←ac.neg]
+      unfold sz.sub at k ⊢;rw [k,A.add_comm]
+    exact t
+  rw [vz.minus,a,←b,←A.mul_assoc (A.neg y),←ac.reverse,A.mul_assoc y]
+  rw [←d,vz.minus A (sz.sub A h s) (sz.sub A h r)]
+  unfold sz.sub
+  rw [A.left_distrib y (A.mul (A.add h (A.neg s)) D),CommRing.mul_neg A]
+
+-> ac.scale (A : CommRing σ) (D : σ) (a : ℕ → σ) (l m h : ℕ) : σ :=
+  A.mul (ac.inv A D (ac.diff A a m l)) (ac.diff A a h m)
+
+-> ac.constant (A : CommRing σ) (D : σ) (a : ℕ → σ) (l m h : ℕ) : σ :=
+  A.mul (ac.scale A D a l m h) (ac.diff A a h l)
+
+-> ac.label (A : CommRing σ) (D : σ) (a : ℕ → σ) (l m h i : ℕ) : σ :=
+  A.mul (ac.inv A D (ac.diff A a h i)) (ac.constant A D a l m h)
+
++ ac.value (A : CommRing σ) (D : σ) (a : ℕ → σ) (l m h : ℕ)
+    (sep : ac.separated A D a) (i : ℕ) (ne : h≠i) :
+    A.mul (ac.label A D a l m h i) (A.mul (ac.diff A a h i) D)=A.mul (ac.constant A D a l m h) D
+  unfold ac.label;rw [A.mul_comm (ac.inv A D (ac.diff A a h i)),A.mul_assoc,sep h i ne]
+
++ ac.unit (A : CommRing σ) (D : σ) (a : ℕ → σ) (l m h : ℕ)
+    (sep : ac.separated A D a) (ml : m≠l) (hl : h≠l) (hm : h≠m) :
+    A.mul (sz.sub A (ac.label A D a l m h m) (ac.label A D a l m h l)) D=D
+  have low := ac.value A D a l m h sep l hl
+  have high := ac.value A D a l m h sep m hm
+  have scaled : A.mul (ac.scale A D a l m h) (A.mul (ac.diff A a h l) D)=A.mul (ac.constant A D a l m h) D
+    unfold ac.constant;rw [A.mul_assoc]
+  have e := ac.reciprocal A D (ac.constant A D a l m h) (ac.label A D a l m h m) (ac.label A D a l m h l)
+    (a m) (a l) (a h) high low
+  have y : A.mul (ac.scale A D a l m h) (A.mul (ac.diff A a m l) D)=A.mul (ac.diff A a h m) D
+    unfold ac.scale;rw [A.mul_comm (ac.inv A D (ac.diff A a m l)),A.mul_assoc,sep m l ml]
+  have q : A.mul (ac.label A D a l m h l) D=A.mul (ac.scale A D a l m h) D
+    apply ab.cancel A D _ _ _ _ (sep h l hl)
+    rw [pz.exchange A _ (ac.label A D a l m h l),pz.exchange A (ac.diff A a h l) (ac.scale A D a l m h),low,scaled]
+  have g : A.mul (ac.diff A a h m) (A.mul (sz.sub A (ac.label A D a l m h m) (ac.label A D a l m h l)) D)=A.mul (ac.diff A a h m) D
+    unfold ac.diff at y
+    rw [←A.mul_assoc (A.neg (ac.label A D a l m h l)),←ac.reverse,A.mul_assoc,ac.times A _ _ D q,y] at e
+    rw [pz.exchange A];exact e
+  have undo : ∀ x, A.mul (ac.diff A a h m) (A.mul x D)=A.mul (ac.diff A a h m) D → A.mul x D=D
+    intro x he
+    have w : A.mul x D=A.mul A.one D
+      apply ab.cancel A D _ _ _ _ (sep h m hm);rw [A.one_mul];exact he
+    rw [A.one_mul] at w;exact w
+  exact undo _ g
+
+-> ac.chart (A : CommRing σ) (D : σ) (a u : ℕ → σ) (h : ℕ) : Prop :=
+  ∃ c, ∀ i, h≠i → A.mul (u i) (A.mul (ac.diff A a h i) D)=A.mul c D
+
++ ac.ratio (A : CommRing σ) (D : σ) (a u : ℕ → σ) (l m h i : ℕ)
+    (chart : ac.chart A D a u h) (hl : h≠l) (hm : h≠m) (hi : h≠i)
+    (unit : A.mul (ac.diff A u m l) D=D) :
+    A.mul (ac.diff A a h m) (A.mul (ac.diff A a l i) D)=
+      A.mul (ac.diff A a l m) (A.mul (ac.diff A a h i) (A.mul (ac.diff A u i l) D))
+  obtain ⟨c,b⟩ := chart
+  have normalized : ∀ j, h≠j →
+      A.mul (ac.diff A a h j) (A.mul (ac.diff A u j l) D)=A.mul (A.neg (u l)) (A.mul (ac.diff A a l j) D)
+    intro j ne
+    rw [pz.exchange A]
+    exact ac.reciprocal A D c (u j) (u l) (a j) (a l) (a h) (b j ne) (b l hl)
+  have e := normalized m hm;rw [unit] at e
+  rw [pz.exchange A (ac.diff A a h m),e,normalized i hi,pz.exchange A (ac.diff A a l i) (A.neg (u l)),
+    pz.exchange A (ac.diff A a l m) (A.neg (u l)),pz.exchange A (ac.diff A a l i) (ac.diff A a l m)]
+
+-> ac.slot (f : ℕ → ℕ) (k d i : ℕ) : ℕ :=
+  choice (fun j => hz.iter f k j=hz.iter f (fact d) i)
+
++ ac.named (f : ℕ → ℕ) (finite : hz.finite f) (k d i : ℕ) :
+    hz.iter f k (ac.slot f k d i)=hz.iter f (fact d) i
+  unfold ac.slot;apply choice.spec (fun j => hz.iter f k j=hz.iter f (fact d) i)
+  exact ab.preimage f finite (hz.iter f (fact d) i) k
+
++ ac.inject (f : ℕ → ℕ) (finite : hz.finite f) (k d i j : ℕ) :
+    ac.slot f k d i=ac.slot f k d j → i=j
+  intro e;apply hz.cancel f finite i j (fact d)
+  rw [←ac.named f finite k d i,←ac.named f finite k d j,e]
+
++ ac.at_power (f : ℕ → ℕ) (finite : hz.finite f) (k d i N : ℕ)
+    (late : d≤N) (fix : hz.iter f (fact N) i=i) :
+    hz.iter f (fact N-fact d+k) (ac.slot f k d i)=i
+  have u := jz.factorial d N late
+  have e : fact d+(fact N-fact d)=fact N := by omega
+  rw [add_comm.nat (fact N-fact d) k,hz.add,ac.named f finite,←hz.add,e,fix]
+
++ ac.four (t : ℕ → σ)
+    (a : t 0≠t 1) (b : t 0≠t 2) (c : t 0≠t 3)
+    (d : t 1≠t 2) (e : t 1≠t 3) (f : t 2≠t 3) :
+    ∀ i<4, ∀ j<4, t i=t j → i=j
+  have up : ∀ i j, i<j → j<4 → t i≠t j
+    intro i j lt bound eq
+    by_cases x : i=0
+    · rw [x] at eq
+      by_cases y : j=1
+      · rw [y] at eq;exact a eq
+      by_cases z : j=2
+      · rw [z] at eq;exact b eq
+      have k : j=3 := by omega
+      rw [k] at eq;exact c eq
+    by_cases y : i=1
+    · rw [y] at eq
+      by_cases z : j=2
+      · rw [z] at eq;exact d eq
+      have k : j=3 := by omega
+      rw [k] at eq;exact e eq
+    have k : i=2 := by omega
+    have l : j=3 := by omega
+    rw [k,l] at eq;exact f eq
+  intro i hi j hj eq
+  by_cases x : i<j
+  · exfalso;exact (up i j x hj eq)
+  by_cases y : j<i
+  · exfalso;exact (up j i y hi eq.symm)
+  omega

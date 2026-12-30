@@ -1,0 +1,4 @@
+import modular.graded_frame_stabilizer
+
+#axioms cuwa.fixes_frame.mul
+#axioms fgl.frame_group.closed

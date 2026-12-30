@@ -1,0 +1,6 @@
+import modular.gaussian_integer_projections
+
+#axioms rd.proj
+#axioms rd.together
+#axioms rd.grid
+#axioms rd.linear

@@ -1,0 +1,6 @@
+import modular.gaussian_residue_samples
+
+#axioms gi.tile.pos
+#axioms gi.tile.count
+#axioms gi.tile.flat
+#axioms gi.hit.translate

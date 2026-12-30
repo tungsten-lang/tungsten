@@ -1,0 +1,4 @@
+import modular.parabolic_taylor_stage
+
+#axioms tx.reduced
+#axioms tx.loss

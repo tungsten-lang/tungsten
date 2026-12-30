@@ -1,0 +1,50 @@
+-- Every initial segment of the chosen vectors is independent.
+-- At the first scale not yet reached, all smaller vectors are
+-- therefore in a coordinate chart of precisely the required size.
+import modular.cm_lattice_successive_choice
+
++ csbe.greedy.independent (d N b m : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (B : ℕ → ℕ → ℂ)
+    (Y : ℕ → ℕ × (ℕ → ℂ)) (h : csbe.greedy d N b m X B m Y) :
+    ∀ k, k≤m → cmat.inj_cols b k (cuwa.box_matrix Y)
+  intro k; induction k with le i ih le
+  · intro v ker j hj; omega
+  rw [succ_eq_add_one.nat] at le ⊢
+  apply cmat.inj_cols.extend b i _ (ih (by omega))
+  exact (h.2 i (by omega)).1.2.2
+
++ csbe.greedy.minima (d N b m : ℕ) (F : frame_ring.base (cm_field d N))
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (B : ℕ → ℕ → ℂ) (fr : cmat.coordinate_frame (cm_field d N) b m B)
+    (Y : ℕ → ℕ × (ℕ → ℂ)) (h : csbe.greedy d N b m X B m Y) :
+    csbe.minima d N b m X B (fun i => (Y i).1)
+  intro z
+  by_cases miss : ∃ k<m, z<(Y k).1
+  · obtain ⟨k,⟨lt,hk⟩,least⟩ := nat.exists_least (fun i => i<m ∧ z<(Y i).1) miss
+    have inj := csbe.greedy.independent d N b m X B Y h k (by omega)
+    have mem : ∀ i<b, ∀ j<k, cm_field d N (cuwa.box_matrix Y i j)
+      intro i hi j hj; exact (h.2 j (by omega)).1.1.1 i hi
+    obtain ⟨C,c,span⟩ := cmat.gram_cols.chart _ F.field F.closed b k (cuwa.box_matrix Y) mem (cmat.inj_cols.gram_det b k _ inj)
+    refine ⟨k,by omega,?_,C,c,?_⟩
+    · intro i hi; by_contra bad; exact least i hi ⟨by omega,by omega⟩
+    intro v l s
+    exact ((span v).mpr ⟨l.1,(h.2 k lt).2 z hk v l s⟩).2
+  refine ⟨m,by omega,?_,B,fr,?_⟩
+  · intro i hi; by_contra bad; exact miss ⟨i,hi,by omega⟩
+  intro v l s; exact l.2.2
+
++ csbe.selection.exists (N0 d s b m : ℕ) (par : cm_params N0 d)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ok : cwct.ok d (cm_N1 N0 s) b X)
+    (B : ℕ → ℕ → ℂ) (fr : cmat.coordinate_frame (cm_field d (cm_N1 N0 s)) b m B) :
+    csbe.selection d (cm_N1 N0 s) b m X B
+  obtain ⟨Y,h⟩ := csbe.greedy.exists N0 d s b m par X ok B fr m (by omega)
+  have mem : ∀ i<b, ∀ j<m, cm_field d (cm_N1 N0 s) (cuwa.box_matrix Y i j)
+    intro i hi j hj; exact (h.2 j hj).1.1.1 i hi
+  have sub : ∀ j<m, cmat.col_span b m B (cmat.col (cuwa.box_matrix Y) j)
+    intro j hj; exact (h.2 j hj).1.1.2.2
+  obtain ⟨T,t,e⟩ := cmat.gram_cols.factor _ b m B (cuwa.box_matrix Y) fr mem (cmat.inj_cols.gram_det b m _ h.1) sub
+  refine ⟨Y,?_,?_,csbe.greedy.minima _ _ b m (frame_ring.cm N0 d s par) X B fr Y h⟩
+  · intro v; have a := cmat.col_span.change b m B (cuwa.box_matrix Y) T t.2 e v
+    exact ⟨fun q => ⟨q.1,a.mp q.2⟩,fun q => ⟨q.1,a.mpr q.2⟩⟩
+  intro j hj; have a := (h.2 j hj).1
+  refine ⟨a.1.1,a.1.2.1,?_,a.2.1⟩
+  by_contra bad; apply a.2.2; apply cmat.col_span.zero_on
+  intro i hi; by_contra no; exact bad ⟨i,hi,no⟩

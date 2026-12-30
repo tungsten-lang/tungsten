@@ -1,0 +1,54 @@
+-- Adjoin an initial identity block to a change of basis. Neither
+-- the determinant volume nor the initial readings change.
+import modular.finite_frame_reciprocal
+import modular.cm_unitary_block_sum
+import modular.cm_weil_block_scalar
+
+-> fher.trailing (m : ℕ) (C : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) : ℕ → ℕ → ℂ :=
+  cmat.block_diag m cmat.id (C w)
+
++ fher.rep.trailing (E : ℂ → Prop) (r m k : ℕ) (nf : cnf E r) (C : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (rep : fher.rep E k k C) : fher.rep E (m+k) (m+k) (fher.trailing m C)
+  have mem : ∀ i<m, ∀ j<m, E (cmat.id i j)
+    intro i hi j hj; unfold cmat.id; by_cases t : i=j
+    · rw [if_pos t]; exact nf.1.1.2.1
+    rw [if_neg t]; exact nf.1.1.1
+  have id := fher.rep.fixed E r m m nf cmat.id mem
+  exact cmat.block_diag_represented E r m k nf (fun _ => cmat.id) C id rep
+
++ fher.frame.trailing (E : ℂ → Prop) (r m k : ℕ) (nf : cnf E r) (C : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (fr : fher.frame E k k C) : fher.frame E (m+k) (m+k) (fher.trailing m C)
+  obtain ⟨I,t,u⟩ := fr.section
+  refine ⟨fher.rep.trailing E r m k nf C fr.rep,fher.trailing m I,fher.rep.trailing E r m k nf I t,?_⟩
+  intro w i hi j hj
+  have e : cmat.eq_on m (cmat.mul m cmat.id cmat.id) cmat.id
+    intro a ha b hb; exact cmat.mul_id_left m cmat.id a b ha
+  unfold fher.trailing
+  rw [cmat.block_diag_mul m k _ _ _ _ i hi j hj,cmat.block_diag_eq_on m k _ _ _ _ e (u w) i hi j hj,cmat.block_diag_id m k i hi j hj]
+
++ clmn.frame_index.trailing (E : ℂ → Prop) (m k : ℕ) (C : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (u : ℝ) (idx : clmn.frame_index E k C u) : clmn.frame_index E (m+k) (fher.trailing m C) u
+  obtain ⟨pos,q,h⟩ := idx
+  refine ⟨pos,q,?_⟩; intro j hj M W test
+  rw [←h j hj M W test]; unfold clmn.frame_volume fher.trailing
+  simp only [cmat.det_block_diag,cmat.det_id,complex.one_mul]
+
++ fher.trailing.first (m k : ℕ) (C : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (w : ℂ → ℝ) (i j : ℕ) (hi : i<m+k) (hj : j<m) :
+    fher.trailing m C w i j=cmat.id i j
+  unfold fher.trailing cmat.block_diag
+  by_cases lt : i<m
+  · simp only [if_pos lt,if_pos hj]
+  rw [if_neg lt,if_pos hj]; unfold cmat.id; rw [if_neg (by omega)]
+
++ fher.trailing.last_mul (m k : ℕ) (C : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (w : ℂ → ℝ) (A : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul (m+k) (fher.trailing m C w) A (m+i) j=cmat.mul k (C w) (fun r => A (m+r)) i j
+  unfold cmat.mul; rw [csum.split_add]
+  have z : csum m (fun t => complex.mul (fher.trailing m C w (m+i) t) (A t j))=complex.zero
+    apply csum.zero_of_all_zero; intro t ht
+    unfold fher.trailing cmat.block_diag; rw [if_neg (by omega),if_pos ht,complex.zero_mul]
+  rw [z,complex.zero_add]; apply csum.congr; intro t ht
+  have sub : ∀ r, m+r-m=r := by intro r; omega
+  unfold fher.trailing cmat.block_diag
+  rw [if_neg (by omega),if_neg (by omega),sub i,sub t]

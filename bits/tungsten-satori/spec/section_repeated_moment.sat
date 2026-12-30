@@ -1,0 +1,5 @@
+import modular.section_repeated_moment
+
+#axioms jz.odd
+#axioms jz.moment
+#axioms jz.energy

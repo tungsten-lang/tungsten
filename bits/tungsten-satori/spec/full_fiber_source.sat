@@ -1,0 +1,3 @@
+import modular.full_fiber_source
+
+#axioms amp.full_fiber.local

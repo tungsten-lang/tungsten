@@ -1,0 +1,3 @@
+import modular.masked_row_weight
+
+#axioms amp.masked_row.weight

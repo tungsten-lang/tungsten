@@ -1,0 +1,8 @@
+import modular.gaussian_sheet_integral
+
+#axioms lm.one
+#axioms lm.inverse
+#axioms lm.range
+#axioms lm.integral
+#axioms lm.sheet.off
+#axioms lm.disjoint

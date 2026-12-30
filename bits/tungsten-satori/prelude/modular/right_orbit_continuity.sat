@@ -1,0 +1,41 @@
+-- A small displacement on the right changes the orbit radius by
+-- an amount independent of the translating element on the left.
+import modular.bounded_orbit_shift
+import modular.window_radius_change
+
++ bframe.matrix.right_error (n : ℕ) (W A : Mat n n) (reg : cmat.det n W≠complex.zero) :
+    cmat.radius n (dsnear.mat_sub (bframe.matrix n W A) cmat.id)≤
+      cmat.radius n (dsnear.mat_sub A cmat.id)*bframe.distortion n W
+  have eq : cmat.eq_on n (dsnear.mat_sub (bframe.matrix n W A) cmat.id)
+      (cmat.mul n (cmat.mul n W (dsnear.mat_sub (chsp.trunc n A) cmat.id)) (cmat.inv n W))
+    have step : cmat.eq_on n (cmat.mul n W (dsnear.mat_sub (chsp.trunc n A) cmat.id))
+        (dsnear.mat_sub (cmat.mul n W (chsp.trunc n A)) W)
+      intro i hi j hj; rw [dsnear.mul_sub,cmat.mul_id_right n W i j hj]; rfl
+    have r := cmat.mul_eq_on n _ _ _ _ step (cmat.eq_on_refl n (cmat.inv n W))
+    intro i hi j hj; rw [r i hi j hj,dsnear.sub_mul,cmat.mul_inv_eq_id n W reg i hi j hj]; rfl
+  have diff : cmat.eq_on n (dsnear.mat_sub (chsp.trunc n A) cmat.id) (dsnear.mat_sub A cmat.id)
+    intro i hi j hj; unfold dsnear.mat_sub; rw [chsp.trunc.eq n A i hi j hj]
+  have b := cmat.radius.sandwich n W (dsnear.mat_sub (chsp.trunc n A) cmat.id) (cmat.inv n W)
+  rw [cmat.radius.congr n _ _ diff] at b
+  rw [cmat.radius.congr n _ _ eq]; exact b
+
++ bframe.orbit.right_increase (n : ℕ) (W X Y S A : Mat n n)
+    (reg : cmat.det n W≠complex.zero) (e : cmat.eq_on n Y (cmat.mul n X A))
+    (b R δ : ℝ) (cap : cmat.radius n (bframe.orbit n W X S)≤b) (top : b≤R)
+    (small : cmat.radius n (dsnear.mat_sub A cmat.id)≤δ) :
+    cmat.radius n (bframe.orbit n W Y S)≤b+R*bframe.distortion n W*δ
+  have h : cmat.eq_on n (cmat.mul n S Y) (cmat.mul n (cmat.mul n S X) A)
+    intro i hi j hj; rw [cmat.mul_assoc]
+    exact cmat.mul_congr_right n S _ _ i j (by intro k hk; exact e k hk j hj)
+  have eq : bframe.orbit n W Y S=bframe.matrix n W (cmat.mul n (cmat.mul n S X) A)
+    unfold bframe.orbit bframe.matrix; rw [chsp.trunc.ext n _ _ h]
+  have u := bframe.matrix.product n W (cmat.mul n S X) A reg
+  have a : cmat.eq_on n (bframe.orbit n W Y S) (cmat.mul n (bframe.orbit n W X S) (bframe.matrix n W A))
+    rw [eq]; exact u
+  have c := cmat.radius.right_error n _ _ _ a
+  have k := bframe.matrix.right_error n W A reg
+  have l := mul_le_mul_of_nonneg_right.real _ _ _ small (bframe.distortion.nn n W)
+  have nn := cmat.radius.nn n (bframe.orbit n W X S)
+  have r := le_trans.real _ _ _ cap top
+  have v := mul_le_mul.real _ _ _ _ r (le_trans.real _ _ _ k l) (cmat.radius.nn n (dsnear.mat_sub (bframe.matrix n W A) cmat.id)) (le_trans.real _ _ _ nn r)
+  linarith [cmat.radius.increase n (bframe.orbit n W X S) (bframe.orbit n W Y S)]

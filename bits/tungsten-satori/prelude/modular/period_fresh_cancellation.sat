@@ -1,0 +1,58 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- FixedPrime/PairingPeriodic. A point depending on the original
+-- index cannot see the independent digits, one layer at a time.
+import modular.period_profile_decomposition
+import modular.busemann_cone_addition
+
++ bp.self (D : GaussianDigits α) (p : ℕ) (m : bp.radial D) (f : bp.four D p) (x : α) :
+    (bp.len D x)^2≤D.pair p x x
+  have h := m.2.2.2.2.2 x x;rw [m.2.1 x] at h;linarith [f.1 x x]
+
++ bp.zero_join (D : GaussianDigits α) (p : ℕ) (m : bp.radial D) (c : bp.cone D)
+    (f : bp.four D p) (x : α) : bp.same D p x (D.space.join D.zero x)
+  have h := m.2.2.2.2.2 x (D.space.join D.zero x)
+  rw [(c D.zero x).2.1,bp.zero D m] at h
+  apply bp.defect D p m f;linarith [f.1 (D.space.join D.zero x) x]
+
+-- The independent central increment is zero, even in the presence
+-- of another profile on the same fresh sample.
+-> gr.central (D : GaussianDigits α) (p g : ℕ)
+    (F : FiniteDraw (ℕ → GaussInt) → (ℕ → ℕ → ℝ → ℝ) → α) : Prop :=
+  (∀ V, F V pw.blank=D.zero) ∧
+  ∀ (V W : FiniteDraw (ℕ → GaussInt)), ∀ l r Y, W.size=V.size → gr.rows V.size l (p^r) g Y →
+    ∀ i j a b e d, pw.ok i a → pw.ok j b → pw.ok r e → pw.good d →
+      D.pair p (D.space.join (F (gr.draw V.size l Y) (pw.add r e d)) (F V a)) (F W b)=
+        D.pair p (D.space.join (F (gr.draw V.size l Y) e) (F V a)) (F W b)
+
++ gr.unseen (D : GaussianDigits α) (p g : ℕ) (hp : 0<p) (m : bp.radial D) (c : bp.cone D)
+    (f : bp.four D p) (F : FiniteDraw (ℕ → GaussInt) → (ℕ → ℕ → ℝ → ℝ) → α)
+    (h : gr.central D p g F) (V W : FiniteDraw (ℕ → GaussInt)) (size : W.size=V.size)
+    (l : ℕ) (Y : ℕ → ℕ → ℕ → GaussInt) (i j : ℕ) (a b : ℕ → ℕ → ℝ → ℝ)
+    (ha : pw.ok i a) (hb : pw.ok j b) (r : ℕ) :
+    gr.rows V.size l (p^r) g Y → ∀ e, pw.ok r e →
+      D.pair p (D.space.join (F (gr.draw V.size l Y) e) (F V a)) (F W b)=D.pair p (F V a) (F W b)
+  induction r with rows e he n ih rows e he
+  · rw [pw.ok.zero e he,h.1]
+    exact (bp.zero_join D p m c f (F V a) (F W b)).symm
+  rw [succ_eq_add_one.nat] at he rows
+  obtain ⟨z,d,hz,hd,eq⟩ := pw.split n e he
+  rw [←eq,h.2 V W l (n+1) Y size rows i j a b z d ha hb (pw.extend n z hz) hd]
+  exact ih (gr.rows.shorter _ _ p g n hp Y rows) z hz
+
++ gr.cancel (D : GaussianDigits α) (p g : ℕ) (hp : 0<p) (m : bp.radial D) (c : bp.cone D)
+    (f : bp.four D p) (F : FiniteDraw (ℕ → GaussInt) → (ℕ → ℕ → ℝ → ℝ) → α)
+    (h : gr.central D p g F) (V W : FiniteDraw (ℕ → GaussInt)) (size : W.size=V.size)
+    (l r : ℕ) (Y B : ℕ → ℕ → ℕ → GaussInt) (y : gr.rows V.size l (p^r) g Y)
+    (v : gr.rows W.size l (p^r) g B) (a e : ℕ → ℕ → ℝ → ℝ) (ha : pw.ok r a) (he : pw.ok r e)
+    (z : bp.same D p (D.space.join (F (gr.draw V.size l Y) e) (F V a))
+      (D.space.join (F (gr.draw W.size l B) e) (F W a))) : bp.same D p (F V a) (F W a)
+  have eq : ∀ X : FiniteDraw (ℕ → GaussInt), X.size=V.size → D.pair p (F V a) (F X a)=D.pair p (F W a) (F X a)
+    intro X u
+    have t : X.size=W.size := by rw [u,size]
+    have q := z (F X a)
+    rw [gr.unseen D p g hp m c f F h V X u l Y r r a a ha ha r y e he,
+        gr.unseen D p g hp m c f F h W X t l B r r a a ha ha r v e he] at q
+    exact q
+  apply bp.mutual D p m f
+  · rw [←eq V rfl];exact bp.self D p m f _
+  rw [eq W size];exact bp.self D p m f _

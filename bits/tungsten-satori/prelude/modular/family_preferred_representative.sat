@@ -1,0 +1,32 @@
+-- Select on a restricted index set and prefer allowed representatives in each class.
+import modular.family_class_selector
+
++ choice.restricted (P : α → Prop) (R : α → β → Prop) (total : ∀ i, P i → ∃ v, R i v) :
+    ∃ f : α → β, ∀ i, P i → R i (f i)
+  refine ⟨fun i => choice (R i),?_⟩
+  intro i hi; exact choice.spec (R i) (total i hi)
+
+-> cfam_class.preferred (P : α → Prop) (R : α → α → Prop) (a : α) : α :=
+  if (∃ b, P b ∧ R a b) then cfam_class.pick P R a else a
+
++ cfam_class.preferred.hit (P : α → Prop) (R : α → α → Prop) (a : α) (ex : ∃ b, P b ∧ R a b) :
+    P (cfam_class.preferred P R a) ∧ R a (cfam_class.preferred P R a)
+  unfold cfam_class.preferred; rw [if_pos ex]; unfold cfam_class.pick
+  exact choice.spec (fun b => P b ∧ R a b) ex
+
++ cfam_class.preferred.mem (P : α → Prop) (R : α → α → Prop) (a : α) (self : R a a) :
+    R a (cfam_class.preferred P R a) ∧ (P a → P (cfam_class.preferred P R a))
+  by_cases hit : ∃ b, P b ∧ R a b
+  · have p := cfam_class.preferred.hit P R a hit; exact ⟨p.2,fun h => p.1⟩
+  unfold cfam_class.preferred; rw [if_neg hit]; exact ⟨self,fun h => h⟩
+
++ cfam_class.preferred.same (P : α → Prop) (R : α → α → Prop) (a b : α) (hit : ∃ c, P c ∧ R a c)
+    (same : ∀ c, P c → (R a c ↔ R b c)) :
+    cfam_class.preferred P R a=cfam_class.preferred P R b
+  have e : (fun c => P c ∧ R a c)=(fun c => P c ∧ R b c)
+    funext c; constructor
+    · intro h; exact ⟨h.1,(same c h.1).mp h.2⟩
+    intro h; exact ⟨h.1,(same c h.1).mpr h.2⟩
+  have hitB : ∃ c, P c ∧ R b c
+    obtain ⟨c,h,r⟩ := hit; exact ⟨c,h,(same c h).mp r⟩
+  unfold cfam_class.preferred; rw [if_pos hit,if_pos hitB]; unfold cfam_class.pick; rw [e]

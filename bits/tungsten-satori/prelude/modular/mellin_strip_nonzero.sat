@@ -1,0 +1,57 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The strip argument only compares norms of powers. The factorization
+-- and integral assertions hold on the entire complex plane.
+import modular.trapezoid_mellin_formula
+
++ mellin.pow_difference (x : ℝ) (s t : ℂ) (px : 1<x) (ne : complex.re s≠complex.re t) :
+    complex.sub (cpow_real x s) (cpow_real x t)≠complex.zero
+  intro bad
+  have eq : cpow_real x s=cpow_real x t
+    have e : cpow_real x s=complex.add (complex.sub (cpow_real x s) (cpow_real x t)) (cpow_real x t) := by ring
+    rw [e,bad];ring
+  have a := cpow_real.norm_sq x s
+  rw [eq,cpow_real.norm_sq] at a
+  have l := log_pos x px
+  by_cases h : complex.re s<complex.re t
+  · have v := (exp_lt_exp (2*log x*complex.re s) (2*log x*complex.re t)).mpr (by nlinarith)
+    linarith
+  have gt : complex.re t<complex.re s := by linarith
+  have v := (exp_lt_exp (2*log x*complex.re t) (2*log x*complex.re s)).mpr (by nlinarith)
+  linarith
+
++ mellin.window.nonzero (q : ℝ) (s : ℂ) (p : 2≤q) (strip : mellin.strip s) :
+    mellin.wtransform q s≠complex.zero
+  obtain ⟨a,b⟩ := strip
+  have u := mellin.pow_difference q s complex.zero (by linarith) (by simp;linarith)
+  have v := mellin.pow_difference 2 s complex.one (by linarith) (by simp;linarith)
+  have z : cpow_real q complex.zero=complex.one
+    have e : complex.smul (log q) complex.zero=complex.zero := by ring
+    unfold cpow_real;rw [e,complex.exp_zero]
+  rw [z] at u;rw [mellin.unit_power 2 (by linarith)] at v
+  have e := mellin.window.formula q s p
+  intro bad;rw [bad,complex.mul_zero] at e
+  exact complex.mul_ne_zero _ _ u v e.symm
+
+-> mellin.btransform (q : ℝ) (s : ℂ) : ℂ :=
+  complex.mul (mellin.wtransform q s) (mellin.wtransform q (complex.sub complex.one s))
+
++ mellin.bump.nonzero (q : ℝ) (s : ℂ) (p : 2≤q) (strip : mellin.strip s) :
+    mellin.btransform q s≠complex.zero
+  have v : mellin.strip (complex.sub complex.one s)
+    have a := strip.1;have b := strip.2
+    unfold mellin.strip;simp;constructor <;> linarith
+  exact complex.mul_ne_zero _ _ (mellin.window.nonzero q s p strip) (mellin.window.nonzero q _ p v)
+
++ mellin.bump.transform (q : ℝ) (s : ℂ) (p : 2≤q) :
+    c_has_integral (mellin.integrand (mellin.bump q) s) (1/(2*q)) (2*q) (mellin.btransform q s)
+  have pos : 0<2*q := by linarith
+  have box : corr.box (1/(2*q)) (2*q)
+    refine ⟨one_div_pos.real _ pos,?_,by linarith,?_⟩
+    · apply (div_le_iff.real _ _ _ pos).mpr;linarith
+    linarith [mul_inv_cancel.real (2*q) (by linarith)]
+  exact mellin.product_formula q _ s p box
+
++ mellin.bump.strip (q : ℝ) (s : ℂ) (p : 2≤q) (strip : mellin.strip s) :
+    cint (mellin.integrand (mellin.bump q) s) (1/(2*q)) (2*q)≠complex.zero
+  rw [cint.eq_of_has_integral _ _ _ _ (mellin.bump.transform q s p)]
+  exact mellin.bump.nonzero q s p strip

@@ -1,0 +1,44 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A common descending list with A+B nonzero entries. Reading its
+-- first A and first B entries and subtracting its mass leaves A*B.
+import arith
+import finite_sum
+
+-> stair.row (N j : ℕ) : ℝ := ((N-j:ℕ):ℝ)
+-> stair.read (d : ℕ) (w : ℕ → ℝ) : ℝ := ∑ j<d, w j
+
++ stair.row.bound (N j : ℕ) : 0≤stair.row N j ∧ stair.row N j≤(N:ℝ)
+  exact ⟨cast_nonneg.real _,(cast_le.real _ _).mpr (by omega)⟩
+
++ stair.row.step (N j : ℕ) :
+    stair.row N (j+1)≤stair.row N j ∧ stair.row N j≤1+stair.row N (j+1)
+  unfold stair.row
+  have h := (cast_le.real (N-j) (1+(N-(j+1)))).mpr (by omega)
+  rw [cast_add.real,cast_one.real] at h
+  exact ⟨(cast_le.real _ _).mpr (by omega),h⟩
+
++ stair.row.zero (N j : ℕ) (l : N≤j) : stair.row N j=0
+  have e : N-j=0 := by omega
+  unfold stair.row;rw [e,cast_zero.real]
+
++ stair.row.total (N K : ℕ) (l : N≤K) : stair.read K (stair.row N)=stair.read N (stair.row N)
+  have e : K=N+(K-N) := by omega
+  have v : (∑ i<K-N, stair.row N (N+i))=0
+    apply sum_below.eq_zero.real;intro i hi;exact stair.row.zero _ _ (by omega)
+  unfold stair.read
+  have w := sum_below.split.real (stair.row N) N (K-N)
+  rw [←e,v,add_zero.real] at w;exact w
+
++ stair.row.pair (A B K : ℕ) (l : A+B≤K) :
+    stair.read A (stair.row (A+B))+stair.read B (stair.row (A+B))=
+      stair.read K (stair.row (A+B))+(A:ℝ)*(B:ℝ)
+  have v : (∑ i<B, stair.row (A+B) i)=
+      (∑ i<B, (A:ℝ)+stair.row (A+B) (A+i))
+    apply sum_below.congr;intro i hi
+    have e : A+B-i=A+(A+B-(A+i)) := by omega
+    unfold stair.row;rw [e,cast_add.real]
+  rw [sum_add.real,sum_const.real] at v
+  rw [stair.row.total _ _ l]
+  unfold stair.read
+  have w := sum_below.split.real (stair.row (A+B)) A B
+  linarith

@@ -1,0 +1,95 @@
+-- Changes of the rational head and changes of the archimedean
+-- variable act by addition in the same p columns.
+import modular.hua_color_partition
+
+-> hua.shifted_heads (a N b k p : ℕ) (q : ℂ) (g : ℝ) (R : ℕ → ℕ → ℂ)
+    (n : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (T : ℕ → ℕ → ℕ → ℂ) (G : ℕ → ℕ → ℕ → ℕ → ℂ) : Prop :=
+  ∀ x<n, ∀ y<n, ∀ U : ℕ → ℕ → ℂ, (∀ i<b, ∀ j<p, cm_field a N (U i j)) →
+    (∀ i<b, ∀ j<k+1, A x i (b+j)=complex.add (A y i (b+j)) (complex.mul q (cmat.mul p U R i j))) →
+    ∀ i<euler_totient N, ∀ r<b, ∀ j<p, G x i r j=hua.action p (G y i)
+      (fun s t => complex.mul (complex.of_real g) (ctp.emb a N i (U s t))) (T i) r j
+
+-> hua.moved_heads (p b f M n : ℕ) (T : ℕ → ℕ → ℕ → ℂ)
+    (Z G : ℕ → ℕ → ℕ → ℕ → ℂ) (F : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) : Prop :=
+  ∀ x<n, ∀ t<M, ∀ i<f, ∀ r<b, ∀ j<p, F x t i r j=hua.action p (G x i) (Z t i) (T i) r j
+
++ hua.action.add (p : ℕ) (B X Y T : ℕ → ℕ → ℂ) (i j : ℕ) :
+    complex.add (hua.action p B X T i j) (cmat.mul p Y (cmat.adj T) i j)=hua.action p B (cuwa.madd X Y) T i j
+  unfold hua.action; rw [cuwa.mul_add_l]; ring
+
++ hua.shifted_heads.combine (a N b k p : ℕ) (q : ℂ) (g : ℝ) (R : ℕ → ℕ → ℂ)
+    (n : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (T : ℕ → ℕ → ℕ → ℂ) (G : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (shift : hua.shifted_heads a N b k p q g R n A T G)
+    (M : ℕ) (Z : ℕ → ℕ → ℕ → ℕ → ℂ) (F : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (move : hua.moved_heads p b (euler_totient N) M n T Z G F)
+    (x y : ℕ) (hx : x<n) (hy : y<n) (U : ℕ → ℕ → ℂ) (field : ∀ i<b, ∀ j<p, cm_field a N (U i j))
+    (eq : ∀ i<b, ∀ j<k+1, A x i (b+j)=complex.add (A y i (b+j)) (complex.mul q (cmat.mul p U R i j))) :
+    ∀ t<M, ∀ i<euler_totient N, ∀ r<b, ∀ j<p, F x t i r j=hua.action p (G y i)
+      (cuwa.madd (fun s u => complex.mul (complex.of_real g) (ctp.emb a N i (U s u))) (Z t i)) (T i) r j
+  intro t ht i hi r hr j hj
+  rw [move x hx t ht i hi r hr j hj,←hua.action.add]
+  unfold hua.action; rw [shift x hx y hy U field eq i hi r hr j hj]
+  unfold hua.action; trivial
+
+
++ hua.shifted_heads.family (a N b k p : ℕ) (q : ℂ) (g : ℝ) (R : ℕ → ℕ → ℂ)
+    (n : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (T : ℕ → ℕ → ℕ → ℂ) (G : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (shift : hua.shifted_heads a N b k p q g R n A T G)
+    (M : ℕ) (Z : ℕ → ℕ → ℕ → ℕ → ℂ) (F : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (move : hua.moved_heads p b (euler_totient N) M n T Z G F)
+    (ok : ctp.field_ok a N) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (cls : cwct.ok a N b X)
+    (B : ℝ) (big : 16<B) (gp : 0<g) (size : (b:ℝ)≤B) (d e : ℕ)
+    (m : ℕ) (u : ℕ → ℕ) (ran : ∀ s<m, u s<n) (y : ℕ) (hy : y<n) (U : ℕ → ℕ → ℕ → ℂ)
+    (lat : hua.lattice_offsets a N b p m X U)
+    (eq : ∀ s<m, ∀ i<b, ∀ j<k+1, A (u s) i (b+j)=complex.add (A y i (b+j)) (complex.mul q (cmat.mul p (U s) R i j))) :
+    hua.family p b (euler_totient N) d e M (g/B) Z T (fun t => ∑ s<m, hua.weight b d e (euler_totient N) (F (u s) t))
+  have sep := hua.lattice_offsets.spaced a N b p m ok X cls B g big gp size U lat
+  refine ⟨m,hua.offset a N g U,sep,G y,fun s => F (u s),?_,?_⟩
+  · intro s hs t ht i hi r hr j hj
+    unfold hua.translate hua.offset
+    have c := hua.shifted_heads.combine a N b k p q g R n A T G shift M Z F move (u s) y (ran s hs) hy (U s) (lat.1 s hs) (eq s hs) t ht i hi r hr j hj
+    unfold cuwa.madd at c; exact c
+  intro t ht; linarith
+
+
++ hua.head_fibers.weighted (b k n M f d e : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (E : ℕ → Prop)
+    (cnt : hua.head_fibers b k n M A E) (m : ℕ) (p : ℕ → ℕ) (heads : hua.head_list b k n m A p)
+    (F : ℕ → ℕ → ℕ → ℕ → ℂ) (P : ℝ) (pos : 0≤P) (w : ℕ → ℝ)
+    (supp : ∀ x<n, ¬ E x → w x=0)
+    (bound : ∀ x<n, E x → ∀ y<n, hua.same_head b k (A x) (A y) → w x≤P*hua.weight b d e f (F y)) :
+    (∑ x<n, w x)≤P*((M:ℝ)*(∑ s<m, hua.weight b d e f (F (p s))))
+  have nn : ∀ s<m, 0≤P*hua.weight b d e f (F (p s))
+    intro s hs; exact mul_nonneg.real _ _ pos (by linarith [hua.weight.positive b d e f (F (p s))])
+  have le := hua.head_fibers.sum b k n m M A E cnt p heads w (fun s => P*hua.weight b d e f (F (p s))) nn supp (fun x hx a s hs => bound x hx a (p s) (heads.1 s hs))
+  rw [sum_const_mul.real] at le; nlinarith
+
++ hua.frame_colors.live (a N b k p : ℕ) (q : ℂ) (g : ℝ) (R : ℕ → ℕ → ℂ)
+    (n : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (T : ℕ → ℕ → ℕ → ℂ) (G : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (shift : hua.shifted_heads a N b k p q g R n A T G)
+    (M : ℕ) (Z : ℕ → ℕ → ℕ → ℕ → ℂ) (F : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (move : hua.moved_heads p b (euler_totient N) M n T Z G F)
+    (ok : ctp.field_ok a N) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (cls : cwct.ok a N b X)
+    (B : ℝ) (big : 16<B) (gp : 0<g) (size : (b:ℝ)≤B) (d e : ℕ)
+    (base : frame_ring.base (cm_field a N)) (S : (ℕ → ℕ → ℂ) → Prop) (v : ℝ)
+    (col : hua.frame_colors (cm_field a N) b k p q X R S v) (rel : ∀ x<n, S (A x))
+    (P L : ℝ) (H : ℕ) (pos : 0≤P) (budget : v^b*(H:ℝ)≤L)
+    (E : ℕ → ℕ → Prop) (cnt : ∀ t<M, hua.head_fibers b k n H A (E t))
+    (w : ℕ → ℕ → ℝ) (supp : ∀ t<M, ∀ x<n, ¬ E t x → w t x=0)
+    (bound : ∀ t<M, ∀ x<n, E t x → ∀ y<n, hua.same_head b k (A x) (A y) →
+      w t x≤P*hua.weight b d e (euler_totient N) (F y t)) :
+    hua.grouped p b (euler_totient N) d e M (g/B) Z T P L (fun t => ∑ x<n, w t x)
+  obtain ⟨m,_,h,heads⟩ := hua.head_list.exists b k n A
+  obtain ⟨r,num,c,ran,pack⟩ := hua.frame_colors.pack a N b k p base q X R S v col
+  have colors : ∀ s<m, c (A (h s))<r := by intro s hs; exact ran _ (rel _ (heads.1 s hs))
+  have room : (r:ℝ)*(H:ℝ)≤L := by rw [num]; exact budget
+  apply hua.grouped.of_colors p b (euler_totient N) d e M (g/B) Z T P L (H:ℝ) m r (fun s => c (A (h s))) colors (cast_nonneg.real H) room (fun t => ∑ x<n, w t x) (fun s t => hua.weight b d e (euler_totient N) (F (h s) t))
+  · intro t ht
+    exact hua.head_fibers.weighted b k n H (euler_totient N) d e A (E t) (cnt t ht) m h heads (fun y => F y t) P pos (w t) (supp t ht) (bound t ht)
+  intro l hl u mem inj same
+  have ranU : ∀ s<l, h (u s)<n := by intro s hs; exact heads.1 _ (mem s hs)
+  have good : ∀ s<l, S (A (h (u s))) ∧ c (A (h (u s)))=c (A (h (u 0)))
+    intro s hs; exact ⟨rel _ (ranU s hs),same s hs⟩
+  have dist : hua.distinct_heads b k l (fun s => A (h (u s)))
+    intro i hi j hj eq; exact inj i hi j hj (heads.2.1 _ (mem i hi) _ (mem j hj) eq)
+  obtain ⟨U,lat,eq⟩ := pack _ (rel _ (ranU 0 hl)) l (fun s => A (h (u s))) good dist
+  exact hua.shifted_heads.family a N b k p q g R n A T G shift M Z F move ok X cls B big gp size d e l (fun s => h (u s)) ranU (h (u 0)) (ranU 0 hl) U lat eq

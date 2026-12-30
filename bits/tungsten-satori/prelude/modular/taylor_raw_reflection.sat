@@ -1,0 +1,30 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The operator reflection holds at every raw site. Its two
+-- readings need not have been identified with arithmetic labels.
+import modular.taylor_ratio_marks
+
++ zz.raw (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (z : α) (a d : ℝ) (p u n i k : ℕ) (l r : σ)
+    (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (Y : RatioSite ρ α σ)
+    (space : tx.space P.U) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (ha : 0<a) (hd : 0<d) (tr : tz.truncated A p k) (part : sz.partition A l r)
+    (act : tz.action P.U A p (sz.mask A p a l r) F L)
+    (strip : tz.strip A p u n a d (sz.mask A p a l r) F z)
+    (raw : tz.raw D P A T z d p u n i l r L Y) :
+    zz.pair (tz.chart D Y) Y.left Y.right (L A.one z)
+      (L (tz.scalar A (sz.test A p u n a d (sz.mask A p a l r)) (tz.dual A p u n k (sz.piece u n l r)) (tz.point D Y p (tz.dual A p u n k (sz.piece u n l r)))) z)
+      (L (zz.mate (D Y.idx).geom A Y.left (sz.test A p u n a d (sz.mask A p a l r)) (p^Y.power) (tz.dual A p u n k (sz.piece u n l r))) z) d ∧
+    ∀ c, (tz.chart D Y).H (L A.one z) d (((tz.chart D Y).J).add (Y.left (tz.dual A p u n k (sz.piece u n l r)))
+      (((tz.chart D Y).J).add (Y.right (A.mul (tz.scalar A (sz.test A p u n a d (sz.mask A p a l r)) (tz.dual A p u n k (sz.piece u n l r)) (tz.point D Y p (tz.dual A p u n k (sz.piece u n l r)))) (tz.dual A p u n k (sz.piece u n l r)))) (Y.right (A.mul c (tz.dual A p u n k (sz.piece u n l r)))))) ↔
+      A.mul (zz.mate (D Y.idx).geom A Y.left (sz.test A p u n a d (sz.mask A p a l r)) (p^Y.power) (tz.dual A p u n k (sz.piece u n l r))) (A.mul (sz.generator A p u n (sz.piece u n l r)) (tz.dual A p u n k (sz.piece u n l r)))=A.mul c (A.mul (sz.generator A p u n (sz.piece u n l r)) (tz.dual A p u n k (sz.piece u n l r)))
+  have site := tz.lift D P A T z a d p u n i k l r F L Y ha hd tr part act strip raw
+  obtain ⟨_,lin,j,pen⟩ := tz.prepare D P A T z a d p u n i (sz.mask A p a l r) F L Y space hd opp act strip site
+  obtain ⟨o,geo,form,levels,source,after,scale,base,pull,axes,weights⟩ := raw
+  have hp : 2≤p := geo.1.1.1
+  have lines := wz.slope (tz.chart D Y) A Y.left Y.right L z p u n l r a d part hp ha hd base pull
+  have proj := tz.bands A p u n a l r part hp ha
+  have span := sz.spanning A p u n a d (sz.mask A p a l r) (sz.piece u n l r) proj hd
+  have cyc := tz.generate A p u n k a d (sz.mask A p a l r) (sz.piece u n l r) tr proj (by omega) ha hd
+  have pair := zz.labels (D Y.idx).geom (D Y.idx).family (D Y.idx).rank (tz.chart D Y) A Y.left Y.right L z d _ _ o lin j.1 pen lines _ cyc p Y.power geo.1
+  refine ⟨pair,?_⟩;intro c
+  exact zz.test (tz.chart D Y) A Y.left Y.right L z d (sz.test A p u (n+1) a d (sz.mask A p a l r)) (sz.test A p u n a d (sz.mask A p a l r)) lines _ _ cyc span _ _ c pair

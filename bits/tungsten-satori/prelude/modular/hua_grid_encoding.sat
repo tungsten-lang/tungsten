@@ -1,0 +1,58 @@
+-- Encode the real and imaginary digits in a common box and recover
+-- each coordinate of the physical shear grid.
+import modular.hua_product_grid
+
++ hua.radix.count (N d : ℕ) : prod_below d (fun _ => N)=N^d
+  induction d with d ih
+  · rw [prod_below_zero,pow_zero.nat]
+  rw [succ_eq_add_one.nat,prod_below_succ,ih,pow_succ.nat N d]
+
+-> hua.encode (N d : ℕ) (x : ℕ → ℕ) : ℕ := nfmk.enc (fun _ => N) x d
+
++ hua.encode.bound (N d : ℕ) (x : ℕ → ℕ) (ok : ∀ i<d, x i<N) :
+    hua.encode N d x<N^d
+  rw [←hua.radix.count N d]; unfold hua.encode; exact nfmk.enc_lt (fun _ => N) x d ok
+
++ hua.encode.read (N d : ℕ) (x : ℕ → ℕ) (ok : ∀ i<d, x i<N) (i : ℕ) (hi : i<d) :
+    hua.digit N d (hua.encode N d x) i=x i
+  unfold hua.digit hua.encode; exact nfmk.digit_enc (fun _ => N) x d ok i hi
+
++ hua.digit.unique (N d : ℕ) (pos : 0<N) (a b : ℕ) (ha : a<N^d) (hb : b<N^d)
+    (same : ∀ i<d, hua.digit N d a i=hua.digit N d b i) : a=b
+  rw [←hua.radix.count N d] at ha hb
+  unfold hua.digit at same
+  have e := nfmk.enc_congr (fun _ => N) (nfmk.digit (fun _ => N) d a) (nfmk.digit (fun _ => N) d b) d same
+  have p : ∀ i<d, 0<N := by intro i hi; exact pos
+  rw [nfmk.enc_digit (fun _ => N) d p a ha,nfmk.enc_digit (fun _ => N) d p b hb] at e; exact e
+
+-> hua.code (n p b f : ℕ) (x y : ℕ → ℕ → ℕ → ℕ) : ℕ :=
+  hua.encode (((n*n)^p)^b) f (fun i => hua.encode ((n*n)^p) b
+    (fun r => hua.encode (n*n) p (fun j => x i r (p-1-j)*n+y i r (p-1-j))))
+
++ hua.code.read (n p b f : ℕ) (x y : ℕ → ℕ → ℕ → ℕ)
+    (ok : ∀ i<f, ∀ r<b, ∀ j<p, x i r j<n ∧ y i r j<n) :
+    hua.code n p b f x y<hua.box_count n p b f ∧
+    ∀ h s, ∀ i<f, ∀ r<b, ∀ j<p,
+      hua.places n p b f h s (hua.code n p b f x y) i r j=
+        complex.mul (complex.of_real (h/s i j)) (hua.square (x i r j) (y i r j))
+  set u := fun i r j => x i r (p-1-j)*n+y i r (p-1-j) with hu
+  set v := fun i r => hua.encode (n*n) p (u i r) with hv
+  set w := fun i => hua.encode ((n*n)^p) b (v i) with hw
+  have a : ∀ i<f, ∀ r<b, ∀ j<p, u i r j<n*n
+    intro i hi r hr j hj; rw [hu]; obtain ⟨l,k⟩ := ok i hi r hr (p-1-j) (by omega)
+    exact hua.pair.bound n n _ _ l k
+  have c : ∀ i<f, ∀ r<b, v i r<(n*n)^p
+    intro i hi r hr; rw [hv]; exact hua.encode.bound _ _ _ (a i hi r hr)
+  have z : ∀ i<f, w i<((n*n)^p)^b
+    intro i hi; rw [hw]; exact hua.encode.bound _ _ _ (c i hi)
+  have e : hua.code n p b f x y=hua.encode (((n*n)^p)^b) f w
+    rw [hw,hv,hu]; unfold hua.code; trivial
+  rw [e]; constructor
+  · unfold hua.box_count; exact hua.encode.bound _ _ _ z
+  intro h s i hi r hr j hj
+  have j0 : p-1-j<p := by omega
+  have j1 : p-1-(p-1-j)=j := by omega
+  have dm := div_mod_unique.nat (u i r (p-1-j)) n (x i r j) (y i r j) (by rw [hu,j1]; ring) (ok i hi r hr j hj).2
+  unfold hua.places hua.mesh hua.matrix hua.vector
+  rw [hua.encode.read _ _ w z i hi,hw,hua.encode.read _ _ (v i) (c i hi) r hr,hv,hua.encode.read _ _ (u i r) (a i hi r hr) (p-1-j) j0]
+  rw [←dm.1,←dm.2]

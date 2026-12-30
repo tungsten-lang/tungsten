@@ -1,0 +1,52 @@
+-- Pad the leading adjugate by zeros. At the top level this
+-- gives a right inverse up to the determinant. Below it, use
+-- the column relations to recover the rows instead.
+import modular.graded_skew_extension
+import modular.graded_shared_remainder
+import modular.cm_unordered_period
+import modular.finite_integral_adjugate
+
+-> cmat.leading_adjugate (d : ℕ) (Z : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.pad_matrix d d (cmat.adjugate d Z)
+
++ cmat.leading_adjugate.read (p d : ℕ) (le : d≤p) (Z X : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul p X (cmat.leading_adjugate d Z) i j=
+      if j<d then cmat.mul d X (cmat.adjugate d Z) i j else complex.zero
+  by_cases lt : j<d
+  · rw [if_pos lt]; unfold cmat.mul cmat.leading_adjugate cmat.pad_matrix
+    rw [←csum.truncate d p le]; apply csum.congr; intro t ht
+    by_cases lo : t<d
+    · rw [if_pos ⟨lo,lt⟩,if_pos lo]
+    rw [if_neg (by omega),if_neg lo,complex.mul_zero]
+  rw [if_neg lt]; unfold cmat.mul cmat.leading_adjugate cmat.pad_matrix
+  apply csum.zero_of_all_zero; intro t ht; rw [if_neg (by omega),complex.mul_zero]
+
++ cmat.follows.adjugate (k p d : ℕ) (Z X : ℕ → ℕ → ℂ)
+    (nz : cmat.det d Z≠complex.zero) (a : cmat.follows k p d Z X) :
+    ∀ i<k, ∀ j<p, cmat.mul d (cmat.mul d X (cmat.adjugate d Z)) Z i j=complex.mul (cmat.det d Z) (X i j)
+  intro i hi j hj
+  have e : cmat.inv d Z=cmat.scalar_multiple (complex.inv (cmat.det d Z)) (cmat.adjugate d Z)
+    funext u; funext v; unfold cmat.inv cmat.scalar_multiple; trivial
+  rw [a i hi j hj,←cmat.mul_rect_assoc,e]
+  have split : cmat.mul d X (cmat.scalar_multiple (complex.inv (cmat.det d Z)) (cmat.adjugate d Z))=
+      cmat.scalar_multiple (complex.inv (cmat.det d Z)) (cmat.mul d X (cmat.adjugate d Z))
+    funext u; funext v; rw [cuwa.mul_sc_r]; unfold cmat.scalar_multiple; trivial
+  rw [split,cuwa.mul_sc_l,←complex.mul_assoc,complex.mul_inv_cancel _ nz,complex.one_mul]
+
++ cmat.leading_adjugate.recover (k p d : ℕ) (le : d≤p) (last : p=k+1)
+    (Z X : ℕ → ℕ → ℂ) (nz : cmat.det d Z≠complex.zero) (a : d≤k → cmat.follows k p d Z X) :
+    (∀ i<k, ∀ j<k, cmat.mul p Z (cmat.leading_adjugate d Z) i j=complex.mul (cmat.det d Z) (cmat.id i j)) ∨
+      (∀ i<k, ∀ j<p, cmat.mul k (cmat.mul p X (cmat.leading_adjugate d Z)) Z i j=complex.mul (cmat.det d Z) (X i j))
+  by_cases low : d≤k
+  · right; intro i hi j hj; rw [←cmat.follows.adjugate k p d Z X nz (a low) i hi j hj]
+    have row : ∀ t<k, cmat.mul p X (cmat.leading_adjugate d Z) i t=
+        if t<d then cmat.mul d X (cmat.adjugate d Z) i t else complex.zero
+      intro t ht; exact cmat.leading_adjugate.read p d le Z X i t
+    unfold cmat.mul at row ⊢; rw [←csum.truncate d k low]
+    apply csum.congr; intro t ht; rw [row t ht]
+    by_cases lo : t<d
+    · simp only [if_pos lo]
+    simp only [if_neg lo,complex.zero_mul]
+  left; intro i hi j hj
+  rw [cmat.leading_adjugate.read p d le,if_pos (by omega)]
+  exact cmat.mul_adjugate_eq_det_id d Z i (by omega) j (by omega)

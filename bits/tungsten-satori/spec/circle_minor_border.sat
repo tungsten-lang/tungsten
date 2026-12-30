@@ -1,0 +1,6 @@
+import modular.circle_minor_border
+
+#axioms ktype.cancel
+#axioms ktype.row
+#axioms ktype.principal_diag
+#axioms ktype.border.factor

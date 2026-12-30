@@ -1,0 +1,4 @@
+import modular.gaussian_periodic_pairing
+
+#axioms gr.periodic
+#axioms gr.residue

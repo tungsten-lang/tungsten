@@ -1,0 +1,4 @@
+import modular.affine_top_normalization
+
+#axioms mz.finite
+#axioms mz.speed

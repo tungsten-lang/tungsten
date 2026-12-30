@@ -1,0 +1,24 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The supremum over lengths preserves the deficit
+-- inequality, including finiteness at the image.
+import modular.affine_pullback_deficit
+
++ jz.degree (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (p : ℕ) (g : hz.geometry P E p) (k : ℕ)
+    (x : τ) (l : ez.finite P E x) :
+    ez.finite P E (hz.pull P E (p^k) x) ∧
+    ez.quotient P E (hz.pull P E (p^k) x)≤((p^k:ℕ):ℝ)*ez.quotient P E x
+  have a := is_sup.range_ge _ _ (ez.sup P E x l)
+  have w : 0≤((p^k:ℕ):ℝ) := cast_nonneg.real _
+  have d : ∀ n, ez.deficit P E (hz.pull P E (p^k) x) n≤((p^k:ℕ):ℝ)*ez.quotient P E x
+    intro n;nlinarith [a n,jz.deficit P E r b p g k x n]
+  have m : ez.finite P E (hz.pull P E (p^k) x) := ⟨((p^k:ℕ):ℝ)*ez.quotient P E x,d⟩
+  exact ⟨m,(is_sup.range_le_iff _ _ _ (ez.sup P E _ m)).mpr d⟩
+
++ jz.top (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) : ez.quotient P E E.top=0
+  have w : ∀ n, ez.deficit P E E.top n≤0
+    intro n;unfold ez.deficit cz.deficit ez.dims
+    rw [ez.top P E b.1,b.2.1.1];linarith
+  have u := ez.sup P E E.top ⟨0,w⟩
+  linarith [(is_sup.range_le_iff _ _ 0 u).mpr w,is_sup.range_ge _ _ u 0,hz.nonnegative P E b.1 E.top 0]

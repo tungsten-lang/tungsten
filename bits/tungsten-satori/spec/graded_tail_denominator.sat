@@ -1,0 +1,5 @@
+import modular.graded_tail_denominator
+
+#axioms cuwa.tail_columns.product
+#axioms cuwa.gram.dual_rows
+#axioms cuwa.tail_columns.dual

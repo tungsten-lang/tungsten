@@ -1,0 +1,8 @@
+import modular.norming_linear_test
+
+#axioms l2.norming.self
+#axioms l2.norming.bound
+#axioms amp.test_map.norming
+#axioms amp.pair_vector.length
+#axioms amp.test_map.pair_size
+#axioms amp.test_map.pair_list

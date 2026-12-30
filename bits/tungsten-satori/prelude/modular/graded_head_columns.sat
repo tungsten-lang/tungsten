@@ -1,0 +1,44 @@
+-- The last definite vector is multiplied by the level
+-- generator before it is placed in the ambient lattice.
+import modular.graded_head_integrality
+import modular.graded_last_coordinate
+import modular.weyl_gauge_pairing
+import algebra.valuation_column
+
+-> cuwa.head_multiplier (b : ℕ) (p : ℂ) (j : ℕ) : ℂ :=
+  if j+1=b then p else complex.one
+
+-> cuwa.head_integral (n b : ℕ) (w : ℂ → ℝ) (p : ℂ) (J : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<n, ∀ j<b, w (complex.mul (J i j) (cuwa.head_multiplier b p j))≤1
+
++ cuwa.head_multiplier.cancel (b : ℕ) (p : ℂ) (nz : p≠complex.zero) (j : ℕ) :
+    complex.mul (cuwa.head_multiplier b p j) (cuwa.last_scale b p j)=complex.one
+  unfold cuwa.head_multiplier cuwa.last_scale
+  by_cases last : j+1=b
+  · simp only [if_pos last]; exact complex.mul_inv_cancel p nz
+  simp only [if_neg last,complex.one_mul]
+
++ cuwa.head_integral.monomial (n b q : ℕ) (w : ℂ → ℝ) (pw : cpadic_place q w)
+    (p : ℂ) (int : w p≤1) (σ : ℕ → ℕ) (a : ℕ → ℂ) (head : ∀ i<b, a i=complex.one) :
+    cuwa.head_integral n b w p (cuwa.back σ a)
+  intro i hi j hj
+  unfold cuwa.back; rw [head j hj,complex.inv_one]
+  by_cases yes : i=σ j
+  · rw [if_pos yes,complex.one_mul]; unfold cuwa.head_multiplier
+    by_cases last : j+1=b
+    · rw [if_pos last]; exact int
+    rw [if_neg last,cpadic_place.one q w pw]; linarith
+  rw [if_neg yes,complex.zero_mul,cpadic_place.zero q w pw]; linarith
+
++ cuwa.head_integral.reindex (n b q : ℕ) (w : ℂ → ℝ) (pw : cpadic_place q w)
+    (p : ℂ) (σ : ℕ → ℕ) (s : cuwa.reindex n σ) (K I J : ℕ → ℕ → ℂ)
+    (gl : cmat.is_val_gl w n K) (inv : cmat.eq_on n (cmat.mul n K I) cmat.id)
+    (int : cuwa.head_integral n b w p J) :
+    cuwa.head_integral n b w p (cuwa.rows σ (cmat.mul n I J))
+  have ok := cmat.is_val_gl.right_inverse w (cpadic_place.ultrametric q w pw) n K I gl inv
+  intro i hi j hj
+  unfold cuwa.rows cmat.mul
+  rw [←csum.scale_right]
+  apply is_ultrametric_norm.csum_le w (cpadic_place.ultrametric q w pw) n _ 1 (by norm_num)
+  intro l hl; rw [complex.mul_assoc]
+  exact cpadic_place.mul_le_one q w pw _ _ (ok _ (s.bound i hi) l hl) (int l hl j hj)

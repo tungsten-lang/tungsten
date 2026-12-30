@@ -1,0 +1,41 @@
+-- Compute H A using the form in a local basis and the
+-- normalized column coordinates at conjugate places.
+import modular.finite_frame_unitary_gram
+import modular.graded_basis_transport
+
++ cuwa.gram.read (n : ℕ) (H A J T U V : ℕ → ℕ → ℂ)
+    (jt : cmat.eq_on n (cmat.mul n J T) cmat.id)
+    (uv : cmat.eq_on n (cmat.mul n U V) cmat.id) (a b : ℂ) (unit : complex.mul a (complex.conj b)=complex.one) :
+    cmat.eq_on n (cuwa.gram n (cuwa.gram n H T V) (cmat.scalar_multiple a (cmat.mul n J A)) (cmat.scalar_multiple b U)) (cmat.mul n H A)
+  rw [cuwa.gram.scalar n _ _ _ a b unit]
+  have k := cuwa.gram.compose n H T V J U
+  have e := cuwa.gram.identity n H _ _ (cmat.right_inverse_of_left n T J jt) (cmat.right_inverse_of_left n V U uv)
+  rw [←k] at e
+  intro i hi j hj; unfold cuwa.gram at e ⊢
+  rw [←cmat.mul_assoc]; apply cmat.mul_congr_left; exact e i hi
+
++ cmat.val_product_entry (p n : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (A B : ℕ → ℕ → ℂ) (i j : ℕ) (a : ∀ k<n, w (A i k)≤1) (b : ∀ k<n, w (B k j)≤1) :
+    w (cmat.mul n A B i j)≤1
+  unfold cmat.mul
+  apply is_ultrametric_norm.csum_le w (cpadic_place.ultrametric p w pw) n _ 1 (by norm_num)
+  intro k hk; rw [cpadic_place.mul p w pw]
+  have h := mul_le_mul_of_nonneg_right.real _ _ _ (a k hk) (cpadic_place.nonneg p w pw (B k j))
+  linarith [b k hk]
+
++ cuwa.flag_integral.gram (n b k : ℕ) (room : b+k≤n) (H A : ℕ → ℕ → ℂ)
+    (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (jt : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (gl : frame_ring.compact n (fun w => cuwa.gram n H (T w) (T (cm_conj_place w))))
+    (u : (ℂ → ℝ) → ℂ) (unit : ∀ w, complex.mul (u w) (complex.conj (u (cm_conj_place w)))=complex.one)
+    (left : cuwa.flag_integral n b k u J) (right : cuwa.flag_integral n b k u (fun w => cmat.mul n (J w) A)) :
+    ∀ w, cfin_place w → ∀ i<k, ∀ j<k, w (cmat.mul n H A (b+i) (b+j))≤1
+  intro w fw i hi j hj
+  have fv := frame_ring.at_conj w fw
+  have eq := cuwa.gram.read n H A _ _ _ _ (jt w fw) (jt _ fv) _ _ (unit w)
+  rw [←eq (b+i) (by omega) (b+j) (by omega)]; unfold cuwa.gram
+  obtain ⟨p,pw⟩ := fw
+  apply cmat.val_product_entry p n w pw
+  · intro l hl; apply cmat.val_product_entry p n w pw
+    · intro t ht; exact left _ fv t ht i hi
+    intro t ht; exact (gl w ⟨p,pw⟩).1 t ht l hl
+  intro l hl; exact right w ⟨p,pw⟩ l hl j hj

@@ -1,0 +1,4 @@
+import modular.quadrature_kernel_comparison
+
+#axioms amp.kernel.error
+#axioms amp.quad.kernel

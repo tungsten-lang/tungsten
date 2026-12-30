@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- If the unweighted steps interleave the weighted
+-- steps with a delay m, the loss in total rank is at
+-- most m times the dimension of the ambient quotient.
+import modular.section_jet_sum
+
+-> dz.delay (m k : ℕ) (A B : ℕ → ℝ) (d : ℝ) : Prop :=
+  (∀ j, B j≤A j ∧ A j≤d) ∧
+  (∀ i, A (m+i)≤B i) ∧ ∀ i, k≤i → B i=0
+
++ dz.window (m k : ℕ) (A B : ℕ → ℝ) (d : ℝ) (h : dz.delay m k A B d) :
+    (∑ j<m+k, B j)≤(∑ j<m+k, A j) ∧ (∑ j<m+k, A j)≤(∑ j<m+k, B j)+(m:ℝ)*d
+  constructor
+  · exact sum_le.real _ _ _ (by intro j l;exact (h.1 j).1)
+  have t : (∑ j<m+k, B j)=(∑ j<k, B j)
+    have e : ∀ j<m, B (k+j)=0 := by intro j l;exact h.2.2 _ (by omega)
+    have r : m+k=k+m := by omega
+    rw [r,sum_below.split.real B k m,sum_below.eq_zero.real _ _ e];ring
+  have u := sum_below.le_const.real A d m (by intro j l;exact (h.1 j).2)
+  have l := sum_le.real (fun i => A (m+i)) B k (by intro i p;exact h.2.1 i)
+  rw [t,sum_below.split.real A m k];linarith
+
+-> dz.missing (I F : ℕ → ℕ → ℝ) (k j : ℕ) : ℝ := I (j+1) k-F (j+1) k
+
++ dz.loss (R : ℕ) (I P F O : ℕ → ℕ → ℝ) (k : ℕ) (d : ℝ)
+    (a : d=I 0 k-F 0 k)
+    (s : dz.delay (2*R) k (dz.missing I F k) (dz.missing P O k) d) :
+    -((R:ℝ)*d)≤dz.weight R I P k-dz.weight R F O k ∧
+    dz.weight R I P k-dz.weight R F O k≤(R:ℝ)*d
+  obtain ⟨u,l⟩ := dz.window _ _ _ _ _ s
+  unfold dz.missing at u;unfold dz.missing at l
+  have two : ((2:ℕ):ℝ)=2 := by norm_num
+  rw [sum_sub.real,sum_sub.real] at u
+  rw [sum_sub.real,sum_sub.real,cast_mul.real,two] at l
+  unfold dz.weight dz.height
+  rw [sum_sub.real,sum_sub.real,a]
+  rw [a] at l
+  constructor <;> linarith

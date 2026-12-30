@@ -1,0 +1,4 @@
+import modular.graded_weight_pair
+
+#axioms cuwa.directed_weight.am
+#axioms cuwa.class_size.pair

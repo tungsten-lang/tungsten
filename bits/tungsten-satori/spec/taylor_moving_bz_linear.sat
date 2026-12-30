@@ -1,0 +1,15 @@
+import modular.taylor_moving_bz_linear
+
+#axioms ac.ez_scaled
+#axioms ac.ez_coarse_list
+#axioms ac.ez_fine_list
+#axioms ac.ez_original
+#axioms ac.ez_advance
+#axioms ac.ez_transport
+#axioms ac.ez_enclose
+#axioms ac.ez_multiple
+#axioms ac.system_mem
+#axioms ac.system_span
+#axioms ac.system_eq
+#axioms ac.iz_specialize
+#axioms ac.iz_lifts

@@ -1,0 +1,79 @@
+-- For g = K Z, the positive factor of g⁻¹ is K Z⁻¹ K*.
+import modular.paired_orbit_derivative
+import modular.discrete_coefficient_continuity
+import modular.fock_signed_covariance
+import modular.bessel_matrix_inverse
+
++ cmat.polar.cancel_left (n : ℕ) (A B X : Mat n n)
+    (h : cmat.eq_on n (cmat.mul n A B) cmat.id) :
+    cmat.eq_on n (cmat.mul n A (cmat.mul n B X)) X
+  intro i hi j hj; rw [←cmat.mul_assoc,cmat.mul_congr_left n (cmat.mul n A B) cmat.id X i j (by intro k hk; exact h i hi k hk),cmat.mul_id_left n X i j hi]
+
++ cmat.polar.cancel_right (n : ℕ) (X A B : Mat n n)
+    (h : cmat.eq_on n (cmat.mul n A B) cmat.id) :
+    cmat.eq_on n (cmat.mul n (cmat.mul n X A) B) X
+  intro i hi j hj; rw [cmat.mul_assoc,cmat.mul_congr_right n X (cmat.mul n A B) cmat.id i j (by intro k hk;exact h k hk j hj),cmat.mul_id_right n X i j hj]
+
++ cmat.polar.rotate_pd (n : ℕ) (A K : Mat n n) (p : cmat.is_pd n A)
+    (nz : cmat.det n (cmat.adj K)≠complex.zero) :
+    cmat.is_pd n (cmat.mul n (cmat.mul n K A) (cmat.adj K))
+  have a : cmat.adj (cmat.adj K)=K := by funext i;funext j;exact cmat.adj_adj K i j
+  have t := cmat.is_accretive_conj_mul n A (cmat.adj K) p.2 nz
+  rw [a] at t;refine ⟨?_,t⟩
+  have h : cmat.eq_on n A (cmat.adj A) := p.1
+  have b := cmat.mul_eq_on n _ _ _ _ (cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n K) h) (cmat.eq_on_refl n (cmat.adj K))
+  intro i hi j hj
+  have e := b i hi j hj
+  change cmat.mul n (cmat.mul n K A) (cmat.adj K) i j=cmat.adj (cmat.mul n (cmat.mul n K A) (cmat.adj K)) i j
+  rw [cmat.mul.adjoint,cmat.mul.adjoint,a,←cmat.mul_assoc]; exact e
+
++ cmat.polar.rotate (n : ℕ) (Z K X : Mat n n) (k : cmat.is_unitary n cmat.id K) :
+    cmat.eq_on n (cmat.orbit_value n (cmat.mul n (cmat.mul n K Z) (cmat.adj K)) (cmat.mul n K X))
+      (cmat.orbit_value n Z X)
+  have h := cmat.unitary_adj_mul_eq_id n K k
+  have e := cmat.polar.cancel_left n (cmat.adj K) K Z h
+  have f := cmat.polar.cancel_left n (cmat.adj K) K X h
+  have g := cmat.mul_eq_on n _ _ _ _ e f
+  have b := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (cmat.adj X)) g
+  unfold cmat.orbit_value;rw [cmat.mul.adjoint]
+  simp only [cmat.mul.assoc] at b ⊢; exact b
+
++ cmat.polar.cancel_pair (n : ℕ) (A B C D : Mat n n)
+    (bc : cmat.eq_on n (cmat.mul n B C) cmat.id) (ad : cmat.eq_on n (cmat.mul n A D) cmat.id) :
+    cmat.eq_on n (cmat.mul n (cmat.mul n A B) (cmat.mul n C D)) cmat.id
+  have u := cmat.polar.cancel_left n B C D bc
+  rw [cmat.mul.assoc];exact cmat.eq_on_trans n _ _ _ (cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n A) u) ad
+
++ cmat.polar.factors.inverse (n : ℕ) (s : ℕ → ℝ) (G K Z : Mat n n) (hs : cmat.is_sign_vec n s)
+    (u : cmat.is_indef_unitary n s G) (h : cmat.polar.factors n s G K Z) :
+    cmat.polar.factors n s (cmat.inv n G) (cmat.adj K)
+      (cmat.mul n (cmat.mul n K (cmat.inv n Z)) (cmat.adj K))
+  have k := cmat.in_max_compact.adj n s hs K h.compact
+  have k0 := (cmat.indef_unitary_inv_eq n s hs (cmat.adj K) k.1).1
+  have z0 := (cmat.indef_unitary_inv_eq n s hs Z h.unit).1
+  have g0 := (cmat.indef_unitary_inv_eq n s hs G u).1
+  have t := unitary.inverse_mem n (cmat.diag_real s) Z z0 h.unit
+  have b := unitary.mul_mem n (cmat.diag_real s) K _ h.compact.1 t
+  refine ⟨k,unitary.mul_mem n (cmat.diag_real s) (cmat.mul n K (cmat.inv n Z)) (cmat.adj K) b k.1,cmat.polar.rotate_pd n (cmat.inv n Z) K (cmat.pd_inverse n Z h.positive) k0,?_⟩
+  apply cmat.eq_on_symm;apply cmat.inv_eq_of_mul_id n G _ g0
+  have v := cmat.polar.cancel_left n (cmat.adj K) K (cmat.inv n Z) (cmat.unitary_adj_mul_eq_id n K h.compact.2.1)
+  have w := cmat.mul_eq_on n _ _ _ _ v (cmat.eq_on_refl n (cmat.adj K))
+  rw [←cmat.mul.assoc n (cmat.adj K)]
+  apply cmat.eq_on_trans n _ _ _ (cmat.mul_eq_on n _ _ _ _ h.product w)
+  exact cmat.polar.cancel_pair n K Z (cmat.inv n Z) (cmat.adj K) (cmat.mul_inv_eq_id n Z z0) (cmat.unitary_mul_adj_eq_id n K h.compact.2.2)
+
++ cmat.polar.orbit_unit (n : ℕ) (s : ℕ → ℝ) (Z X : Mat n n) (hs : cmat.is_sign_vec n s)
+    (z : cmat.is_indef_unitary n s Z) (x : cmat.in_max_compact n s X) :
+    cmat.is_indef_unitary n s (cmat.orbit_value n Z X)
+  have u := (cmat.in_max_compact.adj n s hs X x).1
+  exact unitary.mul_mem n (cmat.diag_real s) _ X (unitary.mul_mem n (cmat.diag_real s) (cmat.adj X) Z u z) x.1
+
++ cmat.polar.orbit_inverse (n : ℕ) (s : ℕ → ℝ) (Z X : Mat n n) (hs : cmat.is_sign_vec n s)
+    (z : cmat.is_indef_unitary n s Z) (x : cmat.in_max_compact n s X) :
+    cmat.eq_on n (cmat.orbit_value n (cmat.inv n Z) X) (cmat.inv n (cmat.orbit_value n Z X))
+  have nz := (cmat.indef_unitary_inv_eq n s hs _ (cmat.polar.orbit_unit n s Z X hs z x)).1
+  have z0 := (cmat.indef_unitary_inv_eq n s hs Z z).1
+  apply cmat.inv_eq_of_mul_id n _ _ nz
+  unfold cmat.orbit_value;rw [cmat.mul.assoc n (cmat.adj X) (cmat.inv n Z)]
+  have a := cmat.polar.cancel_pair n (cmat.adj X) Z (cmat.inv n Z) X (cmat.mul_inv_eq_id n Z z0) (cmat.unitary_adj_mul_eq_id n X x.2.1)
+  exact cmat.polar.cancel_pair n _ X (cmat.adj X) _ (cmat.unitary_mul_adj_eq_id n X x.2.2) a

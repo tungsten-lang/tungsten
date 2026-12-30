@@ -1,0 +1,6 @@
+import modular.wire_tensor_restriction
+
+#axioms wire.kron_id
+#axioms wire.compose_id
+#axioms wire.law
+#axioms wire.triangle

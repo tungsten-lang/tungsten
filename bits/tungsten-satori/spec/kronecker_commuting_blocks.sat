@@ -1,0 +1,6 @@
+import modular.kronecker_commuting_blocks
+
+#axioms cmat.kblock.bound
+#axioms cmat.kblock.product_right
+#axioms cmat.kblock.product_left
+#axioms cmat.kblock.commutes

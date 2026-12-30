@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Constant embedding is nonexpansive by the one-point
+-- gradient inequality. A retraction bounds every inner
+-- product against constants by testing the full ray.
+import modular.affine_negative_constant
+
+-> mz.short (U : UnitPencil α δ) (V : δ → α) : Prop :=
+  ∀ g w, U.U.dist (V g) (V w)≤U.B.dist g w
+
++ mz.embedding (U : UnitPencil α δ) (m : ℕ) (h : yx.base U m) (x y : α) :
+    U.B.dist (U.X.constant x) (U.X.constant y)≤U.U.dist x y
+  have k := h.1.1
+  have b := h.1.2.1
+  have e := h.2.1.1 x
+  have f := h.2.1.1 y
+  have u := yx.upper U m h.1 h.2.1 (yx.one U h.2.2.1) 0 x (U.X.constant y) f.2.1
+  rw [f.2.2.2 0 x,f.2.2.1,b.1.1.1] at u
+  have l := b.1.1.2.2.1 (U.X.constant x) (U.X.constant y)
+  rw [e.1,f.1] at l
+  nlinarith [k.2.2 x y,k.1.1.2.2.1 x y]
+
++ mz.test (U : UnitPencil α δ) (m : ℕ) (h : yx.base U m)
+    (V : δ → α) (f : az.fibre U V) (w : δ) (x : α) :
+    U.B.inner w (U.X.constant x)≤U.U.inner (V w) x
+  have k := h.1.1
+  have b := h.1.2.1
+  have u : ∀ t : ℝ, 0≤t → t*(2*(U.B.inner w (U.X.constant x)-U.U.inner (V w) x))≤(U.B.len w)^2
+    intro t l
+    have q := f.2 w (U.X.constant (U.U.scale t x))
+    rw [f.1] at q
+    have d : (U.U.dist (V w) (U.U.scale t x))^2≤(U.B.dist w (U.X.constant (U.U.scale t x)))^2
+      nlinarith [k.2.2 (V w) (U.U.scale t x)]
+    rw [k.1.1.2.2.1,b.1.1.2.2.1,(h.2.1.1 _).1,h.2.1.2 t l,k.1.1.2.1 t l,b.1.1.2.1 t l] at d
+    linarith [sq_nonneg.real (U.U.len (V w))]
+  linarith [yx.limit _ _ u]

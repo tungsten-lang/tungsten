@@ -1,0 +1,5 @@
+import modular.cell_majorant_tail
+
+#axioms l2.energy.component
+#axioms amp.cell_majorant.tail
+#axioms amp.tail_price

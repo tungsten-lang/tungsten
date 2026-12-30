@@ -1,0 +1,8 @@
+import modular.predicate_union_order
+
+#axioms wz.refl
+#axioms wz.trans
+#axioms wz.equal
+#axioms wz.inside
+#axioms wz.least
+#axioms wz.split

@@ -1,0 +1,8 @@
+import modular.quadrature_contraction
+
+#axioms AmpRule.transform.column
+#axioms AmpRule.correlation.columns
+#axioms AmpRule.l2_control.correlation
+#axioms AmpRule.l2_control.bound
+#axioms AmpRule.transform.diff
+#axioms AmpRule.l2_control.split

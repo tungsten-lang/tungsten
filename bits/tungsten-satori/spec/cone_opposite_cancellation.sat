@@ -1,0 +1,7 @@
+import modular.cone_opposite_cancellation
+
+#axioms bp.identify
+#axioms bp.inner_first
+#axioms bp.split.undo
+#axioms bp.split.increment
+#axioms bp.split.transport

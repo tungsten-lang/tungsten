@@ -1,0 +1,6 @@
+import modular.compact_double_average
+
+#axioms ktype.bicont.uniform
+#axioms ktype.bicont.rules
+#axioms ktype.avg.exchange
+#axioms ktype.avg.slide

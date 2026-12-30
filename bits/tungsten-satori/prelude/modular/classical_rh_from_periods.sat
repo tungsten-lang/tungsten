@@ -1,0 +1,13 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The local prime inequalities now follow from period geometry.
+-- Realization of the metric, period and height laws remains open.
+import modular.gaussian_local_from_periods
+import modular.classical_rh_from_digits
+
++ gi.rh_of_periods (D : GaussianDigits α) (Z : GaussianStrips α) (valid : D.space.valid)
+    (sym : ∀ x y, D.space.dist x y=D.space.dist y x)
+    (C T U : ℝ) (nc : 0≤C) (upper : cube.bound D.space (gi.points D) 5 C T)
+    (opp : gi.opposites D) (info : gi.information D) (mass : gi.measures D Z)
+    (laws : gi.period_laws D Z U) (pen : gi.pencil D U) :
+    SystemRiemannHypothesis classical_L
+  exact gi.rh_of_digits D valid sym C T U nc upper opp info (gi.local_of_periods D Z U info mass laws) pen

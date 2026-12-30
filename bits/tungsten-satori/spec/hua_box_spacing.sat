@@ -1,0 +1,8 @@
+import modular.hua_box_spacing
+
+#axioms hua.spacing.axis
+#axioms hua.spacing.square
+#axioms hua.index.read
+#axioms hua.index.bound
+#axioms hua.box_count.pos
+#axioms hua.index.unique

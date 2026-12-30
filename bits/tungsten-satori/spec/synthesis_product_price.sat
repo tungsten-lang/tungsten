@@ -1,0 +1,3 @@
+import modular.synthesis_product_price
+
+#axioms amp.grid_price

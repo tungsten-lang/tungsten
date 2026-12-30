@@ -1,0 +1,3 @@
+import modular.graded_relative_tail
+
+#axioms fgl.read.relative_tail

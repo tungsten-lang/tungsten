@@ -1,0 +1,35 @@
+-- Initial rows of the monomial map are integral if their
+-- leading coefficient and step are local units.
+import modular.graded_flag_retraction
+import modular.paired_string_integral
+
++ cuwa.string.axis_integral (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (b k : ℕ) (σ : ℕ → ℕ) (c e z y : ℂ) (uc : w c=1) (uz : w z=1) (i j : ℕ) (hi : i<k) :
+    w (cuwa.axis σ (cuwa.string b k c e z y) (b+i) j)≤1
+  unfold cuwa.axis; by_cases h : j=σ (b+i)
+  · rw [if_pos h]; unfold cuwa.string
+    rw [if_neg (by omega),if_pos (by omega),cpadic_place.mul p w pw,uc,cpadic_place.pow p w pw,uz,one_pow.real]; linarith
+  rw [if_neg h,cpadic_place.zero p w pw]; norm_num
+
++ cuwa.string.retraction (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (n b k : ℕ) (room : b+k≤n) (σ : ℕ → ℕ) (perm : cuwa.reindex n σ) (direct : Prop)
+    (N x : ℂ) (hn : N≠complex.zero) (un : w N=1) (ux : w x=1)
+    (a : ℕ → ℂ) (nz : ∀ i, a i≠complex.zero)
+    (shape : let c := complex.inv (complex.neg N) in a=if direct then cuwa.string b k complex.one c (complex.neg x) x
+      else cuwa.string b k c complex.one x (complex.neg x)) :
+    cuwa.flag_retraction n b k w (cuwa.back σ a)
+  have inv := cuwa.axis.inverse n σ perm a (by intro i hi; exact nz i)
+  have eq := cmat.right_inverse_of_left n _ _ inv
+  refine ⟨cuwa.axis σ a,?_,?_⟩
+  · intro i hi t ht; rw [shape]
+    by_cases h : direct
+    · rw [if_pos h]
+      have u : w (complex.neg x)=1 := by rw [cpadic_place.neg_val p w pw,ux]
+      exact cuwa.string.axis_integral p w pw b k σ _ _ _ _ (cpadic_place.one p w pw) u i t hi
+    rw [if_neg h]
+    have neg : complex.neg N≠complex.zero
+      intro e; apply hn; have r := complex.neg_neg N; rw [e] at r; rw [←r]; ring
+    have u : w (complex.inv (complex.neg N))=1
+      rw [cpadic_place.inv p w pw _ neg,cpadic_place.neg_val p w pw,un]; norm_num
+    exact cuwa.string.axis_integral p w pw b k σ _ _ _ _ u ux i t hi
+  intro i hi j hj; exact eq (b+i) (by omega) (b+j) (by omega)

@@ -1,0 +1,36 @@
+-- Only the entries of A on the live square are read.
+import modular.graded_box_overlap
+import modular.matrix_column_conjugate
+
++ cuwa.frame_overlap.congr (n b p : ℕ) (room : b+p≤n) (H A B : ℕ → ℕ → ℂ) (R : ℝ)
+    (h : cuwa.frame_overlap n b p H A R) (e : cmat.eq_on n A B) :
+    cuwa.frame_overlap n b p H B R
+  obtain ⟨X,box,other⟩ := h
+  refine ⟨X,box,?_⟩
+  intro j hj; apply cmat.column_ball.congr n (cmat.mul n X A) _ (b+j) R (other j hj)
+  intro i hi; exact cmat.mul_congr_right n X A B i (b+j) (by intro t ht; exact e t ht _ (by omega))
+
++ cuwa.boxed_columns.conjugate (n b p : ℕ) (R : ℝ) (A : ℕ → ℕ → ℂ)
+    (h : cuwa.boxed_columns n b p R A) :
+    cuwa.boxed_columns n b p R (cmat.map complex.conj A)
+  intro j hj; exact cmat.column_ball.conjugate n A (b+j) R (h j hj)
+
++ cuwa.frame_overlap.conjugate (n b p : ℕ) (H A : ℕ → ℕ → ℂ) (R : ℝ)
+    (aut : cfield_aut complex.conj) (real : cmat.eq_on n (cmat.map complex.conj H) H)
+    (h : cuwa.frame_overlap n b p H A R) :
+    cuwa.frame_overlap n b p H (cmat.map complex.conj A) R
+  obtain ⟨X,⟨first,⟨J,u,eq⟩,⟨K,k,unit⟩⟩,other⟩ := h
+  have last := cuwa.boxed_columns.conjugate n b p R _ other
+  rw [cmat.map_mul _ aut] at last
+  refine ⟨cmat.map complex.conj X,⟨cuwa.boxed_columns.conjugate n b p R _ first,?_,?_⟩,last⟩
+  · refine ⟨cmat.map complex.conj J,cmat.conjugate.unitary n J u aut,?_⟩
+    intro i hi j hj
+    have e : cmat.map complex.conj (cmat.mul n (cmat.adj X) (cmat.mul n J X)) i j=H i j
+      unfold cmat.map; rw [eq i hi j hj]; exact real i hi j hj
+    rw [cmat.map_mul _ aut,cmat.map_mul _ aut,cmat.conjugate.adj] at e; exact e
+  refine ⟨cmat.map complex.conj K,?_,?_⟩
+  · intro i hi; exact cmat.column_ball.conjugate n K i R (k i hi)
+  intro i hi j hj le
+  have e : cmat.map complex.conj (cmat.mul n (cmat.adj K) X) i (b+j)=cmat.map complex.conj cmat.id i j
+    unfold cmat.map; rw [unit i hi j hj le]
+  rw [cmat.map_mul _ aut,cmat.conjugate.adj,cmat.conjugate.id] at e; exact e

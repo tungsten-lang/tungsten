@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- One visible coefficient of a split chart. Only this row is
+-- specified. Its value is read modulo the annihilator of D.
+import modular.taylor_relative_orbit
+
+structure TaylorRow σ :=
+  (read : σ → σ)
+  (write : σ → σ → σ)
+
+-> ab.split (A : CommRing σ) (R : TaylorRow σ) (D : σ) : Prop :=
+  ∀ x v, A.mul (R.read (R.write x v)) D=A.mul x D
+
+-> ab.row (A : CommRing σ) (R : TaylorRow σ) (D v : σ) : σ :=
+  A.mul (R.read v) D
+
+-> ab.linear (A : CommRing σ) (R : TaylorRow σ) (B : AffineLine σ)
+    (c : ℕ → σ) : AffineLine σ :=
+  AffineLine.mk (TaylorModule.mk (R.write A.zero B.J.zero)
+    (fun x y => R.write (A.add (R.read x) (R.read y)) (B.J.add x y))
+    (fun i x => R.write (A.mul (A.neg (c i)) (R.read x)) (B.J.coord i x)))
+    (fun i x => R.write (A.mul (c i) (R.read x)) (B.N i x))
+
++ ab.delta (A : CommRing σ) (R : TaylorRow σ) (D : σ) (B : AffineLine σ) (c : ℕ → σ)
+    (h : ab.split A R D) (i j : ℕ) (v : σ) :
+    ab.row A R D (ez.delta (ab.linear A R B c) i j v)=A.mul (sz.sub A (c j) (c i)) (ab.row A R D v)
+  unfold ab.split at h
+  unfold ab.row ez.delta ab.linear sz.sub;simp
+  rw [h,CommRing.right_distrib A,h,h,A.add_comm,←CommRing.right_distrib A,←CommRing.right_distrib A,A.mul_assoc]
+
++ ab.diff (A : CommRing σ) (R : TaylorRow σ) (D : σ) (B : AffineLine σ) (c : ℕ → σ)
+    (h : ab.split A R D) (q i j : ℕ) (v : σ) :
+    ab.row A R D (rz.diff (ab.linear A R B c) q i j v)=
+      A.mul (sz.power A q (sz.sub A (c j) (c i))) (ab.row A R D v)
+  unfold rz.diff
+  rw [tz.iter (ab.row A R D) _ (A.mul (sz.sub A (c j) (c i))) (ab.delta A R D B c h i j),vz.times]

@@ -1,0 +1,5 @@
+import modular.scalar_orbit_degree
+
+#axioms yx.origin
+#axioms yx.opposite
+#axioms yx.estimate

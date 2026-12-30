@@ -1,0 +1,10 @@
+import modular.quadrature_coupling
+
+#axioms csum.term_bound
+#axioms amp.quad.scale
+#axioms amp.quad.reweight
+#axioms amp.quad.rows
+#axioms amp.quad.move
+#axioms amp.quad.relative
+#axioms amp.quad.transport
+#axioms amp.quad.couple

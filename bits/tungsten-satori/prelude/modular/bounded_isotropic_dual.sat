@@ -1,0 +1,32 @@
+-- Complete the dual pairing and track the correction in the same
+-- construction, without imposing any extra condition on the weights.
+import modular.isotropic_correction_bound
+
++ cmat.cross_gram.bounded_dual (N m : ℕ) (H U R : ℕ → ℕ → ℂ) (P : ℕ → Prop) (B : ℝ)
+    (big : 2≤B) (n : (N : ℝ)≤B) (mle : (m : ℝ)≤B)
+    (hh : cmat.entry_bound N N H B) (u : cmat.entry_bound N m U B) (y : cmat.entry_bound N m R B)
+    (low : ∀ i<m, complex.abs (complex.inv (cmat.cross_gram N H U R i i))≤B)
+    (h : cmat.is_hermitian N H) (tri : cmat.is_lower_tri m (cmat.cross_gram N H U R))
+    (diag : ∀ i<m, cmat.cross_gram N H U R i i≠complex.zero)
+    (z : ∀ i<m, ∀ j<m, P j → cmat.cross_gram N H U U i j=complex.zero) :
+    ∃ W, cmat.entry_bound N m W (B^(10+40*m)) ∧ cmat.eq_on m (cmat.cross_gram N H U W) cmat.id ∧
+      ∀ i<m, ∀ j<m, P i → P j → cmat.cross_gram N H W W i j=complex.zero
+  obtain ⟨V,e,v⟩ := cmat.cross_gram.dual_bound N m H U R B big n mle hh u y tri diag low
+  set L := cmat.gram_half P (cmat.cross_gram N H V V) with hl
+  set W := cuwa.msub V (cmat.mul m U L) with hw
+  have a : cmat.eq_on m (cmat.cross_gram N H U W) cmat.id
+    rw [hw,hl]; exact cmat.cross_gram.preserve N m H U V _ P e z
+  have b := cmat.cross_gram.reverse N m H U W h a
+  have c := cmat.cross_gram.reverse N m H U V h e
+  have size := cmat.entry_bound.correction N m H U V P B (2+20*m) big n mle hh u v
+  have exp : 6+2*(2+20*m)=10+40*m := by ring
+  rw [exp,←hl,←hw] at size
+  refine ⟨W,size,a,?_⟩; intro i hi j hj p q
+  have l : cmat.cross_gram N H V W j i=complex.sub (cmat.cross_gram N H V V j i) (L j i)
+    rw [hw]; exact cmat.cross_gram.correct N m H U V V L c j i hj
+  have r : cmat.cross_gram N H W W i j=complex.sub (cmat.cross_gram N H W V i j) (L i j)
+    have u := cmat.cross_gram.correct N m H U V W L b i j hi
+    rw [←hw] at u; exact u
+  rw [r,cmat.cross_gram.flip N H W V h i j,l,hl]
+  unfold cmat.gram_half; rw [if_pos q,if_pos p,cmat.cross_gram.flip N H V V h j i]
+  apply complex.ext <;> simp <;> ring

@@ -1,0 +1,55 @@
+-- A common denominator and bounds at all embeddings give a finite
+-- list for a rectangle. Entries outside that rectangle are arbitrary.
+import modular.bounded_residue_injection
+import modular.two_frame_denominator
+import modular.rational_sample_radius
+
++ cnf.bounded_rectangle (E : ℂ → Prop) (degree : ℕ) (nf : cnf E degree) (finite : ccm_quot_fin E)
+    (n r den : ℕ) (pos : 1≤den) (B : ℝ) (nn : 0≤B) :
+    ∃ (K : ℕ) (L : ℕ → ℕ → ℕ → ℂ), ∀ X : ℕ → ℕ → ℂ,
+      (∀ i<n, ∀ j<r, cnf_int E (complex.mul (ccm_box.den den) (X i j))) →
+      (∀ i<n, ∀ j<r, ∀ s, cfield_aut s → complex.abs (s (X i j))≤B) →
+      ∃ t<K, ∀ i<n, ∀ j<r, X i j=L t i j
+  obtain ⟨q,deep⟩ := exists_nat_gt.real (2*B)
+  have hq : 1≤q
+    by_contra no; have e : q=0 := by omega
+    rw [e,cast_zero.real] at deep; linarith
+  obtain ⟨T,tab⟩ := ccm_quot_fin.source_classes E nf.1 finite den q pos hq
+  set P := fun (t i j : ℕ) (x : ℂ) => ccm_cong E (ccm_box.den q) x (T.block_sample n r t i j) ∧
+    ∀ s, cfield_aut s → complex.abs (s x)≤B with hP
+  use T.count^(n*r); use (fun t i j => choice (P t i j))
+  intro X clear small
+  obtain ⟨bound,read⟩ := ResidueRepresentatives.block_code_spec T E den q n r tab X clear
+  set t := T.block_code E q n r X with ht
+  use t; refine ⟨bound,?_⟩; intro i hi j hj
+  have ex : ∃ x, P t i j x
+    use X i j; rw [hP]; exact ⟨read i hi j hj,small i hi j hj⟩
+  have y := choice.spec _ ex
+  rw [hP] at y ⊢
+  apply cnf.eq_of_disk_congruence E degree nf B q deep _ _ (small i hi j hj) y.2
+  exact ccm_cong.trans E nf.1 _ _ _ _ (read i hi j hj) (ccm_cong.symm E nf.1 _ _ _ y.1)
++ fher.transition_rectangle (d N n b k : ℕ) (ok : ctp.field_ok d N) (room : b+k≤n)
+    (J T L R : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (target : fher.rep (cm_field d N) n n T) (source : fher.rep (cm_field d N) n n L)
+    (left : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (right : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (L w) (R w)) cmat.id)
+    (B : ℝ) (nn : 0≤B) :
+    ∃ (K : ℕ) (Y : ℕ → ℕ → ℕ → ℂ), ∀ X, cmat.entries_in (cm_field d N) n X →
+      (∀ w, cfin_place w → cmat.is_val_gl w n (cuwa.position n (J w) (R w) X)) →
+      (∀ z<euler_totient N, ∀ i<k, ∀ j<b, complex.abs (ckgp.emb_fam d N X z (b+i) j)≤B) →
+      ∃ t<K, ∀ i<k, ∀ j<b, X (b+i) j=Y t (b+i) j
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have lat := cm_field.ccm_lattice_basis d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have finite := ccm_lattice.quot_fin _ _ _ _ _ _ lat
+  obtain ⟨m,pos,clear⟩ := fher.transition_denominator d N n ok J T L R target source left right
+  obtain ⟨K,A,c⟩ := cnf.bounded_rectangle _ _ nf finite k b m pos B nn
+  use K; use (fun t i => A t (i-b))
+  intro X mem gl small
+  have den := clear X mem gl
+  have h : ∀ i<k, ∀ j<b, ∀ s, cfield_aut s → complex.abs (s (X (b+i) j))≤B
+    intro i hi j hj
+    exact ctp.emb.bound_all d N ok _ (mem (b+i) (by omega) j (by omega)) B (by intro z hz; exact small z hz i hi j hj)
+  obtain ⟨t,ht,v⟩ := c (fun i => X (b+i)) (by intro i hi j hj; exact den (b+i) (by omega) j (by omega)) h
+  use t; refine ⟨ht,?_⟩; intro i hi j hj
+  have e : b+i-b=i := by omega
+  rw [e]; exact v i hi j hj

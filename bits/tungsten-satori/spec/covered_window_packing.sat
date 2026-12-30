@@ -1,0 +1,8 @@
+import modular.covered_window_packing
+
+#axioms packing.top.covered
+#axioms packing.top.maximum
+#axioms packing.scaled.total_mass
+#axioms packing.windows.covered
+#axioms packing.windowed.covered
+#axioms packing.rescaled.covered

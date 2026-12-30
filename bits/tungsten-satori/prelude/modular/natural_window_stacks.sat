@@ -1,0 +1,48 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Recover a bounded natural digit count from the real-valued stack.
+import modular.finite_interval_steps
+import modular.window_interval_mass
+
+-> stair.bit (a b x : ℝ) : ℕ := if a<x ∧ x≤b then 1 else 0
+
++ stair.bit.finite (a b : ℝ) : steps.finite (stair.bit a b)
+  have h : steps.finite (fun x => if x≤b then (1:ℕ) else 0)
+    apply steps.finite.cut _ _ _ (steps.finite.const 1) (steps.finite.const 0) b
+    · intro x l;rw [if_pos (by linarith)]
+    intro x r;rw [if_neg (by linarith)]
+  apply steps.finite.cut _ _ _ (steps.finite.const 0) h a
+  · intro x l;unfold stair.bit;rw [if_neg (by intro w;linarith [w.1])]
+  intro x r;unfold stair.bit;simp [r]
+
+-> stair.level (n : ℕ) (s x : ℝ) : ℕ :=
+  ∑ i<n, stair.bit (ladder.start n i s) (5*ladder.start n i s) x
+
++ stair.level.finite (n : ℕ) (s : ℝ) : steps.finite (stair.level n s)
+  have h : ∀ k : ℕ, steps.finite (fun x => ∑ i<k, stair.bit (ladder.start n i s) (5*ladder.start n i s) x)
+    intro k;induction k with j ih
+    · simp only [sum_below_zero];exact steps.finite.const 0
+    simp only [succ_eq_add_one.nat,sum_below_succ]
+    exact steps.finite.zip _ _ ih (stair.bit.finite (ladder.start n j s) (5*ladder.start n j s)) (fun a b => a+b)
+  exact h n
+
++ stair.level.le (n : ℕ) (s x : ℝ) : stair.level n s x≤n
+  have v : ∀ i<n, stair.bit (ladder.start n i s) (5*ladder.start n i s) x≤1
+    intro i hi;unfold stair.bit
+    by_cases e : ladder.start n i s<x ∧ x≤5*ladder.start n i s
+    · rw [if_pos e];decide
+    rw [if_neg e];decide
+  have w := sum_below.le_const.nat _ 1 n v;rw [mul_one.nat] at w;exact w
+
++ stair.level.cast (n : ℕ) (s x : ℝ) (p : 0<s) : (stair.level n s x:ℝ)=mellin.windows 5 n (x/s)
+  have e : ∀ a b, (stair.bit a b x:ℝ)=ladder.interval a b x
+    intro a b;unfold stair.bit ladder.interval
+    by_cases v : a<x ∧ x≤b
+    · simp [v]
+    simp [v]
+  rw [ladder.windows.expansion 5 s x n p]
+  have h : ∀ k : ℕ, ((∑ i<k, stair.bit (ladder.start n i s) (5*ladder.start n i s) x:ℕ):ℝ)=
+      (∑ i<k, ladder.interval (ladder.start n i s) (5*ladder.start n i s) x)
+    intro k;induction k with j ih
+    · rw [sum_below_zero,sum_below_zero,cast_zero.real]
+    rw [succ_eq_add_one.nat,sum_below_succ,sum_below_succ,cast_add.real,ih,e]
+  exact h n

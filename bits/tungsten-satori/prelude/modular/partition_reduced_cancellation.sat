@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Choose one opposite for the joint partition. Its sum with
+-- the second coordinate undoes the first on any centered
+-- information point supported on the second coordinate.
+import modular.cone_split_inverse
+
++ ix.orth (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β)
+    (A : α → β) (O : β → Prop) (f : ix.frame D Z p K A O)
+    (n : ℕ) (P Q : ℕ → ℕ → Prop) (h : ix.grid n P Q) :
+    ∃ o, O o ∧ (K.len (K.join (A (Z.info n P)) (K.join (A (Z.info n Q)) o)))^2≤0
+  obtain ⟨_,_,off,sum⟩ := ix.product D Z p K A O f n P Q h
+  have r := f.2.2.2.2.2
+  obtain ⟨o,l,v⟩ := r.2.1 n (ix.meet P Q) h.2.2.1
+  rw [sum] at v
+  exact ⟨o,l,ix.partial K f.2.2.2.1 _ _ o v off (r.2.2 n Q h.2.2.1.1 h.2.1 o l)⟩
+
++ ix.apart (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β)
+    (A : α → β) (O : β → Prop) (f : ix.frame D Z p K A O)
+    (n : ℕ) (P Q : ℕ → ℕ → Prop) (h : ix.grid n P Q) :
+    ∃ o, O o ∧ K.join (A (Z.info n P)) (K.join (A (Z.info n Q)) o)=K.scale 0 o
+  obtain ⟨o,l,v⟩ := ix.orth D Z p K A O f n P Q h
+  have s := f.2.2.2.1;refine ⟨o,l,?_⟩;apply s.2.2
+  rw [s.1.2.2.1,s.1.2.1 0 (by linarith),rc.norm_scaled K s.1 s.2.1 o 0 (by linarith)];linarith
+
++ ix.cut (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β)
+    (A : α → β) (O : β → Prop) (f : ix.frame D Z p K A O)
+    (n : ℕ) (P Q R : ℕ → ℕ → Prop) (h : ix.grid n P Q) (r : ix.grid n R P) (low : ix.finer Q R) :
+    bx.cancel K O (A (Z.info n (ix.meet R P))) (A (Z.info n Q)) (A (Z.info n R))
+  obtain ⟨o,l,v⟩ := ix.orth D Z p K A O f n P Q h
+  obtain ⟨_,_,off,sum⟩ := ix.product D Z p K A O f n R P r
+  refine ⟨o,l,?_⟩;rw [sum];apply ix.undo K f.2.2.2.1 _ _ _ v
+  have s := f.2.2.2.1
+  have red := f.2.2.1
+  have t := f.2.2.2.2.1.2.1 n Q R h.2.2.1.1 h.2.1 r.1 low
+  have a := bp.red_ge D p _ f.1.2.1 f.1.2.2.2.2 red.2.2.2 (Z.info n Q) (Z.info n R)
+  have b := f.2.2.2.2.2.2.2 n R h.2.2.1.1 r.1 o l
+  rw [red.2.2.1.1] at b;unfold rc.pull at a
+  rw [s.1.1] at a
+  linarith [bx.super K s (A (Z.info n R)) (A (Z.info n Q)) o]

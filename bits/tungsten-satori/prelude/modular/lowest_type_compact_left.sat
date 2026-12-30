@@ -1,0 +1,32 @@
+-- A second use of circle extraction, on the left of the integration variable.
+import modular.lowest_type_one_sided
+
++ ktype.cont.both (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (hs : cmat.is_sign_vec n s)
+    (X Y : Mat n n) (x : cmat.is_indef_unitary n s X) (y : cmat.is_indef_unitary n s Y) :
+    ktype.cont n s (fun k => dsnear.psi n s l (cmat.mul n X (cmat.mul n k Y)))
+  intro K A u lim v
+  have t := cmat.tends.mul n _ _ _ _ lim (cmat.tends.const n Y)
+  exact dsnear.psi.continuous n s l (fun j => cmat.mul n X (cmat.mul n (K j) Y)) (cmat.mul n X (cmat.mul n A Y)) hs (fun j => ktype.mul n s X (cmat.mul n (K j) Y) x (ktype.mul n s (K j) Y (v j).1 y)) (cmat.tends.mul n _ _ _ _ (cmat.tends.const n X) t)
+
++ ktype.project.shift (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (dim : 1≤n) (hs : cmat.is_sign_vec n s)
+    (pos : 0<dsnear.compact.norm n s l) (X Y : Mat n n) (x : cmat.in_max_compact n s X) (y : cmat.is_indef_unitary n s Y) :
+    ktype.project n s l (fun k => dsnear.psi n s l (cmat.mul n X (cmat.mul n k Y)))=
+    complex.mul (hmat.weight_minors n (dsnear.lowest_k_type n s l) X)
+      (ktype.project n s l (fun k => dsnear.psi n s l (cmat.mul n k Y)))
+  unfold ktype.project
+  set w := dsnear.lowest_k_type n s l with hw
+  have c := ktype.test.cont n s w _ (ktype.cont.both n s l X Y hs x.1 y)
+  have inv : ∀ i t, packing.invariant (cmat.in_max_compact n s) (cmat.close n t) (cmat.mul n (ktype.rot n w i))
+    intro i t;exact (cmat.compact.rule.spec n s).left t _ (ktype.rot.mem n s w i)
+  apply ktype.avg.rotate n s w _ _ c (fun i => cmat.mul n (ktype.rot n w i)) inv (hmat.weight_minors n w X)
+  intro k v
+  have circ := ktype.psi.circle n s l dim hs pos
+  have law := circ X (cmat.mul n k Y) x (ktype.mul n s k Y v.1 y)
+  rw [←hw] at law
+  have e : csum (ktype.order n w) (fun i => ktype.test n w (fun a => dsnear.psi n s l (cmat.mul n X (cmat.mul n a Y))) (cmat.mul n (ktype.rot n w i) k))=
+      complex.mul (complex.conj (hmat.weight_minors n w k))
+        (csum (ktype.order n w) (fun i => complex.mul (complex.conj (hmat.weight_minors n w (ktype.rot n w i)))
+          (dsnear.psi n s l (cmat.mul n X (cmat.mul n (ktype.rot n w i) (cmat.mul n k Y))))))
+    rw [←csum.scale_left];apply csum.congr;intro i hi
+    unfold ktype.test;rw [ktype.left.rot n s w k i v,complex.conj_mul,cmat.mul.assoc];ring
+  rw [e,law];unfold ktype.test;ring

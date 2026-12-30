@@ -1,0 +1,56 @@
+-- Two increments of radius suffice, one for the kernel and one to change windows.
+import modular.paired_window_sections
+import modular.swept_density_window
+
++ fgl.arch.rball.pad (N n : ℕ) (r h ε : ℝ) (le : r≤1) (pe : 0<ε)
+    (small : (sqrt (n:ℝ)+1)*ε≤h) (x y : ℕ → ℕ → ℕ → ℂ)
+    (a : fgl.arch.rball N n r (fun _ => cmat.id) x) (b : fgl.arch.rball N n ε x y) :
+    fgl.arch.rball N n (r+h) (fun _ => cmat.id) y
+  intro i hi
+  exact cmat.rball.grow n r ε 1 h le (by linarith) small cmat.id (x i) (y i) (a i hi) (b i hi)
+
++ fgl.arch.rball.bounded (N n : ℕ) (r : ℝ) (le : r≤1) (x : ℕ → ℕ → ℕ → ℂ)
+    (a : fgl.arch.rball N n r (fun _ => cmat.id) x) :
+    fgl.bounded_sample N n (2*sqrt (n:ℝ)) x
+  intro i hi
+  exact cmat.double_ball.neighbor n (sqrt (n:ℝ)) r le cmat.id (x i) (cmat.double_ball.center n _ (by linarith)) (a i hi)
+
++ fgl.arch.rball.change_window (N n : ℕ)
+    (C A D H : (ℕ → ℕ → ℕ → ℂ) → Prop) (O : ℕ → ℝ) (fine : packing.fine O)
+    (S R : ℕ → AmpRule (ℕ → ℕ → ℕ → ℂ))
+    (same : packing.same_scale C A D H (fgl.arch.nearby N n (fgl.arch.patch n O)) S R)
+    (core : ∀ x, C x → fgl.bounded_sample N n (2*sqrt (n:ℝ)) x → D x)
+    (r h : ℝ) (le : r≤1) (ph : 0<h) :
+    ∃ a : ℕ, ∀ t, a≤t → (R t).mass (fgl.arch.rball N n r (fun _ => cmat.id))≤(S t).mass (fgl.arch.rball N n (r+h) (fun _ => cmat.id))
+  obtain ⟨a,small⟩ := fine.2 (sqrt (n:ℝ)+1) h ph
+  refine ⟨a,?_⟩;intro t ht
+  apply packing.same_scale.section C A D H (fgl.arch.nearby N n (fgl.arch.patch n O)) S R same t (by intro x y cx cy e;exact ⟨e.2,e.1⟩) _ _
+  · intro x cx ax;exact core x cx (fgl.arch.rball.bounded N n r le x ax)
+  intro x y cx cy ax e
+  exact fgl.arch.rball.pad N n r h (1/O t) le (one_div_pos.real _ (fine.1 t)) (small t ht) x y ax ((fgl.arch.rball.nearby N n O t x y).mpr e)
++ fgl.arch.rball.mass (N n : ℕ) (F : ℕ → AmpRule (ℕ → ℕ → ℂ)) (r : ℝ) :
+    amp.product_mass (euler_totient N) F (fgl.arch.rball N n r (fun _ => cmat.id))=
+    real_prod (euler_totient N) (fun j => (F j).mass (cmat.rball n r cmat.id))
+  have eq : fgl.arch.rball N n r (fun _ => cmat.id)=(fun z => ∀ j<euler_totient N, cmat.rball n r cmat.id (z j))
+    funext z;unfold fgl.arch.rball;trivial
+  rw [eq,amp.product_mass.rectangle (euler_totient N) F (fun j => cmat.rball n r cmat.id)]
+
++ fgl.arch.rball.calibrate (N n : ℕ)
+    (C A D H U : (ℕ → ℕ → ℕ → ℂ) → Prop) (O : ℕ → ℝ) (fine : packing.fine O)
+    (S R : ℕ → AmpRule (ℕ → ℕ → ℕ → ℂ))
+    (same : packing.same_scale C A D H (fgl.arch.nearby N n (fgl.arch.patch n O)) S R)
+    (core : ∀ x, C x → fgl.bounded_sample N n (2*sqrt (n:ℝ)) x → D x)
+    (F : ℕ → ℕ → AmpRule (ℕ → ℕ → ℂ)) (u : (ℕ → ℕ → ℕ → ℂ) → ℝ)
+    (live : ∀ y, U y → fgl.bounded_sample N n (2*sqrt (n:ℝ)) y → u y≠0)
+    (r h ε T : ℝ) (le : r+h≤1) (ph : 0<h) (pe : 0<ε) (small : (sqrt (n:ℝ)+1)*ε≤h)
+    (pos : ∃ a : ℕ, ∀ t, a≤t → 0<amp.product_mass (euler_totient N) (fun j => F j t) (fgl.arch.rball N n r (fun _ => cmat.id)))
+    (ratio : ∃ a : ℕ, ∀ t, a≤t → 4*(S t).mass (fgl.arch.rball N n (r+2*h) (fun _ => cmat.id))≤T*real_prod (euler_totient N) (fun j => (F j t).mass (cmat.rball n r cmat.id))) :
+    ∃ a : ℕ, ∀ t, a≤t → amp.calibration U u (fgl.arch.rball N n ε) (R t).mass (amp.product_mass (euler_totient N) (fun j => F j t)) T (T/2)
+  obtain ⟨a,x⟩ := fgl.arch.rball.change_window N n C A D H O fine S R same core (r+h) h le ph
+  obtain ⟨b,y⟩ := pos;obtain ⟨c,z⟩ := ratio
+  refine ⟨a+b+c,?_⟩;intro t ht
+  refine ⟨fgl.arch.rball N n (r+h) (fun _ => cmat.id),fgl.arch.rball N n r (fun _ => cmat.id),?_,?_,y t (by omega),?_⟩
+  · intro q uq hit;exact live q uq (fgl.arch.rball.bounded N n r (by linarith) q hit)
+  · intro p q up uq hit e;exact fgl.arch.rball.pad N n r h ε (by linarith) pe small q p hit (fgl.arch.rball.symm N n ε p q e)
+  have d := x t (by omega);have eq : r+h+h=r+2*h := by ring;rw [eq] at d
+  rw [fgl.arch.rball.mass];linarith [z t (by omega)]

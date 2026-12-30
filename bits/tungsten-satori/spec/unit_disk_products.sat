@@ -1,0 +1,8 @@
+import modular.unit_disk_products
+
+#axioms complex.disk_gap.one
+#axioms complex.disk_gap.mul
+#axioms complex.disk_gap.inv
+#axioms complex.inv_product
+#axioms complex.disk_gap.prod
+#axioms complex.disk_gap.pow

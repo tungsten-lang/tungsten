@@ -1,0 +1,5 @@
+import modular.isometric_quadrature_moments
+
+#axioms packing.windowed.symmetry
+#axioms AmpRule.density.moment
+#axioms packing.windowed.invariant

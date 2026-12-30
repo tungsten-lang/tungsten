@@ -1,0 +1,26 @@
+-- Arbitrary columns and their images under an isometry have
+-- the same Gram matrices, with no square-frame hypothesis.
+import modular.graded_link_product
+import modular.graded_link_columns
+
++ cmat.cross_gram.isometry (n : ℕ) (G P V W : ℕ → ℕ → ℂ)
+    (u : cmat.is_unitary n G P) :
+    cmat.cross_gram n G (cmat.mul n P V) (cmat.mul n P W)=cmat.cross_gram n G V W
+  funext i; funext j; rw [cmat.cross_gram_entry,cmat.cross_gram_entry]
+  have e := unitary.preserves_pairing n G P (cmat.col V i) (cmat.col W j) u
+  unfold cmat.apply cmat.col at e; unfold cmat.mul; exact e
+
++ cmat.cross_gram.left_column (n : ℕ) (G A B V : ℕ → ℕ → ℂ)
+    (i j : ℕ) (e : ∀ t<n, A t i=B t i) :
+    cmat.cross_gram n G A V i j=cmat.cross_gram n G B V i j
+  rw [cmat.cross_gram_entry,cmat.cross_gram_entry]; unfold cmat.pairing
+  exact cdot.congr_left n _ _ _ e
+
++ cuwa.paired_columns.mul (E : ℂ → Prop) (f : csubfield E) (n m : ℕ) (G P Y : ℕ → ℕ → ℂ)
+    (p : fgl.isometry E n G P) (y : ∀ i<n, ∀ j<m, E (Y i j)) :
+    cuwa.paired_columns E n m G (cmat.mul n P Y) Y
+  refine ⟨?_,?_,?_⟩
+  · intro i hi r hr; unfold cmat.mul
+    apply csubring.csum_mem E f.1; intro t ht; exact f.1.2.2.2.2 _ _ (p.1.1 r hr t ht) (y t ht i hi)
+  · intro i hi r hr; exact y r hr i hi
+  intro i hi j hj; rw [cmat.cross_gram.isometry n G P Y Y p.2]

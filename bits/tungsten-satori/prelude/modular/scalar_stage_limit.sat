@@ -1,0 +1,40 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Represent integer draws by the same law on a finite set.
+-- A stage filter and inner-product representatives suffice.
+-- The hypotheses specify no rate of convergence.
+import modular.scalar_box_uniformity
+import modular.integer_scalar_box_rate
+
+-> vx.cones (W : ι → ScalarStage α β γ δ ε) (k : ι) : ResidueCone β := (W k).V
+
+-> vx.law (I : FiniteDraw ℕ) (X : FiniteDraw ℤ) : Prop :=
+  0<I.size ∧ 0<X.size ∧ ∀ f : ℤ → ℝ,
+    (I.size:ℝ)*X.total f=(X.size:ℝ)*I.total (fun n => f (n:ℤ))
+
+-> vx.limit (H : ResidueCone θ) (L : IntegerLimit θ) (p r : ℕ) (b : ℕ → ℝ → ℝ)
+    (W : ι → ScalarStage α β γ δ ε) (d : ℕ) : Prop :=
+  ∃ U R, tx.filter U ∧ tx.rep U (vx.cones W) H R ∧
+    U (fun k => vx.stages (W k) r d ∧ vx.operations (W k) r ∧ (W k).mass r=rd.mass (p^r)) ∧
+    ∀ I X, vx.law I X → ∃ z, R z (L.value X b) ∧ U (fun k => (W k).accept r I (z k))
+
+-> vx.model (H : ResidueCone θ) (L : IntegerLimit θ) (p : ℕ)
+    (W : ℕ → (ℕ → ℝ → ℝ) → ι → ScalarStage α β γ δ ε) : Prop :=
+  ∀ r b, rd.period p r b → ∃ d, vx.limit H L p r b (W r b) d
+
++ vx.flat (m : ℕ) (p : 0<m) (X : FiniteDraw ℤ) (h : ux.flat X m) : vx.law (vx.box m) X
+  refine ⟨p,h.1,?_⟩;intro f;exact h.2 f
+
++ vx.pass (H : ResidueCone θ) (L : IntegerLimit θ) (p r : ℕ) (b : ℕ → ℝ → ℝ)
+    (W : ι → ScalarStage α β γ δ ε) (d : ℕ) (l : vx.limit H L p r b W d)
+    (h : tx.space H) (m : ℕ) (pm : 0<m) (X : FiniteDraw ℤ) (a : ux.flat X m) (e : ℝ)
+    (u : ∀ k, vx.stages (W k) r d → vx.operations (W k) r → (W k).mass r=rd.mass (p^r) →
+      vx.uniform (W k) r (vx.box m) e) :
+    rd.mass (p^r)≤(H.len (L.value X b))^2+e
+  obtain ⟨U,R,f,rep,s,g⟩ := l
+  obtain ⟨z,v,accept⟩ := g _ X (vx.flat m pm X a)
+  apply tx.erase _ _ 1;intro t pt
+  have near := tx.diagonal U f _ _ _ h.1 rep _ _ v t pt
+  obtain ⟨k,ok,both,q⟩ := f.2.2.2 _ (tx.both U f _ _ s (tx.both U f _ _ accept near))
+  obtain ⟨w,ops,mass⟩ := ok
+  have y := u k w ops mass _ both
+  rw [mass] at y;unfold vx.cones at q;linarith [q.2]

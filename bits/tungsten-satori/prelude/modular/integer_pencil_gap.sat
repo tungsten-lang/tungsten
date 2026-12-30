@@ -1,0 +1,24 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- At the finite points use the left endpoint as a weight.
+-- The gain on (a,p*a] is a times the mass of one new digit.
+import modular.integer_information_distance
+
+-> pl.gain (p a u : ℝ) : ℝ :=
+  darboux.integral a (p*a) (fun x => if x≤u then 1 else u*(1/x))
+
++ pl.integral (p a : ℝ) (hp : 1≤p) (ha : 0<a) : pl.gain p a a=a*log p
+  have q : darboux.has_integral (fun x => 1/x) a (p*a) (log (p*a)-log a)
+    apply darboux.fundamental log _ _ _ (by nlinarith)
+    · intro x m n;exact continuous_at.inv_pos _ (by linarith)
+    intro x m n
+    exact has_deriv_within.log (fun z => a≤z ∧ z≤p*a) x (by linarith) (by intro z h;linarith [h.1])
+  have u := darboux.congr_interior _ (fun x => if x≤a then 1 else a*(1/x)) _ _ _
+    (darboux.scale _ _ _ _ a q) (by intro x m n;rw [if_neg (by linarith)])
+  have e := darboux.integral_agrees;unfold darboux.agrees at e
+  unfold pl.gain;rw [e _ _ _ _ u,log_mul p a (by linarith) ha];ring
+
++ pl.finite_value (p n : ℕ) (a : ℝ) (hp : 0<p) (hn : 0<n) (ha : 0<a) :
+    a*rd.mass n+pl.gain (p:ℝ) a a=a*rd.mass (p*n)
+  have t := (cast_pos.real _).mpr hp
+  have l : 1≤(p:ℝ) := (cast_le.real 1 p).mpr (by omega)
+  unfold rd.mass;rw [pl.integral _ _ l ha,cast_mul.real,log_mul _ _ t ((cast_pos.real n).mpr hn)];ring

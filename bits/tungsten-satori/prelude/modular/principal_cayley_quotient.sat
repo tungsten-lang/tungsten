@@ -1,0 +1,48 @@
+-- A Cayley quotient is principal when the numerator and
+-- denominator reduce to the identity and the denominator is unimodular.
+import modular.integral_cayley_reduction
+import modular.graded_eichler_level
+
++ cuwa.cayley.level (p n : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (Y V : Mat n n) (q : ℝ) (nn : 0≤q) (le : q≤1)
+    (small : ∀ i<n, ∀ j<n, w (Y i j)≤q)
+    (det : cmat.det n (cuwa.madd cmat.id Y)=complex.one)
+    (v : cmat.det n V=complex.one)
+    (eq : cmat.eq_on n (cmat.mul n V (cuwa.madd cmat.id Y)) (cuwa.msub cmat.id Y)) :
+    cmat.is_val_gl w n V ∧ cmat.principal n w q V
+  have hv := cpadic_place.ultrametric p w pw
+  have id := cmat.is_val_int_id w hv n
+  have a : cmat.is_val_gl w n (cuwa.madd cmat.id Y)
+    apply cmat.is_val_gl_of_unit_det p w pw
+    · intro i hi j hj;exact nfres.add_le p w pw _ _ 1 (id i hi j hj) (le_trans.real _ _ _ (small i hi j hj) le)
+    rw [det,cpadic_place.one p w pw]
+  have b : cmat.is_val_int w n (cuwa.msub cmat.id Y)
+    intro i hi j hj;exact nfres.sub_le p w pw _ _ 1 (id i hi j hj) (le_trans.real _ _ _ (small i hi j hj) le)
+  have reg : cmat.det n (cuwa.madd cmat.id Y)≠complex.zero := by rw [det];exact complex.one_ne_zero
+  have h := cmat.is_val_int_mul w hv n _ _ b (cmat.is_val_gl_inv w hv n _ a).1
+  have t := cuwa.cayley_right n Y reg
+  have e := cmat.eq_on_trans n _ _ _ eq (cmat.eq_on_symm n _ _ t)
+  have int : cmat.is_val_int w n V
+    intro i hi j hj
+    rw [cmat.mul_cancel_regular n V (cuwa.cayley n Y) (cuwa.madd cmat.id Y) reg e i hi j hj]
+    exact h i hi j hj
+  constructor
+  · apply cmat.is_val_gl_of_unit_det p w pw
+    · exact int
+    rw [v,cpadic_place.one p w pw]
+  intro i hi j hj
+  have bound : w (cmat.mul n V Y i j)≤q
+    unfold cmat.mul;apply cpadic_place.csum_le p w pw n _ q nn;intro k hk
+    rw [cpadic_place.mul p w pw]
+    have r := mul_le_mul_of_nonneg_right.real _ _ _ (int i hi k hk) (cpadic_place.nonneg p w pw (Y k j))
+    rw [one_mul.real] at r;exact le_trans.real _ _ _ r (small k hk j hj)
+  have g := eq i hi j hj;rw [cuwa.mul_add_r,cmat.mul_id_right n V i j hj] at g
+  unfold cuwa.msub at g
+  have solve : ∀ a b x y, complex.add a x=complex.sub b y → complex.sub a b=complex.sub (complex.neg y) x
+    intro a b x y z
+    have t : complex.sub a b=complex.sub (complex.sub (complex.add a x) b) x := by ring
+    rw [t,z];ring
+  unfold cmat.increment
+  rw [solve (V i j) (cmat.id i j) _ (Y i j) g]
+  apply nfres.sub_le p w pw _ _ q _ bound
+  rw [cpadic_place.neg_val p w pw];exact small i hi j hj

@@ -1,0 +1,6 @@
+import modular.graded_string_coordinates
+
+#axioms cuwa.early.initial
+#axioms cuwa.strip_head.row
+#axioms cuwa.strip_head.cap
+#axioms cuwa.string_cap.parameter

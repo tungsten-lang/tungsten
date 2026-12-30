@@ -1,0 +1,4 @@
+import modular.graded_term_count_powers
+
+#axioms cuwa.count_exp.columns
+#axioms cuwa.term_cap.columns

@@ -1,0 +1,26 @@
+-- For matrix representatives the identity action can truncate entries.
+-- Restrict to its image before using inverse translations.
+import modular.window_product_transport
+import modular.cm_split_pairing
+
++ packing.isometry.action (G : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp G one mul inv) (pull : α → β → β)
+    (act : ∀ a b, G a → G b → ∀ x, pull (mul a b) x=pull b (pull a x))
+    (C : β → Prop) (stable : ∀ a, G a → ∀ x, C x → C (pull a x))
+    (E : ℕ → β → β → Prop)
+    (map : ∀ a, G a → ∀ t x y, C x → C y → E t x y → E t (pull a x) (pull a y))
+    (a : α) (ha : G a) :
+    packing.isometry (fun x => C x ∧ pull one x=x) E (pull a) (pull (inv a))
+  have closed : ∀ b, G b → ∀ x, C x ∧ pull one x=x → C (pull b x) ∧ pull one (pull b x)=pull b x
+    intro b hb x p; refine ⟨stable b hb x p.1,?_⟩
+    rw [←act b one hb g.one_in x,g.mul_one b hb]
+  have hi := g.inv_in a ha
+  refine ⟨closed a ha,closed _ hi,?_,?_,?_,?_⟩
+  · intro x p; rw [←act a _ ha hi x,g.mul_inv a ha]; exact p.2
+  · intro y p; rw [←act _ a hi ha y,g.inv_mul a ha]; exact p.2
+  · intro t x y p q e
+    have z := map _ hi t _ _ (stable a ha x p.1) (stable a ha y q.1) e
+    rw [←act a _ ha hi x,←act a _ ha hi y,g.mul_inv a ha,p.2,q.2] at z; exact z
+  intro t x y p q e
+  have z := map a ha t _ _ (stable _ hi x p.1) (stable _ hi y q.1) e
+  rw [←act _ a hi ha x,←act _ a hi ha y,g.inv_mul a ha,p.2,q.2] at z; exact z

@@ -1,0 +1,6 @@
+import modular.affine_cleared_action
+
+#axioms sz.clear
+#axioms sz.den_unit
+#axioms sz.axis
+#axioms sz.replace

@@ -1,0 +1,33 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Conditional residue counts after an independent translation.
+import modular.gaussian_residue_samples
+
++ draw.constant_sum (D : FiniteDraw α) (f : α → ℝ) (d v : ℝ) (h : ∀ a, f a*d=v) :
+    D.total f*d=(D.size:ℝ)*v
+  unfold FiniteDraw.total
+  rw [←sum_mul_const.real]
+  have e : (fun i => f (D.run i)*d)=(fun _ : ℕ => v) := by funext i;exact h (D.run i)
+  rw [e,sum_const.real]
+
++ gi.flat.shift (D : FiniteDraw GaussInt) (m : GaussInt) (d : ℕ) (p : gi.flat D m d) (z y : GaussInt) :
+    D.total (fun x => gi.hit m z (gi.add x y))*(d:ℝ)=(D.size:ℝ)
+  have e : (fun x => gi.hit m z (gi.add x y))=gi.hit m (gi.sub z y) := by funext x;exact gi.hit.translate m z x y
+  rw [e];exact p.2 _
+
++ gi.flat.left (D : FiniteDraw GaussInt) (E : FiniteDraw α) (f : α → GaussInt)
+    (m : GaussInt) (d : ℕ) (p : gi.flat D m d) (h : 0<E.size) :
+    gi.flat (D.mix E (fun x y => gi.add x (f y))) m d
+  refine ⟨draw.mix_pos _ _ _ p.1 h,?_⟩
+  intro z;rw [draw.mix_total _ _ _ h,draw.mix_size,cast_mul.real]
+  have eq := draw.swap D E (fun x y => gi.hit m z (gi.add x (f y)))
+  rw [eq,mul_comm.real (D.size:ℝ)]
+  exact draw.constant_sum E _ _ _ (by intro y;exact gi.flat.shift D m d p z (f y))
+
++ gi.flat.right (D E : FiniteDraw GaussInt) (m : GaussInt) (d : ℕ) (h : 0<D.size)
+    (p : gi.flat E m d) : gi.flat (D.mix E gi.add) m d
+  refine ⟨draw.mix_pos _ _ _ h p.1,?_⟩
+  intro z;rw [draw.mix_total _ _ _ p.1,draw.mix_size,cast_mul.real]
+  apply draw.constant_sum
+  intro x
+  have eq : (fun y => gi.hit m z (gi.add x y))=(fun y => gi.hit m z (gi.add y x)) := by funext y;rw [gi.add_comm]
+  rw [eq];exact gi.flat.shift E m d p z x

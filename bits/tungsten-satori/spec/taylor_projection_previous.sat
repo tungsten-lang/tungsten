@@ -1,0 +1,11 @@
+import modular.taylor_projection_previous
+
+#axioms ae.previous
+#axioms ae.marks
+#axioms ae.weaken
+#axioms ae.centered
+#axioms ae.endpoint
+#axioms ae.eval_rank
+#axioms ae.dimension_at
+#axioms ae.saturated
+#axioms ae.mass

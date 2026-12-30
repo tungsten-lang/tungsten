@@ -1,0 +1,3 @@
+import modular.hua_pair_comparison
+
+#axioms cuwa.hua_dominates.pair

@@ -1,0 +1,28 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A simultaneous upper bound passes to the separate suprema.
+-- No attainment, countable choice of a limiting sequence or
+-- uniformity in the number of terms is required.
+import real_completeness
+import arith
+import choice
+
++ hn.sum_sup (m : ℕ) (P : ℕ → ℝ → Prop) (s : ℕ → ℝ) (v : ℝ)
+    (sup : ∀ i, is_sup (P i) (s i))
+    (le : ∀ b : ℕ → ℝ, (∀ i<m, P i (b i)) → (∑ i<m, b i)≤v) :
+    (∑ i<m, s i)≤v
+  by_contra bad
+  set z := (∑ i<m, s i)-v with e
+  have p : 0<z := by rw [e];linarith
+  have u : 0<(m:ℝ)+1 := by linarith [cast_nonneg.real m]
+  set t := z/((m:ℝ)+1) with q
+  have l : 0<t := by rw [q];exact div_pos.real _ _ p u
+  have h : ((m:ℝ)+1)*t=z := by rw [q];field_simp <;> linarith
+  set A := fun i x => P i x ∧ s i-t<x with r
+  have f : ∀ i, ∃ x, A i x
+    intro i;rw [r];exact is_sup.exists_gt (P i) (s i) (s i-t) (sup i) (by linarith)
+  have a : ∀ i, P i (choice (A i)) ∧ s i-t<choice (A i)
+    intro i;have w := choice.spec (A i) (f i);rw [r] at w ⊢;exact w
+  have b := le (fun i => choice (A i)) (by intro i hi;exact (a i).1)
+  have c : (∑ i<m, s i-t)≤(∑ i<m, choice (A i))
+    apply sum_le.real;intro i hi;linarith [(a i).2]
+  rw [sum_sub.real,sum_const.real] at c;linarith

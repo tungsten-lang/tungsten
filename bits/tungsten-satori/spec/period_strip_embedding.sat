@@ -1,0 +1,6 @@
+import modular.period_strip_embedding
+
+#axioms pw.embed.ok
+#axioms pw.embed.under
+#axioms pw.embed.le
+#axioms pw.embed.raise

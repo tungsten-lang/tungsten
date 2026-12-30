@@ -1,0 +1,4 @@
+import modular.truncated_place_heights
+
+#axioms places.proximity_truncated
+#axioms places.ordinary_of_truncated

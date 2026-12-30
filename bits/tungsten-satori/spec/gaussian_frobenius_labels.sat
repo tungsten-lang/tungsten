@@ -1,0 +1,7 @@
+import modular.gaussian_frobenius_labels
+
+#axioms gi.label.lt
+#axioms gi.act.add
+#axioms gi.act.one
+#axioms gi.power_i
+#axioms gi.frobenius

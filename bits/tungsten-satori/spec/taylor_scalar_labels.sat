@@ -1,0 +1,4 @@
+import modular.taylor_scalar_labels
+
+#axioms wz.module
+#axioms wz.slope

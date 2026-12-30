@@ -1,0 +1,27 @@
+-- The conjugate product modulus clears g and the denominator
+-- of the inverse leading minor simultaneously.
+import modular.graded_head_congruence
+import modular.finite_integral_adjugate
+
++ cuwa.product_modulus.clear (n q g : ℕ) (pos : 1≤g) (z : ℂ) (nz : z≠complex.zero) (x : ℂ) :
+    complex.mul (complex.mul (complex.inv (ccm_box.den g)) (complex.conj (cuwa.product_modulus n q g z))) (complex.mul (complex.inv z) x)=
+      complex.mul (ccm_box.den (q^(n^4))) (complex.mul (complex.conj z) x)
+  have real : ∀ t, complex.conj (ccm_box.den t)=ccm_box.den t := by intro t; unfold ccm_box.den; rw [complex.conj_of_real]
+  unfold cuwa.product_modulus cuwa.product_scale
+  rw [complex.conj_mul,real,complex.conj_mul,complex.conj_conj,cwop.den_mul]
+  have eq : ∀ a b c d e f : ℂ, complex.mul (complex.mul a (complex.mul (complex.mul b c) (complex.mul d z))) (complex.mul e f)=
+      complex.mul (complex.mul a c) (complex.mul (complex.mul e z) (complex.mul b (complex.mul d f)))
+    intro a b c d e f; ring
+  rw [eq,complex.inv_mul_cancel _ (ccm_box.den_ne_zero g pos),complex.inv_mul_cancel z nz,complex.one_mul,complex.one_mul]
+
++ cuwa.product_modulus.inverse (E : ℂ → Prop) (F : frame_ring.base E) (n q g d : ℕ) (pos : 1≤g)
+    (Z : ℕ → ℕ → ℂ) (int : cmat.integral_rect E d d Z) (nz : cmat.det d Z≠complex.zero) :
+    let a := complex.mul (complex.inv (ccm_box.den g)) (complex.conj (cuwa.product_modulus n q g (cmat.det d Z))) in
+    cmat.integral_rect E d d (cmat.scalar_multiple a (cmat.inv d Z))
+  have R := cnf_int.subring E F.field
+  have det := csubring.det_bounded _ R d Z int
+  have star : cnf_int E (complex.conj (cmat.det d Z))
+    exact ⟨F.closed _ det.1,by intro p w pw; exact det.2 p (cm_conj_place w) (cm_conj_place.is_place p w pw)⟩
+  intro i hi j hj; unfold cmat.scalar_multiple cmat.inv
+  rw [cuwa.product_modulus.clear n q g pos _ nz]
+  exact R.2.2.2.2 _ _ (cnf_int.of_nat E F.field (q^(n^4))) (R.2.2.2.2 _ _ star (csubring.adjugate_bounded _ R d Z int i hi j hj))

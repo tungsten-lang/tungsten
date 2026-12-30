@@ -1,0 +1,57 @@
+-- A bound for one coordinate using only row lengths and pairings with a negative frame.
+import modular.negative_frame_complement
+
++ cmat.apply.row_energy (h : ℕ) (A : ℕ → ℕ → ℂ) (a : ℕ → ℂ) (i : ℕ) :
+    complex.norm_sq (cmat.apply h A a i)≤complex.re (cdot h (fun j => A i j) (fun j => A i j))*complex.re (cdot h a a)
+  have v := cdot.cauchy_schwarz h (fun j => complex.conj (A i j)) a
+  have e : cdot h (fun j => complex.conj (A i j)) a=cmat.apply h A a i
+    unfold cdot cmat.apply;apply csum.congr;intro j hj;rw [complex.conj_conj]
+  rw [e] at v
+  simp only [cdot.self_re,complex.norm_sq_conj] at v ⊢
+
++ complex.norm_sq.difference (x y : ℂ) :
+    complex.norm_sq x≤2*(complex.norm_sq (complex.sub x y)+complex.norm_sq y)
+  unfold complex.norm_sq;simp;nlinarith [sq_nonneg.real (complex.re x-2*complex.re y),sq_nonneg.real (complex.im x-2*complex.im y)]
+
++ cmat.negative_frame.entry (n h : ℕ) (H P A : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H) (pos : cmat.positive_kernel n h H P) (neg : cmat.negative_frame n h H A)
+    (x : ℕ → ℂ) (i : ℕ) (hi : i<n) (B M : ℝ)
+    (row : complex.re (cdot h (fun j => A i j) (fun j => A i j))≤B) (one : 1≤B)
+    (data : complex.re (cmat.pairing n H x x)+complex.re (cdot h (cmat.apply n (cmat.adj A) (cmat.apply n H x)) (cmat.apply n (cmat.adj A) (cmat.apply n H x)))≤M) :
+    complex.norm_sq (x i)≤2*B*M
+  obtain ⟨a,b⟩ := cmat.negative_frame.control n h H P A herm pos neg x
+  have r : complex.norm_sq (complex.sub (x i) (cmat.apply h A a i))+complex.re (cdot h a a)≤M
+    rw [cdot.self_re n] at b
+    have l := single_le_sum.real (fun j => complex.norm_sq (complex.sub (x j) (cmat.apply h A a j))) n i (fun j _ => complex.norm_sq_nonneg _) hi
+    linarith
+  have p := mul_le_mul_of_nonneg_right.real _ _ _ row (cdot.self_re_nonneg h a)
+  have q := mul_le_mul_of_nonneg_right.real _ _ _ one (complex.norm_sq_nonneg (complex.sub (x i) (cmat.apply h A a i)))
+  have v := mul_le_mul_of_nonneg_left.real _ _ B r (by linarith)
+  linarith [complex.norm_sq.difference (x i) (cmat.apply h A a i),cmat.apply.row_energy h A a i]
+
++ cmat.negative_frame.move (n h : ℕ) (H A T : ℕ → ℕ → ℂ)
+    (neg : cmat.negative_frame n h H A) (iso : cmat.is_unitary n H T) :
+    cmat.negative_frame n h H (cmat.mul n T A)
+  intro a
+  have e : cmat.apply h (cmat.mul n T A) a=cmat.apply n T (cmat.apply h A a)
+    funext i;exact cmat.apply_mul_rect n h T A a i
+  rw [e,unitary.preserves_pairing n H T _ _ iso];exact neg a
+
++ cmat.negative_frame.transport (n h : ℕ) (H P A : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H) (pos : cmat.positive_kernel n h H P) (neg : cmat.negative_frame n h H A)
+    (T : ℕ → ℕ → ℂ) (iso : cmat.is_unitary n H T) (x : ℕ → ℂ) (i : ℕ) (hi : i<n) (B M : ℝ)
+    (row : complex.re (cdot h (fun j => cmat.mul n T A i j) (fun j => cmat.mul n T A i j))≤B) (one : 1≤B)
+    (data : complex.re (cmat.pairing n H x x)+complex.re (cdot h (cmat.apply n (cmat.adj A) (cmat.apply n H x)) (cmat.apply n (cmat.adj A) (cmat.apply n H x)))≤M) :
+    complex.norm_sq (cmat.apply n T x i)≤2*B*M
+  have e : cmat.apply n (cmat.adj (cmat.mul n T A)) (cmat.apply n H (cmat.apply n T x))=cmat.apply n (cmat.adj A) (cmat.apply n H x)
+    funext r
+    rw [←cmat.apply_mul_rect,←cmat.apply_mul_rect,←cmat.apply_mul_rect]
+    unfold cmat.apply;apply csum.congr;intro j hj
+    have u : cmat.mul n (cmat.mul n (cmat.adj (cmat.mul n T A)) H) T r j=cmat.mul n (cmat.adj A) H r j
+      rw [cmat.mul_assoc]
+      have l := cmat.mul_congr_left n (cmat.adj (cmat.mul n T A)) (cmat.mul n (cmat.adj A) (cmat.adj T)) (cmat.mul n H T) r j (by intro k hk;exact cmat.adj_mul n T A r k)
+      rw [l,cmat.mul_assoc]
+      apply cmat.mul_congr_right;intro k hk;rw [←cmat.mul_assoc];exact iso k hk j hj
+    rw [u]
+  apply cmat.negative_frame.entry n h H P (cmat.mul n T A) herm pos (cmat.negative_frame.move n h H A T neg iso) (cmat.apply n T x) i hi B M row one
+  rw [e,unitary.preserves_pairing n H T x x iso];exact data

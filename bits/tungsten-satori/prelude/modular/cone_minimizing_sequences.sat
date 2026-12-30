@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Squared distance to v is uniformly convex. Hence all
+-- sequences approaching the infimum satisfy the same
+-- Cauchy estimate, including in an embedded cone.
+import modular.cone_isometric_inclusion
+import modular.section_rank_completion
+import real_completeness
+
+-> kz.mid (H : ResidueCone γ) (u w : γ) : γ := H.scale (1/2) (H.join u w)
+
++ kz.midpoint (H : ResidueCone γ) (h : nf.space H) (v u w : γ) :
+    (H.dist u w)^2+4*(H.dist v (kz.mid H u w))^2≤2*(H.dist v u)^2+2*(H.dist v w)^2
+  have p : (0:ℝ)≤1/2 := by linarith
+  unfold kz.mid
+  rw [h.1.2.2.1,h.1.2.2.1,h.1.2.2.1,h.1.2.2.1,rc.norm_scaled H h.1 h.2.1 _ _ p,h.2.1.2.1,h.1.2.1 _ p]
+  linarith [bx.super H h v u w]
+
+-> kz.cauchy (K : ResidueCone α) (s : ℕ → α) : Prop :=
+  ∀ e : ℝ, 0<e → ∃ n, ∀ i j, n≤i → n≤j → (K.dist (s i) (s j))^2≤e
+
+-> kz.complete (K : ResidueCone α) : Prop :=
+  ∀ s, kz.cauchy K s → ∃ x, ∀ e : ℝ, 0<e → ∃ n, ∀ i, n≤i → K.dist (s i) x≤e
+
+-> kz.floor (H : ResidueCone γ) (J : α → γ) (v : γ) (b : ℝ) : Prop :=
+  ∀ y, b≤(H.dist v (J y))^2
+
++ kz.candidate (K : ResidueCone α) (H : ResidueCone γ) (J : α → γ)
+    (k : nf.space K) (h : nf.space H) (j : kz.embedding K H J) (v : γ)
+    (b : ℝ) (l : kz.floor H J v b) (s : ℕ → α)
+    (a : ∀ i, (H.dist v (J (s i)))^2≤b+hz.step i) : kz.cauchy K s
+  intro e p
+  obtain ⟨n,t⟩ := hz.small (e/4) (by linarith)
+  refine ⟨n,?_⟩;intro i m x y
+  have u := l (kz.mid K (s i) (s m))
+  unfold kz.mid at u
+  rw [kz.scale K H J k h j (1/2) (by linarith),kz.sum K H J k h j] at u
+  have r := kz.midpoint H h v (J (s i)) (J (s m))
+  unfold kz.mid at r;rw [kz.iso K H J k h j] at r
+  linarith [t i x,t m y,a i,a m]

@@ -1,0 +1,3 @@
+import modular.graded_string_principal
+
+#axioms cuwa.string_update.principal

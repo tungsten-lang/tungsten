@@ -1,0 +1,34 @@
+-- The innermost radius is fixed independently of the number of increments.
+import modular.right_displacement_balls
+
+-> packing.radii (R h : ℝ) (i : ℕ) : ℝ := R/2+(i:ℝ)*h
+
+-> packing.radii.fit (R h : ℝ) (l : ℕ) : Prop :=
+  0<h ∧ packing.radii R h (l+l)≤R
+
++ packing.radii.fit.exists (R : ℝ) (p : 0<R) (l : ℕ) :
+    ∃ h, packing.radii.fit R h l
+  obtain ⟨t,k⟩ := packing.fine.linear.2 ((l+l:ℕ):ℝ) (R/2) (by linarith)
+  refine ⟨1/((t:ℝ)+1),one_div_pos.real _ (packing.fine.linear.1 t),?_⟩
+  unfold packing.radii;linarith [k t (by omega)]
+
++ packing.radii.zero (R h : ℝ) : packing.radii R h 0=R/2
+  unfold packing.radii;ring
+
++ packing.radii.next (R h : ℝ) (i : ℕ) :
+    packing.radii R h (i+1)=packing.radii R h i+h
+  unfold packing.radii;rw [cast_add.real,cast_one.real];ring
+
++ packing.radii.le (R h : ℝ) (l : ℕ) (size : packing.radii.fit R h l) (i : ℕ) (hi : i<l+l) :
+    packing.radii R h i≤R
+  obtain ⟨p,q⟩ := size;unfold packing.radii at q ⊢
+  have c := (cast_le.real i (l+l)).mpr (by omega)
+  linarith [mul_le_mul_of_nonneg_right.real _ _ h c (le_of_lt.real _ _ p)]
+
++ packing.radii.grow (n : ℕ) (R h : ℝ) (l : ℕ) (size : packing.radii.fit R h l)
+    (s : ℝ) (ns : 0≤s) (small : (sqrt (n:ℝ)+R)*s≤h)
+    (i : ℕ) (hi : i<l+l) (X Y Z : ℕ → ℕ → ℂ)
+    (a : cmat.rball n (packing.radii R h i) X Y) (b : cmat.rball n s Y Z) :
+    cmat.rball n (packing.radii R h (i+1)) X Z
+  rw [packing.radii.next]
+  exact cmat.rball.grow n _ s R h (packing.radii.le R h l size i hi) ns small X Y Z a b

@@ -1,0 +1,48 @@
+-- Ring closure on rectangles is enough for all the entries of
+-- the transformation, once the two dual matrices are known.
+import modular.graded_eichler_frame
+import modular.primitive_frame_ring
+
++ csubring.rect_product (E : ℂ → Prop) (ring : csubring E) (n k m : ℕ) (A B : ℕ → ℕ → ℂ)
+    (a : ∀ i<n, ∀ j<k, E (A i j)) (b : ∀ i<k, ∀ j<m, E (B i j)) :
+    ∀ i<n, ∀ j<m, E (cmat.mul k A B i j)
+  intro i hi j hj; unfold cmat.mul; apply csubring.csum_mem _ ring; intro l hl
+  exact ring.2.2.2.2 _ _ (a i hi l hl) (b l hl j hj)
+
++ cmat.eichler.entries (E : ℂ → Prop) (ring : csubring E) (n k : ℕ) (g t : ℂ) (eg : E g) (et : E t)
+    (X U P R S : ℕ → ℕ → ℂ)
+    (x : ∀ i<n, ∀ j<k, E (X i j)) (u : ∀ i<n, ∀ j<k, E (U i j))
+    (p : ∀ i<k, ∀ j<n, E (P i j)) (r : ∀ i<k, ∀ j<n, E (R i j))
+    (s : ∀ i<k, ∀ j<k, E (S i j)) :
+    let C := cuwa.msub S (cmat.scalar_multiple (complex.mul t g) (cmat.mul n R U)) in
+    ∀ i<n, ∀ j<n, E (cmat.eichler.shift k X U P (cuwa.msub (cmat.mul k C P) R) i j)
+  have e := csubring.rect_product E ring k n k R U r u
+  have c : ∀ i<k, ∀ j<k, E (cuwa.msub S (cmat.scalar_multiple (complex.mul t g) (cmat.mul n R U)) i j)
+    intro i hi j hj
+    exact csubring.sub_mem E ring _ _ (s i hi j hj) (ring.2.2.2.2 _ _ (ring.2.2.2.2 _ _ et eg) (e i hi j hj))
+  have row := csubring.rect_product E ring k k n _ P c p
+  have first := csubring.rect_product E ring n k n X (cuwa.msub (cmat.mul k (cuwa.msub S (cmat.scalar_multiple (complex.mul t g) (cmat.mul n R U))) P) R) x (fun i hi j hj => csubring.sub_mem E ring _ _ (row i hi j hj) (r i hi j hj))
+  have second := csubring.rect_product E ring n k n U P u p
+  intro i hi j hj; exact ring.2.2.1 _ _ (first i hi j hj) (second i hi j hj)
+
++ cuwa.eichler.entries (E : ℂ → Prop) (F : frame_ring.base E) (n b k : ℕ) (g t : ℂ)
+    (eg : E g) (et : E t) (H G S : ℕ → ℕ → ℂ)
+    (h : ∀ i<n, ∀ j<n, E (H i j)) (a : ∀ i<b, ∀ j<k, E (G i j))
+    (s : ∀ i<k, ∀ j<k, E (S i j)) :
+    ∀ i<n, ∀ j<n, E (cuwa.eichler n b k g t H G S i j)
+  have ring := F.field.1
+  have id : ∀ i j, E (cmat.id i j)
+    intro i j; unfold cmat.id; by_cases e : i=j
+    · rw [if_pos e]; exact ring.2.1
+    rw [if_neg e]; exact ring.1
+  have x : ∀ i<n, ∀ j<k, E (cuwa.flag_cols b cmat.id i j)
+    intro i hi j hj; exact id i (b+j)
+  have u : ∀ i<n, ∀ j<k, E (cuwa.eichler.head b G i j)
+    intro i hi j hj; unfold cuwa.eichler.head; by_cases low : i<b
+    · rw [if_pos low]; exact a i low j hj
+    rw [if_neg low]; exact ring.1
+  have dual : ∀ T, (∀ i<n, ∀ j<k, E (T i j)) → ∀ i<k, ∀ j<n, E (cmat.frame_dual n H T i j)
+    intro T m; exact csubring.rect_product E ring k n n (cmat.adj T) H (fun i hi j hj => F.closed _ (m j hj i hi)) h
+  have change := cmat.eichler.entries E ring n k g t eg et (cuwa.flag_cols b cmat.id) (cuwa.eichler.head b G) _ _ S x u (dual _ x) (dual _ u) s
+  intro i hi j hj
+  exact ring.2.2.1 _ _ (id i j) (ring.2.2.2.2 _ _ eg (change i hi j hj))

@@ -1,0 +1,3 @@
+import modular.graded_sample_box
+
+#axioms cuwa.sample_box.frame

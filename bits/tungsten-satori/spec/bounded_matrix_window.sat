@@ -1,0 +1,6 @@
+import modular.bounded_matrix_window
+
+#axioms fgl.excess.nn
+#axioms fgl.window.range
+#axioms fgl.window.core
+#axioms fgl.window.support

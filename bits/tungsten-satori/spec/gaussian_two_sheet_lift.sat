@@ -1,0 +1,9 @@
+import modular.gaussian_two_sheet_lift
+
+#axioms gi.conj.twice
+#axioms gi.conj.expansion
+#axioms gi.reflect.value
+#axioms gi.tile.reflect
+#axioms gi.window_lift.tile
+#axioms gi.window_lift.size
+#axioms gi.window_lift.small

@@ -1,0 +1,6 @@
+import modular.natural_window_stacks
+
+#axioms stair.bit.finite
+#axioms stair.level.finite
+#axioms stair.level.le
+#axioms stair.level.cast

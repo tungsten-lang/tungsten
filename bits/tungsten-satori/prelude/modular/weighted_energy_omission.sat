@@ -1,0 +1,63 @@
+-- A finite loss for omitting a taper, uniform in the other weight.
+import modular.peak_quadrature_mass
+import modular.mean_trace_energy
+import modular.weighted_quadrature_error
+
++ AmpRule.energy.omission (F : AmpRule α) (C D : α → Prop)
+    (pos : F.positive (fun z => C z ∧ D z)) (m : ℕ) (W : α → ℕ → ℂ)
+    (w u : α → ℝ) (bw : ∀ z, 0≤w z ∧ w z≤1) (bu : ∀ z, 0≤u z ∧ u z≤1)
+    (M p R : ℝ) (mass : F.mass D≤M) (pp : 0<p) (price : M*(R*R)≤p*p)
+    (tail : ∀ z, u z≠1 → sqrt (l2.energy m (W z))*p≤R) :
+    complex.re (F.energy m W w)≤complex.re (F.energy m W (fun z => u z*w z))+1
+  have step : ∀ z, (w z*l2.energy m (W z)-u z*w z*l2.energy m (W z))*(p*p)≤R*R
+    intro z;by_cases a : u z=1
+    · rw [a];nlinarith
+    have s := sqrt_spec _ (l2.energy.nonneg m (W z))
+    have le := mul_self_le_mul_self.real _ _ (mul_nonneg.real _ _ s.1 (le_of_lt.real _ _ pp)) (tail z a)
+    have y : l2.energy m (W z)*(p*p)≤R*R := by rw [←s.2];linarith
+    have nn := l2.energy.nonneg m (W z)
+    have q := mul_nonneg.real _ _ (mul_nonneg.real _ _ (bu z).1 (bw z).1) nn
+    have v := mul_le_mul_of_nonneg_right.real _ _ _ (bw z).2 nn
+    apply le_trans.real _ _ _ _ y
+    exact mul_le_mul_of_nonneg_right.real _ _ _ (by linarith) (by nlinarith)
+  have cmp : (F.mean (fun z => w z*l2.energy m (W z))-F.mean (fun z => u z*w z*l2.energy m (W z)))*(p*p)≤F.mass D*(R*R)
+    unfold AmpRule.mean AmpRule.mass
+    rw [←sum_sub.real,←sum_mul_const.real,←sum_mul_const.real]
+    apply sum_le.real;intro i hi
+    obtain ⟨c,r,h,e⟩ := pos.2 i hi
+    rw [if_pos c.2,e,complex.of_real_re,←mul_sub.real,mul_assoc.real]
+    exact mul_le_mul_of_nonneg_left.real _ _ _ (step (F.point i)) (le_of_lt.real _ _ h)
+  rw [AmpRule.energy.real F _ pos,AmpRule.energy.real F _ pos,complex.of_real_re,complex.of_real_re]
+  have b := le_trans.real _ _ _ cmp (le_trans.real _ _ _ (mul_le_mul_of_nonneg_right.real _ _ (R*R) mass (by nlinarith)) price)
+  have np := mul_pos.real p p pp pp
+  by_contra no;nlinarith
+
++ AmpRule.cost.omission (S : ℕ → AmpRule α) (C D : α → Prop)
+    (pos : ∀ t, (S t).positive (fun z => C z ∧ D z)) (m : ℕ) (W : α → ℕ → ℂ)
+    (w u : α → ℝ) (bw : ∀ z, 0≤w z ∧ w z≤1) (bu : ∀ z, 0≤u z ∧ u z≤1)
+    (M p R : ℝ) (mass : ∀ t, (S t).mass D≤M) (pp : 0<p) (price : M*(R*R)≤p*p)
+    (total : ∀ z, sqrt (l2.energy m (W z))≤R)
+    (tail : ∀ z, u z≠1 → sqrt (l2.energy m (W z))*p≤R)
+    (d : ℕ → ℕ → ℝ) (dom : ∀ t, ∀ i<(S t).size, 0≤d t i ∧ d t i≤complex.re ((S t).weight i)*w ((S t).point i)) :
+    ltest.avg ltest.mean (fun t => (S t).cost m W (d t))≤
+      complex.re (ltest.mean (fun t => (S t).energy m W (fun z => u z*w z)))+1
+  set E := fun t => (S t).energy m W (fun z => u z*w z) with hE
+  have b : ∀ t, complex.abs (E t)≤M*(R*R+1)
+    have r : ∀ z, 0≤u z*w z ∧ u z*w z≤1
+      intro x;obtain ⟨a,b⟩ := bu x;obtain ⟨c,e⟩ := bw x;constructor <;> nlinarith
+    have k : ∀ x, C x ∧ D x → l2.energy m (W x)≤R*R+1
+      intro x hx
+      have s := sqrt_spec _ (l2.energy.nonneg m (W x))
+      have le := mul_self_le_mul_self.real _ _ s.1 (total x)
+      linarith [s.2]
+    intro t;rw [hE];exact AmpRule.energy.bound (S t) C D (pos t) m W (fun z => u z*w z) r (R*R+1) (by nlinarith) k M (mass t)
+  have step : ∀ t, (S t).cost m W (d t)≤complex.re (E t)+1
+    intro t;rw [hE]
+    apply le_trans.real _ _ _ _ (AmpRule.energy.omission (S t) C D (pos t) m W w u bw bu M p R (mass t) pp price tail)
+    rw [AmpRule.energy.real (S t) _ (pos t),complex.of_real_re]
+    unfold AmpRule.mean AmpRule.cost;apply sum_le.real;intro i hi
+    rw [←mul_assoc.real]
+    exact mul_le_mul_of_nonneg_right.real _ _ _ (dom t i hi).2 (l2.energy.nonneg m (W ((S t).point i)))
+  have cmp := ltest.avg.eventual_le ltest.mean ltest.mean.spec (fun t => (S t).cost m W (d t)) (fun t => complex.re (E t)+1) (M*(R*R+1)+1) 0 (by intro t ht;exact ⟨AmpRule.cost.nonneg (S t) m W (d t) (by intro i hi;exact (dom t i hi).1),step t,by linarith [le_abs_self.real (complex.re (E t)),complex.re_abs_le (E t),b t]⟩)
+  rw [ltest.avg.add ltest.mean ltest.mean.spec.1 (fun t => complex.re (E t)) (fun _ => 1),ltest.avg.const ltest.mean ltest.mean.spec.1,ltest.avg.re ltest.mean ltest.mean.spec E _ b] at cmp
+  exact cmp

@@ -1,0 +1,33 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Every sufficiently late representative is exactly
+-- optimal at its own scale. This supplies both directions
+-- of the comparison on one common tail.
+import modular.affine_relative_cover
+
+-> jz.rows (P : JetGeometry σ η) (E : SectionFamily τ η) (C : SectionChart α σ)
+    (X : ℕ → α) (L : ℕ → ℕ) (n p d k : ℕ) : τ → ℝ :=
+  cz.contact (jz.fine P E C X (jz.scale p d) L n (jz.ratio p d k))
+
+-> jz.after (P : JetGeometry σ η) (p d : ℕ) : Prop :=
+  ∀ k, d≤k → jz.fixed_through P (jz.ratio p d k)
+
++ jz.optimal (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (p : ℕ) (g : hz.geometry P E p)
+    (C : SectionChart α σ) (K : ResidueCone α)
+    (X : ℕ → α) (d : ℕ) (L : ℕ → ℕ) (n : ℕ) (m : n≤4)
+    (w : jz.after P p d) (h : ez.valid P C K X (jz.scale p d) L n)
+    (S : SectionRanks τ) (e : S=jz.coarse P E C X (jz.scale p d) L n) (a : cz.system S) :
+    jz.supports P E (jz.rows P E C X L n p d) (jz.seq P E S p d) d ∧
+    ∀ k, d≤k → jz.self E (jz.seq P E S p d k)=(jz.ratio p d k:ℝ)^2*cz.read S S.span (cz.pair S S.span)
+  have y : 2≤p := g.1.1.1
+  have t : ∀ k, d≤k → jz.best P E (jz.rows P E C X L n p d k) (jz.seq P E S p d k) ∧
+      jz.self E (jz.seq P E S p d k)=(jz.ratio p d k:ℝ)^2*cz.read S S.span (cz.pair S S.span)
+    intro k i
+    have f := jz.cover P E r b p g (fact k-fact d) n m (w k i)
+    have u : 0<jz.ratio p d k := pow_pos.nat p (fact k-fact d) (by omega)
+    set q := jz.ratio p d k with eq
+    have v : ez.cover P E n q (hz.pull P E q) := by rw [eq];exact f
+    have o := jz.relative P E r b C K X _ L n h q u _ v S (jz.fine P E C X (jz.scale p d) L n q) e (by rfl) a
+    have j := jz.compare P E S _ a q u o (ez.rows C X (jz.scale p d) ((q:ℝ)*jz.scale p d)) (cz.multiply L q) n (fz.scaled P E C X (jz.scale p d) L q) (by rfl)
+    rw [eq] at j;rw [eq];exact j
+  exact ⟨fun k l => (t k l).1,fun k l => (t k l).2⟩

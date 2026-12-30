@@ -1,0 +1,42 @@
+-- The level factor belongs to the first term only.
+-- Off the support an undefined index carries no weight.
+import modular.graded_class_size
+
+-> cuwa.inv_power (n : ℕ) (x : ℝ) : ℝ := if 0<x then 1/x^n else 0
+
++ cuwa.inv_power.nn (n : ℕ) (x : ℝ) : 0≤cuwa.inv_power n x
+  unfold cuwa.inv_power
+  by_cases h : 0<x
+  · rw [if_pos h]; apply div_nonneg.real
+    · norm_num
+    exact pow_nonneg.real x n (by linarith)
+  rw [if_neg h]; linarith
+
+-> cuwa.charge (n : ℕ) (G : ℝ) (P : ℝ → Prop) : ℝ :=
+  if ∃ u, P u then cuwa.inv_power n (G*choice P) else 0
+
++ cuwa.charge.nn (n : ℕ) (G : ℝ) (P : ℝ → Prop) : 0≤cuwa.charge n G P
+  unfold cuwa.charge
+  by_cases ex : ∃ u, P u
+  · rw [if_pos ex]; exact cuwa.inv_power.nn _ _
+  rw [if_neg ex]; linarith
+
++ cuwa.charge.eq (n : ℕ) (G : ℝ) (P : ℝ → Prop) (u : ℝ)
+    (h : P u) (unique : ∀ v, P v → u=v) :
+    cuwa.charge n G P=cuwa.inv_power n (G*u)
+  have ex : ∃ v, P v := ⟨u,h⟩
+  have e := unique _ (choice.spec P ex)
+  unfold cuwa.charge; rw [if_pos ex,←e]
+
++ cuwa.directed_weight.factor (b m : ℕ) (z C R G Δ u t : ℝ)
+    (g : 0<G) (pd : 0<Δ) (hu : 1≤u) (ht : 1≤t) :
+    cuwa.directed_weight b (z*(C*G^b)) (R^m) Δ u t=
+      1/(z*C*R^m)*(cuwa.inv_power (b+1) Δ*(cuwa.inv_power b (G*u)*cuwa.inv_power b t))
+  have p := mul_pos.real G u g (by linarith)
+  have pt : 0<t := by linarith
+  unfold cuwa.directed_weight cuwa.weight_den cuwa.inv_power
+  rw [if_pos pd,if_pos p,if_pos pt]
+  simp only [one_div_mul_one_div.real]
+  rw [mul_pow.real u t,mul_pow.real G u]
+  have e : z*(C*G^b)*R^m*(Δ^(b+1)*(u^b*t^b))=z*C*R^m*(Δ^(b+1)*(G^b*u^b*t^b)) := by ring
+  rw [e]

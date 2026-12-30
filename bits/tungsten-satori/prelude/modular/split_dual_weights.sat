@@ -1,0 +1,40 @@
+-- Weights of the negative projection on each hyperbolic pair.
+import modular.split_projection_kernel
+import modular.weighted_dual_columns
+
+-> cuwa.frame_weights (b k : ℕ) (N : ℝ) (R : ℕ → ℝ) (t : ℕ) : ℝ :=
+  if t<b then 1 else if t<b+k then R (t-b) else
+    if t=b+k then 1/N else 1/R (2*(b+k)-t-b)
+
+-> cuwa.negative_rows (b k : ℕ) (R : ℕ → ℝ) (i t : ℕ) : ℂ :=
+  cuwa.frame_projection b k R (b+i) t
+
++ cuwa.negative_rows.head (b k : ℕ) (R : ℕ → ℝ) (i t : ℕ) (hi : i<k+1) (ht : t<b) :
+    cuwa.negative_rows b k R i t=complex.zero
+  unfold cuwa.negative_rows cuwa.frame_projection
+  by_cases a : b+i<b+k
+  · rw [if_pos a]; unfold cmat.id; rw [if_neg (by omega),if_neg (by omega)]; ring
+  rw [if_neg a]; unfold cmat.id; rw [if_neg (by omega)]
+
++ cuwa.negative_rows.opposite (b k : ℕ) (R : ℕ → ℝ) (i t : ℕ) (hi : i<k+1) (lo : b≤t) (ht : t<b+k) :
+    cuwa.negative_rows b k R i (2*(b+k)-t)=
+      complex.neg (complex.mul (complex.of_real (R (t-b))) (cuwa.negative_rows b k R i t))
+  unfold cuwa.negative_rows cuwa.frame_projection
+  by_cases a : b+i<b+k
+  · rw [if_pos a,if_pos a]
+    have no : cmat.id (b+i) (2*(b+k)-t)=complex.zero := by unfold cmat.id; rw [if_neg (by omega)]
+    have low : cmat.id (2*(b+k)-(b+i)) t=complex.zero := by unfold cmat.id; rw [if_neg (by omega)]
+    rw [no,low]
+    by_cases same : b+i=t
+    · rw [same]; unfold cmat.id; ring
+    unfold cmat.id; rw [if_neg (by omega),if_neg same]; ring
+  rw [if_neg a,if_neg a]; unfold cmat.id
+  rw [if_neg (by omega),if_neg (by omega)]; ring
+
++ cuwa.negative_rows.cancel (x : ℝ) (pos : 0<x) (v : ℂ) :
+    complex.neg (complex.mul (complex.of_real (1/x)) (complex.neg (complex.mul (complex.of_real x) v)))=v
+  have e : complex.mul (complex.of_real (1/x)) (complex.of_real x)=complex.one
+    rw [←complex.of_real_mul,mul_div_cancel.real 1 x (by linarith),complex.of_real_one]
+  have m : complex.neg (complex.mul (complex.of_real (1/x)) (complex.neg (complex.mul (complex.of_real x) v)))=
+      complex.mul (complex.mul (complex.of_real (1/x)) (complex.of_real x)) v := by ring
+  rw [m,e,complex.one_mul]

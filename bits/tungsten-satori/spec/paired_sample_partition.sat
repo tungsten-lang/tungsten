@@ -1,0 +1,7 @@
+import modular.paired_sample_partition
+
+#axioms amp.pair_slice.bound
+#axioms amp.pair_slices.bound
+#axioms amp.pair_slices.split
+#axioms amp.pair_slices.live
+#axioms amp.column_samples.pair_slices

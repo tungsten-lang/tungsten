@@ -1,0 +1,21 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The finite geometric inputs concern the actual digit
+-- weights before rescaling. The common cost is derived here.
+import modular.scalar_period_contact
+
+-> wx.orbit (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α) : Prop :=
+  tx.problem A.P (q^2) ∧ tx.problem A.Q (q^2) ∧ vx.regular (vx.probe A) ∧
+  tx.action A.S A.P A.Q (q^2) A.F ∧
+  (wx.interlace (wx.row p u a (j+1)) (wx.row p u a j) →
+    tx.orbit A.P A.v (wx.delta p u a j) A.w A.d) ∧ wx.contacts A p u j q a x
+
++ wx.curve (A : TaylorStage α β γ δ ε) (p u j q r : ℕ) (a : ℝ) (x : ℕ → α)
+    (hp : 0<p) (pa : 0<a) (l : j<r)
+    (m : (A.P.U.len A.v)^2=wx.mass p u a (j+1)+wx.mass p u a j)
+    (o : wx.orbit A p u j q a x) :
+    vx.curve A q a (wx.delta p u a j) ((wx.cost p r):ℝ) (wx.flags A a x)
+  obtain ⟨b,c,g,s,f,w⟩ := o
+  have k := f (wx.pencil p u j a hp pa).1
+  have v : tx.valid A (q^2) (A.P.U.len A.v) (wx.delta p u a j) :=
+    ⟨b,c,g.2.2.1,g.2.2.2.1,s,rfl,k⟩
+  exact ⟨v,g,pa,wx.budget p u j r a _ hp pa l m,wx.touch A p u j q a x hp pa b.1 m w⟩

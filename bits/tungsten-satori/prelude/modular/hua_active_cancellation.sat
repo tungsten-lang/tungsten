@@ -1,0 +1,27 @@
+-- The first b powers cancel the active volume. Keep the full volume
+-- only in the remaining h powers, even when the center is present.
+import modular.hua_tile_normalization
+
++ hua.denominator (b h : ℕ) (c u : ℝ) (hp : 1≤h) (cp : 1≤c) (p : 0<u) (low : 1≤c*u) :
+    c^b*u^(b+1)≤(c*u)^(b+h)
+  have e : b+h=b+1+(h-1) := by omega
+  have a : u≤c*u := by nlinarith
+  have l := one_le_pow.real (c*u) (h-1) low
+  have v : u≤c*u*(c*u)^(h-1) := by nlinarith
+  have g := mul_le_mul_of_nonneg_left.real _ _ _ v (pow_nonneg.real (c*u) b (by linarith))
+  rw [e,pow_add.real _ (b+1),pow_succ.real u b,pow_succ.real (c*u) b,mul_pow.real _ _ b]
+  rw [mul_pow.real _ _ b] at g; nlinarith
+
++ hua.active.cancel (b h : ℕ) (a Y c u G K t : ℝ)
+    (hp : 1≤h) (cp : 1≤c) (p : 0<u) (low : 1≤c*u)
+    (g : 0<G) (pa : 0<a) (pk : 0<K) (pt : 0≤t) (eq : Y^2=c*G*K^2) :
+    (a*Y^2/(c*u))^(b+h)*(t/K^(2*b))≤(a^(b+h)*G^b*Y^(2*h)*t)/u^(b+1)
+  have d := hua.denominator b h c u hp cp p low
+  have v := pow_pos.real u (b+1) p
+  have z := mul_pos.real _ _ (pow_pos.real (c*u) (b+h) (by linarith)) (pow_pos.real K (2*b) pk)
+  have nn := mul_nonneg.real _ _ (le_of_lt.real _ _ (mul_pos.real _ _ (pow_pos.real a (b+h) pa) (pow_pos.real G b g))) (mul_nonneg.real _ _ (pow_nonneg.real (Y^2) h (by nlinarith)) (mul_nonneg.real _ _ pt (le_of_lt.real _ _ (pow_pos.real K (2*b) pk))))
+  have m := mul_le_mul_of_nonneg_left.real _ _ _ d nn
+  have e : (Y^2)^b=c^b*G^b*K^(2*b)
+    rw [eq,mul_pow.real,mul_pow.real,pow_mul.real]
+  rw [div_pow.real,div_mul_div.real,div_le_div_iff.real _ _ _ _ z v,mul_pow.real,pow_add.real (Y^2) b h,e,pow_mul.real Y 2 h]
+  nlinarith

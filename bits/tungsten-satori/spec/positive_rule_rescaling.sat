@@ -1,0 +1,10 @@
+import modular.positive_rule_rescaling
+
+#axioms AmpRule.rescale.size
+#axioms AmpRule.rescale.point
+#axioms AmpRule.rescale.weight
+#axioms AmpRule.rescale.positive
+#axioms AmpRule.rescale.mass
+#axioms AmpRule.rescale.sum
+#axioms AmpRule.rescale.transport
+#axioms AmpRule.rescale.invariant

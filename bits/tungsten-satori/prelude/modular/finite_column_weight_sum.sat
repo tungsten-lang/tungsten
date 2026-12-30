@@ -1,0 +1,24 @@
+-- The h restricted columns contribute only p powers of
+-- the modulus, independently of the number of columns.
+import modular.finite_column_readings
+
++ frame_ring.image_bound.sum (N0 d s p q h b n : ℕ) (par : cm_params N0 d) (le : h≤b)
+    (K : (ℂ → ℝ) → ℕ → ℕ → ℂ) (v : ℝ) (mod : frame_ring.modulus (cm_field d (cm_N1 N0 s)) p q K v)
+    (Y : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : ∀ i<n, frame_ring.matrix (cm_field d (cm_N1 N0 s)) p h (Y i))
+    (x w : ℕ → ℝ) (bound : ∀ i<n, w i≤cuwa.inv_power b (x i))
+    (cost : ∀ i<n, frame_ring.image_bound (cm_field d (cm_N1 N0 s)) p q h K (Y i) (x i))
+    (B : ℝ) (nn : 0≤B)
+    (cap : fin_filter.cap n (fun i j => frame_ring.mod_cols (cm_field d (cm_N1 N0 s)) p q h K (Y i) (Y j)) B) :
+    (∑ i<n, w i)≤v^p*B
+  have F := frame_ring.cm N0 d s par
+  obtain ⟨R,S,red⟩ := frame_ring.reduction.list _ F p h n Y a
+  obtain ⟨k,eq,L,valid,hit⟩ := frame_ring.modulus.labels N0 d s p q p par K v mod
+  have int : ∀ i<n, frame_ring.matrix (cm_field d (cm_N1 N0 s)) p p (frame_ring.prod h (Y i) (R i))
+    intro i hi; exact frame_ring.matrix.mul _ F p h p _ _ (a i hi) (red i hi).1
+  set J := fun i => L (frame_ring.prod h (Y i) (R i)) with hJ
+  have lab : ∀ i<n, J i<k := by intro i hi; rw [hJ]; exact valid _ (int i hi)
+  rw [←eq]
+  have codes : fin_filter.codes n h J (fun i j => frame_ring.mod_cols (cm_field d (cm_N1 N0 s)) p q h K (Y i) (Y j)) x
+    apply frame_ring.reduction.codes N0 d s p q h n par K Y R S red x cost J
+    intro i hi j hj e; rw [hJ] at e; exact hit _ _ (int i hi) (int j hj) e
+  exact fin_filter.codes.sum n b h k le J (fun i j => frame_ring.mod_cols (cm_field d (cm_N1 N0 s)) p q h K (Y i) (Y j)) x w bound lab codes B nn cap

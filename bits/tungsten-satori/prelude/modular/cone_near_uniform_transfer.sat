@@ -1,0 +1,36 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Defs.lean, NearlyUniform.norm_sq_le_of_leAlong.
+-- The distance error is linear even when the approximating
+-- witness is longer than the uniform vector.
+import modular.cone_join_along_distance
+
+-> vx.near (A : DigitProbe α β γ) (δ : ℝ) : Prop :=
+  ∀ z, tx.along A.S A.v z → (A.U.len A.v)^2≤(A.V.len z)^2+δ
+
++ vx.reverse (K : ResidueCone β) (k : tx.space K) (x y : β) :
+    K.len x≤K.len y+K.dist x y
+  have h := tx.move K k x x y
+  rw [rc.diag K k.1.1 k.1.2.1] at h
+  have a : K.inner x y≤K.len x*K.len y
+    rw [mul_comm.real (K.len x)];apply quadscale.le _ _ _ (k.2.1 y) (k.2.1 x)
+    intro t ht
+    have z := k.1.1.2.2.1 x (K.scale t y)
+    rw [k.1.1.2.1 t ht,tx.len K k y t ht] at z
+    linarith [sq_nonneg.real (K.dist x (K.scale t y))]
+  nlinarith [k.2.1 x,k.2.1 y,k.2.2 x y]
+
++ vx.change (M x y d δ : ℝ) (m : 0≤M) (n : 0≤y) (p : 0≤d) (b : 0≤δ)
+    (l : M^2≤x^2+δ) (u : x≤y+d) (z : 0≤x) :
+    M^2≤y^2+δ+2*M*d
+  by_cases s : M≤x
+  · nlinarith [sq_nonneg.real (M-y)]
+  nlinarith [sq_nonneg.real (x-y)]
+
++ vx.transfer (A : DigitProbe α β γ) (h : vx.regular A) (δ : ℝ) (n : 0≤δ)
+    (a : vx.near A δ) (x : α) (y : β) (along : tx.along A.S x y) :
+    (A.U.len A.v)^2≤(A.V.len y)^2+δ+2*A.U.len A.v*A.U.dist A.v x
+  have b := h.2.1
+  have z := vx.close A h x y along
+  have e := vx.reverse A.V b (vx.join A y) y
+  have w := a _ (h.2.2.2.2.2 y)
+  exact vx.change _ _ _ _ δ (h.1.2.1 A.v) (b.2.1 y) (h.1.2.2 A.v x) n w (by linarith) (b.2.1 (vx.join A y))

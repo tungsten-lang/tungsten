@@ -1,0 +1,6 @@
+import modular.quadrature_ball_mass
+
+#axioms amp.region.bounds
+#axioms AmpRule.region
+#axioms packing.rescaled.slide
+#axioms packing.rescaled.homogeneous

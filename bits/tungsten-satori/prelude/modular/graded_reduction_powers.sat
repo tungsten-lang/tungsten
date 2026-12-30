@@ -1,0 +1,58 @@
+-- Growth of the two cofactor estimates, first on the initial
+-- columns and then on the recovered matrix.
+import modular.graded_recovered_radius
+import modular.short_lattice_radius_bound
+
++ cuwa.initial_cost.power (n a : ℕ) (b F : ℝ) (p : 2≤b) (pos : 1≤n)
+    (small : (n : ℝ)≤b) (f : F≤b^n) :
+    cuwa.initial_cost n F (b^a)≤b^((a+4)*n)
+  have q : 1≤b := by linarith
+  have h : (n : ℝ)≤b^1 := by rw [pow_one.real];exact small
+  have z := cmbs.bound_mul b (n : ℝ) (b^a) 1 a p h (by linarith) (pow_nonneg.real b a (by linarith))
+  have nn := mul_nonneg.real (n : ℝ) (b^a) (cast_nonneg.real n) (pow_nonneg.real b a (by linarith))
+  have t := pow_le_pow_left.real _ _ (n-1) nn z
+  rw [←pow_mul.real] at t
+  have c := mul_le_mul_of_nonneg_left.nat (n-1) n (1+a) (by omega) (by omega)
+  have e := le_trans.real _ _ _ t (pow_le_pow_right.real b _ _ q c)
+  have v := cmbs.bound_add b 1 _ ((1+a)*n) p (one_le_pow.real b _ q) e
+  have x := pow_nonneg.real _ (n-1) nn
+  have y := cmbs.bound_mul b F _ n ((1+a)*n+1) p f v (by linarith)
+  unfold cuwa.initial_cost
+  have j := mul_le_mul_of_nonneg_left.real _ _ (n : ℝ) y (cast_nonneg.real n)
+  apply le_trans.real _ _ _ j
+  have w := cmbs.bound_mul b (n : ℝ) (b^(n+((1+a)*n+1))) 1 (n+((1+a)*n+1)) p h (by linarith) (pow_nonneg.real b _ (by linarith))
+  apply le_trans.real _ _ _ w;apply pow_le_pow_right.real; (exact q);nlinarith
+
++ cuwa.recovered_radius.power (n a : ℕ) (b : ℝ) (p : 2≤b) (pos : 1≤n) (small : (n : ℝ)≤b) :
+    1≤cuwa.recovered_radius n (b^a) ∧ cuwa.recovered_radius n (b^a)≤b^(1+(a+4)*n)
+  have q : 1≤b := by linarith
+  have lo := (cast_le.real _ _).mpr pos;rw [cast_one.real] at lo
+  have h : (n : ℝ)≤b^1 := by rw [pow_one.real];exact small
+  have x := one_le_pow.real b a q
+  have y : 0≤(n : ℝ)*(b^a+b^a) := by nlinarith
+  have z : 1≤(n : ℝ)*(1+(n : ℝ)*(b^a+b^a)) := by nlinarith
+  unfold cuwa.recovered_radius;constructor
+  · nlinarith [one_le_pow.real _ n z]
+  have t := cmbs.bound_add b (b^a) (b^a) a p (by linarith) (by linarith)
+  have v := cmbs.bound_mul b (n : ℝ) _ 1 (a+1) p h t (by linarith)
+  have w := cmbs.bound_add b 1 _ (1+(a+1)) p (one_le_pow.real b _ q) v
+  have r := cmbs.bound_mul b (n : ℝ) _ 1 (1+(a+1)+1) p h w (by linarith)
+  have u := pow_le_pow_left.real ((n : ℝ)*(1+(n : ℝ)*(b^a+b^a))) (b^(1+(1+(a+1)+1))) n (by linarith) r
+  rw [←pow_mul.real] at u
+  have bound := cmbs.bound_mul b (n : ℝ) _ 1 ((1+(1+(a+1)+1))*n) p h u (pow_nonneg.real ((n : ℝ)*(1+(n : ℝ)*(b^a+b^a))) n (by linarith))
+  have eq : 1+(1+(a+1)+1)=a+4 := by omega
+  rw [eq] at bound;exact bound
+
++ cuwa.reduction.exponents (n m : ℕ) (pos : 1≤n) (big : 10000≤m) :
+    (m^2+70*m+4)*n≤m^3*n ∧ 1+(m^3*n+4)*n+20001*n+13≤m^7*(n*n)
+  have h : 10000*m≤m^2 := by nlinarith
+  have y := mul_le_mul_of_nonneg_right.nat 10000 m (m^2) big (by omega)
+  have u : m^2+70*m+4≤m^3 := by nlinarith
+  have t : 20019≤m^3 := by nlinarith
+  have v := mul_le_mul_of_nonneg_right.nat 10000 m (m^3) big (by omega)
+  have w := pow_le_pow_right.nat m 4 7 (by omega) (by omega)
+  have z : m^3+20019≤m^7 := by nlinarith
+  have a := mul_le_mul_of_nonneg_right.nat _ _ (n*n) z (by omega)
+  constructor
+  · exact mul_le_mul_of_nonneg_right.nat _ _ n u (by omega)
+  nlinarith

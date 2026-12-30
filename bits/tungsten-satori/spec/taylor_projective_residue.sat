@@ -1,0 +1,5 @@
+import modular.taylor_projective_residue
+
+#axioms vz.zero
+#axioms vz.scale
+#axioms vz.residue

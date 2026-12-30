@@ -1,0 +1,63 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The moved and unmoved readings use the same section theorem.
+import modular.taylor_graded_reading
+
+-> rz.track (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (T : OrbitTriple α)
+    (p : ℕ) (C : DigitRing σ) (F : α → ℝ → σ → σ → Prop)
+    (z : α) (a : ℕ → σ) : Prop :=
+  ∃ L : ℕ → α → α, ∃ m : ℕ, ∀ i, m<i →
+    pz.shear C F (a i) (L i) ∧ kz.embedding P.U P.U (L i) ∧ rz.data D P (L i z) i T p
+
++ rz.tracked (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
+    (T : OrbitTriple α) (g : δ) (p : ℕ) (C : DigitRing σ) (F : α → ℝ → σ → σ → Prop)
+    (z : α) (a : ℕ → σ) (l : yx.distinct T) (t : hn.gradient P.B P.X (yx.sum P T) g)
+    (opp : (P.U.len (P.U.join T.down T.up))^2≤0) (len : P.U.len T.y≤P.U.len z)
+    (q : rz.track D P T p C F z a) : pz.track D P T g p C F z a
+  obtain ⟨L,b,r⟩ := q
+  refine ⟨L,b+yx.last T,?_⟩;intro i hi
+  obtain ⟨u,v,w⟩ := r i (by omega)
+  have e0 : P.U.len T.y≤P.U.len (L i z) := by rw [pz.length P.U h.1.1 _ v];exact len
+  exact ⟨u,v,rz.read D P m h g (L i z) i T l (by omega) p t opp e0 w⟩
+
+-> rz.chart (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (T : OrbitTriple α)
+    (v : α) (p : ℕ) (d : ℝ) (C : DigitRing σ) (F : α → ℝ → σ → σ → Prop)
+    (a : ℕ → σ) (i : ℕ) (x : α) : Prop :=
+  ∃ S G s u, yx.distinct S ∧ S.lo=i ∧ pz.move P.U T S G ∧ x=G v ∧
+    pz.shear C F s G ∧ (∀ r, pz.residue C s (u r) (a r)) ∧
+    rz.track D P S p C F (G (P.U.scale d v)) u
+
+-> rz.frames (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α) : Prop :=
+  nz.initial A.P (q^2) ∧ tx.problem A.Q (q^2) ∧ vx.regular (vx.probe A) ∧
+  tx.action A.S A.P A.Q (q^2) A.F ∧ 0<A.d ∧
+  (wx.interlace (wx.row p u a (j+1)) (wx.row p u a j) →
+    ∃ T, yx.distinct T ∧ (A.P.U.len (A.P.U.join T.down T.up))^2≤0 ∧
+      hn.gradient A.P.B A.P.X (yx.sum A.P T) A.w ∧
+      A.P.X.contact T.lo (A.P.U.scale A.P.N (A.P.U.scale a A.v)) A.w≤
+        A.P.U.inner (A.P.fibre A.w) (A.P.U.scale A.P.N (A.P.U.scale a A.v)) ∧
+      ∃ F : α → ℝ → σ → σ → Prop, ∃ C H R o, pz.profile A.P.U T A.v p u j a A.P.N A.d F C H R ∧
+      rz.track D A.P T p C F (A.P.U.scale A.d A.v) o ∧
+      ∀ i<q^2, rz.chart D A.P T A.v p A.d C F o (A.P.node i) (x i))
+
++ rz.lift (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ)
+    (x : ℕ → α) (r : rz.frames D A p u j q a x) : pz.frames D A p u j q a x
+  obtain ⟨init,b,v,k,d,f⟩ := r
+  have h := nz.constants A.P _ init
+  refine ⟨init,b,v,k,d,?_⟩;intro inter
+  obtain ⟨T,distinct,opp,grad,test,F,C,H,R,o,form,tr,moves⟩ := f inter
+  obtain ⟨_,_,iso,_,_,id0,_⟩ := form
+  have eq : A.P.U.len T.y=A.P.U.len (A.P.U.scale A.d A.v)
+    rw [id0,pz.length A.P.U h.1.1 H iso]
+  refine ⟨T,distinct,opp,grad,test,F,C,H,R,o,form,rz.tracked D A.P _ h T A.w p C F (A.P.U.scale A.d A.v) o distinct grad opp (by linarith) tr,?_⟩
+  intro i hi
+  obtain ⟨S,G,s,y,ap,id,moved,e,sh,res,data⟩ := moves i hi
+  refine ⟨S,G,s,y,ap,id,moved,e,sh,res,?_⟩
+  intro w w0
+  have le : A.P.U.len S.y≤A.P.U.len (G (A.P.U.scale A.d A.v))
+    rw [moved.2.2.2,pz.length A.P.U h.1.1 G moved.1,pz.length A.P.U h.1.1 G moved.1,eq];linarith
+  exact rz.tracked D A.P _ h S w p C F _ y ap w0 (pz.opposite A.P.U h.1.1 T S G moved opp) le data
+
++ rz.construct (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α)
+    (hp : 0<p) (pa : 0<a) (r : rz.frames D A p u j q a x)
+    (mass : (A.P.U.len A.v)^2=wx.mass p u a (j+1)+wx.mass p u a j) :
+    wx.orbit A p u j q a x
+  exact pz.construct D A p u j q a x hp pa (rz.lift D A p u j q a x r) mass

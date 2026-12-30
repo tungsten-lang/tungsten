@@ -1,0 +1,49 @@
+-- An absolute bound for arbitrary finite subfamilies, without
+-- requiring each of the fibers to contain finitely many points.
+import modular.weighted_fiber_union
+import modular.cell_integral_comparison
+
++ cfam_abs.tagged_union (n : ℕ) (P : ℕ → α → Prop) (q : ℕ → ℂ) (F : ℕ → α → ℂ) (B : ℝ)
+    (sums : ∀ j<n, cfam_abs (P j) (F j) B) :
+    cfam_abs (cfs.fiber n P) (fun p => complex.mul (q (fst p)) (F (fst p) (snd p)))
+      (∑ j<n, complex.abs (q j)*B)
+  unfold cfs.fiber
+  apply cfam_abs.finite_union _ n (fun j p => fst p=j ∧ P j (snd p)) (fun j => complex.abs (q j)*B)
+  · intro i hi j hj ne p bad; apply ne; rw [←bad.1.1,bad.2.1]
+  intro j hj
+  set A := fun p : ℕ × α => fst p=j ∧ P j (snd p) with ha
+  have into : ∀ p, A p → P j (snd p)
+    intro p hp; rw [ha] at hp; exact hp.2
+  have inj : ∀ p r, A p → A r → snd p=snd r → p=r
+    intro p r u v e; rw [ha] at u v
+    have eta : ∀ z : ℕ × α, (fst z,snd z)=z := by intro z; cases z with i a; rfl
+    have d := eta p; rw [u.1,e,←v.1,eta] at d; exact d.symm
+  have onto : ∀ a, P j a → ∃ p, A p ∧ snd p=a
+    intro a h; rw [ha]; exact ⟨(j,a),⟨by rfl,h⟩,by rfl⟩
+  have s := cfam_abs.reindex A (P j) (fun p => snd p) into inj onto (F j) B (sums j hj)
+  have t := cfam_abs.const_mul _ _ _ (q j) s
+  apply cfam_abs.congr A A (fun p => complex.mul (q j) (F j (snd p))) _ _ _ _ t
+  · intro p; constructor <;> intro h <;> exact h
+  intro p h; rw [ha] at h; rw [h.1]; rfl
++ cfam_abs.tagged_union.weight (n : ℕ) (P : ℕ → α → Prop) (q : ℕ → ℝ) (F : ℕ → α → ℂ) (B M ν : ℝ)
+    (weights : ∀ j<n, 0≤q j) (mass : (∑ j<n, q j)≤M) (vp : 0<ν)
+    (sums : ∀ j<n, cfam_abs (P j) (F j) B) (bn : 0≤B) :
+    cfam_abs (cfs.fiber n P) (fun p => complex.mul (complex.of_real (ν*q (fst p))) (F (fst p) (snd p))) (ν*M*B)
+  have e : (∑ j<n, complex.abs (complex.of_real (ν*q j))*B)=(ν*B)*(∑ j<n, q j)
+    rw [←sum_const_mul.real]; apply sum_congr.real
+    intro j hj
+    have h := mul_nonneg.real _ _ (le_of_lt.real _ _ vp) (weights j hj)
+    rw [complex.abs_of_real,abs_of_nonneg.real _ h]; ring
+  have h := cfam_abs.tagged_union n P (fun j => complex.of_real (ν*q j)) F B sums
+  rw [e] at h
+  have s := mul_le_mul_of_nonneg_left.real _ _ _ mass (mul_nonneg.real _ _ (le_of_lt.real _ _ vp) bn)
+  have d : ν*B*M=ν*M*B := by ring
+  rw [d] at s
+  exact cfam_abs.mono_bound _ _ _ _ s h
+
++ cfam_abs.sample (P : α → Prop) (q F : α → ℂ) (B : ℝ)
+    (h : cfam_abs P (fun a => complex.mul (q a) (F a)) B) (k : ℕ) (L : ℕ → α)
+    (mem : cfam_list P k L) :
+    (∑ j<k, complex.abs (q (L j))*complex.abs (F (L j)))≤B
+  have s := h k L mem
+  simp only [complex.abs_mul] at s; exact s

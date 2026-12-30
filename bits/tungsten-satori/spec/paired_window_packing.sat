@@ -1,0 +1,3 @@
+import modular.paired_window_packing
+
+#axioms cmat.paired_clear.count

@@ -1,0 +1,41 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Integer residues on the underlying sample, with repetitions.
+import modular.gaussian_uniform_divisor
+import modular.gaussian_residue_entropy
+
+-> rd.mod (m : ℕ) (x y : ℤ) : Prop := ∃ k : ℤ, x=y+(m:ℤ)*k
+-> rd.hit (m : ℕ) (x y : ℤ) : ℝ := draw.ind (rd.mod m x y)
+-> rd.box (m : ℕ) : FiniteDraw ℤ := FiniteDraw.mk m (fun j => (j:ℤ))
+-> rd.uniform (V : FiniteDraw ℤ) (m : ℕ) : Prop :=
+  0<V.size ∧ ∀ x, V.total (rd.hit m x)*(m:ℝ)=(V.size:ℝ)
+
++ rd.swap (m : ℕ) (x y : ℤ) (e : rd.mod m x y) : rd.mod m y x
+  obtain ⟨k,h⟩ := e;use -k;linarith
+
++ rd.trans (m : ℕ) (x y z : ℤ) (e : rd.mod m x y) (f : rd.mod m y z) : rd.mod m x z
+  obtain ⟨k,h⟩ := e;obtain ⟨l,t⟩ := f;use l+k;linarith
+
++ rd.change (m : ℕ) (x y z : ℤ) (e : rd.mod m y z) : rd.hit m x y=rd.hit m x z
+  have v : rd.mod m x y ↔ rd.mod m x z
+    constructor
+    · intro h;exact rd.trans m x y z h e
+    intro h;exact rd.trans m x z y h (rd.swap m y z e)
+  unfold rd.hit;rw [v]
+
++ rd.count (m : ℕ) (p : 0<m) (x : ℤ) : (∑ j<m, rd.hit m x (j:ℤ))=1
+  obtain ⟨i,l,a,h,u⟩ := gi.coord m p x
+  rw [←sum_below.single.real (fun _ => 1) m i l]
+  apply sum_below.congr;intro j hj
+  unfold rd.hit draw.ind
+  by_cases e : j=i
+  · rw [if_pos e,e,if_pos (by exact ⟨a,h⟩)];ring
+  have no : ¬rd.mod m x (j:ℤ)
+    intro t;obtain ⟨b,w⟩ := t;exact e (u j hj b w).1
+  rw [if_neg no,if_neg e];ring
+
++ rd.flat (m : ℕ) (p : 0<m) : rd.uniform (rd.box m) m
+  refine ⟨p,?_⟩;intro x;unfold FiniteDraw.total rd.box;simp;rw [rd.count m p];ring
+
++ rd.entropy (V : FiniteDraw ℤ) (m : ℕ) (p : 0<m) (h : rd.uniform V m) :
+    draw.entropy V (rd.hit m)=log (m:ℝ)
+  exact draw.entropy.flat V (rd.hit m) m h.1 p h.2

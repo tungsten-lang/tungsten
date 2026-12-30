@@ -1,0 +1,46 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- MoveDigits.norm_sq_le_pairing_of_add on two consecutive periods.
+-- F, G represent a single occupied period, H the pair. A repeated
+-- weight is central across both. Its pairing increment cancels
+-- the inner product with the part supported on the observer's side.
+import modular.period_layer_induction
+
+-> pw.face (D : GaussianDigits α) (p r : ℕ)
+    (F G : (ℕ → ℕ → ℝ → ℝ) → α)
+    (H : (ℕ → ℕ → ℝ → ℝ) → (ℕ → ℕ → ℝ → ℝ) → α) : Prop :=
+  (∀ b, pw.ok r b → H pw.blank b=G b) ∧
+  (∀ y a b, pw.ok r y → pw.ok r a → pw.ok r b →
+    D.pair p (G b) (F y)≤D.pair p (H a b) (F y)) ∧
+  (∀ y a b d, pw.ok r y → pw.ok r a → pw.ok r b → pw.good d →
+    D.pair p (H (pw.add r a d) (pw.add r b d)) (F y)=
+      D.pair p (H a b) (F y)+D.inner (F y) (F (pw.add r pw.blank d))) ∧
+  ∀ y d, pw.ok r y → pw.good d →
+    F (pw.add r y d)=D.space.join (F y) (F (pw.add r pw.blank d))
+
++ pw.remove (D : GaussianDigits α) (p r : ℕ) (m : bp.radial D) (c : bp.cone D) (f : bp.four D p)
+    (F G : (ℕ → ℕ → ℝ → ℝ) → α) (H : (ℕ → ℕ → ℝ → ℝ) → (ℕ → ℕ → ℝ → ℝ) → α)
+    (h : pw.face D p r F G H) (a : ℕ → ℕ → ℝ → ℝ) (d : ℕ → ℝ → ℝ)
+    (ha : pw.ok r a) (hd : pw.good d) (same : bp.same D p (F (pw.add r a d)) (G (pw.add r a d))) :
+    (bp.len D (F a))^2≤D.pair p (G a) (F a)
+  obtain ⟨empty,mono,central,add⟩ := h
+  have q := mono a _ _ ha (pw.add.ok r _ d (pw.blank.ok r) hd) (pw.add.ok r a d ha hd)
+  rw [central a pw.blank a d ha (pw.blank.ok r) ha hd,empty a ha,←same (F a)] at q
+  have u := f.1 (F (pw.add r a d)) (F a)
+  have v := (bp.inner_join D m c (F a) (F (pw.add r pw.blank d))).2
+  have w := (bp.inner_join D m c (F a) (F (pw.add r pw.blank d))).1
+  rw [←add a d ha hd] at v w
+  have z := (c (F a) (F (pw.add r pw.blank d))).2.2
+  rw [←add a d ha hd] at z
+  linarith [bp.sym D m (F a) (F (pw.add r a d)),bp.sym D m (F (pw.add r a d)) (F (pw.add r pw.blank d)),
+    bp.sym D m (F a) (F (pw.add r pw.blank d))]
+
+-> pw.together (D : GaussianDigits α) (p r : ℕ) (F G : (ℕ → ℕ → ℝ → ℝ) → α) : Prop :=
+  ∃ H, pw.face D p r F G H ∧ pw.face D p r G F (fun a b => H b a)
+
++ pw.lower_of_faces (D : GaussianDigits α) (p r : ℕ) (m : bp.radial D) (c : bp.cone D)
+    (f : bp.four D p) (F G : (ℕ → ℕ → ℝ → ℝ) → α) (h : pw.together D p r F G) :
+    pw.lower D p r F G
+  obtain ⟨H,l,u⟩ := h
+  intro a d ha hd same
+  have b := pw.remove D p r m c f G F (fun a b => H b a) u a d ha hd (by intro y;exact (same y).symm)
+  exact bp.mutual D p m f _ _ (pw.remove D p r m c f F G H l a d ha hd same) b

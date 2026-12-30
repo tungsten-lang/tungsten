@@ -1,0 +1,35 @@
+-- Take one list of finite places large enough for the residue
+-- calculation, the lattice index and the norm of Q^m.
+import modular.cm_lattice_quotient_order
+
++ csbe.kc.index (N0 d s m Q : ℕ) (par : cm_params N0 d) (q : 1≤Q)
+    (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.frame (cm_field d (cm_N1 N0 s)) m m A)
+    (b : fher.rep (cm_field d (cm_N1 N0 s)) m m B)
+    (left : ∀ w, cmat.eq_on m (cmat.mul m (B w) (A w)) cmat.id) (clear : fher.cleared m Q A)
+    (u : ℝ) (idx : clmn.frame_index (cm_field d (cm_N1 N0 s)) m A u) :
+    ∃ M W, cplace_list (cm_field d (cm_N1 N0 s)) M W ∧
+      (∀ w, cfin_place w → ¬cmat.is_val_int w m (csbe.sc Q (B w)) → ∃ i<M, cnf_same (cm_field d (cm_N1 N0 s)) w (W i)) ∧
+      (csbe.kc d (cm_N1 N0 s) m M (fun w => csbe.sc Q (B w)) W:ℝ)=(Q:ℝ)^(2*euler_totient (cm_N1 N0 s)*m)*u
+  have F := ctf.field_ok_of_params N0 d s par
+  have L := cm_field.ccm_lattice_basis d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  have rep : fher.rep (cm_field d (cm_N1 N0 s)) m m (fun w => csbe.sc Q (B w)) := csbe.rep_sc _ _ m Q F q B b
+  obtain ⟨r,small⟩ := (finlim.fixed _ m m (fun w => csbe.sc Q (B w)) rep).restricted
+  have mem := csubfield.of_nat_mem _ L.nf.1 (Q^m)
+  have nz := complex.of_real_nat_ne_zero (Q^m) (by have pos := pow_pos.nat Q m (by omega); omega)
+  obtain ⟨t,cover⟩ := clmn.tests.sufficient _ _ L.nf _ mem nz
+  obtain ⟨j,vol⟩ := idx.2
+  obtain ⟨M,W,test⟩ := clmn.tests.exists _ _ F (r+t+j)
+  refine ⟨M,W,test.1,?_,?_⟩
+  · intro w fw bad; obtain ⟨p,pw⟩ := fw
+    have le : p≤r := by by_contra gt; exact bad (small p w pw (by omega) 0)
+    exact test.2 p w (by omega) pw
+  have gl := fher.frame.square _ m A a
+  obtain ⟨x,hx,eq⟩ := cmat.represented_finite_gl.determinant _ L.nf.1 m A gl
+  have ent : ∀ i<M, cm_field d (cm_N1 N0 s) (cmat.det m (A (W i))) ∧ cmat.det m (A (W i))≠complex.zero
+    intro i hi; have fw := test.1.1 i hi
+    exact ⟨by rw [eq _ fw]; exact hx.mem _ fw,gl.regular _ fw⟩
+  have prod := clmn.volume.mul _ _ L.nf M W test.1 (fun _ => complex.of_real ((Q^m:ℕ):ℝ)) (fun i => cmat.det m (A (W i))) (by intro i hi; exact ⟨mem,nz⟩) ent
+  have norm := clmn.norm_formula N0 d s par _ mem nz M W test.1 (cover (r+t+j) (by omega) M W test)
+  rw [ccm_norm.nat_cast _ _ _ _ _ _ L,cast_pow.real,←pow_mul.real,mul_comm.nat m (2*euler_totient (cm_N1 N0 s))] at norm
+  rw [csbe.kc.volume _ _ m Q F q A B a.rep b left clear M W test.1,prod,←vol (r+t+j) (by omega) M W test,norm]
+  unfold clmn.frame_volume clmn.volume; rw [cast_pow.real]; trivial

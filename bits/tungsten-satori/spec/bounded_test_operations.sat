@@ -1,0 +1,8 @@
+import modular.bounded_test_operations
+
+#axioms packing.bounded_test.mul
+#axioms packing.bounded_test.conj
+#axioms packing.bounded_test.add
+#axioms packing.bounded_test.csum
+#axioms packing.bounded_test.pull
+#axioms packing.bounded_test.products

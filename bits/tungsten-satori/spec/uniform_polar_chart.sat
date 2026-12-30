@@ -1,0 +1,6 @@
+import modular.uniform_polar_chart
+
+#axioms ktype.anchor.spec
+#axioms ktype.anchor.tends
+#axioms ktype.bounded_index
+#axioms ktype.chart.uniform

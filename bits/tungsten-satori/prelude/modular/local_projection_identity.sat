@@ -1,0 +1,38 @@
+import modular.polar_compact_translation
+
++ ktype.double.row (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (U L P T X k : Mat n n)
+    (hs : cmat.is_sign_vec n s) (st : dsnear.stationary n s l) (pos : 0<dsnear.compact.norm n s l)
+    (u : cmat.in_max_compact n s U) (b : cmat.in_max_compact n s L) (a : cmat.in_max_compact n s k)
+    (x : cmat.is_indef_unitary n s X) (y : cmat.is_indef_unitary n s (cmat.mul n L T))
+    (e : cmat.eq_on n X (cmat.mul n U P)) (v : ktype.near n s (dsnear.param_add_rho n l) P T) :
+    ktype.avg n s (fun z => ktype.double n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) U L P T (cmat.mul n k (cmat.mul n L z)) z)=
+    complex.mul (complex.of_real (dsnear.compact.norm n s l))
+      (ktype.test n (dsnear.lowest_k_type n s l) (fun j => dsnear.psi n s l (cmat.mul n X (cmat.mul n j (cmat.mul n L T)))) k)
+  have q := cmat.in_max_compact.mul n s k L a b
+  have g := ktype.mul n s X _ x (ktype.mul n s k _ a.1 y)
+  have h := ktype.frame.value n s l _ _ _ hs st g (cmat.in_max_compact.mul n s U _ u q) (v.first _ q) (ktype.double.product n s U L P T X k b a e)
+  unfold ktype.test
+  rw [←complex.mul_assoc,complex.mul_comm (complex.of_real (dsnear.compact.norm n s l)),complex.mul_assoc,dsnear.psi.scale n s l pos,←h,←(ktype.avg.test n s).scale]
+  apply uhaar.test.congr _ _ _ (ktype.avg.test n s);intro z r
+  exact ktype.double.term n s _ _ U L P T k z b r
++ ktype.equation.near (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (U L P T X : Mat n n)
+    (dim : 1≤n) (hs : cmat.is_sign_vec n s) (st : dsnear.stationary n s l) (pos : 0<dsnear.compact.norm n s l)
+    (order : ktype.refines n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l))
+    (u : cmat.in_max_compact n s U) (b : cmat.in_max_compact n s L)
+    (x : cmat.is_indef_unitary n s X) (y : cmat.is_indef_unitary n s (cmat.mul n L T))
+    (e : cmat.eq_on n X (cmat.mul n U P)) (v : ktype.near n s (dsnear.param_add_rho n l) P T) :
+    ktype.equation n s l X (cmat.mul n L T)
+  have q := ktype.avg.slide n s L _ b (ktype.double.cont n s (dsnear.lowest_k_type n s l) _ U L P T hs u b v)
+  have f := ktype.avg.factor n s _ _ U L P T dim hs order b v
+  have a := ktype.frame.value n s l X U P hs st x u v.left e
+  have d := ktype.frame.value n s l _ L T hs st y b v.right (cmat.eq_on_refl n _)
+  rw [f,a,d,←dsnear.psi.scale n s l pos,←dsnear.psi.scale n s l pos] at q
+  have ne : complex.of_real (dsnear.compact.norm n s l)≠complex.zero
+    intro hz;have r : complex.re (complex.of_real (dsnear.compact.norm n s l))=dsnear.compact.norm n s l := by simp
+    rw [hz] at r;simp at r;linarith
+  unfold ktype.equation ktype.project;apply ktype.cancel _ _ _ ne
+  have r : ∀ H A B : ℂ, complex.mul H (complex.mul H (complex.mul A B))=complex.mul (complex.mul H A) (complex.mul H B)
+    intro H A B;ring
+  rw [r,←q,←(ktype.avg.test n s).scale];symm
+  apply uhaar.test.congr _ _ _ (ktype.avg.test n s);intro k z
+  exact ktype.double.row n s l U L P T X k hs st pos u b z x y e v

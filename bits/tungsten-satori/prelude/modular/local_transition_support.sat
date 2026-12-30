@@ -1,0 +1,48 @@
+-- The return list for a bounded region controls every incoming fiber,
+-- independently of its base point.
+import modular.rational_class_orbits
+
++ amp.atlas.local_list (n : ℕ) (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (P : ℕ → ℕ → α → Prop) (h : amp.atlas n D one mul inv P)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (i j : ℕ) (hi : i<n) (hj : j<n)
+    (C : β → Prop) (k : ℕ) (L : ℕ → α) (list : cfam_list (P j j) k L)
+    (cover : ∀ a, P j j a → (∃ x, C x ∧ C (pull a x)) → cfs.mem k L a) (y : β) :
+    ∃ l X, l≤k ∧ cfam_list (P i j) l X ∧ ∀ b, P i j b → C (pull b y) → cfs.mem l X b
+  by_cases hit : ∃ a, P i j a ∧ C (pull a y)
+  · obtain ⟨a,ha,live⟩ := hit
+    have da := h.carrier _ hi _ hj _ ha
+    refine ⟨k,fun t => mul a (L t),by omega,⟨?_,?_⟩,?_⟩
+    · intro t ht;exact h.compose _ hi _ hj _ hj _ _ ha (list.1 t ht)
+    · intro r hr t ht ne eq;apply list.2 r hr t ht ne
+      exact cspa.cancel_left D one mul inv g a _ _ da (h.carrier _ hj _ hj _ (list.1 r hr)) (h.carrier _ hj _ hj _ (list.1 t ht)) eq
+    intro b hb cb
+    have db := h.carrier _ hi _ hj _ hb
+    have step := h.compose _ hj _ hi _ hj _ _ (h.inverse _ hi _ hj _ ha) hb
+    have e : mul a (mul (inv a) b)=b := by rw [←g.assoc _ _ _ da (g.inv_in _ da) db,g.mul_inv _ da,g.one_mul _ db]
+    have z : C (pull (mul (inv a) b) (pull a y))
+      rw [←act _ _ da (h.carrier _ hj _ hj _ step),e];exact cb
+    obtain ⟨t,ht,r⟩ := cover _ step ⟨pull a y,live,z⟩
+    exact ⟨t,ht,by rw [r,e]⟩
+  refine ⟨0,L,by omega,cfam_list.empty _ L,?_⟩
+  intro b hb cb;exfalso;exact hit ⟨b,hb,cb⟩
+
++ amp.full_fiber.local_list (D Γ K : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (q : cspa.sub D Γ one mul inv) (k : cspa.sub D K one mul inv)
+    (z w : α) (dz : D z) (dw : D w)
+    (pull : α → β → β) (act : ∀ a b, Γ a → Γ b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (C : β → Prop) (n : ℕ) (L : ℕ → α) (list : cfam_list (amp.full_fiber Γ K mul inv w w) n L)
+    (cover : ∀ a, amp.full_fiber Γ K mul inv w w a → (∃ x, C x ∧ C (pull a x)) → cfs.mem n L a) (y : β) :
+    let P := amp.full_fiber Γ K mul inv z w in
+    ∃ l X, l≤n ∧ cfam_list P l X ∧ ∀ b, P b → C (pull b y) → cfs.mem l X b
+  set Y := fun i : ℕ => if i=0 then z else w with hY
+  have a : Y 0=z := by rw [hY,if_pos (by decide)]
+  have b : Y 1=w := by rw [hY,if_neg (by decide)]
+  have reps : ∀ i<2, D (Y i)
+    intro i hi;by_cases r : i=0
+    · rw [r,a];exact dz
+    have s : i=1 := by omega
+    rw [s,b];exact dw
+  have h := amp.full_fiber.atlas D Γ K one mul inv g q k 2 Y reps
+  have s := amp.atlas.local_list 2 Γ one mul inv (cspa.sub.group D Γ one mul inv g q) (fun i j => amp.full_fiber Γ K mul inv (Y i) (Y j)) h pull act 0 1 (by decide) (by decide) C n L
+  simp only [a,b] at s;exact s list cover y

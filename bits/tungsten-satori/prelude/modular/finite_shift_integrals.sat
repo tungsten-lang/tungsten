@@ -1,0 +1,86 @@
+-- A shift can move the window, so require only that both supports fit.
+import modular.isometric_window_image
+import modular.covered_window_packing
+
++ packing.rescaled.change (C A D : α → Prop) (E : ℕ → α → α → Prop)
+    (S : ℕ → AmpRule α) (pack : packing.rescaled C A D E S)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (M : ℝ) (mass : ∀ t, (S t).mass D≤M)
+    (T U : α → α) (iso : packing.isometry C E T U)
+    (f g : α → ℂ) (eq : ∀ x, C x → f x=g (T x))
+    (a : ∀ x, C x → f x≠complex.zero → D x)
+    (b : ∀ x, C x → g x≠complex.zero → D x)
+    (test : packing.bounded_test C E f) :
+    ltest.mean (fun t => (S t).sum f)=ltest.mean (fun t => (S t).sum g)
+  have pos : 0<M+1
+    have u := packing.rescaled.positive C A D E S pack 0
+    linarith [mass 0,AmpRule.mass.nonnegative (S 0) _ D u]
+  have tg := packing.isometry.pull_test C E T U iso f g test eq
+  obtain ⟨R,c,K,h,e,p,d⟩ := packing.rescaled.witness C A D E S pack (M+1) pos (by intro t;linarith [mass t])
+  have right : ∀ y, C y → g y=f (U y)
+    intro y cy;rw [eq _ (iso.backward y cy),iso.right y cy]
+  have lhs : ∀ x, C x → f x≠complex.zero → D (T x)
+    intro x cx v;rw [eq x cx] at v;exact b _ (iso.forward x cx) v
+  have rhs : ∀ y, C y → g y≠complex.zero → D (U y)
+    intro y cy v;rw [right y cy] at v;exact a _ (iso.backward y cy) v
+  have tf : packing.uniform_test (fun x => C x ∧ D x) E f
+    intro δ hp;obtain ⟨s,q⟩ := test.1 δ hp
+    exact ⟨s,fun t ht x y cx cy => q t ht x y cx.1 cy.1⟩
+  have ug : packing.uniform_test (fun x => C x ∧ D x) E g
+    intro δ hp;obtain ⟨s,q⟩ := tg.1 δ hp
+    exact ⟨s,fun t ht x y cx cy => q t ht x y cx.1 cy.1⟩
+  rw [e];apply ltest.mean.agree;apply AmpRule.rescale.transport R c
+  intro ε hp
+  set δ := ε/(8*K) with hd
+  have dp : 0<δ := by rw [hd];exact div_pos.real _ _ hp (by linarith)
+  obtain ⟨i,hi⟩ := packing.uniform_test.transport C D E T f g iso.forward iso.reflect eq lhs ug δ dp
+  obtain ⟨j,hj⟩ := packing.uniform_test.transport C D E U g f iso.backward iso.reverse right rhs tf δ dp
+  refine ⟨i+j,?_⟩;intro t ht
+  have cmp := packing.windowed.compare C A D E R h sym t K (d t) T U f g δ dp (hi t (by omega)) (hj t (by omega))
+  have q : ∀ x, complex.sub x complex.zero=x := by intro x;ring
+  have v : δ*(8*K)=ε := by rw [hd,mul_div_cancel.real _ _ (by linarith)]
+  rw [q];linarith
+
+
+-> packing.join_shifts (D : α → Prop) (k : ℕ) (T : ℕ → α → α) (x : α) : Prop :=
+  D x ∨ ∃ i, i<k ∧ D (T i x)
+
++ packing.rescaled.join_shifts (C A D : α → Prop) (E : ℕ → α → α → Prop)
+    (S : ℕ → AmpRule α) (pack : packing.rescaled C A D E S)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (M : ℝ) (mass : ∀ t, (S t).mass D≤M)
+    (k : ℕ) (T U : ℕ → α → α) (act : ∀ i<k, packing.isometry C E (T i) (U i)) :
+    ∃ R, packing.rescaled C A (packing.join_shifts D k T) E R ∧
+    (∀ t, (R t).mass (packing.join_shifts D k T)≤((k+1:ℕ):ℝ)*M) ∧
+    ∀ f, (∀ x, C x → f x≠complex.zero → D x) → packing.bounded_test C E f →
+      ∀ i<k, ∀ g, (∀ x, C x → f (T i x)=g x) →
+        ltest.mean (fun t => (S t).sum f)=ltest.mean (fun t => (R t).sum g)
+  set V := fun i x => if i<k then T i x else x with hv
+  have sub : ∀ x, C x → D x → packing.join_shifts D k T x
+    intro x cx d;unfold packing.join_shifts;left;exact d
+  have move : ∀ i<k+1, ∀ x, C x → C (V i x)
+    intro i hi x hx;rw [hv]
+    by_cases h : i<k
+    · rw [if_pos h];exact (act i h).forward x hx
+    rw [if_neg h];exact hx
+  have ref : ∀ i<k+1, ∀ t x y, C x → C y → E t (V i x) (V i y) → E t x y
+    intro i hi t x y cx cy;rw [hv]
+    by_cases h : i<k
+    · simp only [if_pos h];exact (act i h).reflect t x y cx cy
+    simp only [if_neg h];intro z;exact z
+  have cov : ∀ x, C x → packing.join_shifts D k T x → ∃ i, i<k+1 ∧ D (V i x)
+    intro x cx d;unfold packing.join_shifts at d;cases d with a b
+    · refine ⟨k,by omega,?_⟩;rw [hv,if_neg (by omega)];exact a
+    obtain ⟨i,hi,hit⟩ := b
+    refine ⟨i,by omega,?_⟩;rw [hv,if_pos hi];exact hit
+  obtain ⟨R,h,q,e⟩ := packing.rescaled.covered C A D (packing.join_shifts D k T) E S pack sym M mass sub (k+1) V move ref cov
+  refine ⟨R,h,q,?_⟩;intro f supp test i hi g eq
+  rw [e f supp test.1]
+  have a := act i hi
+  have inv : packing.isometry C E (U i) (T i) := ⟨a.backward,a.forward,a.right,a.left,a.reverse,a.reflect⟩
+  apply packing.rescaled.change C A (packing.join_shifts D k T) E R h sym _ q (U i) (T i) inv f g
+  · intro x cx;rw [←eq _ (a.backward x cx),a.right x cx]
+  · intro x cx nz;exact sub x cx (supp x cx nz)
+  · intro x cx nz;rw [←eq x cx] at nz
+    unfold packing.join_shifts;right;exact ⟨i,hi,supp _ (a.forward x cx) nz⟩
+  exact test

@@ -1,0 +1,20 @@
+-- Apply the scalar criterion separately on any chosen orbit.
+-- The other orbits of the same level can be estimated directly.
+import modular.observed_real_bounds
+import modular.sampled_orbit_norm
+
++ amp.orbit_support.observed (P : α → Prop) (m i j : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (d : ℕ) (p : ℕ → α) (h : amp.orbit_support P m i j pull W C d p)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (B : ℝ)
+    (cell : ∀ t, ∀ r<k t, C i (Y t r) ∧ ∃ w : ℝ, 0<w ∧ q t r=complex.of_real w)
+    (F : ℕ → ℂ)
+    (obs : ctends_to (fun t => complex.sub
+      (amp.cell_integral (k t) (q t) (Y t) (C i) (amp.orbit_test m j pull W C d p)) (F t)) complex.zero)
+    (upper : ∀ ε : ℝ, 0<ε → ∃ T, ∀ t, T≤t → complex.re (F t)≤B+ε)
+    (A : ℕ → ℕ → ℂ)
+    (eq : ∀ x<m, ∀ y<m, A (i*m+x) (j*m+y)=ltest.mean (fun t =>
+      cfam_sum.normalized P (amp.column_samples m (i*m+x) (j*m+y) pull W C k Y q t) (complex.of_real 1))) :
+    l2.block_size m i j A≤B
+  have a := ctends_to.transfer_upper (fun t => amp.cell_integral (k t) (q t) (Y t) (C i) (amp.orbit_test m j pull W C d p)) F B obs upper
+  have g := amp.orbit_support.bound P m i j pull W C d p h k Y q B cell a
+  exact amp.orbit_mass.block P m i j pull W C k Y q B g A eq

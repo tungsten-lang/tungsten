@@ -1,0 +1,4 @@
+import modular.classical_rh_from_pencils
+
+#axioms pl.residues
+#axioms gi.rh_of_pencils

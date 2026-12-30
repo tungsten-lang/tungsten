@@ -1,0 +1,32 @@
+-- A common finite-list bound on the masses controls the norm
+-- of the matrix obtained by summing one node over rational points.
+import modular.absolute_block_sum
+import modular.sample_node_mass
+
+-> amp.node_total (P : α → Prop) (m : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ)
+    (C : ℕ → β → Prop) (u : β) (q : ℂ) (x y : ℕ) : ℂ :=
+  cfam_sum.total P (amp.node m x y pull W C u q)
+
++ amp.node_total.bound (P Q : α → Prop) (sub : ∀ a, P a → Q a)
+    (m i j : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (u : β) (q : ℂ) (V : ℕ → ℂ)
+    (sum : ∀ l<m, cfam_sum (fun a => Q a ∧ C j (pull a u)) (fun a => W (pull a u) l) (V l))
+    (B : ℝ) (mass : ∀ k p, cfam_list P k p → (∑ a<k, amp.node_mass m i j pull W C u q (p a))≤B) :
+    l2.block_size m i j (amp.node_total P m pull W C u q)≤B
+  have s : ∀ x<m, ∀ y<m, cfam_sum P (amp.node m (i*m+x) (j*m+y) pull W C u q)
+      (amp.node_total P m pull W C u q (i*m+x) (j*m+y))
+    intro x hx y hy; unfold amp.node_total
+    apply amp.node.sum P Q sub m (i*m+x) (j*m+y) pull W C u q (V y)
+    rw [(galg.flat_coord m j y hy).1,(galg.flat_coord m j y hy).2]; exact sum y hy
+  have zero := mass 0 (fun _ => choice (fun a : α => True)) (cfam_list.empty P _)
+  rw [sum_below_zero] at zero
+  have eq : ∀ x<m, ∀ y<m, cfam_sum P (fun a => amp.node m (i*m+x) (j*m+y) pull W C u q a)
+      (amp.node_total P m pull W C u q (i*m+x) (j*m+y))
+    intro x hx y hy
+    have eta : (fun a => amp.node m (i*m+x) (j*m+y) pull W C u q a)=amp.node m (i*m+x) (j*m+y) pull W C u q
+      funext a; trivial
+    rw [eta]; exact s x hx y hy
+  apply l2.block_size.absolute m i j P (fun a x y => amp.node m x y pull W C u q a) (amp.node_total P m pull W C u q) eq B zero
+  intro k p hp
+  simp only [amp.node.mass]
+  exact mass k p hp

@@ -1,0 +1,4 @@
+import modular.hua_tiled_separation
+
+#axioms hua.tiles.unique
+#axioms hua.tiles.separated

@@ -1,0 +1,5 @@
+import modular.cross_gram_entry_bounds
+
+#axioms cmat.entry_bound.adjoint
+#axioms cmat.entry_bound.power_mul
+#axioms cmat.entry_bound.cross

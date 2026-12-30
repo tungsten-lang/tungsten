@@ -1,0 +1,35 @@
+-- A skew pairing on two rectangular matrices persists under
+-- a common change of columns. Keep the mixed identity as well.
+import algebra.frame_transport
+import modular.cm_unitary_weak_approx
+
+-> cmat.skew_pair (k p : ℕ) (P X : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<p, ∀ j<p, cmat.mul k (cmat.adj X) P i j=complex.neg (cmat.mul k (cmat.adj P) X i j)
+
++ cmat.skew_pair.pull (k p : ℕ) (P X L : ℕ → ℕ → ℂ) (h : cmat.skew_pair k p P X)
+    (i j : ℕ) (hj : j<p) :
+    cmat.mul k (cmat.adj (cmat.mul p X L)) P i j=
+      complex.neg (cmat.mul k (cmat.adj (cmat.mul p P L)) X i j)
+  have adj : ∀ A, cmat.adj (cmat.mul p A L)=cmat.mul p (cmat.adj L) (cmat.adj A)
+    intro A; funext a; funext b; exact cmat.adj_mul p A L a b
+  rw [adj X,adj P,cmat.mul_rect_assoc,cmat.mul_rect_assoc]
+  unfold cmat.skew_pair at h
+  unfold cmat.mul at h ⊢; rw [←csum.neg]
+  apply csum.congr; intro t ht; rw [h t ht j hj]; ring
+
++ cmat.skew_pair.change (k p r : ℕ) (P X L : ℕ → ℕ → ℂ) (h : cmat.skew_pair k p P X) :
+    cmat.skew_pair k r (cmat.mul p P L) (cmat.mul p X L)
+  intro i hi j hj
+  rw [←cmat.mul_rect_assoc,←cmat.mul_rect_assoc]
+  have e := cmat.skew_pair.pull k p P X L h
+  unfold cmat.mul at e ⊢; rw [←csum.neg]
+  apply csum.congr; intro t ht; rw [e i t ht]; ring
+
++ cmat.skew_pair.corner (k p : ℕ) (P X L : ℕ → ℕ → ℂ) (h : cmat.skew_pair k p P X) :
+    ∀ i<k, ∀ j<k, cmat.adj (cmat.mul k (cmat.adj (cmat.mul p P L)) (cmat.mul p X L)) i j=
+      complex.neg (cmat.mul k (cmat.adj (cmat.mul p P L)) (cmat.mul p X L) i j)
+  intro i hi j hj
+  have e : cmat.adj (cmat.adj (cmat.mul p P L))=cmat.mul p P L
+    funext t; funext u; exact cmat.adj_adj _ t u
+  rw [cmat.adj_mul,e]
+  exact cmat.skew_pair.change k p k P X L h i hi j hj

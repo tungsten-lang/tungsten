@@ -1,0 +1,29 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Recover the exact (r-n) length term at the cutoff prime from
+-- period inner products, congruence and comparison on residue boxes.
+import modular.gaussian_period_comparison
+
++ gi.ramp.inner (D : GaussianDigits α) (Z : GaussianStrips α) (p : ℕ) (hp : 100≤p)
+    (info : gi.information D) (inner : gi.period_inner D Z p)
+    (V : FiniteDraw (ℕ → GaussInt)) (g r n τ : ℕ) (pg : 0<g) (hv : gi.uniform V (p^r) g)
+    (hn : n≤r) (ht : τ<2) (s : ℝ) (ps : 0<s) :
+    D.inner (D.point V g s n τ) (D.scale s (Z.point V g τ s (stair.ramp r n)))=
+      ((r:ℝ)-(n:ℝ))*((g:ℝ)*ladder.length 5 s n)
+  have h := inner V g r pg hv n r τ hn (by omega) ht s s (stair.shared.self p hp s ps)
+    (stair.ramp r n) (stair.ramp.allowed r n hn)
+  have e : s/s=1 := by field_simp <;> linarith
+  rw [e] at h
+  rw [(info.1 s (Z.point V g τ s (stair.ramp r n)) (by linarith)).2,h]
+  rw [←mul_assoc.real,mul_comm.real s,mul_assoc.real,stair.ramp.contact r n s ps];ring
+
++ gi.info_of_periods (D : GaussianDigits α) (Z : GaussianStrips α) (p : ℕ)
+    (hp : 100≤p) (law : gi.pairing D p) (info : gi.information D)
+    (inner : gi.period_inner D Z p) (same : gi.same_mod D Z p) (cap : gi.box_cap D Z p) :
+    gi.info_test D p
+  intro V g r t n τ pg pn hn ht pt hv s ps wide
+  have see : gi.observer D (D.point V g s n τ) := ⟨V,g,s,n,τ,hv.1,pg,ps,ht,rfl⟩
+  have a := (law (D.scale s (Z.point V g τ s (stair.ramp r n)))).2.1 (D.point V g s n τ)
+  rw [gi.ramp.inner D Z p hp info inner V g r n τ pg hv hn ht s ps] at a
+  have b := gi.dominates D Z p (by omega) same cap V g r t τ pg hv ht s ps wide
+    (stair.ramp r n) (stair.ramp.allowed r n hn) _ see
+  exact le_trans.real _ _ _ a b

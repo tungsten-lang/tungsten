@@ -1,0 +1,55 @@
+-- In every left coset choose its least element. The
+-- remaining coordinate ranges over the subgroup and
+-- separates elements within that coset.
+import algebra.brauer_induction
+
+-> galg.same_coset (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (H : ℕ → Prop) (x y : ℕ) : Prop :=
+  H (m (v x) y)
+
++ galg.same_coset.trans (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (H : ℕ → Prop) (h : FinSubgroup N e m v H)
+    (x y z : ℕ) (hx : x<N) (hy : y<N) (hz : z<N)
+    (a : galg.same_coset m v H x y) (b : galg.same_coset m v H y z) :
+    galg.same_coset m v H x z
+  have u := G.inv_lt x hx
+  have w := G.inv_lt y hy
+  have k := h.mul_mem _ (G.mul_lt _ u _ hy) _ (G.mul_lt _ w _ hz) a b
+  rw [G.mul_assoc _ u _ hy _ (G.mul_lt _ w _ hz),←G.mul_assoc _ hy _ w _ hz,G.mul_inv y hy,G.one_mul z hz] at k
+  exact k
+
++ galg.same_coset.symm (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (H : ℕ → Prop) (h : FinSubgroup N e m v H) (x y : ℕ) (hx : x<N) (hy : y<N)
+    (a : galg.same_coset m v H x y) : galg.same_coset m v H y x
+  have k := h.inv_mem _ (G.mul_lt _ (G.inv_lt x hx) _ hy) a
+  rw [FinGroup.inv_mul_rev N e m v G _ y (G.inv_lt x hx) hy,FinGroup.inv_inv N e m v G x hx] at k
+  exact k
+
+-> galg.subgroup_coordinate (N : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (H : ℕ → Prop) (t : ℕ → ℕ) : Prop :=
+  (∀ x<N, t x<N ∧ H (t x)) ∧
+    ∀ x<N, ∀ y<N, t x=t y → H (m (v x) y) → x=y
+
++ galg.subgroup_coordinate.exists (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
+    (H : ℕ → Prop) (h : FinSubgroup N e m v H) :
+    ∃ t, galg.subgroup_coordinate N m v H t
+  set C := fun x z => z<N ∧ galg.same_coset m v H z x with hC
+  set R := fun x => choice (fun z => C x z ∧ ∀ u<z, ¬C x u) with hR
+  have pick : ∀ x<N, C x (R x) ∧ ∀ u<R x, ¬C x u
+    intro x hx
+    have a : C x x
+      rw [hC]; refine ⟨hx,?_⟩; unfold galg.same_coset; rw [G.inv_mul x hx]; exact h.one_mem
+    rw [hR]; exact choice.spec _ (nat.exists_least_of (C x) x a)
+  have le : ∀ x<N, ∀ y<N, galg.same_coset m v H x y → R y≤R x
+    intro x hx y hy same
+    have a := (pick x hx).1; rw [hC] at a
+    apply nat.least_le (C y) (R y) (R x) (pick y hy).2
+    rw [hC]; exact ⟨a.1,galg.same_coset.trans N e m v G H h _ x y a.1 hx hy a.2 same⟩
+  refine ⟨fun x => m (v (R x)) x,?_,?_⟩
+  · intro x hx; have a := (pick x hx).1; rw [hC] at a
+    exact ⟨G.mul_lt _ (G.inv_lt _ a.1) _ hx,a.2⟩
+  intro x hx y hy eq same
+  have l := le x hx y hy same
+  have r := le y hy x hx (galg.same_coset.symm N e m v G H h x y hx hy same)
+  have key : R y=R x := by omega
+  have a := (pick x hx).1; rw [hC] at a
+  rw [key] at eq
+  exact FinGroup.mul_left_cancel N e m v G _ x y (G.inv_lt _ a.1) hx hy eq

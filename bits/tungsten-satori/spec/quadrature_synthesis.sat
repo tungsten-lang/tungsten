@@ -1,0 +1,10 @@
+import modular.quadrature_synthesis
+
+#axioms AmpRule.transform.dot
+#axioms AmpRule.transform.synthesis
+#axioms AmpRule.transform.energy
+#axioms AmpRule.l2_control.of_synthesis
+#axioms amp.synthesis.restrict
+#axioms AmpRule.l2_control.of_restricted_synthesis
+#axioms AmpRule.slice_weights.nonneg
+#axioms AmpRule.l2_control.slice

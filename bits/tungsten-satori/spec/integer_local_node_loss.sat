@@ -1,0 +1,5 @@
+import modular.integer_local_node_loss
+
+#axioms hn.cost
+#axioms hn.gap
+#axioms hn.node

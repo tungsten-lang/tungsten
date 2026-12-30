@@ -1,0 +1,7 @@
+import modular.hua_kernel_row_sum
+
+#axioms hua.row_factor.cancel
+#axioms hua.row_factor.extract
+#axioms hua.triangular.kernel
+#axioms cuwa.hua_kernel.congr
+#axioms hua.triangular.row

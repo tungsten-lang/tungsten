@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- At frequency t the selected component e(t) x vanishes through digit i
+-- if it is divisible by p^(i+1). No valuation or domain axiom is needed.
+import modular.taylor_digit_tests
+import modular.functional_iteration_powers
+import algebra
+
+-> pz.prime (A : CommRing σ) (p : ℕ) : σ := hz.iter (A.add A.one) p A.zero
+-> pz.power (A : CommRing σ) (p i : ℕ) : σ := hz.iter (A.mul (pz.prime A p)) i A.one
+
+-> pz.divides (A : CommRing σ) (e m x : σ) : Prop := ∃ y, A.mul e x=A.mul m y
+
+-> pz.system (A : CommRing σ) (p : ℕ) (e : ℝ → σ) : DigitRing σ :=
+  DigitRing.mk A.add A.mul (pz.prime A p) (fun i t => pz.divides A (e t) (pz.power A p (i+1)))
+
++ pz.exchange (A : CommRing σ) (e x y : σ) :
+    A.mul e (A.mul x y)=A.mul x (A.mul e y)
+  rw [←A.mul_assoc,A.mul_comm e x,A.mul_assoc]
+
++ pz.stable (A : CommRing σ) (e m x y : σ) (k : pz.divides A e m x) :
+    pz.divides A e m (A.add x y) ↔ pz.divides A e m y
+  obtain ⟨t,a⟩ := k;constructor
+  · intro h;obtain ⟨u,b⟩ := h
+    refine ⟨A.add (A.neg t) u,?_⟩
+    rw [A.left_distrib,CommRing.mul_neg A,←a,←b,A.left_distrib,←A.add_assoc,CommRing.add_left_neg A,A.zero_add]
+  intro h;obtain ⟨u,b⟩ := h
+  refine ⟨A.add t u,?_⟩;rw [A.left_distrib,A.left_distrib,a,b]
+
++ pz.power_tests (A : CommRing σ) (p : ℕ) (e : ℝ → σ) : pz.digits (pz.system A p e)
+  unfold pz.digits pz.system;simp
+  refine ⟨A.add_assoc,CommRing.right_distrib A,A.mul_assoc,?_,?_,?_,?_⟩
+  · intro i t x y;exact pz.stable A (e t) (pz.power A p (i+1)) x y
+  · intro i t x y h;obtain ⟨u,b⟩ := h
+    refine ⟨A.mul x u,?_⟩;rw [pz.exchange A _ x _,b,pz.exchange A x _ _]
+  · intro t y;refine ⟨A.mul (e t) y,?_⟩
+    unfold pz.power;rw [hz.once,CommRing.mul_one A,pz.exchange A (e t)]
+  intro i t y h;obtain ⟨u,b⟩ := h
+  refine ⟨u,?_⟩;rw [pz.exchange A (e t),b];unfold pz.power
+  rw [hz.next _ (i+1),A.mul_assoc]

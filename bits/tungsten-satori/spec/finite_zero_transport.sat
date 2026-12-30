@@ -1,0 +1,6 @@
+import modular.finite_zero_transport
+
+#axioms amp.weighted_orbit.zero
+#axioms amp.weighted_orbit.recover
+#axioms AmpRule.sum.zero_transport
+#axioms amp.weighted_orbit.mean

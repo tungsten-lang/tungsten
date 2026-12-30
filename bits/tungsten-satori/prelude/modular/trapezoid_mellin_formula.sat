@@ -1,0 +1,34 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A compact alternative to the second use of correlation in Window.lean.
+-- The cleared identity s(s-1) W(s) = (q^s-1)(2^s-2) holds for every s.
+import modular.complex_power_increment
+import modular.mellin_correlation
+
++ mellin.doubled (s : ℂ) (x : ℝ) (px : 0<x) :
+    complex.mul (complex.smul (2*x) s) (mellin.delta (mellin.shift s) x (2*x))=
+      complex.mul s (complex.sub (cpow_real (2*x) s) (complex.smul 2 (cpow_real x s)))
+  have two := mellin.step s (2*x) (by linarith)
+  have one := mellin.step s x px
+  unfold mellin.delta mellin.shift;rw [←two,←one];ring
+
++ mellin.join_blocks (s : ℂ) (q : ℝ) (pq : 0<q) :
+    complex.add (complex.add (mellin.block s 1 2 2 (-2)) (mellin.block s 2 q 1 0)) (mellin.block s q (2*q) (-1) (2*q))=
+      complex.mul (complex.sub (cpow_real q s) complex.one) (complex.sub (cpow_real 2 s) (complex.of_real 2))
+  have start := mellin.doubled s 1 (by linarith)
+  rw [mul_one.real,mellin.unit_base] at start
+  have first : mellin.block s 1 2 2 (-2)=complex.sub (complex.mul (complex.smul 2 (mellin.shift s)) (mellin.delta s 1 2)) (complex.mul s (complex.sub (cpow_real 2 s) (complex.smul 2 complex.one)))
+    rw [←start];unfold mellin.block;ring
+  rw [first];unfold mellin.block
+  rw [mellin.doubled s q pq]
+  unfold mellin.shift mellin.delta
+  rw [mellin.unit_base,mellin.mul_base s 2 q (by linarith) pq];ring
+
++ mellin.window.formula (q : ℝ) (s : ℂ) (p : 2≤q) :
+    complex.mul (mellin.denom s) (mellin.wtransform q s)=
+      complex.mul (complex.sub (cpow_real q s) complex.one) (complex.sub (cpow_real 2 s) (complex.of_real 2))
+  have a := mellin.piece (mellin.window q) s 1 2 2 (-2) (by linarith) (by linarith) (by intro x l r;exact mellin.window.first q x p l r)
+  have b := mellin.piece (mellin.window q) s 2 q 1 0 (by linarith) p (by intro x l r;exact mellin.window.middle q x l r)
+  have c := mellin.piece (mellin.window q) s q (2*q) (-1) (2*q) (by linarith) (by linarith) (by intro x l r;exact mellin.window.last q x p l r)
+  have h := c_has_integral.adjacent _ _ _ _ _ _ (c_has_integral.adjacent _ _ _ _ _ _ a b) c
+  rw [mellin.join_blocks s q (by linarith)] at h
+  exact c_has_integral.unique _ _ _ _ _ (c_has_integral.scale_complex _ _ _ (mellin.denom s) _ (mellin.wexists q s p)) h

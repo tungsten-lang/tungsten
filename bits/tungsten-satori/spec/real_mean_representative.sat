@@ -1,0 +1,6 @@
+import modular.real_mean_representative
+
+#axioms packing.bounded_test.upper
+#axioms packing.integral.represent
+#axioms amp.normal_length.selected_square
+#axioms amp.normal_length.square_live

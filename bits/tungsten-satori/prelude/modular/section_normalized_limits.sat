@@ -1,0 +1,41 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A quadratic reading at level k is measured in units
+-- of the square of the factorial scale. The filter can
+-- select a single index for several simultaneous tests.
+import modular.frobenius_scale_ratio
+import modular.finite_filter_meets
+
+-> jz.tail (F : (ℕ → Prop) → Prop) : Prop :=
+  tx.filter F ∧ ∀ d, F (fun k => d≤k)
+
+-> jz.tends (F : (ℕ → Prop) → Prop) (p : ℕ) (x : ℕ → ℝ) (a : ℝ) : Prop :=
+  ∀ e : ℝ, 0<e → F (fun k =>
+    (jz.scale p k)^2*(a-e)≤x k ∧ x k≤(jz.scale p k)^2*(a+e))
+
++ jz.congr (F : (ℕ → Prop) → Prop) (h : jz.tail F) (p : ℕ)
+    (x y : ℕ → ℝ) (a : ℝ) (d : ℕ) (t : ∀ k, d≤k → x k=y k)
+    (w : jz.tends F p x a) : jz.tends F p y a
+  intro e b
+  apply h.1.2.1 _ _ (tx.both F h.1 _ _ (h.2 d) (w e b))
+  intro k l;rw [←t k l.1];exact l.2
+
++ jz.plus (F : (ℕ → Prop) → Prop) (h : jz.tail F) (p : ℕ)
+    (x y : ℕ → ℝ) (a b : ℝ) (u : jz.tends F p x a) (v : jz.tends F p y b) :
+    jz.tends F p (fun k => x k+y k) (a+b)
+  intro e f
+  have g : 0<e/2 := by linarith
+  apply h.1.2.1 _ _ (tx.both F h.1 _ _ (u _ g) (v _ g))
+  intro k l;constructor <;> linarith [l.1.1,l.1.2,l.2.1,l.2.2]
+
++ jz.series (F : (ℕ → Prop) → Prop) (h : jz.tail F) (p : ℕ)
+    (x : ℕ → ℕ → ℝ) (a : ℕ → ℝ) (n : ℕ) (v : ∀ i<n, jz.tends F p (x i) (a i)) :
+    jz.tends F p (fun k => ∑ i<n, x i k) (∑ i<n, a i)
+  induction n with v n ih v
+  · intro e b;apply h.1.2.1 _ _ h.1.1
+    intro k _;rw [sum_below_zero,sum_below_zero]
+    have t : 0≤(jz.scale p k)^2 := by nlinarith
+    constructor <;> nlinarith
+  rw [succ_eq_add_one.nat] at v
+  have l := ih (by intro i u;exact v i (by omega))
+  rw [succ_eq_add_one.nat];simp only [sum_below_succ]
+  exact jz.plus F h p _ _ _ _ l (v n (by omega))

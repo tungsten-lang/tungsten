@@ -1,0 +1,7 @@
+import modular.positive_square_energy
+
+#axioms cmat.pd.inverse_column
+#axioms cmat.pd.energy_entry
+#axioms cmat.pd.trace_squares
+#axioms cmat.entry_bound.trace_re
+#axioms cmat.pd.square_control

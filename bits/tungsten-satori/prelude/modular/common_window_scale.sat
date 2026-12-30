@@ -1,0 +1,34 @@
+-- With a fixed reference packing a single node weight determines the normalization.
+import modular.packing_section_mass
+
++ packing.same_scale.of_weight (C A D H : α → Prop) (E : ℕ → α → α → Prop)
+    (S R : ℕ → AmpRule α) (s : packing.rescaled C A D E S) (r : packing.rescaled C A H E R)
+    (same : (S 0).weight 0=(R 0).weight 0) :
+    packing.same_scale C A D H E S R
+  obtain ⟨X,c,p,u,e⟩ := s
+  obtain ⟨Y,a,q,v,l⟩ := r
+  obtain ⟨m,n,F,G,h,b⟩ := u 0
+  obtain ⟨d,k,P,Q,w,z⟩ := v 0
+  have eq : m=d := by omega [h.largest d P w.base,w.largest m F h.base]
+  rw [e,l,AmpRule.rescale.weight,AmpRule.rescale.weight,b,z,eq] at same
+  have x : (packing.scaled d n G).weight 0=complex.of_real (1/(d:ℝ)) := by rfl
+  have y : (packing.scaled d k Q).weight 0=complex.of_real (1/(d:ℝ)) := by rfl
+  rw [x,y,←complex.of_real_mul,←complex.of_real_mul] at same
+  have s0 : c*(1/(d:ℝ))=a*(1/(d:ℝ))
+    rw [←complex.of_real_re (c*(1/(d:ℝ))),same,complex.of_real_re]
+  have pos := (cast_le.real _ _).mpr w.reference;rw [cast_one.real] at pos
+  have e0 := one_div_pos.real (d:ℝ) (by linarith)
+  have ca : c=a := by nlinarith
+  rw [←ca] at l
+  exact ⟨X,Y,c,p,u,v,e,l⟩
+
++ packing.same_scale.rebase (C A D H J K : α → Prop) (E : ℕ → α → α → Prop)
+    (S U V N R : ℕ → AmpRule α) (left : packing.same_scale C A D H E S U)
+    (right : packing.same_scale C A J K E V N) (weight : (U 0).weight 0=(V 0).weight 0)
+    (B : α → Prop) (grid : packing.same_scale C A D B E S R) :
+    packing.same_scale C A K B E N R
+  have a := packing.same_scale.weight C A D H E S U left 0 0
+  have b := packing.same_scale.weight C A J K E V N right 0 0
+  have c := packing.same_scale.weight C A D B E S R grid 0 0
+  have d : (N 0).weight 0=(R 0).weight 0 := by rw [←b,←weight,←a,c]
+  exact packing.same_scale.of_weight C A K B E N R (packing.same_scale.right _ _ _ _ _ _ _ right) (packing.same_scale.right _ _ _ _ _ _ _ grid) d

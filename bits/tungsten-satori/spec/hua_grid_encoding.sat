@@ -1,0 +1,7 @@
+import modular.hua_grid_encoding
+
+#axioms hua.radix.count
+#axioms hua.encode.bound
+#axioms hua.encode.read
+#axioms hua.digit.unique
+#axioms hua.code.read

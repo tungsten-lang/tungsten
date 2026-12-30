@@ -1,0 +1,31 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Compare just the values of one character at the two horizontal
+-- images. The conclusion holds on the full old strip.
+import modular.taylor_ratio_track
+
++ tz.translate (A : CommRing σ) (I J : σ → Prop) (b e : σ)
+    (span : sz.spans A I J b) (cyc : tz.cyclic A I J e) (s y z : σ)
+    (hy : sz.ann A I y) (hz : sz.ann A I z)
+    (shift : A.mul b (A.add z (A.mul s e))=A.mul b y) :
+    sz.cong A J (A.mul (sz.sub A (tz.scalar A J e y) s) e) z
+  have h := tz.at_scalar A I J e y cyc hy b span.1
+  apply tz.cong A I J b span (A.mul (sz.sub A (tz.scalar A J e y) s) e) z (sz.scale A I e (sz.sub A (tz.scalar A J e y) s) cyc.1) hz
+  apply sz.cancel A (A.mul b (A.mul s e))
+  have eq : A.add s (sz.sub A (tz.scalar A J e y) s)=tz.scalar A J e y
+    unfold sz.sub;rw [A.add_comm,rz.undo]
+  rw [←A.left_distrib,←A.left_distrib,←CommRing.right_distrib A,eq,A.add_comm (A.mul s e),shift,h]
+
++ tz.commute (K : ResidueCone α) (A : CommRing σ) (p : ℕ) (mask : ℝ → σ)
+    (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (H R : α → α)
+    (act : tz.action K A p mask F L) (coord : oz.coordinates F A.add H R) (s t : σ) (z : α) :
+    L s (L t z)=L t (L s z)
+  have h := (act s).1;have k := (act t).1;unfold pz.shear at h k
+  apply coord.2.1;intro l x y;rw [h,k,k,h]
+  unfold pz.shift pz.system;simp
+  rw [A.add_assoc,A.add_comm (A.mul s y),←A.add_assoc]
+
++ tz.turn (K : ResidueCone α) (A : CommRing σ) (p : ℕ) (mask : ℝ → σ)
+    (F : α → ℝ → σ → σ → Prop) (L : σ → α → α)
+    (act : tz.action K A p mask F L) (s : σ) :
+    tz.action K A p mask (sz.view A F s) L
+  intro c;exact ⟨sz.turn A F s c p mask (L c) (act c).1,(act c).2⟩

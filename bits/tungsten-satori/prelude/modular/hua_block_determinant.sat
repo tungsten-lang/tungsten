@@ -1,0 +1,101 @@
+-- Read the positive Gram determinant on a larger matrix with
+-- the rectangular input and its adjoint off the diagonal.
+import modular.determinant_relabeling
+import modular.hua_gram_determinant
+import modular.matrix_bordered_system
+
++ cmat.hua_det.val (b d : ℕ) (G : ℕ → ℕ → ℂ) :
+    cmat.det d (cmat.hua_gram b G)=complex.of_real (cmat.hua_det b d G)
+  have p := cmat.psd_det_real_nonneg d _ (cmat.hua_gram.psd b d G)
+  set z := cmat.det d (cmat.hua_gram b G) with hz
+  have e := complex.eq_of_real_of_im_zero z p.1
+  unfold cmat.hua_det
+  rw [←hz,e,complex.abs_of_real,abs_of_nonneg.real _ p.2]
+
+-> cmat.hua_block (b : ℕ) (G : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  chsp.blk b cmat.id (chsp.neg G) (cmat.adj G) cmat.id
+
++ cmat.hua_block.det (b d : ℕ) (G : ℕ → ℕ → ℂ) :
+    cmat.det (b+d) (cmat.hua_block b G)=complex.of_real (cmat.hua_det b d G)
+  have r : ∀ i<d, ∀ j<d, cmat.hua_gram b G i j=complex.add (cmat.mul b (cmat.adj G) G i j) (cmat.id i j)
+    intro i hi j hj; unfold cmat.hua_gram cmat.gram_cols; rw [complex.add_comm]
+  have e := cmat.det_solve_block b d cmat.id G (cmat.adj G) cmat.id G (cmat.hua_gram b G) (by intro i hi j hj; exact cmat.mul_id_left b G i j hi) r
+  rw [cmat.det_id,complex.one_mul,cmat.hua_det.val] at e
+  unfold cmat.hua_block; exact e
+
++ cmat.hua_block.read (b d n : ℕ) (eq : n=b+d) (G A : ℕ → ℕ → ℂ) (s : ℕ → ℕ)
+    (bound : ∀ i<n, s i<n) (inj : ∀ i<n, ∀ j<n, s i=s j → i=j)
+    (rr : ∀ i<b, ∀ j<b, A (s i) (s j)=cmat.id i j)
+    (rc : ∀ i<b, ∀ j<d, A (s i) (s (b+j))=complex.neg (G i j))
+    (cr : ∀ i<d, ∀ j<b, A (s (b+i)) (s j)=complex.conj (G j i))
+    (cc : ∀ i<d, ∀ j<d, A (s (b+i)) (s (b+j))=cmat.id i j) :
+    cmat.det n A=complex.of_real (cmat.hua_det b d G)
+  rw [eq] at bound inj ⊢
+  rw [←cmat.hua_block.det b d G]
+  apply cmat.det.relabel (b+d) s bound inj A (cmat.hua_block b G)
+  intro i hi j hj; unfold cmat.hua_block chsp.blk chsp.neg cmat.adj
+  by_cases u : i<b
+  · rw [if_pos u]
+    by_cases v : j<b
+    · rw [if_pos v]; exact rr i u j v
+    have r := rc i u (j-b) (by omega)
+    have e : b+(j-b)=j := by omega
+    rw [e] at r; rw [if_neg v]; exact r
+  rw [if_neg u]
+  have a : b+(i-b)=i := by omega
+  by_cases v : j<b
+  · have r := cr (i-b) (by omega) j v
+    rw [a] at r; rw [if_pos v]; exact r
+  have e : b+(j-b)=j := by omega
+  have r := cc (i-b) (by omega) (j-b) (by omega)
+  rw [a,e] at r; rw [if_neg v]; exact r
+
++ cmat.hua_det.dual (b d : ℕ) (G : ℕ → ℕ → ℂ) :
+    cmat.hua_det b d G=cmat.hua_det d b (chsp.neg (cmat.adj G))
+  apply complex.of_real_inj
+  rw [←cmat.hua_block.det b d G]
+  set s := fun i : ℕ => if i<d then b+i else i-d with hs
+  have p : ∀ i<d, s i=b+i := by intro i hi; rw [hs,if_pos hi]
+  have q : ∀ i, s (d+i)=i := by intro i; rw [hs,if_neg (by omega)]; omega
+  have e : ∀ i, b+i-b=i := by intro i; omega
+  apply cmat.hua_block.read d b (b+d) (by omega) (chsp.neg (cmat.adj G)) (cmat.hua_block b G) s
+  · intro i hi; rw [hs]; by_cases a : i<d
+    · rw [if_pos a]; omega
+    rw [if_neg a]; omega
+  · intro i hi j hj; rw [hs]; by_cases a : i<d
+    · rw [if_pos a]; by_cases c : j<d
+      · rw [if_pos c]; intro eq; omega
+      rw [if_neg c]; intro eq; omega
+    rw [if_neg a]; by_cases c : j<d
+    · rw [if_pos c]; intro eq; omega
+    rw [if_neg c]; intro eq; omega
+  · intro i hi j hj
+    rw [p i hi,p j hj]; unfold cmat.hua_block chsp.blk
+    rw [if_neg (by omega),if_neg (by omega),e,e]
+  · intro i hi j hj
+    rw [p i hi,q]; unfold cmat.hua_block chsp.blk chsp.neg
+    rw [if_neg (by omega),if_pos hj,e]; ring
+  · intro i hi j hj
+    rw [p j hj,q]; unfold cmat.hua_block chsp.blk chsp.neg cmat.adj
+    rw [if_pos hi,if_neg (by omega),e]; apply complex.ext <;> simp <;> ring
+  intro i hi j hj
+  rw [q,q]; unfold cmat.hua_block chsp.blk
+  rw [if_pos hi,if_pos hj]
+
++ cmat.hua_det.row (b d : ℕ) (G : ℕ → ℕ → ℂ) :
+    cmat.hua_det b d G≤cmat.hua_det (b+1) d G
+  have diff : cmat.is_psd d (fun i j => complex.sub (cmat.hua_gram (b+1) G i j) (cmat.hua_gram b G i j))
+    apply cmat.is_psd_congr d (cmat.gram_cols 1 (fun _ j => G b j))
+    · intro i hi j hj; unfold cmat.hua_gram cmat.gram_cols cmat.mul cmat.adj
+      rw [csum.succ]
+      have a : ∀ f, csum 1 f=f 0
+        intro f; have u := csum.succ 0 f; rw [csum.zero,complex.zero_add] at u; exact u
+      rw [a]; ring
+    exact cmat.gram_cols_is_psd 1 d (fun _ j => G b j)
+  have u := cmat.psd_det_le_of_le d _ _ (cmat.hua_gram.psd b d G) diff
+  rw [cmat.hua_det.val,cmat.hua_det.val,complex.of_real_re,complex.of_real_re] at u; exact u
+
++ cmat.hua_det.col (b d : ℕ) (G : ℕ → ℕ → ℂ) :
+    cmat.hua_det b d G≤cmat.hua_det b (d+1) G
+  rw [cmat.hua_det.dual b d G,cmat.hua_det.dual b (d+1) G]
+  exact cmat.hua_det.row d b (chsp.neg (cmat.adj G))

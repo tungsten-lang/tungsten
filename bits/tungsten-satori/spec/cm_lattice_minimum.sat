@@ -1,0 +1,5 @@
+import modular.cm_lattice_minimum
+
+#axioms csbe.lat.minimum
+#axioms csbe.dq.small
+#axioms csbe.lat.separate

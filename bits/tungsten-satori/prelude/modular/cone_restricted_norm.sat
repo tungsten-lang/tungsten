@@ -1,0 +1,22 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The zero pair is fixed by every homogeneous shear.
+-- Its ball gives the norm bound for the restricted flag.
+import modular.parabolic_product_fibre
+
++ tx.null (K : ResidueCone β) (h : nf.space K) (x y : β) :
+    K.scale 0 x=K.scale 0 y
+  apply h.2.2;rw [tx.scaled K h x y 0 (by linarith)];linarith
+
++ tx.bound (U : ResidueCone α) (V : ResidueCone β) (G : ResidueCone γ)
+    (S : ShearedProduct α β γ) (s : tx.product U V G S)
+    (k : tx.space U) (h : tx.space V) (g : nf.space G) (v : α) :
+    V.len (tx.restrict G S v)≤U.len v
+  have q : tx.along S (U.scale 0 v) (V.scale 0 S.zero)
+    unfold tx.along;rw [s.2.2.1 0 (by linarith),s.2.2.2.2.2.2.2 0 (by linarith)]
+    exact tx.null G g _ _
+  have l := tx.ball U V G S s h.1 g v _ _ q
+  have a := tx.len U k v 0 (by linarith)
+  have b := tx.len V h S.zero 0 (by linarith)
+  rw [(nf.origin V h.1 (V.scale 0 S.zero) (tx.restrict G S v) (by rw [b];linarith)).2,
+      (nf.origin U k.1 (U.scale 0 v) v (by rw [a];linarith)).2,b] at l
+  nlinarith [h.2.1 (tx.restrict G S v),k.2.1 v]

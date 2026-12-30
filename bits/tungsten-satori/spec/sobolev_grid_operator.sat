@@ -1,0 +1,9 @@
+import modular.sobolev_grid_operator
+
+#axioms sgrid.cube.weighted
+#axioms sgrid.cost.step
+#axioms sgrid.cost.nn
+#axioms sgrid.synthesis_diff
+#axioms sgrid.cost.test
+#axioms sgrid.cube.nn
+#axioms sgrid.cost.trace

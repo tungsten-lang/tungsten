@@ -1,0 +1,4 @@
+import modular.sampled_orbit_norm
+
+#axioms amp.column_samples.block
+#axioms amp.orbit_mass.block

@@ -1,0 +1,34 @@
+-- The normalized columns depend only on the indicated finite
+-- blocks. No equality is required outside their index ranges.
+import modular.leading_frame_section
+import modular.weighted_dual_columns
+import algebra.smith_hecke
+
++ hua.normalizer.eq (d : ℕ) (T V Z R : ℕ → ℕ → ℂ)
+    (reg : cmat.det d Z≠complex.zero) (h : cmat.eq_on d Z R) (l : cmat.eq_on d T V) :
+    cmat.eq_on d (cuwa.leading_normalizer d T Z) (cuwa.leading_normalizer d V R)
+  have eq : cmat.eq_on d (cmat.adj Z) (cmat.adj R)
+    intro i hi j hj; unfold cmat.adj; rw [h j hj i hi]
+  have nz : cmat.det d (cmat.adj Z)≠complex.zero := by rw [cmat.det_adj]; exact complex.conj_ne_zero _ reg
+  have inv := cmat.inv_congr d _ _ eq nz
+  intro i hi j hj; unfold cuwa.leading_normalizer cmat.mul
+  apply csum.congr; intro k hk
+  rw [l i hi k hk,inv k hk j hj]
+
++ hua.functionals.eq (k d : ℕ) (le : d≤k+1) (S V Z R L : ℕ → ℕ → ℂ)
+    (h : cmat.eq_on (k+1) Z R) (l : cmat.eq_on d S V) :
+    ∀ i<d, ∀ j, cuwa.frame_functionals k d S Z L i j=cuwa.frame_functionals k d V R L i j
+  intro i hi j
+  unfold cuwa.frame_functionals
+  apply cmat.mul_congr_left; intro r hr
+  unfold cmat.mul cmat.adj
+  apply csum.congr; intro t ht; rw [l i hi t ht,h r hr t (by omega)]
+
++ hua.comparison.eq (n d : ℕ) (w : ℕ → ℝ) (Y A B : ℕ → ℕ → ℂ)
+    (eq : ∀ i<d, ∀ j, A i j=B i j) :
+    ∀ i, ∀ j<d, cmat.mul n Y (cuwa.weighted_dual w (cmat.mul n A Y)) i j=
+      cmat.mul n Y (cuwa.weighted_dual w (cmat.mul n B Y)) i j
+  intro i j hj
+  apply cmat.mul_congr_right; intro r hr
+  unfold cuwa.weighted_dual cmat.adj
+  rw [cmat.mul_congr_left n A B Y j r (fun t ht => eq j hj t)]

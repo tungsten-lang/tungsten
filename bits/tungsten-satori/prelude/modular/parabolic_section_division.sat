@@ -1,0 +1,36 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The observer is at zero. Multiplication by the coordinate
+-- of each of the first three marks reflects membership in
+-- every subspace, since these coordinates are nonzero.
+import modular.hasse_shifted_jets
+import modular.parabolic_common_level
+
+-> bz.linear (C : SectionChart α σ) : Prop :=
+  zx.module C.J ∧ (∀ v, C.J.coord 3 v=C.J.zero) ∧
+  (∀ z t x y, C.H z t x → C.H z t (C.J.add x y) → C.H z t y) ∧
+  (∀ z t x y, C.H z t x → C.H z t y → C.H z t (C.J.add x y)) ∧
+  ∀ i<3, ∀ z t x, C.H z t (C.J.coord i x) → C.H z t x
+
+-> bz.divisible (J : TaylorModule σ) (d : ℕ) (A : (ℕ → σ) → Prop) : Prop :=
+  ∀ x, x d=J.zero → A (bz.raise J x) → A x
+
++ bz.divide (C : SectionChart α σ) (K : ResidueCone α) (h : bz.base C K)
+    (a : bz.linear C) (X : ℕ → α) (c : ℝ) (p : 0<c) (L : ℕ → ℕ) (d : ℕ) :
+    bz.divisible C.J d (bz.gamma C.J C.H 3 X c L d)
+  obtain ⟨m,_,sub,_,inv⟩ := a
+  intro x e t i hi
+  have r : ∀ k, k≤d → C.H (X i) (((L i:ℝ)-(k:ℝ))/c) (zx.jet C.J i x d k)
+    intro k;induction k with l k ih l
+    · have w := t i hi 0 l
+      rw [bz.zero_row C.J m i x d e] at w
+      exact inv i hi _ _ _ w
+    rw [succ_eq_add_one.nat] at l
+    have w := t i hi (k+1) l
+    rw [bz.row C.J m i x d k l e] at w
+    have b : ((L i:ℝ)-((k+1:ℕ):ℝ))/c≤((L i:ℝ)-(k:ℝ))/c
+      rw [cast_add.real,cast_one.real]
+      nlinarith [bz.rescale c ((L i:ℝ)-((k:ℝ)+1)) p,bz.rescale c ((L i:ℝ)-(k:ℝ)) p]
+    have g := h.1.2.1 (X i) _ _ _ b (ih (by omega))
+    rw [succ_eq_add_one.nat]
+    exact inv i hi _ _ _ (sub _ _ _ _ g w)
+  exact r

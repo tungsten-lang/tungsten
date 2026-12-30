@@ -1,0 +1,5 @@
+import modular.parabolic_section_value_growth
+
+#axioms bz.grow
+#axioms bz.pad_values
+#axioms bz.zero

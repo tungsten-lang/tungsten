@@ -1,0 +1,47 @@
+-- An entry bound in the coordinates of the inverse orbit suffices.
+import modular.scaled_flag_section
+import modular.weighted_adjoint_bound
+import modular.split_dual_weights
+
+-> cuwa.inverse_window (n b d : ℕ) (w s : ℕ → ℝ) (Z : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<n, ∀ j<d, (n:ℝ)*complex.abs (cmat.inv n Z i (b+j))≤sqrt (w i)*s j
+
++ cuwa.inverse_window.scalar (n d : ℕ) (dim : d≤n) (w s : ℝ) (nn : 0≤w) (p : 0<s) (z : ℂ)
+    (h : (n:ℝ)*complex.abs z≤sqrt w*s) :
+    (d:ℝ)*(n:ℝ)*complex.norm_sq (complex.mul (complex.of_real (1/s)) z)≤w
+  set a := complex.abs (complex.mul (complex.of_real (1/s)) z) with ha
+  have q := one_div_pos.real s p
+  have e : (n:ℝ)*a≤sqrt w
+    rw [ha,complex.abs_mul,complex.abs_of_real,abs_of_nonneg.real (1/s) (by linarith)]
+    rw [mul_comm.real (1/s),←mul_assoc.real,←mul_div_assoc.real,mul_one.real]
+    exact (div_le_iff.real _ _ _ p).mpr h
+  have na : 0≤a := by rw [ha]; exact complex.abs_nonneg _
+  have na' := mul_nonneg.real _ _ (cast_nonneg.real n) na
+  have b := mul_le_mul.real _ _ _ _ e e na' (sqrt_spec w nn).1
+  rw [(sqrt_spec w nn).2] at b
+  have k := mul_le_mul.real _ _ _ _ ((cast_le.real d n).mpr dim) (le_refl.real a) na (cast_nonneg.real n)
+  have r := mul_le_mul.real _ _ _ _ k (le_refl.real ((n:ℝ)*a)) na' na'
+  rw [←complex.abs_sq,←ha]; nlinarith
+
++ cuwa.inverse_window.budget (n b k d : ℕ) (room : b+k<n) (dim : d≤k+1)
+    (w s : ℕ → ℝ) (nn : ∀ i<n, 0≤w i) (p : ∀ j<d, 0<s j)
+    (A Y : ℕ → ℕ → ℂ) (reg : cmat.det n A≠complex.zero) (y : cmat.det n Y≠complex.zero)
+    (a : cuwa.string_block n b k (cmat.inv n A)) (small : cuwa.inverse_window n b d w s (cmat.mul n A Y)) :
+    cmat.row_budget n d w (cuwa.frame_section n b d Y (cuwa.inverse_flag n b s A))
+  intro i hi j hj
+  rw [cuwa.inverse_flag.entry,cuwa.frame_section.orbit n b k d room dim A Y reg y a i j hi hj]
+  exact cuwa.inverse_window.scalar n d (by omega) (w i) (s j) (nn i hi) (p j hj) _ (small i hi j hj)
+
++ cuwa.frame_weights.pos (n b k : ℕ) (len : n=b+(2*k+1)) (N : ℝ) (p : 0<N)
+    (R : ℕ → ℝ) (rat : ∀ i<k, 0<R i) (t : ℕ) (ht : t<n) :
+    0<cuwa.frame_weights b k N R t
+  unfold cuwa.frame_weights
+  by_cases h : t<b
+  · rw [if_pos h]; linarith
+  rw [if_neg h]
+  by_cases e : t<b+k
+  · rw [if_pos e]; exact rat _ (by omega)
+  rw [if_neg e]
+  by_cases c : t=b+k
+  · rw [if_pos c]; exact one_div_pos.real N p
+  rw [if_neg c]; apply one_div_pos.real; exact rat _ (by omega)

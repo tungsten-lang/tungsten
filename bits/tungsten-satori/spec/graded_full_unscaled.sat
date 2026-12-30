@@ -1,0 +1,5 @@
+import modular.graded_full_unscaled
+
+#axioms cuwa.unscaled_disc.full
+#axioms cuwa.head_mass.full
+#axioms cuwa.single_lattice_estimate.of_proper

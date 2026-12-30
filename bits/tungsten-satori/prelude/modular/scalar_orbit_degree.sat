@@ -1,0 +1,40 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The degree of the original triple is controlled by
+-- its two end flags. The upper grading counts the second
+-- coordinate at zero and the first after inversion.
+import modular.scalar_orbit_norm
+
+-> yx.axes (P : UnitPencil α δ) (F : ℕ → δ → α) (T : OrbitTriple α) (g : δ) (v : α)
+    (p u j : ℕ) (l d : ℝ) : Prop :=
+  ∃ up down w inf, T.up=P.U.scale P.N up ∧ T.down=P.U.scale P.N down ∧
+    yx.face P T.lo g (P.fibre g) ∧ yx.face P T.hi g inf ∧
+    P.U.inner v up=wx.band p u l j (fun t => t) ∧ P.U.inner w up=wx.band p u l (j+1) (fun t => t) ∧
+    yx.translate P.U T v p u j l P.N d ∧ yx.move P F g T.hi w p u j l d
+
++ yx.origin (P : UnitPencil α δ) (F : ℕ → δ → α) (T : OrbitTriple α) (g : δ) (v : α)
+    (p u j : ℕ) (l d : ℝ) (s : yx.recoverable P F T g) (a : yx.axes P F T g v p u j l d) :
+    yx.move P F g T.lo v p u j l d
+  obtain ⟨_,_,_,_,_,_,_,_,_,_,t,_⟩ := a
+  exact ⟨T,g,s,⟨0,by intro i hi;rfl⟩,rfl,t⟩
+
++ yx.opposite (K : ResidueCone α) (s : tx.space K) (N : ℝ) (p : 0<N) (x y : α)
+    (v : (K.len (K.join (K.scale N y) (K.scale N x)))^2≤0) : (K.len (K.join x y))^2≤0
+  have n : 0≤N := by linarith
+  rw [s.1.2.1.2.1,tx.len K s _ N n,tx.len K s _ N n,s.1.1.2.1 N n,s.1.1.1 _ x,s.1.1.2.1 N n] at v
+  rw [s.1.2.1.2.1]
+  have e := pow_pos.real _ 2 p;nlinarith
+
++ yx.estimate (P : UnitPencil α δ) (F : ℕ → δ → α) (m : ℕ) (h : yx.base P m)
+    (T : OrbitTriple α) (g : δ) (v : α) (p u j : ℕ) (l d : ℝ)
+    (hp : 0<p) (pl : 0<l) (pd : 0<d) (s : yx.recoverable P F T g)
+    (a : yx.axes P F T g v p u j l d) :
+    tx.orbit P v (wx.delta p u l j) g d
+  have b := yx.origin P F T g v p u j l d s a
+  obtain ⟨up,down,w,inf,eu,ed,lo,hi,x,y,_,away⟩ := a
+  have left := yx.endpoint P F m h T g s T.lo v _ p u j l d hp pl pd b lo
+  have right := yx.endpoint P F m h T g s T.hi w _ p u j l d hp pl pd away hi
+  have n := h.1.2.2.1
+  have opp := s.2.1.1;rw [ed,eu] at opp
+  have fee := yx.degree P m h.1 h.2.1 (yx.one P h.2.2.1) T g s.2.1
+  rw [ed,eu] at fee
+  exact yx.bound P v w up down inf g d _ _ p u j l h.1.1 n pd s.2.1.2.1.1 left right (yx.opposite _ h.1.1 _ n up down opp) fee (lo.2 _) (hi.2 _) x y

@@ -1,0 +1,34 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The same mean meets every finite collection of the given
+-- conditions at distinct points. Delta is the orbit degree.
+import modular.parabolic_joint_estimate
+
+-> hn.budget (p m : ℕ) (t E e R Δ d : ℝ) : Prop :=
+  ((m:ℝ)*t)*(((m:ℝ)*E+((p:ℝ)+3)*e)+Δ)+(((p:ℝ)+3)*R)^2/2≤((m:ℝ)*t)*d
+
++ hn.balance (N r u w H y b c : ℝ) (p : 0<N)
+    (loss : N*(r+u)+w/2≤N*b) (price : c≤H+r) (long : N*(H-u)≤N*y+w/2) :
+    c-b≤y
+  have a := mul_le_mul_of_nonneg_left.real _ _ N price (by linarith)
+  nlinarith
+
++ hn.meets (D : GaussianDigits α) (B : ResidueCone δ) (X : ParabolicBundle α δ)
+    (b : hn.bundle D B X) (a : gi.information D) (d : bp.radial D)
+    (S : ℕ → α → ℝ) (L : ℕ → α) (Δ : ℝ) (ctl : hn.control D B X S L Δ)
+    (m p q : ℕ) (r : ℕ → ℕ) (Y : ℕ → α) (t : ℝ) (g : δ) (hm : 0<m) (ht : 0<t)
+    (grad : hn.nodes D B X m r Y t g) (u : ℕ) (nodes : hn.outside m r u)
+    (far : ∀ i<m, p+q^3+1<r i) (above : p+q^3<u) (least : ∀ i<m, bp.len D (L u)≤bp.len D (Y i))
+    (E e R fee : ℝ) (he : 0≤e) (cost : hn.budget p m t E e R Δ fee)
+    (node : ∀ i<m, t*(bp.len D (Y i))^2-E≤S (r i) (D.scale t (Y i))) :
+    pl.meets D (hn.lift X S (hn.mean B m t g)) p q e R fee
+  intro n s x y c v ap pole marks
+  obtain ⟨l,size⟩ := hn.price D X S _ p q e R he d n s x y c v ap pole marks
+  have off := hn.separate m n p q r s u nodes far above ap (by intro i hi;exact (marks i hi).1)
+  obtain ⟨w,fin,att,long⟩ := hn.joint D B X b S L Δ ctl m n r s Y x y t E u off node
+  have gain := hn.bonus D B X b a m r Y t g hm ht grad n s x y w _ _ least long fin att
+  have norm := hn.divide D B X b S g grad.1 m t hm ht n s x y
+  unfold hn.budget at cost
+  apply hn.balance ((m:ℝ)*t) (((p:ℝ)+3)*e) (Δ+(m:ℝ)*E) ((((p:ℝ)+3)*R)^2) (hn.bill S n s x y) _ fee _ (hn.weight m t hm ht).1
+  · linarith
+  · exact l
+  linarith

@@ -1,0 +1,6 @@
+import modular.bounded_pairing_exchange
+
+#axioms uhaar.test.close
+#axioms uhaar.test.csum
+#axioms uhaar.test.finite
+#axioms uhaar.test.exchange

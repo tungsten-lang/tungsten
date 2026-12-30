@@ -1,0 +1,26 @@
+-- The two marked readings have integral difference after
+-- division by any modulus of the relative position.
+import modular.graded_marked_transport
+import modular.graded_divided_rows
+
++ cuwa.chart_lifts.difference (E : ℂ → Prop) (r n b k h : ℕ) (nf : cnf E r) (room : b+k<n)
+    (N : ℂ) (mem : E N) (A U : ℕ → ℕ → ℂ) (u : cmat.gl_over E (b+1) U)
+    (X J T M : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (gl : ∀ w, cfin_place w → cmat.is_val_gl w n (cuwa.position n (X w) (T w) A))
+    (q : ℂ) (nz : q≠complex.zero)
+    (pr : ∀ w, cfin_place w → cmat.principal n w (w q) (cuwa.position n (X w) (T w) A))
+    (same : cuwa.marked_match n b k X J) (l : cuwa.marked_projection n b k N X)
+    (a : cuwa.chart_lifts E n b k h A U X M) :
+    let Z := frame_ring.prod (b+1) (fun _ => cuwa.marked_rows b N U) M in
+    ∀ w, cfin_place w → ∀ j<h, w (complex.mul (complex.inv q) (complex.sub (Z w 1 j) (Z w 0 j)))≤1
+  intro w fw j hj
+  obtain ⟨x,lift,out⟩ := cuwa.chart_lifts.local E n b k h room A U u.2 X M a w fw j hj
+  have val := cuwa.position.divide w fw n q nz A (X w) (J w) (T w) (inv w fw) (gl w fw) (pr w fw) x out
+  have t := cuwa.marked_match.divide n b k X J N q same l w fw (cmat.apply n A x) x val
+  rw [lift.2.2.1,lift.1.2.1] at t; unfold cuwa.turn at t; rw [if_neg (by omega),if_neg (by omega)] at t
+  have e : ∀ i, frame_ring.prod (b+1) (fun _ => cuwa.marked_rows b N U) M w i j=
+      cmat.apply (b+1) (cuwa.marked_rows b N U) (cmat.col (M w) j) i
+    intro i; unfold frame_ring.prod cmat.mul cmat.apply cmat.col; trivial
+  rw [e 1,e 0,cuwa.marked_rows.apply,cuwa.marked_rows.apply,if_neg (by omega),if_pos (by rfl)]
+  exact t

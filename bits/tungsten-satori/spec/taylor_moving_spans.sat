@@ -1,0 +1,9 @@
+import modular.taylor_moving_spans
+
+#axioms ac.spans
+#axioms ac.selected
+#axioms ac.ab_select
+#axioms ac.ab_at_site
+#axioms ac.observe
+#axioms ac.cutoff
+#axioms ac.paired

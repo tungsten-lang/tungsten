@@ -1,0 +1,3 @@
+import modular.finite_chart_period
+
+#axioms amp.atlas.period_mean.finite

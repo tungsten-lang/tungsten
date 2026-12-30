@@ -1,0 +1,7 @@
+import modular.taylor_projective_operator
+
+#axioms vz.diff
+#axioms vz.compose
+#axioms vz.column
+#axioms vz.line
+#axioms vz.diag

@@ -1,0 +1,32 @@
+-- The empty marked determinant is one. One row costs the level
+-- norm, while the two-row estimate uses the frame discriminant.
+import modular.graded_marked_discriminant
+import modular.graded_marked_norm
+
++ cuwa.marked_det.bound (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ)
+    (g : ℕ) (basis : ℕ → ℂ) (lat : ccm_lattice E r J φ g basis)
+    (b q N : ℕ) (pos : 1≤N) (le : q≤2) (U : ℕ → ℕ → ℂ) (a d t : ℝ)
+    (two : q=2 → ccm_norm r J φ (cuwa.marked_det b 2 (complex.of_real (N:ℝ)) U)*a^2=d)
+    (bound : 1≤ccm_norm r J φ (cuwa.marked_det b q (complex.of_real (N:ℝ)) U)*t) :
+    0<t ∧ a^2≤max d ((N:ℝ)^(2*g)*a^2)*t
+  have nt := ccm_norm.nonneg r J φ (cuwa.marked_det b q (complex.of_real (N:ℝ)) U)
+  have pt : 0<t
+    by_contra bad
+    have ne : 0≤0-t := by linarith
+    have h := mul_nonneg.real _ _ nt ne; linarith
+  have est : ccm_norm r J φ (cuwa.marked_det b q (complex.of_real (N:ℝ)) U)*a^2≤max d ((N:ℝ)^(2*g)*a^2)
+    by_cases big : q=2
+    · rw [big,two big]; exact le_max_left.real _ _
+    have h := le_max_right.real d ((N:ℝ)^(2*g)*a^2)
+    by_cases one : q=1
+    · have e : cuwa.marked_det b 1 (complex.of_real (N:ℝ)) U=complex.of_real (N:ℝ) := by rfl
+      rw [one,e,ccm_norm.nat_cast _ _ _ _ _ _ lat]; exact h
+    have e : cuwa.marked_det b 0 (complex.of_real (N:ℝ)) U=complex.one := by rfl
+    have zero : q=0 := by omega
+    rw [zero,e,ccm_norm.one _ _ _ _ _ _ lat]
+    have p := (cast_le.real _ _).mpr pos; rw [cast_one.real] at p
+    have w := mul_le_mul_of_nonneg_right.real _ _ (a^2) (one_le_pow.real (N:ℝ) (2*g) p) (by nlinarith)
+    linarith
+  have k := mul_le_mul_of_nonneg_right.real _ _ t est (by linarith)
+  have m := mul_le_mul_of_nonneg_right.real _ _ (a^2) bound (by nlinarith)
+  exact ⟨pt,by linarith⟩

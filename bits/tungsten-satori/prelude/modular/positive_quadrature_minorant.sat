@@ -1,0 +1,39 @@
+-- Compare a weighted nonnegative test with a bounded majorant.
+import modular.eventual_quadrature_lower
+import modular.complex_compact_average
+
+-> AmpRule.density (R : AmpRule α) (w : α → ℝ) (j : ℕ) : ℂ :=
+  complex.mul (R.weight j) (complex.of_real (w (R.point j)))
+
++ AmpRule.density.sum (R : AmpRule α) (w X : α → ℝ) :
+    csum R.size (fun j => complex.mul (R.density w j) (complex.of_real (X (R.point j))))=
+      R.sum (fun u => complex.of_real (w u*X u))
+  unfold AmpRule.sum AmpRule.density; apply csum.congr
+  intro j hj; rw [complex.of_real_mul]; ring
+
++ packing.windowed.minorant (C A D : α → Prop) (E : ℕ → α → α → Prop)
+    (S : ℕ → AmpRule α) (pack : packing.windowed C A D E S)
+    (M : ℝ) (mass : ∀ t, (S t).mass D≤M)
+    (F : α → ℂ) (K : ℝ) (p : 0<K) (b : ∀ u, C u → complex.abs (F u)≤K)
+    (w X : α → ℝ) (le : ∀ u, C u → 0≤w u*X u ∧ w u*X u≤complex.re (F u)) :
+    complex.re (ltest.mean (fun t => csum (S t).size
+      (fun j => complex.mul ((S t).density w j) (complex.of_real (X ((S t).point j))))))≤
+    complex.re (ltest.mean (fun t => (S t).sum F))
+  have eq : ∀ t, csum (S t).size (fun j => complex.mul ((S t).density w j) (complex.of_real (X ((S t).point j))))=
+      (S t).sum (fun u => complex.of_real (w u*X u))
+    intro t; exact AmpRule.density.sum (S t) w X
+  simp only [eq]
+  set G := fun u => complex.of_real (w u*X u) with hG
+  have y : ∀ u, C u → complex.abs (G u)≤K
+    intro u hu; obtain ⟨a,d⟩ := le u hu; rw [hG,complex.abs_of_real_nonneg _ a]
+    exact le_trans.real _ _ _ d (le_trans.real _ _ _ (le_abs_self.real (complex.re (F u))) (le_trans.real _ _ _ (complex.re_abs_le (F u)) (b u hu)))
+  have c : ∀ t, complex.re ((S t).sum G)≤complex.re ((S t).sum F)
+    intro t; have pos := packing.windowed.positive C A D E S pack t
+    rw [(AmpRule.components _ _ pos G).1,(AmpRule.components _ _ pos F).1]
+    unfold AmpRule.mean; apply sum_le.real; intro i hi
+    obtain ⟨mem,r,rp,e⟩ := pos.2 i hi
+    rw [hG,complex.of_real_re,e,complex.of_real_re]
+    exact mul_le_mul_of_nonneg_left.real _ _ _ (le _ mem.1).2 (le_of_lt.real _ _ rp)
+  have h := packing.windowed.sum_bound C A D E S pack M mass F K p b
+  have g := packing.windowed.sum_bound C A D E S pack M mass G K p y
+  exact ltest.controlled.re_compare ltest.mean ltest.mean.spec (fun t => (S t).sum F) (fun t => (S t).sum G) (M*K) (M*K) h g c

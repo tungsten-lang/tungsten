@@ -1,0 +1,61 @@
+-- On the whole space the level lattice has the original
+-- basis with its last column multiplied by the level element.
+import modular.finite_unitary_frame_index
+import modular.graded_last_coordinate
+
++ cuwa.last_scale.inverse (b : ℕ) (pos : 1≤b) (p : ℂ) (nz : p≠complex.zero)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (unit : cm_adelic.left_unitary b X) (w : ℂ → ℝ) :
+    cmat.eq_on b (cmat.mul b (fher.class_coordinates b (fher.rescale_class (cuwa.last_scale b p) X) cmat.id w)
+      (cmat.mul b (X w) (cmat.dilate (b-1) p))) cmat.id
+  intro i hi j hj
+  have e : ∀ t<b, fher.class_coordinates b (fher.rescale_class (cuwa.last_scale b p) X) cmat.id w i t=
+      complex.mul (cuwa.last_scale b p i) (ccpa.ginv X w i t)
+    intro t ht
+    have k := fher.rescale_class.apply b (cuwa.last_scale b p) X w (cmat.col cmat.id t) i
+    rw [cmat.apply_id_col b _ t i ht,cmat.apply_id_col b _ t i ht] at k
+    unfold fher.class_coordinates frame_ring.prod; rw [cmat.mul_id_right b _ i t ht]
+    exact k
+  have prod : cmat.mul b (ccpa.ginv X w) (cmat.mul b (X w) (cmat.dilate (b-1) p)) i j=cmat.dilate (b-1) p i j
+    have u : cmat.eq_on b (cmat.mul b (ccpa.ginv X w) (X w)) cmat.id := unit w
+    rw [←cmat.mul_assoc,cmat.mul_congr_left b _ cmat.id _ i j (u i hi),cmat.mul_id_left b _ i j hi]
+  have row : ∀ t<b, fher.class_coordinates b (fher.rescale_class (cuwa.last_scale b p) X) cmat.id w i t=
+      cmat.scalar_multiple (cuwa.last_scale b p i) (ccpa.ginv X w) i t := e
+  rw [cmat.mul_congr_left b _ _ _ i j row,cmat.scalar_multiple_mul,prod]
+  unfold cuwa.last_scale cmat.dilate cmat.diag cmat.id
+  by_cases h : i=j
+  · rw [if_pos h,if_pos h]
+    by_cases last : i+1=b
+    · rw [if_pos last,if_pos (by omega),complex.inv_mul_cancel _ nz]
+    rw [if_neg last,if_neg (by omega),complex.one_mul]
+  rw [if_neg h,if_neg h,complex.mul_zero]
++ fher.gram_norm.id (d N b : ℕ) (ok : ctp.field_ok d N) :
+    fher.gram_norm d N b b cmat.id=1
+  have lat := cm_field.ccm_lattice_basis _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have e : cmat.eq_on b (cmat.gram_cols b cmat.id) cmat.id
+    intro i hi j hj; unfold cmat.gram_cols; rw [cmat.mul_id_right b _ i j hj,cmat.adj_id]
+  unfold fher.gram_norm; rw [cmat.det_congr b (cmat.gram_cols b cmat.id) cmat.id e,cmat.det_id]
+  exact ccm_norm.one _ _ _ _ _ _ lat
+
++ cuwa.last_scale.discriminant (N0 d s b : ℕ) (par : cm_params N0 d) (pos : 1≤b)
+    (p : ℂ) (mem : cm_field d (cm_N1 N0 s) p) (nz : p≠complex.zero)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : cwct.ok d (cm_N1 N0 s) b X) :
+    let N := cm_N1 N0 s in
+    fher.discriminant d N b b (fher.rescale_class (cuwa.last_scale b p) X) cmat.id
+      (ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) p)
+  have ok := ctf.field_ok_of_params N0 d s par
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have F := frame_ring.cm N0 d s par
+  have a := cwct.ok.finite_frame _ _ b F X x
+  have ia := cwct.ok.frame_index N0 d s b par X x
+  have gl := cmat.gl_over.dilate _ nf.1 b (b-1) p mem nz
+  have inv := cmat.field_inverse.of_det _ nf.1 b _ gl.1 gl.2
+  have c := fher.frame.fixed _ _ b b nf _ _ gl.1 inv.inverse_entries inv.left
+  have ic := clmn.frame_index.fixed N0 d s b par _ gl
+  rw [cmat.dilate.det,if_pos (by omega)] at ic
+  have prod := fher.frame.rect_mul _ _ b b b nf _ _ a c
+  have idx := clmn.frame_index.mul _ _ b nf _ _ a c _ _ ia ic
+  rw [one_mul.real] at idx
+  refine ⟨ccm_norm (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) p,⟨frame_ring.prod b X (fun _ => cmat.dilate (b-1) p),⟨prod,?_⟩,idx⟩,?_⟩
+  · apply frame_ring.primitive.identity _ F b
+    intro w fw; exact cuwa.last_scale.inverse b pos p nz X x.1 w
+  rw [fher.gram_norm.id d _ b ok,sqrt_one,one_mul.real]

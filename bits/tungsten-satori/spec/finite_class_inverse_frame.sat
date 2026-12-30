@@ -1,0 +1,3 @@
+import modular.finite_class_inverse_frame
+
+#axioms fher.class_frame.inverse_frame

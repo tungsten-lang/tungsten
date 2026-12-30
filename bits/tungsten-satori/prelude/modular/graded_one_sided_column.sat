@@ -1,0 +1,42 @@
+-- For an opposite grading, a column supported on just one side
+-- of the middle can pair with itself only in the middle.
+import modular.definite_head_column
+
++ cuwa.head_column.side (n b k : ℕ) (le : b≤n) (d : ℕ → ℕ) (H X : Mat n n)
+    (head : ∀ i<n, ∀ t<n, i<b ∨ t<b → H i t=cmat.id i t)
+    (opp : cuwa.opposite n (2*k) d H) (u : cmat.is_unitary n H X)
+    (j : ℕ) (hj : j<n) (out : b≤j)
+    (mid : ∀ t<n, b≤t → d t=k → X t j=cmat.id t j)
+    (side : (d j≤k ∧ ∀ t<n, k<d t → X t j=complex.zero) ∨
+      (k≤d j ∧ ∀ t<n, d t<k → X t j=complex.zero)) :
+    ∀ i<b, X i j=complex.zero
+  have tail : ∀ t<n, b≤t → complex.mul (cmat.mul n (cmat.adj X) H j t) (X t j)=complex.mul (H j t) (cmat.id t j)
+    intro t ht bt
+    have eq : H j t=cmat.mul n cmat.id H j t := (cmat.mul_id_left n H j t hj).symm
+    rw [eq]; unfold cmat.mul
+    rw [←csum.scale_right,←csum.scale_right]; apply csum.congr; intro l hl
+    by_cases a : l<b
+    · have z : H l t=complex.zero := by rw [head l hl t ht (by left; exact a)]; unfold cmat.id; rw [if_neg (by omega)]
+      rw [z]; ring
+    by_cases e : d l+d t=2*k
+    · by_cases h : d l=k
+      · have v : cmat.adj X j l=cmat.id j l
+          rw [←cmat.adj_id j l]; unfold cmat.adj; rw [mid l hl (by omega) h]
+        rw [v,mid t ht bt (by omega)]
+      have ne : (X l j=complex.zero ∧ l≠j) ∨ (X t j=complex.zero ∧ t≠j)
+        obtain r | r := side
+        · obtain ⟨dj,z⟩ := r
+          by_cases p : k<d l
+          · left; exact ⟨z l hl p,by intro y; rw [y] at p; omega⟩
+          right; exact ⟨z t ht (by omega),by intro y; rw [y] at e; omega⟩
+        obtain ⟨dj,z⟩ := r
+        by_cases p : d l<k
+        · left; exact ⟨z l hl p,by intro y; rw [y] at p; omega⟩
+        right; exact ⟨z t ht (by omega),by intro y; rw [y] at e; omega⟩
+      obtain z | z := ne
+      · have x : cmat.id j l=complex.zero := by unfold cmat.id; rw [if_neg (by omega [z.2])]
+        unfold cmat.adj; rw [z.1,x]; ring
+      have x : cmat.id t j=complex.zero := by unfold cmat.id; rw [if_neg z.2]
+      rw [z.1,x]; ring
+    rw [opp l hl t ht e]; ring
+  exact cuwa.head_column.zero n b H X j le head u hj out tail

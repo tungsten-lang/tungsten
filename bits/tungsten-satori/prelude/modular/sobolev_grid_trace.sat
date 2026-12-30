@@ -1,0 +1,80 @@
+-- The mesh has N intervals on each axis. The trace is at the lower corner.
+import modular.sobolev_grid_line
+import finite_sum
+
+-> sgrid.move (x : ℕ → ℕ) (d j i : ℕ) : ℕ := if i=d then x i+j else x i
+
+-> sgrid.diff (d : ℕ) (F : (ℕ → ℕ) → ℂ) (x : ℕ → ℕ) : ℂ :=
+  complex.sub (F x) (F (sgrid.move x d 1))
+
+-> sgrid.cube (N d : ℕ) (f : (ℕ → ℕ) → ℝ) (x : ℕ → ℕ) : ℝ :=
+  nat_rec (fun (y : ℕ → ℕ) => f y) (fun j prev y => ∑ i<N, prev (sgrid.move y j i)) d x
+
+-> sgrid.jet (N d : ℕ) (F : (ℕ → ℕ) → ℂ) (x : ℕ → ℕ) : ℝ :=
+  nat_rec (fun (G : (ℕ → ℕ) → ℂ) => complex.norm_sq (G x))
+    (fun j prev G => prev G+(N:ℝ)^2*prev (sgrid.diff j G)) d F
+
++ sgrid.cube.step (N d : ℕ) (f : (ℕ → ℕ) → ℝ) (x : ℕ → ℕ) :
+    sgrid.cube N (d+1) f x=∑ i<N, sgrid.cube N d f (sgrid.move x d i)
+  unfold sgrid.cube;rw [←succ_eq_add_one.nat,nat_rec_succ]
+
++ sgrid.jet.step (N d : ℕ) (F : (ℕ → ℕ) → ℂ) :
+    sgrid.jet N (d+1) F=(fun x => sgrid.jet N d F x+(N:ℝ)^2*sgrid.jet N d (sgrid.diff d F) x)
+  funext x;unfold sgrid.jet;rw [←succ_eq_add_one.nat,nat_rec_succ]
+
++ sgrid.jet.nn (N d : ℕ) : ∀ F x, 0≤sgrid.jet N d F x
+  induction d with F x j ih F x
+  · unfold sgrid.jet;exact complex.norm_sq_nonneg (F x)
+  rw [succ_eq_add_one.nat,sgrid.jet.step]
+  linarith [ih F x,mul_nonneg.real _ _ (sq_nonneg.real (N:ℝ)) (ih (sgrid.diff j F) x)]
+
++ sgrid.cube.linear (N d : ℕ) (f g : (ℕ → ℕ) → ℝ) (a : ℝ) :
+    ∀ x, sgrid.cube N d (fun z => f z+a*g z) x=sgrid.cube N d f x+a*sgrid.cube N d g x
+  induction d with x j ih x
+  · rfl
+  rw [succ_eq_add_one.nat,sgrid.cube.step,sgrid.cube.step,sgrid.cube.step,←sum_const_mul.real,←sum_add.real]
+  apply sum_below.congr;intro i hi;exact ih (sgrid.move x j i)
+
++ sgrid.cube.scale (N d : ℕ) (f : (ℕ → ℕ) → ℝ) (a : ℝ) :
+    ∀ x, sgrid.cube N d (fun z => a*f z) x=a*sgrid.cube N d f x
+  induction d with x j ih x
+  · rfl
+  rw [succ_eq_add_one.nat,sgrid.cube.step,sgrid.cube.step,←sum_const_mul.real]
+  apply sum_below.congr;intro i hi;exact ih (sgrid.move x j i)
+
++ sgrid.cube.le (N d : ℕ) (f g : (ℕ → ℕ) → ℝ) :
+    ∀ x, (∀ z, (∀ i<d, x i≤z i ∧ z i<x i+N) → (∀ i, d≤i → z i=x i) → f z≤g z) →
+      sgrid.cube N d f x≤sgrid.cube N d g x
+  induction d with x h j ih x h
+  · exact h x (by intro i hi;omega) (by intro i hi;rfl)
+  rw [succ_eq_add_one.nat] at h ⊢;rw [sgrid.cube.step,sgrid.cube.step]
+  apply sum_le.real;intro i hi;apply ih;intro z low rest
+  apply h
+  · intro a ha;by_cases e : a=j
+    · rw [e,rest j (by omega)];unfold sgrid.move;constructor <;> omega
+    have b := low a (by omega);unfold sgrid.move at b;rw [if_neg e] at b;exact b
+  intro a ha;rw [rest a (by omega)];unfold sgrid.move;rw [if_neg (by omega)]
++ sgrid.line_face (N j : ℕ) (F : (ℕ → ℕ) → ℂ) (x : ℕ → ℕ) :
+    (N:ℝ)*complex.norm_sq (F x)≤2*((∑ i<N, complex.norm_sq (F (sgrid.move x j i)))+
+      (N:ℝ)^2*(∑ i<N, complex.norm_sq (sgrid.diff j F (sgrid.move x j i))))
+  have e : sgrid.move x j 0=x
+    funext a;unfold sgrid.move;by_cases h : a=j <;> simp [h]
+  have f : ∀ i, sgrid.move (sgrid.move x j i) j 1=sgrid.move x j (i+1)
+    intro i;funext a;unfold sgrid.move;by_cases h : a=j <;> simp [h] <;> omega
+  have v : (N:ℝ)*complex.norm_sq (F (sgrid.move x j 0))≤2*((∑ i<N, complex.norm_sq (F (sgrid.move x j i)))+
+      (N:ℝ)^2*(∑ i<N, complex.norm_sq (complex.sub (F (sgrid.move x j i)) (F (sgrid.move x j (i+1)))))) := sgrid.line N (fun i => F (sgrid.move x j i))
+  rw [e] at v;unfold sgrid.diff;simp only [f];exact v
+
++ sgrid.trace (N d : ℕ) : ∀ F x,
+    (N:ℝ)^d*complex.norm_sq (F x)≤(2:ℝ)^d*sgrid.cube N d (sgrid.jet N d F) x
+  induction d with F x j ih F x
+  · rw [pow_zero.real,pow_zero.real];have h : sgrid.cube N 0 (sgrid.jet N 0 F) x=complex.norm_sq (F x) := by rfl
+    rw [h];linarith
+  rw [succ_eq_add_one.nat,pow_succ.real,pow_succ.real,sgrid.cube.step,sgrid.jet.step]
+  have step : ∀ G : (ℕ → ℕ) → ℂ, (N:ℝ)^j*(∑ i<N, complex.norm_sq (G (sgrid.move x j i)))≤
+      (2:ℝ)^j*(∑ i<N, sgrid.cube N j (sgrid.jet N j G) (sgrid.move x j i))
+    intro G;rw [←sum_const_mul.real,←sum_const_mul.real];apply sum_le.real;intro i hi;exact ih G (sgrid.move x j i)
+  have h := mul_le_mul_of_nonneg_left.real _ _ _ (sgrid.line_face N j F x) (pow_nonneg.real (N:ℝ) j (cast_nonneg.real N))
+  have v := mul_le_mul_of_nonneg_left.real _ _ _ (step (sgrid.diff j F)) (sq_nonneg.real (N:ℝ))
+  simp only [sgrid.cube.linear,sum_add.real,sum_const_mul.real]
+  linarith [step F]

@@ -1,0 +1,6 @@
+import modular.linear_gram_tests
+
+#axioms amp.test_map.pairing
+#axioms amp.rank_one.pairing
+#axioms amp.id.pairing
+#axioms amp.test_map.gram

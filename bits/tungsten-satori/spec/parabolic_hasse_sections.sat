@@ -1,0 +1,5 @@
+import modular.parabolic_hasse_sections
+
+#axioms zx.stable
+#axioms zx.lower
+#axioms zx.transverse

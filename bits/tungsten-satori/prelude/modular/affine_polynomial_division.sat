@@ -1,0 +1,50 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Horner evaluation of each tail gives the coefficients
+-- of the quotient by T minus the coordinate of s.
+import modular.affine_polynomial_coefficients
+
+-> ez.tail (x : ℕ → σ) (i j : ℕ) : σ := x (i+j)
+
+-> ez.suffix (A : AffineLine σ) (s k : ℕ) (x : ℕ → σ) (i : ℕ) : σ :=
+  zx.series A.J s (ez.tail x i) 0 (k-i)
+
+-> ez.quot (A : AffineLine σ) (s k : ℕ) (x : ℕ → σ) (i : ℕ) : σ :=
+  ez.suffix A s (k+1) x (i+1)
+
++ ez.horner (A : AffineLine σ) (a : ez.algebra A) (s : ℕ) (x : ℕ → σ) (i n : ℕ) :
+    zx.series A.J s (ez.tail x i) 0 (n+1)=
+      A.J.add (x i) (A.J.coord s (zx.series A.J s (ez.tail x (i+1)) 0 n))
+  have m := a.1
+  induction n with n ih
+  · rw [bz.first A.J m,bz.nil,m.2.2.2.1,m.2.1,m.1]
+    unfold ez.tail;rw [add_zero.nat]
+  have t : zx.term A.J s (ez.tail x i) 0 (n+1)=A.J.coord s (zx.term A.J s (ez.tail x (i+1)) 0 n)
+    unfold zx.term;rw [zero_add.nat,zero_add.nat,choose_self,choose_self,zx.unit A.J m,zx.unit A.J m]
+    have e : i+(n+1)=i+1+n := by omega
+    unfold ez.tail zx.shift;rw [e,←succ_eq_add_one.nat n,nat_rec_succ]
+  rw [succ_eq_add_one.nat,bz.next A.J s _ 0 (n+1),ih,t,bz.next A.J s _ 0 n,m.2.2.2.2,m.2.2.1]
+
++ ez.split (A : AffineLine σ) (a : ez.algebra A) (s k : ℕ) (x : ℕ → σ) (p : ez.poly A (k+1) x)
+    (i : ℕ) : ez.suffix A s (k+1) x i=A.J.add (x i) (A.J.coord s (ez.quot A s k x i))
+  unfold ez.quot ez.suffix
+  by_cases h : i≤k
+  · have e : k+1-i=k+1-(i+1)+1 := by omega
+    rw [e,ez.horner A a]
+  have u : k+1-i=0 := by omega
+  have v : k+1-(i+1)=0 := by omega
+  rw [u,v,bz.nil,bz.nil,p i (by omega),a.1.2.2.2.1,a.1.1]
+
++ ez.divide (A : AffineLine σ) (a : ez.algebra A) (s k : ℕ) (x : ℕ → σ)
+    (p : ez.poly A (k+1) x) (b : ez.jet A s (k+1) x 0=A.J.zero) :
+    ez.poly A k (ez.quot A s k x) ∧ ez.mul A s (ez.quot A s k x)=x
+  constructor
+  · intro i l;have e : k+1-(i+1)=0 := by omega
+    unfold ez.quot ez.suffix;rw [e,bz.nil]
+  have f : ez.tail x 0=x := by funext j;unfold ez.tail;rw [zero_add.nat]
+  have z : ez.suffix A s (k+1) x 0=A.J.zero := by unfold ez.suffix;rw [f];exact b
+  funext i;unfold ez.mul
+  induction i with i ih
+  · have d : bz.raise A.J (ez.quot A s k x) 0=A.J.zero := by unfold bz.raise;rfl
+    rw [d,←z,ez.split A a s k x p 0,ez.undo A a]
+  have e : ez.quot A s k x i=ez.suffix A s (k+1) x (i+1) := by rfl
+  rw [succ_eq_add_one.nat,bz.succ,e,ez.split A a s k x p (i+1),ez.undo A a]

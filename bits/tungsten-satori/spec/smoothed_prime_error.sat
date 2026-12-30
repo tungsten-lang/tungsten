@@ -1,0 +1,7 @@
+import modular.smoothed_prime_error
+
+#axioms pcount.term.tail
+#axioms pcount.term.finite
+#axioms pcount.smooth.nn
+#axioms pcount.smooth.zero
+#axioms pcount.error.nonpos

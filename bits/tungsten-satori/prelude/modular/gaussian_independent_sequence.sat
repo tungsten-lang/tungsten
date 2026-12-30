@@ -1,0 +1,55 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Copy i is the final coordinate of a product of i+1 copies.
+-- Each finite comparison refines the earlier sample by repetition.
+import modular.gaussian_period_exchange
+
+-> gr.turn (V : FiniteDraw (ℕ → GaussInt)) (i : ℕ) : FiniteDraw (ℕ → GaussInt) :=
+  if i=0 then V else gr.fresh (V.size^i) V
+
++ gr.turn.zero (V : FiniteDraw (ℕ → GaussInt)) : gr.turn V 0=V
+  unfold gr.turn;simp
+
++ gr.turn.fresh (V : FiniteDraw (ℕ → GaussInt)) (i : ℕ) (h : 0<i) :
+    gr.turn V i=gr.fresh (V.size^i) V
+  unfold gr.turn;rw [if_neg (by omega)]
+
++ gr.turn.size (V : FiniteDraw (ℕ → GaussInt)) (i : ℕ) : (gr.turn V i).size=V.size^(i+1)
+  by_cases z : i=0
+  · rw [z,gr.turn.zero,pow_succ.nat,pow_zero.nat,one_mul.nat]
+  rw [gr.turn.fresh V i (by omega),pow_succ.nat];rfl
+
++ gr.turn.uniform (V : FiniteDraw (ℕ → GaussInt)) (m g : ℕ)
+    (u : gi.uniform V m g) (i : ℕ) : gi.uniform (gr.turn V i) m g
+  by_cases z : i=0
+  · rw [z,gr.turn.zero];exact u
+  rw [gr.turn.fresh V i (by omega)]
+  exact gr.rows.uniform (V.size^i) V.size m g (fun _ => V.run) ⟨pow_pos.nat _ _ u.1,u.1,by intro w hw;exact u⟩
+
+-> gr.agree (P : PeriodPair α) (V W : FiniteDraw (ℕ → GaussInt)) : Prop :=
+  ∀ r s a b, pw.ok r a → pw.ok s b → P.point V a b=P.point W a b
+
+-> gr.twin (W V : FiniteDraw (ℕ → GaussInt)) : Prop :=
+  ∃ i l, 0<l ∧ W=gr.copy (gr.turn V i) l
+
++ gr.align (P : PeriodPair α) (ref : ms.refines P) (V : FiniteDraw (ℕ → GaussInt))
+    (m g : ℕ) (u : gi.uniform V m g) (i j : ℕ) (lt : i<j) :
+    ∃ W : FiniteDraw (ℕ → GaussInt), W.size=V.size^j ∧ gr.twin W V ∧ gi.uniform W m g ∧ gr.agree P (gr.turn V i) W
+  set l := V.size^(j-(i+1)) with el
+  have h : 0<l := by rw [el];exact pow_pos.nat _ _ u.1
+  have v := gr.turn.uniform V m g u i
+  refine ⟨gr.copy (gr.turn V i) l,?_,⟨i,l,h,rfl⟩,gr.copy.uniform _ _ _ _ h v,?_⟩
+  · change (gr.turn V i).size*l=V.size^j
+    rw [gr.turn.size,el,←pow_add.nat]
+    have t : i+1+(j-(i+1))=j := by omega
+    rw [t]
+  intro r s a b ha hb;exact (ref _ l v.1 h r s a b ha hb).symm
+
++ gr.turn.pair (P : PeriodPair α) (ref : ms.refines P) (V : FiniteDraw (ℕ → GaussInt))
+    (m g : ℕ) (u : gi.uniform V m g) (i j : ℕ) (lt : i<j) :
+    ∃ W : FiniteDraw (ℕ → GaussInt), gr.twin W V ∧ gi.uniform W m g ∧ gr.joint m g (gr.copy W V.size) (gr.fresh W.size V) ∧
+      gr.agree P (gr.turn V i) (gr.copy W V.size) ∧ gr.turn V j=gr.fresh W.size V
+  obtain ⟨W,l,t,v,a⟩ := gr.align P ref V m g u i j lt
+  have pair := gr.joint.cols W.size m g V (fun b _ => W.run b) u (gr.copy.cols W V.size m g u.1 v)
+  refine ⟨W,t,v,pair,?_,?_⟩
+  · intro r s b d hb hd;rw [a r s b d hb hd,ref W _ v.1 u.1 r s b d hb hd]
+  rw [gr.turn.fresh V j (by omega),l]

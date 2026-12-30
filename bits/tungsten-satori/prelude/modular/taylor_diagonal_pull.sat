@@ -1,0 +1,41 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The unshifted flag uses only two scalar products. The action
+-- on coordinates transports it to the entire family of graphs.
+import modular.taylor_reduction
+
+-> tz.base (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ)
+    (z : α) (d : ℝ) (b c : σ) : Prop :=
+  ∀ t x y, C.H z t (C.J.add (U x) (V y)) ↔
+    t≤0 ∨ (t≤d ∧ A.mul b x=A.zero ∧ A.mul c y=A.zero) ∨ (x=A.zero ∧ y=A.zero)
+
+-> tz.pull (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ)
+    (L : σ → α → α) (z : α) : Prop :=
+  ∀ s t x y, C.H (L s z) t (C.J.add (U x) (V (A.add y (A.mul s x)))) ↔
+    C.H z t (C.J.add (U x) (V y))
+
++ tz.subtract (A : CommRing σ) (b x y : σ) :
+    A.mul b (sz.sub A y x)=A.zero ↔ A.mul b x=A.mul b y
+  have e : A.mul b y=A.add (A.mul b (sz.sub A y x)) (A.mul b x)
+    rw [←A.left_distrib];unfold sz.sub;rw [rz.undo]
+  constructor
+  · intro h;rw [h,A.zero_add] at e;rw [e]
+  intro h
+  apply sz.cancel A (A.mul b x);rw [A.add_comm,←e,A.add_comm _ A.zero,A.zero_add,h]
+
++ tz.zero (A : CommRing σ) (x y s : σ) :
+    (x=A.zero ∧ sz.sub A y (A.mul s x)=A.zero) ↔ (x=A.zero ∧ y=A.zero)
+  have w : sz.sub A y (A.mul s A.zero)=y
+    rw [CommRing.mul_zero A];unfold sz.sub
+    have h := rz.undo A y A.zero;rw [A.add_comm _ A.zero,A.zero_add] at h;exact h
+  constructor
+  · intro q;have h := q.2;rw [q.1,w] at h;exact ⟨q.1,h⟩
+  intro q;rw [q.1,w];exact ⟨rfl,q.2⟩
+
++ tz.binary (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ)
+    (L : σ → α → α) (z : α) (p u n : ℕ) (l r : σ) (d : ℝ)
+    (base : tz.base C A U V z d (sz.step A p u (n+1) l r) (sz.step A p u n l r))
+    (pull : tz.pull C A U V L z) (s : σ) (t : ℝ) (x y : σ) :
+    C.H (L s z) t (C.J.add (U x) (V y)) ↔ sz.binary A p u n l r s d t x y
+  have e := pull s t x (sz.sub A y (A.mul s x))
+  have k : A.add (sz.sub A y (A.mul s x)) (A.mul s x)=y := rz.undo A _ _
+  unfold tz.base at base;rw [k,base,tz.subtract A,tz.zero A] at e;exact e

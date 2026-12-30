@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- At multiplicity q each coarse level occupies q slots.
+-- An ordered family cannot lose any term if the totals agree.
+import arith
+
++ cz.blocks (f : ℕ → ℝ) (m q : ℕ) :
+    (∑ i<m*q, f i)=(∑ j<m, ∑ i<q, f (j*q+i))
+  induction m with j ih
+  · rw [zero_mul.nat,sum_below_zero,sum_below_zero]
+  have e : (j+1)*q=j*q+q := by ring
+  rw [succ_eq_add_one.nat,e,sum_below.split.real _ (j*q) q,ih,sum_below_succ]
+
++ cz.tight (f g : ℕ → ℝ) (m : ℕ) :
+    (∀ j<m, f j≤g j) → (∑ j<m, g j)≤(∑ j<m, f j) → ∀ j<m, f j=g j
+  induction m with h b j l m ih h b j l
+  · omega
+  have d : ∀ i<m, f i≤g i := by intro i p;exact h i (by omega)
+  have u := h m (by omega)
+  rw [succ_eq_add_one.nat,sum_below_succ,sum_below_succ] at b
+  by_cases p : j<m
+  · exact ih d (by linarith) j p
+  have eq : j=m := by omega
+  rw [eq];linarith [sum_le.real _ _ m d]
+
++ cz.repeat (f g : ℕ → ℝ) (m q : ℕ)
+    (l : ∀ j<m, ∀ i<q, f j≤g (j*q+i))
+    (t : (∑ i<m*q, g i)=(q:ℝ)*(∑ j<m, f j)) :
+    ∀ j<m, ∀ i<q, f j=g (j*q+i)
+  have s : ∀ j<m, (q:ℝ)*f j≤(∑ i<q, g (j*q+i))
+    intro j b;exact sum_below.const_le.real _ _ _ (l j b)
+  rw [cz.blocks,←sum_const_mul.real] at t
+  intro j b
+  have eq := cz.tight _ _ m s (by linarith) j b
+  apply cz.tight (fun _ => f j) (fun i => g (j*q+i)) q (l j b)
+  rw [sum_const.real];linarith

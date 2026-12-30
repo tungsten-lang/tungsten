@@ -1,0 +1,39 @@
+-- The negative adjoint of the divided flag-by-head block.
+-- Its rows are integral against the chosen class representative.
+import modular.hua_shear_classes
+import modular.graded_corrected_vector
+
+-> hua.frame_shear (b : ℕ) (q : ℂ) (U : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  complex.conj (complex.neg (complex.mul (complex.inv q) (U (b+j) i)))
+
++ hua.frame_shear.read (b : ℕ) (q : ℂ) (U : ℕ → ℕ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (w : ℂ → ℝ) (i j : ℕ) :
+    hua.read_offset b X (hua.frame_shear b q U) w i j=
+      complex.neg (complex.mul (complex.inv q) (cmat.mul b U (X w) (b+i) j))
+  have e : complex.neg (complex.mul (complex.inv q) (cmat.mul b U (X w) (b+i) j))=
+      complex.mul (complex.neg (complex.inv q)) (cmat.mul b U (X w) (b+i) j) := by ring
+  rw [e]
+  unfold hua.read_offset frame_ring.prod cmat.mul; rw [←csum.scale_left]
+  apply csum.congr; intro r hr
+  unfold cmat.adj hua.frame_shear; rw [complex.conj_conj]; ring
+
++ hua.frame_shear.integral (E : ℂ → Prop) (F : frame_ring.base E) (r b k : ℕ) (nf : cnf E r)
+    (q : ℂ) (mem : E q) (nz : q≠complex.zero) (U : ℕ → ℕ → ℂ)
+    (ue : ∀ i<k, ∀ j<b, E (U (b+i) j)) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (rep : fher.rep E b b X)
+    (val : ∀ w, cfin_place w → ∀ i<k, ∀ j<b,
+      w (complex.mul (complex.inv q) (cmat.mul b U (X w) (b+i) j))≤1) :
+    hua.shear E b k X (hua.frame_shear b q U)
+  have f : ∀ i<b, ∀ j<k, E (hua.frame_shear b q U i j)
+    intro i hi j hj
+    exact F.closed _ (F.field.1.2.2.2.1 _ (F.field.1.2.2.2.2 _ _ (F.field.2 q mem nz) (ue j hj i hi)))
+  have bar : ∀ i<k, ∀ j<b, E (cmat.adj (hua.frame_shear b q U) i j)
+    intro i hi j hj; exact F.closed _ (f j hj i hi)
+  have a := fher.rep.fixed E r k b nf _ bar
+  have m := fher.rep.mul E r k b b nf _ X a rep
+  refine ⟨f,?_⟩
+  intro i hi j hj
+  apply frame_ring.entry.of_rep E _ (m i hi j hj)
+  intro w fw; have h := val w fw i hi j hj
+  obtain ⟨p,pw⟩ := fw
+  have e := hua.frame_shear.read b q U X w i j
+  unfold hua.read_offset at e; rw [e,cpadic_place.neg p w pw]; exact h

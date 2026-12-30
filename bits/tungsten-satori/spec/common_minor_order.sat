@@ -1,0 +1,8 @@
+import modular.common_minor_order
+
+#axioms ktype.count.le
+#axioms ktype.rho
+#axioms ktype.refines.gap
+#axioms bframe.model.refines
+#axioms ktype.threshold.spec
+#axioms ktype.threshold.minor

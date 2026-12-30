@@ -1,0 +1,4 @@
+import modular.graded_partner_sum
+
+#axioms cuwa.cover_single
+#axioms cuwa.partner_sum

@@ -1,0 +1,6 @@
+import modular.paired_matrix_trace
+
+#axioms cmat.trace.middle
+#axioms cmat.trace.ends
+#axioms cmat.trace.paired
+#axioms cmat.frob.paired_integral

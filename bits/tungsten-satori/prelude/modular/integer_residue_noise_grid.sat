@@ -1,0 +1,29 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- V need only be uniform modulo m. Choose its index after
+-- fixing T, to obtain X=V+T with the requested new residue.
+import modular.integer_noise_quotient_grid
+import modular.integer_shear_partitions
+
++ ix.events (V : FiniteDraw ℤ) (q m n : ℕ) (p : 0<q) (pm : 0<m) (pn : 0<n)
+    (nd : ∃ d : ℕ, q=d*n) (v : rd.uniform V m) :
+    ix.grid (bx.sample V q).size (bx.event (bx.sample V q) m n) (bx.rest q n)
+  refine ⟨ix.lattice.rel (bx.sample V q) _ (bx.lat.group m n 0),ix.rest.rel q n,?_,?_⟩
+  · have a := (ix.blocks V.size q (ix.mod V m) p (ix.mod.flat V m pm v)).2.2.1
+    have e : ix.meet (ix.front (ix.mod V m) q) (bx.noise q)=bx.left V q m
+      funext i;funext j;unfold ix.meet ix.front ix.pull ix.mod bx.left bx.base;simp
+    rw [e,bx.regroup V q m n pn] at a;exact a
+  intro i hi j hj
+  obtain ⟨b,l,⟨a,g⟩,u⟩ := ix.last q n j (bx.last q i) p pn nd
+  obtain ⟨r,hr,c,z⟩ := ix.choose V m v (V.run (bx.base q i)+bx.bump q i-bx.bump q j)
+  obtain ⟨k,hk,d,y,w⟩ := ix.pack V.size q r b _ p hr l (mod_lt.nat j (q^6) (pow_pos.nat q 6 p))
+  have ew : bx.bump q k=bx.bump q j := w
+  refine ⟨k,hk,?_,ew.symm,by rw [y];exact u⟩
+  unfold bx.event;rw [bx.value,bx.value];simp;rw [ew,d,y]
+  exact ⟨⟨c,by linarith⟩,a,by linarith⟩
+
++ ix.project (D : GaussianDigits α) (Z : IntegerDigits α) (law : ix.model D Z)
+    (V : FiniteDraw ℤ) (q : ℕ) (h : 0<V.size) (p : 0<q) (P : ℕ → ℕ → Prop) (r : ix.rel P) :
+    Z.info (bx.sample V q).size (ix.front P q)=Z.info V.size P
+  have v := pow_pos.nat q 4 p;have u := pow_pos.nat q 6 p
+  have a : (bx.sample V q).size=V.size*q^4*q^6 := by rfl
+  unfold ix.front;rw [a,law.2.2 _ _ _ (mul_pos.nat _ _ h v) u (ix.pull.rel P (q^4) r),law.2.2 V.size _ P h v r]

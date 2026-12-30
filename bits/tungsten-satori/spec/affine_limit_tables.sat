@@ -1,0 +1,4 @@
+import modular.affine_limit_tables
+
+#axioms jz.table
+#axioms jz.tables

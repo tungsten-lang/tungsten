@@ -1,0 +1,10 @@
+import modular.gaussian_window_residues
+
+#axioms gi.residue.swap
+#axioms gi.residue.trans
+#axioms gi.residue.change
+#axioms gi.residue.sub
+#axioms gi.residue.reflect
+#axioms gi.residue.solve
+#axioms gi.sheets.single
+#axioms gi.sheets.unique

@@ -1,0 +1,3 @@
+import modular.adelic_frame_stabilizer
+
+#axioms fgl.frame_part.sub

@@ -1,0 +1,6 @@
+import modular.graded_same_head_discriminant
+
+#axioms cuwa.same_head.transition
+#axioms cuwa.same_head.discriminant
+#axioms cmat.coordinate_frame.full
+#axioms cuwa.same_head.full

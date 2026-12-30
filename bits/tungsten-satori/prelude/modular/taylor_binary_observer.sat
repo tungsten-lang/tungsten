@@ -1,0 +1,15 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The scalar equation suffices on the vertical coordinate.
+-- The horizontal equation cancels by scalar invariance.
+import modular.taylor_binary_ratio
+
++ rz.cross (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r) (B : σ → Prop) (ok : M.ok B) (q : ℕ) (x y z : σ)
+    (ratio : rz.ratio M.A q y z) (mem : B (rz.action M.A q 1 (rz.two x y))) :
+    B (M.A.J.add x z)
+  obtain ⟨v,w,f,g,e⟩ := rz.parts M o.1.1.1.1 o.1.2.2.2.1 q x y
+  obtain ⟨u,h⟩ := rz.divisible M o.1.2.2.2.1 2 (by omega) q z
+  have d : rz.diff M.A q 1 2 u=z := h
+  rw [e,ratio w u g d,←rz.distrib M.A o.1.1.1.1,rz.unit M E r o B ok 3 2 (by omega)] at mem
+  have p := (rz.unit M E r o B ok 1 2 (by omega) q (M.A.J.add v u)).mpr mem
+  rw [rz.distrib M.A o.1.1.1.1,f,d] at p;exact p

@@ -1,0 +1,5 @@
+import modular.directed_period_scaling
+
+#axioms amp.directed_sum.scale
+#axioms amp.schur_weight.balance
+#axioms amp.schur_weight.balanced

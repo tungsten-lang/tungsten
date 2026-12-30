@@ -1,0 +1,6 @@
+import modular.hua_translated_dual
+
+#axioms hua.frame_map.shift
+#axioms hua.dual_rows.shift
+#axioms hua.comparison.shift
+#axioms hua.comparison.translate

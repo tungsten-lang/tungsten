@@ -1,0 +1,92 @@
+-- Compare finite complex integrals through the row and column sums of a nonnegative matrix.
+import modular.product_quadrature_tests
+import number_theory.polya_vinogradov
+
++ csum.term_bound (n : ℕ) (f : ℕ → ℂ) (b : ℕ → ℝ) (le : ∀ i<n, complex.abs (f i)≤b i) :
+    complex.abs (csum n f)≤∑ i<n, b i
+  exact le_trans.real _ _ _ (csum.abs_le n f) (sum_le.real _ _ n le)
+
++ amp.quad.scale (n : ℕ) (X : ℕ → α) (a : ℕ → ℝ) (f : α → ℂ) (c : ℝ) :
+    amp.quad n X (fun i => c*a i) f=complex.mul (complex.of_real c) (amp.quad n X a f)
+  unfold amp.quad;rw [←csum.scale_left]
+  apply csum.congr;intro i hi;rw [complex.of_real_mul,complex.mul_assoc]
+
++ amp.quad.reweight (n : ℕ) (X : ℕ → α) (a b : ℕ → ℝ) (f : α → ℂ) :
+    complex.abs (complex.sub (amp.quad n X a f) (amp.quad n X b f))≤
+      ∑ i<n, |a i-b i|*complex.abs (f (X i))
+  unfold amp.quad;rw [←csum.sub]
+  apply csum.term_bound;intro i hi
+  have e : complex.sub (complex.mul (complex.of_real (a i)) (f (X i))) (complex.mul (complex.of_real (b i)) (f (X i)))=
+      complex.mul (complex.of_real (a i-b i)) (f (X i)) := by rw [complex.of_real_sub];ring
+  rw [e,complex.abs_mul,complex.abs_of_real];linarith
+
++ amp.quad.rows (n m : ℕ) (X : ℕ → α) (H : ℕ → ℕ → ℝ) (f : α → ℂ) :
+    amp.quad n X (fun i => ∑ j<m, H i j) f=
+      csum n (fun i => csum m (fun j => complex.mul (complex.of_real (H i j)) (f (X i))))
+  unfold amp.quad;apply csum.congr;intro i hi;rw [csum.scale_right,csum.of_real_eq]
+
++ amp.quad.move (n m : ℕ) (X : ℕ → α) (Y : ℕ → β) (H : ℕ → ℕ → ℝ)
+    (f : α → ℂ) (g : β → ℂ)
+    (nn : ∀ i<n, ∀ j<m, 0≤H i j) :
+    complex.abs (complex.sub (amp.quad n X (fun i => ∑ j<m, H i j) f) (amp.quad m Y (fun j => ∑ i<n, H i j) g))≤
+      ∑ i<n, ∑ j<m, H i j*complex.abs (complex.sub (f (X i)) (g (Y j)))
+  rw [amp.quad.rows n m X H f,amp.quad.rows m n Y (fun j i => H i j) g,csum.swap m n,←csum.sub]
+  apply csum.term_bound;intro i hi;rw [←csum.sub]
+  apply csum.term_bound;intro j hj
+  have e : complex.sub (complex.mul (complex.of_real (H i j)) (f (X i))) (complex.mul (complex.of_real (H i j)) (g (Y j)))=
+      complex.mul (complex.of_real (H i j)) (complex.sub (f (X i)) (g (Y j))) := by ring
+  rw [e,complex.abs_mul,complex.abs_of_real_nonneg _ (nn i hi j hj)];linarith
++ amp.quad.relative (n : ℕ) (X : ℕ → α) (a : ℕ → ℝ) (f : α → ℂ) (c : ℝ) (b : ℕ → ℝ)
+    (B δ : ℝ) (nn : ∀ i<n, 0≤a i) (nd : 0≤δ) (nb : 0≤B)
+    (bound : ∀ i<n, complex.abs (f (X i))≤B)
+    (err : ∀ i<n, f (X i)≠complex.zero → |c*a i-b i|≤δ*a i) :
+    complex.abs (complex.sub (complex.mul (complex.of_real c) (amp.quad n X a f)) (amp.quad n X b f))≤
+      δ*B*(∑ i<n, a i)
+  rw [←amp.quad.scale]
+  apply le_trans.real _ _ _ (amp.quad.reweight n X (fun i => c*a i) b f)
+  rw [←sum_const_mul.real];apply sum_le.real;intro i hi
+  by_cases z : f (X i)=complex.zero
+  · rw [z,complex.abs_zero,mul_zero.real]
+    exact mul_nonneg.real _ _ (mul_nonneg.real _ _ nd nb) (nn i hi)
+  have t := mul_le_mul.real _ _ _ _ (err i hi z) (bound i hi) (complex.abs_nonneg (f (X i))) (mul_nonneg.real _ _ nd (nn i hi))
+  nlinarith
+
++ amp.quad.transport (n m : ℕ) (X : ℕ → α) (Y : ℕ → β) (H : ℕ → ℕ → ℝ)
+    (f : α → ℂ) (g : β → ℂ) (δ : ℝ) (nd : 0≤δ)
+    (a : ℕ → ℝ) (nn : ∀ i<n, ∀ j<m, 0≤H i j)
+    (row : ∀ i<n, (∑ j<m, H i j)≤2*a i)
+    (near : ∀ i<n, ∀ j<m, H i j≠0 → complex.abs (complex.sub (f (X i)) (g (Y j)))≤δ) :
+    complex.abs (complex.sub (amp.quad n X (fun i => ∑ j<m, H i j) f) (amp.quad m Y (fun j => ∑ i<n, H i j) g))≤
+      2*δ*(∑ i<n, a i)
+  apply le_trans.real _ _ _ (amp.quad.move n m X Y H f g nn)
+  rw [←sum_const_mul.real];apply sum_le.real;intro i hi
+  have step : (∑ j<m, H i j*complex.abs (complex.sub (f (X i)) (g (Y j))))≤∑ j<m, H i j*δ
+    apply sum_le.real;intro j hj
+    by_cases z : H i j=0
+    · rw [z];linarith
+    exact mul_le_mul_of_nonneg_left.real _ _ _ (near i hi j hj z) (nn i hi j hj)
+  rw [sum_mul_const.real] at step
+  nlinarith [mul_le_mul_of_nonneg_right.real _ _ _ (row i hi) nd]
++ amp.quad.couple (n m : ℕ) (X : ℕ → α) (Y : ℕ → β) (a d : ℕ → ℝ)
+    (H : ℕ → ℕ → ℝ) (f : α → ℂ) (g : β → ℂ) (L B δ : ℝ)
+    (na : ∀ i<n, 0≤a i) (nd : ∀ j<m, 0≤d j) (nb : 0≤B) (ne : 0≤δ)
+    (nn : ∀ i<n, ∀ j<m, 0≤H i j)
+    (row : ∀ i<n, (∑ j<m, H i j)≤2*a i)
+    (left : ∀ i<n, f (X i)≠complex.zero → |a i-(∑ j<m, H i j)|≤δ*a i)
+    (right : ∀ j<m, g (Y j)≠complex.zero → |L*d j-(∑ i<n, H i j)|≤δ*d j)
+    (bf : ∀ i<n, complex.abs (f (X i))≤B)
+    (bg : ∀ j<m, complex.abs (g (Y j))≤B)
+    (near : ∀ i<n, ∀ j<m, H i j≠0 → complex.abs (complex.sub (f (X i)) (g (Y j)))≤δ) :
+    complex.abs (complex.sub (amp.quad n X a f) (complex.mul (complex.of_real L) (amp.quad m Y d g)))≤
+      δ*((B+2)*(∑ i<n, a i)+B*(∑ j<m, d j))
+  have err : ∀ i<n, f (X i)≠complex.zero → |1*a i-(∑ j<m, H i j)|≤δ*a i
+    intro i hi;rw [one_mul.real];exact left i hi
+  have l := amp.quad.relative n X a f 1 (fun i => ∑ j<m, H i j) B δ na ne nb bf err
+  have u : complex.of_real 1=complex.one := by apply complex.ext <;> simp
+  rw [u,complex.one_mul] at l
+  have t := amp.quad.transport n m X Y H f g δ ne a nn row near
+  have r := amp.quad.relative m Y d g L (fun j => ∑ i<n, H i j) B δ nd ne nb bg right
+  rw [complex.abs_sub_comm] at r
+  apply le_trans.real _ _ _ (complex.abs_sub_triangle (amp.quad n X a f) (amp.quad n X (fun i => ∑ j<m, H i j) f) (complex.mul (complex.of_real L) (amp.quad m Y d g)))
+  have s := complex.abs_sub_triangle (amp.quad n X (fun i => ∑ j<m, H i j) f) (amp.quad m Y (fun j => ∑ i<n, H i j) g) (complex.mul (complex.of_real L) (amp.quad m Y d g))
+  nlinarith

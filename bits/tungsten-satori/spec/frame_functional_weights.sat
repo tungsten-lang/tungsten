@@ -1,0 +1,5 @@
+import modular.frame_functional_weights
+
+#axioms cuwa.dual_equations.left
+#axioms cuwa.frame_rows.cancel
+#axioms cuwa.frame_functionals.weights

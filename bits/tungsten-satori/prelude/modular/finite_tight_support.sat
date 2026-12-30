@@ -1,0 +1,16 @@
+-- For counting weights, a tight tail of size below one is empty.
+import modular.tight_family_limit
+
++ cfam_abs.tight.counting (P : α → Prop)
+    (h : cfam_abs.tight P (fun _ _ => complex.one)) :
+    ∃ k L, cfam_list P k L ∧ ∀ a, P a → cfs.mem k L a
+  obtain ⟨k,L,list,N,tail⟩ := h (1/2) (by linarith)
+  refine ⟨k,L,list,?_⟩
+  intro a ha; by_contra no
+  have one : cfam_list (fun u => P u ∧ ¬cfs.mem k L u) 1 (fun _ => a)
+    constructor
+    · intro j hj; exact ⟨ha,no⟩
+    intro i hi j hj ne; exfalso; omega
+  have b := tail N (by omega) 1 (fun _ => a) one
+  rw [complex.abs_one_eq,sum_const.real,cast_one.real] at b
+  linarith

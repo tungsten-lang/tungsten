@@ -1,0 +1,6 @@
+import modular.rectangular_arch_cover
+
+#axioms fgl.arch.rectangle.near
+#axioms fgl.arch.rectangle.packing
+#axioms fgl.arch.rectangle.cover
+#axioms fgl.arch.rectangle.price

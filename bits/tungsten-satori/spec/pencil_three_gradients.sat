@@ -1,0 +1,4 @@
+import modular.pencil_three_gradients
+
+#axioms nz.torus
+#axioms nz.solve

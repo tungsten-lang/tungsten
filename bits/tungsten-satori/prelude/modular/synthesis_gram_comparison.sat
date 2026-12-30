@@ -1,0 +1,67 @@
+-- A uniform entry error costs the output dimension, independently of the number of shifts.
+import modular.synthesis_coefficients
+import algebra.embedded_operator_bound
+
++ cmat.pairing.uniform_entries (n : ℕ) (X : ℕ → ℕ → ℂ) (v : ℕ → ℂ) (h : ℝ)
+    (small : ∀ i<n, ∀ j<n, complex.abs (X i j)≤h) :
+    complex.abs (cmat.pairing n X v v)≤h*(∑ i<n, complex.abs (v i))^2
+  have e := cmat.pairing.entry_bound n X v v (fun i j => h) small
+  simp only [sum_const_mul.real] at e
+  rw [sum_mul_const.real] at e
+  apply le_trans.real _ _ _ e
+  rw [pow_two.real];nlinarith
+
++ amp.flat_coeff.error (k m : ℕ) (w : ℕ → ℝ) (g : ℕ → ℕ → ℂ) (nw : ∀ a<k, 0≤w a) (one : (∑ a<k, w a)=1)
+    (X : ℕ → ℕ → ℂ) (h : ℝ) (nh : 0≤h)
+    (small : ∀ p<k*m, ∀ q<k*m, complex.abs (X p q)≤h) :
+    complex.re (cmat.pairing (k*m) X (amp.flat_coeff m w g) (amp.flat_coeff m w g))≤
+      h*(m:ℝ)*amp.family_energy k m w g
+  have t := cmat.pairing.uniform_entries (k*m) X (amp.flat_coeff m w g) h small
+  have e := mul_le_mul_of_nonneg_left.real _ _ _ (amp.flat_coeff.l1 k m w g nw one) nh
+  rw [mul_assoc.real]
+  apply le_trans.real _ _ _ _ (le_trans.real _ _ _ t e)
+  exact le_trans.real _ _ _ (le_abs_self.real (complex.re (cmat.pairing (k*m) X (amp.flat_coeff m w g) (amp.flat_coeff m w g)))) (complex.re_abs_le (cmat.pairing (k*m) X (amp.flat_coeff m w g) (amp.flat_coeff m w g)))
++ amp.field_gram.compare (k m n s : ℕ) (w d e : ℕ → ℝ) (W V : ℕ → ℕ → ℕ → ℂ)
+    (R h : ℝ) (nh : 0≤h) (nw : ∀ a<k, 0≤w a) (one : (∑ a<k, w a)=1)
+    (small : ∀ p<k*m, ∀ q<k*m, complex.abs (complex.sub (amp.field_gram m n d W p q)
+      (complex.mul (complex.of_real R) (amp.field_gram m s e V p q)))≤h) (g : ℕ → ℕ → ℂ) :
+    (∑ i<n, d i*complex.norm_sq (amp.synthesis k m w W g i))≤
+      R*(∑ i<s, e i*complex.norm_sq (amp.synthesis k m w V g i))+h*(m:ℝ)*amp.family_energy k m w g
+  have err := amp.flat_coeff.error k m w g nw one (fun p q => complex.sub (amp.field_gram m n d W p q) (complex.mul (complex.of_real R) (amp.field_gram m s e V p q))) h nh small
+  rw [cmat.pairing_sub_forms (k*m) (amp.field_gram m n d W) (fun p q => complex.mul (complex.of_real R) (amp.field_gram m s e V p q)),cmat.pairing.scale_form (k*m) (complex.of_real R) (amp.field_gram m s e V),amp.field_gram.pairing,amp.field_gram.pairing,←complex.of_real_mul] at err
+  simp at err;linarith
++ amp.field_gram.node (m : ℕ) (W : ℕ → α → ℕ → ℂ) (z : α) (p q : ℕ) :
+    amp.field_gram m 1 (fun _ => 1) (fun a _ => W a z) p q=
+      complex.mul (amp.flat_fields m W z p) (complex.conj (amp.flat_fields m W z q))
+  unfold amp.field_gram amp.moment amp.flat_fields
+  have one : (1:ℕ)=0+1 := by decide
+  rw [one,csum.succ,csum.zero,complex.zero_add]
+  have u : complex.of_real 1=complex.one := by apply complex.ext <;> simp
+  rw [u,complex.one_mul]
+
++ amp.synthesis.node_compare (k m : ℕ) (w : ℕ → ℝ) (W : ℕ → α → ℕ → ℂ) (x y : α) (h : ℝ) (nh : 0≤h)
+    (nw : ∀ a<k, 0≤w a) (one : (∑ a<k, w a)=1)
+    (small : ∀ p<k*m, ∀ q<k*m, complex.abs (complex.sub
+      (complex.mul (amp.flat_fields m W x p) (complex.conj (amp.flat_fields m W x q)))
+      (complex.mul (amp.flat_fields m W y p) (complex.conj (amp.flat_fields m W y q))))≤h)
+    (g : ℕ → ℕ → ℂ) :
+    complex.norm_sq (amp.synthesis k m w W g x)≤complex.norm_sq (amp.synthesis k m w W g y)+h*(m:ℝ)*amp.family_energy k m w g
+  have step : ∀ p<k*m, ∀ q<k*m, complex.abs (complex.sub (amp.field_gram m 1 (fun _ => 1) (fun a _ => W a x) p q)
+      (complex.mul (complex.of_real 1) (amp.field_gram m 1 (fun _ => 1) (fun a _ => W a y) p q)))≤h
+    intro p hp q hq
+    have u : complex.of_real 1=complex.one := by apply complex.ext <;> simp
+    rw [amp.field_gram.node m W x,amp.field_gram.node m W y,u,complex.one_mul];exact small p hp q hq
+  have b := amp.field_gram.compare k m 1 1 w (fun _ => 1) (fun _ => 1) (fun a _ => W a x) (fun a _ => W a y) 1 h nh nw one step g
+  have t : (1:ℕ)=0+1 := by decide
+  rw [t,sum_below_succ,sum_below_zero,sum_below_succ,sum_below_zero] at b
+  unfold amp.synthesis at b ⊢;linarith
++ amp.grid_bound.gram_transfer (F : AmpRule α) (k m n : ℕ) (w d : ℕ → ℝ) (W : ℕ → α → ℕ → ℂ)
+    (Y : ℕ → α) (b : ℕ → ℝ) (B R h : ℝ) (nr : 0≤R) (nh : 0≤h) (nw : ∀ a<k, 0≤w a) (one : (∑ a<k, w a)=1)
+    (bound : amp.grid_bound k m n w d (fun a i => W a (Y i)) B)
+    (small : ∀ p<k*m, ∀ q<k*m, complex.abs (complex.sub (amp.field_gram m F.size b (fun a i => W a (F.point i)) p q)
+      (complex.mul (complex.of_real R) (amp.field_gram m n d (fun a i => W a (Y i)) p q)))≤h) :
+    F.synthesis_bound k m w W b (R*B+h*(m:ℝ))
+  apply amp.grid_bound.transfer_error F k m n w d W Y b B R (h*(m:ℝ)) nr bound
+  intro g
+  have e := amp.field_gram.compare k m F.size n w b d (fun a i => W a (F.point i)) (fun a i => W a (Y i)) R h nh nw one small g
+  unfold amp.synthesis at e ⊢;exact e

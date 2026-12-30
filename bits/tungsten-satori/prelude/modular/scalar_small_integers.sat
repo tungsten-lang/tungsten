@@ -1,0 +1,31 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- SmallIntegers.lean, exists_nearlyUniformBelow. The constant
+-- depends only on the digit depth and the common degree budget.
+import modular.scalar_shear_step
+
++ vx.wide (B : ScalarStage α β γ δ ε) (r d j q C : ℕ) (s : vx.stages B r d)
+    (jr : j≤r) (p : 0<q) (w : B.base≤q^2) : vx.below B j q C
+  have a := pow_le_pow_left.nat B.base (q^2) j (by omega) w
+  have b := pow_le_pow_right.nat q (2*j) (4*j) (by omega) (by omega)
+  rw [pow_mul.nat] at b
+  exact vx.start B j q C s.1 (s.2.2.1 j jr) p (by omega)
+
++ vx.down (B : ScalarStage α β γ δ ε) (r d j C c : ℕ) (s : vx.stages B r d)
+    (jr : j<r) (l : 2+2^(4*j+4)≤C) (b : 2*(c+d)≤C)
+    (lower : ∀ q, c<q → vx.below B j q c) (fuel : ℕ) :
+    ∀ q, C<q → B.base≤fuel+q → vx.below B (j+1) q C
+  induction fuel with q p h f ih q p h
+  · exact vx.wide B r d (j+1) q C s (by omega) (by omega) (by nlinarith)
+  by_cases w : B.base≤q^2
+  · exact vx.wide B r d (j+1) q C s (by omega) (by omega) w
+  have up := ih (2*q) (by omega) (by omega)
+  exact vx.step B r d j q C c s jr (by omega) (by omega) (by omega) b up (lower q (by omega))
+
++ vx.small_integers (W : ι → ScalarStage α β γ δ ε) (r d j : ℕ) :
+    ∃ c : ℕ, ∀ k, vx.stages (W k) r d → j≤r → ∀ q, c<q → vx.below (W k) j q c
+  induction j with i ih
+  · use 0;intro k s l q p
+    exact vx.start (W k) 0 q 0 s.1 (s.2.2.1 0 l) p (by simp)
+  obtain ⟨c,h⟩ := ih
+  use 2*(c+d)+2+2^(4*i+4);intro k s l q p
+  exact vx.down (W k) r d i (2*(c+d)+2+2^(4*i+4)) c s (by omega) (by omega) (by omega) (h k s (by omega)) (ScalarStage.base (W k)) q p (by omega)

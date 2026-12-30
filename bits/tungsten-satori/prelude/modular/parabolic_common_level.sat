@@ -1,0 +1,30 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Use one level large enough for every bounded weight.
+import modular.parabolic_section_coordinates
+
++ bz.rescale (c t : ℝ) (p : 0<c) : c*(t/c)=t
+  field_simp <;> linarith
+
++ bz.cover (C : SectionChart α σ) (K : ResidueCone α) (h : bz.base C K)
+    (n : ℕ) (X : ℕ → α) (b : bz.weights C.U n X) (c : ℝ) (p : 0<c) :
+    ∃ M : ℕ, bz.range C.J C.H n X c (fun _ => M)
+  have a : ∀ i<n, ∃ r, bz.bound C.J C.H (X i) r
+    intro i hi;exact (h.2.2.1 (X i)).mp (b i hi)
+  obtain ⟨r,k⟩ := tx.select n (fun i t => bz.bound C.J C.H (X i) t) 0 a
+  obtain ⟨M,u⟩ := bz.common n (fun i => c*r i)
+  refine ⟨M,?_⟩;intro i hi
+  apply bz.larger _ _ _ _ _ (k i hi)
+  nlinarith [u i hi,bz.rescale c (M:ℝ) p]
+
++ bz.room (J : TaylorModule σ) (H : α → ℝ → σ → Prop)
+    (n : ℕ) (X : ℕ → α) (c : ℝ) (p : 0<c) (M : ℕ)
+    (m : bz.range J H n X c (fun _ => M))
+    (L : ℕ → ℕ) (a : ∀ i<n, M≤L i) : bz.range J H n X c L
+  intro i hi
+  apply bz.larger _ _ _ _ _ (m i hi)
+  nlinarith [bz.rescale c (M:ℝ) p,bz.rescale c (L i:ℝ) p,(cast_le.real M (L i)).mpr (a i hi)]
+
++ bz.offset (d : ℝ) (b : 0≤d) : ∃ i : ℕ, d≤(i:ℝ) ∧ (i:ℝ)≤d+1
+  obtain ⟨j,p,q⟩ := nat_floor.exists d b
+  rw [cast_add.real,cast_one.real] at q
+  refine ⟨j+1,?_,?_⟩ <;> rw [cast_add.real,cast_one.real] <;> linarith

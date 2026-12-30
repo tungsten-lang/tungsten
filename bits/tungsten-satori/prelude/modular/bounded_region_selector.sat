@@ -1,0 +1,43 @@
+-- Keep the prescribed region as first priority. Outside it, choose
+-- in the first box that meets the orbit.
+import modular.least_radius_selector
+import modular.cell_region_choice
+
+-> amp.region_first (A : β → Prop) (B : ℕ → β → Prop) (S : β → Prop) : β :=
+  if ∃ x, S x ∧ A x then choice (fun x => S x ∧ A x) else choice (amp.first_box B S)
+
++ amp.region_first.spec (A : β → Prop) (B : ℕ → β → Prop) (S : β → Prop)
+    (ne : ∃ x, S x) : S (amp.region_first A B S)
+  unfold amp.region_first
+  by_cases h : ∃ x, S x ∧ A x
+  · rw [if_pos h]; exact (choice.spec _ h).1
+  rw [if_neg h]; exact (choice.spec _ (amp.first_box.exists B S ne)).1
+
++ amp.region_first.cell (A : β → Prop) (B : ℕ → β → Prop)
+    (U : α → Prop) (one : α) (pull : α → β → β) (y : β)
+    (cell : amp.cell U one pull (amp.region_first A B) y)
+    (hit : ∃ a, U a ∧ A (pull a y)) : A y
+  obtain ⟨a,u,p⟩ := hit
+  have ex : ∃ x, amp.orbit U pull y x ∧ A x := ⟨pull a y,⟨a,u,by rfl⟩,p⟩
+  have eq := cell.1
+  unfold amp.region_first at eq; rw [if_pos ex] at eq
+  have h := (choice.spec (fun x => amp.orbit U pull y x ∧ A x) ex).2
+  rw [eq] at h; exact h
+
++ amp.region_first.bound (A : β → Prop) (B : ℕ → β → Prop)
+    (mono : ∀ m n, m≤n → ∀ u, B m u → B n u) (r : ℕ) (inside : ∀ u, A u → B r u)
+    (U : α → Prop) (one : α) (pull : α → β → β) (y : β)
+    (cell : amp.cell U one pull (amp.region_first A B) y)
+    (n : ℕ) (hit : ∃ a, U a ∧ B n (pull a y)) : B (r+n) y
+  obtain ⟨a,u,p⟩ := hit
+  have mem : amp.orbit U pull y (pull a y) := ⟨a,u,by rfl⟩
+  have eq := cell.1
+  unfold amp.region_first at eq
+  by_cases h : ∃ x, amp.orbit U pull y x ∧ A x
+  · rw [if_pos h] at eq
+    have v := (choice.spec (fun x => amp.orbit U pull y x ∧ A x) h).2
+    rw [eq] at v; exact mono r (r+n) (by omega) y (inside _ v)
+  rw [if_neg h] at eq
+  have v := (choice.spec _ (amp.first_box.exists B (amp.orbit U pull y) ⟨pull a y,mem⟩)).2 n ⟨pull a y,mem,p⟩
+  rw [eq] at v
+  obtain ⟨k,le,b⟩ := v; exact mono k (r+n) (by omega) y b

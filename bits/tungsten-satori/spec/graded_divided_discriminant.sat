@@ -1,0 +1,4 @@
+import modular.graded_divided_discriminant
+
+#axioms cuwa.divided_rows.squeeze
+#axioms cuwa.divided_lattice.bound

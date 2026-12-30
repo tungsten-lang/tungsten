@@ -1,0 +1,32 @@
+-- Two denominators suffice for an error measured before
+-- and after multiplication by an additional rectangular matrix.
+import modular.finite_rectangular_approximation
+import modular.graded_marked_projection
+
++ frame_ring.error_products (E : ℂ → Prop) (F : frame_ring.base E) (b k h : ℕ)
+    (J X R : (ℂ → ℝ) → ℕ → ℕ → ℂ) (α β : ℂ) (nz : complex.mul α β≠complex.zero)
+    (c : frame_ring.entry E (fun _ => β))
+    (left : frame_ring.matrix E b b (fun w => cmat.scalar_multiple α (J w)))
+    (err : frame_ring.matrix E b k (fun w => cmat.scalar_multiple (complex.inv (complex.mul α β)) (X w)))
+    (right : frame_ring.matrix E k h (fun w => cmat.scalar_multiple β (R w))) :
+    frame_ring.matrix E b k (frame_ring.prod b J X) ∧
+    frame_ring.matrix E b h (frame_ring.prod k (frame_ring.prod b J X) R)
+  set T := frame_ring.prod b (fun w => cmat.scalar_multiple α (J w))
+    (fun w => cmat.scalar_multiple (complex.inv (complex.mul α β)) (X w)) with hT
+  have t : frame_ring.matrix E b k T
+    rw [hT]; exact frame_ring.matrix.mul E F b b k _ _ left err
+  have eq : ∀ w i j, complex.mul β (T w i j)=frame_ring.prod b J X w i j
+    intro w i j; rw [hT]; unfold frame_ring.prod
+    rw [cmat.scalar_multiple_mul,cmat.mul_scalar_multiple]
+    have s : ∀ a b d x : ℂ, complex.mul b (complex.mul a (complex.mul d x))=complex.mul (complex.mul (complex.mul a b) d) x
+      intro a b d x; ring
+    rw [s,complex.mul_inv_cancel _ nz,complex.one_mul]
+  constructor
+  · have a : frame_ring.matrix E b k (fun w i j => complex.mul β (T w i j))
+      intro i hi j hj; exact frame_ring.entry.mul E F _ _ c (t i hi j hj)
+    exact frame_ring.matrix.match_rect E b k _ _ a (by intro w fw i hi j hj; exact eq w i j)
+  have p := frame_ring.matrix.mul E F b k h _ _ t right
+  apply frame_ring.matrix.match_rect E b h _ _ p
+  intro w fw i hi j hj; unfold frame_ring.prod
+  rw [cmat.mul_scalar_multiple,←cmat.scalar_multiple_mul]
+  apply cmat.mul_congr_left; intro l hl; exact eq w i l

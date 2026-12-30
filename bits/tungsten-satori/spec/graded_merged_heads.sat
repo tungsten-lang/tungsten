@@ -1,0 +1,5 @@
+import modular.graded_merged_heads
+
+#axioms cuwa.unscaled_disc.spec
+#axioms cuwa.same_head.symm
+#axioms cuwa.head_mass.merge

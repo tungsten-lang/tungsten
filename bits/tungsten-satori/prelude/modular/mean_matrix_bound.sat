@@ -1,0 +1,33 @@
+-- A tail bound for the squared matrix norm also controls the mean.
+import modular.mean_trace_energy
+import modular.frobenius_midpoint
+
++ ltest.matrix.frob_tail (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (n : ℕ) (X : ℕ → ℕ → ℕ → ℂ) (C : ℝ) (k : ℕ)
+    (bd : ∀ t, k≤t → cmat.frob_norm_sq n (X t)≤C) :
+    cmat.frob_norm_sq n (ltest.matrix L X)≤C
+  have b : ∀ i<n, ∀ j<n, ∃ B, ∀ t, complex.abs (X t i j)≤B
+    intro i hi j hj
+    set M := ∑ t<k, complex.abs (X t i j) with hm
+    have nn : 0≤M := by rw [hm];apply sum_nonneg.real;intro t ht;exact complex.abs_nonneg _
+    have cp : 0≤C := by linarith [complex.norm_sq_nonneg (X k i j),cmat.frob_ge_entry n (X k) i hi j hj,bd k (by omega)]
+    use M+C+1;intro t
+    by_cases small : t<k
+    · have a : complex.abs (X t i j)≤M
+        rw [hm];exact single_le_sum.real (fun v => complex.abs (X v i j)) k t (by intro v hv;exact complex.abs_nonneg _) small
+      linarith
+    have a := le_trans.real _ _ _ (cmat.frob_ge_entry n (X t) i hi j hj) (bd t (by omega))
+    rw [←complex.abs_sq] at a;nlinarith
+  have z := ltest.avg.hs L h n X b
+  have range : ∀ t, k≤t → 0≤cmat.hs_norm_sq n n (X t) ∧ cmat.hs_norm_sq n n (X t)≤C
+    intro t ht;exact ⟨cmat.hs_norm_sq_nonneg n n _,bd t ht⟩
+  exact le_trans.real _ _ _ z (ltest.avg.eventual L h _ C k range)
+
++ ltest.matrix.frob_limit (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (n : ℕ) (X : ℕ → ℕ → ℕ → ℂ) (C : ℝ)
+    (bd : ∀ ε : ℝ, 0<ε → ∃ k : ℕ, ∀ t, k≤t → cmat.frob_norm_sq n (X t)≤C+ε) :
+    cmat.frob_norm_sq n (ltest.matrix L X)≤C
+  by_contra no
+  obtain ⟨k,u⟩ := bd ((cmat.frob_norm_sq n (ltest.matrix L X)-C)/2) (by linarith)
+  have b := ltest.matrix.frob_tail L h n X _ k u
+  linarith

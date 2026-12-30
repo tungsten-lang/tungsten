@@ -1,0 +1,6 @@
+import modular.compact_torus_character
+
+#axioms ktype.diag.compact
+#axioms ktype.torus.compact
+#axioms ktype.right
+#axioms ktype.character

@@ -1,0 +1,44 @@
+-- The witnesses need not be rational. Move them by a field
+-- automorphism extending the embedding on the matrix entries.
+import modular.graded_link_whole
+import modular.embedded_hermitian_isometry
+
++ cuwa.common_flag.map (n b : ℕ) (A B : ℕ → ℕ → ℂ) (f : ℂ → ℂ) (aut : cfield_aut f)
+    (eq : cmat.eq_on n (cmat.map f A) B) (z : ℂ) (j : ℕ) (h : cuwa.common_flag n b A z j) :
+    cuwa.common_flag n b B (f z) j
+  obtain ⟨y,one,supp,image⟩ := h
+  refine ⟨fun i => f (y i),?_,?_,?_⟩
+  · rw [one,aut.1]
+  · intro i hi out; rw [supp i hi out,cfield_aut.zero f aut]
+  intro i hi out
+  have read : cmat.apply n B (fun t => f (y t)) i=f (cmat.apply n A y i)
+    unfold cmat.apply; rw [cfield_aut.csum f aut]; apply csum.congr; intro l hl
+    have e : f (A i l)=B i l := eq i hi l hl
+    rw [aut.2.2.1,e]
+  have id : f (cmat.id i j)=cmat.id i j
+    unfold cmat.id; by_cases same : i=j
+    · rw [if_pos same,aut.1]
+    rw [if_neg same,cfield_aut.zero f aut]
+  rw [read,image i hi out,aut.2.2.1,id]
+
++ cuwa.common_flag.embedded (p N n b k d : ℕ) (len : n=b+(2*k+1))
+    (H A : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (a : fgl.isometry (cm_field p N) n H A)
+    (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)
+    (tail : ∀ j, b+d≤j → j≤b+k → cuwa.common_flag n b A z j)
+    (ok : ctp.field_ok p N) (t : ℕ) (ht : t<euler_totient N) :
+    ∃ w, complex.mul w (complex.conj w)=complex.one ∧
+      ∀ j, b+d≤j → j≤b+k → cuwa.common_flag n b (ckgp.emb_fam p N A t) w j
+  by_cases full : k<d
+  · refine ⟨z,unit,?_⟩; intro j lo hi; omega
+  have field := cm_field.subfield p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have mem := cuwa.common_flag.mem (cm_field p N) field n b k len H A sig a z unit (tail (b+k) (by omega) (by omega))
+  have star := cm_field.conj_closed p N ok.prime ok.d4 ok.N1_pos ok.not_dvd z mem
+  have f := ctp.emb_aut p N t ok ht
+  have eq : cmat.eq_on n (cmat.map (cm_gal_aut p N (ctp.place N t)) A) (ckgp.emb_fam p N A t)
+    intro i hi j hj; exact (ctp.emb_eq_aut p N t ok ht _ (a.1.1 i hi j hj)).symm
+  refine ⟨cm_gal_aut p N (ctp.place N t) z,?_,?_⟩
+  · have e : cm_gal_aut p N (ctp.place N t) (complex.conj z)=complex.conj (cm_gal_aut p N (ctp.place N t) z)
+      rw [←ctp.emb_eq_aut p N t ok ht _ star,←ctp.emb_eq_aut p N t ok ht _ mem,clus.emb_conj p N t ok ht z mem]
+    rw [←e,←f.2.2.1,unit,f.1]
+  intro j lo hi
+  exact cuwa.common_flag.map n b A _ _ f eq z j (tail j lo hi)

@@ -1,0 +1,4 @@
+import modular.local_pair_factorization
+
+#axioms ktype.avg.pair
+#axioms ktype.avg.factor

@@ -1,0 +1,59 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- For von Mangoldt coefficients the rough part is a principal character.
+-- It is enough to check coprimality on prime powers.
+import modular.rational_prime_weights
+import finite_field
+
+-> pcount.principal (Q : ℕ) : DChar := DChar.mk (fact Q) (dchar.principal (fact Q))
+
++ pcount.principal.valid (Q : ℕ) (p : 2≤Q) : dchar.valid (pcount.principal Q)
+  have e : fact 2=2 := by decide
+  have a := fact_le_fact 2 Q p;rw [e] at a
+  have h : 1≤fact Q := by omega
+  exact ⟨h,dchar.principal_is_char (fact Q) a⟩
+
++ pcount.principal.trivial (Q : ℕ) : dchar.is_trivial (pcount.principal Q)
+  intro a h
+  have v : zmod.is_unit (fact Q) a := h
+  unfold pcount.principal;simp;unfold dchar.principal;rw [if_pos v]
+
++ pcount.principal.prim (Q : ℕ) (p : 2≤Q) : dchar.prim (pcount.principal Q)=dchar.trivial_one
+  have h : dchar.induced_by (pcount.principal Q) dchar.trivial_one
+    constructor
+    · have v : 1∣fact Q := (dvd.iff_exists 1 (fact Q) (by decide)).mpr ⟨fact Q,by ring⟩
+      exact v
+    intro a ha;exact pcount.principal.trivial Q a ha
+  exact dchar.prim_eq _ (pcount.principal.valid Q p) _ dchar.trivial_one_is_primitive h
+
++ pcount.factor (i : ℕ) (pos : 0<i) : ∀ Q : ℕ, i≤Q → i∣fact Q
+  intro Q;induction Q with h k ih h
+  · omega
+  rw [succ_eq_add_one.nat,fact_succ]
+  by_cases le : i≤k
+  · exact dvd.mul_left_nat i _ _ pos (ih le)
+  have e : k+1=i := by omega
+  rw [e];exact (dvd.iff_exists i (i*fact k) pos).mpr ⟨fact k,by rfl⟩
+
++ pcount.unit_iff (Q m : ℕ) (power : is_prime_power m) :
+    zmod.is_unit (fact Q) m ↔ pcount.rough Q m
+  rw [zmod.is_unit_iff_no_common_prime _ _ (fact_pos Q)]
+  constructor
+  · intro h
+    have spec := min_fac.spec m power.1
+    have pr := min_fac.prime m power.1
+    have a : Q<min_fac m
+      by_contra bad
+      exact h _ pr (pcount.factor (min_fac m) (by linarith [spec.1]) Q (by omega)) spec.2.2.1
+    exact ⟨min_fac m,a,spec.2.1,pr,spec.2.2.1⟩
+  intro hit i pi di dv
+  have big := (ladder.base_prime Q m hit power).1
+  obtain ⟨p,j,hp,hj,eq⟩ := (is_prime_power.iff m).mp power
+  rw [eq,min_fac.of_prime_pow p j hp hj] at big
+  rw [eq] at dv
+  have div := prime_dvd_of_dvd_pow.nat i p j pi dv
+  have two := pi.1;have pp := hp.1
+  have le := le_of_dvd.nat p i (by omega) div
+  have same : i=p
+    by_contra ne;exact hp.2 i (by omega) two div
+  rw [same] at di
+  exact prime.not_dvd_fact_lt p ⟨hp.1,by intro a b h;exact prime_dvd_mul.nat p a b hp h⟩ Q big di

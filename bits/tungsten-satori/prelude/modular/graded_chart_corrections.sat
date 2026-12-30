@@ -1,0 +1,24 @@
+-- Corrections from the common subspace do not enter the pairing
+-- on the final columns, even if the two corrections differ.
+import modular.matrix_gram_corrections
+import modular.graded_chart_difference
+
++ cuwa.isometry_difference.shift (n h m : ℕ) (G P Q S Y Z R H C : ℕ → ℕ → ℂ)
+    (u : cmat.is_unitary n G P) (v : cmat.is_unitary n G Q)
+    (e : ∀ i<h, ∀ j<n, cmat.mul n P S j i=cmat.mul n Q S j i) (i j : ℕ) :
+    let X := cuwa.madd (cmat.mul h S Z) (cmat.mul m Y H) in
+    let W := cuwa.madd (cmat.mul h S R) (cmat.mul m Y C) in
+    cuwa.isometry_difference n G P Q X W i j=
+      cmat.mul m (cmat.adj H) (cmat.mul m (cuwa.isometry_difference n G P Q Y Y) C) i j
+  set W := cuwa.madd (cmat.mul h S R) (cmat.mul m Y C) with hW
+  have left : ∀ t<h, cmat.cross_gram n (cuwa.mixed n G P Q) S W t j=complex.zero
+    intro t ht; rw [←cuwa.isometry_difference.form]
+    exact cuwa.isometry_difference.agree n G P Q S W v t j (e t ht)
+  have right : ∀ t<h, cmat.cross_gram n (cuwa.mixed n G P Q) (cmat.mul m Y H) S i t=complex.zero
+    intro t ht; rw [←cuwa.isometry_difference.form]
+    exact cuwa.isometry_difference.right n G P Q _ S u i t (e t ht)
+  have post : cmat.cross_gram n (cuwa.mixed n G P Q) Y (cmat.mul m Y C)=cmat.mul m (cuwa.isometry_difference n G P Q Y Y) C
+    rw [cuwa.isometry_difference.form]; funext r; funext s; exact cmat.cross_gram.post n m _ Y Y C r s
+  rw [cuwa.isometry_difference.form n G P Q (cuwa.madd (cmat.mul h S Z) (cmat.mul m Y H)) W]
+  rw [cmat.cross_gram.remove_left n h _ S _ W Z i j left,hW,cmat.cross_gram.remove_right n h _ S _ _ R i j right]
+  rw [cmat.cross_gram.pre,post]

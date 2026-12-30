@@ -1,0 +1,4 @@
+import modular.sample_cut_partition
+
+#axioms amp.node.restrict
+#axioms amp.node.sum

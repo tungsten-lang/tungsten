@@ -1,0 +1,42 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Two adjacent intervals (c,pc], (pc,p²c]. Their maps may depend
+-- on the dimension and the base height. Low sheet k corresponds to
+-- high sheet step p k. There is no movement law in these hypotheses.
+import modular.period_strip_layer
+import modular.period_central_removal
+
+-> pw.charts (D : GaussianDigits α) (Z : GaussianStrips α) (p g : ℕ) (c : ℝ)
+    (F G : FiniteDraw (ℕ → GaussInt) → (ℕ → ℕ → ℝ → ℝ) → α) : Prop :=
+  ∀ V τ r, τ<2 → ∀ w, stair.allowed r w →
+    F V (pw.embed τ 1 w)=Z.point V g τ c w ∧
+    G V (pw.embed τ 1 w)=Z.point V g (gi.step p τ) ((p:ℝ)*c) w ∧
+    F V (pw.embed τ c w)=D.scale c (Z.point V g τ c w)
+
+-> pw.order (D : GaussianDigits α) (p g : ℕ)
+    (F : FiniteDraw (ℕ → GaussInt) → (ℕ → ℕ → ℝ → ℝ) → α) : Prop :=
+  ∀ V r, gi.uniform V (p^r) g → ∀ a b, pw.ok r a → pw.ok r b →
+    (∀ j k u, a j k u≤b j k u) → ∀ y, gi.observer D y → D.pair p (F V a) y≤D.pair p (F V b) y
+
+-> pw.model (D : GaussianDigits α) (Z : GaussianStrips α) (p : ℕ) : Prop :=
+  ∀ g : ℕ, 0<g → ∀ c : ℝ, 0<c → ∃ F G, pw.charts D Z p g c F G ∧
+    pw.side D p g c F ∧ pw.side D p g c G ∧ pw.order D p g F ∧
+    ∀ V r, gi.uniform V (p^(r+r)) g → pw.together D p r (F V) (G V)
+
++ pw.same_mod (D : GaussianDigits α) (Z : GaussianStrips α) (p : ℕ) (model : pw.model D Z p) :
+    gi.same_mod D Z p
+  intro V W g r pg hv con τ ht s ps w h y hy
+  obtain ⟨F,G,charts,lo,_,_,_⟩ := model g pg s ps
+  have a := pw.embed.under τ r s s w (by linarith) (by linarith) h
+  have e := lo.1 V W r hv con _ a y
+  rw [(charts V τ r ht w h).2.2,(charts W τ r ht w h).2.2] at e
+  exact e
+
++ pw.box_cap (D : GaussianDigits α) (Z : GaussianStrips α) (p : ℕ) (model : pw.model D Z p) :
+    gi.box_cap D Z p
+  intro V W g r pg hv hw det τ ht s R ps nr w h b y hy
+  obtain ⟨F,G,charts,lo,_,mono,_⟩ := model g pg s ps
+  have a := pw.embed.ok τ r s w (by linarith) h
+  have z : pw.ok r (pw.flat r R) := pw.add.ok r _ _ (pw.blank.ok r) (pw.const R nr)
+  have l := mono W r hw _ _ a z (pw.embed.le τ r s R w nr h b) y hy
+  rw [(charts W τ r ht w h).2.2,lo.2.1 V W r hv hw det R nr] at l
+  exact l

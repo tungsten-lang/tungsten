@@ -1,0 +1,23 @@
+-- Annihilation by a set of columns passes to every column
+-- expressed in those generators.
+import algebra.frame_transport
+
++ cmat.adj_span_zero (n m : ℕ) (A F C W : ℕ → ℕ → ℂ)
+    (i r j : ℕ) (expr : ∀ x<n, A x i=cmat.mul m F C x r)
+    (zero : ∀ t<m, cmat.mul n (cmat.adj F) W t j=complex.zero) :
+    cmat.mul n (cmat.adj A) W i j=complex.zero
+  have e : cmat.mul n (cmat.adj A) W i j=cmat.mul n (cmat.mul m (cmat.adj C) (cmat.adj F)) W r j
+    unfold cmat.mul; apply csum.congr; intro x hx
+    have eq : cmat.adj A i x=cmat.mul m (cmat.adj C) (cmat.adj F) r x
+      rw [←cmat.adj_mul]; unfold cmat.adj; rw [expr x hx]
+    unfold cmat.mul at eq; rw [eq]
+  rw [e,cmat.mul_rect_assoc]
+  unfold cmat.mul; apply csum.zero_of_all_zero; intro t ht
+  have h := zero t ht; unfold cmat.mul at h; rw [h,complex.mul_zero]
+
++ cmat.unitary.pull_column (n : ℕ) (H A X Y : ℕ → ℕ → ℂ) (unit : cmat.is_unitary n H A)
+    (j : ℕ) (image : ∀ t<n, cmat.mul n A X t j=Y t j)
+    (i : ℕ) (hi : i<n) :
+    cmat.mul n (cmat.adj A) (cmat.mul n H Y) i j=cmat.mul n H X i j
+  rw [←cmat.mul_assoc,←cmat.mul_congr_right n _ _ Y i j image,←cmat.mul_assoc]
+  exact cmat.mul_congr_left n _ H X i j (unit i hi)

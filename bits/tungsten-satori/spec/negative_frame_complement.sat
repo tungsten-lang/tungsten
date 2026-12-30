@@ -1,0 +1,9 @@
+import modular.negative_frame_complement
+
+#axioms cmat.negative_frame.regular
+#axioms cmat.negative_frame.split
+#axioms cmat.row_constraints.positive
+#axioms cmat.pairing.flip
+#axioms cmat.pairing.difference
+#axioms cdot.lower
+#axioms cmat.negative_frame.control

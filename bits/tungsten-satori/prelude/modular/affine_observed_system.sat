@@ -1,0 +1,32 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Apply saturation and the test bounds on the same
+-- sections whose generated spans we observe.
+import modular.affine_observed_flags
+
+-> iz.grid (C : SectionChart α σ) (U : UnitPencil α δ) (G : τ → σ → Prop)
+    (r : (σ → Prop) → ℝ) (V : δ → α) (n : ℕ) (s : ℕ → ℕ) (c : ℝ) : Prop :=
+  ∀ X, bz.weights (az.grid C.H C.U c) n X →
+    ∀ L, bz.range C.J C.H n X c L → ∃ S : SectionRanks τ,
+      S.n=n ∧ S.L=L ∧ cz.system S ∧ iz.reads S C G r ∧
+      (∀ d v, C.span d (bz.gamma C.J C.H n X c L d) v ↔ G (S.span d) v) ∧
+      ∀ A, cz.flag S A → ∃ w, cz.lift S C U G r V s X c A w
+
++ iz.supply (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : iz.model P E r) (o : ez.ready P E r)
+    (C : SectionChart α σ) (U : UnitPencil α δ) (V : δ → α)
+    (z : C.span=iz.span P E r) (u : bz.base C U.U) (l : bz.linear C) (w : ez.stable P C)
+    (n : ℕ) (s : ℕ → ℕ) (c : ℝ) (p : 0<c)
+    (g : ez.grid P E C U (iz.view P E r) r V n s c) :
+    iz.grid C U (iz.view P E r) r V n s c
+  intro X x L m
+  obtain ⟨a,j,h⟩ := g X x L m
+  have v : ez.valid P C U.U X c L n := ⟨u,l,w,p,x,m⟩
+  have d := ez.coarse_list P C U.U X c L n v
+  have q := dz.provide P.B _ (ez.supply P E r o _ L n d a j)
+  refine ⟨ez.coarse P E C X c L n a,by rfl,by rfl,q,?_,?_,?_⟩
+  · intro i a1 y t l1;exact iz.rank P E r b C w i a1 y t l1
+  · intro i y;exact iz.specialize P E r b C U.U z X c L n v i y
+  intro A f;obtain ⟨y,k,i⟩ := h A f
+  obtain ⟨t,e,g1,g2,g3,g4⟩ := k
+  have tests := ez.tests P E r o C U s X c L n v a A y i
+  exact ⟨y,t,e,g1,g2,g3,g4,dz.tests P.B _ U s X _ c A y tests⟩

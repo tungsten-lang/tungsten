@@ -1,0 +1,4 @@
+import modular.pencil_local_mean
+
+#axioms nz.mean
+#axioms nz.integral

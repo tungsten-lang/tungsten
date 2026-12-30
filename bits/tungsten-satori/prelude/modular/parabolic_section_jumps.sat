@@ -1,0 +1,47 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Convert the span formula to actual values off the
+-- three marks. R is the common integer bound in scale c.
+import modular.parabolic_section_value_growth
+
+-> bz.rows (C : SectionChart α σ) (X : ℕ → α) (y z : α) (c : ℝ)
+    (i : ℕ) (t : ℝ) (v : σ) : Prop :=
+  C.H (if i<3 then X i else if i=3 then y else z) (t/c) v
+
++ bz.three (R : ℕ) : bz.top 3 (fun _ => R)=3*(R:ℝ)
+  have e : (3:ℕ)=0+1+1+1 := by omega
+  unfold bz.top;rw [e,sum_below_succ,sum_below_succ,sum_below_succ,sum_below_zero];ring
+
++ bz.jumps (C : SectionChart α σ) (P : UnitPencil α δ)
+    (j : bz.base C P.U) (a : bz.linear C) (b : bz.ranks C)
+    (V : δ → α) (s : ℕ → ℕ) (X : ℕ → α) (g : δ) (q : bz.grad P 3 s X g)
+    (c : ℝ) (p : 0<c) (tab : bz.table C P V 3 s c)
+    (l : bz.weights (az.grid C.H C.U c) 3 X)
+    (R : ℕ) (f : bz.range C.J C.H 3 X c (fun _ => R)) (z : α) :
+    az.jumps C.J (bz.rows C X (V g) z c) R
+  have old : ∀ t v, bz.rows C X (V g) z c 3 t v ↔
+      v=C.J.zero ∨ ∃ d : ℕ, t≤3*(R:ℝ)-(d:ℝ) ∧ C.span d (bz.gamma C.J C.H 3 X c (fun _ => R) d) v
+    intro t v;have u := (tab X l g q).2 _ f (t/c) v
+    rw [bz.rescale c t p,bz.three] at u
+    unfold bz.rows;simp;exact u
+  constructor
+  · intro t v w nz
+    obtain e | r := (old t v).mp w
+    · by_contra bad;exact nz e
+    obtain ⟨d,u,v1⟩ := r
+    refine ⟨by linarith [cast_nonneg.real d],?_⟩
+    intro k hk
+    have y : (d:ℝ)<((k+1:ℕ):ℝ) := by linarith
+    have i := (cast_lt.real d (k+1)).mp y
+    have to := old (3*(R:ℝ)-(k:ℝ)) v;apply to.mpr
+    right;exact ⟨d,by linarith [(cast_le.real d k).mpr (by omega)],v1⟩
+  intro k v w
+  have u : bz.at_zero C X c R k v
+    obtain e | r := (old (3*(R:ℝ)-(k:ℝ)) v).mp w
+    · rw [e];exact bz.zero C P.U j a X c R k
+    obtain ⟨d,h,t⟩ := r
+    have i := (cast_le.real d k).mp (by linarith)
+    apply bz.pad_values C P.U j a X c R v k d i
+    exact bz.generate C P.U j a b X c p (fun _ => R) d _ (by rfl) v t
+  obtain ⟨x,kx,xv⟩ := u
+  refine ⟨x,?_,xv⟩;intro i hi n hn
+  unfold bz.rows;rw [if_pos hi];exact kx i hi n hn

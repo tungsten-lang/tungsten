@@ -1,0 +1,6 @@
+import modular.matrix_peak_neighborhood
+
+#axioms cdot.half_test
+#axioms cmat.tends.shrinking
+#axioms cmat.neighborhood
+#axioms cmat.neighborhood.all

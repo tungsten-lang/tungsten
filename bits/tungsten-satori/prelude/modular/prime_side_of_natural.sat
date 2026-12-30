@@ -1,0 +1,48 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Two-rung primeSide_le_of_nat. The full sheet sum is retained in the
+-- integer hypothesis. A uniform O(n+m+1) bound suffices for each fixed u.
+import modular.integer_quadratic_limit
+import modular.two_sheet_prime_sum
+import modular.two_scale_prime_bound
+
+-> ladder.degree (q x n m : ℝ) : ℝ := mellin.main_mass q*(n+m*x)*(n+m)
+-> ladder.loss (u n m : ℝ) : ℝ := n^2*(u+log 2)+exp u*m^2*(2*u+log 2)
+
+-> ladder.integer_bound (q : ℝ) (Q d : ℕ) (op : ℕ → ℕ → ℕ) (Λ : ℕ → ℕ → ℝ) (C : ℝ) : Prop :=
+  ∀ σ<d, ∀ u : ℝ, log (2*q)≤u → ∃ T : ℝ, 0≤T ∧ ∀ n m : ℕ, ladder.large T (n:ℝ) (m:ℝ) →
+    ladder.side q (exp u) Q d op Λ n m σ≤ladder.degree q (exp u) (n:ℝ) (m:ℝ)+C*ladder.loss u (n:ℝ) (m:ℝ)
+
++ ladder.of_natural (q : ℝ) (Q d : ℕ) (op : ℕ → ℕ → ℕ) (Λ : ℕ → ℕ → ℝ) (C : ℝ)
+    (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (unit : ∀ γ<d, op γ 0=γ)
+    (whole : ladder.integer_bound q Q d op Λ C) (σ : ℕ) (hs : σ<d) (u : ℝ) (far : log (2*q)≤u)
+    (b : ℝ) (pos : 0<b) :
+    b*pcount.smooth q Q (Λ σ) (exp u)≤mellin.main_mass q*(1+b*exp u)*(1+b)+
+      C*((u+log 2)+exp u*b^2*(2*u+log 2))
+  obtain ⟨T,z,h⟩ := whole σ hs u far
+  have scale : 1≤exp u := by linarith [exp_ge_one_add u,log_nonneg (2*q) (by linarith)]
+  set L := (∑ k<nat_floor (2*q*exp u)+1, if pcount.rough Q k then |Λ σ k| else 0)*(2*q-1) with val
+  have v : ∀ n m : ℕ, ladder.large T (n:ℝ) (m:ℝ) →
+      0≤(mellin.main_mass q+C*(u+log 2))*(n:ℝ)^2+
+        (mellin.main_mass q*(1+exp u)-pcount.smooth q Q (Λ σ) (exp u))*(n:ℝ)*(m:ℝ)+
+        (mellin.main_mass q*exp u+C*exp u*(2*u+log 2))*(m:ℝ)^2+L*((m:ℝ)+(n:ℝ)+1)
+    intro n m ok
+    have w := h n m ok
+    rw [ladder.side.eq_stack q (exp u) Q d op Λ n m σ p scale cut unit hs] at w
+    unfold ladder.degree ladder.loss at w
+    have e := pcount.stack.error q Q (Λ σ) (exp u) m n p (exp_pos u)
+    have a := (abs_le.real _ _).mp e
+    rw [val];linarith [a.1]
+  linarith [ladder.quadratic _ _ _ _ _ z v b pos]
+
+-- The map into the finite table may repeat sheets. This keeps the range
+-- restriction explicit while allowing arbitrary external names.
++ ladder.cs (q : ℝ) (Q d : ℕ) (op : ℕ → ℕ → ℕ) (Λ : ℕ → ℕ → ℝ) (C : ℝ)
+    (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (unit : ∀ γ<d, op γ 0=γ)
+    (whole : ladder.integer_bound q Q d op Λ C) (name : α → ℕ) (inside : ∀ a, name a<d)
+    (id : α) (rev : α → α) : pcount.two.cs q Q (fun a => Λ (name a)) id rev C
+  intro a u far b pos
+  have scale : 1≤exp u := by linarith [exp_ge_one_add u,log_nonneg (2*q) (by linarith)]
+  have diag := pcount.smooth.zero q Q (Λ (name id)) 1 (by linarith) (by linarith) (by nlinarith)
+  have ix : 1/exp u≤1 := by apply (div_le_iff.real _ _ _ (exp_pos u)).mpr;linarith
+  have back := pcount.smooth.zero q Q (Λ (name (rev a))) (1/exp u) (by linarith) (one_div_pos.real _ (exp_pos u)) (by nlinarith)
+  rw [diag,back];linarith [ladder.of_natural q Q d op Λ C p cut unit whole (name a) (inside a) u far b pos]

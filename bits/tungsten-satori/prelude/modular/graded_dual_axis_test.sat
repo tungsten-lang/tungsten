@@ -1,0 +1,26 @@
+-- At the selected places the level is a unit. Only the
+-- head and central coefficients of the monomial basis occur.
+import modular.graded_dual_head_placement
+import number_theory.nf_residue
+
++ cuwa.dual_test.back (n b k l : ℕ) (w : ℂ → ℝ) (pw : cpadic_place l w)
+    (p c : ℂ) (pn : p≠complex.zero) (unit : w (complex.conj p)=1) (int : w c≤1)
+    (σ : ℕ → ℕ) (x : ℕ → ℂ) (head : ∀ j<b, x j=complex.one)
+    (mid : w (complex.inv (x (b+k)))≤1) :
+    cuwa.dual_test n b k w p c complex.one (cuwa.back σ x)
+  intro i hi j hj; rw [complex.one_mul]
+  apply nfres.add_le l w pw _ _ 1
+  · apply cpadic_place.mul_le_one l w pw
+    · unfold cuwa.back; by_cases eq : i=σ j
+      · rw [if_pos eq,head j hj,complex.inv_one,cpadic_place.one l w pw]; linarith
+      rw [if_neg eq,cpadic_place.zero l w pw]; linarith
+    unfold cuwa.last_scale; by_cases last : j+1=b
+    · rw [if_pos last,complex.conj_inv p pn,cpadic_place.inv l w pw _ (complex.conj_ne_zero p pn),unit]; norm_num
+    rw [if_neg last,complex.conj_one,cpadic_place.one l w pw]; linarith
+  apply cpadic_place.mul_le_one l w pw
+  · unfold cuwa.back; by_cases eq : i=σ (b+k)
+    · rw [if_pos eq]; exact mid
+    rw [if_neg eq,cpadic_place.zero l w pw]; linarith
+  unfold cuwa.last_entry; by_cases last : j+1=b
+  · rw [if_pos last]; exact int
+  rw [if_neg last,cpadic_place.zero l w pw]; linarith

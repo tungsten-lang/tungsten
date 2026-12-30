@@ -1,0 +1,3 @@
+import modular.finite_partition_triples
+
+#axioms ix.triple

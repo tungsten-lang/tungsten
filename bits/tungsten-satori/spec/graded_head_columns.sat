@@ -1,0 +1,5 @@
+import modular.graded_head_columns
+
+#axioms cuwa.head_multiplier.cancel
+#axioms cuwa.head_integral.monomial
+#axioms cuwa.head_integral.reindex

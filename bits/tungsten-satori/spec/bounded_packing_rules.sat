@@ -1,0 +1,6 @@
+import modular.bounded_packing_rules
+
+#axioms packing.windowed.exists
+#axioms packing.windowed.positive
+#axioms packing.windowed.probability
+#axioms packing.windowed.bound

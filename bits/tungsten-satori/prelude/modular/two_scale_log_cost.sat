@@ -1,0 +1,43 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Logarithmic error in CastelnuovoSeveri. Work in coordinates n, exp(u/2)*m.
+import modular.prime_side_of_natural
+
++ ladder.entropy (z h a b : ℝ) (pz : 0<z) (ph : 0<h) (pa : 0<a) (pb : 0<b) (size : z≤h*(a+b)) :
+    b^2*log (z/b)≤b^2*h+b*a
+  have ab : 0<a+b := by linarith
+  have e := (log_le_log _ _ pz (mul_pos.real _ _ ph ab)).mpr size
+  rw [log_mul _ _ ph ab] at e
+  have v := log_le_sub_one ((a+b)/b) (div_pos.real _ _ ab pb)
+  rw [log_div _ _ ab pb] at v
+  have w : log (z/b)≤h+((a+b)/b-1)
+    rw [log_div _ _ pz pb];linarith [log_le_sub_one h ph]
+  have eq : b^2*((a+b)/b-1)=b*a := by field_simp <;> nlinarith
+  linarith [mul_le_mul_of_nonneg_left.real _ _ _ w (sq_nonneg.real b)]
+
++ ladder.log_cost (c u n m : ℝ) (pc : 1≤c) (pu : 1≤u) (pn : 0<n) (pm : 0<m) :
+    n^2+exp u*m^2≤ladder.loss u n m ∧
+    n^2*log (c*u*(n+m)/n)+exp u*m^2*log (c*u*(n+m)/m)≤(c+1)*ladder.loss u n m
+  set r := exp (u/2) with er
+  have pr : 1≤r := by rw [er];linarith [exp_ge_one_add (u/2)]
+  have sq : exp u=r*r := by rw [er,←exp_add];congr 1;ring
+  have h : 0<c*u := by nlinarith
+  have p := mul_pos.real _ (n+m) h (by linarith)
+  have rm : 0<r*m := by nlinarith
+  have grow : n+m≤n+r*m := by nlinarith
+  have bound := mul_le_mul_of_nonneg_left.real _ _ (c*u) grow (by linarith)
+  have a := ladder.entropy _ _ _ _ p h rm pn (by linarith)
+  have b := ladder.entropy _ _ _ _ p h pn rm bound
+  rw [log_div _ _ p rm,log_mul _ _ (by linarith) pm] at b
+  have log_r : log r=u/2 := by rw [er,log_exp]
+  rw [log_r] at b
+  have k := log_nonneg 2 (by linarith)
+  have t := sq_nonneg.real n
+  have v := sq_nonneg.real (r*m)
+  have ub : n^2*u+r*r*m^2*(2*u)≤ladder.loss u n m
+    unfold ladder.loss;rw [sq];nlinarith
+  rw [sq]
+  constructor
+  · nlinarith
+  rw [log_div _ _ p pm]
+  have scale := mul_le_mul_of_nonneg_left.real _ _ c ub (by linarith)
+  linarith [mul_nonneg.real (c*u) _ (by linarith) v,sq_nonneg.real (n-r*m),mul_le_mul_of_nonneg_left.real _ _ _ pu v,mul_le_mul_of_nonneg_left.real _ _ _ pu t]

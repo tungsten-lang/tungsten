@@ -1,0 +1,22 @@
+-- A bound on row masses at all sufficiently late times controls
+-- the squared norm of the whole limiting table.
+import modular.block_row_mass
+import modular.finite_link_witness
+
++ l2.table.mean_rows (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (M n m T : ℕ) (A : ℕ → ℕ → ℕ → ℕ → ℂ) (w C : ℝ) (pos : 0<w)
+    (bd : ∀ t, T≤t → ∃ B : ℕ → ℕ → ℝ,
+      (∀ s<M, ∀ i<n, (∑ j<n, l2.block_size m i j (A t s))≤B s i) ∧
+      w*(∑ s<M, ∑ i<n, (B s i)^2)≤C) :
+    w*(∑ s<M, ∑ x<n*m, ∑ y<n*m, complex.norm_sq (L (fun t => A t s x y)))≤C
+  have b : ∀ t, T≤t → l2.energy (M*(n*m)*(n*m)) (l2.table (n*m) (A t))≤C/w
+    intro t ht; obtain ⟨B,mass,price⟩ := bd t ht
+    rw [l2.table.energy]
+    apply le_trans.real _ _ _ (l2.table.row_mass M n m (A t) B mass)
+    apply (le_div_iff.real _ _ _ pos).mpr; rw [mul_comm.real]; exact price
+  have e := l2.energy.mean_tail L h (M*(n*m)*(n*m)) T (fun t => l2.table (n*m) (A t)) (C/w) b
+  rw [mul_comm.real]
+  apply (le_div_iff.real _ _ _ pos).mp
+  rw [←l2.table.energy M (n*m) (fun s x y => L (fun t => A t s x y))]
+  unfold l2.table at e ⊢
+  exact e

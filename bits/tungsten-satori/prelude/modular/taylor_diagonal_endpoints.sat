@@ -1,0 +1,55 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Every negative cut imposes the same digit tests. Boundedness
+-- of the middle weight therefore supplies its entire zero level.
+import modular.taylor_vertical_refinement
+
++ sz.negative_cut (D : DigitRing σ) (p u n : ℕ) (a d l : ℝ) (hd : 0<d) (hl : l<0)
+    (x : σ) (h : pz.level D (fun i t => d*wx.row p u a n i t) l x) (e : ℝ) :
+    pz.level D (fun i t => d*wx.row p u a n i t) e x
+  intro i t pt q;apply h i t pt
+  obtain k | k := rz.bit p u n i a t
+  · rw [k];linarith
+  rw [k];linarith
+
++ sz.full (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ)
+    (F : α → ℝ → σ → σ → Prop) (z y : α) (p u n : ℕ) (a d : ℝ) (mask : ℝ → σ)
+    (hd : 0<d)
+    (pair : oz.pair (F z) (pz.level (pz.system A p mask))
+      (fun i x => d*wx.row p u a (n+1) i x) (fun i x => d*wx.row p u a n i x))
+    (mid : ∀ l x v, F y l x v ↔ F z l (A.add x v) v)
+    (dm : rz.dual C A U V F y)
+    (onto : ∀ v, ∃ x w, v=C.J.add (U x) (V w)) (bound : ∃ L, bz.bound C.J C.H y L) :
+    ∀ v, C.H y 0 v
+  obtain ⟨L,b⟩ := bound
+  intro v;obtain ⟨x,w,e⟩ := onto v;rw [e]
+  have test := (dm (-L) x w).mp ((b (-L) (C.J.add (U x) (V w))).1 (by linarith))
+  have t := (dm 0 x w).mpr;apply t
+  intro l hl x0 y0 m
+  apply test (-L-1) (by linarith) x0 y0
+  rw [mid,pair l] at m;rw [mid,pair (-L-1)]
+  exact ⟨sz.negative_cut _ p u (n+1) a d l hd hl _ m.1 _,sz.negative_cut _ p u n a d l hd hl _ m.2 _⟩
+
++ sz.cases (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ)
+    (F : α → ℝ → σ → σ → Prop) (z y w : α) (p u n : ℕ) (a d : ℝ) (mask : ℝ → σ)
+    (hd : 0<d)
+    (pair : oz.pair (F z) (pz.level (pz.system A p mask))
+      (fun i x => d*wx.row p u a (n+1) i x) (fun i x => d*wx.row p u a n i x))
+    (s : σ) (sh : ∀ l x v, F w l x v ↔ F z l (A.add x (A.mul s v)) v)
+    (dm : rz.dual C A U V F y) (dw : rz.dual C A U V F w)
+    (bound : ∃ L, bz.bound C.J C.H y L) (t : ℝ) (x v : σ)
+    (h : C.H w t (C.J.add (U x) (V v))) :
+    C.J.add (U x) (V v)=C.J.zero ∨ t≤0 ∨
+      t≤d ∧ sz.row A (sz.test A p u (n+1) a d mask) (sz.test A p u n a d mask) s x v
+  by_cases top : d<t
+  · left;obtain ⟨L,b⟩ := bound
+    have q := (b (L+1) (C.J.add (U x) (V v))).2;apply q (by linarith)
+    have f := (dm (L+1) x v).mpr;apply f
+    intro h0 hl x0 y0 _
+    have g := (dw t x v).mp h d top x0 y0
+    rw [sh,pair d] at g
+    exact g ⟨rz.high _ p u (n+1) a d hd _,rz.high _ p u n a d hd _⟩
+  right;by_cases lo : t≤0
+  · left;exact lo
+  right;refine ⟨by linarith,?_⟩
+  intro i j f k;have g := (dw t x v).mp h 0 (by linarith) i j
+  rw [sh,pair 0] at g;exact g ⟨f,k⟩

@@ -1,0 +1,72 @@
+-- A test supported in two windows has almost the same sum on
+-- largest separated lists in each, even when their lengths differ.
+import modular.unequal_packing_sums
+
++ packing.top.common_part (C D : α → Prop) (E : α → α → Prop) (n m : ℕ) (F G : ℕ → α)
+    (sym : ∀ x y, D x → D y → E x y → E y x)
+    (h : packing.list C E n F) (l : packing.list D E m G) (q : packing.top D E m)
+    (f : α → ℂ) (δ : ℝ) (nn : 0≤δ)
+    (inside : ∀ x, C x → f x≠complex.zero → D x)
+    (test : ∀ x y, C x → D y → E x y → complex.abs (complex.sub (f x) (f y))≤δ)
+    (L : ℂ → ℝ) (bd : ∀ z, L z≤complex.abs z) (sub : ∀ x y, L (complex.sub x y)=L x-L y) :
+    (∑ i<n, max (L (f (F i))) 0)≤(∑ i<m, max (L (f (G i))) 0)+(∑ i<n, δ)
+  have pos : ∀ x, 0<max (L (f x)) 0-δ → max (L (f x)) 0=L (f x)
+    intro x a;by_cases b : 0≤L (f x)
+    · exact max_eq_left.real _ _ b
+    rw [max_eq_right.real (L (f x)) 0 (by linarith)] at a;linarith
+  have u : (∑ i<n, (max (L (f (F i))) 0-δ))≤∑ j<m, max (L (f (G j))) 0
+    apply packing.top.between C D E n m F G sym h l q (fun x => x) (by intro x y hx hy e;exact e) (fun x => max (L (f x)) 0-δ) (fun x => max (L (f x)) 0)
+    · intro x hx;apply le_max_right.real
+    · intro x hx a;apply inside x hx;intro z
+      have w := bd (f x);rw [pos x a] at a
+      rw [z,complex.abs_zero] at w;rw [z] at a;linarith
+    intro x y hx hy a e
+    have v := bd (complex.sub (f x) (f y));rw [sub] at v
+    rw [pos x a];linarith [test x y hx hy e,le_max_left.real (L (f y)) 0]
+  rw [sum_sub.real] at u;linarith
+
++ packing.top.common_signed (C D : α → Prop) (E : α → α → Prop) (n m : ℕ) (F G : ℕ → α)
+    (s : ∀ x y, C x → C y → E x y → E y x) (r : ∀ x y, D x → D y → E x y → E y x)
+    (h : packing.list C E n F) (l : packing.list D E m G) (p : packing.top C E n) (q : packing.top D E m)
+    (f : α → ℂ) (δ : ℝ) (nn : 0≤δ)
+    (a : ∀ x, C x → f x≠complex.zero → D x)
+    (b : ∀ x, D x → f x≠complex.zero → C x)
+    (test : ∀ x y, C x → D y → E x y → complex.abs (complex.sub (f x) (f y))≤δ)
+    (rev : ∀ x y, D x → C y → E x y → complex.abs (complex.sub (f x) (f y))≤δ)
+    (L : ℂ → ℝ) (bd : ∀ z, |L z|≤complex.abs z) (sub : ∀ x y, L (complex.sub x y)=L x-L y) :
+    (∑ i<n, L (f (F i)))-(∑ j<m, L (f (G j)))≤(∑ i<n, δ)+(∑ j<m, δ)
+  have pos : ∀ z, L z≤complex.abs z := by intro z;exact ((abs_le.real _ _).mp (bd z)).2
+  have neg : ∀ z, -(L z)≤complex.abs z := by intro z;linarith [((abs_le.real _ _).mp (bd z)).1]
+  have d : ∀ x y, -(L (complex.sub x y))= -(L x)- -(L y) := by intro x y;rw [sub];ring
+  have u := packing.top.common_part C D E n m F G r h l q f δ nn a test L pos sub
+  have v := packing.top.common_part D C E m n G F s l h p f δ nn b rev (fun z => -(L z)) neg d
+  rw [packing.parts n (fun i => L (f (F i))),packing.parts m (fun j => L (f (G j)))]
+  linarith
+
++ packing.top.common_coord (C D : α → Prop) (E : α → α → Prop) (n m : ℕ) (F G : ℕ → α)
+    (s : ∀ x y, C x → C y → E x y → E y x) (r : ∀ x y, D x → D y → E x y → E y x)
+    (h : packing.list C E n F) (l : packing.list D E m G) (p : packing.top C E n) (q : packing.top D E m)
+    (f : α → ℂ) (δ : ℝ) (nn : 0≤δ)
+    (a : ∀ x, C x → f x≠complex.zero → D x)
+    (b : ∀ x, D x → f x≠complex.zero → C x)
+    (test : ∀ x y, C x → D y → E x y → complex.abs (complex.sub (f x) (f y))≤δ)
+    (rev : ∀ x y, D x → C y → E x y → complex.abs (complex.sub (f x) (f y))≤δ)
+    (L : ℂ → ℝ) (bd : ∀ z, |L z|≤complex.abs z) (sub : ∀ x y, L (complex.sub x y)=L x-L y) :
+    |(∑ i<n, L (f (F i)))-(∑ j<m, L (f (G j)))|≤(∑ i<n, δ)+(∑ j<m, δ)
+  have u := packing.top.common_signed C D E n m F G s r h l p q f δ nn a b test rev L bd sub
+  have v := packing.top.common_signed D C E m n G F r s l h q p f δ nn b a rev test L bd sub
+  apply (abs_le.real _ _).mpr;constructor <;> linarith
+
++ packing.top.common_complex (C D : α → Prop) (E : α → α → Prop) (n m : ℕ) (F G : ℕ → α)
+    (s : ∀ x y, C x → C y → E x y → E y x) (r : ∀ x y, D x → D y → E x y → E y x)
+    (h : packing.list C E n F) (l : packing.list D E m G) (p : packing.top C E n) (q : packing.top D E m)
+    (f : α → ℂ) (δ : ℝ) (nn : 0≤δ)
+    (a : ∀ x, C x → f x≠complex.zero → D x)
+    (b : ∀ x, D x → f x≠complex.zero → C x)
+    (test : ∀ x y, C x → D y → E x y → complex.abs (complex.sub (f x) (f y))≤δ)
+    (rev : ∀ x y, D x → C y → E x y → complex.abs (complex.sub (f x) (f y))≤δ) :
+    complex.abs (complex.sub (csum n (fun i => f (F i))) (csum m (fun j => f (G j))))≤2*((∑ i<n, δ)+(∑ j<m, δ))
+  have x := packing.top.common_coord C D E n m F G s r h l p q f δ nn a b test rev complex.re complex.re_abs_le (by intro u v;simp)
+  have y := packing.top.common_coord C D E n m F G s r h l p q f δ nn a b test rev complex.im complex.im_abs_le (by intro u v;simp)
+  apply le_trans.real _ _ _ (complex.abs_le_re_im (complex.sub (csum n (fun i => f (F i))) (csum m (fun j => f (G j)))))
+  simp;linarith

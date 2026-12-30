@@ -1,0 +1,33 @@
+-- After changing the origin, inversion uses the chosen basis only
+-- on the input columns. The comparison chart acts on the output.
+import modular.right_chart_translation
+import modular.bessel_orbit_moment
+
++ bframe.matrix.intertwine (n : ℕ) (W P : ℕ → ℕ → ℂ) (w : cmat.det n W≠complex.zero) :
+    cmat.eq_on n (cmat.mul n (bframe.matrix n W P) W) (cmat.mul n W P)
+  intro i hi j hj
+  unfold bframe.matrix cmat.in_basis
+  rw [cmat.cancel_right_entries n (cmat.mul n W (chsp.trunc n P)) (cmat.inv n W) W (cmat.inv_mul_eq_id n W w) i j hj]
+  apply cmat.mul_congr_right; intro k hk; exact chsp.trunc.eq n P k hk j hj
+
++ bframe.matrix.inverse_action (n : ℕ) (W P : ℕ → ℕ → ℂ) (w : cmat.det n W≠complex.zero)
+    (z : cmat.det n (bframe.matrix n W P)≠complex.zero) :
+    cmat.eq_on n (cmat.mul n (cmat.mul n (cmat.inv n (bframe.matrix n W P)) W) P) W
+  intro i hi j hj
+  rw [cmat.mul_assoc]
+  have e := bframe.matrix.intertwine n W P w
+  rw [cmat.mul_congr_right n (cmat.inv n (bframe.matrix n W P)) (cmat.mul n W P) (cmat.mul n (bframe.matrix n W P) W) i j (fun k hk => (e k hk j hj).symm)]
+  exact cmat.solve_left_entry n (cmat.inv n (bframe.matrix n W P)) (bframe.matrix n W P) W (cmat.inv_mul_eq_id n _ z) i j hi
+
++ bframe.orbit.translated_inverse (n : ℕ) (W B L Y : ℕ → ℕ → ℂ)
+    (w : cmat.det n W≠complex.zero) (t : cmat.det n (cmat.mul n B W)≠complex.zero)
+    (z : cmat.det n (bframe.orbit n W Y L)≠complex.zero)
+    (q : cmat.det n (cmat.mul n L (cuwa.right_chart n (cmat.mul n B W) Y))≠complex.zero) :
+    cmat.eq_on n (cmat.inv n (cmat.mul n L (cuwa.right_chart n (cmat.mul n B W) Y)))
+      (cmat.mul n B (cmat.mul n (cmat.inv n (bframe.orbit n W Y L)) W))
+  apply cuwa.right_chart.recover n L Y (cmat.mul n B W) _ t q
+  intro i hi j hj
+  rw [cmat.mul_assoc]
+  apply cmat.mul_congr_right; intro k hk
+  unfold bframe.orbit at z ⊢
+  exact bframe.matrix.inverse_action n W (cmat.mul n L Y) w z k hk j hj

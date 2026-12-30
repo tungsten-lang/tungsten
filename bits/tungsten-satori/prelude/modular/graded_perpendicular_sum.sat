@@ -1,0 +1,34 @@
+-- Pass from codimension m to dimension m with no change
+-- of weight and no multiplicity.
+import modular.matrix_perpendicular_subspace
+import modular.graded_single_lattice_estimate
+
++ cuwa.unscaled_disc.perp (N0 d s n m k : ℕ) (par : cm_params N0 d) (size : n=m+k)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : cwct.ok d (cm_N1 N0 s) n X) (B C : ℕ → ℕ → ℂ)
+    (p : cuwa.perp (cm_field d (cm_N1 N0 s)) n m k B C) :
+    cuwa.unscaled_disc d (cm_N1 N0 s) n k X C=cuwa.unscaled_disc d (cm_N1 N0 s) n m X B
+  have ok := ctf.field_ok_of_params N0 d s par
+  have base := frame_ring.cm N0 d s par
+  have a := (cuwa.unscaled_disc.spec _ _ n m ok base X x B p.1).2
+  have c := (cuwa.unscaled_disc.spec _ _ n k ok base X x C p.2.1).2
+  have e := fher.discriminant.perp N0 d s n m k par size X x B C p.1 p.2.1 p.2.2 _ c
+  exact fher.discriminant.unique _ _ n m ok base X B _ _ e a
+
++ cuwa.head_mass.perp (N0 d s n m k : ℕ) (par : cm_params N0 d) (size : n=m+k)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : cwct.ok d (cm_N1 N0 s) n X) (U : ℝ)
+    (mass : cuwa.head_mass d (cm_N1 N0 s) n m X U) :
+    cuwa.head_mass d (cm_N1 N0 s) n k X U
+  intro r C heads
+  have F := frame_ring.cm N0 d s par
+  set B := fun i => choice (fun Y => cuwa.perp (cm_field d (cm_N1 N0 s)) n m k Y (C i)) with hB
+  have p : ∀ i<r, cuwa.perp (cm_field d (cm_N1 N0 s)) n m k (B i) (C i)
+    intro i hi
+    obtain ⟨Y,a,_⟩ := cuwa.perp.kernel _ F.field F.closed n m k size (C i) (heads.1 i hi)
+    rw [hB]; exact choice.spec (fun Z => cuwa.perp (cm_field d (cm_N1 N0 s)) n m k Z (C i)) ⟨Y,a⟩
+  have distinct : cuwa.distinct_heads (cm_field d (cm_N1 N0 s)) n m r B
+    refine ⟨fun i hi => (p i hi).1,?_⟩
+    intro i hi j hj e
+    exact heads.2 i hi j hj (cuwa.perp.injective _ F.field F.closed n m k size (B i) (C i) (B j) (C j) (p i hi) (p j hj) e)
+  apply le_trans.real _ _ _ _ (mass r B distinct)
+  apply sum_le.real; intro i hi
+  rw [cuwa.unscaled_disc.perp N0 d s n m k par size X x (B i) (C i) (p i hi)]; linarith

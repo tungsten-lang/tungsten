@@ -1,0 +1,5 @@
+import modular.shared_packing_scale
+
+#axioms packing.same_scale.weight
+#axioms packing.same_scale.extend
+#axioms packing.same_scale.shift

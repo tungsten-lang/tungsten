@@ -1,0 +1,75 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Two moments of the same window, computed piecewise for q≥2.
+-- Compare Lib/Analysis/Mellin/Window.lean, mellin_trapezoid_zero
+-- and integral_trapezoid. Both are Darboux integrals.
+import modular.trapezoid_correlation
+import analysis.gamma_split
+import analysis.mellin_zeta_strip
+
++ mellin.window.first (q x : ℝ) (p : 2≤q) (a : 1≤x) (b : x≤2) :
+    mellin.window q x=2+(-2)*(1/x)
+  have lo : 1/2≤1/x := by apply (le_div_iff.real _ _ _ (by linarith)).mpr;linarith
+  have hi : 1/x≤1 := by apply (div_le_iff.real _ _ _ (by linarith)).mpr;linarith
+  have w : 1≤q*(1/x) := by nlinarith
+  unfold mellin.window
+  rw [max_eq_right.real 1 x a,min_eq_left.real _ _ w,max_eq_right.real _ _ lo,max_eq_left.real _ 0 (by linarith)];ring
+
++ mellin.window.middle (q x : ℝ) (a : 2≤x) (b : x≤q) :
+    mellin.window q x=1+0*(1/x)
+  have lo : 1/x≤1/2 := by apply (div_le_iff.real _ _ _ (by linarith)).mpr;linarith
+  have w : 1≤q*(1/x) := by rw [←mul_div_assoc.real];apply (le_div_iff.real _ _ _ (by linarith)).mpr;linarith
+  unfold mellin.window
+  rw [max_eq_right.real 1 x (by linarith),min_eq_left.real _ _ w,max_eq_left.real _ _ lo,max_eq_left.real _ 0 (by linarith)];ring
+
++ mellin.window.last (q x : ℝ) (p : 2≤q) (a : q≤x) (b : x≤2*q) :
+    mellin.window q x=(-1)+(2*q)*(1/x)
+  have lo : 1/x≤1/2 := by apply (div_le_iff.real _ _ _ (by linarith)).mpr;linarith
+  have w : q*(1/x)≤1 := by rw [←mul_div_assoc.real];apply (div_le_iff.real _ _ _ (by linarith)).mpr;linarith
+  have v : 1/2≤q*(1/x) := by rw [←mul_div_assoc.real];apply (le_div_iff.real _ _ _ (by linarith)).mpr;linarith
+  unfold mellin.window
+  rw [max_eq_right.real 1 x (by linarith),min_eq_right.real _ _ w,max_eq_left.real _ _ lo,max_eq_left.real _ 0 (by linarith)];ring
+
++ mellin.window.piece (q a b A B : ℝ) (pos : 0<a) (le : a≤b)
+    (piece : ∀ x, a≤x → x≤b → mellin.window q x=A+B*(1/x)) :
+    darboux.has_integral (mellin.window q) a b ((A*b+B*log b)-(A*a+B*log a)) ∧
+    darboux.has_integral (fun x => mellin.window q x*(1/x)) a b ((A*log b+(-B)*(1/b))-(A*log a+(-B)*(1/a)))
+  have p : ∀ z ∈ (fun y => a≤y ∧ y≤b), 0<z := by intro z hz;linarith [hz.1]
+  constructor
+  · apply darboux.fundamental (fun x => A*x+B*log x) (mellin.window q) a b le
+    · intro t _ _;exact mellin.window.cont q t
+    intro t h k
+    have u := has_deriv_within.log (fun y => a≤y ∧ y≤b) t (by linarith) p
+    rw [piece t h k]
+    exact has_deriv_within.add _ _ _ _ _ _ (has_deriv_within.scale_id A (fun y => a≤y ∧ y≤b) t) (has_deriv_within.scale B log _ _ _ u)
+  apply darboux.fundamental (fun x => A*log x+(-B)*(1/x)) (fun x => mellin.window q x*(1/x)) a b le
+  · intro t h k;exact continuous_at.mul _ _ _ (mellin.window.cont q t) (continuous_at.inv_pos t (by linarith))
+  intro t h k
+  have u := has_deriv_within.log (fun y => a≤y ∧ y≤b) t (by linarith) p
+  have v := has_deriv_within.inv_pos (fun y => a≤y ∧ y≤b) t (by linarith) p
+  have e : (A+B*(1/t))*(1/t)=A*(1/t)+(-B)*(-1/(t*t)) := by field_simp <;> nlinarith
+  rw [piece t h k,e]
+  exact has_deriv_within.add _ _ _ _ _ _ (has_deriv_within.scale A log _ _ _ u) (has_deriv_within.scale (-B) _ _ _ _ v)
+
++ mellin.window.masses (q : ℝ) (p : 2≤q) :
+    darboux.has_integral (mellin.window q) 1 (2*q) (2*((q-1)*log 2)) ∧
+    darboux.has_integral (fun x => mellin.window q x*(1/x)) 1 (2*q) (log q)
+  have a := mellin.window.piece q 1 2 2 (-2) (by linarith) (by linarith) (by intro x;exact mellin.window.first q x p)
+  have b := mellin.window.piece q 2 q 1 0 (by linarith) p (mellin.window.middle q)
+  have c := mellin.window.piece q q (2*q) (-1) (2*q) (by linarith) (by linarith) (by intro x;exact mellin.window.last q x p)
+  have u := darboux.adjacent _ _ _ _ _ _ (darboux.adjacent _ _ _ _ _ _ a.1 b.1) c.1
+  have v := darboux.adjacent _ _ _ _ _ _ (darboux.adjacent _ _ _ _ _ _ a.2 b.2) c.2
+  rw [log_one,log_mul 2 q (by linarith) (by linarith)] at u v
+  have e : ∀ f : ℝ → ℝ, ∀ I J : ℝ, darboux.has_integral f 1 (2*q) I → I=J → darboux.has_integral f 1 (2*q) J
+    intro f I J h eq;rw [←eq];exact h
+  constructor
+  · apply e _ _ _ u;ring
+  apply e _ _ _ v;field_simp <;> nlinarith
+
++ mellin.main_mass.explicit (q : ℝ) (p : 2≤q) :
+    mellin.main_mass q=2*((q-1)*log 2)*log q
+  have h := darboux.integral_agrees;unfold darboux.agrees at h
+  unfold mellin.main_mass;rw [h _ _ _ _ (mellin.window.masses q p).1]
+
++ mellin.main_mass.pos (q : ℝ) (p : 2≤q) : 0<mellin.main_mass q
+  rw [mellin.main_mass.explicit q p]
+  exact mul_pos.real _ _ (mul_pos.real 2 _ (by linarith) (mul_pos.real (q-1) (log 2) (by linarith) (log_pos 2 (by linarith)))) (log_pos q (by linarith))

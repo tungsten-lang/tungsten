@@ -1,0 +1,106 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- General form of the block argument in analysis.classical_landau_osc.
+-- Only bounded finite integrals of a continuous majorant are required.
+import analysis.classical_landau_osc
+
+-> landau.bounds (H : ℝ → ℝ) (u B : ℝ) : Prop :=
+  ∀ b : ℝ, 1≤b → ∃ I : ℝ, darboux.has_integral (fun x => H x*rpow x (-u-1)) 1 b I ∧ I≤B
+
+-> landau.cont (H : ℝ → ℝ) : Prop := ∀ t, 1≤t → continuous_at H t
+
++ landau.weight (H : ℝ → ℝ) (hc : landau.cont H) (w : ℝ → ℝ) (a b : ℝ) (ha : 1≤a) (ab : a≤b)
+    (hw : ∀ t, a≤t → t≤b → continuous_at w t) :
+    ∃ I : ℝ, darboux.has_integral (fun x => H x*w x) a b I
+  apply darboux.continuous _ _ _ ab;intro t l r
+  exact continuous_at.mul _ _ _ (hc t (by linarith)) (hw t l r)
+
++ landau.finite (f : ℝ → ℂ) (r : ∀ t, 1≤t → continuous_at (fun x => complex.re (f x)) t)
+    (i : ∀ t, 1≤t → continuous_at (fun x => complex.im (f x)) t)
+    (a b : ℝ) (ha : 1≤a) (ab : a≤b) : c_has_integral f a b (cint f a b)
+  obtain ⟨x,u⟩ := darboux.continuous (fun t => complex.re (f t)) a b ab (by intro t l r';exact r t (by linarith))
+  obtain ⟨y,v⟩ := darboux.continuous (fun t => complex.im (f t)) a b ab (by intro t l r';exact i t (by linarith))
+  have h : c_has_integral f a b (complex.mk x y) := by unfold c_has_integral;simp;exact ⟨u,v⟩
+  rw [cint.eq_of_has_integral _ _ _ _ h];exact h
+
++ landau.improper (H : ℝ → ℝ) (hc : landau.cont H) (sigma' BM : ℝ) (hBM : 0≤BM)
+    (hH_bd : landau.bounds H sigma' BM)
+    (f : ℝ → ℂ) (Cf : ℝ) (hCf : 0≤Cf)
+    (r : ∀ t, 1≤t → continuous_at (fun x => complex.re (f x)) t)
+    (i : ∀ t, 1≤t → continuous_at (fun x => complex.im (f x)) t)
+    (hf_le : ∀ x, 1≤x → complex.abs (f x)≤Cf*(H x*rpow x (-sigma'-1))) :
+    ctends_to (fun (N : ℕ) => cint f 1 (1 + (N : ℝ))) (clim (fun (N : ℕ) => cint f 1 (1 + (N : ℝ)))) ∧
+    complex.abs (clim (fun (N : ℕ) => cint f 1 (1 + (N : ℝ)))) ≤ Cf * BM
+  have hf_int := landau.finite f r i
+  set blk := (fun (n : ℕ) => cint f (1 + (n : ℝ)) (1 + ((n + 1 : ℕ) : ℝ))) with hblk
+  have hcsum_eq : ∀ N : ℕ, csum N blk = cint f 1 (1 + (N : ℝ))
+    intro N; induction N with m ihm
+    · rw [csum.zero]; simp
+      have h0 : c_has_integral f 1 1 complex.zero
+        unfold c_has_integral; simp
+        exact ⟨darboux.point (fun x => complex.re (f x)) 1, darboux.point (fun x => complex.im (f x)) 1⟩
+      exact (cint.eq_of_has_integral f 1 1 complex.zero h0).symm
+    · rw [succ_eq_add_one.nat, csum.succ, ihm, hblk]
+      have h1 := hf_int 1 (1 + (m : ℝ)) (by linarith) (by linarith [cast_nonneg.real m])
+      have h2 := hf_int (1 + (m : ℝ)) (1 + ((m + 1 : ℕ) : ℝ)) (by linarith [cast_nonneg.real m]) (by rw [cast_add.real m 1]; simp; linarith)
+      have hadj := c_has_integral.adjacent f 1 (1 + (m : ℝ)) (1 + ((m + 1 : ℕ) : ℝ)) (cint f 1 (1 + (m : ℝ))) (cint f (1 + (m : ℝ)) (1 + ((m + 1 : ℕ) : ℝ))) h1 h2
+      exact (cint.eq_of_has_integral f 1 (1 + ((m + 1 : ℕ) : ℝ)) (complex.add (cint f 1 (1 + (m : ℝ))) (cint f (1 + (m : ℝ)) (1 + ((m + 1 : ℕ) : ℝ)))) hadj).symm
+  -- Real integral values I_n = int_1^(1 + n) H(x) x^(-sigma'-1) dx:
+  have hI_ex : ∀ n : ℕ, ∃ I : ℝ, darboux.has_integral (fun x => H x * rpow x (-sigma' - 1)) 1 (1 + (n : ℝ)) I ∧ I ≤ BM := by intro n; exact hH_bd (1 + (n : ℝ)) (by linarith [cast_nonneg.real n])
+  set Iseq := (fun (n : ℕ) => choice (fun (I : ℝ) => darboux.has_integral (fun x => H x * rpow x (-sigma' - 1)) 1 (1 + (n : ℝ)) I ∧ I ≤ BM)) with hIseq
+  have hI_sp : ∀ n : ℕ, darboux.has_integral (fun x => H x * rpow x (-sigma' - 1)) 1 (1 + (n : ℝ)) (Iseq n) ∧ Iseq n ≤ BM := by intro n; rw [hIseq]; exact choice.spec (fun (I : ℝ) => darboux.has_integral (fun x => H x * rpow x (-sigma' - 1)) 1 (1 + (n : ℝ)) I ∧ I ≤ BM) (hI_ex n)
+  have hI0 : Iseq 0 = 0
+    have h1 := (hI_sp 0).1; simp at h1
+    exact darboux.unique (fun x => H x * rpow x (-sigma' - 1)) 1 1 (Iseq 0) 0 h1 (darboux.point (fun x => H x * rpow x (-sigma' - 1)) 1)
+  have hblk_bd : ∀ n : ℕ, complex.abs (blk n) ≤ Cf * (Iseq (n + 1) - Iseq n)
+    intro n
+    have ha : 1 + (n : ℝ) ≤ 1 + ((n + 1 : ℕ) : ℝ) := by rw [cast_add.real n 1]; simp; linarith
+    have hIf := hf_int (1 + (n : ℝ)) (1 + ((n + 1 : ℕ) : ℝ)) (by linarith [cast_nonneg.real n]) ha
+    have hcw : ∀ t : ℝ, 1 + (n : ℝ) ≤ t → t ≤ 1 + ((n + 1 : ℕ) : ℝ) → continuous_at (fun x => rpow x (-sigma' - 1)) t
+      intro t h1 _; unfold rpow
+      exact continuous_at.exp_comp (fun x => (-sigma' - 1) * log x) t (continuous_at.mul (fun _ => -sigma' - 1) log t (continuous_at.const (-sigma' - 1) t) (continuous_at.log t (by linarith [cast_nonneg.real n])))
+    obtain ⟨J, hJ⟩ := landau.weight H hc (fun x => rpow x (-sigma' - 1)) (1 + (n : ℝ)) (1 + ((n + 1 : ℕ) : ℝ)) (by linarith [cast_nonneg.real n]) ha hcw
+    have hadj := darboux.adjacent (fun x => H x * rpow x (-sigma' - 1)) 1 (1 + (n : ℝ)) (1 + ((n + 1 : ℕ) : ℝ)) (Iseq n) J (hI_sp n).1 hJ
+    have hJ_eq : Iseq n + J = Iseq (n + 1) := darboux.unique (fun x => H x * rpow x (-sigma' - 1)) 1 (1 + ((n + 1 : ℕ) : ℝ)) (Iseq n + J) (Iseq (n + 1)) hadj (hI_sp (n + 1)).1
+    have hJ_val : J = Iseq (n + 1) - Iseq n := by linarith
+    rw [hJ_val] at hJ
+    have hsc := darboux.scale (fun x => H x * rpow x (-sigma' - 1)) (1 + (n : ℝ)) (1 + ((n + 1 : ℕ) : ℝ)) (Iseq (n + 1) - Iseq n) Cf hJ
+    have hblkn : blk n = cint f (1 + (n : ℝ)) (1 + ((n + 1 : ℕ) : ℝ)) := by rw [hblk]
+    rw [hblkn]
+    exact c_has_integral.abs_le_integral f (fun x => Cf * (H x * rpow x (-sigma' - 1))) (1 + (n : ℝ)) (1 + ((n + 1 : ℕ) : ℝ)) (Cf * (Iseq (n + 1) - Iseq n)) (cint f (1 + (n : ℝ)) (1 + ((n + 1 : ℕ) : ℝ))) ha hIf hsc (by intro x hx1 _; exact hf_le x (by linarith [cast_nonneg.real n]))
+  have hsum_bd : ∀ N : ℕ, (∑ n < N, complex.abs (blk n)) ≤ Cf * BM
+    intro N
+    have htele : ∀ M : ℕ, (∑ n < M, complex.abs (blk n)) ≤ Cf * Iseq M
+      intro M; induction M with m ihm
+      · rw [sum_below_zero, hI0]; linarith
+      · rw [succ_eq_add_one.nat, sum_below_succ]; linarith [hblk_bd m]
+    have hm := mul_le_mul_of_nonneg_left.real (Iseq N) BM Cf (hI_sp N).2 hCf
+    linarith [htele N]
+  have habs_sum : summable (fun n => complex.abs (blk n))
+    unfold summable
+    apply monotone_seq.converges_of_upper_bound (partial_sum (fun n => complex.abs (blk n))) (Cf * BM)
+    · unfold monotone_seq partial_sum; intro m n hmn
+      have hstep : ∀ d : ℕ, (∑ i < m, complex.abs (blk i)) ≤ (∑ i < m + d, complex.abs (blk i))
+        intro d; induction d with k ihk
+        · have h0 : m + 0 = m := by omega
+          rw [h0]; linarith
+        · have hs : m + succ k = (m + k) + 1 := by omega
+          rw [hs, sum_below_succ]; linarith [complex.abs_nonneg (blk (m + k))]
+      have hnm : m + (n - m) = n := by omega
+      rw [← hnm]; exact hstep (n - m)
+    · unfold partial_sum; exact hsum_bd
+  have hcs := csummable.of_abs_summable blk habs_sum
+  unfold csummable cconverges at hcs
+  obtain ⟨L, hL⟩ := hcs
+  have hfe : (fun (N : ℕ) => csum N blk) = (fun (N : ℕ) => cint f 1 (1 + (N : ℝ))) := by funext N; exact hcsum_eq N
+  rw [hfe] at hL
+  have hclim : clim (fun (N : ℕ) => cint f 1 (1 + (N : ℝ))) = L := clim.eq_of_tends_to (fun (N : ℕ) => cint f 1 (1 + (N : ℝ))) L hL
+  rw [hclim]
+  constructor; exact hL
+  have hfin_abs : ∀ N : ℕ, complex.abs (cint f 1 (1 + (N : ℝ))) ≤ Cf * BM := by intro N; rw [← hcsum_eq N]; linarith [csum.abs_le_sum N blk, hsum_bd N]
+  have habs_l := ctends_to.abs (fun (N : ℕ) => cint f 1 (1 + (N : ℝ))) L hL
+  have hneg_l : tends_to (fun (N : ℕ) => -complex.abs (cint f 1 (1 + (N : ℝ)))) (-complex.abs L)
+    unfold tends_to at habs_l ⊢; intro e he; obtain ⟨N0, hN0⟩ := habs_l e he; use N0; intro N hN
+    have hre : -complex.abs (cint f 1 (1 + (N : ℝ))) - -complex.abs L = -(complex.abs (cint f 1 (1 + (N : ℝ))) - complex.abs L) := by ring
+    rw [hre, abs_neg_eq]; exact hN0 N hN
+  have hge := tends_to.ge_of_ge (fun (N : ℕ) => -complex.abs (cint f 1 (1 + (N : ℝ)))) (-complex.abs L) (-(Cf * BM)) hneg_l (by intro N; linarith [hfin_abs N])
+  linarith

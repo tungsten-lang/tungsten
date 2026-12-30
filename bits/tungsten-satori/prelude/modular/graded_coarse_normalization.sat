@@ -1,0 +1,20 @@
+-- The row count uses b-1 free entries per level place.
+-- After division by the full volume only m+2 powers remain.
+import arith
+
++ cuwa.coarse_count.normalize (b f m : ℕ) (q c C U T : ℝ) (size : 1≤b) (pq : 0<q) (pc : 0≤c) (pt : 0≤T)
+    (count : c*q^((b-1)*f)≤C) (cap : U*q^((m+2)*f)≤T^(m+1)) :
+    c*(U*q^((m+1)*f))≤C/q^(b*f)*T^(m+1)
+  have exp : (m+1)*f+b*f=(m+2)*f+(b-1)*f
+    have e : m+1+b=m+2+(b-1) := by omega
+    have a : (m+1)*f+b*f=(m+1+b)*f := by ring
+    rw [a,e]; ring
+  have eq : c*(U*q^((m+1)*f))*q^(b*f)=c*q^((b-1)*f)*(U*q^((m+2)*f))
+    have a : q^((m+1)*f)*q^(b*f)=q^((m+2)*f)*q^((b-1)*f)
+      rw [←pow_add.real,←pow_add.real,exp]
+    rw [mul_assoc.real c,mul_assoc.real U,a]; ring
+  rw [mul_comm.real _ (T^(m+1)),←mul_div_assoc.real]
+  apply (le_div_iff.real _ _ _ (pow_pos.real q (b*f) pq)).mpr
+  rw [eq,mul_comm.real (T^(m+1)) C]
+  have nn := mul_nonneg.real _ _ pc (pow_nonneg.real q ((b-1)*f) (by linarith))
+  exact le_trans.real _ _ _ (mul_le_mul_of_nonneg_left.real _ _ _ cap nn) (mul_le_mul_of_nonneg_right.real _ _ _ count (pow_nonneg.real T (m+1) pt))

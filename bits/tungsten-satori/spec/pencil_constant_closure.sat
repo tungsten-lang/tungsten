@@ -1,0 +1,4 @@
+import modular.pencil_constant_closure
+
+#axioms nz.fixed
+#axioms nz.opposite

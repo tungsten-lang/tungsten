@@ -1,0 +1,49 @@
+-- Rotation on the right produces the square of the weight minor.
+import modular.compact_circle_average
+
++ ktype.right.rot (n : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (k : Mat n n) (v : cmat.in_max_compact n s k) (i : ℕ) :
+    hmat.weight_minors n w (cmat.mul n k (ktype.rot n w i))=
+    complex.mul (hmat.weight_minors n w k) (hmat.weight_minors n w (ktype.rot n w i))
+  have a := cmat.compact.regular n s k v
+  have b := cmat.compact.regular n s _ (ktype.rot.mem n s w i)
+  unfold ktype.rot ktype.torus at b ⊢;exact ktype.right n w k _ a b
+
++ ktype.left.rot (n : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (k : Mat n n) (v : cmat.in_max_compact n s k) (i : ℕ) :
+    hmat.weight_minors n w (cmat.mul n (ktype.rot n w i) k)=
+    complex.mul (hmat.weight_minors n w (ktype.rot n w i)) (hmat.weight_minors n w k)
+  have a := cmat.compact.regular n s k v
+  have b := cmat.compact.regular n s _ (ktype.rot.mem n s w i)
+  unfold ktype.rot ktype.torus at b ⊢;exact ktype.left n w k _ a b
+
++ ktype.mul (n : ℕ) (s : ℕ → ℝ) (A B : Mat n n) (a : cmat.is_indef_unitary n s A) (b : cmat.is_indef_unitary n s B) :
+    cmat.is_indef_unitary n s (cmat.mul n A B)
+  exact unitary.mul_mem n (cmat.diag_real s) A B a b
+
++ ktype.cont.right (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (hs : cmat.is_sign_vec n s)
+    (Y : Mat n n) (y : cmat.is_indef_unitary n s Y) :
+    ktype.cont n s (fun k => dsnear.psi n s l (cmat.mul n k Y))
+  intro K A u lim v
+  exact dsnear.psi.continuous n s l (fun t => cmat.mul n (K t) Y) (cmat.mul n A Y) hs (fun t => ktype.mul n s (K t) Y (v t).1 y) (cmat.tends.mul n _ _ _ _ lim (cmat.tends.const n Y))
+
++ ktype.project.right (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (dim : 1≤n) (hs : cmat.is_sign_vec n s)
+    (pos : 0<dsnear.compact.norm n s l) (Y : Mat n n) (y : cmat.is_indef_unitary n s Y) :
+    ktype.project n s l (fun k => dsnear.psi n s l (cmat.mul n k Y))=
+    complex.mul (complex.of_real (dsnear.compact.norm n s l)) (dsnear.psi n s l Y)
+  unfold ktype.project
+  rw [complex.mul_comm,←ktype.avg.mass n s l dim]
+  set w := dsnear.lowest_k_type n s l with hw
+  have c := ktype.test.cont n s w _ (ktype.cont.right n s l Y hs y)
+  have inv : ∀ i t, packing.invariant (cmat.in_max_compact n s) (cmat.close n t) (fun k => cmat.mul n k (ktype.rot n w i))
+    intro i t;exact (cmat.compact.rule.spec n s).right t _ (ktype.rot.mem n s w i)
+  apply ktype.avg.rotate n s w _ _ c (fun i k => cmat.mul n k (ktype.rot n w i)) inv (dsnear.psi n s l Y)
+  intro k v
+  have circ := ktype.psi.circle n s l dim hs pos
+  have law := circ k Y v y
+  rw [←hw] at law
+  have e : csum (ktype.order n w) (fun i => ktype.test n w (fun a => dsnear.psi n s l (cmat.mul n a Y)) (cmat.mul n k (ktype.rot n w i)))=
+      complex.mul (complex.conj (hmat.weight_minors n w k))
+        (csum (ktype.order n w) (fun i => complex.mul (complex.conj (hmat.weight_minors n w (ktype.rot n w i)))
+          (dsnear.psi n s l (cmat.mul n k (cmat.mul n (ktype.rot n w i) Y)))))
+    rw [←csum.scale_left];apply csum.congr;intro i hi
+    unfold ktype.test;rw [ktype.right.rot n s w k i v,complex.conj_mul,cmat.mul.assoc];ring
+  rw [e,law];unfold uhaar.square;rw [←complex.conj_mul_self_eq];ring

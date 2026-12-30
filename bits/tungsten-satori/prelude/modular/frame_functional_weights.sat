@@ -1,0 +1,31 @@
+-- Undo the inverse sample on the right, then combine rows twice.
+import modular.split_projection_dual
+import modular.weighted_dual_linear
+
++ cuwa.dual_equations.left (n h d : ℕ) (w : ℕ → ℝ) (H P A Y : ℕ → ℕ → ℂ)
+    (eq : cuwa.dual_equations n h w H (cmat.mul n P Y)) :
+    cuwa.dual_equations n d w H (cmat.mul n (cmat.mul h A P) Y)
+  apply cuwa.dual_equations.congr n d w H (cmat.mul h A (cmat.mul n P Y)) _ (cuwa.dual_equations.mix n h d w H _ A eq)
+  intro i hi j hj; rw [cmat.mul_rect_assoc]
+
++ cuwa.frame_rows.cancel (n b k : ℕ) (R : ℕ → ℝ) (Y : ℕ → ℕ → ℂ)
+    (reg : cmat.det n Y≠complex.zero) (i j : ℕ) (hj : j<n) :
+    cmat.mul n (cuwa.frame_rows n b k R Y) Y i j=cuwa.negative_rows b k R i j
+  have e : cuwa.frame_rows n b k R Y=cmat.mul n (cuwa.negative_rows b k R) (cmat.inv n Y)
+    funext r; funext s; unfold cuwa.frame_rows cuwa.negative_rows cmat.mul; trivial
+  rw [e]; exact cmat.cancel_right_entries n (cuwa.negative_rows b k R) (cmat.inv n Y) Y (cmat.inv_mul_eq_id n Y reg) i j hj
+
++ cuwa.frame_functionals.weights (n b k d : ℕ) (len : n=b+(2*k+1))
+    (N : ℝ) (pos : 0<N) (H : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H)
+    (rows : cuwa.split_rows n b k H)
+    (center : ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real N)) (cmat.id (b+k) j))
+    (R : ℕ → ℝ) (p : ∀ i<k, 0<R i) (Y : ℕ → ℕ → ℂ) (reg : cmat.det n Y≠complex.zero)
+    (S Z : ℕ → ℕ → ℂ) :
+    let L := cuwa.frame_map n b k R Y in
+    cuwa.dual_equations n d (cuwa.frame_weights b k N R) H (cmat.mul n (cuwa.frame_functionals k d S Z L) Y)
+  have eq := cuwa.negative_rows.dual n b k len N pos H sig rows center R p
+  unfold cuwa.frame_functionals cuwa.frame_map
+  apply cuwa.dual_equations.left
+  apply cuwa.dual_equations.left
+  apply cuwa.dual_equations.congr n (k+1) _ H (cuwa.negative_rows b k R) _ eq
+  intro i hi j hj; rw [cuwa.frame_rows.cancel n b k R Y reg i j hj]

@@ -1,0 +1,50 @@
+-- A bound on the parameters suffices over the complex numbers.
+import modular.cm_cayley_bounds
+import modular.rectangular_entry_bounds
+import modular.embedded_product_radius
+import modular.matrix_patch_limits
+
++ cmat.entry_bound.inverse_one (n : ℕ) (X : Mat n n) (B : ℝ)
+    (det : cmat.det n X=complex.one) (b : 0≤B) (h : cmat.entry_bound n n X B) :
+    cmat.entry_bound n n (cmat.inv n X) (((n : ℝ)*B)^(n-1))
+  intro i hi j hj
+  unfold cmat.inv cmat.adjugate cmat.cofactor
+  rw [det,complex.inv_one,complex.one_mul,complex.abs_mul,csbk.csign_abs,one_mul.real]
+  apply cmat.det_sup (n-1) (n : ℝ) B b (cast_nonneg.real n) ((cast_le.real _ _).mpr (by omega))
+  intro k hk l hl
+  have a : (if k<j then k else k+1)<n
+    by_cases lt : k<j
+    · rw [if_pos lt]; omega
+    rw [if_neg lt]; omega
+  have t : (if l<i then l else l+1)<n
+    by_cases lt : l<i
+    · rw [if_pos lt]; omega
+    rw [if_neg lt]; omega
+  unfold minor_mat; exact h _ a _ t
+
++ cmat.entry_bound.cayley (n : ℕ) (d : ℕ → ℕ) (X : Mat n n) (B : ℝ)
+    (strict : cuwa.strict n d X) (b : 0≤B) (h : cmat.entry_bound n n X B) :
+    cmat.entry_bound n n (cuwa.cayley n X) ((n : ℝ)*((1+B)*(((n : ℝ)*(1+B))^(n-1))))
+  have a : cmat.entry_bound n n (cuwa.madd cmat.id X) (1+B)
+    intro i hi j hj; unfold cuwa.madd
+    linarith [complex.abs_add_le (cmat.id i j) (X i j),cmat.entry_bound.id n i hi j hj,h i hi j hj]
+  have y : cmat.entry_bound n n (cuwa.msub cmat.id X) (1+B)
+    intro i hi j hj; unfold cuwa.msub
+    rw [complex.sub_eq_add_neg]
+    apply le_trans.real _ _ _ (complex.abs_add_le (cmat.id i j) (complex.neg (X i j)))
+    rw [complex.abs_neg];linarith [cmat.entry_bound.id n i hi j hj,h i hi j hj]
+  have t := cmat.supports_order.det n d (cuwa.madd cmat.id X) (cuwa.strict.add n d X strict)
+  have z := cmat.entry_bound.inverse_one n (cuwa.madd cmat.id X) (1+B) t (by linarith) a
+  exact cmat.entry_bound.mul n n n _ _ _ _ y z
+
++ cmat.entry_bound.decode (n c : ℕ) (d : ℕ → ℕ) (L A : Mat n n) (B R : ℝ)
+    (r : 0≤R) (l : cmat.entry_bound n n L B) (t : cmat.entry_bound n n A R) :
+    cmat.entry_bound n n (cuwa.decode n c d L A A) ((n : ℝ)*(B*(R+R)))
+  unfold cuwa.decode
+  apply cmat.entry_bound.mul n n n L (cuwa.cut c d A A) B (R+R) l
+  intro i hi j hj;unfold cuwa.cut
+  by_cases low : d i+d j≤c
+  · rw [if_pos low,complex.abs_zero];linarith
+  rw [if_neg low,complex.sub_eq_add_neg]
+  apply le_trans.real _ _ _ (complex.abs_add_le (A i j) (complex.neg (complex.conj (A j i))))
+  rw [complex.abs_neg,complex.abs_conj];linarith [t i hi j hj,t j hj i hi]

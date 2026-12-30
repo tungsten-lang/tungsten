@@ -1,0 +1,92 @@
+-- A negative frame with as many columns as there are constraints gives unique coordinates modulo a positive kernel.
+import algebra.trace_charpoly
+import algebra.auerbach_ostrowski
+import algebra.dyad_spread
+
+-> cmat.positive_kernel (n h : ℕ) (H P : ℕ → ℕ → ℂ) : Prop :=
+  ∀ x, (∀ i<h, cmat.apply n P x i=complex.zero) →
+    complex.re (cdot n x x)≤complex.re (cmat.pairing n H x x)
+
+-> cmat.negative_frame (n h : ℕ) (H A : ℕ → ℕ → ℂ) : Prop :=
+  ∀ a, complex.re (cmat.pairing n H (cmat.apply h A a) (cmat.apply h A a))+2*complex.re (cdot h a a)≤0
+
++ cmat.negative_frame.regular (n h : ℕ) (H P A : ℕ → ℕ → ℂ)
+    (pos : cmat.positive_kernel n h H P) (neg : cmat.negative_frame n h H A) :
+    cmat.det h (cmat.mul n P A)≠complex.zero
+  intro zero
+  obtain ⟨v,⟨i,hi,nz⟩,kill⟩ := cmat.exists_nonzero_ker_of_det_zero h (cmat.mul n P A) zero
+  have ker : ∀ j<h, cmat.apply n P (cmat.apply h A v) j=complex.zero
+    intro j hj;rw [←cmat.apply_mul_rect];exact kill j hj
+  have bad := pos (cmat.apply h A v) ker
+  have a := neg v
+  have z := single_le_sum.real (fun l => complex.norm_sq (v l)) h i (fun l _ => complex.norm_sq_nonneg _) hi
+  rw [cdot.self_re h v] at a
+  linarith [cdot.self_re_nonneg n (cmat.apply h A v),complex.norm_sq_pos (v i) nz]
+
++ cmat.negative_frame.split (n h : ℕ) (H P A : ℕ → ℕ → ℂ)
+    (pos : cmat.positive_kernel n h H P) (neg : cmat.negative_frame n h H A)
+    (x : ℕ → ℂ) :
+    ∃ a, ∀ i<h, cmat.apply n P (fun j => complex.sub (x j) (cmat.apply h A a j)) i=complex.zero
+  set Q := cmat.mul n P A with hQ
+  have reg : cmat.det h Q≠complex.zero := by rw [hQ];exact cmat.negative_frame.regular n h H P A pos neg
+  refine ⟨cmat.apply h (cmat.inv h Q) (cmat.apply n P x),?_⟩
+  intro i hi
+  have e := cmat.mul_congr_left h (cmat.mul h Q (cmat.inv h Q)) cmat.id (fun j _ => cmat.apply n P x j) i 0 (cmat.mul_inv_eq_id h Q reg i hi)
+  rw [cmat.mul_id_left h _ i 0 hi] at e
+  have t : cmat.apply h (cmat.mul h Q (cmat.inv h Q)) (cmat.apply n P x) i=cmat.apply n P x i := e
+  rw [cmat.apply_sub,←cmat.apply_mul_rect,←hQ,←cmat.apply_mul_rect,t,complex.sub_self]
+
+-- It suffices to impose Hx=x on the rows that detect the negative directions.
+-> cmat.row_constraints (H : ℕ → ℕ → ℂ) (b i j : ℕ) : ℂ :=
+  complex.sub (H (b+i) j) (cmat.id (b+i) j)
+
++ cmat.row_constraints.positive (n h b : ℕ) (room : b+h≤n) (H : ℕ → ℕ → ℂ)
+    (detect : ∀ x, (∀ i<h, cmat.apply n H x (b+i)=x (b+i)) → ∀ j<n, cmat.apply n H x j=x j) :
+    cmat.positive_kernel n h H (cmat.row_constraints H b)
+  intro x kill
+  have a : ∀ i<h, cmat.apply n H x (b+i)=x (b+i)
+    intro i hi
+    have e : cmat.apply n cmat.id x (b+i)=x (b+i) := cmat.mul_id_left n (fun l _ => x l) (b+i) 0 (by omega)
+    have t : cmat.apply n (cmat.row_constraints H b) x i=complex.sub (cmat.apply n H x (b+i)) (cmat.apply n cmat.id x (b+i))
+      unfold cmat.apply cmat.row_constraints;rw [←csum.sub];apply csum.congr;intro j hj;ring
+    rw [kill i hi,e] at t
+    have z : cmat.apply n H x (b+i)=complex.add (complex.sub (cmat.apply n H x (b+i)) (x (b+i))) (x (b+i)) := by ring
+    rw [z,←t,complex.zero_add]
+  unfold cmat.pairing;rw [cdot.congr_right n x _ x (detect x a)];linarith
+
++ cmat.pairing.flip (n : ℕ) (H : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) (u v : ℕ → ℂ) :
+    complex.conj (cmat.pairing n H u v)=cmat.pairing n H v u
+  unfold cmat.pairing;rw [cdot.conj_symm,cdot.apply_adj]
+  apply cdot.congr_right;intro i hi
+  unfold cmat.apply;apply csum.congr;intro j hj
+  unfold cmat.adj;rw [←herm i hi j hj]
+
++ cmat.pairing.difference (n : ℕ) (H : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) (u v : ℕ → ℂ) :
+    complex.re (cmat.pairing n H (fun i => complex.sub (u i) (v i)) (fun i => complex.sub (u i) (v i)))=
+      complex.re (cmat.pairing n H u u)+complex.re (cmat.pairing n H v v)-2*complex.re (cmat.pairing n H v u)
+  have e : cmat.apply n H (fun i => complex.sub (u i) (v i))=(fun i => complex.sub (cmat.apply n H u i) (cmat.apply n H v i))
+    funext i;exact cmat.apply_sub n H u v i
+  have q := cmat.pairing.flip n H herm v u
+  unfold cmat.pairing at q ⊢
+  rw [e,cdot.sub_left,cdot.sub_right,cdot.sub_right,←q]
+  simp;ring
+
++ cdot.lower (h : ℕ) (a b : ℕ → ℂ) :
+    -2*complex.re (cdot h a b)≤complex.re (cdot h a a)+complex.re (cdot h b b)
+  have x := cdot.self_re_nonneg h (fun i => complex.add (a i) (b i))
+  rw [cdot.add_left,cdot.add_right,cdot.add_right,←cdot.conj_symm h a b] at x
+  simp at x;linarith
+
++ cmat.negative_frame.control (n h : ℕ) (H P A : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H) (pos : cmat.positive_kernel n h H P) (neg : cmat.negative_frame n h H A)
+    (x : ℕ → ℂ) :
+    ∃ a, complex.re (cdot n (fun j => complex.sub (x j) (cmat.apply h A a j)) (fun j => complex.sub (x j) (cmat.apply h A a j)))+complex.re (cdot h a a)≤
+      complex.re (cmat.pairing n H x x)+complex.re (cdot h (cmat.apply n (cmat.adj A) (cmat.apply n H x)) (cmat.apply n (cmat.adj A) (cmat.apply n H x)))
+  obtain ⟨a,eq⟩ := cmat.negative_frame.split n h H P A pos neg x
+  have y := pos (fun j => complex.sub (x j) (cmat.apply h A a j)) eq
+  rw [cmat.pairing.difference n H herm x (cmat.apply h A a)] at y
+  have e : cmat.pairing n H (cmat.apply h A a) x=cdot h a (cmat.apply n (cmat.adj A) (cmat.apply n H x))
+    unfold cmat.pairing;exact cdot.apply_adj n h A a (cmat.apply n H x)
+  rw [e] at y
+  refine ⟨a,?_⟩
+  linarith [neg a,cdot.lower h a (cmat.apply n (cmat.adj A) (cmat.apply n H x))]

@@ -1,0 +1,6 @@
+import modular.gaussian_stack_comparison
+
+#axioms ms.one
+#axioms ms.orbits
+#axioms ms.shears
+#axioms ms.local

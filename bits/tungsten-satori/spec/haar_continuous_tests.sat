@@ -1,0 +1,8 @@
+import modular.haar_continuous_tests
+
+#axioms uhaar.local
+#axioms uhaar.cont.left
+#axioms uhaar.cont.ext
+#axioms uhaar.cofinal
+#axioms uhaar.translate_ball
+#axioms uhaar.integral.left

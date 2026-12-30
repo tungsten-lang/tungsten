@@ -1,0 +1,39 @@
+-- Mix only the first d rows. The determinant multiplier is the
+-- leading d by d minor of the mixing matrix.
+import modular.matrix_split_determinant
+import modular.cm_split_fourier_sum
+import algebra.trace_charpoly
+
+import modular.matrix_prefix_determinant
+
++ cmat.replace_rows.leading_det (n d : ℕ) (le : d≤n) (Q : ℕ → ℕ → ℂ) :
+    cmat.det n (cmat.replace_rows d Q cmat.id)=cmat.det d Q
+  have eq : n=d+(n-d) := by omega
+  have a : cmat.det (d+(n-d)) (cmat.replace_rows d Q cmat.id)=complex.mul (cmat.det d Q) (cmat.det (n-d) cmat.id)
+    apply cmat.det_upper_split
+    · intro i hi j hj; unfold cmat.replace_rows; rw [if_pos hi]
+    · intro i hi j hj; unfold cmat.replace_rows cmat.id; rw [if_neg (by omega),if_neg (by omega)]
+    intro i hi j hj; unfold cmat.replace_rows; rw [if_neg (by omega)]
+    unfold cmat.id
+    by_cases same : i=j
+    · rw [same]; trivial
+    rw [if_neg (by omega),if_neg same]
+  rw [cmat.det_id,complex.mul_one,←eq] at a
+  exact a
+
++ cmat.replace_rows.top (n d : ℕ) (Q A : ℕ → ℕ → ℂ) (i j : ℕ) (lt : i<d) :
+    cmat.mul n (cmat.replace_rows d Q cmat.id) A i j=cmat.mul n Q A i j
+  apply cmat.mul_congr_left; intro t ht; unfold cmat.replace_rows; rw [if_pos lt]
+
++ cmat.replace_rows.bottom (n d : ℕ) (Q A : ℕ → ℕ → ℂ) (i j : ℕ) (lo : d≤i) (hi : i<n) :
+    cmat.mul n (cmat.replace_rows d Q cmat.id) A i j=A i j
+  rw [←cmat.mul_id_left n A i j hi]
+  apply cmat.mul_congr_left; intro t ht; unfold cmat.replace_rows; rw [if_neg (by omega)]
+
++ cmat.abs_det.upper (n : ℕ) (A : ℕ → ℕ → ℂ)
+    (zero : ∀ i<n, ∀ j<n, j<i → A i j=complex.zero) (unit : ∀ i<n, complex.abs (A i i)=1) :
+    complex.abs (cmat.det n A)=1
+  have tri : ∀ i<n, ∀ j<n, i<j → cmat.transpose A i j=complex.zero
+    intro i hi j hj lt; exact zero j hj i hi lt
+  rw [←cmat.det_transpose n A,cmat.det_lower_tri_complex n (cmat.transpose A) tri]
+  apply cprod_c.abs_unit; intro i hi; exact unit i hi

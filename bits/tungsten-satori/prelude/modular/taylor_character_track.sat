@@ -1,0 +1,32 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The same observations are used in both charts. The second list
+-- of maps and all its residue comparisons are constructed here.
+import modular.taylor_truncated_inverse
+
+-> sz.samples (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (z : α) (a d : ℝ) (p u n : ℕ) (mask : ℝ → σ)
+    (F : α → ℝ → σ → σ → Prop) (b : ℕ → σ) (L : ℕ → α → α) : Prop :=
+  ∃ m, ∀ i, m<i → sz.map P.U A p mask F (b i) (L i) ∧
+    sz.site D P A T (L i z) (b i) a d p u n i mask F
+
++ sz.track (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (v : α) (a d : ℝ) (p u n : ℕ) (mask : ℝ → σ)
+    (F : α → ℝ → σ → σ → Prop) (H R : α → α) (b : ℕ → σ) (L : ℕ → α → α)
+    (ha : 0<a) (hd : 0<d)
+    (prof : pz.profile P.U T v p u n a P.N d F (pz.system A p mask) H R)
+    (samples : sz.samples D P A T (P.U.scale d v) a d p u n mask F b L) :
+    rz.track D P T p (pz.system A p mask) F (P.U.scale d v) b
+  obtain ⟨coord,_,_,_,_,ey,_,pair,_⟩ := prof
+  obtain ⟨m,h⟩ := samples
+  refine ⟨L,m,?_⟩;intro i hi
+  obtain ⟨g,w⟩ := h i hi
+  have mid : ∀ t x y, F T.y t x y ↔ F (P.U.scale d v) t (A.add x y) y
+    intro t x y;rw [ey];exact coord.2.2.1 (P.U.scale d v) t x y
+  exact ⟨g.1,g.2,sz.site_data D P A T (P.U.scale d v) _ (b i) a d p u n i mask F ha hd pair mid (g.1 (P.U.scale d v)) w⟩
+
+-> sz.moved (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (v : α) (a d : ℝ) (p u n : ℕ) (mask : ℝ → σ)
+    (F : α → ℝ → σ → σ → Prop) (b : ℕ → σ) (L : ℕ → α → α) (i : ℕ) (x : α) : Prop :=
+  ∃ S G s k, yx.distinct S ∧ S.lo=i ∧ pz.move P.U T S G ∧ x=G v ∧
+    pz.shear (pz.system A p mask) F s G ∧ A.mul (pz.power A p k) s=A.zero ∧
+    ∃ m, ∀ r, m<r → sz.site D P A S (L r (P.U.scale d v)) (sz.sub A (b r) s) a d p u n r mask (sz.view A F s)

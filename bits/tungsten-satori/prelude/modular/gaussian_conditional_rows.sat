@@ -1,0 +1,46 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Row i refines sample i of the original draw. Each row can be
+-- translated differently, so the two auxiliary draws need not agree.
+import modular.gaussian_uniform_translation
+
+-> gr.draw (n l : ℕ) (A : ℕ → ℕ → ℕ → GaussInt) : FiniteDraw (ℕ → GaussInt) :=
+  FiniteDraw.mk (n*l) (fun t => A (t/l) (t%l))
+
+-> gr.rows (n l m g : ℕ) (A : ℕ → ℕ → ℕ → GaussInt) : Prop :=
+  0<n ∧ 0<l ∧ ∀ i<n, gi.uniform (FiniteDraw.mk l (A i)) m g
+
+-> gr.cols (n l m g : ℕ) (A : ℕ → ℕ → ℕ → GaussInt) : Prop :=
+  gr.rows l n m g (fun j i => A i j)
+
++ gr.rows.uniform (n l m g : ℕ) (A : ℕ → ℕ → ℕ → GaussInt) (h : gr.rows n l m g A) :
+    gi.uniform (gr.draw n l A) m g
+  obtain ⟨pn,pl,h⟩ := h
+  refine ⟨mul_pos.nat _ _ pn pl,?_⟩
+  intro z;unfold FiniteDraw.total gr.draw;simp
+  have e := draw.rect n l pl (fun i j => gi.mod_event m g z (A i j))
+  rw [e,←sum_mul_const.real,←sum_const.real]
+  apply sum_below.congr;intro i hi
+  exact (h i hi).2 z
+
++ gr.draw.congruent (n l m g : ℕ) (A B : ℕ → ℕ → ℕ → GaussInt) (pos : 0<l)
+    (h : ∀ i<n, ∀ j<l, ∀ k<g, gi.residue (gi.nat m) (A i j k) (B i j k)) :
+    gi.congruent m g (gr.draw n l A) (gr.draw n l B)
+  refine ⟨rfl,?_⟩
+  intro t ht k hk
+  exact h _ ((div_lt_iff_lt_mul.nat _ _ _ pos).mpr ht) _ (mod_lt.nat t l pos) k hk
+
+-- Coordinates of the same vector before and after a shear.
+-> gr.cut (p g : ℕ) (V : FiniteDraw (ℕ → GaussInt)) (Y G : ℕ → ℕ → ℕ → GaussInt) (l : ℕ) : Prop :=
+  ∀ i<V.size, ∀ j<l, ∀ k<g, V.run i k=gi.add (G i j k) (gi.mul (gi.nat p) (Y i j k))
+
+-> gr.core (p : ℕ) (V E : FiniteDraw (ℕ → GaussInt)) (i j k : ℕ) : GaussInt :=
+  gi.add (V.run i k) (gi.neg (gi.mul (gi.nat p) (E.run j k)))
+
++ gr.core.cut (p g : ℕ) (V E : FiniteDraw (ℕ → GaussInt)) :
+    gr.cut p g V (fun _ => E.run) (gr.core p V E) E.size
+  intro i hi j hj k hk;ext <;> (unfold gr.core gi.add gi.neg;simp;ring)
+
++ gr.core.cols (p m g : ℕ) (V E : FiniteDraw (ℕ → GaussInt)) (v : gi.uniform V m g) (l : 0<E.size) :
+    gr.cols V.size E.size m g (gr.core p V E)
+  refine ⟨l,v.1,?_⟩;intro j hj
+  exact gi.uniform.translate V m g v (fun k => gi.neg (gi.mul (gi.nat p) (E.run j k)))

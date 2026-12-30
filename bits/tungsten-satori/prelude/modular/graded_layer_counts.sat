@@ -1,0 +1,39 @@
+-- Hypotheses on the discriminants and the two terms are
+-- independent of the weight to be covered.
+import modular.graded_layer_sum
+
+-> cuwa.layer_counts (M c : ℕ) (n : ℕ → ℕ → ℕ → ℕ)
+    (b : ℕ) (r : ℕ → ℕ → ℕ) (D : ℕ → ℕ → ℕ → ℝ)
+    (x y : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℝ)
+    (Z : ℕ → Prop) (t : ℕ → ℕ) (C T : ℝ) (U V : ℕ → ℝ) : Prop :=
+  ∀ m<b,
+    (∑ i<c, ∑ p<r m i, D m i p)≤C*T^(m+1) ∧
+    (∀ i<c, ∀ p<r m i, 0≤D m i p) ∧
+    (∀ i<c, ∀ p<r m i, cuwa.label_cap M c (fun s j => n s i j) Z t (x m i p) (U m)) ∧
+    (∀ i<c, ∀ p<r m i, ∀ s<M, ∀ j<c, ∀ a<n s i j, y m i p s j a≤V m)
+
+-> cuwa.layer_cover (M c : ℕ) (n : ℕ → ℕ → ℕ → ℕ)
+    (b : ℕ) (r : ℕ → ℕ → ℕ) (D : ℕ → ℕ → ℕ → ℝ)
+    (x y : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℝ)
+    (z C T : ℝ) (w : ℕ → ℕ → ℕ → ℕ → ℝ) : Prop :=
+  ∀ i<c, ∀ s<M, ∀ j<c, ∀ a<n s i j,
+    w i s j a≤∑ m<b, ∑ p<r m i, 1/(z*C*(2*T^2)^m)*(D m i p*(x m i p s j a*y m i p s j a))
+
++ cuwa.layer_sum.bound (M c : ℕ) (n : ℕ → ℕ → ℕ → ℕ)
+    (b : ℕ) (r : ℕ → ℕ → ℕ) (D : ℕ → ℕ → ℕ → ℝ)
+    (x y : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℝ)
+    (Z : ℕ → Prop) (t : ℕ → ℕ) (label : ∀ s<M, t s<M ∧ Z (t s))
+    (z C T : ℝ) (hz : z=(∑ i<M, if Z i then 1 else 0))
+    (pz : 0<z) (pc : 0<C) (pt : 0<T)
+    (U V : ℕ → ℝ) (nu : ∀ m<b, 0≤U m) (nv : ∀ m<b, 0≤V m)
+    (cap : ∀ m<b, U m*V m≤T^(m+1))
+    (cnt : cuwa.layer_counts M c n b r D x y Z t C T U V)
+    (w : ℕ → ℕ → ℕ → ℕ → ℝ) (cover : cuwa.layer_cover M c n b r D x y z C T w) :
+    (∑ i<c, cuwa.term_sum M c (fun s j => n s i j) (w i))≤2*T^2
+  have all := cuwa.layer_sum M c n b r D x y (fun m => 1/(z*C*(2*T^2)^m)) w cover
+  have each : ∀ m<b, 1/(z*C*(2*T^2)^m)*cuwa.layer_total M c n (r m) (D m) (x m) (y m)≤T^2*(1/2)^m
+    intro m hm
+    obtain ⟨sum,disc,first,second⟩ := cnt m hm
+    exact cuwa.layer_total.price M c n (r m) (D m) (x m) (y m) Z t label z C T (U m) (V m) hz pz pc pt (nu m hm) (nv m hm) m (cap m hm) sum disc first second
+  have bd := cuwa.weight_layers b T (fun m => 1/(z*C*(2*T^2)^m)*cuwa.layer_total M c n (r m) (D m) (x m) (y m)) each
+  linarith

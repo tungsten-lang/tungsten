@@ -1,0 +1,6 @@
+import modular.atlas_weight_sum
+
+#axioms amp.atlas.shift
+#axioms amp.atlas.mass.shift
+#axioms amp.atlas.weight.range
+#axioms amp.atlas.weight.partition

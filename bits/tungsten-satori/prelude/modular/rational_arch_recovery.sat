@@ -1,0 +1,20 @@
+-- Recover a sample from its rational pullback at any infinite place.
+import modular.rational_arch_action
+import modular.embedded_product_radius
+import modular.cm_packet_conductor
+
++ fgl.pull.recover (d N n : ℕ) (ok : ctp.field_ok d N) (H : ℕ → ℕ → ℂ)
+    (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (w : ℂ → ℝ) (fw : cfin_place w) (a : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (rat : fgl.rational (cm_field d N) n H J T a) (Y : ℕ → ℕ → ℕ → ℂ)
+    (t : ℕ) (ht : t<euler_totient N) :
+    cmat.eq_on n (cmat.mul n (ckgp.emb_fam d N (fgl.read n J T w a) t) (fgl.pull d N n J T w a Y t)) (Y t)
+  obtain ⟨A,iso,e⟩ := rat
+  rw [e,fgl.pull.diagonal d N n J T inv w fw A iso.1.2 Y]
+  have eq : cmat.eq_on n (fgl.read n J T w (fgl.diagonal n J T A)) A := fgl.read.chart n J T inv w fw (fun _ => A)
+  have emb : cmat.eq_on n (ckgp.emb_fam d N (fgl.read n J T w (fgl.diagonal n J T A)) t) (ckgp.emb_fam d N A t)
+    intro i hi j hj; unfold ckgp.emb_fam; rw [eq i hi j hj]
+  have move := cmat.mul_eq_on n _ _ _ _ emb (fgl.arch.acts_at d N n t (cmat.inv n A) Y ht)
+  have right := cmat.right_inverse_of_left n _ _ (ckgp.emb_fam.inv_left d N n t A ok ht iso.1)
+  intro i hi j hj
+  rw [move i hi j hj,←cmat.mul_assoc,cmat.mul_congr_left n _ _ (Y t) i j (right i hi),cmat.mul_id_left n _ i j hi]

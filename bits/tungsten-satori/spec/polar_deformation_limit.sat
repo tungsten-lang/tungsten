@@ -1,0 +1,7 @@
+import modular.polar_deformation_limit
+
+#axioms ktype.shift.limit
+#axioms ktype.orbit.pd
+#axioms ktype.orbit.id
+#axioms ktype.defect.id
+#axioms ktype.product.open

@@ -1,0 +1,5 @@
+import modular.prime_remainder_bounds
+
+#axioms pcount.remainder.growth
+#axioms pcount.remainder.regular
+#axioms pcount.gap.start

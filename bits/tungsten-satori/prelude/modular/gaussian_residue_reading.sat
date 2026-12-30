@@ -1,0 +1,47 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- FullNorm/Criterion, for the conjugate images of a Gaussian
+-- vector. The upper bound is independent of the scalar readings.
+import modular.gaussian_limit_upper
+
++ rd.axis.seen (D : GaussianDigits α) (X : DigitRealization α) (Z : IntegerDigits α)
+    (p g : ℕ) (a : ℝ) (K : ResidueCone β) (A : α → β) (H : ResidueCone γ) (J : α → γ)
+    (L : IntegerLimit γ) (fr : rd.frame D Z p K A H J L) (pa : 0<a)
+    (V : FiniteDraw (ℕ → GaussInt)) (r s : ℕ) (v : gi.uniform V (p^(r+s)) g)
+    (F : DigitLimit γ) (c : nf.center D H J p g r s (fm.pair X p g a) V F)
+    (test : rd.project H L V p g r s a F) (read : rd.read Z A p (r+s) (rd.strip p a r s)) :
+    ∀ i<g, ∀ t, rd.mass (p^(r+s))≤K.inner (A ((fm.pair X p g a).point V (pw.flat r 1) (pw.flat s 1)))
+      (A (rd.info Z (rd.axis V i t) (p^(r+s))))
+  intro i hi t
+  have l : pw.ok r (pw.flat r 1) := pw.add.ok r _ _ (pw.blank.ok r) pw.one.good
+  have b : pw.ok s (pw.flat s 1) := pw.add.ok s _ _ (pw.blank.ok s) pw.one.good
+  have hp := fr.1
+  have y := rd.axis.flat V (p^(r+s)) g i t (pow_pos.nat p (r+s) (by omega)) v hi
+  have perm : rd.period p (r+s) (rd.strip p a r s) := ⟨a,r,s,pa,rfl,rfl⟩
+  obtain ⟨n,u⟩ := rd.full D Z p K A H J L fr _ _ _ perm y read
+  have w := test _ _ (rd.axis.image V g i t hi) y perm (rd.align p r s a) n
+  have z := (c _ _ l b).1.2 (Z.point (rd.axis V i t) (rd.strip p a r s))
+  obtain ⟨_,fm,red,_,_,j,_⟩ := fr
+  rw [j _ _,u] at z
+  have d := bp.red_ge D p (rc.pull K A) fm.2.1 fm.2.2.2.2 red.2.2.2
+    ((fm.pair X p g a).point V (pw.flat r 1) (pw.flat s 1)) (Z.point (rd.axis V i t) (rd.strip p a r s))
+  unfold rc.pull at d;rw [read _ y] at d;linarith
+
++ rd.vector (D : GaussianDigits α) (X : DigitRealization α) (Z : IntegerDigits α)
+    (p g : ℕ) (a : ℝ) (K : ResidueCone β) (A : α → β) (O : β → Prop)
+    (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ) (fr : rd.frame D Z p K A H J L)
+    (st : rd.stages D Z p K A O H J L) (law : rd.info_laws D Z K A)
+    (limits : rd.limits D X H J L p g a) (pg : 0<g) (pa : 0<a) :
+    nf.read D A p g (fm.pair X p g a)
+  intro V r s v
+  obtain ⟨F,u,n,c,_,test⟩ := limits V r s v
+  have read := rd.periods D Z p K A O H J L fr st a pa r s
+  have each := rd.axis.seen D X Z p g a K A H J L fr pa V r s v F c test read
+  obtain ⟨hp,fm,red,k,h,j,_⟩ := fr
+  have l : pw.ok r (pw.flat r 1) := pw.add.ok r _ _ (pw.blank.ok r) pw.one.good
+  have b : pw.ok s (pw.flat s 1) := pw.add.ok s _ _ (pw.blank.ok s) pw.one.good
+  have m := pow_pos.nat p (r+s) (by omega)
+  apply rd.rigid K k
+  · rw [red.2.2.1.1,red.2.2.1.1,lm.normal D p g r s hp pg fm.2.2.2.1 V v]
+    exact le_trans.real _ _ _ (nf.lower D H J fm.2.1 h j _ _ (c _ _ l b).1) (rd.bound H F p g r s h u n)
+  rw [red.2.2.1.1,rd.energy D p g r s V hp pg fm.2.2.2.1 v,law.2.1 V _ g m pg v]
+  exact rd.assemble D Z p K A fm red k law V _ g m _ v each

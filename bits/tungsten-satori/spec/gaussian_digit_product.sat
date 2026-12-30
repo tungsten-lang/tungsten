@@ -1,0 +1,5 @@
+import modular.gaussian_digit_product
+
+#axioms draw.pair_index
+#axioms gi.tile.pair
+#axioms gi.tile.product

@@ -1,0 +1,5 @@
+import modular.product_moment_comparison
+
+#axioms amp.test_accuracy.real
+#axioms amp.field_gram.quad
+#axioms amp.grid_accuracy.of_tests

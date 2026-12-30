@@ -1,0 +1,33 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Norm contraction for any filtration. The opposite
+-- bound is transferred from the rounded HN gradients.
+import modular.parabolic_extension_gradients
+
+-> az.fibre (P : UnitPencil α δ) (V : δ → α) : Prop :=
+  (∀ x, V (P.X.constant x)=x) ∧ ∀ g w, P.U.dist (V g) (V w)≤P.B.dist g w
+
++ az.radius (K : ResidueCone α) (h : tx.space K) (z x : α) (r : K.len z=0) :
+    K.dist x z=K.len x
+  exact tx.root _ _ (h.2.2 x z) (h.2.1 x) (nf.origin K h.1 z x (by rw [r];linarith)).2
+
++ az.triangle (K : ResidueCone α) (h : tx.space K) (x y : α) : K.len x≤K.dist x y+K.len y
+  have r : K.len (K.scale 0 x)=0 := by rw [tx.len K h _ 0 (by linarith)];ring
+  have t := tx.triangle K h x y (K.scale 0 x)
+  rw [az.radius K h _ x r,az.radius K h _ y r] at t
+  exact t
+
++ az.contract (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m) (c : yx.constants P)
+    (V : δ → α) (v : az.fibre P V) (g : δ) : P.U.len (V g)≤P.B.len g
+  set z := P.U.scale 0 (V g) with e
+  have r : P.U.len z=0 := by rw [e,tx.len P.U h.1 _ 0 (by linarith)];ring
+  have b : P.B.len (P.X.constant z)=0 := by rw [(c.1 z).1,r]
+  have k := v.2 g (P.X.constant z)
+  rw [v.1 z,az.radius P.U h.1 _ _ r,az.radius P.B h.2.1 _ _ b] at k
+  exact k
+
++ az.loss (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m) (V : δ → α) (v : az.fibre P V)
+    (g r : δ) (u : P.B.len r≤P.U.len (V r)) :
+    P.B.len g≤P.U.len (V g)+2*P.B.dist g r
+  have b := az.triangle P.U h.1 (V r) (V g)
+  rw [zx.reverse P.U h.1 (V r) (V g)] at b
+  linarith [az.triangle P.B h.2.1 g r,v.2 g r]

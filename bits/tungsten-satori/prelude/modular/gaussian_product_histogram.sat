@@ -1,0 +1,51 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The columns need only be uniform given the fresh index. Their
+-- joint count with the fresh vector factors exactly at modulus m.
+import modular.gaussian_difference_draw
+
++ gr.cols.uniform (n l m g : ℕ) (A : ℕ → ℕ → ℕ → GaussInt) (h : gr.cols n l m g A) :
+    gi.uniform (gr.draw n l A) m g
+  obtain ⟨pl,pn,h⟩ := h
+  refine ⟨mul_pos.nat _ _ pn pl,?_⟩
+  intro z;unfold FiniteDraw.total gr.draw;simp
+  have e := draw.rect n l pl (fun i j => gi.mod_event m g z (A i j))
+  rw [e,sum_below.swap.real,←sum_mul_const.real,mul_comm.real (n:ℝ),←sum_const.real]
+  apply sum_below.congr;intro j hj
+  exact (h j hj).2 z
+
++ gr.copy.cols (V : FiniteDraw (ℕ → GaussInt)) (l m g : ℕ) (pl : 0<l) (v : gi.uniform V m g) :
+    gr.cols V.size l m g (fun i _ => V.run i)
+  exact ⟨pl,v.1,by intro j hj;exact v⟩
+
++ gr.copy.uniform (V : FiniteDraw (ℕ → GaussInt)) (l m g : ℕ) (pl : 0<l) (v : gi.uniform V m g) :
+    gi.uniform (gr.copy V l) m g
+  exact gr.cols.uniform _ _ _ _ _ (gr.copy.cols V l m g pl v)
+
+-> gr.joint (m g : ℕ) (A B : FiniteDraw (ℕ → GaussInt)) : Prop :=
+  0<A.size ∧ A.size=B.size ∧ ∀ z t,
+    (∑ i<A.size, gi.mod_event m g z (A.run i)*gi.mod_event m g t (B.run i))*
+      (((m*m)^g:ℕ):ℝ)*(((m*m)^g:ℕ):ℝ)=(A.size:ℝ)
+
++ gr.joint.sym (m g : ℕ) (A B : FiniteDraw (ℕ → GaussInt)) (h : gr.joint m g A B) :
+    gr.joint m g B A
+  obtain ⟨p,e,u⟩ := h
+  refine ⟨by rw [←e];exact p,e.symm,?_⟩;intro z t;rw [←e,←u t z]
+  have a : (∑ i<A.size, gi.mod_event m g z (B.run i)*gi.mod_event m g t (A.run i))=
+      (∑ i<A.size, gi.mod_event m g t (A.run i)*gi.mod_event m g z (B.run i))
+    apply sum_below.congr;intro i hi;ring
+  rw [a]
+
++ gr.joint.cols (n m g : ℕ) (E : FiniteDraw (ℕ → GaussInt)) (G : ℕ → ℕ → ℕ → GaussInt)
+    (e : gi.uniform E m g) (cols : gr.cols n E.size m g G) :
+    gr.joint m g (gr.draw n E.size G) (gr.fresh n E)
+  refine ⟨mul_pos.nat _ _ cols.2.1 e.1,rfl,?_⟩;intro z t
+  have rect := draw.rect n E.size e.1 (fun i j => gi.mod_event m g z (G i j)*gi.mod_event m g t (E.run j))
+  unfold gr.fresh gr.draw;simp;rw [rect,sum_below.swap.real]
+  have q : (∑ j<E.size, ∑ i<n, gi.mod_event m g z (G i j)*gi.mod_event m g t (E.run j))*
+      (((m*m)^g:ℕ):ℝ)=(n:ℝ)*E.total (gi.mod_event m g t)
+    unfold FiniteDraw.total;rw [←sum_mul_const.real,←sum_const_mul.real]
+    apply sum_below.congr;intro j hj
+    have w := (cols.2.2 j hj).2 z
+    unfold FiniteDraw.total at w;simp at w
+    rw [sum_mul_const.real,←w];ring
+  rw [q,mul_assoc.real,e.2 t]

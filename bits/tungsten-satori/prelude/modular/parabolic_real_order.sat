@@ -1,0 +1,40 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Extend the grid comparison to real weights. The three
+-- approximation errors share one denominator. At the
+-- limit the meet is the smaller filtration.
+import modular.parabolic_grid_order
+import modular.parabolic_grid_stability
+import modular.filtration_closed_order
+import modular.parabolic_stage_limit
+
++ bz.compare (C : SectionChart α σ) (P : UnitPencil α δ) (m : ℕ) (h : yx.base P m)
+    (j : bz.base C P.U) (V : δ → α) (v : az.fibre P V)
+    (n : ℕ) (s : ℕ → ℕ) (a : pl.apart n s) (b : bz.scales C P V n s)
+    (X Y : ℕ → α) (g k : δ) (r : bz.grad P n s X g) (q : bz.grad P n s Y k)
+    (l : bz.weights C.U n X) (w : bz.weights C.U n Y)
+    (u : ℕ → ℝ) (o : bz.ordered C n X Y u) :
+    ∀ t z, C.H (V g) t z → C.H (V k) (t-(∑ i<n, u i)) z
+  set R := ∑ i<n, u i with eq
+  have d : P.U.dist (C.meet (V g) (C.S R (V k))) (V g)≤0
+    apply tx.erase _ _ (4*(n:ℝ)*C.B)
+    intro e pe
+    obtain ⟨c,p,big,tab⟩ := b (1/e)
+    have prec := (div_le_iff.real 1 c e pe).mp big
+    have near := bz.approx C P m h j V v n s a
+    obtain ⟨A,x,ax,gx,dx⟩ := near X g r l c e p pe prec
+    obtain ⟨B,y,by0,gy,dy⟩ := near Y k q w c e p pe prec
+    have f := bz.finite C P j V n s X Y A B u o c e p prec tab ax by0 x y gx gy
+    have ab : az.le C.H (V x) (C.S (R+(n:ℝ)*e) (V y))
+      intro t z t1
+      rw [eq];exact (j.1.2.2.1 ((∑ i<n, u i)+(n:ℝ)*e) (V y) t z).mpr (f t z t1)
+    have pos : 0≤(n:ℝ)*e*C.B := by apply mul_nonneg.real <;> nlinarith [cast_nonneg.real n,j.1.1]
+    have bound := bz.closure C P.U j h.1.1 (V g) (V k) (V x) (V y) R ((n:ℝ)*e) pos (by linarith) (by linarith) ab
+    linarith
+  have e : C.meet (V g) (C.S R (V k))=V g
+    apply h.1.1.1.2.2
+    nlinarith [h.1.1.2.2 (C.meet (V g) (C.S R (V k))) (V g)]
+  intro t z ht
+  have f := j.2.2.2.2.1 (V g) (C.S R (V k)) t z
+  rw [e] at f
+  have y := (j.1.2.2.1 R (V k) t z).mp (f.mp ht).2
+  exact y

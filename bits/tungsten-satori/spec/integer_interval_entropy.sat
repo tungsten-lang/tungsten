@@ -1,0 +1,4 @@
+import modular.integer_interval_entropy
+
+#axioms rd.injective
+#axioms rd.interval

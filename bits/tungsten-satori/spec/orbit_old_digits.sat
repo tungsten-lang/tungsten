@@ -1,0 +1,4 @@
+import modular.orbit_old_digits
+
+#axioms oc.partial
+#axioms oc.telescope

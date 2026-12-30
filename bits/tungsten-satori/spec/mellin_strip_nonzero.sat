@@ -1,0 +1,7 @@
+import modular.mellin_strip_nonzero
+
+#axioms mellin.pow_difference
+#axioms mellin.window.nonzero
+#axioms mellin.bump.nonzero
+#axioms mellin.bump.transform
+#axioms mellin.bump.strip

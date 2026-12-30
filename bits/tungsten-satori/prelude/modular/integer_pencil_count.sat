@@ -1,0 +1,43 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A single cost for all p finite classes and the point at
+-- infinity. Evaluate the hub and recover any one class at zero.
+import modular.integer_one_digit_degree
+
+-> bx.hub (p a t : ℝ) : ℝ :=
+  darboux.integral a (p*a) (fun x => if x≤p*t then 1 else p*t*(1/x))
+
++ bx.integral (p a t : ℝ) (hp : 0<p) (ht : 0<t) (lo : a≤p*t) (hi : t≤a) :
+    bx.hub p a t=bx.ramp p a t
+  have pos := mul_pos.real p t hp ht
+  have l := darboux.congr_interior _ (fun x => if x≤p*t then 1 else p*t*(1/x)) _ _ _
+    (darboux.const a (p*t) 1 lo) (by intro x m n;rw [if_pos (by linarith)])
+  have q : darboux.has_integral (fun x => 1/x) (p*t) (p*a) (log (p*a)-log (p*t))
+    apply darboux.fundamental log _ _ _ (by nlinarith)
+    · intro x m n;exact continuous_at.inv_pos _ (by linarith)
+    intro x m n
+    exact has_deriv_within.log (fun z => p*t≤z ∧ z≤p*a) x (by linarith) (by intro z h;linarith [h.1])
+  have u := darboux.congr_interior _ (fun x => if x≤p*t then 1 else p*t*(1/x)) _ _ _
+    (darboux.scale _ _ _ _ (p*t) q) (by intro x m n;rw [if_neg (by linarith)])
+  have v := darboux.adjacent _ _ _ _ _ _ l u
+  rw [one_mul.real] at v
+  have e := darboux.integral_agrees;unfold darboux.agrees at e;exact e _ _ _ _ v
+
++ bx.count (p : ℕ) (a t e D U B g z : ℝ) (f : ℕ → ℝ)
+    (hp : 2≤(p:ℝ)) (ht : 0<t) (he : 0<e) (small : e≤1) (eq : a=(1+e)*t)
+    (top : D≤bx.fee (p:ℝ) a+a*e^2)
+    (all : (p:ℝ)*t*B+bx.hub (p:ℝ) a t+(p:ℝ)*a*U≤D+(p:ℝ)*t*g+(∑ i<p, f i))
+    (each : ∀ i<p, f i≤a*(U+B-g))
+    (one : (p:ℝ)*t*B+bx.hub (p:ℝ) a t+a*U≤D+(p:ℝ)*t*g+a*z) :
+    U≤z+((p:ℝ)+2)*e
+  have l : 0<a-t := by nlinarith
+  have b := sum_le.real f (fun _ => a*(U+B-g)) p each
+  rw [sum_const.real] at b
+  have u := bx.integral (p:ℝ) a t (by linarith) ht (by nlinarith) (by linarith)
+  rw [u] at all one
+  have q := bx.price (p:ℝ) a t e D (by linarith) ht he small eq top
+  have ex : (p:ℝ)*(g-B)*(a-t)≤D-bx.ramp (p:ℝ) a t := by linarith
+  have y : a*(a-t)*(U-z-((p:ℝ)+2)*e)≤0
+    linarith [mul_le_mul_of_nonneg_left.real _ _ (a-t) one (by linarith),
+      mul_le_mul_of_nonneg_left.real _ _ t ex (by linarith),mul_le_mul_of_nonneg_left.real _ _ a q (by linarith)]
+  by_contra bad
+  linarith [mul_pos.real _ (U-z-((p:ℝ)+2)*e) (mul_pos.real a (a-t) (by linarith) l) (by linarith)]

@@ -1,0 +1,55 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- New/Zeta/PrimeSide/Defs.lean. For two rungs, only one ordered pair
+-- survives. The only group law used in its evaluation is γ * 0 = γ.
+import modular.sheet_correlation
+import modular.prime_stack_error
+
+-> ladder.term (q x : ℝ) (Q d : ℕ) (op : ℕ → ℕ → ℕ) (Λ : ℕ → ℕ → ℝ)
+    (n m σ k : ℕ) : ℝ :=
+  if pcount.rough Q k then
+    ∑ γ<d, Λ γ k*(∑ τ<d, darboux.integral 0 (2*q*x) (fun t =>
+      ladder.count q x n m σ τ ((k:ℝ)*t)*ladder.count q x n m σ (op γ τ) t))
+  else 0
+
+-> ladder.side (q x : ℝ) (Q d : ℕ) (op : ℕ → ℕ → ℕ) (Λ : ℕ → ℕ → ℝ)
+    (n m σ : ℕ) : ℝ := ∑ k<nat_floor (2*q*x)+1, ladder.term q x Q d op Λ n m σ k
+
++ ladder.term.eval (q x : ℝ) (Q d : ℕ) (op : ℕ → ℕ → ℕ) (Λ : ℕ → ℕ → ℝ)
+    (n m σ k : ℕ) (p : 2≤q) (scale : 1≤x) (cut : (2*q)^2≤(Q:ℝ))
+    (unit : ∀ γ<d, op γ 0=γ) (hs : σ<d) (hit : pcount.rough Q k) :
+    ladder.term q x Q d op Λ n m σ k=Λ σ k*darboux.integral 1 (2*q) (mellin.stack_product q ((k:ℝ)/x) m n)
+  have big : (2*q)^2≤(k:ℝ)
+    obtain ⟨i,l,r,_,_⟩ := hit
+    exact le_trans.real _ _ _ cut ((cast_le.real Q k).mpr (by omega))
+  unfold ladder.term;rw [if_pos hit]
+  set I := darboux.integral 1 (2*q) (mellin.stack_product q ((k:ℝ)/x) m n) with val
+  have ag := darboux.integral_agrees;unfold darboux.agrees at ag
+  have e : ∀ γ<d, (∑ τ<d, darboux.integral 0 (2*q*x) (fun t =>
+      ladder.count q x n m σ τ ((k:ℝ)*t)*ladder.count q x n m σ (op γ τ) t))=I*(if γ=σ then 1 else 0)
+    intro γ hγ
+    have one := sum_below.single.real (fun τ => I*(if op γ τ=σ then 1 else 0)) d 0 (by omega)
+    simp only [unit γ hγ] at one
+    rw [←one];apply sum_below.congr;intro τ hτ
+    rw [ag _ _ _ _ (ladder.correlation q x (k:ℝ) (2*q*x) n m σ τ (op γ τ) p scale big (by nlinarith)),val];ring
+  have s := sum_below.single.real (fun γ => Λ γ k*I) d σ hs
+  simp only [mul_one.real] at s
+  rw [←s];apply sum_below.congr;intro γ hγ;rw [e γ hγ];ring
+
++ ladder.side.eq_stack (q x : ℝ) (Q d : ℕ) (op : ℕ → ℕ → ℕ) (Λ : ℕ → ℕ → ℝ)
+    (n m σ : ℕ) (p : 2≤q) (scale : 1≤x) (cut : (2*q)^2≤(Q:ℝ))
+    (unit : ∀ γ<d, op γ 0=γ) (hs : σ<d) :
+    ladder.side q x Q d op Λ n m σ=pcount.stack q Q (Λ σ) x m n
+  unfold ladder.side pcount.stack;apply sum_below.congr;intro k hk
+  by_cases h : pcount.rough Q k
+  · rw [if_pos h];exact ladder.term.eval q x Q d op Λ n m σ k p scale cut unit hs h
+  unfold ladder.term;rw [if_neg h,if_neg h]
+
++ ladder.term.tail (q x : ℝ) (Q d : ℕ) (op : ℕ → ℕ → ℕ) (Λ : ℕ → ℕ → ℝ)
+    (n m σ k : ℕ) (p : 2≤q) (scale : 1≤x) (cut : (2*q)^2≤(Q:ℝ))
+    (unit : ∀ γ<d, op γ 0=γ) (hs : σ<d) (far : nat_floor (2*q*x)<k) :
+    ladder.term q x Q d op Λ n m σ k=0
+  by_cases h : pcount.rough Q k
+  · have b := (nat_floor.spec (2*q*x) (by nlinarith)).2
+    have l : 2*q*x≤(k:ℝ) := le_trans.real _ _ _ (le_of_lt.real _ _ b) ((cast_le.real (nat_floor (2*q*x)+1) k).mpr (by omega))
+    rw [ladder.term.eval q x Q d op Λ n m σ k p scale cut unit hs h,ladder.stack.tail q x (k:ℝ) n m p (by linarith) l,mul_zero.real]
+  unfold ladder.term;rw [if_neg h]

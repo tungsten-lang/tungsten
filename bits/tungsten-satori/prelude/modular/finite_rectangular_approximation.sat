@@ -1,0 +1,39 @@
+-- Choose all the entries with the same precision. The error
+-- after division is an integral matrix over the finite adeles.
+import modular.finite_scaled_approximation
+
++ fher.rep.approx (d N n k : ℕ) (ok : ctp.field_ok d N)
+    (z : ℂ) (mem : cm_field d N z) (nz : z≠complex.zero)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.rep (cm_field d N) n k X) :
+    ∃ G, (∀ i<n, ∀ j<k, cm_field d N (G i j)) ∧
+      frame_ring.matrix (cm_field d N) n k
+        (fun w i j => complex.mul (complex.inv z) (complex.sub (X w i j) (G i j)))
+  set P := fun i j y => cm_field d N y ∧ frame_ring.entry (cm_field d N)
+    (fun w => complex.mul (complex.inv z) (complex.sub (X w i j) y)) with hP
+  have sel : ∀ i<n, ∀ j<k, P i j (choice (P i j))
+    intro i hi j hj; apply choice.spec; rw [hP]
+    exact cm_finite_phase.represented.approx d N ok z mem nz _ (a i hi j hj)
+  rw [hP] at sel
+  refine ⟨fun i j => choice (P i j),?_,?_⟩
+  · intro i hi j hj; rw [hP]; exact (sel i hi j hj).1
+  intro i hi j hj; rw [hP]; exact (sel i hi j hj).2
+
++ fher.rep.clear_rect (d N n k : ℕ) (ok : ctp.field_ok d N)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.rep (cm_field d N) n k X) :
+    ∃ D, 1≤D ∧ frame_ring.matrix (cm_field d N) n k (fun w => cmat.scalar_multiple (ccm_box.den D) (X w))
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have pad : fher.rep (cm_field d N) (n+k) (n+k) (fun w => cmat.pad_matrix n k (X w))
+    intro i hi j hj; unfold cmat.pad_matrix
+    by_cases lt : i<n ∧ j<k
+    · simp only [if_pos lt]; exact a i lt.1 j lt.2
+    simp only [if_neg lt]
+    exact ⟨fun _ => complex.zero,cm_finite_phase.family.constant _ _ nf _ nf.1.1.1,by intro w fw; rfl⟩
+  obtain ⟨D,pos,bd⟩ := fher.clear d N (n+k) ok _ pad
+  refine ⟨D,pos,?_⟩; intro i hi j hj
+  have c : cm_finite_phase.represented (cm_field d N) (fun _ => ccm_box.den D)
+    exact ⟨fun _ => ccm_box.den D,cm_finite_phase.family.constant _ _ nf _ (csubfield.of_nat_mem _ nf.1 D),by intro w fw; rfl⟩
+  unfold cmat.scalar_multiple; apply frame_ring.entry.of_rep _ _ (cm_finite_phase.represented.mul _ nf.1 _ _ c (a i hi j hj))
+  intro w fw; obtain ⟨p,pw⟩ := fw
+  have e := bd i (by omega) j (by omega) p w pw
+  have lt : i<n ∧ j<k := ⟨hi,hj⟩
+  unfold cmat.pad_matrix at e; rw [if_pos lt] at e; exact e

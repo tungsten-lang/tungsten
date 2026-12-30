@@ -1,0 +1,55 @@
+-- Change the common normalization of a positive rule without changing nodes.
+import modular.isometric_quadrature_moments
+
+-> AmpRule.rescale (R : AmpRule α) (c : ℝ) : AmpRule α :=
+  AmpRule.mk R.size R.point (fun j => complex.mul (complex.of_real c) (R.weight j))
+
++ AmpRule.rescale.size (R : AmpRule α) (c : ℝ) : (R.rescale c).size=R.size := by rfl
+
++ AmpRule.rescale.point (R : AmpRule α) (c : ℝ) : (R.rescale c).point=R.point := by rfl
+
++ AmpRule.rescale.weight (R : AmpRule α) (c : ℝ) (j : ℕ) :
+    (R.rescale c).weight j=complex.mul (complex.of_real c) (R.weight j) := by rfl
+
++ AmpRule.rescale.positive (R : AmpRule α) (c : ℝ) (p : 0<c) (C : α → Prop) (h : R.positive C) :
+    (R.rescale c).positive C
+  unfold AmpRule.positive; rw [AmpRule.rescale.size,AmpRule.rescale.point]
+  refine ⟨h.1,?_⟩; intro j hj; obtain ⟨a,r,u,b⟩ := h.2 j hj
+  refine ⟨a,c*r,mul_pos.real _ _ p u,?_⟩
+  rw [AmpRule.rescale.weight,b,complex.of_real_mul]
+
++ AmpRule.rescale.mass (R : AmpRule α) (c : ℝ) (D : α → Prop) :
+    (R.rescale c).mass D=c*R.mass D
+  unfold AmpRule.mass; rw [AmpRule.rescale.size,AmpRule.rescale.point,←sum_const_mul.real]
+  apply sum_congr.real; intro j hj
+  by_cases a : D (R.point j)
+  · rw [if_pos a,if_pos a,AmpRule.rescale.weight,complex.mul_re,complex.of_real_re,complex.of_real_im]; ring
+  rw [if_neg a,if_neg a,mul_zero.real]
+
++ AmpRule.rescale.sum (R : AmpRule α) (c : ℝ) (F : α → ℂ) :
+    (R.rescale c).sum F=complex.mul (complex.of_real c) (R.sum F)
+  unfold AmpRule.sum; rw [AmpRule.rescale.size,AmpRule.rescale.point,←csum.scale_left]
+  apply csum.congr; intro j hj; rw [AmpRule.rescale.weight]; ring
+
++ AmpRule.rescale.transport (R : ℕ → AmpRule α) (c : ℝ) (F G : α → ℂ)
+    (h : ctends_to (fun t => complex.sub ((R t).sum F) ((R t).sum G)) complex.zero) :
+    ctends_to (fun t => complex.sub (((R t).rescale c).sum F) (((R t).rescale c).sum G)) complex.zero
+  have v := ctends_to.const_mul (complex.of_real c) _ _ h
+  rw [complex.mul_zero] at v
+  have e : ∀ t, complex.sub (((R t).rescale c).sum F) (((R t).rescale c).sum G)=
+      complex.mul (complex.of_real c) (complex.sub ((R t).sum F) ((R t).sum G))
+    intro t; rw [AmpRule.rescale.sum,AmpRule.rescale.sum]; ring
+  simp only [e]; exact v
+
++ AmpRule.rescale.invariant (R : ℕ → AmpRule α) (c : ℝ) (m : ℕ)
+    (w : α → ℝ) (W : α → ℕ → ℂ) (A : ℕ → ℕ → ℂ)
+    (h : amp.invariant m (fun t => (R t).size) (fun t => (R t).density w) (fun t j => W ((R t).point j)) A) :
+    amp.invariant m (fun t => ((R t).rescale c).size) (fun t => ((R t).rescale c).density w)
+      (fun t j => W (((R t).rescale c).point j)) A
+  intro i hi j hj
+  have v := h i hi j hj
+  have eq : ∀ S : AmpRule α, amp.moment S.size (S.density w) (fun l => cmat.apply m A (W (S.point l))) i j=
+      S.sum (fun u => complex.mul (complex.of_real (w u)) (complex.mul (cmat.apply m A (W u) i) (complex.conj (cmat.apply m A (W u) j))))
+    intro S; exact AmpRule.density.moment S w (fun u => cmat.apply m A (W u)) i j
+  simp only [eq,AmpRule.density.moment] at v ⊢
+  exact AmpRule.rescale.transport R c _ _ v

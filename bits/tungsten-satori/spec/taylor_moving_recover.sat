@@ -1,0 +1,11 @@
+import modular.taylor_moving_recover
+
+#axioms ac.recover
+#axioms ac.test
+#axioms ac.image
+#axioms ac.values
+#axioms ac.gap_mem
+#axioms ac.edge_mem
+#axioms ac.mem
+#axioms ac.generated
+#axioms ac.inside

@@ -1,0 +1,6 @@
+import modular.orbit_table_pullback
+
+#axioms galg.orbit_coeff.pull
+#axioms galg.orbit_table.pull
+#axioms galg.orbit_table.row_product
+#axioms galg.orbit_table.pull_covariance

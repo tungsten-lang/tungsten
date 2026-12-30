@@ -1,0 +1,23 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A prime field closure acts on the coordinate labels.
+-- Iterating the p-power rule supplies every p^e substitution.
+import modular.affine_ramification
+import modular.frobenius_finite_orbits
+
+-> hz.field (A : AffineLine σ) (p : ℕ) : Prop :=
+  is_prime_nat p ∧ hz.char A p ∧ ∃ f, hz.finite f ∧ ∀ s, hz.iter (A.N s) p=A.N (f s)
+
++ hz.action (A : AffineLine σ) (p : ℕ) (f : ℕ → ℕ) (t : ∀ s, hz.iter (A.N s) p=A.N (f s))
+    (s k : ℕ) : hz.iter (A.N s) (p^k)=A.N (hz.iter f k s)
+  induction k with k ih
+  · rw [pow_zero.nat,hz.once,hz.start]
+  rw [succ_eq_add_one.nat,pow_succ.nat,hz.product,ih,t,hz.next]
+
++ hz.fixed (A : AffineLine σ) (a : ez.algebra A) (p : ℕ) (h : hz.field A p) (n : ℕ) :
+    ∃ m, ∀ k, m≤k → ∀ s, s≤n → ez.ramifies A s (p^fact k)
+  obtain ⟨prime,b,f,l,t⟩ := h
+  obtain ⟨m,w⟩ := hz.eventual f l (n+1)
+  refine ⟨m,?_⟩;intro k u s v x
+  have e := hz.action A p f t s (fact k)
+  rw [w k u s (by omega)] at e
+  exact hz.parameter A a s s p (fact k) prime b e x

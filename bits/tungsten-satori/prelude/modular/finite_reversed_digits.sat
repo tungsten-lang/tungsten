@@ -1,0 +1,31 @@
+-- Give the first coordinates the largest place values.
+-- Vanishing on the first b-m coordinates costs at most m digits.
+import algebra.vandermonde_siegel
+
+-> encode_vec.reverse (q b : ℕ) (z : ℕ → ℕ) : ℕ :=
+  encode_vec q b (fun i => z (b-1-i))
+
++ encode_vec.reverse.lt (q b : ℕ) (pos : 1≤q) (z : ℕ → ℕ) (hz : ∀ i<b, z i<q) :
+    encode_vec.reverse q b z<q^b
+  unfold encode_vec.reverse; apply encode_vec.lt q b pos
+  intro i hi; exact hz _ (by omega)
+
++ encode_vec.reverse.inj (q b : ℕ) (pos : 1≤q) (x y : ℕ → ℕ)
+    (hx : ∀ i<b, x i<q) (hy : ∀ i<b, y i<q) (eq : encode_vec.reverse q b x=encode_vec.reverse q b y) :
+    ∀ i<b, x i=y i
+  intro i hi
+  have a : x (b-1-(b-1-i))=y (b-1-(b-1-i)) := encode_vec.inj q b pos (fun j => x (b-1-j)) (fun j => y (b-1-j)) (by intro j hj; exact hx _ (by omega)) (by intro j hj; exact hy _ (by omega)) eq (b-1-i) (by omega)
+  have e : b-1-(b-1-i)=i := by omega
+  rw [e] at a; exact a
+
++ encode_vec.reverse.limit (q b m : ℕ) (pos : 1≤q) (le : m≤b)
+    (z : ℕ → ℕ) (hz : ∀ i<b, z i<q) (zero : ∀ i<b-m, z i=0) :
+    encode_vec.reverse q b z<q^m
+  have split := sum_below.split.nat (fun i => z (b-1-i)*q^i) m (b-m)
+  have e : m+(b-m)=b := by omega
+  rw [e] at split
+  have tail : (∑ i<b-m, z (b-1-(m+i))*q^(m+i))=0
+    apply sum_below.eq_zero.nat; intro i hi; rw [zero (b-1-(m+i)) (by omega),zero_mul.nat]
+  have up := encode_vec.lt q m pos (fun i => z (b-1-i)) (by intro i hi; exact hz _ (by omega))
+  unfold encode_vec at up
+  unfold encode_vec.reverse encode_vec; rw [split,tail,add_zero.nat]; exact up

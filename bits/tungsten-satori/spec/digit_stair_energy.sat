@@ -1,0 +1,5 @@
+import modular.digit_stair_energy
+
+#axioms steps.finite.linear
+#axioms stair.squares.finite
+#axioms stair.energy.le

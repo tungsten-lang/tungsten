@@ -1,0 +1,5 @@
+import modular.taylor_graph_reflection
+
+#axioms yz.diag
+#axioms yz.other
+#axioms yz.reflect_of_action

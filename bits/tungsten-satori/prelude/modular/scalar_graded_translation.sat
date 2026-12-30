@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Taylor translation at one fixes flags with increasing
+-- weights. In the plane spanned by x and the grading, the
+-- condition on the two coefficients is pointwise.
+import modular.parabolic_orbit_torus
+import modular.scalar_period_pencil
+
+-> yx.rising (p u j : ℕ) (a t e : ℝ) : Prop :=
+  ∀ i μ, 0<μ → t*wx.row p u a (j+1) i μ≤t*wx.row p u a j i μ+e*μ
+
+-> yx.translate (K : ResidueCone α) (T : OrbitTriple α) (x : α) (p u j : ℕ) (a N d : ℝ) : Prop :=
+  yx.split K T x ∧ ∃ H : α → α, (∀ z w, K.inner (H z) (H w)=K.inner z w) ∧
+    H (K.scale d x)=T.y ∧
+    ∀ t e : ℝ, 0≤t → 0≤e → yx.rising p u j a t e →
+      H (K.join (K.scale N (K.scale t x)) (K.scale e T.up))=
+        K.join (K.scale N (K.scale t x)) (K.scale e T.up)
+
++ yx.unit (K : ResidueCone α) (s : tx.space K) (x : α) : K.scale 1 x=x
+  apply s.1.2.2;rw [s.1.1.2.2.1,tx.len K s _ _ (by linarith),s.1.1.1 _ x,s.1.1.2.1 1 (by linarith),rc.diag K s.1.1 s.1.2.1];linarith
+
++ yx.up (K : ResidueCone α) (s : tx.space K) (x y : α) (H : α → α) (N : ℝ) (p : 0<N)
+    (fix : H (K.join (K.scale N (K.scale 0 x)) (K.scale 1 y))=K.join (K.scale N (K.scale 0 x)) (K.scale 1 y)) :
+    H y=y
+  have v : K.len (K.scale N (K.scale 0 x))=0
+    rw [tx.len K s _ N (by linarith),tx.len K s _ 0 (by linarith)];ring
+  rw [yx.unit K s y,(tx.zero K s.1 _ y v).1] at fix;exact fix
+
++ yx.scale_split (K : ResidueCone α) (s : tx.space K) (T : OrbitTriple α) (x : α)
+    (r : ℝ) (p : 0≤r) (a : yx.split K T x) : yx.split K T (K.scale r x)
+  unfold yx.split at a;unfold yx.split
+  rw [s.1.1.1 _ T.up,s.1.1.1 _ T.down,s.1.1.2.1 r p,s.1.1.2.1 r p,s.1.1.1 T.up x,s.1.1.1 T.down x]
+  nlinarith
+
++ yx.product (K : ResidueCone α) (s : tx.space K) (x y z : α)
+    (H : α → α) (iso : ∀ a b, K.inner (H a) (H b)=K.inner a b)
+    (up : H z=z) (w : α) (fixed : H (K.join w z)=K.join w z) (e : H x=y) :
+    K.inner w x≤K.inner (K.join w z) y-K.inner z y
+  have a := iso (K.join w z) x;have b := iso z x
+  rw [fixed,e] at a;rw [up,e] at b;linarith [s.1.2.1.2.2 w z x]

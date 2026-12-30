@@ -1,0 +1,6 @@
+import modular.noise_cone_geometry
+
+#axioms nf.flip
+#axioms nf.translate
+#axioms nf.origin
+#axioms nf.near

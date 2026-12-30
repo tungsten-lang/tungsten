@@ -1,0 +1,6 @@
+import modular.window_radius_change
+
+#axioms cmat.radius.increase
+#axioms cmat.radius.left_error
+#axioms cmat.right_move.inverse
+#axioms fgl.excess.increase

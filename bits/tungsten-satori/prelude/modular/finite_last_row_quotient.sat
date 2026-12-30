@@ -1,0 +1,38 @@
+-- The quotient U B fixes the last row precisely when the
+-- last row of U agrees with the last row of the inverse of B.
+import modular.split_matrix_labels
+
++ cmat.last_row.close_mul (p n : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (U V B : ℕ → ℕ → ℂ) (u : cmat.is_val_int w n V) (b : cmat.is_val_int w n B)
+    (same : ∀ j<n, nfres.cong w (U (n-1) j) (V (n-1) j)) (i : ℕ) (hi : i<n) :
+    nfres.cong w (cmat.mul n U B (n-1) i) (cmat.mul n V B (n-1) i)
+  unfold cmat.mul; apply nfres.cong.csum p w pw n
+  intro k hk
+  exact nfres.cong.mul p w pw _ _ _ _ (same k hk) (nfres.cong.refl p w pw (B k i)) (b k hk i hi) (u (n-1) (by omega) k hk)
+
++ cmat.last_row.fixes (p n : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (U V B : ℕ → ℕ → ℂ) (v : cmat.is_val_int w n V) (b : cmat.is_val_int w n B)
+    (vb : cmat.eq_on n (cmat.mul n V B) cmat.id)
+    (same : ∀ j<n, nfres.cong w (U (n-1) j) (V (n-1) j)) :
+    cmat.fixes_rows w n (n-1) (cmat.mul n U B)
+  intro i hi lo j hj
+  have t := cmat.last_row.close_mul p n w pw U V B v b same j hj
+  rw [vb (n-1) (by omega) j hj] at t
+  have e : i=n-1 := by omega
+  rw [e]
+  exact t
+
++ cmat.last_row.read (p n : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (U V B : ℕ → ℕ → ℂ) (v : cmat.is_val_int w n V)
+    (bv : cmat.eq_on n (cmat.mul n B V) cmat.id)
+    (fix : cmat.fixes_rows w n (n-1) (cmat.mul n U B)) :
+    ∀ j<n, nfres.cong w (U (n-1) j) (V (n-1) j)
+  intro j hj
+  have hi : n-1<n := by omega
+  have id := cmat.is_val_int_id w (cpadic_place.ultrametric p w pw) n
+  have t := cmat.last_row.close_mul p n w pw (cmat.mul n U B) cmat.id V id v (fix (n-1) hi (by omega)) j hj
+  rw [cmat.mul_assoc,cmat.mul_id_left n V (n-1) j hi] at t
+  have eq : cmat.mul n U (cmat.mul n B V) (n-1) j=U (n-1) j
+    rw [←cmat.mul_id_right n U (n-1) j hj]
+    apply cmat.mul_congr_right; intro k hk; exact bv k hk j hj
+  rw [eq] at t; exact t

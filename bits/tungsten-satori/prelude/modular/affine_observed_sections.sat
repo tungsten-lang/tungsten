@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The generated span specializes at the observer for
+-- both tables. On the three-mark table, every element
+-- of this fibre already occurs as a polynomial value.
+import modular.affine_observed_chart
+import modular.affine_sections_at_observer
+
++ iz.specialize (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : iz.model P E r) (C : SectionChart α σ) (K : ResidueCone α)
+    (z : C.span=iz.span P E r) (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ)
+    (n : ℕ) (h : ez.valid P C K X c L n) (d : ℕ) (v : σ) :
+    C.span d (bz.gamma C.J C.H n X c L d) v ↔
+      iz.view P E r (ez.span P E (ez.rows C X c c) L n E.top d) v
+  rw [z];exact iz.recover_span P E r b d _ (ez.support C.J C.H n X c L d) _ (ez.original P E b.1 C K X c L n h d) v
+
++ iz.value (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : iz.model P E r) (d : ℕ) (U : η) (l : ez.small P (d+1) U)
+    (e : dz.image P.B U (ez.O P 3 1 (d+1))=E.rank (E.gen U)) :
+    ∀ v, iz.view P E r (E.gen U) v → ez.val P (d+1) U 3 v
+  obtain ⟨m,h,g,o⟩ := b
+  have a := gz.build P E m r g (E.gen U) 3
+  have t := o _ _ (g.2.1 _ _ l 3) a.1 (iz.image P E r ⟨m,h,g,o⟩ _ U l)
+  have k := fz.ready P E r _ (gz.geometry P E m r h g)
+  have j := ez.eval_rank P _ r k d _ l 3 (ez.val P (d+1) U 3) (by intro y;rfl)
+  have u := gz.dimension P E m r h g _ (ez.finite_gen P E m _ U l) 3
+  exact t.2 (by linarith [j,u])
+
++ iz.lifts (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : iz.model P E r) (C : SectionChart α σ) (K : ResidueCone α)
+    (z : C.span=iz.span P E r) (a : bz.base C K) (l : bz.linear C) (s : ez.stable P C) :
+    gz.lifts C
+  intro X c p w L f d v u
+  have h : ez.valid P C K X c L 3 := ⟨a,l,s,p,w,f⟩
+  have q := ez.coarse_list P C K X c L 3 h
+  have m : ez.small P (d+1) (ez.D P E (ez.rows C X c c) L E.top 3 (d+1)) := ez.fit P E b.1 _ _ 3 q E.top (d+1)
+  have j := (iz.specialize P E r b C K z X c L 3 h d v).mp u
+  obtain ⟨x,i,t⟩ := iz.value P E r b d _ m (ez.unmarked P E b.1 _ _ 3 q E.top d) v j
+  unfold ez.jet at t;rw [s.1] at t
+  exact ⟨x,((ez.original P E b.1 C K X c L 3 h d x).mp i).2,t⟩

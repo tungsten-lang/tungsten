@@ -1,0 +1,5 @@
+import modular.graded_head_separation
+
+#axioms cdot.scaled_distance
+#axioms cuwa.head_balance.small
+#axioms cuwa.head_balance.equal

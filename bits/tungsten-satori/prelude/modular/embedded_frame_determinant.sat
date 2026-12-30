@@ -1,0 +1,18 @@
+-- The leading Gram determinant commutes with a CM embedding when
+-- the ambient form is fixed by its field automorphism.
+import modular.common_flag_embedding
+
++ cuwa.frame_product.embedding (p N n b d : ℕ) (room : b+d≤n) (H A : ℕ → ℕ → ℂ)
+    (ok : ctp.field_ok p N) (t : ℕ) (ht : t<euler_totient N)
+    (fixed : ∀ i<n, ∀ j<n, cm_gal_aut p N (ctp.place N t) (H i j)=H i j)
+    (a : cmat.entries_in (cm_field p N) n A) :
+    cmat.det d (cuwa.frame_product n b H (ckgp.emb_fam p N A t))=
+      cm_gal_aut p N (ctp.place N t) (cmat.det d (cuwa.frame_product n b H A))
+  have aut := ctp.emb_aut p N t ok ht
+  rw [cfield_aut.det _ aut]
+  apply cmat.det_congr; intro i hi j hj
+  unfold cmat.map cuwa.frame_product
+  rw [cfield_aut.mul_entry _ aut]
+  unfold cmat.mul cmat.map; apply csum.congr; intro l hl
+  rw [fixed (b+i) (by omega) l hl,←ctp.emb_eq_aut p N t ok ht _ (a l hl (b+j) (by omega))]
+  unfold ckgp.emb_fam; trivial

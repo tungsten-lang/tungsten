@@ -3,14 +3,7 @@ import modular.fock_unitary_reindex
 import modular.fock_compact_matrix_input
 import modular.schur_fock_samples
 import modular.fock_split_section
-
-+ csum.support_interval (N off n : ℕ) (v : ℕ → ℂ) (inside : off+n≤N) (away : ∀ j<N, ¬(off≤j ∧ j<off+n) → v j=complex.zero) :
-    csum N v=csum n (fun j => v (off+j))
-  have size : (off+n)+(N-(off+n))=N := by omega
-  have split := csum.split_add (off+n) (N-(off+n)) v; rw [size] at split
-  have head : csum off v=complex.zero := by apply csum.zero_of_all_zero; intro j jj; exact away j (by omega) (by intro hit; have lo := hit.1; omega)
-  have tail : csum (N-(off+n)) (fun j => v ((off+n)+j))=complex.zero := by apply csum.zero_of_all_zero; intro j jj; exact away _ (by omega) (by intro hit; have hi := hit.2; omega)
-  rw [split,csum.split_add off n v,head,tail,complex.zero_add,complex.add_zero]
+import modular.interval_support
 
 + cmat.sandwich_row_block (N off n r : ℕ) (A : Mat N N) (U : Mat n n) (X : Mat N r) (Y : Mat n r) (Z : Mat r r) (inside : off+n≤N)
     (agree : ∀ i<n, ∀ c<r, X (off+i) c=Y i c) (block : ∀ i<n, ∀ j<n, A (off+j) (off+i)=U j i)

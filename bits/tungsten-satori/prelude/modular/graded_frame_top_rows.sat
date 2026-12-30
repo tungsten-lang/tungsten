@@ -2,7 +2,7 @@
 -- the marked line. Matching the definite head leaves just k rows.
 import modular.flag_pairing
 import modular.graded_skew_row_correction
-import modular.compact_schur_samples
+import modular.interval_support
 import modular.triangular_dual_columns
 
 -> cuwa.top_rows (b : ℕ) (A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := A (b+i) (b+j)

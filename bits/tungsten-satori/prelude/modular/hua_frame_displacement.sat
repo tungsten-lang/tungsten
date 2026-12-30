@@ -1,7 +1,7 @@
 -- A pair A Q = U B with Q fixing the frame gives U* H A F = H B F.
 -- In these coordinates the displacement can be read one column at a time.
 import modular.hua_frame_shear
-import modular.compact_schur_samples
+import modular.interval_support
 import modular.flag_signature
 
 + hua.frame_shear.transport (n b k : ℕ) (room : b+k<n) (H U A B Q : ℕ → ℕ → ℂ)

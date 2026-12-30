@@ -1,5 +1,6 @@
 -- Choose a modulus larger than the diameter at all archimedean places.
-import modular.definite_matrix_list
+import modular.definite_principal_stabilizer
+import modular.cm_source_residue_blocks
 
 + cnf.eq_of_disk_congruence (E : ℂ → Prop) (degree : ℕ) (nf : cnf E degree)
     (B : ℝ) (q : ℕ) (deep : 2*B<(q:ℝ)) (x y : ℂ)

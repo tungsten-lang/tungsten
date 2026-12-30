@@ -1,7 +1,6 @@
 -- A single-row diagram uses only the first input column.
 import modular.polynomial_active_variables
 import modular.schur_coefficient_dimension
-import algebra.stacked_first_columns
 
 + mvpoly.omits_product (N v : ℕ) (hv : v<N) (P : ℕ → (ℕ → ℕ) → ℂ) (k : ℕ) :
     (∀ j<k, mvpoly.omits v (P j)) → mvpoly.omits v (sernau.mvps_prod N k P)
@@ -17,7 +16,7 @@ import algebra.stacked_first_columns
   apply mvpoly.omits_product (n*n) v hv
   intro j hj
   have l := schur.col_height_lt n κ j hj
-  obtain ⟨u,w⟩ := schur.col_height_slot κ n j hj
+  have w := schur.col_height_present n κ j hj
   have e : schur.col_height n κ j=1
     by_contra ne;rw [row _ l ne] at w;omega
   unfold mvpoly.minor

@@ -182,10 +182,11 @@ LLVM
   # The division guard in decimal formatting can call a public
   # out-of-line failure path. Keep both the export and its hidden alias.
   public_src = IMPORT_RUNTIME.gsub("define internal i64 @slow", "define i64 @slow")
+  public_src += "\ndefine i64 @w_bit_shl(i64 %x, i64 %n) {\n  %r = call i64 @generated(i64 %x)\n  ret i64 %r\n}\n"
   exported = cinder_compile_ll_a64(public_src, true, cfg, false, true)
   bytes = exported.build_bytes()
   payload = cinder_extract_lto_from_slice(bytes, 0, bytes.len)
-  if payload == nil || payload.index("call i64 @" + CINDER_RT_ALIAS + "slow(") == nil
+  if payload == nil || payload.index("call i64 @" + CINDER_RT_ALIAS + "slow(") == nil || payload.index("@w_bit_shl(") == nil
     raise "public slow path disabled runtime imports"
   target = exported.sym_map[macho_mangle("slow")]
   hidden = exported.sym_map[macho_mangle(CINDER_RT_ALIAS + "slow")]

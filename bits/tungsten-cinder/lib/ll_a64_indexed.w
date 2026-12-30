@@ -1038,7 +1038,7 @@ use ./a64
 
   -> restore
     @moves.each ->(pair)
-      @a.str_x(pair[2], R_SP, @fc.local_base + pair[1]) if pair[1] != nil && @writeback[pair[1]]
+      @fc.store_word_slot(pair[2], pair[1]) if pair[1] != nil && @writeback[pair[1]]
       @a.ldr_x(pair[2], R_SP, @fc.local_base + pair[0])
 
   -> emit
@@ -1053,7 +1053,7 @@ use ./a64
         # fields. Do not dereference a buffer on an untaken path.
         @a.movz_x(pair[2], 0)
       else
-        @a.ldr_x(pair[2], R_SP, @fc.local_base + pair[1]) if @reload[pair[1]]
+        @fc.load_word_slot(pair[2], pair[1]) if @reload[pair[1]]
         @bank[pair[1]] = pair[2]
     @bank[@bound] = nil if @displaced != nil
     if @feedback != nil

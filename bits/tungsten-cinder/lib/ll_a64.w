@@ -160,6 +160,7 @@ use ./par
     if lla64_runtime_import?(ctx, "w_fast_size")
       calls[:digits] = ll_runtime_target(ctx, info.sym_to_id["w_fast_size"], "__cinder_decimal_size")
   entries.push(["w_fast_idx_set", :index_set])
+  calls[info.sym_to_id["w_strbuf_try_fill"]] = :literal_fill if lla64_runtime_import?(ctx, "w_strbuf_try_fill")
   calls[info.sym_to_id["w_array_byte_sum"]] = :byte_sum if lla64_runtime_import?(ctx, "w_array_byte_sum")
   calls[info.sym_to_id["w_bigint_loop_add"]] = :loop_add if lla64_runtime_import?(ctx, "w_bigint_loop_add")
   entries.push(["w_div", :float_div])
@@ -233,7 +234,7 @@ use ./par
   calls
 
 + LLA64FuncCompiler
-  ro :loop_arg_limit, :call_inputs
+  ro :loop_arg_limit, :call_inputs, :word_regs
   rw :fn_ir, :mod_info, :is_macho, :opt_cfg, :rodata_buf, :a
   rw :out_arg_bytes, :local_base, :save_off, :save_bytes, :asm_spill_off, :body_frame_bytes
   rw :has_inline_asm, :has_any_call, :has_tls_call, :has_returns_twice, :has_wide128, :omit_frame
@@ -279,6 +280,7 @@ use ./par
     @has_fp8 = @opt_cfg.cpu().has?("fp8")
     @loop_constants = nil
     @ic_offset = 0
+    @word_regs = nil
     @slot_reg_g = {}
     @slot_reg_f = {}
     @leaf_reg_live = []    # of v25..v31, those with values that live across blocks
@@ -839,8 +841,10 @@ use ./par
         available = caller_saved_slots()
       taken = 0
       busy = nil
+      int_regs = nil
       if g_cands.size() > 0 && @opt_cfg.opt_level >= 2
-        busy = LLA64IntRegs.new(@fn_ir, self, @has_tls_call).busy_registers(g_cands, @slot_reg_g, pg < 8 ? pg : 8)
+        int_regs = LLA64IntRegs.new(@fn_ir, self, @has_tls_call)
+        busy = int_regs.busy_registers(g_cands, @slot_reg_g, pg < 8 ? pg : 8)
       gi = 0
       while gi < g_cands.size()
         off = g_cands[gi][0]
@@ -863,6 +867,8 @@ use ./par
           @slot_reg_g[off] = r
           @used_cs_g.push(r)
         gi += 1
+      if busy != nil && @opt_cfg.opt_level >= 3 && g_cands.size() > @used_cs_g.size()
+        int_regs.promote_path_loads(@slot_reg_g, taken)
       if @opt_cfg.opt_level >= 3 && @opt_cfg.pass_enabled?("licm")
         promote_loop_constants(cs_g_pool)
       # Assign the hottest live ranges first, using the most restricted
@@ -886,6 +892,23 @@ use ./par
           @used_cs_f.push(next_saved)
           next_saved += 1
         fi += 1
+
+      # AAPCS64 preserves the low 64 bits of d8..d15. Give the FP
+      # allocator first pick. In a scalar loop with more live words
+      # than preserved GPRs, keep the hottest remaining slots there.
+      # FMOV is a bit transfer, including for tagged values and NaNs.
+      # Two ordinary loop reads outweigh the one-time save and
+      # restore. Never compete with whole-vector homes or asm.
+      if next_saved <= R_D15 && @used_cs_g.size() == cs_g_pool.size() && @has_any_call && @fn_ir.loop_headers != nil
+        if @is_macho && @opt_cfg.opt_level >= 3 && @opt_cfg.tuning().chip == "apple-m3-max" && !@has_inline_asm && !@whole_vecs
+          g_cands.each ->(cand)
+            break if next_saved > R_D15 || cand[1] < 64
+            slot = cand[0]
+            next if @slot_reg_g[slot] != nil
+            @word_regs = {} if @word_regs == nil
+            @word_regs[slot] = next_saved
+            @used_cs_f.push(next_saved)
+            next_saved += 1
 
     # Promote intra-block call-free `<2 x i64>` (`LLTY_V2I64`) SSA vectors directly to NEON `v16..v31`!
     if @do_simd && @has_wide128 && !@whole_vecs
@@ -1034,6 +1057,46 @@ use ./par
   -> slot_copy_live?(slot, rd)
     @copy_end == @a.buf.len && @copy_end != @a.last_bind && @copy_slot == slot && @copy_source == rd
 
+  # Keep a loop-carried 64-bit sum in its saved SIMD register. Only
+  # the new term crosses register banks, off the recurrence path.
+  -> try_word_accumulator?(ins)
+    return false if ins.k0 != LLOP_VAL || ins.k1 != LLOP_VAL
+    slot = @fn_ir.val_slot[ins.dst]
+    acc = @word_regs[slot]
+    return false if acc == nil || @slot_reg_g[slot] != nil
+    if @fn_ir.val_slot[ins.v0] == slot
+      term = ins.v1
+    elsif @fn_ir.val_slot[ins.v1] == slot
+      term = ins.v0
+    else
+      return false
+    from = @fn_ir.val_slot[term]
+    other = @slot_reg_g[from]
+    if other != nil
+      @a.fmov_d_x(R_D0, other)
+      @a.add_2d(acc, acc, R_D0)
+    elsif @word_regs[from] != nil
+      @a.add_2d(acc, acc, @word_regs[from])
+    else
+      return false
+    true
+
+  -> load_word_slot(rd, slot, narrow = false)
+    reg = @word_regs != nil ? @word_regs[slot] : nil
+    if reg != nil
+      narrow ? @a.fmov_w_s(rd, reg) : @a.fmov_x_d(rd, reg)
+    elsif narrow
+      @a.ldr_w(rd, R_SP, spill_offset(slot), R_X17)
+    else
+      @a.ldr_x(rd, R_SP, spill_offset(slot), R_X17)
+
+  -> store_word_slot(rs, slot)
+    reg = @word_regs != nil ? @word_regs[slot] : nil
+    if reg != nil
+      @a.fmov_d_x(reg, rs)
+    else
+      @a.str_x(rs, R_SP, spill_offset(slot), R_X17)
+
   -> load_op64(rd, kind, val, ty = 64)
     if kind == LLOP_VAL
       raw_sl = @fn_ir.val_slot[val]
@@ -1043,13 +1106,13 @@ use ./par
         if pr != nil
           @a.mov_w(rd, pr)
         else
-          @a.ldr_w(rd, R_SP, spill_offset(raw_sl), R_X17)
+          load_word_slot(rd, raw_sl, true)
         return nil
       if !slot_copy_live?(raw_sl, rd)
         if pr != nil
           @a.mov_r(rd, pr) if rd != pr
         else
-          @a.ldr_x(rd, R_SP, spill_offset(raw_sl), R_X17)
+          load_word_slot(rd, raw_sl)
       # Canonicalize narrow integer widths if needed
       if ty == LLTY_I1
         @a.and_xi(rd, rd, 1)
@@ -1072,7 +1135,7 @@ use ./par
     if pr != nil
       @a.mov_r(pr, rs) if pr != rs
     else
-      @a.str_x(rs, R_SP, spill_offset(raw_sl), R_X17)
+      store_word_slot(rs, raw_sl)
     if @do_peephole && pr != rs && rs != R_X17
       @copy_end = @a.buf.len
       @copy_slot = raw_sl
@@ -2697,9 +2760,9 @@ use ./par
   -> emit_save_pairs(restore, off, regs, first, count, fp)
     # Paired stores can delay an independent reload when the adjacent
     # register is a late accumulator. On M3 the shorter prologue and
-    # epilogue paid off for four or more pairs. Keep smaller saves
+    # epilogue paid off for three or more pairs. Keep smaller saves
     # independent when both SP-relative offsets fit.
-    split = !fp && regs != nil && @is_macho && @opt_cfg.opt_level >= 3 && (count < 8 || !@opt_cfg.apple_m3_schedule?(@is_macho))
+    split = !fp && regs != nil && @is_macho && @opt_cfg.opt_level >= 3 && (count < 6 || !@opt_cfg.apple_m3_schedule?(@is_macho))
     i = 0
     while i < count
       r = regs == nil ? first + i : regs[i]
@@ -3283,6 +3346,7 @@ use ./par
   # literal selector in x1 before handing a miss to the runtime.
   -> try_native_call?(ins, sym, kind, insts, after, deferred_name, direct_hit)
     return false if ins.ty != LLTY_I64
+    return try_literal_fill?(ins, sym) if kind == :literal_fill
     return try_array_byte_sum?(ins, sym) if kind == :byte_sum
     return try_bit_query?(ins, sym) if kind == :bit_query
     if kind == :loop_add
@@ -3816,6 +3880,81 @@ use ./par
     a.add_r(R_X10, R_X10, R_X11)
     a.ldr_x_idx(dst, R_X12, R_X10)
 
+  # The four arguments have already been staged. Leave them untouched
+  # until the range, receiver and available space (including NUL) pass.
+  -> try_literal_fill?(ins, sym)
+    return false if !@do_simd || !@is_macho || @opt_cfg.opt_level < 3 || @opt_cfg.tuning().chip != "apple-m3-max"
+    args = ins.extra
+    return false if ins.ty != LLTY_I64 || ins.ty2 >= 0 || args == nil || args.size() != 4
+    return false if args[0][0] != LLTY_I64 || args[2][0] != LLTY_I64 || args[3][0] != LLTY_I64
+    bytes = ll_literal_bytes(@mod_info, args[1])
+    return false if bytes == nil || bytes.size() != 1 || bytes[0] >= 128
+    a = @a
+    slow = a.new_label()
+    body = a.new_label()
+    store = a.new_label()
+    tail_small = a.new_label()
+    tail = a.new_label()
+    done = a.new_label()
+    a.cmp_r(R_X3, R_X2)
+    a.b_cond(CC_LE, slow)
+    a.sub_r(R_X9, R_X3, R_X2)
+    a.cmp_i(R_X9, 64)
+    a.b_cond(CC_LO, slow)
+    # Leave large fills to the platform's streaming memset.
+    a.cmp_i(R_X9, 16, 1)
+    a.b_cond(CC_HI, slow)
+    a.and_xi(R_X10, R_X0, 0xFFFF_0000_0000_000F)
+    a.cmp_i(R_X10, 11)
+    a.b_cond(CC_NE, slow)
+    a.and_xi(R_X10, R_X0, -16)
+    a.ldp_x(R_X11, R_X12, R_X10, 16)
+    a.cmp_r(R_X12, R_X11)
+    a.b_cond(CC_LS, slow)
+    a.sub_r(R_X12, R_X12, R_X11)
+    a.cmp_r(R_X9, R_X12)
+    a.b_cond(CC_HS, slow)
+    a.ldr_x(R_X12, R_X10, 8)
+    a.add_r(R_X12, R_X12, R_X11)
+    a.add_r(R_X11, R_X11, R_X9)
+    a.add_r(R_X9, R_X12, R_X9)
+    a.movz_x(R_X16, bytes[0])
+    a.dup_16b_g(R_D16, R_X16)
+    # Run full 128-byte iterations. Cover the remaining 1..127 bytes
+    # with an optional 64-byte prefix and a final store at end-64.
+    # The guard above ensures any overlap is within the new bytes.
+    a.sub_i(R_X16, R_X9, 64)
+    a.sub_i(R_X17, R_X9, 128)
+    a.cmp_r(R_X12, R_X17)
+    a.b_cond(CC_HI, tail_small)
+    a.bind(body)
+    a.stp_q(R_D16, R_D16, R_X12)
+    a.stp_q(R_D16, R_D16, R_X12, 32)
+    a.stp_q(R_D16, R_D16, R_X12, 64)
+    a.stp_q(R_D16, R_D16, R_X12, 96)
+    a.add_i(R_X12, R_X12, 128)
+    a.cmp_r(R_X12, R_X17)
+    a.b_cond(CC_LS, body)
+    a.cmp_r(R_X12, R_X9)
+    a.b_cond(CC_EQ, store)
+    a.bind(tail_small)
+    a.cmp_r(R_X12, R_X16)
+    a.b_cond(CC_HS, tail)
+    a.stp_q(R_D16, R_D16, R_X12)
+    a.stp_q(R_D16, R_D16, R_X12, 32)
+    a.bind(tail)
+    a.stp_q(R_D16, R_D16, R_X16)
+    a.stp_q(R_D16, R_D16, R_X16, 32)
+    a.bind(store)
+    a.strb(R_XZR, R_X9)
+    a.str_x(R_X11, R_X10, 16)
+    a.movz_x(R_X0, 1)
+    a.b(done)
+    a.bind(slow)
+    a.bl_sym(sym)
+    a.bind(done)
+    true
+
   # Delay materializing the boxed literal in x1 until the growth path.
   # An immediate string needs no slab. Require the runtime import so a
   # local definition with the same name keeps its own semantics.
@@ -4294,6 +4433,11 @@ use ./par
           next
 
       if @whole_vecs && (op == :vec || ins.ty == LLTY_V2I64 || op == :extractelement)
+        if @do_peephole && @opt_cfg.opt_level >= 3 && (op == :load || op == :store) && ii < n && @opt_cfg.apple_m3_schedule?(@is_macho)
+          paired = adjacent_vectors(insts, ii - 1)
+          if paired > 0
+            ii += paired - 1
+            next
         emit_whole_vector(ins)
         next
 
@@ -4746,6 +4890,8 @@ use ./par
           commit_dst64(ins.dst, rd)
         elsif ty == LLTY_I32
           emit_word_arithmetic(ins)
+        elsif op == :add && ty == LLTY_I64 && @word_regs != nil && @do_simd && try_word_accumulator?(ins)
+          nil
         elsif ty == LLTY_I64 || ty == LLTY_PTR
           r0 = reg_op64(R_X9, ins.k0, ins.v0, ty)
           r1 = reg_op64(R_X10, ins.k1, ins.v1, ty)
@@ -6252,9 +6398,10 @@ use ./par
       if live[dst] > 0
         sl = @fn_ir.val_slot[dst]
         r = @slot_reg_g[sl]
-        # The guard uses x9..x15. A spare argument register above the
-        # incoming parameters is disjoint from both it and the prologue.
-        return nil if sl < 0 || (r != nil && r < R_X19 && (r < @fn_ir.n_params || r > R_X7))
+        # The guard uses x9..x15. All parameters are scalar words in
+        # x0..x7 and there is no indirect result, so x8 is also free
+        # across the prologue. Restore these homes only on the miss.
+        return nil if sl < 0 || (r != nil && r < R_X19 && (r < @fn_ir.n_params || r > R_X8))
         saves.push([dst, regs[dst]])
     tail = []
     return nil if !guarded_ops?(body, m - 2, regs, tail, uses)
@@ -6568,6 +6715,10 @@ use ./par
         guard = @fn_ir.blocks[bi - 1].insts
         if guard.size() == 2 && guard[0].op == :icmp && guard[0].ty == LLTY_I64
           @a.align_bytes(32)
+          # The Mach-O dead stripper preserves a 64-byte input atom
+          # boundary. Otherwise it can place this body at 16 mod 32.
+          if @is_macho && @opt_cfg.tuning().macho_page_text_alignment() == 64
+            @a.function_alignment = 64
       # Bind once, before any fast-path guard. All incoming edges
       # must still run the guard. A rotated body can have its own
       # backedge after the one-time setup.
@@ -6644,7 +6795,7 @@ use ./par
 
 # Emit a compiled `LLFunc` (`fa = LLA64FuncCompiler.compile()`) into `writer.text` and record relocations
 -> lla64_emit_func_to_writer(writer, is_macho, fn_ir, fa, fn_offsets, ref_syms, ref_wl = nil)
-  writer.text.align_to(8, 0)
+  writer.text.align_to(fa.function_alignment, 0)
   fn_off = writer.text.len
   fn_sz = fa.byte_len()
   writer.text.put_buf(fa.buf)
@@ -6725,7 +6876,7 @@ use ./par
 #
 # Worker result mapping: `[0]` u64 bytes committed, then 8-aligned records from offset 16.
 #   name record:      +0 u32 record bytes, +4 u32 2, +8 u32 length, +12 the symbol's bytes
-#   function record:  +0 u32 record bytes, +4 u32 1, +8 u64 key (the span's body offset), +16 u32 is_internal,
+#   function record:  +0 u32 record bytes, +4 u32 1, +8 u64 key (the span's body offset), +16 u32 flags (bit 0 internal, bit 1 align to 64),
 #                     +20 u32 name length, +24 u32 code bytes, +28 u32 relocation count, +32 name, code,
 #                     then per relocation +0 u32 offset, +4 u32 kind, +8 i64 addend, +16 u32 symbol id
 # A symbol id is the ordinal of the worker's name record for it; a name record precedes the first function
@@ -6803,7 +6954,9 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
       fi += 1
   cinder_store32(region, p + 4, 1)
   cinder_store64(region, p + 8, key)
-  cinder_store32(region, p + 16, fn_ir.is_internal ? 1 : 0)
+  flags = fn_ir.is_internal ? 1 : 0
+  flags = flags | 2 if fa.function_alignment == 64
+  cinder_store32(region, p + 16, flags)
   cinder_store32(region, p + 20, nm_len)
   cinder_store32(region, p + 24, code_len)
   cinder_store32(region, p + 28, n_rel)
@@ -7018,14 +7171,15 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
   region = par.regions[wi]
   nms = par.names[wi]
   stp = par.stripped[wi]
-  is_int = cinder_load32(region, p + 16) != 0
+  flags = cinder_load32(region, p + 16)
+  is_int = (flags & 1) != 0
   nm_len = cinder_load32(region, p + 20)
   fn_sz = cinder_load32(region, p + 24)
   n_rel = cinder_load32(region, p + 28)
   q = p + 32
   fn_name = cinder_par_get_str(region + q, nm_len)
   q += ((nm_len + 7) >> 3) << 3
-  writer.text.align_to(8, 0)
+  writer.text.align_to((flags & 2) != 0 ? 64 : 8, 0)
   fn_off = writer.text.len
   writer.text.put_raw_ptr(region + q, fn_sz)
   q += ((fn_sz + 7) >> 3) << 3

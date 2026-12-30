@@ -14,7 +14,9 @@ profile = CinderTuning.new("apple-m3-max")
 raise "missing M3 Max alignment" if profile.macho_loop_alignment() != 8
 raise "missing large caller alignment" if profile.macho_page_text_alignment() != 64
 raise "changed ordinary alignment" if profile.macho_text_alignment() != 16
-raise "missing M3 Max page fit" if profile.macho_page_fit() != 4096
+raise "missing M3 Max page fit" if profile.macho_page_fit() != 12288
+raise "early split" if macho_page_fit_padding(0x11800, 0x3380, profile.macho_page_fit(), 12288) != 0x2800
+raise "early split budget" if macho_page_fit_padding(0x11800, 0x3380, profile.macho_page_fit(), 8192) != 0
 raise "single page fit" if macho_page_fit_padding(0x13c00, 12288, 4096, 1024) != 1024
 raise "already aligned" if macho_page_fit_padding(0x14000, 16384, 4096, 4096) != 0
 raise "exceeds page" if macho_page_fit_padding(0x13c00, 16388, 4096, 4096) != 0
@@ -201,6 +203,32 @@ cc.a.loop_alignment = 8
 code = cc.compile()
 body = cc.blk_labels[sparse.blocks[1].insts.last().v1]
 raise "sparse alignment" if (code.labels[body] & 31) != 0
+# Function-local padding alone does not survive dead stripping when
+# an atom starts at 16 mod 32. Check both object writer paths with a
+# deliberately misaligned predecessor, including the visibility bit.
+raise "ordinary alignment" if CinderA64.new().function_alignment != 8
+raise "missing atom alignment" unless code.function_alignment == 64
+raise "unexpected external reference" unless code.rel_off.empty?()
+[false, true].each ->(worker_path)
+  writer = MachO64Writer.new()
+  writer.text.put_u64_le(0)
+  offsets = {}
+  if worker_path
+    scratch = ByteBuf.new(8192)
+    region = scratch.raw_ptr()
+    used = lla64_par_put_func(region, 16, 8192, 42, sparse, code, {})
+    raise "worker record" if used <= 16
+    par = LLA64ParResults.new()
+    par.regions.push(region)
+    par.names.push([])
+    par.stripped.push([])
+    lla64_par_emit(par, [0, 16], writer, true, offsets, {}, nil)
+  else
+    lla64_emit_func_to_writer(writer, true, sparse, code, offsets, {})
+  offset = offsets[sparse.name][0]
+  raise "misaligned sparse atom" if offset != 64 || ((offset + code.labels[body]) & 31) != 0
+  sym = writer.sym_map[macho_mangle(sparse.name)]
+  raise "worker changed visibility" if writer.sym_bind[sym] != MSYM_GLOBAL
 back = false
 code.fix_off.each_with_index ->(off, i)
   back = true if code.fix_lbl[i] == body && off > code.labels[body] && code.fix_kind[i] == FX_A64_B19

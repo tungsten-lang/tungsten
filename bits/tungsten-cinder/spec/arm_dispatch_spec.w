@@ -276,3 +276,42 @@ while i < code.len
   i += 4
 raise "loop reciprocal rematerialized" if !promoted
 << "ARM64 switch and dispatch OK"
+
+# The final load in a guarded read joins a fallback call. Unlike a
+# streaming loop its single-use header addresses need not be hoisted.
+guarded = <<~LLVM
+  declare i64 @lookup(ptr)
+  define i64 @element(ptr %arr, i1 %cond) {
+  entry:
+    %base = getelementptr i8, ptr %arr, i64 16
+    %start = getelementptr i8, ptr %arr, i64 4
+    %size = getelementptr i8, ptr %arr, i64 8
+    br i1 %cond, label %fast, label %fallback
+  fast:
+    %data = load ptr, ptr %base
+    %offset = load i32, ptr %start
+    %addr = getelementptr i64, ptr %data, i32 %offset
+    %value = load i64, ptr %addr
+    br label %join
+  fallback:
+    %slow = call i64 @lookup(ptr %arr)
+    br label %join
+  join:
+    %v = phi i64 [ %value, %fast ], [ %slow, %fallback ]
+    ret i64 %v
+  }
+LLVM
+[true, false].each ->(fallback)
+  ir = fallback ? guarded : guarded.gsub("call i64 @lookup(ptr %arr)", "add i64 1, 2")
+  info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+  src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+  func = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+  fast = func.blocks[1].insts
+  fast[0].pred = :array_header
+  fast[1].pred = :array_header
+  fast[3].pred = :array_data
+  ll_sink_field_addresses(func)
+  fast = func.blocks[1].insts
+  raise "wrong header placement" if (fast[0].op == :gep) != fallback
+  if fallback
+    raise "bad folded offset" if fast[0].v1 != 16 || fast[2].v1 != 4

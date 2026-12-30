@@ -105,6 +105,31 @@ fc = LLA64FuncCompiler.new(func, info, true, CinderOptConfig.new(3))
 fc.compute_layout()
 raise "missing saved register" if fc.slot_reg_g[before] == nil || fc.slot_reg_g[before] < R_X19
 
+# Both inputs are live around the same loop and read once on each
+# trip. A spilled PHI input needs an extra edge transfer. Keep it ahead
+# of the ordinary operand when the two would otherwise tie.
+ir = <<~LLVM
+  define i64 @edge(i64 %ordinary, i64 %incoming) {
+  entry:
+    br label %body
+  body:
+    %value = phi i64 [ 0, %entry ], [ %incoming, %body ]
+    %again = icmp ult i64 %value, %ordinary
+    br i1 %again, label %body, label %done
+  done:
+    ret i64 %value
+  }
+LLVM
+info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
+src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
+func = ll_parse_function(ir, src, info, info.fn_spans[0], false)
+while func.n_vals <= 2000
+  func.alloc_anon_val(LLTY_I64)
+ll_assign_stack_slots(func, true)
+incoming = func.val_slot[func.val_map["incoming"]]
+ordinary = func.val_slot[func.val_map["ordinary"]]
+raise "lost loop edge priority" unless func.slot_uses[incoming] > func.slot_uses[ordinary]
+
 # A partial liveness result is never safe to publish.
 missing = ll_large_colors([[], []], [true], [-1], [LLTY_I64], [0], [[1]], [1])
 raise "unrooted use" if missing[0] != -1

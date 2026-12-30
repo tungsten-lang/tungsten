@@ -326,7 +326,9 @@ CINDER_M3_INTEGER.keys().each ->(name)
     @values["macho-text-align"] = @chip == "apple-m3-max" ? 16 : 4
     @values["macho-loop-align"] = @chip == "apple-m3-max" ? 8 : 4
 
-    @values["macho-page-fit"] = @chip == "apple-m3-max" ? 4096 : 0
+    # Fit a three-quarter-page caller even when its entry lands early
+    # in a page. Total padding is still limited to 1/64 of text.
+    @values["macho-page-fit"] = @chip == "apple-m3-max" ? 12288 : 0
 
     m3 = @chip == "apple-m3" || @chip.starts_with?("apple-m3-")
     i = 0
@@ -356,7 +358,7 @@ CINDER_M3_INTEGER.keys().each ->(name)
   -> macho_page_fit
     n = get("macho-page-fit")
     return 0 if @chip != "apple-m3-max" || macho_text_alignment() != 16 || macho_loop_alignment() != 8
-    n > 0 && n <= 4096 ? n : 0
+    n > 0 && n <= 12288 ? n : 0
 
   # Both the object writer and the final linker must preserve the base
   # alignment. The writer guarantees eight bytes for compiled functions.

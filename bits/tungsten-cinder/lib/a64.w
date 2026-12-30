@@ -87,7 +87,7 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
 
 + CinderA64
   ro :last_bind
-  rw :loop_alignment
+  rw :loop_alignment, :function_alignment
   rw :buf, :labels, :fix_off, :fix_lbl, :fix_kind, :failed
   rw :rel_off, :rel_sym, :rel_kind, :rel_add
   rw :site   # source position of the call being emitted, or nil (see `ll_sites.w`)
@@ -95,6 +95,7 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
   -> new(init_words = 256)
     @last_bind = -1
     @loop_alignment = 4
+    @function_alignment = 8
     @buf = ByteBuf.new(init_words * 4)
     @labels = []
     @fix_off = []

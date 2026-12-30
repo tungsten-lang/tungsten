@@ -65,6 +65,28 @@ use ../lib/cinder
       raise "local GOT slot must rebase to its own table"
     i += 1
 
+# Test final displacements in both directions. Only a BL to a plain
+# in-section B may be rewritten. A function pointer still sees the B.
+-> check_forward_call()
+  buf = ByteBuf.new(64)
+  buf.put_u32_le(0x94000002)  # BL +8
+  buf.put_u32_le(0xD65F03C0)  # RET
+  buf.put_u32_le(0x17FFFFFF)  # B -4
+  buf.put_u32_le(0x97FFFFFE)  # BL -8
+  buf.put_u32_le(0xD65F03C0)
+  ptr = buf.raw_ptr()
+  raise "backward tail" if macho_forward_call(ptr, buf.len, 0) != 1 || buf.read_u32_le(0) != 0x94000001
+  raise "entry changed" if buf.read_u32_le(8) != 0x17FFFFFF
+  buf.patch_u32_le(4, 0x14000003)  # B +12
+  raise "backward call" if macho_forward_call(ptr, buf.len, 12) != 1 || buf.read_u32_le(12) != 0x94000001
+  raise "plain jump" if macho_forward_call(ptr, buf.len, 8) != 0
+  raise "unaligned" if macho_forward_call(ptr, buf.len, 3) != 0
+  raise "end of text" if macho_forward_call(ptr, buf.len, buf.len) != 0
+  [0x94000001, 0x54000020, 0x14000000, 0x14000004, 0x17FFFFFE].each ->(ins)
+    buf.patch_u32_le(4, ins)
+    raise "unsafe target" if macho_forward_call(ptr, buf.len, 0) != 0 || buf.read_u32_le(0) != 0x94000001
+
+check_forward_call()
 check_reloc_index()
 check_local_got()
 << "Cinder Mach-O relocation checks passed"

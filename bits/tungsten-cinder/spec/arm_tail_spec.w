@@ -421,3 +421,22 @@ LLVM
   framed = tail_code(ir, true)
   raise "forced frame" if framed.buf.read_u32_le(framed.rel_off[1]) != 0x94000000
 << "ARM64 prefixed tail calls passed"
+
+# A length still live on the slow edge can occupy x8. Guard temporaries
+# start at x9 and the incoming words use x0 and x1. Verify the exact
+# boundary independently of the allocator's current tie-breaking.
+-> tail_home(guard, reg)
+  info = ll_scan_module_and_emit_globals(guard, MachO64Writer.new(), true)
+  src = cinder_heap_str_ptr(wvalue_bits(guard) ## i64)
+  cfg = CinderOptConfig.new(3)
+  cfg.bind_target("arm64", false)
+  func = ll_parse_function(guard, src, info, info.fn_spans[0], false)
+  ll_assign_stack_slots(func, true)
+  fc = LLA64FuncCompiler.new(func, info, true, cfg)
+  fc.compute_layout()
+  fc.slot_reg_g[func.val_slot[func.val_map["sx"]]] = reg
+  fc.guarded_tail_prefix()
+
+raise "x8 blocks scalar tail" if tail_home(guard, R_X8) == nil
+raise "guard scratch collision" if tail_home(guard, R_X9) != nil
+raise "incoming argument collision" if tail_home(guard, R_X1) != nil

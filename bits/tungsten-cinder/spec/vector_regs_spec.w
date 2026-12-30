@@ -46,11 +46,15 @@ VEC_REGS_TMP = "/tmp/cinder-vector-regs-" + (ccall_nobox("__w_clock_ns_raw") ## 
     r += 1
   sums[lane]
 
--> vec_regs_words(ir, level)
+-> vec_regs_words(ir, level, tune = nil)
   info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
   info.whole_vectors = true
   func = ll_parse_function(ir, cinder_heap_str_ptr(wvalue_bits(ir) ## i64), info, info.fn_spans[0], false)
   cfg = CinderOptConfig.new(level)
+  if tune != nil
+    cfg.mcpu = "apple-m3"
+    cfg.mtune = tune
+    cfg.bind_target("arm64", false)
   ll_opt_function(func, nil, cfg, true)
   buf = LLA64FuncCompiler.new(func, info, true, cfg).compile().buf
   out = []
@@ -104,6 +108,63 @@ describe "Vectors in ARM64 registers" ->
     while i < want.size()
       expect(a.buf.read_u32_le(i * 4)).to eq(want[i])
       i += 1
+
+  it "reuses registers for disjoint bitwise pairs after a call" ->
+    # 24 vector definitions but only two live inputs at a time.
+    # Constant lane indices alone must not trigger scalarization.
+    ir = "declare void @prepare()\ndefine i64 @pairs(ptr %a, ptr %b) {\nentry:\n  call void @prepare()\n"
+    i = 0
+    while i < 8
+      ir += "  %p[i] = getelementptr i8, ptr %a, i64 [i * 16]\n"
+      ir += "  %q[i] = getelementptr i8, ptr %b, i64 [i * 16]\n"
+      ir += "  %x[i] = load <2 x i64>, ptr %p[i], align 8\n"
+      ir += "  %y[i] = load <2 x i64>, ptr %q[i], align 8\n"
+      ir += "  %z[i] = xor <2 x i64> %x[i], %y[i]\n"
+      ir += "  store <2 x i64> %z[i], ptr %p[i], align 8\n"
+      i += 1
+    ir += "  %hi = extractelement <2 x i64> %z7, i64 1\n  ret i64 %hi\n}\n"
+    [2, 3].each ->(level)
+      xors = 0
+      high = 0
+      stack = 0
+      vec_regs_words(ir, level).each ->(w)
+        xors += 1 if (w & 0xFFE0FC00) == 0x6E201C00
+        high += 1 if (w & 0xFFFFFC00) == 0x4E183C00
+        stack += 1 if (w & 0xFF8003E0) == 0x3D8003E0
+      expect(xors).to eq(8)
+      expect(high).to eq(1)
+      expect(stack).to eq(0)
+
+  it "pairs two interleaved input streams and preserves ordered accesses" ->
+    ir = <<~LLVM
+      define void @pairs(ptr %a, ptr %b, ptr %out) {
+      entry:
+        %p = getelementptr i8, ptr %a, i64 16
+        %q = getelementptr i8, ptr %b, i64 16
+        %r = getelementptr i8, ptr %out, i64 16
+        %a0 = load <2 x i64>, ptr %a, align 8
+        %b0 = load <2 x i64>, ptr %b, align 8
+        %a1 = load <2 x i64>, ptr %p, align 8
+        %b1 = load <2 x i64>, ptr %q, align 8
+        %x = xor <2 x i64> %a0, %b0
+        %y = xor <2 x i64> %a1, %b1
+        store <2 x i64> %x, ptr %out, align 8
+        store <2 x i64> %y, ptr %r, align 8
+        ret void
+      }
+    LLVM
+    ordered = ir.gsub("%b0 = load ", "%b0 = load volatile ").gsub("store <", "store volatile <")
+    gap = ir.gsub("i64 16", "i64 32")
+    cases = [[ir, 3, "apple-m3-max", 2, 1], [ordered, 3, "apple-m3", 0, 0], [gap, 3, "apple-m3", 0, 0],
+             [ir, 2, "apple-m3", 0, 0], [ir, 3, "generic", 0, 0]]
+    cases.each ->(row)
+      loads = 0
+      stores = 0
+      vec_regs_words(row[0], row[1], row[2]).each ->(w)
+        loads += 1 if (w & 0xFFC00000) == 0xAD400000
+        stores += 1 if (w & 0xFFC00000) == 0xAD000000
+      expect(loads).to eq(row[3])
+      expect(stores).to eq(row[4])
 
   it "keeps a loop's vectors in registers" ->
     [2, 3].each ->(level)

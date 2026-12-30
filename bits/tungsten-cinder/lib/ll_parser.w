@@ -3168,9 +3168,13 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   # Most definitions contain no vector type. Check the source span
   # before making a separate string for the vector classifier.
   scalarize_vecs = false
+  whole_vecs = false
   if ll_find_any3(src_ptr, b_start, b_end, 60, 60, 60) < b_end
-    scalarize_vecs = ll_needs_vec_scalarize?(src.slice(b_start, b_end - b_start))
-  whole_vecs = scalarize_vecs && whole && mod_info.whole_vectors
+    body_text = src.slice(b_start, b_end - b_start)
+    scalarize_vecs = ll_needs_vec_scalarize?(body_text)
+    # Bitwise pairs also have a legacy stack representation. Prefer vector
+    # liveness and register reuse even when no other op needs vector parsing.
+    whole_vecs = whole && mod_info.whole_vectors && (scalarize_vecs || body_text.index("<2 x i64>") != nil)
   if whole_vecs
     scalarize_vecs = false
     fn_ir.vec128 = LLVec128.new()
@@ -4535,6 +4539,9 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
           no_fast[u] = true if track_loads
           uses[u] = uses[u] + 1
           w_uses[u] = w_uses[u] + blk_w[pr[0]]
+          # A spilled incoming value needs its own reload on every
+          # PHI edge, even if the predecessor is a short cold exit.
+          w_uses[u] += 16 if sparse && fn_ir.block_weights != nil
           if do_coal
             ub = use_blks[u]
             if ub == nil

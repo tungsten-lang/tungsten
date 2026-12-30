@@ -813,6 +813,7 @@ fn cinder_fnv64_update(p, n, h) (i64 i64 u64) u64
 # Returns `:ok`, `:fallback` (when an input `.o`/`.a` contains unsupported exotic relocations), or `:err`.
 -> cinder_direct_link_macho_buf(obj_label, obj_bb, out_path, rt_archive, companions, needs, extra_link_args = "", cfg = nil, rt_buf = nil)
   lnk = MachO64ExecLinker.new(cfg == nil ? nil : cfg.tuning())
+  lnk.forward_calls = cfg != nil && cfg.opt_level >= 3 && !cfg.debug && !cfg.frame_pointers && cfg.pass_enabled?("peephole")
   lnk.sdk_ver_u32 = cinder_macho_version_u32(cinder_macos_min_version(cfg)) if cfg != nil
   return :fallback if !lnk.add_obj_buf(obj_label, obj_bb)
   ci = 0

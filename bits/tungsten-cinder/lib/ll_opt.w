@@ -2974,13 +2974,35 @@ LL_IPA_SC = i64[4]
 # A chain of equality tests can repeat a range check before every
 # fallback call. If the constants all lie outside that range, keep
 # the calls in order on one path and the equality tests on the other.
--> ll_range_guard?(insts)
-  return false if insts.size() != 3
-  offset = insts[0]; cmp = insts[1]; br = insts[2]
-  return false if offset.op != :add || offset.ty != LLTY_I64 || offset.k0 != LLOP_VAL || offset.k1 != LLOP_IMM
-  return false if cmp.op != :icmp || cmp.pred != :ult || cmp.ty != LLTY_I64
-  return false if cmp.k0 != LLOP_VAL || cmp.v0 != offset.dst || cmp.k1 != LLOP_IMM
-  br.op == :cond_br && br.k0 == LLOP_VAL && br.v0 == cmp.dst && br.v1 != br.v2
+# Match an unsigned interval, optionally unioned with a tag test.
+# Both subexpressions must describe the very same SSA input.
+-> ll_range_guard(insts)
+  n = insts.size()
+  return nil if n != 3 && n != 6
+  i = n == 3 ? 0 : 2
+  offset = insts[i]; cmp = insts[i + 1]; br = insts[n - 1]
+  return nil if offset.op != :add || offset.ty != LLTY_I64 || offset.k0 != LLOP_VAL || offset.k1 != LLOP_IMM
+  return nil if cmp.op != :icmp || cmp.pred != :ult || cmp.ty != LLTY_I64
+  return nil if cmp.k0 != LLOP_VAL || cmp.v0 != offset.dst || cmp.k1 != LLOP_IMM
+  return nil if br.op != :cond_br || br.k0 != LLOP_VAL || br.v1 == br.v2
+  if n == 3
+    return nil if br.v0 != cmp.dst
+    return [offset.v0, offset.v1, cmp.v1, nil, nil]
+  mask = insts[0]; tag = insts[1]; either = insts[4]
+  return nil if mask.op != :and || mask.ty != LLTY_I64 || mask.k0 != LLOP_VAL || mask.v0 != offset.v0 || mask.k1 != LLOP_IMM
+  return nil if tag.op != :icmp || tag.pred != :eq || tag.ty != LLTY_I64 || tag.k0 != LLOP_VAL || tag.v0 != mask.dst || tag.k1 != LLOP_IMM
+  return nil if either.op != :or || either.ty != LLTY_I1 || either.k0 != LLOP_VAL || either.k1 != LLOP_VAL
+  return nil if either.v0 != tag.dst || either.v1 != cmp.dst || br.v0 != either.dst
+  [offset.v0, offset.v1, cmp.v1, mask.v1, tag.v1]
+
+# Every input matching (x & mask) == value lies between value and
+# value | ~mask. The translated interval must not wrap back through
+# zero. A guarded tag must disagree on at least one known bit.
+-> ll_outside_guard?(range, mask, value)
+  return false if range[3] != nil && ((range[4] ^ value) & range[3] & mask) == 0
+  lo = ll_zext_ty(value + range[1], LLTY_I64)
+  hi = ll_zext_ty((value | (-1 ^ mask)) + range[1], LLTY_I64)
+  lo <= hi && lo >= ll_zext_ty(range[2], LLTY_I64)
 
 # Normalize a terminal equality on an SSA word to a mask and expected bits.
 # Inlining can put (v & high_mask) == tag next to (v >> k) == tag >> k.
@@ -3116,28 +3138,43 @@ LL_IPA_SC = i64[4]
   changes = nil
   blocks.each ->(head)
     ops = head.insts
-    next if ops.size() != 3 || ops[0].op != :add || !ll_range_guard?(ops)
-    arm = ops[2]
+    range = ll_range_guard(ops)
+    next if range == nil
+    arm = ops.last()
     slow = blocks[arm.v1]; test = blocks[arm.v2]
-    next if slow.id == 0 || test.id == 0 || test.phis.size() != 0 || test.insts.size() != 2
+    next if slow.id == 0 || test.id == 0 || !test.phis.empty?()
     next if slow.insts.size() == 0 || slow.insts[0].op != :call
-    end_slow = slow.insts[slow.insts.size() - 1]
+    end_slow = slow.insts.last()
     next if end_slow.op != :cond_br || end_slow.v2 != test.id || end_slow.v1 == test.id
-    eq = test.insts[0]; br = test.insts[1]
-    next if eq.op != :icmp || eq.ty != LLTY_I64 || eq.pred != :eq || eq.k0 != LLOP_VAL || eq.k1 != LLOP_IMM
-    next if eq.v0 != ops[0].v0 || br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != eq.dst
+    if test.insts.size() == 2
+      eq = test.insts[0]; br = test.insts[1]
+      next if eq.op != :icmp || eq.ty != LLTY_I64 || eq.pred != :eq || eq.k0 != LLOP_VAL || eq.k1 != LLOP_IMM
+      next if eq.v0 != range[0] || br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != eq.dst
+      mask = -1; value = eq.v1
+    elsif test.insts.size() == 3
+      field = ll_terminal_field(test.insts)
+      next if field == nil || field[0] != range[0] || !field[3]
+      mask = field[1]; value = field[2]; br = field[4]
+    else
+      next
     guard = blocks[br.v2]
     check = guard.insts
-    next if guard.id == 0 || guard.phis.size() != 0 || !ll_range_guard?(check)
-    next if check[0].v0 != eq.v0 || check[0].v1 != ops[0].v1 || check[1].v1 != ops[1].v1
-    next if ll_eval_icmp_imm(:ult, eq.v1 + ops[0].v1, ops[1].v1, LLTY_I64) != 0
-    next if blocks[check[2].v1].phis.size() != 0
-    # No third path may reach either decision. Neither bypassed
-    # comparison nor the offset may supply a value to a later block.
+    next if guard.id == 0 || !guard.phis.empty?() || check.size() != ops.size()
+    other = ll_range_guard(check)
+    next if other == nil || other[0] != range[0] || other[1] != range[1] || other[2] != range[2]
+    next if other[3] != range[3] || other[4] != range[4] || !ll_outside_guard?(range, mask, value)
+    next if !blocks[check.last().v1].phis.empty?()
+    # No third path may reach either decision. No intermediate may
+    # escape the instructions bypassed by a slow-path transfer.
     incoming = ll_incoming_counts(blocks) if incoming == nil
     next if incoming[slow.id] != 1 || incoming[test.id] != 2 || incoming[guard.id] != 1
     uses = ll_count_uses(fn_ir) if uses == nil
-    next if uses[eq.dst] != 1 || uses[check[0].dst] != 1 || uses[check[1].dst] != 1
+    confined = true
+    test.insts.each ->(ins)
+      confined = false if ins.dst >= 0 && uses[ins.dst] != 1
+    check.each ->(ins)
+      confined = false if ins.dst >= 0 && uses[ins.dst] != 1
+    next if !confined
     changes = [] if changes == nil
     changes.push([end_slow, guard])
 
@@ -3145,7 +3182,7 @@ LL_IPA_SC = i64[4]
   # Match the entire chain before rewriting any of its intermediate guards.
   changes.each ->(pair)
     slow = pair[0]; guard = pair[1]
-    branch = guard.insts[2]
+    branch = guard.insts.last()
     slow.v2 = branch.v1
     skip = LLInst.new(:br, -1, LLTY_VOID)
     skip.v0 = branch.v2
@@ -4527,7 +4564,7 @@ LL_IPA_SC = i64[4]
 # as floating point. Keep the memory operation in place and remove only
 # the single-use bitcast. Match stores backwards so intervening address
 # calculations stay in their original order.
--> ll_fold_memory(fn_ir)
+-> ll_fold_memory(fn_ir, vector_offsets = false)
   uses = nil
   fn_ir.blocks.each ->(blk)
     insts = blk.insts
@@ -4578,7 +4615,7 @@ LL_IPA_SC = i64[4]
             dropped = {} if dropped == nil
             dropped[i] = true
       elsif ins.op == :store || ins.op == :load
-        if ins.ty == LLTY_F64 || ins.ty == LLTY_F32
+        if ins.ty == LLTY_F64 || ins.ty == LLTY_F32 || (vector_offsets && ins.whole_vector?())
           has_fp = true
         elsif ins.op == :store && ins.k0 == LLOP_VAL && (ins.ty == LLTY_I64 || ins.ty == LLTY_I32) && !ins.guarded_access?()
           stores = {} if stores == nil
@@ -4614,7 +4651,7 @@ LL_IPA_SC = i64[4]
       while i >= 0
         ins = insts[i]
         if ins.op == :load || ins.op == :store
-          if (ins.ty == LLTY_F64 || ins.ty == LLTY_F32) && !ins.guarded_access?()
+          if (ins.ty == LLTY_F64 || ins.ty == LLTY_F32 || (vector_offsets && ins.whole_vector?())) && !ins.guarded_access?()
             if ins.op == :load && ins.k0 == LLOP_VAL
               refs = ll_note_fp_access(refs, ins.v0, ins)
             elsif ins.op == :store && ins.k1 == LLOP_VAL
@@ -6248,7 +6285,18 @@ LL_IPA_SC = i64[4]
           streaming = false
           blk.insts.each ->(op)
             streaming = true if op.pred == :array_data
-        next if streaming
+        if streaming
+          # A guarded read ending in a merge with a fallback call is
+          # not a stream. The fast arm alone needs these addresses.
+          tail = blk.insts.last()
+          next if tail.op != :br || tail.v0 == 0
+          join = fn_ir.blocks[tail.v0]
+          next if join.phis.size() != 1
+          phi = join.phis[0]
+          next if phi.extra.size() != 2
+          slow = phi.extra[0][0] == blk.id ? phi.extra[1][0] : phi.extra[0][0]
+          miss = fn_ir.blocks[slow].insts
+          next if miss.size() != 2 || miss[0].op != :call || miss[1].op != :br
       uses = ll_count_uses(fn_ir) if uses == nil
       moved[ins.v0] = entry[0] if uses[ins.v0] == 1
   return nil if moved.empty?()
@@ -6406,7 +6454,9 @@ LL_IPA_SC = i64[4]
   if cfg.opt_level >= 3 && cfg.pass_enabled?("dce")
     ll_run_pass_timed(fn_ir, cfg, "dead-cycles", ->() ll_prune_dead_cycles(fn_ir))
   if cfg.opt_level >= 2 && cfg.pass_enabled?("peephole")
-    ll_fold_memory(fn_ir)
+    # Only whole-vector loads and stores use the ARM64 displacement
+    # field. The portable split representation still needs the GEP.
+    ll_fold_memory(fn_ir, cfg.opt_level >= 3 && cfg.cpu().arch == "arm64")
     # The x86-64 backend has no use for the scaled form.
     ll_split_addresses(fn_ir) if cfg.cpu().arch == "arm64"
     ll_split_field_phis(fn_ir) if cfg.opt_level >= 3

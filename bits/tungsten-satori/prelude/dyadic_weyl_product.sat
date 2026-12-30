@@ -1,0 +1,87 @@
+-- Tensor the two evaluation systems independently. When the two
+-- indices coincide, only one digit contributes a commutator.
+import dyadic_weyl_relation
+import dyadic_digits
+
+-> dwey.tensor (m s : ℕ) (F G : dwey.Map) : dwey.Map :=
+  dwey.Map.mk (fun t a => F.A (t/s) (a/m)*G.A (t%s) (a%m))
+    (fun t i => F.B (t/s) i*G.B (t%s) i)
+    (fun t c j => F.C (t/s) (c/m) j*G.C (t%s) (c%m) j)
+
++ dwey.integer (m s : ℕ) (F G : dwey.Map) (h : dwey.integral F) (g : dwey.integral G) :
+    dwey.integral (dwey.tensor m s F G)
+  refine ⟨?_,?_,?_⟩
+  · intro t a; exact dsa.mul _ _ (h.1 (t/s) (a/m)) (g.1 (t%s) (a%m))
+  · intro t i; exact dsa.mul _ _ (h.2.1 (t/s) i) (g.2.1 (t%s) i)
+  · intro t c j; exact dsa.mul _ _ (h.2.2 (t/s) (c/m) j) (g.2.2 (t%s) (c%m) j)
+
++ dwey.product (r m s : ℕ) (F G : dwey.Map) (a i c j : ℕ) :
+    dwey.entry (r*s) (dwey.tensor m s F G) a i c j =
+    dwey.entry r F (a/m) i (c/m) j * dwey.entry s G (a%m) i (c%m) j
+  unfold dwey.entry; rw [dt.chunks,←sum_mul_const.real]; apply sum_below.congr; intro u hu
+  rw [←sum_const_mul.real]; apply sum_below.congr; intro v hv
+  have e := div_mod_unique.nat (u*s+v) s u v (by ring) hv
+  change (F.A ((u*s+v)/s) (a/m)*G.A ((u*s+v)%s) (a%m)) * (F.B ((u*s+v)/s) i*G.B ((u*s+v)%s) i) *
+    (F.C ((u*s+v)/s) (c/m) j*G.C ((u*s+v)%s) (c%m) j) = F.A u (a/m)*F.B u i*F.C u (c/m) j*(G.A v (a%m)*G.B v i*G.C v (c%m) j)
+  rw [←e.1,←e.2]; ring
+
++ dwey.delta (m a c : ℕ) : db.bit (a = c) = db.bit (a/m = c/m)*db.bit (a%m = c%m)
+  unfold db.bit; by_cases h : a = c
+  · rw [h]; simp
+  rw [if_neg h]; by_cases p : a/m = c/m
+  · have q : a%m ≠ c%m
+      intro u; have e := div_add_mod.nat a m; rw [p,u] at e
+      exact h (by linarith [div_add_mod.nat c m])
+    rw [if_neg q]; ring
+  · rw [if_neg p]; ring
+
++ dwey.join (k i j : ℕ) (x y a b u v : ℝ)
+    (p : a-b = x*db.bit (i = j ∧ i < k)) (q : i ≥ k → j ≥ k → a = x)
+    (h : u-v = y*db.bit (i = j ∧ i = k)) (g : i ≠ k → j ≠ k → u = y) :
+    a*u-b*v = x*y*db.bit (i = j ∧ i < k+1) ∧ (¬i < k+1 → ¬j < k+1 → a*u = x*y)
+  constructor
+  · unfold db.bit at p h ⊢
+    by_cases l : i = j ∧ i < k
+    · rw [if_pos l] at p; rw [if_neg (by omega)] at h; rw [if_pos (by omega)]
+      rw [g (by omega) (by omega)] at h ⊢; have ev : v = y := by linarith
+      rw [ev]; linear_combination y*p
+    rw [if_neg l] at p
+    by_cases z : i = j ∧ i = k
+    · rw [if_pos z] at h; rw [if_pos (by omega)]
+      rw [q (by omega) (by omega)] at p ⊢; have eb : b = x := by linarith
+      rw [eb]; linear_combination x*h
+    rw [if_neg z] at h; have ea : a = b := by linarith
+    have eu : u = v := by linarith
+    have en : ¬(i = j ∧ i < k+1)
+      intro t; have b : ¬i < k := by intro e; exact l ⟨t.1,e⟩
+      have d := t.2; exact z ⟨t.1,by omega⟩
+    rw [if_neg en,ea,eu]; ring
+  · intro l z; rw [q (by omega) (by omega),g (by omega) (by omega)]
+
++ dwey.extend (k n r m s : ℕ) (M N : ℝ) (A B F G : dwey.Map)
+    (p : dwey.pair n r (fun i => i < k) M A B) (q : dwey.pair m s (fun i => i = k) N F G) :
+    dwey.pair (n*m) (r*s) (fun i => i < k+1) (M*N) (dwey.tensor m s A F) (dwey.tensor m s B G)
+  refine ⟨dwey.integer m s A F p.1 q.1,dwey.integer m s B G p.2.1 q.2.1,?_⟩
+  intro a ha c hc i j
+  obtain ⟨a1,a2⟩ := ds.split n m a ha; obtain ⟨c1,c2⟩ := ds.split n m c hc
+  obtain ⟨h,g⟩ := p.2.2 _ a1 _ c1 i j
+  obtain ⟨u,v⟩ := q.2.2 _ a2 _ c2 i j
+  have e : M*N*db.bit (a = c) = (M*db.bit (a/m = c/m))*(N*db.bit (a%m = c%m))
+    rw [dwey.delta m]; ring
+  rw [dwey.product,dwey.product,e]
+  exact dwey.join k i j _ _ _ _ _ _ h (by intro l z; exact g (by omega) (by omega)) u v
+
++ dwey.system (k m : ℕ) :
+    ∃ M : ℝ, 0 < M ∧ ∃ A B, dwey.pair (m^k) ((m+1)^k) (fun i => i < k) M A B
+  induction k with k ih
+  · let E := dwey.Map.mk (fun t a => 1) (fun t i => 1) (fun t c j => 1)
+    have b : dsa.int 1 := ⟨1,int_cast_one.real.symm⟩
+    have p : dwey.integral E := by rw [E_def]; exact ⟨by intro t a; exact b,by intro t i; exact b,by intro t c j; exact b⟩
+    rw [pow_zero.nat,pow_zero.nat]; refine ⟨1,by decide,E,E,p,p,?_⟩
+    intro a ha c hc i j
+    have l : ¬(i = j ∧ i < 0) := by omega
+    have u : a = c := by omega
+    simp [dwey.entry,E_def,sum_below,db.bit,u,l]
+  · obtain ⟨M,h,A,B,p⟩ := ih; obtain ⟨N,g,F,G,q⟩ := dwey.digit m k
+    rw [succ_eq_add_one.nat,pow_succ.nat,pow_succ.nat]
+    exact ⟨M*N,mul_pos.real _ _ h g,dwey.tensor m (m+1) A F,dwey.tensor m (m+1) B G,dwey.extend k _ _ m _ M N A B F G p q⟩

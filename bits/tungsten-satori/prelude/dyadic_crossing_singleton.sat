@@ -1,0 +1,32 @@
+-- Two crossing splits and a singleton on four sites. The singleton
+-- can have any remaining mass, including zero.
+import dyadic_endpoint_mixture
+import dyadic_active_mixture
+
+-> dwey.rows (i x : ℕ) : Prop :=
+  if i = 0 then x = 0 ∨ x = 3 else if i = 1 then x = 0 ∨ x = 1 else x = 0
+
++ db.crossing_singleton_iff (w : ℕ → ℝ) (s : ℝ) (hs : 0 < s)
+    (p : ∀ i < 3, 0 ≤ w i) (e : (∑ i < 3, w i) = s*log 2) :
+    db.cut_mixture 2 3 dwey.rows w s ↔ w 0 = 0 ∨ w 1 = 0
+  constructor
+  · intro m
+    have t : dmix.dist 3 dwey.rows w 0 2 = s*log 2
+      rw [←e]; simp [dmix.dist,dmix.delta,dwey.rows,sum_below]
+    have r := db.endpoint_prices 2 3 dwey.rows w s hs m 0 1 2 3 (by decide) t
+    simp [dmix.dist,dmix.delta,dwey.rows,sum_below] at r
+    have a := p 0 (by decide); have b := p 1 (by decide)
+    obtain l | l := r
+    · left; linarith
+    · right; linarith
+  · intro z
+    have u : ∀ i < 3, dmix.proper 2 (dwey.rows i) := by decide
+    have b : ∀ i < 3, ∀ j < 3, i ≠ 0 → j ≠ 0 → ¬dmix.crossing 2 (dwey.rows i) (dwey.rows j) := by decide
+    have c : ∀ i < 3, ∀ j < 3, i ≠ 1 → j ≠ 1 → ¬dmix.crossing 2 (dwey.rows i) (dwey.rows j) := by decide
+    have q : ∀ i j, w i = 0 → 0 < w j → j ≠ i
+      intro i j h v r; rw [r] at v; linarith
+    apply db.active_mixture 2 3 dwey.rows w s hs _ p e
+    refine ⟨by intro i hi l; exact u i hi,?_⟩; intro i hi j hj pi pj
+    obtain t | t := z
+    · exact b i hi j hj (q 0 i t pi) (q 0 j t pj)
+    · exact c i hi j hj (q 1 i t pi) (q 1 j t pj)

@@ -1,0 +1,82 @@
+-- A single digit of the multiplication/differentiation identity.
+-- First multiply and then differentiate, or first differentiate and
+-- then multiply. The only nonzero difference is the identity.
+import dyadic_integral_moments
+
+-> dwey.fac (a : ℕ) : ℝ := (fact a:ℝ)
+-> dwey.raise (i k a : ℕ) : ℕ := if i = k then a+1 else a
+-> dwey.lower (i k c : ℕ) : ℕ := if i = k then c-1 else c
+-> dwey.weight (i k c : ℕ) : ℝ := if i = k then (c:ℝ) else 1
+-> dwey.node (t i k : ℕ) : ℝ := if i = k then (t:ℝ) else 1
+
+structure dwey.Map :=
+  (A : ℕ → ℕ → ℝ)
+  (B : ℕ → ℕ → ℝ)
+  (C : ℕ → ℕ → ℕ → ℝ)
+
+-> dwey.integral (F : dwey.Map) : Prop :=
+  (∀ t a, dsa.int (F.A t a)) ∧ (∀ t i, dsa.int (F.B t i)) ∧ (∀ t c j, dsa.int (F.C t c j))
+
+-> dwey.entry (r : ℕ) (F : dwey.Map) (a i c j : ℕ) : ℝ :=
+  ∑ t < r, F.A t a * F.B t i * F.C t c j
+
+-> dwey.forward (k : ℕ) (f : ℕ → ℝ) (U : ℕ → ℕ → ℝ) : dwey.Map :=
+  dwey.Map.mk (fun t a => f a*(t:ℝ)^a) (fun t i => dwey.node t i k)
+    (fun t c j => U t (dwey.raise j k c)*dwey.fac (dwey.raise j k c))
+
+-> dwey.backward (k : ℕ) (f : ℕ → ℝ) (U : ℕ → ℕ → ℝ) : dwey.Map :=
+  dwey.Map.mk (fun t a => f a*dwey.fac a*U t a) (fun t j => dwey.node t j k)
+    (fun t c i => (t:ℝ)^(dwey.lower i k c)*dwey.weight i k c)
+
++ dwey.whole (k : ℕ) (f : ℕ → ℝ) (U : ℕ → ℕ → ℝ)
+    (h : ∀ a, dsa.int (f a)) (u : ∀ t a, dsa.int (U t a)) :
+    dwey.integral (dwey.forward k f U) ∧ dwey.integral (dwey.backward k f U)
+  have p : ∀ t a : ℕ, dsa.int ((t:ℝ)^a)
+    intro t a; rw [←cast_pow.real]; exact dsa.nat (t^a)
+  have l : ∀ t i, dsa.int (dwey.node t i k)
+    intro t i; unfold dwey.node; by_cases b : i = k
+    · rw [if_pos b]; exact dsa.nat t
+    · rw [if_neg b]; exact ⟨1,int_cast_one.real.symm⟩
+  refine ⟨⟨?_,l,?_⟩,⟨?_,l,?_⟩⟩
+  · intro t a; exact dsa.mul _ _ (h a) (p t a)
+  · intro t c j; exact dsa.mul _ _ (u t (dwey.raise j k c)) (dsa.nat (fact (dwey.raise j k c)))
+  · intro t a; exact dsa.mul _ _ (dsa.mul _ _ (h a) (dsa.nat (fact a))) (u t a)
+  · intro t c i
+    have y : dsa.int (dwey.weight i k c)
+      unfold dwey.weight; by_cases b : i = k
+      · rw [if_pos b]; exact dsa.nat c
+      · rw [if_neg b]; exact ⟨1,int_cast_one.real.symm⟩
+    exact dsa.mul _ _ (p t (dwey.lower i k c)) y
+
++ dwey.shift (t a i k : ℕ) : (t:ℝ)^a*dwey.node t i k = (t:ℝ)^(dwey.raise i k a)
+  unfold dwey.node; unfold dwey.raise; by_cases h : i = k
+  · rw [if_pos h,if_pos h,pow_succ.real]
+  · rw [if_neg h,if_neg h]; ring
+
++ dwey.first (m k : ℕ) (M : ℝ) (f : ℕ → ℝ) (U : ℕ → ℕ → ℝ) (u : dmo.dual (m+1) M U)
+    (a i c j : ℕ) (h : a < m) :
+    dwey.entry (m+1) (dwey.forward k f U) a i c j =
+    f a*dwey.fac (dwey.raise j k c)*(M*db.bit (dwey.raise i k a = dwey.raise j k c))
+  have p : dwey.raise i k a < m+1
+    unfold dwey.raise; by_cases b : i = k
+    · rw [if_pos b]; omega
+    · rw [if_neg b]; omega
+  rw [←u.2 _ p _,←sum_const_mul.real]
+  unfold dwey.entry; apply sum_below.congr; intro t ht
+  simp only [dwey.forward]; rw [←dwey.shift]; ring
+
++ dwey.second (m k : ℕ) (M : ℝ) (f : ℕ → ℝ) (U : ℕ → ℕ → ℝ) (u : dmo.dual (m+1) M U)
+    (a i c j : ℕ) (h : c < m) :
+    dwey.entry (m+1) (dwey.backward k f U) a j c i =
+    f a*dwey.fac a*dwey.weight i k c*(M*db.bit (dwey.raise j k (dwey.lower i k c) = a))
+  have p : dwey.raise j k (dwey.lower i k c) < m+1
+    have y : dwey.lower i k c ≤ c
+      unfold dwey.lower; by_cases b : i = k
+      · rw [if_pos b]; omega
+      · rw [if_neg b]; omega
+    unfold dwey.raise; by_cases b : j = k
+    · rw [if_pos b]; omega
+    · rw [if_neg b]; omega
+  rw [←u.2 _ p _,←sum_const_mul.real]
+  unfold dwey.entry; apply sum_below.congr; intro t ht
+  simp only [dwey.backward]; rw [←dwey.shift]; ring

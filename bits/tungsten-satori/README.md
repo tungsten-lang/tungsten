@@ -3892,6 +3892,19 @@ Optional:
   include a branching tree and a crossing row of weight zero.
   `import dyadic_active_mixture` lets you omit zero rows from
   the properness and compatibility tests for a given weighting.
+* `import dyadic_individual_mixture` characterizes any rational
+  weighting by one pair of tensors. `import dyadic_forbidden_boxes`
+  gives a criterion for real prices. The [examples](spec/dyadic_individual_mixture_spec.sat)
+  include a 15:12:5 exclusion using the 23-letter matching bound.
+* `import dyadic_full_endpoint` proves
+  `H(by) ≤ max(H(bx), H(xy))` when ax has full price on four
+  distinct sites.
+  [The restriction](prelude/dyadic_weyl_exchange.sat) uses the
+  commutator of differentiation and multiplication. For the splits
+  03|12, 01|23 and 0|123, `db.crossing_singleton_iff` in
+  `dyadic_crossing_singleton` permits exactly the normalized
+  nonnegative weights with at least one of the first two zero.
+  This [excludes 1:1:5](spec/dyadic_crossing_singleton_spec.sat).
 * `import dyadic_compatible_prices` recovers all support prices
   from [upper bounds on pairs](spec/dyadic_compatible_prices_spec.sat).
   `import dyadic_split_point` constructs one point subject to

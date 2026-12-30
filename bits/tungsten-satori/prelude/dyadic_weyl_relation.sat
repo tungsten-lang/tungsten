@@ -1,0 +1,68 @@
+-- A common scale clears both the evaluation matrix and the
+-- factorial weights. The extra node retains the top raised degree.
+import dyadic_weyl_digit
+
++ dwey.succ (a : ℕ) : dwey.fac (a+1) = ((a:ℝ)+1)*dwey.fac a
+  unfold dwey.fac; rw [fact_succ,cast_mul.real,cast_succ.real]
+
++ dwey.off (a c : ℕ) :
+    dwey.fac c*db.bit (a+1 = c) = (c:ℝ)*db.bit (c-1 = a)*dwey.fac a
+  unfold db.bit; by_cases e : a+1 = c
+  · rw [if_pos e,if_pos (by omega),←e,dwey.succ,cast_succ.real]; ring
+  rw [if_neg e]; by_cases l : c-1 = a
+  · have b : c = 0 := by omega
+    rw [b,cast_zero.real]; ring
+  · rw [if_neg l]; ring
+
++ dwey.on (a c : ℕ) :
+    dwey.fac (c+1)*db.bit (a+1 = c+1) - (c:ℝ)*db.bit (c-1+1 = a)*dwey.fac a =
+      dwey.fac a*db.bit (a = c)
+  unfold db.bit; by_cases h : c = 0
+  · rw [h,cast_zero.real]; by_cases b : a = 0
+    · rw [b,dwey.succ,cast_zero.real]; simp; ring
+    · rw [if_neg (by omega),if_neg b]; ring
+  by_cases b : a = c
+  · rw [if_pos (by omega),if_pos (by omega),if_pos b,b,dwey.succ]; ring
+  · rw [if_neg (by omega),if_neg (by omega),if_neg b]; ring
+
+-> dwey.pair (n r : ℕ) (P : ℕ → Prop) (S : ℝ) (F G : dwey.Map) : Prop :=
+  dwey.integral F ∧ dwey.integral G ∧ ∀ a < n, ∀ c < n, ∀ i j,
+    (dwey.entry r F a i c j - dwey.entry r G a j c i = S*db.bit (a = c)*db.bit (i = j ∧ P i)) ∧
+    (¬P i → ¬P j → dwey.entry r F a i c j = S*db.bit (a = c))
+
++ dwey.digit (m k : ℕ) : ∃ S : ℝ, 0 < S ∧ ∃ F G, dwey.pair m (m+1) (fun i => i = k) S F G
+  obtain ⟨M,h,U,u⟩ := dmo.inverse (m+1)
+  have r : ∀ i < m, 0 < dwey.fac i
+    intro i hi; unfold dwey.fac; exact (cast_pos.real _).mpr (fact_pos i)
+  obtain ⟨N,p,z,f,b,e⟩ := dmo.clear m dwey.fac r (by intro i; exact dsa.nat (fact i))
+  have w := dwey.whole k f U b u.1
+  refine ⟨N*M,mul_pos.real _ _ p h,dwey.forward k f U,dwey.backward k f U,w.1,w.2,?_⟩
+  intro a ha c hc i j
+  rw [dwey.first m k M f U u a i c j ha,dwey.second m k M f U u a i c j hc,←e a ha]
+  unfold dwey.raise; unfold dwey.lower; unfold dwey.weight
+  by_cases l : i = k
+  · rw [if_pos l,if_pos l,if_pos l]
+    by_cases y : j = k
+    · rw [if_pos y,if_pos y]; constructor
+      · have v : db.bit (i = j ∧ i = k) = 1 := by unfold db.bit; rw [if_pos (by omega)]
+        rw [v]; linear_combination f a*M*(dwey.on a c)
+      · intro t; exact False.elim (t l)
+    · rw [if_neg y,if_neg y]; constructor
+      · have v : db.bit (i = j ∧ i = k) = 0 := by unfold db.bit; rw [if_neg (by omega)]
+        rw [v]; linear_combination f a*M*(dwey.off a c)
+      · intro t; exact False.elim (t l)
+  · rw [if_neg l,if_neg l,if_neg l]
+    have v : db.bit (i = j ∧ i = k) = 0 := by unfold db.bit; rw [if_neg (by omega)]
+    rw [v]; by_cases y : j = k
+    · rw [if_pos y]; constructor
+      · by_cases o : a = c+1
+        · rw [o]; ring
+        · unfold db.bit; rw [if_neg o,if_neg (by omega)]; ring
+      · intro t q; exact False.elim (q y)
+    · rw [if_neg y]; by_cases o : a = c
+      · rw [o]; constructor
+        · ring
+        · intro t q; ring
+      · unfold db.bit; rw [if_neg o,if_neg (by omega)]; constructor
+        · ring
+        · intro t q; ring

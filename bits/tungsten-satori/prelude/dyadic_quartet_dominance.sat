@@ -1,0 +1,53 @@
+-- Track the cuts that do not separate any of the four sites.
+-- A singleton row on the quartet contributes to every matching.
+import dyadic_matching_dominance
+import dyadic_quartet_cuts
+
+-> dmix.quiet (V : ℕ → Prop) (a b x y : ℕ) : Prop :=
+  (V a ↔ V b) ∧ (V a ↔ V x) ∧ (V a ↔ V y)
+
+-> dmix.hidden (n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (a b x y : ℕ) : ℝ :=
+  ∑ i < n, if dmix.quiet (U i) a b x y then w i else 0
+
++ dmix.account (V : ℕ → Prop) (w : ℝ) (a b x y : ℕ) :
+    dmix.delta V w a x+dmix.delta V w b y =
+      w + dmix.part V w a y x b + dmix.part V w a b x y -
+      dmix.part V w a x b y - (if dmix.quiet V a b x y then w else 0)
+  unfold dmix.delta; unfold dmix.part; unfold dmix.kind; unfold dmix.quiet
+  by_cases i : V a <;> by_cases j : V b <;> by_cases k : V x <;> by_cases l : V y <;> simp [i,j,k,l] <;> ring
+
++ dmix.matching (n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (a b x y : ℕ) :
+    dmix.dist n U w a x+dmix.dist n U w b y =
+      (∑ i < n, w i) + dmix.block n U w a y x b + dmix.block n U w a b x y -
+      dmix.block n U w a x b y - dmix.hidden n U w a b x y
+  unfold dmix.dist; unfold dmix.block; unfold dmix.hidden
+  rw [←sum_add.real,←sum_add.real,←sum_add.real,←sum_sub.real,←sum_sub.real]
+  apply sum_below.congr; intro i hi; exact dmix.account _ _ _ _ _ _
+
+-> dmix.limit (L A B T O : ℝ) : Prop :=
+  2*(A-T) ≤ L*(log 14/log 23) ∨ 2*(B-T) ≤ L*(log 14/log 23) ∨ A+B-T-O ≤ L*(log 14/log 23)
+
++ db.quartet_dominance (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (s : ℝ) (hs : 0 < s)
+    (m : db.cut_mixture d n U w s) (sum : (∑ i < n, w i) = s*log 2)
+    (a b x y : ℕ) (p : xw.valid d a b x y) :
+    dmix.limit (s*log 2) (dmix.block n U w a y x b) (dmix.block n U w a b x y)
+      (dmix.block n U w a x b y) (dmix.hidden n U w a b x y)
+  obtain ⟨H,h,t⟩ := dmix.point d n U w s m
+  have e := db.matching_dominance d s hs H h a b x y p
+  obtain ⟨q,ha,hb,hx,hy,f⟩ := p
+  simp only [t a ha x hx,t b hb y hy,t a ha y hy,t b hb x hx,t x hx y hy,t a ha b hb] at e
+  unfold dmix.limit; obtain i | j | k := e
+  · left; linarith [dmix.sum_gap n U w a b x y]
+  · right; left; linarith [dmix.other_gap n U w a b x y]
+  right; right; linarith [dmix.matching n U w a b x y]
+
++ db.visible_quartet (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (s : ℝ) (hs : 0 < s)
+    (m : db.cut_mixture d n U w s) (sum : (∑ i < n, w i) = s*log 2)
+    (a b x y : ℕ) (p : xw.valid d a b x y) (o : dmix.hidden n U w a b x y ≤ dmix.block n U w a x b y) :
+    dmix.block n U w a y x b ≤ dmix.block n U w a x b y + (s*log 2)*(log 14/log 23)/2 ∨
+    dmix.block n U w a b x y ≤ dmix.block n U w a x b y + (s*log 2)*(log 14/log 23)/2
+  have f := db.quartet_dominance d n U w s hs m sum a b x y p
+  unfold dmix.limit at f
+  by_cases t : dmix.block n U w a y x b ≤ dmix.block n U w a x b y + (s*log 2)*(log 14/log 23)/2
+  · left; exact t
+  right; obtain i | j | k := f <;> linarith

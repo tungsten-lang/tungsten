@@ -1,0 +1,33 @@
+-- One comparison pair from integer row multiplicities. The sole
+-- obstruction is an extra binary diagonal at a common power.
+import dyadic_mixture_table
+
+-> dmix.tally (d n : ℕ) (U : ℕ → ℕ → Prop) (r : ℕ → ℕ) (j : ℕ) : ℕ :=
+  ∑ i < n, if db.crosses d (U i) (dfit.support d j) then r i else 0
+
+-> db.mixture_tight (d n : ℕ) (U : ℕ → ℕ → Prop) (r : ℕ → ℕ) (q : ℕ) : Prop :=
+  db.no_bonus d (dfit.A (2^(d+2)) (dfit.diag d) q (dmix.tally d n U r))
+                (dfit.B (2^(d+2)) (dfit.diag d) q (dmix.tally d n U r))
+
++ dmix.tally_price (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (L : ℝ)
+    (r : ℕ → ℕ) (q : ℕ) (e : ∀ i < n, (q:ℝ)*w i = (r i:ℝ)*L) (j : ℕ) :
+    (q:ℝ)*dfit.charges d n U w j = (dmix.tally d n U r j:ℝ)*L
+  unfold dfit.charges; unfold dmix.cost; unfold dmix.tally
+  rw [cast_sum.real,←sum_const_mul.real,←sum_mul_const.real]
+  apply sum_below.congr; intro i hi
+  by_cases t : db.crosses d (U i) (dfit.support d j)
+  · rw [if_pos t,if_pos t]; exact e i hi
+  rw [if_neg t,if_neg t,cast_zero.real]; ring
+
++ db.individual_mixture_iff (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (s : ℝ) (hs : 0 < s)
+    (r : ℕ → ℕ) (q : ℕ) (p : 0 < q) (e : ∀ i < n, (q:ℝ)*w i = (r i:ℝ)*(s*log 2)) :
+    db.cut_mixture d n U w s ↔ db.mixture_tight d n U r q
+  rw [dfit.table]; unfold db.mixture_tight
+  apply db.rational_prices d (2^(d+2)) s hs (dfit.diag d) (dfit.charges d n U w) q p (dmix.tally d n U r)
+  intro j hj; exact dmix.tally_price d n U w _ r q e j
+
++ db.weighted_mixture_iff (d n : ℕ) (U : ℕ → ℕ → Prop) (s : ℝ) (hs : 0 < s)
+    (r : ℕ → ℕ) (q : ℕ) (p : 0 < q) (c : ℕ → ℝ) (e : ∀ i < n, (q:ℝ)*c i = (r i:ℝ)) :
+    db.cut_mixture d n U (fun i => (s*log 2)*c i) s ↔ db.mixture_tight d n U r q
+  apply db.individual_mixture_iff d n U _ s hs r q p
+  intro i hi; rw [←e i hi]; ring

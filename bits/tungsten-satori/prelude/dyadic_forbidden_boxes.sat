@@ -1,0 +1,29 @@
+-- An order witness at a single grid rules out a whole box.
+-- Its center and width use only natural numbers in binary units.
+import dyadic_individual_mixture
+
+-> dfit.inside (m : ℕ) (a : ℕ → ℝ) (L : ℝ) (q : ℕ) (c : ℕ → ℕ) : Prop :=
+  ∀ i < m, |(q:ℝ)*a i-(c i:ℝ)*L| < L
+
++ db.excluded_prices (d m : ℕ) (s : ℝ) (hs : 0 < s) (D : ℕ → db.Old) (a : ℕ → ℝ)
+    (pos : ∀ i < m, 0 ≤ a i) :
+    (¬∃ H, spectral.Point (db.Odata d s) H ∧ ∀ i < m, H (D i) = a i) ↔
+      ∃ q : ℕ, 0 < q ∧ ∃ c, dfit.obstruction d m D q c ∧ dfit.inside m a (s*log 2) q c
+  constructor
+  · intro no; by_contra bad
+    apply no; apply (db.real_prices d m s hs D a pos).mpr
+    intro q p c g o; apply bad; refine ⟨q,p,c,o,?_⟩
+    intro i hi; obtain ⟨l,r⟩ := g i hi
+    rw [abs_lt.real]; constructor <;> nlinarith [mul_pos.real s _ hs (log_pos 2 (by decide))]
+  intro t v; obtain ⟨q,p,c,o,e⟩ := t; obtain ⟨H,h,f⟩ := v
+  obtain ⟨i,hi,g⟩ := db.forbidden_box d m s hs D q c o H h
+  rw [f i hi] at g; linarith [e i hi]
+
++ db.excluded_mixture_iff (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (s : ℝ) (hs : 0 < s)
+    (pos : ∀ i < n, 0 ≤ w i) :
+    ¬db.cut_mixture d n U w s ↔
+      ∃ q : ℕ, 0 < q ∧ ∃ c, dfit.obstruction d (2^(d+2)) (dfit.diag d) q c ∧
+        dfit.inside (2^(d+2)) (dfit.charges d n U w) (s*log 2) q c
+  rw [dfit.table]
+  apply db.excluded_prices d (2^(d+2)) s hs (dfit.diag d) (dfit.charges d n U w)
+  intro j hj; exact dfit.positive d n U w pos j

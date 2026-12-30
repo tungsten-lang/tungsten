@@ -1,0 +1,55 @@
+-- Products combine simultaneous equalities without cancellations.
+import dyadic_pair_balance
+
+-> dfit.fold (F : db.Old → db.Old → db.Old) (X Y : ℕ → db.Old) : ℕ → db.Old
+  | 0 => db.old.one
+  | m+1 => db.old.mul (dfit.fold F X Y m) (F (X m) (Y m))
+
+-> dfit.left (X Y : ℕ → db.Old) (m : ℕ) : db.Old := dfit.fold dfit.base X Y m
+-> dfit.right (X Y : ℕ → db.Old) (m : ℕ) : db.Old := dfit.fold dfit.squares X Y m
+
++ dfit.step (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (F : db.Old → db.Old → db.Old) (X Y : ℕ → db.Old) (m : ℕ) :
+    H (dfit.fold F X Y (m+1)) = H (dfit.fold F X Y m) + H (F (X m) (Y m))
+  exact dfit.mul d s H h (dfit.fold F X Y m) (F (X m) (Y m))
+
++ dfit.joint (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (X Y : ℕ → db.Old) (m : ℕ) :
+    H (dfit.left X Y m) ≤ H (dfit.right X Y m) ∧
+    (H (dfit.left X Y m) = H (dfit.right X Y m) ↔ ∀ i < m, H (X i) = H (Y i))
+  unfold dfit.left; unfold dfit.right
+  induction m with m ih
+  · simp [dfit.fold]; constructor; intro e i hi; omega; intro e; trivial
+  rw [succ_eq_add_one.nat,dfit.step d s H h,dfit.step d s H h]
+  obtain ⟨u,v⟩ := ih
+  obtain ⟨p,q⟩ := dfit.balance d s hs H h (X m) (Y m)
+  refine ⟨by linarith,?_⟩; constructor
+  · intro t i hi; by_cases e : i = m
+    · rw [e]; apply q.mp; linarith
+    exact (v.mp (by linarith)) i (by omega)
+  intro t
+  rw [v.mpr (by intro i hi; exact t i (by omega)),q.mpr (t m (by omega))]
+
++ db.joint_balance (d : ℕ) (X Y : ℕ → db.Old) (m : ℕ) :
+    db.oldBelow d (dfit.left X Y m) (dfit.right X Y m)
+  apply (db.duality_old d 1 (by decide) _ _).mpr
+  intro H h; exact (dfit.joint d 1 (by decide) H h X Y m).1
+
+-> db.no_bonus (d : ℕ) (A B : db.Old) : Prop :=
+  ∀ k : ℕ, ¬db.oldBelow d (db.old.mul (sc.num db.old 2) (seg.power db.old A k)) (seg.power db.old B k)
+
++ db.joint_tie (d : ℕ) (s : ℝ) (hs : 0 < s) (X Y : ℕ → db.Old) (m : ℕ) :
+    (∃ H, spectral.Point (db.Odata d s) H ∧ ∀ i < m, H (X i) = H (Y i)) ↔
+      db.no_bonus d (dfit.left X Y m) (dfit.right X Y m)
+  unfold db.no_bonus
+  have t := db.old_tie_iff d _ _ (db.joint_balance d X Y m)
+  constructor
+  · intro u; obtain ⟨H,h,e⟩ := u
+    have v := sc.evaluate db.old (db.oldBelow d) s hs H h
+    have g := sc.point db.old (db.oldBelow d) 1 (by decide) _ v
+    apply t.mp; refine ⟨fun x => 1*log (spectral.value s (H x)),g,?_⟩
+    rw [(dfit.joint d s hs H h X Y m).2.mpr e]
+  intro u; obtain ⟨H,h,e⟩ := t.mpr u
+  have v := sc.evaluate db.old (db.oldBelow d) 1 (by decide) H h
+  refine ⟨fun x => s*log (spectral.value 1 (H x)),sc.point db.old (db.oldBelow d) s hs _ v,?_⟩
+  intro i hi; rw [(dfit.joint d 1 (by decide) H h X Y m).2.mp e i hi]

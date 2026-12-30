@@ -1,0 +1,42 @@
+-- Two copies of XY versus the block sum of XX and YY.
+-- Their valuation difference is a square. In logarithmic prices
+-- the gap approximates the absolute discrepancy to within one bit.
+import dyadic_spectral_tie
+import dyadic_antipodes
+
+-> dfit.base (X Y : db.Old) : db.Old := db.old.mul (sc.num db.old 2) (db.old.mul X Y)
+-> dfit.squares (X Y : db.Old) : db.Old := db.old.add (db.old.mul X X) (db.old.mul Y Y)
+
++ dfit.bit (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    H (sc.num db.old 2) = s*log 2
+  have t : ((2:ℕ):ℝ) = 2 := by decide
+  rw [←t]; apply h.calibrated; change db.units db.old s (sc.num db.old 2) (s*log ((2:ℕ):ℝ)); right; exact ⟨1,rfl,rfl⟩
+
++ dfit.mul (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (X Y : db.Old) :
+    H (db.old.mul X Y) = H X + H Y
+  exact h.additive X Y (db.old.mul X Y) ((db.fixed db.old (db.oldBelow d) s).tensor X Y)
+
++ dfit.values (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (X Y : db.Old) :
+    spectral.value s (H (dfit.squares X Y)) - spectral.value s (H (dfit.base X Y)) =
+      (spectral.value s (H X) - spectral.value s (H Y))^2
+  have v := sc.evaluate db.old (db.oldBelow d) s hs H h
+  unfold dfit.squares; unfold dfit.base
+  rw [v.add,v.mul,v.mul,v.mul,v.mul,dfit.bit d s H h,spectral.value_log s 2 hs (by decide)]
+  ring
+
++ dfit.balance (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (X Y : db.Old) :
+    H (dfit.base X Y) ≤ H (dfit.squares X Y) ∧
+    (H (dfit.base X Y) = H (dfit.squares X Y) ↔ H X = H Y)
+  have e := dfit.values d s hs H h X Y
+  have p : H (dfit.base X Y) ≤ H (dfit.squares X Y)
+    apply xw.reflect _ _ _ hs; linarith [sq_nonneg.real (spectral.value s (H X) - spectral.value s (H Y))]
+  refine ⟨p,?_⟩; constructor
+  · intro t; rw [t] at e
+    have r : spectral.value s (H X) = spectral.value s (H Y)
+      have z : (spectral.value s (H X)-spectral.value s (H Y))*(spectral.value s (H X)-spectral.value s (H Y)) = 0 := by nlinarith
+      obtain u | u := (mul_eq_zero.real _ _).mp z <;> linarith
+    rw [←spectral.log_value s (H X) hs,r,spectral.log_value s (H Y) hs]
+  intro t; rw [t] at e
+  have q : H (dfit.squares X Y) ≤ H (dfit.base X Y)
+    apply xw.reflect _ _ _ hs; nlinarith
+  linarith

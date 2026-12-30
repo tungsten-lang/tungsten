@@ -9,8 +9,9 @@ import finite_pair_reconstruction
   have d := fbi.reconstruct n n P Q h (by omega) (fp.unit j) i a
   have e : (∑ t < n, P t i*Q t j) = finite_l2.transform n P (fbi.map n Q (fp.unit j)) i
     apply sum_below.congr; intro t ht
-    have g := fp.read n j (Q t) b; unfold finite_l2.dot at g; unfold fp.unit at g
-    unfold fbi.map; rw [g]; ring
+    have g := fp.read n j (Q t) b
+    change P t i*Q t j = finite_l2.dot n (Q t) (fp.unit j)*P t i
+    rw [g]; ring
   rw [e,←d]; rfl
 
 -> fbi.gram (n : ℕ) (P Q : ℕ → ℕ → ℝ) (d b : ℝ) : Prop :=

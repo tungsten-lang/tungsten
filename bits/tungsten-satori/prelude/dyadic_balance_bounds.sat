@@ -1,0 +1,52 @@
+-- Control the error of simultaneous price approximations in both
+-- directions. A bound on the total gap controls every coordinate.
+import dyadic_joint_balance
+
++ dfit.bounds (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (X Y : db.Old) :
+    |H X - H Y| ≤ H (dfit.squares X Y) - H (dfit.base X Y) + s*log 2 ∧
+    H (dfit.squares X Y) - H (dfit.base X Y) ≤ |H X - H Y|
+  have v := sc.evaluate db.old (db.oldBelow d) s hs H h
+  have a := spectral.value_pos s (H (db.old.mul X X))
+  have b := spectral.value_pos s (H (db.old.mul Y Y))
+  have e := v.add (db.old.mul X X) (db.old.mul Y Y)
+  have l : H (db.old.mul X X) ≤ H (dfit.squares X Y)
+    apply xw.reflect _ _ _ hs; unfold dfit.squares; linarith
+  have r : H (db.old.mul Y Y) ≤ H (dfit.squares X Y)
+    apply xw.reflect _ _ _ hs; unfold dfit.squares; linarith
+  have u : ∀ Z, H (db.old.mul X X) ≤ H Z → H (db.old.mul Y Y) ≤ H Z →
+      H (dfit.squares X Y) ≤ s*log 2 + H Z
+    intro Z f g; apply xw.reflect _ _ _ hs
+    unfold dfit.squares; rw [spectral.value_add,spectral.value_log s 2 hs (by decide)]
+    linarith [spectral.value_mono s _ _ hs f,spectral.value_mono s _ _ hs g]
+  have m := dfit.mul d s H h
+  unfold dfit.base; rw [m,m,dfit.bit d s H h]
+  rw [m] at l r
+  constructor
+  · rw [abs_le.real]; constructor <;> linarith
+  by_cases f : H Y ≤ H X
+  · have j := u (db.old.mul X X) (by linarith) (by rw [m,m]; linarith)
+    rw [m] at j; linarith [le_abs_self.real (H X-H Y)]
+  have j := u (db.old.mul Y Y) (by rw [m,m]; linarith) (by linarith)
+  rw [m] at j; linarith [neg_le_abs.real (H X-H Y)]
+
++ dfit.close (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (X Y : ℕ → db.Old) (m : ℕ) :
+    (∀ i < m, |H (X i)-H (Y i)| ≤ s*log 2) →
+    H (dfit.right X Y m) - H (dfit.left X Y m) ≤ (m:ℝ)*(s*log 2)
+  unfold dfit.left; unfold dfit.right
+  induction m with t m ih t
+  · simp [dfit.fold]; linarith
+  rw [succ_eq_add_one.nat,dfit.step d s H h,dfit.step d s H h,cast_succ.real]
+  nlinarith [ih (by intro i hi; exact t i (by omega)),t m (by omega),(dfit.bounds d s hs H h (X m) (Y m)).2]
+
++ dfit.coordinate (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (X Y : ℕ → db.Old) (m : ℕ) :
+    ∀ i < m, |H (X i)-H (Y i)| ≤ H (dfit.right X Y m) - H (dfit.left X Y m) + s*log 2
+  unfold dfit.left; unfold dfit.right
+  induction m with i hi m ih i hi
+  · omega
+  rw [succ_eq_add_one.nat,dfit.step d s H h,dfit.step d s H h]
+  by_cases t : i = m
+  · have g := (dfit.joint d s hs H h X Y m).1; unfold dfit.left at g; unfold dfit.right at g
+    rw [t]; linarith [(dfit.bounds d s hs H h (X m) (Y m)).1]
+  nlinarith [ih i (by omega),(dfit.balance d s hs H h (X m) (Y m)).1]

@@ -5785,6 +5785,13 @@ fn __media_conv_band(mc, band) (i64, i64) i64
   w_gc_foreign_leave(gcw)
   r
 
+# Pack RGB in three 16-bit lanes. The left-sited 4:2:0 filter sums at
+# most 8 * 255 per channel, so one integer add handles all three.
+fn __media_rgb_lanes(ptr) (i64) i64
+  Tungsten.alwaysinline!
+  p = raw_load_u32(ptr, 0) ## i64
+  (p & 0xFF00FF) | ((p & 0xFF00) << 24)
+
 fn __media_conv_band__cb_body(mc, band) (i64, i64) i64
   w = raw_load_i32(mc, 32) ## i64
   h = raw_load_i32(mc, 36) ## i64
@@ -5868,6 +5875,7 @@ fn __media_conv_band__cb_body(mc, band) (i64, i64) i64
     raw_store_u32(vw, 0, 1)
 
   cbcr = stack_alloc(16)
+  packed_rgba = bpp == 4 && ro == 0 && go == 1 && bo == 2 && hn == 3 && vn == 2
   j = j0
   while j < j1
     k = 0
@@ -5896,12 +5904,26 @@ fn __media_conv_band__cb_body(mc, band) (i64, i64) i64
     r0 = src + (j * vsub) * ss
     y1 = j * vsub + 1
     r1 = vn == 2 ? (src + (y1 >= h ? h - 1 : y1) * ss) : r0
+    prev = 0
     ci = 0
     while ci < cw
       sr_i = 0
       sg_i = 0
       sb_i = 0
-      if left_fast != 0
+      if packed_rgba
+        pos = ci * 8
+        mid = __media_rgb_lanes(r0 + pos) + __media_rgb_lanes(r1 + pos)
+        if ci == 0
+          prev = mid
+        right = mid
+        if 2 * ci + 1 < w
+          right = __media_rgb_lanes(r0 + pos + 4) + __media_rgb_lanes(r1 + pos + 4)
+        rgb = prev + 2 * mid + right
+        prev = right
+        sr_i = rgb & 0xFFFF
+        sg_i = rgb >> 32
+        sb_i = (rgb >> 16) & 0xFFFF
+      elsif left_fast != 0
         xx = 2 * ci
         xl = xx > 0 ? xx - 1 : 0
         xr = xx + 1 < w ? xx + 1 : w - 1

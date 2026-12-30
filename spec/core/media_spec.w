@@ -134,6 +134,21 @@ check("converter honours the stride", same_bytes?(ccall("w_media_convert", padde
 -> convert(px, w, h, stride, input, output, siting)
   ccall("w_media_convert", px, w, h, stride, input, output, siting)
 
+mapped_path = TMP + "/input.rgba"
+File.write_bytes(mapped_path, rgba)
+mapped = File.mmap(mapped_path)
+check("converter reads the mapped pixels", same_bytes?(convert(mapped, W, H, W * 4, "rgba", "nv12", "left"), ref))
+mapped.close
+closed_error = ""
+begin
+  convert(mapped, W, H, W * 4, "rgba", "nv12", "left")
+rescue e
+  closed_error = e.to_s
+check("converter refuses a closed mapping", closed_error.include?("Mmap is closed"))
+odd = test_image(67, 39, 4, 0, 1, 2)
+check("left-sited filter repeats the last column and row",
+      same_bytes?(convert(odd, 67, 39, 268, "rgba", "nv12", "left"), YuvFrame.from_rgba(odd, 67, 39).to_nv12))
+
 N = 4096
 big = all_rgb(N)
 check("every RGB triple: converter == YuvFrame, 8-bit 4:2:0",

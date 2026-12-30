@@ -168,4 +168,196 @@ grep -Eq 'library WIRE cache: hit ' "$TMP/corrupt-hit.log"
 cmp "$TMP/corrupt-repair.ll" "$TMP/corrupt-hit.ll"
 cmp "$TMP/corrupt-repair.sidemap" "$TMP/corrupt-hit.sidemap"
 
+# A launcher can initialize an object before importing the driver that uses
+# it. Cache only the earlier complete files and replay startup in source order.
+mkdir -p "$TMP/launcher" "$TMP/launcher-cache"
+cp compiler/test/fixtures/library_wire_cache/local_lib.w "$TMP/launcher/box.w"
+write_operation() {
+  printf '%s\n' '-> launcher_operation(x)' "  library_cache_double(launcher_value(x)) + $1" >"$TMP/launcher/operation.w"
+}
+write_driver() {
+  printf '%s\n' '-> launcher_value(x)' "  x + $1" '<< instance.plus(launcher_operation(10))' >"$TMP/launcher/driver.w"
+}
+write_operation 1
+cat >"$TMP/launcher/main.w" <<'W'
+use box
+use operation
+instance = LibraryCacheBox.new(14)
+use driver
+Tungsten.PROTECT_THE_CORE!
+Tungsten.LOCK_THE_DOORS!
+W
+write_driver 0
+
+launcher_check() {
+  local label="$1" expected="$2"
+  compile_ll "$TMP/launcher-cache" "$TMP/launcher/main.w" "$label"
+  grep -Eq "library WIRE cache: $expected" "$TMP/$label.log" || {
+    cat "$TMP/$label.log"
+    exit 1
+  }
+  compile_ll "$TMP/launcher-cache" "$TMP/launcher/main.w" "$label-off" 0
+  cmp "$TMP/$label.ll" "$TMP/$label-off.ll"
+  cmp "$TMP/$label.sidemap" "$TMP/$label-off.sidemap"
+}
+compile_ll "$TMP/launcher-cache" "$TMP/launcher/main.w" launcher-prime
+launcher_check launcher-store 'miss .*disk stored'
+launcher_check launcher-hit 'hit .*2 files'
+write_operation 2
+launcher_check launcher-edit 'resumed [1-9][0-9]* functions from 1 files'
+write_operation 3
+launcher_check launcher-edit-again 'resumed [1-9][0-9]* functions from 1 files'
+# Repeated edits to the same file should share the original checkpoint.
+snapshots=("$TMP"/launcher-cache/library-wire-v1-*.twc)
+test "${#snapshots[@]}" = 1
+TUNGSTEN_CACHE_DIR="$TMP/launcher-cache" "$TUNGSTEN" compile "$TMP/launcher/main.w" \
+  --release --native --fast --no-lto --out "$TMP/launcher-run" >/dev/null
+test "$("$TMP/launcher-run")" = 37
+
+# A change in the late import must invalidate the checkpoint index as well
+# as the exact graph, even if its declarations have the same signatures.
+write_driver 1
+launcher_check launcher-tail 'miss .*disk stored'
+launcher_check launcher-tail-hit 'hit .*2 files'
+
+# Rebuild the early class and its local callers, then reuse the independent
+# files after it. Compare every edit to lowering from scratch with warm Core.
+write_worker() {
+  cat >"$TMP/launcher/worker.w" <<W
++ CacheWorker
+  -> new(@base = $1)
+    nil
+  -> adjust_value(x)
+    x + $2
+  -> label
+    "$3"
+W
+}
+cat >"$TMP/launcher/caller.w" <<'W'
++ CacheWorker
+  -> compute(x)
+    adjust_value(x) + @base
+W
+cat >"$TMP/launcher/main.w" <<'W'
+use worker
+use caller
+use remaining
+instance = CacheWorker.new()
+use driver
+Tungsten.PROTECT_THE_CORE!
+Tungsten.LOCK_THE_DOORS!
+W
+cat >"$TMP/launcher/remaining.w" <<'W'
+-> worker_scale(x)
+  x * 2
+W
+cat >"$TMP/launcher/driver.w" <<'W'
+<< instance.label()
+<< worker_scale(instance.compute(10))
+W
+write_worker 1 2 first
+launcher_check worker-store 'miss .*disk stored'
+launcher_check worker-hit 'hit .*3 files'
+suffix_hit='reused suffix \(functions=1, files=1, after=2\)'
+write_worker 1 3 first
+launcher_check worker-edit "$suffix_hit"
+write_worker 1 4 first
+launcher_check worker-repeat "$suffix_hit"
+TUNGSTEN_CACHE_DIR="$TMP/launcher-cache" "$TUNGSTEN" compile "$TMP/launcher/main.w" \
+  --release --native --fast --no-lto --out "$TMP/worker-run" >/dev/null
+test "$("$TMP/worker-run")" = $'first\n30'
+
+# Short inline strings leave the shared string table alone.
+write_worker 1 4 other
+launcher_check worker-inline "$suffix_hit"
+# The successful edits above kept the original graph on disk. An edit to
+# the following file must now see both differences from the saved graph.
+cat >"$TMP/launcher/remaining.w" <<'W'
+-> worker_scale(x)
+  x * 3
+W
+launcher_check worker-both 'miss .*disk stored'
+write_worker 1 4 longer-first
+launcher_check worker-string-store "$suffix_hit"
+write_worker 1 4 longer-other
+launcher_check worker-string-edit "$suffix_hit"
+# A constructor default can affect calls even if the user code never names it.
+write_worker 2 5 longer-other
+launcher_check worker-default 'miss .*disk stored'
+
+# A receiver call in a later file disqualifies the suffix even when a body
+# edit preserves every declaration, counter, and string.
+cat >>"$TMP/launcher/remaining.w" <<'W'
+-> worker_call(x)
+  CacheWorker.new().adjust_value(x)
+W
+launcher_check worker-caller-store 'miss .*disk stored'
+write_worker 2 6 longer-other
+launcher_check worker-caller 'miss .*disk stored'
+
+# Both files use the middle string. Removing it in the worker moves its
+# first use into the cached suffix. Introducing a suffix string early does
+# the reverse. Exercise ordinary literals, switch keys and both kinds of
+# call site, then call another method in the freshly lowered driver.
+cat >"$TMP/launcher/remaining.w" <<'W'
+-> worker_scale(x)
+  x * 3
+-> cached_label(key)
+  case key
+  when "suffix-first"
+    "result-first"
+  when "middle-shared"
+    "result-middle"
+  when "suffix-last"
+    "result-last"
+  else
+    "unknown-label"
+-> cached_sites(xs)
+  a = [3, 4]
+  a[0] + xs.size()
+W
+cat >"$TMP/launcher/driver.w" <<'W'
+<< instance.label()
+<< cached_label("middle-shared")
+<< cached_label("suffix-first")
+<< cached_sites([1, 2])
+<< instance.compute(10)
+W
+write_sites() {
+  cat >"$TMP/launcher/worker.w" <<W
++ CacheWorker
+  -> new(@base = 1)
+    nil
+  -> adjust_value(x)
+    x + 2
+  -> label
+    "$1"
+  -> probe(xs)
+    a = [5, 6]
+    $2
+W
+}
+write_sites middle-shared 'a[0] + xs.size()'
+compile_ll "$TMP/launcher-cache" "$TMP/launcher/main.w" relocate-prime
+launcher_check relocate-store 'miss .*disk stored'
+relocated='reused suffix \(functions=3, files=1, after=2\)'
+write_sites suffix-first 'a[1] + xs.size()'
+launcher_check relocate-shared "$relocated"
+write_sites middle-shared 'a[0] + a[1]'
+TUNGSTEN_LIBRARY_FILE_PROFILE=1 launcher_check relocate-direct "$relocated"
+grep -Fq 'library relocation strings=0 ic=-1 calls=1' "$TMP/relocate-direct.log"
+write_sites tiny 'xs.size() + xs.size()'
+TUNGSTEN_LIBRARY_FILE_PROFILE=1 launcher_check relocate-dynamic "$relocated"
+grep -Fq 'library relocation strings=-1 ic=1 calls=-1' "$TMP/relocate-dynamic.log"
+write_sites another-value 'xs.size() + xs.size()'
+launcher_check relocate-same-count "$relocated"
+TUNGSTEN_CACHE_DIR="$TMP/launcher-cache" "$TUNGSTEN" compile "$TMP/launcher/main.w" \
+  --release --native --fast --no-lto --out "$TMP/relocated-run" >/dev/null
+test "$("$TMP/relocated-run")" = $'another-value\nresult-middle\nresult-first\n5\n13'
+
+# Adding another arithmetic expression changes the infix report. Site
+# relocation cannot stand in for checking the remainder of the state.
+write_sites another-value 'a[0] + a[1] + xs.size()'
+launcher_check relocate-state 'miss .*disk stored'
+
 echo "library WIRE cache: OK"

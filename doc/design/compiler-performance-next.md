@@ -310,22 +310,79 @@ removes source lowering without imposing an optimization or codegen boundary.
 
 Eligibility is deliberately conservative. `PROTECT_THE_CORE!` and
 `LOCK_THE_DOORS!` must both hold, the exact Core WIRE artifact must already be
-warm, imported expressions must form a prefix, and startup must not create
-functions outside definitions. Library generic specialization and ambiguous
-cross-boundary fusion bypass reuse. The all-or-nothing cohort key includes the
+warm, and the cached prefix must contain complete files whose startup
+creates no functions outside definitions. Library generic specialization and
+ambiguous cross-boundary fusion bypass reuse. The exact library key includes the
 compiler identity, stable Core ABI hash, AST schema, every library path/stat
 tuple/content digest, callable signatures, class layouts, globals, return and
 class-set facts, no-raise facts, raw-call ABIs, and the locked method/type
-universe. Consequently an entry body-only edit may reuse the cohort, while any
-library or relevant ABI/dependency change lowers it again.
+universe. Changing a library invalidates the exact hit. For a compatible
+edit to a file of ordinary functions, the compiler walks dependencies back
+to the first affected caller or definition and resumes at an earlier file
+boundary. Changes to the declaration context require a full miss.
 
 Snapshots use the existing checksummed graph format and atomic writer. A bad
 or corrupt entry is an ordinary miss and is repaired. `TUNGSTEN_LIBRARY_WIRE_CACHE=0`
 disables lookup for exact A/B tests; `TUNGSTEN_LIBRARY_WIRE_DISK_CACHE=0`
-disables persistent configuration. This first implementation caches one
-dependency cohort rather than independent per-file units: a change to any
-member relowers the cohort, avoiding cross-file counter, string, and mutable
-lowering-state ambiguity.
+disables persistent configuration. The graph stores each function once
+alongside checkpoints of the shared lowering state.
+
+### Launchers with imports after initialization
+
+`compiler/tungsten.w` loads the compiler modules, creates the compiler
+image, then imports its driver. The initial modules are eligible for WIRE
+reuse. The compiler always lowers the initialization and driver together
+in their original order. It includes the entry file and later imports in
+both the exact key and the checkpoint context because an earlier method
+can call a later definition. The split only affects lowering. It leaves
+reachability and code emission unchanged.
+
+Repeated body edits can use the same on-disk snapshot. The compiler restores
+the last safe checkpoint and lowers the rest without publishing another
+copy of the whole graph. It compares subsequent edits with that original
+snapshot, so edits spread across files can move the usable boundary earlier.
+After a cold Core build, the next source compile populates the snapshot.
+An unchanged binary hit skips compilation entirely.
+
+### Reusing the files after an edited class
+
+A prefix checkpoint saves little work when an early class changes. For
+instance, the compiler imports its lexer and parser before most of WIRE.
+The cache records up to three additional checkpoints in the first eighth
+of the library (at least eight expressions for small libraries). It places
+them after complete files that end a group of adjacent definitions of the
+same class. Each stores a digest of the lowering state and function count,
+with separate metadata for strings and call sites. The functions still
+live in one library graph.
+
+For a candidate edit, the compiler checks every file against the saved
+graph. Changed files must each contain one eligible class definition. It
+fingerprints ordinary instance method bodies separately from declarations,
+defaults, constructors and operators. A reference to a changed method in
+the proposed suffix rules out reuse, including calls through a receiver.
+
+The compiler lowers through the last changed group and compares the
+checkpoint digest, function names and source paths. When those match, it
+can relocate two kinds of identifiers in the privately loaded suffix.
+
+- String ids depend on first use. Each interval records the first request
+  for each string, including strings already present. Replaying these
+  requests against the rebuilt prefix handles both a newly shared literal
+  and one whose first use moves into the suffix. The Core string rewriter
+  updates WIRE operands and deferred string keys in switch cases.
+- Dynamic method calls carry inline-cache ids. Some direct calls carry
+  location ids. Each sequence shifts independently by the change in its
+  counter at the checkpoint. The compiler checks the old ranges and site
+  counts and advances both final counters before lowering the driver.
+
+If an id cannot be translated or another part of the state changes, the
+compiler continues ordinary lowering. Otherwise it appends the translated
+functions and replays startup. The usual optimization and emission passes
+still see the complete program. Set `TUNGSTEN_LIBRARY_FILE_PROFILE=1` to
+inspect checkpoint sizes and relocation deltas or
+`TUNGSTEN_LIBRARY_PREFIX_CACHE=0` to disable both kinds of partial reuse.
+
+### Earlier library measurements
 
 Eight alternating `--release --native --fast --emit-ll` pairs used an entry
 that imports the real compiler lexer and its two non-Core dependencies (111

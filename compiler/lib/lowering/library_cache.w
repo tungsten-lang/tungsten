@@ -443,7 +443,10 @@ incremental_library_cache_state = {
     return true
   incremental_library_cache_nondef_safe?(expr, mod, false)
 
--> incremental_library_cache_partition(mod, expressions, source_manifest)
+# Some launchers (including compiler/tungsten.w) import libraries, initialize
+# an object, then import their driver. Only the cache may take the leading
+# complete files. Reachability and emission must keep their original roots.
+-> incremental_library_cache_partition(mod, expressions, source_manifest, allow_startup_tail = false)
   if source_manifest == nil || source_manifest.size() == 0 || type(source_manifest[0]) != "Array"
     return {ok: false, reason: "source manifest is unavailable"}
   entry_path = source_manifest[0][0]
@@ -453,6 +456,7 @@ incremental_library_cache_state = {
   paths = {}
   prefix_count = 0
   entry_seen = false
+  tail_paths = nil
   i = 0
   while i < expressions.size()
     expr = expressions[i]
@@ -461,9 +465,16 @@ incremental_library_cache_state = {
       return {ok: false, reason: "a user expression has no declaring-file provenance"}
     if path == entry_path || (alt_entry_path != nil && path == alt_entry_path)
       entry_seen = true
-    else
-      if entry_seen
+    elsif entry_seen
+      # Definition skipping is by file. Never skip the rest of a file
+      # whose first expressions happened to precede the entry.
+      if !allow_startup_tail || paths[path] == true
         return {ok: false, reason: "library expressions are not a contiguous entry prefix"}
+      if tail_paths == nil
+        tail_paths = {}
+        tail_paths[entry_path != nil ? entry_path : alt_entry_path] = true
+      tail_paths[path] = true
+    else
       paths[path] = true
       prefix_count += 1
     i += 1
@@ -471,7 +482,7 @@ incremental_library_cache_state = {
     return {ok: false, reason: "entry expressions were not observed"}
   if prefix_count == 0 || paths.size() == 0
     return {ok: false, reason: "the entry has no imported library prefix"}
-  {ok: true, entry_path: entry_path != nil ? entry_path : alt_entry_path, paths: paths, prefix_count: prefix_count}
+  {ok: true, entry_path: entry_path != nil ? entry_path : alt_entry_path, paths: paths, prefix_count: prefix_count, tail_paths: tail_paths}
 
 -> incremental_library_cache_manifest_rows(source_manifest, library_paths, versions)
   rows = []
@@ -522,7 +533,7 @@ incremental_library_cache_state = {
 
   partition = reachability_partition
   if partition == nil
-    partition = incremental_library_cache_partition(mod, expressions, source_manifest)
+    partition = incremental_library_cache_partition(mod, expressions, source_manifest, true)
   if partition[:ok] != true
     return incremental_library_cache_set_bypass(mod, partition[:reason])
   paths = partition[:paths]
@@ -536,6 +547,8 @@ incremental_library_cache_state = {
     else
       i += 1
   if bad_index >= 0
+    if partition[:tail_paths] != nil
+      return incremental_library_cache_set_bypass(mod, "unsafe startup before the entry")
     first_idx = {}
     i = 0
     while i < prefix_count
@@ -580,6 +593,15 @@ incremental_library_cache_state = {
   context_hash = incremental_library_cache_context_digest(mod, expressions)
   if context_hash == nil
     return incremental_library_cache_set_bypass(mod, "ABI context contains an unsupported value")
+  if partition[:tail_paths] != nil
+    # Later imports can supply declarations to earlier methods. Bind both
+    # exact hits and the checkpoint index to the complete uncached tail,
+    # including the launcher's own file. Replay that tail on every compile.
+    tail_rows = incremental_library_cache_manifest_rows(source_manifest, partition[:tail_paths], {})
+    if tail_rows == nil
+      return incremental_library_cache_set_bypass(mod, "startup tail changed during compilation")
+    context_hash = wyhash64_hex_string("startup-tail-v1|" + context_hash + "|" + tail_rows.join(""))
+    mod[:library_startup_tail] = true
   key_text = StringBuffer(128 + rows.size() * 96)
   key_text << "library-wire-v1\n"
   key_text << core_abi_field(mod[:incremental_core_cache_key])
@@ -737,9 +759,9 @@ incremental_library_cache_state = {
     i += 1
   true
 
-# A WIRE function contains module-wide string and site numbers. To reuse it
-# without renumbering, resume at a complete file boundary, before the first
-# affected caller or definition. Always replay the enclosing startup code.
+# A prefix before the first affected caller or definition keeps its original
+# ids. A suffix after a rebuilt class group may need relocation. Only cut
+# between complete files and always replay the enclosing startup code.
 # No checkpoint is needed on the ordinary exact-library hit.
 
 -> library_dependency_plan(mod, expressions, versions, manifest)
@@ -780,18 +802,30 @@ incremental_library_cache_state = {
       owners[name].push(path)
     else
       # A class/trait can supply implicit operators and synthesized methods.
-      # Such a file can be restored but its edits require a full miss.
+      # Never resume a prefix across edits in these files.
       plain[path] = false
     i += 1
   # A file can import another file between definitions. Take checkpoints
   # only when all files seen so far are complete.
   cuts = {}
+  joins = {}
+  last_join = 0
+  stride = 1 + n / 8
+  early = stride < 8 ? 8 : stride
   limit = 0
   i = 0
   while i < paths.size()
     p = paths[i]
     if starts[p] == limit && limit > 0
       cuts[limit] = true
+      # Early class workers tend to be adjacent reopenings. Lower the
+      # entire group together, then try to reuse the *following* files.
+      # Bound the extra fingerprints even on class-heavy programs.
+      if limit <= early && joins.size() < 3 && starts[paths[i - 1]] == limit - 1 && ast_kind(expressions[limit - 1]) == :class_def
+        prev = expressions[limit - 1]
+        if ast_kind(expressions[limit]) != :class_def || expressions[limit].name != prev.name
+          joins[limit] = true
+          last_join = limit
     if ends[p] > limit
       limit = ends[p]
     i += 1
@@ -799,40 +833,47 @@ incremental_library_cache_state = {
   dir = incremental_library_cache_state[:persistent_dir]
   identity = incremental_library_cache_state[:persistent_identity]
   index_path = dir + "/library-wire-index-v1-" + identity + "-" + key + ".twc"
-  {index_path: index_path, shape: key, versions: versions, paths: paths, starts: starts, ends: ends, cuts: cuts, plain: plain, owners: owners, expressions: expressions, checkpoints: [], last: 0, stride: 1 + n / 8}
+  {
+    index_path: index_path, shape: key, versions: versions, paths: paths,
+    starts: starts, ends: ends, cuts: cuts, plain: plain, owners: owners,
+    expressions: expressions, checkpoints: [], last: 0, stride: stride,
+    joins: joins, last_join: last_join, boundaries: {}, workers: {}, string_uses: []
+  }
 
 # Follow the source references, including bodies folded or specialized away
 # before a WIRE call exists. A bare variable may be a zero-argument call or
 # a function reference. Overloads conservatively depend on every provider.
--> library_dependency_walk(node, names)
+-> library_dependency_walk(node, names, receivers = false)
   if node == nil
     return nil
   if ccall_nobox("w_is_node_extern", node) == 1
     kid = ccall_nobox("w_node_kind_extern", node)
-    if kid == KIND_VAR
+    if kid == KIND_VAR || (receivers && kid == KIND_SYMBOL)
       names[ccall_nobox("w_ast_intern_str_of", node)] = true
       return nil
-    if kid == KIND_CALL && ccall_nobox("w_node_field_load", node, 0) == nil
+    if kid == KIND_CALL && (receivers || ccall_nobox("w_node_field_load", node, 0) == nil)
       names[ccall_nobox("w_node_field_load", node, 1)] = true
     offsets = slab_child_offsets_table[kid]
     if offsets != nil
       i = 0
       while i < offsets.size()
-        library_dependency_walk(ccall_nobox("w_node_field_load", node, offsets[i]), names)
+        library_dependency_walk(ccall_nobox("w_node_field_load", node, offsets[i]), names, receivers)
         i += 1
   elsif type(node) == "Array"
     i = 0
     while i < node.size()
-      library_dependency_walk(node[i], names)
+      library_dependency_walk(node[i], names, receivers)
       i += 1
   elsif is_ast_node?(node)
     kind = ast_kind(node)
-    if kind == :var || (kind == :call && node.receiver == nil)
+    if kind == :var || (kind == :call && (receivers || node.receiver == nil))
       names[node.name] = true
+    if receivers && kind == :symbol
+      names[node.value.to_s()] = true
     if kind in (:fastmath_block :strictmath_block :overflow_block)
-      library_dependency_walk(node[:body], names)
+      library_dependency_walk(node[:body], names, receivers)
     else
-      library_dependency_walk(ast_children_nested(node), names)
+      library_dependency_walk(ast_children_nested(node), names, receivers)
   nil
 
 -> library_dependency_cut(plan, previous)
@@ -895,6 +936,265 @@ incremental_library_cache_state = {
         i += 1
   cut
 
+# Restrict a suffix hit to body edits in ordinary instance methods. Keep
+# constructors, operators, accessors, defaults and overloads in the fixed
+# part of the fingerprint. A file containing startup code is never a worker.
+-> library_worker_fingerprint(node)
+  if node.type_params != nil || node.superclass != nil || node.body == nil
+    return nil
+  fixed = StringBuffer(512)
+  fixed << core_abi_field(node.name)
+  fixed << core_abi_field(ast_get(node, :class_role))
+  methods = {}
+  body = node.body
+  i = 0
+  while i < body.size()
+    child = body[i]
+    if ast_kind(child) == :method_def
+      name = child.name
+      if methods[name] != nil
+        return nil
+      ordinary = name.byte_at(0) >= 97 && name.byte_at(0) <= 122 && !name.ends_with?("=")
+      implicit = name in ("new" "call" "each" "to_s" "inspect" "hash" "eql?" "method_missing")
+      if ordinary && !implicit && child.is_class_method != true && ast_get(child, :typed_overload) != true
+        fixed << core_abi_field(incremental_library_cache_definition_row(child, node.name))
+        fixed << core_abi_field(ast_canonical_value(child.params))
+        fixed << core_abi_field(ast_canonical_value(ast_get(child, :type_hints)))
+        methods[name] = wyhash64_hex_string(ast_canonical_value(child.body))
+      else
+        fixed << core_abi_field(ast_to_canonical(child))
+    elsif ast_kind(child) == :call && child.name in ("ro" "rw")
+      fixed << core_abi_field(ast_to_canonical(child))
+    else
+      return nil
+    i += 1
+  {fixed: wyhash64_hex_string(fixed.to_s()), methods: methods}
+
+-> library_worker_collect(plan, previous)
+  i = 0
+  while i < plan[:paths].size()
+    path = plan[:paths][i]
+    start = plan[:starts][path]
+    if start >= plan[:last_join]
+      break
+    node = plan[:expressions][start]
+    if plan[:ends][path] == start + 1 && ast_kind(node) == :class_def
+      if previous != nil && type(previous[:workers]) == "Hash" && previous[:versions][path] == plan[:versions][path]
+        plan[:workers][path] = previous[:workers][path]
+      else
+        plan[:workers][path] = library_worker_fingerprint(node)
+    i += 1
+  nil
+
+# The anchor is immutable. Check *all* differences from it, including past
+# edits that have not been published as a new graph. A named call anywhere
+# in the skipped source can depend on a body before a WIRE call even exists.
+-> library_prepare_suffix(plan, entry, n)
+  if type(entry[:boundaries]) != "Hash" || type(entry[:workers]) != "Hash"
+    return nil
+  changed = {}
+  last = 0
+  i = 0
+  while i < plan[:paths].size()
+    path = plan[:paths][i]
+    if plan[:versions][path] != entry[:versions][path]
+      old = entry[:workers][path]
+      fresh = plan[:workers][path]
+      if fresh == nil || type(old) != "Hash" || old[:fixed] != fresh[:fixed] || type(old[:methods]) != "Hash"
+        return nil
+      names = fresh[:methods].keys()
+      if old[:methods].size() != names.size()
+        return nil
+      j = 0
+      while j < names.size()
+        name = names[j]
+        if old[:methods][name] != fresh[:methods][name]
+          changed[name] = true
+        j += 1
+      last = plan[:ends][path]
+    i += 1
+  if changed.size() == 0
+    return nil
+  while last < plan[:last_join] && plan[:joins][last] != true
+    last += 1
+  if plan[:joins][last] != true || type(entry[:boundaries][last]) != "Hash"
+    return nil
+  refs = {}
+  i = last
+  while i < n
+    library_dependency_walk(plan[:expressions][i], refs, true)
+    i += 1
+  names = changed.keys()
+  i = 0
+  while i < names.size()
+    if refs[names[i]] == true
+      return nil
+    i += 1
+  plan[:suffix_start] = last
+  plan[:suffix] = entry
+  nil
+
+# Replay the suffix's interning requests against the freshly lowered prefix.
+# Use only the old ids as keys. Equal text in the new prefix may have an
+# entirely different number. A removed prefix literal must not leave a hole.
+-> library_suffix_strings(mod, entry, old, texts)
+  target = entry[:finish][:string_texts]
+  ids = entry[:string_uses]
+  i = old[:use_start]
+  if type(ids) != "Array" || type(i) != "Int" || i < 0 || i > ids.size()
+    return nil
+  remap = {}
+  while i < ids.size()
+    id = ids[i]
+    if type(id) != "Int" || id < 0 || id >= target.size()
+      return nil
+    if remap[id] == nil
+      text = target[id]
+      fresh = mod[:string_ids_by_text][text]
+      if fresh == nil
+        fresh = texts.size()
+        texts.push(text)
+      remap[id] = fresh
+    i += 1
+  remap
+
+# Only mutate the private graph read for this candidate. Validate the
+# site ranges and string references before publishing anything to mod.
+-> library_relocate_suffix(mod, entry, old, point, count, texts)
+  finish = entry[:finish]
+  counters = finish[:counters]
+  if type(old[:ic]) != "Int" || type(old[:call]) != "Int" || type(old[:strings]) != "Int"
+    return false
+  if old[:ic] < 0 || old[:ic] > counters[:next_ic] || old[:call] < 0 || old[:call] > counters[:next_call_site]
+    return false
+  if old[:strings] < 0 || old[:strings] > finish[:string_texts].size() || type(old[:strings_hash]) != "String"
+    return false
+  ic_delta = point[:ic] - old[:ic]
+  call_delta = point[:call] - old[:call]
+  string_delta = point[:strings] - old[:strings]
+  remap = nil
+  if string_delta != 0 || point[:strings_hash] != old[:strings_hash]
+    remap = library_suffix_strings(mod, entry, old, texts)
+    if remap == nil
+      return false
+  if remap == nil && ic_delta == 0 && call_delta == 0
+    return true
+  functions = entry[:functions]
+  fi = count
+  ics = 0
+  calls = 0
+  while fi < functions.size()
+    blocks = functions[fi][:blocks]
+    bi = 0
+    while bi < blocks.size()
+      instructions = blocks[bi][:instructions]
+      ii = 0
+      while ii < instructions.size()
+        inst = instructions[ii]
+        op = wire_kind(inst)
+        if op == :call_method_i64
+          id = wire_get(inst, :ic_id)
+          if id != nil
+            if id < old[:ic] || id >= counters[:next_ic]
+              return false
+            ics += 1
+            if ic_delta != 0
+              wire_set(inst, :ic_id, id + ic_delta)
+        elsif op == :call_direct_i64
+          id = wire_get(inst, :loc_site_id)
+          if id != nil
+            if id < old[:call] || id >= counters[:next_call_site]
+              return false
+            calls += 1
+            if call_delta != 0
+              wire_set(inst, :loc_site_id, id + call_delta)
+        elsif remap != nil && !incremental_core_cache_rewrite_inst_strings(inst, remap)
+          return false
+        ii += 1
+      bi += 1
+    fi += 1
+  # Leave interleaved allocations outside cached functions to fresh lowering.
+  if ics != counters[:next_ic] - old[:ic] || calls != counters[:next_call_site] - old[:call]
+    if env("TUNGSTEN_LIBRARY_FILE_PROFILE") == "1"
+      << "  library sites incomplete ic=" + ics.to_s() + "/" + (counters[:next_ic] - old[:ic]).to_s() + " calls=" + calls.to_s() + "/" + (counters[:next_call_site] - old[:call]).to_s()
+    return false
+  if remap != nil
+    finish[:string_texts] = texts
+  # Subsequent driver code must allocate after the translated suffix.
+  counters[:next_ic] = counters[:next_ic] + ic_delta
+  counters[:next_call_site] = counters[:next_call_site] + call_delta
+  if env("TUNGSTEN_LIBRARY_FILE_PROFILE") == "1"
+    << "  library relocation strings=" + string_delta.to_s() + " ic=" + ic_delta.to_s() + " calls=" + call_delta.to_s() + " sites=" + ics.to_s() + "/" + calls.to_s()
+  true
+
+# Keep the relocatable fields separate. The rest of the module state must
+# still match exactly, including block, bigint, reuse and fusion counters.
+-> library_suffix_checkpoint(mod, plan, completed)
+  count = mod[:functions].size() - mod[:incremental_library_cache_start_function_count]
+  state = incremental_library_cache_context_snapshot(mod)
+  boundary = incremental_library_cache_capture_boundary(mod)
+  texts = boundary[:string_texts]
+  counters = boundary[:counters]
+  point = {
+    strings: texts.size(), strings_hash: incremental_library_cache_digest(texts),
+    ic: counters[:next_ic], call: counters[:next_call_site],
+    use_start: plan[:string_uses].size()
+  }
+  boundary[:string_texts] = nil
+  counters[:next_ic] = nil
+  counters[:next_call_site] = nil
+  digest = incremental_library_cache_digest([count, state, boundary])
+  if env("TUNGSTEN_LIBRARY_FILE_PROFILE") == "1"
+    << "  library boundary " + completed.to_s() + " size " + count.to_s() + " digest " + digest.to_s() + " strings=" + point[:strings].to_s() + " ic=" + point[:ic].to_s() + " calls=" + point[:call].to_s()
+  if digest == nil || point[:strings_hash] == nil
+    return false
+  point[:digest] = digest
+  plan[:boundaries][completed] = point
+  mod[:library_string_trace] = {ids: plan[:string_uses], seen: {}}
+  if plan[:suffix_start] != completed
+    return false
+  entry = plan[:suffix]
+  functions = entry[:functions]
+  old = entry[:boundaries][completed]
+  if old[:digest] != digest || count >= functions.size()
+    return false
+  restored = {}
+  i = 0
+  while i < plan[:paths].size()
+    path = plan[:paths][i]
+    if plan[:starts][path] >= completed
+      restored[path] = true
+    i += 1
+  i = 0
+  while i < functions.size()
+    fn = functions[i]
+    if i < count
+      live = mod[:functions][mod[:incremental_library_cache_start_function_count] + i]
+      if fn[:source_path] != live[:source_path] || fn[:name] != live[:name] || restored[fn[:source_path]] == true
+        return false
+    elsif restored[fn[:source_path]] != true
+      return false
+    i += 1
+  if !library_relocate_suffix(mod, entry, old, point, count, texts)
+    return false
+  mod[:library_string_trace] = nil
+  if !incremental_library_cache_seed_finish_strings(mod, entry[:finish])
+    return false
+  i = count
+  while i < functions.size()
+    mod[:functions].push(functions[i])
+    i += 1
+  mod[:library_dependency_plan] = nil
+  mod[:library_restored_paths] = restored
+  mod[:library_restored_count] = functions.size() - count
+  mod[:library_suffix_start] = completed
+  mod[:incremental_library_cache_entry] = entry
+  mod[:incremental_library_cache_function_count] = mod[:library_restored_count]
+  mod[:incremental_library_cache_file_count] = restored.size()
+  mod[:incremental_library_cache_status] = :hit
+  incremental_library_cache_state[:hits] = incremental_library_cache_state[:hits] + 1
+  true
+
 # Copy mutable state at a bounded number of boundaries. The functions and
 # string texts themselves are stored once in the complete library graph.
 -> library_dependency_checkpoint(mod, plan, completed)
@@ -941,6 +1241,8 @@ incremental_library_cache_state = {
   if env("TUNGSTEN_LIBRARY_FILE_PROFILE") == "1"
     << "  library invalidation before expression " + cut.to_s() + ", checkpoints " + i.to_s() + "/" + points.size().to_s()
   if i == 0
+    if plan[:joins].size() > 0
+      plan[:candidate] = entry
     return nil
   kept = i
   point = points[i - 1]
@@ -999,21 +1301,35 @@ incremental_library_cache_state = {
   if !incremental_library_cache_entry_valid?(entry, mod, mod[:incremental_library_cache_key])
     plan = library_dependency_plan(mod, inputs[0], inputs[1], inputs[2])
     if plan != nil
-      mod[:library_dependency_plan] = plan
       library_dependency_resume(mod, plan)
       mod[:incremental_library_cache_load_seconds] = clock() - load_started_at
+      if mod[:library_startup_tail] == true && plan[:resume] != nil
+        # The loaded checkpoint owns its maps. Finish replay there and
+        # lower the remainder normally, leaving the on-disk graph intact.
+        # This avoids cloning all checkpoints and writing the whole library
+        # again on every body edit in a large launcher.
+        mod[:incremental_library_cache_prefix_count] = plan[:last]
+        mod[:incremental_library_cache_entry] = plan[:resume]
+        mod[:incremental_library_cache_function_count] = mod[:library_restored_count]
+        mod[:incremental_library_cache_file_count] = mod[:library_restored_paths].size()
+        mod[:incremental_library_cache_status] = :hit
+        incremental_library_cache_state[:hits] = incremental_library_cache_state[:hits] + 1
+        return nil
+      if plan[:joins].size() > 0
+        library_worker_collect(plan, plan[:candidate])
+        if plan[:candidate] != nil
+          library_prepare_suffix(plan, plan[:candidate], mod[:incremental_library_cache_prefix_count])
+          plan[:candidate] = nil
+      mod[:library_dependency_plan] = plan
     mod[:incremental_library_cache_status] = :miss
-    incremental_library_cache_state[:misses] = incremental_library_cache_state[:misses] + 1
     return nil
   if entry[:start_hash] != start_hash || entry[:start_function_count] != mod[:functions].size()
     mod[:incremental_library_cache_status] = :miss
     mod[:incremental_library_cache_reason] = "the warm Core boundary changed"
-    incremental_library_cache_state[:misses] = incremental_library_cache_state[:misses] + 1
     return nil
   if !incremental_library_cache_seed_finish_strings(mod, entry[:finish])
     mod[:incremental_library_cache_status] = :miss
     mod[:incremental_library_cache_reason] = "the cached string boundary changed"
-    incremental_library_cache_state[:misses] = incremental_library_cache_state[:misses] + 1
     return nil
 
   functions = entry[:functions]
@@ -1078,10 +1394,13 @@ incremental_library_cache_state = {
   if !(status in (:hit :miss))
     return nil
   mod[:incremental_library_cache_finished] = true
+  mod[:library_string_trace] = nil
   if status == :hit
     incremental_library_cache_apply_finish(mod, mod[:incremental_library_cache_entry])
     return nil
 
+  # Count a miss only once the opportunity to restore a suffix has passed.
+  incremental_library_cache_state[:misses] = incremental_library_cache_state[:misses] + 1
   functions = incremental_library_cache_collect_functions(mod)
   if functions == nil
     mod[:incremental_library_cache_reason] = "a library definition produced a function with external provenance"
@@ -1111,8 +1430,11 @@ incremental_library_cache_state = {
     entry[:shape] = plan[:shape]
     entry[:versions] = plan[:versions]
     entry[:checkpoints] = plan[:checkpoints]
+    entry[:boundaries] = plan[:boundaries]
+    entry[:string_uses] = plan[:string_uses]
+    entry[:workers] = plan[:workers]
   if ccall("w_core_cache_write", mod[:incremental_library_cache_path], entry) == true
-    if plan != nil && plan[:checkpoints].size() > 0
+    if plan != nil && (plan[:checkpoints].size() > 0 || plan[:boundaries].size() > 0)
       ccall("w_core_cache_write", plan[:index_path], {key: entry[:key], shape: plan[:shape]})
     mod[:incremental_library_cache_stored] = true
     mod[:incremental_library_cache_function_count] = functions.size()
@@ -1130,6 +1452,8 @@ incremental_library_cache_state = {
     mod = ctx[:mod]
     plan = mod[:library_dependency_plan]
     if plan != nil
+      if completed > plan[:last] && plan[:joins][completed] == true && library_suffix_checkpoint(mod, plan, completed)
+        return nil
       if plan[:resume] != nil && completed == plan[:last]
         # The same historical checkpoint can be published again. Keep its
         # maps separate from those mutated by lowering the remaining files.
@@ -1142,6 +1466,10 @@ incremental_library_cache_state = {
 -> incremental_library_cache_verbose_text(mod)
   status = mod[:incremental_library_cache_status]
   if status == :hit
+    if mod[:library_suffix_start] != nil
+      return "  library WIRE cache: reused suffix (functions=" + mod[:library_restored_count].to_s() + ", files=" + mod[:library_restored_paths].size().to_s() + ", after=" + mod[:library_suffix_start].to_s() + ")"
+    if mod[:library_restored_count] != nil
+      return "  library WIRE cache: resumed " + mod[:library_restored_count].to_s() + " functions from " + mod[:library_restored_paths].size().to_s() + " files"
     return "  library WIRE cache: hit " + mod[:incremental_library_cache_key] + " (" + mod[:incremental_library_cache_function_count].to_s() + " functions, " + mod[:incremental_library_cache_file_count].to_s() + " files)"
   if status == :miss
     suffix = mod[:incremental_library_cache_stored] == true ? ", disk stored" : ""

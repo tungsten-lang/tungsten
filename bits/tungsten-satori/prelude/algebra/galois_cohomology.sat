@@ -6315,7 +6315,7 @@ prop_structure gcoh.Field (PF : β → Prop) (zeroF oneF : β) (addF : β → β
           set c1 : ℕ → β := fun i => mulF (c i) (gcoh.AbGrp.sub addF negF (σ i y) (σ s y)) with hc1_def
           have hc1_mem : ∀ i < s, PF (c1 i) := fun i hi => by
             rw [hc1_def]; exact hF.mul_mem _ _ (hc i (by omega))
-              (gcoh.AbGrp.sub_mem PF zeroF addF negF hAb _ _ ((hσ i (by omega)).1 y hy) ((hσ s (by omega)).1 y hy))
+                (gcoh.AbGrp.sub_mem PF zeroF addF negF hAb _ _ ((hσ i (by omega)).1 y hy) ((hσ s (by omega)).1 y hy))
           have hz1 : ∀ x, PK x → gcoh.AbGrp.sum zeroF addF s (fun i => mulF (c1 i) (σ i x)) = zeroF
             intro x hx
             have hA := hstep (mulF y x) (hPK_mul y x hy hx)

@@ -744,6 +744,23 @@ static int make_string_value(const char *bytes, size_t len, TcValue *out, TcErro
   return 1;
 }
 
+/* Match core/runtime/os.w's w_sysctl_str, including nil for a missing key.
+ * The bootstrap compiler must be able to read the CPU brand without a shell. */
+static int tc_sysctl_str(const char *name, TcValue *out, TcError *err) {
+#ifdef __APPLE__
+  char buf[256];
+  size_t len = sizeof(buf);
+  if (sysctlbyname(name, buf, &len, NULL, 0) == 0 && len > 0) {
+    return make_string_value(buf, strnlen(buf, len), out, err);
+  }
+#else
+  (void)name;
+  (void)err;
+#endif
+  *out = tc_box_nil();
+  return 1;
+}
+
 static uint64_t tc_wy_read_u32(const unsigned char *bytes, size_t offset) {
   return ((uint64_t)bytes[offset]) |
          ((uint64_t)bytes[offset + 1] << 8) |

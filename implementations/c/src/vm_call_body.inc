@@ -1211,6 +1211,17 @@
           }
           CNEXT();
         }
+        if (!has_receiver && name_len == 5 && memcmp(name, "ccall", 5) == 0 &&
+            argc == 2 && tc_kind(args[0]) == TC_VAL_STRING &&
+            tc_str_len(args[0]) == 12 &&
+            memcmp(tc_str_bytes_only(args[0]), "w_sysctl_str", 12) == 0 &&
+            tc_kind(args[1]) == TC_VAL_STRING) {
+          TcValue out;
+          int ok = tc_sysctl_str(tc_str_bytes_only(args[1]), &out, err);
+          FREE_ARGS();
+          if (!ok || !push(&vm, out, err)) goto cleanup_fail;
+          CNEXT();
+        }
         /* The compiler driver records its resolved target/CPU flags in the
          * environment before lowering. Stage 0 must mirror the native
          * ccall("w_setenv", name, value) bridge or a fresh C-VM bootstrap

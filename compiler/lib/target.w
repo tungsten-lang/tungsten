@@ -200,12 +200,13 @@ target_probe_cache_state = {
 # reads the host directly and does not depend on clang's CPU table.
 native_cpu_memo = {}
 
-# Key and resolve the CPU using the same observation. The runtime can
-# read the brand even on a host where invoking sysctl is disallowed.
+# Both bootstrap stages must use the same kernel query. A sandbox can
+# block the sysctl command while still allowing sysctlbyname.
 -> target_apple_brand
   if native_cpu_memo[:brand] == nil
-    if runtime_identity() == "compiled-runtime"
-      native_cpu_memo[:brand] = ccall("w_sysctl_str", "machdep.cpu.brand_string")
+    if runtime_identity() in ("compiled-runtime" "tungsten-c")
+      brand = ccall("w_sysctl_str", "machdep.cpu.brand_string")
+      native_cpu_memo[:brand] = brand == nil ? "" : brand
     else
       native_cpu_memo[:brand] = capture("sysctl -n machdep.cpu.brand_string 2>/dev/null").strip()
   native_cpu_memo[:brand]

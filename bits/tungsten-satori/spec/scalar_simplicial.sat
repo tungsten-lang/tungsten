@@ -1,5 +1,5 @@
 -- Concrete non-vacuous witness specs & #axioms audit for `prelude/scalar_simplicial.sat`.
--- Family 335 Round 1 (2026-12-11). Exercises all 32 theorems in `scalar_simplicial`.
+-- Family 335 Rounds 1-2 (2026-12-13). Exercises all 44 theorems in `scalar_simplicial`.
 
 import scalar_simplicial
 
@@ -170,7 +170,82 @@ import scalar_simplicial
     (3 * (12 : ℝ) + 18 * 4 + 6 * 2 ≤ 10 * 12)
   exact scalar_simplicial.wick_n3_curvature_core 1 2 (0 - 3) 12 4 2 (by ring) (by linarith) (by linarith)
 
--- #axioms audit of all 32 prelude theorems (must be zero custom axioms!)
+-- §6 Round 2 specs (33-44)
++ spec_ortho_square_finite_theta :
+    (((1 + 2 * (1 / 16 : ℝ)) * 5 * 2 + (1 - 2 * (1 / 16)) * 4 * 1) ^ 2 +
+     ((1 + 2 * (1 / 16)) * 5 * 1 + (1 - 2 * (1 / 16)) * 4 * 2) ^ 2 +
+     ((1 + 2 * (1 / 16)) * 5 * 1 + (1 - 2 * (1 / 16)) * 4 * 0) ^ 2 =
+     5 * ((1 + 2 * (1 / 16)) ^ 2 * 14 + 4 * 4 ^ 2)) ∧
+    (0 ≤ (14 : ℝ))
+  exact scalar_simplicial.ortho_square_finite_theta 1 2 0 2 1 1 (1 / 16) 5 4 14 (by ring) (by ring) (by ring)
+
++ spec_m0_strict_margin :
+    2 * (1 + (1 / 4 : ℝ)) * (1 / 2) * (1 / 5) * 2 + (1 / 4) * (1 / 2) ≤
+    (1 + (1 / 4)) * (2 * (1 / 2) * (1 / 5) * 2 + (1 / 2) - 2 * (1 / 2) * (1 / 5))
+  exact scalar_simplicial.m0_strict_margin (1 / 4) (1 / 2) (1 / 5) 2 (1 / 2) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
+
++ spec_fubini_single_term :
+    ((4 / 5 : ℝ) * (1 - 1 / 2) - (4 / 5 - 1 / 2) = (1 - 4 / 5) * (1 / 2)) ∧
+    ((4 / 5 : ℝ) - 1 / 2 ≤ (4 / 5) * (1 - 1 / 2))
+  exact scalar_simplicial.fubini_single_term (1 / 2) (4 / 5) (by linarith) (by linarith)
+
++ spec_fubini_weight_gradient_sum_3 :
+    (((1 / 2 : ℝ) + 1 / 4 + 1 / 8) ^ 2 * (1 - 1 / 2) * (1 - 1 / 4) -
+       ((1 / 4) * ((1 / 2) * (1 - 1 / 4)) + (1 / 8) * ((1 / 2) * (1 - 1 / 4) + (1 / 4) * (1 - 1 / 2))) =
+     ((1 / 2) + 1 / 4 + 1 / 8) * (1 / 8) * (1 - 1 / 2) * (1 - 1 / 4) +
+     (1 - ((1 / 2) + 1 / 4 + 1 / 8)) * (1 / 2) ^ 2 * (1 - 1 / 4) +
+     (1 / 4) * ((1 / 2) + (1 - ((1 / 2) + 1 / 4 + 1 / 8)) * (1 / 4)) * (1 - 1 / 2)) ∧
+    ((1 / 4 : ℝ) * ((1 / 2) * (1 - 1 / 4)) + (1 / 8) * ((1 / 2) * (1 - 1 / 4) + (1 / 4) * (1 - 1 / 2)) ≤
+     ((1 / 2) + 1 / 4 + 1 / 8) ^ 2 * (1 - 1 / 2) * (1 - 1 / 4))
+  exact scalar_simplicial.fubini_weight_gradient_sum_3 (1 / 2) (1 / 4) (1 / 8) (by linarith) (by linarith) (by linarith) (by linarith)
+
++ spec_bootstrap_current_c0_step :
+    ((1 / 8 : ℝ) * (1 / 4) * 2 * (2 + (1 / 8) * 2 ^ 2 * (1 / 4)) - ((2 + (1 / 8) * 2 ^ 2 * (1 / 4)) - 2) =
+      (1 / 8) ^ 2 * (1 / 4) ^ 2 * 2 ^ 3) ∧
+    ((2 + (1 / 8 : ℝ) * 2 ^ 2 * (1 / 4)) - 2 ≤ (1 / 8) * (1 / 4) * 2 * (2 + (1 / 8) * 2 ^ 2 * (1 / 4)))
+  exact scalar_simplicial.bootstrap_current_c0_step 2 (1 / 8) (1 / 4) (2 + (1 / 8) * 2 ^ 2 * (1 / 4)) (by linarith) (by linarith) (by linarith) (by ring)
+
++ spec_decoupled_transfer_penalty_core :
+    ((3 / 4 : ℝ) * (2 * 1 * 3 * 2 - (3 / 4) * 3 ^ 2 - 2 * 2) ≤ 2 * (1 ^ 2 * 3 - 2 * (3 / 4))) ∧
+    ((3 / 4 : ℝ) * (2 * 1 * 3 * 2 - (3 / 4) * 3 ^ 2 - 2 * 2) ≤
+      (if 0 ≤ 4 * ((1 : ℝ) ^ 2 * 3 - 2 * (3 / 4)) then 4 * (1 ^ 2 * 3 - 2 * (3 / 4)) else 0))
+  exact scalar_simplicial.decoupled_transfer_penalty_core 1 3 2 3 2 4 (3 / 4) (by linarith) (by linarith) (by linarith) (by linarith)
+
++ spec_wick_all_n_conditioning_step :
+    ((4 : ℝ) * 4 ≤ 4 ^ 2) ∧ (2 * (240 : ℝ) ≤ (4 + 1) * (4 + 2) * 4 ^ 2)
+  exact scalar_simplicial.wick_all_n_conditioning_step 4 1 1 1 1 4 4 240 (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by ring) (by ring) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
+
++ spec_top2_spectral_bound :
+    6 * ((1 / 5 : ℝ) ^ 2 + (1 / 10) ^ 2 + (7 / 100)) ≤ 1 ^ 2
+  exact scalar_simplicial.top2_spectral_bound (1 / 5) (1 / 10) (7 / 10) 1 (7 / 100) (by linarith) (by linarith) (by linarith) (by ring) (by linarith) (by linarith)
+
++ spec_q6_skew_normal_and_line :
+    ((84 : ℝ) ^ 2 - 6 * 784 = 48 * 49) ∧
+    (0 ≤ (84 : ℝ) ^ 2 - 6 * 784) ∧
+    (4 * (3 * (336 : ℝ) ^ 2 + 24 * 21168 + 18 * 12544 + 36 * 5488) = 15 * 336 ^ 2 + 270 * 12544)
+  exact scalar_simplicial.q6_skew_normal_and_line 1 2 3 14 49 84 784 336 21168 12544 5488 (by ring) (by ring) (by ring) (by ring) (by ring) (by ring) (by ring) (by ring)
+
++ spec_cup_delta5_exact_cone_identity :
+    2 * (0 : ℝ) - 0 + (0 - 1) - 2 * (0 - 1) +
+    2 * 0 - 0 + 0 + 2 * 0 - 0 + 2 * 0 - 0 + 2 * 1 =
+    3 * (1 - 0 + 0 + 0 - 0 + 0 - 0 + 0 - 0 + 0)
+  exact scalar_simplicial.cup_delta5_exact_cone_identity 1 0 0 0 0 0 0 0 0 0 0 0 (0 - 1) (0 - 1) (by ring) (by ring) (by ring) (by ring)
+
++ spec_cup_delta5_six_triad_regroup :
+    2 * (12 : ℝ) - 11 + 10 - 2 * 9 +
+    2 * 8 - 7 + 6 + 2 * 5 - 4 + 2 * 3 - 2 + 2 * 1 =
+    (1 + 3 - 4) + (0 - 9 + 1 - 2) + (12 - 9 + 10) +
+    (8 + 12 + 6) + (5 + 8 - 11) + (3 + 5 - 7)
+  exact scalar_simplicial.cup_delta5_six_triad_regroup 1 2 3 4 5 6 7 8 9 10 11 12
+
++ spec_triad_cubic_and_cs :
+    (8 * (93 / 100 : ℚ) ^ 3 - 8 * (93 / 100) + 1 < 0) ∧
+    (0 < 8 * (931 / 1000 : ℚ) ^ 3 - 8 * (931 / 1000) + 1) ∧
+    (5 * (3 * (2 : ℝ) ^ 2 + 2 * 3 ^ 2) - 6 * (2 + 3) ^ 2 = (3 * 2 - 2 * 3) ^ 2) ∧
+    (6 * ((2 : ℝ) + 3) ^ 2 ≤ 5 * (3 * 2 ^ 2 + 2 * 3 ^ 2))
+  exact scalar_simplicial.triad_cubic_and_cs 2 3
+
+-- #axioms audit of all 44 prelude theorems (must be zero custom axioms!)
 #axioms scalar_simplicial.conformal_exponent
 #axioms scalar_simplicial.deficit_coefficient
 #axioms scalar_simplicial.dirichlet_conformal_weight
@@ -203,3 +278,15 @@ import scalar_simplicial
 #axioms scalar_simplicial.beta_moment_factor
 #axioms scalar_simplicial.maclaurin_e2_e3
 #axioms scalar_simplicial.wick_n3_curvature_core
+#axioms scalar_simplicial.ortho_square_finite_theta
+#axioms scalar_simplicial.m0_strict_margin
+#axioms scalar_simplicial.fubini_single_term
+#axioms scalar_simplicial.fubini_weight_gradient_sum_3
+#axioms scalar_simplicial.bootstrap_current_c0_step
+#axioms scalar_simplicial.decoupled_transfer_penalty_core
+#axioms scalar_simplicial.wick_all_n_conditioning_step
+#axioms scalar_simplicial.top2_spectral_bound
+#axioms scalar_simplicial.q6_skew_normal_and_line
+#axioms scalar_simplicial.cup_delta5_exact_cone_identity
+#axioms scalar_simplicial.cup_delta5_six_triad_regroup
+#axioms scalar_simplicial.triad_cubic_and_cs

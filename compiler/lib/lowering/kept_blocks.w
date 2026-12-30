@@ -189,7 +189,8 @@
 # What a definition does with each of its parameters: `kept`, or `passed` on as
 # an argument of these calls. A local that is given a parameter or a lambda is
 # followed like a parameter, under its name; `held` has the locals through
-# which a parameter can be reached.
+# which a parameter can be reached. A parameter declared as a machine number
+# never holds a block and has no facts.
 -> kept_block_facts(mod, node)
   table = kept_block_state(mod)[:facts]
   facts = table[node]
@@ -198,11 +199,14 @@
   facts = {slots: {}, kept: {}, passed: {}, held: {}}
   table[node] = facts
   params = node.params
+  types = ast_get(node, :param_types)
+  if types != nil && params != nil && types.size() != params.size()
+    types = nil
   i = 0
   while params != nil && i < params.size()
     if ast_get(params[i], :ivar_assign) == true || ast_get(params[i], :splat) == true
       facts[:kept][i] = true
-    else
+    elsif types == nil || !(types[i] in (:i64 :u64 :i32 :u32 :i16 :u16 :i8 :u8 :f64 :f32))
       facts[:slots][ast_get(params[i], :name)] = i
     i += 1
   if facts[:slots].size() == 0
@@ -362,19 +366,22 @@
     i += 1
   nil
 
-# The facts of every definition outside Core, for the key of a cache whose
-# functions were lowered with them.
+# The facts that code outside Core and the main file can ask for, for the key of
+# a cache with the functions of that code: those of the methods it calls, and of
+# the methods these pass a block on to. The rest of the main file stays out, so
+# that an edit there keeps the cache.
 -> kept_block_rows(mod)
   rows = []
-  kept_block_definitions(mod, "", false)
-  defs_by_name = kept_block_state(mod)[:by_name]
-  names = defs_by_name.keys()
+  names = kept_block_called_names(mod)
+  known = {}
+  names.each -> (name)
+    known[name] = true
   i = 0
   while i < names.size()
-    defs = defs_by_name[names[i]]
+    defs = kept_block_definitions(mod, names[i], false)
     j = 0
     while j < defs.size()
-      if defs[j].params != nil && defs[j].params.size() > 0 && !definition_from_core?(defs[j])
+      if defs[j].params != nil && defs[j].params.size() > 0
         facts = kept_block_facts(mod, defs[j])
         k = 0
         while k < defs[j].params.size()
@@ -383,9 +390,56 @@
           passed = facts[:passed][k]
           m = 0
           while passed != nil && facts[:kept][k] != true && m < passed.size()
-            rows.push(row + ">" + kept_argument_key(passed[m][0], passed[m][1]))
+            call = passed[m][0]
+            rows.push(row + ">" + kept_argument_key(call, passed[m][1]))
+            if known[call.name] != true
+              known[call.name] = true
+              names.push(call.name)
             m += 1
           k += 1
       j += 1
     i += 1
-  rows
+  incremental_core_cache_sort_strings(rows)
+
+# The names of all methods called outside Core and the main file, and of those
+# that lowering itself gives a block.
+-> kept_block_called_names(mod)
+  names = {"each" => true, "reduce" => true}
+  seen = {}
+  work = []
+  roots = mod[:kept_block_roots]
+  lists = [roots == nil ? [] : roots, mod[:class_method_asts].values()]
+  i = 0
+  while i < lists.size()
+    j = 0
+    while j < lists[i].size()
+      node = lists[i][j]
+      if is_ast_node?(node) && !definition_from_core?(node) && ast_get(node, :source_path) != mod[:source_path]
+        work.push(node)
+      j += 1
+    i += 1
+  while work.size() > 0
+    node = work.pop()
+    if type(node) == "Array"
+      i = 0
+      while i < node.size()
+        work.push(node[i])
+        i += 1
+    elsif is_ast_node?(node)
+      kind = ast_kind(node)
+      if kind in (:call :safe_nav)
+        name = ast_get(node, :name)
+        names[name] = true
+        # `Point(1, 2)` is a constructor call.
+        first = name.size() == 0 ? 0 : name.byte_at(0)
+        names["new"] = true if first >= 65 && first <= 90
+      if kind in (:method_def :fn_def)
+        if seen[node] == true
+          next
+        seen[node] = true
+      kids = ast_children_nested(node)
+      i = 0
+      while i < kids.size()
+        work.push(kids[i])
+        i += 1
+  names.keys()

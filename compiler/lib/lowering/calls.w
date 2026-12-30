@@ -1321,7 +1321,7 @@
   # tags the result as :i64 (= "WValue holding int") which is correct for
   # C functions returning WValues (w_int, w_runtime_dir, …) but causes a
   # tag-check panic when the result is consumed by the machine-int unbox
-  # path. ccall_nobox tags the result as :raw_int so machine-int targets
+  # path. ccall_nobox tags the result as :raw_i64 so machine-int targets
   # cast directly and untyped/WValue targets nanbox at the assignment
   # boundary, without disturbing existing ccall sites.
   if name == "ccall_nobox" && args.size() >= 1
@@ -1358,14 +1358,15 @@
     # Slab-AST exception: w_node_alloc returns a W_PACKED_NODE WValue,
     # not a raw int. w_node_field_load returns a slab slot value
     # (arbitrary WValue). w_node_singleton and w_ast_bool_cached also
-    # return W_PACKED_NODE WValues. Tagging these as :raw_int would
+    # return W_PACKED_NODE WValues. Tagging these as a raw integer would
     # have downstream storage call w_int(n) to box, clobbering the
     # high tag bits — the slab handle becomes a fake int and
     # subsequent slab reads SEGV. Returning :i64 marks them as
     # already-boxed so downstream storage passes them through verbatim.
     if ccall_nobox_returns_wvalue?(fn_name)
       return typed_value(:i64, temp)
-    return typed_value(:raw_int, temp)
+    # Not :raw_int, whose boxing keeps 48 bits: an address or a hash needs more.
+    return typed_value(:raw_i64, temp)
 
   # ccall_rawargs("c_function_name", ...)
   #

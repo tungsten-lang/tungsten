@@ -1165,8 +1165,8 @@
       # raw u64 result cannot silently initialize an i64 slot (or vice versa).
       if machine_type == value_machine_type
         typed_raw_machine_value = true
-    # :raw_int is the tag for BOTH ccall_nobox results AND plain int literals
-    # (`0`). The literal case must still respect the candidate gate: an
+    # :raw_int is the tag for small raw results AND plain int literals (`0`).
+    # The literal case must still respect the candidate gate: an
     # escaping accumulator seeded `= 0` (e.g. `dot/1 0` summing floats via an
     # each_with_index closure) is not a raw-int candidate, so promoting it to
     # a raw :i64 slot here would make a later `acc += <float>` coerce the

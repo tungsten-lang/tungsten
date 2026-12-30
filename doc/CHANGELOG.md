@@ -31,6 +31,9 @@
 - **`b()` calls the block** — a parameter or variable called without arguments
   gave the block itself in compiled code, so `-> t(&b)` with the body `b()` never
   ran it. `spec/parity/call_block_without_arguments_spec.w`.
+- **`ccall_nobox` results keep 64 bits** — stored straight in a field or list
+  they were cut to 48. On ARM64 Linux, where addresses need all of those, a
+  regex of plain text crashed. `spec/compiler/raw_call_result_spec.w`.
 - **Quantities and money no longer wrap around** — `1e18 kg + 1 mg` was
   2003764205206.9 kg, `$92233720368547758.07 + $0.01` was negative,
   `$922337203685477580.0` printed -$0.80 and `3.14159265358979323846 rad` was

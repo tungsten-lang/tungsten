@@ -16,6 +16,11 @@ in JS
   rw :json_parse_plans, :json_parser, :json_writer
   # Optional host timing sink for parsing and scope analysis in this realm.
   rw :script_timing_hook, :lazy_body_hook
+  # Host-supplied profile/site/origin partition. Opaque realms leave it nil.
+  rw :jit_cache_partition
+  # Optional host-owned immutable classic-script cache, and this realm's
+  # private code, VM and feedback for its one linked image.
+  rw :script_cache, :script_link
   rw :array_iter_epoch, :array_index_epoch, :array_protos_clean, :array_species_epoch
 
   -> new
@@ -62,6 +67,9 @@ in JS
     @poly_counts = {}
     @poly_jit_counts = {}
     @eval_result = nil
+    @jit_cache_partition = nil
+    @script_cache = nil
+    @script_link = nil
     @array_iter_epoch = -1
     @array_species_epoch = -1
     @array_index_epoch = -1

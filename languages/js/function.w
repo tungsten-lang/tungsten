@@ -29,7 +29,7 @@ CODE_NONT = 256        # compiled code that never reads new.target (js_new leave
 + Code
   rw :name, :nparams, :index, :flags, :url, :start, :fin, :node, :entry, :jit_fp, :jit_hits, :jit_fast_fp, :jit_repeat_fp, :jit_fast_sig, :jit_state, :sm_code, :realm, :src_text, :jst_desc, :jst_state, :warm_args, :jit_vs_fp, :jit_vs_sig, :region_info, :ctor_rsh
 
-  # Allocate feedback only on a guard miss or recompilation. A global
+  # Allocate feedback only for shared bindings, guard misses or recompilation. A global
   # table keyed by Code or JaFunc would keep its whole realm alive.
   rw :jit_feedback
 
@@ -539,7 +539,7 @@ fn jsr_code_is(fb, cb) (i64 i64) i64
         c = c.caller
       return JS_NULL if c == nil || c.f == nil || c.f.script
       cf = c.fobj
-      return JS_NULL if cf == nil || c.f.strict || (cf.is_a?(JS:Function) && (cf.code.flags & (CODE_STRICT | CODE_GEN | CODE_ASYNC)) != 0)
+      return JS_NULL if cf == nil || c.strict || (cf.is_a?(JS:Function) && (cf.code.flags & (CODE_STRICT | CODE_GEN | CODE_ASYNC)) != 0)
       return cf
     a = a.caller
   JS_NULL

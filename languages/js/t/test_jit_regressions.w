@@ -682,6 +682,20 @@ js_new_realm(nil)
 r_gc = js_run_script(JIT_REGR_JS, "jit_regr_gc.js")
 must(r_gc == EXPECTED, "JIT (GC on) mismatch:\n  got =" + r_gc.to_s + "\n  want=" + EXPECTED)
 
+# A zero-trip edge never initialized the promoted i53 accumulator. The
+# regular body, the unrolled remainder and that edge have different exits.
+SUM_JS = <<~JS
+  let offset = 2;
+  function sumTo(n) {
+    var sum = 0;
+    for (var i = 0; i < n; i++) sum += i;
+    return sum + offset;
+  }
+  for (var j = 0; j < 80; j++) sumTo(100);
+  sumTo(0) === 2 && sumTo(-1) === 2 && sumTo(1) === 2 && sumTo(3) === 5 && sumTo(100) === 4952;
+JS
+must(js_run_script(SUM_JS, "sum.js"), "counted loop skipped accumulator initialization")
+
 # 4. JS_GC_KEEP pruning of dead Promises/NativeFunctions across GC cycles
 js_new_realm(nil)
 js_gc_force()

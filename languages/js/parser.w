@@ -197,11 +197,51 @@ JS_PREC = js_prec_table()
 # of a block, the JaRef of an identifier. (The eleventh ivar costs nothing: a JsNode was
 # already an 88-byte request in a 96-byte malloc block.)
 + JsNode
-  rw :kind, :pos, :fin, :str, :a, :b, :c, :d, :list, :flags, :x, :osr_fp
+  rw :kind, :pos, :fin, :str, :a, :b, :c, :list, :flags
+  rw :image_entry
   -> new(@kind, @pos, @fin, @str, @a, @b, @c, @list, @flags)
+    @image_entry = 0
     @d = nil
     @x = nil
-    @osr_fp = 0
+
+  # A private node keeps its OSR entry (0 before compilation, -1 for
+  # fallback). A cache candidate uses that same word for a shared seal.
+  # The parser and analyser can annotate it until publication. Thereafter
+  # x feedback, d memos and OSR entries live only in the realm's link.
+  -> sealed?
+    !@image_entry.is_a?(Int) && @image_entry.sealed
+
+  -> x
+    return @x if @x != nil || !sealed?()
+    @image_entry.link.sites[self]
+
+  -> x=(v)
+    if sealed?()
+      @image_entry.link.sites[self] = v
+    else
+      @x = v
+
+  -> d
+    return @d if @d != nil || !sealed?()
+    @image_entry.link.memos[self]
+
+  -> d=(v)
+    if sealed?()
+      @image_entry.link.memos[self] = v
+    else
+      @d = v
+
+  -> osr_fp
+    return @image_entry if @image_entry.is_a?(Int)
+    return 0 if !@image_entry.sealed
+    fp = @image_entry.link.loops[self]
+    fp == nil ? 0 : fp
+
+  -> osr_fp=(v)
+    if sealed?()
+      @image_entry.link.loops[self] = v
+    else
+      @image_entry = v
 
   -> has?(f)
     (@flags & f) != 0
@@ -216,10 +256,11 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
   -> new(@pos, @fin, @ctx, @module)
 
 + JsParser < JsLexer
-  rw :count, :lazy_count, :lazy, :lazy_flags, :ctx
+  rw :count, :lazy_count, :lazy, :lazy_flags, :ctx, :image_entry
 
   -> new(src, mod, isolated = false)
     @isolated = isolated
+    @image_entry = 0
     super(src)
     @module = mod
     @ctx = mod ? C_STRICT : 0
@@ -230,7 +271,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     @in_case = false
     @loop_depth = 0
     @switch_depth = 0
-    @labels = []
+    @labels = nil
     @lazy_count = 0
     @lazy = false
     @lazy_flags = 0
@@ -373,7 +414,9 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
 
   -> mk(kind, pos, str, a, b, c, list, flags)
     @count += 1
-    JsNode.new(kind, pos, @prev_end, str, a, b, c, list, flags)
+    n = JsNode.new(kind, pos, @prev_end, str, a, b, c, list, flags)
+    n.image_entry = @image_entry if @image_entry != 0
+    n
 
   -> expect(t)
     unexpected() if @tt != t
@@ -788,7 +831,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
           fail("'continue' is only valid inside a loop statement.", s) if @loop_depth == 0
       else
         found_lbl = nil
-        li = @labels.size - 1
+        li = @labels == nil ? -1 : @labels.size - 1
         while li >= 0
           if @labels[li][0] == label
             found_lbl = @labels[li]
@@ -865,6 +908,8 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     e = parse_expression()
     if e.kind == :ident && @tt == T_COLON && (e.flags & F_PAREN) == 0
       dup_lbl = false
+      # Most functions have no labelled statements. Allocate on the first one.
+      @labels = [] if @labels == nil
       @labels.each ->(lb) dup_lbl = true if lb[0] == e.str
       next_token()
       fail(unexpected_desc() + ". Attempted to redeclare the label '" + e.str + "'.", @tstart) if dup_lbl
@@ -1409,7 +1454,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     @fn_depth += 1
     @loop_depth = 0
     @switch_depth = 0
-    @labels = []
+    @labels = nil
     params = parse_params()
     @ctx = c
     lz = nil
@@ -1486,7 +1531,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
     @fn_depth += 1
     @loop_depth = 0
     @switch_depth = 0
-    @labels = []
+    @labels = nil
     body = nil
     lz = nil
     had_strict_dir = false
@@ -1635,7 +1680,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
         @fn_depth = 0
         @loop_depth = 0
         @switch_depth = 0
-        @labels = []
+        @labels = nil
         blk = parse_block()
         @fn_depth = save_fd
         @loop_depth = save_ld
@@ -1692,7 +1737,7 @@ JS_EMPTY_BLOCK = JsNode.new(:block, 0, 0, nil, nil, nil, nil, [], 0)
       @fn_depth = 0
       @loop_depth = 0
       @switch_depth = 0
-      @labels = []
+      @labels = nil
       value = parse_assign()
       @fn_depth = save_fd
       @loop_depth = save_ld

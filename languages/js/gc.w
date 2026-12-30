@@ -951,6 +951,7 @@ JS_GC_BACKEDGE_ON = [Env.get("BLADE_JS_GC_BACKEDGE", "") == "1"]
   js_poly_ic_clear()
   # ---- 5. Free scratch tables ----
   js_gc_mt_release() if live_n == 0 && JS_GC_REALMS.size == 0
+  wm_count = live_wms.size
   ccall("w_value_free_w", live_wms)
   ccall("w_value_free_w", stack)
   if JS_GC_VP[0] != nil
@@ -966,7 +967,7 @@ JS_GC_BACKEDGE_ON = [Env.get("BLADE_JS_GC_BACKEDGE", "") == "1"]
   observer = JS_GC_OBSERVER[0]
   observer.call(why, [((finish - t0) * ~1000.0).round, ((mark_end - t0) * ~1000.0).round, ((finish - mark_end) * ~1000.0).round, live_n, freed]) if observer != nil
   js_prof_gc_done(why, finish - t0, freed, live_n) if JS_PROF_ON[0]
-  ccall("w_eputs", "\[jsn gc " + why + "] freed " + freed.to_s + " live " + live_n.to_s + " in " + dt.to_s + " ms (mark=" + (t_mark_done - t0).round(1).to_s + " ephem=" + (mark_end - t_mark_done).round(1).to_s + " sweep=" + (finish - mark_end).round(1).to_s + " mt=" + JS_GC_MT_META[3].to_s + "/" + JS_GC_MT_META[2].to_s + " pop=" + JS_GC_LOG_COUNTS[0].to_s + " refl=" + JS_GC_LOG_COUNTS[3].to_s + " wms=" + live_wms.size.to_s + " keep=" + JS_GC_KEEP.size.to_s + ")") if JS_GC_LOG[0]
+  ccall("w_eputs", "\[jsn gc " + why + "] freed " + freed.to_s + " live " + live_n.to_s + " in " + dt.to_s + " ms (mark=" + (t_mark_done - t0).round(1).to_s + " ephem=" + (mark_end - t_mark_done).round(1).to_s + " sweep=" + (finish - mark_end).round(1).to_s + " mt=" + JS_GC_MT_META[3].to_s + "/" + JS_GC_MT_META[2].to_s + " pop=" + JS_GC_LOG_COUNTS[0].to_s + " refl=" + JS_GC_LOG_COUNTS[3].to_s + " wms=" + wm_count.to_s + " keep=" + JS_GC_KEEP.size.to_s + ")") if JS_GC_LOG[0]
   if JS_GC_LOG[0] && JS_GC_LOG_CLS[0] != nil
     pairs = []
     JS_GC_LOG_CLS[0].each ->(k, v) pairs.push([v, k])

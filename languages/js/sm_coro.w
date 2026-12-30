@@ -1538,6 +1538,8 @@ SM_DYN_CALLEE            = 112 # a=identifier: push the receiver and function
   false
 
 -> js_sm_detect_fast(jf, sc)
+  # The synthetic synchronous helper temporarily reassigns scope.func.
+  return nil if jf.analysis.image
   return nil if !sc.is_async || sc.is_gen || !jf.simple || jf.dynamic || jf.mapped_args || jf.args_binding != nil || jf.free.size > 0 || jf.uses_this || jf.self_binding != nil || jf.params.size > 4
   return nil if jf.scope.has_env? || (jf.body_scope != nil && jf.body_scope.has_env?)
   stmts = jf.node.b
@@ -2818,7 +2820,7 @@ SM_EMPTY_STACK = []
           js_throw_type("null is not an object") if base == JS_NULL
           key = t.has?(F_COMPUTED) ? js_to_property_key(vs.pop) : t.b.str
           ok = jset(base, key, v, js_enc_recv(vs.pop))
-          js_throw_type("Attempted to assign to readonly property.") if !ok && act.f.strict
+          js_throw_type("Attempted to assign to readonly property.") if !ok && act.strict
           vs.push(v)
         elsif op == SM_SUPER_GET
           m = ca[pc]

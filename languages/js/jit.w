@@ -6218,7 +6218,10 @@ OSR_RETURN = 2
           @hoisted_gprops[best_gpk] = [best_gp[3], R_X8]
           reloads_p.push([:gprop, R_X8, gv_ptr_p, best_gp[2], best_gp[3]])
         @loop_cs_reloads = reloads_p if reloads_p.size > 0
-    @loops.push(JS:JitLoopCtx.new(l_brk, l_cont, nil))
+    # Only the promoted body initialized i53_gpr. Zero trips and a
+    # failed bounds guard must keep the original floating-point value.
+    body_exit = i53_li >= 0 ? @a.new_label : l_brk
+    @loops.push(JS:JitLoopCtx.new(body_exit, l_cont, nil))
     @in_loop_depth += 1
     if can_2lane_4x
       l_epi4 = @a.new_label
@@ -6283,7 +6286,7 @@ OSR_RETURN = 2
           dri += 1
       @tmp_depth -= 1
       @a.bind(l_epi4)
-      emit_counted_cmp_branch(ri, lim_kind, lim_val, lim_reg, lim_container, CC_GE, l_brk)
+      emit_counted_cmp_branch(ri, lim_kind, lim_val, lim_reg, lim_container, CC_GE, body_exit)
       @a.bind(l_epi_lp)
       gen_loop_body_stmt(s.d)
       @a.bind(l_cont)
@@ -6318,7 +6321,7 @@ OSR_RETURN = 2
       @a.cmp_w(ri, R_X9)
       @a.b_cond(CC_LT, l_head)
       @a.bind(l_epi4)
-      emit_counted_cmp_branch(ri, lim_kind, lim_val, lim_reg, lim_container, CC_GE, l_brk)
+      emit_counted_cmp_branch(ri, lim_kind, lim_val, lim_reg, lim_container, CC_GE, body_exit)
       @a.bind(l_epi_lp)
       gen_loop_body_stmt(s.d)
       @a.bind(l_cont)
@@ -6335,7 +6338,7 @@ OSR_RETURN = 2
       @a.add_wi(ri, ri, 1)
       emit_counted_cmp_p1_branch(ri, lim_kind, lim_val, lim_reg, lim_container, CC_LT, l_head)
       @a.bind(l_epilogue)
-      emit_counted_cmp_branch(ri, lim_kind, lim_val, lim_reg, lim_container, CC_GE, l_brk)
+      emit_counted_cmp_branch(ri, lim_kind, lim_val, lim_reg, lim_container, CC_GE, body_exit)
       gen_loop_body_stmt(s.d)
       @a.bind(l_cont)
       @a.add_wi(ri, ri, 1)
@@ -6347,7 +6350,7 @@ OSR_RETURN = 2
       @a.add_wi(ri, ri, 1)
       # Single back-edge branch: cmp + b.lt l_head!
       emit_counted_cmp_branch(ri, lim_kind, lim_val, lim_reg, lim_container, CC_LT, l_head)
-    @a.bind(l_brk)
+    @a.bind(body_exit)
     if pin_saved_sh != nil
       @hoisted_shapes = pin_saved_sh
       @hoisted_gprops = pin_saved_gp
@@ -6358,8 +6361,7 @@ OSR_RETURN = 2
       @free_gprs.push(tri[2]) if tri[2] != nil
     if i53_li >= 0
       @a.scvtf_d_x(@info.reg_fpr[i53_li], i53_gpr)
-      l_i53_done = @a.new_label
-      @a.bind(l_i53_done)
+      @a.bind(l_brk)
       @i53_acc_li = -1
       @i53_acc_reg = nil
       @i53_acc_bail = nil
@@ -6375,7 +6377,7 @@ OSR_RETURN = 2
         @a.bind(l_i53_entry_slow)
         l_uhead = @a.new_label
         @a.bind(l_uhead)
-        emit_counted_cmp_branch(ri, lim_kind, lim_val, lim_reg, lim_container, CC_GE, l_i53_done)
+        emit_counted_cmp_branch(ri, lim_kind, lim_val, lim_reg, lim_container, CC_GE, l_brk)
         gen_loop_body_stmt(s.d)
         @a.add_wi(ri, ri, 1)
         @a.b(l_uhead)
@@ -25147,6 +25149,18 @@ OSR_RETURN = 2
 
 # ---- Top-Level Entry Points for Tier 0 (`walk.w`) & `js_dispatch` (`engine.w`) ----
 
+# Minified functions can have the same name, and one function can
+# contain several hot loops. Identify the site within the script without
+# logging its source or a page URL. Time includes nested compilations.
+-> jit_debug_site(jf, site, start)
+  us = ((clock() - start) * ~1000000.0).round
+  src = jf.analysis != nil ? jf.analysis.src : nil
+  bytes = src != nil ? src.size : 0
+  pos = site != nil ? site.pos : -1
+  fb = jf.code != nil ? jf.code.jit_feedback : nil
+  revision = fb != nil ? fb.recompiles : 0
+  " bytes=[bytes] pos=[pos] us=[us] recompile=[revision]"
+
 -> jit_compile_and_install(code, warm_args = nil)
   return false if !JIT_ENABLED[0] || !jit_mem_ready?()
   return code.jit_fp != 0 if code.jit_state != 0
@@ -25165,11 +25179,15 @@ OSR_RETURN = 2
     code.jit_state = -1
     return false
   code.jit_state = -1   # prevent re-entrant compile loops
-  jt0 = JS_PROF_ON[0] ? clock() : ~0.0
+  jt0 = JS_PROF_ON[0] || JIT_DEBUG[0] ? clock() : ~0.0
   # A failure inside the compiler leaves the function in tier 0; it never reaches the script.
   parts = nil
   failed = [false]
   begin
+    if code.jit_fp == 0 && code.realm != nil && code.realm.jit_cache_partition != nil
+      if jit_install_shared(code, jf, warm_args, jt0)
+        js_prof_jit_done(code, true, (clock() - jt0) * ~1000.0) if JS_PROF_ON[0]
+        return true
     parts = jit_compile_fn_parts(jf, warm_args)
   rescue ex
     failed[0] = true
@@ -25203,7 +25221,9 @@ OSR_RETURN = 2
     code.jit_vs_fp = fp + vs_off
     code.jit_vs_sig = vs_sig
   code.jit_state = 1
-  ccall("w_eputs", "\[js-jit] compiled fn " + jf.name.to_s + " (" + fast_rec.to_s + " rep=" + (rep_off >= 0).to_s + " vs=" + (vs_off >= 0).to_s + " mono=" + (mono_sh_d != 0).to_s + " sra_vs=" + sra_vs_n.to_s + " region=" + (ri != nil ? ri[0].to_s : "no") + ")") if JIT_DEBUG[0]
+  if JIT_DEBUG[0]
+    site = jit_debug_site(jf, jf.node, jt0)
+    ccall("w_eputs", "\[js-jit] compiled fn " + jf.name.to_s + " (" + fast_rec.to_s + " rep=" + (rep_off >= 0).to_s + " vs=" + (vs_off >= 0).to_s + " mono=" + (mono_sh_d != 0).to_s + " sra_vs=" + sra_vs_n.to_s + " region=" + (ri != nil ? ri[0].to_s : "no") + ")" + site)
   true
 
 # Analyze and compile jf: [fp, fast_off, rep_off, vs_off, vs_sig, fast_rec, sra_vs_n, mono_sh, region_info].
@@ -25235,9 +25255,14 @@ OSR_RETURN = 2
 
 JIT_SET_BIT_TBLS = {}
 + JitFeedback
+  # ivar 0. Shared instructions read only this Code's private bindings.
+  # Keep them even after a recompile. An older direct caller may still
+  # have the original address, which is immutable.
+  rw :bindings
   rw :recompiles, :old_entries, :bails, :bail_recompiles
 
   -> new
+    @bindings = nil
     @recompiles = 0
     @old_entries = nil
     @bails = 0
@@ -25348,6 +25373,7 @@ JIT_SET_BIT_TBLS = {}
 -> jit_note_bail(code)
   return nil if !code.node.is_a?(JaFunc)
   feedback = jit_feedback_for(code)
+  return nil if feedback.bindings != nil && code.jit_fast_fp == 0 && jit_refresh_transition?(feedback.bindings)
   return nil if feedback.bail_recompiles >= 2
   feedback.bails += 1
   if feedback.bails >= 16
@@ -25357,6 +25383,7 @@ JIT_SET_BIT_TBLS = {}
   nil
 
 -> jit_compile_osr_loop(s, act, conservative = false)
+  jt0 = JIT_DEBUG[0] ? clock() : ~0.0
   an = JS:JitAnalyzer.new(act.f, true, s, conservative)
   info = an.analyze(act)
   ta_rounds = 0
@@ -25375,7 +25402,9 @@ JIT_SET_BIT_TBLS = {}
   fp = comp.compile_osr(act)
   again = fp == 0 && !conservative && (comp.retry_steps || info.sra_rxs.size > 0)
   comp.release
-  ccall("w_eputs", "\[js-jit] OSR loop compiled in " + act.f.name.to_s + " (sra_obj=" + info.sra_objs.size.to_s + " sra_clos=" + info.sra_clos.size.to_s + " ta=" + info.ta_invariants.size.to_s + ")") if JIT_DEBUG[0] && fp != 0
+  if JIT_DEBUG[0] && fp != 0
+    site = jit_debug_site(act.f, s, jt0)
+    ccall("w_eputs", "\[js-jit] OSR loop compiled in " + act.f.name.to_s + " (sra_obj=" + info.sra_objs.size.to_s + " sra_clos=" + info.sra_clos.size.to_s + " ta=" + info.ta_invariants.size.to_s + ")" + site)
   info.release
   return jit_compile_osr_loop(s, act, true) if again
   fp

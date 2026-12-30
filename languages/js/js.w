@@ -28,6 +28,7 @@ use arm64
 use regexp_jit
 use jit_rt
 use jit_analyze
+use jit_shared
 use jit
 use gc
 use profile

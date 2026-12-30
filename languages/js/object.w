@@ -6,7 +6,7 @@
 # all put the prototype in the shape too, so a cached shape check also fixes the chain).
 #
 #   JS:Base     @shape @ext                      (abstract)
-#   JS:Object   @shape @ext @s0 … @s5            72 bytes, six inline property slots
+#   JS:Object   @shape @ext @s0 … @s7            88 bytes, eight inline property slots
 #
 # Property slot i lives in ivar shape.ibase + i while i < shape.inline, else in @ext
 # (a core Array allocated on the first overflow). Subclasses (JS:Function, …) put their

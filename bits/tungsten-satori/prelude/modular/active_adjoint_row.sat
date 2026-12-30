@@ -1,0 +1,82 @@
+-- Read a prescribed adjoint on its good source frame and the active class.
+import modular.constant_class_source
+import algebra.coefficient_columns
+
++ MetricFrame.projected_column_of_adjoint (S : MetricFrame) (m : ℕ) (G : Mat m m)
+    (U : Mat m S.ambient) (Theta : Mat S.ambient m)
+    (adjoint : ∀ i<S.ambient, ∀ a<m, cmat.frame_dual m G U i a=cmat.mul S.ambient S.metric Theta i a)
+    (e : ℕ → α → ℂ) (x : α) (a : ℕ) (ha : a<m) :
+    period.columns S.ambient e (S.project_columns Theta) a x=
+      period.columns S.dim (period.columns S.ambient e S.basis) (S.adjoint_coordinates m G U) a x
+  have columns := period.columns_mul S.ambient S.dim e S.basis (S.compress Theta) a x
+  have projection : S.project_columns Theta=cmat.mul S.dim S.basis (S.compress Theta)
+    unfold MetricFrame.project_columns MetricFrame.compress cmat.project_frame cmat.frame_compression; trivial
+  rw [projection,columns]
+  unfold period.columns period.synthesis; apply csum.congr; intro k kk
+  have read : S.compress Theta k a=S.adjoint_coordinates m G U k a
+    unfold MetricFrame.compress MetricFrame.adjoint_coordinates cmat.frame_compression MetricFrame.gram
+    apply cmat.mul_congr_right; intro b bb
+    rw [cmat.cross_gram,cmat.frame_dual,cmat.mul_rect_assoc]
+    apply cmat.mul_congr_right; intro i ii
+    have hit := adjoint i ii a ha; unfold cmat.frame_dual at hit; exact hit.symm
+  rw [read]
+
+-> ClassValueFrame.good_source_row (W : ClassValueFrame) (rho : ℕ → ℕ → Mat W.fiber W.fiber) (c : ℕ)
+    (S : MetricFrame) (M : ℕ → ℕ → ℂ) (e : ℕ → α → ℂ) (x : α) : Vec W.fiber :=
+  let target := W.stabilizer_frame rho in
+  fun j => cmat.mul target.space.dim (fun _ i => period.columns S.dim (period.columns S.ambient e S.basis) M i x)
+    (W.active_coordinates rho c) 0 j
+
++ ClassValueFrame.good_source_row_read (W : ClassValueFrame) (rho : ℕ → ℕ → Mat W.fiber W.fiber) (c : ℕ)
+    (S : MetricFrame) (M : ℕ → ℕ → ℂ) (e : ℕ → α → ℂ) (x : α) (u : Vec W.fiber) :
+    let target := W.stabilizer_frame rho in
+    csum target.space.dim (fun i => complex.mul (period.columns S.dim (period.columns S.ambient e S.basis) M i x)
+      (target.point_coordinates c (fun t => cmat.apply W.fiber (rho c t) u) i))=
+    csum W.fiber (fun j => complex.mul (W.good_source_row rho c S M e x j) (u j))
+  have law := ClassValueFrame.active_pair_coordinates W rho c u (fun i => period.columns S.dim (period.columns S.ambient e S.basis) M i x)
+  unfold ClassValueFrame.good_source_row
+  exact law
+
++ ClassValueFrame.good_source_row_fixed (W : ClassValueFrame) (rho : ℕ → ℕ → Mat W.fiber W.fiber) (c : ℕ)
+    (S : MetricFrame) (M : ℕ → ℕ → ℂ) (e : ℕ → α → ℂ) (x base : α)
+    (fixed : ∀ i<S.dim, period.columns S.ambient e S.basis i x=period.columns S.ambient e S.basis i base) :
+    W.good_source_row rho c S M e x=W.good_source_row rho c S M e base
+  funext j; unfold ClassValueFrame.good_source_row cmat.mul
+  apply csum.congr; intro k kk
+  set good := period.columns S.ambient e S.basis with hgood
+  have eq : period.columns S.dim good M k x=period.columns S.dim good M k base
+    unfold period.columns period.synthesis; apply csum.congr; intro l ll
+    rw [fixed l ll]
+  rw [eq]
+
+-- Transport the row back to the supplied theta operator through its adjoint law.
++ ClassValueFrame.good_source_row_of_adjoint (W : ClassValueFrame) (rho : ℕ → ℕ → Mat W.fiber W.fiber) (c : ℕ)
+    (S : MetricFrame) (G U Theta : ℕ → ℕ → ℂ) (e : ℕ → α → ℂ) (x : α) (u : Vec W.fiber) :
+    let target := W.stabilizer_frame rho in let m := target.space.dim in
+    (∀ i<S.ambient, ∀ a<m, cmat.frame_dual m G U i a=cmat.mul S.ambient S.metric Theta i a) →
+    let point := fun a => target.point_coordinates c (fun t => cmat.apply W.fiber (rho c t) u) a in
+    let rhs := csum W.fiber (fun j => complex.mul (W.good_source_row rho c S (S.adjoint_coordinates m G U) e x j) (u j)) in
+    csum m (fun a => complex.mul (period.columns S.ambient e (S.project_columns Theta) a x) (point a))=rhs ∧
+    (S.regular → (∀ a<m, S.contains (fun i => Theta i a)) →
+      csum m (fun a => complex.mul (period.columns S.ambient e Theta a x) (point a))=rhs)
+  set target := W.stabilizer_frame rho with htarget
+  set m := target.space.dim with hm
+  intro adjoint
+  set point := fun a => target.point_coordinates c (fun t => cmat.apply W.fiber (rho c t) u) a with hp
+  set rhs := csum W.fiber (fun j => complex.mul (W.good_source_row rho c S (S.adjoint_coordinates m G U) e x j) (u j)) with hr
+  have row := ClassValueFrame.good_source_row_read W rho c S (S.adjoint_coordinates m G U) e x u
+  rw [←htarget,←hm,←hp,←hr] at row
+  have eq : csum m (fun a => complex.mul (period.columns S.ambient e (S.project_columns Theta) a x) (point a))=rhs
+    rw [←row]; apply csum.congr; intro a aa; rw [MetricFrame.projected_column_of_adjoint S m G U Theta adjoint e x a aa]
+  rw [hp] at eq
+  refine ⟨eq,?_⟩; intro regular good
+  rw [←eq]; apply csum.congr; intro a aa
+  have same : period.columns S.ambient e Theta a x=period.columns S.ambient e (S.project_columns Theta) a x
+    unfold period.columns period.synthesis; apply csum.congr; intro i ii
+    rw [MetricFrame.project_columns_fixed S Theta regular a (good a aa) i ii]
+  rw [same]
+
+#axioms MetricFrame.projected_column_of_adjoint
+#axioms ClassValueFrame.good_source_row_read
+#axioms ClassValueFrame.good_source_row_fixed
+#axioms ClassValueFrame.good_source_row_of_adjoint

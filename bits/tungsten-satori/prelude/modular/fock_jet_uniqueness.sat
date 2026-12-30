@@ -1,0 +1,47 @@
+-- A bounded polynomial is determined by its signed Fock vector.
+import modular.fock_compact_weil
+import analysis.cm_jet_count
+
++ fock.poly_vector.coefficients (X D : ℕ) (negative : ℕ → Prop) (P Q : (ℕ → ℕ) → ℂ)
+    (p : mvpoly.deg_le X D P) (q : mvpoly.deg_le X D Q)
+    (same : ∀ z : ℕ → ℂ, fock.poly_vector X D negative P z=fock.poly_vector X D negative Q z) :
+    ∀ e, sernau.is_midx X e → P e=Q e
+  have eval : ∀ x : ℕ → ℂ, mvpoly.eval X D P x=mvpoly.eval X D Q x
+    intro x
+    set z := fock.hol_coord negative x with hz
+    set vac := fock.vacuum X z with hvac
+    have nz : vac≠complex.zero
+      intro zero
+      have a := exp_pos (-(complex.re (cdot X z z))/2)
+      have e : complex.re vac=0 := by rw [zero]; rfl
+      rw [hvac] at e; unfold fock.vacuum at e
+      have impossible : exp (-(complex.re (cdot X z z))/2)=0 := by exact e
+      linarith
+    have read := same z; unfold fock.poly_vector at read
+    rw [←hvac] at read
+    have coord : fock.hol_coord negative z=x := by rw [hz]; exact fock.hol_involution negative x
+    rw [coord] at read
+    have cancel : ∀ u : ℂ, complex.mul (complex.mul u vac) (complex.inv vac)=u
+      intro u; rw [complex.mul_assoc,complex.mul_inv_cancel vac nz,complex.mul_one]
+    rw [←cancel (mvpoly.eval X D P x),read,cancel (mvpoly.eval X D Q x)]
+  set diff := sernau.mvps_add P (sernau.mvps_smul (complex.neg complex.one) Q) with hdiff
+  have deg : mvpoly.deg_le X D diff
+    rw [hdiff]; exact mvpoly.deg_le_add X D P _ p (mvpoly.deg_le_smul X D (complex.neg complex.one) Q q)
+  have vanishes : ∀ x : ℕ → ℂ, mvpoly.eval X D diff x=complex.zero
+    intro x; rw [hdiff,mvpoly.eval_add,mvpoly.eval_smul,eval x]; ring
+  intro e ee
+  have zero := mvpoly.eval_eq_zero_imp_coeff_zero X D diff deg vanishes e ee
+  rw [hdiff] at zero; unfold sernau.mvps_add sernau.mvps_smul at zero
+  have add : complex.add (complex.add (P e) (complex.mul (complex.neg complex.one) (Q e))) (Q e)=P e := by ring
+  rw [←add,zero,complex.zero_add]
+
++ mv_jet.congr_fock_vector (X D : ℕ) (negative : ℕ → Prop) (P Q J : (ℕ → ℕ) → ℂ)
+    (p : mvpoly.deg_le X D P) (q : mvpoly.deg_le X D Q)
+    (same : ∀ z : ℕ → ℂ, fock.poly_vector X D negative P z=fock.poly_vector X D negative Q z) :
+    mv_jet X D P J=mv_jet X D Q J
+  have agree := fock.poly_vector.coefficients X D negative P Q p q (by intro z; exact same z)
+  unfold mv_jet
+  exact mvpoly.fock_pairing_congr X D P Q J J (by intro e ee; exact agree e ee) (by intro e ee; rfl)
+
+#axioms fock.poly_vector.coefficients
+#axioms mv_jet.congr_fock_vector

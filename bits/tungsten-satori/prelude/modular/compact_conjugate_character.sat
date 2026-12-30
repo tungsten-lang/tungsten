@@ -1,0 +1,288 @@
+-- Exact Weil transport through a compact conjugate.
+import modular.cm_exact_packet_action
+import modular.cm_weil_compact_transport
+import modular.cm_weil_stabilizer
+import modular.cm_packet_conductor
+import modular.translated_principal_level
+
++ cwop.act_scalar.conjugate_compact (N0 d s n : ℕ) (par : cm_params N0 d)
+    (G A B : (ℂ → ℝ) → Mat n n) :
+    let N := cm_N1 N0 s in let sigma := cwop.act_scalar N0 d s n in
+    cwct.ok d N n G → cwct.ok d N n A → cwct.ok d N n B →
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (B w)) →
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n (G w) (A w)) (cmat.mul n (B w) (G w))) →
+    sigma (fun w => cmat.mul n (G w) (A w))=sigma G
+  intro go ao bo compact same
+  set N := cm_N1 N0 s with hN
+  set sigma := cwop.act_scalar N0 d s n with hs
+  set ga := fun w => cmat.mul n (G w) (A w) with hga
+  set bg := fun w => cmat.mul n (B w) (G w) with hbg
+  have ga_ok := cwct.ok_mul N0 d s n par G A (by rw [←hN]; exact go) (by rw [←hN]; exact ao)
+  have bg_ok := cwct.ok_mul N0 d s n par B G (by rw [←hN]; exact bo) (by rw [←hN]; exact go)
+  rw [←hN,←hga] at ga_ok; rw [←hN,←hbg] at bg_ok
+  have local_eq : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (ga w) (bg w) := by intro w fw; rw [hga,hbg]; exact same w fw
+  have norm := cwop.act_scalar.matrix_congr N0 d s n par ga bg ga_ok.1 bg_ok.1 local_eq
+  rw [←hN,←hs] at norm
+  have left := cwop.act_scalar.compact_factors N0 d s n par G B go.1 bo.1 compact
+  rw [←hN,←hs,←hbg] at left
+  rw [norm ga_ok.2 bg_ok.2,(left go.2 bo.2).1]
+
+#axioms cwop.act_scalar.conjugate_compact
+
++ cwop.omega.conjugate_compact_pullback (N0 d s n : ℕ) (par : cm_params N0 d)
+    (G A B : (ℂ → ℝ) → Mat n n) (c : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    let N := cm_N1 N0 s in let sigma := cwop.act_scalar N0 d s n in
+    cwct.ok d N n G → cwct.ok d N n A → cwct.ok d N n B →
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (B w)) →
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n (G w) (A w)) (cmat.mul n (B w) (G w))) →
+    cwfc.fin d N n f → cwop.finite_local n f →
+    ∀ (J : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d N n G f J u →
+    let base := cwop.omega d N n G c J u f in let test := clus.act n B f in
+    ∃ (L : ℕ) (b : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d N n G test L b ∧
+      ∀ (K : ℕ) (v : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d N n A base K v →
+      ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n z →
+        cwop.omega d N n A (sigma A) K v base z=cwop.omega d N n G c L b test z
+  intro go ao bo compact same fin loc J u source
+  set N := cm_N1 N0 s with hN
+  set sigma := cwop.act_scalar N0 d s n with hs
+  set ga := fun w => cmat.mul n (G w) (A w) with hga
+  set bg := fun w => cmat.mul n (B w) (G w) with hbg
+  set base := cwop.omega d N n G c J u f with hbase
+  set test := clus.act n B f with ht
+  have local_eq : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (ga w) (bg w) := by intro w fw; rw [hga,hbg]; exact same w fw
+  have scalar := cwop.act_scalar.conjugate_compact N0 d s n par G A B
+  rw [←hN] at scalar
+  have same_scalar := scalar go ao bo compact same
+  rw [←hs,←hga] at same_scalar
+  have nz := cwfc.act_ne_zero N0 d s n par G go.1 (by rw [←hN]; exact go.2)
+  rw [←hs] at nz
+  have scale : complex.mul (complex.mul c (complex.inv (sigma G))) (sigma ga)=c
+    rw [same_scalar,complex.mul_assoc,complex.mul_comm (complex.inv (sigma G)) (sigma G),complex.mul_inv_cancel _ nz,complex.mul_one]
+  have composition := cwop.omega.compose_scaled N0 d s n par A G c f
+  simp only [←hN,←hs,←hga] at composition
+  obtain ⟨⟨L,b,direct⟩,law⟩ := composition ao go fin J u source
+  have b_source := (cwop.sources.matrix_congr d N n ga bg local_eq f loc L b).mp direct
+  have t_source := (cwop.sources_act_left d N n G B bo.1 compact f L b).mpr (by rw [←hbg]; exact b_source)
+  rw [←ht] at t_source
+  use L,b
+  refine ⟨t_source,?_⟩
+  intro K v outer z rz
+  have outer0 : cwop.sources d N n A (cwop.omega d N n G c J u f) K v := by rw [←hbase]; exact outer
+  have move := law K L v b outer0 direct z rz
+  rw [←hbase,scale] at move
+  have congr := cwop.omega.matrix_congr d N n ga bg local_eq f loc c L b z
+  have left_fun := cwop.omega_act_left d N n G B c L b f z; rw [←ht,←hbg] at left_fun
+  rw [move,congr,←left_fun]
+
+#axioms cwop.omega.conjugate_compact_pullback
+
++ cwop.omega.conjugate_compact_character (N0 d s n : ℕ) (par : cm_params N0 d)
+    (G A B : (ℂ → ℝ) → Mat n n) (c chi : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    let N := cm_N1 N0 s in let sigma := cwop.act_scalar N0 d s n in
+    cwct.ok d N n G → cwct.ok d N n A → cwct.ok d N n B →
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (B w)) →
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n (G w) (A w)) (cmat.mul n (B w) (G w))) →
+    cwfc.fin d N n f → cwop.finite_local n f →
+    (∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n z → f (clus.mv n B z)=complex.mul chi (f z)) →
+    ∀ (J : ℕ) (u : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d N n G f J u →
+    let base := cwop.omega d N n G c J u f in
+    ∀ (K : ℕ) (v : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d N n A base K v →
+    ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n z → cwop.omega d N n A (sigma A) K v base z=complex.mul chi (base z)
+  intro go ao bo compact same fin loc action J u source K v outer z rz
+  set N := cm_N1 N0 s with hN
+  set sigma := cwop.act_scalar N0 d s n with hs
+  set base := cwop.omega d N n G c J u f with hbase
+  set test := clus.act n B f with ht
+  set scaled := fun y => complex.mul chi (f y) with hscaled
+  have law := cwop.omega.conjugate_compact_pullback N0 d s n par G A B c f
+  simp only [←hN,←hs] at law
+  obtain ⟨L,b,t_source,move⟩ := law go ao bo compact same fin loc J u source
+  rw [←ht] at t_source
+  have outer0 : cwop.sources d N n A (cwop.omega d N n G c J u f) K v := by rw [←hbase]; exact outer
+  have moved := move K v outer0 z rz
+  rw [←hbase,←ht] at moved
+  have compare : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n y → scaled y=test y
+    intro y ry; rw [ht,clus.act_def,hscaled,action y ry]
+  have zf := cwfc.fin_add d N n (fun _ => complex.zero) f chi (cwfc.fin_zero d N n) fin
+  have sf : cwfc.fin d N n scaled
+    apply cwfc.fin_congr d N n _ scaled zf; intro y ry; rw [hscaled,complex.zero_add]
+  have tf := cwfc.fin_congr d N n scaled test sf compare
+  have test_eq := cwfc.Om_eq N0 d s n par G go.1 (by rw [←hN]; exact go.2) c test (by rw [←hN]; exact tf) L b (by rw [←hN]; exact t_source) z (by rw [←hN]; exact rz)
+  have base_eq := cwfc.Om_eq N0 d s n par G go.1 (by rw [←hN]; exact go.2) c f (by rw [←hN]; exact fin) J u (by rw [←hN]; exact source) z (by rw [←hN]; exact rz)
+  have eigen := cwfc.Om_congr N0 d s n par G go.1 (by rw [←hN]; exact go.2) c scaled test (by rw [←hN]; exact sf) (by rw [←hN]; exact compare) z (by rw [←hN]; exact rz)
+  have mul := cwfc.Om_smul N0 d s n par G go.1 (by rw [←hN]; exact go.2) c chi f (by rw [←hN]; exact fin) z (by rw [←hN]; exact rz)
+  simp only [←hN,←hbase] at test_eq base_eq eigen mul
+  rw [←hscaled] at mul
+  rw [moved,←test_eq,←eigen,mul,base_eq]
+
+#axioms cwop.omega.conjugate_compact_character
+
+-- A row permutation is its own inverse. It transports the local witness
+-- for the glued row to the divided lattice before the row permutation.
++ SplitDividedLattice.conjugate_target_witness (L : SplitDividedLattice (ℂ → ℝ))
+    (K U A : (ℂ → ℝ) → Mat L.rank L.rank) (factors : L.factors) :
+    let n := L.rank in let h := cmat.place_product n L.gamma K in
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n (A w) (h w)) (cmat.mul n (h w) (U w))) →
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (K w) ∧ cmat.eq_on n (cmat.mul n (K w) (K w)) cmat.id) →
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (U w)) →
+    ∀ w : ℂ → ℝ, cfin_place w →
+    cmat.eq_on n ((L.conjugate_action A) w) (cmat.mul n (cmat.mul n (K w) (U w)) (K w)) ∧
+    cmat.is_val_gl w n ((L.conjugate_action A) w)
+  intro intertwine row local w fw
+  set n := L.rank with hn
+  set J := L.inverse w with hJ
+  set G := L.gamma w with hG
+  set C := (L.conjugate_action A) w with hC
+  have c_shape : C=cmat.mul n J (cmat.mul n (A w) G) := by rw [hC,hn,hJ,hG]; rfl
+  have cancel := (SplitDividedLattice.unitary L w factors).2.1
+  rw [←hn,←hJ,←hG] at cancel
+  have rel := intertwine w fw
+  unfold cmat.place_product at rel
+  rw [←hG] at rel
+  have undo : cmat.eq_on n (cmat.mul n J (cmat.mul n G (K w))) (K w)
+    intro i ii j jj
+    rw [←cmat.mul_assoc n J G (K w)]
+    rw [cmat.mul_congr_left n (cmat.mul n J G) cmat.id (K w) i j (cancel i ii)]
+    exact cmat.mul_id_left n (K w) i j ii
+  have move : cmat.eq_on n (cmat.mul n C (K w)) (cmat.mul n (K w) (U w))
+    intro i ii j jj
+    rw [c_shape,cmat.mul_assoc n J (cmat.mul n (A w) G) (K w)]
+    have mid : ∀ k<n, cmat.mul n (cmat.mul n (A w) G) (K w) k j=cmat.mul n (cmat.mul n G (K w)) (U w) k j
+      intro k kk
+      rw [cmat.mul_assoc n (A w) G (K w)]
+      exact rel k kk j jj
+    rw [cmat.mul_congr_right n J _ _ i j mid,←cmat.mul_assoc n J (cmat.mul n G (K w)) (U w)]
+    exact cmat.mul_congr_left n _ _ (U w) i j (undo i ii)
+  have eq : cmat.eq_on n C (cmat.mul n (cmat.mul n (K w) (U w)) (K w))
+    intro i ii j jj
+    have twice : cmat.mul n (cmat.mul n C (K w)) (K w) i j=C i j
+      rw [cmat.mul_assoc n C (K w) (K w)]
+      have right : ∀ k<n, cmat.mul n (K w) (K w) k j=cmat.id k j := by intro k kk; exact (row w fw).2 k kk j jj
+      rw [cmat.mul_congr_right n C _ cmat.id i j right]
+      exact cmat.mul_id_right n C i j jj
+    rw [←twice]
+    exact cmat.mul_congr_left n _ _ (K w) i j (move i ii)
+  refine ⟨eq,?_⟩
+  obtain ⟨p,pw⟩ := fw
+  have ultra := cpadic_place.ultrametric p w pw
+  have Kgl := (row w ⟨p,pw⟩).1
+  have KU := cmat.is_val_gl_mul w ultra n (K w) (U w) Kgl (local w ⟨p,pw⟩)
+  have KUK := cmat.is_val_gl_mul w ultra n _ (K w) KU Kgl
+  exact cmat.is_val_gl_congr w n _ C (cmat.eq_on_symm n _ _ eq) KUK
+
+#axioms SplitDividedLattice.conjugate_target_witness
+
+-- The same conjugation acts by left multiplication on a rectangular Hom space.
++ SplitDividedLattice.conjugate_hom_data (N0 d s r : ℕ) (par : cm_params N0 d)
+    (L : SplitDividedLattice (ℂ → ℝ)) (A : (ℂ → ℝ) → Mat L.rank L.rank)
+    (factors : L.factors) (star : L.star=cm_conj_place) (rp : 0<r) :
+    let N := cm_N1 N0 s in let E := cm_field d N in let n := L.rank in let m := n*r in
+    let C := L.conjugate_action A in let I := fun (_ : ℂ → ℝ) => cmat.id in
+    let G := cm_adelic.hom_action r L.inverse I in let AH := cm_adelic.hom_action r A I in let CH := cm_adelic.hom_action r C I in
+    cwct.ok d N n A →
+    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => L.inverse w i j)) →
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (C w)) →
+    cwct.ok d N m G ∧ cwct.ok d N m AH ∧ cwct.ok d N m CH ∧
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w m (CH w)) ∧
+    ∀ w : ℂ → ℝ, cmat.eq_on m (cmat.mul m (G w) (AH w)) (cmat.mul m (CH w) (G w))
+  intro ao inv compact
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE
+  set n := L.rank with hn; set m := n*r with hm
+  set C := L.conjugate_action A with hC
+  set I := fun (_ : ℂ → ℝ) => cmat.id with hI
+  set G := cm_adelic.hom_action r L.inverse I with hG
+  set AH := cm_adelic.hom_action r A I with hAH
+  set CH := cm_adelic.hom_action r C I with hCH
+  have info := ctf.field_ok_of_params N0 d s par; rw [←hN] at info
+  have nf := cm_field.cnf d N info.prime info.d4 info.N1_pos info.not_dvd
+  have closed := cm_field.conj_closed d N info.prime info.d4 info.N1_pos info.not_dvd
+  rw [←hE] at nf closed
+  have pair := SplitDividedLattice.pair_unitaries L factors star; rw [←hn] at pair
+  have gi : ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => L.gamma w i j)
+    intro i ii j jj
+    obtain ⟨x,fx,eq⟩ := inv j jj i ii
+    use (fun w => complex.conj (x (cm_conj_place w)))
+    refine ⟨cm_finite_phase.family.star E closed x fx,?_⟩
+    intro w fw
+    obtain ⟨p,pw⟩ := fw
+    have mate := (SplitDividedLattice.unitary L (L.star w) factors).2.2
+    rw [←hn,factors.invol w,star] at mate
+    have entry := mate j jj i ii
+    unfold cmat.adj at entry
+    have finite_star : cfin_place (cm_conj_place w) := ⟨p,cm_conj_place.is_place p w pw⟩
+    have same := eq (cm_conj_place w) finite_star
+    rw [←same,←entry,complex.conj_conj]
+  have cu : cm_adelic.left_unitary n C
+    rw [hC]; unfold SplitDividedLattice.conjugate_action cmat.place_product
+    rw [←hn]
+    exact cm_adelic.left_unitary_product n L.inverse _ pair.2 (cm_adelic.left_unitary_product n A L.gamma ao.1 pair.1)
+  have cr : ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => C w i j)
+    intro i ii j jj; rw [hC]; unfold SplitDividedLattice.conjugate_action; rw [←hn]
+    apply cmat.place_product_represented E _ nf n L.inverse (cmat.place_product n A L.gamma) i j (inv i ii)
+    intro k kk
+    exact cmat.place_product_represented E _ nf n A L.gamma k j (by rw [hE]; exact ao.2 k kk) (fun l ll => gi l ll j jj)
+  have ri : cm_adelic.right_unitary r I := by rw [hI]; exact cm_adelic.left_unitary.right r _ (cm_adelic.identity_unitary r)
+  have id : ∀ i<r, ∀ j<r, cm_finite_phase.represented E (fun w => I w i j)
+    intro i ii j jj; rw [hI]; exact cmat.identity_represented _ _ nf i j
+  have g_ok : cwct.ok d N m G
+    rw [hm,hG]; refine ⟨cm_adelic.hom_action.unitary n r L.inverse I pair.2 ri,?_⟩
+    rw [←hE]; exact cm_adelic.hom_action.represented E nf.1 n r L.inverse I inv id
+  have a_ok : cwct.ok d N m AH
+    rw [hm,hAH]; refine ⟨cm_adelic.hom_action.unitary n r A I ao.1 ri,?_⟩
+    rw [←hE]; exact cm_adelic.hom_action.represented E nf.1 n r A I (by rw [hE]; exact ao.2) id
+  have c_ok : cwct.ok d N m CH
+    rw [hm,hCH]; refine ⟨cm_adelic.hom_action.unitary n r C I cu ri,?_⟩
+    rw [←hE]; exact cm_adelic.hom_action.represented E nf.1 n r C I cr id
+  have id_compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w r (I w)
+    intro w fw; obtain ⟨p,pw⟩ := fw; rw [hI]; exact cmat.is_val_gl_id w (cpadic_place.ultrametric p w pw) r
+  have cc : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w m (CH w)
+    rw [hm,hCH]; exact cm_adelic.hom_action.compact n r C I compact id_compact
+  have row : ∀ w : ℂ → ℝ, cmat.eq_on n (cmat.mul n (L.inverse w) (A w)) (cmat.mul n (C w) (L.inverse w))
+    intro w i ii j jj
+    have inverse := (SplitDividedLattice.unitary L w factors).1; rw [←hn] at inverse
+    have mid : ∀ k<n, cmat.mul n (cmat.mul n (A w) (L.gamma w)) (L.inverse w) k j=A w k j
+      intro k kk
+      rw [cmat.mul_assoc,cmat.mul_congr_right n (A w) _ cmat.id k j (by intro b bb; exact inverse b bb j jj),cmat.mul_id_right n (A w) k j jj]
+    rw [hC]; unfold SplitDividedLattice.conjugate_action cmat.place_product
+    rw [←hn,cmat.mul_assoc n (L.inverse w) (cmat.mul n (A w) (L.gamma w)) (L.inverse w),cmat.mul_congr_right n (L.inverse w) _ (A w) i j mid]
+  refine ⟨g_ok,a_ok,c_ok,cc,?_⟩
+  intro w i ii j jj; rw [hm] at ii jj
+  have first : cmat.mul m (G w) (AH w)=cm_adelic.hom_action r (cmat.place_product n L.inverse A) I w
+    rw [hm,hG,hAH,hI]; exact cm_adelic.hom_action.left_rows_mul n r rp L.inverse A w
+  have second : cmat.mul m (CH w) (G w)=cm_adelic.hom_action r (cmat.place_product n C L.inverse) I w
+    rw [hm,hCH,hG,hI]; exact cm_adelic.hom_action.left_rows_mul n r rp C L.inverse w
+  rw [first,second]; unfold cm_adelic.hom_action cmat.kronecker cmat.place_product
+  rw [row w (i/r) ((div_lt_iff_lt_mul.nat i n r rp).mpr ii) (j/r) ((div_lt_iff_lt_mul.nat j n r rp).mpr jj)]
+
+#axioms SplitDividedLattice.conjugate_hom_data
+
+-- A finite permutation suffices even when the transported centers agree
+-- with the chosen representatives only in the vacuum conductor.
++ FiniteVacuumPacket.left_character_of_congruent_centers (F : FiniteVacuumPacket) (d N n r : ℕ)
+    (A : (ℂ → ℝ) → Mat n n) (p : ℕ → ℕ) (chi : ℂ) (dim : F.coordinates=n*r)
+    (phys : F.act d N (cm_adelic.vacuum d N (n*r))=F.value)
+    (unit : cm_adelic.left_unitary n A) (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (A w))
+    (into : ∀ b<F.terms, p b<F.terms) (inj : ∀ b<F.terms, ∀ k<F.terms, p b=p k → b=k)
+    (coeff : ∀ b<F.terms, F.coefficient (p b)=complex.mul chi (F.coefficient b))
+    (near : ∀ b<F.terms, cm_adelic.center_congruence d N (n*r) ((F.left_translate d N n r A).center b) (F.center (p b))) :
+    ∀ X : (ℂ → ℝ) → Mat n r,
+      F.value (cm_adelic.flatten r (cmat.place_product n A X))=complex.mul chi (F.value (cm_adelic.flatten r X))
+  set T := F.left_translate d N n r A with hT
+  have spec := FiniteVacuumPacket.left_translate_physical F d N n r A; rw [←hT] at spec
+  have count : T.terms=F.terms := by rw [hT]; rfl
+  have same_coeff : T.coefficient=F.coefficient := by rw [hT]; rfl
+  have scaled : ∀ z : (ℂ → ℝ) → ℕ → ℂ, F.value z=complex.mul chi (T.value z)
+    intro z
+    rw [←spec.2,←phys]; unfold FiniteVacuumPacket.act; rw [count,same_coeff,spec.1,dim]
+    set f := fun b => complex.mul (F.coefficient b) (cm_adelic.heisenberg d N (n*r) (F.center b) (cm_adelic.vacuum d N (n*r)) z) with hf
+    rw [←sernau.csum_bij_lt F.terms p f into inj,←csum.scale_left]
+    apply csum.congr; intro b bb
+    have ne := near b bb
+    have eq := cm_adelic.heisenberg_center_congr d N (n*r) (T.center b) (F.center (p b)) ne
+    rw [hf,coeff b bb,←eq,←complex.mul_assoc]
+  intro X
+  have carry := FiniteVacuumPacket.left_translate_value F d N n r dim phys A X unit compact
+  rw [←hT] at carry
+  rw [scaled (cm_adelic.flatten r (cmat.place_product n A X)),carry]
+
+#axioms FiniteVacuumPacket.left_character_of_congruent_centers

@@ -1,0 +1,72 @@
+-- Read a bounded fractional CM matrix test as a finite theta test on the diagonal.
+import modular.theta_class_projection
+import modular.cm_lattice_charts
+
+-> ctd.fractional_matrix_weight (d N n r : ℕ) (dom : Mat n r → Prop) (weight : Mat n r → ℂ)
+    (z : (ℂ → ℝ) → ℕ → ℂ) : ℂ :=
+  let X := cmat.of_entry_vector n r (fun i => complex.mul (cm_weil_alpha_at d N complex.abs) (z complex.abs i)) in
+  if dom X then weight X else complex.zero
+
++ ctd.fractional_matrix_weight.diagonal (d N n r : ℕ) (pos : 1≤N) (dom : Mat n r → Prop) (weight : Mat n r → ℂ) (x : ℕ → ℂ) :
+    let X := cmat.of_entry_vector n r x in
+    ctd.fractional_matrix_weight d N n r dom weight (cm_adelic.diagonal d N x)=(if dom X then weight X else complex.zero)
+  have read : (fun i => complex.mul (cm_weil_alpha_at d N complex.abs) (cm_adelic.diagonal d N x complex.abs i))=x
+    funext i; unfold cm_adelic.diagonal
+    rw [←complex.mul_assoc,complex.mul_inv_cancel _ (ctf.alpha_ne_zero d N pos complex.abs),complex.one_mul]
+  unfold ctd.fractional_matrix_weight; rw [read]
+
++ ctd.fractional_matrix_period (d N n r den : ℕ) (ok : ctp.field_ok d N) (np : 0<n) (rp : 0<r) (dp : 1≤den)
+    (dom : Mat n r → Prop) (weight : Mat n r → ℂ) (B : ℝ) (nonneg : 0≤B)
+    (inside : ∀ X, dom X → cmat.bounded_matrix (cm_field d N) n r X)
+    (support : ∀ X, dom X → ∀ i<n, ∀ j<r, cnf_int (cm_field d N) (complex.mul (ccm_box.den den) (X i j)))
+    (bound : ∀ X, dom X → complex.abs (weight X)≤B) :
+    let W := ctd.fractional_matrix_weight d N n r dom weight in let m := n*r in let a := euler_totient N*m in
+    crp.charted d N m W ∧
+    ∀ (degree : ℕ) (P : (ℕ → ℕ) → ℂ),
+    cfam_sum dom (fun X => complex.mul (weight X)
+      (fock.poly_vector a degree cthj.std_signs P (ctd.real_image d N m (cmat.entry_vector n r X))))
+      (mv_jet a degree P (csd.jet_series d N m complex.one W))
+  set m := n*r with hm; set a := euler_totient N*m with ha
+  set W := ctd.fractional_matrix_weight d N n r dom weight with hW
+  set x := cmat.entry_vector n r with hx; set rows := cmat.of_entry_vector n r with hr
+  set field := cmat.bounded_matrix (cm_field d N) n r with hf
+  have coords := cmat.rational_row_coordinates d N n r
+  simp only [←hm,←hx,←hr,←hf] at coords
+  have read : ∀ y : ℕ → ℂ, W (cm_adelic.diagonal d N y)=(if dom (rows y) then weight (rows y) else complex.zero)
+    intro y; rw [hW,hr]; exact ctd.fractional_matrix_weight.diagonal d N n r ok.N1_pos dom weight y
+  have sc : ∀ y : ℕ → ℂ, cthj.rat_vec d N m y → W (cm_adelic.diagonal d N y)≠complex.zero →
+      ∀ i<m, cnf_int (cm_field d N) (complex.mul (ccm_box.den den) (y i))
+    intro y yy nz i ii
+    have yes : dom (rows y) := by by_contra no; apply nz; rw [read y,if_neg no]
+    have entry : x (rows y) i=y i := by rw [(coords.2 y yy).2]
+    have bounded : i<n*r := by rw [←hm]; exact ii
+    rw [hx,cmat.entry_vector,if_pos bounded] at entry
+    rw [←entry]; exact support (rows y) yes (i/r) ((div_lt_iff_lt_mul.nat i n r rp).mpr bounded) (i%r) (mod_lt.nat i r rp)
+  have bd : ∀ y : ℕ → ℂ, cthj.rat_vec d N m y → complex.abs (W (cm_adelic.diagonal d N y))≤B
+    intro y yy; rw [read y]; by_cases yes : dom (rows y)
+    · rw [if_pos yes]; exact bound (rows y) yes
+    · rw [if_neg yes,complex.abs_zero]; exact nonneg
+  have chart := ccl.charted_of d N m den ok (by rw [hm]; nlinarith) dp W (by intro y yy nz i ii; exact sc y yy nz i ii) B (by intro y yy; exact bd y yy)
+  refine ⟨chart,?_⟩
+  intro degree P
+  set vector := fun X => fock.poly_vector a degree cthj.std_signs P (ctd.real_image d N m (x X)) with hv
+  set J := mv_jet a degree P (csd.jet_series d N m complex.one W) with hJ
+  set masked := fun X => complex.mul (W (cm_adelic.diagonal d N (x X))) (vector X) with hmask
+  have converge := ctd.matrix_polynomial_period d N n r degree W (by rw [←hm]; exact chart) P
+  simp only [←hm,←ha,←hx,←hf,←hv,←hJ,←hmask] at converge
+  have zero : ∀ X, field X → ¬dom X → masked X=complex.zero
+    intro X xx no; rw [hmask,read (x X),(coords.1 X xx).2,if_neg no,complex.zero_mul]
+  have full : cfam_sum field masked J
+    rw [hmask,hv]; exact converge
+  have restricted := (cfam_sum.restrict_zero_terms field dom masked J (by intro X xx no; exact zero X xx no)).mp full
+  have equal : ∀ X, (field X ∧ dom X) ↔ dom X
+    intro X; constructor
+    · intro both; exact both.2
+    · intro yes; exact ⟨inside X yes,yes⟩
+  have term : ∀ X, (field X ∧ dom X) → masked X=complex.mul (weight X) (vector X)
+    intro X both; rw [hmask,read (x X),(coords.1 X both.1).2,if_pos both.2]
+  rw [hv] at term
+  exact cfam_sum.congr (fun X => field X ∧ dom X) dom masked _ J (by intro X; exact equal X) (by intro X both; exact term X both) restricted
+
+#axioms ctd.fractional_matrix_weight.diagonal
+#axioms ctd.fractional_matrix_period

@@ -86,6 +86,7 @@
   auto :Signal,       "signal"
   auto :SignalSpectrum, "signal"
   auto :SignalSpectralEstimate, "signal"
+  auto :InfinityLaplacian, "infinity_laplacian"
   auto :Special,      "special"
   auto :Stats,        "stats"
   auto :Statistics,   "statistics"

@@ -7,7 +7,7 @@
 The standard library is lazily autoloaded from the `auto :Name, "path"` table
 in [`core/tungsten.w`](../core/tungsten.w): a class is invisible until it is
 registered there. This reference lists every registered class and trait
-(863 total), grouped by area, with its declaration, a one-line
+(864 total), grouped by area, with its declaration, a one-line
 summary from the source header, and a link to the source.
 
 
@@ -98,6 +98,7 @@ summary from the source header, and a link to the source.
 | `Signal` | `+ Signal` | Signal — finite convolution/correlation, analysis windows, raw one-sided | [`core/signal.w`](../core/signal.w) |
 | `SignalSpectrum` | `+ SignalSpectrum` | Raw one-sided view of the unnormalized forward FFT of a real record: bins 0 | [`core/signal.w`](../core/signal.w) |
 | `SignalSpectralEstimate` | `+ SignalSpectralEstimate` | One-sided periodogram or Welch power estimate, with the frame, window, and | [`core/signal.w`](../core/signal.w) |
+| `InfinityLaplacian` | `+ InfinityLaplacian` | Monotone infinity-Laplacian / tug-of-war numerical primitives, exact Aronsson | [`core/infinity_laplacian.w`](../core/infinity_laplacian.w) |
 | `Special` | `+ Special` | Special — transcendental / special functions (SciPy `scipy.special` analogue). | [`core/special.w`](../core/special.w) |
 | `Stats` | `+ Stats` | — | [`core/stats.w`](../core/stats.w) |
 | `Statistics` | `+ Statistics` | — | [`core/statistics.w`](../core/statistics.w) |

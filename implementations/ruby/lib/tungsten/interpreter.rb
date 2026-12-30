@@ -2666,13 +2666,14 @@ module Tungsten
             # symbolic matching), so Math.sin(2π) routes through them rather
             # than raw ::Math, which rejects Quantities.
             @builtins[node.name].call(nil, [evaluate(node.args[0])], nil)
-          elsif recv.name == "Math" && %w[floor ceil expm1 log1p asin acos atan cbrt].include?(node.name) && node.args&.size == 1
+          elsif recv.name == "Math" && %w[abs floor ceil expm1 log1p asin acos atan cbrt].include?(node.name) && node.args&.size == 1
             # Keep the Ruby tree-walker on the same native math paths as the
-            # primary interpreter/compiler. Ruby has no floor/ceil module
-            # functions, so those two retain their explicit conversions.
+            # primary interpreter/compiler. Math.abs, floor and ceil return
+            # floats even when the input is an integer.
             number = evaluate(node.args[0]).to_f
             begin
               case node.name
+              when "abs" then number.abs
               when "floor" then number.floor.to_f
               when "ceil" then number.ceil.to_f
               when "expm1" then Math.expm1(number)

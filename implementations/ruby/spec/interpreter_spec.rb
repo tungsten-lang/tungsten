@@ -2402,7 +2402,9 @@ RSpec.describe Tungsten::Interpreter do
       expect(run("Math.sqrt(~9.0)")).to eq(3.0)
     end
 
-    it "mirrors Float-returning Math floor and ceil intrinsics" do
+    it "mirrors Float-returning Math abs, floor and ceil intrinsics" do
+      expect(run("Math.abs(~-2.7)")).to eq(2.7)
+      expect(run("Math.abs(-3)")).to be_a(Float)
       expect(run("Math.floor(~2.7)")).to eq(2.0)
       expect(run("Math.floor(~2.7)")).to be_a(Float)
       expect(run("Math.ceil(~-2.7)")).to eq(-2.0)

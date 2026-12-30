@@ -10,7 +10,10 @@
   -> <=>/1
     word = self$value
     return nil if ((word >> 48) & 0xFFFF) == 0 && (word & 15) in (4 5)
-    self > @1 ? 1 : (self < @1 ? -1 : 0)
+    return 1 if self > @1
+    return -1 if self < @1
+    # NaN, and a value of another kind, is neither.
+    self >= @1 ? 0 : nil
 
   -> negative?
     self < 0

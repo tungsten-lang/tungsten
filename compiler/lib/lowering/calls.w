@@ -1264,6 +1264,16 @@
     # Only compilers with the shared-array store guard can request
     # sharing. An older bootstrap compiler still gets an eager copy.
     fn_name = "w_array_dup_cow" if fn_name == "w_array_dup"
+    # Float#floor, #ceil and #round are ccall("w_float_to_int", Math.floor(x))
+    # and so on. Convert Math's raw double without boxing it in between.
+    if fn_name == "w_float_to_int" && args.size() == 2 && ast_kind(args[1]) == :call
+      math_call = args[1]
+      math_recv = math_call.receiver
+      if math_call.name in ("floor" "ceil" "round") && math_call.block == nil && math_call.args != nil && math_call.args.size() == 1 && math_recv != nil && ast_kind(math_recv) in (:var :class_ref) && math_recv.name == "Math"
+        raw_operand = ensure_raw_f64(wfn, lower_expression(ctx, math_call.args[0]))
+        rounded = next_temp(wfn)
+        emit_wire_call_libm_f64(wfn, nil, math_call.name, nil, rounded, raw_operand)
+        return f64_to_int_emit(wfn, rounded)
 
     # Top-level fns compile under `__w_<name>` (the seam namespace that
     # lets source fns override weak runtime defaults), and every call to
@@ -1309,7 +1319,7 @@
   # tags the result as :i64 (= "WValue holding int") which is correct for
   # C functions returning WValues (w_int, w_runtime_dir, …) but causes a
   # tag-check panic when the result is consumed by the machine-int unbox
-  # path. ccall_nobox tags the result as :raw_int so machine-int targets
+  # path. ccall_nobox tags the result as :raw_i64 so machine-int targets
   # cast directly and untyped/WValue targets nanbox at the assignment
   # boundary, without disturbing existing ccall sites.
   if name == "ccall_nobox" && args.size() >= 1
@@ -1325,30 +1335,6 @@
     nargs = args.size()
     ctx[:mod][:ccall_fns][fn_name] = nargs - 1
 
-    # Float rounding source methods spell their historical boundary as
-    #
-    #   ccall_nobox("w_numeric_to_i64", Math.floor/ceil/round(value))
-    #
-    # Generic lowering would box Math's f64 result, call back into C only to
-    # unbox it, then convert it. Recognize exactly that composition and keep
-    # it raw: unbox the original operand once, call the same libm function,
-    # and emit the same fptosi operation Clang uses for the old C handler's
-    # `(int64_t)` cast. The outer source-level w_int retains exact boxing.
-    if fn_name == "w_numeric_to_i64" && nargs == 2
-      math_call = args[1]
-      if math_call != nil && ast_kind(math_call) == :call && math_call.block == nil && math_call.args != nil && math_call.args.size() == 1 && math_call.name in ("floor" "ceil" "round")
-        math_recv = math_call.receiver
-        math_recv_name = nil
-        if math_recv != nil && ast_kind(math_recv) in (:var :class_ref)
-          math_recv_name = math_recv.name
-        if math_recv_name == "Math"
-          operand = lower_expression(ctx, math_call.args[0])
-          raw_operand = ensure_raw_f64(wfn, operand)
-          rounded = next_temp(wfn)
-          emit_wire_call_libm_f64(wfn, nil, math_call.name, nil, rounded, raw_operand)
-          converted = next_temp(wfn)
-          emit_wire_fptosi_f64_i64(wfn, converted, rounded)
-          return typed_value(:raw_i64, converted)
     lowered_args = []
     lowered_arg_types = []
     i = 1
@@ -1370,14 +1356,15 @@
     # Slab-AST exception: w_node_alloc returns a W_PACKED_NODE WValue,
     # not a raw int. w_node_field_load returns a slab slot value
     # (arbitrary WValue). w_node_singleton and w_ast_bool_cached also
-    # return W_PACKED_NODE WValues. Tagging these as :raw_int would
+    # return W_PACKED_NODE WValues. Tagging these as a raw integer would
     # have downstream storage call w_int(n) to box, clobbering the
     # high tag bits — the slab handle becomes a fake int and
     # subsequent slab reads SEGV. Returning :i64 marks them as
     # already-boxed so downstream storage passes them through verbatim.
     if ccall_nobox_returns_wvalue?(fn_name)
       return typed_value(:i64, temp)
-    return typed_value(:raw_int, temp)
+    # Not :raw_int, whose boxing keeps 48 bits: an address or a hash needs more.
+    return typed_value(:raw_i64, temp)
 
   # ccall_rawargs("c_function_name", ...)
   #
@@ -1542,15 +1529,17 @@
   # User wrote `inc()` where `inc` is a local/top-level variable (typically
   # assigned `inc = -> () body`); invoke it as a closure.
   if name_is_local_var?(wfn, ctx, name) && ctx[:mod][:known_calls][name] == nil && ctx[:mod][:known_pure_calls][name] == nil && ctx[:mod][:known_classes][name] == nil
-    # A bare identifier matching a local var is parsed as a 0-arg call (the AST
-    # can't tell `x` from `x()`). Only dispatch as a closure when the var
-    # actually holds one (closure_bindings); otherwise it's a plain variable
-    # read. Without this, a non-closure local — e.g. an int param used as an
-    # array index `arr[ro]` — emits w_closure_call_0 on a non-closure and dies
-    # at runtime with "expected closure".
+    # The parser reads a bare `ro` or `rw` as a call, so `x()` may also be a
+    # plain read of the variable, such as the index in `arr[ro]`. Unless the
+    # variable is known to hold a closure (closure_bindings), what it holds
+    # decides: w_variable_call calls a closure and answers any other value.
     nargs = args.size()
     if nargs == 0 && node.block == nil && (ctx[:closure_bindings] == nil || ctx[:closure_bindings][name] == nil)
-      return lower_var(ctx, Tungsten:AST:Var.new(name))
+      held = lower_var(ctx, Tungsten:AST:Var.new(name))
+      return held if held[:type] != :i64
+      temp = next_temp(wfn)
+      emit_wire_call_direct_i64(wfn, nil, [ensure_i64_value(wfn, held)], nil, nil, "w_variable_call", nil, nil, temp)
+      return typed_value(:i64, temp)
     closure_tv = lower_var(ctx, Tungsten:AST:Var.new(name))
     closure_reg = ensure_i64_value(wfn, closure_tv)
     arg_regs = []
@@ -1667,9 +1656,11 @@
     while arg_regs.size() < pad_to
       arg_regs.push(w_nil.to_s())
 
+  leave = nil
   if has_cblk
     materialize_bindings(ctx)
-    closure_tv = lower_block_closure(ctx, cblk)
+    leave = open_block_break(ctx, cblk)
+    closure_tv = lower_block_closure(ctx, cblk, nil, call_keeps_block?(ctx, node), block_break_frame(leave))
     closure_reg = ensure_i64_value(wfn, closure_tv)
     arg_regs.push(closure_reg)
 
@@ -1748,18 +1739,16 @@
     emit_wire_load_memo_ptr(wfn, memo_global, memo_ptr)
     if arg_regs.size() == 0
       emit_wire_memo_call0_i64(wfn, target, memo_ptr, temp)
-      return typed_value(:i64, temp)
-    if arg_regs.size() == 1
+    elsif arg_regs.size() == 1
       emit_wire_memo_call1_i64(wfn, arg_regs, target, memo_ptr, temp)
-      return typed_value(:i64, temp)
-    if arg_regs.size() == 2
+    else
       emit_wire_memo_call2_i64(wfn, arg_regs, target, memo_ptr, temp)
-      return typed_value(:i64, temp)
+    return close_block_break(ctx, leave, typed_value(:i64, temp))
 
   emit_wire_call_direct_i64(wfn, nil, arg_regs, nil, nil, target, nil, nil, temp)
   if target == "__w_exit"
     emit_wire_unreachable(wfn)
-  typed_value(:i64, temp)
+  close_block_break(ctx, leave, typed_value(:i64, temp))
 
 -> static_param_type(static_info, index)
   pts = static_info[:param_types]
@@ -1928,8 +1917,9 @@
     ki += 1
   out
 
--> lower_direct_static_method_call(ctx, static_info, recv_node, args, block = nil)
+-> lower_direct_static_method_call(ctx, static_info, recv_node, args, call = nil)
   wfn = ctx[:func]
+  block = call == nil ? nil : call.block
   receiver_val = lower_expression(ctx, recv_node)
   if static_info[:deprecation] != nil
     warn_deprecated_once(ctx[:mod][:deprecation_warnings], static_info[:deprecation])
@@ -1973,9 +1963,11 @@
     pad_to -= 1
   while arg_regs.size() < pad_to
     arg_regs.push(w_nil.to_s())
+  leave = nil
   if block != nil
     materialize_bindings(ctx)
-    closure_tv = lower_block_closure(ctx, block)
+    leave = open_block_break(ctx, block)
+    closure_tv = lower_block_closure(ctx, block, nil, call_keeps_block?(ctx, call), block_break_frame(leave))
     arg_regs.push(ensure_i64_value(wfn, closure_tv))
 
   temp = next_temp(wfn)
@@ -2013,8 +2005,8 @@
 
   static_return_type = static_info[:return_type]
   if static_info[:raw_abi] == true && static_return_type != nil && is_machine_int64_type(static_return_type)
-    return typed_value(raw_machine_value_type(static_return_type), temp)
-  typed_value(:i64, temp)
+    return close_block_break(ctx, leave, typed_value(raw_machine_value_type(static_return_type), temp))
+  close_block_break(ctx, leave, typed_value(:i64, temp))
 
 -> lower_inline_array_iterator_call(ctx, recv_node, method_name, block)
   if block == nil || !is_ast_node?(block) || ast_kind(block) != :block
@@ -2025,7 +2017,10 @@
   # frame slot. If the body creates an escaping closure (go / bare lambda /
   # Thread.new) capturing it, every closure would alias the LAST iteration's
   # value. Fall back to the real closure path (fresh frame per element).
-  if block_spawns_escaping_closure?(block)
+  if block_spawns_escaping_closure?(ctx, block)
+    return nil
+  # The loop below has no place for the value of a `next`.
+  if method_name != "each" && next_with_value?(block.body)
     return nil
 
   wfn = ctx[:func]
@@ -2140,7 +2135,15 @@
     ctx[:bindings][param_name] = nil
     ctx[:var_types][param_name] = nil
 
-  push_loop_with_recycle_depth(wfn, exit_label, inc_label, nil, iterator_recycle_depth)
+  # `next` gives nil for the element, which settles `all?`; and a `break` ends
+  # the call, whose value is then nil (open_block_break).
+  skip_label = inc_label
+  unmet_label = nil
+  if method_name == "all?" && each_body_break?(block.body, :next)
+    unmet_label = next_label(wfn, "array.iter.unmet")
+    skip_label = unmet_label
+  push_loop_with_recycle_depth(wfn, exit_label, skip_label, nil, iterator_recycle_depth)
+  current_loop(wfn)[:with_result] = result_ptr
 
   body = block.body
   if body != nil && body.size() > 0
@@ -2205,6 +2208,10 @@
     # break/next/return already emitted runtime cleanup for the abandoned
     # iteration; restore only the lowering stack before building sibling CFG.
     restore_recycle_scope_depth(wfn, iterator_recycle_depth)
+  if unmet_label != nil
+    start_block(wfn, unmet_label)
+    emit_wire_store_i64(wfn, result_ptr, w_false.to_s())
+    emit_wire_br(wfn, exit_label, nil, nil)
   start_block(wfn, inc_label)
   emit_wire_add_i64(wfn, idx_raw, "1", idx_next)
   emit_wire_br(wfn, header_label, nil, nil)

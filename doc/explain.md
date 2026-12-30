@@ -50,6 +50,14 @@ the hint as `f64 - ~0.5` and drop the subtraction.
 
 **Fix:** Give the cast its own parentheses: `((e) ## f64) - ~0.5`.
 
+## E_PARSE_BREAK_VALUE
+
+`break` ends a loop or the call its block belongs to, and that call gives nil:
+`break` takes no value. (`next v` does: it ends the block with the value `v`.)
+
+**Fix:** Assign the value to a variable before the `break`, or use `find`,
+`return` or `next v`.
+
 ## E_PARSE_COMPOSITION_OPERAND
 
 Function composition (`f ∘ g`) builds a unary closure that calls `f(g(x))`. An
@@ -113,6 +121,14 @@ quantity in a unit called `widgets`. The word alone (`mass * widgets`) is.
 **Fix:** Correct the spelling, or assign the name before the line that reads
 it. A class from another file needs a `use` of that file, or an `auto` line in
 `core/tungsten.w` when it belongs to the standard library.
+
+## E_LOWER_STRAY_TRANSFER
+
+`break` or `next` stands in a method or in the top-level code with no loop and
+no block around it, so there is nothing to end or to go on with.
+
+**Fix:** Use `return` to leave a method. A `break` meant for the loop of the
+calling method needs a value that tells the caller to stop.
 
 ## E_LOWER_TYPED_ARG_MISMATCH
 
@@ -648,6 +664,14 @@ unit expression.
 
 **Fix:** `Tensor<f32, m/s>.zeros([3, 3])`. Check the unit spelling against
 `data/units.tsv`.
+
+## E_LOWER_CURRENCY_TOO_LONG
+
+An amount of money is exact to the cent up to 92,233,720,368,547,758.07, what 64
+bits hold. This one is larger. Parts of a cent are rounded.
+
+**Fix:** Use a `Decimal`, which has no limit: `12345678901234567890.55` without
+the currency sign.
 
 ## E_LOWER_TOO_MANY_UNITS
 

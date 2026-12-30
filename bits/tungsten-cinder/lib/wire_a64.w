@@ -24,6 +24,17 @@ use ./opt_config
   return CC_HS if pred == :uge
   CC_NE
 
+# Box a double as a WValue. Every NaN becomes the one of doc/WVALUE.md: one
+# with its sign bit set would be another type's tag after the bias is added.
+# Uses X16 and X17.
+-> a64_box_f64(a, rd, fs)
+  a.fmov_x_d(R_X16, fs)
+  a.fcmp_d(fs, fs)
+  a.mov_imm64(R_X17, 0x7FF8000000000000)
+  a.csel_x(R_X16, R_X16, R_X17, CC_VC)
+  a.mov_imm64(R_X17, 281474976710656)
+  a.add_r(rd, R_X16, R_X17)
+
 -> wire_a64_fcmp_cc(pred)
   return CC_EQ if pred == :oeq || pred == :eq
   return CC_NE if pred == :one || pred == :ne
@@ -884,7 +895,7 @@ use ./opt_config
       a.fcvtzu_x_d(dr, ra); write_g(ins.dst, dr)
     elsif op == :nanbox_float
       ra = read_f(ins.a, R_D6); dr = dst_g(ins.dst, R_X16)
-      a.fmov_x_d(R_X16, ra); a.mov_imm64(R_X17, 281474976710656); a.add_r(dr, R_X16, R_X17)
+      a64_box_f64(a, dr, ra)
       write_g(ins.dst, dr)
     elsif op == :unbox_float
       ra = read_g(ins.a, R_X16); dr = dst_f(ins.dst, R_D6)
@@ -970,9 +981,7 @@ use ./opt_config
       if @wf.abi == :raw
         a.fmov_d(R_D0, vr) if vr != R_D0
       else
-        a.fmov_x_d(R_X16, vr)
-        a.mov_imm64(R_X17, 281474976710656)
-        a.add_r(R_X0, R_X16, R_X17)
+        a64_box_f64(a, R_X0, vr)
       a.b(@l_epi)
     elsif op == :ret_void
       a.movz_x(R_X0, 0)

@@ -1166,7 +1166,8 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
       entries[names[j]] = true if root
       todo.push(names[j])
       j += 1
-  # Bail out if code generation discarded a required helper.
+  # Bail out if code generation discarded a required helper. A public function
+  # such as w_zero_division gets an alias like the private ones.
   names = ren.keys
   i = 0
   while i < names.size()

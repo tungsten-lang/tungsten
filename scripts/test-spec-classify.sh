@@ -114,6 +114,13 @@ printf '# spec: compiled-rejects\n<< 1\n' >"$TMP/reject_no_text_spec.w"
 expect_reject "rejects without expected text" "compiled-rejects needs text after --" \
   --files "$TMP/reject_no_text_spec.w"
 
+# --- a macOS spec is skipped on other systems ---------------------------------
+printf '# spec: compiled -- why\n# spec: macos\n<< 1\n' >"$TMP/macos_spec.w"
+SPEC_LANES_OS=Darwin expect_ok "macos on macOS" --files "$TMP/macos_spec.w"
+grep -q '^spec lanes: 1 classified, 0 skipped$' "$TMP/out"
+SPEC_LANES_OS=Linux expect_ok "macos on Linux" --files "$TMP/macos_spec.w"
+grep -q '^spec lanes: 1 classified, 1 skipped$' "$TMP/out"
+
 # --- a tag below the header is ordinary code, not a directive -----------------
 printf '<< 1\n# spec: skip\n' >"$TMP/late_tag_spec.w"
 expect_ok "tag after the header block" --files "$TMP/late_tag_spec.w"

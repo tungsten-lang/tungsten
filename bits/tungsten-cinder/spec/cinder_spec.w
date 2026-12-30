@@ -2375,13 +2375,26 @@ describe "Cinder self-hosted Mach-O 64 & ELF64 direct executable linker" ->
 
     system("rm -rf '" + CINDER_SPEC_TMP + "'")
 
-# True when the 32-bit instruction word (after masking) appears anywhere in `buf`.
--> cinder_spec_has_insn?(buf, word, mask = 0xFFFFFFFF)
+# True when the 32-bit instruction word (after masking) appears in the first
+# `size` bytes of `buf`.
+-> cinder_spec_has_insn?(buf, word, mask = 0xFFFFFFFF, size = nil)
   off = 0
-  while off + 4 <= buf.len
+  size = buf.len if size == nil
+  while off + 4 <= size
     return true if (buf.read_u32_le(off) & mask) == word
     off += 1
   false
+
+# Where the machine code of a Mach-O program ends. The checksums of the code
+# signature behind it can contain any word.
+-> cinder_spec_macho_code_end(buf)
+  cmd = 32
+  buf.read_u32_le(16).times ->
+    # LC_SEGMENT_64 "__TEXT"; its first section is __text.
+    if buf.read_u32_le(cmd) == 0x19 && buf.read_u32_le(cmd + 8) == 0x45545F5F && buf.read_u32_le(cmd + 12) == 0x5458
+      return buf.read_u32_le(cmd + 72 + 48) + buf.read_u32_le(cmd + 72 + 40)
+    cmd += buf.read_u32_le(cmd + 4)
+  raise "no __TEXT segment"
 
 # Exercise every nonempty, non-full run and rotation independently.
 -> cinder_check_masks(bits)
@@ -3203,9 +3216,10 @@ describe "Cinder FP8 typed arrays (FEAT_FP8 lowering)" ->
         hw_b = cinder_read_raw_file_buf(hw_bin)
         sw_b = cinder_read_raw_file_buf(sw_bin)
         # F1CVTL .8H and FCVTN .8B <- .4S appear only in the FEAT_FP8 build.
-        expect(cinder_spec_has_insn?(hw_b, 0x2E217800, 0xFFFFFC00)).to eq(true)
-        expect(cinder_spec_has_insn?(hw_b, 0x0E00F400, 0xFFE0FC00)).to eq(true)
-        expect(cinder_spec_has_insn?(sw_b, 0x2E217800, 0xFFFFFC00)).to eq(false)
+        hw_end = cinder_spec_macho_code_end(hw_b)
+        expect(cinder_spec_has_insn?(hw_b, 0x2E217800, 0xFFFFFC00, hw_end)).to eq(true)
+        expect(cinder_spec_has_insn?(hw_b, 0x0E00F400, 0xFFE0FC00, hw_end)).to eq(true)
+        expect(cinder_spec_has_insn?(sw_b, 0x2E217800, 0xFFFFFC00, cinder_spec_macho_code_end(sw_b))).to eq(false)
         if cinder_host_cpu().has?("fp8")
           hw_out = capture("'" + hw_bin + "'").strip()
           sw_out = capture("'" + sw_bin + "'").strip()

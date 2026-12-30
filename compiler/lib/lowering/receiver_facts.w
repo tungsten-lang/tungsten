@@ -552,6 +552,23 @@
 # the historical nil so the synthesized overload dispatcher's fall-through
 # arm (definitions.w, build_overload_dispatcher) is unchanged where the
 # parent has no matching source method.
+# `super` in a class method, or to a method with a block, keyword or splat
+# parameter, or to one that is not known here: the runtime finds the inherited
+# method and binds the arguments, or raises.
+-> lower_super_dispatch(ctx, args)
+  if ctx[:class_name] == nil || ctx[:method_name] == nil
+    raise "super outside of method"
+  wfn = ctx[:func]
+  self_reg = ensure_i64_value(wfn, lower_var(ctx, Tungsten:AST:Var.new("__self")))
+  args_reg = ensure_i64_value(wfn, lower_expression(ctx, Tungsten:AST:Array.new(args)))
+  name_reg = ensure_i64_value(wfn, lower_expression(ctx, Tungsten:AST:Symbol.new(ctx[:method_name])))
+  class_reg = next_temp(wfn)
+  emit_wire_load_class(wfn, ctx[:class_name], class_reg)
+  temp = next_temp(wfn)
+  wire_record_dynamic_method_call(wfn, ctx[:method_name], args.size())
+  emit_wire_call_direct_i64(wfn, nil, [self_reg, class_reg, name_reg, args_reg], nil, nil, "w_super_call", nil, nil, temp)
+  typed_value(:i64, temp)
+
 -> lower_super(ctx, node)
   wfn = ctx[:func]
   args = node.args
@@ -562,7 +579,7 @@
   if ctx[:is_class_method] != true
     target = super_target(ctx[:mod], ctx[:class_name], ctx[:method_name], n_args)
   if target == nil
-    return typed_value(:i64, w_nil.to_s())
+    return lower_super_dispatch(ctx, args)
   fn_name = target[0]
   call_args = [ensure_i64_value(wfn, lower_var(ctx, Tungsten:AST:Var.new("__self")))]
   i = 0

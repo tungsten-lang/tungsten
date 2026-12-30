@@ -19,7 +19,7 @@ RSpec.describe "rescuing errors raised natively by Ruby-backed builtins" do
 
   it "maps native exception classes to the matching Core error class" do
     expect(rescued("{a: 1}.fetch(:b)")[0]).to eq("KeyError")
-    expect(rescued("\"abc\".center(1, \"\")")).to eq([ "ArgumentError", "zero width padding" ])
+    expect(rescued("\"abc\" * -1")[0]).to eq("ArgumentError")
     expect(rescued("[1, 2].fetch(9)")[0]).to eq("IndexError")
     expect(rescued("1 / 0")).to eq([ "ZeroDivisionError", "division by zero" ])
   end

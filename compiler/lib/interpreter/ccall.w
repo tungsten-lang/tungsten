@@ -336,6 +336,18 @@
       if args.size() != 2
         raise "w_num_to_float expects one numeric argument"
       return ccall("w_num_to_float", args[1])
+    when "w_chr_range_error"
+      if args.size() != 2
+        raise "w_chr_range_error expects one argument"
+      return ccall("w_chr_range_error", args[1])
+    when "w_float_to_int"
+      if args.size() != 2
+        raise "w_float_to_int expects one argument"
+      return ccall("w_float_to_int", args[1])
+    when "w_decimal_to_int"
+      if args.size() != 3
+        raise "w_decimal_to_int expects two arguments"
+      return ccall("w_decimal_to_int", args[1], args[2])
     when "w_decimal_round"
       if args.size() != 3
         raise "w_decimal_round expects two arguments"
@@ -522,7 +534,11 @@
         raise "w_string_from_codes expects codes, start, and length"
       return ccall("w_string_from_codes", args[1], args[2], args[3])
     when "w_string_count"
-      return ccall("w_string_count", args[1], args[2])
+      if pattern_value?(args[2])
+        return dispatch_method(args[2], "count", [args[1]], nil, nil)
+      return ccall("w_string_count", args[1], text_argument(args[2]))
+    when "w_text_argument"
+      return text_argument(args[1])
     when "w_int_to_str_boxed"
       return ccall("w_int_to_str_boxed", args[1])
     when "w_int_to_str_base_boxed"

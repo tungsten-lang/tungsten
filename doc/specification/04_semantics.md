@@ -254,6 +254,9 @@ Binary operators on user-defined objects are evaluated by sending the operator's
 | `a % b` | `a.%(b)` |
 | `a ** b` | `a.**(b)` |
 | `a <=> b` | `a.<=>(b)` |
+| `a < b`, `a <= b`, `a > b`, `a >= b` | `a.<(b)` and so on, or `a.<=>(b)` compared with 0 when the class has no such method |
+
+`a <=> b` is `nil` for values without an order between them, such as a number and a text or anything and a NaN, and 0 for equal values. Without an order `<`, `<=`, `>` and `>=` are `false`.
 
 Built-in numeric and string types may use optimized primitives that are observationally equivalent to these sends for the operations they implement. Operator methods on core classes are part of the core library, not special forms.
 
@@ -288,6 +291,10 @@ A block evaluates its statements in order. The value of the block is the value o
 
 `break` terminates the nearest enclosing loop. `next` (and `continue`, where accepted as a synonym) skips to the next iteration. `redo` restarts the current iteration without re-evaluating the iteration step, where supported.
 
+In a block that belongs to a call (`xs.map -> (x) …`), `next v` ends the block with the value `v`, and `break` ends the call itself, however deep below it the block runs. The call's value is then `nil`, or for `each` its receiver. In a lambda, a thread or a goroutine, which belong to no call, `break` ends the lambda like `next`. A block that is kept and called after its call has ended raises an error when it reaches `break` or `return`. `break` takes no value.
+
+A `break` or `next` with neither a loop nor a block around it in the same method is an error.
+
 Suffix `expr while c` repeats evaluation of `expr` while `c` remains truthy.
 
 ### 4.6.4 `case`
@@ -304,6 +311,8 @@ Suffix `expr while c` repeats evaluation of `expr` while `c` remains truthy.
 2. If a non-local error is raised, try the `rescue` clauses in source order. A clause with a class (`rescue e: Class`, `rescue Class`) matches only when the error is an instance of that class or a subclass; an untyped clause matches any error, and later clauses are unreachable after it. The first matching clause binds the error (when a name is given) and its body is evaluated. If no clause matches, the error propagates unchanged (step 4).
 3. Whether the body completed or was rescued, evaluate `ensure` if present.
 4. If the error was not rescued, propagate it after `ensure`.
+
+An `ensure` body also runs when the body is left by `return`, `break` or `next`, including a `return` or `break` in a block that a method further out gave: every `ensure` between the block and the place it leaves to runs, innermost first.
 
 `raise` constructs or re-raises an error and transfers control to the nearest handler.
 

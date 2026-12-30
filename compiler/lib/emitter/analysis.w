@@ -709,8 +709,10 @@ function_emit_cache_state = {
   high_bits = (w_tag_char + subtype_span * 4) ## i64
   direct_range_metadata_suffix("i64", machine_i64_box(low_bits), machine_i64_box(high_bits))
 
+# `==`, `<`, `<=`, `>` and `>=` are not here: a class's own operator can return
+# any value.
 -> wvalue_bool_call?(name)
-  name in ("w_bool" "w_eq" "w_neq" "w_eq_lit" "w_neq_lit" "w_lt" "w_gt" "w_lte" "w_gte" "__w_eq_fast" "__w_neq_fast" "__w_eq_lit_fast" "__w_neq_lit_fast" "__w_lt_fast" "__w_gt_fast" "__w_lte_fast" "__w_gte_fast" "__w_eq0_big_fast" "__w_lt0_big_fast" "__w_gt0_big_fast" "__w_lte0_big_fast" "__w_gte0_big_fast" "__w_streq_fast" "__w_streq2_fast" "w_hash_has_key" "__w_file_exists" "__w_write_file" "w_ipv4_in_cidr")
+  name in ("w_bool" "w_neq" "w_neq_lit" "__w_neq_fast" "__w_neq_lit_fast" "__w_eq0_big_fast" "__w_lt0_big_fast" "__w_gt0_big_fast" "__w_lte0_big_fast" "__w_gte0_big_fast" "__w_streq2_fast" "w_hash_has_key" "__w_file_exists" "__w_write_file" "w_ipv4_in_cidr")
 
 -> known_call_range_metadata_suffix(inst, llvm_type)
   suffix = range_metadata_suffix(inst, llvm_type)
@@ -801,6 +803,10 @@ fast_builtin_fn_table_2 = {idx_set: "w_fast_idx_set", slice2: "w_fast_slice2"}
     [libm_intrinsic_symbol(wire_get(inst, :name))]
   when :call_num_to_f64
     ["w_num_to_f64"]
+  when :fptosi_f64_i64
+    ["llvm.fptosi.sat.i64.f64"]
+  when :fptoui_f64_i64
+    ["llvm.fptoui.sat.i64.f64"]
   when :call_loc_set_col
     ["__w_loc_set_col"]
   when :call_reuse_or_new_array

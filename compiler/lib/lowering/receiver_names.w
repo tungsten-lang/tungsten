@@ -265,7 +265,7 @@
       if static_info[:accepts_block] != true || static_info[:raw_abi] == true || node.args.size() >= static_info[:arity] - 1
         static_info = nil
     if static_info != nil
-      return lower_direct_static_method_call(ctx, static_info, recv_node, node.args, node.block)
+      return lower_direct_static_method_call(ctx, static_info, recv_node, node.args, node)
 
   # NOTE: Per-method .map / .select / .reject lowering handlers were removed
   # here in favor of the trait-based path (core/traits/enumerable.w +
@@ -451,7 +451,7 @@
       math_intrinsic_runtime = math_intrinsic_runtime_name(method_name, n_node_args)
     lower_math_intrinsic = math_intrinsic_runtime != nil
     if static_info != nil && !lower_math_intrinsic
-      return lower_direct_static_method_call(ctx, static_info, recv_node, node.args, node.block)
+      return lower_direct_static_method_call(ctx, static_info, recv_node, node.args, node)
 
     # Constructor arity: `C.new(...)` with fewer arguments than C's `-> new`
     # has REQUIRED parameters. Missing arguments are padded with nil by the

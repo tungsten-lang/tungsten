@@ -937,7 +937,10 @@
       return false
     if t == :call
       return node.block != nil
-    t in (:if :while :with :parallel_with :case :begin :method_def :fn_def :class_def :trait_def :on_guard)
+    # A lambda ends with its body: `z = -> (q) …`, then a line `[n, 1]` or `-n`.
+    if t == :type_ascription
+      return ast_kind(node.expression) == :block
+    t in (:if :while :with :parallel_with :case :case_value :begin :block :method_def :fn_def :class_def :trait_def :on_guard)
 
   # Exclusive end line of `expr` when recorded; else its start line; else
   # the current line. Used to keep tight postfix `[]` on the same line as

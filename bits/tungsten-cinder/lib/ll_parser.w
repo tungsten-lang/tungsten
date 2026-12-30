@@ -1534,8 +1534,13 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
         next
 
       is_local = rhs_hdr.starts_with?("private ") || rhs_hdr.starts_with?("internal ")
+      # A definition in another object may replace a weak one. Written as a
+      # strong one it is a duplicate symbol for any linker but Cinder's. Mach-O
+      # objects keep the strong one: there dyld would look up each weak symbol
+      # whenever a program starts.
+      is_weak = rhs_hdr.starts_with?("weak ") || rhs_hdr.starts_with?("weak_odr ") || rhs_hdr.starts_with?("linkonce ") || rhs_hdr.starts_with?("linkonce_odr ")
       m_bind = is_local ? MSYM_LOCAL : MSYM_GLOBAL
-      e_bind = is_local ? ESYM_LOCAL : ESYM_GLOBAL
+      e_bind = is_local ? ESYM_LOCAL : (is_weak ? ESYM_WEAK : ESYM_GLOBAL)
 
       # 4. Thread-local global (`@.ic`, `@reuse.site.0`)
       if rhs_hdr.index("thread_local ") != nil
@@ -1550,7 +1555,7 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
           tls_size = sa[0]
           tls_align = 16 if sa[1] > 8
           mod.local_storage_bytes[tls_id] = tls_size if is_local && tls_size > 0
-        elsif is_macho && rest_g.starts_with?("i128 ")
+        elsif rest_g.starts_with?("i128 ")
           tls_size = 16
           tls_align = 16
         if is_macho
@@ -1637,6 +1642,23 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
             writer.define_sym(sym_nm, is_const ? MSEC_CONST : MSEC_DATA, sec_off, m_bind)
           else
             writer.define_sym(sym_nm, is_const ? ESEC_RODATA : ESEC_DATA, sec_off, 8, e_bind, ESTT_OBJECT)
+        pos = nl + 1
+        next
+
+      # `x = 5 ## i128` at the top level of a program.
+      if spec.starts_with?("i128 ")
+        wide = ll_parse_i128(spec.slice(5, spec.size() - 5).strip())
+        if !is_const && wide == 0
+          is_macho ? writer.alloc_bss(sym_nm, 16, 16, m_bind) : writer.alloc_bss(sym_nm, 16, 16, e_bind)
+        else
+          target_buf.align_to(16, 0)
+          sec_off = target_buf.len
+          target_buf.put_u64_le((wide & 0xFFFF_FFFF_FFFF_FFFF) ## i64)
+          target_buf.put_u64_le(((wide >> 64) & 0xFFFF_FFFF_FFFF_FFFF) ## i64)
+          if is_macho
+            writer.define_sym(sym_nm, is_const ? MSEC_CONST : MSEC_DATA, sec_off, m_bind)
+          else
+            writer.define_sym(sym_nm, is_const ? ESEC_RODATA : ESEC_DATA, sec_off, 16, e_bind, ESTT_OBJECT)
         pos = nl + 1
         next
 
@@ -1758,7 +1780,8 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
         pos = nl + 1
         next
 
-      raise "Cinder: unsupported vector constant @" + sym_nm if spec.starts_with?("<")
+      # Skipping one would only show as an undefined symbol at the link.
+      raise "Cinder: unsupported global @" + sym_nm + ": " + spec.slice(0, 60)
 
     pos = nl + 1
 
@@ -2083,6 +2106,28 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
   ins.k0 = a_op[0]; ins.v0 = a_op[1]
   blk.insts.push(ins)
   [LLOP_VAL, did]
+
+# `llvm.fptosi.sat.i64.*` and `llvm.fptoui.sat.i64.*` are the plain casts here:
+# those already stop at the limits of the type and give 0 for NaN, by the
+# instruction itself on ARM64 and by ll_x64.w on x86-64.
+-> ll_sat_cast_op(intr)
+  if intr == "fptosi.sat.i64.f64" || intr == "fptosi.sat.i64.f32"
+    return :fptosi
+  if intr == "fptoui.sat.i64.f64" || intr == "fptoui.sat.i64.f32"
+    return :fptoui
+  nil
+
+-> ll_intrinsic_inst(dst_id, ret_ty, intr, c_args)
+  cast_op = ll_sat_cast_op(intr)
+  if cast_op != nil
+    ins = LLInst.new(cast_op, dst_id, ret_ty)
+    ins.ty2 = c_args[0][0]
+    ins.k0 = c_args[0][1]; ins.v0 = c_args[0][2]
+    return ins
+  ins = LLInst.new(:intrinsic, dst_id, ret_ty)
+  ins.pred = intr
+  ins.extra = c_args
+  ins
 
 -> ll_emit_icmp_val(fn_ir, blk, pred_sym, ty, a_op, b_op)
   did = fn_ir.alloc_anon_val(LLTY_I1)
@@ -2939,10 +2984,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         c_args[ai] = [aty, ak, ll_scanned_val(fn_ir, mod_info, src, src_ptr, ak, LL_CA[o + 2], LL_CA[o + 3], LL_CA[o + 4], aty)]
         ai += 1
     if is_intr
-      ins = LLInst.new(:intrinsic, dst_id, c_ret_ty)
-      ins.pred = src.slice(LL_SC[10] + 5, LL_SC[11] - 5)
-      ins.extra = c_args
-      return ins
+      return ll_intrinsic_inst(dst_id, c_ret_ty, src.slice(LL_SC[10] + 5, LL_SC[11] - 5), c_args)
     cv = 0
     if cal_k == LLOP_SYM
       if LL_SC[37] == 1 && (cnm == "setjmp" || cnm == "_setjmp" || cnm == "sigsetjmp" || cnm == "_sigsetjmp")
@@ -3897,10 +3939,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
             ai += 1
           if cal_tok.starts_with?("@llvm.")
             intr = cal_tok.slice(6, cal_tok.size() - 6)
-            ins = LLInst.new(:intrinsic, dst_id, c_ret_ty)
-            ins.pred = intr
-            ins.extra = c_args
-            cur_blk.insts.push(ins)
+            cur_blk.insts.push(ll_intrinsic_inst(dst_id, c_ret_ty, intr, c_args))
           else
             if cal_tok.starts_with?("@")
               cnm_rt = ll_clean_sym(cal_tok)

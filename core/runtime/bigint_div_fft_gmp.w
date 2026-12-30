@@ -9167,15 +9167,40 @@ fn __bgmp_square_residue(low) (i64) i64
   base = __bgmp_arg_i64(base_val)
   if base < 2 || base > 62
     __alg_die_as("DomainError", "sizeinbase requires base in 2..62")
-  bits = __bgmp_bit_length_c(a)
-  if bits == 0
+  # The number of digits of |a|, always exact.
+  sc = stack_alloc(24)
+  ap = (ccall_nobox("w_rt_integer_limbs", a ## i64, sc ## i64, (sc + 16) ## i64) ## i64) + 0
+  alen = raw_load_i32(sc, 16)
+  an = alen < 0 ? (0 - alen) : alen
+  if an == 0
     return __rt_box_int(1)
+  hi = raw_load_u64(ap, (an - 1) * 8)
+  bits = (an << 6) - clz(hi)
   if (base & (base - 1)) == 0
     k = ctz(base)
     return __bgmp_from_i64((bits + k - 1) / k)
-  log2_b = __bgmp_f64_log(__bgmp_i64_to_f64_s(base)) * (1.44269504088896340736 ## f64)
-  approx = __bgmp_f64_to_i64(__bgmp_f64_floor(__bgmp_i64_to_f64_s(bits - 1) / log2_b)) + 1
-  __bgmp_from_i64(approx < 1 ? 1 : approx)
+  if an == 1
+    n = 0
+    while hi != 0
+      hi = __rt_udiv64(hi, base)
+      n += 1
+    return __rt_box_int(n)
+  # The leading 64 bits place log(|a|) well within 1e-6 of a digit. Only a
+  # number that close to a power of the base is compared with that power.
+  lz = clz(hi)
+  if lz != 0
+    hi = (hi << lz) | __rt_lshr64(raw_load_u64(ap, (an - 2) * 8), 64 - lz)
+  ln_b = __bgmp_f64_log(__bgmp_i64_to_f64_s(base))
+  ln_a = __bgmp_f64_log(__fft_i64_to_f64_u(hi)) + __bgmp_i64_to_f64_s(bits - 64) * (0.69314718055994530942 ## f64)
+  size = ln_a / ln_b
+  low = __bgmp_f64_to_i64(__bgmp_f64_floor(size - (0.000001 ## f64)))
+  high = __bgmp_f64_to_i64(__bgmp_f64_floor(size + (0.000001 ## f64)))
+  if low != high
+    power = (ccall_nobox("w_pow", __rt_box_int(base) ## i64, __rt_box_int(high) ## i64) ## i64) + 0
+    if __bgmp_cmpabs_c(a, power) < 0
+      high = low
+    __bgmp_temp_release(power, a, a)
+  __bgmp_from_i64(high + 1)
 
 -> __bgmp_trailing_zeros_c(a) (i64) i64
   if __rt_is_bigint?(a) != 0
@@ -10114,9 +10139,16 @@ on !arm64
   raw_store_u32(q, 4, neg != 0 ? (0 - qs) : qs)
   0
 
--> __bgmp_mag_complement_inplace(r, bp, bn, neg) (i64 i64 i64 i64) i64
+# |b| - r in the buffer of r, or in a larger one when r has no room for the
+# words of b: a remainder is only as wide as the dividend or its own value.
+-> __bgmp_mag_complement(r_in, bp, bn, neg) (i64 i64 i64 i64) i64
+  r = r_in
   rsz_s = raw_load_i32(r, 4)
   rn = rsz_s < 0 ? (0 - rsz_s) : rsz_s
+  if __rt_zext32(raw_load_u32(r, 8)) < bn
+    r = (ccall_nobox("w_rt_bigint_alloc_raw_hot", bn ## i64) ## i64) + 0
+    raw_memcpy(r + 16, r_in + 16, rn * 8)
+    ccall_nobox("w_rt_bigint_release", r_in ## i64)
   bw = (ccall_nobox("w_rt_bn_sub_n", (r + 16) ## i64, bp ## i64, (r + 16) ## i64, rn ## i64) ## i64) + 0
   i = rn
   while i < bn
@@ -10128,7 +10160,7 @@ on !arm64
   while nsz > 0 && raw_load_u64(r + 16, (nsz - 1) * 8) == 0
     nsz -= 1
   raw_store_u32(r, 4, (neg != 0 && nsz > 0) ? (0 - nsz) : nsz)
-  0
+  r
 
 -> __bgmp_fdiv(a, b) (i64 i64) i64
   Tungsten.export!("w_bigint_fdiv")
@@ -10158,20 +10190,23 @@ on !arm64
       d = raw_load_u64(bb, 16)
       q = __bdiv_mag_div_single(aa + 16, an, d, tls + 15688)
       rem = raw_load_u64(tls, 15688)
-      raw_store_u32(q, 4, 0 - raw_load_i32(q, 4))
       raw_store_u64(tls, 15696, q)
+      # The magnitude grows before it gets its sign: a quotient of 0 has none.
       if rem != 0
         __bgmp_mag_inc_inplace(tls + 15696)
-      return (ccall_nobox("w_rt_bigint_finish_div1", raw_load_u64(tls, 15696) ## i64) ## i64) + 0
+      q = raw_load_u64(tls, 15696)
+      raw_store_u32(q, 4, 0 - raw_load_i32(q, 4))
+      return (ccall_nobox("w_rt_bigint_finish_div1", q ## i64) ## i64) + 0
     __bdiv_mag_divmod(aa + 16, an, bb + 16, bn, tls + 15696, tls + 15704)
     q = raw_load_u64(tls, 15696)
     r = raw_load_u64(tls, 15704)
     has_rem = raw_load_i32(r, 4) != 0 ? 1 : 0
     ccall_nobox("w_rt_bigint_release", r ## i64)
-    raw_store_u32(q, 4, 0 - raw_load_i32(q, 4))
     if has_rem != 0
       __bgmp_mag_inc_inplace(tls + 15696)
-    return (ccall_nobox("w_rt_bigint_finish_mag_sub", raw_load_u64(tls, 15696) ## i64) ## i64) + 0
+      q = raw_load_u64(tls, 15696)
+    raw_store_u32(q, 4, 0 - raw_load_i32(q, 4))
+    return (ccall_nobox("w_rt_bigint_finish_mag_sub", q ## i64) ## i64) + 0
   sc = raw_malloc(16)
   __bgmp_tdivmod_pair(a, b, sc, sc + 8)
   q_wv = raw_load_u64(sc, 0)
@@ -10217,7 +10252,7 @@ on !arm64
     __bdiv_mag_divmod(aa + 16, an, bb + 16, bn, 0, tls + 15704)
     r = raw_load_u64(tls, 15704)
     if raw_load_i32(r, 4) != 0
-      __bgmp_mag_complement_inplace(r, bb + 16, bn, blen < 0 ? 1 : 0)
+      r = __bgmp_mag_complement(r, bb + 16, bn, blen < 0 ? 1 : 0)
     return (ccall_nobox("w_rt_bigint_finish_mag_sub", r ## i64) ## i64) + 0
   r_wv = __bdiv_mod_any(a, b)
   if __bgmp_val_sign(r_wv) != 0
@@ -10385,7 +10420,7 @@ on !arm64
         __bdiv_mag_divmod(aa + 16, as_n, bb + 16, bs_n, 0, tls + 15704)
         r = raw_load_u64(tls, 15704)
       if raw_load_i32(r, 4) != 0
-        __bgmp_mag_complement_inplace(r, bb + 16, bs_n, 1)
+        r = __bgmp_mag_complement(r, bb + 16, bs_n, 1)
       return (ccall_nobox("w_rt_bigint_finish_mag_sub", r ## i64) ## i64) + 0
   if __bgmp_both_ints?(a, b) != 0
     av = __rt_unbox_int(a)
@@ -10997,12 +11032,15 @@ fn __bdiv_exact_short(np, dp, n, shift) (i64 i64 i64 i64) i64
 
 # The vector funnel normally overlaps its first two blocks for a
 # partial group. An in-place shift must consume each input word once.
+# Shift n words right in place. A longer funnel starts at the high end and
+# would overwrite the word its next group still needs, so go up in groups of
+# at most eight: each reads all of its words before it writes one.
 fn __bgmp_jacobi_shift(p, n, left) (i64 i64 i64) i64
-  groups = n & -8
-  if groups != 0
-    __bi_funnel(p, p, groups, left)
-  tail = p + groups * 8
-  __bi_funnel(tail, tail, n - groups, left)
+  i = 0 ## i64
+  while i + 8 <= n
+    __bi_funnel(p + i * 8, p + i * 8, 8, left)
+    i += 8
+  __bi_funnel(p + i * 8, p + i * 8, n - i, left)
 
 # The rows have opposite sign patterns. Swapping the input columns
 # after an odd number of exchanges restores the GCD kernel's order

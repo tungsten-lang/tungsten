@@ -363,30 +363,12 @@ rescue e
   raised = true
 check("error.constant_norm_needs_positive_norm", raised)
 
-# A code that is NOT constant norm should report so and refuse to bound.
-#
-# BUG: `return` inside a block does not return from the enclosing method in
-# the native interpreter — it is silently discarded and the method falls
-# through — so ConstantNormCode#constant_norm? (core/combinatorics/coding.w,
-# `@vectors.each -> (vector) / return false if ...`) answers `true` for a
-# code with mixed norms interpreted, while compiled answers `false`.
-# Minimal repro (compiled prints false, interpreted prints true):
-#   + Probe
-#     -> new(items)
-#       @items = items
-#     -> all_ones?
-#       @items.each -> (v)
-#         return false if v != 1
-#       true
-#   << Probe.new([1, 2]).all_ones?.to_s
-# Same root cause makes a top-level `f = -> (x) / if .. / return y / z` raise
-# "__SIGNAL__" interpreted. ~40 core methods in combinatorics/ and geometry/
-# use this shape.
+# A code that is NOT constant norm reports so and refuses to bound.
 mixed = ConstantNormCode.new([[1, 0], [1, 1]])
-# check("mixed.not_constant_norm", !mixed.constant_norm?)
-# check("mixed.no_ratio", mixed.maximum_inner_product_ratio == nil)
-# check("mixed.certifies_nothing", !mixed.certifies_maximum_inner_product?(Rational.new(5)))
-# What both engines DO agree on: the vectors that were handed in, and the
+check("mixed.not_constant_norm", !mixed.constant_norm?)
+check("mixed.no_ratio", mixed.maximum_inner_product_ratio == nil)
+check("mixed.certifies_nothing", !mixed.certifies_maximum_inner_product?(Rational.new(5)))
+# It keeps the vectors that were handed in, and the
 # norm-squared taken from the first one.
 check("mixed.size", mixed.size == 2)
 check("mixed.norm_squared_from_first", mixed.norm_squared == 1)

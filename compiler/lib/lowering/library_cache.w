@@ -161,6 +161,7 @@ incremental_library_cache_state = {
   snapshot[:freezes] = mod[:freezes]
   snapshot[:ranges_passed] = mod[:ranges_passed]
   snapshot[:uses_argv] = mod[:uses_argv]
+  snapshot[:kept_blocks] = kept_block_rows(mod)
   snapshot
 
 # Float constants are kept as their literal's node.

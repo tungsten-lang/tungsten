@@ -44,11 +44,9 @@ check("hole is not a finite number", one != 1)
 # check("odd division rounds up", (one / 2).to_s == "1 hole")
 # BUG: `1 hole - 2 holes` is -1 hole instead of raising "negative count of holes is undefined" (both engines)
 # check("negative count raises", raised_by(-> () one - 2 holes))
-# BUG: `1 hole == 1 hole` is false (both engines); Hole#== compares counts
-# check("== same count", one == 1 hole)
+check("== same count", one == 1 hole)
 # BUG: hash differs for equal hole counts (both engines)
 # check("hash", one.hash == (1 hole).hash)
-# BUG: `(1 hole) <=> 5` raises "expected int, got object/domain" (uncatchable) instead of returning nil
-# check("<=> non-hole is nil", (one <=> 5) == nil)
+check("<=> non-hole is nil", (one <=> 5) == nil)
 
 << "ALL PASS hole_spec ([passed.load()] checks)"

@@ -4625,7 +4625,7 @@ fn w_gfx_fit_full_height(window_v) (i64) i64
   vw = raw_load_f64(vf, 16)
   cw = raw_load_f64(cur, 16)
   w = cw > vw ? vw : cw
-  x = raw_load_f64(vf, 0) + ((vw - w) * ~0.5).floor()
+  x = raw_load_f64(vf, 0) + (((vw - w) * ~0.5).floor() ## i64)
   ffi_call_2i_4d_1i(msg_fp, win, __mg_sel(wvalue_bits("setFrame:display:")), raw_f64_to_bits(x), raw_load_u64(vf, 8) ## i64, raw_f64_to_bits(w), raw_load_u64(vf, 24) ## i64, 1)
   __gfx_fit_drawable(gw)
   __gfx_push_resize(gw)

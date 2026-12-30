@@ -36,10 +36,7 @@ check("to_s", nil.to_s == "")
 check("to_s size", nil.to_s.size == 0)
 check("inspect", nil.inspect == "nil")
 
-# BUG: string interpolation of nil uses `inspect` interpreted ("anilb") but `to_s` compiled ("ab").
-# Nil#to_s is "" so the compiled result is the correct one.
-# Repro: printf 'x = nil\n<< "a[x]b"\n' > /tmp/n.w && bin/tungsten run --interpret /tmp/n.w  # anilb
-# check("interpolates as empty", "a[nil]b" == "ab")
+check("interpolates as empty", "a[nil]b" == "ab")
 
 # BUG: Nil#& is declared to return false but `nil & true` raises "bitwise operation requires integer arguments" (both engines)
 # check("& is false", (nil & true) == false)

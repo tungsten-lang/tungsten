@@ -12,6 +12,7 @@ module Tungsten::AST
     attr_accessor :obj, :name, :args, :block, :target_def, :default
 
     attr_accessor :has_parens
+    attr_accessor :safe # `obj&.name`: nil for a nil receiver
     attr_accessor :cached_env, :cached_slot
     attr_accessor :cached_layout_shape
     attr_accessor :cached_miss_shape
@@ -65,10 +66,16 @@ module Tungsten::AST
 
       @name_column_number = column
       @has_parens = parens
+      @safe = false
+    end
+
+    # The same call written on self.
+    def self_call
+      @self_call ||= Call.new(Self.new, name, args, block).copy_location_from(self)
     end
 
     def eval_in(interp)
-      interp.visit_call(self)
+      @block ? interp.visit_block_call(self) : interp.visit_call(self)
     end
 
     def children
@@ -88,6 +95,7 @@ module Tungsten::AST
     def ==(other)
       super && other.obj   == obj &&
                other.name  == name &&
+               other.safe  == safe &&
                other.args  == args &&
                other.block == block
     end
@@ -95,6 +103,7 @@ module Tungsten::AST
     def clone
       self.class.new(obj.clone, name, args.map(&:clone), block.clone).tap do |node|
         node.location = location
+        node.safe = safe
       end
     end
 

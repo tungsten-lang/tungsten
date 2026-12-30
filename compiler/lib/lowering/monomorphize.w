@@ -301,7 +301,7 @@
   if !is_ast_node?(node)
     return nil
   k = ast_kind(node)
-  if k in (:int :string :symbol :bool :nil_val :float :var :ivar :cvar :gvar :self_ref :class_ref :break :next :param)
+  if k in (:int :string :symbol :bool :nil_val :float :var :ivar :cvar :gvar :self_ref :class_ref :break :param)
     return nil
   if k == :method_def || k == :fn_def
     sp = skip_paths != nil ? ast_get(node, :source_path) : nil
@@ -384,7 +384,7 @@
         i += 1
     return nil
   k = ast_kind(node)
-  if k in (:int :string :symbol :bool :nil_val :float :ivar :cvar :gvar :self_ref :class_ref :break :next :param)
+  if k in (:int :string :symbol :bool :nil_val :float :ivar :cvar :gvar :self_ref :class_ref :break :param)
     return nil
   # A nested definition opens its own scope and cannot see this frame's locals.
   if k == :method_def || k == :fn_def
@@ -1316,7 +1316,7 @@
   # Yield-substitution binds the block param to a callee local — one slot.
   # A body that creates an escaping closure (go / bare lambda / Thread.new)
   # capturing it would alias the last yielded value; keep the closure path.
-  if block_spawns_escaping_closure?(block)
+  if block_spawns_escaping_closure?(ctx, block)
     return false
   block_has_unsafe_jumps?(body[0]) == false
 
@@ -2608,7 +2608,7 @@
   if !is_ast_node?(node)
     return nil
   nk = ast_kind(node)
-  if nk in (:int :string :symbol :bool :nil_val :float :var :ivar :cvar :gvar :self_ref :class_ref :break :next :param)
+  if nk in (:int :string :symbol :bool :nil_val :float :var :ivar :cvar :gvar :self_ref :class_ref :break :param)
     return nil
   if nk == :call && node.name == "new" && node.receiver != nil && ast_kind(node.receiver) == :class_ref && node.receiver.name == "SmallArray"
     ta = node.type_args

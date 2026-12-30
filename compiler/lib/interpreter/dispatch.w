@@ -68,7 +68,7 @@
         return -1
       if recv > other
         return 1
-      return recv == other ? 0 : nil
+      return recv == other || recv >= other ? 0 : nil
 
     # Universal: .class returns the class object; .class_name returns
     # the class name string. Mirrors the compiled-path intercept in
@@ -79,20 +79,20 @@
     if name == "class_name" && args.size() == 0
       if type(recv) == "Hash" && recv.has_key?(:rt) && recv[:rt] == :class
         return "Class"
-      if type(recv) == "Hash" && recv.has_key?(:rt) && recv[:rt] == :object
-        return recv[:w_class][:name]
-      return type(recv)
+      return w_type_name(recv)
     if name == "class" && args.size() == 0
       if type(recv) == "Hash" && recv.has_key?(:rt) && recv[:rt] == :class
         return class_class_singleton()
       if type(recv) == "Hash" && recv.has_key?(:rt) && recv[:rt] == :object
         return recv[:w_class]
-      cname = type(recv)
+      cname = w_type_name(recv)
       if @classes.has_key?(cname)
         return @classes[cname]
       stub = {rt: :class, name: cname, methods: {}, method_overloads: {}, class_methods: {}, class_method_overloads: {}, parent: nil}
       @classes[cname] = stub
       return stub
+    if name == "inspect" && args.size() == 0 && (recv == nil || recv == true || recv == false)
+      return recv == nil ? "nil" : recv.to_s()
     # `.name` on a class returns its name string (Integer.name -> "Integer").
     if name == "name" && args.size() == 0 && type(recv) == "Hash" && recv.has_key?(:rt) && recv[:rt] == :class
       return recv[:name]
@@ -139,7 +139,7 @@
           raise "Thread.new requires a block"
         result = call_block0(block)
         return {rt: :object, w_class: recv, ivars: {"@__thread_result" => result, "@__thread_alive" => false, "@__thread_killed" => false}}
-      return instantiate(recv, args, env)
+      return instantiate(recv, args, env, block)
 
     # Method on object
     if type(recv) == "Hash" && recv.has_key?(:rt) && recv[:rt] == :object
@@ -191,6 +191,9 @@
     # Give those class methods first refusal before falling back to boot
     # builtins so traits such as Enumerable participate for primitive arrays.
     primitive_class = nil
+    # `text.slice(1..3)` is `text[1..3]`; a range is no runtime value here.
+    if name == "slice" && args.size() == 1 && type(recv) == "String" && type(args[0]) == "Hash" && args[0][:rt] == :range
+      return ccall("w_string_slice_range", recv, args[0][:from], args[0][:to], args[0][:exclusive] == true)
     # Compiled String and Symbol values share dispatch key 0xF9, so the source
     # String methods are also Symbol#to_s/#empty?/#size/#length. The tree walker
     # ordinarily distinguishes host Symbols from Strings; route these shared
@@ -374,7 +377,9 @@
       # engines.
       if primitive_class[:name] == "String" && name == "lchs"
         return ccall("w_method_call", recv, "lchs", args)
-      if primitive_class[:name] == "String" && name in ("=~" "match?") && args.size() == 1
+      if primitive_class[:name] in ("String" "Symbol") && name in ("=~" "match?") && args.size() == 1
+        if !pattern_value?(args[0])
+          raise_typed("TypeError", "no implicit conversion of " + w_type_name(args[0]) + " into Regex")
         return dispatch_method(args[0], "=~", [recv], nil, env)
 
     # Range methods
@@ -409,25 +414,9 @@
             linear[0].set(linear[1], linear[0].get(linear[1]) + linear[2] * iterations)
             return nil
         reuse_env = reusable_block_environment(block)
-        if block_can_break?(block)
-          while unbounded || i < limit
-            begin
-              call_block1(block, i, reuse_env)
-            rescue err
-              if err == "__SIGNAL__" && @signal[:type] == :break
-                @signal[:type] = nil
-                break
-              elsif err == "__SIGNAL__" && @signal[:type] == :next
-                @signal[:type] = nil
-              else
-                raise err
-            i = i + 1
-        else
-          # call_block1 owns `next`; without a syntactic non-local break this
-          # second handler only rethrows ordinary errors, so omit it entirely.
-          while unbounded || i < limit
-            call_block1(block, i, reuse_env)
-            i = i + 1
+        while unbounded || i < limit
+          call_block1(block, i, reuse_env)
+          i = i + 1
         return nil
       if name == "step" && args.size() == 1
         raise "cannot call .step on unbounded range" if unbounded
@@ -435,23 +424,9 @@
           i = from
           limit = excl ? to : to + 1
           reuse_env = reusable_block_environment(block)
-          if block_can_break?(block)
-            while i < limit
-              begin
-                call_block1(block, i, reuse_env)
-              rescue err
-                if err == "__SIGNAL__" && @signal[:type] == :break
-                  @signal[:type] = nil
-                  break
-                elsif err == "__SIGNAL__" && @signal[:type] == :next
-                  @signal[:type] = nil
-                else
-                  raise err
-              i += args[0]
-          else
-            while i < limit
-              call_block1(block, i, reuse_env)
-              i += args[0]
+          while i < limit
+            call_block1(block, i, reuse_env)
+            i += args[0]
           return nil
         return eval_range_step(recv, args[0])
       if name == "map" && block != nil
@@ -525,8 +500,11 @@
       # dispatch; call the same helper here so the engines cannot drift.
       if type(recv) == "String" && args.size() == 1
         sidx = args[0]
-        if type(sidx) == "Hash" && sidx.has_key?(:rt) && sidx[:rt] == :range
-          return ccall("w_string_slice_range", recv, sidx[:from], sidx[:to], sidx[:exclusive] == true)
+        if type(sidx) == "Hash" && sidx.has_key?(:rt)
+          if sidx[:rt] == :range
+            return ccall("w_string_slice_range", recv, sidx[:from], sidx[:to], sidx[:exclusive] == true)
+          if pattern_value?(sidx)
+            return dispatch_method(sidx, "slice", [recv], nil, env)
       return recv[args[0]]
     if name == "\[]="
       recv[args[0]] = args[1]
@@ -749,19 +727,28 @@
       return nil
     lookup_method(w_class, name, argc, has_block, args)
 
+  # The text in an argument of a text method; w_text_argument in the runtime.
+  -> text_argument(value)
+    kind = type(value)
+    return value if kind == "String"
+    return value.to_s() if kind in ("Symbol" "Char")
+    raise_typed("TypeError", "no implicit conversion of " + w_type_name(value) + " into String")
+
   -> w_type_name(value)
     if value == nil
       return "Nil"
     t = type(value)
     if t == "Hash" && value.has_key?(:rt)
       if value[:rt] == :class
-        return value[:name]
+        return "Class"
       if value[:rt] == :object
         return value[:w_class][:name]
       # `(1..2)` is stored as {rt: :range, ...}. type() reports the
       # language class, matching the runtime's g_tn_range.
       if value[:rt] == :range
         return "Range"
+    if t == "Array" && closure?(value)
+      return "Closure"
     t
 
   # Resolve the .w source FILE that defines `class_name` (REPL introspection,
@@ -1003,6 +990,30 @@
       return true
     false
 
+  # A trailing default makes a method callable at every smaller arity down to
+  # its last required parameter. That range counts in the subclass before an
+  # ancestor's exact arity, and so does a method whose block was not given.
+  -> overload_in_range(overloads, argc, has_block)
+    without_block = nil
+    i = overloads.size() - 1
+    while i >= 0
+      m = overloads[i]
+      takes_block = method_takes_block?(m)
+      declared = m[:params].size()
+      if takes_block
+        declared -= 1
+      minimum = declared
+      pi = declared - 1
+      while pi >= 0 && ast_get(m[:params][pi], :default) != nil
+        minimum -= 1
+        pi -= 1
+      if argc >= minimum && argc <= declared
+        if takes_block == has_block
+          return m
+        without_block = m if takes_block && without_block == nil
+      i -= 1
+    without_block
+
   -> lookup_method_exact_arity(w_class, name, argc, has_block = false, args = nil)
     if w_class == nil
       return nil
@@ -1042,24 +1053,9 @@
         if overloads[i][:params].size() == argc
           return overloads[i]
         i -= 1
-      # A trailing default makes the method callable at every smaller arity
-      # down to its last required parameter. Resolve that compatible range in
-      # the subclass before walking to an ancestor's exact-arity method.
-      i = overloads.size() - 1
-      while i >= 0
-        m = overloads[i]
-        takes_block = method_takes_block?(m)
-        declared = m[:params].size()
-        if takes_block
-          declared -= 1
-        minimum = declared
-        pi = declared - 1
-        while pi >= 0 && ast_get(m[:params][pi], :default) != nil
-          minimum -= 1
-          pi -= 1
-        if takes_block == has_block && argc >= minimum && argc <= declared
-          return m
-        i -= 1
+      m = overload_in_range(overloads, argc, has_block)
+      if m != nil
+        return m
     lookup_method_exact_arity(w_class[:superclass], name, argc, has_block, args)
 
   -> lookup_method_fallback(w_class, name)
@@ -1109,21 +1105,9 @@
         if declared == argc && takes_block == has_block
           return method
         i -= 1
-      i = overloads.size() - 1
-      while i >= 0
-        method = overloads[i]
-        takes_block = method_takes_block?(method)
-        declared = method[:params].size()
-        if takes_block
-          declared -= 1
-        minimum = declared
-        pi = declared - 1
-        while pi >= 0 && ast_get(method[:params][pi], :default) != nil
-          minimum -= 1
-          pi -= 1
-        if takes_block == has_block && argc >= minimum && argc <= declared
-          return method
-        i -= 1
+      method = overload_in_range(overloads, argc, has_block)
+      if method != nil
+        return method
     lookup_class_method_exact_arity(w_class[:superclass], name, argc, has_block, args)
 
   -> lookup_class_method_fallback(w_class, name)
@@ -1437,9 +1421,16 @@
           value = block
 
         if m_param_types != nil && i < m_param_types.size() && value != nil
-          value = coerce_machine_param_value(value, "" + m_param_types[i].to_s())
-
-        method_env.define(ast_get(param, :name), value)
+          pt_name = "" + m_param_types[i].to_s()
+          value = coerce_machine_param_value(value, pt_name)
+          method_env.define(ast_get(param, :name), value)
+          # The declared width stays with the parameter, as with a local of
+          # that type: operators on it and assignments to it wrap there.
+          if pt_name in ("u64" "i64" "u128" "i128")
+            method_env.set_hint(ast_get(param, :name), pt_name)
+            @machine_hints_seen = true
+        else
+          method_env.define(ast_get(param, :name), value)
 
         # A closure bound to a block param must also serve `yield` /
         # `&(...)` inside the body when it arrived positionally (no
@@ -1466,6 +1457,8 @@
           result = @signal[:value]
           @signal[:type] = nil
           @signal[:frame_id] = nil
+        elsif stray_transfer?(err)
+          pending_error = stray_transfer_error()
         else
           # Defer the re-raise until the method's rescue frame has been fully
           # popped. Re-raising from inside this rescue could target the same
@@ -1666,8 +1659,8 @@
       begin
         result = evaluate_body(ast_get(blk_node, :body), block_env)
       rescue err
-        if err == "__SIGNAL__" && @signal[:type] == :next
-          @signal[:type] = nil
+        if block_done?(err, block_data)
+          result = @signal[:value]
         else
           pending_error = err
       ensure
@@ -1729,8 +1722,8 @@
       begin
         result = evaluate_body(ast_get(blk_node, :body), block_env)
       rescue err
-        if err == "__SIGNAL__" && @signal[:type] == :next
-          @signal[:type] = nil
+        if block_done?(err, block_data)
+          result = @signal[:value]
         else
           pending_error = err
       ensure
@@ -1795,8 +1788,8 @@
       begin
         result = evaluate_body(ast_get(blk_node, :body), block_env)
       rescue err
-        if err == "__SIGNAL__" && @signal[:type] == :next
-          @signal[:type] = nil
+        if block_done?(err, block_data)
+          result = @signal[:value]
         else
           pending_error = err
       ensure

@@ -56,8 +56,7 @@ check("ms and s compare", 2s500ms == 2500ms)
 # check("to_s keeps days", 1d2h30m.to_s == "1d2h30m")
 # BUG: `2s500ms.to_s` is "2.500s"; documented compact form is "2s500ms"
 # check("to_s seconds and ms", 2s500ms.to_s == "2s500ms")
-# BUG: interpreter renders `1ns` as "-1688849.860s" (compiled prints "1ns")
-# check("to_s nanoseconds", 1ns.to_s == "1ns")
+check("to_s nanoseconds", 1ns.to_s == "1ns")
 # BUG: Duration * Numeric raises "expected int, got duration" (uncatchable) on both engines
 # check("scale", (1h0m * 2).to_s == "2h")
 # BUG: Duration / Numeric and Duration / Duration raise "expected int, got duration" on both engines

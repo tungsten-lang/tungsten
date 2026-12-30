@@ -216,6 +216,9 @@ trait Enumerable
     __enumerable_each_until(consumer)
     answer
 
+  -> none?
+    !any?
+
   -> none?/&
     pairs = __enumerable_yields_pair?
     answer = true

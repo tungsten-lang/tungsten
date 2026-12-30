@@ -13,7 +13,8 @@
     u8  heap_owned
     u8  on_stack
     u8  discard_error
-    u8[5] _pad
+    u8  runs_ensure
+    u8[4] _pad
 
 # Tail of WBlockReturnFrame immediately after `jmp_buf buf`.
 + WBlockReturnTail
@@ -141,6 +142,7 @@ fn w_exception_frame_push(frame) (i64) i64
   ft$heap_owned = 0
   ft$on_stack = 1
   ft$discard_error = 0
+  ft$runs_ensure = 0
   ccall_nobox("__rt_exc_stack_set", frame)
   0
 
@@ -164,6 +166,15 @@ fn w_exception_push_discard() i64
   Tungsten.inline!
   frame = w_exception_push()
   WExceptionFrameTail.at(frame + __jmpbuf_bytes())$discard_error = 1
+  frame
+
+# A frame whose handler runs an `ensure` body. A `return` or `break` out of a
+# block stops there on its way out (__leave_to).
+fn w_exception_push_ensure() i64
+  Tungsten.export!("w_exception_push_ensure", "ptr")
+  Tungsten.inline!
+  frame = w_exception_push()
+  WExceptionFrameTail.at(frame + __jmpbuf_bytes())$runs_ensure = 1
   frame
 
 fn w_exception_wants_error() i64
@@ -546,6 +557,7 @@ fn w_reraise(msg) (i64) i64
   Tungsten.export!("w_reraise", "void")
   Tungsten.cold!
   Tungsten.noinline!
+  w_leave_again(msg)
   tls = WRtCoreTls.at(__rt_tls())
   if msg != 0 && (tls$loc_error ## i64) != msg
     # another error was raised and caught in between
@@ -612,7 +624,7 @@ fn __raise(msg) (i64) i64
 -> w_raise_cstr_msg(msg_str) i64
   Tungsten.cold!
   Tungsten.noinline!
-  raise msg_str
+  __raise_tagged(wvalue_bits(msg_str))
   0
 
 fn w_raise_discardable_cstr(cstr_ptr) (i64) i64
@@ -620,7 +632,7 @@ fn w_raise_discardable_cstr(cstr_ptr) (i64) i64
   Tungsten.cold!
   if w_exception_wants_error() == 0
     return w_raise(0)
-  w_raise(w_string(cstr_ptr))
+  __raise_tagged(w_string(cstr_ptr))
 
 # ---- Non-Local Block Return ----
 
@@ -638,7 +650,9 @@ fn w_block_return_push() i64
   frame = __gc_buffer_alloc(owner, jb + 40, true)
   bt = WBlockReturnTail.at(frame + jb)
   bt$mapped = owner != 0 ? 1 : 0
-  bt$gen = 1
+  count = (tls$block_return_count ## i64) + 1
+  tls$block_return_count = count ## u64
+  bt$gen = count ## u32
   bt$prev = tls$block_return_stack
   es = ccall_nobox("__rt_exc_stack_get")
   bt$exception_stack = es ## u64
@@ -692,31 +706,60 @@ fn w_block_return_signal(buf_bits, val) (i64, i64) i64
   Tungsten.export!("w_block_return_signal", "void(i64,i64)")
   Tungsten.cold!
   if buf_bits == 0
-    return w_raise_cstr_msg("RuntimeError: unexpected return from block")
+    return w_raise_error_value(wvalue_bits("RuntimeError"), wvalue_bits("unexpected return from block"))
   jb = __jmpbuf_bytes()
   tls_addr = __rt_tls()
   tls = WRtCoreTls.at(tls_addr)
+  # The frame of a function that has returned is released, and its memory may
+  # serve another one by now. So look for it among this thread's frames and
+  # compare the number it had (w_block_return_bits).
   tag = ((buf_bits ## u64) >> 48) ## i64
   target = buf_bits & 0xFFFF_FFFF_FFFF
-  tt = WBlockReturnTail.at(target + jb)
-  if tt$active == 0 || (tag != 0 && tag != ((tt$gen ## i64) & 0xFFFF))
-    return w_raise_cstr_msg("RuntimeError: cannot return from block after enclosing function has exited")
   f = tls$block_return_stack ## i64
   while f != 0 && f != target
     f = WBlockReturnTail.at(f + jb)$prev ## i64
-  if f == 0
-    return w_raise_cstr_msg("RuntimeError: block return target is no longer active")
+  if f == 0 || ((WBlockReturnTail.at(f + jb)$gen ## i64) & 0xFFFF) != tag
+    return w_raise_error_value(wvalue_bits("RuntimeError"), wvalue_bits("cannot return from block after enclosing function has exited"))
+  tt = WBlockReturnTail.at(target + jb)
+  tt$val = val ## u64
+  __leave_to(target)
+
+# Leave every frame above `target` and go on there. Handlers in between that
+# run an `ensure` come first: each is entered as for an error, with an exit
+# mark in its place (tag 0xFFF7, which no value has), and passes the mark on
+# through w_leave_again when its body is done. Handlers that only rescue are
+# dropped.
+fn __leave_to(target) (i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  jb = __jmpbuf_bytes()
+  tls_addr = __rt_tls()
+  tls = WRtCoreTls.at(tls_addr)
+  tt = WBlockReturnTail.at(target + jb)
+  target_es = tt$exception_stack ## i64
+  es = ccall_nobox("__rt_exc_stack_get") ## i64
+  while es != target_es && es != 0
+    if WExceptionFrameTail.at(es + jb)$runs_ensure != 0
+      return __raise((0xFFF7_0000_0000_0000 ## i64) | target)
+    w_exception_pop()
+    es = ccall_nobox("__rt_exc_stack_get") ## i64
   while tls$block_return_stack != 0 && (tls$block_return_stack ## i64) != target
     cur = tls$block_return_stack ## i64
     __br_deactivate(tls_addr, jb, cur)
     tls$block_return_stack = WBlockReturnTail.at(cur + jb)$prev
     __br_free(cur, jb)
-  target_es = tt$exception_stack ## i64
-  while ccall_nobox("__rt_exc_stack_get") != target_es && ccall_nobox("__rt_exc_stack_get") != 0
-    w_exception_pop()
   __cleanup_unwind_to(tls_addr, tt$cleanup_depth ## i64)
-  tt$val = val ## u64
   _longjmp(target, 1)
+  0
+
+# What a handler caught: an error, for which this does nothing, or the mark of
+# an exit that has to go on.
+fn w_leave_again(err) (i64) i64
+  Tungsten.export!("w_leave_again", "void")
+  Tungsten.cold!
+  Tungsten.noinline!
+  if ((err ## u64) >> 48) == 0xFFF7
+    __leave_to(err & 0xFFFF_FFFF_FFFF)
   0
 
 fn w_enable_catchable_die() i64
@@ -2046,7 +2089,27 @@ fn w_raise_cstr_msg_ptr(msg_cstr) (i64) i64
   Tungsten.cold!
   if msg_cstr == 0
     w_raise(wvalue_bits("RuntimeError"))
-  w_raise(w_string(msg_cstr))
+  __raise_tagged(w_string(msg_cstr))
+
+# "TypeError: ..." raises a TypeError, so that a typed rescue finds it. A name
+# that is no class stays in the text.
+fn __raise_tagged(msg) (i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  buf = stack_alloc(8)
+  at = stack_alloc(8)
+  n = __str_ptr_len_fast(msg, ((msg ## u64) >> 1) & 7, buf, at)
+  p = ptr_load_u64(at) ## i64
+  i = 0
+  while i < n && i < 32 && (raw_load_u8(p, i) | 32) >= 97 && (raw_load_u8(p, i) | 32) <= 122
+    i += 1
+  if i >= 6 && i + 2 < n && raw_load_u8(p, i) == 58 && raw_load_u8(p, i + 1) == 32
+    klass = ccall_nobox("w_class_by_name", w_string_slice_raw(msg, 0, i)) ## i64
+    if klass != 0
+      arg_slot = stack_alloc(8)
+      raw_store_u64(arg_slot, 0, w_string_slice_raw(msg, i + 2, n - i - 2))
+      return w_raise(w_method_call_fast(klass, wvalue_bits("new"), arg_slot, 1))
+  w_raise(msg)
 
 fn w_typed_index_error(index, size) (i64, i64) i64
   Tungsten.export!("w_typed_index_error", "void(i64,i64)")

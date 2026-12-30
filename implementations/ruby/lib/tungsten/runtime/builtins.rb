@@ -463,12 +463,60 @@ module Tungsten
         "ruby #{RUBY_VERSION}p#{RUBY_PATCHLEVEL} #{runtime_stamp}"
       end
 
-      def self.stable_to_i(value)
-        return value.to_i unless value.is_a?(Float) && value.finite?
+      # Method builtins that pass the call on to a method of the Ruby value.
+      # A value without that method has no such builtin: 5.min(3) is Number#min
+      # of core/number.w, not Array's.
+      RUBY_METHOD_BEHIND = %w[
+        abs all? any? ceil chars clamp compact count delete downcase drop each each_with_index empty? even? fetch find
+        first flat_map flatten floor infinite? join key? keys last map max merge min negative? none? nonzero? odd? pop positive? push
+        include? index length reduce reject reverse rindex rotate rotate! round scan select shift shuffle shuffle! size
+        slice sort sort! split strip sum take times to_f to_i to_regex truncate uniq unshift values zero? zip
+      ].to_h { |name| [ name, name ] }.merge(
+        "negate" => "abs", "starts_with?" => "start_with?", "ends_with?" => "end_with?", "includes?" => "include?", "has_key?" => "key?",
+        "map_with_index" => "each_with_index", "uniq_by" => "uniq", "stable_sort" => "sort", "mergesort!" => "sort!",
+        "mean" => "sum", "stdev" => "inject", "variance" => "inject", "median" => "sort"
+      ).freeze
 
-        nearest = value.round
-        tolerance = Float::EPSILON * [value.abs, nearest.abs, 1.0].max * 8
-        (value - nearest).abs <= tolerance ? nearest : value.to_i
+      # The builtins that take a Symbol as the text of its name.
+      TEXT_METHODS = %w[
+        count delete gsub include? includes? index replace rindex scan split sub to_regex
+      ].to_h { |name| [ name, true ] }.freeze
+
+      # The builtins that only a text has, with the numbers of their arguments
+      # and the method of TextMethods behind them.
+      TEXT_ONLY_METHODS = {
+        "split_once" => [ 1, :text_split_once ], "rsplit_once" => [ 1, :text_rsplit_once ],
+        "partition" => [ 1, :text_partition ], "rpartition" => [ 1, :text_rpartition ],
+        "squeeze" => [ 0..1, :text_squeeze ], "tr" => [ 2, :text_tr ], "chomp" => [ 0..1, :text_chomp ],
+        "delete_prefix" => [ 1, :text_delete_prefix ], "delete_suffix" => [ 1, :text_delete_suffix ],
+        "remove_prefix" => [ 1, :text_delete_prefix ], "remove_suffix" => [ 1, :text_delete_suffix ],
+        "strip_prefix" => [ 1, :text_delete_prefix ], "strip_suffix" => [ 1, :text_delete_suffix ],
+        "prepend" => [ 1, :text_prepend ], "concat" => [ 1, :text_append ], "append" => [ 1, :text_append ],
+        "match?" => [ 1, :text_match? ]
+      }.freeze
+
+      # The iterators of a text and Ruby's name for them.
+      TEXT_ITERATORS = {
+        "each_byte" => :each_byte, "each_codepoint" => :each_codepoint, "each_character" => :each_char,
+        "each_grapheme" => :each_grapheme_cluster, "each_line" => :each_line
+      }.freeze
+
+      def self.applies?(recv, name)
+        return false if recv.is_a?(Regex)
+        return [ nil, true, false ].include?(recv) if name == "inspect"
+        return text?(recv) if TEXT_ONLY_METHODS.key?(name) || TEXT_ITERATORS.key?(name)
+        return true if text?(recv) && TEXT_METHODS.key?(name)
+
+        behind = RUBY_METHOD_BEHIND[name]
+        behind.nil? || recv.respond_to?(behind)
+      end
+
+      def self.text?(recv)
+        recv.is_a?(::String) || recv.is_a?(::Symbol)
+      end
+
+      def self.fraction?(recv)
+        recv.is_a?(::Float) || recv.is_a?(::BigDecimal)
       end
 
       def self.setup(interpreter, sandbox: false)
@@ -478,12 +526,12 @@ module Tungsten
 
       def self.register_free_functions(interpreter, sandbox: false)
         interpreter.define_builtin("puts") do |_recv, args, _block|
-          args.each { |a| $stdout.puts(a.nil? ? "nil" : a.to_s) }
+          args.each { |a| $stdout.puts(interpreter.value_to_s(a)) }
           nil
         end
 
         interpreter.define_builtin("print") do |_recv, args, _block|
-          args.each { |a| $stdout.print(a.nil? ? "nil" : a.to_s) }
+          args.each { |a| $stdout.print(interpreter.value_to_s(a)) }
           nil
         end
 
@@ -1057,10 +1105,14 @@ module Tungsten
           nil
         end
 
-        interpreter.define_builtin("type") do |_recv, args, _block|
+        interpreter.define_builtin("type") do |_recv, args, block|
+          next "Closure" if args.empty? && block # a lambda in last place came as the block
+
           value = args[0]
           case value
           when Runtime::WObject then value.w_class.name
+          when Runtime::WClass then "Class"
+          when AST::Def, AST::Block then "Closure"
           when Runtime::WireSequence then "Array"
           when Runtime::PackedNode, Runtime::WireRecord then "WValue"
           when Tungsten::ByteArray then "ByteArray"
@@ -1356,14 +1408,6 @@ module Tungsten
         end
       end
 
-      # String#replace and #gsub. The replacement is literal on every engine:
-      # Ruby's two-argument gsub would read \', \1, ... in it as references.
-      def self.replace_all(text, pattern, replacement)
-        pattern = pattern.to_s if pattern.is_a?(Symbol)
-        literal = replacement.to_s
-        text.gsub(pattern) { literal }
-      end
-
       def self.register_method_builtins(interpreter)
         interpreter.define_method_builtin("type") do |recv, _args, _block|
           case recv
@@ -1508,37 +1552,29 @@ module Tungsten
         end
 
         interpreter.define_method_builtin("starts_with?") do |recv, args, _block|
-          recv.start_with?(*args)
+          text?(recv) ? interpreter.text_starts_with?(recv, args) : recv.start_with?(*args)
         end
 
         interpreter.define_method_builtin("ends_with?") do |recv, args, _block|
-          recv.end_with?(*args)
+          text?(recv) ? interpreter.text_ends_with?(recv, args) : recv.end_with?(*args)
         end
 
         interpreter.define_method_builtin("replace") do |recv, args, _block|
-          replace_all(recv, args[0], args[1])
+          interpreter.text_replace_all(recv, args[0], args[1])
         end
 
-        interpreter.define_method_builtin("gsub") do |recv, args, block|
-          if recv.is_a?(Regexp)
-            args[0].to_s.gsub(recv) { args[1].to_s }
-          elsif block
-            recv.gsub(args[0]) { |m| block.call(m) }
-          else
-            replace_all(recv, args[0], args[1])
-          end
+        interpreter.define_method_builtin("gsub") do |recv, args, _block|
+          interpreter.check_arity!("gsub", args.size, 2)
+          interpreter.text_replace_all(recv, args[0], args[1])
         end
 
-        interpreter.define_method_builtin("sub") do |recv, args, block|
-          if recv.is_a?(Regexp)
-            args[0].to_s.sub(recv) { args[1].to_s }
-          elsif block
-            recv.to_s.sub(args[0]) { |m| block.call(m) }
-          elsif args[0].is_a?(String) || args[0].is_a?(Symbol)
-            recv.to_s.sub(args[0].to_s) { args[1].to_s }
-          else
-            recv.to_s.sub(args[0]) { args[1].to_s }
-          end
+        interpreter.define_method_builtin("sub") do |recv, args, _block|
+          interpreter.check_arity!("sub", args.size, 2)
+          interpreter.text_replace_first(recv, args[0], args[1])
+        end
+
+        interpreter.define_method_builtin("scan") do |recv, args, _block|
+          text?(recv) ? interpreter.text_scan(recv, args[0]) : recv.scan(*args)
         end
 
         interpreter.define_method_builtin("map_with_index") do |recv, args, block|
@@ -1610,14 +1646,25 @@ module Tungsten
           end
         end
 
-        interpreter.define_method_builtin("each_grapheme") do |recv, args, block|
-          clusters = if args.empty?
-            recv.to_s.each_grapheme_cluster.to_a
-          else
-            call_string_w_method.call("graphemes", recv, args, nil)
+        # Without a block they answer a lazy view, core/string_enumerators.w.
+        TEXT_ITERATORS.each do |name, iterator|
+          interpreter.define_method_builtin(name) do |recv, args, block|
+            interpreter.check_arity!(name, args.size, 0)
+            next call_string_w_method.call(name, recv.to_s, args, nil) unless block
+
+            recv.to_s.public_send(iterator, &block)
+            recv
           end
-          clusters.each { |g| block.call(g) } if block
-          recv
+        end
+
+        # StringBytes#to_a; core's source reads the native layout of a String.
+        interpreter.define_method_builtin("__bytes_array") { |recv, _args, _block| recv.bytes }
+
+        TEXT_ONLY_METHODS.each do |name, (count, text_method)|
+          interpreter.define_method_builtin(name) do |recv, args, _block|
+            interpreter.check_arity!(name, args.size, count)
+            interpreter.public_send(text_method, recv, *args)
+          end
         end
 
         interpreter.define_method_builtin("nfc") do |recv, args, block|
@@ -1791,17 +1838,26 @@ module Tungsten
         end
 
         interpreter.define_method_builtin("split") do |recv, args, _block|
-          args.empty? ? recv.split : recv.split(args[0])
+          next recv.split(*args) unless text?(recv)
+
+          interpreter.check_arity!("split", args.size, 0..1)
+          interpreter.text_split(recv, *args)
+        end
+
+        interpreter.define_method_builtin("to_regex") do |recv, _args, _block|
+          Regex.new(recv.to_s.gsub(/[\\^$.|?*+()\[\]{}]/) { |sign| "\\#{sign}" })
         end
 
         interpreter.define_method_builtin("slice_view") do |recv, args, _block|
-          interpreter.check_arity!("slice_view", args, 2)
+          interpreter.check_arity!("slice_view", args.size, 2)
           Runtime::SharedArray.view(recv, *args)
         end
 
         interpreter.define_method_builtin("slice") do |recv, args, _block|
           if recv.is_a?(String) && args.length == 2
-            recv.byteslice(args[0], args[1])
+            interpreter.text_part(recv, *args)
+          elsif text?(recv) && args.length == 1
+            interpreter.text_slice(recv, args[0])
           elsif recv.is_a?(::Array) && args.length == 2
             Runtime::SharedArray.view(recv, *args)
           else
@@ -1821,16 +1877,24 @@ module Tungsten
           recv.downcase
         end
 
-        interpreter.define_method_builtin("includes?") do |recv, args, _block|
-          recv.include?(args[0])
+        %w[include? includes?].each do |name|
+          interpreter.define_method_builtin(name) do |recv, args, _block|
+            text?(recv) ? interpreter.text_include?(recv, args[0]) : recv.include?(args[0])
+          end
         end
 
         interpreter.define_method_builtin("index") do |recv, args, _block|
-          args.size == 2 ? recv.index(args[0], args[1]) : recv.index(args[0])
+          next recv.index(*args) unless text?(recv)
+
+          interpreter.check_arity!("index", args.size, 1..2)
+          interpreter.text_index(recv, *args)
         end
 
         interpreter.define_method_builtin("rindex") do |recv, args, _block|
-          args.size == 2 ? recv.rindex(args[0], args[1]) : recv.rindex(args[0])
+          next recv.rindex(*args) unless text?(recv)
+
+          interpreter.check_arity!("rindex", args.size, 1..2)
+          interpreter.text_rindex(recv, *args)
         end
 
         interpreter.define_method_builtin("reverse") do |recv, _args, _block|
@@ -1869,7 +1933,7 @@ module Tungsten
           if recv.is_a?(String) && args.first.is_a?(Integer) && args.first.between?(2, 36)
             recv.to_i(args.first)
           else
-            Builtins.stable_to_i(recv)
+            fraction?(recv) ? Floats.to_i(recv) : recv.to_i
           end
         end
 
@@ -1883,8 +1947,12 @@ module Tungsten
           elsif !args.empty?
             recv.to_s(*args)
           else
-            recv.to_s
+            interpreter.value_to_s(recv)
           end
+        end
+
+        interpreter.define_method_builtin("inspect") do |recv, _args, _block|
+          recv.nil? ? "nil" : recv.to_s
         end
 
         # ── Array builtins ───────────────────────────────────────────────
@@ -1893,12 +1961,12 @@ module Tungsten
         # range.w, tuple.w, ...); a surplus one is an ArgumentError on every
         # engine, never Ruby's first(n).
         interpreter.define_method_builtin("first") do |recv, args, _block|
-          interpreter.check_arity!("first", args, 0)
+          interpreter.check_arity!("first", args.size, 0)
           recv.first
         end
 
         interpreter.define_method_builtin("last") do |recv, args, _block|
-          interpreter.check_arity!("last", args, 0)
+          interpreter.check_arity!("last", args.size, 0)
           recv.last
         end
 
@@ -1921,14 +1989,8 @@ module Tungsten
         end
 
         interpreter.define_method_builtin("each") do |recv, _args, block|
-          if block
-            catch(Tungsten::BREAK_SIGNAL) do
-              recv.each { |item| block.call(item) }
-            end
-            recv
-          else
-            recv.each
-          end
+          recv.each { |item| block.call(item) }
+          recv unless recv.is_a?(::Range)
         end
 
         interpreter.define_method_builtin("map") do |recv, _args, block|
@@ -1936,10 +1998,14 @@ module Tungsten
         end
 
         interpreter.define_method_builtin("select") do |recv, _args, block|
+          next recv.select { |key, value| block.call(key, value) }.to_a if recv.is_a?(::Hash)
+
           recv.select { |item| block.call(item) }
         end
 
         interpreter.define_method_builtin("reject") do |recv, _args, block|
+          next recv.reject { |key, value| block.call(key, value) }.to_a if recv.is_a?(::Hash)
+
           recv.reject { |item| block.call(item) }
         end
 
@@ -2025,7 +2091,7 @@ module Tungsten
           if recv.is_a?(Tungsten::PathValue)
             recv.join(*args)
           else
-            recv.join(args[0] || "")
+            interpreter.join_values(recv, args[0] || "")
           end
         end
 
@@ -2066,7 +2132,7 @@ module Tungsten
           # the array holds Quantities, start from the first element so the
           # default `0` initial doesn't trip `Integer + Quantity` errors.
           if !args.empty?
-            recv.inject(args[0]) { |a, b| a + b }
+            recv.inject(args[0]) { |a, b| interpreter.arithmetic(a, :+, b) }
           elsif recv.is_a?(Range)
             recv.sum
           elsif recv.respond_to?(:empty?) && recv.empty?
@@ -2166,6 +2232,11 @@ module Tungsten
         end
 
         interpreter.define_method_builtin("delete") do |recv, args, _block|
+          if text?(recv)
+            interpreter.check_arity!("delete", args.size, 1)
+            next interpreter.text_delete(recv, args[0])
+          end
+
           key = recv.is_a?(::Hash) ? interpreter.send(:canonical_hash_key, args[0]) : args[0]
           recv.delete(key)
         end
@@ -2206,16 +2277,29 @@ module Tungsten
         end
 
         interpreter.define_method_builtin("round") do |recv, args, _block|
-          args.empty? ? recv.round : recv.round(args[0])
+          fraction?(recv) ? Floats.round(recv, *args) : recv.round(*args)
         end
 
         interpreter.define_method_builtin("ceil") do |recv, _args, _block|
-          recv.ceil
+          fraction?(recv) ? Floats.finite!(recv).ceil : recv.ceil
         end
 
         interpreter.define_method_builtin("floor") do |recv, _args, _block|
-          recv.floor
+          fraction?(recv) ? Floats.finite!(recv).floor : recv.floor
         end
+
+        # A Float stays one: `(~1.0e20).truncate` is `~1.0e20`.
+        interpreter.define_method_builtin("truncate") do |recv, _args, _block|
+          next recv.truncate unless recv.is_a?(Float)
+
+          recv.finite? ? recv.truncate.to_f : recv
+        end
+
+        interpreter.define_method_builtin("negate") { |recv, _args, _block| -recv }
+
+        # Ruby answers these with a number or nil.
+        interpreter.define_method_builtin("infinite?") { |recv, _args, _block| !recv.infinite?.nil? }
+        interpreter.define_method_builtin("nonzero?") { |recv, _args, _block| !recv.zero? }
 
         interpreter.define_method_builtin("sqrt") do |recv, _args, _block|
           Math.sqrt(recv)
@@ -2234,7 +2318,10 @@ module Tungsten
         interpreter.define_method_builtin("count") do |recv, args, block|
           if block
             recv.count { |item| block.call(item) }
-          elsif args.any?
+          elsif text?(recv)
+            interpreter.check_arity!("count", args.size, 1)
+            interpreter.text_count(recv, *args)
+          elsif !args.empty?
             recv.count(args[0])
           else
             recv.count

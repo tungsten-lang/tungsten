@@ -1154,13 +1154,11 @@ use ./opt_config
       write_f(ins.dst, X64_XMM6)
     elsif op == :fptosi_f64_i64 || op == :fptoui_f64_u64
       ra = read_f(ins.a, X64_XMM6)
-      a.cvttsd2si_r64_x(X64_RAX, ra)
+      a.movsd_rr(X64_XMM6, ra) if ra != X64_XMM6
+      op == :fptosi_f64_i64 ? x64_f64_to_i64(a, X64_XMM6, X64_XMM7) : x64_f64_to_u64(a, X64_XMM6, X64_XMM7)
       write_g(ins.dst, X64_RAX)
     elsif op == :nanbox_float
-      ra = read_f(ins.a, X64_XMM6)
-      a.movq_r_x(X64_RAX, ra)
-      a.mov_imm64(X64_RCX, 281474976710656)
-      a.add_rr(X64_RAX, X64_RCX)
+      x64_box_f64(a, read_f(ins.a, X64_XMM6))
       write_g(ins.dst, X64_RAX)
     elsif op == :unbox_float
       ra = read_g(ins.a, X64_RAX)
@@ -1281,9 +1279,7 @@ use ./opt_config
       if @wf.abi == :raw
         a.movsd_rr(X64_XMM0, vr) if vr != X64_XMM0
       else
-        a.movq_r_x(X64_RAX, vr)
-        a.mov_imm64(X64_RCX, 281474976710656)
-        a.add_rr(X64_RAX, X64_RCX)
+        x64_box_f64(a, vr)
       a.jmp(@l_epi)
     elsif op == :ret_void
       a.mov_imm64(X64_RAX, 0)

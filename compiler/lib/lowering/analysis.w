@@ -262,7 +262,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
       mark_subtree_escape(vals[i], records)
       i += 1
 
-  when :return, :print, :raise, :recase
+  when :return, :next, :print, :raise, :recase
     mark_subtree_escape(node.value, records)
 
   when :class_def, :module_def, :trait_def
@@ -597,7 +597,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
         free_scan_node(vals[i], bound, records)
         i += 1
 
-  when :return, :print, :raise, :recase
+  when :return, :next, :print, :raise, :recase
     free_scan_node(node.value, bound, records)
 
   when :passthrough
@@ -890,7 +890,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
   if !is_ast_node?(node)
     return nil
   t = ast_kind(node)
-  if t in (:fastmath_block :strictmath_block :overflow_block)
+  if t in (:on_guard :fastmath_block :strictmath_block :overflow_block)
     collect_raw_candidate_names_list(node[:body], names, hints, declared_types)
     return nil
 
@@ -1067,7 +1067,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
   if !is_ast_node?(node)
     return nil
   t = ast_kind(node)
-  if t in (:fastmath_block :strictmath_block :overflow_block)
+  if t in (:on_guard :fastmath_block :strictmath_block :overflow_block)
     visit_promote_list(node[:body], records, declared_types, mod)
     return nil
 
@@ -1205,7 +1205,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
         mark_subtree_escape(node.block, records)
     return nil
 
-  when :return, :recase
+  when :return, :next, :recase
     if node.value != nil && !(t == :return && mod != nil && mod[:promote_raw_return] == true)
       mark_subtree_escape(node.value, records)
     return nil
@@ -1554,6 +1554,9 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
     i += 1
   result
 
+# Every name assigned anywhere in `nodes`, blocks and subexpressions included
+# (`while (n = f(n)) > 0`), but not in nested definitions. An assignment missed
+# here leaves a stale value in the generated code.
 -> scan_assigns_for_params(nodes, assigned)
   if nodes == nil
     return nil
@@ -1561,13 +1564,20 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
   i = 0
   while i < n_nodes
     node = nodes[i]
+    i += 1
     if node == nil
-      i += 1
+      next
+    if type(node) == "Array"
+      scan_assigns_for_params(node, assigned)
+      next
+    if !is_ast_node?(node)
       next
     t = ast_kind(node)
+    if t in (:method_def :fn_def :class_def :module_def :trait_def)
+      next
+    # These wrappers are hashes; ast_children_nested does not look inside.
     if t in (:on_guard :fastmath_block :strictmath_block :overflow_block)
       scan_assigns_for_params(node[:body], assigned)
-      i += 1
       next
     case t
     when :assign, :compound_assign
@@ -1586,24 +1596,6 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
     when :begin
       if node.rescue_var != nil
         assigned[node.rescue_var] = true
-      scan_assigns_for_params(node.body, assigned)
-      scan_assigns_for_params(node.rescue_body, assigned)
-      scan_assigns_for_params(node.ensure_body, assigned)
-    when :call
-      if node.block != nil && is_ast_node?(node.block)
-        scan_assigns_for_params(node.block.body, assigned)
-    when :if
-      scan_assigns_for_params(node.then_body, assigned)
-      scan_assigns_for_params(node.else_body, assigned)
-      elsifs = node.elsif_clauses
-      if elsifs != nil
-        n_elsifs = elsifs.size()
-        j = 0
-        while j < n_elsifs
-          scan_assigns_for_params(elsifs[j][1], assigned)
-          j += 1
-    when :while
-      scan_assigns_for_params(node.body, assigned)
     when :with, :parallel_with
       wbindings = node.bindings
       if wbindings != nil
@@ -1614,26 +1606,8 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
           if wb != nil && wb[0] != nil && is_ast_node?(wb[0]) && ast_kind(wb[0]) == :var && wb[0].name != nil
             assigned[wb[0].name] = true
           wi += 1
-      scan_assigns_for_params(node.body, assigned)
-    when :case
-      clauses = node.clauses
-      if clauses != nil
-        n_clauses = clauses.size()
-        j = 0
-        while j < n_clauses
-          scan_assigns_for_params(clauses[j].body, assigned)
-          j += 1
-      scan_assigns_for_params(node.else_body, assigned)
-    when :case_value
-      arms = node.arms
-      if arms != nil
-        n_arms = arms.size()
-        j = 0
-        while j < n_arms
-          scan_assigns_for_params(arms[j].body, assigned)
-          j += 1
-      scan_assigns_for_params(node.else_body, assigned)
-    i += 1
+    scan_assigns_for_params(ast_children_nested(node), assigned)
+  nil
 
 # Round-5 (2026-07-22): params whose body carries a machine-int annotated
 # reassign (`p = … ## u64`) get materialized as RAW machine entry slots in
@@ -1698,12 +1672,12 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
       scan_param_machine_hints(node.rescue_body, names, hints)
       scan_param_machine_hints(node.ensure_body, names, hints)
     when :case
-      clauses = node.clauses
-      if clauses != nil
-        n_clauses = clauses.size()
+      whens = node.whens
+      if whens != nil
+        n_whens = whens.size()
         j = 0
-        while j < n_clauses
-          scan_param_machine_hints(clauses[j].body, names, hints)
+        while j < n_whens
+          scan_param_machine_hints(whens[j].body, names, hints)
           j += 1
       scan_param_machine_hints(node.else_body, names, hints)
     when :case_value
@@ -1727,11 +1701,11 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
 # param into ONE enclosing-frame slot, so every escaping closure would
 # alias the last iteration's value instead of its own.
 #
-# Ordinary trailing blocks of calls are NOT flagged (they run within the
-# call and per-invocation frames keep captures fresh), but their bodies
-# are still walked — a `go` nested inside an inner `.each` still poisons
+# The trailing block of a call that runs it and forgets it is NOT flagged (it
+# runs within the call and per-invocation frames keep captures fresh), but
+# its body is still walked — a `go` nested inside an inner `.each` still poisons
 # the outer inline.
--> spawns_escaping_closure?(node)
+-> spawns_escaping_closure?(ctx, node)
   if node == nil || !is_ast_node?(node)
     return false
   k = ast_kind(node)
@@ -1746,16 +1720,18 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
       # Thread.new's trailing block escapes to an OS thread.
       if ast_get(node, :name) == "new" && recv != nil && ast_kind(recv) in (:var :call :class_ref) && ast_get(recv, :name) == "Thread"
         return true
-      if spawns_escaping_closure_in_body?(ast_get(blk, :body))
+      if call_keeps_block?(ctx, node)
         return true
-      if spawns_escaping_closure?(recv)
+      if spawns_escaping_closure_in_body?(ctx, ast_get(blk, :body))
+        return true
+      if spawns_escaping_closure?(ctx, recv)
         return true
       args = ast_get(node, :args)
       if args != nil && type(args) == "Array"
         n_args = args.size()
         ai = 0
         while ai < n_args
-          if spawns_escaping_closure?(args[ai])
+          if spawns_escaping_closure?(ctx, args[ai])
             return true
           ai += 1
       return false
@@ -1763,27 +1739,27 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
   n_kids = kids.size()
   ki = 0
   while ki < n_kids
-    if spawns_escaping_closure?(kids[ki])
+    if spawns_escaping_closure?(ctx, kids[ki])
       return true
     ki += 1
   false
 
--> spawns_escaping_closure_in_body?(body)
+-> spawns_escaping_closure_in_body?(ctx, body)
   if body == nil || type(body) != "Array"
     return false
   n_body = body.size()
   i = 0
   while i < n_body
-    if spawns_escaping_closure?(body[i])
+    if spawns_escaping_closure?(ctx, body[i])
       return true
     i += 1
   false
 
 # Convenience gate for a block literal: walks only its body.
--> block_spawns_escaping_closure?(blk)
+-> block_spawns_escaping_closure?(ctx, blk)
   if blk == nil || !is_ast_node?(blk)
     return false
-  spawns_escaping_closure_in_body?(ast_get(blk, :body))
+  spawns_escaping_closure_in_body?(ctx, ast_get(blk, :body))
 
 # ── Call-site parameter type inference (Tier a, no-clone) ─────────────────
 # Whole-program pre-pass: for every UNANNOTATED top-level function, collect
@@ -1900,7 +1876,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
   if !is_ast_node?(node)
     return nil
   kind = ast_kind(node)
-  if kind in (:var :int :float :string :symbol :nil :nil_lit :bool :boolean :ivar :cvar :gvar :constant :class_ref :self :next :break :field_decl :view_decl :namespace_decl :ivars_decl :fn_def :method_def :class_def :module_def :trait_def :gpu_kernel_def)
+  if kind in (:var :int :float :string :symbol :nil :nil_lit :bool :boolean :ivar :cvar :gvar :constant :class_ref :self :break :field_decl :view_decl :namespace_decl :ivars_decl :fn_def :method_def :class_def :module_def :trait_def :gpu_kernel_def)
     return nil
   if kind == :assign || kind == :compound_assign
     target = node.target
@@ -1910,7 +1886,13 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
       if old == nil
         old = 0
       counts[tname] = old + 1
+    else
+      count_local_assignments(target, counts)
     count_local_assignments(node.value, counts)
+    return nil
+  # These wrappers are hashes; ast_children_nested does not look inside.
+  if kind in (:on_guard :fastmath_block :strictmath_block :overflow_block)
+    count_local_assignments(node[:body], counts)
     return nil
   if kind == :call
     count_local_assignments(node.receiver, counts)
@@ -1983,16 +1965,12 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
     count_local_assignments(wbindings, counts)
     count_local_assignments(node.body, counts)
     return nil
-  if kind == :hash_literal
-    count_local_assignments(node.entries, counts)
-    return nil
-
-  kids = ast_children(node)
-  n_kids = kids.size()
-  i = 0
-  while i < n_kids
-    count_local_assignments(kids[i], counts)
-    i += 1
+  if kind == :begin && node.rescue_var != nil
+    old = counts[node.rescue_var]
+    if old == nil
+      old = 0
+    counts[node.rescue_var] = old + 1
+  count_local_assignments(ast_children_nested(node), counts)
   nil
 
 # A single lexical write is not necessarily a dominating write: `if cond;
@@ -2514,7 +2492,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
         if candidates[sv_s] != nil
           mod[:param_infer_bailed][sv_s] = true
     return nil
-  if k in (:int :string :bool :nil_val :nil_lit :return_nil :float :char :ivar :cvar :gvar :self_ref :class_ref :break :next :param)
+  if k in (:int :string :bool :nil_val :nil_lit :return_nil :float :char :ivar :cvar :gvar :self_ref :class_ref :break :param)
     return nil
   # Nested def: fresh scope, params unknown (they shadow any outer name).
   if k in (:fn_def :method_def)
@@ -2830,12 +2808,12 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
         pi_collect_local_types(node.block.body, local, mod, seen, dropped)
         pi_show_block_params(saved, local)
       if k == :case
-        clauses = node.clauses
-        if clauses != nil
-          n_clauses = clauses.size()
+        whens = node.whens
+        if whens != nil
+          n_whens = whens.size()
           j = 0
-          while j < n_clauses
-            pi_collect_local_types(clauses[j].body, local, mod, seen, dropped)
+          while j < n_whens
+            pi_collect_local_types(whens[j].body, local, mod, seen, dropped)
             j += 1
         pi_collect_local_types(node.else_body, local, mod, seen, dropped)
       if k == :case_value
@@ -3311,6 +3289,8 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
     return nil
   if k == :break || k == :next
     st[:may_dispatch] = true
+    if ast_get(node, :value) != nil
+      lv_walk_expr(ast_get(node, :value), st, var_types)
     return nil
   # everything else must qualify as a pure expression
   lv_walk_expr(node, st, var_types)
@@ -3617,7 +3597,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
   when :assign, :compound_assign
     mut_mark_all_dead(node.target, dead)
     mut_mark_all_dead(node.value, dead)
-  when :return, :print, :puts, :raise, :recase
+  when :return, :next, :print, :puts, :raise, :recase
     mut_mark_all_dead(node.value, dead)
   when :if
     mut_mark_all_dead(node.condition, dead)

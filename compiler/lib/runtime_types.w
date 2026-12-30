@@ -10,6 +10,7 @@ w_memo_miss    = 4
 
 # Double bias: 0x0001000000000000 = 1 * 2^48 = 281474976710656
 w_double_bias  = (1 << 48) ## i64
+w_canonical_nan = 0x7FF8000000000000 ## i64
 
 # Tag constants (signed i64 representation of uint64 bit patterns):
 # 0xFFF8000000000000 = -(8 * 2^48) = -2251799813685248   instant (48-bit signed Unix ms)

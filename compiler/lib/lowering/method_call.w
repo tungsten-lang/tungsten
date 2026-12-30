@@ -139,17 +139,17 @@
   # A dynamic iterator may invoke its callback many times. A break
   # exits this call, while a return still targets the enclosing method.
   blk = node.block
-  if method_name == "each" && n_call_args == 0 && blk != nil && is_ast_node?(blk) && each_body_break?(blk.body)
-    materialize_bindings(ctx)
-    return lower_breakable_each(ctx, node, receiver_reg, recv_type)
   if blk != nil && is_ast_node?(blk)
     materialize_bindings(ctx)
+    leave = open_block_break(ctx, blk, method_name == "each" && n_call_args == 0 ? receiver_reg : w_nil.to_s())
     if n_call_args == 0 && guarded_array_block?(ctx, method_name, blk)
       iter = {receiver: receiver_reg, node: node, selector: method_name}
-      return lower_block_closure(ctx, blk, iterator_block_param_types(recv_type, method_name), false, nil, iter)
-    closure_tv = lower_block_closure(ctx, blk, iterator_block_param_types(recv_type, method_name))
+      return close_block_break(ctx, leave, lower_block_closure(ctx, blk, iterator_block_param_types(recv_type, method_name), false, block_break_frame(leave), iter))
+    closure_tv = lower_block_closure(ctx, blk, iterator_block_param_types(recv_type, method_name), call_keeps_block?(ctx, node), block_break_frame(leave))
     closure_reg = ensure_i64_value(wfn, closure_tv)
     arg_regs.push(closure_reg)
+    if leave != nil
+      return close_block_break(ctx, leave, typed_value(:i64, emit_dynamic_send(ctx, node, receiver_reg, method_name, arg_regs)))
 
   # Once runtime method registration is closed, flow-sensitive exact receiver
   # sets are permanent dispatch proofs. A singleton or a set whose classes all
@@ -371,36 +371,43 @@
 # Nested loops and callbacks own their own breaks.
 
 # Nested loops and callbacks own their own breaks.
--> each_body_break?(node)
+-> each_body_break?(node, leaving = :break, with_value = false)
   if node == nil
     return false
   if type(node) == "Array"
     i = 0
     while i < node.size()
-      if each_body_break?(node[i])
+      if each_body_break?(node[i], leaving, with_value)
         return true
       i += 1
     return false
   if !is_ast_node?(node)
     return false
   kind = ast_kind(node)
-  if kind == :break
+  if kind == leaving && (!with_value || ast_get(node, :value) != nil)
     return true
   if kind in (:while :with :parallel_with :block :lambda :method_def :fn_def)
     return false
-  each_body_break?(ast_children_nested(node))
+  each_body_break?(ast_children_nested(node), leaving, with_value)
 
-# Use the same non-local exit mechanism as return, but scope it to the
-# dynamic each call. Normal completion preserves a custom iterator's
-# result. On break the value is the original receiver, evaluated once.
--> lower_breakable_each(ctx, node, recv, recv_type)
+-> next_with_value?(body)
+  each_body_break?(body, :next, true)
+
+# A `break` in a block ends the call that the block belongs to, which then
+# gives `value`: nil, or for `each` its receiver. It leaves through the
+# non-local exit of `return`, scoped to this one call. Nil when the block has
+# no such break; else its `:frame` goes to lower_block_closure, and the
+# result of the call through close_block_break.
+-> open_block_break(ctx, block, value = "0")
+  if block == nil || !is_ast_node?(block) || !each_body_break?(block.body)
+    return nil
   wfn = ctx[:func]
   buf = next_temp(wfn)
   frame = next_temp(wfn)
-  name = "#each_break" + frame
+  name = "#block_break" + frame
   slot = ensure_var_slot(wfn, name)
-  result = ensure_var_slot(wfn, "#each_result" + frame)
-  emit_wire_store_i64(wfn, result, recv)
+  result = ensure_var_slot(wfn, "#block_result" + frame)
+  emit_wire_store_i64(wfn, result, value)
   emit_wire_call_direct_ptr(wfn, [], "w_block_return_push", buf)
   emit_wire_call_direct_i64_ptr1(wfn, buf, "w_block_return_bits", frame)
   emit_wire_store_i64(wfn, slot, frame)
@@ -408,21 +415,23 @@
   emit_wire_setjmp(wfn, buf, sj)
   normal = next_temp(wfn)
   emit_wire_icmp_eq_i32(wfn, sj, "0", normal)
-  body = next_label(wfn, "each.call")
-  done = next_label(wfn, "each.done")
+  body = next_label(wfn, "block.call")
+  done = next_label(wfn, "block.done")
   emit_wire_cond_br(wfn, normal, done, nil, body)
   start_block(wfn, body)
-  types = iterator_block_param_types(recv_type, "each")
-  if guarded_array_block?(ctx, "each", node.block)
-    iter = {receiver: recv, node: node, selector: "each"}
-    temp = ensure_i64_value(wfn, lower_block_closure(ctx, node.block, types, false, name, iter))
-  else
-    closure = lower_block_closure(ctx, node.block, types, false, name)
-    temp = emit_dynamic_iterator(ctx, node, recv, "each", ensure_i64_value(wfn, closure))
-  emit_wire_store_i64(wfn, result, temp)
-  emit_wire_br(wfn, done, nil, nil)
-  start_block(wfn, done)
-  emit_wire_call_direct_void_ptr1(wfn, buf, "w_block_return_pop")
+  {frame: name, buf: buf, result: result, done: done}
+
+-> close_block_break(ctx, leave, tv)
+  if leave == nil
+    return tv
+  wfn = ctx[:func]
+  emit_wire_store_i64(wfn, leave[:result], ensure_i64_value(wfn, tv))
+  emit_wire_br(wfn, leave[:done], nil, nil)
+  start_block(wfn, leave[:done])
+  emit_wire_call_direct_void_ptr1(wfn, leave[:buf], "w_block_return_pop")
   value = next_temp(wfn)
-  emit_wire_load_i64(wfn, result, value)
+  emit_wire_load_i64(wfn, leave[:result], value)
   typed_value(:i64, value)
+
+-> block_break_frame(leave)
+  leave == nil ? nil : leave[:frame]

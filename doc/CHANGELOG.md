@@ -2,6 +2,150 @@
 
 ## Unreleased
 
+- **`next v` ends a block with the value v** — the value, and a condition after
+  it, were dropped: `next 0 if x < 0` ended the block for every x, with nil.
+  `break 5` is an error now, and so is a `break` or `next` with no loop or block
+  around it, which compiled code ignored. `spec/parity/next_with_value_spec.w`.
+- **A block that a method keeps goes on working** — a handler stored for later
+  read its variables from the stack of a call that was over.
+  `spec/parity/kept_block_variables_spec.w`.
+- **A block that ends in `begin` gives its value** — with a `rescue` or `ensure`
+  as the last expression of a block compiled code gave nil.
+  `spec/parity/block_ending_in_begin_spec.w`.
+- **`super` passes blocks and works in class methods** — compiled code did
+  nothing there, or when no such method was inherited, which is an error now. The
+  interpreter dropped a block given to a constructor. A superclass that nothing
+  defines is an error; a compiled program with one did not start.
+  `spec/parity/block_to_constructor_and_super_spec.w`.
+- **A class's own `<`, `<=`, `>` and `>=` answer** — compiled code never called
+  them: `a < b` was false. `spec/parity/own_order_operators_spec.w`.
+- **`5 <=> "x"` is nil** — compiled code gave 0, as if they were equal, for every
+  number and anything that is no number, NaN included.
+  `spec/parity/three_way_comparison_spec.w`.
+- **Runtime errors have their class** — about 190 errors such as `ArgumentError:
+  repeat count must be non-negative` were plain text in compiled code, so that
+  `rescue e: ArgumentError` missed them.
+- **Quantities and money add up** — `[5 kg, 2 kg].sum` raised an error. Stepping a
+  range by 0 raises one instead of filling the memory, and `3.times` gives 3 in
+  compiled code too. `spec/parity/small_values_spec.w`.
+- **`b()` calls the block** — a parameter or variable called without arguments
+  gave the block itself in compiled code, so `-> t(&b)` with the body `b()` never
+  ran it. `spec/parity/call_block_without_arguments_spec.w`.
+- **`ccall_nobox` results keep 64 bits** — stored straight in a field or list
+  they were cut to 48. On ARM64 Linux, where addresses need all of those, a
+  regex of plain text crashed. `spec/compiler/raw_call_result_spec.w`.
+- **Quantities and money no longer wrap around** — `1e18 kg + 1 mg` was
+  2003764205206.9 kg, `$92233720368547758.07 + $0.01` was negative,
+  `$922337203685477580.0` printed -$0.80 and `3.14159265358979323846 rad` was
+  0.0056 rad. Digits past 64 bits are rounded. Whole cents past them are an
+  error: `E_LOWER_CURRENCY_TOO_LONG` in a literal, `RangeError` in a sum or
+  product. BigInts and long Decimals can multiply and divide both.
+  `spec/parity/long_quantities_spec.w`.
+- **`respond_to?` answers for built-in values** — it was false for every text,
+  number and collection in compiled code. In the interpreter `is_a?(Object)` was
+  false for most values, `new(...)` failed in class methods, and an overriding
+  method with a block parameter was passed over when no block was given.
+  `spec/parity/respond_to_spec.w`.
+- **A variable of a block belongs to the block in the Ruby engine** — closures
+  made in a loop shared one variable, and it could be read after the block.
+- **`break` in a block ends its call** — `xs.map`, `each_with_index`, `times`,
+  `each_byte` or a method of your own went on with the next element in compiled
+  code; only `each` stopped. The call is over now however deep below it the
+  block runs, and its value is nil, or for `each` the receiver. In a lambda
+  `break` ends the lambda. `spec/parity/break_ends_the_call_spec.w`.
+- **`ensure` runs when a block returns** — a `return` or `break` in a block
+  skipped the `ensure` bodies of every method between the block and the place it
+  left to. `spec/parity/ensure_on_block_exit_spec.w`.
+- **Operators reject what is no number** — `5 - nil` was 5, and `5 * [1, 2]`,
+  `-"5"`, `nil / 2` or `"a" >> 1` were 0 or nil. They raise a `TypeError` that
+  names both: `cannot multiply Int by Array`. The interpreter crashed on some of
+  them. `spec/parity/operators_on_other_values_spec.w`.
+- **A variable may change its type** — compiled code kept one type for a local
+  variable, that of the assignment it had read last, so that a variable that is
+  a text here and a list there gave wrong sizes or a memory fault. It also
+  missed assignments to parameters in conditions, arguments, interpolations and
+  `case` without a subject. `spec/parity/assigned_variable_types_spec.w`.
+- **`with` and `rescue` variables keep their last value** — after the loop or
+  the rescue they had their old value in compiled code, and a function did not
+  see `a, b = b, a` at the top level.
+  `spec/parity/loop_and_rescue_variables_spec.w`.
+- **A cast converts the value of its whole expression** — `(x >> 64) ## i64`,
+  `(x / y) ## i64` and `(x + 1) ## u64` cut `x` to 64 bits before they computed,
+  and `2.9 ## i64` or `(3/4) ## i64` gave 0. A shift by a literal count of the
+  word's width or more gives 0, or the sign.
+  `spec/parity/machine_int_cast_spec.w`.
+- **A float and an integer past 64 bits** — compiled code used the low 64 bits
+  of the integer: `~1.0e20 < 200000000000000000000` was false.
+  `spec/parity/float_and_large_integer_spec.w`.
+- **Negative hexadecimal literals keep their sign** — `-0x1000000000000` was
+  positive in compiled code, as were binary and octal ones past 47 bits.
+- **Long integer literals are right on x86-64** — a literal or text of 77 digits
+  or more kept only its lowest word there when Cinder compiled the runtime.
+  `spec/numeric/long_integer_literals_spec.w`.
+- **A `case` expression or a lambda ends with its body** — a next line that
+  starts with `[`, `-` or `*` was read as an index, a subtraction or a product
+  of it.
+- **Text and list methods check what they are given** — a text as the start
+  position of `index` was taken for 1, a lambda as the replacement of `gsub`
+  was printed, `ljust`, `rjust` and `center` could cut a character of the fill
+  in half, and a Symbol matched no pattern. `find_index` and `slice(range)` work
+  in the interpreter, `step` with a block on a range in a variable in compiled
+  code. `spec/parity/text_and_list_arguments_spec.w`.
+- **The interpreter knows `&.` with arguments and blocks** and prints objects,
+  classes, closures, ranges and durations below a millisecond as compiled code
+  does.
+- **Powers modulo a small even number are right** — `7.pow(2, 1000)` gave 0, or
+  a different number at each run, or never ended: setting up the reduction
+  overwrote a modulus below 2^47, and the first remainder was read from freed
+  memory. A modulus of exactly 2^64 did not end either.
+  `spec/numeric/integer_known_answers_spec.w`.
+- **`fmod` and `cmod` stay inside their memory** — with a dividend shorter than
+  the divisor they wrote past the end of the result, and the program crashed
+  somewhere later. `fdiv` answered 1 instead of -1 when a negative quotient of
+  two large integers rounds down from 0.
+- **`next_prime` works outside a checkout** — past 2^47 it crashed when the
+  program was not started in the source tree and `TUNGSTEN_ROOT` was not set,
+  as did `prev_prime` and other tests of primes that size.
+- **`size_in_base` is exact** — it was one too small for one random number in
+  six, and for negative powers of two.
+- **Numbers negate** — `negate` answered nil for every Int, Float and Decimal.
+  `-x` of the float 0.0 is -0.0, so `~1.0 / -x` is minus infinity.
+- **`chr` rejects what is no codepoint** — a negative number or one above
+  0x10FFFF raises a `RangeError` instead of giving broken text. `0.chr` is a
+  text of one zero byte, no longer empty.
+- **Large floats become the integer they hold** — `to_i`, `floor`, `ceil` and
+  `round` of a Float or Decimal past 64 bits are exact on every engine. NaN and
+  the infinities raise a `RangeError`. A cast (`x ## i64`, `x ## u64`) stops at
+  the limit of the type, and NaN gives 0. `spec/parity/float_to_integer_spec.w`.
+- **NaN stays a float whatever its sign bits** — on x86-64, where the processor
+  makes NaN with the sign set, `~0.0 / ~0.0` in an array or variable was taken
+  for another kind of value.
+- **Text methods take patterns, and reject the rest** — `index`, `rindex`,
+  `count`, `include?`, `starts_with?`, `slice`, `s[...]`, `partition`,
+  `rpartition`, `split_once` and `rsplit_once` accept a regex, as `gsub`, `sub`,
+  `scan` and `split` do. An argument that is neither text nor a pattern raises
+  `TypeError: no implicit conversion of Int into String`. Before, some of these
+  calls crashed or did not return. `spec/parity/text_method_patterns_spec.w`.
+- **Methods of numbers do not depend on the rest of the program** — in a small
+  program 50 methods of Int, 55 of large integers and 11 each of Float and
+  Decimal were undefined (`12.divmod(5)`, `2.5.sign`), because the compiler
+  did not load the class that defines them. `rake check:dispatch_contracts`
+  compares its list with the classes.
+- **Jacobi symbols of large integers are right on ARM64** — with a modulus of
+  sixteen words or more `jacobi` and `kronecker` had the wrong sign for one
+  pair in ten: a shift in place overwrote a word it had yet to read.
+- **A method that calls its block, called without one, raises an error** —
+  `[1, 2].map` ended a compiled program with a memory fault, as did a value
+  that is no block, such as `"abc".each_byte("b")`.
+  `spec/parity/missing_block_spec.w`.
+- **128-bit variables at the top level link with Cinder** —
+  `spec/parity/i128_top_level_spec.w`.
+- **The interpreter keeps the width of a typed parameter** — a parameter
+  declared `u64` lost its type in the body, and a shift by an `i64` count made
+  it negative: `lcm` of two numbers between 2^47 and 2^64 was wrong there.
+  `spec/numeric/typed_parameter_arithmetic_spec.w`.
+- **Metaflip's benchmark meter runs on Linux** — it reads the CPU clock of the
+  child there. Instructions and cycles are reported on macOS only.
 - **Arithmetic on two large integers works in small programs** — a compiled
   program whose only use of big integers was `+`, `-`, `*`, `/`, `%`, `&`, `|`,
   `^`, `<<` or `>>` on two of them did not start (`Symbol not found:

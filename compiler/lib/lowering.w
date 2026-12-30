@@ -35,6 +35,7 @@ use lowering/types
 use lowering/fold
 use lowering/program_index
 use lowering/inference
+use lowering/kept_blocks
 use lowering/analysis
 use lowering/class_sets
 use lowering/no_raise
@@ -187,6 +188,8 @@ use lowering/definitions
   #   compile-time const array literals. Emitter writes each
   #   as a private LLVM global; lowering ptrtoint's them at the load site.
   mod[:class_method_asts] = {}
+  mod[:kept_block_roots] = nil
+  mod[:kept_blocks] = nil
   mod[:class_method_fn_names] = {}
   mod[:class_constructor_fn_names] = {}
   mod[:class_static_new] = {}
@@ -637,6 +640,8 @@ use lowering/definitions
           ns_super = resolve_class_in_namespace(mod, cname, super_name)
           if ns_super != nil
             super_name = ns_super
+        if super_name != nil && known_classes[super_name] == nil && !mark_builtin_class_used(mod, super_name)
+          raise_undefined_superclass(mod, main_fn, expr, super_name)
         mod[:class_super_names][cname] = super_name
         super_reg = nil
         if super_name != nil
@@ -1278,6 +1283,8 @@ use lowering/definitions
   # registered (mod[:class_method_asts] populated) so cross-method
   # ivar writes are visible.
   collect_ivar_types(mod)
+
+  mod[:kept_block_roots] = ast.expressions
 
   # v0 AST-level escape pre-pass for SmallArray.new at top
   # level. Non-recursive (no nested-body walks); flips the # stack

@@ -146,7 +146,24 @@
   else
     emit_wire_sext_i64_i128(wfn, temp, value)
 
+# A literal shift count of the word's width or more: LLVM leaves the result
+# undefined and the processor takes the count modulo the width. All bits are
+# shifted out, so the result is 0, or the sign for `>>`.
+-> literal_count_past_word?(op, rhs)
+  width = op in (:shl_i128 :ashr_i128) ? 128 : 64
+  if !(op in (:shl_i64 :ashr_i64 :lshr_i64 :shl_i128 :ashr_i128)) || rhs.size() < 2 || !("0" <= rhs.slice(0, 1) && rhs.slice(0, 1) <= "9")
+    return false
+  rhs.to_i() >= width
+
 -> emit_wire_int_binop(wfn, op, lhs, rhs, temp)
+  if literal_count_past_word?(op, rhs)
+    if op == :ashr_i64
+      return emit_wire_ashr_i64(wfn, lhs, "63", temp)
+    if op == :ashr_i128
+      return emit_wire_ashr_i128(wfn, lhs, "127", temp)
+    if op == :shl_i128
+      return emit_wire_and_i128(wfn, lhs, "0", temp)
+    return emit_wire_and_i64(wfn, lhs, "0", temp)
   case op
   when :add_i64
     emit_wire_add_i64(wfn, lhs, rhs, temp)
@@ -350,10 +367,10 @@
 
 -> emit_f64_to_machine_int(wfn, type, temp, value)
   case type
-  when :u128
-    emit_wire_fptoui_f64_i128(wfn, temp, value)
-  when :i128
-    emit_wire_fptosi_f64_i128(wfn, temp, value)
+  when :i128, :u128
+    # The runtime stops at the limits of the type; fptosi does not.
+    boxed = ensure_i64_value(wfn, typed_value(:raw_f64, value))
+    emit_machine_call_return(wfn, type, ["i64"], [boxed], machine_unbox_fn(type), temp)
   when :u64
     emit_wire_fptoui_f64_i64(wfn, temp, value)
   else
@@ -624,6 +641,63 @@
     return false
   is_machine_float_type(infer_type(node, ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps))
 
+# True when a machine-int context must not convert the operands of `node`,
+# an arithmetic operator or a right shift: one of them has no static integer
+# type. It may hold a fraction, and for `/`, `%` and `>>`, whose result
+# depends on the high bits, more than 64 bits. `(x * 10) ## i64` of 2.5 is
+# 25, not 20, and `(x >> 64) ## i64` of 2 ** 70 is 64, not 0.
+-> converts_whole_value?(ctx, node)
+  if !(node.op in (:PLUS :MINUS :STAR :SLASH :PERCENT :RSHIFT))
+    return false
+  wide = node.op in (:SLASH :PERCENT :RSHIFT)
+  not_a_machine_word?(ctx, node.left, wide) || (node.op != :RSHIFT && not_a_machine_word?(ctx, node.right, wide))
+
+# May the value of `node` differ from the word its cast gives? With `wide`
+# false, only as far as a sum, difference or product modulo 2^64 notices it.
+-> not_a_machine_word?(ctx, node, wide)
+  if node == nil || !is_ast_node?(node)
+    return false
+  k = ast_kind(node)
+  if k == :char
+    return false
+  if k == :int
+    return wide && (node.value > 9223372036854775807 || node.value < -9223372036854775808)
+  if k == :type_ascription && canonical_machine_int_type(normalize_type_symbol(node.type_hint)) != nil
+    return false
+  if k == :unary_op && node.op in (:MINUS :PLUS)
+    return not_a_machine_word?(ctx, node.operand, wide)
+  if k == :binary_op
+    if node.op in (:AMPERSAND :PIPE :CARET :LSHIFT :RSHIFT) && !wide
+      return false
+    if node.op in (:PLUS :MINUS :STAR :SLASH :PERCENT :AMPERSAND :PIPE :CARET :LSHIFT :RSHIFT)
+      return not_a_machine_word?(ctx, node.left, wide) || not_a_machine_word?(ctx, node.right, wide)
+  inferred = infer_type(node, ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps)
+  if inferred == :int
+    return wide
+  inferred == nil || inferred in (:bigint :decimal :rational)
+
+# `x.to_i`, `x.floor`, `x.ceil` or `x.round`, without arguments.
+-> float_to_int_call?(node)
+  ast_kind(node) == :call && node.receiver != nil && node.block == nil && (node.args == nil || node.args.size() == 0) && node.name in ("to_i" "floor" "ceil" "round")
+
+# The double that such a call on a float converts, rounded already.
+-> lower_float_to_int_operand(ctx, node)
+  wfn = ctx[:func]
+  raw = ensure_raw_f64(wfn, lower_expression(ctx, node.receiver))
+  if node.name == "to_i"
+    return raw
+  rounded = next_temp(wfn)
+  emit_wire_call_libm_f64(wfn, nil, node.name, nil, rounded, raw)
+  rounded
+
+# The Int a raw double stands for, with every digit: a BigInt past 48 bits.
+-> f64_to_int_emit(wfn, raw)
+  bits = next_temp(wfn)
+  emit_wire_bitcast_f64_i64(wfn, bits, raw)
+  temp = next_temp(wfn)
+  emit_wire_call_direct_i64(wfn, nil, [bits], nil, nil, "__w_f64_to_int_fast", nil, nil, temp)
+  typed_value(:int, temp)
+
 -> lower_machine_int_expression(ctx, node, type)
   # An assignment hint belongs to the target, so a conditional RHS reaches
   # this helper without an inner TypeAscription node. Merge its arms in a raw
@@ -644,6 +718,13 @@
   if machine_int_context_float_expression?(ctx, node)
     wfn = ctx[:func]
     raw = ensure_raw_f64(wfn, lower_expression(ctx, node))
+    converted = next_temp(wfn)
+    emit_f64_to_machine_int(wfn, type, converted, raw)
+    return converted
+  # `x.floor ## i64` converts the float to the machine integer directly.
+  if float_to_int_call?(node) && is_machine_float_type(infer_type(node.receiver, ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps))
+    wfn = ctx[:func]
+    raw = lower_float_to_int_operand(ctx, node)
     converted = next_temp(wfn)
     emit_f64_to_machine_int(wfn, type, converted, raw)
     return converted
@@ -670,7 +751,8 @@
   # BigInt, then treated the BigInt pointer as the requested raw bits.
   # Recurse under the target type so every arithmetic/bitwise link stays in
   # the declared machine representation.
-  if ast_kind(node) == :binary_op
+  # That holds for operands known to be integers of machine width.
+  if ast_kind(node) == :binary_op && !converts_whole_value?(ctx, node)
     int_op = machine_int_op(type, node.op)
     if int_op != nil
       if node.left != nil && is_ast_node?(node.left) && ast_kind(node.left) == :int && node.right != nil && is_ast_node?(node.right) && ast_kind(node.right) == :int
@@ -816,6 +898,10 @@
   if tv[:type] == :i64 && !is_machine_int128_type(type) && raw_machine_source_type(tv, inferred) == nil && !(inferred in (:string :array :hash :nil))
     boxed = ensure_i64_value(wfn, tv)
     converted = next_temp(wfn)
+    if type == :u64
+      # A float of 2^63 or more fits u64, and a negative one gives 0.
+      emit_wire_call_direct_i64(wfn, nil, [boxed], nil, nil, "w_to_u64", nil, nil, converted)
+      return converted
     emit_wire_call_direct_i64(wfn, nil, [boxed], nil, nil, "__w_cast_i64_fast", nil, nil, converted)
     return cast_raw_machine_int(wfn, converted, :i64, type)
   ensure_raw_machine_int(wfn, tv, type, inferred)
@@ -1648,6 +1734,9 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
 -> local_name?(ctx, nm)
   if ctx[:func][:var_slots][nm] != nil || ctx[:bindings][nm] != nil || (ctx[:var_types] != nil && ctx[:var_types][nm] != nil)
     return true
+  # A parameter of a callback whose body is lowered in place.
+  if ctx[:callback_values] != nil && ctx[:callback_values][nm] != nil
+    return true
   params = ctx[:func][:params]
   params != nil && params.include?(nm)
 
@@ -1857,6 +1946,13 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
 
   cond = Tungsten:AST:BinaryOp.new(Tungsten:AST:Var.new(i_name), :LT, Tungsten:AST:Var.new(lim_name))
   push_call = Tungsten:AST:Call.new(Tungsten:AST:Var.new(arr_name), "push", [Tungsten:AST:Var.new(i_name)])
+  if ast_kind(step_node) != :int || step_node.value <= 0
+    # Any other step is evaluated once, and must move the counter on.
+    n_name = "__step_n_" + uid.to_s()
+    lower_statement(ctx, Tungsten:AST:Assign.new(Tungsten:AST:Var.new(n_name), step_node))
+    step_node = Tungsten:AST:Var.new(n_name)
+    stuck = Tungsten:AST:BinaryOp.new(step_node, :LTE, Tungsten:AST:Int.new(0))
+    lower_statement(ctx, Tungsten:AST:If.new(stuck, [Tungsten:AST:Raise.new(Tungsten:AST:String.new("range step must be positive"))], [], nil))
   incr = Tungsten:AST:CompoundAssign.new(Tungsten:AST:Var.new(i_name), :PLUS, step_node)
   lower_statement(ctx, Tungsten:AST:While.new(cond, [push_call, incr]))
 
@@ -2970,14 +3066,15 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
       rhs = lower_expression(ctx, node.right)
 
       # Unbox each operand according to its type
-      if lt_flt
+      # A boxed integer may be past 64 bits: only the runtime can convert it.
+      if lt_flt || lhs[:type] == :i64
         lhs_f = ensure_raw_f64(wfn, lhs)
       else
         lhs_raw = ensure_raw_machine_int(wfn, lhs, lt, lt)
         lhs_f = next_temp(wfn)
         emit_machine_int_to_f64(wfn, lt, lhs_f, lhs_raw)
 
-      if rt_flt
+      if rt_flt || rhs[:type] == :i64
         rhs_f = ensure_raw_f64(wfn, rhs)
       else
         rhs_raw = ensure_raw_machine_int(wfn, rhs, rt, rt)
@@ -3691,6 +3788,11 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
       opraw = node.operand.raw
       neg_raw = opraw
       if opraw != nil
+        # A number in another base is negated by value: "-0x..." reads as
+        # digits below, without its sign.
+        if !decimal_int_literal?(opraw)
+          negated = 0 - node.operand.value
+          return lower_int(ctx, Tungsten:AST:Int.new(negated, nil, "" + negated.to_s()))
         neg_raw = "-" + opraw
       return lower_int(ctx, Tungsten:AST:Int.new(0 - node.operand.value, node.operand.format, neg_raw))
     if node.op == :PLUS

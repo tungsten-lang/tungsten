@@ -2066,17 +2066,12 @@ fn w_index_raw_u64(recv, idx_v) (i64, i64) i64
         wv = ptr_load_u64(am$slots ## i64, ((am$start ## i64) + i) << 3) ## i64
         if __wv_is_int?(wv)
           return __wv_as_int(wv)
-        if __wv_is_bigint?(wv)
-          return ptr_load_u64((wv & 0x0000_FFFF_FFFF_FFFE) + 16, 0) ## i64
         return w_to_u64(wv) ## i64
       if eb == 64 || eb == 66
         return ptr_load_u64(am$slots ## i64, ((am$start ## i64) + i) << 3) ## i64
       if eb > 1
         return __slots_load_raw_i64(am$slots ## i64, (am$start ## i64) + i, eb)
-  v = w_fast_idx_get(recv, idx_v, 0)
-  if __wv_is_bigint?(v)
-    return ptr_load_u64((v & 0x0000_FFFF_FFFF_FFFE) + 16, 0) ## i64
-  w_to_i64(v)
+  w_to_u64(w_fast_idx_get(recv, idx_v, 0)) ## i64
 
 fn w_index_set_raw_i64(recv, idx_v, raw) (i64, i64, i64) i64
   Tungsten.export!("w_index_set_raw_i64")

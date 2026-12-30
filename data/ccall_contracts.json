@@ -9238,6 +9238,29 @@
       }
     },
     {
+      "symbol": "w_exception_push_ensure",
+      "compiler": {
+        "symbol": "w_exception_push_ensure",
+        "return": {
+          "llvm": "ptr",
+          "abi": "raw"
+        },
+        "args": [],
+        "arity": 0,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "w_exception_push_ensure",
+        "return": {
+          "llvm": "ptr",
+          "abi": "raw"
+        },
+        "args": [],
+        "arity": 0,
+        "source": "core/runtime/exceptions_io.w"
+      }
+    },
+    {
       "symbol": "w_exception_wants_error",
       "compiler": {
         "symbol": "w_exception_wants_error",
@@ -11813,6 +11836,39 @@
         ],
         "arity": 3,
         "source": "core/runtime/objects.w"
+      }
+    },
+    {
+      "symbol": "w_leave_again",
+      "compiler": {
+        "symbol": "w_leave_again",
+        "return": {
+          "llvm": "void",
+          "abi": "void"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 1,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "w_leave_again",
+        "return": {
+          "llvm": "void",
+          "abi": "void"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/exceptions_io.w"
       }
     },
     {
@@ -16070,6 +16126,63 @@
       }
     },
     {
+      "symbol": "w_super_call",
+      "compiler": {
+        "symbol": "w_super_call",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 4,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "w_super_call",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 4,
+        "source": "core/runtime/objects.w"
+      }
+    },
+    {
       "symbol": "w_sync_handle_kind_support",
       "compiler": {
         "symbol": "w_sync_handle_kind_support",
@@ -16100,6 +16213,39 @@
         ],
         "arity": 1,
         "source": "core/runtime/objects.w"
+      }
+    },
+    {
+      "symbol": "w_text_argument",
+      "compiler": {
+        "symbol": "w_text_argument",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 1,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "w_text_argument",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/strings.w"
       }
     },
     {
@@ -16707,6 +16853,39 @@
           }
         ],
         "arity": 2,
+        "source": "core/runtime/objects.w"
+      }
+    },
+    {
+      "symbol": "w_variable_call",
+      "compiler": {
+        "symbol": "w_variable_call",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 1,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "w_variable_call",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 1,
         "source": "core/runtime/objects.w"
       }
     },
@@ -32184,6 +32363,27 @@
       ]
     },
     {
+      "symbol": "w_chr_range_error",
+      "native": {
+        "symbol": "w_chr_range_error",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/bigint_rt.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
       "symbol": "w_class_by_name",
       "native": {
         "symbol": "w_class_by_name",
@@ -33732,6 +33932,31 @@
       ]
     },
     {
+      "symbol": "w_decimal_to_int",
+      "native": {
+        "symbol": "w_decimal_to_int",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 2,
+        "source": "core/runtime/units_domain.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
       "symbol": "w_div",
       "native": {
         "symbol": "w_div",
@@ -34168,6 +34393,27 @@
       ]
     },
     {
+      "symbol": "w_float_to_int",
+      "native": {
+        "symbol": "w_float_to_int",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/bigint_rt.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
       "symbol": "w_flush",
       "native": {
         "symbol": "w_flush",
@@ -34181,6 +34427,28 @@
       },
       "call_modes": [
         "ccall"
+      ]
+    },
+    {
+      "symbol": "w_fraction_to_int",
+      "native": {
+        "symbol": "w_fraction_to_int",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/units_domain.w"
+      },
+      "call_modes": [
+        "ccall",
+        "ccall_nobox"
       ]
     },
     {
@@ -47029,6 +47297,31 @@
       ]
     },
     {
+      "symbol": "w_rt_class_has_method",
+      "native": {
+        "symbol": "w_rt_class_has_method",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 2,
+        "source": "core/runtime/objects.w"
+      },
+      "call_modes": [
+        "ccall_nobox"
+      ]
+    },
+    {
       "symbol": "w_rt_class_new_domain",
       "native": {
         "symbol": "w_rt_class_new_domain",
@@ -47510,6 +47803,27 @@
         ],
         "arity": 2,
         "source": "core/runtime/sched.w"
+      },
+      "call_modes": [
+        "ccall_nobox"
+      ]
+    },
+    {
+      "symbol": "w_rt_has_unit",
+      "native": {
+        "symbol": "w_rt_has_unit",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/units_domain.w"
       },
       "call_modes": [
         "ccall_nobox"
@@ -50413,6 +50727,27 @@
         "args": [],
         "arity": 0,
         "source": "core/runtime/terminal_input.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "w_text_argument",
+      "native": {
+        "symbol": "w_text_argument",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/strings.w"
       },
       "call_modes": [
         "ccall"

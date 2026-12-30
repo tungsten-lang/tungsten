@@ -15,9 +15,9 @@
 #                 language's own rules (int ⊕ int, float ⊕ float, `.size`
 #                 of an array is a machine int, string ⊕ string is text).
 # Name-based guesses about an UNKNOWN receiver are not evidence. `to_i` is a
-# machine integer only for a receiver that is one, or a float. Text, a boxed
+# machine integer only for a receiver that is one. Text, a float, a boxed
 # integer or an unknown value can answer with a heap BigInt, so the result
-# stays a boxed `:int`. `to_s` still answers by name (see its comment)
+# stays a boxed `:int`; so does `floor`, `ceil` and `round` of a float. `to_s` still answers by name (see its comment)
 # because the compiler's own sources depend on it.
 #
 # TUNGSTEN_INFER=boxed is the reference oracle: every untyped decimal
@@ -37,10 +37,10 @@
     return false
   ast_kind(index) == :range || (ast_kind(index) == :type_ascription && index.type_hint == "range")
 
-# Is `x.to_i` a machine integer for a receiver of this type? Floats convert
-# with fptosi, and a machine integer answers itself.
+# Is `x.to_i` a machine integer for a receiver of this type? A machine integer
+# answers itself. A float can stand for an integer of any size.
 -> machine_to_i_receiver?(t)
-  t in (:float :f64 :f32 :raw_int) || is_machine_int_type(t) || is_small_int_type(t)
+  t == :raw_int || is_machine_int_type(t) || is_small_int_type(t)
 
 -> infer_type(node, var_types, fn_return_types, infer_maps = nil)
   if infer_maps == nil
@@ -317,7 +317,7 @@
       if node.name in ("abs" "sin" "cos" "tan" "asin" "acos" "atan" "cbrt" "exp" "log" "expm1" "log1p" "truncate") && recv_t in (:float :f64 :f32)
         return recv_t in (:f64 :f32) ? :f64 : :float
       if node.name in ("floor" "ceil" "round") && recv_t in (:float :f64 :f32)
-        return :i64
+        return :int
       if node.name in ("nan?" "infinite?" "finite?" "zero?" "positive?" "negative?") && recv_t in (:float :f64 :f32)
         return :bool
       if node.name in ("zero?" "nonzero?" "one?" "even?" "odd?" "positive?" "negative?") && is_integer_like_type(recv_t)
@@ -515,6 +515,10 @@
       # A float operand stays a float, so `-~1.0 / ~0.0` takes the same
       # IEEE fdiv as `~1.0 / ~0.0`. An int operand keeps its own type.
       ot = infer_type(node.operand, var_types, fn_return_types, infer_maps)
+      # A negated 64-bit hex literal is signed, or beyond every machine type.
+      if op == :MINUS && ot == :u64 && ast_kind(node.operand) == :int
+        magnitude = node.operand.value
+        return magnitude >= 0 && (magnitude >> 62) < 2 ? :i64 : :int
       if ot == :float || ot == :f64 || ast_kind(node.operand) == :int || (ot != nil && is_machine_int_type(ot))
         return ot
   # The value of a two-way conditional (`c ? a : b`, or an if/else whose arms

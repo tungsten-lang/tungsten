@@ -135,20 +135,21 @@ RUNTIME_CLASS_CONTRACTS = {
     dispatch_key: nil,
     native_ic: [],
     source_fallback: %w[
-      === =~ advance_cp ascii_only? ast_length_bounds at_end? at_word_boundary?
-      branch_can_start_with? build_offsets build_result can_upgrade_rep_nb? cat_match?
-      class_match? class_match_slow? clex clex_cp collect_first collect_second_ascii compile_alt compile_node compile_opt compile_plus compile_rep compile_star
-      compile_subroutines compute_prefilter consume_at? contiguous_subject decode_subject downcase_cp
-      downcase_lex_cp emit eval_lookbehind find_required_lit find_saved find_saved_from
-      fold_pair_cp group_reference gsub hex_val intern_ref_name lazy_int literal_prefix make_class_ast
-      make_lit_node make_saved match match? match_backref match_data match_data_from match_data_until
-      match_exact? match_special new new_ast normalize_prop_name nullable? options parse_alt parse_atom
-      parse_brace parse_bracketed_ref parse_class parse_condition parse_escape parse_escape_cp parse_group
-      parse_hex_fixed parse_int parse_pattern parse_quantifier parse_repeat parse_seq parse_u_braced_cps
-      parse_unicode_property peek_cp push_class_single read_prop_spec resolve_group_ref
-      resolve_prop_cat_mask resolve_prop_cp_ranges run run_assert_cap scan_all set_match?
-      set_split single_consuming? skip_ext slice_pattern_cps span_str split sub to_s
-      upcase_cp word_lex?
+      === =~ advance_cp ascii_only? ast_length_bounds at_end? at_word_boundary? branch_can_start_with?
+      build_offsets build_result byte_position can_upgrade_rep_nb? cat_match? characters_before
+      class_match? class_match_slow? clex clex_cp collect_first collect_second_ascii compile_alt
+      compile_node compile_opt compile_plus compile_rep compile_star compile_subroutines
+      compute_prefilter consume_at? contiguous_subject count decode_subject downcase_cp downcase_lex_cp
+      emit eval_lookbehind find_required_lit find_saved find_saved_from fold_pair_cp group_reference
+      gsub hex_val index intern_ref_name last_match_data last_start lazy_int literal_prefix
+      make_class_ast make_lit_node make_saved match match? match_backref match_data match_data_from
+      match_data_until match_exact? match_special new new_ast normalize_prop_name nullable? options
+      parse_alt parse_atom parse_brace parse_bracketed_ref parse_class parse_condition parse_escape
+      parse_escape_cp parse_group parse_hex_fixed parse_int parse_pattern parse_quantifier parse_repeat
+      parse_seq parse_u_braced_cps parse_unicode_property peek_cp push_class_single read_prop_spec
+      resolve_group_ref resolve_prop_cat_mask resolve_prop_cp_ranges rindex run run_assert_cap scan_all
+      set_match? set_split single_consuming? skip_ext slice slice_pattern_cps span_str split
+      starts_with? sub subject_characters to_s upcase_cp word_lex?
     ]
   },
   "RegexMatch" => {
@@ -168,7 +169,7 @@ RUNTIME_CLASS_CONTRACTS = {
     retired_table: "w_ic_bigint_table",
     dispatch_key: "0x02",
     native_ic: [],
-    source_fallback: %w[% & * + - / << >> ^ abs abs! binomial bit_count bit_length bit_set? cdiv cdivmod choose clrbit cmod cmpabs combit congruent? divexact divisible? divisible_by? divmod double_factorial even? factorial fdiv fdivmod fib fib2 fmod gcd gcdext hamdist hamming_distance invmod iroot iroot_rem isqrt isqrt_rem jacobi kronecker lcm lucas lucas2 modpow multifactorial neg! negative? next next_prime nextprime odd? perfect_power? perfect_square? popcount positive? powmod prev prev_prime prevprime prime? prime_12k? prime_30k? primorial remove_factor scan0 scan1 setbit size_in_base sizeinbase sqrt succ tdiv tdivmod tmod to_bytes to_f to_i to_s trailing_zeros tstbit zero? |]
+    source_fallback: %w[% & * + - / << >> ^ abs abs! binomial bit_count bit_length bit_set? cdiv cdivmod choose chr clrbit cmod cmpabs combit congruent? divexact divisible? divisible_by? divmod double_factorial even? factorial fdiv fdivmod fib fib2 fmod gcd gcdext hamdist hamming_distance invmod iroot iroot_rem isqrt isqrt_rem jacobi kronecker lcm lucas lucas2 modpow multifactorial neg! negative? next next_prime nextprime odd? perfect_power? perfect_square? popcount positive? powmod prev prev_prime prevprime prime? prime_12k? prime_30k? primorial remove_factor scan0 scan1 setbit size_in_base sizeinbase sqrt succ tdiv tdivmod tmod to_bytes to_f to_i to_s trailing_zeros tstbit zero? |]
   },
   "Float" => {
     path: "core/numeric/float.w",
@@ -177,7 +178,7 @@ RUNTIME_CLASS_CONTRACTS = {
     dispatch_key: "0xFF",
     native_ic: [],
     autoload_guard: "float_source_method_unresolved",
-    source_fallback: %w[abs ceil finite? floor infinite? nan? round sq sqrt to_f to_i to_s truncate]
+    source_fallback: %w[abs ceil finite? floor infinite? nan? negate round sq sqrt to_f to_i to_s truncate]
   },
   "Decimal" => {
     path: "core/numeric/decimal.w",
@@ -186,7 +187,7 @@ RUNTIME_CLASS_CONTRACTS = {
     dispatch_key: "0xFD",
     native_ic: [],
     autoload_guard: "decimal_source_method_unresolved",
-    source_fallback: %w[abs arccos arccosh arcsin arcsinh arctan arctanh ceil cos cosh floor inv normalize reciprocal round sin sinh sq sqrt tan tanh to_d to_f to_i to_s]
+    source_fallback: %w[abs arccos arccosh arcsin arcsinh arctan arctanh ceil cos cosh floor inv negate normalize reciprocal round sin sinh sq sqrt tan tanh to_d to_f to_i to_s]
   },
   "Date" => {
     path: "core/date.w",
@@ -224,7 +225,7 @@ RUNTIME_CLASS_CONTRACTS = {
     dual_dispatch: %w[length size],
     autoload_guard: "string_source_method_unresolved",
     source_fallback: %w[
-      []= __astral_cp __bytes_array __translit_fold ascii? astralize
+      []= __astral_cp __bytes_array __cut_at_character __replacement_text __translit_fold ascii? astralize
       between? bidi_direction bidi_safe? blank? byte_at bytes camelize
       canonicalize canonically_equivalent? capitalize casecmp casecmp? casefold
       caseless_equal? center characters chars chomp clamp codepoints compat_equivalent?
@@ -300,7 +301,7 @@ RUNTIME_CLASS_CONTRACTS = {
       divmod double_factorial even? factor factorial fdiv fdivmod fib fib2 fmod
       gcd gcdext hamdist hamming_distance invmod iroot iroot_rem isqrt
       isqrt_rem kronecker lcm legendre lucas lucas2 modpow multifactorial
-      negative? next next_prime nextprime odd? perfect_power? perfect_square?
+      negate negative? next next_prime nextprime odd? perfect_power? perfect_square?
       popcount positive? pow powmod prev prev_prime prevprime prime?
       prime_12k? prime_30k? primorial
       remove_factor scan0 scan1 setbit size_in_base sizeinbase sq sqrt succ
@@ -523,6 +524,41 @@ RUNTIME_CLASS_CONTRACTS.each do |class_name, contract|
       errors << "#{class_name}: runtime dispatch key #{contract[:dispatch_key]} does not select #{contract[:table]}" unless runtime.match?(table_case)
     end
   end
+end
+
+# ── Methods of the numbers ───────────────────────────────────────────────────
+# A number carries no class reference, so the loader goes by the name of the
+# method called. A method missing in its lists is undefined in a program that
+# loads the class for no other reason.
+NUMBER_LOADER_CONTRACTS = {
+  "integer_source_method_unresolved" => {
+    classes: %w[Int BigInt],
+    paths: %w[core/numeric/int.w core/numeric/big_int.w core/integer.w core/numeric/real.w core/number.w core/traits/comparable.w],
+    native: %w[each times]
+  },
+  "real_source_method_unresolved" => {
+    classes: %w[Float Decimal],
+    paths: %w[core/numeric/real.w core/number.w core/traits/comparable.w],
+    # In the lists of Float and Decimal themselves.
+    native: %w[abs negate sq to_s]
+  }
+}.freeze
+
+NUMBER_LOADER_CONTRACTS.each do |guard, contract|
+  trigger = loader.match(/if\s+@#{guard}[^\n]*call_name in \((?<names>[^\n]+)\)\n(?<loads>(?:\s*consider_autoload_name\([^\n]+\n)+)/)
+  if trigger.nil?
+    errors << "missing loader trigger for @#{guard}"
+    next
+  end
+  listed = trigger[:names].scan(/"([^"]+)"/).flatten.uniq
+  loaded = trigger[:loads].scan(/consider_autoload_name\("([^"]+)"/).flatten
+  source = contract[:paths].map { |path| File.read(File.join(ROOT, path), encoding: "utf-8") }.join("\n")
+  defined_methods = source.scan(/^  -> ([a-z][A-Za-z0-9_]*[?!]?)/).flatten.uniq - %w[new] - contract[:native]
+  missing = defined_methods - listed
+  stale = listed - defined_methods
+  errors << "@#{guard}: methods missing in the loader's list: #{missing.sort.join(', ')}" unless missing.empty?
+  errors << "@#{guard}: names in the loader's list that no class defines: #{stale.sort.join(', ')}" unless stale.empty?
+  errors << "@#{guard}: loads #{loaded.join(', ')}, expected #{contract[:classes].join(', ')}" unless loaded == contract[:classes]
 end
 
 if dispatch_keys["Quantity"] != "0xC1" || (has_c_runtime && !runtime.match?(/case 0xC1:\s*\*label = "Quantity";\s*return w_ic_quantity_table;/))

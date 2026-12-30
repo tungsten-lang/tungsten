@@ -239,6 +239,26 @@ module Tungsten
       @token.value = value
     end
 
+    # `half/2` is one token in a method's name (`-> half/2`). Anywhere else it
+    # is `half`, a slash and a number, and this goes back to after the name.
+    def split_arity
+      name, slash, arity = @token.value.partition("/")
+      self.pos -= slash.length + arity.length
+      @cols -= slash.length + arity.length
+      token :ID, name
+      @last_significant_token_type = :ID
+      @token
+    end
+
+    # The digits after an operator's name are its arity and nothing more:
+    # `-> <=>/1 to_s` has a body, not `1 to_s`. The slash before them does not
+    # continue the line.
+    def scan_arity
+      digits = scan(/\d+/)
+      @prev_token_type = @last_significant_token_type = :INT if digits
+      digits
+    end
+
     def tokens
       list = []
       list << next_token.clone until @token.type?(:EOF)
@@ -656,6 +676,11 @@ module Tungsten
       elsif skip_scan(/<! /)
         token :"<!"
 
+      # an operator as the name of a method: `-> <=>/1`, `-> =~(subject)`
+      elsif @last_significant_token_type == :"->" &&
+            (text = scan(%r[(?![&<]\()(?:<=>|===|!==|[=!<>]=|[=!]~|\*\*|<<|>>|[<>+*/%&|^-])(?=/\d|\()]))
+        token text.to_sym
+
       # comparison operators, plus the swap operator <>
       # == != === !== =~ !~ < <= <=> >= > <-> <>
       elsif (text = scan(%r[(?<=^|\s)(==|!=|===|!==|=~|!~|<>|<|<=|<=>|>=|>|<->)(?=\s|$)]))
@@ -764,6 +789,10 @@ module Tungsten
       # map operator: /method (no space before slash, identifier after)
       elsif skip_scan(%r{/(?=[a-z_Σ∫πτϕφℯℇ∞ℎℏσεμµΔ°])})
         token :MAP
+
+      # A slash before anything else, as in `half/2`
+      elsif skip_scan(%r{/})
+        token :/
 
       # Superscript digits → SUPERSCRIPT
       elsif (text = scan(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/))

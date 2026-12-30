@@ -401,11 +401,11 @@ RSpec.describe "Compiler regressions" do
   it "adds range metadata to fixed-tag WValue producers" do
     llvm = compile_to_llvm("fixed_tag_range_metadata.w", <<~W)
       c = U+0041
-      ok = ccall("w_eq", c, c)
+      ok = ccall("w_neq", c, c)
     W
 
     expect(llvm).to include("call i64 @w_box_char(i32 65), !range !{i64 -914793674309632, i64 -844424930131968}")
-    expect(llvm).to match(/call i64 @w_eq\(i64 .*, i64 .*\), !range !\{i64 1, i64 3\}/)
+    expect(llvm).to match(/call i64 @w_neq\(i64 .*, i64 .*\), !range !\{i64 1, i64 3\}/)
   end
 
   it "adds range metadata to proven small WValue int producers" do
@@ -3055,7 +3055,7 @@ RSpec.describe "Compiler regressions" do
     expect(map_body).not_to be_nil
     # One mode query plus the pair- and ordinary-iterator fallbacks. Array's
     # indexed mode bypasses both callback adapters and reads storage directly.
-    expect(map_body.scan("@w_method_call_cached").size).to eq(3)
+    expect(map_body.scan("@w_method_call_pic_").size).to eq(3)
     expect(map_body).to include("@w_array_size", "@__w_array_idx_i64_fast", "@w_closure_call_1")
   end
 

@@ -9,7 +9,8 @@
     u16   class_id
     u8    has_custom_eq
     u8    value_class
-    u8[4] _pad0
+    u8    has_order_op
+    u8[3] _pad0
     u64   methods
     i32   method_count
     i32   method_capacity
@@ -187,6 +188,8 @@ fn __class_insert_method(kp, is_static, name_wv, fn_ptr, min_ar, max_ar, splat_i
     nm_ptr = kv$name ## i64
     if nm_ptr != 0 && !(raw_load_u8(nm_ptr) == 79 && strcmp(nm_ptr, w_cstr_object()) == 0)
       kv$has_custom_eq = 1
+  if !is_static && (sym == __wv_sso_sym1(60) || sym == __wv_sso_sym1(62) || sym == __wv_sso_sym2(60, 61) || sym == __wv_sso_sym2(62, 61))
+    kv$has_order_op = 1
   h = w_rt_hash_value_fast(sym)
   tab = (is_static ? kv$static_methods : kv$methods) ## i64
   cap = (is_static ? kv$static_method_capacity : kv$method_capacity) ## i64
@@ -586,7 +589,18 @@ fn w_closure_cell_new() i64
       raw_store_u8(cell, 16, 128)
     w_gc_alloc_slow(5, cell, 32)
     return cell
-  calloc(1, 16) ## i64
+  # Marked, so that GC.enable knows the cell where it meets a pointer to it.
+  # The low byte is the collector's.
+  early = calloc(1, 24) ## i64
+  ptr_store_u64(early, 16, 0x5743_454C_4C21_2100)
+  early
+
+# A method that calls its block was called without one, or with a value that
+# is none.
+fn __closure_no_block() i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  w_raise(wvalue_bits("no block given"))
 
 fn __closure_missing_implicit() i64
   w_raise_cstr_msg("NameError: unbound implicit block parameter")
@@ -595,6 +609,8 @@ fn __closure_missing_implicit() i64
 fn w_closure_call_0(cl_v) (i64) i64
   Tungsten.export!("w_closure_call_0")
   Tungsten.inline!
+  if !__wv_is_closure?(cl_v)
+    return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   caps = cv$captures ## i64
   pc = cv$param_count ## i64
@@ -608,9 +624,19 @@ fn w_closure_call_0(cl_v) (i64) i64
     return ccall_nobox("__rt_call_fn3", cv$fn_ptr ## i64, caps, 0, 0)
   ccall_nobox("__rt_call_fn4", cv$fn_ptr ## i64, caps, 0, 0, 0)
 
+# `x()` on a variable: calls the closure it holds, and answers any other value.
+fn w_variable_call(v) (i64) i64
+  Tungsten.export!("w_variable_call")
+  Tungsten.inline!
+  if __wv_is_closure?(v)
+    return w_closure_call_0(v)
+  v
+
 fn w_closure_call_1(cl_v, a0) (i64, i64) i64
   Tungsten.export!("w_closure_call_1")
   Tungsten.inline!
+  if !__wv_is_closure?(cl_v)
+    return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   caps = cv$captures ## i64
   pc = cv$param_count ## i64
@@ -627,6 +653,8 @@ fn w_closure_call_1(cl_v, a0) (i64, i64) i64
 fn w_closure_call_2(cl_v, a0, a1) (i64, i64, i64) i64
   Tungsten.export!("w_closure_call_2")
   Tungsten.inline!
+  if !__wv_is_closure?(cl_v)
+    return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   if cv$param_count > 2 && cv$arity == 0
     return __closure_missing_implicit()
@@ -634,6 +662,8 @@ fn w_closure_call_2(cl_v, a0, a1) (i64, i64, i64) i64
 
 fn w_closure_call_3(cl_v, a0, a1, a2) (i64, i64, i64, i64) i64
   Tungsten.export!("w_closure_call_3")
+  if !__wv_is_closure?(cl_v)
+    return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   if cv$param_count > 3 && cv$arity == 0
     return __closure_missing_implicit()
@@ -641,6 +671,8 @@ fn w_closure_call_3(cl_v, a0, a1, a2) (i64, i64, i64, i64) i64
 
 fn w_closure_call_4(cl_v, a0, a1, a2, a3) (i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_closure_call_4")
+  if !__wv_is_closure?(cl_v)
+    return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   if cv$param_count > 4 && cv$arity == 0
     return __closure_missing_implicit()
@@ -648,6 +680,8 @@ fn w_closure_call_4(cl_v, a0, a1, a2, a3) (i64, i64, i64, i64, i64) i64
 
 fn w_closure_call_5(cl_v, a0, a1, a2, a3, a4) (i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_closure_call_5")
+  if !__wv_is_closure?(cl_v)
+    return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   if cv$param_count > 5 && cv$arity == 0
     return __closure_missing_implicit()
@@ -655,6 +689,8 @@ fn w_closure_call_5(cl_v, a0, a1, a2, a3, a4) (i64, i64, i64, i64, i64, i64) i64
 
 fn w_closure_call_6(cl_v, a0, a1, a2, a3, a4, a5) (i64, i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_closure_call_6")
+  if !__wv_is_closure?(cl_v)
+    return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   if cv$param_count > 6 && cv$arity == 0
     return __closure_missing_implicit()
@@ -662,6 +698,8 @@ fn w_closure_call_6(cl_v, a0, a1, a2, a3, a4, a5) (i64, i64, i64, i64, i64, i64,
 
 fn w_closure_call_7(cl_v, a0, a1, a2, a3, a4, a5, a6) (i64, i64, i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_closure_call_7")
+  if !__wv_is_closure?(cl_v)
+    return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   if cv$param_count > 7 && cv$arity == 0
     return __closure_missing_implicit()
@@ -669,6 +707,8 @@ fn w_closure_call_7(cl_v, a0, a1, a2, a3, a4, a5, a6) (i64, i64, i64, i64, i64, 
 
 fn w_closure_call_8(cl_v, a0, a1, a2, a3, a4, a5, a6, a7) (i64, i64, i64, i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_closure_call_8")
+  if !__wv_is_closure?(cl_v)
+    return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   if cv$param_count > 8 && cv$arity == 0
     return __closure_missing_implicit()
@@ -676,6 +716,8 @@ fn w_closure_call_8(cl_v, a0, a1, a2, a3, a4, a5, a6, a7) (i64, i64, i64, i64, i
 
 fn w_closure_call_9(cl_v, a0, a1, a2, a3, a4, a5, a6, a7, a8) (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_closure_call_9")
+  if !__wv_is_closure?(cl_v)
+    return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   if cv$param_count > 9 && cv$arity == 0
     return __closure_missing_implicit()
@@ -683,6 +725,8 @@ fn w_closure_call_9(cl_v, a0, a1, a2, a3, a4, a5, a6, a7, a8) (i64, i64, i64, i6
 
 fn w_closure_call_10(cl_v, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9) (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_closure_call_10")
+  if !__wv_is_closure?(cl_v)
+    return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   ccall_nobox("__rt_call_fn11", cv$fn_ptr ## i64, cv$captures ## i64, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9)
 
@@ -1175,6 +1219,15 @@ fn __dispatch_ic_array_sum(ap, recv, init_v, has_init) (i64, i64, i64, bool) i64
     if n == 0
       return acc
     sl = (am$slots ## i64) + ((am$start ## i64) << 3)
+    # 0 has no unit: quantities and money add up from the first of them.
+    first = ptr_load_u64(sl, 0) ## i64
+    if !has_init && !__wv_is_int?(first) && ccall_nobox("w_rt_has_unit", first) != 0
+      acc = first
+      i = 1 ## i64
+      while i < n
+        acc = ccall_nobox("w_add", acc, ptr_load_u64(sl, i << 3) ## i64)
+        i += 1
+      return acc
     if __wv_is_int?(acc) && __wv_is_int?(ptr_load_u64(sl, 0) ## i64)
       isum = __wv_as_int(acc)
       i = 0 ## i64
@@ -1313,6 +1366,20 @@ fn __builtin_label(recv, key) (i64, u64) i64
   return wvalue_bits("Socket") if key == 0x83
   return wvalue_bits("Mmap") if key == 0x91
   0
+
+# Whether a built-in value has the method: from the source of its class, or from
+# the runtime itself.
+fn __value_responds?(recv, key, name) (i64, u64, i64) bool
+  Tungsten.cold!
+  Tungsten.noinline!
+  tc = WRtCoreState.at(__rt_state())$type_class_ptr ## i64
+  if key < 256 && tc != 0
+    tkey = (key == 0xF9 && (recv & 1) == 1 && ptr_load_u16(tc, 0xF7 << 1) > 0) ? 0xF7 : (key ## i64)
+    cid = ptr_load_u16(tc, tkey << 1) ## i64
+    if cid > 0 && __method_lookup_chain(ptr_load_u64(ccall_nobox("__rt_class_table_addr"), (cid - 1) << 3) ## i64, name, false, -1) != 0
+      return true
+  label = __builtin_label(recv, key)
+  label != 0 && __builtin_arity(label, w_rt_as_str(name)) >= 0
 
 # hi < 0 is a rest parameter; label is 0 for a method with Core source.
 fn __arity_error(label, sym, lo, hi, argc) (i64, i64, i64, i64, i64) i64
@@ -1464,18 +1531,18 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
   if __wv_is_stringy?(recv)
     if sym == ((0xFFF9_0000_0000_000B | (0x6563696C73 << 4)) ## i64) && __argc_in?(argc, 1, 2) # :slice
       if argc >= 2
-        return w_string_slice_raw(recv, __wv_as_int(ptr_load_u64(slots) ## i64), __wv_as_int(ptr_load_u64(slots, 8) ## i64))
-      return w_string_idx_raw(recv, __wv_as_int(ptr_load_u64(slots) ## i64))
+        return w_string_slice_raw(recv, __text_position(ptr_load_u64(slots) ## i64), __text_position(ptr_load_u64(slots, 8) ## i64))
+      return w_string_pick(recv, ptr_load_u64(slots) ## i64)
     if sym == __wv_sso_sym2(91, 93) && __argc_in?(argc, 1, 1) # :[]
-      si = ptr_load_u64(slots) ## i64
-      if !__wv_is_int?(si) && __index_is_range?(si)
-        return __slice_by_range(recv, si)
-      return w_string_idx_raw(recv, __wv_as_int(si))
+      return w_string_pick(recv, ptr_load_u64(slots) ## i64)
     if (sym == __wv_sso_sym2(60, 60) || __sym_eq_ascii(sym, 0x7461636E6F63, 0, 6) || __sym_eq_ascii(sym, 0x646E65707061, 0, 6)) && __argc_in?(argc, 1, 1)
       return w_str_append(recv, ptr_load_u64(slots) ## i64)
     if __sym_eq_ascii(sym, 0x646E6570657270, 0, 7) && __argc_in?(argc, 1, 1) # :prepend
-      return w_str_concat(ptr_load_u64(slots) ## i64, recv)
+      return w_str_concat(w_text_argument(ptr_load_u64(slots) ## i64), recv)
     if __sym_eq_ascii(sym, 0x3F6564756C636E69, 0, 8) && __argc_in?(argc, 1, 1) # :include?
+      found = __ask_pattern(recv, wvalue_bits("match?"), ptr_load_u64(slots) ## i64, 0, 1) ## i64
+      if found != -1
+        return found
       return w_string_index(recv, ptr_load_u64(slots) ## i64, 0) != 0 ? 2 : 1
     if __sym_eq_ascii(sym, 0x746165706572, 0, 6) && __argc_in?(argc, 1, 1) # :repeat
       return w_string_repeat(recv, ptr_load_u64(slots) ## i64)
@@ -1495,24 +1562,23 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
     if __sym_eq_ascii(sym, 0x6D79735F6F74, 0, 6) && __argc_in?(argc, 0, 0) # :to_sym
       return w_str_to_sym(recv)
     if sym == ((0xFFF9_0000_0000_000B | (0x74696C7073 << 4)) ## i64) && __argc_in?(argc, 0, 1) # :split
-      if argc >= 1 && __wv_is_instance?(ptr_load_u64(slots) ## i64)
-        # Regex#split(subject), as for :gsub below.
-        sc = stack_alloc(8)
-        ptr_store_u64(sc, 0, recv ## u64)
-        return w_method_call_fast(ptr_load_u64(slots) ## i64, sym, sc, 1)
+      if argc >= 1
+        found = __ask_pattern(recv, wvalue_bits("split"), ptr_load_u64(slots) ## i64, 0, 1) ## i64
+        if found != -1
+          return found
       return w_string_split(recv, argc >= 1 ? (ptr_load_u64(slots) ## i64) : 0, argc >= 1 ? 1 : 0)
     if (__sym_eq_ascii(sym, 0x6563616C706572, 0, 7) || sym == __wv_sso_sym4(103, 115, 117, 98)) && __argc_in?(argc, 2, 2) # :replace / :gsub
       old_v = ptr_load_u64(slots) ## i64
       new_v = ptr_load_u64(slots, 8) ## i64
+      if __wv_is_closure?(new_v)
+        w_text_type_error(new_v, wvalue_bits("String"))
       if !__wv_is_stringy?(new_v)
         new_v = w_to_s(new_v)
-      if __wv_is_stringy?(old_v) || __wv_is_rope?(old_v)
-        return w_string_replace(recv, old_v, new_v)
       # A pattern replaces its own matches: Regex#gsub(subject, replacement).
-      sc = stack_alloc(16)
-      ptr_store_u64(sc, 0, recv ## u64)
-      ptr_store_u64(sc, 8, new_v ## u64)
-      return w_method_call_fast(old_v, __wv_sso_sym4(103, 115, 117, 98), sc, 2)
+      found = __ask_pattern(recv, wvalue_bits("gsub"), old_v, new_v, 2) ## i64
+      if found != -1
+        return found
+      return w_string_replace(recv, old_v, new_v)
     if sym == ((0xFFF9_0000_0000_000B | (0x7365646F63 << 4)) ## i64) && __argc_in?(argc, 0, 0) # :codes
       return w_string_codes(recv)
     if sym == ((0xFFF9_0000_0000_000B | (0x7372616863 << 4)) ## i64) && __argc_in?(argc, 0, 0) # :chars
@@ -1563,7 +1629,9 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
       return w_fast_starts_with(recv & -2, ptr_load_u64(slots) ## i64, 0)
     if __sym_eq_ascii(sym, 0x7469775F73646E65, 0x3F68, 10) && __argc_in?(argc, 1, 1) # :ends_with?
       return w_fast_ends_with(recv & -2, ptr_load_u64(slots) ## i64, 0)
-    if (sym == __wv_sso_sym2(61, 126) || __sym_eq_ascii(sym, 0x3F686374616D, 0, 6)) && __argc_in?(argc, 1, 1)
+    if (sym == __wv_sso_sym2(61, 126) || __sym_eq_ascii(sym, 0x3F686374616D, 0, 6)) && __argc_in?(argc, 1, 1) # :=~ / :match?
+      if !__wv_is_pattern?(ptr_load_u64(slots) ## i64)
+        return w_text_type_error(ptr_load_u64(slots) ## i64, wvalue_bits("Regex"))
       return w_method_call_1(ptr_load_u64(slots) ## i64, __wv_sso_sym2(61, 126), recv)
 
   if __wv_is_array?(recv)
@@ -1874,7 +1942,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
       while i < n
         w_closure_call_1(cl, __wv_box_int(i))
         i += 1
-      return 0
+      return recv
     if sym == __wv_sso_sym4(116, 111, 95, 100) && __argc_in?(argc, 0, 0) # :to_d
       return ccall_nobox("w_rt_int_to_d", recv)
 
@@ -1927,8 +1995,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
       ptr_store_u64(sc0, 0, 0)
       ptr_store_u64(sc0, 8, 0)
       na0 = ptr_load_u64(slots) ## i64
-      if __wv_is_rope?(na0)
-        na0 = w_rope_flatten(na0)
+      na0 = w_text_argument(na0)
       nl0 = __str_ptr_len_fast(na0, ((na0 ## u64) >> 1) & 7, sc0, sc0 + 8)
       return __str_mem_search(sv0$data ## i64, sv0$size ## i64, ptr_load_u64(sc0, 8) ## i64, nl0) != 0 ? 2 : 1
     if __sym_eq_ascii(sym, 0x775F737472617473, 0x3F687469, 12) && __argc_in?(argc, 1, 1) # :starts_with?
@@ -1937,8 +2004,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
       ptr_store_u64(sc1, 0, 0)
       ptr_store_u64(sc1, 8, 0)
       na1 = ptr_load_u64(slots) ## i64
-      if __wv_is_rope?(na1)
-        na1 = w_rope_flatten(na1)
+      na1 = w_text_argument(na1)
       nl1 = __str_ptr_len_fast(na1, ((na1 ## u64) >> 1) & 7, sc1, sc1 + 8)
       return ((sv1$size ## i64) >= nl1 && memcmp(sv1$data ## i64, ptr_load_u64(sc1, 8) ## i64, nl1) == 0) ? 2 : 1
     if sym == __wv_sso_sym2(91, 93) && __argc_in?(argc, 1, 1)
@@ -2115,6 +2181,8 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
     if __wv_is_instance?(recv)
       return (0xFFFA_0000_0000_0000 | (__splitmix64(recv ## u64) & 0x7FFF_FFFF_FFFF)) ## i64
     return w_public_hash(recv)
+  if (recv == 0 || recv == 1 || recv == 2) && __argc_in?(argc, 0, 0) && sym == wvalue_bits(:inspect)
+    return recv == 0 ? wvalue_bits("nil") : w_to_s(recv)
   if sym == __wv_sso_sym4(110, 105, 108, 63) && __argc_in?(argc, 0, 0) # :nil?
     return recv == 0 ? 2 : 1
   if sym == __wv_sso_sym2(61, 61) && __argc_in?(argc, 1, 1) # :==
@@ -2130,12 +2198,16 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
       return ccall_nobox("w_mul", recv, ptr_load_u64(slots) ## i64)
   if sym == w_str_to_sym(w_rt_string_from_u64x2(0x5F646E6F70736572, 0x3F6F74, 11)) && __argc_in?(argc, 1, 1) # :respond_to?
     mname = ptr_load_u64(slots) ## i64
+    if !(__wv_is_stringy?(mname) || __wv_is_rope?(mname))
+      return 1
+    if __arity_names?(wvalue_bits("to_s hash nil? == != <=> is_a? respond_to? class class_name"), w_rt_as_str(mname))
+      return 2
     if __wv_is_instance?(recv)
       cid = WObjectMetaView.at(recv & -16)$class_id ## i64
       return __method_lookup_chain(ptr_load_u64(ct, cid << 3) ## i64, mname, false, -1) != 0 ? 2 : 1
     if __wv_is_class?(recv)
       return __method_lookup_chain(recv & -16, mname, true, -1) != 0 ? 2 : 1
-    return 1
+    return __value_responds?(recv, key, mname) ? 2 : 1
   __arity_check(recv, key, 0, sym, argc)
 
   __trace_loc_from_miss()
@@ -2485,6 +2557,42 @@ fn w_method_call_1(recv, name, a0_in) (i64, i64, i64) i64
   ptr_store_u64(__addr_a0, a0 ## u64)
   w_method_call_fast(recv, name, __addr_a0, 1)
 
+# `super(...)` in method `name` of class `klass`: the method of that name which
+# the class inherits. A class without a constructor is built from no arguments.
+fn w_super_call(recv, klass, name, args_arr) (i64, i64, i64, i64) i64
+  Tungsten.export!("w_super_call")
+  am = WArrayMetaView.at(__wv_arr_ptr(args_arr))
+  argc = am$size ## i64
+  is_static = __wv_is_class?(recv)
+  kp = WClassView.at(klass & -16)$superclass ## i64
+  mp = __method_lookup_chain(kp, name, is_static, argc + 1) ## i64
+  if mp == 0
+    mp = __method_lookup_chain(kp, name, is_static, -1)
+    if mp != 0
+      __arity_check(recv, __dispatch_key_inline(recv), is_static ? 0 : kp, name, argc)
+  if mp == 0
+    if argc == 0 && !is_static && name == __wv_sso_sym3(110, 101, 119) # :new
+      return 0
+    __super_error(klass, kp, name, argc)
+  __bind_and_invoke_method(mp, recv, (am$slots ## i64) + ((am$start ## i64) << 3), argc)
+
+fn __super_error(klass, kp, name, argc) (i64, i64, i64, i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  sb = w_strbuf_new(__wv_box_int(96))
+  w_strbuf_append(sb, wvalue_bits("super: "))
+  if kp == 0
+    w_strbuf_append(sb, w_string(WClassView.at(klass & -16)$name ## i64))
+    w_strbuf_append(sb, wvalue_bits(" has no superclass"))
+  else
+    w_strbuf_append(sb, w_string(WClassView.at(kp)$name ## i64))
+    w_strbuf_append(sb, wvalue_bits(" has no "))
+    w_strbuf_append(sb, name & -2)
+    w_strbuf_append(sb, wvalue_bits("/"))
+    w_strbuf_append(sb, w_int_to_s_fast(argc))
+  __trace_loc_from_miss()
+  w_raise_error_named(w_rt_as_str(wvalue_bits("NoMethodError")), w_rt_as_str(w_strbuf_to_s(sb)))
+
 fn w_method_call(recv, name, args_arr) (i64, i64, i64) i64
   Tungsten.export!("w_method_call")
   if __wv_is_array?(args_arr)
@@ -2736,11 +2844,14 @@ fn w_fast_starts_with(recv, prefix, cache) (i64, i64, i64) i64
   __addr_sb1 = stack_alloc(8)
   __addr_sb2 = stack_alloc(8)
   __addr_sd = stack_alloc(8)
-  if (__wv_is_string?(recv) || __wv_is_rope?(recv)) && (__wv_is_string?(prefix) || __wv_is_rope?(prefix))
+  if __wv_is_string?(recv) || __wv_is_rope?(recv)
     if __wv_is_rope?(recv)
       recv = w_rope_flatten(recv)
-    if __wv_is_rope?(prefix)
-      prefix = w_rope_flatten(prefix)
+    if !__wv_is_string?(prefix)
+      found = __ask_pattern(recv, wvalue_bits("starts_with?"), prefix, 0, 1) ## i64
+      if found != -1
+        return found
+      prefix = w_text_argument(prefix)
     rm = ((recv ## u64) >> 1) & 7
     pm = ((prefix ## u64) >> 1) & 7
     if pm == 0
@@ -2775,11 +2886,11 @@ fn w_fast_ends_with(recv, suffix, cache) (i64, i64, i64) i64
   __addr_sb1 = stack_alloc(8)
   __addr_sb2 = stack_alloc(8)
   __addr_sd = stack_alloc(8)
-  if (__wv_is_string?(recv) || __wv_is_rope?(recv)) && (__wv_is_string?(suffix) || __wv_is_rope?(suffix))
+  if __wv_is_string?(recv) || __wv_is_rope?(recv)
     if __wv_is_rope?(recv)
       recv = w_rope_flatten(recv)
-    if __wv_is_rope?(suffix)
-      suffix = w_rope_flatten(suffix)
+    if !__wv_is_string?(suffix)
+      suffix = w_text_argument(suffix)
     rm = ((recv ## u64) >> 1) & 7
     sm = ((suffix ## u64) >> 1) & 7
     if sm == 0
@@ -3199,6 +3310,11 @@ fn w_rt_instance_custom_hash(val) (i64) i64
   if mp == 0
     return 4
   __bind_and_invoke_method(mp, val, 0, 0)
+
+# Whether the class at `kp` has or inherits a one-argument method `sym`.
+fn w_rt_class_has_method(kp, sym) (i64, i64) i64
+  Tungsten.export!("w_rt_class_has_method")
+  __method_lookup_chain(kp, sym, false, 2) != 0 ? 1 : 0
 
 fn w_rt_instance_custom_cmp(a, b) (i64, i64) i64
   Tungsten.export!("w_rt_instance_custom_cmp")

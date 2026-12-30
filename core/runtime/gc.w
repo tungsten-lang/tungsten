@@ -1967,7 +1967,10 @@ fn __gc_adopt_word_locked(st_addr, w, exact_slot) (i64, i64, i64) i64
 
   if kind == 0
     gt = raw_load_u8(cand, 0) ## i64
-    if gt == 9
+    if __gc_valid_heap_size?(st_addr, cand, 24, exact_slot) != 0 && ((ptr_load_u64(cand, 16) ## i64) & -256) == 0x5743_454C_4C21_2100
+      # The cell of a captured variable (w_closure_cell_new)
+      kind = 5
+    elsif gt == 9
       if __gc_valid_heap_size?(st_addr, cand, 40, exact_slot) == 0
         return 0
       kind = 8
@@ -2042,6 +2045,8 @@ fn __gc_adopt_word_locked(st_addr, w, exact_slot) (i64, i64, i64) i64
         else
           __gc_adopt_word_locked(st_addr, entry, 1)
         i += 1
+  elsif kind == 5
+    __gc_adopt_word_locked(st_addr, ptr_load_u64(cand) ## i64, 1)
   elsif kind == 8
     rv = WRopeView.at(cand)
     __gc_adopt_word_locked(st_addr, rv$left ## i64, 1)
@@ -2126,6 +2131,9 @@ fn __gc_adopt_pre_gc_roots(st_addr, stack_anchor) (i64, i64) i64
   on linux
     WGcStateView.at(st_addr)$heap_ranges = __gc_read_heap_ranges(0) ## u64
   if tp != 0
+    # A caller's variable may still be in a register.
+    __gc_capture_regs_and_sp(tp + 96, tp + 16)
+    __gc_adopt_range_locked(st_addr, tp + 96, tp + 416)
     top = WThreadGcView.at(tp)$stack_top ## i64
     sp = __gc_native_sp(tp, stack_anchor, __gc_adopt_range_fn_addr(0), st_addr)
     if top != 0 && sp != 0

@@ -49,4 +49,31 @@
     lost += 1 if cell.call(nil)[i] != text("closure", i + 1)
   raise "FAIL " + lost.to_s + " of 600 values lost" if lost != 0
   << "PASS values held by adopted objects"
-work
+# The same for a variable that a closure captures, assigned here or by the
+# closure: it lives in a cell that was made before the collector was on.
+-> captured(direct)
+  GC.enable
+  kept = nil
+  cell = -> (v)
+    kept = v if v != nil
+    kept
+  if direct
+    kept = (1..200).map -> (i) text("captured", i)
+  else
+    cell.call((1..200).map -> (i) text("captured", i))
+  churn(4000)
+  GC.major
+  GC.wait_sweep
+  churn(20000)
+  lost = 0
+  200.times -> (i)
+    lost += 1 if cell.call(nil)[i] != text("captured", i + 1)
+  raise "FAIL " + lost.to_s + " of 200 captured values lost" if lost != 0
+  << "PASS values held by captured variables"
+if argv().size > 0
+  captured(argv()[0] == "direct")
+else
+  work
+  # Only the first GC.enable of a program looks for older values.
+  ["direct", "call"].each -> (how)
+    << capture("'" + System.executable_path + "' " + how).strip

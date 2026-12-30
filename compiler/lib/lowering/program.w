@@ -145,6 +145,22 @@
     tgt = node.target
     if tgt != nil && is_ast_node?(tgt) && ast_kind(tgt) == :var
       assign_count[tgt.name] = true
+  # So do `a, b = b, a`, `rescue a` and `with a in list`.
+  if t == :multi_assign
+    leaves = multi_assign_leaf_targets(node)
+    i = 0
+    while leaves != nil && i < leaves.size()
+      if is_ast_node?(leaves[i]) && ast_kind(leaves[i]) == :var
+        assign_count[leaves[i].name] = true
+      i += 1
+  if t == :begin && node.rescue_var != nil
+    assign_count[node.rescue_var] = true
+  if t in (:with :parallel_with) && node.bindings != nil
+    i = 0
+    while i < node.bindings.size()
+      if node.bindings[i] != nil && is_ast_node?(node.bindings[i][0]) && ast_kind(node.bindings[i][0]) == :var
+        assign_count[node.bindings[i][0].name] = true
+      i += 1
   # These wrappers are hashes without a slab kind, so no walker sees inside.
   if t in (:fastmath_block :strictmath_block :overflow_block)
     kids = node[:body]
@@ -266,6 +282,33 @@
                 # generic `&` on every call (~3 KB per curve25519 fe_mul).
                 mod[:top_level_wide_int_literals][name] = iv
     i += 1
+  drop_unsettled_top_level_types(mod, expressions, assign_count)
+
+# A variable assigned values of several types has none for its readers in
+# functions and methods. An annotated one converts to, or declares, its type.
+-> drop_unsettled_top_level_types(mod, expressions, assign_count)
+  assignments = nil
+  types = mod[:top_level_static_types]
+  names = assign_count.keys()
+  i = 0
+  while i < names.size()
+    name = names[i]
+    i += 1
+    next if assign_count[name] == 1 || types[name] == nil
+    if assignments == nil
+      assignments = {}
+      collect_scope_assignments(expressions, assignments)
+    if !annotated_assignment?(assignments[name]) && !assignments_store_type?(mod, assignments, types, name, types[name], {})
+      types[name] = nil
+  nil
+
+-> annotated_assignment?(entries)
+  i = 0
+  while entries != nil && i < entries.size()
+    if entries[i][0] != nil
+      return true
+    i += 1
+  false
 
 # Constant-expression evaluator for `constant`-eligible top-level `## i64`
 # bindings. Beyond the original bare :int / :wvalue literals (KIND_PROGRAM
@@ -551,6 +594,7 @@
   mod[:fn_return_types]["Tungsten:AST:RescueExpr.new"] = :rescue_expr
   mod[:fn_return_types]["Tungsten:AST:Break.new"] = :break
   mod[:fn_return_types]["Tungsten:AST:Next.new"] = :next
+  mod[:fn_return_types]["Tungsten:AST:NextNil.new"] = :next
   mod[:fn_return_types]["Tungsten:AST:Return.new"] = :return
   mod[:fn_return_types]["Tungsten:AST:Recase.new"] = :recase
   mod[:fn_return_types]["Tungsten:AST:ReturnNil.new"] = :return_nil

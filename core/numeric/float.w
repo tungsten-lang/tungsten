@@ -13,11 +13,16 @@
   -> to_f
     self
 
+  # Every digit, however large the number: `(~1.0e20).to_i` is
+  # 100000000000000000000. NaN and the infinities raise a RangeError.
   -> to_i
-    ccall("w_int", ccall_nobox("w_numeric_to_i64", self))
+    ccall("w_float_to_int", self)
 
   -> to_s
     ccall("w_to_s", self)
+
+  -> negate
+    -self
 
   # Float WValues store the IEEE-754 word plus 2^48. Work on the unbiased
   # magnitude so signed zero, infinities, and every NaN payload retain the
@@ -30,21 +35,18 @@
 
   ## Rounding — concrete IEEE-aware via the Math runtime primitives.
 
-  # Math's libm wrappers deliberately return Float. The historical Float
-  # instance handlers return Integer, including the target's established
-  # int64 conversion for NaN, infinities, and values outside int64 range.
-  # Keep that exact boundary explicit: raw conversion followed by checked
-  # w_int boxing also preserves promotion of INT64_MIN/MAX beyond i48.
+  # Math's libm wrappers deliberately return Float; these answer an integer,
+  # as to_i does.
 
   -> floor
-    ccall("w_int", ccall_nobox("w_numeric_to_i64", Math.floor(self)))
+    ccall("w_float_to_int", Math.floor(self))
 
   -> ceil
-    ccall("w_int", ccall_nobox("w_numeric_to_i64", Math.ceil(self)))
+    ccall("w_float_to_int", Math.ceil(self))
 
   -> round(digits = 0)
     if digits == nil || digits == 0
-      return ccall("w_int", ccall_nobox("w_numeric_to_i64", Math.round(self)))
+      return ccall("w_float_to_int", Math.round(self))
     scale = ~10.0 ** digits
     Math.round(self * scale) / scale
 

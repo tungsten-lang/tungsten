@@ -233,9 +233,9 @@ runtime_calls_without_site = {
   when KIND_RAISE
     return lower_raise(ctx, node)
   when KIND_BREAK
-    return lower_break(ctx)
-  when KIND_NEXT
-    return lower_next(ctx)
+    return lower_break(ctx, node)
+  when KIND_NEXT, KIND_NEXT_NIL
+    return lower_next(ctx, node)
   when KIND_RECASE
     return lower_recase(ctx, node)
   when KIND_WITH, KIND_PARALLEL_WITH

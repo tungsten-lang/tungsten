@@ -1091,16 +1091,7 @@
     out << ", 16"
     true
   when WIRE_KIND_NANBOX_FLOAT
-    tb = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_NANBOX_FLOAT_TEMP_BITS)
-    out << tb
-    out << " = bitcast double "
-    out << ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_NANBOX_FLOAT_RAW)
-    out << " to i64\n  "
-    out << ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_NANBOX_FLOAT_TEMP)
-    out << " = add i64 "
-    out << tb
-    out << ", "
-    out << machine_i64_text(w_double_bias)
+    out << nanbox_float_ir(ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_NANBOX_FLOAT_TEMP), ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_NANBOX_FLOAT_TEMP_BITS), ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_NANBOX_FLOAT_RAW))
     true
   when WIRE_KIND_NANUNBOX_FLOAT
     tb = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_NANUNBOX_FLOAT_TEMP_BITS)

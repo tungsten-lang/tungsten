@@ -1678,7 +1678,7 @@ int_temp_arith_map = init_int_temp_arith_map()
     "__w_lt_fast", "__w_gt_fast", "__w_lte_fast", "__w_gte_fast",
     "__w_eq0_big_fast", "__w_lt0_big_fast", "__w_gt0_big_fast", "__w_lte0_big_fast", "__w_gte0_big_fast",
     "__w_streq_fast", "__w_streq2_fast",
-    "w_to_s", "w_int_to_s", "__w_cast_i64_fast", "__w_to_i64_fast"
+    "w_to_s", "w_int_to_s", "__w_cast_i64_fast", "__w_to_i64_fast", "w_to_u64"
   ]
   i = 0
   while i < names.size()

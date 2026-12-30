@@ -135,6 +135,56 @@ grep -Eq 'library WIRE cache: hit ' "$TMP/abi-hit.log"
 cmp "$TMP/abi-change.ll" "$TMP/abi-hit.ll"
 cmp "$TMP/abi-change.sidemap" "$TMP/abi-hit.sidemap"
 
+# A library function that hands its block to a method of the entry was lowered
+# for what that method does with it. Another body that only runs the block
+# keeps the library; one that keeps it needs heap cells for the block's variables.
+cat >"$TMP/local/visit_lib.w" <<'W'
+-> library_visit(sink, &b)
+  sink.accept(b)
+-> library_total(sink, start)
+  total = start
+  library_visit(sink) -> (y)
+    total += y
+    total
+  total
+W
+visit_check() {
+  local label="$1" body="$2" expected="$3"
+  cat >"$TMP/local/visit_entry.w" <<W
+use visit_lib
++ LibraryCacheSink
+  -> new
+    @kept = nil
+  -> keep(b)
+    @kept = b
+    nil
+  -> accept(b)
+    $body
+  -> again(x)
+    @kept == nil ? 0 : @kept.call(x)
+-> visit_twice(x)
+  x * 2
+sink = LibraryCacheSink.new
+<< library_total(sink, 10)
+<< sink.again(visit_twice(4))
+W
+  compile_ll "$TMP/cache" "$TMP/local/visit_entry.w" "$label"
+  grep -Eq "library WIRE cache: $expected" "$TMP/$label.log" || {
+    cat "$TMP/$label.log"
+    exit 1
+  }
+  compile_ll "$TMP/cache" "$TMP/local/visit_entry.w" "$label-off" 0
+  cmp "$TMP/$label.ll" "$TMP/$label-off.ll"
+  cmp "$TMP/$label.sidemap" "$TMP/$label-off.sidemap"
+}
+visit_check visit-prime 'b(1)' 'bypass'
+visit_check visit-store 'b(1)' 'miss .*disk stored'
+visit_check visit-body 'b(1 + 2 % 5)' 'hit '
+visit_check visit-kept 'keep(b); b(3)' 'miss .*disk stored'
+TUNGSTEN_CACHE_DIR="$TMP/cache" "$TUNGSTEN" compile "$TMP/local/visit_entry.w" \
+  --release --native --fast --no-lto --out "$TMP/visit-run" >/dev/null
+test "$("$TMP/visit-run")" = $'13\n21'
+
 # A file whose startup makes calls stays out of the cohort, but a hit restores
 # the constants of the whole program. An edit to them must select a new key:
 # the old entry would bring back their old values.

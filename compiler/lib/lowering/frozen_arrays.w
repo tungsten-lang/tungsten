@@ -140,7 +140,7 @@
   if !is_ast_node?(n)
     return true
   case ast_kind(n)
-  when :int, :float, :bool, :nil_lit, :char, :ivar, :break, :next
+  when :int, :float, :bool, :nil_lit, :char, :ivar, :break
     return true
   when :var
     # A name without a type may be a call.
@@ -150,7 +150,7 @@
     return cannot_freeze?(ast_children_nested(n), st)
   when :typed_array
     return cannot_freeze?(n.size, st) && plain_number?(n.size, st)
-  when :and, :or, :not, :if, :return
+  when :and, :or, :not, :if, :return, :next
     return cannot_freeze?(ast_children_nested(n), st)
   when :binary_op
     return cannot_freeze?(n.left, st) && cannot_freeze?(n.right, st) && plain_number?(n.left, st) && plain_number?(n.right, st)

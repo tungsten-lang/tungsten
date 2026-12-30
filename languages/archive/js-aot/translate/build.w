@@ -77,7 +77,7 @@ JT_UNIT = [nil]
   Tungsten:AST:Break.new
 
 -> ta_next
-  Tungsten:AST:Next.new
+  Tungsten:AST:NextNil.new
 
 -> ta_return(v)
   Tungsten:AST:Return.new(v)

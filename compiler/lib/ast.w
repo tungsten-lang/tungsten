@@ -1932,9 +1932,19 @@ in Tungsten:AST
   -> .new
     ccall_nobox("w_node_singleton", KIND_BREAK)
 
+# `next value` ends a block with a value.
 + Next < Node [slab]
+  - ivars
+    @value ast
+
+  -> .new(value)
+    slab_alloc_init(KIND_NEXT, SC_2, value)
+
+# Bare `next`, a singleton that shares the symbol :next (see ReturnNil).
++ NextNil < Node [slab]
+  # ast-public-kind: next
   -> .new
-    ccall_nobox("w_node_singleton", KIND_NEXT)
+    ccall_nobox("w_node_singleton", KIND_NEXT_NIL)
 
 + Return < Node [slab]
   - ivars

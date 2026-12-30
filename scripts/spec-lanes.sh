@@ -23,6 +23,8 @@
 #   # spec: cuda-emit | wgsl-emit | cuda-reject   GPU dialect emission checks
 #   # spec: compiled-rejects -- TEXT        compiled run must fail with TEXT
 #   # spec: interpreter-rejects -- TEXT     interpreted run must fail with TEXT
+#   # spec: macos [-- why]                  on another system it is skipped, with
+#                                           the reason `macOS only`
 #   # spec: slow                            schedule first in the compiled wave
 #   # spec: large                           compiling takes 6 GB: before that
 #                                           wave, only as many as memory holds
@@ -74,7 +76,7 @@ spec_scan() {
     fi
   done
   [[ ${#files[@]} -eq 0 ]] && return 0
-  awk '
+  awk -v os="${SPEC_LANES_OS:-$(uname -s)}" '
     function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
     function reset() {
       split("", has); err = ""; skip_reason = ""; crej = ""; irej = ""
@@ -97,6 +99,10 @@ spec_scan() {
       if ("skip" in has) {
         for (w in has) if (w != "skip") { emit("!", "skip cannot combine with " w); return }
         emit("exclude", skip_reason); return
+      }
+      if ("macos" in has) {
+        if (os != "Darwin") { emit("exclude", "macOS only"); return }
+        delete has["macos"]
       }
       if (folder != "") {
         bit_folder = folder == "wassat" || folder == "wrat"
@@ -150,16 +156,16 @@ spec_scan() {
       takes_text = 0; needs_text = ""
       for (i = 1; i <= n; i++) {
         w = words[i]
-        if (w !~ /^(skip|compiled|interpreter|core|metal|cuda-emit|wgsl-emit|cuda-reject|compiled-rejects|interpreter-rejects|slow|large|fast)$/) {
+        if (w !~ /^(skip|compiled|interpreter|core|metal|cuda-emit|wgsl-emit|cuda-reject|compiled-rejects|interpreter-rejects|macos|slow|large|fast)$/) {
           fail("unknown # spec: word " w); next
         }
         has[w] = 1
         if (w == "skip" || w ~ /-rejects$/) needs_text = w
-        if (w == "skip" || w == "compiled" || w == "interpreter" || w ~ /-rejects$/) takes_text = 1
+        if (w == "skip" || w == "compiled" || w == "interpreter" || w == "macos" || w ~ /-rejects$/) takes_text = 1
       }
       if (needs_text != "" && text == "") { fail(needs_text " needs text after --"); next }
       if (needs_text ~ /-rejects$/ && n != 1) { fail(needs_text " must be alone on its line"); next }
-      if (text != "" && !takes_text) { fail("text after -- only follows skip, compiled, interpreter, or a -rejects word"); next }
+      if (text != "" && !takes_text) { fail("text after -- only follows skip, compiled, interpreter, macos, or a -rejects word"); next }
       if (needs_text == "skip") skip_reason = text
       if (needs_text == "compiled-rejects") crej = text
       if (needs_text == "interpreter-rejects") irej = text

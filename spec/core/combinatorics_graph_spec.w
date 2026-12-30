@@ -392,32 +392,18 @@ rescue e
   raised = true
 check("ramsey.limit_is_explicit", raised)
 
-# BUG: a `raise` thrown by a constructor whose signature has a defaulted
-# parameter escapes an enclosing `begin/rescue` when compiled (interpreted
-# catches it correctly), so CompleteGraphEdgeColoring's four validation
-# raises — its `new(colors, color_count = nil)` — cannot be asserted here.
-# Minimal repro (compiled: "unhandled exception: boom"; interpreted: true):
-#   + Defaulted
-#     -> new(a, b = nil)
-#       raise "boom"
-#   raised = false
-#   begin
-#     Defaulted.new(1, 2)
-#   rescue e
-#     raised = true
-#   << raised.to_s
-# raised = false
-# begin
-#   CompleteGraphEdgeColoring.new([[-1, 0], [1, -1]], 2)
-# rescue e
-#   raised = true
-# check("error.asymmetric_coloring", raised)
-#
-# raised = false
-# begin
-#   CompleteGraphEdgeColoring.new([[-1, 5], [5, -1]], 2)
-# rescue e
-#   raised = true
-# check("error.color_count_too_small", raised)
+raised = false
+begin
+  CompleteGraphEdgeColoring.new([[-1, 0], [1, -1]], 2)
+rescue e
+  raised = true
+check("error.asymmetric_coloring", raised)
+
+raised = false
+begin
+  CompleteGraphEdgeColoring.new([[-1, 5], [5, -1]], 2)
+rescue e
+  raised = true
+check("error.color_count_too_small", raised)
 
 << "combinatorics_graph_spec: all checks passed"

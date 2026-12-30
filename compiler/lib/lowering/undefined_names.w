@@ -103,6 +103,23 @@
   place = undefined_name_place(ctx, name)
   raise compile_error_with_span(code, message, ctx[:source_path], place[0], place[1], place[2])
 
+-> raise_undefined_superclass(mod, main_fn, definition, name)
+  path = ast_get(definition, :source_path)
+  if path == nil
+    path = main_fn[:source_path]
+  source = path == nil ? nil : read_file(path)
+  lines = source == nil ? [] : source.split("\n")
+  place = [nil, nil, 1]
+  i = 0
+  while i < lines.size() && place[0] == nil
+    if lines[i].strip().starts_with?("+ ")
+      col = bare_name_col(lines[i], name, [])
+      if col > 0
+        place = [i + 1, col, name.size()]
+    i += 1
+  message = undefined_name_message(name, class_name_candidates(mod[:known_classes]))
+  raise compile_error_with_span(:E_LOWER_UNDEFINED_NAME, message, path, place[0], place[1], place[2])
+
 # Every name a reader could have meant, nearest scope first.
 -> names_in_scope(ctx, classes)
   mod = ctx[:mod]

@@ -1086,7 +1086,7 @@ X64_ARG_STACK = 32
         store_val_fp(ins.dst, X64_XMM0)
       elsif op == :fptosi
         load_as_double(X64_XMM0, ins.k0, ins.v0, ins.ty2)
-        ins.ty == LLTY_I32 ? a.cvttsd2si_r32_x(X64_RAX, X64_XMM0) : a.cvttsd2si_r64_x(X64_RAX, X64_XMM0)
+        ins.ty == LLTY_I32 ? a.cvttsd2si_r32_x(X64_RAX, X64_XMM0) : x64_f64_to_i64(a, X64_XMM0, X64_XMM1)
         store_val64(ins.dst, X64_RAX)
       elsif op == :fptoui
         # Handle unsigned 64-bit doubles >= 2^63 cleanly!
@@ -1095,19 +1095,7 @@ X64_ARG_STACK = 32
           a.cvttsd2si_r64_x(X64_RAX, X64_XMM0)
           a.mov_rr32(X64_RAX, X64_RAX)
         else
-          a.mov_imm64(X64_RCX, 0x43E0000000000000)   # 2^63 in IEEE 754 f64
-          a.movq_x_r(X64_XMM1, X64_RCX)
-          l_big = a.new_label(); l_fd = a.new_label()
-          a.ucomisd_rr(X64_XMM0, X64_XMM1)
-          a.jcc(XCC_AE, l_big)
-          a.cvttsd2si_r64_x(X64_RAX, X64_XMM0)
-          a.jmp(l_fd)
-          a.bind(l_big)
-          a.subsd_rr(X64_XMM0, X64_XMM1)
-          a.cvttsd2si_r64_x(X64_RAX, X64_XMM0)
-          a.mov_imm64(X64_RCX, -9223372036854775808)
-          a.xor_rr(X64_RAX, X64_RCX)
-          a.bind(l_fd)
+          x64_f64_to_u64(a, X64_XMM0, X64_XMM1)
         store_val64(ins.dst, X64_RAX)
       elsif op == :pack_ov64
         load_op64(X64_RAX, ins.k0, ins.v0, LLTY_I64)

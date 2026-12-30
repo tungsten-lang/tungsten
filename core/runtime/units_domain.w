@@ -869,32 +869,59 @@ fn __units_die2_mid_end(p1_wv, a1_cstr, mid_wv, a2_cstr, end_wv) (i64 i64 i64 i6
     i += 1
   r
 
--> __units_align_i128(a_slot, a_sc_ptr, b_slot, b_sc_ptr) (i64 i64 i64 i64) i64
-  as = raw_load_i32(a_sc_ptr, 0)
-  bs = raw_load_i32(b_sc_ptr, 0)
-  if as == bs
+# Rounds the last `count` digits of a 64-bit value away, a half away from zero.
+-> __units_drop_digits(slot, count) (i64 i64) i64
+  if count > 18
+    # Below one unit of the last digit kept.
+    __s128_set(slot, 0)
     return 0
-  if as > bs
-    diff = as - bs
-    if diff <= 18
-      __s128_mul_i64(a_slot, a_slot, __units_pow10_i64(diff))
-      raw_store_u32(a_sc_ptr, 0, bs)
-      return 0
-    while as > bs
-      __s128_mul_i64(a_slot, a_slot, 10)
-      as -= 1
-    raw_store_u32(a_sc_ptr, 0, as)
-  else
-    diff = bs - as
-    if diff <= 18
-      __s128_mul_i64(b_slot, b_slot, __units_pow10_i64(diff))
-      raw_store_u32(b_sc_ptr, 0, as)
-      return 0
-    while bs > as
-      __s128_mul_i64(b_slot, b_slot, 10)
-      bs -= 1
-    raw_store_u32(b_sc_ptr, 0, bs)
+  sig = __s128_to_i64(slot)
+  power = __units_pow10_i64(count)
+  kept = sig / power
+  rest = sig - kept * power
+  half = power / 2
+  if rest >= half
+    kept += 1
+  elsif 0 - rest >= half
+    kept -= 1
+  __s128_set(slot, kept)
   0
+
+# Brings two values of sig * 10^scale with 64-bit sigs to one scale. An i128 has
+# room for 18 more digits; further apart, the smaller value is rounded.
+-> __units_align_i128(a_slot, a_sc_ptr, b_slot, b_sc_ptr) (i64 i64 i64 i64) i64
+  diff = raw_load_i32(a_sc_ptr, 0) - raw_load_i32(b_sc_ptr, 0)
+  if diff == 0
+    return 0
+  coarse = diff > 0 ? a_slot : b_slot
+  coarse_sc = diff > 0 ? a_sc_ptr : b_sc_ptr
+  fine = diff > 0 ? b_slot : a_slot
+  fine_sc = diff > 0 ? b_sc_ptr : a_sc_ptr
+  if diff < 0
+    diff = 0 - diff
+  if __s128_cmp_i64(coarse, 0) == 0
+    raw_store_u32(coarse_sc, 0, raw_load_i32(fine_sc, 0))
+    return 0
+  if __s128_cmp_i64(fine, 0) == 0
+    raw_store_u32(fine_sc, 0, raw_load_i32(coarse_sc, 0))
+    return 0
+  up = diff > 18 ? 18 : diff
+  __s128_mul_i64(coarse, coarse, __units_pow10_i64(up))
+  if diff > 18
+    __units_drop_digits(fine, diff - 18)
+  scale = raw_load_i32(coarse_sc, 0) - up
+  raw_store_u32(coarse_sc, 0, scale)
+  raw_store_u32(fine_sc, 0, scale)
+  0
+
+# a + b or, with a sign of -1, a - b into a. Digits past an i64 are rounded.
+-> __units_sum(a_slot, a_sc_ptr, b_slot, b_sc_ptr, sign) (i64 i64 i64 i64 i64) i64
+  __units_align_i128(a_slot, a_sc_ptr, b_slot, b_sc_ptr)
+  if sign < 0
+    __s128_sub(a_slot, a_slot, b_slot)
+  else
+    __s128_add(a_slot, a_slot, b_slot)
+  __units_narrow_i128(a_slot, a_sc_ptr)
 
 # ---- Exported Registration & Quantity Construction ----
 
@@ -931,6 +958,8 @@ fn __units_die2_mid_end(p1_wv, a1_cstr, mid_wv, a2_cstr, end_wv) (i64 i64 i64 i6
 
 # ---- Literal Parsers (sig/scale, Decimal, Currency, Quantity) ----
 
+# Reads `s` as sig * 10^scale. Digits past an i64 are rounded. Answers 0 for no
+# number, 2 if whole hundredths were lost, and 3 if smaller parts were.
 -> __units_parse_sig_scale_cstr(s, sig_out, scale_out) (i64 i64 i64) i64
   Tungsten.export!("w_rt_parse_sig_scale_cstr", "i32(ptr,ptr,ptr)")
   if s == 0
@@ -940,6 +969,9 @@ fn __units_die2_mid_end(p1_wv, a1_cstr, mid_wv, a2_cstr, end_wv) (i64 i64 i64 i6
   neg = 0
   seen_dot = 0
   seen_digit = 0
+  full = 0
+  round_up = 0
+  lost = 0
   i = 0
   c0 = raw_load_u8(s, 0)
   if c0 == 45
@@ -983,16 +1015,30 @@ fn __units_die2_mid_end(p1_wv, a1_cstr, mid_wv, a2_cstr, end_wv) (i64 i64 i64 i6
     else
       if c < 48 || c > 57
         return 0
-      sig = sig * 10 + (c - 48)
+      d = c - 48
       seen_digit = 1
-      if seen_dot != 0
-        scale -= 1
+      if full == 0 && (sig < 922337203685477580 || (sig == 922337203685477580 && d < 8))
+        sig = sig * 10 + d
+        if seen_dot != 0
+          scale -= 1
+      else
+        if full == 0 && d > 4
+          round_up = 1
+        full = 1
+        if d != 0
+          lost = 1
+        if seen_dot == 0
+          scale += 1
       i += 1
   if seen_digit == 0
     return 0
+  if round_up != 0 && sig != 0x7FFF_FFFF_FFFF_FFFF
+    sig += 1
   out_sig = neg != 0 ? (0 - sig) : sig
   raw_store_u64(sig_out, 0, out_sig)
   raw_store_u32(scale_out, 0, scale)
+  if lost != 0
+    return scale > -2 ? 2 : 3
   1
 
 -> __units_decimal_parse_big(s) (i64) i64
@@ -1081,8 +1127,11 @@ fn __units_parse_exp_cstr(p) (i64) i64
   Tungsten.export!("w_currency_parse")
   amount = __units_as_str(amount_v)
   tb = __units_tls(0) + 16
-  if __units_parse_sig_scale_cstr(amount, tb, tb + 8) == 0
+  parsed = __units_parse_sig_scale_cstr(amount, tb, tb + 8)
+  if parsed == 0
     __units_die1(wvalue_bits("invalid currency literal: "), amount)
+  if parsed == 2
+    __units_die1(wvalue_bits("amount of money with too many digits: "), amount)
   sig = raw_load_u64(tb, 0)
   scale = raw_load_i32(tb, 8)
   sym = 0
@@ -1435,8 +1484,7 @@ fn __units_convert_interval(st, sig_ptr, scale_ptr, from_unit, to_unit) (i64 i64
     bs_slot = tb + 64 ## i64
     __s128_set(as_slot, raw_load_u64(tb, 8))
     __s128_set(bs_slot, raw_load_u64(tb, 32))
-    __units_align_i128(as_slot, tb + 16, bs_slot, tb + 40)
-    __s128_add(as_slot, as_slot, bs_slot)
+    __units_sum(as_slot, tb + 16, bs_slot, tb + 40, 1)
     q_res = __units_w_quantity(unit_b, __s128_to_i64(as_slot), raw_load_i32(tb, 16))
     return __units_result_with_role(q_res, 1, result_origin)
   elsif unit_a != unit_b && __units_quantity_convert(tb + 32, tb + 40, unit_b, unit_a) == 0
@@ -1446,8 +1494,7 @@ fn __units_convert_interval(st, sig_ptr, scale_ptr, from_unit, to_unit) (i64 i64
   bs_slot = tb + 64 ## i64
   __s128_set(as_slot, raw_load_u64(tb, 8))
   __s128_set(bs_slot, raw_load_u64(tb, 32))
-  __units_align_i128(as_slot, tb + 16, bs_slot, tb + 40)
-  __s128_add(as_slot, as_slot, bs_slot)
+  __units_sum(as_slot, tb + 16, bs_slot, tb + 40, 1)
   result_role = 0
   if a_point != 0 || b_point != 0
     result_role = 1
@@ -1497,8 +1544,7 @@ fn __units_convert_interval(st, sig_ptr, scale_ptr, from_unit, to_unit) (i64 i64
   bs_slot = tb + 64 ## i64
   __s128_set(as_slot, raw_load_u64(tb, 8))
   __s128_set(bs_slot, raw_load_u64(tb, 32))
-  __units_align_i128(as_slot, tb + 16, bs_slot, tb + 40)
-  __s128_sub(as_slot, as_slot, bs_slot)
+  __units_sum(as_slot, tb + 16, bs_slot, tb + 40, -1)
   raw_store_u64(tb, 8, __s128_to_i64(as_slot))
   if a_point != 0 && b_point != 0 && __units_is_temp_point(st, unit_a) != 0 && __units_is_temp_point(st, unit_b) != 0
     if __units_convert_interval(st, tb + 8, tb + 16, unit_a, result_unit) == 0
@@ -2029,7 +2075,14 @@ fn __units_apply_rational(sig_ptr, scale_ptr, num, den) (i64 i64 i64 i64) i64
   sig = raw_load_u64(tb, 8)
   scale = raw_load_i32(tb, 16)
   digits = __rt_is_int?(digits_v) != 0 ? __rt_unbox_int(digits_v) : -1
-  if digits >= 0 && scale < (0 - digits)
+  if digits >= 0 && scale < (0 - digits) - 18
+    # Less than half a unit of the last digit, but for ten to the 19th.
+    if scale == (0 - digits) - 19 && (sig >= 5_000_000_000_000_000_000 || sig <= -5_000_000_000_000_000_000)
+      sig = sig < 0 ? -1 : 1
+    else
+      sig = 0
+    scale = 0 - digits
+  elsif digits >= 0 && scale < (0 - digits)
     div = 1
     k = scale
     target_sc = 0 - digits
@@ -2049,6 +2102,41 @@ fn __units_apply_rational(sig_ptr, scale_ptr, num, den) (i64 i64 i64 i64) i64
       scale += 1
   __units_w_quantity(target, sig, scale)
 
+# A plain number as sig * 10^scale, rounded to 64 bits. Answers 0 for anything
+# else, and for a Float that is infinite or no number.
+-> __units_scalar_parts(v, sig_ptr, scale_ptr) (i64 i64 i64) i64
+  if __rt_is_int?(v) != 0
+    raw_store_u64(sig_ptr, 0, __rt_unbox_int(v))
+    raw_store_u32(scale_ptr, 0, 0)
+    return 1
+  if __rt_is_double?(v) != 0
+    return __units_double_to_sig_scale_bits(raw_f64_to_bits(__rt_unbox_f64(v)) ## i64, sig_ptr, scale_ptr)
+  big = v
+  sc = 0
+  if __units_is_decimal_any(v) != 0
+    if __dom_decimal_is_bigsig(v) == 0
+      __units_decimal_extract(v, sig_ptr, scale_ptr)
+      return 1
+    big = raw_load_u64(__rt_unbox_ptr(v), 8)
+    sc = raw_load_i32(__rt_unbox_ptr(v), 16)
+  elsif __rt_is_bigint?(v) == 0
+    return 0
+  ten = __rt_box_int(10)
+  last = 0
+  sig = w_to_i64(big)
+  while w_eq(w_int(sig), big) != 2
+    last = __rt_unbox_int((ccall_nobox("w_mod", big, ten) ## i64) + 0)
+    big = (ccall_nobox("w_div", big, ten) ## i64) + 0
+    sc += 1
+    sig = w_to_i64(big)
+  if last > 4 && sig != 0x7FFF_FFFF_FFFF_FFFF
+    sig += 1
+  elsif last < -4 && sig != -0x7FFF_FFFF_FFFF_FFFF
+    sig -= 1
+  raw_store_u64(sig_ptr, 0, sig)
+  raw_store_u32(scale_ptr, 0, sc)
+  1
+
 -> __units_quantity_mul_scalar(quantity, scalar) (i64 i64) i64
   Tungsten.export!("w_quantity_mul_scalar")
   tb = __units_tls(0) + 16
@@ -2065,20 +2153,12 @@ fn __units_apply_rational(sig_ptr, scale_ptr, num, den) (i64 i64 i64 i64) i64
 
   q_slot = tb + 48
   __s128_set(q_slot, q_sig64)
-  if __rt_is_int?(scalar) != 0
-    __s128_mul_i64(q_slot, q_slot, __rt_unbox_int(scalar))
-  elsif __units_is_decimal_any(scalar) != 0
-    __units_decimal_extract(scalar, tb + 24, tb + 32)
-    __s128_mul_i64(q_slot, q_slot, raw_load_u64(tb, 24))
-    q_scale += raw_load_i32(tb, 32)
-  elsif __rt_is_double?(scalar) != 0
-    dbits = raw_f64_to_bits(__rt_unbox_f64(scalar)) ## i64
-    if __units_double_to_sig_scale_bits(dbits, tb + 24, tb + 32) == 0
+  if __units_scalar_parts(scalar, tb + 24, tb + 32) == 0
+    if __rt_is_double?(scalar) != 0
       __units_die_wv(wvalue_bits("cannot multiply quantity by non-finite float"))
-    __s128_mul_i64(q_slot, q_slot, raw_load_u64(tb, 24))
-    q_scale += raw_load_i32(tb, 32)
-  else
     __units_die_wv(wvalue_bits("cannot multiply quantity by non-numeric"))
+  __s128_mul_i64(q_slot, q_slot, raw_load_u64(tb, 24))
+  q_scale += raw_load_i32(tb, 32)
 
   raw_store_u32(tb, 16, q_scale)
   __units_narrow_i128(q_slot, tb + 16)
@@ -2099,23 +2179,12 @@ fn __units_apply_rational(sig_ptr, scale_ptr, num, den) (i64 i64 i64 i64) i64
   if raw_load_u64(__units_info_at(st, unit), 48) != 0
     __units_die_wv(wvalue_bits("cannot divide an affine absolute temperature; convert it to kelvin or use a temperature difference"))
 
-  s_sig = 0
-  s_scale = 0
-  if __rt_is_int?(scalar) != 0
-    s_sig = __rt_unbox_int(scalar)
-    s_scale = 0
-  elsif __rt_is_double?(scalar) != 0
-    dbits = raw_f64_to_bits(__rt_unbox_f64(scalar)) ## i64
-    if __units_double_to_sig_scale_bits(dbits, tb + 24, tb + 32) == 0
+  if __units_scalar_parts(scalar, tb + 24, tb + 32) == 0
+    if __rt_is_double?(scalar) != 0
       __units_die_wv(wvalue_bits("cannot divide quantity by non-finite float"))
-    s_sig = raw_load_u64(tb, 24)
-    s_scale = raw_load_i32(tb, 32)
-  elsif __units_is_decimal_any(scalar) != 0
-    __units_decimal_extract(scalar, tb + 24, tb + 32)
-    s_sig = raw_load_u64(tb, 24)
-    s_scale = raw_load_i32(tb, 32)
-  else
     __units_die_wv(wvalue_bits("cannot divide quantity by non-numeric"))
+  s_sig = raw_load_u64(tb, 24)
+  s_scale = raw_load_i32(tb, 32)
 
   if s_sig == 0
     __units_die_as(__units_as_str(wvalue_bits("ZeroDivisionError")), __units_as_str(wvalue_bits("division by zero")))
@@ -2528,6 +2597,11 @@ fn __dom_is_currency_any(v) (i64) i64
     return 0
   raw_load_u8(__rt_unbox_ptr(v), 0) == 1 ? 1 : 0
 
+# Whether `v` is a quantity or an amount of money.
+fn w_rt_has_unit(v) (i64) i64
+  Tungsten.export!("w_rt_has_unit")
+  __units_is_quantity_any(v) != 0 || __dom_is_currency_any(v) != 0 ? 1 : 0
+
 fn __dom_is_duration_inline(v) (i64) i64
   Tungsten.alwaysinline!
   ((v ## u64) & 0xFFFF_0000_0000_0000) == 0xFFFF_0000_0000_0000 ? 1 : 0
@@ -2672,6 +2746,9 @@ fn w_decimal_big(sig_in, scale_in) (i64 i64) i64
     return __dom_decimal(__rt_unbox_int(sig_b), sc)
   if __rt_is_bigint?(sig_b) == 0
     __alg_die("w_decimal_big: significand must be an integer")
+  sig = w_to_i64(sig_b)
+  if w_eq(w_int(sig), sig_b) == 2
+    return __dom_decimal(sig, sc)
   __dom_mark_bigint_shared(sig_b)
   res = __units_domain_alloc(0, sig_b, sc, 0, 0)
   raw_store_u8(__rt_unbox_ptr(res), 1, raw_load_u8(__rt_unbox_ptr(res), 1) | 1)
@@ -2949,12 +3026,69 @@ fn w_rt_decimal_compare(a, b) (i64 i64) i64
   Tungsten.export!("w_rt_decimal_compare", "i32(i64,i64)")
   __dom_decimal_cmp(a, b)
 
+# The integer next to a Decimal, exactly. mode: 0 toward zero, -1 down, 1 up,
+# 2 nearest (a half away from zero).
+fn w_decimal_to_int(v, mode_v) (i64 i64) i64
+  Tungsten.export!("w_decimal_to_int")
+  mode = __rt_unbox_int(mode_v)
+  sb = stack_alloc(16)
+  __dom_decimal_extract_boxed(v, sb, sb + 8)
+  sig = raw_load_i64(sb, 0)
+  sc = raw_load_i64(sb, 8)
+  if sc >= 0
+    if sc == 0 || sig == __rt_box_int(0)
+      return __dom_mark_bigint_shared(sig)
+    return ccall_nobox("w_mul", sig, __dom_decimal_pow10_boxed(sc)) ## i64
+  drop = 0 - sc
+  neg = w_lt(sig, __rt_box_int(0)) == 2 ? 1 : 0
+  # A 64-bit limb has at most 20 digits, so with more places than that the
+  # value is below one tenth: no division, however small the number is.
+  limbs = 1
+  if __rt_is_bigint?(sig) != 0
+    limbs = __bi_signed_size(sig)
+    limbs = limbs < 0 ? (0 - limbs) : limbs
+  q = __rt_box_int(0)
+  exact = sig == q ? 1 : 0
+  half = 0
+  if exact == 0 && drop <= limbs * 20
+    dv = __dom_decimal_pow10_boxed(drop)
+    q = ccall_nobox("w_div", sig, dv) ## i64
+    rem = ccall_nobox("w_sub", sig, ccall_nobox("w_mul", q, dv) ## i64) ## i64
+    exact = w_eq(rem, __rt_box_int(0)) == 2 ? 1 : 0
+    if neg != 0
+      rem = ccall_nobox("w_neg", rem) ## i64
+    half = w_lt(ccall_nobox("w_mul", rem, __rt_box_int(2)) ## i64, dv) == 2 ? 0 : 1
+  away = 0
+  if mode == 2
+    away = half
+  elsif exact == 0 && ((mode == 1 && neg == 0) || (mode == -1 && neg != 0))
+    away = 1
+  if away == 0
+    return q
+  if neg != 0
+    return ccall_nobox("w_sub", q, __rt_box_int(1)) ## i64
+  ccall_nobox("w_add", q, __rt_box_int(1)) ## i64
+
+# The integer that a machine-int cast (`x ## i64`) takes from a Decimal or a
+# Rational, as `to_i` gives it. Anything else that is no number gives 0.
+fn w_fraction_to_int(v) (i64) i64
+  Tungsten.export!("w_fraction_to_int")
+  if __units_is_decimal_any(v) != 0
+    return w_decimal_to_int(v, __rt_box_int(0))
+  if __dom_is_rational_any(v) != 0
+    sb = stack_alloc(16)
+    __dom_rational_parts(v, sb, sb + 8)
+    return ccall_nobox("w_div", raw_load_i64(sb, 0), raw_load_i64(sb, 8)) ## i64
+  __rt_box_int(0)
+
 fn w_decimal_round(r, digits_v) (i64 i64) i64
   Tungsten.export!("w_decimal_round")
   digits = __rt_is_int?(digits_v) != 0 ? __rt_unbox_int(digits_v) : 0
   if digits <= 0
+    if __units_is_decimal_any(r) != 0
+      return w_decimal_to_int(r, __rt_box_int(2))
     d = __dom_as_numeric_f64(r)
-    return __dom_box_int_checked((d.round) ## i64)
+    return w_f64_bits_to_int(raw_f64_to_bits(d.round) ## i64)
   if __dom_decimal_is_bigsig(r) != 0
     sb = stack_alloc(16)
     __dom_decimal_extract_boxed(r, sb, sb + 8)
@@ -2979,6 +3113,9 @@ fn w_decimal_round(r, digits_v) (i64 i64) i64
     return r
   drop = (0 - sc) - digits
   if drop > 18
+    # Ten to the 19th is past an i64: only a half of it or more counts.
+    if drop == 19 && (sig >= 5_000_000_000_000_000_000 || sig <= -5_000_000_000_000_000_000)
+      return __dom_decimal(sig < 0 ? -1 : 1, 0 - digits)
     return __dom_decimal(0, 0 - digits)
   dv = __units_pow10_i64(drop)
   q = sig / dv
@@ -2993,8 +3130,12 @@ fn w_string_to_d_direct(r) (i64) i64
   Tungsten.export!("w_string_to_d_direct")
   s = __units_as_str(r)
   sb = stack_alloc(16)
-  if __units_parse_sig_scale_cstr(s, sb, sb + 8) == 0
+  parsed = __units_parse_sig_scale_cstr(s, sb, sb + 8)
+  if parsed == 0
     return __dom_decimal(0, 0)
+  if parsed > 1
+    # Too many digits for 64 bits. This one keeps them all.
+    return __units_decimal_parse(r)
   __dom_decimal(raw_load_i64(sb, 0), raw_load_i32(sb, 8) ## i64)
 
 # ---- 5. Currency & Percent ----
@@ -3049,6 +3190,46 @@ fn __dom_currency(sym, sig_in, sc_in) (i64 i64 i64) i64
     scu = (sc ## u64) & 31
     return (0xFFFD_4000_0000_0000 | syu | su | scu) ## i64
   __units_domain_alloc(1, sig, sc, sym, 0)
+
+# An amount from a result that may need more than 64 bits. Parts of a cent are
+# rounded; whole cents that do not fit are an error.
+fn __dom_currency_wide(sym, sig_in, sc_in) (i64 i128 i64) i64
+  sig = sig_in ## i128
+  if __dom_i128_fits_i64(sig) != 0
+    return __dom_currency(sym, sig ## i64, sc_in)
+  power = 1 ## i128
+  sc = sc_in
+  while __dom_i128_fits_i64(sig / power) == 0
+    power = power * (10 ## i128)
+    sc += 1
+  kept = sig / power
+  rest = sig - kept * power
+  if sc > -2 && rest != (0 ## i128)
+    __alg_die_as("RangeError", "amount of money with too many digits")
+  half = power / (2 ## i128)
+  if rest >= half
+    kept = kept + (1 ## i128)
+  elsif rest <= (0 ## i128) - half
+    kept = kept - (1 ## i128)
+  if __dom_i128_fits_i64(kept) == 0
+    __alg_die_as("RangeError", "amount of money with too many digits")
+  __dom_currency(sym, kept ## i64, sc)
+
+# Brings two amounts to one scale for a sum.
+fn __dom_currency_sum(sym, asig_in, asc, bsig_in, bsc) (i64 i128 i64 i128 i64) i64
+  asig = asig_in ## i128
+  bsig = bsig_in ## i128
+  if asig == (0 ## i128)
+    return __dom_currency_wide(sym, bsig, bsc)
+  if bsig == (0 ## i128)
+    return __dom_currency_wide(sym, asig, asc)
+  if asc - bsc > 19 || bsc - asc > 19
+    __alg_die_as("RangeError", "amount of money with too many digits")
+  if asc > bsc
+    asig = asig * __dom_dec_pow10_i128(asc - bsc)
+  elsif bsc > asc
+    bsig = bsig * __dom_dec_pow10_i128(bsc - asc)
+  __dom_currency_wide(sym, asig + bsig, asc < bsc ? asc : bsc)
 
 fn w_currency(symbol_id, sig, scale) (i64 i64 i64) i64
   Tungsten.export!("w_currency", "i64(i32,i64,i32)")
@@ -3124,6 +3305,8 @@ fn __dom_apply_percent(base, pct, mode) (i64 i64 i64) i64
     fs = raw_load_i64(sb, 0) ## f64
     fsc = raw_load_i32(sb, 8) ## f64
     return __rt_box_f64(__rt_unbox_f64(base) * fs * __dom_pow_f64(~10.0, fsc))
+  elsif __rt_is_bigint?(base) != 0
+    prod = w_decimal_mul(w_decimal_big(base, 0), factor)
   else
     __alg_die("cannot apply percent to non-numeric")
   if __units_is_decimal_any(prod) != 0 && __dom_decimal_is_bigsig(prod) == 0
@@ -3147,12 +3330,7 @@ fn w_currency_add(a, b) (i64 i64) i64
   asc = raw_load_i32(sb, 16) ## i64
   bsig = raw_load_i64(sb, 32) ## i128
   bsc = raw_load_i32(sb, 40) ## i64
-  sc = asc < bsc ? asc : bsc
-  if asc > bsc
-    asig = asig * __dom_dec_pow10_i128(asc - bsc)
-  elsif bsc > asc
-    bsig = bsig * __dom_dec_pow10_i128(bsc - asc)
-  __dom_currency(sa, (asig + bsig) ## i64, sc)
+  __dom_currency_sum(sa, asig, asc, bsig, bsc)
 
 fn w_currency_sub(a, b) (i64 i64) i64
   Tungsten.export!("w_currency_sub")
@@ -3169,12 +3347,7 @@ fn w_currency_sub(a, b) (i64 i64) i64
   asc = raw_load_i32(sb, 16) ## i64
   bsig = raw_load_i64(sb, 32) ## i128
   bsc = raw_load_i32(sb, 40) ## i64
-  sc = asc < bsc ? asc : bsc
-  if asc > bsc
-    asig = asig * __dom_dec_pow10_i128(asc - bsc)
-  elsif bsc > asc
-    bsig = bsig * __dom_dec_pow10_i128(bsc - asc)
-  __dom_currency(sa, (asig - bsig) ## i64, sc)
+  __dom_currency_sum(sa, asig, asc, (0 ## i128) - bsig, bsc)
 
 fn w_currency_mul_scalar(cur, scalar) (i64 i64) i64
   Tungsten.export!("w_currency_mul_scalar")
@@ -3183,15 +3356,11 @@ fn w_currency_mul_scalar(cur, scalar) (i64 i64) i64
   sym = raw_load_i32(sb, 0) ## i64
   csig = raw_load_i64(sb, 8) ## i128
   csc = raw_load_i32(sb, 16) ## i64
-  if __rt_is_int?(scalar) != 0
-    csig = csig * (__rt_unbox_int(scalar) ## i128)
-  elsif __units_is_decimal_any(scalar) != 0
-    __units_decimal_extract(scalar, sb + 24, sb + 32)
-    csig = csig * (raw_load_i64(sb, 24) ## i128)
-    csc += raw_load_i32(sb, 32) ## i64
-  else
+  if __rt_is_double?(scalar) != 0 || __units_scalar_parts(scalar, sb + 24, sb + 32) == 0
     __alg_die("cannot multiply currency by non-numeric")
-  __dom_currency(sym, csig ## i64, csc)
+  csig = csig * (raw_load_i64(sb, 24) ## i128)
+  csc += raw_load_i32(sb, 32) ## i64
+  __dom_currency_wide(sym, csig, csc)
 
 fn w_currency_div_scalar(cur, scalar) (i64 i64) i64
   Tungsten.export!("w_currency_div_scalar")
@@ -3200,21 +3369,12 @@ fn w_currency_div_scalar(cur, scalar) (i64 i64) i64
   sym = raw_load_i32(sb, 0) ## i64
   csig = raw_load_i64(sb, 8)
   csc = raw_load_i32(sb, 16) ## i64
-  ssig = 0
-  ssc = 0
-  if __rt_is_int?(scalar) != 0
-    ssig = __rt_unbox_int(scalar)
-  elsif __units_is_decimal_any(scalar) != 0
-    __units_decimal_extract(scalar, sb + 24, sb + 32)
-    ssig = raw_load_i64(sb, 24)
-    ssc = raw_load_i32(sb, 32) ## i64
-  elsif __rt_is_double?(scalar) != 0
-    if __units_double_to_sig_scale_bits(raw_f64_to_bits(__rt_unbox_f64(scalar)) ## i64, sb + 24, sb + 32) == 0
+  if __units_scalar_parts(scalar, sb + 24, sb + 32) == 0
+    if __rt_is_double?(scalar) != 0
       __alg_die("cannot divide currency by non-finite float")
-    ssig = raw_load_i64(sb, 24)
-    ssc = raw_load_i32(sb, 32) ## i64
-  else
     __alg_die("cannot divide currency by non-numeric")
+  ssig = raw_load_i64(sb, 24)
+  ssc = raw_load_i32(sb, 32) ## i64
   if ssig == 0
     __alg_die_as("ZeroDivisionError", "division by zero")
   __s128_set(sb + 48, csig)
@@ -4857,9 +5017,9 @@ fn w_rt_domain_binop(op, a, b) (i64 i64 i64) i64
     if b_pct != 0 && a_pct == 0
       return __dom_apply_percent(a, b, -1)
   if op == 2
-    if a_cur != 0 && (__rt_is_int?(b) != 0 || b_dec != 0)
+    if a_cur != 0 && (__dom_is_integer_any(b) != 0 || b_dec != 0)
       return w_currency_mul_scalar(a, b)
-    if (__rt_is_int?(a) != 0 || a_dec != 0) && b_cur != 0
+    if (__dom_is_integer_any(a) != 0 || a_dec != 0) && b_cur != 0
       return w_currency_mul_scalar(b, a)
     if b_pct != 0 && a_pct == 0
       return __dom_apply_percent(a, b, 0)
@@ -4883,7 +5043,7 @@ fn w_rt_domain_binop(op, a, b) (i64 i64 i64) i64
       if __units_quotient_i128(sb_c + 48, sb_c + 64, 0, sb_c + 32, sb_c + 40) == 0
         __alg_die("currency overflow dividing currencies")
       return __dom_decimal(raw_load_i64(sb_c, 32), raw_load_i32(sb_c, 40) ## i64)
-    if __rt_is_int?(b) != 0 || b_dec != 0 || __rt_is_double?(b) != 0
+    if __dom_is_integer_any(b) != 0 || b_dec != 0 || __rt_is_double?(b) != 0
       return w_currency_div_scalar(a, b)
 
   # Quantity & Pi mixed
@@ -4899,11 +5059,11 @@ fn w_rt_domain_binop(op, a, b) (i64 i64 i64) i64
     return __units_quantity_div(a, b)
 
   if op == 2
-    if a_qty != 0 && (__rt_is_int?(b) != 0 || b_dec != 0 || __rt_is_double?(b) != 0)
+    if a_qty != 0 && (__dom_is_integer_any(b) != 0 || b_dec != 0 || __rt_is_double?(b) != 0)
       return __units_quantity_mul_scalar(a, b)
-    if (__rt_is_int?(a) != 0 || a_dec != 0 || __rt_is_double?(a) != 0) && b_qty != 0
+    if (__dom_is_integer_any(a) != 0 || a_dec != 0 || __rt_is_double?(a) != 0) && b_qty != 0
       return __units_quantity_mul_scalar(b, a)
-  if op == 3 && a_qty != 0 && (__rt_is_int?(b) != 0 || b_dec != 0 || __rt_is_double?(b) != 0)
+  if op == 3 && a_qty != 0 && (__dom_is_integer_any(b) != 0 || b_dec != 0 || __rt_is_double?(b) != 0)
     return __units_quantity_div_scalar(a, b)
 
   if op == 0 || op == 1
@@ -5594,9 +5754,11 @@ fn __dom_bigdec_to_s(sig_boxed, sc) (i64 i64) i64
 fn __dom_currency_to_s(sig_in, sc_in, sym) (i64 i64 i64) i64
   sig = sig_in
   sc = sc_in
-  while sc > -2
+  while sc > -2 && sig <= 922337203685477580 && sig >= -922337203685477580
     sig = sig * 10
     sc -= 1
+  # Two places need more digits than an i64 has: the zeros are written apart.
+  zeros = sc > -2 ? sc + 2 : 0
   buf = stack_alloc(160)
   p = 0
   if sc < -2
@@ -5619,7 +5781,15 @@ fn __dom_currency_to_s(sig_in, sc_in, sym) (i64 i64 i64) i64
   plen = strlen(pfx)
   raw_memcpy(buf + p, pfx, plen)
   p += plen
-  n = __dom_fmt_sig_scale(buf + p, 140 - p, sig, sc)
+  n = __dom_fmt_sig_scale(buf + p, 130 - p, sig, sc)
+  if zeros == 1
+    raw_store_u8(buf, p + n, 48)
+    n += 1
+  elsif zeros > 1
+    raw_store_u8(buf, p + n, 46)
+    raw_store_u8(buf, p + n + 1, 48)
+    raw_store_u8(buf, p + n + 2, 48)
+    n += 3
   __units_string_n(buf, p + n)
 
 fn __dom_quantity_to_s(sig, sc, unit) (i64 i64 i64) i64

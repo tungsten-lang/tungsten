@@ -1,4 +1,5 @@
 # spec: compiled -- needs a Metal device and the native runtime
+# spec: macos
 # metal_buffer_release (core/metal.w): storage is returned immediately and a
 # released buffer can no longer be used.  Native only (needs a Metal device).
 #

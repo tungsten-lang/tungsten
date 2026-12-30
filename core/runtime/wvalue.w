@@ -471,7 +471,9 @@ fn __to_i64_slow(v) (i64) i64
     return 0
   if __wv_is_double?(v)
     return (__wv_unbox_f64(v)) ## i64
-  0
+  if v == 0
+    return 0
+  w_to_i64(ccall_nobox("w_fraction_to_int", v) ## i64)
 
 # An integer that compiled code needs as a machine word: a typed parameter, a
 # slot of an integer array. Unlike an explicit `## i64`, it converts nothing.
@@ -511,8 +513,8 @@ fn w_to_u64(v) (i64) u64
   if v == 2
     return 1 ## u64
   if __wv_is_double?(v)
-    return ((__wv_unbox_f64(v)) ## i64) ## u64
-  0 ## u64
+    return (__wv_unbox_f64(v)) ## u64
+  w_to_i64(v) ## u64
 
 fn w_float(d) (f64) i64
   Tungsten.export!("w_float", "i64(double)")
@@ -1171,11 +1173,29 @@ fn __cmp_slow(a, b) (i64, i64) i64
   2
 
 # w_rt_value_compare for the ordering operators: when only the right operand is
-# an object, its `<=>` decides, so `1 < x` agrees with `x > 1`.
-fn __cmp_ordered(a, b) (i64, i64) i64
+# an object, its `<=>` decides, so `1 < x` agrees with `x > 1`. 3 means that the
+# class of `a` has an operator `op` of its own, which answers instead.
+fn __cmp_ordered(a, b, op) (i64, i64, i64) i64
   Tungsten.inline!
-  c = w_rt_value_compare(a, b)
+  if __wv_is_double?(a) && __wv_is_double?(b)
+    da = __wv_unbox_f64(a)
+    db = __wv_unbox_f64(b)
+    if da != da || db != db
+      return 2
+    return da < db ? -1 : (da > db ? 1 : 0)
+  if __wv_is_instance?(a) && __class_orders?(a, op)
+    return 3
+  c = __cmp_slow(a, b)
   c == 2 ? __cmp_reversed(a, b) : c
+
+fn __class_orders?(a, op) (i64, i64) bool
+  Tungsten.noinline!
+  kp = ptr_load_u64(ccall_nobox("__rt_class_table_addr"), ptr_load_u16(a & -16) << 3) ## i64
+  while kp != 0
+    if raw_load_u8(kp, 20) != 0
+      return ccall_nobox("w_rt_class_has_method", kp, op) != 0
+    kp = ptr_load_u64(kp, 8) ## i64
+  false
 
 fn __cmp_reversed(a, b) (i64, i64) i64
   Tungsten.cold!
@@ -1190,30 +1210,32 @@ fn w_lt(a, b) (i64, i64) i64
   Tungsten.inline!
   if __wv_is_int?(a) && __wv_is_int?(b)
     return __wv_as_int(a) < __wv_as_int(b) ? 2 : 1
-  __cmp_ordered(a, b) == -1 ? 2 : 1
+  c = __cmp_ordered(a, b, __wv_sso_sym1(60))
+  c == 3 ? w_method_call_1(a, __wv_sso_sym1(60), b) : (c == -1 ? 2 : 1)
 
 fn w_lte(a, b) (i64, i64) i64
   Tungsten.export!("w_lte")
   Tungsten.inline!
   if __wv_is_int?(a) && __wv_is_int?(b)
     return __wv_as_int(a) <= __wv_as_int(b) ? 2 : 1
-  c = __cmp_ordered(a, b)
-  (c == -1 || c == 0) ? 2 : 1
+  c = __cmp_ordered(a, b, __wv_sso_sym2(60, 61))
+  c == 3 ? w_method_call_1(a, __wv_sso_sym2(60, 61), b) : ((c == -1 || c == 0) ? 2 : 1)
 
 fn w_gt(a, b) (i64, i64) i64
   Tungsten.export!("w_gt")
   Tungsten.inline!
   if __wv_is_int?(a) && __wv_is_int?(b)
     return __wv_as_int(a) > __wv_as_int(b) ? 2 : 1
-  __cmp_ordered(a, b) == 1 ? 2 : 1
+  c = __cmp_ordered(a, b, __wv_sso_sym1(62))
+  c == 3 ? w_method_call_1(a, __wv_sso_sym1(62), b) : (c == 1 ? 2 : 1)
 
 fn w_gte(a, b) (i64, i64) i64
   Tungsten.export!("w_gte")
   Tungsten.inline!
   if __wv_is_int?(a) && __wv_is_int?(b)
     return __wv_as_int(a) >= __wv_as_int(b) ? 2 : 1
-  c = __cmp_ordered(a, b)
-  (c == 1 || c == 0) ? 2 : 1
+  c = __cmp_ordered(a, b, __wv_sso_sym2(62, 61))
+  c == 3 ? w_method_call_1(a, __wv_sso_sym2(62, 61), b) : ((c == 1 || c == 0) ? 2 : 1)
 
 fn w_spaceship(a, b) (i64, i64) i64
   Tungsten.export!("w_spaceship")
@@ -1226,7 +1248,8 @@ fn w_spaceship(a, b) (i64, i64) i64
     return __wv_box_int(dom_sp)
   c = w_rt_value_compare(a, b)
   if c == 2
-    return 0
+    # Values without an order can still be equal: nil, true, two hashes.
+    return !__wv_is_instance?(a) && w_eq(a, b) == 2 ? __wv_box_int(0) : 0
   __wv_box_int(c)
 
 fn w_approx_eq(a, b) (i64, i64) i64

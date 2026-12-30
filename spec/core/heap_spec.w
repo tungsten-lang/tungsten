@@ -35,8 +35,8 @@ check("heap is not a finite number", h != 5)
 # check("absorbs division", (h / 2).to_s == "1 heap")
 # BUG: `1 heap > 5` raises "expected int, got object/domain" (uncatchable, both engines); Heap#<=> says heap > any finite
 # check("greater than any finite", h > 5)
-# BUG: `1 heap == 1 heap` is false (both engines); Heap#== says every heap equals every heap
-# check("heap == heap", h == 1 heap)
+check("heap == heap", h == 1 heap)
+# BUG: `1 heap == 2 heaps` is false (both engines); Heap#== says every heap equals every heap
 # check("heap == 2 heaps", h == 2 heaps)
 # BUG: `(1 heap) <=> (2 heaps)` is -1 instead of 0 (both engines)
 # check("<=> between heaps is 0", (h <=> 2 heaps) == 0)

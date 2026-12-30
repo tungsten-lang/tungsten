@@ -141,7 +141,7 @@ fn __bc_cached_sym(slot_idx, sym_wv) (i64, i64) i64
 fn __bc_f32_ptr(arr_wv, len_out) (i64, i64) i64
   Tungsten.alwaysinline!
   if __rt_is_array?(arr_wv) == 0
-    w_raise(wvalue_bits("TypeError: expected Array"))
+    w_raise_cstr_msg("TypeError: expected Array")
   am = WArrayMetaView.at(__wv_arr_ptr(arr_wv))
   raw_store_u64(len_out, 0, am$size ## i64)
   (am$slots ## i64) + ((am$start ## i64) << 2)
@@ -149,7 +149,7 @@ fn __bc_f32_ptr(arr_wv, len_out) (i64, i64) i64
 fn __bc_f64_ptr(arr_wv, len_out) (i64, i64) i64
   Tungsten.alwaysinline!
   if __rt_is_array?(arr_wv) == 0
-    w_raise(wvalue_bits("TypeError: expected Array"))
+    w_raise_cstr_msg("TypeError: expected Array")
   am = WArrayMetaView.at(__wv_arr_ptr(arr_wv))
   raw_store_u64(len_out, 0, am$size ## i64)
   (am$slots ## i64) + ((am$start ## i64) << 3)
@@ -157,7 +157,7 @@ fn __bc_f64_ptr(arr_wv, len_out) (i64, i64) i64
 fn __bc_i32_ptr(arr_wv, len_out) (i64, i64) i64
   Tungsten.alwaysinline!
   if __rt_is_array?(arr_wv) == 0
-    w_raise(wvalue_bits("TypeError: expected Array"))
+    w_raise_cstr_msg("TypeError: expected Array")
   am = WArrayMetaView.at(__wv_arr_ptr(arr_wv))
   raw_store_u64(len_out, 0, am$size ## i64)
   (am$slots ## i64) + ((am$start ## i64) << 2)
@@ -1073,46 +1073,52 @@ fn w_blas_dpotrs_rowmajor(factor_wv, rhs_wv, n_wv, nrhs_wv) (i64, i64, i64, i64)
   __wv_box_int(0)
 
 # Pure-Tungsten column-major Householder QR (dgeqrf convention: R on/above diag, v[k+1..m-1] below diag, tau[k])
+# Column k of a QR factorization: the Householder vector, and its reflection of
+# the columns behind it.
+fn __bc_householder_step(m, n, ap, tp, k) (i64, i64, i64, i64, i64) i64
+  norm_sq = ~0.0
+  i = k + 1
+  while i < m
+    vi = raw_load_f64(ap, (i + k * m) << 3)
+    norm_sq = norm_sq + vi * vi
+    i += 1
+  alpha = raw_load_f64(ap, (k + k * m) << 3)
+  if norm_sq == ~0.0
+    raw_store_f64(tp, k << 3, ~0.0)
+    return 0
+  norm = (alpha * alpha + norm_sq).sqrt
+  beta = alpha <= ~0.0 ? norm : (~0.0 - norm)
+  tau = (beta - alpha) / beta
+  scale = ~1.0 / (alpha - beta)
+  raw_store_f64(ap, (k + k * m) << 3, beta)
+  raw_store_f64(tp, k << 3, tau)
+  i = k + 1
+  while i < m
+    off = (i + k * m) << 3
+    raw_store_f64(ap, off, raw_load_f64(ap, off) * scale)
+    i += 1
+  j = k + 1
+  while j < n
+    dot = raw_load_f64(ap, (k + j * m) << 3)
+    i = k + 1
+    while i < m
+      dot = dot + raw_load_f64(ap, (i + k * m) << 3) * raw_load_f64(ap, (i + j * m) << 3)
+      i += 1
+    w = tau * dot
+    raw_store_f64(ap, (k + j * m) << 3, raw_load_f64(ap, (k + j * m) << 3) - w)
+    i = k + 1
+    while i < m
+      off = (i + j * m) << 3
+      raw_store_f64(ap, off, raw_load_f64(ap, off) - w * raw_load_f64(ap, (i + k * m) << 3))
+      i += 1
+    j += 1
+  0
+
 fn __bc_dgeqrf_colmajor_pure(m, n, ap, tp) (i64, i64, i64, i64) i64
   k = 0 ## i64
   mn = m < n ? m : n
   while k < mn
-    norm_sq = ~0.0
-    i = k + 1
-    while i < m
-      vi = raw_load_f64(ap, (i + k * m) << 3)
-      norm_sq = norm_sq + vi * vi
-      i += 1
-    alpha = raw_load_f64(ap, (k + k * m) << 3)
-    if norm_sq == ~0.0
-      raw_store_f64(tp, k << 3, ~0.0)
-    else
-      norm = (alpha * alpha + norm_sq).sqrt
-      beta = alpha <= ~0.0 ? norm : (~0.0 - norm)
-      tau = (beta - alpha) / beta
-      scale = ~1.0 / (alpha - beta)
-      raw_store_f64(ap, (k + k * m) << 3, beta)
-      raw_store_f64(tp, k << 3, tau)
-      i = k + 1
-      while i < m
-        off = (i + k * m) << 3
-        raw_store_f64(ap, off, raw_load_f64(ap, off) * scale)
-        i += 1
-      j = k + 1
-      while j < n
-        dot = raw_load_f64(ap, (k + j * m) << 3)
-        i = k + 1
-        while i < m
-          dot = dot + raw_load_f64(ap, (i + k * m) << 3) * raw_load_f64(ap, (i + j * m) << 3)
-          i += 1
-        w = tau * dot
-        raw_store_f64(ap, (k + j * m) << 3, raw_load_f64(ap, (k + j * m) << 3) - w)
-        i = k + 1
-        while i < m
-          off = (i + j * m) << 3
-          raw_store_f64(ap, off, raw_load_f64(ap, off) - w * raw_load_f64(ap, (i + k * m) << 3))
-          i += 1
-        j += 1
+    __bc_householder_step(m, n, ap, tp, k)
     k += 1
   0
 
@@ -1422,6 +1428,48 @@ fn w_blas_dsyev_values(a_wv, values_wv, n_wv) (i64, i64, i64) i64
     return __wv_box_int(raw_load_i32(st, 12) ## i64)
   __wv_box_int(__bc_jacobi_eigh_pure(n, ap, wp))
 
+# Column j of U (m x k, column-major): a unit vector orthogonal to the columns
+# in front of it. One of e_0, e_1, ... keeps 1/m of its length or more.
+fn __bc_complete_column(m, up, j) (i64, i64, i64) i64
+  col = up + ((j * m) << 3)
+  c = 0 ## i64
+  while c < m
+    i = 0 ## i64
+    while i < m
+      raw_store_f64(col, i << 3, i == c ? ~1.0 : ~0.0)
+      i += 1
+    round = 0 ## i64
+    while round < 2
+      p = 0 ## i64
+      while p < j
+        prev = up + ((p * m) << 3)
+        dot = ~0.0
+        i = 0
+        while i < m
+          dot = dot + raw_load_f64(prev, i << 3) * raw_load_f64(col, i << 3)
+          i += 1
+        i = 0
+        while i < m
+          raw_store_f64(col, i << 3, raw_load_f64(col, i << 3) - dot * raw_load_f64(prev, i << 3))
+          i += 1
+        p += 1
+      round += 1
+    sq = ~0.0
+    i = 0
+    while i < m
+      v = raw_load_f64(col, i << 3)
+      sq = sq + v * v
+      i += 1
+    if sq * (m ## f64) > ~0.5
+      inv = ~1.0 / sq.sqrt
+      i = 0
+      while i < m
+        raw_store_f64(col, i << 3, raw_load_f64(col, i << 3) * inv)
+        i += 1
+      return 1
+    c += 1
+  0
+
 # One-sided Jacobi SVD fallback (col-major A[m,n] -> S[k], optional U[m,k], VT[k,n])
 fn __bc_svd_pure(m, n, ap, sp, up, vtp, want_uv) (i64, i64, i64, i64, i64, i64, i64) i64
   k = m < n ? m : n
@@ -1500,17 +1548,21 @@ fn __bc_svd_pure(m, n, ap, sp, up, vtp, want_uv) (i64, i64, i64, i64, i64, i64, 
       j -= 1
     raw_store_u64(ord, (j + 1) << 3, oi)
     i += 1
+  # Below this a column of W is rounding noise without a direction.
+  noise = raw_load_f64(norms, raw_load_i64(ord, 0) << 3) * raw_bits_to_f64(0x3CB0_0000_0000_0000) * ((m > n ? m : n) ## f64)
   j = 0 ## i64
   while j < k
     oj = raw_load_i64(ord, j << 3)
     sj = raw_load_f64(norms, oj << 3)
     raw_store_f64(sp, j << 3, sj)
     if want_uv != 0
-      i = 0 ## i64
-      while i < m
-        uv = sj > ~0.0 ? (raw_load_f64(wm, (i + oj * m) << 3) / sj) : (i == j ? ~1.0 : ~0.0)
-        raw_store_f64(up, (i + j * m) << 3, uv)
-        i += 1
+      if sj > noise
+        i = 0 ## i64
+        while i < m
+          raw_store_f64(up, (i + j * m) << 3, raw_load_f64(wm, (i + oj * m) << 3) / sj)
+          i += 1
+      else
+        __bc_complete_column(m, up, j)
       cidx = 0 ## i64
       while cidx < n
         # VT[j, cidx] = V[cidx, oj] (col-major VT has stride k)
@@ -1604,6 +1656,64 @@ fn w_blas_dgesdd_values(a_wv, values_wv, m_wv, n_wv) (i64, i64, i64, i64) i64
     return __wv_box_int(raw_load_i32(st, 20) ## i64)
   __wv_box_int(__bc_svd_pure(m, n, ap, sp, 0, 0, 0))
 
+# Least squares by QR with column pivoting: the solution goes to b[0...n]. The
+# answer is the rank of A, by dgelsy's measure; below n there is no solution.
+fn __bc_lstsq_pure(m, n, ap, bp) (i64, i64, i64, i64) i64
+  tau = raw_calloc(n, 8)
+  perm = raw_malloc(n << 3)
+  k = 0 ## i64
+  while k < n
+    raw_store_u64(perm, k << 3, k)
+    k += 1
+  rank = 0 ## i64
+  limit = ~0.0
+  k = 0
+  while k < n
+    # The largest remaining column comes next.
+    best = k
+    most = -~1.0
+    j = k
+    while j < n
+      sq = ~0.0
+      i = k ## i64
+      while i < m
+        v = raw_load_f64(ap, (i + j * m) << 3)
+        sq = sq + v * v
+        i += 1
+      if sq > most
+        most = sq
+        best = j
+      j += 1
+    if best != k
+      i = 0 ## i64
+      while i < m
+        v = raw_load_f64(ap, (i + k * m) << 3)
+        raw_store_f64(ap, (i + k * m) << 3, raw_load_f64(ap, (i + best * m) << 3))
+        raw_store_f64(ap, (i + best * m) << 3, v)
+        i += 1
+      pk = raw_load_i64(perm, k << 3)
+      raw_store_u64(perm, k << 3, raw_load_i64(perm, best << 3))
+      raw_store_u64(perm, best << 3, pk)
+    __bc_householder_step(m, n, ap, tau, k)
+    diag = raw_load_f64(ap, (k + k * m) << 3).abs
+    if k == 0
+      limit = diag * raw_bits_to_f64(0x3CB0_0000_0000_0000) * (m ## f64)
+    if diag > limit
+      rank += 1
+    k += 1
+  if rank == n
+    __bc_apply_qt_and_solve_r(m, n, 1, ap, tau, bp)
+    x = raw_malloc(n << 3)
+    raw_memcpy(x, bp, n << 3)
+    k = 0
+    while k < n
+      raw_store_f64(bp, raw_load_i64(perm, k << 3) << 3, raw_load_f64(x, k << 3))
+      k += 1
+    raw_free(x)
+  raw_free(perm)
+  raw_free(tau)
+  rank
+
 fn w_blas_dgelsy(a_wv, b_wv, m_wv, n_wv) (i64, i64, i64, i64) i64
   Tungsten.export!("w_blas_dgelsy")
   sc = stack_alloc(16)
@@ -1642,12 +1752,7 @@ fn w_blas_dgelsy(a_wv, b_wv, m_wv, n_wv) (i64, i64, i64, i64) i64
     raw_free(jpvt)
     info = raw_load_i32(st, 20) ## i64
     return __wv_box_int(info == 0 ? (raw_load_i32(st, 12) ## i64) : info)
-  # Pure Householder QR fallback
-  tau = raw_calloc(n, 8)
-  __bc_dgeqrf_colmajor_pure(m, n, ap, tau)
-  __bc_apply_qt_and_solve_r(m, n, 1, ap, tau, bp)
-  raw_free(tau)
-  __wv_box_int(n)
+  __wv_box_int(__bc_lstsq_pure(m, n, ap, bp))
 
 fn w_blas_dgeev(a_wv, wr_wv, wi_wv, n_wv) (i64, i64, i64, i64) i64
   Tungsten.export!("w_blas_dgeev")

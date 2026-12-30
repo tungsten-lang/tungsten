@@ -31,7 +31,8 @@
   if start == 1
     return false if args == nil || wire_sequence_size(args) == 0 || wire_sequence_get(args, 0) != value
     argc = wire_sequence_size(args) - 1
-    return false if argc > 10 || wire_get(inst, :name) != "w_closure_call_" + argc.to_s()
+    callee = wire_get(inst, :name)
+    return false if callee != "w_closure_call_" + argc.to_s() && callee != "w_variable_call"
   while args != nil && start < wire_sequence_size(args)
     return false if wire_sequence_get(args, start) == value
     start += 1

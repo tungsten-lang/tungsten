@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 #define W_AST_SCHEMA_ABI_VERSION UINT32_C(2)
-#define W_AST_SCHEMA_HASH UINT64_C(0x0000020D14A808E3)
+#define W_AST_SCHEMA_HASH UINT64_C(0x00006CCE7AA7F358)
 #define W_AST_KIND_MAX UINT32_C(148)
 
 enum WAstKindStorage {
@@ -29,7 +29,7 @@ static const uint8_t W_AST_KIND_WIDTH[W_AST_KIND_MAX + 1] = {
     3, 1, 2, 0, 2, 1, 4, 3, 0, 0, 1, 1, 0, 0, 1, 2,
     1, 1, 2, 1, 2, 1, 2, 2, 2, 1, 1, 0, 2, 0, 3, 1,
     0, 2, 2, 2, 1, 2, 1, 2, 2, 1, 1, 3, 3, 3, 0, 1,
-    0, 2, 1, 1, 2
+    1, 2, 1, 1, 2
 };
 
 static const uint8_t W_AST_KIND_STORAGE[W_AST_KIND_MAX + 1] = {
@@ -51,7 +51,7 @@ static const uint8_t W_AST_KIND_STORAGE[W_AST_KIND_MAX + 1] = {
     W_AST_STORAGE_SLAB, W_AST_STORAGE_SLAB, W_AST_STORAGE_SLAB, W_AST_STORAGE_NONE, W_AST_STORAGE_SLAB, W_AST_STORAGE_NONE, W_AST_STORAGE_SLAB, W_AST_STORAGE_SLAB,
     W_AST_STORAGE_NONE, W_AST_STORAGE_SLAB, W_AST_STORAGE_SLAB, W_AST_STORAGE_SLAB, W_AST_STORAGE_SLAB, W_AST_STORAGE_SLAB, W_AST_STORAGE_SLAB, W_AST_STORAGE_SLAB,
     W_AST_STORAGE_SLAB, W_AST_STORAGE_SLAB, W_AST_STORAGE_SLAB, W_AST_STORAGE_SLAB, W_AST_STORAGE_SLAB, W_AST_STORAGE_SLAB, W_AST_STORAGE_NONE, W_AST_STORAGE_SLAB,
-    W_AST_STORAGE_NONE, W_AST_STORAGE_SLAB, W_AST_STORAGE_SLAB, W_AST_STORAGE_SLAB, W_AST_STORAGE_SLAB
+    W_AST_STORAGE_SLAB, W_AST_STORAGE_SLAB, W_AST_STORAGE_SLAB, W_AST_STORAGE_SLAB, W_AST_STORAGE_SLAB
 };
 
 #ifdef W_AST_SCHEMA_INCLUDE_AST_MASK
@@ -65,7 +65,7 @@ static const uint8_t W_AST_KIND_AST_MASK[W_AST_KIND_MAX + 1] = {
     3, 0, 0, 0, 3, 1, 13, 4, 0, 0, 1, 1, 0, 0, 1, 3,
     0, 1, 3, 0, 2, 0, 2, 2, 2, 0, 0, 0, 1, 0, 0, 0,
     0, 3, 3, 3, 1, 0, 1, 3, 3, 0, 1, 4, 3, 2, 0, 1,
-    0, 1, 0, 0, 1
+    1, 1, 0, 0, 1
 };
 #endif
 
@@ -78,7 +78,7 @@ static const char *const W_AST_KIND_NAME[W_AST_KIND_MAX + 1] = {
     NULL, "char", "codepoint", "color", "lambda_arity", "parg", "regex_capture", "superscript",
     NULL, NULL, NULL, NULL, NULL, NULL, NULL, "nil_lit",
     "self_ref", "view_base", "view_value", "return_nil", "int_compact", "int_dec", "var", "ivar",
-    "cvar", "gvar", "symbol", "string", "class_ref", "break", "next", NULL,
+    "cvar", "gvar", "symbol", "string", "class_ref", "break", "next_nil", NULL,
     NULL, "and", "array", "assign", "begin", "binary_op", "block", "bool",
     NULL, "byte_array", "byte_array_interp", "call", "case", "case_arm", "case_value", NULL,
     "cidr4", "class_def", NULL, NULL, "compound_assign", "currency", NULL, "date",
@@ -93,7 +93,7 @@ static const char *const W_AST_KIND_NAME[W_AST_KIND_MAX + 1] = {
     "unary_op", "use", "uuid", NULL, "view_access", NULL, "view_decl", "view_field",
     NULL, "when", "while", "with", "word_array", "wvalue", "yield", "cidr_match",
     "regex_match", "namespace_decl", "ivars_decl", "file", "map", "calc", NULL, "recase",
-    NULL, "view_field_var", "ip6", "cidr6", "type_ascription"
+    "next", "view_field_var", "ip6", "cidr6", "type_ascription"
 };
 
 static const char *const W_AST_KIND_PUBLIC_NAME[W_AST_KIND_MAX + 1] = {
@@ -115,7 +115,7 @@ static const char *const W_AST_KIND_PUBLIC_NAME[W_AST_KIND_MAX + 1] = {
     "unary_op", "use", "uuid", NULL, "view_access", NULL, "view_decl", "view_field",
     NULL, "when", "while", "with", "word_array", "wvalue", "yield", "cidr_match",
     "regex_match", "namespace_decl", "ivars_decl", "file", "map", "calc", NULL, "recase",
-    NULL, "view_field_var", "ip6", "cidr6", "type_ascription"
+    "next", "view_field_var", "ip6", "cidr6", "type_ascription"
 };
 
 static const uint8_t W_AST_KIND_FIELD_COUNT[W_AST_KIND_MAX + 1] = {
@@ -128,7 +128,7 @@ static const uint8_t W_AST_KIND_FIELD_COUNT[W_AST_KIND_MAX + 1] = {
     3, 1, 2, 0, 2, 1, 4, 3, 0, 0, 1, 1, 0, 0, 1, 2,
     1, 1, 2, 1, 2, 1, 2, 2, 2, 1, 1, 0, 2, 0, 3, 1,
     0, 2, 2, 2, 1, 2, 1, 2, 2, 1, 1, 3, 3, 3, 0, 1,
-    0, 2, 1, 1, 2
+    1, 2, 1, 1, 2
 };
 
 static const char *const W_AST_KIND_FIELDS[W_AST_KIND_MAX + 1][W_AST_KIND_MAX_FIELDS] = {
@@ -276,7 +276,7 @@ static const char *const W_AST_KIND_FIELDS[W_AST_KIND_MAX + 1][W_AST_KIND_MAX_FI
     {"op", "source", "type_intent", NULL, NULL, NULL},
     {NULL, NULL, NULL, NULL, NULL, NULL},
     {"value", NULL, NULL, NULL, NULL, NULL},
-    {NULL, NULL, NULL, NULL, NULL, NULL},
+    {"value", NULL, NULL, NULL, NULL, NULL},
     {"receiver", "field", NULL, NULL, NULL, NULL},
     {"value", NULL, NULL, NULL, NULL, NULL},
     {"value", NULL, NULL, NULL, NULL, NULL},

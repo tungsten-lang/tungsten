@@ -1,5 +1,6 @@
 # spec: compiled -- delivery uses the compiled command, clock and file intrinsics
 # spec: interpreter-rejects -- media is compiled-only
+# spec: macos
 # Delivery transaction: the native encoder is replaced by a deterministic
 # writer to exercise retry, cleanup and publication failure paths.
 TMP = "/tmp/tungsten_delivery_contract_" + capture("echo $PPID").strip()

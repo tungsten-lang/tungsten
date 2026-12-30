@@ -1,5 +1,6 @@
 # spec: compiled -- passkeys and the Keychain go through runtime/credentials.m, linked only into compiled programs
 # spec: interpreter-rejects -- credentials is compiled-only
+# spec: macos
 # Credentials (core/credentials.w, runtime/credentials.m): the process's
 # passkey status, the refusal an unentitled process gets for a passkey
 # request (at once, without UI), strong passwords, and a Keychain internet

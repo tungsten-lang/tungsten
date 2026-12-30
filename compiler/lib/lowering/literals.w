@@ -888,7 +888,11 @@ sso5_sym_text_cache = {}
   symbol_id = lookup_currency_id(prefix, suffix)
 
   # Parse amount string into sig and scale
-  sig_scale = parse_sig_scale(amount_str)
+  exact = parse_sig_scale(amount_str)
+  sig_scale = fit_sig_scale(exact)
+  dropped = sig_scale[1] - exact[1]
+  if sig_scale[1] > -2 && dropped > 0 && sig_scale[0] * 10 ** dropped != exact[0]
+    raise compile_error_for_node(:E_LOWER_CURRENCY_TOO_LONG, "Amount of money with too many digits: [amount_str]", ctx[:source_path], node)
   sig = sig_scale[0]
   scale = sig_scale[1]
   if suffix != nil
@@ -904,7 +908,7 @@ sso5_sym_text_cache = {}
   unit = node.unit
 
   # Parse number into sig and scale
-  sig_scale = parse_sig_scale(number_str)
+  sig_scale = fit_sig_scale(parse_sig_scale(number_str))
   sig = sig_scale[0]
   scale = sig_scale[1]
 
@@ -1345,6 +1349,22 @@ sso5_sym_text_cache = {}
   scale = 0 - frac_part.size()
   sig = (int_part + frac_part).to_i()
   [sig, scale]
+
+# Quantities and money hold their digits in an i64. More digits are rounded, as
+# __units_parse_sig_scale_cstr does at run time.
+-> fit_sig_scale(sig_scale)
+  sig = sig_scale[0]
+  if sig <= 9223372036854775807
+    return sig_scale
+  power = 1
+  extra = 0
+  while sig / power > 9223372036854775807
+    power = power * 10
+    extra += 1
+  fitted = sig / power
+  if (sig - fitted * power) * 2 >= power && fitted < 9223372036854775807
+    fitted += 1
+  [fitted, sig_scale[1] + extra]
 
 use literal_units
 use literal_duration

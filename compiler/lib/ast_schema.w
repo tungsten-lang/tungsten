@@ -91,7 +91,7 @@ KIND_METHOD_DEF         = 78  ## i64
 KIND_MODULE_DEF         = 79  ## i64
 KIND_MONTH              = 80  ## i64
 KIND_MULTI_ASSIGN       = 81  ## i64
-KIND_NEXT               = 30  ## i64
+KIND_NEXT_NIL           = 30  ## i64
 KIND_NIL_LIT            = 15  ## i64
 KIND_NOT                = 84  ## i64
 KIND_ON_GUARD           = 85  ## i64
@@ -175,6 +175,9 @@ KIND_CLASS_REF          = 28  ## i64
 # expression in slot 0 (nil for bare `recase`). Modeled on KIND_RETURN.
 KIND_RECASE             = 143 ## i64
 
+# `next value`. Bare `next` is KIND_NEXT_NIL; both have the symbol :next.
+KIND_NEXT               = 144 ## i64
+
 # `$name` — a global variable, distinct from :var (lexically scoped,
 # barriered at fn/method boundaries) and :ivar (per-instance). Reads and
 # writes always resolve to one process-wide store regardless of which
@@ -208,7 +211,7 @@ SYNTH_KIND_OVERFLOW_BLOCK   = 202 ## i64
 # The KIND_* numeric registry above is stable and remains hand-assigned.
 
 AST_SCHEMA_ABI_VERSION = 2 ## i64
-AST_SCHEMA_HASH = 2255204387043 ## i64
+AST_SCHEMA_HASH = 119634076889944 ## i64
 
 KIND_ID_TABLE = {
   :char                => KIND_CHAR,
@@ -233,7 +236,7 @@ KIND_ID_TABLE = {
   :string              => KIND_STRING,
   :class_ref           => KIND_CLASS_REF,
   :break               => KIND_BREAK,
-  :next                => KIND_NEXT,
+  :next_nil            => KIND_NEXT_NIL,
   :and                 => KIND_AND,
   :array               => KIND_ARRAY,
   :assign              => KIND_ASSIGN,
@@ -326,6 +329,7 @@ KIND_ID_TABLE = {
   :map                 => KIND_MAP,
   :calc                => KIND_CALC,
   :recase              => KIND_RECASE,
+  :next                => KIND_NEXT,
   :view_field_var      => KIND_VIEW_FIELD_VAR,
   :ip6                 => KIND_IP6,
   :cidr6               => KIND_CIDR6,
@@ -333,7 +337,7 @@ KIND_ID_TABLE = {
 }
 
 kind_id_table = KIND_ID_TABLE
-kind_sym_table_data = [nil, :char, :codepoint, :color, :lambda_arity, :parg, :regex_capture, :superscript, nil, nil, nil, nil, nil, nil, nil, :nil_lit, :self_ref, :view_base, :view_value, :return, :int, :int, :var, :ivar, :cvar, :gvar, :symbol, :string, :class_ref, :break, :next, nil, nil, :and, :array, :assign, :begin, :binary_op, :block, :bool, nil, :byte_array, :byte_array_interp, :call, :case, :case_arm, :case_value, nil, :cidr4, :class_def, nil, nil, :compound_assign, :currency, nil, :date, :datetime, :decimal, :duration, :encoded, :extern_fn, :extern_lib, :field_decl, :float, :fn_def, :go, :gpu_kernel_def, :hash_literal, :if, :in_test, :int, :ip4, nil, :key, nil, :layout_def, :magic_constant, :map_op, :method_def, :module_def, :month, :multi_assign, nil, nil, :not, :on_guard, :or, :parallel_with, :param, nil, :passthrough, :print, :program, :puts, :quantity, :raise, :range, :rational, :regex, nil, :rescue_expr, :return, :safe_nav, :schedule_def, nil, nil, :string_interp, :super, nil, nil, :symbol_array, :target_and, :target_designator, :target_not, :target_or, :time, :trait_def, :trait_include, :typed_array, :typed_array_new, :unary_op, :use, :uuid, nil, :view_access, nil, :view_decl, :view_field, nil, :when, :while, :with, :word_array, :wvalue, :yield, :cidr_match, :regex_match, :namespace_decl, :ivars_decl, :file, :map, :calc, nil, :recase, nil, :view_field_var, :ip6, :cidr6, :type_ascription]
+kind_sym_table_data = [nil, :char, :codepoint, :color, :lambda_arity, :parg, :regex_capture, :superscript, nil, nil, nil, nil, nil, nil, nil, :nil_lit, :self_ref, :view_base, :view_value, :return, :int, :int, :var, :ivar, :cvar, :gvar, :symbol, :string, :class_ref, :break, :next, nil, nil, :and, :array, :assign, :begin, :binary_op, :block, :bool, nil, :byte_array, :byte_array_interp, :call, :case, :case_arm, :case_value, nil, :cidr4, :class_def, nil, nil, :compound_assign, :currency, nil, :date, :datetime, :decimal, :duration, :encoded, :extern_fn, :extern_lib, :field_decl, :float, :fn_def, :go, :gpu_kernel_def, :hash_literal, :if, :in_test, :int, :ip4, nil, :key, nil, :layout_def, :magic_constant, :map_op, :method_def, :module_def, :month, :multi_assign, nil, nil, :not, :on_guard, :or, :parallel_with, :param, nil, :passthrough, :print, :program, :puts, :quantity, :raise, :range, :rational, :regex, nil, :rescue_expr, :return, :safe_nav, :schedule_def, nil, nil, :string_interp, :super, nil, nil, :symbol_array, :target_and, :target_designator, :target_not, :target_or, :time, :trait_def, :trait_include, :typed_array, :typed_array_new, :unary_op, :use, :uuid, nil, :view_access, nil, :view_decl, :view_field, nil, :when, :while, :with, :word_array, :wvalue, :yield, :cidr_match, :regex_match, :namespace_decl, :ivars_decl, :file, :map, :calc, nil, :recase, :next, :view_field_var, :ip6, :cidr6, :type_ascription]
 
 -> kind_id_for_name(sym)
   v = kind_id_table[sym]
@@ -372,7 +376,7 @@ slab_offset_table_data = {
   KIND_STRING               => {:value => OFFSET_INTERN},
   KIND_CLASS_REF            => {:name => OFFSET_INTERN},
   KIND_BREAK                => {},
-  KIND_NEXT                 => {},
+  KIND_NEXT_NIL             => {},
   KIND_AND                  => {:left => 0, :right => 1},
   KIND_ARRAY                => {:elements => 0},
   KIND_ASSIGN               => {:target => 0, :value => 1, :type_hint => 2},
@@ -465,6 +469,7 @@ slab_offset_table_data = {
   KIND_MAP                  => {:source => 0, :func => 1, :kind => 2},
   KIND_CALC                 => {:op => 0, :source => 1, :type_intent => 2},
   KIND_RECASE               => {:value => 0},
+  KIND_NEXT                 => {:value => 0},
   KIND_VIEW_FIELD_VAR       => {:receiver => 0, :field => 1},
   KIND_IP6                  => {:value => 0},
   KIND_CIDR6                => {:value => 0},
@@ -494,7 +499,7 @@ slab_field_type_table_data = {
   KIND_STRING               => {:value => :w64},
   KIND_CLASS_REF            => {:name => :w64},
   KIND_BREAK                => {},
-  KIND_NEXT                 => {},
+  KIND_NEXT_NIL             => {},
   KIND_AND                  => {:left => :ast, :right => :ast},
   KIND_ARRAY                => {:elements => :ast},
   KIND_ASSIGN               => {:target => :ast, :value => :ast, :type_hint => :ast},
@@ -587,6 +592,7 @@ slab_field_type_table_data = {
   KIND_MAP                  => {:source => :ast, :func => :ast, :kind => :w64},
   KIND_CALC                 => {:op => :w64, :source => :ast, :type_intent => :w64},
   KIND_RECASE               => {:value => :ast},
+  KIND_NEXT                 => {:value => :ast},
   KIND_VIEW_FIELD_VAR       => {:receiver => :ast, :field => :w64},
   KIND_IP6                  => {:value => :w64},
   KIND_CIDR6                => {:value => :w64},
@@ -631,10 +637,10 @@ slab_keys_table = build_slab_keys_arr(slab_offset_table_arr)
     return nil if kid == nil
   slab_offset_for_id(kid, sym)
 
-slab_sclass_table = [nil, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, nil, nil, nil, nil, nil, nil, nil, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, nil, nil, SC_2, SC_2, SC_4, SC_8, SC_4, SC_2, SC_2, nil, SC_2, SC_2, SC_8, SC_2, SC_4, SC_4, nil, SC_2, SC_8, nil, nil, SC_4, SC_4, nil, SC_2, SC_2, SC_2, SC_2, SC_2, SC_4, SC_2, SC_2, SC_2, SC_8, SC_2, SC_8, SC_2, SC_8, SC_2, SC_4, SC_2, nil, SC_2, nil, SC_4, SC_2, SC_2, SC_8, SC_2, SC_2, SC_2, nil, nil, SC_2, SC_4, SC_2, SC_2, SC_8, nil, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_4, SC_2, SC_2, nil, SC_2, SC_2, SC_8, SC_4, nil, nil, SC_2, SC_2, nil, nil, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, nil, SC_2, nil, SC_4, SC_2, nil, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_4, SC_4, SC_4, nil, SC_2, nil, SC_2, SC_2, SC_2, SC_2]
-slab_width_table = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 3, 4, 3, 2, 1, 0, 1, 1, 4, 2, 3, 3, 0, 1, 4, 0, 0, 3, 3, 0, 1, 1, 1, 1, 2, 3, 2, 2, 1, 4, 1, 5, 1, 4, 2, 3, 1, 0, 1, 0, 3, 1, 1, 5, 2, 1, 2, 0, 0, 1, 3, 2, 2, 6, 0, 2, 1, 1, 1, 2, 1, 3, 1, 2, 0, 2, 1, 4, 3, 0, 0, 1, 1, 0, 0, 1, 2, 1, 1, 2, 1, 2, 1, 2, 2, 2, 1, 1, 0, 2, 0, 3, 1, 0, 2, 2, 2, 1, 2, 1, 2, 2, 1, 1, 3, 3, 3, 0, 1, 0, 2, 1, 1, 2]
-slab_child_offsets_table = [nil, [], [], [], [], [], [], [], nil, nil, nil, nil, nil, nil, nil, [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], nil, nil, [0, 1], [0], [0, 1, 2], [0, 1, 2, 3], [0, 2], [0, 1], [], nil, [0], [0], [0, 2, 3], [0, 1], [0, 1, 2], [0, 1, 2], nil, [], [2], nil, nil, [0, 2], [], nil, [], [], [], [], [], [], [0, 1], [1], [], [1, 2, 3], [0], [1, 2, 3, 4], [0], [0, 1, 2, 3], [0, 1], [], [], nil, [], nil, [2], [], [], [1, 2, 3], [1], [], [0, 1], nil, nil, [0], [0, 1, 2], [0, 1], [0, 1], [1], nil, [0, 1], [0], [0], [0], [], [0], [0, 1], [], [], nil, [0, 1], [0], [0, 2, 3], [2], nil, nil, [0], [0], nil, nil, [0], [0, 1], [], [0], [0, 1], [], [1], [], [1], [1], [1], [], [], nil, [0], nil, [], [], nil, [0, 1], [0, 1], [0, 1], [0], [], [0], [0, 1], [0, 1], [], [0], [2], [0, 1], [1], nil, [0], nil, [0], [], [], [0]]
-slab_child_keys_table = [nil, [], [], [], [], [], [], [], nil, nil, nil, nil, nil, nil, nil, [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], nil, nil, [:left, :right], [:elements], [:target, :value, :type_hint], [:body, :rescue_var, :rescue_body, :ensure_body], [:left, :right], [:params, :body], [], nil, [:values], [:parts], [:receiver, :args, :block], [:whens, :else_body], [:pattern, :guard, :body], [:subject, :arms, :else_body], nil, [], [:body], nil, nil, [:target, :value], [], nil, [], [], [], [], [], [], [:lib_name, :declarations], [:field_type], [], [:params, :body, :type_hints], [:body], [:params, :body, :attribute, :type_hints], [:entries], [:condition, :then_body, :elsif_clauses, :else_body], [:lhs, :elements], [], [], nil, [], nil, [:directives], [], [], [:params, :body, :type_hints], [:body], [], [:targets, :value], nil, nil, [:operand], [:predicate, :capabilities, :body], [:left, :right], [:bindings, :body], [:default], nil, [:expression, :value], [:value], [:expressions], [:value], [], [:value], [:from, :to], [], [], nil, [:body, :fallback], [:value], [:receiver, :args, :block], [:directives], nil, nil, [:parts], [:args], nil, nil, [:symbols], [:left, :right], [], [:expression], [:left, :right], [], [:body], [], [:size], [:size], [:operand], [], [], nil, [:view_name], nil, [], [], nil, [:conditions, :body], [:condition, :body], [:bindings, :body], [:words], [], [:args], [:subject, :cidr], [:regex, :subject], [], [:entries], [:body], [:source, :func], [:source], nil, [:value], nil, [:receiver], [], [], [:expression]]
+slab_sclass_table = [nil, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, nil, nil, nil, nil, nil, nil, nil, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, nil, nil, SC_2, SC_2, SC_4, SC_8, SC_4, SC_2, SC_2, nil, SC_2, SC_2, SC_8, SC_2, SC_4, SC_4, nil, SC_2, SC_8, nil, nil, SC_4, SC_4, nil, SC_2, SC_2, SC_2, SC_2, SC_2, SC_4, SC_2, SC_2, SC_2, SC_8, SC_2, SC_8, SC_2, SC_8, SC_2, SC_4, SC_2, nil, SC_2, nil, SC_4, SC_2, SC_2, SC_8, SC_2, SC_2, SC_2, nil, nil, SC_2, SC_4, SC_2, SC_2, SC_8, nil, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_4, SC_2, SC_2, nil, SC_2, SC_2, SC_8, SC_4, nil, nil, SC_2, SC_2, nil, nil, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, nil, SC_2, nil, SC_4, SC_2, nil, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2, SC_4, SC_4, SC_4, nil, SC_2, SC_2, SC_2, SC_2, SC_2, SC_2]
+slab_width_table = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 3, 4, 3, 2, 1, 0, 1, 1, 4, 2, 3, 3, 0, 1, 4, 0, 0, 3, 3, 0, 1, 1, 1, 1, 2, 3, 2, 2, 1, 4, 1, 5, 1, 4, 2, 3, 1, 0, 1, 0, 3, 1, 1, 5, 2, 1, 2, 0, 0, 1, 3, 2, 2, 6, 0, 2, 1, 1, 1, 2, 1, 3, 1, 2, 0, 2, 1, 4, 3, 0, 0, 1, 1, 0, 0, 1, 2, 1, 1, 2, 1, 2, 1, 2, 2, 2, 1, 1, 0, 2, 0, 3, 1, 0, 2, 2, 2, 1, 2, 1, 2, 2, 1, 1, 3, 3, 3, 0, 1, 1, 2, 1, 1, 2]
+slab_child_offsets_table = [nil, [], [], [], [], [], [], [], nil, nil, nil, nil, nil, nil, nil, [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], nil, nil, [0, 1], [0], [0, 1, 2], [0, 1, 2, 3], [0, 2], [0, 1], [], nil, [0], [0], [0, 2, 3], [0, 1], [0, 1, 2], [0, 1, 2], nil, [], [2], nil, nil, [0, 2], [], nil, [], [], [], [], [], [], [0, 1], [1], [], [1, 2, 3], [0], [1, 2, 3, 4], [0], [0, 1, 2, 3], [0, 1], [], [], nil, [], nil, [2], [], [], [1, 2, 3], [1], [], [0, 1], nil, nil, [0], [0, 1, 2], [0, 1], [0, 1], [1], nil, [0, 1], [0], [0], [0], [], [0], [0, 1], [], [], nil, [0, 1], [0], [0, 2, 3], [2], nil, nil, [0], [0], nil, nil, [0], [0, 1], [], [0], [0, 1], [], [1], [], [1], [1], [1], [], [], nil, [0], nil, [], [], nil, [0, 1], [0, 1], [0, 1], [0], [], [0], [0, 1], [0, 1], [], [0], [2], [0, 1], [1], nil, [0], [0], [0], [], [], [0]]
+slab_child_keys_table = [nil, [], [], [], [], [], [], [], nil, nil, nil, nil, nil, nil, nil, [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], nil, nil, [:left, :right], [:elements], [:target, :value, :type_hint], [:body, :rescue_var, :rescue_body, :ensure_body], [:left, :right], [:params, :body], [], nil, [:values], [:parts], [:receiver, :args, :block], [:whens, :else_body], [:pattern, :guard, :body], [:subject, :arms, :else_body], nil, [], [:body], nil, nil, [:target, :value], [], nil, [], [], [], [], [], [], [:lib_name, :declarations], [:field_type], [], [:params, :body, :type_hints], [:body], [:params, :body, :attribute, :type_hints], [:entries], [:condition, :then_body, :elsif_clauses, :else_body], [:lhs, :elements], [], [], nil, [], nil, [:directives], [], [], [:params, :body, :type_hints], [:body], [], [:targets, :value], nil, nil, [:operand], [:predicate, :capabilities, :body], [:left, :right], [:bindings, :body], [:default], nil, [:expression, :value], [:value], [:expressions], [:value], [], [:value], [:from, :to], [], [], nil, [:body, :fallback], [:value], [:receiver, :args, :block], [:directives], nil, nil, [:parts], [:args], nil, nil, [:symbols], [:left, :right], [], [:expression], [:left, :right], [], [:body], [], [:size], [:size], [:operand], [], [], nil, [:view_name], nil, [], [], nil, [:conditions, :body], [:condition, :body], [:bindings, :body], [:words], [], [:args], [:subject, :cidr], [:regex, :subject], [], [:entries], [:body], [:source, :func], [:source], nil, [:value], [:value], [:receiver], [], [], [:expression]]
 
 -> sc_for_kind(kind)
   return SC_2 if kind < 1 || kind > KIND_MAX

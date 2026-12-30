@@ -185,11 +185,8 @@ check("pow.two_is_square", same(q ** 2, q * q))
 check("pow.three", same(q ** 3, q * q * q))
 check("sq.closed_form", same(q.sq, q4(-28, 4, 6, 8)))
 check("sq.matches_product", same(q.sq, q * q))
-# BUG: `q ** -1` raises on both engines. `-@1` in Hypercomplex#**/1
-# (core/numeric/hypercomplex.w:132) mis-lexes as a call to the unary-minus
-# operator-method `-@` with argument 1 instead of negating argument 1.
-# check("pow.negative_is_reciprocal", same(u ** -1, u.reciprocal))
-# check("pow.negative_two", same(u ** -2, u.reciprocal * u.reciprocal))
+check("pow.negative_is_reciprocal", same(u ** -1, u.reciprocal))
+check("pow.negative_two", same(u ** -2, u.reciprocal * u.reciprocal))
 
 # --- Scalar arithmetic --------------------------------------------------------
 check("scalar.add", same(q + 2, q4(3, 2, 3, 4)))

@@ -23,18 +23,9 @@ check("identity ==", proto == proto)
 check("hash is stable", proto.hash == proto.hash)
 check("to_s is non-empty", proto.to_s.size > 0)
 
-# BUG: `Protocol.new == Protocol.new` (two distinct field-less instances) is true interpreted
-# but false compiled — the engines disagree on default Object equality.
-# Repro: printf 'use core/protocol\n<< (Protocol.new == Protocol.new)\n' > /tmp/p.w &&
-#        bin/tungsten run --interpret /tmp/p.w  # true
-#        bin/tungsten -o /tmp/p /tmp/p.w && /tmp/p  # false
-# check("distinct instances differ", !(proto == Protocol.new))
-# BUG: Object#nil? (declared `-> nil? false`) raises "undefined method 'nil?'" on a plain user-class
-# instance compiled; interpreted it correctly returns false.
-# Repro: printf 'use core/protocol\n<< Protocol.new.nil?\n' > /tmp/p.w && bin/tungsten -o /tmp/p /tmp/p.w && /tmp/p
-# check("not nil", !proto.nil?)
-# BUG: Object#to_s renders "Protocol instance" interpreted and "#<Protocol>" compiled.
-# check("to_s", proto.to_s == "#<Protocol>")
+check("distinct instances differ", !(proto == Protocol.new))
+check("not nil", !proto.nil?)
+check("to_s", proto.to_s == "#<Protocol>")
 # BUG: Object#inspect / #fields / #itself / #frozen? / #dup / #clone / #instance_of? / #kind_of? / #to_b
 # are all "undefined method" on a plain instance interpreted, though Object declares them.
 # check("inspect", proto.inspect == proto.to_s)

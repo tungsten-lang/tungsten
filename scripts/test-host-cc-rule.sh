@@ -47,10 +47,20 @@ SH
   chmod +x "$dir/bin/brew"
 }
 
+# The system directories, without any clang-N of their own: Ubuntu's LLVM
+# packages put clang-22 into /usr/bin.
+SYSTEM_PATH=/usr/bin:/bin:/usr/sbin:/sbin
+if compgen -G '/usr/bin/clang-[0-9]*' >/dev/null; then
+  mkdir "$TMP/system"
+  ln -sf /sbin/* /usr/sbin/* /bin/* /usr/bin/* "$TMP/system/"
+  rm -f "$TMP"/system/clang-[0-9]*
+  SYSTEM_PATH="$TMP/system"
+fi
+
 # shell_choice DIR / compiler_choice DIR: the clang each implementation picks
 # with only DIR/bin and the system directories on PATH.
 shell_choice() {
-  env -u TUNGSTEN_CC PATH="$1/bin:/usr/bin:/bin:/usr/sbin:/sbin" \
+  env -u TUNGSTEN_CC PATH="$1/bin:$SYSTEM_PATH" \
     bash "$ROOT/bin/commands/toolchain.sh" cc
 }
 compiler_choice() {
@@ -58,7 +68,7 @@ compiler_choice() {
   : >"$dir/cc.log"
   printf '<< 1\n' >"$dir/probe.w"
   (cd "$dir" && env -u TUNGSTEN_CC -u TUNGSTEN_MARCH_ARGS -u TUNGSTEN_CPU CC_LOG="$dir/cc.log" \
-     PATH="$dir/bin:/usr/bin:/bin:/usr/sbin:/sbin" TUNGSTEN_ROOT="$ROOT" \
+     PATH="$dir/bin:$SYSTEM_PATH" TUNGSTEN_ROOT="$ROOT" \
      TUNGSTEN_CACHE_DIR="$dir/cache" TUNGSTEN_LL_PATH="$dir/probe.ll" TUNGSTEN_INCREMENTAL=0 \
      "$COMPILER" compile probe.w --emit-ll >"$dir/compile.out" 2>&1) ||
     fail "compile in $dir failed: $(tail -5 "$dir/compile.out")"
@@ -111,11 +121,11 @@ check_case fallback "clang" "clang"
 d="$TMP/explicit"; world "$d"
 fake_clang "$d/bin/clang-24" "clang-24" "clang version 24.0.1"
 fake_clang "$d/bin/my-cc" "my-cc" "clang version 22.1.0"
-got="$(env TUNGSTEN_CC="$d/bin/my-cc" PATH="$d/bin:/usr/bin:/bin" bash "$ROOT/bin/commands/toolchain.sh" cc)"
+got="$(env TUNGSTEN_CC="$d/bin/my-cc" PATH="$d/bin:$SYSTEM_PATH" bash "$ROOT/bin/commands/toolchain.sh" cc)"
 [ "$got" = "$d/bin/my-cc" ] || fail "explicit: toolchain.sh picked '$got'"
 : >"$d/cc.log"
 printf '<< 1\n' >"$d/probe.w"
-(cd "$d" && env CC_LOG="$d/cc.log" TUNGSTEN_CC="$d/bin/my-cc" PATH="$d/bin:/usr/bin:/bin" TUNGSTEN_ROOT="$ROOT" \
+(cd "$d" && env CC_LOG="$d/cc.log" TUNGSTEN_CC="$d/bin/my-cc" PATH="$d/bin:$SYSTEM_PATH" TUNGSTEN_ROOT="$ROOT" \
    TUNGSTEN_CACHE_DIR="$d/cache" TUNGSTEN_LL_PATH="$d/probe.ll" TUNGSTEN_INCREMENTAL=0 \
    "$COMPILER" compile probe.w --emit-ll >"$d/compile.out" 2>&1) || fail "explicit compile failed"
 [ "$(head -n 1 "$d/cc.log")" = "my-cc" ] || fail "explicit: the compiler did not use TUNGSTEN_CC"

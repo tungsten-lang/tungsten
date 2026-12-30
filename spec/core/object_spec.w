@@ -63,31 +63,20 @@ check("to_s mentions the class", w.to_s.include?("Widget"))
 check("interpolation uses to_s", "[w]" == w.to_s)
 
 # ---- nil? ----
-# BUG: with only core/object loaded, `nil.nil?` raises "undefined method 'nil?' for nil"
-# compiled (interpreted it is true). Loading core/nil as well makes the compiled engine
-# answer correctly, so Object's declared `-> nil? false` shadows the Nil implementation.
-# Repro: printf 'use core/object\n<< nil.nil?\n' > /tmp/o.w && bin/tungsten -o /tmp/o /tmp/o.w && /tmp/o
-# check("nil is nil", nil.nil?)
-# check("a string is not nil", !"x".nil?)
+check("nil is nil", nil.nil?)
+check("a string is not nil", !"x".nil?)
 
-# BUG: `w.is_a?(Object)` is false on both engines even though every class descends
-# from Object (Object < BlankSlate), so the ancestry walk stops at the declared class.
-# Repro: printf '+ W\n  -> new(@n)\n<< W.new(1).is_a?(Object)\n' > /tmp/o.w && bin/tungsten run --interpret /tmp/o.w
-# check("is_a? Object", w.is_a?(Object))
-# BUG: Object#respond_to? answers false for a method the class plainly defines (both engines).
-# Repro: printf '+ W\n  -> new(@n)\n  -> greet\n    1\n<< W.new(1).respond_to?(:greet)\n' > /tmp/o.w &&
-#        bin/tungsten run --interpret /tmp/o.w
-# check("respond_to? a defined method", w.respond_to?(:greet))
-# check("respond_to? an unknown method is false", !w.respond_to?(:nope))
-# BUG: Object#to_s renders "Widget instance" interpreted but "#<Widget>" compiled.
-# check("to_s", w.to_s == "#<Widget>")
+check("is_a? Object", w.is_a?(Object))
+check("respond_to? a defined method", w.respond_to?(:greet))
+check("respond_to? an unknown method is false", !w.respond_to?(:nope))
+check("to_s", w.to_s == "#<Widget>")
 # BUG: two distinct instances with equal fields compare == interpreted but != compiled.
 # Repro: printf '+ W\n  -> new(@n)\n<< (W.new(1) == W.new(1))\n' > /tmp/o.w &&
 #        bin/tungsten run --interpret /tmp/o.w   # true;  compiled prints false
 # check("structural equality", Widget.new("a") == Widget.new("a"))
-# BUG: Object#nil? (declared `-> nil? false`) and Object#freeze raise "undefined method"
-# on a plain user instance compiled; interpreted nil? works and freeze returns self.
-# check("an object is not nil", !w.nil?)
+check("an object is not nil", !w.nil?)
+# BUG: Object#freeze raises "undefined method" on a plain user instance compiled;
+# interpreted it returns self.
 # check("freeze returns self", w.freeze == w)
 # BUG: these declared Object members raise "undefined method" on a plain instance on both
 # engines: send, method, tap, try, itself, fields, field_get, field_set, field_defined?,

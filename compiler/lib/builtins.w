@@ -29,6 +29,7 @@ use builtin_arity
     "capitalize"      => [0, 0]
     "include?"        => [1, 1]
     "index"           => [1, 2]
+    "find_index"      => [1, 1]
     "rindex"          => [1, 2]
     "gsub"            => [2, 2]
     "concat"          => [1, 1]
@@ -93,9 +94,31 @@ use builtin_arity
     interp.raise_typed("ArgumentError", arity_contract_message(name, [min_argc, max_argc], argc))
   nil
 
-# A Regex, or an interpreted object that acts as one.
 -> pattern_value?(value)
-  type(value) == "Regex" || (type(value) == "Hash" && value[:rt] == :object)
+  type(value) == "Regex" || (type(value) == "Hash" && value[:rt] == :object && value[:w_class][:name] == "Regex")
+
+# Is a text method asked with something other than text?
+-> asked_with_other?(recv, args)
+  type(recv) in ("String" "Symbol") && args.size() > 0 && !(type(args[0]) in ("String" "Symbol"))
+
+# A pattern answers a text method for itself, with the text as its argument;
+# nothing else can be searched for. core/runtime/strings.w has the same rule
+# for compiled programs.
+-> text_method_asked_with(interp, name, recv, args)
+  other = args[0]
+  rest = args.size() > 1 ? args.slice(1, args.size() - 1) : []
+  if pattern_value?(other) && name != "ends_with?" && name != "prepend"
+    sent = case name
+    when "include?"
+      "match?"
+    when "replace"
+      "gsub"
+    when "\[]"
+      "slice"
+    else
+      name
+    return interp.dispatch_method(other, sent, [recv] + rest, nil, nil)
+  dispatch_builtin(interp, name, recv, [interp.text_argument(other)] + rest, nil)
 
 -> dispatch_builtin(interp, name, recv, args, block)
   if interp.sandboxed?()
@@ -108,11 +131,14 @@ use builtin_arity
   # engine; mirror that here. Closure values are [Environment, block-node]
   # pairs (see the :block arm of Interpreter#evaluate). Only block-taking
   # names promote: a lambda pushed with `arr.push(f)` must stay an argument.
-  if block == nil && args.size() > 0 && name in ("each" "map" "select" "reject" "reduce" "each_with_index" "map_with_index" "any?" "all?" "find" "count" "times")
+  if block == nil && args.size() > 0 && name in ("each" "map" "select" "reject" "reduce" "each_with_index" "map_with_index" "any?" "all?" "find" "find_index" "index" "count" "times")
     cand = args[args.size() - 1]
     if type(cand) == "Array" && cand.size() == 2 && is_ast_node?(cand[1]) && ast_kind(cand[1]) == :block
       block = cand
       args = args.copy(0, args.size() - 1)
+
+  if block == nil && args.size() == 0 && name in ("each" "map" "select" "reject" "each_with_index" "map_with_index" "find" "times")
+    raise "no block given"
 
   case name
   # -- I/O --
@@ -274,11 +300,9 @@ use builtin_arity
     recv.chars()
 
   when "split"
-    if args.empty?()
+    if args.empty?() || (args[0] == nil && type(recv) == "String")
       return recv.split()
-
-    if pattern_value?(args[0])
-      return interp.dispatch_method(args[0], "split", [recv], nil, nil)
+    return text_method_asked_with(interp, name, recv, args) if asked_with_other?(recv, args)
     recv.split(args[0])
 
   when "strip"
@@ -297,17 +321,16 @@ use builtin_arity
     recv.valid_utf8?()
 
   when "replace", "gsub"
-    # Text is replaced as it is. A pattern replaces its own matches, as in
-    # the compiled engine (:replace / :gsub in core/runtime/objects.w).
-    if type(args[0]) in ("String" "Symbol")
-      recv.replace(args[0], interp.w_to_s(args[1]))
-    else
-      interp.dispatch_method(args[0], "gsub", [recv, interp.w_to_s(args[1])], nil, nil)
+    args = [args[0], interp.closure?(args[1]) ? interp.text_argument(args[1]) : interp.w_to_s(args[1])]
+    return text_method_asked_with(interp, name, recv, args) if asked_with_other?(recv, args)
+    recv.replace(args[0], args[1])
 
   when "starts_with?"
+    return text_method_asked_with(interp, name, recv, args) if asked_with_other?(recv, args)
     recv.starts_with?(args[0])
 
   when "ends_with?"
+    return text_method_asked_with(interp, name, recv, args) if asked_with_other?(recv, args)
     recv.ends_with?(args[0])
 
   when "upcase"
@@ -323,12 +346,21 @@ use builtin_arity
     recv.capitalize()
 
   when "include?"
+    return text_method_asked_with(interp, name, recv, args) if asked_with_other?(recv, args)
     recv.include?(args[0])
 
-  when "index"
+  when "index", "find_index"
+    if block != nil
+      at = nil
+      i = 0
+      while at == nil && i < recv.size()
+        at = i if interp.truthy?(interp.call_block(block, [recv[i]]))
+        i += 1
+      return at
     # Optional second arg is the search start offset (String#index(needle,
     # offset)); the compiled engine honors it (w_ic_string_index), so forward
     # it rather than silently searching from 0.
+    return text_method_asked_with(interp, name, recv, args) if asked_with_other?(recv, args)
     if args.size() == 2
       return recv.index(args[0], args[1])
     recv.index(args[0])
@@ -336,19 +368,21 @@ use builtin_arity
   when "rindex"
     # Optional second arg caps the match start (Ruby rindex semantics),
     # mirroring the compiled w_ic_string_rindex.
+    return text_method_asked_with(interp, name, recv, args) if asked_with_other?(recv, args)
     if args.size() == 2
       return recv.rindex(args[0], args[1])
     recv.rindex(args[0])
 
   when "concat"
-    recv.concat(args[0])
+    recv.concat(type(recv) == "String" ? interp.w_to_s(args[0]) : args[0])
 
   when "append"
     # StringBuffer is handled in interpreter dispatch_method before builtins;
     # other receivers (String) use concat.
-    recv.concat(args[0])
+    recv.concat(type(recv) == "String" ? interp.w_to_s(args[0]) : args[0])
 
   when "prepend"
+    return text_method_asked_with(interp, name, recv, args) if asked_with_other?(recv, args)
     recv.prepend(args[0])
 
   when "zip"
@@ -360,6 +394,8 @@ use builtin_arity
   when "slice"
     if args.size() == 2
       return recv.slice(args[0], args[1])
+    if type(recv) == "String" && pattern_value?(args[0])
+      return text_method_asked_with(interp, name, recv, args)
 
     recv.slice(args[0])
 
@@ -530,10 +566,18 @@ use builtin_arity
     # dropped-arg bug was fixed in e857a36. Previously sum(10) == sum()
     # and [].sum(5) == 0 here.
     total = 0
+    # 0 has no unit: quantities and money add up from the first of them.
+    from_first = args.size() == 0 && recv.size() > 0 && type(recv[0]) in ("Quantity" "Currency")
     if args.size() > 0
       total = args[0]
+    if block != nil && recv.size() > 0
+      interp.raise_typed("TypeError", "cannot add Closure and " + interp.w_type_name(recv[0]))
     recv.each -> (elem)
-      total = total + elem
+      if from_first
+        total = elem
+        from_first = false
+      else
+        total = total + elem
     total
 
   when "times"
@@ -639,38 +683,13 @@ use builtin_arity
     ccall("__w_file_rm", args[0])
 
   when "ljust"
-    s = recv
-    width = args[0]
-    fill = args.size() > 1 ? args[1] : " "
-    cur = s.size()
-    if cur >= width
-      return s
-    pad = (fill * (width - cur)).slice(0, width - cur)
-    s + pad
+    recv.ljust(args[0], args.size() > 1 ? args[1] : " ")
 
   when "rjust"
-    s = recv
-    width = args[0]
-    fill = args.size() > 1 ? args[1] : " "
-    cur = s.size()
-    if cur >= width
-      return s
-    pad = (fill * (width - cur)).slice(0, width - cur)
-    pad + s
+    recv.rjust(args[0], args.size() > 1 ? args[1] : " ")
 
   when "center"
-    s = recv
-    width = args[0]
-    fill = args.size() > 1 ? args[1] : " "
-    cur = s.size()
-    if cur >= width
-      return s
-    total = width - cur
-    left = total / 2
-    right = total - left
-    lf = (fill * left).slice(0, left)
-    rf = (fill * right).slice(0, right)
-    lf + s + rf
+    recv.center(args[0], args.size() > 1 ? args[1] : " ")
 
   when "round"
     if args.empty?()
@@ -688,7 +707,7 @@ builtin_names = [
   "cache_read", "cache_write",
   "exit", "type", "to_s", "to_i", "class",
   "length", "size", "chars", "split", "strip", "ltrim", "rtrim", "ascii?", "valid_utf8?", "replace", "starts_with?",
-  "ends_with?", "upcase", "downcase", "swapcase", "capitalize", "include?", "index", "rindex", "gsub", "concat",
+  "ends_with?", "upcase", "downcase", "swapcase", "capitalize", "include?", "index", "find_index", "rindex", "gsub", "concat",
   "append", "prepend",
   "reverse", "slice", "copy", "push", "pop", "shift", "unshift", "first", "last", "empty?", "nil?",
   "join", "sort", "flatten", "uniq", "delete", "each", "map", "select",

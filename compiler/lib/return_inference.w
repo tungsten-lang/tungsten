@@ -190,7 +190,7 @@ use runtime_types
   if node == nil || !is_ast_node?(node)
     return nil
   k = ast_kind(node)
-  if k in (:int :string :symbol :bool :nil_val :nil_lit :float :ivar :cvar :gvar :self_ref :break :next :var :class_ref :return_nil)
+  if k in (:int :string :symbol :bool :nil_val :nil_lit :float :ivar :cvar :gvar :self_ref :break :var :class_ref :return_nil)
     return nil
   if k == :call && node.receiver == nil && node.name != nil
     dep = unique_names[node.name]

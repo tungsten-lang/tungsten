@@ -1439,6 +1439,7 @@ WValue w_destructure_index(WValue v, int64_t i);
 WValue w_destructure_rest(WValue v, int64_t start, int64_t after);
 WValue w_destructure_suffix(WValue v, int64_t start, int64_t after, int64_t j);
 WValue w_closure_call_0(WValue closure_val);
+WValue w_variable_call(WValue v);
 WValue w_closure_call_1(WValue closure_val, WValue arg);
 WValue w_closure_call_2(WValue closure_val, WValue arg1, WValue arg2);
 WValue w_closure_call_3(WValue closure_val, WValue arg1, WValue arg2, WValue arg3);
@@ -1475,12 +1476,15 @@ typedef struct WExceptionFrame {
     uint8_t heap_owned;     /* compiler push; eligible for TLS pool reuse */
     uint8_t on_stack;       /* still linked from w_exception_stack */
     uint8_t discard_error;  /* landing pad ignores error payload */
+    uint8_t runs_ensure;    /* a block exit passes through this frame */
 } WExceptionFrame;
 
 extern __thread WExceptionFrame *w_exception_stack;
 
 void *w_exception_push(void);
 void *w_exception_push_discard(void);
+void *w_exception_push_ensure(void);
+void w_leave_again(WValue err);
 int64_t w_exception_wants_error(void);
 void w_raise_discardable_cstr(const char *msg);
 void w_exception_frame_push(WExceptionFrame *frame);

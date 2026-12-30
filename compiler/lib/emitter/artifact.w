@@ -968,6 +968,9 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
       rsites.each ->(slot)
         helpers << worker_tls_helper_ir(slot)
     decls_out = decls_out + helpers.to_s()
+  if used_runtime_fns["__w_strbuf_byte_fast"] == true
+    ccall_needed["w_strbuf_try_fill"] = 4
+    decls_out = decls_out + strbuf_byte_helper_ir() + "\n"
   if used_runtime_fns["__w_array_byte_sum_fast"] == true
     ccall_needed["w_array_byte_sum"] = 3
     decls_out = decls_out + array_byte_sum_helper_ir() + "\n"
@@ -1354,7 +1357,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     decls_out = decls_out + "declare void @llvm.memcpy.p0.p0.i64(ptr noalias nocapture writeonly, ptr noalias nocapture readonly, i64, i1 immarg)\n"
   if ccall_needed.has_key?("__w_raw_memmove") && decls_out.index("@llvm.memmove.p0.p0.i64(") == nil && embedded_ir_str.index("@llvm.memmove.p0.p0.i64(") == nil
     decls_out = decls_out + "declare void @llvm.memmove.p0.p0.i64(ptr nocapture writeonly, ptr nocapture readonly, i64, i1 immarg)\n"
-  if ccall_needed.has_key?("__w_raw_memset") && decls_out.index("@llvm.memset.p0.i64(") == nil && embedded_ir_str.index("@llvm.memset.p0.i64(") == nil
+  if (ccall_needed.has_key?("__w_raw_memset") || used_runtime_fns["__w_strbuf_byte_fast"] == true) && decls_out.index("@llvm.memset.p0.i64(") == nil && embedded_ir_str.index("@llvm.memset.p0.i64(") == nil
     decls_out = decls_out + "declare void @llvm.memset.p0.i64(ptr nocapture writeonly, i8, i64, i1 immarg)\n"
   if ccall_needed.has_key?("__w_raw_memcmp") && decls_out.index("@memcmp(") == nil && embedded_ir_str.index("@memcmp(") == nil
     decls_out = decls_out + "declare i32 @memcmp(ptr nocapture readonly, ptr nocapture readonly, i64) nounwind willreturn memory(read)\n"

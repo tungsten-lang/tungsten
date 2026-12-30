@@ -1,0 +1,42 @@
+-- Two first coordinates and a pair of ordinates over each.
+-- Replay needs only the source rows and exact power comparisons.
+import log.slice_witness
+
+structure fw.Cert := (xs : fw.Pair) (ys : fw.Pair) (zs : fw.Pair)
+
+-> fw.check (rs : list fme.Row) (b c : Prop) (w : fw.Cert) : Prop :=
+  fw.ok w.xs.lo ∧ fw.ok w.xs.hi ∧ fw.accept w.xs.lo rs c w.ys ∧
+    fw.accept w.xs.hi rs c w.zs ∧ (b → fw.cmp False w.xs.lo w.xs.hi)
+
+-> fw.lift (rs : list fme.Row) (xs : fw.Pair) : fw.Cert :=
+  fw.Cert.mk xs (fw.choose xs.lo rs) (fw.choose xs.hi rs)
+
+-> fw.build (rs : list fme.Row) (c : Prop) : fw.Cert :=
+  fw.lift rs (fw.choose fw.zero (fme.project c rs))
+
++ fw.projected (rs : list fme.Row) (b c : Prop) (w : fw.Cert) (k : fw.check rs b c w) :
+    fw.good b (fun x => all (fme.holds (fw.val fw.zero) x) (fme.project c rs)) w.xs
+  rw [fw.zero_at]
+  exact ⟨k.1,k.2.1,fw.slice_sound w.xs.lo rs c w.ys k.2.2.1,fw.slice_sound w.xs.hi rs c w.zs k.2.2.2.1,
+    by intro i; exact (fw.lt w.xs.lo w.xs.hi).mp (k.2.2.2.2 i)⟩
+
++ fw.bundle (rs : list fme.Row) (b c : Prop) (xs ys zs : fw.Pair)
+    (i : fw.ok xs.lo) (j : fw.ok xs.hi)
+    (u : fw.accept xs.lo rs c ys) (v : fw.accept xs.hi rs c zs)
+    (k : b → fw.val xs.lo < fw.val xs.hi) : fw.check rs b c (fw.Cert.mk xs ys zs)
+  exact ⟨i,j,u,v,by intro h; exact (fw.lt xs.lo xs.hi).mpr (k h)⟩
+
++ fw.lift_ok (rs : list fme.Row) (b c : Prop) (xs : fw.Pair)
+    (g : fw.good b (fun x => all (fme.holds (fw.val fw.zero) x) (fme.project c rs)) xs) :
+    fw.check rs b c (fw.lift rs xs)
+  rw [fw.zero_at] at g
+  have u := fw.slice_complete xs.lo rs c g.2.2.1
+  have v := fw.slice_complete xs.hi rs c g.2.2.2.1
+  unfold fw.lift
+  exact fw.bundle rs b c xs (fw.choose xs.lo rs) (fw.choose xs.hi rs) g.1 g.2.1 u v g.2.2.2.2
+
+-> fw.first (w : fw.Cert) : ℝ × ℝ := (fw.val w.xs.lo,fw.val w.ys.lo)
+
++ fw.member (rs : list fme.Row) (b c : Prop) (w : fw.Cert) (k : fw.check rs b c w) :
+    fme.region rs (fw.first w)
+  exact (fw.replay _ _ rs).mp k.2.2.1.2.2.1

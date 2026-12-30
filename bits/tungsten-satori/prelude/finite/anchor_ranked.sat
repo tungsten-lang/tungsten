@@ -1,0 +1,39 @@
+-- Keep the same rank deficit while adjoining lines. At 4C
+-- vacancies switch to the trace bound for the rest of the proof.
+import finite.anchor_residual
+import finite.anchor_threshold
+import finite.residual_selection
+
++ fcm.ranked (k : ℕ) (u : 9 ≤ k) (a : ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2) (C : ℕ)
+    (b0 : fcm.room k ((C+C)+(C+C))) (d : ℕ) :
+    ∀ n r, d+r = k+C → 2*(n+d) = k*(k+1) → ∀ A P, sqf.frame k n A A ((k:ℝ)+1) 1 →
+      fqr.test k n r a A P → fcm.pins k n A → ∃ B, fqm.data k (n+d) a B ∧ ∀ i < n, B i = A i
+  induction d with n r l y A P h t pin d ih n r l y A P h t pin
+  · have e : n+0 = n := by omega
+    rw [e] at y ⊢
+    exact ⟨A,⟨y,p,z,fqm.diagonal k n a A p z h,h⟩,by intro i hi; rfl⟩
+  · rw [succ_eq_add_one.nat] at y l ⊢
+    by_cases small : d+1 ≤ (C+C)+(C+C)
+    · exact fcm.complete k u a p z (d+1) n y (fcm.less k _ _ b0 small) A h pin
+    have l0 := b0.1
+    have f := fcm.detect k n (d+1) u (by omega) y a A p z h
+    have m : n+(d+1) = n+d+1 := by omega
+    have o : 0 < n := by nlinarith
+    rw [m] at y
+    obtain ⟨T,e,s,g⟩ := fqm.extend_matrices k n d y a A p z h
+    rw [←m] at e; rw [←m] at s
+    obtain ⟨v,b,w⟩ := fcm.peel k n (d+1) r C l a T e A P g t s f o (by omega) pin z
+    have j : n+(d+1) = n+1+d := by omega
+    rw [j]
+    obtain ⟨B,q,x⟩ := ih (n+1) (r+1) (by omega) (by omega) _ _
+      (fqm.adjoin k n A a z h v b w) (fqr.more k n r a A P t v)
+      (fcm.persist k n (n+1) A (fbi.more n A v) (by omega) (by intro i hi; rw [fbi.more,if_neg (by omega)]) pin)
+    refine ⟨B,q,?_⟩; intro i hi; rw [x i (by omega),fbi.more,if_neg (by omega)]
+
+
++ fcm.regular (k n c : ℕ) (u : 9 ≤ k) (a : ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (y : 2*(n+(k+c)) = k*(k+1)) (b : fcm.room k ((c+c)+(c+c)))
+    (A : ℕ → ℕ → ℝ) (h : sqf.frame k n A A ((k:ℝ)+1) 1)
+    (t : fqr.regular k n a A) (q : fcm.pins k n A) :
+    ∃ B, fqm.data k (n+(k+c)) a B ∧ ∀ i < n, B i = A i
+  exact fcm.ranked k u a p z c b (k+c) n 0 (by omega) y A fp.unit h ((fqr.no_extra k n a A fp.unit).mpr t) q

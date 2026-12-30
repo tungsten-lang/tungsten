@@ -1,0 +1,28 @@
+-- Concatenate equiangular lists once every cross pairing has
+-- the off-diagonal magnitude. No spanning assumption is needed.
+import symmetric_frame
+import finite.detecting_rows
+
++ sqf.merge (k n m : ℕ) (A B : ℕ → ℕ → ℝ) (d e : ℝ) (h : sqf.frame k n A A d e)
+    (p : sqf.frame k m B B d e)
+    (q : ∀ i < n, ∀ j < m, (finite_l2.dot k (A i) (B j))^2 = e) :
+    sqf.frame k (n+m) (fbi.stack n A B) (fbi.stack n A B) d e
+  intro i hi j hj; unfold fbi.stack
+  by_cases u : i < n
+  · rw [if_pos u]; by_cases v : j < n
+    · rw [if_pos v]; exact h i u j v
+    · rw [if_neg v,q i u (j-n) (by omega),fp.unit,if_neg (by omega)]; ring
+  rw [if_neg u]; by_cases v : j < n
+  · rw [if_pos v,finite_l2.dot_comm,q j v (i-n) (by omega),fp.unit,if_neg (by omega)]; ring
+  · rw [if_neg v,p (i-n) (by omega) (j-n) (by omega)]
+    unfold fp.unit; by_cases r : i = j
+    · rw [r]; simp
+    · rw [if_neg (by omega),if_neg (by omega)]
+
++ sqf.check (k n : ℕ) (A : ℕ → ℕ → ℝ) (a : ℝ)
+    (h : ∀ i < n, finite_l2.dot k (A i) (A i) = a)
+    (p : ∀ i < n, ∀ j < n, i ≠ j → (finite_l2.dot k (A i) (A j))^2 = 1) :
+    sqf.frame k n A A (a^2-1) 1
+  intro i hi j hj; unfold fp.unit; by_cases v : i = j
+  · rw [v,h j hj,if_pos (by rfl)]; ring
+  · rw [if_neg (by omega),p i hi j hj v]; ring

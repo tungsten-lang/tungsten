@@ -1,0 +1,30 @@
+-- The weighted degree test admits unequal wire counts. The
+-- coefficients x,y,z of the counting polynomial are free inputs.
+import ternary_weighted_matching
+import dyadic.laser_bound
+import dyadic.weighted_caps
+
+-> db.laser_test (n a b c k m x y z D : ℕ) : Prop :=
+  a+b+c = n ∧ 0 < k ∧ 0 < m ∧ trw.room n a b c x y z m ∧ trw.test_size n a b c k m ∧ 18^n ≤ k*2^D
+
++ db.laser_weighted (n a b c k m i j l D : ℕ) (v : db.laser_test n a b c k m i j l D)
+    (d : ℕ) (s x y z : ℝ) (h : db.triangle d s x y z) :
+    4*((c:ℝ)*x+(b:ℝ)*y+(a:ℝ)*z) ≤ (D:ℝ)*(s*log 2)
+  obtain ⟨e,p,q,r,t,u⟩ := v
+  exact db.laser_bound n a b c k D e p (trw.weighted n a b c k m i j l q e r t) u d s x y z h
+
++ db.laser_cap (n a b k m i j D : ℕ) (v : db.laser_test n (a+b) a a k m i j j D) :
+    dwg.sound (dwg.Cap.mk (4*a) (4*b) D)
+  intro d s x y z hs h
+  have t := db.laser_weighted n (a+b) a a k m i j j D v d s x y z h
+  rw [cast_add.real] at t
+  change ((4*a:ℕ):ℝ)*(x+y+z)+((4*b:ℕ):ℝ)*z ≤ (D:ℝ)*(s*log 2)
+  have w : ((4:ℕ):ℝ) = 4 := by decide
+  rw [cast_mul.real,cast_mul.real,w]; linarith
+
++ db.laser_batch (a D : ℕ) (t : dwg.sound (dwg.Cap.mk a 0 D)) : dal.batch a D
+  apply (db.batch_iff a D).mpr
+  intro x y z h
+  have u := t 0 1 x y z (by decide) h
+  change (a:ℝ)*(x+y+z)+((0:ℕ):ℝ)*z ≤ (D:ℝ)*(1*log 2) at u
+  rw [cast_zero.real] at u; linarith

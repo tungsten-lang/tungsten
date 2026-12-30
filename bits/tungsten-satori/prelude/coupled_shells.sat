@@ -6,7 +6,7 @@
 -- ALL theorems proved unconditionally on Satori's untouched 869-line HOL kernel (0 custom axioms).
 
 import frey_elliptic
-import finite_field
+import finite.field
 
 -- ====================================================================================
 -- 1. Shell Cross-Section Parity & Automatic Hellegouarch-Frey 2-Adic Normalization

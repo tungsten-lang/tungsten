@@ -1,4 +1,4 @@
-import graph47_shorter_code
+import graph47.shorter_code
 
 + nqt.locations : g47.keep 893 = 911 ∧ g47.keep 894 = 912 ∧ 310+310+274 = 894
   decide

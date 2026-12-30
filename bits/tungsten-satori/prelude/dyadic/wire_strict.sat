@@ -1,0 +1,55 @@
+-- Exact finite certificates for strict spectral comparison of wire
+-- expressions. The arity-zero support has only the value q = 2.
+import dyadic.wire_search
+import interval_strict
+
++ sc.strict_values_iff (B : seg.Ops α) (R : α → α → Prop) (s : ℝ) (hs : 0 < s) (X Y : α) :
+    sc.strict (db.system B R s) s X Y ↔ ∀ V, sc.Val B R V → V X < V Y
+  constructor
+  · intro r V v
+    have p := r _ (sc.point B R s hs V v)
+    rw [spectral.value_log s _ hs (v.positive X),spectral.value_log s _ hs (v.positive Y)] at p
+    exact p
+  · intro r H h; exact r _ (sc.evaluate B R s hs H h)
+
++ db.strict_wire_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (a b : sc.Expr) :
+    sc.strict (db.Odata d s) s (db.wire_expr a) (db.wire_expr b) ↔
+      ∀ q : ℝ, 1 ≤ q → q ≤ 2 → (d = 0 → q = 2) → db.poly a q < db.poly b q
+  unfold db.Odata
+  rw [sc.strict_values_iff db.old _ s hs]
+  constructor
+  · intro p q lo hi z
+    obtain ⟨V,v,e⟩ := (db.wire_values_iff d q).mpr ⟨lo,hi,z⟩
+    have w := p V v
+    rw [db.wire_eval d V v a,db.wire_eval d V v b,e] at w
+    exact w
+  · intro p V v
+    obtain ⟨lo,hi,z⟩ := (db.wire_values_iff d (V db.wire)).mp ⟨V,v,rfl⟩
+    rw [db.wire_eval d V v a,db.wire_eval d V v b]
+    exact p (V db.wire) lo hi z
+
+-> db.wire_strict (a b : sc.Expr) (n : ℕ) : ℕ → Prop
+  | 0 => db.poly a 2 < db.poly b 2
+  | d+1 => ic.strict_check a b n 1 2
+
++ db.strict_success (d : ℕ) (s : ℝ) (hs : 0 < s) (a b : sc.Expr)
+    (gap : sc.strict (db.Odata d s) s (db.wire_expr a) (db.wire_expr b)) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → db.wire_strict a b m d
+  have p := (db.strict_wire_iff d s hs a b).mp gap
+  cases d with d
+  · use 0; intro m le; exact p 2 (by decide) (by decide) (by intro z; rfl)
+  · have g : ∀ q : ℝ, 1 ≤ q → q ≤ 2 → ic.at a q < ic.at b q
+      intro q lo hi; exact p q lo hi (by intro z; omega)
+    exact ic.strict_eventual a b 1 2 (by decide) g
+
++ db.strict_certificate (d : ℕ) (s : ℝ) (hs : 0 < s) (a b : sc.Expr) :
+    sc.strict (db.Odata d s) s (db.wire_expr a) (db.wire_expr b) ↔
+      ∃ n : ℕ, db.wire_strict a b n d
+  constructor
+  · intro gap; obtain ⟨n,p⟩ := db.strict_success d s hs a b gap
+    exact ⟨n,p n (by omega)⟩
+  · intro w; obtain ⟨n,p⟩ := w
+    rw [db.strict_wire_iff d s hs a b]
+    cases d with d
+    · intro q lo hi z; rw [z rfl]; exact p
+    · intro q lo hi z; exact ic.strict_sound a b n 1 2 p q lo hi

@@ -1,0 +1,34 @@
+-- With a transverse third test the three edge measurements
+-- have the same zero set on every parameter.
+import finite.normal_edges
+
++ fxt.out (d : ℕ) (F G H : α → ℕ → ℝ) (b : fxt.thin d F G)
+    (p : ℕ → ℝ) (a : fpl.normal d F p) (c : fpl.normal d G p) (e : fhn.active d p H)
+    (q : ℕ → ℝ) (g : fxt.common d F H q) : fhn.active d q G
+  obtain ⟨x,r⟩ := e
+  obtain ⟨⟨z,w⟩,i,j⟩ := g
+  by_contra bad
+  have n : fpl.normal d G q := by intro y; by_contra v; exact bad ⟨y,v⟩
+  exact w (fxt.unique d F G b p a c _ r q i n (j x) z)
+
++ fxt.rise (k d n : ℕ) (L : ℕ → (ℕ → ℝ) → ℕ → ℝ) (A : ℕ → ℕ → ℝ) (t : fxt.net k d n L A)
+    (i j m l : ℕ) (hi : i < n) (hj : j < n) (hm : m < n) (hl : l < n) (p q v r : ℕ → ℝ)
+    (P : fxt.common d (L i) (L j) p) (Q : fpl.normal d (L i) q) (U : fpl.normal d (L m) q)
+    (V : fpl.normal d (L i) v) (a : fhn.active d q (L j)) (b : finite_l2.dot d v (L j (A m)) ≠ 0)
+    (R : fxt.edge d L A j m i l r) : fxt.edge d L A i m j l q
+  obtain ⟨⟨z,h⟩,p0,p1⟩ := P
+  obtain ⟨w,e⟩ := a
+  obtain ⟨X,f⟩ := t.2.2.2 i hi
+  obtain ⟨Y,g⟩ := t.2.2.2 j hj
+  refine ⟨Q,U,?_⟩; intro l0; apply R.2.2
+  exact (fxt.switch k d X Y _ _ f g (t.2.1 i hi) (t.1.1 i hi j hj) p q v r p0 p1 Q V R.1 z w (A m) (A l) h e
+    (by rw [t.1.2.1 j hj m hm q,U (A j)]) b (by rw [t.1.2.1 i hi m hm r,R.2.1 (A i)]) l0)
+
++ fxt.unit (d : ℕ) (F G : α → ℕ → ℝ) (g : fpl.joint d F G) :
+    ∃ w, fxt.common d F G w ∧ finite_l2.dot d w w = 1
+  obtain ⟨w,y,p,q⟩ := g
+  exact ⟨w,⟨⟨w,by linarith⟩,p,q⟩,y⟩
+
++ fxt.other (d : ℕ) (F G : α → ℕ → ℝ) (b : fxt.thin d F G) : fxt.thin d G F
+  obtain ⟨z,t⟩ := b; refine ⟨z,?_⟩
+  intro w g; exact t w ⟨g.1,g.2.2,g.2.1⟩

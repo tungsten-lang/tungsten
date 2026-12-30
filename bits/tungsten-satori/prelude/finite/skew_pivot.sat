@@ -1,0 +1,38 @@
+-- Keep a pivot D,v until every surviving parameter kills Dv.
+-- Once that happens the two new rows are orthogonal to every
+-- subsequent output, even if the next pivot uses another D.
+import finite.skew_pair
+
+-> fsk.ready (d : ℕ) (F : α → ℕ → ℝ) (E : α → Prop) (H : α → β → ℕ → ℝ)
+    (m : ℕ) (P Y : ℕ → ℕ → ℝ) (D : β → β) (v : β) : Prop :=
+  ∀ y, E y → fbi.orth d m P (F y) → ∀ u,
+    (u = v ∨ u = D v ∨ finite_l2.dot d (H y (D v)) (H y (D v)) = 0) →
+    fbi.orth d (m+m) Y (H y u)
+
++ fsk.next (d : ℕ) (F : α → ℕ → ℝ) (E : α → Prop) (H : α → β → ℕ → ℝ)
+    (a : fcm.mixed d F E H (fun _ => True))
+    (m : ℕ) (P Y : ℕ → ℕ → ℝ) (D : β → β) (v : β) (r : fsk.skew d E H D)
+    (h : fsk.ready d F E H m P Y D v) (x : α) (e : E x) :
+    ∃ p, fsk.ready d F E H (m+1) (fbi.more m P p)
+      (fbi.more (m+m+1) (fbi.more (m+m) Y (H x (D v))) (H x (D (D v)))) D v
+  obtain ⟨p,b⟩ := a.1 (D v) (by trivial) (H x (D v))
+  refine ⟨p,?_⟩; intro y f t u l
+  obtain ⟨q,g⟩ := flr.more d m P p (F y) t
+  have y0 := b y f; rw [g] at y0
+  have n : m+1+(m+1) = m+m+1+1 := by omega
+  rw [n]
+  apply fbi.more_orth
+  · apply fbi.more_orth
+    · exact h y f q u l
+    obtain j | c := l
+    · rw [j,finite_l2.dot_comm]; exact fsk.alt d F E H a D r y f x e v
+    obtain j | z := c
+    · rw [j]; exact y0
+    rw [a.2 x e y f (D v) (by trivial) u (by trivial),finite_l2.dot_comm]
+    exact flr.zero d _ _ (fsq.norm_zero d _ z)
+  obtain j | c := l
+  · rw [j,finite_l2.dot_comm,r y f x e v (D v),finite_l2.dot_comm,y0]; ring
+  obtain j | z := c
+  · rw [j,finite_l2.dot_comm]; exact fsk.alt d F E H a D r y f x e (D v)
+  rw [a.2 x e y f (D (D v)) (by trivial) u (by trivial),finite_l2.dot_comm,r x e y f u (D v)]
+  have k := flr.zero d (H x (D u)) _ (fsq.norm_zero d _ z); linarith

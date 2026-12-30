@@ -2,7 +2,7 @@
 -- All interior coefficients in a prime-power row vanish
 -- modulo the characteristic. Cancel the entire prime power
 -- against the row index before using its strict bounds.
-import finite_field
+import finite.field
 
 + hz.pointed (m i : ℕ) (h : i≤m) :
     choose (m+1) (i+1)*(i+1)=(m+1)*choose m i

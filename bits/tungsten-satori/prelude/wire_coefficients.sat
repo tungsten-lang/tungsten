@@ -1,8 +1,8 @@
 -- Dense ascending natural coefficients for old wire expressions.
 -- The positive semiring has no zero tensor. The compiler's value is
 -- specified only for a list with at least one nonzero coefficient.
-import dyadic_wire_limit
-import dyadic_wire_solver
+import dyadic.wire_limit
+import dyadic.wire_solver
 
 -> db.present (xs : list ℕ) : Prop := ¬all (fun a => a = 0) xs
 -> db.coefficients (xs : list ℕ) : list ℝ := map (fun a : ℕ => (a:ℝ)) xs

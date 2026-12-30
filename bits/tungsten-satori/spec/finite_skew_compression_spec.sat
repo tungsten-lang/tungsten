@@ -1,4 +1,4 @@
-import finite_skew_compression
+import finite.skew_compression
 
 -- The two outputs for a quarter turn are independent even
 -- though they come from a single pivot.

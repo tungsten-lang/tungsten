@@ -1,0 +1,40 @@
+-- Every matrix coefficient of the corrected action is still
+-- a single linear test of the original signed coordinates.
+import finite.normal_pairings
+
++ fjb.bias (d : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) (t : fvc.action d S T)
+    (W : α → α → ℝ) (R : α → α) (r : fjb.row d S R W) (m : ∀ i j, W i j = W j i)
+    (i j y z : α) : ∃ v, ∀ x, fja.bias W (fja.curl T W) i j y z x = finite_l2.dot d v (S x)
+  let c := fja.curl T W i j z
+  let u := fun l => S (T y (R i)) l-S (R (T i y)) l
+  refine ⟨fun l => u l-c*S (R y) l,?_⟩; intro x
+  have g : W i (T x y) = finite_l2.dot d (S (T y (R i))) (S x)
+    rw [←r i,fvc.swap,t.2 x y,t.1 y,fvc.swap,fvc.dot]
+  rw [fja.bias,←c_def,fja.curl,g,m x (T i y),m x y,←r (T i y),←r y,
+    fp.subtract,u_def,fpl.sub,fvc.dot]
+
++ fjb.pull (d : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) (P : (ℕ → ℝ) → α)
+    (w : ℕ → ℝ) (W : α → α → ℝ) (R : α → α) (b : α → ℝ)
+    (H : α → (ℕ → ℝ) → ℕ → ℝ) (e : H = fjb.extend d S T P w W R b)
+    (p : fjb.projection d S P) (r : fjb.row d S R W) (t : fvc.action d S T) (m : ∀ i j, W i j = W j i)
+    (q : ∃ u, ∀ x, b x = finite_l2.dot d u (S x)) (v z : ℕ → ℝ) :
+    ∃ u, ∀ x, finite_l2.dot d z (H x v) = finite_l2.dot d u (S x)
+  obtain ⟨u,l⟩ := q
+  let y := fpl.add d (S (T (P v) (P z))) (fdj.scale (fjb.dot d w v) (S (R (P z))))
+  let j := fpl.add d (S (R (P v))) (fdj.scale (fjb.dot d w v) u)
+  refine ⟨fpl.add d y (fdj.scale (fjb.dot d w z) j),?_⟩
+  intro x
+  rw [finite_l2.dot_comm,fjb.entry d S T P w W R b H e p r,t.2 x (P v),t.1 (P v),fvc.swap,
+    m x (P z),m x (P v),←r (P z),←r (P v),l x,y_def,j_def,
+    fpl.sum,fpl.sum,fdj.left,fdj.left,fpl.sum,fdj.left,fvc.dot]; ring
+
++ fjb.action (d : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) (P : (ℕ → ℝ) → α)
+    (w : ℕ → ℝ) (W : α → α → ℝ) (R : α → α) (b : α → ℝ)
+    (H : α → (ℕ → ℝ) → ℕ → ℝ) (e : H = fjb.extend d S T P w W R b)
+    (p : fjb.projection d S P) (r : fjb.row d S R W) (t : fvc.action d S T) (f : fpl.normal d S w) (m : ∀ i j, W i j = W j i)
+    (q : ∃ u, ∀ x, b x = finite_l2.dot d u (S x)) : fjb.laws d S H
+  have u := fjb.self d S T P w W R b H e p r t
+  refine ⟨u,?_,fjb.pull d S T P w W R b H e p r t m q⟩
+  intro i j z
+  rw [u i,u j,finite_l2.dot_comm d (S j),finite_l2.dot_comm d (S i),
+    fjb.column d S T P w W R b H e p r f,fjb.column d S T P w W R b H e p r f j i,t.1 i,t.1 j,fvc.swap,fvc.swap d S (P z) (T j i),t.2 i j,m i j]

@@ -1,4 +1,4 @@
-import finite_anchor_ranked
+import finite.anchor_ranked
 
 + cmt.peel50 (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1078 A A 48 1)
     (r : fqr.regular 47 1078 7 A) (q : fcm.pins 47 1078 A) :

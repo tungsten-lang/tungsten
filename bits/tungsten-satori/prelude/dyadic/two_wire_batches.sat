@@ -1,0 +1,114 @@
+-- With multiplicities, the relevant prices are affine in the two
+-- edge prices. It suffices to test the corners of their convex hull.
+import dyadic.joint_values
+import dyadic.wire_order
+import dyadic.cancellation
+
+-> db.bundles (m u v : ℕ) : db.New := db.new.mul (sc.num db.new m) (db.wires u v)
+
+-> bi.cost (m u v : ℕ) (x y : ℝ) : ℝ := log (m:ℝ)+(u:ℝ)*x+(v:ℝ)*y
+
++ db.bundle_price (d : ℕ) (H : db.New → ℝ) (h : spectral.Point (db.Ndata d 1) H)
+    (m u v : ℕ) (pm : 0 < m) :
+    H (db.bundles m u v) = bi.cost m u v (H db.ap) (H db.bp)
+  have diag : db.units db.new 1 (sc.num db.new m) (1*log (m:ℝ))
+    unfold db.units; right; refine ⟨m-1,rfl,?_⟩
+    have e : m-1+1 = m := by omega
+    rw [e]
+  have ops := db.fixed db.new (db.newBelow d) 1
+  have price := sc.grid_price db.new (db.newBelow d) 1 H h db.ap db.bp u v
+  rw [db.wires_grid] at price
+  unfold db.bundles; unfold bi.cost
+  rw [h.additive (sc.num db.new m) (db.wires u v) (db.new.mul (sc.num db.new m) (db.wires u v)) (ops.tensor (sc.num db.new m) (db.wires u v)),h.calibrated (sc.num db.new m) (1*log (m:ℝ)) diag,price]; ring
+
++ bi.corners (L a b c x y : ℝ) (lo : 0 ≤ x) (hi : x ≤ L) (u : 0 ≤ y) (v : y ≤ L)
+    (left : 0 ≤ c+a*L) (right : 0 ≤ c+b*L) (both : 0 ≤ c+a*L+b*L)
+    (base : 0 ≤ c ∨ L ≤ x+y) : 0 ≤ c+a*x+b*y
+  by_cases p : a ≤ 0
+  · have r := mul_le_mul_of_nonneg_right.real _ _ (L-x) p (by linarith)
+    by_cases q : b ≤ 0
+    · nlinarith [mul_le_mul_of_nonneg_right.real _ _ (L-y) q (by linarith)]
+    · nlinarith [mul_nonneg.real b y (by linarith) u]
+  · by_cases q : b ≤ 0
+    · nlinarith [mul_le_mul_of_nonneg_right.real _ _ (L-y) q (by linarith),mul_nonneg.real a x (by linarith) lo]
+    · obtain t | t := base
+      · nlinarith [mul_nonneg.real a x (by linarith) lo,mul_nonneg.real b y (by linarith) u]
+      · by_cases e : a ≤ b
+        · nlinarith [mul_nonneg.real (b-a) y (by linarith) u,mul_nonneg.real a (x+y-L) (by linarith) (by linarith)]
+        · nlinarith [mul_nonneg.real (a-b) x (by linarith) lo,mul_nonneg.real b (x+y-L) (by linarith) (by linarith)]
+
++ bi.count (m u v : ℕ) (pm : 0 < m) :
+    bi.cost m u v (log 2) (log 2) = log ((m*2^u*2^v:ℕ):ℝ)
+  have p := (cast_lt.real 0 m).mpr pm; rw [cast_zero.real] at p
+  have two : ((2:ℕ):ℝ) = 2 := by decide
+  rw [cast_mul.real,cast_mul.real,cast_pow.real,cast_pow.real,two]
+  have a := pow_pos.real 2 u (by decide)
+  have b := pow_pos.real 2 v (by decide)
+  rw [log_mul _ _ (mul_pos.real _ _ p a) b,log_mul _ _ p a,log_pow 2 u (by decide),log_pow 2 v (by decide)]; unfold bi.cost; trivial
+
++ bi.single_count (m u : ℕ) (pm : 0 < m) :
+    log ((m*2^u:ℕ):ℝ) = log (m:ℝ)+(u:ℝ)*log 2
+  have f := bi.count m u 0 pm
+  rw [pow_zero.nat,mul_one.nat] at f
+  simpa [bi.cost] using f.symm
+
++ bi.natural (m k : ℕ) (pm : 0 < m) (pk : 0 < k) :
+    m ≤ k ↔ log (m:ℝ) ≤ log (k:ℝ)
+  have p := (cast_lt.real 0 m).mpr pm; have q := (cast_lt.real 0 k).mpr pk
+  rw [cast_zero.real] at p q; rw [log_le_log _ _ p q,cast_le.real]
+
+-> bi.sizes (d m u v k i j : ℕ) : Prop :=
+  m*2^u ≤ k*2^i ∧ m*2^v ≤ k*2^j ∧ m*2^u*2^v ≤ k*2^i*2^j ∧ (d = 0 ∨ m ≤ k)
+
++ bi.sizes_iff (d m u v k i j : ℕ) (pm : 0 < m) (pk : 0 < k) :
+    bi.sizes d m u v k i j ↔
+      bi.cost m u v (log 2) 0 ≤ bi.cost k i j (log 2) 0 ∧
+      bi.cost m u v 0 (log 2) ≤ bi.cost k i j 0 (log 2) ∧
+      bi.cost m u v (log 2) (log 2) ≤ bi.cost k i j (log 2) (log 2) ∧
+      (d = 0 ∨ bi.cost m u v 0 0 ≤ bi.cost k i j 0 0)
+  have a := mul_pos.nat _ _ pm (two_pow_pos.nat u)
+  have b := mul_pos.nat _ _ pk (two_pow_pos.nat i)
+  have c := mul_pos.nat _ _ pm (two_pow_pos.nat v)
+  have e := mul_pos.nat _ _ pk (two_pow_pos.nat j)
+  unfold bi.sizes
+  rw [bi.natural _ _ a b,bi.natural _ _ c e,bi.natural _ _ (mul_pos.nat _ _ a (two_pow_pos.nat v)) (mul_pos.nat _ _ b (two_pow_pos.nat j)),bi.natural _ _ pm pk]
+  rw [bi.count m u v pm,bi.count k i j pk,bi.single_count m u pm,bi.single_count k i pk,bi.single_count m v pm,bi.single_count k j pk]
+  simp [bi.cost]
+
++ bi.suffices (d m u v k i j : ℕ) (pm : 0 < m) (pk : 0 < k) (p : bi.sizes d m u v k i j)
+    (x y z : ℝ) (t : db.triangle d 1 x y z) : bi.cost m u v x y ≤ bi.cost k i j x y
+  obtain ⟨a,b,c,e⟩ := (bi.sizes_iff d m u v k i j pm pk).mp p
+  obtain ⟨l,r,w⟩ := db.triangle_bounds d 1 x y z (by decide) t
+  unfold bi.cost at a b c e ⊢
+  have base : 0 ≤ log (k:ℝ)-log (m:ℝ) ∨ log 2 ≤ x+y
+    obtain h | h := e
+    · right; linarith [(db.triangle_le d 1 x y z t).2 h]
+    · left; linarith
+  have f := bi.corners (log 2) ((i:ℝ)-(u:ℝ)) ((j:ℝ)-(v:ℝ)) (log (k:ℝ)-log (m:ℝ)) x y l.1 (by linarith [l.2]) r.1 (by linarith [r.2]) (by linarith) (by linarith) (by linarith) base
+  linarith
+
++ db.bundles_order (d m u v k i j : ℕ) (pm : 0 < m) (pk : 0 < k) :
+    db.newBelow d (db.bundles m u v) (db.bundles k i j) ↔ bi.sizes d m u v k i j
+  rw [db.duality_new d 1 (by decide)]
+  constructor
+  · intro all
+    have read : ∀ x y z, db.triangle d 1 x y z → bi.cost m u v x y ≤ bi.cost k i j x y
+      intro x y z t; obtain ⟨H,h,a,b,c⟩ := t; have r := all H h
+      rw [db.bundle_price d H h m u v pm,db.bundle_price d H h k i j pk,a,b] at r; exact r
+    have h := log_pos 2 (by decide)
+    apply (bi.sizes_iff d m u v k i j pm pk).mpr
+    refine ⟨?_,?_,?_,?_⟩
+    · exact read _ _ _ (db.saturated_edge d 1 (log 2) 0 (by decide) (by linarith) (by decide) (by ring))
+    · exact read _ _ _ (db.saturated_edge d 1 0 (log 2) (by decide) (by decide) (by linarith) (by ring))
+    · exact read _ _ _ ((db.third_zero d 1 (log 2) (log 2) (by decide)).mpr ⟨rfl,by linarith,by linarith,by intro z; ring⟩)
+    · by_cases z : d = 0
+      · left; exact z
+      · right; exact read _ _ _ ((db.third_zero d 1 0 0 (by decide)).mpr ⟨rfl,by decide,by linarith,by intro e; omega⟩)
+  · intro p H h
+    rw [db.bundle_price d H h m u v pm,db.bundle_price d H h k i j pk]
+    have t : db.triangle d 1 (H db.ap) (H db.bp) (H db.ab) := by exact ⟨H,h,rfl,rfl,rfl⟩
+    exact bi.suffices d m u v k i j pm pk p (H db.ap) (H db.bp) (H db.ab) t
+
++ db.bundles_catalyst (d m u v k i j : ℕ) (pm : 0 < m) (pk : 0 < k) (T : db.New) :
+    db.newBelow d (db.new.mul (db.bundles m u v) T) (db.new.mul (db.bundles k i j) T) ↔ bi.sizes d m u v k i j
+  rw [db.cancel_product_new]; exact db.bundles_order d m u v k i j pm pk

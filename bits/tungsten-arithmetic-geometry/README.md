@@ -159,26 +159,26 @@ exercise both routing directions and a one-slot restriction at all powers.
 
 ### Concrete dyadic tensors
 
-[`db.presentation d s`](../tungsten-satori/prelude/dyadic_presentation.sat)
+[`db.presentation d s`](../tungsten-satori/prelude/dyadic/presentation.sat)
 proves all five fields of `seg.Presentation` for a, b and d additional
 old sites, with p added last. It needs no spectral hypotheses.
 `db.transfer` gives the old modular comparison for every ρ in [0,1].
 
-* [Arrays and blocks](../tungsten-satori/prelude/dyadic_blocks.sat)
+* [Arrays and blocks](../tungsten-satori/prelude/dyadic/blocks.sat)
   use integer entries with a common power-of-two denominator. At a fixed
   d, use `db.single [T]` for an old array and `db.general T` for an
   unrestricted enlarged one. A constant `db.Tensor.mk (fun _ => A)`
   supplies an array A. Empty external lists and zero factors denote the
   unit. Lifting keeps the old sum inside one block, concealing its tag
   from p. A full-support sum copies the tag to p as well.
-* [The modular orders](../tungsten-satori/prelude/dyadic_order.sat) test
+* [The modular orders](../tungsten-satori/prelude/dyadic/order.sat) test
   coordinate sums of separate local maps at all sufficiently large powers,
-  with height, copy and both error bounds. [Exposure](../tungsten-satori/prelude/dyadic_frames.sat)
+  with height, copy and both error bounds. [Exposure](../tungsten-satori/prelude/dyadic/frames.sat)
   constructs a frame agreeing with these sums for **every** p map.
-  [Composition](../tungsten-satori/prelude/dyadic_composition.sat)
+  [Composition](../tungsten-satori/prelude/dyadic/composition.sat)
   evaluates the two new endpoint maps and bounds their heights. All
   other local maps are unchanged.
-* [Unit extraction](../tungsten-satori/prelude/dyadic_units.sat) proves
+* [Unit extraction](../tungsten-satori/prelude/dyadic/units.sat) proves
   the old wire has nonnegative price. Thus `db.insertion` needs a positive
   scale, an old point, enlarged rank bounds and strict spectral comparison.
   Both structural hypotheses are proved below. The model uses specified block and
@@ -191,20 +191,20 @@ restriction of ap ⊗ bp to the unit at all powers followed by transfer.
 
 ### Rank bounds for dyadic tensors
 
-[`db.ranked_old` and `db.ranked`](../tungsten-satori/prelude/dyadic_ranked.sat)
+[`db.ranked_old` and `db.ranked`](../tungsten-satori/prelude/dyadic/ranked.sat)
 prove `spectral.ranked` for the original and enlarged systems at any
 fixed finite arity. Neither proof needs a spectral point. Both use one
 copy at every positive power.
 
-* [Lower bound](../tungsten-satori/prelude/dyadic_lower.sat)
-  selects a nonzero coordinate in one word. A [size estimate](../tungsten-satori/prelude/dyadic_size.sat)
+* [Lower bound](../tungsten-satori/prelude/dyadic/lower.sat)
+  selects a nonzero coordinate in one word. A [size estimate](../tungsten-satori/prelude/dyadic/size.sat)
   bounds its magnitude and reciprocal by 2^(bn), with b independent of
   the power n. Rounding its reciprocal at (b+c)n bits gives the unit
   within 2^(−cn). This works for odd numerators and negative entries.
-* [Upper bound](../tungsten-satori/prelude/dyadic_upper.sat)
+* [Upper bound](../tungsten-satori/prelude/dyadic/upper.sat)
   uses a diagonal of fixed size R. Each supported row of old outputs
   selects exactly one of the Rⁿ slots. A single local map stores the
-  [rounded residue](../tungsten-satori/prelude/dyadic_precision.sat)
+  [rounded residue](../tungsten-satori/prelude/dyadic/precision.sat)
   of the target coefficient. On the enlarged support this is the map
   at p, with an independent coefficient for every output there.
   The bound is deliberately loose and makes no claim of minimal rank.
@@ -220,7 +220,7 @@ cover signed powers, a vanishing first p slice and a mixed direct sum.
 ### Strict comparison for dyadic tensors
 
 [Strict duality](../tungsten-satori/prelude/strassen_comparison.sat)
-and its [dyadic specialization](../tungsten-satori/prelude/dyadic_comparison.sat)
+and its [dyadic specialization](../tungsten-satori/prelude/dyadic/comparison.sat)
 give a scale-independent test for strict spectral domination on either
 support. At any positive s, every point prices X strictly below Y exactly
 when some T satisfies
@@ -238,14 +238,14 @@ gives a single T and hence one finite copy bound for all powers.
 
 `db.comparison_iff` reduces `seg.comparison` to realization
 of this inequality as a dyadic restriction X ≤ Y. The raw order
-`db.newBelow` is unchanged. [Projection](../tungsten-satori/prelude/dyadic_projection.sat)
-and [reindexing](../tungsten-satori/prelude/dyadic_reindex.sat) use
+`db.newBelow` is unchanged. [Projection](../tungsten-satori/prelude/dyadic/projection.sat)
+and [reindexing](../tungsten-satori/prelude/dyadic/reindex.sat) use
 height-zero maps. They give reflexivity, summand projection and commutation
-of sums. The [block identities](../tungsten-satori/prelude/dyadic_laws.sat)
+of sums. The [block identities](../tungsten-satori/prelude/dyadic/laws.sat)
 also prove both associativity laws, left multiplication by the unit,
 and distribution of (X ⊕ Y) ⊗ Z.
 
-[`db.close_powers`](../tungsten-satori/prelude/dyadic_reblocking.sat)
+[`db.close_powers`](../tungsten-satori/prelude/dyadic/reblocking.sat)
 proves the asymptotic copy budget from a finite change of block length.
 [Regression checks](../tungsten-satori/spec/dyadic_comparison_spec.sat)
 include a positive-integer model, a strict dyadic pair, a nonzero
@@ -253,22 +253,22 @@ remainder, and an unrestricted extra factor.
 
 ### Tensor product commutativity
 
-[`db.comm_new` and `db.comm_old`](../tungsten-satori/prelude/dyadic_commutativity.sat)
+[`db.comm_new` and `db.comm_old`](../tungsten-satori/prelude/dyadic/commutativity.sat)
 prove mutual restriction between X ⊗ Y and Y ⊗ X at every finite arity.
 The individual directions `db.times_new` and `db.times_old` use the
 original dyadic orders. At every power the maps have height zero, use
 one copy and reproduce the entries exactly.
 
-* [Block labels](../tungsten-satori/prelude/dyadic_block_swap.sat) change
+* [Block labels](../tungsten-satori/prelude/dyadic/block_swap.sat) change
   from |Y|i + j to |X|j + i in every word digit. The inverse keeps
   different labels distinct even for repeated blocks.
-* [Adjacent swaps](../tungsten-satori/prelude/dyadic_routing.sat)
+* [Adjacent swaps](../tungsten-satori/prelude/dyadic/routing.sat)
   exchange the mixed-radix coordinates of two factors while preserving
   the trailing digits, signed numerator and denominator shift.
-  [Slice routing](../tungsten-satori/prelude/dyadic_slice_swap.sat)
+  [Slice routing](../tungsten-satori/prelude/dyadic/slice_swap.sat)
   handles the unrestricted p axis separately from the two wire bundles.
-* [Local selectors](../tungsten-satori/prelude/dyadic_swap_maps.sat)
-  read only their own output labels and indices. [The old support](../tungsten-satori/prelude/dyadic_closed_swap.sat)
+* [Local selectors](../tungsten-satori/prelude/dyadic/swap_maps.sat)
+  read only their own output labels and indices. [The old support](../tungsten-satori/prelude/dyadic/closed_swap.sat)
   uses the single p coordinate of a grouped product.
 
 [Regression checks](../tungsten-satori/spec/dyadic_commutativity_spec.sat)
@@ -277,29 +277,29 @@ repeated summands, empty external lists and grouped old products.
 
 ### Transitivity of dyadic restrictions
 
-[`db.trans_new`](../tungsten-satori/prelude/dyadic_open_trans.sat) and
-[`db.trans_old`](../tungsten-satori/prelude/dyadic_old_trans.sat) prove
+[`db.trans_new`](../tungsten-satori/prelude/dyadic/open_trans.sat) and
+[`db.trans_old`](../tungsten-satori/prelude/dyadic/old_trans.sat) prove
 X ≤ Z from X ≤ Y and Y ≤ Z in the original orders at every finite arity.
 Neither proof assumes a spectral point or a compatibility law.
 
-* [Local substitution](../tungsten-satori/prelude/dyadic_substitution.sat)
+* [Local substitution](../tungsten-satori/prelude/dyadic/substitution.sat)
   composes each site's matrices independently. The
-  [middle tensor](../tungsten-satori/prelude/dyadic_middle.sat) is
+  [middle tensor](../tungsten-satori/prelude/dyadic/middle.sat) is
   recovered by summing over one canonical code per local label.
-  [Copy blocks](../tungsten-satori/prelude/dyadic_copy_blocks.sat) turn
+  [Copy blocks](../tungsten-satori/prelude/dyadic/copy_blocks.sat) turn
   m copies followed by k copies into mk copies.
-* [`db.trial_trans`](../tungsten-satori/prelude/dyadic_transitivity.sat)
+* [`db.trial_trans`](../tungsten-satori/prelude/dyadic/transitivity.sat)
   gives a finite bound at n ≥ 1 with m ≤ 2ⁿ. Let H and J be the sums of
   the two height rates in the first and second trials respectively,
-  and let W be the [code width](../tungsten-satori/prelude/dyadic_middle.sat)
+  and let W be the [code width](../tungsten-satori/prelude/dyadic/middle.sat)
   for Y. For output precision rate c, request c + 1 from the first trial
   and c + 2 + (d + 3)(W + H) from the second. Both output height rates
-  can be H + J + W. The [precision estimate](../tungsten-satori/prelude/dyadic_chain.sat)
+  can be H + J + W. The [precision estimate](../tungsten-satori/prelude/dyadic/chain.sat)
   thus fixes the second request before J is known.
 * On the old support, the two witnesses can split different numbers
   of trailing binary identities from the same block. [Packing the wire
-  digits](../tungsten-satori/prelude/dyadic_binary_tail.sat) and
-  [relabeling each site](../tungsten-satori/prelude/dyadic_row_change.sat)
+  digits](../tungsten-satori/prelude/dyadic/binary_tail.sat) and
+  [relabeling each site](../tungsten-satori/prelude/dyadic/row_change.sat)
   align the two descriptions, preserving zero rows and map heights.
 
 [Regression checks](../tungsten-satori/spec/dyadic_transitivity_spec.sat)
@@ -308,27 +308,27 @@ independent wire splits and out-of-range digits.
 
 ### Direct sum preservation
 
-[`db.add_new` and `db.add_old`](../tungsten-satori/prelude/dyadic_direct_sum.sat)
+[`db.add_new` and `db.add_old`](../tungsten-satori/prelude/dyadic/direct_sum.sat)
 prove that X ≤ Y implies X ⊕ Z ≤ Y ⊕ Z at every finite arity. The
 two-input versions `db.add_mono_new` and `db.add_mono_old` give
 X ⊕ U ≤ Y ⊕ V from X ≤ Y and U ≤ V. All four use the original
 modular restriction orders.
 
-* [Finite expansions](../tungsten-satori/prelude/dyadic_expansion.sat)
+* [Finite expansions](../tungsten-satori/prelude/dyadic/expansion.sat)
   record one label per site for each signed dyadic coefficient.
-  [Local relabeling](../tungsten-satori/prelude/dyadic_label_iso.sat)
+  [Local relabeling](../tungsten-satori/prelude/dyadic/label_iso.sat)
   identifies the fused words with products of these expansions.
-  [Translation in both directions](../tungsten-satori/prelude/dyadic_form_order.sat)
+  [Translation in both directions](../tungsten-satori/prelude/dyadic/form_order.sat)
   preserves copy counts and uses a common linear height bound.
-* [The word induction](../tungsten-satori/prelude/dyadic_word_induction.sat)
+* [The word induction](../tungsten-satori/prelude/dyadic/word_induction.sat)
   handles each placement of k letters from X among n letters from X
   and Z. Disjoint tags allow the branches to reuse copies. Mixed tags
   give zero. Each unchanged Z letter costs at most b bits of precision,
   where b bounds the dyadic heights of its entries.
-* [Uniform trials](../tungsten-satori/prelude/dyadic_uniform_trials.sat)
+* [Uniform trials](../tungsten-satori/prelude/dyadic/uniform_trials.sat)
   supply precision Cn for every k ≤ n, with C = c + b. Choose T with
   R ≤ εT, where the expansion of X has at most 2ᴿ terms.
-  For Tk ≤ n, [one copy per term](../tungsten-satori/prelude/dyadic_short_power.sat)
+  For Tk ≤ n, [one copy per term](../tungsten-satori/prelude/dyadic/short_power.sat)
   of the kth power costs at most 2^(Rk) copies. A nonzero coordinate of
   the supply gives the required approximate reciprocal. For Tk > n,
   the given restriction at precision rate CT suffices once n is large.
@@ -339,22 +339,22 @@ repeated summands, empty external lists and both input positions.
 
 ### Tensor product preservation
 
-Import [dyadic_tensor_product](../tungsten-satori/prelude/dyadic_tensor_product.sat).
+Import [dyadic_tensor_product](../tungsten-satori/prelude/dyadic/tensor_product.sat).
 The theorems `db.mul_new` and `db.mul_old` take X ≤ Y to X ⊗ Z ≤ Y ⊗ Z
 for every Z at every finite arity. The `mul_left` variants fix the left
 input. `db.mul_mono_new` and `db.mul_mono_old` change both inputs.
 
-* [Splitting a power](../tungsten-satori/prelude/dyadic_factor_power.sat)
+* [Splitting a power](../tungsten-satori/prelude/dyadic/factor_power.sat)
   separates the n unchanged factors from the n restricted factors.
   If b bounds the dyadic height of the fixed factor, precision (c+b)n
   suffices for output precision cn with the same copies and map height.
-* [On the enlarged support](../tungsten-satori/prelude/dyadic_product_blocks.sat)
+* [On the enlarged support](../tungsten-satori/prelude/dyadic/product_blocks.sat)
   each block pair gets its own label, including repeated blocks.
-* [On the old support](../tungsten-satori/prelude/dyadic_old_product.sat)
+* [On the old support](../tungsten-satori/prelude/dyadic/old_product.sat)
   the product first groups each operand into one dense tensor.
-  [Splitting the grid](../tungsten-satori/prelude/dyadic_dense_sum.sat)
+  [Splitting the grid](../tungsten-satori/prelude/dyadic/dense_sum.sat)
   recovers the two summands at each step. The row, column and site
-  intervals must agree on a tag. [Grouping](../tungsten-satori/prelude/dyadic_group.sat)
+  intervals must agree on a tag. [Grouping](../tungsten-satori/prelude/dyadic/group.sat)
   preserves evaluation up to relabeling on the d+2 active coordinates.
 
 **Consequence for comparison.** `db.compatibility` proves all the laws
@@ -370,22 +370,22 @@ split binary identities, empty lists and arity zero.
 
 ### Finite reblocking and concrete segment insertion
 
-Import [dyadic_strict_comparison](../tungsten-satori/prelude/dyadic_strict_comparison.sat).
+Import [dyadic_strict_comparison](../tungsten-satori/prelude/dyadic/strict_comparison.sat).
 For any finite arity d and s > 0, **`db.strict_comparison d s hs` proves
 `seg.comparison (db.Ndata d s) s`**. If every enlarged spectral point
 prices X strictly below Y, then `db.newBelow d X Y`. Equivalently for
 the gain criterion, `db.cancel_gain` deduces X ≤ Y from
 (T ⊗ X) ⊕ 1 ≤ T ⊗ Y in the raw order.
 
-* [Block labels](../tungsten-satori/prelude/dyadic_block_forms.sat)
+* [Block labels](../tungsten-satori/prelude/dyadic/block_forms.sat)
   separate k choices of supplier in each of t blocks of length j.
-  [Flattening the trial](../tungsten-satori/prelude/dyadic_block_trials.sat)
+  [Flattening the trial](../tungsten-satori/prelude/dyadic/block_trials.sat)
   costs m kᵗ copies at length jt.
-* [The product error estimate](../tungsten-satori/prelude/dyadic_product_trials.sat)
+* [The product error estimate](../tungsten-satori/prelude/dyadic/product_trials.sat)
   first scales the block error by an exact leftover coefficient, then
   scales the leftover error by the actual block output. Thus the block
   precision is fixed before the trial heights are known.
-* [The remainder proof](../tungsten-satori/prelude/dyadic_remainder.sat)
+* [The remainder proof](../tungsten-satori/prelude/dyadic/remainder.sat)
   adds r < j letters. If the available copy count already pays for a
   full expansion, it uses that expansion directly. Otherwise the count
   bounds the height of the block output. In either case `db.reblocking`
@@ -403,7 +403,7 @@ and a midpoint extension.
 
 ### Old spectral points and the full wire segment
 
-For every finite arity d, including zero, [`db.point_old`](../tungsten-satori/prelude/dyadic_spectral_point.sat)
+For every finite arity d, including zero, [`db.point_old`](../tungsten-satori/prelude/dyadic/spectral_point.sat)
 supplies an old spectral point at any positive scale s. One valuation V
 works for all such s via H(X) = s log V(X). Both the old and enlarged
 systems admit points exactly when s ≥ 0. The same holds for approximate
@@ -413,18 +413,18 @@ function works, since the block rule only applies at positive scale.
 * [`sc.exists_iff`](../tungsten-satori/prelude/strassen_existence.sat)
   reduces positive-scale existence in a bounded semiring preorder to
   finding, for every positive k, a diagonal Dₘ that is not below Dₖ.
-  [`db.order_old`](../tungsten-satori/prelude/dyadic_old_laws.sat)
+  [`db.order_old`](../tungsten-satori/prelude/dyadic/old_laws.sat)
   supplies the old laws using finite forms and
-  [masked projections](../tungsten-satori/prelude/dyadic_coordinate_projection.sat).
-* [`dx.bound`](../tungsten-satori/prelude/dyadic_subset_bound.sat)
+  [masked projections](../tungsten-satori/prelude/dyadic/coordinate_projection.sat).
+* [`dx.bound`](../tungsten-satori/prelude/dyadic/subset_bound.sat)
   bounds an approximate identity factorization ABᵀ with ℓ rows and
   m intermediate coordinates. If ℓ ≤ 2ᵇ, A has dyadic height h and the
   entrywise two-error precision is b+2, then ℓ ≤ (2(h+b)+2)m.
   Each subset sum of rows of A recovers its membership bits by pairing
-  with the rows of B. Counting [bounded dyadic vectors](../tungsten-satori/prelude/dyadic_capacity.sat)
+  with the rows of B. Counting [bounded dyadic vectors](../tungsten-satori/prelude/dyadic/capacity.sat)
   gives the bound without any height restriction on B.
-* The [diagonal slice](../tungsten-satori/prelude/dyadic_diagonal_slice.sat)
-  and [growth bound](../tungsten-satori/prelude/dyadic_diagonal_growth.sat)
+* The [diagonal slice](../tungsten-satori/prelude/dyadic/diagonal_slice.sat)
+  and [growth bound](../tungsten-satori/prelude/dyadic/diagonal_growth.sat)
   rule out D₄ₖ ≤ Dₖ for every positive k.
   Consequently `db.diagonals_old` reflects the ordinary order on all
   positive diagonal sizes.
@@ -433,14 +433,14 @@ function works, since the block rule only applies at positive scale.
 tests whether a valuation can attain equality at a ≤ b. Allow x ≤ y
 when x aⁿ ≤ y bⁿ for some n. Exactly the valuations with V(a) = V(b)
 survive, so the same diagonal test applies to this larger preorder.
-For the binary wire and D₂, [the upper bound](../tungsten-satori/prelude/dyadic_wire_ceiling.sat)
-is attained by [one valuation](../tungsten-satori/prelude/dyadic_wire_valuation.sat).
-An [endpoint slice](../tungsten-satori/prelude/dyadic_wire_slice.sat)
+For the binary wire and D₂, [the upper bound](../tungsten-satori/prelude/dyadic/wire_ceiling.sat)
+is attained by [one valuation](../tungsten-satori/prelude/dyadic/wire_valuation.sat).
+An [endpoint slice](../tungsten-satori/prelude/dyadic/wire_slice.sat)
 recovers both the block and the wire digit. This
-[preserves the fourfold gap](../tungsten-satori/prelude/dyadic_wire_growth.sat)
+[preserves the fourfold gap](../tungsten-satori/prelude/dyadic/wire_growth.sat)
 at every power.
 
-[`db.full_segment`](../tungsten-satori/prelude/dyadic_full_segment.sat)
+[`db.full_segment`](../tungsten-satori/prelude/dyadic/full_segment.sat)
 gives one old H with H(wire) = s log 2 and a family of extensions Gᵣ.
 For 0 ≤ r ≤ 1 their ap and bp prices are r s log 2 and (1−r) s log 2.
 The ap price is strictly increasing. These are existence proofs using
@@ -448,7 +448,7 @@ choice. They give no algorithm to evaluate H on arbitrary tensors.
 
 The endpoints give a [two-generator order test](../tungsten-satori/prelude/strassen_coordinates.sat).
 Write W(m,n) for `db.wires m n`. Then
-[`db.wires_catalyst`](../tungsten-satori/prelude/dyadic_wire_order.sat)
+[`db.wires_catalyst`](../tungsten-satori/prelude/dyadic/wire_order.sat)
 proves W(m,n) ⊗ T ≤ W(k,l) ⊗ T iff m ≤ k and n ≤ l for every enlarged T.
 In particular ap and bp are incomparable.
 
@@ -460,16 +460,16 @@ attempted trades with an arbitrary common tensor.
 
 ### Exact comparison of old wire bundles
 
-For d > 0, a [second cut](../tungsten-satori/prelude/dyadic_ordinary_slice.sat)
+For d > 0, a [second cut](../tungsten-satori/prelude/dyadic/ordinary_slice.sat)
 groups both endpoints together and leaves all ordinary sites on the
 other side. Its width depends only on the block count. This gives
-[a valuation with V(wire) = 1](../tungsten-satori/prelude/dyadic_wire_minimum.sat)
-and hence a point with H(wire) = 0. At [arity zero](../tungsten-satori/prelude/dyadic_wire_zero_arity.sat)
+[a valuation with V(wire) = 1](../tungsten-satori/prelude/dyadic/wire_minimum.sat)
+and hence a point with H(wire) = 0. At [arity zero](../tungsten-satori/prelude/dyadic/wire_zero_arity.sat)
 the wire and D₂ are equivalent in the old order, so every
 point has H(wire) = s log 2.
 
 Write X(m,u) for `db.old_wires m u`, the direct sum of m copies of u
-binary wires in parallel. For m,k > 0, [`db.old_wires_order`](../tungsten-satori/prelude/dyadic_old_batches.sat)
+binary wires in parallel. For m,k > 0, [`db.old_wires_order`](../tungsten-satori/prelude/dyadic/old_batches.sat)
 proves X(m,u) ≤ X(k,v) iff
 
 * m · 2ᵘ ≤ k · 2ᵛ, and
@@ -486,17 +486,17 @@ include equality of total endpoint counts with unequal block counts.
 At positive arity the old wire takes **every** price between 0 and
 s log 2. At arity zero its only price is s log 2. These statements
 include s = 0, and a negative scale has no points. Equivalently,
-[`db.wire_values_iff`](../tungsten-satori/prelude/dyadic_wire_interval.sat)
+[`db.wire_values_iff`](../tungsten-satori/prelude/dyadic/wire_interval.sat)
 gives exactly [1,2] for the multiplicative value q at positive arity
 and {2} at arity zero. For each admissible q one valuation works at
 all positive scales via H(X) = s log V(X).
 
-[`db.rotate`](../tungsten-satori/prelude/dyadic_rotation.sat)
+[`db.rotate`](../tungsten-satori/prelude/dyadic/rotation.sat)
 moves an old tensor with d+1 ordinary sites to the enlarged support
 with d ordinary sites. The last ordinary site becomes b, the old b
-becomes a and the old a becomes p. This [change of indices](../tungsten-satori/prelude/dyadic_rotate_array.sat)
-[preserves and reflects comparison](../tungsten-satori/prelude/dyadic_rotation_order.sat)
-and carries the old wire to [the ap wire](../tungsten-satori/prelude/dyadic_rotation_wire.sat)
+becomes a and the old a becomes p. This [change of indices](../tungsten-satori/prelude/dyadic/rotate_array.sat)
+[preserves and reflects comparison](../tungsten-satori/prelude/dyadic/rotation_order.sat)
+and carries the old wire to [the ap wire](../tungsten-satori/prelude/dyadic/rotation_wire.sat)
 up to mutual comparison. [Pulling back](../tungsten-satori/prelude/strassen_morphism.sat)
 the enlarged segment gives `db.old_segment`. The proof uses choice.
 Only the wire coordinate is prescribed. [Tests](../tungsten-satori/spec/dyadic_wire_interval_spec.sat)
@@ -504,16 +504,16 @@ cover a signed array, order reflection, interior prices and boundary cases.
 
 ### Comparison with ties and cancellation
 
-For any fixed s > 0, [`db.duality_old` and `db.duality_new`](../tungsten-satori/prelude/dyadic_duality.sat)
+For any fixed s > 0, [`db.duality_old` and `db.duality_new`](../tungsten-satori/prelude/dyadic/duality.sat)
 prove X ≤ Y iff every spectral point has H(X) ≤ H(Y). Thus failure of
 a comparison gives a point with H(X) > H(Y), even at arity zero.
 
 The [abstract proof](../tungsten-satori/prelude/strassen_duality.sat)
 compares Xⁿ with two copies of Yⁿ. The second copy makes each price
 comparison strict. The overhead is independent of n, so power closure
-removes it. [Finite reblocking](../tungsten-satori/prelude/dyadic_form_closure.sat)
-gives this closure for the [old order](../tungsten-satori/prelude/dyadic_old_form_powers.sat)
-as well. In [either order](../tungsten-satori/prelude/dyadic_cancellation.sat)
+removes it. [Finite reblocking](../tungsten-satori/prelude/dyadic/form_closure.sat)
+gives this closure for the [old order](../tungsten-satori/prelude/dyadic/old_form_powers.sat)
+as well. In [either order](../tungsten-satori/prelude/dyadic/cancellation.sat)
 one may cancel a common direct summand, a common tensor factor or the
 same positive power on both sides. [Tests](../tungsten-satori/spec/dyadic_duality_spec.sat)
 include nested cancellation and a comparison with equal prices everywhere.
@@ -523,7 +523,7 @@ include nested cancellation and a comparison with equal prices everywhere.
 [`sc.Expr`](../tungsten-satori/prelude/strassen_expressions.sat) builds
 expressions from one, indexed variables, sums and products. In general
 the variables must be valued simultaneously. When every variable is the
-old binary wire, [`db.polynomial_interval`](../tungsten-satori/prelude/dyadic_wire_polynomials.sat)
+old binary wire, [`db.polynomial_interval`](../tungsten-satori/prelude/dyadic/wire_polynomials.sat)
 reduces comparison exactly to polynomial inequality over [1,2] for
 positive arity. At arity zero use `db.polynomial_at_two`.
 
@@ -553,12 +553,12 @@ checks that every [coefficient](../tungsten-satori/prelude/interval_coefficients
 of the resulting difference is nonnegative. If necessary it bisects
 the interval up to the given depth. A separate search checks the dyadic
 grid for a strict violation. Both searches can be inconclusive.
-[`db.wire_check_sound` and `db.wire_counter_sound`](../tungsten-satori/prelude/dyadic_wire_certificates.sat)
+[`db.wire_check_sound` and `db.wire_counter_sound`](../tungsten-satori/prelude/dyadic/wire_certificates.sat)
 handle the arity-zero exception automatically.
 [Tests](../tungsten-satori/spec/dyadic_wire_certificates_spec.sat)
 include a double root at 3/2 and a counterexample at 5/4.
 
-[Counterexample search](../tungsten-satori/prelude/dyadic_wire_search.sat)
+[Counterexample search](../tungsten-satori/prelude/dyadic/wire_search.sat)
 is complete in the limit. For a false comparison,
 `db.eventual_counter` gives a depth beyond which every grid detects
 the failure. [Continuity](../tungsten-satori/prelude/interval_detection.sat)
@@ -582,9 +582,9 @@ allows trailing zeros. These results also cover signed intervals.
 
 [`ic.strict_check`](../tungsten-satori/prelude/interval_strict.sat)
 requires strict inequalities at both endpoints of every accepted cell.
-For s > 0, [`db.strict_certificate`](../tungsten-satori/prelude/dyadic_wire_strict.sat)
+For s > 0, [`db.strict_certificate`](../tungsten-satori/prelude/dyadic/wire_strict.sat)
 equates strict spectral comparison with success of `db.wire_strict` at
-some finite depth. [`db.wire_limit`](../tungsten-satori/prelude/dyadic_wire_limit.sat)
+some finite depth. [`db.wire_limit`](../tungsten-satori/prelude/dyadic/wire_limit.sat)
 also characterizes weak comparison by strict tests of k copies against
 k copies plus one unit for every positive k. The depth can depend on k.
 [Tests](../tungsten-satori/spec/dyadic_wire_strict_spec.sat) include
@@ -592,14 +592,14 @@ an interior minimum, both boundary ties and a singleton.
 
 ### Automatic comparison with ties
 
-Use [`db.wire_decide a b n d`](../tungsten-satori/prelude/dyadic_wire_decision.sat)
+Use [`db.wire_decide a b n d`](../tungsten-satori/prelude/dyadic/wire_decision.sat)
 with search depth n and arity d. It returns `ic_proved`, `ic_refuted`
 or `ic_unknown`. Apply `db.decide_sound` or `db.refutation_sound`
 to turn either decisive answer into a theorem. The procedure evaluates
 q = 2 at arity zero. Otherwise it [normalizes the difference](../tungsten-satori/prelude/interval_degree.sat)
 and uses its [exact minimum](../tungsten-satori/prelude/quadratic_minimum.sat)
 if the degree is at most two. This includes cancellation of common
-higher powers. [`db.gap_attained`](../tungsten-satori/prelude/dyadic_wire_minimum_gap.sat)
+higher powers. [`db.gap_attained`](../tungsten-satori/prelude/dyadic/wire_minimum_gap.sat)
 proves that an actual valuation attains the computed minimum gap.
 
 Higher degrees use subdivision and counterexample search. Every false
@@ -656,14 +656,14 @@ import dyadic_wire_limit
 ```
 
 Here `ic.integer n` represents n+1 units and `ic.copies a k` uses
-a positive count k. [`db.wire_certificate_iff`](../tungsten-satori/prelude/dyadic_wire_decomposition.sat)
+a positive count k. [`db.wire_certificate_iff`](../tungsten-satori/prelude/dyadic/wire_decomposition.sat)
 handles every arity. [Tests](../tungsten-satori/spec/dyadic_wire_decomposition_spec.sat)
 include the cubic for which the automatic checker always returns
 `ic_unknown`, malformed certificates and incorrect hints.
 
 ### Automatic wire comparison at arbitrary degree
 
-Use [`db.wire_solve a b n d`](../tungsten-satori/prelude/dyadic_wire_solver.sat)
+Use [`db.wire_solve a b n d`](../tungsten-satori/prelude/dyadic/wire_solver.sat)
 for two expressions over the old wire at arity d. It checks whether
 a is below b. All variables in the expressions denote the same wire.
 For d > 0 the valuation rate q ranges over [1,2]. For d = 0 only q = 2
@@ -672,7 +672,7 @@ is available.
 | Answer at depth n | What Satori proves |
 | --- | --- |
 | `ic_yes` | `db.wire_yes` proves the order. |
-| `ic_no x` | `db.wire_no` refutes the order. [`db.wire_witness`](../tungsten-satori/prelude/dyadic_wire_witness.sat) realizes the returned rate and separates the expressions at every positive scale. |
+| `ic_no x` | `db.wire_no` refutes the order. [`db.wire_witness`](../tungsten-satori/prelude/dyadic/wire_witness.sat) realizes the returned rate and separates the expressions at every positive scale. |
 | `ic_more` | Increase n. This depth establishes neither conclusion. |
 
 `db.wire_terminates` proves that every pair has a depth beyond which
@@ -724,7 +724,7 @@ include repeated roots, singleton intervals and the zero polynomial.
 
 ### Simultaneous conditions on one wire
 
-Use [`qw.sat d f`](../tungsten-satori/prelude/dyadic_wire_formula.sat)
+Use [`qw.sat d f`](../tungsten-satori/prelude/dyadic/wire_formula.sat)
 to ask whether **one old spectral point** at arity d satisfies a Boolean
 combination of comparisons at positive scale. `qw.valid d f` asks
 whether every such point does. Form rules with `qw_lt`, `qw_eq`,
@@ -758,7 +758,7 @@ works at every such scale through H(X) = s log V(X).
 [The tests](../tungsten-satori/spec/dyadic_wire_exact_spec.sat)
 also check that two individually attainable rates can be incompatible.
 
-For a direct comparison use [`db.wire_exact d a b`](../tungsten-satori/prelude/dyadic_wire_exact.sat).
+For a direct comparison use [`db.wire_exact d a b`](../tungsten-satori/prelude/dyadic/wire_exact.sat).
 Its theorem `db.wire_exact_iff` gives the old order.
 `db.wire_exact_strict_iff` characterizes strict comparison at
 positive scale. Neither test takes a search depth. To obtain a
@@ -833,7 +833,7 @@ import dyadic_wire_limit
 At depth eight the polynomial is 2−x² and the interval is
 [181/128,363/256]. Both checks print `True`. The second one asks
 a new question about the very same root, namely whether 5x > 7.
-[`qw.checked`](../tungsten-satori/prelude/dyadic_wire_sample.sat)
+[`qw.checked`](../tungsten-satori/prelude/dyadic/wire_sample.sat)
 produces a valuation from an accepted certificate. `qw.recheck`
 relates further tests on that root to prices at any positive scale.
 `qw.track` proves the rate stays inside every computed interval,
@@ -882,8 +882,8 @@ root lies there. The proofs also cover endpoint roots and singletons.
 
 For positive ordinary arity d, a **single** valuation of the enlarged
 tensor system can give the two wires `db.ap` and `db.bp` any pair of
-rates in [1,2]². [`db.pair_values_iff`](../tungsten-satori/prelude/dyadic_joint_values.sat)
-proves both directions. By [`db.square_order`](../tungsten-satori/prelude/dyadic_pair_order.sat),
+rates in [1,2]². [`db.pair_values_iff`](../tungsten-satori/prelude/dyadic/joint_values.sat)
+proves both directions. By [`db.square_order`](../tungsten-satori/prelude/dyadic/pair_order.sat),
 comparison of positive expressions in these wires is equivalent to
 pointwise comparison on that square. In `db.pair_expr`, variable 0
 denotes the first wire and every other index denotes the second.
@@ -908,17 +908,17 @@ import dyadic_pair_solver
   exact db.pair_decide_no 0 demo.x demo.y 0 2 1 (by decide) (by decide)
 ```
 
-| `bi.decide_pair a b n` | [Tensor interpretation](../tungsten-satori/prelude/dyadic_pair_solver.sat) |
+| `bi.decide_pair a b n` | [Tensor interpretation](../tungsten-satori/prelude/dyadic/pair_solver.sat) |
 | --- | --- |
 | `bi_yes` | `db.pair_decide_yes` works at every arity. |
-| `bi_no x y` | `db.pair_decide_no` and `db.pair_decide_separator` use `db.admissible d x y`. One [valuation](../tungsten-satori/prelude/dyadic_pair_witness.sat) gives this pair and separates the expressions at every positive scale. |
+| `bi_no x y` | `db.pair_decide_no` and `db.pair_decide_separator` use `db.admissible d x y`. One [valuation](../tungsten-satori/prelude/dyadic/pair_witness.sat) gives this pair and separates the expressions at every positive scale. |
 | `bi_more` | This depth gave no decision. Some nonlinear ties may persist. |
 
 Every false square comparison is eventually refuted. True comparisons
 eventually pass for strict gaps, for pairs syntactically affine in a
 common coordinate, and for gaps satisfying the [triangle coefficient
 conditions](../tungsten-satori/prelude/bivariate_coverage.sat).
-For arbitrary ties at d > 0, [`db.pair_limit`](../tungsten-satori/prelude/dyadic_pair_limit.sat)
+For arbitrary ties at d > 0, [`db.pair_limit`](../tungsten-satori/prelude/dyadic/pair_limit.sat)
 characterizes order by a family of finite tests. For every k > 0 some
 depth must certify k copies of a below k copies of b plus one unit.
 
@@ -929,7 +929,7 @@ the exact region, including its interior.
 [Regression cases](../tungsten-satori/spec/dyadic_pair_order_spec.sat)
 include that distinction and a comparison failing only in the interior.
 
-For [batches](../tungsten-satori/prelude/dyadic_two_wire_batches.sat),
+For [batches](../tungsten-satori/prelude/dyadic/two_wire_batches.sat),
 `db.bundles m u v` is the product of the m-symbol diagonal with u
 copies of the first wire and v of the second. For m,k > 0,
 `db.bundles_order` decides comparison against `db.bundles k i j`
@@ -942,15 +942,15 @@ by the three integer inequalities
 and also m ≤ k when d > 0. The same tests work with an arbitrary
 common tensor factor by `db.bundles_catalyst`.
 
-The [square construction](../tungsten-satori/prelude/dyadic_wire_square.sat)
-uses segment insertion and [site exchanges](../tungsten-satori/prelude/dyadic_site_transport.sat).
+The [square construction](../tungsten-satori/prelude/dyadic/wire_square.sat)
+uses segment insertion and [site exchanges](../tungsten-satori/prelude/dyadic/site_transport.sat).
 [`sc.transport_all`](../tungsten-satori/prelude/strassen_partial_map.sat)
 pulls back one spectral point along an order-preserving partial relation
 closed under the unit, sums and products, given ranking and comparison
-on the source. [Joining two diagonals](../tungsten-satori/prelude/dyadic_diagonal_join.sat)
+on the source. [Joining two diagonals](../tungsten-satori/prelude/dyadic/diagonal_join.sat)
 gives the triangle inequalities. For positive d and scale s > 0,
 if the first two log prices are u,v in [0,s log 2], the [smallest
-third price](../tungsten-satori/prelude/dyadic_wire_region.sat) is |u−v|.
+third price](../tungsten-satori/prelude/dyadic/wire_region.sat) is |u−v|.
 The largest is u+v when u+v ≤ s log 2. A full description of all triples
 remains open here. [Site and price tests](../tungsten-satori/spec/dyadic_wire_square_spec.sat)
 
@@ -959,9 +959,9 @@ remains open here. [Site and price tests](../tungsten-satori/spec/dyadic_wire_sq
 Use [`db.pair_exact`](#exact-two-wire-comparison) for a decision at any
 degree. The search procedures below can also recover explicit rates.
 
-[`db.pair_spectrum`](../tungsten-satori/prelude/dyadic_joint_spectrum.sat)
+[`db.pair_spectrum`](../tungsten-satori/prelude/dyadic/joint_spectrum.sat)
 determines exactly which pairs of rates one valuation realizes.
-For positive scale s, [`db.pair_prices`](../tungsten-satori/prelude/dyadic_rate_region.sat)
+For positive scale s, [`db.pair_prices`](../tungsten-satori/prelude/dyadic/rate_region.sat)
 gives the same result in log coordinates.
 
 | Ordinary arity | Rates x,y in [1,2]² | Prices u,v in [0,s log 2]² |
@@ -972,7 +972,7 @@ gives the same result in log coordinates.
 The previous boundary check `db.admissible` remains sufficient.
 Use `db.rate_region` for the exact condition. In particular,
 (3/2,3/2) is attainable at d = 0, though it lies off all three
-boundary curves. [`db.region_order`](../tungsten-satori/prelude/dyadic_rate_region.sat)
+boundary curves. [`db.region_order`](../tungsten-satori/prelude/dyadic/rate_region.sat)
 reduces tensor comparison to pointwise order on this domain.
 
 ```text
@@ -992,12 +992,12 @@ import dyadic_region_affine
 ```
 
 The two evaluations give `bi_yes` and `bi_no 1 1`. Use
-[`db.region_solve d a b n`](../tungsten-satori/prelude/dyadic_region_solver.sat)
+[`db.region_solve d a b n`](../tungsten-satori/prelude/dyadic/region_solver.sat)
 to search at depth n. For either arity the negative answer carries
 actual rates, ready for `db.region_no` or `db.region_separator`.
 `bi_more` leaves the question open.
 
-For d = 0 the [substitution](../tungsten-satori/prelude/dyadic_rate_chart.sat)
+For d = 0 the [substitution](../tungsten-satori/prelude/dyadic/rate_chart.sat)
 x = u, y = (2 + 2(u−1)(v−1))/u covers the entire allowed region as
 u,v range over [1,2]. It collapses the edge u = 1 to (1,2).
 [Signed rational substitution](../tungsten-satori/prelude/bivariate_rational.sat)
@@ -1005,10 +1005,10 @@ clears positive denominators. If that test is inconclusive, a proof
 on the original square still suffices. This keeps the diagonal test
 for 2xy ≤ x²+y².
 
-[`db.region_refute_iff`](../tungsten-satori/prelude/dyadic_region_search.sat)
+[`db.region_refute_iff`](../tungsten-satori/prelude/dyadic/region_search.sat)
 guarantees a finite refutation of every false comparison. Strict
 comparisons eventually pass. For expressions syntactically affine
-in y, [`db.region_affine`](../tungsten-satori/prelude/dyadic_region_affine.sat)
+in y, [`db.region_affine`](../tungsten-satori/prelude/dyadic/region_affine.sat)
 gives completeness including ties. For affine x, use
 `db.region_first_affine` with the variables interchanged. For general
 nonlinear ties, `db.region_limit` gives an exact criterion with one
@@ -1020,7 +1020,7 @@ decides another class of ties in finite time.
 include a comparison whose counterexamples must lie strictly inside
 the arity-zero region. The solver finds (7/4,25/14) at depth two.
 
-**Proof tools.** [Finite projections](../tungsten-satori/prelude/finite_projection_step.sat)
+**Proof tools.** [Finite projections](../tungsten-satori/prelude/finite/projection_step.sat)
 and [weighted slice covers](../tungsten-satori/prelude/slice_cover.sat)
 yield a [real approximation bound](../tungsten-satori/prelude/slice_regular.sat).
 The dyadic order additionally permits large modular multiples. Its
@@ -1032,11 +1032,11 @@ a separating valuation.
 
 ### Two-wire gaps quadratic in either variable
 
-Use [`db.quadratic_solve d a b n`](../tungsten-satori/prelude/dyadic_quadratic_solver.sat)
+Use [`db.quadratic_solve d a b n`](../tungsten-satori/prelude/dyadic/quadratic_solver.sat)
 when the difference b−a has degree at most two in x or y. The other
-variable may have any degree. [`bq.applies a b`](../tungsten-satori/prelude/dyadic_quadratic_solver.sat)
+variable may have any degree. [`bq.applies a b`](../tungsten-satori/prelude/dyadic/quadratic_solver.sat)
 checks this after expanding the difference, so common high powers cancel.
-At every arity, [`db.quadratic_complete`](../tungsten-satori/prelude/dyadic_quadratic_complete.sat)
+At every arity, [`db.quadratic_complete`](../tungsten-satori/prelude/dyadic/quadratic_complete.sat)
 guarantees that sufficiently large budgets decide every such comparison,
 including ties along a curve.
 
@@ -1062,7 +1062,7 @@ import dyadic_quadratic_complete
   exact db.quadratic_yes 0 parabola.lhs parabola.rhs 0 (by decide)
 ```
 
-The [quadratic chart](../tungsten-satori/prelude/dyadic_quadratic_chart.sat)
+The [quadratic chart](../tungsten-satori/prelude/dyadic/quadratic_chart.sat)
 clears x² at d = 0. For d > 0 it keeps the original difference.
 The [section test](../tungsten-satori/prelude/quadratic_sections.sat)
 reduces nonnegativity on each vertical interval to two endpoint tests
@@ -1077,7 +1077,7 @@ extends the guarantee by one degree.
 
 ### Two-wire gaps cubic in either variable
 
-[`db.cubic_solve d a b n`](../tungsten-satori/prelude/dyadic_cubic_solver.sat)
+[`db.cubic_solve d a b n`](../tungsten-satori/prelude/dyadic/cubic_solver.sat)
 handles the next degree, including ties. It expands b−a and checks
 both orientations. When `bc.applies a b` holds, increasing n eventually
 decides the comparison at any arity. The degree in the other coordinate
@@ -1116,7 +1116,7 @@ can still return `bi_more` with no proved stopping bound. See the
 for a further class with a stopping theorem, or use the
 [exact test](#exact-two-wire-comparison) at any degree.
 
-The [band reduction](../tungsten-satori/prelude/dyadic_cubic_band.sat)
+The [band reduction](../tungsten-satori/prelude/dyadic/cubic_band.sat)
 uses 2/x ≤ y ≤ 2 at d = 0 and 1 ≤ y ≤ 2 otherwise. To check a signed
 polynomial directly on a region between two rational graphs, use
 [`rb.solve`](#rational-bands).
@@ -1125,7 +1125,7 @@ polynomial directly on a region between two rational graphs, use
 
 ### Two-wire gaps in narrow exponent ranges
 
-[`db.strip_solve d a b n`](../tungsten-satori/prelude/dyadic_strip_solver.sat)
+[`db.strip_solve d a b n`](../tungsten-satori/prelude/dyadic/strip_solver.sat)
 handles some gaps of arbitrarily high degree in **both** coordinates.
 For each nonzero term c xⁱ yʲ of b−a, look at i, j and i−j.
 If any one of those three quantities varies by at most three across
@@ -1169,7 +1169,7 @@ budget. [Regressions](../tungsten-satori/spec/dyadic_strip_spec.sat)
 
 ### Exact two-wire comparison
 
-Use [`db.pair_exact d a b`](../tungsten-satori/prelude/dyadic_pair_exact.sat)
+Use [`db.pair_exact d a b`](../tungsten-satori/prelude/dyadic/pair_exact.sat)
 to decide weak order for any two expressions in the two wires. There
 is no degree restriction or search depth. The first two calls print
 `False` and `True`. The gap x⁴ + y⁴ − 2x²y² is a square and vanishes
@@ -1256,7 +1256,7 @@ evaluator budget even on rational input.
 
 ### Simultaneous two-wire rules
 
-Use [`qp.sat d f`](../tungsten-satori/prelude/dyadic_pair_formula.sat)
+Use [`qp.sat d f`](../tungsten-satori/prelude/dyadic/pair_formula.sat)
 to ask whether **one spectral point** satisfies the whole rule at
 positive scale. Use `qp.valid d f` to ask whether every point does.
 Build a rule from `qp_lt` and `qp_eq` on wire expressions with
@@ -1299,15 +1299,15 @@ import dyadic_wire_limit
 | Some x | `qp.sat d f` | `qp.column d f` |
 | Every x | `qp.cover d f` | `qp.valid d f` |
 
-Each x has an extension with y = 2. [`qp.force`](../tungsten-satori/prelude/dyadic_pair_quantifiers.sat)
+Each x has an extension with y = 2. [`qp.force`](../tungsten-satori/prelude/dyadic/pair_quantifiers.sat)
 gives one x that forces the rule at every positive scale.
-[`qp.locate d f n`](../tungsten-satori/prelude/dyadic_pair_sample.sat)
+[`qp.locate d f n`](../tungsten-satori/prelude/dyadic/pair_sample.sat)
 encloses a first rate within width 2⁻ⁿ for satisfiable rules. Check
 the result with `qp.accept d f` before using it. The certificate
 isolates x. Further tests at x can have different witnesses y.
 To reuse both rates, keep an [exact pair](#exact-pairs-of-wire-rates).
 
-For two expressions a and b, [`db.pair_strict d a b`](../tungsten-satori/prelude/dyadic_pair_strict.sat)
+For two expressions a and b, [`db.pair_strict d a b`](../tungsten-satori/prelude/dyadic/pair_strict.sat)
 is equivalent to a concrete gain T·a + 1 ≤ T·b for some tensor T.
 `db.pair_tight d a b` means weak order with a tie. For example,
 2 ≤ xy is tight at arity zero. [Strict tests](../tungsten-satori/spec/dyadic_pair_strict_spec.sat) ·
@@ -1350,11 +1350,11 @@ The final `False` rules out the original conjunction at arity zero.
 
 | Operation | Meaning |
 | --- | --- |
-| [`qp.witness d f n m`](../tungsten-satori/prelude/dyadic_pair_tower.sat) | Search with n bisections in x and m in y. |
+| [`qp.witness d f n m`](../tungsten-satori/prelude/dyadic/pair_tower.sat) | Search with n bisections in x and m in y. |
 | `qp.verify d f c` | Check both roots, the rate region and f. An unsuccessful check at a given depth leaves existence open. |
 | `qp.test c g` | After verification, test g at the same pair. `qp.add_rule` gives the conjunction. |
 | `tf.zoom c n m` | Subdivide the certified intervals n and m more times. Every rule keeps its truth value. |
-| [`qp.can d a g` and `qp.must d a g`](../tungsten-satori/prelude/dyadic_pair_scan.sat) | At a known first root in [1,2], test some or every extension. |
+| [`qp.can d a g` and `qp.must d a g`](../tungsten-satori/prelude/dyadic/pair_scan.sat) | At a known first root in [1,2], test some or every extension. |
 | `qp.check_first d f a` | Check the first certificate, its bounds and existence of an extension. |
 | `qp.finish d f a m` | Keep a fixed and isolate a compatible second root. Check the result with `qp.verify`. |
 
@@ -1441,20 +1441,20 @@ At positive arity they fill [1,2).
 
 | Query | What it counts |
 | --- | --- |
-| [`qw.count d f`](../tungsten-satori/prelude/dyadic_wire_count.sat) | Old wire rates realized by spectral points satisfying f. |
-| [`qp.count d f n`](../tungsten-satori/prelude/dyadic_rate_count.sat) | Ordered rate pairs for a single point satisfying all of f. The first coordinate gets n levels of bisection. |
-| [`qp.first_count d f`](../tungsten-satori/prelude/dyadic_column_count.sat) | First rates admitting at least one extension, counted once apiece. |
+| [`qw.count d f`](../tungsten-satori/prelude/dyadic/wire_count.sat) | Old wire rates realized by spectral points satisfying f. |
+| [`qp.count d f n`](../tungsten-satori/prelude/dyadic/rate_count.sat) | Ordered rate pairs for a single point satisfying all of f. The first coordinate gets n levels of bisection. |
+| [`qp.first_count d f`](../tungsten-satori/prelude/dyadic/column_count.sat) | First rates admitting at least one extension, counted once apiece. |
 | `qp.extensions d a f` | Compatible second rates at the first rate certified by a. Supply a valid root in [1,2]. |
 
 Each of these interpretations holds at **every positive scale**.
 The counts identify points agreeing on the specified rates. Infinitely
 many rates imply infinitely many points. A count of one fixes the
 rates only. With a verified pair and a count of one,
-[`qp.forced_all`](../tungsten-satori/prelude/dyadic_rate_rigidity.sat)
+[`qp.forced_all`](../tungsten-satori/prelude/dyadic/rate_rigidity.sat)
 reduces a further rule on all matching points to a single `qp.test`.
 
 More generally, suppose f has m attainable pairs and f ∧ g has k,
-both finite. Then [`qp.difference`](../tungsten-satori/prelude/dyadic_rule_count.sat)
+both finite. Then [`qp.difference`](../tungsten-satori/prelude/dyadic/rule_count.sat)
 gives m−k pairs violating g. `qp.same_count` proves that m = k exactly
 when all points satisfying f also satisfy g. A strict drop proves
 there is a counterexample. [Worked proofs](../tungsten-satori/spec/dyadic_rule_count_spec.sat)
@@ -1490,15 +1490,15 @@ give `fc_exact 6`. The final line y = −x gives `fc_infinite`.
   Every sufficiently large depth resolves. Once resolved, the answer
   [stays fixed](../tungsten-satori/prelude/count_refinement.sat).
   Projection and sign computations can still be expensive.
-* [`fc.size P m`](../tungsten-satori/prelude/finite_count.sat)
+* [`fc.size P m`](../tungsten-satori/prelude/finite/count.sat)
   witnesses m with a list containing each solution once and no
   other entries. Its real-valued length is the cast of a natural
-  number. [`fc.finite_iff`](../tungsten-satori/prelude/finite_count_algebra.sat)
+  number. [`fc.finite_iff`](../tungsten-satori/prelude/finite/count_algebra.sat)
   relates this to the ordinary finite-cover definition.
 
 ### Selecting by index
 
-[`qw.select d f i n`](../tungsten-satori/prelude/dyadic_wire_select.sat)
+[`qw.select d f i n`](../tungsten-satori/prelude/dyadic/wire_select.sat)
 looks for a rate satisfying f with exactly i distinct smaller rates
 satisfying f. The index starts at zero. The final argument limits
 bisection depth.
@@ -1537,7 +1537,7 @@ The interval (1,2] contains infinitely many rates and has no minimum.
 
 ### Enumerating joint rates
 
-Use [`qp.enumerate d f n m`](../tungsten-satori/prelude/dyadic_pair_listing.sat)
+Use [`qp.enumerate d f n m`](../tungsten-satori/prelude/dyadic/pair_listing.sat)
 to list distinct attainable **pairs** in increasing x, breaking ties by
 increasing y. The depths n and m limit bisection in x and y separately.
 At any positive scale, each pair is realized by at least one spectral
@@ -1596,7 +1596,7 @@ import dyadic_listing_check
 ```
 
 The example supplies singleton brackets even though the enumerator
-uses wider intervals. [`qp.accept_list`](../tungsten-satori/prelude/dyadic_listing_check.sat)
+uses wider intervals. [`qp.accept_list`](../tungsten-satori/prelude/dyadic/listing_check.sat)
 verifies each pair, compares neighbors and requires the independent
 `qp.count` to match the length. A failed check can indicate that
 `qp.count` still needs more depth. Once the count resolves, acceptance
@@ -1604,7 +1604,7 @@ is equivalent to `qp.listed`. The final proof filters the verified
 list without any further subdivision. `qp.filter_all` characterizes
 implication by unchanged length.
 
-* [`qp.selected`](../tungsten-satori/prelude/dyadic_pair_listing.sat)
+* [`qp.selected`](../tungsten-satori/prelude/dyadic/pair_listing.sat)
   gives one valuation for every positive scale. Exactly i distinct
   pairs precede the selected value. Further rules tested on its
   certificate hold exactly when they hold at the resulting point.
@@ -1616,7 +1616,7 @@ implication by unchanged length.
 
 #### Minimum of a possibly infinite set
 
-Use [`qp.minimum d f n m`](../tungsten-satori/prelude/dyadic_pair_minimum.sat)
+Use [`qp.minimum d f n m`](../tungsten-satori/prelude/dyadic/pair_minimum.sat)
 to decide whether there is a lexicographically least pair, including
 when `qp.select` returns `lx_many`. The depths again govern x and y.
 
@@ -1653,7 +1653,7 @@ directly on a rectangle and a polynomial sign formula.
 
 #### Natural ranks in infinite sets
 
-For a zero-based index i, [`qp.ordinal d f i n m`](../tungsten-satori/prelude/dyadic_pair_ordinal.sat)
+For a zero-based index i, [`qp.ordinal d f i n m`](../tungsten-satori/prelude/dyadic/pair_ordinal.sat)
 looks for a pair with exactly i smaller pairs in lexicographic order.
 It works even when `qp.select` reports `lx_many`. A hit carries a
 certificate. `lx_end` rules out this index and every larger natural
@@ -1667,7 +1667,7 @@ nonempty set, as happens for x = 1 and y > 1 at positive arity.
 `qp.ordinal_selected` realizes each hit by one valuation for all positive
 scales.
 
-[`qp.position d f c n m`](../tungsten-satori/prelude/dyadic_inverse_rank.sat)
+[`qp.position d f c n m`](../tungsten-satori/prelude/dyadic/inverse_rank.sat)
 accepts another certificate c for the same pair, even with different
 polynomials and overlapping brackets. `qp.roundtrip` recovers the index
 of a hit. To reuse a computed prefix a, call
@@ -1703,7 +1703,7 @@ import dyadic_endpoint_search
 The first four answers are `fc_exact 2`, `lp_invalid`,
 `lp_valid (fc_exact 1)` and `lp_valid fc_infinite`. The last two are
 `lx_end` and `lp_valid (fc_exact 0)`.
-[`qp.edge_prefix f`](../tungsten-satori/prelude/dyadic_endpoint_search.sat)
+[`qp.edge_prefix f`](../tungsten-satori/prelude/dyadic/endpoint_search.sat)
 specializes the search for `qp_and qp.ends f` at arity zero. It checks
 the equivalent equation (x−2)(y−2) = 0 during search and preserves
 verification against the original constraints. This can avoid expensive
@@ -1719,7 +1719,7 @@ with a rectangle in place of d. See the [mixed-column proofs](../tungsten-satori
 
 #### Dimension of joint rate sets
 
-Use [`qp.dimension d f`](../tungsten-satori/prelude/dyadic_dimension.sat)
+Use [`qp.dimension d f`](../tungsten-satori/prelude/dyadic/dimension.sat)
 to distinguish a finite set of rate pairs, a curve and a region with
 interior. The classifier uses no subdivision depth. Its result concerns
 distinct ordered pairs, so different spectral points giving the same
@@ -1791,7 +1791,7 @@ diagonal. Every further restriction gives the same answer to the
 interior question, but restricting to x = y gives different answers
 to the infinitude question.
 
-[`qp.distance d f g`](../tungsten-satori/prelude/dyadic_difference.sat)
+[`qp.distance d f g`](../tungsten-satori/prelude/dyadic/difference.sat)
 classifies the attainable rate pairs where exactly one rule holds.
 Use `qp.agrees d f g t` to ask whether the change preserves a test.
 
@@ -1801,7 +1801,7 @@ Use `qp.agrees d f g t` to ask whether the change preserves a test.
 | `pg_many` | Finitely many pairs | Infinitude of the set |
 | `pg_area` | A subset of the zero set of a nonzero polynomial | Existence of an open rectangle |
 
-[`qp.substitute_iff`](../tungsten-satori/prelude/dyadic_rewrites.sat)
+[`qp.substitute_iff`](../tungsten-satori/prelude/dyadic/rewrites.sat)
 proves both directions. For `pg_area`, `qp.exception d f g` supplies
 the polynomial when the test passes. `qp.off_curve` proves agreement
 away from its zeros, simultaneously for all positive scales. The
@@ -1841,7 +1841,7 @@ both rules to the diagonal gives `pg_empty` and `pg_curve`. Comparing
 x = 1 with a contradiction gives `pg_finite` at arity zero and
 `pg_curve` at arity one. The last answer is `pg_open`.
 
-**Choosing a solver.** The [branch solver](../tungsten-satori/prelude/dyadic_branches.sat)
+**Choosing a solver.** The [branch solver](../tungsten-satori/prelude/dyadic/branches.sat)
 distributes conjunction over alternatives, drops conflicting atoms
 and takes the maximum dimension of the surviving branches.
 `qp.split_dim d f` agrees with `qp.dimension d f`. The list can grow
@@ -1864,7 +1864,7 @@ A failed search at one finite depth does not rule out interior.
 
 #### Diagnosing a failed rewrite
 
-Use [`qp.diagnose d f g t n`](../tungsten-satori/prelude/dyadic_diagnosis.sat)
+Use [`qp.diagnose d f g t n`](../tungsten-satori/prelude/dyadic/diagnosis.sat)
 to ask for a counterexample at refinement depth `n`. In the comparison
 above the extra points belong to the rule on the right. The midpoint
 of the diagonal works for the infinitude test.
@@ -1893,7 +1893,7 @@ last two queries test other rules on the same isolated pair.
 | Result | What it proves |
 | --- | --- |
 | `qp_agree` | Substitution preserves test `t` under every common restriction. |
-| `qp_conflict c` | [`qp.confirm d f g t c`](../tungsten-satori/prelude/dyadic_conflict.sat) accepts the supplied direction, mode and two algebraic roots. |
+| `qp_conflict c` | [`qp.confirm d f g t c`](../tungsten-satori/prelude/dyadic/conflict.sat) accepts the supplied direction, mode and two algebraic roots. |
 | `qp_pending` | The rewrite fails this test. Search has yet to certify a pair. Increase `n`. |
 
 Theorems `qp.correct_at` and `qp.diagnose_complete` cover all three
@@ -1915,7 +1915,7 @@ ask further questions about that pair.
 | `ev_y` | `pg_many` | An interval in the same column |
 | `ev_box` | `pg_area` | A neighborhood of solutions clipped to a rectangle of positive width and height |
 
-For a single rule use [`qp.exhibit` and `qp.evidence`](../tungsten-satori/prelude/dyadic_evidence.sat).
+For a single rule use [`qp.exhibit` and `qp.evidence`](../tungsten-satori/prelude/dyadic/evidence.sat).
 For general rectangles, [`ev.find`](../tungsten-satori/prelude/rectangle_replay.sat)
 takes the rectangle, formula, first projection, test and depth.
 Use [`ev.check`](../tungsten-satori/prelude/rectangle_location.sat)
@@ -2041,7 +2041,7 @@ covers the previous projection in `mp.sections`. A witness in mode
 `mp.transport` proves that the second plan eventually finds evidence
 for the same side if a change of guard requires a new witness.
 
-**All positive powers.** [`dg.graph n`](../tungsten-satori/prelude/dyadic_power_graph.sat)
+**All positive powers.** [`dg.graph n`](../tungsten-satori/prelude/dyadic/power_graph.sat)
 expresses yⁿ = x. For n ≥ 1 and positive scale, `dg.first` gives
 the condition 1 ≤ x ≤ 2, together with 2ⁿ ≤ xⁿ⁺¹ in arity zero.
 `dg.unique` proves uniqueness of y for any such x. `dg.classify`
@@ -2120,7 +2120,7 @@ cover arbitrary positive integer exponents.
 
 #### Quantifying over arities
 
-`import monomial_arity` gives [reductions for any pair rule](../tungsten-satori/prelude/dyadic_rule_arity.sat).
+`import monomial_arity` gives [reductions for any pair rule](../tungsten-satori/prelude/dyadic/rule_arity.sat).
 For a fixed rule f, the rate pairs at arity zero satisfy the extra
 bound xy ≥ 2. Every positive arity gives the whole square before
 applying f. Thus arity zero gives the intersection over all arities,
@@ -2151,7 +2151,7 @@ certificate works unchanged in either direction. For example,
 
 #### Unequal monomial coefficients
 
-[The polygon solver](../tungsten-satori/prelude/log_monomial.sat)
+[The polygon solver](../tungsten-satori/prelude/log/monomial.sat)
 handles Boolean combinations of comparisons such as 2x³ = 3y².
 Both coefficients must be positive and can differ. Products and
 sums of like terms work as in the direction solver.
@@ -2200,14 +2200,14 @@ positive scale.
 | Recognize monomial rules | `mlp.ready f` |
 | See whether the polygon solver is selected | `mlp.use f` |
 | Classify a rule or test its size | `mlp.dimension d f`, `mlp.rule d f t` |
-| Count distinct attainable pairs | [`mlp.count d f n`](../tungsten-satori/prelude/log_monomial_count.sat) |
-| Check validity and substitution | [`mlp.valid d f`, `mlp.agrees d f g t`, `mlp.distance d f g`](../tungsten-satori/prelude/log_monomial_agreement.sat) |
+| Count distinct attainable pairs | [`mlp.count d f n`](../tungsten-satori/prelude/log/monomial_count.sat) |
+| Check validity and substitution | [`mlp.valid d f`, `mlp.agrees d f g t`, `mlp.distance d f g`](../tungsten-satori/prelude/log/monomial_agreement.sat) |
 | Obtain an intersection with nonzero determinant | [`mlp.realize`, `mlp.pin_at`](../tungsten-satori/prelude/monomial_intersection_count.sat) |
 
 These entry points keep the direction sweep when `mr.ready f` holds.
 They use the polygon solver for the remaining monomial rules and the
 general solver for other inputs such as x + y = 2. If `mlp.ready f`
-holds, [`mlp.done`](../tungsten-satori/prelude/log_monomial_count.sat)
+holds, [`mlp.done`](../tungsten-satori/prelude/log/monomial_count.sat)
 guarantees a definitive answer at depth n = 0. An unsupported rule
 may still return `fc_more`. A zero determinant disables the explicit
 intersection formula. Classification and counting still work.
@@ -2216,12 +2216,12 @@ intersection formula. Classification and counting still work.
 `fme.Row.mk a b p q c weak` represents
 0 < log c + (a−b)u + (p−q)v, with equality allowed when `weak`
 holds. Supply c > 0. The raw constructor interprets nonpositive
-c as 1. [`mlp.row`](../tungsten-satori/prelude/log_order.sat)
+c as 1. [`mlp.row`](../tungsten-satori/prelude/log/order.sat)
 always supplies a positive ratio. `fme.project False rs` eliminates
 v from a conjunction of rows. Evaluate its output at (0,u),
 since projection shifts u to the second slot. `fme.project True rs`
-asks for infinitely many v instead. [`fme.query rs b c`](../tungsten-satori/prelude/log_polygon.sat)
-uses b for u and c for v. [`fme.count`](../tungsten-satori/prelude/log_union_count.sat)
+asks for infinitely many v instead. [`fme.query rs b c`](../tungsten-satori/prelude/log/polygon.sat)
+uses b for u and c for v. [`fme.count`](../tungsten-satori/prelude/log/union_count.sat)
 takes a list of such conjunctions and counts each point once.
 
 No logarithm or exponential is needed to execute the decisions on
@@ -2231,8 +2231,8 @@ in the exact comparisons can be large.
 
 #### Exact witnesses for monomial rules
 
-Use [`mlp.find`](../tungsten-satori/prelude/log_monomial_witness.sat)
-to get a candidate, then [`mlp.check`](../tungsten-satori/prelude/log_rule_replay.sat)
+Use [`mlp.find`](../tungsten-satori/prelude/log/monomial_witness.sat)
+to get a candidate, then [`mlp.check`](../tungsten-satori/prelude/log/rule_replay.sat)
 to verify it. You can supply your own certificate. If the test
 fails, the producer still returns a value, so always check it.
 
@@ -2264,7 +2264,7 @@ Here both rates are √2. The next four answers are `True`,
 isolated and lies on the excluded boundary of 2 < xy < 3. The
 last query extracts and verifies interior samples of the band.
 
-[`fw.Cert.mk xs ys zs`](../tungsten-satori/prelude/log_fiber_certificate.sat)
+[`fw.Cert.mk xs ys zs`](../tungsten-satori/prelude/log/fiber_certificate.sat)
 encodes two first coordinates and two ordinates above each.
 Use `fw.Pair.mk lo hi` for each pair. The checker validates all
 six roots and tests all four points on a common branch.
@@ -2287,13 +2287,13 @@ single valuation for every positive scale. `mlp.one_pair` at
 arity zero gives the same pair at every arity, with a possibly
 different valuation at each arity. To exhibit a disagreement
 use `mlp.find d (qp.changed f g) t`, then
-[`mlp.confirm d f g t w`](../tungsten-satori/prelude/log_monomial_conflict.sat).
+[`mlp.confirm d f g t w`](../tungsten-satori/prelude/log/monomial_conflict.sat).
 `mlp.conflict` produces a spectral point distinguishing the two
 rules for each positive scale using that valuation.
 
 #### Refutations and exact classifications
 
-[`mlp.refute`](../tungsten-satori/prelude/log_monomial_refutation.sat)
+[`mlp.refute`](../tungsten-satori/prelude/log/monomial_refutation.sat)
 produces a candidate obstruction. Use `mlp.reject` to replay it.
 Here the first query refutes xy < 1 at arity one. The final
 theorem proves xy ≥ 1 at every arity and every positive scale.
@@ -2332,8 +2332,8 @@ multipliers and strictness from the source rows.
 | --- | --- | --- | --- |
 | Witness | `mlp.find d f t` | `mlp.check d f t w` | `fw.rates w` |
 | Refutation | `mlp.refute d f t` | `mlp.reject d f t ws` | The requested test fails |
-| Either answer | `mlp.answer d f t` | [`mlp.review d f t a`](../tungsten-satori/prelude/log_monomial_verdict.sat) | `frc.yes a` |
-| Exact class | `mlp.classify d f` | [`mlp.validate d f a`](../tungsten-satori/prelude/log_monomial_class.sat) | `frc.grade a` |
+| Either answer | `mlp.answer d f t` | [`mlp.review d f t a`](../tungsten-satori/prelude/log/monomial_verdict.sat) | `frc.yes a` |
+| Exact class | `mlp.classify d f` | [`mlp.validate d f a`](../tungsten-satori/prelude/log/monomial_class.sat) | `frc.grade a` |
 
 All four checkers require `mlp.ready f`. A failed check alone
 does not establish the opposite answer. Negative replay compiles
@@ -2341,17 +2341,17 @@ the Boolean alternatives and checks one obstruction per branch.
 It avoids projecting the entire system. To refute `pg_many`,
 each branch needs two traces, one for each way it could be infinite.
 
-For raw polygons, [`frc.check rs b c t`](../tungsten-satori/prelude/log_query_refutation.sat)
-checks one trace against the original rows. [`frc.core rs t`](../tungsten-satori/prelude/log_trace_core.sat)
+For raw polygons, [`frc.check rs b c t`](../tungsten-satori/prelude/log/query_refutation.sat)
+checks one trace against the original rows. [`frc.core rs t`](../tungsten-satori/prelude/log/trace_core.sat)
 lists the at most four referenced rows, including repeats. A
 failure of `pg_area` or `pg_many` need not mean the polygon is
-empty. [`mlp.rewrite_all`](../tungsten-satori/prelude/log_monomial_laws.sat)
+empty. [`mlp.rewrite_all`](../tungsten-satori/prelude/log/monomial_laws.sat)
 uses a refutation of a symmetric difference at arity one to
 justify substitution at all arities.
 
 #### Incremental pruning and three-row conflicts
 
-Use [`mlp.quick`](../tungsten-satori/prelude/log_monomial_prune.sat)
+Use [`mlp.quick`](../tungsten-satori/prelude/log/monomial_prune.sat)
 for a size test and `mlp.quick_count` for a count. At arity zero
 the constraint xy ≥ 2 immediately eliminates the branch xy < 2.
 The remaining branch xy = 2 has infinitely many rate pairs and
@@ -2383,21 +2383,21 @@ the number of pairs. Both public queries fall back to the existing
 solver when the rule is outside the monomial fragment.
 
 **Inserting a row.** Given a feasible prefix `rs`, evaluate
-[`hp.safe r rs`](../tungsten-satori/prelude/log_insertion.sat).
-If it fails, [`hp.explain r rs`](../tungsten-satori/prelude/log_insertion_trace.sat)
+[`hp.safe r rs`](../tungsten-satori/prelude/log/insertion.sat).
+If it fails, [`hp.explain r rs`](../tungsten-satori/prelude/log/insertion_trace.sat)
 returns a conflict which `phx.check (r :: rs)` can verify. The
 first index is zero, the incoming constraint. All three indices
 refer to this particular branch in its current order. The trace
 inside the certificate uses local positions in that triple.
 For a branch of unknown feasibility, use `phx.search` or
-[`phx.shrink`](../tungsten-satori/prelude/log_helly_shrink.sat)
+[`phx.shrink`](../tungsten-satori/prelude/log/helly_shrink.sat)
 on a checked ordinary refutation.
 
 **Limits.** [Finite planar Helly](../tungsten-satori/prelude/plane_helly.sat)
 works for strict and weak constraints. Three rows suffice for
 emptiness, absence of an infinite vertical fiber and absence of
 interior. Ruling out infinitely many first coordinates can require
-[four rows](../tungsten-satori/prelude/log_helly_sharp.sat).
+[four rows](../tungsten-satori/prelude/log/helly_sharp.sat).
 The incremental compiler tests ordered pairs with repetition at
 each insertion. Pruning helps when prefixes become impossible.
 An expression with many live alternatives can still grow exponentially.
@@ -2405,8 +2405,8 @@ An expression with many live alternatives can still grow exponentially.
 #### Learning and merging conflicts
 
 Save the contradictions from one search with
-[`mlp.cache`](../tungsten-satori/prelude/log_monomial_learn.sat).
-[`lcf.merge`](../tungsten-satori/prelude/log_learn_merge.sat)
+[`mlp.cache`](../tungsten-satori/prelude/log/monomial_learn.sat).
+[`lcf.merge`](../tungsten-satori/prelude/log/learn_merge.sat)
 combines independent caches, dropping invalid and redundant
 entries. Use `mlp.cached` or `mlp.cached_count` with the result.
 
@@ -2435,17 +2435,17 @@ one that lower bound is missing, so the solver calls the ordinary
 insertion test on xy < 2. The other contradiction, for xy < 1,
 uses the lower bounds on x and y that both arities share.
 
-**Cache format.** Each [`lcf.Cut`](../tungsten-satori/prelude/log_learn_cut.sat)
+**Cache format.** Each [`lcf.Cut`](../tungsten-satori/prelude/log/learn_cut.sat)
 contains three actual rows, possibly repeated, and a trace local
 to them. `lcf.check` validates the size, indices, elimination
-steps and scalar contradiction. The [row matcher](../tungsten-satori/prelude/log_domination.sat)
+steps and scalar contradiction. The [row matcher](../tungsten-satori/prelude/log/domination.sat)
 compares signed exponents and normalized ratios. It accepts a
 tighter bound and distinguishes strict from weak inequalities.
 A miss says nothing about feasibility.
 
 **Measuring reuse.** For a monomial rule, `mlp.learn` returns
 the surviving branches in `.xs` and the updated cache and
-counters in `.book`. The [scan](../tungsten-satori/prelude/log_learn_scan.sat)
+counters in `.book`. The [scan](../tungsten-satori/prelude/log/learn_scan.sat)
 increments `hits` when a conflict blocks an insertion and `tests`
 when it runs `hp.safe`. These counters exclude lookup, trace
 generation and replay costs. Cache matching can add overhead
@@ -2460,7 +2460,7 @@ before matching them.
 #### Minimum refutations
 
 How many inequalities from a rule suffice to explain a failed
-test? [`mlp.minimize`](../tungsten-satori/prelude/log_monomial_minimum.sat)
+test? [`mlp.minimize`](../tungsten-satori/prelude/log/monomial_minimum.sat)
 returns a candidate for each branch. Check the list with
 `mlp.min_check` before interpreting its cost. It rejects
 unsupported rules and requires one valid minimum certificate
@@ -2493,24 +2493,24 @@ out a two-dimensional region.
   `mlp.clauses f False`. An equality contributes two inequalities.
   The arity box stays fixed and costs zero. The trace uses
   positions in the box followed by the selected rows.
-* [`mnc.least`](../tungsten-satori/prelude/log_min_total.sat)
+* [`mnc.least`](../tungsten-satori/prelude/log/min_total.sat)
   minimizes the sum of row counts with the same branches.
   Each repeated occurrence in a different branch costs another
   row. This leaves the Boolean formula and its expansion fixed.
   A different optimal certificate may select different positions.
 * For a single conjunction, use `mnc.search` and `mnc.check`.
-  [`mnc.test_bound`](../tungsten-satori/prelude/log_small_core.sat)
+  [`mnc.test_bound`](../tungsten-satori/prelude/log/small_core.sat)
   and `mnc.sharp` give exact worst cases of three rows for
   `pg_some`, four for `pg_many` and three for `pg_area`.
   Both traces of a failed infinitude test use the same selection.
   For custom fixed assumptions use `mnc.focus` and `mnc.within`.
 * The checker replays smaller subsets to establish optimality.
   This extra work is optional. Use `mlp.reject` for ordinary
-  refutations. [`mnc.export`](../tungsten-satori/prelude/log_min_conflict.sat)
+  refutations. [`mnc.export`](../tungsten-satori/prelude/log/min_conflict.sat)
   converts a checked `pg_some` result from `mnc.check` to a
   three-slot cache cut with exactly the same distinct rows.
 
-For any positive number of branches, [`mlp.bound_iff`](../tungsten-satori/prelude/log_min_sharp.sat)
+For any positive number of branches, [`mlp.bound_iff`](../tungsten-satori/prelude/log/min_sharp.sat)
 proves that multiplying the per-branch bound by the number of
 branches gives the least uniform bound. For example, x = y and
 xy = 3 pin both rates to √3 inside either arity region. Removing
@@ -2547,7 +2547,7 @@ Reading the printed lists in bracket notation gives
 Positions start at zero in each expanded branch. An explanation
 contains one list of positions per branch.
 
-* [`mlp.options`](../tungsten-satori/prelude/log_monomial_ties.sat)
+* [`mlp.options`](../tungsten-satori/prelude/log/monomial_ties.sat)
   gives the possible selections for each branch of a ready rule.
   `mlp.all_min` constructs every combination. Use `mlp.ways` to
   count them without materializing the product. `mlp.twins`
@@ -2558,15 +2558,15 @@ contains one list of positions per branch.
   positions selected by q. Both return false for a missing
   branch, a passing test or an unsupported rule. Check
   `mlp.ready` before drawing spectral conclusions from a zero count.
-* [`mlp.all_complete`](../tungsten-satori/prelude/log_monomial_ties.sat)
+* [`mlp.all_complete`](../tungsten-satori/prelude/log/monomial_ties.sat)
   gives every accepted certificate exactly one representative.
   Position order within a branch and different local traces do
   not change the count. Distinct positions holding identical
   inequalities remain different choices. Use `mlp.rebuild` on a
   vector from `mlp.all_min`, then check with `mlp.min_check`.
-* For a single conjunction, [`mnc.ties`](../tungsten-satori/prelude/log_optima.sat)
+* For a single conjunction, [`mnc.ties`](../tungsten-satori/prelude/log/optima.sat)
   returns `[]` when the test passes and `[[]]` when the background
-  alone refutes it. [`mnc.forced`](../tungsten-satori/prelude/log_essential.sat)
+  alone refutes it. [`mnc.forced`](../tungsten-satori/prelude/log/essential.sat)
   lists required positions. `mnc.required` checks a row value
   across all copies. `mnc.deletion` proves that removing a group
   meeting every optimum restores the test or increases the
@@ -2574,9 +2574,9 @@ contains one list of positions per branch.
 
 #### Direct access to minimum explanations
 
-Use [`mlp.seek`](../tungsten-satori/prelude/log_min_access.sat)
+Use [`mlp.seek`](../tungsten-satori/prelude/log/min_access.sat)
 to inspect one explanation, `mlp.fetch` to construct its certificate
-and [`mlp.rank`](../tungsten-satori/prelude/log_min_rank.sat) to
+and [`mlp.rank`](../tungsten-satori/prelude/log/min_rank.sat) to
 find a checked certificate's position. Each operation returns
 a singleton list on success and `[]` on failure.
 
@@ -2652,23 +2652,23 @@ uses row 0 in branch 0 and row 1 in branch 1. Every survivor uses
 that second row, so the third result is `True`. The first
 survivor has local index 0 and original index 1.
 
-* [Validation](../tungsten-satori/prelude/log_pin.sat) distinguishes
+* [Validation](../tungsten-satori/prelude/log/pin.sat) distinguishes
   an invalid position from conflicting requirements on a valid
   position. Check `mcf.valid f cs` to tell the cases apart.
   Both give zero results.
-* [Filtering](../tungsten-satori/prelude/log_pin_family.sat)
+* [Filtering](../tungsten-satori/prelude/log/pin_family.sat)
   preserves the original order and the original minimum cost.
   A larger certificate cannot qualify by meeting the pins.
   A positive count implies failure of the size test at every
   positive scale. A zero count can simply mean that the pins
   eliminated all the minimum explanations.
-* [Lookup](../tungsten-satori/prelude/log_pin_access.sat) and
-  [ranking](../tungsten-satori/prelude/log_pin_rank.sat) use local
+* [Lookup](../tungsten-satori/prelude/log/pin_access.sat) and
+  [ranking](../tungsten-satori/prelude/log/pin_rank.sat) use local
   indices. For a valid query, pass the factors in either direction
   to [`mrf.translate`](../tungsten-satori/prelude/core_reindex.sat)
   to switch between local and original indices. A filtered-out
   choice has no local index and returns `[]`.
-* [`mcf.split`](../tungsten-satori/prelude/log_pin_split.sat) proves
+* [`mcf.split`](../tungsten-satori/prelude/log/pin_split.sat) proves
   that the counts with a legal row required and excluded sum to
   the current count. `mcf.forced` requires at least one survivor.
 
@@ -2710,24 +2710,24 @@ on x. The original minimum is `[1]`. Excluding row 0 leaves
 contradicts row 2, which says y < x. The replay example supplies
 the second pair in reverse order and recovers index 1.
 
-* [`mpr.solve`](../tungsten-satori/prelude/log_reopt.sat) returns
+* [`mpr.solve`](../tungsten-satori/prelude/log/reopt.sat) returns
   a singleton list of certificates for all branches or `[]`.
   `mpr.accept` replays a supplied certificate list and verifies
   the minimum. Use `mcf.valid f cs` to check support and positions.
   Invalid input and a valid request with no feasible refutation
   both yield `[]`. A successful price always has one entry.
-* [`mpr.increase`](../tungsten-satori/prelude/log_reopt.sat)
+* [`mpr.increase`](../tungsten-satori/prelude/log/reopt.sat)
   characterizes the price change. Given an accepted constrained
   proof, the cost rises exactly when `mcf.count` is zero.
-* [`mpr.count`](../tungsten-satori/prelude/log_reopt_family.sat),
-  [`mpr.fetch`](../tungsten-satori/prelude/log_reopt_access.sat)
-  and [`mpr.rank`](../tungsten-satori/prelude/log_reopt_rank.sat)
+* [`mpr.count`](../tungsten-satori/prelude/log/reopt_family.sat),
+  [`mpr.fetch`](../tungsten-satori/prelude/log/reopt_access.sat)
+  and [`mpr.rank`](../tungsten-satori/prelude/log/reopt_rank.sat)
   operate on the new local choices. Each branch lists required
   positions first in source order, then additional positions.
   The last branch varies fastest. Recompute ranks after changing
   constraints.
 
-The [local proof](../tungsten-satori/prelude/log_residual.sat)
+The [local proof](../tungsten-satori/prelude/log/residual.sat)
 bounds the number of additional rows by three for `pg_some` and
 `pg_area` and four for `pg_many`. All required positions still
 count towards the price. The [tests](../tungsten-satori/spec/log_reopt_spec.sat)
@@ -2765,21 +2765,21 @@ The first two results give price `[2]` and positions `[[[1,2]]]`.
 Changing the price of row 0 gives `[[0],[1],[2],[2],[2]]`.
 At cost 2 the row is optional, so `must` is false and `can` is true.
 
-* [`mpw.price`](../tungsten-satori/prelude/log_weighted.sat) uses
+* [`mpw.price`](../tungsten-satori/prelude/log/weighted.sat) uses
   `[]` for an invalid input or an infeasible refutation and `[0]`
   for a free proof. Pass a list of `mcf.yes` and `mcf.no` pins before
   the cost function. The box stays free. With unit costs the price
   and the acceptance test coincide with those of `mpr`.
-* [`mpw.accept`](../tungsten-satori/prelude/log_weighted.sat)
+* [`mpw.accept`](../tungsten-satori/prelude/log/weighted.sat)
   checks a certificate list using the supplied costs. Rebuild a
   proposed vector with `mlp.rebuild` and check that its projected
   positions equal the entire input vector. `mpw.rebuild_iff` proves
   this pair of checks equivalent to optimality. A vector with extra
   branches can be truncated by reconstruction.
-* [`mpw.possible` and `mpw.forced`](../tungsten-satori/prelude/log_weight_pins.sat)
+* [`mpw.possible` and `mpw.forced`](../tungsten-satori/prelude/log/weight_pins.sat)
   ask whether some or all cheapest proofs use a row. Both return
   false when there is no admissible refutation.
-* [`mpw.profile`](../tungsten-satori/prelude/log_reprice.sat)
+* [`mpw.profile`](../tungsten-satori/prelude/log/reprice.sat)
   computes the price A with the row required at weight zero and
   the price B with the row forbidden. For a valid position,
   `mpw.quote` returns the cheaper of A+k and B, ignoring infeasible
@@ -2801,12 +2801,12 @@ exercise both kinds of tie.
 Import `dyadic_fiber_optimum`. Fix any old point H and write
 W = H(wire). For an extension G let x = G(ap) and y = G(bp).
 
-* [`db.budget_iff`](../tungsten-satori/prelude/dyadic_fiber_frontier.sat)
+* [`db.budget_iff`](../tungsten-satori/prelude/dyadic/fiber_frontier.sat)
   gives an extension with x ≤ a and y ≤ b exactly for a,b ≥ 0
   with W ≤ a+b. `db.pareto_iff` characterizes the undominated
   extensions by x+y = W. Every nonnegative pair on this segment
   is attained with the same H.
-* [`db.minimax`](../tungsten-satori/prelude/dyadic_fiber_optimum.sat)
+* [`db.minimax`](../tungsten-satori/prelude/dyadic/fiber_optimum.sat)
   minimizes max(ux,vy) for positive real u,v. The minimum is
   uvW/(u+v), attained precisely at x = vW/(u+v), y = uW/(u+v).
   The coordinates are unique. Other values of G may remain
@@ -2818,25 +2818,25 @@ W = H(wire). For an extension G let x = G(ap) and y = G(bp).
 Import `dyadic_fiber_ceiling`. Keep the full old point H fixed.
 Let W = H(wire), x = G(ap) and y = G(bp).
 
-* [`db.pair_at_iff`](../tungsten-satori/prelude/dyadic_fiber_pair.sat)
+* [`db.pair_at_iff`](../tungsten-satori/prelude/dyadic/fiber_pair.sat)
   characterizes exact attainment at positive scale. A missing pair
   has a witness with one balanced target, a finite supply, a proof
   of the original modular order, and a strict inequality in the
   opposite direction at the proposed prices. The order proof remains
   a mathematical obligation. At scale zero only (0,0) occurs.
-* [`db.excess_ceiling`](../tungsten-satori/prelude/dyadic_fiber_ceiling.sat)
+* [`db.excess_ceiling`](../tungsten-satori/prelude/dyadic/fiber_ceiling.sat)
   gives a largest value of x+y−W among the extensions. It lies between
   zero and s log 7−2W. [Seven trilinear products](../tungsten-satori/prelude/matrix_seven.sat)
-  decompose the triangle of binary wires. The [rank proof](../tungsten-satori/prelude/dyadic_triangle_seven.sat)
+  decompose the triangle of binary wires. The [rank proof](../tungsten-satori/prelude/dyadic/triangle_seven.sat)
   transfers to all powers and every arity. In multiplicative coordinates
   this gives V(ap)V(bp)V(ab) ≤ 7.
-* [`db.relative_iff`](../tungsten-satori/prelude/dyadic_fiber_gap.sat)
+* [`db.relative_iff`](../tungsten-satori/prelude/dyadic/fiber_gap.sat)
   covers any enlarged tensors X,Y. For s > 0, every extension satisfies
   G(X)−G(Y) < z exactly when there is a product M and a sum of products P
   in lifted old tensors, with positive integer multiplicities, such that
   X⊗M ≤ Y⊗P and P(H) < exp(z/s) M(H). Evaluate each old factor T
   at exp(H(T)/s) and form the sums after lifting.
-  [`db.relative_weak`](../tungsten-satori/prelude/dyadic_fiber_gap.sat)
+  [`db.relative_weak`](../tungsten-satori/prelude/dyadic/fiber_gap.sat)
   tests a weak bound by requiring such certificates for every positive slack.
 
 With old wire rate 2 the rates (15/8,15/8) violate the product
@@ -2849,24 +2849,24 @@ and an explicit relative certificate.
 
 Import `dyadic_anchor`. Set L = s log 2 and keep s > 0. Along with
 the endpoints a and b, suppose the old support has d > 0 ordinary
-sites. For any one of them, c, [`db.anchor_pair`](../tungsten-satori/prelude/dyadic_anchor_insertion.sat)
+sites. For any one of them, c, [`db.anchor_pair`](../tungsten-satori/prelude/dyadic/anchor_insertion.sat)
 gives an extension with G(cp) = 0 and
 
     (G(ap), G(bp)) = (H(ac), H(bc)).
 
 The proof swaps b with c, inserts along ac, and undoes the swap.
-[`db.unswap_extension`](../tungsten-satori/prelude/dyadic_fiber_relabel.sat)
+[`db.unswap_extension`](../tungsten-satori/prelude/dyadic/fiber_relabel.sat)
 restores the value of every lifted old tensor.
 
 Write S for the maximum of G(ap)+G(bp) over extensions of H.
-[`db.fiber_bounds`](../tungsten-satori/prelude/dyadic_anchor.sat)
+[`db.fiber_bounds`](../tungsten-satori/prelude/dyadic/anchor.sat)
 places S between explicit bounds
 
     max(W, 2(L−W)/d, 2L/(d+1)) ≤ S ≤ min(2L, s log 7−W).
 
 Thus (d+1)W < 2L guarantees a point strictly above the insertion segment.
 For W = 0 every attainable pair is diagonal. Every (x,x) with
-0 ≤ x ≤ L/d occurs. For d = 1 this is the [exact interval](../tungsten-satori/prelude/dyadic_anchor_fiber.sat).
+0 ≤ x ≤ L/d occurs. For d = 1 this is the [exact interval](../tungsten-satori/prelude/dyadic/anchor_fiber.sat).
 At every d > 0 some H with W = 0 realizes the whole interval [0,L].
 For each W < L in [0,L], `db.above_examples` supplies some H at
 that W with excess 2(L−W). The maximum for general H remains open.
@@ -2880,23 +2880,23 @@ certificate failure at equality.
 
 Import `dyadic_triangle_solver`. Fix an old point H at scale s > 0,
 write L = s log 2 and W = H(wire), and let d count ordinary sites.
-[The cycle argument](../tungsten-satori/prelude/dyadic_cycle_bound.sat)
+[The cycle argument](../tungsten-satori/prelude/dyadic/cycle_bound.sat)
 gives an extension G agreeing with H on every old tensor. Its spoke
 sum G(ap) + G(bp) is at least 2L − W for d = 1 and at least 2L/d
 for d ≥ 2. Thus `db.above_small_arity` gives strict excess for
 every H with W < L when d is 1 or 2. For d ≥ 3, `db.above_cycle`
 suffices when dW < 2L. These are lower bounds on the maximum.
 
-[Weight filtering](../tungsten-satori/prelude/dyadic_face_order.sat)
+[Weight filtering](../tungsten-satori/prelude/dyadic/face_order.sat)
 turns a minimum-weight restriction into a modular comparison.
-[Applying it to a cycle](../tungsten-satori/prelude/dyadic_cycle_order.sat)
+[Applying it to a cycle](../tungsten-satori/prelude/dyadic/cycle_order.sat)
 gives two diagonal factors for four bundles of wires, with a constant
 two-bit overhead per bundle. Folding two adjacent sites gives
-[the three-site bound](../tungsten-satori/prelude/dyadic_triangle_floor.sat)
+[the three-site bound](../tungsten-satori/prelude/dyadic/triangle_floor.sat)
 2L ≤ x + y + z for the three log prices at d = 0.
 
 Use `dnet.Word.mk m a b c` for m copies of ap^a bp^b ab^c.
-[The solver](../tungsten-satori/prelude/dyadic_triangle_solver.sat)
+[The solver](../tungsten-satori/prelude/dyadic/triangle_solver.sat)
 tests whether supply Y covers target X in `db.newBelow d`.
 
 ```text
@@ -2907,11 +2907,11 @@ tests whether supply Y covers target X in `db.newBelow d`.
 The answers are `dnet_yes` and 48. Use `db.triangle_yes` and
 `db.triangle_no` to turn definite results into proofs. For positive
 multiplicities, compare m·2^(a+b), m·2^(a+c), m·2^(b+c) and, if
-d > 0, m itself. [These tests are exact](../tungsten-satori/prelude/dyadic_triangle_comparison.sat)
+d > 0, m itself. [These tests are exact](../tungsten-satori/prelude/dyadic/triangle_comparison.sat)
 when at least one exponent of X is ≤ its counterpart in Y or X.m ≥ Y.m.
 Otherwise the solver also tries paying seven units per missing triangle.
 `dnet_unknown` leaves the comparison open and also covers zero counts.
-[Modular subrank](../tungsten-satori/prelude/dyadic_triangle_subrank.sat)
+[Modular subrank](../tungsten-satori/prelude/dyadic/triangle_subrank.sat)
 is the minimum of the tested dimensions. The
 [regressions](../tungsten-satori/spec/dyadic_triangle_solver_spec.sat)
 include a spurious cycle match, equality cases and all three outcomes.
@@ -2919,7 +2919,7 @@ include a spurious cycle match, equality cases and all three outcomes.
 #### Strict extension and book graphs
 
 Import `dyadic_book_frontier`. For **every** fixed old point H with
-W = H(wire) < L = s log 2, [`db.above_unsaturated`](../tungsten-satori/prelude/dyadic_strict_extension.sat)
+W = H(wire) < L = s log 2, [`db.above_unsaturated`](../tungsten-satori/prelude/dyadic/strict_extension.sat)
 produces an extension G with G(ap) + G(bp) > W. It agrees with H on
 every old tensor. For d ≥ 2 the same witness in `db.detour_extension`
 achieves both the cycle bound and excess at least (L−W)/(d−1).
@@ -2927,9 +2927,9 @@ achieves both the cycle bound and excess at least (L−W)/(d−1).
 with wire rate below two. For W = L, every extension splits W exactly
 by [the full-price theorem](#full-price-extensions-and-triangle-comparisons).
 
-The [three-weight filter](../tungsten-satori/prelude/dyadic_additive_order.sat)
+The [three-weight filter](../tungsten-satori/prelude/dyadic/additive_order.sat)
 uses two copy indices to enforce an additive weight equality. The
-[path comparison](../tungsten-satori/prelude/dyadic_path_supply.sat)
+[path comparison](../tungsten-satori/prelude/dyadic/path_supply.sat)
 adds an ordinary site to a diagonal containing a and b while retaining
 an independent ab wire. Each added site therefore costs at most
 H(ai) + H(bi) − W.
@@ -2937,7 +2937,7 @@ H(ai) + H(bi) − W.
 In `db.book d k b`, each of the d two-edge paths from a to b carries
 k binary wires per edge. There are also b direct wires. The target
 `db.diagonal_wire q t` consists of q full binary diagonals and t direct
-wires. The [solver](../tungsten-satori/prelude/dyadic_book_solver.sat)
+wires. The [solver](../tungsten-satori/prelude/dyadic/book_solver.sat)
 tests their joint extraction in the modular order.
 
 ```text
@@ -2949,19 +2949,19 @@ tests their joint extraction in the modular order.
 
 These give `dnet_yes`, `dnet_unknown`, `dnet_no` and 4. Use `db.book_yes`
 or `db.book_no` for a proof. The test is complete when d ≤ 2, q ≤ k
-or t ≤ b. [Modular subrank](../tungsten-satori/prelude/dyadic_book_subrank.sat)
+or t ≤ b. [Modular subrank](../tungsten-satori/prelude/dyadic/book_subrank.sat)
 is exactly 2 raised to `dbook.bits d k b`. At d ≥ 2 one
-[comparison per arity](../tungsten-satori/prelude/dyadic_book_frontier.sat)
+[comparison per arity](../tungsten-satori/prelude/dyadic/book_frontier.sat)
 would settle all the remaining cases if true.
 [Tests](../tungsten-satori/spec/dyadic_book_solver_spec.sat) cover the
 filter, all three results, zero counts and sharp thresholds.
 
 #### Two weight tests on three paths
 
-Import `dyadic_bridge_frontier`. The [weight filter](../tungsten-satori/prelude/dyadic_weight_order.sat)
+Import `dyadic_bridge_frontier`. The [weight filter](../tungsten-satori/prelude/dyadic/weight_order.sat)
 works with a finite list of local natural weights and an additive rule
 for deciding which grades survive. Several weights can use the same site.
-The [three-path construction](../tungsten-satori/prelude/dyadic_bridge_supply.sat)
+The [three-path construction](../tungsten-satori/prelude/dyadic/bridge_supply.sat)
 uses ten weights at five sites. Its second test has a sign guarantee only
 when the first test is an equality.
 
@@ -2973,10 +2973,10 @@ when the first test is an equality.
 
 These give `dnet_yes`, `dnet_no` and `dnet_unknown`.
 Use `db.bridge_yes` or `db.bridge_no` to obtain a proof. The
-[refinement](../tungsten-satori/prelude/dyadic_bridge_solver.sat)
+[refinement](../tungsten-satori/prelude/dyadic/bridge_solver.sat)
 preserves every previous decision. For d = 3 it is complete when
 2q ≤ 3k and also proves feasibility for larger q satisfying the cuts
-and 3q+t ≤ 6k+b. The [sharpness theorem](../tungsten-satori/prelude/dyadic_bridge_frontier.sat)
+and 3q+t ≤ 6k+b. The [sharpness theorem](../tungsten-satori/prelude/dyadic/bridge_frontier.sat)
 reduces necessity of that last inequality to an existence question
 about one spectral point. The signed maps below settle that question.
 [Tests](../tungsten-satori/spec/dyadic_bridge_solver_spec.sat)
@@ -2984,7 +2984,7 @@ include actual inputs eliminated by each of the two tests.
 
 #### Signed maps on three paths
 
-Import `dyadic_linear_minimum`. The [three-path theorem](../tungsten-satori/prelude/dyadic_three_paths.sat)
+Import `dyadic_linear_minimum`. The [three-path theorem](../tungsten-satori/prelude/dyadic/three_paths.sat)
 gives two full binary diagonals and one independent endpoint wire from
 one layer in the modular order. It proves the minimum path price at
 each allowed wire price is 2L + W and excludes the proposed
@@ -2999,12 +2999,12 @@ q ≤ 2k and q+t ≤ 3k+b are necessary and sufficient when d = 3.
 
 These give `dnet_yes`, `dnet_no` and `dnet_unknown`.
 Use `db.linear_yes` or `db.linear_no` for a proof. The new
-[solver](../tungsten-satori/prelude/dyadic_linear_solver.sat)
+[solver](../tungsten-satori/prelude/dyadic/linear_solver.sat)
 is complete through three paths and preserves the previous decisions.
 
-[Interpolation](../tungsten-satori/prelude/dyadic_linear_interpolation.sat)
+[Interpolation](../tungsten-satori/prelude/dyadic/linear_interpolation.sat)
 provides two signed sums that cancel entries before the weight test.
-The [rounding theorem](../tungsten-satori/prelude/dyadic_last_window.sat)
+The [rounding theorem](../tungsten-satori/prelude/dyadic/last_window.sat)
 `dwf.pointwise` lets the final site use arbitrary real coefficients.
 Each other entry must have some dyadic height. The proof supplies
 the uniform bound and the required precision after taking powers.
@@ -3013,10 +3013,10 @@ both cancellation and removal by the weight test.
 
 #### Complete comparison for any number of paths
 
-Import `dyadic_cut_solver`. The [exact criterion](../tungsten-satori/prelude/dyadic_book_exact.sat)
+Import `dyadic_cut_solver`. The [exact criterion](../tungsten-satori/prelude/dyadic/book_exact.sat)
 for `db.oldBelow d (db.diagonal_wire q t) (db.book d k b)` is
 q+t ≤ dk+b and either d = 0 or q ≤ 2k. At d = 0 the two targets
-are both endpoint wires. The [solver](../tungsten-satori/prelude/dyadic_cut_solver.sat)
+are both endpoint wires. The [solver](../tungsten-satori/prelude/dyadic/cut_solver.sat)
 returns yes or no on every input, including all previous unknowns.
 For example, the following checks succeed.
 
@@ -3028,12 +3028,12 @@ For example, the following checks succeed.
   exact db.cut_no 4 1 0 2 3 (by decide)
 ```
 
-In the asymptotic modular order [two binary diagonals](../tungsten-satori/prelude/dyadic_submodular.sat)
+In the asymptotic modular order [two binary diagonals](../tungsten-satori/prelude/dyadic/submodular.sat)
 on supports P and Q sharing an active site supply a diagonal
 on their union and an independent diagonal on their intersection.
 The proof uses a single signed interpolation sum. The resulting
-submodularity bound and [four-site cycles](../tungsten-satori/prelude/dyadic_any_cycle.sat)
-bound every pair of [prefix increments](../tungsten-satori/prelude/dyadic_diagonal_increments.sat).
+submodularity bound and [four-site cycles](../tungsten-satori/prelude/dyadic/any_cycle.sat)
+bound every pair of [prefix increments](../tungsten-satori/prelude/dyadic/diagonal_increments.sat).
 At positive scale and d > 0 the sharp minimum total path price
 at wire price W is 2L + (d−2)W. Every given old point has an
 extension with d times its excess at least 2(L−W).
@@ -3051,10 +3051,10 @@ counts u, v, t plus c(j) copies of each binary diagonal j < n.
 Each diagonal includes both endpoints and every middle site
 i with P(j,i). Pages may overlap, repeat or use no middle sites.
 
-[Every bipartition](../tungsten-satori/prelude/dyadic_fan_together.sat)
+[Every bipartition](../tungsten-satori/prelude/dyadic/fan_together.sat)
 must have at least as much supply as demand across it, counting
 a crossing diagonal just once per copy. This suffices. The
-[exact test](../tungsten-satori/prelude/dyadic_fan_exact.sat) checks
+[exact test](../tungsten-satori/prelude/dyadic/fan_exact.sat) checks
 
 * t + ∑ c + ∑ (u+v) ≤ k + ∑ min(a+v,b+u), and
 * u(i) + v(i) + ∑_{j with P(j,i)} c(j) ≤ a(i) + b(i) for every i < d.
@@ -3070,7 +3070,7 @@ two overlapping pages and two direct wires.
 #eval db.fan_decide 3 (fun i => i+1) (fun i => 2) 1 (fun i => 1) (fun i => 0) 2 2 (fun j i => i ≤ j) (fun j => 1)
 ```
 
-The [profile theorem](../tungsten-satori/prelude/dyadic_profile_support.sat)
+The [profile theorem](../tungsten-satori/prelude/dyadic/profile_support.sat)
 tests real linear price margins with signed arm weights, nonnegative
 page demands and nonnegative margin. [Tests](../tungsten-satori/spec/dyadic_fan_solver_spec.sat)
 include a target with more wires than the source on one arm.
@@ -3084,26 +3084,26 @@ Here P(j) names the **entire** support. The A endpoint is d+1,
 B is d, and the middle sites are 0 through d−1. A support can
 omit both endpoints.
 
-* [Cut points](../tungsten-satori/prelude/dyadic_cut_point.sat)
+* [Cut points](../tungsten-satori/prelude/dyadic/cut_point.sat)
   price all nonempty diagonals simultaneously by their crossing
-  indicators times s log 2. [Star bounds](../tungsten-satori/prelude/dyadic_support_star.sat)
+  indicators times s log 2. [Star bounds](../tungsten-satori/prelude/dyadic/support_star.sat)
   allow a center outside the requested support.
-* [Exact comparison](../tungsten-satori/prelude/dyadic_hyperfan_exact.sat)
+* [Exact comparison](../tungsten-satori/prelude/dyadic/hyperfan_exact.sat)
   holds when every request uses at least two active sites and the
   requests omitting at least one endpoint are pairwise disjoint
   on the middle sites. All requests containing both endpoints
   may overlap freely. The result is in the old asymptotic modular order.
-* [Fractional allocations](../tungsten-satori/prelude/dyadic_fractional_cover.sat)
+* [Fractional allocations](../tungsten-satori/prelude/dyadic/fractional_cover.sat)
   give sufficient conditions without any disjointness assumption.
-  The [fast solver](../tungsten-satori/prelude/dyadic_hyperfan_solver.sat)
+  The [fast solver](../tungsten-satori/prelude/dyadic/hyperfan_solver.sat)
   uses `db.hyperfan_decide d a b k u v t n P c`. Use `db.hyperfan_yes`
   and `db.hyperfan_no` to turn definite answers into proofs.
-* [Optional search](../tungsten-satori/prelude/dyadic_hyperfan_search.sat)
+* [Optional search](../tungsten-satori/prelude/dyadic/hyperfan_search.sat)
   uses `db.hyperfan_search` with a leading bound B. It can try B^n
   tuples of weights and 2^d separating cuts. A result of
-  `dnet_unknown` leaves the comparison open. [Refinement](../tungsten-satori/prelude/dyadic_hyperfan_refinement.sat)
+  `dnet_unknown` leaves the comparison open. [Refinement](../tungsten-satori/prelude/dyadic/hyperfan_refinement.sat)
   preserves definite results as B increases.
-* Import `dyadic_singleton_removal` to [remove singletons](../tungsten-satori/prelude/dyadic_singleton_removal.sat)
+* Import `dyadic_singleton_removal` to [remove singletons](../tungsten-satori/prelude/dyadic/singleton_removal.sat)
   of zero price before testing. [Regression proofs](../tungsten-satori/spec/dyadic_hyperfan_solver_spec.sat)
   cover both kinds of improvement over the fast solver.
 
@@ -3117,7 +3117,7 @@ The request f comes first and the supply g second.
 
 * `db.graph4_decide f g` gives a total answer for
   `db.oldBelow d (db.graph4 v f) (db.graph4 v g)`.
-  [Seven cuts suffice](../tungsten-satori/prelude/dyadic_graph_four.sat).
+  [Seven cuts suffice](../tungsten-satori/prelude/dyadic/graph_four.sat).
 * `db.graph5_decide f g` returns yes if every five-point
   pseudometric prices the request below or equal to the supply.
   [The finite test](../tungsten-satori/prelude/five_metric_tests.sat)
@@ -3125,9 +3125,9 @@ The request f comes first and the supply g second.
   K(2,3). A failed cut gives no. If the cuts pass and an extra
   distance fails, the result is unknown. The proofs
   `db.graph5_yes` and `db.graph5_no` certify the two definite results.
-* [Price transport](../tungsten-satori/prelude/dyadic_graph_transport.sat)
+* [Price transport](../tungsten-satori/prelude/dyadic/graph_transport.sat)
   applies to any number of distinct labels. For fixed d and five
-  labels, [the criterion](../tungsten-satori/prelude/dyadic_graph_criterion.sat)
+  labels, [the criterion](../tungsten-satori/prelude/dyadic/graph_criterion.sat)
   equates completeness of the cut test with a single open conversion.
   It would turn the six cross edges into the four within-part edges.
   [Regression proofs](../tungsten-satori/spec/dyadic_graph_solver_spec.sat)
@@ -3138,14 +3138,14 @@ The request f comes first and the supply g second.
 Import `dyadic_graph_rank_solver` and evaluate
 `db.graph_rank_decide f g` with the same edge counts as above.
 Supply `3 ≤ d`, `five.Inside d v` and `five.Distinct 5 v` to
-[`db.graph_rank_yes`](../tungsten-satori/prelude/dyadic_graph_rank_solver.sat)
+[`db.graph_rank_yes`](../tungsten-satori/prelude/dyadic/graph_rank_solver.sat)
 to turn a positive answer into an old tensor comparison.
 `db.graph_rank_no` needs only the two placement hypotheses.
 
 For the six edges across each 2+3 split let A be their total
 price, W the price inside the pair and Z the perimeter on the
 remaining three vertices. At scale one the spectral prices obey
-[2 log 2 + W ≤ A and Z ≤ log 7](../tungsten-satori/prelude/dyadic_graph_limits.sat).
+[2 log 2 + W ≤ A and Z ≤ log 7](../tungsten-satori/prelude/dyadic/graph_limits.sat).
 The [finite characterization](../tungsten-satori/prelude/five_rank_characterization.sat)
 is exact for pseudometrics satisfying those bounds. Its
 [implementation](../tungsten-satori/prelude/five_rank_network.sat)
@@ -3157,14 +3157,14 @@ The [regressions](../tungsten-satori/spec/dyadic_graph_rank_solver_spec.sat)
 include a new positive comparison with seven copies of each
 triangle edge and eleven of the disjoint wire. The supply has
 seven wires from each triangle vertex to one endpoint and
-fourteen to the other. [Arity reduction](../tungsten-satori/prelude/dyadic_idle_graph.sat)
+fourteen to the other. [Arity reduction](../tungsten-satori/prelude/dyadic/idle_graph.sat)
 also makes a single pentagon on labels 0 through 4 equivalent
 to cut completeness on five distinct labels at every d ≥ 3.
 
 #### Triangle powers and direct sums on five sites
 
 Import `dyadic_graph_sum_solver` and evaluate `db.graph_sum_decide f g`.
-Use [db.graph_sum_yes and db.graph_sum_no](../tungsten-satori/prelude/dyadic_graph_sum_solver.sat)
+Use [db.graph_sum_yes and db.graph_sum_no](../tungsten-satori/prelude/dyadic/graph_sum_solver.sat)
 with the same placements as the rank solver. A failed cut gives no.
 Otherwise let b be the smallest surplus of supply over request on
 any cut. Let R be the largest surplus on a two-vertex cut minus
@@ -3173,11 +3173,11 @@ yes if 3R ≤ 4b and unknown otherwise. This [integer test](../tungsten-satori/p
 preserves every definite answer of the rank solver. It avoids
 raising integers to powers that depend on the edge counts.
 
-The [direct sum](../tungsten-satori/prelude/dyadic_sum_algorithm.sat)
+The [direct sum](../tungsten-satori/prelude/dyadic/sum_algorithm.sat)
 places a two-edge path of sizes 4 and 4 and a separate wire of
 size 8 below a diagonal of size 17 in the asymptotic modular
 order. This improves the bound on Z to 13 log(2)/5 at scale one.
-With [dyadic_sum_extensions](../tungsten-satori/prelude/dyadic_sum_extensions.sat),
+With [dyadic_sum_extensions](../tungsten-satori/prelude/dyadic/sum_extensions.sat),
 `db.triangle_batch` compares five copies of the triangle with
 thirteen binary diagonals, and `db.sum_ceiling` bounds the maximum
 excess over a fixed old spectral point.
@@ -3191,25 +3191,25 @@ pentagon still returns unknown.
 
 Use `db.alphabet k P` with k positive for a diagonal of size k
 supported on the active sites satisfying P. Import
-[dyadic_alphabet_solver](../tungsten-satori/prelude/dyadic_alphabet_solver.sat).
+[dyadic_alphabet_solver](../tungsten-satori/prelude/dyadic/alphabet_solver.sat).
 With positive m and n, `db.alphabet_iff` reduces the tensor order
 to `db.alphabet_test d m n P Q`. If m is one or P contains at most
 one active site, every supply works. Otherwise m ≤ n and every
 active site of P must belong to Q. Symbols that coincide under
 projection contribute their full multiplicity.
 
-Import [dyadic_graph_alphabet_solver](../tungsten-satori/prelude/dyadic_graph_alphabet_solver.sat)
+Import [dyadic_graph_alphabet_solver](../tungsten-satori/prelude/dyadic/graph_alphabet_solver.sat)
 and evaluate `db.graph_alphabet_decide f g`. It uses the same
 inputs and cut obstructions as the preceding solver. Once the
 cuts pass, the new threshold is 17R ≤ 28b. Use
 `db.graph_alphabet_yes` or `db.graph_alphabet_no` with the same
 placement hypotheses. The equal-power pentagon remains unknown.
 
-The [triangle comparison](../tungsten-satori/prelude/dyadic_alphabet_triangle.sat)
+The [triangle comparison](../tungsten-satori/prelude/dyadic/alphabet_triangle.sat)
 uses all nine symbols available in the 4 by 4 construction.
 It compares 31 copies of the triangle with 79 binary diagonals
 in the asymptotic modular order. The generic
-[rate solver](../tungsten-satori/prelude/dyadic_graph_rate_solver.sat)
+[rate solver](../tungsten-satori/prelude/dyadic/graph_rate_solver.sat)
 accepts other proved bounds. `db.graph_packet_decide` checks
 the supplied natural certificate directly. For example, use
 `db.graph_packet_decide 3 9 2 19 6 20 51 f g` for the 51/20 bound.
@@ -3220,16 +3220,16 @@ alphabets, invalid certificates and a 17-wire request met by 31 wires.
 #### Full-price extensions and triangle comparisons
 
 Fix an old spectral point H. Put W = H(wire) and L = s log 2.
-[`db.segment_rigid_iff`](../tungsten-satori/prelude/dyadic_full_fiber.sat)
+[`db.segment_rigid_iff`](../tungsten-satori/prelude/dyadic/full_fiber.sat)
 says that every extension splits W exactly iff W = L. In this case
 `db.full_pair_iff` realizes every nonnegative split. For any positive
-integer a, [`db.excess_stability`](../tungsten-satori/prelude/dyadic_grid_stability.sat)
+integer a, [`db.excess_stability`](../tungsten-satori/prelude/dyadic/grid_stability.sat)
 bounds a times the excess by L + a(2^a + 1)(L − W).
-For a support containing sites j and k, [`db.interval_support_iff`](../tungsten-satori/prelude/dyadic_interval_support.sat)
+For a support containing sites j and k, [`db.interval_support_iff`](../tungsten-satori/prelude/dyadic/interval_support.sat)
 equates its cost to the edge price exactly when every active site i
 satisfies price(ij) + price(ik) = price(jk). This includes j = k.
 
-Import [dyadic_full_solver](../tungsten-satori/prelude/dyadic_full_solver.sat)
+Import [dyadic_full_solver](../tungsten-satori/prelude/dyadic/full_solver.sat)
 for s > 0 and W = L. The rate of argument 0 ranges over [1,2].
 All other arguments have rate 2 divided by the first. For example,
 
@@ -3247,13 +3247,13 @@ or `db.full_counter` to pass to extensions agreeing on every old tensor.
 A bounded search can miss violations. The two tests are exact for
 this family of extensions. The unrestricted modular order can differ.
 
-Import [dyadic_grid_solver](../tungsten-satori/prelude/dyadic_grid_solver.sat)
+Import [dyadic_grid_solver](../tungsten-satori/prelude/dyadic/grid_solver.sat)
 for a separate sufficient test in the unrestricted modular order.
 `db.grid_decide` preserves every definite result of `db.triangle_decide`.
 On unknowns it tries three orientations of the residual edge counts
 (a,b,c). For positive multiplicities m,n, `db.grid_budget m n a b c`
 tests for positive p,k with p+k = 2^(a+b)+1, k ≤ (2^a−1)(2^b−1),
-k^k ≤ 2^(pc) and m·2^c·p ≤ n. [`db.grid_budget_iff`](../tungsten-satori/prelude/dyadic_grid_budget.sat)
+k^k ≤ 2^(pc) and m·2^c·p ≤ n. [`db.grid_budget_iff`](../tungsten-satori/prelude/dyadic/grid_budget.sat)
 proves it suffices to test the largest affordable p leaving k positive.
 Large exponents can be expensive. Use `db.grid_yes` and `db.grid_no`
 for the two definite answers. [Tests](../tungsten-satori/spec/dyadic_full_solver_spec.sat)
@@ -3262,7 +3262,7 @@ show that counts (2,2,4) with m = 1 fit 128 copies of the unit.
 
 #### Transferring a strict comparison to nearby old points
 
-Import [dyadic_full_margin](../tungsten-satori/prelude/dyadic_full_margin.sat).
+Import [dyadic_full_margin](../tungsten-satori/prelude/dyadic/full_margin.sat).
 For expressions a,b, `db.full_margin a b m` tests 2a^m ≤ b^m on the
 full-price curve. By `db.full_margin_exists`, some positive m passes
 exactly when `db.full_strict a b` holds. The latter is a direct decision
@@ -3272,7 +3272,7 @@ relative comparison at all arities whenever n(2^n + 1)(L − W) ≤ L.
 [The worked example](../tungsten-satori/spec/dyadic_full_margin_spec.sat)
 for x + y < 4 has m = 3, n = 7 and needs only 903W ≥ 902L.
 
-[`db.full_strict_uniform`](../tungsten-satori/prelude/dyadic_full_uniform.sat)
+[`db.full_strict_uniform`](../tungsten-satori/prelude/dyadic/full_uniform.sat)
 gives the qualitative equivalence. At fixed s > 0 the strict test
 passes iff a positive radius works for all old points and all arities.
 The weak test has the corresponding property with any positive
@@ -3283,8 +3283,8 @@ Sums take the maximum of the two degrees and products add them.
 
 #### Optimizing the prices of three wires
 
-Import [dyadic_envelope_solver](../tungsten-satori/prelude/dyadic_envelope_solver.sat).
-With positive multiplicities, [`db.triangle_arity`](../tungsten-satori/prelude/dyadic_triangle_arity.sat)
+Import [dyadic_envelope_solver](../tungsten-satori/prelude/dyadic/envelope_solver.sat).
+With positive multiplicities, [`db.triangle_arity`](../tungsten-satori/prelude/dyadic/triangle_arity.sat)
 reduces the modular order on triangle words X,Y to `db.newBelow 0`
 on their tensors and the extra condition d = 0 or X.m ≤ Y.m.
 All positive d therefore agree. The proof places the alphabet on
@@ -3293,20 +3293,20 @@ the three active sites, where it can be transported with the edges.
 For a grid of m by n cells, take 0 < k ≤ mn, positive weights p,q
 and N = (m+1)(n+1)+1. To check a cost D in bits, test
 (Np)^p (Nq)^q ≤ (p+q)^(p+q) 2^D. The weights are independent
-of N. [`db.weighted_plane`](../tungsten-satori/prelude/dyadic_weighted_prices.sat)
+of N. [`db.weighted_plane`](../tungsten-satori/prelude/dyadic/weighted_prices.sat)
 gives ax + by + cz ≤ DL at wire prices x,y,z and L = s log 2
 if 2^a ≤ (m+1)^p, 2^b ≤ (n+1)^p and 2^c ≤ k^q.
-[`db.orbit_batch`](../tungsten-satori/prelude/dyadic_weighted_orbit.sat)
+[`db.orbit_batch`](../tungsten-satori/prelude/dyadic/weighted_orbit.sat)
 adds the three cyclic orientations before rounding, giving a
-573-to-1460 batch. [`db.graph_orbit_decide`](../tungsten-satori/prelude/dyadic_graph_orbit_solver.sat)
+573-to-1460 batch. [`db.graph_orbit_decide`](../tungsten-satori/prelude/dyadic/graph_orbit_solver.sat)
 uses the five-site cuts and 157 peak ≤ 259 margin.
 
-Each of the [seven bounds](../tungsten-satori/prelude/dyadic_price_bounds.sat)
+Each of the [seven bounds](../tungsten-satori/prelude/dyadic/price_bounds.sat)
 has the form AS + Bu ≤ DL for S = x+y+z and u = max(x,y,z).
 For nonnegative counts a,b,c, evaluate `db.hull_rate db.price_bounds a b c`.
 The result r gives the least upper bound r.num / r.den in units
 of L for ax + by + cz under the seven inequalities and the box
-[0,L]³. [Projection](../tungsten-satori/prelude/dyadic_hull_projection.sat)
+[0,L]³. [Projection](../tungsten-satori/prelude/dyadic/hull_projection.sat)
 puts w = 3u−S and assigns the entire deficit to a cheapest edge.
 This reduces the optimization to the upper bound on
 (a+b+c)u − min(a,b,c)w under (3A+B)u ≤ DL + Aw, u ≤ L and w ≥ 0.
@@ -3328,7 +3328,7 @@ and tries the price test. It falls back to `db.grid_decide`.
 The optimization is exact for this relaxation. At 118 this test is inconclusive. The three-wire solver below reaches 106. [Tests](../tungsten-satori/spec/dyadic_envelope_solver_spec.sat)
 cover both sides of the budget, zero counts and the change at d = 0.
 
-Import [dyadic_excess_profile](../tungsten-satori/prelude/dyadic_excess_profile.sat)
+Import [dyadic_excess_profile](../tungsten-satori/prelude/dyadic/excess_profile.sat)
 to bound excess E at fixed old price W. The same relaxation allows
 nonnegative E exactly when W lies in [0,L], E + W ≤ 2L and every
 bound holds at S = E+2W with both u = W and u = (E+W)/2.
@@ -3337,10 +3337,10 @@ bound holds at S = E+2W with both u = W and u = (E+W)/2.
 
 #### Simultaneous extraction on three wires
 
-Import [dyadic_laser_solver](../tungsten-satori/prelude/dyadic_laser_solver.sat).
+Import [dyadic_laser_solver](../tungsten-satori/prelude/dyadic/laser_solver.sat).
 The triangle with powers (2,2,4) and multiplicity one is below 106
 units in the modular order at every arity, by
-[`db.triangle_106`](../tungsten-satori/prelude/dyadic_laser_caps.sat).
+[`db.triangle_106`](../tungsten-satori/prelude/dyadic/laser_caps.sat).
 At 105 this solver returns `dnet_unknown`. The variable alphabet test below reaches 103.
 
 ```text
@@ -3350,37 +3350,37 @@ At 105 this solver returns `dnet_unknown`. The variable alphabet test below reac
 ```
 
 The first two queries give 74/11 and `dnet_yes`. Import
-[dyadic_laser_excess](../tungsten-satori/prelude/dyadic_laser_excess.sat)
+[dyadic_laser_excess](../tungsten-satori/prelude/dyadic/laser_excess.sat)
 for the third. Its result 32 is the exact endpoint of the relaxed
 profile at L = 50, W = 45. `db.laser_ceiling` bounds the attained
 maximum over extensions of an actual old point by this endpoint.
 
 To certify another plane, prove
 `db.laser_test n a b c k m i j l D` by integer arithmetic.
-[`db.laser_weighted`](../tungsten-satori/prelude/dyadic_laser_planes.sat)
+[`db.laser_weighted`](../tungsten-satori/prelude/dyadic/laser_planes.sat)
 gives 4(cx + by + az) ≤ DL. In the n-fold product of the
-[18-term form](../tungsten-satori/prelude/dyadic_three_forms.sat),
+[18-term form](../tungsten-satori/prelude/dyadic/three_forms.sat),
 a ternary word records which site is absent in each slot. The counts
 a,b,c fix the three edge dimensions. Positive weights i,j,l
 bound the number of competing words with a shared mask.
 [Integer projections](../tungsten-satori/prelude/isolated_slice.sat)
 select k words of equal score, each isolated from its competitors.
 A quadratic grading on the three sites exposes the desired diagonal
-as a [face](../tungsten-satori/prelude/dyadic_three_face.sat).
+as a [face](../tungsten-satori/prelude/dyadic/three_face.sat).
 The cost test is 18^n ≤ k 2^D.
 
-The [eight bounds](../tungsten-satori/prelude/dyadic_laser_bounds.sat)
+The [eight bounds](../tungsten-satori/prelude/dyadic/laser_bounds.sat)
 include 25S ≤ 61L and 11(S+u) ≤ 37L for u = max(x,y,z).
 `db.laser_refines` preserves all definite answers of `db.envelope_decide`.
 The new test goes directly to the grid fallback on failure.
-[`db.graph_laser_decide`](../tungsten-satori/prelude/dyadic_graph_laser_solver.sat)
+[`db.graph_laser_decide`](../tungsten-satori/prelude/dyadic/graph_laser_solver.sat)
 combines the cuts with 11 peak ≤ 28 margin on five sites.
 Its positive theorem uses d ≥ 3 and five distinct active sites.
 See the [regressions](../tungsten-satori/spec/dyadic_laser_solver_spec.sat).
 
 #### Variable alphabets and packing bounds
 
-Import [dyadic_radix_solver](../tungsten-satori/prelude/dyadic_radix_solver.sat).
+Import [dyadic_radix_solver](../tungsten-satori/prelude/dyadic/radix_solver.sat).
 `db.triangle_103` certifies the (2,2,4) comparison to 103 units at
 every arity. `db.triangle_89` gives 37 symmetric triangles for
 89 binary factors. `db.radix_refines` preserves the definite answers
@@ -3392,7 +3392,7 @@ of `db.laser_decide`. At 102 the radix solver returns `dnet_unknown`.
 ```
 
 The price is 127/19. The decision is `dnet_yes`. For a custom
-certificate import [dyadic_radix_word](../tungsten-satori/prelude/dyadic_radix_word.sat).
+certificate import [dyadic_radix_word](../tungsten-satori/prelude/dyadic/radix_word.sat).
 A plan `dlx.Plan.mk q n a b c k m i j l D` uses n positions and
 a positive alphabet size q. It checks the two word selection tests
 from the preceding section and (q+2)^n ≤ k 2^D. To bound powers
@@ -3401,14 +3401,14 @@ X,Y,Z it also checks 2^X ≤ q^c, 2^Y ≤ q^b, 2^Z ≤ q^a.
 [The tests](../tungsten-satori/spec/dyadic_radix_solver_spec.sat)
 exercise both paths.
 
-The [block interface](../tungsten-satori/prelude/dyadic_laser_block.sat)
+The [block interface](../tungsten-satori/prelude/dyadic/laser_block.sat)
 allows an arbitrary term count r. Each zero slice must impose equality
 of the other two active symbols. The first two local maps must have
 dyadic entries. `db.block_order` then extracts the tagged product
 of three alphabets, using only `trw.Family` for the schedules.
-[The construction](../tungsten-satori/prelude/dyadic_radix_block.sat)
+[The construction](../tungsten-satori/prelude/dyadic/radix_block.sat)
 works uniformly with r = q+2. The unrestricted third map divides by
-12 q². [The exact price theorem](../tungsten-satori/prelude/dyadic_radix_exact.sat)
+12 q². [The exact price theorem](../tungsten-satori/prelude/dyadic/radix_exact.sat)
 keeps the logarithms of q, q+2 and k before rounding.
 
 In the other direction, [mask packing](../tungsten-satori/prelude/ternary_family_capacity.sat)
@@ -3416,14 +3416,14 @@ implies k X^b Y^(n−b) ≤ (X+Y)^n for any letter count b in the family.
 `trw.all_prices` combines two such inequalities to test an outer
 price triple simultaneously for every family of the specified shape.
 
-[Five-site tests](../tungsten-satori/prelude/dyadic_graph_radix_solver.sat)
+[Five-site tests](../tungsten-satori/prelude/dyadic/graph_radix_solver.sat)
 use 15 peak ≤ 44 margin alongside the cuts.
-[Extension bounds](../tungsten-satori/prelude/dyadic_radix_excess.sat)
+[Extension bounds](../tungsten-satori/prelude/dyadic/radix_excess.sat)
 give the strict relative comparison above 112L/185 when W ≥ 9L/10.
 
 #### Exact block sizes and signed weights
 
-Import [dyadic_block_plan](../tungsten-satori/prelude/dyadic_block_plan.sat).
+Import [dyadic_block_plan](../tungsten-satori/prelude/dyadic/block_plan.sat).
 For a fixed plan and fixed target powers, `dlx.plan_complete` proves
 that `dlx.fits` succeeds exactly when some real table with the three
 prescribed zero slices passes the same tests. `dlx.unsigned_complete`
@@ -3442,7 +3442,7 @@ See the [boundary cases](../tungsten-satori/spec/dyadic_block_rank_spec.sat).
   Consequently any block cutting the box must have q ≥ 3 and
   q+2 ≤ r < 2q, with at least one negative entry.
 
-[The finite checker](../tungsten-satori/prelude/dyadic_block_check.sat)
+[The finite checker](../tungsten-satori/prelude/dyadic/block_check.sat)
 reports the number of failing ordered pairs in `dlx.errors B`.
 `dlx.check_iff` proves equivalence with the real slice equations
 and positive width. For integer maps A and D on the first two sites
@@ -3458,7 +3458,7 @@ comparison below.
 
 #### Six local degree patterns
 
-Import [dyadic_six_solver](../tungsten-satori/prelude/dyadic_six_solver.sat).
+Import [dyadic_six_solver](../tungsten-satori/prelude/dyadic/six_solver.sat).
 `db.triangle_94` compares (2,2,4) to 94 units at every arity.
 `db.triangle_43` pays for 18 symmetric triangles with 43 binary
 factors. `db.six_refines` preserves every definite radix answer.
@@ -3470,7 +3470,7 @@ factors. `db.six_refines` preserves every definite radix answer.
 ```
 
 The answers are 131/20, `dnet_yes` and `dnet_unknown`.
-For an individual certificate import [dyadic_six_word](../tungsten-satori/prelude/dyadic_six_word.sat).
+For an individual certificate import [dyadic_six_word](../tungsten-satori/prelude/dyadic/six_word.sat).
 A plan `cw6.Plan.mk q n a b c d e f k m D` uses n positions,
 q active letters and the counts of 011, 101, 110, 200, 020, 002
 in that order. The first three counts supply the edges in reverse
@@ -3479,25 +3479,25 @@ contribute no active letters. They give extra choices of schedules.
 [The spec](../tungsten-satori/spec/dyadic_six_solver_spec.sat)
 includes a direct comparison via `db.six_word`.
 
-[The block](../tungsten-satori/prelude/dyadic_six_block.sat) adds
+[The block](../tungsten-satori/prelude/dyadic/six_block.sat) adds
 a letter of degree two at each site and retains q+2 terms.
 [Matching](../tungsten-satori/prelude/six_matching.sat) uses the
 histogram to bound conflicts and isolates k tags. The degrees A and C
 determine the digit 3A+C at each position. A common weighted sum
 of those digits forces the tag relation x+2y = 3z.
-[Extraction](../tungsten-satori/prelude/dyadic_six_order.sat)
+[Extraction](../tungsten-satori/prelude/dyadic/six_order.sat)
 uses the equality case of 3z² ≤ x²+2y² to keep equal tags.
 [The dual price test](../tungsten-satori/prelude/six_dual_prices.sat)
 applies to arbitrary families satisfying the schedule interface,
 including those for which the sufficient matching test fails.
 
-[The five-site solver](../tungsten-satori/prelude/dyadic_graph_six_solver.sat)
-uses 7 peak ≤ 22 margin alongside the cuts. [Extension bounds](../tungsten-satori/prelude/dyadic_six_excess.sat)
+[The five-site solver](../tungsten-satori/prelude/dyadic/graph_six_solver.sat)
+uses 7 peak ≤ 22 margin alongside the cuts. [Extension bounds](../tungsten-satori/prelude/dyadic/six_excess.sat)
 give the strict relative comparison above 25L/44 when W ≥ 9L/10.
 
 #### Three projection prices and mixed alphabets
 
-Import [dyadic_joint_solver](../tungsten-satori/prelude/dyadic_joint_solver.sat).
+Import [dyadic_joint_solver](../tungsten-satori/prelude/dyadic/joint_solver.sat).
 The solver uses all nine previous directions, with improved bounds
 80 S ≤ 191 L and 511 (S + z) ≤ 1671 L and their permutations.
 Here S = x + y + z. `db.joint_refines` preserves every definite
@@ -3511,9 +3511,9 @@ includes cancellation, negative decisions and strict gains.
 ```
 
 These return 3342/511, `dnet_yes` and `dnet_unknown`.
-The [five-site test](../tungsten-satori/prelude/dyadic_graph_joint_solver.sat)
+The [five-site test](../tungsten-satori/prelude/dyadic/graph_joint_solver.sat)
 requires the cuts and 31 peak ≤ 98 margin. The
-[extension bound](../tungsten-satori/prelude/dyadic_joint_excess.sat)
+[extension bound](../tungsten-satori/prelude/dyadic/joint_excess.sat)
 uses the strict threshold 4293 L / 10220 for W ≥ 19 L / 20.
 
 [Three-site prices](../tungsten-satori/prelude/six_integer_prices.sat)
@@ -3530,12 +3530,12 @@ common histogram or constructing a spectral point.
 At ordinary arity zero, write x, y, z for the multiplicative rates
 of ap, bp, ab. The minimum product is 4. Every triple in [1,2]³
 with xyz = 4 is attained by one valuation.
-[The face theorem](../tungsten-satori/prelude/dyadic_triangle_facet.sat)
+[The face theorem](../tungsten-satori/prelude/dyadic/triangle_facet.sat)
 also transports these triples to positive arities. There an idle
 site changes the minimum product to 1. The upper boundary of the
 spectrum remains a separate problem.
 
-[The comparison solver](../tungsten-satori/prelude/dyadic_facet_split.sat)
+[The comparison solver](../tungsten-satori/prelude/dyadic/facet_split.sat)
 uses the least attainable z at fixed x,y. This is 4/(xy) for
 arity zero and max(x/y,y/x) for positive arity. For `db.facet_test d a b`,
 the left expression uses index 0 for ap and every other index for bp.
@@ -3545,7 +3545,7 @@ for ab. Weak order and strict gain are both exact. The
 avoid general Boolean elimination by checking rational bands.
 
 For a positive expression e, `db.cycle e` is the direct sum of
-its three cyclic rotations. [The integer solver](../tungsten-satori/prelude/dyadic_cycle_size.sat)
+its three cyclic rotations. [The integer solver](../tungsten-satori/prelude/dyadic/cycle_size.sat)
 returns the largest k with `db.newBelow d (sc.num db.new k) (db.cycle e)`.
 At arity zero the minimum of x³+y³+z³ is 12, attained at three
 equal cube roots of four. The [cyclic tests](../tungsten-satori/spec/dyadic_cycle_test_spec.sat)
@@ -3556,20 +3556,20 @@ All these comparisons use the asymptotic preorder.
 
 Let n = d+2 be the number of old sites and L = s log 2 for s > 0.
 On any Hamiltonian cycle the sum of the edge prices is at least 2L.
-[The face theorem](../tungsten-satori/prelude/dyadic_hamiltonian.sat)
+[The face theorem](../tungsten-satori/prelude/dyadic/hamiltonian.sat)
 realizes every list of prices in [0,L] totaling 2L. With upper budgets
 in that interval, feasibility is equivalent to their sum being at
 least 2L. The order of the vertices is arbitrary.
 
 For a positive semiring expression e, `db.tour d e` adds the n
 rotations around the cycle. In row i the variable k reads the edge
-k steps ahead of i. [The minimum](../tungsten-satori/prelude/dyadic_polygon_minimum.sat)
+k steps ahead of i. [The minimum](../tungsten-satori/prelude/dyadic/polygon_minimum.sat)
 is n times e at equal rates t, where t^n = 4 and 1 ≤ t ≤ 2.
 The same formula with multiplier m works for any m-row table in which
 each column visits every edge equally often. Rows may repeat.
 All these sums have a common minimizing valuation on a fixed cycle.
 
-[The solver](../tungsten-satori/prelude/dyadic_tour_fast.sat) finds
+[The solver](../tungsten-satori/prelude/dyadic/tour_fast.sat) finds
 the largest integer demand below such a sum in the old asymptotic
 order. For the sum of the individual wires, `db.tour_units` proves
 strict gain at n+1 and failure at n+2 whenever n ≥ 3. At n = 2 both
@@ -3583,7 +3583,7 @@ Let L = s log 2 and write d(i,j) for the price of the binary
 diagonal on sites i,j. On any four distinct active sites, if
 d(0,2) = d(1,3) = L, then either d(0,1) = d(2,3) = 0 and
 d(0,3) = d(1,2) = L, or the two outcomes are exchanged.
-[The proof](../tungsten-satori/prelude/dyadic_antipodes.sat)
+[The proof](../tungsten-satori/prelude/dyadic/antipodes.sat)
 uses no perimeter assumption. For an alphabet of size k, the two
 original wires are a restriction of the swapped wires (03,12)
 plus k(k+1)/2 copies of the binary 23 wire. The local maps have
@@ -3591,7 +3591,7 @@ integer coefficients. With k = 2^n the valuation inequality at
 all n forces a full-price side, then the interval equations give
 the other three sides.
 
-[The numerical test](../tungsten-satori/prelude/dyadic_matching_gap.sat)
+[The numerical test](../tungsten-satori/prelude/dyadic/matching_gap.sat)
 also gives strict inequalities at finite k. If all four sides
 cost at most L/2, k = 16 gives d(0,2) + d(1,3) < 31L/16.
 On the minimum-perimeter face the checker can use the difference
@@ -3600,25 +3600,25 @@ See [the regression cases](../tungsten-satori/spec/dyadic_chord_gap_spec.sat).
 
 #### Scalar terms in matching exchange
 
-[The second restriction](../tungsten-satori/prelude/dyadic_scalar_exchange.sat)
+[The second restriction](../tungsten-satori/prelude/dyadic/scalar_exchange.sat)
 uses both alternative matchings, k(k−1)/2 copies of the unit and
 k copies of each of the binary diagonals 01 and 23. It works for
 every positive alphabet size k. The second fold of the alternating
 sum separates all four factors of each unordered pair.
 
-[Exact root comparisons](../tungsten-satori/prelude/dyadic_alphabet_roots.sat)
+[Exact root comparisons](../tungsten-satori/prelude/dyadic/alphabet_roots.sat)
 transfer binary prices to arbitrary alphabets. Suppose 03 and 12
 together cost at most L and each of 01 and 23 costs at most L/2.
 At 55 letters the valuation of the two original wires is at most
 1751. Since 1751²² < 55⁴¹ the sum of their binary prices is strictly
 less than 41L/22. A full diagonal leaves strictly less than 19L/22
-for the other. [The proof](../tungsten-satori/prelude/dyadic_square_bound.sat)
+for the other. [The proof](../tungsten-satori/prelude/dyadic/square_bound.sat)
 does not require a tour or perimeter assumption.
 
 #### Optimizing the matching alphabet
 
 Let A and B bound the two competing sums in units of L. For k ≥ 2
-other than eight, [the logarithmic bound](../tungsten-satori/prelude/dyadic_matching_log.sat)
+other than eight, [the logarithmic bound](../tungsten-satori/prelude/dyadic/matching_log.sat)
 on the normalized target sum is log C(k) / log k, with
 
     C(k) = k^A + k^B + k(k+1)/2 + 1.
@@ -3627,18 +3627,18 @@ on the normalized target sum is log C(k) / log k, with
 tests a candidate exponent r by looking at C(exp t) exp(−rt).
 This is a positive sum of exponentials. A value below one between
 two values above one rules out every size outside that interval.
-[Three samples](../tungsten-satori/prelude/dyadic_matching_optimizer.sat)
+[Three samples](../tungsten-satori/prelude/dyadic/matching_optimizer.sat)
 suffice if the middle sample is the only admissible interior integer.
 
-At A = B = 1, [the unique optimal size](../tungsten-satori/prelude/dyadic_matching_minimum.sat)
+At A = B = 1, [the unique optimal size](../tungsten-satori/prelude/dyadic/matching_minimum.sat)
 is 27. Its cost is 433 and its partner bound is log(433)/log(27) − 1.
-[The certificate limits](../tungsten-satori/prelude/dyadic_uniform_barrier.sat)
+[The certificate limits](../tungsten-satori/prelude/dyadic/uniform_barrier.sat)
 exclude a strict partner bound of 21/25 by any of the four matching
 formulas at these caps. The first rational improvement on 16/19
 occurs at denominator 329 and gives 277/329. Sharpness for actual
 spectral points remains open.
 
-[The denominator theorem](../tungsten-satori/prelude/dyadic_matching_precision.sat)
+[The denominator theorem](../tungsten-satori/prelude/dyadic/matching_precision.sat)
 works at unequal caps as well. Two rational bounds around the
 optimal exponent and a determinant-one test certify the best
 strict ratio up to a given denominator. For caps 2/3 and 4/3 the
@@ -3676,17 +3676,17 @@ Existence of a decomposition at the minimum is a separate question.
 and their translates modulo 23 supply 253 pairs of integer vectors.
 Another 23 pairs come from the coordinate axes. The squared pairing
 matrix has diagonal 900 and off-diagonal entries 36. In symmetric
-coordinates its [inverse](../tungsten-satori/prelude/finite_gram_inverse.sat)
+coordinates its [inverse](../tungsten-satori/prelude/finite/gram_inverse.sat)
 gives a [coefficient identity](../tungsten-satori/prelude/matching_frame_23.sat)
 for 129600(T + F) with one product of pairings and 276 simple terms.
-The [integral maps](../tungsten-satori/prelude/dyadic_simple_exchange.sat)
+The [integral maps](../tungsten-satori/prelude/dyadic/simple_exchange.sat)
 convert such identities into restrictions in the old asymptotic order.
 
 With prices in units of s log 2 for s positive, the [new sum
-bound](../tungsten-satori/prelude/dyadic_frame_log.sat) is log(322)/log(23)
+bound](../tungsten-satori/prelude/dyadic/frame_log.sat) is log(322)/log(23)
 when each competing sum is at most one. A full diagonal forces its
 partner strictly below 218/259. For a uniform square and the five
-rules together, [the least strict sum ratio](../tungsten-satori/prelude/dyadic_frame_budget.sat)
+rules together, [the least strict sum ratio](../tungsten-satori/prelude/dyadic/frame_budget.sat)
 through denominator 329 is 477/259. It first improves at denominator
 379. Sharpness for spectral points is open. To improve the logarithmic
 bound in this simple-term family [requires](../tungsten-satori/prelude/matching_frame_window.sat)
@@ -3724,7 +3724,7 @@ The next section extends the minimum to four independent factors.
 
 #### Unrestricted simple terms and a free correction product
 
-For k ≥ 4, n = k(k+1)/2 and x ≠ 0, [the criterion](../tungsten-satori/prelude/simple_pairing_criterion.sat)
+For k ≥ 4, n = k(k+1)/2 and x ≠ 0, [the criterion](../tungsten-satori/prelude/simple/pairing_criterion.sat)
 proves that an identity `sfm.simple` with multipliers x and y exists
 exactly when x = y and there are two lists of n real k-vectors with
 pairing matrix S satisfying
@@ -3732,66 +3732,66 @@ pairing matrix S satisfying
     Sᵢⱼ² = 1 if and only if i ≠ j.
 
 The reconstruction weights each term by 2x/(Sᵢᵢ²−1). The
-[residual argument](../tungsten-satori/prelude/simple_pairing_converse.sat)
+[residual argument](../tungsten-satori/prelude/simple/pairing_converse.sat)
 supplies the correction even when the matrix of squared pairings
 is singular. At k = 3 the same equivalence holds for x = y ≠ 0.
 
-For k ≥ 4 the off-diagonal signs [determine every diagonal entry](../tungsten-satori/prelude/simple_pairing_completion.sat).
+For k ≥ 4 the off-diagonal signs [determine every diagonal entry](../tungsten-satori/prelude/simple/pairing_completion.sat).
 All pairings are rational and the two lists can be chosen rational.
 The earlier reduction of a strict improvement to dimensions 24 through
-30 would require varying diagonal magnitudes. [Rational coefficients with x = y = 1](../tungsten-satori/prelude/simple_rational_window.sat)
-suffice for that search. The [parity bound](../tungsten-satori/prelude/simple_pairing_units.sat)
+30 would require varying diagonal magnitudes. [Rational coefficients with x = y = 1](../tungsten-satori/prelude/simple/rational_window.sat)
+suffice for that search. The [parity bound](../tungsten-satori/prelude/simple/pairing_units.sat)
 requires at least r−k+2 diagonal entries to be ratios of odd integers.
-[Walsh compression](../tungsten-satori/prelude/simple_walsh_listing.sat)
-and [diagonal rigidity](../tungsten-satori/prelude/finite_diagonal_rigidity.sat)
+[Walsh compression](../tungsten-satori/prelude/simple/walsh_listing.sat)
+and [diagonal rigidity](../tungsten-satori/prelude/finite/diagonal_rigidity.sat)
 sharpen this to r−k+13 for k = 24 through 26 and r−k+14 for k = 27
 through 30. In particular, at least 338 of 351 entries must pass at
-k = 26. [The combined criterion](../tungsten-satori/prelude/simple_walsh_window.sat)
-keeps the original equivalence. [The dyadic argument](../tungsten-satori/prelude/simple_dyadic_window.sat)
+k = 26. [The combined criterion](../tungsten-satori/prelude/simple/walsh_window.sat)
+keeps the original equivalence. [The dyadic argument](../tungsten-satori/prelude/simple/dyadic_window.sat)
 also bounds the number of entries congruent to either sign modulo
 each power of two. In dimension 26, thirteen parity exceptions force
 at least 235 entries modulo eight and fifteen modulo sixteen to agree
-with a sign. The [certificate checker](../tungsten-satori/prelude/simple_dyadic_certificate.sat)
+with a sign. The [certificate checker](../tungsten-satori/prelude/simple/dyadic_certificate.sat)
 applies even when only some diagonal entries are known.
-In dimension six [the augmented Walsh argument](../tungsten-satori/prelude/simple_pairing_no_six.sat)
+In dimension six [the augmented Walsh argument](../tungsten-satori/prelude/simple/pairing_no_six.sat)
 rules out 21 terms even with independent factors. For a nonzero
 first multiplier, `sfm.six_rank` gives a lower bound of 22 terms.
-In dimension five [the constant column](../tungsten-satori/prelude/simple_pairing_no_five.sat)
+In dimension five [the constant column](../tungsten-satori/prelude/simple/pairing_no_five.sat)
 forces incompatible values for the trace at equality. Under the
 same hypothesis, `sfm.five_rank` gives a lower bound of 16 terms.
-[The spanning argument](../tungsten-satori/prelude/simple_walsh_spanning.sat)
+[The spanning argument](../tungsten-satori/prelude/simple/walsh_spanning.sat)
 requires nine distinct labels among eight in dimension four, so
 `sfm.four_rank` gives at least 11 terms. For 4 ≤ k ≤ 7 and x ≠ 0,
-[`sfm.through_seven`](../tungsten-satori/prelude/simple_pairing_small.sat)
+[`sfm.through_seven`](../tungsten-satori/prelude/simple/pairing_small.sat)
 proves that a triangular formula for xT + yF exists exactly when
 k = 7 and x = y.
 
 For a triangular pairing in dimension k ≥ 4,
-[`spn.many`](../tungsten-satori/prelude/simple_pairing_inertia.sat)
+[`spn.many`](../tungsten-satori/prelude/simple/pairing_inertia.sat)
 gives two possibilities. All squared diagonals equal k+2, an odd
 square, or at least k−1 diagonal magnitudes are below one and at
 least one exceeds one. In the first case
-[`spn.outer`](../tungsten-satori/prelude/simple_pairing_outer.sat)
+[`spn.outer`](../tungsten-satori/prelude/simple/pairing_outer.sat)
 classifies all assignments through k = 46, including independent
 signs in dimensions 7 and 23.
-[`spn.proper_window`](../tungsten-satori/prelude/simple_pairing_proper.sat)
+[`spn.proper_window`](../tungsten-satori/prelude/simple/pairing_proper.sat)
 requires at least 12 proper odd-over-odd fractions in dimensions
 24–26 and 13 in dimensions 27–30, alongside the dyadic constraints.
 If the prescribed diagonal entries all have power-of-two denominators,
-[`spn.dyadic_iff`](../tungsten-satori/prelude/simple_pairing_dyadic.sat)
+[`spn.dyadic_iff`](../tungsten-satori/prelude/simple/pairing_dyadic.sat)
 proves the same classification through k = 46 without any magnitude
 hypothesis. The pairing vectors themselves may have arbitrary real entries.
-The [unrestricted theorem](../tungsten-satori/prelude/simple_pairing_classification.sat)
+The [unrestricted theorem](../tungsten-satori/prelude/simple/pairing_classification.sat)
 now rules out the entire mixed case. For k ≥ 4 every diagonal
 square is k+2, an odd square. For any partial list at distinct
-in-range positions, [completion](../tungsten-satori/prelude/simple_pairing_sample.sat)
+in-range positions, [completion](../tungsten-satori/prelude/simple/pairing_sample.sat)
 is equivalent to these squares being correct and the existence of
 a two-level squared frame in dimension k. Through dimension 46 the
 triangular pairing exists exactly at k = 2, 3, 7, 23 for k ≥ 2.
 Dimension three allows nonconstant magnitudes.
 
 For k ≥ 2 and any number n of terms with x or y nonzero,
-[`sfm.optimal`](../tungsten-satori/prelude/simple_score_optimal.sat)
+[`sfm.optimal`](../tungsten-satori/prelude/simple/score_optimal.sat)
 gives log(2k+n)/log k ≥ log(322)/log(23). Among realizable formulas,
 equality and a strict improvement on log(433)/log(27) both select
 k = 23, n = 276, x = y. Every nonzero common multiplier works.
@@ -3800,20 +3800,20 @@ Sharpness of the bound on spectral points remains open.
 #### Euclidean reconstruction and strongly regular graphs
 
 For k ≥ 4 the two lists can be replaced by a single list
-[`spn.euclidean`](../tungsten-satori/prelude/simple_pairing_euclidean.sat).
+[`spn.euclidean`](../tungsten-satori/prelude/simple/pairing_euclidean.sat).
 A sign matrix with diagonal a > 0, a² = k+2 and off-diagonal entries
 ±1 gives an exact test. Its row products must be c times the
 corresponding matrix entries, where ac = k+1+n. The
-[projection proof](../tungsten-satori/prelude/finite_projection_gram.sat)
+[projection proof](../tungsten-satori/prelude/finite/projection_gram.sat)
 recovers real vectors with that Gram matrix in k coordinates.
 After normalizing one column and deleting the corresponding row and
-column, the negative entries give a [strongly regular graph](../tungsten-satori/prelude/simple_pairing_graph.sat).
+column, the negative entries give a [strongly regular graph](../tungsten-satori/prelude/simple/pairing_graph.sat).
 For k = 47 this gives an equivalence with parameters (1127, 486, 165, 243).
 The equivalence leaves existence open.
 
 #### An incidence criterion for dimension 47
 
-The [binary criterion](../tungsten-satori/prelude/graph47_unlabelled.sat)
+The [binary criterion](../tungsten-satori/prelude/graph47/unlabelled.sat)
 is equivalent to existence of the frame. Each of 960 rows has 66 ones
 among 165 columns. Two marked rows determine three classes from
 intersection sizes. Distinct rows in the same class intersect in
@@ -3822,54 +3822,54 @@ In the first class the column product matrix must be 72I + 56J − 24F
 for a strongly regular graph F with parameters (165, 36, 3, 9).
 These conditions suffice. They force all three classes to have size
 320 and every row b to satisfy Fb = 18·1 − 9b. For each fixed F,
-[at most 44 columns](../tungsten-satori/prelude/graph47_decoder.sat)
+[at most 44 columns](../tungsten-satori/prelude/graph47/decoder.sat)
 determine every such row. Existence of the table remains open.
 
 Joining rows with intersection 18 in a full class gives a
-[strongly regular graph](../tungsten-satori/prelude/graph47_row_graph.sat)
+[strongly regular graph](../tungsten-satori/prelude/graph47/row_graph.sat)
 with parameters (320, 99, 18, 36). Each outside row is
-[equivalent](../tungsten-satori/prelude/graph47_duality.sat) to the
+[equivalent](../tungsten-satori/prelude/graph47/duality.sat) to the
 176 members it meets in 21 columns. A set of 176 members works
 exactly when each column occurs 56 or 80 times among them. The
-[three-table test](../tungsten-satori/prelude/graph47_dual_table.sat)
+[three-table test](../tungsten-satori/prelude/graph47/dual_table.sat)
 uses this encoding for both other classes.
 
 #### Recovering a missing line and sampling the table
 
 Let N = k(k+1)/2 and a > 0 with a² = k+2. A list of N−1 vectors
 in k coordinates with squared norms a and off-diagonal inner
-products ±1 [extends](../tungsten-satori/prelude/finite_equiangular_completion.sat)
+products ±1 [extends](../tungsten-satori/prelude/finite/equiangular_completion.sat)
 by one vector, unique up to sign on the bounded coordinates.
 If S is its frame operator, the missing outer product is
 a(k+1)I/2 − S. For 4 ≤ k < 47 such a list exists exactly at 7 and 23.
 
 In dimension 47, every compatible 959-row family extends by the
 unique row whose j-th bit is 384 minus the previous column sum.
-The [ordered test](../tungsten-satori/prelude/graph47_ordered_table.sat)
+The [ordered test](../tungsten-satori/prelude/graph47/ordered_table.sat)
 uses consecutive groups of 320, 320 and 319 rows.
-The [sparse criterion](../tungsten-satori/prelude/graph47_sparse_table.sat)
+The [sparse criterion](../tungsten-satori/prelude/graph47/sparse_table.sat)
 reconstructs these rows from at most 47,520 bits plus at most
 44 row and column index pairs. It checks every pivot and all
 incidence conditions after interpolation. Existence remains open.
 
 #### Completing two lines and recognizing the rest
 
-At the same angle, [two missing lines](../tungsten-satori/prelude/finite_equiangular_pair.sat)
+At the same angle, [two missing lines](../tungsten-satori/prelude/finite/equiangular_pair.sat)
 can always be restored, up to signs and order. The proof first
 completes the simplex of outer products in symmetric matrix space.
 A fourth-moment identity forces the two remaining matrices to be
 outer products. This also gives the two-short classification for
 4 ≤ k < 47, again exactly 7 and 23.
 
-For an existing full frame, [the angle test](../tungsten-satori/prelude/finite_frame_rigidity.sat)
+For an existing full frame, [the angle test](../tungsten-satori/prelude/finite/frame_rigidity.sat)
 recovers the omitted lines after up to k deletions, or k+1 when
 k is odd. This last conclusion assumes that a completion exists.
 
-In dimension 47, [every valid 958-row table extends](../tungsten-satori/prelude/graph47_pair_completion.sat).
-For m between 912 and 958, [a valid family extends](../tungsten-satori/prelude/graph47_prefix_test.sat)
+In dimension 47, [every valid 958-row table extends](../tungsten-satori/prelude/graph47/pair_completion.sat).
+For m between 912 and 958, [a valid family extends](../tungsten-satori/prelude/graph47/prefix_test.sat)
 exactly when at least 958−m distinct blocks pass the individual
 row tests and every pair of distinct passing blocks has an allowed
-intersection for its labels. The [sampled prefix](../tungsten-satori/prelude/graph47_prefix_sample.sat)
+intersection for its labels. The [sampled prefix](../tungsten-satori/prelude/graph47/prefix_sample.sat)
 uses at most 45,452 entries plus 44 pivot pairs. This counts the
 input to the 912-row test. Checking the remaining candidates could
 still take substantial work. Existence at 47 stays open.
@@ -3877,79 +3877,79 @@ still take substantial work. Existence at 47 stays open.
 #### Completing several missing lines
 
 Set N = k(k+1)/2. For k ≥ 3, if d ≥ 1 and (d−1)² < k+2 then
-[any N−d lines at the prescribed angle extend](../tungsten-satori/prelude/finite_frame_completion.sat).
+[any N−d lines at the prescribed angle extend](../tungsten-satori/prelude/finite/frame_completion.sat).
 Their remaining lines are uniquely determined. This covers three
 missing lines in dimension 7, five in dimension 23 and seven in
-dimension 47. The [three-line proof](../tungsten-satori/prelude/finite_equiangular_triple.sat)
+dimension 47. The [three-line proof](../tungsten-satori/prelude/finite/equiangular_triple.sat)
 also handles an empty planar input, where uniqueness need not hold.
 
-At 47, any [953 valid rows](../tungsten-satori/prelude/graph47_seven_rows.sat)
-extend to 960. The [sampled 953-row criterion](../tungsten-satori/prelude/graph47_short_sample.sat)
+At 47, any [953 valid rows](../tungsten-satori/prelude/graph47/seven_rows.sat)
+extend to 960. The [sampled 953-row criterion](../tungsten-satori/prelude/graph47/short_sample.sat)
 uses at most 47,256 bits plus the pivot indices. For the smaller
-912-row input, [a greedy search](../tungsten-satori/prelude/graph47_greedy.sat)
+912-row input, [a greedy search](../tungsten-satori/prelude/graph47/greedy.sat)
 can take any fitting row and stop at 953. A failed search must
 establish that no row fits at the stopping point. Alternatively,
-[41 fitting blocks](../tungsten-satori/prelude/graph47_candidate_bound.sat)
+[41 fitting blocks](../tungsten-satori/prelude/graph47/candidate_bound.sat)
 suffice when all candidates are checked for conflicts. These are
 checked criteria. Existence in dimension 47 remains open.
 
-A [residual rank test](../tungsten-satori/prelude/finite_residual_completion.sat)
-allows up to k missing lines. The [basis criterion](../tungsten-satori/prelude/simple_pairing_basis.sat)
+A [residual rank test](../tungsten-satori/prelude/finite/residual_completion.sat)
+allows up to k missing lines. The [basis criterion](../tungsten-satori/prelude/simple/pairing_basis.sat)
 is equivalent to existence using k(k−1)/2 vectors. The test
 is sufficient for completion of a fixed list. A
-[seven-dimensional example](../tungsten-satori/prelude/finite_fano_frame.sat)
+[seven-dimensional example](../tungsten-satori/prelude/finite/fano_frame.sat)
 shows why a failed test cannot exclude that list.
 
-At 47, [913 rows and a Gram matrix test](../tungsten-satori/prelude/graph47_rank_table.sat)
-suffice. The [895-row code](../tungsten-satori/prelude/graph47_short_code.sat)
+At 47, [913 rows and a Gram matrix test](../tungsten-satori/prelude/graph47/rank_table.sat)
+suffice. The [895-row code](../tungsten-satori/prelude/graph47/short_code.sat)
 restores 18 rows by subtraction from pair counts before this test.
-The [sampled criterion](../tungsten-satori/prelude/graph47_compact_sample.sat)
+The [sampled criterion](../tungsten-satori/prelude/graph47/compact_sample.sat)
 uses at most 44,704 incidence bits and 960 index bits, including
 the pivot count. This is an input bound. Finding a passing input
 remains open.
 
-[Orienting normals](../tungsten-satori/prelude/finite_normal_orientation.sat)
+[Orienting normals](../tungsten-satori/prelude/finite/normal_orientation.sat)
 removes the need for an onto contraction. With d ≤ k and
-(d−2)(d−1) < 2(k+2), [completion and recognition](../tungsten-satori/prelude/finite_normal_completion.sat)
-hold without a supplied rank test. The [new list criteria](../tungsten-satori/prelude/simple_pairing_normal.sat)
+(d−2)(d−1) < 2(k+2), [completion and recognition](../tungsten-satori/prelude/finite/normal_completion.sat)
+hold without a supplied rank test. The [new list criteria](../tungsten-satori/prelude/simple/pairing_normal.sat)
 at dimension 47 require 1,117 lines, or 1,080 with an
 invertible residual.
 
-The [949-row criterion](../tungsten-satori/prelude/graph47_eleven_sample.sat)
+The [949-row criterion](../tungsten-satori/prelude/graph47/eleven_sample.sat)
 uses only the table conditions. From 912 ordered rows,
-[a run](../tungsten-satori/prelude/graph47_earlier_stop.sat)
+[a run](../tungsten-satori/prelude/graph47/earlier_stop.sat)
 now takes at most 37 insertions. With the shifted Gram test
-and a different row order, [894 retained rows](../tungsten-satori/prelude/graph47_normal_sample.sat)
+and a different row order, [894 retained rows](../tungsten-satori/prelude/graph47/normal_sample.sat)
 give a bound of 45,620 bits including indices. Existence in
 dimension 47 remains open.
 
 #### Two missing directions
 
-For k ≥ 9, [completion and recognition](../tungsten-satori/prelude/finite_plane_completion.sat)
+For k ≥ 9, [completion and recognition](../tungsten-satori/prelude/finite/plane_completion.sat)
 hold for d ≤ k missing lines when (d−3)(d−1) < 3(k+2).
-The proof finds [two spanning contractions](../tungsten-satori/prelude/finite_plane_pair.sat)
+The proof finds [two spanning contractions](../tungsten-satori/prelude/finite/plane_pair.sat)
 and an invariant subspace where the associated operators commute.
-It extracts [common signs](../tungsten-satori/prelude/finite_plane_extraction.sat)
+It extracts [common signs](../tungsten-satori/prelude/finite/plane_extraction.sat)
 there. At dimension 47 the starting list needs 1,114 lines,
-or [1,079 with a nonsingular residual](../tungsten-satori/prelude/simple_pairing_plane.sat).
+or [1,079 with a nonsingular residual](../tungsten-satori/prelude/simple/pairing_plane.sat).
 A compatible table with 946 rows suffices. In basis order,
-the [893-row sample](../tungsten-satori/prelude/graph47_plane_sample.sat)
+the [893-row sample](../tungsten-satori/prelude/graph47/plane_sample.sat)
 uses at most 45,576 bits including indices and requires the
 shifted Gram test on 911 rows. Existence remains unresolved.
 
 #### Completion with two designated rows
 
-[Mixed product compression](../tungsten-satori/prelude/finite_mixed_compression.sat)
+[Mixed product compression](../tungsten-satori/prelude/finite/mixed_compression.sat)
 bounds how many scalar equations suffice to kill a family of outputs.
-[Common sign extraction](../tungsten-satori/prelude/finite_central_signs.sat)
+[Common sign extraction](../tungsten-satori/prelude/finite/central_signs.sat)
 works when two images span and their intersection has dimension greater
-than half the target dimension. The [trace](../tungsten-satori/prelude/finite_trace_codimension.sat)
-and [stack](../tungsten-satori/prelude/finite_stack_codimension.sat)
+than half the target dimension. The [trace](../tungsten-satori/prelude/finite/trace_codimension.sat)
+and [stack](../tungsten-satori/prelude/finite/stack_codimension.sat)
 lemmas handle arbitrary codimension.
 
-At k = 47, a [linear rank test](../tungsten-satori/prelude/finite_anchor_rank.sat)
+At k = 47, a [linear rank test](../tungsten-satori/prelude/finite/anchor_rank.sat)
 on the first two rows and all the dyads allows completion from 1,110
-lines, or 1,077 with a nonsingular residual. Both [list criteria](../tungsten-satori/prelude/simple_pairing_anchor_rank.sat)
+lines, or 1,077 with a nonsingular residual. Both [list criteria](../tungsten-satori/prelude/simple/pairing_anchor_rank.sat)
 are equivalent to full existence because one can select suitable
 prefixes of any full frame. The earlier 1,114 and 1,079 criteria
 remain available without this additional test. Existence is open.
@@ -3957,35 +3957,35 @@ remain available without this additional test. Existence is open.
 #### Completion by averaging normal projections
 
 At dimension 47 and absolute cosine 1/7, the
-[completion theorem](../tungsten-satori/prelude/finite_fifteen_completion.sat)
+[completion theorem](../tungsten-satori/prelude/finite/fifteen_completion.sat)
 now needs 1,113 lines with no additional hypotheses. The proof
-[finds two spanning contractions](../tungsten-satori/prelude/finite_overlap_pair.sat)
+[finds two spanning contractions](../tungsten-satori/prelude/finite/overlap_pair.sat)
 by bounding how much their normal spaces overlap on average.
 In the three-normal case at least 25,001 ordered pairs span.
-The [existence criterion](../tungsten-satori/prelude/simple_pairing_fifteen.sat)
+The [existence criterion](../tungsten-satori/prelude/simple/pairing_fifteen.sat)
 also holds for every intermediate length up to 1,128.
 
-The [ordered table](../tungsten-satori/prelude/graph47_fifteen_rows.sat)
-needs 945 rows. The [sample](../tungsten-satori/prelude/graph47_fifteen_sample.sat)
+The [ordered table](../tungsten-satori/prelude/graph47/fifteen_rows.sat)
+needs 945 rows. The [sample](../tungsten-satori/prelude/graph47/fifteen_sample.sat)
 uses at most 46,904 incidence bits plus the pivot indices.
 A 912-row prefix now takes 33 successful greedy choices.
 These equivalences leave existence open.
 
 #### Completion with sixteen missing lines
 
-At the same angle and dimension, [1,112 lines suffice](../tungsten-satori/prelude/finite_sixteen_completion.sat).
+At the same angle and dimension, [1,112 lines suffice](../tungsten-satori/prelude/finite/sixteen_completion.sat).
 The extension preserves each input vector. Its last sixteen lines
 are exactly the compatible lines, up to sign. This requires no rank
-test. The proof uses [products of linear forms](../tungsten-satori/prelude/finite_product_probes.sat)
+test. The proof uses [products of linear forms](../tungsten-satori/prelude/finite/product_probes.sat)
 to choose four tests under the assumption that no two images span.
-Their [six edges](../tungsten-satori/prelude/finite_six_equations.sat)
+Their [six edges](../tungsten-satori/prelude/finite/six_equations.sat)
 then confine every normal space to one subspace of dimension at most
-six. The [upper](../tungsten-satori/prelude/finite_projection_cost.sat)
-and [lower](../tungsten-satori/prelude/finite_contraction_energy.sat)
+six. The [upper](../tungsten-satori/prelude/finite/projection_cost.sat)
+and [lower](../tungsten-satori/prelude/finite/contraction_energy.sat)
 bounds on the energy there contradict one another.
 
-The [list criterion](../tungsten-satori/prelude/simple_pairing_sixteen.sat)
-and the [ordered table criterion](../tungsten-satori/prelude/graph47_sixteen_sample.sat)
+The [list criterion](../tungsten-satori/prelude/simple/pairing_sixteen.sat)
+and the [ordered table criterion](../tungsten-satori/prelude/graph47/sixteen_sample.sat)
 are equivalent. The latter needs 944 rows, at most 46,860 incidence
 bits and at most 44 pivot pairs. From 912 rows, 32 successful
 greedy choices suffice. Neither criterion establishes existence.
@@ -4008,25 +4008,25 @@ estimates. The hypotheses still require a starting family.
 #### Completion with seventeen missing lines
 
 In dimension 47 at absolute cosine 1/7,
-[1,111 lines suffice](../tungsten-satori/prelude/finite_seventeen_completion.sat).
+[1,111 lines suffice](../tungsten-satori/prelude/finite/seventeen_completion.sat).
 The extension to 1,128 lines preserves the input and recognizes every
 omitted line up to sign. Existence of a starting family remains open.
 
-The [support inverse](../tungsten-satori/prelude/finite_supported_inverse.sat)
+The [support inverse](../tungsten-satori/prelude/finite/supported_inverse.sat)
 gives explicit image projectors. In rank 13, a
-[weighted comparison](../tungsten-satori/prelude/finite_seventeen_rank.sat)
+[weighted comparison](../tungsten-satori/prelude/finite/seventeen_rank.sat)
 of these projectors forces a spanning pair. Higher ranks leave at
 most three normal directions, so the earlier edge argument applies.
 
-The [list](../tungsten-satori/prelude/simple_pairing_seventeen.sat)
-and [ordered table](../tungsten-satori/prelude/graph47_seventeen_sample.sat)
+The [list](../tungsten-satori/prelude/simple/pairing_seventeen.sat)
+and [ordered table](../tungsten-satori/prelude/graph47/seventeen_sample.sat)
 criteria use the same threshold. The latter needs 943 rows and
 at most 46,816 incidence bits plus 44 pivot pairs. Starting with
 912 valid rows in class order, 31 successful greedy choices suffice.
 
 #### Weighted variance and completion
 
-The [weighted variance theorem](../tungsten-satori/prelude/finite_variance_completion.sat)
+The [weighted variance theorem](../tungsten-satori/prelude/finite/variance_completion.sat)
 extends a family of k(k+1)/2 − d lines with absolute cosine
 1/√(k+2) to k(k+1)/2 lines whenever k ≥ 32, d < k and
 3d(d−1) < 16(k+1). The given vectors stay fixed. This allows
@@ -4034,24 +4034,24 @@ extends a family of k(k+1)/2 − d lines with absolute cosine
 
 #### Completion by skew compression and the Jacobi identity
 
-For k ≥ 47 the [skew completion theorem](../tungsten-satori/prelude/finite_skew_completion.sat)
+For k ≥ 47 the [skew completion theorem](../tungsten-satori/prelude/finite/skew_completion.sat)
 allows d < k vacancies with **d(d−1) < 8(k+1)**. It fixes the
 original vectors and identifies every compatible omitted line up
 to sign. In dimensions 47, 79, 119 and 167 the bound allows
 20, 25, 31 and 37 vacancies respectively.
 
-The [eighteen-vacancy obstruction](../tungsten-satori/prelude/finite_eighteen_obstruction.sat)
-leaves one common normal direction. [Skew compression](../tungsten-satori/prelude/finite_skew_compression.sat)
+The [eighteen-vacancy obstruction](../tungsten-satori/prelude/finite/eighteen_obstruction.sat)
+leaves one common normal direction. [Skew compression](../tungsten-satori/prelude/finite/skew_compression.sat)
 bounds the number of equations needed to kill the commutators.
 If the first signed image is too small, the opposite sign supplies
-three pivots for a [Jacobi identity](../tungsten-satori/prelude/finite_jacobi_extension.sat).
+three pivots for a [Jacobi identity](../tungsten-satori/prelude/finite/jacobi_extension.sat).
 It determines the missing diagonal entries in a one-dimensional
-extension of the operators. [Sign extraction](../tungsten-satori/prelude/finite_invariant_extraction.sat)
+extension of the operators. [Sign extraction](../tungsten-satori/prelude/finite/invariant_extraction.sat)
 then works on an invariant image. This resolves the obstruction
 and extends to the full range above.
 
-In dimension 47 the [list criterion](../tungsten-satori/prelude/simple_pairing_twenty.sat)
-uses 1,108 lines. The [ordered table](../tungsten-satori/prelude/graph47_twenty_sample.sat)
+In dimension 47 the [list criterion](../tungsten-satori/prelude/simple/pairing_twenty.sat)
+uses 1,108 lines. The [ordered table](../tungsten-satori/prelude/graph47/twenty_sample.sat)
 uses 940 rows, at most 46,684 incidence bits and up to 44 pivot
 pairs. From 912 valid rows in class order, take any fitting row
 until reaching 940 or exhausting the choices. Reaching 940 is
@@ -4060,24 +4060,24 @@ remains open.
 
 #### Completion with two common normals
 
-For k ≥ 47 the [completion and recognition theorem](../tungsten-satori/prelude/finite_double_completion.sat)
+For k ≥ 47 the [completion and recognition theorem](../tungsten-satori/prelude/finite/double_completion.sat)
 allows d < k missing lines when **d(d−1) < 9(k+1)**. When k+2 is
 the square of an integer a, this covers exactly the gaps through 3a.
 For example, the new sufficient prefix sizes in dimensions 47, 79,
 119 and 167 are 1,107, 3,133, 7,107 and 13,989 respectively.
 
-The [pair selection lemma](../tungsten-satori/prelude/finite_balanced_pair.sat)
+The [pair selection lemma](../tungsten-satori/prelude/finite/balanced_pair.sat)
 bounds both the overlap of the two normal spaces and the trace
 comparing the two maps. When every pair has at least two common
 normals, the selected pair has exactly two. The trace bound keeps
 both signs active unless a sign functional is already available.
-[Separation](../tungsten-satori/prelude/finite_opposite_separation.sat)
+[Separation](../tungsten-satori/prelude/finite/opposite_separation.sat)
 assigns orthogonal directions to the two signs. The [restricted
-extension](../tungsten-satori/prelude/finite_visible_extension.sat)
+extension](../tungsten-satori/prelude/finite/visible_extension.sat)
 uses just one of them.
 
-In dimension 47 the [line theorem](../tungsten-satori/prelude/finite_twenty_one_completion.sat)
-preserves every given vector. The [table criterion](../tungsten-satori/prelude/graph47_twenty_one_sample.sat)
+In dimension 47 the [line theorem](../tungsten-satori/prelude/finite/twenty_one_completion.sat)
+preserves every given vector. The [table criterion](../tungsten-satori/prelude/graph47/twenty_one_sample.sat)
 uses 939 rows, at most 46,640 incidence bits and up to 44 pivot pairs.
 Starting from 912 valid rows in class order, any run that takes fitting
 rows until exhaustion or 939 rows decides completability. Equivalently,
@@ -4087,23 +4087,23 @@ Existence of the starting configuration remains open.
 #### Completion by reflection
 
 For real equiangular lines at absolute cosine 1/√(k+2), the
-[reflection theorem](../tungsten-satori/prelude/finite_reflection_completion.sat)
+[reflection theorem](../tungsten-satori/prelude/finite/reflection_completion.sat)
 allows d < k missing lines from k(k+1)/2 when k ≥ 47 and
 **d(d−1) < 11(k+1)**. It preserves the given vectors and identifies
 every compatible omitted line up to sign. The sufficient sizes in
 dimensions 47, 79, 119 and 167 are 1,105, 3,130, 7,104 and 13,985.
 
 For maps F and G with the same Gram matrix and symmetric cross
-pairing, [reflection](../tungsten-satori/prelude/finite_image_reflection.sat)
+pairing, [reflection](../tungsten-satori/prelude/finite/image_reflection.sat)
 across the image of (F+εG)/2 sends G to εF. After removing two
-common normals, [Cauchy’s inequality](../tungsten-satori/prelude/finite_signed_dimension.sat)
+common normals, [Cauchy’s inequality](../tungsten-satori/prelude/finite/signed_dimension.sat)
 ties the dimension of that image to the overlap of the normal spaces.
-The [selection proof](../tungsten-satori/prelude/finite_joint_cost.sat)
+The [selection proof](../tungsten-satori/prelude/finite/joint_cost.sat)
 bounds a weighted sum of overlap and squared trace. This allows
 one measurement to be larger when the other is smaller.
 
-In dimension 47, [1,105 lines suffice for completion](../tungsten-satori/prelude/finite_twenty_three_completion.sat).
-The [ordered table](../tungsten-satori/prelude/graph47_twenty_three_sample.sat)
+In dimension 47, [1,105 lines suffice for completion](../tungsten-satori/prelude/finite/twenty_three_completion.sat).
+The [ordered table](../tungsten-satori/prelude/graph47/twenty_three_sample.sat)
 uses 937 rows, at most 46,552 incidence bits and up to 44 pivot pairs.
 From 912 valid rows in class order, reaching 937 by taking any fitting
 row at each step is equivalent to completability. Existence of such
@@ -4112,23 +4112,23 @@ a starting configuration remains open.
 #### Completion with three common normals
 
 For k ≥ 47, let N = k(k+1)/2. A family of N−d real equiangular
-lines at absolute cosine 1/√(k+2) [extends to N](../tungsten-satori/prelude/finite_triad_completion.sat)
+lines at absolute cosine 1/√(k+2) [extends to N](../tungsten-satori/prelude/finite/triad_completion.sat)
 when d < k and **2d(d−1) ≤ 23(k+1)**. The proof preserves the prefix
 and recognizes every compatible missing line up to sign. Sufficient
 prefix lengths in dimensions 47, 79, 119 and 167 are 1,104, 3,130,
 7,103 and 13,984.
 
-The [separation lemma](../tungsten-satori/prelude/finite_triad_separation.sat)
+The [separation lemma](../tungsten-satori/prelude/finite/triad_separation.sat)
 uses a measurement from one sign to choose a normal axis. If there is
 a second independent measurement, three scalar tests on the opposite
 sign isolate the third axis. In either case one sign uses just one
 axis and its opposite vanishes on that axis. The
-[complementary projector identity](../tungsten-satori/prelude/finite_complement_energy.sat)
+[complementary projector identity](../tungsten-satori/prelude/finite/complement_energy.sat)
 retains the variance needed to select a pair with two or three
 common normals at the inclusive boundary.
 
-In dimension 47 the [1,104-line case](../tungsten-satori/prelude/finite_twenty_four_completion.sat)
-attains equality. Its [ordered table](../tungsten-satori/prelude/graph47_twenty_four_sample.sat)
+In dimension 47 the [1,104-line case](../tungsten-satori/prelude/finite/twenty_four_completion.sat)
+attains equality. Its [ordered table](../tungsten-satori/prelude/graph47/twenty_four_sample.sat)
 uses 936 rows, at most 46,508 incidence bits and up to 44 pivot pairs.
 From 912 valid rows in class order, take any fitting row until
 exhaustion or 936 rows. Reaching 936 is equivalent to completability.
@@ -4136,59 +4136,59 @@ Existence of a starting family remains open.
 
 #### Rational local maps
 
-[The denominator lemma](../tungsten-satori/prelude/dyadic_common_denominator.sat)
+[The denominator lemma](../tungsten-satori/prelude/dyadic/common_denominator.sat)
 uses the finite input and target listings to find a common denominator
 on the relevant window of the first n sites. Multiplying all n+1
 matrices by this denominator and compensating at the last site
 preserves the action exactly on that window. The existing last-site
 rounding argument then gives an asymptotic comparison. This works
-for [weighted face maps](../tungsten-satori/prelude/dyadic_rational_face.sat)
-as well as exact equalities. A [rank certificate](../tungsten-satori/prelude/dyadic_rational_rank.sat)
+for [weighted face maps](../tungsten-satori/prelude/dyadic/rational_face.sat)
+as well as exact equalities. A [rank certificate](../tungsten-satori/prelude/dyadic/rational_rank.sat)
 can now specify a sum of r products of such columns equal to any
 nonzero common multiple of the target. For positive r this bounds the
 tensor by the r-fold unit in the old or new order.
 
 #### A shifted four-site identity
 
-[Shifting the two factors](../tungsten-satori/prelude/dyadic_shifted_identity.sat)
+[Shifting the two factors](../tungsten-satori/prelude/dyadic/shifted_identity.sat)
 on the last pair by their entry sums lets each row correction factor
 as a single scalar tensor. A final product of the four entry sums
 supplies the shared correction. At k labels the common multiplier
 is 16(k−8), so the construction excludes k = 8. A nonzero multiplier
-can be removed by [last-site normalization](../tungsten-satori/prelude/dyadic_projective_maps.sat)
+can be removed by [last-site normalization](../tungsten-satori/prelude/dyadic/projective_maps.sat)
 in the asymptotic order. The integral maps themselves give the
 scaled identity.
 
-For positive k other than 8, [the valuation bound](../tungsten-satori/prelude/dyadic_shifted_exchange.sat)
+For positive k other than 8, [the valuation bound](../tungsten-satori/prelude/dyadic/shifted_exchange.sat)
 charges the two competing matchings and k(k+1)/2 + 1 units. At k = 27
 with both competing sums of binary prices at most L = s log 2,
 this totals at most 433. Since 433¹⁹ < 27³⁵,
-[`db.shifted_sum`](../tungsten-satori/prelude/dyadic_shifted_gap.sat)
+[`db.shifted_sum`](../tungsten-satori/prelude/dyadic/shifted_gap.sat)
 bounds the target sum strictly below 35L/19. A full first diagonal
 leaves strictly less than 16L/19 for its partner. This holds on the
 old spectrum at positive scale without a perimeter assumption.
 
 #### First variations from a W tensor
 
-[The sparse representation](../tungsten-satori/prelude/dyadic_sparse_table.sat)
+[The sparse representation](../tungsten-satori/prelude/dyadic/sparse_table.sat)
 counts repeated coordinate words with their integer multiplicity.
 In the basis with the first bit flipped the four-site W tensor has
 words 0000, 1100, 1010, 1001. Removing 1000 from the binary cube
 gives a sum of two simple tensors. On the remaining support the first
 bit is at most the sum of the other three. Selecting equality gives
-[an asymptotic order bound](../tungsten-satori/prelude/dyadic_w_face.sat)
+[an asymptotic order bound](../tungsten-satori/prelude/dyadic/w_face.sat)
 of two for W.
 
 Each pair of row corrections is the first variation of a four-factor
 product and can be supplied by one W. For k = 42 the resulting bound is
 1029 when each competing matching costs at most L in binary prices.
 Since 1029⁷ < 42¹³, a full diagonal leaves strictly less than 6L/7
-for its partner. [The theorem](../tungsten-satori/prelude/dyadic_balanced_square.sat)
+for its partner. [The theorem](../tungsten-satori/prelude/dyadic/balanced_square.sat)
 holds on any four distinct active sites without a tour assumption.
 
 #### Which pairs can all have full price?
 
-For positive scale, [the diameter graph](../tungsten-satori/prelude/dyadic_diameter_graph.sat)
+For positive scale, [the diameter graph](../tungsten-satori/prelude/dyadic/diameter_graph.sat)
 of any point consists of a complete bipartite graph and isolated
 vertices, or has no edges. Given a full edge xy, its two vertex
 classes are the sites at distance 0 and L from x. This gives a
@@ -4196,7 +4196,7 @@ two-coloring of every subgraph of full edges. Conversely a cut
 point realizes all requests crossing a bipartition. Hence a set
 of requested pairs can all be full exactly when it is bipartite.
 The realizing point may saturate extra pairs. The empty request
-uses old-point existence. [The checker](../tungsten-satori/prelude/dyadic_full_walk.sat)
+uses old-point existence. [The checker](../tungsten-satori/prelude/dyadic/full_walk.sat)
 accepts either side of the decision by a finite witness.
 
 #### Chord prices and variable budgets
@@ -4206,9 +4206,9 @@ the length of the shorter of the two boundary arcs. All chords in
 a noncrossing set can attain their bounds at once. The proof deletes
 a vertex where two successive gaps fit in L, preserving every
 requested diagonal, and reinserts it after applying induction.
-See [the drawing theorem](../tungsten-satori/prelude/dyadic_chord_drawing.sat).
+See [the drawing theorem](../tungsten-satori/prelude/dyadic/chord_drawing.sat).
 
-[The solver](../tungsten-satori/prelude/dyadic_chord_units.sat)
+[The solver](../tungsten-satori/prelude/dyadic/chord_units.sat)
 uses units of L = s log 2. For variable rim prices with upper caps
 and noncrossing chord floors, feasibility is equivalent to a system
 of real difference constraints. The two oriented lengths of each
@@ -4217,7 +4217,7 @@ the family noncrossing, the maximum is min(1, Dᵢⱼ, 2+Dⱼᵢ) where D
 is the closed matrix of bounds on coordinate differences.
 
 A negative diagonal rules out a point even for crossing requests.
-For some crossing sets [a finite certificate](../tungsten-satori/prelude/dyadic_chord_certificate.sat)
+For some crossing sets [a finite certificate](../tungsten-satori/prelude/dyadic/chord_certificate.sat)
 uses a noncrossing family of outer chords. Tightness on a short
 arc makes every subarc tight. In general the difference test alone
 is only necessary for crossing requests. All these conclusions
@@ -4229,7 +4229,7 @@ Fix a cyclic ordering of all old sites and a positive scale. On
 the face with perimeter 2L, each pair of distinct rim edges
 determines a cut. A binary support costs L on this cut if it
 meets both sides and zero otherwise. Each cut has a realizing
-spectral point. [The decomposition](../tungsten-satori/prelude/dyadic_circular_weights.sat)
+spectral point. [The decomposition](../tungsten-satori/prelude/dyadic/circular_weights.sat)
 expresses all prices at a point of the face using the same
 nonnegative weights on cuts, of total mass L for the zero-one
 indicators. Consequently every signed linear objective attains
@@ -4239,10 +4239,10 @@ which mixtures occur as spectral points.
 For a product X of binary support diagonals, count the factors
 separated by each cut, with multiplicity. Write R for the product
 of the rim edges and F for the full binary diagonal.
-[The weak test](../tungsten-satori/prelude/dyadic_circular_order.sat)
+[The weak test](../tungsten-satori/prelude/dyadic/circular_order.sat)
 says that X F^(2k) is below Y R^k for some natural k precisely
 when each count for X is at most the count for Y.
-[Strict gain](../tungsten-satori/prelude/dyadic_circular_gain.sat)
+[Strict gain](../tungsten-satori/prelude/dyadic/circular_gain.sat)
 requires strict inequality on every cut. Both tests give
 explicit sufficient k. On four sites, exchanging 01 and 23 for
 02 and 13 [requires one payment](../tungsten-satori/spec/dyadic_circular_order_spec.sat).
@@ -4256,23 +4256,23 @@ of the cuts it meets on both sides. `db.cut_mixture` asks for one
 old spectral point giving these prices simultaneously on all
 nonempty binary supports. No cyclic order is required.
 
-**The [universal criterion](../tungsten-satori/prelude/dyadic_universal_reweighting.sat)
+**The [universal criterion](../tungsten-satori/prelude/dyadic/universal_reweighting.sat)
 is pairwise compatibility.** For a proper family this says
 that every normalized positive weighting works exactly when
 no two cuts have all four intersections inhabited. The same
 criterion holds for all nonnegative weightings. At a single
-weighting one can [ignore rows of weight zero](../tungsten-satori/prelude/dyadic_active_mixture.sat).
+weighting one can [ignore rows of weight zero](../tungsten-satori/prelude/dyadic/active_mixture.sat).
 A crossing pair provides a bad positive reweighting. It does
 not settle the given weighting in general.
 
-The [general construction](../tungsten-satori/prelude/dyadic_compatible_mixture.sat)
+The [general construction](../tungsten-satori/prelude/dyadic/compatible_mixture.sat)
 works with any number of branches. Orient the sides away from
 site zero. Each two oriented sides are nested or disjoint.
 A summand with witnessed dyadic decompositions of ranks Dᵢ
 across the cuts gets budget exp(Σ (wᵢ/L) log Dᵢ). One point
 obeys every such bound, adding budgets for sums. For a binary
 diagonal take rank two at cuts it crosses and rank one elsewhere.
-[Pair rigidity](../tungsten-satori/prelude/dyadic_compatible_prices.sat)
+[Pair rigidity](../tungsten-satori/prelude/dyadic/compatible_prices.sat)
 then forces all support prices to be exact. In the [four-leaf
 tree](../tungsten-satori/spec/dyadic_compatible_mixture_spec.sat)
 with singleton cuts and 01|23 all of weight L/5, the pairs
@@ -4281,27 +4281,27 @@ costs 4L/5.
 
 Several special cases have shorter proofs.
 
-* [Two cuts](../tungsten-satori/prelude/dyadic_two_cut_criterion.sat)
+* [Two cuts](../tungsten-satori/prelude/dyadic/two_cut_criterion.sat)
   admit every mixture if one of their four intersections is empty.
   Otherwise they cross and only the two endpoints occur. Even
-  [the midpoint](../tungsten-satori/prelude/dyadic_split_separation.sat)
+  [the midpoint](../tungsten-satori/prelude/dyadic/split_separation.sat)
   differs from every old point by more than 2L/29 on some pair.
 * If every cut separates the same two sites,
-  [all positive weightings](../tungsten-satori/prelude/dyadic_cut_reweighting.sat)
+  [all positive weightings](../tungsten-satori/prelude/dyadic/cut_reweighting.sat)
   occur exactly when no two cuts cross. Orient the cuts away
   from the first site. Their sides are nested, so the total
   weight containing a site gives a coordinate in [0,L]. The
-  [line construction](../tungsten-satori/prelude/dyadic_line_prices.sat)
+  [line construction](../tungsten-satori/prelude/dyadic/line_prices.sat)
   prices each support by its range and permits zero weights.
-* [Three classes](../tungsten-satori/prelude/dyadic_ternary_mixture.sat)
+* [Three classes](../tungsten-satori/prelude/dyadic/ternary_mixture.sat)
   of sites with identical cut memberships within each class
   suffice even without a common separated pair. A triangle
   realizes the prices on representatives. For any surjection
-  onto the original sites, [pullback](../tungsten-satori/prelude/dyadic_mixture_pullback.sat)
+  onto the original sites, [pullback](../tungsten-satori/prelude/dyadic/mixture_pullback.sat)
   realizes the prices of image supports for every positive
   alphabet size.
 
-* [Star mixtures](../tungsten-satori/prelude/dyadic_star_mixture.sat)
+* [Star mixtures](../tungsten-satori/prelude/dyadic/star_mixture.sat)
   allow any number of classes. Each cut has to isolate one
   class, on either side. Sum the weights of rows isolating
   the same class. A support contained in a single class costs
@@ -4314,15 +4314,15 @@ The star construction uses a general [upper extension theorem](../tungsten-sator
 For a probability distribution p on the sites, a finite form
 with at most Dᵢ labels at site i has budget exp(Σ pᵢ log Dᵢ).
 Add these budgets over a decomposition and multiply them
-on tensor products. [One old point](../tungsten-satori/prelude/dyadic_box_point.sat)
+on tensor products. [One old point](../tungsten-satori/prelude/dyadic/box_point.sat)
 satisfies H(X) ≤ s log r simultaneously for every such budget
-r on X. The [finite bound](../tungsten-satori/prelude/dyadic_box_diagonal.sat)
+r on X. The [finite bound](../tungsten-satori/prelude/dyadic/box_diagonal.sat)
 uses binary tests to keep the errors under control.
 
 On four distinct sites write A, B, T for the weights of the three
 partitions into pairs, summing over every cut that induces the
 same partition on those sites. For **any** ordering of these three
-numbers, [the quartet bounds](../tungsten-satori/prelude/dyadic_quartet_weights.sat)
+numbers, [the quartet bounds](../tungsten-satori/prelude/dyadic/quartet_weights.sat)
 require min(A,B) < 25L/54 and min(A,B) < T + 11L/24.
 These are necessary tests. General realizability for fixed
 weights on crossing families remains open.
@@ -4356,14 +4356,14 @@ by 5y < 2 makes them inconsistent. Those two rows cost 5 together.
 The single incompatible bound x+y < 1 costs 8. Search gives
 `[[1,2]]`, and replay accepts the reversed order.
 
-* [`dfb.test W row keys`](../tungsten-satori/prelude/dyadic_budget_rows.sat)
+* [`dfb.test W row keys`](../tungsten-satori/prelude/dyadic/budget_rows.sat)
   checks a nonnegative width W. A row stores coefficients a,b,
   threshold c and a flag permitting equality in ax+by < c.
-  [`dfb.frontier`](../tungsten-satori/prelude/dyadic_budget_system.sat)
+  [`dfb.frontier`](../tungsten-satori/prelude/dyadic/budget_system.sat)
   interprets this test on the Pareto segment at W = H(wire).
   Nonnegative a,b give `dfb.live_iff` for the whole fiber.
   For W > 0, `dfb.normalize` reduces thresholds cW to c at width 1.
-* [`dfb.solve` and `dfb.accept`](../tungsten-satori/prelude/dyadic_budget_search.sat)
+* [`dfb.solve` and `dfb.accept`](../tungsten-satori/prelude/dyadic/budget_search.sat)
   take distinct allowed keys and a required-key predicate.
   A feasible system returns `[]`. Otherwise search gives one
   cheapest conflict in a singleton, with at most two extra keys.
@@ -4374,7 +4374,7 @@ The single incompatible bound x+y < 1 costs 8. Search gives
 
 #### Disjunctions
 
-[`qp.branches`](../tungsten-satori/prelude/dyadic_listing_union.sat)
+[`qp.branches`](../tungsten-satori/prelude/dyadic/listing_union.sat)
 splits outer `qp_or` nodes and runs the ordinary enumerator at the
 leaves. Here (2,1) occurs twice and (1,1) fails the arity-zero product
 bound. With no subdivision the combined search returns `lx_more`.

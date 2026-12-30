@@ -1,4 +1,4 @@
-import finite_range
+import finite.range
 
 + unbounded_injection (m n : ℕ) (f : ℕ → ℕ) (inj : ∀ x < m, ∀ y < m, f x = f y → x = y) : m ≤ n
   exact nat.inj_bound m n f inj

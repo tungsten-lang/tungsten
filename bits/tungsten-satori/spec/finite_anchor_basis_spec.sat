@@ -1,5 +1,5 @@
-import finite_anchor_basis
-import finite_fano_frame
+import finite.anchor_basis
+import finite.fano_frame
 
 + cmt.anchors7 : ∃ j < 21, 0 < j ∧ fcm.test 7 21 fqr.by_sign 0 j
   apply fcm.basis 7 21 (by decide) (by decide) 3 (by decide) (by decide) fqr.by_sign _ fqr.basis7

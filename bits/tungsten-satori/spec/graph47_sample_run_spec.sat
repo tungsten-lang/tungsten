@@ -1,4 +1,4 @@
-import graph47_sample_run
+import graph47.sample_run
 
 + tvq.same_problem : (∃ d R S Y, g47.sample953 d R S Y) ↔
     ∃ d R S Y, g47.store 912 d R S Y ∧ g47.screen41 (g47.unpack d R S Y)

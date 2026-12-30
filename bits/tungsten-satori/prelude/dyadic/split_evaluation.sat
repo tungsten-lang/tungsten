@@ -1,0 +1,30 @@
+-- Apply dyadic local maps to a witnessed split. Each product
+-- survives as a product of two bounded functions of disjoint sites.
+import dyadic.split_rank
+
++ lrank.eval (d : ℕ) (S : ℕ → Prop) (A B : da.Form) (a : da.Finite A) (b : da.Finite B)
+    (W : ℕ → ℕ → ℕ → ℝ) (x : ℕ → ℕ) :
+    A.eval (fun y => B.eval (fun z => da.prod (fun i => W i (x i) (lrank.mix S y z i)) (d+2))) =
+      lrank.part d S A W x*lrank.part d (dmix.flip S) B W x
+  unfold lrank.part; rw [mul_comm.real,←da.scale A a]; congr 1; funext y
+  rw [mul_comm.real,←da.scale B b]; congr 1; funext z
+  rw [←da.prod_mul]; apply da.prod_eq; intro i hi
+  by_cases q : S i <;> simp [lrank.mix,dmix.flip,q]
+
++ lrank.cover (d n h g m : ℕ) (V : ℕ → ℕ → Prop) (j : ℕ) (hj : j < n)
+    (M : da.Form) (p : lrank.split (V j) g m M)
+    (W : ℕ → ℕ → ℕ → ℝ) (ht : ∀ i x y, seg.dyadic h (W i x y)) :
+    lam.cover d n (g+h*(d+2)) V (fun _ => True) (da.act (d+2) M W) (m:ℝ)
+  obtain ⟨A,B,a,b,e⟩ := p
+  have t : da.act (d+2) M W = (fun x => ∑ i < m, lrank.part d (V j) (A i) W x*lrank.part d (dmix.flip (V j)) (B i) W x)
+    funext x; rw [da.act,e]; apply sum_below.congr; intro i hi
+    exact lrank.eval d (V j) _ _ (lrank.finite _ _ (a i)) (lrank.finite _ _ (b i)) W x
+  rw [t,←mul_one.real (m:ℝ)]
+  apply lam.collect d n _ V (fun _ => True) (fun i x => lrank.part d (V j) (A i) W x*lrank.part d (dmix.flip (V j)) (B i) W x)
+  intro i hi
+  exact lam.leaf d n _ V (fun _ => True) j hj (by trivial) _ _ (lrank.height d g h (V j) _ (a i) W ht) (lrank.height d g h (dmix.flip (V j)) _ (b i) W ht)
+
++ lrank.raise (V : ℕ → Prop) (g h m : ℕ) (M : da.Form) (p : lrank.split V g m M) (l : g ≤ h) :
+    lrank.split V h m M
+  obtain ⟨A,B,a,b,e⟩ := p
+  exact ⟨A,B,by intro i; exact lrank.pad _ _ _ (a i) l,by intro i; exact lrank.pad _ _ _ (b i) l,e⟩

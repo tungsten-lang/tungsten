@@ -1,0 +1,50 @@
+-- A threshold is a single length at which every family completes.
+-- Greedy exchange propagates the result to all larger lengths.
+import graph47.fourteen_sample
+import graph47.plane_stop
+
+-> g47.cutoff (b : ℕ) : Prop :=
+  912 ≤ b ∧ b ≤ 960 ∧ ∀ F B C, srg.regular 165 36 3 9 F → g47.family b F B C → g47.completable b F B C
+
++ g47.above (b m : ℕ) (t : g47.cutoff b) (l : b ≤ m) (r : m ≤ 960)
+    (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F) (u : g47.family m F B C) :
+    g47.completable m F B C
+  have v : g47.family b F B C
+    constructor
+    · intro i hi; exact u.1 i (by omega)
+    intro i hi j hj; exact u.2 i (by omega) j (by omega)
+  exact (g47.greedy b m F B B C C h t.1 l r u (by intro i hi; exact ⟨by rfl,by rfl⟩)).mp (t.2.2 F B C h v)
+
++ g47.lower (b : ℕ) (l : 912 ≤ b) (t : g47.cutoff (b+1))
+    (q : ∀ F B C, srg.regular 165 36 3 9 F → g47.family b F B C → ∃ c x, g47.fits b F B C c x) :
+    g47.cutoff b
+  have r := t.2.1
+  refine ⟨l,by omega,?_⟩; intro F B C h u
+  obtain ⟨c,x,a⟩ := q F B C h u
+  have g := g47.add_row b F B C u c x a
+  have p : g47.prefix b B C (fbi.more b B x) (fun i => if i = b then c else C i)
+    intro i hi; rw [fbi.more,if_neg (by omega),if_neg (by omega)]; exact ⟨by rfl,by rfl⟩
+  exact (g47.greedy b (b+1) F B _ C _ h l (by omega) r g p).mpr (t.2.2 F _ _ h g)
+
++ g47.require (b m : ℕ) (t : g47.cutoff b) (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ)
+    (h : srg.regular 165 36 3 9 F) (u : g47.family m F B C) (l : 912 ≤ m) (r : m ≤ b) :
+    g47.completable m F B C ↔ g47.supply m (b-m) F B C ∧ g47.consistent m F B C
+  have a := t.2.1
+  constructor
+  · intro q; exact ⟨g47.enough m (b-m) F B C (by omega) q,g47.no_conflict m F B C h l (by omega) q⟩
+  intro q
+  obtain ⟨D,E,g,p⟩ := g47.stack_rows m (b-m) F B C u q.2 q.1
+  have z : m+(b-m) = b := by omega
+  rw [z] at g
+  exact (g47.greedy m b F B D C E h l r a g p).mpr (t.2.2 F D E h g)
+
++ g47.ordered_iff (b m : ℕ) (t : g47.cutoff b) (l : b ≤ m) (r : m ≤ 960) :
+    sqf.exists_at 47 ↔ ∃ B, g47.table m B g47.band
+  have v := t.1
+  constructor
+  · intro e; obtain ⟨F,A,B,D,u,a,y,d,q,h,g⟩ := g47.split e
+    exact ⟨fbi.stack 640 (fbi.stack 320 A B) D,g47.cut_table m _ (g47.ordered F A B D u a y d q h g) (by omega) r⟩
+  intro e; obtain ⟨B,u⟩ := e
+  obtain ⟨D,E,g,_⟩ := g47.above b m t l r _ B g47.band u.2.2 (g47.validate m B g47.band u)
+  obtain ⟨a,_⟩ := g47.table_of _ D E u.2.2 g
+  exact g47.tables.mpr ⟨D,E,a⟩

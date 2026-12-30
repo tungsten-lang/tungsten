@@ -1,0 +1,54 @@
+-- Finiteness of the target supplies the weight bound. It only
+-- needs to hold on nonzero entries, even for arbitrary local maps.
+import dyadic.weight_rule
+
++ dwf.max (n : ℕ) (w : ℕ → ℕ) : ∃ B, ∀ i < n, w i ≤ B
+  induction n with n ih
+  · exact ⟨0,by intro i hi; omega⟩
+  · obtain ⟨B,b⟩ := ih; refine ⟨B+w n,?_⟩; intro i hi
+    by_cases z : i = n
+    · rw [z]; omega
+    · have f := b i (by omega); omega
+
++ dwf.finite (n k : ℕ) (site : ℕ → ℕ) (hi : ∀ i < k, site i < n)
+    (w : ℕ → ℕ → ℕ) (M : da.Form) (m : da.Finite M) : ∃ B, dwf.bound n k B site w M
+  obtain ⟨l,h,a,z,u,t⟩ := m
+  have r : ∀ j, ∃ b, ∀ i < k, dwf.read site w (z j) i ≤ b
+    intro j; exact dwf.max k (dwf.read site w (z j))
+  obtain ⟨b,f⟩ := choice.function _ r
+  obtain ⟨B,g⟩ := dwf.max l b
+  refine ⟨B,?_⟩; intro x live i e
+  have y : ∃ j < l, ∀ s < n, x s = z j s
+    by_contra bad; apply live; unfold da.value; rw [t]
+    apply sum_below.eq_zero.real; intro j hj
+    unfold db.bit; rw [if_neg (by intro d; exact bad ⟨j,hj,d⟩),mul_zero.real]
+  obtain ⟨j,hj,p⟩ := y
+  have v := f j i e; have l := g j hj
+  unfold dwf.read at v ⊢; rw [p _ (hi _ e)]; omega
+
++ dwf.join (n k B C : ℕ) (site : ℕ → ℕ) (a b : ℕ → ℕ → ℕ) (M X : da.Form)
+    (m : da.Finite M) (x : da.Finite X) (f : dwf.bound n k B site a M) (g : dwf.bound n k C site b X) :
+    dwf.bound n k (B+C) site (fun t z => a t (db.fst z)+b t (db.snd z)) (da.product M X)
+  intro z e i hi; rw [da.val_mul n M X m x] at e
+  have l := f (da.low z) (by intro h; apply e; rw [h,zero_mul.real,mul_zero.real]) i hi
+  have r := g (da.tail z) (by intro h; apply e; rw [h,mul_zero.real,mul_zero.real]) i hi
+  simp only [dwf.read,da.low,da.tail] at l r ⊢; omega
+
++ dwf.power (n k B h : ℕ) (site : ℕ → ℕ) (good face : (ℕ → ℕ) → Prop) (rule : dwf.Rule k good face)
+    (a : ℕ → ℕ → ℕ) (M N : da.Form) (m : da.Finite M) (r : da.Finite N) (W : ℕ → ℕ → ℕ → ℝ)
+    (w : ∀ s i j, seg.dyadic h (W s i j)) (f : dwf.map n site good face a M N W)
+    (u : dwf.bound n k B site a M) (p : ℕ) :
+    ∃ b V, (∀ s i j, seg.dyadic (h*p) (V s i j)) ∧
+      dwf.map n site good face b (da.pow M p) (da.pow N p) V ∧ dwf.bound n k (B*p) site b (da.pow M p)
+  induction p with p ih
+  · refine ⟨fun _ _ => 0,fun _ i j => db.bit (i = j),by intro s i j; exact db.bit_height _ _,?_,?_⟩
+    · intro x; rw [da.identity]
+      exact ⟨by intro z; exact rule.zero.1,by intro z; rfl,by intro z; exact rule.zero.2⟩
+    · intro x e i hi; unfold dwf.read; omega
+  · obtain ⟨b,V,y,g,j⟩ := ih
+    rw [succ_eq_add_one.nat,left_distrib.nat,left_distrib.nat,mul_one.nat,mul_one.nat,add_comm.nat (B*p) B,add_comm.nat (h*p) h]
+    refine ⟨fun t z => a t (db.fst z)+b t (db.snd z),dface.cross W V,?_,?_,?_⟩
+    · intro s i l; unfold dface.cross; unfold da.cross; apply dr.mask
+      exact db.dyadic_mul h (h*p) _ _ (w s (db.fst i) (db.fst l)) (y s (db.snd i) (db.snd l))
+    · exact dwf.product n k site good face rule a b M N _ _ m r (da.finite_pow _ m p) (da.finite_pow _ r p) W V f g
+    · exact dwf.join n k B (B*p) site a b M _ m (da.finite_pow _ m p) u j

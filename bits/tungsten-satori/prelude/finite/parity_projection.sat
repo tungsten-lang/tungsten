@@ -1,0 +1,31 @@
+-- If a second pivot has magnitude two, clearing its column
+-- preserves the old parity minor when all cross entries are even.
+import finite.parity_signs
+
+-> fpar.clear (k : ℕ) (x a c : ℕ → ℝ) (m : ℤ) (i : ℕ) : ℝ :=
+  (m:ℝ)*(x i-finite_l2.dot k x c*finite_l2.dot k a c*(1/4)*a i)
+
++ fpar.cleared (k : ℕ) (x a c y : ℕ → ℝ) (m : ℤ) :
+    finite_l2.dot k (fpar.clear k x a c m) y =
+      (m:ℝ)*(finite_l2.dot k x y-finite_l2.dot k x c*finite_l2.dot k a c*(1/4)*finite_l2.dot k a y)
+  rw [←fp.subtract]; unfold finite_l2.dot; rw [←sum_const_mul.real]
+  apply sum_below.congr; intro i hi; unfold fpar.clear; ring
+
++ fpar.project (k n : ℕ) (X Y : ℕ → ℕ → ℝ) (m : ℕ → ℤ) (a b c d : ℕ → ℝ)
+    (p : fpar.id n (fun i j => ((m i):ℝ)*finite_l2.dot k (X i) (Y j)))
+    (q : ∀ i < n, fpar.rem (finite_l2.dot k (X i) c) 0)
+    (r : ∀ j < n, fpar.rem (finite_l2.dot k a (Y j)) 0)
+    (t : (finite_l2.dot k a c)^2 = 4)
+    (u : fbi.orth k n X d) (v : finite_l2.dot k a d = 0)
+    (z : finite_l2.dot k b d ≠ 0) : n+2 ≤ k
+  have h : fpar.rem (finite_l2.dot k a c) 0
+    obtain g | g := (mul_eq_zero.real (finite_l2.dot k a c-2) (finite_l2.dot k a c+2)).mp (by linarith)
+    · refine ⟨1,?_⟩; rw [int_cast_one.real]; linarith
+    · refine ⟨0-1,?_⟩; rw [int_cast_sub.real,int_cast_zero.real,int_cast_one.real]; linarith
+  apply fpar.two k n (fun i => fpar.clear k (X i) a c (m i)) Y a b c d _ _ _ _ v z
+  · intro i hi j hj; rw [fpar.cleared]
+    exact fpar.refine _ _ _ _ _ _ (p i hi j hj) (q i hi) (r j hj) h
+  · intro i hi; rw [fpar.cleared]
+    linear_combination (-((m i):ℝ)*finite_l2.dot k (X i) c*(1/4))*t
+  · intro i hi; rw [fpar.cleared,u i hi,v]; ring
+  · intro g; rw [g] at t; linarith

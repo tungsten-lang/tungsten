@@ -1,5 +1,5 @@
-import dyadic_frame_budget
-import dyadic_chord_frame
+import dyadic.frame_budget
+import dyadic.chord_frame
 
 + dft.first : db.oldBelow 2 (xw.lines 23 2 3) (mmp.source 23 276)
   exact db.frame_exchange 2 (by decide)

@@ -1,5 +1,5 @@
-import dyadic_active_mixture
-import dyadic_star_mixture
+import dyadic.active_mixture
+import dyadic.star_mixture
 
 -- The four singleton rows together with the internal edge.
 -> tree4.row (j i : ℕ) : Prop := if j = 4 then i < 2 else i = j

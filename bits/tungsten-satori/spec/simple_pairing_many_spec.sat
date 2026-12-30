@@ -1,4 +1,4 @@
-import simple_pairing_many
+import simple.pairing_many
 
 + tvq.exists25 : fqm.near 7 25
   exact (fqm.classify_many 7 25 3 (by decide) (by decide) (by decide) (by decide)).mpr (by left; rfl)

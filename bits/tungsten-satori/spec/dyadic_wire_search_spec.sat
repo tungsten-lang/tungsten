@@ -1,4 +1,4 @@
-import dyadic_wire_search
+import dyadic.wire_search
 
 -- Even a strict violation in a narrow window is eventually detected.
 -- Only local information at x is needed, including at an endpoint.

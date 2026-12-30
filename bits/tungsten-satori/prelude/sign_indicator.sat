@@ -2,7 +2,7 @@
 -- combination of polynomial signs. Intersections multiply indicators.
 -- Inclusion-exclusion prevents double counting overlapping alternatives.
 import sign_formula
-import finite_count_unique
+import finite.count_unique
 
 + fc.and (A B : Prop) : fc.bit (A ∧ B) = fc.bit A * fc.bit B
   by_cases a : A

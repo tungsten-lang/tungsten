@@ -1,0 +1,47 @@
+-- One exact sign query, including ties at reducible roots.
+-- The placement v and table R drop out of the computation.
+import dyadic.polygon_order
+import polygon_algebraic_rate
+
+-> db.polygon_sign (d m k : ℕ) (e : sc.Expr) : ℝ :=
+  tf.sign (pgr.root (d+2)) (ic.add (ic.scale (m:ℝ) (ic.expand e)) [-(k:ℝ)])
+-> db.polygon_test (d m k : ℕ) (e : sc.Expr) : Prop := 0 ≤ db.polygon_sign d m k e
+-> db.polygon_strict (d m k : ℕ) (e : sc.Expr) : Prop := 0 < db.polygon_sign d m k e
+
++ dpg.sign (d m k : ℕ) (e : sc.Expr) :
+    db.polygon_sign d m k e = cq.sign (db.polygon_min d m e - (k:ℝ))
+  unfold db.polygon_sign; unfold db.polygon_min
+  rw [tf.sign_at _ _ (pgr.value (d+2) (by omega)),ic.eval_add,ic.eval_scale,ic.expand_eval]
+  have f : ic.eval (dpg.center (d+2)) [-(k:ℝ)] = -(k:ℝ) := by simp [ic.eval]
+  rw [f]; have h : ∀ x y : ℝ, x+(-y) = x-y := by intro x y; ring
+  rw [h]
+
++ dpg.tests (d m k : ℕ) (e : sc.Expr) :
+    (db.polygon_test d m k e ↔ (k:ℝ) ≤ db.polygon_min d m e) ∧
+    (db.polygon_strict d m k e ↔ (k:ℝ) < db.polygon_min d m e)
+  unfold db.polygon_test; unfold db.polygon_strict
+  rw [dpg.sign]
+  have t := tf.pos (db.polygon_min d m e - (k:ℝ))
+  have z := tf.zero (db.polygon_min d m e - (k:ℝ))
+  constructor
+  · constructor
+    · intro u; by_contra bad
+      have p : cq.sign (db.polygon_min d m e - (k:ℝ)) = 0
+        by_contra no; linarith [t.mp (by by_contra v; apply no; linarith)]
+      linarith [z.mp p]
+    · intro u; by_cases q : (k:ℝ) < db.polygon_min d m e
+      · linarith [t.mpr (by linarith)]
+      · linarith [z.mpr (by linarith)]
+  · rw [t]; constructor <;> intro h <;> linarith
+
++ db.polygon_test_iff (d : ℕ) (v : ℕ → ℕ) (p : dpg.perm (d+2) v)
+    (m : ℕ) (a : 0 < m) (R : ℕ → ℕ → ℕ) (b : dpg.balanced (d+2) m R)
+    (e : sc.Expr) (k : ℕ) (u : 0 < k) :
+    db.polygon_test d m k e ↔ db.oldBelow d (sc.num db.old k) (db.polygon_sum d v m R e)
+  rw [(dpg.tests d m k e).1,db.polygon_order d v p m a R b e k u]
+
++ db.polygon_strict_iff (d : ℕ) (v : ℕ → ℕ) (p : dpg.perm (d+2) v)
+    (m : ℕ) (a : 0 < m) (R : ℕ → ℕ → ℕ) (b : dpg.balanced (d+2) m R)
+    (e : sc.Expr) (k : ℕ) (u : 0 < k) :
+    db.polygon_strict d m k e ↔ sc.gain db.old (db.oldBelow d) (sc.num db.old k) (db.polygon_sum d v m R e)
+  rw [(dpg.tests d m k e).2,db.polygon_gain d v p m a R b e k u]

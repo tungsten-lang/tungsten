@@ -1,6 +1,6 @@
 -- Exact intersection of two dyadic power graphs. Distinct powers
 -- can agree only at y = 1, even if one exponent is zero.
-import dyadic_power_graph
+import dyadic.power_graph
 import monomial_rank
 
 + dg.one (n : ℕ) : (1 : ℝ)^n = 1

@@ -1,4 +1,4 @@
-import dyadic_wire_interval
+import dyadic.wire_interval
 
 -- Check that changing the interpretation of a site works even with
 -- asymmetric dimensions and with a nontrivial signed entry.

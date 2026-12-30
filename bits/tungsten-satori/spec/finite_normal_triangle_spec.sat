@@ -1,4 +1,4 @@
-import finite_normal_triangle
+import finite.normal_triangle
 
 -> nqt.axis (i : ℕ) (a : ℝ) : ℕ → ℝ := fdj.scale a (fp.unit i)
 

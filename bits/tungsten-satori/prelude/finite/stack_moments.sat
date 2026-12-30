@@ -1,0 +1,27 @@
+-- Split frame tests on a concatenation, without changing indices
+-- of either component.
+import finite.frame_operator
+import finite.triangular_pairing
+
++ fop.fold (k n : ℕ) (A : ℕ → ℕ → ℝ) (x y : ℕ → ℝ) :
+    fop.form k n A x y = ∑ i < n, finite_l2.dot k x (A i)*finite_l2.dot k y (A i)
+  unfold fop.form; unfold finite_l2.dot; apply sum_below.congr; intro i hi; rw [fbi.map]
+  have v := finite_l2.dot_comm k x (A i)
+  have w := finite_l2.dot_comm k y (A i)
+  unfold finite_l2.dot at v w ⊢; rw [v,w]
+
++ fop.stack (k n m : ℕ) (A B : ℕ → ℕ → ℝ) (x y : ℕ → ℝ) :
+    fop.form k (n+m) (fbi.stack n A B) x y = fop.form k n A x y+fop.form k m B x y
+  rw [fop.fold,sum_below.split.real,fop.fold,fop.fold]
+  congr 1
+  · apply sum_below.congr; intro i hi; rw [fbi.stack,if_pos hi]
+  · apply sum_below.congr; intro i hi
+    have b : n+i-n = i := by omega
+    rw [fbi.stack,if_neg (by omega),b]
+
++ fop.left_row (n : ℕ) (A B : ℕ → ℕ → ℝ) (i : ℕ) (hi : i < n) : fbi.stack n A B i = A i
+  rw [fbi.stack,if_pos hi]
+
++ fop.right_row (n : ℕ) (A B : ℕ → ℕ → ℝ) (i : ℕ) : fbi.stack n A B (n+i) = B i
+  have b : n+i-n = i := by omega
+  rw [fbi.stack,if_neg (by omega),b]

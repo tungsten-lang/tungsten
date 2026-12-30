@@ -1,0 +1,46 @@
+-- Completeness for all refutations and for covered positive cases.
+-- The slack test is applied after clearing the denominators.
+import dyadic.region_solver
+import dyadic.pair_limit
+
++ db.region_negative (d : ℕ) (a b : sc.Expr)
+    (p : ¬db.newBelow d (db.pair_expr a) (db.pair_expr b)) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → ∃ x y, db.region_solve d a b m = bi_no x y
+  rw [db.chart_order] at p
+  obtain ⟨n,f⟩ := bi.reject_eventual _ _ p
+  use n; intro m le; obtain ⟨u,v,t⟩ := f m le
+  refine ⟨u,sw.read_y d u v,?_⟩; unfold db.region_solve; rw [t]; rfl
+
++ db.region_refute_iff (d : ℕ) (a b : sc.Expr) :
+    ¬db.newBelow d (db.pair_expr a) (db.pair_expr b) ↔
+      ∃ n, ∃ x y, db.region_solve d a b n = bi_no x y
+  constructor
+  · intro p; obtain ⟨n,f⟩ := db.region_negative d a b p
+    exact ⟨n,f n (by omega)⟩
+  · intro h; obtain ⟨n,x,y,t⟩ := h; exact db.region_no d a b n x y t
+
++ db.region_positive (d : ℕ) (a b : sc.Expr)
+    (p : db.newBelow d (db.pair_expr a) (db.pair_expr b))
+    (ok : bi.covered (sw.side d a b) (sw.side d b a)) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → db.region_solve d a b m = bi_yes
+  obtain ⟨n,f⟩ := bi.accept_eventual _ _ ((db.chart_order d a b).mp p) ok
+  use n; intro m le; unfold db.region_solve; rw [f m le]; rfl
+
++ db.region_yes_iff (d : ℕ) (a b : sc.Expr) (ok : bi.covered (sw.side d a b) (sw.side d b a)) :
+    db.newBelow d (db.pair_expr a) (db.pair_expr b) ↔ ∃ n, db.region_solve d a b n = bi_yes
+  constructor
+  · intro p; obtain ⟨n,f⟩ := db.region_positive d a b p ok; exact ⟨n,f n (by omega)⟩
+  · intro h; obtain ⟨n,t⟩ := h; exact db.region_yes d a b n t
+
++ db.region_strict_eventual (d : ℕ) (s : ℝ) (hs : 0 < s) (a b : sc.Expr)
+    (p : sc.strict (db.Ndata d s) s (db.pair_expr a) (db.pair_expr b)) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → db.region_solve d a b m = bi_yes
+  have f := (db.chart_strict d s hs a b).mp p
+  apply db.region_positive d a b
+  · apply (db.chart_order d a b).mpr; intro x y l h u v; linarith [f x y l h u v]
+  · left; right; exact f
+
++ db.region_limit (d : ℕ) (a b : sc.Expr) :
+    db.newBelow d (db.pair_expr a) (db.pair_expr b) ↔
+      ∀ k : ℕ, 0 < k → ∃ n, bi.slack (sw.side d a b) (sw.side d b a) k n
+  rw [db.chart_order]; exact bi.limit _ _

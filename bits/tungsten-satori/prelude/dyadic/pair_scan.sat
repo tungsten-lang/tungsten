@@ -1,0 +1,70 @@
+-- Test extensions directly over a first root. Scan all possible
+-- first roots if a rule supplies a nonzero univariate equation.
+import tower_scan
+import dyadic.pair_tower
+
+-> qp.can (d : ℕ) (a : alg.Root) (f : qp.Rule) : Prop :=
+  tf.feasible qp.square (qp.constrained d f) a
+
+-> qp.must (d : ℕ) (a : alg.Root) (f : qp.Rule) : Prop :=
+  ¬qp.can d a (qp_not f)
+
++ qp.can_at (d : ℕ) (a : alg.Root) (x : ℝ) (r : bi.in_range x) (v : alg.Value a x) (f : qp.Rule) :
+    qp.can d a f ↔ qf.at x (qp.some d f)
+  unfold qp.can; rw [tf.feasible_at _ _ a x v,qp.projection d f x r.1 r.2]
+
++ qp.can_iff (d : ℕ) (a : alg.Root) (x : ℝ) (r : bi.in_range x) (v : alg.Value a x)
+    (s : ℝ) (hs : 0 < s) (f : qp.Rule) :
+    qp.can d a f ↔ ∃ H, spectral.Point (db.Ndata d s) H ∧ spectral.value s (H db.ap) = x ∧ qp.holds H f
+  rw [qp.can_at d a x r v,qp.some_at d s hs f x r]
+
++ qp.must_iff (d : ℕ) (a : alg.Root) (x : ℝ) (r : bi.in_range x) (v : alg.Value a x)
+    (s : ℝ) (hs : 0 < s) (f : qp.Rule) :
+    qp.must d a f ↔ ∀ H, spectral.Point (db.Ndata d s) H → spectral.value s (H db.ap) = x → qp.holds H f
+  unfold qp.must; rw [qp.can_iff d a x r v s hs]; simp only [qp.holds]
+  constructor
+  · intro u H p z; by_contra bad; exact u ⟨H,p,z,bad⟩
+  · intro u bad; obtain ⟨H,p,z,w⟩ := bad; exact w (u H p z)
+
+-> qp.check_first (d : ℕ) (f : qp.Rule) (a : alg.Root) : Prop :=
+  1 ≤ a.lo ∧ a.hi ≤ 2 ∧ alg.valid a ∧ qp.can d a f
+
++ qp.check_first_iff (d : ℕ) (f : qp.Rule) (a : alg.Root) :
+    qp.check_first d f a ↔ qp.accept d f a
+  constructor
+  · intro h; obtain ⟨i,j,k,w⟩ := h
+    obtain ⟨x,v⟩ := (alg.valid_iff a).mp k
+    have r : bi.in_range x := ⟨by linarith [v.low],by linarith [v.high]⟩
+    exact ⟨i,j,k,(alg.test_iff a x v _).mpr ((qp.can_at d a x r v f).mp w)⟩
+  · intro h; obtain ⟨x,i,j,v,w⟩ := qf.sound 1 2 (qp.some d f) a h
+    exact ⟨h.1,h.2.1,h.2.2.1,(qp.can_at d a x ⟨i,j⟩ v f).mpr w⟩
+
+-> qp.scan (d : ℕ) (f : qp.Rule) (n : ℕ) : alg.Answer :=
+  tf.sweep qp.square (qp.constrained d f) n
+
+-> qp.solve (d : ℕ) (f : qp.Rule) (n : ℕ) : Prop :=
+  alg.resolve (fun _ => qp.sat d f) (qp.scan d f n)
+
++ qp.solve_iff (d : ℕ) (f : qp.Rule) (n : ℕ) : qp.solve d f n ↔ qp.sat d f
+  unfold qp.solve; unfold qp.scan
+  rw [tf.resolve_iff qp.square (qp.constrained d f) n (fun _ => qp.sat d f) (qp.tower_iff d f)]
+  exact (qp.tower_iff d f).symm
+
++ qp.scan_none (d : ℕ) (f : qp.Rule) (n : ℕ) (z : qp.scan d f n = alg_none) : ¬qp.sat d f
+  intro h; exact tf.sweep_none qp.square (qp.constrained d f) n z ((qp.tower_iff d f).mp h)
+
++ qp.scan_hit (d : ℕ) (f : qp.Rule) (n : ℕ) (a : alg.Root) (z : qp.scan d f n = alg_hit a) :
+    qp.accept d f a ∧ ∃ j : ℕ, ∀ m : ℕ, j ≤ m → qp.verify d f (qp.finish d f a m)
+  obtain ⟨i,j,x,y,v,g,h,t⟩ := tf.sweep_hit qp.square (qp.constrained d f) n a z
+  have w := (qp.tower_rates d f x y).mp ⟨g,h⟩
+  have u := (qp.first d f x w.1.1).mpr ⟨y,w⟩
+  have ok : qp.accept d f a := ⟨i,j,(alg.cert_iff a (qp.some d f)).mpr ⟨x,v,u⟩⟩
+  exact ⟨ok,qp.finish_eventual d f a ok⟩
+
++ qp.scan_complete (d : ℕ) (f : qp.Rule) (nz : ¬ic.zeros (tf.xeq (qp.constrained d f))) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → qp.scan d f n = qp.scan d f k ∧
+      (qp.sat d f ↔ ∃ a, qp.scan d f n = alg_hit a) ∧ (¬qp.sat d f ↔ qp.scan d f n = alg_none)
+  obtain ⟨k,w,h⟩ := tf.sweep_eventual qp.square (qp.constrained d f) nz
+  refine ⟨k,?_⟩; intro n i; refine ⟨h n i,?_⟩
+  unfold qp.scan; rw [qp.tower_iff d f]
+  exact tf.classify qp.square (qp.constrained d f) n (tf.sweep qp.square (qp.constrained d f) n) rfl (by rw [h n i]; exact w)

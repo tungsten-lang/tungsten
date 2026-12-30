@@ -1,6 +1,6 @@
-import dyadic_rate_rigidity
-import dyadic_column_count
-import dyadic_wire_count
+import dyadic.rate_rigidity
+import dyadic.column_count
+import dyadic.wire_count
 
 -> cr.x : sc.Expr := sc_arg 0
 -> cr.y : sc.Expr := sc_arg 1

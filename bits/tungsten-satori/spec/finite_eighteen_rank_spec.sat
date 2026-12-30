@@ -1,4 +1,4 @@
-import finite_eighteen_rank
+import finite.eighteen_rank
 
 + jtq.dimensions : 3+3+(1+1) = 8 ∧ 2*(8+5)+3+5 < 2*18 ∧ 18-8 = 10
   decide

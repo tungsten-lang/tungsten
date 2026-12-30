@@ -1,4 +1,4 @@
-import graph47_dual_table
+import graph47.dual_table
 
 + tgr.decode (A : ℕ → ℕ → ℝ) (a : g47.start A) (y : ℕ → ℝ) (b : g47.dual A y) :
     g47.short A (g47.back A y) 319 = y 319

@@ -1,0 +1,49 @@
+-- Complement the 00 class, retaining all incidence information
+-- and the original class label.
+import graph47.blocks
+
+-> g47.word (E : ℕ → ℕ → ℝ) (i j : ℕ) (T : ℕ → ℕ) (t : ℕ) : ℕ → ℝ :=
+  sel.row (g47.tag E i j t = 2) (gnb.view E T t)
+
++ g47.size (E : ℕ → ℕ → ℝ) (h : srg.regular 1127 486 165 243 E)
+    (i j : ℕ) (hi : i < 1127) (hj : j < 1127) (e : i ≠ j) (o : E i j = 1)
+    (T : ℕ → ℕ) (p : sel.full 1127 165 (gnb.common E i j) T)
+    (t : ℕ) (g : g47.outside E i j t) :
+    (∑ v < 165, gnb.view E T t v) = g47.weight (g47.tag E i j t)
+  obtain ⟨A,b⟩ := g47.rooted E h
+  obtain ⟨ht,u,v,c,x,y⟩ := g
+  rw [gnb.total 1127 165 E i j T p t,gnb.triple 47 1127 7 3 (by decide) E A h.1 b i j t hi hj ht e u v,o,x,y]; rfl
+
++ g47.separate (E : ℕ → ℕ → ℝ) (i j t v : ℕ)
+    (g : g47.outside E i j t) (x : E i v = 1) (y : E j v = 1) : v ≠ t
+  intro q; rw [q] at x y
+  obtain ⟨_,_,_,c,r,s⟩ := g
+  have b : ∀ a < 3, fp.unit 0 a ≠ 1 ∨ fp.unit 1 a ≠ 1 := by decide
+  obtain l | l := b _ c
+  · exact l (by linarith)
+  · exact l (by linarith)
+
++ g47.restrict (E : ℕ → ℕ → ℝ) (h : srg.regular 1127 486 165 243 E)
+    (i j : ℕ) (hi : i < 1127) (hj : j < 1127) (e : i ≠ j) (o : E i j = 1)
+    (T : ℕ → ℕ) (p : sel.full 1127 165 (gnb.common E i j) T)
+    (f : srg.regular 165 36 3 9 (gnb.local E T)) (t : ℕ) (g : g47.outside E i j t) :
+    g47.block (gnb.local E T) (g47.word E i j T t)
+  have r := g47.size E h i j hi hj e o T p t g
+  obtain ⟨A,b⟩ := g47.rooted E h
+  have a := g
+  obtain ⟨ht,u,v,c,x,y⟩ := g
+  unfold g47.word
+  refine ⟨?_,?_,?_⟩
+  · apply sel.row_bits
+    intro l hl; exact h.1.2.1 t ht _ (p.1 l hl).1
+  · rw [sel.row_sum,r]
+    have d : ((165:ℕ):ℝ) = 165 := by decide
+    rw [d]; exact g47.weights _ c
+  · intro l hl
+    obtain ⟨hl1,hl2,hl3,hl4,hl5⟩ := gnb.both 1127 165 E h.1 i j hi hj T p l hl
+    have s := g47.separate E i j t (T l) a hl4 hl5
+    have z := gnb.cross 1127 165 E i j T p (T l) t
+    rw [gnb.quadruple 47 1127 7 3 (by decide) E A h.1 b i j (T l) t hi hj hl1 ht e hl2 u hl3 v s,o,hl4,hl5,x,y,h.1.2.2 (T l) hl1 t ht] at z
+    rw [sel.row_dot,f.2.1 l hl,sel.row,gnb.view]
+    change sel.adjust (g47.tag E i j t = 2) 36 (finite_l2.dot 165 (gnb.view E T (T l)) (gnb.view E T t)) = 18-9*sel.rev (g47.tag E i j t = 2) (E t (T l))
+    rw [z]; exact g47.row_rule _ c _ (h.1.2.1 t ht (T l) hl1)

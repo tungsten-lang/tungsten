@@ -1,0 +1,51 @@
+-- Remove all three shared axes before applying trace Cauchy.
+import finite.triple_slice
+
++ fjr.loss (k d : ℕ) (U V P Q : ℕ → ℕ → ℝ)
+    (p : fov.normal k d U P) (q : fov.normal k d V Q)
+    (h : fhn.pair d (fbi.map k U) (fbi.map k V)) (a : ℝ) (e : a*a = 1)
+    (S : (ℕ → ℝ) → ℕ → ℝ) (f : S = fvc.avg d (fbi.map k U) (fbi.map k V) a)
+    (R : ℕ → ℕ → ℝ) (r : fp.proj d R) (b : ∀ i < d, ∃ x, R i = S x)
+    (t : ∀ i < d, ∀ x, finite_l2.dot d (R i) (S x) = S x i)
+    (l : ¬fjn.full d (fbi.map k U) (fbi.map k V)) :
+    (2*smq.inner d R P-(smq.tr d P-3))^2 ≤ (smq.tr d P-3)*(smq.inner d P Q-3)
+  have zero : ∀ v, fjn.shared d (fbi.map k U) (fbi.map k V) v → fp.null d R v
+    intro v s i hi
+    obtain ⟨x,g⟩ := b i hi
+    rw [fp.apply,g,finite_l2.dot_comm]; exact fjn.normal d _ _ a S f v s.1 s.2 x
+  obtain ⟨v,w,x0,⟨v0,v1,w0,w1,vw⟩,a0,x1,vx,wx⟩ := fjr.basis d _ _ l
+  obtain ⟨D,g,y,u,td,qd,rd⟩ := fjp.remove d P Q R p.1 v v0 (p.2.2 v v1.1) (q.2.2 v v1.2) (zero v v1)
+  obtain ⟨E,m0,n0,u0,te,qe,re⟩ := fjp.remove d D Q R g w w0
+    (u w (p.2.2 w w1.1) (by rw [finite_l2.dot_comm,vw])) (q.2.2 w w1.2) (zero w w1)
+  obtain ⟨Z,m,n,_,tz,qz,rz⟩ := fjp.remove d E Q R m0 x0 a0
+    (u0 x0 (u x0 (p.2.2 x0 x1.1) (by rw [finite_l2.dot_comm,vx])) (by rw [finite_l2.dot_comm,wx]))
+    (q.2.2 x0 x1.2) (zero x0 x1)
+  have j : ∀ i < d, fov.fix d Q (fjp.reflect d R (Z i))
+    intro i hi; apply q.2.2
+    apply fjp.normal d _ _ h a e S f R r b t
+    intro x
+    have z : fp.null d P (fbi.map k U x) := by intro j hj; exact p.2.1 j hj x
+    exact n _ (n0 _ (y _ z)) i hi
+  have c := fjp.trace d Z Q R m q.1 r j
+  rw [tz,te,td,rz,re,rd,smq.swap d Z Q,qz,qe,qd,smq.swap d Q P] at c
+  linarith
+
+
++ fjr.dimension (k d : ℕ) (U V P Q : ℕ → ℕ → ℝ)
+    (p : fov.normal k d U P) (q : fov.normal k d V Q)
+    (h : fhn.pair d (fbi.map k U) (fbi.map k V)) (a : ℝ) (e : a*a = 1)
+    (S : (ℕ → ℝ) → ℕ → ℝ) (f : S = fvc.avg d (fbi.map k U) (fbi.map k V) a)
+    (R : ℕ → ℕ → ℝ) (r : fp.proj d R) (b : ∀ i < d, ∃ x, R i = S x)
+    (t : ∀ i < d, ∀ x, finite_l2.dot d (R i) (S x) = S x i)
+    (l : ¬fjn.full d (fbi.map k U) (fbi.map k V)) (X : ℕ → ℕ → ℝ) (g : P = fva.normal k U X) :
+    (2*smq.tr d R-(d:ℝ)+3-a*fjn.trace k d U V X)^2 ≤ (smq.tr d P-3)*(smq.inner d P Q-3)
+  have v : smq.inner d R (fsv.image k U X) = ∑ i < d, S (fp.apply k X (U i)) i
+    rw [smq.inner]; apply sum_below.congr; intro i hi
+    rw [←t i hi]
+    obtain ⟨x,m⟩ := b i hi
+    rw [m,finite_l2.dot_comm,fsv.image,f,(fvc.pair d _ _ a h e _ x).1,finite_l2.dot_comm]
+  rw [f,fjn.evaluate] at v
+  have s : 2*smq.inner d R P-(smq.tr d P-3) = 2*smq.tr d R-(d:ℝ)+3-a*fjn.trace k d U V X
+    rw [g,fva.normal,stq.linear,stq.identity,stq.trace,fov.id]; linarith
+  rw [←s]
+  exact fjr.loss k d U V P Q p q h a e S f R r b t l

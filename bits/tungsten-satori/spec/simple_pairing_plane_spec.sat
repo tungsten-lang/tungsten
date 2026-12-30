@@ -1,4 +1,4 @@
-import simple_pairing_plane
+import simple.pairing_plane
 
 + pxt.twenty_three : fqm.near 23 266
   exact (fpl.classify 23 266 10 (by decide) (by decide) (by decide) (by decide)).mpr (by rfl)

@@ -1,0 +1,54 @@
+-- The seven translates of {0,1,3} modulo seven, with four
+-- choices of signs on each triple.
+import finite.residual_selection
+
+-> fqr.triple (l s i : ℕ) : ℝ :=
+  fp.unit l i+(if s < 2 then 1 else -1)*fp.unit ((l+1)%7) i+
+    (if s%2 = 0 then 1 else -1)*fp.unit ((l+3)%7) i
+
+-> fqr.by_line (t : ℕ) : ℕ → ℝ := fqr.triple (t/4) (t%4)
+-> fqr.by_sign (t : ℕ) : ℕ → ℝ := fqr.triple (t%7) (3-t/7)
+
++ fqr.blocks : fqm.data 7 28 3 fqr.by_line
+  decide
+
++ fqr.signs : fqm.data 7 28 3 fqr.by_sign
+  decide
+
++ fqr.singular_prefix : ¬fqr.regular 7 21 3 fqr.by_line
+  intro h
+  have t := h (fp.unit 3) (by decide) 3 (by decide)
+  rw [fp.unit,if_pos (by rfl)] at t; linarith
+
++ fqr.basis7 : fqr.regular 7 21 3 fqr.by_sign
+  have v : fbi.gram 7 (fun i => fqr.by_sign (21+i)) (fun i => fqr.by_sign (21+i)) 2 1 := by decide
+  have p := fbi.dual 7 _ _ _ _ 9 v (by decide) (by decide)
+  have t := fqr.signs
+  have e : 28 = 21+7 := by decide
+  rw [e] at t
+  rw [←fqr.no_extra 7 21 3 _ fp.unit,fqr.suffix 7 21 7 0 3 _ fp.unit t]
+  intro x _ u; exact fbi.full 7 7 _ _ (fbi.flip 7 7 _ _ p) (by decide) x u
+
+-- At the equality boundary d=4, the last four rows share a
+-- three-coordinate support. No three additional tests suffice.
+-> fqr.slot (i : ℕ) : ℕ := if i = 0 then 6 else if i = 1 then 0 else 2
+
++ fqr.boundary7 (P : ℕ → ℕ → ℝ) : ¬fqr.test 7 24 3 3 fqr.by_line P
+  intro h
+  let U := fun i => fp.unit (fqr.slot i)
+  obtain ⟨x,i,v,l,b⟩ := fbi.kernel 7 (3+3) (by decide) (fbi.stack 3 P U)
+  obtain ⟨p,q⟩ := flr.stack 7 3 3 P U x v
+  have t := fqr.blocks; have e : 28 = 24+4 := by decide
+  rw [e] at t
+  rw [fqr.suffix 7 24 4 3 3 _ P t] at h
+  have z : fbi.orth 7 4 (fun j => fqr.by_line (24+j)) x
+    intro j hj
+    have u : ∀ m < 4, ∀ r < 7, fqr.by_line (24+m) r = 0 ∨ ∃ a < 3, r = fqr.slot a := by decide
+    unfold finite_l2.dot; apply sum_below.eq_zero.real; intro r hr
+    obtain o | o := u j hj r hr
+    · rw [o]; ring
+    obtain ⟨a,ha,g⟩ := o
+    have y : ∀ m < 3, fqr.slot m < 7 := by decide
+    have s := q a ha; rw [U_def,finite_l2.dot_comm,fp.read 7 _ x (y a ha)] at s
+    rw [g,s]; ring
+  exact b (h x p z i l)

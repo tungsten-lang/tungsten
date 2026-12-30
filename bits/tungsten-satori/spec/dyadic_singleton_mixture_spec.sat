@@ -1,5 +1,5 @@
-import dyadic_star_prices
-import dyadic_cut_reweighting
+import dyadic.star_prices
+import dyadic.cut_reweighting
 
 + stardemo.four (s : ℝ) (hs : 0 < s) : db.reweight 2 4 dstar.single s
   intro w p e; exact db.singleton_mixture 2 s hs w (by intro i hi; linarith [p i hi]) e

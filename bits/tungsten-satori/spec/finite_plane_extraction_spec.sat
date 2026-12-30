@@ -1,4 +1,4 @@
-import finite_plane_extraction
+import finite.plane_extraction
 
 + pxt.zero_probes (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T) (x o : α) (l : fpl.seed d F T x) (e : ∀ u v, finite_l2.dot d (T o u) v = finite_l2.dot d u v) :
     ∃ w, finite_l2.dot d (T x w) (F o) ≠ 0 ∧ ∀ i < 0, ∃ s, s*s = 1 ∧ fpl.eigen d T o (T x w) s

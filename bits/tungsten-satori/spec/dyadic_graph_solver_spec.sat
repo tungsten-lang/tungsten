@@ -1,7 +1,7 @@
 -- Four sites: all four degrees can agree and a pair cut can
 -- still obstruct the conversion. Five sites: the extra tests
 -- separate the metric and cut boundaries.
-import dyadic_graph_solver
+import dyadic.graph_solver
 
 -> tg.id (i : ℕ) : ℕ := i
 -> tg.offset (i : ℕ) : ℕ := 6-i

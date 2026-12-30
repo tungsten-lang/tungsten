@@ -1,0 +1,30 @@
+-- Zero-based source positions. The lookup default never validates
+-- a missing row. The enumeration is only needed for search.
+import list_access
+import log.polygon
+
+-> frc.keys : list α → list ℕ
+  | [] => []
+  | a :: xs => 0 :: map (fun i => i + 1) (frc.keys xs)
+
++ frc.keys_all (d : α) (p : α → Prop) (xs : list α) :
+    all (fun i => p (list.getD d xs i)) (frc.keys xs) ↔ all p xs
+  induction xs with a xs ih
+  · simp only [frc.keys,all]
+  · simp only [frc.keys,all,list.all_map,list.getD_zero,list.getD_succ,ih]
+
++ frc.keys_at (xs : list α) : ∀ p : ℕ → Prop,
+    all p (frc.keys xs) ↔ ∀ i : ℕ, i < length xs → p i
+  induction xs with p a xs ih p
+  · simp only [frc.keys,length,all]; constructor
+    · intro h i k; exfalso; omega
+    · intro h; trivial
+  · simp only [frc.keys,length,all,list.all_map,ih]
+    constructor
+    · intro h i k; cases i with k j k
+      · exact h.1
+      · exact h.2 j (by omega)
+    · intro h; exact ⟨h 0 (by omega),by intro i k; exact h (i+1) (by omega)⟩
+
+-> frc.read (rs : list fme.Row) (i : ℕ) : fme.Row :=
+  list.getD (fme.Row.mk 0 0 0 0 1 True) rs i

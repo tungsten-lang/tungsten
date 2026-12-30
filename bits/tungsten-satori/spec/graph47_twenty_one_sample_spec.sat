@@ -1,7 +1,7 @@
-import graph47_twenty_one_sample
+import graph47.twenty_one_sample
 
-import simple_pairing_twenty_one
-import graph47_twenty_sample
+import simple.pairing_twenty_one
+import graph47.twenty_sample
 
 + jnx.table : fqm.near 47 1107 ↔ ∃ B, g47.table 939 B g47.band
   rw [←fjn.short47,g47.twenty_one_short]

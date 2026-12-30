@@ -1,0 +1,57 @@
+-- All inputs are bounded tables. No graph, latent vectors or
+-- incidence equations need to be supplied with the table.
+import graph47.incidence
+
++ srg.transport (n : ℕ) (d l u : ℝ) (F G : ℕ → ℕ → ℝ) (s : srg.regular n d l u F)
+    (e : ∀ i < n, ∀ j < n, G i j = F i j) : srg.regular n d l u G
+  refine ⟨⟨?_,?_,?_⟩,?_,?_⟩
+  · intro i hi; rw [e i hi i hi,s.1.1 i hi]
+  · intro i hi j hj; rw [e i hi j hj]; exact s.1.2.1 i hi j hj
+  · intro i hi j hj; rw [e i hi j hj,e j hj i hi,s.1.2.2 i hi j hj]
+  · intro i hi; rw [←s.2.1 i hi]; apply sum_below.congr; exact e i hi
+  · intro i hi j hj; rw [e i hi j hj,←s.2.2 i hi j hj]; unfold finite_l2.dot
+    apply sum_below.congr; intro t ht; rw [e i hi t ht,e j hj t ht]
+
++ g47.table_of (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ)
+    (f : srg.regular 165 36 3 9 F) (h : g47.family 960 F B C) :
+    g47.table 960 B C ∧ ∀ i < 165, ∀ j < 165, g47.infer 960 B C i j = F i j
+  have r := (g47.limit 960 F B C f h).2.mp (by rfl) 0 (by decide)
+  obtain ⟨T,s⟩ := g47.select 960 C 0
+  rw [r] at s
+  have b := g47.subclass 960 320 F B C h 0 T s
+  have e : ∀ i < 165, ∀ j < 165, g47.infer 960 B C i j = F i j
+    intro i hi j hj
+    rw [g47.restrict_infer 960 320 B C T s i j,g47.pair_count F _ f b i j hi hj]; ring
+  refine ⟨⟨?_,h.2,srg.transport 165 36 3 9 F _ f e⟩,e⟩
+  intro i hi; have v := h.1 i hi; exact ⟨v.1,v.2.1,v.2.2.1⟩
+
++ g47.validate (m : ℕ) (B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (u : g47.table m B C) :
+    g47.family m (g47.infer m B C) B C
+  obtain ⟨T,s⟩ := g47.select m C 0
+  rw [g47.seed_size m B C u] at s
+  let A := fun t => B (T t)
+  have b : ∀ i < 320, g47.set (A i)
+    intro i hi; rw [A_def]; exact (u.1 _ (s.1 i hi).1).2
+  have e : ∀ i < 165, ∀ j < 165, g47.seed A i j = g47.infer m B C i j
+    intro i hi j hj; rw [g47.restrict_infer m 320 B C T s i j,g47.seed,sqf.form,A_def]
+  have f := srg.transport 165 36 3 9 _ _ u.2.2 e
+  have r := g47.read m 320 C 0 T s
+  refine ⟨?_,u.2.1⟩; intro i hi
+  have q : g47.block (g47.seed A) (B i)
+    by_cases v : C i = 0
+    · obtain ⟨j,hj,d⟩ := g47.hit m C T s i hi v
+      have g : B i = A j := by rw [A_def,d]
+      rw [g]; apply g47.within A f b j hj
+      intro l hl t
+      have w := u.2.1 _ (s.1 j hj).1 _ (s.1 l hl).1 (by intro a; exact t (s.2.1 j hj l hl a))
+      rw [r j hj,r l hl,g47.link,if_pos (by rfl)] at w
+      rw [A_def]; exact w
+    · apply g47.across A f b _ (u.1 i hi).2
+      intro j hj
+      have d : i ≠ T j := by intro a; apply v; rw [a,r j hj]
+      have w := u.2.1 i hi _ (s.1 j hj).1 d
+      rw [r j hj,g47.link,if_neg v] at w
+      rw [A_def]; exact w
+  refine ⟨(u.1 i hi).1,q.1,q.2.1,?_⟩
+  intro j hj; rw [←q.2.2 j hj]; unfold finite_l2.dot
+  apply sum_below.congr; intro l hl; rw [e j hj l hl]

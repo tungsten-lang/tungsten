@@ -1,0 +1,44 @@
+-- Compare the traces of two orthonormal families to extend
+-- any chosen pair, including pairs selected by measurements.
+import finite.shared_triad
+
++ fjr.coords (d : ℕ) (F G : α → ℕ → ℝ) (h : fjr.full d F G) (p w r : ℕ → ℝ)
+    (l : fjr.triad d F G p w r) (v : ℕ → ℝ) (s : fjn.shared d F G v) (z : ℕ → ℝ) :
+    finite_l2.dot d v z = finite_l2.dot d v p*finite_l2.dot d p z+finite_l2.dot d v w*finite_l2.dot d w z+finite_l2.dot d v r*finite_l2.dot d r z
+  have b := l.1
+  let y := fun i => ((v i-finite_l2.dot d v p*p i)-finite_l2.dot d v w*w i)-finite_l2.dot d v r*r i
+  have q : ∀ a, finite_l2.dot d y a = finite_l2.dot d v a-finite_l2.dot d v p*finite_l2.dot d p a-finite_l2.dot d v w*finite_l2.dot d w a-finite_l2.dot d v r*finite_l2.dot d r a
+    intro a; rw [y_def,fp.subtract,fp.subtract,fp.subtract]
+  have t : fjn.shared d F G y
+    constructor
+    · intro x; rw [q,s.1 x,b.2.1.1 x,b.2.2.2.1.1 x,l.2.2.1.1 x]; ring
+    intro x; rw [q,s.2 x,b.2.1.2 x,b.2.2.2.1.2 x,l.2.2.1.2 x]; ring
+  have a : finite_l2.dot d y p = 0 := by rw [q,finite_l2.dot_comm d r p,l.2.2.2.1,b.1,finite_l2.dot_comm d w p,b.2.2.2.2]; ring
+  have e : finite_l2.dot d y w = 0 := by rw [q,finite_l2.dot_comm d r w,l.2.2.2.2,b.2.2.2.2,b.2.2.1]; ring
+  have f : finite_l2.dot d y r = 0 := by rw [q,l.2.2.2.1,l.2.2.2.2,l.2.1]; ring
+  linarith [q z,h p w r l y t a e f z]
+
++ fjr.complete_pair (d : ℕ) (F G : α → ℕ → ℝ) (h : fjr.full d F G) (n : ¬fjn.full d F G)
+    (p w : ℕ → ℝ) (b : fjn.plane d F G p w) : ∃ z, fjr.triad d F G p w z
+  by_contra no
+  have bound : ∀ v, fjn.shared d F G v → finite_l2.dot d v v =
+      finite_l2.dot d v p*finite_l2.dot d p v+finite_l2.dot d v w*finite_l2.dot d w v
+    intro v s
+    let y := fun i => (v i-finite_l2.dot d v p*p i)-finite_l2.dot d v w*w i
+    have q : ∀ a, finite_l2.dot d y a = finite_l2.dot d v a-finite_l2.dot d v p*finite_l2.dot d p a-finite_l2.dot d v w*finite_l2.dot d w a
+      intro a; rw [y_def,fp.subtract,fp.subtract]
+    have t : fjn.shared d F G y
+      constructor
+      · intro x; rw [q,s.1 x,b.2.1.1 x,b.2.2.2.1.1 x]; ring
+      intro x; rw [q,s.2 x,b.2.1.2 x,b.2.2.2.1.2 x]; ring
+    have a : finite_l2.dot d y p = 0 := by rw [q,b.1,finite_l2.dot_comm d w p,b.2.2.2.2]; ring
+    have e : finite_l2.dot d y w = 0 := by rw [q,b.2.2.2.2,b.2.2.1]; ring
+    have m : finite_l2.dot d y v = 0
+      by_contra bad
+      obtain ⟨z,r,g,f⟩ := fjr.unit d F G y t v bad
+      exact no ⟨z,b,r,g,by rw [finite_l2.dot_comm]; exact (f p).mpr a,by rw [finite_l2.dot_comm]; exact (f w).mpr e⟩
+    linarith [q v]
+  obtain ⟨i,j,k,l⟩ := fjr.basis d F G n
+  have u := fjr.coords d F G h i j k l p b.2.1 p
+  have t := fjr.coords d F G h i j k l w b.2.2.2.1 w
+  linarith [bound i l.1.2.1,bound j l.1.2.2.2.1,bound k l.2.2.1,l.1.1,l.1.2.2.1,l.2.1,b.1,b.2.2.1]

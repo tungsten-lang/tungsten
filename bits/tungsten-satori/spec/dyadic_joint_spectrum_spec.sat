@@ -1,5 +1,5 @@
-import dyadic_rate_region
-import dyadic_wire_limit
+import dyadic.rate_region
+import dyadic.wire_limit
 
 -- Observing only bit 1 allows a disagreement at 0 but never at 1.
 + region_test.free : bf.free 3 (fun i => i) (fun x => binary.bit x 1) 0

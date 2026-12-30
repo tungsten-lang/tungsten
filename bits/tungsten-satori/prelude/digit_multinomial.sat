@@ -1,6 +1,6 @@
 -- Multinomial counts for words in any positive base. Keep the
 -- identity in multiplicative form, including symbols of count zero.
-import finite_selection
+import finite.selection
 import factorial
 
 -> hist.size (b i : ℕ) : ℕ → ℕ → ℕ

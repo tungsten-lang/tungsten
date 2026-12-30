@@ -1,5 +1,5 @@
-import dyadic_tour_fast
-import dyadic_tour_linear
+import dyadic.tour_fast
+import dyadic.tour_linear
 -> ttg.x : sc.Expr := sc_arg 0
 -> ttg.y : sc.Expr := sc_arg 1
 -> ttg.xy : sc.Expr := sc_product ttg.x ttg.y

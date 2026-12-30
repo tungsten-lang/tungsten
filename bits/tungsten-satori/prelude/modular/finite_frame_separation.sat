@@ -2,7 +2,7 @@
 -- separation bounds the number of matrices by the index to
 -- the number of columns.
 import modular.finite_column_labels
-import finite_range
+import finite.range
 
 + clmn.frame_index.separated (N0 d s p h r : ℕ) (par : cm_params N0 d)
     (D : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.frame (cm_field d (cm_N1 N0 s)) p p D)

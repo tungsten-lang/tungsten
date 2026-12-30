@@ -1,4 +1,4 @@
-import finite_thin_kernel
+import finite.thin_kernel
 import finite_six_equations_spec
 
 + vat.thin_edge : fxt.thin 7 (xtt.L 0) (xtt.L 1)

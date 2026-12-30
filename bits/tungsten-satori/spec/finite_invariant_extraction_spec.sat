@@ -1,4 +1,4 @@
-import finite_invariant_extraction
+import finite.invariant_extraction
 
 -- At codimension three in dimension five the old half-space
 -- estimate does not apply. The skew bound still supplies a seed.

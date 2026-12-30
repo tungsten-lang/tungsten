@@ -1,0 +1,58 @@
+-- Eliminate y by a positive linear combination. Exponentiating
+-- the constant term replaces logarithmic arithmetic by products.
+import log.halfplane
+
+-> fme.shift (r : fme.Row) : fme.Row := fme.Row.mk 0 0 r.a r.b r.c r.weak
+
+-> fme.add (r s : fme.Row) (m n : ℕ) (w : Prop) : fme.Row :=
+  fme.Row.mk 0 0 (m*r.a+n*s.a) (m*r.b+n*s.b)
+    ((fme.pos r.c)^m * (fme.pos s.c)^n) w
+
+-> fme.cross (bulk : Prop) (r s : fme.Row) : fme.Row :=
+  fme.add r s (s.q-s.p) (r.p-r.q) (¬bulk ∧ r.weak ∧ s.weak)
+
++ fme.shift_at (x : ℝ) (r : fme.Row) :
+    fme.holds 0 x (fme.shift r) ↔ mx.cmp r.weak 0 (fme.base r x)
+  have h : fme.base (fme.shift r) 0 + fme.slope (fme.shift r)*x = fme.base r x
+    simp only [fme.base,fme.slope,fme.shift]; ring
+  rw [fme.holds,h]; rfl
+
++ fme.pos_eq (c : ℝ) (i : 0 < c) : fme.pos c = c
+  rw [fme.pos,if_pos i]
+
++ fme.add_at (x : ℝ) (r s : fme.Row) (m n : ℕ) (w : Prop) :
+    fme.holds 0 x (fme.add r s m n w) ↔ mx.cmp w 0 ((m:ℝ)*fme.base r x+(n:ℝ)*fme.base s x)
+  have u := fme.positive r.c; have v := fme.positive s.c
+  have a := pow_pos.real _ m u; have b := pow_pos.real _ n v
+  have e : fme.pos ((fme.pos r.c)^m * (fme.pos s.c)^n) = (fme.pos r.c)^m * (fme.pos s.c)^n
+    exact fme.pos_eq _ (mul_pos.real _ _ a b)
+  have h : fme.base (fme.add r s m n w) 0 + fme.slope (fme.add r s m n w)*x =
+      (m:ℝ)*fme.base r x+(n:ℝ)*fme.base s x
+    change log (fme.pos ((fme.pos r.c)^m * (fme.pos s.c)^n)) + (0-0)*0 +
+      (((m*r.a+n*s.a : ℕ):ℝ)-((m*r.b+n*s.b : ℕ):ℝ))*x =
+      (m:ℝ)*fme.base r x+(n:ℝ)*fme.base s x
+    rw [e,log_mul _ _ a b,log_pow _ m u,log_pow _ n v]
+    simp only [cast_add.real,cast_mul.real,fme.base]
+    ring
+  rw [fme.holds,h]; rfl
+
++ fme.cancel (a b u v l h : ℝ) (p : 0 < a) (q : 0 < -b)
+    (i : l*a = -u) (j : h*b = -v) (w : Prop) :
+    mx.cmp w 0 ((-b)*u+a*v) ↔ mx.cmp w l h
+  have e : (-b)*u+a*v = h*(a*(-b))-l*(a*(-b))
+    have r : u = -(l*a) := by linarith
+    have s : v = -(h*b) := by linarith
+    rw [r,s]; ring
+  rw [e,fme.diff,mx.scale _ _ _ _ (mul_pos.real _ _ p q)]
+
++ fme.cross_at (bulk : Prop) (x : ℝ) (r s : fme.Row) (i : fme.lower r) (j : fme.upper s) :
+    fme.holds 0 x (fme.cross bulk r s) ↔
+      mx.cmp (¬bulk ∧ r.weak ∧ s.weak) (fme.edge x r) (fme.edge x s)
+  have a := fme.up r i; have b := fme.down s j
+  unfold fme.lower at i; unfold fme.upper at j
+  have u : ((s.q-s.p : ℕ):ℝ) = -fme.slope s
+    rw [cast_sub.real _ _ (by omega)]; unfold fme.slope; ring
+  have v : ((r.p-r.q : ℕ):ℝ) = fme.slope r
+    rw [cast_sub.real _ _ (by omega)]; rfl
+  rw [fme.cross,fme.add_at,u,v]
+  exact fme.cancel _ _ _ _ _ _ a b (fme.root r x (by linarith)) (fme.root s x (by linarith)) _

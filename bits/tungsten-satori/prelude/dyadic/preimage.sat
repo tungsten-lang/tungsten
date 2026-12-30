@@ -1,0 +1,36 @@
+-- Pull back a price table along a surjection with an initial
+-- identity section. Each extra site duplicates an existing one.
+import dyadic.site_copy
+
+-> dcopy.lift (e : ℕ) (f : ℕ → ℕ) (s : ℝ) (H : db.Old → ℝ) : Prop :=
+  ∃ F, spectral.Point (db.Odata e s) F ∧ ∀ P, du.cost F P = du.cost H (five.side f (e+2) P)
+
++ dcopy.step (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (e : ℕ) (f : ℕ → ℕ)
+    (v : dcopy.lift e f s H) (i : ℕ) (hi : i < e+2) (a : f i = f (e+2)) :
+    dcopy.lift (e+1) f s H
+  obtain ⟨G,g,t⟩ := v
+  obtain ⟨F,r,u⟩ := db.copy_site e s G g i hi
+  refine ⟨F,r,?_⟩; intro P; rw [u P,t]
+  apply du.congr d s H h; intro k hk; constructor
+  · intro z; obtain ⟨j,hj,b,l⟩ := z
+    obtain x | y := l.2
+    · exact ⟨j,by omega,b,x⟩
+    have q := y.1; rw [q,a] at b
+    exact ⟨e+2,by omega,b,y.2⟩
+  intro z; obtain ⟨j,hj,b,l⟩ := z
+  by_cases y : j < e+2
+  · exact ⟨j,y,b,y,by left; exact l⟩
+  have q : j = e+2 := by omega
+  rw [q] at b l; exact ⟨i,hi,by rw [a,b],hi,by right; exact ⟨by rfl,l⟩⟩
+
++ dcopy.pinned (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (f : ℕ → ℕ) (p : ∀ i < d+2, f i = i)
+    (m : ℕ) : (∀ i < d+m+2, f i < d+2) → dcopy.lift (d+m) f s H
+  induction m with b m ih b
+  · refine ⟨H,h,?_⟩; intro P
+    apply du.congr d s H h; intro i hi; constructor
+    · intro v; exact ⟨i,hi,p i hi,v⟩
+    intro v; obtain ⟨j,hj,a,u⟩ := v; rw [p j hj] at a; rw [←a]; exact u
+  rw [succ_eq_add_one.nat,←add_assoc.nat] at b ⊢
+  have v := b (d+m+2) (by omega)
+  exact (dcopy.step d s H h (d+m) f (ih (by intro i hi; exact b i (by omega)))
+    _ (by omega) (p _ v))

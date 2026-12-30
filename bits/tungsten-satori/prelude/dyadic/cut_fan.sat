@@ -1,0 +1,72 @@
+-- Evaluate the two sorts of cuts needed by the decision test.
+import dyadic.hyperfan
+
+-> dhx.side (d : ℕ) (Q : ℕ → Prop) (i : ℕ) : Prop := i = d ∨ (i < d ∧ Q i)
+
++ dhx.cross_edge (d : ℕ) (U : ℕ → Prop) (x y : ℕ) (a : x < d+2) (b : y < d+2) :
+    db.crosses d U (dj.ends x y) ↔ (U x ∧ ¬U y) ∨ (¬U x ∧ U y)
+  constructor
+  · intro h; obtain ⟨i,hi,p,u⟩ := h.1; obtain ⟨j,hj,q,v⟩ := h.2
+    obtain l | r := p
+    · rw [l] at u; obtain k | m := q
+      · rw [k] at v; exfalso; exact v u
+      · rw [m] at v; left; exact ⟨u,v⟩
+    · rw [r] at u; obtain k | m := q
+      · rw [k] at v; right; exact ⟨v,u⟩
+      · rw [m] at v; exfalso; exact v u
+  · intro h; obtain p | q := h
+    · exact ⟨⟨x,a,by left; rfl,p.1⟩,y,b,by right; rfl,p.2⟩
+    · exact ⟨⟨y,b,by right; rfl,q.2⟩,x,a,by left; rfl,q.1⟩
+
++ dhx.edge_left (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (U : ℕ → Prop)
+    (f : dhx.prices d U s H) (x : ℕ) (hx : x < d+2) (l : ¬U x) (i : ℕ) (hi : i < d+2) :
+    dhx.edge H x i = if U i then s*log 2 else 0
+  have e := f (dj.ends x i) ⟨x,hx,by left; rfl⟩
+  rw [dhx.cross_edge d U x i hx hi] at e; simp [l] at e; exact e
+
++ dhx.edge_right (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (U : ℕ → Prop)
+    (f : dhx.prices d U s H) (x : ℕ) (hx : x < d+2) (r : U x) (i : ℕ) (hi : i < d+2) :
+    dhx.edge H x i = if U i then 0 else s*log 2
+  have e := f (dj.ends x i) ⟨x,hx,by left; rfl⟩
+  rw [dhx.cross_edge d U x i hx hi] at e
+  by_cases p : U i
+  · simp [r,p] at e; rw [if_pos p]; exact e
+  · simp [r,p] at e; rw [if_neg p]; exact e
+
++ dhx.side_at (d : ℕ) (Q : ℕ → Prop) (i : ℕ) (hi : i < d) :
+    dhx.side d Q i ↔ Q i
+  have z : i ≠ d := by omega
+  unfold dhx.side; simp [hi,z]
+
++ dhx.split_price (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (Q : ℕ → Prop) (f : dhx.prices d (dhx.side d Q) s H) :
+    H (db.fan d a b k) = (dh.split d a b k Q:ℝ)*(s*log 2)
+  have l : ¬dhx.side d Q (d+1) := by unfold dhx.side; omega
+  have r : dhx.side d Q d := by left; rfl
+  have e := dhx.edge_left d s H _ f (d+1) (by omega) l d (by omega)
+  rw [dhx.wire d s H h,if_pos r] at e
+  rw [db.fan_price d a b k s H h,e,add_comm.real]; unfold dh.split
+  rw [cast_add.real,right_distrib.real,cast_sum.real,←sum_mul_const.real]; congr 1
+  unfold dh.cost; apply sum_below.congr; intro i hi
+  have u := dhx.edge_left d s H _ f (d+1) (by omega) l i (by omega)
+  have v := dhx.edge_right d s H _ f d (by omega) r i (by omega)
+  rw [dhx.armA d s H h i hi,dhx.side_at d Q i hi] at u
+  rw [dhx.armB d s H h i hi,dhx.side_at d Q i hi] at v
+  unfold dh.cast; rw [u,v]; by_cases z : Q i
+  · simp only [if_pos z]; ring
+  · simp only [if_neg z]; ring
+
++ dhx.single_price (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (i : ℕ) (hi : i < d) (f : dhx.prices d (fun j => j = i) s H) :
+    H (db.fan d a b k) = ((a i+b i:ℕ):ℝ)*(s*log 2)
+  have e := dhx.edge_left d s H (fun j => j = i) f (d+1) (by omega) (by omega) d (by omega)
+  have di : d ≠ i := by omega
+  rw [dhx.wire d s H h,if_neg di] at e
+  rw [db.fan_price d a b k s H h,e,mul_zero.real,add_zero.real,cast_add.real]; unfold dh.cost
+  have w : ∀ j < d, H (db.ac d j) = (if j = i then s*log 2 else 0) ∧ H (db.bc d j) = (if j = i then s*log 2 else 0)
+    intro j hj; rw [←dhx.armA d s H h j hj,←dhx.armB d s H h j hj]
+    exact ⟨dhx.edge_left d s H _ f (d+1) (by omega) (by omega) j (by omega),
+      dhx.edge_left d s H _ f d (by omega) (by omega) j (by omega)⟩
+  apply dr.single d i _ _ hi
+  · rw [(w i hi).1,(w i hi).2,if_pos (by rfl)]; unfold dh.cast; ring
+  · intro j hj z; rw [(w j hj).1,(w j hj).2,if_neg z]; ring

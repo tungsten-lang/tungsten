@@ -1,7 +1,7 @@
 -- Count the two rows away from their own diagonal entries.
 -- The coefficient k-3 is why dimension three is exceptional.
 import frame_pairing_square
-import finite_sign_count
+import finite.sign_count
 import symmetric_frame_obstruction
 
 + fsg.large (k n : ℕ) (l : 1 < k) (y : 2*n = k*(k+1)) : 1 < n

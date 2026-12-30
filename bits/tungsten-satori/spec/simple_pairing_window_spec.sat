@@ -1,5 +1,5 @@
-import simple_pairing_window
-import simple_pairing_six
+import simple.pairing_window
+import simple.pairing_six
 
 + spt.pattern : spn.gap 3 sp6.A sp6.B 2 ≠ spn.gap 3 sp6.A sp6.B 0
   decide

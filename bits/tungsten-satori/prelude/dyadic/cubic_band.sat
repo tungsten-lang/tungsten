@@ -1,0 +1,55 @@
+-- At positive ordinary arity take the square. At arity zero
+-- clear the lower boundary 2/x using the common denominator x.
+import dyadic.quadratic_complete
+import cubic_decision
+
+-> bc.upper (d : ℕ) : list ℝ := if d = 0 then [0,2] else [2]
+-> bc.lower (d : ℕ) : list ℝ := if d = 0 then [2] else [1]
+-> bc.den (d : ℕ) : list ℝ := if d = 0 then [0,1] else [1]
+
++ bc.well_formed (d : ℕ) : bc.ordered (bc.upper d) (bc.lower d) (bc.den d) 1 2
+  intro x lo hi; by_cases z : d = 0
+  · simp only [bc.upper,bc.lower,bc.den,if_pos z,ic.eval]; constructor <;> linarith
+  · simp only [bc.upper,bc.lower,bc.den,if_neg z,ic.eval]; constructor <;> linarith
+
++ bc.rates (d : ℕ) (x y : ℝ) (lo : 1 ≤ x) (hi : x ≤ 2) :
+    db.rate_region d x y ↔ ic.eval x (bc.lower d) ≤ y*ic.eval x (bc.den d) ∧ y*ic.eval x (bc.den d) ≤ ic.eval x (bc.upper d)
+  by_cases z : d = 0
+  · simp only [bc.upper,bc.lower,bc.den,if_pos z,ic.eval]
+    constructor
+    · intro h
+      have v := mul_nonneg.real x (2-y) (by linarith) (by linarith [h.2.1.2])
+      constructor <;> nlinarith [h.2.2 z]
+    · intro p; obtain ⟨a,b⟩ := p
+      have u := hc.unscale x (y-1) (by linarith) (by nlinarith)
+      have v := hc.unscale x (2-y) (by linarith) (by nlinarith)
+      exact ⟨⟨lo,hi⟩,⟨by linarith,by linarith⟩,by intro i; nlinarith⟩
+  · simp only [bc.upper,bc.lower,bc.den,if_neg z,ic.eval]
+    constructor
+    · intro h; constructor <;> nlinarith [h.2.1.1,h.2.1.2]
+    · intro p; obtain ⟨a,b⟩ := p
+      exact ⟨⟨lo,hi⟩,⟨by nlinarith,by nlinarith⟩,by intro i; exfalso; exact z i⟩
+
++ db.cubic_band (d : ℕ) (a b : sc.Expr) :
+    db.newBelow d (db.pair_expr a) (db.pair_expr b) ↔
+      bc.band (bq.gap a b) (bc.upper d) (bc.lower d) (bc.den d) 1 2
+  rw [db.region_order]
+  constructor
+  · intro f x y lo hi u v; rw [bq.gap_eval]
+    linarith [f x y ((bc.rates d x y lo hi).mpr ⟨u,v⟩)]
+  · intro f x y p
+    obtain ⟨u,v⟩ := (bc.rates d x y p.1.1 p.1.2).mp p
+    have h := f x y p.1.1 p.1.2 u v; rw [bq.gap_eval] at h; linarith
+
+-> bc.test (d : ℕ) (a b : sc.Expr) (n : ℕ) : Prop :=
+  bc.verify (bq.gap a b) (bc.upper d) (bc.lower d) (bc.den d) 1 2 n
+
++ bc.test_ok (d : ℕ) (a b : sc.Expr) (n : ℕ) (p : bc.test d a b n) :
+    db.newBelow d (db.pair_expr a) (db.pair_expr b)
+  exact (db.cubic_band d a b).mpr (bc.sound (bq.gap a b) (bc.upper d) (bc.lower d) (bc.den d) 1 2 (by decide) (bc.well_formed d) n p)
+
++ bc.test_eventual (d : ℕ) (a b : sc.Expr) (deg : bc.low (bq.gap a b))
+    (p : db.newBelow d (db.pair_expr a) (db.pair_expr b)) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → bc.test d a b m
+  unfold bc.test
+  exact bc.eventual (bq.gap a b) (bc.upper d) (bc.lower d) (bc.den d) 1 2 (by decide) (bc.well_formed d) deg ((db.cubic_band d a b).mp p)

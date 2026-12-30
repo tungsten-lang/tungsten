@@ -1,7 +1,7 @@
 -- Integral combinations of diagonal operators and local determinant bounds.
 import algebra.projection_denominator
 import algebra.ultrametric_fourier
-import finite_range
+import finite.range
 
 + is_ultrametric_norm.sub_le_max (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (a b : ℂ) :
     v (complex.sub a b) ≤ max (v a) (v b)

@@ -1,0 +1,82 @@
+-- A literal suffix of binary identities packs the wire digit into
+-- the low bits of each endpoint. Extra sites keep their original axes.
+import dyadic.factor_swap
+
++ dt.live_two (d : ℕ) : db.checked d ((db.identity 2).get d) = (db.identity 2).get d
+  have ok : ∃ i < 2, ∃ j < 2, ∃ q : ℕ → ℕ, (∀ s < d, q s < 1) ∧ (if i = j then (1:ℤ) else 0) ≠ 0
+    exact ⟨0,by decide,0,by decide,fun _ => 0,by intro s hs; decide,by decide⟩
+  unfold db.checked; simp [db.identity,db.matrix,ok]
+
++ dt.two (d k : ℕ) :
+    db.times ((db.identity 2).get d) ((db.identity k).get d) = (db.identity (2*k)).get d
+  simp [db.times,db.identity,db.matrix]
+  congr 1; funext i; funext j; funext q
+  by_cases eq : i = j
+  · simp [eq]
+  · rw [if_neg eq]
+    by_cases e : i/k = j/k
+    · have ne : i%k ≠ j%k
+        intro f; apply eq; rw [←div_add_mod.nat i k,e,f,div_add_mod.nat]
+      simp [ne]
+    · simp [e]
+
++ dt.binary (d u : ℕ) :
+    (db.dense (db.repeat (db.identity 2) u)).get d = (db.identity (2^u)).get d
+  induction u with u ih
+  · rfl
+  · rw [succ_eq_add_one.nat,pow_succ.nat,mul_comm.nat (2^u) 2]
+    change db.times (db.checked d ((db.identity 2).get d)) ((db.dense (db.repeat (db.identity 2) u)).get d) = (db.identity (2*2^u)).get d
+    rw [dt.live_two,ih,dt.two]
+
+prop_structure dt.Packed (M N : db.Array) (u : ℕ) :=
+  rows : N.rows = M.rows*2^u
+  cols : N.cols = M.cols*2^u
+  dim : N.dim = M.dim
+  shift : N.shift = M.shift
+  num : ∀ a b i j : ℕ, ∀ q : ℕ → ℕ, a < M.rows → b < M.cols → i < 2^u → j < 2^u →
+    N.num (2^u*a+i) (2^u*b+j) q = if i = j then M.num a b q else 0
+
++ dt.low (x m w i : ℕ) (hx : x%m < m) (hi : i < w) :
+    (w*x+i)/(m*w) = x/m ∧ (w*x+i)%(m*w) = w*(x%m)+i
+  have e : w*x+i = m*w*(x/m)+(w*(x%m)+i)
+    calc
+      w*x+i = w*(m*(x/m)+x%m)+i := by rw [div_add_mod.nat]
+      _ = m*w*(x/m)+(w*(x%m)+i) := by ring
+  have p := div_mod_unique.nat _ _ _ _ e (dr.join_lt _ _ _ _ hx hi)
+  exact ⟨p.1.symm,p.2.symm⟩
+
++ dt.prepend (K M N : db.Array) (u : ℕ) (p : dt.Packed M N u) :
+    dt.Packed (db.times K M) (db.times K N) u
+  refine ⟨?_,?_,?_,?_,?_⟩
+  · simp [db.times,p.rows,mul_assoc.nat]
+  · simp [db.times,p.cols,mul_assoc.nat]
+  · simp [db.times,p.dim]
+  · simp [db.times,p.shift]
+  · intro a b i j q ha hb hi hj
+    simp [db.times,p.rows,p.cols,p.dim] at ha hb ⊢
+    have l := (ds.split _ _ _ ha).2; have r := (ds.split _ _ _ hb).2
+    have x := dt.low _ _ _ _ l hi; have y := dt.low _ _ _ _ r hj
+    rw [x.1,y.1,x.2,y.2,p.num _ _ _ _ _ l r hi hj]
+    by_cases eq : i = j
+    · rw [if_pos eq,if_pos eq]
+    · simp [eq]
+
++ dt.suffix (d u : ℕ) (xs : list db.Tensor) :
+    dt.Packed ((db.dense xs).get d) ((db.dense (xs ++ db.repeat (db.identity 2) u)).get d) u
+  induction xs with x xs ih
+  · simp only [append,db.dense,dt.binary]
+    refine ⟨?_,?_,?_,?_,?_⟩
+    · simp [db.identity,db.matrix]
+    · simp [db.identity,db.matrix]
+    · rfl
+    · rfl
+    · intro a b i j q ha hb hi hj; change a < 1 at ha; change b < 1 at hb
+      have a0 : a = 0 := by omega
+      have b0 : b = 0 := by omega
+      simp [db.identity,db.matrix,a0,b0]
+  · exact dt.prepend (db.checked d (x.get d)) _ _ u ih
+
+-> dt.full (d : ℕ) (T : db.Cell) : db.Array := (db.dense (db.unpack T)).get d
+
++ dt.packed (d : ℕ) (T : db.Cell) : dt.Packed (db.core d T) (dt.full d T) T.u
+  exact dt.suffix d T.u T.base

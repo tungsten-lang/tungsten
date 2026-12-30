@@ -1,5 +1,5 @@
 -- Index the upper triangle. The diagonal is included once.
-import finite_rank
+import finite.rank
 import arith
 
 -> sfm.triangle (n m : ℕ) (a b : ℕ → ℕ) : Prop :=

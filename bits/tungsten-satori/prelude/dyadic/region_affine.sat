@@ -1,0 +1,108 @@
+-- The denominator of the substitution depends only on u.
+-- A term affine in the second input stays affine in v.
+import dyadic.region_search
+
+-> sw.fixed (a : sc.Expr) : Prop := bi.fixed (bi.turn a)
+-> sw.affine (a : sc.Expr) : Prop := bi.linear (bi.turn a)
+-> sw.both (P : sc.Expr → Prop) (r : br.Fraction) : Prop := P r.plus ∧ P r.minus
+
+-> sw.form (a : sc.Expr) (r : br.Fraction) : Prop :=
+  sw.fixed r.den ∧ (sw.fixed a → sw.both sw.fixed r) ∧ (sw.affine a → sw.both sw.affine r)
+
++ sw.add_form (a b : sc.Expr) (r t : br.Fraction) (f : sw.form a r) (g : sw.form b t) :
+    sw.form (sc_sum a b) (br.plus r t)
+  refine ⟨?_,?_,?_⟩
+  · change sw.fixed r.den ∧ sw.fixed t.den; exact ⟨f.1,g.1⟩
+  · intro p; change sw.fixed a ∧ sw.fixed b at p
+    obtain ⟨i,j⟩ := f.2.1 p.1; obtain ⟨k,l⟩ := g.2.1 p.2
+    change ((sw.fixed r.plus ∧ sw.fixed t.den) ∧ (sw.fixed t.plus ∧ sw.fixed r.den)) ∧
+        ((sw.fixed r.minus ∧ sw.fixed t.den) ∧ (sw.fixed t.minus ∧ sw.fixed r.den))
+    exact ⟨⟨⟨i,g.1⟩,⟨k,f.1⟩⟩,⟨⟨j,g.1⟩,⟨l,f.1⟩⟩⟩
+  · intro p; change sw.affine a ∧ sw.affine b at p
+    obtain ⟨i,j⟩ := f.2.2 p.1; obtain ⟨k,l⟩ := g.2.2 p.2
+    change (((sw.fixed r.plus ∧ sw.affine t.den) ∨ (sw.affine r.plus ∧ sw.fixed t.den)) ∧ ((sw.fixed t.plus ∧ sw.affine r.den) ∨ (sw.affine t.plus ∧ sw.fixed r.den))) ∧
+        (((sw.fixed r.minus ∧ sw.affine t.den) ∨ (sw.affine r.minus ∧ sw.fixed t.den)) ∧ ((sw.fixed t.minus ∧ sw.affine r.den) ∨ (sw.affine t.minus ∧ sw.fixed r.den)))
+    exact ⟨⟨by right; exact ⟨i,g.1⟩,by right; exact ⟨k,f.1⟩⟩,⟨by right; exact ⟨j,g.1⟩,by right; exact ⟨l,f.1⟩⟩⟩
+
++ sw.mul_form (a b : sc.Expr) (r t : br.Fraction) (f : sw.form a r) (g : sw.form b t) :
+    sw.form (sc_product a b) (br.times r t)
+  refine ⟨?_,?_,?_⟩
+  · change sw.fixed r.den ∧ sw.fixed t.den; exact ⟨f.1,g.1⟩
+  · intro p; change sw.fixed a ∧ sw.fixed b at p
+    obtain ⟨i,j⟩ := f.2.1 p.1; obtain ⟨k,l⟩ := g.2.1 p.2
+    change ((sw.fixed r.plus ∧ sw.fixed t.plus) ∧ (sw.fixed r.minus ∧ sw.fixed t.minus)) ∧
+        ((sw.fixed r.plus ∧ sw.fixed t.minus) ∧ (sw.fixed r.minus ∧ sw.fixed t.plus))
+    exact ⟨⟨⟨i,k⟩,⟨j,l⟩⟩,⟨⟨i,l⟩,⟨j,k⟩⟩⟩
+  · intro p; change (sw.fixed a ∧ sw.affine b) ∨ (sw.affine a ∧ sw.fixed b) at p
+    obtain q | q := p
+    · obtain ⟨i,j⟩ := f.2.1 q.1; obtain ⟨k,l⟩ := g.2.2 q.2
+      change (((sw.fixed r.plus ∧ sw.affine t.plus) ∨ (sw.affine r.plus ∧ sw.fixed t.plus)) ∧ ((sw.fixed r.minus ∧ sw.affine t.minus) ∨ (sw.affine r.minus ∧ sw.fixed t.minus))) ∧
+        (((sw.fixed r.plus ∧ sw.affine t.minus) ∨ (sw.affine r.plus ∧ sw.fixed t.minus)) ∧ ((sw.fixed r.minus ∧ sw.affine t.plus) ∨ (sw.affine r.minus ∧ sw.fixed t.plus)))
+      exact ⟨⟨by left; exact ⟨i,k⟩,by left; exact ⟨j,l⟩⟩,⟨by left; exact ⟨i,l⟩,by left; exact ⟨j,k⟩⟩⟩
+    · obtain ⟨i,j⟩ := f.2.2 q.1; obtain ⟨k,l⟩ := g.2.1 q.2
+      change (((sw.fixed r.plus ∧ sw.affine t.plus) ∨ (sw.affine r.plus ∧ sw.fixed t.plus)) ∧ ((sw.fixed r.minus ∧ sw.affine t.minus) ∨ (sw.affine r.minus ∧ sw.fixed t.minus))) ∧
+        (((sw.fixed r.plus ∧ sw.affine t.minus) ∨ (sw.affine r.plus ∧ sw.fixed t.minus)) ∧ ((sw.fixed r.minus ∧ sw.affine t.plus) ∨ (sw.affine r.minus ∧ sw.fixed t.plus)))
+      exact ⟨⟨by right; exact ⟨i,k⟩,by right; exact ⟨j,l⟩⟩,⟨by right; exact ⟨i,l⟩,by right; exact ⟨j,k⟩⟩⟩
+
++ sw.normal (a : sc.Expr) : sw.form a (br.subst sw.X sw.Y a)
+  induction a with i a b f g a b f g
+  · decide
+  · by_cases e : i = 0
+    · rw [e]; decide
+    · simp only [br.subst,if_neg e]
+      refine ⟨by decide,?_,by intro h; decide⟩
+      intro h; unfold sw.fixed at h; simp [bi.turn,bi.fixed,e] at h
+  · exact sw.add_form a b _ _ f g
+  · exact sw.mul_form a b _ _ f g
+
++ sw.side_affine (d : ℕ) (a b : sc.Expr) (p : sw.affine a) (q : sw.affine b) :
+    sw.affine (sw.side d a b)
+  unfold sw.side
+  by_cases z : d = 0
+  · rw [if_pos z]
+    have f := sw.normal a; have g := sw.normal b
+    unfold br.side; unfold sw.affine; simp only [bi.turn,bi.linear]
+    exact ⟨by right; exact ⟨(f.2.2 p).1,g.1⟩,by right; exact ⟨(g.2.2 q).2,f.1⟩⟩
+  · rw [if_neg z]; exact p
+
++ db.region_affine (d : ℕ) (a b : sc.Expr) (p : sw.affine a) (q : sw.affine b) :
+    db.newBelow d (db.pair_expr a) (db.pair_expr b) ↔ ∃ n, db.region_solve d a b n = bi_yes
+  apply db.region_yes_iff
+  right; left; exact ⟨sw.side_affine d a b p q,sw.side_affine d b a q p⟩
+
++ db.pair_transpose (d : ℕ) (a b : sc.Expr) :
+    db.newBelow d (db.pair_expr (bi.turn a)) (db.pair_expr (bi.turn b)) ↔
+      db.newBelow d (db.pair_expr a) (db.pair_expr b)
+  have sym : ∀ x y, db.rate_region d x y → db.rate_region d y x
+    intro x y h; refine ⟨h.2.1,h.1,?_⟩; intro z; rw [mul_comm.real y x]; exact h.2.2 z
+  rw [db.region_order,db.region_order]
+  constructor
+  · intro f x y h; have e := f y x (sym x y h)
+    rw [bi.turn_eval,bi.turn_eval] at e; exact e
+  · intro f x y h; rw [bi.turn_eval,bi.turn_eval]; exact f y x (sym x y h)
+
++ sw.turn_fixed (a : sc.Expr) (p : bi.fixed a) : sw.fixed (bi.turn a)
+  unfold sw.fixed
+  induction a with p i p a b u v p a b u v p
+  · trivial
+  · by_cases e : i = 0
+    · change i ≠ 0 at p; exfalso; exact p e
+    · simp [bi.turn,bi.fixed,e]
+  · simp only [bi.turn,bi.fixed] at p ⊢; exact ⟨u p.1,v p.2⟩
+  · simp only [bi.turn,bi.fixed] at p ⊢; exact ⟨u p.1,v p.2⟩
+
++ sw.turn_affine (a : sc.Expr) (p : bi.linear a) : sw.affine (bi.turn a)
+  unfold sw.affine
+  induction a with p i p a b u v p a b u v p
+  · trivial
+  · by_cases e : i = 0 <;> simp [bi.turn,bi.linear,e]
+  · simp only [bi.turn,bi.linear] at p ⊢; exact ⟨u p.1,v p.2⟩
+  · simp only [bi.turn,bi.linear] at p ⊢
+    obtain t | t := p
+    · left; exact ⟨sw.turn_fixed a t.1,v t.2⟩
+    · right; exact ⟨u t.1,sw.turn_fixed b t.2⟩
+
++ db.region_first_affine (d : ℕ) (a b : sc.Expr) (p : bi.linear a) (q : bi.linear b) :
+    db.newBelow d (db.pair_expr a) (db.pair_expr b) ↔ ∃ n, db.region_solve d (bi.turn a) (bi.turn b) n = bi_yes
+  rw [←db.pair_transpose d a b]
+  exact db.region_affine d _ _ (sw.turn_affine a p) (sw.turn_affine b q)

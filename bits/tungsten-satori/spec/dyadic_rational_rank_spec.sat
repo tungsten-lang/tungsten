@@ -1,4 +1,4 @@
-import dyadic_rational_rank
+import dyadic.rational_rank
 
 -- Column j has scale 1/(j+3) in the first matrix and a*(j+3)
 -- in the last matrix. The scalar a can be any nonzero real.

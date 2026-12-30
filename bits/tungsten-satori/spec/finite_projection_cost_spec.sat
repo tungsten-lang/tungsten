@@ -1,4 +1,4 @@
-import finite_projection_cost
+import finite.projection_cost
 
 -- A nontrivial diagonal Gram with thirteen positive entries.
 -> xtt.weight (i : ℕ) : ℝ :=

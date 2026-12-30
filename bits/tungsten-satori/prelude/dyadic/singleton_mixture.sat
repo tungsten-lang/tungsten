@@ -1,0 +1,43 @@
+-- Every probability distribution on the sites is attained.
+-- For a support of size at least two, charge every site it contains.
+-- A singleton costs zero, including a singleton of positive weight.
+import dyadic.star_rigidity
+import dyadic.cut_signatures
+
+-> dstar.single (i j : ℕ) : Prop := j = i
+
++ dstar.hit (d : ℕ) (P : ℕ → Prop) (a b : ℕ) (ha : a < d+2) (hb : b < d+2)
+    (ne : a ≠ b) (x : P a) (y : P b) (i : ℕ) (hi : i < d+2) :
+    db.crosses d (dstar.single i) P ↔ P i
+  constructor
+  · intro t; obtain ⟨k,hk,u,v⟩ := t.1; unfold dstar.single at v; rw [v] at u; exact u
+  intro t; refine ⟨⟨i,hi,t,rfl⟩,?_⟩
+  by_cases g : a = i
+  · exact ⟨b,hb,y,by unfold dstar.single; omega⟩
+  exact ⟨a,ha,x,g⟩
+
++ dstar.singleton (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (P : ℕ → Prop) (a : ℕ) (ha : a < d+2) (x : P a) (l : ∀ b < d+2, P b → b = a)
+    (n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) : du.cost H P = dmix.cost d n U w P
+  have e := du.congr d s H h P (dj.ends a a)
+    (by intro i hi; unfold dj.ends; constructor; intro u; left; exact l i hi u; intro t; have k : i = a := by tauto; rw [k]; exact x)
+  rw [e,du.cost,dj.loop_price d a ha s H h,dmix.cost]; symm
+  apply sum_below.eq_zero.real; intro j hj; apply if_neg; intro c
+  obtain ⟨i,hi,p,u⟩ := c.1; obtain ⟨k,hk,r,t⟩ := c.2
+  rw [l i hi p] at u; rw [l k hk r] at t; exact t u
+
++ db.singleton_mixture (d : ℕ) (s : ℝ) (hs : 0 < s) (w : ℕ → ℝ) (p : ∀ i < d+2, 0 ≤ w i)
+    (e : (∑ i < d+2, w i) = s*log 2) : db.cut_mixture d (d+2) dstar.single w s
+  obtain ⟨H,h,t⟩ := db.support_budget d s hs w p e
+  have u : dstar.upper (d+2) w H
+    intro a ha b hb ne
+    have k := t (dj.ends a b); rw [dstar.ends _ w a b ha hb ne] at k; exact k
+  refine ⟨H,h,?_⟩; intro P live; obtain ⟨a,ha,x⟩ := live
+  by_cases q : ∃ b < d+2, P b ∧ a ≠ b
+  · obtain ⟨b,hb,y,ne⟩ := q
+    have k : dmix.cost d (d+2) dstar.single w P = dhx.sum (d+2) P w
+      unfold dmix.cost; unfold dhx.sum; apply sum_below.congr; intro i hi
+      rw [dstar.hit d P a b ha hb ne x y i hi]
+    rw [k]; linarith [t P,db.star_floor d s hs H h w u e P a b ha hb ne x y]
+  apply dstar.singleton d s H h P a ha x
+  intro b hb y; by_contra bad; exact q ⟨b,hb,y,by omega⟩

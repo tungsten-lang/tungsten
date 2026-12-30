@@ -1,0 +1,35 @@
+-- A strict improvement on the 23-label score is equivalent
+-- to one of seven sign-matrix problems with variable diagonal.
+import simple.pairing_criterion
+
+-> spn.beats (k r : ℕ) (x z : ℝ) : Prop :=
+  sfm.realizes k r x z ∧ mxp.score (k:ℝ) (mfl.charge k r) < mxp.score 23 322
+
++ spn.criterion (k r : ℕ) (l : 1 < k) (x z : ℝ) (p : x ≠ 0) :
+    spn.beats k r x z ↔
+      24 ≤ k ∧ k ≤ 30 ∧ 2*r = k*(k+1) ∧ x = z ∧ spn.exists_at k r
+  constructor
+  · intro t; obtain ⟨w,b⟩ := t
+    obtain ⟨U,V,A,B,C,D,h⟩ := w
+    obtain ⟨a,g,y,d⟩ := (sfm.beats_frame x z p k r l U V A B C D h).mp b
+    rw [←d] at h
+    refine ⟨a,g,y.symm,d,?_⟩
+    apply (sfm.equal_iff k r (by omega) y.symm x p).mp
+    exact ⟨U,V,A,B,C,D,h⟩
+  · intro t; obtain ⟨a,g,y,d,f⟩ := t
+    rw [←d]; have w := (sfm.equal_iff k r (by omega) y x p).mpr f
+    refine ⟨w,?_⟩; rw [mfl.exact k r y.symm]
+    exact (fr23.window k (by omega) (by omega)).mpr ⟨a,g⟩
+
++ spn.window :
+    (∃ k r x z, 1 < k ∧ x ≠ 0 ∧ spn.beats k r x z) ↔
+      ∃ k r A B, 24 ≤ k ∧ k ≤ 30 ∧ 2*r = k*(k+1) ∧ spn.frame k r A B ∧
+        ∃ i < r, spn.gap k A B i ≠ spn.gap k A B 0
+  constructor
+  · intro t; obtain ⟨k,r,x,z,l,p,b⟩ := t
+    obtain ⟨a,g,y,_,A,B,f⟩ := (spn.criterion k r l x z p).mp b
+    exact ⟨k,r,A,B,a,g,y,f,spn.vary k r a (by omega) y A B f⟩
+  · intro t; obtain ⟨k,r,A,B,a,g,y,f,_⟩ := t
+    refine ⟨k,r,1,1,by omega,by decide,?_⟩
+    apply (spn.criterion k r (by omega) 1 1 (by decide)).mpr
+    exact ⟨a,g,y,by rfl,A,B,f⟩

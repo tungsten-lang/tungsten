@@ -1,0 +1,52 @@
+-- Closing an (n+1)-gon and reopening its last edge as two
+-- consecutive edges preserves every earlier edge exactly.
+import polygon_rotation
+import dyadic.site_insertion
+
+-> db.polygon (d : ℕ) (s : ℝ) (w : ℕ → ℝ) : Prop :=
+  ∃ H, spectral.Point (db.Odata d s) H ∧ ∀ i < d+2, dpg.price H (d+2) i = w i
+
++ dpg.unshift (d : ℕ) (s : ℝ) (w : ℕ → ℝ)
+    (v : db.polygon d s (dpg.shift (d+2) w)) : db.polygon d s w
+  obtain ⟨H,h,u⟩ := v
+  obtain ⟨F,f,g⟩ := db.transport_prices d (d+2) (dpg.next (d+2)) (fun i => i) (dpg.inside (d+2)) (by intro i hi; exact hi) (dpg.distinct (d+2)) (by intro i hi j hj e; exact e) s H h
+  refine ⟨F,f,?_⟩; intro i hi
+  obtain ⟨j,hj,e⟩ := dpg.onto _ _ hi
+  have t := g j hj _ (dpg.inside _ _ hj)
+  have q := u j hj; unfold dpg.price at q; unfold dpg.shift at q
+  unfold dpg.price; rw [←e,t,q]
+
+-> dpg.fold (n : ℕ) (w : ℕ → ℝ) (i : ℕ) : ℝ := if i = n then w n+w (n+1) else w i
+
++ dpg.fold_face (n : ℕ) (L : ℝ) (w : ℕ → ℝ) (p : dpg.face (n+2) L w) (b : w n+w (n+1) ≤ L) :
+    dpg.face (n+1) L (dpg.fold n w)
+  constructor
+  · intro i hi; by_cases e : i = n
+    · rw [dpg.fold,if_pos e]
+      exact ⟨by linarith [(p.1 n (by omega)).1,(p.1 (n+1) (by omega)).1],b⟩
+    · rw [dpg.fold,if_neg e]; exact p.1 i (by omega)
+  · have e : (∑ i < n, dpg.fold n w i) = ∑ i < n, w i
+      apply sum_below.congr; intro i hi; rw [dpg.fold,if_neg (by omega)]
+    have h : (∑ i < n+1+1, w i) = 2*L := p.2
+    rw [sum_below_succ,sum_below_succ] at h
+    rw [sum_below_succ,e,dpg.fold,if_pos (by rfl)]; linarith
+
++ dpg.splice (d : ℕ) (s : ℝ) (w : ℕ → ℝ) (x : 0 ≤ w (d+1)) (y : 0 ≤ w (d+2))
+    (p : db.polygon d s (dpg.fold (d+1) w)) : db.polygon (d+1) s w
+  obtain ⟨H,h,f⟩ := p
+  have e := f (d+1) (by omega)
+  have t : d+2 = d+1+1 := by omega
+  rw [t,dpg.close,dpg.fold,if_pos (by rfl),←t] at e
+  obtain ⟨G,g,i,j,k⟩ := db.site_insertion d (d+1) 0 (by omega) (by omega) (by omega) s H h _ _ x y e.symm
+  refine ⟨G,g,?_⟩; intro m hm
+  by_cases l : m < d+1
+  · have z : dhx.edge G m (m+1) = dhx.edge H m (m+1)
+      exact k (dj.ends m (m+1)) (by intro b u; unfold dj.ends at u; omega)
+    have a := f m (by omega)
+    rw [dpg.interior H _ _ (by omega),dpg.fold,if_neg (by omega)] at a
+    rw [dpg.interior G _ _ (by omega),z,a]
+  · by_cases v : m = d+1
+    · rw [v,dpg.interior G _ _ (by omega),←t,i]
+    · have r : m = d+2 := by omega
+      have u : d+1+2 = d+2+1 := by omega
+      rw [r,u,dpg.close,j]

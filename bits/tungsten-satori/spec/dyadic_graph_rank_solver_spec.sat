@@ -1,5 +1,5 @@
 -- Keep the cut obstruction separate from failure of the rank bound.
-import dyadic_graph_rank_solver
+import dyadic.graph_rank_solver
 
 -> trank.goal (m t i j : ℕ) : ℕ := if j < 3 then m else if i = 3 then t else 0
 -> trank.input (m i j : ℕ) : ℕ := if i < 3 ∧ 3 ≤ j then (if j = 4 then 2*m else m) else 0

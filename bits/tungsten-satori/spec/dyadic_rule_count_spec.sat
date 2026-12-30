@@ -1,4 +1,4 @@
-import dyadic_rule_count
+import dyadic.rule_count
 
 -> dn.x : sc.Expr := sc_arg 0
 -> dn.y : sc.Expr := sc_arg 1

@@ -1,5 +1,5 @@
-import dyadic_crossing_singleton
-import dyadic_individual_mixture
+import dyadic.crossing_singleton
+import dyadic.individual_mixture
 
 -- The weights and orientations from ifit.remaining.
 -> wtest.c (i : ℕ) : ℝ := if i = 2 then 5/7 else 1/7

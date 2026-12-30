@@ -160,7 +160,7 @@ bench.suite("combinatorics", 16, 4) ->
   bench.file(base + "spec/binomial_failure.sat", ["no_weight", "missing_bound", "lost_factor", "wrong_start"], true)
 
 bench.suite("analysis", 10, 4) ->
-  bench.file(base + "prelude/finite_sum.sat", ["sum_below.congr"])
+  bench.file(base + "prelude/finite/sum.sat", ["sum_below.congr"])
   bench.file(base + "prelude/limit_support.sat", ["sum_below.support.real", "tends_to.eventually_equal",
     "tends_to.shift", "tends_to.partial_sum_support", "sum_below.reverse.real"])
   bench.file(base + "prelude/series.sat", ["monotone_seq.converges_of_le", "partial_sum.le_of_le",

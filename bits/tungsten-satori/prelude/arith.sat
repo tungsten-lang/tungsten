@@ -22,7 +22,7 @@ import power
 import divmod
 import real_bounds
 import factorial
-import finite_sum_linear
+import finite.sum_linear
 
 -- ---- big operators: one step (∑ i < n, f i is sum_below n f; note ∑ i < n, f i + c parses as ∑ i < n, (f i + c)) ----
 @[simp] + prod_below_zero (f : ℕ → α) : ∏ i < 0, f i = 1 := by rfl

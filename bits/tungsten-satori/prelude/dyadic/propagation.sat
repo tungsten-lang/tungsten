@@ -1,0 +1,57 @@
+-- Quantitative substitution for the two-error relation. A weight
+-- of height h costs h bits on both the signed multiple and the residual.
+import dyadic.reindex
+
++ dt.pad (h k : ℕ) (x : ℝ) (p : seg.dyadic h x) (le : h ≤ k) : seg.dyadic k x
+  have one : seg.dyadic (k-h) 1 := by simpa using seg.dyadic_bit (k-h) 0 0
+  have e := db.dyadic_mul h (k-h) x 1 p one
+  have t : h+(k-h) = k := by omega
+  rw [t,mul_one.real] at e; exact e
+
++ dt.size (b : ℕ) : (((2^b:ℕ):ℝ)) ≤ 2^b
+  have e : ((2:ℕ):ℝ) = 2 := by decide
+  rw [cast_pow.real,e]; linarith
+
++ dt.scale (c h : ℕ) (a x y : ℝ) (w : seg.dyadic h a) (e : seg.error (c+h) x y) :
+    seg.error c (a*x) (a*y)
+  obtain ⟨z,t⟩ := e; obtain ⟨p,i,v⟩ := w
+  use i*z; rw [int_cast_mul.real,←v]
+  have eq : a*x-a*y-2^c*(2^h*a*(z:ℝ)) = a*(x-y-2^(c+h)*(z:ℝ)) := by rw [pow_add.real]; ring
+  rw [eq,abs_mul.real]
+  have u := mul_le_mul.real _ _ _ _ p t (abs_nonneg.real _) (pow_nonneg.real 2 h (by linarith))
+  apply le_trans.real _ _ _ u
+  have m := seg.shrink c h (2^h) (dt.size h)
+  have two : ((2:ℕ):ℝ) = 2 := by decide
+  rw [cast_pow.real,two] at m; exact m
+
++ dt.weaken (c h : ℕ) (x y : ℝ) (e : seg.error h x y) (le : c ≤ h) : seg.error c x y
+  have eq : c+(h-c) = h := by omega
+  have one : seg.dyadic (h-c) 1 := by simpa using seg.dyadic_bit (h-c) 0 0
+  have p := dt.scale c (h-c) 1 x y one (by rw [eq]; exact e)
+  rw [one_mul.real,one_mul.real] at p; exact p
+
++ dt.chain (c : ℕ) (x y z : ℝ) (p : seg.error (c+1) x y) (q : seg.error (c+1) y z) :
+    seg.error c x z
+  obtain ⟨i,u⟩ := p; obtain ⟨j,v⟩ := q
+  use (2:ℤ)*(i+j)
+  have two : ((2:ℤ):ℝ) = 2 := by decide
+  rw [int_cast_mul.real,two,int_cast_add.real]
+  have t := seg.shrink c 1 2 (by decide)
+  have h : ((2:ℕ):ℝ) = 2 := by decide
+  rw [h] at t
+  rw [pow_succ.real,abs_le.real] at u v; rw [pow_succ.real] at t
+  rw [abs_le.real]; constructor <;> linarith
+
+-> dt.dot (L : ℕ) (w f : ℕ → ℝ) : ℝ := ∑ i < L, w i * f i
+
++ dt.dot_height (b h k : ℕ) (w f : ℕ → ℝ)
+    (p : ∀ i, seg.dyadic h (w i)) (q : ∀ i, seg.dyadic k (f i)) :
+    seg.dyadic (h+k+b) (dt.dot (2^b) w f)
+  unfold dt.dot; apply seg.dyadic_sum (h+k) b _ _ (dt.size b)
+  intro i; exact db.dyadic_mul h k _ _ (p i) (q i)
+
++ dt.dot_error (b h c : ℕ) (w f g : ℕ → ℝ) (p : ∀ i, seg.dyadic h (w i))
+    (e : ∀ i, seg.error (c+b+h) (f i) (g i)) :
+    seg.error c (dt.dot (2^b) w f) (dt.dot (2^b) w g)
+  unfold dt.dot; apply seg.contract_error c b _ _ _ (dt.size b)
+  intro i hi; exact dt.scale (c+b) h _ _ _ (p i) (e i)

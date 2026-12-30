@@ -1,0 +1,48 @@
+-- Iteration applies to products of arbitrary supported diagonals.
+-- Full direct sums need separate treatment since their tags are
+-- present at every active site.
+import dyadic.hyperfan
+import dyadic.idle_order
+
+-> idle.stable (d : ℕ) (X : db.Old) : Prop := ∀ a : ℕ, d ≤ a → idle.step a X X
+
++ idle.product (d : ℕ) (X Y : db.Old) (x : idle.stable d X) (y : idle.stable d Y) :
+    idle.stable d (db.old.mul X Y)
+  intro a ha; unfold idle.step
+  have t := da.congr (dp.form (a+1) X) (dp.form a X) (dp.form (a+1) Y) (dp.form a Y) (x a ha) (y a ha)
+  exact da.trans _ _ _ (dp.mul (a+1) X Y) (da.trans _ _ _ t (da.symm _ _ (dp.mul a X Y)))
+
++ idle.power (d : ℕ) (X : db.Old) (x : idle.stable d X) (n : ℕ) :
+    idle.stable d (seg.power db.old X n)
+  intro a ha; unfold idle.step
+  exact da.trans _ _ _ (dp.power (a+1) X n) (da.trans _ _ _ (da.pow_iso (dp.form (a+1) X) (dp.form a X) (x a ha) n) (da.symm _ _ (dp.power a X n)))
+
++ idle.unit (a : ℕ) : da.Iso (dp.form a db.old.one) da.unit
+  exact dp.power a db.old.one 0
+
++ idle.one (d : ℕ) : idle.stable d db.old.one
+  intro a ha; unfold idle.step
+  exact da.trans _ _ _ (idle.unit (a+1)) (da.symm _ _ (idle.unit a))
+
++ idle.diagonal (d : ℕ) (P : ℕ → Prop) (h : ∀ i, P i → i < d+2) :
+    idle.stable d (db.subset_diagonal P)
+  intro a ha; unfold idle.step
+  have p : ∀ i, P i → i < a+2 := by intro i r; have z := h i r; omega
+  have q : ∀ i, P i → i < a+1+2 := by intro i r; have z := h i r; omega
+  exact da.trans _ _ _ (dj.uncut (a+1) P q (db.subset_diagonal P) (dj.form (a+1) P)) (da.symm _ _ (dj.uncut a P p (db.subset_diagonal P) (dj.form a P)))
+
++ idle.diagonals (d : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (n : ℕ) :
+    (∀ j < n, ∀ i, P j i → i < d+2) → idle.stable d (db.diagonals P c n)
+  induction n with h n ih h
+  · exact idle.one d
+  · exact idle.product d (db.diagonals P c n) (seg.power db.old (db.subset_diagonal (P n)) (c n))
+      (ih (by intro j hj; exact h j (by omega)))
+      (idle.power d (db.subset_diagonal (P n)) (idle.diagonal d (P n) (h n (by omega))) (c n))
+
++ db.idle_order (d e : ℕ) (X Y : db.Old) (x : idle.stable d X) (y : idle.stable d Y) (le : d ≤ e) :
+    db.oldBelow e X Y ↔ db.oldBelow d X Y
+  have t : ∀ k : ℕ, d ≤ k → (db.oldBelow k X Y ↔ db.oldBelow d X Y)
+    apply le_induction.nat (fun j => db.oldBelow j X Y ↔ db.oldBelow d X Y) d
+    · rfl
+    · intro a ha ih; rw [db.idle_step a X Y X Y (x a ha) (y a ha),ih]
+  exact t e le

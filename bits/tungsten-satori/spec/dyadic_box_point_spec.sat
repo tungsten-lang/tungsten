@@ -1,4 +1,4 @@
-import dyadic_support_budget
+import dyadic.support_budget
 
 -- Both bounds use the very same point, independently of the
 -- tensors supplied after choosing H.

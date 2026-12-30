@@ -1,6 +1,6 @@
 -- Coordinatewise comparison at different scales for every
 -- weighted grid. Clearing denominators avoids any division by L.
-import dyadic_weighted_grid
+import dyadic.weighted_grid
 
 + dwg.transfer (g : dwg.Grid) (h : dwg.valid g) (x y z L u v w M : ℝ)
     (l : 0 < L) (m : 0 ≤ M) (i : L*u ≤ M*x) (j : L*v ≤ M*y) (k : L*w ≤ M*z)

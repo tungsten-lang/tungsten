@@ -1,7 +1,7 @@
 -- Eleven base blocks. Translation modulo 23 gives 253 blocks.
 -- Together with the 23 coordinate lines these give 276 pairs
 -- of integer vectors. Only the squared pairings are needed.
-import finite_l2
+import finite.l2
 
 -> fr23.block (t i : ℕ) : Prop :=
   (t = 1 ∧ (i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 5 ∨ i = 14 ∨ i = 17)) ∨

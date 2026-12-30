@@ -1,0 +1,53 @@
+-- The upper endpoint of the relaxed interval is computable by
+-- taking the minimum of two affine expressions per bound.
+import dyadic.excess_profile
+
+-> dwg.end (c : dwg.Cap) (L W : ℝ) : ℝ :=
+  min (((c.d:ℝ)*L-(2*(c.a:ℝ)+(c.b:ℝ))*W)/(c.a:ℝ))
+      ((2*(c.d:ℝ)*L-(4*(c.a:ℝ)+(c.b:ℝ))*W)/(2*(c.a:ℝ)+(c.b:ℝ)))
+
+-> db.excess_limit (L W : ℝ) : list dwg.Cap → ℝ
+  | [] => 2*L-W
+  | c :: cs => min (dwg.end c L W) (db.excess_limit L W cs)
+
++ dwg.both (x a b : ℝ) : x ≤ min a b ↔ x ≤ a ∧ x ≤ b
+  by_cases t : a ≤ b
+  · rw [min_eq_left.real _ _ t]; constructor
+    · intro u; exact ⟨u,by linarith⟩
+    · intro u; exact u.1
+  · rw [min_eq_right.real _ _ (by linarith)]; constructor
+    · intro u; exact ⟨by linarith,u⟩
+    · intro u; exact u.2
+
++ dwg.endpoint (c : dwg.Cap) (L W E : ℝ) (p : dwg.legal c) :
+    E ≤ dwg.end c L W ↔ dwg.bound c (E+2*W) W L ∧ dwg.bound c (E+2*W) ((E+W)/2) L
+  have a := (cast_pos.real _).mpr p.1
+  have b := cast_nonneg.real c.b
+  unfold dwg.end; unfold dwg.bound
+  rw [dwg.both,le_div_iff.real _ _ _ a,le_div_iff.real _ _ (2*(c.a:ℝ)+(c.b:ℝ)) (by linarith)]
+  constructor <;> intro h <;> obtain ⟨i,j⟩ := h <;> constructor <;> linarith
+
++ dwg.limit (L W E : ℝ) (cs : list dwg.Cap) (p : all dwg.legal cs) :
+    E ≤ db.excess_limit L W cs ↔ E+W ≤ 2*L ∧
+      all (fun c => dwg.bound c (E+2*W) W L ∧ dwg.bound c (E+2*W) ((E+W)/2) L) cs
+  induction cs with p c cs ih p
+  · simp [db.excess_limit,all]; constructor <;> intro t <;> linarith
+  · simp only [all] at p
+    simp only [db.excess_limit,all]; rw [dwg.both,dwg.endpoint _ _ _ _ p.1,ih p.2]; tauto
+
++ db.excess_limit_iff (cs : list dwg.Cap) (p : all dwg.legal cs) (L W E : ℝ) :
+    db.excess_profile cs L W E ↔ 0 ≤ W ∧ W ≤ L ∧ 0 ≤ E ∧ E ≤ db.excess_limit L W cs
+  unfold db.excess_profile; rw [dwg.limit _ _ _ _ p,list.all_iff]
+
++ db.excess_limit_attained (cs : list dwg.Cap) (p : all dwg.legal cs) (L W : ℝ) (l : 0 ≤ W) (t : W ≤ L) :
+    ∃ x y, dwg.hull cs L x y W ∧ x+y-W = db.excess_limit L W cs
+  have z : dwg.hull cs L W 0 W
+    refine ⟨W,t,l,by linarith,by decide,l,l,by linarith,?_⟩
+    intro c m; have h := (list.all_mem dwg.legal cs c m p).2
+    have u := (cast_le.real _ _).mpr h
+    have a : ((2:ℕ):ℝ) = 2 := by decide
+    rw [cast_add.real,cast_mul.real,a] at u; unfold dwg.bound
+    linarith [mul_le_mul_of_nonneg_right.real _ _ _ u l,mul_le_mul_of_nonneg_left.real _ _ _ t (cast_nonneg.real c.d)]
+  have o := (db.excess_profile_iff cs L W 0).mpr ⟨by decide,W,0,z,by ring⟩
+  have r := ((db.excess_limit_iff _ p _ _ _).mp o).2.2.2
+  exact ((db.excess_profile_iff cs L W (db.excess_limit L W cs)).mp ((db.excess_limit_iff cs p L W (db.excess_limit L W cs)).mpr ⟨l,t,r,by linarith⟩)).2

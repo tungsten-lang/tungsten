@@ -1,0 +1,38 @@
+-- A frame threshold yields all table cutoffs in the valid
+-- range. Keep adding an arbitrary compatible row.
+import graph47.fifteen_sample
+import finite.sixteen_completion
+
++ g47.translate (b : ℕ) (q : fxt.cutoff 47 1128 b 7) (d : ℕ) :
+    ∀ m, m+d = 960 → 912 ≤ m → b ≤ 168+m → g47.cutoff m
+  induction d with m y l r d ih m y l r
+  · have e : m = 960 := by omega
+    rw [e]; refine ⟨by decide,by decide,?_⟩; intro F B C h u
+    exact ⟨B,C,u,by intro i hi; exact ⟨by rfl,by rfl⟩⟩
+  apply g47.lower m l (ih (m+1) (by omega) (by omega) (by omega))
+  intro F B C h u
+  obtain ⟨X,p⟩ := g47.model_exists F h
+  have a := g47.arrange F X h.1 p m B C u
+  have z : ((47:ℕ):ℝ)+1 = 48 := by decide
+  rw [←z] at a
+  obtain ⟨A,g,v⟩ := q (168+m) r (by omega) _ a
+  have e : 168+m+(d+1) = 1128 := by omega
+  rw [←e] at g
+  exact g47.from_extension m (d+1) y (by omega) F X B C h p u A g v
+
++ g47.cut944 : g47.cutoff 944
+  exact g47.translate 1112 fxt.threshold 16 944 (by decide) (by decide) (by decide)
+
++ g47.sixteen_short : sqf.exists_at 47 ↔ ∃ B, g47.table 944 B g47.band
+  exact g47.ordered_iff 944 944 g47.cut944 (by decide) (by decide)
+
++ g47.choices32 (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
+    (u : g47.family 912 F B C) :
+    g47.completable 912 F B C ↔
+      ∀ n D E, 912 ≤ n → g47.prefix 912 B C D E → g47.end_at 944 n F D E → n = 944
+  exact g47.every 944 912 g47.cut944 F B C h (by decide) (by decide) u
+
++ g47.need32 (m : ℕ) (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
+    (u : g47.family m F B C) (l : 912 ≤ m) (r : m ≤ 944) :
+    g47.completable m F B C ↔ g47.supply m (944-m) F B C ∧ g47.consistent m F B C
+  exact g47.require 944 m g47.cut944 F B C h u l r

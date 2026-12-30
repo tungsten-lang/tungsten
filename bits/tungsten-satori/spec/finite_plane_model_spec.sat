@@ -1,4 +1,4 @@
-import finite_plane_model
+import finite.plane_model
 
 -- A noncommuting pair of self-adjoint matrices tests both
 -- the sign convention and the orientation of the bracket.

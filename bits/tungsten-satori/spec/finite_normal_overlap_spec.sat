@@ -1,4 +1,4 @@
-import finite_normal_overlap
+import finite.normal_overlap
 
 -- The center has trace three and vanishes on the constants.
 + ovt.center : smq.tr 15 fov.base = 3 ∧ fp.null 15 fov.base fov.one ∧

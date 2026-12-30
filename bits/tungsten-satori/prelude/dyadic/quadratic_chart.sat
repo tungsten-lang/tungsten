@@ -1,0 +1,47 @@
+-- Work with the difference in its original coordinates. Quadratic
+-- dependence survives the rational chart, even on the collapsed fiber.
+import dyadic.region_affine
+import quadratic_decision
+import quadratic_substitution
+
+-> bq.chart (d : ℕ) (rs : list (list ℝ)) : list (list ℝ) :=
+  if d = 0 then bq.change rs [-2,2] [4,-2] [0,1] else rs
+
++ bq.chart_low (d : ℕ) (rs : list (list ℝ)) (deg : bq.low rs) : bq.low (bq.chart d rs)
+  unfold bq.chart
+  by_cases z : d = 0
+  · rw [if_pos z]; exact bq.change_low _ _ _ _
+  · rw [if_neg z]; exact deg
+
++ bq.chart_zero (rs : list (list ℝ)) (deg : bq.low rs) (x t : ℝ) (lo : 1 ≤ x) :
+    br.value x t (bq.chart 0 rs) = x*x*br.value x (sw.y x t) rs
+  have e : sw.y x t*ic.eval x [0,1] = ic.eval x [-2,2]*t+ic.eval x [4,-2]
+    have w : ic.eval x [0,1] = x := by simp [ic.eval]
+    rw [w]; unfold sw.y; rw [mul_div_cancel.real _ x (by linarith)]
+    simp only [ic.eval]; ring
+  have u := bq.change_eval rs [-2,2] [4,-2] [0,1] x (sw.y x t) t deg e
+  have w : ic.eval x [0,1] = x := by simp [ic.eval]
+  rw [w] at u; exact u
+
++ bq.chart_sign (d : ℕ) (rs : list (list ℝ)) (deg : bq.low rs) (x t : ℝ) (lo : 1 ≤ x) :
+    0 ≤ br.value x t (bq.chart d rs) ↔ 0 ≤ br.value x (sw.read_y d x t) rs
+  by_cases z : d = 0
+  · rw [z,bq.chart_zero rs deg x t lo]
+    change 0 ≤ x*x*br.value x (sw.y x t) rs ↔ 0 ≤ br.value x (sw.y x t) rs
+    have p : 0 < x*x := by exact mul_pos.real _ _ (by linarith) (by linarith)
+    constructor
+    · intro v; by_contra bad
+      have u := mul_pos.real _ (0-br.value x (sw.y x t) rs) p (by linarith); nlinarith
+    · intro v; exact mul_nonneg.real _ _ (by linarith) v
+  · unfold bq.chart; unfold sw.read_y; rw [if_neg z,if_neg z]
+
++ db.quadratic_chart (d : ℕ) (a b : sc.Expr) (deg : bq.low (bq.gap a b)) :
+    db.newBelow d (db.pair_expr a) (db.pair_expr b) ↔ bq.valid (bq.chart d (bq.gap a b)) 1 2
+  rw [db.region_order]
+  constructor
+  · intro f x t lo hi u v; rw [bq.chart_sign d _ deg x t lo,bq.gap_eval]
+    linarith [f _ _ (sw.decode d x t ⟨lo,hi⟩ ⟨u,v⟩)]
+  · intro f x y p
+    obtain ⟨r,t,w,e⟩ := sw.encode d x y p
+    have g := (bq.chart_sign d _ deg x t r.1).mp (f x t r.1 r.2 w.1 w.2)
+    rw [e,bq.gap_eval] at g; linarith

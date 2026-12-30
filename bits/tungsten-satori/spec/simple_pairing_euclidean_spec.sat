@@ -1,4 +1,4 @@
-import simple_pairing_euclidean
+import simple.pairing_euclidean
 
 + trk.plane : ∃ A, ∀ i < 3, ∀ j < 3, finite_l2.dot 2 (A i) (A j) =
     (if i = j ∧ i < 2 then 5 else 0)

@@ -1,0 +1,34 @@
+-- A completion threshold only needs a single insertion to move
+-- down one step. The same threshold supports recognition.
+import finite.fifteen_completion
+
+-> fxt.cutoff (k N b : ℕ) (a : ℝ) : Prop :=
+  ∀ n, b ≤ n → n ≤ N → ∀ A, sqf.frame k n A A ((k:ℝ)+1) 1 →
+    ∃ B, fqm.data k N a B ∧ ∀ i < n, B i = A i
+
++ fxt.lower_cut (k N b : ℕ) (a : ℝ) (p : b < N) (z : a^2 = (k:ℝ)+2)
+    (q : fxt.cutoff k N (b+1) a)
+    (g : ∀ A, sqf.frame k b A A ((k:ℝ)+1) 1 →
+      ∃ v, finite_l2.dot k v v = a ∧ ∀ i < b, (finite_l2.dot k (A i) v)^2 = 1) :
+    fxt.cutoff k N b a
+  intro n l u A h
+  by_cases e : n = b
+  · rw [e] at h ⊢
+    obtain ⟨v,w,t⟩ := g A h
+    have j := fqm.adjoin k b A a z h v w t
+    obtain ⟨B,f,r⟩ := q (b+1) (by omega) (by omega) _ j
+    refine ⟨B,f,?_⟩; intro i hi; rw [r i (by omega),fbi.more,if_neg (by omega)]
+  exact q n (by omega) u A h
+
++ fxt.recognize (k N b : ℕ) (a : ℝ) (q : fxt.cutoff k N b a)
+    (n : ℕ) (l : b ≤ n) (u : n ≤ N) (v : fqh.small k (N-n))
+    (A : ℕ → ℕ → ℝ) (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
+    ∃ B, fqm.data k N a B ∧ (∀ i < n, B i = A i) ∧
+      ∀ x, finite_l2.dot k x x = a →
+        ((∀ i < n, (finite_l2.dot k (A i) x)^2 = 1) ↔ ∃ i < N, n ≤ i ∧ fqh.line k x (B i))
+  obtain ⟨B,t,e⟩ := q n l u A h
+  refine ⟨B,t,e,?_⟩; intro x f
+  rw [←fqh.recover k N n B a t u v x f]
+  constructor
+  · intro g i hi; rw [e i hi]; exact g i hi
+  intro g i hi; rw [←e i hi]; exact g i hi

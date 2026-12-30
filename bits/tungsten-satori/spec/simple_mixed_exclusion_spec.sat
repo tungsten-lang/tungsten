@@ -1,4 +1,4 @@
-import simple_mixed_exclusion
+import simple.mixed_exclusion
 
 + trk.support (A : ℕ → ℕ → ℝ) :
     ∃ x, fbi.orth 7 1 fp.unit x ∧ ∀ i < 28, finite_l2.dot 7 (A i) x = 0 →

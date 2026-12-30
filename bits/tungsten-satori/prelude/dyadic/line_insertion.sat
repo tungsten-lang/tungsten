@@ -1,0 +1,49 @@
+-- A coordinate chart for the pair prices. Subdivision in a gap
+-- fixes every distance to the inserted site by two triangles.
+import finite.real_bracket
+import dyadic.site_insertion
+import dyadic.interval_support
+
+-> dlin.chart (n : ℕ) (t : ℕ → ℝ) (H : db.Old → ℝ) : Prop :=
+  ∀ i < n, ∀ j < n, t i ≤ t j → dhx.edge H i j = t j-t i
+
++ dlin.distances (d : ℕ) (s : ℝ) (t : ℕ → ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata (d+1) s) H)
+    (c : dlin.chart (d+2) t H) (x a b : ℕ)
+    (hx : x < d+1+2) (ha : a < d+2) (hb : b < d+2)
+    (l : t a ≤ t x) (r : t x ≤ t b)
+    (u : dhx.edge H a x = t x-t a) (v : dhx.edge H x b = t b-t x)
+    (i : ℕ) (hi : i < d+2) (side : t i ≤ t a ∨ t b ≤ t i) :
+    (t i ≤ t x → dhx.edge H i x = t x-t i) ∧ (t x ≤ t i → dhx.edge H x i = t i-t x)
+  have e := dhx.reverse (d+1) s H h x i
+  obtain p | q := side
+  · have y := dhx.triangle (d+1) s H h i a x (by omega)
+    have z := dhx.triangle (d+1) s H h i x b hx
+    have m := c i hi a ha p
+    have n := c i hi b hb (by linarith)
+    constructor <;> intro w <;> linarith
+  have y := dhx.triangle (d+1) s H h x b i (by omega)
+  have z := dhx.triangle (d+1) s H h a x i hx
+  have m := c b hb i hi q
+  have n := c a ha i hi (by linarith)
+  constructor <;> intro w <;> linarith
+
++ dlin.extend (d : ℕ) (s : ℝ) (t : ℕ → ℝ) (F : db.Old → ℝ) (f : spectral.Point (db.Odata (d+1) s) F)
+    (c : dlin.chart (d+2) t F) (a b : ℕ) (ha : a < d+2) (hb : b < d+2)
+    (l : t a ≤ t (d+2)) (r : t (d+2) ≤ t b)
+    (u : dhx.edge F a (d+2) = t (d+2)-t a) (v : dhx.edge F (d+2) b = t b-t (d+2))
+    (gap : ∀ i < d+2, t i ≤ t a ∨ t b ≤ t i) :
+    dlin.chart (d+1+2) t F
+  have z := dlin.distances d s t F f c (d+2) a b (by omega) ha hb l r u v
+  intro i hi j hj p
+  by_cases g : i < d+2
+  · by_cases e : j < d+2
+    · exact c i g j e p
+    have k : j = d+2 := by omega
+    rw [k] at p ⊢; exact (z i g (gap i g)).1 p
+  have k : i = d+2 := by omega
+  rw [k] at p ⊢
+  by_cases e : j < d+2
+  · exact (z j e (gap j e)).2 p
+  have w : j = d+2 := by omega
+  have q : dhx.edge F (d+2) (d+2) = 0 := dj.loop_price (d+1) (d+2) (by omega) s F f
+  rw [w,q]; ring

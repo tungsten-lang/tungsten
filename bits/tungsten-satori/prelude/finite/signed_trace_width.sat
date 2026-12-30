@@ -1,0 +1,35 @@
+-- A narrow signed kernel forces a large comparison trace.
+import finite.signed_trace_projection
+
++ fjn.width (d c m : ℕ) (F G : α → ℕ → ℝ) (a : ℝ) (S : α → ℕ → ℝ)
+    (e : S = fvc.avg d F G a) (o : fvc.onto d S)
+    (t : fjn.cut d c F G a S) (b : fvc.width d m F G a)
+    (R : ℕ → ℕ → ℝ) (r : fp.proj d R) (p : ∀ i < d, ∃ x, R i = S x) :
+    smq.tr d R ≤ ((c+m:ℕ):ℝ)
+  obtain ⟨U,u⟩ := t
+  obtain ⟨l,h,P,g⟩ := b
+  obtain ⟨V,v⟩ := fvc.constrain d c m F G a S e o U u P
+  apply fjn.cost d (c+m) S R r p V
+  intro z f x
+  obtain ⟨y,⟨s,q⟩,i⟩ := v z f
+  have n := g y s (by intro j hj; exact q j (by omega))
+  rw [i,fvc.dot,e,fvc.same d F G a y s,finite_l2.dot_comm]
+  exact flr.zero d _ _ (fsq.norm_zero d _ n)
+
++ fjn.narrow (k d c m : ℕ) (U V X : ℕ → ℕ → ℝ)
+    (p : fp.proj d (fsv.image k U X)) (h : fhn.pair d (fbi.map k U) (fbi.map k V))
+    (a : ℝ) (s : a*a = 1) (S : (ℕ → ℝ) → ℕ → ℝ)
+    (e : S = fvc.avg d (fbi.map k U) (fbi.map k V) a)
+    (t : fjn.cut d c (fbi.map k U) (fbi.map k V) a S)
+    (b : fvc.width d m (fbi.map k U) (fbi.map k V) a) :
+    smq.tr d (fsv.image k U X)+a*fjn.trace k d U V X ≤ 2*((c+m:ℕ):ℝ)
+  have o : fvc.onto d S := by rw [e]; exact fjn.signed k d U V a
+  obtain ⟨R,r,q,z⟩ := fjn.proj d S o
+  have l := fjn.width d c m _ _ a S e o t b R r q
+  have u := fjn.upper_left d R _ r p
+  have v : smq.inner d R (fsv.image k U X) = ∑ i < d, S (fp.apply k X (U i)) i
+    rw [smq.inner]; apply sum_below.congr; intro i hi
+    rw [←z i hi]
+    obtain ⟨x,f⟩ := q i hi
+    rw [f,finite_l2.dot_comm,fsv.image,e,(fvc.pair d _ _ a h s _ x).1,finite_l2.dot_comm]
+  rw [v,e,fjn.evaluate] at u; linarith

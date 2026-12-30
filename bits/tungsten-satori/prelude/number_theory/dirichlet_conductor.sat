@@ -21,7 +21,7 @@
 -- ALL theorems proved unconditionally on Satori's untouched HOL kernel (0 custom axioms).
 
 import choice
-import finite_field
+import finite.field
 import analysis.weierstrass_gamma
 import analysis.complex_strip_cauchy
 import analysis.mellin_zeta_strip

@@ -1,6 +1,6 @@
-import dyadic_ternary_mixture
+import dyadic.ternary_mixture
 
-import dyadic_cut_reweighting
+import dyadic.cut_reweighting
 
 -- Six sites in three classes. No pair separates all singleton
 -- classes, so the construction needs the three-site facet.

@@ -1,0 +1,59 @@
+-- A four-site integral map can be specified by four coefficient
+-- arrays. Remaining active sites are sent to a singleton coordinate.
+import dyadic.matching_forms
+import dyadic.old_form_powers
+
+-> xz.choose (A B C D : ℕ → ℕ → ℝ) (s t u : ℕ) : ℝ :=
+  if s = 0 then A t u else if s = 1 then B t u else
+    if s = 2 then C t u else if s = 3 then D t u else db.bit (t = 0)
+
+-> xz.image (n : ℕ) (M : da.Form) (A B C D : ℕ → ℕ → ℝ) (x : ℕ → ℕ) : ℝ :=
+  M.eval (fun y => A (x 0) (y 0)*xw.tail n x*B (x 1) (y 1)*C (x 2) (y 2)*D (x 3) (y 3))
+
++ xz.local (d : ℕ) (p : 2 ≤ d) (X : db.Old) (M : da.Form) (i : da.Iso (dp.form d X) M)
+    (A B C D : ℕ → ℕ → ℝ) (a : ∀ t u, dsa.int (A t u)) (b : ∀ t u, dsa.int (B t u))
+    (c : ∀ t u, dsa.int (C t u)) (e : ∀ t u, dsa.int (D t u)) :
+    xw.from d X (xz.image (d+2) M A B C D)
+  apply xw.iso (d+2) _ _ i; refine ⟨xz.choose A B C D,?_,?_⟩
+  · intro s t u; unfold xz.choose
+    by_cases h : s = 0
+    · rw [if_pos h]; exact a t u
+    rw [if_neg h]; by_cases l : s = 1
+    · rw [if_pos l]; exact b t u
+    rw [if_neg l]; by_cases j : s = 2
+    · rw [if_pos j]; exact c t u
+    rw [if_neg j]; by_cases q : s = 3
+    · rw [if_pos q]; exact e t u
+    · rw [if_neg q]; exact dsa.bit _
+  · intro x; change M.eval (fun y => da.prod (fun s => xz.choose A B C D s (x s) (y s)) (d+2)) = M.eval (fun y => A (x 0) (y 0)*xw.tail (d+2) x*B (x 1) (y 1)*C (x 2) (y 2)*D (x 3) (y 3))
+    congr 1; funext y
+    have h : ∀ s, 4 ≤ s → xz.choose A B C D s (x s) (y s) = db.bit (x s = 0)
+      intro s hs; unfold xz.choose
+      rw [if_neg (by omega),if_neg (by omega),if_neg (by omega),if_neg (by omega)]
+    have r := xw.four (fun s => xz.choose A B C D s (x s) (y s)) x h (d+2) (by omega)
+    rw [r]; simp [xz.choose]
+
++ xz.unit (d : ℕ) (p : 2 ≤ d) (A B C D : ℕ → ℝ)
+    (a : ∀ t, dsa.int (A t)) (b : ∀ t, dsa.int (B t)) (c : ∀ t, dsa.int (C t)) (e : ∀ t, dsa.int (D t)) :
+    xw.from d db.old.one (fun x => A (x 0)*xw.tail (d+2) x*B (x 1)*C (x 2)*D (x 3))
+  have i : da.Iso (dp.form d db.old.one) da.unit := dp.power d db.old.one 0
+  have f := xz.local d p _ _ i (fun t u => A t) (fun t u => B t) (fun t u => C t) (fun t u => D t) (by intro t u; exact a t) (by intro t u; exact b t) (by intro t u; exact c t) (by intro t u; exact e t)
+  obtain ⟨W,w,r⟩ := f; refine ⟨W,w,?_⟩; intro x; rw [r]; simp [xz.image,da.unit,da.atom]
+
++ xz.front (d : ℕ) (p : 2 ≤ d) (A B C D E F : ℕ → ℝ)
+    (a : ∀ t, dsa.int (A t)) (b : ∀ t, dsa.int (B t)) (c : ∀ t, dsa.int (C t))
+    (r : ∀ t, dsa.int (D t)) (e : ∀ t, dsa.int (E t)) (f : ∀ t, dsa.int (F t)) :
+    xw.from d (dal.edge 0 1 2)
+      (fun x => (A (x 0)*B (x 1)-C (x 0)*D (x 1))*xw.tail (d+2) x*(E (x 2)*F (x 3)))
+  have i := dal.active d 2 (dj.ends 0 1) (by decide) (by intro s hs; unfold dj.ends at hs; omega)
+  have u : ∀ t j, dsa.int (if j = 0 then A t else C t)
+    intro t j; by_cases l : j = 0
+    · rw [if_pos l]; exact a t
+    · rw [if_neg l]; exact c t
+  have v : ∀ t j, dsa.int (if j = 0 then B t else -D t)
+    intro t j; by_cases l : j = 0
+    · rw [if_pos l]; exact b t
+    · rw [if_neg l]; exact dsa.neg _ (r t)
+  have g := xz.local d p _ _ i (fun t j => if j = 0 then A t else C t) (fun t j => if j = 0 then B t else -D t) (fun t j => E t) (fun t j => F t) u v (by intro t j; exact e t) (by intro t j; exact f t)
+  obtain ⟨W,w,y⟩ := g; refine ⟨W,w,?_⟩; intro x; unfold dal.edge; rw [y]
+  simp [xz.image,dj.diag,sum_below,dj.label,dj.ends]; ring

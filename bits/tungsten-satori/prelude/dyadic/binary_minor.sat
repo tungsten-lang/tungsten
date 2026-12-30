@@ -1,0 +1,43 @@
+-- One binary diagonal realizes an arbitrary signed two-term minor
+-- on its endpoints with integral factors on the other two sites.
+import dyadic.matching_forms
+
+-> xw.minor (A B C D E F : ℕ → ℝ) (s t u : ℕ) : ℝ :=
+  if s = 0 then A t else if s = 1 then B t else
+    if s = 2 then (if u = 0 then C t else E t) else
+    if s = 3 then (if u = 0 then D t else -F t) else db.bit (t = 0)
+
++ xw.det (d : ℕ) (p : 2 ≤ d) (A B C D E F : ℕ → ℝ)
+    (a : ∀ i, dsa.int (A i)) (b : ∀ i, dsa.int (B i)) (c : ∀ i, dsa.int (C i))
+    (r : ∀ i, dsa.int (D i)) (e : ∀ i, dsa.int (E i)) (f : ∀ i, dsa.int (F i)) :
+    xw.from d (dal.edge 2 3 2)
+      (fun x => A (x 0)*xw.tail (d+2) x*B (x 1)*(C (x 2)*D (x 3)-E (x 2)*F (x 3)))
+  have m := dal.active d 2 (dj.ends 2 3) (by decide) (by intro i hi; unfold dj.ends at hi; omega)
+  apply xw.iso (d+2) _ _ m
+  refine ⟨xw.minor A B C D E F,?_,?_⟩
+  · intro s t u; unfold xw.minor
+    by_cases g : s = 0
+    · rw [if_pos g]; exact a t
+    rw [if_neg g]; by_cases l : s = 1
+    · rw [if_pos l]; exact b t
+    rw [if_neg l]; by_cases j : s = 2
+    · rw [if_pos j]; by_cases k : u = 0
+      · rw [if_pos k]; exact c t
+      · rw [if_neg k]; exact e t
+    rw [if_neg j]; by_cases y : s = 3
+    · rw [if_pos y]; by_cases k : u = 0
+      · rw [if_pos k]; exact r t
+      · rw [if_neg k]; exact dsa.neg _ (f t)
+    · rw [if_neg y]; exact dsa.bit _
+  · intro x
+    let w := fun i s => xw.minor A B C D E F s (x s) (dj.label (dj.ends 2 3) i s)
+    have h : ∀ i, da.prod (w i) (d+2) =
+        w i 0*xw.tail (d+2) x*w i 1*w i 2*w i 3
+      intro i; apply xw.four
+      · intro s hs; rw [w_def]; unfold xw.minor
+        rw [if_neg (by omega),if_neg (by omega),if_neg (by omega),if_neg (by omega)]
+      · omega
+    have z : (∑ i < 2, da.prod (w i) (d+2)) =
+      A (x 0)*xw.tail (d+2) x*B (x 1)*(C (x 2)*D (x 3)-E (x 2)*F (x 3))
+      simp [sum_below,h]; rw [w_def]; simp [xw.minor,dj.label,dj.ends]; ring
+    rw [w_def] at z; exact z

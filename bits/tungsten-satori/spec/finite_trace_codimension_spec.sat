@@ -1,4 +1,4 @@
-import finite_trace_codimension
+import finite.trace_codimension
 
 + cmt.rank1 : fcm.range 5 4 (fbi.map 1 fp.unit)
   apply fcm.trace 1 5 4 fp.unit <;> decide

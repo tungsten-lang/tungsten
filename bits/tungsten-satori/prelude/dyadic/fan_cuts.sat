@@ -1,0 +1,59 @@
+-- Cross-add the retained arms before taking a minimum.
+-- Subtracting arm counts in the naturals would erase shortages.
+import dyadic.fan_prices
+
+-> dh.hits (n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (i : ℕ) : ℕ :=
+  ∑ j < n, if P j i then c j else 0
+-> dh.limit (d : ℕ) (a b u v : ℕ → ℕ) : ℕ :=
+  ∑ i < d, min (a i+v i) (b i+u i)
+-> dh.need (d : ℕ) (u v : ℕ → ℕ) (t n : ℕ) (c : ℕ → ℕ) : ℕ :=
+  (∑ i < d, (u i+v i))+t+(∑ j < n, c j)
+-> dh.cuts (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) : Prop :=
+  dh.need d u v t n c ≤ k+dh.limit d a b u v ∧
+    ∀ i < d, u i+v i+dh.hits n P c i ≤ a i+b i
+
++ dh.cast_hits (n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (i : ℕ) :
+    (dh.hits n P c i:ℝ) = dh.load n P (dh.cast c) i
+  unfold dh.hits; unfold dh.load; rw [cast_sum.real]; apply sum_below.congr; intro j hj
+  by_cases h : P j i
+  · rw [if_pos h,if_pos h]; rfl
+  · rw [if_neg h,if_neg h,cast_zero.real]
+
++ dh.cross (a b u v : ℕ) :
+    (min (a+v) (b+u):ℝ) = min ((a:ℝ)-(u:ℝ)) ((b:ℝ)-(v:ℝ)) + ((u+v:ℕ):ℝ)
+  by_cases h : a+v ≤ b+u
+  · have t := (cast_le.real _ _).mpr h
+    rw [cast_add.real,cast_add.real] at t
+    rw [min_eq_left.nat _ _ h,cast_add.real,cast_add.real,min_eq_left.real ((a:ℝ)-(u:ℝ)) ((b:ℝ)-(v:ℝ)) (by linarith)]; ring
+  · have l : b+u ≤ a+v := by omega
+    have t := (cast_le.real _ _).mpr l
+    rw [cast_add.real,cast_add.real] at t
+    rw [min_eq_right.nat _ _ l,cast_add.real,cast_add.real,min_eq_right.real ((a:ℝ)-(u:ℝ)) ((b:ℝ)-(v:ℝ)) (by linarith)]; ring
+
++ dh.cast_limit (d : ℕ) (a b u v : ℕ → ℕ) :
+    (dh.limit d a b u v:ℝ) = dh.fee d (dh.delta a u) (dh.delta b v) + ((∑ i < d, (u i+v i) : ℕ):ℝ)
+  unfold dh.limit; unfold dh.fee; rw [cast_sum.real,cast_sum.real,←sum_add.real]
+  apply sum_below.congr; intro i hi; unfold dh.delta; exact dh.cross (a i) (b i) (u i) (v i)
+
++ dh.spine_iff (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ) (c : ℕ → ℕ) :
+    0 ≤ dh.spine d n (dh.delta a u) (dh.delta b v) (dh.cast c) ((t:ℝ)-(k:ℝ)) ↔
+      dh.need d u v t n c ≤ k+dh.limit d a b u v
+  rw [←cast_le.real,cast_add.real k,dh.cast_limit]; unfold dh.need; unfold dh.spine
+  rw [cast_add.real,cast_add.real,cast_sum.real c]; unfold dh.cast; constructor; intro h; linarith; intro h; linarith
+
++ dh.slack_iff (a b u v : ℕ → ℕ) (n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (i : ℕ) :
+    0 ≤ dh.slack n (dh.delta a u) (dh.delta b v) P (dh.cast c) i ↔
+      u i+v i+dh.hits n P c i ≤ a i+b i
+  unfold dh.slack; unfold dh.delta
+  rw [←cast_le.real,cast_add.real,cast_add.real,cast_add.real,dh.cast_hits]
+  constructor; intro h; linarith; intro h; linarith
+
++ dh.cuts_iff (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) :
+    (0 ≤ dh.spine d n (dh.delta a u) (dh.delta b v) (dh.cast c) ((t:ℝ)-(k:ℝ)) ∧
+      ∀ i < d, 0 ≤ dh.slack n (dh.delta a u) (dh.delta b v) P (dh.cast c) i) ↔
+      dh.cuts d a b k u v t n P c
+  unfold dh.cuts; rw [dh.spine_iff]; constructor
+  · intro h; exact ⟨h.1,by intro i hi; exact (dh.slack_iff a b u v n P c i).mp (h.2 i hi)⟩
+  · intro h; exact ⟨h.1,by intro i hi; exact (dh.slack_iff a b u v n P c i).mpr (h.2 i hi)⟩

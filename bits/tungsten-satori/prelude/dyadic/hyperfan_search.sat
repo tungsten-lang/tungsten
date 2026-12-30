@@ -1,0 +1,71 @@
+-- Optional exponential refinement. A failed weight search is
+-- inconclusive. Only a violated cut can produce a negative answer.
+import dyadic.weight_search
+
+-> dhx.proved (B : ℕ) (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) : Prop :=
+  dhx.accept d a b k u v t n P c ∨ (dhx.local d a b u v n P c ∧ dhx.find B d a b k u v t n P c)
+
+-> db.hyperfan_search (B : ℕ) (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) : dnet.Result :=
+  if dhx.proved B d a b k u v t n P c then dnet_yes else
+    if dhx.family d n P ∧ ¬dhx.all d a b k u v t n P c then dnet_no else dnet_unknown
+
++ dhx.proof (B : ℕ) (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ)
+    (yes : dhx.proved B d a b k u v t n P c) : db.oldBelow d (db.hyperfan d u v t n P c) (db.fan d a b k)
+  obtain x | y := yes
+  · exact dhx.accepted d a b k u v t n P c x
+  · obtain ⟨m,hm,z⟩ := y.2; exact db.weight_cover d a b k u v t n P c _ y.1 z
+
++ db.hyperfan_search_yes (B : ℕ) (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ)
+    (e : db.hyperfan_search B d a b k u v t n P c = dnet_yes) : db.oldBelow d (db.hyperfan d u v t n P c) (db.fan d a b k)
+  unfold db.hyperfan_search at e; by_cases h : dhx.proved B d a b k u v t n P c
+  · exact dhx.proof B d a b k u v t n P c h
+  · rw [if_neg h] at e; by_cases f : dhx.family d n P ∧ ¬dhx.all d a b k u v t n P c
+    · rw [if_pos f] at e; exfalso; have y : dnet_no ≠ dnet_yes := by decide; exact y e
+    · rw [if_neg f] at e; exfalso; have y : dnet_unknown ≠ dnet_yes := by decide; exact y e
+
++ db.hyperfan_search_no_iff (B : ℕ) (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) :
+    db.hyperfan_search B d a b k u v t n P c = dnet_no ↔ dhx.family d n P ∧ ¬dhx.all d a b k u v t n P c
+  unfold db.hyperfan_search; by_cases h : dhx.proved B d a b k u v t n P c
+  · rw [if_pos h]; constructor
+    · intro e; exfalso; have z : dnet_yes ≠ dnet_no := by decide; exact z e
+    · intro f; exfalso; apply f.2; apply (db.all_splits d a b k u v t n P c).mpr
+      exact db.hyperfan_necessary d a b k u v t n P c f.1 (dhx.proof B d a b k u v t n P c h)
+  · rw [if_neg h]; by_cases f : dhx.family d n P ∧ ¬dhx.all d a b k u v t n P c
+    · rw [if_pos f]; exact ⟨by intro e; exact f,by intro e; rfl⟩
+    · rw [if_neg f]; constructor
+      · intro e; exfalso; have y : dnet_unknown ≠ dnet_no := by decide; exact y e
+      · intro e; exfalso; exact f e
+
++ db.hyperfan_search_no (B : ℕ) (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ)
+    (e : db.hyperfan_search B d a b k u v t n P c = dnet_no) : ¬db.oldBelow d (db.hyperfan d u v t n P c) (db.fan d a b k)
+  intro ok; obtain ⟨w,f⟩ := (db.hyperfan_search_no_iff B d a b k u v t n P c).mp e; apply f
+  exact (db.all_splits d a b k u v t n P c).mpr (db.hyperfan_necessary d a b k u v t n P c w ok)
+
++ db.hyperfan_search_unknown (B : ℕ) (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (w : dhx.family d n P) :
+    db.hyperfan_search B d a b k u v t n P c = dnet_unknown ↔
+      dhx.all d a b k u v t n P c ∧ ¬dhx.accept d a b k u v t n P c ∧
+      ¬(∃ r, (∀ j < n, r j < B) ∧ dhx.weights d a b k u v t n P c r)
+  rw [←db.weight_search]; unfold db.hyperfan_search
+  constructor
+  · intro e
+    have p : ¬dhx.proved B d a b k u v t n P c
+      intro h; rw [if_pos h] at e; have z : dnet_yes ≠ dnet_unknown := by decide; exact z e
+    rw [if_neg p] at e
+    have f : dhx.all d a b k u v t n P c
+      by_contra l; have b0 : dhx.family d n P ∧ ¬dhx.all d a b k u v t n P c := ⟨w,l⟩
+      rw [if_pos b0] at e; have z : dnet_no ≠ dnet_unknown := by decide; exact z e
+    exact ⟨f,by intro v; exact p (by left; exact v),by intro y; exact p (by right; exact ⟨f.1,y⟩)⟩
+  · intro h
+    have p : ¬dhx.proved B d a b k u v t n P c
+      intro u0; obtain x | y := u0
+      · exact h.2.1 x
+      · exact h.2.2 y.2
+    have e : ¬(dhx.family d n P ∧ ¬dhx.all d a b k u v t n P c) := by intro x; exact x.2 h.1
+    rw [if_neg p,if_neg e]

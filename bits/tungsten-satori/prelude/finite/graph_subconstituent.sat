@@ -1,0 +1,48 @@
+-- A fixed pair sees another strongly regular graph on the common
+-- neighbors. The formulas work for edges and nonedges alike.
+import finite.graph_common
+
++ gnb.square (n : ℕ) (E : ℕ → ℕ → ℝ) (s : srg.graph n E) (i : ℕ) (hi : i < n) :
+    finite_l2.dot n (E i) (E i) = ∑ j < n, E i j
+  unfold finite_l2.dot; apply sum_below.congr; intro j hj
+  obtain v | v := s.2.1 i hi j hj <;> rw [v] <;> ring
+
++ gnb.regular (n : ℕ) (d l u : ℝ) (E : ℕ → ℕ → ℝ) (s : srg.graph n E)
+    (b : ∀ i < n, (∑ j < n, E i j) = d)
+    (q : ∀ i < n, ∀ j < n, i ≠ j → finite_l2.dot n (E i) (E j) = u+(l-u)*E i j) :
+    srg.regular n d l u E
+  refine ⟨s,b,?_⟩; intro i hi j hj
+  by_cases t : i = j
+  · rw [t,gnb.square n E s j hj,b j hj,s.1 j hj,fp.unit,if_pos (by rfl)]; ring
+  · rw [q i hi j hj t,fp.unit,if_neg (by omega)]; ring
+
++ gnb.local_regular (k n m : ℕ) (a b : ℝ) (z : a = 2*b+1) (E A : ℕ → ℕ → ℝ)
+    (s : srg.graph n E) (h : gnb.rooted k n a E A) (i j : ℕ) (hi : i < n) (hj : j < n)
+    (e : i ≠ j) (T : ℕ → ℕ) (p : sel.full n m (gnb.common E i j) T) :
+    srg.regular m (gnb.tri k a b (E i j) 1 1) (gnb.quad k b (E i j) 1 1 1 1 1)
+      (gnb.quad k b (E i j) 1 1 1 1 0) (gnb.local E T)
+  have f := gnb.both n m E s i j hi hj T p
+  apply gnb.regular
+  · exact gnb.induced n m E s T (by intro t ht; exact (f t ht).1)
+  · intro t ht; obtain ⟨u,v,w,x,y⟩ := f t ht
+    have r := gnb.total n m E i j T p (T t)
+    rw [gnb.triple k n a b z E A s h i j (T t) hi hj u e v w,x,y] at r
+    exact r
+  · intro t ht l hl o
+    obtain ⟨u,v,w,x,y⟩ := f t ht
+    obtain ⟨r,g,q,d,c⟩ := f l hl
+    have m1 := gnb.cross n m E i j T p (T t) (T l)
+    rw [gnb.quadruple k n a b z E A s h i j (T t) (T l) hi hj u r e v g w q (by intro a; exact o (p.2.1 t ht l hl a)),x,y,d,c] at m1
+    change finite_l2.dot m (gnb.view E T (T t)) (gnb.view E T (T l)) =
+      gnb.quad k b (E i j) 1 1 1 1 0+(gnb.quad k b (E i j) 1 1 1 1 1-gnb.quad k b (E i j) 1 1 1 1 0)*E (T t) (T l)
+    rw [m1]; obtain a1 | a1 := s.2.1 _ u _ r <;> rw [a1] <;> ring
+
++ gnb.edge (n : ℕ) (d l u : ℝ) (E : ℕ → ℕ → ℝ) (h : srg.regular n d l u E)
+    (i : ℕ) (hi : i < n) (p : 0 < d) : ∃ j < n, i ≠ j ∧ E i j = 1
+  by_contra v
+  have t : (∑ j < n, E i j) = 0
+    apply sum_below.eq_zero.real; intro j hj; obtain a | a := h.1.2.1 i hi j hj
+    · exact a
+    have e : i ≠ j := by intro b; rw [b,h.1.1 j hj] at a; linarith
+    exfalso; exact v ⟨j,hj,e,a⟩
+  rw [h.2.1 i hi] at t; linarith

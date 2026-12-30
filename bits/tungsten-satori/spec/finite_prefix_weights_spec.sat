@@ -1,4 +1,4 @@
-import finite_prefix_weights
+import finite.prefix_weights
 
 + svt.traceless (k n : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (h : smq.data k n T 48 168)
     (D : ℕ → ℕ → ℝ) (s : fsv.sym k D) (a : smq.tr k D = 0) :

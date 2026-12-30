@@ -1,0 +1,43 @@
+-- At minimum size the nullspace of each flattening is one
+-- dimensional. Compare the two tests for the same active letter.
+import finite.slice_rank
+
++ dlb.kernel (n q : ℕ) (A B C : ℕ → ℕ → ℝ) (s : dlb.Slices n q A B C)
+    (p : 2 ≤ q) (m : n ≤ q+2) (w : ℕ → ℝ)
+    (h : ∀ i < q+1, finite_l2.dot n (A i) w = 0) :
+    ∃ c : ℝ, ∀ t < n, w t = c * (B 0 t * C 0 t)
+  have b := fbi.extend n q _ _ (dlb.pair n q A B C s.ab) (A 0) (dlb.prod (B 1) (C 1)) (dlb.empty n q A B C s.ab) (dlb.detect n q A B C s)
+  have z := fbi.keep n q (dlb.active A) (A 0) (dlb.prod (B 1) (C 1)) _ (dlb.null n q A B C s.ab) (dlb.triple n q A B C s.ab)
+  have g : fbi.orth n q (dlb.active A) w := by intro i hi; exact h (i+1) (by omega)
+  have e := fbi.keep n q (dlb.active A) (A 0) (dlb.prod (B 1) (C 1)) w g (h 0 (by omega))
+  have r := dlb.turn n q B C A (dlb.turn n q A B C s)
+  have l := dlb.lower n q A B C s
+  have i : 0 < n := by omega
+  have k : dlb.prod (B 0) (C 0) 0 ≠ 0 := mul_ne_zero.real _ _ (dlb.dense n q C A B r p m 0 i) (dlb.dense n q A B C s p m 0 i)
+  refine ⟨w 0/dlb.prod (B 0) (C 0) 0,?_⟩
+  intro t ht; exact fbi.line n (q+1) _ _ (fbi.flip n (q+1) _ _ b) (by omega) (dlb.prod (B 0) (C 0)) w z e 0 i k t ht
+
++ dlb.difference (n q : ℕ) (A B C : ℕ → ℕ → ℝ) (s : dlb.Slices n q A B C)
+    (j : ℕ) (hj : j < q+1) :
+    ∀ i < q+1, finite_l2.dot n (A i) (fun t => B 0 t * C j t - 1*(B j t * C 0 t)) = 0
+  intro i hi
+  have a := dlb.reverse n q C A B s.ca i hi j hj
+  have e : finite_l2.dot n (A i) (dlb.prod (B 0) (C j)) = finite_l2.dot n (A i) (dlb.prod (C j) (B 0))
+    unfold finite_l2.dot; apply sum_below.congr; intro t ht; unfold dlb.prod; ring
+  change finite_l2.dot n (A i) (fun t => dlb.prod (B 0) (C j) t - 1 * dlb.prod (B j) (C 0) t) = 0
+  rw [finite_l2.dot_comm,fp.subtract,finite_l2.dot_comm n _ (A i),finite_l2.dot_comm n (dlb.prod (B j) (C 0)) (A i),e,a,s.ab i hi j hj]; ring
+
+-> dlb.ratio (B : ℕ → ℕ → ℝ) (i t : ℕ) : ℝ := B i t / B 0 t
+
++ dlb.shift (n q : ℕ) (A B C : ℕ → ℕ → ℝ) (s : dlb.Slices n q A B C)
+    (p : 2 ≤ q) (m : n ≤ q+2) (j : ℕ) (hj : j < q+1) :
+    ∃ c : ℝ, ∀ t < n, C j t = C 0 t * (dlb.ratio B j t + c)
+  obtain ⟨c,e⟩ := dlb.kernel n q A B C s p m _ (dlb.difference n q A B C s j hj)
+  refine ⟨c,?_⟩; intro t ht
+  have r := dlb.turn n q B C A (dlb.turn n q A B C s)
+  have h := dlb.dense n q C A B r p m t ht
+  have g : B 0 t * C j t - 1*(B j t * C 0 t) = c * (B 0 t * C 0 t) := e t ht
+  unfold dlb.ratio
+  rw [←mul_div_cancel_left.real _ (C j t) h]
+  apply (div_eq_iff.real _ _ _ h).mpr
+  linear_combination g - (C 0 t)*(mul_div_cancel.real (B j t) (B 0 t) h)

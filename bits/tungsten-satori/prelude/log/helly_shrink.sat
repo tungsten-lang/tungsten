@@ -1,0 +1,58 @@
+-- Compress an existing ordinary refutation. Only its own leaves
+-- are candidates, so there are at most 4^3 ordered triples.
+import log.helly_search
+
+-> phx.pool (t : frc.Step (frc.Step ℕ)) : list ℕ :=
+  fme.collect frc.refs (frc.refs t)
+
++ phx.short (t : frc.Step (frc.Step ℕ)) : length (phx.pool t) ≤ 4
+  cases t with u u v
+  · cases u <;> simp only [phx.pool,frc.refs,fme.collect,append,length] <;> decide
+  · cases u <;> cases v <;> simp only [phx.pool,frc.refs,fme.collect,append,length] <;> decide
+
++ phx.pool_ok (rs : list fme.Row) (t : frc.Step (frc.Step ℕ)) (h : frc.legal rs False t) :
+    ∀ i ∈ phx.pool t, frc.inside rs i
+  rw [←list.all_iff,phx.pool,fme.collect_all]
+  have g := frc.children _ _ _ h
+  intro u m; exact frc.children _ _ _ (list.all_mem _ _ u m g)
+
++ phx.pool_table (rs : list fme.Row) (t : frc.Step (frc.Step ℕ)) :
+    frc.table (frc.core rs t) (fun i => i ∈ phx.pool t) (frc.read rs)
+  intro p
+  have k : all (fun i => p (frc.read rs i)) (phx.pool t) ↔ ∀ i ∈ phx.pool t, p (frc.read rs i)
+    exact list.all_iff _ _
+  rw [←k]; simp only [frc.core,phx.pool,fme.collect_all,list.all_map]
+
+-> phx.shrink (rs : list fme.Row) (t : frc.Step (frc.Step ℕ)) : phx.Cert :=
+  phx.seal rs (phx.pick rs (phx.pool t))
+
++ phx.shrink_ok (rs : list fme.Row) (t : frc.Step (frc.Step ℕ)) (h : frc.check rs False False t) :
+    phx.check rs (phx.shrink rs t) ∧ phx.valid (fun i => i ∈ phx.pool t) (phx.shrink rs t).idx
+  have k : ¬phx.feasible (frc.core rs t)
+    exact frc.transfer rs (frc.core rs t) False False t h (by intro r m; exact m)
+  have p : frc.covers (phx.pool t) (fun i => i ∈ phx.pool t)
+    intro f; exact list.all_iff f _
+  have j := phx.pick_ok rs _ _ _ p (phx.pool_table rs t) k
+  have g := phx.pool_ok rs t h.1
+  have i : phx.valid (frc.inside rs) (phx.pick rs (phx.pool t))
+    exact ⟨g _ j.1.1,g _ j.1.2.1,g _ j.1.2.2⟩
+  unfold phx.shrink; exact ⟨phx.seal_ok rs _ i j.2,j.1⟩
+
++ phx.subset (rs : list fme.Row) (w : phx.Cert) (h : phx.check rs w) :
+    ∀ r ∈ phx.rows rs w.idx, r ∈ rs
+  have a := (frc.original rs (fun r => r ∈ rs)).mp (by rw [list.all_iff]; intro r m; exact m)
+  rw [←list.all_iff]; simp only [phx.rows,all]
+  exact ⟨a _ h.1.1,a _ h.1.2.1,a _ h.1.2.2⟩
+
++ phx.transfer (rs ys : list fme.Row) (w : phx.Cert) (h : phx.check rs w)
+    (m : ∀ r ∈ phx.rows rs w.idx, r ∈ ys) : ¬phx.feasible ys
+  rw [←list.all_iff] at m; simp only [phx.rows,all] at m
+  intro k; have g := (phx.helly_rows ys).mp k
+  exact frc.sound _ False False w.trace h.2 (g _ m.1 _ m.2.1 _ m.2.2)
+
++ phx.three (rs : list fme.Row) (k : ¬phx.feasible rs) :
+    ∃ ys, length ys ≤ 3 ∧ (∀ r ∈ ys, r ∈ rs) ∧ ¬phx.feasible ys
+  have h := phx.complete rs k
+  refine ⟨phx.rows rs (phx.search rs).idx,?_,phx.subset _ _ h,?_⟩
+  · simp only [phx.rows,length]
+  · exact frc.sound _ False False _ h.2

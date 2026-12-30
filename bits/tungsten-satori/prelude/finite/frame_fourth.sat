@@ -1,0 +1,40 @@
+-- The three contractions have the same coefficient, for all four
+-- arguments and without a choice of coordinates in the frame.
+import finite.frame_quadrature
+
+-> fqm.product (n : ℕ) (x y u v : ℕ → ℝ) : ℝ := ∑ t < n, x t*y t*u t*v t
+
+-> fqm.eval (k : ℕ) (A : ℕ → ℕ → ℝ) (x : ℕ → ℝ) (i : ℕ) : ℝ :=
+  finite_l2.dot k (A i) x
+
++ fqm.factor (a b c d s t r : ℝ)
+    (x : a*b = c*s) (y : a*d = c*t) (z : a^2*r = 2*c) (p : 0 < a) :
+    2*(b*d) = c*r*(s*t)
+  have h : a^2*(2*(b*d)-c*r*(s*t)) = 0
+    linear_combination 2*a*d*x+2*c*s*y-c*s*t*z
+  obtain u | u := (mul_eq_zero.real _ _).mp h
+  · exfalso; nlinarith
+  · linarith
+
++ fqm.fourth (k n : ℕ) (a : ℝ) (A : ℕ → ℕ → ℝ) (h : fqm.data k n a A)
+    (x y u v : ℕ → ℝ) :
+    2*fqm.product n (fqm.eval k A x) (fqm.eval k A y) (fqm.eval k A u) (fqm.eval k A v) =
+    ((k:ℝ)+1)*(finite_l2.dot k x y*finite_l2.dot k u v+
+      finite_l2.dot k x u*finite_l2.dot k y v+finite_l2.dot k x v*finite_l2.dot k y u)
+  let c := fpr.value k n
+  let r := (k:ℝ)+1
+  have p : 0 < c := by rw [c_def,fpr.value]; linarith [cast_nonneg.real k,cast_nonneg.real n]
+  have q : 0 < r := by rw [r_def]; linarith [cast_nonneg.real k]
+  have z : a^2*r = 2*c := by rw [c_def,r_def,h.2.2.1,fqm.value k n h.1]; ring
+  have f := fqm.second k n a A h x y
+  have d := fqm.second k n a A h u v
+  rw [←c_def] at f d
+  have b := fqm.factor a _ c _ _ _ r f d z h.2.1
+  have t := h.2.2.2.2; rw [←r_def] at t
+  have e := mxf.contract k n h.1 A A r 1 c (c*r/2) t (by rw [c_def,r_def,fpr.value]; ring) (mul_ne_zero.real c r (by linarith) (by linarith)) (by ring) x y u v
+  have g : finite_l2.dot n (mxf.mix k A A x u) (mxf.mix k A A y v) =
+      fqm.product n (fqm.eval k A x) (fqm.eval k A y) (fqm.eval k A u) (fqm.eval k A v)
+    apply sum_below.congr; intro i hi; unfold mxf.mix; unfold fqm.eval; ring
+  rw [g] at e; rw [←r_def]
+  by_contra l
+  exact mul_ne_zero.real c (2*fqm.product n (fqm.eval k A x) (fqm.eval k A y) (fqm.eval k A u) (fqm.eval k A v)-r*(finite_l2.dot k x y*finite_l2.dot k u v+finite_l2.dot k x u*finite_l2.dot k y v+finite_l2.dot k x v*finite_l2.dot k y u)) (by linarith) (by linarith) (by linarith)

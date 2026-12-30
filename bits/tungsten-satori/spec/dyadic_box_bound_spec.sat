@@ -1,4 +1,4 @@
-import dyadic_box_bound
+import dyadic.box_bound
 
 -> boxdemo.w (i : ℕ) : ℝ := if i = 1 then 1/4 else 3/8
 

@@ -1,6 +1,6 @@
 -- Equal values may have different source positions. The tests
 -- distinguish the absence of an optimum from an empty optimum.
-import log_essential
+import log.essential
 
 -> ties1.x : fme.Row := fme.Row.mk 1 0 0 0 1 True
 -> ties1.y : fme.Row := fme.Row.mk 0 0 1 0 1 True

@@ -1,0 +1,41 @@
+-- Find a genuinely two-dimensional sign rectangle outside
+-- any prescribed n positions, provided k+3 remain.
+import simple.pairing_projection
+import finite.slicing
+
++ sel.outside (r n m : ℕ) (T : ℕ → ℕ) (l : n+m ≤ r) :
+    ∃ S : ℕ → ℕ, (∀ i < m, S i < r ∧ ∀ j < n, S i ≠ T j) ∧
+      (∀ i < m, ∀ j < m, S i = S j → i = j)
+  let P := fun i => ∀ j < n, i ≠ T j
+  have e : sel.count r P + sel.count r (fun i => ¬P i) = r
+    unfold sel.count; rw [←sum_add.nat]; apply sum_below.eq_one.nat
+    intro i hi; unfold sel.hit; by_cases t : P i <;> simp [t]
+  have a := sel.cover r n (fun i => ¬P i) (fun j i => i = T j)
+    (by intro i hi h; by_contra b; apply h; rw [P_def]; intro j hj t; exact b ⟨j,hj,t⟩)
+  have b := sum_below.le_const.nat (fun j => sel.count r (fun i => i = T j)) 1 n
+    (by intro j hj; apply sel.at_most; intro i hi s hs f g; omega)
+  rw [mul_one.nat] at b
+  have u : sel.count r (fun i => ¬P i) ≤ n := le_trans.nat _ _ _ a b
+  have f := sel.choose r P m (by omega)
+  rw [P_def] at f; exact f
+
++ spm.active (k r : ℕ) (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B)
+    (p q : ℕ) (a : p < r) (b : q < r) (u : p ≠ q)
+    (S : ℕ → ℕ) (g : ∀ i < k+1, S i < r ∧ S i ≠ p ∧ S i ≠ q)
+    (t : ∀ i < k+1, ∀ j < k+1, S i = S j → i = j) :
+    ∃ i < k+1, ∃ j < k+1, S i ≠ S j ∧ spm.entry k A B p q (S i) (S j) ≠ 0
+  obtain ⟨w,i,hi,v,f⟩ := fpar.relation k (k+1) (by omega) (fun j => B (S j))
+  by_contra bad
+  have y := f (spm.row k A B p q (S i))
+  have z : (∑ j < k+1, spm.entry k A B p q (S i) (S j)*w j) =
+      spm.entry k A B p q (S i) (S i)*w i
+    rw [←sum_below.single.real (fun j => spm.entry k A B p q (S i) (S j)*w j) (k+1) i hi]
+    apply sum_below.congr; intro j hj
+    by_cases d : j = i
+    · rw [if_pos d,d]; ring
+    · have o : spm.entry k A B p q (S i) (S j) = 0
+        by_contra x
+        exact bad ⟨i,hi,j,hj,by intro m; exact d (t j hj i hi m.symm),x⟩
+      rw [if_neg d,o]; ring
+  have d := spm.diag k r A B h p q a b u (S i) (g i hi).1 (g i hi).2.2 (g i hi).2.1
+  exact mul_ne_zero.real _ _ d v (by rw [←z]; exact y)

@@ -1,0 +1,27 @@
+-- If one sign has small width, the opposite contains a large
+-- common kernel. The two signs cannot both be narrow.
+import finite.signed_opposite
+import finite.double_extraction
+
++ fjn.not_small (d t m : ℕ) (room : t+m < d) (F G : α → ℕ → ℝ) (a : ℝ)
+    (h : fvc.large d t F G a) : ¬fvc.width d m F G a
+  obtain ⟨U,r⟩ := h
+  intro small; obtain ⟨j,l,P,b⟩ := small
+  obtain ⟨z,i,f,hi,n⟩ := fbi.kernel d (t+j) (by omega) (fbi.stack t U P)
+  obtain ⟨p,q⟩ := flr.stack d t j U P z f
+  obtain ⟨x,e,v⟩ := r z p
+  have g : fbi.orth d j P (F x) := by intro i0 h0; rw [←v]; exact q i0 h0
+  have w : finite_l2.dot d z z = 0 := by rw [v,finite_l2.dot_comm,v (F x),b x e g]
+  exact n (fsq.norm_zero d z w i hi)
+
++ fjn.wider (k d : ℕ) (room : 17 < d) (U V : ℕ → ℕ → ℝ)
+    (h : fhn.pair d (fbi.map k U) (fbi.map k V))
+    (r : fcm.range d 5 (fbi.map k U)) (s : fcm.range d 5 (fbi.map k V))
+    (b : ¬fxt.thin d (fbi.map k U) (fbi.map k V)) :
+    ∃ a, a*a = 1 ∧ ¬fvc.width d 4 (fbi.map k U) (fbi.map k V) (-a)
+  by_cases q : fvc.width d 4 (fbi.map k U) (fbi.map k V) 1
+  · obtain ⟨p,w,l,_⟩ := fjn.basis d _ _ b (fp.unit 0)
+    have g := fvc.opposite k d 4 4 U (fbi.map k U) (fbi.map k V) (by rfl) 1 (fvc.avg d (fbi.map k U) (fbi.map k V) 1) (by rfl) h (by decide)
+      (fjn.signed k d U V 1) r s p l.1 l.2.1.1 l.2.1.2 q
+    exact ⟨1,by decide,fjn.not_small d (4+4+(4+1)) 4 (by omega) _ _ (-1) g⟩
+  refine ⟨-1,by decide,?_⟩; have nn : -(-1:ℝ) = 1 := by ring; rw [nn]; exact q

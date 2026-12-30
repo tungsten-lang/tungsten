@@ -1,4 +1,4 @@
-import simple_signed_positive
+import simple.signed_positive
 
 + tws.null (A : ℕ → ℕ → ℝ) :
     ∃ P, ∀ i < 3, ∀ j < 3, finite_l2.dot 3 (P i) (P j) = 0

@@ -1,4 +1,4 @@
-import finite_normal_pencil
+import finite.normal_pencil
 
 + vat.gram : smq.inner 18 (fva.simplex 48) (fva.simplex 48) = 43524
   rw [fva.gram]; decide

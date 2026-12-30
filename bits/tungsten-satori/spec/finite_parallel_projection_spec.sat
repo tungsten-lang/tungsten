@@ -1,4 +1,4 @@
-import finite_parallel_projection
+import finite.parallel_projection
 
 -- Two columns in each matrix are equal, one is zero.
 -- The second matrix uses another coordinate plane.

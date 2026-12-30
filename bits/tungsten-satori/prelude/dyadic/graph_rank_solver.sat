@@ -1,0 +1,67 @@
+-- Rank-sensitive refinement for five distinct sites. Only the ten
+-- upper triangular counts of each argument are ever inspected.
+import dyadic.graph_limits
+import dyadic.idle_graph
+
+-> db.graph_rank_decide (f g : ℕ → ℕ → ℕ) : dnet.Result :=
+  if db.graph_cuts f g then (if db.graph_rank_tests f g then dnet_yes else dnet_unknown) else dnet_no
+
++ db.graph_rank_yes_iff (f g : ℕ → ℕ → ℕ) :
+    db.graph_rank_decide f g = dnet_yes ↔ db.graph_rank_order f g
+  rw [db.graph_rank_iff]; unfold db.graph_rank_decide
+  by_cases c : db.graph_cuts f g
+  · rw [if_pos c]; by_cases t : db.graph_rank_tests f g
+    · rw [if_pos t]; exact ⟨by intro e; exact ⟨c,t⟩,by intro e; rfl⟩
+    · rw [if_neg t]; constructor
+      · intro e; exfalso; have z : dnet_unknown ≠ dnet_yes := by decide; exact z e
+      · intro e; exfalso; exact t e.2
+  · rw [if_neg c]; constructor
+    · intro e; exfalso; have z : dnet_no ≠ dnet_yes := by decide; exact z e
+    · intro e; exfalso; exact c e.1
+
++ db.graph_rank_no_iff (f g : ℕ → ℕ → ℕ) :
+    db.graph_rank_decide f g = dnet_no ↔ ¬db.graph_cuts f g
+  unfold db.graph_rank_decide; by_cases c : db.graph_cuts f g
+  · rw [if_pos c]; constructor
+    · intro e; exfalso; by_cases t : db.graph_rank_tests f g
+      · rw [if_pos t] at e; have z : dnet_yes ≠ dnet_no := by decide; exact z e
+      · rw [if_neg t] at e; have z : dnet_unknown ≠ dnet_no := by decide; exact z e
+    · intro e; exfalso; exact e c
+  · rw [if_neg c]; exact ⟨by intro e; exact c,by intro e; rfl⟩
+
++ db.graph_rank_unknown (f g : ℕ → ℕ → ℕ) :
+    db.graph_rank_decide f g = dnet_unknown ↔ db.graph_cuts f g ∧ ¬db.graph_rank_order f g
+  rw [db.graph_rank_iff]; unfold db.graph_rank_decide
+  by_cases c : db.graph_cuts f g
+  · rw [if_pos c]; by_cases t : db.graph_rank_tests f g
+    · rw [if_pos t]; constructor
+      · intro e; exfalso; have z : dnet_yes ≠ dnet_unknown := by decide; exact z e
+      · intro e; exfalso; exact e.2 ⟨c,t⟩
+    · rw [if_neg t]; exact ⟨by intro e; exact ⟨c,by intro h; exact t h.2⟩,by intro e; rfl⟩
+  · rw [if_neg c]; constructor
+    · intro e; exfalso; have z : dnet_no ≠ dnet_unknown := by decide; exact z e
+    · intro e; exfalso; exact c e.1
+
++ db.graph_rank_yes (d : ℕ) (hd : 3 ≤ d) (v : ℕ → ℕ) (w : five.Inside d v) (p : five.Distinct 5 v)
+    (f g : ℕ → ℕ → ℕ) (e : db.graph_rank_decide f g = dnet_yes) :
+    db.oldBelow d (db.graph5 v f) (db.graph5 v g)
+  apply (db.graph5_reduce d hd v w p f g).mpr
+  exact fr.sound f g ((db.graph_rank_yes_iff f g).mp e)
+
++ db.graph_rank_no (d : ℕ) (v : ℕ → ℕ) (w : five.Inside d v) (p : five.Distinct 5 v)
+    (f g : ℕ → ℕ → ℕ) (e : db.graph_rank_decide f g = dnet_no) :
+    ¬db.oldBelow d (db.graph5 v f) (db.graph5 v g)
+  intro h; exact (db.graph_rank_no_iff f g).mp e (db.graph5_necessary d v w p f g h)
+
++ db.pentagon_rank_unknown : db.graph_rank_decide five.within five.across = dnet_unknown
+  decide
+
++ db.graph_rank_refines (f g : ℕ → ℕ → ℕ) (decided : db.graph5_decide f g ≠ dnet_unknown) :
+    db.graph_rank_decide f g = db.graph5_decide f g
+  by_cases c : db.graph_cuts f g
+  · have t : db.graph_metric_order f g
+      by_contra h; exact decided ((db.graph5_unknown f g).mpr ⟨c,h⟩)
+    rw [(db.graph5_yes_iff f g).mpr t]; apply (db.graph_rank_yes_iff f g).mpr
+    unfold db.graph_rank_order; unfold fr.All
+    intro a b c1 d e h i j k l m; exact t a b c1 d e h i j k l m.1
+  · rw [(db.graph5_no_iff f g).mpr c]; exact (db.graph_rank_no_iff f g).mpr c

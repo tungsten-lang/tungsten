@@ -1,4 +1,4 @@
-import graph47_compact_sample
+import graph47.compact_sample
 
 + rqt.counts : 44*(895+165-44) = 44704 ∧ 44704+6+44*(10+8)+18*9 = 45664 ∧
     45452+6+44*(10+8)-45664 = 586

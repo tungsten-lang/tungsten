@@ -1,0 +1,33 @@
+-- Existence reduces to a shorter list and a rank test on that list.
+import finite.residual_selection
+import simple.pairing_many
+
++ fqr.short (k n d r : ℕ) (l : 4 ≤ k) (q : d+r = k) (y : 2*(n+d) = k*(k+1))
+    (a : ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2) :
+    sqf.exists_at k ↔ ∃ A P, sqf.frame k n A A ((k:ℝ)+1) 1 ∧ fqr.test k n r a A P
+  rw [←spn.equivalent k (n+d) l y,spn.euclidean k (n+d) l y]
+  constructor
+  · intro h; obtain ⟨A,u⟩ := h
+    have f : fqm.data k (n+d) a A := ⟨y,p,z,fqm.diagonal k (n+d) a A p z u,u⟩
+    obtain ⟨T,P,t,b⟩ := fqr.pick k n d r (by omega) q a A f
+    refine ⟨fun i => A (T i),P,?_,b⟩
+    intro i hi j hj; exact (fqr.reindex k (n+d) a A f T t).2.2.2.2 i (by omega) j (by omega)
+  intro h; obtain ⟨A,P,u,t⟩ := h
+  obtain ⟨B,g,_⟩ := fqr.complete k (by omega) a p z d n r q y A P u t
+  exact ⟨B,g.2.2.2.2⟩
+
+-> fqr.prefix (k n : ℕ) (a : ℝ) (A : ℕ → ℕ → ℝ) : Prop :=
+  sqf.frame k n A A ((k:ℝ)+1) 1 ∧ fqr.regular k n a A
+
++ fqr.basis (k n : ℕ) (l : 4 ≤ k) (y : 2*(n+k) = k*(k+1))
+    (a : ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2) :
+    sqf.exists_at k ↔ ∃ A, fqr.prefix k n a A
+  rw [fqr.short k n k 0 l (by omega) y a p z]; constructor
+  · intro h; obtain ⟨A,P,v,t⟩ := h; exact ⟨A,v,(fqr.no_extra k n a A P).mp t⟩
+  intro h; obtain ⟨A,g⟩ := h; exact ⟨A,fp.unit,g.1,(fqr.no_extra k n a A fp.unit).mpr g.2⟩
+
++ spn.sample_basis (k n m : ℕ) (l : 4 ≤ k) (y : 2*(n+k) = k*(k+1))
+    (a : ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (S : ℕ → ℕ) (D : ℕ → ℝ) (b : sws.listing m (n+k) S) :
+    spn.sample k (n+k) m S D ↔ (∃ A, fqr.prefix k n a A) ∧ spn.pattern k m D
+  rw [spn.sample_iff k (n+k) m l y S D b,fqr.basis k n l y a p z]

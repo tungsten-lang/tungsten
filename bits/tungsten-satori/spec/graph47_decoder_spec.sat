@@ -1,4 +1,4 @@
-import graph47_decoder
+import graph47.decoder
 
 + tgr.empty_rows (X : ℕ → ℕ → ℝ) :
     ∃ T L, ∀ z, ∀ j < 3, finite_l2.dot 0 (X j) z = finite_l2.dot 0 (fun i => finite_l2.dot 0 (X (T i)) z) (L j)

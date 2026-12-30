@@ -1,4 +1,4 @@
-import finite_double_completion
+import finite.double_completion
 
 + jnx.endpoints : fjn.room 47 21 ∧ ¬fjn.room 47 22 ∧ fjn.room 79 27 ∧ ¬fjn.room 79 28 ∧
     fjn.room 119 33 ∧ ¬fjn.room 119 34 ∧ fjn.room 167 39 ∧ ¬fjn.room 167 40

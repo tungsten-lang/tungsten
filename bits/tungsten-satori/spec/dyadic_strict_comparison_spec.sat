@@ -1,4 +1,4 @@
-import dyadic_strict_comparison
+import dyadic.strict_comparison
 
 -- Both errors carry a nonzero modular multiple. A real-only
 -- estimate on the difference would fail even for this pair.

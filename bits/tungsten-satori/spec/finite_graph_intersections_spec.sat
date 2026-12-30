@@ -1,4 +1,4 @@
-import finite_graph_intersections
+import finite.graph_intersections
 
 + tgr.fourth (A : ℕ → ℕ → ℝ) (h : fqm.data 47 1128 7 A) (x : ℕ → ℝ) :
     fqm.product 1128 (fqm.eval 47 A x) (fqm.eval 47 A x) (fqm.eval 47 A x) (fqm.eval 47 A x) =

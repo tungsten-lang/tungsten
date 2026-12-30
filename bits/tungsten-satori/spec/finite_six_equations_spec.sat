@@ -1,4 +1,4 @@
-import finite_six_equations
+import finite.six_equations
 
 -- The six unordered edges of four vertices, plus one common diagonal.
 -> xtt.slot (i j : ℕ) : ℕ :=

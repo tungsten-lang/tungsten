@@ -31,7 +31,7 @@
 
 import number_theory.quad_form_lattices
 import number_theory.quad_ideals
-import finite_range
+import finite.range
 
 -- ====================================================================================
 -- SECTION 1: THE CLASS INDEX OF AN ω-STABLE LATTICE

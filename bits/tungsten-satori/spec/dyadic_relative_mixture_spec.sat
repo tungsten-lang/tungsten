@@ -1,4 +1,4 @@
-import dyadic_relative_mixture
+import dyadic.relative_mixture
 
 -- Splitting mass among a cut and its reversal has no effect.
 -- This example also has a fifth site and a hidden row.

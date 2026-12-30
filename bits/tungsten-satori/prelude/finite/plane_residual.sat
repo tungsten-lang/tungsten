@@ -1,0 +1,66 @@
+-- Use k+2-d extra rows to verify the two-direction condition.
+import finite.plane_stack
+import finite.plane_factor
+import finite.residual_insert
+
++ fpl.omit_two (k n d r : ℕ) (l : d+r = k+2) (a : ℝ) (T : ℕ → ℕ → ℕ → ℝ)
+    (h : smq.data k (n+d) T ((k:ℝ)+1) (fqm.scale k a)) (A P : ℕ → ℕ → ℝ)
+    (b : ∀ i < n, T i = smq.dyad (A i)) (t : fqr.test k n r a A P)
+    (y : ℕ → ℝ) (v : ∀ j < d, fbt.B k (fbt.tail n T) y y j = 1) :
+    fpl.fill d (fbt.B k (fbt.tail n T) y)
+  let M := fbt.tail n T
+  have s : ∀ i < d, smq.sym (M i)
+    intro i hi; rw [M_def,fbt.tail]; exact h.2.2.2.1 (n+i) (by omega)
+  have u : fbt.cross k d M := by rw [M_def]; exact fbt.remainder k n d T _ _ h A b
+  have g : ∀ x, fbi.orth k r P x → fbi.orth k d (fbt.rows k M y) x → ∀ i < k, x i = 0
+    intro x p z; apply t x p
+    have e := fqr.account k n d T _ _ h A b x
+    have q : finite_l2.dot d (fbt.B k M y x) (fbt.B k M y x) = 0
+      apply flr.zero; intro i hi; rw [fbt.B,fbi.map]; exact z i hi
+    rw [fbt.fold k d M s u] at q
+    have j : (∑ i < d, fbt.B k (fbt.tail n T) x x i) = 0
+      rw [←q,M_def,finite_l2.dot]; apply sum_below.congr; intro i hi; rw [v i hi]; ring
+    rw [j] at e; linarith
+  rw [M_def] at g
+  exact fpl.stack_fill k d r l _ P g
+
++ fpl.peel (k n d r : ℕ) (l : d+r = k+2) (a : ℝ) (T : ℕ → ℕ → ℕ → ℝ)
+    (h : smq.data k (n+d) T ((k:ℝ)+1) (fqm.scale k a)) (A P : ℕ → ℕ → ℝ)
+    (b : ∀ i < n, T i = smq.dyad (A i)) (t : fqr.test k n r a A P)
+    (m : ∀ i < n+d, smq.tr k (T i) = a) (f : flr.detect k n A) (o : 0 < n) (u : 6 < d) (z : a^2 = (k:ℝ)+2) :
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+  let M := fbt.tail n T
+  have s : ∀ i < d, smq.sym (M i)
+    intro i hi; rw [M_def,fbt.tail]; exact h.2.2.2.1 (n+i) (by omega)
+  have g : fbt.cross k d M := by rw [M_def]; exact fbt.remainder k n d T _ _ h A b
+  have v : ∀ i < n, ∀ j < d, fbt.B k M (A i) (A i) j = 1
+    intro i hi j hj
+    rw [fbt.test,←b i hi,M_def,fbt.tail,h.2.2.2.2.2 (n+j) (by omega) i (by omega),fp.unit,if_neg (by omega)]; ring
+  have y : ∀ i < n, fpl.fill d (fbt.B k M (A i))
+    intro i hi; rw [M_def]; apply fpl.omit_two k n d r l a T h A P b t
+    have j := v i hi; rw [M_def] at j; exact j
+  have gram : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = ((k:ℝ)+1)*fp.unit i j+1
+    intro i hi j hj; rw [M_def]; unfold fbt.tail; rw [h.2.2.2.2.2 (n+i) (by omega) (n+j) (by omega)]
+    unfold fp.unit; by_cases q : j = i
+    · rw [if_pos q,if_pos (by omega)]
+    · rw [if_neg q,if_neg (by omega)]
+  have b0 : (k:ℝ)+1 = a^2-1 := by linarith
+  rw [b0] at gram
+  have r0 := fpl.total k d n M s a (by linarith [cast_nonneg.real k]) gram A f o v
+  obtain ⟨w,x,q,i,c⟩ := fpl.factor k d n M s g A f v o u y r0
+  refine ⟨x,?_,c⟩
+  apply fbt.length k d M (A 0) w x a _ q i
+  intro j hj; rw [v 0 o j hj,M_def,fbt.tail,m (n+j) (by omega)]; ring
+
++ fpl.detect (k n d : ℕ) (u : 6 ≤ k) (l : d ≤ k+2) (y : 2*(n+d) = k*(k+1))
+    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (h : sqf.frame k n A A ((k:ℝ)+1) 1) : flr.detect k n A
+  have g : ftd.roots k n A a 0 (-1)
+    refine ⟨fqm.diagonal k n a A p z h,?_⟩
+    intro i hi j hj v; rw [h i hi j hj,fp.unit,if_neg (by omega)]; ring
+  have m : k*k < 3*n+1 := by nlinarith
+  have v := (cast_lt.real _ _).mpr m
+  have c : ((3:ℕ):ℝ) = 3 := by decide
+  simp only [cast_add.real,cast_mul.real,cast_one.real,c] at v
+  apply ftr.equiangular k n A a g (by nlinarith)
+  rw [z]; linarith

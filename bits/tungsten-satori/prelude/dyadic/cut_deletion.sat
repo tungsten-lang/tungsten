@@ -1,0 +1,42 @@
+-- Deleting a marked site strictly decreases the finite measure.
+import finite.selection
+import dyadic.cut_deficit
+
+-> dct.drop (P : ℕ → Prop) (x i : ℕ) : Prop := P i ∧ i ≠ x
+
++ dct.less (P : ℕ → Prop) (x m : ℕ) : x < m → P x → sel.count m (dct.drop P x) < sel.count m P
+  induction m with hx p m ih hx p
+  · omega
+  rw [succ_eq_add_one.nat] at hx ⊢
+  unfold sel.count; rw [sum_below_succ,sum_below_succ]
+  by_cases e : x = m
+  · rw [←e]
+    have z : (∑ i < x, sel.hit (dct.drop P x i)) = ∑ i < x, sel.hit (P i)
+      apply sum_below.congr; intro i hi; apply sel.same
+      unfold dct.drop; have u : i ≠ x := by omega
+      tauto
+    rw [z]; simp [dct.drop,sel.hit,p]; omega
+  have y := ih (by omega) p
+  have q : sel.hit (dct.drop P x m) = sel.hit (P m)
+    apply sel.same; unfold dct.drop; have u : m ≠ x := by omega
+    tauto
+  rw [q]; unfold sel.count at y; omega
+
++ dct.replace (P : ℕ → Prop) (x : ℕ) (p : P x) : dstar.put (dct.drop P x) x = P
+  funext i; unfold dstar.put; unfold dct.drop
+  by_cases u : i = x
+  · rw [u]; tauto
+  tauto
+
++ dct.congr (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (s : ℝ)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (P Q : ℕ → Prop)
+    (p : ∀ i < d+2, P i ↔ Q i) : dct.delta d n U w H P = dct.delta d n U w H Q
+  unfold dct.delta; rw [du.congr d s H h P Q p]; congr 1
+  unfold dmix.cost; apply sum_below.congr; intro i hi
+  have t : db.crosses d (U i) P ↔ db.crosses d (U i) Q
+    constructor
+    · intro e; obtain ⟨a,ha,u,v⟩ := e.1; obtain ⟨b,hb,r,l⟩ := e.2
+      exact ⟨⟨a,ha,(p a ha).mp u,v⟩,b,hb,(p b hb).mp r,l⟩
+    intro e; obtain ⟨a,ha,u,v⟩ := e.1; obtain ⟨b,hb,r,l⟩ := e.2
+    exact ⟨⟨a,ha,(p a ha).mpr u,v⟩,b,hb,(p b hb).mpr r,l⟩
+  rw [t]

@@ -1,6 +1,6 @@
 -- Intersect each ray with the log-rate square and, in arity
 -- zero, the extra half-plane. Only axial rays can collapse.
-import log_directions
+import log.directions
 
 -> ray.good (D : ℝ → Prop) (t : ℝ) : Prop := ray.unit t ∧ D t
 

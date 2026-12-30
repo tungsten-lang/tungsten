@@ -1,0 +1,93 @@
+-- Count attainable ordered rate pairs for one point satisfying
+-- every clause, independently of the chosen positive scale.
+import rectangle_count
+import dyadic.pair_tower
+
+-> qp.points (d : ℕ) (s : ℝ) (f : qp.Rule) (H : db.New → ℝ) : Prop :=
+  spectral.Point (db.Ndata d s) H ∧ qp.holds H f
+
+-> qp.values (s : ℝ) (H : db.New → ℝ) : ℝ × ℝ :=
+  (spectral.value s (H db.ap),spectral.value s (H db.bp))
+
+-> qp.attained (d : ℕ) (s : ℝ) (f : qp.Rule) (z : ℝ × ℝ) : Prop :=
+  ∃ H, qp.points d s f H ∧ qp.values s H = z
+
++ qp.attained_xy (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) (x y : ℝ) :
+    (db.rate_region d x y ∧ fq.at x y (qp.form f)) ↔ qp.attained d s f (x,y)
+  constructor
+  · intro h; obtain ⟨V,v,i,j,t⟩ := db.simultaneous_rates d x y h.1
+    have a := spectral.value_log s _ hs (v.positive db.ap)
+    have b := spectral.value_log s _ hs (v.positive db.bp)
+    refine ⟨fun X => s*log (V X),⟨t s hs,?_⟩,?_⟩
+    · rw [qp.translate d s hs _ (t s hs) f,a,b,i,j]; exact h.2
+    · unfold qp.values; rw [a,b,i,j]
+  · intro h; obtain ⟨H,⟨p,u⟩,e⟩ := h
+    have a : spectral.value s (H db.ap) = x
+      change fst (qp.values s H) = x; rw [e]; rfl
+    have b : spectral.value s (H db.bp) = y
+      change snd (qp.values s H) = y; rw [e]; rfl
+    constructor
+    · apply (db.pair_spectrum d x y).mp; exact ⟨fun X => spectral.value s (H X),sc.evaluate db.new (db.newBelow d) s hs H p,a,b⟩
+    · rw [←a,←b]; exact (qp.translate d s hs H p f).mp u
+
++ qp.attained_at (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) (z : ℝ × ℝ) :
+    tf.pairs qp.square (qp.constrained d f) z ↔ qp.attained d s f z
+  cases z with x y
+  unfold tf.pairs; rw [fc.first,fc.second,qp.tower_rates,qp.attained_xy d s hs]
+
+-> qp.count (d : ℕ) (f : qp.Rule) (n : ℕ) : fc.Answer :=
+  fc.plan qp.square (qp.constrained d f) (fun _ => qp.some d f) n
+
++ qp.count_correct (d : ℕ) (f : qp.Rule) (n : ℕ) :
+    fc.correct (tf.pairs qp.square (qp.constrained d f)) (qp.count d f n)
+  unfold qp.count
+  exact fc.plan_ok qp.square (qp.constrained d f) (fun _ => qp.some d f) (qp.projection d f) n
+
++ qp.count_ok (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) (n : ℕ) :
+    fc.correct (qp.attained d s f) (qp.count d f n)
+  exact fc.transfer _ _ _ (qp.attained_at d s hs f) (qp.count_correct d f n)
+
++ qp.count_eventual (d : ℕ) (f : qp.Rule) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → fc.done (qp.count d f n)
+  unfold qp.count
+  exact fc.plan_eventual qp.square (qp.constrained d f) (fun _ => qp.some d f)
+
++ qp.count_stable (d : ℕ) (f : qp.Rule) (n m : ℕ) (i : fc.done (qp.count d f n))
+    (j : fc.done (qp.count d f m)) : qp.count d f n = qp.count d f m
+  exact fc.same _ _ _ (qp.count_correct d f n) (qp.count_correct d f m) i j
+
++ qp.count_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) (m : ℝ) :
+    (∃ n : ℕ, qp.count d f n = fc_exact m) ↔ fc.size (qp.attained d s f) m
+  constructor
+  · intro t; obtain ⟨n,h⟩ := t
+    have u := qp.count_ok d s hs f n; rw [h] at u; exact u
+  · intro v; obtain ⟨k,w⟩ := qp.count_eventual d f
+    exact ⟨k,(fc.exact_iff _ _ (qp.count_ok d s hs f k) (w k (by omega)) m).mpr v⟩
+
++ qp.count_infinite (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) :
+    (∃ n : ℕ, qp.count d f n = fc_infinite) ↔ ¬set.finite (qp.attained d s f)
+  constructor
+  · intro t; obtain ⟨n,h⟩ := t
+    have u := qp.count_ok d s hs f n; rw [h] at u; exact u
+  · intro v; obtain ⟨k,w⟩ := qp.count_eventual d f
+    exact ⟨k,(fc.infinite_iff _ _ (qp.count_ok d s hs f k) (w k (by omega))).mpr v⟩
+
++ qp.count_unique (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) :
+    (∃ n : ℕ, qp.count d f n = fc_exact 1) ↔
+      ∃ z, qp.attained d s f z ∧ ∀ w, qp.attained d s f w → w = z
+  rw [qp.count_iff d s hs,fc.one]
+
++ qp.count_empty (d : ℕ) (f : qp.Rule) :
+    (∃ n : ℕ, qp.count d f n = fc_exact 0) ↔ ¬qp.sat d f
+  rw [qp.tower_iff,←tf.pairs_iff,←fc.none]
+  constructor
+  · intro t; obtain ⟨n,h⟩ := t
+    have u := qp.count_correct d f n; rw [h] at u; exact u
+  · intro v; obtain ⟨k,w⟩ := qp.count_eventual d f
+    exact ⟨k,(fc.exact_iff _ _ (qp.count_correct d f k) (w k (by omega)) 0).mpr v⟩
+
++ qp.many_points (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) (n : ℕ)
+    (k : qp.count d f n = fc_infinite) : ¬set.finite (qp.points d s f)
+  intro u; have h := (qp.count_infinite d s hs f).mp ⟨n,k⟩
+  apply h
+  exact fc.project (qp.points d s f) (qp.attained d s f) (qp.values s) u (by intro z v; exact v)

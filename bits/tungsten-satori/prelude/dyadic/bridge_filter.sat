@@ -1,0 +1,89 @@
+-- The first gap is the squared distance of two words augmented
+-- by their sums. On its zero set the second gap is the sum of
+-- three squared deviations in the other checksum.
+import dyadic.bridge_weights
+
+-> dbr.dot (K u p : ℕ) : ℕ :=
+  2*(dbr.dig K u 0*dbr.dig K p 0) + 2*(dbr.dig K u 1*dbr.dig K p 1) +
+  2*(dbr.dig K u 2*dbr.dig K p 2) + 2*(dbr.sum K u*dbr.sum K p)
+
++ dbr.distance (K u p : ℕ) :
+    dbr.dot K u p ≤ dbr.norm K p + dbr.norm K u ∧
+    (dbr.dot K u p = dbr.norm K p + dbr.norm K u → u = p)
+  obtain ⟨a,b⟩ := dbr.ineq (dbr.dig K u 0) (dbr.dig K p 0)
+  obtain ⟨c,d⟩ := dbr.ineq (dbr.dig K u 1) (dbr.dig K p 1)
+  obtain ⟨e,f⟩ := dbr.ineq (dbr.dig K u 2) (dbr.dig K p 2)
+  have z := (dbr.ineq (dbr.sum K u) (dbr.sum K p)).1
+  simp only [dbr.dot,dbr.norm,dbr.sq]
+  exact ⟨by omega,by intro h; exact dbr.same K u p (b (by omega)) (d (by omega)) (f (by omega))⟩
+
++ dbr.primary (K : ℕ) (x A B : ℕ → ℕ) (t : dbr.hit K x A B) :
+    dbr.l (dbr.grade K x) ≤ dbr.r (dbr.grade K x) ∧
+    (dbr.l (dbr.grade K x) = dbr.r (dbr.grade K x) → dbr.u x 4 = dbr.u x 3)
+  have z : ∀ i < 3, dbr.cross K (dbr.u x i) i =
+      2*(dbr.dig K (dbr.u x 4) i * (dbr.dig K (dbr.u x 3) i + dbr.sum K (dbr.u x 3)))
+    intro i hi; have m := dbr.middle K x A B t i hi
+    unfold dbr.cross; rw [m.2.2.1,m.2.1]
+  have e : dbr.l (dbr.grade K x) = dbr.dot K (dbr.u x 4) (dbr.u x 3)
+    rw [(dbr.first K x).1,z 0 (by decide),z 1 (by decide),z 2 (by decide)]
+    unfold dbr.dot; unfold dbr.sum; ring
+  rw [e,(dbr.first K x).2]; exact dbr.distance K _ _
+
++ dbr.secondary (K : ℕ) (x A B : ℕ → ℕ) (t : dbr.hit K x A B) (h : dbr.u x 4 = dbr.u x 3) :
+    dbr.grade K x 8 ≤ dbr.s (dbr.grade K x) ∧
+    (dbr.grade K x 8 = dbr.s (dbr.grade K x) → ∀ i < 3, dbr.tint K (dbr.u x i) = dbr.tint K (dbr.u x 3))
+  obtain ⟨a,b⟩ := dpath.square (dbr.tint K (dbr.u x 0)) (dbr.dig K (dbr.v x 3) 0)
+    (dbr.tint K (dbr.u x 3)) (dbr.dig K (dbr.v x 4) 0) (dbr.middle K x A B t 0 (by decide)).2.2.2
+  obtain ⟨c,d⟩ := dpath.square (dbr.tint K (dbr.u x 1)) (dbr.dig K (dbr.v x 3) 1)
+    (dbr.tint K (dbr.u x 3)) (dbr.dig K (dbr.v x 4) 1) (dbr.middle K x A B t 1 (by decide)).2.2.2
+  obtain ⟨e,f⟩ := dpath.square (dbr.tint K (dbr.u x 2)) (dbr.dig K (dbr.v x 3) 2)
+    (dbr.tint K (dbr.u x 3)) (dbr.dig K (dbr.v x 4) 2) (dbr.middle K x A B t 2 (by decide)).2.2.2
+  rw [(dbr.second K x).1,(dbr.second K x).2,h]
+  have w : ∀ a b c d : ℕ, a*(b+c+d) = a*b + a*c + a*d
+    intro a b c d; ring
+  simp only [dbr.sq,dbr.sum,w]
+  constructor
+  · omega
+  · intro eq i hi
+    have r : i = 0 ∨ i = 1 ∨ i = 2 := by omega
+    obtain l | j := r
+    · rw [l]; apply b; omega
+    obtain m | n := j
+    · rw [m]; apply d; omega
+    · rw [n]; apply f; omega
+
++ dbr.recover (K : ℕ) (x A B : ℕ → ℕ) (t : dbr.hit K x A B) (f : dbr.face (dbr.grade K x)) :
+    dpath.out 3 (K*K*K) dbr.full x
+  have l := (dbr.primary K x A B t).2 f.1
+  have r := (dbr.secondary K x A B t l).2 f.2
+  have j : ∀ i < 3, dbr.u x i = dbr.u x 4 ∧ dbr.dig K (dbr.v x 4) i = dbr.dig K (dbr.v x 3) i
+    intro i hi
+    obtain ⟨a,b,c,d⟩ := dbr.middle K x A B t i hi
+    have y := r i hi; rw [←l] at c d y
+    exact ⟨dbr.restore K _ _ i hi b (by omega) y,by omega⟩
+  have w := dbr.same K _ _ (j 0 (by decide)).2 (j 1 (by decide)).2 (j 2 (by decide)).2
+  obtain ⟨a,b,c,g⟩ := dbr.end K x A B t 4 (by right; rfl)
+  refine ⟨dbr.u x 4,a,dbr.v x 4,b,?_⟩; intro s hs
+  have p : dbr.full s := ⟨hs,by trivial⟩
+  simp only [dpath.dst,da.pair,dj.label,if_pos p]
+  by_cases e : s < 3
+  · have n : ¬dj.ends 3 4 s := by unfold dj.ends; omega
+    rw [if_neg n,←(j s e).1]; exact (dbr.middle K x A B t s e).1
+  have z : dj.ends 3 4 s := by unfold dj.ends; omega
+  rw [if_pos z]
+  obtain m | n := z
+  · rw [m,l,w]; exact (dbr.end K x A B t 3 (by left; rfl)).2.2.1
+  · rw [n]; exact c
+
++ dbr.intended (K u v : ℕ) (x : ℕ → ℕ) (t : dpath.matching 3 dbr.full x u v) :
+    dbr.face (dbr.grade K x)
+  have a : ∀ i < 5, dbr.u x i = u
+    intro i hi; have y : dbr.full i := ⟨hi,by trivial⟩
+    unfold dbr.u; rw [t i hi]; simp only [dpath.dst,da.pair,dj.label,if_pos y,(db.pair_spec _ _).1]
+  have b : ∀ i, dj.ends 3 4 i → dbr.v x i = v
+    intro i hi; unfold dbr.v; rw [t i (by unfold dj.ends at hi; omega)]
+    simp only [dpath.dst,da.pair,dj.label,if_pos hi,(db.pair_spec _ _).2]
+  unfold dbr.face
+  rw [(dbr.first K x).1,(dbr.first K x).2,(dbr.second K x).1,(dbr.second K x).2]
+  rw [a 0 (by decide),a 1 (by decide),a 2 (by decide),a 3 (by decide),a 4 (by decide),b 3 (by left; rfl),b 4 (by right; rfl)]
+  simp only [dbr.cross,dbr.norm,dbr.sq,dbr.sum]; constructor <;> ring

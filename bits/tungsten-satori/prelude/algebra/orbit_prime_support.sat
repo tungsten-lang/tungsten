@@ -2,7 +2,7 @@
 -- of an orbit, only require powers returning its base point.
 import algebra.brauer_induction
 import algebra.finite_field_lin_alg
-import finite_transversal
+import finite.transversal
 
 + FinAction.fixed_multiple (N one : ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
     (G : FinGroup N one mul inv) (M : ℕ) (act : ℕ → ℕ → ℕ) (A : FinAction N one mul M act)

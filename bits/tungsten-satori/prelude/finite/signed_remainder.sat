@@ -1,0 +1,54 @@
+-- A signed column orthogonal to the average belongs to the
+-- common normal space. At overlap below three it has two coordinates.
+import finite.shared_plane
+
+-> fjn.full (d : ℕ) (F G : α → ℕ → ℝ) : Prop :=
+  ∀ p w, fjn.plane d F G p w → ∀ v, fjn.shared d F G v →
+    finite_l2.dot d v p = 0 → finite_l2.dot d v w = 0 → ∀ z, finite_l2.dot d v z = 0
+
++ fjn.full_of (k d : ℕ) (U V P Q : ℕ → ℕ → ℝ)
+    (l : fov.normal k d U P) (r : fov.normal k d V Q) (m : smq.inner d P Q < 3) :
+    fjn.full d (fbi.map k U) (fbi.map k V)
+  intro p w h v s t u z
+  obtain ⟨R,f,e,g⟩ := fjn.peel k d U V P Q l r p w h
+  by_contra bad
+  linarith [fva.fixed d R Q f r.1 v (g v s.1 t u) (r.2.2 v s.2) ⟨z,bad⟩]
+
++ fjn.coords (d : ℕ) (F G : α → ℕ → ℝ) (h : fjn.full d F G) (p w : ℕ → ℝ)
+    (b : fjn.plane d F G p w) (v : ℕ → ℝ) (s : fjn.shared d F G v) (z : ℕ → ℝ) :
+    finite_l2.dot d v z = finite_l2.dot d v p*finite_l2.dot d p z+finite_l2.dot d v w*finite_l2.dot d w z
+  let y := fun i => (v i-finite_l2.dot d v p*p i)-finite_l2.dot d v w*w i
+  have q : ∀ a, finite_l2.dot d y a = finite_l2.dot d v a-finite_l2.dot d v p*finite_l2.dot d p a-finite_l2.dot d v w*finite_l2.dot d w a
+    intro a; rw [y_def,fp.subtract,fp.subtract]
+  have t : fjn.shared d F G y
+    constructor
+    · intro x; rw [q,s.1 x,b.2.1.1 x,b.2.2.2.1.1 x]; ring
+    intro x; rw [q,s.2 x,b.2.1.2 x,b.2.2.2.1.2 x]; ring
+  have a : finite_l2.dot d y p = 0 := by rw [q,b.1,finite_l2.dot_comm d w p,b.2.2.2.2]; ring
+  have e : finite_l2.dot d y w = 0 := by rw [q,b.2.2.2.2,b.2.2.1]; ring
+  linarith [q z,h p w b y t a e z]
+
+-> fjn.aligned (d : ℕ) (F G : α → ℕ → ℝ) (a : ℝ) (z : ℕ → ℝ) : Prop :=
+  ∀ x, finite_l2.dot d z (F x) = a*finite_l2.dot d z (G x)
+
++ fjn.parts (d : ℕ) (F G : α → ℕ → ℝ) (pair : fhn.pair d F G)
+    (a : ℝ) (aa : a*a = 1) (S : α → ℕ → ℝ) (e : S = fvc.avg d F G a)
+    (o : fvc.onto d S) (z : ℕ → ℝ) (t : fjn.aligned d F G a z) :
+    ∃ x v, fjn.shared d F G v ∧ ∀ u, finite_l2.dot d z u = finite_l2.dot d (S x) u+finite_l2.dot d v u
+  obtain ⟨x,h⟩ := o z
+  let v := fun j => z j-S x j
+  have g : ∀ y, finite_l2.dot d v (F y) = a*finite_l2.dot d v (G y)
+    intro y
+    have l := fvc.pair d F G a pair aa y x
+    rw [v_def,fpl.sub,fpl.sub,t y,finite_l2.dot_comm d (S x),finite_l2.dot_comm d (S x),e,l.1,l.2]
+    linear_combination (finite_l2.dot d (fvc.avg d F G a y) (fvc.avg d F G a x))*aa
+  have j : ∀ y, finite_l2.dot d v (F y) = 0 ∧ finite_l2.dot d v (G y) = 0
+    intro y
+    have u : finite_l2.dot d v (S y) = 0 := by rw [v_def,fpl.sub,h]; ring
+    rw [e,fvc.right] at u
+    have r : a*finite_l2.dot d v (G y) = 0 := by linarith [g y]
+    constructor
+    · linarith [g y]
+    linear_combination a*r-(finite_l2.dot d v (G y))*aa
+  refine ⟨x,v,⟨by intro y; exact (j y).1,by intro y; exact (j y).2⟩,?_⟩
+  intro u; rw [v_def,fpl.sub]; ring

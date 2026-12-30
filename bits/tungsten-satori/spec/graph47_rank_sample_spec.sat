@@ -1,4 +1,4 @@
-import graph47_rank_sample
+import graph47.rank_sample
 
 + rqt.saving : 47256-45496 = 44*40 ∧ 45496-45452 = 44
   decide

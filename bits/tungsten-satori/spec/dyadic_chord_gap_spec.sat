@@ -1,5 +1,5 @@
 -- The distance table alone accepts each of these four-site problems.
-import dyadic_chord_gap
+import dyadic.chord_gap
 
 -> xgs.half (i : ℕ) : ℝ := 1/2
 -> xgs.skew (i : ℕ) : ℝ := if i = 0 ∨ i = 2 then 1/5 else 4/5

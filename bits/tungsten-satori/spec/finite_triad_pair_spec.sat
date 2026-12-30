@@ -1,4 +1,4 @@
-import finite_triad_pair
+import finite.triad_pair
 
 -- At d=24, codimension seven leaves four constraints after slicing.
 + jrx.triple (k n : ℕ) (A : ℕ → ℕ → ℝ) (r : flr.detect k n A)

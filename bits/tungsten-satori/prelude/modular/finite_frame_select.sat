@@ -1,5 +1,5 @@
 -- Select a subfamily of columns of a split injection.
-import finite_transversal
+import finite.transversal
 import modular.finite_frame_vectors
 import modular.finite_axis_action
 import modular.finite_column_actions

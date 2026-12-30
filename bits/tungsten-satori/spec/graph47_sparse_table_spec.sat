@@ -1,4 +1,4 @@
-import graph47_sparse_table
+import graph47.sparse_table
 
 + tfm.fewer : (∃ d R S Y, g47.sparse d R S Y) ↔ fqm.near 47 1127
   rw [←g47.compress,fqm.one_short 47 1127 (by decide) (by decide)]

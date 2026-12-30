@@ -1,0 +1,84 @@
+-- Arbitrary positive alphabet size on any subset of the old
+-- sites. Count all symbols even if projection identifies them.
+import dyadic.diagonal_powers
+import dyadic.grid_product
+
+-> dal.weight (d k : ℕ) (P : ℕ → Prop) (x : ℕ → ℕ) : ℤ :=
+  ∑ i < k, (if dj.at d P i x then (1:ℤ) else 0)
+
+-> dal.array (d k : ℕ) (P : ℕ → Prop) : db.Array :=
+  db.Array.mk k k (fun _ => k) 0 (fun i j x => dal.weight d k P (dsym.address d i j x))
+
+-> db.alphabet (k : ℕ) (P : ℕ → Prop) : db.Old :=
+  db.single [db.Tensor.mk (fun d => dal.array d k P)]
+
++ dal.address (d k : ℕ) (P : ℕ → Prop) (x : ℕ → ℕ) :
+    dsym.raw d (dal.array d k P) x = dal.weight d k P x
+  have e : ∀ i, dj.at d P i (dsym.address d (x (d+1)) (x d) (db.limit d x)) ↔ dj.at d P i x
+    intro i; constructor
+    · intro t s hs; have a := t s hs; rw [dsym.recover d x s hs] at a; exact a
+    · intro t s hs; rw [dsym.recover d x s hs]; exact t s hs
+  change dal.weight d k P (dsym.address d (x (d+1)) (x d) (db.limit d x)) = dal.weight d k P x
+  simp only [dal.weight,e]
+
++ dal.cast (d k : ℕ) (P : ℕ → Prop) (x : ℕ → ℕ) :
+    (dal.weight d k P x:ℝ) = ∑ i < k, db.bit (dj.at d P i x)
+  unfold dal.weight; induction k with k ih
+  · simp [int_cast_zero.real]
+  · rw [succ_eq_add_one.nat,sum_below_succ,sum_below_succ,int_cast_add.real,ih]
+    unfold db.bit; by_cases e : dj.at d P k x <;> simp [e,int_cast_zero.real,int_cast_one.real]
+
++ dal.valid (d k : ℕ) (P : ℕ → Prop) (p : 0 < k) : dm.valid d (dal.array d k P)
+  refine ⟨0,p,0,p,fun _ => 0,?_,?_⟩
+  · intro s hs; exact p
+  · change dsym.raw d (dal.array d k P) (fun _ => 0) ≠ 0
+    rw [dal.address]; intro u
+    have a : dj.at d P 0 (fun _ => 0)
+      intro s hs; unfold dj.label; by_cases h : P s <;> simp [h]
+    have t := dal.cast d k P (fun _ => 0)
+    rw [u,int_cast_zero.real] at t
+    have b := sum_below.mono.real (fun i => db.bit (dj.at d P i (fun _ => 0))) 1 k (by omega)
+      (by intro i lo hi; unfold db.bit; by_cases h : dj.at d P i (fun _ => 0) <;> simp [h])
+    rw [dr.one_sum,←t] at b; unfold db.bit at b; rw [if_pos a] at b; linarith
+
++ dal.entry (d k : ℕ) (P : ℕ → Prop) (x : ℕ → ℕ) :
+    dm.entry d (dal.array d k P) x = ∑ i < k, db.bit (dj.at d P i x)
+  change (dsym.raw d (dal.array d k P) x : ℝ)/2^0 = ∑ i < k, db.bit (dj.at d P i x)
+  rw [dal.address,dal.cast,pow_zero.real]; ring
+
++ dal.eval (d k : ℕ) (P : ℕ → Prop) (F : (ℕ → ℕ) → ℝ) (i : ℕ) (hi : i < k) :
+    db.grid (dm.axes d (dal.array d k P)) (d+2) (fun x => db.bit (dj.at d P i x) * F (db.limit (d+2) x)) =
+    F (db.limit (d+2) (dj.label P i))
+  apply dr.grid_eval _ (dj.label P i) (d+2)
+  · intro s hs
+    have t : dm.axes d (dal.array d k P) s = k := by simp [dm.axes,dal.array]
+    rw [t]; unfold dj.label; by_cases p : P s
+    · rw [if_pos p]; exact hi
+    · rw [if_neg p]; omega
+  · intro x e; have a : dj.at d P i x := by exact e
+    unfold db.bit; rw [if_pos a,one_mul.real,dr.limits _ _ _ e]
+  · intro x e; have a : ¬dj.at d P i x := by exact e
+    unfold db.bit; rw [if_neg a,zero_mul.real]
+
++ dal.form (d k : ℕ) (P : ℕ → Prop) (p : 0 < k) :
+    da.Iso (dp.form d (db.alphabet k P)) (dm.cut (d+2) (dj.diag k P))
+  have f : da.Iso (dp.form d (db.alphabet k P)) (dm.table d (dal.array d k P))
+    unfold dp.form; unfold db.alphabet; rw [db.group_single]
+    exact dm.wrap d (db.Tensor.mk (fun n => dal.array n k P)) (dal.valid d k P p)
+  refine da.trans _ _ _ f ?_
+  apply dm.ident; intro F; rw [dm.eval]
+  have u := da.grid_sum (dm.axes d (dal.array d k P)) (d+2) k
+    (fun i x => db.bit (dj.at d P i x) * F (db.limit (d+2) x))
+  simp only [sum_mul_const.real] at u
+  simp [dm.cut,da.map,dj.diag,dal.entry]; rw [←u]
+  apply sum_below.congr; intro i hi; exact dal.eval d k P F i hi
+
++ dal.active (d k : ℕ) (P : ℕ → Prop) (p : 0 < k) (a : ∀ i, P i → i < d+2) :
+    da.Iso (dp.form d (db.alphabet k P)) (dj.diag k P)
+  refine da.trans _ _ _ (dal.form d k P p) ?_
+  have u : ∀ j, db.limit (d+2) (dj.label P j) = dj.label P j
+    intro j; funext s; unfold db.limit
+    by_cases t : s < d+2
+    · rw [if_pos t]
+    · rw [if_neg t]; unfold dj.label; rw [if_neg (by intro h; exact t (a s h))]
+  apply dm.ident; intro F; simp [dm.cut,da.map,dj.diag,u]

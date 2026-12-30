@@ -1,0 +1,44 @@
+-- Exact arity invariance of the modular order. Heights may grow
+-- linearly, so absorbing one more coefficient preserves the order.
+import dyadic.idle_certificates
+import dyadic.old_form_powers
+
++ da.idle_order (n : ℕ) (hn : 0 < n) (M N : da.Form) (p : da.Finite M) (q : da.Finite N) :
+    da.Order (n+1) (dm.cut n M) (dm.cut n N) ↔ da.Order n M N
+  constructor
+  · intro t eps pe c pc; obtain ⟨h,L,u⟩ := t eps pe c pc
+    refine ⟨h+h,L,?_⟩; intro r hr; obtain ⟨m,pay,w⟩ := u r hr
+    have a := da.finite_pow _ (dm.finite n M p) r; have b := dm.finite n _ (da.finite_pow N q r)
+    have v := da.transfer _ _ _ _ _ _ _ _ (dm.power n M r) (dm.power n N r) a b w
+    have eq : (h+h)*r = h*r+h*r := by ring
+    refine ⟨m,pay,?_⟩; rw [eq]
+    exact da.remove_idle n _ _ _ hn _ _ (da.finite_pow M p r) (da.finite_pow N q r) v
+  · intro t eps pe c pc; obtain ⟨h,L,u⟩ := t eps pe c pc
+    refine ⟨h,L,?_⟩; intro r hr; obtain ⟨m,pay,w⟩ := u r hr
+    have a := dm.finite n _ (da.finite_pow M p r); have b := da.finite_pow _ (dm.finite n N q) r
+    have v := da.add_idle n _ _ _ _ _ (da.finite_pow M p r) (da.finite_pow N q r) w
+    exact ⟨m,pay,da.transfer _ _ _ _ _ _ _ _ (da.symm _ _ (dm.power n M r)) (da.symm _ _ (dm.power n N r)) a b v⟩
+
+-- Syntax can depend on the arity. Require a form isomorphism
+-- across this particular step instead of assuming stability.
+-> idle.step (d : ℕ) (X Y : db.Old) : Prop :=
+  da.Iso (dp.form (d+1) Y) (dp.form d X)
+
++ idle.cut (d : ℕ) (X Y : db.Old) (e : idle.step d X Y) :
+    da.Iso (dp.form (d+1) Y) (dm.cut (d+2) (dp.form d X))
+  unfold idle.step at e
+  exact da.trans _ _ _ e (da.symm _ _ (dp.visible d X))
+
++ db.idle_step (d : ℕ) (X Y U V : db.Old) (x : idle.step d X U) (y : idle.step d Y V) :
+    db.oldBelow (d+1) U V ↔ db.oldBelow d X Y
+  have l := idle.cut d X U x; have r := idle.cut d Y V y
+  have p := dp.finite d X; have q := dp.finite d Y
+  have t := da.idle_order (d+2) (by omega) _ _ p q
+  have z : d+1+2 = d+2+1 := by omega
+  constructor
+  · intro e; have b : da.Order (d+1+2) (dp.form (d+1) U) (dp.form (d+1) V) := (dm.old_iff (d+1) U V).mp e
+    rw [z] at b; apply dp.below
+    exact t.mp (da.change _ _ _ _ _ (da.symm _ _ l) (da.symm _ _ r) (dp.finite (d+1) U) (dm.finite _ _ q) b)
+  · intro e; apply dp.below; rw [z]
+    have u := t.mpr ((dm.old_iff d X Y).mp e)
+    exact da.change _ _ _ _ _ l r (dm.finite _ _ p) (dp.finite (d+1) V) u

@@ -1,6 +1,6 @@
 -- A sign functional supported on the contractions has the right length.
 import normal_edge_signs
-import finite_crossing_factor
+import finite.crossing_factor
 
 + nef.eval (k : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (v x y : ℕ → ℝ) :
     fcm.eval k (fun i j => v i*v j-M 0 i j) x y =

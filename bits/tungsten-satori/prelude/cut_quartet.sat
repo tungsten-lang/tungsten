@@ -1,7 +1,7 @@
 -- Restrict a family of splits to four sites. There are three
 -- two-against-two partitions. Account for them after aggregation,
 -- so repeated cuts and cuts differing elsewhere contribute together.
-import dyadic_split_square
+import dyadic.split_square
 
 -> dmix.kind (V : ℕ → Prop) (a b x y : ℕ) : Prop :=
   (V a ↔ V b) ∧ (V x ↔ V y) ∧ ¬(V a ↔ V x)

@@ -1,4 +1,4 @@
-import finite_triad_separation
+import finite.triad_separation
 
 -- The third coordinate can be the only active one at the anchor.
 + jrx.last (L : ℕ → α → ℕ → ℝ) (t : ∀ i < 2, ∀ j < 2, fhn.pair 3 (L i) (L j))

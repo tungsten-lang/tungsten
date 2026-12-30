@@ -1,4 +1,4 @@
-import finite_triad_completion
+import finite.triad_completion
 
 + jrx.endpoints : fjr.room 47 24 ∧ ¬fjr.room 47 25 ∧ fjr.room 79 30 ∧ ¬fjr.room 79 31 ∧
     fjr.room 119 37 ∧ ¬fjr.room 119 38 ∧ fjr.room 167 44 ∧ ¬fjr.room 167 45

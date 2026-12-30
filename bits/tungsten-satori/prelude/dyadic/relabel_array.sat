@@ -1,0 +1,85 @@
+-- Encode all d+2 sites uniformly, including the matrix row and column.
+-- In particular a row or column can exchange places with any other leg.
+import dyadic.grid_reindex
+import dyadic.old_laws
+
+-> dsym.address (d i j : ℕ) (x : ℕ → ℕ) (s : ℕ) : ℕ :=
+  if s = d+1 then i else if s = d then j else x s
+
+-> dsym.raw (d : ℕ) (M : db.Array) (x : ℕ → ℕ) : ℤ :=
+  M.num (x (d+1)) (x d) (db.limit d x)
+
++ dsym.raw_eq (d : ℕ) (M : db.Array) (x y : ℕ → ℕ) (e : ∀ s < d+2, x s = y s) :
+    dsym.raw d M x = dsym.raw d M y
+  unfold dsym.raw; rw [e (d+1) (by omega),e d (by omega),dr.limits d y x (by intro s hs; exact e s (by omega))]
+
++ dsym.recover (d : ℕ) (x : ℕ → ℕ) :
+    ∀ s < d+2, dsym.address d (x (d+1)) (x d) (db.limit d x) s = x s
+  intro s hs; unfold dsym.address; by_cases a : s = d+1
+  · rw [if_pos a,a]
+  · rw [if_neg a]; by_cases b : s = d
+    · rw [if_pos b,b]
+    · rw [if_neg b]; unfold db.limit; rw [if_pos (by omega)]
+
++ dsym.pivot (d : ℕ) (M : db.Array) (h : dm.valid d M) :
+    ∃ x : ℕ → ℕ, (∀ s < d+2, x s < dm.axes d M s) ∧ dsym.raw d M x ≠ 0
+  obtain ⟨i,hi,j,hj,x,hx,h⟩ := h
+  refine ⟨dsym.address d i j x,?_,?_⟩
+  · intro s hs; unfold dsym.address; unfold dm.axes; by_cases a : s = d+1
+    · rw [if_pos a,if_pos a]; exact hi
+    · rw [if_neg a,if_neg a]; by_cases b : s = d
+      · rw [if_pos b,if_pos b]; exact hj
+      · rw [if_neg b,if_neg b]; exact hx s (by omega)
+  · have e : db.limit d (dsym.address d i j x) = db.limit d x
+      apply dr.limits; intro s hs; unfold dsym.address; rw [if_neg (by omega),if_neg (by omega)]
+    unfold dsym.raw; rw [e]; simp [dsym.address,if_neg (by omega),h]
+
+-> dsym.array (d : ℕ) (p q : ℕ → ℕ) (M : db.Array) : db.Array :=
+  db.Array.mk (dm.axes d M (p (d+1))) (dm.axes d M (p d)) (dsym.row p (dm.axes d M)) M.shift
+    (fun i j x => dsym.raw d M (dsym.row q (dsym.address d i j x)))
+
++ dsym.axes (d : ℕ) (p q : ℕ → ℕ) (M : db.Array) (s : ℕ) :
+    dm.axes d (dsym.array d p q M) s = dm.axes d M (p s)
+  unfold dm.axes; by_cases a : s = d+1
+  · rw [if_pos a,a]; rfl
+  · rw [if_neg a]; by_cases b : s = d
+    · rw [if_pos b,b]; rfl
+    · rw [if_neg b]; rfl
+
++ dsym.read (d : ℕ) (p q : ℕ → ℕ) (b : dsym.inside (d+2) q) (v : ∀ s, p (q s) = s)
+    (M : db.Array) (x y : ℕ → ℕ) (e : ∀ s < d+2, x s = y (p s)) :
+    dsym.raw d (dsym.array d p q M) x = dsym.raw d M y
+  change dsym.raw d M (dsym.row q (dsym.address d (x (d+1)) (x d) (db.limit d x))) = dsym.raw d M y
+  apply dsym.raw_eq; intro s hs; unfold dsym.row
+  rw [dsym.recover d x _ (b s hs),e _ (b s hs),v]
+
++ dsym.valid (d : ℕ) (p q : ℕ → ℕ) (a : dsym.inside (d+2) p) (b : dsym.inside (d+2) q)
+    (v : ∀ s, p (q s) = s) (M : db.Array) (h : dm.valid d M) : dm.valid d (dsym.array d p q M)
+  obtain ⟨x,hx,hit⟩ := dsym.pivot d M h
+  unfold dsym.inside at a
+  refine ⟨x (p (d+1)),hx _ (a (d+1) (by omega)),x (p d),hx _ (a d (by omega)),dsym.row p x,?_,?_⟩
+  · intro s hs; exact hx _ (a s (by omega))
+  · change dsym.raw d (dsym.array d p q M) (dsym.row p x) ≠ 0
+    rw [dsym.read d p q b v M (dsym.row p x) x (by intro s hs; rfl)]; exact hit
+
++ dsym.limit (n : ℕ) (p q : ℕ → ℕ) (a : dsym.inside n p) (b : dsym.inside n q)
+    (u : ∀ s, q (p s) = s) (x y : ℕ → ℕ) (h : ∀ s < n, x s = y (p s)) :
+    db.limit n x = dsym.row p (db.limit n y)
+  funext s; unfold dsym.row; unfold db.limit
+  by_cases c : s < n
+  · rw [if_pos c,if_pos (a s c),h s c]
+  · have z : ¬p s < n := by intro t; have i := b _ t; rw [u] at i; exact c i
+    rw [if_neg c,if_neg z]
+
++ dsym.table (d : ℕ) (p q : ℕ → ℕ) (a : dsym.inside (d+2) p) (b : dsym.inside (d+2) q)
+    (u : ∀ s, q (p s) = s) (v : ∀ s, p (q s) = s) (M : db.Array) :
+    da.Iso (dm.table d (dsym.array d p q M)) (dsym.move p (dm.table d M))
+  apply dm.ident; intro F
+  change (dm.table d (dsym.array d p q M)).eval F = (dm.table d M).eval (fun y => F (dsym.row p y))
+  rw [dm.eval,dm.eval]
+  apply dsym.grid (d+2) p q _ _ a b u v (by intro s hs; exact dsym.axes d p q M s)
+  intro x y h
+  have k : dm.entry d (dsym.array d p q M) x = dm.entry d M y
+    change (dsym.raw d (dsym.array d p q M) x : ℝ)/2^M.shift = (dsym.raw d M y : ℝ)/2^M.shift
+    rw [dsym.read d p q b v M x y h]
+  rw [k,dsym.limit _ _ _ a b u x y h]

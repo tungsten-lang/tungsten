@@ -1,6 +1,6 @@
 -- Check extension explanations and both polarities of each
 -- Boolean operation, including short-circuiting a dead branch.
-import log_monomial_prune
+import log.monomial_prune
 
 -> hpt.x : sc.Expr := sc_arg 0
 -> hpt.y : sc.Expr := sc_arg 1

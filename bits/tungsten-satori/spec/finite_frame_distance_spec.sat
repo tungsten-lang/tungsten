@@ -1,5 +1,5 @@
-import finite_frame_distance
-import finite_equiangular_pair
+import finite.frame_distance
+import finite.equiangular_pair
 
 + tjq.member (A : ℕ → ℕ → ℝ) (h : fqm.data 7 28 3 A) (x : ℕ → ℝ)
     (q : finite_l2.dot 7 x x = 3) (e : fqh.distance 7 28 A x ≤ 1) :

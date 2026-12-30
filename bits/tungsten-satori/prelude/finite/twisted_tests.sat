@@ -1,0 +1,40 @@
+import finite.twisted_form
+
+-> flr.cost (k d m : ℕ) : Prop :=
+  d ≤ k ∧ 2*m+2*d*(k-d)+2*d = k*(k+1)
+
++ flr.tests (k n d h : ℕ) (P : (ℕ → ℝ) → ℕ → ℝ) (T C : ℕ → ℕ → ℝ)
+    (f : flr.split k d h (flr.diff P) T C)
+    (W : (ℕ → ℝ) → (ℕ → ℝ) → ℕ → ℝ) :
+    ∃ m F, flr.cost k d m ∧ ∀ z H, (∀ x y, H x y = finite_l2.dot n (W x y) z) →
+      flr.slice k H → flr.twist P H → fbi.orth n m F z → ∀ x y, H x y = 0
+  obtain ⟨a,i,j,u,g⟩ := flr.strict d
+  obtain ⟨b,l,r,v,s⟩ := symc.exists h
+  let A := fun t q => W (T (i t)) (T (j t)) q-1*W (T (j t)) (T (i t)) q
+  let B := fun t => W (C (l t)) (C (r t))
+  refine ⟨a+b,fbi.stack a A B,?_,?_⟩
+  · have e := f.1
+    have p : k-d = h := by omega
+    refine ⟨by omega,?_⟩; rw [p,←e]; linarith
+  · intro z H w p t o
+    obtain ⟨c,e⟩ := flr.stack n a b A B z o
+    apply flr.kill k d h P T C f H p t
+    · intro x hx y hy lt; obtain ⟨q,hq,m1,m2⟩ := g x hx y hy lt
+      have D := c q hq
+      rw [A_def,m1,m2,fp.subtract,←w,←w] at D; linarith
+    · intro x hx y hy le; obtain ⟨q,hq,m1,m2⟩ := s.2.1 x hx y hy le
+      have D := e q hq; rw [B_def,m1,m2] at D; rw [w]; exact D
+
++ flr.gap (k r d m : ℕ) (l : 4 < k) (y : 2*r = k*(k+1))
+    (f : flr.cost k d m) (g : k*k ≤ r+1+m) : d ≤ 1 ∨ d = k
+  obtain ⟨a,b⟩ := f
+  by_cases t : d ≤ 1
+  · left; exact t
+  · right; by_contra e
+    have u : d+(k-d) = k := by omega
+    have v := mul_le_mul_left.nat (d-1) 1 (k-d) (by omega)
+    have q := mul_le_mul_left.nat (k-d) 1 (d-1) (by omega)
+    have c : d-1+1 = d := by omega
+    have b1 : d*(k-d)+d ≤ k+1 := by linarith
+    have b2 := congrArg (fun x : ℕ => x*(k-d)) c
+    linarith

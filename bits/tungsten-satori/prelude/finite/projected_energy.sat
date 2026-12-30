@@ -1,0 +1,28 @@
+-- Pass a quadratic bound across the adjoint. Evaluate projected
+-- Gram energy using the rows of the projection as probes.
+import finite.projection_cost
+
++ fxt.adjoint (k d : ℕ) (U : ℕ → ℕ → ℝ)
+    (h : ∀ x, smq.inner d (fhn.gram k U) (smq.dyad x) ≤ 17*finite_l2.dot d x x)
+    (y : ℕ → ℝ) : fop.form k d U y y ≤ 17*finite_l2.dot k y y
+  let z := finite_l2.transform d U (fbi.map k U y)
+  have e : finite_l2.dot k y z = fop.form k d U y y := by rw [z_def]; exact fop.right k d U y y
+  have v : finite_l2.dot k z z ≤ 17*fop.form k d U y y
+    rw [z_def,fov.square]; exact h (fbi.map k U y)
+  have a := fp.norm k (fun i => z i-17*y i)
+  rw [fp.subtract,finite_l2.dot_comm k z,fp.subtract,finite_l2.dot_comm k y (fun i => z i-17*y i),
+    fp.subtract,finite_l2.dot_comm k z y] at a
+  linarith
+
++ fxt.rows (k d : ℕ) (U R : ℕ → ℕ → ℝ) (r : fp.proj d R) :
+    smq.inner d R (fhn.gram k U) =
+      ∑ i < d, finite_l2.dot k (finite_l2.transform d U (R i)) (finite_l2.transform d U (R i))
+  have p : ∀ i, finite_l2.dot k (finite_l2.transform d U (R i)) (finite_l2.transform d U (R i)) =
+      ∑ j < d, ∑ l < d, R i j*R i l*fhn.gram k U j l
+    intro i; rw [fov.square,smq.swap]
+    unfold smq.inner; apply sum_below.congr; intro j hj
+    unfold finite_l2.dot; apply sum_below.congr; intro l hl; rw [smq.dyad]; ring
+  simp only [p]; rw [sum_below.swap.real]; unfold smq.inner; apply sum_below.congr; intro j hj
+  rw [sum_below.swap.real]; unfold finite_l2.dot; apply sum_below.congr; intro l hl
+  rw [←r j hj l hl,finite_l2.dot,sum_mul_const.real]
+  congr 1; apply sum_below.congr; intro i hi; rw [fp.sym d R r i j hi hj,fp.sym d R r i l hi hl]

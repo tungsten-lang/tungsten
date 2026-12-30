@@ -1,0 +1,28 @@
+-- A gap above eight between image trace and absolute mutual trace
+-- leaves both signs with width at least two.
+import finite.opposite_width
+
++ fjn.balance (k d : ℕ) (room : 17 < d) (U V X : ℕ → ℕ → ℝ)
+    (h : fhn.pair d (fbi.map k U) (fbi.map k V))
+    (r : fcm.range d 5 (fbi.map k U)) (s : fcm.range d 5 (fbi.map k V))
+    (b : ¬fxt.thin d (fbi.map k U) (fbi.map k V))
+    (proj : fp.proj d (fsv.image k U X)) (size : (d:ℝ)-6 < smq.tr d (fsv.image k U X))
+    (q : (fjn.trace k d U V X)^2 < ((d:ℝ)-14)^2) :
+    ∃ a, a*a = 1 ∧ ¬fvc.width d 1 (fbi.map k U) (fbi.map k V) a ∧
+      ¬fvc.width d 4 (fbi.map k U) (fbi.map k V) (-a) ∧
+      ∀ z, z*z = 1 → fjn.cut d 3 (fbi.map k U) (fbi.map k V) z (fvc.avg d (fbi.map k U) (fbi.map k V) z)
+  obtain ⟨p,w,l,_⟩ := fjn.basis d _ _ b (fp.unit 0)
+  have cut : ∀ z, z*z = 1 → fjn.cut d 3 (fbi.map k U) (fbi.map k V) z (fvc.avg d (fbi.map k U) (fbi.map k V) z)
+    intro z ez
+    exact (fjn.two d 3 _ _ z _ (by rfl) h ez (fjn.signed k d U V z) r p w l.1
+      l.2.1.1 l.2.1.2 l.2.2.1 l.2.2.2.1.1 l.2.2.2.1.2 l.2.2.2.2)
+  obtain ⟨a,e,g⟩ := fjn.wider k d room U V h r s b
+  refine ⟨a,e,?_,g,cut⟩
+  intro v
+  have y := fjn.narrow k d 3 1 U V X proj h a e (fvc.avg d (fbi.map k U) (fbi.map k V) a) (by rfl) (cut a e) v
+  have m : ((3+1:ℕ):ℝ) = 4 := by decide
+  have f : (a*fjn.trace k d U V X)^2 = (fjn.trace k d U V X)^2
+    linear_combination ((fjn.trace k d U V X)^2)*e
+  have n0 := (cast_lt.real _ _).mpr room
+  have n1 : ((17:ℕ):ℝ) = 17 := by decide
+  nlinarith

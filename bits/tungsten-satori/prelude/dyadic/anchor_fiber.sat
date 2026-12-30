@@ -1,0 +1,98 @@
+-- Exact attainment inside one fiber. With zero old wire price the
+-- triangle inequalities identify the two new coordinates.
+import dyadic.anchor_insertion
+import dyadic.reverse_rotation
+import dyadic.fiber_gap
+import dyadic.wire_square
+
++ db.zero_wire_pair (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (w : H db.wire = 0)
+    (x y : ℝ) (p : db.pair_at d s H x y) : x = y ∧ 0 ≤ x ∧ x ≤ s*log 2
+  obtain ⟨G,g,u,v⟩ := p
+  have t : db.triangle d s x y 0 := by refine ⟨G,g.1,u,v,?_⟩; unfold db.ab; rw [g.2,w]
+  have h := (db.triangle_constraints d s _ _ _ hs t).1
+  rw [abs_le.real] at h
+  exact ⟨by linarith [h.1,h.2],db.triangle_first d s x y 0 t⟩
+
++ db.anchor_interval (d i : ℕ) (hi : i < d) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (w : H db.wire = 0)
+    (x : ℝ) (lo : 0 ≤ x) (up : x ≤ H (db.ac d i)) : db.pair_at d s H x x
+  obtain ⟨G,g,u,v⟩ := db.anchor_split d i hi s hs H h x (H (db.ac d i)-x) lo (by linarith) (by ring)
+  have k := db.zero_wire_pair d s hs H w x (G db.bp) ⟨G,g,u,rfl⟩
+  exact ⟨G,g,u,k.1.symm⟩
+
++ db.anchor_full (d i : ℕ) (hi : i < d) (s : ℝ)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (w : H db.wire = 0)
+    (a : H (db.ac d i) = s*log 2) (x y : ℝ) :
+    db.pair_at d s H x y ↔ x = y ∧ 0 ≤ x ∧ x ≤ s*log 2
+  have p := (db.point_old_iff d s).mp ⟨H,h⟩
+  by_cases z : s = 0
+  · rw [z] at h ⊢; rw [db.pair_at_zero d H h,zero_mul.real]
+    constructor
+    · intro t; exact ⟨by linarith [t.1,t.2],by linarith [t.1],by linarith [t.1]⟩
+    · intro t; obtain ⟨e,b,c⟩ := t; constructor <;> linarith
+  · have hs : 0 < s := by linarith
+    constructor
+    · exact db.zero_wire_pair d s hs H w x y
+    intro t; rw [←t.1]
+    exact db.anchor_interval d i hi s hs H h w x t.2.1 (by rw [a]; exact t.2.2)
+
++ db.anchor_threshold (d i : ℕ) (hi : i < d) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (w : H db.wire = 0)
+    (a : H (db.ac d i) = s*log 2) (z : ℝ) :
+    db.relative d s H db.spokes db.ab z ↔ 2*(s*log 2) < z
+  have f := db.anchor_full d i hi s H h w a
+  rw [db.relative_iff d s hs]; constructor
+  · intro r
+    have p := mul_pos.real s _ hs (log_pos 2 (by decide))
+    obtain ⟨G,g,x,y⟩ := (f (s*log 2) (s*log 2)).mpr ⟨rfl,by linarith,by linarith⟩
+    have b := r G g; rw [←db.excess_eq d s H G g] at b; unfold db.excess at b; linarith
+  · intro r G g
+    have b := (f (G db.ap) (G db.bp)).mp ⟨G,g,rfl,rfl⟩
+    rw [←db.excess_eq d s H G g]; unfold db.excess; linarith [b.1,b.2.2]
+
+-- At arity one the two ordinary triangle lower bounds force both
+-- anchor prices to be maximal whenever the old wire price vanishes.
++ db.one_zero_anchor (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata 1 s) H)
+    (w : H db.wire = 0) : H (db.ac 1 0) = s*log 2
+  have p := (db.point_old_iff 1 s).mp ⟨H,h⟩
+  by_cases z : s = 0
+  · rw [z] at h ⊢; rw [db.zero_old 1 H h,zero_mul.real]
+  · have hs : 0 < s := by linarith
+    have t := db.old_triangle 0 s hs H h
+    have l := (db.triangle_constraints 0 s _ _ _ hs t).2.2 rfl
+    have u := (db.triangle_bounds 0 s _ _ _ hs t).2.1
+    linarith [l.1,u.2]
+
++ db.one_zero_pairs (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata 1 s) H)
+    (w : H db.wire = 0) (x y : ℝ) :
+    db.pair_at 1 s H x y ↔ x = y ∧ 0 ≤ x ∧ x ≤ s*log 2
+  exact db.anchor_full 1 0 (by decide) s H h w (db.one_zero_anchor s H h w) x y
+
++ db.one_anchor (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata 1 s) H) :
+    ∃ G, db.extension 1 s H G ∧ s*log 2 ≤ G db.ap + G db.bp ∧
+      2*(s*log 2-H db.wire) ≤ G db.ap + G db.bp
+  have t := db.old_triangle 0 s hs H h
+  have l := (db.triangle_constraints 0 s _ _ _ hs t).2.2 rfl
+  obtain ⟨G,g,z,u,v⟩ := db.anchor_pair 1 0 (by decide) s hs H h
+  refine ⟨G,g,?_,?_⟩
+  · rw [u,v]; exact l.2.1
+  · rw [u,v]; linarith [l.1,l.2.2]
+
+-- Conversely each admissible old price has one fiber allowing the
+-- entire first coordinate and the exact endpoint (L,L-w).
++ db.anchor_family (d : ℕ) (s w : ℝ) (hs : 0 < s) (lo : 0 ≤ w) (hi : w ≤ s*log 2) :
+    ∃ H, spectral.Point (db.Odata (d+1) s) H ∧ H db.wire = w ∧
+      H (db.ac (d+1) d) = s*log 2 ∧ H (db.bc (d+1) d) = s*log 2-w ∧
+      db.pair_at (d+1) s H (s*log 2) (s*log 2-w) ∧
+      ∀ x : ℝ, 0 ≤ x → x ≤ s*log 2 → ∃ y, db.pair_at (d+1) s H x y
+  have t := db.triangle_difference d s (s*log 2) w hs lo hi (by linarith) (by intro z; rfl)
+  obtain ⟨F,f,a,b,c⟩ := db.triangle_swap d s _ _ _ hs t
+  have p := db.rotate_point d s F f
+  have u := db.rotated_ac d s F f; rw [b] at u
+  have v := db.rotated_bc d s F f; rw [c] at v
+  refine ⟨fun X => F (db.rotate X),p,by rw [db.rotated_price d s F f,a],u,v,?_,?_⟩
+  · obtain ⟨G,g,z,l,r⟩ := db.anchor_pair (d+1) d (by omega) s hs _ p
+    exact ⟨G,g,by rw [l,u],by rw [r,v]⟩
+  · intro x hx up
+    obtain ⟨G,g,l,r⟩ := db.anchor_split (d+1) d (by omega) s hs _ p x (s*log 2-x) hx (by linarith) (by rw [u]; ring)
+    exact ⟨G db.bp,G,g,l,rfl⟩

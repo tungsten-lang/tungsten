@@ -1,0 +1,44 @@
+-- Removing the second row diagonal leaves scalar products on every
+-- unordered pair. The residual is one matching and one minor per row.
+import dyadic.exterior_sum
+
+-> xz.line (a b : ℕ → ℝ) (i j : ℕ) : ℝ := (a i+a j)*(b j-b i)
+
+-> xz.rest (n : ℕ) (a b : ℕ → ℝ) (i : ℕ) : ℝ :=
+  a i*(∑ j < n, b j)-((∑ j < n, a j)+(n:ℝ)*a i)*b i
+
++ xz.line_sum (n : ℕ) (a b : ℕ → ℝ) (i : ℕ) :
+    (∑ j < n, xz.line a b i j) = (∑ j < n, a j*b j)+xz.rest n a b i
+  have t : (∑ j < n, xz.line a b i j) =
+      ∑ j < n, (a j*b j+(a i*b j-(a j*b i+a i*b i)))
+    apply sum_below.congr; intro j hj; unfold xz.line; ring
+  rw [t,sum_add.real,sum_sub.real,sum_const_mul.real,sum_add.real,sum_mul_const.real,sum_const.real]
+  unfold xz.rest; ring
+
++ xz.diagonal (n : ℕ) (a b c e : ℕ → ℝ) :
+    (∑ j < n, ∑ i < j, xz.line a b i j*(c i*e i-c j*e j)) =
+    (∑ i < n, ∑ j < n, a j*b j*c i*e i) + ∑ i < n, xz.rest n a b i*(c i*e i)
+  let f := fun i j => xz.line a b i j*(c i*e i)
+  have p : (∑ i < n, ∑ j < n, f i j) =
+      ∑ j < n, ∑ i < j, xz.line a b i j*(c i*e i-c j*e j)
+    have z : ∀ i, f i i = 0 := by intro i; rw [f_def]; unfold xz.line; ring
+    rw [xw.triangle f z]; apply sum_below.congr; intro j hj
+    apply sum_below.congr; intro i hi; rw [f_def]; unfold xz.line; ring
+  rw [←p,←sum_add.real]
+  apply sum_below.congr; intro i hi
+  rw [f_def,sum_mul_const.real,xz.line_sum,sum_mul_const.real,sum_mul_const.real]; ring
+
++ xz.fold (n : ℕ) (a b c e : ℕ → ℝ) :
+    (∑ j < n, ∑ i < j, (a i+a j)*(b j-b i)*xw.wedge c e i j) =
+    (∑ j < n, ∑ i < j, xz.line a b i j*xz.line c e i j) +
+    ((∑ i < n, ∑ j < n, a j*b j*c i*e i) + ∑ i < n, xz.rest n a b i*(c i*e i))
+  rw [←xz.diagonal n a b c e,←sum_add.real]
+  apply sum_below.congr; intro j hj; rw [←sum_add.real]
+  apply sum_below.congr; intro i hi; unfold xz.line; unfold xw.wedge; ring
+
++ xz.identity (n : ℕ) (a b c e : ℕ → ℝ) :
+    (∑ i < n, ∑ j < n, a i*b j*c i*e j) =
+    ((∑ i < n, ∑ j < n, a i*b j*c j*e i) + (∑ i < n, ∑ j < n, a j*b j*c i*e i)) +
+    ∑ j < n, ((∑ i < j, xz.line a b i j*xz.line c e i j) +
+      (a j*b j*(c j*(∑ i < n, e i)-(∑ i < n, c i)*e j)+xz.rest n a b j*(c j*e j)))
+  rw [xw.exchange,sum_add.real,xz.fold,sum_add.real,sum_add.real]; ring

@@ -1,0 +1,53 @@
+-- A natural-valued mean test on any set of sites. Coordinates
+-- outside the set have label zero and make no contribution.
+import dyadic.linear_order
+
+-> du.squares (n : ℕ) (f : ℕ → ℕ) : ℕ := ∑ i < n, f i*f i
+
++ du.gap (f g : ℕ → ℕ) (n : ℕ) :
+    2*(∑ i < n, f i*g i) ≤ du.squares n f + du.squares n g ∧
+    (2*(∑ i < n, f i*g i) = du.squares n f + du.squares n g → ∀ i < n, f i = g i)
+  unfold du.squares
+  induction n with n ih
+  · simp [sum_below]; intro i hi; omega
+  · rw [succ_eq_add_one.nat,sum_below_succ,sum_below_succ,sum_below_succ]
+    obtain ⟨a,b⟩ := ih
+    obtain ⟨u,v⟩ := dbr.ineq (f n) (g n)
+    constructor
+    · omega
+    · intro h i hi; by_cases t : i = n
+      · rw [t]; exact v (by omega)
+      · exact b (by omega) i (by omega)
+
++ du.mean (n a : ℕ) (S : ℕ → Prop) (f : ℕ → ℕ)
+    (z : ∀ i < n, ¬S i → f i = 0)
+    (h : (∑ i < n, f i) = ∑ i < n, dj.label S a i) :
+    du.squares n (dj.label S a) ≤ du.squares n f ∧
+    (du.squares n (dj.label S a) = du.squares n f → ∀ i < n, f i = dj.label S a i)
+  have t : ∀ g : ℕ → ℕ, (∀ i < n, ¬S i → g i = 0) →
+      (∑ i < n, g i*dj.label S a i) = (∑ i < n, g i)*a
+    intro g e; rw [←sum_mul_const.nat]; apply sum_below.congr; intro i hi
+    unfold dj.label; by_cases w : S i
+    · rw [if_pos w]
+    · rw [e i hi w,zero_mul.nat,zero_mul.nat]
+  have c := t (dj.label S a) (by intro i hi u; unfold dj.label; rw [if_neg u])
+  have e : (∑ i < n, f i*dj.label S a i) = du.squares n (dj.label S a)
+    unfold du.squares; rw [t f z,h,←c]
+  have v := du.gap f (dj.label S a) n; rw [e] at v
+  obtain ⟨l,r⟩ := v
+  exact ⟨by omega,by intro p; exact r (by omega)⟩
+
+-> du.good (n : ℕ) (y : ℕ → ℕ) : Prop := y n ≤ ∑ i < n, y i
+-> du.face (n : ℕ) (y : ℕ → ℕ) : Prop := y n = ∑ i < n, y i
+
++ du.rule (n : ℕ) : dwf.Rule (n+1) (du.good n) (du.face n)
+  refine ⟨?_,?_,?_⟩
+  · simp [du.good,du.face,sum_const.nat]
+  · intro a b ha hb; unfold du.good at ha hb ⊢; unfold du.face
+    unfold dwf.plus; rw [sum_add.nat]; constructor
+    · omega
+    · constructor
+      · intro e; exact ⟨by omega,by omega⟩
+      · intro e; obtain ⟨p,q⟩ := e; omega
+  · intro a b e h; unfold du.face at h ⊢
+    rw [←e n (by omega),h]; apply sum_below.congr; intro i hi; exact e i (by omega)

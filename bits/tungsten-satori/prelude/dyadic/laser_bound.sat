@@ -1,0 +1,49 @@
+-- A general integer certificate. The tag count k divides the
+-- effective diagonal cost, even on sites with extra idle coordinates.
+import dyadic.laser_order
+
++ lzr.cost (a b c k d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    H (lzr.request a b c k) = H (dit.local k) +
+      4*((c:ℝ)*dhx.edge H 0 1 + (b:ℝ)*dhx.edge H 0 2 + (a:ℝ)*dhx.edge H 1 2)
+  have op := db.fixed db.old (db.oldBelow d) s
+  have mul : ∀ A B, H (db.old.mul A B) = H A+H B
+    intro A B; exact h.additive A B (db.old.mul A B) (op.tensor A B)
+  have p := seg.power_price (db.Odata d s) s db.old op H h
+  have four : ((4:ℕ):ℝ) = 4 := by decide
+  unfold lzr.request; rw [mul,mul,p,dit.cost _ _ _ _ d s H h]
+  simp only [cast_mul.real,four]; unfold dhx.edge; unfold du.cost; unfold dsa.edge; ring
+
++ lzr.discount (k N D d : ℕ) (p : 0 < k) (q : 0 < N) (e : N ≤ k*2^D)
+    (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    H (dit.local N)-H (dit.local k) ≤ (D:ℝ)*(s*log 2)
+  have u := (cast_le.real _ _).mpr e
+  have two : ((2:ℕ):ℝ) = 2 := by decide
+  rw [cast_mul.real,cast_pow.real,two] at u
+  have i := dnet.positive k p
+  have r := (log_le_log _ _ (dnet.positive N q) (mul_pos.real _ _ i (pow_pos.real 2 D (by decide)))).mpr u
+  rw [log_mul _ _ i (pow_pos.real 2 D (by decide)),log_pow 2 D (by decide)] at r
+  have l := mul_le_mul_of_nonneg_left.real _ _ _ r (dal.nonneg d s H h dsa.full)
+  have f : H dsa.full ≤ s*log 2 := dhx.full d s H h (fun i => i < 3)
+  have w := mul_le_mul_of_nonneg_left.real _ _ _ f (cast_nonneg.real D)
+  by_contra bad
+  have v : (D:ℝ)*(s*log 2) < H (dit.local N)-H (dit.local k) := by linarith
+  linarith [dit.price k p d s H h,dit.price N q d s H h,mul_lt_mul_of_pos_right.real _ _ _ v (log_pos 2 (by decide)),mul_le_mul_of_nonneg_right.real _ _ _ w (log_nonneg 2 (by decide))]
+
++ db.laser_bound (n a b c k D : ℕ) (e : a+b+c = n) (p : 0 < k)
+    (t : ∃ f h, trw.Family n a b c k f h) (u : 18^n ≤ k*2^D)
+    (d : ℕ) (s x y z : ℝ) (h : db.triangle d s x y z) :
+    4*((c:ℝ)*x+(b:ℝ)*y+(a:ℝ)*z) ≤ (D:ℝ)*(s*log 2)
+  obtain ⟨H,g,i,j,l⟩ := db.triangle_sites d s x y z h
+  have w := g.monotone (lzr.request a b c k) (dit.local (18^n)) (db.laser_order n a b c k e p t (d+1) (by omega))
+  rw [lzr.cost _ _ _ _ _ _ H g,i,j,l] at w
+  linarith [lzr.discount k (18^n) D (d+1) p (pow_pos.nat 18 n (by decide)) u s H g]
+
+-> db.laser_check (n a b c k u D : ℕ) : Prop :=
+  a+b+c = n ∧ 0 < k ∧ u ≤ a ∧ u ≤ b ∧ u ≤ c ∧
+    trw.test_size n a b c k (6*2^(n-u)) ∧ 18^n ≤ k*2^D
+
++ db.laser_plane (n a b c k u D : ℕ) (v : db.laser_check n a b c k u D)
+    (d : ℕ) (s x y z : ℝ) (h : db.triangle d s x y z) :
+    4*((c:ℝ)*x+(b:ℝ)*y+(a:ℝ)*z) ≤ (D:ℝ)*(s*log 2)
+  obtain ⟨e,p,i,j,l,t,r⟩ := v
+  exact db.laser_bound n a b c k D e p (trw.uniform n a b c k u e i j l t) r d s x y z h

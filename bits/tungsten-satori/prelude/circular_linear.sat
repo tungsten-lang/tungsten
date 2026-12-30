@@ -1,6 +1,6 @@
 -- Linear functionals on finite support families, with arbitrary
 -- signed real coefficients. Each test is one oriented arc cut.
-import dyadic_circular_weights
+import dyadic.circular_weights
 
 -> darc.test (d m : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℝ) (i j : ℕ) : ℝ :=
   ∑ t < m, c t*darc.hit d (P t) i j

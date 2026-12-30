@@ -1,0 +1,66 @@
+-- The two multiplicative coordinates and their simultaneous meaning.
+import dyadic.wire_region
+import dyadic.duality
+import dyadic.wire_strict
+
+-> db.pair_values (d : ℕ) (x y : ℝ) : Prop :=
+  ∃ V, sc.Val db.new (db.newBelow d) V ∧ V db.ap = x ∧ V db.bp = y
+
+-> bi.in_range (x : ℝ) : Prop := 1 ≤ x ∧ x ≤ 2
+
++ bi.in_log (x : ℝ) (p : 0 < x) : bi.in_range x ↔ 0 ≤ 1*log x ∧ 1*log x ≤ 1*log 2
+  unfold bi.in_range
+  rw [←(log_le_log 1 x (by decide) p),←(log_le_log x 2 p (by decide)),log_one,one_mul.real,one_mul.real]
+
++ db.pair_limits (d : ℕ) (x y : ℝ) (t : db.pair_values d x y) :
+    bi.in_range x ∧ bi.in_range y ∧ (d = 0 → 2 ≤ x*y)
+  obtain ⟨V,v,a,b⟩ := t
+  have px := v.positive db.ap; have py := v.positive db.bp
+  rw [a] at px; rw [b] at py
+  have g := sc.point db.new _ 1 (by decide) V v
+  have w : db.triangle d 1 (1*log x) (1*log y) (1*log (V db.ab))
+    exact ⟨fun X => 1*log (V X),g,by rw [a],by rw [b],rfl⟩
+  have e := db.triangle_bounds d 1 _ _ _ (by decide) w
+  refine ⟨(bi.in_log x px).mpr e.1,(bi.in_log y py).mpr e.2.1,?_⟩
+  intro z; have f := (db.triangle_le d 1 _ _ _ w).2 z
+  apply (log_le_log 2 (x*y) (by decide) (mul_pos.real _ _ px py)).mp
+  rw [log_mul x y px py]; linarith
+
++ db.values_from_pair (d : ℕ) (x y : ℝ) (px : 0 < x) (py : 0 < y)
+    (p : ∃ H, spectral.Point (db.Ndata d 1) H ∧ H db.ap = 1*log x ∧ H db.bp = 1*log y) :
+    db.pair_values d x y
+  obtain ⟨H,h,a,b⟩ := p
+  have v := sc.evaluate db.new (db.newBelow d) 1 (by decide) H h
+  exact ⟨fun X => spectral.value 1 (H X),v,by rw [a,spectral.value_log 1 x (by decide) px],by rw [b,spectral.value_log 1 y (by decide) py]⟩
+
++ db.pair_values_iff (d : ℕ) (pd : 0 < d) (x y : ℝ) :
+    db.pair_values d x y ↔ bi.in_range x ∧ bi.in_range y
+  constructor
+  · intro p; have t := db.pair_limits d x y p; exact ⟨t.1,t.2.1⟩
+  · intro p; have px : 0 < x := by linarith [p.1.1]
+    have py : 0 < y := by linarith [p.2.1]
+    apply db.values_from_pair d x y px py
+    apply (db.wire_square d pd 1 _ _ (by decide)).mpr
+    exact ⟨(bi.in_log x px).mp p.1,(bi.in_log y py).mp p.2⟩
+
++ db.pair_hyperbola (d : ℕ) (x y : ℝ) (a : bi.in_range x) (b : bi.in_range y) (e : x*y = 2) :
+    db.pair_values d x y
+  have px : 0 < x := by linarith [a.1]
+  have py : 0 < y := by linarith [b.1]
+  have eq : 1*log x + 1*log y = 1*log 2
+    rw [←e,log_mul x y px py]; ring
+  obtain ⟨H,h,u,v,w⟩ := db.saturated_edge d 1 _ _ (by decide) ((bi.in_log _ px).mp a).1 ((bi.in_log _ py).mp b).1 eq
+  exact db.values_from_pair d x y px py ⟨H,h,u,v⟩
+
++ db.pair_right (d : ℕ) (y : ℝ) (b : bi.in_range y) : db.pair_values d 2 y
+  have py : 0 < y := by linarith [b.1]
+  have t := (bi.in_log y py).mp b
+  obtain ⟨H,h,u,v,w⟩ := db.triangle_difference d 1 (1*log 2) (1*log y) (by decide) t.1 t.2 (by linarith) (by intro e; rfl)
+  exact db.values_from_pair d 2 y (by decide) py ⟨H,h,u,v⟩
+
++ db.pair_top (d : ℕ) (x : ℝ) (a : bi.in_range x) : db.pair_values d x 2
+  have px : 0 < x := by linarith [a.1]
+  have t := (bi.in_log x px).mp a
+  have p := db.triangle_difference d 1 (1*log 2) (1*log x) (by decide) t.1 t.2 (by linarith) (by intro e; rfl)
+  obtain ⟨H,h,u,v,w⟩ := db.triangle_swap d 1 _ _ _ (by decide) p
+  exact db.values_from_pair d x 2 px (by decide) ⟨H,h,u,v⟩

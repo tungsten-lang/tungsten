@@ -1,4 +1,4 @@
-import dyadic_chord_w
+import dyadic.chord_w
 
 -- Repeated labels contribute their multiplicity and the first label
 -- need not be the zero vector.

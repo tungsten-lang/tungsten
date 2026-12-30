@@ -1,4 +1,4 @@
-import dyadic_transitivity
+import dyadic.transitivity
 
 -- Nonzero modular multiple, maximal residual, signed dyadic multiplier.
 + chain_test.scale : seg.error 3 (-(1/2)*(16+1/16)) (-(1/2)*0)

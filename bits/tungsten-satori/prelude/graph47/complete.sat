@@ -1,0 +1,44 @@
+-- Keep the given graph, row order and colors. A valid family
+-- missing just one row always extends.
+import graph47.missing_links
+
+-> g47.paint (C : ℕ → ℕ) (c t : ℕ) : ℕ := if t = 959 then c else C t
+
++ g47.extend (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
+    (u : g47.family 959 F B C) (c : ℕ) (g : g47.gap C c) :
+    g47.family 960 F (fbi.more 959 B (g47.last B)) (g47.paint C c)
+  constructor
+  · intro i hi; rw [fbi.more,g47.paint]; by_cases e : i = 959
+    · rw [if_pos e,if_pos e]; exact ⟨g.1,g47.last_block F B C h u⟩
+    · rw [if_neg e,if_neg e]; exact u.1 i (by omega)
+  intro i hi j hj r; rw [fbi.more,g47.paint]
+  by_cases e : i = 959
+  · have t : j ≠ 959 := by omega
+    rw [if_pos e,if_pos e,if_neg t,if_neg t,finite_l2.dot_comm]
+    have v := g47.last_link F B C h u c g j (by omega)
+    unfold g47.link at v ⊢; by_cases w : C j = c
+    · rw [if_pos w] at v; rw [if_pos (by omega)]; exact v
+    · rw [if_neg w] at v; rw [if_neg (by omega)]; exact v
+  rw [if_neg e,if_neg e]; by_cases t : j = 959
+  · rw [if_pos t,if_pos t]; exact g47.last_link F B C h u c g i (by omega)
+  · rw [if_neg t,if_neg t]; exact u.2 i (by omega) j (by omega) r
+
++ g47.complete (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
+    (u : g47.family 959 F B C) :
+    ∃ c, g47.gap C c ∧ g47.family 960 F (fbi.more 959 B (g47.last B)) (g47.paint C c)
+  obtain ⟨c,g⟩ := g47.gap_exists F B C h u
+  exact ⟨c,g,g47.extend F B C h u c g⟩
+
++ g47.total_columns (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
+    (u : g47.family 960 F B C) (i : ℕ) (hi : i < 165) : (∑ t < 960, B t i) = 384
+  have p : ∀ c < 3, (∑ t < 960, g47.part C c t*B t i) = 128
+    intro c hc
+    obtain ⟨T,b⟩ := g47.select 960 C c
+    rw [(g47.limit 960 F B C h u).2.mp (by rfl) c hc] at b
+    rw [←b.2.2 (fun t => B t i)]
+    exact g47.frequency F _ h (g47.subclass 960 320 F B C u c T b) i hi
+  have w : ∀ d < 3, fp.unit 0 d+fp.unit 1 d+fp.unit 2 d = 1 := by decide
+  have b : (∑ t < 960, B t i) = ∑ t < 960, g47.part C 0 t*B t i+g47.part C 1 t*B t i+g47.part C 2 t*B t i
+    apply sum_below.congr; intro t ht; unfold g47.part
+    linear_combination -(B t i)*(w _ (u.1 t ht).1)
+  rw [b,sum_add.real,sum_add.real,p 0 (by decide),p 1 (by decide),p 2 (by decide)]; ring

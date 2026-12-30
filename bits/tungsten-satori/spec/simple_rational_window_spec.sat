@@ -1,5 +1,5 @@
-import simple_rational_window
-import simple_pairing_conjugates
+import simple.rational_window
+import simple.pairing_conjugates
 
 + srt.cyclic : sfm.rational_formula 23 276 1 1
   have g : spn.exists_at 23 276

@@ -1,4 +1,4 @@
-import finite_twenty_four_completion
+import finite.twenty_four_completion
 
 + jrx.extend (A : ℕ → ℕ → ℝ) (g : sqf.frame 47 1104 A A 48 1) :
     ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < 1104, B i = A i) ∧

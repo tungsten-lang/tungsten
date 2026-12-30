@@ -1,0 +1,55 @@
+-- Apply integrality only after the variance estimate excludes
+-- codimension nine. The trace bound excludes eight below d = 31.
+import finite.reflection_constants
+
++ fjp.cases (d n : ℕ) (r a h : ℝ) (g : 22 ≤ d) (pr : 48 ≤ r) (p : 49 ≤ a*a)
+    (q : h ≤ (d:ℝ)) (t : h = (n:ℝ)) (b : (d:ℝ)*((d:ℝ)-1) < 11*r)
+    (tr : ((d:ℝ)-h)*(r+(d:ℝ)) ≤ (d:ℝ)*((d:ℝ)-1))
+    (val : r*(8*((d:ℝ)-h)+32) ≤ 9*(d:ℝ)*((d:ℝ)-1)) :
+    fjp.ready d r a h
+  by_cases five : (d:ℝ)-h ≤ 5
+  · exact fjp.five d r a h g p q five b
+  have c : (d:ℝ)-h < 9
+    by_contra bad
+    linarith [mul_nonneg.real r ((d:ℝ)-h-9) (by linarith) (by linarith)]
+  have w : n+5 < d
+    apply (cast_lt.real _ _).mp
+    have l : ((5:ℕ):ℝ) = 5 := by decide
+    rw [cast_add.real,l]; linarith
+  have v : d < n+9
+    apply (cast_lt.real _ _).mp
+    have l : ((9:ℕ):ℝ) = 9 := by decide
+    rw [cast_add.real,l]; linarith
+  have y : 22 ≤ (d:ℝ)
+    have z : ((22:ℕ):ℝ) = 22 := by decide
+    linarith [(cast_le.real _ _).mpr g]
+  by_cases f : d = n+6
+  · have e : (d:ℝ)-h = 6
+      have m : ((6:ℕ):ℝ) = 6 := by decide
+      rw [f,cast_add.real,m,t]; ring
+    by_cases early : d ≤ 23
+    · exact fjp.six_early d r a h g p e early pr
+    exact fjp.six d r a h (by omega) p e b
+  by_cases f0 : d = n+7
+  · have e : (d:ℝ)-h = 7
+      have m : ((7:ℕ):ℝ) = 7 := by decide
+      rw [f0,cast_add.real,m,t]; ring
+    have lo : 23 ≤ d
+      by_contra bad
+      have u : (d:ℝ) = 22 := by have l : d = 22 := by omega; rw [l]; decide
+      rw [e,u] at tr; linarith
+    by_cases early : d ≤ 23
+    · exact fjp.seven_early d r a h lo p e early pr
+    exact fjp.seven d r a h (by omega) p e b
+  have e : (d:ℝ)-h = 8
+    have l : d = n+8 := by omega
+    have m : ((8:ℕ):ℝ) = 8 := by decide
+    rw [l,cast_add.real,m,t]; ring
+  have hi : 31 ≤ d
+    by_contra bad
+    have u : (d:ℝ) ≤ 30
+      have m : ((30:ℕ):ℝ) = 30 := by decide
+      linarith [(cast_le.real d 30).mpr (by omega)]
+    rw [e] at tr
+    nlinarith [mul_nonneg.real (30-(d:ℝ)) (d:ℝ) (by linarith) (by linarith)]
+  exact fjp.eight d r a h hi p pr e b

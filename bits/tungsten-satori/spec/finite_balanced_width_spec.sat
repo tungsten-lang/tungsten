@@ -1,4 +1,4 @@
-import finite_balanced_width
+import finite.balanced_width
 
 + jnx.large (F G : α → ℕ → ℝ) (b : fvc.large 18 13 F G (-1)) :
     ¬fvc.width 18 4 F G (-1)

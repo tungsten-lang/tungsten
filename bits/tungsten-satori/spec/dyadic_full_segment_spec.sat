@@ -1,4 +1,4 @@
-import dyadic_wire_order
+import dyadic.wire_order
 
 -- High and low digits are both essential. In this two-letter word
 -- the indices 15 and 14 share a block, while 15 and 11 share a wire.

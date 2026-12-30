@@ -53,7 +53,7 @@
 
 import analysis.cm_doubling
 import analysis.cm_conjugate_point
-import finite_range
+import finite.range
 
 -- ====================================================================================
 -- SECTION 1: DEFINITIONS AND TORSION POINTS (ITEM 1)

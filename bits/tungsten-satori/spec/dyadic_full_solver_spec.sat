@@ -1,8 +1,8 @@
 -- Compare two expressions over the extensions of a fixed full-price point.
-import dyadic_full_solver
-import dyadic_grid_solver
-import dyadic_interval_support
-import dyadic_grid_stability
+import dyadic.full_solver
+import dyadic.grid_solver
+import dyadic.interval_support
+import dyadic.grid_stability
 
 -> dfs.sum : sc.Expr := sc_sum (sc_arg 0) (sc_arg 1)
 -> dfs.prod : sc.Expr := sc_product (sc_arg 0) (sc_arg 1)

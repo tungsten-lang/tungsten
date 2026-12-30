@@ -1,5 +1,5 @@
 -- Exact extraction and direct rule replay for dyadic rates.
-import log_monomial_conflict
+import log.monomial_conflict
 
 -> mlwt.x : sc.Expr := sc_arg 0
 -> mlwt.y : sc.Expr := sc_arg 1

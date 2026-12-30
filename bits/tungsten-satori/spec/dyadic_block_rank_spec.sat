@@ -1,6 +1,6 @@
 -- Boundary cases, exact signs and a plan that rules out every
 -- competitor with the same word data and a smaller term budget.
-import dyadic_block_check
+import dyadic.block_check
 
 + brs.tiny : ¬(∃ B : dlx.Block, dlx.Valid B ∧ B.q = 1 ∧ B.r = 2)
   rw [dlx.exact_size]; decide

@@ -1,6 +1,6 @@
-import dyadic_forbidden_boxes
-import dyadic_active_mixture
-import dyadic_relative_mixture
+import dyadic.forbidden_boxes
+import dyadic.active_mixture
+import dyadic.relative_mixture
 
 -- The first two rows cross. The third is a singleton.
 -> ifit.rows (i x : ℕ) : Prop :=

@@ -1,0 +1,54 @@
+-- A pair of symmetric matrices of zero individual gap and nonzero
+-- combined gap splits into two dyads when the crossing law holds
+-- and the two quadratic forms take value one at a common vector.
+import finite.pair_residual
+
++ stq.rigid (k : ℕ) (P : ℕ → ℕ → ℝ) (s : smq.sym P) (u v : ℕ → ℝ)
+    (p : stq.area k u v ≠ 0) (z : stq.gap k P = 0)
+    (h : ∀ i < k, ∀ j < k, ∀ l < k,
+      (u i-v i)*(P j l-u j*u l) = (u j-v j)*(P i l-u i*u l)) :
+    ∀ i < k, ∀ j < k, P i j = u i*u j
+  let R := fun i j => P i j-u i*u j
+  let w := fun i => u i-v i
+  have t : smq.sym R := by intro i j; rw [R_def,s i j]; ring
+  have f : ∃ i < k, w i ≠ 0 := by rw [w_def]; exact stq.pivot k u v p
+  obtain ⟨c,a⟩ := stq.proportional k R t w f (by rw [w_def,R_def]; exact h)
+  have b : ∀ i < k, ∀ j < k, P i j = stq.mix 1 c (smq.dyad u) (smq.dyad w) i j
+    intro i hi j hj
+    have e := a i hi j hj; rw [R_def] at e; rw [stq.mix,smq.dyad]; linarith
+  rw [stq.gap_congr k P _ b,stq.area_formula,w_def,stq.shear] at z
+  have d : c = 0
+    obtain g | g := (mul_eq_zero.real _ _).mp z
+    · linarith
+    · exfalso; exact p g
+  intro i hi j hj; rw [b i hi j hj,d,stq.mix,smq.dyad]; ring
+
++ stq.factor (k : ℕ) (P Q : ℕ → ℕ → ℝ) (h : stq.cross k P Q)
+    (s : smq.sym P) (t : smq.sym Q) (x : ℕ → ℝ)
+    (e : smq.inner k P (smq.dyad x) = 1) (f : smq.inner k Q (smq.dyad x) = 1)
+    (z : stq.gap k P = 0) (m : stq.gap k (stq.mix 1 1 P Q) ≠ 0) :
+    (∀ i < k, ∀ j < k, P i j = fp.apply k P x i*fp.apply k P x j) ∧
+    (∀ i < k, ∀ j < k, Q i j = fp.apply k Q x i*fp.apply k Q x j)
+  let u := fp.apply k P x
+  let v := fp.apply k Q x
+  have d : ∀ i < k, ∀ j < k, P i j+Q i j = u i*u j+v i*v j
+    intro i hi j hj; rw [u_def,v_def]; exact stq.double k P Q h s t x e f i j hi hj
+  have a : stq.area k u v ≠ 0
+    intro bad; apply m
+    have b : ∀ i < k, ∀ j < k, stq.mix 1 1 P Q i j = stq.mix 1 1 (smq.dyad u) (smq.dyad v) i j
+      intro i hi j hj; rw [stq.mix,smq.dyad]; linarith [d i hi j hj]
+    rw [stq.gap_congr k _ _ b,stq.area_formula,bad]; ring
+  have r := stq.rigid k P s u v a z (stq.residual k P Q h s t x e f u v u_def v_def)
+  rw [←u_def,←v_def]; refine ⟨r,?_⟩
+  intro i hi j hj; linarith [d i hi j hj,r i hi j hj]
+
++ stq.split (k : ℕ) (P Q : ℕ → ℕ → ℝ) (h : stq.cross k P Q)
+    (s : smq.sym P) (t : smq.sym Q) (x : ℕ → ℝ)
+    (e : smq.inner k P (smq.dyad x) = 1) (f : smq.inner k Q (smq.dyad x) = 1)
+    (a : ℝ) (p : 1 < a^2) (b : smq.tr k P = a) (d : smq.tr k Q = a)
+    (i : smq.inner k P P = a^2) (j : smq.inner k Q Q = a^2) (l : smq.inner k P Q = 1) :
+    ∃ u v, (∀ i < k, ∀ j < k, P i j = u i*u j) ∧ ∀ i < k, ∀ j < k, Q i j = v i*v j
+  refine ⟨fp.apply k P x,fp.apply k Q x,?_⟩
+  apply stq.factor k P Q h s t x e f
+  · rw [stq.gap,b,i]; ring
+  · rw [stq.gap,stq.trace,stq.bilinear,b,d,i,j,l]; linarith

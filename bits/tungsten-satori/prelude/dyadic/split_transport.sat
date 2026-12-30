@@ -1,0 +1,32 @@
+-- Rank bounds survive local changes of labels, including block tags.
+import dyadic.split_budget
+
++ lrank.run (n : ℕ) (V : ℕ → ℕ → Prop) (w : ℕ → ℝ) (g : ℕ) (M : da.Form) (r : ℝ)
+    (p : lrank.cost n V w g M r) (f : ℕ → ℕ → ℕ) : lrank.cost n V w g (da.map (da.run f) M) r
+  apply p (fun X t => lrank.cost n V w g (da.map (da.run f) X) t)
+  · intro X D e; apply lrank.leaf
+    refine ⟨da.remap _ _ e.1,e.2.1,?_⟩; intro i hi; exact lrank.relabel _ _ _ _ (e.2.2 i hi) f
+  intro X Y Z a b e u v
+  exact lrank.add n V w g _ _ _ a b (by intro F; exact e (fun y => F (da.run f y))) u v
+
++ lrank.iso (n : ℕ) (V : ℕ → ℕ → Prop) (w : ℕ → ℝ) (g : ℕ) (X Y : da.Form) (r : ℝ)
+    (p : lrank.cost n V w g X r) (q : da.Iso X Y) : lrank.cost n V w g Y r
+  obtain ⟨f,t,k⟩ := q
+  have e : da.map (da.run f) X = Y
+    have z : ∀ F, X.eval (fun x => F (da.run f x)) = Y.eval F
+      intro F; apply k
+      intro x y h; have eq : da.run f x = y := by funext i; exact (h i).1
+      rw [eq]
+    cases Y with u; unfold da.map; congr 1; funext F; exact z F
+  rw [←e]; exact lrank.run n V w g X r p f
+
++ lrank.cat (d n : ℕ) (V : ℕ → ℕ → Prop) (w : ℕ → ℝ) (g h : ℕ) (M N : da.Form) (a b : ℝ)
+    (x : lrank.cost n V w g M a) (y : lrank.cost n V w h N b) :
+    lrank.cost n V w (g+h) (dm.cut (d+2) (da.cat M N)) (a+b)
+  have f := lrank.run n V w (g+h) M a (lrank.heighten _ _ _ _ _ _ _ x (by omega)) (fun _ j => db.pair 0 j)
+  have z := lrank.run n V w (g+h) N b (lrank.heighten _ _ _ _ _ _ _ y (by omega)) (fun _ j => db.pair 1 j)
+  have u : ∀ k : ℕ, da.run (fun _ j => db.pair k j) = da.tag k := by intro k; funext x; funext i; rfl
+  have t := lrank.add n V w (g+h) (da.map (da.run (fun _ j => db.pair 0 j)) M) (da.map (da.run (fun _ j => db.pair 1 j)) N) (da.cat M N) a b (by intro F; simp [da.cat,da.map,u]) f z
+  have k := lrank.run n V w _ _ _ t (fun i j => if i < d+2 then j else 0)
+  have eq : da.run (fun i j => if i < d+2 then j else 0) = db.limit (d+2) := by funext x; funext i; rfl
+  rw [eq] at k; exact k

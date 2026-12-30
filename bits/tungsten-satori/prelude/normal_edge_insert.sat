@@ -1,8 +1,8 @@
 -- With at most three missing image directions, either two
 -- images span or four tests give a sign functional directly.
 import normal_edge_length
-import finite_anchor_extraction
-import finite_common_factor
+import finite.anchor_extraction
+import finite.common_factor
 
 + nef.restore (k n d : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (a c : ℝ)
     (h : smq.data k (n+d) T (a^2-1) c) (t : ∀ i < n+d, smq.tr k (T i) = a)

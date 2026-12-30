@@ -1,0 +1,44 @@
+-- Quantitative control even when the edge price falls short.
+import dyadic.full_fiber
+
++ dit.weight (m a : ℕ) (b : 0 < a) (e : 2^a = m+1) :
+    ((m*m:ℕ):ℝ)*log ((m*m:ℕ):ℝ) ≤ ((2*(m+1):ℕ):ℝ)*log 2*((a:ℝ)*((m+1:ℕ):ℝ))
+  have r : 0 < m := by have t := dit.pow a b; omega
+  have j : (m:ℝ) ≤ ((m+1:ℕ):ℝ) := by rw [cast_le.real]; omega
+  have pm := (cast_pos.real m).mpr r
+  have pn := (cast_pos.real (m+1)).mpr (by omega)
+  have l := (log_le_log _ _ pm pn).mpr j
+  rw [(dit.log_sizes a m e).1] at l
+  have u := mul_le_mul_of_nonneg_left.real _ _ ((m*m:ℕ):ℝ) l (cast_nonneg.real _)
+  have t : ((m*m:ℕ):ℝ) ≤ ((m+1:ℕ):ℝ)*((m+1:ℕ):ℝ)
+    rw [←cast_mul.real,cast_le.real]; nlinarith
+  have v := mul_le_mul_of_nonneg_right.real _ _ ((a:ℝ)*log 2) t (mul_nonneg.real _ _ (cast_nonneg.real a) (log_nonneg 2 (by decide)))
+  have c : ((2:ℕ):ℝ) = 2 := by decide
+  have g : log ((m*m:ℕ):ℝ) = log (m:ℝ)+log (m:ℝ)
+    rw [cast_mul.real,log_mul _ _ pm pm]
+  rw [g,cast_mul.real 2 (m+1),c]; linarith
+
++ dit.stability (x y z B : ℝ) (h : dit.bounds x y z B) (w : z ≤ B) (a : ℕ) (b : 0 < a) :
+    (a:ℝ)*(x+y-B) ≤ B+(a:ℝ)*((2^a:ℕ):ℝ)*(B-z)
+  let m := 2^a-1
+  have e : 2^a = m+1 := by rw [m_def]; have j := dit.pow a b; omega
+  have t := dit.residual x y z B a m e (dit.square x y z B h a m b e)
+  have v := mul_le_mul_of_nonneg_right.real _ _ (B-z) (dit.weight m a b e) (by linarith)
+  have f := mul_pos.real _ _ ((cast_pos.real (2*(m+1))).mpr (by omega)) (log_pos 2 (by decide))
+  rw [e]; by_contra bad
+  have u : B+(a:ℝ)*((m+1:ℕ):ℝ)*(B-z) < (a:ℝ)*(x+y-B) := by linarith
+  linarith [mul_lt_mul_of_pos_left.real _ _ _ u f]
+
++ db.excess_stability (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (G : db.New → ℝ) (g : db.extension d s H G) (a : ℕ) (p : 0 < a) :
+    (a:ℝ)*db.excess H G ≤ s*log 2+(a:ℝ)*(((2^a:ℕ):ℝ)+1)*(s*log 2-H db.wire)
+  have t : db.triangle d s (G db.ap) (G db.bp) (H db.wire) := ⟨G,g.1,rfl,rfl,g.2 db.wire⟩
+  have z := dit.stability _ _ _ _ (db.triangle_grid d s _ _ _ t) (db.wire_range d s H h).2 a p
+  unfold db.excess; linarith
+
++ db.near_segment (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (a : ℕ) (p : 0 < a) (near : (a:ℝ)*(((2^a:ℕ):ℝ)+1)*(s*log 2-H db.wire) ≤ s*log 2) :
+    ∀ G, db.extension d s H G → 0 ≤ db.excess H G ∧ (a:ℝ)*db.excess H G ≤ 2*(s*log 2)
+  intro G g; constructor
+  · unfold db.excess; linarith [(db.lower_pair d s H G g).2.2]
+  · linarith [db.excess_stability d s H h G g a p]

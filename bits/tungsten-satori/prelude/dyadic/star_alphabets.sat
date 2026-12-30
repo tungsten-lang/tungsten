@@ -1,0 +1,41 @@
+-- The same point realizes all alphabet prices and respects every
+-- decomposition bound. Supports of size zero or one cost zero.
+import dyadic.star_prices
+import dyadic.box_subrank
+import dyadic.alphabet_prices
+
+-> dstar.multiple (d : ℕ) (P : ℕ → Prop) : Prop :=
+  ∃ a < d+2, ∃ b < d+2, a ≠ b ∧ P a ∧ P b
+
++ dstar.alphabet (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (w : ℕ → ℝ) (u : dstar.upper (d+2) w H) (e : (∑ i < d+2, w i) = s*log 2)
+    (P : ℕ → Prop) (k : ℕ) (pk : 0 < k) :
+    H (db.alphabet k P)*log 2 = (if dstar.multiple d P then dhx.sum (d+2) P w else 0)*log (k:ℝ)
+  by_cases q : dstar.multiple d P
+  · rw [if_pos q,db.alphabet_price d s H h k P pk]
+    obtain ⟨a,ha,b,hb,ne,x,y⟩ := q
+    have f := db.star_prices d s hs H h w u e P a b ha hb ne x y
+    unfold du.cost at f; rw [f]
+  rw [if_neg q]
+  by_cases live : dhx.live d P
+  · obtain ⟨a,ha,x⟩ := live
+    have c : ∀ b < d+2, P b → b = a
+      intro b hb y; by_contra bad; exact q ⟨a,ha,b,hb,by omega,x,y⟩
+    have g := du.congr d s H h P (dj.ends a a)
+      (by intro i hi; unfold dj.ends; constructor; intro r; left; exact c i hi r; intro r; have l : i = a := by tauto; rw [l]; exact x)
+    unfold du.cost at g; rw [db.alphabet_price d s H h k P pk,g,dj.loop_price d a ha s H h]
+  have r : ∀ i < d+2, P i → dj.ends 0 0 i := by intro i hi pi; exfalso; exact live ⟨i,hi,pi⟩
+  rw [dal.empty d s H h k P pk r]; ring
+
++ db.star_alphabets (d : ℕ) (s : ℝ) (hs : 0 < s) (w : ℕ → ℝ) (p : ∀ i < d+2, 0 ≤ w i)
+    (e : (∑ i < d+2, w i) = s*log 2) :
+    ∃ H, spectral.Point (db.Odata d s) H ∧
+      (∀ X r, sbox.price d (fun i => w i/(s*log 2)) X r → H X ≤ s*log r) ∧
+      ∀ P, ∀ k : ℕ, 0 < k →
+        H (db.alphabet k P)*log 2 = (if dstar.multiple d P then dhx.sum (d+2) P w else 0)*log (k:ℝ)
+  obtain ⟨H,h,t⟩ := db.box_point d s hs _ (sbox.normalize (d+2) w _ (mul_pos.real _ _ hs (log_pos 2 (by decide))) p e)
+  have u : dstar.upper (d+2) w H
+    intro a ha b hb ne
+    have y := t _ _ (sbox.binary d s hs w (dj.ends a b))
+    rw [spectral.log_value _ _ hs,dstar.ends _ w a b ha hb ne] at y; exact y
+  exact ⟨H,h,t,dstar.alphabet d s hs H h w u e⟩

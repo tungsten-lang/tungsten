@@ -1,4 +1,4 @@
-import finite_rank_one_recovery
+import finite.rank_one_recovery
 
 -> tfm.H (i j : ℕ) : ℝ := if i = j then (if i = 0 then 1 else 4) else -2
 

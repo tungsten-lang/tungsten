@@ -1,6 +1,6 @@
 -- Overlap at site 1, a shortage on the first A arm, and three
 -- different placements of the endpoint wire price.
-import dyadic_fan_solver
+import dyadic.fan_solver
 import sum_support
 
 -> tfan.a (i : ℕ) : ℕ := if i = 0 then 1 else if i = 1 then 3 else 2

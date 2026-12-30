@@ -1,4 +1,4 @@
-import dyadic_star_alphabets
+import dyadic.star_alphabets
 
 + starcheck.alphabets (s : ℝ) (hs : 0 < s) :
     ∃ H, spectral.Point (db.Odata 2 s) H ∧ ∀ k : ℕ, 0 < k →

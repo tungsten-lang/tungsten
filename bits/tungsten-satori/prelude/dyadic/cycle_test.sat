@@ -1,0 +1,70 @@
+-- Compile a cyclic minimum to three natural numbers. Compare
+-- without approximating the cube root or eliminating variables.
+import cubic_radical
+import dyadic.cyclic_sums
+import dyadic.wire_strict
+
+-> cro.diag (D : ℕ) : sc.Expr → cro.Rad
+  | sc_one => cro.Rad.mk 1 0 0
+  | sc_arg n => cro.Rad.mk 0 1 0
+  | sc_sum a b => cro.add (cro.diag D a) (cro.diag D b)
+  | sc_product a b => cro.mul D (cro.diag D a) (cro.diag D b)
+
++ cro.eval (D : ℕ) (t : ℝ) (h : t^3 = (D:ℝ)) (e : sc.Expr) :
+    cro.at t (cro.diag D e) = trf.at e t t t
+  unfold trf.at
+  induction e with n a b i j a b i j
+  · simp only [cro.diag,sc.eval]; rw [cro.read,cast_zero.real,cast_one.real]; ring
+  · simp only [cro.diag,sc.eval]; rw [cro.read,cast_zero.real,cast_one.real]
+    by_cases u : n = 0 <;> by_cases v : n = 1 <;> simp [trf.args,u,v] <;> ring
+  · simp only [cro.diag,sc.eval]; rw [cro.sum,i,j]
+  · simp only [cro.diag,sc.eval]; rw [cro.product D t h,i,j]
+
+-> cro.base (d : ℕ) : ℕ := if d = 0 then 4 else 1
+-> db.cycle_coeff (d : ℕ) (e : sc.Expr) : cro.Rad :=
+  cro.mul (cro.base d) (cro.Rad.mk 3 0 0) (cro.diag (cro.base d) e)
+
++ cro.center (d : ℕ) : db.center d^3 = (cro.base d:ℝ)
+  rw [db.center_cube]; unfold cro.base
+  by_cases w : d = 0
+  · rw [if_pos w,if_pos w]; decide
+  · rw [if_neg w,if_neg w]; decide
+
++ db.cycle_coeff_eval (d : ℕ) (e : sc.Expr) :
+    cro.at (db.center d) (db.cycle_coeff d e) = db.cycle_min d e
+  have h := cro.center d
+  have a : ((3:ℕ):ℝ) = 3 := by decide
+  unfold db.cycle_coeff; unfold db.cycle_min
+  rw [cro.product _ _ h,cro.eval _ _ h,cro.read,a,cast_zero.real]; ring
+
+-> db.cycle_test (d k : ℕ) (e : sc.Expr) : Prop := cro.le (cro.base d) k (db.cycle_coeff d e)
+-> db.cycle_strict (d k : ℕ) (e : sc.Expr) : Prop := cro.lt (cro.base d) k (db.cycle_coeff d e)
+
++ trf.cycle_order (d k : ℕ) (e : sc.Expr) :
+    (db.cycle_test d k e ↔ (k:ℝ) ≤ db.cycle_min d e) ∧ (db.cycle_strict d k e ↔ (k:ℝ) < db.cycle_min d e)
+  have h := cro.center d
+  have t := cro.order _ k (db.cycle_coeff d e) _ (le_of_lt.real _ _ (trf.center_pos d)) h
+  rw [db.cycle_coeff_eval] at t; exact t
+
++ trf.units (d k : ℕ) (p : 0 < k) (V : db.New → ℝ) (v : sc.Val db.new (db.newBelow d) V) :
+    V (sc.num db.new k) = (k:ℝ)
+  have f := sc.diagonal db.new _ V v (k-1)
+  have h : k-1+1 = k := by omega
+  rw [h] at f; exact f
+
++ db.cycle_test_iff (d k : ℕ) (p : 0 < k) (e : sc.Expr) :
+    db.cycle_test d k e ↔ db.newBelow d (sc.num db.new k) (db.cycle e)
+  rw [(trf.cycle_order d k e).1,db.values_new]
+  constructor
+  · intro t V v; rw [trf.units d k p V v]; linarith [db.cycle_floor d V v e]
+  · intro t; obtain ⟨V,v,g⟩ := db.cycle_point d
+    have u := t V v; rw [g e,trf.units d k p V v] at u; exact u
+
++ db.cycle_strict_iff (d k : ℕ) (p : 0 < k) (e : sc.Expr) :
+    db.cycle_strict d k e ↔ sc.gain db.new (db.newBelow d) (sc.num db.new k) (db.cycle e)
+  rw [(trf.cycle_order d k e).2,←db.strict_raw_iff d 1 (by decide)]
+  unfold db.Ndata; rw [sc.strict_values_iff db.new _ 1 (by decide)]
+  constructor
+  · intro t V v; rw [trf.units d k p V v]; linarith [db.cycle_floor d V v e]
+  · intro t; obtain ⟨V,v,g⟩ := db.cycle_point d
+    have u := t V v; rw [g e,trf.units d k p V v] at u; exact u

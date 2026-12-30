@@ -1,0 +1,60 @@
+-- Each output letter supplies its own schedule through its tag.
+import dyadic.three_mask
+import dyadic.six_diagonal
+import six_matching
+
+-> cw6.read (q : ℕ) (n : ℕ) (f : ℕ → ℕ) (s i : ℕ) : ℕ :=
+  if s = 0 then cw6.stream q cw6.A 4 3 n (f (db.fst i)) (lzr.b i) (lzr.c i)
+  else if s = 1 then cw6.stream q cw6.B 1 3 n (f (db.fst i)) (lzr.a i) (lzr.c i)
+  else cw6.stream q cw6.C 1 4 n (f (db.fst i)) (lzr.a i) (lzr.b i)
+
+-> cw6.output (q : ℕ) (n : ℕ) (f x : ℕ → ℕ) : ℝ :=
+  dlx.prod (cw6.block q) n (cw6.read q n f 0 (x 0)) (cw6.read q n f 1 (x 1)) (cw6.read q n f 2 (x 2))
+
+-> cw6.W (q : ℕ) (n a b c k : ℕ) (f : ℕ → ℕ) (s i j : ℕ) : ℝ :=
+  db.bit (lzr.valid k (q^a) (q^b) (q^c) s i)*dlx.power (cw6.block q) s n (cw6.read q n f s i) j
+
++ cw6.dyadic (q : ℕ) (P : 0 < q) (n a b c k : ℕ) (f : ℕ → ℕ) (s : ℕ) (p : s < 2) (i j : ℕ) :
+    ∃ h, seg.dyadic h (cw6.W q n a b c k f s i j)
+  obtain ⟨h,t⟩ := cw6.height q s n p (cw6.read q n f s i) j
+  exact ⟨h,dr.mask _ _ _ t⟩
+
++ cw6.act (q : ℕ) (n a b c k : ℕ) (f x : ℕ → ℕ) :
+    da.act 3 (dj.diag ((q+2)^n) lzr.full) (cw6.W q n a b c k f) x =
+      db.bit (∀ s < 3, lzr.valid k (q^a) (q^b) (q^c) s (x s))*cw6.output q n f x
+  have e : cw6.W q n a b c k f = (fun s i j => db.bit (lzr.valid k (q^a) (q^b) (q^c) s i)*dlx.power (cw6.block q) s n (cw6.read q n f s i) j) := by rfl
+  rw [e,da.mask 3 _ (dj.finite ((q+2)^n) lzr.full) (fun s i j => dlx.power (cw6.block q) s n (cw6.read q n f s i) j)
+    (lzr.valid k (q^a) (q^b) (q^c)) x]
+  unfold cw6.output; rw [←dlx.expand (cw6.block q)]; simp [da.act,dj.diag,da.prod,dj.label,lzr.full]; rfl
+
++ cw6.tie_value (q : ℕ) (P : 0 < q) (n a b c d e g k : ℕ) (f h : ℕ → ℕ) (p : cw6.Family n a b c d e g k f h) (x : ℕ → ℕ)
+    (v : ∀ s < 3, lzr.valid k (q^a) (q^b) (q^c) s (x s)) (t : lzr.tie x) :
+    cw6.output q n f x = db.bit (lzr.join x)
+  obtain ⟨i,j⟩ := t
+  obtain ⟨_,_,_,u,_,b0,c0,_⟩ := v 0 (by decide)
+  obtain ⟨_,_,_,_,a1,_,c1,_⟩ := v 1 (by decide)
+  obtain ⟨_,_,_,_,a2,b2,_,_⟩ := v 2 (by decide)
+  obtain ⟨r,s,w,_,_,_,ok⟩ := (p.member _ u).2
+  change dlx.prod (cw6.block q) n (cw6.stream q cw6.A 4 3 n (f (db.fst (x 0))) (lzr.b (x 0)) (lzr.c (x 0))) (cw6.stream q cw6.B 1 3 n (f (db.fst (x 1))) (lzr.a (x 1)) (lzr.c (x 1))) (cw6.stream q cw6.C 1 4 n (f (db.fst (x 2))) (lzr.a (x 2)) (lzr.b (x 2))) = db.bit (lzr.join x)
+  rw [←j,←i]
+  unfold lzr.join
+  exact cw6.diagonal q P n (f (db.fst (x 0))) (lzr.a (x 1)) (lzr.a (x 2)) (lzr.b (x 0)) (lzr.b (x 2)) (lzr.c (x 0)) (lzr.c (x 1)) ok (by rw [r]; exact a1) (by rw [r]; exact a2) (by rw [s]; exact b0) (by rw [s]; exact b2) (by rw [w]; exact c0) (by rw [w]; exact c1)
+
++ cw6.mixed (q : ℕ) (P : 0 < q) (n a b c d e g k : ℕ) (f h : ℕ → ℕ) (p : cw6.Family n a b c d e g k f h) (sum : a+b+c+d+e+g = n)
+    (x : ℕ → ℕ) (v : ∀ s < 3, lzr.valid k (q^a) (q^b) (q^c) s (x s))
+    (u : cw6.output q n f x ≠ 0) :
+    h (db.fst (x 0))+2*h (db.fst (x 1)) = 3*h (db.fst (x 2)) ∧
+      (h (db.fst (x 0)) = h (db.fst (x 1)) → lzr.tie x)
+  have i := (v 0 (by decide)).2.2.2.1
+  have j := (v 1 (by decide)).2.2.2.1
+  have l := (v 2 (by decide)).2.2.2.1
+  unfold cw6.output at u; simp [cw6.read] at u
+  have r := cw6.support q P n _ _ _ _ _ _
+    (cw6.positions q P cw6.A cw6.range.1 4 3 n (f (db.fst (x 0))) (lzr.b (x 0)) (lzr.c (x 0)))
+    (cw6.positions q P cw6.B cw6.range.2.1 1 3 n (f (db.fst (x 1))) (lzr.a (x 1)) (lzr.c (x 1)))
+    (cw6.positions q P cw6.C cw6.range.2.2 1 4 n (f (db.fst (x 2))) (lzr.a (x 2)) (lzr.b (x 2))) u
+  have A := (cw6.degrees _ _ _ _ _ _ _ _ (p.member _ i).2).1
+  have J := (cw6.degrees _ _ _ _ _ _ _ _ (p.member _ j).2).2.1
+  have C := (cw6.degrees _ _ _ _ _ _ _ _ (p.member _ l).2).2.2
+  obtain ⟨t,ht,o,w⟩ := r.2 (by rw [A,J,C]; omega)
+  exact p.face _ i _ j _ l t ht o w

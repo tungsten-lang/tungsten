@@ -1,4 +1,4 @@
-import dyadic_four_point_gap
+import dyadic.four_point_gap
 
 -- Asymmetric lower ratios also fit the 22-letter certificate.
 + rtest.asym : mratio.test 22 16 19 (xy.overhead 22) 8 8 10 10 := by decide

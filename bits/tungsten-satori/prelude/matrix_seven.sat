@@ -1,7 +1,7 @@
 -- Strassen's seven products in trilinear form. The third argument
 -- pairs with the output entry by entry. Only indices 0 and 1 occur.
-import dyadic_word_induction
-import dyadic_units
+import dyadic.word_induction
+import dyadic.units
 
 -> mm2.pick (a b c d e f g : ℝ) (t : ℕ) : ℝ :=
   if t = 0 then a else if t = 1 then b else if t = 2 then c else if t = 3 then d else

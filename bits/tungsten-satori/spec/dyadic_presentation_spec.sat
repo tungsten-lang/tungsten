@@ -1,4 +1,4 @@
-import dyadic_presentation
+import dyadic.presentation
 
 -- A 1 x 1 x 2 array with entries 3/4 and -5/4. At d=1 its last
 -- axis belongs to an old site. At d=0 it can be the new p axis.

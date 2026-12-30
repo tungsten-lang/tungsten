@@ -1,0 +1,74 @@
+-- Spectral points satisfy the sharper ten windows. The diagonal
+-- reduction needs the three triangle sites to be distinct.
+import dyadic.triangle_thirteen
+import dyadic.graph_rank_solver
+import five_price_rates
+
++ fp.placement (H : db.Old → ℝ) (h : spectral.Point (db.Odata 3 1) H)
+    (v : ℕ → ℕ) (a : five.Inside 3 v) (p : five.Distinct 5 v) :
+    2*log 2 + dhx.edge H (v 3) (v 4) ≤
+      dhx.edge H (v 0) (v 3) + dhx.edge H (v 0) (v 4) + dhx.edge H (v 1) (v 3) +
+      dhx.edge H (v 1) (v 4) + dhx.edge H (v 2) (v 3) + dhx.edge H (v 2) (v 4) ∧
+    dhx.edge H (v 0) (v 1) + dhx.edge H (v 0) (v 2) + dhx.edge H (v 1) (v 2) ≤ fp.cap
+  obtain ⟨G,g,t⟩ := db.transport_prices 3 5 (fun i => i) v (by decide) a (by decide) p 1 H h
+  rw [←t 0 (by decide) 1 (by decide),
+    ←t 0 (by decide) 2 (by decide),
+    ←t 0 (by decide) 3 (by decide),
+    ←t 0 (by decide) 4 (by decide),
+    ←t 1 (by decide) 2 (by decide),
+    ←t 1 (by decide) 3 (by decide),
+    ←t 1 (by decide) 4 (by decide),
+    ←t 2 (by decide) 3 (by decide),
+    ←t 2 (by decide) 4 (by decide),
+    ←t 3 (by decide) 4 (by decide)]
+  have z := dsa.local 3 (by decide) 1 G g
+  have a1 : G dsa.full ≤ 1*log 2 := dhx.full 3 1 G g (fun i => i < 3)
+  unfold fp.cap; exact ⟨fr.book G g,by linarith⟩
+
++ fp.limits (H : db.Old → ℝ) (h : spectral.Point (db.Odata 3 1) H) :
+    fr.Limits (log 2) fp.cap
+      (dhx.edge H 0 1) (dhx.edge H 0 2) (dhx.edge H 0 3) (dhx.edge H 0 4) (dhx.edge H 1 2)
+      (dhx.edge H 1 3) (dhx.edge H 1 4) (dhx.edge H 2 3) (dhx.edge H 2 4) (dhx.edge H 3 4)
+  have z := fp.placement H h
+  have r01 := dhx.reverse 3 1 H h 0 1
+  have r02 := dhx.reverse 3 1 H h 0 2
+  have r03 := dhx.reverse 3 1 H h 0 3
+  have r04 := dhx.reverse 3 1 H h 0 4
+  have r12 := dhx.reverse 3 1 H h 1 2
+  have r13 := dhx.reverse 3 1 H h 1 3
+  have r14 := dhx.reverse 3 1 H h 1 4
+  have r23 := dhx.reverse 3 1 H h 2 3
+  have r24 := dhx.reverse 3 1 H h 2 4
+  have r34 := dhx.reverse 3 1 H h 3 4
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  · obtain ⟨b,t⟩ := z (five.list 2 3 4 0 1) (by decide) (by decide)
+    simp [five.list] at b t; unfold fr.window; constructor <;> linarith
+  · obtain ⟨b,t⟩ := z (five.list 1 3 4 0 2) (by decide) (by decide)
+    simp [five.list] at b t; unfold fr.window; constructor <;> linarith
+  · obtain ⟨b,t⟩ := z (five.list 1 2 4 0 3) (by decide) (by decide)
+    simp [five.list] at b t; unfold fr.window; constructor <;> linarith
+  · obtain ⟨b,t⟩ := z (five.list 1 2 3 0 4) (by decide) (by decide)
+    simp [five.list] at b t; unfold fr.window; constructor <;> linarith
+  · obtain ⟨b,t⟩ := z (five.list 0 3 4 1 2) (by decide) (by decide)
+    simp [five.list] at b t; unfold fr.window; constructor <;> linarith
+  · obtain ⟨b,t⟩ := z (five.list 0 2 4 1 3) (by decide) (by decide)
+    simp [five.list] at b t; unfold fr.window; constructor <;> linarith
+  · obtain ⟨b,t⟩ := z (five.list 0 2 3 1 4) (by decide) (by decide)
+    simp [five.list] at b t; unfold fr.window; constructor <;> linarith
+  · obtain ⟨b,t⟩ := z (five.list 0 1 4 2 3) (by decide) (by decide)
+    simp [five.list] at b t; unfold fr.window; constructor <;> linarith
+  · obtain ⟨b,t⟩ := z (five.list 0 1 3 2 4) (by decide) (by decide)
+    simp [five.list] at b t; unfold fr.window; constructor <;> linarith
+  · obtain ⟨b,t⟩ := z (five.list 0 1 2 3 4) (by decide) (by decide)
+    simp [five.list] at b t; unfold fr.window; constructor <;> linarith
+
++ fp.sound (f g : ℕ → ℕ → ℕ) (t : db.graph_sum_order f g) :
+    db.oldBelow 3 (db.graph5 (fun i => i) f) (db.graph5 (fun i => i) g)
+  apply (db.duality_old 3 1 (by decide) _ _).mpr; intro H h
+  have p := five.prices 3 1 H h (fun i => i) (by decide)
+  unfold db.graph_sum_order at t; unfold db.graph_prices at t; unfold fp.All at t
+  rw [fp.weights.1,fp.weights.2] at t
+  have z := t (dhx.edge H 0 1) (dhx.edge H 0 2) (dhx.edge H 0 3) (dhx.edge H 0 4) (dhx.edge H 1 2)
+      (dhx.edge H 1 3) (dhx.edge H 1 4) (dhx.edge H 2 3) (dhx.edge H 2 4) (dhx.edge H 3 4)
+    ⟨p,fp.limits H h⟩
+  rw [db.graph5_price 3 1 H h,db.graph5_price 3 1 H h (fun i => i) g]; linarith

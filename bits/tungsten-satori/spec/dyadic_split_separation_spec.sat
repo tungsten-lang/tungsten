@@ -1,4 +1,4 @@
-import dyadic_split_separation
+import dyadic.split_separation
 
 + gaptest.square (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata 2 s) H) :
     ∃ i < 4, ∃ j < 4, (2/29)*(s*log 2) <

@@ -1,0 +1,48 @@
+-- The shifted certificate checks that the common scalar
+-- is nonzero. At 27 labels the new partner threshold is 16/19.
+import dyadic.cost_gap
+import dyadic.shifted_exchange
+
+-> xy.overhead (k : ℕ) : ℝ := (k:ℝ)*((k:ℝ)+1)/2+1
+-> xy.test (w : xy.Plan) : Prop := w.k ≠ 8 ∧ xy.check w (xy.overhead w.k)
+
++ xy.estimate (d k : ℕ) (p : 2 ≤ d) (a : 0 < k) (e : k ≠ 8) :
+    xy.cost d k (xy.overhead k)
+  intro V v; unfold xy.overhead; linarith [db.shifted_bound d k p a e V v]
+
++ db.shifted_gap (d : ℕ) (p : 2 ≤ d) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ)
+    (h : spectral.Point (db.Odata d s) H)
+    (v : ℕ → ℕ) (q : ∀ i < 4, v i < d+2) (f : five.Distinct 4 v)
+    (w : xy.Plan) (test : xy.test w)
+    (a : xz.fits w.A (dhx.edge H (v 0) (v 3)+dhx.edge H (v 1) (v 2)) (s*log 2))
+    (b : xz.fits w.B (dhx.edge H (v 2) (v 3)+dhx.edge H (v 0) (v 1)) (s*log 2)) :
+    (w.z:ℝ)*(dhx.edge H (v 0) (v 2)+dhx.edge H (v 1) (v 3)) < (w.N:ℝ)*(s*log 2)
+  have y := test.2.1
+  exact db.cost_gap d p s hs H h v q f w _ (xy.estimate d w.k p (by omega) test.1) test.2 a b
+
+-> xy.whole : xz.Root := xz.Root.mk 1 1 27
+-> xy.square : xy.Plan := xy.Plan.mk 27 xy.whole xy.whole 433 19 35
+
++ xy.balanced : xy.test xy.square
+  decide
+
++ xy.fits (x L : ℝ) (a : x ≤ L) : xz.fits xy.whole x L
+  change ((1:ℕ):ℝ)*x ≤ ((1:ℕ):ℝ)*L; rw [cast_one.real]; linarith
+
++ db.shifted_sum (d : ℕ) (p : 2 ≤ d) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (v : ℕ → ℕ) (q : ∀ i < 4, v i < d+2) (f : five.Distinct 4 v)
+    (a : dhx.edge H (v 0) (v 3)+dhx.edge H (v 1) (v 2) ≤ s*log 2)
+    (b : dhx.edge H (v 2) (v 3)+dhx.edge H (v 0) (v 1) ≤ s*log 2) :
+    19*(dhx.edge H (v 0) (v 2)+dhx.edge H (v 1) (v 3)) < 35*(s*log 2)
+  exact db.shifted_gap d p s hs H h v q f xy.square xy.balanced (xy.fits _ _ a) (xy.fits _ _ b)
+
++ db.shifted_partner (d : ℕ) (p : 2 ≤ d) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (v : ℕ → ℕ) (q : ∀ i < 4, v i < d+2) (f : five.Distinct 4 v)
+    (a : dhx.edge H (v 0) (v 3)+dhx.edge H (v 1) (v 2) ≤ s*log 2)
+    (b : dhx.edge H (v 2) (v 3)+dhx.edge H (v 0) (v 1) ≤ s*log 2)
+    (c : dhx.edge H (v 0) (v 2) = s*log 2) :
+    dhx.edge H (v 1) (v 3) < (16/19)*(s*log 2)
+  have t := db.shifted_sum d p s hs H h v q f a b
+  linarith

@@ -1,4 +1,4 @@
-import finite_diagonal_rigidity
+import finite.diagonal_rigidity
 import walsh
 
 + wrt.loss (m : ℕ) (v : ℕ → ℝ) : fpr.energy m fp.unit v = 0

@@ -1,4 +1,4 @@
-import finite_plane_dimension
+import finite.plane_dimension
 
 + pxt.neither : ¬fci.onto 7 (fbi.map 5 fp.unit) ∧ ¬∃ v, fhn.normal 7 (fbi.map 5 fp.unit) v
   constructor

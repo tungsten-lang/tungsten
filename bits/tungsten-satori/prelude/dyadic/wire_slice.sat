@@ -1,0 +1,58 @@
+-- A word of k blocks with w shared bits per block has a square
+-- identity slice of side (k*2^w)^n. A local row change separates
+-- the block digit from the binary digit at the endpoints.
+import dyadic.wire_ceiling
+
+-> dw.move (L : ℕ) : ds.Route :=
+  ds.Route.mk (fun x => da.end (db.fst x/L) 0 (db.fst x%L))
+    (fun x => da.end (db.fst x/L) 0 (db.fst x%L))
+    (fun _ x => db.pair (db.fst x/L) 0)
+
+-> dw.row (d L i j : ℕ) : ℕ := dt.row d (dw.move L) (dx.row d i j)
+
++ dw.labels (d L i j : ℕ) :
+    db.outA (dw.row d L i j) = da.end (i/L) 0 (i%L) ∧
+    db.outB (dw.row d L i j) = da.end (j/L) 0 (j%L) ∧
+    ∀ s < d, db.out (dw.row d L i j) s = db.pair (j/L) 0
+  have t := db.row_spec d (da.end i 0 0) (da.end j 0 0) (fun _ => db.pair j 0)
+  have a := db.row_spec d ((dw.move L).a (db.outA (dx.row d i j))) ((dw.move L).b (db.outB (dx.row d i j)))
+    (fun s => (dw.move L).q s (db.out (dx.row d i j) s))
+  change db.outA (dw.row d L i j) = (dw.move L).a (db.outA (dx.row d i j)) ∧
+    db.outB (dw.row d L i j) = (dw.move L).b (db.outB (dx.row d i j)) ∧
+    ∀ s < d, db.out (dw.row d L i j) s = (dw.move L).q s (db.out (dx.row d i j) s) at a
+  rw [a.1,a.2.1]
+  refine ⟨?_,?_,?_⟩
+  · unfold dx.row; rw [t.1]
+    change da.end (db.fst (da.end i 0 0)/L) 0 (db.fst (da.end i 0 0)%L) = da.end (i/L) 0 (i%L)
+    unfold da.end; rw [(db.pair_spec _ _).1]
+  · unfold dx.row; rw [t.2.1]
+    change da.end (db.fst (da.end j 0 0)/L) 0 (db.fst (da.end j 0 0)%L) = da.end (j/L) 0 (j%L)
+    unfold da.end; rw [(db.pair_spec _ _).1]
+  · intro s hs; rw [a.2.2 s hs]; unfold dx.row; rw [t.2.2 s hs]
+    change db.pair (db.fst (db.pair j 0)/L) 0 = db.pair (j/L) 0
+    rw [(db.pair_spec _ _).1]
+
++ dw.active (d k w n i j : ℕ) (pk : 0 < k) (hi : i < (k*2^w)^n) (hj : j < (k*2^w)^n) :
+    db.ab_entry d (db.repeat (dw.cell w) k) n (dw.row d (2^(w*n)) i j) = db.bit (i = j)
+  rw [mul_pow.nat,←pow_mul.nat] at hi hj
+  obtain ⟨li,ri⟩ := ds.split _ _ i hi; obtain ⟨lj,rj⟩ := ds.split _ _ j hj
+  set L := 2^(w*n) with e
+  have t := dw.labels d L i j
+  have a : db.za (dw.row d L i j) = i/L ∧ db.ia (dw.row d L i j) = 0 ∧ db.ka (dw.row d L i j) = i%L
+    simp only [db.za,db.ia,db.ka,t.1]; simp only [da.end,(db.pair_spec _ _).1,(db.pair_spec _ _).2]
+  have b : db.zb (dw.row d L i j) = j/L ∧ db.ib (dw.row d L i j) = 0 ∧ db.kb (dw.row d L i j) = j%L
+    simp only [db.zb,db.ib,db.kb,t.2.1]; simp only [da.end,(db.pair_spec _ _).1,(db.pair_spec _ _).2]
+  have u : (dw.cell (w*n)).u = w*n := by rfl
+  have v : (dw.cell (w*n)).v = w*n := by rfl
+  have core : db.core d (dw.cell (w*n)) = (db.identity 1).get d := by rfl
+  unfold db.ab_entry; unfold db.active; unfold db.raw
+  rw [a.1,dw.word k w n (i/L) pk,core]
+  unfold db.test
+  rw [a.1,b.1,a.2.1,b.2.1,a.2.2,b.2.2,db.len_repeat,dw.word k w n (i/L) pk,u,v,←e]
+  by_cases same : i = j
+  · have site : ∀ s < d, db.fst (db.out (dw.row d L i j) s) = i/L ∧ db.snd (db.out (dw.row d L i j) s) < 1
+      intro s hs; rw [t.2.2 s hs,(db.pair_spec _ _).1,(db.pair_spec _ _).2,same]; exact ⟨rfl,by decide⟩
+    rw [if_pos (by exact ⟨⟨by rw [same],li,ri,rj,by decide,by decide,site⟩,by rw [same]⟩)]
+    unfold db.bit; rw [if_pos same]; simp [db.entry,db.identity,db.matrix]
+  · rw [if_neg (by intro bad; apply same; rw [←div_add_mod.nat i L,bad.1.1,bad.2,div_add_mod.nat])]
+    unfold db.bit; rw [if_neg same]

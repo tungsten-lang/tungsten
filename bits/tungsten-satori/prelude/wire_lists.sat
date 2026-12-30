@@ -1,7 +1,7 @@
 -- Compare the dense lists directly, without expanding repeated sums.
 -- Any list defines a polynomial. Only present lists denote old tensors.
 import wire_coefficients
-import dyadic_wire_witness
+import dyadic.wire_witness
 
 -> db.wire_sum (xs : list ℕ) : db.Old := db.wire_expr (db.compile xs)
 

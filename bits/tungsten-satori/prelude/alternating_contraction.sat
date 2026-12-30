@@ -1,7 +1,7 @@
 -- A factorization of x times the alternating kernel. Contract
 -- both input indices while leaving all intermediate entries visible.
 import symmetric_flattening
-import finite_pair_reconstruction
+import finite.pair_reconstruction
 
 -> sfm.matrix (k n : ℕ) (x y : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ) : Prop :=
   ∀ i < k, ∀ j < k, ∀ c < k, ∀ d < k,

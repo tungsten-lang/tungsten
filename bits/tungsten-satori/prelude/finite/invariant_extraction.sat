@@ -1,0 +1,20 @@
+-- Only pairings with outputs of H are used to recover the signs.
+import finite.invariant_signs
+
++ fjb.extract (d n c : ℕ) (l : 3*c < 2*d) (A : ℕ → α) (B : α → α → ℕ → ℝ)
+    (S : α → ℕ → ℝ) (H : α → (ℕ → ℝ) → ℕ → ℝ) (h : fjb.laws d S H)
+    (E : α → Prop) (t : ∀ x, E x → fjb.center d H x) (b : fjb.cover d c S E)
+    (u : α) (id : ∀ i z, finite_l2.dot d (H u (S i)) z = finite_l2.dot d (S i) z)
+    (p : ∀ i < n, ∀ z, finite_l2.dot d (H (A i) (S (A i))) z = finite_l2.dot d (S u) z)
+    (m : ∀ i y x v, finite_l2.dot d (H x v) (B i y) = finite_l2.dot d (H x v) (H i (S y))) :
+    fvc.signs d n A B u
+  obtain ⟨x,e,s,q⟩ := fjb.seed d c l S H h E t u b
+  have a := fjb.first d n A S H h u id p x (t x e)
+  have g : ∀ v y, finite_l2.dot d (H x v) (B u y) = finite_l2.dot d (H x v) (S y)
+    intro v y; rw [m,finite_l2.dot_comm,id,finite_l2.dot_comm]
+  have f : finite_l2.dot d (H x (S x)) (B u u) ≠ 0
+    rw [g,h.1 x,finite_l2.dot_comm,h.2.1 x u,id]; exact s
+  obtain ⟨v,j,_,r⟩ := fjb.common d H h.1 x q (t x e) n A (B u u) (S x) f a n (by omega)
+  refine ⟨fdj.scale (1/finite_l2.dot d (H x v) (B u u)) (H x v),by rw [fdj.left,mul_div_cancel.real _ _ j],?_⟩
+  intro i hi; obtain ⟨z,y,k⟩ := r i hi
+  refine ⟨z,y,?_⟩; intro w; rw [fdj.left,fdj.left,g v w,m (A i) w,k (S w)]; ring

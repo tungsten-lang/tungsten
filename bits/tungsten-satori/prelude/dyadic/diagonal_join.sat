@@ -1,0 +1,55 @@
+-- A diagonal labelled by k symbols occupies any chosen set of
+-- sites. With one common active site two diagonals can be joined
+-- on the union, keeping the symbol on any requested subset.
+import dyadic.exact_map
+
+-> dj.label (P : ℕ → Prop) (i s : ℕ) : ℕ := if P s then i else 0
+
+-> dj.diag (k : ℕ) (P : ℕ → Prop) : da.Form :=
+  da.Form.mk (fun F => ∑ i < k, F (dj.label P i))
+
++ dj.finite (k : ℕ) (P : ℕ → Prop) : da.Finite (dj.diag k P)
+  exact ⟨k,0,fun _ => 1,dj.label P,by intro i; exact da.one 0,by intro F; simp [dj.diag]⟩
+
+-> dj.allowed (P Q R : ℕ → Prop) (s i j : ℕ) : Prop :=
+  ∃ a : ℕ, j = db.pair (dj.label P a s) (dj.label Q a s) ∧ i = dj.label R a s
+
++ dj.read (n : ℕ) (P Q R : ℕ → Prop) (shared : ∃ s < n, P s ∧ Q s)
+    (keep : ∀ s < n, R s → P s ∨ Q s) (x : ℕ → ℕ) (a b : ℕ) :
+    (∀ s < n, dj.allowed P Q R s (x s) (da.pair (dj.label P a) (dj.label Q b) s)) ↔
+      a = b ∧ ∀ s < n, x s = dj.label R a s
+  constructor
+  · intro f
+    have eq : a = b
+      obtain ⟨s,hs,p,q⟩ := shared
+      obtain ⟨u,e,r⟩ := f s hs
+      simp only [da.pair,dj.label,if_pos p,if_pos q] at e
+      have t := db.injective _ _ _ _ e
+      rw [t.1,t.2]
+    rw [←eq] at f
+    refine ⟨eq,?_⟩; intro s hs
+    obtain ⟨u,e,r⟩ := f s hs
+    by_cases h : R s
+    · unfold da.pair at e; have t := db.injective _ _ _ _ e
+      obtain p | q := keep s hs h
+      · have z := t.1; simp only [dj.label,if_pos p] at z; rw [z,r]
+      · have z := t.2; simp only [dj.label,if_pos q] at z; rw [z,r]
+    · simp only [r,dj.label,if_neg h]
+  · intro f s hs; rw [←f.1]; exact ⟨a,rfl,f.2 s hs⟩
+
++ dj.join (n k : ℕ) (P Q R : ℕ → Prop) (shared : ∃ s < n, P s ∧ Q s)
+    (keep : ∀ s < n, R s → P s ∨ Q s) :
+    da.Exact n 0 (dj.diag k R) (da.product (dj.diag k P) (dj.diag k Q))
+  refine ⟨fun s i j => db.bit (dj.allowed P Q R s i j),by intro s i j; exact db.bit_height _ _,?_⟩
+  intro x; simp [da.act,da.product,dj.diag,da.value,da.prod_bit]
+  apply sum_below.congr; intro i hi
+  apply dr.single k i _ _ hi
+  · rw [dj.read n P Q R shared keep]; simp
+  · intro j hj ne
+    rw [dj.read n P Q R shared keep]; unfold db.bit
+    apply if_neg; intro e; exact ne e.1.symm
+
++ dj.below (n k : ℕ) (P Q R : ℕ → Prop) (shared : ∃ s < n, P s ∧ Q s)
+    (keep : ∀ s < n, R s → P s ∨ Q s) :
+    da.Order n (dj.diag k R) (da.product (dj.diag k P) (dj.diag k Q))
+  exact da.exact_order n 0 _ _ (dj.finite k R) (da.finite_product _ _ (dj.finite k P) (dj.finite k Q)) (dj.join n k P Q R shared keep)

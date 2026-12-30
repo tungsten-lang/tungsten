@@ -1,0 +1,57 @@
+-- If the central images contain the common kernel of c tests
+-- and 3c < 2d, one central parameter kills all commutators.
+import finite.invariant_image
+
+-> fjb.cover (d c : ℕ) (S : α → ℕ → ℝ) (E : α → Prop) : Prop :=
+  ∃ U, ∀ z, fbi.orth d c U z → ∃ x, E x ∧ ∀ v, finite_l2.dot d v z = finite_l2.dot d v (S x)
+
++ fjb.covered (d c : ℕ) (F G : α → ℕ → ℝ) (a : ℝ) (b : fvc.large d c F G a) :
+    fjb.cover d c (fvc.avg d F G a) (fva.side d F G a)
+  obtain ⟨U,t⟩ := b
+  refine ⟨U,?_⟩; intro z l
+  obtain ⟨x,e,q⟩ := t z l
+  refine ⟨x,e,?_⟩; intro v
+  rw [q,finite_l2.dot_comm d v (fvc.avg d F G a x),fvc.same d _ _ a x e,finite_l2.dot_comm]
+
+-> fjb.com (H : α → (ℕ → ℝ) → ℕ → ℝ) (D : (ℕ → ℝ) → ℕ → ℝ) : Prop :=
+  ∃ i j, D = fpl.com H i j
+
++ fjb.skew (d : ℕ) (H : α → (ℕ → ℝ) → ℕ → ℝ) (h : fjb.adj d H)
+    (E : α → Prop) (t : ∀ x, E x → fjb.center d H x)
+    (D : (ℕ → ℝ) → ℕ → ℝ) (q : fjb.com H D) : fsk.skew d E H D
+  obtain ⟨i,j,b⟩ := q
+  intro x e y f u v
+  rw [b,finite_l2.dot_comm,fjb.move d H h y (t y f),fjb.move d H h x (t x e),
+    fpl.com,fpl.sub,fpl.sub,h i,h j (H i (H y v)),h i (H j (H x u)),h j (H i (H x u)),
+    finite_l2.dot_comm d (H j (H y v)),finite_l2.dot_comm d (H i (H y v))]; ring
+
++ fjb.seed (d c : ℕ) (l : 3*c < 2*d) (S : α → ℕ → ℝ) (H : α → (ℕ → ℝ) → ℕ → ℝ)
+    (h : fjb.laws d S H) (E : α → Prop) (t : ∀ x, E x → fjb.center d H x)
+    (a : α) (b : fjb.cover d c S E) :
+    ∃ x, E x ∧ finite_l2.dot d (S x) (S x) ≠ 0 ∧ ∀ v, fjb.quiet d H (H x v)
+  obtain ⟨U,g⟩ := b
+  have p : fcm.mixed d S E H (fun _ => True)
+    constructor
+    · intro u r v; obtain ⟨w,f⟩ := h.2.2 u v
+      exact ⟨w,by intro x e; exact f x⟩
+    intro x e y f u q v r
+    rw [h.1 x,finite_l2.dot_comm,t x e y v,finite_l2.dot_comm,←h.1 y]
+  have j : ∀ x, E x → ∀ D, fjb.com H D → ∀ u, fcm.support d c U (H x (D u))
+    intro x e D r v z w
+    obtain ⟨i,k,q⟩ := r
+    obtain ⟨y,f,m⟩ := g z w
+    rw [q,fjb.move d H h.1 x (t x e),m]
+    exact fjb.orth d H h.1 i k (H x v) _ (fjb.central d S H h y (t y f))
+  obtain ⟨m,y,P,k⟩ := fsk.compress d S E H (fjb.com H) p (fjb.skew d H h.1 E t)
+    (fpl.com H a a) (by exact ⟨a,a,rfl⟩) (S a) c U j
+  obtain ⟨z,i,r,hi,n⟩ := fbi.kernel d (c+m) (by omega) (fbi.stack c U P)
+  obtain ⟨v,q⟩ := flr.stack d c m U P z r
+  obtain ⟨x,e,f⟩ := g z v
+  have r0 : fbi.orth d m P (S x) := by intro i0 j0; rw [←f]; exact q i0 j0
+  refine ⟨x,e,?_,?_⟩
+  · intro z0
+    have m0 : finite_l2.dot d z z = 0 := by rw [f,finite_l2.dot_comm,f (S x),z0]
+    exact n (fsq.norm_zero d z m0 i hi)
+  intro u i0 j0 w
+  have eq := k x e r0 (fpl.com H i0 j0) (by exact ⟨i0,j0,rfl⟩) u w
+  rw [fjb.move d H h.1 x (t x e),fpl.com,fpl.sub] at eq; linarith

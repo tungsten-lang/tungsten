@@ -1,6 +1,6 @@
 -- For a recognized rule the directions never change. Increasing
 -- arity can add the origin and lengthen the two axial rays.
-import dyadic_rule_arity
+import dyadic.rule_arity
 
 + mr.at_origin (d : ℕ) (f : qp.Rule) (k : mr.ready f) :
     mr.rule d f pg_some ↔ mr.rule 0 f pg_some ∨ (d ≠ 0 ∧ mr.test 0 0 f)

@@ -1,5 +1,5 @@
-import graph47_normal_sample
-import graph47_compact_sample
+import graph47.normal_sample
+import graph47.compact_sample
 
 + nqt.bits : 44*(894+165-44) = 44660 ∧ 44660+6+44*(10+8)+18*9 = 45620 ∧ 45664-45620 = 44
   decide

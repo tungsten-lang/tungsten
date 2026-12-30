@@ -1,0 +1,38 @@
+-- Successive sign choices keep the square identities on the chosen vector.
+import finite.invariant_squares
+
++ fjb.pass (d : ℕ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fjb.adj d T)
+    (x : α) (l : ∀ v, fjb.quiet d T (T x v)) (u : ℕ → ℝ) (i j : α)
+    (s : ℝ) (g : fpl.eigen d T j (T x u) s) (z : ℕ → ℝ) :
+    finite_l2.dot d (T i (T x u)) (T j z) = s*finite_l2.dot d (T i (T x u)) z
+  rw [←h j,l u j i,h i,
+    h j,g (T i z),h i (T x u) z]
+
++ fjb.common (d : ℕ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fjb.adj d T)
+    (x : α) (l : ∀ v, fjb.quiet d T (T x v)) (a0 : fjb.center d T x)
+    (n : ℕ) (A : ℕ → α)
+    (e u : ℕ → ℝ) (p : finite_l2.dot d (T x u) e ≠ 0)
+    (b : fjb.squares d n A T (T x u))
+    (m : ℕ) (t : m ≤ n) :
+    ∃ w, finite_l2.dot d (T x w) e ≠ 0 ∧ fjb.squares d n A T (T x w) ∧ ∀ i < m, ∃ s, s*s = 1 ∧ fpl.eigen d T (A i) (T x w) s
+  induction m with t m ih t
+  · exact ⟨u,p,b,by intro i hi; omega⟩
+  obtain ⟨w,q,sq,f⟩ := ih (by omega)
+  obtain ⟨c,a,r⟩ := fci.choose d (T x w) (T (A m) (T x w)) e q
+  let y := fun i => w i-c*T (A m) w i
+  have g : ∀ z, finite_l2.dot d (T x y) z = finite_l2.dot d (T x w) z-c*finite_l2.dot d (T (A m) (T x w)) z
+    intro z; rw [y_def,h x,fp.subtract,←h x w,
+      ←h x (T (A m) w),a0 (A m) w]
+  rw [fp.subtract] at r
+  refine ⟨y,by rw [g]; exact r,?_,?_⟩
+  · intro i hi z
+    have t0 := fjb.next d n A T h x a0 l w sq (A m)
+    rw [h (A i),h (A i),g,g z,←h (A i),←h (A i),sq i hi,←h (A i),←h (A i),t0 i hi]
+  intro i hi; by_cases h0 : i = m
+  · rw [h0]; refine ⟨-c,by linarith,?_⟩
+    intro z; rw [g,g z,←h (A m) (T (A m) (T x w)),sq m (by omega),
+      ←h (A m) (T x w)]
+    linear_combination -(finite_l2.dot d (T (A m) (T x w)) z)*a
+  obtain ⟨s,v,k⟩ := f i (by omega)
+  refine ⟨s,v,?_⟩
+  intro z; rw [g,g z,k z,fjb.pass d T h x l w (A m) (A i) s k z]; ring

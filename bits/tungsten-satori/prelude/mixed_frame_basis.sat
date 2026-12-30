@@ -1,7 +1,7 @@
 -- For each index i use a mixed test with first argument B_i
 -- and second argument the image of B_i under the A frame operator.
 import mixed_frame_contraction
-import finite_schur_span
+import finite.schur_span
 
 -> mxf.tests (k n : ℕ) (A B : ℕ → ℕ → ℝ) (i : ℕ) : ℕ → ℝ :=
   mxf.mix k A B (B i) (fop.act k n A (B i))

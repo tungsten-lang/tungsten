@@ -1,5 +1,5 @@
-import dyadic_wire_decision
-import dyadic_wire_limit
+import dyadic.wire_decision
+import dyadic.wire_limit
 import interval_ties
 
 -> min_test.x : sc.Expr := sc_arg 0

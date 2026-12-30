@@ -1,0 +1,31 @@
+-- Remove the common normal. Either a sign functional already
+-- exists, or the other sign leaves room for the Jacobi extension.
+import finite.skew_span
+
++ fja.thin (k n d c l : ℕ) (nz : 0 < k) (size : c ≤ l+l+1)
+    (room : 3*(c+c+(l+1)) < 2*d) (extra : 2*(c+c+(l+1)+2)+c+2 < 2*d)
+    (A : ℕ → ℕ → ℝ) (r : flr.detect k n A) (M : ℕ → ℕ → ℕ → ℝ)
+    (p : ∀ i < d, smq.sym (M i)) (g : fbt.cross k d M)
+    (L : ℕ → (ℕ → ℝ) → ℕ → ℝ) (e : L = fun i => fbt.B k M (A i))
+    (t : fhn.tests d n L A)
+    (o : ∀ i < n, ∀ j < n, ∀ w, finite_l2.dot d w (L i (A i)) = finite_l2.dot d w (L j (A j)))
+    (R : ∀ i < n, fcm.range d (c+1) (L i)) (i j : ℕ) (hi : i < n) (hj : j < n)
+    (b : fxt.thin d (L i) (L j)) (z : ℕ → ℝ) (j0 : fpl.normal d (L i) z)
+    (v : fhn.active d z (L j)) (joint : fpl.joint d (L i) (L j)) :
+    fvc.signs d n A (fbt.B k M) (A i)
+  obtain ⟨w,q,h⟩ := fxt.unit d _ _ joint
+  obtain ⟨a,s,y⟩ := fva.restrict k n d nz A r M p g L e t o i j hi hj b z j0 v w q.2.1 q.2.2 h
+  have test := t.1 i hi
+  rw [e] at test R o b q
+  have sp := fva.span k d nz (fbt.rows k M (A i)) (fbt.rows k M (A j)) b w q.2.1 q.2.2 h
+  obtain ⟨S,T,m⟩ := fvc.build k n d M p g A (A i) (A j) w a s (test j hj) test sp q.2.1 q.2.2 y
+  by_contra bad
+  have z0 := fvc.bound d n c l size A _ _ _ a S T m (test j hj) s (R i hi) w h q.2.1 q.2.2 bad
+  have u := fvc.opposite k d c l (fbt.rows k M (A i)) (fbt.B k M (A i)) (fbt.B k M (A j))
+    (by rw [fbt.B]) a S m.1 (test j hj) s m.2.1 (R i hi) (R j hj) w h q.2.1 q.2.2 z0
+  have v0 := fvc.residual k n d c (c+c+(l+1)) 2 extra A M p g (A i) (A j) w q.2.1 q.2.2 h
+    (test j hj) test b sp (-a) (by linarith) u (R i hi) bad
+  have minor := fvc.rank k n d 2 A r M p (A i) (A j) w (-a) test v0
+  apply bad
+  exact (fja.signs k n d (c+c+(l+1)) 3 nz room (by decide) A M p g (A i) (A j) w q.2.1 q.2.2
+    h (test j hj) b a s y u minor (by intro x hx; exact o x hx i hi))

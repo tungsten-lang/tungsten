@@ -1,4 +1,4 @@
-import finite_frame_rigidity
+import finite.frame_rigidity
 
 + tjq.pair_unique (u v x : ℕ → ℝ) (h : fqm.data 2 3 2 (fqm.append_pair 1 (fun i j => 1) u v))
     (p : finite_l2.dot 2 x x = 2) :

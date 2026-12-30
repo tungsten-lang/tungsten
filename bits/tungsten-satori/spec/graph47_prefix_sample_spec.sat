@@ -1,4 +1,4 @@
-import graph47_prefix_sample
+import graph47.prefix_sample
 
 + tjq.budget : (44:ℝ)*(912+165-44) = 45452
   decide

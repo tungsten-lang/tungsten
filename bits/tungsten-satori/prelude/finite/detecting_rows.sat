@@ -1,0 +1,32 @@
+-- Count independent tests by successively imposing orthogonality.
+import finite.selected_basis
+import finite.triangular_pairing
+
+-> flr.detect (n m : ℕ) (P : ℕ → ℕ → ℝ) : Prop :=
+  ∀ z, fbi.orth n m P z → ∀ i < n, z i = 0
+
++ flr.bound (n m : ℕ) (P : ℕ → ℕ → ℝ) (p : flr.detect n m P) : n ≤ m
+  by_contra t; obtain ⟨z,i,h,a,g⟩ := fbi.kernel n m (by omega) P
+  exact g (p z h i a)
+
++ flr.stack (n m l : ℕ) (P Q : ℕ → ℕ → ℝ) (z : ℕ → ℝ)
+    (h : fbi.orth n (m+l) (fbi.stack m P Q) z) : fbi.orth n m P z ∧ fbi.orth n l Q z
+  constructor
+  · intro i hi; have f := h i (by omega); rw [fbi.stack,if_pos hi] at f; exact f
+  · intro i hi; have f := h (m+i) (by omega)
+    have r : m+i-m = i := by omega
+    rw [fbi.stack,if_neg (by omega),r] at f; exact f
+
++ flr.more (n m : ℕ) (P : ℕ → ℕ → ℝ) (a z : ℕ → ℝ)
+    (h : fbi.orth n (m+1) (fbi.more m P a) z) : fbi.orth n m P z ∧ finite_l2.dot n a z = 0
+  constructor
+  · intro i hi; have f := h i (by omega); rw [fbi.more,if_neg (by omega)] at f; exact f
+  · have f := h m (by omega); rw [fbi.more] at f; exact f
+
++ flr.zero (n : ℕ) (u z : ℕ → ℝ) (h : ∀ i < n, z i = 0) :
+    finite_l2.dot n u z = 0
+  apply sum_below.eq_zero.real; intro i hi; rw [h i hi]; ring
+
++ flr.span (n m : ℕ) (P : ℕ → ℕ → ℝ) (h : flr.detect n m P) (z : ℕ → ℝ)
+    (p : fbi.orth n m P z) (u : ℕ → ℝ) : finite_l2.dot n u z = 0
+  exact flr.zero n u z (h z p)

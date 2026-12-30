@@ -1,4 +1,4 @@
-import finite_gram_transport
+import finite.gram_transport
 
 -- An asymmetric family makes the order of the contractions visible.
 -> ovt.maps (i j l : ℕ) : ℝ :=

@@ -1,0 +1,48 @@
+-- For independent unpinned supports, a single computed separating
+-- cut and the singleton cuts certify every comparison.
+import dyadic.switch_cost
+
++ dhx.toggle_cost (a b u v : ℕ → ℕ) (M : ℕ → Prop) (i : ℕ) :
+    dh.crossing a b u v (dhx.toggle (dh.side a b u v) M) i =
+      min (a i+v i) (b i+u i)+(if M i then dhx.gap a b u v i else 0)
+  unfold dh.crossing; unfold dhx.toggle; unfold dhx.gap; unfold dh.side
+  by_cases p : a i+v i ≤ b i+u i
+  · rw [min_eq_left.nat _ _ p]; by_cases t : M i <;> simp [p,t] <;> omega
+  · rw [min_eq_right.nat (a i+v i) (b i+u i) (by omega)]
+    by_cases t : M i <;> simp [p,t] <;> omega
+
++ dhx.moved_limit (d : ℕ) (a b : ℕ → ℕ) (u v : ℕ → ℕ) (n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) :
+    (∑ i < d, dh.crossing a b u v (dhx.move d n P c (dh.side a b u v) (dhx.gap a b u v)) i) =
+      dh.limit d a b u v + dhx.changes d n P c (dh.side a b u v) (dhx.gap a b u v)
+  unfold dh.limit; unfold dhx.changes; rw [←sum_add.nat]
+  apply sum_below.congr; intro i hi; unfold dhx.move; exact dhx.toggle_cost a b u v _ i
+
++ dhx.moved_budget (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (w : dhx.family d n P) (sep : db.independent_requests d n P)
+    (ok : dhx.enough d a b k u v t n P c (dhx.move d n P c (dh.side a b u v) (dhx.gap a b u v))) :
+    dhx.budget d a b k u v t n P c
+  have e := (dh.split_shift d a b k u v t n
+    (fun j => if db.crosses d (dhx.side d (dhx.move d n P c (dh.side a b u v) (dhx.gap a b u v))) (P j) then c j else 0) (dhx.move d n P c (dh.side a b u v) (dhx.gap a b u v))).mp ok
+  rw [dhx.moved_limit] at e; unfold dh.need at e
+  have y := dhx.recovery d n P c (dh.side a b u v) (dhx.gap a b u v) w sep; unfold dhx.toll at y
+  unfold dhx.budget; unfold dh.need; omega
+
++ db.hyperfan_exact (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (w : dhx.family d n P) (sep : db.independent_requests d n P) :
+    db.oldBelow d (db.hyperfan d u v t n P c) (db.fan d a b k) ↔
+      dhx.local d a b u v n P c ∧ dhx.budget d a b k u v t n P c
+  constructor
+  · intro ok; obtain ⟨x,y⟩ := db.hyperfan_necessary d a b k u v t n P c w ok
+    exact ⟨x,dhx.moved_budget d a b k u v t n P c w sep (y _)⟩
+  · intro h; exact db.hyperfan_sufficient d a b k u v t n P c h.1 (dhx.independent_fits d n P c (dh.side a b u v) (dhx.gap a b u v) sep) h.2
+
++ db.hyperfan_cuts (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (w : dhx.family d n P) (sep : db.independent_requests d n P) :
+    db.oldBelow d (db.hyperfan d u v t n P c) (db.fan d a b k) ↔
+      dhx.local d a b u v n P c ∧ dhx.enough d a b k u v t n P c (dhx.move d n P c (dh.side a b u v) (dhx.gap a b u v))
+  constructor
+  · intro ok; obtain ⟨x,y⟩ := db.hyperfan_necessary d a b k u v t n P c w ok
+    exact ⟨x,y _⟩
+  · intro h; apply (db.hyperfan_exact d a b k u v t n P c w sep).mpr
+    exact ⟨h.1,dhx.moved_budget d a b k u v t n P c w sep h.2⟩

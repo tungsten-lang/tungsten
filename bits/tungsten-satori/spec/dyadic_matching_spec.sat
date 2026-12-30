@@ -1,5 +1,5 @@
 -- Exchange, collapse, and the strict gap include idle coordinates.
-import dyadic_chord_gap
+import dyadic.chord_gap
 
 + xws.binary : db.oldBelow 2 (xw.lines 2 2 3) (xw.source 2)
   exact db.matching_exchange 2 2 (by decide) (by decide)

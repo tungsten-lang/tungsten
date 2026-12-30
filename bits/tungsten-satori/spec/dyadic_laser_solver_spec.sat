@@ -1,7 +1,7 @@
 -- Selection, arithmetic thresholds and checked comparisons.
-import dyadic_laser_solver
-import dyadic_graph_laser_solver
-import dyadic_laser_excess
+import dyadic.laser_solver
+import dyadic.graph_laser_solver
+import dyadic.laser_excess
 
 + lsp.dot : linw.dot 3 4 3 5 27 = 8
   decide

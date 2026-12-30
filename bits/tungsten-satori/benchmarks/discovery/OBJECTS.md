@@ -8,7 +8,7 @@ importing the Frey curve definition or the conditional reduction.
 
 ## From an observable to an object
 
-[AuxiliaryObjects](../../lib/auxiliary.w) reads checked simplification
+[AuxiliaryObjects](../../lib/discovery/auxiliary.w) reads checked simplification
 rules of the form `obs (build u v w) = P(u,v,w)`. It matches a goal
 `obs E = D` and tries to construct E. The same algorithm handles two
 parameters. In the [focused spec](../../spec/auxiliary_spec.w) the
@@ -39,7 +39,7 @@ whole equation.
 
 ## Inventing a bridge
 
-[Bridge search](../../lib/discovery_bridges.w) works from local facts and
+[Bridge search](../../lib/discovery/discovery_bridges.w) works from local facts and
 universally quantified implications. For example, start with P(a) and
 rules sending P(x) to Q(f(x)), Q(y) to R(g(y)) and R(z) to S(h(z)).
 A final implication S(t) → done leaves t unconstrained by the goal.
@@ -50,7 +50,7 @@ When the requested object is a function, search opens its binders in a
 private context, uses its input conditions to generate terms, and closes
 the result over those arguments. One [example](bridges.sat) synthesizes
 `fun a => fun b => project (join a b)` from two independent predicates.
-For a partially specified equation, [discovery](../../lib/discovery.w)
+For a partially specified equation, [discovery](../../lib/discovery/discovery.w)
 can instead fit the known side to a library identity, then match its
 instantiated opposite side against the missing operation. The proposed
 operation may refer only to variables already in scope at the existential.
@@ -65,7 +65,7 @@ on different inputs and a missing condition on a proposed map.
 
 ## Discovering a symmetry
 
-[Symmetry search](../../lib/symmetry.w) tries invertible rational linear
+[Symmetry search](../../lib/discovery/symmetry.w) tries invertible rational linear
 maps on two or three coordinates over ℚ or ℝ, followed by affine maps.
 Each output component is one row with unknown coefficients. For every
 universal equation it expands the polynomial difference and groups
@@ -157,7 +157,7 @@ the brackets treated as independent scalars, plus the number of desired
 factors. Variables are ordered by i, then j. For example the five-point
 inputs a,b,c,d,e,r stand for [21],[31],[41],[32],[42],[43].
 
-[SeparatedProduct](../../lib/separated_product.w) infers which variables
+[SeparatedProduct](../../lib/discovery/separated_product.w) infers which variables
 belong together from which ones occur in the same monomial. It recovers
 the coefficients by changing one variable of a seed monomial at a time.
 It tries cyclic permutations for side conditions that label the factors.
@@ -176,7 +176,7 @@ the merged factor [r,p+q] and asks for the unknown K in
 
     [r,p][r+p,q] − [r,q][r+q,p] = K(p,q) [r,p+q].
 
-[Polynomial division](../../lib/coordinates.w) infers K(p,q) = [p,q].
+[Polynomial division](../../lib/discovery/coordinates.w) infers K(p,q) = [p,q].
 The runner checks a separate three-input identity on the returned K,
 
     K(p,q) K(p+q,s) + K(q,s) K(q+s,p) + K(s,p) K(s+p,q) = 0.
@@ -222,7 +222,7 @@ statements or hints. Each definition has three ordered blocks of real
 coordinates, r, p and q. The search has a specific model for an exchange.
 Inserting p multiplies the running product by an unknown alternating
 bilinear form B(r,p) and updates the state to r + d p. The input is the
-difference E of the weights of the paths p,q and q,p. The [implementation](../../lib/exchange_discovery.w)
+difference E of the weights of the paths p,q and q,p. The [implementation](../../lib/discovery/exchange_discovery.w)
 searches over exact rational coefficients, two to four coordinates per
 block and nonzero forms. It limits the normalized input to 288 monomials
 and bounds expansion before normalization.

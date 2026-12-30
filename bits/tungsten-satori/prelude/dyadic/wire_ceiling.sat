@@ -1,0 +1,72 @@
+-- The binary wire is a restriction of the two-slot diagonal.
+-- Keep its slot at the two ends, ignoring it elsewhere.
+import dyadic.spectral_point
+
+-> dw.cell (w : ℕ) : db.Cell := db.Cell.mk [] [] w w
+
++ dw.word (k w n z : ℕ) (pk : 0 < k) :
+    db.at (db.repeat (dw.cell w) k) n z = dw.cell (w*n)
+  unfold db.at; rw [db.word_repeat _ _ k pk n z]
+  induction n with n ih
+  · rw [mul_zero.nat]; rfl
+  · rw [succ_eq_add_one.nat]; simp only [db.repeat,db.fuse,ih]
+    simp [db.cell_mul,dw.cell,append]; ring
+
+-> dw.match (d r z : ℕ) : Prop :=
+  db.zeros d r ∧ (db.za r = 0 ∧ db.ia r = 0 ∧ db.ka r = z) ∧
+    (db.zb r = 0 ∧ db.ib r = 0 ∧ db.kb r = z)
+
++ dw.entry (d n r : ℕ) : db.ab_entry d [db.binary] n r =
+    db.bit (db.ka r < 2^n ∧ dw.match d r (db.ka r))
+  have test : db.active d [db.binary] n r ↔
+      db.za r = db.zb r ∧ db.za r < 1 ∧ db.ka r < 2^n ∧ db.kb r < 2^n ∧
+      db.ia r < 1 ∧ db.ib r < 1 ∧
+      (∀ s < d, db.fst (db.out r s) = db.za r ∧ db.snd (db.out r s) < 1)
+    unfold db.active; unfold db.test; rw [db.at_binary,dr.one]
+    simp [db.core,db.dense,db.identity,db.matrix]
+  have eq : db.active d [db.binary] n r ∧ db.ka r = db.kb r ↔
+      db.ka r < 2^n ∧ dw.match d r (db.ka r)
+    rw [test]; unfold dw.match; constructor
+    · intro p; obtain ⟨a,b,c,e,f,g,q⟩ := p.1
+      refine ⟨c,?_,⟨by omega,by omega⟩,⟨by omega,by omega,by omega⟩⟩
+      intro s hs; have t := q s hs; unfold db.zero_site; constructor <;> omega
+    · intro p; obtain ⟨c,q,l,b,g,e⟩ := p; obtain ⟨a,f⟩ := l
+      refine ⟨⟨by omega,by omega,c,by omega,by omega,by omega,?_⟩,by omega⟩
+      intro s hs; obtain ⟨u,w⟩ := q s hs; constructor <;> omega
+  unfold db.ab_entry; unfold db.bit; rw [eq]
+  by_cases hit : db.ka r < 2^n ∧ dw.match d r (db.ka r)
+  · rw [if_pos hit,if_pos hit]; unfold db.raw
+    rw [db.at_binary,hit.2.2.1.2.1,hit.2.2.2.2.1]
+    simp [db.core,db.dense,db.entry,db.identity,db.matrix]
+  · rw [if_neg hit,if_neg hit]
+
+-> dw.end (x z a i : ℕ) : ℝ :=
+  db.bit (db.fst x = 0 ∧ db.fst (db.snd x) = 0 ∧ db.snd (db.snd x) = z)
+
++ dw.select (d n r : ℕ) :
+    db.closed_eval d (db.at (db.repeat db.unit 2) n) (2^n) db.keep dw.end dw.end r =
+      db.ab_entry d [db.binary] n r
+  have e : ∀ z, db.at (db.repeat db.unit 2) n z = db.unit := by intro z; exact dr.at_diagonal 2 n z (by decide)
+  have core : db.core d db.unit = (db.identity 1).get d := by rfl
+  have row : ((db.identity 1).get d).rows = 1 := by rfl
+  have col : ((db.identity 1).get d).cols = 1 := by rfl
+  have u : (2 : ℕ)^db.unit.u = 1 := by rfl
+  unfold db.closed_eval; simp only [e,core,row,col,u,dr.one_sum,db.keep_coeff,dw.end,mul_assoc.real,db.bit_mul]
+  change (∑ z < 2^n, db.bit (dw.match d r z)) = db.ab_entry d [db.binary] n r
+  rw [dw.entry]; unfold db.bit
+  by_cases a : db.ka r < 2^n
+  · apply dr.single _ (db.ka r) _ _ a
+    · by_cases p : dw.match d r (db.ka r) <;> simp [a,p]
+    · intro z hz ne; apply if_neg; intro p; exact ne p.2.1.2.2.symm
+  · rw [if_neg (by intro p; exact a p.1)]
+    apply sum_below.eq_zero.real; intro z hz; apply if_neg; intro p
+    have t := p.2.1.2.2; omega
+
++ db.wire_upper (d : ℕ) : db.oldBelow d db.wire (sc.num db.old 2)
+  have rep : db.represents db.wire [db.binary] := by exact ⟨rfl,by simp [all,db.binary]⟩
+  refine ⟨[db.binary],db.repeat db.unit 2,rep,dx.rep 2 (by decide),?_⟩
+  intro eps pe c pc; refine ⟨0,0,?_⟩; intro n hn
+  refine ⟨1,by decide,dr.budget eps pe n,db.keep,dw.end,dw.end,?_,?_,?_⟩
+  · intro s r z a; exact db.bit_height _ _
+  · intro r z a i; exact ⟨db.bit_height _ _,db.bit_height _ _⟩
+  · intro r; rw [one_mul.nat,db.len_repeat,dw.select]; exact dr.exact _ _

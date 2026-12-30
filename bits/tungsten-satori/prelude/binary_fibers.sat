@@ -1,7 +1,7 @@
 -- For a b-bit observation of a binary string, at most b positions
 -- cannot be the first place of disagreement within some fiber.
 -- The order of inspection is arbitrary and may even have ties.
-import dyadic_capacity
+import dyadic.capacity
 import slice_rectangles
 
 -> bf.short (b : ℕ) (f : ℕ → ℕ) : Prop := ∀ x, f x < 2^b

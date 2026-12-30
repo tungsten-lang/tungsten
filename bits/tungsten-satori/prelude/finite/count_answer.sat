@@ -1,0 +1,60 @@
+-- A partial counter distinguishes an empty set from an
+-- infinite one, and reports unresolved cells separately.
+import finite.count_unique
+
+inductive fc.Answer | fc_exact (n : ℝ) | fc_infinite | fc_more
+
+-> fc.correct (P : α → Prop) : fc.Answer → Prop
+  | fc_exact n => fc.size P n
+  | fc_infinite => ¬set.finite P
+  | fc_more => True
+
+-> fc.done : fc.Answer → Prop
+  | fc_exact n => True
+  | fc_infinite => True
+  | fc_more => False
+
++ fc.transfer (P Q : α → Prop) (a : fc.Answer) (e : ∀ x, P x ↔ Q x) (u : fc.correct P a) : fc.correct Q a
+  cases a with n
+  · exact fc.change P Q n e u
+  · change ¬set.finite P at u; change ¬set.finite Q
+    intro v; exact u (set.finite_mono P Q (by intro x; exact (e x).mp) v)
+  · trivial
+
++ fc.exact_iff (P : α → Prop) (a : fc.Answer) (w : fc.correct P a) (d : fc.done a) (n : ℝ) :
+    a = fc_exact n ↔ fc.size P n
+  constructor
+  · intro e; rw [e] at w; exact w
+  · intro v; cases a with m
+    · rw [fc.unique P m n w v]
+    · exfalso; change ¬set.finite P at w; exact w (fc.finite P n v)
+    · exfalso; exact d
+
++ fc.infinite_iff (P : α → Prop) (a : fc.Answer) (w : fc.correct P a) (d : fc.done a) :
+    a = fc_infinite ↔ ¬set.finite P
+  constructor
+  · intro e; rw [e] at w; exact w
+  · intro v; cases a with m
+    · exfalso; exact v (fc.finite P m w)
+    · rfl
+    · exfalso; exact d
+
++ fc.same (P : α → Prop) (a b : fc.Answer) (u : fc.correct P a) (v : fc.correct P b)
+    (i : fc.done a) (j : fc.done b) : a = b
+  cases b with n
+  · exact (fc.exact_iff P a u i n).mpr v
+  · exact (fc.infinite_iff P a u i).mpr v
+  · exfalso; exact j
+
++ fc.one_iff (P : α → Prop) (a : fc.Answer) (w : fc.correct P a) (d : fc.done a) :
+    a = fc_exact 1 ↔ ∃ x, P x ∧ ∀ y, P y → y = x
+  rw [fc.exact_iff P a w d,fc.one]
+
++ fc.none (P : α → Prop) : fc.size P 0 ↔ ¬∃ x, P x
+  constructor
+  · intro v t; obtain ⟨x,h⟩ := t
+    obtain ⟨xs,w,e⟩ := v
+    cases xs with y ys
+    · have z := w x; rw [fc.yes _ h] at z; change (0 : ℝ) = 1 at z; linarith
+    · simp only [length,cast_succ.real] at e; linarith [cast_nonneg.real (length ys)]
+  · intro t; apply fc.empty; intro x h; exact t ⟨x,h⟩

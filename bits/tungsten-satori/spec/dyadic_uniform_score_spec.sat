@@ -1,4 +1,4 @@
-import dyadic_uniform_barrier
+import dyadic.uniform_barrier
 
 + mkt.center : mxp.score 27 (mkc.cost 1 1 27) = mkc.opt
   rw [mkc.price]; rfl

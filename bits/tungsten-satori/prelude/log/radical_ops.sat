@@ -1,0 +1,51 @@
+-- Arithmetic on encoded logarithms. Reuse a common degree when
+-- possible, especially when two bounds share the same input.
+import log.radical
+
+-> fw.zero : fw.Root := fw.Root.mk 1 1
+-> fw.step : fw.Root := fw.Root.mk 2 1
+-> fw.neg (x : fw.Root) : fw.Root := fw.Root.mk (1/fw.rad x) (fw.den x)
+-> fw.times (x : fw.Root) (n : ℕ) : fw.Root := fw.Root.mk ((fw.rad x)^n) (fw.den x)
+-> fw.over (x : fw.Root) (n : ℕ) : fw.Root := fw.Root.mk (fw.rad x) (fw.den x*n)
+
+-> fw.add (x y : fw.Root) : fw.Root :=
+  fw.Root.mk (fw.power x (fw.weights x y).l * fw.power y (fw.weights x y).r) (fw.common x y)
+
++ fw.constant (a : ℝ) (k : 0 < a) : fw.val (fw.Root.mk a 1) = log a
+  rw [fw.read a 1 k (by decide)]; ring
+
++ fw.zero_at : fw.val fw.zero = 0
+  rw [fw.zero,fw.constant 1 (by decide),log_one]
+
++ fw.step_pos : 0 < fw.val fw.step
+  rw [fw.step,fw.constant 2 (by decide)]; exact log_pos 2 (by decide)
+
++ fw.neg_at (x : fw.Root) : fw.val (fw.neg x) = -fw.val x
+  have i := fw.positive x
+  rw [fw.neg,fw.read _ _ (one_div_pos.real _ i) (fw.degree x),log_div 1 _ (by decide) i,log_one]
+  apply (div_eq_iff.real _ _ _ (by linarith [fw.pos x])).mpr; rw [fw.base]; ring
+
++ fw.times_at (x : fw.Root) (n : ℕ) : fw.val (fw.times x n) = (n:ℝ)*fw.val x
+  have i := fw.positive x
+  rw [fw.times,fw.read _ _ (pow_pos.real _ n i) (fw.degree x),log_pow _ n i]
+  apply (div_eq_iff.real _ _ _ (by linarith [fw.pos x])).mpr; rw [fw.base]; ring
+
++ fw.over_at (x : fw.Root) (n : ℕ) (i : 0 < n) :
+    fw.val (fw.over x n)*(n:ℝ) = fw.val x
+  have j := fw.degree x
+  have p := (cast_pos.real n).mpr i
+  rw [fw.over,fw.read _ _ (fw.positive x) (mul_pos.nat _ _ j i),cast_mul.real]
+  have h := mul_pos.real _ _ (fw.pos x) p
+  have k := mul_div_cancel.real (log (fw.rad x)) ((fw.den x:ℝ)*(n:ℝ)) (by linarith)
+  change log (fw.rad x) / ((fw.den x:ℝ)*(n:ℝ)) * (n:ℝ) = log (fw.rad x) / (fw.den x:ℝ)
+  symm; apply (div_eq_iff.real _ _ _ (by linarith [fw.pos x])).mpr; nlinarith
+
++ fw.add_at (x y : fw.Root) : fw.val (fw.add x y) = fw.val x + fw.val y
+  have a := fw.aligned x y
+  have i := fw.pow_pos x (fw.weights x y).l
+  have j := fw.pow_pos y (fw.weights x y).r
+  have e := fw.scaled x (fw.weights x y).l (fw.common x y) rfl
+  have f := fw.scaled y (fw.weights x y).r (fw.common x y) a.2
+  have p := (cast_pos.real _).mpr a.1
+  rw [fw.add,fw.read _ _ (mul_pos.real _ _ i j) a.1,log_mul _ _ i j,e,f]
+  apply (div_eq_iff.real _ _ _ (by linarith)).mpr; ring

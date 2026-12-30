@@ -2,7 +2,7 @@
 -- double orbit. Include the carrier in the equivalence relation.
 import modular.finite_coset_labels
 import modular.class_term_orbit
-import finite_transversal
+import finite.transversal
 
 -> cspa.double (L : α → Prop) (mul : α → α → α) (u x : α) : Prop :=
   ∃ a, L a ∧ ∃ b, L b ∧ mul (mul a u) b=x

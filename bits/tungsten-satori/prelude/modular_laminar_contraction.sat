@@ -1,6 +1,6 @@
 -- Contract a whole side of a split along its diagonal. The
 -- chosen site a indexes the row of the triangular test matrix.
-import dyadic_laminar_sides
+import dyadic.laminar_sides
 
 -> lam.local (d h : ℕ) (V : ℕ → Prop) (A : (ℕ → ℕ) → ℝ) : Prop :=
   (∀ x, seg.dyadic h (A x)) ∧

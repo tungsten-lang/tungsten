@@ -1,4 +1,4 @@
-import finite_signed_codimension
+import finite.signed_codimension
 
 + jpx.wide (F G : α → ℕ → ℝ)
     (o : ∀ a, fvc.onto 23 (fvc.avg 23 F G a))

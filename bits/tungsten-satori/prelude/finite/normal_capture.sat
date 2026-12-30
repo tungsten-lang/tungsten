@@ -1,0 +1,51 @@
+-- The six equations cut out a subspace in every image.
+import finite.normal_faces
+
++ fxt.catch (k d n : ℕ) (L : ℕ → (ℕ → ℝ) → ℕ → ℝ) (A : ℕ → ℕ → ℝ) (t : fxt.net k d n L A)
+    (i j m l : ℕ) (hi : i < n) (hj : j < n) (hm : m < n) (hl : l < n) (p q r u v w : ℕ → ℝ)
+    (P : fxt.edge d L A i j m l p) (Q : fxt.edge d L A i m j l q) (R : fxt.edge d L A j m i l r)
+    (U : fxt.edge d L A i l j m u) (V : fxt.edge d L A j l i m v) (W : fxt.edge d L A m l i j w)
+    (s : ℕ) (hs : s < n) (z : ℕ → ℝ) (a : fpl.inside d (L i) z) (b : fpl.inside d (L j) z)
+    (y : ℕ → ℝ) (g : fpl.normal d (L s) y)
+    (h : finite_l2.dot d y (L i (A j)) ≠ 0) (c : finite_l2.dot d y z = 0) :
+    fpl.inside d (L s) z
+  obtain ⟨x,k0,f0,g0⟩ := t.2.2.1 s hs i hi
+  obtain ⟨X,K0,F0,G0⟩ := t.2.2.1 s hs j hj
+  -- Detecting the edge precludes a shared normal with both
+  -- endpoints. Two incident normals at s now give two pivots.
+  have J : fhn.active d x (L j)
+    by_contra bad
+    have e : fpl.normal d (L j) x := by intro Y; by_contra u0; exact bad ⟨Y,u0⟩
+    have H := fxt.face k d n L A t i j m l hi hj hm hl p q r u v w P Q R U V W s hs x ⟨⟨x,by linarith⟩,g0,e⟩ f0
+    apply h; rw [t.1.2.1 i hi j hj y]; exact fpl.inside_zero d _ _ H y g
+  obtain ⟨x0,p0⟩ := J
+  exact (t.2.1 s hs y x X g f0 F0 (L i (A j)) (L j x0) X h (g0 (A j)) (by rw [t.1.2.1 i hi j hj X,G0 (A i)]) p0 (G0 x0)
+    (by linarith) z c (fpl.inside_zero d _ _ a x g0) (fpl.inside_zero d _ _ b X G0))
+
++ fxt.capture (k d n : ℕ) (L : ℕ → (ℕ → ℝ) → ℕ → ℝ) (A : ℕ → ℕ → ℝ) (t : fxt.net k d n L A)
+    (i j m l : ℕ) (hi : i < n) (hj : j < n) (hm : m < n) (hl : l < n) (p q r u v w : ℕ → ℝ)
+    (P : fxt.edge d L A i j m l p) (Q : fxt.edge d L A i m j l q) (R : fxt.edge d L A j m i l r)
+    (U : fxt.edge d L A i l j m u) (V : fxt.edge d L A j l i m v) (W : fxt.edge d L A m l i j w)
+    (s : ℕ) (hs : s < n) (z : ℕ → ℝ) (a : fpl.inside d (L i) z) (b : fpl.inside d (L j) z)
+    (c : fpl.inside d (L m) z) (e : fpl.inside d (L l) z) : fpl.inside d (L s) z
+  obtain ⟨x,g,h,y⟩ := t.2.2.1 s hs i hi
+  have Z := fpl.inside_zero d _ _ a x y
+  -- The normal shared with i detects an edge opposite i.
+  -- Use the two endpoints of whichever edge it detects.
+  by_cases j0 : finite_l2.dot d x (L m (A l)) = 0
+  · by_cases j1 : finite_l2.dot d x (L j (A l)) = 0
+    · have f : finite_l2.dot d x (L j (A m)) ≠ 0
+        intro n0
+        have J := t.2.1 i hi p q x P.1 Q.1 y (L m (A l)) (L j (A l)) x P.2.2 (Q.2.1 (A l)) j0 Q.2.2 j1 (by linarith) (L j (A m)) (P.2.1 (A m)) (by rw [t.1.2.1 j hj m hm q,Q.2.1 (A j)]) n0
+        exact U.2.2 (fpl.inside_zero d _ _ J u U.1)
+      exact (fxt.catch k d n L A t j m i l hj hm hi hl r p q v w u R (fxt.flip d L A _ _ _ _ _ P) (fxt.flip d L A _ _ _ _ _ Q)
+        (fxt.rev d n L A t.1 _ _ i m hi hm _ V) (fxt.rev d n L A t.1 _ _ i j hi hj _ W) U s hs z b c x h f Z)
+    exact (fxt.catch k d n L A t j l i m hj hl hi hm v p u r w q V
+      (fxt.rev d n L A t.1 _ _ m l hm hl _ (fxt.flip d L A _ _ _ _ _ P)) (fxt.flip d L A _ _ _ _ _ U)
+      (fxt.rev d n L A t.1 _ _ i l hi hl _ R) (fxt.rev d n L A t.1 _ _ i j hi hj _ (fxt.flip d L A _ _ _ _ _ W)) Q s hs z b e
+      x h j1 Z)
+  exact (fxt.catch k d n L A t m l i j hm hl hi hj w q u r v p W
+    (fxt.rev d n L A t.1 _ _ j l hj hl _ (fxt.flip d L A _ _ _ _ _ Q))
+    (fxt.rev d n L A t.1 _ _ j m hj hm _ (fxt.flip d L A _ _ _ _ _ U))
+    (fxt.rev d n L A t.1 _ _ i l hi hl _ (fxt.flip d L A _ _ _ _ _ R))
+    (fxt.rev d n L A t.1 _ _ i m hi hm _ (fxt.flip d L A _ _ _ _ _ V)) P s hs z c e x h j0 Z)

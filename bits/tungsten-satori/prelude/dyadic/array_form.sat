@@ -1,0 +1,54 @@
+-- Grid order is the slice at d+2, row at d+1, column at d,
+-- then the d old sites. The bundles are added separately.
+import dyadic.grid_product
+
+-> da.axes (d : ℕ) (M : db.Array) (s : ℕ) : ℕ :=
+  if s = d+2 then M.dim d else if s = d+1 then M.rows else if s = d then M.cols else M.dim s
+-> da.args (d : ℕ) (x : ℕ → ℕ) (s : ℕ) : ℕ := if s = d then x (d+2) else x s
+-> da.coeff (d : ℕ) (M : db.Array) (x : ℕ → ℕ) : ℝ :=
+  db.entry (d+1) M (x (d+1)) (x d) (da.args d x)
+-> da.table (d : ℕ) (M : db.Array) : da.Form :=
+  da.Form.mk (fun F => db.grid (da.axes d M) (d+3) (fun x => da.coeff d M x * F (db.limit (d+3) x)))
+
++ da.ratio (z : ℤ) (b : ℕ) : ∃ h, seg.dyadic h ((z:ℝ)/2^b)
+  obtain ⟨h,p⟩ := dr.big (|(z:ℝ)|)
+  have q : seg.dyadic h (z:ℝ)
+    exact ⟨p,(2:ℤ)^h*z,by rw [int_cast_mul.real,seg.cast_two]⟩
+  have t : seg.dyadic b (1/2^b)
+    have l := one_le_pow.real 2 b (by linarith)
+    have r := one_div_pos.real _ (pow_pos.real 2 b (by linarith))
+    have w : 2^b*(1/2^b:ℝ) = 1 := by rw [←mul_div_assoc.real,mul_div_cancel_left.real _ _ (by linarith)]
+    refine ⟨?_,1,by rw [w,int_cast_one.real]⟩
+    rw [abs_le.real]; constructor <;> nlinarith
+  have v := db.dyadic_mul h b _ _ q t
+  rw [←mul_div_assoc.real,mul_one.real] at v; exact ⟨h+b,v⟩
+
++ da.finite_table (d : ℕ) (M : db.Array) : da.Finite (da.table d M)
+  apply da.finite_grid (da.axes d M) (d+3) (fun x => da.atom (da.coeff d M x) (db.limit (d+3) x))
+  intro x
+  have e : ∃ h, seg.dyadic h (da.coeff d M x)
+    unfold da.coeff; unfold db.entry; exact da.ratio _ _
+  obtain ⟨h,u⟩ := e; exact ⟨1,h,da.single h _ u (db.limit (d+3) x)⟩
+
++ da.axes_mul (d : ℕ) (M N : db.Array) :
+    da.axes d (db.times M N) = (fun s => da.axes d M s * da.axes d N s)
+  funext s; unfold da.axes
+  by_cases h : s = d+2
+  · rw [if_pos h,if_pos h,if_pos h]; rfl
+  · rw [if_neg h,if_neg h,if_neg h]
+    by_cases i : s = d+1
+    · rw [if_pos i,if_pos i,if_pos i]; rfl
+    · rw [if_neg i,if_neg i,if_neg i]
+      by_cases j : s = d
+      · rw [if_pos j,if_pos j,if_pos j]; rfl
+      · rw [if_neg j,if_neg j,if_neg j]; rfl
+
++ da.xy (d : ℕ) (M : db.Array) :
+    da.axes d M (d+1) = M.rows ∧ da.axes d M d = M.cols ∧ da.axes d M (d+2) = M.dim d
+  have a : d+1 ≠ d+2 := by omega
+  have b : d ≠ d+2 := by omega
+  have c : d ≠ d+1 := by omega
+  simp [da.axes,a,b,c]; exact ⟨rfl,rfl,rfl⟩
+
++ da.old_axis (d : ℕ) (M : db.Array) (s : ℕ) (hs : s < d) : da.axes d M s = M.dim s
+  unfold da.axes; rw [if_neg (by omega),if_neg (by omega),if_neg (by omega)]

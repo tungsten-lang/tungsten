@@ -1,0 +1,35 @@
+-- A single exact local linear restriction is enough at every
+-- precision. Tensor products add the height budgets. The output
+-- mask kills the gaps in the pairing code at every tensor power.
+import dyadic.product_blocks
+
+-> da.Exact (n h : ℕ) (M N : da.Form) : Prop :=
+  ∃ W : ℕ → ℕ → ℕ → ℝ, (∀ s i j, seg.dyadic h (W s i j)) ∧
+    ∀ x, da.act n N W x = da.value n M x
+
++ da.exact_id (n : ℕ) (M : da.Form) : da.Exact n 0 M M
+  exact ⟨fun _ i j => db.bit (i = j),by intro s i j; exact db.bit_height _ _,da.identity n M⟩
+
++ da.exact_product (n h k : ℕ) (M N A B : da.Form) (m : da.Finite M) (u : da.Finite N)
+    (a : da.Finite A) (b : da.Finite B) (r : da.Exact n h M N) (t : da.Exact n k A B) :
+    da.Exact n (h+k) (da.product M A) (da.product N B)
+  obtain ⟨W,w,f⟩ := r; obtain ⟨V,v,g⟩ := t
+  refine ⟨fun s i j => db.bit (da.ok s i)*da.cross W V s i j,?_,?_⟩
+  · intro s i j; unfold da.cross; apply dr.mask
+    exact db.dyadic_mul h k _ _ (w s (db.fst i) (db.fst j)) (v s (db.snd i) (db.snd j))
+  · intro x
+    rw [da.mask n _ (da.finite_product _ _ u b) (da.cross W V) da.ok x,da.act_mul n N B u b,f,g,da.val_mul n M A m a]
+
++ da.exact_power (n h : ℕ) (M N : da.Form) (m : da.Finite M) (u : da.Finite N)
+    (r : da.Exact n h M N) (k : ℕ) : da.Exact n (h*k) (da.pow M k) (da.pow N k)
+  induction k with k ih
+  · rw [mul_zero.nat]; exact da.exact_id n da.unit
+  · rw [succ_eq_add_one.nat,left_distrib.nat,mul_one.nat,add_comm.nat (h*k) h]
+    exact da.exact_product n h (h*k) M N _ _ m u (da.finite_pow _ m k) (da.finite_pow _ u k) r ih
+
++ da.exact_order (n h : ℕ) (M N : da.Form) (m : da.Finite M) (u : da.Finite N)
+    (r : da.Exact n h M N) : da.Order n M N
+  intro eps pe c pc; refine ⟨h,0,?_⟩; intro k hk
+  obtain ⟨W,w,f⟩ := da.exact_power n h M N m u r k
+  refine ⟨1,⟨by decide,dr.budget eps pe k⟩,fun _ => W,by intro j; exact w,?_⟩
+  intro x; rw [dr.one_sum,f]; exact dr.exact _ _

@@ -1,4 +1,4 @@
-import graph47_local
+import graph47.local
 
 + tgr.enumerate : ∃ T, sel.full 5 2 (fun i => if i = 1 ∨ i = 4 then 1 else 0) T
   exact sel.exact_list 5 2 _ (by decide) (by decide)

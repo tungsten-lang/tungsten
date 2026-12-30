@@ -1,6 +1,6 @@
 -- Exercise all three branches of mnc.joint. A single point is
 -- finite even when each triple leaves infinitely many points.
-import log_small_core
+import log.small_core
 
 -> mct.pin : list fme.Row :=
   [fme.Row.mk 1 0 0 0 1 True,fme.Row.mk 0 1 0 0 1 True,

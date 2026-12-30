@@ -1,0 +1,44 @@
+-- Extend with one fewer required dimension of residual rank.
+-- This allows k+1 vacancies when the residual is nonsingular.
+import finite.normal_residual
+import finite.residual_selection
+
++ fhn.ranked (k : ℕ) (u : 5 ≤ k) (a : ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2) (d : ℕ) :
+    ∀ n r, d+r = k+1 → 2*(n+d) = k*(k+1) → ∀ A P, sqf.frame k n A A ((k:ℝ)+1) 1 →
+      fqr.test k n r a A P → ∃ B, fqm.data k (n+d) a B ∧ ∀ i < n, B i = A i
+  induction d with n r l y A P h t d ih n r l y A P h t
+  · have e : n+0 = n := by omega
+    rw [e] at y ⊢
+    exact ⟨A,⟨y,p,z,fqm.diagonal k n a A p z h,h⟩,by intro i hi; rfl⟩
+  · rw [succ_eq_add_one.nat] at y l ⊢
+    have f := fhn.span k n (d+1) u (by omega) y a A p z h
+    have m : n+(d+1) = n+d+1 := by omega
+    have o : 0 < n := by nlinarith
+    rw [m] at y
+    obtain ⟨T,e,s,g⟩ := fqm.extend_matrices k n d y a A p z h
+    rw [←m] at e; rw [←m] at s
+    obtain ⟨v,b,w⟩ := fhn.peel k n (d+1) r l a T e A P g t s f o (by omega)
+    have j : n+(d+1) = n+1+d := by omega
+    rw [j]
+    obtain ⟨B,q,x⟩ := ih (n+1) (r+1) (by omega) (by omega) _ _
+      (fqm.adjoin k n A a z h v b w) (fqr.more k n r a A P t v)
+    refine ⟨B,q,?_⟩; intro i hi; rw [x i (by omega),fbi.more,if_neg (by omega)]
+
++ fhn.any (k n d r : ℕ) (u : 5 ≤ k) (l : d+1+r = k+1) (y : 2*(n+(d+1)) = k*(k+1))
+    (a : ℝ) (A P : ℕ → ℕ → ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (h : sqf.frame k n A A ((k:ℝ)+1) 1) (t : fqr.test k n r a A P)
+    (v : ℕ → ℝ) (b : finite_l2.dot k v v = a) (w : ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1) :
+    ∃ B, fqm.data k (n+1+d) a B ∧ (∀ i < n, B i = A i) ∧ B n = v
+  obtain ⟨B,g,e⟩ := fhn.ranked k u a p z d (n+1) (r+1) (by omega) (by omega) _ _
+    (fqm.adjoin k n A a z h v b w) (fqr.more k n r a A P t v)
+  refine ⟨B,g,?_,?_⟩
+  · intro i hi; rw [e i (by omega),fbi.more,if_neg (by omega)]
+  · rw [e n (by omega),fbi.more,if_pos (by rfl)]
+
++ fhn.drop (k n : ℕ) (a : ℝ) (A : ℕ → ℕ → ℝ) (g : fqr.regular k (n+1) a A)
+    (h : ∀ x, fop.form k (n+1) A x x ≤ fqm.scale k a*finite_l2.dot k x x) :
+    fqr.regular k n a A
+  intro x t; apply g x
+  have e : fop.form k (n+1) A x x = fop.form k n A x x+finite_l2.dot k x (A n)*finite_l2.dot k x (A n)
+    rw [fop.fold,fop.fold,sum_below_succ]
+  nlinarith [h x]

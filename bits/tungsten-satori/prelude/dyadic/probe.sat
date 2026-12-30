@@ -1,0 +1,82 @@
+-- A contraction of the middle tensor by one output row of the first
+-- restriction. Each of the d+3 sites is summed independently.
+import dyadic.propagation
+
+prop_structure dt.Rule (cost : ℕ) (T : (α → ℝ) → ℝ) :=
+  sum : ∀ m : ℕ, ∀ f : ℕ → α → ℝ, T (fun t => ∑ i < m, f i t) = ∑ i < m, T (f i)
+  scale : ∀ x : ℝ, ∀ f : α → ℝ, T (fun t => x*f t) = x*T f
+  error : ∀ c : ℕ, ∀ f g : α → ℝ, (∀ t, seg.error (c+cost) (f t) (g t)) → seg.error c (T f) (T g)
+
++ dt.point (x : α) : dt.Rule 0 (fun f => f x)
+  refine ⟨?_,?_,?_⟩
+  · intro m f; rfl
+  · intro a f; rfl
+  · intro c f g e; have p := e x; rw [add_zero.nat] at p; exact p
+
++ dt.step (b h k : ℕ) (w : ℕ → ℝ) (p : ∀ i, seg.dyadic h (w i))
+    (S : ℕ → (α → ℝ) → ℝ) (ok : ∀ i, dt.Rule k (S i)) :
+    dt.Rule (b+h+k) (fun f => dt.dot (2^b) w (fun i => S i f))
+  refine ⟨?_,?_,?_⟩
+  · intro m f; unfold dt.dot
+    rw [sum_below.swap.real (fun j i => w i * S i (f j)) m (2^b)]
+    apply sum_below.congr; intro i hi; rw [(ok i).sum m f,sum_const_mul.real]
+  · intro a f; unfold dt.dot; rw [←sum_const_mul.real]
+    apply sum_below.congr; intro i hi; rw [(ok i).scale a f]; ring
+  · intro c f g e; apply dt.dot_error b h c w _ _ p
+    intro i; apply (ok i).error; intro t
+    have eq : c+b+h+k = c+(b+h+k) := by omega
+    rw [eq]; exact e t
+
++ dt.grid (k : ℕ) (T : (α → ℝ) → ℝ) (p : dt.Rule k T) (m : ℕ → ℕ) (d : ℕ) :
+    ∀ f : (ℕ → ℕ) → α → ℝ, T (fun t => db.grid m d (fun q => f q t)) = db.grid m d (fun q => T (f q))
+  induction d with f d ih f
+  · simp only [db.grid]; congr 1; funext t; rfl
+  · rw [succ_eq_add_one.nat]; simp only [db.grid]
+    rw [p.sum (m d) (fun i t => db.grid m d (fun q => f (fun s => if s = d then i else q s) t))]
+    apply sum_below.congr; intro i hi
+    exact ih (fun q => f (fun s => if s = d then i else q s))
+
+-> dt.box (L : ℕ) (D : ℕ → ℕ → ℝ) : ℕ → ((ℕ → ℕ) → ℝ) → ℝ
+  | 0, f => f (fun _ => 0)
+  | d+1, f => dt.dot L (D d) (fun i => dt.box L D d (fun q => f (fun s => if s = d then i else q s)))
+
++ dt.axes (b h : ℕ) (D : ℕ → ℕ → ℝ) (p : ∀ s i, seg.dyadic h (D s i)) (d : ℕ) :
+    ∀ K : (ℕ → ℕ) → α, dt.Rule (d*(b+h)) (fun f => dt.box (2^b) D d (fun q => f (K q)))
+  induction d with K d ih K
+  · rw [zero_mul.nat]; simp only [dt.box]; exact dt.point (K (fun _ => 0))
+  · rw [succ_eq_add_one.nat]
+    have eq : (d+1)*(b+h) = b+h+d*(b+h) := by ring
+    rw [eq]; simp only [dt.box]
+    have e := dt.step b h (d*(b+h)) (D d) (p d)
+      (fun i f => dt.box (2^b) D d (fun q => f (K (fun s => if s = d then i else q s))))
+      (by intro i; exact ih (fun q => K (fun s => if s = d then i else q s)))
+    exact e
+
+-- Flatten only the p output. Keep all four decoded indices distinct.
+-> dt.port (w x y l : ℕ) : ℕ := db.pair (db.pair w x) (db.pair y l)
+-> dt.w (p : ℕ) : ℕ := db.fst (db.fst p)
+-> dt.x (p : ℕ) : ℕ := db.snd (db.fst p)
+-> dt.y (p : ℕ) : ℕ := db.fst (db.snd p)
+-> dt.l (p : ℕ) : ℕ := db.snd (db.snd p)
+
+structure dt.Out := (r : ℕ) (p : ℕ)
+structure dt.Weights := (D : ℕ → ℕ → ℝ) (A : ℕ → ℝ) (B : ℕ → ℝ) (P : ℕ → ℝ)
+
+prop_structure dt.Small (h : ℕ) (W : dt.Weights) :=
+  site : ∀ s i, seg.dyadic h (W.D s i)
+  left : ∀ i, seg.dyadic h (W.A i)
+  right : ∀ i, seg.dyadic h (W.B i)
+  last : ∀ i, seg.dyadic h (W.P i)
+
+-> dt.probe (d L : ℕ) (W : dt.Weights) (f : dt.Out → ℝ) : ℝ :=
+  dt.dot L W.A (fun a => dt.dot L W.B (fun b => dt.dot L W.P (fun p =>
+    dt.box L W.D d (fun q => f (dt.Out.mk (db.row d a b q) p)))))
+
++ dt.rule (d b h : ℕ) (W : dt.Weights) (p : dt.Small h W) :
+    dt.Rule ((d+3)*(b+h)) (dt.probe d (2^b) W)
+  have e : (d+3)*(b+h) = b+h+(b+h+(b+h+d*(b+h))) := by ring
+  have t : ∀ a j : ℕ, dt.Rule (b+h+d*(b+h)) (fun f : dt.Out → ℝ => dt.dot (2^b) W.P (fun i => dt.box (2^b) W.D d (fun q => f (dt.Out.mk (db.row d a j q) i))))
+    intro a j
+    exact dt.step b h _ W.P p.last (fun i (f : dt.Out → ℝ) => dt.box (2^b) W.D d (fun q => f (dt.Out.mk (db.row d a j q) i))) (by intro i; exact dt.axes b h W.D p.site d (fun q => dt.Out.mk (db.row d a j q) i))
+  have u := fun a : ℕ => dt.step b h (b+h+d*(b+h)) W.B p.right (fun j (f : dt.Out → ℝ) => dt.dot (2^b) W.P (fun i => dt.box (2^b) W.D d (fun q => f (dt.Out.mk (db.row d a j q) i)))) (t a)
+  rw [e]; exact dt.step b h _ W.A p.left _ u

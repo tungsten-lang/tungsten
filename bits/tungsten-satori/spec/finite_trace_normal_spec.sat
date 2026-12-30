@@ -1,4 +1,4 @@
-import finite_trace_normal
+import finite.trace_normal
 
 -> nqt.diag (i j : ℕ) : ℝ := if i < 3 then fp.unit i j else 0
 

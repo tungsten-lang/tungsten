@@ -1,4 +1,4 @@
-import log_bounds
+import log.bounds
 
 + check_log_two : (69314718 / 100000000 : ℝ) < log 2 ∧ log 2 < 69314719 / 100000000
   apply log.bracket 12 2 (69314718 / 100000000) (69314719 / 100000000) <;> decide

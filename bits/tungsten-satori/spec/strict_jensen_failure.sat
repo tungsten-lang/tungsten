@@ -1,4 +1,4 @@
-import log_convex
+import log.convex
 
 + exp_at_zero : 1+0 < exp 0 := one_add_lt_exp 0 (by linarith)
 + exp_equal (x : ℝ) : exp x+exp x*(x-x) < exp x := exp_tangent_lt x x (by intro h; linarith)

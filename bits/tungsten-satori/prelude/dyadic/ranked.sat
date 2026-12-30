@@ -1,0 +1,66 @@
+-- Unit and calibrated diagonal bounds on both concrete dyadic systems.
+import dyadic.upper
+
++ dr.nonempty (x : α) (xs : list α) : 0 < length (db.nonempty x xs)
+  induction xs with t ts ih
+  · change 0 < 1; decide
+  · change 0 < length ts+1; omega
+
++ dr.old_nonempty (X : db.Old) : 0 < length (map db.bare (db.oldBlocks X))
+  rw [db.len_map]; exact dr.nonempty [] X.blocks
+
++ db.unit_old (d : ℕ) (X : db.Old) : db.oldBelow d db.old.one X
+  have rep : db.represents db.old.one [db.unit] := by exact ⟨rfl,by simp [all,db.unit]⟩
+  exact ⟨[db.unit],map db.bare (db.oldBlocks X),rep,db.rep_old X,dr.lower_old d _ (dr.old_nonempty X)⟩
+
++ db.unit_new (d : ℕ) (X : db.New) : db.newBelow d db.new.one X
+  exact dr.lower_new d (db.newBlocks X) (dr.nonempty db.unit X.blocks)
+
+-> db.oldRank (d : ℕ) (X : db.Old) : ℕ := dr.rank d (map db.bare (db.oldBlocks X))
+-> db.newRank (d : ℕ) (X : db.New) : ℕ := dr.rank d (db.newBlocks X)
+
++ db.upper_old (d : ℕ) (X : db.Old) :
+    db.oldBelow d X (seg.more db.old db.old.one (db.oldRank d X-1))
+  have p : 0 < db.oldRank d X := dr.positive d _
+  have diag := db.rep_old (seg.more db.old (db.single []) (db.oldRank d X-1))
+  have e : db.oldRank d X-1+1 = db.oldRank d X := by omega
+  rw [db.more_old,db.map_repeat,e] at diag
+  exact ⟨map db.bare (db.oldBlocks X),db.repeat db.unit (db.oldRank d X),db.rep_old X,diag,dr.upper_old d _⟩
+
++ db.upper_new (d : ℕ) (X : db.New) :
+    db.newBelow d X (seg.more db.new db.new.one (db.newRank d X-1))
+  have p : 0 < db.newRank d X := dr.positive d _
+  have e : db.newRank d X-1+1 = db.newRank d X := by omega
+  change db.open_order d (db.newBlocks X) (db.newBlocks (seg.more db.new (db.New.mk [db.unit]) (db.newRank d X-1)))
+  rw [db.more_new,e]; exact dr.upper_new d _
+
++ dr.ranked (B : seg.Ops α) (le : α → α → Prop) (s : ℝ) (R : α → ℕ)
+    (low : ∀ X, le B.one X) (high : ∀ X, le X (seg.more B B.one (R X-1))) :
+    spectral.ranked (db.system B le s)
+  intro X
+  have mark : db.units B s (seg.more B B.one (R X-1)) (s * log ((R X-1+1 : ℕ) : ℝ))
+    unfold db.units; right; exact ⟨R X-1,rfl,rfl⟩
+  exact ⟨B.one,seg.more B B.one (R X-1),s * log ((R X-1+1 : ℕ) : ℝ),(db.fixed B le s).unit,low X,high X,mark⟩
+
++ db.ranked_old (d : ℕ) (s : ℝ) : spectral.ranked (db.Odata d s)
+  exact dr.ranked db.old (db.oldBelow d) s (db.oldRank d) (db.unit_old d) (db.upper_old d)
+
++ db.ranked (d : ℕ) (s : ℝ) : spectral.ranked (db.Ndata d s)
+  exact dr.ranked db.new (db.newBelow d) s (db.newRank d) (db.unit_new d) (db.upper_new d)
+
+-- The rank premise of finite feasibility is now discharged too.
++ db.existence_old (d : ℕ) (s : ℝ) :
+    (∃ H, spectral.Point (db.Odata d s) H) ↔ spectral.finite (spectral.test (db.Odata d s))
+  exact spectral.existence (db.Odata d s) (db.ranked_old d s)
+
++ db.existence (d : ℕ) (s : ℝ) :
+    (∃ G, spectral.Point (db.Ndata d s) G) ↔ spectral.finite (spectral.test (db.Ndata d s))
+  exact spectral.existence (db.Ndata d s) (db.ranked d s)
+
+-- The only remaining structural hypothesis is strict comparison.
++ db.segment_insertion (d : ℕ) (s : ℝ) (hs : 0 < s) (compare : seg.comparison (db.Ndata d s) s)
+    (H : db.Old → ℝ) (old : spectral.Point (db.Odata d s) H)
+    (rho : ℝ) (lo : 0 ≤ rho) (hi : rho ≤ 1) :
+    ∃ G, spectral.Point (db.Ndata d s) G ∧ (∀ x, G (db.lift x) = H x) ∧
+      G db.ap = rho*H db.wire ∧ G db.bp = (1-rho)*H db.wire
+  exact db.insertion d s hs (db.ranked d s) compare H old rho lo hi

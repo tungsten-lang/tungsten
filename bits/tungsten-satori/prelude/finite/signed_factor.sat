@@ -1,0 +1,53 @@
+-- A complete matrix simplex determines the traces of its own
+-- rows. This recovers the normalization from the simplex alone.
+import finite.eighteen_action
+import finite.signed_extraction
+
++ smq.forced_trace (k n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (r c : ℝ)
+    (h : smq.data k n M r c) (i : ℕ) (hi : i < n) :
+    c*smq.tr k (M i) = r+(n:ℝ)
+  have t := smq.total k n M c h.2.2.2.2.1 (M i)
+  have s : (∑ j < n, fp.unit i j) = 1
+    have z := fp.read n i (fun t => 1) hi
+    unfold finite_l2.dot at z; simp only [one_mul.real] at z; exact z
+  have v : (∑ j < n, smq.inner k (M i) (M j)) = ∑ j < n, r*fp.unit i j+1
+    apply sum_below.congr; exact h.2.2.2.2.2 i hi
+  rw [v,sum_add.real,sum_const_mul.real,sum_const.real,s] at t; linarith
+
++ fvc.factor (k n d : ℕ) (A : ℕ → ℕ → ℝ) (r : flr.detect k n A)
+    (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ j < d, smq.sym (M j)) (a : ℝ)
+    (t : ∀ j < d, smq.tr k (M j) = a) (p : ∀ i < n, ∀ j < d, fbt.B k M (A i) (A i) j = 1)
+    (i : ℕ) (hi : i < n) (f : fvc.signs d n A (fbt.B k M) (A i)) :
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ l < n, (finite_l2.dot k (A l) v)^2 = 1
+  obtain ⟨w,q,g⟩ := f
+  have h := fbt.rank_one k d n M s A r (A i) w q g
+  refine ⟨fbt.vec k d M w (A i),?_,?_⟩
+  · apply fbt.length k d M (A i) w _ a _ q h
+    intro j hj; rw [t j hj,p i hi j hj]; ring
+  intro l hl
+  have e : ∀ j < d, fbt.B k M (A l) (A l) j = fbt.B k M (A i) (A i) j
+    intro j hj; rw [p i hi j hj,p l hl j hj]
+  rw [pow_two.real,←h,finite_l2.dot_comm,fci.replace d _ _ e,finite_l2.dot_comm,q]
+
++ fvc.finish (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1110 A A 48 1)
+    (T : ℕ → ℕ → ℕ → ℝ) (e : smq.data 47 (1110+18) T 48 168)
+    (b : ∀ i < 1110, T i = smq.dyad (A i))
+    (i : ℕ) (hi : i < 1110) (z : fvc.signs 18 1110 A (fbt.B 47 (fbt.tail 1110 T)) (A i)) :
+    ∃ B, fqm.data 47 1128 7 B ∧ ∀ j < 1110, B j = A j
+  have r : ((47:ℕ):ℝ)+1 = 48 := by decide
+  rw [←r] at h
+  have f := fqr.span 47 1110 18 (by decide) (by decide) (by decide) 7 A (by decide) (by decide) h
+  have t : ∀ j < 18, smq.tr 47 (fbt.tail 1110 T j) = 7
+    intro j hj
+    have q := smq.forced_trace 47 (1110+18) T 48 168 e (1110+j) (by omega)
+    have c : ((1110+18:ℕ):ℝ) = 1128 := by decide
+    rw [c] at q; rw [fbt.tail]; linarith
+  have l : ∀ m < 1110, ∀ j < 18, fbt.B 47 (fbt.tail 1110 T) (A m) (A m) j = 1
+    intro m hm j hj; rw [fbt.test,←b m hm,fbt.tail,e.2.2.2.2.2 (1110+j) (by omega) m (by omega),
+      fp.unit,if_neg (by omega)]; ring
+  obtain ⟨v,x,y⟩ := fvc.factor 47 1110 18 A f (fbt.tail 1110 T)
+    (by intro j hj; rw [fbt.tail]; exact e.2.2.2.1 (1110+j) (by omega)) 7 t l i hi z
+  have frame := fqm.adjoin 47 1110 A 7 (by decide) h v x y
+  rw [r] at frame
+  obtain ⟨B,g,w,_⟩ := fsv.complete (1110+1) (by decide) (by decide) _ frame
+  refine ⟨B,g,?_⟩; intro j hj; rw [w j (by omega),fbi.more,if_neg (by omega)]

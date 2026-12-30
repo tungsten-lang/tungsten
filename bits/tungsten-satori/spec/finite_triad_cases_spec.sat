@@ -1,4 +1,4 @@
-import finite_triad_cases
+import finite.triad_cases
 
 + jrx.five : fjp.ready 24 48 7 19
   exact fjr.five 24 48 7 19 (by decide) (by decide) (by decide) (by decide) (by decide)

@@ -1,4 +1,4 @@
-import graph47_short_sample
+import graph47.short_sample
 
 + tvq.sample_count : (44:ℝ)*(953+165-44) = 47256 ∧ (47520:ℝ)-47256 = 264
   decide

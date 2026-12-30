@@ -1,0 +1,49 @@
+-- Pairwise failures to span would force a common normal.
+-- The symmetric test array rules out the alternative where the
+-- common intersections of the normal planes vary with the pair.
+import finite.plane_overlap
+
++ fpl.shared (d : ℕ) (F H : α → ℕ → ℝ) (g : fpl.fill d F) (l : fpl.joint d F H)
+    (u : ℕ → ℝ) (a : fpl.normal d F u)
+    (x y : α) (p : finite_l2.dot d u (H x) ≠ 0) (q : finite_l2.dot d u (H y) = 0) :
+    fpl.inside d F (H y)
+  obtain ⟨v,b,r,t⟩ := l
+  exact fpl.range d F g u v (H x) v a r p (t x) (by linarith) (H y) q (t y)
+
++ fpl.clash (d n : ℕ) (L : ℕ → α → ℕ → ℝ) (A : ℕ → α) (t : fhn.tests d n L A)
+    (m : ∀ i < n, fpl.fill d (L i))
+    (c : ∀ i < n, ∀ j < n, fpl.joint d (L i) (L j))
+    (i j : ℕ) (hi : i < n) (hj : j < n)
+    (v : ℕ → ℝ) (f : fpl.normal d (L i) v) (l : ℕ) (hl : l < n)
+    (e : finite_l2.dot d v (L j (A l)) ≠ 0) (u : ℕ → ℝ)
+    (p : fpl.normal d (L i) u) (q : fpl.normal d (L j) u)
+    (k : ℕ) (hk : k < n) (x : α) (r : finite_l2.dot d u (L k x) ≠ 0) : False
+  have z : finite_l2.dot d u (L k (A l)) = 0
+    by_contra bad
+    have a : finite_l2.dot d u (L l (A k)) ≠ 0 := by rw [t.2.1 l hl k hk u]; exact bad
+    have b : finite_l2.dot d u (L l (A j)) = 0 := by rw [t.2.1 l hl j hj u,q (A l)]
+    have w := fpl.shared d _ _ (m i hi) (c i hi l hl) u p (A k) (A j) a b
+    apply e; rw [t.2.1 j hj l hl v]; exact fpl.inside_zero d _ _ w v f
+  have a := fpl.shared d _ _ (m i hi) (c i hi k hk) u p x (A l) r z
+  have b := fpl.transfer d _ _ (t.1 i hi k hk) (A l) a
+  obtain ⟨w,y,h,g⟩ := c j hj k hk
+  have Q := fpl.inside_zero d _ _ b w g
+  have J := fpl.range d _ (m j hj) u w (L k x) w q h r (g x) (by linarith) (L i (A l)) (p (A l)) Q
+  exact e (fpl.inside_zero d _ _ (fpl.transfer d _ _ (t.1 j hj i hi) (A l) J) v f)
+
++ fpl.select (d n : ℕ) (L : ℕ → α → ℕ → ℝ) (A : ℕ → α) (t : fhn.tests d n L A)
+    (m : ∀ i < n, fpl.fill d (L i))
+    (c : ∀ i < n, ∀ j < n, fpl.span d (L i) (L j) ∨ fpl.joint d (L i) (L j))
+    (o : 0 < n) (s : ∀ w, finite_l2.dot d w w = 1 → ∃ i < n, fhn.active d w (L i)) :
+    ∃ i < n, ∃ j < n, fpl.span d (L i) (L j)
+  by_contra bad
+  have g : ∀ i < n, ∀ j < n, fpl.joint d (L i) (L j)
+    intro i hi j hj; obtain p | q := c i hi j hj
+    · exfalso; exact bad ⟨i,hi,j,hj,p⟩
+    exact q
+  obtain ⟨v,b,f,_⟩ := g 0 o 0 o
+  obtain ⟨j,hj,a⟩ := s v b
+  obtain ⟨l,hl,e⟩ := t.2.2 j hj v a
+  obtain ⟨u,y,p,q⟩ := g 0 o j hj
+  obtain ⟨k,hk,x,r⟩ := s u y
+  exact fpl.clash d n L A t m g 0 j o hj v f l hl e u p q k hk x r

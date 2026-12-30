@@ -1,4 +1,4 @@
-import finite_triad_pivot
+import finite.triad_pivot
 
 -> jrx.zero (i : ℕ) : ℕ → ℝ := fp.unit 3
 

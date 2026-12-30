@@ -1,5 +1,5 @@
-import finite_anchor_selection
-import finite_fano_frame
+import finite.anchor_selection
+import finite.fano_frame
 
 + cmt.select7 : ∃ B, fqm.data 7 28 3 B ∧ fqr.regular 7 20 3 B ∧ fcm.test 7 20 B 0 1
   exact fcm.select 7 (by decide) 3 1 20 (by decide) fqr.by_line fqr.blocks

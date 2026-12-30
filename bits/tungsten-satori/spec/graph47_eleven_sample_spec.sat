@@ -1,4 +1,4 @@
-import graph47_eleven_sample
+import graph47.eleven_sample
 
 + nqt.table_count : 949 = 320+320+309 ∧ 44*(949+165-44) = 47080
   decide

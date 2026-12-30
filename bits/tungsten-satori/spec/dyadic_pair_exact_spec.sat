@@ -1,6 +1,6 @@
-import dyadic_pair_exact
-import dyadic_strip_solver
-import dyadic_wire_limit
+import dyadic.pair_exact
+import dyadic.strip_solver
+import dyadic.wire_limit
 
 -> dxq.x : sc.Expr := sc_arg 0
 -> dxq.y : sc.Expr := sc_arg 1

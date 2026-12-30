@@ -1,4 +1,4 @@
-import dyadic_compatible_prices
+import dyadic.compatible_prices
 
 -- Two branching vertices. The internal edge separates the
 -- first two leaves from the last two.

@@ -1,4 +1,4 @@
-import graph47_fourteen_sample
+import graph47.fourteen_sample
 
 + pxt.table_count : 946 = 320+320+306 ∧ 44*(946+165-44) = 46948
   decide

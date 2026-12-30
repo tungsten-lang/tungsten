@@ -1,0 +1,74 @@
+-- Point evaluation on canonical local labels recovers precisely
+-- db.output or db.ab_entry, including all their zero rows.
+import dyadic.local_action
+
+-> da.old (r : ℕ) : ℕ := da.site (db.fst r) (db.snd r)
+-> da.addr (d r w x y l : ℕ) : ℕ → ℕ :=
+  da.idx d (da.port w l x y) (dr.end (db.outA r)) (dr.end (db.outB r)) (fun s => da.old (db.out r s))
+
++ da.pairs (a b c e : ℕ) : db.pair a b = db.pair c e ↔ a = c ∧ b = e
+  exact ⟨db.injective a b c e,by intro h; rw [h.1,h.2]⟩
+
++ da.id_site (s r z i : ℕ) : db.bit (da.old r = da.site z i) = dc.D (fun x => x) s r z i
+  unfold da.old; unfold da.site; unfold dc.D; unfold db.bit
+  rw [da.pairs,da.pairs]; congr 1
+  constructor
+  · intro h; exact ⟨h.1,h.2.1.symm⟩
+  · intro h; exact ⟨h.1,h.2.symm,rfl⟩
+
++ da.id_end (r z a i : ℕ) : db.bit (dr.end r = da.end z a i) = dc.A (fun x => x) r z a i
+  unfold dr.end; unfold da.end; unfold dc.A; unfold db.bit
+  rw [da.pairs,da.pairs]; congr 1
+  constructor
+  · intro h; exact ⟨h.1,h.2.1.symm,h.2.2.symm⟩
+  · intro h; exact ⟨h.1,h.2.1.symm,h.2.2.symm⟩
+
++ da.id_port (m w x y l z k i j : ℕ) (hz : z < m) :
+    db.bit (da.port w l x y = da.port z k i j) = dc.P m (fun t => t) w x y l z k i j
+  unfold da.port; unfold dc.P; unfold db.bit; rw [da.pairs,da.pairs,da.pairs]; congr 1
+  constructor
+  · intro h; exact ⟨by rw [h.1]; exact hz,h.1.symm,h.2.1.symm,h.2.2⟩
+  · intro h; exact ⟨h.2.1.symm,h.2.2.1.symm,h.2.2.2⟩
+
+-> da.id (m : ℕ) : dt.Layer := dt.Layer.mk (dc.D (fun x => x)) (dc.A (fun x => x))
+  (dc.A (fun x => x)) (dc.P m (fun x => x))
+
+-> da.plug (o : ℕ) (M : dt.Layer) : dt.Layer := if o = 1 then M else dt.wire M
+-> da.raw (d o : ℕ) (xs : list db.Cell) (n r w x y l : ℕ) : ℝ :=
+  if o = 1 then db.output d xs n r w x y l else db.ab_entry d xs n r
+
++ da.closed_gate (o i j : ℕ) (no : o ≠ 1) : da.gate o i j = db.bit (j = i)
+  unfold da.gate; unfold db.bit; congr 1; constructor
+  · intro h; cases h with t t
+    · exact False.elim (no t)
+    · exact t.symm
+  · intro h; right; exact h.symm
+
++ da.id_agree (d o m r w x y l : ℕ) :
+    da.Agree d o m (fun _ i j => db.bit (i = j)) (da.addr d r w x y l) (da.plug o (da.id m)) r w x y l
+  have h := da.idx_spec d (da.port w l x y) (dr.end (db.outA r)) (dr.end (db.outB r)) (fun s => da.old (db.out r s))
+  unfold da.addr; unfold da.plug; by_cases t : o = 1
+  · rw [if_pos t]; refine ⟨?_,?_,?_,?_⟩
+    · intro s hs z i; rw [h.2.2.2 s hs]; exact da.id_site s _ z i
+    · intro z a i; rw [h.2.1]; exact da.id_end _ z a i
+    · intro z b i; rw [h.2.2.1]; exact da.id_end _ z b i
+    · intro z hz k i j; have e : da.gate o i j = 1 := by simp [da.gate,db.bit,t]
+      rw [e,if_pos t,h.1,one_mul.real]; exact da.id_port m w x y l z k i j hz
+  · rw [if_neg t]; simp [dt.wire,da.id]; refine ⟨?_,?_,?_,?_⟩
+    · intro s hs z i; rw [h.2.2.2 s hs]; exact da.id_site s _ z i
+    · intro z a i; rw [h.2.1]; exact da.id_end _ z a i
+    · intro z b i; rw [h.2.2.1]; exact da.id_end _ z b i
+    · intro z hz k i j; rw [if_neg t,mul_one.real,da.closed_gate o i j t]; rfl
+
++ da.address (d o : ℕ) (xs : list db.Cell) (p : da.Good o xs) (n r w x y l : ℕ) :
+    da.value (da.arity d o) (da.series d o xs n) (da.addr d r w x y l) = da.raw d o xs n r w x y l
+  rw [←da.identity,da.action d o n xs _ _ _ _ _ _ _ _ (da.id_agree d o ((length xs)^n) r w x y l)]
+  unfold da.plug; unfold da.raw; by_cases e : o = 1
+  · rw [if_pos e,if_pos e]
+    exact dc.action d xs xs n r w x y l (fun i => i) (fun i => i) (by intro i hi; exact ⟨hi,rfl,rfl⟩)
+  · rw [if_neg e,if_neg e]; unfold da.Good at p
+    have h : dt.clean xs := by cases p with t t; exact False.elim (e t); exact t
+    have eq : dt.wire (da.id ((length xs)^n)) = dt.wire dt.id_layer := by simp [da.id,dt.id_layer,dt.wire]
+    rw [eq]
+    have a := dt.glue d xs h n ((length xs)^n) dt.id_layer r
+    rw [dt.closed_id d xs h] at a; simp [dt.run,dt.wire] at a ⊢

@@ -1,0 +1,74 @@
+-- One spectral point must satisfy the whole rule on the two wires.
+-- Translate all atoms through a common pair of attainable rates.
+import band_formula
+import dyadic.pair_strict
+import dyadic.wire_formula
+
+inductive qp.Rule | qp_lt (a : sc.Expr) (b : sc.Expr) | qp_eq (a : sc.Expr) (b : sc.Expr) | qp_and (p : qp.Rule) (q : qp.Rule) | qp_or (p : qp.Rule) (q : qp.Rule) | qp_not (p : qp.Rule)
+
+-> qp.holds (H : db.New → ℝ) : qp.Rule → Prop
+  | qp_lt a b => H (db.pair_expr a) < H (db.pair_expr b)
+  | qp_eq a b => H (db.pair_expr a) = H (db.pair_expr b)
+  | qp_and p q => qp.holds H p ∧ qp.holds H q
+  | qp_or p q => qp.holds H p ∨ qp.holds H q
+  | qp_not p => ¬qp.holds H p
+
+-> qp.form : qp.Rule → fq.Form
+  | qp_lt a b => fq_pos (bq.gap a b)
+  | qp_eq a b => fq_eq (bq.gap a b)
+  | qp_and p q => fq_and (qp.form p) (qp.form q)
+  | qp_or p q => fq_or (qp.form p) (qp.form q)
+  | qp_not p => fq.neg (qp.form p)
+
++ qp.translate (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.New → ℝ)
+    (point : spectral.Point (db.Ndata d s) H) (f : qp.Rule) :
+    qp.holds H f ↔ fq.at (spectral.value s (H db.ap)) (spectral.value s (H db.bp)) (qp.form f)
+  have v := sc.evaluate db.new (db.newBelow d) s hs H point
+  have term : ∀ a, spectral.value s (H (db.pair_expr a)) = bi.at a (spectral.value s (H db.ap)) (spectral.value s (H db.bp))
+    intro a; exact db.pair_eval d (fun X => spectral.value s (H X)) v a
+  induction f with a b a b p q i j p q i j p i
+  · simp only [qp.holds,qp.form,fq.at]
+    rw [qw.lt s _ _ hs,term a,term b,bq.gap_eval]; constructor <;> intro u <;> linarith
+  · simp only [qp.holds,qp.form,fq.at]
+    rw [qw.eq s _ _ hs,term a,term b,bq.gap_eval]; constructor <;> intro u <;> linarith
+  · simp only [qp.holds,qp.form,fq.at,i,j]
+  · simp only [qp.holds,qp.form,fq.at,i,j]
+  · simp only [qp.holds,qp.form,fq.neg_at,i]
+
+-> qp.sat (d : ℕ) (f : qp.Rule) : Prop :=
+  fq.sat 1 2 (fq.pull (db.wire_band d) (qp.form f))
+
+-> qp.valid (d : ℕ) (f : qp.Rule) : Prop := ¬qp.sat d (qp_not f)
+
++ qp.rates (d : ℕ) (f : qp.Rule) :
+    qp.sat d f ↔ ∃ x y, db.rate_region d x y ∧ fq.at x y (qp.form f)
+  have t := fq.band_iff (db.wire_band d) (qp.form f) (db.wire_domain d)
+  constructor
+  · intro u; obtain ⟨x,y,k,g⟩ := t.mp u; exact ⟨x,y,(db.wire_inside d x y).mp k,g⟩
+  · intro u; obtain ⟨x,y,k,g⟩ := u; exact t.mpr ⟨x,y,(db.wire_inside d x y).mpr k,g⟩
+
++ qp.uniform (d : ℕ) (f : qp.Rule) (ok : qp.sat d f) :
+    ∃ V, sc.Val db.new (db.newBelow d) V ∧ ∀ s : ℝ, 0 < s →
+      spectral.Point (db.Ndata d s) (fun X => s*log (V X)) ∧ qp.holds (fun X => s*log (V X)) f
+  obtain ⟨x,y,k,u⟩ := (qp.rates d f).mp ok
+  obtain ⟨V,v,i,j,g⟩ := db.simultaneous_rates d x y k
+  refine ⟨V,v,?_⟩; intro s hs
+  refine ⟨g s hs,?_⟩; apply (qp.translate d s hs (fun X => s*log (V X)) (g s hs) f).mpr
+  rw [spectral.value_log s _ hs (v.positive db.ap),spectral.value_log s _ hs (v.positive db.bp),i,j]; exact u
+
++ qp.sat_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) :
+    qp.sat d f ↔ ∃ H, spectral.Point (db.Ndata d s) H ∧ qp.holds H f
+  constructor
+  · intro u; obtain ⟨V,v,g⟩ := qp.uniform d f u
+    exact ⟨fun X => s*log (V X),g s hs⟩
+  · intro w; obtain ⟨H,p,u⟩ := w
+    have k := (db.pair_spectrum d (spectral.value s (H db.ap)) (spectral.value s (H db.bp))).mp
+      ⟨fun (X : db.New) => spectral.value s (H X),sc.evaluate db.new (db.newBelow d) s hs H p,rfl,rfl⟩
+    exact (qp.rates d f).mpr ⟨spectral.value s (H db.ap),spectral.value s (H db.bp),k,(qp.translate d s hs H p f).mp u⟩
+
++ qp.valid_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) :
+    qp.valid d f ↔ ∀ H, spectral.Point (db.Ndata d s) H → qp.holds H f
+  unfold qp.valid; rw [qp.sat_iff d s hs]; simp only [qp.holds]
+  constructor
+  · intro u H p; by_contra bad; exact u ⟨H,p,bad⟩
+  · intro u bad; obtain ⟨H,p,no⟩ := bad; exact no (u H p)

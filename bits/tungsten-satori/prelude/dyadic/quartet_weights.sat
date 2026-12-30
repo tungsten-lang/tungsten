@@ -1,0 +1,41 @@
+-- Global and relative bounds on the two competing blocks.
+-- An alternating third block weakens the relative test only.
+import cut_quartet_sums
+import dyadic.split_separation
+import dyadic.four_point_gap
+
++ dmix.point (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (s : ℝ) (m : db.cut_mixture d n U w s) :
+    ∃ H, spectral.Point (db.Odata d s) H ∧ ∀ i < d+2, ∀ j < d+2, dhx.edge H i j = dmix.dist n U w i j
+  obtain ⟨H,h,t⟩ := m
+  refine ⟨H,h,?_⟩; intro i hi j hj
+  have u : dhx.live d (dj.ends i j) := ⟨i,hi,by left; rfl⟩
+  rw [dhx.edge,t _ u,dmix.charges d n U w i j hi hj]
+
++ db.quartet_gap (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (s : ℝ) (hs : 0 < s)
+    (m : db.cut_mixture d n U w s) (a b x y : ℕ) (p : xw.valid d a b x y) :
+    24*(dmix.block n U w a y x b-dmix.block n U w a x b y) < 11*(s*log 2) ∨
+    24*(dmix.block n U w a b x y-dmix.block n U w a x b y) < 11*(s*log 2)
+  obtain ⟨H,h,t⟩ := dmix.point d n U w s m
+  have e := db.four_point_gap d s hs H h a b x y p
+  obtain ⟨q,ha,hb,hx,hy,f⟩ := p
+  simp only [t a ha x hx,t b hb y hy,t a ha y hy,t b hb x hx,t x hx y hy,t a ha b hb] at e
+  obtain i | j := e
+  · left; linarith [dmix.sum_gap n U w a b x y]
+  right; linarith [dmix.other_gap n U w a b x y]
+
++ db.quartet_mass (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (s : ℝ) (hs : 0 < s)
+    (m : db.cut_mixture d n U w s) (pos : ∀ i < n, 0 ≤ w i) (sum : (∑ i < n, w i) = s*log 2)
+    (a b x y : ℕ) (p : xw.valid d a b x y) :
+    54*dmix.block n U w a y x b < 25*(s*log 2) ∨ 54*dmix.block n U w a b x y < 25*(s*log 2)
+  obtain ⟨H,h,t⟩ := dmix.point d n U w s m
+  have e := dmix.mass_bound d s hs H h a b x y p
+  obtain ⟨q,ha,hb,hx,hy,f⟩ := p
+  simp only [t a ha x hx,t b hb y hy,t a ha y hy,t b hb x hx,t x hx y hy,t a ha b hb] at e
+  by_cases l : 54*dmix.block n U w a y x b < 25*(s*log 2)
+  · left; exact l
+  right; by_contra r
+  have u := dmix.upper n U w pos a b x y
+  have v := dmix.upper n U w pos a y x b
+  rw [dmix.reverse n U w x y] at v
+  have k := e (by linarith) (by linarith)
+  linarith [dmix.lower n U w pos a b x y]

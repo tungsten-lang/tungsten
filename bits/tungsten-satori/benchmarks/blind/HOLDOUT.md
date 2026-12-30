@@ -171,7 +171,7 @@ the solver changes and the problems. This small in-house test measures
 transfer to new examples and compares just the two bundled Lean provers.
 All four solvers saw only anonymous statements, with a 30-second limit
 per process. Both Satori builds used `--release --no-lto` on `e42edb275`,
-with the candidate changing only `lib/symmetry.w`. The run used Lean
+with the candidate changing only `lib/discovery/symmetry.w`. The run used Lean
 4.34.1 and Ruby 4.0.10.
 
 | Family | Previous Satori | Sealed candidate | Lean baseline | Lean portfolio |
@@ -205,7 +205,7 @@ post-reveal regression result. The sealed score remains 6/16.
 ### Replaying the second bank
 
 For the sealed candidate, use a separate checkout of `e42edb275` with
-this pass's `lib/symmetry.w` copied into the Satori library. In that
+this pass's `lib/discovery/symmetry.w` copied into the Satori library. In that
 checkout, apply [the replay patch](heldout-v2.patch) with `git apply`
 to remove the post-reveal scheduling change before building. The resulting
 `symmetry.w` SHA-256 is
@@ -302,7 +302,7 @@ The new univariate cubic solver alone did not find these witnesses.
 
 Both builds used `--release --no-lto` with the same compiler. The previous
 release was `d1280e49a`. The candidate used that revision with the changes
-to `lib/symmetry.w` and the new `lib/coefficient_relations.w`. The evaluator
+to `lib/discovery/symmetry.w` and the new `lib/discovery/coefficient_relations.w`. The evaluator
 and prelude came from `d1280e49a`, with Lean 4.34.1, Ruby 4.0.10 and
 a 30-second limit per process.
 
@@ -418,8 +418,8 @@ this pair against the two original equations.
 ### Replaying the fourth bank
 
 The previous build and evaluator came from `ce561be53`. The candidate
-added `lib/quadratic_discovery.w` and the changes in `lib/symmetry.w`
-and `lib/structure_discovery.w` to the same sources. Both builds used
+added `lib/discovery/quadratic_discovery.w` and the changes in `lib/discovery/symmetry.w`
+and `lib/discovery/structure_discovery.w` to the same sources. Both builds used
 the same Tungsten compiler and `--release --no-lto`. The run used Lean
 4.34.1, Ruby 4.0.10 and a 30-second limit per process.
 

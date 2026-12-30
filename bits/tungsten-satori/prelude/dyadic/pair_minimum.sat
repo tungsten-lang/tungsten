@@ -1,0 +1,59 @@
+-- Minimize attainable rates lexicographically, including infinite
+-- and non-closed sets. Reuse the exact dyadic projection at arity zero.
+import lex_minimum_answer
+import dyadic.pair_scan
+import dyadic.pair_listing
+
+-> qp.minimum (d : ℕ) (f : qp.Rule) (n m : ℕ) : lm.Answer :=
+  lm.run qp.square (qp.constrained d f) (fun _ => qp.some d f) (fun _ => qp.solve d f n) n m
+
++ qp.solved (d : ℕ) (f : qp.Rule) (n : ℕ) :
+    qp.solve d f n ↔ tf.holds qp.square (qp.constrained d f)
+  rw [qp.solve_iff,qp.tower_iff]
+
++ qp.minimum_ok (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) (n m : ℕ) :
+    lm.ok (tf.verify qp.square (qp.constrained d f)) (qp.attained d s f) (qp.minimum d f n m)
+  unfold qp.minimum
+  have w := lm.run_ok qp.square (qp.constrained d f) (fun _ => qp.some d f) (qp.projection d f)
+    (fun _ => qp.solve d f n) (qp.solved d f n) n m
+  exact lm.transfer _ _ _ (qp.attained_at d s hs f) _ w
+
++ qp.minimum_eventual (d : ℕ) (f : qp.Rule) :
+    ∃ k : ℕ, ∀ n m : ℕ, k ≤ n → k ≤ m → lm.done (qp.minimum d f n m)
+  obtain ⟨k,w⟩ := lm.run_eventual qp.square (qp.constrained d f) (fun _ => qp.some d f)
+    (qp.projection d f) (fun _ => qp.solve d f 0) (qp.solved d f 0)
+  refine ⟨k,?_⟩; intro n m i j
+  have u := w n m i j
+  unfold qp.minimum; unfold lm.run at u ⊢; unfold lm.check at u ⊢
+  simp only [qp.solve_iff] at u ⊢; exact u
+
++ qp.minimum_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) (z : ℝ × ℝ) :
+    (∃ n m c, qp.minimum d f n m = lm_hit c ∧ lx.names c z) ↔ lx.rank (qp.attained d s f) 0 z
+  constructor
+  · intro k; obtain ⟨n,m,c,u,v⟩ := k
+    exact (lm.hit_iff _ _ _ (qp.minimum_ok d s hs f n m) (by rw [u]; trivial) z).mp ⟨c,u,v⟩
+  · intro p; obtain ⟨k,w⟩ := qp.minimum_eventual d f
+    exact ⟨k,k,(lm.hit_iff _ _ _ (qp.minimum_ok d s hs f k k) (w k k (by omega) (by omega)) z).mpr p⟩
+
++ qp.no_minimum_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) :
+    (∃ n m, qp.minimum d f n m = lm_no_min) ↔
+      (∃ z, qp.attained d s f z) ∧ ¬∃ z, lx.rank (qp.attained d s f) 0 z
+  constructor
+  · intro k; obtain ⟨n,m,u⟩ := k
+    exact (lm.no_min_iff _ _ _ (qp.minimum_ok d s hs f n m) (by rw [u]; trivial)).mp u
+  · intro p; obtain ⟨k,w⟩ := qp.minimum_eventual d f
+    exact ⟨k,k,(lm.no_min_iff _ _ _ (qp.minimum_ok d s hs f k k) (w k k (by omega) (by omega))).mpr p⟩
+
++ qp.minimized (d : ℕ) (f : qp.Rule) (n m : ℕ) (c : tf.Point)
+    (hit : qp.minimum d f n m = lm_hit c) :
+    ∃ V, sc.Val db.new (db.newBelow d) V ∧ tf.Value c.a c.b (V db.ap) (V db.bp) ∧
+      ∀ s : ℝ, 0 < s → qp.points d s f (fun X => s*log (V X)) ∧
+        (∀ z, qp.attained d s f z → ¬lx.lt z (V db.ap,V db.bp)) ∧
+        ∀ g, qp.test c g ↔ qp.holds (fun X => s*log (V X)) g
+  have a := qp.minimum_ok d 1 (by decide) f n m
+  rw [hit] at a; simp only [lm.ok] at a
+  obtain ⟨V,v,b,w⟩ := qp.verified d f c a.1
+  refine ⟨V,v,b,?_⟩; intro s hs
+  obtain ⟨p,u,t⟩ := w s hs
+  have k := (qp.minimum_iff d s hs f (V db.ap,V db.bp)).mp ⟨n,m,c,hit,b⟩
+  exact ⟨⟨p,u⟩,((lm.zero _ _).mp k).2,t⟩

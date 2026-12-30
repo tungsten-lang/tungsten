@@ -1,0 +1,45 @@
+-- Turn any integral four-factor identity into local maps.
+import matching_multilinear
+import dyadic.shifted_exchange
+
+-> mmp.integral (A : ℕ → ℕ → ℝ) : Prop := ∀ i t, dsa.int (A i t)
+
++ mmp.homogeneous (k : ℕ) (A : ℕ → ℕ → ℝ) (h : mmp.integral A) (t : ℕ) :
+    xy.homogeneous (mmp.form k A t)
+  constructor
+  · intro a p; exact dsa.sum _ (by intro i; exact dsa.mul _ _ (p i) (h i t)) k
+  · intro a x; unfold mmp.form
+    rw [←sum_mul_const.real]; apply sum_below.congr; intro i hi; ring
+
++ mmp.cross (d k : ℕ) (p : 2 ≤ d) (a : 0 < k) (U V : ℕ → ℕ → ℝ)
+    (u : mmp.integral U) (v : mmp.integral V) :
+    xw.from d (xz.third k) (fun x =>
+      mmp.pair k U (xw.A (d+2) x) (xw.B x)*mmp.pair k V (xw.C x) (xw.D x))
+  let B := fun t i => ∑ j < k, xw.R j t*U i j
+  let D := fun t i => ∑ j < k, xw.R j t*V i j
+  have h : ∀ t i, dsa.int (B t i)
+    intro t i; rw [B_def]; apply dsa.sum; intro j; exact dsa.mul (xw.R j t) _ (by exact dsa.bit _) (u i j)
+  have g : ∀ t i, dsa.int (D t i)
+    intro t i; rw [D_def]; apply dsa.sum; intro j; exact dsa.mul (xw.R j t) _ (by exact dsa.bit _) (v i j)
+  have l : ∀ t i, dsa.int (xw.L i t) := by intro t i; exact dsa.bit _
+  obtain ⟨W,w,c⟩ := xy.block d k p a (fun t i => xw.L i t) B (fun t i => xw.L i t) D l h l g
+  refine ⟨W,w,?_⟩; intro x
+  rw [c,B_def,D_def]; unfold mmp.pair; unfold xw.A; unfold xw.B; unfold xw.C; unfold xw.D; trivial
+
+-> mmp.source (k r : ℕ) : db.Old := xw.stack (xz.matchings k) db.old.one r
+
++ mmp.realize (d k r : ℕ) (p : 2 ≤ d) (a : 0 < k) (x y : ℝ) (z : dsa.int y)
+    (U V A B C D : ℕ → ℕ → ℝ) (u : mmp.integral U) (v : mmp.integral V)
+    (f : mmp.integral A) (g : mmp.integral B) (h : mmp.integral C) (j : mmp.integral D)
+    (t : sfm.simple x y k r U V A B C D) :
+    xw.from d (mmp.source k r) (fun w => x*da.value (d+2) (xw.form k 2 3) w)
+  have rev := xw.scale d _ _ (xw.reverse d k p a) (-y) (dsa.neg y z)
+  have two := xw.add d _ _ _ _ rev (mmp.cross d k p a U V u v)
+  let F := fun t w => mmp.form k A t (xw.A (d+2) w)*mmp.form k B t (xw.B w)*mmp.form k C t (xw.C w)*mmp.form k D t (xw.D w)
+  have one : ∀ t, xw.from d db.old.one (F t)
+    intro i; rw [F_def]
+    exact xy.unit d p _ _ _ _ (mmp.homogeneous k A f i) (mmp.homogeneous k B g i) (mmp.homogeneous k C h i) (mmp.homogeneous k D j i)
+  obtain ⟨W,w,e⟩ := xw.append d _ _ _ F two one r
+  refine ⟨W,w,?_⟩; intro b
+  unfold mmp.source; unfold xz.matchings; rw [e,F_def,xw.target (d+2) k (by omega) b]
+  linarith [mmp.identity x y k r U V A B C D t (xw.A (d+2) b) (xw.B b) (xw.C b) (xw.D b)]

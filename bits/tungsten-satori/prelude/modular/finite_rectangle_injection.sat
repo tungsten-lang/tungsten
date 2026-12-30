@@ -1,5 +1,5 @@
 -- Count disjoint nonempty fibres indexed by a rectangle.
-import finite_range
+import finite.range
 import arith
 import choice
 

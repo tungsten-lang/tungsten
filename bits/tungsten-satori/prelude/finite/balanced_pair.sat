@@ -1,0 +1,59 @@
+-- Few shared normals and a small comparison trace on the same pair.
+import finite.joint_average
+
++ fjn.choose (k n d : ℕ)
+    (T : ℕ → ℕ → ℕ → ℝ) (a r b : ℝ) (h : smq.data k (n+d) T r b)
+    (t : ∀ i < n, smq.tr k (T i) = a) (x : a^2 = (k:ℝ)+2) (pa : 0 < a)
+    (pr : 0 < r) (ar : a^2 = r+1)
+    (A : ℕ → ℕ → ℝ) (a0 : ∀ i < n, T i = smq.dyad (A i)) (detect : flr.detect k n A)
+    (M : ℕ → ℕ → ℕ → ℝ) (e : fbt.cross k d M) (m0 : M = fbt.tail n T) (v : ∀ i < d, smq.sym (M i))
+    (g : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = r*fp.unit i j+1)
+    (t0 : ∀ i < d, smq.tr k (M i) = a)
+    (z : ∀ i < n, ∀ j < d, fbt.B k M (A i) (A i) j = 1)
+    (H P X : ℕ → ℕ → ℝ) (tot : H = fbt.total d M) (inv : fsv.inv k H P X)
+    (rank : smq.tr k P < (k:ℝ))
+    (U : ℕ → ℕ → ℕ → ℝ) (ue : U = fun i => fbt.rows k M (A i))
+    (form : ∀ i < n, fsv.gram k d (U i) H)
+    (N : ℕ → ℕ → ℕ → ℝ) (c l limit : ℝ)
+    (pj : ∀ i < n, fov.normal k d (U i) (N i) ∧ smq.tr d (N i) = c)
+    (o : 0 < n) (pt : 0 < limit) (low : ∀ i < n, ∀ j < n, 2 ≤ smq.inner d (N i) (N j))
+    (small : a*a*smq.tr k P+smq.tr k P*(smq.tr k P-1) ≤ a*a*(limit*(3-l)))
+    (room : (d:ℝ)*((d:ℝ)-1) < r*(4*l)) :
+    ∃ i < n, ∃ j < n, smq.inner d (N i) (N j) < 3 ∧ (fjn.trace k d (U i) (U j) X)^2 < limit
+  have support : ∀ i < d, ∀ j < k, fov.fix k P (M i j)
+    apply fsv.support k n d A detect M v P
+    intro i hi
+    have f := fsv.rows k d (U i) H P (form i hi) inv.2.2.1
+    rw [ue] at f; exact f
+  let Q := stq.mix 1 (-1) fp.unit P
+  have q : fp.proj k Q := by rw [Q_def]; exact (fxt.complement k P inv.2.1).1
+  have rq : 0 < smq.tr k Q := by rw [Q_def,stq.trace,fov.id]; linarith
+  have off : ∀ j < d, smq.inner k Q (T (n+j)) = 0
+    intro j hj; have o := fsv.off k P Q (M j) Q_def (support j hj)
+    rw [m0,fbt.tail,smq.swap] at o; exact o
+  let w := fun i => 2*smq.inner k Q (T i)
+  have p : ∀ i < n, 0 ≤ w i
+    intro i hi; rw [w_def,a0 i hi,stq.quadratic,fp.pair k Q q]
+    linarith [fp.norm k (fp.apply k Q (A i))]
+  obtain ⟨sw,mw⟩ := fva.weights k n d T a r b h t x pa Q q off w w_def
+  have sy := fva.transport k n d T A a0 M v r g P Q Q_def support w _ sw
+  have syn : fsv.synth d n (fun i => fhn.gram k (U i)) w
+      (stq.mix (r*smq.tr k Q) 0 (fva.simplex r) (fva.simplex r))
+    rw [ue]; exact sy
+  have y : ∀ i < n, smq.inner d (fhn.gram k (U i)) (fhn.gram k (U i)) = (d:ℝ)*(r+(d:ℝ))
+    intro i hi
+    rw [(fov.moments k d (U i)).2]
+    exact (fbt.moments k d M a r t0 g (sqf.form d (U i))
+      (by intro j hj m hm; rw [←tot]; exact form i hi j hj m hm)).2
+  have nu : ∀ i < n, fp.null d (N i) fov.one
+    intro i hi; apply fva.null k d (U i) _ (A i) (pj i hi).1
+    rw [ue]; exact z i hi
+  have pm := mul_pos.real _ _ pr rq
+  have sm := fjn.moment k n d o T A a0 w (r*smq.tr k Q) r a p mw pm H P X Q inv Q_def sw
+    M v support (by rw [ue] at form; exact form) tot e g U ue syn _ small
+  refine fjn.pick n d w p _ mw N (fun i j => fjn.trace k d (U i) (U j) X) limit l pt sm low ?_
+  by_contra bad
+  have z0 : r*smq.tr k Q*a*(r*smq.tr k Q*a)*l ≤ smq.inner d (fov.combo n N w) (fov.combo n N w) := by linarith
+  have estimate := fjn.overlap d n w p _ a r mw (mul_pos.real _ _ pm pa) pr ar _
+    N syn c l y (by intro i hi; exact ⟨(pj i hi).1.1,(pj i hi).2⟩) (by intro i hi; exact fov.perp k d _ _ (pj i hi).1) nu z0 1 2
+  linarith

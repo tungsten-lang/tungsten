@@ -1,0 +1,65 @@
+-- Triangle words include the old edge as a string of binary
+-- identities. Pricing a word uses all three lengths.
+import dyadic.spoke_polynomials
+import dyadic.resplit
+
+-> tfc.cell (u v w : ℕ) : db.Cell := db.Cell.mk [] (db.repeat (db.identity 2) w) u v
+-> tfc.plain (T : db.Cell) : Prop :=
+  T.extra = [] ∧ T.base = db.repeat (db.identity 2) (length T.base)
+-> tfc.rate (x y z : ℝ) (T : db.Cell) : ℝ :=
+  exp ((T.u:ℝ)*x+(T.v:ℝ)*y+(length T.base:ℝ)*z)
+-> tfc.mass (x y z : ℝ) (xs : list db.Cell) : ℝ := sum_list xs (tfc.rate x y z)
+
++ tfc.valid (u v w : ℕ) : tfc.plain (tfc.cell u v w)
+  simp [tfc.plain,tfc.cell,db.len_repeat]
+
++ tfc.product (S T : db.Cell) (a : tfc.plain S) (b : tfc.plain T) :
+    tfc.plain (db.cell_mul S T)
+  change S.extra ++ T.extra = [] ∧ S.base ++ T.base = db.repeat (db.identity 2) (length (S.base ++ T.base))
+  rw [length_append,dt.repeat_add]
+  constructor
+  · rw [a.1,b.1]; rfl
+  · rw [←a.2,←b.2]
+
++ tfc.times (x y z : ℝ) (S T : db.Cell) :
+    tfc.rate x y z (db.cell_mul S T) = tfc.rate x y z S*tfc.rate x y z T
+  unfold tfc.rate; rw [←exp_add]; congr 1; simp [db.cell_mul,length_append,cast_add.real]; ring
+
++ tfc.lookup (xs : list db.Cell) (p : all tfc.plain xs) :
+    ∀ i, tfc.plain (list.getD db.unit xs i)
+  induction xs with p i t ts ih p i
+  · simp [list.getD,db.unit,tfc.plain]
+  · simp only [all] at p
+    cases i with j
+    · exact p.1
+    · exact ih p.2 j
+
++ tfc.word (xs : list db.Cell) (p : all tfc.plain xs) (n : ℕ) : ∀ z, tfc.plain (db.at xs n z)
+  induction n with z n ih z
+  · exact ⟨rfl,rfl⟩
+  · rw [succ_eq_add_one.nat]
+    change tfc.plain (db.cell_mul (list.getD db.unit xs (z%length xs)) (db.at xs n (z/length xs)))
+    have a := tfc.lookup xs p (z%length xs); have b := ih (z/length xs)
+    exact tfc.product _ _ a b
+
++ tfc.letters (x y z0 : ℝ) (xs : list db.Cell) :
+    (∑ i < length xs, tfc.rate x y z0 (list.getD db.unit xs i)) = tfc.mass x y z0 xs
+  unfold tfc.mass; induction xs with t ts ih
+  · rfl
+  · simp only [length,sum_below.succ_front.real,list.getD,sum_list,ih]
+
++ tfc.words (x y z0 : ℝ) (xs : list db.Cell) (n : ℕ) :
+    (∑ z < (length xs)^n, tfc.rate x y z0 (db.at xs n z)) = (tfc.mass x y z0 xs)^n
+  induction n with n ih
+  · simp [pow_zero.nat,pow_zero.real,db.at,db.word,db.fuse,db.unit,tfc.rate,length,sum_below,exp_zero]
+  · rw [succ_eq_add_one.nat,pow_succ.nat,pow_succ.real,dt.chunks,←ih,←sum_mul_const.real]
+    apply sum_below.congr; intro j hj
+    rw [←tfc.letters,←sum_const_mul.real]; apply sum_below.congr; intro i hi
+    have a := sl.decode _ j i hi
+    unfold db.at; simp only [db.word,db.fuse,a.1,a.2,tfc.times]; ring
+
++ tfc.copies (x y z0 : ℝ) (xs : list db.Cell) (p : 0 < length xs) (n m : ℕ) :
+    (∑ z < m*(length xs)^n, tfc.rate x y z0 (db.at xs n z)) = (m:ℝ)*(tfc.mass x y z0 xs)^n
+  rw [dt.chunks]; apply sum_below.eq_const.real; intro j hj
+  rw [←tfc.words]; apply sum_below.congr; intro i hi
+  have a := dt.at xs p n 1 j i; rw [one_mul.nat] at a; rw [a]

@@ -1,6 +1,6 @@
 -- Instantiate any verified rectangle projection on dyadic rates.
 -- For interval projections the guard is specific to the chosen plan.
-import dyadic_diagnosis
+import dyadic.diagnosis
 import shared_evidence
 
 -> mp.rule (engine : mp.Plan) (d : ℕ) (f : qp.Rule) (t : pg.Test) : Prop :=

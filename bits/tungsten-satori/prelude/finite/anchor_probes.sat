@@ -1,0 +1,30 @@
+-- One block of k-2 independent rows for each anchor.
+import finite.anchor_normals
+
+-> fcm.outer (u v : ℕ → ℝ) (i j : ℕ) : ℝ := u i*v j+v i*u j
+
++ fcm.product (k : ℕ) (x y u v : ℕ → ℝ) :
+    fcm.eval k (fcm.outer u v) x y =
+      finite_l2.dot k u x*finite_l2.dot k v y+finite_l2.dot k v x*finite_l2.dot k u y
+  have e : ∀ i, fbi.map k (fcm.outer u v) y i = u i*finite_l2.dot k v y+v i*finite_l2.dot k u y
+    intro i; unfold fbi.map; unfold finite_l2.dot; rw [←sum_const_mul.real,←sum_const_mul.real,←sum_add.real]
+    apply sum_below.congr; intro j hj; rw [fcm.outer]; ring
+  unfold fcm.eval; unfold finite_l2.dot; rw [←sum_mul_const.real,←sum_mul_const.real,←sum_add.real]
+  apply sum_below.congr; intro i hi; rw [e,finite_l2.dot]; ring
+
++ fcm.outer_read (k l : ℕ) (a b : ℕ → ℕ) (h : symc.basis k l a b)
+    (x y u v : ℕ → ℝ) (e : finite_l2.dot k v x = 0) :
+    finite_l2.dot l (fcm.coords a b (fcm.outer u v)) (fcm.row a b x y) =
+      (2*finite_l2.dot k u x)*finite_l2.dot k v y
+  have s : smq.sym (fcm.outer u v) := by intro i j; unfold fcm.outer; ring
+  rw [finite_l2.dot_comm,fcm.read k l a b h _ s,fcm.product,e]; ring
+
++ fcm.probe (k l m : ℕ) (a b : ℕ → ℕ) (h : symc.basis k l a b)
+    (x y : ℕ → ℝ) (U V : ℕ → ℕ → ℝ) (r : fbi.pair k m U V)
+    (t : ∀ i < m, finite_l2.dot k (U i) x = 0 ∧ finite_l2.dot k (U i) y = 0)
+    (u : ℕ → ℝ) (p : 2*finite_l2.dot k u x = 1) (q : finite_l2.dot k u y = 0) :
+    ∃ C, fbi.pair l m C (fun i => fcm.row a b x (V i)) ∧
+      ∀ i < m, fbi.orth l m (fun j => fcm.row a b y (V j)) (C i)
+  refine ⟨fun i => fcm.coords a b (fcm.outer u (U i)),?_,?_⟩
+  · intro i hi j hj; rw [fcm.outer_read k l a b h _ _ _ _ (t i hi).1,p,r i hi j hj,one_mul.real]
+  intro i hi j hj; rw [finite_l2.dot_comm,fcm.outer_read k l a b h _ _ _ _ (t i hi).2,q]; ring

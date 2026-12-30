@@ -1,6 +1,6 @@
 -- Look for a common pivot in the forward and reverse orders.
 -- Using the reverse order at just site zero isolates one diagonal entry.
-import dyadic_box_cover
+import dyadic.box_cover
 
 + sbox.ones (A : ℕ → ℝ) (n : ℕ) : (∀ i < n, A i = 1) → da.prod A n = 1
   induction n with p n ih p

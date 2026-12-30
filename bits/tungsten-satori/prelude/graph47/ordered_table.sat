@@ -1,0 +1,47 @@
+-- Put the three classes in consecutive intervals. Class zero is
+-- complete, so deleting the final entry does not change the graph.
+import graph47.unique_completion
+import graph47.three_classes
+
+-> g47.band (i : ℕ) : ℕ := if i < 640 then (if i < 320 then 0 else 1) else 2
+
+-> g47.short_table (B : ℕ → ℕ → ℝ) : Prop := g47.table 959 B g47.band
+
++ g47.trim (B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (u : g47.table 960 B C) (p : C 959 ≠ 0) :
+    g47.table 959 B C
+  refine ⟨?_,?_,?_⟩
+  · intro i hi; exact u.1 i (by omega)
+  · intro i hi j hj e; exact u.2.1 i (by omega) j (by omega) e
+  apply srg.transport 165 36 3 9 _ _ u.2.2
+  intro i hi j hj
+  have t : 960 = 959+1 := by decide
+  rw [g47.infer,t,sum_below_succ,g47.part,fp.unit,if_neg p]; ring
+
++ g47.ordered (F A B D : ℕ → ℕ → ℝ) (u : srg.regular 165 36 3 9 F)
+    (a : g47.class 320 F A) (b : g47.class 320 F B) (d : g47.class 320 F D)
+    (q : g47.between B A) (t : g47.between D A) (v : g47.between B D) :
+    g47.table 960 (fbi.stack 640 (fbi.stack 320 A B) D) g47.band
+  have p : g47.family 320 F A (fun i => 0)
+    constructor
+    · intro i hi; exact ⟨by decide,a.1 i hi⟩
+    · intro i hi j hj e; rw [g47.link,if_pos (by rfl)]; exact a.2 i hi j hj e
+  let C := fun i => if i < 320 then (0:ℕ) else 1
+  have h : g47.family 640 F (fbi.stack 320 A B) C
+    rw [C_def]; exact g47.append F B A 320 _ 1 (by decide) p b (by intro i hi; decide) q
+  have r : ∀ i < 640, C i ≠ 2
+    intro i hi; rw [C_def]; by_cases w : i < 320 <;> simp [w] <;> decide
+  have e : g47.family 960 F (fbi.stack 640 (fbi.stack 320 A B) D) (fun i => if i < 640 then C i else 2)
+    apply g47.append F D _ 640 C 2 (by decide) h d r
+    intro i hi j hj; unfold fbi.stack; by_cases l : j < 320
+    · rw [if_pos l]; exact t i hi j l
+    · rw [if_neg l,finite_l2.dot_comm]; exact v (j-320) (by omega) i hi
+  have g := (g47.table_of _ _ _ u e).1
+  rw [C_def] at g; unfold g47.band; exact g
+
++ g47.compact : sqf.exists_at 47 ↔ ∃ B, g47.short_table B
+  unfold g47.short_table; constructor
+  · intro h; obtain ⟨F,A,B,D,u,a,b,d,q,t,v⟩ := g47.split h
+    exact ⟨fbi.stack 640 (fbi.stack 320 A B) D,g47.trim _ _ (g47.ordered F A B D u a b d q t v) (by decide)⟩
+  · intro h; obtain ⟨B,p⟩ := h
+    obtain ⟨c,_,_,g⟩ := g47.table_complete B g47.band p
+    exact g47.tables.mpr ⟨fbi.more 959 B (g47.last B),g47.paint g47.band c,g⟩

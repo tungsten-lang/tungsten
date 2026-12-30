@@ -1,7 +1,7 @@
 -- At width 1 the weak inequalities can meet only at (3/5,2/5).
 -- Making just one strict gives a two-row obstruction. A single
 -- expensive row fails everywhere on its own.
-import dyadic_budget_search
+import dyadic.budget_search
 
 -> budget.row (i : ℕ) : dfb.Row :=
   if i = 0 then dfb.Row.mk 1 1 1 False else

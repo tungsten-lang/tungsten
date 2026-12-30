@@ -1,6 +1,6 @@
 -- The common multiplicative rate on a minimum-perimeter
 -- Hamiltonian cycle of n sites is the positive nth root of four.
-import dyadic_hamiltonian
+import dyadic.hamiltonian
 
 -> dpg.center (n : ℕ) : ℝ := exp ((2*log 2)/(n:ℝ))
 

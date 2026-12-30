@@ -1,0 +1,93 @@
+-- Use the same two-atom presentation for all three binary edges.
+import dyadic.site_transport
+
+-> dsym.digit (i j k s : ℕ) : ℕ := if s = i ∨ s = j then k else 0
+
+-> dsym.edge (i j : ℕ) : da.Form :=
+  da.Form.mk (fun F => ∑ k < 2, F (dsym.digit i j k))
+
++ dsym.edge_eq (i j : ℕ) : dsym.edge i j = dsym.edge j i
+  have e : ∀ k, dsym.digit i j k = dsym.digit j i k
+    intro k; funext s; unfold dsym.digit
+    have f : (s = i ∨ s = j) ↔ (s = j ∨ s = i)
+      constructor <;> intro p <;> cases p with h h
+      · right; exact h
+      · left; exact h
+      · right; exact h
+      · left; exact h
+    rw [f]
+  simp [dsym.edge,e]
+
++ dsym.move_edge (p : ℕ → ℕ) (h : ∀ s, p (p s) = s) (i j : ℕ) :
+    dsym.move p (dsym.edge i j) = dsym.edge (p i) (p j)
+  have t : ∀ s x, p s = x ↔ s = p x
+    intro s x; constructor
+    · intro u; rw [←u,h]
+    · intro u; rw [u,h]
+  have e : ∀ k, dsym.row p (dsym.digit i j k) = dsym.digit (p i) (p j) k
+    intro k; funext s; unfold dsym.row; unfold dsym.digit; rw [t s i,t s j]
+  simp [dsym.move,da.map,dsym.edge,e]
+
+-> db.ab : db.New := db.lift db.wire
+
++ dsym.ab (d : ℕ) : da.Iso (rd.form d db.ab) (dsym.edge d (d+1))
+  have t : da.Iso (rd.form d db.ab) (dp.form d db.wire)
+    set u := db.Cell.mk [] (db.group db.wire) 0 0 with e
+    have f : da.Iso (da.cell d 1 u) (dp.form d db.wire)
+      rw [e]
+      change da.Iso (da.product (dp.form d db.wire) (da.wire d 1 0 0)) (dp.form d db.wire)
+      exact da.trans _ _ _ (da.congr _ _ _ _ (da.refl (dp.form d db.wire)) (da.wire_unit d 1)) (da.right _ (dp.finite d db.wire))
+    have a := rd.single d u; rw [e] at a f
+    exact da.trans _ _ _ a f
+  have b : da.Iso (dp.form d db.wire) (dm.table d ((db.identity 2).get d)) := by exact rd.powers d 1
+  refine da.trans (rd.form d db.ab) (dm.table d ((db.identity 2).get d)) (dsym.edge d (d+1)) (da.trans _ _ _ t b) ?_
+  apply dm.ident; intro F; rw [rd.diagonal]
+  have eq : ∀ i, rd.edge d i = dsym.digit d (d+1) i
+    intro i; funext s; unfold rd.edge; unfold dsym.digit
+    by_cases a : s = d+1
+    · rw [if_pos a,if_pos (by right; exact a)]
+    · rw [if_neg a]; by_cases b : s = d
+      · rw [if_pos b,if_pos (by left; exact b)]
+      · rw [if_neg b,if_neg (by intro z; cases z with h h; exact b h; exact a h)]
+  simp [dsym.edge,eq]
+
++ dsym.ap (d : ℕ) : da.Iso (rd.form d db.ap) (dsym.edge (d+1) (d+2))
+  refine da.trans (rd.form d db.ap) (da.wire d 1 1 0) (dsym.edge (d+1) (d+2)) (rd.pure d 1 0) ?_
+  apply da.symm
+  refine ⟨rd.pack d,rd.unpack d,?_⟩; intro A B h
+  have g : ∀ i, da.gate 1 i 0 = 1 := by intro i; simp [da.gate,db.bit]
+  simp [dsym.edge,da.wire,dr.one_sum,g]
+  apply sum_below.congr; intro i hi
+  apply h; intro s; unfold rd.pack; unfold rd.unpack; unfold da.wires; unfold dsym.digit
+  by_cases e : s = d+2
+  · simp only [if_pos e,if_neg (by omega),if_pos (by right; exact e),(db.pair_spec _ _).1]
+  · by_cases a : s = d+1
+    · simp [a,e,if_neg (by omega)]
+    · have no : ¬(s = d+1 ∨ s = d+2) := by intro z; cases z with k k; exact a k; exact e k
+      simp only [if_neg e,if_neg a,if_neg no]
+      by_cases b : s = d <;> simp [b]
+
++ dsym.bp (d : ℕ) : da.Iso (rd.form d db.bp) (dsym.edge d (d+2))
+  refine da.trans (rd.form d db.bp) (da.wire d 1 0 1) (dsym.edge d (d+2)) (rd.pure d 0 1) ?_
+  apply da.symm
+  refine ⟨fun s i => if s = d+2 then db.pair 0 i else i,fun s i => if s = d+2 then db.snd i else i,?_⟩
+  intro A B h
+  have g : ∀ i, da.gate 1 0 i = 1 := by intro i; simp [da.gate,db.bit]
+  simp [dsym.edge,da.wire,dr.one_sum,g]
+  apply sum_below.congr; intro i hi
+  apply h; intro s; unfold da.wires; unfold dsym.digit
+  by_cases e : s = d+2
+  · simp only [if_pos e,if_neg (by omega),if_pos (by right; exact e),(db.pair_spec _ _).2]
+  · by_cases a : s = d
+    · simp only [if_neg e,if_pos a,if_pos (by left; exact a)]
+    · have no : ¬(s = d ∨ s = d+2) := by intro z; cases z with k k; exact a k; exact e k
+      simp only [if_neg e,if_neg a,if_neg no]
+      by_cases b : s = d+1 <;> simp [b]
+
++ dsym.match_edge (d i j u v : ℕ) (X Y : db.New)
+    (x : da.Iso (rd.form d X) (dsym.edge u v))
+    (y : da.Iso (rd.form d Y) (dsym.edge (dsym.swap i j u) (dsym.swap i j v))) :
+    dsym.matches d (dsym.swap i j) X Y
+  have t := dsym.iso (dsym.swap i j) _ _ x
+  rw [dsym.move_edge _ (dsym.reverse i j)] at t
+  exact da.trans _ _ _ t (da.symm _ _ y)

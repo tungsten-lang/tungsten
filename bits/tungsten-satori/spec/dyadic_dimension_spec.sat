@@ -1,4 +1,4 @@
-import dyadic_dimension
+import dyadic.dimension
 -> pdq.x : sc.Expr := sc_arg 0
 -> pdq.y : sc.Expr := sc_arg 1
 -> pdq.two : sc.Expr := sc_sum sc_one sc_one

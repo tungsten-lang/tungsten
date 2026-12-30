@@ -1,4 +1,4 @@
-import finite_seventeen_restore
+import finite.seventeen_restore
 
 + svt.restore (T : ℕ → ℕ → ℕ → ℝ) (h : smq.data 47 (1111+17) T 48 168)
     (t : ∀ i < 1111+17, smq.tr 47 (T i) = 7)

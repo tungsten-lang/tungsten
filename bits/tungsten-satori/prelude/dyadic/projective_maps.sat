@@ -1,0 +1,66 @@
+-- Normalize a nonzero common factor at the last site. Only the
+-- first n sites need pointwise dyadic coefficients for the old order.
+import dyadic.integral_maps
+
++ dsa.mul (x y : ℝ) (a : dsa.int x) (b : dsa.int y) : dsa.int (x*y)
+  obtain ⟨i,h⟩ := a; obtain ⟨j,k⟩ := b; exact ⟨i*j,by rw [int_cast_mul.real,h,k]⟩
+
++ dsa.sub (x y : ℝ) (a : dsa.int x) (b : dsa.int y) : dsa.int (x-y)
+  have h : x-y = x+(-y) := by ring
+  rw [h]; exact dsa.add _ _ a (dsa.neg _ b)
+
++ dsa.nat (k : ℕ) : dsa.int (k:ℝ)
+  have h : dsa.int (1:ℝ) := ⟨1,int_cast_one.real.symm⟩
+  have t := dsa.sum (fun _ => (1:ℝ)) (by intro i; exact h) k
+  rw [sum_const.real,mul_one.real] at t; exact t
+
+-> xw.last (n : ℕ) (t : ℝ) (W : ℕ → ℕ → ℕ → ℝ) (s i j : ℕ) : ℝ :=
+  if s = n then t*W s i j else W s i j
+
++ xw.last_act (n : ℕ) (N : da.Form) (r : da.Finite N) (t : ℝ)
+    (W : ℕ → ℕ → ℕ → ℝ) (x : ℕ → ℕ) :
+    da.act (n+1) N (xw.last n t W) x = t*da.act (n+1) N W x
+  unfold da.act; rw [←da.scale N r]; congr 1; funext y
+  have p : da.prod (fun s => xw.last n t W s (x s) (y s)) n =
+      da.prod (fun s => W s (x s) (y s)) n
+    apply da.prod_eq; intro s hs; unfold xw.last; rw [if_neg (by omega)]
+  simp only [da.prod]; rw [p]; unfold xw.last; ring
+
++ xw.scale (d : ℕ) (X : db.Old) (f : (ℕ → ℕ) → ℝ) (p : xw.from d X f)
+    (t : ℝ) (a : dsa.int t) : xw.from d X (fun x => t*f x)
+  obtain ⟨W,w,g⟩ := p; refine ⟨xw.last (d+1) t W,?_,?_⟩
+  · intro s i j; unfold xw.last; by_cases h : s = d+1
+    · rw [if_pos h]; exact dsa.mul _ _ a (w s i j)
+    · rw [if_neg h]; exact w s i j
+  · intro x; rw [←g]; exact xw.last_act (d+1) _ (dp.finite d X) t W x
+
++ xw.all : dwf.Rule 0 (fun _ => True) (fun _ => True)
+  refine ⟨⟨trivial,trivial⟩,?_,?_⟩
+  · intro a b h l; exact ⟨h,by tauto⟩
+  · intro a b h l; exact l
+
++ xw.projective (n : ℕ) (M N : da.Form) (m : da.Finite M) (r : da.Finite N)
+    (W : ℕ → ℕ → ℕ → ℝ) (w : ∀ s < n, ∀ i j, ∃ h, seg.dyadic h (W s i j))
+    (t : ℝ) (a : t ≠ 0) (g : ∀ x, da.act (n+1) N W x = t*da.value (n+1) M x) :
+    da.Order (n+1) M N
+  apply dwf.pointwise n 0 (fun _ => 0) (by intro i hi; omega) _ _ xw.all (fun _ _ => 0) _ _ m r (xw.last n (1/t) W)
+  · intro s hs i j; unfold xw.last; rw [if_neg (by omega)]; exact w s hs i j
+  · intro x; refine ⟨by intro h; trivial,?_,by intro h; trivial⟩
+    intro h; rw [xw.last_act n N r,g,←mul_assoc.real,mul_div_cancel.real 1 t a,one_mul.real]
+
++ xw.normalized (n : ℕ) (M N : da.Form) (m : da.Finite M) (r : da.Finite N)
+    (t : ℝ) (a : t ≠ 0) (p : xw.maps (n+1) N (fun x => t*da.value (n+1) M x)) :
+    da.Order (n+1) M N
+  obtain ⟨W,w,g⟩ := p
+  exact xw.projective n M N m r W (by intro s hs i j; exact dsa.dyadic _ (w s i j)) t a g
+
++ xw.scaled_below (d : ℕ) (X Y : db.Old) (M : da.Form)
+    (i : da.Iso (dp.form d X) M) (m : da.Finite M)
+    (t : ℝ) (a : t ≠ 0) (p : xw.from d Y (fun x => t*da.value (d+2) M x)) :
+    db.oldBelow d X Y
+  have r := dp.finite d Y
+  have e : d+2 = d+1+1 := by omega
+  unfold xw.from at p; rw [e] at p
+  have v := xw.normalized (d+1) M (dp.form d Y) m r t a p
+  rw [←e] at v
+  exact dp.below d _ _ (da.change (d+2) _ _ _ _ i (da.refl (dp.form d Y)) m r v)

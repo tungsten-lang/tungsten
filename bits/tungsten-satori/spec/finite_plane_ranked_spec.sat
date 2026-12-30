@@ -1,5 +1,5 @@
-import finite_plane_ranked
-import simple_pairing_basis
+import finite.plane_ranked
+import simple.pairing_basis
 
 + pxt.forty_nine (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1079 A A 48 1) (g : fqr.regular 47 1079 7 A)
     (v : ℕ → ℝ) (b : finite_l2.dot 47 v v = 7) (w : ∀ i < 1079, (finite_l2.dot 47 (A i) v)^2 = 1) :

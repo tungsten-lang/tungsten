@@ -1,0 +1,32 @@
+-- Pull each measurement back to a single equation on the parameter.
+-- On central parameters, the whole commutator range stays in the
+-- annihilator of the common image.
+import finite.common_image
+
+-> fcm.bracket (T : α → (ℕ → ℝ) → ℕ → ℝ) (u : ℕ → ℝ) : Prop :=
+  ∃ i j v, u = fpl.com T i j v
+
++ fcm.pull (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T) (p : fhn.pair d F G) (u w : ℕ → ℝ) :
+    ∃ z, ∀ x, finite_l2.dot d w (T x u) = finite_l2.dot d z (F x)
+  obtain ⟨S,s⟩ := fpl.flipper d F G h.1 p
+  obtain ⟨a,b,q⟩ := h.1 u
+  refine ⟨fpl.add d (T a w) (S (T b w)),?_⟩
+  intro x
+  rw [←fpl.adj d F G T h,fpl.right d F G u a b q,fpl.adj d F G T h x w (F a),
+    fpl.adj d F G T h x w (G b),fpl.cf d F G T h x a,fpl.cg d F G T h x b,
+    fpl.sum,(s (T b w)).1,fpl.adj d F G T h a w,fpl.adj d F G T h b w]
+
++ fcm.family (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T) (p : fhn.pair d F G) :
+    fcm.mixed d F (fpl.center T) T (fcm.bracket T)
+  constructor
+  · intro u r w; obtain ⟨z,g⟩ := fcm.pull d F G T h p u w
+    exact ⟨z,by intro x e; exact g x⟩
+  intro x e y f u a v b
+  rw [fpl.adj d F G T h x,e y v,←fpl.adj d F G T h y]
+
++ fcm.confined (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T) (c : ℕ) (U : ℕ → ℕ → ℝ) (q : fcm.meet d c F G U)
+    (x : α) (e : fpl.center T x) (u : ℕ → ℝ) (r : fcm.bracket T u) :
+    fcm.support d c U (T x u)
+  obtain ⟨i,j,v,b⟩ := r
+  intro z t; rw [b,fcm.move d F G T h x e]
+  exact fcm.perp d F G T h z (q z t).1 (q z t).2 i j (T x v)

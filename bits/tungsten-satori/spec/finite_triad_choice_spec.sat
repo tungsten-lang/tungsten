@@ -1,4 +1,4 @@
-import finite_triad_choice
+import finite.triad_choice
 
 -- The same threshold rules out narrow kernels in either branch.
 + jrx.two (x y o : ℝ) (s : x+y ≤ -8) (h : y^2 ≤ 5*(o-2)) : 158 ≤ 50*o+x^2

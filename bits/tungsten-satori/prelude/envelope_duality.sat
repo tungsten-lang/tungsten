@@ -1,7 +1,7 @@
 -- Enumerate the one-row and two-row certificates. This is
 -- quadratic in the row count and independent of the threshold.
 import envelope_rates
-import log_eliminate
+import log.eliminate
 
 -> envp.options (rs : list envp.Row) (P Q : ℕ) : list envp.Rate :=
   fme.collect (fun i => fme.keep (¬envp.rise P Q i) (envp.side P i)) rs ++

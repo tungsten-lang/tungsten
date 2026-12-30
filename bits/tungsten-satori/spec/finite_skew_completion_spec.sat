@@ -1,4 +1,4 @@
-import finite_skew_completion
+import finite.skew_completion
 
 + jtq.endpoints : fja.room 47 20 ∧ ¬fja.room 47 21 ∧ fja.room 79 25 ∧ ¬fja.room 79 26 ∧
     fja.room 119 31 ∧ ¬fja.room 119 32 ∧ fja.room 167 37 ∧ ¬fja.room 167 38

@@ -1,4 +1,4 @@
-import finite_product_probes
+import finite.product_probes
 
 + xtt.polar : fxt.product (fp.unit 0) (fp.unit 1) 0 1 = 1 ∧
     fxt.product (fp.unit 0) (fp.unit 1) 1 0 = 1 ∧ fxt.product (fp.unit 0) (fp.unit 1) 0 0 = 0

@@ -1,7 +1,7 @@
 -- Finite-dimensional split sl₂. Vector identities are checked on a
 -- separating family of coordinates. No eigenbasis is part of the action.
 import function
-import finite_rank
+import finite.rank
 
 -> sl2.num.rat : ℕ → ℚ
   | 0 => 0

@@ -1,0 +1,35 @@
+-- The refutation search is complete in the limit. No finite
+-- cutoff is asserted for deciding true comparisons.
+import interval_detection
+import dyadic.wire_certificates
+
++ db.eventual_counter (a b : sc.Expr) (d : ℕ)
+    (fail : ¬db.oldBelow d (db.wire_expr a) (db.wire_expr b)) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → db.wire_counter a b m d
+  cases d with d
+  · have gap : db.poly b 2 < db.poly a 2
+      by_contra h; exact fail ((db.polynomial_at_two a b).mpr (by linarith))
+    use 0; intro m p; exact gap
+  · by_contra miss
+    apply fail
+    rw [db.polynomial_order]
+    intro q lo hi z
+    by_contra bad
+    have gap : db.poly b q < db.poly a q := by linarith
+    obtain ⟨n,p⟩ := ic.eventual a b 1 2 q lo hi gap
+    apply miss; use n; intro m le; exact p m le
+
++ db.wire_counter_complete (a b : sc.Expr) (d : ℕ) :
+    ¬db.oldBelow d (db.wire_expr a) (db.wire_expr b) ↔ ∃ n : ℕ, db.wire_counter a b n d
+  constructor
+  · intro fail; obtain ⟨n,p⟩ := db.eventual_counter a b d fail
+    exact ⟨n,p n (by omega)⟩
+  · intro w; obtain ⟨n,p⟩ := w; exact db.wire_counter_sound a b n d p
+
++ db.wire_grid_order (a b : sc.Expr) (d : ℕ) :
+    db.oldBelow d (db.wire_expr a) (db.wire_expr b) ↔ ∀ n : ℕ, ¬db.wire_counter a b n d
+  constructor
+  · intro r n p; exact db.wire_counter_sound a b n d p r
+  · intro r; by_contra fail
+    obtain ⟨n,p⟩ := (db.wire_counter_complete a b d).mp fail
+    exact r n p

@@ -1,0 +1,84 @@
+-- Sharp diagonal extraction in the modular order. With no unused
+-- site the smallest of the three incident dimensions controls it.
+import dyadic.triangle_comparison
+import dyadic.fiber_ceiling
+
+-> dnet.unit (m : ℕ) : dnet.Word := dnet.Word.mk m 0 0 0
+
+-> dnet.capacity (d : ℕ) (X : dnet.Word) : ℕ :=
+  if d = 0 then min (X.m*2^(X.a+X.b)) (min (X.m*2^(X.b+X.c)) (X.m*2^(X.a+X.c))) else X.m
+
++ dnet.least (m a b : ℕ) : m ≤ min a b ↔ m ≤ a ∧ m ≤ b
+  obtain ⟨e,t⟩ | ⟨e,t⟩ := min_cases.nat a b <;> rw [e] <;> constructor
+  · intro k; exact ⟨k,by omega⟩
+  · intro k; exact k.1
+  · intro k; exact ⟨by omega,k⟩
+  · intro k; exact k.2
+
++ dnet.enough (m a : ℕ) : m ≤ m*2^a
+  have t := pow_pos.nat 2 a (by decide)
+  have h := mul_le_mul_left.nat m 1 (2^a) (by omega); rw [mul_one.nat] at h; exact h
+
++ dnet.threshold (d m : ℕ) (X : dnet.Word) :
+    dnet.check d (dnet.unit m) X ↔ m ≤ dnet.capacity d X
+  by_cases e : d = 0
+  · simp only [dnet.capacity,if_pos e]; rw [dnet.least,dnet.least]; simp [dnet.check,dnet.unit,e]
+  · simp [dnet.check,dnet.unit,dnet.capacity,e]
+    constructor
+    · intro h; exact h.2.2.2
+    · intro h
+      have k : m ≤ X.m := by exact h
+      have f : ∀ r : ℕ, m ≤ X.m*2^r := by intro r; exact le_trans.nat _ _ _ k (dnet.enough X.m r)
+      exact ⟨f _,f _,f _,k⟩
+
++ dnet.unit_price (d m : ℕ) (p : 0 < m) (G : db.New → ℝ) (g : spectral.Point (db.Ndata d 1) G) :
+    G (dnet.tensor (dnet.unit m)) = G (sc.num db.new m)
+  rw [dnet.cost d G g (dnet.unit m) p,dnet.num d G g m p]
+  simp [dnet.price,dnet.unit]
+
++ db.triangle_subrank (d m : ℕ) (X : dnet.Word) (p : 0 < m) (q : 0 < X.m) :
+    db.newBelow d (sc.num db.new m) (dnet.tensor X) ↔ m ≤ dnet.capacity d X
+  have t : dnet.covered (dnet.unit m) X := by left; change 0 ≤ X.a; omega
+  rw [←dnet.threshold,←db.triangle_compare d (dnet.unit m) X p q t]
+  rw [db.duality_new d 1 (by decide),db.duality_new d 1 (by decide)]
+  constructor
+  · intro f G g; rw [dnet.unit_price d m p G g]; exact f G g
+  · intro f G g; rw [←dnet.unit_price d m p G g]; exact f G g
+
++ db.triangle_product_subrank (d m : ℕ) (p : 0 < m) :
+    db.newBelow d (sc.num db.new m) db.triangle_product ↔ m ≤ (if d = 0 then 4 else 1)
+  have f : ∀ G, spectral.Point (db.Ndata d 1) G →
+      G (dnet.tensor (dnet.Word.mk 1 1 1 1)) = G db.triangle_product
+    intro G g
+    rw [db.triangle_price d 1 G g,dnet.cost d G g (dnet.Word.mk 1 1 1 1) (by decide)]
+    simp [dnet.price,log_one]
+  have e : dnet.capacity d (dnet.Word.mk 1 1 1 1) = (if d = 0 then 4 else 1)
+    by_cases h : d = 0
+    · rw [h]; decide
+    · simp [dnet.capacity,h]
+  rw [←e,←db.triangle_subrank d m (dnet.Word.mk 1 1 1 1) p (by decide)]
+  rw [db.duality_new d 1 (by decide),db.duality_new d 1 (by decide)]
+  constructor
+  · intro t G g; rw [f G g]; exact t G g
+  · intro t G g; rw [←f G g]; exact t G g
+
++ db.four_triangle : db.newBelow 0 (sc.num db.new 4) db.triangle_product
+  exact (db.triangle_product_subrank 0 4 (by decide)).mpr (by decide)
+
++ db.triangle_rates (V : db.New → ℝ) (v : sc.Val db.new (db.newBelow 0) V) :
+    4 ≤ V db.ap * V db.bp * V db.ab ∧ V db.ap * V db.bp * V db.ab ≤ 7
+  have h := v.mono (sc.num db.new 4) db.triangle_product db.four_triangle
+  have e : V (sc.num db.new 4) = 4
+    have a := sc.diagonal db.new _ V v 3
+    have b : ((3+1:ℕ):ℝ) = 4 := by decide
+    rw [b] at a; exact a
+  unfold db.triangle_product at h; rw [v.mul,v.mul,e,mul_comm.real (V db.bp) (V db.ap)] at h
+  exact ⟨h,db.triangle_rate_cap 0 V v⟩
+
++ db.triangle_tight_pair (s x y z : ℝ) (hs : 0 < s) (pair : x+y = s*log 2) :
+    db.triangle 0 s x y z ↔ 0 ≤ x ∧ 0 ≤ y ∧ z = s*log 2
+  constructor
+  · intro t
+    obtain ⟨a,b,c⟩ := db.triangle_bounds 0 s x y z hs t
+    exact ⟨a.1,b.1,by linarith [c.2,db.triangle_floor s x y z t]⟩
+  · intro r; rw [r.2.2]; exact db.saturated_edge 0 s x y hs r.1 r.2.1 pair

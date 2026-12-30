@@ -1,6 +1,6 @@
 -- Zero-based access, evidence validation and ranking modulo row
 -- order. One branch may contain several copies of the same value.
-import log_min_rank
+import log.min_rank
 
 -> ri2.both : qp.Rule := qp_or mlp.twins mlp.twins
 -> ri2.low : qp.Rule := qp_lt mlp.xy mlp.two

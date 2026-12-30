@@ -1,0 +1,50 @@
+-- Two successive dyadic corrections to the Gram matrix.
+-- The resulting solve expresses any target with at most two
+-- additional directions, even if the original kernel is smaller.
+import finite.plane_width
+
++ fpl.margin (m t s : ℝ) (p : 0 < t) (q : 0 ≤ s) (h : (m-3)*s < t^2) :
+    (m-2)*(s+(s/t)*(s/t)) < (t+s/t)^2
+  linarith [fhn.margin (m-1) t s p q (by linarith)]
+
++ fpl.repair (d : ℕ) (G : ℕ → ℕ → ℝ)
+    (p : 0 < smq.tr d G) (h : ((d:ℝ)-3)*smq.inner d G G < (smq.tr d G)^2) :
+    ∃ w c, 0 < smq.tr d (stq.mix 1 c G (smq.dyad w)) ∧
+      ((d:ℝ)-2)*smq.inner d (stq.mix 1 c G (smq.dyad w)) (stq.mix 1 c G (smq.dyad w)) <
+        (smq.tr d (stq.mix 1 c G (smq.dyad w)))^2 ∨ fsq.faithful d G
+  by_cases t : fsq.faithful d G
+  · exact ⟨fp.unit 0,0,by right; exact t⟩
+  obtain ⟨w,u,v⟩ := fhn.unit_null d _ t
+  have a : smq.inner d G (smq.dyad w) = 0
+    rw [stq.quadratic]; unfold finite_l2.dot; apply sum_below.eq_zero.real; intro i hi; rw [fp.apply,v i hi]; ring
+  have q : 0 ≤ smq.inner d G G := by unfold smq.inner; apply sum_nonneg.real; intro i hi; exact fp.norm _ _
+  have e : 0 ≤ smq.inner d G G/smq.tr d G
+    have c := mul_div_cancel.real (smq.inner d G G) (smq.tr d G) (by linarith)
+    nlinarith
+  refine ⟨w,smq.inner d G G/smq.tr d G,?_⟩; left
+  rw [stq.trace,stq.bilinear,stq.dyad,smq.dyad_inner,a,u]
+  constructor
+  · linarith
+  linarith [fpl.margin (d:ℝ) _ _ p q h]
+
++ fpl.none (d : ℕ) (G : ℕ → ℕ → ℝ) (p : fsq.faithful d G) :
+    fsq.faithful d (stq.mix 1 0 G (smq.dyad (fp.unit 0)))
+  intro x h; apply p x; intro i hi
+  have a := h i hi
+  have e : finite_l2.dot d (stq.mix 1 0 G (smq.dyad (fp.unit 0)) i) x = finite_l2.dot d (G i) x
+    unfold finite_l2.dot; apply sum_below.congr; intro j hj; rw [stq.mix]; ring
+  rw [e] at a; exact a
+
++ fpl.double (d : ℕ) (G : ℕ → ℕ → ℝ)
+    (p : 0 < smq.tr d G) (h : ((d:ℝ)-3)*smq.inner d G G < (smq.tr d G)^2) :
+    ∃ u v c e, fsq.faithful d (stq.mix 1 e (stq.mix 1 c G (smq.dyad u)) (smq.dyad v))
+  obtain ⟨w,c,h0⟩ := fpl.repair d G p h
+  obtain a | b := h0
+  · let H := stq.mix 1 c G (smq.dyad w)
+    by_cases y : fsq.faithful d H
+    · rw [H_def] at y; exact ⟨w,fp.unit 0,c,0,fpl.none d _ y⟩
+    rw [H_def] at y
+    obtain ⟨v,u,l⟩ := fhn.unit_null d _ y
+    obtain ⟨e,r⟩ := fhn.repair d _ v a.1 a.2 u l
+    exact ⟨w,v,c,e,r⟩
+  exact ⟨fp.unit 0,fp.unit 0,0,0,fpl.none d _ (fpl.none d G b)⟩

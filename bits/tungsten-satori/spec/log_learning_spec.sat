@@ -1,6 +1,6 @@
 -- A strict diagonal closes the first quadrant. Test reuse under
 -- reordering, shifts in exponent representation and tighter bounds.
-import log_learn_cost
+import log.learn_cost
 
 -> lct.x : fme.Row := fme.Row.mk 1 0 0 0 1 True
 -> lct.y : fme.Row := fme.Row.mk 0 0 1 0 1 True

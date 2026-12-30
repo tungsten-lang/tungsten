@@ -1,7 +1,7 @@
 -- With two independent first vectors the only cancellation
 -- between symmetric products is the skew relation. Pinning
 -- one coordinate removes it.
-import finite_double_kernel
+import finite.double_kernel
 import symmetric_sparse_contraction
 
 + sdi.cancel (a b : ℝ) (p : a ≠ 0) (h : a*b = 0) : b = 0

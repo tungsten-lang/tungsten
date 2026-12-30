@@ -1,0 +1,53 @@
+-- A lower bound on the weighted average overlap suffices for
+-- the pencil inequality. Allow exceptions at individual pairs.
+import finite.anchor_trace_bound
+
++ fjn.pencil (d n : ℕ) (w : ℕ → ℝ) (p : ∀ i < n, 0 ≤ w i) (m a : ℝ)
+    (e : (∑ i < n, w i) = m*a) (pos : 0 < m*a)
+    (W N : ℕ → ℕ → ℕ → ℝ) (G : ℕ → ℕ → ℝ)
+    (h : fsv.synth d n W w (stq.mix m 0 G G))
+    (B c u b : ℝ) (y : ∀ i < n, smq.inner d (W i) (W i) = B)
+    (f : ∀ i < n, smq.inner d (N i) (N i) = c)
+    (z : ∀ i < n, smq.inner d (N i) (W i) = 0)
+    (g : ∀ i < n, smq.inner d G (N i) = u)
+    (lower : m*a*(m*a)*b ≤ smq.inner d (fov.combo n N w) (fov.combo n N w)) (s t : ℝ) :
+    s*s*smq.inner d G G+2*s*t*u+t*t*b ≤ s*s*a*a*B+t*t*c
+  let V := fun i => stq.mix (s*a) t (W i) (N i)
+  have upper := fva.upper d n w p (m*a) e V (s*s*a*a*B+t*t*c)
+    (by intro i hi; rw [V_def,stq.bilinear,y i hi,f i hi,smq.swap d (W i) (N i),z i hi]; linarith)
+  let D := fov.combo n N w
+  let Y := stq.mix (s*a) t (stq.mix m 0 G G) D
+  have mix : ∀ i < d, ∀ j < d, fov.combo n V w i j = Y i j
+    rw [Y_def,D_def]; exact fva.mix d n w W N (s*a) t _ h V V_def
+  rw [←D_def] at lower
+  have test : smq.inner d G D = m*a*u
+    rw [D_def,fov.combine,←e,←sum_mul_const.real]
+    apply sum_below.congr; intro i hi; rw [g i hi]
+  rw [smq.replace d _ _ _ mix,smq.swap,smq.replace d _ _ _ mix,Y_def,stq.bilinear,
+    stq.bilinear,smq.swap d _ D,stq.linear,smq.swap d D G,test] at upper
+  have aux := mul_le_mul_of_nonneg_left.real _ _ (t*t) lower (by nlinarith)
+  by_contra bad
+  have v : s*s*a*a*B+t*t*c < s*s*smq.inner d G G+2*s*t*u+t*t*b := by linarith
+  have j := mul_lt_mul_of_pos_left.real _ _ _ v (mul_pos.real _ _ pos pos)
+  linarith
+
++ fjn.overlap (d n : ℕ) (w : ℕ → ℝ) (p : ∀ i < n, 0 ≤ w i) (m a r : ℝ)
+    (e : (∑ i < n, w i) = m*a) (pos : 0 < m*a) (pr : 0 < r) (ar : a^2 = r+1)
+    (W N : ℕ → ℕ → ℕ → ℝ)
+    (h : fsv.synth d n W w (stq.mix m 0 (fva.simplex r) (fva.simplex r)))
+    (c b : ℝ) (y : ∀ i < n, smq.inner d (W i) (W i) = (d:ℝ)*(r+(d:ℝ)))
+    (f : ∀ i < n, fp.proj d (N i) ∧ smq.tr d (N i) = c)
+    (z : ∀ i < n, smq.inner d (N i) (W i) = 0)
+    (g : ∀ i < n, fp.null d (N i) fov.one)
+    (l : m*a*(m*a)*b ≤ smq.inner d (fov.combo n N w) (fov.combo n N w)) (s u : ℝ) :
+    r*(2*s*u*c+u*u*(b-c)) ≤ s*s*(d:ℝ)*((d:ℝ)-1)
+  have v := fjn.pencil d n w p m a e pos W N _ h _ c (r*c) b y
+    (by intro i hi; rw [fov.tr d _ (f i hi).1,(f i hi).2]) z
+    (by intro i hi; rw [fva.test d r _ (g i hi),(f i hi).2]) l s (r*u)
+  rw [fva.gram] at v
+  have q : s*s*a*a*((d:ℝ)*(r+(d:ℝ))) = s*s*(r+1)*((d:ℝ)*(r+(d:ℝ)))
+    linear_combination (s*s*((d:ℝ)*(r+(d:ℝ))))*ar
+  rw [q] at v
+  by_contra bad
+  have v0 : s*s*(d:ℝ)*((d:ℝ)-1) < r*(2*s*u*c+u*u*(b-c)) := by linarith
+  linarith [mul_lt_mul_of_pos_left.real _ _ r v0 pr]

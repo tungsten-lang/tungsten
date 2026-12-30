@@ -1,0 +1,46 @@
+-- Retain the eight earlier directions and add one close to
+-- the full-price face. Each bound has an integer certificate.
+import dyadic.radix_caps
+import dyadic.cap_refinement
+import dyadic.laser_bounds
+
++ dlx.q12 : dwg.sound (dwg.Cap.mk 13 26 56)
+  apply dwg.shrink 13 26 56 562 (by decide)
+  exact db.radix_cap (dlx.Plan.mk 12 10190 6114 2038 2038 (2^7325) (2^6616) 3 1 1 31472) 7306 14612 (by decide)
+
++ dlx.q15 : dwg.sound (dwg.Cap.mk 32 96 169)
+  apply dwg.shrink 32 96 169 472 (by decide)
+  exact db.radix_cap (dlx.Plan.mk 15 23196 15464 3866 3866 (2^15045) (2^13957) 4 1 1 79768) 15104 45312 (by decide)
+
++ dlx.q17 : dwg.sound (dwg.Cap.mk 15 60 94)
+  apply dwg.shrink 15 60 94 421 (by decide)
+  exact db.radix_cap (dlx.Plan.mk 17 10815 7725 1545 1545 (2^6368) (2^6028) 5 1 1 39574) 6315 25260 (by decide)
+
++ dlx.q24 : dwg.sound (dwg.Cap.mk 17 119 157)
+  apply dwg.shrink 17 119 157 308 (by decide)
+  exact db.radix_cap (dlx.Plan.mk 24 11420 9136 1142 1142 (2^5325) (2^5175) 8 1 1 48356) 5236 36652 (by decide)
+
++ dlx.q42 : dwg.sound (dwg.Cap.mk 5 75 86)
+  apply dwg.shrink 5 75 86 701 (by decide)
+  exact db.radix_cap (dlx.Plan.mk 42 11700 10400 650 650 (2^3591) (2^3569) 16 1 1 60286) 3505 52575 (by decide)
+
++ dlx.q79 : dwg.sound (dwg.Cap.mk 11 341 365)
+  apply dwg.shrink 11 341 365 153 (by decide)
+  exact db.radix_cap (dlx.Plan.mk 79 9078 8544 267 267 (2^1709) (2^1729) 32 1 1 55845) 1683 52173 (by decide)
+
+-> db.radix_bounds : list dwg.Cap :=
+  [dwg.Cap.mk 37 0 89, dwg.Cap.mk 54 27 155, dwg.Cap.mk 38 38 127, dwg.Cap.mk 13 26 56, dwg.Cap.mk 32 96 169, dwg.Cap.mk 15 60 94, dwg.Cap.mk 17 119 157, dwg.Cap.mk 5 75 86, dwg.Cap.mk 11 341 365]
+
++ dlx.legal : all dwg.legal db.radix_bounds
+  decide
+
++ dlx.sound : all dwg.sound db.radix_bounds
+  simp only [db.radix_bounds,all]
+  exact ⟨dlx.q8,dlx.q9,dlx.q10,dlx.q12,dlx.q15,dlx.q17,dlx.q24,dlx.q42,dlx.q79⟩
+
++ dlx.covers : dwg.covers db.radix_bounds db.laser_bounds
+  decide
+
++ db.triangle_103 (d : ℕ) :
+    db.newBelow d (dnet.tensor (dnet.Word.mk 1 2 2 4)) (dnet.tensor (dnet.unit 103))
+  exact db.hull_word db.radix_bounds dlx.legal dlx.sound d _ _ (by decide)

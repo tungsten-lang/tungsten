@@ -1,0 +1,46 @@
+-- Edge totals and length of the adjacency image, with equality
+-- certified by the residual sum of squares.
+import finite.regular_projector
+
++ srg.total (n : ℕ) (d l u : ℝ) (F : ℕ → ℕ → ℝ) (h : srg.regular n d l u F) (x : ℕ → ℝ) :
+    (∑ i < n, finite_l2.dot n (F i) x) = d*(∑ i < n, x i)
+  unfold finite_l2.dot; rw [sum_below.swap.real,←sum_const_mul.real]
+  apply sum_below.congr; intro i hi; rw [sum_mul_const.real]
+  have t : (∑ j < n, F j i) = d
+    rw [←h.2.1 i hi]; apply sum_below.congr; intro j hj; exact h.1.2.2 j hj i hi
+  rw [t]
+
++ srg.apply_twice (n : ℕ) (d l u : ℝ) (F : ℕ → ℕ → ℝ) (h : srg.regular n d l u F)
+    (x : ℕ → ℝ) (i : ℕ) (hi : i < n) :
+    finite_l2.dot n (F i) (fp.apply n F x) =
+      u*(∑ j < n, x j)+(l-u)*finite_l2.dot n (F i) x+(d-u)*x i
+  have b : finite_l2.dot n (F i) (fp.apply n F x) = ∑ j < n, x j*finite_l2.dot n (F i) (F j)
+    unfold fp.apply; unfold finite_l2.dot
+    apply sum_below.exchange.real
+    intro t ht j hj; rw [h.1.2.2 t ht j hj]; ring
+  have e : (d-u)*x i = (d-u)*finite_l2.dot n x (fp.unit i) := by rw [fp.read n i x hi]
+  rw [b,e]
+  have t : (l-u)*finite_l2.dot n (F i) x = (l-u)*(∑ j < n, F i j*x j) := by rfl
+  rw [t,←sum_const_mul.real,←sum_const_mul.real,←sum_add.real]
+  have g : finite_l2.dot n x (fp.unit i) = ∑ j < n, x j*fp.unit i j := by unfold finite_l2.dot; trivial
+  rw [g,←sum_const_mul.real,←sum_add.real]
+  apply sum_below.congr; intro j hj; rw [h.2.2 i hi j hj]; ring
+
++ srg.norm (n : ℕ) (d l u : ℝ) (F : ℕ → ℕ → ℝ) (h : srg.regular n d l u F) (x : ℕ → ℝ) :
+    (∑ i < n, (finite_l2.dot n (F i) x)^2) =
+      u*(∑ j < n, x j)^2+(l-u)*finite_l2.dot n x (fp.apply n F x)+(d-u)*finite_l2.dot n x x
+  have b : (∑ i < n, (finite_l2.dot n (F i) x)^2) =
+      ∑ j < n, x j*finite_l2.dot n (F j) (fp.apply n F x)
+    have a : (∑ i < n, (finite_l2.dot n (F i) x)^2) = finite_l2.dot n (fp.apply n F x) (fp.apply n F x)
+      unfold finite_l2.dot; unfold fp.apply; apply sum_below.congr; intro i hi; ring
+    rw [a]; unfold fp.apply; unfold finite_l2.dot
+    apply sum_below.exchange.real; intro i hi j hj; rw [h.1.2.2 i hi j hj]; ring
+  rw [b]
+  have e : u*(∑ j < n, x j)^2 = ∑ i < n, x i*(u*(∑ j < n, x j))
+    rw [sum_mul_const.real]; ring
+  rw [e]
+  have t : (l-u)*finite_l2.dot n x (fp.apply n F x)+(d-u)*finite_l2.dot n x x =
+      ∑ i < n, ((l-u)*(x i*finite_l2.dot n (F i) x)+(d-u)*(x i*x i))
+    rw [sum_add.real,sum_const_mul.real,sum_const_mul.real]; unfold finite_l2.dot; unfold fp.apply; unfold finite_l2.dot; trivial
+  rw [add_assoc.real,t,←sum_add.real]
+  apply sum_below.congr; intro i hi; rw [srg.apply_twice n d l u F h x i hi]; ring

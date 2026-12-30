@@ -1,0 +1,31 @@
+-- Recover two rational factors of a separable four-index array
+-- by choosing one nonzero entry as pivot. Zero arrays are allowed.
+import simple.pairing_completion
+
++ fsl.sum (F : ℝ → Prop) (f : fsl.field F) (k : ℕ) (w : ℕ → ℝ)
+    (p : ∀ i < k, F (w i)) : F (∑ i < k, w i)
+  induction k with p k ih p
+  · rw [sum_below_zero]; exact f.1
+  · rw [succ_eq_add_one.nat,sum_below_succ]
+    exact f.2.1 _ _ (ih (by intro i hi; exact p i (by omega))) (p k (by omega))
+
++ fsl.factor (k : ℕ) (R : ℕ → ℕ → ℕ → ℕ → ℝ) (U V : ℕ → ℕ → ℝ)
+    (p : ∀ i < k, ∀ j < k, ∀ l < k, ∀ m < k, R i j l m = U i j*V l m)
+    (q : ∀ i < k, ∀ j < k, ∀ l < k, ∀ m < k, fsl.rational (R i j l m)) :
+    ∃ W Z, spn.rat k k W ∧ spn.rat k k Z ∧
+      ∀ i < k, ∀ j < k, ∀ l < k, ∀ m < k, R i j l m = W i j*Z l m
+  by_cases d : ∃ i j l m, i < k ∧ j < k ∧ l < k ∧ m < k ∧ R i j l m ≠ 0
+  · obtain ⟨i,j,l,m,a,b,c,h,v⟩ := d
+    refine ⟨fun s t => R s t l m/R i j l m,R i j,?_,q i a j b,?_⟩
+    · intro s hs t ht; exact fsl.rationals.2.2.2.2 _ _ (q s hs t ht l c m h) (q i a j b l c m h) v
+    · intro s hs t ht u hu w hw
+      have f : R s t l m*R i j u w = R s t u w*R i j l m
+        rw [p s hs t ht l c m h,p i a j b u hu w hw,p s hs t ht u hu w hw,p i a j b l c m h]; ring
+      have r : R i j l m*(R s t u w-R s t l m/R i j l m*R i j u w) = 0
+        linear_combination -f-(R i j u w)*(mul_div_cancel.real (R s t l m) _ v)
+      have e := sdi.cancel _ _ v r; linarith
+  · have z : spn.rat k k (fun i j => 0) := by intro i hi j hj; exact fsl.rationals.1
+    refine ⟨fun i j => 0,fun i j => 0,z,z,?_⟩
+    intro i hi j hj l hl m hm
+    have u : R i j l m = 0 := by by_contra v; exact d ⟨i,j,l,m,hi,hj,hl,hm,v⟩
+    rw [u]; ring

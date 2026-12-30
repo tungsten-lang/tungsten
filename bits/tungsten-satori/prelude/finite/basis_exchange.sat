@@ -1,0 +1,46 @@
+-- One new vector with nonzero dual evaluation replaces a
+-- basis member. All vectors avoiding the resulting basis
+-- are described by an explicit predicate.
+import finite.selected_basis
+
+-> fsb.change (T : ℕ → ℕ) (s t j : ℕ) : ℕ := if j = s then t else T j
+
++ fsb.exchange (k : ℕ) (A P : ℕ → ℕ → ℝ) (T : ℕ → ℕ) (h : fbi.pair k k P (fsb.pick A T))
+    (s t : ℕ) (a : s < k) (p : finite_l2.dot k (A t) (P s) ≠ 0) :
+    ∃ Q, fbi.pair k k Q (fsb.pick A (fsb.change T s t))
+  let v := fun j => (1/finite_l2.dot k (A t) (P s))*P s j
+  have f : ∀ w, finite_l2.dot k v w = (1/finite_l2.dot k (A t) (P s))*finite_l2.dot k w (P s)
+    intro w; unfold finite_l2.dot; rw [←sum_const_mul.real]; apply sum_below.congr
+    intro j hj; rw [v_def]; ring
+  have m : finite_l2.dot k v (A t) = 1 := by rw [f,mul_div_cancel.real _ _ p]
+  refine ⟨fun i => if i = s then v else fun j => P i j-finite_l2.dot k (P i) (A t)*v j,?_⟩
+  intro i hi j hj
+  unfold fsb.pick; unfold fsb.change
+  by_cases u : j = s
+  · rw [if_pos u,u]; by_cases g : i = s
+    · rw [if_pos g,if_pos g,m]
+    · rw [if_neg g,if_neg g,fp.subtract,m]; ring
+  · rw [if_neg u]
+    have e : finite_l2.dot k v (A (T j)) = 0 := by rw [f,fsb.read k A P T h s j a hj,if_neg (by omega)]; ring
+    by_cases g : i = s
+    · rw [if_pos g,if_neg (by omega),e]
+    · rw [if_neg g,fp.subtract,e,finite_l2.dot_comm,fsb.read k A P T h i j hi hj]; ring
+
++ fsb.distinct (k : ℕ) (A P : ℕ → ℕ → ℝ) (T : ℕ → ℕ) (h : fbi.pair k k P (fsb.pick A T))
+    (s j : ℕ) (a : s < k) (b : j < k) (p : T j = T s) : j = s
+  have t := fsb.read k A P T h s j a b
+  rw [p,fsb.read k A P T h s s a a] at t
+  by_contra bad; rw [if_pos (by omega),if_neg (by omega)] at t; linarith
+
+-> fsb.free (k r i : ℕ) (T : ℕ → ℕ) (j : ℕ) : Prop :=
+  j < r ∧ j ≠ i ∧ ∀ s < k, T s ≠ j
+
++ fsb.missing (k r i : ℕ) (T : ℕ → ℕ) (A : ℕ → ℕ → ℝ)
+    (h : ¬fsb.sees k A (fsb.free k r i T)) :
+    ∃ w s, s < k ∧ w s ≠ 0 ∧
+      ∀ t, fsb.free k r i T t → finite_l2.dot k (A t) w = 0
+  by_contra bad
+  apply h; intro w s a p
+  by_contra g
+  apply bad; refine ⟨w,s,a,p,?_⟩
+  intro t ht; by_contra z; exact g ⟨t,ht,z⟩

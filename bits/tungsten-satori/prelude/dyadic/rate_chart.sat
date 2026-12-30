@@ -1,0 +1,71 @@
+-- Use the whole square as the parameter space. At arity zero,
+-- hold x = u fixed and move y from 2/u to 2 as v runs from 1 to 2.
+-- The vertical segment collapses at u = 1.
+import dyadic.rate_region
+import bivariate_rational
+
+-> sw.y (u v : ℝ) : ℝ := (2+2*(u-1)*(v-1))/u
+-> sw.read_y (d : ℕ) (u v : ℝ) : ℝ := if d = 0 then sw.y u v else v
+
++ sw.decode (d : ℕ) (u v : ℝ) (a : bi.in_range u) (b : bi.in_range v) :
+    db.rate_region d u (sw.read_y d u v)
+  unfold sw.read_y
+  by_cases z : d = 0
+  · rw [if_pos z]
+    have p : 0 < u := by linarith [a.1]
+    have lo := mul_nonneg.real (u-1) (v-1) (by linarith [a.1]) (by linarith [b.1])
+    have hi := mul_nonneg.real (u-1) (2-v) (by linarith [a.1]) (by linarith [b.2])
+    refine ⟨a,⟨?_,?_⟩,?_⟩
+    · apply (le_div_iff.real _ _ _ p).mpr; nlinarith [a.2]
+    · apply (div_le_iff.real _ _ _ p).mpr; nlinarith
+    · intro e; unfold sw.y; rw [mul_comm.real u,mul_div_cancel.real _ u (by linarith)]; nlinarith
+  · rw [if_neg z]; exact ⟨a,b,by intro e; exfalso; exact z e⟩
+
++ sw.encode (d : ℕ) (x y : ℝ) (p : db.rate_region d x y) :
+    bi.in_range x ∧ ∃ v, bi.in_range v ∧ sw.read_y d x v = y
+  obtain ⟨a,b,c⟩ := p
+  refine ⟨a,?_⟩; unfold sw.read_y
+  by_cases z : d = 0
+  · have gap := c z
+    have pos : 0 < x := by linarith [a.1]
+    have hi := mul_le_mul_of_nonneg_left.real y 2 x b.2 (by linarith)
+    by_cases e : x = 1
+    · refine ⟨1,by decide,?_⟩; rw [if_pos z]; unfold sw.y
+      apply (div_eq_iff.real _ _ x (by linarith)).mpr; nlinarith
+    · obtain ⟨r,l,h,q⟩ := rd.fraction (x*y-2) (2*(x-1)) (by linarith [a.1]) (by linarith) (by linarith)
+      refine ⟨1+r,⟨by linarith,by linarith⟩,?_⟩
+      rw [if_pos z]; unfold sw.y; apply (div_eq_iff.real _ _ x (by linarith)).mpr; nlinarith
+  · exact ⟨y,b,by rw [if_neg z]⟩
+
+-> sw.X : br.Fraction := br.constant (sc_arg 0)
+-> sw.Y : br.Fraction :=
+  br.Fraction.mk
+    (sc_product (sc_sum sc_one sc_one) (sc_sum (sc_sum sc_one sc_one) (sc_product (sc_arg 0) (sc_arg 1))))
+    (sc_product (sc_sum sc_one sc_one) (sc_sum (sc_arg 0) (sc_arg 1))) (sc_arg 0)
+
++ sw.Y_ok (u v : ℝ) (p : 1 ≤ u) : br.rep sw.Y u v (sw.y u v)
+  change 0 < u ∧ (1+1)*((1+1)+u*v)-(1+1)*(u+v) = sw.y u v*u
+  constructor
+  · linarith
+  · unfold sw.y; rw [mul_div_cancel.real _ u (by linarith)]; ring
+
+-> sw.side (d : ℕ) (a b : sc.Expr) : sc.Expr :=
+  if d = 0 then br.side (br.subst sw.X sw.Y a) (br.subst sw.X sw.Y b) else a
+
++ sw.compare_at (d : ℕ) (a b : sc.Expr) (u v : ℝ) (p : 1 ≤ u) :
+    bi.at (sw.side d a b) u v ≤ bi.at (sw.side d b a) u v ↔
+      bi.at a u (sw.read_y d u v) ≤ bi.at b u (sw.read_y d u v)
+  unfold sw.side; unfold sw.read_y
+  by_cases z : d = 0
+  · rw [if_pos z,if_pos z,if_pos z]
+    have r : br.rep sw.X u v u := br.const_ok (sc_arg 0) u v
+    exact br.order _ _ _ _ _ _ (br.subst_ok sw.X sw.Y u v u _ r (sw.Y_ok u v p) a) (br.subst_ok sw.X sw.Y u v u _ r (sw.Y_ok u v p) b)
+  · rw [if_neg z,if_neg z,if_neg z]
+
++ sw.strict_at (d : ℕ) (a b : sc.Expr) (u v : ℝ) (p : 1 ≤ u) :
+    bi.at (sw.side d a b) u v < bi.at (sw.side d b a) u v ↔
+      bi.at a u (sw.read_y d u v) < bi.at b u (sw.read_y d u v)
+  have e := sw.compare_at d b a u v p
+  constructor
+  · intro h; by_contra bad; linarith [e.mpr (by linarith)]
+  · intro h; by_contra bad; linarith [e.mp (by linarith)]

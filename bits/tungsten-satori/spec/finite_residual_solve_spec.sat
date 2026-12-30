@@ -1,4 +1,4 @@
-import finite_residual_solve
+import finite.residual_solve
 
 + rqt.lossless (u : ℕ → ℝ) :
     ∃ x, ∀ i < 2, fbi.map 3 fp.unit x i = u i

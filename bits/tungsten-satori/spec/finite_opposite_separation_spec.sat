@@ -1,4 +1,4 @@
-import finite_opposite_separation
+import finite.opposite_separation
 
 + jnx.plane : fjn.plane 3 (fun _ : ℕ => fp.unit 2) (fun _ : ℕ => fp.unit 2) (fp.unit 0) (fp.unit 1)
   refine ⟨by decide,?_,by decide,?_,by decide⟩

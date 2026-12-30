@@ -1,4 +1,4 @@
-import finite_embedding
+import finite.embedding
 
 + embedding_test.rect : ∃ p q : ℕ → ℕ, (∀ i<12, p i<12 ∧ q (p i)=i) ∧
     (∀ j<12, q j<12 ∧ p (q j)=j) ∧ ∀ j<4, q j=(j/2+1)*4+j%2

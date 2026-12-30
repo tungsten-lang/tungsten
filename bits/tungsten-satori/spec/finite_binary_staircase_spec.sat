@@ -1,4 +1,4 @@
-import finite_binary_staircase
+import finite.binary_staircase
 
 -> rqt.bits (i j : ℕ) : ℝ :=
   if j = 0 then (if i < 2 then 1 else 0) else if i%2 = 0 then 0 else 1

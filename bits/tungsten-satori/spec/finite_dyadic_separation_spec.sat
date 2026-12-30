@@ -1,4 +1,4 @@
-import finite_dyadic_separation
+import finite.dyadic_separation
 
 + twt.sizes : fwt.width 12 2 = 78 ∧ fwt.width 12 3 = 298 ∧ fwt.width 13 3 = 377
   decide

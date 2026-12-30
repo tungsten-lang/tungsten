@@ -1,0 +1,35 @@
+-- A counterexample specifies the wire coordinate of one valuation.
+-- The same valuation separates the two tensors at every positive scale.
+import dyadic.wire_solver
+
++ db.wire_failure_rate (a b : sc.Expr) (n d : ℕ) (x : ℝ) (p : db.wire_solve a b n d = ic_no x) :
+    db.start_rate d ≤ x ∧ x ≤ 2 ∧ db.poly b x < db.poly a x
+  unfold db.wire_solve at p
+  obtain ⟨lo,hi,u⟩ := ic.no_sound _ _ (db.rate_le d) n (ic.diff a b) x p
+  rw [ic.diff_eval] at u; unfold ic.at at u
+  unfold db.poly; exact ⟨lo,hi,by linarith⟩
+
++ db.witness_at (a b : sc.Expr) (d : ℕ) (x : ℝ)
+    (p : db.start_rate d ≤ x ∧ x ≤ 2 ∧ db.poly b x < db.poly a x) :
+    ∃ V, sc.Val db.old (db.oldBelow d) V ∧ V db.wire = x ∧ V (db.wire_expr b) < V (db.wire_expr a) ∧
+      ∀ s : ℝ, 0 < s → spectral.Point (db.Odata d s) (fun X => s*log (V X)) ∧
+        s*log (V db.wire) = s*log x ∧ s*log (V (db.wire_expr b)) < s*log (V (db.wire_expr a))
+  obtain ⟨lo,hi,gap⟩ := p
+  obtain ⟨V,v,e⟩ := (db.rate_range d x).mpr ⟨lo,hi⟩
+  have w : V (db.wire_expr b) < V (db.wire_expr a)
+    rw [db.wire_eval d V v b,db.wire_eval d V v a,e]; exact gap
+  refine ⟨V,v,e,w,?_⟩; intro s hs
+  have z := (log_lt_log _ _ (v.positive (db.wire_expr b)) (v.positive (db.wire_expr a))).mpr w
+  exact ⟨sc.point db.old _ s hs V v,by rw [e],mul_lt_mul_of_pos_left.real _ _ _ z hs⟩
+
++ db.wire_witness (a b : sc.Expr) (n d : ℕ) (x : ℝ) (p : db.wire_solve a b n d = ic_no x) :
+    ∃ V, sc.Val db.old (db.oldBelow d) V ∧ V db.wire = x ∧ V (db.wire_expr b) < V (db.wire_expr a) ∧
+      ∀ s : ℝ, 0 < s → spectral.Point (db.Odata d s) (fun X => s*log (V X)) ∧
+        s*log (V db.wire) = s*log x ∧ s*log (V (db.wire_expr b)) < s*log (V (db.wire_expr a))
+  exact db.witness_at a b d x (db.wire_failure_rate a b n d x p)
+
++ db.wire_separates (a b : sc.Expr) (n d : ℕ) (x : ℝ) (p : db.wire_solve a b n d = ic_no x)
+    (s : ℝ) (hs : 0 < s) :
+    ∃ H, spectral.Point (db.Odata d s) H ∧ H db.wire = s*log x ∧ H (db.wire_expr b) < H (db.wire_expr a)
+  obtain ⟨V,v,u,w,f⟩ := db.wire_witness a b n d x p
+  exact ⟨fun X => s*log (V X),f s hs⟩

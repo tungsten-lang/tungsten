@@ -1,0 +1,24 @@
+-- One additional Walsh row and column whenever n+3 < k.
+import simple.walsh_restore
+import simple.walsh_selection
+
++ spn.border (k r n m d : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B)
+    (e : sel.count r (sws.bad k A B) = n) (z : n+3 < k)
+    (a : n+m+2 = r) (b : k ≤ n+1+d) : wbr.fit k (m+1) d
+  have o := sws.ordinary k r l y A B h
+  obtain ⟨T,f,t⟩ := sel.choose r (sws.bad k A B) n (by omega)
+  obtain ⟨S,g,s⟩ := sel.choose r (fun i => fpar.unit (finite_l2.dot k (A i) (B i))) m (by omega)
+  have u : ∀ i < m, ∀ j < n, S i ≠ T j
+    intro i hi j hj v; have w := (g i hi).2; rw [v] at w
+    exact fpar.incompatible _ w (f j hj).2
+  have r1 : sws.listing m r S := ⟨by intro i hi; exact (g i hi).1,s⟩
+  have r2 : sws.listing n r T := ⟨by intro i hi; exact (f i hi).1,t⟩
+  obtain ⟨p,q,c,v,w,z1,j0⟩ := swt.spare r n m T S (by omega)
+  obtain ⟨D,x⟩ := sws.den (fun i => finite_l2.dot k (A (S i)) (B (S i))) m (by intro i hi; exact (g i hi).2)
+  have l1 := sws.compress k r n m d p q A B h c v w T S D b r2 r1 z1 j0 u (by intro i hi; exact (f i hi).2) x
+  exact wbr.restore k r m (n+1) d p q l y A B h (by omega) (by omega) c v w S D r1 j0 (by intro i hi; exact (x i hi).1) l1
+
++ wbr.size (k m d : ℕ) (h : wbr.fit k m d) : m ≤ 2^d
+  obtain ⟨X,Y,U,V,p,_,_⟩ := h
+  exact nat.inj_bound _ _ U p.1 p.2

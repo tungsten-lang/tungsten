@@ -1,0 +1,39 @@
+-- Discharge the large product comparison once. The decision
+-- procedure only uses the cuts and two small integer coefficients.
+import dyadic.radix_caps
+import dyadic.graph_laser_solver
+
+-> db.graph_radix_decide (f g : ℕ → ℕ → ℕ) : dnet.Result :=
+  dar.run f g (15*db.graph_peak f g ≤ 44*db.graph_margin f g)
+
++ dlx.test (R B : ℕ) : dar.test 37 89 R B ↔ 15*R ≤ 44*B
+  have a : dar.a 37 89 = 15 := by decide
+  have b : dar.b 37 89 = 44 := by decide
+  unfold dar.test; rw [a,b]; constructor <;> intro h <;> omega
+
++ db.graph_radix_yes_iff (f g : ℕ → ℕ → ℕ) :
+    db.graph_radix_decide f g = dnet_yes ↔ db.graph_rate_order 37 89 f g
+  unfold db.graph_radix_decide; rw [dar.yes,db.graph_rate_iff 37 89 (by decide),dlx.test]
+
++ db.graph_radix_yes (d : ℕ) (hd : 3 ≤ d) (v : ℕ → ℕ) (w : five.Inside d v) (p : five.Distinct 5 v)
+    (f g : ℕ → ℕ → ℕ) (e : db.graph_radix_decide f g = dnet_yes) :
+    db.oldBelow d (db.graph5 v f) (db.graph5 v g)
+  unfold db.graph_radix_decide at e; rw [dar.yes] at e
+  exact db.graph_rate_yes 37 89 (by decide) db.triangle_89 d hd v w p f g e.1 ((dlx.test _ _).mpr e.2)
+
++ db.graph_radix_no (d : ℕ) (v : ℕ → ℕ) (w : five.Inside d v) (p : five.Distinct 5 v)
+    (f g : ℕ → ℕ → ℕ) (e : db.graph_radix_decide f g = dnet_no) :
+    ¬db.oldBelow d (db.graph5 v f) (db.graph5 v g)
+  unfold db.graph_radix_decide at e
+  intro h; exact (dar.no _ _ _).mp e (db.graph5_necessary d v w p f g h)
+
++ db.graph_radix_refines (f g : ℕ → ℕ → ℕ)
+    (h : db.graph_laser_decide f g ≠ dnet_unknown) :
+    db.graph_radix_decide f g = db.graph_laser_decide f g
+  unfold db.graph_radix_decide; unfold db.graph_laser_decide at h ⊢
+  by_cases c : db.graph_cuts f g
+  · have e : 11*db.graph_peak f g ≤ 28*db.graph_margin f g
+      by_contra n; exact h ((dar.unknown _ _ _).mpr ⟨c,n⟩)
+    have l : 15*db.graph_peak f g ≤ 44*db.graph_margin f g := by omega
+    rw [(dar.yes _ _ _).mpr ⟨c,l⟩,(dar.yes _ _ _).mpr ⟨c,e⟩]
+  · rw [(dar.no _ _ _).mpr c,(dar.no _ _ _).mpr c]

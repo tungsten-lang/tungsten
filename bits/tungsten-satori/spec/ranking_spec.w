@@ -103,7 +103,7 @@ arith = ["relation.terminates_of_rank", "relation.no_descent", "relation.descend
          "le_min_iff.nat", "max_le_iff.nat", "lt_min_iff.nat", "max_lt_iff.nat",
          "min_lt_iff.nat", "min_le_iff.nat", "lt_max_iff.nat", "le_max_iff.nat"]
 checked = {}
-["prelude/omega_bounds", "prelude/dependent_choice", "prelude/finite_set", "prelude/ranking", "spec/ranking"].each -> (source)
+["prelude/omega_bounds", "prelude/dependent_choice", "prelude/finite/set", "prelude/ranking", "spec/ranking"].each -> (source)
   proof_source_blocks(root + source + ".sat").each -> (block)
     line = block[1][0]
     if !line.starts_with?("+ ") && !line.starts_with?("@\[")

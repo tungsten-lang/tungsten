@@ -1,0 +1,27 @@
+-- A spanning pair needs a common subspace of dimension greater
+-- than one third of d. Its image lies in the center of the action.
+import finite.eighteen_signs
+
++ fjb.span (d n c : ℕ) (l : 3*c < 2*d) (A : ℕ → α) (B : α → α → ℕ → ℝ)
+    (u v : α) (s : fpl.span d (B u) (B v)) (p : fhn.pair d (B u) (B v))
+    (e : ∀ i j z, finite_l2.dot d (B i j) z = finite_l2.dot d (B j i) z)
+    (m : ∀ i j x y, finite_l2.dot d (B i x) (B j y) = finite_l2.dot d (B j x) (B i y))
+    (U : ℕ → ℕ → ℝ) (q : fcm.meet d c (B u) (B v) U)
+    (same : ∀ i < n, ∀ y, finite_l2.dot d y (B (A i) (A i)) = finite_l2.dot d y (B u u)) :
+    fvc.signs d n A B u
+  obtain ⟨H,h,g,f⟩ := fpl.model d B u v s p e m
+  have t : fjb.laws d (B u) H
+    refine ⟨h.2.2.1,?_,fcm.pull d _ _ H h p⟩
+    intro i j z; rw [fpl.cf d _ _ H h i j]
+  have a : ∀ x, fpl.center H x → fjb.center d H x
+    intro x b i y z; rw [b i y]
+  have r : fjb.cover d c (B u) (fpl.center H)
+    refine ⟨U,?_⟩; intro z b
+    obtain ⟨j,k⟩ := q z b
+    obtain ⟨x,o⟩ := j
+    obtain ⟨y,i⟩ := k
+    refine ⟨x,?_,o⟩
+    exact fcm.center d _ _ H h x (by exact ⟨y,by intro w; rw [←o,i]⟩)
+  refine (fjb.extract d n c l A B (B u) H t (fpl.center H) a r u (f u) ?_ ?_)
+  · intro i hi z; rw [f,finite_l2.dot_comm,same i hi,finite_l2.dot_comm]
+  intro i y x z; rw [finite_l2.dot_comm,finite_l2.dot_comm d (H x z),f]

@@ -2,7 +2,7 @@
 -- For von Mangoldt coefficients the rough part is a principal character.
 -- It is enough to check coprimality on prime powers.
 import modular.rational_prime_weights
-import finite_field
+import finite.field
 
 -> pcount.principal (Q : ℕ) : DChar := DChar.mk (fact Q) (dchar.principal (fact Q))
 

@@ -1,4 +1,4 @@
-import finite_symmetric_kernel
+import finite.symmetric_kernel
 
 -> tjq.left (i : ℕ) : ℕ := if i = 2 then 1 else 0
 -> tjq.right (i : ℕ) : ℕ := if i = 0 then 0 else 1

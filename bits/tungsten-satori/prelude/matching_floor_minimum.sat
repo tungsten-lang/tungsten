@@ -1,6 +1,6 @@
 -- Minimize the charge forced by the simple term count.
 -- At 26 and 27 labels the scores differ by less than 1.2e-8.
-import dyadic_matching_minimum
+import dyadic.matching_minimum
 
 -> mfl.cost (x : ℝ) : ℝ := x*(x+5)/2
 -> mfl.rate (x : ℝ) : ℝ := mxp.score x (mfl.cost x)

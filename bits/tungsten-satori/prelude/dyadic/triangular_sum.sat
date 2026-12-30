@@ -1,0 +1,45 @@
+-- Assemble a triangular family without flattening the index set.
+import dyadic.integral_maps
+import strassen_valuation
+
+-> xw.stack (X Y : db.Old) : ℕ → db.Old
+  | 0 => X
+  | j+1 => db.old.add (xw.stack X Y j) Y
+
+-> xw.bundle (X Y : db.Old) : ℕ → db.Old
+  | 0 => X
+  | j+1 => db.old.add (xw.stack (xw.bundle X Y j) Y j) Y
+
++ xw.append (d : ℕ) (X Y : db.Old) (f : (ℕ → ℕ) → ℝ) (g : ℕ → (ℕ → ℕ) → ℝ)
+    (a : xw.from d X f) (b : ∀ i, xw.from d Y (g i)) (n : ℕ) :
+    xw.from d (xw.stack X Y n) (fun x => f x+∑ i < n, g i x)
+  induction n with n ih
+  · simp [xw.stack]; exact a
+  · have r : (fun x => f x+∑ i < n+1, g i x) = (fun x => (f x+∑ i < n, g i x)+g n x)
+      funext x; rw [sum_below_succ]; ring
+    rw [succ_eq_add_one.nat,r]; exact xw.add d _ Y _ _ ih (b n)
+
++ xw.attach (d : ℕ) (X Y : db.Old) (f : (ℕ → ℕ) → ℝ) (g : ℕ → ℕ → (ℕ → ℕ) → ℝ)
+    (q : ℕ → (ℕ → ℕ) → ℝ) (a : xw.from d X f) (b : ∀ i j, xw.from d Y (g i j))
+    (c : ∀ j, xw.from d Y (q j)) (n : ℕ) :
+    xw.from d (xw.bundle X Y n) (fun x => f x+∑ j < n, ((∑ i < j, g i j x)+q j x))
+  induction n with n ih
+  · simp [xw.bundle]; exact a
+  · have r : (fun x => f x+∑ j < n+1, ((∑ i < j, g i j x)+q j x)) =
+        (fun x => ((f x+∑ j < n, ((∑ i < j, g i j x)+q j x)) + ∑ i < n, g i n x)+q n x)
+      funext x; rw [sum_below_succ]; ring
+    rw [succ_eq_add_one.nat,r]
+    exact xw.add d _ Y _ _ (xw.append d _ Y _ (fun i => g i n) ih (by intro i; exact b i n) n) (c n)
+
++ xw.stack_price (d : ℕ) (V : db.Old → ℝ) (v : sc.Val db.old (db.oldBelow d) V)
+    (X Y : db.Old) (n : ℕ) : V (xw.stack X Y n) = V X+(n:ℝ)*V Y
+  induction n with n ih
+  · simp [xw.stack]
+  · rw [succ_eq_add_one.nat,cast_succ.real]; simp only [xw.stack,v.add,ih]; ring
+
++ xw.bundle_price (d : ℕ) (V : db.Old → ℝ) (v : sc.Val db.old (db.oldBelow d) V)
+    (X Y : db.Old) (n : ℕ) : V (xw.bundle X Y n) = V X+(n:ℝ)*((n:ℝ)+1)*V Y/2
+  induction n with n ih
+  · simp [xw.bundle]
+  · rw [succ_eq_add_one.nat,cast_succ.real]; simp only [xw.bundle,v.add]
+    rw [xw.stack_price d V v,ih]; ring

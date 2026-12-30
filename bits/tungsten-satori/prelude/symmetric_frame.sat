@@ -1,7 +1,7 @@
 -- Pair the symmetric squares of two lists. The dot product of
 -- each pair of squares is the square of the original dot product.
 import symmetric_coordinates
-import finite_gram_inverse
+import finite.gram_inverse
 
 -> sqf.frame (k n : ℕ) (A B : ℕ → ℕ → ℝ) (d b : ℝ) : Prop :=
   ∀ i < n, ∀ j < n, (finite_l2.dot k (A i) (B j))^2 = d*fp.unit i j+b

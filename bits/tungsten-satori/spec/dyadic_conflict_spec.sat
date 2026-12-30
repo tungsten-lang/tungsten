@@ -1,4 +1,4 @@
-import dyadic_diagnosis
+import dyadic.diagnosis
 -> ycf.x : sc.Expr := sc_arg 0
 -> ycf.y : sc.Expr := sc_arg 1
 -> ycf.two : sc.Expr := sc_sum sc_one sc_one

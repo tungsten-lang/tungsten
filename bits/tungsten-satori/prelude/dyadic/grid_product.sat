@@ -1,0 +1,52 @@
+-- Mixed radix at each site. This calculation includes the slice
+-- coordinate, which must be split independently of the wire digits.
+import dyadic.uniform_trials
+
++ da.shuffle (a b : ℕ) (f : ℕ → ℕ → ℝ) :
+    (∑ i < a, ∑ j < b, f i j) = ∑ j < b, ∑ i < a, f i j
+  exact sum_below.swap.real f a b
+
++ da.grid_sum (m : ℕ → ℕ) (d k : ℕ) :
+    ∀ F : ℕ → (ℕ → ℕ) → ℝ, (∑ i < k, db.grid m d (F i)) =
+      db.grid m d (fun q => ∑ i < k, F i q)
+  induction d with F d ih F
+  · simp only [db.grid]
+  · rw [succ_eq_add_one.nat]; simp only [db.grid]
+    rw [da.shuffle]; apply sum_below.congr; intro j hj
+    exact ih (fun i q => F i (fun s => if s = d then j else q s))
+
++ da.grid_scale (m : ℕ → ℕ) (d : ℕ) (a : ℝ) :
+    ∀ F, a*db.grid m d F = db.grid m d (fun q => a*F q)
+  induction d with F d ih F
+  · rfl
+  · rw [succ_eq_add_one.nat]; simp only [db.grid,←sum_const_mul.real]
+    apply sum_below.congr; intro i hi; exact ih _
+
+-> da.mix (m x y : ℕ → ℕ) (s : ℕ) : ℕ := m s*x s+y s
+
++ da.grid_zip (a b : ℕ → ℕ) (d : ℕ) :
+    ∀ F, db.grid (fun s => a s*b s) d F =
+      db.grid a d (fun x => db.grid b d (fun y => F (da.mix b x y)))
+  induction d with F d ih F
+  · have e : da.mix b (fun _ => 0) (fun _ => 0) = (fun _ => 0) := by funext s; simp [da.mix]
+    simp only [db.grid,e]
+  · rw [succ_eq_add_one.nat]; simp only [db.grid,dt.chunks]
+    apply sum_below.congr; intro i hi
+    simp only [ih]
+    rw [da.grid_sum a d (b d) (fun j x => db.grid b d (fun y => F (fun s => if s = d then i*b d+j else da.mix b x y s)))]
+    congr 1; funext x; apply sum_below.congr; intro j hj
+    congr 1; funext y; congr 1; funext s; unfold da.mix
+    by_cases h : s = d
+    · rw [if_pos h,if_pos h,if_pos h,h,mul_comm.nat]
+    · rw [if_neg h,if_neg h,if_neg h]
+
++ da.finite_grid (m : ℕ → ℕ) (d : ℕ) :
+    ∀ U : (ℕ → ℕ) → da.Form, (∀ x, da.Finite (U x)) →
+      da.Finite (da.Form.mk (fun f => db.grid m d (fun x => (U x).eval f)))
+  induction d with U p d ih U p
+  · have e := p (fun _ => 0)
+    obtain ⟨k,h,a,x,u,v⟩ := e
+    exact ⟨k,h,a,x,u,v⟩
+  · rw [succ_eq_add_one.nat]; simp only [db.grid]
+    apply da.finite_sum (m d) (fun i => da.Form.mk (fun f => db.grid m d (fun x => (U (fun s => if s = d then i else x s)).eval f)))
+    intro i; exact ih (fun x => U (fun s => if s = d then i else x s)) (by intro x; exact p _)

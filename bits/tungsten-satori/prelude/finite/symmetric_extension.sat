@@ -1,0 +1,59 @@
+-- Extend the prescribed part of a fixed-trace simplex of matrices.
+-- Only the matrices in the original prefix have to be supplied.
+import finite.symmetric_insert
+
++ stq.step (k n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (a r c d : ℝ)
+    (g : stq.list k n M a r) (e : a*c = r+(n:ℝ)+d) (b : ((n:ℝ)+d)*a = (k:ℝ)*c)
+    (z : 0 < r) (h : 1 < d) (y : 2*(n+1) < k*(k+1)) :
+    ∃ T, stq.list k (n+1) T a r ∧ ∀ i < n, T i = M i
+  obtain ⟨P,s,t,u,v⟩ := stq.insert k n M a r c d g e b z h y
+  let T := fun i => if i = n then P else M i
+  have f : ∀ i < n, T i = M i := by intro i hi; rw [T_def,if_neg (by omega)]
+  have l : T n = P := by rw [T_def,if_pos (by rfl)]
+  refine ⟨T,⟨?_,?_,?_⟩,f⟩
+  · intro i hi; by_cases a : i = n
+    · rw [a,l]; exact s
+    · rw [f i (by omega)]; exact g.1 i (by omega)
+  · intro i hi; by_cases w : i = n
+    · rw [w,l]; exact t
+    · rw [f i (by omega)]; exact g.2.1 i (by omega)
+  intro i hi j hj; by_cases w : i = n
+  · rw [w,l]; by_cases o : j = n
+    · rw [o,l,v,fp.unit,if_pos (by rfl)]; ring
+    · rw [f j (by omega),smq.swap,u j (by omega),fp.unit,if_neg o]; ring
+  rw [f i (by omega)]; by_cases o : j = n
+  · rw [o,l,u i (by omega),fp.unit,if_neg (by omega)]; ring
+  · rw [f j (by omega)]; exact g.2.2 i (by omega) j (by omega)
+
++ stq.extend (k N : ℕ) (a r c : ℝ) (y : 2*N = k*(k+1)) (z : 0 < r)
+    (w : 2*c^2 = (r+(N:ℝ))*r) (e : a*c = r+(N:ℝ)) (b : (N:ℝ)*a = (k:ℝ)*c) (l : ℕ) :
+    ∀ n, n+l+1 = N → ∀ M, stq.list k n M a r →
+      ∃ T, smq.data k N T r c ∧ (∀ i < N, smq.tr k (T i) = a) ∧ ∀ i < n, T i = M i
+  induction l with n h M g l ih n h M g
+  · have v : N = n+1 := by omega
+    rw [v] at y w e b ⊢
+    refine ⟨smq.fill n M c,smq.border k n M a r c y z w g.1 g.2.1 g.2.2 e b,?_,?_⟩
+    · intro i hi; by_cases t : i = n
+      · rw [t]; exact smq.trace_fill k n M a c g.2.1 b
+      · rw [smq.before n M c i (by omega)]; exact g.2.1 i (by omega)
+    · intro i hi; exact smq.before n M c i hi
+  · let d := (N:ℝ)-(n:ℝ)
+    have p : 1 < d
+      have u : ((n+1:ℕ):ℝ) < (N:ℝ) := (cast_lt.real _ _).mpr (by omega)
+      rw [cast_add.real,cast_one.real] at u; rw [d_def]; linarith
+    have j : ((n:ℝ)+d)*a = (k:ℝ)*c := by rw [d_def]; linarith
+    obtain ⟨L,t,u⟩ := stq.step k n M a r c d g (by rw [d_def]; linarith) j z p (by omega)
+    obtain ⟨T,q,f,x⟩ := ih (n+1) (by omega) L t
+    refine ⟨T,q,f,?_⟩; intro i hi; rw [x i (by omega),u i hi]
+
++ fqm.extend_matrices (k n l : ℕ) (y : 2*(n+l+1) = k*(k+1)) (a : ℝ) (A : ℕ → ℕ → ℝ)
+    (p : 0 < a) (z : a^2 = (k:ℝ)+2) (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
+    ∃ T, smq.data k (n+l+1) T ((k:ℝ)+1) (fqm.scale k a) ∧
+      (∀ i < n+l+1, smq.tr k (T i) = a) ∧ ∀ i < n, T i = smq.dyad (A i)
+  obtain ⟨e,w⟩ := fqm.parameters k (n+l+1) y a z
+  have b := (fpr.balance k (n+l+1) y a _ p z e).2
+  apply stq.extend k (n+l+1) a ((k:ℝ)+1) (fqm.scale k a) y (by linarith [cast_nonneg.real k]) w e b l n (by rfl) (fqm.dyads A)
+  refine ⟨?_,?_,?_⟩
+  · intro i hi j m; rw [fqm.dyads,smq.dyad]; ring
+  · intro i hi; rw [fqm.dyads,stq.dyad,fqm.diagonal k n a A p z h i hi]
+  · intro i hi j hj; rw [fqm.dyads,smq.dyad_inner,h i hi j hj]

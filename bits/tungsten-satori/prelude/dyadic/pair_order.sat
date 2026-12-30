@@ -1,0 +1,77 @@
+-- The same valuation supplies both coordinates. A proof on the
+-- square works for every arity. At positive arity it is also necessary.
+import dyadic.joint_values
+import bivariate_solver
+
+-> db.pair_expr (a : sc.Expr) : db.New :=
+  sc.realize db.new (fun i => if i = 0 then db.ap else db.bp) a
+
++ db.pair_eval (d : ℕ) (V : db.New → ℝ) (v : sc.Val db.new (db.newBelow d) V) (a : sc.Expr) :
+    V (db.pair_expr a) = bi.at a (V db.ap) (V db.bp)
+  unfold db.pair_expr; unfold bi.at
+  apply sc.evaluate_expr db.new (db.newBelow d) V v
+  intro i; by_cases e : i = 0 <;> simp [e]
+
++ db.pair_order (d : ℕ) (a b : sc.Expr) :
+    db.newBelow d (db.pair_expr a) (db.pair_expr b) ↔
+      ∀ x y, db.pair_values d x y → bi.at a x y ≤ bi.at b x y
+  rw [db.values_new]
+  constructor
+  · intro f x y t; obtain ⟨V,v,u,w⟩ := t
+    have h := f V v; rw [db.pair_eval d V v a,db.pair_eval d V v b,u,w] at h; exact h
+  · intro f V v
+    rw [db.pair_eval d V v a,db.pair_eval d V v b]
+    exact f (V db.ap) (V db.bp) ⟨V,v,rfl,rfl⟩
+
++ db.from_square (d : ℕ) (a b : sc.Expr) (p : bi.on_box a b 1 2) :
+    db.newBelow d (db.pair_expr a) (db.pair_expr b)
+  apply (db.pair_order d a b).mpr; intro x y t
+  obtain ⟨u,v,w⟩ := db.pair_limits d x y t
+  exact p x y u.1 u.2 v.1 v.2
+
++ db.square_order (d : ℕ) (pd : 0 < d) (a b : sc.Expr) :
+    db.newBelow d (db.pair_expr a) (db.pair_expr b) ↔ bi.on_box a b 1 2
+  constructor
+  · intro h x y u v l r
+    exact (db.pair_order d a b).mp h x y ((db.pair_values_iff d pd x y).mpr ⟨⟨u,v⟩,l,r⟩)
+  · exact db.from_square d a b
+
++ db.strict_pair (d : ℕ) (pd : 0 < d) (s : ℝ) (hs : 0 < s) (a b : sc.Expr) :
+    sc.strict (db.Ndata d s) s (db.pair_expr a) (db.pair_expr b) ↔ bi.strict_box a b 1 2
+  unfold db.Ndata; rw [sc.strict_values_iff db.new _ s hs]
+  constructor
+  · intro p x y l h u w
+    obtain ⟨V,v,r,t⟩ := (db.pair_values_iff d pd x y).mpr ⟨⟨l,h⟩,u,w⟩
+    have g := p V v; rw [db.pair_eval d V v a,db.pair_eval d V v b,r,t] at g; exact g
+  · intro p V v
+    obtain ⟨u,w,t⟩ := db.pair_limits d (V db.ap) (V db.bp) ⟨V,v,rfl,rfl⟩
+    rw [db.pair_eval d V v a,db.pair_eval d V v b]
+    exact p _ _ u.1 u.2 w.1 w.2
+
++ db.pair_yes (d : ℕ) (a b : sc.Expr) (n : ℕ) (p : bi.solve a b n = bi_yes) :
+    db.newBelow d (db.pair_expr a) (db.pair_expr b)
+  exact db.from_square d a b (bi.yes a b n p)
+
++ db.pair_no (d : ℕ) (pd : 0 < d) (a b : sc.Expr) (n : ℕ) (x y : ℝ)
+    (p : bi.solve a b n = bi_no x y) : ¬db.newBelow d (db.pair_expr a) (db.pair_expr b)
+  rw [db.square_order d pd]; exact (bi.refute_iff a b).mpr ⟨n,x,y,p⟩
+
++ db.pair_refute_iff (d : ℕ) (pd : 0 < d) (a b : sc.Expr) :
+    ¬db.newBelow d (db.pair_expr a) (db.pair_expr b) ↔ ∃ n, ∃ x y, bi.solve a b n = bi_no x y
+  rw [db.square_order d pd]; exact bi.refute_iff a b
+
++ db.pair_affine_iff (d : ℕ) (pd : 0 < d) (a b : sc.Expr) (u : bi.linear a) (v : bi.linear b) :
+    db.newBelow d (db.pair_expr a) (db.pair_expr b) ↔ ∃ n, bi.solve a b n = bi_yes
+  constructor
+  · intro r
+    obtain ⟨n,f⟩ := bi.yes_eventual a b ((db.square_order d pd a b).mp r) (by left; exact ⟨u,v⟩)
+    exact ⟨n,f n (by omega)⟩
+  · intro t; obtain ⟨n,p⟩ := t; exact db.pair_yes d a b n p
+
++ db.pair_strict_eventual (d : ℕ) (pd : 0 < d) (s : ℝ) (hs : 0 < s) (a b : sc.Expr)
+    (p : sc.strict (db.Ndata d s) s (db.pair_expr a) (db.pair_expr b)) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → bi.solve a b m = bi_yes
+  have t := (db.strict_pair d pd s hs a b).mp p
+  have weak : bi.on_box a b 1 2
+    intro x y l h u w; linarith [t x y l h u w]
+  exact bi.yes_eventual a b weak (by right; exact t)

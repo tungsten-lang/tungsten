@@ -1,4 +1,4 @@
-import dyadic_ranked
+import dyadic.ranked
 
 -- A dyadic coefficient with a non-dyadic reciprocal. Signed powers
 -- are handled without supposing that the exact inverse is allowed.

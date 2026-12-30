@@ -1,4 +1,4 @@
-import simple_pairing_two_short
+import simple.pairing_two_short
 
 + tjq.existence : fqm.near 7 26
   exact (fqm.classify_pair 7 26 (by decide) (by decide) (by decide)).mpr (by left; rfl)

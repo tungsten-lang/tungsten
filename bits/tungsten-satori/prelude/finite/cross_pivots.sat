@@ -1,0 +1,34 @@
+-- Once a row or column has been selected it remains exact.
+-- Every nonzero pivot therefore introduces two fresh indices.
+import finite.cross_recovery
+
++ fcx.exact (m n : ℕ) (M : ℕ → ℕ → ℝ) (R S : ℕ → ℕ) :
+    ∀ d : ℕ, fcx.plan m n d M R S →
+      ∀ i < m, ∀ j < n, fcx.selected d R S i j → fcx.fit M R S d i j = M i j
+  induction d with p i hi j hj e d ih p i hi j hj e
+  · obtain ⟨t,ht,_⟩ := e; omega
+  rw [succ_eq_add_one.nat] at p e ⊢
+  have g : fcx.plan m n d M R S := by intro t ht; exact p t (by omega)
+  obtain ⟨u,v,w⟩ := p d (by omega)
+  have l := mul_div_cancel.real 1 _ w
+  rw [fcx.step,fcx.update]
+  obtain ⟨t,ht,b⟩ := e
+  by_cases a : t = d
+  · rw [a] at b
+    obtain y | y := b
+    · rw [←y]; linear_combination (M (R d) j-fcx.fit M R S d (R d) j)*l
+    · rw [←y]; linear_combination (M i (S d)-fcx.fit M R S d i (S d))*l
+  have r : t < d := by omega
+  rw [ih g i hi j hj ⟨t,r,b⟩]
+  obtain y | y := b
+  · rw [ih g i hi _ v ⟨t,r,by left; exact y⟩]; ring
+  · rw [ih g _ u j hj ⟨t,r,by right; exact y⟩]; ring
+
++ fcx.fresh (m n d : ℕ) (M : ℕ → ℕ → ℝ) (R S : ℕ → ℕ)
+    (p : fcx.plan m n d M R S) (i j : ℕ) (hi : i < j) (hj : j < d) :
+    R i ≠ R j ∧ S i ≠ S j
+  obtain ⟨u,v,w⟩ := p j hj
+  have b : fcx.plan m n j M R S := by intro t ht; exact p t (by omega)
+  have g : ¬fcx.selected j R S (R j) (S j)
+    intro e; apply w; rw [fcx.exact m n M R S j b _ u _ v e]; ring
+  exact ⟨by intro a; exact g ⟨i,hi,by left; exact a⟩,by intro a; exact g ⟨i,hi,by right; exact a⟩⟩

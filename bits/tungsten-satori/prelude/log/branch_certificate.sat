@@ -1,0 +1,38 @@
+-- All four samples must pass on one branch. Otherwise a finite
+-- union of isolated points could falsely certify infinitude.
+import log.test_certificate
+
+-> fw.valid (xs : list (list fme.Row)) (t : pg.Test) (w : fw.Cert) : Prop :=
+  pg.any (fun rs => fw.verify rs t w) xs
+
+-> fw.pick (t : pg.Test) : list (list fme.Row) → list fme.Row
+  | [] => []
+  | rs :: xs => if fme.test rs t then rs else fw.pick t xs
+
+-> fw.search (xs : list (list fme.Row)) (t : pg.Test) : fw.Cert := fw.find (fw.pick t xs) t
+
++ fw.pick_ok (xs : list (list fme.Row)) (t : pg.Test) (k : fme.run xs t) :
+    fw.pick t xs ∈ xs ∧ fme.test (fw.pick t xs) t
+  unfold fme.run at k; induction xs with k a xs ih k
+  · exact False.elim k
+  · simp only [pg.any] at k; simp only [fw.pick,mem_cons]
+    by_cases h : fme.test a t
+    · rw [if_pos h]; exact ⟨by left; rfl,h⟩
+    · rw [if_neg h]; have p := ih (by tauto); exact ⟨by right; exact p.1,p.2⟩
+
++ fw.valid_sound (xs : list (list fme.Row)) (t : pg.Test) (w : fw.Cert) (k : fw.valid xs t w) :
+    fme.run xs t ∧ fme.contains xs (fw.first w)
+  unfold fw.valid at k; rw [fw.any_iff] at k; obtain ⟨rs,m,u⟩ := k
+  have g := fw.sound rs t w u
+  simp only [fme.run,fme.contains,fw.any_iff]
+  exact ⟨⟨rs,m,g.1⟩,⟨rs,m,g.2⟩⟩
+
++ fw.search_ok (xs : list (list fme.Row)) (t : pg.Test) (k : fme.run xs t) :
+    fw.valid xs t (fw.search xs t)
+  have g := fw.pick_ok xs t k
+  rw [fw.valid,fw.any_iff,fw.search]
+  exact ⟨fw.pick t xs,g.1,fw.complete _ t g.2⟩
+
++ fw.search_iff (xs : list (list fme.Row)) (t : pg.Test) :
+    fw.valid xs t (fw.search xs t) ↔ pg.large (fme.contains xs) t
+  rw [←fme.run_iff]; exact ⟨by intro k; exact (fw.valid_sound xs t _ k).1,fw.search_ok xs t⟩

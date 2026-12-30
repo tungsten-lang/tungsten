@@ -1,7 +1,7 @@
 -- A list can be partitioned once, even when the active support
 -- and all the weights vary with the evaluation point.
 import modular.hua_head_fibers
-import finite_transversal
+import finite.transversal
 
 + hua.card_sum (n : ℕ) (P : ℕ → Prop) (v : ℝ) :
     (∑ x<n, if P x then v else 0)=(card_pred n P:ℝ)*v

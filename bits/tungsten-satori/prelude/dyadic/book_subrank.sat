@@ -1,0 +1,78 @@
+-- The largest diagonal has exactly as many bits as the smaller
+-- site dimension in bits. A direct wire also occupies both endpoints.
+import dyadic.book_comparison
+
+-> dbook.bits (d k b : ℕ) : ℕ :=
+  if d = 0 then b else min (d*k+b) (2*k)
+
++ dbook.minimum (d k b q : ℕ) :
+    dbook.cuts d k b q 0 ↔ q ≤ dbook.bits d k b
+  unfold dbook.cuts; unfold dbook.bits
+  by_cases z : d = 0
+  · rw [if_pos z,z,zero_mul.nat]; constructor <;> intro h <;> omega
+  · rw [if_neg z]
+    obtain ⟨e,t⟩ | ⟨e,t⟩ := min_cases.nat (d*k+b) (2*k) <;> rw [e] <;> constructor <;> intro h <;> omega
+
++ dbook.spare (d k b q t : ℕ) (cut : dbook.cuts d k b q t) (spare : t ≤ b) :
+    dbook.room d k b q t
+  by_cases z : d = 0
+  · left; omega
+  · right; right
+    have a : q ≤ 2*k := by obtain e | v := cut.2; omega; exact v
+    have f := mul_le_mul_left.nat (d-1) q (2*k) a; omega
+
++ db.book_bits (d k b q : ℕ) :
+    db.oldBelow d (db.diagonal_wire q 0) (db.book d k b) ↔ q ≤ dbook.bits d k b
+  rw [←dbook.minimum]; constructor
+  · exact db.book_necessary d k b q 0
+  · intro c; exact db.book_sufficient d k b q 0 c (dbook.spare d k b q 0 c (by omega))
+
++ dbook.sharp (d k b : ℕ) :
+    ∃ H, spectral.Point (db.Odata d 1) H ∧ H (db.book d k b) = ((dbook.bits d k b):ℝ)*log 2
+  unfold dbook.bits
+  by_cases z : d = 0
+  · rw [if_pos z,z]
+    obtain ⟨H,h,w,a⟩ := db.path_top 0 1 (by decide)
+    exact ⟨H,h,by rw [dbook.source 0 k b 1 H h,w,a,cast_zero.real]; ring⟩
+  · rw [if_neg z]
+    obtain ⟨e,t⟩ | ⟨e,t⟩ := min_cases.nat (d*k+b) (2*k)
+    · obtain ⟨H,h,w,a⟩ := db.path_top d 1 (by decide)
+      exact ⟨H,h,by rw [dbook.source d k b 1 H h,w,a,e,cast_add.real,cast_mul.real]; ring⟩
+    · obtain ⟨H,h,w,a⟩ := db.path_bottom d (by omega) 1 (by decide)
+      have two : ((2:ℕ):ℝ) = 2 := by decide
+      exact ⟨H,h,by rw [dbook.source d k b 1 H h,w,a,e,cast_mul.real,two]; ring⟩
+
++ dbook.numeral (d m : ℕ) (pm : 0 < m) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d 1) H) :
+    H (sc.num db.old m) = log (m:ℝ)
+  have e : m-1+1 = m := by omega
+  have t : db.units db.old 1 (sc.num db.old m) (log (m:ℝ))
+    unfold db.units; right; exact ⟨m-1,rfl,by rw [e,one_mul.real]⟩
+  exact h.calibrated (sc.num db.old m) (log (m:ℝ)) t
+
++ dbook.log (m q : ℕ) (pm : 0 < m) :
+    m ≤ 2^q ↔ log (m:ℝ) ≤ (q:ℝ)*log 2
+  have a := (cast_lt.real 0 m).mpr pm; rw [cast_zero.real] at a
+  have t := cast_le.real m (2^q)
+  have two : ((2:ℕ):ℝ) = 2 := by decide
+  rw [cast_pow.real,two] at t
+  have f := log_le_log _ _ a (pow_pos.real 2 q (by decide))
+  rw [log_pow 2 q (by decide)] at f
+  constructor
+  · intro h; exact f.mpr (t.mpr h)
+  · intro h; exact t.mp (f.mp h)
+
++ db.book_subrank (d k b m : ℕ) (pm : 0 < m) :
+    db.oldBelow d (sc.num db.old m) (db.book d k b) ↔ m ≤ 2^(dbook.bits d k b)
+  rw [dbook.log m (dbook.bits d k b) pm]
+  constructor
+  · intro u
+    obtain ⟨H,h,e⟩ := dbook.sharp d k b
+    have f := h.monotone (sc.num db.old m) (db.book d k b) u
+    rw [dbook.numeral d m pm H h,e] at f; exact f
+  · intro f
+    have t := (db.book_bits d k b (dbook.bits d k b)).mpr (by omega)
+    apply (db.duality_old d 1 (by decide) _ _).mpr
+    intro H h
+    have u := h.monotone (db.diagonal_wire (dbook.bits d k b) 0) (db.book d k b) t
+    rw [dbook.target d _ 0 1 H h,cast_zero.real] at u
+    rw [dbook.numeral d m pm H h]; linarith

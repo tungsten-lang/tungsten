@@ -1,0 +1,41 @@
+-- A full identity minor in the shared-normal pairing, with
+-- signed parameters on one side and old tests on the other.
+import finite.signed_dual
+
+-> fvc.minor (d n m : ℕ) (A : ℕ → α) (B : α → α → ℕ → ℝ) (u v : α)
+    (a : ℝ) (w : ℕ → ℝ) : Prop :=
+  ∃ X J, (∀ i < m, fva.side d (B u) (B v) a (X i)) ∧ (∀ j < m, J j < n) ∧
+    ∀ i < m, ∀ j < m, finite_l2.dot d w (B (A (J j)) (X i)) = if i = j then 1 else 0
+
++ fvc.dual (k n d t : ℕ) (A : ℕ → ℕ → ℝ) (r : flr.detect k n A)
+    (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ i < d, smq.sym (M i)) (u v w : ℕ → ℝ) (a : ℝ)
+    (p : ∀ i < n, fhn.pair d (fbt.B k M u) (fbt.B k M (A i)))
+    (h : fvc.detect d t (fbt.B k M) u v a w)
+    (m : ℕ) (l : m ≤ t+1) :
+    ∃ X Y, fbi.pair k m X Y ∧ (∀ j < m, ∃ i < n, Y j = fbt.vec k d M w (A i)) ∧
+      ∀ j < m, fva.side d (fbt.B k M u) (fbt.B k M v) a (X j)
+  induction m with l m ih l
+  · exact ⟨fp.unit,fp.unit,by intro i hi; omega,by intro i hi; omega,by intro i hi; omega⟩
+  obtain ⟨X,Y,b,g,q⟩ := ih (by omega)
+  obtain ⟨x,i,hi,e,f,j⟩ := fvc.pivot k n d m t (by omega) A r M s u v w a p h Y g
+  let y := fbt.vec k d M w (A i)
+  rw [←y_def] at j
+  refine ⟨fbi.clear k m X x y,fbi.more m Y y,fbi.extend k m X Y b x y f j,?_,
+    fvc.clear k d m (fbt.rows k M u) (fbt.rows k M v) X a q x y e⟩
+  intro j0 hj; rw [fbi.more]; by_cases eq : j0 = m
+  · rw [if_pos eq]; exact ⟨i,hi,y_def⟩
+  rw [if_neg eq]; exact g j0 (by omega)
+
++ fvc.rank (k n d t : ℕ) (A : ℕ → ℕ → ℝ) (r : flr.detect k n A)
+    (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ i < d, smq.sym (M i)) (u v w : ℕ → ℝ) (a : ℝ)
+    (p : ∀ i < n, fhn.pair d (fbt.B k M u) (fbt.B k M (A i)))
+    (h : fvc.detect d t (fbt.B k M) u v a w) :
+    fvc.minor d n (t+1) A (fbt.B k M) u v a w
+  obtain ⟨X,Y,b,g,q⟩ := fvc.dual k n d t A r M s u v w a p h (t+1) (by omega)
+  have f : ∀ j, ∃ i, j < t+1 → i < n ∧ Y j = fbt.vec k d M w (A i)
+    intro j; by_cases l : j < t+1
+    · obtain ⟨i,hi,e⟩ := g j l; exact ⟨i,by intro z; exact ⟨hi,e⟩⟩
+    exact ⟨0,by intro z; omega⟩
+  obtain ⟨J,u0⟩ := choice.function (fun j i => j < t+1 → i < n ∧ Y j = fbt.vec k d M w (A i)) f
+  refine ⟨X,J,q,by intro j hj; exact (u0 j hj).1,?_⟩
+  intro i hi j hj; rw [fbt.pair,←(u0 j hj).2,b i hi j hj]

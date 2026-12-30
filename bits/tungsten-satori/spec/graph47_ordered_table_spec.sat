@@ -1,4 +1,4 @@
-import graph47_ordered_table
+import graph47.ordered_table
 
 + tfm.boundary : g47.band 319 = 0 ∧ g47.band 320 = 1 ∧ g47.band 639 = 1 ∧
     g47.band 640 = 2 ∧ g47.band 958 = 2 ∧ g47.band 959 = 2

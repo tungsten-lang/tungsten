@@ -1,4 +1,4 @@
-import dyadic_matching_best
+import dyadic.matching_best
 
 -- With zero caps the singular size eight cannot be used for
 -- the shifted tensor. Check the jump from seven to nine.

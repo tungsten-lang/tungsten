@@ -1,4 +1,4 @@
-import finite_thin_pair
+import finite.thin_pair
 
 + xtt.pivots : finite_l2.transform 4 (fxt.cols (fp.unit 0) (fp.unit 1) (fp.unit 2)
     (fun j => 1)) (fun i => (i:ℝ)+1) 2 = 7

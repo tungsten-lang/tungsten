@@ -1,0 +1,64 @@
+-- A symmetric matrix basis with the scalar normalization in
+-- smq.data has the full permutation symmetry of fourth moments.
+import finite.symmetric_resolution
+
+-> smq.delta (r : ℝ) (i j l m : ℕ) : ℝ :=
+  r*(fp.unit i j*fp.unit l m+fp.unit i l*fp.unit j m+fp.unit i m*fp.unit j l)
+
++ smq.ordered (k n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (r c : ℝ) (h : smq.data k n M r c)
+    (i j l m : ℕ) (hi : i < k) (hj : j < k) (hl : l < k) (hm : m < k) (g : i ≤ j) (f : l ≤ m) :
+    2*smq.product n M i j l m = smq.delta r i j l m
+  obtain ⟨d,a,b,w,z⟩ := symc.exists k
+  have e : d = n := by have t := h.1; omega
+  rw [e] at z
+  obtain ⟨s,p,x,y⟩ := z.2.1 i hi j hj g
+  obtain ⟨t,q,u,v⟩ := z.2.1 l hl m hm f
+  have b1 := smq.column k n a b z M r c h s t p q
+  rw [x,y,u,v] at b1
+  unfold symc.mult at b1; unfold smq.delta
+  by_cases same : i = l ∧ j = m
+  · have eq : s = t := z.1.2 s p t q (by omega) (by omega)
+    rw [if_pos eq,same.1,same.2] at b1; rw [same.1,same.2]
+    unfold fp.unit at b1 ⊢
+    by_cases diag : l = m
+    · rw [diag] at b1 ⊢; simp at b1 ⊢; linarith
+    · rw [if_neg diag,if_neg (by omega)] at b1
+      rw [if_neg diag,if_neg (by omega)]; linarith
+  have diff : s ≠ t := by intro bad; apply same; rw [bad] at x y; omega
+  have z1 : fp.unit i l*fp.unit j m = 0
+    unfold fp.unit; by_cases a1 : l = i
+    · have no : m ≠ j := by intro e1; apply same; omega
+      rw [if_neg no]; ring
+    · rw [if_neg a1]; ring
+  have z2 : fp.unit i m*fp.unit j l = 0
+    unfold fp.unit; by_cases a1 : m = i
+    · have no : l ≠ j := by intro e1; apply same; omega
+      rw [if_neg no]; ring
+    · rw [if_neg a1]; ring
+  rw [z1,z2]; rw [if_neg diff] at b1
+  by_cases diag : i = j
+  · rw [if_pos diag] at b1; linarith
+  · rw [if_neg diag] at b1; linarith
+
++ smq.moment (k n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (r c : ℝ) (h : smq.data k n M r c)
+    (i j l m : ℕ) (hi : i < k) (hj : j < k) (hl : l < k) (hm : m < k) :
+    2*smq.product n M i j l m = smq.delta r i j l m
+  have s := h.2.2.2.1
+  have g : ∀ u < k, ∀ v < k, u ≤ v → 2*smq.product n M u v l m = smq.delta r u v l m
+    intro u hu v hv t; by_cases f : l ≤ m
+    · exact smq.ordered k n M r c h u v l m hu hv hl hm t f
+    have b : smq.product n M u v l m = smq.product n M u v m l
+      unfold smq.product; apply sum_below.congr; intro a ha; rw [s a ha l m]
+    rw [b,smq.ordered k n M r c h u v m l hu hv hm hl t (by omega),smq.delta,smq.unit l m]; ring
+  by_cases e : i ≤ j
+  · exact g i hi j hj e
+  have b : smq.product n M i j l m = smq.product n M j i l m
+    unfold smq.product; apply sum_below.congr; intro a ha; rw [s a ha i j]
+  rw [b,g j hj i hi (by omega),smq.delta,smq.unit i j]; ring
+
++ smq.crossing (k n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (r c : ℝ) (h : smq.data k n M r c)
+    (i j l m : ℕ) (hi : i < k) (hj : j < k) (hl : l < k) (hm : m < k) :
+    smq.product n M i j l m = smq.product n M i l j m
+  have p := smq.moment k n M r c h i j l m hi hj hl hm
+  have t := smq.moment k n M r c h i l j m hi hl hj hm
+  unfold smq.delta at p t; rw [smq.unit j l] at p; linarith

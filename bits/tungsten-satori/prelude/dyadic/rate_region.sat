@@ -1,0 +1,75 @@
+-- Exact domains for simultaneous prices and polynomial comparison.
+-- In arity zero the third inequality removes one corner of the square.
+import dyadic.joint_spectrum
+import dyadic.pair_solver
+
++ sw.interval (s x : ℝ) (hs : 0 < s) (lo : 0 ≤ x) (hi : x ≤ s*log 2) :
+    bi.in_range (spectral.value s x)
+  have a := spectral.value_mono s 0 x hs lo
+  have b := spectral.value_mono s x (s*log 2) hs hi
+  rw [spectral.value_log s 2 hs (by decide)] at b
+  have e : spectral.value s 0 = 1
+    have f := spectral.value_log s 1 hs (by decide)
+    rw [log_one,mul_zero.real] at f; exact f
+  rw [e] at a; exact ⟨a,b⟩
+
++ db.pair_prices (d : ℕ) (s x y : ℝ) (hs : 0 < s) :
+    (∃ G, spectral.Point (db.Ndata d s) G ∧ G db.ap = x ∧ G db.bp = y) ↔
+      (0 ≤ x ∧ x ≤ s*log 2) ∧ (0 ≤ y ∧ y ≤ s*log 2) ∧ (d = 0 → s*log 2 ≤ x+y)
+  constructor
+  · intro h; obtain ⟨G,g,a,b⟩ := h
+    have t : db.triangle d s x y (G db.ab) := by exact ⟨G,g,a,b,rfl⟩
+    have u := db.triangle_bounds d s x y _ hs t
+    exact ⟨u.1,u.2.1,(db.triangle_le d s x y _ t).2⟩
+  · intro h; obtain ⟨a,b,c⟩ := h
+    have ok : db.rate_region d (spectral.value s x) (spectral.value s y)
+      refine ⟨sw.interval s x hs a.1 a.2,sw.interval s y hs b.1 b.2,?_⟩
+      intro e; have f := spectral.value_mono s (s*log 2) (x+y) hs (c e)
+      rw [spectral.value_log s 2 hs (by decide),spectral.value_add] at f; exact f
+    obtain ⟨V,v,l,r,g⟩ := db.simultaneous_rates d _ _ ok
+    refine ⟨fun X => s*log (V X),g s hs,?_,?_⟩
+    · rw [l,spectral.log_value s x hs]
+    · rw [r,spectral.log_value s y hs]
+
++ db.region_order (d : ℕ) (a b : sc.Expr) :
+    db.newBelow d (db.pair_expr a) (db.pair_expr b) ↔
+      ∀ x y, db.rate_region d x y → bi.at a x y ≤ bi.at b x y
+  rw [db.pair_order]
+  constructor
+  · intro f x y p; exact f x y ((db.pair_spectrum d x y).mpr p)
+  · intro f x y p; exact f x y ((db.pair_spectrum d x y).mp p)
+
++ db.region_strict (d : ℕ) (s : ℝ) (hs : 0 < s) (a b : sc.Expr) :
+    sc.strict (db.Ndata d s) s (db.pair_expr a) (db.pair_expr b) ↔
+      ∀ x y, db.rate_region d x y → bi.at a x y < bi.at b x y
+  unfold db.Ndata; rw [sc.strict_values_iff db.new _ s hs]
+  constructor
+  · intro f x y p
+    obtain ⟨V,v,l,r⟩ := (db.pair_spectrum d x y).mpr p
+    have t := f V v; rw [db.pair_eval d V v a,db.pair_eval d V v b,l,r] at t; exact t
+  · intro f V v; rw [db.pair_eval d V v a,db.pair_eval d V v b]
+    exact f _ _ ((db.pair_spectrum d (V db.ap) (V db.bp)).mp ⟨V,v,rfl,rfl⟩)
+
++ db.region_witness (d : ℕ) (a b : sc.Expr) (x y : ℝ)
+    (ok : db.rate_region d x y) (gap : bi.at b x y < bi.at a x y) :
+    ∃ V, sc.Val db.new (db.newBelow d) V ∧ V db.ap = x ∧ V db.bp = y ∧
+      V (db.pair_expr b) < V (db.pair_expr a) ∧
+      ∀ s : ℝ, 0 < s → spectral.Point (db.Ndata d s) (fun X => s*log (V X)) ∧
+        s*log (V (db.pair_expr b)) < s*log (V (db.pair_expr a))
+  obtain ⟨V,v,l,r,g⟩ := db.simultaneous_rates d x y ok
+  have e : V (db.pair_expr b) < V (db.pair_expr a)
+    rw [db.pair_eval d V v a,db.pair_eval d V v b,l,r]; exact gap
+  refine ⟨V,v,l,r,e,?_⟩; intro s hs
+  have h := (log_lt_log _ _ (v.positive (db.pair_expr b)) (v.positive (db.pair_expr a))).mpr e
+  exact ⟨g s hs,mul_lt_mul_of_pos_left.real _ _ _ h hs⟩
+
++ db.region_reject (d : ℕ) (a b : sc.Expr) (x y : ℝ)
+    (ok : db.rate_region d x y) (gap : bi.at b x y < bi.at a x y) :
+    ¬db.newBelow d (db.pair_expr a) (db.pair_expr b)
+  intro h; linarith [(db.region_order d a b).mp h x y ok]
+
++ db.region_decide_no (d : ℕ) (a b : sc.Expr) (n : ℕ) (x y : ℝ)
+    (p : bi.decide_pair a b n = bi_no x y) (ok : d = 0 → 2 ≤ x*y) :
+    ¬db.newBelow d (db.pair_expr a) (db.pair_expr b)
+  obtain ⟨l,r,gap⟩ := bi.no a b n x y ((bi.decide_no a b n x y).mp p)
+  exact db.region_reject d a b x y ⟨l,r,ok⟩ gap

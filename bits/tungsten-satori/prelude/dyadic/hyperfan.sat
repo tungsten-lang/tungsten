@@ -1,0 +1,65 @@
+-- The requested diagonals may include either endpoint, both,
+-- or neither. Only active sites count in a cut.
+import dyadic.cut_point
+
+-> db.diagonals (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) : ℕ → db.Old
+  | 0 => db.old.one
+  | j+1 => db.old.mul (db.diagonals P c j) (seg.power db.old (db.subset_diagonal (P j)) (c j))
+
+-> db.hyperfan (d : ℕ) (u v : ℕ → ℕ) (t n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) : db.Old :=
+  db.old.mul (db.fan d u v t) (db.diagonals P c n)
+
+-> dhx.bill (n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (H : db.Old → ℝ) : ℝ :=
+  ∑ j < n, (c j:ℝ)*du.cost H (P j)
+
+-> dhx.toll (d n : ℕ) (U : ℕ → Prop) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) : ℕ :=
+  ∑ j < n, if db.crosses d U (P j) then c j else 0
+
++ db.diagonals_price (d : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ)
+    (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (n : ℕ) :
+    H (db.diagonals P c n) = dhx.bill n P c H
+  unfold dhx.bill; unfold du.cost; induction n with n ih
+  · exact h.calibrated db.old.one 0 (db.fixed db.old (db.oldBelow d) s).unit
+  · have op := db.fixed db.old (db.oldBelow d) s
+    have pow := seg.power_price (db.Odata d s) s db.old op H h
+    have mul : ∀ A B, H (db.old.mul A B) = H A + H B
+      intro A B; exact h.additive A B (db.old.mul A B) (op.tensor A B)
+    rw [succ_eq_add_one.nat,sum_below_succ]; simp only [db.diagonals,mul,pow,ih]
+
++ db.hyperfan_price (d : ℕ) (u v : ℕ → ℕ) (t n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ)
+    (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    H (db.hyperfan d u v t n P c) = H (db.fan d u v t)+dhx.bill n P c H
+  have op := db.fixed db.old (db.oldBelow d) s
+  have mul : ∀ A B, H (db.old.mul A B) = H A + H B
+    intro A B; exact h.additive A B (db.old.mul A B) (op.tensor A B)
+  unfold db.hyperfan; rw [mul,db.diagonals_price d P c s H h n]
+
++ dhx.toll_price (d n : ℕ) (U : ℕ → Prop) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ)
+    (live : ∀ j < n, dhx.live d (P j)) (s : ℝ) (H : db.Old → ℝ) (h : dhx.prices d U s H) :
+    dhx.bill n P c H = (dhx.toll d n U P c:ℝ)*(s*log 2)
+  unfold dhx.bill; unfold dhx.toll; rw [cast_sum.real,←sum_mul_const.real]
+  apply sum_below.congr; intro j hj; rw [h (P j) (live j hj)]
+  by_cases u : db.crosses d U (P j)
+  · rw [if_pos u,if_pos u]
+  · rw [if_neg u,if_neg u,mul_zero.real,cast_zero.real,zero_mul.real]
+
++ dhx.cancel (a b : ℕ) (s : ℝ) (hs : 0 < s) (v : (a:ℝ)*(s*log 2) ≤ (b:ℝ)*(s*log 2)) : a ≤ b
+  rw [←cast_le.real]; by_contra bad
+  linarith [mul_lt_mul_of_pos_right.real (b:ℝ) (a:ℝ) _ (by linarith) (mul_pos.real s _ hs (log_pos 2 (by decide)))]
+
++ db.diagonals_cut (d m n : ℕ) (P Q : ℕ → ℕ → Prop) (c b : ℕ → ℕ)
+    (live : ∀ j < n, dhx.live d (P j)) (supply : ∀ j < m, dhx.live d (Q j))
+    (v : db.oldBelow d (db.diagonals P c n) (db.diagonals Q b m)) (U : ℕ → Prop) :
+    dhx.toll d n U P c ≤ dhx.toll d m U Q b
+  by_cases r : (∃ i < d+2, U i) ∧ (∃ j < d+2, ¬U j)
+  · obtain ⟨H,h,f⟩ := db.cut_point d U 1 (by decide) r.1 r.2
+    have t := (db.duality_old d 1 (by decide) _ _).mp v H h
+    rw [db.diagonals_price d P c 1 H h n,db.diagonals_price d Q b 1 H h m,
+      dhx.toll_price d n U P c live 1 H f,dhx.toll_price d m U Q b supply 1 H f] at t
+    exact dhx.cancel _ _ 1 (by decide) t
+  · have z : dhx.toll d n U P c = 0
+      unfold dhx.toll; apply sum_below.eq_zero.nat; intro j hj
+      have e : ¬db.crosses d U (P j)
+        intro g; obtain ⟨x,a,p,u⟩ := g.1; obtain ⟨y,t,w,b⟩ := g.2; exact r ⟨⟨x,a,u⟩,y,t,b⟩
+      rw [if_neg e]
+    omega

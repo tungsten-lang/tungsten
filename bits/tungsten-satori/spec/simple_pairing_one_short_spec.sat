@@ -1,4 +1,4 @@
-import simple_pairing_one_short
+import simple.pairing_one_short
 
 + tfm.seven : fqm.near 7 27
   exact (fqm.classify 7 27 (by decide) (by decide) (by decide)).mpr (by decide)

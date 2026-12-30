@@ -1,0 +1,15 @@
+-- Each row is a new degree histogram. The checker verifies the
+-- packing and the alphabet and term budgets before rounding the rate.
+import dyadic.six_planes
+import dyadic.laser_planes
+
++ cw6.symmetric : dwg.sound (dwg.Cap.mk 18 0 43)
+  apply dwg.shrink 18 0 43 1883 (by decide)
+  exact db.six_cap (cw6.Plan.mk 6 41319 13112 13112 13112 661 661 661 (2^42990) (2^33925) 80969) 33894 0 (by decide)
+
++ cw6.double : dwg.sound (dwg.Cap.mk 40 40 131)
+  apply dwg.shrink 40 40 131 329 (by decide)
+  exact db.six_cap (cw6.Plan.mk 7 19872 9376 4688 4688 12 554 554 (2^19909) (2^15592) 43099) 13160 13160 (by decide)
+
++ db.triangle_43 : dal.batch 18 43
+  exact db.laser_batch 18 43 cw6.symmetric

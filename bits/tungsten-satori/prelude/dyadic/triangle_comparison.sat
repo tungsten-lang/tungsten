@@ -1,0 +1,107 @@
+-- Integer tests for scaled triangle monomials. A word contains
+-- m copies of ap^a bp^b ab^c. Multiplicity must be positive.
+import dyadic.triangle_support
+import dyadic.duality
+
+structure dnet.Word := (m : ℕ) (a : ℕ) (b : ℕ) (c : ℕ)
+
+-> dnet.tensor (X : dnet.Word) : db.New :=
+  db.new.mul (sc.num db.new X.m)
+    (db.new.mul (db.new.mul (seg.power db.new db.bp X.b) (seg.power db.new db.ap X.a))
+      (seg.power db.new db.ab X.c))
+
+-> dnet.price (X : dnet.Word) (x y z : ℝ) : ℝ :=
+  log (X.m:ℝ) + (X.a:ℝ)*x + (X.b:ℝ)*y + (X.c:ℝ)*z
+
+-> dnet.covered (X Y : dnet.Word) : Prop :=
+  X.a ≤ Y.a ∨ X.b ≤ Y.b ∨ X.c ≤ Y.c ∨ Y.m ≤ X.m
+
+-> dnet.check (d : ℕ) (X Y : dnet.Word) : Prop :=
+  X.m*2^(X.a+X.b) ≤ Y.m*2^(Y.a+Y.b) ∧
+  X.m*2^(X.b+X.c) ≤ Y.m*2^(Y.b+Y.c) ∧
+  X.m*2^(X.a+X.c) ≤ Y.m*2^(Y.a+Y.c) ∧ (d = 0 ∨ X.m ≤ Y.m)
+
++ dnet.positive (n : ℕ) (p : 0 < n) : 0 < (n:ℝ)
+  have t := (cast_lt.real _ _).mpr p; rw [cast_zero.real] at t; exact t
+
++ dnet.num (d : ℕ) (G : db.New → ℝ) (g : spectral.Point (db.Ndata d 1) G)
+    (m : ℕ) (p : 0 < m) : G (sc.num db.new m) = log (m:ℝ)
+  have e : m-1+1 = m := by omega
+  have t : db.units db.new 1 (sc.num db.new m) (log (m:ℝ))
+    unfold db.units; right; exact ⟨m-1,rfl,by rw [e,one_mul.real]⟩
+  exact g.calibrated (sc.num db.new m) (log (m:ℝ)) t
+
++ dnet.cost (d : ℕ) (G : db.New → ℝ) (g : spectral.Point (db.Ndata d 1) G)
+    (X : dnet.Word) (p : 0 < X.m) :
+    G (dnet.tensor X) = dnet.price X (G db.ap) (G db.bp) (G db.ab)
+  have op := db.fixed db.new (db.newBelow d) 1
+  have mul : ∀ U V, G (db.new.mul U V) = G U + G V
+    intro U V; exact g.additive U V (db.new.mul U V) (op.tensor U V)
+  have f := seg.power_price (db.Ndata d 1) 1 db.new op G g
+  simp only [dnet.tensor,mul,f,dnet.num d G g X.m p,dnet.price]; ring
+
++ dnet.cut (m n a b c e : ℕ) (p : 0 < m) (q : 0 < n) :
+    m*2^(a+b) ≤ n*2^(c+e) ↔
+      log (m:ℝ)-log (n:ℝ) ≤ (((c:ℝ)-(a:ℝ))+((e:ℝ)-(b:ℝ)))*(1*log 2)
+  have k : ((2:ℕ):ℝ) = 2 := by decide
+  rw [←cast_le.real,cast_mul.real,cast_mul.real,cast_pow.real,cast_pow.real,k]
+  have x := dnet.positive m p; have y := dnet.positive n q
+  have u := pow_pos.real 2 (a+b) (by decide); have v := pow_pos.real 2 (c+e) (by decide)
+  rw [←log_le_log _ _ (mul_pos.real _ _ x u) (mul_pos.real _ _ y v),log_mul _ _ x u,log_mul _ _ y v,log_pow 2 (a+b) (by decide),log_pow 2 (c+e) (by decide),cast_add.real,cast_add.real]
+  constructor <;> intro h <;> nlinarith
+
+-> dnet.bound (d : ℕ) (X Y : dnet.Word) : Prop :=
+  ∀ x y z, db.triangle d 1 x y z → log (X.m:ℝ)-log (Y.m:ℝ) ≤
+    ((Y.a:ℝ)-(X.a:ℝ))*x + ((Y.b:ℝ)-(X.b:ℝ))*y + ((Y.c:ℝ)-(X.c:ℝ))*z
+
++ dnet.order (d : ℕ) (X Y : dnet.Word) (p : 0 < X.m) (q : 0 < Y.m) :
+    db.newBelow d (dnet.tensor X) (dnet.tensor Y) ↔ dnet.bound d X Y
+  rw [db.duality_new d 1 (by decide)]; constructor
+  · intro h x y z t; obtain ⟨G,g,a,b,c⟩ := t
+    have r := h G g; rw [dnet.cost d G g X p,dnet.cost d G g Y q,a,b,c] at r
+    unfold dnet.price at r; nlinarith
+  · intro h G g
+    have t : db.triangle d 1 (G db.ap) (G db.bp) (G db.ab) := by exact ⟨G,g,rfl,rfl,rfl⟩
+    have r := h _ _ _ t
+    rw [dnet.cost d G g X p,dnet.cost d G g Y q]; unfold dnet.price; nlinarith
+
++ dnet.origin (d m n : ℕ) (p : 0 < m) (q : 0 < n) :
+    (d = 0 ∨ m ≤ n) ↔ (0 < d → log (m:ℝ)-log (n:ℝ) ≤ 0)
+  rw [←cast_le.real m n,←log_le_log _ _ (dnet.positive m p) (dnet.positive n q)]
+  constructor
+  · intro h hd; obtain z | k := h; omega; linarith
+  · intro h; by_cases e : d = 0
+    · left; exact e
+    · right; linarith [h (by omega)]
+
++ dnet.necessary (d : ℕ) (X Y : dnet.Word) (p : 0 < X.m) (q : 0 < Y.m)
+    (order : db.newBelow d (dnet.tensor X) (dnet.tensor Y)) : dnet.check d X Y
+  have t := (dnet.order d X Y p q).mp order
+  obtain ⟨a,b,c,e⟩ := db.triangle_corners d 1 (by decide)
+  unfold dnet.check
+  rw [dnet.cut _ _ _ _ _ _ p q,dnet.cut _ _ _ _ _ _ p q,dnet.cut _ _ _ _ _ _ p q,dnet.origin d _ _ p q]
+  refine ⟨?_,?_,?_,?_⟩
+  · nlinarith [t _ _ _ a]
+  · nlinarith [t _ _ _ b]
+  · nlinarith [t _ _ _ c]
+  · intro hd; nlinarith [t _ _ _ (e hd)]
+
++ db.triangle_compare (d : ℕ) (X Y : dnet.Word) (p : 0 < X.m) (q : 0 < Y.m)
+    (ok : dnet.covered X Y) :
+    db.newBelow d (dnet.tensor X) (dnet.tensor Y) ↔ dnet.check d X Y
+  constructor
+  · exact dnet.necessary d X Y p q
+  · intro h
+    have good : 0 ≤ (Y.a:ℝ)-(X.a:ℝ) ∨ 0 ≤ (Y.b:ℝ)-(X.b:ℝ) ∨
+        0 ≤ (Y.c:ℝ)-(X.c:ℝ) ∨ 0 ≤ log (X.m:ℝ)-log (Y.m:ℝ)
+      obtain a | r := ok
+      · left; linarith [(cast_le.real _ _).mpr a]
+      · right; obtain b | u := r
+        · left; linarith [(cast_le.real _ _).mpr b]
+        · right; obtain c | v := u
+          · left; linarith [(cast_le.real _ _).mpr c]
+          · right; linarith [(log_le_log _ _ (dnet.positive Y.m q) (dnet.positive X.m p)).mpr ((cast_le.real _ _).mpr v)]
+    unfold dnet.check at h
+    rw [dnet.cut _ _ _ _ _ _ p q,dnet.cut _ _ _ _ _ _ p q,dnet.cut _ _ _ _ _ _ p q,dnet.origin d _ _ p q] at h
+    apply (dnet.order d X Y p q).mpr
+    exact (db.triangle_affine d 1 (by decide) _ _ _ _ good).mpr h

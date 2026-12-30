@@ -1,0 +1,33 @@
+-- Transfer a dual witness through rounding. A family can use
+-- any tag construction satisfying trw.Family, even without a
+-- degree certificate. The tag discount is kept inside the bound.
+import ternary_dual_prices
+import dyadic.radix_planes
+
++ dlx.packed (q n a b c k X Y Z D : ℕ) (i : 0 < q) (j : 0 < k)
+    (r : 2^X ≤ q^c) (s : 2^Y ≤ q^b) (t : 2^Z ≤ q^a) (u : (q+2)^n ≤ k*2^D)
+    (x y z L : ℝ) (l : 0 ≤ x) (m : 0 ≤ y) (o : 0 ≤ z) (h : 0 ≤ L)
+    (w : trw.accepts q n a b c k x y z L) :
+    (X:ℝ)*x+(Y:ℝ)*y+(Z:ℝ)*z ≤ (D:ℝ)*L
+  have A := dwg.pack X c q i r x l
+  have B := dwg.pack Y b q i s y m
+  have C := dwg.pack Z a q i t z o
+  have e : 0 < q+2 := by omega
+  have v := mul_pos.nat _ _ j (pow_pos.nat 2 D (by decide))
+  have f := (log_le_log _ _ ((cast_pos.real _).mpr (pow_pos.nat _ n e)) ((cast_pos.real _).mpr v)).mpr ((cast_le.real _ _).mpr u)
+  have two : ((2:ℕ):ℝ) = 2 := by decide
+  rw [cast_pow.real,cast_mul.real,cast_pow.real,two,log_pow _ _ ((cast_pos.real _).mpr e),log_mul _ _ ((cast_pos.real _).mpr j) (pow_pos.real 2 D (by decide)),log_pow 2 D (by decide)] at f
+  unfold trw.accepts at w; by_contra bad
+  have g : (D:ℝ)*L < (X:ℝ)*x+(Y:ℝ)*y+(Z:ℝ)*z := by linarith
+  linarith [mul_lt_mul_of_pos_right.real _ _ _ g (log_pos 2 (by decide)),mul_le_mul_of_nonneg_left.real _ _ _ f h]
+
++ dlx.accept (p : dlx.Plan) (X Y Z : ℕ) (e : dlx.fits p X Y Z)
+    (U V L : ℝ) (x : 0 ≤ U) (y : 0 ≤ V) (l : 0 ≤ L) (d : trw.dual p.q U V L) :
+    (X:ℝ)*U+(Y:ℝ)*U+(Z:ℝ)*V ≤ (p.D:ℝ)*L ∧
+    (X:ℝ)*U+(Y:ℝ)*V+(Z:ℝ)*U ≤ (p.D:ℝ)*L ∧
+    (X:ℝ)*V+(Y:ℝ)*U+(Z:ℝ)*U ≤ (p.D:ℝ)*L
+  obtain ⟨v,r,s,t⟩ := e; obtain ⟨i,h,j,m,u,b,c⟩ := v
+  have g := trw.weighted _ _ _ _ _ _ _ _ _ m h u b
+  obtain ⟨A,B,C⟩ := trw.all_prices _ _ _ _ _ _ j h g U V L l d
+  have w := dlx.packed _ _ _ _ _ _ _ _ _ _ i j r s t c
+  exact ⟨w U U V L x x y l A,w U V U L x y x l B,w V U U L y x x l C⟩

@@ -1,7 +1,7 @@
 -- Exact cardinality of a univariate semialgebraic set on a closed
 -- interval. Reversed bounds are empty. A singleton is counted once.
 import sign_bulk_search
-import finite_count_answer
+import finite.count_answer
 
 -> fc.edges (l h : ℝ) (f : qf.Form) (x : ℝ) : Prop :=
   (x = l ∧ qf.at l f) ∨ (x = h ∧ qf.at h f)

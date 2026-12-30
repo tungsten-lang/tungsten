@@ -1,0 +1,38 @@
+-- Normalize the last column of a sign matrix by diagonal conjugation.
+import finite.sign_projection
+
+-> fpr.flip (M : ℕ → ℕ → ℝ) (s : ℕ → ℝ) (i j : ℕ) : ℝ := s i*M i j*s j
+
++ fpr.switch (n : ℕ) (a c : ℝ) (M : ℕ → ℕ → ℝ) (p : fpr.signs n a c M)
+    (s : ℕ → ℝ) (u : ∀ i < n, s i*s i = 1) : fpr.signs n a c (fpr.flip M s)
+  refine ⟨?_,?_,?_⟩
+  · intro i hi; rw [fpr.flip,p.1 i hi]; linear_combination a*(u i hi)
+  · intro i hi j hj e
+    have t : M i j*M i j = 1
+      obtain b | b := p.2.1 i hi j hj e <;> rw [b] <;> ring
+    have h : (fpr.flip M s i j-1)*(fpr.flip M s i j+1) = 0
+      unfold fpr.flip
+      linear_combination (M i j*M i j*s j*s j)*(u i hi) + (s j*s j)*t + (u j hj)
+    obtain b | b := (mul_eq_zero.real _ _).mp h
+    · left; linarith
+    · right; linarith
+  · intro i hi j hj
+    have t := p.2.2 i hi j hj
+    have r : finite_l2.dot n (fpr.flip M s i) (fpr.flip M s j) =
+        (s i*s j)*finite_l2.dot n (M i) (M j)
+      unfold finite_l2.dot; rw [←sum_const_mul.real]; apply sum_below.congr
+      intro l hl; unfold fpr.flip; linear_combination (s i*M i l*s j*M j l)*(u l hl)
+    rw [r,t,fpr.flip]; ring
+
++ fpr.anchor (n : ℕ) (a c : ℝ) (M : ℕ → ℕ → ℝ) (p : fpr.signs (n+1) a c M) :
+    ∃ Q, fpr.signs (n+1) a c Q ∧ ∀ i < n, Q i n = 1
+  let s := fun i => if i = n then 1 else M i n
+  have h : ∀ i < n, M i n*M i n = 1
+    intro i hi
+    obtain b | b := p.2.1 i (by omega) n (by omega) (by omega) <;> rw [b] <;> ring
+  refine ⟨fpr.flip M s,?_,?_⟩
+  · apply fpr.switch (n+1) a c M p s
+    intro i hi; rw [s_def]; by_cases e : i = n
+    · rw [if_pos e]; ring
+    · rw [if_neg e]; exact h i (by omega)
+  · intro i hi; rw [fpr.flip,s_def,if_neg (by omega),if_pos (by rfl),h i hi]; ring

@@ -1,0 +1,134 @@
+-- Exact pairs of rates for the two distinguished dyadic wires.
+-- Keep the arity-zero product bound inside every checked certificate.
+import dyadic.pair_sample
+import tower_plan
+import tower_zoom
+
+-> qp.square : tf.Rect := tf.Rect.mk 1 2 1 2
+-> qp.product : fq.Form := fq_or (fq_eq [[-2],[0,1]]) (fq_pos [[-2],[0,1]])
+
++ qp.product_at (x y : ℝ) : fq.at x y qp.product ↔ 2 ≤ x*y
+  simp only [qp.product,fq.at,br.value,ic.eval]
+  constructor
+  · intro h; obtain u | u := h <;> linarith
+  · intro h; by_cases z : x*y-2 = 0
+    · left; linarith
+    · right; linarith
+
+-> qp.constrained (d : ℕ) (f : qp.Rule) : fq.Form :=
+  if d = 0 then fq_and (qp.form f) qp.product else qp.form f
+
++ qp.constrained_at (d : ℕ) (f : qp.Rule) (x y : ℝ) :
+    fq.at x y (qp.constrained d f) ↔ fq.at x y (qp.form f) ∧ (d = 0 → 2 ≤ x*y)
+  unfold qp.constrained; by_cases e : d = 0
+  · rw [if_pos e]; change (fq.at x y (qp.form f) ∧ fq.at x y qp.product) ↔ fq.at x y (qp.form f) ∧ (d = 0 → 2 ≤ x*y)
+    rw [qp.product_at]; constructor
+    · intro v; exact ⟨v.1,by intro h; exact v.2⟩
+    · intro v; exact ⟨v.1,v.2 e⟩
+  · rw [if_neg e]; constructor
+    · intro v; exact ⟨v,by intro h; exfalso; exact e h⟩
+    · intro v; exact v.1
+
++ qp.tower_rates (d : ℕ) (f : qp.Rule) (x y : ℝ) :
+    (tf.inside qp.square x y ∧ fq.at x y (qp.constrained d f)) ↔
+      db.rate_region d x y ∧ fq.at x y (qp.form f)
+  rw [qp.constrained_at]; constructor
+  · intro v; obtain ⟨⟨i,j,a,b⟩,t,h⟩ := v; exact ⟨⟨⟨i,j⟩,⟨a,b⟩,h⟩,t⟩
+  · intro v; obtain ⟨⟨⟨i,j⟩,⟨a,b⟩,h⟩,t⟩ := v; exact ⟨⟨i,j,a,b⟩,t,h⟩
+
++ qp.tower_iff (d : ℕ) (f : qp.Rule) : qp.sat d f ↔ tf.holds qp.square (qp.constrained d f)
+  rw [qp.rates]; unfold tf.holds; simp only [qp.tower_rates]
+
++ qp.projection (d : ℕ) (f : qp.Rule) : tf.Projects qp.square (qp.constrained d f) (qp.some d f)
+  intro x i j; rw [tf.column _ _ x i j,qp.first d f x ⟨i,j⟩]; simp only [qp.tower_rates]
+
+-> qp.verify (d : ℕ) (f : qp.Rule) (c : tf.Point) : Prop :=
+  tf.verify qp.square (qp.constrained d f) c
+
+-> qp.test (c : tf.Point) (g : qp.Rule) : Prop := tf.test c.a c.b (qp.form g)
+
++ qp.witness_iff (d : ℕ) (f : qp.Rule) : qp.sat d f ↔ ∃ c, qp.verify d f c
+  unfold qp.verify; rw [qp.tower_iff]
+  exact tf.certificate_iff qp.square (qp.constrained d f) (qp.some d f) (qp.projection d f)
+
++ qp.recheck (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.New → ℝ) (p : spectral.Point (db.Ndata d s) H)
+    (c : tf.Point) (v : tf.Value c.a c.b (spectral.value s (H db.ap)) (spectral.value s (H db.bp)))
+    (g : qp.Rule) : qp.test c g ↔ qp.holds H g
+  unfold qp.test; rw [qp.translate d s hs H p g,tf.test_at _ _ _ _ v]
+
++ qp.verified (d : ℕ) (f : qp.Rule) (c : tf.Point) (ok : qp.verify d f c) :
+    ∃ V, sc.Val db.new (db.newBelow d) V ∧ tf.Value c.a c.b (V db.ap) (V db.bp) ∧
+      ∀ s : ℝ, 0 < s → spectral.Point (db.Ndata d s) (fun X => s*log (V X)) ∧
+        qp.holds (fun X => s*log (V X)) f ∧
+        ∀ g, qp.test c g ↔ qp.holds (fun X => s*log (V X)) g
+  obtain ⟨x,y,k,b,t⟩ := tf.sound qp.square (qp.constrained d f) c ok
+  obtain ⟨r,u⟩ := (qp.tower_rates d f x y).mp ⟨k,t⟩
+  obtain ⟨V,v,i,j,w⟩ := db.simultaneous_rates d x y r
+  refine ⟨V,v,by rw [i,j]; exact b,?_⟩; intro s hs
+  have z : tf.Value c.a c.b (spectral.value s (s*log (V db.ap))) (spectral.value s (s*log (V db.bp)))
+    rw [spectral.value_log s _ hs (v.positive db.ap),spectral.value_log s _ hs (v.positive db.bp),i,j]; exact b
+  have g := qp.recheck d s hs (fun X => s*log (V X)) (w s hs) c z
+  exact ⟨w s hs,(g f).mp ((tf.test_at c.a c.b x y b (qp.form f)).mpr u),g⟩
+
+-- Complete an existing projected certificate without changing its root.
+-> qp.finish (d : ℕ) (f : qp.Rule) (a : alg.Root) (m : ℕ) : tf.Point :=
+  tf.lift qp.square (qp.constrained d f) a m
+
++ qp.finish_eventual (d : ℕ) (f : qp.Rule) (a : alg.Root) (ok : qp.accept d f a) :
+    ∃ j : ℕ, ∀ m : ℕ, j ≤ m → qp.verify d f (qp.finish d f a m)
+  obtain ⟨x,i,j,u,w⟩ := qf.sound 1 2 (qp.some d f) a ok
+  have hit := (qp.projection d f x i j).mp w
+  obtain ⟨k,h⟩ := tf.eventual a x u 1 2 (qp.constrained d f) hit
+  refine ⟨k,?_⟩; intro m t
+  exact ⟨ok.1,ok.2.1,(alg.valid_iff a).mpr ⟨x,u⟩,h m t⟩
+
+-> qp.plan (d : ℕ) (f : qp.Rule) : qf.Form :=
+  tf.plan qp.square (qp.constrained d f) (fun _ => qp.some d f)
+
+-> qp.witness (d : ℕ) (f : qp.Rule) (n m : ℕ) : tf.Point :=
+  tf.search qp.square (qp.constrained d f) (qp.plan d f) n m
+
++ qp.plan_at (d : ℕ) (f : qp.Rule) (ok : qp.sat d f) :
+    tf.Projects qp.square (qp.constrained d f) (qp.plan d f)
+  unfold qp.plan
+  exact tf.plan_at qp.square (qp.constrained d f) (fun _ => qp.some d f) (qp.projection d f) ((qp.tower_iff d f).mp ok)
+
++ qp.witness_eventual (d : ℕ) (f : qp.Rule) (ok : qp.sat d f) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → qp.verify d f (qp.witness d f n n)
+  unfold qp.witness; unfold qp.verify
+  exact tf.complete qp.square (qp.constrained d f) (qp.plan d f) (qp.plan_at d f ok) ((qp.tower_iff d f).mp ok)
+
++ qp.track_pair (d : ℕ) (f : qp.Rule) (ok : qp.sat d f) :
+    ∃ V, sc.Val db.new (db.newBelow d) V ∧
+      (∀ s : ℝ, 0 < s → spectral.Point (db.Ndata d s) (fun X => s*log (V X)) ∧
+        qp.holds (fun X => s*log (V X)) f) ∧
+      ∃ k j : ℕ, ∀ n m : ℕ, k ≤ n → j ≤ m →
+        tf.Encloses qp.square (qp.witness d f n m) (V db.ap) (V db.bp) n m
+  obtain ⟨x,y,h,z,k,j,t⟩ := tf.track qp.square (qp.constrained d f) (qp.plan d f) (qp.plan_at d f ok) ((qp.tower_iff d f).mp ok)
+  obtain ⟨r,u⟩ := (qp.tower_rates d f x y).mp ⟨h,z⟩
+  obtain ⟨V,v,a,b,w⟩ := db.simultaneous_rates d x y r
+  refine ⟨V,v,?_,k,j,?_⟩
+  · intro s hs; refine ⟨w s hs,?_⟩
+    rw [qp.translate d s hs _ (w s hs) f]
+    rw [spectral.value_log s _ hs (v.positive db.ap),spectral.value_log s _ hs (v.positive db.bp),a,b]; exact u
+  · unfold qp.witness; rw [a,b]; exact t
+
++ qp.add_rule (d : ℕ) (f g : qp.Rule) (c : tf.Point) :
+    qp.verify d (qp_and f g) c ↔ qp.verify d f c ∧ qp.test c g
+  unfold qp.verify; unfold qp.constrained
+  by_cases z : d = 0
+  · simp only [if_pos z,tf.verify,tf.accept,qp.form,tf.test,qp.test]; constructor
+    · intro h; obtain ⟨i,j,v,l,k,w,⟨a,b⟩,u⟩ := h
+      exact ⟨⟨i,j,v,l,k,w,a,u⟩,b⟩
+    · intro h; obtain ⟨⟨i,j,v,l,k,w,a,u⟩,b⟩ := h
+      exact ⟨i,j,v,l,k,w,⟨a,b⟩,u⟩
+  · simp only [if_neg z,tf.verify,tf.accept,qp.form,tf.test,qp.test]; constructor
+    · intro h; obtain ⟨i,j,v,l,k,w,a,b⟩ := h; exact ⟨⟨i,j,v,l,k,w,a⟩,b⟩
+    · intro h; obtain ⟨⟨i,j,v,l,k,w,a⟩,b⟩ := h; exact ⟨i,j,v,l,k,w,a,b⟩
+
++ qp.zoom_verify (d : ℕ) (f : qp.Rule) (c : tf.Point) (ok : qp.verify d f c) (n m : ℕ) :
+    qp.verify d f (tf.zoom c n m) ∧ ∀ g, qp.test (tf.zoom c n m) g ↔ qp.test c g
+  obtain ⟨x,y,k,v,w⟩ := tf.sound qp.square (qp.constrained d f) c ok
+  refine ⟨(tf.zoom_verify qp.square (qp.constrained d f) c ok n m).1,?_⟩
+  intro g; unfold qp.test
+  rw [tf.test_at _ _ x y (tf.zoom_at c x y v n m).value,tf.test_at _ _ x y v]

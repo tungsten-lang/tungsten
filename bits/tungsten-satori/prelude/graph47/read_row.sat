@@ -1,0 +1,63 @@
+-- Evaluate a prospective extension at the anchors and local
+-- vertices. These measurements reconstruct one feasible row.
+import graph47.anchor_signs
+import graph47.read_block
+
+-> g47.tail (w : ℕ → ℝ) (j : ℕ) : ℝ := w (3+j)
+
++ g47.evaluate (u y w : ℕ → ℝ) :
+    finite_l2.dot 47 (fdj.join 3 u y) w = finite_l2.dot 3 u w+finite_l2.dot 44 y (g47.tail w)
+  have e : w = fdj.join 3 w (g47.tail w)
+    funext i; rw [fdj.join]; by_cases t : i < 3
+    · rw [if_pos t]
+    · rw [if_neg t,g47.tail]; have s : 3+(i-3) = i := by omega
+      rw [s]
+  have f := g47.join u y w (g47.tail w); rw [←e] at f; exact f
+
++ g47.head_value (u w : ℕ → ℝ) :
+    finite_l2.dot 47 (fdj.join 3 u (fun j => 0)) w = finite_l2.dot 3 u w
+  rw [g47.evaluate,finite_l2.dot_comm 44,fdj.zero]; ring
+
++ g47.center_value (w : ℕ → ℝ) (h : finite_l2.dot 47 g47.probe w = -1) :
+    finite_l2.dot 3 g47.center w = 1/5
+  have t : finite_l2.dot 3 g47.center w = (-1/5)*finite_l2.dot 47 g47.probe w
+    rw [g47.probe,g47.head_value]; unfold finite_l2.dot; rw [←sum_const_mul.real]
+    apply sum_below.congr; intro i hi; rw [g47.center,g47.axis]; ring
+  rw [t,h]; ring
+
++ g47.arm_value (w : ℕ → ℝ) (h : finite_l2.dot 47 g47.probe w = -1) (i c : ℕ)
+    (e : finite_l2.dot 47 (g47.top i) w = g47.sign_at i c) :
+    finite_l2.dot 3 (g47.arm i) w = fp.unit i c/2-1/10
+  have t : finite_l2.dot 3 (g47.arm i) w = (1/4)*finite_l2.dot 47 (g47.top i) w-
+      (3/20)*finite_l2.dot 47 g47.probe w
+    rw [g47.top,g47.probe,g47.head_value,g47.head_value]
+    unfold finite_l2.dot; rw [←sum_const_mul.real,←sum_const_mul.real,←sum_sub.real]
+    apply sum_below.congr; intro j hj; rw [g47.arm,g47.pole,g47.axis]; ring
+  rw [t,e,h,g47.sign_at]; ring
+
+-> g47.fits (m : ℕ) (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (c : ℕ) (b : ℕ → ℝ) : Prop :=
+  c < 3 ∧ g47.block F b ∧ ∀ i < m, g47.link (C i) c (finite_l2.dot 165 (B i) b)
+
++ g47.read_row (F X B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
+    (p : g47.model F X) (m : ℕ) (u : g47.family m F B C) (w : ℕ → ℝ)
+    (r : ∀ i < 168+m, (finite_l2.dot 47 (g47.layout X B C i) w)^2 = 1)
+    (e : (finite_l2.dot 47 g47.probe w)^2 ≤ 2) :
+    ∃ c b, g47.fits m F B C c b
+  have a : ∀ i < 3, (finite_l2.dot 47 (g47.top i) w)^2 = 1
+    intro i hi; have l := r i (by omega)
+    rw [g47.layout,fop.left_row 168 _ _ i (by omega),fop.left_row 3 _ _ i hi] at l; exact l
+  obtain ⟨v,t,d⟩ := g47.orient w a e
+  obtain ⟨c,hc,z⟩ := g47.marked v (by intro i hi; rw [d,a i hi]) t
+  refine ⟨c,g47.bits_of X (g47.tail v),hc,?_,?_⟩
+  · apply g47.from_middle F X h p
+    intro i hi
+    have f := r (3+i) (by omega)
+    rw [g47.layout,fop.left_row 168 _ _ (3+i) (by omega),fop.right_row,←d,g47.mid,g47.evaluate,g47.center_value v t] at f
+    exact f
+  intro i hi
+  have f := r (168+i) (by omega)
+  rw [g47.layout,fop.right_row,←d,g47.end,g47.evaluate,g47.arm_value v t (C i) c (z _ (u.1 i hi).1),g47.lift_test X (B i) _ (u.1 i hi).2.2.1] at f
+  apply g47.link_test
+  have l : (finite_l2.dot 165 (B i) (g47.bits_of X (g47.tail v))-27+3*fp.unit (C i) c)/6 =
+      fp.unit (C i) c/2-1/10+(finite_l2.dot 165 (B i) (g47.bits_of X (g47.tail v))/6-22/5) := by ring
+  rw [l]; exact f

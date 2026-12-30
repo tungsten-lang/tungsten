@@ -1,0 +1,48 @@
+-- A small overlap supplies a unique common direction and a
+-- separating normal on each side, even in codimension four.
+import finite.projector_peeling
+import finite.normal_obstruction
+
++ fva.active (k d : ℕ) (U V P Q : ℕ → ℕ → ℝ)
+    (p : fov.normal k d U P) (q : fov.normal k d V Q)
+    (e : smq.inner d P Q < smq.tr d P) :
+    ∃ w, fpl.normal d (fbi.map k U) w ∧ fhn.active d w (fbi.map k V)
+  by_contra bad
+  have f : ∀ i < d, fov.fix d Q (P i)
+    intro i hi; apply q.2.2; intro x
+    by_contra h; exact bad ⟨P i,p.2.1 i hi,x,h⟩
+  rw [smq.swap,fxt.inclusion d Q P f] at e
+  linarith
+
++ fva.pair (k n d : ℕ) (U : ℕ → ℕ → ℕ → ℝ) (r c : ℝ) (N : ℕ → ℕ → ℕ → ℝ)
+    (p : fva.profile k n d U r c N)
+    (j : ∀ i < n, ∀ l < n, fpl.joint d (fbi.map k (U i)) (fbi.map k (U l)))
+    (b s u : ℝ) (bc : b ≤ c) (small : b ≤ 2)
+    (room : s*s*(d:ℝ)*((d:ℝ)-1) < r*(2*s*u*c+u*u*(b-c))) :
+    ∃ i < n, ∃ l < n, i ≠ l ∧ smq.inner d (N i) (N l) < b ∧
+      fxt.thin d (fbi.map k (U i)) (fbi.map k (U l)) ∧
+      ∃ v, fpl.normal d (fbi.map k (U i)) v ∧ fhn.active d v (fbi.map k (U l))
+  have e : ∃ i < n, ∃ l < n, smq.inner d (N i) (N l) < b
+    by_contra bad
+    have h : ∀ i < n, ∀ l < n, b ≤ smq.inner d (N i) (N l)
+      intro i hi l hl
+      by_contra m; exact bad ⟨i,hi,l,hl,by linarith⟩
+    linarith [p.2.2.2 b h s u]
+  obtain ⟨i,hi,l,hl,h⟩ := e
+  have a := p.1 i hi
+  have y := (p.1 l hl).1
+  refine ⟨i,hi,l,hl,?_,h,?_,?_⟩
+  · intro eq; rw [←eq,fov.tr d _ a.1.1,a.2] at h; linarith
+  · exact fva.thin k d _ _ _ _ a.1 y (j i hi l hl) (by linarith)
+  exact fva.active k d _ _ _ _ a.1 y (by linarith [a.2])
+
++ fva.four (k n d : ℕ) (r : ℕ) (A : ℕ → ℕ → ℝ) (M N : ℕ → ℕ → ℕ → ℝ)
+    (y : (d:ℝ) = 18) (b : fva.blocked k n d A M 48 ((d:ℝ)-(r:ℝ)) N) : r = 14
+  have h := b.1.2.2.1
+  have c := b.2.1
+  rw [y] at h c
+  have x : ((13:ℕ):ℝ) = 13 := by decide
+  have z : ((14:ℕ):ℝ) = 14 := by decide
+  have low : 13 < r := (cast_lt.real _ _).mp (by linarith)
+  have high : r ≤ 14 := (cast_le.real _ _).mp (by linarith)
+  omega

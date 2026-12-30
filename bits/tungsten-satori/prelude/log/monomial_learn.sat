@@ -1,0 +1,63 @@
+-- The cache may come from any earlier query, even at another
+-- arity. Replay each cut before the first use. A cache can only
+-- change the work done, never the list of surviving branches.
+import log.learn_rule
+import log.monomial_prune
+
+-> mlp.learn (d : ℕ) (f : qp.Rule) (cs : list lcf.Cut) : lcf.Result :=
+  lcf.plan f False [mlp.box d] (lcf.start cs)
+
++ mlp.seed (d : ℕ) : all phx.feasible [mlp.box d]
+  unfold mlp.box; by_cases h : d = 0
+  · rw [if_pos h]; decide
+  · rw [if_neg h]; decide
+
++ mlp.learn_ok (d : ℕ) (f : qp.Rule) (cs : list lcf.Cut) :
+    (mlp.learn d f cs).xs = mlp.prune d f ∧ lcf.grows (lcf.start cs) (mlp.learn d f cs).book
+  have u := lcf.plan_ok f False [mlp.box d] (lcf.start cs) (mlp.seed d) (lcf.load_ok cs)
+  exact ⟨u.1,u.2.1⟩
+
++ mlp.learn_eq (d : ℕ) (f : qp.Rule) (cs : list lcf.Cut) :
+    (mlp.learn d f cs).xs = mlp.prune d f
+  exact (mlp.learn_ok d f cs).1
+
++ mlp.stable (d : ℕ) (f : qp.Rule) (cs ds : list lcf.Cut) :
+    (mlp.learn d f cs).xs = (mlp.learn d f ds).xs
+  rw [mlp.learn_eq,mlp.learn_eq]
+
+-> mlp.cache (d : ℕ) (f : qp.Rule) (cs : list lcf.Cut) : list lcf.Cut :=
+  (lcf.Result.book (mlp.learn d f cs)).cuts
+
++ mlp.cache_ok (d : ℕ) (f : qp.Rule) (cs : list lcf.Cut) :
+    all lcf.check (mlp.cache d f cs)
+  exact (mlp.learn_ok d f cs).2.1
+
++ mlp.remembers (d : ℕ) (f : qp.Rule) (cs : list lcf.Cut) (rs : list fme.Row)
+    (h : lcf.hit rs (lcf.load cs)) : lcf.hit rs (mlp.cache d f cs)
+  exact (mlp.learn_ok d f cs).2.2 rs h
+
++ mlp.learn_model (d : ℕ) (f : qp.Rule) (k : mlp.ready f) (cs : list lcf.Cut) (u v : ℝ) :
+    fme.contains (mlp.learn d f cs).xs (u,v) ↔ qp.simultaneous d f (exp u,exp v)
+  rw [mlp.learn_eq,mlp.prune_model d f k]
+
+-> mlp.cached (d : ℕ) (f : qp.Rule) (cs : list lcf.Cut) (t : pg.Test) : Prop :=
+  if mlp.ready f then hp.run (mlp.learn d f cs).xs t else mlp.rule d f t
+
++ mlp.cached_iff (d : ℕ) (f : qp.Rule) (cs : list lcf.Cut) (t : pg.Test) :
+    mlp.cached d f cs t ↔ mlp.rule d f t
+  rw [←mlp.quick_iff,mlp.quick,mlp.cached,mlp.learn_eq]
+
++ mlp.cached_rates (d : ℕ) (f : qp.Rule) (cs : list lcf.Cut) (t : pg.Test)
+    (s : ℝ) (hs : 0 < s) : mlp.cached d f cs t ↔ pg.large (qp.attained d s f) t
+  rw [mlp.cached_iff,mlp.rates d f t s hs]
+
+-> mlp.cached_count (d : ℕ) (f : qp.Rule) (cs : list lcf.Cut) (n : ℕ) : fc.Answer :=
+  if mlp.ready f then fme.count (mlp.learn d f cs).xs else mlp.count d f n
+
++ mlp.cached_count_eq (d : ℕ) (f : qp.Rule) (cs : list lcf.Cut) (n : ℕ) :
+    mlp.cached_count d f cs n = mlp.count d f n
+  rw [mlp.cached_count,mlp.learn_eq]; exact mlp.quick_count_eq d f n
+
++ mlp.cached_count_ok (d : ℕ) (f : qp.Rule) (cs : list lcf.Cut) (n : ℕ) (s : ℝ) (hs : 0 < s) :
+    fc.correct (qp.attained d s f) (mlp.cached_count d f cs n)
+  rw [mlp.cached_count_eq]; exact mlp.count_ok d s hs f n

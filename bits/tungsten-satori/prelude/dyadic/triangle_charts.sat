@@ -1,0 +1,54 @@
+-- Rational substitution at the least third rate. Chart 0 uses
+-- 4/(xy), chart 1 uses x/y and chart 2 uses y/x.
+import dyadic.triangle_expressions
+
+-> trf.four : sc.Expr := sc_sum (sc_sum sc_one sc_one) (sc_sum sc_one sc_one)
+-> trf.num (c : ℕ) : ℕ → sc.Expr :=
+  trf.args (sc_arg 0) (sc_arg 1) (trf.args trf.four (sc_arg 0) (sc_arg 1) c)
+-> trf.den (c : ℕ) : ℕ → sc.Expr :=
+  trf.args sc_one sc_one (trf.args (sc_product (sc_arg 0) (sc_arg 1)) (sc_arg 1) (sc_arg 0) c)
+-> trf.cross (c : ℕ) (a b : sc.Expr) : sc.Expr := frx.cross (trf.num c) (trf.den c) a b
+-> trf.chart (d : ℕ) (x y : ℝ) : ℕ := if d = 0 then 0 else if y ≤ x then 1 else 2
+
++ trf.ratio (d : ℕ) (x y : ℝ) (k : db.rate_region d x y) (i : ℕ) :
+    bi.at (trf.num (trf.chart d x y) i) x y =
+    trf.args x y (db.third_rate d x y) i*bi.at (trf.den (trf.chart d x y) i) x y
+  obtain ⟨p,q,r⟩ := trf.positive _ _ _ k
+  by_cases a : i = 0
+  · rw [a]; change x = x*1; ring
+  · by_cases b : i = 1
+    · rw [b]; change y = y*1; ring
+    · simp only [trf.num,trf.den,trf.args,if_neg a,if_neg b]
+      by_cases e : d = 0
+      · rw [e]; change (1+1)+(1+1) = 4/(x*y)*(x*y)
+        have j := mul_pos.real _ _ p q
+        rw [mul_div_cancel.real _ _ (by linarith)]; decide
+      · rw [trf.chart,db.third_rate,if_neg e,if_neg e]
+        by_cases f : y ≤ x
+        · rw [if_pos f,if_pos f]; change x = x/y*y; rw [mul_div_cancel.real _ _ (by linarith)]
+        · rw [if_neg f,if_neg f]; change y = y/x*x; rw [mul_div_cancel.real _ _ (by linarith)]
+
++ trf.le (d : ℕ) (x y : ℝ) (k : db.rate_region d x y) (a b : sc.Expr) :
+    bi.at (trf.cross (trf.chart d x y) a b) x y ≤ bi.at (trf.cross (trf.chart d x y) b a) x y ↔
+    trf.at a x y (db.third_rate d x y) ≤ trf.at b x y (db.third_rate d x y)
+  have p : ∀ i : ℕ, 0 < (if i = 0 then x else y)
+    intro i; by_cases u : i = 0
+    · rw [if_pos u]; exact (trf.positive _ _ _ k).1
+    · rw [if_neg u]; exact (trf.positive _ _ _ k).2.1
+  exact frx.le (trf.num (trf.chart d x y)) (trf.den (trf.chart d x y)) _ (trf.args x y (db.third_rate d x y)) p (trf.ratio d x y k) a b
+
++ trf.lt (d : ℕ) (x y : ℝ) (k : db.rate_region d x y) (a b : sc.Expr) :
+    bi.at (trf.cross (trf.chart d x y) a b) x y < bi.at (trf.cross (trf.chart d x y) b a) x y ↔
+    trf.at a x y (db.third_rate d x y) < trf.at b x y (db.third_rate d x y)
+  have t := trf.le d x y k b a
+  constructor
+  · intro h; by_contra bad; linarith [t.mpr (by linarith)]
+  · intro h; by_contra bad; linarith [t.mp (by linarith)]
+
++ trf.eq (d : ℕ) (x y : ℝ) (k : db.rate_region d x y) (a b : sc.Expr) :
+    bi.at (trf.cross (trf.chart d x y) a b) x y = bi.at (trf.cross (trf.chart d x y) b a) x y ↔
+    trf.at a x y (db.third_rate d x y) = trf.at b x y (db.third_rate d x y)
+  have u := trf.le d x y k a b; have v := trf.le d x y k b a
+  constructor
+  · intro h; linarith [u.mp (by linarith),v.mp (by linarith)]
+  · intro h; linarith [u.mpr (by linarith),v.mpr (by linarith)]

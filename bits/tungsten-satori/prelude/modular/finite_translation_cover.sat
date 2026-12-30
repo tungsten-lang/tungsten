@@ -2,7 +2,7 @@
 -- requiring an inverse for the scalar or making a unitary assumption.
 import modular.finite_isotropic_limits
 import modular.cm_lattice_index_count
-import finite_transversal
+import finite.transversal
 
 + finlim.integral_classes (d N m : ℕ) (field : ctp.field_ok d N) (G : ((ℂ → ℝ) → ℕ → ℕ → ℂ))
     (rep : fher.rep (cm_field d N) m m G) :

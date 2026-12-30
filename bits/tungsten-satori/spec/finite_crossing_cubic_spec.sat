@@ -1,4 +1,4 @@
-import finite_crossing_cubic
+import finite.crossing_cubic
 
 -- The nonzero squared row lengths are 4, 10, 10, then nine
 -- copies of 9. The second and third rows are orthogonal.

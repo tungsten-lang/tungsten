@@ -14,7 +14,7 @@
 -- ALL theorems proved unconditionally on Satori's untouched HOL kernel (0 custom axioms).
 
 import padic
-import finite_field
+import finite.field
 import algebra.behrend_arakelov_seesaw
 import combinatorics.path_quadric
 

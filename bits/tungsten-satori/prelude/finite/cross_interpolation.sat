@@ -1,0 +1,45 @@
+-- Adaptive cross interpolation. Each update accesses the source
+-- matrix only in the selected row and column. A valid pivot sequence
+-- guarantees a nonzero denominator at each step.
+import finite.biorthogonal
+import finite.dot_join
+
+-> fcx.update (M H : ℕ → ℕ → ℝ) (p q i j : ℕ) : ℝ :=
+  H i j+(M i q-H i q)*(1/(M p q-H p q))*(M p j-H p j)
+
+-> fcx.fit (M : ℕ → ℕ → ℝ) (R S : ℕ → ℕ) (d : ℕ) : ℕ → ℕ → ℝ :=
+  nat_rec (fun i j => (0:ℝ)) (fun t H => fcx.update M H (R t) (S t)) d
+
+-> fcx.plan (m n d : ℕ) (M : ℕ → ℕ → ℝ) (R S : ℕ → ℕ) : Prop :=
+  ∀ t < d, R t < m ∧ S t < n ∧ M (R t) (S t)-fcx.fit M R S t (R t) (S t) ≠ 0
+
+-> fcx.selected (d : ℕ) (R S : ℕ → ℕ) (i j : ℕ) : Prop :=
+  ∃ t < d, R t = i ∨ S t = j
+
++ fcx.zero (M : ℕ → ℕ → ℝ) (R S : ℕ → ℕ) (i j : ℕ) : fcx.fit M R S 0 i j = 0
+  unfold fcx.fit; rw [nat_rec_zero]
+
++ fcx.step (M : ℕ → ℕ → ℝ) (R S : ℕ → ℕ) (d : ℕ) :
+    fcx.fit M R S (d+1) = fcx.update M (fcx.fit M R S d) (R d) (S d)
+  have h : fcx.fit M R S (succ d) = fcx.update M (fcx.fit M R S d) (R d) (S d)
+    unfold fcx.fit; rw [nat_rec_succ]
+  rw [succ_eq_add_one.nat] at h; exact h
+
++ fcx.prefix (M : ℕ → ℕ → ℝ) (R S P Q : ℕ → ℕ) :
+    ∀ d : ℕ, (∀ t < d, R t = P t) → (∀ t < d, S t = Q t) → fcx.fit M R S d = fcx.fit M P Q d
+  induction d with a b d ih a b
+  · funext i; funext j; rw [fcx.zero,fcx.zero]
+  · rw [succ_eq_add_one.nat] at a b ⊢
+    rw [fcx.step,fcx.step,ih (by intro t ht; exact a t (by omega)) (by intro t ht; exact b t (by omega)),a d (by omega),b d (by omega)]
+
++ fcx.local (m n d : ℕ) (M N : ℕ → ℕ → ℝ) (R S : ℕ → ℕ)
+    (p : fcx.plan m n d M R S) (e : ∀ i < m, ∀ j < n, fcx.selected d R S i j → M i j = N i j) :
+    ∀ l ≤ d, ∀ i < m, ∀ j < n, fcx.fit M R S l i j = fcx.fit N R S l i j
+  induction l with a i hi j hj l ih a i hi j hj
+  · rw [fcx.zero,fcx.zero]
+  · rw [succ_eq_add_one.nat] at a ⊢
+    have t : l < d := by omega
+    obtain ⟨u,v,_⟩ := p l t
+    have f := ih (by omega)
+    rw [fcx.step,fcx.step,fcx.update,f i hi j hj,f i hi _ v,f _ u _ v,f _ u j hj]
+    rw [e i hi _ v ⟨l,t,by right; rfl⟩,e _ u _ v ⟨l,t,by left; rfl⟩,e _ u j hj ⟨l,t,by left; rfl⟩]

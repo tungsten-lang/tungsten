@@ -2,7 +2,7 @@
 -- A finite uniform sample is a concrete index set with repetitions allowed.
 -- The Cartesian product has explicit projections and a sum formula.
 import arith
-import finite_sum
+import finite.sum
 
 structure FiniteDraw α :=
   (size : ℕ)

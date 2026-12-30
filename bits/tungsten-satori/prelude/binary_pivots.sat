@@ -1,7 +1,7 @@
 -- A diagonal coordinate projection records the available pivots.
 -- Inspect the two end strings forwards and the port string backwards.
 import binary_fibers
-import dyadic_subset_bound
+import dyadic.subset_bound
 
 -> bf.mask (S : ℕ → Prop) (i j : ℕ) : ℝ := if S i then fp.unit i j else 0
 

@@ -1,4 +1,4 @@
-import finite_supported_inverse
+import finite.supported_inverse
 
 -- The generalized inverse works on the entire image, even at rank zero.
 + svt.inverse (k : ℕ) (H : ℕ → ℕ → ℝ) (s : fsv.sym k H) :

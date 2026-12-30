@@ -1,0 +1,56 @@
+-- Number of nonconstant squarefree monomials of degree at most l
+-- in d variables. The second summand includes the new bit alone.
+import finite.dot_join
+import walsh
+
+-> fwt.width : ℕ → ℕ → ℕ
+  | 0 => fun l => 0
+  | d+1 => fun l => if l = 0 then 0 else fwt.width d l + (fwt.width d (l-1)+1)
+
++ fwt.step (d l : ℕ) :
+    fwt.width (d+1) (l+1) = fwt.width d (l+1) + (fwt.width d l+1)
+  have e : l+1-1 = l := by omega
+  simp [fwt.width,e]; rw [if_neg (by omega)]
+
++ fwt.none (d : ℕ) : fwt.width d 0 = 0
+  induction d with d ih
+  · decide
+  · rw [succ_eq_add_one.nat]; simp [fwt.width]
+
++ fwt.linear (d : ℕ) : fwt.width d 1 = d
+  induction d with d ih
+  · decide
+  · rw [succ_eq_add_one.nat]
+    have a := fwt.step d 0
+    change fwt.width (d+1) 1 = fwt.width d 1 + (fwt.width d 0+1) at a
+    rw [a,ih,fwt.none]; omega
+
++ fwt.triangle (d : ℕ) : 2*fwt.width d 2 = d*(d+1)
+  induction d with d ih
+  · decide
+  · rw [succ_eq_add_one.nat]
+    have a : fwt.width (d+1) 2 = fwt.width d 2 + (fwt.width d 1+1) := fwt.step d 1
+    rw [a,fwt.linear]; linarith
+
++ fwt.cubic (d : ℕ) : 6*fwt.width d 3 = d*d*d+5*d
+  induction d with d ih
+  · decide
+  · rw [succ_eq_add_one.nat]
+    have a : fwt.width (d+1) 3 = fwt.width d 3 + (fwt.width d 2+1) := fwt.step d 2
+    rw [a]; linarith [fwt.triangle d]
+
+-> fwt.approx (d l c : ℕ) (X Y : ℕ → ℕ → ℝ) : Prop :=
+  ∀ i j : ℕ, ∃ z : ℤ, walsh.row d i j =
+    1 + finite_l2.dot c (X i) (Y j) + 2*2^l*(z:ℝ)
+
++ fwt.even (d : ℕ) : ∀ i j : ℕ, ∃ z : ℤ, walsh.row d i j = 1+2*(z:ℝ)
+  induction d with i j d ih i j
+  · exact ⟨0,by simp [walsh.row]⟩
+  · obtain ⟨z,g⟩ := ih (walsh.half (2^d) i) (walsh.half (2^d) j)
+    rw [succ_eq_add_one.nat]; simp only [walsh.row,g]; unfold walsh.sign
+    by_cases a : j < 2^d
+    · exact ⟨z,by rw [if_pos a]; ring⟩
+    · rw [if_neg a]; by_cases b : i < 2^d
+      · exact ⟨z,by rw [if_pos b]; ring⟩
+      · refine ⟨0-1-z,?_⟩
+        rw [if_neg b,int_cast_sub.real,int_cast_sub.real,int_cast_zero.real,int_cast_one.real]; ring

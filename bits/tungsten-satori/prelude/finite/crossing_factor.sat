@@ -1,0 +1,45 @@
+-- A common sign functional normalized at the anchor yields a
+-- rank-one form on the span of the tests. Detecting rows suffice.
+import finite.crossing_signs
+
++ fbt.rank_one (k d n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ i < d, smq.sym (M i))
+    (A : ℕ → ℕ → ℝ) (r : flr.detect k n A) (x w : ℕ → ℝ) (q : finite_l2.dot d w (fbt.B k M x x) = 1)
+    (f : ∀ i < n, ∃ u, u*u = 1 ∧ ∀ z, finite_l2.dot d w (fbt.B k M (A i) z) = u*finite_l2.dot d w (fbt.B k M x z))
+    (y z : ℕ → ℝ) :
+    finite_l2.dot d w (fbt.B k M y z) = finite_l2.dot k y (fbt.vec k d M w x)*finite_l2.dot k z (fbt.vec k d M w x)
+  let v := fbt.vec k d M w x
+  let c := finite_l2.dot k z v
+  let D := fun j => fbt.vec k d M w z j-c*v j
+  have g : ∀ t, finite_l2.dot k t D = finite_l2.dot d w (fbt.B k M t z)-c*finite_l2.dot k t v
+    intro t
+    rw [D_def,finite_l2.dot_comm,fp.subtract,finite_l2.dot_comm k _ t,finite_l2.dot_comm k v t,fbt.flip k d M s w t z,fbt.pair]
+  have b : fbi.orth k n A D
+    intro i hi; obtain ⟨u,l,h⟩ := f i hi
+    have t := h x; rw [q,fbt.flip k d M s w (A i) x,fbt.pair] at t
+    rw [g,h z,c_def,v_def,fbt.pair,t]; ring
+  have t := flr.span k n A r D b y; rw [g,c_def,v_def] at t; linarith
+
++ fbt.factor (k d n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ i < d, smq.sym (M i)) (h : fbt.cross k d M)
+    (A : ℕ → ℕ → ℝ) (r : flr.detect k n A) (x : ℕ → ℝ)
+    (e : ∀ i < n, ∀ j < d, fbt.B k M (A i) (A i) j = fbt.B k M x x j)
+    (a : fci.onto d (fbt.B k M x)) (p : finite_l2.dot d (fbt.B k M x x) (fbt.B k M x x) ≠ 0) :
+    ∃ w v, finite_l2.dot d w (fbt.B k M x x) = 1 ∧
+      (∀ y z, finite_l2.dot d w (fbt.B k M y z) = finite_l2.dot k y v*finite_l2.dot k z v) ∧
+      ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+  obtain ⟨w,q,f⟩ := fbt.signs k d n M s h A x e a p
+  have t := fbt.rank_one k d n M s A r x w q f
+  refine ⟨w,fbt.vec k d M w x,q,t,?_⟩
+  intro i hi; rw [pow_two.real,←t,finite_l2.dot_comm,fci.replace d _ _ (e i hi),finite_l2.dot_comm,q]
+
++ fbt.length (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (x w v : ℕ → ℝ) (a : ℝ)
+    (t : ∀ j < d, smq.tr k (M j) = a*fbt.B k M x x j)
+    (q : finite_l2.dot d w (fbt.B k M x x) = 1)
+    (h : ∀ y z, finite_l2.dot d w (fbt.B k M y z) = finite_l2.dot k y v*finite_l2.dot k z v) :
+    finite_l2.dot k v v = a
+  have u : finite_l2.dot k v v = ∑ i < k, ∑ j < d, w j*M j i i
+    unfold finite_l2.dot; apply sum_below.congr; intro i hi
+    have f := h (fp.unit i) (fp.unit i)
+    rw [finite_l2.dot_comm k (fp.unit i),fp.read k i _ hi] at f
+    rw [←f]; unfold finite_l2.dot; apply sum_below.congr; intro j hj; rw [fbt.entry k M i i j hi hi]
+  rw [u,sum_below.swap.real,←mul_one.real a,←q,finite_l2.dot,←sum_const_mul.real]
+  apply sum_below.congr; intro j hj; have g := t j hj; rw [smq.tr] at g; rw [sum_const_mul.real,g]; ring

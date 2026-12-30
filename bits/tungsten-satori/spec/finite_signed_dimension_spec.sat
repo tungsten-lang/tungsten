@@ -1,4 +1,4 @@
-import finite_signed_dimension
+import finite.signed_dimension
 
 -- Reflection about the first coordinate, including its effect on
 -- an oblique vector. Equality holds in the weighted bound.

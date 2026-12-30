@@ -1,0 +1,56 @@
+-- A failed ordered pair contributes at least one. The diagonal
+-- contributes three. Count actual spans rather than candidate tests.
+import finite.normal_overlap
+import finite.plane_pair
+import finite.selection
+
+-> fov.count (k d n : ℕ) (U : ℕ → ℕ → ℕ → ℝ) : ℕ :=
+  ∑ i < n, sel.count n (fun j => fpl.span d (fbi.map k (U i)) (fbi.map k (U j)))
+
++ fov.hit (k d n : ℕ) (U P : ℕ → ℕ → ℕ → ℝ)
+    (p : ∀ i < n, fov.normal k d (U i) (P i)) (r : ∀ i < n, smq.tr d (P i) = 3)
+    (i j : ℕ) (hi : i < n) (hj : j < n) :
+    1+2*fp.unit i j ≤ smq.inner d (P i) (P j)+
+      ((sel.hit (fpl.span d (fbi.map k (U i)) (fbi.map k (U j)))):ℝ)
+  by_cases e : j = i
+  · rw [e,fp.unit,if_pos (by rfl),fov.tr d _ (p i hi).1,r i hi]
+    linarith [cast_nonneg.real (sel.hit (fpl.span d (fbi.map k (U i)) (fbi.map k (U i))))]
+  rw [fp.unit,if_neg e,sel.hit]
+  by_cases a : fpl.span d (fbi.map k (U i)) (fbi.map k (U j))
+  · have z : 0 ≤ smq.inner d (P i) (P j)
+      rw [fov.cross d _ _ (p i hi).1 (p j hj).1]; apply sum_nonneg.real; intro l hl; exact fp.norm _ _
+    rw [if_pos a,cast_one.real]; linarith
+  obtain b | u := fpl.dichotomy k d (U i) (U j)
+  · exfalso; exact a b
+  obtain ⟨w,t,x,y⟩ := u
+  have z := fov.overlap d _ _ (p i hi).1 (p j hj).1 w t ((p i hi).2.2 w x) ((p j hj).2.2 w y)
+  rw [if_neg a,cast_zero.real]; linarith
+
++ fov.density (k d n : ℕ) (h : (d:ℝ) = 15) (l : (n:ℝ) = 1113)
+    (U P : ℕ → ℕ → ℕ → ℝ)
+    (p : ∀ i < n, fov.normal k d (U i) (P i)) (r : ∀ i < n, smq.tr d (P i) = 3)
+    (b : ∀ i < n, fp.null d (P i) fov.one)
+    (v : 211080*smq.inner d (fov.mean n P) (fov.mean n P) ≤ 71505) :
+    25000 < fov.count k d n U
+  have t : (∑ i < n, (1115:ℝ)) ≤ (∑ i < n, ∑ j < n, smq.inner d (P i) (P j))+((fov.count k d n U):ℝ)
+    rw [fov.count,cast_sum.real,←sum_add.real]; apply sum_le.real; intro i hi
+    have y : (∑ j < n, fp.unit i j) = 1
+      have z := fp.read n i (fun j => 1) hi
+      unfold finite_l2.dot at z; simp only [one_mul.real] at z; exact z
+    have e : (1115:ℝ) = ∑ j < n, 1+2*fp.unit i j
+      rw [sum_add.real,sum_const.real,sum_const_mul.real,y,l]; ring
+    rw [e,sel.count,cast_sum.real,←sum_add.real]; apply sum_le.real; intro j hj
+    exact fov.hit k d n U P p r i j hi hj
+  rw [sum_const.real,l,fov.mass d n l P r b (fov.mean n P) (by rfl) (fov.center d n h l P r b)] at t
+  have z : ((25000:ℕ):ℝ) = 25000 := by decide
+  exact (cast_lt.real _ _).mp (by rw [z]; linarith)
+
++ fov.some (k d n : ℕ) (U : ℕ → ℕ → ℕ → ℝ) (h : 25000 < fov.count k d n U) :
+    ∃ i < n, ∃ j < n, fpl.span d (fbi.map k (U i)) (fbi.map k (U j))
+  by_contra bad
+  have z : ((fov.count k d n U):ℝ) = 0
+    rw [fov.count,cast_sum.real]; apply sum_below.eq_zero.real; intro i hi
+    rw [sel.count,cast_sum.real]; apply sum_below.eq_zero.real; intro j hj
+    rw [sel.hit,if_neg (by intro a; exact bad ⟨i,hi,j,hj,a⟩),cast_zero.real]
+  have t := (cast_pos.real (fov.count k d n U)).mpr (by omega)
+  linarith

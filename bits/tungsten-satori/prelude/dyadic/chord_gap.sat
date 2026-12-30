@@ -1,0 +1,57 @@
+-- Certify a strict upper bound for one chord by charging the floor
+-- of its partner. Comparing with its own floor gives an exclusion test.
+import dyadic.chord_pairs
+
+-> xw.certificate (d : ℕ) (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (i j k l : ℕ)
+    (K h r m z N : ℕ) (C D W : ℝ) : Prop :=
+  xw.test K h r m z N C D ∧
+  (K:ℝ)*(xw.peak d u b i l+xw.peak d u b j k) ≤ (h:ℝ) ∧
+  (r:ℝ)*xw.peak d u b k l ≤ (m:ℝ) ∧
+  (N:ℝ) ≤ ((K*z:ℕ):ℝ)*(W+xw.need b j l)
+
++ xw.lift (L X P : ℝ) (k h : ℕ) (p : 0 < L) (a : X ≤ L*P) (b : (k:ℝ)*P ≤ (h:ℝ)) :
+    (k:ℝ)*X ≤ (h:ℝ)*L
+  have t := mul_le_mul_of_nonneg_left.real _ _ _ a (cast_nonneg.real k)
+  have f := mul_le_mul_of_nonneg_left.real _ _ L b (by linarith)
+  linarith
+
++ xw.reduce (L X Y W Q : ℝ) (M N : ℕ) (p : 0 < L)
+    (a : (M:ℝ)*(X+Y) < (N:ℝ)*L) (b : L*Q ≤ Y)
+    (e : (N:ℝ) ≤ (M:ℝ)*(W+Q)) : X < L*W
+  by_contra t
+  have r : L*(W+Q) ≤ X+Y := by linarith
+  have f := mul_le_mul_of_nonneg_left.real _ _ _ r (cast_nonneg.real M)
+  have g := mul_le_mul_of_nonneg_right.real _ _ L e (by linarith)
+  linarith
+
++ db.chord_strict (d : ℕ) (s : ℝ) (hs : 0 < s) (v : ℕ → ℕ) (a : dpg.perm (d+2) v)
+    (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (i j k l : ℕ) (e : xw.valid d i j k l)
+    (K h r m z N : ℕ) (C D W : ℝ) (w : xw.certificate d u b i j k l K h r m z N C D W)
+    (H : db.Old → ℝ) (t : db.chord_system d s v (dcb.caps (s*log 2) u) (dcb.floors (s*log 2) b) H) :
+    dhx.edge H (v i) (v k) < s*log 2*W
+  obtain ⟨q,n⟩ := xw.layout d i j k l e v a
+  obtain ⟨p,ai,aj,ak,al,f⟩ := e
+  obtain ⟨ij,ik,il,jk,jl,kl⟩ := xw.six i j k l f
+  obtain ⟨c,g,o,y⟩ := w
+  have pl := mul_pos.real _ _ hs (log_pos 2 (by decide))
+  have A := (xw.range d s hs v a u b H t i l ai al il).2
+  have B := (xw.range d s hs v a u b H t j k aj ak jk).2
+  have R := (xw.range d s hs v a u b H t k l ak al kl).2
+  have T := (xw.range d s hs v a u b H t j l aj al jl).1
+  have G := xw.lift (s*log 2) (dhx.edge H (v i) (v l)+dhx.edge H (v j) (v k)) (xw.peak d u b i l+xw.peak d u b j k) K h pl (by linarith) g
+  have O := xw.lift _ _ _ r m pl R o
+  have U := db.four_powers d K p s hs H t.1 (fun r => v (xw.pick i j k l r)) q n
+  have F := xw.gap s (dhx.edge H (v i) (v k)+dhx.edge H (v j) (v l)) (dhx.edge H (v i) (v l)+dhx.edge H (v j) (v k)) (dhx.edge H (v k) (v l)) hs K h r m z N C D c G O U
+  exact xw.reduce _ _ _ W _ (K*z) N pl F T y
+
++ db.chord_gap_no (d : ℕ) (s : ℝ) (hs : 0 < s) (v : ℕ → ℕ) (a : dpg.perm (d+2) v)
+    (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (i j k l : ℕ) (e : xw.valid d i j k l)
+    (K h r m z N : ℕ) (C D : ℝ)
+    (w : xw.certificate d u b i j k l K h r m z N C D (xw.need b i k)) :
+    ¬db.chord_possible d s v u b
+  intro f; obtain ⟨H,t⟩ := f
+  have j0 := db.chord_strict d s hs v a u b i j k l e K h r m z N C D _ w H t
+  obtain ⟨p,ai,aj,ak,al,q⟩ := e
+  have ik := (xw.six i j k l q).2.1
+  have r0 := (xw.range d s hs v a u b H t i k ai ak ik).1
+  linarith

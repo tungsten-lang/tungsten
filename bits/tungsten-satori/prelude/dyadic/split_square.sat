@@ -1,0 +1,39 @@
+-- Choose one active representative from each of the four cells.
+-- The diagonals change both bits. Each side holds one bit fixed.
+import dyadic.split_bounds
+
+-> dmix.square (V W : ℕ → Prop) (a b x y : ℕ) : Prop :=
+  (V a ∧ W a) ∧ (¬V b ∧ W b) ∧ (¬V x ∧ ¬W x) ∧ (V y ∧ ¬W y)
+
++ dmix.corners (d : ℕ) (V W : ℕ → Prop) (q : dmix.crossing d V W) :
+    ∃ a b x y, xw.valid d a b x y ∧ dmix.square V W a b x y
+  obtain ⟨a,ha,i,j⟩ := q.1.1; obtain ⟨b,hb,k,l⟩ := q.1.2
+  obtain ⟨y,hy,r,t⟩ := q.2.1; obtain ⟨x,hx,u,v⟩ := q.2.2
+  unfold dmix.flip at u r
+  have ab : a ≠ b := by intro h; rw [h] at j; exact l j
+  have ax : a ≠ x := by intro h; rw [h] at j; exact v j
+  have ay : a ≠ y := by intro h; rw [h] at i; exact r i
+  have bx : b ≠ x := by intro h; rw [h] at k; exact u k
+  have by0 : b ≠ y := by intro h; rw [h] at k; exact r k
+  have xy : x ≠ y := by intro h; rw [h] at v; exact v t
+  have z : xw.valid d a b x y := ⟨by omega,ha,hb,hx,hy,xw.distinct _ _ _ _ ab ax ay bx by0 xy⟩
+  exact ⟨a,b,x,y,z,⟨j,i⟩,⟨l,k⟩,⟨v,u⟩,t,r⟩
+
+-> dmix.midpoint (d : ℕ) (V W : ℕ → Prop) (L : ℝ) (a b : ℕ) : ℝ :=
+  dmix.cost d 2 (dmix.pair V W) (dmix.weights (L/2) (L/2)) (dj.ends a b)
+
++ dmix.both (d : ℕ) (V W : ℕ → Prop) (L : ℝ) (a b : ℕ) (ha : a < d+2) (hb : b < d+2)
+    (f : ¬(V a ↔ V b)) (g : ¬(W a ↔ W b)) :
+    dmix.midpoint d V W L a b = L
+  rw [dmix.midpoint,dmix.pair_cost,darc.ends d V a b ha hb,darc.ends d W a b ha hb,if_pos f,if_pos g]; ring
+
++ dmix.one (d : ℕ) (V W : ℕ → Prop) (L : ℝ) (a b : ℕ) (ha : a < d+2) (hb : b < d+2)
+    (f : (V a ↔ V b) ∨ (W a ↔ W b)) (p : 0 ≤ L) :
+    2*dmix.midpoint d V W L a b ≤ L
+  rw [dmix.midpoint,dmix.pair_cost,darc.ends d V a b ha hb,darc.ends d W a b ha hb]
+  by_cases u : V a ↔ V b
+  · rw [if_neg (by tauto)]
+    by_cases v : W a ↔ W b
+    · rw [if_neg (by tauto)]; linarith
+    rw [if_pos v]; linarith
+  rw [if_pos u,if_neg (by tauto)]; linarith

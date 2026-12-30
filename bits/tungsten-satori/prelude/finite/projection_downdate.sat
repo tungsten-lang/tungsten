@@ -1,0 +1,33 @@
+-- Removing a fixed unit vector costs one unit of trace. Keep
+-- the change in every other matrix pairing, including zeros.
+import finite.reflected_trace
+
++ fjp.drop (d : ℕ) (P : ℕ → ℕ → ℝ) (p : fp.proj d P) (w : ℕ → ℝ)
+    (h : finite_l2.dot d w w = 1) (a : fov.fix d P w) :
+    ∃ D, fp.proj d D ∧ fp.refines d P D ∧
+      (∀ u, fov.fix d P u → finite_l2.dot d u w = 0 → fov.fix d D u) ∧
+      ∀ Z, smq.inner d Z D = smq.inner d Z P-smq.inner d Z (smq.dyad w)
+  have t : 1 = fov.res d P w w := by rw [fov.res,fci.replace d (fp.apply d P w) w a,h]
+  obtain ⟨D,r,_,_,q,f,y⟩ := fov.step d P p w 1 t (by decide)
+  have e : ∀ i < d, ∀ j < d, D i j = stq.mix 1 (-1) P (smq.dyad w) i j
+    intro i hi j hj
+    have u := y (fp.unit j) (fp.unit i)
+    unfold fov.res at u
+    rw [fp.read d i _ hi,fp.read d i _ hi,fp.read d i _ hi,fp.read d j _ hj,
+      a i hi,a j hj,fp.apply,fp.read d j _ hj,fp.read d j _ hj] at u
+    rw [stq.mix,smq.dyad]; linarith
+  refine ⟨D,r,q,f,?_⟩; intro Z
+  rw [smq.replace d _ _ _ e,stq.linear]; ring
+
++ fjp.remove (d : ℕ) (P Q R : ℕ → ℕ → ℝ) (p : fp.proj d P) (w : ℕ → ℝ)
+    (h : finite_l2.dot d w w = 1) (a : fov.fix d P w) (b : fov.fix d Q w) (z : fp.null d R w) :
+    ∃ D, fp.proj d D ∧ fp.refines d P D ∧
+      (∀ u, fov.fix d P u → finite_l2.dot d u w = 0 → fov.fix d D u) ∧
+      smq.tr d D = smq.tr d P-1 ∧ smq.inner d Q D = smq.inner d Q P-1 ∧ smq.inner d R D = smq.inner d R P
+  obtain ⟨D,r,q,f,t⟩ := fjp.drop d P p w h a
+  refine ⟨D,r,q,f,?_,?_,?_⟩
+  · have g := t fp.unit
+    rw [smq.swap,stq.identity,smq.swap d fp.unit P,stq.identity,fov.fixed d fp.unit w (fov.unit d w),h] at g
+    exact g
+  · rw [t,fov.fixed d Q w b,h]
+  rw [t,stq.quadratic,finite_l2.dot_comm,flr.zero d w (fp.apply d R w) z]; ring

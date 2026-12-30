@@ -1,4 +1,4 @@
-import finite_anchor_rank
+import finite.anchor_rank
 
 + cmt.pass : fcm.test 3 3 fp.unit 0 1
   intro Q s f p q x y

@@ -1,0 +1,50 @@
+-- If 2*m > 2^d, select d+1 distinct rows with triangular
+-- signed column tests. The last row needs no test.
+import finite.binary_split
+
+-> fbr.triangle (n d : ℕ) (A : ℕ → ℕ → ℝ) (P : ℕ → ℕ) : Prop :=
+  ∀ i < d, P i < 2*n ∧ fbr.bit n (P i) (A i) = 1 ∧
+    ∀ j < d+1, i < j → fbr.bit n (P i) (A j) = 0
+
++ fbr.choose (n d : ℕ) :
+    ∀ m, 2^d < 2*m → ∀ A, fbr.rows m n A →
+      ∃ T P, range_embedding (d+1) m T ∧ fbr.triangle n d (fun i => A (T i)) P
+  induction d with m l A h d ih m l A h
+  · have y : 0 < m := by have q := two_pow_pos.nat 0; omega
+    exact ⟨fun i => i,fun i => 0,⟨by intro i hi; omega,by intro i hi j hj e; exact e⟩,by intro i hi; omega⟩
+  rw [succ_eq_add_one.nat,pow_succ.nat] at l
+  rw [succ_eq_add_one.nat]
+  obtain ⟨i,hi,p,hp,a,g⟩ := fbr.divide m n A (by have u := two_pow_pos.nat d; omega) h
+  let b := sel.count m (fun j => fbr.bit n p (A j) = 0)
+  obtain ⟨R,f,q⟩ := sel.choose m (fun j => fbr.bit n p (A j) = 0) b (by rw [b_def]; omega)
+  have v : fbr.rows b n (fun j => A (R j))
+    constructor
+    · intro j hj; exact h.1 _ (f j hj).1
+    intro j hj k hk t; exact h.2 _ (f j hj).1 _ (f k hk).1 (by intro e; exact t (q j hj k hk e))
+  obtain ⟨S,Q,u,w⟩ := ih b (by rw [b_def]; omega) _ v
+  let T := fun j => if j = 0 then i else R (S (j-1))
+  let P := fun j => if j = 0 then p else Q (j-1)
+  have z : ∀ j < d+1, i ≠ R (S j)
+    intro j hj e; have y := (f _ (u.bound j hj)).2; rw [←e,a] at y; linarith
+  refine ⟨T,P,⟨?_,?_⟩,?_⟩
+  · intro j hj; rw [T_def]; by_cases t : j = 0
+    · rw [if_pos t]; exact hi
+    rw [if_neg t]; exact (f _ (u.bound (j-1) (by omega))).1
+  · intro j hj k hk e; rw [T_def] at e
+    by_cases t : j = 0
+    · rw [if_pos t] at e; by_cases s : k = 0
+      · omega
+      rw [if_neg s] at e; exfalso; exact z (k-1) (by omega) e
+    rw [if_neg t] at e; by_cases s : k = 0
+    · rw [if_pos s] at e; exfalso; exact z (j-1) (by omega) e.symm
+    rw [if_neg s] at e
+    have y := u.inj (j-1) (by omega) (k-1) (by omega)
+      (q _ (u.bound (j-1) (by omega)) _ (u.bound (k-1) (by omega)) e)
+    omega
+  intro j hj; rw [P_def,T_def]; by_cases t : j = 0
+  · rw [if_pos t,if_pos t]; refine ⟨hp,a,?_⟩
+    intro k hk s; rw [if_neg (by omega)]; exact (f _ (u.bound (k-1) (by omega))).2
+  rw [if_neg t,if_neg t]
+  have y := w (j-1) (by omega)
+  refine ⟨y.1,y.2.1,?_⟩
+  intro k hk s; rw [if_neg (by omega)]; exact y.2.2 (k-1) (by omega) (by omega)

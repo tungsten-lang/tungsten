@@ -1,0 +1,44 @@
+-- The cyclic frame uses only integral local maps, including
+-- the common correction in the inverse of the pairing matrix.
+import dyadic.simple_exchange
+import matching_frame_23
+
++ fr23.a_int : mmp.integral fr23.a
+  intro t i; unfold fr23.a
+  by_cases e : t < 23
+  · rw [if_pos e]; by_cases u : i = t
+    · rw [if_pos u]; exact ⟨6,by decide⟩
+    · rw [if_neg u]; exact ⟨0,by decide⟩
+  · rw [if_neg e]; by_cases u : fr23.block (t/23) ((i+23-t%23)%23)
+    · rw [if_pos u]; exact ⟨2,by decide⟩
+    · rw [if_neg u]; exact dsa.neg 1 ⟨1,by decide⟩
+
++ fr23.b_int : mmp.integral fr23.b
+  intro t i; unfold fr23.b
+  by_cases e : t < 23
+  · rw [if_pos e]; by_cases u : i = t
+    · rw [if_pos u]; exact ⟨5,by decide⟩
+    · rw [if_neg u]; exact ⟨1,by decide⟩
+  · rw [if_neg e]; by_cases u : fr23.block (t/23) ((i+23-t%23)%23)
+    · rw [if_pos u]; exact ⟨1,by decide⟩
+    · rw [if_neg u]; exact dsa.neg 1 ⟨1,by decide⟩
+
++ mmp.form_int (n : ℕ) (A : ℕ → ℕ → ℝ) (h : mmp.integral A) : mmp.integral (sqf.form n A)
+  intro i j; unfold sqf.form
+  apply dsa.sum; intro t; exact dsa.mul _ _ (h t i) (h t j)
+
++ db.frame_exchange (d : ℕ) (p : 2 ≤ d) :
+    db.oldBelow d (xw.lines 23 2 3) (mmp.source 23 276)
+  have u : mmp.integral fr23.U
+    intro i j; unfold fr23.U; exact dsa.neg _ (mmp.form_int 276 _ fr23.a_int i j)
+  have v : mmp.integral fr23.V := by intro i j; unfold fr23.V; exact mmp.form_int 276 _ fr23.b_int i j
+  have a : mmp.integral fr23.A
+    intro i t; unfold fr23.A; exact dsa.mul 300 _ (by exact ⟨300,by decide⟩) (fr23.a_int t i)
+  have b : mmp.integral fr23.B := by intro i t; unfold fr23.B; exact fr23.a_int t i
+  have c : mmp.integral fr23.C := by intro i t; unfold fr23.C; exact fr23.b_int t i
+  exact db.simple_exchange d 23 276 p (by decide) 129600 129600 (by decide) (by exact ⟨129600,by decide⟩) _ _ _ _ _ _ u v a b c c fr23.simple
+
++ db.frame_cost (d : ℕ) (p : 2 ≤ d) : xy.cost d 23 276
+  have h := mmp.charge d 23 276 (db.frame_exchange d p)
+  have u : ((276:ℕ):ℝ) = 276 := by decide
+  rw [u] at h; exact h

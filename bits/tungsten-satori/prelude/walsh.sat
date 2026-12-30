@@ -1,5 +1,5 @@
 -- The unnormalized real Fourier transform on the binary cube.
-import finite_l2
+import finite.l2
 
 -> walsh.half (n i : ℕ) : ℕ := if i < n then i else i-n
 -> walsh.sign (n i : ℕ) : ℝ := if i < n then 1 else -1

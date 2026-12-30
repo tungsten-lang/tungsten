@@ -1,4 +1,4 @@
-import dyadic_rewrites
+import dyadic.rewrites
 -> xw.x : sc.Expr := sc_arg 0
 -> xw.y : sc.Expr := sc_arg 1
 -> xw.two : sc.Expr := sc_sum sc_one sc_one

@@ -1,0 +1,30 @@
+-- A homogeneous block system with two groups of variables.
+import finite.symmetric_action
+
++ flr.coupled (m k l t n : ℕ) (D E F G : ℕ → ℕ → ℝ) (a : l+t+n < m+k) :
+    ∃ z y, fbi.orth m l D z ∧ fbi.orth k t E y ∧
+      (∀ j < n, finite_l2.dot m (F j) z = finite_l2.dot k (G j) y) ∧
+      ((∀ i < m, z i = 0) → (∀ i < k, y i = 0) → False)
+  let X := fun i => fdj.join m (D i) (fun j => 0)
+  let Y := fun i => fdj.join m (fun j => 0) (E i)
+  let A := fun i => fdj.join m (F i) (fdj.scale (-1) (G i))
+  obtain ⟨v,j,h,hj,b⟩ := fbi.kernel (m+k) (l+t+n) a (fbi.stack (l+t) (fbi.stack l X Y) A)
+  obtain ⟨p,r⟩ := flr.stack (m+k) (l+t) n (fbi.stack l X Y) A v h
+  obtain ⟨u,s⟩ := flr.stack (m+k) l t X Y v p
+  let y := fun i => v (m+i)
+  have e : ∀ f g, finite_l2.dot (m+k) (fdj.join m f g) v = finite_l2.dot m f v+finite_l2.dot k g y
+    intro f g; unfold finite_l2.dot; rw [sum_below.split.real]; congr 1
+    · apply sum_below.congr; intro i hi; rw [fdj.join,if_pos hi]
+    · apply sum_below.congr; intro i hi; have q : m+i-m = i := by omega
+      rw [fdj.join,if_neg (by omega),q,y_def]
+  refine ⟨v,y,?_,?_,?_,?_⟩
+  · intro i hi; have q := u i hi
+    rw [X_def,e,finite_l2.dot_comm k,fdj.zero] at q; linarith
+  · intro i hi; have q := s i hi
+    rw [Y_def,e,finite_l2.dot_comm m,fdj.zero] at q; linarith
+  · intro i hi; have q := r i hi
+    rw [A_def,e,fdj.left] at q; linarith
+  · intro f g; by_cases d : j < m
+    · exact b (f j d)
+    · have q := g (j-m) (by omega); have c : m+(j-m) = j := by omega
+      rw [y_def,c] at q; exact b q

@@ -1,8 +1,8 @@
 -- Exact price, direction symmetry, strict solver gains and the
 -- distinction between failure of a budget and a negative answer.
-import dyadic_joint_solver
-import dyadic_joint_excess
-import dyadic_graph_joint_solver
+import dyadic.joint_solver
+import dyadic.joint_excess
+import dyadic.graph_joint_solver
 import six_uniform_prices
 
 + jps.small : sdp.test 7 392 392 517 556 (sdp.Row.mk 80 474480 424944 576 100000)

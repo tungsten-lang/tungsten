@@ -1,4 +1,4 @@
-import simple_mixed_uniform
+import simple.mixed_uniform
 
 + trk.shear : ¬fal.rich 5 (fun x i => if i = 0 then x 1 else x i)
   intro p

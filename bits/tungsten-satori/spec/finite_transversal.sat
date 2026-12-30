@@ -1,4 +1,4 @@
-import finite_transversal
+import finite.transversal
 
 -- No valid slots. In particular, no nonemptiness assumption on a rectangle.
 + orbit_test.empty (R : ℕ → ℕ → Prop) (common : ∀ a b c, R a b → R a c → R b c) :

@@ -1,4 +1,4 @@
-import finite_stack_codimension
+import finite.stack_codimension
 
 + cmt.extra (k d : ℕ) (U : ℕ → ℕ → ℝ) (h : d = k+5) (f : flr.detect k d U) :
     fcm.range d 5 (fbi.map k U)

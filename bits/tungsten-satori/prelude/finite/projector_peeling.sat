@@ -1,0 +1,47 @@
+-- Removing a shared unit direction subtracts exactly one from
+-- the overlap. No basis of either range is required.
+import finite.normal_profile
+
++ fva.remove (d : ℕ) (P Q : ℕ → ℕ → ℝ) (p : fp.proj d P) (q : fp.proj d Q)
+    (w : ℕ → ℝ) (h : finite_l2.dot d w w = 1) (a : fov.fix d P w) (b : fov.fix d Q w) :
+    ∃ R, fp.proj d R ∧ (∀ u, fov.fix d P u → finite_l2.dot d u w = 0 → fov.fix d R u) ∧
+      smq.inner d R Q = smq.inner d P Q-1
+  have t : 1 = fov.res d P w w := by rw [fov.res,fci.replace d (fp.apply d P w) w a,h]
+  obtain ⟨R,r,_,_,_,f,y⟩ := fov.step d P p w 1 t (by decide)
+  refine ⟨R,r,f,?_⟩
+  rw [fov.cross d R Q r q,fov.cross d P Q p q,←h,finite_l2.dot,←sum_sub.real]
+  apply sum_below.congr; intro i hi
+  have e : fov.res d P w (Q i) = w i
+    rw [fov.res,fci.replace d (fp.apply d P w) w a,finite_l2.dot_comm]; exact b i hi
+  have j := y (Q i) (Q i)
+  have e1 : w i/1 = w i := by linarith [mul_div_cancel.real (w i) 1 (by decide)]
+  rw [e,e1,fov.res,fp.pair d R r,fp.pair d P p] at j
+  change finite_l2.dot d (fp.apply d R (Q i)) (fp.apply d R (Q i)) = finite_l2.dot d (fp.apply d P (Q i)) (fp.apply d P (Q i))-w i*w i
+  exact j
+
++ fva.fixed (d : ℕ) (P Q : ℕ → ℕ → ℝ) (p : fp.proj d P) (q : fp.proj d Q)
+    (y : ℕ → ℝ) (a : fov.fix d P y) (b : fov.fix d Q y) (z : ∃ x, finite_l2.dot d y x ≠ 0) :
+    1 ≤ smq.inner d P Q
+  have nz : finite_l2.dot d y y ≠ 0
+    intro e; obtain ⟨x,u⟩ := z; apply u; rw [finite_l2.dot_comm]
+    exact flr.zero d x _ (fsq.norm_zero d y e)
+  have v : 0 < finite_l2.dot d y y := by linarith [fp.norm d y]
+  let c := sqrt (1/finite_l2.dot d y y)
+  have h : c*c = 1/finite_l2.dot d y y
+    rw [c_def]; exact (sqrt_spec _ (by linarith [div_pos.real 1 _ (by linarith) v])).2
+  have s : ∀ R, fov.fix d R y → fov.fix d R (fdj.scale c y)
+    intro R t i hi
+    have a0 : finite_l2.dot d (R i) y = y i := t i hi
+    rw [fp.apply,finite_l2.dot_comm,fdj.left,finite_l2.dot_comm d y,a0,fdj.scale]
+  exact fov.overlap d P Q p q (fdj.scale c y) (by rw [fdj.mul,h,mul_div_cancel.real _ _ nz]) (s P a) (s Q b)
+
++ fva.thin (k d : ℕ) (U V P Q : ℕ → ℕ → ℝ)
+    (p : fov.normal k d U P) (q : fov.normal k d V Q)
+    (j : fpl.joint d (fbi.map k U) (fbi.map k V)) (e : smq.inner d P Q < 2) :
+    fxt.thin d (fbi.map k U) (fbi.map k V)
+  obtain ⟨w,h,a,b⟩ := j
+  obtain ⟨R,r,f,x⟩ := fva.remove d P Q p.1 q.1 w h (p.2.2 w a) (q.2.2 w b)
+  refine ⟨w,?_⟩
+  intro v l t
+  have z := fva.fixed d R Q r q.1 v (f v (p.2.2 v l.2.1) t) (q.2.2 v l.2.2) l.1
+  linarith

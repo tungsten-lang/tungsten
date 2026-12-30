@@ -1,0 +1,65 @@
+-- A local relation at each site, with no global consistency
+-- assumption. Only the two endpoints see all three of their edges.
+import dyadic.bridge_digits
+
+-> dbr.full : ℕ → Prop := dpath.trim 3 (fun _ => True)
+-> dbr.path (a b i : ℕ) : ℕ → ℕ :=
+  da.pair (dj.label (dj.ends i 4) a) (dj.label (dj.ends 3 i) b)
+-> dbr.row (A B : ℕ → ℕ) : ℕ → ℕ :=
+  da.pair (dbr.path (A 0) (B 0) 0) (da.pair (dbr.path (A 1) (B 1) 1) (dbr.path (A 2) (B 2) 2))
+
+-> dbr.allow (K s x y : ℕ) : Prop :=
+  ∃ u < K*K*K, ∃ v < K*K*K, x = dpath.dst 3 dbr.full u v s ∧ y = dbr.row (dbr.A K u v) (dbr.B K u v) s
+-> dbr.hit (K : ℕ) (x A B : ℕ → ℕ) : Prop :=
+  ∀ s < 5, dbr.allow K s (x s) (dbr.row A B s)
+
++ dbr.read (s i : ℕ) (A B C D : ℕ → ℕ) (hi : i < 3) (eq : dbr.row A B s = dbr.row C D s) :
+    (dj.ends i 4 s → A i = C i) ∧ (dj.ends 3 i s → B i = D i)
+  have e : dbr.path (A i) (B i) i s = dbr.path (C i) (D i) i s
+    simp only [dbr.row,da.pair,da.pairs] at eq
+    have t : i = 0 ∨ i = 1 ∨ i = 2 := by omega
+    obtain l | r := t
+    · rw [l]; exact eq.1
+    obtain m | n := r
+    · rw [m]; exact eq.2.1
+    · rw [n]; exact eq.2.2
+  simp only [dbr.path,da.pair,da.pairs,dj.label] at e
+  constructor
+  · intro a; have j := e.1; rw [if_pos a,if_pos a] at j; exact j
+  · intro a; have j := e.2; rw [if_pos a,if_pos a] at j; exact j
+
+-> dbr.u (x : ℕ → ℕ) (s : ℕ) : ℕ := db.fst (x s)
+-> dbr.v (x : ℕ → ℕ) (s : ℕ) : ℕ := db.snd (x s)
+
++ dbr.end (K : ℕ) (x A B : ℕ → ℕ) (t : dbr.hit K x A B) (s : ℕ) (h : s = 3 ∨ s = 4) :
+    dbr.u x s < K*K*K ∧ dbr.v x s < K*K*K ∧ x s = db.pair (dbr.u x s) (dbr.v x s) ∧
+      dbr.row A B s = dbr.row (dbr.A K (dbr.u x s) (dbr.v x s)) (dbr.B K (dbr.u x s) (dbr.v x s)) s
+  obtain ⟨u,a,v,b,f,g⟩ := t s (by omega)
+  have p : dbr.full s := ⟨by omega,by trivial⟩
+  have q : dj.ends 3 4 s := h
+  simp only [dpath.dst,da.pair,dj.label,if_pos p,if_pos q] at f
+  simp only [dbr.u,dbr.v,f,(db.pair_spec u v).1,(db.pair_spec u v).2]
+  exact ⟨a,b,g⟩
+
++ dbr.edges (K : ℕ) (x A B : ℕ → ℕ) (t : dbr.hit K x A B) (i : ℕ) (hi : i < 3) :
+    A i = dbr.A K (dbr.u x 4) (dbr.v x 4) i ∧ B i = dbr.B K (dbr.u x 3) (dbr.v x 3) i
+  have l := (dbr.end K x A B t 4 (by right; rfl)).2.2.2
+  have r := (dbr.end K x A B t 3 (by left; rfl)).2.2.2
+  exact ⟨(dbr.read 4 i _ _ _ _ hi l).1 (by right; rfl),(dbr.read 3 i _ _ _ _ hi r).2 (by left; rfl)⟩
+
++ dbr.middle (K : ℕ) (x A B : ℕ → ℕ) (t : dbr.hit K x A B) (i : ℕ) (hi : i < 3) :
+    x i = db.pair (dbr.u x i) 0 ∧
+    dbr.dig K (dbr.u x i) i = dbr.dig K (dbr.u x 4) i ∧
+    dbr.dig K (dbr.u x i) i + dbr.sum K (dbr.u x i) = dbr.dig K (dbr.u x 3) i + dbr.sum K (dbr.u x 3) ∧
+    dbr.dig K (dbr.v x 4) i + dbr.tint K (dbr.u x i) = dbr.dig K (dbr.v x 3) i + dbr.tint K (dbr.u x 3)
+  obtain ⟨u,a,v,b,f,g⟩ := t i (by omega)
+  have p : dbr.full i := ⟨by omega,by trivial⟩
+  have q : ¬dj.ends 3 4 i := by unfold dj.ends; omega
+  simp only [dpath.dst,da.pair,dj.label,if_pos p,if_neg q] at f
+  have e : dbr.u x i = u := by unfold dbr.u; rw [f,(db.pair_spec u 0).1]
+  have z := dbr.read i i _ _ _ _ hi g
+  have l := z.1 (by left; rfl); have r := z.2 (by right; rfl)
+  have h := dbr.edges K x A B t i hi
+  rw [h.1] at l; rw [h.2] at r
+  simp only [dbr.A,dbr.B,da.pairs] at l r
+  rw [e]; exact ⟨f,l.1.symm,r.1.symm,by rw [l.2,r.2]⟩

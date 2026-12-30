@@ -1,0 +1,50 @@
+-- Evaluate the same sign at each old block. Its overlap with the
+-- new block must be one of the two intersections for these classes.
+import graph47.missing_class
+
++ g47.end_total (F X B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (p : g47.model F X)
+    (u : g47.family 959 F B C) (c : ℕ) (g : g47.gap C c) (i : ℕ) (hi : i < 959) :
+    6*(∑ t < 959, finite_l2.dot 47 (g47.end X B C i) (g47.end X B C t)) =
+      411-finite_l2.dot 165 (B i) (g47.last B)-3*fp.unit (C i) c
+  have b : 6*(∑ t < 959, finite_l2.dot 47 (g47.end X B C i) (g47.end X B C t)) =
+      ∑ t < 959, finite_l2.dot 165 (B i) (B t)-27+3*fp.unit (C i) (C t)
+    rw [←sum_const_mul.real]; apply sum_below.congr
+    intro t ht; rw [g47.code_dot F X p 959 B C u i t hi ht]; ring
+  have z : ((959:ℕ):ℝ) = 959 := by decide
+  rw [b,sum_add.real,sum_sub.real,sum_const.real,sum_const_mul.real,z]
+  rw [g47.gap_sum C c _ g (u.1 i hi).1,g47.dot_sum B (B i) (u.1 i hi).2.2.1]; ring
+
++ g47.end_value (F X B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (p : g47.model F X)
+    (u : g47.family 959 F B C) (c : ℕ) (g : g47.gap C c) (i : ℕ) (hi : i < 959) :
+    6*g47.missing_dot X B C (g47.end X B C i) = 27-3*fp.unit (C i) c-finite_l2.dot 165 (B i) (g47.last B)
+  have q := u.1 i hi
+  have a : (∑ j < 3, finite_l2.dot 47 (g47.end X B C i) (g47.top j)) = -1
+    have r : (∑ j < 3, finite_l2.dot 47 (g47.end X B C i) (g47.top j)) = ∑ j < 3, g47.sign_at j (C i)
+      apply sum_below.congr; intro j hj; rw [finite_l2.dot_comm,g47.top_end X B C j i hj q.1]
+    have t : ∀ d < 3, (∑ j < 3, g47.sign_at j d) = -1 := by decide
+    rw [r,t _ q.1]
+  have b : (∑ j < 165, finite_l2.dot 47 (g47.end X B C i) (g47.mid X j)) = 33
+    have r : (∑ j < 165, finite_l2.dot 47 (g47.end X B C i) (g47.mid X j)) = ∑ j < 165, 1-2*B i j
+      apply sum_below.congr; intro j hj; rw [finite_l2.dot_comm,g47.mid_end F X B C p j i hj q]
+    rw [r,sum_sub.real,sum_const.real,sum_const_mul.real,q.2.2.1]; decide
+  rw [g47.missing_dot,g47.probe_end X B C i q.1,g47.probe_form X B C (by intro j hj; exact (u.1 j hj).1),a,b]
+  linarith [g47.end_total F X B C p u c g i hi]
+
++ g47.last_link (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
+    (u : g47.family 959 F B C) (c : ℕ) (g : g47.gap C c) (i : ℕ) (hi : i < 959) :
+    g47.link (C i) c (finite_l2.dot 165 (B i) (g47.last B))
+  obtain ⟨X,p⟩ := g47.model_exists F h
+  have e := g47.end_value F X B C p u c g i hi
+  let v := g47.missing_dot X B C (g47.end X B C i)
+  have b : (v-1)*(v+1) = 0 := by rw [v_def]; linarith [g47.end_sign F X B C h.1 p u i hi]
+  rw [v_def] at b
+  unfold g47.link; unfold fp.unit at e
+  by_cases s : C i = c
+  · rw [if_pos s]; rw [if_pos (by omega)] at e
+    obtain l | l := (mul_eq_zero.real _ _).mp b
+    · left; linarith
+    · right; linarith
+  · rw [if_neg s]; rw [if_neg (by omega)] at e
+    obtain l | l := (mul_eq_zero.real _ _).mp b
+    · left; linarith
+    · right; linarith

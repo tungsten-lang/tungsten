@@ -1,4 +1,4 @@
-import finite_common_signs
+import finite.common_signs
 
 -> tvq.signs (i : ℕ) (y : ℕ → ℝ) (j : ℕ) : ℝ := (if i = j then -1 else 1)*y j
 

@@ -1,4 +1,4 @@
-import dyadic_facet_split
+import dyadic.facet_split
 
 -> fts.x : sc.Expr := sc_arg 0
 -> fts.y : sc.Expr := sc_arg 1

@@ -1,6 +1,6 @@
 -- A single cyclic shift. The last edge is included in every
 -- sum, and both the shift and its inverse work for length two.
-import dyadic_polygon_perimeter
+import dyadic.polygon_perimeter
 
 + dpg.inside (n i : ℕ) (a : i < n) : dpg.next n i < n
   unfold dpg.next; by_cases h : i+1 < n

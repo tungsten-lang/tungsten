@@ -1,4 +1,4 @@
-import finite_reflection_cases
+import finite.reflection_cases
 
 + jpx.six : fjp.ready 22 48 7 16
   exact fjp.six_early 22 48 7 16 (by decide) (by decide) (by decide) (by decide) (by decide)

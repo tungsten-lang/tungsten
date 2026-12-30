@@ -1,0 +1,117 @@
+-- A binary diagonal on any subset of the old sites. Both atoms are
+-- counted, including when they coincide after erasing inactive sites.
+import dyadic.fiber_relabel
+
+-> dj.at (d : ℕ) (P : ℕ → Prop) (k : ℕ) (x : ℕ → ℕ) : Prop :=
+  ∀ s < d+2, x s = dj.label P k s
+
+-> dj.weight (d : ℕ) (P : ℕ → Prop) (x : ℕ → ℕ) : ℤ :=
+  (if dj.at d P 0 x then 1 else 0) + (if dj.at d P 1 x then 1 else 0)
+
+-> dj.array (d : ℕ) (P : ℕ → Prop) : db.Array :=
+  db.Array.mk 2 2 (fun _ => 2) 0 (fun i j x => dj.weight d P (dsym.address d i j x))
+
+-> db.subset_diagonal (P : ℕ → Prop) : db.Old := db.single [db.Tensor.mk (fun d => dj.array d P)]
+
++ dj.address (d : ℕ) (P : ℕ → Prop) (x : ℕ → ℕ) :
+    dsym.raw d (dj.array d P) x = dj.weight d P x
+  have e : ∀ k, dj.at d P k (dsym.address d (x (d+1)) (x d) (db.limit d x)) ↔ dj.at d P k x
+    intro k; constructor
+    · intro t s hs; have a := t s hs; rw [dsym.recover d x s hs] at a; exact a
+    · intro t s hs; rw [dsym.recover d x s hs]; exact t s hs
+  change dj.weight d P (dsym.address d (x (d+1)) (x d) (db.limit d x)) = dj.weight d P x
+  unfold dj.weight; rw [e 0,e 1]
+
++ dj.valid (d : ℕ) (P : ℕ → Prop) : dm.valid d (dj.array d P)
+  refine ⟨0,by decide,0,by decide,fun _ => 0,?_,?_⟩
+  · intro s hs; change 0 < 2; decide
+  · have a : dj.at d P 0 (fun _ => 0)
+      intro s hs; unfold dj.label; by_cases h : P s <;> simp [h]
+    change dsym.raw d (dj.array d P) (fun _ => 0) ≠ 0
+    rw [dj.address]; unfold dj.weight; rw [if_pos a]
+    by_cases h : dj.at d P 1 (fun _ => 0)
+    · rw [if_pos h]; decide
+    · rw [if_neg h]; decide
+
++ dj.coeff (d : ℕ) (P : ℕ → Prop) (x : ℕ → ℕ) :
+    dm.entry d (dj.array d P) x = db.bit (dj.at d P 0 x) + db.bit (dj.at d P 1 x)
+  change (dsym.raw d (dj.array d P) x : ℝ)/2^0 = db.bit (dj.at d P 0 x) + db.bit (dj.at d P 1 x)
+  rw [dj.address]; unfold dj.weight; rw [int_cast_add.real]
+  by_cases a : dj.at d P 0 x <;> by_cases b : dj.at d P 1 x <;> simp [db.bit,a,b]
+
++ dj.eval (d : ℕ) (P : ℕ → Prop) (F : (ℕ → ℕ) → ℝ) (k : ℕ) (hk : k < 2) :
+    db.grid (dm.axes d (dj.array d P)) (d+2) (fun x => db.bit (dj.at d P k x) * F (db.limit (d+2) x)) =
+    F (db.limit (d+2) (dj.label P k))
+  apply dr.grid_eval _ (dj.label P k) (d+2)
+  · intro s hs
+    have t : dm.axes d (dj.array d P) s = 2 := by simp [dm.axes,dj.array]
+    rw [t]; unfold dj.label; by_cases p : P s
+    · rw [if_pos p]; exact hk
+    · rw [if_neg p]; decide
+  · intro x e; have a : dj.at d P k x := by exact e
+    unfold db.bit; rw [if_pos a,one_mul.real,dr.limits _ _ _ e]
+  · intro x e; have a : ¬dj.at d P k x := by exact e
+    unfold db.bit; rw [if_neg a,zero_mul.real]
+
+-> dj.rep (d : ℕ) (X : db.Old) (P : ℕ → Prop) : Prop :=
+  da.Iso (dp.form d X) (dm.cut (d+2) (dj.diag 2 P))
+
++ dj.form (d : ℕ) (P : ℕ → Prop) : dj.rep d (db.subset_diagonal P) P
+  have f : da.Iso (dp.form d (db.subset_diagonal P)) (dm.table d (dj.array d P))
+    unfold dp.form; unfold db.subset_diagonal; rw [db.group_single]
+    exact dm.wrap d (db.Tensor.mk (fun n => dj.array n P)) (dj.valid d P)
+  unfold dj.rep
+  refine da.trans _ _ _ f ?_
+  apply dm.ident; intro F; rw [dm.eval]
+  simp [dm.cut,da.map,dj.diag,dj.two]
+  rw [←dj.eval d P F 0 (by decide),←dj.eval d P F 1 (by decide)]
+  apply dm.grid_add; intro x; rw [dj.coeff]; ring
+
++ dj.rep_form (d : ℕ) (X : db.Old) (P : ℕ → Prop) (t : da.Iso (dp.form d X) (dj.diag 2 P)) :
+    dj.rep d X P
+  exact da.trans _ _ _ (da.symm _ _ (dp.visible d X)) (dm.iso (d+2) _ _ t)
+
++ db.join_diagonal (d : ℕ) (X Y Z : db.Old) (P Q R : ℕ → Prop)
+    (x : dj.rep d X P) (y : dj.rep d Y Q) (z : dj.rep d Z R)
+    (shared : ∃ s < d+2, P s ∧ Q s) (cover : ∀ s < d+2, R s → P s ∨ Q s) :
+    db.oldBelow d Z (db.old.mul X Y)
+  unfold dj.rep at x y z
+  have m := da.trans _ _ _ (dp.mul d X Y) (da.congr _ _ _ _ x y)
+  have r := da.trans _ _ _ m (da.symm _ _ (dm.product (d+2) (dj.diag 2 P) (dj.diag 2 Q)))
+  have f := dj.finite 2 R
+  have g := da.finite_product _ _ (dj.finite 2 P) (dj.finite 2 Q)
+  have t := (dm.order (d+2) _ _ f g).mpr (dj.below (d+2) 2 P Q R shared cover)
+  apply dp.below
+  exact da.change _ _ _ _ _ z r (dm.finite (d+2) _ f) (dp.finite d (db.old.mul X Y)) t
+
++ dj.rep_wire (d : ℕ) : dj.rep d db.wire (dj.ends d (d+1))
+  have e := dsym.wire d; rw [dj.edge] at e
+  exact dj.rep_form d _ _ e
+
++ dj.rep_ac (d i : ℕ) (hi : i < d) : dj.rep d (db.ac d i) (dj.ends i (d+1))
+  have e := dsym.ac d i hi; rw [dj.edge] at e
+  exact dj.rep_form d _ _ e
+
++ dj.rep_bc (d i : ℕ) (hi : i < d) : dj.rep d (db.bc d i) (dj.ends d i)
+  have e := dsym.bc d i hi; rw [dj.edge] at e
+  exact dj.rep_form d _ _ e
+
++ dj.rep_two (d : ℕ) : dj.rep d (sc.num db.old 2) (fun _ => True)
+  have x : da.Iso (dp.form d db.old.one) da.unit
+    change da.Iso (da.table d (dr.lift d ((db.identity 1).get d))) da.unit
+    rw [da.lift_one]; exact da.table_one d d
+  have y := da.cats _ _ _ _ x x
+  have f := da.trans _ _ _ (dsym.form_add d db.new.one db.new.one) (da.cats _ _ _ _ (dsym.form_one d) (dsym.form_one d))
+  have t : da.Iso (rd.form d (sc.num db.new 2)) (da.cat da.unit da.unit) := by exact f
+  have z := da.trans _ _ _ (da.symm _ _ t) (dj.full d)
+  have k := dm.iso (d+2) _ _ (da.trans _ _ _ y z)
+  exact da.trans _ _ _ (dp.sum d db.old.one db.old.one) k
+
++ dj.same (d : ℕ) (X Y : db.Old) (P Q : ℕ → Prop) (x : dj.rep d X P) (y : dj.rep d Y Q)
+    (h : ∀ s < d+2, P s ↔ Q s) : sc.same (db.oldBelow d) X Y
+  have z : da.Iso (dm.cut (d+2) (dj.diag 2 P)) (dm.cut (d+2) (dj.diag 2 Q))
+    have e : ∀ k, db.limit (d+2) (dj.label P k) = db.limit (d+2) (dj.label Q k)
+      intro k; apply dr.limits; intro s hs; unfold dj.label; rw [h s hs]
+    apply dm.ident; intro F; simp [dm.cut,da.map,dj.diag,e]
+  unfold dj.rep at x y
+  exact dp.same d _ _ (da.trans _ _ _ x (da.trans _ _ _ z (da.symm _ _ y)))

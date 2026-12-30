@@ -1,0 +1,33 @@
+-- Count independent outputs by their values on a list of
+-- functionals. The list itself can contain redundant equations.
+import finite.detecting_rows
+import finite.dot_join
+
+-> fcm.support (d c : ℕ) (U : ℕ → ℕ → ℝ) (y : ℕ → ℝ) : Prop :=
+  ∀ z, fbi.orth d c U z → finite_l2.dot d y z = 0
+
++ fcm.bound (d c m : ℕ) (U Y X : ℕ → ℕ → ℝ)
+    (p : fbi.pair d m X Y) (s : ∀ j < m, fcm.support d c U (Y j)) : m ≤ c
+  by_contra bad
+  obtain ⟨v,j,q,l,b⟩ := fbi.kernel m c (by omega) (fun i => fbi.map d Y (U i))
+  let y := finite_l2.transform m Y v
+  have h : fbi.orth d c U y
+    intro i hi; rw [y_def,fbi.adjoint,finite_l2.dot_comm]; exact q i hi
+  have z : finite_l2.dot d y y = 0
+    rw [y_def,fbi.adjoint]
+    apply sum_below.eq_zero.real; intro i hi
+    have e := s i hi y h; rw [y_def] at e
+    change v i * finite_l2.dot d (Y i) (finite_l2.transform m Y v) = 0
+    rw [e,mul_zero.real]
+  apply b
+  rw [←fbi.coeff d m Y X (fbi.flip d m X Y p) v j l,←y_def]
+  exact flr.zero d (X j) y (fsq.norm_zero d y z)
+
++ fcm.append (d m : ℕ) (X Y : ℕ → ℕ → ℝ) (p : fbi.pair d m X Y)
+    (w : ℕ → ℝ) (q : fbi.orth d m Y w) (a : finite_l2.dot d w w ≠ 0) :
+    ∃ Z, fbi.pair d (m+1) Z (fbi.more m Y w)
+  let v := fdj.scale (1/finite_l2.dot d w w) w
+  have u : fbi.orth d m Y v
+    intro i hi; rw [v_def,finite_l2.dot_comm,fdj.left,finite_l2.dot_comm,q i hi,mul_zero.real]
+  have g : finite_l2.dot d v w = 1 := by rw [v_def,fdj.left,mul_div_cancel.real _ _ a]
+  exact ⟨fbi.clear d m X v w,fbi.extend d m X Y p v w u g⟩

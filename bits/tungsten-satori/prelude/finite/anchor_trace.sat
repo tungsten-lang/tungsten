@@ -1,0 +1,33 @@
+-- The trace comparing two isometric anchors is a single scalar
+-- measurement of their mixed column. X is any test matrix.
+import finite.skew_completion
+
+-> fjn.trace (k d : ℕ) (U V X : ℕ → ℕ → ℝ) : ℝ :=
+  ∑ i < d, finite_l2.dot k (V i) (fp.apply k X (U i))
+
++ fjn.measure (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (p : ∀ i < d, smq.sym (M i))
+    (g : fbt.cross k d M) (X : ℕ → ℕ → ℝ) (x y : ℕ → ℝ) :
+    fjn.trace k d (fbt.rows k M x) (fbt.rows k M y) X =
+      finite_l2.dot d (fun t => smq.inner k X (M t)) (fbt.B k M x y)
+  let D := fov.combo d M (fbt.B k M x y)
+  have h : ∀ i < k, ∀ j < k, D i j = ∑ t < d, fbt.rows k M y t i*fbt.rows k M x t j
+    intro i hi j hj
+    have u := fbt.exchange k d M p g x y (fp.unit i) (fp.unit j)
+    have a : ∀ t < d, fbt.B k M (fp.unit i) (fp.unit j) t = M t i j
+      intro t ht; rw [fbt.entry k M i j t hi hj,p t ht j i]
+    have z : ∀ v, ∀ l < k, ∀ t < d, fbt.B k M (fp.unit l) v t = fbt.rows k M v t l
+      intro v l hl t ht; rw [fbt.swap k M _ _ _ (p t ht),fbt.B,fbi.map,fp.read k l _ hl]
+    rw [D_def,fov.combo,finite_l2.transform]
+    have w : (∑ t < d, fbt.B k M x y t*M t i j) =
+        finite_l2.dot d (fbt.B k M x y) (fbt.B k M (fp.unit i) (fp.unit j))
+      rw [finite_l2.dot]; apply sum_below.congr; intro t ht; rw [a t ht]
+    rw [w,u,finite_l2.dot]
+    apply sum_below.congr; intro t ht; rw [z y i hi t ht,fbt.B,fbi.map,fp.read k j _ hj]
+  rw [fjn.trace,←fsv.contraction k d _ _ D h,smq.swap,D_def,fov.combine,finite_l2.dot_comm,finite_l2.dot]
+
++ fjn.evaluate (k d : ℕ) (U V X : ℕ → ℕ → ℝ) (a : ℝ) :
+    (∑ i < d, fvc.avg d (fbi.map k U) (fbi.map k V) a (fp.apply k X (U i)) i) =
+      (1/2)*smq.tr d (fsv.image k U X)+(a/2)*fjn.trace k d U V X
+  rw [smq.tr,fjn.trace,←sum_const_mul.real,←sum_const_mul.real,←sum_add.real]
+  apply sum_below.congr; intro i hi
+  rw [←fp.read d i _ hi,fvc.left,fp.read d i _ hi,fp.read d i _ hi,fsv.image,fbi.map]

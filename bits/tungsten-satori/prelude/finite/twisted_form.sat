@@ -1,0 +1,39 @@
+-- A form satisfying H(y,x)=H(Px,y) is determined by an
+-- alternating triangle on im(I-P) and a symmetric triangle
+-- on a complement. No invertibility assumption on P is needed.
+import finite.test_complement
+import symmetric_coordinates
+
++ flr.extend_zero (k d h : ℕ) (P : (ℕ → ℝ) → ℕ → ℝ) (T C : ℕ → ℕ → ℝ)
+    (f : flr.split k d h (flr.diff P) T C) (H : (ℕ → ℝ) → (ℕ → ℝ) → ℝ)
+    (p : flr.slice k H) (t : flr.twist P H) (s : ∀ x y, H x y = H y x)
+    (y : ℕ → ℝ) (g : ∀ i < h, H (C i) y = 0) : ∀ x, H x y = 0
+  obtain ⟨z,l⟩ := p y
+  have a : ∀ x, finite_l2.dot k (flr.diff P x) z = 0
+    intro x; rw [flr.diff,fp.subtract,←l,←l,←t x y,s x y]; ring
+  have b : fbi.orth k h C z := by intro i hi; rw [←l,g i hi]
+  intro x; rw [l]; exact f.2.2 z a b x
+
++ flr.kill (k d h : ℕ) (P : (ℕ → ℝ) → ℕ → ℝ) (T C : ℕ → ℕ → ℝ)
+    (f : flr.split k d h (flr.diff P) T C) (H : (ℕ → ℝ) → (ℕ → ℝ) → ℝ)
+    (p : flr.slice k H) (t : flr.twist P H)
+    (a : ∀ i < d, ∀ j < d, i < j → H (T i) (T j) = H (T j) (T i))
+    (b : ∀ i < h, ∀ j < h, i ≤ j → H (C i) (C j) = 0) : ∀ x y, H x y = 0
+  have s := flr.symmetric k d P T f.2.1 H p t a
+  intro x y; apply flr.extend_zero k d h P T C f H p t s y
+  intro i hi; rw [s]; apply flr.extend_zero k d h P T C f H p t s (C i)
+  intro j hj; by_cases v : j ≤ i
+  · exact b j hj i hi v
+  · rw [s]; exact b i hi j hj (by omega)
+
++ flr.strict (d : ℕ) : ∃ m a b, 2*m+d = d*d ∧
+    ∀ i < d, ∀ j < d, i < j → ∃ t < m, a t = i ∧ b t = j
+  obtain ⟨m,a,b,u,v⟩ := symc.exists (d-1)
+  refine ⟨m,a,fun t => b t+1,?_,?_⟩
+  · by_cases l : d = 0
+    · rw [l] at u ⊢; omega
+    · have e : d-1+1 = d := by omega
+      rw [e] at u; nlinarith
+  · intro i hi j hj g
+    obtain ⟨t,f,r,s⟩ := v.2.1 i (by omega) (j-1) (by omega) (by omega)
+    exact ⟨t,f,r,by omega⟩

@@ -4,3 +4,4 @@
 *.sidemap
 *.dSYM/
 bin/satori
+bin/satori-discover

@@ -1,0 +1,67 @@
+-- Isolate a directional error at the requested size. An arbitrary
+-- point of the symmetric difference could lie on the smaller side.
+import dyadic.evidence
+
+inductive qp.Side | qp_left | qp_right
+
+-> qp.keep (f g : qp.Rule) : qp.Side → qp.Rule
+  | qp_left => f
+  | qp_right => g
+
+-> qp.lose (f g : qp.Rule) : qp.Side → qp.Rule
+  | qp_left => g
+  | qp_right => f
+
+-> qp.context (f g : qp.Rule) (s : qp.Side) : qp.Rule := qp_not (qp.lose f g s)
+
+-> qp.isolate (f g : qp.Rule) (s : qp.Side) : qp.Rule :=
+  qp_and (qp.context f g s) (qp.keep f g s)
+
+-> qp.fails (d : ℕ) (f g : qp.Rule) (t : pg.Test) (s : qp.Side) : Prop :=
+  pg.flag (qp.split_dim d (qp.isolate f g s)) t
+
++ qp.sides (d : ℕ) (f g : qp.Rule) (t : pg.Test) :
+    ¬qp.agrees d f g t ↔ qp.fails d f g t qp_left ∨ qp.fails d f g t qp_right
+  unfold qp.agrees; unfold qp.distance; unfold qp.changed
+  simp only [qp.fails,qp.isolate,qp.context,qp.keep,qp.lose,qp.split_eq]
+  rw [qp.or_dim,pg.flag_join,qp.swap_and d f (qp_not g)]; tauto
+
+structure qp.Conflict := (side : qp.Side) (proof : ev.Proof)
+
+-> qp.confirm (d : ℕ) (f g : qp.Rule) (t : pg.Test) (c : qp.Conflict) : Prop :=
+  qp.evidence d (qp.isolate f g c.side) t c.proof
+
++ qp.conflict_iff (d : ℕ) (f g : qp.Rule) (t : pg.Test) (s : qp.Side) :
+    qp.fails d f g t s ↔ ∃ p, qp.confirm d f g t (qp.Conflict.mk s p)
+  unfold qp.fails; rw [qp.split_eq,qp.evidence_iff]; unfold qp.confirm; constructor <;> intro h <;> obtain ⟨p,k⟩ := h <;> exact ⟨p,k⟩
+
++ qp.restriction (d : ℕ) (f g : qp.Rule) (t : pg.Test) (c : qp.Conflict)
+    (ok : qp.confirm d f g t c) :
+    pg.flag (qp.dimension d (qp_and (qp.context f g c.side) (qp.keep f g c.side))) t ∧
+      qp.dimension d (qp_and (qp.context f g c.side) (qp.lose f g c.side)) = pg_empty
+  unfold qp.confirm at ok
+  exact ⟨(qp.evidence_iff d (qp.isolate f g c.side) t).mpr ⟨c.proof,ok⟩,qp.never d (qp.lose f g c.side)⟩
+
++ qp.refutes (d : ℕ) (f g : qp.Rule) (t : pg.Test) (c : qp.Conflict) (ok : qp.confirm d f g t c) :
+    ¬qp.agrees d f g t
+  have h := (qp.evidence_iff d (qp.isolate f g c.side) t).mpr ⟨c.proof,ok⟩
+  rw [qp.sides]; unfold qp.fails; rw [qp.split_eq,qp.split_eq]
+  have w : ∀ s, pg.flag (qp.dimension d (qp.isolate f g s)) t →
+      pg.flag (qp.dimension d (qp.isolate f g qp_left)) t ∨ pg.flag (qp.dimension d (qp.isolate f g qp_right)) t
+    intro s; cases s with u u
+    · left; exact u
+    · right; exact u
+  exact w c.side h
+
++ qp.counterexample (d : ℕ) (f g : qp.Rule) (t : pg.Test) (c : qp.Conflict)
+    (ok : qp.confirm d f g t c) :
+    ∃ V, sc.Val db.new (db.newBelow d) V ∧ tf.Value c.proof.point.a c.proof.point.b (V db.ap) (V db.bp) ∧
+      ∀ a : ℝ, 0 < a → spectral.Point (db.Ndata d a) (fun X => a*log (V X)) ∧
+        qp.holds (fun X => a*log (V X)) (qp.keep f g c.side) ∧
+        ¬qp.holds (fun X => a*log (V X)) (qp.lose f g c.side) ∧
+        ∀ p, qp.test c.proof.point p ↔ qp.holds (fun X => a*log (V X)) p
+  unfold qp.confirm at ok
+  obtain ⟨V,v,b,z,h⟩ := qp.exhibited d _ t _ ok
+  refine ⟨V,v,b,?_⟩; intro a i; obtain ⟨k,u,w⟩ := h a i
+  simp only [qp.isolate,qp.context,qp.holds] at u
+  exact ⟨k,u.2,u.1,w⟩

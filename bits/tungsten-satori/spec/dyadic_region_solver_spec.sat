@@ -1,4 +1,4 @@
-import dyadic_region_affine
+import dyadic.region_affine
 
 -> rates.x : sc.Expr := sc_arg 0
 -> rates.y : sc.Expr := sc_arg 1

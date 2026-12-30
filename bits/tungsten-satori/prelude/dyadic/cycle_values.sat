@@ -1,0 +1,98 @@
+-- The two tensors have at most one contributing tuple at a fixed
+-- output. Evaluate their sums by testing existence of that tuple.
+import dyadic.cycle_projection
+
++ dc4.single (n : ℕ) (p : ℕ → Prop) (u : ∀ i j, p i → p j → i = j) :
+    (∑ i < n, db.bit (p i)) = db.bit (∃ i < n, p i)
+  by_cases t : ∃ i < n, p i
+  · unfold db.bit; rw [if_pos t]; obtain ⟨i,hi,f⟩ := t
+    apply dr.single n i 1 _ hi
+    · rw [if_pos f]
+    · intro j hj ne; rw [if_neg (by intro h; exact ne (u j i h f))]
+  · unfold db.bit; rw [if_neg t]; apply sum_below.eq_zero.real; intro i hi
+    rw [if_neg (by intro h; exact t ⟨i,hi,h⟩)]
+
++ dc4.two (n : ℕ) (p : ℕ → ℕ → Prop) (u : ∀ a b i j, p a b → p i j → a = i ∧ b = j) :
+    (∑ a < n, ∑ b < n, db.bit (p a b)) = db.bit (∃ a < n, ∃ b < n, p a b)
+  have k : ∀ a, (∑ b < n, db.bit (p a b)) = db.bit (∃ b < n, p a b)
+    intro a; apply dc4.single; intro b c h g; exact (u a b a c h g).2
+  simp only [k]; apply dc4.single; intro a i h g
+  obtain ⟨b,hb,l⟩ := h; obtain ⟨j,hj,r⟩ := g; exact (u a b i j l r).1
+
++ dc4.four (n : ℕ) (p : ℕ → ℕ → ℕ → ℕ → Prop)
+    (u : ∀ a b c e i j k l, p a b c e → p i j k l → a = i ∧ b = j ∧ c = k ∧ e = l) :
+    (∑ a < n, ∑ b < n, ∑ c < n, ∑ e < n, db.bit (p a b c e)) =
+      db.bit (∃ a < n, ∃ b < n, ∃ c < n, ∃ e < n, p a b c e)
+  have f : ∀ a b, (∑ c < n, ∑ e < n, db.bit (p a b c e)) =
+      db.bit (∃ c < n, ∃ e < n, p a b c e)
+    intro a b; apply dc4.two; intro c e k l h g; exact (u a b c e a b k l h g).2.2
+  simp only [f]; apply dc4.two n (fun a b => ∃ c < n, ∃ e < n, p a b c e); intro a b i j h g
+  obtain ⟨c,hc,e,he,v⟩ := h; obtain ⟨k,hk,l,hl,w⟩ := g
+  have z := u a b c e i j k l v w; exact ⟨z.1,z.2.1⟩
+
+-> dc4.target (d K : ℕ) : da.Form :=
+  da.product (dj.diag K (dj.prefix d 2)) (dj.diag K (dj.prefix d 2))
+
+-> dc4.source (d m : ℕ) : da.Form :=
+  da.product (da.product (dj.diag m (dj.ends 0 (d+1))) (dj.diag m (dj.ends 1 (d+1))))
+    (da.product (dj.diag m (dj.ends d 1)) (dj.diag m (dj.ends d 0)))
+
+-> dc4.W (d K s z y : ℕ) : ℝ :=
+  db.bit (dc4.good d K s z ∧ y = dc4.code d (db.fst z) (db.snd z) s)
+
+-> dc4.out (d K : ℕ) (x : ℕ → ℕ) : Prop := ∃ u < K, ∃ v < K, dc4.agree d x u v
+
+-> dc4.survives (d K m : ℕ) (x : ℕ → ℕ) : Prop :=
+  ∃ a < m, ∃ b < m, ∃ c < m, ∃ e < m, dc4.hit d K x a b c e
+
++ dc4.value (d K : ℕ) (x : ℕ → ℕ) : da.value (d+2) (dc4.target d K) x = db.bit (dc4.out d K x)
+  have t := dc4.two K (dc4.agree d x) (by intro u v i j h g; apply db.injective; rw [←dc4.origin d x u v h,dc4.origin d x i j g])
+  unfold dc4.out; rw [←t]
+  simp [da.value,dc4.target,da.product,dj.diag,dc4.agree,da.pair]
+
++ dc4.action (d K m : ℕ) (x : ℕ → ℕ) :
+    da.act (d+2) (dc4.source d m) (dc4.W d K) x = db.bit (dc4.survives d K m x)
+  have t := dc4.four m (dc4.hit d K x) (dc4.only d K x)
+  unfold dc4.survives; rw [←t]
+  simp [da.act,dc4.source,da.product,dj.diag,dc4.W,da.prod_bit]
+  apply sum_below.congr; intro a ha; apply sum_below.congr; intro b hb
+  apply sum_below.congr; intro c hc; apply sum_below.congr; intro e he
+  rw [da.all]; unfold dc4.hit; unfold dc4.fits; unfold dc4.row; trivial
+
++ dc4.on_face (d K m : ℕ) (big : 4*K ≤ m) (x : ℕ → ℕ) (h : dc4.balance d x) :
+    dc4.out d K x ↔ dc4.survives d K m x
+  constructor
+  · intro f; obtain ⟨u,hu,v,hv,t⟩ := f
+    exact ⟨u,by omega,u+v,by omega,u+2*v,by omega,u+3*v,by omega,dc4.realize d K x u v hu hv t⟩
+  · intro f; obtain ⟨a,ha,b,hb,c,hc,e,he,p⟩ := f
+    exact dc4.recover d K x a b c e p h
+
++ dc4.face (d K m : ℕ) (big : 4*K ≤ m) :
+    dface.map (d+2) (d+1) 1 d 0 (K*K) dc4.weight (dc4.target d K) (dc4.source d m) (dc4.W d K)
+  intro x; rw [dc4.action,dc4.value]
+  refine ⟨?_,?_,?_⟩
+  · intro lt; unfold db.bit; apply if_neg
+    intro r; obtain ⟨a,ha,b,hb,c,hc,e,he,p⟩ := r
+    have v := (dc4.variance _ _ _ _ (dc4.slope d x _ _ _ _ p.2)).1
+    unfold dc4.weight at lt; omega
+  · intro eq; rw [dc4.on_face d K m big x eq]
+  · intro live
+    have h : dc4.out d K x
+      by_contra no; apply live; unfold db.bit; rw [if_neg no]
+    obtain ⟨u,hu,v,hv,t⟩ := h
+    have y : ∀ s < d+2, dj.prefix d 2 s → dc4.weight (x s) = v*v
+      intro s hs z; rw [dc4.start d x u v t s hs z]; unfold dc4.weight; rw [(db.pair_spec _ _).2]
+    rw [y (d+1) (by omega) (by right; right; rfl),y 1 (by omega) (by left; decide),y d (by omega) (by right; left; rfl),y 0 (by omega) (by left; decide)]
+    exact ⟨rfl,rfl,rfl,mul_le_mul.nat v K v K (by omega) (by omega) (by omega) (by omega)⟩
+
++ dc4.target_finite (d K : ℕ) : da.Finite (dc4.target d K)
+  exact da.finite_product _ _ (dj.finite K (dj.prefix d 2)) (dj.finite K (dj.prefix d 2))
+
++ dc4.source_finite (d m : ℕ) : da.Finite (dc4.source d m)
+  have u := da.finite_product _ _ (dj.finite m (dj.ends 0 (d+1))) (dj.finite m (dj.ends 1 (d+1)))
+  have v := da.finite_product _ _ (dj.finite m (dj.ends d 1)) (dj.finite m (dj.ends d 0))
+  exact da.finite_product _ _ u v
+
++ dc4.order (d K m : ℕ) (big : 4*K ≤ m) :
+    da.Order (d+2) (dc4.target d K) (dc4.source d m)
+  exact dface.order (d+2) (d+1) 1 d 0 (by omega) (by omega) (by omega) (by omega) (K*K) 0 dc4.weight _ _ (dc4.target_finite d K) (dc4.source_finite d m) (dc4.W d K) (by intro s i j; exact db.bit_height _ _) (dc4.face d K m big)

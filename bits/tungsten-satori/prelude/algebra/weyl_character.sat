@@ -1,5 +1,5 @@
 import arith
-import finite_sum_linear
+import finite.sum_linear
 
 -- Dynkin labels, with the negated Cartan matrix used by hw.check.
 -- Monomials X w u evaluate exp(w u) at any real torus point. Listing

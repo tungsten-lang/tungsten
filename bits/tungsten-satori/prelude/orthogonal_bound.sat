@@ -1,4 +1,4 @@
-import finite_l2
+import finite.l2
 import cauchy
 
 + finite_l2.bilinear_bound (n m : ℕ) (K : ℕ → ℕ → ℝ) (c : ℝ) (x y : ℕ → ℝ)

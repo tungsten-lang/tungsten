@@ -1,0 +1,52 @@
+-- Cardinalities are invariant under injections onto the target.
+-- Projecting a finite set through any map still gives a finite set.
+import finite.count_answer
+
++ fc.map_mem (f : α → β) (x : α) (xs : list α) : x ∈ xs → f x ∈ map f xs
+  induction xs with h y ys ih h
+  · exfalso; exact h
+  · have k : x = y ∨ x ∈ ys := h
+    change f x = f y ∨ f x ∈ map f ys
+    obtain a | b := k
+    · left; rw [a]
+    · right; exact ih b
+
++ fc.project (P : α → Prop) (Q : β → Prop) (f : α → β) (finite : set.finite P)
+    (e : ∀ y, Q y → ∃ x, P x ∧ f x = y) : set.finite Q
+  obtain ⟨xs,k⟩ := finite; refine ⟨map f xs,?_⟩
+  intro y v; obtain ⟨x,t,z⟩ := e y v
+  rw [←z]; exact fc.map_mem f x xs (k x t)
+
++ fc.map_length (f : α → β) (xs : list α) : length (map f xs) = length xs
+  induction xs with x xs ih
+  · rfl
+  · simp only [map,length,ih]
+
++ fc.map_hits (f : α → β) (i : function.injective f) (x : α) (ys : list α) :
+    fc.hits (f x) (map f ys) = fc.hits x ys
+  induction ys with y ys ih
+  · rfl
+  · have k : f x = f y ↔ x = y
+      constructor
+      · exact i x y
+      · intro z; rw [z]
+    simp only [map,fc.hits,ih,fc.iff _ _ k]
+
++ fc.map_zero (f : α → β) (ys : list α) (t : β) (no : ¬∃ x, f x = t) : fc.hits t (map f ys) = 0
+  induction ys with y ys ih
+  · rfl
+  · have h : t ≠ f y := by intro e; exact no ⟨y,e.symm⟩
+    simp only [map,fc.hits,ih,fc.no _ h]; ring
+
++ fc.image (f : α → β) (i : function.injective f) (P : α → Prop) (Q : β → Prop)
+    (inside : ∀ x, P x ↔ Q (f x)) (onto : ∀ y, Q y → ∃ x, f x = y)
+    (a : fc.Answer) (u : fc.correct P a) : fc.correct Q a
+  cases a with n
+  · change fc.size P n at u; change fc.size Q n
+    obtain ⟨ys,v,e⟩ := u; refine ⟨map f ys,?_,by rw [fc.map_length]; exact e⟩
+    intro y; by_cases z : ∃ x, f x = y
+    · obtain ⟨x,w⟩ := z; rw [←w,fc.map_hits f i,v x,fc.iff _ _ (inside x)]
+    · rw [fc.map_zero _ _ y z,fc.no (Q y) (by intro h; exact z (onto y h))]
+  · change ¬set.finite P at u; change ¬set.finite Q; intro k; apply u
+    exact set.finite_mono P (fun x => Q (f x)) (by intro x; exact (inside x).mp) (set.finite_pullback f Q i k)
+  · trivial

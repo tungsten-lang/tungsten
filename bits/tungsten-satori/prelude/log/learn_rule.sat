@@ -1,0 +1,52 @@
+-- Fold Boolean syntax into an arbitrary algebra. Handlers for
+-- a binary connective receive both recursive results.
+import log.pruned_union
+import log.learn_compose
+
+-> lcf.fold (lt eq : sc.Expr → sc.Expr → α) (both either : α → α → α) (negate : α → α) :
+    qp.Rule → α
+  | qp_lt a b => lt a b
+  | qp_eq a b => eq a b
+  | qp_and f g => both (lcf.fold lt eq both either negate f) (lcf.fold lt eq both either negate g)
+  | qp_or f g => either (lcf.fold lt eq both either negate f) (lcf.fold lt eq both either negate g)
+  | qp_not f => negate (lcf.fold lt eq both either negate f)
+
+-- Both conjunctions and disjunctions can learn. Negation
+-- changes polarity, including the two halves of a disequality.
+-> lcf.plan (f : qp.Rule) : Prop → list (list fme.Row) → lcf.Book → lcf.Result :=
+  lcf.fold
+    (fun a b n => if n then lcf.scan (mlp.row b a True) else lcf.scan (mlp.row a b False))
+    (fun a b n => if n then lcf.fork (lcf.scan (mlp.row a b False)) (lcf.scan (mlp.row b a False))
+      else lcf.seq (lcf.scan (mlp.row a b True)) (lcf.scan (mlp.row b a True)))
+    (fun p q n => if n then lcf.fork (p n) (q n) else lcf.seq (p n) (q n))
+    (fun p q n => if n then lcf.seq (p n) (q n) else lcf.fork (p n) (q n))
+    (fun p n => p (¬n)) f
+
++ lcf.push_bind (r : fme.Row) (xs : list (list fme.Row)) :
+    hp.bind (hp.push r) xs = hp.push r xs
+  cases xs <;> rfl
+
++ lcf.plan_ok (f : qp.Rule) : ∀ n, lcf.refines (lcf.plan f n) (hp.walk f n)
+  induction f with a b n a b n f g p q n f g p q n f p n
+  · by_cases h : n
+    · intro xs book k v; simp only [lcf.plan,lcf.fold,hp.walk,if_pos h]
+      exact lcf.row (mlp.row b a True) xs book k v
+    · intro xs book k v; simp only [lcf.plan,lcf.fold,hp.walk,if_neg h]
+      exact lcf.row (mlp.row a b False) xs book k v
+  · by_cases h : n
+    · intro xs book k v; simp only [lcf.plan,lcf.fold,hp.walk,if_pos h]
+      exact lcf.fork_ok _ _ _ _ (lcf.row (mlp.row a b False)) (lcf.row (mlp.row b a False)) xs book k v
+    · intro xs book k v; simp only [lcf.plan,lcf.fold,hp.walk,if_neg h]
+      have u := lcf.seq_ok _ _ _ _ (lcf.row (mlp.row a b True)) (lcf.row (mlp.row b a True)) xs book k v
+      rw [lcf.push_bind] at u; exact u
+  · by_cases h : n
+    · intro xs book k v; simp only [lcf.plan,lcf.fold,hp.walk,if_pos h]
+      exact lcf.fork_ok _ _ _ _ (p n) (q n) xs book k v
+    · intro xs book k v; simp only [lcf.plan,lcf.fold,hp.walk,if_neg h]
+      exact lcf.seq_ok _ _ _ _ (p n) (q n) xs book k v
+  · by_cases h : n
+    · intro xs book k v; simp only [lcf.plan,lcf.fold,hp.walk,if_pos h]
+      exact lcf.seq_ok _ _ _ _ (p n) (q n) xs book k v
+    · intro xs book k v; simp only [lcf.plan,lcf.fold,hp.walk,if_neg h]
+      exact lcf.fork_ok _ _ _ _ (p n) (q n) xs book k v
+  · intro xs book k v; simp only [lcf.plan,lcf.fold,hp.walk]; exact p (¬n) xs book k v

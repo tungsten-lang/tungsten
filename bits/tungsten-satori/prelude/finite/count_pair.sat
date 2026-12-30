@@ -1,0 +1,25 @@
+-- Treat a solution in one column as the ordered pair (x,y).
+-- Projection through the first coordinate witnesses infinitude.
+import finite.count_embed
+
++ fc.first (x y : ℝ) : fst (x,y) = x := by rfl
++ fc.second (x y : ℝ) : snd (x,y) = y := by rfl
+
++ fc.eta (z : ℝ × ℝ) : z = (fst z,snd z)
+  cases z with x y; rfl
+
++ fc.column (x : ℝ) (P : ℝ → Prop) (Q : ℝ × ℝ → Prop) (a : fc.Answer) (s : fc.correct P a)
+    (e : ∀ y, P y ↔ Q (x,y)) (k : ∀ z, Q z → fst z = x) : fc.correct Q a
+  have i : function.injective (fun y : ℝ => (x,y))
+    intro t u w
+    have h : snd (x,t) = snd (x,u) := by rw [w]
+    exact h
+  have onto : ∀ z, Q z → ∃ y, (x,y) = z
+    intro z w; exact ⟨snd z,by rw [←k z w]; exact (fc.eta z).symm⟩
+  exact fc.image (fun y => (x,y)) i P Q e onto a s
+
++ fc.many (P : ℝ × ℝ → Prop) (Q : ℝ → Prop) (k : ¬set.finite Q)
+    (e : ∀ x, Q x → ∃ y, P (x,y)) : ¬set.finite P
+  intro u; apply k
+  refine fc.project P Q (fun z => fst z) u ?_
+  intro x v; obtain ⟨y,h⟩ := e x v; exact ⟨(x,y),h,rfl⟩

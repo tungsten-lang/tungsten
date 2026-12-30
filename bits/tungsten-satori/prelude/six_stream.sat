@@ -1,6 +1,6 @@
 -- A site reads digits from its two incident counters only at
 -- degree one. The degree-two symbol consumes no counter.
-import dyadic_six_block
+import dyadic.six_block
 import six_margins
 
 -> cw6.next (q j w x : ℕ) : ℕ := if w%7 = j then x/q else x

@@ -1,0 +1,48 @@
+-- Keep the spanning and one-normal cases separate from the
+-- joint estimate, which requires two normals for every pair.
+import finite.thin_extension
+
++ fjp.select (k n d j0 m : ℕ) (nz : 0 < k) (pos : 0 < n) (size : j0 ≤ m+m+1)
+    (span : 3*(j0+1) < d)
+    (room : j0+j0+(m+1)+(2+(m+1)) < d) (extra : 2*(j0+j0+(m+1)+2)+j0+2 < 2*d)
+    (A : ℕ → ℕ → ℝ) (r : flr.detect k n A) (M : ℕ → ℕ → ℕ → ℝ)
+    (p : ∀ i < d, smq.sym (M i)) (g : fbt.cross k d M)
+    (L : ℕ → (ℕ → ℝ) → ℕ → ℝ) (e : L = fun i => fbt.B k M (A i))
+    (t : fhn.tests d n L A)
+    (o : ∀ i < n, ∀ j < n, ∀ w, finite_l2.dot d w (L i (A i)) = finite_l2.dot d w (L j (A j)))
+    (u : ∀ w, finite_l2.dot d w w = 1 → ∃ i < n, fhn.active d w (L i))
+    (y : ∀ i < n, fcm.range d (j0+1) (L i))
+    (other : (∀ i < n, ∀ j < n, ¬fxt.thin d (L i) (L j)) →
+      ∃ i < n, fvc.signs d n A (fbt.B k M) (A i)) :
+    ∃ i < n, fvc.signs d n A (fbt.B k M) (A i)
+  by_cases sp : ∃ i < n, ∃ k0 < n, fpl.span d (L i) (L k0)
+  · obtain ⟨i,hi,k0,hk,s⟩ := sp
+    obtain ⟨V,f⟩ := fcm.intersect d (j0+1) (j0+1) _ _ (y i hi) (y k0 hk)
+    rw [e] at s f t o
+    refine ⟨i,hi,?_⟩
+    exact (fjb.span d n (j0+1+(j0+1)) (by omega) A (fbt.B k M) (A i) (A k0) s (t.1 i hi k0 hk)
+      (by intro x y0 w; rw [finite_l2.dot_comm,fbt.flip k d M p,finite_l2.dot_comm])
+      (by intro x y0 z0 w; exact fbt.exchange k d M p g x z0 y0 w) V f (by intro x hx; exact o x hx i hi))
+  have joint : ∀ i < n, ∀ j < n, fpl.joint d (L i) (L j)
+    intro i hi x hx
+    obtain S | J := fpl.dichotomy k d (fbt.rows k M (A i)) (fbt.rows k M (A x))
+    · exfalso; apply sp; refine ⟨i,hi,x,hx,?_⟩; rw [e]; exact S
+    rw [e]; exact J
+  by_contra stop
+  apply stop
+  have thin : ∃ i < n, ∃ x < n, fxt.thin d (L i) (L x) ∧ ∃ w, fpl.normal d (L i) w ∧ fhn.active d w (L x)
+    by_contra none
+    have all : ∀ i < n, ∀ j < n, ¬fxt.thin d (L i) (L j)
+      intro i hi j hj b
+      have sub : ∀ w, fpl.normal d (L i) w → fpl.normal d (L j) w
+        intro w f z; by_contra g; exact none ⟨i,hi,j,hj,b,w,f,z,g⟩
+      obtain ⟨v,hv,h,_⟩ := joint i hi j hj
+      obtain ⟨k0,hk,a⟩ := u v hv
+      apply none; refine ⟨i,hi,k0,hk,?_,v,h,a⟩
+      obtain ⟨z,f⟩ := b
+      refine ⟨z,?_⟩; intro w e0
+      exact f w ⟨e0.1,e0.2.1,sub w e0.2.1⟩
+    exact stop (other all)
+  obtain ⟨i,hi,x,hx,f,w,w0,w1⟩ := thin
+  refine ⟨i,hi,?_⟩
+  exact fjp.thin k n d j0 m nz size room extra A r M p g L e t o y i x hi hx f w w0 w1 (joint i hi x hx)

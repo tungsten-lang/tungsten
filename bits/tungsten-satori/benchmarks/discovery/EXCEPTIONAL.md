@@ -57,17 +57,17 @@ ruby "$D/run.rb" --exceptional /tmp/satori
 
 ## Discovering the two symmetries and the invariant
 
-For the norm inputs, [DETOUR](../../lib/tensor_discovery.w) compares
+For the norm inputs, [DETOUR](../../lib/discovery/tensor_discovery.w) compares
 self-dual sums by dimension. The available pairs are a scalar plane
 (a,b) and the Jordan module with its dual (A,B), each available once.
 The scalar plane alone lacks a compatible direction. On the Jordan
-pair alone the [invariant grammar](../../lib/exceptional_discovery.w)
+pair alone the [invariant grammar](../../lib/discovery/exceptional_discovery.w)
 finds no qualifying invariant through degree four. The direct sum
 succeeds. For example the octonion run tries dimensions 2, 54 and 56.
 The trace pairing, polarized adjoint × and alternating form on each
 pair supply the typed operations for this stage.
 
-The [symmetry grammar](../../lib/construction_discovery.w) introduces
+The [symmetry grammar](../../lib/discovery/construction_discovery.w) introduces
 a fresh direction C of either Jordan type. For each source block it
 tries all well-typed products with C and every compatible target.
 A scalar multiplies C, an opposite type contracts to a scalar and a
@@ -86,7 +86,7 @@ d(i) + d(j) = 0                 for each paired block
 ```
 
 On each benchmark eight moves survive. Pairing opposite gradings gives
-eight alternatives. [Weighted DETOUR](../../lib/discovery_frontier.w)
+eight alternatives. [Weighted DETOUR](../../lib/discovery/discovery_frontier.w)
 offers each pair at degrees one through four. It charges for the degree,
 each arrow and each negation. For each move the solver caches the
 variation of every candidate polynomial, collecting coefficients of all
@@ -147,7 +147,7 @@ rank computation is a kernel proof of the upper bound.
 
 ## Finding a basis for direct inputs
 
-The [basis search](../../lib/representation_basis.w) solves the linear
+The [basis search](../../lib/discovery/representation_basis.w) solves the linear
 stabilizer equations in the supplied coordinates. DETOUR first tries
 reading a split torus directly. It keeps searching until a basis also
 admits a bracket with split roots, fundamental gradings and Jacobi.
@@ -166,7 +166,7 @@ admits a bracket with split roots, fundamental gradings and Jacobi.
   the scale of the weight string n−1, n−3, …, 1−n from tr(D²). Require
   a full rational eigenbasis. This works on a [dense substitution](tensor_dense.sat)
   where both triangular searches fail.
-* Solve the [trace conic](../../lib/sl2_conic.w) of a three-dimensional
+* Solve the [trace conic](../../lib/discovery/sl2_conic.w) of a three-dimensional
   stabilizer and try to recover a single weight string by repeated raising.
   This succeeds on the [dense quartic](tensor_skewquartic.sat) even with
   `--height 1`.
@@ -285,7 +285,7 @@ factor 2 and identifies the auxiliary coordinate as P(x,y)/2.
 
 ## Proving obstructions
 
-`discover-extension --prove-impossible` emits a [checked certificate](../../lib/split_obstruction.w)
+`discover-extension --prove-impossible` emits a [checked certificate](../../lib/discovery/split_obstruction.w)
 when the trace form is negative semidefinite. Exact elimination writes
 −tr(D²) as a sum of squares with positive rational coefficients.
 The generated proof starts from an arbitrary matrix P. It extracts
@@ -367,7 +367,7 @@ They leave other output types and larger projection spaces open.
 
 ### Allowing vector outputs
 
-With `--mixed`, the [obstruction solver](../../lib/split_obstruction.w)
+With `--mixed`, the [obstruction solver](../../lib/discovery/split_obstruction.w)
 keeps the displayed scalar and adjoint projections. It also allows
 brackets of module inputs to land in any module copy. Two routes can
 prove that Jacobi forces every entry of C to be zero.
@@ -435,7 +435,7 @@ auxiliary coordinates from their matrices, checks C and its dual,
 and exhibits nonzero entries in each of the three outputs. The checks
 cover all 6,545 increasing Jacobi triples.
 
-With `--prove-minimal` the [lower bound](../../lib/mixed_minimum.w)
+With `--prove-minimal` the [lower bound](../../lib/discovery/mixed_minimum.w)
 has no dimension target, basis choice or coefficient height bound.
 
 * In one dimension a skew operator for a nondegenerate symmetric form
@@ -570,7 +570,7 @@ Failure to construct or replay a proof leaves the problem open.
 
 `discover-extension --simple` filters the construction search before
 accepting a bracket. Add `--prove-minimal` to seek the least positive
-copy count. The [orbit search](../../lib/simple_ideal.w) looks for a
+copy count. The [orbit search](../../lib/discovery/simple_ideal.w) looks for a
 basis vector e with ad(e)² = e ⊗ f for a nonzero linear functional f.
 It takes independent words in the adjoint action on e and in the
 transposed action on f. Both spans must have full rank.
@@ -595,7 +595,7 @@ auxiliary algebra A commuting with H, and input copies V ⊗ W. A acts
 on W. Brackets of input vectors must have nonzero projections into H,
 A and the input copies. The quartic gives C₃ of dimension 21 and the
 traceless determinant gives A₅ of dimension 35, both with three copies.
-The [certificate generator](../../lib/decomposition_certificate.w)
+The [certificate generator](../../lib/discovery/decomposition_certificate.w)
 also handles the shifted determinant in a different input basis.
 
 The competing algebra has an abstract carrier, a linear combination
@@ -662,7 +662,7 @@ the three-output construction. The earlier construction search still
 uses its bounded bracket grammar. The following lower bounds apply
 even when a competitor lies outside that grammar.
 
-The [restriction search](../../lib/ambient_extension.w) receives
+The [restriction search](../../lib/discovery/ambient_extension.w) receives
 the bracket in its final coordinates, the marked embedding of H, and
 the matrices ρ of H on the input V. It computes the joint kernel of
 ad(H), then solves ad(h)X = Xρ(h) with K(h,Xv) = 0 for the trace
@@ -692,7 +692,7 @@ and the readout rows with pᵢ([uⱼ,−]), retaining independent directions.
 The resulting scalar response matrix R involves at most two nested
 brackets. The `realizes` theorem checks the complete weighted response
 tᵀRx on the witness. The `recover` theorem verifies an inverse by
-ring normalization. The [finite rank prelude](../../prelude/finite_rank.sat)
+ring normalization. The [finite rank prelude](../../prelude/finite/rank.sat)
 proves by elimination that an identity matrix of order m cannot factor
 through n coordinates for n < m. The theorem `minimumTotal` applies
 this result to **any** realization with the same response, linear
@@ -749,7 +749,7 @@ separately before combining the words into the projector. This keeps
 the simplifier within its usual step budget.
 
 **When V is adjoint.** Without independence one can reuse H itself.
-The [quadratic extension search](../../lib/input_minimum.w) tries
+The [quadratic extension search](../../lib/discovery/input_minimum.w) tries
 H ⊕ iH with i² = −1. It recovers and checks the intertwiner with V.
 For a rank-one seed e of H, the square of the new adjoint has image
 spanned by e and ie. An adjoint rotating this plane lets the proof
@@ -760,10 +760,10 @@ This proves simplicity over ℚ or ℝ. After adjoining a square root of
 
 #### Finding split sl₂ generators
 
-The [basis search](../../lib/representation_basis.w) orders the weight
+The [basis search](../../lib/discovery/representation_basis.w) orders the weight
 lines before fitting a bracket. When the fast spectral tests fail, it
 looks for a rational point on tr(E²) = 0 in the three-dimensional
-stabilizer. [Diagonalization and descent](../../lib/sl2_conic.w) reduce
+stabilizer. [Diagonalization and descent](../../lib/discovery/sl2_conic.w) reduce
 this to x² = a y² + b z² for integers a and b.
 
 Order the coefficients by |a| ≤ |b| and remove square factors from b.
@@ -872,7 +872,7 @@ It checks the raising and weight equations row by row before combining
 them with the input maps. This keeps the simplifier from unfolding the
 whole action at every coordinate.
 
-[NaturalBracket](../../lib/natural_bracket.w) takes the string length
+[NaturalBracket](../../lib/discovery/natural_bracket.w) takes the string length
 from the stabilizer action. For odd k it uses a cross term with the
 trivial symplectic plane. For even k it starts with the matrix unit
 from the highest to the lowest line of the string of weight k/2.
@@ -888,7 +888,7 @@ these constructions.
 
 #### Choosing a principal construction
 
-For a single split string of highest weight k, [PrincipalPlan](../../lib/natural_bracket.w)
+For a single split string of highest weight k, [PrincipalPlan](../../lib/discovery/natural_bracket.w)
 counts positive coroots of height k/2 and k/2 + 1 in each exceptional
 diagram. For positive even k the difference is the multiplicity of
 that string in the principal adjoint character. Odd weights cannot
@@ -967,10 +967,10 @@ the only inputs. The expanded polynomial has 278 monomials.
 F₄ and E₆ both contain a principal string of weight 22. F₄ wins the
 dimension comparison, 52 against 78.
 
-1. [Highest-weight synthesis](../../lib/highest_certificate.w) finds
+1. [Highest-weight synthesis](../../lib/discovery/highest_certificate.w) finds
    the smallest nontrivial F₄ module using the Weyl product. Its 26
    coordinates consist of 24 short-root lines and two zero-weight
-   coordinates. [PrincipalBracket](../../lib/natural_bracket.w) closes
+   coordinates. [PrincipalBracket](../../lib/discovery/natural_bracket.w) closes
    the positive and negative simple generators separately under
    commutators and retains independent matrices. Together with the
    four coroots they give 52 basis matrices.
@@ -996,7 +996,7 @@ The benchmark independently recovers the adjoint strings 22, 14, 10
 and 2. The elementary interval from `--bounds` is 26–52. The ordinary
 `--prove-input` run proves **52** and supplies the equality case.
 
-With `--classified`, [FundamentalCertificate](../../lib/fundamental_module.w)
+With `--classified`, [FundamentalCertificate](../../lib/discovery/fundamental_module.w)
 also reconstructs the 26-dimensional representation on the concrete
 bracket. The solver searches again with the Cartan matrix in the
 discovered order. It checks all 52 operators, irreducibility and the
@@ -1389,7 +1389,7 @@ its labels to every normalized simple sl₂ triple. The resulting
 quotient, including the tested B types of rank at least three and D types.
 
 **Higher rank.** For a minuscule weight each simple string has at
-most two entries. The [solver](../../lib/fundamental_module.w) visits
+most two entries. The [solver](../../lib/discovery/fundamental_module.w) visits
 each weight once, retaining every lowering edge, including edges
 arriving at previously visited weights. A longer string discards the
 trial and uses general rational elimination. The
@@ -1534,7 +1534,7 @@ over the Weyl group. [The character proof](../../prelude/algebra/weyl_character.
 shows A(ρ)χ = A(λ + ρ) for every evaluation satisfying `wc.Action`.
 This includes points where division by A(ρ) would fail. It uses
 multiplicativity, sign reversal by simple reflections and generation
-from the identity. The [search](../../lib/weyl_character.w) builds
+from the identity. The [search](../../lib/discovery/weyl_character.w) builds
 an involution on the spectrum for each simple reflection, matching
 copies of repeated weights by index. This proves invariance of χ
 and gives the translation law A(u)χ = ∑μ A(u + μ) at arbitrary u.
@@ -1624,7 +1624,7 @@ model. Degree 16 uses the additional interval and restriction proof above.
    the proof apply the dimension inequalities to the marked vector.
 
 **Concrete upper bounds.** On the discovered C₄ and A₄ brackets the
-[solver](../../lib/exceptional_discovery.w) searches in simple coroot
+[solver](../../lib/discovery/exceptional_discovery.w) searches in simple coroot
 coordinates along (1,b,b²,…). For b greater than twice the maximum
 absolute weight coordinate, signed base-b expansions are unique.
 The first successful b separates all roots from each other and zero.
@@ -1633,7 +1633,7 @@ the regular adjoint. The inverse coroot matrix recovers the rest
 from the torus, identifying the centralizer directly. The sum of
 products of the eigenvalues gives the restricted Killing form.
 
-The [diagram solver](../../lib/root_discovery.w) transports the unit
+The [diagram solver](../../lib/discovery/root_discovery.w) transports the unit
 vectors of the simple roots through every reflection orbit. Different
 paths to the same root must give identical integer coordinates.
 Summing the positive columns gives a height vector h with A h = 2·1
@@ -1651,12 +1651,12 @@ the two directed Cartan entries.
 | C₄ | (1, 4, 16, 64) | 4 | 32 | 160000 |
 | A₄ | (1, 3, 9, 27) | 4 | 20 | 50000 |
 
-**Fundamental modules.** The [constructor](../../lib/fundamental_module.w)
+**Fundamental modules.** The [constructor](../../lib/discovery/fundamental_module.w)
 starts with a unit Dynkin label at each node. At a candidate lowering
 step Fᵢv, all the images EⱼFᵢv are available from the preceding level by
 the commutator relation. Exact elimination on the joint image identifies
 dependent words within each weight space, including spaces of multiplicity
-greater than one. The [operator solver](../../lib/operator_paths.w)
+greater than one. The [operator solver](../../lib/discovery/operator_paths.w)
 builds a shared basis of commutator words by exact sparse elimination.
 It starts with the ideal and the normalized raising and lowering
 vectors. Each independent word enters the queue once. Each dependent
@@ -1668,7 +1668,7 @@ bracket identities for arbitrary inputs. The
 and pivot order before checking all eight actions.
 
 A short product of raising operators isolates the highest line. The
-[orbit proof](../../lib/simple_ideal.w) shows that the image generates
+[orbit proof](../../lib/discovery/simple_ideal.w) shows that the image generates
 the whole module and that the functional detecting it generates the
 whole dual. These facts prove irreducibility. Matching a highest vector
 with an opposite lowest vector and propagating the pairing along lowering
@@ -1768,7 +1768,7 @@ competitors contain the marked triple and module.
 | Quintic | su(4,3) | 48 | 7 | 14 | 10 |
 | Octic | su(3,2) | 24 | 5 | 10 | 7 |
 
-[UnitaryCertificate](../../lib/unitary_certificate.w) compresses the
+[UnitaryCertificate](../../lib/discovery/unitary_certificate.w) compresses the
 marked matrices, retaining one trivial line in the odd case. It solves
 AᵀB + BA = 0 on the irreducible block. A symmetric B gives the real
 part of a Hermitian form G, and an alternating B contributes iB.
@@ -1801,7 +1801,7 @@ stabilizer bracket and its action on the input module. The proof needs
 injectivity only on Z. The conclusion places no restriction on other
 summands.
 
-**Checking arbitrary bases.** The [transport proof](../../lib/sl2_transport.w)
+**Checking arbitrary bases.** The [transport proof](../../lib/discovery/sl2_transport.w)
 maps each computed generator M back by C M C⁻¹ for module chart C.
 Reading the original free entries gives a separate three-dimensional
 chart. The checker verifies both inverses and both intertwining identities
@@ -1810,7 +1810,7 @@ charts keeps the subsequent argument independent of their coefficients.
 The theorem `basisBound` quantifies over arbitrary bracket and action
 tables related to the computed ones by such linear maps, including real
 changes of basis over ℝ. It derives the triple, padding, nonzero vector
-and action hypotheses of [`simpleBound`](../../lib/metric_gap.w).
+and action hypotheses of [`simpleBound`](../../lib/discovery/metric_gap.w).
 `sourceBound` instantiates those maps with the discovered charts.
 
 **Representation theory.** The [sl₂ prelude](../../prelude/algebra/sl2.sat)
@@ -1903,7 +1903,7 @@ The solver identifies the diagram only after building the bracket.
 
 ## Decomposing the tensor square
 
-The [tensor solver](../../lib/tensor_discovery.w) starts from the action
+The [tensor solver](../../lib/discovery/tensor_discovery.w) starts from the action
 matrices on V. It groups the ordered tensors eᵢ ⊗ eⱼ by the sum of
 their torus weights. In each dominant weight space it solves the joint
 kernel of all simple raising operators. If the kernel is multidimensional,
@@ -1950,7 +1950,7 @@ and an identity matrix of evaluations on the matching highest seeds.
 ### Vector and mixed outputs
 
 When the exterior square admits maps back to V,
-[DETOUR](../../lib/construction_discovery.w) tries an alternating
+[DETOUR](../../lib/discovery/construction_discovery.w) tries an alternating
 equivariant map P as a bracket on V itself.
 The [traceless determinant](tensor_adjoint.sat) yields two copies of
 weight (1,1). The benchmark checks the recovered maps against ordinary
@@ -1969,7 +1969,7 @@ benchmark maps inputs and outputs back to matrices, the factors −1/6
 and 1/10 in the formulas above become 1/3 and −1/5. This checks the
 two projections through a nontrivial change of basis.
 
-For a single alternating adjoint projection A, the [mixed search](../../lib/vector_discovery.w)
+For a single alternating adjoint projection A, the [mixed search](../../lib/discovery/vector_discovery.w)
 also tries a bracket on 𝔤 ⊕ V with [x,y] = t A(x,y) + P(x,y) on V.
 After normalizing the vector coefficient to one, the two Jacobi
 conditions for nonzero t are
@@ -1999,7 +1999,7 @@ increasing triple of module basis vectors, it imposes both equations
 Σ cyclic C(B(x,y),z) = 0.
 ```
 
-The [coefficient solver](../../lib/vector_discovery.w) eliminates
+The [coefficient solver](../../lib/discovery/vector_discovery.w) eliminates
 quadratic products before linear terms. Each new linear relation also
 holds after multiplication by any coefficient. Adding those rows often
 determines all but one parameter. Scaling V acts by (B,C) ↦ (sB,s²C),

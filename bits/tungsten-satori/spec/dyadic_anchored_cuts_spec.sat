@@ -1,4 +1,4 @@
-import dyadic_anchored_cuts
+import dyadic.anchored_cuts
 
 -- A chain in scrambled order with one side complemented.
 -> actest.U (i x : ℕ) : Prop := if i = 0 then x < 2 else if i = 1 then 1 ≤ x else x < 4

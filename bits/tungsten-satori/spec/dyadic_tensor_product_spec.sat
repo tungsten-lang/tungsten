@@ -1,4 +1,4 @@
-import dyadic_tensor_product
+import dyadic.tensor_product
 
 -- A signed rectangular summand and a differently scaled right summand.
 -- The first two coordinates are sites, then column and row.

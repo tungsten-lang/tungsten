@@ -1,0 +1,43 @@
+-- A binary cross sample of 895 rows plus 18 signed column
+-- indices. Reconstruction uses no search over candidate blocks.
+import graph47.short_code
+
+-> g47.sample895 (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) (P Q : ℕ → ℕ) : Prop :=
+  g47.store 895 d R S Y ∧ g47.code895 (g47.unpack d R S Y) P Q
+
++ g47.sample895_iff : sqf.exists_at 47 ↔ ∃ d R S Y P Q, g47.sample895 d R S Y P Q
+  constructor
+  · intro e; obtain ⟨B,P,Q,F,h,g,t⟩ := g47.compress895 e
+    obtain ⟨d,R,S,Y,u,v⟩ := g47.store_family 895 F B _ h g
+    exact ⟨d,R,S,Y,P,Q,u,t _ v⟩
+  intro e; obtain ⟨d,R,S,Y,P,Q,h⟩ := e; exact g47.code895_iff.mpr ⟨g47.unpack d R S Y,P,Q,h.2⟩
+
++ g47.budget895 (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) (P Q : ℕ → ℕ)
+    (h : g47.sample895 d R S Y P Q) :
+    d ≤ 44 ∧ fcx.size 895 165 d R S ≤ 44704 ∧ ∀ i < 9, P i < 330 ∧ Q i < 330
+  have v := g47.store_bound 895 d R S Y h.1
+  have z : 44*(((895:ℕ):ℝ)+121) = 44704 := by decide
+  rw [z] at v; exact ⟨h.1.1,v,h.2.1⟩
+
++ g47.fields895 (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) (P Q : ℕ → ℕ)
+    (h : g47.sample895 d R S Y P Q) :
+    d < 2^6 ∧ (∀ i < d, R i < 2^10 ∧ S i < 2^8) ∧ (∀ i < 9, P i < 2^9 ∧ Q i < 2^9) ∧
+    6+(d:ℝ)*(10+8)+18*9+fcx.size 895 165 d R S ≤ 45664
+  obtain ⟨a,b,t⟩ := g47.budget895 d R S Y P Q h
+  have v : (d:ℝ) ≤ 44
+    rw [←cast_le.real] at a
+    have e : ((44:ℕ):ℝ) = 44 := by decide
+    rw [e] at a; exact a
+  have z : 44 < 2^6 ∧ 895 < 2^10 ∧ 165 < 2^8 ∧ 330 < 2^9 := by decide
+  refine ⟨by omega,?_,?_,by linarith⟩
+  · intro i hi; obtain ⟨x,y,_⟩ := h.1.2.1 i hi; exact ⟨by omega,by omega⟩
+  intro i hi; obtain ⟨x,y⟩ := t i hi; exact ⟨by omega,by omega⟩
+
++ g47.restore895 (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) (P Q : ℕ → ℕ)
+    (h : g47.sample895 d R S Y P Q) :
+    ∃ D E, g47.table 960 D E ∧ g47.prefix 913 (g47.grow (g47.unpack d R S Y) P Q) g47.labels D E ∧
+      ∀ i < 895, ∀ j < 165, fcx.selected d R S i j → D (g47.keep i) j = Y i j
+  obtain ⟨D,E,g,p⟩ := g47.restore913 _ h.2.2
+  refine ⟨D,E,(g47.table_of _ _ _ h.2.2.1 g).1,p,?_⟩
+  intro i hi j hj e
+  rw [(p _ (g47.keep_inj.bound i hi)).1,g47.retained _ P Q i hi,g47.unpack,fcx.exact 895 165 _ R S d h.1.2.1 i hi j hj e,g47.centered]; ring

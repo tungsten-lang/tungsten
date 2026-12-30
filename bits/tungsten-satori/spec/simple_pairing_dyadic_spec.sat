@@ -1,4 +1,4 @@
-import simple_pairing_dyadic
+import simple.pairing_dyadic
 
 + twd.half : fpar.dyadic (1/2)
   exact ⟨1,1,by decide⟩

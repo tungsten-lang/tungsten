@@ -1,4 +1,4 @@
-import finite_projector_obstruction
+import finite.projector_obstruction
 
 + svt.upper (x z : ℝ) (h : 0 ≤ x ∧ x ≤ 3) :
     900*1632*10*x*z ≤ 202500*(z*z)+13*1632^2*25*x

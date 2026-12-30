@@ -1,0 +1,75 @@
+-- Lexicographic enumeration of distinct jointly attainable rates.
+-- All arities use the same search, including the arity-zero product
+-- constraint. Each certificate refines to one valuation for all scales.
+import lex_compare
+import dyadic.rate_count
+
+-> qp.enumerate (d : ℕ) (f : qp.Rule) : ℕ → ℕ → lx.Result :=
+  lx.plan qp.square (qp.constrained d f) (fun _ => qp.some d f)
+
++ qp.enumeration (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) :
+    lx.Enumeration (tf.verify qp.square (qp.constrained d f)) (qp.attained d s f) (qp.enumerate d f)
+  unfold qp.enumerate
+  have w := lx.plan_enumeration qp.square (qp.constrained d f) (fun _ => qp.some d f) (qp.projection d f)
+  exact lx.transport _ _ _ _ (qp.attained_at d s hs f) w
+
++ qp.enumerate_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) :
+    (∃ n m cs, qp.enumerate d f n m = lx_list cs) ↔ set.finite (qp.attained d s f)
+  exact lx.finite_iff _ _ _ (qp.enumeration d s hs f)
+
++ qp.enumerate_infinite (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) :
+    (∃ n m, qp.enumerate d f n m = lx_infinite) ↔ ¬set.finite (qp.attained d s f)
+  exact lx.infinite_iff _ _ _ (qp.enumeration d s hs f)
+
++ qp.enumerate_eventual (d : ℕ) (f : qp.Rule) :
+    ∃ j : ℕ, ∀ n m : ℕ, j ≤ n → j ≤ m → lx.done (qp.enumerate d f n m)
+  unfold qp.enumerate
+  exact lx.plan_eventual qp.square (qp.constrained d f) (fun _ => qp.some d f)
+
++ qp.enumerate_stable (d : ℕ) (f : qp.Rule) (n m k j : ℕ)
+    (a : lx.done (qp.enumerate d f n m)) (b : lx.done (qp.enumerate d f k j)) :
+    qp.enumerate d f n m = qp.enumerate d f k j
+  exact lx.agree _ _ _ (qp.enumeration d 1 (by decide) f) n m k j a b
+
++ qp.enumerate_count (d : ℕ) (f : qp.Rule) (n m k : ℕ)
+    (i : lx.done (qp.enumerate d f n m)) (j : fc.done (qp.count d f k)) :
+    lx.count (qp.enumerate d f n m) = qp.count d f k
+  have e := qp.enumeration d 1 (by decide) f
+  exact lx.compare _ _ _ _ (e.sound n m) (qp.count_ok d 1 (by decide) f k) i j
+
+-> qp.select (d : ℕ) (f : qp.Rule) (i n m : ℕ) : lx.Lookup :=
+  lx.select i (qp.enumerate d f n m)
+
++ qp.select_hit (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) (i n m : ℕ) (c : tf.Point)
+    (k : qp.select d f i n m = lx_hit c) :
+    qp.verify d f c ∧ ∃ z, lx.names c z ∧ lx.rank (qp.attained d s f) i z
+  unfold qp.verify; unfold qp.select at k
+  exact lx.hit _ _ _ ((qp.enumeration d s hs f).sound n m) i c k
+
++ qp.select_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule)
+    (i : ℕ) (z : ℝ × ℝ) (p : set.finite (qp.attained d s f)) :
+    (∃ n m c, qp.select d f i n m = lx_hit c ∧ lx.names c z) ↔ lx.rank (qp.attained d s f) i z
+  unfold qp.select; exact lx.named_iff _ _ _ (qp.enumeration d s hs f) p i z
+
++ qp.select_finite (d : ℕ) (f : qp.Rule) (k : ℕ) (t : ℝ) (w : qp.count d f k = fc_exact t) (i : ℕ) :
+    (∃ n m c, qp.select d f i n m = lx_hit c) ↔ (i : ℝ) < t
+  have a := (qp.count_iff d 1 (by decide) f t).mp ⟨k,w⟩
+  unfold qp.select; exact lx.hit_iff _ _ _ (qp.enumeration d 1 (by decide) f) t a i
+
++ qp.select_end (d : ℕ) (f : qp.Rule) (k : ℕ) (t : ℝ) (w : qp.count d f k = fc_exact t) (i : ℕ) :
+    (∃ n m, qp.select d f i n m = lx_end) ↔ t ≤ (i : ℝ)
+  have a := (qp.count_iff d 1 (by decide) f t).mp ⟨k,w⟩
+  unfold qp.select; exact lx.end_iff _ _ _ (qp.enumeration d 1 (by decide) f) t a i
+
++ qp.selected (d : ℕ) (f : qp.Rule) (i n m : ℕ) (c : tf.Point)
+    (hit : qp.select d f i n m = lx_hit c) :
+    ∃ V, sc.Val db.new (db.newBelow d) V ∧ tf.Value c.a c.b (V db.ap) (V db.bp) ∧
+      ∀ s : ℝ, 0 < s → qp.points d s f (fun X => s*log (V X)) ∧
+        lx.rank (qp.attained d s f) i (V db.ap,V db.bp) ∧
+        ∀ g, qp.test c g ↔ qp.holds (fun X => s*log (V X)) g
+  have ok := (qp.select_hit d 1 (by decide) f i n m c hit).1
+  obtain ⟨V,v,b,w⟩ := qp.verified d f c ok
+  refine ⟨V,v,b,?_⟩; intro s hs
+  obtain ⟨p,u,t⟩ := w s hs
+  obtain ⟨z,g,r⟩ := (qp.select_hit d s hs f i n m c hit).2
+  refine ⟨⟨p,u⟩,?_,t⟩; rw [lx.unique c (V db.ap,V db.bp) z b g]; exact r

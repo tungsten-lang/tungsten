@@ -1,7 +1,7 @@
 -- Positive alphabet sizes, active projection, and graph certificates.
-import dyadic_alphabet_solver
-import dyadic_graph_alphabet_solver
-import dyadic_alphabet_extensions
+import dyadic.alphabet_solver
+import dyadic.graph_alphabet_solver
+import dyadic.alphabet_extensions
 
 -> tal.two (i : ℕ) : Prop := i = 0 ∨ i = 2 ∨ i = 9
 -> tal.three (i : ℕ) : Prop := i < 3

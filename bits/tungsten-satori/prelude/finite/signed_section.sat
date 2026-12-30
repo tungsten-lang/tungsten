@@ -1,0 +1,37 @@
+-- In the signed image, the part in the original range is
+-- precisely the image of the signed kernel.
+import finite.signed_slice
+
++ fvc.section (d : ℕ) (F G : α → ℕ → ℝ) (a : ℝ) (S : α → ℕ → ℝ)
+    (e : S = fvc.avg d F G a) (h : fhn.pair d F G) (b : a*a = 1)
+    (y : α) (r : fpl.inside d F (S y)) :
+    ∃ x, fva.side d F G a x ∧ ∀ z, finite_l2.dot d z (S y) = finite_l2.dot d z (F x)
+  obtain ⟨x,t⟩ := r
+  have q : ∀ z, fvc.dot d S y z = fvc.dot d S x z
+    intro z
+    rw [fvc.dot,finite_l2.dot_comm,t,finite_l2.dot_comm d (S z),e,(fvc.pair d F G a h b x z).1]
+  let w := fun i => S y i-S x i
+  have p : finite_l2.dot d w w = 0
+    rw [w_def,fpl.sub,finite_l2.dot_comm d (S y),finite_l2.dot_comm d (S x),fpl.sub,fpl.sub]
+    have f := q x; have g := q y; rw [fvc.dot] at f g; linarith
+  refine ⟨x,?_,t⟩; intro z
+  have l := flr.zero d z w (fsq.norm_zero d w p)
+  rw [finite_l2.dot_comm,w_def,fpl.sub,finite_l2.dot_comm d (S y),t,
+    finite_l2.dot_comm d z,e,fvc.left] at l
+  linarith
+
++ fvc.cut (d c : ℕ) (F G : α → ℕ → ℝ) (a : ℝ) (S : α → ℕ → ℝ)
+    (e : S = fvc.avg d F G a) (h : fhn.pair d F G) (b : a*a = 1) (o : fvc.onto d S)
+    (r : fcm.range d (c+1) F) (w : ℕ → ℝ) (u : finite_l2.dot d w w = 1)
+    (p : fpl.normal d F w) (q : fpl.normal d G w) :
+    ∃ U, ∀ z, fbi.orth d c U z → ∃ x, fva.side d F G a x ∧
+      ∀ v, finite_l2.dot d z (S v) = fvc.dot d S x v
+  obtain ⟨V,f⟩ := fvc.slice d c F r w u p
+  obtain ⟨P,g⟩ := choice.function (fun z x => ∀ y, finite_l2.dot d z (S y) = finite_l2.dot d (S x) (S y)) o
+  refine ⟨fun j => S (P (V j)),?_⟩; intro z t
+  have m : fbi.orth d c V (S (P z))
+    intro i hi; rw [g,finite_l2.dot_comm,←g z,finite_l2.dot_comm]; exact t i hi
+  have n : finite_l2.dot d w (S (P z)) = 0 := by rw [e,fvc.right,p (P z),q (P z)]; ring
+  obtain ⟨x,s,l⟩ := fvc.section d F G a S e h b (P z) (f _ n m)
+  refine ⟨x,s,?_⟩; intro v
+  rw [g z,finite_l2.dot_comm,l,finite_l2.dot_comm d (S v),fvc.dot,e,fvc.same d _ _ _ x s]

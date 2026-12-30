@@ -2,7 +2,7 @@
 -- The degree-three divisor {0,1,∞} at the rational point [a:c], with b=c-a.
 -- In reduced positive coordinates the finite multiplicities are vp(p,abc).
 import fermat_descent
-import finite_field
+import finite.field
 import modular.integer_log_radical
 import modular.truncated_place_heights
 

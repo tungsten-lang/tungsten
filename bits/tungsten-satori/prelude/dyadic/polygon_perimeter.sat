@@ -1,0 +1,63 @@
+-- Read a closed polygon on a prefix of the active sites.
+-- The excess over twice the price of its diagonal cannot
+-- decrease when one inserts the next vertex in the closing edge.
+import dyadic.local_perimeter
+
+-> dpg.next (n i : ℕ) : ℕ := if i+1 < n then i+1 else 0
+-> dpg.price (H : db.Old → ℝ) (n i : ℕ) : ℝ := dhx.edge H i (dpg.next n i)
+-> dpg.cost (H : db.Old → ℝ) (n : ℕ) : ℝ := du.cost H (fun i => i < n)
+-> dpg.slack (H : db.Old → ℝ) (n : ℕ) : ℝ :=
+  (∑ i < n, dpg.price H n i) - 2*dpg.cost H n
+
++ dpg.interior (H : db.Old → ℝ) (n i : ℕ) (a : i+1 < n) :
+    dpg.price H n i = dhx.edge H i (i+1)
+  rw [dpg.price,dpg.next,if_pos a]
+
++ dpg.close (H : db.Old → ℝ) (n : ℕ) : dpg.price H (n+1) n = dhx.edge H n 0
+  rw [dpg.price,dpg.next,if_neg (by omega)]
+
++ dpg.open (H : db.Old → ℝ) (n : ℕ) :
+    (∑ i < n+1, dpg.price H (n+1) i) = (∑ i < n, dhx.edge H i (i+1)) + dhx.edge H n 0
+  rw [sum_below_succ,dpg.close]
+  have e : (∑ i < n, dpg.price H (n+1) i) = ∑ i < n, dhx.edge H i (i+1)
+    apply sum_below.congr; intro i hi; exact dpg.interior H _ _ (by omega)
+  rw [e]
+
++ dpg.paste (d n : ℕ) (l : 0 < n) (a : n+1 < d+2)
+    (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    dpg.cost H (n+1+1) + dhx.edge H n 0 ≤ dpg.cost H (n+1) + du.cost H (dit.three 0 n (n+1))
+  have t := db.intersect_price d (fun i => i < n+1) (dit.three 0 n (n+1)) ⟨0,by omega,by omega,by left; rfl⟩ s H h
+  have u := du.congr d s H h (du.join (fun i => i < n+1) (dit.three 0 n (n+1))) (fun i => i < n+1+1)
+    (by intro i hi; unfold du.join; unfold dit.three; constructor <;> intro v <;> omega)
+  have v := du.congr d s H h (du.meet (fun i => i < n+1) (dit.three 0 n (n+1))) (dj.ends n 0)
+    (by intro i hi; unfold du.meet; unfold dit.three; unfold dj.ends; constructor <;> intro w <;> omega)
+  rw [u,v] at t; exact t
+
++ dpg.grow (d n : ℕ) (l : 0 < n) (a : n+1 < d+2)
+    (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    dpg.slack H (n+1) ≤ dpg.slack H (n+1+1)
+  have p := dpg.paste d n l a s H h
+  have t := db.three_perimeter d 0 n (n+1) (by omega) (by omega) a (by omega) (by omega) (by omega) s hs H h
+  rw [dhx.reverse d s H h 0 n,dhx.reverse d s H h 0 (n+1)] at t
+  unfold dpg.slack; rw [dpg.open H n,dpg.open H (n+1),sum_below_succ (n)]
+  linarith
+
++ dpg.two (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    dpg.slack H 2 = 0
+  have t := du.congr d s H h (fun i => i < 2) (dj.ends 0 1)
+    (by intro i hi; unfold dj.ends; constructor <;> intro w <;> omega)
+  have e : dpg.cost H 2 = dhx.edge H 0 1 := t
+  unfold dpg.slack; rw [e]
+  change (0+dhx.edge H 0 1+dhx.edge H 1 0)-2*dhx.edge H 0 1 = 0
+  rw [dhx.reverse d s H h 1 0]; ring
+
++ db.polygon_perimeter (d n : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    2 ≤ n → n ≤ d+2 → 2*dpg.cost H n ≤ ∑ i < n, dpg.price H n i
+  induction n with l a n ih l a
+  · omega
+  · rw [succ_eq_add_one.nat]
+    by_cases b : n = 1
+    · rw [b]; have t := dpg.two d s H h; unfold dpg.slack at t; linarith
+    · have t := dpg.grow d (n-1) (by omega) (by omega) s hs H h
+      have e : n-1+1 = n := by omega
+      rw [e] at t; unfold dpg.slack at t; linarith [ih (by omega) (by omega)]

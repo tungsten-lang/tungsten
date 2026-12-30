@@ -1,0 +1,64 @@
+-- Every fixed point below the top wire price extends strictly
+-- above the segment. No arity bound or lower scale is required.
+import dyadic.path_excess
+import dyadic.fiber_ceiling
+import dyadic.wire_interval
+
++ db.detour_extension (d : ℕ) (hd : 2 ≤ d) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    ∃ G, db.extension d s H G ∧
+      s*log 2-H db.wire ≤ ((d:ℝ)-1)*db.excess H G ∧
+      2*(s*log 2) ≤ (d:ℝ)*(G db.ap + G db.bp)
+  obtain ⟨i,hi,a,b⟩ := db.best_detour d hd s H h
+  obtain ⟨G,g,z,x,y⟩ := db.anchor_pair d i hi s hs H h
+  refine ⟨G,g,?_⟩
+  unfold db.excess; rw [x,y]; exact ⟨a,b⟩
+
++ db.above_unsaturated (d : ℕ) (s : ℝ) (H : db.Old → ℝ)
+    (h : spectral.Point (db.Odata d s) H) (w : H db.wire < s*log 2) :
+    ∃ G, db.extension d s H G ∧ H db.wire < G db.ap + G db.bp
+  have hd : 0 < d
+    by_contra bad; have e : d = 0 := by omega
+    rw [e] at h; linarith [db.wire_zero_arity s H h]
+  have hs : 0 < s
+    by_contra bad
+    have t := mul_le_mul_of_nonneg_right.real s 0 _ (by linarith) (log_nonneg 2 (by decide))
+    rw [zero_mul.real] at t; linarith [(db.wire_range d s H h).1]
+  by_cases up : d ≤ 2
+  · exact db.above_small_arity d (by omega) up s hs H h w
+  · obtain ⟨G,g,t,u⟩ := db.detour_extension d (by omega) s hs H h
+    refine ⟨G,g,?_⟩; by_contra bad
+    have p := (cast_le.real 1 d).mpr (by omega); rw [cast_one.real] at p
+    have a := mul_le_mul_of_nonneg_left.real (db.excess H G) 0 ((d:ℝ)-1) (by unfold db.excess; linarith) (by linarith)
+    rw [mul_zero.real] at a; linarith
+
++ db.segment_rigid (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (rigid : ∀ G, db.extension d s H G → G db.ap + G db.bp ≤ H db.wire) :
+    H db.wire = s*log 2
+  by_contra bad
+  obtain ⟨G,g,t⟩ := db.above_unsaturated d s H h (by linarith [(db.wire_range d s H h).2])
+  linarith [rigid G g]
+
++ db.detour_certificate (d : ℕ) (hd : 2 ≤ d) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (z : ℝ) (cap : db.relative d s H db.spokes db.ab z) :
+    s*log 2-H db.wire < ((d:ℝ)-1)*z
+  obtain ⟨G,g,t,u⟩ := db.detour_extension d hd s hs H h
+  have e := (db.relative_iff d s hs H db.spokes db.ab z).mp cap G g
+  rw [←db.excess_eq d s H G g] at e
+  have p := (cast_lt.real 1 d).mpr (by omega); rw [cast_one.real] at p
+  linarith [mul_lt_mul_of_pos_left.real _ _ ((d:ℝ)-1) e (by linarith)]
+
++ db.above_rate (d : ℕ) (V : db.Old → ℝ) (v : sc.Val db.old (db.oldBelow d) V) (low : V db.wire < 2) :
+    ∃ W, sc.Val db.new (db.newBelow d) W ∧ (∀ X, W (db.lift X) = V X) ∧ V db.wire < W db.ap * W db.bp
+  have h : spectral.Point (db.Odata d 1) (fun X => 1*log (V X)) := by exact sc.point db.old _ 1 (by decide) V v
+  have p := v.positive db.wire
+  have u := (log_lt_log _ 2 p (by decide)).mpr low
+  obtain ⟨G,g,l⟩ := db.above_unsaturated d 1 _ h (by linarith)
+  set W := fun X => spectral.value 1 (G X) with w
+  have t : sc.Val db.new (db.newBelow d) W := by rw [w]; exact sc.evaluate db.new (db.newBelow d) 1 (by decide) G g.1
+  refine ⟨W,t,?_,?_⟩
+  · intro X; rw [w,g.2,spectral.value_log 1 _ (by decide) (v.positive X)]
+  · have a := t.positive db.ap; have b := t.positive db.bp
+    apply (log_lt_log _ _ p (mul_pos.real _ _ a b)).mp
+    rw [log_mul _ _ a b,w]; linarith [spectral.log_value 1 (G db.ap) (by decide),spectral.log_value 1 (G db.bp) (by decide)]

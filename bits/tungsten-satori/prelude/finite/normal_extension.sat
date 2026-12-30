@@ -1,0 +1,60 @@
+-- Add one parameter to each map with a consistently oriented
+-- unit normal. This restores surjectivity and the same mixed laws.
+import finite.normal_orientation
+
+-> fhn.aug (F : α → ℕ → ℝ) (v : ℕ → ℝ) (x : α × ℝ) : ℕ → ℝ :=
+  fun i => F (fst x) i-snd x*v i
+
++ fhn.onto (d : ℕ) (F : α → ℕ → ℝ) (v : ℕ → ℝ) (p : fhn.normal d F v) :
+    fci.onto d (fhn.aug F v)
+  intro t; obtain ⟨x,h⟩ := p.2.2 t
+  refine ⟨(x,-finite_l2.dot d v t),?_⟩; intro i hi
+  have g := h (fp.unit i)
+  rw [fp.read d i _ hi,fp.read d i _ hi,fp.read d i _ hi] at g
+  change F x i-(-finite_l2.dot d v t)*v i = t i; linarith
+
++ fhn.eval (d : ℕ) (F : α → ℕ → ℝ) (v u : ℕ → ℝ) (x : α × ℝ) :
+    finite_l2.dot d (fhn.aug F v x) u =
+      finite_l2.dot d (F (fst x)) u-snd x*finite_l2.dot d v u
+  exact fp.subtract d (F (fst x)) v u (snd x)
+
++ fhn.expand (d : ℕ) (F G : α → ℕ → ℝ) (v w : ℕ → ℝ) (x y : α × ℝ) :
+    finite_l2.dot d (fhn.aug F v x) (fhn.aug G w y) =
+      finite_l2.dot d (F (fst x)) (G (fst y))-snd x*finite_l2.dot d v (G (fst y))-
+      snd y*finite_l2.dot d w (F (fst x))+snd x*snd y*finite_l2.dot d v w
+  rw [fhn.eval,finite_l2.dot_comm d (F (fst x)),fhn.eval,
+    finite_l2.dot_comm d v,fhn.eval,finite_l2.dot_comm d (G (fst y)) (F (fst x)),finite_l2.dot_comm d w v,
+    finite_l2.dot_comm d (G (fst y)) v]; ring
+
++ fhn.raised (d : ℕ) (F G : α → ℕ → ℝ) (v w : ℕ → ℝ)
+    (p : fhn.pair d F G) (a : fhn.normal d F v) (b : fhn.normal d G w)
+    (e : fhn.link d F G v w) : fhn.pair d (fhn.aug F v) (fhn.aug G w)
+  constructor
+  · intro x y
+    rw [fhn.expand,fhn.expand,p.1 (fst x) (fst y),a.1,b.1,a.2.1 (fst y),a.2.1 (fst x),
+      b.2.1 (fst y),b.2.1 (fst x)]
+  intro x y
+  rw [fhn.expand,fhn.expand,p.2 (fst x) (fst y),e (fst y),e (fst x),finite_l2.dot_comm d v w]
+
++ fhn.base (d : ℕ) (F : α → ℕ → ℝ) (v u : ℕ → ℝ) (x : α) :
+    finite_l2.dot d u (fhn.aug F v (x,0)) = finite_l2.dot d u (F x)
+  rw [finite_l2.dot_comm,fhn.eval,finite_l2.dot_comm d u (F x)]
+  change finite_l2.dot d (F x) u-0*finite_l2.dot d v u = finite_l2.dot d (F x) u
+  ring
+
++ fhn.signs (d n : ℕ) (L : ℕ → α → ℕ → ℝ) (A : ℕ → α) (t : fhn.tests d n L A)
+    (N : ∀ i < n, ∃ v, fhn.normal d (L i) v) (o : 0 < n)
+    (e : ℕ → ℝ) (p : finite_l2.dot d e e ≠ 0) :
+    ∃ w, finite_l2.dot d w e = 1 ∧ ∀ i < n, ∃ s, s*s = 1 ∧ fci.sign d (L 0) (L i) w s
+  obtain ⟨U,g,h⟩ := fhn.family d n L A t N
+  let K := fun i => fhn.aug (L i) (U i)
+  have r : ∀ i < n, ∀ j < n, fhn.pair d (K i) (K j)
+    intro i hi j hj; rw [K_def]; exact fhn.raised d _ _ _ _ (t.1 i hi j hj) (g i hi) (g j hj) (h i hi j hj)
+  have y : fci.action d n (K 0) K
+    exact ⟨by intro i hi; exact (r i hi 0 o).2,by intro i hi; exact (r i hi 0 o).1,
+      by intro i hi j hj; exact (r i hi j hj).2⟩
+  have q : fci.onto d (K 0) := by rw [K_def]; exact fhn.onto d _ _ (g 0 o)
+  obtain ⟨w,l,b⟩ := fci.normalize d n (K 0) K q y e p
+  refine ⟨w,l,?_⟩; intro i hi; obtain ⟨s,a,f⟩ := b i hi
+  refine ⟨s,a,?_⟩; intro x
+  have z := f (x,0); rw [K_def,fhn.base,fhn.base] at z; exact z

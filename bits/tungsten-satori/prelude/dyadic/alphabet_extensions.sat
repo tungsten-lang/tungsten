@@ -1,0 +1,64 @@
+-- Rotate the three chosen old sites back to ap, bp and ab.
+-- The upper bound holds on the whole extension fiber.
+import dyadic.alphabet_triangle
+import dyadic.sum_extensions
+
++ db.triangle_rate_cap_at (L U : ℕ) (f : dal.batch L U) (d : ℕ) (s x y z : ℝ) (t : db.triangle d s x y z) :
+    (L:ℝ)*(x+y+z) ≤ (U:ℝ)*(s*log 2)
+  obtain ⟨G,g,a,b,c⟩ := t
+  let v := fun i : ℕ => d+1+1-i
+  have p : ∀ i < 3, v i < d+1+2 := by intro i hi; rw [v_def]; omega
+  have q : five.Distinct 3 v
+    intro i hi j hj e; rw [v_def] at e; omega
+  have h := db.rotate_point d s G g
+  have w := db.triangle_rate L U f (d+1) (by omega) v p q s _ h
+  have i : v 0 = d+1+1 := by rw [v_def]; omega
+  have j : v 1 = d+1 := by rw [v_def]; omega
+  have k : v 2 = d := by rw [v_def]; omega
+  rw [i,j,k,dhx.wire (d+1) s _ h,dhx.armA (d+1) s _ h d (by omega),dhx.armB (d+1) s _ h d (by omega)] at w
+  rw [db.rotated_price d s G g,db.rotated_ac d s G g,db.rotated_bc d s G g,a,b,c] at w
+  exact w
+
++ db.extension_rate_cap (L U : ℕ) (f : dal.batch L U) (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (G : db.New → ℝ) (g : db.extension d s H G) :
+    (L:ℝ)*(G db.ap + G db.bp + H db.wire) ≤ (U:ℝ)*(s*log 2)
+  exact db.triangle_rate_cap_at L U f d s (G db.ap) (G db.bp) (H db.wire) ⟨G,g.1,rfl,rfl,g.2 db.wire⟩
+
++ db.rate_ceiling (L U : ℕ) (f : dal.batch L U) (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (p : spectral.Point (db.Odata d s) H) :
+    ∃ G, db.extension d s H G ∧ 0 ≤ db.excess H G ∧ (L:ℝ)*db.excess H G ≤ (U:ℝ)*(s*log 2) - 2*(L:ℝ)*H db.wire ∧
+      (∀ F, db.extension d s H F → db.excess H F ≤ db.excess H G) ∧
+      (0 < s → ∀ z : ℝ, db.relative d s H db.spokes db.ab z ↔ db.excess H G < z)
+  obtain ⟨G,g,l,u,m,r⟩ := db.excess_ceiling d s H p
+  refine ⟨G,g,l,?_,m,r⟩; unfold db.excess; linarith [db.extension_rate_cap L U f d s H G g]
+
++ db.triangle_rate_batch (L U : ℕ) (f : dal.batch L U) (d : ℕ) :
+    db.newBelow d (seg.power db.new db.triangle_product L) (seg.power db.new (sc.num db.new 2) U)
+  apply (db.duality_new d 1 (by decide) _ _).mpr; intro G g
+  have pow := seg.power_price (db.Ndata d 1) 1 db.new (db.fixed db.new (db.newBelow d) 1) G g
+  have u : G (sc.num db.new 2) = log 2
+    have r := dnet.num d G g 2 (by decide)
+    have a : ((2:ℕ):ℝ) = 2 := by decide
+    rw [a] at r; exact r
+  rw [pow,pow,db.triangle_price d 1 G g,u]
+  have w := db.triangle_rate_cap_at L U f d 1 (G db.ap) (G db.bp) (G db.ab) ⟨G,g,rfl,rfl,rfl⟩
+  linarith
+
+
++ db.alphabet_batch (d : ℕ) :
+    db.newBelow d (seg.power db.new db.triangle_product 31) (seg.power db.new (sc.num db.new 2) 79)
+  exact db.triangle_rate_batch 31 79 db.triangle_seventy_nine d
+
++ db.alphabet_cap (d : ℕ) (s x y z : ℝ) (t : db.triangle d s x y z) :
+    31*(x+y+z) ≤ 79*(s*log 2)
+  have h := db.triangle_rate_cap_at 31 79 db.triangle_seventy_nine d s x y z t
+  have a : ((31:ℕ):ℝ) = 31 := by decide
+  have b : ((79:ℕ):ℝ) = 79 := by decide
+  rw [a,b] at h; exact h
+
++ db.alphabet_ceiling (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (p : spectral.Point (db.Odata d s) H) :
+    ∃ G, db.extension d s H G ∧ 0 ≤ db.excess H G ∧ 31*db.excess H G ≤ 79*(s*log 2) - 62*H db.wire ∧
+      (∀ F, db.extension d s H F → db.excess H F ≤ db.excess H G) ∧
+      (0 < s → ∀ z : ℝ, db.relative d s H db.spokes db.ab z ↔ db.excess H G < z)
+  obtain ⟨G,g,l,u,m,r⟩ := db.rate_ceiling 31 79 db.triangle_seventy_nine d s H p
+  have a : ((31:ℕ):ℝ) = 31 := by decide
+  have b : ((79:ℕ):ℝ) = 79 := by decide
+  rw [a,b] at u; exact ⟨G,g,l,by linarith,m,r⟩

@@ -1,0 +1,49 @@
+-- Build an arbitrary list of coordinates between two pinned
+-- endpoints. No monotonicity or distinctness of the list is needed.
+import dyadic.line_insertion
+import dyadic.cut_point
+
+-> dlin.box (n : ℕ) (L : ℝ) (t : ℕ → ℝ) : Prop := ∀ i < n, 0 ≤ t i ∧ t i ≤ L
+
+-> dlin.exists (d : ℕ) (s : ℝ) (t : ℕ → ℝ) : Prop :=
+  ∃ H, spectral.Point (db.Odata d s) H ∧ dlin.chart (d+2) t H
+
++ dlin.start (s : ℝ) (hs : 0 < s) (t : ℕ → ℝ) (a : t 0 = 0) (b : t 1 = s*log 2) :
+    dlin.exists 0 s t
+  obtain ⟨H,h,c⟩ := db.cut_point 0 (fun i => i = 1) s hs ⟨1,by decide,by rfl⟩ ⟨0,by decide,by decide⟩
+  refine ⟨H,h,?_⟩; intro i hi j hj u
+  by_cases q : i = j
+  · have e : dhx.edge H i i = 0 := dj.loop_price 0 i hi s H h
+    rw [←q,e]; ring
+  by_cases z : i = 0
+  · have r : j = 1 := by omega
+    rw [z,r,dhx.edge,c (dj.ends 0 1) (by decide),if_pos (by decide),a,b]; ring
+  have r : j = 0 := by omega
+  have l : i = 1 := by omega
+  rw [l,r] at u; linarith [mul_pos.real s _ hs (log_pos 2 (by decide))]
+
++ dlin.insert (d : ℕ) (s : ℝ) (t : ℕ → ℝ) (p : dlin.exists d s t)
+    (a b : ℕ) (ha : a < d+2) (hb : b < d+2) (w : t a < t b)
+    (l : t a ≤ t (d+2)) (r : t (d+2) ≤ t b) (gap : ∀ i < d+2, t i ≤ t a ∨ t b ≤ t i) :
+    dlin.exists (d+1) s t
+  obtain ⟨H,h,c⟩ := p
+  have ne : a ≠ b := by intro z; rw [z] at w; linarith
+  have e := c a ha b hb (by linarith)
+  obtain ⟨F,f,u,v,q⟩ := db.site_insertion d a b ha hb ne s H h (t (d+2)-t a) (t b-t (d+2))
+    (by linarith) (by linarith) (by linarith)
+  refine ⟨F,f,?_⟩
+  have t0 : dlin.chart (d+2) t F
+    intro i hi j hj g
+    have active : ∀ k, dj.ends i j k → k < d+2 := by intro k hk; unfold dj.ends at hk; omega
+    unfold dhx.edge; rw [q _ active]; exact c i hi j hj g
+  exact dlin.extend d s t F f t0 a b ha hb l r u v gap
+
++ dlin.pinned (d : ℕ) (s : ℝ) (hs : 0 < s) (t : ℕ → ℝ) (a : t 0 = 0) (b : t 1 = s*log 2) :
+    dlin.box (d+2) (s*log 2) t → dlin.exists d s t
+  induction d with p d ih p
+  · exact dlin.start s hs t a b
+  have f : dlin.box (d+2) (s*log 2) t := by intro i hi; exact p i (by omega)
+  have e := p (d+2) (by omega)
+  obtain ⟨i,hi,j,hj,w,l,r,gap⟩ := fpo.gap (d+2) t _ _ (mul_pos.real s _ hs (log_pos 2 (by decide)))
+    e.1 e.2 ⟨0,by omega,a⟩ ⟨1,by omega,b⟩
+  exact dlin.insert d s t (ih f) i j hi hj w l r gap

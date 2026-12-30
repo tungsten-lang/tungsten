@@ -1,0 +1,32 @@
+-- Refuting the negation proves validity. Refuting a symmetric
+-- difference proves substitution under arbitrary common restrictions.
+import log.monomial_class
+
++ mlp.law (d : ℕ) (f : qp.Rule) (k : mlp.ready f) (s : ℝ) (i : 0 < s) :
+    (∃ ws, mlp.reject d (qp_not f) pg_some ws) ↔
+      ∀ H, spectral.Point (db.Ndata d s) H → qp.holds H f
+  have e : mlp.ready (qp_not f) := by simp only [mlp.ready,k]
+  rw [mlp.refutable d _ e,←mlp.valid_iff d f s i]; rfl
+
++ mlp.all_law (f : qp.Rule) (k : mlp.ready f) :
+    (∃ ws, mlp.reject 1 (qp_not f) pg_some ws) ↔
+      ∀ d : ℕ, ∀ s : ℝ, 0 < s → ∀ H, spectral.Point (db.Ndata d s) H → qp.holds H f
+  have e : mlp.ready (qp_not f) := by simp only [mlp.ready,k]
+  rw [mlp.refutable 1 _ e,←mlp.universal]; rfl
+
++ mlp.equivalent (d : ℕ) (f g : qp.Rule) (a : mlp.ready f) (b : mlp.ready g) (t : pg.Test) :
+    (∃ ws, mlp.reject d (qp.changed f g) t ws) ↔ qp.agrees d f g t
+  rw [mlp.refutable d _ (mlp.ready_change f g a b),←mr.agrees_iff,←mlp.agrees_iff]; rfl
+
++ mlp.rewrite_all (f g : qp.Rule) (a : mlp.ready f) (b : mlp.ready g) (t : pg.Test) :
+    (∃ ws, mlp.reject 1 (qp.changed f g) t ws) ↔
+      ∀ d h, mlp.rule d (qp_and h f) t ↔ mlp.rule d (qp_and h g) t
+  rw [mlp.refutable 1 _ (mlp.ready_change f g a b),←mlp.substitute_all]; rfl
+
++ mlp.absent (f : qp.Rule) (k : mlp.ready f) (t : pg.Test) :
+    (∃ ws, mlp.reject 1 f t ws) ↔ ¬pg.large (fun z => ∃ d, qp.simultaneous d f z) t
+  rw [mlp.refutable 1 f k,mlp.combined]
+
++ mlp.not_common (f : qp.Rule) (k : mlp.ready f) (t : pg.Test) :
+    (∃ ws, mlp.reject 0 f t ws) ↔ ¬pg.large (fun z => ∀ d, qp.simultaneous d f z) t
+  rw [mlp.refutable 0 f k,mlp.common]

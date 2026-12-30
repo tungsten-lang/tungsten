@@ -1,6 +1,6 @@
 -- A matrix proportional to a nonzero wedge has every column
 -- in any common kernel containing the two factors.
-import finite_kernel_vectors
+import finite.kernel_vectors
 import alternating_simple_columns
 
 -> alt.wedge (k : ℕ) (V : ℕ → ℕ → ℝ) (x : ℝ) (w z : ℕ → ℝ) : Prop :=

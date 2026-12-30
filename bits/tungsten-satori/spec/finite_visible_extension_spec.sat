@@ -1,4 +1,4 @@
-import finite_visible_extension
+import finite.visible_extension
 
 + jnx.seed (d : ℕ) (S : α → ℕ → ℝ) (H : α → (ℕ → ℝ) → ℕ → ℝ)
     (h : fjb.laws d S H) (E : α → Prop) (t : ∀ x, E x → fjb.center d H x)

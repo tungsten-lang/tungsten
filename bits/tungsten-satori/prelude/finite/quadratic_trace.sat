@@ -1,0 +1,40 @@
+-- The squared row lengths of the scaled projection add up
+-- to 75 times the square of the scale.
+import finite.quadratic_rows
+
++ fsv.length (k n : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (Q : ℕ → ℕ → ℝ)
+    (q : fp.proj k Q) (r : smq.tr k Q = 34)
+    (x : ℕ → ℝ) (w : ℝ) (l : finite_l2.dot k x x+w = 7)
+    (p : smq.inner k Q (smq.dyad x) = 0)
+    (D : ℕ → ℕ → ℝ) (v : D = fsv.lift Q w x)
+    (h : fsv.synth k n T (fsv.row k T D) (stq.mix 1632 (48*w) (smq.dyad x) Q))
+    (b : (∑ j < n, fsv.row k T D j) = 1632) :
+    finite_l2.dot n (fsv.row k T D) (fsv.row k T D) = 1632*(34*(7-w)^2+w*w-34)
+  have e : ∀ j < n, fsv.row k T D j*fsv.row k T D j =
+      fsv.row k T D j*smq.inner k D (T j)-fsv.row k T D j*34
+    intro j hj; rw [fsv.row]; ring
+  have a : finite_l2.dot k x x = 7-w := by linarith
+  rw [finite_l2.dot,sum_below.congr _ _ n e,sum_sub.real,sum_mul_const.real,b,
+    fsv.pair k n T _ _ h,v,fsv.lift,stq.bilinear,smq.dyad_inner,a,smq.swap k _ Q,p,fov.tr k Q q,r]; ring
+
++ fsv.cost (n : ℕ) (l : (n:ℝ) = 1111) (w : ℕ → ℝ)
+    (a : (∑ i < n, w i) = 5712) (b : (∑ i < n, w i*w i) = 29376)
+    (Z : ℕ → ℕ → ℝ)
+    (h : ∀ i < n, finite_l2.dot n (Z i) (Z i) = 1632*(34*(7-w i)^2+w i*w i-34)) :
+    smq.inner n Z Z = 1632^2*75
+  have e : ∀ i < n, finite_l2.dot n (Z i) (Z i) = 1632*((35*(w i*w i)-476*w i)+1632)
+    intro i hi; rw [h i hi]; ring
+  rw [smq.inner,sum_below.congr _ _ n e,sum_const_mul.real,sum_add.real,sum_sub.real,
+    sum_const_mul.real,sum_const_mul.real,sum_const.real,a,b,l]; ring
+
++ fsv.scale (k : ℕ) (H P : ℕ → ℕ → ℝ) (p : fp.proj k P)
+    (s : smq.inner k (fsv.err H P) (fsv.err H P) = 393)
+    (x : ℕ → ℝ) (w : ℝ) (u : fov.fix k P x) (v : finite_l2.dot k x x+w = 7)
+    (a : smq.inner k H (smq.dyad x) = 17) : 18 ≤ 5*w ∧ 5*w ≤ 29
+  have e := ftr.cauchy k (smq.dyad x) (fsv.err H P)
+  rw [s,smq.dyad_inner,fsv.err,stq.linear,smq.swap k _ H,a,smq.swap k _ P,stq.quadratic,
+    fsv.fixed k P x u] at e
+  have f := fp.norm k x
+  have l : 26*finite_l2.dot k x x ≤ 85 := by nlinarith
+  have r : 85 ≤ 66*finite_l2.dot k x x := by nlinarith
+  constructor; linarith; linarith

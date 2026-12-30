@@ -1,5 +1,5 @@
-import dyadic_cycle_size
-import dyadic_power_graph
+import dyadic.cycle_size
+import dyadic.power_graph
 
 -> cts.x : sc.Expr := sc_arg 0
 -> cts.y : sc.Expr := sc_arg 1

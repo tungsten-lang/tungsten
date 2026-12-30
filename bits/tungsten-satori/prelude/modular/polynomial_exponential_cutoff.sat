@@ -1,7 +1,7 @@
 -- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
 -- A uniform explicit cutoff for k^d ≤ p^k. The tangent
 -- at 4(d+1) avoids summing the exponential series.
-import log_convex
+import log.convex
 import realx
 
 + ux.log (p k d : ℝ) (hp : 2≤p) (hk : 1≤k) (hd : 0≤d)

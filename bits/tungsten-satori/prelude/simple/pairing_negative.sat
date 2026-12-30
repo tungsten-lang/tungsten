@@ -1,0 +1,42 @@
+-- If every diagonal magnitude is below one, use the positive
+-- weights 1/(1-S_ii^2). Their sum is at least the number of rows.
+import finite.mixed_weighted_rank
+import simple.weighted_span
+import frame_pairing_rational
+
++ fwg.negative (k n : ℕ) (A B : ℕ → ℕ → ℝ) (h : spn.frame k n A B)
+    (p : ∀ i < n, spn.gap k A B i < 0) (a : 1 < n) :
+    ∃ z c, fwg.data k n A B z (-1) c ∧ 0 < c
+  let z := fun i => sqrt (1/(-spn.gap k A B i))
+  have g : ∀ i < n, spn.gap k A B i*(z i)^2 = -1
+    intro i hi
+    have t := div_pos.real 1 (-spn.gap k A B i) (by decide) (by linarith [p i hi])
+    rw [z_def,pow_two.real,(sqrt_spec _ (by linarith)).2]
+    linarith [mul_div_cancel.real 1 (-spn.gap k A B i) (by linarith [p i hi])]
+  refine ⟨z,-1+(∑ i < n, (z i)^2),⟨h,g,by rfl⟩,?_⟩
+  have f : (∑ i < n, (1:ℝ)) ≤ ∑ i < n, (z i)^2
+    apply sum_le.real; intro i hi; have v := g i hi
+    unfold spn.gap at v
+    have b := mul_nonneg.real ((finite_l2.dot k (A i) (B i))^2) ((z i)^2) (by nlinarith) (by nlinarith)
+    linarith
+  have u := (cast_lt.real _ _).mpr a
+  rw [cast_one.real] at u
+  rw [sum_const.real] at f; linarith
+
++ spn.above (k n : ℕ) (s : 2 < k) (y : 2*n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
+    (h : spn.frame k n A B) : ∃ i < n, 0 < spn.gap k A B i
+  by_contra bad
+  have f : ∀ i < n, spn.gap k A B i < 0
+    intro i hi; by_contra u
+    have b : ¬0 < spn.gap k A B i := by intro q; exact bad ⟨i,hi,q⟩
+    exact spn.nonzero k n A B h i hi (by linarith)
+  obtain ⟨z,c,g,a⟩ := fwg.negative k n A B h f (fsg.large k n (by omega) y)
+  have w := fwg.contract k n y A B z (-1) c (-c/2) g (by ring) (by linarith)
+  have t := fwg.reverse k n A B z (-1) c g
+  have u : ∀ v, ∃ b, mxf.pre k n (fwg.rows A z) v b
+    intro v; exact fwg.lift k n (by omega) y B A z (-1) c t (by decide) v
+  have d : ∀ v i, i < k → v i ≠ 0 → fop.form k n (fwg.rows A z) v v ≠ 0
+    intro v i hi q; exact fwg.strict k n (by omega) y B A z (-1) c t (by decide) v i hi q
+  have e := fwg.rank k n _ B _ c (-c/2) w a (by linarith) u d
+  have m := mul_le_mul_left.nat k 3 k (by omega)
+  linarith

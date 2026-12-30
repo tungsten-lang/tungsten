@@ -1,4 +1,4 @@
-import dyadic_comparison
+import dyadic.comparison
 
 -- A model where points exist. Code the positive natural n+1 by n.
 -> cmp_test.B : seg.Ops ℕ := seg.Ops.mk 0 (fun x y => x*y+x+y) (fun x y => x+y+1)

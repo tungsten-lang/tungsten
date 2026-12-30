@@ -1,6 +1,6 @@
 -- A geometric mean lower bound on each input is preserved by
 -- all positive semiring expressions, at arbitrary finite arity.
-import finite_log_mean
+import finite.log_mean
 import expression_fractions
 
 + sc.finite_log_mean (n : ℕ) (hn : 0 < n) (A : ℕ → ℕ → ℝ) (T : ℕ → ℝ)

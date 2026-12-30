@@ -1,4 +1,4 @@
-import graph47_unique_completion
+import graph47.unique_completion
 
 + tfm.gap (B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (p : g47.table 959 B C) :
     ∃ c, c ≠ 0 ∧ g47.count 959 C c = 319

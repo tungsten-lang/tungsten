@@ -1,0 +1,71 @@
+-- A cache holds replayable contradictions. Keep the cuts with
+-- weaker requirements, since they can block more branches.
+import log.learn_cut
+
++ lcf.filter_mem (p : α → Prop) (xs : list α) (x : α) :
+    x ∈ filter p xs ↔ x ∈ xs ∧ p x
+  induction xs with a xs ih
+  · constructor
+    · intro h; exact False.elim h
+    · intro h; exact h.1
+  · by_cases h : p a
+    · simp only [filter,if_pos h,mem_cons,ih]; constructor
+      · intro k; obtain m | m := k
+        · rw [m]; exact ⟨by left; rfl,h⟩
+        · tauto
+      · tauto
+    · simp only [filter,if_neg h,mem_cons,ih]
+      have k : x = a → ¬p x := by intro e; rw [e]; exact h
+      tauto
+
++ lcf.filter_all (p q : α → Prop) (xs : list α) :
+    all p (filter q xs) ↔ ∀ x ∈ xs, q x → p x
+  rw [list.all_iff]; simp only [lcf.filter_mem]
+  constructor
+  · intro h x m k; exact h x ⟨m,k⟩
+  · intro h x k; exact h x k.1 k.2
+
+-> lcf.load (cs : list lcf.Cut) : list lcf.Cut := filter lcf.check cs
+
++ lcf.load_ok (cs : list lcf.Cut) : all lcf.check (lcf.load cs)
+  rw [lcf.load,lcf.filter_all]; intro w h k; exact k
+
++ lcf.load_iff (rs : list fme.Row) (cs : list lcf.Cut) :
+    lcf.hit rs (lcf.load cs) ↔ ∃ w, w ∈ cs ∧ lcf.check w ∧ lcf.entails rs w.rows
+  rw [lcf.hit,lcf.any,lcf.load]; simp only [lcf.filter_mem]
+  constructor
+  · intro h; obtain ⟨w,m,k⟩ := h; exact ⟨w,m.1,m.2,k⟩
+  · intro h; obtain ⟨w,m,c,k⟩ := h; exact ⟨w,⟨m,c⟩,k⟩
+
+-> lcf.trim (w : lcf.Cut) (cs : list lcf.Cut) : list lcf.Cut :=
+  filter (fun u => ¬lcf.entails (lcf.Cut.rows u) w.rows) cs
+
+-> lcf.add (w : lcf.Cut) (cs : list lcf.Cut) : list lcf.Cut :=
+  if lcf.hit w.rows cs then cs else w :: lcf.trim w cs
+
++ lcf.add_ok (w : lcf.Cut) (cs : list lcf.Cut) (k : lcf.check w) (v : all lcf.check cs) :
+    all lcf.check (lcf.add w cs)
+  unfold lcf.add; by_cases h : lcf.hit w.rows cs
+  · rw [if_pos h]; exact v
+  · rw [if_neg h]; apply list.all_cons _ _ _ k
+    rw [lcf.trim,lcf.filter_all]; intro u m i; exact list.all_mem _ _ u m v
+
++ lcf.trim_at (rs : list fme.Row) (w : lcf.Cut) (cs : list lcf.Cut)
+    (h : ¬lcf.entails rs w.rows) : lcf.hit rs (lcf.trim w cs) ↔ lcf.hit rs cs
+  simp only [lcf.hit,lcf.any,lcf.trim,lcf.filter_mem]
+  constructor
+  · intro k; obtain ⟨u,m,e⟩ := k; exact ⟨u,m.1,e⟩
+  · intro k; obtain ⟨u,m,e⟩ := k
+    exact ⟨u,⟨m,by intro j; exact h (lcf.chain _ _ _ e j)⟩,e⟩
+
++ lcf.add_at (rs : list fme.Row) (w : lcf.Cut) (cs : list lcf.Cut) :
+    lcf.hit rs (lcf.add w cs) ↔ lcf.entails rs w.rows ∨ lcf.hit rs cs
+  unfold lcf.add; by_cases k : lcf.hit w.rows cs
+  · have f : lcf.entails rs w.rows → lcf.hit rs cs
+      intro e; exact lcf.strengthen _ _ _ e k
+    rw [if_pos k]; tauto
+  · rw [if_neg k]
+    change (lcf.entails rs w.rows ∨ lcf.hit rs (lcf.trim w cs)) ↔ lcf.entails rs w.rows ∨ lcf.hit rs cs
+    by_cases h : lcf.entails rs w.rows
+    · tauto
+    · rw [lcf.trim_at _ _ _ h]

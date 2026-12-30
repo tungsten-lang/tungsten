@@ -1,0 +1,100 @@
+-- Zero-based order statistics. A point has a finite index if
+-- exactly that many members precede it, even for an infinite set.
+import finite.count_algebra
+
+-> fc.before (P : ℝ → Prop) (x y : ℝ) : Prop := P y ∧ y < x
+-> fc.ranked (P : ℝ → Prop) (i : ℕ) (x : ℝ) : Prop := P x ∧ fc.size (fc.before P x) (i : ℝ)
+
++ fc.rank_lt (P : ℝ → Prop) (i j : ℕ) (x y : ℝ) (a : fc.ranked P i x)
+    (b : fc.ranked P j y) (lt : x < y) : i < j
+  have sub : ∀ t, fc.before P x t → fc.before P y t
+    intro t w; exact ⟨w.1,by linarith [w.2]⟩
+  have k := fc.mono _ _ _ _ b.2 a.2 sub
+  have neq : (j : ℝ) ≠ (i : ℝ)
+    intro e; have w := (fc.equal_iff _ _ _ _ b.2 a.2 sub).mp e x ⟨a.1,lt⟩
+    linarith [w.2]
+  apply (cast_lt.real i j).mp; linarith
+
++ fc.rank_unique (P : ℝ → Prop) (i : ℕ) (x y : ℝ) (a : fc.ranked P i x)
+    (b : fc.ranked P i y) : x = y
+  by_cases u : x < y
+  · have k := fc.rank_lt P i i x y a b u; omega
+  · by_cases v : y < x
+    · have k := fc.rank_lt P i i y x b a v; omega
+    · linarith
+
++ fc.rank_zero (P : ℝ → Prop) (x : ℝ) :
+    fc.ranked P 0 x ↔ P x ∧ ∀ y, P y → x ≤ y
+  unfold fc.ranked; rw [fc.none]; constructor
+  · intro v; refine ⟨v.1,?_⟩; intro y a; by_contra b
+    exact v.2 ⟨y,a,by linarith⟩
+  · intro v; refine ⟨v.1,?_⟩; intro t; obtain ⟨y,a,b⟩ := t; linarith [v.2 y a]
+
++ fc.lower (xs : list ℝ) (P : ℝ → Prop) : ∀ t, P t →
+    ∃ x, P x ∧ x ≤ t ∧ ∀ y, y ∈ xs → P y → x ≤ y
+  induction xs with t h a xs ih t h
+  · refine ⟨t,h,by linarith,?_⟩; intro y i v; exfalso; exact i
+  · obtain ⟨x,u,b,k⟩ := ih t h
+    by_cases e : P a ∧ a < x
+    · refine ⟨a,e.1,by linarith [e.2],?_⟩
+      intro y i v; have g : y = a ∨ y ∈ xs := i
+      obtain z | z := g
+      · linarith
+      · linarith [k y z v,e.2]
+    · refine ⟨x,u,b,?_⟩; intro y i v; have g : y = a ∨ y ∈ xs := i
+      obtain z | z := g
+      · rw [z] at v; by_contra bad; exact e ⟨v,by linarith⟩
+      · exact k y z v
+
++ fc.minimum (P : ℝ → Prop) (n : ℝ) (p : fc.size P n) (pos : 0 < n) : ∃ x, fc.ranked P 0 x
+  have some : ∃ t, P t
+    by_contra no; have k := fc.unique _ _ _ p ((fc.none P).mpr no); linarith
+  obtain ⟨t,h⟩ := some
+  obtain ⟨xs,w⟩ := fc.finite P n p
+  obtain ⟨x,u,b,k⟩ := fc.lower xs P t h
+  exact ⟨x,(fc.rank_zero P x).mpr ⟨u,by intro y a; exact k y (w y a) a⟩⟩
+
++ fc.next_rank (P : ℝ → Prop) (x : ℝ) (first : fc.ranked P 0 x) (i : ℕ) (y : ℝ)
+    (h : fc.ranked (fun t => P t ∧ ¬t = x) i y) : fc.ranked P (i+1) y
+  have low := ((fc.rank_zero P x).mp first).2 y h.1.1
+  have lt : x < y := by linarith [h.1.2]
+  refine ⟨h.1.1,?_⟩
+  rw [cast_succ.real]
+  refine fc.union _ _ _ _ _ h.2 (fc.atom x) ?_ ?_
+  · intro t; unfold fc.before; constructor
+    · intro u; by_cases z : t = x
+      · right; exact z
+      · left; exact ⟨⟨u.1,z⟩,u.2⟩
+    · intro u; obtain a | a := u
+      · exact ⟨a.1.1,a.2⟩
+      · rw [a]; exact ⟨first.1,lt⟩
+  · intro t u v; exact u.1.2 v
+
++ fc.select (i : ℕ) : ∀ P : ℝ → Prop, ∀ n : ℝ, fc.size P n → (i : ℝ) < n → ∃ x, fc.ranked P i x
+  induction i with P n p h i ih P n p h
+  · exact fc.minimum P n p h
+  · rw [succ_eq_add_one.nat,cast_succ.real] at h
+    obtain ⟨x,k⟩ := fc.minimum P n p (by linarith [cast_nonneg.real i])
+    have sub : ∀ t, t = x → P t := by intro t e; rw [e]; exact k.1
+    have w := fc.difference P (fun t => t = x) n 1 p (fc.atom x) sub
+    obtain ⟨y,u⟩ := ih (fun t => P t ∧ ¬t = x) (n-1) w (by linarith)
+    rw [succ_eq_add_one.nat]; exact ⟨y,fc.next_rank P x k i y u⟩
+
++ fc.select_iff (P : ℝ → Prop) (n : ℝ) (p : fc.size P n) (i : ℕ) :
+    (∃ x, fc.ranked P i x) ↔ (i : ℝ) < n
+  constructor
+  · intro h; obtain ⟨x,a⟩ := h
+    have sub : ∀ y, fc.before P x y → P y := by intro y v; exact v.1
+    have bound := fc.mono _ _ _ _ p a.2 sub
+    have neq : n ≠ (i : ℝ)
+      intro e; have k := (fc.equal_iff _ _ _ _ p a.2 sub).mp e x a.1; linarith [k.2]
+    linarith
+  · exact fc.select i P n p
+
++ fc.rank_change (P Q : ℝ → Prop) (e : ∀ t, P t ↔ Q t) (i : ℕ) (x : ℝ) :
+    fc.ranked P i x ↔ fc.ranked Q i x
+  have b : ∀ t, fc.before P x t ↔ fc.before Q x t
+    intro t; unfold fc.before; rw [e]
+  constructor
+  · intro v; exact ⟨(e x).mp v.1,fc.change _ _ _ b v.2⟩
+  · intro v; exact ⟨(e x).mpr v.1,fc.change _ _ _ (by intro t; exact (b t).symm) v.2⟩

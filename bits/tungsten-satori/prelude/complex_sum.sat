@@ -4,7 +4,7 @@
 
 import arith
 import complex
-import finite_sum_complex
+import finite.sum_complex
 
 + csum.succ_zero (n : ℕ) (f : ℕ → ℂ) :
     csum (n + 1) f = complex.add (f 0) (csum n (fun i => f (i + 1)))

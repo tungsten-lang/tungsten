@@ -1,0 +1,68 @@
+-- Cardinality of vectors with bounded dyadic height. The endpoints
+-- are included, so allow two extra bits per scaled coordinate.
+import dyadic.propagation
+import finite.range
+import binary_digits
+
+-> dx.pack (b : ℕ) (x : ℕ → ℕ) : ℕ → ℕ
+  | 0 => 0
+  | n+1 => b*dx.pack b x n+x n
+
++ dx.limit (b : ℕ) (x : ℕ → ℕ) (h : ∀ i, x i < b) (n : ℕ) :
+    dx.pack b x n < b^n
+  induction n with n ih
+  · simp [dx.pack]
+  · rw [succ_eq_add_one.nat,pow_succ.nat,mul_comm.nat (b^n)]
+    have t := mul_le_mul_left.nat b (dx.pack b x n+1) (b^n) (by omega)
+    rw [left_distrib.nat,mul_one.nat] at t; simp only [dx.pack]; have e := h n; omega
+
++ dx.unpack (b : ℕ) (x y : ℕ → ℕ) (u : ∀ i, x i < b) (v : ∀ i, y i < b) (n : ℕ) :
+    dx.pack b x n = dx.pack b y n → ∀ i < n, x i = y i
+  induction n with h i hi n ih h i hi
+  · omega
+  · rw [succ_eq_add_one.nat] at h hi; simp only [dx.pack] at h
+    have l := div_mod_unique.nat (b*dx.pack b x n+x n) b (dx.pack b x n) (x n) (by rfl) (u n)
+    have r := div_mod_unique.nat (b*dx.pack b x n+x n) b (dx.pack b y n) (y n) h (v n)
+    by_cases e : i = n
+    · rw [e,l.2,←r.2]
+    · exact ih (by rw [l.1,←r.1]) i (by omega)
+
++ dx.offset (h : ℕ) (x : ℝ) (p : seg.dyadic h x) :
+    ∃ k : ℕ, k < 2^(h+h+2) ∧ (k:ℝ) = 2^h*x+2^(h+h)
+  obtain ⟨a,z,e⟩ := p
+  have u := mul_le_mul_of_nonneg_left.real _ _ (2^h) a (pow_nonneg.real 2 h (by linarith))
+  rw [←pow_add.real] at u
+  have v : |(z:ℝ)| ≤ 2^(h+h)
+    rw [←e,abs_mul.real,abs_of_nonneg.real (pow_nonneg.real 2 h (by linarith))]; exact u
+  rw [abs_le.real] at v
+  set t := z+(2:ℤ)^(h+h) with et
+  have r : (t:ℝ) = (z:ℝ)+2^(h+h) := by rw [et,int_cast_add.real,seg.cast_two]
+  have pos : 0 ≤ t
+    apply (int_cast_le.real 0 t).mp; rw [int_cast_zero.real,r]; linarith
+  have s : ((nat_of_int t : ℕ):ℝ) = (t:ℝ)
+    change (((nat_of_int t : ℕ):ℤ):ℝ) = (t:ℝ); rw [int_of_nat_of_int t pos]
+  use nat_of_int t; constructor
+  · apply (cast_lt.real _ _).mp
+    have two : ((2:ℕ):ℝ) = 2 := by decide
+    rw [s,r,cast_pow.real,two,pow_add.real 2 (h+h) 2]
+    have q := pow_pos.real 2 (h+h) (by linarith); rw [pow_two.real]; linarith
+  · rw [s,r,e]
+
++ dx.capacity (m n h : ℕ) (F : ℕ → ℕ → ℝ) (p : ∀ i j, seg.dyadic h (F i j))
+    (inj : ∀ x < m, ∀ y < m, (∀ j < n, F x j = F y j) → x = y) :
+    m ≤ 2^((h+h+2)*n)
+  have digits : ∀ i j, ∃ k : ℕ, k < 2^(h+h+2) ∧ (k:ℝ) = 2^h*F i j+2^(h+h)
+    intro i j; exact dx.offset h _ (p i j)
+  have rows : ∀ i, ∃ f : ℕ → ℕ, ∀ j, f j < 2^(h+h+2) ∧ (f j:ℝ) = 2^h*F i j+2^(h+h)
+    intro i; exact choice.function _ (digits i)
+  obtain ⟨g,a⟩ := choice.function _ rows
+  have b : ∀ i j, g i j < 2^(h+h+2) := by intro i j; exact (a i j).1
+  rw [pow_mul.nat]
+  apply nat.inj_bound m _ (fun i => dx.pack (2^(h+h+2)) (g i) n)
+  · intro i hi; exact dx.limit _ _ (b i) n
+  · intro x hx y hy eq; apply inj x hx y hy; intro j hj
+    have t := dx.unpack _ _ _ (b x) (b y) n eq j hj
+    have r := (a x j).2; rw [t,(a y j).2] at r
+    have z := pow_pos.real 2 h (by linarith)
+    have w : 2^h*F x j = 2^h*F y j := by linarith
+    rw [←mul_div_cancel_left.real (2^h) (F x j) (by linarith),w,mul_div_cancel_left.real _ _ (by linarith)]

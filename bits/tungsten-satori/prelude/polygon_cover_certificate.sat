@@ -1,8 +1,8 @@
 -- A finite certificate consists of circular coordinates and a
 -- noncrossing set of outer chords. An outer chord with a short
 -- forward arc certifies every pair of sites inside that arc.
-import dyadic_chord_cover
-import dyadic_chord_units
+import dyadic.chord_cover
+import dyadic.chord_units
 
 -> dcb.encloses (n : ℕ) (x : ℕ → ℝ) (C : ℕ → ℕ → Prop) (i j : ℕ) : Prop :=
   C i j ∨ ∃ a < n, ∃ b < n, a ≤ i ∧ j ≤ b ∧ C a b ∧ x b-x a ≤ 1

@@ -1,4 +1,4 @@
-import dyadic_circular_weights
+import dyadic.circular_weights
 
 -- At two sites there are two orientations of the only nontrivial cut.
 + dcsp.base (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata 0 s) H) :

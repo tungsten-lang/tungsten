@@ -1,6 +1,6 @@
 -- Regression at the old unknown, independent cut failures,
 -- structural controls on the signed maps and both public imports.
-import dyadic_linear_minimum
+import dyadic.linear_minimum
 import sum_support
 
 + tlin.pivot : db.book_refine 3 1 0 2 1 = dnet_unknown ∧ db.linear_decide 3 1 0 2 1 = dnet_yes

@@ -1,0 +1,52 @@
+-- A detecting stack with c excess rows. If U is deficient,
+-- adjoining one unit normal as a column preserves detection.
+import finite.common_image
+import finite.normal_stack
+import finite.residual_solve
+
++ fcm.column (k d r : ℕ) (U P : ℕ → ℕ → ℝ)
+    (h : ∀ x, fbi.orth k r P x → fbi.orth k d U x → ∀ i < k, x i = 0)
+    (v : ℕ → ℝ) (e : finite_l2.dot d v v = 1) (o : ∀ y, finite_l2.dot d v (fbi.map k U y) = 0) :
+    ∀ x, fbi.orth (k+1) r (fhn.column k P (fun i => 0)) x →
+      fbi.orth (k+1) d (fhn.column k U v) x → ∀ i < k+1, x i = 0
+  let S := fhn.column k U v
+  let Q := fhn.column k P (fun i => 0)
+  have g : ∀ x, fbi.orth (k+1) r Q x → fbi.orth (k+1) d S x → ∀ i < k+1, x i = 0
+    intro x a b
+    rw [S_def] at b; rw [Q_def] at a
+    have z := fhn.coordinate k d U v e o x (fun i => 0) b
+    rw [fdj.zero] at z
+    have u : fbi.orth k d U x
+      intro i hi; have t := b i hi; rw [fhn.last,z] at t; linarith
+    have w : fbi.orth k r P x
+      intro i hi; have t := a i hi; rw [fhn.last,z] at t; linarith
+    intro i hi; by_cases c : i = k
+    · rw [c,z]
+    exact h x w u i (by omega)
+  rw [S_def,Q_def] at g; exact g
+
++ fcm.stack (c : ℕ) : ∀ k d r : ℕ, d+r = k+c → ∀ U P,
+    (∀ x, fbi.orth k r P x → fbi.orth k d U x → ∀ i < k, x i = 0) → fcm.range d c (fbi.map k U)
+  induction c with k d r l U P h c ih k d r l U P h
+  · refine ⟨fp.unit,?_⟩; intro z v
+    obtain ⟨x,e⟩ := fqr.lift k d r (by omega) U P h z
+    refine ⟨x,?_⟩; intro w; rw [finite_l2.dot_comm,finite_l2.dot_comm d w,fci.replace d _ _ e]
+  by_cases g : fsq.faithful d (fhn.gram k U)
+  · refine ⟨fp.unit,?_⟩; intro z v; obtain ⟨x,f⟩ := fsq.solve d _ g z
+    refine ⟨finite_l2.transform d U x,?_⟩; intro w
+    rw [finite_l2.dot_comm,finite_l2.dot_comm d w]; apply fci.replace
+    intro i hi; rw [fhn.row,f i hi]
+  obtain ⟨v,e,q⟩ := fhn.unit_null d _ g
+  have a := fhn.orth k d U v q
+  obtain ⟨Y,y⟩ := ih (k+1) d r (by omega) _ _ (fcm.column k d r U P h v e a)
+  refine ⟨fbi.more c Y v,?_⟩; intro z f
+  obtain ⟨t,b⟩ := flr.more d c Y v z f
+  obtain ⟨x,s⟩ := y z t
+  have w : ∀ i < d, finite_l2.dot (k+1) (fhn.column k U v i) x = z i
+    intro i hi; have m := s (fp.unit i)
+    rw [finite_l2.dot_comm,finite_l2.dot_comm d (fp.unit i),fp.read d i _ hi,fp.read d i _ hi] at m
+    exact m.symm
+  have o := fhn.coordinate k d U v e a x z w
+  rw [b] at o
+  refine ⟨x,?_⟩; intro u; rw [finite_l2.dot_comm,finite_l2.dot_comm d u]; apply fci.replace
+  intro i hi; rw [←w i hi,fhn.last,o,fbi.map]; ring

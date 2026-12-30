@@ -1,6 +1,6 @@
 -- The mesh has N intervals on each axis. The trace is at the lower corner.
 import modular.sobolev_grid_line
-import finite_sum
+import finite.sum
 
 -> sgrid.move (x : ℕ → ℕ) (d j i : ℕ) : ℕ := if i=d then x i+j else x i
 

@@ -1,0 +1,79 @@
+-- Delete a free site, realize the smaller circle, then split
+-- the merged gap without changing any retained chord price.
+import polygon_surgery
+import dyadic.hamiltonian
+
+-> dhc.drawing (d : ℕ) (s : ℝ) (x : ℕ → ℝ) (C : ℕ → ℕ → Prop) : Prop :=
+  ∃ H, spectral.Point (db.Odata d s) H ∧
+    ∀ i j, i < j → j < d+2 → dhc.rim (d+2) i j ∨ C i j →
+      dhx.edge H i j = dhc.dist (s*log 2) x i j
+
++ dhc.placement (n r : ℕ) (b : r < n+1) : dpg.perm (n+1) (dhc.slot n r)
+  have m : dhc.slot n r r = n := by rw [dhc.slot,if_pos (by rfl)]
+  constructor
+  · intro i hi; by_cases p : i = r
+    · rw [p,m]; omega
+    · have v := dhc.slot_bound n r i b hi p; omega
+  · intro i hi j hj e
+    by_cases u : i = r
+    · rw [u,m] at e
+      by_contra bad
+      have v := dhc.slot_bound n r j b hj (by omega); omega
+    · by_cases v : j = r
+      · rw [v,m] at e
+        have t := dhc.slot_bound n r i b hi u; omega
+      · rw [←dhc.skip_slot n r i u,e,dhc.skip_slot n r j v]
+
++ dhc.restore (d r : ℕ) (b : r < d+2+1) (s : ℝ) (x : ℕ → ℝ) (C : ℕ → ℕ → Prop)
+    (f : dhc.free (d+2+1) C r) (k : dhc.cut (d+2) (s*log 2) x r)
+    (h : dhc.drawing d s (dhc.less x r) (dhc.pull C r)) : dhc.drawing (d+1) s x C
+  obtain ⟨H,p,t⟩ := h
+  obtain ⟨a,c,y,z,I,J,A,B,Y,Z,D,R,Q⟩ := k
+  have keep : ∀ i j, i < j → j < d+2+1 → i ≠ r → j ≠ r →
+      dhc.rim (d+2) (dhc.slot (d+2) r i) (dhc.slot (d+2) r j) ∨ C i j →
+      dhx.edge H (dhc.slot (d+2) r i) (dhc.slot (d+2) r j) = dhc.dist (s*log 2) x i j
+    intro i j l u m o w
+    have v := t _ _ (dhc.slot_lt (d+2) r i j l m o) (dhc.slot_bound (d+2) r j b u o)
+    unfold dhc.pull at v; unfold dhc.dist at v; unfold dhc.less at v
+    rw [dhc.skip_slot _ _ _ m,dhc.skip_slot _ _ _ o] at v
+    exact v w
+  have U := dhc.slot_bound (d+2) r a b (by omega) A
+  have V := dhc.slot_bound (d+2) r c b J B
+  have W := dhc.slot_lt (d+2) r a c I A B
+  have K := keep a c I J A B (by left; exact R)
+  obtain ⟨F,l,u,v,g⟩ := db.site_insertion d _ _ U V (by omega) s H p y z Y Z (by rw [K,D])
+  have eq : d+1+2 = d+2+1 := by omega
+  have P : dpg.perm (d+1+2) (dhc.slot (d+2) r)
+    rw [eq]; exact dhc.placement _ _ b
+  obtain ⟨G,h0,w⟩ := db.transport_prices (d+1) (d+1+2) (fun i => i) (dhc.slot (d+2) r) (dpg.id (d+1+2)).1 P.1 (dpg.id (d+1+2)).2 P.2 s F l
+  rw [eq] at w
+  refine ⟨G,h0,?_⟩
+  rw [eq]; intro i j m n e
+  rw [w i (by omega) j n]
+  by_cases M : i = r ∨ j = r
+  · have X : dhc.slot (d+2) r r = d+2 := by rw [dhc.slot,if_pos (by rfl)]
+    have T := dhc.only _ _ _ _ C f m n M e
+    obtain ⟨E,L⟩ | ⟨E,L⟩ := Q i j m n M T
+    · rw [L]; by_cases N : i = r
+      · have O : j = a := by omega
+        rw [N,O,X,dhx.reverse (d+1) s F l]; exact u
+      · have O : i = a := by omega
+        have R0 : j = r := by omega
+        rw [O,R0,X]; exact u
+    · rw [L]; by_cases N : i = r
+      · have O : j = c := by omega
+        rw [N,O,X]; exact v
+      · have O : i = c := by omega
+        have R0 : j = r := by omega
+        rw [O,R0,X,dhx.reverse (d+1) s F l]; exact v
+  · have m0 : i ≠ r := by intro z0; apply M; left; exact z0
+    have n0 : j ≠ r := by intro z0; apply M; right; exact z0
+    have l0 := dhc.slot_bound (d+2) r i b (by omega) m0
+    have r0 := dhc.slot_bound (d+2) r j b n n0
+    have a0 : dhx.edge F (dhc.slot (d+2) r i) (dhc.slot (d+2) r j) =
+        dhx.edge H (dhc.slot (d+2) r i) (dhc.slot (d+2) r j)
+      exact g (dj.ends (dhc.slot (d+2) r i) (dhc.slot (d+2) r j)) (by intro k0 z0; unfold dj.ends at z0; omega)
+    rw [a0]; apply keep i j m n m0 n0
+    obtain e0 | e0 := e
+    · left; exact dhc.keep _ _ _ _ m n b m0 n0 e0
+    · right; exact e0

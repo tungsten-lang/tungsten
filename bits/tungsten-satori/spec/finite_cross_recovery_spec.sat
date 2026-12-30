@@ -1,4 +1,4 @@
-import finite_cross_recovery
+import finite.cross_recovery
 
 -> tfm.linear (i j : ℕ) : ℝ := 1+(i:ℝ)*(j:ℝ)
 -> tfm.id (i : ℕ) : ℕ := i

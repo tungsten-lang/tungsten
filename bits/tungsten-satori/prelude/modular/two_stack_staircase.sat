@@ -2,7 +2,7 @@
 -- A common descending list with A+B nonzero entries. Reading its
 -- first A and first B entries and subtracting its mass leaves A*B.
 import arith
-import finite_sum
+import finite.sum
 
 -> stair.row (N j : ℕ) : ℝ := ((N-j:ℕ):ℝ)
 -> stair.read (d : ℕ) (w : ℕ → ℝ) : ℝ := ∑ j<d, w j

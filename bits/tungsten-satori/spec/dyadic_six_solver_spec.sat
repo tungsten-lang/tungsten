@@ -1,9 +1,9 @@
 -- Include the zero pattern counts, the exceptional small
 -- alphabet, rounding boundaries and solver fallbacks.
-import dyadic_six_solver
-import dyadic_six_word
-import dyadic_six_excess
-import dyadic_graph_six_solver
+import dyadic.six_solver
+import dyadic.six_word
+import dyadic.six_excess
+import dyadic.graph_six_solver
 import six_price_packing
 import weighted_log_shift
 

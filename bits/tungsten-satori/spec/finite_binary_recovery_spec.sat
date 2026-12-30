@@ -1,4 +1,4 @@
-import finite_binary_recovery
+import finite.binary_recovery
 
 -- The first row is known. Bit 0 isolates row 1. The complement
 -- of bit 1 then isolates row 2. Row 3 is the last unused row.

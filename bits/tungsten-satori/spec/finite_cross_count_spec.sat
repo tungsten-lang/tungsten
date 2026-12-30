@@ -1,4 +1,4 @@
-import finite_cross_count
+import finite.cross_count
 
 + tfm.size : fcx.size 3 4 2 (fun i => i) (fun i => i) = 10
   decide

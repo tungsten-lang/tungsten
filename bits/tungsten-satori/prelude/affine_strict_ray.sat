@@ -1,7 +1,7 @@
 -- Feasibility of strict affine inequalities on a half-line.
 -- Every obstruction uses one non-increasing function at the origin,
 -- or one function of each strict sign.
-import finite_separation
+import finite.separation
 import realx
 
 -> ray.hit (xs : list α) (s b : α → ℝ) : Prop :=

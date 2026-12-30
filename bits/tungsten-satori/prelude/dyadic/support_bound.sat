@@ -1,0 +1,65 @@
+-- Each additional site in a diagonal already containing both
+-- endpoints costs at most half the corresponding path excess.
+import dyadic.local_triangle
+
+-> dh.page (d k : ℕ) (P : ℕ → Prop) (j : ℕ) : Prop := (j < k ∧ P j) ∨ dj.ends d (d+1) j
+-> db.page (d : ℕ) (P : ℕ → Prop) : db.Old := db.subset_diagonal (dh.page d d P)
+-> dh.half (d : ℕ) (H : db.Old → ℝ) (i : ℕ) : ℝ := (dc4.path d H i - H db.wire)/2
+-> dh.mass (d : ℕ) (H : db.Old → ℝ) (P : ℕ → Prop) (k : ℕ) : ℝ :=
+  ∑ i < k, if P i then dh.half d H i else 0
+
++ dh.triangle (d i : ℕ) (hi : i < d) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    db.triangle d s (H (db.ac d i)) (H (db.bc d i)) (H db.wire)
+  obtain ⟨G,g,z,x,y⟩ := db.anchor_pair d i hi s hs H h
+  exact ⟨G,g.1,x,y,g.2 db.wire⟩
+
++ dh.bounds (d i : ℕ) (hi : i < d) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    0 ≤ dh.half d H i ∧ dh.half d H i ≤ H (db.ac d i) ∧ dh.half d H i ≤ H (db.bc d i) ∧
+    H (db.ac d i)+H (db.bc d i) = 2*dh.half d H i + H db.wire
+  have t := db.triangle_constraints d s _ _ _ hs (dh.triangle d i hi s hs H h)
+  obtain ⟨u,v⟩ := (abs_le.real _ _).mp t.1
+  unfold dh.half; unfold dc4.path
+  exact ⟨by linarith [t.2.1],by linarith,by linarith,by ring⟩
+
++ dh.empty (d : ℕ) (P : ℕ → Prop) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    du.cost H (dh.page d 0 P) = H db.wire
+  have e := du.congr d s H h (dh.page d 0 P) (dj.prefix d 0)
+    (by intro k hk; unfold dh.page; unfold dj.prefix; unfold dj.ends; by_cases b : P k <;> simp [b] <;> constructor <;> intro v <;> omega)
+  rw [e]; exact dj.cost_zero d s H h
+
++ dh.add (d i : ℕ) (hi : i < d) (P : ℕ → Prop) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    du.cost H (dh.page d (i+1) P) ≤ du.cost H (dh.page d i P) + (if P i then dh.half d H i else 0)
+  by_cases p : P i
+  · have t := du.price d (dh.page d i P) (du.block d i i) (by right; right; rfl) (by right; right; right; rfl) s H h
+    have a : ∀ k < d+2, du.join (dh.page d i P) (du.block d i i) k ↔ dh.page d (i+1) P k
+      intro k hk; unfold du.join; unfold dh.page; unfold du.block; unfold dj.ends
+      by_cases e : k = i
+      · rw [e]; simp [p] <;> constructor <;> intro z <;> omega
+      · by_cases b : P k <;> simp [b] <;> constructor <;> intro z <;> omega
+    have b : ∀ k < d+2, du.meet (dh.page d i P) (du.block d i i) k ↔ dh.page d 0 P k
+      intro k hk; unfold du.meet; unfold dh.page; unfold du.block; unfold dj.ends; by_cases b : P k <;> simp [b] <;> constructor <;> intro z <;> omega
+    rw [du.congr d s H h _ _ a,du.congr d s H h _ _ b,dh.empty d P s H h] at t
+    rw [if_pos p]; unfold dh.half; linarith [db.local_perimeter d i hi s hs H h]
+  · rw [if_neg p,add_zero.real]
+    have t : ∀ k < d+2, dh.page d (i+1) P k ↔ dh.page d i P k
+      intro k hk; unfold dh.page; unfold dj.ends; by_cases e : k = i
+      · rw [e]; simp [p] <;> constructor <;> intro z <;> omega
+      · by_cases b : P k <;> simp [b] <;> constructor <;> intro z <;> omega
+    rw [du.congr d s H h _ _ t]; linarith
+
++ dh.prefix (d : ℕ) (P : ℕ → Prop) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (k : ℕ) :
+    k ≤ d → du.cost H (dh.page d k P) ≤ H db.wire + dh.mass d H P k
+  unfold dh.mass
+  induction k with hk k ih hk
+  · rw [dh.empty d P s H h]; simp [sum_below]
+  · rw [succ_eq_add_one.nat] at hk ⊢; rw [sum_below_succ]
+    linarith [ih (by omega),dh.add d k (by omega) P s hs H h]
+
++ db.page_bound (d : ℕ) (P : ℕ → Prop) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    H (db.page d P) ≤ H db.wire + dh.mass d H P d
+  exact dh.prefix d P s hs H h d (by omega)

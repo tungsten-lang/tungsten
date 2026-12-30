@@ -1,0 +1,33 @@
+-- One old spectral point obeys every witnessed split-rank
+-- budget, simultaneously on all tensors and decompositions.
+import dyadic.split_bound
+
+-> lrank.price (d n : ℕ) (V : ℕ → ℕ → Prop) (w : ℕ → ℝ) (X : db.Old) (r : ℝ) : Prop :=
+  ∃ g, lrank.cost n V w g (dp.form d X) r
+
++ lrank.budget (d n : ℕ) (s : ℝ) (V : ℕ → ℕ → Prop) (w : ℕ → ℝ) :
+    scap.Budget (db.Odata d s) s (lrank.price d n V w)
+  have o := db.fixed db.old (db.oldBelow d) s
+  refine ⟨?_,?_,?_,?_⟩
+  · intro X a x; obtain ⟨g,t⟩ := x; exact (lrank.valid _ _ _ _ _ _ t).2
+  · have u : da.Iso (dp.form d db.old.one) da.unit := dp.power d db.old.one 0
+    exact ⟨db.old.one,o.unit,0,lrank.iso _ _ _ _ _ _ _ (lrank.unit n V w) (da.symm _ _ u)⟩
+  · intro X Y a b x y; obtain ⟨g,u⟩ := x; obtain ⟨h,v⟩ := y
+    exact ⟨db.old.mul X Y,o.tensor X Y,g+h,lrank.iso _ _ _ _ _ _ _ (lrank.product n V w g h _ _ a b u v) (da.symm _ _ (dp.mul d X Y))⟩
+  intro X Y a b x y; obtain ⟨g,u⟩ := x; obtain ⟨h,v⟩ := y
+  exact ⟨db.old.add X Y,o.sum X Y,g+h,lrank.iso _ _ _ _ _ _ _ (lrank.cat d n V w g h _ _ a b u v) (da.symm _ _ (dp.sum d X Y))⟩
+
++ lrank.nonempty (n : ℕ) (w : ℕ → ℝ) (pos : sbox.weights n w) : 0 < n
+  by_contra bad; have z : n = 0 := by omega
+  have p := pos.2; rw [z,sum_below_zero] at p; linarith
+
++ db.split_point (d n : ℕ) (s : ℝ) (hs : 0 < s) (V : ℕ → ℕ → Prop) (plan : lam.plan d n V)
+    (w : ℕ → ℝ) (pos : sbox.weights n w) :
+    ∃ H, spectral.Point (db.Odata d s) H ∧ ∀ X r, lrank.price d n V w X r → H X ≤ s*log r
+  apply spectral.upper_extension _ (db.ranked_old d s) s hs _ (lrank.budget d n s V w) 4 (by decide)
+  intro m pm Y r q high; obtain ⟨g,p⟩ := q
+  have cmp := db.strict_comparison_old d s hs (db.alphabet m (fun _ => True)) Y
+    (by intro H h; rw [sbox.full d m pm s hs H h]; exact high H h)
+  have a := da.change (d+2) _ _ _ _ (da.symm _ _ (dal.rep d m (fun _ => True) pm))
+    (da.refl (dp.form d Y)) (dp.finite d (db.alphabet m (fun _ => True))) (dp.finite d Y) ((dm.old_iff d _ _).mp cmp)
+  exact lrank.bound d n m g (lrank.nonempty n w pos) V plan w pos (dal.visible d (fun _ => True)) (by intro i hi; exact ⟨hi,by trivial⟩) _ _ p a

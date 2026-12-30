@@ -1,6 +1,6 @@
 -- Each point has its own threshold. No common bound on the entire
 -- domain and no cardinality assumption are needed to move a list.
-import finite_transversal
+import finite.transversal
 
 -> transversal.eventual (X : α → Prop) (Y : β → Prop) (F : ℕ → α → β) : Prop :=
   ∀ x, X x → ∃ y, Y y ∧ ∃ M : ℕ, ∀ n : ℕ, M<n → F n x=y

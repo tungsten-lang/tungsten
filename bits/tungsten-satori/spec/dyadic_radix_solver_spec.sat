@@ -1,9 +1,9 @@
 -- Radices, orientation, certificate failures and solver boundaries.
-import dyadic_radix_solver
-import dyadic_radix_excess
-import dyadic_graph_radix_solver
-import dyadic_radix_word
-import dyadic_radix_dual
+import dyadic.radix_solver
+import dyadic.radix_excess
+import dyadic.graph_radix_solver
+import dyadic.radix_word
+import dyadic.radix_dual
 
 + rsp.one : dlx.coeff (dlx.radix 1) 0 1 1 = 1 ∧ dlx.coeff (dlx.radix 1) 0 0 1 = 0
   decide

@@ -1,0 +1,35 @@
+-- Avoid every selected row and one arbitrary extra direction.
+import simple.walsh_window
+import finite.kernel_vectors
+
++ sel.enumerate (n : ℕ) (P : ℕ → Prop) (m : ℕ) (e : sel.count n P = m) :
+    ∃ T : ℕ → ℕ, ∀ j < n, P j → ∃ i < m, T i = j
+  obtain ⟨T,u,v⟩ := sel.choose n P m (by omega)
+  refine ⟨T,?_⟩; intro j hj p; by_contra f
+  let S := fun i => if i = m then j else T i
+  have b : ∀ i < m+1, S i < n ∧ P (S i)
+    intro i hi; rw [S_def]; by_cases a : i = m
+    · rw [if_pos a]; exact ⟨hj,p⟩
+    · rw [if_neg a]; exact u i (by omega)
+  have c : ∀ i < m+1, ∀ l < m+1, S i = S l → i = l
+    intro i hi l hl q; rw [S_def] at q
+    by_cases a : i = m
+    · rw [if_pos a] at q; by_cases d : l = m
+      · omega
+      · rw [if_neg d] at q; exfalso; exact f ⟨l,by omega,q.symm⟩
+    · rw [if_neg a] at q; by_cases d : l = m
+      · rw [if_pos d] at q; exfalso; exact f ⟨i,by omega,q⟩
+      · rw [if_neg d] at q; exact v i (by omega) l (by omega) q
+  have g := sel.at_least n (m+1) P S b c; omega
+
++ sel.orthogonal (k n : ℕ) (P : ℕ → Prop) (g : sel.count n P+1 < k)
+    (A : ℕ → ℕ → ℝ) (a : ℕ → ℝ) :
+    ∃ x i, i < k ∧ x i ≠ 0 ∧ finite_l2.dot k a x = 0 ∧
+      ∀ j < n, P j → finite_l2.dot k (A j) x = 0
+  let m := sel.count n P
+  obtain ⟨T,p⟩ := sel.enumerate n P m m_def.symm
+  obtain ⟨x,i,h,hi,v⟩ := fbi.kernel k (m+1) (by omega) (fbi.more m (fun t => A (T t)) a)
+  refine ⟨x,i,hi,v,?_,?_⟩
+  · have u := h m (by omega); unfold fbi.more at u; exact u
+  · intro j hj q; obtain ⟨l,hl,b⟩ := p j hj q
+    have u := h l (by omega); unfold fbi.more at u; rw [if_neg (by omega),b] at u; exact u

@@ -1,0 +1,38 @@
+-- Contract using weighted first factors and unweighted second
+-- factors. The two Gram forms on the right are both weighted.
+import simple.weighted_residual
+import mixed_frame_contraction
+
+-> fwg.law (k n : ℕ) (P B Q : ℕ → ℕ → ℝ) (c x : ℝ) : Prop :=
+  ∀ a b u v, c*finite_l2.dot n (mxf.mix k P B a u) (mxf.mix k P B b v) =
+    fop.form k n P a b*fop.form k n Q u v+
+      x*(finite_l2.dot k a u*finite_l2.dot k b v+finite_l2.dot k a v*finite_l2.dot k b u)
+
++ fwg.simple (k n : ℕ) (a : 2*n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
+    (z : ℕ → ℝ) (l c x : ℝ) (h : fwg.data k n A B z l c) (e : 2*x = c*l) (u : c ≠ 0) :
+    sfm.simple x x k n (mxf.block n (fwg.rows A z) (-1)) (mxf.block n (fwg.rows B z) 1)
+      (mxf.cols (fwg.rows A z) c) (mxf.cols (fwg.rows A z) 1) (mxf.cols B 1) (mxf.cols B 1)
+  intro i hi j hj o ho m hm
+  have t := fwg.rest k n a A B z l c x h e u i j o m hi hj ho hm
+  unfold spn.rest at t
+  have b : (∑ t < n, mxf.cols (fwg.rows A z) c i t*mxf.cols (fwg.rows A z) 1 j t*
+      mxf.cols B 1 o t*mxf.cols B 1 m t) =
+      ∑ t < n, spn.weight k x A B i j t*(B t o*B t m)
+    apply sum_below.congr; intro s hs
+    rw [fwg.weight k n A B z l c x h e i j s hs]; unfold mxf.cols; ring
+  rw [b]; unfold mxf.block; linarith
+
++ fwg.contract (k n : ℕ) (y : 2*n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
+    (z : ℕ → ℝ) (l c x : ℝ) (p : fwg.data k n A B z l c) (e : 2*x = c*l) (g : c ≠ 0) :
+    fwg.law k n (fwg.rows A z) B (fwg.rows B z) c x
+  intro a b u v
+  have t := mmp.identity x x k n _ _ _ _ _ _ (fwg.simple k n y A B z l c x p e g) a b u v
+  have r : (∑ i < k, ∑ j < k, a i*b j*u j*v i) = finite_l2.dot k a v*finite_l2.dot k b u
+    rw [←mxf.factor]; apply sum_below.congr; intro i hi; apply sum_below.congr; intro j hj; ring
+  have w : (∑ t < n, mmp.form k (mxf.cols (fwg.rows A z) c) t a*mmp.form k (mxf.cols (fwg.rows A z) 1) t b*
+      mmp.form k (mxf.cols B 1) t u*mmp.form k (mxf.cols B 1) t v) =
+      c*finite_l2.dot n (mxf.mix k (fwg.rows A z) B a u) (mxf.mix k (fwg.rows A z) B b v)
+    unfold finite_l2.dot; rw [←sum_const_mul.real]
+    apply sum_below.congr; intro i hi
+    rw [mxf.row,mxf.row,mxf.row,mxf.row]; unfold mxf.mix; ring
+  rw [mxf.pair,mxf.pair,w,r,mxf.factor] at t; linarith

@@ -1,0 +1,35 @@
+-- Optional complementation of either row in a binary incidence
+-- matrix. All correlation formulas also work for real-valued rows.
+import finite.binary_listing
+
+-> sel.rev (p : Prop) (x : ℝ) : ℝ := if p then 1-x else x
+
+-> sel.row (p : Prop) (x : ℕ → ℝ) (i : ℕ) : ℝ := sel.rev p (x i)
+
+-> sel.adjust (p : Prop) (m x : ℝ) : ℝ := if p then m-x else x
+
++ sel.row_bits (n : ℕ) (p : Prop) (x : ℕ → ℝ) (b : sel.bits n x) : sel.bits n (sel.row p x)
+  intro i hi; rw [sel.row,sel.rev]
+  by_cases t : p
+  · rw [if_pos t]; obtain e | e := b i hi <;> rw [e] <;> decide
+  · rw [if_neg t]; exact b i hi
+
++ sel.row_sum (n : ℕ) (p : Prop) (x : ℕ → ℝ) :
+    (∑ i < n, sel.row p x i) = sel.adjust p (n:ℝ) (∑ i < n, x i)
+  by_cases t : p
+  · unfold sel.row; unfold sel.rev; rw [if_pos t,sum_sub.real,sum_const.real,sel.adjust,if_pos t]; ring
+  · unfold sel.row; unfold sel.rev; rw [if_neg t,sel.adjust,if_neg t]
+
++ sel.row_dot (n : ℕ) (p : Prop) (x y : ℕ → ℝ) :
+    finite_l2.dot n x (sel.row p y) = sel.adjust p (∑ i < n, x i) (finite_l2.dot n x y)
+  by_cases t : p
+  · rw [sel.adjust,if_pos t]; unfold finite_l2.dot; rw [←sum_sub.real]
+    apply sum_below.congr; intro i hi; rw [sel.row,sel.rev,if_pos t]; ring
+  · rw [sel.adjust,if_neg t]; unfold finite_l2.dot
+    apply sum_below.congr; intro i hi; rw [sel.row,sel.rev,if_neg t]
+
++ sel.two_rows (n : ℕ) (p q : Prop) (x y : ℕ → ℝ) :
+    finite_l2.dot n (sel.row p x) (sel.row q y) =
+      sel.adjust q (sel.adjust p (n:ℝ) (∑ i < n, x i))
+        (sel.adjust p (∑ i < n, y i) (finite_l2.dot n x y))
+  rw [sel.row_dot,sel.row_sum,finite_l2.dot_comm n (sel.row p x),sel.row_dot,finite_l2.dot_comm n y x]

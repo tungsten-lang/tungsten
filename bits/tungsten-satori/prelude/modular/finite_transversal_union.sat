@@ -1,6 +1,6 @@
 -- Join finite lists of representatives, dropping repetitions
 -- even when two different fibres contain the same class.
-import finite_transversal
+import finite.transversal
 
 + transversal.family (P : ℕ → α → Prop) (R : α → α → Prop)
     (each : ∀ i, ∃ n f, transversal (P i) R n f) :

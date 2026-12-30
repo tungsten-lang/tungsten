@@ -1,4 +1,4 @@
-import finite_normal_orientation
+import finite.normal_orientation
 
 + nqt.empty (L : ℕ → ℝ → ℕ → ℝ) (A : ℕ → ℝ) :
     ∃ U, (∀ k < 0, fhn.normal 2 (L k) (U k)) ∧ ∀ k < 0, ∀ l < 0, fhn.link 2 (L k) (L l) (U k) (U l)

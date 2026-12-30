@@ -1,6 +1,6 @@
 import arith
 import algebra.exceptional_inventory
-import finite_sum_linear
+import finite.sum_linear
 
 -- The polarized fourth moment of the actual root inventory. Work on
 -- columns of evaluations. Each root contributes once, including its sign.

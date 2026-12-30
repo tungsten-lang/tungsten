@@ -1,0 +1,80 @@
+-- Counts are read only at i < j < 4 or i < j < 5. The first
+-- graph is requested, the second supplied. Placement affects
+-- the tensor theorem but is unnecessary for evaluating the tests.
+import dyadic.graph_four
+import dyadic.graph_criterion
+
+-> db.graph4_decide (f g : ℕ → ℕ → ℕ) : dnet.Result :=
+  if db.four_cuts f g then dnet_yes else dnet_no
+
+-> db.graph5_decide (f g : ℕ → ℕ → ℕ) : dnet.Result :=
+  if db.graph_cuts f g then (if db.graph_extra f g then dnet_yes else dnet_unknown) else dnet_no
+
++ db.graph4_yes_iff (d : ℕ) (v : ℕ → ℕ) (w : ∀ i < 4, v i < d+2) (p : five.Distinct 4 v)
+    (f g : ℕ → ℕ → ℕ) :
+    db.graph4_decide f g = dnet_yes ↔ db.oldBelow d (db.graph4 v f) (db.graph4 v g)
+  rw [db.graph4_exact d v w p]; unfold db.graph4_decide
+  by_cases t : db.four_cuts f g
+  · rw [if_pos t]; exact ⟨by intro e; exact t,by intro h; rfl⟩
+  · rw [if_neg t]; constructor
+    · intro e; exfalso; have z : dnet_no ≠ dnet_yes := by decide; exact z e
+    · intro h; exfalso; exact t h
+
++ db.graph4_no_iff (d : ℕ) (v : ℕ → ℕ) (w : ∀ i < 4, v i < d+2) (p : five.Distinct 4 v)
+    (f g : ℕ → ℕ → ℕ) :
+    db.graph4_decide f g = dnet_no ↔ ¬db.oldBelow d (db.graph4 v f) (db.graph4 v g)
+  rw [db.graph4_exact d v w p]; unfold db.graph4_decide
+  by_cases t : db.four_cuts f g
+  · rw [if_pos t]; constructor
+    · intro e; exfalso; have z : dnet_yes ≠ dnet_no := by decide; exact z e
+    · intro h; exfalso; exact h t
+  · rw [if_neg t]; exact ⟨by intro e; exact t,by intro h; rfl⟩
+
++ db.graph5_yes_iff (f g : ℕ → ℕ → ℕ) :
+    db.graph5_decide f g = dnet_yes ↔ db.graph_metric_order f g
+  rw [db.graph_metric_iff]; unfold db.graph5_decide
+  by_cases c : db.graph_cuts f g
+  · rw [if_pos c]; by_cases t : db.graph_extra f g
+    · rw [if_pos t]; exact ⟨by intro e; exact ⟨c,t⟩,by intro e; rfl⟩
+    · rw [if_neg t]; constructor
+      · intro e; exfalso; have z : dnet_unknown ≠ dnet_yes := by decide; exact z e
+      · intro e; exfalso; exact t e.2
+  · rw [if_neg c]; constructor
+    · intro e; exfalso; have z : dnet_no ≠ dnet_yes := by decide; exact z e
+    · intro e; exfalso; exact c e.1
+
++ db.graph5_no_iff (f g : ℕ → ℕ → ℕ) :
+    db.graph5_decide f g = dnet_no ↔ ¬db.graph_cuts f g
+  unfold db.graph5_decide; by_cases c : db.graph_cuts f g
+  · rw [if_pos c]; constructor
+    · intro e; exfalso; by_cases t : db.graph_extra f g
+      · rw [if_pos t] at e; have z : dnet_yes ≠ dnet_no := by decide; exact z e
+      · rw [if_neg t] at e; have z : dnet_unknown ≠ dnet_no := by decide; exact z e
+    · intro e; exfalso; exact e c
+  · rw [if_neg c]; exact ⟨by intro e; exact c,by intro e; rfl⟩
+
++ db.graph5_unknown (f g : ℕ → ℕ → ℕ) :
+    db.graph5_decide f g = dnet_unknown ↔ db.graph_cuts f g ∧ ¬db.graph_metric_order f g
+  rw [db.graph_metric_iff]; unfold db.graph5_decide
+  by_cases c : db.graph_cuts f g
+  · rw [if_pos c]; by_cases t : db.graph_extra f g
+    · rw [if_pos t]; constructor
+      · intro e; exfalso; have z : dnet_yes ≠ dnet_unknown := by decide; exact z e
+      · intro e; exfalso; exact e.2 ⟨c,t⟩
+    · rw [if_neg t]; exact ⟨by intro e; exact ⟨c,by intro h; exact t h.2⟩,by intro e; rfl⟩
+  · rw [if_neg c]; constructor
+    · intro e; exfalso; have z : dnet_no ≠ dnet_unknown := by decide; exact z e
+    · intro e; exfalso; exact c e.1
+
++ db.graph5_yes (d : ℕ) (v : ℕ → ℕ) (w : five.Inside d v)
+    (f g : ℕ → ℕ → ℕ) (e : db.graph5_decide f g = dnet_yes) :
+    db.oldBelow d (db.graph5 v f) (db.graph5 v g)
+  exact db.graph5_sufficient d v w f g ((db.graph5_yes_iff f g).mp e)
+
++ db.graph5_no (d : ℕ) (v : ℕ → ℕ) (w : five.Inside d v) (p : five.Distinct 5 v)
+    (f g : ℕ → ℕ → ℕ) (e : db.graph5_decide f g = dnet_no) :
+    ¬db.oldBelow d (db.graph5 v f) (db.graph5 v g)
+  intro h; exact (db.graph5_no_iff f g).mp e (db.graph5_necessary d v w p f g h)
+
++ db.pentagon_unknown : db.graph5_decide five.within five.across = dnet_unknown
+  decide

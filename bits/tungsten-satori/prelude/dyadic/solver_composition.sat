@@ -1,0 +1,59 @@
+-- A reusable interface for adding a positive certificate to a
+-- two-wire solver. The single region search owns all counterexamples.
+import dyadic.solver_extension
+
+prop_structure sw.Engine (solve : ℕ → sc.Expr → sc.Expr → ℕ → bi.Answer) (domain : sc.Expr → sc.Expr → Prop) :=
+  correct : ∀ d a b n, sw.correct d a b (solve d a b n)
+  witness : ∀ d a b n x y, solve d a b n = bi_no x y ↔ db.region_solve d a b n = bi_no x y
+  covers : ∀ d a b, domain a b → db.newBelow d (db.pair_expr a) (db.pair_expr b) →
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → solve d a b m = bi_yes
+
+-> sw.union (p q : sc.Expr → sc.Expr → Prop) (a b : sc.Expr) : Prop := p a b ∨ q a b
+
+-> sw.augment (solve : ℕ → sc.Expr → sc.Expr → ℕ → bi.Answer)
+    (test : ℕ → sc.Expr → sc.Expr → ℕ → Prop) (d : ℕ) (a b : sc.Expr) (n : ℕ) : bi.Answer :=
+  if test d a b n then bi_yes else solve d a b n
+
++ sw.retain (solve : ℕ → sc.Expr → sc.Expr → ℕ → bi.Answer)
+    (test : ℕ → sc.Expr → sc.Expr → ℕ → Prop) (d : ℕ) (a b : sc.Expr) (n : ℕ) (p : solve d a b n = bi_yes) :
+    sw.augment solve test d a b n = bi_yes
+  unfold sw.augment; rw [p]
+  by_cases q : test d a b n
+  · rw [if_pos q]
+  · rw [if_neg q]
+
++ sw.combine (solve : ℕ → sc.Expr → sc.Expr → ℕ → bi.Answer) (domain : sc.Expr → sc.Expr → Prop)
+    (test : ℕ → sc.Expr → sc.Expr → ℕ → Prop) (eligible : sc.Expr → sc.Expr → Prop)
+    (e : sw.Engine solve domain) (f : sw.Extension test eligible) :
+    sw.Engine (sw.augment solve test) (sw.union domain eligible)
+  refine ⟨?_,?_,?_⟩
+  · intro d a b n; unfold sw.augment; by_cases q : test d a b n
+    · rw [if_pos q]; exact f.sound d a b n q
+    · rw [if_neg q]; exact e.correct d a b n
+  · intro d a b n x y; unfold sw.augment; by_cases q : test d a b n
+    · rw [if_pos q]; constructor
+      · intro bad; contradiction
+      · intro bad; exfalso; exact db.region_no d a b n x y bad (f.sound d a b n q)
+    · rw [if_neg q]; exact e.witness d a b n x y
+  · intro d a b h p; obtain u | v := h
+    · obtain ⟨n,g⟩ := e.covers d a b u p
+      use n; intro m le; exact sw.retain solve test d a b m (g m le)
+    · obtain ⟨n,g⟩ := f.covers d a b v p
+      use n; intro m le; unfold sw.augment; rw [if_pos (g m le)]
+
++ sw.negative (solve : ℕ → sc.Expr → sc.Expr → ℕ → bi.Answer) (domain : sc.Expr → sc.Expr → Prop)
+    (e : sw.Engine solve domain) (d : ℕ) (a b : sc.Expr)
+    (p : ¬db.newBelow d (db.pair_expr a) (db.pair_expr b)) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → ∃ x y, solve d a b m = bi_no x y
+  obtain ⟨n,g⟩ := db.region_negative d a b p
+  use n; intro m le; obtain ⟨x,y,h⟩ := g m le
+  exact ⟨x,y,(e.witness d a b m x y).mpr h⟩
+
++ sw.complete (solve : ℕ → sc.Expr → sc.Expr → ℕ → bi.Answer) (domain : sc.Expr → sc.Expr → Prop)
+    (e : sw.Engine solve domain) (d : ℕ) (a b : sc.Expr) (deg : domain a b) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → (solve d a b m = bi_yes ∨ ∃ x y, solve d a b m = bi_no x y)
+  by_cases p : db.newBelow d (db.pair_expr a) (db.pair_expr b)
+  · obtain ⟨n,g⟩ := e.covers d a b deg p
+    use n; intro m le; left; exact g m le
+  · obtain ⟨n,g⟩ := sw.negative solve domain e d a b p
+    use n; intro m le; right; exact g m le

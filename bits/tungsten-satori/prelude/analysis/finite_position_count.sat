@@ -1,5 +1,5 @@
 -- Count positions in a finite interval by an explicit enumeration.
-import finite_transversal
+import finite.transversal
 
 -> positions.count (n : ℕ) (S : ℕ → Prop) (k : ℕ) : Prop :=
   ∃ e : ℕ → ℕ, transversal (fun i => i<n ∧ S i) (fun i j => i=j) k e

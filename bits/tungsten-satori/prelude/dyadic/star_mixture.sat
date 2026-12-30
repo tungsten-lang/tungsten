@@ -1,0 +1,33 @@
+-- A star cut isolates one class, in either orientation.
+-- There can be repeated cuts and a class with no assigned cut.
+import finite.fiber_mass
+import dyadic.singleton_mixture
+import dyadic.mixture_pullback
+import dyadic.anchored_cuts
+
+-> dstar.layout (d n : ℕ) (U : ℕ → ℕ → Prop) (k : ℕ) (f g : ℕ → ℕ) : Prop :=
+  k ≤ d ∧ dcopy.onto d k f ∧ (∀ j < n, g j < k+2) ∧
+    ∀ j < n, (∀ i < d+2, U j i ↔ f i = g j) ∨ (∀ i < d+2, U j i ↔ f i ≠ g j)
+
++ dstar.row (d k : ℕ) (f : ℕ → ℕ) (v : dcopy.onto d k f) (j : ℕ) (V P : ℕ → Prop)
+    (q : (∀ i < d+2, V i ↔ f i = j) ∨ (∀ i < d+2, V i ↔ f i ≠ j)) :
+    db.crosses k (dstar.single j) (five.side f (d+2) P) ↔ db.crosses d V P
+  obtain a | b := q
+  · exact dcopy.cross d k f v (dstar.single j) V P a
+  rw [←dmix.invert d V P]
+  apply dcopy.cross d k f v
+  intro i hi; unfold dmix.flip; unfold dstar.single; have z := b i hi; tauto
+
++ db.star_mixture (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (s : ℝ) (hs : 0 < s)
+    (k : ℕ) (f g : ℕ → ℕ) (q : dstar.layout d n U k f g)
+    (pos : ∀ j < n, 0 ≤ w j) (sum : (∑ j < n, w j) = s*log 2) : db.cut_mixture d n U w s
+  obtain ⟨l,v,u,t⟩ := q
+  obtain ⟨H,h,e⟩ := db.singleton_mixture k s hs (fmass.push n g w)
+    (by intro i hi; exact fmass.nonneg n g w pos i) (by rw [fmass.sum n (k+2) g w u,sum])
+  obtain ⟨G,a,b⟩ := db.pullback_sites k s H h d l f v
+  refine ⟨G,a,?_⟩; intro P p; obtain ⟨i,hi,x⟩ := p
+  have y : dhx.live k (five.side f (d+2) P) := ⟨f i,v.1 i hi,i,hi,rfl,x⟩
+  rw [b P,e _ y]; unfold dmix.cost
+  rw [fmass.test n (k+2) g w u (fun j => db.crosses k (dstar.single j) (five.side f (d+2) P))]
+  apply sum_below.congr; intro j hj
+  rw [dstar.row d k f v (g j) (U j) P (t j hj)]

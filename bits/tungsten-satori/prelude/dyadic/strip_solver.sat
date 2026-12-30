@@ -1,0 +1,60 @@
+-- Accept gaps supported in four consecutive values of i, j or i-j
+-- for monomials x^i y^j. All earlier tests remain available.
+import dyadic.product_test
+import dyadic.solver_composition
+
++ bc.engine : sw.Engine db.cubic_solve bc.applies
+  refine ⟨db.cubic_sound,?_,db.cubic_positive⟩
+  intro d a b n x y
+  rw [db.cubic_no_iff,db.quadratic_no_iff]
+
+-> prd.applies : sc.Expr → sc.Expr → Prop := sw.union bc.applies prd.narrow
+-> db.strip_solve : ℕ → sc.Expr → sc.Expr → ℕ → bi.Answer := sw.augment db.cubic_solve prd.test
+
++ prd.engine : sw.Engine db.strip_solve prd.applies
+  unfold db.strip_solve; unfold prd.applies
+  exact sw.combine db.cubic_solve bc.applies prd.test prd.narrow bc.engine prd.extension
+
++ db.strip_sound (d : ℕ) (a b : sc.Expr) (n : ℕ) : sw.correct d a b (db.strip_solve d a b n)
+  exact prd.engine.correct d a b n
+
++ db.strip_preserves (d : ℕ) (a b : sc.Expr) (n : ℕ) (p : db.cubic_solve d a b n = bi_yes) :
+    db.strip_solve d a b n = bi_yes
+  exact sw.retain db.cubic_solve prd.test d a b n p
+
++ db.strip_no_iff (d : ℕ) (a b : sc.Expr) (n : ℕ) (x y : ℝ) :
+    db.strip_solve d a b n = bi_no x y ↔ db.cubic_solve d a b n = bi_no x y
+  rw [prd.engine.witness d a b n x y,bc.engine.witness d a b n x y]
+
++ db.strip_yes (d : ℕ) (a b : sc.Expr) (n : ℕ) (p : db.strip_solve d a b n = bi_yes) :
+    db.newBelow d (db.pair_expr a) (db.pair_expr b)
+  have h := db.strip_sound d a b n; rw [p] at h; exact h
+
++ db.strip_no (d : ℕ) (a b : sc.Expr) (n : ℕ) (x y : ℝ) (p : db.strip_solve d a b n = bi_no x y) :
+    ¬db.newBelow d (db.pair_expr a) (db.pair_expr b)
+  exact db.region_no d a b n x y ((prd.engine.witness d a b n x y).mp p)
+
++ db.strip_separator (d : ℕ) (a b : sc.Expr) (n : ℕ) (x y : ℝ)
+    (p : db.strip_solve d a b n = bi_no x y) (s : ℝ) (hs : 0 < s) :
+    ∃ G, spectral.Point (db.Ndata d s) G ∧ G db.ap = s*log x ∧ G db.bp = s*log y ∧
+      G (db.pair_expr b) < G (db.pair_expr a)
+  exact db.region_separator d a b n x y ((prd.engine.witness d a b n x y).mp p) s hs
+
++ db.strip_iff (d : ℕ) (a b : sc.Expr) (deg : prd.applies a b) :
+    db.newBelow d (db.pair_expr a) (db.pair_expr b) ↔ ∃ n, db.strip_solve d a b n = bi_yes
+  constructor
+  · intro p; obtain ⟨n,f⟩ := prd.engine.covers d a b deg p
+    exact ⟨n,f n (by omega)⟩
+  · intro p; obtain ⟨n,h⟩ := p; exact db.strip_yes d a b n h
+
++ db.strip_refute_iff (d : ℕ) (a b : sc.Expr) :
+    ¬db.newBelow d (db.pair_expr a) (db.pair_expr b) ↔ ∃ n, ∃ x y, db.strip_solve d a b n = bi_no x y
+  constructor
+  · intro p; obtain ⟨n,f⟩ := sw.negative db.strip_solve prd.applies prd.engine d a b p
+    exact ⟨n,f n (by omega)⟩
+  · intro p; obtain ⟨n,x,y,h⟩ := p; exact db.strip_no d a b n x y h
+
++ db.strip_complete (d : ℕ) (a b : sc.Expr) (deg : prd.applies a b) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m →
+      (db.strip_solve d a b m = bi_yes ∨ ∃ x y, db.strip_solve d a b m = bi_no x y)
+  exact sw.complete db.strip_solve prd.applies prd.engine d a b deg

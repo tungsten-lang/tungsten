@@ -1,0 +1,43 @@
+-- Decode the 18 omitted rows and validate the resulting 913.
+-- For soundness the supplied signed indices need only be bounded.
+import graph47.decode
+
+-> g47.code895 (B : ℕ → ℕ → ℝ) (P Q : ℕ → ℕ) : Prop :=
+  (∀ i < 9, P i < 330 ∧ Q i < 330) ∧ g47.rank913 (g47.grow B P Q)
+
++ g47.retained (B : ℕ → ℕ → ℝ) (P Q : ℕ → ℕ) (i : ℕ) (hi : i < 895) :
+    g47.grow B P Q (g47.keep i) = B i
+  rw [g47.keep]; by_cases a : i < 310
+  · rw [if_pos a,g47.grow,if_pos (by omega),fbr.known 310 165 _ B P i a]
+  rw [if_neg a]; by_cases b : i < 620
+  · have e : 310+(i+10-320) = i := by omega
+    rw [if_pos b,g47.grow,if_neg (by omega),if_neg (by omega),if_pos (by omega)]
+    rw [fbr.known 310 165 _ (fun t => B (310+t)) Q (i+10-320) (by omega),e]
+  rw [if_neg b]; by_cases c : i = 620
+  · rw [if_pos c,g47.grow,if_neg (by decide),if_pos (by rfl),c]
+  have e : i+18-18 = i := by omega
+  rw [if_neg c,g47.grow,if_neg (by omega),if_neg (by omega),if_neg (by omega),e]
+
++ g47.thin (F D B : ℕ → ℕ → ℝ) (h : g47.family 913 F D g47.labels)
+    (e : ∀ i < 895, D (g47.keep i) = B i) :
+    g47.family 895 F B (fun i => g47.labels (g47.keep i))
+  constructor
+  · intro i hi; rw [←e i hi]; exact h.1 _ (g47.keep_inj.bound i hi)
+  intro i hi j hj t; rw [←e i hi,←e j hj]
+  exact h.2 _ (g47.keep_inj.bound i hi) _ (g47.keep_inj.bound j hj) (by intro v; exact t (g47.keep_inj.inj i hi j hj v))
+
++ g47.compress895 (e : sqf.exists_at 47) :
+    ∃ B P Q F, srg.regular 165 36 3 9 F ∧ g47.family 895 F B (fun i => g47.labels (g47.keep i)) ∧
+      ∀ U, (∀ i < 895, ∀ j < 165, U i j = B i j) → g47.code895 U P Q
+  obtain ⟨F,A,B,D,P,Q,h,a,b,p,q,g,u,v⟩ := g47.pivot_data e
+  refine ⟨fun i => D (g47.keep i),P,Q,g47.local913 D,g.1,g47.thin _ D _ g.2.1 (by intro i hi; rfl),?_⟩
+  intro U t; constructor
+  · intro i hi; have r := (p i hi).1; have s := (q i hi).1
+    exact ⟨by omega,by omega⟩
+  exact g47.copy913 D _ g (g47.unthin F A B D U P Q h a b p q u v t)
+
++ g47.code895_iff : sqf.exists_at 47 ↔ ∃ B P Q, g47.code895 B P Q
+  constructor
+  · intro e; obtain ⟨B,P,Q,F,_,_,t⟩ := g47.compress895 e
+    exact ⟨B,P,Q,t B (by intro i hi j hj; rfl)⟩
+  intro e; obtain ⟨B,P,Q,h⟩ := e; exact g47.rank913_iff.mpr ⟨g47.grow B P Q,h.2⟩

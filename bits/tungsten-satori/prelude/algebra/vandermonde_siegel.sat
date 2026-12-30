@@ -29,7 +29,7 @@
 --
 -- ALL theorems proved unconditionally on Satori's untouched HOL kernel (0 custom axioms).
 
-import finite_field
+import finite.field
 import analysis.stirling_robbins
 import algebra.cholesky_hadamard
 

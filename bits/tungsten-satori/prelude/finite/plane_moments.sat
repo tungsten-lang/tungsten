@@ -1,0 +1,49 @@
+-- Apply the two-direction correction using only the first two
+-- moments of the original measurements.
+import finite.plane_trace
+import finite.crossing_moments
+
++ fpl.update (d : ℕ) (G : ℕ → ℕ → ℝ) (v x : ℕ → ℝ) (c : ℝ) (i : ℕ) :
+    finite_l2.dot d (stq.mix 1 c G (smq.dyad v) i) x = finite_l2.dot d (G i) x+c*finite_l2.dot d v x*v i
+  unfold finite_l2.dot; rw [←sum_const_mul.real,←sum_mul_const.real,←sum_add.real]
+  apply sum_below.congr; intro j hj; rw [stq.mix,smq.dyad]; ring
+
++ fpl.partial (k d : ℕ) (U : ℕ → ℕ → ℝ) (o : 0 < smq.tr k (sqf.form d U))
+    (h : ((d:ℝ)-3)*smq.inner k (sqf.form d U) (sqf.form d U) < (smq.tr k (sqf.form d U))^2) :
+    fpl.fill d (fbi.map k U)
+  have t : smq.tr d (fhn.gram k U) = smq.tr k (sqf.form d U)
+    unfold smq.tr; unfold sqf.form; rw [sum_below.swap.real]
+    apply sum_below.congr; intro i hi; rw [fhn.gram,fbi.map,finite_l2.dot]
+  have p : smq.inner d (fhn.gram k U) (fhn.gram k U) = smq.inner k (sqf.form d U) (sqf.form d U)
+    unfold smq.inner; rw [←ftd.axis]; unfold ftd.square; apply sum_below.congr; intro i hi
+    rw [finite_l2.dot]
+    apply sum_below.congr; intro j hj; rw [fhn.gram,fbi.map,finite_l2.dot_comm,pow_two.real,finite_l2.dot]
+  obtain ⟨u,v,c,e,g⟩ := fpl.double d (fhn.gram k U) (by rw [t]; exact o) (by rw [t,p]; exact h)
+  refine ⟨u,v,?_⟩; intro w
+  obtain ⟨x,b⟩ := fsq.solve d _ g w
+  refine ⟨finite_l2.transform d U x,c*finite_l2.dot d u x,e*finite_l2.dot d v x,?_⟩
+  intro z
+  have j : ∀ i < d, w i = fbi.map k U (finite_l2.transform d U x) i+c*finite_l2.dot d u x*u i+e*finite_l2.dot d v x*v i
+    intro i hi; rw [←b i hi,fpl.update,fpl.update,fhn.row]
+  let A := c*finite_l2.dot d u x
+  let B := e*finite_l2.dot d v x
+  rw [←A_def,←B_def]
+  unfold finite_l2.dot; rw [←sum_const_mul.real,←sum_const_mul.real,←sum_add.real,←sum_add.real]
+  apply sum_below.congr; intro i hi
+  have y := j i hi; rw [←A_def,←B_def] at y; rw [y]; ring
+
++ fpl.cover (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (a : ℝ)
+    (s : ∀ i < d, smq.sym (M i)) (h : fbt.cross k d M)
+    (t : ∀ i < d, smq.tr k (M i) = a)
+    (g : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = (a^2-1)*fp.unit i j+1)
+    (x : ℕ → ℝ) (p : ∀ i < d, fbt.B k M x x i = 1)
+    (u : 0 < d) (b : 0 < a) (l : ((d:ℝ)-3)*((d:ℝ)-1) < 3*a^2) :
+    fpl.fill d (fbt.B k M x)
+  obtain ⟨r,e⟩ := fbt.moments k d M a _ t g (sqf.form d (fbt.rows k M x))
+    (by intro i hi j hj; exact fbt.sum k d M s h x p i j hi hj)
+  have v := (cast_pos.real d).mpr u
+  apply fpl.partial k d (fbt.rows k M x)
+  · rw [r]; exact mul_pos.real _ _ v b
+  rw [r,e]
+  have y := mul_pos.real (d:ℝ) (3*a^2-((d:ℝ)-3)*((d:ℝ)-1)) v (by linarith)
+  linarith

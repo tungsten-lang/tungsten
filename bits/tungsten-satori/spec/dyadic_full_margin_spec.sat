@@ -1,6 +1,6 @@
 -- A power certificate turns a full-price decision into a
 -- neighborhood that works for all old points, in all arities.
-import dyadic_full_margin
+import dyadic.full_margin
 
 -> dfm.x : sc.Expr := sc_arg 0
 -> dfm.y : sc.Expr := sc_arg 1

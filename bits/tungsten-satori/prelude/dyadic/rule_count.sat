@@ -1,0 +1,76 @@
+-- Derive counts for compound rules and prove implications by
+-- comparing finite counts. Translate to a common rate pair before
+-- combining witnesses, since they may be different spectral points.
+import finite.count_algebra
+import dyadic.rate_count
+
+-> qp.number (d : ℕ) (f : qp.Rule) (m : ℝ) : Prop :=
+  ∃ n : ℕ, qp.count d f n = fc_exact m
+
++ qp.cardinality (d : ℕ) (f : qp.Rule) (m : ℝ) :
+    qp.number d f m ↔ fc.size (qp.attained d 1 f) m
+  exact qp.count_iff d 1 (by decide) f m
+
++ qp.meet_at (d : ℕ) (s : ℝ) (hs : 0 < s) (f g : qp.Rule) (z : ℝ × ℝ) :
+    qp.attained d s (qp_and f g) z ↔ qp.attained d s f z ∧ qp.attained d s g z
+  cases z with x y
+  simp only [←qp.attained_xy d s hs,qp.form,fq.at]
+  tauto
+
++ qp.join_at (d : ℕ) (s : ℝ) (hs : 0 < s) (f g : qp.Rule) (z : ℝ × ℝ) :
+    qp.attained d s (qp_or f g) z ↔ qp.attained d s f z ∨ qp.attained d s g z
+  cases z with x y
+  simp only [←qp.attained_xy d s hs,qp.form,fq.at]
+  tauto
+
++ qp.except_at (d : ℕ) (s : ℝ) (hs : 0 < s) (f g : qp.Rule) (z : ℝ × ℝ) :
+    qp.attained d s (qp_and f (qp_not g)) z ↔ qp.attained d s f z ∧ ¬qp.attained d s (qp_and f g) z
+  cases z with x y
+  simp only [←qp.attained_xy d s hs,qp.form,fq.at,fq.neg_at]
+  tauto
+
++ qp.difference (d : ℕ) (f g : qp.Rule) (m k : ℝ) (p : qp.number d f m)
+    (both : qp.number d (qp_and f g) k) : qp.number d (qp_and f (qp_not g)) (m-k)
+  have sub : ∀ z, qp.attained d 1 (qp_and f g) z → qp.attained d 1 f z
+    intro z t; exact ((qp.meet_at d 1 (by decide) f g z).mp t).1
+  have a := fc.difference _ _ m k ((qp.cardinality d f m).mp p) ((qp.cardinality d (qp_and f g) k).mp both) sub
+  apply (qp.cardinality d (qp_and f (qp_not g)) (m-k)).mpr
+  exact fc.change _ _ _ (by intro z; exact (qp.except_at d 1 (by decide) f g z).symm) a
+
++ qp.inclusion_exclusion (d : ℕ) (f g : qp.Rule) (m n k : ℝ) (p : qp.number d f m)
+    (q : qp.number d g n) (both : qp.number d (qp_and f g) k) : qp.number d (qp_or f g) (m+n-k)
+  have a := fc.change _ _ _ (qp.meet_at d 1 (by decide) f g) ((qp.cardinality d (qp_and f g) k).mp both)
+  have u := fc.inclusion_exclusion _ _ m n k ((qp.cardinality d f m).mp p) ((qp.cardinality d g n).mp q) a
+  apply (qp.cardinality d (qp_or f g) (m+n-k)).mpr
+  exact fc.change _ _ _ (by intro z; exact (qp.join_at d 1 (by decide) f g z).symm) u
+
++ qp.number_unique (d : ℕ) (f : qp.Rule) (m n : ℝ) (p : qp.number d f m) (q : qp.number d f n) : m = n
+  exact fc.unique _ _ _ ((qp.cardinality d f m).mp p) ((qp.cardinality d f n).mp q)
+
++ qp.same_count (d : ℕ) (f g : qp.Rule) (m k : ℝ) (p : qp.number d f m)
+    (both : qp.number d (qp_and f g) k) (s : ℝ) (hs : 0 < s) :
+    m = k ↔ ∀ H, qp.points d s f H → qp.holds H g
+  have z := qp.difference d f g m k p both
+  have e : m = k ↔ qp.number d (qp_and f (qp_not g)) 0
+    constructor
+    · intro h; have a : m-k = 0 := by linarith
+      rw [a] at z; exact z
+    · intro u; linarith [qp.number_unique d (qp_and f (qp_not g)) _ _ z u]
+  rw [e]; unfold qp.number; rw [qp.count_empty,qp.sat_iff d s hs]
+  simp only [qp.holds,qp.points]; constructor
+  · intro no H h; by_contra bad; exact no ⟨H,h.1,h.2,bad⟩
+  · intro u h; obtain ⟨H,t,w,bad⟩ := h; exact bad (u H ⟨t,w⟩)
+
++ qp.strict_drop (d : ℕ) (f g : qp.Rule) (m k : ℝ) (p : qp.number d f m)
+    (both : qp.number d (qp_and f g) k) (s : ℝ) (hs : 0 < s) :
+    k < m ↔ ∃ H, qp.points d s f H ∧ ¬qp.holds H g
+  have u := qp.same_count d f g m k p both s hs
+  have v := qp.difference d f g m k p both
+  have a := fc.nn _ _ ((qp.cardinality d (qp_and f (qp_not g)) (m-k)).mp v)
+  constructor
+  · intro i; by_contra bad
+    have w : m = k
+      apply u.mpr; intro H h; by_contra no; exact bad ⟨H,h,no⟩
+    linarith
+  · intro t; obtain ⟨H,h,no⟩ := t
+    by_contra b; exact no (u.mp (by linarith) H h)

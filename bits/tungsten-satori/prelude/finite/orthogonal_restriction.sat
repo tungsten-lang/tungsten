@@ -1,0 +1,53 @@
+-- Squared norm bound for arbitrary rectangular submatrices
+-- of an orthogonal array. Rows and columns must each be distinct.
+import finite.diagonal_energy
+
+-> forr.pick (m n : ℕ) (U : ℕ → ℕ) : Prop :=
+  (∀ i < m, U i < n) ∧ (∀ i < m, ∀ j < m, U i = U j → i = j)
+
++ forr.sum (m n : ℕ) (U : ℕ → ℕ) (u : forr.pick m n U)
+    (f : ℕ → ℝ) (h : ∀ i < n, 0 ≤ f i) :
+    (∑ i < m, f (U i)) ≤ ∑ j < n, f j
+  let F := fun i j => if U i = j then f j else 0
+  have a : (∑ i < m, f (U i)) = ∑ i < m, ∑ j < n, F i j
+    apply sum_below.congr; intro i hi
+    rw [←sum_below.single.real f n (U i) (u.1 i hi)]
+    apply sum_below.congr; intro j hj; rw [F_def]
+    by_cases q : U i = j
+    · simp [q]
+    · rw [if_neg (by omega),if_neg q]; ring
+  rw [a,sum_below.swap.real]
+  apply sum_le.real; intro j hj
+  by_cases t : ∃ i < m, U i = j
+  · obtain ⟨i,hi,g⟩ := t
+    have z : (∑ o < m, F o j) = f j
+      rw [←sum_below.single.real (fun o => f j) m i hi]
+      apply sum_below.congr; intro o ho; rw [F_def]
+      by_cases e : U o = j
+      · have p := u.2 o ho i hi (by rw [e,g])
+        rw [if_pos e,if_pos p]; ring
+      · rw [if_neg e,if_neg (by intro b; rw [b] at e; exact e g)]; ring
+    rw [z]; linarith
+  · have z : (∑ o < m, F o j) = 0
+      apply sum_below.eq_zero.real; intro o ho
+      rw [F_def,if_neg (by intro b; exact t ⟨o,ho,b⟩)]
+    rw [z]; exact h j hj
+
++ forr.rows (m n l : ℕ) (K : ℕ → ℕ → ℝ) (b : ℝ)
+    (p : finite_l2.orthogonal n l K b) (U : ℕ → ℕ) (u : forr.pick m n U) :
+    finite_l2.orthogonal m l (fun i => K (U i)) b
+  intro i hi j hj; rw [p _ (u.1 i hi) _ (u.1 j hj)]
+  by_cases s : i = j
+  · rw [s]; rfl
+  · rw [if_neg (by intro w; exact s (u.2 i hi j hj w)),if_neg s]
+
++ forr.restrict (m n l r : ℕ) (K : ℕ → ℕ → ℝ) (b : ℝ)
+    (p : finite_l2.orthogonal n l K b) (U V : ℕ → ℕ)
+    (u : forr.pick m n U) (v : forr.pick r l V) (f : ℕ → ℝ) :
+    (∑ j < r, (finite_l2.dot m f (fun i => K (U i) (V j)))^2) ≤ b*finite_l2.dot m f f
+  have t := finite_l2.parseval m l (fun i => K (U i)) b f f (forr.rows m n l K b p U u)
+  let w := finite_l2.transform m (fun i => K (U i)) f
+  have a := forr.sum r l V v (fun j => (w j)^2) (by intro i hi; nlinarith)
+  have e : (∑ j < l, (w j)^2) = b*finite_l2.dot m f f
+    rw [←t]; apply sum_below.congr; intro j hj; rw [w_def]; ring
+  rw [e,w_def] at a; exact a

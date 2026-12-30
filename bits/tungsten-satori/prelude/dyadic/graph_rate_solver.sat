@@ -1,0 +1,66 @@
+-- A proof of the triangle bound suffices for a positive result.
+-- The packet evaluator also accepts untrusted integer certificates.
+import dyadic.graph_rate_limits
+import five_rate_comparison
+
+-> dar.run (f g : ℕ → ℕ → ℕ) (ok : Prop) : dnet.Result :=
+  if db.graph_cuts f g then (if ok then dnet_yes else dnet_unknown) else dnet_no
+
++ dar.yes (f g : ℕ → ℕ → ℕ) (ok : Prop) :
+    dar.run f g ok = dnet_yes ↔ db.graph_cuts f g ∧ ok
+  unfold dar.run; by_cases c : db.graph_cuts f g
+  · rw [if_pos c]; by_cases t : ok
+    · rw [if_pos t]; exact ⟨by intro e; exact ⟨c,t⟩,by intro e; rfl⟩
+    · rw [if_neg t]; constructor
+      · intro e; exfalso; have z : dnet_unknown ≠ dnet_yes := by decide; exact z e
+      · intro e; exfalso; exact t e.2
+  · rw [if_neg c]; constructor
+    · intro e; exfalso; have z : dnet_no ≠ dnet_yes := by decide; exact z e
+    · intro e; exfalso; exact c e.1
+
++ dar.no (f g : ℕ → ℕ → ℕ) (ok : Prop) :
+    dar.run f g ok = dnet_no ↔ ¬db.graph_cuts f g
+  unfold dar.run; by_cases c : db.graph_cuts f g
+  · rw [if_pos c]; constructor
+    · intro e; exfalso; by_cases t : ok
+      · rw [if_pos t] at e; have z : dnet_yes ≠ dnet_no := by decide; exact z e
+      · rw [if_neg t] at e; have z : dnet_unknown ≠ dnet_no := by decide; exact z e
+    · intro e; exfalso; exact e c
+  · rw [if_neg c]; exact ⟨by intro e; exact c,by intro e; rfl⟩
+
++ dar.unknown (f g : ℕ → ℕ → ℕ) (ok : Prop) :
+    dar.run f g ok = dnet_unknown ↔ db.graph_cuts f g ∧ ¬ok
+  unfold dar.run; by_cases c : db.graph_cuts f g
+  · rw [if_pos c]; by_cases t : ok
+    · rw [if_pos t]; constructor
+      · intro e; exfalso; have z : dnet_yes ≠ dnet_unknown := by decide; exact z e
+      · intro e; exfalso; exact e.2 t
+    · rw [if_neg t]; exact ⟨by intro e; exact ⟨c,t⟩,by intro e; rfl⟩
+  · rw [if_neg c]; constructor
+    · intro e; exfalso; have z : dnet_no ≠ dnet_unknown := by decide; exact z e
+    · intro e; exfalso; exact c e.1
+
++ db.graph_rate_yes (L U : ℕ) (r : dar.range L U) (a : dal.batch L U)
+    (d : ℕ) (hd : 3 ≤ d) (v : ℕ → ℕ) (w : five.Inside d v) (p : five.Distinct 5 v)
+    (f g : ℕ → ℕ → ℕ) (c : db.graph_cuts f g) (t : dar.test L U (db.graph_peak f g) (db.graph_margin f g)) :
+    db.oldBelow d (db.graph5 v f) (db.graph5 v g)
+  apply (db.graph5_reduce d hd v w p f g).mpr
+  exact dar.sound L U r a f g ((db.graph_rate_iff L U r f g).mpr ⟨c,t⟩)
+
+-> db.graph_packet_decide (m k a p r L U : ℕ) (f g : ℕ → ℕ → ℕ) : dnet.Result :=
+  dar.run f g (dar.range L U ∧ dal.test m k a p r L U ∧ dar.test L U (db.graph_peak f g) (db.graph_margin f g))
+
++ db.graph_packet_yes (m k a p r L U : ℕ)
+    (d : ℕ) (hd : 3 ≤ d) (v : ℕ → ℕ) (w : five.Inside d v) (z : five.Distinct 5 v)
+    (f g : ℕ → ℕ → ℕ) (e : db.graph_packet_decide m k a p r L U f g = dnet_yes) :
+    db.oldBelow d (db.graph5 v f) (db.graph5 v g)
+  unfold db.graph_packet_decide at e; rw [dar.yes] at e
+  obtain ⟨c,u,t,b⟩ := e
+  exact db.graph_rate_yes L U u (dal.base m k a p r L U t) d hd v w z f g c b
+
++ db.graph_packet_no (m k a p r L U : ℕ)
+    (d : ℕ) (v : ℕ → ℕ) (w : five.Inside d v) (z : five.Distinct 5 v)
+    (f g : ℕ → ℕ → ℕ) (e : db.graph_packet_decide m k a p r L U f g = dnet_no) :
+    ¬db.oldBelow d (db.graph5 v f) (db.graph5 v g)
+  unfold db.graph_packet_decide at e; rw [dar.no] at e
+  intro h; exact e (db.graph5_necessary d v w z f g h)

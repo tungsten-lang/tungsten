@@ -1,4 +1,4 @@
-import dyadic_commutativity
+import dyadic.commutativity
 
 -- Unequal radices with a five-element suffix. The invalid boundary
 -- index must never select a valid entry.

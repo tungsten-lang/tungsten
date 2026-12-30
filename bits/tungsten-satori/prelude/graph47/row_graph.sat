@@ -1,0 +1,49 @@
+-- In a full class, join rows whose intersection has size 18.
+-- The diagonal shift includes the self-product in the same code.
+import finite.tight_codes
+import graph47.table
+
+-> g47.small (A : ℕ → ℕ → ℝ) (i j : ℕ) : ℝ :=
+  if finite_l2.dot 165 (A i) (A j) = 18 then 1 else 0
+
++ g47.simple (F A : ℕ → ℕ → ℝ) (h : g47.class 320 F A) : srg.graph 320 (g47.small A)
+  refine ⟨?_,?_,?_⟩
+  · intro i hi; have p := h.1 i hi
+    rw [g47.small,g47.self (A i) ⟨p.1,p.2.1⟩]; decide
+  · intro i hi j hj; unfold g47.small
+    by_cases t : finite_l2.dot 165 (A i) (A j) = 18 <;> simp [t]
+  · intro i hi j hj; rw [g47.small,finite_l2.dot_comm]
+
++ g47.internal (F A X : ℕ → ℕ → ℝ) (h : g47.class 320 F A) (p : g47.model F X)
+    (i : ℕ) (hi : i < 320) :
+    ftd.code 44 320 (g47.vectors X A) (g47.vectors X A i) (3/5)
+      (srg.op (-3) 0 1 (g47.small A) i)
+  intro j hj
+  rw [g47.vectors,g47.dot F X p _ _ (h.1 i hi) (h.1 j hj),srg.op]
+  by_cases b : j = i
+  · rw [b,fp.unit,if_pos (by rfl),(g47.simple F A h).1 i hi]
+    have q := h.1 i hi; rw [g47.self (A i) ⟨q.1,q.2.1⟩]; ring
+  rw [fp.unit,if_neg b,g47.small]
+  obtain t | t := h.2 i hi j hj (by omega) <;> rw [t] <;> decide
+
++ g47.row_graph (F A : ℕ → ℕ → ℝ) (u : srg.regular 165 36 3 9 F) (h : g47.class 320 F A) :
+    srg.regular 320 99 18 36 (g47.small A)
+  obtain ⟨X,p⟩ := g47.model_exists F u
+  have d : ftd.design 44 320 (g47.vectors X A) 48 := by unfold ftd.design; exact g47.tight F A X p h
+  have f := g47.internal F A X h p
+  have s := g47.simple F A h
+  have w : ((320:ℕ):ℝ) = 320 := by decide
+  refine ⟨s,?_,?_⟩
+  · intro i hi
+    have b := ftd.mean 44 320 _ 48 d _ _ _ (f i hi)
+    have r : (∑ t < 320, fp.unit i t) = 1
+      rw [←sum_below.single.real (fun j => 1) 320 i hi]
+      apply sum_below.congr; intro j hj; unfold fp.unit; ring
+    unfold srg.op at b
+    rw [sum_add.real,sum_add.real,sum_const_mul.real,sum_const_mul.real,sum_const.real,r,w] at b
+    linarith
+  intro i hi j hj
+  have b := ftd.shared 44 320 _ 48 d _ _ _ _ _ _ (f i hi) (f j hj)
+  rw [f i hi j hj,w,srg.action 320 (-3) 0 1 _ i hi,finite_l2.dot_comm 320 (g47.small A i),
+    srg.action 320 (-3) 0 1 _ j hj,srg.op,s.2.2 j hj i hi,fp.sym 320 _ (fp.id 320) j i hj hi] at b
+  rw [finite_l2.dot_comm]; linarith

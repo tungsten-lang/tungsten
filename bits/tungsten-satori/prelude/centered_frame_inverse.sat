@@ -1,6 +1,6 @@
 -- Read the triangular matrix of a centered four-index identity.
 -- Inverting it determines all squared pairings between the lists.
-import finite_centered_levels
+import finite.centered_levels
 import symmetric_frame_identity
 
 -> sqf.centered (k n : ℕ) (A B : ℕ → ℕ → ℝ) (c x : ℝ) : Prop :=

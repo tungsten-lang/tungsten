@@ -1,0 +1,59 @@
+-- Act on the whole target by using two coordinate systems.
+-- The right sides specify the adjoint on a spanning pair.
+import finite.plane_swap
+
+-> fpl.step (d : ℕ) (F G L : α → ℕ → ℝ) (S : (ℕ → ℝ) → ℕ → ℝ) (u w : ℕ → ℝ) : Prop :=
+  fpl.bound d w ∧ (∀ y, finite_l2.dot d w (F y) = finite_l2.dot d u (L y)) ∧ ∀ y, finite_l2.dot d w (G y) = finite_l2.dot d (S u) (L y)
+
++ fpl.lift (d : ℕ) (F G L : α → ℕ → ℝ) (s : fpl.span d F G)
+    (h : fhn.pair d F G) (S : (ℕ → ℝ) → ℕ → ℝ) (a : fpl.swap d F G S)
+    (p : ∀ x y, finite_l2.dot d (L x) (F y) = finite_l2.dot d (F x) (L y))
+    (q : ∀ x y, finite_l2.dot d (L x) (G y) = finite_l2.dot d (G x) (L y)) (u : ℕ → ℝ) :
+    ∃ w, fpl.step d F G L S u w
+  obtain ⟨x,y,g⟩ := s u
+  refine ⟨fpl.add d (L x) (S (L y)),?_,?_,?_⟩
+  · intro i hi; rw [fpl.add,if_neg (by omega)]
+  · intro t; rw [fpl.sum,(a (L y)).1,g,p x t,q y t]
+  intro t; rw [fpl.sum,(a (L y)).2,q x t,p y t]
+  obtain ⟨j,k,b⟩ := s (L t)
+  have c := fpl.right d F G _ j k b
+  rw [c,c (F y),c (S u),(a u).1,(a u).2,g,g (F k)]
+  rw [h.2 x j,h.1 x k,h.1 y j,h.2 y k]; ring
+
+-> fpl.act (d : ℕ) (F G L : α → ℕ → ℝ) (T : (ℕ → ℝ) → ℕ → ℝ) : Prop :=
+  (∀ u, fpl.bound d (T u)) ∧ (∀ u v, finite_l2.dot d (T u) v = finite_l2.dot d u (T v)) ∧
+    (∀ x z, finite_l2.dot d (T (F x)) z = finite_l2.dot d (L x) z) ∧
+    (∀ x y, finite_l2.dot d (T (G x)) (F y) = finite_l2.dot d (L x) (G y)) ∧
+    ∀ x y, finite_l2.dot d (T (G x)) (G y) = finite_l2.dot d (L x) (F y)
+
++ fpl.make (d : ℕ) (F G L : α → ℕ → ℝ) (s : fpl.span d F G)
+    (h : fhn.pair d F G) (S : (ℕ → ℝ) → ℕ → ℝ) (a : fpl.swap d F G S)
+    (p : ∀ x y, finite_l2.dot d (L x) (F y) = finite_l2.dot d (F x) (L y))
+    (q : ∀ x y, finite_l2.dot d (L x) (G y) = finite_l2.dot d (G x) (L y)) :
+    ∃ T, fpl.act d F G L T
+  obtain ⟨T,t⟩ := choice.function (fpl.step d F G L S) (fpl.lift d F G L s h S a p q)
+  have f : ∀ x z, finite_l2.dot d (T (F x)) z = finite_l2.dot d (L x) z
+    intro x y0; apply fpl.dual d F G s (T (F x)) (L x)
+    · intro y; rw [(t (F x)).2.1,p]
+    intro y; rw [(t (F x)).2.2,(fpl.swap_left d F G s h S a x (L y)).1,q x y]
+  have g : ∀ x z, finite_l2.dot d (T (G x)) z = finite_l2.dot d (S z) (L x)
+    intro x z
+    obtain ⟨i,j,u⟩ := s z
+    have w : finite_l2.dot d (S z) (L x) = finite_l2.dot d (G i) (L x) + finite_l2.dot d (F j) (L x)
+      obtain ⟨m,n,c⟩ := s (L x)
+      have r := fpl.right d F G _ m n c
+      rw [r,r (G i),r (F j),(a z).1,(a z).2,u,u (F n),h.1 i n,h.1 j m,h.2 i m,h.2 j n]; ring
+    rw [w,fpl.right d F G z i j u,(t (G x)).2.1,(t (G x)).2.2,(fpl.swap_left d F G s h S a x (L j)).2]
+    rw [←q,←p,finite_l2.dot_comm d (L x) (G i),finite_l2.dot_comm d (L x) (F j)]
+  refine ⟨T,by intro u; exact (t u).1,?_,f,?_,?_⟩
+  · intro u v; obtain ⟨x,y,b⟩ := s v
+    rw [fpl.right d F G v x y b,(t u).2.1,(t u).2.2]
+    rw [←g y,finite_l2.dot_comm d u (L x),←f x u]
+    obtain ⟨i,j,c⟩ := s u
+    rw [fpl.right d F G u i j c,fpl.right d F G u i j c (T (G y)),finite_l2.dot_comm d u (T v),fpl.right d F G u i j c (T v)]
+    rw [(t v).2.1,(t v).2.2,b,←g j,fpl.right d F G v x y b]
+    rw [(t (F x)).2.1,(t (F x)).2.2,(t (G y)).2.1,(t (G y)).2.2,(t (G j)).2.1,(t (G j)).2.2,
+      (fpl.swap_left d F G s h S a x (L j)).1,(fpl.swap_left d F G s h S a y (L j)).2,(fpl.swap_left d F G s h S a j (L y)).2]
+    rw [←q j x,←p j y,finite_l2.dot_comm d (L j) (G x),finite_l2.dot_comm d (L j) (F y)]; ring
+  · intro x y; rw [g,(fpl.swap_left d F G s h S a y (L x)).1,finite_l2.dot_comm]
+  intro x y; rw [g,(fpl.swap_left d F G s h S a y (L x)).2,finite_l2.dot_comm]

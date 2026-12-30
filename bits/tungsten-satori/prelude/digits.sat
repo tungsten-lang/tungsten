@@ -1,5 +1,5 @@
 -- Low digit first. Reconstruction and the high-bit lemma live in binary_digits.
-import finite_sum
+import finite.sum
 
 -> binary.bit (v i : ℕ) : ℕ := (v/2^i)%2
 

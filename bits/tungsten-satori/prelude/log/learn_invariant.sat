@@ -1,0 +1,74 @@
+-- Every property preserved by adding a checked cut survives the
+-- entire Boolean search. This includes irredundancy after a merge.
+import log.learn_merge
+import log.learn_rule
+
+-> lcf.closed (p : list lcf.Cut → Prop) : Prop :=
+  ∀ w cs, lcf.check w → p cs → p (lcf.add w cs)
+
+-> lcf.preserves (p : list lcf.Cut → Prop)
+    (f : list (list fme.Row) → lcf.Book → lcf.Result) : Prop :=
+  ∀ xs, ∀ b : lcf.Book, p b.cuts → p ((f xs b).book).cuts
+
++ lcf.step_preserves (p : list lcf.Cut → Prop) (h : lcf.closed p)
+    (r : fme.Row) (rs : list fme.Row) (g : lcf.Book → lcf.Result)
+    (ih : ∀ a : lcf.Book, p a.cuts → p ((g a).book).cuts) (b : lcf.Book) (v : p b.cuts) :
+    p ((lcf.step r rs g b).book).cuts
+  unfold lcf.step; by_cases m : lcf.hit (r :: rs) b.cuts
+  · rw [if_pos m]; exact ih (lcf.skip b) v
+  · rw [if_neg m]; by_cases k : hp.safe r rs
+    · rw [if_pos k]; exact ih (lcf.pass b) v
+    · rw [if_neg k]; exact ih (lcf.save b (lcf.learn r rs)) (h _ _ (lcf.learn_ok _ _ k).1 v)
+
++ lcf.scan_preserves (p : list lcf.Cut → Prop) (h : lcf.closed p) (r : fme.Row) :
+    lcf.preserves p (lcf.scan r)
+  intro xs; induction xs with b v rs xs ih b v
+  · unfold lcf.scan; rw [list.foldr_nil]; exact v
+  · rw [lcf.cons]; exact lcf.step_preserves p h r rs _ ih b v
+
++ lcf.follow_preserves (p : list lcf.Cut → Prop)
+    (g : list (list fme.Row) → lcf.Book → lcf.Result) (u : lcf.preserves p g) :
+    lcf.preserves p (lcf.follow g)
+  intro xs b v; cases xs with rs xs ih
+  · exact v
+  · exact u (rs :: xs) b v
+
++ lcf.seq_preserves (p : list lcf.Cut → Prop)
+    (f g : list (list fme.Row) → lcf.Book → lcf.Result)
+    (u : lcf.preserves p f) (v : lcf.preserves p g) : lcf.preserves p (lcf.seq f g)
+  intro xs b k
+  exact lcf.follow_preserves p g v (f xs b).xs (f xs b).book (u xs b k)
+
++ lcf.fork_preserves (p : list lcf.Cut → Prop)
+    (f g : list (list fme.Row) → lcf.Book → lcf.Result)
+    (u : lcf.preserves p f) (v : lcf.preserves p g) : lcf.preserves p (lcf.fork f g)
+  intro xs b k; exact v xs (f xs b).book (u xs b k)
+
++ lcf.plan_preserves (p : list lcf.Cut → Prop) (h : lcf.closed p) (f : qp.Rule) :
+    ∀ n, lcf.preserves p (lcf.plan f n)
+  induction f with a b n a b n f g i j n f g i j n f i n
+  · by_cases k : n
+    · simp only [lcf.plan,lcf.fold,if_pos k]; exact lcf.scan_preserves p h _
+    · simp only [lcf.plan,lcf.fold,if_neg k]; exact lcf.scan_preserves p h _
+  · have u := lcf.scan_preserves p h
+    by_cases k : n
+    · simp only [lcf.plan,lcf.fold,if_pos k]
+      exact lcf.fork_preserves p _ _ (u (mlp.row a b False)) (u (mlp.row b a False))
+    · simp only [lcf.plan,lcf.fold,if_neg k]
+      exact lcf.seq_preserves p _ _ (u (mlp.row a b True)) (u (mlp.row b a True))
+  · by_cases k : n
+    · simp only [lcf.plan,lcf.fold,if_pos k]; exact lcf.fork_preserves p _ _ (i n) (j n)
+    · simp only [lcf.plan,lcf.fold,if_neg k]; exact lcf.seq_preserves p _ _ (i n) (j n)
+  · by_cases k : n
+    · simp only [lcf.plan,lcf.fold,if_pos k]; exact lcf.seq_preserves p _ _ (i n) (j n)
+    · simp only [lcf.plan,lcf.fold,if_neg k]; exact lcf.fork_preserves p _ _ (i n) (j n)
+  · simp only [lcf.plan,lcf.fold]; exact i (¬n)
+
++ lcf.after_merge (cs ds : list lcf.Cut) (f : qp.Rule) (n : Prop) (xs : list (list fme.Row)) :
+    lcf.reduced ((lcf.plan f n xs (lcf.start (lcf.merge cs ds))).book).cuts
+  have h : lcf.closed lcf.reduced
+    intro w us k i; exact lcf.add_reduced w us i
+  have u := lcf.merge_ok cs ds
+  apply lcf.plan_preserves _ h f n xs (lcf.start (lcf.merge cs ds))
+  change lcf.reduced (lcf.load (lcf.merge cs ds))
+  rw [lcf.load_fixed _ u.1]; exact u.2.1

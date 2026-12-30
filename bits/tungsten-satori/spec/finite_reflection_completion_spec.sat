@@ -1,4 +1,4 @@
-import finite_reflection_completion
+import finite.reflection_completion
 
 + jpx.endpoints : fjp.room 47 23 ∧ ¬fjp.room 47 24 ∧ fjp.room 79 30 ∧ ¬fjp.room 79 31 ∧
     fjp.room 119 36 ∧ ¬fjp.room 119 37 ∧ fjp.room 167 43 ∧ ¬fjp.room 167 44

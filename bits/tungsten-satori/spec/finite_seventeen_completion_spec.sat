@@ -1,4 +1,4 @@
-import finite_seventeen_completion
+import finite.seventeen_completion
 
 + svt.extend (A : ℕ → ℕ → ℝ) (g : sqf.frame 47 1111 A A 48 1) :
     ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < 1111, B i = A i) ∧

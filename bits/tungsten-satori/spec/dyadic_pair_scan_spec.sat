@@ -1,4 +1,4 @@
-import dyadic_pair_scan
+import dyadic.pair_scan
 
 -> sq.x : sc.Expr := sc_arg 0
 -> sq.y : sc.Expr := sc_arg 1

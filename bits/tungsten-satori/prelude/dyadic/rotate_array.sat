@@ -1,0 +1,75 @@
+-- Reinterpret an old array with d+1 ordinary sites on the enlarged
+-- support with d ordinary sites. Keep every site at its grid index:
+-- the last ordinary site becomes b, the old b becomes a, and a becomes p.
+import dyadic.old_laws
+
+-> rd.replace (d i : ℕ) (q : ℕ → ℕ) (s : ℕ) : ℕ := if s = d then i else q s
+
+-> rd.array (d : ℕ) (M : db.Array) : db.Array :=
+  db.Array.mk M.cols (M.dim d) (rd.replace d M.rows M.dim) M.shift
+    (fun i j q => M.num (q d) i (db.limit (d+1) (rd.replace d j q)))
+
++ rd.num (d : ℕ) (M : db.Array) (i j : ℕ) (q : ℕ → ℕ) :
+    (rd.array d M).num i j q = M.num (q d) i (db.limit (d+1) (rd.replace d j q)) := by rfl
+
++ rd.restore (d : ℕ) (x : ℕ → ℕ) (i : ℕ) :
+    db.limit (d+1) (rd.replace d (x d) (db.limit (d+1) (rd.replace d i x))) = db.limit (d+1) x
+  apply dr.limits; intro s hs; unfold rd.replace; unfold db.limit
+  by_cases e : s = d
+  · rw [if_pos e,e]
+  · rw [if_neg e,if_pos hs]; unfold rd.replace; rw [if_neg e]
+
++ rd.valid (d : ℕ) (M : db.Array) (v : dm.valid (d+1) M) :
+    dm.valid (d+1) (rd.array d M)
+  obtain ⟨i,hi,j,hj,x,hx,h⟩ := v
+  refine ⟨j,hj,x d,hx d (by omega),rd.replace d i x,?_,?_⟩
+  · intro s hs; change rd.replace d i x s < rd.replace d M.rows M.dim s
+    unfold rd.replace; by_cases e : s = d
+    · rw [if_pos e,if_pos e]; exact hi
+    · rw [if_neg e,if_neg e]; exact hx s hs
+  · have t : db.limit (d+1) (rd.replace d i x) d = i
+      unfold db.limit; rw [if_pos (by omega)]; simp [rd.replace]
+    rw [rd.num,t,rd.restore]; exact h
+
++ rd.axes (d : ℕ) (M : db.Array) :
+    da.axes d (rd.array d M) = dm.axes (d+1) M
+  funext s; have e : d+1+1 = d+2 := by omega
+  unfold da.axes; unfold dm.axes; rw [e]
+  by_cases a : s = d+2
+  · rw [if_pos a,if_pos a]; change rd.replace d M.rows M.dim d = M.rows; rfl
+  · rw [if_neg a,if_neg a]; by_cases b : s = d+1
+    · rw [if_pos b,if_pos b]; rfl
+    · rw [if_neg b,if_neg b]
+      by_cases c : s = d
+      · rw [if_pos c,c]; rfl
+      · rw [if_neg c]; change rd.replace d M.rows M.dim s = M.dim s; unfold rd.replace; rw [if_neg c]
+
++ rd.entry (d : ℕ) (M : db.Array) (x : ℕ → ℕ) :
+    da.coeff d (rd.array d M) x = dm.entry (d+1) M x
+  have e : d+1+1 = d+2 := by omega
+  have a : da.args d x = rd.replace d (x (d+2)) x := by funext s; rfl
+  have b : db.limit (d+1) (rd.replace d (x (d+2)) x) d = x (d+2)
+    unfold db.limit; rw [if_pos (by omega)]; rfl
+  unfold da.coeff; unfold dm.entry; unfold db.entry; rw [e,a]
+  rw [rd.num,b,rd.restore]; rfl
+
++ rd.table (d : ℕ) (M : db.Array) : da.Iso (da.table d (rd.array d M)) (dm.table (d+1) M)
+  apply dm.ident; intro F; rw [dm.eval]
+  have e : d+1+2 = d+3 := by omega
+  simp only [da.table,rd.axes,e,rd.entry]
+  rfl
+
+-- The check truncates the argument once more. Array entries already
+-- read only active coordinates, so checking a valid array is harmless.
++ rd.checked (d : ℕ) (M : db.Array) (p : dm.valid (d+1) M) :
+    da.Iso (da.table d (db.checked (d+1) M)) (da.table d M)
+  apply dm.ident; intro F
+  unfold dm.valid at p; unfold db.checked; rw [if_pos p]
+  have cut : ∀ q, db.limit (d+1) (db.limit (d+1) q) = db.limit (d+1) q
+    intro q; apply dr.limits; intro s hs; unfold db.limit; rw [if_pos hs]
+  have ax : da.axes d (db.Array.mk M.rows M.cols M.dim M.shift (fun i j q => M.num i j (db.limit (d+1) q))) = da.axes d M
+    funext s; rfl
+  have t : ∀ x, da.coeff d (db.Array.mk M.rows M.cols M.dim M.shift (fun i j q => M.num i j (db.limit (d+1) q))) x = da.coeff d M x
+    intro x; change (M.num (x (d+1)) (x d) (db.limit (d+1) (db.limit (d+1) (da.args d x))) : ℝ)/2^M.shift = da.coeff d M x
+    rw [cut]; rfl
+  simp only [da.table,ax,t]

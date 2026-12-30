@@ -1,7 +1,7 @@
 -- One observation code serves all axes. The tests on different
 -- axes may use different pairs of strings in a fiber of the code.
 import modular_multilinear_test
-import dyadic_subset_diagonal
+import dyadic.subset_diagonal
 
 -> sbox.zeroes (n m : ℕ) (K : (ℕ → ℕ) → ℝ) (r : ℝ) : Prop :=
   ∃ t : ℕ, ∃ f, bf.short t f ∧ (t:ℝ) ≤ r ∧

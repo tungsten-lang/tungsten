@@ -1,0 +1,37 @@
+-- Concrete rank checks for the two shortened lists at k = 47.
+import simple.pairing_anchors
+
++ fcm.list1110 (a b : ℕ → ℕ) (h : symc.basis 47 1128 a b) :
+    sqf.exists_at 47 ↔ ∃ A, sqf.frame 47 1110 A A 48 1 ∧ flr.detect 1128 1204 (fcm.matrix 47 1110 a b A 0 1)
+  have q := fcm.short 47 1110 18 (by decide) (by decide) fcm.eighteen 7 (by decide) (by decide)
+  have e : ((47:ℕ):ℝ)+1 = 48 := by decide
+  have t : 1110+(47+47) = 1204 := by decide
+  rw [q,e,←t]; constructor
+  · intro g; obtain ⟨A,f,r⟩ := g; exact ⟨A,f,(fcm.rank 47 1128 1110 a b h A 0 1).mp r⟩
+  intro g; obtain ⟨A,f,r⟩ := g; exact ⟨A,f,(fcm.rank 47 1128 1110 a b h A 0 1).mpr r⟩
+
++ fcm.list1077 (a b : ℕ → ℕ) (h : symc.basis 47 1128 a b) :
+    sqf.exists_at 47 ↔ ∃ A, fqr.prefix 47 1077 7 A ∧ flr.detect 1128 1171 (fcm.matrix 47 1077 a b A 0 1)
+  have q := fcm.prefix 47 1077 4 (by decide) (by decide) 7 (by decide) (by decide) (fcm.less 47 18 _ fcm.eighteen (by decide))
+  have t : 1077+(47+47) = 1171 := by decide
+  rw [q,←t]; constructor
+  · intro g; obtain ⟨A,f,r⟩ := g; exact ⟨A,f,(fcm.rank 47 1128 1077 a b h A 0 1).mp r⟩
+  intro g; obtain ⟨A,f,r⟩ := g; exact ⟨A,f,(fcm.rank 47 1128 1077 a b h A 0 1).mpr r⟩
+
++ fcm.extend1077 (a b : ℕ → ℕ) (h : symc.basis 47 1128 a b) (A : ℕ → ℕ → ℝ)
+    (f : fqr.prefix 47 1077 7 A) (r : flr.detect 1128 1171 (fcm.matrix 47 1077 a b A 0 1)) :
+    ∃ B, fqm.data 47 1128 7 B ∧ ∀ i < 1077, B i = A i
+  have q : fcm.test 47 1077 A 0 1 := (fcm.rank 47 1128 1077 a b h A 0 1).mpr r
+  have g := fcm.regular 47 1077 4 (by decide) 7 (by decide) (by decide) (by decide) (fcm.less 47 18 _ fcm.eighteen (by decide)) A f.1 f.2 ⟨0,by decide,1,by decide,q⟩
+  have y : 1077+(47+4) = 1128 := by decide
+  rw [y] at g; exact g
+
++ fcm.extend1110 (a b : ℕ → ℕ) (h : symc.basis 47 1128 a b) (A : ℕ → ℕ → ℝ)
+    (f : sqf.frame 47 1110 A A 48 1) (r : flr.detect 1128 1204 (fcm.matrix 47 1110 a b A 0 1)) :
+    ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < 1110, B i = A i) ∧
+      ∀ x, finite_l2.dot 47 x x = 7 →
+        ((∀ i < 1110, (finite_l2.dot 47 (A i) x)^2 = 1) ↔ ∃ i < 1128, 1110 ≤ i ∧ fqh.line 47 x (B i))
+  have q : fcm.test 47 1110 A 0 1 := (fcm.rank 47 1128 1110 a b h A 0 1).mpr r
+  have g := fcm.recognize 47 1110 18 (by decide) (by decide) fcm.eighteen 7 A (by decide) (by decide) f ⟨0,by decide,1,by decide,q⟩
+  have y : 1110+18 = 1128 := by decide
+  rw [y] at g; exact g

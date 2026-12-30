@@ -1,6 +1,6 @@
 -- A rectangular array with a signed coefficient and a permutation
 -- which is not its own inverse. Site 3 is the row and 2 the column.
-import dyadic_anchor
+import dyadic.anchor
 
 -> tanchor.M : db.Array :=
   db.Array.mk 5 4 (fun i => if i = 0 then 2 else 3) 3

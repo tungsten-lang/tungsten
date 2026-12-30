@@ -1,5 +1,5 @@
-import simple_mixed_window
-import simple_pairing_magnitude
+import simple.mixed_window
+import simple.pairing_magnitude
 
 + twm.seven : spn.fills 7 28 (fun i => if i = 12 then -3 else 3)
   apply spn.seven; decide

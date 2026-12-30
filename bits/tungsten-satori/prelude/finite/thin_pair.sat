@@ -1,0 +1,44 @@
+-- Unless one pair has a one-dimensional space of common normals,
+-- one extra normal test settles membership for any pair of images.
+import finite.normal_pivots
+
+-> fxt.common (d : ℕ) (F G : α → ℕ → ℝ) (w : ℕ → ℝ) : Prop :=
+  (∃ z, finite_l2.dot d w z ≠ 0) ∧ fpl.normal d F w ∧ fpl.normal d G w
+
+-> fxt.thin (d : ℕ) (F G : α → ℕ → ℝ) : Prop :=
+  ∃ z, ∀ w, fxt.common d F G w → finite_l2.dot d w z ≠ 0
+
++ fxt.one (d : ℕ) (F G : α → ℕ → ℝ) (u : fxt.small d F)
+    (j : fpl.joint d F G) (l : ¬fxt.thin d F G)
+    (v : ℕ → ℝ) (p : fpl.normal d F v) (x : α) (a : finite_l2.dot d v (G x) ≠ 0)
+    (z : ℕ → ℝ) (b : fpl.inside d G z) (r : finite_l2.dot d v z = 0) :
+    fpl.inside d F z
+  obtain ⟨w,e,f,g⟩ := j
+  have h : ∃ y, fxt.common d F G y ∧ finite_l2.dot d y w = 0
+    by_contra t; apply l; refine ⟨w,?_⟩; intro y q m; exact t ⟨y,q,m⟩
+  obtain ⟨y,⟨⟨z0,c⟩,s,t⟩,k⟩ := h
+  exact u v w y p f s (G x) w z0 a (g x) (t x) (by linarith) k c z r (fpl.inside_zero d G z b w g) (fpl.inside_zero d G z b y t)
+
++ fxt.thinning (d n : ℕ) (L : ℕ → α → ℕ → ℝ) (A : ℕ → α)
+    (t : fhn.tests d n L A) (m : ∀ i < n, fxt.small d (L i))
+    (c : ∀ i < n, ∀ j < n, fpl.joint d (L i) (L j))
+    (o : 0 < n) (s : ∀ w, finite_l2.dot d w w = 1 → ∃ i < n, fhn.active d w (L i)) :
+    ∃ i < n, ∃ j < n, fxt.thin d (L i) (L j) ∧ ∃ w, fpl.normal d (L i) w ∧ fhn.active d w (L j)
+  by_contra bad
+  have R : ∀ i < n, ∀ j < n, ∀ v, fpl.normal d (L i) v → ∀ x, finite_l2.dot d v (L j x) ≠ 0 →
+      ∀ z, fpl.inside d (L j) z → finite_l2.dot d v z = 0 → fpl.inside d (L i) z
+    intro i hi j hj w p x a z b r; exact fxt.one d _ _ (m i hi) (c i hi j hj) (by intro n0; exact bad ⟨i,hi,j,hj,n0,w,p,x,a⟩) w p x a z b r
+  have E : ∀ i x, fpl.inside d (L i) (L i x) := by intro i x; exact ⟨x,by intro z; rfl⟩
+  obtain ⟨v,b,f,_⟩ := c 0 o 0 o
+  obtain ⟨j,hj,a⟩ := s v b
+  obtain ⟨l,hl,e⟩ := t.2.2 j hj v a
+  obtain ⟨u,y,p,q⟩ := c 0 o j hj
+  obtain ⟨k,hk,x,r⟩ := s u y
+  have z : finite_l2.dot d u (L k (A l)) = 0
+    by_contra g
+    have w := R 0 o l hl u p (A k) (by rw [t.2.1 l hl k hk u]; exact g) _ (E l (A j)) (by rw [t.2.1 l hl j hj u,q (A l)])
+    apply e; rw [t.2.1 j hj l hl v]; exact fpl.inside_zero d _ _ w v f
+  have i := R 0 o k hk u p x r _ (E k (A l)) z
+  have h := fpl.transfer d _ _ (t.1 0 o k hk) (A l) i
+  have g := R j hj k hk u q x r _ h (p (A l))
+  exact e (fpl.inside_zero d _ _ (fpl.transfer d _ _ (t.1 j hj 0 o) (A l) g) v f)

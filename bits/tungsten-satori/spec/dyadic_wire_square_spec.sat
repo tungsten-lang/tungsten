@@ -1,5 +1,5 @@
-import dyadic_wire_region
-import dyadic_duality
+import dyadic.wire_region
+import dyadic.duality
 
 + square_test.transposition :
     dsym.row (dsym.swap 0 2) (fun i => i+4) 0 = 6 ∧ dsym.row (dsym.swap 0 2) (fun i => i+4) 2 = 4

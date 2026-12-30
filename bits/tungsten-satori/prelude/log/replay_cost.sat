@@ -1,0 +1,79 @@
+-- Branchwise replay and the total cost of the selected positions.
+-- Competitors supply only positions. No search result or trace
+-- validation appears in the definition of feasibility.
+import log.residual
+
+-> mpr.size : list (list ℕ) → ℕ
+  | [] => 0
+  | is :: v => length is + mpr.size v
+
++ mpr.cost_eq (ws : list mnc.Cert) : mpr.size (map mnc.Cert.ids ws) = mnc.cost ws
+  induction ws with w ws ih
+  · rfl
+  · simp only [mpr.size,map,mnc.cost,ih]
+
+-> mpr.feasible (bs : list fme.Row) (t : pg.Test) (cs : list mcf.Pin) :
+    list (list fme.Row) → ℕ → list (list ℕ) → Prop
+  | [], i, [] => True
+  | [], i, is :: v => False
+  | rs :: xs, i, [] => False
+  | rs :: xs, i, is :: v => mpr.candidate bs rs t cs i is ∧ mpr.feasible bs t cs xs (i+1) v
+
+-> mpr.replay (bs : list fme.Row) (t : pg.Test) (cs : list mcf.Pin) :
+    list (list fme.Row) → ℕ → list mnc.Cert → Prop
+  | [], i, [] => True
+  | [], i, w :: ws => False
+  | rs :: xs, i, [] => False
+  | rs :: xs, i, w :: ws => mpr.check bs rs t cs i w ∧ mpr.replay bs t cs xs (i+1) ws
+
+-> mpr.batch (bs : list fme.Row) (t : pg.Test) (cs : list mcf.Pin) :
+    list (list fme.Row) → ℕ → list mnc.Cert
+  | [], i => []
+  | rs :: xs, i => mpr.search bs rs t cs i :: mpr.batch bs t cs xs (i+1)
+
++ mpr.support (bs : list fme.Row) (t : pg.Test) (cs : list mcf.Pin) (xs : list (list fme.Row)) :
+    ∀ i ws, mpr.replay bs t cs xs i ws → mpr.feasible bs t cs xs i (map mnc.Cert.ids ws)
+  induction xs with i ws h rs xs ih i ws h
+  · cases ws with k w ws z k <;> simp only [mpr.replay,map,mpr.feasible] at k ⊢
+  · cases ws with k w ws z k <;> simp only [mpr.replay] at k
+    simp only [map,mpr.feasible]
+    exact ⟨((mpr.check_iff bs rs t cs i w).mp k.1).1.1,ih (i+1) ws k.2⟩
+
++ mpr.shape (bs : list fme.Row) (t : pg.Test) (cs : list mcf.Pin) (xs : list (list fme.Row)) :
+    ∀ i v, mpr.feasible bs t cs xs i v → length v = length xs ∧ mrf.allow (mcf.want cs) v i
+  induction xs with i v h rs xs ih i v h
+  · cases v with k is v z k <;> simp only [mpr.feasible,mrf.allow,length] at k ⊢
+  · cases v with k is v z k <;> simp only [mpr.feasible] at k
+    have g := ih (i+1) v k.2
+    simp only [mrf.allow,length,g.1]; exact ⟨k.1.1.2,g.2⟩
+
++ mpr.least (bs : list fme.Row) (t : pg.Test) (cs : list mcf.Pin) (xs : list (list fme.Row)) :
+    ∀ i ws, mpr.replay bs t cs xs i ws →
+      ∀ v, mpr.feasible bs t cs xs i v → mnc.cost ws ≤ mpr.size v
+  induction xs with i ws h v m rs xs ih i ws h v m
+  · cases ws with k w ws z k <;> simp only [mpr.replay] at k
+    simp only [mnc.cost]; omega
+  · cases ws with k w ws z k <;> simp only [mpr.replay] at k
+    cases v with a z1 is v z0 a z2 <;> simp only [mpr.feasible] at a
+    have l := ((mpr.check_iff bs rs t cs i w).mp k.1).1.2 is a.1
+    have u := ih (i+1) ws k.2 v a.2
+    simp only [mnc.cost,mpr.size]; omega
+
++ mpr.complete (bs : list fme.Row) (t : pg.Test) (cs : list mcf.Pin) (xs : list (list fme.Row)) :
+    ∀ i v, mpr.feasible bs t cs xs i v → mpr.replay bs t cs xs i (mpr.batch bs t cs xs i)
+  induction xs with i v h rs xs ih i v h
+  · trivial
+  · cases v with k is v z k <;> simp only [mpr.feasible] at k
+    simp only [mpr.replay,mpr.batch]
+    exact ⟨(mpr.search_iff bs rs t cs i).mpr ⟨is,k.1⟩,ih (i+1) v k.2⟩
+
++ mpr.reject (bs : list fme.Row) (t : pg.Test) (cs : list mcf.Pin) (xs : list (list fme.Row)) :
+    ∀ i v, mpr.feasible bs t cs xs i v → ¬fme.run (mnc.attach bs xs) t
+  induction xs with i v h u rs xs ih i v h u
+  · exact u
+  · cases v with k is v z k <;> simp only [mpr.feasible] at k
+    change fme.test (bs ++ rs) t ∨ fme.run (mnc.attach bs xs) t at u
+    obtain e | e := u
+    · have g := (mnc.good_at bs rs t).mpr e
+      exact k.1.2 (mnc.good_down bs rs t _ _ k.1.1.1 g)
+    · exact ih (i+1) v k.2 e

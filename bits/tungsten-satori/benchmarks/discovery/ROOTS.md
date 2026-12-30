@@ -2,7 +2,7 @@
 
 The [Cayley example](roots_split.sat) supplies just the polynomial
 a² + b² + c² + d² − e² − f² − g² − h². There are no supplied matrices,
-bracket, root vectors, rank or diagram. The [solver](../../lib/root_discovery.w)
+bracket, root vectors, rank or diagram. The [solver](../../lib/discovery/root_discovery.w)
 builds the split algebra and its 3×3 Hermitian Jordan algebra. Run from
 the repository root with a release build.
 

@@ -1,4 +1,4 @@
-import finite_projected_welch
+import finite.projected_welch
 
 -> tjq.drop (i j : ℕ) : ℝ := if i = 2 ∧ j = 2 then 1 else 0
 

@@ -1,5 +1,5 @@
 -- A live term off the face, a live diagonal term, and code gaps.
-import dyadic_triangle_solver
+import dyadic.triangle_solver
 
 -> tcycle.x (s : ℕ) : ℕ :=
   if s = 1 then db.pair 0 2 else if s = 3 then db.pair 2 0 else db.pair 2 1

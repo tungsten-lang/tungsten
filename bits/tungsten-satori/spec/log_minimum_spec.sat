@@ -1,7 +1,7 @@
 -- The original triangle stays irreducible inside a larger
 -- system. A minimum refutation must find smaller conflicts
 -- elsewhere in the input, even when the traces share no rows.
-import log_min_test
+import log.min_test
 
 -> mct2.x : fme.Row := fme.Row.mk 1 0 0 0 1 True
 -> mct2.hi : fme.Row := fme.Row.mk 0 1 0 0 (1/2) True

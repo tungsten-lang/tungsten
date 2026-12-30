@@ -1,5 +1,5 @@
-import dyadic_two_wire_batches
-import dyadic_pair_limit
+import dyadic.two_wire_batches
+import dyadic.pair_limit
 
 -> pair_test.x : sc.Expr := sc_arg 0
 -> pair_test.y : sc.Expr := sc_arg 1

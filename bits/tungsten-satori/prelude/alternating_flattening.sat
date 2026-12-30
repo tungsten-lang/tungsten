@@ -2,7 +2,7 @@
 -- strict upper triangular pairs. We also need its interaction
 -- with the symmetric pivot rows on each side.
 import alternating_pivots
-import finite_triangular_pairing
+import finite.triangular_pairing
 
 + alt.strict (k m : ℕ) (x : ℝ) (p : x ≠ 0)
     (a b : ℕ → ℕ) (h : sfm.triangle k m a b)

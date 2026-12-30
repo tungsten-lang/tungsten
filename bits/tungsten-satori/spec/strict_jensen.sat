@@ -1,4 +1,4 @@
-import log_convex
+import log.convex
 
 + exp_lower (x : ℝ) (h : x ≠ 0) : 1+x < exp x := one_add_lt_exp x h
 + exp_negative : 1+(-3) < exp (-3) := one_add_lt_exp (-3) (by linarith)

@@ -1,7 +1,7 @@
 -- For d vacancies the three-direction trace test is
 -- (d-4)(d-1) < 4(k+2). Use the two-direction theorem up to twelve.
 import normal_edge_insert
-import simple_pairing_sixteen
+import simple.pairing_sixteen
 
 -> nef.room (k d : ℕ) : Prop := d < k ∧ (d-4)*(d-1) < 4*(k+2)
 

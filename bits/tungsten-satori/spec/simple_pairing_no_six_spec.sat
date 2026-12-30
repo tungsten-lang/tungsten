@@ -1,6 +1,6 @@
-import simple_walsh_optimum
+import simple.walsh_optimum
 import frame_small_examples
-import simple_mod_eight
+import simple.mod_eight
 
 + bdt.integer : 6*20*20 = 6*20+((6+1)*32+6^2+6*20)*6
   decide

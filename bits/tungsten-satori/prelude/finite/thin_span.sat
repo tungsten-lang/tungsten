@@ -1,0 +1,48 @@
+-- A thin pair spans after adjoining one common normal.
+import finite.thin_witness
+
+-> fva.split (d : ℕ) (F G : α → ℕ → ℝ) (w : ℕ → ℝ) : Prop :=
+  ∀ a, ∃ x y c, ∀ z, finite_l2.dot d a z =
+    finite_l2.dot d (F x) z+finite_l2.dot d (G y) z+c*finite_l2.dot d w z
+
++ fva.join (k d : ℕ) (U V : ℕ → ℕ → ℝ) (W : ℕ → ℕ → ℝ)
+    (h : W = fun i => fdj.join k (U i) (V i)) (x y : ℕ → ℝ)
+    (e : ∀ i < k+k, x i = fdj.join k x y i) (z : ℕ → ℝ) :
+    finite_l2.dot d (fbi.map (k+k) W x) z =
+      finite_l2.dot d (fbi.map k U x) z+finite_l2.dot d (fbi.map k V y) z
+  unfold finite_l2.dot; rw [←sum_add.real]; apply sum_below.congr; intro i hi
+  rw [fbi.map,finite_l2.dot_comm,fci.replace (k+k) x (fdj.join k x y) e,finite_l2.dot_comm,h,fdj.dot]; ring
+
++ fva.span (k d : ℕ) (nz : 0 < k) (U V : ℕ → ℕ → ℝ)
+    (g : fxt.thin d (fbi.map k U) (fbi.map k V)) (w : ℕ → ℝ)
+    (a : fpl.normal d (fbi.map k U) w) (b : fpl.normal d (fbi.map k V) w)
+    (p : finite_l2.dot d w w = 1) : fva.split d (fbi.map k U) (fbi.map k V) w
+  let W := fun i => fdj.join k (U i) (V i)
+  let Z := fun i => fdj.scale (w i) (fp.unit 0)
+  have eq : ∀ y z, finite_l2.dot d (fbi.map (k+k) Z y) z = y 0*finite_l2.dot d w z
+    intro y z; unfold finite_l2.dot; rw [←sum_const_mul.real]; apply sum_below.congr; intro i hi
+    rw [fbi.map,Z_def,fdj.left,finite_l2.dot_comm,fp.read (k+k) 0 y (by omega)]; ring
+  obtain h | j := fpl.dichotomy (k+k) d W Z
+  · intro t; obtain ⟨x,y,f⟩ := h t
+    let u := fun i => x (k+i)
+    have e : ∀ i < k+k, x i = fdj.join k x u i
+      intro i hi; rw [fdj.join]; by_cases s : i < k
+      · rw [if_pos s]
+      rw [if_neg s,u_def]; have c : k+(i-k) = i := by omega
+      rw [c]
+    refine ⟨x,u,y 0,?_⟩; intro z
+    rw [f,fva.join k d U V W W_def x u e,eq]
+  obtain ⟨v,y,f,l⟩ := j
+  have h0 := l (fp.unit 0)
+  have o : fp.unit 0 0 = 1 := by decide
+  rw [finite_l2.dot_comm,eq,o,finite_l2.dot_comm d w] at h0
+  have r : ∀ x y, finite_l2.dot d v (fbi.map k U x)+finite_l2.dot d v (fbi.map k V y) = 0
+    intro x0 y0; rw [←f (fdj.join k x0 y0)]
+    unfold finite_l2.dot; rw [←sum_add.real]; apply sum_below.congr; intro i hi
+    rw [fbi.map,W_def,fdj.dot]; ring
+  have c : ∀ R : ℕ → ℕ → ℝ, finite_l2.dot d v (fbi.map k R (fun i => 0)) = 0
+    intro R; unfold finite_l2.dot; apply sum_below.eq_zero.real; intro i hi; rw [fbi.map,fdj.zero]; ring
+  have u := fxt.unique d _ _ g w a b w (by linarith) v
+    (by intro x; linarith [r x (fun i => 0),c V])
+    (by intro x; linarith [r (fun i => 0) x,c U]) (by linarith) v
+  exfalso; linarith

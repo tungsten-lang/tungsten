@@ -1,7 +1,7 @@
 # Satori parser: logical lines -> command ASTs; token slices -> expression ASTs.
 
 + Ast
-  rw :kind, :s, :kids, :binders, :ty, :line
+  rw :kind, :s, :kids, :binders, :ty, :line, :tactics
   -> new(@kind, @s, @kids)
     @binders = []
     @ty = nil
@@ -44,7 +44,7 @@
 
 + EParser
   ro :pos
-  -> new(@toks, start = 0)
+  -> new(@toks, start = 0, @proof_block = nil)
     @pos = start
     @limit = @toks.size
 
@@ -444,7 +444,11 @@
           depth -= 1
         @pos += 1
       n = ast(:by, "", [])
-      n.binders = arr_sub(@toks, start, @pos - start)
+      n.tactics = []
+      if @pos > start
+        n.tactics.push(TacNode.new(arr_sub(@toks, start, @pos - start), [], @toks[start].line))
+      if @pos == @limit && @proof_block != nil
+        n.tactics = n.tactics + @proof_block
       return n
     if t.text == "("
       if accept(")")
@@ -521,8 +525,13 @@
 # ---------------------------------------------------------------------------
 # Commands
 
--> parse_expr_toks(toks)
-  p = EParser.new(toks, 0)
+-> parse_expr_toks(toks, block = nil)
+  # A trailing 'by' (including 'fun x => by') owns the indented tactics.
+  # Only a continued term can be flattened without losing tactic boundaries.
+  if block != nil && block.size > 0 && (toks.size == 0 || toks[toks.size - 1].text != "by")
+    toks = flatten_block(block, toks + [])
+    block = nil
+  p = EParser.new(toks, 0, block)
   e = p.parse_expr
   if !p.at_end?
     p.error("trailing tokens")
@@ -792,7 +801,7 @@
         tacs.push(b)
       c.tactics = tacs
     else
-      c.body = parse_expr_toks(after)
+      c.body = parse_expr_toks(after, block)
   c
 
 -> parse_def_cmd(toks, block, allow_proof_block = false)

@@ -1198,8 +1198,7 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
     if e.kind == :by
       if expected == nil
         fail("(by …) needs a known statement here")
-      by_line = e.binders.size > 0 ? e.binders[0].line : 0
-      return run_subproof(goal, expected, by_nodes(e.binders, [], by_line))
+      return run_subproof(goal, expected, e.tactics)
     if e.kind == :lam
       if expected == nil
         return proof_lam_untyped(goal, e.binders, 0, e.kids[0])
@@ -2732,10 +2731,7 @@ ASSUMPTION_CONNECTIVES = ["∀", "∃", "⇒", "∧", "∨", "¬", "="]
       else
         th = run_subproof(goal, prop, by_nodes(inline_toks, block, line))
     elsif proof_toks != nil
-      if block != nil && block.size > 0
-        proof_toks = proof_toks + []
-        flatten_block(block, proof_toks)
-      th = proof_expr(goal, proof_toks, prop)
+      th = proof_ast(goal, parse_expr_toks(proof_toks, block), prop)
       if prop != nil
         th = fit_concl(th, prop)
       else

@@ -801,6 +801,49 @@ fn w_dns_available() i64
   Tungsten.export!("w_dns_available")
   2
 
+# Finish a response on its owning reader. The chunks may be byte views or
+# complete TLS records. Copy straight to the final immutable String, with
+# no intermediate body-sized ByteArray and no dependency on Content-Length.
+fn w_http_body_string(parts) (i64) i64
+  Tungsten.export!("w_http_body_string")
+  chunks = WArrayMetaView.at(__as_array_checked(parts))
+  count = chunks$size ## i64
+  if chunks$ebits != 65 && count != 0
+    w_raise_cstr_msg("TypeError: expected Array of ByteArrays")
+  total = 0 ## i64
+  i = 0 ## i64
+  while i < count
+    am = WArrayMetaView.at(__sched_as_bytes_arr(w_array_get_i64(parts, i)))
+    total += am$size ## i64
+    if total > 0x7FFF_FFFF
+      w_raise_cstr_msg("ArgumentError: HTTP body exceeds the string length limit")
+    i += 1
+  if total == 0
+    return wvalue_bits("") ## i64
+  if count == 1
+    return w_string_from_byte_array(w_array_get_i64(parts, 0))
+  __rt_allocprof(0, 17 + total)
+  ws = malloc(17 + total) ## i64
+  if ws == 0
+    w_raise_cstr_msg("RuntimeError: cannot allocate HTTP body")
+  memset(ws, 0, 16)
+  offset = 0 ## i64
+  i = 0 ## i64
+  while i < count
+    am = WArrayMetaView.at(__sched_as_bytes_arr(w_array_get_i64(parts, i)))
+    n = am$size ## i64
+    if n > total - offset
+      free(ws)
+      w_raise_cstr_msg("RuntimeError: HTTP body grew during assembly")
+    if n > 0
+      memcpy(ws + 16 + offset, (am$slots ## i64) + (am$start ## i64), n)
+      offset += n
+    i += 1
+  if offset != total
+    free(ws)
+    w_raise_cstr_msg("RuntimeError: HTTP body shrank during assembly")
+  w_rt_socket_read_string(ws, total)
+
 # ---- HTTP/1.1 Zero-Copy Pipelined Server & Response Pool ----
 
 fn __http_tls_get() i64

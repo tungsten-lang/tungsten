@@ -1878,7 +1878,10 @@ H3_SKIP_HEADERS = ["connection", "host", "keep-alive", "proxy-connection", "tran
     o = 0
     status = 0
     headers = {}
-    chunks = []
+    # The complete stream is already contiguous and owned for this call.
+    # Keep only DATA offsets until framing is checked, then copy once into
+    # the exact-sized body. No returned view retains headers or trailers.
+    spans = []
     blen = 0
     while o < b.size
       r = qv_get(b, o)
@@ -1912,11 +1915,20 @@ H3_SKIP_HEADERS = ["connection", "host", "keep-alive", "proxy-connection", "tran
       elsif t == 0
         raise "HTTP/3: DATA before the response headers" if status == 0
         if len > 0
-          chunks.push(bslice(b, o, len))
+          spans.push(o)
+          spans.push(len)
           blen += len
       o += len
     raise "HTTP/3: the stream ended without a response" if status == 0
-    H3Response.new(status, headers, bjoin(chunks, blen))
+    body = ByteArray.new(blen)
+    at = 0
+    i = 0
+    while i < spans.size
+      len = spans[i + 1]
+      bmove(body, at, b, spans[i], len)
+      at += len
+      i += 2
+    H3Response.new(status, headers, body)
 
   # ---- the connection: one handshake, then any number of requests ----
 

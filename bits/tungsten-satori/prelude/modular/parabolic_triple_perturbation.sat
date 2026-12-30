@@ -48,4 +48,4 @@ import modular.parabolic_fibre_stability
   have j := h.2.2.2.1 i (yx.third P a) (yx.third P b) g w
   unfold yx.third at j;rw [tx.dist P.U h.1 a b (1/3) (by linarith)] at j
   have v := zx.variation P m h T x y z g w
-  unfold yx.sum at v;unfold yx.third;linarith
+  unfold yx.third;linarith

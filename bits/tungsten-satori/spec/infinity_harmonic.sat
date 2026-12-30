@@ -1,0 +1,225 @@
+-- Concrete non-vacuous witness specs & #axioms audit for `prelude/infinity_harmonic.sat`.
+-- Family 377 Round 1: exercises all 36 theorems and audits every one with `#axioms`.
+
+import infinity_harmonic
+
+-- ---- §1 · Operators, invariances, and exact solutions (12 specs) ----
+
++ spec_scaling2 :
+    infinity_harmonic.dinf2 (2 * 3) (2 * 5) (2 ^ 2 * 1) (2 ^ 2 * 2) (2 ^ 2 * 3) =
+    2 ^ 4 * infinity_harmonic.dinf2 3 5 1 2 3
+  exact infinity_harmonic.scaling2 2 3 5 1 2 3
+
++ spec_lift2 :
+    infinity_harmonic.dinf3 3 5 1 1 3 0 2 0 0 = infinity_harmonic.dinf2 3 5 1 2 3
+  exact infinity_harmonic.lift2 3 5 1 2 3
+
++ spec_separable2 :
+    81 * infinity_harmonic.dinf2 (4 / 3) (0 - 4 / 3) (4 / 9) 0 (0 - 4 / 9) = 64 * (1 ^ 3 + (0 - 1) ^ 3)
+  exact infinity_harmonic.separable2 1 (0 - 1) 1 1 (4 / 3) (0 - 4 / 3) (4 / 9) (0 - 4 / 9) (by ring) (by ring) (by ring) (by ring)
+
++ spec_separable3 (c3 : ℝ) (hc3 : c3 ^ 3 = 0 - 2) :
+    81 * infinity_harmonic.dinf3 (4 / 3) (4 / 3) (4 / 3 * c3) (4 / 9) (4 / 9) (4 / 9 * c3) 0 0 0 = 0
+  have h := infinity_harmonic.separable3 1 1 c3 1 1 1 (4 / 3) (4 / 3) (4 / 3 * c3) (4 / 9) (4 / 9) (4 / 9 * c3)
+    (by ring) (by ring) (by ring) (by ring) (by ring) (by ring)
+  rw [h, hc3]
+  ring
+
++ spec_real_sq_eq_zero : (0 : ℝ) = 0
+  exact infinity_harmonic.real_sq_eq_zero 0 (by ring)
+
++ spec_aronsson_2d_unique (al be : ℝ) (h : al ^ 3 + be ^ 3 = 0) : be = 0 - al
+  exact infinity_harmonic.aronsson_2d_unique al be h
+
++ spec_rotated_aronsson2 :
+    ((3 : ℝ) - 2) ^ 2 * (2 ^ 2 - 3 ^ 2) + 2 * (3 ^ 2 - 2 ^ 2) * (3 ^ 2 + 2 ^ 2) + (3 + 2) ^ 2 * (2 ^ 2 - 3 ^ 2) = 0
+  exact infinity_harmonic.rotated_aronsson2 3 2
+
++ spec_angular_dinf_zero :
+    infinity_harmonic.dinf2 3 4 (2 * 4 * 3) (4 ^ 2 - 3 ^ 2) (0 - 2 * 4 * 3) = 0
+  exact infinity_harmonic.angular_dinf_zero 4 3
+
++ spec_holder_blowup :
+    (3 * (1 / 2 : ℝ)) * (4 * (1 / 2) ^ 3) = 12 * (1 / 2) ^ (3 + 1)
+  exact infinity_harmonic.holder_blowup 3 (1 / 2)
+
++ spec_cubic_young :
+    3 * (2 : ℝ) * 5 ^ 2 ≤ 2 ^ 3 + 2 * 5 ^ 3
+  exact infinity_harmonic.cubic_young 2 5 (by linarith) (by linarith)
+
++ spec_fourth_le_one : (1 / 2 : ℝ) ^ 4 ≤ 1
+  exact infinity_harmonic.fourth_le_one (1 / 2) (by norm_num)
+
++ spec_aronsson_bounded_unit_ball :
+    (1 / 2 : ℝ) ^ 4 - (1 / 2) ^ 4 ≤ 1 ∧ 0 - 1 ≤ (1 / 2 : ℝ) ^ 4 - (1 / 2) ^ 4
+  exact infinity_harmonic.aronsson_bounded_unit_ball (1 / 2) (1 / 2) (by norm_num)
+
+-- ---- §2 · Sharp Lipschitz constant L_d^* < 22/25 and tangent-ball rigidity (6 specs) ----
+
++ spec_tangent_ball_rigidity_2d :
+    (1 / 4 : ℝ) = 2 * (1 / 4) * (1 / 2) ∧ (0 : ℝ) = 2 * (1 / 4) * 0
+  exact infinity_harmonic.tangent_ball_rigidity_2d (1 / 2) 0 (1 / 4) 0 (1 / 4) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_conic_ray_distance (s d : ℝ) (hs : s ^ 2 = 5 / 16) (hd : d ^ 2 = 29 / 400) :
+    (1 / 2 : ℝ) * d ^ 2 =
+    (1 / 2) * ((3 / 5) ^ 2 - (3 / 5) * (1 / 2)) + (3 / 5) * (1 / 4) ^ 2 - ((3 / 5) - (1 / 2)) * s ^ 2
+  exact infinity_harmonic.conic_ray_distance (1 / 2) (1 / 4) (3 / 5) s 0 d (by linarith) (by linarith)
+
++ spec_log_harnack_switch :
+    ((14 / 25 : ℝ) ^ 2 - 4 * (1 / 5) * (9 / 25) = (1 / 5 - 9 / 25) ^ 2) ∧
+    (0 ≤ (14 / 25 : ℝ) ^ 2 - 4 * (1 / 5) * (9 / 25)) ∧
+    (2 * ((14 / 25 : ℝ) ^ 2 * (1 - 1 / 5) - 9 / 25) =
+      (1 - 14 / 25) * ((2 * (1 / 5) - 1) * (1 + 14 / 25) + (1 - 14 / 25)))
+  exact infinity_harmonic.log_harnack_switch (1 / 5) (9 / 25) (14 / 25) (by norm_num)
+
++ spec_log_harnack_asymmetric_pos :
+    (1 / 25 : ℝ) < (14 / 25) ^ 2 * (1 - 13 / 25)
+  exact infinity_harmonic.log_harnack_asymmetric_pos (13 / 25) (1 / 25) (14 / 25) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
++ spec_conic_concavity_identity :
+    (1 - (15 / 22 : ℝ)) * (0 - 2 * (1 / 5) * (15 / 22)) + ((27 / 200) - (1 / 5) * (15 / 22) ^ 2) =
+    ((27 / 200) - (1 / 5)) + (1 / 5) * (1 - 15 / 22) ^ 2
+  exact infinity_harmonic.conic_concavity_identity (27 / 200) (1 / 5) (15 / 22)
+
++ spec_lipschitz_22_25_cert :
+    (544 * (1 / 2 : ℝ) - 240 * (1 / 2) ^ 2 - 225 ≤ 0 - 26 * (1 / 2)) ∧
+    (1600 * 1017 < 3080 * 529) ∧
+    (23 * 177957 < 40 * 103048)
+  exact infinity_harmonic.lipschitz_22_25_cert (1 / 2) (by norm_num)
+
+-- ---- §3 · Universal and 3D C_d lower-bound cores (7 specs) ----
+
++ spec_constant_lower_bound (C g h o : ℝ)
+    (hg : 4 / 3 ≤ g) (hh : 8 / 3 ≤ h) (ho : o ≤ 2) (hC0 : 0 ≤ C) (hC : g + h ≤ C * o) :
+    2 ≤ C
+  have h1 := infinity_harmonic.constant_lower_bound C g h o (4 / 3) (8 / 3) 2 hg hh ho hC0 hC
+  linarith
+
++ spec_aronsson_witness_pair (t : ℝ) (ht : 2 * t ^ 2 = 1) :
+    8 * (t ^ 3) ^ 2 = 1 ∧ (2 * t ^ 3) ^ 2 + (2 * t ^ 3) ^ 2 = 1 ∧
+    9 * ((4 * t) ^ 2 + (4 * t) ^ 2) = 144 ∧ 9 * ((8 * t) ^ 2 + (8 * t) ^ 2) = 576
+  exact infinity_harmonic.aronsson_witness_pair t ht
+
++ spec_u3_lobe_domination :
+    (4 + 9 * (2 : ℝ)) ^ 4 ≤ 256 * (1 + 2) ^ 9
+  exact infinity_harmonic.u3_lobe_domination 2 (by norm_num)
+
++ spec_u3_univ_bound_cert :
+    (3 : ℤ) ^ 14 < 243 * 50000 ∧
+    (256 : ℤ) * 10 ^ 5 * 214492 ^ 5 < 3 ^ 19 * 10 ^ 25
+  exact infinity_harmonic.u3_univ_bound_cert
+
++ spec_conformal_cone_optimum :
+    ((8 * (5 / 4 : ℝ) ^ 2 - 4 * (5 / 4) - 3) ^ 2 - 16 * (2 * (5 / 4) - 1) ^ 2 * ((5 / 4) ^ 2 - 1) =
+      (4 * (5 / 4) - 5) ^ 2) ∧
+    (16 * (2 * (5 / 4 : ℝ) - 1) ^ 2 * ((5 / 4) ^ 2 - 1) ≤ (8 * (5 / 4) ^ 2 - 4 * (5 / 4) - 3) ^ 2)
+  exact infinity_harmonic.conformal_cone_optimum (5 / 4)
+
++ spec_spherical_radial_boost_pos :
+    (262144 ≤ (32 - 7 * (2 / 5 : ℝ)) ^ 2 * (256 + 152 * (2 / 5) + 49 * (2 / 5) ^ 2)) ∧
+    (1280 + 24 * (1 - (2 / 5 : ℝ)) * (32 - 7 * (2 / 5)) ≤ 2 * (32 - 7 * (2 / 5)) ^ 2)
+  exact infinity_harmonic.spherical_radial_boost_pos (2 / 5) (by norm_num) (by norm_num)
+
++ spec_near_cap_sphere_cert (u v : ℝ) (hu : u ^ 2 = 91) (hv : v ^ 2 = 7) :
+    (1600 + 16 * (u - v) ^ 2 - 32 * u * (u - v) = 256) ∧
+    (9 * (10 + u) * (10 - u) = 81) ∧
+    ((10 - u) ^ 2 + 9 = 20 * (10 - u))
+  exact infinity_harmonic.near_cap_sphere_cert u v hu hv
+
+-- ---- §4 · Quantitative three-point flatness (3 specs) ----
+
++ spec_quintic_cutoff_bounds :
+    ((1 / 2 : ℝ) ^ 3 ≤ infinity_harmonic.quintic_S (1 / 2)) ∧
+    (infinity_harmonic.quintic_Sp (1 / 2) ^ 3 ≤ 27000 * infinity_harmonic.quintic_S (1 / 2) ^ 2)
+  exact infinity_harmonic.quintic_cutoff_bounds (1 / 2) (by norm_num) (by norm_num)
+
++ spec_three_point_amgm_cube :
+    27 * (1 : ℝ) * 2 ^ 2 ≤ 4 * (1 + 2) ^ 3
+  exact infinity_harmonic.three_point_amgm_cube 1 2 (by norm_num) (by norm_num)
+
++ spec_three_point_exponent_dom :
+    6 * (1 - (1 / 4 : ℝ)) < (2 - 1 / 4) * (3 - 1 / 4)
+  exact infinity_harmonic.three_point_exponent_dom (1 / 4) (by norm_num)
+
+-- ---- §5 · Evans–Savin F[v] = 0, drift, envelopes, and Oberman scheme (8 specs) ----
+
++ spec_evans_savin_scaling1 :
+    infinity_harmonic.evans_savin1 (2 * 3 * 5) (2 * 3 ^ 2 * 7) (2 ^ 2 * 3 ^ 3 * 11) (2 ^ 3 * 3 ^ 4 * 13) =
+    2 ^ 3 * 3 ^ 4 * infinity_harmonic.evans_savin1 5 7 11 13
+  exact infinity_harmonic.evans_savin_scaling1 2 3 5 7 11 13
+
++ spec_evans_savin_m1_solution :
+    81 * infinity_harmonic.evans_savin1 (4 / 3) (4 / 9) 0 (0 - 64 / 81) = 0
+  exact infinity_harmonic.evans_savin_m1_solution 1 1 (4 / 3) (4 / 9) (0 - 64 / 81) (by ring) (by ring) (by ring)
+
++ spec_evans_savin_horizontally_affine :
+    infinity_harmonic.evans_savin1 (2 + 3 * 5) 0 3 (0 - 2 * 3 * (2 + 3 * 5)) = 0
+  exact infinity_harmonic.evans_savin_horizontally_affine 2 3 5
+
++ spec_sharp_drift_majorization :
+    2 * ((3 : ℝ) ^ 2 + 5 ^ 2) + (3 + 5) ^ 2 + 2 * (7 / 10) * (3 - 5) ^ 2 ≤
+    (2 + 4 * (7 / 10)) * (3 ^ 2 + 5 ^ 2)
+  exact infinity_harmonic.sharp_drift_majorization (7 / 10) 3 5 (by norm_num)
+
++ spec_envelope_riccati_cancel_2x2 :
+    (2 * (1 ^ 3 + 2 * 1 * 2 ^ 2 + 2 ^ 2 * 3 : ℝ) +
+      4 * (1 * (0 - (1 ^ 2 + 2 ^ 2)) + 2 * (0 - (1 * 2 + 2 * 3))) +
+      2 * (1 ^ 3 + 2 * 1 * 2 ^ 2 + 2 ^ 2 * 3) = 0) ∧
+    (2 * (1 ^ 2 * 2 + 1 * 2 * 3 + 2 ^ 3 + 2 * 3 ^ 2 : ℝ) +
+      2 * (1 * (0 - (1 * 2 + 2 * 3)) + 2 * (0 - (2 ^ 2 + 3 ^ 2)) +
+        (0 - (1 ^ 2 + 2 ^ 2)) * 2 + (0 - (1 * 2 + 2 * 3)) * 3) +
+      2 * (1 ^ 2 * 2 + 1 * 2 * 3 + 2 ^ 3 + 2 * 3 ^ 2) = 0) ∧
+    (2 * (1 * 2 ^ 2 + 2 * 2 ^ 2 * 3 + 3 ^ 3 : ℝ) +
+      4 * (2 * (0 - (1 * 2 + 2 * 3)) + 3 * (0 - (2 ^ 2 + 3 ^ 2))) +
+      2 * (1 * 2 ^ 2 + 2 * 2 ^ 2 * 3 + 3 ^ 3) = 0)
+  exact infinity_harmonic.envelope_riccati_cancel_2x2 1 2 3 (0 - (1 ^ 2 + 2 ^ 2)) (0 - (1 * 2 + 2 * 3)) (0 - (2 ^ 2 + 3 ^ 2)) (2 * (1 ^ 3 + 2 * 1 * 2 ^ 2 + 2 ^ 2 * 3)) (2 * (1 ^ 2 * 2 + 1 * 2 * 3 + 2 ^ 3 + 2 * 3 ^ 2)) (2 * (1 * 2 ^ 2 + 2 * 2 ^ 2 * 3 + 3 ^ 3)) (by ring) (by ring) (by ring) (by ring) (by ring) (by ring)
+
++ spec_barycentric_variance_split :
+    (1 / 3 : ℝ) * (5 + 2) ^ 2 + (2 / 3) * (5 + (0 - 1)) ^ 2 =
+    5 ^ 2 + (1 / 3) * 2 ^ 2 + (2 / 3) * (0 - 1) ^ 2
+  exact infinity_harmonic.barycentric_variance_split (1 / 3) (2 / 3) 5 2 (0 - 1) (by norm_num) (by norm_num)
+
++ spec_oberman_balance :
+    ((10 : ℝ) - 4) * 2 = (4 - 1) * 4
+  exact infinity_harmonic.oberman_balance 10 1 4 2 4 (by norm_num)
+
++ spec_oberman_monotone : (4 : ℝ) ≤ 5
+  exact infinity_harmonic.oberman_monotone 10 1 11 2 4 2 4 5 (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+
+-- ---- #axioms audit (all 36 prelude theorems must report ZERO custom axioms) ----
+#axioms infinity_harmonic.scaling2
+#axioms infinity_harmonic.lift2
+#axioms infinity_harmonic.separable2
+#axioms infinity_harmonic.separable3
+#axioms infinity_harmonic.real_sq_eq_zero
+#axioms infinity_harmonic.aronsson_2d_unique
+#axioms infinity_harmonic.rotated_aronsson2
+#axioms infinity_harmonic.angular_dinf_zero
+#axioms infinity_harmonic.holder_blowup
+#axioms infinity_harmonic.cubic_young
+#axioms infinity_harmonic.fourth_le_one
+#axioms infinity_harmonic.aronsson_bounded_unit_ball
+#axioms infinity_harmonic.tangent_ball_rigidity_2d
+#axioms infinity_harmonic.conic_ray_distance
+#axioms infinity_harmonic.log_harnack_switch
+#axioms infinity_harmonic.log_harnack_asymmetric_pos
+#axioms infinity_harmonic.conic_concavity_identity
+#axioms infinity_harmonic.lipschitz_22_25_cert
+#axioms infinity_harmonic.constant_lower_bound
+#axioms infinity_harmonic.aronsson_witness_pair
+#axioms infinity_harmonic.u3_lobe_domination
+#axioms infinity_harmonic.u3_univ_bound_cert
+#axioms infinity_harmonic.conformal_cone_optimum
+#axioms infinity_harmonic.spherical_radial_boost_pos
+#axioms infinity_harmonic.near_cap_sphere_cert
+#axioms infinity_harmonic.quintic_cutoff_bounds
+#axioms infinity_harmonic.three_point_amgm_cube
+#axioms infinity_harmonic.three_point_exponent_dom
+#axioms infinity_harmonic.evans_savin_scaling1
+#axioms infinity_harmonic.evans_savin_m1_solution
+#axioms infinity_harmonic.evans_savin_horizontally_affine
+#axioms infinity_harmonic.sharp_drift_majorization
+#axioms infinity_harmonic.envelope_riccati_cancel_2x2
+#axioms infinity_harmonic.barycentric_variance_split
+#axioms infinity_harmonic.oberman_balance
+#axioms infinity_harmonic.oberman_monotone

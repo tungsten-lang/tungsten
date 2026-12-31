@@ -87,6 +87,7 @@ use cyclic_repair
 -> wassat_cycle_trial_mode(n, ne, width, left, right, heads, occ, perm, tabu,
                       weights, penalty, bad, rng, m, stop, deadline,
                       restarts, steps, allow_repair, repair, warm = 0) (i64 i64 i64 i32[] i32[] i32[] i32[] i32[] i32[] i32[] i32[] i32[] i64[] i64[] i64[] i64 i64 i64 i64 i64[] i64) i64
+  repairs = repair  # repair may be m when allow_repair is 0
   # The optional bound verifier has finished using slot 23 as a poll cursor.
   m[23] = 0
   return 0 if wassat_perm_stop(m, stop, deadline) != 0
@@ -99,7 +100,7 @@ use cyclic_repair
   adjacent = i32[size]
   use_repair = allow_repair == 1 && 2 * (n - 2 * width) + 1 >= n
   repair_limit = (n / 32) ## i64
-  repair[23] = 1000000000 if use_repair
+  repairs[23] = 1000000000 if use_repair
   best_size = (use_repair ? n : 0) ## i64
   best_perm = i32[best_size]
   m[13] = 1000000000
@@ -156,7 +157,7 @@ use cyclic_repair
           while v < n
             best_perm[v] = perm[v]
             v += 1
-          repair[18] += 1
+          repairs[18] += 1
       return 1 if sum == 0
       edge = (bad[wassat_perm_rand(rng, nb)]) ## i64
       u = (wassat_perm_rand(rng, 2) != 0 ? left[edge] : right[edge]) ## i64
@@ -245,11 +246,11 @@ use cyclic_repair
       tabu[target] = until_step
       m[8] += 1
       step += 1
-    if use_repair && repair[0] < WASSAT_CYCLE_REPAIR_ROUNDS && m[13] > 0 && m[13] <= repair_limit && m[13] < repair[23]
-      repair[23] = m[13]
+    if use_repair && repairs[0] < WASSAT_CYCLE_REPAIR_ROUNDS && m[13] > 0 && m[13] <= repair_limit && m[13] < repairs[23]
+      repairs[23] = m[13]
       repaired = wassat_cycle_repair(n, ne, width, left, right, heads, occ, best_perm, repair, stop, deadline)
-      if repair[22] != 0
-        m[22] = repair[22]
+      if repairs[22] != 0
+        m[22] = repairs[22]
         return 0
       if repaired == 1
         v = 0

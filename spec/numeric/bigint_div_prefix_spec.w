@@ -24,4 +24,14 @@
   q = (1 << 32) + 1
   [0, 1, 2, 3, top - 5, top - 4, top - 3, top - 1].each ->(r)
     prefix_check((top * q + r) * unit, b, r == 0 ? q - 1 : q)
+# Keep the high two words identical across an entire tail of borrows.
+[3, 4, 8, 64].each ->(words)
+  radix = 1 << ((words - 2) * 64)
+  d = (1 << ((words - 1) * 64)) + radix - 1
+  prefix_check(radix, d, 0)
+  [1, 7, (1 << 32) - 1, (1 << 63) - 1].each ->(k)
+    p = d * k
+    prefix_check(p - 1, d, k - 1)
+    prefix_check(p, d, k)
+    prefix_check(p + 1, d, k)
 << "PASS high-limb quotient bounds"

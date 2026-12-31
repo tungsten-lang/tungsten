@@ -4021,21 +4021,32 @@ fn __bdiv_one_quotient(u, v, n, r_out) (i64 i64 i64 i64) i64
       raw_store_u64(pair, 24, high)
       raw_store_u32(pair, 4, high != 0 ? 2 : (low != 0 ? 1 : 0))
       raw_store_u64(r_out, 0, pair)
-  elsif r_out != 0 || (high == 0 && __rt_ult64(low, q) != 0)
+  elsif r_out == 0
+    # The estimate may use a normalized prefix. Compute the final
+    # borrow of u - q*v in the original coordinates, without storing
+    # a remainder. Carry <= q, so each product plus carry fits in u128.
+    if high == 0 && __rt_ult64(low, q) != 0
+      carry = 0 ## u64
+      factor = (q ## u64) ## u128
+      i = 0
+      while i < n
+        prod = ((raw_load_u64(v, i * 8) ## u64) ## u128) * factor + (carry ## u128)
+        carry = ((prod >> 64) ## u64) + (__rt_ult64(raw_load_u64(u, i * 8), prod ## i64) ## u64)
+        i += 1
+      if carry != 0
+        q -= 1
+  else
     r = w_rt_bigint_alloc_raw_hot(n)
     # Read the dividend directly. The output is fresh, and the
     # subtract-from kernel writes every limb even for a zero quotient.
     if w_rt_bn_submul_from_1(r + 16, u, v, n, q) != 0
       q -= 1
       w_rt_bn_add_n(r + 16, r + 16, v, n)
-    if r_out == 0
-      w_rt_bigint_release(r)
-    else
-      size = n
-      while size > 0 && raw_load_u64(r + 16, (size - 1) * 8) == 0
-        size -= 1
-      raw_store_u32(r, 4, size)
-      raw_store_u64(r_out, 0, r)
+    size = n
+    while size > 0 && raw_load_u64(r + 16, (size - 1) * 8) == 0
+      size -= 1
+    raw_store_u32(r, 4, size)
+    raw_store_u64(r_out, 0, r)
   q
 
 # The typed caller handles the small signed result directly.
@@ -5521,7 +5532,7 @@ fn __bdiv_exact_wide(q, np, nn, dp, dn, n, shift) (i64 i64 i64 i64 i64 i64 i64) 
   b_abs = blen < 0 ? (0 - blen) : blen
   if b_abs == 0
     __alg_die_as("ZeroDivisionError", "division by zero")
-  if a_abs == 0
+  if a_abs < b_abs
     return __rt_box_int(0)
   q = 0
   if b_abs == 1
@@ -5619,6 +5630,8 @@ fn w_rt_bigint_mod_half(a, b, n) (i64 i64 i64) i64
     # so a small result needs neither a temporary magnitude nor a release.
     an = as_sz < 0 ? (0 - as_sz) : as_sz
     bn = bs_sz < 0 ? (0 - bs_sz) : bs_sz
+    if an < bn
+      return __rt_box_int(0)
     if an == bn && an >= 2
       if a == b
         return __rt_box_int(1)

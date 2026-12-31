@@ -537,11 +537,18 @@ driver_probe_memo = {}
   driver_probe_memo[:implicit_ll_root] = ll_dir
   ll_dir
 
+# The path of a file written beside a source: its .ll, its GPU sidecars, its
+# default .wc. Only the ending of the name changes, because a folder may have
+# `.w` in its name too. A source without that ending keeps its whole name and
+# gets the new one appended, so what is written can never replace the source.
+-> source_sibling_path(file_path, ending)
+  stem = file_path
+  if stem.ends_with?(".w")
+    stem = stem.slice(0, stem.size() - 2)
+  stem + ending
+
 -> source_stem_ll_name(file_path)
-  base = file_path.split("/").last()
-  if base.ends_with?(".w")
-    return base.replace(".w", ".ll")
-  base + ".ll"
+  source_sibling_path(file_path.split("/").last(), ".ll")
 
 -> implicit_ll_path(file_path)
   ll_dir = implicit_ll_root()
@@ -904,7 +911,7 @@ program_ast_hook = {fn: nil}
   if explicit_ll_path != nil && explicit_ll_path != ""
     ll_path = explicit_ll_path
   elsif keep_ll
-    ll_path = file_path.replace(".w", ".ll")
+    ll_path = source_sibling_path(file_path, ".ll")
   else
     ll_path = implicit_ll_path(file_path)
 
@@ -945,7 +952,7 @@ program_ast_hook = {fn: nil}
     # metal_compile_source), so a source-adjacent .metal is what actually runs;
     # deriving from ll_path left `-o` writing a temp .metal and running a stale
     # kernel. Now every rebuild of the source refreshes its companion .metal.
-    metal_path = file_path.replace(".w", ".metal")
+    metal_path = source_sibling_path(file_path, ".metal")
     explicit_metal_path = env("TUNGSTEN_METAL_PATH")
     if explicit_metal_path != nil && explicit_metal_path != ""
       metal_path = explicit_metal_path
@@ -961,12 +968,12 @@ program_ast_hook = {fn: nil}
     cuda_text = gpu_artifacts[:cuda]
     wgsl_text = gpu_artifacts[:wgsl]
     if cuda_text != nil
-      cuda_path = file_path.replace(".w", ".cu")
+      cuda_path = source_sibling_path(file_path, ".cu")
       write_file(cuda_path, cuda_text)
       if verbose
         << "Wrote " + cuda_path + " (" + kernels.size().to_s() + " @gpu fn → CUDA)"
     if wgsl_text != nil
-      wgsl_path = file_path.replace(".w", ".wgsl")
+      wgsl_path = source_sibling_path(file_path, ".wgsl")
       write_file(wgsl_path, wgsl_text)
       if verbose
         << "Wrote " + wgsl_path

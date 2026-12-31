@@ -65,4 +65,19 @@ for invalid in vulkan none,cuda cuda,cuda 'cuda,'; do
   assert_absent "$TMP/fixture.wgsl"
 done
 
-echo "PASS GPU dialect selection (default, all, none, invalid combinations)"
+# The files go beside the source and take its name, whatever else is in the
+# path: a folder with `.w` in its name, or a source without the ending (which
+# must survive its own compile).
+mkdir "$TMP/dir.web"
+cp "$ROOT/spec/compiler/gpu_wgsl_emit_spec.w" "$TMP/dir.web/a.web.w"
+cp "$ROOT/spec/compiler/gpu_wgsl_emit_spec.w" "$TMP/dir.web/kernel"
+for source in a.web.w kernel; do
+  TUNGSTEN_GPU_DIALECTS=cuda,wgsl TUNGSTEN_LL_PATH="$TMP/named.ll" \
+    "$TUNGSTEN" compile "$TMP/dir.web/$source" --out "$TMP/named" >/dev/null
+  for ending in metal cu wgsl; do
+    assert_file "$TMP/dir.web/${source%.w}.$ending"
+  done
+  cmp "$ROOT/spec/compiler/gpu_wgsl_emit_spec.w" "$TMP/dir.web/$source"
+done
+
+echo "PASS GPU dialect selection (default, all, none, invalid combinations, file names)"

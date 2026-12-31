@@ -1542,7 +1542,8 @@ DEFAULT_REGISTRY = "https://bits.tungsten-lang.org"
     out = output
     if out == nil
       name = source.split("/").last
-      out = File.join(@config.output, name.replace(".w", ""))
+      name = name.slice(0, name.size - 2) if name.ends_with?(".w")
+      out = File.join(@config.output, name)
     FileUtils.mkdir_p(path_parent(out))
     @compiled.push(out)
     release = @config.release || (profile == "release" && !@config.debug)

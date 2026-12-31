@@ -570,7 +570,7 @@
   gpu_exts = [".metal", ".cu"]
   gi = 0
   while gi < gpu_exts.size()
-    gp = file_path.replace(".w", gpu_exts[gi])
+    gp = source_sibling_path(file_path, gpu_exts[gi])
     gm = file_mtime_ns(gp)
     if gm != nil
       parts.push(gm.to_s() + "\t" + incremental_abs_path(gp))
@@ -622,7 +622,7 @@
 
 -> compile_one(file_path, out_path, emit_wire, verbose, intern_algo, emit_ll_only_arg = false, quiet = false, preflight = true)
   if out_path == nil
-    out_path = file_path.ends_with?(".w") ? file_path.replace(".w", ".wc") : (file_path + ".wc")
+    out_path = source_sibling_path(file_path, ".wc")
 
   # Cache probe: full binary path only (no --emit-wire/--emit-ll/--ll and
   # no TUNGSTEN_LL_PATH/TUNGSTEN_LL_DONE_MARKER — those flows consume
@@ -988,7 +988,7 @@
     if name.ends_with?(".w")
       name = name.slice(0, name.size() - 2)
     return batch_out_dir + "/" + name
-  source.replace(".w", ".wc")
+  source_sibling_path(source, ".wc")
 
 -> batch_parallel_files_unique?(files)
   seen = {}

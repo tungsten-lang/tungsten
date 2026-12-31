@@ -414,6 +414,20 @@ if [[ "$documented" -lt 30 ]]; then
   exit 1
 fi
 
+# --ll and the default output are named after the source and go beside it. Only
+# the ending of the name is swapped: the folder may have `.w` in its name, and
+# a source without the ending must not be overwritten.
+mkdir "$TMP/dir.web"
+printf '<< "named"\n' >"$TMP/dir.web/a.web.w"
+cp "$TMP/dir.web/a.web.w" "$TMP/dir.web/plain"
+for source in a.web.w plain; do
+  "$TUNGSTEN" compile "$TMP/dir.web/$source" --ll >"$TMP/named.out" 2>&1 ||
+    { cat "$TMP/named.out" >&2; exit 1; }
+  grep -q '^target datalayout' "$TMP/dir.web/${source%.w}.ll"
+  [[ "$("$TMP/dir.web/${source%.w}.wc")" == named ]]
+  [[ "$(cat "$TMP/dir.web/$source")" == '<< "named"' ]]
+done
+
 # A syntax error exits 1, as the help says.
 printf -- '-> f(x\n  x +\n' >"$TMP/syntax.w"
 set +e
@@ -447,4 +461,4 @@ if [[ "$debug_child_status" -ne 7 ]]; then
   exit 1
 fi
 
-printf 'CLI check, documented options, GPU preflight, use-cycle, -o path, debug, explain, gpu-bench, and exit-status contracts: ok\n'
+printf 'CLI check, documented options, GPU preflight, use-cycle, file names, -o path, debug, explain, gpu-bench, and exit-status contracts: ok\n'

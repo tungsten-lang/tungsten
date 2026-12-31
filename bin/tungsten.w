@@ -93,7 +93,8 @@ MANPAGE = manpage_lines.join("\n")
     << "tungsten: bin/tungsten-compiler not found — run `bin/tungsten build` first"
     exit(1)
   entry = ROOT + "/" + rel_path
-  out_bin = entry.replace(".w", "")
+  # only the ending: the checkout's own path may contain `.w`
+  out_bin = entry.slice(0, entry.size - 2)
   need = true
   if executable_file?(out_bin)
     out_mt = file_mtime_ns(out_bin)

@@ -1,0 +1,31 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- One common sample for all finite weights, the probes with
+-- residue zero, and the point at infinity.
+import rh.integer_box_entropy
+import rh.integer_pencil_fibres
+
++ bx.near.tight (V : FiniteDraw ℤ) (q s : ℕ) (v : 0<V.size) (h : 0<q) (b : bx.small V q) (l : s≤q) : rd.tight (bx.line (bx.sample V q) s) q (q^6)
+  have a := pow_pos.nat q 6 h
+  exact rd.tight_of_range _ q (q^6) (q^6+3*q^5) (-((q:ℤ)^5)) h a (by omega) (pow_le_pow_right.nat q 6 7 (by omega) (by omega)) (bx.margin.near V q s v h) (bx.range.near V q s h b l) (by linarith)
+
++ bx.far.tight (V : FiniteDraw ℤ) (q : ℕ) (v : 0<V.size) (h : 0<q) (b : bx.small V q) :
+    rd.tight (bx.line (bx.sample V q) (q^3)) q (q^7)
+  have a := pow_pos.nat q 7 h
+  exact rd.tight_of_range _ q (q^7) (q^7+3*q^6) (-((q:ℤ)^6)) h a (by omega) (by omega) (bx.margin.far V q v h) (bx.range.far V q h b) (by linarith)
+
++ bx.bottom.tight (V : FiniteDraw ℤ) (q : ℕ) (v : 0<V.size) (h : 0<q) (b : bx.small V q) :
+    rd.tight (bx.bottom (bx.sample V q)) q (q^4)
+  have a := pow_pos.nat q 4 h
+  have z := bx.bottom.flat V (q^6) (q^4) (q^4) 1 v (pow_pos.nat q 6 h) a a (by ring)
+  apply rd.tight_of_range _ q (q^4) (q^4) 0 h a a (pow_le_pow_right.nat q 4 7 (by omega) (by omega)) z
+  · intro i hi;have u := (bx.coords V q h b i hi).2
+    unfold bx.bottom;simp [cast_pow.int];exact u
+  omega
+
++ bx.probe.tight (V : FiniteDraw ℤ) (p q : ℕ) (v : 0<V.size) (h : 0<q) (b : bx.small V q) (l : p≤q) (m s : ℕ) (w : bx.probe q p m s) : rd.tight (bx.line (bx.sample V q) s) q m
+  unfold bx.probe at w;obtain u | z := w
+  · rw [u.1];apply bx.near.tight V q s v h b
+    obtain a | c := u.2
+    · omega
+    omega
+  rw [z.1,z.2];exact bx.far.tight V q v h b

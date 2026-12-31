@@ -1,4 +1,4 @@
-import modular.bessel_window_comparison
+import frames.bessel_window_comparison
 
 #axioms LaplacePair.majorant.scaled
 #axioms bframe.window.inside

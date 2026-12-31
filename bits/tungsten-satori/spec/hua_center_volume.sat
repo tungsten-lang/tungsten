@@ -1,4 +1,4 @@
-import modular.hua_center_volume
+import frames.hua_center_volume
 
 #axioms bframe.scale.center_sq
 #axioms hua.center_volume

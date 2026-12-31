@@ -1,4 +1,4 @@
-import modular.taylor_congruent_charts
+import rh.taylor_congruent_charts
 
 #axioms pz.replace
 #axioms pz.commute

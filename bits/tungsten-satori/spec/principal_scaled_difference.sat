@@ -1,3 +1,3 @@
-import modular.principal_scaled_difference
+import frames.principal_scaled_difference
 
 #axioms cuwa.divided_move.integral

@@ -1,3 +1,3 @@
-import modular.laplace_finite_peak
+import frames.laplace_finite_peak
 
 #axioms LaplacePair.separated.peak

@@ -1,4 +1,4 @@
-import modular.gaussian_box_information
+import rh.gaussian_box_information
 
 #axioms gi.remainders.congruent
 #axioms gi.remainders.determined

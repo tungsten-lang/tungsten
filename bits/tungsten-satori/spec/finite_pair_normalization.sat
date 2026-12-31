@@ -1,4 +1,4 @@
-import modular.finite_pair_normalization
+import frames.finite_pair_normalization
 
 #axioms cm_split.pair_test.iff
 #axioms cm_split.pair_test.same

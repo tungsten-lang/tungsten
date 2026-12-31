@@ -1,4 +1,4 @@
-import modular.trailing_block_adjoint
+import cm.trailing_block_adjoint
 
 #axioms cmat.trailing.left
 #axioms cmat.trailing.right

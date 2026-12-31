@@ -1,0 +1,207 @@
+-- Satori adaptation via abc-lean, 6b1a33c1a32933e35fb9584b09ac00f74f4eea16. See NOTICE and LICENSE.
+import rh.taylor_moving_rz_plus
+
++ ac.rz_lift (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ)
+    (x : ℕ → α) (r : ac.rz_frames D A p u j q a x) : ac.pz_frames D A p u j q a x
+  obtain ⟨init,b,v,k,d,f⟩ := r
+  have h := nz.constants A.P _ init
+  refine ⟨init,b,v,k,d,?_⟩;intro inter
+  obtain ⟨T,distinct,opp,grad,test,F,C,H,R,o,form,tr,moves⟩ := f inter
+  obtain ⟨_,_,iso,_,_,id0,_⟩ := form
+  have eq : A.P.U.len T.y=A.P.U.len (A.P.U.scale A.d A.v)
+    rw [id0,pz.length A.P.U h.1.1 H iso]
+  refine ⟨T,distinct,opp,grad,test,F,C,H,R,o,form,ac.rz_tracked D A.P _ h T A.w p C F (A.P.U.scale A.d A.v) o distinct grad opp (by linarith) tr,?_⟩
+  intro i hi
+  obtain ⟨S,G,s,y,ap,id,moved,e,sh,res,data⟩ := moves i hi
+  refine ⟨S,G,s,y,ap,id,moved,e,sh,res,?_⟩
+  intro w w0
+  have le : A.P.U.len S.y≤A.P.U.len (G (A.P.U.scale A.d A.v))
+    rw [moved.2.2.2,pz.length A.P.U h.1.1 G moved.1,pz.length A.P.U h.1.1 G moved.1,eq];linarith
+  exact ac.rz_tracked D A.P _ h S w p C F _ y ap w0 (pz.opposite A.P.U h.1.1 T S G moved opp) le data
+
++ ac.rz_construct (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α)
+    (hp : 0<p) (pa : 0<a) (r : ac.rz_frames D A p u j q a x)
+    (mass : (A.P.U.len A.v)^2=wx.mass p u a (j+1)+wx.mass p u a j) :
+    wx.orbit A p u j q a x
+  exact ac.pz_construct D A p u j q a x hp pa (ac.rz_lift D A p u j q a x r) mass
+
++ ac.sz_slide (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (o : iz.model M E r) (j : ez.stable M C) (l : ac.bz_linear C)
+    (z : α) (d : ℝ) (u x y : σ)
+    (p : C.H z d (C.J.add u x)) (q : C.H z d (C.J.add u y)) :
+    ∃ e, C.H z d e ∧ C.J.add x e=y
+  obtain ⟨b,h,f⟩ := ac.nz_inverse M E r o (C.H z d) (j.2.1 z d) _ p
+  rw [j.1] at f
+  refine ⟨C.J.add b (C.J.add u y),l.2.2 _ _ _ _ h q,?_⟩
+  have m := l.1
+  rw [←m.2.2.1 b u y,←m.2.2.1,m.2.1 x, m.2.2.1 b u x,f,m.1]
+
++ ac.tz_error (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ) (I J : σ → Prop)
+    (o : iz.model M E r) (j : ez.stable M C) (l : ac.bz_linear C)
+    (z : α) (d : ℝ) (g : sz.graph C A U V I J z d)
+    (q : ℕ) (h : tz.pencil M A U V I J) (e : σ) (cyc : tz.cyclic A I J e)
+    (s : σ) (u : tz.anchor M A U J e s q) (x y : σ) (hx : sz.ann A I x)
+    (hy : sz.cong A J (A.mul s x) y) :
+    ∃ a, C.H z d a ∧ M.A.J.add (sz.num M.A q (V x)) a=sz.den M.A q (V y)
+  obtain ⟨v,f⟩ := tz.column M E r o q V h.2.1 x
+  have hv := tz.transport M E r A U V I J o q h e cyc s u x v hx f
+  have b := sz.scale A I x s hx
+  obtain ⟨w,t,k⟩ := ac.sz_slide M E r C o j l z d (U (A.mul s x)) (V v) (V y) ((g (A.mul s x) v).mpr ⟨b,hv⟩) ((g (A.mul s x) y).mpr ⟨b,hy⟩)
+  refine ⟨sz.den M.A q w,(sz.den_unit M E r o _ (j.2.1 z d) q w).mpr t,?_⟩
+  rw [←j.1] at k
+  unfold tz.relate at f;rw [f,←k];unfold sz.den
+  rw [rz.distrib M.A o.1.1.1.1,rz.distrib M.A o.1.1.1.1]
+
++ ac.tz_axes (M : JetGeometry σ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K)
+    (l : ac.bz_linear C) (U V : σ → σ) (T : OrbitTriple α)
+    (weights : bz.weights C.U 3 (yx.four T.down T.y T.up T.up))
+    (opp : (K.len (K.join T.down T.up))^2≤0)
+    (d : ℝ) (pd : 0<d) (axes : sz.split C U V T d) :
+    tz.range M U ∧ tz.range M V
+  have p : C.U T.down := weights 0 (by omega)
+  have q : C.U T.up := weights 2 (by omega)
+  have dis := tz.disjoint M r C K h T.down T.up p q opp 0 d (by linarith)
+  have ok := h.2.2.2.1.2.1
+  constructor
+  · refine ⟨C.H T.down 0,ok _ _,?_⟩;intro v;constructor
+    · intro f;obtain ⟨x,y,e⟩ := axes.1 v;rw [e] at f
+      have w := l.2.1 _ _ _ _ (axes.2.1 x).1 f
+      have z := dis _ w (axes.2.2 y).2
+      exact ⟨x,by rw [e,z,l.1.2.1,l.1.1]⟩
+    intro f;obtain ⟨x,e⟩ := f;rw [e];exact (axes.2.1 x).1
+  refine ⟨C.H T.up d,ok _ _,?_⟩;intro v;constructor
+  · intro f;obtain ⟨x,y,e⟩ := axes.1 v;rw [e,l.1.2.1] at f
+    have w := l.2.1 _ _ _ _ (axes.2.2 y).2 f
+    have z := dis _ (axes.2.1 x).1 w
+    exact ⟨y,by rw [e,z,l.1.1]⟩
+  intro f;obtain ⟨y,e⟩ := f;rw [e];exact (axes.2.2 y).2
+
++ ac.tz_graphs (M : JetGeometry σ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (A : CommRing σ) (h : mz.chart M r C K)
+    (l : ac.bz_linear C) (U V : σ → σ) (T : OrbitTriple α)
+    (weights : bz.weights C.U 3 (yx.four T.down T.y T.up T.up))
+    (opp : (K.len (K.join T.down T.up))^2≤0)
+    (p u n : ℕ) (a d c : ℝ) (hd : 0<d) (le : d≤c)
+    (mask : ℝ → σ) (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (z : α)
+    (axes : sz.split C U V T c) (act : tz.action K A p mask F L)
+    (strip : tz.strip A p u n a d mask F z) (orbit : tz.orbit C A U V F L z) :
+    tz.pencil M A U V (sz.test A p u (n+1) a d mask) (sz.test A p u n a d mask)
+  obtain ⟨first,last⟩ := ac.tz_axes M r C K h l U V T weights opp c (by linarith) axes
+  have j := h.2.2.2.1
+  refine ⟨first,last,?_⟩;intro s
+  have e0 : sz.test A p u (n+1) a d mask A.zero := sz.zero A p mask _ _
+  have e1 : sz.test A p u n a d mask A.zero := sz.zero A p mask _ _
+  have f : ∀ t x y, F (L s z) t x y ↔ F z t (A.add x (A.mul s y)) y
+    intro t x y;exact (act s).1 z t x y
+  refine ⟨C.H (L s z) d,j.2.1 _ _,?_⟩
+  intro x y;rw [j.1,sz.dual C A U V F z (L s z) p u n a d mask hd s strip f (orbit s),sz.diagonal A _ _ e0 e1]
+
++ ac.uz_inject (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (o : iz.model M E r) (j : ez.stable M C) (l : ac.bz_linear C)
+    (z : α) (full : ∀ v, C.H z 0 v) (q i s : ℕ) (ne : i≠s) (x y : σ)
+    (h : rz.diff M.A q i s x=rz.diff M.A q i s y) : x=y
+  have a := o.1.1.1.1
+  obtain ⟨v,_,e⟩ := ac.nz_inverse M E r o (C.H z 0) (j.2.1 z 0) x (full x)
+  have k := rz.unit M E r o (fun w => w=M.A.J.zero) o.1.1.2.1.2.1 i s ne q
+  have b : rz.diff M.A q i s (M.A.J.add v x)=M.A.J.zero := (k _).mpr e
+  rw [rz.distrib M.A a,h,←rz.distrib M.A a] at b
+  exact sz.neg_unique M.A.J a.1 _ _ _ e ((k _).mp b)
+
++ ac.uz_action (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (o : iz.model M E r) (j : ez.stable M C) (l : ac.bz_linear C)
+    (z : α) (full : ∀ v, C.H z 0 v) (q : ℕ) (x y : σ) :
+    rz.action M.A q 1 (rz.two (rz.diff M.A q 1 2 x) (rz.diff M.A q 1 0 y))=
+      M.A.J.add (rz.diff M.A q 3 2 x) (rz.diff M.A q 3 0 y)
+  obtain ⟨u,v,f,g,h⟩ := rz.parts M o.1.1.1.1 o.1.2.2.2.1 q (rz.diff M.A q 1 2 x) (rz.diff M.A q 1 0 y)
+  rw [h,ac.uz_inject M E r C o j l z full q 1 2 (by omega) u x f,ac.uz_inject M E r C o j l z full q 1 0 (by omega) v y g]
+
++ ac.uz_middle (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (o : iz.model M E r) (j : ez.stable M C) (l : ac.bz_linear C)
+    (z : α) (t : ℝ) (q : ℕ) (x y w e u v : σ)
+    (a : rz.diff M.A q 3 2 u=x) (b : rz.diff M.A q 3 0 v=w)
+    (mid : C.H z t (C.J.add x y)) (err : C.H z t e)
+    (eq : M.A.J.add (sz.num M.A q y) e=sz.den M.A q w) :
+    C.H z t (C.J.add (rz.diff M.A q 1 2 u) (rz.diff M.A q 1 0 v))
+  have g := rz.unit M E r o (C.H z t) (j.2.1 z t)
+  have p : C.H z t (sz.num M.A q (M.A.J.add x y))
+    unfold sz.num;rw [g 1 2 (by omega),g 3 0 (by omega),j.1];exact mid
+  have h : C.H z t (M.A.J.add (sz.num M.A q (M.A.J.add x y)) e)
+    rw [j.1];rw [j.1] at p;exact l.2.2 _ _ _ _ p err
+  have f : sz.num M.A q (M.A.J.add x y)=M.A.J.add (sz.num M.A q x) (sz.num M.A q y)
+    unfold sz.num;rw [rz.distrib M.A o.1.1.1.1,rz.distrib M.A o.1.1.1.1]
+  rw [f,o.1.1.1.1.1.2.2.1,eq] at h
+  rw [←j.1,←g 3 0 (by omega) q,←g 3 2 (by omega) q,uz.link M.A o.1.1.1.1,a,b]
+  exact h
+
++ ac.uz_solve (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (o : iz.model M E r) (j : ez.stable M C) (l : ac.bz_linear C)
+    (K : ResidueCone α) (b : bz.base C K) (T : OrbitTriple α) (p k n : ℕ) (s : n≤p^k)
+    (c : ℝ) (h : 0<c) (x y z e : σ) (low : C.H T.down 0 x) (high : C.H T.up 0 x)
+    (gz : sz.grade C T (((p^k:ℕ):ℝ)/c) z)
+    (full : ∀ v, C.H T.y 0 v) (f : C.H T.y ((n:ℝ)/c) (C.J.add x y))
+    (g : C.H T.y ((n:ℝ)/c) e)
+    (eq : M.A.J.add (sz.num M.A (p^k) y) e=sz.den M.A (p^k) z) :
+    uz.witness M C T c (p^k) n (C.J.add x z)
+  obtain ⟨u,hu⟩ := tz.onto M o.1.2.2.2.1 3 2 (by omega) (p^k) x
+  obtain ⟨v,hv⟩ := tz.onto M o.1.2.2.2.1 3 0 (by omega) (p^k) z
+  have tr : ∀ w t, C.H w t (rz.diff M.A (p^k) 1 2 u) ↔ C.H w t x
+    intro w t;have a := rz.unit M E r o (C.H w t) (j.2.1 w t)
+    rw [a 1 2 (by omega),←a 3 2 (by omega) (p^k) u,hu]
+  have tv : ∀ w t, C.H w t (rz.diff M.A (p^k) 1 0 v) ↔ C.H w t z
+    intro w t;have a := rz.unit M E r o (C.H w t) (j.2.1 w t)
+    rw [a 1 0 (by omega),←a 3 0 (by omega) (p^k) v,hv]
+  have m := ac.uz_middle M E r C o j l T.y _ (p^k) x y z e u v hu hv f g eq
+  have neg : -((p^k:ℕ):ℝ)/c= -(((p^k:ℕ):ℝ)/c) := by field_simp <;> ring
+  obtain ⟨p0,p1⟩ := uz.grades M C K o.1.1.1.1 b j T p k n s c h (rz.diff M.A (p^k) 1 2 u) (rz.diff M.A (p^k) 1 0 v) ((tr T.down 0).mpr low) ((tr T.up 0).mpr high) (by rw [tv,neg];exact gz.1) ((tv T.up (((p^k:ℕ):ℝ)/c)).mpr gz.2) full m
+  refine ⟨rz.diff M.A (p^k) 1 2 u,rz.diff M.A (p^k) 1 0 v,p0,p1,?_⟩
+  rw [ac.uz_action M E r C o j l T.y full,hu,hv,j.1]
+
++ ac.uz_section (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (o : iz.model M E r)
+    (b : bz.base C K) (j : ez.stable M C) (l : ac.bz_linear C) (T : OrbitTriple α)
+    (c : ℝ) (h : 0<c) (p k n : ℕ) (w : hz.field M.A p) (v : σ)
+    (data : uz.witness M C T c (p^k) n v) : uz.poly M C T c (p^k) n v
+  obtain ⟨x,y,g,m,f⟩ := data
+  obtain ⟨a,d,_,e⟩ := ac.rz_section M C K o.1.1.1.1 b j l o.1.2.2.2.1 (yx.four T.down T.y T.up T.up) c h (yx.four 0 n (p^k) 0) p k w 1 (rz.two x y) g m
+  rw [one_mul.nat] at d e
+  exact ⟨a,d,by rw [e,f]⟩
+
++ ac.uz_base (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (o : iz.model M E r) (j : ez.stable M C) (l : ac.bz_linear C)
+    (K : ResidueCone α) (b : bz.base C K) (U V : σ → σ) (T : OrbitTriple α)
+    (p k : ℕ) (c : ℝ) (h : 0<c)
+    (axes : sz.split C U V T (((p^k:ℕ):ℝ)/c)) (full : ∀ v, C.H T.y 0 v) (x y : σ) :
+    uz.witness M C T c (p^k) 0 (C.J.add (U x) (V y))
+  have h0 : ((0:ℕ):ℝ)/c=0 := by field_simp <;> ring
+  have w := ac.sz_slide M E r C o j l T.y 0 C.J.zero (sz.num M.A (p^k) (V y)) (sz.den M.A (p^k) (V y))
+  obtain ⟨e,he,eq⟩ := w (full _) (full _)
+  rw [←j.1] at eq
+  obtain ⟨lo,hi⟩ := axes.2.1 x
+  exact ac.uz_solve M E r C o j l K b T p k 0 (by omega) c h (U x) (V y) (V y) e lo hi (axes.2.2 y) full (by rw [h0];exact full _) (by rw [h0];exact he) eq
+
++ ac.uz_top (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (A : CommRing σ) (U V : σ → σ)
+    (o : iz.model M E r) (j : ez.stable M C) (l : ac.bz_linear C) (b : bz.base C K)
+    (T : OrbitTriple α) (I J : σ → Prop) (d : ℝ) (g : sz.graph C A U V I J T.y d)
+    (e : σ) (cyc : tz.cyclic A I J e) (pen : tz.pencil M A U V I J)
+    (p q : ℕ) (layer : sz.layer A p I J) (s : σ) (eq : tz.anchor M A U J e s q)
+    (k n : ℕ) (nm : sz.num M.A (p^k)=sz.num M.A q) (dn : sz.den M.A (p^k)=sz.den M.A q)
+    (c : ℝ) (hc : 0<c) (small : n≤p^k) (le : (n:ℝ)/c≤d)
+    (axes : sz.split C U V T (((p^k:ℕ):ℝ)/c)) (full : ∀ v, C.H T.y 0 v)
+    (x y : σ) (test : sz.row A I J s x y) :
+    uz.witness M C T c (p^k) n (C.J.add (U x) (V y))
+  obtain ⟨hx,hy⟩ := (sz.diagonal A I J layer.1 layer.2.1 s x y).mp test
+  obtain ⟨w,he,f⟩ := ac.tz_error M E r C A U V I J o j l T.y d g q pen e cyc s eq x y hx hy
+  have e0 : M.A.J.add (sz.num M.A (p^k) (V x)) w=sz.den M.A (p^k) (V y) := by rw [nm,dn];exact f
+  have h0 := sz.self C A U V I J T.y d g x hx
+  obtain ⟨lo,hi⟩ := axes.2.1 x
+  exact ac.uz_solve M E r C o j l K b T p k n small c hc (U x) (V x) (V y) w lo hi (axes.2.2 y) full (b.1.2.1 _ _ _ _ le h0) (b.1.2.1 _ _ _ _ le he) e0
+
++ ac.uz_realize (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (o : iz.model M E r)
+    (b : bz.base C K) (j : ez.stable M C) (l : ac.bz_linear C) (T : OrbitTriple α)
+    (c t : ℝ) (h : 0<c) (p k n : ℕ) (w : hz.field M.A p) (ht : t≤(n:ℝ)/c)
+    (v : σ) (data : uz.witness M C T c (p^k) n v) : uz.value M C T p k c t v
+  exact ⟨uz.span M C T c t h p k n ht v data,n,by nlinarith [bz.rescale c (n:ℝ) h],ac.uz_section M E r C K o b j l T c h p k n w v data⟩

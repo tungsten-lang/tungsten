@@ -1,0 +1,24 @@
+-- Extend the leading column bound by the fixed head. Reserve three
+-- powers of B for matrix operations and two for the orbit cutoff.
+import frames.adapted_column_scales
+import frames.extended_basis_size
+
++ bframe.block.column_bound (d m n b : ℕ) (size : n=d+m) (head : b=d+1)
+    (U : ℕ → ℕ → ℂ) (j : ℕ) (F : ℝ) (nn : 0≤F)
+    (col : ∀ r<m, complex.abs (U r (j+1))≤F) :
+    ∀ r<n, complex.abs (cmat.block_diag d cmat.id U r (b+j))≤F
+  intro r hr
+  unfold cmat.block_diag
+  by_cases a : r<d
+  · rw [if_pos a,if_neg (by omega),complex.abs_zero]; exact nn
+  have sub : b+j-d=j+1 := by omega
+  rw [if_neg a,if_neg (by omega),sub]; exact col (r-d) (by omega)
+
++ bframe.scale.reserve (m n : ℕ) (B M x : ℝ) (big : 1≤B) (dim : (n:ℝ)≤B)
+    (cut : M≤B^2) (nn : 0≤x) :
+    (n:ℝ)^3*M*(B^(2*m)*x)≤B^(2*m+5)*x
+  have t := mul_le_mul_of_nonneg_right.real _ _ _ (pow_le_pow_left.real (n:ℝ) B 3 (cast_nonneg.real n) dim) (pow_nonneg.real B 2 (by linarith))
+  have u := mul_le_mul_of_nonneg_left.real _ _ _ cut (pow_nonneg.real (n:ℝ) 3 (cast_nonneg.real n))
+  have a : (n:ℝ)^3*M≤B^3*B^2 := by linarith
+  have e := mul_le_mul_of_nonneg_right.real _ _ _ a (mul_nonneg.real _ _ (pow_nonneg.real B (2*m) (by linarith)) nn)
+  rw [pow_add.real]; nlinarith

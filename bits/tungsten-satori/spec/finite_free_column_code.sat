@@ -1,4 +1,4 @@
-import modular.finite_free_column_code
+import frames.finite_free_column_code
 
 #axioms fmat.free_digits.small
 #axioms fmat.free_digits.inj

@@ -1,4 +1,4 @@
-import modular.graded_term_sum
+import frames.graded_term_sum
 
 #axioms cuwa.term_sum.le
 #axioms cuwa.term_sum.scale

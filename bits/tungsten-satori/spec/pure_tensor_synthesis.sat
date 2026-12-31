@@ -1,4 +1,4 @@
-import modular.pure_tensor_synthesis
+import frames.pure_tensor_synthesis
 
 #axioms cdot.pi_tensor
 #axioms amp.synthesis.pure

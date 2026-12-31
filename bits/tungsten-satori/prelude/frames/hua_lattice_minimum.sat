@@ -1,0 +1,62 @@
+-- Separation is a condition on whole columns of the class lattice.
+import cm.cm_lattice_minimum
+import frames.hua_mesh_cells
+
++ csbe.lat.sub (b : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (u v : ℕ → ℂ)
+    (a : csbe.lat b X u) (c : csbe.lat b X v) :
+    csbe.lat b X (fun k => complex.sub (u k) (v k))
+  intro w fw i hi
+  have e : csum b (fun k => complex.mul (cwct.G X w i k) (complex.sub (u k) (v k)))=
+      complex.sub (csum b (fun k => complex.mul (cwct.G X w i k) (u k))) (csum b (fun k => complex.mul (cwct.G X w i k) (v k)))
+    rw [←csum.sub]; apply csum.congr; intro k hk; ring
+  have l := a w fw i hi
+  have t := c w fw i hi
+  obtain ⟨p,pw⟩ := fw
+  rw [e]; exact nfres.sub_le p w pw _ _ 1 l t
+
++ hua.close.scale (B g : ℝ) (big : 16<B) (gp : 0<g) (x y : ℂ)
+    (near : hua.close (2*(g/B)) (complex.mul (complex.of_real g) x) (complex.mul (complex.of_real g) y)) :
+    complex.abs (complex.sub x y)≤4/B
+  have e : complex.mul (complex.of_real g) (complex.sub x y)=
+      complex.sub (complex.mul (complex.of_real g) x) (complex.mul (complex.of_real g) y) := by ring
+  have c := complex.abs_le_re_im (complex.sub (complex.mul (complex.of_real g) x) (complex.mul (complex.of_real g) y))
+  rw [complex.sub_re,complex.sub_im,←e,complex.abs_mul,complex.abs_of_real_nonneg g (by linarith)] at c
+  obtain ⟨a,b⟩ := near
+  have v : g*(4/B)=4*(g/B) := by rw [←mul_div_assoc.real,←mul_div_assoc.real]; ring
+  by_contra bad
+  have x0 : 4/B<complex.abs (complex.sub x y) := by linarith
+  linarith [mul_lt_mul_of_pos_left.real _ _ g x0 gp]
+
++ hua.close.small (d N : ℕ) (ok : ctp.field_ok d N)
+    (B g : ℝ) (big : 16<B) (gp : 0<g) (x y : ℂ) (a : cm_field d N x) (c : cm_field d N y)
+    (near : ∀ i<euler_totient N, hua.close (2*(g/B)) (complex.mul (complex.of_real g) (ctp.emb d N i x)) (complex.mul (complex.of_real g) (ctp.emb d N i y))) :
+    cscb.small d N (4/B) (complex.sub x y)
+  intro j hj unit
+  have z := near (ctp.idx N j) (ctp.idx_lt_total N j unit hj)
+  unfold ctp.emb at z; rw [ctp.place_idx N j unit hj] at z
+  have f := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have e := (cm_gal_aut.spec d N j ok.prime ok.d4 ok.N1_pos ok.not_dvd unit).2 (complex.sub x y) (csubring.sub_mem _ f.1 _ _ a c)
+  rw [e,cm_gal.map_sub d N j ok.prime ok.d4 ok.N1_pos ok.not_dvd unit _ _ a c]
+  exact hua.close.scale B g big gp _ _ z
+
++ hua.close.column (d N b : ℕ) (ok : ctp.field_ok d N)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (cls : cwct.ok d N b X)
+    (B g : ℝ) (big : 16<B) (gp : 0<g) (size : (b:ℝ)≤B)
+    (u v : ℕ → ℂ) (a : ∀ r<b, cm_field d N (u r)) (c : ∀ r<b, cm_field d N (v r))
+    (l : csbe.lat b X u) (t : csbe.lat b X v)
+    (near : ∀ i<euler_totient N, ∀ r<b, hua.close (2*(g/B))
+      (complex.mul (complex.of_real g) (ctp.emb d N i (u r))) (complex.mul (complex.of_real g) (ctp.emb d N i (v r)))) :
+    ∀ r<b, u r=v r
+  have f := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have mem : ∀ r<b, cm_field d N (complex.sub (u r) (v r))
+    intro r hr; exact csubring.sub_mem _ f.1 _ _ (a r hr) (c r hr)
+  have z : ∀ r<b, cscb.small d N (4/B) (complex.sub (u r) (v r))
+    intro r hr; exact hua.close.small d N ok B g big gp _ _ (a r hr) (c r hr) (fun i hi => near i hi r hr)
+  intro r hr; by_contra diff
+  have nz : complex.sub (u r) (v r)≠complex.zero
+    intro w; apply diff
+    have h : u r=complex.add (complex.sub (u r) (v r)) (v r) := by ring
+    rw [h,w,complex.zero_add]
+  have le := csbe.lat.minimum d N b ok X cls (fun j => complex.sub (u j) (v j)) (4/B) mem (csbe.lat.sub b X u v l t) ⟨r,hr,nz⟩ z
+  rw [div_mul_div.real,←mul_div_assoc.real,le_div_iff.real _ _ _ (by nlinarith)] at le
+  nlinarith

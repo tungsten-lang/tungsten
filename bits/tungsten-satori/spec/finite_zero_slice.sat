@@ -1,4 +1,4 @@
-import modular.finite_zero_slice
+import frames.finite_zero_slice
 
 #axioms cfam_sum.on_list
 #axioms amp.fixed_part.finite_zero

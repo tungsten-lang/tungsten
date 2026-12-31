@@ -1,4 +1,4 @@
-import modular.finite_idele_families
+import cm.finite_idele_families
 
 #axioms cm_finite_phase.idele.const
 #axioms cm_finite_phase.idele.choose

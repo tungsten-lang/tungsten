@@ -1,0 +1,26 @@
+-- Scaling the integral grid costs the modulus of the multiplier.
+import cm.cm_archimedean_rounding
+import analysis.zeta_euler_poussin
+
++ ctp.round.scaled (d N : ℕ) (ok : ctp.field_ok d N) (y : ℕ → ℂ) (c : ℂ) (nz : c≠complex.zero) :
+    ∃ u, cnf_int (cm_field d N) u ∧ ∀ i<euler_totient N,
+      complex.abs (complex.sub (y i) (complex.mul c (ctp.emb d N i u)))≤complex.abs c*ctp.round_radius d N
+  obtain ⟨u,h,f⟩ := ctp.round d N ok (fun i => complex.mul (complex.inv c) (y i))
+  refine ⟨u,h,?_⟩
+  intro i hi
+  have e : ∀ x z : ℂ, complex.sub x (complex.mul c z)=complex.mul c (complex.sub (complex.mul (complex.inv c) x) z)
+    intro x z
+    have dist : ∀ a b : ℂ, complex.mul c (complex.sub a b)=complex.sub (complex.mul c a) (complex.mul c b)
+      intro a b;ring
+    rw [dist,←complex.mul_assoc,complex.mul_inv_cancel c nz,complex.one_mul]
+  rw [e,complex.abs_mul]
+  exact mul_le_mul_of_nonneg_left.real _ _ _ (f i hi) (complex.abs_nonneg c)
+
++ ctp.round.natural (d N : ℕ) (ok : ctp.field_ok d N) (y : ℕ → ℂ) (M : ℕ) (pos : 1≤M) :
+    ∃ u, cnf_int (cm_field d N) u ∧ ∀ i<euler_totient N,
+      complex.abs (complex.sub (y i) (complex.mul (complex.of_real (M : ℝ)) (ctp.emb d N i u)))≤(M : ℝ)*ctp.round_radius d N
+  have nz : complex.of_real (M : ℝ)≠complex.zero
+    intro e;have h := complex.abs_of_real_nonneg _ (cast_nonneg.real M)
+    rw [e,complex.abs_zero] at h;linarith [(cast_pos.real M).mpr (by omega)]
+  have t := ctp.round.scaled d N ok y (complex.of_real (M : ℝ)) nz
+  rw [complex.abs_of_real_nonneg _ (cast_nonneg.real M)] at t;exact t

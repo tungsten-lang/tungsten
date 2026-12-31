@@ -1,0 +1,105 @@
+-- The principal lifts and inverse lifts act on represented unitary arguments.
+import cm.cm_weil_compact_transport
+import cm.cm_weil_cocycle_trivial
+
++ SplitPrincipalPlaces.compact_lift_admissible (V : SplitPrincipalPlaces) (N0 d s r y : ℕ) (piG : ℂ)
+    (par : cm_params N0 d) :
+    let N := cm_N1 N0 s in
+    V.at_split d N piG → cm_int d N (complex.conj piG) →
+    (∀ i<V.count, ∀ j<V.count, cm_same_place d N (V.place i) (V.place j) → i=j) →
+    cwct.ok d N r (V.compact_lift d N r y) ∧ cwct.ok d N r (V.compact_inv d N r y)
+  set N := cm_N1 N0 s with hN
+  intro split integer distinct
+  set K := V.compact_lift d N r y with hK
+  set I := V.compact_inv d N r y with hI
+  have field := ctf.field_ok_of_params N0 d s par
+  rw [←hN] at field
+  have inverse := SplitPrincipalPlaces.lift_unitary V d N r y piG field.d4 field.N1_pos split integer
+  rw [←hK,←hI] at inverse
+  have star : ∀ w : ℂ → ℝ, cmat.eq_on r (cmat.adj (I (cm_conj_place w))) (K w)
+    intro w i ii j jj
+    have invol : cm_conj_place (cm_conj_place w)=w := by funext z; unfold cm_conj_place; rw [complex.conj_conj]
+    have entry := (inverse (cm_conj_place w)).2.2 j jj i ii
+    rw [invol] at entry
+    unfold cmat.adj at entry ⊢
+    rw [←entry,complex.conj_conj]
+  have ku : cm_adelic.left_unitary r K
+    intro w i ii j jj
+    rw [cmat.mul_congr_left r (cmat.adj (K (cm_conj_place w))) (I w) (K w) i j (fun l ll => (inverse w).2.2 i ii l ll)]
+    exact (inverse w).2.1 i ii j jj
+  have iu : cm_adelic.left_unitary r I
+    intro w i ii j jj
+    rw [cmat.mul_congr_left r (cmat.adj (I (cm_conj_place w))) (K w) (I w) i j (fun l ll => star w i ii l ll)]
+    exact (inverse w).1 i ii j jj
+  have kr := SplitPrincipalPlaces.lift_represented V N0 d s r y piG par
+  rw [←hN,←hK] at kr
+  have reps := kr split distinct
+  have ir : ∀ i<r, ∀ j<r, cm_finite_phase.represented (cm_field d N) (fun w => I w i j)
+    intro i ii j jj
+    obtain ⟨Y,family,agree⟩ := ccpa.ginv_rep d N r field K reps i ii j jj
+    use Y; refine ⟨family,?_⟩
+    intro w fw
+    rw [←agree w fw,ccpa.ginv_eq]
+    exact ((inverse w).2.2 i ii j jj).symm
+  exact ⟨⟨ku,reps⟩,⟨iu,ir⟩⟩
+
++ SplitPrincipalPlaces.right_shift_admissible (V : SplitPrincipalPlaces) (N0 d s r y : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let N := cm_N1 N0 s in
+    V.at_split d N piG → cm_int d N (complex.conj piG) →
+    (∀ i<V.count, ∀ j<V.count, cm_same_place d N (V.place i) (V.place j) → i=j) →
+    cwct.ok d N r g →
+    cwct.ok d N r (V.right_shift d N r y g) ∧ cwct.ok d N r (cmat.place_product r g (V.compact_inv d N r y))
+  intro split integer distinct ok
+  have lift := SplitPrincipalPlaces.compact_lift_admissible V N0 d s r y piG par split integer distinct
+  exact ⟨cwct.ok_mul N0 d s r par g _ ok lift.1,cwct.ok_mul N0 d s r par g _ ok lift.2⟩
+
++ SplitPrincipalPlaces.right_shift_roundtrip (V : SplitPrincipalPlaces) (d N r y : ℕ) (piG : ℂ) (d4 : d%4=3) (np : 1≤N)
+    (split : V.at_split d N piG) (integer : cm_int d N (complex.conj piG)) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) :
+    let K := V.compact_lift d N r y in let I := V.compact_inv d N r y in
+    cmat.eq_on r (cmat.place_product r (V.right_shift d N r y g) I w) (g w) ∧
+    cmat.eq_on r (V.right_shift d N r y (cmat.place_product r g I) w) (g w)
+  set K := V.compact_lift d N r y with hK
+  set I := V.compact_inv d N r y with hI
+  have inv := SplitPrincipalPlaces.lift_unitary V d N r y piG d4 np split integer w
+  rw [←hK,←hI] at inv
+  unfold SplitPrincipalPlaces.right_shift cmat.place_product
+  rw [←hK]
+  constructor
+  · intro i ii j jj
+    rw [cmat.mul_assoc,cmat.mul_congr_right r (g w) (cmat.mul r (K w) (I w)) cmat.id i j (fun k kk => inv.1 k kk j jj),cmat.mul_id_right r (g w) i j jj]
+  · intro i ii j jj
+    rw [cmat.mul_assoc,cmat.mul_congr_right r (g w) (cmat.mul r (I w) (K w)) cmat.id i j (fun k kk => inv.2.1 k kk j jj),cmat.mul_id_right r (g w) i j jj]
+
+-- Applying the same compact lift to both arguments preserves each left
+-- translation witness, including witnesses in a rational level subgroup.
++ SplitPrincipalPlaces.right_shift_left_translate_iff (V : SplitPrincipalPlaces) (d N r y : ℕ) (piG : ℂ) (d4 : d%4=3) (np : 1≤N)
+    (split : V.at_split d N piG) (integer : cm_int d N (complex.conj piG))
+    (A g h : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let shift := V.right_shift d N r y in
+    (∀ w : ℂ → ℝ, cmat.eq_on r (cmat.place_product r A g w) (h w)) ↔
+    (∀ w : ℂ → ℝ, cmat.eq_on r (cmat.place_product r A (shift g) w) (shift h w))
+  set K := V.compact_lift d N r y with hK
+  set I := V.compact_inv d N r y with hI
+  set shift := V.right_shift d N r y with hs
+  constructor
+  · intro orbit w i ii j jj
+    rw [hs]; unfold SplitPrincipalPlaces.right_shift cmat.place_product
+    rw [←hK,←cmat.mul_assoc]
+    exact cmat.mul_congr_left r (cmat.mul r (A w) (g w)) (h w) (K w) i j (orbit w i ii)
+  · intro orbit w i ii j jj
+    have g_back := (SplitPrincipalPlaces.right_shift_roundtrip V d N r y piG d4 np split integer g w).1
+    have h_back := (SplitPrincipalPlaces.right_shift_roundtrip V d N r y piG d4 np split integer h w).1
+    rw [←hs,←hI] at g_back h_back
+    unfold cmat.place_product at g_back h_back ⊢
+    calc
+      cmat.mul r (A w) (g w) i j=cmat.mul r (A w) (cmat.mul r (shift g w) (I w)) i j :=
+        cmat.mul_congr_right r (A w) (g w) (cmat.mul r (shift g w) (I w)) i j (fun k kk => (g_back k kk j jj).symm)
+      _=cmat.mul r (cmat.mul r (A w) (shift g w)) (I w) i j := by rw [cmat.mul_assoc]
+      _=cmat.mul r (shift h w) (I w) i j := cmat.mul_congr_left r (cmat.mul r (A w) (shift g w)) (shift h w) (I w) i j (orbit w i ii)
+      _=h w i j := h_back i ii j jj
+
+#axioms SplitPrincipalPlaces.compact_lift_admissible
+#axioms SplitPrincipalPlaces.right_shift_admissible
+#axioms SplitPrincipalPlaces.right_shift_roundtrip
+#axioms SplitPrincipalPlaces.right_shift_left_translate_iff

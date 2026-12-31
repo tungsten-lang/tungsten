@@ -1,4 +1,4 @@
-import modular.peak_quadrature_mass
+import frames.peak_quadrature_mass
 
 #axioms packing.bounded_test.energy
 #axioms AmpRule.energy.real

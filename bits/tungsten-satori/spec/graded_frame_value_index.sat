@@ -1,4 +1,4 @@
-import modular.graded_frame_value_index
+import cm.graded_frame_value_index
 
 #axioms cuwa.value_index.of_test
 #axioms cuwa.value_index.unique

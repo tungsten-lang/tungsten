@@ -1,0 +1,62 @@
+-- The only missing case of the lowest-type formula has two
+-- noncompact arguments in sign coordinates.
+import frames.lowest_type_transport
+
+-> ktype.noncompact (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) : Prop :=
+  ∀ X Y, cmat.is_indef_unitary n s X → cmat.is_indef_unitary n s Y →
+    ¬cmat.in_max_compact n s X → ¬cmat.in_max_compact n s Y → ktype.equation n s l X Y
+
+prop_structure ktype.partial (n : ℕ) (W H : Mat n n) (s : ℕ → ℝ) (l : ℕ → ℤ) (K : Mat n n → ℂ) :=
+  area : ∃ R, ∀ A, ktype.image n W s A → cmat.is_unitary n H A ∧ cmat.double_ball n R A
+  bounded : uhaar.test (ktype.image n W s) (ktype.push n W s l) 1
+  positive : 0<dsnear.compact.norm n s l
+  formula : ∀ X Y, cmat.is_unitary n H X → cmat.is_unitary n H Y →
+    (cmat.in_max_compact n s (bframe.matrix n W X) ∨ cmat.in_max_compact n s (bframe.matrix n W Y)) →
+    ktype.push n W s l (fun k => K (cmat.mul n X (cmat.mul n k Y)))=
+      complex.mul (complex.of_real (dsnear.compact.norm n s l)) (complex.mul (K X) (K Y))
+  finish : ktype.noncompact n s l → uhaar.projection n H K
+
++ ktype.partial.build (n : ℕ) (W H : Mat n n) (s : ℕ → ℝ) (l : ℕ → ℤ) (K : Mat n n → ℂ)
+    (reg : cmat.det n W≠complex.zero) (gram : cmat.eq_on n (cmat.cross_gram n (cmat.diag_real s) W W) H)
+    (dim : 1≤n) (hs : cmat.is_sign_vec n s) (pos : 0<dsnear.compact.norm n s l)
+    (val : ∀ A, cmat.is_unitary n H A → K A=dsnear.psi n s l (bframe.matrix n W A)) :
+    ktype.partial n W H s l K
+  have support := ktype.image.bound n W H s reg gram
+  have test := ktype.push.test n W s l dim
+  have f := ktype.push.value n W H s l K reg gram dim hs val
+  have u := bframe.matrix.isometry n W H s reg gram
+  have p := ktype.projection n s l dim hs pos
+  refine ⟨support,test,pos,?_,?_⟩
+  · intro X Y x y h;apply f X Y x y;unfold ktype.equation
+    exact p _ _ (u X x) (u Y y) h
+  intro both
+  obtain ⟨R,r⟩ := support
+  have nz : complex.of_real (dsnear.compact.norm n s l)≠complex.zero
+    intro z;have v : complex.re (complex.of_real (dsnear.compact.norm n s l))=complex.re complex.zero := by rw [z]
+    simp at v;linarith
+  unfold uhaar.projection
+  refine ⟨ktype.image n W s,R,r,ktype.push n W s l,1,test,complex.of_real (dsnear.compact.norm n s l),nz,?_⟩
+  intro X Y x y;apply f X Y x y
+  by_cases a : cmat.in_max_compact n s (bframe.matrix n W X)
+  · unfold ktype.equation;apply p _ _ (u X x) (u Y y);left;exact a
+  by_cases b : cmat.in_max_compact n s (bframe.matrix n W Y)
+  · unfold ktype.equation;apply p _ _ (u X x) (u Y y);right;exact b
+  exact both _ _ (u X x) (u Y y) a b
+
++ bframe.ambient.partial_projection (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
+    (K : Mat n n → ℂ) (Q : LaplacePair (Mat n n)) (h : bframe.model n d k a N p l K Q)
+    (W : Mat n n) (g : bframe.ambient n d k N W K Q) :
+    ktype.partial n W (bframe.metric d k N) Q.sign l K
+  obtain ⟨pos,b,f,geom⟩ := bframe.model.geometry n d k a N p l K Q h
+  have dim := h.factors.dim
+  have signs := (LaplacePair.factors.bounds Q l (dsnear.axis.test Q.m d a) f).hs
+  obtain ⟨L,sz,size,lab,_⟩ := h.labels
+  have eq := h.factors.psi
+  have cnt := h.factors.count
+  rw [g.rank] at dim signs sz lab eq cnt
+  have count : n*n≤Q.N := by rw [cnt];nlinarith
+  have norm := (dsnear.compact.positive n Q.sign l dim signs Q.N L Q.beta Q.T lab size count h.factors.big h.factors.time).2
+  apply ktype.partial.build n W (bframe.metric d k N) Q.sign l K g.regular g.gram dim signs norm
+  intro A v
+  have x := bframe.matrix.isometry n W (bframe.metric d k N) Q.sign g.regular g.gram A v
+  rw [g.value A v,eq _ x]

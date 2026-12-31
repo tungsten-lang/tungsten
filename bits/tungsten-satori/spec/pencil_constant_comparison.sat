@@ -1,4 +1,4 @@
-import modular.pencil_constant_comparison
+import rh.pencil_constant_comparison
 
 #axioms mz.embedding
 #axioms mz.test

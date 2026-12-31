@@ -1,0 +1,26 @@
+-- Split a convergent family at two indices. The zero-level sum
+-- may vanish by cancellation, without pointwise vanishing.
+import cm.translated_fiber_sums
+import frames.family_sum_class_support
+
++ cfam_sum.slice_total (P : α → Prop) (f : α → ℂ) (z : ℂ) (h : cfam_sum P f z)
+    (Q : α → Prop) (sub : ∀ a, Q a → P a) : cfam_sum Q f (cfam_sum.total Q f)
+  obtain ⟨B,ab⟩ := cfam_sum.exists_abs P f z h
+  exact cfam_abs.has_total Q f B (cfam_abs.subset P Q f B sub ab)
+
++ cfam_sum.label_totals (P : α → Prop) (f : α → ℂ) (z : ℂ) (h : cfam_sum P f z)
+    (link : α → β) : cfam_sum (fun _ => True) (fun L => cfam_sum.total (fun a => P a ∧ link a=L) f) z
+  obtain ⟨B,ab⟩ := cfam_sum.exists_abs P f z h
+  have part : ∀ L, True → cfam_sum (fun a => P a ∧ link a=L) f (cfam_sum.total (fun a => P a ∧ link a=L) f)
+    intro L hl; apply cfam_sum.slice_total P f z h; intro a ha; exact ha.1
+  exact cfam_sum.fiber link P (fun _ => True) (by intro a ha; trivial) f B ab _ part z h
+
++ cfam_sum.positive_levels (P : α → Prop) (f : α → ℂ) (z : ℂ) (h : cfam_sum P f z)
+    (d : ℕ) (b : α → ℕ) (idx : ∀ x, P x → b x<d+1)
+    (zero : cfam_sum (fun x => P x ∧ b x=0) f complex.zero) :
+    csum d (fun j => cfam_sum.total (fun x => P x ∧ b x=j+1) f)=z
+  have part : ∀ j<d+1, cfam_sum (fun x => P x ∧ b x=j) f (cfam_sum.total (fun x => P x ∧ b x=j) f)
+    intro j hj; apply cfam_sum.slice_total P f z h; intro x hx; exact hx.1
+  have eq := cfam_sum.unique P f _ z (cfam_sum.residue_partition P (d+1) b idx f (fun j => cfam_sum.total (fun x => P x ∧ b x=j) f) part) h
+  have first := cfam_sum.unique _ _ _ _ (part 0 (by omega)) zero
+  rw [csum.succ_zero,first,complex.zero_add] at eq; exact eq

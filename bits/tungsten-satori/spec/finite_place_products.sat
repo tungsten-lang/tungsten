@@ -1,4 +1,4 @@
-import modular.finite_place_products
+import cm.finite_place_products
 
 + finite_product_test.norm (E : ℂ → Prop) (field : csubfield E)
     (closed : ∀ z : ℂ, E z → E (complex.conj z))

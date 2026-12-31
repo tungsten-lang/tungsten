@@ -1,4 +1,4 @@
-import modular.local_analytic_continuation
+import frames.local_analytic_continuation
 
 #axioms ktype.germ.sub
 #axioms ktype.germ.extend

@@ -1,0 +1,31 @@
+-- Passing to norms removes the signed permutation. The center
+-- contributes precisely the field norm of the level.
+import cm.graded_lift_field
+import cm.graded_link_volume_gain
+
++ ccm_norm.sign (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ)
+    (g : ℕ) (basis : ℕ → ℂ) (lat : ccm_lattice E r J φ g basis)
+    (e : ℂ) (sq : complex.mul e e=complex.one) : ccm_norm r J φ e=1
+  have x : ccm_norm r J φ e*ccm_norm r J φ e=1
+    rw [←ccm_norm.mul _ _ _ _ _ _ lat,sq,ccm_norm.one _ _ _ _ _ _ lat]
+  have eq := sqrt_eq_of_mul_self 1 _ (ccm_norm.nonneg r J φ e) x
+  rw [sqrt_one] at eq; exact eq.symm
+
++ ccm_norm.negative_nat (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ)
+    (g : ℕ) (basis : ℕ → ℂ) (lat : ccm_lattice E r J φ g basis) (N : ℕ) :
+    ccm_norm r J φ (complex.neg (complex.of_real (N:ℝ)))=(N:ℝ)^(2*g)
+  have e : ∀ x, complex.neg x=complex.mul (complex.neg complex.one) x := by intro x; ring
+  rw [e,ccm_norm.mul _ _ _ _ _ _ lat,ccm_norm.sign _ _ _ _ _ _ lat _ (by ring),ccm_norm.nat_cast _ _ _ _ _ _ lat,one_mul.real]
+
++ cuwa.lift.norm (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ)
+    (g : ℕ) (basis : ℕ → ℂ) (lat : ccm_lattice E r J φ g basis)
+    (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k) (H A : ℕ → ℕ → ℂ)
+    (h : ∀ i<n, ∀ j<n, E (H i j)) (a : ∀ i<n, ∀ j<n, E (A i j))
+    (N : ℕ) (nz : complex.neg (complex.of_real (N:ℝ))≠complex.zero) :
+    let L := cuwa.lift n b k p H A (complex.neg (complex.of_real (N:ℝ))) in
+    (N:ℝ)^(2*g)*ccm_norm r J φ (cmat.det n L)=
+      ccm_norm r J φ (cmat.det (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A)))
+  have m := cuwa.short_block.mem E lat.nf.1 n b k p (by omega) le H A h a
+  have md := cmat.gl_over.det_mem E lat.nf.1 (p+1) _ m
+  obtain ⟨e,ee,eq⟩ := cuwa.lift.det n b k p len le H A _ nz
+  rw [←ccm_norm.star E r J φ lat.cm _ md,eq,ccm_norm.mul _ _ _ _ _ _ lat,ccm_norm.sign _ _ _ _ _ _ lat e ee,one_mul.real,ccm_norm.mul _ _ _ _ _ _ lat,ccm_norm.negative_nat _ _ _ _ _ _ lat]

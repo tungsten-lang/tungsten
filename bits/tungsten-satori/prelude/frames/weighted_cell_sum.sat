@@ -1,0 +1,61 @@
+-- Replace a selector on a free orbit by a distribution of total
+-- weight one. No condition on the weights is needed on inactive orbits.
+import frames.coset_sum_comparison
+import frames.quadrature_transport
+import frames.rational_class_orbits
+import analysis.family_redistribution
+
++ amp.cell.selected (U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp U one mul inv) (pull : α → β → β)
+    (act : ∀ a b, U a → U b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (p : (β → Prop) → β) (choose : ∀ S, (∃ y, S y) → S (p S))
+    (t : β) (free : ∀ a b, U a → U b → pull a t=pull b t → a=b) :
+    let C := amp.cell U one pull p in
+    ∃ a, U a ∧ C (pull a t) ∧ amp.select U pull C t=pull a t ∧
+      (∀ b, U b → C (pull b t) → b=a) ∧
+      ∀ b, U b → amp.select U pull C (pull b t)=pull a t
+  obtain ⟨a,ha,hit,uniq⟩ := amp.cell.cover U one mul inv g pull act p choose t free
+  set C := amp.cell U one pull p with hC
+  have r := choice.spec (fun u => U u ∧ C (pull u t)) ⟨a,ha,hit⟩
+  refine ⟨a,ha,hit,?_,uniq,?_⟩
+  · unfold amp.select; rw [uniq _ r.1 r.2]
+  intro b hb
+  have back := g.mul_in _ _ (g.inv_in _ hb) ha
+  have e : ∃ v, U v ∧ C (pull v (pull b t))
+    refine ⟨mul (inv b) a,back,?_⟩
+    rw [←act _ _ hb back,←g.assoc _ _ _ hb (g.inv_in _ hb) ha,g.mul_inv _ hb,g.one_mul _ ha]; exact hit
+  set v := choice (fun u => U u ∧ C (pull u (pull b t))) with hv
+  have s : U v ∧ C (pull v (pull b t)) := by rw [hv]; exact choice.spec _ e
+  have d := s.2; rw [←act _ _ hb s.1] at d
+  have z := uniq _ (g.mul_in _ _ hb s.1) d
+  unfold amp.select; rw [←hv,←act _ _ hb s.1,z]
+
+-> amp.cell.distribute (U : α → Prop) (pull : α → β → β) (C : β → Prop) (F w : β → ℂ) (t : β) : ℂ :=
+  complex.mul (F (amp.select U pull C t)) (w t)
+
++ amp.cell.distribute.sum (U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp U one mul inv) (pull : α → β → β)
+    (act : ∀ a b, U a → U b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (p : (β → Prop) → β) (choose : ∀ S, (∃ y, S y) → S (p S))
+    (t : β) (free : ∀ a b, U a → U b → pull a t=pull b t → a=b)
+    (F w : β → ℂ) :
+    let C := amp.cell U one pull p in
+    (∀ y, ¬C y → F y=complex.zero) →
+    (F (amp.select U pull C t)≠complex.zero → cfam_sum U (fun u => w (pull u t)) complex.one) →
+    ∃ z, cfam_sum U (fun u => F (pull u t)) z ∧
+      cfam_sum U (fun u => amp.cell.distribute U pull C F w (pull u t)) z
+  intro off part
+  obtain ⟨a,ha,hit,eq,uniq,same⟩ := amp.cell.selected U one mul inv g pull act p choose t free
+  set C := amp.cell U one pull p with hC
+  refine ⟨F (pull a t),?_,?_⟩
+  · apply cfam_sum.of_single_support U (fun u => F (pull u t)) a ha
+    intro b hb ne; apply off; intro h; exact ne (uniq b hb h)
+  have law : ∀ u, U u → complex.mul (F (pull a t)) (w (pull u t))=amp.cell.distribute U pull C F w (pull u t)
+    intro b hb; unfold amp.cell.distribute; rw [same b hb]
+  apply cfam_sum.congr U U (fun u => complex.mul (F (pull a t)) (w (pull u t))) _ _ (by intro u; trivial) law
+  rw [eq] at part
+  by_cases h : F (pull a t)=complex.zero
+  · have d := cfam_sum.of_single_support U (fun u => complex.mul (F (pull a t)) (w (pull u t))) a ha (by intro b hb ne; rw [h,complex.zero_mul])
+    rw [h,complex.zero_mul] at d; rw [h]; exact d
+  have d := cfam_sum.const_mul U _ _ (F (pull a t)) (part h)
+  rw [complex.mul_one] at d; exact d

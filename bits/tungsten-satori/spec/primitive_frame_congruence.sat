@@ -1,4 +1,4 @@
-import modular.primitive_frame_congruence
+import cm.primitive_frame_congruence
 
 #axioms frame_cong.scale
 #axioms frame_cong.row

@@ -1,4 +1,4 @@
-import modular.scalar_small_integers
+import rh.scalar_small_integers
 
 #axioms vx.wide
 #axioms vx.down

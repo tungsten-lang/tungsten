@@ -1,4 +1,4 @@
-import modular.finite_scalar_congruence_codes
+import cm.finite_scalar_congruence_codes
 
 #axioms csbe.scalar_reps
 #axioms csbe.scalar_codes

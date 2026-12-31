@@ -1,0 +1,44 @@
+-- Place a unitary scalar on a final segment of the coordinates.
+import cm.cm_weil_finite_cocycle
+import frames.paired_position_integrality
+
+-> cmat.suffix_diag (k : ℕ) (u : (ℂ → ℝ) → ℂ) (w : ℂ → ℝ) (i j : ℕ) : ℂ :=
+  complex.mul (if j<k then complex.one else u w) (cmat.id i j)
+
++ cmat.suffix_diag.columns (n k : ℕ) (u : (ℂ → ℝ) → ℂ) (w : ℂ → ℝ) (A : ℕ → ℕ → ℂ)
+    (i j : ℕ) (hj : j<n) :
+    cmat.mul n A (cmat.suffix_diag k u w) i j=complex.mul (if j<k then complex.one else u w) (A i j)
+  rw [←cmat.mul_id_right n A i j hj]
+  unfold cmat.mul cmat.suffix_diag; rw [←csum.scale_left]
+  apply csum.congr; intro t ht; ring
+
++ cmat.suffix_diag.unitary (n k : ℕ) (u : (ℂ → ℝ) → ℂ)
+    (unit : ∀ w, complex.mul (u w) (complex.conj (u (cm_conj_place w)))=complex.one) :
+    cm_adelic.left_unitary n (cmat.suffix_diag k u)
+  intro w i hi j hj; rw [cmat.suffix_diag.columns n k u w _ i j hj]
+  unfold cmat.adj cmat.suffix_diag cmat.id
+  by_cases e : j=i
+  · rw [e,if_pos (by omega),complex.mul_one]
+    by_cases a : i<k
+    · rw [if_pos a,if_pos a,complex.conj_one,complex.one_mul]
+    rw [if_neg a,if_neg a]; exact unit w
+  rw [if_neg e,if_neg (by omega),complex.mul_zero]; ring
+
++ cmat.suffix_diag.rows (n k : ℕ) (u : (ℂ → ℝ) → ℂ)
+    (unit : ∀ w, complex.mul (u w) (complex.conj (u (cm_conj_place w)))=complex.one)
+    (w : ℂ → ℝ) (A : ℕ → ℕ → ℂ) (i j : ℕ) (hi : i<n) :
+    cmat.mul n (ccpa.ginv (cmat.suffix_diag k u) w) A i j=complex.mul (if i<k then complex.one else complex.inv (u w)) (A i j)
+  have nz : u w≠complex.zero := by intro e; have h := unit w; rw [e,complex.zero_mul] at h; exact complex.one_ne_zero h.symm
+  have eq : complex.conj (u (cm_conj_place w))=complex.inv (u w)
+    have v : complex.mul (complex.inv (u w)) (complex.mul (u w) (complex.conj (u (cm_conj_place w))))=complex.inv (u w) := by rw [unit w,complex.mul_one]
+    rw [←complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.one_mul] at v; exact v
+  rw [←cmat.mul_id_left n A i j hi]
+  unfold cmat.mul; rw [←csum.scale_left]
+  apply csum.congr; intro t ht
+  unfold ccpa.ginv cmat.adj cmat.suffix_diag cmat.id
+  by_cases e : i=t
+  · rw [if_pos e.symm,if_pos e,complex.mul_one,complex.one_mul]
+    by_cases a : i<k
+    · rw [if_pos a,if_pos a,complex.conj_one]
+    rw [if_neg a,if_neg a,eq]
+  rw [if_neg (by omega),if_neg e,complex.mul_zero]; ring

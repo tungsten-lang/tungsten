@@ -1,4 +1,4 @@
-import modular.period_cell_change
+import frames.period_cell_change
 
 #axioms amp.cell.replace
 #axioms amp.cell.unique_coset

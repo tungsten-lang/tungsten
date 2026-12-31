@@ -1,0 +1,30 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- If the exceptional mass is at most w⁻², the binary
+-- entropy is at most 2/w, including the degenerate case.
+import rh.finite_entropy_rare_event
+
++ vx.log_bound (D : FiniteDraw α) (P : α → Prop) (n : 0<D.size) (w : ℝ) (p : 0<w) :
+    draw.entropy D (vx.event P)*(D.size:ℝ)≤D.total (fun x => draw.ind (P x))*log w+(D.size:ℝ)/w
+  have q := sum_le.real (fun i => log ((D.size:ℝ)/D.total (vx.event P (D.run i)))) (fun i => draw.ind (P (D.run i))*log w+ ((D.size:ℝ)/w)*(draw.ind (P (D.run i))*(1/D.total (vx.event P (D.run i))))+ (D.size:ℝ)*(draw.ind (¬P (D.run i))*(1/D.total (vx.event P (D.run i))))-1) D.size (by intro i hi;exact vx.tangent D P i hi w p)
+  have a := draw.charge D (vx.event P) P (by intro i hi h;rw [(vx.cell D P (D.run i)).1 h])
+  have b := draw.charge D (vx.event P) (fun x => ¬P x) (by intro i hi h;rw [(vx.cell D P (D.run i)).2 h])
+  have u := (cast_pos.real _).mpr n
+  have x := mul_le_mul_of_nonneg_left.real _ _ ((D.size:ℝ)/w) a (by linarith [div_pos.real _ _ u p])
+  have y := mul_le_mul_of_nonneg_left.real _ _ (D.size:ℝ) b (by linarith)
+  rw [sum_sub.real,sum_const.real,sum_add.real,sum_add.real,sum_mul_const.real,sum_const_mul.real,sum_const_mul.real] at q
+  unfold draw.entropy
+  have e : ∀ t : ℝ, t/(D.size:ℝ)*(D.size:ℝ)=t := by intro t;field_simp <;> nlinarith
+  rw [e];unfold FiniteDraw.total at x y q;unfold FiniteDraw.total;linarith
+
++ vx.rare (D : FiniteDraw α) (P : α → Prop) (n : 0<D.size) (w : ℝ) (p : 0<w)
+    (rare : w^2*D.total (fun x => draw.ind (P x))≤(D.size:ℝ)) :
+    w*draw.entropy D (vx.event P)≤2
+  have u := (cast_pos.real _).mpr n
+  have b : 0≤D.total (fun x => draw.ind (P x))
+    unfold FiniteDraw.total;apply sum_nonneg.real;intro i hi
+    unfold draw.ind;by_cases h : P (D.run i) <;> simp [h] <;> linarith
+  have g := mul_le_mul_of_nonneg_left.real _ _ w (vx.log_bound D P n w p) (by linarith)
+  have t := mul_le_mul_of_nonneg_left.real _ _ (w*D.total (fun x => draw.ind (P x))) (log_le_sub_one w p) (mul_nonneg.real w _ (by linarith) b)
+  have e : w*((D.size:ℝ)/w)=(D.size:ℝ) := by field_simp <;> linarith
+  have r : w*draw.entropy D (vx.event P)*(D.size:ℝ)≤2*(D.size:ℝ) := by linarith [mul_nonneg.real w _ (by linarith) b]
+  nlinarith

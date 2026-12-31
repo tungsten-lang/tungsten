@@ -1,0 +1,32 @@
+-- Change a subfamily without disturbing any terms outside it.
+import frames.family_sum_positive_levels
+
++ cfam_sum.replace_on (P E : α → Prop) (F G : α → ℂ) (z : ℂ) (sum : cfam_sum P F z)
+    (same : cfam_sum (fun a => P a ∧ E a) G (cfam_sum.total (fun a => P a ∧ E a) F)) :
+    cfam_sum P (fun a => if E a then G a else F a) z
+  set Q := fun a => P a ∧ E a with hQ
+  set R := fun a => P a ∧ ¬E a with hR
+  have apart : ∀ a, ¬(Q a ∧ R a)
+    intro a both;rw [hQ,hR] at both;exact both.2.2 both.1.2
+  have cover : ∀ a, (Q a ∨ R a) ↔ P a
+    intro a;rw [hQ,hR];constructor
+    · intro h;obtain x | y := h
+      · exact x.1
+      exact y.1
+    intro ha;by_cases h : E a
+    · left;exact ⟨ha,h⟩
+    right;exact ⟨ha,h⟩
+  have left := cfam_sum.slice_total P F z sum Q (by intro a ha;rw [hQ] at ha;exact ha.1)
+  have right := cfam_sum.slice_total P F z sum R (by intro a ha;rw [hR] at ha;exact ha.1)
+  have old := cfam_sum.union Q R F _ _ apart left right
+  have eq := cfam_sum.unique P F _ z (cfam_sum.congr (fun a => Q a ∨ R a) P F F _ cover (by intro a ha;rfl) old) sum
+  set H := fun a => if E a then G a else F a with hH
+  have l : cfam_sum Q H (cfam_sum.total Q F)
+    apply cfam_sum.congr Q Q G H _ (by intro a;trivial) _ same
+    intro a ha;rw [hQ] at ha;rw [hH,if_pos ha.2]
+  have r : cfam_sum R H (cfam_sum.total R F)
+    apply cfam_sum.congr R R F H _ (by intro a;trivial) _ right
+    intro a ha;rw [hR] at ha;rw [hH,if_neg ha.2]
+  have new := cfam_sum.union Q R H _ _ apart l r
+  rw [eq] at new
+  exact cfam_sum.congr (fun a => Q a ∨ R a) P H H _ cover (by intro a ha;rfl) new

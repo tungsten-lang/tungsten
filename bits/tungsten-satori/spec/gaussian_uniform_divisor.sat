@@ -1,4 +1,4 @@
-import modular.gaussian_uniform_divisor
+import rh.gaussian_uniform_divisor
 
 #axioms gi.mod_event.refine
 #axioms gi.uniform.divisor

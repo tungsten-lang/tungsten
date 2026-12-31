@@ -1,4 +1,4 @@
-import modular.flag_pairing
+import cm.flag_pairing
 
 #axioms cuwa.row_apply
 #axioms cuwa.paired_flag.read

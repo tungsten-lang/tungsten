@@ -1,4 +1,4 @@
-import modular.finite_central_units
+import frames.finite_central_units
 
 #axioms frame_ring.central_unit.one
 #axioms frame_ring.central_unit.mul

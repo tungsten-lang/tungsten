@@ -1,0 +1,19 @@
+-- A single bound at the identity class controls all source points
+-- after summation over the finite reduction group.
+import frames.full_period_bound
+
++ amp.full_fiber.local (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (D Γ K : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (q : cspa.sub D Γ one mul inv) (k : cspa.sub D K one mul inv)
+    (red : α → ℕ) (h : amp.reduction N e r K one mul red)
+    (pull : α → β → β) (act : ∀ a b, Γ a → Γ b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (C : β → Prop) (W : β → ℂ) (w : α) (dw : D w) (B : ℝ)
+    (base : ∀ y, cfam_abs (fun a => amp.fiber Γ K mul inv red w w e a ∧ C (pull a y)) (fun a => W (pull a y)) B)
+    (z : α) (dz : D z) (y : β) :
+    cfam_abs (fun a => amp.full_fiber Γ K mul inv z w a ∧ C (pull a y)) (fun a => W (pull a y)) ((N:ℝ)*B)
+  have source : ∀ i<N, cfam_abs (fun a => amp.fiber Γ K mul inv red z w i a ∧ C (pull a y)) (fun a => W (pull a y)) B
+    intro i hi; exact amp.fiber.bound _ _ _ _ G _ _ _ _ _ _ g q k _ h _ act C W _ dw B base z dz i hi y
+  have all := amp.full_fiber.bound N Γ K mul inv red h.bound pull C z w y W (fun _ => complex.one) B 1 source (by intro t; rw [complex.abs_one_eq]; linarith)
+  have c : complex.conj complex.one=complex.one := by apply complex.ext <;> simp
+  simp only [c,complex.mul_one_r,mul_one.real] at all
+  exact all

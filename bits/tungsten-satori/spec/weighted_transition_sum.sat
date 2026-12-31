@@ -1,4 +1,4 @@
-import modular.weighted_transition_sum
+import frames.weighted_transition_sum
 
 #axioms amp.rule_test.live
 #axioms amp.rule_test.summed

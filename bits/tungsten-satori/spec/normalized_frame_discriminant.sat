@@ -1,4 +1,4 @@
-import modular.normalized_frame_discriminant
+import frames.normalized_frame_discriminant
 
 #axioms cprod_c.norm_product
 #axioms cuwa.scaled_gram.det

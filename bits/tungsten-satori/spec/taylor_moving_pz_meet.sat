@@ -1,4 +1,4 @@
-import modular.taylor_moving_pz_meet
+import rh.taylor_moving_pz_meet
 
 #axioms ac.pz_meet
 #axioms ac.pz_rigid

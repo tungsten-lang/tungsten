@@ -1,0 +1,56 @@
+-- A preimage of the vacuum generates preimages of all represented packets by Heisenberg covariance.
+import cm.divided_vacuum_projection
+
+-> FiniteVacuumPacket.scale (F : FiniteVacuumPacket) (c : ℂ) : FiniteVacuumPacket :=
+  FiniteVacuumPacket.mk F.coordinates F.terms F.center (fun j => complex.mul c (F.coefficient j)) F.phase
+
++ FiniteVacuumPacket.scale.act (F : FiniteVacuumPacket) (d N : ℕ) (c : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    (F.scale c).act d N f x=complex.mul c (F.act d N f x)
+  set G := F.scale c with hG
+  have m : G.coordinates=F.coordinates := by rw [hG]; rfl
+  have p : G.terms=F.terms := by rw [hG]; rfl
+  have ctr : G.center=F.center := by rw [hG]; rfl
+  have co : ∀ j, G.coefficient j=complex.mul c (F.coefficient j) := by intro j; rw [hG]; rfl
+  unfold FiniteVacuumPacket.act; rw [m,p,ctr,←csum.scale_left]; apply csum.congr; intro j jj; rw [co j]; ring
+
+-> SplitDividedLattice.preimage_packet (L : SplitDividedLattice (ℂ → ℝ)) (F J : FiniteVacuumPacket) (d N r : ℕ) : FiniteVacuumPacket :=
+  (F.map_centers d N L.rank r L.inverse_action).compose J d N
+
++ SplitDividedLattice.preimage_packet.value (L : SplitDividedLattice (ℂ → ℝ)) (V : SplitPrincipalPlaces) (B : DividedBlock) (F J : FiniteVacuumPacket)
+    (d N : ℕ) (ok : ctp.field_ok d N) (fac : L.factors) (star : L.star=cm_conj_place) (beta : ℂ) :
+    let E := cm_field d N in let n := L.rank in let r := B.columns in let m := n*r in let rep := fun z => ∀ i<m, cm_finite_phase.represented E (fun w => z w i) in
+    let flat := cm_adelic.flatten r in let vac := cm_adelic.vacuum d N m in let phi := fun W => vac (flat W) in let op := L.finite_weil V B d N beta in
+    let H := L.preimage_packet F J d N r in (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) →
+    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => L.inverse w i j)) → F.coordinates=m → (∀ j<F.terms, rep (F.center j)) →
+    J.coordinates=m → (∀ j<J.terms, rep (J.center j)) → (∀ W, rep (flat W) → op (fun U => J.act d N vac (flat U)) W=phi W) →
+    H.coordinates=m ∧ H.terms=F.terms*J.terms ∧ (∀ j<H.terms, rep (H.center j)) ∧ ∀ X, rep (flat X) → op (fun W => H.act d N vac (flat W)) X=F.act d N vac (flat X)
+  intro distinct inv fd fc jd jc pre; set E := cm_field d N with hE; set n := L.rank with hn; set r := B.columns with hr; set m := n*r with hm
+  set flat := (cm_adelic.flatten r : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) with hflat; set vac := cm_adelic.vacuum d N m with hv; set phi := fun W => vac (flat W) with hphi
+  set f := fun W => J.act d N vac (flat W) with hf; set op := L.finite_weil V B d N beta with hop
+  set P := F.map_centers d N n r L.inverse_action with hP; set H := L.preimage_packet F J d N r with hH
+  have eq : P.compose J d N=H := by rw [hP,hH,hn]; rfl
+  have pd : P.coordinates=m := by rw [hP,hm]; rfl
+  have ps : P.terms=F.terms := by rw [hP]; rfl
+  have hs : H.terms=F.terms*J.terms := by rw [←eq,←ps]; rfl
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at nf
+  have pc : ∀ j<P.terms, ∀ i<m, cm_finite_phase.represented E (fun w => P.center j w i)
+    intro j jj; have back := SplitDividedLattice.inverse_preserves_represented L E (2*euler_totient N) r nf (by rw [←hn]; exact inv) (cm_adelic.unflatten r (F.center j)); simp only [←hn,←hm,cm_adelic.flatten_unflatten] at back
+    rw [hP]; exact back (fc j (by rw [←ps]; exact jj))
+  have shape := FiniteVacuumPacket.compose.represented P J d N m ok; simp only [eq,←hE] at shape; have pack := shape pd pc jc
+  refine ⟨pack.1,hs,pack.2,?_⟩; intro X fx
+  set g := fun W => H.act d N vac (flat W) with hg
+  set h := F.matrix_act d N n r L.inverse_action f with hh
+  have agree : ∀ W, (∀ i<m, cm_finite_phase.represented E (fun w => flat W w i)) → g W=h W
+    intro W fw; have pair := FiniteVacuumPacket.compose.act P J d N ok (by rw [pd,jd]) vac (flat W); simp only [eq,pd,←hE] at pair
+    have test := FiniteVacuumPacket.map_centers.act F d N n r L.inverse_action (J.act d N vac) W; simp only [←hP,←hflat,←hf] at test
+    rw [hg,hh,test]; exact pair pc jc fw
+  have corn := SplitDividedLattice.finite_weil_congr_represented L V B d N (2*euler_totient N) (by rw [←hE]; exact nf) beta g h X; simp only [←hn,←hr,←hm,←hE,←hflat,←hop] at corn
+  have push := SplitDividedLattice.finite_weil_inverse_packet L V B F d N ok fac star beta f X; simp only [←hn,←hr,←hm,←hE,←hflat,←hop,←hh] at push
+  have take := FiniteVacuumPacket.matrix_act_on_represented F d N n r ok (op f) phi; simp only [←hm,←hE,←hflat] at take
+  have target := FiniteVacuumPacket.matrix_act_flat F d N n r (by rw [←hm]; exact fd) vac X; simp only [←hflat,←hphi] at target
+  have matched : ∀ W, (∀ i<m, cm_finite_phase.represented E (fun w => flat W w i)) → op f W=phi W := by intro W fw; rw [hphi]; exact pre W fw
+  have first := corn distinct inv fx agree; rw [push distinct fc fx,take fc matched X fx,target] at first
+  exact first
+
+#axioms FiniteVacuumPacket.scale.act
+#axioms SplitDividedLattice.preimage_packet.value

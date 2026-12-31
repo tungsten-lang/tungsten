@@ -1,4 +1,4 @@
-import modular.graded_chart_discriminant
+import cm.graded_chart_discriminant
 
 #axioms cuwa.chart_gram.det
 #axioms cuwa.link_disc_sq.identity

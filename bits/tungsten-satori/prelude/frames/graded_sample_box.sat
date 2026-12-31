@@ -1,0 +1,29 @@
+-- Box constraints on an inverse frame and a row translate of its dual.
+import frames.graded_frame_dual_rows
+import cm.bessel_frame_group
+
+-> cuwa.sample_box (n b p : ℕ) (B : ℕ → ℕ → ℂ) (R : ℝ) (Y : ℕ → ℕ → ℂ) : Prop :=
+  cuwa.boxed_columns n b p R (cmat.mul n B (cmat.inv n Y)) ∧
+    ∃ U, (∀ i<p, ∀ j<p, j≤i → U (b+i) (b+j)=cmat.id i j) ∧
+      cuwa.boxed_columns n b p R (cmat.adj (cmat.mul n (cmat.mul n U Y) (cmat.inv n B)))
+
++ cuwa.sample_box.frame (n b p : ℕ) (room : b+p≤n) (B H J Y : ℕ → ℕ → ℂ) (R : ℝ)
+    (reg : cmat.det n B≠complex.zero) (sig : cmat.is_unitary n cmat.id J)
+    (gram : cmat.eq_on n (cmat.pull_metric n B J) H)
+    (y : cmat.det n Y≠complex.zero) (unit : cmat.is_unitary n H Y)
+    (box : cuwa.sample_box n b p B R Y) :
+    cuwa.in_frame_box n b p H R (cmat.mul n B (cmat.inv n Y))
+  obtain ⟨cols,U,tri,rows⟩ := box
+  refine ⟨cols,⟨J,sig,?_⟩,cuwa.dual_rows b (cmat.mul n (cmat.mul n U Y) (cmat.inv n B)),?_,?_⟩
+  · have a := cmat.pull_metric.product n B (cmat.inv n Y) J
+    have g := cmat.pull_metric.congr n _ _ _ _ (cmat.eq_on_refl n (cmat.inv n Y)) gram
+    have v : cmat.eq_on n (cmat.pull_metric n (cmat.inv n Y) H) H := unitary.inverse_mem n H Y y unit
+    have e := cmat.eq_on_trans n _ _ _ a (cmat.eq_on_trans n _ _ _ g v)
+    intro i hi j hj; rw [←cmat.mul_assoc]; exact e i hi j hj
+  · intro i hi
+    have z := rows i hi
+    unfold cmat.column_ball cmat.col cuwa.dual_rows
+    exact z
+  intro i hi j hj le
+  rw [cuwa.dual_rows.pair n b B Y U reg y i (b+j) (by omega)]
+  exact tri i hi j hj le

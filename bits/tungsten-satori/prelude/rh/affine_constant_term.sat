@@ -1,0 +1,57 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Split a polynomial into its value and the product
+-- of the parameter with its explicit quotient.
+import rh.affine_power_substitution
+
+-> ez.offset (A : AffineLine σ) (v : σ) (x y : ℕ → σ) : Prop :=
+  x 0=A.J.add v (y 0) ∧ ∀ i, 0<i → x i=y i
+
++ ez.decompose (A : AffineLine σ) (a : ez.algebra A) (s k : ℕ) (x : ℕ → σ) (p : ez.poly A (k+1) x) :
+    ∃ y, ez.poly A k y ∧ ez.offset A (ez.jet A s (k+1) x 0) x (ez.mul A s y)
+  refine ⟨ez.quot A s k x,?_,?_,?_⟩
+  · intro i l;have e : k+1-(i+1)=0 := by omega
+    unfold ez.quot ez.suffix;rw [e,bz.nil]
+  · have f : ez.tail x 0=x := by funext j;unfold ez.tail;rw [zero_add.nat]
+    have z : ez.jet A s (k+1) x 0=ez.suffix A s (k+1) x 0 := by unfold ez.suffix;rw [f];rfl
+    have d : bz.raise A.J (ez.quot A s k x) 0=A.J.zero := by unfold bz.raise;rfl
+    unfold ez.mul;rw [d,a.1.1,z,ez.split A a s k x p 0,ez.undo A a]
+  intro i;induction i with b i ih b
+  · omega
+  have e : ez.quot A s k x i=ez.suffix A s (k+1) x (i+1) := by rfl
+  unfold ez.mul;rw [succ_eq_add_one.nat,bz.succ,e,ez.split A a s k x p (i+1),ez.undo A a]
+
++ ez.offset_subst (A : AffineLine σ) (q : ℕ) (p : 0<q) (v : σ) (x y : ℕ → σ)
+    (h : ez.offset A v x y) : ez.offset A v (ez.subst A q x) (ez.subst A q y)
+  unfold ez.offset ez.subst;constructor
+  · have t := div_mod_of_lt.nat 0 q p
+    rw [if_pos t.2,if_pos t.2,t.1,h.1]
+  intro i b
+  by_cases l : i%q=0
+  · have m : 0<i/q
+      by_contra bad
+      have w : i/q=0 := by omega
+      have f := div_add_mod.nat i q
+      rw [w,l,mul_zero.nat] at f;omega
+    rw [if_pos l,if_pos l,h.2 _ m]
+  rw [if_neg l,if_neg l]
+
++ ez.offset_high (A : AffineLine σ) (v : σ) (x y : ℕ → σ) (h : ez.offset A v x y)
+    (s k t : ℕ) (l : 0<t) : ez.jet A s k x t=ez.jet A s k y t
+  have g : ∀ n, zx.series A.J s x t n=zx.series A.J s y t n
+    intro n;induction n with n ih
+    · rw [bz.nil,bz.nil]
+    rw [succ_eq_add_one.nat,bz.next,bz.next,ih]
+    unfold zx.term;rw [h.2 (t+n) (by omega)]
+  exact g _
+
++ ez.offset_low (A : AffineLine σ) (a : ez.algebra A) (v : σ) (x y : ℕ → σ)
+    (h : ez.offset A v x y) (s k : ℕ) :
+    ez.jet A s (k+1) x 0=A.J.add v (ez.jet A s (k+1) y 0)
+  have g : ∀ n, zx.series A.J s x 0 (n+1)=A.J.add v (zx.series A.J s y 0 (n+1))
+    intro n;induction n with n ih
+    · rw [bz.first A.J a.1,bz.first A.J a.1,h.1]
+    rw [succ_eq_add_one.nat,bz.next A.J s x 0 (n+1),bz.next A.J s y 0 (n+1),ih,a.1.2.2.1]
+    unfold zx.term;rw [h.2 (0+(n+1)) (by omega)]
+  unfold ez.jet
+  have t : k+1-0=k+1 := by omega
+  rw [t,g]

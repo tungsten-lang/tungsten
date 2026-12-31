@@ -1,4 +1,4 @@
-import modular.period_central_removal
+import rh.period_central_removal
 
 #axioms pw.remove
 #axioms pw.lower_of_faces

@@ -1,4 +1,4 @@
-import modular.primitive_frame_adjustment
+import frames.primitive_frame_adjustment
 
 #axioms frame_cong.maps
 #axioms frame_cong.close

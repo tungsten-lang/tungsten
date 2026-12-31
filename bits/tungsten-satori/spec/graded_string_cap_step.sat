@@ -1,4 +1,4 @@
-import modular.graded_string_cap_step
+import cm.graded_string_cap_step
 
 #axioms cuwa.cap_through.step
 #axioms cuwa.cap_through.last

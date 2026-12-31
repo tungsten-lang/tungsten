@@ -1,0 +1,30 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Two normalized terms. For an inert prime take both equal.
+-- Local Busemann pairings need not be symmetric.
+import rh.residue_cone_kernel
+
+-> bp.mid (A B : α → α → ℝ) (x y : α) : ℝ := (A x y+B x y)/2
+
+-> bp.place (D : GaussianDigits α) (A R : α → α → ℝ) : Prop :=
+  (∀ x y, D.inner y x≤A x y ∧ A x y≤R x y) ∧
+  (∀ t : ℝ, 0≤t → ∀ x y, A x (D.scale t y)=t*A x y) ∧
+  ∀ a b x y, 2*(A b x-A b y-(A a x-A a y))≤
+    (D.space.dist x y)^2+((bp.len D a)^2+(bp.len D b)^2-2*A b a)
+
++ bp.kernel.mid (D : GaussianDigits α) (R S : α → α → ℝ) (r : bp.kernel D R) (s : bp.kernel D S) :
+    bp.kernel D (bp.mid R S)
+  refine ⟨?_,?_,?_⟩
+  · intro x y;unfold bp.mid;rw [r.1 x y,s.1 x y]
+  · intro t ht x y;unfold bp.mid;rw [r.2.1 t ht,s.2.1 t ht];ring
+  intro a b x y;unfold bp.mid;linarith [r.2.2 a b x y,s.2.2 a b x y]
+
++ bp.two_places (D : GaussianDigits α) (p : ℕ) (A B R S : α → α → ℝ)
+    (a : bp.place D A R) (b : bp.place D B S) (r : bp.kernel D R) (s : bp.kernel D S)
+    (avg : ∀ x y, D.pair p x y=bp.mid A B x y) :
+    bp.four D p ∧ bp.reduction D p (bp.mid R S)
+  refine ⟨⟨?_,?_,?_⟩,bp.kernel.mid D R S r s,?_⟩
+  · intro x y;rw [avg];unfold bp.mid;linarith [(a.1 x y).1,(b.1 x y).1]
+  · intro t ht x y;rw [avg,avg x y];unfold bp.mid;rw [a.2.1 t ht,b.2.1 t ht];ring
+  · intro u v x y;rw [avg v x,avg v y,avg u x,avg u y,avg v u];unfold bp.mid
+    linarith [a.2.2 u v x y,b.2.2 u v x y]
+  intro x y;rw [avg];unfold bp.mid;linarith [(a.1 x y).2,(b.1 x y).2]

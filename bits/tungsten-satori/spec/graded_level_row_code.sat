@@ -1,4 +1,4 @@
-import modular.graded_level_row_code
+import frames.graded_level_row_code
 
 #axioms cuwa.row_digits.spec
 #axioms cuwa.row_code.lt

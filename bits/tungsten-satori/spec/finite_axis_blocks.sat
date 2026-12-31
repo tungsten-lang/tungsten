@@ -1,4 +1,4 @@
-import modular.finite_axis_blocks
+import frames.finite_axis_blocks
 
 #axioms cwct.axis.extend
 #axioms cwct.uniform.extend

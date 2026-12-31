@@ -1,0 +1,82 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- In Q(i) every place above an odd prime induces the same label.
+-- Prove the p^j-power action after any reduction to characteristic p.
+import rh.gaussian_additive_basis
+
+-> gi.label (k t : ℕ) : ℕ := if k%4=1 then 0 else 1
+-> gi.act (i : ℕ) (z : GaussInt) : GaussInt := if i=0 then z else gi.conj z
+
++ gi.label.lt (k t : ℕ) : gi.label k t<2
+  unfold gi.label
+  by_cases h : k%4=1
+  · rw [if_pos h];decide
+  rw [if_neg h];decide
+
++ gi.act.add (i : ℕ) (x y : GaussInt) :
+    gi.act i (gi.add x y)=gi.add (gi.act i x) (gi.act i y)
+  unfold gi.act
+  by_cases h : i=0
+  · simp only [if_pos h]
+  simp only [if_neg h]
+  ext <;> (unfold gi.conj gi.add;simp;ring)
+
++ gi.act.one (i : ℕ) : gi.act i gi.one=gi.one
+  unfold gi.act
+  by_cases h : i=0
+  · rw [if_pos h]
+  rw [if_neg h];ext <;> (unfold gi.conj gi.one;simp)
+
++ gi.power_i (p : ℕ) (r0 r1 : α) (A : α → α → α) (N : α → α) (M : α → α → α)
+    (hp : is_prime_nat p) (R : sernau.is_char_p_ring p r0 r1 A N M)
+    (f : GaussInt → α) (one : f gi.one=r1) (mul : ∀ x y, f (gi.mul x y)=M (f x) (f y))
+    (k t : ℕ) (odd : k%2=1) :
+    sernau.rpow_n r1 M (f gi.I) k=f (gi.act (gi.label k t) gi.I)
+  obtain ⟨_,left,_,_,_,_,_,plus,rest⟩ := sernau.char_p_ring_basic p r0 r1 A N M hp R
+  have pow1 : sernau.rpow_n r1 M (f gi.I) 1=f gi.I := by simp [sernau.rpow_n,left]
+  have pow3 : sernau.rpow_n r1 M (f gi.I) 3=f (gi.conj gi.I)
+    have e : gi.mul (gi.mul gi.I gi.I) gi.I=gi.conj gi.I := by ext <;> (unfold gi.mul gi.I gi.conj;simp;ring)
+    rw [←e,mul,mul]
+    simp [sernau.rpow_n,left]
+  have pow4 : sernau.rpow_n r1 M (f gi.I) 4=r1
+    have e : gi.mul (gi.conj gi.I) gi.I=gi.one := by ext <;> (unfold gi.mul gi.I gi.conj gi.one;simp;ring)
+    have v : sernau.rpow_n r1 M (f gi.I) 4=M (sernau.rpow_n r1 M (f gi.I) 3) (f gi.I) := by rfl
+    rw [v,pow3,←mul,e,one]
+  have period : ∀ n : ℕ, sernau.rpow_n r1 M (f gi.I) (4*n)=r1
+    intro n;induction n with j ih
+    · rw [mul_zero.nat];rfl
+    have e : 4*(j+1)=4*j+4 := by omega
+    rw [succ_eq_add_one.nat,e,plus,ih,pow4,left]
+  have red : sernau.rpow_n r1 M (f gi.I) k=sernau.rpow_n r1 M (f gi.I) (k%4)
+    have h := plus (f gi.I) (4*(k/4)) (k%4)
+    rw [div_add_mod.nat,period,left] at h;exact h
+  rw [red];unfold gi.act gi.label
+  by_cases h : k%4=1
+  · rw [if_pos h,h,pow1];rfl
+  have alt : k%4=3 := by omega
+  rw [if_neg h,alt,pow3];rfl
+
++ gi.frobenius (p j t : ℕ) (hp : prime p) (odd : 2<p)
+    (r0 r1 : α) (A : α → α → α) (N : α → α) (M : α → α → α)
+    (R : sernau.is_char_p_ring p r0 r1 A N M)
+    (f : GaussInt → α) (one : f gi.one=r1) (add : ∀ x y, f (gi.add x y)=A (f x) (f y))
+    (mul : ∀ x y, f (gi.mul x y)=M (f x) (f y)) :
+    ∀ z, sernau.rpow_n r1 M (f z) (p^j)=f (gi.act (gi.label (p^j) t) z)
+  have pr := (sernau.prime_iff_is_prime_nat p).mp hp
+  have fresh := (sernau.char_p_freshman_dream p r0 r1 A N M pr R).1
+  have left := (sernau.char_p_ring_basic p r0 r1 A N M pr R).2.1
+  have unit : ∀ k : ℕ, sernau.rpow_n r1 M r1 k=r1
+    intro k;induction k with n ih
+    · rfl
+    rw [succ_eq_add_one.nat];simp [sernau.rpow_n,ih,left]
+  have e := odd_of_prime_ne_two p pr (by omega)
+  have oddpow : p^j%2=1
+    have u : ∀ n : ℕ, (1:ℕ)^n=1
+      intro n;induction n with i ih
+      · rfl
+      rw [succ_eq_add_one.nat,pow_succ.nat,ih,mul_one.nat]
+    rw [pow_mod.nat,e,u];decide
+  apply gi.agree p r0 r1 A N M R (fun x => sernau.rpow_n r1 M (f x) (p^j)) (fun x => f (gi.act (gi.label (p^j) t) x))
+  · intro x y;rw [add,fresh]
+  · intro x y;rw [gi.act.add,add]
+  · rw [gi.act.one,one,unit]
+  exact gi.power_i p r0 r1 A N M pr R f one mul _ _ oddpow

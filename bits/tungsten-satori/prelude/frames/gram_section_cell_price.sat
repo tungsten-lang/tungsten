@@ -1,0 +1,63 @@
+-- Exact clearance of the discriminant factor. This keeps the same R and U as cell_mass.
+import frames.open_cell_product
+import frames.gram_product_cubature
+
++ cuwa.cell_mass.section (k r : ℕ) (R U δ : ℝ) (p : 0<δ) :
+    cuwa.cell_mass k r R U δ*(δ/2)^k=U*(R/δ)^r
+  have a : cuwa.cell_mass k r R U δ*δ^(k+r)=U*((2:ℝ)^k*R^r)
+    unfold cuwa.cell_mass;exact mul_div_cancel.real _ _ (by linarith [pow_pos.real δ (k+r) p])
+  have b : (δ/2)^k*(2:ℝ)^k=δ^k
+    rw [←mul_pow.real,mul_div_cancel.real δ 2 (by linarith)]
+  have c : (R/δ)^r*δ^r=R^r
+    rw [←mul_pow.real,mul_div_cancel.real R δ (by linarith)]
+  have nz : (2:ℝ)^k*δ^r≠0 := by linarith [mul_pos.real _ _ (pow_pos.real 2 k (by linarith)) (pow_pos.real δ r p)]
+  have eq : cuwa.cell_mass k r R U δ*(δ/2)^k*((2:ℝ)^k*δ^r)=U*(R/δ)^r*((2:ℝ)^k*δ^r)
+    rw [mul_assoc.real (cuwa.cell_mass k r R U δ),←mul_assoc.real ((δ/2)^k),b,←pow_add.real,a]
+    rw [←c];ring
+  have e := mul_div_cancel_right.real (cuwa.cell_mass k r R U δ*(δ/2)^k) _ nz
+  rw [eq,mul_div_cancel_right.real _ _ nz] at e;exact e.symm
+
++ cuwa.cell_mass.sections (k r f : ℕ) (R : ℝ) (U δ : ℕ → ℝ) (pos : ∀ t<f, 0<δ t) :
+    real_prod f (fun t => cuwa.cell_mass k r R (U t) (δ t))*real_prod f (fun t => (δ t/2)^k)=
+      real_prod f U*(real_prod f (fun t => R/δ t))^r
+  rw [←real_prod.mul,←real_prod.powers,←real_prod.mul]
+  apply real_prod.congr;intro t ht;exact cuwa.cell_mass.section k r R (U t) (δ t) (pos t ht)
+
++ cuwa.cell_mass.of_section (k r f : ℕ) (R : ℝ) (U δ : ℕ → ℝ) (pos : ∀ t<f, 0<δ t)
+    (C A B H E η : ℝ) (pc : 0<C) (ne : 0≤E+η)
+    (trace : real_prod f (fun t => (δ t/2)^k)*A≤B*H)
+    (bulk : 4*((B*H+real_prod f (fun t => (δ t/2)^k)*η)*(E+η))≤
+      C*(real_prod f U*(real_prod f (fun t => R/δ t))^r)) :
+    4*((A+η)*(E+η))/C≤real_prod f (fun t => cuwa.cell_mass k r R (U t) (δ t))
+  have pw : 0<real_prod f (fun t => (δ t/2)^k)
+    apply real_prod.pos;intro t ht;exact pow_pos.real _ k (by linarith [pos t ht])
+  rw [←cuwa.cell_mass.sections k r f R U δ pos] at bulk
+  have v := mul_le_mul_of_nonneg_right.real _ _ _ trace ne
+  apply (div_le_iff.real _ _ C pc).mpr
+  by_contra bad
+  have gap := mul_lt_mul_of_pos_right.real (real_prod f (fun t => cuwa.cell_mass k r R (U t) (δ t))*C) (4*((A+η)*(E+η))) _ (by linarith) pw
+  linarith
+
+-- With the energy ceiling M fixed, choose one strictly positive tolerance
+-- for the entire sequence of packings. L is the Sobolev loss.
+-> sgrid.allowance (C T M L : ℝ) : ℝ := (C*T/(8*(M+1)))/L
+
++ sgrid.allowance.slack (C T M L V : ℝ) (pc : 0<C) (pt : 0<T) (nm : 0≤M) (pl : 0<L) (pv : 0<V) :
+    0<sgrid.allowance C T M L ∧ ∃ η : ℝ, 0<η ∧ ∀ E : ℝ, 0≤E → E≤M →
+      4*((L*sgrid.allowance C T M L+V*η)*(E+η))≤C*T
+  have p : 0<8*(M+1) := by linarith
+  set B := C*T/(8*(M+1)) with hB
+  have pb : 0<B := by rw [hB];exact div_pos.real _ _ (mul_pos.real _ _ pc pt) p
+  have eq : L*sgrid.allowance C T M L=B
+    rw [hB];unfold sgrid.allowance;rw [mul_comm.real,mul_div_cancel.real _ _ (by linarith)]
+  have price : B*(8*(M+1))=C*T := by rw [hB,mul_div_cancel.real _ _ (by linarith)]
+  constructor
+  · unfold sgrid.allowance;rw [←hB];exact div_pos.real _ _ pb pl
+  set η := min 1 (B/V) with hη
+  have pe : 0<η := by rw [hη];exact lt_min.real _ _ _ (by linarith) (div_pos.real _ _ pb pv)
+  refine ⟨η,pe,?_⟩;intro E ne top
+  have small : η≤B/V := by rw [hη];exact min_le_right.real _ _
+  have one : η≤1 := by rw [hη];exact min_le_left.real _ _
+  have low := (le_div_iff.real _ _ _ pv).mp small
+  have h := mul_le_mul.real (B+V*η) (2*B) (E+η) (M+1) (by linarith) (by linarith) (by linarith) (by linarith)
+  rw [eq];linarith

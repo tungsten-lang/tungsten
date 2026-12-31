@@ -1,0 +1,43 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The same type of mark encodes a pure line and both
+-- coefficients of a Taylor flag. Neither carries a local score.
+import rh.logarithmic_digit_bands
+
+-> tx.mark (D : GaussianDigits α) (Z : IntegerDigits α) (H : ResidueCone γ) (J : α → γ)
+    (T : GaussInt → γ) (W : FiniteDraw GaussInt) (p q : ℕ) (a : ℝ) (k : ℕ) (l : PencilMark γ) : Prop :=
+  (pl.listed p q k ∧ 0≤l.u ∧ l.u≤(p:ℝ)*a ∧ l.v=0 ∧ l.target=J (D.scale l.u (rd.raw Z (pl.line W k)))) ∨
+  ∃ j, k=j+1 ∧ l.u=a ∧ l.v=a ∧ l.target=H.scale a (T (gi.nat j))
+
++ tx.sign (D : GaussianDigits α) (Z : IntegerDigits α) (H : ResidueCone γ) (J : α → γ)
+    (T : GaussInt → γ) (W : FiniteDraw GaussInt) (p q : ℕ) (a : ℝ) (k : ℕ) (l : PencilMark γ)
+    (pa : 0<a) (ok : tx.mark D Z H J T W p q a k l) : 0≤l.u ∧ 0≤l.v ∧ l.v≤l.u
+  obtain c | d := ok
+  · rw [c.2.2.2.1];exact ⟨c.2.1,by linarith,c.2.1⟩
+  obtain ⟨j,_,u,v,_⟩ := d;rw [u,v];exact ⟨by linarith,by linarith,by linarith⟩
+
++ tx.line (D : GaussianDigits α) (H : ResidueCone γ) (J : α → γ)
+    (d : bp.radial D) (h : tx.space H) (j : nf.embedding D H J) (x y : α) :
+    H.dist (J y) (J x)=D.space.dist x y
+  rw [d.2.2.1 x y];exact tx.root _ _ (h.2.2 (J y) (J x)) (d.1 y x) (hn.isometry D H J d h.1 j y x)
+
++ tx.choose (D : GaussianDigits α) (Z : IntegerDigits α) (H : ResidueCone γ) (J : α → γ)
+    (T : GaussInt → γ) (W : FiniteDraw GaussInt) (p q n : ℕ) (a M η : ℝ)
+    (d : bp.radial D) (h : tx.space H) (j : nf.embedding D H J)
+    (hp : 0<p) (pn : 0<n) (pa : 0<a) (nm : 0≤M) (mass : M^2=rd.mass (p*n)+rd.mass n)
+    (k : ℕ) (x : α) (b : ℝ) (local : hn.extend D M (hn.ray D Z H J T W p q n a M η) k x b) :
+    ∃ l : PencilMark γ, tx.mark D Z H J T W p q a k l ∧ b+M*H.dist l.target (J x)+η*l.u≤tx.value p n a l
+  obtain ⟨y,v,test,le⟩ := local
+  obtain line | both := test
+  · obtain ⟨listed,t,l,r,e,w⟩ := line
+    refine ⟨PencilMark.mk t 0 (J y),?_,?_⟩
+    · left;exact ⟨listed,l,r,rfl,by rw [e];rfl⟩
+    change b+M*H.dist (J y) (J x)+η*t≤(t+0)*rd.mass n+pl.gain (p:ℝ) a t
+    rw [tx.line D H J d h j];linarith
+  obtain ⟨i,e,w⟩ := both
+  set z := H.scale a (T (gi.nat i)) with eq
+  refine ⟨PencilMark.mk a a z,?_,?_⟩
+  · right;exact ⟨i,e,rfl,rfl,eq⟩
+  change b+M*H.dist z (J x)+η*a≤(a+a)*rd.mass n+pl.gain (p:ℝ) a a
+  have l := tx.triangle H h z (J y) (J x);rw [tx.line D H J d h j] at l
+  rw [mass] at w
+  linarith [mul_le_mul_of_nonneg_left.real _ _ M l nm,pl.finite_value p n a hp pn pa]

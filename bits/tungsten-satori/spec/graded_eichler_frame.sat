@@ -1,4 +1,4 @@
-import modular.graded_eichler_frame
+import cm.graded_eichler_frame
 
 #axioms cuwa.eichler.fixed
 #axioms cuwa.eichler.late

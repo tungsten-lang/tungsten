@@ -1,0 +1,56 @@
+-- Compare all cover elements with one interior ball by translating each center.
+import frames.matrix_displacement_cover
+
++ cmat.rball.transfer (n : ℕ) (H : ℕ → ℕ → ℂ)
+    (reg : ∀ X, cmat.is_unitary n H X → cmat.det n X≠complex.zero)
+    (K : ℝ) (p : 0<K) (A : (ℕ → ℕ → ℂ) → Prop) (L : ℕ → ℝ) (fine : packing.fine L)
+    (S : ℕ → AmpRule (ℕ → ℕ → ℂ))
+    (pack : packing.rescaled (cmat.is_unitary n H) A (cmat.double_ball n K) (fun t => cmat.rball n (1/L t)) S)
+    (ε : ℝ) (pe : 0<ε) (small : ε≤1) :
+    ∃ r : ℕ, ∀ t, r≤t → ∀ x y, cmat.is_unitary n H x → cmat.is_unitary n H y →
+      cmat.double_ball n (K/2) y → (S t).mass (cmat.rball n (ε/2) x)≤(S t).mass (cmat.rball n ε y)
+  obtain ⟨h,size⟩ := packing.radii.fit.exists ε pe 1
+  have inside : ∀ y z, cmat.is_unitary n H y → cmat.double_ball n (K/2) y → cmat.is_unitary n H z → cmat.rball n ε y z → cmat.double_ball n K z
+    intro y z cy by0 cz near
+    have step := cmat.double_ball.neighbor n (K/2) ε small y z by0 near
+    have eq : 2*(K/2)=K := by ring
+    rw [eq] at step;exact step
+  obtain ⟨r,good⟩ := cmat.rball.homogeneous n H reg A (cmat.double_ball n K) (cmat.double_ball n (K/2)) L fine S pack ε h 1 size inside
+  refine ⟨r,?_⟩;intro t ht x y cx cy dy
+  have le := good t ht 0 (by omega) x y cx cy dy
+  rw [packing.radii.zero] at le
+  apply le_trans.real _ _ _ le
+  apply AmpRule.mass.mono (S t) _ _ _ (packing.rescaled.positive _ _ _ _ S pack t)
+  intro z cz near;exact cmat.rball.mono n _ ε (packing.radii.le ε h 1 size (0+1) (by omega)) y z near
++ cmat.rball.lower (n : ℕ) (H : ℕ → ℕ → ℂ)
+    (reg : ∀ X, cmat.is_unitary n H X → cmat.det n X≠complex.zero)
+    (K : ℝ) (p : 0<K) (A : (ℕ → ℕ → ℂ) → Prop) (L : ℕ → ℝ) (fine : packing.fine L)
+    (S : ℕ → AmpRule (ℕ → ℕ → ℂ))
+    (pack : packing.rescaled (cmat.is_unitary n H) A (cmat.double_ball n K) (fun t => cmat.rball n (1/L t)) S)
+    (sub : ∀ x, cmat.is_unitary n H x → A x → cmat.double_ball n K x)
+    (ε : ℝ) (pe : 0<ε) :
+    ∃ b : ℝ, 0<b ∧ ∃ r : ℕ, ∀ t, r≤t → ∀ y, cmat.is_unitary n H y → cmat.double_ball n (K/2) y →
+      b≤(S t).mass (cmat.rball n ε y)
+  obtain ⟨a,pa,vol⟩ := packing.rescaled.total_lower _ _ _ _ S pack (by intro t x y cx cy e;exact ⟨e.2,e.1⟩) sub
+  obtain ⟨l,hl⟩ := packing.fine.linear.2 1 ε pe
+  have le := hl l (by omega);rw [one_mul.real] at le
+  set δ := 1/((l:ℝ)+1) with eq
+  have pd : 0<δ := by rw [eq];exact one_div_pos.real _ (packing.fine.linear.1 l)
+  have small : δ≤1
+    rw [eq];apply (div_le_iff.real _ _ _ (packing.fine.linear.1 l)).mpr;linarith [cast_nonneg.real l]
+  obtain ⟨r,transfer⟩ := cmat.rball.transfer n H reg K p A L fine S pack δ pd small
+  obtain ⟨M,mp,cov⟩ := cmat.rball.cover n (cmat.is_unitary n H) K p (δ/2) (by linarith)
+  refine ⟨a/M,div_pos.real _ _ pa mp,r,?_⟩;intro t ht y cy dy
+  have all : ∀ x, cmat.is_unitary n H x → cmat.double_ball n K x → (S t).mass (cmat.rball n (δ/2) x)≤(S t).mass (cmat.rball n δ y)
+    intro x cx dx;exact transfer t ht x y cx cy dy
+  have w := AmpRule.covered.of_packing (S t) (cmat.is_unitary n H) (cmat.double_ball n K) (cmat.rball n (δ/2)) M _ cov all
+  have z := packing.rescaled.positive _ _ _ _ S pack t
+  have u : (S t).positive (cmat.is_unitary n H)
+    exact ⟨z.1,fun i hi => ⟨(z.2 i hi).1.1,(z.2 i hi).2⟩⟩
+  have nn := AmpRule.mass.nonnegative (S t) _ (cmat.rball n δ y) u
+  have cost := AmpRule.covered.bound (S t) _ _ u M _ nn w
+  have part : a/M≤(S t).mass (cmat.rball n δ y)
+    apply (div_le_iff.real _ _ _ mp).mpr;linarith [vol t]
+  apply le_trans.real _ _ _ part
+  apply AmpRule.mass.mono (S t) _ _ _ u
+  intro v cv e;exact cmat.rball.mono n δ ε le y v e

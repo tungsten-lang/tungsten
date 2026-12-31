@@ -1,4 +1,4 @@
-import modular.graded_archimedean_action
+import cm.graded_archimedean_action
 
 #axioms cuwa.point.action
 #axioms ckgp.emb_fam.extend

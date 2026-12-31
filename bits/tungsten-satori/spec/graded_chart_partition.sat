@@ -1,4 +1,4 @@
-import modular.graded_chart_partition
+import frames.graded_chart_partition
 
 #axioms cuwa.chart_partition.exists
 #axioms cuwa.chart_partition.intersection

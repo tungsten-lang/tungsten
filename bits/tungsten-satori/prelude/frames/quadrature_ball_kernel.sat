@@ -1,0 +1,46 @@
+-- Normalize a symmetric incidence matrix by one common mass.
+import frames.quadrature_common_radius
+
++ amp.region.divide (n : ℕ) (X : ℕ → α) (a : ℕ → ℝ) (D : α → Prop) (Q : ℕ → Prop) (s : ℝ)
+    (equiv : ∀ i<n, Q i ↔ D (X i)) :
+    (∑ i<n, a i*(if Q i then 1/s else 0))=amp.region n X a D/s
+  have eq : amp.region n X a D/s=amp.region n X a D*(1/s)
+    rw [←mul_div_assoc.real,mul_one.real]
+  rw [eq];unfold amp.region;rw [←sum_mul_const.real]
+  apply sum_congr.real;intro i hi
+  by_cases q : Q i
+  · rw [if_pos q,if_pos ((equiv i hi).mp q)]
+  have off : ¬D (X i) := by intro e;exact q ((equiv i hi).mpr e)
+  rw [if_neg q,if_neg off];ring
+
++ amp.region.error (r x s δ : ℝ) (p : 0<s) (a : x≤r) (b : r≤x+δ*s) :
+    |r/s-x/s|≤δ
+  rw [←sub_div.real,abs_of_nonneg.real _ (div_nonneg.real (r-x) s (by linarith) (by linarith))]
+  exact (div_le_iff.real (r-x) δ s p).mpr (by linarith)
++ amp.kernel_mass.ball (n m : ℕ) (X Y : ℕ → α) (a d : ℕ → ℝ)
+    (C U : α → Prop) (u : α → ℝ) (live : ∀ x, C x → u x≠0 → U x)
+    (cx : ∀ i<n, C (X i)) (cy : ∀ j<m, C (Y j))
+    (B : α → α → Prop) (sym : ∀ x y, C x → C y → B x y → B y x)
+    (r s δ : ℝ) (p : 0<s)
+    (left : ∀ x, C x → amp.region m Y d (B x)≤s ∧
+      (U x → s≤amp.region m Y d (B x)+δ*s))
+    (right : ∀ y, C y → amp.region n X a (B y)≤r ∧
+      (U y → r≤amp.region n X a (B y)+δ*s)) :
+    amp.kernel_mass n m X Y a d (fun i j => if B (X i) (Y j) then 1/s else 0) u (r/s) δ
+  have row : ∀ i, (∑ j<m, d j*(if B (X i) (Y j) then 1/s else 0))=amp.region m Y d (B (X i))/s
+    intro i;exact amp.region.divide m Y d (B (X i)) (fun j => B (X i) (Y j)) s (by intro j hj;exact ⟨fun a => a,fun a => a⟩)
+  have col : ∀ j<m, (∑ i<n, a i*(if B (X i) (Y j) then 1/s else 0))=amp.region n X a (B (Y j))/s
+    intro j hj;apply amp.region.divide n X a (B (Y j)) (fun i => B (X i) (Y j)) s
+    intro i hi;exact ⟨sym _ _ (cx i hi) (cy j hj),sym _ _ (cy j hj) (cx i hi)⟩
+  refine ⟨?_,?_,?_,?_⟩
+  · intro i hi j hj;by_cases h : B (X i) (Y j)
+    · rw [if_pos h];exact le_of_lt.real _ _ (one_div_pos.real s p)
+    rw [if_neg h];linarith
+  · intro i hi;rw [row i];apply (div_le_iff.real _ _ _ p).mpr;linarith [(left _ (cx i hi)).1]
+  · intro i hi h;rw [row i]
+    obtain ⟨a,b⟩ := left _ (cx i hi)
+    have e := amp.region.error s _ s δ p a (b (live _ (cx i hi) h))
+    rw [div_self.real s (by linarith)] at e;exact e
+  intro j hj h;rw [col j hj]
+  obtain ⟨le,ge⟩ := right _ (cy j hj)
+  exact amp.region.error r _ s δ p le (ge (live _ (cy j hj) h))

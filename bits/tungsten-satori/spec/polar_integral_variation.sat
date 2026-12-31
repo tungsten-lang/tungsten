@@ -1,4 +1,4 @@
-import modular.polar_integral_variation
+import frames.polar_integral_variation
 
 #axioms dsnear.polar.term.cost
 #axioms dsnear.polar.term.variation

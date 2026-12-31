@@ -1,3 +1,3 @@
-import modular.adjoint_inverse_metric
+import frames.adjoint_inverse_metric
 
 #axioms cmat.is_unitary.adjoint

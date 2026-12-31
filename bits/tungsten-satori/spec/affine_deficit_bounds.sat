@@ -1,4 +1,4 @@
-import modular.affine_deficit_bounds
+import rh.affine_deficit_bounds
 
 #axioms hz.nonnegative
 #axioms hz.intersection

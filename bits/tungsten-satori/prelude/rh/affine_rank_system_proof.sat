@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Realize the rank system and its jet flags. The only
+-- slope used is the local pairing on interpolation.
+import rh.affine_joint_jet_count
+import rh.affine_interpolation_degree
+
+-> ez.ready (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ) : Prop :=
+  ez.model P E ∧ ez.interp P E ∧ ez.rank P r (E.rank E.top)
+
++ ez.large (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ) (b : ez.ready P E r)
+    (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (n : ℕ) (a : ez.list P H L n)
+    (k : ℕ) (h : ez.N L n≤k) :
+    ez.dims P (ez.D P E H L E.top n) k=
+      ((k:ℝ)-(ez.N L n:ℝ))*E.rank E.top+ez.total r H L n
+  unfold ez.dims ez.D;rw [ez.top P E b.1]
+  exact ez.joint P b.1.1 b.1.2.2.2.1 r _ b.2.2 b.2.1.1 H L k n a h
+
++ ez.raw (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ) (b : ez.ready P E r)
+    (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (n : ℕ) (a : ez.list P H L n)
+    (c : τ → ℕ → ℝ) (g : ez.pairing P E H L n c) :
+    dz.raw (ez.build P E H L n c) (ez.flags P E H L)
+  have v : cz.lattice (ez.build P E H L n c) := b.1.2.1
+  refine ⟨v,ez.spans P E b.1 H L n a c,?_,?_,?_⟩
+  · refine ⟨ez.total r H L n-(ez.N L n:ℝ)*E.rank E.top,?_⟩
+    intro j t
+    have w : ez.dims P (ez.D P E H L E.top n) j=
+        (j:ℝ)*E.rank E.top+(ez.total r H L n-(ez.N L n:ℝ)*E.rank E.top)
+      rw [ez.large P E r b H L n a j t];ring
+    exact w
+  · intro x;exact ez.count P E b.1 H L n a x
+  intro x f
+  have h : ez.dims P (ez.D P E H L x 0)=ez.dims P (E.sec x)
+    funext k;unfold ez.dims ez.D;rw [ez.base]
+  have t : ∀ k, ez.dims P (ez.D P E H L x 0) (k+1)-ez.dims P (ez.D P E H L x 0) k≤E.rank x
+    rw [h];exact ez.less P E b.1 x
+  have z : is_sup (set.range (cz.deficit (E.rank x) (ez.dims P (ez.D P E H L x 0)))) (ez.quotient P E x)
+    rw [h];exact ez.sup P E x f
+  refine ⟨t,z,?_⟩;intro i l;exact ez.mark P E b.1 b.2.1 H L n a c g x f i l

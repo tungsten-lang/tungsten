@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Separation of negative cuts uses only a common truncation
+-- and the fact that the positive-frequency masks detect zero.
+import rh.taylor_two_band_mask
+
+-> sz.separates (A : CommRing σ) (mask : ℝ → σ) : Prop :=
+  ∀ x, (∀ t, 0<t → A.mul (mask t) x=A.zero) → x=A.zero
+
++ sz.detect (A : CommRing σ) (p : ℕ) (a : ℝ) (l r : σ) (h : A.add l r=A.one)
+    (hp : 2≤p) (ha : 0<a) : sz.separates A (sz.mask A p a l r)
+  have b : (2:ℝ)≤(p:ℝ) := by linarith
+  have c : a<(p:ℝ)*a := by nlinarith
+  have d : (p:ℝ)*a<(p:ℝ)*((p:ℝ)*a) := by nlinarith
+  intro x f
+  have u := f ((p:ℝ)*a) (by linarith)
+  have v := f ((p:ℝ)*((p:ℝ)*a)) (by linarith)
+  unfold sz.mask at u v
+  have c0 : a<(p:ℝ)*a ∧ (p:ℝ)*a≤(p:ℝ)*a := ⟨c,by linarith⟩
+  have d0 : (p:ℝ)*a<(p:ℝ)*((p:ℝ)*a) ∧ (p:ℝ)*((p:ℝ)*a)≤(p:ℝ)*((p:ℝ)*a) := ⟨d,by linarith⟩
+  rw [if_pos c0] at u
+  rw [if_neg (by intro z;linarith [z.2]),if_pos d0] at v
+  rw [←A.one_mul x,←h,CommRing.right_distrib A,u,v,A.zero_add]
+
++ sz.cut_zero (A : CommRing σ) (p u n k : ℕ) (a d : ℝ) (mask : ℝ → σ)
+    (trunc : pz.power A p k=A.zero) (sep : sz.separates A mask) (hd : 0<d)
+    (l : ℝ) (hl : l<0) (x : σ)
+    (f : pz.level (pz.system A p mask) (fun i t => d*wx.row p u a n i t) l x) :
+    x=A.zero
+  apply sep;intro t pt
+  have b : l<d*wx.row p u a n k t
+    obtain h | h := rz.bit p u n k a t
+    · rw [h];linarith
+    rw [h];linarith
+  have h := f k t pt b;unfold pz.system at h;simp at h
+  obtain ⟨c,e⟩ := h
+  unfold pz.power at e trunc
+  rw [hz.next,trunc,CommRing.mul_zero A,A.mul_comm A.zero,CommRing.mul_zero A] at e;exact e

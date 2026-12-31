@@ -1,0 +1,30 @@
+-- Unitary multiplication preserves the Frobenius radii of the
+-- matrix and of its inverse, also for a new representative.
+import cm.unitary_commutator_estimate
+import cm.fock_compact_weil
+import algebra.smith_hecke
+
++ cmat.radius.turn (n : ℕ) (U X Y : Mat n n)
+    (unit : cmat.is_unitary n cmat.id U) (reg : cmat.det n X≠complex.zero)
+    (e : cmat.eq_on n Y (cmat.mul n U X)) :
+    cmat.det n Y≠complex.zero ∧ cmat.radius n Y=cmat.radius n X ∧
+      cmat.radius n (cmat.inv n Y)=cmat.radius n (cmat.inv n X)
+  obtain ⟨nz,inv⟩ := cmat.unitary_inverse_entries n U unit
+  have y : cmat.det n Y≠complex.zero
+    unfold cmat.eq_on at e
+    rw [cmat.det_congr n _ _ e,cmat.det_mul]
+    intro h; apply reg
+    have a := complex.inv_mul_cancel _ nz
+    rw [←complex.one_mul (cmat.det n X),←a,complex.mul_assoc,h,complex.mul_zero]
+  refine ⟨y,?_,?_⟩
+  · rw [cmat.radius.congr _ _ _ e]; unfold cmat.radius; rw [cmat.frob_left_unitary n X U unit]
+  have b := cmat.inv_mul_eq n U X nz reg
+  have c := cmat.inv_congr n _ _ e y
+  have ie : cmat.eq_on n (cmat.inv n U) (cmat.adj U) := inv
+  have d := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (cmat.inv n X)) ie
+  rw [cmat.radius.congr n _ _ c,←cmat.radius.congr n _ _ b,cmat.radius.congr n _ _ d]
+  have eq : cmat.adj (cmat.mul n (cmat.inv n X) (cmat.adj U))=cmat.mul n U (cmat.adj (cmat.inv n X))
+    have u : cmat.adj (cmat.adj U)=U := by funext i; funext j; exact cmat.adj_adj U i j
+    funext i; funext j; rw [cmat.adj_mul,u]
+  rw [←cmat.radius.adj n (cmat.mul n (cmat.inv n X) (cmat.adj U)),eq,←cmat.radius.adj n (cmat.inv n X)]
+  unfold cmat.radius; rw [cmat.frob_left_unitary n _ U unit]

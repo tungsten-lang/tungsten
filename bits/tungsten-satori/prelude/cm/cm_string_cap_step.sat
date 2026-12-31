@@ -1,0 +1,48 @@
+-- Entry caps are quantitative. The bound for the remaining
+-- coordinates is uniform but may grow at each step.
+import cm.cm_string_rounding
+
+-> cuwa.capped (n b k r : ℕ) (S : Mat n n) (B K : ℝ) : Prop :=
+  cuwa.string_block n b k S ∧ cuwa.cap_through n b k r S B ∧ cmat.radius n S≤K
+
++ cuwa.capped.congr (n b k r : ℕ) (S U : Mat n n) (B K : ℝ)
+    (len : n=b+(2*k+1)) (eq : cmat.eq_on n S U) (u : cuwa.capped n b k r U B K) :
+    cuwa.capped n b k r S B K
+  refine ⟨?_,?_,?_⟩
+  · intro i hi j hj no;rw [eq i hi j hj];exact u.1 i hi j hj no
+  · intro j hj i hi low;rw [eq (b+i) (by omega) (b+j) (by omega)];exact u.2.1 j hj i hi low
+  rw [cmat.radius.congr n S U eq];exact u.2.2
+
++ cuwa.capped.step (p N M n b k r : ℕ) (H L : Mat n n)
+    (ok : ctp.field_ok p N) (dual : cuwa.duality n (2*k) (cuwa.string_grade b k) H L)
+    (l : cmat.entries_in (cm_field p N) n L)
+    (fix : ∀ s<euler_totient N, cmat.eq_on n (ckgp.emb_fam p N L s) L)
+    (early : cuwa.early_inverse n b k L) (pos : 1≤M) (pr : 0<r)
+    (len : n=b+(2*k+1)) (B K : ℝ) (price : ((2*M : ℕ) : ℝ)*ctp.round_radius p N≤B) (nn : 0≤B) (one : 1≤K) :
+    ∃ C : ℝ, 1≤C ∧ ∀ S : ℕ → Mat n n, (∀ s<euler_totient N, cuwa.capped n b k (r-1) (S s) B K) →
+      ∃ z : ℕ → ℂ, (∀ j, cuwa.multiple (cm_field p N) M (z j)) ∧
+        ∀ s<euler_totient N, cuwa.capped n b k r
+          (cmat.mul n (S s) (ckgp.emb_fam p N (cuwa.string_update n b k r L z) s)) B C
+  obtain ⟨D,d,bound⟩ := cuwa.string_update.radius n b k r L (K+B) (by linarith) dual.back
+  refine ⟨K*D,by nlinarith,?_⟩
+  intro S u
+  obtain ⟨z,a,small⟩ := cuwa.band.choose p N M n b k r ok pos len B K price S (by intro s hs;exact (u s hs).2.2)
+  refine ⟨z,a,?_⟩
+  intro s hs
+  have e := cuwa.string_update.embedded p N M n b k r H L ok dual l fix z a s hs
+  set v := fun j => ctp.emb p N s (z j) with hv
+  have t : cmat.radius n (cuwa.string_update n b k r L v)≤D := by rw [hv];exact bound _ (small s hs).1
+  set V := cuwa.string_update n b k r L v with hV
+  have y : cuwa.string_block n b k V
+    have x := cuwa.decode.strict n (2*k) (cuwa.string_grade b k) L (cuwa.band b k r v) (cuwa.band b k r v) dual.back
+    have c := cuwa.strict.image n (cuwa.string_grade b k) _ x
+    intro i hi j hj no;rw [hV]
+    exact c i hi j hj (by intro lt;apply no;left;exact lt)
+  have eq : cmat.eq_on n (cmat.mul n (S s) (ckgp.emb_fam p N (cuwa.string_update n b k r L z) s)) (cmat.mul n (S s) V)
+    exact cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (S s)) e
+  apply cuwa.capped.congr n b k r _ (cmat.mul n (S s) V) B (K*D) len eq
+  refine ⟨cuwa.string_block.mul n b k _ _ (u s hs).1 y,?_,?_⟩
+  · rw [hV,hv]
+    exact cuwa.cap_through.step n b k r (S s) L (fun j => ctp.emb p N s (z j)) B len early dual.back pr (u s hs).1 (u s hs).2.1 (small s hs).2
+  apply le_trans.real _ _ _ (cmat.radius.mul n (S s) V)
+  exact mul_le_mul.real _ K _ D (u s hs).2.2 t (cmat.radius.nn n V) (by linarith)

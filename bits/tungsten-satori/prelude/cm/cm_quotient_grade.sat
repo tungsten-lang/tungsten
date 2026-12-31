@@ -1,0 +1,136 @@
+-- A contracting gluing prime contributes its logarithm to the Hermitian trace bound.
+import cm.cm_nonunit_trace_grade
+import cm.signed_cartan_flag_vanishing
+
++ cpadic_place.product_contraction (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (v : ℕ → ℂ) (n : ℕ) :
+    (∀ i<n, w (v i)≤1) → w (cprod_c n v)≤1 ∧ ((∃ i<n, w (v i)<1) → w (cprod_c n v)<1)
+  apply nat.induct (fun n => (∀ i<n, w (v i)≤1) → w (cprod_c n v)≤1 ∧ ((∃ i<n, w (v i)<1) → w (cprod_c n v)<1))
+  · intro bounds; rw [cprod_c.zero_eq,cpadic_place.one p w pw]; constructor; linarith; intro hit; obtain ⟨i,lt,small⟩ := hit; omega
+  · intro n ih bounds; have prev := ih (by intro i ii; exact bounds i (by omega))
+    have next := bounds n (by omega); have a := cpadic_place.nonneg p w pw (cprod_c n v); have b := cpadic_place.nonneg p w pw (v n)
+    rw [cprod_c.succ_eq,cpadic_place.mul p w pw]
+    have left := mul_le_mul_of_nonneg_left.real _ _ _ next a; rw [mul_one.real] at left
+    have right := mul_le_mul_of_nonneg_right.real _ _ _ prev.1 b; rw [one_mul.real] at right
+    constructor
+    · linarith [prev.1]
+    · intro hit; obtain ⟨i,ii,small⟩ := hit; by_cases eq : i=n
+      · rw [eq] at small; linarith
+      · have low := prev.2 ⟨i,by omega,small⟩; linarith
+
+#axioms cpadic_place.product_contraction
+
++ cm_trace.norm_prime_factor (d N : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (a : ℂ) (ia : cm_int d N a) (nz : a≠complex.zero)
+    (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (small : w a<1) :
+    ∃ j : ℕ, 0<j ∧ p∣j ∧ complex.norm_sq (cm_norm_K d N a)=(j:ℝ)
+  set f := euler_totient N with hf; set v := fun i => ctp.emb d N i a with hv; set u := cm_norm_K d N a with hu
+  have ea := cm_int.to_cm_field d N a ia
+  have valid : ∀ i<f, v i≠complex.zero
+    intro i ii; rw [hv]; unfold ctp.emb; rw [hf] at ii; exact cmrd.gal_ne_zero d N field.prime field.d4 field.N1_pos field.not_dvd _ (ctp.place_spec N i ii).2.1 a ea nz
+  have ints : ∀ i<f, w (v i)≤1
+    intro i ii; have int_i := cm_gal.mem_int d N (ctp.place N i) field.prime field.d4 field.N1_pos field.not_dvd a ia
+    rw [hv]; unfold ctp.emb; exact ((cm_int.iff_cnf_int d N field.prime field.d4 field.N1_pos field.not_dvd _).mp int_i).2 p w pw
+  have big : 1<N := by have pos := field.N1_pos; have le := le_of_dvd.nat N 4 (by omega) four; omega
+  have one := zmod.unit_one N (by omega); have ix := ctp.idx_lt_total N 1 one big
+  have id : v (ctp.idx N 1)=a := by rw [hv]; unfold ctp.emb; rw [ctp.place_idx N 1 one big,cm_gal.one d N field.prime field.d4 field.N1_pos field.not_dvd a ea]
+  have prod : cprod_c f v=u := by rw [hf,hv,hu]; exact cwd.cprod_emb_eq_norm_K d N a
+  have local := (cpadic_place.product_contraction p w pw v f ints).2 ⟨ctp.idx N 1,by rw [hf]; exact ix,by rw [id]; exact small⟩
+  rw [prod] at local
+  have integral := cm_norm_K.mem_quad_int d N field.prime field.d4 field.N1_pos field.not_dvd a ia; rw [←hu] at integral
+  have star := cm_int.conj_closed d N field.d4 field.N1_pos u (cm_int.of_quad_int d N field.d4 field.N1_pos u integral)
+  have bound := ((cm_int.iff_cnf_int d N field.prime field.d4 field.N1_pos field.not_dvd _).mp star).2 p w pw
+  obtain ⟨j,integer⟩ := cmm.norm_nat d field.d4 u integral
+  have pos := complex.norm_sq_pos _ (cprod_c.ne_zero f v valid); rw [prod,integer] at pos
+  have jp : 0<j := by by_contra no; have z : j=0 := by omega; rw [z,cast_zero.real] at pos; linarith
+  have upper := mul_le_mul_of_nonneg_left.real _ _ _ bound (cpadic_place.nonneg p w pw u); rw [mul_one.real,←cpadic_place.mul p w pw,complex.mul_conj,integer] at upper
+  have divides : p∣j := by by_contra coprime; rw [cpadic_place.nat_unit p w pw j jp coprime] at upper; linarith
+  use j; exact ⟨jp,divides,integer⟩
+
+#axioms cm_trace.norm_prime_factor
+
++ cm_trace.prime_grade_lower (d N : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (a : ℂ) (ia : cm_int d N a) (nz : a≠complex.zero)
+    (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (small : w a<1) :
+    ((euler_totient N : ℕ):ℝ)+log (p:ℝ)≤2*((cm_trace.norm_grade d N a:ℕ):ℝ)
+  set f := euler_totient N with hf; set v := fun k => ctp.emb d N k a with hv; set g := cm_trace.norm_grade d N a with hg
+  have ea := cm_int.to_cm_field d N a ia
+  have trace : cm_trace.relative d N (complex.mul a (complex.conj a))=cdot f v v
+    rw [hf,hv,ctf.trace_mul_conj d N field a a ea ea]; unfold cdot; apply csum.congr; intro i ii; rw [complex.mul_comm]
+  have gr : cm_trace.relative d N (complex.mul a (complex.conj a))=complex.of_real (2*(g:ℝ)) := by rw [hg]; unfold cm_trace.norm_grade; exact choice.spec _ (cm_trace.even_norm d N field four a ia)
+  have energy : (∑ i<f, complex.norm_sq (v i))=2*(g:ℝ) := by rw [←cdot.self_re,←trace,gr]; simp
+  have each : ∀ i<f, v i≠complex.zero
+    intro i ii; rw [hv,hf] at *; unfold ctp.emb; exact cmrd.gal_ne_zero d N field.prime field.d4 field.N1_pos field.not_dvd _ (ctp.place_spec N i ii).2.1 a ea nz
+  have prod : cprod_c f v=cm_norm_K d N a := by rw [hf,hv]; exact cwd.cprod_emb_eq_norm_K d N a
+  obtain ⟨j,pos,dvd,integer⟩ := cm_trace.norm_prime_factor d N field four a ia nz p w pw small
+  have bound := cprod_c.log_norm_trace f v each; rw [energy,prod,integer] at bound
+  have order := (cast_le.real p j).mpr (le_of_dvd.nat j p pos dvd)
+  have pp : (0:ℝ)<(p:ℝ) := by have prime := pw.1.1; have h := (cast_lt.real 0 p).mpr (by omega); rw [cast_zero.real] at h; exact h
+  have lp := (log_le_log (p:ℝ) (j:ℝ) pp (by linarith)).mpr order; linarith
+
++ cm_trace.matrix_prime_grade (d N n r : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (Y : Mat n r)
+    (ints : ∀ i<n, ∀ j<r, cm_int d N (Y i j)) (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (small : ∀ i<n, ∀ j<r, w (Y i j)<1) (step : ℕ) (cut : 2*((step-1:ℕ):ℝ)<((euler_totient N:ℕ):ℝ)+log (p:ℝ)) :
+    step*cmat.nonzero_entries n r Y≤cm_trace.matrix_grade d N n r Y
+  unfold cmat.nonzero_entries cm_trace.matrix_grade; rw [←sum_const_mul.nat]; apply sum_le.nat; intro i ii
+  rw [←sum_const_mul.nat]; apply sum_le.nat; intro j jj; by_cases z : Y i j=complex.zero
+  · rw [if_pos z,mul_zero.nat]; omega
+  · rw [if_neg z,mul_one.nat]; by_contra low
+    have le := (cast_le.real (cm_trace.norm_grade d N (Y i j)) (step-1)).mpr (by omega)
+    have bound := cm_trace.prime_grade_lower d N field four (Y i j) (ints i ii j jj) z p w pw (small i ii j jj); linarith
+
+#axioms cm_trace.prime_grade_lower
+#axioms cm_trace.matrix_prime_grade
+
++ cm_trace.entry_surplus (d N n r : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (Y : Mat n r)
+    (ints : ∀ i<n, ∀ j<r, cm_int d N (Y i j)) (i j : ℕ) (ii : i<n) (jj : j<r) (nz : Y i j≠complex.zero) :
+    2*cm_trace.norm_grade d N (Y i j)+euler_totient N*cmat.nonzero_entries n r Y≤2*cm_trace.matrix_grade d N n r Y+euler_totient N
+  set f := euler_totient N with hf
+  set low := fun i j => f*(if Y i j=complex.zero then (0:ℕ) else 1) with hl
+  set high := fun i j => 2*cm_trace.norm_grade d N (Y i j) with hh
+  set gap := fun i j => high i j-low i j with hg
+  have cell : ∀ a<n, ∀ b<r, low a b≤high a b
+    intro a aa b bb; rw [hl,hh]; by_cases z : Y a b=complex.zero; (rw [if_pos z,mul_zero.nat]; omega)
+    rw [if_neg z,mul_one.nat,hf]; exact (cm_trace.norm_grade_bounds d N field four (Y a b) (ints a aa b bb)).2 z
+  have row : ∀ a<n, (∑ b<r, low a b)+(∑ b<r, gap a b)=∑ b<r, high a b
+    intro a aa; rw [←sum_add.nat]; apply sum_congr.nat; intro b bb; rw [hg]; have le := cell a aa b bb; omega
+  have total : (∑ a<n, ∑ b<r, low a b)+(∑ a<n, ∑ b<r, gap a b)=∑ a<n, ∑ b<r, high a b := by rw [←sum_add.nat]; apply sum_congr.nat; exact row
+  have lows : (∑ a<n, ∑ b<r, low a b)=f*cmat.nonzero_entries n r Y
+    unfold cmat.nonzero_entries; rw [←sum_const_mul.nat]; apply sum_congr.nat; intro a aa; rw [←sum_const_mul.nat,hl]
+  have highs : (∑ a<n, ∑ b<r, high a b)=2*cm_trace.matrix_grade d N n r Y
+    unfold cm_trace.matrix_grade; rw [←sum_const_mul.nat]; apply sum_congr.nat; intro a aa; rw [←sum_const_mul.nat,hh]
+  have each := single_le_sum.nat (gap i) r j (by intro k kk; omega) jj
+  have outer := single_le_sum.nat (fun a => ∑ b<r, gap a b) n i (by intro k kk; omega) ii
+  have identity : low i j+gap i j=high i j := by rw [hg]; have le := cell i ii j jj; omega
+  rw [hl,if_neg nz,mul_one.nat,hh] at identity; rw [lows,highs] at total; omega
+
+#axioms cm_trace.entry_surplus
+
+-- At minimal grade each column has one nonzero entry, lying among the N-th roots of unity.
+-> cm_trace.phase_columns (N n r : ℕ) (Y : Mat n r) : Prop :=
+  ∀ c<r, ∃ i<n, (∃ k<N, cpow_nat (zeta_q N) k=Y i c) ∧ (Y i c≠complex.zero ∧ ∀ b<n, Y b c≠complex.zero → b=i)
+
++ cm_trace.quotient_grade_support (d N n r : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (five : 5≤d) (six : 6∣N)
+    (Y : Mat n r) (ints : ∀ i<n, ∀ j<r, cm_int d N (Y i j)) (full : ∀ c<r, ∃ i<n, Y i c≠complex.zero) :
+    let f := euler_totient N in let h := cm_trace.matrix_grade d N n r Y in
+    (2*h≤f*r → cm_trace.phase_columns N n r Y) ∧
+    (∀ i<n, ∀ j<r, Y i j≠complex.zero → ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → w (Y i j)<1 →
+      ((f*r:ℕ):ℝ)+log (p:ℝ)≤2*(h:ℝ))
+  set f := euler_totient N with hf; set h := cm_trace.matrix_grade d N n r Y with hh
+  have count : r≤cmat.nonzero_entries n r Y
+    by_contra low; obtain ⟨c,cc,empty⟩ := cmat.missing_column_of_sparse n r Y (by omega)
+    obtain ⟨i,ii,nz⟩ := full c cc; exact nz (empty i ii)
+  have mass := mul_le_mul_left.nat f r (cmat.nonzero_entries n r Y) count
+  have at_entry : ∀ i<n, ∀ j<r, Y i j≠complex.zero → 2*cm_trace.norm_grade d N (Y i j)+f*r≤2*h+f
+    intro i ii j jj nz; have one := cm_trace.entry_surplus (d := d) (N := N) (n := n) (r := r) (field := field) (four := four) (Y := Y) (ints := ints) (i := i) (j := j) (ii := ii) (jj := jj) (nz := nz); rw [←hf,←hh] at one; omega
+  constructor
+  · intro edge; have bound := cm_trace.matrix_grade_support (d := d) (N := N) (n := n) (r := r) (field := field) (four := four) (Y := Y) (ints := ints); rw [←hf,←hh] at bound
+    have fp : 0<f := by rw [hf]; have pos := euler_totient.pos N field.N1_pos; omega
+    have size : cmat.nonzero_entries n r Y≤r := by by_contra many; have gt := mul_lt_mul_of_pos_left.nat r (cmat.nonzero_entries n r Y) f (by omega) fp; omega
+    unfold cm_trace.phase_columns; intro c cc
+    obtain ⟨i,ii,nz,unique⟩ := cmat.one_per_column_of_count n r Y size full c cc
+    use i; refine ⟨ii,?_,nz,unique⟩; apply cm_trace.norm_grade_phase d N field four five six (Y i c) (ints i ii c cc) nz
+    have low := at_entry i ii c cc nz; rw [←hf]; omega
+  · intro i ii j jj nz p w pw small; have low := at_entry i ii j jj nz
+    have arch := cm_trace.prime_grade_lower d N field four (Y i j) (ints i ii j jj) nz p w pw small; rw [←hf] at arch
+    have cast := (cast_le.real (2*cm_trace.norm_grade d N (Y i j)+f*r) (2*h+f)).mpr low
+    simp only [cast_add.real,cast_mul.real] at cast ⊢; norm_num at cast; linarith
+
+#axioms cm_trace.quotient_grade_support

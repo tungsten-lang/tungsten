@@ -1,0 +1,45 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Replace the whole middle fibre by a single norm comparison.
+-- The gradient gives the reverse comparison and exact contact.
+import rh.local_gradient_degree
+
+-> oz.triple (P : UnitPencil α δ) (T : OrbitTriple α) (g : δ) : Prop :=
+  (P.U.len (P.U.join T.down T.up))^2≤0 ∧ hn.gradient P.B P.X (yx.sum P T) g ∧
+  P.U.len T.y≤P.B.len g
+
++ oz.saturated (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
+    (T : OrbitTriple α) (g : δ) (s : oz.triple P T g) :
+    P.B.len g=P.U.len T.y ∧ (P.B.len g)^2≤P.X.contact T.mid T.y g ∧
+      P.X.deg g≤P.X.contact T.lo T.down g+P.X.contact T.hi T.up g
+  obtain ⟨o,q,v⟩ := s
+  have a := yx.cancel P m h.1 h.2.1 (yx.one P h.2.2) T.lo T.hi T.down T.up g q.1 o
+  have b := q.2.1;unfold yx.sum at b
+  have c := h.1.2.2.2.2.1 T.mid T.y g
+  have e : P.B.len g=P.U.len T.y := by nlinarith [h.1.1.2.1 T.y]
+  rw [←e] at c;exact ⟨e,by linarith,by linarith⟩
+
++ oz.close (a b : ℝ) (h : ∀ t : ℝ, 0<t → 2*t*a≤t^2*b) : a≤0
+  by_contra bad
+  have p : 0<a := by linarith
+  have q : 0<b := by linarith [h 1 (by linarith)]
+  have u := div_pos.real a b p q
+  have e : (a/b)^2*b=a/b*a
+    have i : (a/b)^2*b=a/b*(b*(a/b)) := by ring
+    rw [i,bz.rescale b a q]
+  linarith [h (a/b) u,mul_pos.real _ _ u p]
+
++ oz.test (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
+    (T : OrbitTriple α) (g : δ) (s : oz.triple P T g) (x : α) :
+    P.B.inner g (P.X.constant x)≤P.U.inner x T.y
+  obtain ⟨l,f,_⟩ := oz.saturated P m h T g s
+  have k := h.1.1
+  have d : P.B.inner g (P.X.constant x)-P.U.inner x T.y≤0
+    apply oz.close _ ((P.U.len x)^2);intro t p
+    have n : 0≤t := by linarith
+    have u := yx.ascent P m h.1 h.2.1 T.mid T.y (P.U.scale t x) g
+    rw [h.2.1.2 t n,h.1.2.1.1.1.2.1 t n] at u
+    have c := h.1.2.2.2.2.1 T.mid (P.U.join T.y (P.U.scale t x)) g
+    have a := k.1.2.1.2.1 T.y (P.U.scale t x)
+    rw [tx.len P.U k _ t n,k.1.1.2.1 t n,k.1.1.1 T.y x,←l] at a
+    linarith [sq_nonneg.real (P.U.len (P.U.join T.y (P.U.scale t x))-P.B.len g)]
+  linarith

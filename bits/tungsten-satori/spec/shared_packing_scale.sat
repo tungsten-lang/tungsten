@@ -1,4 +1,4 @@
-import modular.shared_packing_scale
+import frames.shared_packing_scale
 
 #axioms packing.same_scale.weight
 #axioms packing.same_scale.extend

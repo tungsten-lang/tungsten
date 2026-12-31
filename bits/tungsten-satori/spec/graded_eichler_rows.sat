@@ -1,4 +1,4 @@
-import modular.graded_eichler_rows
+import cm.graded_eichler_rows
 
 #axioms cuwa.eichler.apply
 #axioms cuwa.eichler.product

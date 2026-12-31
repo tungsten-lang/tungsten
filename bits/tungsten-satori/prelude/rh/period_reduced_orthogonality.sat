@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- PairingPeriodic.inner_red_digitPoint_eq_zero. The reverse bound
+-- is needed with the observer taken from a column of the grid.
+import rh.period_observer_independence
+import rh.cone_reduced_increment
+
++ ms.orthogonal (D : GaussianDigits α) (p g : ℕ) (hp : 0<p) (P : PeriodPair α) (fr : bp.frame D p)
+    (h : ms.geometry D p g P) (R : α → α → ℝ) (red : bp.reduction D p R)
+    (full : ms.full D p g P R) (keep : ms.kept D p g P R)
+    (V : FiniteDraw (ℕ → GaussInt)) (y : α) (r : ℕ) :
+    ms.hidden D P (p^r) g V D.zero y → ∀ a, pw.ok r a →
+      R y (ms.first P V a)=0
+  have v := fr.1;have m := fr.2.1;have f := fr.2.2.2.2
+  induction r with ind a ha n ih ind a ha
+  · rw [pw.ok.zero a ha];unfold ms.first
+    rw [h.1 V,bp.kernel.zero D R m red.1]
+  rw [succ_eq_add_one.nat] at ind ha
+  have u := ms.hidden.uniform D P _ _ _ _ _ ind
+  have z : ms.hidden D P (p^(n+1+0)) g V D.zero y := by rw [add_zero.nat];exact ind
+  obtain ⟨b,d,hb,hd,e⟩ := pw.split n a ha
+  obtain ⟨o,rev,_,sy,zero,all⟩ := ms.stack.reduced D p g P fr h R red full keep V (n+1) 0 _ _ z d hd
+  have bound := bp.red_remove D p fr R red _ o _ y rev (all b pw.blank (pw.extend n b hb) (pw.blank.ok 0)) sy zero
+  have low := ih (ms.hidden.step D P p g n hp V D.zero y ind) b hb
+  have eq := h.2.1 V (n+1) 0 (ms.hidden.uniform D P _ _ _ _ _ z) b pw.blank d (pw.extend n b hb) (pw.blank.ok 0) hd
+  rw [pw.no_digits,e] at eq
+  have nn := h.2.2.1 V (n+1) 0 (ms.hidden.uniform D P _ _ _ _ _ z) a pw.blank ha (pw.blank.ok 0)
+  obtain ⟨N,_,site⟩ := ms.hidden.sites D P _ _ _ _ _ ind
+  have l := le_trans.real _ _ _ (nn N y site) (bp.red_ge D p R m f red y (P.point V a pw.blank))
+  unfold ms.first at low ⊢
+  rw [←eq,low] at bound;linarith
+
++ ms.reverse (D : GaussianDigits α) (p g : ℕ) (hp : 0<p) (P : PeriodPair α) (fr : bp.frame D p)
+    (h : ms.geometry D p g P) (V : FiniteDraw (ℕ → GaussInt)) (r : ℕ) (y : α)
+    (ind : ms.hidden D P (p^r) g V D.zero y) (a : ℕ → ℕ → ℝ → ℝ) (ha : pw.ok r a) :
+    D.pair p y (ms.first P V a)≤0
+  obtain ⟨R,red,full,keep⟩ := h.2.2.2
+  have t := ms.orthogonal D p g hp P fr h R red full keep V y r ind a ha
+  exact le_trans.real _ _ _ (red.2 y (ms.first P V a)) (by linarith)

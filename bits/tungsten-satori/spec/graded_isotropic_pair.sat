@@ -1,4 +1,4 @@
-import modular.graded_isotropic_pair
+import cm.graded_isotropic_pair
 
 #axioms cuwa.flag_span.read
 #axioms cuwa.isotropic_pair.span

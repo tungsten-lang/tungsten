@@ -1,4 +1,4 @@
-import modular.double_coset_partition
+import frames.double_coset_partition
 
 #axioms cspa.double.partition
 #axioms amp.coset.sum

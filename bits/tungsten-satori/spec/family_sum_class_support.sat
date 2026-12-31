@@ -1,3 +1,3 @@
-import modular.family_sum_class_support
+import frames.family_sum_class_support
 
 #axioms cfam_class.sum.total

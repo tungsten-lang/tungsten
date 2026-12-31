@@ -1,0 +1,31 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Compute every local term from unrestricted section ranks
+-- on the corresponding subbundle. Interpolation gives the
+-- same local term by the bounded-deficit comparison.
+import rh.section_intrinsic_degree
+import rh.affine_rank_system_proof
+
+-> fz.single (P : JetGeometry σ η) (E : SectionFamily τ η) (H : ℕ → ℝ → σ → Prop)
+    (L : ℕ → ℕ) (x : τ) (i : ℕ) : JetSpaces η :=
+  ez.jets P i (E.sec x) (E.inter x) (H i) (L i)
+
+-> fz.local (P : JetGeometry σ η) (E : SectionFamily τ η) (H : ℕ → ℝ → σ → Prop)
+    (L : ℕ → ℕ) (x : τ) (i : ℕ) : ℝ :=
+  fz.degree (fz.single P E H L x i) (L i) (E.rank x)
+
++ fz.pairing (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E) (u : ez.interp P E)
+    (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (n : ℕ) (a : ez.list P H L n) :
+    ez.pairing P E H L n (fz.local P E H L)
+  intro x f i l
+  have p := b.2.2.2.2.1 x
+  obtain ⟨w,v,h⟩ := u.2 x f
+  have j := ez.filtrations P b.1 i (H i) (L i) (a i l) _ _ (E.rank x) p w v h
+  have d := ez.at P b.1 i _ (E.inter x) p (ez.sec_sat P E b x i) _ _ (a i l)
+  have o := ez.other P b.1 i (i+1) (by omega) _ (E.inter x) p (ez.sec_sat P E b x (i+1)) _ _ (a i l) _ u.1
+  have m := ez.sup P E x f;unfold ez.deficit at m
+  have g := dz.initial (ez.dims P (E.sec x)) (E.rank x) (ez.quotient P E x) (ez.less P E b x) m
+  have e : dz.dim P.B (E.sec x) (ez.Z P i (H i) (L i)) 0=ez.dims P (E.sec x)
+    funext k;exact (dz.start _ _ _ j k).1
+  have z := cz.sup _ _ g
+  rw [←e] at z
+  exact fz.contact (fz.single P E H L x i) (L i) (E.rank x) (ez.quotient P E x) j d o z

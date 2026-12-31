@@ -1,4 +1,4 @@
-import modular.gaussian_frobenius_labels
+import rh.gaussian_frobenius_labels
 
 #axioms gi.label.lt
 #axioms gi.act.add

@@ -1,4 +1,4 @@
-import modular.affine_two_scale_counts
+import rh.affine_two_scale_counts
 
 #axioms ez.free
 #axioms ez.supply

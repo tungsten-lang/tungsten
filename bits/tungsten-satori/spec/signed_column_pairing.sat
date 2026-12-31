@@ -1,4 +1,4 @@
-import modular.signed_column_pairing
+import cm.signed_column_pairing
 
 #axioms cmat.diag_real.hermitian
 #axioms cmat.diag_real.apply

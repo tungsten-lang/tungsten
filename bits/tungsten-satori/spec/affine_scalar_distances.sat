@@ -1,4 +1,4 @@
-import modular.affine_scalar_distances
+import rh.affine_scalar_distances
 
 #axioms lz.bound
 #axioms lz.cross

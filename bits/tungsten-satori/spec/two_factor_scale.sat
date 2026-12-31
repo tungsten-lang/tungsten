@@ -1,4 +1,4 @@
-import modular.two_factor_scale
+import cm.two_factor_scale
 
 #axioms dsnear.scale.log
 #axioms dsnear.scale.error

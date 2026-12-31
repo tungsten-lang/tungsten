@@ -1,4 +1,4 @@
-import modular.kernel_row_limits
+import cm.kernel_row_limits
 
 #axioms cmat.row_limit.apply
 #axioms cmat.row_limit.change

@@ -1,0 +1,74 @@
+-- Factor a block triangular determinant across any invariant coordinate subset.
+import cm.fock_block_multiplier
+import cm.fock_block_pullback
+import number_theory.hecke_u1
+import cm.compact_weyl_covector
+
++ cmat.det_invariant_blocks (n : ℕ) (p : ℕ → Prop) (A : Mat n n)
+    (closed : ∀ i<n, ∀ j<n, p i → ¬p j → A i j=complex.zero) :
+    cmat.det n A=complex.mul (cmat.principal_minor n p A) (cmat.principal_minor n (fun k => ¬p k) A)
+  set B := cmat.principal_minor_mat p A with hB; set D := cmat.principal_minor_mat (fun k => ¬p k) A with hD
+  have eq : ∀ i<n, ∀ j<n, cmat.mul n B D i j=A i j
+    intro i ii j jj; by_cases pi : p i
+    · have left : ∀ k<n, B i k=A i k := by intro k kk; rw [hB]; unfold cmat.principal_minor_mat; rw [if_pos pi]
+      have prod : cmat.mul n B D i j=cmat.mul n A cmat.id i j
+        unfold cmat.mul; apply csum.congr; intro k kk; rw [left k kk]
+        by_cases pk : p k
+        · rw [hD]; unfold cmat.principal_minor_mat; rw [if_neg (by intro no; exact no pk)]
+        · rw [closed i ii k kk pi pk,complex.zero_mul,complex.zero_mul]
+      rw [prod,cmat.mul_id_right n A i j jj]
+    · have id : ∀ k<n, B i k=cmat.id i k := by intro k kk; rw [hB]; unfold cmat.principal_minor_mat; rw [if_neg pi]
+      rw [cmat.mul_congr_left n B cmat.id D i j id,cmat.mul_id_left n D i j ii,hD]; unfold cmat.principal_minor_mat; rw [if_pos pi]
+  have det := cmat.det_congr n (cmat.mul n B D) A eq; rw [cmat.det_mul,hB,hD] at det
+  unfold cmat.principal_minor; exact det.symm
+
++ fock.compact_multiplier_ne_zero (f rows cols a : ℕ) (et es : ℕ → ℤ) (H Z : ℕ → ℕ → ℕ → ℂ)
+    (hu : ∀ t<f, cmat.is_unitary rows cmat.id (H t)) (zu : ∀ t<f, cmat.is_unitary cols cmat.id (Z t))
+    (split : ∀ t<f, ∀ i<cols, ∀ j<cols, ¬(a≤i ↔ a≤j) → Z t i j=complex.zero) :
+    fock.compact_multiplier f rows cols a et es H Z≠complex.zero
+  set b := rows*cols with hb; set neg := fun i => a≤i%cols with hn; set W := fun t => fock.pair_matrix rows cols (H t) (Z t) with hW
+  have local : ∀ t<f, cmat.is_unitary b cmat.id (W t) ∧ (∀ i<b, ∀ j<b, ¬(neg i ↔ neg j) → W t i j=complex.zero)
+    intro t tt; rw [hb,hn,hW]; exact fock.compact_pair_matrix rows cols a (H t) (Z t) (hu t tt) (zu t tt) (split t tt)
+  have unit := fock.place_matrix_unitary f b W (fun t tt => (local t tt).1)
+  have blk := fock.place_matrix_respects f b W neg (fun t tt => (local t tt).2)
+  set U := fock.pair_places rows cols H Z with hU
+  have eq : U=fock.place_matrix b W := by rw [hU,hb,hW]; rfl
+  rw [←eq,hn] at blk; rw [←eq] at unit
+  have det := (cmat.unitary_inverse_entries (f*b) U unit).1
+  have factor := cmat.det_invariant_blocks (f*b) (fun i => a≤(i%b)%cols) U (by intro i ii j jj pi nj; exact blk i ii j jj (by intro iff; exact nj (iff.mp pi)))
+  have minor : fock.negative_pair_minor f rows cols a H Z≠complex.zero
+    intro zero; unfold fock.negative_pair_minor at zero; rw [←hb,←hU] at zero; rw [factor,zero,complex.zero_mul] at det; exact det rfl
+  have char : fock.pair_character f rows cols et es H Z≠complex.zero
+    unfold fock.pair_character; apply cprod_c.ne_zero; intro t tt; apply complex.mul_ne_zero
+    · exact cpow_int.ne_zero _ (cmat.unitary_inverse_entries rows (H t) (hu t tt)).1 (et t)
+    · exact cpow_int.ne_zero _ (cmat.unitary_inverse_entries cols (Z t) (zu t tt)).1 (es t)
+  unfold fock.compact_multiplier; exact complex.mul_ne_zero _ _ char (complex.conj_ne_zero _ minor)
+
+#axioms cmat.det_invariant_blocks
+#axioms fock.compact_multiplier_ne_zero
+
+-- Evaluate the rotated Gaussian and Schur covectors before multiplying by the compact Weil character.
+-> CartanBlock.rotated_fock_section (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ)
+    (H Z : ℕ → ℕ → ℕ → ℂ) (v : Vec C.weight) (x : ℕ → ℂ) : ℂ :=
+  let z := L.compact_argument a H Z x in complex.mul (C.evaluate (S.covector L.places z) (T.covector L.places z) v) (fock.vacuum (L.places*(L.rows*L.columns)) x)
+
++ CartanBlock.compact_test_multiplier (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ)
+    (H Z : ℕ → ℕ → ℕ → ℂ) (shape : S.variables=L.places*(L.rows*L.columns)) (same : T.variables=S.variables)
+    (hu : ∀ t<L.places, cmat.is_unitary L.rows cmat.id (H t)) (zu : ∀ t<L.places, cmat.is_unitary L.columns cmat.id (Z t))
+    (split : ∀ t<L.places, ∀ i<L.columns, ∀ j<L.columns, ¬(a≤i ↔ a≤j) → Z t i j=complex.zero) (v : Vec C.weight) (x : ℕ → ℂ) :
+    C.compact_weyl_test L S T a et es H Z v x=complex.mul (fock.compact_multiplier L.places L.rows L.columns a et es H Z) (C.rotated_fock_section L S T a H Z v x)
+  unfold fock.compact_multiplier fock.negative_pair_minor CartanBlock.rotated_fock_section FockLetterLayout.compact_argument
+  exact CartanBlock.compact_weyl_value C L S T a et es H Z v x shape same hu zu split
+
++ csum.cancel_common_row_scale (n : ℕ) (phase : ℂ) (nz : phase≠complex.zero) (r s x : ℕ → ℂ) :
+    (csum n (fun k => complex.mul (complex.sub (complex.mul phase (r k)) (complex.mul phase (s k))) (x k))=complex.zero) ↔
+      csum n (fun k => complex.mul (complex.sub (r k) (s k)) (x k))=complex.zero
+  have fact : csum n (fun k => complex.mul (complex.sub (complex.mul phase (r k)) (complex.mul phase (s k))) (x k))=
+      complex.mul phase (csum n (fun k => complex.mul (complex.sub (r k) (s k)) (x k)))
+    rw [←csum.scale_left]; apply csum.congr; intro k kk; ring
+  rw [fact]; constructor
+  · intro zero; by_contra nonzero; exact (complex.mul_ne_zero _ _ nz nonzero) zero
+  · intro zero; rw [zero,complex.mul_zero]
+
+#axioms CartanBlock.compact_test_multiplier
+#axioms csum.cancel_common_row_scale

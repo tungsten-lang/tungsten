@@ -1,4 +1,4 @@
-import modular.cone_constant_sequences
+import rh.cone_constant_sequences
 
 #axioms kz.const
 #axioms kz.embed

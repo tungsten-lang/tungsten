@@ -1,4 +1,4 @@
-import modular.compact_uniform_disc
+import frames.compact_uniform_disc
 
 #axioms ktype.triples
 #axioms ktype.disc

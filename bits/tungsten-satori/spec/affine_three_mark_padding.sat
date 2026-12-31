@@ -1,4 +1,4 @@
-import modular.affine_three_mark_padding
+import rh.affine_three_mark_padding
 
 #axioms rz.step
 #axioms rz.pad

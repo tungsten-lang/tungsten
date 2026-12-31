@@ -1,4 +1,4 @@
-import modular.circle_weight_polynomial
+import frames.circle_weight_polynomial
 
 #axioms ktype.power_mul
 #axioms ktype.weight.poly

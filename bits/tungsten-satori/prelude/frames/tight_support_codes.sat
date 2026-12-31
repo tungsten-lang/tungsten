@@ -1,0 +1,45 @@
+-- One finite code shared by all nonzero terms gives tightness,
+-- independently of the sample weights.
+import frames.tight_family_limit
+import algebra.zeros_cost_and_twisting
+
++ cfam_list.of_codes (P : α → Prop) (K : ℕ) (c : α → ℕ) (bound : ∀ a, P a → c a<K)
+    (inj : ∀ a b, P a → P b → c a=c b → a=b) :
+    ∃ m x, cfam_list P m x ∧ ∀ a, P a → cfs.mem m x a
+  set used := fun i => ∃ a, P a ∧ c a=i with hu
+  set m := sfilter.count used K with hm
+  set ix := sfilter.at used K with hi
+  set x := fun j => choice (fun a => P a ∧ c a=ix j) with hx
+  have data := sfilter.spec used K; simp only [←hm,←hi] at data
+  have read : ∀ j<m, P (x j) ∧ c (x j)=ix j
+    intro j hj; have yes := (data.1 j hj).2.1; rw [hu] at yes; rw [hx]; exact choice.spec _ yes
+  refine ⟨m,x,⟨fun j hj => (read j hj).1,?_⟩,?_⟩
+  · intro i ii j jj ne eq
+    have e := (read i ii).2; rw [eq,(read j jj).2] at e
+    have u := (data.1 j jj).2.2; rw [e,(data.1 i ii).2.2] at u; exact ne u
+  intro a ha
+  have yes : used (c a) := by rw [hu]; use a; exact ⟨ha,rfl⟩
+  obtain ⟨jj,hit⟩ := data.2 (c a) (bound a ha) yes
+  refine ⟨sfilter.count used (c a),jj,?_⟩
+  apply inj _ _ (read _ jj).1 ha; rw [(read _ jj).2,hit]
+
++ cfam_abs.tight.of_codes (P : α → Prop) (F : ℕ → α → ℂ) (K : ℕ) (c : α → ℕ)
+    (bound : ∀ a, P a → (∃ t, F t a≠complex.zero) → c a<K)
+    (inj : ∀ a b, P a → P b → (∃ t, F t a≠complex.zero) → (∃ t, F t b≠complex.zero) → c a=c b → a=b) :
+    cfam_abs.tight P F
+  set Q := fun a => P a ∧ ∃ t, F t a≠complex.zero with hQ
+  have bd : ∀ a, Q a → c a<K := by intro a ha; rw [hQ] at ha; exact bound a ha.1 ha.2
+  have i : ∀ a b, Q a → Q b → c a=c b → a=b
+    intro a b ha hb; rw [hQ] at ha hb; exact inj a b ha.1 hb.1 ha.2 hb.2
+  obtain ⟨m,x,hx,cover⟩ := cfam_list.of_codes Q K c bd i
+  rw [hQ] at hx cover
+  intro ε ep; refine ⟨m,x,⟨fun j hj => (hx.1 j hj).1,hx.2⟩,0,?_⟩
+  intro t ht n y hy
+  have e : (∑ j<n, complex.abs (F t (y j)))=∑ j<n, (0:ℝ)
+    apply sum_congr.real; intro j hj
+    have off : F t (y j)=complex.zero
+      by_contra live
+      have hit : ∃ r, F r (y j)≠complex.zero := ⟨t,live⟩
+      apply (hy.1 j hj).2; apply cover; exact ⟨(hy.1 j hj).1,hit⟩
+    rw [off,complex.abs_zero]
+  rw [e,sum_below.zero.real]; linarith

@@ -1,4 +1,4 @@
-import modular.hua_projected_shears
+import frames.hua_projected_shears
 
 #axioms hua.project.readable
 #axioms hua.project.mem

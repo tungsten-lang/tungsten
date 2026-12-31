@@ -1,4 +1,4 @@
-import modular.finite_box_products
+import frames.finite_box_products
 
 #axioms hua.digit.bound
 #axioms hua.digit.product

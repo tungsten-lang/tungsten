@@ -1,4 +1,4 @@
-import modular.orbit_kernel_covariance
+import frames.orbit_kernel_covariance
 
 #axioms amp.shift_term.iff
 #axioms amp.shift_term.pull

@@ -1,0 +1,43 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The pullback acts on unrestricted sections. Compare the
+-- two spans inside the pulled-back bundle at an extra fixed
+-- point. Rank equality there gives the required inclusion.
+import rh.affine_unmarked_rank
+
+-> ez.cover (P : JetGeometry σ η) (E : SectionFamily τ η) (n q : ℕ) (f : τ → τ) : Prop :=
+  (∀ s, s≤n → ez.ramifies P.A s q) ∧
+  (∀ d U, ez.small P (d+1) U → ∃ V, ez.mapped P q U V) ∧
+  (∀ x, E.rank (f x)=E.rank x) ∧
+  ∀ x d y, P.mem (E.sec x (d+1)) y → P.mem (E.sec (f x) (d*q+1)) (ez.subst P.A q y)
+
++ ez.enclose (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (C : SectionChart α σ) (K : ResidueCone α) (X : ℕ → α)
+    (c : ℝ) (L : ℕ → ℕ) (n : ℕ) (h : ez.valid P C K X c L n)
+    (q : ℕ) (p : 0<q) (f : τ → τ) (g : ez.cover P E n q f) (d : ℕ) :
+    E.le (f (ez.span P E (ez.rows C X c c) L n E.top d))
+      (ez.span P E (ez.rows C X c ((q:ℝ)*c)) (cz.multiply L q) n E.top (d*q))
+  have t := ez.coarse_list P C K X c L n h
+  have u := ez.fine_list P C K X c L n h q p
+  set Z := ez.rows C X c c with eq
+  set Y := ez.rows C X c ((q:ℝ)*c) with ey
+  set M := cz.multiply L q with em
+  set x := ez.span P E Z L n E.top d with ex
+  have l : ez.small P (d+1) (ez.D P E Z L E.top n (d+1)) := ez.fit P E b.1 Z L n t E.top (d+1)
+  obtain ⟨V,w⟩ := g.2.1 d _ l
+  have a : P.B.le V (ez.D P E Y M (f x) n (d*q+1))
+    rw [ez.intersection P E b.1 Y M n u]
+    apply (b.1.1.1.2.2.1 _ _).mpr;intro y z
+    obtain ⟨v,j,k⟩ := (w y).mp z
+    rw [←k,ez.meet P b.1.1.1]
+    constructor
+    · apply g.2.2.2 x d v
+      rw [ex];exact (b.1.1.1.2.2.1 _ _).mp (ez.gc P E b.1 _ _ l) v j
+    rw [ey,em];rw [eq] at j
+    exact ez.transport P E b.1 C K X c L n h q p (by intro s m;exact g.1 s (by omega)) d v j
+  have e := dz.image_le P.B b.1.1.1.2.1 _ _ (ez.O P n 1 (d*q+1)) a
+  rw [←ez.preserved P E r b d _ l n q p (g.1 n (by omega)) V w] at e
+  rw [ez.unmarked P E b.1 Z L n t,ez.unmarked P E b.1 Y M n u,←ex] at e
+  have j := ez.parts P E b.1 Y M n u (f x) (d*q)
+  have m := b.1.2.1.2.2.2.1 _ _ j.1
+  have z := m.2 (by linarith [m.1,g.2.2.1 x])
+  rw [←z];exact j.2

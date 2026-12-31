@@ -1,4 +1,4 @@
-import modular.graded_link_comparison
+import cm.graded_link_comparison
 
 #axioms cuwa.matrix_graph.equal
 #axioms cuwa.rotate.equal

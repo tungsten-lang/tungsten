@@ -1,0 +1,28 @@
+-- Pulling a point back by A moves each primal column by A on the right.
+import frames.graded_sample_box
+import algebra.embedded_adjoints
+
++ cuwa.sample_move (n : ℕ) (B A Y Z : ℕ → ℕ → ℂ)
+    (y : cmat.det n Y≠complex.zero) (z : cmat.det n Z≠complex.zero)
+    (act : cmat.eq_on n (cmat.mul n A Z) Y) :
+    cmat.eq_on n (cmat.mul n B (cmat.inv n Z)) (cmat.mul n (cmat.mul n B (cmat.inv n Y)) A)
+  have iz : cmat.eq_on n (cmat.mul n (cmat.inv n Z) Z) cmat.id := cmat.inv_mul_eq_id n Z z
+  have iy : cmat.eq_on n (cmat.mul n (cmat.inv n Y) Y) cmat.id := cmat.inv_mul_eq_id n Y y
+  have change := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (cmat.mul n B (cmat.inv n Y))) act
+  have eq : ∀ i<n, ∀ j<n, cmat.mul n (cmat.mul n B (cmat.inv n Z)) Z i j=
+      cmat.mul n (cmat.mul n (cmat.mul n B (cmat.inv n Y)) A) Z i j
+    intro i hi j hj
+    rw [cmat.cancel_right_entries n _ _ _ iz i j hj,cmat.mul_assoc,change i hi j hj,cmat.cancel_right_entries n _ _ _ iy i j hj]
+  intro i hi j hj; exact cmat.mul_cancel_regular n _ _ Z z eq i hi j hj
+
++ cuwa.sample_box.overlap (n b p : ℕ) (room : b+p≤n) (B H J A Y Z : ℕ → ℕ → ℂ) (R : ℝ)
+    (reg : cmat.det n B≠complex.zero) (sig : cmat.is_unitary n cmat.id J)
+    (gram : cmat.eq_on n (cmat.pull_metric n B J) H)
+    (y : cmat.det n Y≠complex.zero) (unit : cmat.is_unitary n H Y)
+    (z : cmat.det n Z≠complex.zero) (act : cmat.eq_on n (cmat.mul n A Z) Y)
+    (box : cuwa.sample_box n b p B R Y) (other : cuwa.sample_box n b p B R Z) :
+    cuwa.frame_overlap n b p H A R
+  refine ⟨cmat.mul n B (cmat.inv n Y),cuwa.sample_box.frame n b p room B H J Y R reg sig gram y unit box,?_⟩
+  intro i hi
+  apply cmat.column_ball.congr n _ _ (b+i) R (other.1 i hi)
+  intro t ht; exact cuwa.sample_move n B A Y Z y z act t ht (b+i) (by omega)

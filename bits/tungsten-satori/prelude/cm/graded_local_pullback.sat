@@ -1,0 +1,28 @@
+-- An integral output in a unimodular correspondence gives an
+-- integral input, in the possibly different input class.
+import cm.graded_chart_local_columns
+import cm.finite_unipotent_transport
+
++ cmat.is_val_int.apply (w : ℂ → ℝ) (fw : cfin_place w) (n : ℕ) (K : ℕ → ℕ → ℂ)
+    (k : cmat.is_val_int w n K) (x : ℕ → ℂ) (a : ∀ i<n, w (x i)≤1) :
+    ∀ i<n, w (cmat.apply n K x i)≤1
+  obtain ⟨p,pw⟩ := fw
+  intro i hi; unfold cmat.apply; apply cpadic_place.csum_le p w pw n _ 1 (by linarith)
+  intro j hj; rw [cpadic_place.mul p w pw]
+  have h := mul_le_mul.real _ _ _ _ (k i hi j hj) (a j hj) (cpadic_place.nonneg p w pw _) (by linarith)
+  linarith [h]
+
++ cuwa.position.pull (w : ℂ → ℝ) (fw : cfin_place w) (n : ℕ)
+    (A X J T : ℕ → ℕ → ℂ) (inv : cmat.eq_on n (cmat.mul n J T) cmat.id)
+    (gl : cmat.is_val_gl w n (cuwa.position n X T A)) (x : ℕ → ℂ)
+    (out : ∀ i<n, w (cmat.apply n X (cmat.apply n A x) i)≤1) :
+    ∀ i<n, w (cmat.apply n J x i)≤1
+  have left := cmat.right_inverse_of_left n T J inv
+  obtain ⟨_,R,ri,_,rev⟩ := gl
+  have a : ∀ i<n, w (cmat.apply n (cuwa.position n X T A) (cmat.apply n J x) i)≤1
+    intro i hi; unfold cuwa.position; rw [cmat.apply_mul_rect]
+    have e : ∀ t<n, cmat.apply n T (cmat.apply n J x) t=x t
+      intro t ht; exact cmat.apply.undo n T J left x t ht
+    rw [cmat.apply.agree n _ _ x e i,cmat.apply_mul_rect]; exact out i hi
+  intro i hi; rw [←cmat.apply.undo n R _ rev (cmat.apply n J x) i hi]
+  exact cmat.is_val_int.apply w fw n R ri _ a i hi

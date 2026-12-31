@@ -1,4 +1,4 @@
-import modular.scalar_high_digits
+import rh.scalar_high_digits
 
 #axioms wx.blocks
 #axioms wx.whole

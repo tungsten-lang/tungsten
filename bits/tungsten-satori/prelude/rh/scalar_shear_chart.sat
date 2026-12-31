@@ -1,0 +1,53 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- For W = (I,T-Q) the chart b-i sends the first coordinate
+-- to I+(b-i)(T-Q). Specify the chart by signed values, with
+-- no bound on the size or deficit of its first coordinate.
+import rh.scalar_digit_stage
+
+-> vx.chart (q i : ℕ) (I T D : FiniteDraw ℕ) : Prop :=
+  D.size=I.size*T.size ∧ ∀ n<D.size,
+    ((D.run n):ℤ)=((I.run (n/T.size)):ℤ)+(((q^3:ℕ):ℤ)-(i:ℤ))*
+      (((T.run (n%T.size)):ℤ)-((I.run (n/T.size)/q^3:ℕ):ℤ))
+
+-> vx.factor (B : ScalarStage α β γ δ ε) (j : ℕ) (I T : FiniteDraw ℕ) (z : β) : Prop :=
+  ∃ P Q s, nf.proj B.V P ∧ nf.short B.V Q ∧ (B.V.len (Q (B.V.join (P z) s)))^2=0 ∧
+    B.accept (j+1) I (P z) ∧ B.accept j T (Q (B.V.join z s))
+
+-> vx.geometry (B : ScalarStage α β γ δ ε) (j q d : ℕ) (I T : FiniteDraw ℕ)
+    (A : TaylorStage α β γ δ ε) (C : DigitProbe α β γ) : Prop :=
+  A.Q.U=B.V ∧ (A.P.U.len A.v)^2=B.mass (j+1)+B.mass j ∧
+  (∀ z, tx.along A.S A.v z → vx.factor B j I T z) ∧
+  vx.regular C ∧ C.V=B.V ∧ (C.U.len C.v)^2=B.mass j ∧
+  ∃ t Δ x, vx.curve A q t Δ (d:ℝ) x ∧
+    ∀ i<q^2, ∀ D, vx.chart q i I T D →
+      (∀ y, B.accept (j+1) D y → B.accept (j+1) D (vx.join C y)) ∧
+      ∀ z, B.accept (j+1) D z → tx.along C.S C.v z → tx.along A.S (x i) (B.V.scale t z)
+
++ vx.pair (B : ScalarStage α β γ δ ε) (j : ℕ) (I T : FiniteDraw ℕ) (z : β)
+    (h : tx.space B.V) (f : vx.factor B j I T z) (a b : ℝ)
+    (l : vx.uniform B (j+1) I a) (r : vx.uniform B j T b) :
+    B.mass (j+1)+B.mass j≤(B.V.len z)^2+(a+b)
+  obtain ⟨P,Q,s,p,q,v,g,k⟩ := f
+  have w := nf.loss B.V h.1 P Q p q z s (Q (B.V.join z s)) rfl v
+  linarith [l _ g,r _ k]
+
++ vx.choose (B : ScalarStage α β γ δ ε) (j q d : ℕ) (I T : FiniteDraw ℕ)
+    (A : TaylorStage α β γ δ ε) (C : DigitProbe α β γ) (h : tx.space B.V)
+    (g : vx.geometry B j q d I T A C) (hq : 0<q) (a b : ℝ) (n : 0≤a+b)
+    (l : vx.uniform B (j+1) I a) (r : vx.uniform B j T b) :
+    ∃ i, i<q^2 ∧ vx.uniform B (j+1) (I.mix T (vx.digit q i)) (a+b+(d:ℝ)/(q:ℝ))
+  obtain ⟨v,m,f,reg,u,k,t,Δ,x,c,chart⟩ := g
+  have near : vx.near (vx.probe A) (a+b)
+    intro z hz
+    change (A.P.U.len A.v)^2≤(A.Q.U.len z)^2+(a+b)
+    rw [m,v];exact vx.pair B j I T z h (f z hz) a b l r
+  obtain ⟨i,hi,w⟩ := vx.shear A q t Δ _ _ x c hq (cast_nonneg.real d) n near
+  have eq : vx.chart q i I T (I.mix T (vx.digit q i))
+    refine ⟨rfl,?_⟩;intro n hn
+    exact vx.identity q i (I.run (n/T.size)) (T.run (n%T.size)) hq hi
+  obtain ⟨add,both⟩ := chart i hi _ eq
+  refine ⟨i,hi,?_⟩;intro y hy
+  have along := both _ (add y hy) (reg.2.2.2.2.2 y)
+  rw [v,m] at w
+  have len := vx.length C reg y;rw [u,k] at len
+  linarith [w _ along]

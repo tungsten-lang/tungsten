@@ -1,4 +1,4 @@
-import modular.affine_section_conditions
+import rh.affine_section_conditions
 
 #axioms ez.succ
 #axioms ez.conditions

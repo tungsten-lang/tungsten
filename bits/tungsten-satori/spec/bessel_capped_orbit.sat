@@ -1,4 +1,4 @@
-import modular.bessel_capped_orbit
+import frames.bessel_capped_orbit
 
 #axioms bframe.orbit.relation
 #axioms bframe.ambient.capped

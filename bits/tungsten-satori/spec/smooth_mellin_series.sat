@@ -1,4 +1,4 @@
-import modular.smooth_mellin_series
+import rh.smooth_mellin_series
 
 #axioms pcount.large_base
 #axioms pcount.trunc_error

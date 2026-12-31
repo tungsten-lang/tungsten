@@ -1,4 +1,4 @@
-import modular.family_preferred_representative
+import frames.family_preferred_representative
 
 #axioms choice.restricted
 #axioms cfam_class.preferred.hit

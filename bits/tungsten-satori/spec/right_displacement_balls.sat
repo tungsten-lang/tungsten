@@ -1,4 +1,4 @@
-import modular.right_displacement_balls
+import frames.right_displacement_balls
 
 #axioms cmat.rball.mono
 #axioms cmat.rstep.map

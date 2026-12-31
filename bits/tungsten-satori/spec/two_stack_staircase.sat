@@ -1,4 +1,4 @@
-import modular.two_stack_staircase
+import rh.two_stack_staircase
 
 #axioms stair.row.bound
 #axioms stair.row.step

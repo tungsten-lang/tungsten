@@ -1,4 +1,4 @@
-import modular.integer_noise_recombination
+import rh.integer_noise_recombination
 
 #axioms ix.recombine
 #axioms ix.choose

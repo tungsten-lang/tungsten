@@ -1,0 +1,57 @@
+-- One normalized side length for a finite family of physical scales.
+import frames.hua_tile_volume
+import frames.hua_tiled_separation
+
++ hua.small_side.row (p : ℕ) (s : ℕ → ℝ) (pos : ∀ j<p, 0<s j) :
+    ∃ r, 0<r ∧ ∀ j<p, r≤s j
+  induction p with p ih
+  · use (1:ℝ); constructor
+    · linarith
+    intro j hj; omega
+  obtain ⟨r,rp,h⟩ := ih (by intro j hj; exact pos j (by omega))
+  by_cases a : r≤s p
+  · refine ⟨r,rp,?_⟩; intro j hj
+    by_cases e : j=p
+    · rw [e]; exact a
+    exact h j (by omega)
+  refine ⟨s p,pos p (by omega),?_⟩; intro j hj
+  by_cases e : j=p
+  · rw [e]; linarith
+  linarith [h j (by omega)]
+
++ hua.small_side (p f : ℕ) (s : ℕ → ℕ → ℝ) (pos : ∀ i<f, ∀ j<p, 0<s i j) :
+    ∃ r, 0<r ∧ ∀ i<f, ∀ j<p, r≤s i j
+  induction f with f ih
+  · use (1:ℝ); constructor
+    · linarith
+    intro i hi; omega
+  obtain ⟨r,rp,h⟩ := ih (by intro i hi; exact pos i (by omega))
+  obtain ⟨t,tp,g⟩ := hua.small_side.row p (s f) (pos f (by omega))
+  by_cases a : r≤t
+  · refine ⟨r,rp,?_⟩; intro i hi j hj
+    by_cases e : i=f
+    · rw [e]; linarith [g j hj]
+    exact h i (by omega) j hj
+  refine ⟨t,tp,?_⟩; intro i hi j hj
+  by_cases e : i=f
+  · rw [e]; exact g j hj
+  linarith [h i (by omega) j hj]
+
++ hua.tiles.choose (p f : ℕ) (s : ℕ → ℕ → ℝ) (pos : ∀ i<f, ∀ j<p, 0<s i j)
+    (W : ℝ) (w : 0<W) :
+    ∃ R : ℝ, ∃ Q : ℕ → ℕ → ℕ, 0<R ∧ (∀ i<f, ∀ j<p, 0<Q i j) ∧ (∀ i<f, ∀ j<p, s i j*W≤(Q i j:ℝ)*R) ∧
+      (∀ i<f, ∀ j<p, (Q i j:ℝ)*(R/s i j)≤2*W)
+  obtain ⟨r,rp,a⟩ := hua.small_side p f s pos
+  set R := r*W with eq
+  have t : 0<R := by rw [eq]; exact mul_pos.real _ _ rp w
+  use R; use (fun i j => nat_floor (s i j*W/R)+1)
+  refine ⟨t,?_,?_,?_⟩
+  · intro i hi j hj; omega
+  · intro i hi j hj
+    have z := hua.cell.floor R (s i j*W) t (le_of_lt.real _ _ (mul_pos.real _ _ (pos i hi j hj) w))
+    rw [cast_succ.real]; nlinarith [z.2]
+  intro i hi j hj
+  have v := (hua.cell.floor R (s i j*W) t (le_of_lt.real _ _ (mul_pos.real _ _ (pos i hi j hj) w))).1
+  have g : R≤s i j*W := by rw [eq]; exact mul_le_mul_of_nonneg_right.real _ _ _ (a i hi j hj) (by linarith)
+  rw [cast_succ.real,←mul_div_assoc.real,div_le_iff.real _ _ _ (pos i hi j hj)]
+  nlinarith

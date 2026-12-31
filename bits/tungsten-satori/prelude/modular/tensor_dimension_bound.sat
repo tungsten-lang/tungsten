@@ -1,8 +1,0 @@
--- Use a common power bound on all factors of a tensor dimension.
-import modular.tensor_dimension_power
-
-+ fg.pi_card.uniform (n : ℕ) (d : ℕ → ℕ) (B : ℝ) (a : ℕ) (h : ∀ i<n, (d i : ℝ)≤B^a) :
-    (fg.pi_card d n : ℝ)≤B^(a*n)
-  have l := real_prod.le_of_le n (fun i => (d i : ℝ)) (fun i => B^a) (by intro i hi; exact cast_nonneg.real (d i)) h
-  rw [←real_prod.cast_nat_prod n d,fg.pi_card.nat_prod,real_prod.const_eq_pow,←pow_mul.real] at l
-  exact l

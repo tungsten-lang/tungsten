@@ -1,4 +1,4 @@
-import modular.affine_substituted_spans
+import rh.affine_substituted_spans
 
 #axioms hz.rank
 #axioms hz.sections

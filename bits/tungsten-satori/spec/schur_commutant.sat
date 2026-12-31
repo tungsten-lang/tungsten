@@ -1,4 +1,4 @@
-import modular.schur_commutant
+import cm.schur_commutant
 
 #axioms cmat.in_basis.intertwines
 #axioms cmat.in_basis.commute

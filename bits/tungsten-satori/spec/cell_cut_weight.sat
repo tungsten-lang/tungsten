@@ -1,4 +1,4 @@
-import modular.cell_cut_weight
+import frames.cell_cut_weight
 
 #axioms amp.cut_weight.large
 #axioms amp.cut_weight.pay

@@ -1,0 +1,35 @@
+-- Finite pointwise identities reduce a comparison of quadratures
+-- to a finite set of changes of variables, one per chart transition.
+import frames.weighted_chart_rule
+
++ AmpRule.sum.split_list (R : AmpRule β) (C : β → Prop) (pos : R.positive C)
+    (F : β → ℂ) (n : ℕ) (f : ℕ → β → ℂ)
+    (eq : ∀ y, C y → F y=csum n (fun a => f a y)) :
+    R.sum F=csum n (fun a => R.sum (f a))
+  unfold AmpRule.sum
+  rw [csum.swap n R.size (fun a j => complex.mul (R.weight j) (f a (R.point j)))]
+  apply csum.congr; intro j hj; rw [eq _ (pos.2 j hj).1,csum.scale_left]
+
++ AmpRule.sum.transfer (S : ℕ → AmpRule β) (C : β → Prop) (pos : ∀ t, (S t).positive C)
+    (n : ℕ) (k : ℕ → ℕ) (F : ℕ → β → ℂ) (G : β → ℂ)
+    (f g : ℕ → ℕ → β → ℂ)
+    (left : ∀ i<n, ∀ y, C y → F i y=csum (k i) (fun a => f i a y))
+    (right : ∀ y, C y → csum n (fun i => csum (k i) (fun a => g i a y))=G y)
+    (along : ∀ i<n, ∀ a<k i, ctends_to (fun t => complex.sub ((S t).sum (f i a)) ((S t).sum (g i a))) complex.zero) :
+    ctends_to (fun t => complex.sub (csum n (fun i => (S t).sum (F i))) ((S t).sum G)) complex.zero
+  set H := fun i y => csum (k i) (fun a => g i a y) with hH
+  have b : ∀ t, (S t).sum G=csum n (fun i => (S t).sum (H i))
+    intro t; apply AmpRule.sum.split_list (S t) C (pos t) G n H
+    intro y hy; rw [hH,right y hy]
+  have e : (fun t => complex.sub (csum n (fun i => (S t).sum (F i))) ((S t).sum G))=
+      (fun t => complex.sub (csum n (fun i => (S t).sum (F i))) (csum n (fun i => (S t).sum (H i))))
+    funext t; rw [b]
+  rw [e]
+  apply ctends_to.csum_difference n (fun t i => (S t).sum (F i)) (fun t i => (S t).sum (H i))
+  intro i hi
+  have d := ctends_to.csum_difference (k i) (fun t a => (S t).sum (f i a)) (fun t a => (S t).sum (g i a)) (along i hi)
+  have eq : (fun t => complex.sub ((S t).sum (F i)) ((S t).sum (H i)))=
+      (fun t => complex.sub (csum (k i) (fun a => (S t).sum (f i a))) (csum (k i) (fun a => (S t).sum (g i a))))
+    funext t
+    rw [AmpRule.sum.split_list (S t) C (pos t) (F i) (k i) (f i) (left i hi),AmpRule.sum.split_list (S t) C (pos t) (H i) (k i) (g i) (by intro y hy; rw [hH])]
+  rw [eq]; exact d

@@ -1,4 +1,4 @@
-import modular.gaussian_ladder_sample
+import rh.gaussian_ladder_sample
 
 #axioms gi.sheet.depth
 #axioms gi.ladder.sheets

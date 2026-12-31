@@ -1,4 +1,4 @@
-import modular.finite_uniform_scalar
+import frames.finite_uniform_scalar
 
 #axioms cwct.uniform.entry
 #axioms cwct.uniform.blocks

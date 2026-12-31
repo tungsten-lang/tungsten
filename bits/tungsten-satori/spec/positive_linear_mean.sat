@@ -1,4 +1,4 @@
-import modular.positive_linear_mean
+import frames.positive_linear_mean
 
 #axioms ltest.controlled.re_nonneg
 #axioms ltest.controlled.re_eq

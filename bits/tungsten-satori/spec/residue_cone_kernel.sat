@@ -1,4 +1,4 @@
-import modular.residue_cone_kernel
+import rh.residue_cone_kernel
 
 #axioms rc.kernel
 #axioms rc.reduction

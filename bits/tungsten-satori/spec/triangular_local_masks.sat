@@ -1,4 +1,4 @@
-import modular.triangular_local_masks
+import cm.triangular_local_masks
 
 #axioms dsnear.upper.of_mask
 #axioms dsnear.upper.left

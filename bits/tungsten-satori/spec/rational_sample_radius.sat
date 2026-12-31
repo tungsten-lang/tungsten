@@ -1,4 +1,4 @@
-import modular.rational_sample_radius
+import frames.rational_sample_radius
 
 #axioms cmat.radius.quotient
 #axioms ctp.emb.bound_all

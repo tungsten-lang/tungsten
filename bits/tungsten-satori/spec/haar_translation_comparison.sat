@@ -1,4 +1,4 @@
-import modular.haar_translation_comparison
+import frames.haar_translation_comparison
 
 #axioms packing.transport.with_floor
 #axioms packing.windowed.weighted

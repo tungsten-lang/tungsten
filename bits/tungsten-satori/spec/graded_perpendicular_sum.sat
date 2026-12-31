@@ -1,4 +1,4 @@
-import modular.graded_perpendicular_sum
+import cm.graded_perpendicular_sum
 
 #axioms cuwa.unscaled_disc.perp
 #axioms cuwa.head_mass.perp

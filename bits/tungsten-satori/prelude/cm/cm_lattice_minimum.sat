@@ -1,0 +1,50 @@
+-- A nonzero integral vector cannot have all its conjugates
+-- small. The Hermitian square is a nonzero algebraic integer.
+import cm.cm_lattice_scalar_codes
+import cm.cm_cayley_bounds
+
++ csbe.lat.minimum (d N b : ℕ) (F : ctp.field_ok d N) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (ok : cwct.ok d N b X) (v : ℕ → ℂ) (R : ℝ) (a : ∀ i<b, cm_field d N (v i)) (l : csbe.lat b X v)
+    (nz : ∃ i<b, v i≠complex.zero) (small : ∀ i<b, cscb.small d N R (v i)) :
+    1≤(b:ℝ)*(R*R)
+  obtain ⟨i,hi,ne⟩ := nz
+  have L := cm_field.ccm_lattice_basis d N F.prime F.d4 F.N1_pos F.not_dvd
+  have int : cnf_int (cm_field d N) (csbe.hp b v v)
+    refine ⟨csbe.hp_mem d N b F v v a a,?_⟩
+    intro p w pw; exact csbe.hp_int b (by omega) X ok.1 v v l l w ⟨p,pw⟩
+  have ge := ccm_norm.ge_one _ _ _ _ _ _ L _ int (csbe.hp_self_ne b v i hi ne)
+  have bd := csbe.hp_small d N b F v v R R (fun k hk => ⟨a k hk,small k hk⟩) small
+  have le := ccm_norm.uniform_le N (zmod.is_unit N) (cm_gal_aut d N) (csbe.hp b v v) ((b:ℝ)*(R*R)) bd
+  have pos : 1≤ccm_count N (zmod.is_unit N) := euler_totient.pos N F.N1_pos
+  apply pow_le_pow_cancel.real 1 _ (2*ccm_count N (zmod.is_unit N)) (by omega) (mul_nonneg.real (b:ℝ) (R*R) (cast_nonneg.real b) (by nlinarith))
+  rw [one_pow.real]; exact le_trans.real _ _ _ ge le
+
++ csbe.dq.small (d N b Q : ℕ) (F : ctp.field_ok d N) (hQ : 1≤Q) (u v : ℕ → ℂ)
+    (R S : ℝ) (su : ∀ i<b, cscb.small d N R (u i)) (sv : ∀ i<b, cscb.small d N R (v i))
+    (size : R+R≤S*(Q:ℝ)) : ∀ i<b, cscb.small d N S (csbe.dq Q u v i)
+  intro i hi
+  exact csbe.scale_small d N F Q hQ (R+R) S _ (cscb.small.add_sub d N R R _ _ F (su i hi) (sv i hi)).2 size
+
++ csbe.lat.separate (d N b Q : ℕ) (F : ctp.field_ok d N) (hQ : 1≤Q)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ok : cwct.ok d N b X) (u v : ℕ → ℂ)
+    (a : ∀ i<b, cm_field d N (u i)) (c : ∀ i<b, cm_field d N (v i))
+    (R : ℝ) (su : ∀ i<b, cscb.small d N R (u i)) (sv : ∀ i<b, cscb.small d N R (v i))
+    (size : (R+R)*((b:ℝ)+1)≤(Q:ℝ)) (lat : csbe.lat b X (csbe.dq Q u v)) :
+    ∀ i<b, u i=v i
+  have nn := cast_nonneg.real b
+  have pos : 0<(b:ℝ)+1 := by linarith
+  set S := 1/((b:ℝ)+1) with hS
+  have eq : S*((b:ℝ)+1)=1 := by rw [hS,mul_div_cancel.real _ _ (by linarith)]
+  have p : 0<S := by by_contra bad; nlinarith
+  have cut : R+R≤S*(Q:ℝ)
+    have a := mul_le_mul_of_nonneg_left.real _ _ S size (by linarith)
+    have e : S*((R+R)*((b:ℝ)+1))=S*((b:ℝ)+1)*(R+R) := by ring
+    rw [e,eq,one_mul.real] at a; exact a
+  have sm := csbe.dq.small d N b Q F hQ u v R S su sv cut
+  have nf := cm_field.cnf d N F.prime F.d4 F.N1_pos F.not_dvd
+  have mem := csbe.dq.mem _ nf.1 b Q hQ u v a c
+  intro i hi; by_contra ne
+  have h := csbe.lat.minimum d N b F X ok _ S mem lat ⟨i,hi,csbe.dq_ne Q hQ u v i ne⟩ sm
+  have le : S≤1 := by nlinarith
+  have e : S*((b:ℝ)+1)*S=S := by rw [eq,one_mul.real]
+  nlinarith

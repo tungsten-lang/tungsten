@@ -1,4 +1,4 @@
-import modular.finite_theta_mean
+import cm.finite_theta_mean
 
 #axioms cwfc.fin_charted
 #axioms finlim.theta_additive

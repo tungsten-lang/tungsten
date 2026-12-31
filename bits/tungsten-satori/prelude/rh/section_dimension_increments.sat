@@ -1,0 +1,33 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- If k r minus the dimension converges, adding one
+-- coefficient increases the dimension by r in the limit.
+import rh.section_jet_slope
+
+-> cz.deficit (r : ℝ) (d : ℕ → ℝ) (k : ℕ) : ℝ := (k:ℝ)*r-d k
+
++ cz.increment (r x : ℝ) (d : ℕ → ℝ) (a : cz.limit (cz.deficit r d) x) :
+    cz.limit (fun k => d (k+1)-d k) r
+  intro e p;obtain ⟨N,n⟩ := a (e/2) (by linarith)
+  refine ⟨N,?_⟩;intro k l
+  obtain ⟨y,z⟩ := n k l
+  obtain ⟨b,c⟩ := n (k+1) (by omega)
+  unfold cz.deficit at y;unfold cz.deficit at z;unfold cz.deficit at b;unfold cz.deficit at c
+  rw [cast_add.real,cast_one.real] at b
+  rw [cast_add.real,cast_one.real] at c
+  constructor <;> linarith
+
++ cz.charge_limit (f : ℕ → ℝ) (x : ℝ) (R : ℕ) (a : cz.limit f x) :
+    cz.limit (fun k => -((R:ℝ)*f k)) (-((R:ℝ)*x))
+  intro e p
+  have t : 0<(R:ℝ)+1 := by linarith [cast_nonneg.real R]
+  have d := div_pos.real e _ p t
+  obtain ⟨N,s⟩ := a _ d
+  refine ⟨N,?_⟩;intro k b
+  obtain ⟨u,v⟩ := s k b
+  have z : ((R:ℝ)+1)*(e/((R:ℝ)+1))=e := by field_simp <;> linarith
+  constructor <;> nlinarith [cast_nonneg.real R]
+
++ cz.congr (f g : ℕ → ℝ) (x : ℝ) (h : cz.limit f x)
+    (e : ∀ k, g k=f k) : cz.limit g x
+  have eq : g=f := by funext k;exact e k
+  rw [eq];exact h

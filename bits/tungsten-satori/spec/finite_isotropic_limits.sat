@@ -1,4 +1,4 @@
-import modular.finite_isotropic_limits
+import cm.finite_isotropic_limits
 
 #axioms finlim.small
 #axioms finlim.phase_small

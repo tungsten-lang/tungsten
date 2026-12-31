@@ -1,4 +1,4 @@
-import modular.graded_matrix_layers
+import cm.graded_matrix_layers
 
 #axioms cuwa.layer.left
 #axioms cuwa.layer.right

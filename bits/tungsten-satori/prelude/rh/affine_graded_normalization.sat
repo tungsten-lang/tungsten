@@ -1,0 +1,48 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Solve the scalar equations at mark 1. On a component of
+-- grade j the two powers of differences now act by their
+-- ratios between the observer and mark 1.
+import rh.affine_graded_products
+
+-> rz.coeff (A : AffineLine σ) (q r : ℕ) (f : ℕ → σ) (i : ℕ) : σ :=
+  choice (fun v => rz.weight A 1 (i*q) ((r-i)*q) v=f i)
+
+-> rz.action (A : AffineLine σ) (q r : ℕ) (f : ℕ → σ) : σ :=
+  rz.twist A 3 q r (rz.coeff A q r f) (r+1)
+
++ rz.divisible (M : JetGeometry σ η) (b : ez.scalars M) (s : ℕ) (u : 1≠s)
+    (n : ℕ) : ∀ v, ∃ y, hz.iter (ez.delta M.A 1 s) n y=v
+  induction n with v n ih v
+  · exact ⟨v,hz.start _ _⟩
+  obtain ⟨z,q⟩ := b.1 1 s u v
+  obtain ⟨y,t⟩ := ih z
+  refine ⟨y,?_⟩;rw [succ_eq_add_one.nat,hz.next,t,q]
+
++ rz.normalize (M : JetGeometry σ η) (b : ez.scalars M) (q r : ℕ) (f : ℕ → σ) (i : ℕ) :
+    rz.weight M.A 1 (i*q) ((r-i)*q) (rz.coeff M.A q r f i)=f i
+  unfold rz.coeff;apply choice.spec (fun v => rz.weight M.A 1 (i*q) ((r-i)*q) v=f i)
+  obtain ⟨z,t⟩ := rz.divisible M b 2 (by omega) ((r-i)*q) (f i)
+  obtain ⟨y,u⟩ := rz.divisible M b 0 (by omega) (i*q) z
+  refine ⟨y,?_⟩;unfold rz.weight;rw [u,t]
+
++ rz.one (M : JetGeometry σ η) (b : ez.scalars M) (q r : ℕ) (f : ℕ → σ) (N : ℕ) :
+    rz.twist M.A 1 q r (rz.coeff M.A q r f) N=rz.sum M.A.J f N
+  have e : (fun i => rz.weight M.A 1 (i*q) ((r-i)*q) (rz.coeff M.A q r f i))=f
+    funext i;exact rz.normalize M b q r f i
+  unfold rz.twist;rw [e]
+
++ rz.scaled (M : JetGeometry σ η) (C : SectionChart α σ) (j : ez.stable M C)
+    (s : ℕ) (u : 1≠s) (z : α) (t : ℝ) (n : ℕ) (v : σ) :
+    C.H z t (hz.iter (ez.delta M.A 1 s) n v) ↔ C.H z t v
+  induction n with n ih
+  · rw [hz.start]
+  rw [succ_eq_add_one.nat,hz.next,j.2.2 1 s u,ih]
+
++ rz.preserve (M : JetGeometry σ η) (C : SectionChart α σ) (b : ez.scalars M)
+    (j : ez.stable M C) (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (q r : ℕ) (f : ℕ → σ)
+    (g : rz.grades C X c L q r f) : rz.grades C X c L q r (rz.coeff M.A q r f)
+  intro i hi
+  have e : ∀ z t, C.H z t (rz.coeff M.A q r f i) ↔ C.H z t (f i)
+    intro z t;rw [←rz.normalize M b q r f i]
+    unfold rz.weight;rw [rz.scaled M C j 2 (by omega),rz.scaled M C j 0 (by omega)]
+  rw [e,e];exact g i hi

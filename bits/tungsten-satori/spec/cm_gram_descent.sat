@@ -1,4 +1,4 @@
-import modular.cm_gram_descent
+import cm.cm_gram_descent
 #axioms cm_gram.star
 #axioms cm_gram.norm_small
 #axioms cm_gram.optimal.exists

@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Inversion follows from the two-coordinate calculation.
+-- Only the finite translations require matched off-mark samples.
+import rh.taylor_profile_action
+
+-> oz.frames (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α) : Prop :=
+  nz.initial A.P (q^2) ∧ tx.problem A.Q (q^2) ∧ vx.regular (vx.probe A) ∧
+  tx.action A.S A.P A.Q (q^2) A.F ∧ 0<A.d ∧
+  (wx.interlace (wx.row p u a (j+1)) (wx.row p u a j) →
+    ∃ T, yx.distinct T ∧ oz.triple A.P T A.w ∧ A.P.U.len (A.P.fibre A.w)≤A.P.B.len A.w ∧
+      A.P.X.contact T.lo (A.P.U.scale A.P.N (A.P.U.scale a A.v)) A.w≤
+        A.P.U.inner (A.P.fibre A.w) (A.P.U.scale A.P.N (A.P.U.scale a A.v)) ∧
+      (∃ F : α → ℝ → σ → σ → Prop, ∃ W add H R, oz.profile A.P.U T A.v p u j a A.P.N A.d F W add H R) ∧
+      ∀ i<q^2, oz.moving D A.P T A.w (A.P.node i) (x i) p u j a A.d)
+
++ oz.construct (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α)
+    (hp : 0<p) (pa : 0<a) (r : oz.frames D A p u j q a x)
+    (mass : (A.P.U.len A.v)^2=wx.mass p u a (j+1)+wx.mass p u a j) :
+    wx.orbit A p u j q a x
+  obtain ⟨init,b,v,k,d,f⟩ := r
+  have h := nz.constants A.P _ init
+  have inter := (wx.pencil p u j a hp pa).1
+  obtain ⟨T,distinct,s,lo,test,geom,moves⟩ := f inter
+  obtain ⟨F,W,add,H,R,form⟩ := geom
+  have rev := oz.action_of_rows A.P.U T A.v p u j a _ _ h.1.2.2.1 d F W add H R form inter
+  obtain ⟨fee,base⟩ := oz.orbit A.P _ h T A.w A.v p u j a A.d hp pa d s lo test rev
+  refine ⟨h.1,b,v,k,fun _ => fee,?_⟩
+  intro i hi;obtain ⟨S,w,o,g,pair,id,act⟩ := moves i hi
+  have eq := oz.rigid D A.P _ h T S A.w w p distinct o s g pair
+  rw [←eq] at g
+  have w0 := oz.size A.P _ h A.w (x i) p u j a A.d d S g act
+  have norm : A.P.U.len (x i)=A.P.U.len A.v := by nlinarith
+  refine ⟨norm,?_⟩;intro l pl gaps
+  have m := oz.hit A.P _ h S A.w g (x i) p u j a A.d l d pl act gaps
+  rw [norm,mass,id] at m
+  rw [wx.count p u (j+1) a l hp pa (by linarith),wx.count p u j a l hp pa (by linarith)]
+  unfold tx.weights at m;linarith

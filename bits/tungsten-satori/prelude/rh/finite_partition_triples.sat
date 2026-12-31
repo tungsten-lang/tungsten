@@ -1,0 +1,24 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- One constant triple histogram gives the two rectangular
+-- pairs used when adding one complex coordinate to a prefix.
+import rh.finite_partition_marginals
+
++ ix.triple (n : ℕ) (P Q R : ℕ → ℕ → Prop) (v : 0<n)
+    (p : ix.rel P) (q : ix.rel Q) (r : ix.rel R) (M : ℝ) (m : 0<M)
+    (hist : ∀ i j k, (∑ l<n, draw.ind (P i l ∧ Q j l ∧ R k l))*M=(n:ℝ)) :
+    ix.grid n P (ix.meet Q R) ∧ ix.grid n Q R
+  have w : ∀ i j k, ∃ l, l<n ∧ P i l ∧ Q j l ∧ R k l
+    intro i j k;by_contra bad
+    have c : (∑ l<n, draw.ind (P i l ∧ Q j l ∧ R k l))=0
+      have e : (∑ i<n, (0:ℝ))=0 := by rw [sum_const.real];ring
+      rw [←e];apply sum_below.congr;intro l hl
+      unfold draw.ind;rw [if_neg (by intro t;exact bad ⟨l,hl,t⟩)]
+    have a := hist i j k;rw [c] at a;linarith [(cast_pos.real n).mpr v]
+  have b := ix.and Q R q r
+  have a : ix.grid n P (ix.meet Q R)
+    refine ⟨p,b,⟨v,ix.and P _ p b,?_⟩,?_⟩
+    · intro i hi;unfold ix.count ix.meet;nlinarith [hist i i i,hist 0 0 0]
+    intro i hi j hj;exact w i j j
+  refine ⟨a,q,r,ix.first _ _ _ (ix.transpose _ _ _ a),?_⟩
+  intro i hi j hj;obtain ⟨k,l,_,x,y⟩ := w 0 i j
+  exact ⟨k,l,x,y⟩

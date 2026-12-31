@@ -1,4 +1,4 @@
-import modular.normalized_family_mean
+import frames.normalized_family_mean
 
 #axioms cfam_sum.normalized.tight_mean
 #axioms cfam_sum.normalized.except

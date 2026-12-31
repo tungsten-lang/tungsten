@@ -1,4 +1,4 @@
-import modular.trapezoid_mellin_formula
+import rh.trapezoid_mellin_formula
 
 #axioms mellin.doubled
 #axioms mellin.join_blocks

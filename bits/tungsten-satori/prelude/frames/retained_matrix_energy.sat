@@ -1,0 +1,22 @@
+-- A retained or empty block has at most the original normalized energy.
+import frames.relative_gram_energy
+
++ cmat.frob_norm_sq.retain (m : ℕ) (F T : ℕ → ℕ → ℂ)
+    (keep : ∀ x<m, ∀ y<m, F x y=T x y ∨ F x y=complex.zero) :
+    cmat.frob_norm_sq m F≤cmat.frob_norm_sq m T
+  unfold cmat.frob_norm_sq
+  apply sum_le.real;intro x hx;apply sum_le.real;intro y hy
+  obtain same | off := keep x hx y hy
+  · rw [same];linarith
+  rw [off,complex.norm_sq_zero];exact complex.norm_sq_nonneg _
+
++ cmat.cross_pull.relative_le (m : ℕ) (A B G H F T : ℕ → ℕ → ℂ) (p q : ℝ)
+    (pp : 0<p) (qp : 0<q)
+    (left : cmat.gram_lower m G p) (right : cmat.gram_lower m H q)
+    (a : cmat.eq_on m (cmat.pull_metric m A G) cmat.id)
+    (b : cmat.eq_on m (cmat.pull_metric m B H) cmat.id)
+    (le : cmat.frob_norm_sq m F≤cmat.frob_norm_sq m T) :
+    cmat.frob_norm_sq m (cmat.cross_pull m A B F)≤cmat.frob_norm_sq m T/(p*q)
+  have h := cmat.cross_pull.relative m A B G H F p q (by linarith) (by linarith) left right a b
+  rw [mul_comm.real (p*q)] at h
+  exact (le_div_iff.real _ _ _ (mul_pos.real p q pp qp)).mpr (le_trans.real _ _ _ h le)

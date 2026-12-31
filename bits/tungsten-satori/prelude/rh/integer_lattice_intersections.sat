@@ -1,0 +1,61 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The far and near intersections contain the kernels of
+-- these two explicitly uniform histograms.
+import rh.integer_box_carry
+
+-> bx.subgroup (L : ℤ → ℤ → Prop) : Prop :=
+  L 0 0 ∧ ∀ x y z w, L x y → L z w → L (x-z) (y-w)
+
++ bx.lat.group (m n t : ℕ) : bx.subgroup (bx.lat m n t)
+  refine ⟨⟨⟨0,by ring⟩,0,by ring⟩,?_⟩
+  intro x y z w l r;obtain ⟨⟨a,h⟩,b,u⟩ := l;obtain ⟨⟨c,q⟩,d,v⟩ := r
+  exact ⟨⟨a-c,by linarith⟩,b-d,by linarith⟩
+
++ bx.far.group (m n t : ℕ) : bx.subgroup (bx.far m n t)
+  refine ⟨⟨0,by ring,0,by ring⟩,?_⟩
+  intro x y z w l r;obtain ⟨a,h,b,u⟩ := l;obtain ⟨c,q,d,v⟩ := r
+  exact ⟨a-c,by linarith,b-d,by linarith⟩
+
+-> bx.common (W : FiniteDraw GaussInt) (m n t l : ℕ) : Prop :=
+  ∃ d L, bx.subgroup L ∧ bx.flat W d L ∧ ∀ x y, L x y → bx.lat m n t x y ∧ bx.lat l n 0 x y
+
++ bx.flat.line (W : FiniteDraw GaussInt) (u v t : ℕ) (h : bx.joint W u v t) :
+    bx.flat W (u*v) (bx.lat u v t)
+  refine ⟨h.1,?_⟩;intro x y
+  have f : (fun (z : GaussInt) => draw.ind (bx.lat u v t (x-z.re) (y-z.im)))=
+      (fun (z : GaussInt) => rd.hit u (x+(t:ℤ)*y) (z.re+(t:ℤ)*z.im)*rd.hit v y z.im)
+    funext z
+    have e : bx.lat u v t (x-z.re) (y-z.im) ↔ rd.mod u (x+(t:ℤ)*y) (z.re+(t:ℤ)*z.im) ∧ rd.mod v y z.im
+      constructor
+      · intro a;obtain ⟨⟨i,b⟩,j,c⟩ := a;exact ⟨⟨i,by linarith⟩,j,by linarith⟩
+      intro a;obtain ⟨⟨i,b⟩,j,c⟩ := a;exact ⟨⟨i,by linarith⟩,j,by linarith⟩
+    rw [e];unfold rd.hit draw.ind
+    by_cases a : rd.mod u (x+(t:ℤ)*y) (z.re+(t:ℤ)*z.im)
+    · simp [a]
+    simp [a]
+  rw [f,cast_mul.real,←mul_assoc.real];exact h.2 _ _
+
++ bx.common.far (V : FiniteDraw ℤ) (q n : ℕ) (h : 0<V.size) (p : 0<q) (d : ∃ k : ℕ, q=k*n) :
+    bx.common (bx.sample V q) (q^7) n (q^3) (q^6)
+  refine ⟨q^6*q^4,bx.far (q^6) (q^4) (q^3),bx.far.group _ _ _,bx.flat.far V (q^6) (q^4) (q^3) h (pow_pos.nat _ _ p) (pow_pos.nat _ _ p),?_⟩
+  intro x y z;obtain ⟨a,b,c,e⟩ := z
+  have w : bx.dv n y
+    apply bx.factor q n d;use (q:ℤ)^3*c-(q:ℤ)^2*a
+    rw [cast_pow.int,cast_pow.int] at e;linarith
+  refine ⟨⟨⟨c,?_⟩,w⟩,⟨a,by linarith⟩,w⟩
+  rw [b,cast_pow.int,cast_pow.int,cast_pow.int]
+  rw [cast_pow.int,cast_pow.int] at e
+  have m : y=(q:ℤ)^4*c-(q:ℤ)^3*a := by linarith
+  rw [m];ring
+
++ bx.common.near (V : FiniteDraw ℤ) (q n t : ℕ) (h : 0<V.size) (p : 0<q) (d : ∃ k : ℕ, q=k*n) :
+    bx.common (bx.sample V q) (q^6) n t (q^3*n)
+  have h0 := bx.joint.box V (q^6) (q^4) t h (pow_pos.nat _ _ p) (pow_pos.nat _ _ p)
+  refine ⟨q^6*q^4,bx.lat (q^6) (q^4) t,bx.lat.group _ _ _,bx.flat.line _ _ _ _ h0,?_⟩
+  obtain ⟨i,e⟩ := d
+  have a : ∃ k : ℕ, q^4=k*n := ⟨q^3*i,by rw [mul_assoc.nat,←e];ring⟩
+  intro x y z
+  refine ⟨bx.refine (q^6) (q^4) t (q^6) n ⟨1,by ring⟩ a x y z,?_⟩
+  have u : ∃ k : ℕ, q^6=k*(q^3*n) := ⟨q^2*i,by rw [e];ring⟩
+  have r : ∃ k : ℕ, t*q^4=k*(q^3*n) := ⟨t*i,by rw [e];ring⟩
+  exact bx.drop (q^6) (q^4) t (q^3*n) n u a r x y z

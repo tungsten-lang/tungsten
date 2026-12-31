@@ -1,4 +1,4 @@
-import modular.tapered_mean_difference
+import frames.tapered_mean_difference
 
 #axioms amp.positive_mean.weight_difference
 #axioms amp.fixed_part.taper

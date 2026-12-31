@@ -1,4 +1,4 @@
-import modular.integer_taylor_translation
+import rh.integer_taylor_translation
 
 #axioms ux.sum
 #axioms ux.center

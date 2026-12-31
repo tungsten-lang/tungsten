@@ -1,0 +1,42 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Prescribe one value with all earlier values zero. Each
+-- additional point costs one coefficient.
+import rh.affine_coefficient_count
+
++ fz.lagrange (P : JetGeometry σ η) (a : ez.algebra P.A) (b : ez.scalars P) (s n : ℕ) :
+    n≤s → ∀ k, n<k → ∀ v, ∃ x, ez.poly P.A k x ∧ ez.jet P.A s k x 0=v ∧
+      ∀ i<n, ez.jet P.A i k x 0=P.A.J.zero
+  induction n with l k t v n ih l k t v
+  · obtain ⟨x,u,w⟩ := ez.constant P.A a s v k t
+    exact ⟨x,u,w,by intro i m;omega⟩
+  obtain ⟨w,e⟩ := b.1 s n (by omega) v
+  obtain ⟨x,u,h,g⟩ := ih (by omega) (k-1) (by omega) w
+  have p : k=k-1+1 := by omega
+  rw [p];refine ⟨ez.mul P.A n x,ez.length P.A a n _ x u,?_,?_⟩
+  · rw [ez.first P.A a s n _ x u,h,e]
+  intro i m
+  by_cases z : i=n
+  · rw [z];exact ez.root P.A a n _ x u
+  rw [ez.first P.A a i n _ x u,g i (by omega)]
+  unfold ez.delta;rw [a.1.2.2.2.1,a.2.1,a.1.1]
+
+-> fz.through (P : JetGeometry σ η) (G : ℕ → σ → Prop) (k n : ℕ) : η :=
+  nat_rec (P.all k) (fun i W => P.B.cap W (P.tube i k 0 (G i))) n
+
++ fz.next (P : JetGeometry σ η) (G : ℕ → σ → Prop) (k n : ℕ) :
+    fz.through P G k (n+1)=P.B.cap (fz.through P G k n) (P.tube n k 0 (G n))
+  unfold fz.through;rw [←succ_eq_add_one.nat,nat_rec_succ]
+
++ fz.at (P : JetGeometry σ η) (e : ez.ambient P) (G : ℕ → σ → Prop) (b : ∀ i, P.ok (G i))
+    (k n : ℕ) (x : ℕ → σ) : P.mem (fz.through P G k n) x ↔
+    ez.poly P.A k x ∧ ∀ i<n, G i (ez.jet P.A i k x 0)
+  induction n with n ih
+  · unfold fz.through;rw [nat_rec_zero,e.2.1.1]
+    exact ⟨fun p => ⟨p,by intro i m;omega⟩,fun p => p.1⟩
+  rw [succ_eq_add_one.nat,fz.next,ez.meet P e.1,ih,e.2.1.2.2 n k 0 _ (b n)]
+  constructor
+  · intro t;refine ⟨t.1.1,?_⟩;intro i l
+    by_cases z : i=n
+    · rw [z];exact t.2.2
+    exact t.1.2 i (by omega)
+  intro t;exact ⟨⟨t.1,by intro i l;exact t.2 i (by omega)⟩,t.1,t.2 n (by omega)⟩

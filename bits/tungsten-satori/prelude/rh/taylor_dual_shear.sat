@@ -1,0 +1,16 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Coefficient characters on a pair of ring coordinates. In the
+-- linear case the transpose of a translation sends (a,b) to
+-- (a,b+s*a). The pairing on the ring is multiplication.
+import rh.taylor_graded_orbit
+
+-> rz.dot (A : CommRing σ) (a b x y : σ) : σ :=
+  A.add (A.mul x a) (A.mul y b)
+
+-> rz.dual (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ)
+    (F : α → ℝ → σ → σ → Prop) (z : α) : Prop :=
+  ∀ t a b, C.H z t (C.J.add (U a) (V b)) ↔
+    ∀ l, l<t → ∀ x y, F z l x y → rz.dot A a b x y=A.zero
+
++ rz.undo (A : CommRing σ) (x y : σ) : A.add (A.add x (A.neg y)) y=x
+  rw [A.add_assoc,CommRing.add_left_neg A,A.add_comm x,A.zero_add]

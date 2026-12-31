@@ -1,4 +1,4 @@
-import modular.quotient_section_sum
+import frames.quotient_section_sum
 
 #axioms amp.section.sum
 #axioms amp.section.row

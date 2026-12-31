@@ -1,4 +1,4 @@
-import modular.graded_link_common_equations
+import cm.graded_link_common_equations
 
 #axioms cuwa.common_equations.mem
 #axioms cuwa.common_equations.kernel

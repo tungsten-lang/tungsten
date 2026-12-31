@@ -1,4 +1,4 @@
-import modular.finite_lattice_cut
+import cm.finite_lattice_cut
 
 #axioms cwct.keep.entry
 #axioms cwct.cut_vec.rep

@@ -1,0 +1,53 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The count on each sheet is an actual sum of periods. At a fixed
+-- argument at most one of the two profiles contributes nonzero digits.
+import rh.gaussian_ladder_sample
+import rh.window_stack_log_mass
+
+-> gi.periods (n : ℕ) (f : ℝ → ℝ) : Prop :=
+  ∃ a : ℕ → ℝ, (∀ i<n, 0<a i) ∧ ∀ t, f t=(∑ i<n, ladder.interval (a i) (5*a i) t)
+
++ gi.periods.add (n m : ℕ) (f h : ℝ → ℝ) (l : gi.periods n f) (r : gi.periods m h) :
+    gi.periods (n+m) (fun t => f t+h t)
+  obtain ⟨a,p,u⟩ := l;obtain ⟨b,q,v⟩ := r
+  set c := (fun i => if i<n then a i else b (i-n)) with e
+  refine ⟨c,?_,?_⟩
+  · intro i hi;rw [e];by_cases h : i<n
+    · rw [if_pos h];exact p i h
+    rw [if_neg h];exact q (i-n) (by omega)
+  intro t;rw [u,v,sum_below.split.real]
+  congr 1
+  · apply sum_below.congr;intro i hi;rw [e,if_pos hi]
+  apply sum_below.congr;intro i hi
+  have l : ¬n+i<n := by omega
+  have w : n+i-n=i := by omega
+  rw [e,if_neg l,w]
+
++ gi.periods.stack (n σ τ : ℕ) (s : ℝ) (p : 0<s) :
+    gi.periods (if τ=σ then n else 0) (fun t => if τ=σ then mellin.windows 5 n (t/s) else 0)
+  by_cases e : τ=σ
+  · simp only [if_pos e]
+    refine ⟨fun i => ladder.start n i s,?_,?_⟩
+    · intro i l;linarith [ladder.start.low n i s p l]
+    intro t;exact ladder.windows.expansion 5 s t n p
+  simp only [if_neg e]
+  exact ⟨fun _ => 1,by intro i l;omega,by intro t;rw [sum_below_zero]⟩
+
++ gi.periods.ladder (x : ℝ) (n m σ τ : ℕ) (p : 0<x) :
+    gi.periods (gi.layers n m σ τ) (ladder.count 5 x n m σ τ)
+  have a := gi.periods.stack n σ τ 1 (by linarith)
+  have e : ∀ t : ℝ, t/1=t := by intro t;ring
+  simp only [e] at a
+  exact gi.periods.add _ _ _ _ a (gi.periods.stack m 0 τ x p)
+
++ gi.periods.separate (x : ℝ) (n m : ℕ) (h : 10≤x) (t : ℝ) :
+    mellin.windows 5 n t=0 ∨ mellin.windows 5 m (t/x)=0
+  by_cases e : t≤x
+  · right;exact mellin.windows.left 5 m (t/x) ((div_le_iff.real t 1 x (by linarith)).mpr (by linarith))
+  left;exact mellin.windows.right 5 n t (by linarith) (by linarith)
+
++ gi.sheet.mass (n g : ℕ) (s : ℝ) (p : 0<s) :
+    (g:ℝ)*darboux.integral s (10*s) (fun t => mellin.windows 5 n (t/s)*(1/t))=log ((((5^n)^g:ℕ)):ℝ)
+  have h := darboux.integral_agrees;unfold darboux.agrees at h
+  have e : 10*s=2*5*s := by ring
+  rw [e,h _ _ _ _ (ladder.stack.log_mass 5 s n p (by linarith)),gi.sheet.entropy]

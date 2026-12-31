@@ -1,4 +1,4 @@
-import modular.finite_symplectic_support
+import frames.finite_symplectic_support
 
 #axioms cwfc.average.support
 #axioms cwfc.average.restrict

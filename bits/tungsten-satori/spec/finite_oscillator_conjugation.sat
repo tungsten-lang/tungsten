@@ -1,4 +1,4 @@
-import modular.finite_oscillator_conjugation
+import cm.finite_oscillator_conjugation
 
 #axioms finlim.pull_product
 #axioms finlim.pull_identity

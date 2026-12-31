@@ -1,4 +1,4 @@
-import modular.integer_pencil_samples
+import rh.integer_pencil_samples
 
 #axioms bx.near.tight
 #axioms bx.far.tight

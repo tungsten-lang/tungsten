@@ -1,4 +1,4 @@
-import modular.noise_profile_recovery
+import rh.noise_profile_recovery
 
 #axioms nf.recover
 #axioms nf.dominated

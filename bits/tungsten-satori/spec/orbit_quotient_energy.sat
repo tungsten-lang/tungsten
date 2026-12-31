@@ -1,4 +1,4 @@
-import modular.orbit_quotient_energy
+import frames.orbit_quotient_energy
 
 #axioms galg.orbit_frame.energy
 #axioms cmat.tight_image

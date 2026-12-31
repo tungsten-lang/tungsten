@@ -1,4 +1,4 @@
-import modular.bessel_pattern_reduction
+import frames.bessel_pattern_reduction
 
 #axioms cuwa.axis.read_id
 #axioms cuwa.axis.bessel

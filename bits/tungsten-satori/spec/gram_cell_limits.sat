@@ -1,4 +1,4 @@
-import modular.gram_cell_limits
+import frames.gram_cell_limits
 
 #axioms amp.cell_integral.scale
 #axioms amp.cell_integral.sum

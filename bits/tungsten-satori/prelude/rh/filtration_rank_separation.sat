@@ -1,0 +1,28 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Real filtrations of a rank module. An ordered pair of
+-- subspaces of equal rank is equal. The rank of a step
+-- need not be a rational multiple of the total rank.
+import rh.filtration_rank_strict_mean
+import rh.parabolic_constant_means
+
+-> az.rank (H : α → ℝ → σ → Prop) (r : (σ → Prop) → ℝ) (x : α) (t : ℝ) : ℝ := r (H x t)
+
+-> az.space (K : ResidueCone α) (a : α) (H : α → ℝ → σ → Prop)
+    (r : (σ → Prop) → ℝ) (d : ℝ) : Prop :=
+  (∀ x, az.decreasing (az.rank H r x) ∧ az.left (az.rank H r x) ∧
+    az.mean (az.rank H r x) d (K.inner x a)) ∧
+  (∀ x y t, (∀ v, H x t v → H y t v) →
+    az.rank H r x t≤az.rank H r y t ∧
+    (az.rank H r x t=az.rank H r y t → ∀ v, H y t v → H x t v)) ∧
+  (∀ x y, (∀ t v, H x t v ↔ H y t v) → x=y) ∧
+  ∀ x k : ℝ, 0<k → ∀ z v, H (K.scale k z) (k*x) v ↔ H z x v
+
++ az.separate (K : ResidueCone α) (a : α) (H : α → ℝ → σ → Prop)
+    (r : (σ → Prop) → ℝ) (d : ℝ) (s : az.space K a H r d)
+    (x y : α) (l : ∀ t v, H x t v → H y t v) (m : K.inner y a≤K.inner x a) : x=y
+  obtain ⟨p,h,ext,_⟩ := s
+  obtain ⟨fx,cx,mx⟩ := p x
+  obtain ⟨fy,_,my⟩ := p y
+  have eq := az.strict _ _ d _ _ mx my fx fy cx (by intro t;exact (h x y t (l t)).1) m
+  apply ext;intro t v
+  exact ⟨l t v,(h x y t (l t)).2 (eq t) v⟩

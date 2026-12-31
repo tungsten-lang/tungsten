@@ -1,4 +1,4 @@
-import modular.weighted_tensor_packing_budget
+import frames.weighted_tensor_packing_budget
 
 #axioms packing.weighted_exponent
 #axioms packing.weighted_budget

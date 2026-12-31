@@ -1,4 +1,4 @@
-import modular.graded_fixed_frame_subgroup
+import cm.graded_fixed_frame_subgroup
 
 #axioms fgl.isometry.fixed
 #axioms fgl.diagonal.product

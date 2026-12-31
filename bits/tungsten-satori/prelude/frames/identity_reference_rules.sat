@@ -1,0 +1,57 @@
+-- At the identity the two displacement witnesses are the matrix and its inverse.
+import frames.reference_scale_bounds
+import frames.identity_ball_calibration
+import frames.matrix_displacement_cover
+
++ cmat.rball.refl (n : ℕ) (r : ℝ) (p : 0≤r) (x : ℕ → ℕ → ℂ) : cmat.rball n r x x
+  have a : cmat.rstep n r x x
+    refine ⟨cmat.id,?_,?_⟩
+    · rw [cmat.radius.sub_zero n _ _ (cmat.eq_on_refl n cmat.id)];exact p
+    intro i hi j hj;rw [cmat.mul_id_right n x i j hj]
+  exact ⟨a,a⟩
+
++ cmat.rball.centered (n : ℕ) (r : ℝ) (x : ℕ → ℕ → ℂ) (h : cmat.rball n r cmat.id x) :
+    cmat.det n x≠complex.zero ∧ cmat.radius n (dsnear.mat_sub x cmat.id)≤r ∧ cmat.radius n (dsnear.mat_sub (cmat.inv n x) cmat.id)≤r
+  obtain ⟨⟨u,p,a⟩,⟨v,q,b⟩⟩ := h
+  have e := (cmat.double_ball.center n (sqrt (n:ℝ)) (by linarith))
+  have reg := (cmat.double_ball.step n (sqrt (n:ℝ)) r cmat.id x u v a b p q e).1
+  have c := cmat.right_move.inverse n cmat.id x v e.1 reg b
+  have t := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n v) (cmat.inv_identity_on n cmat.id (cmat.eq_on_refl n cmat.id))
+  have f : cmat.eq_on n (dsnear.mat_sub x cmat.id) (dsnear.mat_sub u cmat.id)
+    intro i hi j hj;unfold dsnear.mat_sub;rw [a i hi j hj,cmat.mul_id_left n u i j hi]
+  have g : cmat.eq_on n (dsnear.mat_sub (cmat.inv n x) cmat.id) (dsnear.mat_sub v cmat.id)
+    intro i hi j hj;unfold dsnear.mat_sub;rw [c i hi j hj,t i hi j hj,cmat.mul_id_right n v i j hj]
+  rw [cmat.radius.congr n _ _ f,cmat.radius.congr n _ _ g];exact ⟨reg,p,q⟩
+
++ fgl.arch.rball.centered (N n : ℕ) (r R : ℝ) (le : r≤R)
+    (x : ℕ → ℕ → ℕ → ℂ) (h : fgl.arch.rball N n r (fun _ => cmat.id) x) : fgl.arch.ball N n R x
+  intro i hi
+  obtain ⟨d,a,b⟩ := cmat.rball.centered n r (x i) (h i hi)
+  exact ⟨d,by linarith,by linarith⟩
++ cmat.rball.subset (n : ℕ) (r K : ℝ) (le : r≤1) (big : 2*sqrt (n:ℝ)≤K)
+    (x : ℕ → ℕ → ℂ) (h : cmat.rball n r cmat.id x) : cmat.double_ball n K x
+  obtain ⟨d,a,b⟩ := cmat.double_ball.neighbor n (sqrt (n:ℝ)) r le cmat.id x (cmat.double_ball.center n _ (by linarith)) h
+  exact ⟨d,by linarith,by linarith⟩
+
++ cmat.rball.normalized (n : ℕ) (H : ℕ → ℕ → ℂ) (r K : ℝ) (pr : 0<r) (le : r≤1) (p : 0<K)
+    (big : 2*sqrt (n:ℝ)≤K) (M : ℕ → ℝ) (fine : packing.fine M) (v : ℝ) (pv : 0<v) :
+    ∃ F, packing.normalized_at (cmat.is_unitary n H) (cmat.rball n r cmat.id) (cmat.double_ball n K) (fun t => cmat.rball n (1/M t)) F v
+  have bound : ∀ t, ∃ b, rule_packing (cmat.is_unitary n H) (cmat.double_ball n K) (cmat.rball n (1/M t)) b
+    intro t;exact ⟨fgl.arch.cost 1 n K (M t),cmat.rball.packing n (cmat.is_unitary n H) K p M t (fine.1 t)⟩
+  obtain ⟨R,h⟩ := packing.windowed.exists (cmat.is_unitary n H) (cmat.rball n r cmat.id) (cmat.double_ball n K) (fun t => cmat.rball n (1/M t)) bound (by intro x cx hit;exact cmat.rball.subset n r K le big x hit) cmat.id (unitary.id_mem n H) (cmat.rball.refl n r (by linarith) cmat.id)
+  exact ⟨(fun t => (R t).rescale v),pv,R,h,by rfl⟩
+
++ cmat.rball.normalized.lower (n : ℕ) (H : ℕ → ℕ → ℂ) (r K : ℝ) (le : r≤1)
+    (big : 2*sqrt (n:ℝ)≤K) (M : ℕ → ℝ) (fine : packing.fine M) (F : ℕ → AmpRule (ℕ → ℕ → ℂ))
+    (v : ℝ) (p : packing.normalized_at (cmat.is_unitary n H) (cmat.rball n r cmat.id) (cmat.double_ball n K) (fun t => cmat.rball n (1/M t)) F v)
+    (h : ℝ) (ph : 0<h) :
+    ∃ a : ℕ, ∀ t, a≤t → v≤(F t).mass (cmat.rball n (r+h) cmat.id)
+  obtain ⟨a,b⟩ := fine.2 (sqrt (n:ℝ)+1) h ph
+  refine ⟨a,?_⟩;intro t ht
+  have sym : ∀ s x y, cmat.is_unitary n H x → cmat.is_unitary n H y → cmat.rball n (1/M s) x y → cmat.rball n (1/M s) y x
+    intro s x y cx cy e;exact ⟨e.2,e.1⟩
+  have sub : ∀ x, cmat.is_unitary n H x → cmat.rball n r cmat.id x → cmat.double_ball n K x
+    intro x cx hit;exact cmat.rball.subset n r K le big x hit
+  apply packing.normalized_at.lower (cmat.is_unitary n H) (cmat.rball n r cmat.id) (cmat.double_ball n K) (fun s => cmat.rball n (1/M s)) F v p sym sub (cmat.rball n (r+h) cmat.id) t
+  intro x y cx hit cy dy e
+  exact cmat.rball.grow n r (1/M t) 1 h le (by linarith [one_div_pos.real _ (fine.1 t)]) (b t ht) cmat.id x y hit e

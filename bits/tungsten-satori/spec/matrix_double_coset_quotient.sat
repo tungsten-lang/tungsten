@@ -1,4 +1,4 @@
-import modular.matrix_double_coset_quotient
+import cm.matrix_double_coset_quotient
 
 #axioms cmat.solve_left_entry
 #axioms cmat.double_coset_quotient

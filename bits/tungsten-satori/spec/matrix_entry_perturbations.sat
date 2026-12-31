@@ -1,4 +1,4 @@
-import modular.matrix_entry_perturbations
+import frames.matrix_entry_perturbations
 
 #axioms cmat.close_entries.weaken
 #axioms cmat.close_entries.congr

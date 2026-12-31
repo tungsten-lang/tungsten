@@ -1,0 +1,33 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Prefix intersections and the entropy normalization. A full
+-- period has mass log p on each of the two Gaussian sheets.
+import rh.aligned_period_inner
+
++ lm.prefix (p g r s i j : ℕ) (hp : 1<p) (li : i≤r) (lj : j≤s) (d e : ℕ → ℝ → ℝ) :
+    lm.form p g r s (pw.add i pw.blank d) (pw.add j pw.blank d)
+      (pw.add r pw.blank e) (pw.add s pw.blank e)=((i+j:ℕ):ℝ)*((g:ℝ)*lm.both p d e)
+  have a : r-(r-i)=i := by omega
+  have b : s-(s-j)=j := by omega
+  unfold lm.form;rw [lm.sum p r i hp,lm.sum p s j hp,a,b,cast_add.real];ring
+
++ lm.entropy (p g n : ℕ) (hp : 1<p) (V : FiniteDraw (ℕ → GaussInt)) (v : gi.uniform V (p^n) g) :
+    gi.residue_entropy V (p^n) g=(n:ℝ)*((g:ℝ)*lm.both p pw.one pw.one)
+  have h : 0<(p:ℝ) := by linarith [lm.one p hp]
+  have a := pow_pos.real _ n h
+  rw [gi.uniform.entropy V (p^n) g (pow_pos.nat p n (by omega)) v,lm.both.unit p hp]
+  rw [cast_pow.real,cast_mul.real,cast_pow.real,log_pow _ _ (mul_pos.real _ _ a a),
+    log_mul _ _ a a,log_pow _ _ h];ring
+
++ lm.normal (D : GaussianDigits α) (p g r s : ℕ) (hp : 1<p) (pg : 0<g)
+    (info : gi.information D) (V : FiniteDraw (ℕ → GaussInt)) (v : gi.uniform V (p^(r+s)) g) :
+    (bp.len D (D.info V g (p^(r+s))))^2=
+      lm.form p g r s (pw.flat r 1) (pw.flat s 1) (pw.flat r 1) (pw.flat s 1)
+  have m := pow_pos.nat p (r+s) (by omega)
+  have e := info.2 V g _ pg m v.1
+  have nn : 0≤gi.residue_entropy V (p^(r+s)) g
+    rw [lm.entropy p g _ hp V v,lm.both.unit p hp]
+    have u := log_pos _ (lm.one p hp)
+    exact mul_nonneg.real _ _ (cast_nonneg.real (r+s)) (mul_nonneg.real (g:ℝ) (2*log (p:ℝ)) (cast_nonneg.real g) (by linarith))
+  have t := lm.prefix p g r s r s hp (by omega) (by omega) pw.one pw.one
+  rw [←lm.entropy p g _ hp V v] at t
+  unfold bp.len;rw [e,sq_sqrt _ nn];exact t.symm

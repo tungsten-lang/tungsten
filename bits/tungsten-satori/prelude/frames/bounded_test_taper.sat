@@ -1,0 +1,22 @@
+-- A bounded test may be multiplied by a real window without
+-- changing the sampling domain or the sequence of entourages.
+import frames.weighted_coefficient_tests
+
++ packing.bounded_test.taper (C : α → Prop) (E : ℕ → α → α → Prop)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x) (h : α → ℝ)
+    (range : ∀ x, 0≤h x ∧ h x≤1) (u : packing.continuous C E h)
+    (f g : α → ℂ) (b : packing.bounded_test C E (fun x => complex.mul (f x) (g x))) :
+    packing.bounded_test C E (fun x => complex.mul (complex.mul (complex.of_real (h x)) (f x)) (g x))
+  have w : packing.bounded_test C E (fun x => complex.of_real (h x))
+    constructor
+    · intro ε p; obtain ⟨N,v⟩ := u ε p
+      refine ⟨N,?_⟩; intro t ht x y cx cy xy
+      have a := v t ht x y cx cy xy
+      have d := v t ht y x cy cx (sym t x y cx cy xy)
+      rw [←complex.of_real_sub,complex.abs_of_real,abs_le.real]
+      constructor <;> linarith
+    refine ⟨1,by linarith,?_⟩
+    intro x cx; rw [complex.abs_of_real_nonneg _ (range x).1]; exact (range x).2
+  have p := packing.bounded_test.mul C E _ _ w b
+  apply packing.bounded_test.congr C E _ _ p
+  intro x cx; ring

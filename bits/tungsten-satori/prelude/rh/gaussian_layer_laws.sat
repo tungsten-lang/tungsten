@@ -1,0 +1,36 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- One bounded chart per scale. The ordinary singleton length
+-- and strict ray tests are stated on Q. The period construction,
+-- the opposite on its full width and stack preservation are proved.
+import rh.period_chart_regularity
+
+-> sx.sides (D : GaussianDigits α) (Z : GaussianStrips α) (p g : ℕ) (c : ℝ) (P : PeriodPair α) : Prop :=
+  pw.charts D Z p g c (ms.first P) (ms.first (ms.flip P)) ∧
+  gr.shear D p g c (ms.first P) ∧ pw.full D p g (ms.first P) ∧
+  gr.shear D p g c (ms.first (ms.flip P)) ∧ pw.full D p g (ms.first (ms.flip P)) ∧
+  ms.pythagoras D p g P ∧ ms.exchange D p g P
+
+-> sx.periods (D : GaussianDigits α) (Z : GaussianStrips α) (p : ℕ) (R : α → α → ℝ) : Prop :=
+  ∀ g : ℕ, 0<g → ∀ c : ℝ, 0<c → ∃ Q,
+    go.base D p g Q R ∧ sx.rays D p g Q R ∧ sx.sides D Z p g c (sx.chart (sx.width p) Q)
+
+-> sx.laws (D : GaussianDigits α) (Z : GaussianStrips α) (U : ℝ)
+    (K : ℕ → ResidueCone β) (A : ℕ → α → β) : Prop :=
+  ∀ p : ℕ, U<(p:ℝ) → 100≤p → prime p → bp.four D p ∧ gi.isometric D Z p ∧
+    rc.local D p (K p) (A p) ∧ sx.periods D Z p (rc.pull (K p) (A p))
+
++ sx.periods.stacks (D : GaussianDigits α) (Z : GaussianStrips α) (p : ℕ) (hp : 1<p)
+    (fr : bp.frame D p) (K : ResidueCone β) (A : α → β) (red : rc.local D p K A)
+    (a : sx.periods D Z p (rc.pull K A)) : ms.periods D Z p
+  intro g pg c pos
+  obtain ⟨Q,b,rays,coords,l,x,r,y,py,ex⟩ := a g pg c pos
+  have h := sx.regular D p g Q _ (sx.coord.ends p hp).1 fr K A red (by omega) b rays ex
+  exact ⟨sx.chart (sx.width p) Q,coords,⟨h,l,x⟩,⟨ms.flip.regular D p g _ h,r,y⟩,py⟩
+
++ sx.stacks (D : GaussianDigits α) (Z : GaussianStrips α) (U : ℝ)
+    (K : ℕ → ResidueCone β) (A : ℕ → α → β)
+    (v : D.space.valid) (m : bp.radial D) (c : bp.cone D) (info : gi.information D)
+    (h : sx.laws D Z U K A) : ms.laws D Z U
+  intro p top big pr
+  obtain ⟨f,iso,red,a⟩ := h p top big pr
+  exact ⟨f,iso,sx.periods.stacks D Z p (by omega) ⟨v,m,c,info,f⟩ (K p) (A p) red a⟩

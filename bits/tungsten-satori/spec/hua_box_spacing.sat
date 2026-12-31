@@ -1,4 +1,4 @@
-import modular.hua_box_spacing
+import frames.hua_box_spacing
 
 #axioms hua.spacing.axis
 #axioms hua.spacing.square

@@ -1,0 +1,18 @@
+-- The defining minimum for the value index applies with the
+-- very coefficient frame occurring in the first lattice.
+import frames.graded_chart_flat_solution
+
++ cuwa.chart_lattice.flat_bound (d N L n b k h : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (len : n=b+(2*k+1)) (H A U B : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H)
+    (pair : cuwa.paired_flag n b k H) (iso : cmat.is_unitary n H A)
+    (u : fgl.isometry (cm_field d N) (b+1) (cuwa.middle_metric b (complex.of_real (L:ℝ))) U)
+    (fr : cmat.coordinate_frame (cm_field d N) b h B)
+    (link : ∀ j<h, ∃ y, cuwa.rotate b (cuwa.matrix_graph (cm_field d N) (b+1) U) (cuwa.flat b (cmat.col B j)) (cuwa.flat b y))
+    (X J : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : cwct.ok d N b X) (proj : cuwa.head_projection n b k X J)
+    (D i t : ℝ) (idx : cuwa.value_index d N b k h X B (cuwa.frame_product n b H A) (cuwa.frame_values n b H A B) D i)
+    (lat : cuwa.chart_lattice d N L n b k h A U (cuwa.flat_cols b B) J t) :
+    (D*i)^2≤t
+  obtain ⟨C,v,c,vol,lifts,e⟩ := lat
+  have sol := cuwa.chart_lifts.solution d N n b k h ok F len H A U B herm pair iso u.1.2 fr link X J C x proj lifts v c vol
+  rw [←e,cuwa.flat_cols.volume d N L b h F.field U B u v]
+  exact idx.2.2 C v sol

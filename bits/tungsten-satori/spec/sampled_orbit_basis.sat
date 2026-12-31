@@ -1,4 +1,4 @@
-import modular.sampled_orbit_basis
+import frames.sampled_orbit_basis
 
 #axioms galg.site_values.gram
 #axioms galg.site_values.read

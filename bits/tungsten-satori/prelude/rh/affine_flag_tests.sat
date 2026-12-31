@@ -1,0 +1,28 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The remaining approximation conditions concern tests on
+-- the constructed covers and a single contact functional.
+import rh.affine_two_scale_counts
+
+-> ez.test (S T : SectionRanks τ) (U : UnitPencil α δ) (s : ℕ → ℕ) (X : ℕ → α)
+    (c : ℝ) (A : ℕ → τ) (w y : δ) (e : ℝ) (q : ℕ) (f : τ → τ) : Prop :=
+  ∃ B, cz.test T B ∧
+    ((q:ℝ)*c)^2*(cz.contacts U S.n s X y-e)≤B (cz.contact T) ∧
+    B T.quot≤((q:ℝ)*c)^2*(U.X.deg y+e) ∧
+    B (cz.pulled S T q f A)≤((q:ℝ)*c)^2*(U.B.inner w y+e)
+
+-> ez.approx (P : JetGeometry σ η) (E : SectionFamily τ η) (C : SectionChart α σ)
+    (U : UnitPencil α δ) (s : ℕ → ℕ) (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (n : ℕ)
+    (a : τ → ℕ → ℝ) (A : ℕ → τ) (w : δ) : Prop :=
+  ∀ y, U.X.finite y → ∀ e : ℝ, 0<e →
+    ∃ q f z, 0<q ∧ ez.cover P E n q f ∧
+    ez.pairing P E (ez.rows C X c ((q:ℝ)*c)) (cz.multiply L q) n z ∧
+    ez.test (ez.coarse P E C X c L n a) (ez.fine P E C X c L n q z) U s X c A w y e q f
+
++ ez.tests (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (C : SectionChart α σ) (U : UnitPencil α δ) (s : ℕ → ℕ)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (n : ℕ) (h : ez.valid P C U.U X c L n)
+    (a : τ → ℕ → ℝ) (A : ℕ → τ) (w : δ) (d : ez.approx P E C U s X c L n a A w) :
+    dz.approx P.B (ez.coarse P E C X c L n a) U s X (fun i => az.rank C.H r (X i)) c A w
+  intro y t e l
+  obtain ⟨q,f,z,p,g,u,B,v,m⟩ := d y t e l
+  exact ⟨ez.fine P E C X c L n q z,q,f,B,p,ez.multiple P E r b C U.U X c L n h a q p f g z u,v,m⟩

@@ -1,4 +1,4 @@
-import modular.taylor_diagonal_endpoints
+import rh.taylor_diagonal_endpoints
 
 #axioms sz.negative_cut
 #axioms sz.full

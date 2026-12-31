@@ -1,0 +1,26 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- From one bounded chart to the period geometry used in both
+-- orientations. P is constructed, so no chart comparison is an input.
+import rh.period_chart_opposite
+import rh.period_reversed_geometry
+
++ sx.kept (D : GaussianDigits α) (p g : ℕ) (Q : PeriodPair α) (L : ℝ) (l : 0<L)
+    (fr : bp.frame D p) (K : ResidueCone β) (T : α → β) (red : rc.local D p K T)
+    (hp : 0<p) (base : go.base D p g Q (rc.pull K T)) (rays : sx.rays D p g Q (rc.pull K T)) :
+    ms.kept D p g (sx.chart L Q) (rc.pull K T)
+  intro V r s v d e hd he C sum
+  rw [sx.chart.stack L Q V r s d,sx.chart.stack L Q V r s e]
+  exact sx.keep D p g Q fr K T red hp base rays V r s v _ _ (sx.pull.good L l d hd) (sx.pull.good L l e he) (sx.pull.inside L d)
+
++ sx.regular (D : GaussianDigits α) (p g : ℕ) (Q : PeriodPair α) (L : ℝ) (l : 0<L)
+    (fr : bp.frame D p) (K : ResidueCone β) (T : α → β) (red : rc.local D p K T)
+    (hp : 0<p) (base : go.base D p g Q (rc.pull K T)) (rays : sx.rays D p g Q (rc.pull K T))
+    (ex : ms.exchange D p g (sx.chart L Q)) : ms.regular D p g (sx.chart L Q)
+  have nil : ∀ V, (sx.chart L Q).point V pw.blank pw.blank=D.zero
+    intro V;rw [sx.chart.point,sx.profile.blank];exact base.1 V
+  have add := sx.chart.add D p g L l Q base.2.1
+  have pos := sx.chart.positive D p g L l Q base.2.2.1
+  have ref := sx.chart.refines L l Q base.2.2.2.1
+  have full := sx.full D p g Q L l fr K T red hp base rays
+  have keep := sx.kept D p g Q L l fr K T red hp base rays
+  exact ⟨⟨nil,add,pos,rc.pull K T,red.2.2.2,full,keep⟩,ex,ref⟩

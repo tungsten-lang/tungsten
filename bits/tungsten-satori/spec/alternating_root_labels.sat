@@ -1,4 +1,4 @@
-import modular.alternating_root_labels
+import frames.alternating_root_labels
 
 #axioms bframe.signs.head
 #axioms bframe.signs.tail

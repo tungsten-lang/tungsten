@@ -1,4 +1,4 @@
-import modular.mellin_strip_nonzero
+import rh.mellin_strip_nonzero
 
 #axioms mellin.pow_difference
 #axioms mellin.window.nonzero

@@ -1,4 +1,4 @@
-import modular.metric_grid_translations
+import frames.metric_grid_translations
 
 #axioms fgl.arch.turn.metric
 #axioms fgl.arch.turn.metric_isometry

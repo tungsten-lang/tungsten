@@ -1,4 +1,4 @@
-import modular.taylor_diagonal_pull
+import rh.taylor_diagonal_pull
 
 #axioms tz.subtract
 #axioms tz.zero

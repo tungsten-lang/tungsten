@@ -1,4 +1,4 @@
-import modular.graded_link_chart_rows
+import cm.graded_link_chart_rows
 
 #axioms cuwa.chart_rows.test
 #axioms cuwa.chart_rows.mem

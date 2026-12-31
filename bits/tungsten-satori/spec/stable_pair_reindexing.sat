@@ -1,4 +1,4 @@
-import modular.stable_pair_reindexing
+import frames.stable_pair_reindexing
 
 #axioms amp.term_orbit.moves
 #axioms cfam_sum.left_stable

@@ -1,4 +1,4 @@
-import modular.selected_orbit_cosets
+import frames.selected_orbit_cosets
 
 #axioms amp.selected_pair.unique
 #axioms amp.cell.pick_right

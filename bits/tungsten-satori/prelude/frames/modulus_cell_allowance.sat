@@ -1,0 +1,64 @@
+-- The upper-level multiplier follows the modulus throughout its full range.
+import frames.graded_codimension_decay
+import frames.open_discriminant_budget
+import frames.open_cell_product
+
++ cuwa.codim_factor.allowance (n f : ℕ) (B g T : ℝ) (b : 2≤B) (t : 2≤T)
+    (scale : T^4=B^(n*f)) (level : B^20≤g) :
+    T^55≤g^(n*f)/T^25 ∧ T^18*cuwa.codim_factor n f B g (2*T^2)*(g^(n*f)/T^25)≤1
+  have pg : 0<g := by linarith [pow_pos.real B 20 (by linarith)]
+  have G := pow_pos.real g (n*f) pg
+  have p := pow_pos.real T 25 (by linarith)
+  constructor
+  · apply (le_div_iff.real _ _ _ p).mpr
+    have h := pow_le_pow_left.real (B^20) g (n*f) (pow_nonneg.real B 20 (by linarith)) level
+    rw [←pow_mul.real,mul_comm.nat 20 (n*f),pow_mul.real,←scale] at h
+    have e : T^55*T^25=(T^4)^20 := by ring
+    rw [e]; exact h
+  unfold cuwa.codim_factor
+  rw [div_pow.real,←scale,←mul_div_assoc.real]
+  apply (div_le_iff.real _ _ _ p).mpr
+  have e : T^18*(T^4/g^(n*f)*(2*T^2))*g^(n*f)=T^18*((T^4/g^(n*f))*g^(n*f))*(2*T^2) := by ring
+  rw [e,mul_div_cancel.real _ (g^(n*f)) (by linarith)]
+  have use := mul_le_mul_of_nonneg_left.real _ _ (T^24) t (pow_nonneg.real T 24 (by linarith))
+  linarith
++ cuwa.class_size.of_multiplier (n : ℕ) (T c m N g G Δ E a : ℝ)
+    (cp : 0<c) (mn : 0≤m) (np : 0<N) (gp : 0<g) (pos : 0<G) (le : G≤Δ)
+    (en : 0≤E)
+    (an : 0≤a) (bound : E*g^2*Δ^(n+1)≤T^4*a*m*N^n) :
+    sqrt E≤cuwa.class_size n T (a*(c*m)) (c/N^n*g^2) G
+  have scale := pow_pos.real N n np
+  have factor := mul_pos.real _ _ (div_pos.real c _ cp scale) (pow_pos.real g 2 gp)
+  have weight := mul_pos.real _ _ factor (pow_pos.real G (n+1) pos)
+  have mass := mul_nonneg.real _ _ an (mul_nonneg.real c m (by linarith) mn)
+  have nn : 0≤cuwa.class_size n T (a*(c*m)) (c/N^n*g^2) G
+    unfold cuwa.class_size; apply mul_nonneg.real; nlinarith; apply sqrt_nonneg
+  apply pow_le_pow_cancel.real _ _ 2 (by omega) nn
+  rw [sq_sqrt E en,cuwa.class_size.sq n T _ _ G mass factor pos]
+  apply (le_div_iff.real _ _ _ weight).mpr
+  have use := mul_le_mul_of_nonneg_left.real _ _ _ (pow_le_pow_left.real G Δ (n+1) (by linarith) le) (mul_nonneg.real _ _ en (pow_nonneg.real g 2 (by linarith)))
+  have e : E*(c/N^n*g^2*G^(n+1))=c*(E*g^2*G^(n+1))/N^n
+    rw [mul_comm.real c (E*g^2*G^(n+1)),mul_div_assoc.real]; ring
+  rw [e]; apply (div_le_iff.real _ _ _ scale).mpr
+  have h := mul_le_mul_of_nonneg_left.real _ _ c (le_trans.real _ _ _ use bound) (by linarith)
+  have id : T^4*(a*(c*m))*N^n=c*(T^4*a*m*N^n) := by ring
+  rw [id]; exact h
++ cuwa.cell_mass.modulus (b : ℕ) (E J Δ T U g K m N : ℝ)
+    (tp : 0<T) (jp : 0<J)
+    (mass : E*(J*Δ)^(b+1)≤U*T^2)
+    (price : U*g^2*T^23≤K*m*N^b*J^(b+1)) :
+    E*g^2*Δ^(b+1)≤T^4*(K/T^25)*m*N^b
+  have p := pow_pos.real T 25 tp
+  have r : T^4*(K/T^25)*m*N^b=T^4*K*m*N^b/T^25
+    rw [div_def.real (T^4*K*m*N^b),div_def.real K];ring
+  rw [r]; apply (le_div_iff.real _ _ _ p).mpr
+  have a := mul_le_mul_of_nonneg_right.real _ _ (g^2*T^25) mass (mul_nonneg.real (g^2) (T^25) (by nlinarith) (by linarith))
+  have h := mul_le_mul_of_nonneg_left.real _ _ (T^4) price (pow_nonneg.real T 4 (by linarith))
+  have u : U*T^2*(g^2*T^25)=T^4*(U*g^2*T^23) := by ring
+  have v : E*(J*Δ)^(b+1)*(g^2*T^25)=E*g^2*Δ^(b+1)*T^25*J^(b+1) := by rw [mul_pow.real];ring
+  have w : T^4*(K*m*N^b*J^(b+1))=T^4*K*m*N^b*J^(b+1) := by ring
+  rw [u,v] at a;rw [w] at h
+  have pos := pow_pos.real J (b+1) jp
+  have q := div_le_div_of_nonneg_right.real _ _ _ (le_trans.real _ _ _ a h) (le_of_lt.real _ _ pos)
+  rw [mul_div_cancel_right.real _ _ (by linarith),mul_div_cancel_right.real _ _ (by linarith)] at q
+  exact q

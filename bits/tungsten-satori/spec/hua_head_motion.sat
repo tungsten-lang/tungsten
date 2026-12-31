@@ -1,4 +1,4 @@
-import modular.hua_head_motion
+import frames.hua_head_motion
 
 #axioms hua.action.add
 #axioms hua.shifted_heads.combine

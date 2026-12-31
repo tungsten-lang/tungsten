@@ -1,0 +1,36 @@
+-- The divided difference on a common head in the kernel
+-- has values in the paired span and recovers the partner reading.
+import frames.graded_partner_operator
+
++ cuwa.partner_op.restrict (E : ℂ → Prop) (f : csubfield E) (n b k g : ℕ) (pos : 1≤g)
+    (len : n=b+(2*k+1)) (H A Z U : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H)
+    (a : fgl.isometry E n H A) (z : fgl.isometry E n H Z) (nz : cmat.det (b+1) U≠complex.zero)
+    (graph : cuwa.link E n b k A=cuwa.rotate b (cuwa.matrix_graph E (b+1) U))
+    (x : ℕ → ℂ) (mem : ∀ i<b, E (x i))
+    (common : cuwa.common_head b (cuwa.link E n b k A) (cuwa.link E n b k Z) x)
+    (zero : ∀ i<k+1, cmat.apply b (cuwa.frame_head n b H A) x i=complex.zero) :
+    let y := cmat.apply n (cuwa.partner_op n g A Z) (cuwa.flat b x) in
+    cmat.col_span n (k+k) (cuwa.isotropic_pair b k Z) y ∧
+    ∀ i<k+1, complex.mul (ccm_box.den g) (cmat.apply n (cuwa.frame_head n b H Z) y i)=
+      cmat.apply b (cuwa.frame_head n b H Z) x i
+  have inv := cmat.field_inverse.of_det E f n A a.1.1 a.1.2
+  have flat : ∀ i<n, E (cuwa.flat b x i)
+    intro i hi; unfold cuwa.flat; by_cases early : i<b
+    · rw [if_pos early]; exact mem i early
+    rw [if_neg early]; exact f.1.1
+  set v := cmat.apply n (cmat.inv n A) (cuwa.flat b x) with hv
+  have eq : ∀ i<n, cmat.apply n A v i=cuwa.flat b x i
+    intro i hi; rw [hv]; exact cmat.apply.undo n A _ inv.right _ i hi
+  have val : ∀ i<n, E (v i)
+    rw [hv]; exact cmat.apply.field E f n _ inv.inverse_entries _ flat
+  have cut := cuwa.frame_head.inverse_cut n b k len H A herm pair a.2 x v eq zero
+  have hit : ∀ i<n, cmat.apply n (cuwa.partner_op n g A Z) (cuwa.flat b x) i=
+      complex.mul (complex.inv (ccm_box.den g)) (complex.sub (cuwa.flat b x i) (cmat.apply n Z v i))
+    intro i hi; rw [hv]; exact cuwa.partner_op.apply n g A Z _ i hi
+  constructor
+  · obtain ⟨u,hu⟩ := cuwa.partner_difference.span E n b k (by omega) A U Z nz graph x v common val eq cut
+    refine ⟨fun t => complex.mul (complex.inv (ccm_box.den g)) (u t),?_⟩
+    intro i hi; rw [hit i hi,cmat.apply_scaled_vector,←hu i hi]
+  intro i hi
+  rw [cmat.apply.agree n _ _ _ hit i,cmat.apply_scaled_vector,cuwa.partner_difference.read n b k len H Z herm pair z.2 x v cut i hi,←complex.mul_assoc,complex.mul_inv_cancel _ (ccm_box.den_ne_zero g pos),complex.one_mul]

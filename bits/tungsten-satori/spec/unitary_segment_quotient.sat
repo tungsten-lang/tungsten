@@ -1,4 +1,4 @@
-import modular.unitary_segment_quotient
+import frames.unitary_segment_quotient
 
 #axioms ktype.segment.adj
 #axioms ktype.segment.left

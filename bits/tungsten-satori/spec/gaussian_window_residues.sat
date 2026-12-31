@@ -1,4 +1,4 @@
-import modular.gaussian_window_residues
+import rh.gaussian_window_residues
 
 #axioms gi.residue.swap
 #axioms gi.residue.trans

@@ -1,0 +1,51 @@
+-- The discriminant uses a full frame in the class coordinates.
+-- This allows one row of those coordinates to carry a level.
+import cm.finite_frame_row_scaling
+import cm.graded_link_common_lattice
+
++ fher.class_frame.discriminant (d N b k : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : fher.class_frame d N b X)
+    (B : ℕ → ℕ → ℂ) (fr : cmat.coordinate_frame (cm_field d N) b k B) :
+    ∃ D, 0<D ∧ fher.discriminant d N b k X B D
+  have a := x k B fr
+  obtain ⟨u,vol⟩ := fher.lattice_volume.exists d N b k ok F _ a
+  have pos := fher.lattice_volume.pos _ b k _ u vol
+  have gram := fher.gram_norm.pos d N b k ok B fr
+  exact ⟨sqrt (fher.gram_norm d N b k B)*u,mul_pos.real _ _ (sqrt_pos _ gram) pos,u,vol,rfl⟩
+
++ fher.class_frame.readings (d N b k : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : fher.class_frame d N b X)
+    (B : ℕ → ℕ → ℂ) (fr : cmat.coordinate_frame (cm_field d N) b k B)
+    (D : ℝ) (disc : fher.discriminant d N b k X B D)
+    (r : ℕ) (R : (ℂ → ℝ) → ℕ → ℕ → ℂ) (rep : fher.rep (cm_field d N) r k R) :
+    ∃ i, fher.test_index d N b k r X B R D i
+  have a := x k B fr
+  have gp := fher.gram_norm.pos d N b k ok B fr
+  obtain ⟨u,h,e⟩ := disc
+  have pos := fher.lattice_volume.pos _ b k _ u h
+  obtain ⟨i,le,vol⟩ := fher.lattice_volume.restrict d N b k r ok F _ R a rep u h
+  refine ⟨i,le,?_,?_⟩
+  · obtain ⟨C,c,idx⟩ := vol
+    have int := (fher.stack.integral _ b k r _ R C).mp c.2.mat
+    refine ⟨C,u*i,⟨c.1,idx,int⟩,?_⟩
+    rw [e,mul_assoc.real (sqrt (fher.gram_norm d N b k B)) u i,mul_pow.real,sq_sqrt _ (by linarith)]
+  intro C v sol; obtain ⟨c,idx,int,test⟩ := sol
+  have bd := fher.lattice_volume.constrained d N b k r ok F _ R C c int test u i v vol idx
+  rw [e]; exact fher.discriminant.square_le _ _ _ _ gp pos le bd
+
++ cuwa.common_basis.frame_discriminant (N0 d s b k : ℕ) (par : cm_params N0 d)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : fher.class_frame d (cm_N1 N0 s) b X)
+    (L K : (ℕ → ℂ) → (ℕ → ℂ) → Prop) (Y : ℕ → ℕ → ℂ)
+    (a : cuwa.common_basis (cm_field d (cm_N1 N0 s)) b k L K Y) :
+    ∃ D, cuwa.common_lattice d (cm_N1 N0 s) b k X L K D
+  have ok := ctf.field_ok_of_params N0 d s par
+  have F := frame_ring.cm N0 d s par
+  obtain ⟨D,pos,disc⟩ := fher.class_frame.discriminant _ _ b k ok F X x Y a.1
+  refine ⟨D,pos,Y,a,?_⟩; intro l B h
+  have le := (cuwa.common_basis.change _ b k l L K Y B a h).1
+  have ge := (cuwa.common_basis.change _ b l k L K B Y h a).1
+  have eq : l=k := by omega
+  rw [eq] at h ⊢
+  obtain ⟨P,p,e⟩ := cuwa.common_basis.transition _ b k L K B Y h a
+  have v := fher.discriminant.scale N0 d s b k par X B Y P p e D disc
+  exact ⟨rfl,v,fher.class_frame.readings _ _ b k ok F X x B h.1 D v⟩

@@ -1,4 +1,4 @@
-import modular.laplace_translation_invariance
+import cm.laplace_translation_invariance
 
 #axioms LaplacePair.geometry.patch_move
 #axioms LaplacePair.uniform.translate

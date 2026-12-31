@@ -1,0 +1,54 @@
+-- Factor out the principal level from the transformation.
+-- In the Gram equation this scalar occurs twice.
+import cm.graded_eichler_unitary
+
++ cmat.frame_dual.real_scale (n : ℕ) (g : ℂ) (real : complex.conj g=g) (H U : ℕ → ℕ → ℂ) :
+    cmat.frame_dual n H (cmat.scalar_multiple g U)=cmat.scalar_multiple g (cmat.frame_dual n H U)
+  have star : cmat.adj (cmat.scalar_multiple g U)=cmat.scalar_multiple g (cmat.adj U)
+    funext i; funext j; unfold cmat.adj cmat.scalar_multiple; rw [complex.conj_mul,real]
+  funext i; funext j; unfold cmat.frame_dual
+  rw [star,cuwa.mul_sc_l]; unfold cmat.scalar_multiple; trivial
+
++ cmat.cross_gram.real_scale (n : ℕ) (g : ℂ) (real : complex.conj g=g) (H U : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.cross_gram n H (cmat.scalar_multiple g U) (cmat.scalar_multiple g U) i j=
+      complex.mul g (complex.mul g (cmat.cross_gram n H U U i j))
+  unfold cmat.cross_gram
+  rw [cmat.frame_dual.real_scale n g real,cuwa.mul_sc_l,cuwa.mul_sc_r]
+
+-> cmat.eichler.center (n : ℕ) (g t : ℂ) (H U S : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cuwa.msub S (cmat.scalar_multiple (complex.mul t g) (cmat.cross_gram n H U U))
+
++ cmat.eichler.center.balance (n k : ℕ) (g t : ℂ) (real : complex.conj g=g)
+    (trace : complex.conj t=complex.sub complex.one t) (H U S : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H) (skew : ∀ i<k, ∀ j<k, cmat.adj S i j=complex.neg (S i j)) :
+    let C := cmat.scalar_multiple g (cmat.eichler.center n g t H U S) in
+    ∀ i<k, ∀ j<k, complex.add (cmat.adj C i j) (C i j)=complex.neg (cmat.cross_gram n H (cmat.scalar_multiple g U) (cmat.scalar_multiple g U) i j)
+  intro i hi j hj
+  have e := skew i hi j hj; unfold cmat.adj at e
+  rw [cmat.cross_gram.real_scale n g real]
+  unfold cmat.adj cmat.eichler.center cuwa.msub cmat.scalar_multiple
+  rw [complex.conj_mul,complex.conj_sub,complex.conj_mul,complex.conj_mul,real,trace,e]
+  rw [←cmat.cross_gram.flip n H U U herm i j]; ring
+
++ cmat.eichler.shift.scale (k : ℕ) (g : ℂ) (X U P W : ℕ → ℕ → ℂ) :
+    cmat.scalar_multiple g (cmat.eichler.shift k X U P W)=
+      cmat.eichler.shift k X (cmat.scalar_multiple g U) P (cmat.scalar_multiple g W)
+  funext i; funext j; unfold cmat.eichler.shift cuwa.madd
+  rw [cuwa.mul_sc_l,cuwa.mul_sc_r]; unfold cmat.scalar_multiple cuwa.madd; ring
+
++ cmat.eichler.shift.unitary (n k : ℕ) (g t : ℂ) (real : complex.conj g=g)
+    (trace : complex.conj t=complex.sub complex.one t) (H X U S P W : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H) (skew : ∀ i<k, ∀ j<k, cmat.adj S i j=complex.neg (S i j))
+    (iso : ∀ i<k, ∀ j<k, cmat.cross_gram n H X X i j=complex.zero)
+    (orth : ∀ i<k, ∀ j<k, cmat.cross_gram n H X U i j=complex.zero)
+    (p : P=cmat.frame_dual n H X)
+    (w : W=cuwa.msub (cmat.mul k (cmat.eichler.center n g t H U S) P) (cmat.frame_dual n H U)) :
+    cmat.is_unitary n H (cuwa.madd cmat.id (cmat.scalar_multiple g (cmat.eichler.shift k X U P W)))
+  have o : ∀ i<k, ∀ j<k, cmat.cross_gram n H X (cmat.scalar_multiple g U) i j=complex.zero
+    intro i hi j hj; have e := orth i hi j hj; unfold cmat.cross_gram at e ⊢
+    rw [cuwa.mul_sc_r,e,complex.mul_zero]
+  have bal := cmat.eichler.center.balance n k g t real trace H U S herm skew
+  rw [cmat.eichler.shift.scale]
+  apply cmat.eichler.unitary n k H X (cmat.scalar_multiple g U) (cmat.scalar_multiple g (cmat.eichler.center n g t H U S)) P (cmat.scalar_multiple g W) herm iso o bal p
+  funext i; funext j; rw [w,cmat.frame_dual.real_scale n g real]
+  unfold cuwa.msub; rw [cuwa.mul_sc_l]; unfold cmat.scalar_multiple cuwa.msub; ring

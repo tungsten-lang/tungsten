@@ -1,4 +1,4 @@
-import modular.integer_pencil_count
+import rh.integer_pencil_count
 
 #axioms bx.integral
 #axioms bx.count

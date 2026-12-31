@@ -1,0 +1,46 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Descend a vector distribution to any divisor without making a
+-- new choice of the sample or assuming independence of its entries.
+import rh.gaussian_residue_refinement
+import power
+
++ gi.mod_event.refine (m n g : ℕ) (x y z : ℕ → GaussInt) :
+    gi.mod_event m g z y*gi.mod_event (m*n) g y x=gi.mod_event m g z x*gi.mod_event (m*n) g y x
+  by_cases h : ∀ j<g, gi.residue (gi.nat (m*n)) (y j) (x j)
+  · have t : ∀ j<g, gi.residue (gi.nat m) (y j) (x j)
+      intro j l;exact gi.residue.weaken m n _ _ (h j l)
+    have e : (∀ j<g, gi.residue (gi.nat m) (z j) (y j)) ↔ ∀ j<g, gi.residue (gi.nat m) (z j) (x j)
+      constructor
+      · intro v j l;exact gi.residue.trans _ _ _ _ (v j l) (t j l)
+      intro v j l;exact gi.residue.trans _ _ _ _ (v j l) (gi.residue.swap _ _ _ (t j l))
+    unfold gi.mod_event draw.event;rw [e]
+  unfold gi.mod_event draw.event draw.ind;rw [if_neg h];ring
+
++ gi.uniform.divisor (V : FiniteDraw (ℕ → GaussInt)) (m n g : ℕ)
+    (pm : 0<m) (pn : 0<n) (h : gi.uniform V (m*n) g) : gi.uniform V m g
+  obtain ⟨D,tile,size,flat⟩ := gi.tile.boxes m n pm pn
+  set E := draw.copies D g with e
+  have pos : 0<(E.size:ℝ) := by rw [e];exact (cast_pos.real _).mpr (draw.copies.pos D flat.1 g)
+  have v : ∀ y, V.total (gi.mod_event (m*n) g y)*(E.size:ℝ)=(V.size:ℝ)
+    intro y;rw [e,draw.copies.size,size];exact h.2 y
+  refine ⟨h.1,?_⟩;intro z
+  have rep : ∀ x, E.total (fun y => gi.mod_event m g z y*gi.mod_event (m*n) g y x)=gi.mod_event m g z x
+    intro x
+    have eq : (fun y => gi.mod_event m g z y*gi.mod_event (m*n) g y x)=
+        (fun y => gi.mod_event m g z x*gi.mod_event (m*n) g y x)
+      funext y;exact gi.mod_event.refine m n g x y z
+    rw [eq,e,draw.mul_total,gi.tile.partition D _ g tile x,mul_one.real]
+  have b := draw.fiber_average V E (gi.mod_event (m*n) g) v (gi.mod_event m g z) (gi.mod_event m g z) rep
+  have a : E.total (gi.mod_event m g z)*(((m*m)^g:ℕ):ℝ)=(E.size:ℝ)
+    rw [e];exact (gi.flat.vector D m g flat).2 z
+  have c : V.total (gi.mod_event m g z)*(((m*m)^g:ℕ):ℝ)*(E.size:ℝ)=(V.size:ℝ)*(E.size:ℝ)
+    rw [mul_comm.real (V.total (gi.mod_event m g z)),mul_assoc.real,b,←mul_assoc.real,mul_comm.real (((m*m)^g:ℕ):ℝ),a];ring
+  nlinarith
+
++ gi.uniform.truncate (V : FiniteDraw (ℕ → GaussInt)) (p a b g : ℕ)
+    (pp : 0<p) (l : a≤b) (h : gi.uniform V (p^b) g) : gi.uniform V (p^a) g
+  have e : p^a*p^(b-a)=p^b
+    rw [←pow_add.nat];have v : a+(b-a)=b := by omega
+    rw [v]
+  apply gi.uniform.divisor V (p^a) (p^(b-a)) g (pow_pos.nat p a pp) (pow_pos.nat p (b-a) pp)
+  rw [e];exact h

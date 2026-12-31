@@ -1,4 +1,4 @@
-import modular.paired_string_units
+import frames.paired_string_units
 
 #axioms cuwa.unit_inverse
 #axioms cuwa.string.val_unit

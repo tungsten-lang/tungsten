@@ -1,4 +1,4 @@
-import modular.local_orbit_tests
+import frames.local_orbit_tests
 
 #axioms packing.bounded_test.real_part
 #axioms packing.bounded_test.orbit

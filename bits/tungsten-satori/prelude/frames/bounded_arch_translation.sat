@@ -1,0 +1,48 @@
+-- Control a bounded sample and its inverse after a fixed left
+-- multiplication. There is no requirement that the multiplier be small.
+import frames.rational_sample_radius
+import cm.embedded_product_radius
+import frames.embedded_hermitian_isometry
+import algebra.smith_hecke
+
++ cmat.radius.bounded_left (n : ℕ) (A Y Z : ℕ → ℕ → ℂ)
+    (a : cmat.det n A≠complex.zero) (y : cmat.det n Y≠complex.zero)
+    (act : cmat.eq_on n Z (cmat.mul n A Y)) (K M : ℝ)
+    (z : cmat.radius n Y≤K) (w : cmat.radius n (cmat.inv n Y)≤K)
+    (u : cmat.radius n A≤M) (v : cmat.radius n (cmat.inv n A)≤M) :
+    cmat.det n Z≠complex.zero ∧ cmat.radius n Z≤M*K ∧ cmat.radius n (cmat.inv n Z)≤M*K
+  have dz : cmat.det n Z≠complex.zero
+    rw [cmat.det_congr n Z (cmat.mul n A Y) act,cmat.det_mul]; intro e
+    have t : complex.norm_sq (complex.mul (cmat.det n A) (cmat.det n Y))=0 := by rw [e]; unfold complex.norm_sq; simp
+    rw [complex.norm_sq_mul] at t
+    nlinarith [complex.norm_sq_pos (cmat.det n A) a,complex.norm_sq_pos (cmat.det n Y) y]
+  refine ⟨dz,?_,?_⟩
+  · rw [cmat.radius.congr _ _ _ act]
+    nlinarith [cmat.radius.mul n A Y,cmat.radius.nn n A,cmat.radius.nn n Y]
+  have t := cmat.inv_congr n _ _ act dz
+  rw [cmat.radius.congr _ _ _ t,←cmat.radius.congr _ _ _ (cmat.inv_mul_eq n A Y a y)]
+  nlinarith [cmat.radius.mul n (cmat.inv n Y) (cmat.inv n A),cmat.radius.nn n (cmat.inv n Y),cmat.radius.nn n (cmat.inv n A)]
+
++ fgl.bounded_sample.enlarge (N n : ℕ) (K L : ℝ) (le : K≤L) (Y : ℕ → ℕ → ℕ → ℂ)
+    (b : fgl.bounded_sample N n K Y) : fgl.bounded_sample N n L Y
+  intro t ht; obtain ⟨a,y,z⟩ := b t ht; exact ⟨a,le_trans.real _ _ _ y le,le_trans.real _ _ _ z le⟩
+
++ fgl.arch.bounded_translate (p N n : ℕ) (ok : ctp.field_ok p N) (A : ℕ → ℕ → ℂ)
+    (a : cmat.gl_over (cm_field p N) n A) (K : ℝ) :
+    ∃ L, K≤L ∧ ∀ Y, fgl.bounded_sample N n K Y → fgl.bounded_sample N n L (fgl.arch p N n (cmat.inv n A) Y)
+  set G := ckgp.emb_fam p N (cmat.inv n A) with hG
+  obtain ⟨M,m,b⟩ := cuwa.fin_bound1 (euler_totient N)
+    (fun t => cmat.radius n (G t)+cmat.radius n (cmat.inv n (G t)))
+  refine ⟨max K (M*K),le_max_left.real _ _,?_⟩
+  intro Y hy
+  apply fgl.bounded_sample.enlarge N n (M*K) (max K (M*K)) (le_max_right.real K (M*K))
+  intro t ht
+  have h := b t ht
+  have l := cmat.radius.nn n (G t)
+  have r := cmat.radius.nn n (cmat.inv n (G t))
+  have d : cmat.det n (G t)≠complex.zero
+    rw [hG]; exact cmat.det_of_inverse_product n _ _ (ckgp.emb_fam.inv_left p N n t A ok ht a)
+  obtain ⟨dy,y,z⟩ := hy t ht
+  have act := fgl.arch.acts_at p N n t (cmat.inv n A) Y ht
+  rw [←hG] at act
+  exact cmat.radius.bounded_left n (G t) (Y t) _ d dy act K M y z (by linarith) (by linarith)

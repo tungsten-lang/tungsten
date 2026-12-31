@@ -1,4 +1,4 @@
-import modular.gaussian_local_norm
+import rh.gaussian_local_norm
 
 #axioms gi.local_norm.bound
 #axioms gi.ladder.depth

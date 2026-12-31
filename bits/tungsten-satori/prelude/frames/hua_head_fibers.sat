@@ -1,0 +1,24 @@
+-- Only count the active members of a fiber. The head relation
+-- retains all k+1 frame columns and ignores the trailing rows.
+import cm.split_divided_lattice
+import frames.hua_frame_colors
+
+-> hua.same_head (b k : ℕ) (A B : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<b, ∀ j<k+1, A i (b+j)=B i (b+j)
+
+-> hua.head_fibers (b k n M : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (E : ℕ → Prop) : Prop :=
+  ∀ B, card_pred n (fun t => E t ∧ hua.same_head b k (A t) B)≤M
+
++ hua.head_fibers.of_lists (b k n M : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (E : ℕ → Prop)
+    (bound : ∀ m p, (∀ s<m, p s<n) → (∀ s<m, ∀ t<m, p s=p t → s=t) →
+      (∀ s<m, E (p s)) → (∀ s<m, ∀ t<m, hua.same_head b k (A (p s)) (A (p t))) → m≤M) :
+    hua.head_fibers b k n M A E
+  intro B
+  set P := fun t => E t ∧ hua.same_head b k (A t) B with hP
+  obtain ⟨p,mem,inj,_⟩ := card_pred.enumerate P n
+  have hit : ∀ s<card_pred n P, E (p s) ∧ hua.same_head b k (A (p s)) B
+    intro s hs; have h := (mem s hs).2
+    rw [hP] at h; exact h
+  apply bound (card_pred n P) p (fun s hs => (mem s hs).1) inj (fun s hs => (hit s hs).1)
+  intro s hs t ht i hi j hj
+  rw [(hit s hs).2 i hi j hj,(hit t ht).2 i hi j hj]

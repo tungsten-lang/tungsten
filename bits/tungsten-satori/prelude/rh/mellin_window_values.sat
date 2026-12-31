@@ -1,0 +1,54 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The residue at one uses exactly the same mass as the prime error.
+import rh.entire_window_transform
+
++ compact.of_real (f : ℝ → ℝ) (a b I : ℝ) (ab : a≤b) (h : darboux.has_integral f a b I) :
+    c_has_integral (fun x => complex.of_real (f x)) a b (complex.of_real I)
+  unfold c_has_integral
+  have z := darboux.const a b 0 ab;rw [zero_mul.real] at z
+  exact ⟨h,z⟩
+
++ mellin.power_zero (x : ℝ) : cpow_real x complex.zero=complex.one
+  have e : complex.smul (log x) complex.zero=complex.zero := by ring
+  unfold cpow_real;rw [e,complex.exp_zero]
+
++ mellin.window.values (q : ℝ) (p : 2≤q) :
+    mellin.wtransform q complex.one=complex.of_real (darboux.integral 1 (2*q) (mellin.window q)) ∧
+    mellin.wtransform q complex.zero=complex.of_real (log q)
+  have m := darboux.agrees.continuous darboux.integral darboux.integral_agrees 1 (2*q) (mellin.window q) (by linarith) (by intro x l r;exact mellin.window.cont q x)
+  constructor
+  · apply c_has_integral.unique _ _ _ _ _ (mellin.wexists q complex.one p)
+    apply c_has_integral.congr _ _ _ _ _ (compact.of_real _ 1 (2*q) _ (by linarith) m)
+    intro x l r;unfold mellin.integrand;rw [complex.sub_self,mellin.power_zero];ring
+  apply c_has_integral.unique _ _ _ _ _ (mellin.wexists q complex.zero p)
+  apply c_has_integral.congr _ _ _ _ _ (compact.of_real _ 1 (2*q) _ (by linarith) (mellin.window.masses q p).2)
+  intro x l r;unfold mellin.integrand
+  rw [mellin.down complex.zero x (by linarith),mellin.power_zero];ring
+
++ mellin.bump.values (q : ℝ) (p : 2≤q) :
+    mellin.btransform q complex.one=complex.of_real (mellin.main_mass q) ∧
+    mellin.btransform q complex.zero=complex.of_real (mellin.main_mass q)
+  have e : complex.sub complex.one complex.zero=complex.one := by ring
+  obtain ⟨a,b⟩ := mellin.window.values q p
+  unfold mellin.btransform mellin.main_mass
+  rw [complex.sub_self,e,a,b];constructor <;> ring
+
++ mellin.conj_exp (z : ℂ) : complex.conj (complex.exp z)=complex.exp (complex.conj z)
+  have e : 0-complex.im z= -complex.im z := by ring
+  apply complex.ext <;> (simp;rw [e];simp [cos_neg,sin_neg];ring)
+
++ mellin.window.conj (q : ℝ) (s : ℂ) (p : 2≤q) :
+    mellin.wtransform q (complex.conj s)=complex.conj (mellin.wtransform q s)
+  apply c_has_integral.unique _ _ _ _ _ (mellin.wexists q (complex.conj s) p)
+  apply c_has_integral.congr _ _ _ _ _ (c_has_integral.conj _ _ _ _ (mellin.wexists q s p))
+  intro x l r
+  have h : ∀ a z, complex.conj (complex.smul a z)=complex.smul a (complex.conj z) := by intro a z;ring
+  have e : complex.conj (complex.sub s complex.one)=complex.sub (complex.conj s) complex.one := by ring
+  unfold mellin.integrand cpow_real;rw [h,mellin.conj_exp,h,e]
+
++ mellin.bump.line (q : ℝ) (s : ℂ) (p : 2≤q) (line : complex.re s=1/2) :
+    ∃ r : ℝ, 0<r ∧ mellin.btransform q s=complex.of_real r
+  have v := mellin.window.nonzero q s p (by unfold mellin.strip;constructor <;> linarith)
+  have e : complex.sub complex.one s=complex.conj s := by apply complex.ext <;> (simp;linarith)
+  refine ⟨complex.norm_sq (mellin.wtransform q s),complex.norm_sq_pos _ v,?_⟩
+  unfold mellin.btransform;rw [e,mellin.window.conj q s p,complex.mul_conj]

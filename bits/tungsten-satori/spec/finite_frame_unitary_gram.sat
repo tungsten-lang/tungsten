@@ -1,4 +1,4 @@
-import modular.finite_frame_unitary_gram
+import cm.finite_frame_unitary_gram
 
 #axioms cuwa.gram.scalar
 #axioms fher.dilate.gram

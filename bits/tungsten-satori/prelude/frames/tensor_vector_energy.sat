@@ -1,0 +1,37 @@
+-- The Hilbert norm factors without dimension loss, even after
+-- expressing the product vector in a different orthonormal basis.
+import algebra.energy_layers
+import algebra.spectral_det
+import algebra.orbital_products
+import cm.cm_jet_conjugates
+import adelic
+
++ l2.energy.unitary (n : ℕ) (U : ℕ → ℕ → ℂ) (x : ℕ → ℂ) (h : cmat.is_unitary n cmat.id U) :
+    l2.energy n (cmat.apply n U x)=l2.energy n x
+  have step := unitary.preserves_norm_sq n U x h
+  rw [cdot.self_re,cdot.self_re] at step
+  exact step
+
++ l2.energy.tensor_step (N : ℕ → ℕ) (X : ℕ → ℕ → ℂ) (k : ℕ) :
+    l2.energy (fg.pi_card N (k+1)) (galg.pi_tensor N X (k+1))=
+      l2.energy (fg.pi_card N k) (galg.pi_tensor N X k)*l2.energy (N k) (X k)
+  have size : fg.pi_card N (k+1)=fg.pi_card N k*N k := by rfl
+  unfold l2.energy
+  rw [size,←cjg.sum_flat,←sum_mul_const.real]
+  apply sum_below.congr; intro j hj
+  rw [←sum_const_mul.real]; apply sum_below.congr; intro l hl
+  have step : ∀ x, galg.pi_tensor N X (k+1) x=complex.mul (galg.pi_tensor N X k (x/N k)) (X k (x%N k)) := by intro x; rfl
+  have a := galg.flat_coord (N k) j l hl
+  rw [step,a.1,a.2,complex.norm_sq_mul]
+
++ l2.energy.tensor_norm (N : ℕ → ℕ) (X : ℕ → ℕ → ℂ) (k : ℕ) :
+    sqrt (l2.energy (fg.pi_card N k) (galg.pi_tensor N X k))=
+      real_prod k (fun i => sqrt (l2.energy (N i) (X i)))
+  induction k with t ih
+  · have size : fg.pi_card N 0=0+1 := by rfl
+    have one : galg.pi_tensor N X 0 0=complex.one := by rfl
+    unfold l2.energy
+    rw [size,sum_below_succ,sum_below_zero,one,real_prod.zero]
+    have val : complex.norm_sq complex.one=1 := by unfold complex.norm_sq complex.one; ring
+    rw [val,zero_add.real,sqrt_one]
+  rw [succ_eq_add_one.nat,l2.energy.tensor_step,sqrt_mul _ _ (l2.energy.nonneg (fg.pi_card N t) (galg.pi_tensor N X t)) (l2.energy.nonneg (N t) (X t)),ih,real_prod.succ]

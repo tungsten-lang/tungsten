@@ -1,0 +1,58 @@
+-- Keep only the suborbit through a chosen point. On a free orbit
+-- the retained terms are indexed by one coset of the subgroup.
+import frames.weighted_cell_sum
+import cm.cm_split_pairing
+import analysis.family_sum_support
+
+-> amp.selected_share (U : α → Prop) (pull : α → β → β) (move : β → β) (w : β → ℝ) (x : β) : ℝ :=
+  if ∃ b, U b ∧ pull b (move x)=x then w x else 0
+
++ amp.selected_share.live (U : α → Prop) (pull : α → β → β) (move : β → β) (w : β → ℝ) (x : β)
+    (live : amp.selected_share U pull move w x≠0) :
+    (∃ b, U b ∧ pull b (move x)=x) ∧ amp.selected_share U pull move w x=w x ∧ w x≠0
+  have h : ∃ b, U b ∧ pull b (move x)=x
+    by_contra no; apply live; unfold amp.selected_share; rw [if_neg no]
+  unfold amp.selected_share at live ⊢; rw [if_pos h] at live ⊢
+  exact ⟨h,rfl,live⟩
+
++ amp.selected_share.sum (G U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp G one mul inv) (sub : ∀ b, U b → G b) (pull : α → β → β)
+    (act : ∀ a b, G a → G b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (move : β → β) (w : β → ℝ) (y : β) (free : ∀ a b, G a → G b → pull a y=pull b y → a=b)
+    (a : α) (ha : G a) (same : ∀ c, G c → move (pull c y)=pull a y)
+    (h : cfam_sum U (fun b => complex.of_real (w (pull b (pull a y)))) complex.one) :
+    cfam_sum G (fun c => complex.of_real (amp.selected_share U pull move w (pull c y))) complex.one
+  set P := fun c => ∃ b, U b ∧ mul a b=c with hP
+  set f := fun c => complex.of_real (amp.selected_share U pull move w (pull c y)) with hf
+  have zero : ∀ c, G c → ¬P c → f c=complex.zero
+    intro c hc no
+    have out : ¬(∃ b, U b ∧ pull b (move (pull c y))=pull c y)
+      intro hit; obtain ⟨b,hb,e⟩ := hit; apply no
+      rw [same c hc,←act a b ha (sub b hb) y] at e
+      rw [hP]; exact ⟨b,hb,free _ _ (g.mul_in a b ha (sub b hb)) hc e⟩
+    rw [hf]; unfold amp.selected_share; rw [if_neg out,complex.of_real_zero]
+  have p : ∀ b, U b → G (mul a b) ∧ P (mul a b)
+    intro b hb; rw [hP]; exact ⟨g.mul_in a b ha (sub b hb),b,hb,rfl⟩
+  have inj : ∀ b c, U b → U c → mul a b=mul a c → b=c
+    intro b c hb hc e; exact cspa.cancel_left _ _ _ _ g a b c ha (sub b hb) (sub c hc) e
+  have sur : ∀ c, (G c ∧ P c) → ∃ b, U b ∧ mul a b=c
+    intro c h; rw [hP] at h; exact h.2
+  apply (cfam_sum.restrict_zero_terms G P f complex.one zero).mpr
+  apply cfam_sum.reindex_rev U (fun c => G c ∧ P c) (mul a) p inj sur f complex.one
+  apply cfam_sum.congr U U _ _ complex.one (by intro b; trivial) _ h
+  intro b hb
+  have hit : ∃ c, U c ∧ pull c (move (pull (mul a b) y))=pull (mul a b) y
+    refine ⟨b,hb,?_⟩; rw [same _ (p b hb).1,act a b ha (sub b hb) y]
+  rw [hf]; unfold amp.selected_share
+  rw [if_pos hit,act a b ha (sub b hb) y]
+
++ amp.selected_share.cell (G U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp G one mul inv) (sub : ∀ b, U b → G b) (pull : α → β → β)
+    (act : ∀ a b, G a → G b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (p : (β → Prop) → β) (choose : ∀ S, (∃ y, S y) → S (p S))
+    (w : β → ℝ) (y : β) (free : ∀ a b, G a → G b → pull a y=pull b y → a=b) :
+    let move := amp.select G pull (amp.cell G one pull p) in
+    (∀ z, pull one z=z → z=move y → cfam_sum U (fun b => complex.of_real (w (pull b z))) complex.one) →
+    cfam_sum G (fun c => complex.of_real (amp.selected_share U pull move w (pull c y))) complex.one
+  intro h; obtain ⟨a,ha,hit,e,uniq,same⟩ := amp.cell.selected G one mul inv g pull act p choose y free
+  exact amp.selected_share.sum G U one mul inv g sub pull act (amp.select G pull (amp.cell G one pull p)) w y free a ha same (h _ hit.2.1 e.symm)

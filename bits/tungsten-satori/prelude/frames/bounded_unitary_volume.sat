@@ -1,0 +1,63 @@
+-- A reference region containing an identity neighborhood bounds the full window volume.
+import frames.positive_product_regions
+
++ AmpRule.mass.full (R : AmpRule α) (D : α → Prop) (mem : ∀ i<R.size, D (R.point i)) :
+    R.mass (fun _ => True)=R.mass D
+  unfold AmpRule.mass;apply sum_congr.real;intro i hi;rw [if_pos (mem i hi)];rfl
+
++ cmat.rball.upper (n : ℕ) (H : ℕ → ℕ → ℂ)
+    (reg : ∀ X, cmat.is_unitary n H X → cmat.det n X≠complex.zero)
+    (K : ℝ) (p : 0<K) (A : (ℕ → ℕ → ℂ) → Prop) (L : ℕ → ℝ) (fine : packing.fine L)
+    (S : ℕ → AmpRule (ℕ → ℕ → ℂ))
+    (pack : packing.rescaled (cmat.is_unitary n H) A (cmat.double_ball n K) (fun t => cmat.rball n (1/L t)) S)
+    (interior : ∃ r : ℝ, 0<r ∧ ∀ y, cmat.is_unitary n H y → cmat.rball n r cmat.id y → A y) :
+    ∃ b : ℝ, 0<b ∧ ∀ t, (S t).mass (fun _ => True)≤b
+  obtain ⟨r,pr,inc⟩ := interior
+  obtain ⟨M,pos,cov⟩ := cmat.rball.cover n (cmat.is_unitary n H) K p r pr
+  obtain ⟨F,c,cp,w,e⟩ := pack
+  have bound : ∀ t, (F t).mass (cmat.double_ball n K)≤M
+    intro t0;apply packing.windowed.bound (cmat.is_unitary n H) A (cmat.double_ball n K) (fun t => cmat.rball n (1/L t)) F w (cmat.rball n r) M cov
+    intro x cx dx
+    obtain ⟨T,move,ref,map⟩ := cmat.rball.translate n H reg x cmat.id cx (unitary.id_mem n H)
+    refine ⟨T,?_,?_⟩
+    · intro y cy dy near;exact ⟨move y cy,inc _ (move y cy) (map r y near)⟩
+    intro t y z cy cz;exact ref _ y z
+  refine ⟨c*M,mul_pos.real _ _ cp pos,?_⟩;intro t
+  have h := packing.windowed.positive _ _ _ _ F w t
+  have eq := AmpRule.mass.full (F t) (cmat.double_ball n K) (by intro i hi;exact (h.2 i hi).1.2)
+  rw [e,AmpRule.rescale.mass,eq]
+  exact mul_le_mul_of_nonneg_left.real _ _ _ (bound t) (le_of_lt.real _ _ cp)
++ fgl.arch.rball.central (N : ℕ) (n : ℕ) (H : ℕ → ℕ → ℂ)
+    (reg : ∀ X, cmat.is_unitary n H X → cmat.det n X≠complex.zero)
+    (K : ℝ) (p : 0<K)
+    (B : ℕ → (ℕ → ℕ → ℂ) → Prop) (M : ℕ → ℕ → ℝ)
+    (F : ℕ → ℕ → AmpRule (ℕ → ℕ → ℂ))
+    (fineM : ∀ j<euler_totient N, packing.fine (M j))
+    (loc : ∀ j<euler_totient N, packing.rescaled (cmat.is_unitary n H) (B j) (cmat.double_ball n K) (fun t => cmat.rball n (1/M j t)) (F j))
+    (room : 2*sqrt (n:ℝ)≤K) (sub : ∀ j<euler_totient N, ∀ x, cmat.is_unitary n H x → B j x → cmat.double_ball n K x)
+    (ε : ℝ) (pe : 0<ε) :
+    ∃ b : ℝ, 0<b ∧ ∃ r : ℕ, ∀ t, r≤t → b≤amp.product_mass (euler_totient N) (fun j => F j t) (fgl.arch.rball N n ε (fun _ => cmat.id))
+  have eq : fgl.arch.rball N n ε (fun _ => cmat.id)=(fun z => ∀ j<euler_totient N, cmat.rball n ε cmat.id (z j))
+    funext z;unfold fgl.arch.rball;trivial
+  rw [eq]
+  apply amp.product_mass.lower (euler_totient N) F (fun j => cmat.rball n ε cmat.id)
+  intro j hj
+  obtain ⟨b,pb,r,good⟩ := cmat.rball.lower n H reg K p (B j) (M j) (fineM j hj) (F j) (loc j hj) (sub j hj) ε pe
+  refine ⟨b,pb,r,?_⟩;intro t ht
+  exact good t ht cmat.id (unitary.id_mem n H) (cmat.double_ball.center n (K/2) (by linarith))
+
++ fgl.arch.rball.total (N : ℕ) (n : ℕ) (H : ℕ → ℕ → ℂ)
+    (reg : ∀ X, cmat.is_unitary n H X → cmat.det n X≠complex.zero)
+    (K : ℝ) (p : 0<K)
+    (B : ℕ → (ℕ → ℕ → ℂ) → Prop) (M : ℕ → ℕ → ℝ)
+    (F : ℕ → ℕ → AmpRule (ℕ → ℕ → ℂ))
+    (fineM : ∀ j<euler_totient N, packing.fine (M j))
+    (loc : ∀ j<euler_totient N, packing.rescaled (cmat.is_unitary n H) (B j) (cmat.double_ball n K) (fun t => cmat.rball n (1/M j t)) (F j))
+    (interior : ∀ j<euler_totient N, ∃ r : ℝ, 0<r ∧ ∀ y, cmat.is_unitary n H y → cmat.rball n r cmat.id y → B j y) :
+    ∃ b : ℝ, 0<b ∧ ∃ r : ℕ, ∀ t, r≤t → amp.product_mass (euler_totient N) (fun j => F j t) (fun _ => True)≤b
+  have all : ∀ j<euler_totient N, ∃ b : ℝ, 0<b ∧ ∃ r : ℕ, ∀ t, r≤t → 0≤(F j t).mass (fun _ => True) ∧ (F j t).mass (fun _ => True)≤b
+    intro j hj;obtain ⟨b,pb,h⟩ := cmat.rball.upper n H reg K p (B j) (M j) (fineM j hj) (F j) (loc j hj) (interior j hj)
+    refine ⟨b,pb,0,?_⟩;intro t ht
+    exact ⟨AmpRule.mass.nonnegative _ _ _ (packing.rescaled.positive _ _ _ _ (F j) (loc j hj) t),h t⟩
+  obtain ⟨b,pb,r,h⟩ := finlim.product.upper (euler_totient N) (fun j t => (F j t).mass (fun _ => True)) all
+  refine ⟨b,pb,r,?_⟩;intro t ht;rw [amp.product_mass.total];exact (h t ht).2

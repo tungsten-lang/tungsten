@@ -1,4 +1,4 @@
-import modular.period_reversed_geometry
+import rh.period_reversed_geometry
 
 #axioms ms.flip.at
 #axioms ms.flip.site

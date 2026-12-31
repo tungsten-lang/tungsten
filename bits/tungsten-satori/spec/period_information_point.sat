@@ -1,4 +1,4 @@
-import modular.period_information_point
+import rh.period_information_point
 
 #axioms nf.box
 #axioms nf.single

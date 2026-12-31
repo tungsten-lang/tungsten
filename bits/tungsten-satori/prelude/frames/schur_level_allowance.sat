@@ -1,0 +1,32 @@
+-- Compare a two-sided coordinate count with the actual level energy.
+import frames.graded_level_energy
+import frames.graded_link_section_level
+
++ cuwa.level_energy.allowance (k d : ℕ) (T E F : ℝ) (hk : 1≤k)
+    (big : 2≤T) (pos : 0<F) (top : F≤E) :
+    0<cuwa.level_energy k d T E F ∧
+      T^13*F≤cuwa.level_energy k d T E F*(T^32)^(cuwa.section_level k d)
+  unfold cuwa.level_energy cuwa.section_level
+  have p : 0<T := by linarith
+  have l := pow_pos.real T 13 p
+  by_cases a : k<d
+  · rw [if_pos a,if_pos a]
+    have u := pow_le_pow_right.real T 13 32 (by linarith) (by decide)
+    have v := pow_le_pow_right.real (T^32) 1 k (one_le_pow.real T 32 (by linarith)) hk
+    rw [pow_one.real] at v
+    have t := mul_le_mul.real _ _ _ _ (le_trans.real _ _ _ u v) top (by linarith) (by linarith)
+    exact ⟨by linarith,by nlinarith⟩
+  rw [if_neg a,if_neg a]
+  have q := pow_pos.real (T^32) d (pow_pos.real T 32 p)
+  have e := mul_div_cancel.real (T^13) ((T^32)^d) (by linarith)
+  refine ⟨mul_pos.real _ _ (div_pos.real _ _ l q) pos,?_⟩
+  rw [mul_comm.real (T^13/(T^32)^d) F,mul_assoc.real,e,mul_comm.real];linarith
+
++ cuwa.level_energy.columns (k d : ℕ) (T E L m N : ℝ) (hk : 1≤k)
+    (big : 2≤T) (pos : 0<L*m) (top : L*m≤E) (count : m*N≤T^12) :
+    0<cuwa.level_energy k d T E (L*m) ∧
+    L*m^2*N≤cuwa.level_energy k d T E (L*m)*(T^32)^(cuwa.section_level k d)
+  obtain ⟨p,v⟩ := cuwa.level_energy.allowance k d T E (L*m) hk big pos top
+  have u := pow_le_pow_right.real T 12 13 (by linarith) (by decide)
+  have a := mul_le_mul_of_nonneg_right.real _ _ (L*m) (le_trans.real _ _ _ count u) (by linarith)
+  exact ⟨p,by nlinarith⟩

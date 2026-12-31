@@ -1,0 +1,61 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Unique bounded lifts at powers of 2-i. The spare unit in the
+-- estimate pays for the next least significant digit.
+import rh.gaussian_five_digits
+
+-> gi.depth : ℕ → GaussInt
+  | 0 => gi.one
+  | n+1 => gi.mul gi.pi5 (gi.depth n)
+
+-> gi.lift : ℕ → FiniteDraw GaussInt
+  | 0 => FiniteDraw.mk 1 (fun _ => gi.zero)
+  | n+1 => gi.append gi.five (gi.lift n) gi.pi5
+
++ gi.depth.step (n : ℕ) : gi.depth (n+1)=gi.mul gi.pi5 (gi.depth n) := by rfl
++ gi.lift.step (n : ℕ) : gi.lift (n+1)=gi.append gi.five (gi.lift n) gi.pi5 := by rfl
+
++ gi.lift.tile (n : ℕ) : gi.tile (gi.lift n) (gi.depth n)
+  induction n with j ih
+  · have e : gi.depth 0=gi.one := by rfl
+    have f : gi.lift 0=FiniteDraw.mk 1 (fun _ => gi.zero) := by rfl
+    rw [e,f];intro z
+    refine ⟨0,by decide,z,?_,?_⟩
+    · simp [gi.one_mul,gi.zero_add]
+    intro i l b h;simp [gi.one_mul,gi.zero_add] at h l
+    exact ⟨by omega,h.symm⟩
+  rw [succ_eq_add_one.nat,gi.depth.step,gi.lift.step]
+  exact gi.tile.product _ _ _ _ gi.five.tile ih
+
++ gi.lift.size (n : ℕ) : (gi.lift n).size=5^n
+  induction n with j ih
+  · rfl
+  rw [succ_eq_add_one.nat,gi.lift.step];unfold gi.append
+  have e : gi.five.size=5 := by rfl
+  rw [draw.mix_size,e,ih,pow_succ.nat];ring
+
++ gi.pi5.house : gi.house gi.pi5=sqrt 5
+  have e : gi.norm gi.pi5=5 := by decide
+  have h := gi.house.sq gi.pi5
+  rw [e] at h
+  have v : ((5:ℤ):ℝ)=5 := by norm_num
+  rw [v] at h
+  exact (sqrt_eq_of_mul_self 5 _ (gi.house.nn gi.pi5) h).symm
+
++ gi.depth.house (n : ℕ) : gi.house (gi.depth n)=(sqrt 5)^n
+  induction n with j ih
+  · have e : gi.depth 0=gi.nat 1 := by rfl
+    rw [e,gi.house.nat,cast_one.real,pow_zero.real]
+  rw [succ_eq_add_one.nat,gi.depth.step,gi.house.mul,gi.pi5.house,ih,pow_succ.real];ring
+
++ gi.lift.small (n : ℕ) : (gi.lift n).all (fun x => gi.house x+1≤(sqrt 5)^n)
+  induction n with j ih
+  · have e : gi.lift 0=FiniteDraw.mk 1 (fun _ => gi.zero) := by rfl
+    have u : gi.zero=gi.nat 0 := by rfl
+    rw [e,pow_zero.real];intro i l;simp;rw [u,gi.house.nat,cast_zero.real];linarith
+  rw [succ_eq_add_one.nat,gi.lift.step];unfold gi.append
+  apply draw.mix_all _ _ _ (gi.tile.pos _ _ (gi.lift.tile j))
+  intro i l k r
+  have t := gi.house.add (gi.five.run i) (gi.mul gi.pi5 ((gi.lift j).run k))
+  rw [gi.house.mul,gi.pi5.house] at t
+  have a : 2≤sqrt 5 := (le_sqrt_iff 5 2 (by linarith) (by linarith)).mpr (by norm_num)
+  rw [pow_succ.real];nlinarith [gi.five.small i l,ih k r]

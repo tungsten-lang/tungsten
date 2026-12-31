@@ -1,3 +1,3 @@
-import modular.normalize_gram_family
+import frames.normalize_gram_family
 
 #axioms spectral.inv_sqrt.family

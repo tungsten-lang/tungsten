@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Erase the high coordinates first with the long shift, then
+-- with the prime. The surviving modulus is exactly p*n.
+import rh.integer_residue_supermodular
+
++ bx.lower (Z : IntegerDigits α) (K : ResidueCone β) (A : α → β) (h : nf.space K)
+    (W : FiniteDraw GaussInt) (w : β) (m n t : ℕ)
+    (pair : bx.both Z A W m n t=K.join (bx.top Z A W m t) (bx.low Z A W n)) :
+    K.inner w (bx.top Z A W m t)+K.inner w (bx.low Z A W n)≤K.inner w (bx.both Z A W m n t)
+  rw [pair];exact bx.super K h w _ _
+
++ bx.erase (Z : IntegerDigits α) (K : ResidueCone β) (A : α → β) (O : β → Prop)
+    (h : nf.space K) (law : bx.rules Z K A O)
+    (V : FiniteDraw ℤ) (p q n : ℕ) (v : 0<V.size) (hp : 0<p) (hq : 0<q) (hn : 0<n)
+    (pd : ∃ i : ℕ, q=i*p) (nd : ∃ i : ℕ, q=i*n)
+    (W : FiniteDraw GaussInt) (e : W=bx.sample V q) (w : β) (M : ℝ) (cap : bx.cap K O w M) :
+    K.inner w (bx.top Z A W (q^7) (q^3))+K.inner w (bx.top Z A W (q^6) 0)+
+      K.inner w (bx.top Z A W (q^6) p)+3*K.inner w (bx.low Z A W n)≤K.inner w (bx.both Z A W (p*n) n 0)+2*M
+  have a := pow_pos.nat q 6 hq;have b := pow_pos.nat q 7 hq
+  have c := mul_pos.nat _ _ (pow_pos.nat q 3 hq) hn
+  have f := bx.common.far V q n v hq nd
+  have g := bx.common.near V q n p v hq nd
+  rw [←e] at f g
+  obtain ⟨far,zero⟩ := bx.pairs Z K A O law W _ _ _ _ b hn a f
+  have first := law.2 W _ _ _ _ b hn a f
+  obtain ⟨near,_⟩ := bx.pairs Z K A O law W _ _ _ _ a hn c g
+  have second := law.2 W _ _ _ _ a hn c g
+  obtain ⟨i,y⟩ := nd;obtain ⟨j,z⟩ := pd
+  have l := bx.merge (q^7) n (q^3) (q^6) ⟨q^3*i,by rw [y];ring⟩ ⟨q^2*i,by rw [y];ring⟩
+  have s : q^6=q^4*(j*p)*(i*n) := by rw [←y,←z];ring
+  have m := bx.merge (q^6) n p (q^3*n)
+    ⟨q^4*j*i,by rw [s];ring⟩ ⟨q^2*j,by rw [z];ring⟩
+  have x := bx.deficit K O h w _ _ _ M cap (first _ c l)
+  have u := bx.deficit K O h w _ _ _ M cap (second _ (mul_pos.nat _ _ hp hn) m)
+  linarith [bx.lower Z K A h W w _ _ _ far,bx.lower Z K A h W w _ _ _ zero,bx.lower Z K A h W w _ _ _ near]

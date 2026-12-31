@@ -1,4 +1,4 @@
-import modular.graded_cover_action
+import frames.graded_cover_action
 
 #axioms fgl.diagonal.inverse_factor
 #axioms fgl.graded_cover.arch_radius

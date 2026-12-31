@@ -1,4 +1,4 @@
-import modular.stationary_matrix_integral
+import cm.stationary_matrix_integral
 
 #axioms interval.zero_slope
 #axioms interval.complex_zero_slope

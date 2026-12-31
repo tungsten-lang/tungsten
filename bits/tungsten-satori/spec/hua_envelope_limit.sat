@@ -1,3 +1,3 @@
-import modular.hua_envelope_limit
+import frames.hua_envelope_limit
 
 #axioms hua.envelope.tends

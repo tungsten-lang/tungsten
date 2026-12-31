@@ -1,4 +1,4 @@
-import modular.finite_image_generators
+import frames.finite_image_generators
 
 #axioms frame_ring.padded.mul
 #axioms frame_ring.matrix.generators

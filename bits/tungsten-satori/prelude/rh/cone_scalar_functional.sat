@@ -1,0 +1,44 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A bounded sequence in a cone defines a superadditive
+-- homogeneous functional on the original cone. A bound
+-- on the lengths gives a uniform Lipschitz constant.
+import rh.cone_scalar_ultralimit
+import rh.cone_metric_pairing
+import rh.cone_nearest_projection
+
+-> lz.functional (K : ResidueCone α) (B : ℝ) (f : α → ℝ) : Prop :=
+  0≤B ∧ (∀ x, f x≤B*K.len x) ∧
+  (∀ x y, f x≤f y+B*K.dist x y) ∧
+  (∀ t : ℝ, 0≤t → ∀ x, f (K.scale t x)=t*f x) ∧
+  ∀ x y, f x+f y≤f (K.join x y)
+
++ lz.cs (K : ResidueCone α) (k : tx.space K) (x y : α) :
+    K.inner x y≤K.len x*K.len y
+  have a := tx.move K k x y (K.scale 0 x)
+  have z := nf.origin K k.1 (K.scale 0 x) y (by rw [tx.len K k x 0 (by linarith)];linarith)
+  have e := tx.root _ _ (k.2.2 y (K.scale 0 x)) (k.2.1 y) z.2
+  rw [e,k.1.1.2.1 0 (by linarith)] at a;linarith
+
++ lz.control (K : ResidueCone α) (k : tx.space K) (x y : α) :
+    -(K.len x+K.len y)^2≤K.inner x y
+  have z : K.dist x y≤K.len x+K.len y
+    set a := K.scale 0 x with e
+    have n : (K.len a)^2≤0 := by rw [e,tx.len K k x 0 (by linarith)];linarith
+    have l := (nf.origin K k.1 a x n).2
+    have r := (nf.origin K k.1 a y n).2
+    have d : (K.dist a y)^2=(K.dist y a)^2 := by rw [k.1.1.2.2.1,k.1.1.2.2.1,k.1.1.1 a y];ring
+    linarith [tx.root _ _ (k.2.2 x a) (k.2.1 x) l,tx.root _ _ (k.2.2 a y) (k.2.1 y) (by linarith),tx.triangle K k x a y]
+  nlinarith [k.1.1.2.2.1 x y,k.2.2 x y,sq_nonneg.real (K.len x),sq_nonneg.real (K.len y)]
+
+-> lz.form (F : (ℕ → Prop) → Prop) (K : ResidueCone α) (X : ℕ → α) (x : α) : ℝ :=
+  lz.lim F (fun k => K.inner (X k) x)
+
++ lz.pair (F : (ℕ → Prop) → Prop) (u : lz.ultra F) (K : ResidueCone α)
+    (k : tx.space K) (X : ℕ → α) (B : ℝ) (h : F (fun i => K.len (X i)≤B)) (x : α) :
+    tx.tends F (fun i => K.inner (X i) x) (lz.form F K X x)
+  apply lz.tends F u
+  refine ⟨-((B+K.len x)^2),B*K.len x,?_⟩
+  apply u.1.2.1 _ _ h
+  intro i m;constructor
+  · nlinarith [lz.control K k (X i) x,k.2.1 (X i),k.2.1 x]
+  nlinarith [lz.cs K k (X i) x,k.2.1 x]

@@ -1,0 +1,55 @@
+-- Leave one unit for packing neighbors and one for continuous decay.
+import frames.swept_right_displacements
+import frames.invariant_window_taper
+
+-> cmat.swept_cutoff (n : ℕ) (Ω : (ℕ → ℕ → ℂ) → Prop) (R : ℝ) : (ℕ → ℕ → ℂ) → ℝ :=
+  packing.taper (fun r => cmat.swept_ball n r Ω) (R+1)
+
++ cmat.swept_cutoff.range (n : ℕ) (Ω : (ℕ → ℕ → ℂ) → Prop) (R : ℝ) (x : ℕ → ℕ → ℂ) :
+    0≤cmat.swept_cutoff n Ω R x ∧ cmat.swept_cutoff n Ω R x≤1
+  unfold cmat.swept_cutoff;exact packing.taper.range _ _ x
+
++ cmat.swept_ball.mono (n : ℕ) (Ω : (ℕ → ℕ → ℂ) → Prop) (R S : ℝ) (x : ℕ → ℕ → ℂ) (le : R≤S)
+    (hit : cmat.swept_ball n R Ω x) :
+    cmat.swept_ball n S Ω x
+  obtain ⟨A,Y,a,⟨ry,y,v⟩,eq⟩ := hit
+  exact ⟨A,Y,a,⟨ry,by linarith,by linarith⟩,eq⟩
+
++ cmat.swept_cutoff.support (n : ℕ) (Ω : (ℕ → ℕ → ℂ) → Prop) (R : ℝ) (x : ℕ → ℕ → ℂ)
+    (live : cmat.swept_cutoff n Ω R x≠0) :
+    cmat.swept_ball n (R+2) Ω x
+  unfold cmat.swept_cutoff at live
+  obtain ⟨b,le,hit⟩ := packing.taper.support (fun r => cmat.swept_ball n r Ω) (R+1) x live
+  exact cmat.swept_ball.mono n Ω b (R+2) x (by linarith) hit
+
++ cmat.swept_cutoff.core (n : ℕ) (Ω : (ℕ → ℕ → ℂ) → Prop) (reg : ∀ A, Ω A → cmat.det n A≠complex.zero)
+    (R δ : ℝ) (x y u v : ℕ → ℕ → ℂ)
+    (p : cmat.eq_on n y (cmat.mul n x u)) (q : cmat.eq_on n x (cmat.mul n y v))
+    (hu : cmat.radius n (dsnear.mat_sub u cmat.id)≤δ) (hv : cmat.radius n (dsnear.mat_sub v cmat.id)≤δ)
+    (h : cmat.swept_ball n R Ω x) (small : R*δ≤1) :
+    cmat.swept_cutoff n Ω R y=1
+  unfold cmat.swept_cutoff
+  apply packing.taper.core
+  exact cmat.swept_ball.mono n Ω (R+R*δ) (R+1) y (by linarith) (cmat.swept_ball.step n Ω reg R δ x y u v p q hu hv h)
+
++ cmat.swept_cutoff.continuous (n : ℕ) (Ω : (ℕ → ℕ → ℂ) → Prop) (reg : ∀ A, Ω A → cmat.det n A≠complex.zero)
+    (R : ℝ) (L : ℕ → ℝ) (fine : packing.fine L)
+    (C : α → Prop) (E : ℕ → α → α → Prop) (Z : α → ℕ → ℕ → ℂ)
+    (near : ∀ t x y, C x → C y → E t x y → ∃ u v,
+      cmat.eq_on n (Z y) (cmat.mul n (Z x) u) ∧ cmat.eq_on n (Z x) (cmat.mul n (Z y) v) ∧
+      cmat.radius n (dsnear.mat_sub u cmat.id)≤1/L t ∧ cmat.radius n (dsnear.mat_sub v cmat.id)≤1/L t) :
+    packing.continuous C E (fun z => cmat.swept_cutoff n Ω R (Z z))
+  have eq : (fun z => cmat.swept_cutoff n Ω R (Z z))=packing.taper (fun r z => cmat.swept_ball n r Ω (Z z)) (R+1)
+    funext z
+    have same : packing.taper.values (fun r => cmat.swept_ball n r Ω) (R+1) (Z z)=packing.taper.values (fun r a => cmat.swept_ball n r Ω (Z a)) (R+1) z
+      funext w;unfold packing.taper.values;trivial
+    unfold cmat.swept_cutoff packing.taper;rw [same]
+  rw [eq]
+  apply packing.taper.continuous
+  intro ε ep
+  obtain ⟨s,small⟩ := fine.2 (R+2) ε ep
+  refine ⟨s,?_⟩;intro t ht x y cx cy h b hb hit
+  obtain ⟨u,v,p,q,hu,hv⟩ := near t x y cx cy h
+  have d := le_trans.real _ _ _ (cmat.radius.nn n (dsnear.mat_sub u cmat.id)) hu
+  have le : b+b*(1/L t)≤b+ε := by nlinarith [small t ht]
+  exact cmat.swept_ball.mono n Ω _ (b+ε) (Z y) le (cmat.swept_ball.step n Ω reg b (1/L t) (Z x) (Z y) u v p q hu hv hit)

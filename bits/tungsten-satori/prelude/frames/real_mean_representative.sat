@@ -1,0 +1,38 @@
+-- A representative only has to agree on the sampling domain.
+import frames.real_quadrature_mean
+import cm.polar_quadrature
+import frames.invariant_gram_test
+import frames.normalized_power_symmetry
+
++ packing.bounded_test.upper (C D : α → Prop) (E : ℕ → α → α → Prop) (f : α → ℝ)
+    (a : packing.bounded_test C E (fun x => complex.of_real (f x))) :
+    ∃ K : ℝ, 0<K ∧ ∀ x, C x → D x → f x≤K
+  obtain ⟨K,p,h⟩ := a.2
+  refine ⟨K,p,?_⟩; intro x hx dx
+  have v := h x hx; rw [complex.abs_of_real] at v
+  exact ((abs_le.real _ _).mp v).2
+
++ packing.integral.represent (S : ℕ → AmpRule α) (C : α → Prop) (p : ∀ t, (S t).positive C)
+    (F : α → ℂ) (f : α → ℝ) (eq : ∀ y, C y → F y=complex.of_real (f y)) :
+    complex.re (ltest.mean (fun t => (S t).sum F))=packing.integral S f
+  have e : (fun t => (S t).sum F)=(fun t => (S t).sum (fun y => complex.of_real (f y)))
+    funext t; exact AmpRule.sum.agree (S t) C (p t) F _ eq
+  unfold packing.integral; rw [e]
+
++ amp.normal_length.selected_square (m : ℕ) (A : ℕ → ℕ → ℂ) (W : β → ℕ → ℂ) (C : β → Prop)
+    (U : α → Prop) (pull : α → β → β) (y : β)
+    (sum : cfam_sum U (fun a => amp.indicator C (pull a y)) complex.one)
+    (fixed : ∀ a, U a → amp.normal_power m A W (pull a y)=amp.normal_power m A W y) :
+    (amp.normal_length m A W C (amp.select U pull C y))^2=amp.normal_power m A W y
+  have t := choice.spec (fun a => U a ∧ C (pull a y)) (amp.indicator.hits U pull C y sum)
+  unfold amp.select
+  rw [amp.normal_length.square m A W C _ t.2,fixed _ t.1]
+
++ amp.normal_length.square_live (m : ℕ) (A : ℕ → ℕ → ℂ) (W : β → ℕ → ℂ) (C : β → Prop)
+    (y : β) (nz : complex.of_real ((amp.normal_length m A W C y)^2)≠complex.zero) :
+    C y ∧ amp.normal_power m A W y≠0
+  have c : C y
+    by_contra no; apply nz; unfold amp.normal_length amp.cell_length
+    rw [if_neg no]; ring
+  refine ⟨c,?_⟩; intro e; apply nz
+  rw [amp.normal_length.square m A W C y c,e,complex.of_real_zero]

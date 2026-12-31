@@ -1,0 +1,48 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- In the fixed-prime cone, independent information has
+-- nonpositive pairing. Entropy and contraction then force
+-- orthogonality and both sum identities.
+import rh.partition_information_metric
+
+-> ix.dual (Z : IntegerDigits α) (K : ResidueCone β) (A : α → β) (O : β → Prop) : Prop :=
+  (∀ n P Q, ix.grid n P Q → K.inner (A (Z.info n P)) (A (Z.info n Q))≤0) ∧
+  (∀ n P, ix.flat n P → ∃ o, O o ∧ (K.len (K.join (A (Z.info n P)) o))^2≤0) ∧
+  ∀ n P, 0<n → ix.rel P → ∀ o, O o → -(K.len (A (Z.info n P)))^2≤K.inner (A (Z.info n P)) o
+
+-> ix.frame (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β)
+    (A : α → β) (O : β → Prop) : Prop :=
+  bp.frame D p ∧ lm.separated D ∧ rc.local D p K A ∧ nf.space K ∧ ix.model D Z ∧ ix.dual Z K A O
+
++ ix.triangle (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β)
+    (A : α → β) (O : β → Prop) (f : ix.frame D Z p K A O)
+    (x y z : α) (off : K.inner (A x) (A y)≤0)
+    (sum : (bp.len D z)^2=(bp.len D x)^2+(bp.len D y)^2)
+    (l : (bp.len D x)^2≤D.inner z x) (r : (bp.len D y)^2≤D.inner z y) :
+    D.inner x y=0 ∧ z=D.space.join x y ∧ K.inner (A x) (A y)=0 ∧ A z=K.join (A x) (A y)
+  obtain ⟨⟨v,m,c,i,b⟩,sep,⟨k,u,map,red⟩,space,_,_⟩ := f
+  have eq := bp.red_ge D p _ m b red x y
+  have a := bp.red_ge D p _ m b red z x
+  have d := bp.red_ge D p _ m b red z y
+  unfold rc.pull at eq a d
+  have t := bp.super_right D v m c i z x y
+  have lower := m.2.2.2.2.2 z (D.space.join x y)
+  rw [(c x y).2.2] at lower
+  refine ⟨by nlinarith,?_,by nlinarith,?_⟩
+  · apply sep;nlinarith
+  apply space.2.2
+  rw [k.2.2.1,u.2.1,map.1,map.1,map.1]
+  linarith [bx.super K space (A z) (A x) (A y)]
+
++ ix.product (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β)
+    (A : α → β) (O : β → Prop) (f : ix.frame D Z p K A O)
+    (n : ℕ) (P Q : ℕ → ℕ → Prop) (h : ix.grid n P Q) :
+    D.inner (Z.info n P) (Z.info n Q)=0 ∧ Z.info n (ix.meet P Q)=D.space.join (Z.info n P) (Z.info n Q) ∧
+    K.inner (A (Z.info n P)) (A (Z.info n Q))=0 ∧
+    A (Z.info n (ix.meet P Q))=K.join (A (Z.info n P)) (A (Z.info n Q))
+  have m := f.2.2.2.2.1
+  have a := h.2.2.1.1
+  have b := h.2.2.1.2.1
+  apply ix.triangle D Z p K A O f _ _ _ (f.2.2.2.2.2.1 n P Q h)
+  · rw [m.1 n _ a b,m.1 n P a h.1,m.1 n Q a h.2.1,ix.add n P Q h]
+  · exact m.2.1 n _ P a b h.1 (by intro i j t;exact t.1)
+  exact m.2.1 n _ Q a b h.2.1 (by intro i j t;exact t.2)

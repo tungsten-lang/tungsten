@@ -1,4 +1,4 @@
-import modular.graded_marked_center
+import frames.graded_marked_center
 
 #axioms cuwa.marked.center
 #axioms cuwa.marked_det.disc

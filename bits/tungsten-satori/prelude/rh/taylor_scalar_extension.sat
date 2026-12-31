@@ -1,0 +1,51 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Representatives need not be unique. Their prescribed values are.
+import rh.taylor_scalar_maximum
+
++ wz.sum (J : TaylorModule σ) (A : CommRing σ) (W : σ → σ → σ)
+    (m : zx.module J) (a : wz.action J A W) (L : σ → Prop) (l : wz.linear J W L)
+    (v x y c d : σ) (h : wz.rep J W L v x c) (k : wz.rep J W L v y d) :
+    wz.rep J W L v (J.add x y) (A.add c d)
+  obtain ⟨s,u,e⟩ := h;obtain ⟨t,w,f⟩ := k
+  refine ⟨J.add s t,l.2.1 s t u w,?_⟩
+  rw [wz.four J m,e,f,a.2.2.1]
+
++ wz.scale (J : TaylorModule σ) (A : CommRing σ) (W : σ → σ → σ)
+    (a : wz.action J A W) (L : σ → Prop) (l : wz.linear J W L)
+    (v x c d : σ) (h : wz.rep J W L v x c) : wz.rep J W L v (W d x) (A.mul d c)
+  obtain ⟨s,u,e⟩ := h;refine ⟨W d s,l.2.2 d s u,?_⟩
+  rw [←a.2.2.2.2,e,a.2.2.2.1]
+
++ wz.unique (J : TaylorModule σ) (A : CommRing σ) (W : σ → σ → σ)
+    (m : zx.module J) (a : wz.action J A W) (L : σ → Prop) (l : wz.linear J W L)
+    (v D : σ) (s : wz.safe A W v D L) (x c d : σ)
+    (h : wz.rep J W L v x c) (k : wz.rep J W L v x d) : A.mul c D=A.mul d D
+  have f := wz.scale J A W a L l v x c (A.neg A.one) h
+  obtain ⟨y,u,e⟩ := wz.sum J A W m a L l v _ _ _ _ f k
+  rw [wz.neg J A W a,m.2.1,m.1] at e
+  rw [e] at u;have b := s _ u
+  rw [CommRing.right_distrib A,A.mul_assoc,A.mul_comm (A.neg A.one),CommRing.mul_neg A,CommRing.mul_one A] at b
+  apply sz.cancel A (A.neg (A.mul c D))
+  rw [b,CommRing.add_left_neg A]
+
+-> wz.map (J : TaylorModule σ) (A : CommRing σ) (W : σ → σ → σ) (f : σ → σ) : Prop :=
+  vz.additive J A f ∧ ∀ c x, f (W c x)=A.mul c (f x)
+
++ wz.extend (J : TaylorModule σ) (A : CommRing σ) (W : σ → σ → σ)
+    (m : zx.module J) (a : wz.action J A W) (div : wz.division J W)
+    (v D : σ) (K : σ → Prop) (lin : wz.linear J W K) (ok : wz.safe A W v D K) :
+    ∃ f, wz.map J A W f ∧ (∀ x, K x → f x=A.zero) ∧ f v=D
+  obtain ⟨L,⟨l,s⟩,sub,max⟩ := wz.maximum J A W v D K lin ok
+  obtain ⟨t,b⟩ := choice.function (wz.rep J W L v) (wz.cover J A W m a div v D L l s max)
+  have val : ∀ x c, wz.rep J W L v x c → A.mul (t x) D=A.mul c D
+    intro x c r;exact wz.unique J A W m a L l v D s x (t x) c (b x) r
+  refine ⟨fun x => A.mul (t x) D,⟨?_,?_⟩,?_,?_⟩
+  · intro x y;rw [val _ _ (wz.sum J A W m a L l v _ _ _ _ (b x) (b y)),CommRing.right_distrib A]
+  · intro c x;rw [val _ _ (wz.scale J A W a L l v x _ c (b x)),A.mul_assoc]
+  · intro x h
+    have r : wz.rep J W L v x A.zero
+      refine ⟨W (A.neg A.one) x,l.2.2 _ _ (sub x h),?_⟩;rw [a.1,wz.neg J A W a]
+    rw [val x _ r,A.mul_comm,CommRing.mul_zero A]
+  have r : wz.rep J W L v v A.one
+    refine ⟨J.zero,l.1,?_⟩;rw [m.1,a.2.1]
+  rw [val v _ r,A.one_mul]

@@ -1,0 +1,44 @@
+-- The same taper handles a finite intersection of sublevel sets.
+-- It drops from one to zero across one unit of the common threshold.
+import frames.invariant_window_taper
+import cm.finite_place_limits
+
++ packing.taper.compare (A : ℝ → α → Prop) (r : ℝ) (x y : α) (ε : ℝ) (p : 0<ε)
+    (shift : ∀ b, A b x → A (b+ε) y) :
+    packing.taper A r x≤packing.taper A r y+ε
+  apply (packing.taper.spec A r x).2
+  intro w v
+  by_cases small : w≤ε
+  · linarith [(packing.taper.range A r y).1]
+  unfold packing.taper.values at v; obtain z | q := v
+  · exfalso; apply small; linarith
+  have u : packing.taper.values A r y (w-ε)
+    right; refine ⟨by linarith,by linarith [q.2.1],?_⟩
+    have e : r+1-(w-ε)=r+1-w+ε := by ring
+    rw [e]; exact shift (r+1-w) q.2.2
+  linarith [(packing.taper.spec A r y).1 (w-ε) u]
+
+-> packing.sublevels (m n : ℕ) (v : α → ℕ → ℕ → ℝ) (b : ℝ) (x : α) : Prop :=
+  ∀ i<m, ∀ j<n, v x i j≤b
+
++ packing.sublevels.tends (m n : ℕ) (v : α → ℕ → ℕ → ℝ) (r : ℝ) (X : ℕ → α) (x : α)
+    (h : ∀ i<m, ∀ j<n, tends_to (fun t => v (X t) i j) (v x i j)) :
+    tends_to (fun t => packing.taper (packing.sublevels m n v) r (X t)) (packing.taper (packing.sublevels m n v) r x)
+  intro ε p
+  have close : ∃ N : ℕ, ∀ t, N<t → ∀ i<m, ∀ j<n, |v (X t) i j-v x i j|<ε/2
+    apply finlim.threshold m (fun i t => ∀ j<n, |v (X t) i j-v x i j|<ε/2)
+    intro i hi; apply finlim.threshold n (fun j t => |v (X t) i j-v x i j|<ε/2)
+    intro j hj; obtain ⟨b,hb⟩ := h i hi j hj (ε/2) (by linarith)
+    exact ⟨b,by intro t ht; exact hb t (by omega)⟩
+  obtain ⟨N,step⟩ := close
+  refine ⟨N+1,?_⟩; intro t ht
+  have a := step t (by omega)
+  have xy : ∀ b, packing.sublevels m n v b x → packing.sublevels m n v (b+ε/2) (X t)
+    intro b bx i hi j hj; linarith [bx i hi j hj,((abs_lt.real _ _).mp (a i hi j hj)).2]
+  have yx : ∀ b, packing.sublevels m n v b (X t) → packing.sublevels m n v (b+ε/2) x
+    intro b by0 i hi j hj; linarith [by0 i hi j hj,((abs_lt.real _ _).mp (a i hi j hj)).1]
+  have u := packing.taper.compare _ r x (X t) (ε/2) (by linarith) xy
+  have w := packing.taper.compare _ r (X t) x (ε/2) (by linarith) yx
+  apply (abs_lt.real _ _).mpr; constructor
+  · linarith
+  linarith

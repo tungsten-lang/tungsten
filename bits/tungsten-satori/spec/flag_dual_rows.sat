@@ -1,4 +1,4 @@
-import modular.flag_dual_rows
+import cm.flag_dual_rows
 
 #axioms cuwa.flag_column.pair
 #axioms cuwa.flag_column.dual

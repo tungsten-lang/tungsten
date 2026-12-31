@@ -1,4 +1,4 @@
-import modular.period_mask_differences
+import rh.period_mask_differences
 
 #axioms sx.interval
 #axioms sx.point

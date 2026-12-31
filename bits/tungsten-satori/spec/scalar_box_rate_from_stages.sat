@@ -1,3 +1,3 @@
-import modular.scalar_box_rate_from_stages
+import rh.scalar_box_rate_from_stages
 
 #axioms vx.rate

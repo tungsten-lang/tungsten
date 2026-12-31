@@ -26,9 +26,9 @@
 -- Proved unconditionally on Satori's HOL kernel (0 custom axioms, 0 sorry, 0 auto).
 
 import analysis.fock_parabolic_theta_bridge
-import modular.cm_zero_term_law
-import modular.cm_kappa_character
-import modular.cm_lattice_charts
+import cm.cm_zero_term_law
+import cm.cm_kappa_character
+import cm.cm_lattice_charts
 import algebra.trace_charpoly
 
 -- ====================================================================================

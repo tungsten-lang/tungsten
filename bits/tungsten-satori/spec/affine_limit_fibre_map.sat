@@ -1,4 +1,4 @@
-import modular.affine_limit_fibre_map
+import rh.affine_limit_fibre_map
 
 #axioms kz.distance
 #axioms kz.exists

@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A lift of each residue may be chosen independently on the two charts.
+-- Interlacing forces the observations to agree at every common late mark.
+import rh.taylor_lifted_samples
+import rh.pencil_sparse_rigidity
+
+-> pz.common (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ)
+    (T S : OrbitTriple α) (g w : δ) (p : ℕ) : Prop :=
+  ∃ f : ℕ → α, ∃ k : ℕ, ∀ i, k<i →
+    nz.data D P g (f i) i T p ∧ nz.data D P w (f i) i S p
+
++ pz.meet (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ)
+    (T S : OrbitTriple α) (g w : δ) (p : ℕ) (C : DigitRing σ) (h : pz.digits C)
+    (F : α → ℝ → σ → σ → Prop) (H R : α → α) (c : oz.coordinates F C.add H R)
+    (b f : ℕ → ℝ → ℝ) (r : wx.interlace b f) (d : ℝ) (n : 0≤d)
+    (z : α) (pair : oz.pair (F z) (pz.level C) (fun i t => d*b i t) (fun i t => d*f i t))
+    (s : σ) (G : α → α) (a u : ℕ → σ) (act : pz.shear C F s G)
+    (res : ∀ i, pz.residue C s (u i) (a i))
+    (l : pz.track D P T g p C F z a) (k : pz.track D P S w p C F (G z) u) :
+    pz.common D P T S g w p
+  obtain ⟨L,m,x⟩ := l;obtain ⟨M,j,y⟩ := k
+  refine ⟨fun i => L i z,m+j,?_⟩;intro i hi
+  obtain ⟨o,_,left⟩ := x i (by omega)
+  obtain ⟨t,_,right⟩ := y i (by omega)
+  rw [pz.same C h F H R c b f r d n z pair s _ _ (res i) G (L i) (M i) act o t] at right
+  exact ⟨left,right⟩
+
++ pz.together (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (k : tx.space P.U)
+    (T S : OrbitTriple α) (g w : δ) (p : ℕ) (h : pz.common D P T S g w p) :
+    nz.together D P T S g w p
+  obtain ⟨f,b,l⟩ := h;intro L
+  set r := fun i => b+yx.last T+yx.last S+1+i with e
+  refine ⟨L+1,r,fun i => f (r i),fun i => f (r i),by omega,?_,?_,?_⟩
+  · rw [e];intro i hi j hj eq;omega
+  · simp [k.1.2.1.1,sum_const.real] <;> linarith [cast_nonneg.real (L+1)]
+  intro i hi
+  exact ⟨by rw [e];omega,by rw [e];omega,l (r i) (by rw [e];omega)⟩

@@ -1,4 +1,4 @@
-import modular.graded_dyadic_minima
+import cm.graded_dyadic_minima
 
 #axioms csbe.ticks.step
 #axioms csbe.ticks.total

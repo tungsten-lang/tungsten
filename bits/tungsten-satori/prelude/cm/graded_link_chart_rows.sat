@@ -1,0 +1,40 @@
+-- Transport the independent mixed rows to the target chart.
+-- The original pivot columns move by U, preserving their minor.
+import cm.graded_link_gap
+import cm.graded_link_common_equations
+
+-> cuwa.chart_rows (n : ℕ) (G U F : ℕ → ℕ → ℂ) (s : ℕ → ℕ) (i j : ℕ) : ℂ :=
+  cmat.mul n (cuwa.mixed n G U F) (cmat.inv n U) (s i) j
+
++ cuwa.chart_rows.test (n m : ℕ) (G U F : ℕ → ℕ → ℂ) (s t : ℕ → ℕ)
+    (reg : cmat.det n U≠complex.zero) (rank : cmat.rank_minor n (cuwa.mixed n G U F) m s t) :
+    cmat.det m (cmat.mul n (cuwa.chart_rows n G U F s) (cuwa.columns U t))≠complex.zero
+  have left : cmat.eq_on n (cmat.mul n (cmat.inv n U) U) cmat.id := cmat.inv_mul_eq_id n U reg
+  have e : cmat.det m (cmat.mul n (cuwa.chart_rows n G U F s) (cuwa.columns U t))=
+      cmat.det m (fun i j => cuwa.mixed n G U F (s i) (t j))
+    apply cmat.det_congr; intro i hi j hj
+    change cmat.mul n (cmat.mul n (cuwa.mixed n G U F) (cmat.inv n U)) U (s i) (t j)=cuwa.mixed n G U F (s i) (t j)
+    have h := rank.2.1 j hj
+    rw [cmat.mul_assoc,cmat.mul_congr_right n _ _ cmat.id (s i) (t j) (by intro r hr; exact left r hr _ h),cmat.mul_id_right n _ _ _ h]
+  rw [e]; exact rank.2.2.1
+
++ cuwa.chart_rows.mem (E : ℂ → Prop) (f : csubfield E) (star : ∀ z, E z → E (complex.conj z))
+    (n m : ℕ) (G U F : ℕ → ℕ → ℂ) (s : ℕ → ℕ)
+    (g : ∀ i<n, ∀ j<n, E (G i j)) (u : fgl.isometry E n G U) (v : fgl.isometry E n G F)
+    (hs : ∀ i<m, s i<n) : ∀ i<m, ∀ j<n, E (cuwa.chart_rows n G U F s i j)
+  have inv := cmat.field_inverse.of_det E f n U u.1.1 u.1.2
+  have h : ∀ i<n, ∀ j<n, E (cuwa.mixed n G U F i j)
+    intro i hi j hj; exact cuwa.mixed.mem E f star n G U F g u v i j hi hj
+  intro i hi j hj; exact cuwa.mul_mem E f.1 n _ _ h inv.inverse_entries _ (hs i hi) j hj
+
++ cuwa.chart_rows.kernel (n m : ℕ) (G U F : ℕ → ℕ → ℂ) (s t : ℕ → ℕ)
+    (u : cmat.is_unitary n G U) (reg : cmat.det n G≠complex.zero)
+    (rank : cmat.rank_minor n (cuwa.mixed n G U F) m s t) (x : ℕ → ℂ) :
+    let y := cmat.apply n (cmat.inv n U) x in
+    (∀ i<m, cmat.apply n (cuwa.chart_rows n G U F s) x i=complex.zero) ↔
+      ∀ i<n, cmat.apply n U y i=cmat.apply n F y i
+  rw [←cuwa.mixed.kernel n G U F u reg,cmat.rank_minor.kernel n _ m s t rank]
+  have e : ∀ i, cmat.apply n (cuwa.chart_rows n G U F s) x i=
+      cmat.apply n (cuwa.mixed n G U F) (cmat.apply n (cmat.inv n U) x) (s i)
+    intro i; rw [←cmat.apply_mul_rect]; unfold cmat.apply cuwa.chart_rows; trivial
+  simp only [e]

@@ -1,0 +1,41 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Product indexing and the carry for concatenating residue systems.
+import rh.gaussian_residue_samples
+
++ draw.pair_index (n m i j : ℕ) (l : i<n) (r : j<m) :
+    i*m+j<n*m ∧ (i*m+j)/m=i ∧ (i*m+j)%m=j
+  have h := div_mod_unique.nat (i*m+j) m i j (by ring) r
+  refine ⟨?_,h.1.symm,h.2.symm⟩
+  apply (div_lt_iff_lt_mul.nat _ _ _ (by omega)).mp;rw [←h.1];exact l
+
++ gi.tile.pair (n k : ℕ) (m : GaussInt) (F : ℕ → ℕ → GaussInt)
+    (digits : ∀ z, ∃ i, i<n ∧ ∃ j, j<k ∧ ∃ a, z=gi.add (F i j) (gi.mul m a) ∧
+      ∀ s<n, ∀ t<k, ∀ b, z=gi.add (F s t) (gi.mul m b) → s=i ∧ t=j ∧ b=a) :
+    gi.tile (FiniteDraw.mk (n*k) (fun u => F (u/k) (u%k))) m
+  intro z;obtain ⟨i,l,j,r,a,e,h⟩ := digits z
+  obtain ⟨lt,x,y⟩ := draw.pair_index n k i j l r
+  refine ⟨i*k+j,lt,a,?_,?_⟩
+  · simp;rw [x,y];exact e
+  intro s hs b eq
+  have p : 0<k := by omega
+  obtain ⟨u,v,w⟩ := h (s/k) ((div_lt_iff_lt_mul.nat s n k p).mpr hs) (s%k) (mod_lt.nat s k p) b eq
+  have t := div_add_mod.nat s k;rw [u,v] at t
+  exact ⟨by linarith,w⟩
+
+-> gi.append (D E : FiniteDraw GaussInt) (m : GaussInt) : FiniteDraw GaussInt :=
+  D.mix E (fun x y => gi.add x (gi.mul m y))
+
++ gi.tile.product (D E : FiniteDraw GaussInt) (m p : GaussInt) (l : gi.tile D m) (r : gi.tile E p) :
+    gi.tile (gi.append D E m) (gi.mul m p)
+  have eq : ∀ x y a, gi.add (gi.add x (gi.mul m y)) (gi.mul (gi.mul m p) a)=
+      gi.add x (gi.mul m (gi.add y (gi.mul p a)))
+    intro x y a;rw [gi.add_assoc,gi.mul_assoc,gi.mul_add_l]
+  apply gi.tile.pair D.size E.size (gi.mul m p) (fun i j => gi.add (D.run i) (gi.mul m (E.run j)))
+  intro z
+  obtain ⟨i,u,x,e,f⟩ := l z
+  obtain ⟨j,v,a,d,g⟩ := r x
+  refine ⟨i,u,j,v,a,?_,?_⟩
+  · rw [eq,e,d]
+  intro s hs t ht b q;rw [eq] at q
+  obtain ⟨w,h⟩ := f s hs _ q
+  exact ⟨w,g t ht b h.symm⟩

@@ -1,0 +1,16 @@
+-- Convert the entry bound to a power of the common base.
+import frames.extended_basis_size
+import frames.signed_inverse_entries
+
++ bframe.basis.power_size (d k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ)
+    (U : ℕ → ℕ → ℂ) (g : bframe.basis k w a N p U) (pos : 1≤N)
+    (B : ℝ) (b : 3≤B) (n : ((d+(2*k+2) : ℕ) : ℝ)≤B) (q : ℕ)
+    (e : cmat.entry_bound (2*k+2) (2*k+2) U (B^q)) :
+    bframe.size (d+(2*k+2)) d U≤B^(q+2)
+  have v := bframe.basis.inverse_entries k w a N p U g pos (B^q) e
+  have one := one_le_pow.real B q (by linarith)
+  have f := bframe.size.bound d (2*k+2) U (B^q) one g.regular e v
+  have t := mul_le_mul_of_nonneg_right.real _ _ (B^q) n (by linarith)
+  have hi : 1+2*B≤B^2 := by nlinarith
+  have u := mul_le_mul_of_nonneg_left.real _ _ (B^q) hi (by linarith)
+  rw [pow_add.real]; linarith

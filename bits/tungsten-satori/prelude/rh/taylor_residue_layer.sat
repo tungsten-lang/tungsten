@@ -1,0 +1,58 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Ann(I) modulo Ann(J) is killed by the uniformizer when the
+-- coefficient tests interlace. The ring itself may have higher digits.
+import rh.taylor_diagonal_relation
+
+-> sz.layer (A : CommRing σ) (p : ℕ) (I J : σ → Prop) : Prop :=
+  I A.zero ∧ J A.zero ∧ (∀ x, I x → J x) ∧
+  (∀ y k, J y → I (A.mul (pz.prime A p) (A.mul k y)))
+
+-> sz.test (A : CommRing σ) (p u n : ℕ) (a d : ℝ) (mask : ℝ → σ) : σ → Prop :=
+  pz.level (pz.system A p mask) (fun i t => d*wx.row p u a n i t) 0
+
++ sz.zero (A : CommRing σ) (p : ℕ) (e : ℝ → σ)
+    (w : ℕ → ℝ → ℝ) (l : ℝ) : pz.level (pz.system A p e) w l A.zero
+  intro i t ht h;unfold pz.system;simp;refine ⟨A.zero,?_⟩;rw [CommRing.mul_zero A,CommRing.mul_zero A]
+
++ sz.interlace (A : CommRing σ) (p u n : ℕ) (a d : ℝ) (mask : ℝ → σ)
+    (hp : 0<p) (ha : 0<a) (hd : 0≤d) :
+    sz.layer A p (sz.test A p u (n+1) a d mask) (sz.test A p u n a d mask)
+  have gap := (wx.pencil p u n a hp ha).1
+  have h := pz.power_tests A p mask
+  unfold sz.test
+  refine ⟨sz.zero A p mask _ _,sz.zero A p mask _ _,?_,?_⟩
+  · intro x hx i t pt g;simp only at g;apply hx i t pt
+    nlinarith [(gap i t).2]
+  intro y k hy
+  exact pz.carry (pz.system A p mask) h _ _ gap d 0 hd k y hy
+
++ sz.killed (A : CommRing σ) (p : ℕ) (I J : σ → Prop) (h : sz.layer A p I J)
+    (a : σ) (f : sz.ann A I a) (k : σ) :
+    sz.ann A J (A.mul (A.mul (pz.prime A p) k) a)
+  intro y hy
+  rw [←A.mul_assoc,A.mul_comm y, A.mul_assoc (pz.prime A p) k y]
+  exact f _ (h.2.2.2 y k hy)
+
++ sz.lift (A : CommRing σ) (p : ℕ) (I J : σ → Prop) (h : sz.layer A p I J)
+    (s t k a : σ) (e : s=A.add t (A.mul (pz.prime A p) k)) (f : sz.ann A I a) :
+    sz.cong A J (A.mul s a) (A.mul t a)
+  intro y hy
+  rw [e,CommRing.right_distrib A,A.left_distrib,sz.killed A p I J h a f k y hy,A.add_comm,A.zero_add]
+
++ sz.dual (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ)
+    (F : α → ℝ → σ → σ → Prop) (z w : α) (p u n : ℕ) (a d : ℝ) (mask : ℝ → σ)
+    (hd : 0<d) (s : σ)
+    (pair : oz.pair (F z) (pz.level (pz.system A p mask))
+      (fun i x => d*wx.row p u a (n+1) i x) (fun i x => d*wx.row p u a n i x))
+    (sh : ∀ l x y, F w l x y ↔ F z l (A.add x (A.mul s y)) y)
+    (dw : rz.dual C A U V F w) (x y : σ) :
+    C.H w d (C.J.add (U x) (V y)) ↔
+      sz.row A (sz.test A p u (n+1) a d mask) (sz.test A p u n a d mask) s x y
+  constructor
+  · intro f i j h k
+    have g := (dw d x y).mp f 0 hd i j
+    rw [sh,pair 0] at g;exact g ⟨h,k⟩
+  intro f;have g := (dw d x y).mpr;apply g
+  intro t lt i j h
+  rw [sh,pair t] at h
+  exact f i j (rz.strip _ p u (n+1) a d t lt _ h.1) (rz.strip _ p u n a d t lt _ h.2)

@@ -1,4 +1,4 @@
-import modular.hua_tile_volume
+import frames.hua_tile_volume
 
 #axioms hua.radix.cast
 #axioms hua.radix.volume

@@ -1,3 +1,3 @@
-import modular.parabolic_node_scales
+import rh.parabolic_node_scales
 
 #axioms hn.scales

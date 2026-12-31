@@ -1,0 +1,51 @@
+-- Pair reciprocal powers of the middle column in the signed form.
+import frames.bessel_inverse_chain
+import frames.inverse_moment_bound
+
+-> bframe.reverse_powers (k : ℕ) (U : ℕ → ℕ → ℂ) (x : ℕ → ℝ) (r i : ℕ) : ℂ :=
+  complex.mul (complex.of_real ((x r)^i)) (U r (k+1))
+
+-> bframe.middle_mass (k : ℕ) (U : ℕ → ℕ → ℂ) (r : ℕ) : ℝ :=
+  bframe.sign r*complex.norm_sq (U r (k+1))
+
++ bframe.reverse_powers.pair (k : ℕ) (U : ℕ → ℕ → ℂ) (x : ℕ → ℝ) (i j : ℕ) :
+    complex.re (bframe.inner k (bframe.reverse_powers k U x) (bframe.reverse_powers k U x) i j)=
+      ∑ r<2*k+2, bframe.middle_mass k U r*(x r)^(i+j)
+  unfold bframe.inner; rw [cmat.cross_gram.signed,csum.re_eq]
+  apply sum_below.congr;intro r hr
+  unfold bframe.middle_mass bframe.reverse_powers complex.norm_sq
+  rw [pow_add.real];simp;ring
++ bframe.basis.reverse_moments (k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ) (U : ℕ → ℕ → ℂ)
+    (h : bframe.basis k w a N p U) (x : ℕ → ℝ)
+    (inv : ∀ r<2*k+2, ((w r-a : ℤ) : ℝ)*x r=1) (nz : p≠complex.zero) :
+    ∀ s<2*k+2, (∑ r<2*k+2, bframe.middle_mass k U r*(x r)^s)=if s=0 then -N else 0
+  intro s hs
+  by_cases z : s=0
+  · rw [if_pos z,z]
+    have v := h.gram (k+1) (by omega) (k+1) (by omega)
+    have c : ∀ r<2*k+2, bframe.reverse_powers k U x r 0=U r (k+1)
+      intro r hr;unfold bframe.reverse_powers;rw [pow_zero.real,complex.of_real_one,complex.one_mul]
+    have g := bframe.reverse_powers.pair k U x 0 0
+    unfold bframe.inner at g v
+    rw [cmat.cross_gram.replace _ _ _ _ U U _ _ (k+1) (k+1) c c,v] at g
+    unfold bframe.form at g
+    have u : k+1+(k+1)=2*k+2 := by omega
+    have t : k+1+(k+1)≠0 := by omega
+    rw [←g,if_neg t,if_pos u];simp;ring
+  rw [if_neg z]
+  set i := s-(k+1) with hi
+  set j := s-i with hj
+  have ia : i≤k+1 := by omega
+  have b : j≤k+1 := by omega
+  have e : i+j=s := by omega
+  have lo : k+1-i+(k+1-j)≠0 := by omega
+  have up : k+1-i+(k+1-j)≠2*k+2 := by omega
+  obtain ⟨u,c⟩ := bframe.basis.back_power k w a N p U h x inv nz i ia
+  obtain ⟨v,d⟩ := bframe.basis.back_power k w a N p U h x inv nz j b
+  have g := bframe.reverse_powers.pair k U x i j
+  have f := h.gram (k+1-i) (by omega) (k+1-j) (by omega)
+  unfold bframe.inner at g f
+  rw [cmat.cross_gram.columns (2*k+2) bframe.sign (bframe.reverse_powers k U x) (bframe.reverse_powers k U x) U U i j (k+1-i) (k+1-j) u v c d,f,e] at g
+  unfold bframe.form at g
+  rw [if_neg lo,if_neg up,complex.mul_zero] at g
+  rw [←g];simp

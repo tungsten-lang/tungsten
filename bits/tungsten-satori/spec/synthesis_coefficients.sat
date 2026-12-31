@@ -1,4 +1,4 @@
-import modular.synthesis_coefficients
+import frames.synthesis_coefficients
 
 #axioms amp.synthesis.dot
 #axioms amp.flat_weight.total

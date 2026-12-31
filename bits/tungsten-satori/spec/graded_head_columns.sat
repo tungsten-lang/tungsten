@@ -1,4 +1,4 @@
-import modular.graded_head_columns
+import frames.graded_head_columns
 
 #axioms cuwa.head_multiplier.cancel
 #axioms cuwa.head_integral.monomial

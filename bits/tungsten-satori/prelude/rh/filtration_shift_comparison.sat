@@ -1,0 +1,27 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Inner.lean, dist_le_of_le_shift. Allow arbitrary total
+-- rank B squared in the shift formulas.
+import rh.parabolic_fibre_unit
+
+-> az.le (H : α → ℝ → σ → Prop) (x y : α) : Prop := ∀ t v, H x t v → H y t v
+
+-> az.translate (K : ResidueCone α) (H : α → ℝ → σ → Prop)
+    (a : α) (B : ℝ) (S : ℝ → α → α) : Prop :=
+  0<B ∧ (∀ x t u v, u≤t → H x t v → H x u v) ∧
+  (∀ c x t v, H (S c x) t v ↔ H x (t-c) v) ∧
+  (∀ c x y, K.inner (S c x) y=K.inner x y+c*K.inner y a) ∧
+  (∀ c x, K.inner (S c x) a=K.inner x a+c*B^2) ∧
+  ∀ x y z w, az.le H x y → az.le H z w →
+    K.inner x w-K.inner x z≤K.inner y w-K.inner y z
+
++ az.shift (K : ResidueCone α) (h : tx.space K) (H : α → ℝ → σ → Prop)
+    (a : α) (B : ℝ) (S : ℝ → α → α) (s : az.translate K H a B S)
+    (x y : α) (c : ℝ) (p : 0≤c) (u : az.le H x (S c y)) (v : az.le H y (S c x)) :
+    K.dist x y≤c*B
+  obtain ⟨q,_,_,f,m,o⟩ := s
+  have l := o _ _ _ _ u v
+  have k := h.1.1.1
+  rw [k x (S c x),f c x x,f c y (S c x),f c y y,k y (S c x),f c x y,m c x] at l
+  rw [rc.diag K h.1.1 h.1.2.1,rc.diag K h.1.1 h.1.2.1] at l
+  have d : (K.dist x y)^2≤(c*B)^2 := by rw [h.1.1.2.2.1];linarith
+  nlinarith [mul_nonneg.real c B p (by linarith)]

@@ -1,4 +1,4 @@
-import modular.bessel_selected_columns
+import frames.bessel_selected_columns
 
 #axioms bframe.basis.early_bound
 #axioms bframe.basis.string_bound

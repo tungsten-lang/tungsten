@@ -1,4 +1,4 @@
-import modular.finite_interval_steps
+import rh.finite_interval_steps
 
 #axioms steps.finite.const
 #axioms steps.finite.cut

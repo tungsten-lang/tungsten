@@ -1,4 +1,4 @@
-import modular.finite_column_domination
+import frames.finite_column_domination
 
 #axioms amp.list_value.support
 #axioms amp.list_value.integral

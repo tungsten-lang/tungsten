@@ -1,4 +1,4 @@
-import modular.mean_matrix_bound
+import frames.mean_matrix_bound
 
 #axioms ltest.matrix.frob_tail
 #axioms ltest.matrix.frob_limit

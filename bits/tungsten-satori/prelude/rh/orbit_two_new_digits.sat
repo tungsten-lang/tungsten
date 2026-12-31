@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Orbits.preservesInner_add_succ by finite averages of copies.
+-- Both orders are used so no invariance of the reduced products on
+-- different coordinates has to be postulated.
+import rh.orbit_centered_reference
+
++ oc.halves (D : GaussianDigits α) (p N : ℕ) (S : ℕ → ℕ → α → Prop)
+    (fr : bp.frame D p) (K : ResidueCone β) (A : α → β) (r : rc.local D p K A) (h : oc.room D N S)
+    (X Y : ℕ → ℕ → α) (u : oc.flag D N S X Y) (v : oc.flag D N S Y X)
+    (a : oc.anchor D (rc.pull K A) N S (oc.total D X Y)) (f : oc.flat D N S X Y)
+    (b : oc.anchor D (rc.pull K A) N S (oc.total D Y X)) (g : oc.flat D N S Y X)
+    (l : oc.large_swap D N (rc.pull K A) X Y) (t : oc.large_swap D N (rc.pull K A) Y X)
+    (n : ℕ) (hn : n<N) (j : ℕ) :
+    rc.pull K A (oc.half D X Y n j) (oc.half D Y X n j)≤(bp.len D (oc.total D X Y n j))^2
+  have c := fr.2.2.1;have red := r.2.2.2
+  have bal := oc.balance D p N S fr _ red h X Y u v a f n hn
+  have w := oc.excess D p N S fr _ red h X Y u v a f l n hn
+  have q := oc.excess D p N S fr _ red h Y X v u b g t n hn
+  have hd : ∀ i, S N (j+i) (oc.half D X Y n (j+i))
+    intro i;exact oc.up D N S h (n+1) (by omega) _ _ (u.2.2.1 n hn (j+i))
+  have kin : ∀ i, (bp.len D (oc.half D X Y n (j+i)))^2≤(bp.len D (oc.half D X Y n j))^2
+    intro i;rw [oc.same D N S c X Y u v n hn (j+i) j];linarith
+  have base := rc.copies D p K A fr r (fun i => oc.half D X Y n (j+i))
+    (fun i => oc.half D Y X n (j+i))
+    (fun i => D.space.join (oc.total D X Y n (j+i)) (oc.total D X Y (n+1) (j+i)))
+    (fun i => (bp.len D (oc.total D X Y n (j+i)))^2) (fun i => bal (j+i)) _ kin
+    (oc.center D p N S fr K A r h X Y u a n hn j)
+  have first : ∀ m, rc.pull K A (oc.half D X Y n (j+0)) (oc.half D Y X n (j+0))-
+      (bp.len D (oc.total D X Y n (j+0)))^2≤rc.pull K A (oc.half D X Y n (j+0)) (oc.half D Y X n (j+(m+1))) ∧
+      0≤rc.pull K A (oc.half D X Y n (j+0)) (oc.half D X Y n (j+(m+1)))
+    intro m
+    constructor
+    · have z := q (j+0) (j+(m+1)) (by omega)
+      rw [red.1.1 (oc.half D Y X n (j+0)) _,red.1.1 (oc.half D Y X n (j+(m+1))) _,
+        oc.size D N S c Y X v n (by omega) (j+0)] at z
+      rw [oc.size D N S c X Y u n (by omega) (j+0)];linarith
+    exact le_trans.real _ _ _ (h.2.2 _ _ _ _ (hd 0) (hd (m+1))) (bp.red_ge D p _ fr.2.1 fr.2.2.2.2 red (oc.half D X Y n (j+0)) (oc.half D X Y n (j+(m+1))))
+  have z := base first (by intro m i hi;exact w (j+(m+1)) (j+i) (by omega))
+  exact z

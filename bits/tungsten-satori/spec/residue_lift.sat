@@ -1,4 +1,4 @@
-import modular.residue_lift
+import frames.residue_lift
 
 #axioms cmat.reduces.id
 #axioms cmat.reduces.close

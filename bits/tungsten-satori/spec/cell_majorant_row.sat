@@ -1,4 +1,4 @@
-import modular.cell_majorant_row
+import frames.cell_majorant_row
 
 #axioms amp.cell_majorant.list
 #axioms amp.row_charge

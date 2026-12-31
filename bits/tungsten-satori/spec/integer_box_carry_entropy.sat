@@ -1,4 +1,4 @@
-import modular.integer_box_carry_entropy
+import rh.integer_box_carry_entropy
 
 #axioms vx.side
 #axioms vx.bound

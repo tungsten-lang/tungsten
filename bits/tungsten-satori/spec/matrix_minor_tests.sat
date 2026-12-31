@@ -1,4 +1,4 @@
-import modular.matrix_minor_tests
+import cm.matrix_minor_tests
 
 #axioms ctest.pow
 #axioms ctest.power

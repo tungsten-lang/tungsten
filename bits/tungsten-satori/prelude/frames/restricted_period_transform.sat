@@ -1,0 +1,41 @@
+-- A subgroup and its complement transform separately. If the
+-- source vanishes, there is no need to require a free action.
+import frames.restricted_period_column
+
++ amp.point_part.transform (N e : ℕ) (r : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e r v)
+    (n : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
+    (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
+    (m x : ℕ) (hx : x<n*m) (s : ℕ) (hs : s<N)
+    (σ π : ℕ → ℕ) (bound : ∀ j<n, σ j<n) (back : ∀ j<n, π j<n)
+    (left : ∀ j<n, π (σ j)=j) (right : ∀ j<n, σ (π j)=j)
+    (A : ℕ → α) (lift : ∀ j<n, O (σ j) s j (A j) ∧ H (A j))
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : ℕ → (β → Prop) → β) (choose : ∀ j<n, ∀ S, (∃ z, S z) → S (pick j S))
+    (W : β → ℕ → ℂ) (fixed : ∀ j<n, ∀ a, amp.stabilizer O H e j a → ∀ z, ∀ l<m, W (pull a z) l=W z l)
+    (B : Prop) (u : β) (hit : amp.cells O H e one pull pick (x/m) u)
+    (free : W u (x%m)≠complex.zero → ∀ a b, D a → D b → pull a u=pull b u → a=b)
+    (ab : ∀ j<n, ∀ i<m, ∀ t<N, ∃ b, cfam_abs (fun a => O (x/m) t j a ∧ amp.cells O H e one pull pick j (pull a u))
+        (fun a => W (pull a u) i) b)
+    (χ : ℂ) (U : ℕ → ℕ → ℕ → ℂ)
+    (cov : ∀ j<n, ∀ z, ∀ i<m, W (pull (A j) z) i=complex.mul χ (cmat.apply m (cmat.adj (U j)) (W z) i))
+    (y : ℕ) (hy : y<n*m) :
+    let T := amp.point_pair m x (amp.part O H B) pull (amp.cells O H e one pull pick) W u in
+    T s y=cmat.apply (n*m) (amp.block_matrix m σ χ U) (T e) y
+  by_cases zero : W u (x%m)=complex.zero
+  · unfold amp.point_pair cmat.apply; rw [zero,complex.mul_zero_l]
+    symm; apply csum.zero_of_all_zero; intro i hi; rw [complex.mul_zero_l,complex.mul_zero]
+  have lim := amp.source.of_columns n m x O H B e one pull pick W 1 (fun _ => u) (fun _ => complex.one)
+    (by intro j hj l hl i hi; exact ab j hj i hi e G.one_lt)
+  have mv := amp.source.covariance N e r v G n D H one mul inv g h O pos B m x hx s hs σ π bound back left right A lift pull act pick choose W fixed 1 (fun _ => u) (fun _ => complex.one) (by intro l hl; exact free zero) lim χ U cov complex.one complex.one_ne_zero y hy
+  have eq : ∀ t<N, ∀ j<n*m,
+      amp.point_part n m x O H pull (amp.cells O H e one pull pick) W u B t j=
+      amp.point_pair m x (amp.part O H B) pull (amp.cells O H e one pull pick) W u t j
+    intro t ht j hj
+    have rj := cmat.block_range n m j hj
+    obtain ⟨b,a⟩ := ab _ rj.1 _ rj.2 t ht
+    exact amp.point_part.value n m x O H B pull _ W u hit t j hj b a
+  rw [←eq s hs y hy]
+  have trans : amp.point_part n m x O H pull (amp.cells O H e one pull pick) W u B s y=
+      cmat.apply (n*m) (amp.block_matrix m σ χ U) (fun k => amp.point_part n m x O H pull (amp.cells O H e one pull pick) W u B e k) y := by unfold amp.point_part; exact mv
+  rw [trans]; unfold cmat.apply; apply csum.congr; intro k hk; rw [eq e G.one_lt k hk]

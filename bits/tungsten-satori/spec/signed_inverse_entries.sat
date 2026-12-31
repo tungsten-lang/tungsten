@@ -1,4 +1,4 @@
-import modular.signed_inverse_entries
+import frames.signed_inverse_entries
 
 #axioms bframe.sign.abs
 #axioms bframe.basis.inverse_entries

@@ -1,0 +1,51 @@
+-- If the common head has full dimension, both marked rows
+-- factor through the last coordinate. Their Gram determinant
+-- is therefore zero.
+import frames.graded_chart_marked_shift
+import frames.graded_marked_determinant
+import cm.matrix_coordinate_dimensions
+
++ cuwa.flat_cols.truncate (b : ℕ) (B W : ℕ → ℕ → ℂ) (reg : cmat.det b B≠complex.zero)
+    (i j : ℕ) :
+    cmat.mul b (cuwa.flat_cols b B) (cmat.mul b (cmat.inv b B) W) i j=cuwa.flat_cols b W i j
+  by_cases lt : i<b
+  · have row : ∀ k<b, cuwa.flat_cols b B i k=B i k
+      intro k hk; unfold cuwa.flat_cols; rw [if_pos lt]
+    rw [cmat.mul_congr_left b _ B _ i j row,←cmat.mul_rect_assoc]
+    rw [cmat.mul_congr_left b _ cmat.id W i j (cmat.mul_inv_eq_id b B reg i lt),cmat.mul_id_left b W i j lt]
+    unfold cuwa.flat_cols; rw [if_pos lt]
+  unfold cuwa.flat_cols cmat.mul; rw [if_neg lt]
+  apply csum.zero_of_all_zero; intro k hk; rw [if_neg lt,complex.zero_mul]
+
++ cuwa.marked_matrix.full_head (E : ℂ → Prop) (b : ℕ) (N : ℂ) (U B W : ℕ → ℕ → ℂ)
+    (nz : cmat.det (b+1) U≠complex.zero) (base : cmat.coordinate_frame E b b B)
+    (link : ∀ j<b, ∃ y, cuwa.rotate b (cuwa.matrix_graph E (b+1) U) (cuwa.flat b (cmat.col B j)) (cuwa.flat b y))
+    (i j : ℕ) :
+    cuwa.marked_matrix b N U W i j=complex.mul (cuwa.marked_rows b N U i b) (W b j)
+  have reg := cmat.inj_cols.det b B (cmat.coordinate_frame.inj E b b B base)
+  have z := cuwa.marked_rows.flat E b b N U B nz link (cmat.mul b (cmat.inv b B) W) i j
+  have e : cmat.mul b (cuwa.flat_cols b B) (cmat.mul b (cmat.inv b B) W)=cuwa.flat_cols b W
+    funext a; funext c; exact cuwa.flat_cols.truncate b B W reg a c
+  rw [e] at z
+  have h : cmat.mul b (cuwa.marked_rows b N U) W i j=complex.zero
+    unfold cmat.mul at z
+    rw [csum.succ] at z
+    have last : cuwa.flat_cols b W b j=complex.zero := by unfold cuwa.flat_cols; rw [if_neg (by omega)]
+    rw [last,complex.mul_zero,complex.add_zero] at z
+    unfold cmat.mul; rw [←z]; apply csum.congr
+    intro k hk; unfold cuwa.flat_cols; rw [if_pos hk]
+  unfold cuwa.marked_matrix cmat.mul; unfold cmat.mul at h
+  rw [csum.succ,h,complex.zero_add]
++ cuwa.marked_det.full_head (E : ℂ → Prop) (b : ℕ) (N : ℂ) (U B : ℕ → ℕ → ℂ)
+    (real : complex.conj N=N) (herm : cmat.is_hermitian (b+1) (cuwa.middle_metric b N))
+    (u : cmat.is_unitary (b+1) (cuwa.middle_metric b N) U) (nz : cmat.det (b+1) U≠complex.zero)
+    (base : cmat.coordinate_frame E b b B)
+    (link : ∀ j<b, ∃ y, cuwa.rotate b (cuwa.matrix_graph E (b+1) U) (cuwa.flat b (cmat.col B j)) (cuwa.flat b y)) :
+    cuwa.marked_det b 2 N U=complex.zero
+  have eq := cuwa.marked_cols.det b 2 (by omega) N real U herm u nz (fun j => j) (by intro h; rfl)
+  rw [cuwa.marked_cols.row b N U _ u nz] at eq
+  rw [←eq,cmat.det_rank_two_entry]
+  have h : ∀ W : ℕ → ℕ → ℂ, ∀ i j,
+      cuwa.rows (fun k => k) (cuwa.marked_matrix b N U W) i j=complex.mul (cuwa.marked_rows b N U i b) (W b j)
+    intro W i j; exact cuwa.marked_matrix.full_head E b N U B W nz base link i j
+  simp only [h]; ring

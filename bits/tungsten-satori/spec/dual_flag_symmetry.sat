@@ -1,4 +1,4 @@
-import modular.dual_flag_symmetry
+import frames.dual_flag_symmetry
 
 #axioms cmat.eichler.hermitian_part
 #axioms cuwa.eichler.symmetrize

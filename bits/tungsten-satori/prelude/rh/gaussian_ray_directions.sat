@@ -1,0 +1,54 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A split on the full stack descends to a split on each ray.
+-- The split holds on every profile in the chart, hence in
+-- particular on the other ray generators.
+import rh.cone_generated_directions
+import rh.period_ray_masks
+
+-> go.rays (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α) (R : α → α → ℝ) : Prop :=
+  ∀ r s k, k<2 → ∀ t : ℝ, 1≤t → t≤10 →
+    go.measure D p g P r (r+s) (go.ray k t) (go.rest k t) ∧
+    go.measure D p g P r (r+s) (go.rest k t) (go.ray k t) ∧
+    go.swap D p g P R r (r+s) (go.ray k t) (go.rest k t) ∧
+    go.swap D p g P R r (r+s) (go.rest k t) (go.ray k t)
+
+-> go.generators (P : PeriodPair α) (V : FiniteDraw (ℕ → GaussInt)) (r s : ℕ) (x : α) : Prop :=
+  ∃ k, k<2 ∧ ∃ t : ℝ, 1≤t ∧ t≤10 ∧ x=ms.stack P V r s (go.ray k t)
+
++ go.split (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α)
+    (fr : bp.frame D p) (K : ResidueCone β) (A : α → β) (red : rc.local D p K A)
+    (b : go.base D p g P (rc.pull K A)) (hp : 0<p)
+    (r s : ℕ) (V : FiniteDraw (ℕ → GaussInt)) (v : gi.uniform V (p^(r+s)) g)
+    (d e : ℕ → ℝ → ℝ) (cut : go.mask D p g P (rc.pull K A) r (r+s) d e) :
+    ∃ o, bp.reverse D (rc.pull K A) (ms.stack P V r s d) o ∧
+      ∀ x y, pw.ok r x → pw.ok s y → bp.split D (ms.stack P V r s d) o (P.point V x y)
+  have kept := go.preserved D p g P fr K A red b hp r s V v d e cut
+  have ind : ms.hidden D P (p^(r+s)) g V D.zero D.zero := by unfold ms.hidden;left;exact v
+  obtain ⟨w,rev,_,_,all⟩ := b.2.2.2.2.1 _ r s _ _ ind 1 (by linarith)
+  have hd := cut.1;have he := cut.2.1
+  rw [ms.flat D p g P b.2.1 V r s v d e hd he 1 cut.2.2.1] at rev all
+  obtain ⟨valid,m,c,info,f⟩ := fr
+  have q := all _ _ (pw.add.ok r _ _ (pw.blank.ok r) he) (pw.add.ok s _ _ (pw.blank.ok s) he)
+  have u := bp.complement.reverse D p _ valid m c info f red.2.2.2 _ _ w rev q kept
+  refine ⟨D.space.join (ms.stack P V r s e) w,u,?_⟩
+  intro x y hx hy
+  exact bp.complement.split D valid m c info _ _ w _ (all x y hx hy) (ms.products_of_add D p g P m c b.2.1 V r s v x y d e hx hy hd he)
+
++ go.sees (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α)
+    (fr : bp.frame D p) (K : ResidueCone β) (A : α → β) (red : rc.local D p K A)
+    (b : go.base D p g P (rc.pull K A)) (hp : 0<p) (rays : go.rays D p g P (rc.pull K A))
+    (r s : ℕ) (V : FiniteDraw (ℕ → GaussInt)) (v : gi.uniform V (p^(r+s)) g)
+    (x : α) (h : go.at P V r (r+s) x) : bp.sees D (rc.pull K A) (go.generators P V r s) x
+  intro z hz
+  obtain ⟨k,hk,t,l,u,eq⟩ := hz
+  have mask : go.mask D p g P (rc.pull K A) r (r+s) (go.ray k t) (go.rest k t)
+    exact ⟨go.ray.good k t,go.rest.good k t,go.ray.sum k t,rays r s k hk t l u⟩
+  obtain ⟨o,rev,all⟩ := go.split D p g P fr K A red b hp r s V v _ _ mask
+  rw [eq];refine ⟨o,rev,?_,?_⟩
+  · obtain ⟨a,c,ha,hc,ex⟩ := h
+    unfold go.low at ha;unfold go.high at hc
+    rw [ex];exact all a c (go.more _ _ (by omega) a ha) (go.more _ _ (by omega) c hc)
+  intro w hw
+  obtain ⟨j,_,a,_,_,e⟩ := hw
+  rw [e]
+  exact all _ _ (pw.add.ok r _ _ (pw.blank.ok r) (go.ray.good j a)) (pw.add.ok s _ _ (pw.blank.ok s) (go.ray.good j a))

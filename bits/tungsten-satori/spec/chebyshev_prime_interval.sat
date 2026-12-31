@@ -1,4 +1,4 @@
-import modular.chebyshev_prime_interval
+import rh.chebyshev_prime_interval
 
 #axioms chebyshev.max_power
 #axioms chebyshev.gap

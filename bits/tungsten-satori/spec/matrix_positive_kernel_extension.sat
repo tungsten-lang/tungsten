@@ -1,3 +1,3 @@
-import modular.matrix_positive_kernel_extension
+import frames.matrix_positive_kernel_extension
 
 #axioms cmat.extend_in_kernel

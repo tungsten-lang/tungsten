@@ -1,3 +1,3 @@
-import modular.finite_sum_supremum
+import rh.finite_sum_supremum
 
 #axioms hn.sum_sup

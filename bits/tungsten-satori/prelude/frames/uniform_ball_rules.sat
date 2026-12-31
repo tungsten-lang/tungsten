@@ -1,0 +1,45 @@
+-- The same modulus handles every choice of separated tests on the two rules.
+import frames.uniform_ball_precision
+
++ amp.ball_grid.of_modulus (f : ℕ) (n : ℕ → ℕ) (Y : ℕ → ℕ → α) (d : ℕ → ℕ → ℝ)
+    (u : ℕ → α → ℝ) (F : AmpRule (ℕ → α)) (T h : ℝ) (P : ℕ → (α → ℂ) → Prop)
+    (C D : (ℕ → α) → Prop) (R : (ℕ → α) → (ℕ → α) → Prop) (J δ : ℝ) (ne : 0≤δ)
+    (first : ∀ i<F.size, C (F.point i) ∧ D (F.point i))
+    (second : ∀ j<fg.pi_card n f, C (amp.pi_nodes n Y f j) ∧ D (amp.pi_nodes n Y f j))
+    (nd : ∀ t<f, ∀ j<n t, 0≤d t j)
+    (total : F.mass (fun _ => True)+amp.region (fg.pi_card n f) (amp.pi_nodes n Y f) (amp.pi_weights n d f) (fun _ => True)≤J)
+    (balls : amp.ball_comparison C (fun z => real_prod f (fun t => u t (z t))) R F.mass (amp.region (fg.pi_card n f) (amp.pi_nodes n Y f) (amp.pi_weights n d f)) T δ)
+    (modulus : amp.grid_modulus D R (amp.masked_family f u P) J h δ) :
+    amp.ball_grid f n Y d u F T h P
+  obtain ⟨B,nb,le,tests⟩ := modulus
+  have cost : δ*((B+2)*(∑ i<F.size, complex.re (F.weight i))+B*real_prod f (fun t => ∑ j<n t, d t j))≤h
+    rw [←AmpRule.region F,amp.region.all,amp.region.all,amp.pi_weights.total] at total
+    have pos : 0≤real_prod f (fun t => ∑ j<n t, d t j)
+      apply real_prod.nonneg;intro t ht;apply sum_nonneg.real;exact nd t ht
+    have up : (B+2)*(∑ i<F.size, complex.re (F.weight i))+B*real_prod f (fun t => ∑ j<n t, d t j)≤(B+2)*J
+      linarith [mul_le_mul_of_nonneg_left.real _ _ (B+2) total (by linarith)]
+    exact le_trans.real _ _ _ (mul_le_mul_of_nonneg_left.real _ _ _ up ne) le
+  refine ⟨C,R,B,δ,nb,ne,cost,(fun i hi => (first i hi).1),(fun j hj => (second j hj).1),balls,?_⟩
+  intro E ok
+  obtain ⟨bound,near⟩ := tests (amp.masked_product f u E) ⟨E,ok,by rfl⟩
+  refine ⟨?_,?_,?_⟩
+  · intro i hi;exact bound _ (first i hi).2
+  · intro j hj;exact bound _ (second j hj).2
+  intro i hi j hj e;exact near _ _ (first i hi).2 (second j hj).2 e
++ amp.ball_grid.rules (f : ℕ) (u : ℕ → α → ℝ) (P : ℕ → (α → ℂ) → Prop) (F : AmpRule (ℕ → α)) (G : ℕ → AmpRule α) (T h : ℝ)
+    (C D : (ℕ → α) → Prop) (R : (ℕ → α) → (ℕ → α) → Prop) (J δ : ℝ) (ne : 0≤δ)
+    (H : ℕ → α → Prop) (pos : ∀ t<f, (G t).positive (H t))
+    (box : ∀ z, (∀ t<f, H t (z t)) → C z ∧ D z)
+    (first : ∀ i<F.size, C (F.point i) ∧ D (F.point i))
+    (total : F.mass (fun _ => True)+amp.product_mass f G (fun _ => True)≤J)
+    (balls : amp.ball_comparison C (fun z => real_prod f (fun t => u t (z t))) R F.mass (amp.product_mass f G) T δ)
+    (modulus : amp.grid_modulus D R (amp.masked_family f u P) J h δ) :
+    amp.ball_grid f (fun t => (G t).size) (fun t => (G t).point) (fun t i => complex.re ((G t).weight i)) u F T h P
+  have pts := amp.pi_nodes.all (fun t => (G t).size) (fun t => (G t).point) f H (by intro t ht;exact (pos t ht).1) (by intro t ht i hi;exact ((pos t ht).2 i hi).1)
+  rw [amp.product_mass.eq] at total balls
+  apply amp.ball_grid.of_modulus f (fun t => (G t).size) (fun t => (G t).point) (fun t i => complex.re ((G t).weight i)) u F T h P C D R J δ ne first
+  · intro j hj;exact box _ (pts j hj)
+  · intro t ht;exact AmpRule.positive.real_weights (G t) _ (pos t ht)
+  · exact total
+  · exact balls
+  exact modulus

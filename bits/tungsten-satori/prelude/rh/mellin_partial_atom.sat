@@ -1,0 +1,57 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Each finite partial integral exists. The floor cutoff in the prime
+-- sum plays no role in the continuity of an individual summand.
+import rh.mellin_dilated_bump
+
++ mellin.bump.continuous (q t : ℝ) (p : 2≤q) : continuous_at (mellin.bump q) t
+  have h := darboux.integral.box_cont (mellin.product q) (fun _ => True) 1 (2*q) (by linarith) (by intro u hu x hx;exact mellin.product.joint q _ _ u x) t (by trivial)
+  intro ε pe
+  obtain ⟨d,pd,v⟩ := h ε pe
+  exact ⟨d,pd,by intro x hx;exact v x (by trivial) hx⟩
+
++ mellin.atom.integrable (q m : ℝ) (s : ℂ) (a b : ℝ) (p : 2≤q) (pa : 0<a) (ab : a≤b) :
+    c_has_integral (mellin.atom q m s) a b (cint (mellin.atom q m s) a b)
+  have c : ∀ t, a≤t → t≤b → continuous_at (fun x => mellin.bump q (m/x)) t
+    intro t l r
+    have eq : (fun x => m/x)=(fun x => m*(1/x)) := by funext x;rw [div_def.real]
+    apply continuous_at.comp (mellin.bump q) (fun x => m/x) t (mellin.bump.continuous q _ p)
+    rw [eq];exact continuous_at.mul _ _ _ (continuous_at.const m t) (continuous_at.inv_pos t (by linarith))
+  have u := cpow_real.continuous_re_im (complex.neg (complex.add s complex.one))
+  obtain ⟨A,h⟩ := darboux.continuous (fun x => mellin.bump q (m/x)*complex.re (mellin.decay s x)) a b ab (by intro t l r;exact continuous_at.mul _ _ _ (c t l r) (u t (by linarith)).1)
+  obtain ⟨B,k⟩ := darboux.continuous (fun x => mellin.bump q (m/x)*complex.im (mellin.decay s x)) a b ab (by intro t l r;exact continuous_at.mul _ _ _ (c t l r) (u t (by linarith)).2)
+  have e : c_has_integral (mellin.atom q m s) a b (complex.mk A B) := ⟨h,k⟩
+  rw [cint.eq_of_has_integral _ _ _ _ e];exact e
+
++ mellin.atom.abs (q m x : ℝ) (s : ℂ) (p : 2≤q) :
+    complex.abs (mellin.atom q m s x)=complex.re (mellin.atom q m (complex.of_real (complex.re s)) x)
+  have a : complex.neg (complex.add (complex.of_real (complex.re s)) complex.one)=complex.of_real (-complex.re s-1) := by ring
+  unfold mellin.atom mellin.decay
+  rw [complex.abs_smul,abs_of_nonneg.real _ (mellin.bump.nn q (m/x) (by linarith)),cpow_real.abs_neg_add_one,a,←cpow_real.of_real_exp];simp
+
++ mellin.atom.error (q m X : ℝ) (s : ℂ) (p : 2≤q) (large : 2*q≤m) (px : 1≤X) :
+    complex.abs (complex.sub (complex.mul (cpow_real m (complex.neg s)) (mellin.btransform q s)) (cint (mellin.atom q m s) 1 X))≤
+      complex.abs (cpow_real m (complex.neg s))*complex.abs (mellin.btransform q (complex.of_real (complex.re s)))
+  set Y := max X (2*q*m) with eq
+  have l : X≤Y := by rw [eq];exact le_max_left.real _ _
+  have r : 2*q*m≤Y := by rw [eq];exact le_max_right.real _ _
+  have split : ∀ z, complex.mul (cpow_real m (complex.neg z)) (mellin.btransform q z)=
+      complex.add (cint (mellin.atom q m z) 1 X) (cint (mellin.atom q m z) X Y)
+    intro z
+    have a := mellin.atom.integrable q m z 1 X p (by linarith) px
+    have b := mellin.atom.integrable q m z X Y p (by linarith) l
+    exact c_has_integral.unique _ _ _ _ _ (mellin.atom.full q m Y z p large r) (c_has_integral.adjacent _ _ _ _ _ _ a b)
+  set z := complex.of_real (complex.re s) with ez
+  have a := (mellin.atom.integrable q m z 1 X p (by linarith) px).1
+  have b := (mellin.atom.integrable q m z X Y p (by linarith) l).1
+  have e : ∀ x, complex.abs (mellin.atom q m s x)=complex.re (mellin.atom q m z x)
+    intro x;rw [ez];exact mellin.atom.abs q m x s p
+  have nn := darboux.nonneg _ _ _ _ a (by intro x u v;rw [←e];exact complex.abs_nonneg _)
+  have bound := c_has_integral.abs_le_integral _ _ _ _ _ _ l (mellin.atom.integrable q m s X Y p (by linarith) l) b (by intro x u v;rw [e];linarith)
+  have v := complex.re_abs_le (complex.mul (cpow_real m (complex.neg z)) (mellin.btransform q z))
+  have same : complex.abs (cpow_real m (complex.neg z))=complex.abs (cpow_real m (complex.neg s))
+    rw [ez,cpow_real.abs_neg,cpow_real.abs_neg];rfl
+  rw [complex.abs_mul,same,split z] at v
+  have k : ∀ u v, complex.sub (complex.add u v) u=v := by intro u v;ring
+  rw [split s,k]
+  have w : ∀ u v, complex.re (complex.add u v)=complex.re u+complex.re v := by intro u v;simp
+  rw [w] at v;linarith [le_abs_self.real (complex.re (cint (mellin.atom q m z) 1 X)+complex.re (cint (mellin.atom q m z) X Y))]

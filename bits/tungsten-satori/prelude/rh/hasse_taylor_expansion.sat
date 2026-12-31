@@ -1,0 +1,47 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The finite sum at the point r, in powers of the local coordinate.
+import rh.hasse_coefficient_module
+
+-> zx.shift (J : TaylorModule α) (r j : ℕ) (x : α) : α :=
+  nat_rec x (fun _ y => J.coord r y) j
+
+-> zx.diff (J : TaylorModule α) (k : ℕ) (x : ℕ → α) (i : ℕ) : α :=
+  zx.times J (choose (i+k) k) (x (i+k))
+
+-> zx.term (J : TaylorModule α) (r : ℕ) (x : ℕ → α) (i j : ℕ) : α :=
+  zx.times J (choose (i+j) j) (zx.shift J r j (x (i+j)))
+
+-> zx.series (J : TaylorModule α) (r : ℕ) (x : ℕ → α) (i n : ℕ) : α :=
+  nat_rec J.zero (fun j y => J.add y (zx.term J r x i j)) n
+
+-> zx.jet (J : TaylorModule α) (r : ℕ) (x : ℕ → α) (d i : ℕ) : α :=
+  zx.series J r x i (d+1-i)
+
++ zx.move (J : TaylorModule α) (h : zx.module J) (r j m : ℕ) (x : α) :
+    zx.shift J r j (zx.times J m x)=zx.times J m (zx.shift J r j x)
+  unfold zx.shift
+  induction j with j ih
+  · rw [nat_rec_zero,nat_rec_zero]
+  rw [nat_rec_succ,nat_rec_succ,ih,zx.comm J h]
+
++ zx.coeff (J : TaylorModule α) (h : zx.module J) (r : ℕ) (x : ℕ → α) (i j k : ℕ) :
+    zx.term J r (zx.diff J k x) i j=zx.times J (choose (i+k) k) (zx.term J r x (i+k) j)
+  have e : i+j+k=i+k+j := by omega
+  unfold zx.term;unfold zx.diff
+  rw [zx.move J h,zx.product J h,zx.product J h,zx.interchange,e]
+
++ zx.translate (J : TaylorModule α) (h : zx.module J) (r : ℕ) (x : ℕ → α) (i k n : ℕ) :
+    zx.series J r (zx.diff J k x) i n=zx.times J (choose (i+k) k) (zx.series J r x (i+k) n)
+  unfold zx.series
+  induction n with n ih
+  · rw [nat_rec_zero,nat_rec_zero,zx.empty J h]
+  rw [nat_rec_succ,nat_rec_succ,ih,zx.coeff J h,zx.distrib J h]
+
++ zx.taylor (J : TaylorModule α) (h : zx.module J) (r : ℕ) (x : ℕ → α) (d i k : ℕ) (a : k≤d) :
+    zx.jet J r (zx.diff J k x) (d-k) i=zx.times J (choose (i+k) k) (zx.jet J r x d (i+k))
+  have e : d-k+1-i=d+1-(i+k) := by omega
+  unfold zx.jet;rw [e,zx.translate J h]
+
++ zx.value (J : TaylorModule α) (h : zx.module J) (r : ℕ) (x : ℕ → α) (d k : ℕ) (a : k≤d) :
+    zx.jet J r (zx.diff J k x) (d-k) 0=zx.jet J r x d k
+  rw [zx.taylor J h _ _ _ _ _ a,zero_add.nat,choose_self,zx.unit J h]

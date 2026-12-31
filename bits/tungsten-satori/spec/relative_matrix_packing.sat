@@ -1,4 +1,4 @@
-import modular.relative_matrix_packing
+import cm.relative_matrix_packing
 
 #axioms fcoord.zoom.low
 #axioms fcoord.zoom.test

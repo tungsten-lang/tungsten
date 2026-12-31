@@ -1,4 +1,4 @@
-import modular.weighted_similarity_trace
+import cm.weighted_similarity_trace
 
 #axioms cmat.in_basis.shift
 #axioms cmat.in_basis.trace_shift

@@ -1,4 +1,4 @@
-import modular.gaussian_sheet_coordinates
+import rh.gaussian_sheet_coordinates
 
 #axioms gi.coordinate.expand
 #axioms gi.sheet_uniform.coordinate

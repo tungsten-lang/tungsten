@@ -1,4 +1,4 @@
-import modular.projected_frame_volume
+import frames.projected_frame_volume
 
 #axioms cuwa.frame_volume.pos
 #axioms cuwa.frame_volume.fixed

@@ -1,4 +1,4 @@
-import modular.positive_product_regions
+import frames.positive_product_regions
 
 #axioms finlim.product.lower
 #axioms finlim.product.upper

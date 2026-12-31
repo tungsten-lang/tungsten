@@ -1,4 +1,4 @@
-import modular.vector_length_partition
+import frames.vector_length_partition
 
 #axioms l2.portion.sum
 #axioms l2.portion.bound

@@ -1,4 +1,4 @@
-import modular.finite_uniform_pairing
+import cm.finite_uniform_pairing
 
 #axioms finlim.uniform_bichar
 #axioms finlim.column

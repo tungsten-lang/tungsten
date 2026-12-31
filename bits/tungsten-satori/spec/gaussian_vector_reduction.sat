@@ -1,4 +1,4 @@
-import modular.gaussian_vector_reduction
+import rh.gaussian_vector_reduction
 
 #axioms draw.polar.rigid
 #axioms gi.sheet_uniform.readout

@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Keep the indexing of the product when using the induction
+-- hypothesis on Y. Its old residue is exactly uniform.
+import rh.integer_box_shear
+
++ bx.complete (m d : ℕ) (p : 0<m) (x : ℤ) :
+    (rd.box (d*m)).total (rd.hit m x)=(d:ℝ)
+  have e := draw.rect d m p (fun i j => rd.hit m x ((i*m+j:ℕ):ℤ))
+  have a : ∀ i, (∑ j<m, rd.hit m x ((i*m+j:ℕ):ℤ))=1
+    intro i;rw [←rd.count m p x];apply sum_below.congr;intro j hj
+    apply rd.change;use (i:ℤ);rw [cast_add.int,cast_mul.int];ring
+  unfold FiniteDraw.total rd.box;simp
+  have c : (∑ i<d*m, rd.hit m x (i:ℤ))=(∑ i<d, ∑ j<m, rd.hit m x ((i*m+j:ℕ):ℤ))
+    have q : (fun (i : ℕ) => rd.hit m x ((i/m*m+i%m:ℕ):ℤ))=(fun (i : ℕ) => rd.hit m x (i:ℤ))
+      funext i;have t : i/m*m+i%m=i := by linarith [div_add_mod.nat i m]
+      rw [t]
+    rw [←q];exact e
+  rw [c];simp only [a];simp [sum_const.real]
+
++ bx.bottom.flat (V : FiniteDraw ℤ) (u v m d : ℕ) (h : 0<V.size) (p : 0<u) (r : 0<v) (pm : 0<m)
+    (eq : v=d*m) : rd.uniform (bx.bottom (bx.pair V u v)) m
+  refine ⟨mul_pos.nat _ _ (mul_pos.nat _ _ h r) p,?_⟩;intro x
+  have z : (bx.bottom (bx.pair V u v)).total (rd.hit m x)=(bx.pair V u v).total (fun y => rd.hit m x y.im) := by unfold FiniteDraw.total bx.bottom;simp
+  rw [z];unfold bx.pair;rw [draw.mix_total _ (rd.box u) _ p,draw.mix_total _ (rd.box v) _ r]
+  have c : ∀ a, (rd.box v).total (fun y => (rd.box u).total (fun w => rd.hit m x (bx.shift (bx.start a y) w).im))=
+      (u:ℝ)*(d:ℝ)
+    intro a;unfold bx.shift bx.start;simp
+    have b : ∀ y, (rd.box u).total (fun _ => rd.hit m x y)=(u:ℝ)*rd.hit m x y
+      intro y;unfold FiniteDraw.total rd.box;simp [sum_const.real]
+    simp only [b];rw [draw.mul_total,eq,bx.complete m d pm x]
+  simp only [c];rw [eq];unfold FiniteDraw.total bx.bottom FiniteDraw.mix rd.box;simp [sum_const.real,cast_mul.real] <;> ring
+
++ bx.old (V : FiniteDraw ℤ) (p k r : ℕ) (hp : 0<p) (h : 0<V.size) (top : r≤k) :
+    rd.uniform (bx.bottom (bx.sample V (p^k))) (p^r)
+  have a : 0<p^k := pow_pos.nat _ _ hp
+  apply bx.bottom.flat V _ _ _ (p^(k*4-r)) h (pow_pos.nat _ 6 a) (pow_pos.nat _ 4 a) (pow_pos.nat _ r hp)
+  rw [←pow_add.nat,←pow_mul.nat];have e : k*4-r+r=k*4 := by omega
+  rw [e]

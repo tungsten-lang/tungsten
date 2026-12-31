@@ -1,4 +1,0 @@
-import modular.classical_rh_from_traces
-
-#axioms tx.profiles
-#axioms gi.rh_of_traces

@@ -1,4 +1,4 @@
-import modular.taylor_contact_exchange
+import rh.taylor_contact_exchange
 
 #axioms ad.exchange
 #axioms ad.meet

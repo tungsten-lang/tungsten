@@ -1,0 +1,42 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A reduced mean is close to z and pairs little with the
+-- complementary information f. Its distance to the translated
+-- centre pays for f exactly. Squared distances suffice.
+import rh.integer_noise_partition
+
++ bx.triangle (K : ResidueCone β) (h : nf.space K) (x y z : β) :
+    (K.dist x z)^2≤2*((K.dist x y)^2+(K.dist y z)^2)
+  obtain ⟨k,c,_⟩ := h
+  have t := k.2.2.2 x y z y
+  rw [k.2.2.1,k.2.2.1,rc.diag K k c] at t
+  rw [k.2.2.1,k.2.2.1,k.2.2.1];linarith [k.1 y x,k.1 y z]
+
++ bx.blind (K : ResidueCone β) (O : β → Prop) (h : nf.space K) (w z f : β) (M e : ℝ)
+    (cap : bx.cap K O w M) (drop : ∃ o, O o ∧ K.join z (K.join f o)=K.scale 0 o)
+    (short : (K.len w)^2≤M) (len : (K.len z)^2=M) (seen : M≤K.inner w z+e) :
+    (K.dist w z)^2≤2*e ∧ K.inner w f≤e
+  obtain ⟨o,a,b⟩ := drop
+  have t := bx.deficit K O h w z f (K.scale 0 o) M cap ⟨o,a,b⟩
+  rw [h.1.2.1 0 (by linarith)] at t
+  exact ⟨by linarith [h.1.2.2.1 w z],by linarith⟩
+
++ bx.remove (K : ResidueCone β) (h : nf.space K) (x b y w z f : β) (e d : ℝ)
+    (undo : ∃ v, K.join v y=x ∧ K.join v (K.join z f)=b)
+    (ball : (K.dist w y)^2≤(K.len f)^2+2*d)
+    (centre : (K.len f)^2≤K.inner y f)
+    (close : (K.dist w z)^2≤2*e) (blind : K.inner w f≤e) :
+    (K.dist x b)^2≤4*(2*e+d)
+  obtain ⟨v,a,r⟩ := undo
+  have n := nf.translate K h v y (K.join z f);rw [a,r] at n
+  have q := nf.translate K h f w z
+  rw [nf.flip K h f w,nf.flip K h f z] at q
+  have l : (K.dist y (K.join w f))^2≤2*(e+d)
+    rw [h.1.2.2.1,h.2.1.2.1]
+    linarith [bx.super K h y w f,h.1.1 y w,h.1.2.2.1 w y]
+  linarith [bx.triangle K h y (K.join w f) (K.join z f)]
+
++ bx.ball (H : ResidueCone γ) (h : nf.space H) (τ u b : γ) (U B d : ℝ)
+    (height : (H.len τ)^2≤U+B) (base : (H.len u)^2≤U) (free : H.inner u b=0)
+    (absorbs : U+B≤H.inner τ (H.join u b)+d) :
+    (H.dist τ (H.join u b))^2≤(H.len b)^2-B+2*d
+  rw [h.1.2.2.1,h.2.1.2.1];linarith

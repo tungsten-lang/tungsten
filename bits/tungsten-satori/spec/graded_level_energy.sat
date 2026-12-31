@@ -1,4 +1,4 @@
-import modular.graded_level_energy
+import frames.graded_level_energy
 
 #axioms cuwa.level_energy.nonneg
 #axioms cuwa.level_energy.split

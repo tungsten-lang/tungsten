@@ -1,0 +1,23 @@
+-- A saturated lattice basis also recovers integral coordinates
+-- for families with dependent columns.
+import frames.finite_primitive_coordinates
+
++ fher.lattice_basis.integral_coordinates (E : ℂ → Prop) (F : frame_ring.base E) (n k h : ℕ)
+    (A B C : (ℂ → ℝ) → ℕ → ℕ → ℂ) (basis : fher.lattice_basis E n k A B)
+    (prim : frame_ring.matrix E n h (frame_ring.prod k A C)) :
+    ∃ Z, frame_ring.matrix E k h Z ∧ ∀ w, cfin_place w → ∀ i<k, ∀ j<h,
+      cmat.mul k (B w) (Z w) i j=C w i j
+  obtain ⟨L,l,left⟩ := basis.2.section
+  set Z := frame_ring.prod n L (frame_ring.prod k A C) with hZ
+  have iz : frame_ring.matrix E k h Z
+    rw [hZ]; exact frame_ring.matrix.mul E F k n h L _ l prim
+  have hit : ∀ w, cfin_place w → ∀ i<k, ∀ j<h, cmat.mul k (B w) (Z w) i j=C w i j
+    intro w fw i hi j hj
+    have e : cmat.eq_on k (cmat.mul k (cmat.mul n (L w) (A w)) (B w)) cmat.id
+      intro u hu v hv; rw [cmat.mul_rect_assoc]; exact left w fw u hu v hv
+    have rev := cmat.right_inverse_of_left k (B w) _ e
+    rw [hZ]; unfold frame_ring.prod
+    have move : cmat.mul n (L w) (cmat.mul k (A w) (C w))=cmat.mul k (cmat.mul n (L w) (A w)) (C w)
+      funext x; funext y; rw [cmat.mul_rect_assoc]
+    rw [move,←cmat.mul_assoc,cmat.mul_congr_left k _ cmat.id _ i j (rev i hi),cmat.mul_id_left k _ i j hi]
+  exact ⟨Z,iz,hit⟩

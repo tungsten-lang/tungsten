@@ -1,4 +1,4 @@
-import modular.finite_frame_trailing_block
+import cm.finite_frame_trailing_block
 
 #axioms fher.rep.trailing
 #axioms fher.frame.trailing

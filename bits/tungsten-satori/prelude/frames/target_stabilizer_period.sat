@@ -1,0 +1,65 @@
+-- Move the finite character average from the weight to the test.
+import frames.target_stabilizer_average
+import cm.target_class_lattice
+
++ cmat.class_lattice.pull_weight (E : ℂ → Prop) (field : csubfield E) (n r d : ℕ)
+    (h U : (ℂ → ℝ) → Mat n n) (A I : Mat n n)
+    (entries : ∀ i<n, ∀ j<n, E (A i j)) (regular : cmat.det n A≠complex.zero)
+    (reg : ∀ w : ℂ → ℝ, cfin_place w → cmat.det n (h w)≠complex.zero)
+    (compact : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (U w))
+    (rel : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n A (h w)) (cmat.mul n (h w) (U w)))
+    (left : cmat.eq_on n (cmat.mul n I A) cmat.id) (wt phi : Mat n r → ℂ) (b : ℝ) :
+    let D := cmat.class_lattice E n r d h in let g := cmat.change_matrix n r A cmat.id in let back := cmat.change_matrix n r I cmat.id in
+    let f := fun X => complex.mul (wt X) (phi (back X)) in let f1 := fun X => complex.mul (wt (g X)) (phi X) in
+    cfam_abs D f b → cfam_abs D f1 b ∧ cfam_sum D f1 (cfam_sum.total D f)
+  intro ab
+  set D := cmat.class_lattice E n r d h with hd
+  set g := cmat.change_matrix n r A cmat.id with hg
+  set back := cmat.change_matrix n r I cmat.id with hb
+  set f := fun X => complex.mul (wt X) (phi (back X)) with hf
+  set f1 := fun X => complex.mul (wt (g X)) (phi X) with hf1
+  have right : cmat.eq_on r (cmat.mul r cmat.id cmat.id) cmat.id
+    intro i ii j jj; exact cmat.mul_id_left r cmat.id i j ii
+  have same : ∀ X, cmat.bounded_matrix E n r X → f (g X)=f1 X
+    intro X mem
+    have ident : back (g X)=X := by rw [hb,hg]; exact cmat.undo_change E n r A I cmat.id cmat.id X left right mem
+    rw [hf,hf1,ident]
+  have transfer := cmat.class_lattice.period E n r d h U A f f1 b
+    (field := field) (entries := entries) (nz := regular) (reg := reg) (compact := compact) (rel := rel)
+  rw [←hd,←hg] at transfer
+  have answer := transfer ab same
+  exact ⟨answer.1,answer.2.1⟩
+
+#axioms cmat.class_lattice.pull_weight
+
++ AdelicStabilizerList.character_projected_weight.test_period (G : AdelicStabilizerList) (E : ℂ → Prop) (field : csubfield E) (r d : ℕ)
+    (h : (ℂ → ℝ) → Mat G.rank G.rank) (level : ((ℂ → ℝ) → Mat G.rank G.rank) → Prop)
+    (group : G.at_class E G.rank h level)
+    (reg : ∀ w : ℂ → ℝ, cfin_place w → cmat.det G.rank (h w)≠complex.zero)
+    (compact : ∀ U : (ℂ → ℝ) → Mat G.rank G.rank, level U → ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w G.rank (U w))
+    (chi : ℕ → ℂ) (wt phi : Mat G.rank r → ℂ) :
+    let D := cmat.class_lattice E G.rank r d h in
+    let f := fun i X => complex.mul (wt X) (phi (cmat.change_matrix G.rank r (cmat.adj (G.element i)) cmat.id X)) in
+    (∀ i<G.size, ∃ b : ℝ, cfam_abs D (f i) b) →
+    cfam_sum D (fun X => complex.mul (G.character_projected_weight r chi wt X) (phi X))
+      (csum.mean G.size (fun i => complex.mul (complex.conj (chi i)) (cfam_sum.total D (f i))))
+  intro abs
+  set n := G.rank with hn
+  set D := cmat.class_lattice E n r d h with hd
+  apply AdelicStabilizerList.character_projected_weight.period
+  intro i ii
+  have datum := group.elements.1 i ii
+  have field_entries := datum.1
+  have unit := datum.2.1
+  have local := group.witnesses i ii
+  have left := cmat.unitary_adj_mul_eq_id n (G.element i) unit
+  have regular := (cmat.unitary_inverse_entries n (G.element i) unit).1
+  obtain ⟨b,bound⟩ := abs i ii
+  have pull := cmat.class_lattice.pull_weight E field n r d h (G.local i) (G.element i) (cmat.adj (G.element i))
+    (entries := field_entries) (regular := regular) (reg := reg) (compact := compact _ local.1) (rel := local.2)
+    (left := left) (wt := wt) (phi := phi) (b := b)
+  rw [←hd] at pull
+  have sum := pull bound
+  rw [←hn]; exact sum.2
+
+#axioms AdelicStabilizerList.character_projected_weight.test_period

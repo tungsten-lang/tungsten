@@ -1,4 +1,4 @@
-import modular.quadrature_energy_scaling
+import frames.quadrature_energy_scaling
 
 #axioms AmpRule.energy.scale
 #axioms AmpRule.energy.normalize

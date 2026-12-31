@@ -1,4 +1,4 @@
-import modular.finite_level_idele
+import frames.finite_level_idele
 
 #axioms finlevel.unif
 #axioms finlevel.same

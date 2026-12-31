@@ -1,0 +1,41 @@
+-- Extend the polar formula to a fixed compact frame. The frame
+-- need only give an accretive second factor, even off the polar locus.
+import frames.local_analytic_continuation
+import cm.compact_splitting_identity
+import cm.shifted_integral_comparison
+
++ ktype.stationary (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (d : dsnear.divergence_identity n s l) :
+    dsnear.stationary n s l
+  have v := dsnear.zero_mean.of_divergence n s l d
+  exact dsnear.stationary.of_variation n s l ((dsnear.variation.iff n s l).mpr v)
+
++ ktype.frame.inverse (n : ℕ) (G K Z : Mat n n)
+    (g : cmat.det n G≠complex.zero) (k : cmat.det n K≠complex.zero)
+    (z : cmat.is_accretive n Z) (e : cmat.eq_on n G (cmat.mul n K Z)) :
+    cmat.eq_on n (cmat.mul n (cmat.inv n G) K) (cmat.inv n Z)
+  have h := cmat.mul_eq_on n _ _ _ _ (cmat.inv_congr n _ _ e g) (cmat.eq_on_refl n K)
+  exact cmat.eq_on_trans n _ _ _ h (cmat.inverse.left_factor n K Z k (cmat.is_accretive_det_ne_zero n Z z))
+
++ ktype.frame.change (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (G K Z L Y : Mat n n)
+    (st : dsnear.stationary n s l) (reg : cmat.det n G≠complex.zero)
+    (k : cmat.in_max_compact n s K) (z : cmat.is_accretive n Z) (e : cmat.eq_on n G (cmat.mul n K Z))
+    (u : cmat.in_max_compact n s L) (y : cmat.is_accretive n Y) (f : cmat.eq_on n G (cmat.mul n L Y)) :
+    dsnear.polar.value n s l K Z=dsnear.polar.value n s l L Y
+  have a := ktype.frame.inverse n G K Z reg (cmat.compact.regular n s K k) z e
+  have b := ktype.frame.inverse n G L Y reg (cmat.compact.regular n s L u) y f
+  have p := cmat.accretive.change n _ _ (cmat.eq_on_symm n _ _ a) (cmat.accretive.inverse n Z z)
+  have q := cmat.accretive.change n _ _ (cmat.eq_on_symm n _ _ b) (cmat.accretive.inverse n Y y)
+  have h := dsnear.stationary.segment n s l G K L st reg (cmat.block.of_compact n s K k) (cmat.block.of_compact n s L u) p q
+  rw [dsnear.framed.eq n s l G K Z reg z a,dsnear.framed.eq n s l G L Y reg y b] at h;exact h
+
++ ktype.frame.value (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (G K Z : Mat n n)
+    (hs : cmat.is_sign_vec n s) (st : dsnear.stationary n s l) (g : cmat.is_indef_unitary n s G)
+    (k : cmat.in_max_compact n s K) (z : cmat.is_accretive n Z) (e : cmat.eq_on n G (cmat.mul n K Z)) :
+    ktype.avg n s (dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) K Z)=dsnear.polar.integral n s l G
+  obtain ⟨L,Y,p⟩ := cmat.polar.factors.exists n s G hs g
+  have h := ktype.frame.change n s l G K Z L Y st (cmat.indef_unitary_inv_eq n s hs G g).1 k z e p.compact p.positive.2 p.product
+  have t := dsnear.polar.integral.spec n s l G hs g
+  unfold dsnear.polar.at at t
+  rw [←t L Y p.compact p.unit p.positive p.product,←h]
+  have v := dsnear.accretive.limit n s l K Z (cmat.compact.regular n s K k) z
+  unfold dsnear.mean at v;unfold ktype.avg;apply ltest.mean.spec.1.1;exact v

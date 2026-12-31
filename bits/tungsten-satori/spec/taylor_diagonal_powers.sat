@@ -1,4 +1,4 @@
-import modular.taylor_diagonal_powers
+import rh.taylor_diagonal_powers
 
 #axioms sz.pow_unit
 #axioms sz.choose

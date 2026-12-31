@@ -1,4 +1,4 @@
-import modular.weighted_node_domination
+import frames.weighted_node_domination
 
 #axioms amp.weight_node.le
 #axioms amp.weight_node.abs

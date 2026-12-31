@@ -1,4 +1,4 @@
-import modular.class_orbit_cutoff
+import frames.class_orbit_cutoff
 
 #axioms amp.stabilizer.sub
 #axioms amp.orbit.translate

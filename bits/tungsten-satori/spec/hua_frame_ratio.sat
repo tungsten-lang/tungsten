@@ -1,4 +1,4 @@
-import modular.hua_frame_ratio
+import frames.hua_frame_ratio
 
 #axioms cuwa.hua_price
 #axioms cuwa.hua_dominates.price

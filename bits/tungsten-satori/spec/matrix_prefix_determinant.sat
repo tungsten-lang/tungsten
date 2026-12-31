@@ -1,4 +1,4 @@
-import modular.matrix_prefix_determinant
+import cm.matrix_prefix_determinant
 
 #axioms cmat.prefix_inverse
 #axioms cmat.replace_rows.det

@@ -1,4 +1,4 @@
-import modular.weighted_chart_rule
+import frames.weighted_chart_rule
 
 #axioms AmpRule.chart_weight.nn
 #axioms AmpRule.chart_weight.mass

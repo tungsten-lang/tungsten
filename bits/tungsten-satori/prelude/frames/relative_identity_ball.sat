@@ -1,0 +1,37 @@
+-- Translate a nearby sample back into the symmetric identity ball.
+import frames.archimedean_window_isometries
+import frames.reference_window_mass
+import frames.embedded_hermitian_isometry
+
++ cmat.radius.relative_ball (n : ℕ) (X Y Z u v : ℕ → ℕ → ℂ)
+    (x : cmat.det n X≠complex.zero)
+    (p : cmat.eq_on n Y (cmat.mul n X u)) (q : cmat.eq_on n X (cmat.mul n Y v))
+    (e : cmat.eq_on n Z (cmat.mul n (cmat.inv n X) Y))
+    (δ : ℝ) (a : cmat.radius n (dsnear.mat_sub u cmat.id)≤δ)
+    (b : cmat.radius n (dsnear.mat_sub v cmat.id)≤δ) :
+    cmat.det n Z≠complex.zero ∧ cmat.radius n (dsnear.mat_sub Z cmat.id)≤δ ∧
+      cmat.radius n (dsnear.mat_sub (cmat.inv n Z) cmat.id)≤δ
+  have f : cmat.eq_on n Z u
+    have m := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (cmat.inv n X)) p
+    intro i hi j hj; rw [e i hi j hj,m i hi j hj,←cmat.mul_assoc]
+    rw [cmat.mul_congr_left n _ cmat.id u i j (cmat.inv_mul_eq_id n X x i hi),cmat.mul_id_left n u i j hi]
+  have inv : cmat.eq_on n (cmat.mul n Z v) cmat.id
+    have m := cmat.mul_eq_on n _ _ _ _ e (cmat.eq_on_refl n v)
+    have r := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (cmat.inv n X)) q
+    intro i hi j hj; rw [m i hi j hj,cmat.mul_assoc,←r i hi j hj,cmat.inv_mul_eq_id n X x i hi j hj]
+  have reg := cmat.det_of_inverse_product n Z v inv
+  have g := cmat.inv_eq_of_mul_id n Z v reg inv
+  have eq : ∀ P Q, cmat.eq_on n P Q → cmat.radius n (dsnear.mat_sub P cmat.id)=cmat.radius n (dsnear.mat_sub Q cmat.id)
+    intro P Q eq0; apply cmat.radius.congr; intro i hi j hj; unfold dsnear.mat_sub; rw [eq0 i hi j hj]
+  rw [eq Z u f,←eq _ _ g]; exact ⟨reg,a,b⟩
+
++ fgl.arch.ball.relative (N n : ℕ) (ρ : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ) (pr : fgl.arch.projection N n ρ)
+    (X Y : ℕ → ℕ → ℕ → ℂ) (x : ∀ i<euler_totient N, cmat.det n (X i)≠complex.zero)
+    (δ H : ℝ) (le : 1/H≤δ) (h : fgl.arch.nearby N n (fgl.arch.patch n (fun _ => H)) 0 X Y) :
+    fgl.arch.ball N n δ (fgl.arch.turn n ρ (fun i => cmat.inv n (X i)) Y)
+  intro i hi
+  obtain ⟨u,a,p⟩ := h.1 i hi
+  obtain ⟨v,b,q⟩ := h.2 i hi
+  unfold fgl.arch.patch at a b; unfold fgl.arch.turn
+  have e := pr.entry (fun j => cmat.mul n (cmat.inv n (X j)) (Y j)) i hi
+  exact cmat.radius.relative_ball n (X i) (Y i) _ u v (x i hi) p q e δ (le_trans.real _ _ _ a le) (le_trans.real _ _ _ b le)

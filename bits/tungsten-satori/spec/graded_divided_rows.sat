@@ -1,4 +1,4 @@
-import modular.graded_divided_rows
+import frames.graded_divided_rows
 
 #axioms cuwa.divided_rows.mul
 #axioms cuwa.divided_rows.det

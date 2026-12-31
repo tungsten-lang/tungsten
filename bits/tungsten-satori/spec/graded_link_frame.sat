@@ -1,4 +1,4 @@
-import modular.graded_link_frame
+import cm.graded_link_frame
 
 #axioms cuwa.frame_pair.contract
 #axioms cuwa.cleared_frame.det

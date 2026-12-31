@@ -1,0 +1,35 @@
+-- Nonzero coefficients are witnessed by one node, before any
+-- interchange of the linear mean with an infinite family sum.
+import frames.matrix_row_extension
+import frames.poincare_row_sum
+
+-> amp.coefficient (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ) (a : α) : ℂ :=
+  ltest.mean (fun t => complex.mul (complex.inv ν)
+    (amp.fixed m x pull W (fun j => amp.indicator (C j)) (k t) (Y t) (q t) (y/m,a) y))
+
++ amp.coefficient.support (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ) (a : α)
+    (live : amp.coefficient m x y pull W C k Y q ν a≠complex.zero) :
+    ∃ u, C (x/m) u ∧ W u (x%m)≠complex.zero ∧ C (y/m) (pull a u) ∧ W (pull a u) (y%m)≠complex.zero
+  by_contra no
+  apply live
+  have e : ∀ t, amp.fixed m x pull W (fun j => amp.indicator (C j)) (k t) (Y t) (q t) (y/m,a) y=complex.zero
+    intro t; rw [amp.fixed.eval]; apply csum.zero_of_all_zero; intro i hi
+    have f : fst (y/m,a)=y/m := by rfl
+    have s : snd (y/m,a)=a := by rfl
+    unfold amp.cut_product cmat.row_block cmat.kernel_row amp.indicator
+    have hit : y/m=y/m := by rfl
+    rw [f,s,if_pos hit]
+    by_cases l : C (x/m) (Y t i)
+    · by_cases z : W (Y t i) (x%m)=complex.zero
+      · rw [z,complex.mul_zero,complex.mul_zero,complex.mul_zero,complex.zero_mul]
+      by_cases r : C (y/m) (pull a (Y t i))
+      · have off : W (pull a (Y t i)) (y%m)=complex.zero := by by_contra h; exact no ⟨Y t i,l,z,r,h⟩
+        have cz : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+        rw [off,cz,complex.mul_zero]
+      rw [if_neg r,complex.zero_mul,complex.mul_zero,complex.mul_zero,complex.zero_mul]
+    rw [if_neg l,complex.zero_mul,complex.mul_zero,complex.zero_mul]
+  unfold amp.coefficient
+  simp only [e,complex.mul_zero]
+  exact ltest.mean.spec.1.1 _ _ (ctends_to.const complex.zero)

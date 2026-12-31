@@ -1,4 +1,4 @@
-import modular.hua_triangular_reading
+import frames.hua_triangular_reading
 
 #axioms hua.top_values.last
 #axioms hua.top_values.unique

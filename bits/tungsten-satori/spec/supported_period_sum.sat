@@ -1,4 +1,4 @@
-import modular.supported_period_sum
+import frames.supported_period_sum
 
 #axioms amp.rule_test.agree
 #axioms amp.rule_test.total

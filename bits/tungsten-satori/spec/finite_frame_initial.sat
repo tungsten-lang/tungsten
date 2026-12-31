@@ -1,4 +1,4 @@
-import modular.finite_frame_initial
+import cm.finite_frame_initial
 
 #axioms clmn.frame_index.compare_dims
 #axioms fher.upper.initial_det

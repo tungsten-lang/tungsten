@@ -1,4 +1,4 @@
-import modular.selected_orbit_zero
+import frames.selected_orbit_zero
 
 #axioms amp.selected_pair.zero
 #axioms amp.pair_kernel.value

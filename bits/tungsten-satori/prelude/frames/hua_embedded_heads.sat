@@ -1,0 +1,40 @@
+-- Transport the whole frame product and the displacement, before
+-- extracting any minor or taking the absolute value.
+import frames.hua_head_motion
+import frames.embedded_frame_determinant
+
++ hua.frame_entry (a N n b h : ℕ) (room : b+h≤n) (H A : ℕ → ℕ → ℂ)
+    (ok : ctp.field_ok a N) (t : ℕ) (ht : t<euler_totient N)
+    (fixed : ∀ i<n, ∀ j<n, cm_gal_aut a N (ctp.place N t) (H i j)=H i j)
+    (mem : cmat.entries_in (cm_field a N) n A) (i : ℕ) (hi : i<h) (j : ℕ) (hj : j<h) :
+    cuwa.frame_product n b H (ckgp.emb_fam a N A t) i j=
+      cm_gal_aut a N (ctp.place N t) (cuwa.frame_product n b H A i j)
+  have aut := ctp.emb_aut a N t ok ht
+  unfold cuwa.frame_product
+  rw [cfield_aut.mul_entry _ aut]
+  unfold cmat.mul cmat.map; apply csum.congr; intro l hl
+  rw [fixed (b+i) (by omega) l hl,←ctp.emb_eq_aut a N t ok ht _ (mem l hl (b+j) (by omega))]
+  unfold ckgp.emb_fam; trivial
+
++ hua.embed_offset (a N b h p g : ℕ) (le : p≤h) (A B R U : ℕ → ℕ → ℂ)
+    (ok : ctp.field_ok a N) (t : ℕ) (ht : t<euler_totient N)
+    (am : ∀ i<b, ∀ j<h, cm_field a N (A i (b+j)))
+    (bm : ∀ i<b, ∀ j<h, cm_field a N (B i (b+j)))
+    (um : ∀ i<b, ∀ j<p, cm_field a N (U i j))
+    (rel : ∀ i<b, ∀ j<h, A i (b+j)=complex.add (B i (b+j)) (complex.mul (ccm_box.den g) (cmat.mul p U R i j)))
+    (Z : ℕ → ℕ → ℂ) (map : ∀ i<h, ∀ j<h, Z i j=cm_gal_aut a N (ctp.place N t) (R i j)) :
+    ∀ i<b, ∀ j<h, ckgp.emb_fam a N A t i (b+j)=complex.add (ckgp.emb_fam a N B t i (b+j))
+      (cmat.mul p (fun r s => complex.mul (complex.of_real (g:ℝ)) (ctp.emb a N t (U r s))) Z i j)
+  intro i hi j hj
+  have aut := ctp.emb_aut a N t ok ht
+  unfold ckgp.emb_fam
+  rw [ctp.emb_eq_aut a N t ok ht _ (am i hi j hj),ctp.emb_eq_aut a N t ok ht _ (bm i hi j hj),rel i hi j hj]
+  unfold ccm_box.den
+  rw [aut.2.1,aut.2.2.1,cfield_aut.of_nat _ aut,cfield_aut.mul_entry _ aut]
+  have move : complex.mul (complex.of_real (g:ℝ)) (cmat.mul p (cmat.map (cm_gal_aut a N (ctp.place N t)) U) (cmat.map (cm_gal_aut a N (ctp.place N t)) R) i j)=
+      cmat.mul p (fun r s => complex.mul (complex.of_real (g:ℝ)) (ctp.emb a N t (U r s))) Z i j
+    unfold cmat.mul cmat.map
+    rw [←csum.scale_left]; apply csum.congr; intro k hk
+    rw [map k (by omega) j hj,ctp.emb_eq_aut a N t ok ht _ (um i hi k hk)]
+    ring
+  rw [move]

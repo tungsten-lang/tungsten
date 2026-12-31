@@ -1,0 +1,23 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Only the sequence space remains as data. The finite
+-- realization and its two laws come from the chart.
+import rh.affine_one_mark_retraction
+
+-> mz.system (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (U : UnitPencil α δ) (C : SectionChart α σ) (p : ℕ) (Z : StepLimit τ δ) : ScalarFibre α τ δ :=
+  ScalarFibre.mk (mz.realize P E r C U.U p) Z
+
+-> mz.model (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (Z : StepLimit τ δ) (C : SectionChart α σ) (s : ℕ → ℕ) : Prop :=
+  mz.levels P C ∧ kz.complete U.U ∧ kz.domain P E Z ∧
+  jz.space P E p Z U ∧ jz.contacts P E p Z C U s
+
++ mz.assemble (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model P E r) (p : ℕ) (a : 2≤p) (U : UnitPencil α δ) (k : tx.space U.U)
+    (C : SectionChart α σ) (b : bz.base C U.U) (e : ez.stable P C) (v : az.space U.U C.a C.H r (C.B^2))
+    (g : mz.levels P C) :
+    mz.chart P r C U.U ∧ kz.steps P E r p C (mz.realize P E r C U.U p) ∧
+    kz.metric P E r p U.U (mz.realize P E r C U.U p)
+  have h : mz.chart P r C U.U :=
+    ⟨k,b,v,e,o.2.2.2,o.2.2.1,g,mz.bottom P E r o,o.1.1.2.1.2.1⟩
+  exact ⟨h,mz.steps P E r o C U.U h p a,mz.metric P E r o C U.U h p a⟩

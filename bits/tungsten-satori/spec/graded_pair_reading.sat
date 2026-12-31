@@ -1,4 +1,4 @@
-import modular.graded_pair_reading
+import frames.graded_pair_reading
 
 #axioms cuwa.frame_head.moved
 #axioms cuwa.frame_head.pair

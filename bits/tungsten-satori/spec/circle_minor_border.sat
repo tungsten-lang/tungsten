@@ -1,4 +1,4 @@
-import modular.circle_minor_border
+import frames.circle_minor_border
 
 #axioms ktype.cancel
 #axioms ktype.row

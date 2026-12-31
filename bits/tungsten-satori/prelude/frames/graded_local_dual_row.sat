@@ -1,0 +1,33 @@
+-- The dual row of an integral vector at the conjugate place
+-- is integral at this place when the local Gram matrix is integral.
+import cm.graded_local_pullback
+import cm.graded_link_rigid
+import algebra.period_unfolding
+import cm.cayley_pairing
+
++ cuwa.local_row.gram (n : ℕ) (H T S J : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n J S) cmat.id) (x : ℕ → ℂ) (i : ℕ) (hi : i<n) :
+    cuwa.local_row n H T x i=cdot n (cmat.apply n J x) (cmat.col (cuwa.gram n H T S) i)
+  have col : ∀ K, cmat.apply n K (cmat.col cmat.id i)=cmat.col K i
+    intro K; funext r; exact cmat.apply_id_col n K i r hi
+  have left := cmat.right_inverse_of_left n S J inv
+  have rev : ∀ t<n, cmat.apply n S (cmat.apply n J x) t=x t
+    intro t ht; exact cmat.apply.undo n S J left x t ht
+  have pair := cmat.pairing_columns n n n H S T (cmat.apply n J x) (cmat.col cmat.id i)
+  rw [col,col] at pair
+  have e : cmat.pairing n H (cmat.apply n S (cmat.apply n J x)) (cmat.col T i)=cmat.pairing n H x (cmat.col T i)
+    unfold cmat.pairing; exact cdot.congr_left n _ _ _ rev
+  rw [e,cuwa.reading.pair] at pair
+  exact pair
+
++ cuwa.local_row.integral (w : ℂ → ℝ) (fw : cfin_place w) (n : ℕ) (H T S J : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n J S) cmat.id) (gram : cmat.is_val_int w n (cuwa.gram n H T S))
+    (x : ℕ → ℂ) (a : ∀ t<n, cm_conj_place w (cmat.apply n J x t)≤1) :
+    ∀ i<n, w (cuwa.local_row n H T x i)≤1
+  obtain ⟨p,pw⟩ := fw
+  intro i hi; rw [cuwa.local_row.gram n H T S J inv x i hi]
+  unfold cdot cmat.col; apply cpadic_place.csum_le p w pw n _ 1 (by linarith)
+  intro t ht; rw [cpadic_place.mul p w pw]
+  have h := a t ht; unfold cm_conj_place at h
+  have u := mul_le_mul.real _ _ _ _ h (gram t ht i hi) (cpadic_place.nonneg p w pw _) (by linarith)
+  linarith [u]

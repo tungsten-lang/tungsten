@@ -1,0 +1,38 @@
+-- The unused modulus pays for the remaining factors in Schur's test.
+import frames.schur_minor_cost
+
++ hua.modulus.powers (b p f : ℕ) (B g T : ℝ) (big : 1≤B)
+    (low : B^20≤g) (eq : T^4=B^(b*f)) :
+    B^(12*(p*b*f))*((T^16)^p)^2≤g^(p*b*f)
+  have a : T^16=(T^4)^4 := by ring
+  have x : ((T^16)^p)^2=B^(8*(p*b*f))
+    rw [a,eq,←pow_mul.real B (b*f) 4,←pow_mul.real B (b*f*4) p,←pow_mul.real B _ 2]
+    have e : b*f*4*p*2=8*(p*b*f) := by ring
+    rw [e]
+  have z : 12*(p*b*f)+8*(p*b*f)=20*(p*b*f) := by ring
+  rw [x,←pow_add.real,z,pow_mul.real B 20]
+  exact pow_le_pow_left.real _ _ _ (pow_nonneg.real B 20 (by linarith)) low
+
++ hua.modulus.reduce (x y T G m H : ℝ) (t : 0<T) (g : 0<G) (yp : 0<y) (mn : 0≤m)
+    (room : x*y^2≤G) (h : H≤T*x/G^2) :
+    m*(T*y)*H≤m*T^2/(y*G)
+  have v := mul_nonneg.real _ _ mn (le_of_lt.real _ _ (mul_pos.real _ _ t yp))
+  apply le_trans.real _ _ _ (mul_le_mul_of_nonneg_left.real _ _ _ h v)
+  have z := mul_le_mul_of_nonneg_left.real _ _ _ room (mul_nonneg.real _ _ (mul_nonneg.real _ _ mn (pow_nonneg.real T 2 (by linarith))) (le_of_lt.real _ _ g))
+  rw [←mul_div_assoc.real,div_le_div_iff.real _ _ _ _ (pow_pos.real _ 2 g) (mul_pos.real _ _ yp g)]
+  nlinarith
+
++ hua.schur.margin (b p : ℕ) (T m G D v H C x : ℝ)
+    (t : 0<T) (mn : 0≤m) (g : 0<G) (d : 0<sqrt D) (one : 1≤v)
+    (room : x*((T^16)^p)^2≤G) (h : H≤T*x/G^2) (a : C≤H/(sqrt D)^(b+1)) :
+    m*v^(b+1)*(T*(T^16)^p)*C≤cuwa.schur_cost b p T m G D v
+  have q := pow_pos.real _ p (pow_pos.real _ 16 t)
+  have l := hua.modulus.reduce x _ T G m H t g q mn room h
+  have z : 0≤v^(b+1) := by linarith [one_le_pow.real v (b+1) one]
+  have u := mul_nonneg.real _ _ (mul_nonneg.real _ _ mn z) (le_of_lt.real _ _ (mul_pos.real _ _ t q))
+  apply le_trans.real _ _ _ (mul_le_mul_of_nonneg_left.real _ _ _ a u)
+  unfold cuwa.schur_cost
+  rw [div_pow.real,←mul_div_assoc.real,←mul_div_assoc.real]
+  apply div_le_div_of_nonneg_right.real _ _ _ _ (le_of_lt.real _ _ (pow_pos.real _ (b+1) d))
+  have e := mul_le_mul_of_nonneg_right.real _ _ _ l z
+  nlinarith

@@ -1,4 +1,4 @@
-import modular.gram_section_integral
+import frames.gram_section_integral
 
 #axioms sgrid.section.budget
 #axioms sgrid.section.single

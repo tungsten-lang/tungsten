@@ -1,4 +1,4 @@
-import modular.gaussian_residue_entropy
+import rh.gaussian_residue_entropy
 
 #axioms gi.uniform.entropy
 #axioms gi.sheet_uniform.entropy

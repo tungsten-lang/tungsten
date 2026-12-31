@@ -1,4 +1,4 @@
-import modular.integer_pencil_scales
+import rh.integer_pencil_scales
 
 #axioms pl.budget.auto
 #axioms pl.size

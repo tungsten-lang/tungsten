@@ -1,4 +1,4 @@
-import modular.scalar_strip_degree_budget
+import rh.scalar_strip_degree_budget
 
 #axioms wx.ceiling
 #axioms wx.price

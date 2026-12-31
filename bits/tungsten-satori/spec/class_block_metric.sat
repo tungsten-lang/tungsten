@@ -1,4 +1,4 @@
-import modular.class_block_metric
+import frames.class_block_metric
 
 #axioms cmat.class_blocks.adjoint
 #axioms cmat.class_blocks.product

@@ -1,4 +1,4 @@
-import modular.integer_pencil_fibres
+import rh.integer_pencil_fibres
 
 #axioms bx.cap.zero
 #axioms bx.probes

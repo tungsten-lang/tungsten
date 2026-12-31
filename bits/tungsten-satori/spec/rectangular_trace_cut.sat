@@ -1,4 +1,4 @@
-import modular.rectangular_trace_cut
+import cm.rectangular_trace_cut
 
 #axioms csum.shorter
 #axioms cmat.trace.cut

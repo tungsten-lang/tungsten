@@ -1,4 +1,4 @@
-import modular.full_period_bound
+import frames.full_period_bound
 
 #axioms cfam_abs.labels
 #axioms amp.full_fiber.bound

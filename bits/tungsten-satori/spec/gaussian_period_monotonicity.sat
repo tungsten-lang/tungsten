@@ -1,4 +1,4 @@
-import modular.gaussian_period_monotonicity
+import rh.gaussian_period_monotonicity
 
 #axioms ms.pairing_mono
 #axioms ms.order

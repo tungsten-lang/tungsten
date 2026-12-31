@@ -1,0 +1,28 @@
+-- In the ambient class coordinates the head part of the
+-- lift is diagonal, independent of the representative.
+import frames.graded_dual_head_columns
+
++ fher.rescale_class.entry (s : ℕ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (w : ℂ → ℝ) (i j : ℕ) : fher.rescale_class s X w i j=complex.mul (complex.conj (s j)) (X w i j)
+  have e : fher.rescale_class s X w i j=complex.mul (complex.conj (s j)) (ccpa.ginv (ccpa.ginv X) w i j)
+    unfold fher.rescale_class ccpa.ginv fher.scale_rows cmat.adj; rw [complex.conj_mul]
+  rw [e,cwun.ginv_ginv]
+
++ cuwa.dual_columns.head (b l : ℕ) (s : ℕ → ℂ) (u : (ℂ → ℝ) → ℂ) (nz : ∀ w, u w≠complex.zero)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ok : cm_adelic.left_unitary b X)
+    (w : ℂ → ℝ) (A : ℕ → ℕ → ℂ) (i j : ℕ) (hj : j<b) :
+    cmat.mul b (cmat.scalar_multiple (u w) (cmat.mul (b+l) A (ccpa.ginv (fher.border b X) w)))
+      (fher.rescale_class s (fher.normalize_class u X) w) i j=complex.mul (A i j) (complex.conj (s j))
+  have a : cmat.mul b (cmat.mul (b+l) A (ccpa.ginv (fher.border b X) w)) (X w) i j=A i j
+    rw [cuwa.border.inverse]
+    have e : cmat.mul b (cmat.mul (b+l) A (fher.border b (ccpa.ginv X) w)) (X w) i j=
+        cmat.mul b (cmat.mul b A (ccpa.ginv X w)) (X w) i j
+      apply cmat.mul_congr_left; intro t ht; rw [fher.border.column b l _ w A i t (by omega),if_pos ht]
+    rw [e,cmat.mul_rect_assoc,cmat.mul_congr_right b A _ cmat.id i j (by intro t ht; exact ccpa.ginv_left b X ok w t ht j hj),cmat.mul_id_right b A i j hj]
+  have m : ∀ t<b, fher.rescale_class s (fher.normalize_class u X) w t j=
+      cmat.scalar_multiple (complex.mul (complex.conj (s j)) (complex.inv (u w))) (X w) t j
+    intro t ht; rw [fher.rescale_class.entry]; unfold fher.normalize_class fher.dilate cmat.scalar_multiple; ring
+  rw [cmat.scalar_multiple_mul,cmat.mul_congr_right b _ _ _ i j m,cmat.mul_scalar_multiple,a]
+  have e : ∀ p q x y : ℂ, complex.mul p (complex.mul (complex.mul x q) y)=complex.mul (complex.mul p q) (complex.mul y x)
+    intro p q x y; ring
+  rw [e,complex.mul_inv_cancel _ (nz w),complex.one_mul]

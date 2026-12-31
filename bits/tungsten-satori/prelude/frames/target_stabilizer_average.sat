@@ -1,0 +1,314 @@
+-- The full target level acts on the class lattices by a genuine character.
+import cm.target_level_character
+import frames.adelic_stabilizer_list
+import cm.finite_source_clearing
+import frames.stabilizer_period_balance
+import cm.cm_stabilizer_period
+import cm.determinant_character_mean
+
++ cmat.residue_parabolic.mul (n r p : ℕ) (e : ℕ → ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (A B : Mat n n) (bound : ∀ i<r, e i<n) (inj : ∀ i<r, ∀ j<r, e i=e j → i=j)
+    (pa : cmat.residue_parabolic n r w e A) (pb : cmat.residue_parabolic n r w e B)
+    (ia : cmat.is_val_int w n A) (ib : cmat.is_val_int w n B) :
+    cmat.residue_parabolic n r w e (cmat.mul n A B)
+  intro i ii k kk off
+  have near := cmat.residue_parabolic.selected_product (n := n) (r := r) (e := e) (pw := pw) (A := A) (X := B) (bound := bound) (inj := inj) (par := pa) (j := k) (ints := by intro t tt; exact ib t tt k kk) (i := i) (ii := ii)
+  have zero : nfres.cong w (cmat.mul r (cmat.selected_block e A) (fun t => B (e t)) i k) complex.zero
+    unfold cmat.mul; rw [←csum.zero_of_all_zero r (fun _ => complex.zero) (by intro t tt; rfl)]
+    apply nfres.cong.csum p w pw; intro t tt
+    have val := nfres.cong.mul p w pw (cmat.selected_block e A i t) (cmat.selected_block e A i t) (B (e t) k) complex.zero
+      (nfres.cong.refl p w pw _) (pb t tt k kk off) (ib (e t) (bound t tt) k kk) (ia (e i) (bound i ii) (e t) (bound t tt))
+    rw [complex.mul_zero] at val; exact val
+  exact nfres.cong.trans p w pw _ _ _ near zero
+
++ SplitPrincipalPlaces.target_level.mul (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (piG : ℂ)
+    (vfin : ∀ k<V.count, cfin_place (V.place k)) (qfin : ∀ k<Q.count, cfin_place (Q.place k)) (emb : B.row_embeddings)
+    (A U : (ℂ → ℝ) → Mat (B.large+B.small) (B.large+B.small))
+    (a : V.target_level Q B piG A) (u : V.target_level Q B piG U) :
+    V.target_level Q B piG (cmat.place_product (B.large+B.small) A U)
+  have bounds : ∀ i<B.columns, B.lower_row i<B.large+B.small
+    intro i ii; unfold DividedBlock.lower_row; have lt := emb.marked_bound i ii; omega
+  have inj : ∀ i<B.columns, ∀ j<B.columns, B.lower_row i=B.lower_row j → i=j
+    intro i ii j jj eq; unfold DividedBlock.lower_row at eq; exact emb.marked_inj i ii j jj (by omega)
+  refine ⟨?_,?_,?_⟩
+  · intro w fw; obtain ⟨p,pw⟩ := fw; unfold cmat.place_product; exact cmat.is_val_gl_mul w (cpadic_place.ultrametric p w pw) (B.large+B.small) (A w) (U w) (a.compact w fw) (u.compact w fw)
+  · intro k kk; set w := V.place k with hw; obtain ⟨p,pw⟩ := vfin k kk; rw [←hw] at pw
+    have ha := a.chosen k kk; have hu := u.chosen k kk; rw [←hw] at ha hu
+    have compact := a.compact w ⟨p,pw⟩
+    have law := DividedBlock.prime_test_compact B w (cpadic_place.ultrametric p w pw) (w (complex.conj piG)) (cpadic_place.nonneg p w pw _) (A w) (cmat.mul (B.large+B.small) (U w) B.inclusion) compact ha
+    unfold cmat.place_product
+    have assoc : cmat.mul (B.large+B.small) (cmat.mul (B.large+B.small) (A w) (U w)) B.inclusion=cmat.mul (B.large+B.small) (A w) (cmat.mul (B.large+B.small) (U w) B.inclusion)
+      funext i; funext j; exact cmat.mul_assoc (B.large+B.small) (A w) (U w) B.inclusion i j
+    rw [assoc]; exact law.mpr hu
+  · intro k kk; set w := Q.place k with hw; obtain ⟨p,pw⟩ := qfin k kk; rw [←hw] at pw
+    have pa := a.tame k kk; have pu := u.tame k kk; rw [←hw] at pa pu
+    have ca := a.compact w ⟨p,pw⟩; have cu := u.compact w ⟨p,pw⟩
+    have law := cmat.residue_parabolic.mul (n := B.large+B.small) (r := B.columns) (e := B.lower_row) (pw := pw) (A := A w) (B := U w) (bound := bounds) (inj := inj) (pa := pa) (pb := pu) (ia := ca.1) (ib := cu.1)
+    unfold cmat.place_product; exact law
+
++ SplitPrincipalPlaces.standard_input_inclusion (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (piG : ℂ)
+    (E : ℂ → Prop) (field : csubfield E) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (vfin : ∀ k<V.count, cfin_place (V.place k)) (qfin : ∀ k<Q.count, cfin_place (Q.place k))
+    (emb : B.row_embeddings) (chars : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) :
+    V.standard_input Q B piG (fun w => cres_char.reduced E w (psi w)) (fun _ => B.inclusion)=complex.one
+  have chosen : ∀ k<V.count, B.prime_test (V.place k) (V.place k (complex.conj piG)) B.inclusion
+    intro k kk i ii j jj; obtain ⟨p,pw⟩ := vfin k kk; rw [complex.sub_self,cpadic_place.zero p _ pw]
+    exact cpadic_place.nonneg p _ pw _
+  have tame : Q.integral (B.large+B.small) B.columns (fun _ => B.inclusion)
+    intro k kk i ii j jj; obtain ⟨p,pw⟩ := qfin k kk; rw [DividedBlock.inclusion_lower]
+    apply cmat.is_val_int_id (Q.place k) (cpadic_place.ultrametric p _ pw) (B.large+B.small) i ii
+    unfold DividedBlock.lower_row; have lt := emb.marked_bound j jj; omega
+  unfold SplitPrincipalPlaces.standard_input; rw [if_pos chosen,if_pos tame]
+  apply cprod_c.ones; intro k kk; obtain ⟨p,pw⟩ := qfin k kk
+  have det : cmat.det B.columns (fun i j => B.inclusion (B.lower_row i) j)=complex.one
+    rw [←cmat.det_id B.columns]; apply cmat.det_congr; intro i ii j jj
+    rw [DividedBlock.inclusion_lower]; unfold cmat.id
+    by_cases eq : i=j
+    · rw [eq,if_pos (by rfl),if_pos (by rfl)]
+    · have no : B.lower_row i≠B.lower_row j := by intro h; apply eq; unfold DividedBlock.lower_row at h; exact emb.marked_inj i ii j jj (by omega)
+      rw [if_neg no,if_neg eq]
+  unfold cres_char.residue_value; rw [det,if_pos (cpadic_place.one p _ pw),cres_char.reduced_of_unit E p (Q.place k) pw _ (chars k kk) complex.one field.1.2.1 (cpadic_place.one p _ pw)]
+  exact (chars k kk).1
+
++ SplitPrincipalPlaces.target_character_mul (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (piG : ℂ)
+    (E : ℂ → Prop) (field : csubfield E) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (vfin : ∀ k<V.count, cfin_place (V.place k)) (qfin : ∀ k<Q.count, cfin_place (Q.place k))
+    (emb : B.row_embeddings) (chars : ∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k)))
+    (A U : (ℂ → ℝ) → Mat (B.large+B.small) (B.large+B.small))
+    (a : V.target_level Q B piG A) (u : V.target_level Q B piG U)
+    (ra : Q.det_residues E B.columns (B.target_blocks A)) (ru : Q.det_residues E B.columns (B.target_blocks U))
+    (rp : Q.det_residues E B.columns (B.target_blocks (cmat.place_product (B.large+B.small) A U))) :
+    let chi := fun M => Q.det_character E B.columns psi (B.target_blocks M) in
+    chi (cmat.place_product (B.large+B.small) A U)=complex.mul (chi A) (chi U)
+  set n := B.large+B.small with hn; set Z := fun (_ : ℂ → ℝ) => B.inclusion with hz
+  set f := V.standard_input Q B piG (fun w => cres_char.reduced E w (psi w)) with hf
+  set chi := fun M => Q.det_character E B.columns psi (B.target_blocks M) with hc
+  set M := cmat.place_product n A U with hM
+  have prod : V.target_level Q B piG M := by rw [hM,hn]; exact SplitPrincipalPlaces.target_level.mul V Q B piG vfin qfin emb A U a u
+  have fixed : f Z=complex.one := by rw [hf,hz]; exact SplitPrincipalPlaces.standard_input_inclusion V Q B piG E field psi vfin qfin emb chars
+  have act : ∀ K X : (ℂ → ℝ) → ℕ → ℕ → ℂ, V.target_level Q B piG K → Q.det_residues E B.columns (B.target_blocks K) →
+      f (cmat.place_product n K X)=complex.mul (f X) (chi K)
+    intro K X lev res
+    have law := SplitPrincipalPlaces.standard_input_left V Q B piG E field psi K X lev emb.marked_bound emb.marked_inj vfin qfin chars res
+    rw [←hn,←hf] at law; rw [hc]; exact law
+  have p := act M Z prod rp
+  have second := act U Z u ru
+  have first := act A (cmat.place_product n U Z) a ra
+  rw [fixed,complex.one_mul] at p second; rw [second] at first
+  rw [hM,cmat.place_product_assoc,first,complex.mul_comm] at p
+  rw [hc] at p; rw [hM]; exact p.symm
+
++ TamePlaceList.target_character_congr (Q : TamePlaceList) (B : DividedBlock) (E : ℂ → Prop) (psi : (ℂ → ℝ) → ℂ → ℂ)
+    (A U : (ℂ → ℝ) → Mat (B.large+B.small) (B.large+B.small))
+    (emb : B.row_embeddings)
+    (same : ∀ k<Q.count, cmat.eq_on (B.large+B.small) (A (Q.place k)) (U (Q.place k))) :
+    Q.det_character E B.columns psi (B.target_blocks A)=Q.det_character E B.columns psi (B.target_blocks U)
+  unfold TamePlaceList.det_character; apply cprod_c.congr; intro k kk; congr 1
+  unfold DividedBlock.target_blocks; apply cmat.det_congr; intro i ii j jj
+  unfold cmat.selected_block; apply same k kk
+  · unfold DividedBlock.lower_row; have size := emb.marked_bound i ii; omega
+  · unfold DividedBlock.lower_row; have size := emb.marked_bound j jj; omega
+
+#axioms cmat.residue_parabolic.mul
+#axioms SplitPrincipalPlaces.target_level.mul
+#axioms SplitPrincipalPlaces.standard_input_inclusion
+#axioms SplitPrincipalPlaces.target_character_mul
+#axioms TamePlaceList.target_character_congr
+
++ cmat.intertwines.mul (n : ℕ) (A B h U V : Mat n n)
+    (a : cmat.eq_on n (cmat.mul n A h) (cmat.mul n h U))
+    (b : cmat.eq_on n (cmat.mul n B h) (cmat.mul n h V)) :
+    cmat.eq_on n (cmat.mul n (cmat.mul n A B) h) (cmat.mul n h (cmat.mul n U V))
+  intro i ii j jj
+  rw [cmat.mul_assoc n A B h,cmat.mul_congr_right n A (cmat.mul n B h) (cmat.mul n h V) i j (by intro k kk; exact b k kk j jj)]
+  rw [←cmat.mul_assoc n A h V,cmat.mul_congr_left n (cmat.mul n A h) (cmat.mul n h U) V i j (a i ii),cmat.mul_assoc n h U V]
+
++ cmat.intertwines.local_unique (n : ℕ) (A B h U V : Mat n n) (regular : cmat.det n h≠complex.zero)
+    (same : cmat.eq_on n A B)
+    (a : cmat.eq_on n (cmat.mul n A h) (cmat.mul n h U))
+    (b : cmat.eq_on n (cmat.mul n B h) (cmat.mul n h V)) :
+    cmat.eq_on n U V
+  have eq : cmat.eq_on n (cmat.mul n h U) (cmat.mul n h V)
+    intro i ii j jj; rw [←a i ii j jj,cmat.mul_congr_left n A B h i j (same i ii),b i ii j jj]
+  intro i ii j jj
+  have left := cmat.inv_mul_eq_id n h regular
+  rw [←cmat.undo_row_action n h (cmat.inv n h) U i j ii left,←cmat.undo_row_action n h (cmat.inv n h) V i j ii left]
+  exact cmat.mul_congr_right n (cmat.inv n h) (cmat.mul n h U) (cmat.mul n h V) i j (by intro k kk; exact eq k kk j jj)
+
++ cm_adelic.class_stabilizer.mul (E : ℂ → Prop) (ring : csubring E) (n : ℕ) (h : (ℂ → ℝ) → Mat n n)
+    (level : ((ℂ → ℝ) → Mat n n) → Prop)
+    (closed : ∀ U V : (ℂ → ℝ) → Mat n n, level U → level V → level (cmat.place_product n U V))
+    (A B : Mat n n) (a : cm_adelic.class_stabilizer E n h level A) (b : cm_adelic.class_stabilizer E n h level B) :
+    cm_adelic.class_stabilizer E n h level (cmat.mul n A B)
+  obtain ⟨ae,au,U,ul,rel⟩ := a; obtain ⟨be,bu,V,vl,other⟩ := b
+  refine ⟨?_,unitary.mul_mem n cmat.id A B au bu,cmat.place_product n U V,closed U V ul vl,?_⟩
+  · intro i ii j jj; unfold cmat.mul; apply csubring.csum_mem E ring
+    intro k kk; exact ring.2.2.2.2 _ _ (ae i ii k kk) (be k kk j jj)
+  · intro w fw; unfold cmat.place_product
+    exact cmat.intertwines.mul n A B (h w) (U w) (V w) (rel w fw) (other w fw)
+
++ AdelicStabilizerList.right_products (G : AdelicStabilizerList) (E : ℂ → Prop) (ring : csubring E) (n : ℕ)
+    (h : (ℂ → ℝ) → Mat n n) (level : ((ℂ → ℝ) → Mat n n) → Prop)
+    (closed : ∀ U V : (ℂ → ℝ) → Mat n n, level U → level V → level (cmat.place_product n U V))
+    (reg : ∀ w : ℂ → ℝ, cfin_place w → cmat.det n (h w)≠complex.zero)
+    (data : G.at_class E n h level) (j : ℕ) (jj : j<G.size) :
+    ∃ p : ℕ → ℕ,
+      (∀ i<G.size, p i<G.size ∧ cmat.eq_on n (G.element (p i)) (cmat.mul n (G.element i) (G.element j)) ∧
+        ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (G.local (p i) w) (cmat.mul n (G.local i w) (G.local j w))) ∧
+      (∀ i<G.size, ∀ k<G.size, p i=p k → i=k)
+  set A := G.element with hA; set U := G.local with hU
+  have enum := data.elements; rw [←hA] at enum
+  have witness := data.witnesses; rw [←hA,←hU] at witness
+  have exists_product : ∀ i<G.size, ∃ k<G.size, cmat.eq_on n (A k) (cmat.mul n (A i) (A j))
+    intro i ii
+    exact enum.2.2 _ (cm_adelic.class_stabilizer.mul E ring n h level closed (A i) (A j) (enum.1 i ii) (enum.1 j jj))
+  set p := fun i => choice (fun k => k<G.size ∧ cmat.eq_on n (A k) (cmat.mul n (A i) (A j))) with hp
+  have hits : ∀ i<G.size, p i<G.size ∧ cmat.eq_on n (A (p i)) (cmat.mul n (A i) (A j))
+    intro i ii; rw [hp]; exact choice.spec _ (exists_product i ii)
+  use p; constructor
+  · intro i ii; obtain ⟨into,product⟩ := hits i ii
+    refine ⟨into,product,?_⟩; intro w fw
+    have rel := cmat.intertwines.mul n (A i) (A j) (h w) (U i w) (U j w) ((witness i ii).2 w fw) ((witness j jj).2 w fw)
+    exact cmat.intertwines.local_unique n (A (p i)) (cmat.mul n (A i) (A j)) (h w) (U (p i) w) (cmat.mul n (U i w) (U j w)) (reg w fw) product ((witness (p i) into).2 w fw) rel
+  · intro i ii k kk eq; apply enum.2.1 i ii k kk
+    have prod : cmat.eq_on n (cmat.mul n (A i) (A j)) (cmat.mul n (A k) (A j))
+      intro a aa b bb; rw [←(hits i ii).2 a aa b bb,eq,(hits k kk).2 a aa b bb]
+    set J := cmat.inv n (A j) with hJ
+    have right : cmat.eq_on n (cmat.mul n (A j) J) cmat.id
+      rw [hJ]; exact cmat.mul_inv_eq_id n (A j) (cmat.unitary_inverse_entries n (A j) (enum.1 j jj).2.1).1
+    have undo : ∀ a b : ℕ, b<n → ∀ X : Mat n n, cmat.mul n (cmat.mul n X (A j)) J a b=X a b
+      intro a b bb X
+      rw [cmat.mul_assoc n X (A j) J,cmat.mul_congr_right n X _ cmat.id a b (by intro t tt; exact right t tt b bb),cmat.mul_id_right n X a b bb]
+    intro a aa b bb; rw [←undo a b bb (A i),←undo a b bb (A k)]
+    exact cmat.mul_congr_left n _ _ J a b (prod a aa)
+
+#axioms cmat.intertwines.mul
+#axioms cmat.intertwines.local_unique
+#axioms cm_adelic.class_stabilizer.mul
+#axioms AdelicStabilizerList.right_products
+
++ cmat.change_left_mul (n r : ℕ) (A B C : Mat n n) (X : Mat n r) (eq : cmat.eq_on n C (cmat.mul n A B)) :
+    cmat.change_matrix n r A cmat.id (cmat.change_matrix n r B cmat.id X)=cmat.change_matrix n r C cmat.id X
+  funext i; funext j
+  unfold cmat.change_matrix cmat.pad_matrix; by_cases hit : i<n ∧ j<r
+  · rw [if_pos hit,if_pos hit,cmat.mul_id_right r _ i j hit.2,cmat.mul_id_right r _ i j hit.2]
+    have inside : ∀ t<n, cmat.pad_matrix n r (cmat.mul r (cmat.mul n B X) cmat.id) t j=cmat.mul n B X t j
+      intro t tt; unfold cmat.pad_matrix; rw [if_pos ⟨tt,hit.2⟩,cmat.mul_id_right r _ t j hit.2]
+    rw [cmat.mul_congr_right n A _ (cmat.mul n B X) i j inside,←cmat.mul_rect_assoc n n,cmat.mul_congr_left n C _ X i j (eq i hit.1)]
+  · rw [if_neg hit,if_neg hit]
+
+-- The conjugated character in the mean cancels the character of the translate.
++ csum.character_average (m j : ℕ) (p : ℕ → ℕ) (k f g : ℕ → ℂ)
+    (into : ∀ i<m, p i<m) (injective : ∀ i<m, ∀ l<m, p i=p l → i=l)
+    (unit : hexist.unit (k j)) (char : ∀ i<m, k (p i)=complex.mul (k i) (k j))
+    (move : ∀ i<m, g i=f (p i)) :
+    csum.mean m (fun i => complex.mul (complex.conj (k i)) (g i))=
+      complex.mul (k j) (csum.mean m (fun i => complex.mul (complex.conj (k i)) (f i)))
+  set term := fun i => complex.mul (complex.conj (k i)) (f i) with ht
+  have each : ∀ i<m, complex.mul (complex.conj (k i)) (g i)=complex.mul (k j) (term (p i))
+    intro i ii; rw [move i ii,ht,char i ii,complex.conj_mul]
+    have cancel : complex.mul (k j) (complex.mul (complex.mul (complex.conj (k i)) (complex.conj (k j))) (f (p i)))=
+        complex.mul (complex.mul (k j) (complex.conj (k j))) (complex.mul (complex.conj (k i)) (f (p i))) := by ring
+    unfold hexist.unit at unit; rw [cancel,unit,complex.one_mul]
+  unfold csum.mean
+  rw [csum.congr m _ _ each,csum.scale_left,csum.of_bounded_injection m p term into injective,ht]
+  ring
+
+#axioms cmat.change_left_mul
+#axioms csum.character_average
+
+-> AdelicStabilizerList.character_projected_weight (G : AdelicStabilizerList) (r : ℕ) (chi : ℕ → ℂ)
+    (wt : Mat G.rank r → ℂ) (X : Mat G.rank r) : ℂ :=
+  csum.mean G.size (fun i => complex.mul (complex.conj (chi i)) (wt (cmat.change_matrix G.rank r (G.element i) cmat.id X)))
+
++ AdelicStabilizerList.character_projected_weight.equivariant (G : AdelicStabilizerList) (r : ℕ) (chi : ℕ → ℂ)
+    (wt : Mat G.rank r → ℂ) (j : ℕ) (p : ℕ → ℕ) (unit : hexist.unit (chi j))
+    (prod : ∀ i<G.size, p i<G.size ∧ cmat.eq_on G.rank (G.element (p i)) (cmat.mul G.rank (G.element i) (G.element j)) ∧
+      chi (p i)=complex.mul (chi i) (chi j))
+    (inj : ∀ i<G.size, ∀ k<G.size, p i=p k → i=k) (X : Mat G.rank r) :
+    G.character_projected_weight r chi wt (cmat.change_matrix G.rank r (G.element j) cmat.id X)=
+      complex.mul (chi j) (G.character_projected_weight r chi wt X)
+  unfold AdelicStabilizerList.character_projected_weight
+  apply csum.character_average (p := p) (unit := unit) (into := by intro i ii; exact (prod i ii).1) (injective := inj) (char := by intro i ii; exact (prod i ii).2.2)
+  intro i ii; rw [cmat.change_left_mul G.rank r (G.element i) (G.element j) (G.element (p i)) X (prod i ii).2.1]
+
+#axioms AdelicStabilizerList.character_projected_weight.equivariant
+
++ cmat.represented_finite_gl.of_two_denominators (E : ℂ → Prop) (n a : ℕ) (positive : 0<a)
+    (A : (ℂ → ℝ) → Mat n n) (entries : ∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => A w i j))
+    (reg : ∀ w : ℂ → ℝ, cfin_place w → cmat.det n (A w)≠complex.zero)
+    (forward : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den a) (A w)))
+    (inverse : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den a) (cmat.inv n (A w)))) :
+    cmat.represented_finite_gl E n A
+  refine ⟨entries,reg,?_⟩; use a; intro p w pw large
+  have fw : cfin_place w := ⟨p,pw⟩
+  have scale : w (ccm_box.den a)=1
+    unfold ccm_box.den; rw [cpadic_place.of_nat_eq p w pw a]
+    exact padic.abs_eq_one_of_not_dvd p a pw.1.1 positive (not_dvd_of_pos_lt p a positive large)
+  have integers := forward w fw; have complement := inverse w fw
+  refine ⟨?_,cmat.inv n (A w),?_,cmat.mul_inv_eq_id n (A w) (reg w fw),cmat.inv_mul_eq_id n (A w) (reg w fw)⟩
+  · intro i ii j jj; have bound := integers i ii j jj; unfold cmat.scalar_multiple at bound
+    rw [cpadic_place.mul p w pw,scale,one_mul.real] at bound; exact bound
+  · intro i ii j jj; have bound := complement i ii j jj; unfold cmat.scalar_multiple at bound
+    rw [cpadic_place.mul p w pw,scale,one_mul.real] at bound; exact bound
+
+#axioms cmat.represented_finite_gl.of_two_denominators
+
++ cmat.change_left_pad (n r : ℕ) (A : Mat n n) (X : Mat n r) :
+    cmat.change_matrix n r A cmat.id (cmat.pad_matrix n r X)=cmat.change_matrix n r A cmat.id X
+  funext i; funext j; unfold cmat.change_matrix
+  by_cases hit : i<n ∧ j<r
+  · have cut : ∀ t<n, cmat.pad_matrix n r X t j=X t j
+      intro t tt; unfold cmat.pad_matrix; rw [if_pos ⟨tt,hit.2⟩]
+    have left : cmat.pad_matrix n r (cmat.mul r (cmat.mul n A (cmat.pad_matrix n r X)) cmat.id) i j=cmat.mul n A (cmat.pad_matrix n r X) i j
+      unfold cmat.pad_matrix; rw [if_pos hit,cmat.mul_id_right r _ i j hit.2]
+    have right : cmat.pad_matrix n r (cmat.mul r (cmat.mul n A X) cmat.id) i j=cmat.mul n A X i j
+      unfold cmat.pad_matrix; rw [if_pos hit,cmat.mul_id_right r _ i j hit.2]
+    rw [left,right,cmat.mul_congr_right n A _ X i j cut]
+  · unfold cmat.pad_matrix; rw [if_neg hit,if_neg hit]
+
++ csum.mean_abs_le (m : ℕ) (f : ℕ → ℂ) (b : ℕ → ℝ) (le : ∀ i<m, complex.abs (f i)≤b i) :
+    complex.abs (csum.mean m f)≤complex.abs (complex.of_real (1/(m : ℝ)))*(∑ i<m, b i)
+  have sb : (∑ i<m, complex.abs (f i))≤∑ i<m, b i := by apply sum_le.real; intro i ii; exact le i ii
+  have total : complex.abs (csum m f)≤∑ i<m, b i := le_trans.real _ _ _ (cfs.csum_abs_le m f) sb
+  unfold csum.mean; rw [complex.abs_mul]
+  exact mul_le_mul_of_nonneg_left.real _ _ _ total (complex.abs_nonneg (complex.of_real (1/(m : ℝ))))
+
++ AdelicStabilizerList.character_projected_weight.bound (G : AdelicStabilizerList) (r : ℕ) (chi : ℕ → ℂ)
+    (wt : Mat G.rank r → ℂ) (b : ℝ) (bound : ∀ X : Mat G.rank r, complex.abs (wt X)≤b)
+    (X : Mat G.rank r) :
+    complex.abs (G.character_projected_weight r chi wt X)≤
+      complex.abs (complex.of_real (1/(G.size : ℝ)))*(∑ i<G.size, complex.abs (chi i)*b)
+  unfold AdelicStabilizerList.character_projected_weight
+  apply csum.mean_abs_le; intro i ii; rw [complex.abs_mul,complex.abs_conj]
+  have upper := bound (cmat.change_matrix G.rank r (G.element i) cmat.id X)
+  nlinarith [complex.abs_nonneg (chi i)]
+
+#axioms cmat.change_left_pad
+#axioms csum.mean_abs_le
+#axioms AdelicStabilizerList.character_projected_weight.bound
+
+-- Move the finite stabilizer average through an unordered period.
++ AdelicStabilizerList.character_projected_weight.period (G : AdelicStabilizerList) (r : ℕ) (chi : ℕ → ℂ)
+    (wt phi : Mat G.rank r → ℂ) (D : Mat G.rank r → Prop) (value : ℕ → ℂ) :
+    (∀ i<G.size, cfam_sum D (fun X => complex.mul (wt (cmat.change_matrix G.rank r (G.element i) cmat.id X)) (phi X)) (value i)) →
+    cfam_sum D (fun X => complex.mul (G.character_projected_weight r chi wt X) (phi X))
+      (csum.mean G.size (fun i => complex.mul (complex.conj (chi i)) (value i)))
+  intro sums
+  set term := fun i X => complex.mul (complex.conj (chi i)) (complex.mul (wt (cmat.change_matrix G.rank r (G.element i) cmat.id X)) (phi X)) with ht
+  set out := fun i => complex.mul (complex.conj (chi i)) (value i) with ho
+  have each : ∀ i<G.size, cfam_sum D (term i) (out i)
+    intro i ii; rw [ht,ho]; exact cfam_sum.const_mul D _ (value i) (complex.conj (chi i)) (sums i ii)
+  have once := cfam_sum.csum D G.size term out each
+  set c := complex.of_real (1/(G.size : ℝ)) with hc
+  have total := cfam_sum.const_mul D (fun X => csum G.size (fun i => term i X)) (csum G.size out) c once
+  have covers : ∀ X : Mat G.rank r,
+      complex.mul c (csum G.size (fun i => term i X))=complex.mul (G.character_projected_weight r chi wt X) (phi X)
+    intro X; unfold AdelicStabilizerList.character_projected_weight csum.mean
+    rw [←hc,complex.mul_assoc,←csum.scale_right]
+    congr 1; apply csum.congr; intro i ii; rw [ht]; ring
+  have law : cfam_sum D (fun X => complex.mul (G.character_projected_weight r chi wt X) (phi X)) (complex.mul c (csum G.size out))
+    exact cfam_sum.congr D D (fun X => complex.mul c (csum G.size (fun i => term i X))) _ _ (by intro X; rfl) (by intro X mem; exact covers X) total
+  rw [hc] at law; unfold csum.mean; exact law
+
+#axioms AdelicStabilizerList.character_projected_weight.period

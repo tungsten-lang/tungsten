@@ -1,0 +1,40 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Full independence in the exact form used by the information
+-- rule. The last coordinate splits into two integer labels.
+import rh.gaussian_residue_prefix
+
+-> rd.triple (V : FiniteDraw (ℕ → GaussInt)) (m g : ℕ) : Prop :=
+  0<V.size ∧ ∀ z a b, V.total (fun v => gi.mod_event m g z v*rd.hit m a (rd.part 0 (v g))*rd.hit m b (rd.part 1 (v g)))*
+    (((m*m)^g:ℕ):ℝ)*(m:ℝ)*(m:ℝ)=(V.size:ℝ)
+
+-> rd.same (V : FiniteDraw (ℕ → GaussInt)) (m g i j : ℕ) : Prop :=
+  ∀ k<g, gi.residue (gi.nat m) (V.run i k) (V.run j k)
+-> rd.two (V : FiniteDraw (ℕ → GaussInt)) (m g i j : ℕ) : Prop :=
+  rd.mod m ((rd.axis V g 0).run i) ((rd.axis V g 0).run j) ∧ rd.mod m ((rd.axis V g 1).run i) ((rd.axis V g 1).run j)
+
++ rd.append (V : FiniteDraw (ℕ → GaussInt)) (m g : ℕ) :
+    rd.same V m (g+1)=(fun i j => rd.same V m g i j ∧ rd.two V m g i j)
+  funext i;funext j
+  have h : rd.same V m (g+1) i j ↔ rd.same V m g i j ∧ rd.two V m g i j
+    constructor
+    · intro s;exact ⟨by intro k l;exact s k (by omega),(rd.together m _ _).mp (s g (by omega))⟩
+    intro s k l
+    by_cases e : k=g
+    · rw [e];exact (rd.together m _ _).mpr s.2
+    exact s.1 k (by omega)
+  rw [h]
+
++ rd.two.hit (m : ℕ) (v : GaussInt) (a b : ℤ) :
+    gi.hit (gi.nat m) v (GaussInt.mk a b)=rd.hit m a (rd.part 0 v)*rd.hit m b (rd.part 1 v)
+  have e : gi.residue (gi.nat m) v (GaussInt.mk a b) ↔ gi.residue (gi.nat m) (GaussInt.mk a b) v
+    constructor <;> intro h <;> exact gi.residue.swap _ _ _ h
+  have t : gi.hit (gi.nat m) v (GaussInt.mk a b)=draw.ind (gi.residue (gi.nat m) v (GaussInt.mk a b)) := by rfl
+  rw [t,e,rd.together,rd.and];rfl
+
++ rd.triple.flat (V : FiniteDraw (ℕ → GaussInt)) (m g : ℕ) (v : gi.uniform V m (g+1)) : rd.triple V m g
+  refine ⟨v.1,?_⟩;intro z a b
+  have e := v.2 (rd.snoc g z (GaussInt.mk a b))
+  have u : gi.mod_event m (g+1) (rd.snoc g z (GaussInt.mk a b))=
+      (fun w => gi.mod_event m g z w*rd.hit m a (rd.part 0 (w g))*rd.hit m b (rd.part 1 (w g)))
+    funext w;rw [rd.event,rd.two.hit];ring
+  rw [u,pow_succ.nat,cast_mul.real,cast_mul.real] at e;linarith

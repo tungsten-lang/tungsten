@@ -1,4 +1,4 @@
-import modular.quadrature_basis
+import cm.quadrature_basis
 
 #axioms amp.cross.first
 #axioms amp.cross.second

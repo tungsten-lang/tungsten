@@ -1,3 +1,3 @@
-import modular.scalar_product_packing
+import frames.scalar_product_packing
 
 #axioms packing.scalar.product

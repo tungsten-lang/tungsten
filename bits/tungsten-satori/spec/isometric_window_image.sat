@@ -1,4 +1,4 @@
-import modular.isometric_window_image
+import frames.isometric_window_image
 
 #axioms AmpRule.push.size
 #axioms AmpRule.push.point

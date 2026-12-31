@@ -1,4 +1,4 @@
-import modular.period_invariant_shifts
+import rh.period_invariant_shifts
 
 #axioms sx.inv.group
 #axioms sx.peel

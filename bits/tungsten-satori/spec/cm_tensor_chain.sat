@@ -1,4 +1,4 @@
-import modular.cm_tensor_chain
+import cm.cm_tensor_chain
 
 #axioms ctch.tensor.last
 #axioms ctch.tensor.contract

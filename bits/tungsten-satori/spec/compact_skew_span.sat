@@ -1,4 +1,4 @@
-import modular.compact_skew_span
+import cm.compact_skew_span
 
 #axioms cmat.block.skew_span
 #axioms cmat.combination.minus

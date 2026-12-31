@@ -1,4 +1,4 @@
-import modular.inverse_flag_minors
+import frames.inverse_flag_minors
 
 #axioms cuwa.frame_product.reverse
 #axioms cuwa.frame_product.reverse_det

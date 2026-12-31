@@ -1,4 +1,4 @@
-import modular.monomial_families
+import frames.monomial_families
 
 #axioms cuwa.select_rep
 #axioms cuwa.string.mem

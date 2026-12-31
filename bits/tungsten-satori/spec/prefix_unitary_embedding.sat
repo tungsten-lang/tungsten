@@ -1,4 +1,4 @@
-import modular.prefix_unitary_embedding
+import cm.prefix_unitary_embedding
 
 #axioms btwo.embed_block.prefix
 #axioms btwo.embed_block.shift

@@ -1,0 +1,24 @@
+-- A small right inverse controls the transpose of the given system
+-- of linear forms from below.
+import frames.weighted_adjoint_bound
+import algebra.spectral_det
+import algebra.smith_hecke
+
++ cmat.row_budget.undo (n d : ℕ) (C J : ℕ → ℕ → ℂ)
+    (invR : cmat.eq_on d (cmat.mul n C J) cmat.id) (x : ℕ → ℂ) (j : ℕ) (hj : j<d) :
+    cmat.apply n (cmat.adj J) (cmat.apply d (cmat.adj C) x) j=x j
+  have e : ∀ i<d, cmat.mul n (cmat.adj J) (cmat.adj C) j i=cmat.id j i
+    intro i hi
+    have e1 : cmat.mul n C J i j=cmat.id i j := invR i hi j hj
+    rw [←cmat.adj_mul n C J,←cmat.adj_id j i]; unfold cmat.adj; rw [e1]
+  rw [←cmat.apply_mul_rect,←cmat.apply_id_m50 d x j hj]
+  unfold cmat.apply; apply csum.congr; intro i hi; rw [e i hi]
+
++ cmat.row_budget.lower (n d : ℕ) (pos : 0<d) (w : ℕ → ℝ) (C J : ℕ → ℕ → ℂ)
+    (invR : cmat.eq_on d (cmat.mul n C J) cmat.id) (small : cmat.row_budget n d w J)
+    (x : ℕ → ℂ) :
+    complex.re (cdot d x x)≤∑ i<n, w i*complex.norm_sq (cmat.apply d (cmat.adj C) x i)
+  have a := cmat.row_budget.contract n d pos w J small (cmat.apply d (cmat.adj C) x)
+  have e : cdot d (cmat.apply n (cmat.adj J) (cmat.apply d (cmat.adj C) x)) (cmat.apply n (cmat.adj J) (cmat.apply d (cmat.adj C) x))=cdot d x x
+    unfold cdot; apply csum.congr; intro j hj; rw [cmat.row_budget.undo n d C J invR x j hj]
+  rw [e] at a; exact a

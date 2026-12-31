@@ -1,4 +1,4 @@
-import modular.period_sheet_indicators
+import rh.period_sheet_indicators
 
 #axioms sx.slope
 #axioms sx.constant

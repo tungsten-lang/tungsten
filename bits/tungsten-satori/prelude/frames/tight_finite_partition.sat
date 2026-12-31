@@ -1,0 +1,51 @@
+-- A finite partition may be made before taking a uniform tail.
+import frames.sampled_coefficient_slice
+
++ cfam_abs.tight.union (P Q : α → Prop) (F : ℕ → α → ℂ)
+    (disj : ∀ a, ¬(P a ∧ Q a)) (p : cfam_abs.tight P F) (q : cfam_abs.tight Q F) :
+    cfam_abs.tight (fun a => P a ∨ Q a) F
+  intro ε ep
+  obtain ⟨k,X,hx,n,h⟩ := p (ε/2) (by linarith)
+  obtain ⟨l,Y,hy,m,g⟩ := q (ε/2) (by linarith)
+  have x : cfam_list (fun a => P a ∨ Q a) k X := ⟨by intro i hi; left; exact hx.1 i hi,hx.2⟩
+  have y : cfam_list (fun a => P a ∨ Q a) l Y := ⟨by intro i hi; right; exact hy.1 i hi,hy.2⟩
+  obtain ⟨r,Z,z,u,v⟩ := cfs.merge (fun a => P a ∨ Q a) k X x l Y y
+  refine ⟨r,Z,z,n+m,?_⟩
+  intro t ht
+  have d : ∀ a, ¬((P a ∧ ¬cfs.mem k X a) ∧ (Q a ∧ ¬cfs.mem l Y a))
+    intro a e; exact disj a ⟨e.1.1,e.2.1⟩
+  have s := cfam_abs.union _ _ (F t) _ _ d (h t (by omega)) (g t (by omega))
+  have eq : ε/2+ε/2=ε := by linarith
+  rw [eq] at s
+  apply cfam_abs.subset _ _ _ _ _ s
+  intro a ha; obtain pa | qa := ha.1
+  · left; refine ⟨pa,?_⟩
+    intro hit; obtain ⟨i,hi,e⟩ := hit
+    obtain ⟨j,hj,a0⟩ := u i hi
+    apply ha.2; refine ⟨j,hj,?_⟩; rw [a0,e]
+  right; refine ⟨qa,?_⟩
+  intro hit; obtain ⟨i,hi,e⟩ := hit
+  obtain ⟨j,hj,a0⟩ := v i hi
+  apply ha.2; refine ⟨j,hj,?_⟩; rw [a0,e]
+
++ cfam_abs.tight.partition (P : α → Prop) (F : ℕ → α → ℂ) (f : α → ℕ) (a0 : α)
+    (n : ℕ) (bd : ∀ a, P a → f a<n)
+    (each : ∀ i<n, cfam_abs.tight (fun a => P a ∧ f a=i) F) :
+    cfam_abs.tight P F
+  have part : ∀ k, k≤n → cfam_abs.tight (fun a => P a ∧ f a<k) F
+    intro k; induction k with le k ih le
+    · intro ε ep
+      refine ⟨0,fun _ => a0,⟨by intro i hi; omega,by intro i hi; omega⟩,0,?_⟩
+      intro t ht l Y h
+      have e : l=0
+        by_contra nz
+        have b := (h.1 0 (by omega)).1.2; omega
+      rw [e]; simp; linarith
+    have d : ∀ a, ¬((P a ∧ f a<k) ∧ (P a ∧ f a=k))
+      intro a h; omega [h.1.2,h.2.2]
+    have s := cfam_abs.tight.union _ _ F d (ih (by omega)) (each k (by omega))
+    apply cfam_abs.tight.subset _ _ F s
+    intro a h; by_cases b : f a<k
+    · left; exact ⟨h.1,b⟩
+    right; exact ⟨h.1,by omega [h.2]⟩
+  exact cfam_abs.tight.subset _ _ F (part n (by omega)) (by intro a h; exact ⟨h,bd _ h⟩)

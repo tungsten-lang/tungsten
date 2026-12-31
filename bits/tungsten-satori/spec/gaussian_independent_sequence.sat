@@ -1,4 +1,4 @@
-import modular.gaussian_independent_sequence
+import rh.gaussian_independent_sequence
 
 #axioms gr.turn.zero
 #axioms gr.turn.fresh

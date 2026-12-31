@@ -1,4 +1,4 @@
-import modular.matrix_isometry_difference
+import cm.matrix_isometry_difference
 
 #axioms cuwa.isometry_difference.agree
 #axioms cuwa.isometry_difference.right

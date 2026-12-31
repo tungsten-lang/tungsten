@@ -1,0 +1,32 @@
+-- A single bound and modulus of continuity for every test in a finite family.
+import frames.finite_threshold_products
+import frames.synthesis_local_tests
+import frames.localized_test_products
+
+-> packing.uniform_family (C : α → Prop) (E : ℕ → α → α → Prop) (P : (α → ℂ) → Prop) : Prop :=
+    (∃ B : ℝ, 0<B ∧ ∀ F, P F → ∀ x, C x → complex.abs (F x)≤B) ∧
+    ∀ δ : ℝ, 0<δ → ∃ r : ℕ, ∀ t, r≤t → ∀ F, P F → ∀ x y, C x → C y → E t x y →
+      complex.abs (complex.sub (F x) (F y))≤δ
+
++ packing.bounded_test.family (C : α → Prop) (E : ℕ → α → α → Prop) (P : (α → ℂ) → Prop)
+    (fin : finlim.collect P) (each : ∀ F, P F → packing.bounded_test C E F) :
+    packing.uniform_family C E P
+  constructor
+  · have a : ∀ F, P F → ∃ r : ℕ, ∀ t, r≤t → ∀ x, C x → complex.abs (F x)≤(t:ℝ)+1
+      intro F h;obtain ⟨b,p,le⟩ := (each F h).2
+      obtain ⟨r,hr⟩ := exists_nat_gt.real b
+      refine ⟨r,?_⟩;intro t ht x cx;linarith [le x cx,(cast_le.real r t).mpr ht]
+    obtain ⟨r,h⟩ := fin (fun F t => ∀ x, C x → complex.abs (F x)≤(t:ℝ)+1) a
+    exact ⟨(r:ℝ)+1,by linarith [cast_nonneg.real r],h r (by omega)⟩
+  intro δ p
+  apply fin (fun F t => ∀ x y, C x → C y → E t x y → complex.abs (complex.sub (F x) (F y))≤δ)
+  intro F h;exact (each F h).1 δ p
+
++ packing.bounded_test.cprod (C : α → Prop) (E : ℕ → α → α → Prop) (n : ℕ) (f : ℕ → α → ℂ) :
+    (∀ i<n, packing.bounded_test C E (f i)) →
+    packing.bounded_test C E (fun x => cprod_c n (fun i => f i x))
+  induction n with h k ih h
+  · simp only [cprod_c.zero_eq];exact packing.bounded_test.const C E complex.one
+  rw [succ_eq_add_one.nat] at h ⊢
+  simp only [cprod_c.succ_eq]
+  exact packing.bounded_test.mul C E (fun x => cprod_c k (fun i => f i x)) (f k) (ih (by intro i hi;exact h i (by omega))) (h k (by omega))

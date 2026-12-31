@@ -1,4 +1,4 @@
-import modular.integral_conjugate
+import frames.integral_conjugate
 
 #axioms cmat.is_val_int.relative
 #axioms cuwa.position.integral

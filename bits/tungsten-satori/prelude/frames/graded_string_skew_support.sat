@@ -1,0 +1,34 @@
+-- The skew completion has no entries on the free block.
+import frames.graded_tail_congruence
+
++ cuwa.band.zero (b k r : ℕ) (z : ℕ → ℂ) (i j : ℕ) (e : i<b ∨ j<b) :
+    cuwa.band b k r z i j=complex.zero
+  unfold cuwa.band cuwa.slice
+  by_cases h : cuwa.string_grade b k i+cuwa.string_grade b k j=2*k+r
+  · rw [if_pos h];unfold cuwa.panel
+    have no : ¬(b+k<i ∧ b≤j ∧ j≤b+k)
+      intro t;have a := t.1;have c := t.2.1;obtain u | u := e
+      · omega
+      omega
+    rw [if_neg no]
+  rw [if_neg h]
+
++ cuwa.band.support (b k r : ℕ) (z : ℕ → ℂ) (i j : ℕ) (e : i<b ∨ j<b) :
+    (cuwa.cut (2*k) (cuwa.string_grade b k) (cuwa.band b k r z) (cuwa.band b k r z)) i j=complex.zero
+  unfold cuwa.cut
+  by_cases h : cuwa.string_grade b k i+cuwa.string_grade b k j≤2*k
+  · rw [if_pos h]
+  have t : j<b ∨ i<b
+    obtain a | a := e
+    · right;exact a
+    left;exact a
+  rw [if_neg h,cuwa.band.zero b k r z i j e,cuwa.band.zero b k r z j i t];ring
+
++ cuwa.band.divisible (E : ℂ → Prop) (M b k r : ℕ) (z : ℕ → ℂ) (f : csubfield E)
+    (star : ∀ x, E x → E (complex.conj x)) (a : ∀ j, cuwa.multiple E M (z j)) (i j : ℕ) :
+    cuwa.multiple E M ((cuwa.cut (2*k) (cuwa.string_grade b k) (cuwa.band b k r z) (cuwa.band b k r z)) i j)
+  unfold cuwa.cut
+  by_cases h : cuwa.string_grade b k i+cuwa.string_grade b k j≤2*k
+  · rw [if_pos h];exact cuwa.multiple.zero E M f
+  rw [if_neg h]
+  exact cuwa.multiple.pair E M _ _ f star (cuwa.band.multiple E M b k r z f a i j) (cuwa.band.multiple E M b k r z f a j i)

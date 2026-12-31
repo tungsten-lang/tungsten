@@ -1,4 +1,4 @@
-import modular.cm_lattice_scalar_codes
+import cm.cm_lattice_scalar_codes
 
 #axioms csbe.dq.mv
 #axioms csbe.dq.mem

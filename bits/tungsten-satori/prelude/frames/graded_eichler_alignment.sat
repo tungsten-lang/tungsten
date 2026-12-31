@@ -1,0 +1,49 @@
+-- The two elementary choices match the head and the rest of
+-- the frame in succession, without changing the frame product.
+import frames.graded_eichler_entries
+import frames.graded_frame_top_rows
+import frames.graded_row_adjustment_lattice
+
++ cuwa.row_lattice.zero (E : ℂ → Prop) (f : csubfield E) (b k : ℕ) (J : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    cuwa.row_lattice E b k J (fun _ _ => complex.zero)
+  have nil : frame_ring.prod b J (fun _ _ _ => complex.zero)=(fun _ _ _ => complex.zero)
+    funext w; funext i; funext j; unfold frame_ring.prod cmat.mul
+    apply csum.zero_of_all_zero; intro l hl; rw [complex.mul_zero]
+  constructor
+  · intro i hi j hj; exact f.1.1
+  rw [nil]
+  exact cmat.integral_rect.fixed E b k (fun _ _ => complex.zero) (by intro i hi j hj; exact (cnf_int.subring E f).1)
+
++ cuwa.eichler.match_head (n b k : ℕ) (room : b+k<n) (g t : ℂ) (H G S A B Z : ℕ → ℕ → ℂ)
+    (right : cmat.eq_on (k+1) (cuwa.frame_product n b H B) Z)
+    (eq : ∀ i<b, ∀ j<k+1, complex.sub (A i (b+j)) (B i (b+j))=complex.mul g (cmat.mul k G Z i j)) :
+    ∀ i<b, ∀ j<k+1, cmat.mul n (cuwa.eichler n b k g t H G S) B i (b+j)=A i (b+j)
+  intro i hi j hj
+  have col : ∀ l<k, cuwa.frame_product n b H B l j=Z l j
+    intro l hl; exact right l (by omega) j hj
+  rw [cuwa.eichler.on_head n b k (by omega) g t H G S B i j hi,cmat.mul_congr_right k G _ Z i j col,←eq i hi j hj]
+  ring
+
++ cuwa.eichler.match_frame (n b k : ℕ) (len : n=b+(2*k+1)) (g t : ℂ) (H S A B Z : ℕ → ℕ → ℂ)
+    (sig : cuwa.flag_signature n b k H)
+    (left : cmat.eq_on (k+1) (cuwa.frame_product n b H A) Z)
+    (right : cmat.eq_on (k+1) (cuwa.frame_product n b H B) Z)
+    (head : ∀ i<b, ∀ j<k+1, A i (b+j)=B i (b+j))
+    (eq : ∀ i<k, ∀ j<k+1, complex.sub (A (b+i) (b+j)) (B (b+i) (b+j))=complex.mul g (cmat.mul k S Z i j)) :
+    ∀ i<n, ∀ j<k+1, cmat.mul n (cuwa.eichler n b k g t H (fun _ _ => complex.zero) S) B i (b+j)=A i (b+j)
+  intro i hi j hj
+  by_cases low : i<b
+  · have zero : cmat.mul k (fun _ _ => complex.zero) (cuwa.frame_product n b H B) i j=complex.zero
+      unfold cmat.mul; apply csum.zero_of_all_zero; intro l hl; rw [complex.zero_mul]
+    rw [cuwa.eichler.on_head n b k (by omega) g t H _ S B i j low,zero,head i low j hj]; ring
+  by_cases high : b+k≤i
+  · rw [cuwa.eichler.late n b k len g t H _ S B sig i (b+j) hi high,cuwa.frame_product.agree n b k len H A B Z sig.paired left right i hi high j hj]
+  have row : ∀ r<k, cmat.mul n (cuwa.eichler n b k g t H (fun _ _ => complex.zero) S) B (b+r) (b+j)=A (b+r) (b+j)
+    intro r hr
+    have col : ∀ l<k, cuwa.frame_product n b H B l j=Z l j
+      intro l hl; exact right l (by omega) j hj
+    rw [cuwa.eichler.central n b k (by omega) g t H S B r j hr,cmat.mul_congr_right k S _ Z r j col,←eq r hr j hj]
+    ring
+  have e := row (i-b) (by omega)
+  have index : b+(i-b)=i := by omega
+  rw [index] at e; exact e

@@ -1,4 +1,4 @@
-import modular.haar_reference_degree
+import frames.haar_reference_degree
 
 #axioms bframe.model.majorant_cap
 #axioms uhaar.peak_lower

@@ -1,0 +1,45 @@
+-- Independent signed row evaluations determine whether the original physical theta function vanishes.
+import frames.glued_class_adjoint
+
++ GluedThetaRow.source_space.detect_field (n count : ℕ) (on : α → Prop) (rows : α → ℕ → ℕ → GluedThetaRow β)
+    (field : β → Prop) (line : ℂ) (scale : α → ℕ) (G : Mat n n) (I : FunctionSamples (α × ℕ)) (F : MetricFrame)
+    (space : GluedThetaRow.source_space n count on rows field line scale G I F)
+    (v w : ℕ → ℕ → ℂ) (inside : ∀ h<count, F.contains (v h)) :
+    let physical := GluedThetaRow.field_value field line count rows v w in let col := fun h g => (rows g (scale g) h).product (v h) (w h) in
+    ∃ J : FunctionSamples α, J.basis count col on ∧
+      (∀ coeff : Vec count, (∃ g, on g ∧ physical coeff g≠complex.zero) ↔ ∃ j<J.size, physical coeff (J.point j)≠complex.zero) ∧
+      (∀ y : Vec J.size, ∃ coeff : Vec count, ∀ j<J.size, physical coeff (J.point j)=y j) ∧
+      (∀ (c : Vec count) (g : α), on g → physical c g=period.synthesis J.size (period.columns count col (J.cardinals count col)) (J.values (physical c)) g) ∧
+      ∀ (aut : ℕ → ℕ) (coeff : Vec count), (∀ j<J.size, 0<aut j) →
+        let mass := def_forms.class_sum_real J.size aut (fun i => complex.norm_sq (physical coeff (J.point i))) in
+        (∃ g, on g ∧ physical coeff g≠complex.zero) ↔ 0<mass
+  set phys := GluedThetaRow.field_value field line count rows v w with hp
+  set col := fun h g => (rows g (scale g) h).product (v h) (w h) with hc
+  obtain ⟨J,base⟩ := FunctionSamples.exists_basis on count col
+  have read : ∀ c : Vec count, ∀ g, on g → phys c g=period.synthesis count col (fun h => complex.conj (c h)) g
+    intro c g dg; have eq := (space.period g dg v w c inside).2.2 1 (by omega)
+    rw [mul_one.nat] at eq; rw [hp,hc]; unfold GluedThetaRow.field_value period.synthesis; rw [←eq]; apply csum.congr; intro h hh; ring
+  have detected : ∀ c : Vec count, (∃ g, on g ∧ phys c g≠complex.zero) ↔ ∃ j<J.size, phys c (J.point j)≠complex.zero
+    intro c; constructor
+    · intro active; obtain ⟨g,dg,nz⟩ := active; by_contra none
+      have tests : ∀ j<J.size, period.synthesis count col (fun h => complex.conj (c h)) (J.point j)=complex.zero
+        intro j jj; rw [←read c (J.point j) (base.domain j jj)]; by_contra ne; exact none ⟨j,jj,ne⟩
+      have zero := base.detect (fun h => complex.conj (c h)) tests g dg; rw [←read c g dg] at zero; exact nz zero
+    · intro active; obtain ⟨j,jj,nz⟩ := active; exact ⟨J.point j,base.domain j jj,nz⟩
+  use J; refine ⟨base,detected,?_,?_,?_⟩
+  · intro y; obtain ⟨c,eq⟩ := base.interpolate y
+    use fun h => complex.conj (c h); intro j jj; rw [read _ (J.point j) (base.domain j jj)]; simp only [complex.conj_conj]; exact eq j jj
+  · intro c g dg; set a := fun h => complex.conj (c h) with ha
+    have atg := FunctionSamples.basis.reconstruct J count col on base a g dg
+    rw [read c g dg,←ha,atg]; unfold period.synthesis FunctionSamples.values; apply csum.congr; intro j jj; rw [read c (J.point j) (base.domain j jj),←ha]; unfold period.synthesis; trivial
+  · intro aut c positive; rw [detected c]; constructor
+    · intro some; obtain ⟨j,jj,nz⟩ := some
+      exact def_forms.class_sum_real_pos J.size aut (fun i => complex.norm_sq (phys c (J.point i))) positive (by intro i ii; exact complex.norm_sq_nonneg _) j jj (complex.norm_sq_pos _ nz)
+    · intro pos; by_contra none
+      have van : ∀ i<J.size, phys c (J.point i)=complex.zero := by intro i ii; by_contra nz; exact none ⟨i,ii,nz⟩
+      have eq : def_forms.class_sum_real J.size aut (fun i => complex.norm_sq (phys c (J.point i)))=0
+        unfold def_forms.class_sum_real; have total : (∑ i<J.size, (1/(aut i : ℝ))*complex.norm_sq (phys c (J.point i)))=(∑ i<J.size, (0 : ℝ)) := by apply sum_below.congr; intro i ii; rw [van i ii]; unfold complex.norm_sq complex.zero; simp
+        rw [total,sum_const.real]; ring
+      linarith
+
+#axioms GluedThetaRow.source_space.detect_field

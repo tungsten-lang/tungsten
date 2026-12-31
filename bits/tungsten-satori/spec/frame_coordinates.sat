@@ -1,4 +1,4 @@
-import modular.frame_coordinates
+import frames.frame_coordinates
 
 #axioms cuwa.frame_volume.slice
 #axioms cuwa.frame_rows.regular

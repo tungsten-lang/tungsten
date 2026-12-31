@@ -1,0 +1,30 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Translate the whole triple by the same isometry. Its commutation
+-- with the Taylor chart at one follows from addition on coefficients.
+import rh.taylor_matching_lifts
+import rh.taylor_profile_action
+
+-> pz.move (K : ResidueCone α) (T S : OrbitTriple α) (G : α → α) : Prop :=
+  kz.embedding K K G ∧ S.down=G T.down ∧ S.up=G T.up ∧ S.y=G T.y
+
++ pz.transport (K : ResidueCone α) (k : tx.space K) (T S : OrbitTriple α) (v : α)
+    (p u j : ℕ) (a N d : ℝ) (n : 0<N) (b : 0<d)
+    (H G : α → α) (f : oz.action K T v p u j a N d H)
+    (m : pz.move K T S G) (w : ∀ x, H (G x)=G (H x)) :
+    yx.translate K S (G v) p u j a N d
+  obtain ⟨iso,lo,up,y⟩ := m
+  obtain ⟨q,r,e,fix⟩ := f
+  have l := kz.scale K K G k.1 k.1 iso
+  have o := kz.sum K K G k.1 k.1 iso
+  refine ⟨?_,H,r,?_,?_⟩
+  · unfold yx.split;rw [lo,up,iso _ _,iso _ _];exact q
+  · rw [←l d (by linarith),w,e,y]
+  intro t c nt nc u
+  rw [up,←l c nc,←l t nt,←l N (by linarith),←o,w,fix t c nt nc u]
+
++ pz.opposite (K : ResidueCone α) (k : tx.space K) (T S : OrbitTriple α)
+    (G : α → α) (m : pz.move K T S G)
+    (e : (K.len (K.join T.down T.up))^2≤0) :
+    (K.len (K.join S.down S.up))^2≤0
+  obtain ⟨iso,lo,up,_⟩ := m
+  rw [lo,up,←kz.sum K K G k.1 k.1 iso,pz.length K k G iso];exact e

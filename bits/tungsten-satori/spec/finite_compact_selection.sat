@@ -1,4 +1,4 @@
-import modular.finite_compact_selection
+import frames.finite_compact_selection
 
 #axioms finlim.radius
 #axioms finlim.shrink

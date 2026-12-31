@@ -1,4 +1,4 @@
-import modular.hua_frame_displacement
+import frames.hua_frame_displacement
 
 #axioms hua.frame_shear.transport
 #axioms hua.frame_shear.fixed

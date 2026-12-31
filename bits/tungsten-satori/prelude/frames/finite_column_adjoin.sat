@@ -1,0 +1,38 @@
+-- Congruence modulo the sum of two column images.
+import frames.finite_column_quotient
+import cm.finite_frame_constraints
+
+-> frame_ring.adjoin (k : ℕ) (U D : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) (i j : ℕ) : ℂ :=
+  if j<k then U w i j else D w i (j-k)
+
++ frame_ring.adjoin.mul (k p : ℕ) (U D : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (w : ℂ → ℝ) (X : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul (k+p) (frame_ring.adjoin k U D w) X i j=
+      complex.add (cmat.mul k (U w) X i j) (cmat.mul p (D w) (fun x y => X (k+x) y) i j)
+  unfold cmat.mul frame_ring.adjoin; rw [csum.split_add k p]; congr 1
+  · apply csum.congr; intro t ht; rw [if_pos ht]
+  apply csum.congr; intro t ht
+  have e : k+t-k=t := by omega
+  rw [if_neg (by omega),e]
+
++ frame_ring.adjoin.solve (E : ℂ → Prop) (l k p h : ℕ)
+    (U D Y Z : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    frame_ring.mod_cols E l (k+p) h (frame_ring.adjoin k U D) Y Z ↔
+      ∃ A B, frame_ring.matrix E k h A ∧ frame_ring.matrix E p h B ∧
+        ∀ w, cfin_place w → ∀ i<l, ∀ j<h,
+        complex.add (cmat.mul k (U w) (A w) i j) (cmat.mul p (D w) (B w) i j)=complex.sub (Y w i j) (Z w i j)
+  constructor
+  · intro rel; obtain ⟨T,t,hit⟩ := rel
+    refine ⟨T,fun w x y => T w (k+x) y,?_,?_,?_⟩
+    · intro i hi j hj; exact t i (by omega) j hj
+    · intro i hi j hj; exact t (k+i) (by omega) j hj
+    intro w fw i hi j hj; rw [←hit w fw i hi j hj,frame_ring.adjoin.mul]
+  intro sol; obtain ⟨A,B,a,b,hit⟩ := sol
+  refine ⟨fher.stack k A B,?_,?_⟩
+  · intro i hi j hj; unfold fher.stack chsp.stk; by_cases s : i<k
+    · simp only [if_pos s]; exact a i s j hj
+    simp only [if_neg s]; exact b (i-k) (by omega) j hj
+  intro w fw i hi j hj
+  rw [frame_ring.adjoin.mul,←hit w fw i hi j hj]; congr 1
+  · apply cmat.mul_congr_right; intro t ht; exact chsp.stk_lo k (A w) (B w) t j ht
+  apply cmat.mul_congr_right; intro t ht; exact chsp.stk_hi k (A w) (B w) t j

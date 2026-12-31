@@ -1,4 +1,4 @@
-import modular.amplitude_intersection
+import frames.amplitude_intersection
 
 #axioms amp.common.sub
 #axioms amp.bare.fixed

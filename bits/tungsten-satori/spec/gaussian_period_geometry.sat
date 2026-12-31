@@ -1,4 +1,4 @@
-import modular.gaussian_period_geometry
+import rh.gaussian_period_geometry
 
 #axioms gr.coordinates
 #axioms gr.periods

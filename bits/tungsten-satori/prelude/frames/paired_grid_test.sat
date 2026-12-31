@@ -1,0 +1,63 @@
+-- Compare rational grids by testing only the unbounded half of each split pair.
+import frames.unitary_grid_transport
+import frames.stabilizer_denominator
+
+-> ccm_box.local_matrix (w : ℂ → ℝ) (n r den : ℕ) (X : Mat n r) : Prop :=
+  ∀ i<n, ∀ j<r, w (complex.mul (ccm_box.den den) (X i j))≤1
+
++ ccm_box.matrix_lattice.local_iff (E : ℂ → Prop) (nf : csubfield E) (n r den : ℕ) (X : Mat n r) (mem : cmat.bounded_matrix E n r X) :
+    ccm_box.matrix_lattice E n r den X ↔ ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → ccm_box.local_matrix w n r den X
+  constructor
+  · intro yes p w pw i ii j jj; exact (yes.1 i ii j jj).2 p w pw
+  · intro all; refine ⟨?_,mem.2⟩; intro i ii j jj
+    exact ⟨nf.1.2.2.2.2 _ _ (csubfield.of_nat_mem E nf den) (mem.1 i ii j jj),by intro p w pw; exact all p w pw i ii j jj⟩
+
++ ccm_box.local_matrix.change_iff (n r den : ℕ) (A : Mat n n) (X : Mat n r) (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (gl : cmat.is_val_gl w n A) :
+    ccm_box.local_matrix w n r den (cmat.change_matrix n r A cmat.id X) ↔ ccm_box.local_matrix w n r den X
+  set b := ccm_box.den den with hb
+  have image : ∀ i<n, ∀ j<r, complex.mul b (cmat.change_matrix n r A cmat.id X i j)=cmat.mul n A (cmat.scalar_multiple b X) i j := by
+    intro i ii j jj; rw [cmat.change_scale n r A cmat.id X b i j ii jj,cmat.mul_id_right r _ i j jj]
+  have fixed := cmat.integral_row_box n r w (cpadic_place.ultrametric p w pw) A (cmat.scalar_multiple b X) gl
+  unfold ccm_box.local_matrix; rw [←hb]; constructor
+  · intro yes; apply fixed.mp; intro i ii j jj; rw [←image i ii j jj]; exact yes i ii j jj
+  · intro yes i ii j jj; rw [image i ii j jj]; exact fixed.mpr yes i ii j jj
+
++ ccm_box.matrix_lattice.paired_test (E : ℂ → Prop) (nf : csubfield E) (n r den : ℕ) (X Y : Mat n r) (chosen dual : (ℂ → ℝ) → Prop)
+    (fx : cmat.bounded_matrix E n r X) (fy : cmat.bounded_matrix E n r Y) :
+    let box := fun Z w => ccm_box.local_matrix w n r den Z in let grid := ccm_box.matrix_lattice E n r den in
+    let tested := fun Z => ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → dual w → box Z w in
+    (∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → chosen w → box X w ∧ box Y w) →
+    (∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → ¬chosen w → ¬dual w → (box X w ↔ box Y w)) →
+    (grid X → (grid Y ↔ tested Y)) ∧ (grid Y → (grid X ↔ tested X))
+  intro small away
+  have mx := ccm_box.matrix_lattice.local_iff E n r den X nf fx; have my := ccm_box.matrix_lattice.local_iff E n r den Y nf fy
+  rw [mx,my]; constructor
+  · intro orig; constructor
+    · intro all p w pw yes; exact all p w pw
+    · intro tests p w pw; by_cases left : chosen w; exact (small p w pw left).2
+      by_cases right : dual w; exact tests p w pw right
+      exact (away p w pw left right).mp (orig p w pw)
+  · intro orig; constructor
+    · intro all p w pw yes; exact all p w pw
+    · intro tests p w pw; by_cases left : chosen w; exact (small p w pw left).1
+      by_cases right : dual w; exact tests p w pw right
+      exact (away p w pw left right).mpr (orig p w pw)
+
++ DividedBlock.stabilizer_compact_off_pair (B : DividedBlock) (e : ℕ) (piG : ℂ) (s K U : (ℂ → ℝ) → ℕ → ℕ → ℂ) (A : Mat (B.large+B.small) (B.large+B.small)) :
+    let n := B.large+B.small in let h := cmat.place_product n (B.lattice e piG s).gamma K in
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (K w)) → (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (U w)) →
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n A (h w)) (cmat.mul n (h w) (U w))) →
+    ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → ¬cm_split.divided_support piG w → ¬cm_split.divided_support piG (cm_conj_place w) → cmat.is_val_gl w n A
+  intro kc uc rel p w pw off star; set n := B.large+B.small with hn; set L := B.lattice e piG s with hL
+  have id := (SplitDividedLattice.support (B.lattice e piG s) w off star).1; rw [←hL] at id
+  set h := cmat.place_product n L.gamma K with hh; have finite : cfin_place w := ⟨p,pw⟩
+  have hw : cmat.is_val_gl w n (h w) := by
+    apply cmat.is_val_gl_congr w n (K w) (h w)
+    · intro i ii j jj; rw [hh]; unfold cmat.place_product; rw [id,cmat.mul_id_left n (K w) i j ii]
+    · exact kc w finite
+  exact cmat.compact_of_intertwining w (cpadic_place.ultrametric p w pw) n A (h w) (U w) hw (uc w finite) (rel w finite)
+
+#axioms ccm_box.matrix_lattice.local_iff
+#axioms ccm_box.local_matrix.change_iff
+#axioms ccm_box.matrix_lattice.paired_test
+#axioms DividedBlock.stabilizer_compact_off_pair

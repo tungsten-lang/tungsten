@@ -1,0 +1,48 @@
+-- Turn a reduction modulo the full integral group into a
+-- reduction by the subgroup appearing in the finite cover.
+import frames.bounded_radical_classes
+import frames.graded_archimedean_radius
+
++ fgl.diagonal.inverse_factor (n : ℕ) (J T : (ℂ → ℝ) → Mat n n) (Q F : Mat n n) (a : (ℂ → ℝ) → Mat n n)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (q : cmat.det n Q≠complex.zero) (f : cmat.det n F≠complex.zero)
+    (v : fgl.group n a) (eq : fgl.mul n (fgl.diagonal n J T F) a=fgl.diagonal n J T (cmat.inv n Q)) :
+    fgl.diagonal n J T (cmat.mul n Q F)=fgl.inv n a
+  have g := fgl.laws n
+  have b := fgl.diagonal.inv n J T inv Q q
+  have c := (fgl.diagonal.inv n J T inv F f).1
+  have p := cspa.mul_inv_cancel_right _ _ _ _ g (fgl.mul n (fgl.diagonal n J T Q) (fgl.diagonal n J T F)) a (g.mul_in _ _ b.1 c) v
+  rw [g.assoc _ _ _ b.1 c v,eq,←b.2,g.mul_inv _ b.1,g.one_mul _ (g.inv_in _ v)] at p
+  have out : fgl.diagonal n J T (cmat.mul n Q F)=fgl.mul n (fgl.diagonal n J T Q) (fgl.diagonal n J T F) := (fgl.chart.mul n J T (fun _ => Q) (fun _ => F) inv).symm
+  rw [out];exact p.symm
+
++ fgl.graded_cover.arch_radius (p N n c : ℕ) (d : ℕ → ℕ) (H L : Mat n n) (ok : ctp.field_ok p N)
+    (dual : cuwa.duality n c d H L) (h : cmat.entries_in (cm_field p N) n H) (l : cmat.entries_in (cm_field p N) n L)
+    (fixed : ∀ s<euler_totient N, cmat.eq_on n (ckgp.emb_fam p N H s) H)
+    (J T : (ℂ → ℝ) → Mat n n) (S : ((ℂ → ℝ) → Mat n n) → Prop)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (sub : ∀ a, S a → fgl.group n a) (closed : ∀ a, S a → S (fgl.inv n a))
+    (cover : fgl.graded_cover (cm_field p N) n d H J T S) :
+    ∃ K : ℝ, 1≤K ∧ ∀ X : ℕ → Mat n n, (∀ s<euler_totient N, cuwa.unipotent n d (X s) ∧ cmat.is_unitary n H (X s)) →
+      ∃ A, cuwa.rational_group (cm_field p N) n d H A ∧ S (fgl.diagonal n J T A) ∧
+        ∀ s<euler_totient N, cmat.radius n (cmat.mul n (X s) (ckgp.emb_fam p N A s))≤K
+  have field := cm_field.subfield p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨C,c0,reduce⟩ := cuwa.arch_radius p N n c d H L ok dual h l fixed
+  obtain ⟨m,F,f,cov⟩ := cover
+  obtain ⟨B,b,bound⟩ := cscb.small.finite p N n m F
+  set K := C*((n : ℝ)*B) with hK
+  refine ⟨max 1 K,le_max_left.real 1 K,?_⟩
+  intro X x;obtain ⟨Q,q,y⟩ := reduce X x
+  obtain ⟨j,hj,a,u,eq⟩ := cov (cmat.inv n Q) (cuwa.integral_group.inv _ n d H Q field q)
+  have t := f j hj
+  refine ⟨cmat.mul n Q (F j),cuwa.rational_group.product _ n d H Q (F j) field q.1 t,?_,?_⟩
+  · rw [fgl.diagonal.inverse_factor n J T Q (F j) a inv (cuwa.unipotent.det n d Q q.1.1) (cuwa.unipotent.det n d _ t.1) (sub a u) eq]
+    exact closed a u
+  intro s hs
+  have r := ckgp.emb_fam.radius p N n s (F j) B ok hs t.2.2 (by linarith) (bound j hj)
+  have e := ckgp.emb_fam.extend p N n s (X s) Q (F j) _ _ ok hs q.1.2.2 t.2.2 (cmat.eq_on_refl n (cmat.mul n (X s) (ckgp.emb_fam p N Q s))) (cmat.eq_on_refl n (ckgp.emb_fam p N (F j) s))
+  rw [cmat.radius.congr n _ _ e]
+  apply le_trans.real _ K _ _ (le_max_right.real 1 K)
+  rw [hK]
+  apply le_trans.real _ _ _ (cmat.radius.mul n (cmat.mul n (X s) (ckgp.emb_fam p N Q s)) (ckgp.emb_fam p N (F j) s))
+  exact mul_le_mul.real _ C _ _ (y s hs) r (cmat.radius.nn n (ckgp.emb_fam p N (F j) s)) (by linarith)

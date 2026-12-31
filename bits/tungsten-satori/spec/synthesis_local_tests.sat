@@ -1,4 +1,4 @@
-import modular.synthesis_local_tests
+import frames.synthesis_local_tests
 
 #axioms amp.flat_fields.test
 #axioms amp.gram_variation.eventually

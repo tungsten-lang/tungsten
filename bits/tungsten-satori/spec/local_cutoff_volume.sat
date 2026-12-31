@@ -1,4 +1,4 @@
-import modular.local_cutoff_volume
+import frames.local_cutoff_volume
 
 #axioms packing.windowed.inside
 #axioms cmat.rball.local_mass

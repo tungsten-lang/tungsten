@@ -1,0 +1,39 @@
+-- Per-node majorants for rational pairs outside the region give
+-- a bound on the discarded block of a normalized sample rule.
+import frames.absolute_node_mass
+import frames.weighted_block_sum
+import frames.positive_mean_difference
+
+-> amp.missing (P : α → Prop) (b : α → ℕ) (A : β → Prop)
+    (pull : α → β → β) (u : β) (a : α) : Prop :=
+  (P a ∧ b a≠0) ∧ ¬(A u ∧ A (pull a u))
+
++ amp.discarded.block (P Q : α → Prop) (sub : ∀ a, P a → Q a) (b : α → ℕ) (A : β → Prop)
+    (m i j : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ) (t : ℕ)
+    (V : β → ℕ → ℂ) (series : ∀ u, ∀ l<m, cfam_sum (fun a => Q a ∧ C j (pull a u)) (fun a => W (pull a u) l) (V u l))
+    (B : ℕ → ℝ)
+    (mass : ∀ r<k t, ∀ d p, cfam_list (amp.missing P b A pull (Y t r)) d p →
+      (∑ a<d, amp.node_mass m i j pull W C (Y t r) (q t r) (p a))≤B r) :
+    l2.block_size m i j (fun x y => amp.discarded P b A m x y pull W C k Y q ν t)≤
+      complex.abs (complex.inv ν)*(∑ r<k t, B r)
+  set F := fun r => amp.node_total (amp.missing P b A pull (Y t r)) m pull W C (Y t r) (q t r) with hF
+  set D := fun x y => amp.discarded P b A m x y pull W C k Y q ν t with hD
+  have eq : ∀ x<m, ∀ y<m, D (i*m+x) (j*m+y)=
+      complex.mul (complex.inv ν) (csum (k t) (fun r => F r (i*m+x) (j*m+y)))
+    intro x hx y hy
+    have eta : ∀ u, amp.missing P b A pull u=(fun a => (P a ∧ b a≠0) ∧ ¬(A u ∧ A (pull a u)))
+      intro u; funext a; unfold amp.missing; trivial
+    rw [hF,hD]; unfold amp.discarded amp.node_total; simp only [eta]
+  apply l2.block_size.rule m i j (k t) D F (complex.inv ν) eq B
+  intro r hr; rw [hF]
+  have inc : ∀ a, amp.missing P b A pull (Y t r) a → Q a := by intro a h; exact sub a h.1.1
+  exact amp.node_total.bound _ Q inc m i j pull W C (Y t r) (q t r) (V (Y t r)) (series (Y t r)) (B r) (mass r hr)
+
++ l2.block_size.congr (m i j : ℕ) (A D : ℕ → ℕ → ℂ)
+    (eq : ∀ x<m, ∀ y<m, A (i*m+x) (j*m+y)=D (i*m+x) (j*m+y)) :
+    l2.block_size m i j A=l2.block_size m i j D
+  have h : l2.energy (m*m) (l2.block m i j A)=l2.energy (m*m) (l2.block m i j D)
+    rw [l2.block.energy,l2.block.energy]
+    apply sum_congr.real; intro x hx; apply sum_congr.real; intro y hy; rw [eq x hx y hy]
+  unfold l2.block_size; rw [h]

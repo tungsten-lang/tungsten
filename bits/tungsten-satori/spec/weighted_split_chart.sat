@@ -1,4 +1,4 @@
-import modular.weighted_split_chart
+import frames.weighted_split_chart
 
 #axioms cuwa.chart_pair.early
 #axioms cuwa.chart_pair.late

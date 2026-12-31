@@ -1,0 +1,35 @@
+-- On the final columns the inverse graphs have a nondegenerate
+-- difference pairing. Both mixed blocks with the intersection vanish.
+import frames.graded_chart_partition
+import frames.matrix_difference_complement
+import cm.rational_matrix_chart
+
+-> cuwa.chart_difference (b : ℕ) (c : ℂ) (U F V W : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cuwa.isometry_difference (b+1) (cuwa.middle_metric b c) (cmat.inv (b+1) U) (cmat.inv (b+1) F) V W
+
++ cuwa.chart_partition.difference (E : ℂ → Prop) (f : csubfield E) (b p q m : ℕ) (c : ℂ)
+    (U F B W Y : ℕ → ℕ → ℂ) (s t : ℕ → ℕ)
+    (u : fgl.isometry E (b+1) (cuwa.middle_metric b c) U)
+    (v : fgl.isometry E (b+1) (cuwa.middle_metric b c) F) (nz : c≠complex.zero)
+    (rank : cmat.rank_minor (b+1) (cuwa.mixed (b+1) (cuwa.middle_metric b c) U F) m s t)
+    (a : cuwa.chart_partition E b p q m c U F B W Y s) :
+    let S := cmat.from_cols p (cuwa.flat_cols b B) W in
+    (∀ i<p+q, ∀ j<b+1, cmat.mul (b+1) (cmat.inv (b+1) U) S j i=cmat.mul (b+1) (cmat.inv (b+1) F) S j i) ∧
+    cmat.det m (cuwa.chart_difference b c U F Y Y)≠complex.zero
+  have ker := cuwa.chart_partition.intersection E b p q m c U F B W Y s t u v nz rank a
+  have iu := fgl.isometry.inv E f (b+1) _ U u
+  have iv := fgl.isometry.inv E f (b+1) _ F v
+  have reg : cmat.det (b+1) (cuwa.middle_metric b c)≠complex.zero
+    rw [cuwa.middle_metric.det]; exact nz
+  unfold cuwa.chart_partition at a
+  set S := cmat.from_cols p (cuwa.flat_cols b B) W with hS
+  have eq : ∀ i<p+q, ∀ j<b+1, cmat.mul (b+1) (cmat.inv (b+1) U) S j i=cmat.mul (b+1) (cmat.inv (b+1) F) S j i
+    intro i hi
+    have hit : cmat.col_span (b+1) (p+q) S (cmat.col S i)
+      refine ⟨cmat.col cmat.id i,?_⟩; intro j hj; exact (cmat.apply_id_col (p+q) S i j hi).symm
+    intro j hj; exact (ker _).mp hit j hj
+  refine ⟨eq,?_⟩
+  unfold cuwa.chart_difference
+  rw [hS] at eq ker
+  refine cuwa.isometry_difference.det (b+1) (p+q) m a.size _ _ _ (cmat.from_cols p (cuwa.flat_cols b B) W) Y (cuwa.chart_rows (b+1) (cuwa.middle_metric b c) U F s) iu.2 iv.2 reg a.basis.2 eq ?_ a.test
+  intro x agree; exact (a.span x).mp ((ker x).mpr agree)

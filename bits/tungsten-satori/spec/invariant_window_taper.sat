@@ -1,4 +1,4 @@
-import modular.invariant_window_taper
+import frames.invariant_window_taper
 
 #axioms packing.taper.spec
 #axioms packing.taper.range

@@ -1,4 +1,4 @@
-import modular.finite_filtered_limits
+import frames.finite_filtered_limits
 
 #axioms fher.at_weight.column
 #axioms fher.at_weight.entry

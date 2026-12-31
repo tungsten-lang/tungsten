@@ -1,0 +1,37 @@
+-- The common columns have zero marked readings, hence
+-- subtraction and division pass to the residual lattice.
+import frames.graded_chart_marked_difference
+import frames.graded_marked_lattice
+
+-> cuwa.divided_lattice (d N L b q Q : ℕ) (U W : ℕ → ℕ → ℂ) (t : ℝ) : Prop :=
+  let E := cm_field d N in
+  ∃ C v, fher.frame E q q C ∧ clmn.frame_index E q C v ∧
+    frame_ring.matrix E 2 q (frame_ring.prod q (fun _ => cuwa.divided_rows (ccm_box.den Q) (cmat.mul (b+1) (cuwa.marked_rows b (ccm_box.den L) U) W)) C) ∧
+    cuwa.link_disc_sq N (zmod.is_unit N) (cm_gal_aut d N) L b q U W v=t
+
++ cuwa.shifted_lattice.divided (d N L n b k p q Q : ℕ) (pos : 1≤Q) (ok : ctp.field_ok d N) (room : b+k<n)
+    (A U B W : ℕ → ℕ → ℂ) (u : cmat.gl_over (cm_field d N) (b+1) U)
+    (link : ∀ j<p, ∃ y, cuwa.rotate b (cuwa.matrix_graph (cm_field d N) (b+1) U) (cuwa.flat b (cmat.col B j)) (cuwa.flat b y))
+    (X J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (z : (ℂ → ℝ) → ℂ) (nz : ∀ w, z w≠complex.zero)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (gl : ∀ w, cfin_place w → cmat.is_val_gl w n (cuwa.position n (X w) (T w) A))
+    (l : cuwa.marked_projection n b k (ccm_box.den L) (fher.dilate z X))
+    (r : cuwa.marked_projection n b k (ccm_box.den L) (fher.dilate z J))
+    (pr : ∀ w, cfin_place w → cmat.principal n w (w (ccm_box.den Q)) (cuwa.position n (X w) (T w) A))
+    (same : cuwa.marked_match n b k (fher.dilate z X) (fher.dilate z J))
+    (t : ℝ) (a : cuwa.shifted_lattice d N L n b k p q A U (cuwa.flat_cols b B) W (fher.dilate z X) t) :
+    cuwa.divided_lattice d N L b q Q U W t
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have e := fher.dilate.inverse n z J T nz inv
+  have g : ∀ w, cfin_place w → cmat.is_val_gl w n
+      (cuwa.position n (fher.dilate z X w) (fher.dilate (fun s => complex.inv (z s)) T w) A)
+    intro w fw; rw [cuwa.position.dilate n X T A z nz w]; exact gl w fw
+  have pr' : ∀ w, cfin_place w → cmat.principal n w (w (ccm_box.den Q))
+      (cuwa.position n (fher.dilate z X w) (fher.dilate (fun s => complex.inv (z s)) T w) A)
+    intro w fw; rw [cuwa.position.dilate n X T A z nz w]; exact pr w fw
+  obtain ⟨C,Z,v,f,_,idx,lifts,disc⟩ := a
+  have h := cuwa.chart_lifts.marked _ _ n b k q nf room (ccm_box.den L) (csubfield.of_nat_mem _ nf.1 L) A U u _ _ _ _ e g l r lifts
+  have val := cuwa.chart_lifts.difference _ _ n b k q nf room (ccm_box.den L) (csubfield.of_nat_mem _ nf.1 L) A U u _ _ _ _ e g (ccm_box.den Q) (ccm_box.den_ne_zero Q pos) pr' same l lifts
+  rw [cuwa.marked_rows.shift _ b p q _ U B W u.2 link Z C] at h val
+  refine ⟨C,v,f,idx,?_,disc⟩
+  exact cuwa.divided_rows.integral _ nf.1 (ccm_box.den Q) (csubfield.of_nat_mem _ nf.1 Q) (ccm_box.den_ne_zero Q pos) q q _ C h val

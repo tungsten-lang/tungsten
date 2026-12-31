@@ -1,4 +1,4 @@
-import modular.independent_finite_coordinates
+import rh.independent_finite_coordinates
 
 #axioms draw.copies.step
 #axioms draw.copies.size

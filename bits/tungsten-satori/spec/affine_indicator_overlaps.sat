@@ -1,4 +1,4 @@
-import modular.affine_indicator_overlaps
+import rh.affine_indicator_overlaps
 
 #axioms mz.intersection
 #axioms mz.overlap

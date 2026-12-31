@@ -1,0 +1,28 @@
+-- Pass from bounded windows to the whole domain when the test has bounded support.
+import frames.local_orbit_tests
+import frames.uniform_arch_window
+import frames.invariant_lower_window
+
++ packing.bounded_test.linear (C : α → Prop) (E : ℕ → α → α → Prop) (n : ℕ)
+    (A : ℕ → ℕ → ℂ) (f : α → ℕ → ℂ)
+    (test : ∀ d<n, packing.bounded_test C E (fun t => f t d)) (x : ℕ) :
+    packing.bounded_test C E (fun t => cmat.apply n A (f t) x)
+  unfold cmat.apply
+  apply packing.bounded_test.csum C E n (fun d t => complex.mul (A x d) (f t d))
+  intro d hd;exact packing.bounded_test.mul C E _ _ (packing.bounded_test.const C E (A x d)) (test d hd)
+
++ fgl.window.global_test (N n : ℕ) (B : ℝ) (L : ℕ → ℝ) (fine : packing.fine L)
+    (C : (ℕ → ℕ → ℕ → ℂ) → Prop) (f : (ℕ → ℕ → ℕ → ℂ) → ℂ)
+    (supp : ∀ x, C x → f x≠complex.zero → fgl.bounded_sample N n B x)
+    (test : packing.bounded_test (fun x => C x ∧ fgl.bounded_sample N n (B+1) x)
+      (fgl.arch.nearby N n (fgl.arch.patch n L)) f) :
+    packing.bounded_test C (fgl.arch.nearby N n (fgl.arch.patch n L)) f
+  have w := packing.bounded_test.cutoff C (fgl.arch.nearby N n (fgl.arch.patch n L)) (by intro t x y cx cy e;exact ⟨e.2,e.1⟩) (fgl.window N n B) (fgl.window.range N n B) (fgl.window.continuous N n B L fine C)
+  have hit : ∀ x, C x → complex.of_real (fgl.window N n B x)≠complex.zero → fgl.bounded_sample N n (B+1) x
+    intro x hx live;apply fgl.window.support N n B x
+    intro z;apply live;rw [z,complex.of_real_zero]
+  have h := packing.bounded_test.localized _ _ _ _ _ w hit test
+  apply packing.bounded_test.congr _ _ _ _ h
+  intro x hx;by_cases off : f x=complex.zero
+  · rw [off,complex.mul_zero]
+  rw [fgl.window.core N n B x (supp x hx off),complex.of_real_one,complex.one_mul]

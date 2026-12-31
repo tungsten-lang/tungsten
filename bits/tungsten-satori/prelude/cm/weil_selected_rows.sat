@@ -1,0 +1,117 @@
+-- The same source Fourier coordinate can be read on the divided and undivided matrix.
+import cm.divided_name_packet
+import cm.conjugate_fiber_columns
+import cm.block_phase_transport
+
+-> SplitPrincipalPlaces.selected_multiplier (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (d N : ℕ) (X : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) : ℂ :=
+  let r := B.columns in let m := (B.large+B.small)*r in let h := V.pair_frequency B d N X in
+  let Y := fun k i j => complex.mul (complex.of_real (1/2)) (X (V.place k) i j) in
+  if V.pair_domain B d N X then complex.mul (V.chosen_basis_row B Y h) (V.complement_value T d N m (cm_adelic.flatten r X)) else complex.zero
+
++ SplitPrincipalPlaces.selected_value.factor (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (d N : ℕ) (f : ℕ → ℂ) (X : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) :
+    V.selected_value T B d N f X=complex.mul (V.selected_multiplier T B d N X) ((V.sample_frame B).coordinates f (V.pair_frequency B d N X))
+  unfold SplitPrincipalPlaces.selected_value SplitPrincipalPlaces.selected_multiplier SplitPrincipalPlaces.complement_value
+  by_cases ok : V.pair_domain B d N X
+  · simp only [if_pos ok]
+  · simp only [if_neg ok,complex.zero_mul]
+
++ SplitPrincipalPlaces.selected_value.weil_push (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (d N : ℕ) (A : ℕ → ℕ → ℕ → ℕ) (beta : ℂ) (f : ℕ → ℂ) (X : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) (k : ℕ)
+    (pos : ∀ i<V.count, 0<V.prime i) :
+    let J := V.sample_frame B in let move := V.refined_left B A in let dual := V.refined_left B (fun t i j => A t j i) in
+    (V.pair_domain B d N X → dual (V.pair_frequency B d N X)=k) →
+    V.selected_value T B d N (J.weil_push move beta f) X=complex.mul (complex.mul (complex.inv (complex.conj beta)) (V.selected_multiplier T B d N X)) (J.coordinates f k)
+  intro align; set J := V.sample_frame B with hJ; set move := V.refined_left B A with hm; set dual := V.refined_left B (fun t i j => A t j i) with hd; set h := V.pair_frequency B d N X with hh
+  have size := SplitPrincipalPlaces.pair_frequency_bound V B d N X pos; rw [←hJ,←hh] at size
+  have spec := SplitPrincipalPlaces.weil_push_fourier V B A beta pos; simp only [←hJ,←hm,←hd] at spec
+  rw [SplitPrincipalPlaces.selected_value.factor,←hJ,←hh,spec f h size]
+  by_cases on : V.pair_domain B d N X
+  · rw [align on]; ring
+  · unfold SplitPrincipalPlaces.selected_multiplier; simp only [if_neg on,complex.zero_mul,complex.mul_zero]
+
+#axioms SplitPrincipalPlaces.selected_value.factor
+#axioms SplitPrincipalPlaces.selected_value.weil_push
+
++ SplitPrincipalPlaces.divided_name_packet.source_coordinate (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (B : DividedBlock)
+    (N0 d t e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (psi : (ℂ → ℝ) → ℂ → ℂ) (par : cm_params N0 d)
+    (g : (ℂ → ℝ) → Mat B.columns B.columns) (U : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let r := B.columns in let m := (B.large+B.small)*r in let T := A.determinant_packet Q d N B psi in
+    let Z := cmat.place_product r U g in let M := (B.lattice e piG s).pair_argument r g U in let z := cm_adelic.flatten r Z in
+    V.at_split d N piG → E piG → E (complex.conj piG) → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) →
+    A.valid Q d N → (∀ k<V.count, ¬Q.paired E (V.place k)) → (∀ k<V.count, ∀ i<e, ∀ l<B.large, E (s (V.place k) i l)) →
+    (∀ k<V.count, ∀ i<e, ∀ l<B.large, V.place k (s (V.place k) i l)≤1) → (∀ i<m, cm_finite_phase.represented E (fun w => z w i)) →
+    (V.divided_name_packet A Q B d N e piG beta s psi).act d N (cm_adelic.vacuum d N m) z=
+      complex.mul (complex.mul (complex.inv (complex.conj beta)) (V.selected_multiplier T B d N Z)) (V.inclusion_coordinates B E piG (V.pair_frequency B d N M))
+  intro split ep ec distinct chart apart entries ints coords
+  set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
+  set T := A.determinant_packet Q d N B psi with hT; set Z := cmat.place_product r U g with hZ; set M := (B.lattice e piG s).pair_argument r g U with hM; set z := cm_adelic.flatten r Z with hz
+  set J := V.sample_frame B with hJ; set a := V.gamma_digits B e piG s with ha; set move := V.refined_left B a with hmv; set f := V.source_name B E piG with hf; set k := V.pair_frequency B d N M with hk
+  have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d t par; have nd := cm_params.not_dvd_N1_d N0 d t par; rw [←hN] at np nd
+  have pos : ∀ i<V.count, 0<V.prime i := by intro i ii; have prime := (split.valid i ii).1.1; omega
+  have loc := TameFourierChart.determinant_localized A Q d N B psi par.d_prime d4 np nd chart; rw [←hT,←hE] at loc
+  have dim : T.coordinates=m := by rw [hT,hm,hn,hr]; rfl
+  have family := loc.family; rw [dim] at family
+  have away := SplitPrincipalPlaces.tame_centers_fixed V Q T N0 d t piG par; rw [←hN,←hE] at away; have off := away split loc apart; rw [dim] at off
+  have sel := SplitPrincipalPlaces.refined_vacuum_selected V T B N0 d t piG par (J.weil_push move beta f) Z; simp only [←hN,←hE,←hn,←hr,←hm,←hz] at sel
+  have selected := sel split ep distinct coords dim family off
+  have tr := SplitPrincipalPlaces.divided_pair_frequency V B N0 d t e piG s par g U; simp only [←hN,←hE,←hn,←hr,←hm,←hM,←hZ,←hz,←hk] at tr
+  have freq := tr split ec entries ints coords
+  have scaled := SplitPrincipalPlaces.selected_value.weil_push V T B d N a beta f Z k pos; simp only [←hJ,←hmv] at scaled
+  have same := scaled (by intro on; have agree := (freq ((SplitPrincipalPlaces.pair_domain_parts V B d N Z).mp on).2).2; rw [ha]; exact agree.symm)
+  have coeff : J.coordinates f k=V.inclusion_coordinates B E piG k := by rw [hJ,hf]; rfl
+  unfold SplitPrincipalPlaces.divided_name_packet; simp only [←hE,←hT,←hJ,←ha,←hmv,←hf,←hn,←hr,←hm]
+  rw [SplitPrincipalPlaces.refined_tensor_value,selected,same,coeff]
+
+#axioms SplitPrincipalPlaces.divided_name_packet.source_coordinate
+
+-- With the Weil scalar normalized by the local index, the two responses share one coefficient.
++ complex.weil_index_row (k : ℕ) (beta c M Z : ℂ) (pos : 0<k) (index : (k : ℝ)=(complex.abs beta)^2) :
+    let a := complex.inv (complex.conj beta) in let t := complex.mul (cmat.nat_entry k) M in
+    let u := complex.mul (complex.mul beta M) c in let v := complex.mul (complex.mul a Z) c in
+    complex.mul (complex.conj beta) (complex.sub u v)=complex.mul c (complex.sub t Z) ∧ (u=v ↔ c=complex.zero ∨ t=Z)
+  set a := complex.inv (complex.conj beta) with ha; set t := complex.mul (cmat.nat_entry k) M with ht
+  set u := complex.mul (complex.mul beta M) c with hu; set v := complex.mul (complex.mul a Z) c with hv
+  have norm := complex.weil_index_phase k beta pos index; rw [←ha] at norm
+  have left : u=complex.mul a (complex.mul c t) := by rw [hu,←norm.1,ht]; ring
+  have right : v=complex.mul a (complex.mul c Z) := by rw [hv]; ring
+  have eq : complex.mul (complex.conj beta) (complex.sub u v)=complex.mul c (complex.sub t Z)
+    have alg : complex.mul (complex.conj beta) (complex.sub u v)=complex.mul (complex.mul (complex.conj beta) a) (complex.mul c (complex.sub t Z)) := by rw [left,right]; ring
+    rw [alg,norm.2,complex.one_mul]
+  refine ⟨eq,?_⟩; constructor
+  · intro same; rw [same,complex.sub_self,complex.mul_zero] at eq
+    by_cases zero : c=complex.zero
+    · left; exact zero
+    · right; apply cfs.eq_of_sub_eq_zero; by_contra different; exact complex.mul_ne_zero _ _ zero different eq.symm
+  · intro ok; obtain zero | same := ok
+    · rw [left,right,zero,complex.zero_mul,complex.zero_mul]
+    · rw [left,right,same]
+
+#axioms complex.weil_index_row
+
++ SplitPrincipalPlaces.selected_multiplier.abs_of_nonzero (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (d N : ℕ) (X : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) :
+    let m := (B.large+B.small)*B.columns in let z := V.selected_multiplier T B d N X in z≠complex.zero → complex.abs z=complex.abs (V.complement_value T d N m (cm_adelic.flatten B.columns X))
+  intro nz; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm; set h := V.pair_frequency B d N X with hh
+  set F := V.sample_frame B with hF; set Y := fun k i j => complex.mul (complex.of_real (1/2)) (X (V.place k) i j) with hY
+  set z := V.selected_multiplier T B d N X with hz; set rest := V.complement_value T d N m (cm_adelic.flatten r X) with ht
+  have yes : V.pair_domain B d N X := by by_contra miss; apply nz; rw [hz]; unfold SplitPrincipalPlaces.selected_multiplier; rw [if_neg miss]
+  have value : z=complex.mul (V.chosen_basis_row B Y h) rest := by rw [hz]; unfold SplitPrincipalPlaces.selected_multiplier; simp only [if_pos yes,←hn,←hr,←hm,←hh,←hY,←ht]
+  have on : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (Y k i j)≤1
+    by_contra no; apply nz; rw [value]; unfold SplitPrincipalPlaces.chosen_basis_row; simp only [←hn,←hr,if_neg no,complex.zero_mul]
+  have unit : complex.abs (V.chosen_basis_row B Y h)=1
+    unfold SplitPrincipalPlaces.chosen_basis_row; simp only [←hn,←hr,if_pos on,←hF]
+    rw [hF]; unfold SplitPrincipalPlaces.sample_frame; apply nfmk.fourier_basis_abs
+  rw [value,complex.abs_mul,unit,one_mul.real]
+
++ complex.indexed_multipliers_agree (k : ℕ) (large : 1<k) (p q : ℂ) (abs : p≠complex.zero → q≠complex.zero → complex.abs p=complex.abs q)
+    (eq : complex.mul (cmat.nat_entry k) p=q) : p=complex.zero ∧ q=complex.zero
+  have gt : (1:ℝ)<(k:ℝ) := by have t := (cast_lt.real 1 k).mpr large; simpa using t
+  have unit : complex.abs (cmat.nat_entry k)=(k:ℝ) := by unfold cmat.nat_entry; exact complex.abs_of_real_nonneg _ (cast_nonneg.real k)
+  have zp : p=complex.zero
+    by_contra np; have pos : 0<complex.abs p := by have nn := complex.abs_nonneg p; by_contra no; exact np ((complex.abs_eq_zero p).mp (by linarith))
+    have mag : complex.abs (complex.mul (cmat.nat_entry k) p)=complex.abs q := by rw [eq]
+    rw [complex.abs_mul,unit] at mag
+    have nq : q≠complex.zero := by intro zero; rw [zero,complex.abs_zero] at mag; nlinarith
+    rw [←abs np nq] at mag; nlinarith
+  rw [zp,complex.mul_zero] at eq; exact ⟨zp,eq.symm⟩
+
+#axioms SplitPrincipalPlaces.selected_multiplier.abs_of_nonzero
+#axioms complex.indexed_multipliers_agree

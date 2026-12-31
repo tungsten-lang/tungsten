@@ -1,4 +1,4 @@
-import modular.weight_adjoint
+import cm.weight_adjoint
 
 #axioms complex.inv_conj_all
 #axioms complex.div_conj_all

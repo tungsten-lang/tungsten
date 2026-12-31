@@ -1,4 +1,4 @@
-import modular.parabolic_stage_reduction
+import rh.parabolic_stage_reduction
 
 #axioms tx.distance
 #axioms tx.close

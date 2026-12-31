@@ -1,4 +1,4 @@
-import modular.finite_weighted_limits
+import frames.finite_weighted_limits
 
 #axioms finlim.action.scale
 #axioms finlim.action.weighted

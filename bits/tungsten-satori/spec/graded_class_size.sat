@@ -1,4 +1,4 @@
-import modular.graded_class_size
+import cm.graded_class_size
 
 #axioms cuwa.class_size.sq
 #axioms cuwa.directed_weight.pos

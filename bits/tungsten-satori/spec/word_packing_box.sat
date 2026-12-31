@@ -1,4 +1,4 @@
-import modular.word_packing_box
+import cm.word_packing_box
 
 #axioms word_box.card
 #axioms word_box.rate

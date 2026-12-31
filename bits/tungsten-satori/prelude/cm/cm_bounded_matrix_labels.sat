@@ -1,0 +1,30 @@
+-- Encode an entire square of bounded integers, column by column.
+import cm.cm_bounded_integer_residues
+import algebra.vandermonde_siegel
+
+-> csbe.bounded_matrix (d N p : ℕ) (R : ℝ) (A : ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<p, ∀ j<p, cnf_int (cm_field d N) (A i j) ∧ cscb.small d N R (A i j)
+
++ csbe.bounded_matrix.labels (N0 d s p Q : ℕ) (par : cm_params N0 d)
+    (q : 1≤Q) (R : ℝ) (size : 4*R≤(Q:ℝ)) :
+    let N := cm_N1 N0 s in
+    ∃ L : (ℕ → ℕ → ℂ) → ℕ,
+      (∀ A, csbe.bounded_matrix d N p R A → L A<(Q^(2*euler_totient N*p))^p) ∧
+      ∀ A B, csbe.bounded_matrix d N p R A → csbe.bounded_matrix d N p R B → L A=L B → cmat.eq_on p A B
+  have F := ctf.field_ok_of_params N0 d s par
+  obtain ⟨c,bd,hit⟩ := csbe.scalar_codes N0 d s p Q par q
+  have h : ∀ A, csbe.bounded_matrix d (cm_N1 N0 s) p R A → ∀ j<p, csbe.ints d (cm_N1 N0 s) p (cmat.col A j)
+    intro A a j hj i hi; exact (a i hi j hj).1
+  set k := Q^(2*euler_totient (cm_N1 N0 s)*p) with hk
+  have pos : 1≤k := by rw [hk]; have a := pow_pos.nat Q (2*euler_totient (cm_N1 N0 s)*p) (by omega); omega
+  set t := fun A j => c (csbe.cv (cmat.col A j)) with ht
+  have lab : ∀ A, csbe.bounded_matrix d (cm_N1 N0 s) p R A → ∀ j<p, t A j<k
+    intro A a j hj; rw [ht]; exact bd _ (csbe.cv_P0 _ _ p F _ (h A a j hj))
+  refine ⟨fun A => encode_vec k p (t A),?_,?_⟩
+  · intro A a; exact encode_vec.lt k p pos _ (lab A a)
+  intro A B a b same i hi j hj
+  have agree := encode_vec.inj k p pos _ _ (lab A a) (lab B b) same j hj
+  rw [ht] at agree
+  have x := h A a j hj; have y := h B b j hj
+  have rel := hit _ _ (csbe.cv_P0 _ _ p F _ x) (csbe.cv_P0 _ _ p F _ y) agree
+  exact csbe.ints.separate _ _ p Q F q (cmat.col A j) (cmat.col B j) x y R size (fun l hl => (a l hl j hj).2) (fun l hl => (b l hl j hj).2) rel i hi

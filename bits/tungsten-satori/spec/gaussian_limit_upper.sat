@@ -1,4 +1,4 @@
-import modular.gaussian_limit_upper
+import rh.gaussian_limit_upper
 
 #axioms rd.bound
 #axioms rd.energy

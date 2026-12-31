@@ -1,4 +1,4 @@
-import modular.compact_unitary_samples
+import cm.compact_unitary_samples
 
 #axioms cmat.radius.sym
 #axioms cmat.radius.left

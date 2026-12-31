@@ -1,0 +1,78 @@
+-- On each target orbit the two coefficients coincide after summation.
+import frames.stable_pair_reindexing
+
++ amp.cell.balance (U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp U one mul inv) (pull : α → β → β)
+    (act : ∀ a b, U a → U b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (p : (β → Prop) → β) (choose : ∀ S, (∃ y, S y) → S (p S))
+    (t : β) (free : ∀ a b, U a → U b → pull a t=pull b t → a=b)
+    (c : ℂ) (w : β → ℂ)
+    (part : c≠complex.zero → cfam_sum U (fun u => w (pull u t)) complex.one) :
+    cfam_sum U (fun u => complex.mul c (amp.indicator (amp.cell U one pull p) (pull u t))) c ∧
+    cfam_sum U (fun u => complex.mul c (w (pull u t))) c
+  obtain ⟨a,ha,hit,uniq⟩ := amp.cell.cover U one mul inv g pull act p choose t free
+  constructor
+  · have s := cfam_sum.of_single_support U (fun u => complex.mul c (amp.indicator (amp.cell U one pull p) (pull u t))) a ha
+      (by intro b hb ne; unfold amp.indicator; rw [if_neg (by intro h; exact ne (uniq b hb h)),complex.mul_zero])
+    unfold amp.indicator at s ⊢; rw [if_pos hit,complex.mul_one] at s; exact s
+  by_cases h : c=complex.zero
+  · have s := cfam_sum.of_single_support U (fun u => complex.mul c (w (pull u t))) a ha (by intro b hb ne; rw [h,complex.zero_mul])
+    rw [h,complex.zero_mul] at s; rw [h]; exact s
+  have s := cfam_sum.const_mul U _ _ c (part h)
+  rw [complex.mul_one] at s; exact s
+
+-> amp.node_product (m x y : ℕ) (W : β → ℕ → ℂ) (u v : β) : ℂ :=
+  complex.mul (W u (x%m)) (complex.conj (W v (y%m)))
+
++ amp.cut_product.pair (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (u : β) (hu : C (x/m) u) (a : α) :
+    amp.cut_product m x y pull W C u complex.one (y/m,a)=
+      complex.mul (amp.node_product m x y W u (pull a u)) (amp.indicator (C (y/m)) (pull a u))
+  rw [amp.cut_product.factor,complex.one_mul]
+  have ef : fst (y/m,a)=y/m := by rfl
+  have es : snd (y/m,a)=a := by rfl
+  have eq : y/m=y/m := by rfl
+  unfold amp.indicator amp.bare cmat.row_block cmat.kernel_row amp.node_product
+  rw [ef,es,if_pos eq,if_pos hu,complex.one_mul]; ring
+
++ amp.cut_product.distribute (D L R P : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (mem : ∀ a, P a → D a)
+    (stable : ∀ a b, P a → amp.term_orbit D L R mul a b → P b)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ t, pull (mul a b) t=pull b (pull a t))
+    (m x y : ℕ) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (p : (β → Prop) → β) (choose : ∀ S, (∃ v, S v) → S (p S))
+    (cell : C (y/m)=amp.cell R one pull p)
+    (left : ∀ b, L b → ∀ u, W (pull b u) (x%m)=W u (x%m))
+    (right : ∀ b, R b → ∀ v, W (pull b v) (y%m)=W v (y%m))
+    (w : β → ℂ)
+    (t : β) (free : ∀ a b, D a → D b → pull a t=pull b t → a=b)
+    (b : α) (hb : L b) (hit : C (x/m) (pull b t))
+    (part : ∀ a, P a → W (pull a (pull b t)) (y%m)≠complex.zero →
+      cfam_sum R (fun v => w (pull v (pull a (pull b t)))) complex.one)
+    (s z : ℂ)
+    (h : cfam_sum P (fun a => amp.cut_product m x y pull W C (pull b t) complex.one (y/m,a)) s)
+    (q : cfam_sum P (fun a => complex.mul (amp.node_product m x y W t (pull a t)) (w (pull a t))) z) : s=z
+  obtain ⟨ls,rs⟩ := amp.term_orbit.moves D L R P one mul inv g l r mem stable
+  have d := cfam_sum.left_stable D L P one mul inv g l mem ls b hb _ z q
+  have bt := amp.free.translate D one mul inv g pull act b (l.le b hb) t free
+  have law : ∀ a u, R a → R u → ∀ v, pull (mul a u) v=pull u (pull a v)
+    intro a u ha hu; exact act a u (r.le a ha) (r.le u hu)
+  apply amp.coset.compare_on D R P one mul inv g r mem rs _ _ s z h d
+  intro a ha
+  have f := amp.free.translate D one mul inv g pull act a (mem a ha) (pull b t) bt
+  have fr : ∀ c u, R c → R u → pull c (pull a (pull b t))=pull u (pull a (pull b t)) → c=u
+    intro c u hc hu; exact f c u (r.le c hc) (r.le u hu)
+  have zero : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+  have balance := amp.cell.balance R one mul inv (cspa.sub.group _ _ _ _ _ g r) pull law p choose (pull a (pull b t)) fr (amp.node_product m x y W t (pull a (pull b t))) w
+    (by intro ne; apply part a ha; intro e; apply ne; unfold amp.node_product; rw [e,zero,complex.mul_zero])
+  refine ⟨amp.node_product m x y W t (pull a (pull b t)),?_,?_⟩
+  · apply cfam_sum.congr R R _ _ _ (by intro u; trivial) _ balance.1
+    intro u hu
+    rw [amp.cut_product.pair m x y pull W C (pull b t) hit,act a u (mem a ha) (r.le u hu),cell]
+    unfold amp.node_product
+    rw [right u hu,left b hb]
+  apply cfam_sum.congr R R _ _ _ (by intro u; trivial) _ balance.2
+  intro u hu
+  rw [act b _ (l.le b hb) (mem _ (rs a u ha hu)) t,act a u (mem a ha) (r.le u hu)]
+  unfold amp.node_product; rw [right u hu]

@@ -1,4 +1,4 @@
-import modular.classical_rh_from_prime_bound
+import rh.classical_rh_from_prime_bound
 
 #axioms pcount.gap.analytic
 #axioms pcount.continues_of_bound

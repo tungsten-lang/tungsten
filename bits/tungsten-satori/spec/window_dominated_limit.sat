@@ -1,4 +1,4 @@
-import modular.window_dominated_limit
+import frames.window_dominated_limit
 
 #axioms LaplacePair.majorant.window
 #axioms select.violations

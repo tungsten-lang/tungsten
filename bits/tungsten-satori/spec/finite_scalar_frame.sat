@@ -1,4 +1,4 @@
-import modular.finite_scalar_frame
+import frames.finite_scalar_frame
 
 #axioms cmat.scalar_multiple.det_id
 #axioms frame_ring.scalar_frame

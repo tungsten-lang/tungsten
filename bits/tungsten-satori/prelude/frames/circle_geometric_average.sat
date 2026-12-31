@@ -1,0 +1,51 @@
+-- Every error factor has vanishing constant term. Finite rotations
+-- suffice at each degree, then the uniform geometric bound removes the tail.
+import frames.circle_constant_average
+
++ ktype.geom.step (n : ℕ) (s : ℕ → ℝ) (m : ℕ → ℤ) (F E G : Mat n n → ℂ)
+    (f : ktype.cont n s F) (e : ktype.cont n s E)
+    (p : ktype.modes n s m (fun x => complex.mul (F x) (complex.sub complex.one (E x))) G)
+    (q : ktype.modes n s m E (fun _ => complex.zero)) (k : ℕ) :
+    complex.sub (ktype.avg n s F) (ktype.avg n s G)=ktype.avg n s (fun x => complex.mul (F x) (cpow_nat (E x) (k+1)))
+  set H := fun r x => complex.mul (complex.mul (F x) (complex.sub complex.one (E x))) (cpow_nat (E x) r) with h
+  set R := fun r x => complex.mul (F x) (cpow_nat (E x) r) with u
+  have b : ∀ r, ktype.modes n s m (H r) (fun x => complex.mul (G x) (cpow_nat complex.zero r))
+    intro r;induction r with r ih
+    · rw [h];simp only [cpow_nat.zero_eq,complex.mul_one];exact p
+    obtain ⟨d,a⟩ := ih;obtain ⟨j,v⟩ := q
+    refine ⟨d+j,?_⟩;intro x t
+    have z := ktype.band.mul d j _ _ _ _ (a x t) (v x t)
+    rw [h] at z ⊢;simp only [succ_eq_add_one.nat,cpow_nat.succ_eq,complex.mul_assoc] at z ⊢;exact z
+  have y : ∀ r, ktype.avg n s (R r)=complex.add (ktype.avg n s (fun x => complex.mul (G x) (cpow_nat complex.zero r))) (ktype.avg n s (R (r+1)))
+    intro r
+    have c : ktype.cont n s (H r)
+      intro X A a l x;rw [h]
+      exact ctends_to.mul _ _ _ _ (ctends_to.mul _ _ _ _ (f X A a l x) (ctends_to.sub _ _ _ _ (ctends_to.const complex.one) (e X A a l x))) (ctends_to.cpow_nat _ _ (e X A a l x) r)
+    rw [←ktype.avg.extract n s m (H r) _ c (b r),←(ktype.avg.test n s).add]
+    congr 1;funext x;rw [h,u,cpow_nat.succ_eq];ring
+  rw [u] at y;induction k with k ih
+  · have t := y 0;simp only [cpow_nat.zero_eq,complex.mul_one] at t;rw [t];ring
+  have t := y (k+1)
+  have z := (ktype.avg.test n s).scale complex.zero (fun _ => complex.zero)
+  simp only [complex.zero_mul] at z
+  simp only [cpow_nat.zero_succ,complex.mul_zero,z,complex.zero_add] at t
+  rw [succ_eq_add_one.nat,ih,t]
++ ktype.avg.geometric (n : ℕ) (s : ℕ → ℝ) (m : ℕ → ℤ) (F E G : Mat n n → ℂ)
+    (f : ktype.cont n s F) (e : ktype.cont n s E)
+    (p : ktype.modes n s m (fun x => complex.mul (F x) (complex.sub complex.one (E x))) G)
+    (q : ktype.modes n s m E (fun _ => complex.zero))
+    (small : ∀ x, cmat.in_max_compact n s x → complex.abs (E x)≤1/2) :
+    ktype.avg n s F=ktype.avg n s G
+  obtain ⟨M,b,h⟩ := ktype.cont.bound n s F f
+  apply cfs.eq_of_abs_sub_lt;intro ε a
+  obtain ⟨r,v⟩ := geom_pow_tends_to_zero (1/2) (by linarith) (by linarith) (ε/M) (div_pos.real _ _ a b)
+  have z := v (r+1) (by omega)
+  have d : 0<(1/2:ℝ)^(r+1) := pow_pos.real _ _ (by linarith)
+  have c := mul_lt_mul_of_pos_left.real ((1/2:ℝ)^(r+1)-0) (ε/M) M (lt_of_le_of_lt.real _ _ _ (le_abs_self.real ((1/2:ℝ)^(r+1)-0)) z) b
+  have u : M*(ε/M)=ε := by field_simp
+  rw [ktype.geom.step n s m F E G f e p q r]
+  have bound : ∀ x, cmat.in_max_compact n s x → complex.abs (complex.mul (F x) (cpow_nat (E x) (r+1)))≤M*(1/2)^(r+1)
+    intro x t;rw [complex.abs_mul,hmat.abs_cpow_nat]
+    exact mul_le_mul.real _ _ _ _ (h x t) (pow_le_pow_left.real _ (1/2) (r+1) (complex.abs_nonneg (E x)) (small x t)) (pow_nonneg.real _ (r+1) (complex.abs_nonneg (E x))) (le_of_lt.real _ _ b)
+  have y := (ktype.avg.test n s).bound (fun x => complex.mul (F x) (cpow_nat (E x) (r+1))) _ (mul_pos.real _ _ b d) bound
+  linarith

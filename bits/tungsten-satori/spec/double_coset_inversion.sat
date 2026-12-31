@@ -1,4 +1,4 @@
-import modular.double_coset_inversion
+import frames.double_coset_inversion
 
 #axioms cspa.double.inv
 #axioms cspa.reindex_inv

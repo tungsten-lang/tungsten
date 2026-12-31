@@ -1,4 +1,4 @@
-import modular.bessel_inverse_chain
+import frames.bessel_inverse_chain
 
 #axioms bframe.backward_step
 #axioms bframe.basis.backward

@@ -1,4 +1,4 @@
-import modular.integer_read_successor
+import rh.integer_read_successor
 
 #axioms rd.vanish
 #axioms rd.step

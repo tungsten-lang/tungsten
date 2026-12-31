@@ -1,0 +1,36 @@
+-- Record each arrow in one orientation. Inverting that single
+-- list gives a duplicate-free list covering the opposite direction.
+import frames.atlas_weight_cover
+
++ amp.atlas.reverse_list (n : ℕ) (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (P : ℕ → ℕ → α → Prop) (h : amp.atlas n D one mul inv P)
+    (i j : ℕ) (hi : i<n) (hj : j<n)
+    (k : ℕ) (X : ℕ → α) (mem : cfam_list (P i j) k X) :
+    cfam_list (P j i) k (fun v => inv (X v))
+  constructor
+  · intro a ha; exact h.inverse i hi j hj _ (mem.1 a ha)
+  intro a ha b hb ne e
+  have da := h.carrier i hi j hj _ (mem.1 a ha)
+  have db := h.carrier i hi j hj _ (mem.1 b hb)
+  apply mem.2 a ha b hb ne
+  rw [←cspa.inv_inv D one mul inv g (X a) da,e,cspa.inv_inv D one mul inv g (X b) db]
+
++ amp.atlas.join (n : ℕ) (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (P : ℕ → ℕ → α → Prop) (h : amp.atlas n D one mul inv P)
+    (i j : ℕ) (hi : i<n) (hj : j<n)
+    (Q R : α → Prop)
+    (left : ∃ k X, cfam_list (P i j) k X ∧ ∀ a, P i j a → Q a → cfs.mem k X a)
+    (right : ∃ k X, cfam_list (P j i) k X ∧ ∀ a, P j i a → R a → cfs.mem k X a) :
+    ∃ k X, cfam_list (P i j) k X ∧ cfam_list (P j i) k (fun v => inv (X v)) ∧
+      (∀ a, P i j a → Q a → cfs.mem k X a) ∧ (∀ a, P j i a → R a → cfs.mem k (fun v => inv (X v)) a)
+  obtain ⟨l,Y,ly,cy⟩ := left
+  obtain ⟨r,Z,rz,cz⟩ := right
+  have iz := amp.atlas.reverse_list n D one mul inv g P h j i hj hi r Z rz
+  obtain ⟨k,X,mem,f,b⟩ := cfs.merge (P i j) l Y ly r (fun v => inv (Z v)) iz
+  refine ⟨k,X,mem,amp.atlas.reverse_list n D one mul inv g P h i j hi hj k X mem,?_,?_⟩
+  · intro a ha qa; obtain ⟨v,hv,e⟩ := cy a ha qa
+    rw [←e]; exact f v hv
+  intro a ha ra; obtain ⟨v,hv,e⟩ := cz a ha ra
+  obtain ⟨u,hu,d⟩ := b v hv
+  refine ⟨u,hu,?_⟩
+  rw [d,e,cspa.inv_inv D one mul inv g a (h.carrier j hj i hi a ha)]

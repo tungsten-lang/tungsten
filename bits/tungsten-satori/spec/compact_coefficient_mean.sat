@@ -1,4 +1,4 @@
-import modular.compact_coefficient_mean
+import frames.compact_coefficient_mean
 
 #axioms ktype.avg.test
 #axioms ktype.uniform

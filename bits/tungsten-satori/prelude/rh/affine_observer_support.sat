@@ -1,0 +1,24 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- In a chart a degree-d polynomial is read from the first
+-- d+1 coefficients of an arbitrary sequence. Restrict the
+-- comparison with zero-extended polynomials to predicates
+-- that are invariant under changing the unused tail.
+import rh.affine_section_membership
+
+-> ez.supported (d : ℕ) (F : (ℕ → σ) → Prop) : Prop :=
+  ∀ x y, (∀ i, i≤d → x i=y i) → F x → F y
+
++ ez.series_eq (J : TaylorModule σ) (r : ℕ) (x y : ℕ → σ) (d : ℕ)
+    (h : ∀ i, i≤d → x i=y i) (i n : ℕ) :
+    i+n≤d+1 → zx.series J r x i n=zx.series J r y i n
+  induction n with l n ih l
+  · rw [bz.nil,bz.nil]
+  rw [succ_eq_add_one.nat,bz.next,bz.next,ih (by omega)]
+  unfold zx.term;rw [h (i+n) (by omega)]
+
++ ez.support (J : TaylorModule σ) (H : α → ℝ → σ → Prop) (n : ℕ) (X : ℕ → α)
+    (c : ℝ) (L : ℕ → ℕ) (d : ℕ) : ez.supported d (bz.gamma J H n X c L d)
+  intro x y e g s l i u
+  have w : zx.jet J s x d i=zx.jet J s y d i
+    exact ez.series_eq J s x y d e i (d+1-i) (by omega)
+  rw [←w];exact g s l i u

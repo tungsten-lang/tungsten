@@ -1,0 +1,50 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The two complex embeddings have the same absolute value.
+import rh.gaussian_integer_box
+import complex_analysis
+
+-> gi.embed (z : GaussInt) : ℂ := complex.mk (z.re:ℝ) (z.im:ℝ)
+-> gi.house (z : GaussInt) : ℝ := complex.abs (gi.embed z)
+
++ gi.house.nn (z : GaussInt) : 0≤gi.house z
+  exact complex.abs_nonneg (gi.embed z)
+
++ gi.house.add (x y : GaussInt) : gi.house (gi.add x y)≤gi.house x+gi.house y
+  have e : gi.embed (gi.add x y)=complex.add (gi.embed x) (gi.embed y)
+    unfold gi.embed gi.add;apply complex.ext <;> simp [int_cast_add.real]
+  unfold gi.house;rw [e];exact complex.abs_add_le _ _
+
++ gi.house.mul (x y : GaussInt) : gi.house (gi.mul x y)=gi.house x*gi.house y
+  have e : gi.embed (gi.mul x y)=complex.mul (gi.embed x) (gi.embed y)
+    unfold gi.embed gi.mul;apply complex.ext <;> simp [int_cast_add.real,int_cast_mul.real,int_cast_sub.real]
+  unfold gi.house;rw [e,complex.abs_mul]
+
++ gi.house.conj (x : GaussInt) : gi.house (gi.conj x)=gi.house x
+  have e : gi.embed (gi.conj x)=complex.conj (gi.embed x)
+    have n : ((-x.im:ℤ):ℝ)= -(x.im:ℝ)
+      have h := int_cast_sub.real 0 x.im;simp at h;linarith
+    unfold gi.conj gi.embed;apply complex.ext <;> (simp [n];ring)
+  unfold gi.house;rw [e,complex.abs_conj]
+
++ gi.house.sq (x : GaussInt) : gi.house x*gi.house x=(gi.norm x:ℝ)
+  unfold gi.house;rw [complex.abs_sq]
+  unfold complex.norm_sq gi.embed gi.norm;simp [int_cast_add.real,int_cast_mul.real]
+
++ gi.house.nat (n : ℕ) : gi.house (gi.nat n)=(n:ℝ)
+  have v := gi.house.sq (gi.nat n)
+  have e : gi.norm (gi.nat n)=(n:ℤ)*(n:ℤ) := by unfold gi.norm gi.nat gi.of_int;simp
+  rw [e,int_cast_mul.real] at v
+  nlinarith [gi.house.nn (gi.nat n),cast_nonneg.real n]
+
++ gi.box.small (m : ℕ) (p : 0<m) : (gi.box m).all (fun x => gi.house x≤2*(m:ℝ))
+  intro i hi
+  have a := ((div_lt_iff_lt_mul.nat i m m p).mpr hi)
+  have l := (cast_lt.real _ _).mpr a
+  have r := (cast_lt.real _ _).mpr (mod_lt.nat i m p)
+  have bound : ∀ j k : ℕ, (j:ℝ)<(m:ℝ) → (k:ℝ)<(m:ℝ) → gi.house (gi.grid j k)≤2*(m:ℝ)
+    intro j k u v
+    have h := gi.house.sq (gi.grid j k)
+    have t : ∀ n : ℕ, ((n:ℤ):ℝ)=(n:ℝ) := by intro n;rfl
+    unfold gi.norm gi.grid at h;simp [int_cast_add.real,int_cast_mul.real,t] at h
+    unfold gi.grid;nlinarith [cast_nonneg.real j,cast_nonneg.real k,cast_nonneg.real m]
+  exact bound _ _ l r

@@ -1,4 +1,4 @@
-import modular.finite_step_predicates
+import rh.finite_step_predicates
 
 #axioms sx.true
 #axioms sx.and

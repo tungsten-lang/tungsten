@@ -1,4 +1,4 @@
-import modular.graded_string_support
+import cm.graded_string_support
 
 #axioms cuwa.string_block.early
 #axioms cuwa.string_block.support

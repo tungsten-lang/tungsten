@@ -1,4 +1,4 @@
-import modular.graded_middle_definite
+import frames.graded_middle_definite
 
 #axioms cuwa.middle_metric.definite
 #axioms cuwa.middle_metric.mem

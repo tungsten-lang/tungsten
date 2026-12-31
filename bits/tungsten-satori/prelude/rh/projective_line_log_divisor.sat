@@ -1,0 +1,85 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The degree-three divisor {0,1,∞} at the rational point [a:c], with b=c-a.
+-- In reduced positive coordinates the finite multiplicities are vp(p,abc).
+import fermat_descent
+import finite.field
+import rh.integer_log_radical
+import rh.truncated_place_heights
+
+-- Adjoin the real place to a finite table. Only infinity belongs to S.
+-> ratplace.table (n : ℕ) (x : ℝ) (i : ℕ) : ℝ :=
+  if i<n+1 then divisorial.at_prime n i else x
+
++ ratplace.height (n : ℕ) (pos : 0<n) (x : ℝ) :
+    places.height (n+1+1) 1 (ratplace.table n x)=log (n:ℝ)+x
+  have e : (∑ i<n+1, ratplace.table n x i)=log (n:ℝ)
+    rw [←divisorial.sum n n pos (by omega)];apply sum_below.congr
+    intro i hi;unfold ratplace.table;rw [if_pos hi]
+  unfold places.height
+  rw [sum_below_succ,e]
+  have z : ratplace.table n x (n+1)=x := by unfold ratplace.table;rw [if_neg (by omega)]
+  rw [z];field_simp
+
++ ratplace.count (n : ℕ) (pos : 0<n) (x : ℝ) :
+    places.truncated (n+1+1) 1 (fun i => n+1≤i) (ratplace.table n x) divisorial.cap=
+      log ((divisorial.rad n):ℝ)
+  unfold places.truncated places.height
+  rw [sum_below_succ,if_pos (by omega),add_zero.real]
+  have e : (∑ i<n+1, if n+1≤i then 0 else min (ratplace.table n x i) (divisorial.cap i))=log ((divisorial.rad n):ℝ)
+    rw [←divisorial.truncated n pos];apply sum_below.congr
+    intro i hi;rw [if_neg (by omega)];unfold ratplace.table;rw [if_pos hi]
+  rw [e];field_simp
+
+-> ratplace.arch (a b c : ℕ) : ℝ := log ((c:ℝ)/(a:ℝ))+log ((c:ℝ)/(b:ℝ))
+
++ ratplace.projective (a b c : ℕ) (ha : 0<a) (hb : 0<b) (eq : a+b=c) :
+    places.height (a*b*c+1+1) 1 (ratplace.table (a*b*c) (ratplace.arch a b c))=3*log (c:ℝ) ∧
+    places.truncated (a*b*c+1+1) 1 (fun i => a*b*c+1≤i) (ratplace.table (a*b*c) (ratplace.arch a b c)) divisorial.cap=log ((divisorial.rad (a*b*c)):ℝ)
+  have c0 : 0<c := by omega
+  have ab := mul_pos.nat a b ha hb
+  have pos := mul_pos.nat _ _ ab c0
+  refine ⟨?_,ratplace.count _ pos _⟩
+  have x := (cast_pos.real a).mpr ha
+  have y := (cast_pos.real b).mpr hb
+  have z := (cast_pos.real c).mpr c0
+  rw [ratplace.height _ pos,cast_mul.real,log_mul _ _ ((cast_pos.real _).mpr ab) z,cast_mul.real,log_mul _ _ x y]
+  unfold ratplace.arch;rw [log_div _ _ z x,log_div _ _ z y];ring
+
+-- Positive orders at 0, 1 and infinity for x=a/c and 1-x=b/c.
+-- Natural subtraction implements the positive part.
+-> ratplace.orders (a b c p : ℕ) : ℕ :=
+  (vp p a-vp p c)+(vp p b-vp p c)+(vp p c-vp p a)
+
++ ratplace.reduced (a b c : ℕ) (ha : 0<a) (hb : 0<b) (eq : a+b=c)
+    (cop : nat.coprime_primes a b) (p : ℕ) (hp : prime p) :
+    ratplace.orders a b c p=vp p (a*b*c)
+  have pr := prime.to_is_prime_nat p hp
+  have high := pr.1
+  have hc : 0<c := by omega
+  rw [vp.mul p (a*b) c pr (mul_pos.nat _ _ ha hb) hc,vp.mul p a b pr ha hb]
+  unfold ratplace.orders
+  by_cases hit : p∣c
+  · have x : ¬(p∣a)
+      intro t;have u := dvd.sub_nat p c a (by omega) (by omega) hit t
+      have e : c-a=b := by omega
+      rw [e] at u;exact cop p pr ⟨t,u⟩
+    have y : ¬(p∣b)
+      intro t;have u := dvd.sub_nat p c b (by omega) (by omega) hit t
+      have e : c-b=a := by omega
+      rw [e] at u;exact cop p pr ⟨u,t⟩
+    rw [vp.eq_zero_of_not_dvd p a high ha x,vp.eq_zero_of_not_dvd p b high hb y];omega
+  rw [vp.eq_zero_of_not_dvd p c high hc hit];omega
+
+-> ratplace.local (a b c i : ℕ) : ℝ :=
+  if i<a*b*c+1 then (if prime i then ((ratplace.orders a b c i):ℝ)*log (i:ℝ) else 0)
+  else ratplace.arch a b c
+
++ ratplace.formula (a b c : ℕ) (ha : 0<a) (hb : 0<b) (eq : a+b=c) (cop : nat.coprime_primes a b) :
+    places.height (a*b*c+1+1) 1 (ratplace.local a b c)=3*log (c:ℝ) ∧
+    places.truncated (a*b*c+1+1) 1 (fun i => a*b*c+1≤i) (ratplace.local a b c) divisorial.cap=log ((divisorial.rad (a*b*c)):ℝ)
+  have e : ratplace.local a b c=ratplace.table (a*b*c) (ratplace.arch a b c)
+    funext i;unfold ratplace.local ratplace.table divisorial.at_prime
+    by_cases hp : prime i
+    · rw [ratplace.reduced a b c ha hb eq cop i hp]
+    simp [hp]
+  rw [e];exact ratplace.projective a b c ha hb eq

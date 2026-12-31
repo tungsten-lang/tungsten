@@ -1,0 +1,44 @@
+-- Recover the common block estimate with coordinates
+-- adapted to the lattice at the level prime.
+import cm.finite_frame_row_scaling
+import frames.graded_chart_flat_bound
+
++ cuwa.chart_lifts.frame_solution (d N n b k h : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (len : n=b+(2*k+1)) (H A U B : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H) (iso : cmat.is_unitary n H A)
+    (nz : cmat.det (b+1) U≠complex.zero) (fr : cmat.coordinate_frame (cm_field d N) b h B)
+    (link : ∀ j<h, ∃ y, cuwa.rotate b (cuwa.matrix_graph (cm_field d N) (b+1) U) (cuwa.flat b (cmat.col B j)) (cuwa.flat b y))
+    (X J C : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : fher.class_frame d N b X) (proj : cuwa.head_projection n b k X J)
+    (lifts : cuwa.chart_lifts (cm_field d N) n b k h A U J (frame_ring.prod h (fun _ => cuwa.flat_cols b B) C))
+    (v : ℝ) (c : fher.frame (cm_field d N) h h C) (vol : clmn.frame_index (cm_field d N) h C v) :
+    cuwa.frame_solution (cm_field d N) b k h X B (cuwa.frame_product n b H A) (cuwa.frame_values n b H A B) C v
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨Y,rep,good⟩ := cuwa.chart_lifts.flat_columns _ _ n b k h nf len H A U B herm pair iso nz link X J C proj lifts
+  have map := x h B fr
+  have m := fher.rep.mul _ _ b h h nf _ C map.rep c.rep
+  refine ⟨c,vol,?_,?_⟩
+  · intro i hi j hj; apply frame_ring.entry.of_rep _ _ (m i hi j hj)
+    intro w fw; exact (good w fw j hj).1 i hi
+  refine ⟨fun w t j => complex.mul (complex.neg complex.one) (Y w (b+t) j),?_,?_⟩
+  · intro i hi j hj
+    have a : frame_ring.entry (cm_field d N) (fun w => Y w (b+i) j)
+      apply frame_ring.entry.of_rep _ _ (rep (b+i) (by omega) j hj)
+      intro w fw; exact (good w fw j hj).2.1 i hi
+    exact frame_ring.entry.mul _ F _ _ (frame_ring.minus_one _ F) a
+  intro w fw i hi j hj
+  exact (good w fw j hj).2.2 i hi
+
++ cuwa.chart_lattice.frame_flat_bound (d N L n b k h : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (len : n=b+(2*k+1)) (H A U B : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H)
+    (pair : cuwa.paired_flag n b k H) (iso : cmat.is_unitary n H A)
+    (u : fgl.isometry (cm_field d N) (b+1) (cuwa.middle_metric b (complex.of_real (L:ℝ))) U)
+    (fr : cmat.coordinate_frame (cm_field d N) b h B)
+    (link : ∀ j<h, ∃ y, cuwa.rotate b (cuwa.matrix_graph (cm_field d N) (b+1) U) (cuwa.flat b (cmat.col B j)) (cuwa.flat b y))
+    (X J : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : fher.class_frame d N b X) (proj : cuwa.head_projection n b k X J)
+    (D i t : ℝ) (idx : cuwa.value_index d N b k h X B (cuwa.frame_product n b H A) (cuwa.frame_values n b H A B) D i)
+    (lat : cuwa.chart_lattice d N L n b k h A U (cuwa.flat_cols b B) J t) :
+    (D*i)^2≤t
+  obtain ⟨C,v,c,vol,lifts,e⟩ := lat
+  have sol := cuwa.chart_lifts.frame_solution d N n b k h ok F len H A U B herm pair iso u.1.2 fr link X J C x proj lifts v c vol
+  rw [←e,cuwa.flat_cols.volume d N L b h F.field U B u v]
+  exact idx.2.2 C v sol

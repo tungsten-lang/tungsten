@@ -1,4 +1,4 @@
-import modular.affine_relative_cover
+import rh.affine_relative_cover
 
 #axioms jz.cover
 #axioms jz.relative

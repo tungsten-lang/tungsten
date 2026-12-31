@@ -1,4 +1,4 @@
-import modular.classical_rh_from_profiles
+import rh.classical_rh_from_profiles
 
 #axioms fm.layers
 #axioms gi.rh_of_profiles

@@ -1,4 +1,4 @@
-import modular.gram_weighted_trace
+import frames.gram_weighted_trace
 
 #axioms sgrid.weighted
 #axioms sgrid.weighted.operator

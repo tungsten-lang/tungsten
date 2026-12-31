@@ -1,4 +1,4 @@
-import modular.primitive_frame_witt
+import cm.primitive_frame_witt
 
 #axioms frame_reflect.dot_bar
 #axioms frame_reflect.row_sub

@@ -1,4 +1,4 @@
-import modular.mellin_partial_atom
+import rh.mellin_partial_atom
 
 #axioms mellin.bump.continuous
 #axioms mellin.atom.integrable

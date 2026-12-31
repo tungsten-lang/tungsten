@@ -1,0 +1,27 @@
+-- A full archimedean tuple, with one lattice correction per
+-- coordinate shared by all places, can be reduced one grade further.
+import cm.cm_archimedean_correction
+import cm.cm_kernel_gauge_points
+
++ cuwa.reduced.arch_step (p N M n c t : ℕ) (d : ℕ → ℕ) (H L : Mat n n) (U : ℕ → Mat n n)
+    (ok : ctp.field_ok p N) (pos : 1≤M) (dual : cuwa.duality n c d H L)
+    (u : ∀ s<euler_totient N, cuwa.unipotent n d (U s) ∧ cmat.is_unitary n H (U s))
+    (b : ∀ s<euler_totient N, cuwa.reduced n c t d H (fun z => complex.abs z≤(M : ℝ)*ctp.round_radius p N) (U s)) :
+    ∃ A, cmat.entries_in (cuwa.multiple (cm_field p N) M) n A ∧
+      ∀ s<euler_totient N, let B := cuwa.slice (c+(t+1)) d (ckgp.emb_fam p N A s) in
+      cuwa.reduced n c (t+1) d H (fun z => complex.abs z≤(M : ℝ)*ctp.round_radius p N) (cmat.mul n (U s) (cuwa.point n c d L B B))
+  set A := fun i j => ctp.adjust p N M (fun s => cuwa.parameter n H (U s) i j) with hA
+  have corr : ∀ i j, cuwa.multiple (cm_field p N) M (A i j) ∧
+      ∀ s<euler_totient N, complex.abs (complex.add (cuwa.parameter n H (U s) i j) (ckgp.emb_fam p N A s i j))≤(M : ℝ)*ctp.round_radius p N
+    intro i j; unfold ckgp.emb_fam;rw [hA]
+    exact ctp.adjust.spec p N M ok pos (fun s => cuwa.parameter n H (U s) i j)
+  refine ⟨A,by intro i hi j hj; exact (corr i j).1,?_⟩
+  intro s hs i hi j hj low
+  have pr : 0<t+1 := by omega
+  rw [cuwa.parameter.shift n c (t+1) d H L (U s) (ckgp.emb_fam p N A s) pr dual (u s hs).1 i j hi hj low,cuwa.cut.slice c (t+1) d (ckgp.emb_fam p N A s) pr i j]
+  by_cases e : d i+d j=c+(t+1)
+  · rw [if_pos e]
+    have skew := cuwa.parameter.skew n d H (U s) dual.herm (u s hs).1 (u s hs).2 i j hi hj
+    exact cuwa.skew_half.bound _ _ _ _ _ skew ((corr i j).2 s hs) ((corr j i).2 s hs)
+  rw [if_neg e,complex.mul_zero,complex.add_zero]
+  exact b s hs i hi j hj (by omega)

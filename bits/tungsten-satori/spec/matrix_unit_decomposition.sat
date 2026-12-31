@@ -1,4 +1,4 @@
-import modular.matrix_unit_decomposition
+import cm.matrix_unit_decomposition
 
 #axioms cmat.combination.null
 #axioms pair_diff.linear.zero

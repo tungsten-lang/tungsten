@@ -1,4 +1,4 @@
-import modular.common_matrix_mean
+import frames.common_matrix_mean
 
 #axioms ltest.matrix.frob_avg
 #axioms ltest.matrix.common_tail

@@ -1,0 +1,14 @@
+-- The Petersson metric of the mixed Schur class space uses the Cartan weight of the two input factors.
+import cm.stabilizer_frame
+import cm.schur_letter_action
+
+-> ClassValueFrame.mixed_weyl (classes : ℕ) (aut : ℕ → ℕ) (f : ℕ) (n : ℕ → ℕ) (kp km : ℕ → ℕ → ℕ) : ClassValueFrame :=
+  ClassValueFrame.weyl classes aut f n (fun t i => kp t i+schur.dual_weight (n t) (km t) i)
+
++ ClassValueFrame.mixed_weyl_cartan (classes : ℕ) (aut : ℕ → ℕ) (f : ℕ) (N m n : ℕ → ℕ) (kp km : ℕ → ℕ → ℕ) (K M : ℕ → ℕ → ℂ)
+    (pos : ∀ c<classes, 0<aut c) :
+    let W := ClassValueFrame.mixed_weyl classes aut f n kp km in let C := schur.theta_cartan f N m n kp km K M in
+    W.classes=classes ∧ W.aut=aut ∧ W.fiber=C.weight ∧ cmat.is_pd (W.classes*W.fiber) W.space.metric
+  exact ⟨rfl,rfl,rfl,ClassValueFrame.weyl_pd classes aut pos f n (fun t i => kp t i+schur.dual_weight (n t) (km t) i)⟩
+
+#axioms ClassValueFrame.mixed_weyl_cartan

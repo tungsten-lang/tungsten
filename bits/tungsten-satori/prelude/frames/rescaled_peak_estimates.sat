@@ -1,0 +1,49 @@
+-- Pull the comparison back to the original packing, then scale the mean.
+import frames.peak_quadrature_mass
+import frames.rescaled_window_rules
+
++ packing.rescaled.minorant (C A D : α → Prop) (E : ℕ → α → α → Prop)
+    (S : ℕ → AmpRule α) (pack : packing.rescaled C A D E S)
+    (M : ℝ) (mass : ∀ t, (S t).mass D≤M)
+    (F : α → ℂ) (K : ℝ) (p : 0<K) (b : ∀ u, C u → complex.abs (F u)≤K)
+    (w X : α → ℝ) (le : ∀ u, C u → 0≤w u*X u ∧ w u*X u≤complex.re (F u)) :
+    complex.re (ltest.mean (fun t => csum (S t).size
+      (fun j => complex.mul ((S t).density w j) (complex.of_real (X ((S t).point j))))))≤
+    complex.re (ltest.mean (fun t => (S t).sum F))
+  have eq : ∀ t, csum (S t).size (fun j => complex.mul ((S t).density w j) (complex.of_real (X ((S t).point j))))=
+      (S t).sum (fun u => complex.of_real (w u*X u))
+    intro t; exact AmpRule.density.sum (S t) w X
+  obtain ⟨R,c,cp,h,e⟩ := pack
+  have vol : ∀ t, (R t).mass D≤M/c
+    intro t; have a := mass t; rw [e,AmpRule.rescale.mass] at a
+    apply (le_div_iff.real _ _ _ cp).mpr; rw [mul_comm.real]; exact a
+  have l := packing.windowed.minorant C A D E R h (M/c) vol F K p b w X le
+  have u : ∀ t, csum (R t).size (fun j => complex.mul ((R t).density w j) (complex.of_real (X ((R t).point j))))=
+      (R t).sum (fun y => complex.of_real (w y*X y))
+    intro t; exact AmpRule.density.sum (R t) w X
+  simp only [u] at l
+  simp only [eq]
+  rw [e]; simp only [AmpRule.rescale.sum]
+  have lin : ltest.linear ltest.mean := ltest.mean.spec.1
+  rw [ltest.scale ltest.mean lin,ltest.scale ltest.mean lin]
+  simp only [complex.mul_re,complex.of_real_re,complex.of_real_im]
+  nlinarith
+
+
++ packing.rescaled.peak (C A D : α → Prop) (E : ℕ → α → α → Prop)
+    (S : ℕ → AmpRule α) (pack : packing.rescaled C A D E S)
+    (M : ℝ) (mass : ∀ t, (S t).mass D≤M)
+    (m : ℕ) (W : α → ℕ → ℂ) (w : α → ℝ) (range : ∀ x, 0≤w x ∧ w x≤1)
+    (test : ∀ j<m, packing.bounded_test (fun x => C x ∧ D x) E (fun x => W x j))
+    (P : α → Prop) (on : ∀ x, P x → w x=1) (B : ℝ) (bp : 0<B)
+    (hit : ∀ x, P x → (m : ℝ)≤B*l2.energy m (W x))
+    (Z : ℝ) (big : ∃ n, ∀ t, n≤t → B*Z≤(S t).mass P) :
+    (m : ℝ)*Z≤complex.re (ltest.mean (fun t => (S t).energy m W w))
+  obtain ⟨K,p,b⟩ := packing.bounded_test.energy (fun x => C x ∧ D x) E m W test
+  have bound : ∀ t, complex.abs ((S t).energy m W w)≤M*K
+    intro t; exact AmpRule.energy.bound (S t) C D (packing.rescaled.positive C A D E S pack t) m W w range K p b M (mass t)
+  apply ltest.mean.lower_eventual _ (M*K) bound
+  intro ε e; obtain ⟨n,h⟩ := big; refine ⟨n,?_⟩
+  intro t ht
+  have le := AmpRule.energy.peak (S t) _ (packing.rescaled.positive C A D E S pack t) m W w (fun x => (range x).1) P on B bp hit Z (h t ht)
+  linarith

@@ -1,4 +1,4 @@
-import modular.integer_lattice_translation
+import rh.integer_lattice_translation
 
 #axioms bx.total
 #axioms bx.invariant

@@ -1,0 +1,39 @@
+-- The strengthened discriminant estimate when both
+-- marked readings occur and their difference is divisible.
+import frames.graded_divided_minor
+import frames.graded_marked_discriminant
+
++ cuwa.divided_rows.squeeze (x a b c v : ℝ) (nn : 0≤x) (fin : x≤a*v) (arch : a^2≤b*c) :
+    x^2≤b*(c*v^2)
+  have h := mul_le_mul_of_nonneg_right.real _ _ (v^2) arch (by nlinarith)
+  have sq := mul_self_le_mul_self.real x (a*v) nn fin
+  rw [pow_two.real,pow_two.real] at h; simp only [pow_two.real]; linarith
+
++ cuwa.divided_lattice.bound (N0 d s L b Q : ℕ) (par : cm_params N0 d) (pos : 1≤Q)
+    (U W : ℕ → ℕ → ℂ) (u : fgl.isometry (cm_field d (cm_N1 N0 s)) (b+1)
+      (cuwa.middle_metric b (complex.of_real (L:ℝ))) U)
+    (w : cmat.coordinate_frame (cm_field d (cm_N1 N0 s)) (b+1) 2 W)
+    (inj : cmat.inj_cols 2 2 (cuwa.marked_matrix b (ccm_box.den L) U W))
+    (t : ℝ) (a : cuwa.divided_lattice d (cm_N1 N0 s) L b 2 Q U W t) :
+    let N := cm_N1 N0 s in
+    ((Q:ℝ)^(2*euler_totient N))^2≤ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) (cuwa.marked_det b 2 (complex.of_real (L:ℝ)) U)*t
+  have ok := ctf.field_ok_of_params N0 d s par
+  have lat := cm_field.ccm_lattice_basis _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have reg : cmat.gl_over (cm_field d (cm_N1 N0 s)) 2 (cuwa.marked_matrix b (ccm_box.den L) U W)
+    exact ⟨cuwa.marked_matrix.mem _ lat.nf.1 b 2 _ (csubfield.of_nat_mem _ lat.nf.1 L) U W u.1 w,cmat.inj_cols.det 2 _ inj⟩
+  obtain ⟨C,v,c,idx,int,disc⟩ := a
+  unfold cuwa.marked_matrix at reg
+  have low := clmn.frame_index.divided N0 d s Q par pos (cmat.mul (b+1) (cuwa.marked_rows b (ccm_box.den L) U) W) reg C v c idx int
+  have full : (2:ℕ)=2 → (fun i : ℕ => i)=(fun i : ℕ => i) := by intro eq; rfl
+  have cols := cuwa.marked_cols.mem _ lat.nf.1 b 2 U u.1 (fun i => i)
+  have pd : ∀ i<cm_N1 N0 s, zmod.is_unit (cm_N1 N0 s) i →
+      cmat.is_psd (b+1) (cmat.map (cm_gal_aut d (cm_N1 N0 s) i) (cuwa.middle_metric b (complex.of_real (L:ℝ))))
+    intro i hi hit; exact cuwa.middle_metric.embedded b L _ (lat.cm.aut i hi hit)
+  have h := cmat.cross_gram.norm_bound _ _ _ _ lat.cm (b+1) 2 (cuwa.middle_metric b (complex.of_real (L:ℝ))) (cuwa.marked_cols b U (fun i => i)) W pd cols w.1
+  have herm := (cuwa.middle_metric.positive b (L:ℝ) (cast_nonneg.real L)).1
+  rw [cuwa.marked_cols.det b 2 (by omega) _ (complex.conj_of_real (L:ℝ)) U herm u.2 u.1.2 (fun i => i) full,cuwa.marked_cols.row b _ U W u.2 u.1.2 (fun i => i)] at h
+  rw [←disc]; unfold cuwa.link_disc_sq; rw [cuwa.chart_gram.eq _ lat.nf.1 b _ U W W u]
+  unfold ccm_box.den at low
+  have e : ∀ M, cuwa.rows (fun i => i) M=M := by intro M; funext i; funext j; unfold cuwa.rows; trivial
+  rw [e] at h; unfold cuwa.marked_matrix at h
+  exact cuwa.divided_rows.squeeze _ _ _ _ v (pow_nonneg.real (Q:ℝ) (2*euler_totient (cm_N1 N0 s)) (cast_nonneg.real Q)) low h

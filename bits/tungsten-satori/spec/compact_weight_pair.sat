@@ -1,4 +1,4 @@
-import modular.compact_weight_pair
+import cm.compact_weight_pair
 
 #axioms pair_diff.matrix.left_weight
 #axioms pair_diff.matrix.right_weight

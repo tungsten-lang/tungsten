@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Use two logarithm tangents, one for each cell of the
+-- partition. Empty cells require no positivity assumption.
+import rh.finite_entropy_cover
+
+-> vx.event (P : α → Prop) (x y : α) : ℝ := draw.ind (P x ↔ P y)
+
++ vx.cell (D : FiniteDraw α) (P : α → Prop) (x : α) :
+    (P x → vx.event P x=(fun y => draw.ind (P y))) ∧
+    (¬P x → vx.event P x=(fun y => draw.ind (¬P y)))
+  constructor
+  · intro h;funext y;have z : (P x ↔ P y) ↔ P y := by constructor;intro a;exact a.mp h;intro v;constructor <;> intro _ <;> assumption
+    unfold vx.event;rw [z]
+  intro h;funext y;have z : (P x ↔ P y) ↔ ¬P y
+    constructor
+    · intro a b;exact h (a.mpr b)
+    intro a;constructor
+    · intro b;exfalso;exact h b
+    intro b;exfalso;exact a b
+  unfold vx.event;rw [z]
+
++ vx.tangent (D : FiniteDraw α) (P : α → Prop) (i : ℕ) (hi : i<D.size)
+    (w : ℝ) (hw : 0<w) :
+    log ((D.size:ℝ)/D.total (vx.event P (D.run i)))≤
+      draw.ind (P (D.run i))*log w+
+      ((D.size:ℝ)/w)*(draw.ind (P (D.run i))*(1/D.total (vx.event P (D.run i))))+
+      (D.size:ℝ)*(draw.ind (¬P (D.run i))*(1/D.total (vx.event P (D.run i))))-1
+  have p := (cast_pos.real D.size).mpr (by omega)
+  have q : 0<D.total (vx.event P (D.run i)) :=
+    draw.single_pos D (fun y => P (D.run i) ↔ P y) i hi (by constructor <;> intro a <;> exact a)
+  by_cases h : P (D.run i)
+  · have a : draw.ind (P (D.run i))=1 := by unfold draw.ind;rw [if_pos h]
+    have b : draw.ind (¬P (D.run i))=0 := by unfold draw.ind;rw [if_neg (by intro l;exact l h)]
+    rw [a,b];linarith [draw.log_tangent _ _ _ p hw q]
+  have a : draw.ind (P (D.run i))=0 := by unfold draw.ind;rw [if_neg h]
+  have b : draw.ind (¬P (D.run i))=1 := by unfold draw.ind;rw [if_pos h]
+  have l := draw.log_tangent _ 1 _ p (by linarith) q
+  have d : (D.size:ℝ)/1=(D.size:ℝ) := by field_simp <;> ring
+  rw [log_one,d] at l;rw [a,b];linarith

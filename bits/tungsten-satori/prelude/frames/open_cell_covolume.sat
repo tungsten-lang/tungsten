@@ -1,0 +1,102 @@
+-- Square the unipotent covolume before distributing the frame Jacobian.
+import frames.weyl_density_bound
+import frames.open_cell_density
+
+-> bframe.log_covolume_sq (b k G n R : ℝ) : ℝ :=
+  (4*(k*(b+k))+2*k)*G+2*(k*(b+k))*(R-log 2)+k*R-2*b*n
+
+-> bframe.log_arch_factor (b k : ℝ) : ℝ :=
+  2*k*log 2+(2*(k*(b+k))+3*k+1)*log pi
+
++ bframe.log_covolume_sq.margin (b m k L G n R w : ℝ)
+    (big : 1000≤L) (size : m=2*k+2) (kn : 0≤k) (room : m≤b)
+    (gp : 0≤G) (rd : log 2+log pi≤R) (small : R≤L/32) :
+    bframe.log_arch_factor b k+(b*L/16-b*m*w)+b*L/16-bframe.log_covolume_sq b k G n R+2*k*b*G≤
+      b*(n-(m-1)*(G+R-(log 2+log pi))+L/4-m*w)+b*G+b*n
+  have t := log_le_sub_one 2 (by linarith)
+  have p := log_le_sub_one pi pi_pos
+  have l := log_nonneg 2 (by linarith)
+  have q := log_nonneg pi (by linarith [pi_bounds.1])
+  have a : 0≤b := by linarith
+  have s := mul_le_mul_of_nonneg_left.real _ _ b small a
+  have r := mul_le_mul_of_nonneg_left.real _ _ b big a
+  have x := mul_nonneg.real _ _ kn gp
+  have y := mul_nonneg.real _ _ (mul_nonneg.real _ _ kn kn) gp
+  have Rn : 0≤R-(log 2+log pi) := by linarith
+  have z := mul_nonneg.real _ _ (mul_nonneg.real _ _ kn kn) Rn
+  have u := mul_nonneg.real _ _ kn (le_trans.real 0 (log 2+log pi) R (by linarith) rd)
+  have v := mul_nonneg.real b (log 2+log pi) a (by linarith)
+  have h := mul_le_mul_of_nonneg_left.real _ _ k t kn
+  have j := mul_le_mul_of_nonneg_left.real _ _ k p kn
+  have e := mul_le_mul_of_nonneg_left.real _ _ k (le_of_lt.real _ _ pi_lt_four) kn
+  unfold bframe.log_arch_factor bframe.log_covolume_sq
+  rw [size];linarith [pi_lt_four]
+
++ bframe.arch_factor.exp (d k b : ℕ) (bp : b=d+1) :
+    bframe.arch_factor d k=exp (bframe.log_arch_factor (b:ℝ) (k:ℝ))
+  have t := exp_nat_mul (log 2) (2*k)
+  have p := exp_nat_mul (log pi) (2*(k*(d+1+k))+3*k+1)
+  rw [exp_log 2 (by linarith),cast_mul.real] at t
+  rw [exp_log pi pi_pos] at p
+  simp only [cast_mul.real,cast_add.real,cast_one.real] at p
+  norm_num at t p
+  unfold bframe.arch_factor bframe.log_arch_factor
+  rw [bp,cast_add.real,cast_one.real,exp_add,t,p]
+
++ bframe.log_covolume_sq.cost (b d k m : ℕ) (g N R L : ℝ) (w : ℕ → ℝ) (i : ℕ)
+    (big : 1000≤L) (bp : b=d+1) (size : m=2*k+2) (room : m≤b)
+    (gp : 1≤g) (np : 0<N) (rd : 2*pi≤R) (small : log R≤L/32) :
+    bframe.arch_factor d k*exp ((b:ℝ)*L/16-(b:ℝ)*(m:ℝ)*w i)*exp ((b:ℝ)*L/16)*
+      exp (-bframe.log_covolume_sq (b:ℝ) (k:ℝ) (log g) (log N) (log R))*(g^(k*b))^2≤
+      cuwa.nominal_factor b m L (log (g*R/(2*pi))) (log N) w i*g^b*N^b
+  have rp : 0<R := by linarith [pi_pos]
+  have t := (log_le_log (2*pi) R (by linarith [pi_pos]) rp).mpr rd
+  rw [log_mul 2 pi (by linarith) pi_pos] at t
+  have sz : (m:ℝ)=2*(k:ℝ)+2
+    rw [size,cast_add.real,cast_mul.real];norm_num
+  have c := bframe.log_covolume_sq.margin (b:ℝ) (m:ℝ) (k:ℝ) L (log g) (log N) (log R) (w i) big sz (cast_nonneg.real k) ((cast_le.real _ _).mpr room) (log_nonneg g gp) t small
+  have gh : 0<g := by linarith
+  have h := exp_nat_mul (log g) b
+  have u := exp_nat_mul (log N) b
+  have v := exp_nat_mul (log g) (k*b*2)
+  rw [exp_log g gh] at h v;rw [exp_log N np] at u
+  rw [cast_mul.real,cast_mul.real,pow_mul.real g (k*b) 2] at v
+  norm_num at v
+  unfold cuwa.nominal_factor
+  rw [log_div _ _ (mul_pos.real g R gh rp) (by linarith [pi_pos]),log_mul g R gh rp,log_mul 2 pi (by linarith) pi_pos]
+  rw [bframe.arch_factor.exp d k b bp,←h,←u,←v]
+  simp only [←exp_add]
+  apply (exp_le_exp _ _).mpr;linarith
+-- The local prefactor is dimension squared divided by the degree,
+-- open-cell constant and squared covolume.
+-> bframe.inverse_covolume_sq (b k : ℕ) (g N R W : ℝ) : ℝ :=
+  W^2*exp (-bframe.log_covolume_sq (b:ℝ) (k:ℝ) (log g) (log N) (log R))
+
+-> bframe.open_factor (b k : ℕ) (g N R W C : ℝ) (a : ℕ) : ℝ :=
+  (a:ℝ)^2*(1/C)*bframe.inverse_covolume_sq b k g N R W
+
++ bframe.open_factor.bound (b d k m : ℕ) (g N R L : ℝ) (w : ℕ → ℝ) (i : ℕ)
+    (big : 1000≤L) (bp : b=d+1) (size : m=2*k+2) (room : m≤b)
+    (gp : 1≤g) (np : 0<N) (rd : 2*pi≤R) (small : log R≤L/32)
+    (F : ℕ → ℝ) (a : ℕ → ℕ) (W C : ℝ)
+    (frame : W^2≤((real_prod (m/2) F)^2)^(b+1)*exp ((b:ℝ)*L/16))
+    (pos : 0<C) (density : 1/C≤bframe.arch_factor d k*exp ((b:ℝ)*L/16-(b:ℝ)*(m:ℝ)*w i)) :
+    0≤bframe.open_factor b k g N R W C (a i) ∧
+    bframe.open_factor b k g N R W C (a i)≤
+      (a i:ℝ)^2*cuwa.nominal_factor b m L (log (g*R/(2*pi))) (log N) w i*g^b*N^b*
+      ((real_prod (m/2) F)^2)^(b+1)/(g^(k*b))^2
+  have t := bframe.log_covolume_sq.cost b d k m g N R L w i big bp size room gp np rd small
+  have n : 0≤(a i:ℝ)^2 := by nlinarith
+  have f := pow_nonneg.real ((real_prod (m/2) F)^2) (b+1) (by nlinarith)
+  have s : 0≤W^2 := by nlinarith
+  have p := one_div_pos.real _ pos
+  have v := exp_nonneg (-bframe.log_covolume_sq (b:ℝ) (k:ℝ) (log g) (log N) (log R))
+  unfold bframe.open_factor bframe.inverse_covolume_sq
+  constructor
+  · exact mul_nonneg.real _ _ (mul_nonneg.real _ _ n (le_of_lt.real _ _ p)) (mul_nonneg.real _ _ s v)
+  have z := pow_pos.real _ 2 (pow_pos.real g (k*b) (by linarith))
+  apply (le_div_iff.real _ _ _ z).mpr
+  have h := mul_le_mul.real _ _ _ _ density frame s (by linarith)
+  have y := mul_le_mul_of_nonneg_right.real _ _ _ h (mul_nonneg.real _ _ (mul_nonneg.real _ _ n v) (le_of_lt.real _ _ z))
+  have r := mul_le_mul_of_nonneg_left.real _ _ _ t (mul_nonneg.real _ _ n f)
+  linarith

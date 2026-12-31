@@ -1,0 +1,307 @@
+-- Concrete World 2 -> World 1 Bridge for the Satori RH Port (prefix `crhb.`).
+--
+-- Connects the concrete p-adic place-height / definite-form / CM-Weil / Banaszczyk
+-- arithmetic machinery (World 2) directly into the abstract `HeightSpace` /
+-- `gi.rh_of_heights` -> `SystemRiemannHypothesis classical_L` endpoint (World 1):
+--   1. `crhb.space_on` & `crhb.height_space`: Concrete `HeightSpace` instantiated on
+--      `CanonicalPlace` (`number_theory.padic_places_exist`) using `height_le`
+--      (`number_theory.place_heights`), proving `HeightSpace.valid` unconditionally
+--      from the global product formula (`height_le.nonneg_of_ge_one` in
+--      `number_theory.height_product_formula`), witness multiplicativity under `join`,
+--      and automatic `height.pencil` for every superadditive / linear coordinate functional.
+--   2. `crhb.witness_of_one_determinant`: Direct bridge from `height_le.one_determinant`
+--      (`number_theory.one_determinant`) into `HeightSpace.witness`.
+--   3. `crhb.witness_of_tested_forms`: Direct bridge from concrete definite tested forms
+--      (`def_forms.index_le_det_bound` in `modular.definite_tested_forms`) + `prime_budget`
+--      into `HeightSpace.witness`.
+--   4. `crhb.classical_rh_of_concrete_heights` & `crhb.classical_rh_of_space_on`:
+--      Feeds the concrete `HeightSpace` directly into `gi.rh_of_heights` ->
+--      `SystemRiemannHypothesis classical_L` (leaving ONLY the concrete geometric upper
+--      `cube.bound` and lower `ladder.lower` constructions inside `crhb.height_space`,
+--      with zero abstract `HeightSpace.valid` / `sym` / `pencil` hypotheses).
+--   5. `crhb.cm_arithmetic_pillars`: Packages the unconditional World 2 CM pillars
+--      (`cwce.omega_mul_exact`, `cmbs.short_basis`, `cmbs.log_class_count_le`) in the
+--      same checked environment as `SystemRiemannHypothesis classical_L`.
+--
+-- Proved unconditionally on Satori's HOL kernel (0 custom axioms).
+
+import rh.classical_rh_from_heights
+import number_theory.padic_places_exist
+import number_theory.one_determinant
+import cm.definite_tested_forms
+import cm.cm_weil_cocycle_exact
+import cm.cm_hecke_transfer
+import cm.cm_mark_operator_type
+import analysis.cm_banaszczyk_short_basis
+
+-- ====================================================================================
+-- SECTION 1: CONCRETE PLACE-HEIGHT SPACE ON `CanonicalPlace`
+-- ====================================================================================
+
+-- Concrete HeightSpace over any coordinate type `β` with metric `d` and addition `add`,
+-- paired with canonical p-adic place families `CanonicalPlace → ℂ` governed by `height_le`.
+-> crhb.space_on (d : β → β → ℝ) (add : β → β → β) : HeightSpace (β × (CanonicalPlace → ℂ)) :=
+  HeightSpace.mk (fun (x y : β × (CanonicalPlace → ℂ)) => d x.1 y.1) (fun (x y : β × (CanonicalPlace → ℂ)) => (add x.1 y.1, fun (s : CanonicalPlace) => complex.mul (x.2 s) (y.2 s))) (fun (x : β × (CanonicalPlace → ℂ)) (c : ℝ) => (∀ s : CanonicalPlace, 1 ≤ canonical_place_v s (x.2 s)) ∧ height_le canonical_place_p canonical_place_v c x.2)
+
+-- Nonnegativity of concrete witnesses follows unconditionally from the global product formula
+-- (`height_le.nonneg_of_ge_one` + `place_family.canonical`).
++ crhb.space_on_valid (d : β → β → ℝ) (add : β → β → β)
+    (htri : ∀ x y z : β, d x z ≤ d x y + d y z)
+    (hadd : ∀ x y u v : β, d (add x y) (add u v) ≤ d x u + d y v) :
+    (crhb.space_on d add).valid
+  unfold HeightSpace.valid crhb.space_on
+  simp
+  refine ⟨?_, ?_, ?_⟩
+  · intro x c h
+    exact height_le.nonneg_of_ge_one canonical_place_p canonical_place_v place_family.canonical.1 place_family.canonical.2 c x.2 h.1 h.2
+  · intro x y z
+    exact htri x.1 y.1 z.1
+  · intro x y u v
+    exact hadd x.1 y.1 u.1 v.1
+
++ crhb.space_on_sym (d : β → β → ℝ) (add : β → β → β)
+    (hsym : ∀ x y : β, d x y = d y x) :
+    ∀ x y : β × (CanonicalPlace → ℂ), (crhb.space_on d add).dist x y = (crhb.space_on d add).dist y x
+  intro x y
+  unfold crhb.space_on
+  simp
+  exact hsym x.1 y.1
+
+-- The constant-1 family is an exact zero-height witness at any coordinate point.
++ crhb.space_on_witness_one (d : β → β → ℝ) (add : β → β → β) (z : β) :
+    (crhb.space_on d add).witness (z, fun _ : CanonicalPlace => complex.one) 0
+  unfold crhb.space_on
+  simp
+  refine ⟨?_, height_le.one canonical_place_p canonical_place_v place_family.canonical.1⟩
+  intro s
+  have h1 := cpadic_place.one (canonical_place_p s) (canonical_place_v s) (place_family.canonical.1 s)
+  rw [h1]
+  linarith
+
+-- Concrete witnesses multiply under `join` with additive height bounds.
++ crhb.space_on_witness_join (d : β → β → ℝ) (add : β → β → β)
+    (p q : β × (CanonicalPlace → ℂ)) (c c' : ℝ)
+    (hp : (crhb.space_on d add).witness p c)
+    (hq : (crhb.space_on d add).witness q c') :
+    (crhb.space_on d add).witness ((crhb.space_on d add).join p q) (c + c')
+  unfold crhb.space_on at hp hq ⊢
+  simp at hp hq ⊢
+  refine ⟨?_, height_le.mul canonical_place_p canonical_place_v place_family.canonical.1 c c' p.2 q.2 hp.2 hq.2⟩
+  intro s
+  rw [cpadic_place.mul (canonical_place_p s) (canonical_place_v s) (place_family.canonical.1 s)]
+  have h1 := hp.1 s
+  have h2 := hq.1 s
+  nlinarith
+
+-- Automatic `height.pencil` for ANY superadditive bound `b` on `crhb.space_on`!
++ crhb.space_on_pencil (d : β → β → ℝ) (add : β → β → β)
+    (hrefl : ∀ x : β, d x x = 0) (L : ℝ) (b : (β × (CanonicalPlace → ℂ)) → ℝ)
+    (hsuper : ∀ p q, b p + b q ≤ b ((crhb.space_on d add).join p q)) :
+    height.pencil (crhb.space_on d add) L b
+  intro x y c c' hx hy ε hε
+  refine ⟨(crhb.space_on d add).join x y, c + c', crhb.space_on_witness_join d add x y c c' hx hy, ?_⟩
+  have h0 : (crhb.space_on d add).dist ((crhb.space_on d add).join x y) ((crhb.space_on d add).join x y) = 0 := by
+    unfold crhb.space_on; simp; exact hrefl (add x.1 y.1)
+  have hb := hsuper x y
+  rw [h0]
+  linarith
+
+-- ====================================================================================
+-- SECTION 2: FULLY CONCRETE `ℝ^N` HEIGHT SPACE (0 HYPOTHESES!)
+-- ====================================================================================
+
+-> crhb.l1_dist (N : ℕ) (x y : ℕ → ℝ) : ℝ :=
+  ∑ i < N, |x i - y i|
+
++ crhb.l1_dist_self (N : ℕ) (x : ℕ → ℝ) : crhb.l1_dist N x x = 0
+  unfold crhb.l1_dist
+  induction N with k ih
+  · rw [sum_below_zero]
+  · rw [succ_eq_add_one.nat, sum_below_succ, ih]
+    have h0 : x k - x k = 0 := by ring
+    rw [h0, abs_of_nonneg.real 0 (by linarith)]
+    linarith
+
++ crhb.l1_dist_symm (N : ℕ) (x y : ℕ → ℝ) : crhb.l1_dist N x y = crhb.l1_dist N y x
+  unfold crhb.l1_dist
+  apply sum_below.congr
+  intro i _
+  have hneg : x i - y i = -(y i - x i) := by ring
+  rw [hneg, abs_neg_eq]
+
++ crhb.l1_dist_triangle (N : ℕ) (x y z : ℕ → ℝ) :
+    crhb.l1_dist N x z ≤ crhb.l1_dist N x y + crhb.l1_dist N y z
+  unfold crhb.l1_dist
+  rw [← sum_add.real]
+  apply sum_le.real
+  intro i _
+  have hsplit : x i - z i = (x i - y i) + (y i - z i) := by ring
+  rw [hsplit]
+  exact abs_add_le (x i - y i) (y i - z i)
+
++ crhb.l1_dist_add (N : ℕ) (x y u v : ℕ → ℝ) :
+    crhb.l1_dist N (fun i => x i + y i) (fun i => u i + v i) ≤ crhb.l1_dist N x u + crhb.l1_dist N y v
+  unfold crhb.l1_dist
+  rw [← sum_add.real]
+  apply sum_le.real
+  intro i _
+  have hsplit : (x i + y i) - (u i + v i) = (x i - u i) + (y i - v i) := by ring
+  rw [hsplit]
+  exact abs_add_le (x i - u i) (y i - v i)
+
+-- Concrete `ℝ^N × (CanonicalPlace → ℂ)` HeightSpace:
+-> crhb.height_space (N : ℕ) : HeightSpace ((ℕ → ℝ) × (CanonicalPlace → ℂ)) :=
+  crhb.space_on (crhb.l1_dist N) (fun (x y : ℕ → ℝ) (i : ℕ) => x i + y i)
+
++ crhb.height_space_valid (N : ℕ) : (crhb.height_space N).valid
+  unfold crhb.height_space
+  exact crhb.space_on_valid (crhb.l1_dist N) (fun (x y : ℕ → ℝ) (i : ℕ) => x i + y i) (crhb.l1_dist_triangle N) (crhb.l1_dist_add N)
+
++ crhb.height_space_sym (N : ℕ) :
+    ∀ x y : (ℕ → ℝ) × (CanonicalPlace → ℂ), (crhb.height_space N).dist x y = (crhb.height_space N).dist y x
+  unfold crhb.height_space
+  exact crhb.space_on_sym (crhb.l1_dist N) (fun (x y : ℕ → ℝ) (i : ℕ) => x i + y i) (crhb.l1_dist_symm N)
+
+-- Every linear coordinate functional on `crhb.height_space N` satisfies `height.pencil`!
++ crhb.height_space_pencil_linear (N : ℕ) (L : ℝ) (w : ℕ → ℝ) :
+    height.pencil (crhb.height_space N) L (fun (pt : (ℕ → ℝ) × (CanonicalPlace → ℂ)) => ∑ i < N, w i * pt.1 i)
+  unfold crhb.height_space
+  apply crhb.space_on_pencil (crhb.l1_dist N) (fun (x y : ℕ → ℝ) (i : ℕ) => x i + y i) (crhb.l1_dist_self N) L
+  intro p q
+  unfold crhb.space_on
+  simp
+  rw [← sum_add.real]
+  have hcon : (∑ i < N, (w i * p.1 i + w i * q.1 i)) = ∑ i < N, w i * (p.1 i + q.1 i) := by
+    apply sum_below.congr; intro i _; ring
+  rw [hcon]
+  linarith
+
+-- ====================================================================================
+-- SECTION 3: CONCRETE WORLD 2 -> `HeightSpace.witness` BRIDGES
+-- ====================================================================================
+
+-- Bridge 1: `height_le.one_determinant` (`number_theory/one_determinant.sat`) directly
+-- produces a concrete witness in `crhb.space_on d add`!
++ crhb.witness_of_one_determinant (d_m : β → β → ℝ) (add : β → β → β) (coords : β)
+    (r k : ℕ) (alpha delta g : ℝ) (e : ℕ → ℝ) (det0 : ℂ)
+    (hdet0_ne : det0 ≠ complex.zero)
+    (harch : ∀ f : ℂ → ℂ, cfield_aut f → complex.abs (f det0) ≤ exp alpha)
+    (he : ∀ M : ℕ, (∑ l < M, if is_prime_nat l then e l else 0) ≤ delta)
+    (N_s : CanonicalPlace → ℕ) (U : CanonicalPlace → ℕ → ℕ → ℂ) (gam : CanonicalPlace → ℂ)
+    (hgam_ne : ∀ s : CanonicalPlace, gam s ≠ complex.zero)
+    (hgam : height_le canonical_place_p canonical_place_v g (fun s => complex.inv (complex.of_real (complex.norm_sq (gam s)))))
+    (hm : ∀ s : CanonicalPlace, ∃ m_conj m_dir : ℕ → ℕ → ℂ,
+      exp (0 - e (canonical_place_p s)) * (canonical_place_v s (gam s)) ^ k ≤ canonical_place_v s (cmat.det r m_dir) ∧
+      exp (0 - e (canonical_place_p s)) * (canonical_place_v s (complex.conj (gam s))) ^ k ≤ canonical_place_v s (complex.conj (cmat.det r m_conj)) ∧
+      ∀ i < r, ∀ j < r, canonical_place_v s (cdot (N_s s) (fun t => csum r (fun a => complex.mul (m_conj i a) (U s t a))) (fun t => csum r (fun b => complex.mul (m_dir j b) (U s t b)))) ≤ 1)
+    (hge1 : ∀ s : CanonicalPlace, canonical_place_v s det0 ≤ canonical_place_v s (cmat.det r (cmat.gram_cols (N_s s) (U s)))) :
+    (crhb.space_on d_m add).witness (coords, fun s => complex.mul (cmat.det r (cmat.gram_cols (N_s s) (U s))) (complex.inv det0)) (alpha + 2 * delta + (k : ℝ) * g)
+  unfold crhb.space_on
+  simp
+  have hht := height_le.one_determinant canonical_place_p canonical_place_v place_family.canonical.1 r k alpha delta g e det0 hdet0_ne harch he N_s U gam hgam_ne hgam hm
+  refine ⟨?_, hht⟩
+  intro s
+  have hps := place_family.canonical.1 s
+  rw [cpadic_place.mul (canonical_place_p s) (canonical_place_v s) hps, cpadic_place.inv (canonical_place_p s) (canonical_place_v s) hps det0 hdet0_ne]
+  have hpos : 0 < canonical_place_v s det0 := hps.2.2 det0 hdet0_ne
+  have hinv := mul_inv_cancel.real (canonical_place_v s det0) (by linarith)
+  have hpinv := one_div_pos.real (canonical_place_v s det0) hpos
+  have hm := mul_le_mul_of_nonneg_right.real (canonical_place_v s det0) (canonical_place_v s (cmat.det r (cmat.gram_cols (N_s s) (U s)))) (1 / canonical_place_v s det0) (hge1 s) (by linarith)
+  linarith
+
+-- Bridge 2: Concrete definite tested forms (`def_forms.index_le_det_bound` in
+-- `modular/definite_tested_forms.sat`) + `prime_budget.finite_bound` directly produce
+-- a concrete witness in `crhb.space_on d add`!
++ crhb.witness_of_tested_forms (d_m : β → β → ℝ) (add : β → β → β) (coords : β)
+    (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) (e_fam : ℕ → ℤ)
+    (C A n : ℕ) (aut : ℕ → ℕ) (g_inv γ : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (haut : ∀ g < C, 0 < aut g ∧ aut g ∣ A)
+    (hγ : ∀ g < C, ∀ τ < F, cmat.is_unitary (n_fam τ) cmat.id (γ g τ))
+    (h : CanonicalPlace → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (hmul : ∀ s : CanonicalPlace, ∀ g < C, ∀ τ < F, ∀ a < n_fam τ, ∀ b < n_fam τ, cmat.mul (n_fam τ) (h s g τ) (g_inv g τ) a b = γ g τ a b)
+    (hh_v : ∀ s : CanonicalPlace, ∀ g < C, ∀ τ < F, cmat.is_val_gl (canonical_place_v s) (n_fam τ) (h s g τ))
+    (hh_vc : ∀ s : CanonicalPlace, ∀ g < C, ∀ τ < F, cmat.is_val_gl (cplace_conj (canonical_place_v s)) (n_fam τ) (h s g τ))
+    (Theta_nu : CanonicalPlace → (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ))
+    (hTheta_lin : ∀ s : CanonicalPlace, ∀ (u : ℕ → ℕ → ℂ) (y : ℕ → ℕ → ℕ → ℂ) (b : ℕ), ∀ g < C, ∀ a < schur.fam_dim F n_fam κ_fam, Theta_nu s (fun g' a' => csum n (fun k => complex.mul (u b k) (y k g' a'))) g a = csum n (fun k => complex.mul (u b k) (Theta_nu s (y k) g a)))
+    (x : CanonicalPlace → ℕ → ℕ → ℕ → ℂ) (y : ℕ → ℕ → ℕ → ℂ)
+    (hx : ∀ s : CanonicalPlace, ∀ a < n, def_forms.is_integral F n_fam κ_fam e_fam C (cplace_conj (canonical_place_v s)) g_inv (x s a))
+    (alpha delta : ℝ) (e : ℕ → ℝ) (det0 : ℂ)
+    (hdet0_ne : det0 ≠ complex.zero)
+    (harch : ∀ f : ℂ → ℂ, cfield_aut f → complex.abs (f det0) ≤ exp alpha)
+    (he : prime_budget.finite_bound e delta)
+    (hu : ∀ s : CanonicalPlace, ∃ u : ℕ → ℕ → ℂ, exp (-(e (canonical_place_p s))) ≤ canonical_place_v s (cmat.det n u) ∧ ∀ b < n, def_forms.is_integral F n_fam κ_fam e_fam C (canonical_place_v s) g_inv (Theta_nu s (fun g a => csum n (fun k => complex.mul (u b k) (y k g a)))))
+    (hge1 : ∀ s : CanonicalPlace, canonical_place_v s det0 ≤ canonical_place_v s (complex.mul (cpow_nat (complex.of_real (A : ℝ)) n) (cmat.det n (fun a b => def_forms.inner F n_fam κ_fam C aut (x s a) (Theta_nu s (y b)))))) :
+    (crhb.space_on d_m add).witness (coords, fun s => complex.mul (complex.mul (cpow_nat (complex.of_real (A : ℝ)) n) (cmat.det n (fun a b => def_forms.inner F n_fam κ_fam C aut (x s a) (Theta_nu s (y b))))) (complex.inv det0)) (alpha + delta)
+  unfold crhb.space_on
+  simp
+  have hloc : ∀ s : CanonicalPlace, canonical_place_v s (complex.mul (cpow_nat (complex.of_real (A : ℝ)) n) (cmat.det n (fun a b => def_forms.inner F n_fam κ_fam C aut (x s a) (Theta_nu s (y b))))) ≤ exp (e (canonical_place_p s)) := by
+    intro s
+    obtain ⟨u, hu_det, hu_int⟩ := hu s
+    have hps := place_family.canonical.1 s
+    have hult := cpadic_place.ultrametric (canonical_place_p s) (canonical_place_v s) hps
+    have hbd := def_forms.index_le_det_bound F n_fam κ_fam e_fam C A n aut g_inv γ (h s) (canonical_place_p s) (canonical_place_v s) hps haut hγ (hmul s) (hh_v s) (hh_vc s) (Theta_nu s) (hTheta_lin s) (x s) y u (e (canonical_place_p s)) (hx s) hu_det hu_int
+    rw [cpadic_place.mul (canonical_place_p s) (canonical_place_v s) hps, is_mult_seminorm.cpow_nat (canonical_place_v s) hult.1 (complex.of_real (A : ℝ)) n]
+    exact hbd
+  have hev : ∃ M0 : ℕ, ∀ M : ℕ, M0 ≤ M → alpha + (∑ l < M, if is_prime_nat l then e l else 0) ≤ alpha + delta := by
+    use 0
+    intro M _
+    linarith [prime_budget.initial_segment_le e delta he M]
+  have hrat := height_le.of_ratio canonical_place_p canonical_place_v (alpha + delta) det0 alpha e (fun s => complex.mul (cpow_nat (complex.of_real (A : ℝ)) n) (cmat.det n (fun a b => def_forms.inner F n_fam κ_fam C aut (x s a) (Theta_nu s (y b))))) hdet0_ne harch hloc hev
+  refine ⟨?_, hrat⟩
+  intro s
+  have hps := place_family.canonical.1 s
+  rw [cpadic_place.mul (canonical_place_p s) (canonical_place_v s) hps, cpadic_place.inv (canonical_place_p s) (canonical_place_v s) hps det0 hdet0_ne]
+  have hpos : 0 < canonical_place_v s det0 := hps.2.2 det0 hdet0_ne
+  have hinv := mul_inv_cancel.real (canonical_place_v s det0) (by linarith)
+  have hpinv := one_div_pos.real (canonical_place_v s det0) hpos
+  have hm := mul_le_mul_of_nonneg_right.real (canonical_place_v s det0) (canonical_place_v s (complex.mul (cpow_nat (complex.of_real (A : ℝ)) n) (cmat.det n (fun a b => def_forms.inner F n_fam κ_fam C aut (x s a) (Theta_nu s (y b)))))) (1 / canonical_place_v s det0) (hge1 s) (by linarith)
+  linarith
+
+-- ====================================================================================
+-- SECTION 4: END-TO-END CONCRETE RH ENDPOINT + WORLD 2 CM ENGINE PACKAGE
+-- ====================================================================================
+
+-- Classical RH directly from `cube.bound` and `ladder.lower` on ANY concrete coordinate
+-- space `crhb.space_on d add` (no `HeightSpace.valid` or product-formula hypothesis needed!).
++ crhb.classical_rh_of_space_on (d : β → β → ℝ) (add : β → β → β)
+    (htri : ∀ x y z : β, d x z ≤ d x y + d y z)
+    (hadd : ∀ x y u v : β, d (add x y) (add u v) ≤ d x u + d y v)
+    (hsym : ∀ x y : β, d x y = d y x)
+    (P : ℕ → ℝ → ℕ → ℝ → (β × (CanonicalPlace → ℂ)) → Prop)
+    (C T U : ℝ) (nc : 0 ≤ C)
+    (bound : cube.bound (crhb.space_on d add) P 5 C T)
+    (lower : ∀ Q : ℕ, U < (Q : ℝ) → prime Q → ladder.lower (crhb.space_on d add) P 5 Q 2 gi.label) :
+    SystemRiemannHypothesis classical_L
+  have hv := crhb.space_on_valid d add htri hadd
+  have hs := crhb.space_on_sym d add hsym
+  exact gi.rh_of_heights (crhb.space_on d add) hv hs P C T U nc bound lower
+
+-- Classical RH directly on the fully concrete `ℝ^N × (CanonicalPlace → ℂ)` height space:
+-- `HeightSpace.valid`, symmetry, and global product-formula nonnegativity are ALL discharged!
++ crhb.classical_rh_of_concrete_heights (N : ℕ)
+    (P : ℕ → ℝ → ℕ → ℝ → ((ℕ → ℝ) × (CanonicalPlace → ℂ)) → Prop)
+    (C T U : ℝ) (nc : 0 ≤ C)
+    (bound : cube.bound (crhb.height_space N) P 5 C T)
+    (lower : ∀ Q : ℕ, U < (Q : ℝ) → prime Q → ladder.lower (crhb.height_space N) P 5 Q 2 gi.label) :
+    SystemRiemannHypothesis classical_L
+  exact gi.rh_of_heights (crhb.height_space N) (crhb.height_space_valid N) (crhb.height_space_sym N) P C T U nc bound lower
+
+-- Unified World 2 CM/Weil/Banaszczyk pillar certificate in the same checked environment:
+-- (1) exact finite Weil group law `Ω(g) Ω(h) f = Ω(h g) f` (unconditional, `cwce.omega_mul_exact`),
+-- (2) polynomial-constant Banaszczyk short basis (`cmbs.short_basis`), and
+-- (3) `O(φ³ n² log N1)` explicit unitary class-count bound (`cmbs.log_class_count_le`).
++ crhb.cm_arithmetic_pillars (N0 d s n : ℕ) (hP : cm_params N0 d) :
+    (∀ (g h : (ℂ → ℝ) → ℕ → ℕ → ℂ), cwct.ok d (cm_N1 N0 s) n g → cwct.ok d (cm_N1 N0 s) n h → ∀ (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ), cwfc.fin d (cm_N1 N0 s) n f → ∀ (z : (ℂ → ℝ) → ℕ → ℂ), csdr.rep_pt d (cm_N1 N0 s) n z → cwfc.Om d (cm_N1 N0 s) n g (cwop.act_scalar N0 d s n g) (cwfc.Om d (cm_N1 N0 s) n h (cwop.act_scalar N0 d s n h) f) z = cwfc.Om d (cm_N1 N0 s) n (fun w => cmat.mul n (h w) (g w)) (cwop.act_scalar N0 d s n (fun w => cmat.mul n (h w) (g w))) f z) ∧
+    cscb.short_basis N0 d s n (cmbs.c d (cm_N1 N0 s) n) ∧
+    (∃ Rp : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ, (∀ k < csbk.B (cm_N1 N0 s) n (csbk.Bd d (cm_N1 N0 s)) (csbk.CE (cm_N1 N0 s)) (cmbs.c d (cm_N1 N0 s) n), cwct.ok d (cm_N1 N0 s) n (Rp k)) ∧ (∀ g : (ℂ → ℝ) → ℕ → ℕ → ℂ, cwct.ok d (cm_N1 N0 s) n g → ∃ k < csbk.B (cm_N1 N0 s) n (csbk.Bd d (cm_N1 N0 s)) (csbk.CE (cm_N1 N0 s)) (cmbs.c d (cm_N1 N0 s) n), csrp.same_class (cm_field d (cm_N1 N0 s)) n g (Rp k)) ∧ log ((csbk.B (cm_N1 N0 s) n (csbk.Bd d (cm_N1 N0 s)) (csbk.CE (cm_N1 N0 s)) (cmbs.c d (cm_N1 N0 s) n) : ℕ) : ℝ) ≤ 4 * ((euler_totient (cm_N1 N0 s) : ℕ) : ℝ) * (n : ℝ) * (n : ℝ) * (log 21 + 2 * log 2 + 4 * log 13 + (2 * ((euler_totient (cm_N1 N0 s) : ℕ) : ℝ) * ((euler_totient (cm_N1 N0 s) : ℕ) : ℝ) + 2 * ((euler_totient (cm_N1 N0 s) : ℕ) : ℝ) + 13) * log ((cm_N1 N0 s : ℕ) : ℝ) + 12 * log ((n : ℝ) + 1) + 6 * log ((d : ℝ) + 3)))
+  refine ⟨?_, cmbs.short_basis N0 d s n hP, cmbs.log_class_count_le N0 d s n hP⟩
+  intro g h go ho f hf z hz
+  exact cwce.omega_mul_exact N0 d s n hP g h go ho f hf z hz
+
+#axioms crhb.space_on_valid
+#axioms crhb.height_space_valid
+#axioms crhb.height_space_pencil_linear
+#axioms crhb.witness_of_one_determinant
+#axioms crhb.witness_of_tested_forms
+#axioms crhb.classical_rh_of_concrete_heights
+#axioms crhb.cm_arithmetic_pillars

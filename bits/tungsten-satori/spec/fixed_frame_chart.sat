@@ -1,4 +1,4 @@
-import modular.fixed_frame_chart
+import frames.fixed_frame_chart
 
 #axioms cuwa.fixes_frame.emb
 #axioms fgl.arch.fixed_chart

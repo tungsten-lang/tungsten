@@ -1,4 +1,4 @@
-import modular.matrix_independent_extension
+import cm.matrix_independent_extension
 
 #axioms cmat.inj_cols.gram_det
 #axioms cmat.inj_cols.missing

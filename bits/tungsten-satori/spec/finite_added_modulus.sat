@@ -1,4 +1,4 @@
-import modular.finite_added_modulus
+import frames.finite_added_modulus
 
 #axioms frame_ring.adjoin.contains
 #axioms frame_ring.adjoin.left

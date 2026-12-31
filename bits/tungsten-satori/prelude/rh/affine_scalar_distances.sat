@@ -1,0 +1,70 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The fibre comparison gives pointwise bounds for the
+-- squares of distances. Normalize at the index of the
+-- flags before passing to the filter.
+import rh.cone_scalar_contraction
+import rh.affine_projected_tables
+
+structure ScalarFibre α τ δ :=
+  (D : ℕ → WeightedSteps τ → α)
+  (Z : StepLimit τ δ)
+
+-> lz.core (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (A : ScalarFibre α τ δ) : Prop :=
+  iz.model P E r ∧ hz.modular E ∧ 2≤p ∧ tx.space U.U ∧ tx.space U.B ∧
+  kz.complete U.U ∧ lz.ultra A.Z.F ∧ jz.tail A.Z.F ∧ jz.pairings P E p A.Z U ∧
+  kz.metric P E r p U.U A.D ∧ kz.domain P E A.Z
+
+-> lz.rep (P : JetGeometry σ η) (E : SectionFamily τ η) (A : ScalarFibre α τ δ)
+    (x : δ) (W : ℕ → WeightedSteps τ) : Prop := jz.valid P E W ∧ A.Z.rep W x
+
++ lz.bound (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (A : ScalarFibre α τ δ) (z : lz.core P E r p U A)
+    (x : δ) (W : ℕ → WeightedSteps τ) (u : lz.rep P E A x W) :
+    lz.radial A.Z.F U.U (kz.at A.D W)
+  obtain ⟨b,m,hp,k,h,c,f,t,l,d,v⟩ := z
+  have j := kz.bounded P E r b m p hp A.Z U k t l A.D d W x u.1 u.2
+  refine ⟨U.B.inner x x+2,?_⟩
+  apply t.1.2.1 _ _ j;intro i a
+  nlinarith [sq_nonneg.real (U.U.len (kz.at A.D W i)-1)]
+
++ lz.cross (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (A : ScalarFibre α τ δ) (z : lz.core P E r p U A)
+    (x y : δ) (W T : ℕ → WeightedSteps τ) (u : lz.rep P E A x W) (v : lz.rep P E A y T)
+    (e : ℝ) (a : 0<e) :
+    A.Z.F (fun i => U.B.inner x y≤U.U.inner (kz.at A.D W i) (kz.at A.D T i)+e)
+  obtain ⟨b,m,hp,k,h,c,f,t,l,d,g⟩ := z
+  apply t.1.2.1 _ _ (l W T x y u.1 v.1 u.2 v.2 e a)
+  intro i j
+  have s := kz.more P E r b m _ _ (u.1 i) (v.1 i)
+  rw [←d i _ _ (u.1 i) (v.1 i)] at s
+  unfold kz.at;apply cz.cancel _ _ _ (jz.positive p hp i)
+  linarith [j.1]
+
++ lz.self (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (A : ScalarFibre α τ δ) (z : lz.core P E r p U A)
+    (x : δ) (W : ℕ → WeightedSteps τ) (u : lz.rep P E A x W) (e : ℝ) (a : 0<e) :
+    A.Z.F (fun i => (U.U.len (kz.at A.D W i))^2≤(U.B.len x)^2+e)
+  obtain ⟨b,m,hp,k,h,c,f,t,l,d,g⟩ := z
+  apply t.1.2.1 _ _ (l W W x x u.1 u.1 u.2 u.2 e a)
+  intro i j
+  have s := d i _ _ (u.1 i) (u.1 i)
+  rw [←kz.diagonal P E r b m _ (u.1 i),rc.diag U.U k.1.1 k.1.2.1] at s
+  rw [rc.diag U.B h.1.1 h.1.2.1] at j
+  unfold kz.at;apply cz.cancel _ _ _ (jz.positive p hp i)
+  rw [s];exact j.2
+
++ lz.dist (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (A : ScalarFibre α τ δ) (z : lz.core P E r p U A)
+    (x y : δ) (W T : ℕ → WeightedSteps τ) (u : lz.rep P E A x W) (v : lz.rep P E A y T)
+    (e : ℝ) (a : 0<e) :
+    A.Z.F (fun i => (U.U.dist (kz.at A.D W i) (kz.at A.D T i))^2≤(U.B.dist x y)^2+e)
+  have p0 : 0<e/4 := by linarith
+  have f := z.2.2.2.2.2.2.1.1
+  have d := lz.cross P E r p U A z _ _ _ _ u v _ p0
+  have l := lz.self P E r p U A z _ _ u _ p0
+  have m := lz.self P E r p U A z _ _ v _ p0
+  apply f.2.1 _ _ (tx.both _ f _ _ d (tx.both _ f _ _ l m))
+  intro i w
+  rw [z.2.2.2.1.1.1.2.2.1,z.2.2.2.2.1.1.1.2.2.1]
+  linarith [w.1,w.2.1,w.2.2]

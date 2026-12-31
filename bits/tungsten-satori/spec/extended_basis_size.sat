@@ -1,4 +1,4 @@
-import modular.extended_basis_size
+import frames.extended_basis_size
 
 #axioms cmat.entry_bound.block
 #axioms bframe.size.bound

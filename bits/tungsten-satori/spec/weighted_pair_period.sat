@@ -1,4 +1,4 @@
-import modular.weighted_pair_period
+import frames.weighted_pair_period
 
 #axioms amp.weighted_pair.live
 #axioms amp.pair_sum.weighted

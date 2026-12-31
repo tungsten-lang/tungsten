@@ -1,4 +1,4 @@
-import modular.graded_lattice_density
+import cm.graded_lattice_density
 
 #axioms csbe.density.cancel
 #axioms csbe.density.product

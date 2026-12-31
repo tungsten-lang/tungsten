@@ -1,4 +1,4 @@
-import modular.translated_cube_mass
+import frames.translated_cube_mass
 
 #axioms folner.collect
 #axioms folner.mass

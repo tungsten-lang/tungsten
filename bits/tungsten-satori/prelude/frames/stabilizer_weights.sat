@@ -1,0 +1,72 @@
+-- The floor at one keeps the denominator positive off the
+-- support as well. On an orbit through the core it is inactive.
+import frames.distributed_period
+import algebra.dyad_spread
+
+-> amp.orbit_share (U : α → Prop) (pull : α → β → β) (h : β → ℝ) (u : β) : ℝ :=
+  (1/max 1 (complex.re (cfam_sum.total U (fun a => complex.of_real (h (pull a u))))))*h u
+
++ amp.orbit_share.reindex (U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp U one mul inv) (pull : α → β → β)
+    (act : ∀ a b, U a → U b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (h : β → ℂ) (y : β) (v : ℂ) (u : α) (hu : U u) :
+    cfam_sum U (fun a => h (pull a y)) v ↔ cfam_sum U (fun a => h (pull a (pull u y))) v
+  have into : ∀ a, U a → U (mul u a) := by intro a ha; exact g.mul_in u a hu ha
+  have inj : ∀ a b, U a → U b → mul u a=mul u b → a=b
+    intro a b ha hb; exact cspa.cancel_left U one mul inv g u a b hu ha hb
+  have onto : ∀ b, U b → ∃ a, U a ∧ mul u a=b
+    intro b hb; refine ⟨mul (inv u) b,g.mul_in _ _ (g.inv_in _ hu) hb,?_⟩
+    rw [←g.assoc _ _ _ hu (g.inv_in _ hu) hb,g.mul_inv _ hu,g.one_mul _ hb]
+  constructor
+  · intro s
+    have d := cfam_sum.reindex U U (mul u) into inj onto (fun a => h (pull a y)) v s
+    apply cfam_sum.congr _ _ _ _ _ (by intro a; trivial) _ d
+    intro a ha; rw [act _ _ hu ha]
+  intro s; apply cfam_sum.reindex_rev U U (mul u) into inj onto (fun a => h (pull a y)) v
+  apply cfam_sum.congr _ _ _ _ _ (by intro a; trivial) _ s
+  intro a ha; rw [act _ _ hu ha]
+
++ amp.orbit_share.sum (U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp U one mul inv) (pull : α → β → β)
+    (act : ∀ a b, U a → U b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (h : β → ℝ) (y : β) (d : ℝ) (pd : 1≤d)
+    (sum : cfam_sum U (fun a => complex.of_real (h (pull a y))) (complex.of_real d)) :
+    cfam_sum U (fun a => complex.of_real (amp.orbit_share U pull h (pull a y))) complex.one
+  have q := cfam_sum.const_mul U _ _ (complex.of_real (1/d)) sum
+  have e : (1/d)*d=1 := by rw [mul_comm.real,←mul_div_assoc.real,mul_one.real,div_self.real _ (by linarith)]
+  rw [←complex.of_real_mul,e,complex.of_real_one] at q
+  apply cfam_sum.congr _ _ _ _ _ (by intro a; trivial) _ q
+  intro a ha
+  have r := amp.orbit_share.reindex U one mul inv g pull act (fun u => complex.of_real (h u)) y (complex.of_real d) a ha
+  have z := cfam_sum.eq_total _ _ _ (r.mp sum)
+  unfold amp.orbit_share; rw [z,complex.of_real_re,max_eq_right.real _ _ pd,complex.of_real_mul]
+
++ amp.orbit_share.core (U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp U one mul inv) (pull : α → β → β)
+    (act : ∀ a b, U a → U b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (h : β → ℝ) (nn : ∀ z, 0≤h z) (y : β) (u : α) (hu : U u) (hit : 1≤h (pull u y))
+    (k : ℕ) (L : ℕ → α) (list : cfam_list U k L)
+    (cover : ∀ a, U a → h (pull a (pull u y))≠0 → cfs.mem k L a) :
+    cfam_sum U (fun a => complex.of_real (amp.orbit_share U pull h (pull a y))) complex.one
+  have id : pull one (pull u y)=pull u y := by rw [←act u one hu g.one_in,g.mul_one u hu]
+  have nz : h (pull one (pull u y))≠0 := by rw [id]; linarith
+  obtain ⟨j,hj,e⟩ := cover one g.one_in nz
+  have d : h (pull (L j) (pull u y))≤∑ i<k, h (pull (L i) (pull u y)) := single_le_sum.real (fun i => h (pull (L i) (pull u y))) k j (fun i hi => nn _) hj
+  rw [e,id] at d
+  have b : 1≤∑ i<k, h (pull (L i) (pull u y)) := le_trans.real _ _ _ hit d
+  have s := cfam_sum.of_list_support U (fun a => complex.of_real (h (pull a (pull u y)))) k L list
+    (by intro a ha live; apply cover a ha; intro hz; apply live; rw [hz,complex.of_real_zero])
+  rw [csum.of_real_eq] at s
+  have r := amp.orbit_share.reindex U one mul inv g pull act (fun t => complex.of_real (h t)) y (complex.of_real (∑ i<k, h (pull (L i) (pull u y)))) u hu
+  exact amp.orbit_share.sum U one mul inv g pull act h y _ b (r.mpr s)
+
++ amp.orbit_share.range (U : α → Prop) (pull : α → β → β) (h : β → ℝ) (nn : ∀ z, 0≤h z) (u : β) :
+    0≤amp.orbit_share U pull h u ∧ amp.orbit_share U pull h u≤h u
+  unfold amp.orbit_share
+  set d := max 1 (complex.re (cfam_sum.total U (fun a => complex.of_real (h (pull a u))))) with hd
+  have p : 1≤d := by rw [hd]; exact le_max_left.real _ _
+  have e : 1/d≤1 := by apply (div_le_iff.real _ _ _ (by linarith)).mpr; linarith
+  constructor
+  · exact mul_nonneg.real _ _ (le_of_lt.real _ _ (one_div_pos.real d (by linarith))) (nn u)
+  have h1 := mul_le_mul_of_nonneg_right.real _ _ _ e (nn u)
+  rw [one_mul.real] at h1; exact h1

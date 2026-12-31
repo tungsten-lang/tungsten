@@ -1,4 +1,4 @@
-import modular.frame_density_limits
+import frames.frame_density_limits
 
 #axioms real_prod.tends
 #axioms tends_to.div_pos

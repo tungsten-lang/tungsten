@@ -1,4 +1,4 @@
-import modular.identity_cell_series
+import frames.identity_cell_series
 
 #axioms amp.pair.same_cell
 #axioms amp.coefficient.identity_cell

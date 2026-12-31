@@ -1,0 +1,23 @@
+-- The bound concerns the orbit, so changing its base point by a
+-- Bessel matrix preserves it in both directions.
+import frames.bessel_orbit_reduction
+import cm.bessel_matrix_inverse
+
++ bframe.orbit.cap_iff (n d k : ℕ) (N : ℝ) (dim : n=d+(2*k+2))
+    (W Y Z U : Mat n n) (u : bframe.member d k N U)
+    (act : cmat.eq_on n (cmat.mul n U Z) Y) (B : ℝ) :
+    (∃ S, bframe.member d k N S ∧ cmat.radius n (bframe.orbit n W Y S)≤B) ↔
+     ∃ S, bframe.member d k N S ∧ cmat.radius n (bframe.orbit n W Z S)≤B
+  constructor
+  · intro h; obtain ⟨S,s,small⟩ := h
+    refine ⟨cmat.mul n S U,bframe.member.product n d k N S U dim s u,?_⟩
+    rw [bframe.orbit.correct n W Y Z S U act]; exact small
+  intro h; obtain ⟨S,s,small⟩ := h
+  have v : bframe.member d k N (cmat.inv n U) := by rw [dim]; exact bframe.member.inv d k N U u
+  have reg : cmat.det n U≠complex.zero := by rw [dim]; exact u.regular
+  have back : cmat.eq_on n (cmat.mul n (cmat.inv n U) Y) Z
+    intro i hi j hj
+    rw [cmat.mul_congr_right n (cmat.inv n U) Y (cmat.mul n U Z) i j (by intro r hr; exact (act r hr j hj).symm)]
+    rw [←cmat.mul_assoc,cmat.mul_congr_left n _ cmat.id Z i j (cmat.inv_mul_eq_id n U reg i hi),cmat.mul_id_left n Z i j hi]
+  refine ⟨cmat.mul n S (cmat.inv n U),bframe.member.product n d k N S _ dim s v,?_⟩
+  rw [bframe.orbit.correct n W Z Y S _ back]; exact small

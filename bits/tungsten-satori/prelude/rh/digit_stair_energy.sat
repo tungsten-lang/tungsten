@@ -1,0 +1,45 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Squared profile norm for one copy. The weight u*w at c*u
+-- contributes u*w^2 du after division by the height coordinate.
+import rh.bounded_digit_stairs
+
++ steps.finite.linear (f : ℝ → ℝ) (h : steps.finite f) : steps.local (fun x => x*f x)
+  apply h (fun g => steps.local (fun x => x*g x))
+  constructor
+  · intro c a b ab
+    use darboux.integral a b (fun x => x*c)
+    apply darboux.agrees.continuous darboux.integral darboux.integral_agrees a b _ ab
+    intro t l r;exact continuous_at.mul _ _ t (continuous_at.id t) (continuous_at.const c t)
+  intro g k F l r c a b
+  apply steps.local.cut _ _ _ l r c
+  · intro x hx;rw [a x hx]
+  intro x hx;rw [b x hx]
+
+-> stair.squares (K : ℕ) (w : ℕ → ℝ → ℝ) (u : ℝ) : ℝ := ∑ j<K, (w j u)^2
+-> stair.energy (K : ℕ) (w : ℕ → ℝ → ℝ) : ℝ :=
+  darboux.integral 1 10 (fun u => u*stair.squares K w u)
+
++ stair.squares.finite (K : ℕ) (w : ℕ → ℝ → ℝ) (h : ∀ j, steps.finite (w j)) :
+    steps.finite (fun u => stair.squares K w u)
+  unfold stair.squares
+  induction K with k ih
+  · simp only [sum_below_zero];exact steps.finite.const (0:ℝ)
+  simp only [succ_eq_add_one.nat,sum_below_succ]
+  exact steps.finite.zip _ _ ih (h k) (fun a b => a+b^2)
+
++ stair.energy.le (K : ℕ) (w : ℕ → ℝ → ℝ) (h : stair.allowed K w) :
+    stair.energy K w≤90*(K:ℝ)^3
+  obtain ⟨I,v⟩ := steps.finite.linear _ (stair.squares.finite K w h.1) 1 10 (by linarith)
+  have eq := darboux.integral_agrees;unfold darboux.agrees at eq
+  unfold stair.energy;rw [eq _ _ _ _ v]
+  have e := darboux.const 1 10 (10*(K:ℝ)^3) (by linarith)
+  have b : I≤10*(K:ℝ)^3*(10-1)
+    apply darboux.mono _ _ _ _ _ _ v e;intro u l r
+    have a : ∀ j<K, (w j u)^2≤(K:ℝ)^2
+      intro j hj;obtain ⟨pos,le⟩ := stair.allowed.bound K w h j u;nlinarith
+    have z := sum_below.le_const.real _ _ K a
+    have p := cast_nonneg.real K
+    have j : 0≤(K:ℝ)^3 := by nlinarith [mul_nonneg.real _ _ p (sq_nonneg.real (K:ℝ))]
+    unfold stair.squares
+    linarith [mul_le_mul_of_nonneg_left.real _ _ u z (by linarith),mul_le_mul_of_nonneg_right.real _ _ _ r j]
+  linarith

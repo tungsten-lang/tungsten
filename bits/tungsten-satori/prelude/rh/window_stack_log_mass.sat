@@ -1,0 +1,44 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Logarithmic mass of the actual step function at scale s. The
+-- endpoints have the same convention as ladder.windows.expansion.
+import rh.window_total_length
+
++ ladder.interval.log_mass (s a q B : ℝ) (p : 0<s) (l : s≤a) (h : 2≤q) (r : q*a≤B) :
+    darboux.has_integral (fun t => ladder.interval a (q*a) t*(1/t)) s B (log q)
+  have pa : 0<a := by linarith
+  have m : darboux.has_integral (fun t => 1/t) a (q*a) (log (q*a)-log a)
+    apply darboux.fundamental log _ a (q*a) (by nlinarith)
+    · intro t u v;exact continuous_at.inv_pos t (by linarith)
+    intro t u v
+    exact has_deriv_within.log (fun y => a≤y ∧ y≤q*a) t (by linarith) (by intro z hz;linarith [hz.1])
+  set f := (fun t => ladder.interval a (q*a) t*(1/t)) with ef
+  have left := darboux.congr_interior _ f _ _ _ (darboux.const s a 0 l)
+    (by intro t u v;rw [ef];unfold ladder.interval;rw [if_neg (by intro w;linarith [w.1]),zero_mul.real])
+  have mid := darboux.congr_interior _ f _ _ _ m
+    (by intro t u v;rw [ef];unfold ladder.interval;rw [if_pos (by constructor <;> linarith),one_mul.real])
+  have right := darboux.congr_interior _ f _ _ _ (darboux.const (q*a) B 0 r)
+    (by intro t u v;rw [ef];unfold ladder.interval;rw [if_neg (by intro w;linarith [w.2]),zero_mul.real])
+  have w := darboux.adjacent _ _ _ _ _ _ (darboux.adjacent _ _ _ _ _ _ left mid) right
+  have e : log (q*a)-log a=log q := by rw [log_mul _ _ (by linarith) pa];ring
+  rw [zero_mul.real,zero_mul.real,zero_add.real,add_zero.real,e] at w;exact w
+
++ ladder.start.low (n i : ℕ) (s : ℝ) (p : 0<s) (l : i<n) : s≤ladder.start n i s
+  have a := (cast_le.real (i+1) n).mpr (by omega);rw [cast_succ.real] at a
+  unfold ladder.start
+  apply (le_div_iff.real _ _ _ (by linarith [cast_nonneg.real i])).mpr;nlinarith
+
++ ladder.stack.log_mass (q s : ℝ) (n : ℕ) (p : 0<s) (h : 2≤q) :
+    darboux.has_integral (fun t => mellin.windows q n (t/s)*(1/t)) s (2*q*s) ((n:ℝ)*log q)
+  have aux : ∀ k : ℕ, k≤n → darboux.has_integral
+      (fun t => (∑ i<k, ladder.interval (ladder.start n i s) (q*ladder.start n i s) t)*(1/t))
+      s (2*q*s) ((k:ℝ)*log q)
+    intro k;induction k with l i ih l
+    · simp only [sum_below_zero,cast_zero.real,zero_mul.real]
+      have v := darboux.const s (2*q*s) 0 (by nlinarith);rw [zero_mul.real] at v;exact v
+    have w := ladder.interval.log_mass s (ladder.start n i s) q (2*q*s) p
+      (ladder.start.low n i s p (by omega)) h (by nlinarith [(ladder.start.range n i s p).2])
+    have v := darboux.add _ _ _ _ _ _ (ih (by omega)) w
+    simp only [succ_eq_add_one.nat,sum_below_succ,cast_succ.real,right_distrib.real,one_mul.real]
+    exact v
+  apply darboux.congr _ _ _ _ _ (aux n (by omega))
+  intro t l r;rw [ladder.windows.expansion q s t n p]

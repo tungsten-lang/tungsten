@@ -1,4 +1,4 @@
-import modular.gaussian_prime_error
+import rh.gaussian_prime_error
 
 #axioms gi.sheet
 #axioms gi.fraction

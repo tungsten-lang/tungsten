@@ -1,0 +1,51 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The quotient degree is the infimum over representing
+-- sequences. We use the infimum property directly and
+-- do not need an optimizing sequence to attain it.
+import rh.section_normalized_limits
+import rh.affine_step_readings
+
+structure StepLimit τ δ :=
+  (F : (ℕ → Prop) → Prop)
+  (rep : (ℕ → WeightedSteps τ) → δ → Prop)
+
+-> jz.below (F : (ℕ → Prop) → Prop) (p : ℕ) (f : ℕ → ℝ) (d : ℝ) : Prop :=
+  ∀ e : ℝ, 0<e → F (fun k => f k≤(jz.scale p k)^2*(d+e))
+
+-> jz.valid (P : JetGeometry σ η) (E : SectionFamily τ η) (Y : ℕ → WeightedSteps τ) : Prop :=
+  ∀ k, jz.steps P E (Y k)
+
+-> jz.admits (P : JetGeometry σ η) (E : SectionFamily τ η) (p : ℕ)
+    (Z : StepLimit τ δ) (y : δ) (d : ℝ) : Prop :=
+  ∃ Y, jz.valid P E Y ∧ Z.rep Y y ∧
+    jz.below Z.F p (fun k => jz.eval E (Y k) (ez.quotient P E)) d
+
+-> jz.degrees (P : JetGeometry σ η) (E : SectionFamily τ η) (p : ℕ)
+    (Z : StepLimit τ δ) (U : UnitPencil α δ) : Prop :=
+  ∀ y, (U.X.finite y ↔ ∃ d, jz.admits P E p Z y d) ∧
+    (U.X.finite y → ∀ t : ℝ, t≤U.X.deg y ↔ ∀ d, jz.admits P E p Z y d → t≤d)
+
++ jz.witness (P : JetGeometry σ η) (E : SectionFamily τ η) (p : ℕ)
+    (Z : StepLimit τ δ) (U : UnitPencil α δ) (h : jz.degrees P E p Z U)
+    (y : δ) (d : ℝ) (t : jz.admits P E p Z y d) :
+    U.X.finite y ∧ U.X.deg y≤d
+  have l := (h y).1.mpr ⟨d,t⟩
+  exact ⟨l,((h y).2 l (U.X.deg y)).mp (by linarith) d t⟩
+
++ jz.nearly (P : JetGeometry σ η) (E : SectionFamily τ η) (p : ℕ)
+    (Z : StepLimit τ δ) (U : UnitPencil α δ) (h : jz.degrees P E p Z U)
+    (y : δ) (f : U.X.finite y) (e : ℝ) (l : 0<e) :
+    ∃ Y, jz.valid P E Y ∧ Z.rep Y y ∧
+      Z.F (fun k => jz.eval E (Y k) (ez.quotient P E)≤(jz.scale p k)^2*(U.X.deg y+e))
+  have t : ∃ d, jz.admits P E p Z y d ∧ d<U.X.deg y+e
+    by_contra bad
+    have w : U.X.deg y+e≤U.X.deg y
+      have j := (h y).2 f (U.X.deg y+e)
+      apply j.mpr
+      intro d z;by_contra v;exact bad ⟨d,z,by linarith⟩
+    linarith
+  obtain ⟨d,z,v⟩ := t
+  obtain ⟨Y,g,r,m⟩ := z
+  have a := m (U.X.deg y+e-d) (by linarith)
+  have b : d+(U.X.deg y+e-d)=U.X.deg y+e := by ring
+  rw [b] at a;exact ⟨Y,g,r,a⟩

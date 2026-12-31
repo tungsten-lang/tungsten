@@ -1,4 +1,4 @@
-import modular.frobenius_scale_ratio
+import rh.frobenius_scale_ratio
 
 #axioms jz.factorial
 #axioms jz.factor

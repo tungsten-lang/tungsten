@@ -1,4 +1,4 @@
-import modular.gaussian_period_exchange
+import rh.gaussian_period_exchange
 
 #axioms gr.sum.swap
 #axioms gr.diff.sum

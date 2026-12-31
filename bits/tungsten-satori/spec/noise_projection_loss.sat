@@ -1,4 +1,4 @@
-import modular.noise_projection_loss
+import rh.noise_projection_loss
 
 #axioms nf.loss
 #axioms nf.merge

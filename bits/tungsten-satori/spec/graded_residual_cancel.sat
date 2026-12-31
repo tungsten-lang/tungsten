@@ -1,4 +1,4 @@
-import modular.graded_residual_cancel
+import cm.graded_residual_cancel
 
 #axioms cuwa.shifted_lattice.nonneg
 #axioms cuwa.residual_cancel

@@ -1,4 +1,4 @@
-import modular.finite_oscillator_compact
+import cm.finite_oscillator_compact
 
 #axioms finlim.pull_linear
 #axioms finlim.vac_compact

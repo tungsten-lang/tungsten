@@ -1,0 +1,30 @@
+-- Completing the square leaves two nonnegative forms, one for
+-- the moved frame and one for the normalized dual columns.
+import frames.flag_perpendicular_gram
+import frames.frame_negative_form
+
+-> cuwa.negative_gram (n : ℕ) (H V : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  complex.neg (cmat.cross_gram n H V V i j)
+
+-> cuwa.dual_bound (n d : ℕ) (H E : ℕ → ℕ → ℂ) : Prop :=
+  cmat.is_psd d (fun i j => complex.sub (cuwa.negative_gram n H E i j) (cmat.id i j))
+
++ cuwa.hua_dominates.pair (n b k d : ℕ) (len : n=b+(2*k+1))
+    (H S M V E : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) (sig : cuwa.flag_signature n b k H)
+    (perp : ∀ i<d, ∀ r, b≤r → r≤b+k → cmat.mul n H V r i=cmat.mul n H E r i)
+    (mix : ∀ i<d, ∀ j<d, cuwa.negative_form d S M i j=complex.neg (cmat.cross_gram n H E V i j))
+    (nonpos : cmat.is_psd d (cuwa.negative_gram n H V)) (dual : cuwa.dual_bound n d H E) :
+    cuwa.hua_dominates b d S M (cuwa.msub V E)
+  have zero : ∀ i<d, ∀ r, b≤r → r≤b+k → cmat.mul n H (cuwa.msub V E) r i=complex.zero
+    intro i hi r lo up; rw [cuwa.mul_sub_r,perp i hi r lo up,complex.sub_self]
+  unfold cuwa.dual_bound at dual
+  have both := cmat.is_psd_add d (cuwa.negative_gram n H V) (fun i j => complex.sub (cuwa.negative_gram n H E i j) (cmat.id i j)) nonpos dual
+  unfold cuwa.hua_dominates
+  apply cmat.is_psd_congr d (fun i j => complex.add (cuwa.negative_gram n H V i j) (complex.sub (cuwa.negative_gram n H E i j) (cmat.id i j))) _ _ both
+  intro i hi j hj
+  have e := cuwa.flag_signature.head_gram n b k len H (cuwa.msub V E) sig i j (zero i hi) (zero j hj)
+  have adj : cmat.adj (cuwa.negative_form d S M) i j=complex.neg (cmat.cross_gram n H V E i j)
+    unfold cmat.adj
+    rw [mix j hj i hi,cmat.cross_gram.flip n H V E herm i j]; ring
+  unfold cuwa.negative_gram cmat.hua_gram
+  rw [adj,mix i hi j hj,←e,cmat.cross_gram.minus]; ring

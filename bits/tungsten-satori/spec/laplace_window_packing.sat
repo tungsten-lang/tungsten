@@ -1,4 +1,4 @@
-import modular.laplace_window_packing
+import cm.laplace_window_packing
 
 #axioms RuleChart.mutual
 #axioms LaplacePair.geometry.dim

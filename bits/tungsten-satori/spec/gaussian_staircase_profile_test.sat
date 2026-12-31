@@ -1,4 +1,4 @@
-import modular.gaussian_staircase_profile_test
+import rh.gaussian_staircase_profile_test
 
 #axioms gi.K.deep
 #axioms gi.profile_short

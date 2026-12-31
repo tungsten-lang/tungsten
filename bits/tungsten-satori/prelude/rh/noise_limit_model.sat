@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Data on one finite draw. E represents restriction to the
+-- draw. U is evaluation at the sheared uniform variable. Only
+-- the latter has a prescribed inner product.
+import rh.noise_centered_lift
+
+structure DigitLimit γ :=
+  (E : (ℕ → ℕ → ℝ → ℝ) → (ℕ → ℕ → ℝ → ℝ) → γ)
+  (U : (ℕ → ℕ → ℝ → ℝ) → (ℕ → ℕ → ℝ → ℝ) → γ)
+
+-> nf.uniform (H : ResidueCone γ) (L : DigitLimit γ) (p g r s : ℕ) : Prop :=
+  ∀ a b c d, pw.ok r a → pw.ok s b → pw.ok r c → pw.ok s d →
+    H.inner (L.U a b) (L.U c d)=lm.form p g r s a b c d
+
+-> nf.noise (H : ResidueCone γ) (L : DigitLimit γ) (r s : ℕ) : Prop :=
+  ∀ C : ℝ, 0≤C → ∃ n u P R B, nf.proj H P ∧ nf.short H R ∧ nf.short H B ∧
+    (H.len n)^2=C^2*(H.len (L.U (pw.flat r 1) (pw.flat s 1)))^2 ∧
+    B (H.join n u)=H.scale C (L.E (pw.flat r 1) (pw.flat s 1)) ∧
+    (H.len (B (H.join (P n) u)))^2=0 ∧
+    ∀ a b, pw.ok r a → pw.ok s b → pw.le a (pw.flat r C) → pw.le b (pw.flat s C) →
+      nf.test H P R n (L.E a b) (L.U a b)
+
+-> nf.center (D : GaussianDigits α) (H : ResidueCone γ) (J : α → γ)
+    (p g r s : ℕ) (Q : PeriodPair α) (V : FiniteDraw (ℕ → GaussInt)) (L : DigitLimit γ) : Prop :=
+  ∀ a b, pw.ok r a → pw.ok s b →
+    nf.nearest H J (Q.point V a b) (L.E a b) ∧ nf.cut D H J (Q.point V a b) (L.E a b) (lm.form p g r s a b a b)
+
++ nf.common (r s : ℕ) (a b c d : ℕ → ℕ → ℝ → ℝ)
+    (ha : pw.ok r a) (hb : pw.ok s b) (hc : pw.ok r c) (hd : pw.ok s d) :
+    ∃ C : ℝ, 0≤C ∧ pw.le a (pw.flat r C) ∧ pw.le b (pw.flat s C) ∧ pw.le c (pw.flat r C) ∧ pw.le d (pw.flat s C)
+  obtain ⟨w,p,l⟩ := pw.ceiling r a ha;obtain ⟨x,q,m⟩ := pw.ceiling s b hb
+  obtain ⟨y,t,i⟩ := pw.ceiling r c hc;obtain ⟨z,u,k⟩ := pw.ceiling s d hd
+  refine ⟨w+x+y+z,by linarith,?_,?_,?_,?_⟩
+  · exact pw.boost.le r a pw.blank (w+x+y+z) ha (pw.blank.ok r) (by intro j h v;linarith [l j h v])
+  · exact pw.boost.le s b pw.blank (w+x+y+z) hb (pw.blank.ok s) (by intro j h v;linarith [m j h v])
+  · exact pw.boost.le r c pw.blank (w+x+y+z) hc (pw.blank.ok r) (by intro j h v;linarith [i j h v])
+  exact pw.boost.le s d pw.blank (w+x+y+z) hd (pw.blank.ok s) (by intro j h v;linarith [k j h v])

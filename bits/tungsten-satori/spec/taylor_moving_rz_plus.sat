@@ -1,4 +1,4 @@
-import modular.taylor_moving_rz_plus
+import rh.taylor_moving_rz_plus
 
 #axioms ac.rz_plus
 #axioms ac.rz_piece

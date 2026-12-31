@@ -1,4 +1,4 @@
-import modular.open_frame_neighborhood
+import frames.open_frame_neighborhood
 
 #axioms cuwa.cell_regular.scalar
 #axioms cuwa.cell_regular.of_minor

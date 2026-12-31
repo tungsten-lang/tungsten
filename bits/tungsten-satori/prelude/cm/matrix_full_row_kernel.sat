@@ -1,0 +1,20 @@
+-- A nonsingular square product certifies full row rank. The
+-- subfield kernel then has exactly the complementary dimension.
+import cm.matrix_coordinate_dimensions
+
++ cmat.coordinate_frame.exact_kernel (E : ℂ → Prop) (f : csubfield E) (n m : ℕ)
+    (A T : ℕ → ℕ → ℂ) (ent : ∀ i<m, ∀ j<n, E (A i j))
+    (reg : cmat.det m (cmat.mul n A T)≠complex.zero) :
+    ∃ k B, k+m=n ∧ cmat.coordinate_frame E n k B ∧
+      (∀ i<m, ∀ j<k, cmat.mul n A B i j=complex.zero) ∧
+      ∀ x, cmat.col_span n k B x ↔ ∀ i<m, cmat.apply n A x i=complex.zero
+  obtain ⟨k,B,_,le,b,span⟩ := cmat.coordinate_frame.kernel E f n m A ent
+  have zero : ∀ i<m, ∀ j<k, cmat.mul n A B i j=complex.zero
+    intro i hi j hj
+    have mem : cmat.col_span n k B (cmat.col B j)
+      refine ⟨cmat.col cmat.id j,?_⟩
+      intro r hr; exact (cmat.apply_id_col k B j r hj).symm
+    exact (span (cmat.col B j)).mp mem i hi
+  have inj := cmat.inj_cols.join n k m B T A (cmat.coordinate_frame.inj E n k B b) zero reg
+  have dim := cmat.dimension_of_injective_apply n (k+m) _ inj
+  exact ⟨k,B,by omega,b,zero,span⟩

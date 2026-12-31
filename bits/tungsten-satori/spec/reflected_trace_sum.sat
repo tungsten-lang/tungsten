@@ -1,4 +1,4 @@
-import modular.reflected_trace_sum
+import cm.reflected_trace_sum
 
 #axioms bframe.adjoint.diagonal
 #axioms bframe.adjoint.tail

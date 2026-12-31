@@ -1,4 +1,4 @@
-import modular.class_term_orbit
+import frames.class_term_orbit
 
 #axioms amp.coset.symm
 #axioms amp.coset.trans

@@ -1,4 +1,4 @@
-import modular.hua_block_determinant
+import frames.hua_block_determinant
 
 #axioms cmat.hua_det.val
 #axioms cmat.hua_block.det

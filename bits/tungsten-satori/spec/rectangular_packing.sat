@@ -1,4 +1,4 @@
-import modular.rectangular_packing
+import frames.rectangular_packing
 
 #axioms packing.factor.single
 #axioms rule_packing.rect

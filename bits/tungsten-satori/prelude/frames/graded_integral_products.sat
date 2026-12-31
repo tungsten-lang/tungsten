@@ -1,0 +1,23 @@
+-- The Gram block of the original flag and its translate
+-- consists of algebraic integers, including the central column.
+import frames.finite_flag_gram_reading
+import cm.flag_minor_kernel
+
++ cuwa.flag_integral.products (E : ℂ → Prop) (f : csubfield E)
+    (n b k : ℕ) (room : b+k≤n) (H A : ℕ → ℕ → ℂ)
+    (h : ∀ i<n, ∀ j<n, E (H i j)) (a : ∀ i<n, ∀ j<n, E (A i j))
+    (J T X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (jt : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (xy : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (X w) (Y w)) cmat.id)
+    (gl : frame_ring.compact n (fun w => cuwa.gram n H (Y w) (Y (cm_conj_place w))))
+    (u : (ℂ → ℝ) → ℂ) (unit : ∀ w, complex.mul (u w) (complex.conj (u (cm_conj_place w)))=complex.one)
+    (src : cuwa.flag_integral n b k u J) (dst : cuwa.flag_integral n b k u X)
+    (move : ∀ w, cfin_place w → cmat.is_val_gl w n (cuwa.position n (X w) (T w) A)) :
+    ∀ i<k, ∀ j<k, cnf_int E (cuwa.frame_product n b H A i j)
+  have live := cuwa.flag_integral.transport n b k room u J T X A jt src move
+  have gram := cuwa.flag_integral.gram n b k room H A X Y xy gl u unit dst live
+  intro i hi j hj
+  constructor
+  · unfold cuwa.frame_product cmat.mul; apply csubring.csum_mem E f.1; intro l hl
+    exact f.1.2.2.2.2 _ _ (h (b+i) (by omega) l hl) (a l hl (b+j) (by omega))
+  intro p w pw; exact gram w ⟨p,pw⟩ i hi j hj

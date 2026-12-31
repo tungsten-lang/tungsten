@@ -1,4 +1,4 @@
-import modular.poincare_fiber_bound
+import frames.poincare_fiber_bound
 
 #axioms amp.positions.bound
 #axioms amp.period.bound

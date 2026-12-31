@@ -1,4 +1,4 @@
-import modular.haar_kernel_decay
+import frames.haar_kernel_decay
 
 #axioms bframe.ambient.haar_decay
 #axioms bframe.ambient.haar_l1

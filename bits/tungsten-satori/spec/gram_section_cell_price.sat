@@ -1,4 +1,4 @@
-import modular.gram_section_cell_price
+import frames.gram_section_cell_price
 
 #axioms cuwa.cell_mass.section
 #axioms cuwa.cell_mass.sections

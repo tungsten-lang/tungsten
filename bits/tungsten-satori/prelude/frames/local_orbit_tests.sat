@@ -1,0 +1,48 @@
+-- Only translates in the summation domain have to preserve the sampling space.
+import frames.weighted_coefficient_tests
+import frames.localized_test_products
+
++ packing.bounded_test.real_part (C : β → Prop) (E : ℕ → β → β → Prop)
+    (f : β → ℂ) (h : packing.bounded_test C E f) :
+    packing.continuous C E (fun x => complex.re (f x))
+  intro ε p;obtain ⟨N,hN⟩ := h.1 ε p
+  refine ⟨N,?_⟩;intro t ht x y cx cy near
+  have a := hN t ht x y cx cy near
+  have b := complex.re_abs_le (complex.sub (f x) (f y))
+  have eq : complex.re (complex.sub (f x) (f y))=complex.re (f x)-complex.re (f y) := by rfl
+  rw [eq] at b
+  have d := le_trans.real _ _ _ b a
+  rw [abs_le.real] at d;linarith
+
++ packing.bounded_test.orbit (C D : β → Prop) (E : ℕ → β → β → Prop)
+    (P : α → Prop) (pull : α → β → β) (f : β → ℂ)
+    (test : ∀ a, P a → packing.bounded_test C E (fun x => f (pull a x)))
+    (k : ℕ) (X : ℕ → α) (mem : cfam_list P k X)
+    (hit : ∀ a, P a → ∀ x, C x → D x → f (pull a x)≠complex.zero → cfs.mem k X a) :
+    packing.bounded_test (fun x => C x ∧ D x) E (fun x => cfam_sum.total P (fun a => f (pull a x)))
+  have v := packing.bounded_test.csum C E k (fun i x => f (pull (X i) x)) (by intro i hi;exact test (X i) (mem.1 i hi))
+  have w := packing.bounded_test.restrict C D E _ v
+  apply packing.bounded_test.congr _ E _ _ w
+  intro x hx;symm
+  exact cfam_sum.on_list P _ k X mem (by intro a ha;exact hit a ha x hx.1 hx.2)
+
++ amp.orbit_share.local_test (C : β → Prop) (E : ℕ → β → β → Prop)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (P : α → Prop) (pull : α → β → β) (h : β → ℝ)
+    (range : ∀ x, C x → 0≤h x ∧ h x≤1)
+    (test : packing.bounded_test C E (fun x => complex.of_real (h x)))
+    (cont : ∀ a, P a → packing.bounded_test C E (fun x => complex.of_real (h (pull a x))))
+    (k : ℕ) (X : ℕ → α) (mem : cfam_list P k X)
+    (hit : ∀ a, P a → ∀ x, C x → h x≠0 → h (pull a x)≠0 → cfs.mem k X a) :
+    packing.bounded_test C E (fun x => complex.of_real (amp.orbit_share P pull h x))
+  have cover : ∀ a, P a → ∀ x, C x → h x≠0 → complex.of_real (h (pull a x))≠complex.zero → cfs.mem k X a
+    intro a ha x cx live ne;apply hit a ha x cx live
+    intro e;apply ne;rw [e,complex.of_real_zero]
+  have s := packing.bounded_test.orbit C (fun x => h x≠0) E P pull (fun x => complex.of_real (h x)) cont k X mem cover
+  have b := packing.bounded_test.real_part _ E _ s
+  have a : packing.continuous C E h
+    have e : (fun x => complex.re (complex.of_real (h x)))=h := by funext x;rfl
+    have u := packing.bounded_test.real_part C E _ test
+    rw [e] at u;exact u
+  unfold amp.orbit_share
+  exact packing.bounded_test.weight C E sym h _ range (packing.continuous.divide C E sym h _ range a b)

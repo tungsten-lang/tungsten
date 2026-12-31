@@ -1,4 +1,4 @@
-import modular.integer_filtration_samples
+import rh.integer_filtration_samples
 
 #axioms hn.full
 #axioms hn.pencils

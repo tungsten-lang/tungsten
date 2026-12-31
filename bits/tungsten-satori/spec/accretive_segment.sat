@@ -1,4 +1,4 @@
-import modular.accretive_segment
+import cm.accretive_segment
 
 #axioms cmat.segment.zero
 #axioms cmat.segment.one

@@ -1,0 +1,55 @@
+-- A translation trivial on the definite block only scales the
+-- field by a unit complex number. Use the law in the forward direction.
+import cm.bessel_graph_translates
+import cm.bessel_response_bound
+import frames.hua_eichler_grid
+import cm.tensor_metric_basis
+import cm.tensor_vector_action
+import algebra.orthogonal_preimage
+import algebra.tested_projection
+
++ schur.based.trivial_head (b : ℕ) (κ : ℕ → ℕ) (e : ℤ) (B : ℕ → ℕ → ℂ)
+    (nz : cmat.det (schur.dim b κ) B≠complex.zero) (A : ℕ → ℕ → ℂ) (eq : cmat.eq_on b A cmat.id) :
+    cmat.eq_on (schur.dim b κ) (schur.based b κ e B A) cmat.id
+  have h : cmat.eq_on b A (cmat.mul b cmat.id cmat.id)
+    intro i hi j hj; rw [cmat.mul_id_left b cmat.id i j hi,eq i hi j hj]
+  have u := schur.based.one b κ e B nz
+  have v := cmat.mul_eq_on (schur.dim b κ) _ _ _ _ u u
+  intro i hi j hj
+  rw [schur.based.product b κ e B nz cmat.id cmat.id A h i hi j hj,v i hi j hj,cmat.mul_id_left _ _ i j hi]
+
++ hua.eichler.trivial_head (n b k p : ℕ) (len : n=b+(2*k+1))
+    (H X S : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) :
+    cmat.eq_on b (hua.eichler n b k p H X S) cmat.id
+  intro i hi j hj; unfold hua.eichler
+  apply cuwa.eichler.outside n b k len _ _ H _ S sig i j (by omega) (by omega)
+  · intro a; omega
+  intro a; omega
+
++ BesselGraphSum.model.scalar (G : BesselGraphSum) (n b k : ℕ) (κ : ℕ → ℕ) (e : ℤ) (B : ℕ → ℕ → ℂ) (z : ℂ)
+    (model : G.model n b k κ e B z) (len : b+k<n) (nz : cmat.det (schur.dim b κ) B≠complex.zero)
+    (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L)
+    (A Y W : ℕ → ℕ → ℂ) (shape : cuwa.string_block n b k A) (stable : G.stable A)
+    (back : cmat.eq_on n (cmat.mul n A W) Y) (triv : cmat.eq_on b A cmat.id) (i : ℕ) (hi : i<schur.dim b κ) :
+    G.field L W i=complex.mul (fprec.arch_phase b k z A) (G.field L Y i)
+  rw [BesselGraphSum.model.law G n b k κ e B z model len nz L h A Y W shape stable back i hi]
+  unfold bgraph.response
+  exact cuwa.response.scalar _ _ _ A (schur.based.trivial_head b κ e B nz A triv) (G.field L Y) i hi
++ galg.pi_tensor.phase (d : ℕ → ℕ) (p : ∀ i, 0<d i)
+    (x y : ℕ → ℕ → ℂ) (z : ℕ → ℂ) (f : ℕ)
+    (act : ∀ i<f, ∀ j<d i, y i j=complex.mul (z i) (x i j)) :
+    ∀ a<fg.pi_card d f, galg.pi_tensor d y f a=complex.mul (cprod_c f z) (galg.pi_tensor d x f a)
+  have scale : ∀ i<f, ∀ j<d i, y i j=complex.mul (z i) (cmat.apply (d i) cmat.id (x i) j)
+    intro i hi j hj; rw [cmat.apply_id_m50 (d i) (x i) j hj]; exact act i hi j hj
+  intro a ha
+  rw [cmat.tensor_family.scaled d p (fun _ => cmat.id) x y z f scale a ha]
+  have e := cmat.apply_of_agree _ _ _ (galg.pi_tensor d x f) (galg.pi_tensor d x f) a (cmat.tensor_family.id d p f a ha) (fun i hi => by rfl)
+  rw [e,cmat.apply_id_m50 _ _ a ha]
+
++ galg.pi_tensor.apply_phase (d : ℕ → ℕ) (p : ∀ i, 0<d i)
+    (x y : ℕ → ℕ → ℂ) (z : ℕ → ℂ) (f m : ℕ) (dim : fg.pi_card d f=m)
+    (act : ∀ i<f, ∀ j<d i, y i j=complex.mul (z i) (x i j)) (A : ℕ → ℕ → ℂ) :
+    ∀ i, cmat.apply m A (galg.pi_tensor d y f) i=complex.mul (cprod_c f z) (cmat.apply m A (galg.pi_tensor d x f) i)
+  intro i; rw [←dim]
+  have e := cmat.apply_of_agree (fg.pi_card d f) A A (galg.pi_tensor d y f) (fun t => complex.mul (cprod_c f z) (galg.pi_tensor d x f t)) i (fun j hj => by rfl) (galg.pi_tensor.phase d p x y z f act)
+  rw [e,cmat.apply_scaled_vector]

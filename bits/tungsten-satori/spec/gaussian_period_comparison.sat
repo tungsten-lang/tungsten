@@ -1,4 +1,4 @@
-import modular.gaussian_period_comparison
+import rh.gaussian_period_comparison
 
 #axioms stair.weight.le
 #axioms gi.dominates

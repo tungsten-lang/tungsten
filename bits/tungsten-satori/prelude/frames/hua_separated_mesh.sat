@@ -1,0 +1,56 @@
+-- Finite packing by mesh cells, with an arbitrary common change of origin.
+import frames.hua_mesh_cells
+import frames.hua_affine_error
+
+-> hua.separated (m f b p : ℕ) (h : ℝ) (s : ℕ → ℕ → ℝ) (X : ℕ → ℕ → ℕ → ℕ → ℂ) : Prop :=
+  ∀ t<m, ∀ u<m, (∀ i<f, ∀ r<b, ∀ j<p, hua.close (h/s i j) (X t i r j) (X u i r j)) → t=u
+
+-> hua.shifted (X : ℕ → ℕ → ℕ → ℕ → ℂ) (C : ℕ → ℕ → ℕ → ℂ) (t i r j : ℕ) : ℂ :=
+  complex.add (X t i r j) (C i r j)
+
++ hua.cells.cover (m f b p : ℕ) (h : ℝ) (s : ℕ → ℕ → ℝ) (X : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (pos : ∀ i<f, ∀ j<p, 0<h/s i j) :
+    ∃ n pick, (∀ t<m, pick t<hua.box_count n p b f) ∧
+      ∀ t<m, ∀ i<f, ∀ r<b, ∀ j<p, hua.cell (h/s i j)
+        (hua.shifted X (hua.origin m X) t i r j) (hua.places n p b f h s (pick t) i r j)
+  set Z := hua.shifted X (hua.origin m X) with hZ
+  set x := fun t i r j => nat_floor (complex.re (Z t i r j)/(h/s i j)) with hx
+  set y := fun t i r j => nat_floor (complex.im (Z t i r j)/(h/s i j)) with hy
+  obtain ⟨n,a⟩ := hua.common_box m f b p x y
+  use n; use (fun t => hua.code n p b f (x t) (y t))
+  constructor
+  · intro t ht; exact (hua.code.read n p b f (x t) (y t) (a t ht)).1
+  intro t ht i hi r hr j hj
+  have e := (hua.code.read n p b f (x t) (y t) (a t ht)).2 h s i hi r hr j hj
+  rw [e,hx,hy,hZ]
+  obtain ⟨l,k⟩ := hua.origin.pos m X t ht i r j
+  unfold hua.shifted; exact hua.cell.square _ (pos i hi j hj) _ l k
+
++ hua.separated.place (m f b p : ℕ) (h ε : ℝ) (s : ℕ → ℕ → ℝ) (X : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (pos : ∀ i<f, ∀ j<p, 0<h/s i j) (step : ∀ i<f, ∀ j<p, 2*(h/s i j)≤ε)
+    (sep : hua.separated m f b p h s X) :
+    ∃ n pick, (∀ t<m, pick t<hua.box_count n p b f) ∧ (∀ t<m, ∀ u<m, pick t=pick u → t=u) ∧
+      ∀ t<m, ∀ i<f, ∀ r<b, ∀ j<p, complex.abs (complex.sub (hua.places n p b f h s (pick t) i r j)
+        (hua.shifted X (hua.origin m X) t i r j))≤ε
+  obtain ⟨n,Y,ok,c⟩ := hua.cells.cover m f b p h s X pos
+  refine ⟨n,Y,ok,?_,?_⟩
+  · intro t ht u hu e; apply sep t ht u hu
+    intro i hi r hr j hj
+    have a := c t ht i hi r hr j hj; rw [e] at a
+    have q := c u hu i hi r hr j hj
+    unfold hua.shifted at a q
+    exact hua.cell.same _ _ _ _ _ a q
+  intro t ht i hi r hr j hj
+  exact le_trans.real _ _ _ (hua.cell.error _ _ _ (c t ht i hi r hr j hj)) (step i hi j hj)
+
+-> hua.rebase (p : ℕ) (A C T : ℕ → ℕ → ℕ → ℂ) (i r j : ℕ) : ℂ :=
+  complex.sub (A i r j) (cmat.mul p (C i) (cmat.adj (T i)) r j)
+
++ hua.action.shift (p : ℕ) (A C T : ℕ → ℕ → ℕ → ℂ) (X : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (t i r j : ℕ) :
+    hua.action p (hua.rebase p A C T i) (hua.shifted X C t i) (T i) r j=hua.action p (A i) (X t i) (T i) r j
+  have e : cmat.mul p (hua.shifted X C t i) (cmat.adj (T i)) r j=
+      complex.add (cmat.mul p (X t i) (cmat.adj (T i)) r j) (cmat.mul p (C i) (cmat.adj (T i)) r j)
+    unfold cmat.mul; rw [←csum.add]; apply csum.congr; intro k hk
+    unfold hua.shifted; ring
+  unfold hua.action hua.rebase; rw [e]; ring

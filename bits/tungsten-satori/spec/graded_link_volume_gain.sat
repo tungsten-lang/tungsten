@@ -1,4 +1,4 @@
-import modular.graded_link_volume_gain
+import cm.graded_link_volume_gain
 
 #axioms clmn.volume.gain
 #axioms ccm_norm.star

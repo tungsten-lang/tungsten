@@ -1,4 +1,4 @@
-import modular.rough_mellin_truncation
+import rh.rough_mellin_truncation
 
 #axioms pcount.fixed
 #axioms pcount.integrate_sum

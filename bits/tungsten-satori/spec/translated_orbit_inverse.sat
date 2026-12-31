@@ -1,4 +1,4 @@
-import modular.translated_orbit_inverse
+import frames.translated_orbit_inverse
 
 #axioms bframe.matrix.intertwine
 #axioms bframe.matrix.inverse_action

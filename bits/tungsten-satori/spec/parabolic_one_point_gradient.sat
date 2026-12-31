@@ -1,4 +1,4 @@
-import modular.parabolic_one_point_gradient
+import rh.parabolic_one_point_gradient
 
 #axioms yx.unique
 #axioms yx.upper

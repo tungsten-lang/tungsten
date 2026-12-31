@@ -1,4 +1,4 @@
-import modular.orbit_tail_transport
+import frames.orbit_tail_transport
 
 #axioms amp.term_orbit.refl
 #axioms amp.term_orbit.symm

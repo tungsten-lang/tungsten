@@ -1,4 +1,4 @@
-import modular.bessel_response_limits
+import frames.bessel_response_limits
 
 #axioms ctends_to.cpow_int
 #axioms schur.weyl_rep.tends

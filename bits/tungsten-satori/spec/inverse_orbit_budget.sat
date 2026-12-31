@@ -1,4 +1,4 @@
-import modular.inverse_orbit_budget
+import frames.inverse_orbit_budget
 
 #axioms cuwa.inverse_window.scalar
 #axioms cuwa.inverse_window.budget

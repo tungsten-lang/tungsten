@@ -58,8 +58,8 @@
 --
 -- Proved on Satori's HOL kernel (0 custom axioms).
 
-import modular.cm_chi_fin
-import modular.cm_weil_data
+import cm.cm_chi_fin
+import cm.cm_weil_data
 import number_theory.cm_recip_d
 
 -- ====================================================================================

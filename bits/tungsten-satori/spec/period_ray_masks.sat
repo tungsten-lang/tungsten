@@ -1,4 +1,4 @@
-import modular.period_ray_masks
+import rh.period_ray_masks
 
 #axioms go.above.finite
 #axioms go.ray.good

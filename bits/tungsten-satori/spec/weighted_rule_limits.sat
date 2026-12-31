@@ -1,4 +1,4 @@
-import modular.weighted_rule_limits
+import frames.weighted_rule_limits
 
 #axioms ltest.controlled.weighted
 #axioms AmpRule.sum.majorized

@@ -1,0 +1,22 @@
+-- A maximal minor always exists. In rank zero the empty
+-- determinant gives the witness and every entry must vanish.
+import cm.matrix_rank_minor
+
++ cmat.rank_minor.any (n : ℕ) (A : ℕ → ℕ → ℂ) :
+    ∃ m s t, m≤n ∧ cmat.rank_minor n A m s t
+  have start : cmat.has_minor n A 0
+    refine ⟨fun i => i,fun j => j,by intro i hi; omega,by intro i hi; omega,?_⟩
+    rw [cmat.det_zero_eq]; exact complex.one_ne_zero
+  obtain ⟨m,hm,max⟩ := nat.attains_bounded_max (cmat.has_minor n A) (fun l => l) 0 start n (cmat.has_minor.le n A)
+  have le := cmat.has_minor.le n A m hm
+  obtain ⟨s,t,hs,ht,z⟩ := hm
+  exact ⟨m,s,t,le,hs,ht,z,max⟩
+
++ cmat.rank_minor.zero (n : ℕ) (A : ℕ → ℕ → ℂ) (m : ℕ) (s t : ℕ → ℕ)
+    (rank : cmat.rank_minor n A m s t) (zero : m=0) : ∀ i<n, ∀ j<n, A i j=complex.zero
+  intro i hi j hj
+  by_contra nz
+  have one : cmat.has_minor n A 1
+    refine ⟨fun _ => i,fun _ => j,by intro u hu; exact hi,by intro v hv; exact hj,?_⟩
+    rw [cmat.det_rank_one_entry]; exact nz
+  have ge := rank.2.2.2 1 one; omega

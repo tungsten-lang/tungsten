@@ -1,4 +1,4 @@
-import modular.positive_unitary_samples
+import frames.positive_unitary_samples
 
 #axioms AmpRule.normalized.single
 #axioms AmpRule.normalized.half

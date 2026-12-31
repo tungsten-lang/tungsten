@@ -1,4 +1,4 @@
-import modular.finite_square_average
+import rh.finite_square_average
 
 #axioms hn.cross
 #axioms hn.square

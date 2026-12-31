@@ -1,0 +1,45 @@
+-- A change of class acts on the head by the inverse representative,
+-- leaving the entire flag unchanged. The scale on the head is
+-- incorporated into the class used for the value index.
+import cm.graded_chart_flat_columns
+import cm.finite_unitary_normalization
+import cm.graded_summand
+
++ cuwa.border.apply (n b : ℕ) (room : b≤n) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (w : ℂ → ℝ) (y : ℕ → ℂ) (i : ℕ) (hi : i<n) :
+    cmat.apply n (fher.border b X w) y i=if i<b then cmat.apply b (X w) y i else y i
+  by_cases lt : i<b
+  · rw [if_pos lt]; unfold cmat.apply; rw [←csum.truncate b n room]
+    apply csum.congr; intro j hj; unfold fher.border cmat.block_diag; rw [if_pos lt]
+    by_cases l : j<b
+    · simp only [if_pos l]
+    simp only [if_neg l,complex.zero_mul]
+  rw [if_neg lt]
+  have e : cmat.apply n cmat.id y i=y i := cmat.mul_id_left n (fun l _ => y l) i 0 hi
+  rw [←e]; unfold cmat.apply; apply csum.congr; intro j hj
+  have a := fher.border.entry b (n-b) X w i j (by omega) (by omega)
+  rw [a,if_neg (by omega)]
+
+-> cuwa.head_readable (n b k : ℕ) (w : ℂ → ℝ) (u : ℂ) (J : ℕ → ℕ → ℂ) : Prop :=
+  ∀ y, (∀ t<n, b+k≤t → y t=complex.zero) →
+    (∀ t<n, w (complex.mul u (cmat.apply n J y t))≤1) →
+    (∀ t<b, w (complex.mul u (y t))≤1) ∧ (∀ t<k, w (y (b+t))≤1)
+
++ cuwa.head_projection.normalize (n b k : ℕ) (room : b+k≤n) (u : (ℂ → ℝ) → ℂ)
+    (nz : ∀ w, u w≠complex.zero) (unit : ∀ w, complex.mul (u w) (complex.conj (u (cm_conj_place w)))=complex.one)
+    (X J : (ℂ → ℝ) → ℕ → ℕ → ℂ) (read : ∀ w, cfin_place w → cuwa.head_readable n b k w (u w) (J w)) :
+    cuwa.head_projection n b k (fher.normalize_class u X) (fher.dilate u (frame_ring.prod n J (ccpa.ginv (fher.border b X))))
+  intro w fw y cut int
+  have tail : ∀ i<n, b≤i → cmat.apply n (fher.border b (ccpa.ginv X) w) y i=y i
+    intro i hi lo; rw [cuwa.border.apply n b (by omega) _ _ _ i hi,if_neg (by omega)]
+  have h : ∀ t<n, b+k≤t → cmat.apply n (fher.border b (ccpa.ginv X) w) y t=complex.zero
+    intro t ht lo; rw [tail t ht (by omega),cut t ht lo]
+  have a : ∀ t<n, w (complex.mul (u w) (cmat.apply n (J w) (cmat.apply n (fher.border b (ccpa.ginv X) w) y) t))≤1
+    intro t ht; have r := int t ht; unfold fher.dilate frame_ring.prod at r
+    rw [cuwa.border.inverse,cmat.apply.scalar_multiple,cmat.apply_mul_rect] at r; exact r
+  obtain ⟨first,last⟩ := read w fw _ h a
+  constructor
+  · intro t ht; have r := first t ht
+    rw [cuwa.border.apply n b (by omega) _ _ _ t (by omega),if_pos ht] at r
+    rw [fher.normalize_class.inverse u X nz unit w,cmat.apply.scalar_multiple]; exact r
+  intro t ht; have r := last t ht; rw [tail (b+t) (by omega) (by omega)] at r; exact r

@@ -1,4 +1,4 @@
-import modular.weighted_block_trace
+import cm.weighted_block_trace
 
 #axioms dsnear.int_diag.split
 #axioms cmat.block_diag.int_action

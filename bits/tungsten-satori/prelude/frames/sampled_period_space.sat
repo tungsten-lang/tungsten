@@ -1,0 +1,61 @@
+-- Positive inputs on which a family of bilinear readings vanishes.
+import algebra.restricted_frame
+import frames.cartan_class_period_space
+
++ theta_block.restrict_right (F : MetricFrame) (reg : F.regular) (pd : cmat.is_pd F.ambient F.metric) (m count : ℕ) (A : ℕ → Mat F.ambient m) :
+    ∃ E : MetricFrame, E.ambient=F.ambient ∧ E.metric=F.metric ∧ E.regular ∧ E.dim≤F.dim ∧ F.dim≤E.dim+count*m ∧
+      ∀ v : Vec F.ambient, E.contains v ↔ F.contains v ∧ ∀ a<count, ∀ w : Vec m, theta_block.eval F.ambient m (A a) (theta_block.tensor v w)=complex.zero
+  set row := fun b i => A (b/m) i (b%m) with hr
+  obtain ⟨E,amb,metric,regular,upper,lower,mem⟩ := MetricFrame.restrict_readings F reg pd row (count*m)
+  use E; refine ⟨amb,metric,regular,upper,lower,?_⟩; intro v
+  have read : ∀ b : ℕ, csum F.ambient (fun i => complex.mul (row b i) (v i))=period.synthesis F.ambient (A (b/m)) v (b%m) := by intro b; rw [hr]; unfold period.synthesis; trivial
+  rw [mem v]; constructor
+  · intro yes; refine ⟨yes.1,?_⟩; intro a aa; apply (theta_block.vanishes_on_right F.ambient m (A a) v).mpr; intro j jj
+    have mp : 0<m := by omega; have ix := div_mod_of_lt.nat j m jj
+    have d : (j+m*a)/m=a := by rw [add_mul_div.nat j a m mp,ix.1,zero_add.nat]
+    have rem : (j+m*a)%m=j := by rw [add_mul_mod.nat j a m,ix.2]
+    have upper0 := mul_le_mul_right.nat m (a+1) count (by omega)
+    have hit := yes.2 (j+m*a) (by nlinarith); rw [read,d,rem] at hit; exact hit
+  · intro yes; refine ⟨yes.1,?_⟩; intro b bb
+    have mp : 0<m := by by_contra no; have none : m=0 := by omega; rw [none,mul_zero.nat] at bb; omega
+    have aa := (div_lt_iff_lt_mul.nat b count m mp).mpr bb
+    rw [read]; exact (theta_block.vanishes_on_right F.ambient m (A (b/m)) v).mp (yes.2 (b/m) aa) (b%m) (mod_lt.nat b m mp)
+
+#axioms theta_block.restrict_right
+
+prop_structure theta_block.sampled_period_space (n m count : ℕ) (G : Mat n n) (E : MetricFrame) (region : Vec n → Vec m → Prop) (phys ref : Vec n → Vec m → ℂ → Prop) (product mass : ℂ → Vec n → Vec m → ℂ) :=
+  ambient : E.ambient=n
+  metric : E.metric=G
+  regular : E.regular
+  dimension : E.dim≤n ∧ n≤E.dim+(count+3)*m
+  contains : ∀ v : Vec n, E.contains v ↔ ∀ w : Vec m, region v w ∧ (∃ z : ℂ, phys v w z ∧ ref v w z) ∧ (∀ line : ℂ, mass line v w=product line v w)
+  project : ∀ (v : Vec n) (w : Vec m), let u := E.project v in region u w ∧ ∃ z : ℂ, phys u w z ∧ ref u w z ∧ ∀ line : ℂ, mass line u w=complex.conj (complex.mul line z)
+  first : (count+3)*m<n → let u := fun i => E.basis i 0 in (∃ i<n, u i≠complex.zero) ∧ ∀ w : Vec m, region u w ∧ (∃ z : ℂ, phys u w z ∧ ref u w z) ∧ (∀ line : ℂ, mass line u w=product line u w)
+
++ theta_block.class_period_space.restrict_points (n m count : ℕ) (G : Mat n n) (F : MetricFrame) (point region : Vec n → Vec m → Prop)
+    (phys ref : Vec n → Vec m → ℂ → Prop) (product mass : ℂ → Vec n → Vec m → ℂ)
+    (space : theta_block.class_period_space n m G F point phys ref product mass) (pd : cmat.is_pd n G) (R : ℕ → Mat n m)
+    (kernel : ∀ v w, region v w ↔ point v w ∧ ∀ k<count, theta_block.eval n m (R k) (theta_block.tensor v w)=complex.zero)
+    (normalize : ∀ line v w z, ref v w z → complex.conj (complex.mul line z)=product line v w) :
+    ∃ E : MetricFrame, theta_block.sampled_period_space n m count G E region phys ref product mass ∧
+      E.dim≤F.dim ∧ F.dim≤E.dim+count*m ∧ (∀ v : Vec n, E.contains v → F.contains v)
+  obtain ⟨E,amb,metric,reg,upper,lower,ker⟩ := theta_block.restrict_right (F := F) (reg := space.regular) (pd := by rw [space.ambient,space.metric]; exact pd) (m := m) (count := count) (A := R)
+  rw [space.ambient] at ker
+  have mem : ∀ v : Vec n, E.contains v ↔ ∀ w : Vec m, region v w ∧ (∃ z : ℂ, phys v w z ∧ ref v w z) ∧ (∀ line : ℂ, mass line v w=product line v w)
+    intro v; rw [ker v,space.contains v]; constructor
+    · intro both w; have old := both.1 w; exact ⟨(kernel v w).mpr ⟨old.1,fun k kk => both.2 k kk w⟩,old.2⟩
+    · intro all; constructor
+      · intro w; have hit := all w; exact ⟨((kernel v w).mp hit.1).1,hit.2⟩
+      · intro k kk w; exact ((kernel v w).mp (all w).1).2 k kk
+  have bounds := space.dimension
+  have total : n≤E.dim+(count+3)*m := by nlinarith
+  have dim : E.ambient=n := by rw [amb,space.ambient]
+  use E; refine ⟨⟨dim,(by rw [metric,space.metric]),reg,⟨(by omega),total⟩,mem,?_,?_⟩,upper,lower,?_⟩
+  · intro v w; have hit := (mem (E.project v)).mp (MetricFrame.project_mem E v) w
+    obtain ⟨z,p,r⟩ := hit.2.1; exact ⟨hit.1,z,p,r,fun line => by rw [hit.2.2 line,normalize line (E.project v) w z r]⟩
+  · intro large; have pos : 0<E.dim := by omega
+    have nz := MetricFrame.basis_nonzero E reg 0 pos; rw [dim] at nz
+    exact ⟨nz,(mem _).mp (MetricFrame.basis_mem E 0 pos)⟩
+  · intro v yes; exact ((ker v).mp yes).1
+
+#axioms theta_block.class_period_space.restrict_points

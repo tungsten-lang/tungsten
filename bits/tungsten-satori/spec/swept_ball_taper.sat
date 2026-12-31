@@ -1,4 +1,4 @@
-import modular.swept_ball_taper
+import frames.swept_ball_taper
 
 #axioms cmat.swept_cutoff.range
 #axioms cmat.swept_ball.mono

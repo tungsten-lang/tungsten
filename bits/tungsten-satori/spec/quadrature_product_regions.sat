@@ -1,4 +1,4 @@
-import modular.quadrature_product_regions
+import frames.quadrature_product_regions
 
 #axioms real_prod.indicator
 #axioms amp.region.product

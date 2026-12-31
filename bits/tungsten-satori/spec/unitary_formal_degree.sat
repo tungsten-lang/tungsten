@@ -1,4 +1,4 @@
-import modular.unitary_formal_degree
+import frames.unitary_formal_degree
 
 #axioms bframe.sphere.fact
 #axioms bframe.volU.pos

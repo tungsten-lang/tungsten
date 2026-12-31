@@ -1,4 +1,4 @@
-import modular.linear_integral_coordinates
+import cm.linear_integral_coordinates
 
 #axioms dsnear.framed.limit
 #axioms dsnear.framed.minor

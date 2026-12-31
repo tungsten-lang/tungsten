@@ -1,4 +1,4 @@
-import modular.analytic_weight_minors
+import frames.analytic_weight_minors
 
 #axioms ktype.an.sum
 #axioms ktype.an.prod

@@ -1,4 +1,4 @@
-import modular.analytic_polar_mean
+import frames.analytic_polar_mean
 
 #axioms ktype.an.average
 #axioms ktype.an.twice

@@ -1,0 +1,78 @@
+-- Tensor the prescribed local Weyl inputs in the same order as the existing Schur letter family.
+import cm.schur_block_letters
+import algebra.fin_group_characters
+
+-> SchurLetters.tensor_coords (S : SchurLetters) (f : ℕ) (v : ℕ → ℕ → ℂ) : ℕ → ℂ :=
+  galg.pi_tensor S.local_dim v f
+
++ SchurLetters.eval_tensor_coords (S : SchurLetters) (f : ℕ) (v : ℕ → ℕ → ℂ) (x : Vec (S.variables)) :
+    mvpoly.eval S.variables (S.degree f) (S.poly f (S.tensor_coords f v)) x=cprod_c f (fun t =>
+      mvpoly.eval (S.rank t*S.rank t) (schur.deg (S.rank t) (S.weight t)) (schur.to_poly (S.rank t) (S.weight t) (v t))
+        (mvpoly.mat_vec (S.rank t) (schur.letter_values S.variables (S.take t) x)))
+  set term := fun t => mvpoly.eval (S.rank t*S.rank t) (schur.deg (S.rank t) (S.weight t)) (schur.to_poly (S.rank t) (S.weight t) (v t))
+    (mvpoly.mat_vec (S.rank t) (schur.letter_values S.variables (S.take t) x)) with ht
+  have local : ∀ t : ℕ, csum (S.local_dim t) (fun j => complex.mul (schur.letter_covector (S.rank t) S.variables (S.weight t) (S.take t) x j) (v t j))=term t
+    intro t; rw [ht]; unfold SchurLetters.local_dim
+    have old := schur.eval_letter_poly (S.rank t) S.variables (S.weight t) (S.take t) (v t) x; rw [←old]; unfold schur.letter_poly
+    rw [mvpoly.eval_lin_subst (S.rank t*S.rank t) S.variables (schur.deg (S.rank t) (S.weight t)) _ _ x (schur.to_poly_deg_le (S.rank t) (S.weight t) (v t))]; apply mvpoly.eval_congr_point; intro i ii; unfold mvpoly.mat_vec schur.letter_values; trivial
+  rw [SchurLetters.eval_poly]
+  apply nat.induct (fun k => csum (S.dim k) (fun j => complex.mul (S.covector k x j) (S.tensor_coords k v j))=cprod_c k term)
+  · unfold SchurLetters.dim SchurLetters.covector SchurLetters.tensor_coords; rw [schur.fam_dim_zero,cprod_c.zero_eq,nat_rec_zero]
+    have card : (1 : ℕ)=0+1 := rfl; rw [card,csum.succ,csum.zero,complex.zero_add]; rfl
+  · intro k ih; set d := S.local_dim k with hd
+    have dp : 0<d := by rw [hd]; exact schur.dim_pos (S.rank k) (S.weight k)
+    have card : S.dim (k+1)=S.dim k*d := by unfold SchurLetters.dim; rw [schur.fam_dim_succ,hd]; rfl
+    have vec : ∀ j : ℕ, S.tensor_coords (k+1) v j=complex.mul (S.tensor_coords k v (j/d)) (v k (j%d)) := by intro j; rw [hd]; rfl
+    have cov : ∀ j : ℕ, S.covector (k+1) x j=complex.mul (S.covector k x (j/d)) (schur.letter_covector (S.rank k) S.variables (S.weight k) (S.take k) x (j%d))
+      intro j; rw [hd]; unfold SchurLetters.covector; rw [←succ_eq_add_one.nat k,nat_rec_succ]
+    rw [card,cprod_c.succ_eq,←ih,←local k,←hd,←csum.tensor_product _ d _ _ dp]
+    apply csum.congr; intro j jj; rw [vec j,cov j]; ring
+
++ SchurLetters.tensor_coords.subring (S : SchurLetters) (v : ℕ → ℕ → ℂ) (R : ℂ → Prop) (ringR : csubring R) (f : ℕ)
+    (mem : ∀ t<f, ∀ j<S.local_dim t, R (complex.mul (schur.hook_number (S.rank t) (S.weight t)) (v t j))) :
+    ∀ j<S.dim f, R (complex.mul (schur.hook_number_fam f S.rank S.weight) (S.tensor_coords f v j))
+  induction f with mem j jj k ih mem j jj
+  · have one : S.tensor_coords 0 v j=complex.one := rfl
+    unfold schur.hook_number_fam; rw [one,cprod_c.zero_eq,complex.one_mul]; exact ringR.2.1
+  · rw [succ_eq_add_one.nat] at mem jj ⊢; set d := S.local_dim k with hd
+    have dp : 0<d := by rw [hd]; exact schur.dim_pos (S.rank k) (S.weight k)
+    have card : S.dim (k+1)=S.dim k*d := by unfold SchurLetters.dim; rw [schur.fam_dim_succ,hd]; rfl
+    rw [card] at jj; have quot : j/d<S.dim k := by have rec := div_add_mod.nat j d; nlinarith
+    have left := ih (by intro t tt; exact mem t (by omega)) (j/d) quot
+    have right := mem k (by omega) (j%d) (by rw [←hd]; exact mod_lt.nat j d dp)
+    have vec : S.tensor_coords (k+1) v j=complex.mul (S.tensor_coords k v (j/d)) (v k (j%d)) := by rw [hd]; rfl
+    have prod : schur.hook_number_fam (k+1) S.rank S.weight=complex.mul (schur.hook_number_fam k S.rank S.weight) (schur.hook_number (S.rank k) (S.weight k))
+      unfold schur.hook_number_fam; rw [cprod_c.succ_eq]
+    rw [vec,prod]; have move : ∀ a b c e : ℂ, complex.mul (complex.mul a b) (complex.mul c e)=complex.mul (complex.mul a c) (complex.mul b e) := by intro a b c e; ring
+    rw [move]; exact ringR.2.2.2.2 _ _ left right
+
+#axioms SchurLetters.eval_tensor_coords
+#axioms SchurLetters.tensor_coords.subring
+
++ FockLetterLayout.positive_block_entries (L : FockLetterLayout) (offset d p : ℕ) (inside : offset+d≤L.rows) (width : p≤L.columns)
+    (w : ℕ → ℕ → ℕ) (entry : ℕ → ℕ → ℕ → ℂ) (t i c : ℕ) (tt : t<L.places) (ii : i<d) (cc : c<p) :
+    let S := (L.row_layout d).letters w (fun b => b<p) (fun b => b) in
+    schur.letter_values S.variables (S.take t) (L.row_slice offset d (L.pack entry)) i c=entry t (offset+i) c
+  set Q := L.row_layout d with hQ
+  have cols : Q.columns=L.columns := by rw [hQ]; rfl
+  have rows : Q.rows=d := by rw [hQ]; rfl
+  have places : Q.places=L.places := by rw [hQ]; rfl
+  have hit := (FockLetterLayout.signed_entries Q p (by rw [cols]; exact width) (L.row_slice offset d (L.pack entry)) t i c (by rw [places]; exact tt) (by rw [rows]; exact ii)).1
+  rw [if_pos cc] at hit
+  have slice : L.row_slice offset d (L.pack entry) (Q.slot t i c)=L.pack entry (L.slot t (offset+i) c)
+    unfold FockLetterLayout.row_slice; rw [←hQ]; exact FockLetterLayout.pack_slot Q _ t i c (by rw [rows]; exact ii) (by rw [cols]; omega)
+  rw [slice,FockLetterLayout.pack_slot L entry t (offset+i) c (by omega) (by omega)] at hit
+  exact hit
+
+#axioms FockLetterLayout.positive_block_entries
+
+
++ CartanBlock.nonzero_positive_input (C : CartanBlock) (v : Vec C.p) (x : Vec C.rows) (ev : C.positive x v≠complex.zero) :
+    ∃ i<C.p, v i≠complex.zero
+  by_contra no; apply ev; unfold CartanBlock.positive; apply csum.zero_of_all_zero; intro j jj
+  have z : cmat.apply C.p C.pos v j=complex.zero
+    unfold cmat.apply; apply csum.zero_of_all_zero; intro i ii; have e : v i=complex.zero := by by_contra ne; exact no ⟨i,ii,ne⟩
+    rw [e,complex.mul_zero]
+  rw [z,complex.mul_zero]
+
+#axioms CartanBlock.nonzero_positive_input

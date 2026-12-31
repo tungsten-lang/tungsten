@@ -1,0 +1,44 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Construct the two identities for multiplication at a
+-- mark, on order spaces and on weighted spaces respectively.
+import rh.affine_division_kernel
+import rh.section_other_parameter
+
+-> ez.fibre (P : JetGeometry σ η) (H : ℝ → σ → Prop) (R : ℕ) : Prop :=
+  ez.linear P.A H ∧ ez.range P.A H R ∧ ∀ t, P.ok (H t)
+
+-> ez.jets (P : JetGeometry σ η) (s : ℕ) (D I : ℕ → η) (H : ℝ → σ → Prop) (R : ℕ) : JetSpaces η :=
+  JetSpaces.mk P.B D I (ez.Z P s H R) (ez.O P s)
+
++ ez.ord_mul (P : JetGeometry σ η) (e : ez.ambient P) (s : ℕ) (D : ℕ → η)
+    (l : ez.bound P D) (a : ez.sat P D s) (j k : ℕ) :
+    P.push s (P.B.cap (D k) (ez.O P s j k))=P.B.cap (D (k+1)) (ez.O P s (j+1) (k+1))
+  have v := ez.order_mem P e.1 e.2.1 s
+  apply e.1.2.2.2.1;intro y
+  rw [e.2.2.1,ez.meet P e.1,v]
+  constructor
+  · intro u;obtain ⟨x,h,t⟩ := u
+    rw [ez.meet P e.1,v] at h
+    have p := l k x h.1
+    rw [←t];exact ⟨(a k x p).mpr h.1,(ez.order P.A e.1.1 s j k x p).mpr h.2⟩
+  intro u
+  obtain ⟨p,t⟩ := ez.divide P.A e.1.1 s k y u.2.1 (u.2.2 0 (by omega))
+  refine ⟨ez.quot P.A s k y,?_,t⟩
+  rw [ez.meet P e.1,v,←a k _ p,←ez.order P.A e.1.1 s j k _ p,t];exact u
+
++ ez.at (P : JetGeometry σ η) (e : ez.ambient P) (s : ℕ) (D I : ℕ → η)
+    (l : ez.bound P D) (a : ez.sat P D s)
+    (H : ℝ → σ → Prop) (R : ℕ) (b : ez.fibre P H R) : dz.at_mark (ez.jets P s D I H R)
+  have v := ez.step_mem P e.1 e.2.1 s H b.2.2 R
+  have decreasing : ∀ k i j, i≤j → P.B.le (ez.Z P s H R j k) (ez.Z P s H R i k)
+    intro k i j d;apply (e.1.2.2.1 _ _).mpr;intro x
+    rw [v,v];exact ez.anti P.A s H b.1 R i j k d x
+  refine ⟨decreasing,fun _ => P.push s,fun k => ez.injective P e.1 e.2.2 s,ez.ord_mul P e s D l a,?_⟩
+  intro j k
+  have r : P.push s (P.B.cap (D k) (ez.Z P s H R j k))=
+      P.B.cap (P.B.cap (D (k+1)) (ez.Z P s H R (j+1) (k+1))) (ez.O P s 1 (k+1))
+    apply ez.kernel P e s k
+    · intro x u;exact l k x ((ez.meet P e.1 _ _ x).mp u).1
+    intro x p
+    rw [ez.meet P e.1,ez.meet P e.1,a k x p,v,v,ez.at_mark P.A e.1.1 s H b.1 R j k x p]
+  exact r

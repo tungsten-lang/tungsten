@@ -1,0 +1,54 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The low rung (n windows) lives on sheet σ, the high rung (m
+-- windows) on sheet 0. Use precisely the room in ladder.lower.
+import rh.gaussian_local_digit_depth
+import rh.ladder_index_depth
+
+-> gi.layers (n m σ τ : ℕ) : ℕ := (if τ=σ then n else 0)+(if τ=0 then m else 0)
+
++ gi.layers.sum (n m σ : ℕ) (s : σ<2) : gi.layers n m σ 0+gi.layers n m σ 1=n+m
+  unfold gi.layers
+  have v : σ=0 ∨ σ=1 := by omega
+  obtain l | r := v
+  · rw [l];simp <;> omega
+  rw [r];simp <;> omega
+
++ gi.ladder.room (Q r n m : ℕ) (z : ℝ) (q : 4≤(Q:ℝ))
+    (hz : ((r:ℝ)+1)*log (Q:ℝ)+ladder.offset 5 2 ((n:ℝ)+(m:ℝ))≤z) :
+    ((Q^r:ℕ):ℝ)*(3+(sqrt 5)^(n+m))≤exp z
+  have p : 0<(Q:ℝ) := by linarith
+  have u := pow_pos.real _ r p
+  have v := sqrt_pos 5 (by linarith)
+  have b : 1≤(sqrt 5)^(n+m)
+    have w : 1≤sqrt 5 := (le_sqrt_iff 5 1 (by linarith) (by linarith)).mpr (by linarith)
+    exact one_le_pow.real _ _ w
+  have l := (sqrt_spec 5 (by linarith)).2
+  have e : log (sqrt 5*sqrt 5)=log 5 := by rw [l]
+  rw [log_mul _ _ v v] at e
+  have t : (Q:ℝ)^r*((Q:ℝ)*(sqrt 5)^(n+m))≤exp z
+    have w := mul_pos.real _ _ p (pow_pos.real _ (n+m) v)
+    apply (log_le_log _ _ (mul_pos.real _ _ u w) (exp_pos z)).mp
+    rw [log_exp,log_mul _ _ u w,log_mul _ _ p (pow_pos.real _ (n+m) v),log_pow _ _ p,log_pow _ _ v,cast_add.real]
+    unfold ladder.offset at hz
+    have d : ((n:ℝ)+(m:ℝ))/2*log 5=((n:ℝ)+(m:ℝ))*log (sqrt 5) := by rw [←e];ring
+    rw [d] at hz;linarith
+  rw [cast_pow.real]
+  have c : 3+(sqrt 5)^(n+m)≤(Q:ℝ)*(sqrt 5)^(n+m) := by nlinarith
+  exact le_trans.real _ _ _ (mul_le_mul_of_nonneg_left.real _ _ ((Q:ℝ)^r) c (by linarith)) t
+
+-> gi.ladder.draw (Q r n m σ g : ℕ) : FiniteDraw (ℕ → GaussInt) :=
+  gi.sample (Q^r) (gi.root (Q^r)) (gi.layers n m σ 0) (gi.layers n m σ 1) g
+
++ gi.ladder.small (Q r n m σ g : ℕ) (z : ℝ) (q : 4≤(Q:ℝ)) (s : σ<2)
+    (hz : ((r:ℝ)+1)*log (Q:ℝ)+ladder.offset 5 2 ((n:ℝ)+(m:ℝ))≤z) :
+    (gi.ladder.draw Q r n m σ g).all (fun V => ∀ i<g, ∀ τ, gi.house (gi.act τ (V i))≤exp z)
+  have p := pow_pos.nat Q r ((cast_pos.real Q).mp (by linarith))
+  have t := (gi.root.iff (gi.root (Q^r)) (Q^r)).mp (by omega)
+  have w := gi.sample.small _ _ (gi.layers n m σ 0) (gi.layers n m σ 1) g p t
+  rw [gi.layers.sum n m σ s] at w
+  unfold gi.ladder.draw
+  intro j h i l τ
+  have d := le_trans.real _ _ _ (w j h i l) (gi.ladder.room Q r n m z q hz)
+  unfold gi.act;by_cases e : τ=0
+  · rw [if_pos e];exact d
+  rw [if_neg e,gi.house.conj];exact d

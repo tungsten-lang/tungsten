@@ -1,4 +1,4 @@
-import modular.integer_local_score_bounds
+import rh.integer_local_score_bounds
 
 #axioms hn.cover
 #axioms hn.regular

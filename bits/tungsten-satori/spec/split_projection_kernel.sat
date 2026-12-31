@@ -1,4 +1,4 @@
-import modular.split_projection_kernel
+import frames.split_projection_kernel
 
 #axioms cuwa.frame_projection.term
 #axioms cuwa.frame_projection.kernel

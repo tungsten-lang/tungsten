@@ -1,4 +1,4 @@
-import modular.graded_column_change
+import frames.graded_column_change
 
 #axioms cmat.columns_in.post
 #axioms cmat.reading.post

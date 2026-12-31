@@ -1,4 +1,4 @@
-import modular.hua_flag_mesh
+import frames.hua_flag_mesh
 
 #axioms hua.mesh.reverse
 #axioms hua.multiplier.upper

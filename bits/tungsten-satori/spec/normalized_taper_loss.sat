@@ -1,4 +1,4 @@
-import modular.normalized_taper_loss
+import frames.normalized_taper_loss
 
 #axioms cmat.gram_lower.raise
 #axioms amp.normalized_taper_loss

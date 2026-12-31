@@ -1,0 +1,28 @@
+-- The opposite columns times the triangular inverse give a
+-- quantitative witness for the dual pairing.
+import frames.cross_gram_entry_bounds
+import frames.triangular_inverse_bound
+
++ cmat.cross_gram.dual_bound (n m : ℕ) (H : Mat n n) (X Y : Mat n m) (B : ℝ)
+    (b : 2≤B) (big : (n : ℝ)≤B) (wide : (m : ℝ)≤B)
+    (h : cmat.entry_bound n n H B) (x : cmat.entry_bound n m X B) (y : cmat.entry_bound n m Y B)
+    (tri : cmat.is_lower_tri m (cmat.cross_gram n H X Y))
+    (diag : ∀ i<m, cmat.cross_gram n H X Y i i≠complex.zero)
+    (low : ∀ i<m, complex.abs (complex.inv (cmat.cross_gram n H X Y i i))≤B) :
+    ∃ V, cmat.eq_on m (cmat.cross_gram n H X V) cmat.id ∧ cmat.entry_bound n m V (B^(2+20*m))
+  have ux : cmat.entry_bound n m X (B^1) := by rw [pow_one.real]; exact x
+  have uy : cmat.entry_bound n m Y (B^1) := by rw [pow_one.real]; exact y
+  have u := cmat.entry_bound.cross n m H X Y B 1 1 big h ux uy
+  have p : B≤B^5
+    have l := pow_le_pow_right.real B 1 5 (by linarith) (by omega)
+    rw [pow_one.real] at l; exact l
+  have inv := cmat.lower.inverse_bound m (cmat.cross_gram n H X Y) tri diag (B^5) (by linarith) (by linarith) u (by intro i hi; exact le_trans.real _ _ _ (low i hi) p)
+  have e : 5*(4*m)=20*m := by ring
+  rw [←pow_mul.real,e] at inv
+  have a := cmat.entry_bound.power_mul n m m Y _ B 1 (20*m) wide uy inv
+  have r : 1+(1+20*m)=2+20*m := by omega
+  rw [r] at a
+  refine ⟨cmat.mul m Y (cmat.inv m (cmat.cross_gram n H X Y)),?_,a⟩
+  have det : cmat.det m (cmat.cross_gram n H X Y)≠complex.zero
+    rw [cmat.det_lower_tri m _ tri]; exact cprod_c.ne_zero _ _ diag
+  intro i hi j hj; rw [cmat.cross_gram.post]; exact cmat.mul_inv_eq_id m _ det i hi j hj

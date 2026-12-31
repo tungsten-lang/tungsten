@@ -1,0 +1,33 @@
+-- Orthogonality over the field is compatible with lifting at
+-- every finite place and gives an exact product of discriminants.
+import cm.graded_chart_blocks
+import cm.graded_chart_orthogonal
+
++ cuwa.chart_lifts.combine (E : ℂ → Prop) (r n b k h : ℕ) (nf : cnf E r) (F : frame_ring.base E)
+    (A U V : ℕ → ℕ → ℂ) (J B R C : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : cuwa.chart_lifts E n b k h A U J (frame_ring.prod h (fun _ => V) B))
+    (int : frame_ring.matrix E h h R) (eq : ∀ w, cfin_place w → cmat.eq_on h (cmat.mul h (B w) (R w)) (C w)) :
+    cuwa.chart_lifts E n b k h A U J (frame_ring.prod h (fun _ => V) C)
+  have z := cuwa.chart_lifts.mul E r n b k h h nf F A U J _ R a int
+  apply cuwa.chart_lifts.congr E n b k h A U J _ _ z
+  intro w fw i hi j hj; unfold frame_ring.prod; rw [cmat.mul_assoc]
+  apply cmat.mul_congr_right; intro t ht; exact eq w fw t ht j hj
+
++ cuwa.chart_lifts.split (d N L n b k p q : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (A U V W : ℕ → ℕ → ℂ) (J B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (u : fgl.isometry (cm_field d N) (b+1) (cuwa.middle_metric b (complex.of_real (L:ℝ))) U)
+    (orth : ∀ i<p, ∀ j<q, cmat.cross_gram (b+1) (cuwa.middle_metric b (complex.of_real (L:ℝ))) V W i j=complex.zero)
+    (a : cuwa.chart_lifts (cm_field d N) n b k (p+q) A U J (frame_ring.prod (p+q) (fun _ => cmat.from_cols p V W) B))
+    (f : fher.frame (cm_field d N) (p+q) (p+q) B) (t : ℝ) (idx : clmn.frame_index (cm_field d N) (p+q) B t) :
+    let E := cm_field d N in let D := cuwa.link_disc_sq N (zmod.is_unit N) (cm_gal_aut d N) L b in
+    ∃ H C Z x y, fher.frame E p p H ∧ fher.frame E q q C ∧ fher.rep E p q Z ∧
+      clmn.frame_index E p H x ∧ clmn.frame_index E q C y ∧
+      cuwa.chart_lifts E n b k p A U J (frame_ring.prod p (fun _ => V) H) ∧
+      cuwa.chart_lifts E n b k q A U J (cuwa.shifted_cols p q V W Z C) ∧
+      D p U V x * D q U W y=D (p+q) U (cmat.from_cols p V W) t
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨H,R,x,y,up,full,int,eq,left,right,ix,iy,vol⟩ := clmn.frame_index.triangular d N (p+q) p q ok F (by rfl) B f t idx
+  have move := cuwa.chart_lifts.combine _ _ n b k (p+q) nf F A U (cmat.from_cols p V W) J B R H a int eq
+  obtain ⟨l,Z,rep,r⟩ := cuwa.chart_lifts.blocks _ n b k p q A U V W J H move up full.rep
+  have disc := cuwa.link_disc_sq.split d N L b p q ok U V W u orth x y t vol
+  exact ⟨H,fher.corner p H,Z,x,y,left,right,rep,ix,iy,l,r,disc⟩

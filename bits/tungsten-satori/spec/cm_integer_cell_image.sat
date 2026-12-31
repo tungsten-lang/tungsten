@@ -1,4 +1,4 @@
-import modular.cm_integer_cell_image
+import cm.cm_integer_cell_image
 
 #axioms csbe.image.eq
 #axioms csbe.image.delta

@@ -1,4 +1,4 @@
-import modular.weighted_difference_estimates
+import frames.weighted_difference_estimates
 
 #axioms ltest.controlled.variation
 #axioms complex.re_pair.loss

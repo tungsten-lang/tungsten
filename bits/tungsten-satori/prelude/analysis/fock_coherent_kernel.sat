@@ -1,5 +1,5 @@
 -- Reproducing the value of a polynomial by the normalized Gaussian and the coherent exponential.
-import modular.fock_gaussian_inner
+import cm.fock_gaussian_inner
 
 -> fock.coherent_weight (x : ℂ) (p : ℕ) : ℂ :=
   complex.mul (complex.of_real (1/((fact p : ℕ) : ℝ))) (cpow_nat x p)

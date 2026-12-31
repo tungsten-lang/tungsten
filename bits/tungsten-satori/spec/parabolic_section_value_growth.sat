@@ -1,4 +1,4 @@
-import modular.parabolic_section_value_growth
+import rh.parabolic_section_value_growth
 
 #axioms bz.grow
 #axioms bz.pad_values

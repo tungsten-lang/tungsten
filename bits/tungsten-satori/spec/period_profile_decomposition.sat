@@ -1,4 +1,4 @@
-import modular.period_profile_decomposition
+import rh.period_profile_decomposition
 
 #axioms pw.ok.zero
 #axioms pw.ok.decreasing

@@ -1,4 +1,4 @@
-import modular.dilated_primitive
+import rh.dilated_primitive
 
 #axioms corr.chain
 #axioms corr.diff

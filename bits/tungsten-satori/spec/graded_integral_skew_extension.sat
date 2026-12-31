@@ -1,4 +1,4 @@
-import modular.graded_integral_skew_extension
+import frames.graded_integral_skew_extension
 
 #axioms cnf_int.closed_conj
 #axioms cmat.integral_rect.adj

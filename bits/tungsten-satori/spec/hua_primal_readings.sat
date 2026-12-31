@@ -1,4 +1,4 @@
-import modular.hua_primal_readings
+import frames.hua_primal_readings
 
 #axioms cuwa.column_radius.room
 #axioms hua.primal_test.exists

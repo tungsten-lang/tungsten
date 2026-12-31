@@ -1,0 +1,52 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- LocalPairing.lean, SamePairing.coneAdd. Insert the scaled
+-- observer directly in the four-point inequality and let t go to
+-- zero via quadscale.le. No additivity of the pairing is assumed.
+import rh.busemann_pairing_bounds
+
+-> bp.cone (D : GaussianDigits α) : Prop :=
+  ∀ x z, D.space.dist x (D.space.join x z)=bp.len D z ∧
+    D.space.dist z (D.space.join x z)=bp.len D x ∧
+    (bp.len D (D.space.join x z))^2=(bp.len D x)^2+(bp.len D z)^2+2*D.inner x z
+
++ bp.inner_join (D : GaussianDigits α) (m : bp.radial D) (c : bp.cone D) (x z : α) :
+    D.inner z (D.space.join x z)=D.inner z x+(bp.len D z)^2 ∧
+    D.inner (D.space.join x z) x+D.inner (D.space.join x z) z=(bp.len D (D.space.join x z))^2
+  obtain ⟨l,r,n⟩ := c x z
+  have h := m.2.2.2.2.2 x (D.space.join x z)
+  have v := m.2.2.2.2.2 z (D.space.join x z)
+  rw [l] at h;rw [r] at v
+  constructor
+  · linarith [bp.sym D m x z]
+  linarith [bp.sym D m x (D.space.join x z),bp.sym D m z (D.space.join x z)]
+
++ bp.increase (D : GaussianDigits α) (p : ℕ) (m : bp.radial D) (c : bp.cone D)
+    (f : bp.four D p) (info : gi.information D) (x z y : α) (tight : D.pair p x z≤D.inner z x) :
+    D.pair p x y+D.inner y z≤D.pair p (D.space.join x z) y
+  set b := D.space.join x z with eb
+  have gain : (bp.len D z)^2≤D.pair p b z-D.pair p x z
+    rw [eb];linarith [f.1 (D.space.join x z) z,(bp.inner_join D m c x z).1]
+  have dist : D.space.dist x b=bp.len D z := by rw [eb];exact (c x z).1
+  have cos := m.2.2.2.2.2 x b
+  rw [dist] at cos
+  have l := f.1 b x
+  have ub : D.pair p x y+D.inner y z-D.pair p b y≤bp.len D y*0
+    apply quadscale.le _ _ _ (bp.nonneg D m y) (by linarith)
+    intro t ht
+    have sc : bp.len D (D.scale t y)=t*bp.len D y := (info.1 t y ht).1
+    have w := f.2.2 x b z (D.scale t y)
+    rw [f.2.1 t ht b y,f.2.1 t ht x y,m.2.2.2.2.2 z (D.scale t y),sc,(info.1 t y ht).2 z,bp.sym D m z y] at w
+    linarith
+  linarith
+
++ bp.same_join (D : GaussianDigits α) (p : ℕ) (m : bp.radial D) (c : bp.cone D)
+    (f : bp.four D p) (info : gi.information D) (a b z : α) (h : bp.same D p a b)
+    (u : D.pair p a z≤D.inner z a) (v : D.pair p b z≤D.inner z b) :
+    bp.same D p (D.space.join a z) (D.space.join b z)
+  have aux : ∀ x y, bp.same D p x y → D.pair p y z≤D.inner z y →
+      (bp.len D (D.space.join x z))^2≤D.pair p (D.space.join y z) (D.space.join x z)
+    intro x y same t
+    have w := bp.increase D p m c f info y z (D.space.join x z) t
+    rw [←same (D.space.join x z)] at w
+    linarith [(bp.inner_join D m c x z).2,f.1 x (D.space.join x z)]
+  exact bp.mutual D p m f _ _ (aux a b h v) (aux b a (by intro y;exact (h y).symm) u)

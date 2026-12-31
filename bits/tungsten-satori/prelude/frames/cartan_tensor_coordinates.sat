@@ -1,0 +1,114 @@
+-- Recover tensor coordinates from the same Cartan product used in a twisted lift.
+import cm.cartan_kernel_frame
+import cm.schur_letter_action
+import algebra.column_span_frame
+import frames.cartan_class_period_space
+
++ MetricFrame.regular_of_left_inverse (F : MetricFrame) (pd : cmat.is_pd F.ambient F.metric) (D : Mat F.dim F.ambient)
+    (left : ∀ i<F.dim, ∀ j<F.dim, cmat.mul F.ambient D F.basis i j=cmat.id i j) : F.regular
+  apply MetricFrame.regular_of_independent F pd
+  intro z zero i ii
+  have read : cmat.apply F.dim (cmat.mul F.ambient D F.basis) z i=cmat.apply F.dim cmat.id z i := by
+    unfold cmat.apply; apply csum.congr; intro j jj; rw [left i ii j jj]
+  rw [cmat.apply_id_m50 F.dim z i ii,cmat.apply_mul_fun F.ambient F.dim D F.basis z] at read
+  rw [←read]; change csum F.ambient (fun j => complex.mul (D i j) (F.synthesize z j))=complex.zero
+  apply csum.zero_of_all_zero; intro j jj; rw [zero j jj,complex.mul_zero]
+
+-- Transfer a left inverse along two factorizations of the same rectangular map.
++ cmat.cartan_retraction (d w r : ℕ) (K M K0 M0 I : ℕ → ℕ → ℂ) (S : Mat d w)
+    (coordinates : ∀ i<d, ∀ j<d, cmat.mul w S M0 i j=cmat.id i j)
+    (split : ∀ i<w, ∀ j<w, cmat.mul r I K0 i j=cmat.id i j)
+    (same : ∀ i<r, ∀ j<d, cmat.mul w K M i j=cmat.mul w K0 M0 i j) :
+    let D := cmat.mul r (cmat.mul w S I) K in ∀ i<d, ∀ j<d, cmat.mul w D M i j=cmat.id i j
+  intro i ii j jj
+  have take : ∀ k<w, cmat.mul r I (cmat.mul w K M) k j=M0 k j
+    intro k kk
+    have e := cmat.mul_congr_right r I (cmat.mul w K M) (cmat.mul w K0 M0) k j (fun a aa => same a aa j jj)
+    rw [e,←cmat.mul_rect_assoc r w]
+    rw [cmat.mul_congr_left w (cmat.mul r I K0) cmat.id M0 k j (fun a aa => split k kk a aa),cmat.mul_id_left w M0 k j kk]
+  rw [cmat.mul_rect_assoc r w,cmat.mul_rect_assoc w r]
+  rw [cmat.mul_congr_right w S (cmat.mul r I (cmat.mul w K M)) M0 i j take,coordinates i ii j jj]
+
+prop_structure CartanBlock.input_coordinates (C : CartanBlock) (G : Mat C.weight C.weight) :=
+  regular : (C.frame G).regular
+  entry : ∀ (v : Vec C.p) (w : Vec C.q) (i : ℕ), i<C.p → ∀ j<C.q, (C.frame G).coordinates (C.vector v w) (i*C.q+j)=complex.mul (v i) (w j)
+  nonzero : ∀ (v : Vec C.p) (w : Vec C.q), (∃ i<C.p, v i≠complex.zero) → (∃ j<C.q, w j≠complex.zero) → ∃ k<C.weight, C.vector v w k≠complex.zero
+
++ CartanBlock.input_coordinates_of_regular (C : CartanBlock) (G : Mat C.weight C.weight) (reg : (C.frame G).regular) : C.input_coordinates G
+  set F := C.frame G with hF
+  have dims : F.ambient=C.weight ∧ F.dim=C.p*C.q ∧ F.basis=C.product := by rw [hF]; exact ⟨rfl,rfl,rfl⟩
+  have entry : ∀ (v w : ℕ → ℂ) (i : ℕ), i<C.p → ∀ j<C.q, F.coordinates (C.vector v w) (i*C.q+j)=complex.mul (v i) (w j)
+    intro v w i ii j jj
+    set coeff := fun b => complex.mul (v (b/C.q)) (w (b%C.q)) with hc
+    have synth : F.synthesize coeff=C.vector v w := by unfold MetricFrame.synthesize CartanBlock.vector; rw [dims.2.1,dims.2.2,hc]
+    have le := mul_le_mul_right.nat C.q (i+1) C.p (by omega)
+    have bound : i*C.q+j<F.dim := by rw [dims.2.1]; nlinarith
+    have ix := div_mod_unique.nat (i*C.q+j) C.q i j (by ring) jj
+    have val := MetricFrame.coordinates_synthesize F reg coeff (i*C.q+j) bound; rw [synth,hc,←ix.1,←ix.2] at val; exact val
+  refine ⟨(by rw [←hF]; exact reg),(by rw [←hF]; exact entry),?_⟩; intro v w some other
+  obtain ⟨i,ii,vi⟩ := some; obtain ⟨j,jj,wj⟩ := other
+  by_contra none
+  have zero : ∀ k<F.ambient, C.vector v w k=complex.zero := by intro k kk; rw [dims.1] at kk; by_contra nz; exact none ⟨k,kk,nz⟩
+  have read := entry v w i ii j jj
+  rw [←MetricFrame.coordinate_matrix_apply] at read
+  have vanish : cmat.apply F.ambient F.coordinate_matrix (C.vector v w) (i*C.q+j)=complex.zero := by
+    unfold cmat.apply; apply csum.zero_of_all_zero; intro k kk; rw [zero k kk,complex.mul_zero]
+  rw [vanish] at read; exact complex.mul_ne_zero (v i) (w j) vi wj read.symm
+
+-- Compatibility fixes the block inclusion even when the mixed embedding and product matrices vary.
++ schur.theta_cartan_input_coordinates (f : ℕ) (N m n : ℕ → ℕ) (kp km : ℕ → ℕ → ℕ)
+    (hd : ∀ t<f, N t+m t=n t) (hp : ∀ t<f, schur.has_columns_below (n t) (N t) (kp t))
+    (hm : ∀ t<f, schur.has_columns_below (n t) (m t) (km t))
+    (sp : ∀ t<f, schur.is_sl_weight (n t) (kp t)) (sm : ∀ t<f, schur.is_sl_weight (n t) (km t)) (K M : ℕ → ℕ → ℂ) :
+    let C := schur.theta_cartan f N m n kp km K M in C.compatible → ∀ G : Mat C.weight C.weight, cmat.is_pd C.weight G → C.input_coordinates G
+  intro ok G positive
+  obtain ⟨K0,I,M0,laws⟩ := schur.exists_cartan_product_fam f N m n (hNm := hd) kp km (hkp_below := hp) (hkm_below := hm) (hkp_sl := sp) (hkm_sl := sm)
+  unfold schur.cartan_product_fam_laws at laws
+  set C := schur.theta_cartan f N m n kp km K M with hC
+  set p := schur.fam_dim f N kp with hP; set q := schur.fam_dim f m km with hQ
+  set total := fun t l => kp t l+schur.dual_weight (n t) (km t) l with ht; set w := schur.fam_dim f n total with hW
+  set r := schur.fam_dim f n kp*schur.fam_dim f n km with hR
+  set A := cmat.kronecker q (schur.weyl_gram_fam f N kp) (schur.weyl_gram_fam f m km) with hA
+  set metric := schur.weyl_gram_fam f n total with hG
+  have split := laws.2.2.1; have common := laws.2.2.2.2.2.2.1; have gram := laws.2.2.2.2.2.2.2.2.1
+  have dims : C.p=p ∧ C.q=q ∧ C.weight=w ∧ C.rows*C.cols=r ∧ C.embed=K ∧ C.product=M := by
+    rw [hC,hP,hQ,hW,ht,hR]; exact ⟨rfl,rfl,rfl,rfl,rfl,rfl⟩
+  have agreed : ∀ i<r, ∀ j<p*q, cmat.mul w K M i j=cmat.mul w K0 M0 i j
+    intro i ii j jj; have rows : i<C.rows*C.cols := by rw [dims.2.2.2.1]; exact ii
+    have cols : j<C.p*C.q := by rw [dims.1,dims.2.1]; exact jj
+    have lhs := ok.included i rows j cols
+    rw [dims.2.2.1,dims.2.2.2.2.1,dims.2.2.2.2.2] at lhs
+    rw [lhs,common i ii j jj,hC,hQ]; rfl
+  have posA : cmat.is_pd (p*q) A := by
+    rw [hA,hP,hQ]; apply cmat.kronecker_pd (hn := schur.fam_dim_pos f m km) (hA := schur.weyl_gram_fam_pos_def f N kp) (hB := schur.weyl_gram_fam_pos_def f m km)
+  have det := (cmat.pd_det_pos (p*q) A posA).2
+  have unit : cmat.det (p*q) A≠complex.zero := by intro zero; rw [zero] at det; exact (lt_irrefl.real 0) det
+  set Y := cmat.mul w (cmat.transpose M0) metric with hY
+  set S := cmat.mul (p*q) (cmat.inv (p*q) A) Y with hS
+  have norms : ∀ i<p*q, ∀ j<p*q, cmat.mul w Y M0 i j=A i j := by
+    intro i ii j jj; rw [hY,cmat.mul_rect_assoc w w]; exact gram i ii j jj
+  have recover : ∀ i<p*q, ∀ j<p*q, cmat.mul w S M0 i j=cmat.id i j
+    intro i ii j jj; rw [hS,cmat.mul_rect_assoc (p*q) w]
+    rw [cmat.mul_congr_right (p*q) (cmat.inv (p*q) A) (cmat.mul w Y M0) A i j (fun a aa => norms a aa j jj),cmat.inv_mul_eq_id (p*q) A unit i ii j jj]
+  have left := cmat.cartan_retraction (p*q) w r K M K0 M0 I S recover split agreed
+  apply CartanBlock.input_coordinates_of_regular C G
+  set F := C.frame G with hF
+  have fields : F.ambient=w ∧ F.dim=p*q ∧ F.metric=G ∧ F.basis=M := by
+    rw [hF]; unfold CartanBlock.frame; exact ⟨dims.2.2.1,(by change C.p*C.q=p*q; rw [dims.1,dims.2.1]),rfl,dims.2.2.2.2.2⟩
+  apply MetricFrame.regular_of_left_inverse F (D := cmat.mul r (cmat.mul w S I) K)
+  · rw [fields.1,fields.2.2.1,←dims.2.2.1]; exact positive
+  · rw [fields.1,fields.2.1,fields.2.2.2]; exact left
+
++ theta_block.class_period_space.cartan_first (C : CartanBlock) (F : MetricFrame) (L : Mat C.p C.p) (G : Mat C.weight C.weight)
+    (point : Vec C.p → Vec C.q → Prop) (phys ref : Vec C.p → Vec C.q → ℂ → Prop) (product mass : ℂ → Vec C.p → Vec C.q → ℂ)
+    (space : theta_block.class_period_space C.p C.q L F point phys ref product mass) (coord : C.input_coordinates G) (positive : 0<F.dim) (qpos : 0<C.q) :
+    let v := fun i => F.basis i 0 in let w0 := fun k => cmat.id k 0 in
+    F.contains v ∧ (∃ k<C.weight, C.vector v w0 k≠complex.zero) ∧
+      ∀ w : Vec C.q, ((∃ j<C.q, w j≠complex.zero) → ∃ k<C.weight, C.vector v w k≠complex.zero) ∧
+        point v w ∧ (∃ z : ℂ, phys v w z ∧ ref v w z) ∧ (∀ line : ℂ, mass line v w=product line v w)
+  have nz := MetricFrame.basis_nonzero F space.regular 0 positive; rw [space.ambient] at nz
+  set v := fun i => F.basis i 0 with hv
+  have live : ∃ i<C.p, v i≠complex.zero := by rw [hv]; exact nz
+  have inside : F.contains v := by rw [hv]; exact MetricFrame.basis_mem F 0 positive
+  have base : ∃ j<C.q, cmat.id j 0≠complex.zero := by use 0; refine ⟨qpos,?_⟩; exact complex.one_ne_zero
+  exact ⟨inside,coord.nonzero v (fun k => cmat.id k 0) live base,fun w => ⟨coord.nonzero v w live,(space.contains v).mp inside w⟩⟩

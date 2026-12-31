@@ -1,0 +1,49 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Removing a summand in the symmetric kernel. No symmetry of the
+-- local Busemann pairing or vector-space addition is used.
+import rh.period_stack_geometry
+
+-> bp.cut (D : GaussianDigits α) (R : α → α → ℝ) (z x y w : α) : Prop :=
+  ∃ o, bp.reverse D R z o ∧ bp.split D z o x ∧ bp.split D z o y ∧
+    bp.split D z o w ∧ D.inner x z=0 ∧ D.inner y z=0
+
++ bp.red_step (D : GaussianDigits α) (p : ℕ) (fr : bp.frame D p)
+    (R : α → α → ℝ) (red : bp.reduction D p R) (z o x y : α) (rev : bp.reverse D R z o)
+    (sx : bp.split D z o x) (sy : bp.split D z o y) :
+    R (D.space.join x z) y=R x y+D.inner y z
+  obtain ⟨v,m,c,info,f⟩ := fr
+  have ge := bp.red_ge D p R m f red
+  have opp := bp.reverse.opposite D p R red z o rev
+  have shift := bp.split.shift D p v m c info f z o x opp sx
+  have undo := bp.split.undo D p v m c info f z o x opp sx
+  unfold bp.split at sx sy shift
+  have a : R x z≤D.inner x z := by linarith [ge x o,rev x]
+  have b : R (D.space.join x z) o≤D.inner (D.space.join x z) o
+    linarith [ge (D.space.join x z) z,rev (D.space.join x z)]
+  have l := bp.reduction.sum D p R m c info f red x z a y
+  have h := bp.reduction.sum D p R m c info f red _ _ b y
+  rw [←bp.reduction.congr D p R m info f red y _ _ undo] at h
+  rw [red.1.1 _ y,red.1.1 x y];linarith [ge y z,ge y o]
+
++ bp.red_drop (D : GaussianDigits α) (p : ℕ) (fr : bp.frame D p)
+    (R : α → α → ℝ) (red : bp.reduction D p R) (z x y w : α) (h : bp.cut D R z x y w) :
+    R (D.space.join x z) (D.space.join y w)=R x (D.space.join y w)+D.inner w z
+  obtain ⟨o,rev,a,b,c,_,n⟩ := h
+  have opp := bp.reverse.opposite D p R red _ _ rev
+  have all := bp.split.add D fr.1 fr.2.1 fr.2.2.1 fr.2.2.2.1 z o y w b c
+  rw [bp.red_step D p fr R red z o x _ rev a all]
+  obtain ⟨v,m,cone,info,f⟩ := fr
+  rw [bp.split.linear D p v m cone info f z o y w opp b c,n,zero_add.real]
+
++ bp.red_quiet (D : GaussianDigits α) (p : ℕ) (fr : bp.frame D p)
+    (R : α → α → ℝ) (red : bp.reduction D p R) (z x y w : α) (h : bp.cut D R z x y w) :
+    R (D.space.join x z) y=R x y
+  obtain ⟨o,rev,a,b,_,_,n⟩ := h
+  rw [bp.red_step D p fr R red z o x y rev a b,n,add_zero.real]
+
++ bp.red_comm (D : GaussianDigits α) (p : ℕ) (fr : bp.frame D p)
+    (R : α → α → ℝ) (red : bp.reduction D p R) (x y z : α) :
+    R (D.space.join x y) z=R (D.space.join y x) z
+  obtain ⟨v,m,c,info,f⟩ := fr
+  rw [red.1.1 _ z,red.1.1 (D.space.join y x) z]
+  exact bp.reduction.congr D p R m info f red z _ _ (bp.commute D v m c info x y)

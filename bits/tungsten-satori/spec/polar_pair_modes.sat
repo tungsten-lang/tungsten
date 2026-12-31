@@ -1,4 +1,4 @@
-import modular.polar_pair_modes
+import frames.polar_pair_modes
 
 #axioms ktype.num.modes
 #axioms ktype.den.modes

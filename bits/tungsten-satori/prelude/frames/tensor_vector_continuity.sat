@@ -1,0 +1,22 @@
+-- Coordinate limits commute with a finite tensor and fixed basis change.
+import algebra.coordinate_tensor
+import frames.weight_minor_limits
+
++ galg.pi_tensor.tends (N : ℕ → ℕ) (m : ℕ) (pos : ∀ s<m, 0<N s)
+    (F : ℕ → ℕ → ℕ → ℂ) (G : ℕ → ℕ → ℂ)
+    (h : ∀ s<m, ∀ j<N s, ctends_to (fun t => F t s j) (G s j))
+    (x : ℕ) (hx : x<fg.pi_card N m) :
+    ctends_to (fun t => galg.pi_tensor N (F t) m x) (galg.pi_tensor N G m x)
+  simp only [galg.pi_tensor.product]
+  apply ctends_to.cprod m (fun t i => F t i (green.pi_coord N m x i)) (fun i => G i (green.pi_coord N m x i))
+  intro i hi; exact h i hi _ (green.pi_coord_lt N m pos x hx i hi)
+
++ cmat.apply.tensor_limit (N : ℕ → ℕ) (m : ℕ) (pos : ∀ s<m, 0<N s)
+    (F : ℕ → ℕ → ℕ → ℂ) (G : ℕ → ℕ → ℂ)
+    (h : ∀ s<m, ∀ j<N s, ctends_to (fun t => F t s j) (G s j))
+    (d : ℕ) (dim : fg.pi_card N m=d) (M : ℕ → ℕ → ℂ) (i : ℕ) :
+    ctends_to (fun t => cmat.apply d M (galg.pi_tensor N (F t) m) i) (cmat.apply d M (galg.pi_tensor N G m) i)
+  unfold cmat.apply
+  apply cfk.tends_csum d (fun j t => complex.mul (M i j) (galg.pi_tensor N (F t) m j))
+  intro j hj; rw [←dim] at hj
+  exact ctends_to.mul _ _ _ _ (ctends_to.const (M i j)) (galg.pi_tensor.tends N m pos F G h j hj)

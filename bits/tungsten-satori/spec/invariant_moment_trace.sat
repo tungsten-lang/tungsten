@@ -1,4 +1,4 @@
-import modular.invariant_moment_trace
+import frames.invariant_moment_trace
 
 #axioms cmat.scalar_trace.eq
 #axioms amp.invariant.trace

@@ -1,4 +1,4 @@
-import modular.graded_column_budget
+import frames.graded_column_budget
 
 #axioms cuwa.boxed_columns.product
 #axioms cuwa.boxed_columns.rows

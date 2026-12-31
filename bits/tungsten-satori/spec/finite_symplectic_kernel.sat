@@ -1,4 +1,4 @@
-import modular.finite_symplectic_kernel
+import frames.finite_symplectic_kernel
 
 #axioms cwfc.symplectic.neg
 #axioms cwfc.symplectic.kernel

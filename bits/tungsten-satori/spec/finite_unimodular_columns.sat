@@ -1,3 +1,3 @@
-import modular.finite_unimodular_columns
+import frames.finite_unimodular_columns
 
 #axioms frame_ring.matrix.unit_index

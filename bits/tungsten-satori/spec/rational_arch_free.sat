@@ -1,4 +1,4 @@
-import modular.rational_arch_free
+import frames.rational_arch_free
 
 #axioms fgl.arch.free
 #axioms fgl.rational.eq_of_read

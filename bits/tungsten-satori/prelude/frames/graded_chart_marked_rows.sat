@@ -1,0 +1,53 @@
+-- The two marked coordinate forms on the target chart are the
+-- last row and the last row after inversion. Both carry the level.
+import frames.graded_marked_projection
+import cm.flag_pairing
+import frames.graded_chart_representatives
+import cm.graded_chart_flat_volume
+
+-> cuwa.marked_rows (b : ℕ) (N : ℂ) (U : ℕ → ℕ → ℂ) (i t : ℕ) : ℂ :=
+  complex.mul N (if i=0 then cmat.id b t else cmat.inv (b+1) U b t)
+
++ cuwa.marked_rows.mem (E : ℂ → Prop) (f : csubfield E) (b : ℕ) (N : ℂ) (mem : E N)
+    (U : ℕ → ℕ → ℂ) (u : cmat.gl_over E (b+1) U) :
+    ∀ i<2, ∀ j<b+1, E (cuwa.marked_rows b N U i j)
+  have inv := cmat.field_inverse.of_det E f (b+1) U u.1 u.2
+  intro i hi j hj; unfold cuwa.marked_rows; apply f.1.2.2.2.2 _ _ mem
+  by_cases a : i=0
+  · rw [if_pos a]; unfold cmat.id; by_cases h : b=j
+    · rw [if_pos h]; exact f.1.2.1
+    rw [if_neg h]; exact f.1.1
+  rw [if_neg a]; exact inv.inverse_entries b (by omega) j hj
+
++ cuwa.marked_rows.apply (b : ℕ) (N : ℂ) (U : ℕ → ℕ → ℂ) (i : ℕ) (x : ℕ → ℂ) :
+    cmat.apply (b+1) (cuwa.marked_rows b N U) x i=
+      complex.mul N (if i=0 then x b else cmat.apply (b+1) (cmat.inv (b+1) U) x b)
+  by_cases eq : i=0
+  · rw [if_pos eq]
+    exact cuwa.row_apply (b+1) _ i b (by omega) N (by intro j hj; unfold cuwa.marked_rows; rw [if_pos eq]) x
+  rw [if_neg eq]; unfold cmat.apply cuwa.marked_rows; rw [←csum.scale_left]
+  apply csum.congr; intro t ht; rw [if_neg eq]; ring
++ cuwa.chart_lifts.marked (E : ℂ → Prop) (r n b k h : ℕ) (nf : cnf E r) (room : b+k<n)
+    (N : ℂ) (mem : E N) (A U : ℕ → ℕ → ℂ) (u : cmat.gl_over E (b+1) U)
+    (X J T M : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (gl : ∀ w, cfin_place w → cmat.is_val_gl w n (cuwa.position n (X w) (T w) A))
+    (l : cuwa.marked_projection n b k N X) (d : cuwa.marked_projection n b k N J)
+    (a : cuwa.chart_lifts E n b k h A U X M) :
+    frame_ring.matrix E 2 h (frame_ring.prod (b+1) (fun _ => cuwa.marked_rows b N U) M)
+  have fixed := fher.rep.fixed E r 2 (b+1) nf _ (cuwa.marked_rows.mem E nf.1 b N mem U u)
+  have rep := cuwa.chart_lifts.rep E r n b k h nf room A U X M a
+  have rows := fher.rep.mul E r 2 (b+1) h nf _ M fixed rep
+  intro i hi j hj
+  apply frame_ring.entry.of_rep E _ (rows i hi j hj)
+  intro w fw
+  obtain ⟨x,lift,out⟩ := cuwa.chart_lifts.local E n b k h room A U u.2 X M a w fw j hj
+  have src : ∀ t<n, w (cmat.apply n (J w) x t)≤1 := cuwa.position.pull w fw n A _ _ _ (inv w fw) (gl w fw) x out
+  have e : frame_ring.prod (b+1) (fun _ => cuwa.marked_rows b N U) M w i j=
+      cmat.apply (b+1) (cuwa.marked_rows b N U) (cmat.col (M w) j) i
+    unfold frame_ring.prod cmat.mul cmat.apply cmat.col; trivial
+  rw [e,cuwa.marked_rows.apply]; by_cases eq : i=0
+  · have t := d w fw x src; rw [lift.1.2.1] at t; unfold cuwa.turn at t; rw [if_neg (by omega)] at t
+    rw [if_pos eq]; exact t
+  have t := l w fw _ out; rw [lift.2.2.1] at t; unfold cuwa.turn at t; rw [if_neg (by omega)] at t
+  rw [if_neg eq]; exact t

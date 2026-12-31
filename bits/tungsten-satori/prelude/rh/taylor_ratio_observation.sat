@@ -1,0 +1,31 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A single sampled site determines a class of parameters. Every
+-- representative gives the graded presentation on this same site.
+import rh.taylor_ratio_sites
+
++ tz.read (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (z : α) (a d : ℝ) (p u n i : ℕ) (mask : ℝ → σ)
+    (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (S : RatioSite ρ α σ)
+    (k : tx.space P.U) (hd : 0<d) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (act : tz.action P.U A p mask F L) (strip : tz.strip A p u n a d mask F z)
+    (data : tz.site D P A T z d p i F L S)
+    (ha : 0<a) (id : T.y=L A.one z)
+    (e : σ) (cyc : tz.cyclic A (sz.test A p u (n+1) a d mask) (sz.test A p u n a d mask) e) :
+    sz.ann A (sz.test A p u (n+1) a d mask) (tz.point D S p e) ∧
+    ∀ s, sz.cong A (sz.test A p u n a d mask) (A.mul s e) (tz.point D S p e) →
+      rz.data D P (L s z) i T p ∧ uz.presentation (D S.idx).geom (tz.chart D S) T p (L s z)
+  obtain ⟨b,l,j,pen⟩ := tz.prepare D P A T z a d p u n i mask F L S k hd opp act strip data
+  obtain ⟨o,geo,form,levels,source,after,scale,orbit,axes,weights⟩ := data
+  refine ⟨tz.active _ _ _ A S.left S.right _ _ o (p^S.power) pen e cyc.1,?_⟩
+  intro s hit
+  have dm : rz.dual (tz.chart D S) A S.left S.right F T.y := by rw [id];exact orbit A.one
+  have mid : ∀ t x y, F T.y t x y ↔ F z t (A.add x y) y
+    intro t x y;rw [id]
+    have g : F (L A.one z) t x y ↔ F z t (A.add x (A.mul A.one y)) y := (act A.one).1 z t x y
+    rw [A.one_mul] at g;exact g
+  have sh : ∀ t x y, F (L s z) t x y ↔ F z t (A.add x (A.mul s y)) y
+    intro t x y;exact (act s).1 z t x y
+  have anch : tz.anchor (D S.idx).geom A S.left (sz.test A p u n a d mask) e s (p^S.power)
+    exact ⟨tz.point D S p e,tz.at_image _ _ _ o S.left _ e pen.1,hit⟩
+  obtain ⟨pos,out⟩ := uz.shear _ _ _ (tz.chart D S) P.U A S.left S.right o b j l T s p S.power u n S.grid geo.1 after a d ha hd scale mask F z (L s z) strip mid sh dm (orbit s) axes e cyc pen anch weights
+  exact ⟨⟨S.idx,o,geo,S.model,form,levels,pos,uz.forget _ _ T p _ weights out,source⟩,out⟩

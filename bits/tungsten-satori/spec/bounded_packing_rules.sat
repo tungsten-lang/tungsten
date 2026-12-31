@@ -1,4 +1,4 @@
-import modular.bounded_packing_rules
+import frames.bounded_packing_rules
 
 #axioms packing.windowed.exists
 #axioms packing.windowed.positive

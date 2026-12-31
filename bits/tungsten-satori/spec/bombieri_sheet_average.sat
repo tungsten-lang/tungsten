@@ -1,4 +1,4 @@
-import modular.bombieri_sheet_average
+import rh.bombieri_sheet_average
 
 #axioms pcount.bombieri
 #axioms pcount.artin.bound

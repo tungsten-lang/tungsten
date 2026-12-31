@@ -1,4 +1,4 @@
-import modular.parabolic_rank_approximation
+import rh.parabolic_rank_approximation
 
 #axioms az.approx
 #axioms az.zero

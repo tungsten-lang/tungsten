@@ -1,4 +1,4 @@
-import modular.family_double_majorant
+import frames.family_double_majorant
 
 #axioms cfam_sum.total.twice
 #axioms cfam_sum.total.columns

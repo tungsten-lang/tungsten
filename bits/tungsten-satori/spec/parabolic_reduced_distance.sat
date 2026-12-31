@@ -1,4 +1,4 @@
-import modular.parabolic_reduced_distance
+import rh.parabolic_reduced_distance
 
 #axioms hn.distance
 #axioms hn.some

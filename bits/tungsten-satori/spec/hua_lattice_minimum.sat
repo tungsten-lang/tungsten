@@ -1,4 +1,4 @@
-import modular.hua_lattice_minimum
+import frames.hua_lattice_minimum
 
 #axioms csbe.lat.sub
 #axioms hua.close.scale

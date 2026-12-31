@@ -1,4 +1,4 @@
-import modular.graded_partner_difference
+import frames.graded_partner_difference
 
 #axioms cuwa.middle_lift.difference
 #axioms cuwa.partner_difference.span

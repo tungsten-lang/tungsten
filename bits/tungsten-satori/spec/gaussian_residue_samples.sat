@@ -1,4 +1,4 @@
-import modular.gaussian_residue_samples
+import rh.gaussian_residue_samples
 
 #axioms gi.tile.pos
 #axioms gi.tile.count

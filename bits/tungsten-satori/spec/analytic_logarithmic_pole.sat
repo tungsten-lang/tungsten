@@ -1,4 +1,4 @@
-import modular.analytic_logarithmic_pole
+import rh.analytic_logarithmic_pole
 
 #axioms compact.unbounded_log
 #axioms compact.no_log_zero

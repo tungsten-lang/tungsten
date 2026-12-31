@@ -1,4 +1,4 @@
-import modular.graded_block_action
+import cm.graded_block_action
 
 #axioms cmat.unitary_map_on.same
 #axioms cuwa.response.apply

@@ -1,0 +1,23 @@
+-- Only the two lattices and their relative principal congruence
+-- are needed for divisibility, even after a simultaneous dilation.
+import frames.graded_partner_local
+import frames.graded_dilated_transition
+
+-> cuwa.partner_transition (n g : ℕ) (A Z : ℕ → ℕ → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ w, cfin_place w → ∃ J T : ℕ → ℕ → ℂ, cmat.eq_on n (cmat.mul n J T) cmat.id ∧
+    cmat.is_val_gl w n (cuwa.position n (X w) T A) ∧
+    cmat.principal n w (w (ccm_box.den g)) (cuwa.position n J T (cmat.mul n (cmat.inv n A) Z))
+
++ cuwa.partner_transition.dilate (n g : ℕ) (A Z : ℕ → ℕ → ℂ)
+    (X J T : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (left : ∀ w, cfin_place w → cmat.is_val_gl w n (cuwa.position n (X w) (T w) A))
+    (pr : ∀ w, cfin_place w → cmat.principal n w (w (ccm_box.den g))
+      (cuwa.position n (J w) (T w) (cmat.mul n (cmat.inv n A) Z)))
+    (z : (ℂ → ℝ) → ℂ) (nz : ∀ w, z w≠complex.zero) :
+    cuwa.partner_transition n g A Z (fher.on_places (fher.dilate z X))
+  have back := fher.dilate.inverse n z J T nz inv
+  intro w fw
+  refine ⟨fher.dilate z J w,fher.dilate (fun v => complex.inv (z v)) T w,back w fw,?_,?_⟩
+  · unfold fher.on_places; rw [if_pos fw,cuwa.position.dilate n X T A z nz w]; exact left w fw
+  rw [cuwa.position.dilate n J T _ z nz w]; exact pr w fw

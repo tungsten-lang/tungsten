@@ -1,4 +1,4 @@
-import modular.tagged_grid_average
+import frames.tagged_grid_average
 
 #axioms amp.grid_list.sum
 #axioms amp.grid_list.tagged

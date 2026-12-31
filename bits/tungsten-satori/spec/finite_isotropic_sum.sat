@@ -1,4 +1,4 @@
-import modular.finite_isotropic_sum
+import cm.finite_isotropic_sum
 
 #axioms finlim.common
 #axioms finlim.table_exists

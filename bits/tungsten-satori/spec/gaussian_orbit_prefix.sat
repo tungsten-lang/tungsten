@@ -1,4 +1,4 @@
-import modular.gaussian_orbit_prefix
+import rh.gaussian_orbit_prefix
 
 #axioms go.depth
 #axioms go.end

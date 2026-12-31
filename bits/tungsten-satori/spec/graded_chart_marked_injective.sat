@@ -1,4 +1,4 @@
-import modular.graded_chart_marked_injective
+import frames.graded_chart_marked_injective
 
 #axioms cuwa.marked_matrix.apply
 #axioms cuwa.marked_matrix.mem

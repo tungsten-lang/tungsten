@@ -1,0 +1,36 @@
+-- First fix the source class and a common subspace.
+-- One inverse power is summed over the terms at a given
+-- label, the other over the partners of a single term.
+import frames.graded_term_sum
+
+-> cuwa.label_cap (M c : ℕ) (n : ℕ → ℕ → ℕ) (Z : ℕ → Prop) (t : ℕ → ℕ)
+    (x : ℕ → ℕ → ℕ → ℝ) (U : ℝ) : Prop :=
+  (∀ s<M, ∀ j<c, ∀ a<n s j, 0≤x s j a) ∧
+    ∀ i<M, Z i → (∑ s<M, if t s=i then (∑ j<c, ∑ a<n s j, x s j a) else 0)≤U
+
++ cuwa.term_sum.fibre (M c : ℕ) (n : ℕ → ℕ → ℕ) (Z : ℕ → Prop) (t : ℕ → ℕ)
+    (label : ∀ s<M, t s<M ∧ Z (t s))
+    (x y : ℕ → ℕ → ℕ → ℝ) (U V : ℝ) (nv : 0≤V)
+    (first : cuwa.label_cap M c n Z t x U)
+    (second : ∀ s<M, ∀ j<c, ∀ a<n s j, y s j a≤V) :
+    cuwa.term_sum M c n (fun s j a => x s j a*y s j a)≤(∑ i<M, if Z i then 1 else 0)*(U*V)
+  have a := cuwa.sum_labels M Z t label (fun s => ∑ j<c, ∑ i<n s j, x s j i) U first.2
+  have h : cuwa.term_sum M c n (fun s j a => x s j a*y s j a)≤cuwa.term_sum M c n (fun s j a => V*x s j a)
+    apply cuwa.term_sum.le; intro s hs j hj i hi
+    rw [mul_comm.real V]
+    exact mul_le_mul_of_nonneg_left.real _ _ _ (second s hs j hj i hi) (first.1 s hs j hj i hi)
+  have k := mul_le_mul_of_nonneg_left.real _ _ _ a nv
+  rw [cuwa.term_sum.scale] at h
+  unfold cuwa.term_sum at h ⊢
+  linarith
++ cuwa.term_sum.heads (M c : ℕ) (n : ℕ → ℕ → ℕ) (Z : ℕ → Prop) (t : ℕ → ℕ)
+    (label : ∀ s<M, t s<M ∧ Z (t s))
+    (r : ℕ) (D : ℕ → ℝ) (x y : ℕ → ℕ → ℕ → ℕ → ℝ) (U V : ℝ) (nv : 0≤V)
+    (disc : ∀ p<r, 0≤D p)
+    (first : ∀ p<r, cuwa.label_cap M c n Z t (x p) U)
+    (second : ∀ p<r, ∀ s<M, ∀ j<c, ∀ a<n s j, y p s j a≤V) :
+    (∑ p<r, D p*cuwa.term_sum M c n (fun s j a => x p s j a*y p s j a))≤
+      (∑ p<r, D p)*((∑ i<M, if Z i then 1 else 0)*(U*V))
+  rw [←sum_mul_const.real]
+  apply sum_le.real; intro p hp
+  exact mul_le_mul_of_nonneg_left.real _ _ _ (cuwa.term_sum.fibre M c n Z t label (x p) (y p) U V nv (first p hp) (second p hp)) (disc p hp)

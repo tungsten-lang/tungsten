@@ -1,0 +1,34 @@
+-- Construct a coordinate chart on a regular column space
+-- by taking the orthogonal complement twice.
+import cm.matrix_regular_transition
+
++ cmat.gram_cols.chart (E : ℂ → Prop) (f : csubfield E) (star : ∀ z, E z → E (complex.conj z))
+    (b h : ℕ) (S : ℕ → ℕ → ℂ) (mem : ∀ i<b, ∀ j<h, E (S i j))
+    (reg : cmat.det h (cmat.gram_cols b S)≠complex.zero) :
+    ∃ B, cmat.coordinate_frame E b h B ∧ cuwa.same_head E b h B S
+  have a : ∀ i<h, ∀ j<b, E (cmat.adj S i j)
+    intro i hi j hj; exact star _ (mem j hj i hi)
+  obtain ⟨k,K,dim,v,zero,_⟩ := cmat.coordinate_frame.exact_kernel E f b h (cmat.adj S) S a reg
+  have c : ∀ i<k, ∀ j<b, E (cmat.adj K i j)
+    intro i hi j hj; exact star _ (v.1 j hj i hi)
+  have nz := (cmat.coordinate_frame.gram E f star b k K v).2
+  obtain ⟨l,B,d,fr,_,span⟩ := cmat.coordinate_frame.exact_kernel E f b k (cmat.adj K) K c nz
+  have size : l=h := by omega
+  rw [size] at fr span
+  have sub : ∀ j<h, cmat.col_span b h B (cmat.col S j)
+    intro j hj; apply (span (cmat.col S j)).mpr
+    intro i hi
+    have e := cmat.adj_mul b (cmat.adj S) K i j
+    have flip : cmat.mul b (cmat.adj K) (cmat.adj (cmat.adj S)) i j=cmat.mul b (cmat.adj K) S i j
+      apply cmat.mul_congr_right; intro t ht; rw [cmat.adj_adj]
+    rw [flip] at e
+    have z : complex.conj (cmat.mul b (cmat.adj S) K j i)=complex.zero
+      rw [zero j hj i hi]; apply complex.ext <;> simp
+    have t : cmat.mul b (cmat.adj K) S i j=complex.zero
+      rw [←e]; exact z
+    exact t
+  obtain ⟨T,t,eq⟩ := cmat.gram_cols.factor E b h B S fr mem reg sub
+  refine ⟨B,fr,?_⟩
+  intro x
+  have same := cmat.col_span.change b h B S T t.2 eq x
+  exact ⟨fun u => ⟨u.1,same.mp u.2⟩,fun u => ⟨u.1,same.mpr u.2⟩⟩

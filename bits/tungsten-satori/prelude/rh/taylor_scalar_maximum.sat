@@ -1,0 +1,48 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Enlarge a kernel as far as possible without killing a prescribed value.
+import rh.taylor_scalar_module
+
+-> wz.safe (A : CommRing σ) (W : σ → σ → σ) (v D : σ) (L : σ → Prop) : Prop :=
+  ∀ c, L (W c v) → A.mul c D=A.zero
+
++ wz.maximum (J : TaylorModule σ) (A : CommRing σ) (W : σ → σ → σ)
+    (v D : σ) (K : σ → Prop) (lin : wz.linear J W K) (ok : wz.safe A W v D K) :
+    ∃ L, (wz.linear J W L ∧ wz.safe A W v D L) ∧ wz.sub K L ∧
+      ∀ Y, wz.linear J W Y ∧ wz.safe A W v D Y → wz.sub L Y → wz.sub Y L
+  apply wz.maximal (fun U => wz.linear J W U ∧ wz.safe A W v D U) K ⟨lin,ok⟩
+  intro S e chain h
+  refine ⟨⟨?_,?_,?_⟩,?_⟩
+  · obtain ⟨X,x⟩ := e;exact ⟨X,x,(h X x).1.1⟩
+  · intro x y b c;obtain ⟨X,u,t⟩ := b;obtain ⟨Y,w,r⟩ := c
+    obtain k | k := chain X Y u w
+    · exact ⟨Y,w,(h Y w).1.2.1 x y (k x t) r⟩
+    exact ⟨X,u,(h X u).1.2.1 x y t (k y r)⟩
+  · intro c x b;obtain ⟨X,u,t⟩ := b;exact ⟨X,u,(h X u).1.2.2 c x t⟩
+  intro c b;obtain ⟨X,u,t⟩ := b;exact (h X u).2 c t
+
+-> wz.division (J : TaylorModule σ) (W : σ → σ → σ) : Prop :=
+  ∀ c, (∀ x, W c x=J.zero) ∨ ∃ d, ∀ x, W d (W c x)=x
+
+-> wz.rep (J : TaylorModule σ) (W : σ → σ → σ) (L : σ → Prop) (v x c : σ) : Prop :=
+  ∃ y, L y ∧ J.add y x=W c v
+
++ wz.cover (J : TaylorModule σ) (A : CommRing σ) (W : σ → σ → σ)
+    (m : zx.module J) (a : wz.action J A W) (div : wz.division J W)
+    (v D : σ) (L : σ → Prop) (l : wz.linear J W L) (s : wz.safe A W v D L)
+    (max : ∀ Y, wz.linear J W Y ∧ wz.safe A W v D Y → wz.sub L Y → wz.sub Y L)
+    (x : σ) : ∃ c, wz.rep J W L v x c
+  obtain ⟨b,t,k⟩ := wz.enlarge J A W m a L l x
+  by_cases r : ∃ z, wz.adjoin J W L x (W z v) ∧ A.mul z D≠A.zero
+  · obtain ⟨z,⟨y,c,u,e⟩,n⟩ := r
+    obtain zero | inv := div c
+    · rw [zero,m.2.1,m.1] at e
+      exfalso;apply n;apply s z;rw [←e];exact u
+    obtain ⟨d,f⟩ := inv
+    refine ⟨A.mul d z,W d y,l.2.2 d y u,?_⟩
+    have g := a.2.2.2.2 d y (W c x)
+    rw [e,f] at g;rw [a.2.2.2.1,←g]
+  have safe : wz.safe A W v D (wz.adjoin J W L x)
+    intro z h;by_contra n;exact r ⟨z,h,n⟩
+  have inside := max _ ⟨b,safe⟩ t x k
+  refine ⟨A.zero,W (A.neg A.one) x,l.2.2 _ _ inside,?_⟩
+  rw [a.1,wz.neg J A W a]

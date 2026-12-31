@@ -1,4 +1,4 @@
-import modular.graded_common_reverse
+import frames.graded_common_reverse
 
 #axioms cuwa.common_basis.swap
 #axioms cuwa.common_frame.swap

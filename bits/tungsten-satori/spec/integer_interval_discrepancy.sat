@@ -1,4 +1,4 @@
-import modular.integer_interval_discrepancy
+import rh.integer_interval_discrepancy
 
 #axioms steps.full
 #axioms steps.floor

@@ -1,4 +1,4 @@
-import modular.graded_chart_common_head
+import cm.graded_chart_common_head
 
 #axioms cuwa.flat_cols.frame
 #axioms cuwa.common_frame.chart

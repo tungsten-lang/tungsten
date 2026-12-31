@@ -1,0 +1,46 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Projection for independent noise, pullback along a balanced
+-- map, addition, and the information flag of a finite partition.
+import rh.scalar_small_integers
+import rh.integer_box_rotation
+
+-> vx.operations (B : ScalarStage α β γ δ ε) (j : ℕ) : Prop :=
+  (∀ I T : FiniteDraw ℕ, 0<I.size → 0<T.size → ∀ z, B.accept j (I.mix T (fun a b => a+b)) z →
+    ∃ Q s, nf.short B.V Q ∧ (B.V.len (Q s))^2=0 ∧ B.accept j I (Q (B.V.join s z))) ∧
+  (∀ D : FiniteDraw ℕ, ∀ m n : ℕ, 0<m → 0<n → D.size=n*m →
+    (∀ f, D.total f=(n:ℝ)*(vx.box m).total f) →
+    ∀ y, B.accept j (vx.box m) y → ∃ z, B.accept j D z ∧ B.V.len z=B.V.len y) ∧
+  (∀ D : FiniteDraw ℕ, ∀ f g : ℕ → ℕ, (∀ x, f x+g x=x) → ∀ y z,
+    B.accept j (vx.map D f) y → B.accept j (vx.map D g) z → B.accept j D (B.V.join y z)) ∧
+  ∀ D : FiniteDraw ℕ, 0<D.size → ∀ g : ℕ → ℕ, ∃ z, B.accept j (vx.map D g) z ∧
+    (B.V.len z)^2≤draw.entropy D (fun x y => draw.ind (g x=g y))
+
++ vx.noise (B : ScalarStage α β γ δ ε) (j : ℕ) (h : tx.space B.V) (a : vx.operations B j)
+    (I : FiniteDraw ℕ) (m : ℕ) (pi : 0<I.size) (pm : 0<m) (e : ℝ) (u : vx.uniform B j I e) :
+    vx.uniform B j (vx.add I m) e
+  intro z hz
+  obtain ⟨Q,s,k,nil,b⟩ := a.1 I (vx.box m) pi pm z hz
+  have l := k (B.V.join s z) s
+  rw [(nf.origin B.V h.1 (Q s) _ (by linarith)).2] at l
+  linarith [nf.near B.V h.1 s z,u _ b]
+
++ vx.binary (m : ℕ) (p : 0<m) :
+    (fun x y => draw.ind (vx.excess m x=vx.excess m y))=vx.event (fun x => m≤x)
+  funext x;funext y
+  have e : (vx.excess m x=vx.excess m y) ↔ (m≤x ↔ m≤y)
+    unfold vx.excess;by_cases a : m≤x
+    · rw [if_pos a];by_cases b : m≤y
+      · rw [if_pos b];constructor
+        · intro _;exact ⟨fun _ => b,fun _ => a⟩
+        intro _;rfl
+      rw [if_neg b];constructor
+      · intro z;exfalso;omega
+      intro u;exfalso;exact b (u.mp a)
+    rw [if_neg a];by_cases b : m≤y
+    · rw [if_pos b];constructor
+      · intro z;exfalso;omega
+      intro u;exfalso;exact a (u.mpr b)
+    rw [if_neg b];constructor
+    · intro _;constructor <;> intro h <;> omega
+    intro _;rfl
+  unfold vx.event;rw [e]

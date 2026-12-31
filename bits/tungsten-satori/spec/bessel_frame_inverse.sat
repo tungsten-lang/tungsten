@@ -1,4 +1,4 @@
-import modular.bessel_frame_inverse
+import cm.bessel_frame_inverse
 
 #axioms bframe.reverse.spec
 #axioms bframe.form.row

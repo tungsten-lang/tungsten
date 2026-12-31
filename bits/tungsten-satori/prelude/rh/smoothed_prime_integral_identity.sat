@@ -1,0 +1,61 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Assemble the actual finite integrals before taking limits. In
+-- particular no linearity of a totalized limit outside convergence is used.
+import rh.mellin_linear_term
+
++ landau.density.finite (H : ℝ → ℝ) (c : landau.cont H) (s : ℂ) (b : ℝ) (h : 1≤b) :
+    c_has_integral (landau.density H s) 1 b (cint (landau.density H s) 1 b)
+  apply landau.finite
+  · intro x hx;have v := c x hx;unfold landau.density;continuity [v,hx]
+  · intro x hx;have v := c x hx;unfold landau.density;continuity [v,hx]
+  · linarith
+  exact h
+
++ pcount.remainder.limit (q K : ℝ) (p : 2≤q) (k : 0≤K) (s : ℂ) (hs : 1<complex.re s) :
+    ctends_to (fun n : ℕ => cint (landau.density (pcount.remainder q K) s) 1 (1+(n:ℝ)))
+      (landau.mellin (pcount.remainder q K) s)
+  obtain ⟨C,c,v⟩ := pcount.remainder.growth q K p k 1 (by linarith)
+  have d := pcount.remainder.cont q K
+  obtain ⟨B,l,b⟩ := landau.power _ d 1 C c v (complex.re s) hs
+  set f := landau.density (pcount.remainder q K) s with e
+  have r : ∀ x, 1≤x → continuous_at (fun y => complex.re (f y)) x
+    intro x hx;rw [e];unfold landau.density;have t := d x hx;continuity [t,hx]
+  have i : ∀ x, 1≤x → continuous_at (fun y => complex.im (f y)) x
+    intro x hx;rw [e];unfold landau.density;have t := d x hx;continuity [t,hx]
+  have z : ∀ x, 1≤x → complex.abs (f x)≤1*(pcount.remainder q K x*rpow x (-complex.re s-1))
+    intro x hx;rw [e];unfold landau.density
+    rw [complex.abs_mul,complex.abs_of_real_nonneg _ (pcount.remainder.nn q K p k x hx),cpow_real.abs_neg_add_one];linarith
+  have h := (landau.improper _ d _ B l b f 1 (by linarith) r i z).1
+  rw [e] at h ⊢;unfold landau.mellin;exact h
+
++ pcount.gap.identity (q : ℝ) (Q : ℕ) (K : ℝ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (k : 0≤K)
+    (s : ℂ) (hs : 1<complex.re s) :
+    landau.mellin (pcount.gap q Q K) s=
+      complex.sub (complex.add (complex.mul (complex.inv (complex.sub s complex.one)) (complex.of_real (mellin.main_mass q))) (landau.mellin (pcount.remainder q K) s)) (pcount.transform q Q s)
+  set A := landau.density (fun x => mellin.main_mass q*x) s with ea
+  set B := landau.density (pcount.remainder q K) s with eb
+  set C := pcount.density q Q von_mangoldt s with ec
+  have eq : (fun n : ℕ => cint (landau.density (pcount.gap q Q K) s) 1 (1+(n:ℝ)))=
+      (fun n : ℕ => complex.sub (complex.add (cint A 1 (1+(n:ℝ))) (cint B 1 (1+(n:ℝ)))) (cint C 1 (1+(n:ℝ))))
+    funext n
+    set b := 1+(n:ℝ) with hb
+    have l : 1≤b := by linarith [cast_nonneg.real n]
+    have u : c_has_integral A 1 b (cint A 1 b)
+      rw [ea];exact landau.density.finite (fun x => mellin.main_mass q*x) (by intro t h;continuity) s b l
+    have v : c_has_integral B 1 b (cint B 1 b)
+      rw [eb];exact landau.density.finite (pcount.remainder q K) (pcount.remainder.cont q K) s b l
+    have w : c_has_integral C 1 b (cint C 1 b)
+      have j := pcount.integrate q Q von_mangoldt s b p l
+      rw [ec,cint.eq_of_has_integral _ _ _ _ j];exact j
+    apply cint.eq_of_has_integral
+    apply c_has_integral.congr _ _ _ _ _ (c_has_integral.sub _ _ _ _ _ _ (c_has_integral.add _ _ _ _ _ _ u v) w)
+    intro x hx h;rw [ea,eb,ec];unfold landau.density pcount.density mellin.decay pcount.gap;ring
+  have lim := pcount.principal.integral q Q s p cut hs
+  have u := landau.linear (mellin.main_mass q) s hs
+  have w := pcount.remainder.limit q K p k s hs
+  have l := ctends_to.add _ _ _ _ u w
+  have r := ctends_to.sub _ _ _ _ l lim
+  unfold pcount.transform;rw [clim.eq_of_tends_to _ _ lim]
+  have res := clim.eq_of_tends_to _ _ r
+  unfold landau.mellin
+  rw [eq,ea,eb,ec];exact res

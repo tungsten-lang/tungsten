@@ -1,4 +1,4 @@
-import modular.mellin_window_masses
+import rh.mellin_window_masses
 
 #axioms mellin.window.first
 #axioms mellin.window.middle

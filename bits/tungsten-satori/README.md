@@ -2939,7 +2939,7 @@ The optional prelude catalogue (6,300+ verified modules, 0 custom axioms outside
 | --- | --- | --- |
 | Dyadic tensors & spectral cut prices | `dyadic.*` | [`doc/prelude/dyadic.md`](doc/prelude/dyadic.md) |
 | Equiangular lines & finite frames | `finite.*`, `graph47.*`, `simple.*` | [`doc/prelude/equiangular.md`](doc/prelude/equiangular.md) |
-| Modular forms & RH frontier summary | `modular.*` (plus [`pending/`](pending/README.md)) | [`doc/prelude/modular.md`](doc/prelude/modular.md) |
+| Modular forms, CM arithmetic, graded frames & RH frontier | `modular.*`, `cm.*`, `frames.*`, `rh.*` | [`doc/prelude/modular.md`](doc/prelude/modular.md) |
 | Algebra, Lie theory, Weyl characters & FLT | `algebra.*` + root FLT modules | [`doc/prelude/algebra.md`](doc/prelude/algebra.md) |
 | Analysis, logarithms, p-adic & number theory | `analysis.*`, `log.*`, `number_theory.*`, `padic.*` | [`doc/prelude/analysis.md`](doc/prelude/analysis.md) |
 | Recurrences, sums, intervals, rounding & combinatorics | `combinatorics.*` + root modules | [`doc/prelude/general.md`](doc/prelude/general.md) |

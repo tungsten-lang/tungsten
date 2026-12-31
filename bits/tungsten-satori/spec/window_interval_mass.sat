@@ -1,4 +1,4 @@
-import modular.window_interval_mass
+import rh.window_interval_mass
 
 #axioms ladder.interval.mass
 #axioms ladder.start.range

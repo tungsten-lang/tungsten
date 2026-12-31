@@ -1,4 +1,4 @@
-import modular.selected_orbit_share
+import frames.selected_orbit_share
 
 #axioms amp.selected_share.live
 #axioms amp.selected_share.sum

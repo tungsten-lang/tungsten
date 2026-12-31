@@ -1,0 +1,46 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Numerical content of HeightUpperBound/ChoiceOfParameters.lean.
+-- Work with log house sizes. The digit count is H=16*n throughout.
+import rh.chebyshev_prime_interval
+
+-> cube.valid (p w n : ℕ) : Prop :=
+  prime p ∧ 1000≤(p:ℝ) ∧ 3≤w ∧ ((w:ℝ)+9)*log (p:ℝ)≤(p:ℝ) ∧
+    (p:ℝ)^(2*(3*w+1))≤16*(n:ℝ)
+
+-> cube.price (p w n : ℕ) : ℝ := (w:ℝ)*(16*(n:ℝ))*log (p:ℝ)
+-> cube.house (p w n : ℕ) : ℝ := ((w:ℝ)+2)*(16*(n:ℝ))*log (p:ℝ)
+
++ cube.choose (y : ℝ) (n : ℕ) (hy : 4000000≤y) (hn : exp y≤(n:ℝ)) :
+    ∃ p w : ℕ, cube.valid p w n ∧ y<(p:ℝ) ∧ log (p:ℝ)≤2*log y ∧
+      cube.price p w n≤y*(n:ℝ) ∧ y*(n:ℝ)≤cube.house p w n ∧
+      y^3*exp (y/64)≤sqrt ((p:ℝ)^w)
+  obtain ⟨p,pr,py,logp⟩ := chebyshev.prime_interval y hy
+  have small := chebyshev.log_small y hy
+  have l := log_pos (p:ℝ) (by linarith)
+  have k : 0<16*log (p:ℝ) := by linarith
+  obtain ⟨w,a,b⟩ := nat_floor.exists (y/(16*log (p:ℝ))) (div_nonneg.real y _ (by linarith) (by linarith))
+  rw [cast_succ.real] at b
+  have lo := (le_div_iff.real _ _ _ k).mp a
+  have hi := (div_lt_iff.real _ _ _ k).mp b
+  have nn := cast_nonneg.real n
+  have two : ((2:ℕ):ℝ)=2 := by norm_num
+  have three : ((3:ℕ):ℝ)=3 := by norm_num
+  have pp : 0<(p:ℝ) := by linarith
+  have m : 3≤w
+    by_contra bad
+    have v := (cast_le.real w 2).mpr (by omega);rw [two] at v
+    nlinarith
+  have size : (p:ℝ)^(2*(3*w+1))≤exp y
+    apply (log_le_log _ _ (pow_pos.real _ (2*(3*w+1)) pp) (exp_pos y)).mp
+    rw [log_pow _ _ pp,cast_mul.real,cast_succ.real,cast_mul.real,two,three,log_exp];linarith
+  refine ⟨p,w,⟨pr,by linarith,m,by linarith,by linarith⟩,py,logp,?_,?_,?_⟩
+  · unfold cube.price;linarith [mul_le_mul_of_nonneg_left.real _ _ _ lo nn]
+  · unfold cube.house;nlinarith
+  have pos := pow_pos.real _ w pp
+  have h := (sqrt_spec _ (le_of_lt.real _ _ pos)).2
+  have s := sqrt_pos _ pos
+  have e : log (sqrt ((p:ℝ)^w)*sqrt ((p:ℝ)^w))=log ((p:ℝ)^w) := by rw [h]
+  rw [log_mul _ _ s s,log_pow _ _ pp] at e
+  have a3 := pow_pos.real y 3 (by linarith)
+  apply (log_le_log _ _ (mul_pos.real _ _ a3 (exp_pos (y/64))) s).mp
+  rw [log_mul _ _ a3 (exp_pos (y/64)),log_pow y 3 (by linarith),three,log_exp];linarith

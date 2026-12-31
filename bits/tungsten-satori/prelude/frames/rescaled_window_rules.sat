@@ -1,0 +1,37 @@
+-- The reference packing determines a measure up to a positive scalar.
+import frames.positive_rule_rescaling
+
+-> packing.rescaled (C A D : α → Prop) (E : ℕ → α → α → Prop)
+    (S : ℕ → AmpRule α) : Prop :=
+  ∃ R, ∃ c : ℝ, 0<c ∧ packing.windowed C A D E R ∧ S=(fun t => (R t).rescale c)
+
++ packing.rescaled.positive (C A D : α → Prop) (E : ℕ → α → α → Prop)
+    (S : ℕ → AmpRule α) (h : packing.rescaled C A D E S) (t : ℕ) :
+    (S t).positive (fun x => C x ∧ D x)
+  obtain ⟨R,c,p,b,e⟩ := h; rw [e]
+  exact AmpRule.rescale.positive (R t) c p _ (packing.windowed.positive C A D E R b t)
+
++ packing.rescaled.witness (C A D : α → Prop) (E : ℕ → α → α → Prop)
+    (S : ℕ → AmpRule α) (h : packing.rescaled C A D E S)
+    (M : ℝ) (mp : 0<M) (mass : ∀ t, (S t).mass D≤M) :
+    ∃ R, ∃ c K : ℝ, packing.windowed C A D E R ∧ S=(fun t => (R t).rescale c) ∧
+      0<K ∧ ∀ t, (R t).mass D≤K
+  obtain ⟨R,c,p,b,e⟩ := h
+  refine ⟨R,c,M/c,b,e,div_pos.real _ _ mp p,?_⟩
+  intro t; have a := mass t; rw [e,AmpRule.rescale.mass] at a
+  apply (le_div_iff.real _ _ _ p).mpr; rw [mul_comm.real]; exact a
+
++ packing.rescaled.allocate (C A D P Q : α → Prop) (E : ℕ → α → α → Prop)
+    (R : ℕ → AmpRule α) (pack : packing.windowed C A D E R)
+    (ok : ∀ t, (R t).positive P)
+    (K : ℝ) (vol : ∀ t, (R t).mass D≤K) (peak : ∃ n, ∀ t, n≤t → 1≤(R t).mass Q)
+    (c : ℝ) (p : 0<c) :
+    ∃ S, packing.rescaled C A D E S ∧ (∀ t, (S t).positive P) ∧
+      (∀ t, (S t).mass D≤c*K) ∧ ∃ n, ∀ t, n≤t → c≤(S t).mass Q
+  refine ⟨fun t => (R t).rescale c,⟨R,c,p,pack,rfl⟩,?_,?_,?_⟩
+  · intro t; exact AmpRule.rescale.positive (R t) c p P (ok t)
+  · intro t; rw [AmpRule.rescale.mass]
+    exact mul_le_mul_of_nonneg_left.real _ _ _ (vol t) (le_of_lt.real _ _ p)
+  obtain ⟨n,h⟩ := peak; refine ⟨n,?_⟩
+  intro t ht; rw [AmpRule.rescale.mass]
+  nlinarith [h t ht]

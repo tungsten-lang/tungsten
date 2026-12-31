@@ -1,4 +1,4 @@
-import modular.gaussian_ladder_house
+import rh.gaussian_ladder_house
 
 #axioms gi.layers.sum
 #axioms gi.ladder.room

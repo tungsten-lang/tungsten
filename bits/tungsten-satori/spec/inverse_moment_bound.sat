@@ -1,4 +1,4 @@
-import modular.inverse_moment_bound
+import frames.inverse_moment_bound
 
 #axioms moment.int_gap
 #axioms moment.filter.factor

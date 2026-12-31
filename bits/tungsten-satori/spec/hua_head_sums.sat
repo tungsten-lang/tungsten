@@ -1,4 +1,4 @@
-import modular.hua_head_sums
+import frames.hua_head_sums
 
 #axioms hua.card_sum
 #axioms hua.sum_cover

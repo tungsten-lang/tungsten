@@ -1,4 +1,4 @@
-import modular.bounded_support_tests
+import frames.bounded_support_tests
 
 #axioms packing.bounded_test.linear
 #axioms fgl.window.global_test

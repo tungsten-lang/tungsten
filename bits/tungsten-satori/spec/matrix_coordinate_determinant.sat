@@ -1,4 +1,4 @@
-import modular.matrix_coordinate_determinant
+import cm.matrix_coordinate_determinant
 
 #axioms cmat.det_scale_last
 #axioms cmat.det_coordinates

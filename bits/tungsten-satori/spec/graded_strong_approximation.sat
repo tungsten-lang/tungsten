@@ -1,4 +1,4 @@
-import modular.graded_strong_approximation
+import cm.graded_strong_approximation
 
 #axioms cuwa.parameter.rep
 #axioms cuwa.cut.limit

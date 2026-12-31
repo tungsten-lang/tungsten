@@ -1,4 +1,4 @@
-import modular.compact_divergence
+import cm.compact_divergence
 
 #axioms AmpRule.zero.null
 #axioms AmpRule.zero.sum

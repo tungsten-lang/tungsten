@@ -1,0 +1,53 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Piecewise affine functions on the line. Each breakpoint can
+-- carry a separate value. No continuity convention is needed.
+import rh.finite_interval_steps
+
+-> fa.closed (P : (ℝ → ℝ) → Prop) : Prop :=
+  (∀ a b : ℝ, P (fun x => a*x+b)) ∧
+  ∀ f g F, P f → P g → ∀ c : ℝ, (∀ x, x<c → f x=F x) → (∀ x, c<x → g x=F x) → P F
+
+-> fa.finite (f : ℝ → ℝ) : Prop := ∀ P, fa.closed P → P f
+
++ fa.line (a b : ℝ) : fa.finite (fun x => a*x+b)
+  intro P h;exact h.1 a b
+
++ fa.cut (f g F : ℝ → ℝ) (h : fa.finite f) (k : fa.finite g)
+    (c : ℝ) (l : ∀ x, x<c → f x=F x) (r : ∀ x, c<x → g x=F x) : fa.finite F
+  intro P s;exact s.2 f g F (h P s) (k P s) c l r
+
++ fa.const (a : ℝ) : fa.finite (fun _ => a)
+  have h := fa.line 0 a;simp only [zero_mul.real,zero_add.real] at h;exact h
+
++ fa.lift (f : ℝ → ℝ) (h : steps.finite f) (s : ℝ) : fa.finite (fun x => s*(x*f x))
+  apply h (fun g => fa.finite (fun x => s*(x*g x)))
+  constructor
+  · intro d
+    have e : (fun x : ℝ => s*(x*d))=(fun x => (s*d)*x+0) := by funext x;ring
+    rw [e];exact fa.line _ _
+  intro a b F ha hb c l r
+  apply fa.cut _ _ _ ha hb c
+  · intro x hx;rw [l x hx]
+  intro x hx;rw [r x hx]
+
++ fa.zip (f g : ℝ → ℝ) (h : fa.finite f) (k : fa.finite g) (u : ℝ → ℝ → ℝ)
+    (lines : ∀ a b c d, fa.finite (fun x => u (a*x+b) (c*x+d))) :
+    fa.finite (fun x => u (f x) (g x))
+  apply h (fun t => fa.finite (fun x => u (t x) (g x)))
+  constructor
+  · intro a b
+    apply k (fun t => fa.finite (fun x => u (a*x+b) (t x)))
+    refine ⟨lines a b,?_⟩
+    intro l r F hl hr c L R;apply fa.cut _ _ _ hl hr c
+    · intro x hx;rw [L x hx]
+    intro x hx;rw [R x hx]
+  intro l r F hl hr c L R;apply fa.cut _ _ _ hl hr c
+  · intro x hx;rw [L x hx]
+  intro x hx;rw [R x hx]
+
++ fa.plus (f g : ℝ → ℝ) (h : fa.finite f) (k : fa.finite g) :
+    fa.finite (fun x => f x+g x)
+  apply fa.zip f g h k (fun a b => a+b)
+  intro a b c d
+  have e : (fun x : ℝ => a*x+b+(c*x+d))=(fun x => (a+c)*x+(b+d)) := by funext x;ring
+  rw [e];exact fa.line _ _

@@ -1,4 +1,4 @@
-import modular.parabolic_extension_gradients
+import rh.parabolic_extension_gradients
 
 #axioms zx.solve
 #axioms zx.solve_both

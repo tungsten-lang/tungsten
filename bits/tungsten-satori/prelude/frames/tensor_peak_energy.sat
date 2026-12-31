@@ -1,0 +1,42 @@
+-- Keep the exact number of local factors in the price of a tensor peak.
+import frames.normalized_peak_energy
+import frames.tensor_vector_energy
+import frames.tensor_dimension_power
+
++ l2.energy.tensor_product (N : ℕ → ℕ) (X : ℕ → ℕ → ℂ) (k : ℕ) :
+    l2.energy (fg.pi_card N k) (galg.pi_tensor N X k)=real_prod k (fun i => l2.energy (N i) (X i))
+  induction k with j ih
+  · have size : fg.pi_card N 0=0+1 := by rfl
+    have one : galg.pi_tensor N X 0 0=complex.one := by rfl
+    unfold l2.energy; rw [size,sum_below_succ,sum_below_zero,one,real_prod.zero]
+    have val : complex.norm_sq complex.one=1 := by unfold complex.norm_sq complex.one; ring
+    rw [val,zero_add.real]
+  rw [succ_eq_add_one.nat,l2.energy.tensor_step,real_prod.succ,ih]
+
++ l2.energy.tensor_price (N : ℕ → ℕ) (X : ℕ → ℕ → ℂ) (k : ℕ) (b : ℝ) (d : ℕ)
+    (h : ∀ i<k, (N i : ℝ)≤b^d*l2.energy (N i) (X i)) :
+    (fg.pi_card N k : ℝ)≤b^(d*k)*l2.energy (fg.pi_card N k) (galg.pi_tensor N X k)
+  have a := real_prod.le_of_le k (fun i => (N i : ℝ)) (fun i => b^d*l2.energy (N i) (X i)) (by intro i hi; exact cast_nonneg.real (N i)) h
+  rw [←real_prod.cast_nat_prod k N,fg.pi_card.nat_prod,real_prod.mul k (fun _ => b^d) (fun i => l2.energy (N i) (X i)),real_prod.const_eq_pow,←pow_mul.real] at a
+  rw [l2.energy.tensor_product]; exact a
+
++ l2.energy.half_peak (r k d : ℕ) (rp : 1≤r) (kp : k≤r)
+    (b : ℝ) (big : 16≤b) (cost : (d : ℝ)≤b^(2*(r*r)))
+    (v X : ℕ → ℂ) (unit : l2.energy d v=1)
+    (hit : 1/((b^3)^(20*((r+k)^2)))≤32*complex.re (cdot d v X)) :
+    (d : ℝ)≤b^(500*(r*r))*l2.energy d X
+  set A := (b^3)^(20*((r+k)^2)) with hA
+  have a : 1≤A := by rw [hA]; exact one_le_pow.real _ _ (one_le_pow.real b 3 (by linarith))
+  have half : 1/(2*A)≤16*complex.re (cdot d v X)
+    have pos : 0<A := by linarith
+    have z := (div_le_iff.real 1 (32*complex.re (cdot d v X)) A pos).mp hit
+    apply (div_le_iff.real _ _ _ (by linarith)).mpr; nlinarith
+  obtain ⟨p,t⟩ := l2.energy.test d v X (2*A) (by linarith) unit half
+  apply (div_le_iff.real _ _ _ p).mp
+  apply le_trans.real _ _ _ t
+  have e : 16*(2*A)≤b^2*A := by nlinarith [mul_le_mul_of_nonneg_right.real 32 (b^2) A (by nlinarith) (by linarith)]
+  have z := pow_le_pow_left.real (16*(2*A)) (b^2*A) 2 (by linarith) e
+  have u := mul_le_mul.real _ _ _ _ cost z (by nlinarith) (pow_nonneg.real b (2*(r*r)) (by linarith))
+  apply le_trans.real _ _ _ u
+  rw [hA,←pow_mul.real b 3 (20*((r+k)^2)),←pow_add.real,←pow_mul.real,←pow_add.real]
+  apply pow_le_pow_right.real _ _ _ (by linarith); nlinarith

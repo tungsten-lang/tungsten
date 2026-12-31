@@ -1,0 +1,65 @@
+-- Only values on the unit circle are used by the averages.
+import frames.refined_circle_minors
+
+-> ktype.band (d : ℕ) (F : ℂ → ℂ) (a : ℂ) : Prop :=
+  ∃ P, ktype.poly d P a ∧ ∀ z, complex.abs z=1 → F z=P z
+
++ ktype.band.change (d : ℕ) (F G : ℂ → ℂ) (a : ℂ) (p : ktype.band d F a)
+    (e : ∀ z, complex.abs z=1 → G z=F z) : ktype.band d G a
+  obtain ⟨P,h,t⟩ := p;refine ⟨P,h,?_⟩;intro z u;rw [e z u,t z u]
+
++ ktype.band.mul (d m : ℕ) (F G : ℂ → ℂ) (a b : ℂ) (p : ktype.band d F a) (q : ktype.band m G b) :
+    ktype.band (d+m) (fun z => complex.mul (F z) (G z)) (complex.mul a b)
+  obtain ⟨P,h,t⟩ := p;obtain ⟨Q,k,r⟩ := q
+  refine ⟨fun z => complex.mul (P z) (Q z),ktype.poly.mul d m P Q a b h k,?_⟩
+  intro z u;rw [t z u,r z u]
+
++ ktype.band.scale (d : ℕ) (F : ℂ → ℂ) (a c : ℂ) (p : ktype.band d F a) :
+    ktype.band d (fun z => complex.mul c (F z)) (complex.mul c a)
+  have q : ktype.band 0 (fun _ => c) c := ⟨fun _ => c,ktype.poly.const 0 c,by intro z u;rfl⟩
+  have r := ktype.band.mul 0 d _ _ _ _ q p;rw [zero_add.nat] at r;exact r
+
++ ktype.band.circle (d : ℕ) (F : ℂ → ℂ) (a : ℂ) (p : ktype.band d F a) (q : ℕ) (big : d<q) :
+    csum q (fun i => F (ktype.phase q i))=complex.mul a (complex.of_real (q:ℝ))
+  obtain ⟨P,h,t⟩ := p
+  rw [←ktype.poly.circle d P a h q big];apply csum.congr;intro i hi;exact t _ (ktype.phase.unit q (by omega) i)
+
+-> ktype.turn (n : ℕ) (m : ℕ → ℤ) (z : ℂ) : Mat n n := ktype.torus (hmat.int_max_of n m) m z
+-> ktype.span (n : ℕ) (w m : ℕ → ℤ) : ℕ := ktype.width n (hmat.int_min_of n w) (hmat.int_max_of n w) m
+
++ ktype.turn.compact (n : ℕ) (s : ℕ → ℝ) (m : ℕ → ℤ) (z : ℂ) (u : complex.abs z=1) :
+    cmat.in_max_compact n s (ktype.turn n m z)
+  exact ktype.torus.compact n s _ m z u
+
++ ktype.turn.unit (n : ℕ) (w m : ℕ → ℤ) (z : ℂ) (u : complex.abs z=1) :
+    let D := ktype.turn n m z in
+    complex.mul (complex.conj (hmat.weight_minors n w D)) (hmat.weight_minors n w D)=complex.one
+  have h := ktype.turn.compact n (fun _ => 1) m z u
+  have b := cmat.compact.regular n _ _ h
+  have a : cmat.det n (cmat.adj (ktype.turn n m z))≠complex.zero
+    rw [cmat.det_adj];intro e;apply b;rw [←complex.conj_conj (cmat.det n (ktype.turn n m z)),e];apply complex.ext <;> simp
+  have g : cmat.eq_on n (cmat.mul n (cmat.adj (ktype.turn n m z)) (ktype.turn n m z)) cmat.id := cmat.unitary_adj_mul_eq_id n _ h.2.1
+  have y := hmat.weight_minors.congr n w _ cmat.id g
+  unfold ktype.turn ktype.torus at a b y ⊢
+  rw [ktype.right n w _ _ a b,hmat.weight_minors.adjoint,hmat.weight_minors.at_one] at y
+  exact y
+
++ ktype.band.minor (n : ℕ) (w m : ℕ → ℤ) (A B : Mat n n)
+    (dim : 1≤n) (order : ktype.refines n w m) (a : cmat.det n A≠complex.zero) (b : cmat.det n B≠complex.zero) :
+    ktype.band (ktype.span n w m)
+      (fun z => complex.mul (complex.conj (hmat.weight_minors n w (ktype.turn n m z)))
+        (hmat.weight_minors n w (cmat.mul n A (cmat.mul n (ktype.turn n m z) B))))
+      (complex.mul (hmat.weight_minors n w A) (hmat.weight_minors n w B))
+  have lo : hmat.int_min_of n w≤hmat.int_max_of n w
+    obtain ⟨u,v⟩ := ktype.range n w dim 0 (by omega);omega
+  have cap : hmat.int_max_of n w≤hmat.int_max_of n w := by omega
+  have p := ktype.refined.poly n _ _ w m A B lo dim order cap
+  rw [ktype.refined.zero n _ _ w m A B lo dim order cap] at p
+  have nz : n≠0 := by omega
+  unfold hmat.weight_minors;simp only [if_neg nz]
+  refine ⟨ktype.refined n (hmat.int_min_of n w) (hmat.int_max_of n w) w m A B,p,?_⟩;intro z u
+  have ne : z≠complex.zero := by intro e;rw [e,complex.abs_zero] at u;linarith
+  have f := ktype.refined.factor n _ _ w m A B lo dim order cap a b z ne
+  have t := ktype.turn.unit n w m z u
+  unfold hmat.weight_minors at t;simp only [if_neg nz] at t
+  unfold ktype.turn at t ⊢;rw [f,←complex.mul_assoc,t,complex.one_mul]

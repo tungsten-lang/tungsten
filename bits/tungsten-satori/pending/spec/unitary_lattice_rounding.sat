@@ -1,5 +1,0 @@
-import modular.unitary_lattice_rounding
-
-#axioms cuwa.lattice_rounding.short
-#axioms cmbs.c.rank
-#axioms cuwa.congruence_cost.cubic

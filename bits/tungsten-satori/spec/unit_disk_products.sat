@@ -1,4 +1,4 @@
-import modular.unit_disk_products
+import frames.unit_disk_products
 
 #axioms complex.disk_gap.one
 #axioms complex.disk_gap.mul

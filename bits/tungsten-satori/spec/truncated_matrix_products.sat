@@ -1,4 +1,4 @@
-import modular.truncated_matrix_products
+import cm.truncated_matrix_products
 
 #axioms chsp.trunc.eq
 #axioms chsp.trunc.ext

@@ -1,0 +1,52 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The two sheets are independent: (2-i)^a and (2+i)^b are comaximal.
+import rh.gaussian_two_sheet_lift
+
+-> gi.comax (p q : GaussInt) : Prop :=
+  ∃ u v, gi.add (gi.mul p u) (gi.mul q v)=gi.one
+
++ gi.comax.swap (p q : GaussInt) (h : gi.comax p q) : gi.comax q p
+  obtain ⟨u,v,e⟩ := h;exact ⟨v,u,by rw [gi.add_comm,e]⟩
+
++ gi.comax.product (p q r : GaussInt) (a : gi.comax p r) (b : gi.comax q r) :
+    gi.comax (gi.mul p q) r
+  obtain ⟨u,v,e⟩ := a;obtain ⟨s,t,f⟩ := b
+  refine ⟨gi.mul u s,gi.add (gi.mul (gi.mul p u) t) v,?_⟩
+  have w : gi.add (gi.mul (gi.mul p q) (gi.mul u s)) (gi.mul r (gi.add (gi.mul (gi.mul p u) t) v))=
+      gi.add (gi.mul (gi.mul p u) (gi.add (gi.mul q s) (gi.mul r t))) (gi.mul r v)
+    ext <;> (unfold gi.add gi.mul;simp;ring)
+  rw [w,f,gi.mul_one_r,e]
+
++ gi.comax.depth (n : ℕ) (r : GaussInt) (h : gi.comax gi.pi5 r) : gi.comax (gi.depth n) r
+  induction n with j ih
+  · have e : gi.depth 0=gi.one := by rfl
+    exact ⟨gi.one,gi.zero,by rw [e,gi.one_mul,gi.mul_zero_r,gi.add_zero_r]⟩
+  rw [succ_eq_add_one.nat,gi.depth.step];exact gi.comax.product _ _ _ h ih
+
++ gi.comax.reflect (p q : GaussInt) (h : gi.comax p q) : gi.comax (gi.conj p) (gi.conj q)
+  obtain ⟨u,v,e⟩ := h
+  refine ⟨gi.conj u,gi.conj v,?_⟩
+  have d : gi.conj (gi.mul p u)=gi.mul (gi.conj p) (gi.conj u) := by ext <;> (unfold gi.conj gi.mul;simp;ring)
+  have a : gi.conj (gi.add (gi.mul p u) (gi.mul q v))=gi.one := by rw [e];decide
+  rw [gi.conj.expansion,d] at a;exact a
+
++ gi.comax.pair (a b : ℕ) : gi.comax (gi.depth a) (gi.conj (gi.depth b))
+  have h : gi.comax gi.pi5 (gi.conj gi.pi5)
+    exact ⟨gi.neg gi.one,GaussInt.mk 1 (-1),by decide⟩
+  have v := gi.comax.reflect _ _ (gi.comax.depth b _ h)
+  rw [gi.conj.twice] at v
+  exact gi.comax.depth a _ (gi.comax.swap _ _ v)
+
++ gi.comax.divides (p q z : GaussInt) (h : gi.comax p q) :
+    gi.dvd (gi.mul p q) z ↔ gi.dvd p z ∧ gi.dvd q z
+  constructor
+  · intro d;obtain ⟨u,v⟩ := d
+    refine ⟨⟨gi.mul q u,by rw [v,gi.mul_assoc]⟩,⟨gi.mul p u,?_⟩⟩
+    rw [v,gi.mul_comm p q,gi.mul_assoc]
+  intro d;obtain ⟨u,v,e⟩ := h
+  obtain ⟨x,a⟩ := d.1;obtain ⟨y,b⟩ := d.2
+  use gi.add (gi.mul u y) (gi.mul v x)
+  have s : z=gi.add (gi.mul (gi.mul p u) z) (gi.mul (gi.mul q v) z) := by rw [←gi.mul_add_r,e,gi.one_mul]
+  have t : z=gi.add (gi.mul (gi.mul p u) (gi.mul q y)) (gi.mul (gi.mul q v) (gi.mul p x))
+    rw [←a,←b];exact s
+  rw [t];ext <;> (unfold gi.mul gi.add;simp;ring)

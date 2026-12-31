@@ -1,4 +1,4 @@
-import modular.shifted_integral_comparison
+import cm.shifted_integral_comparison
 
 #axioms cmat.accretive.change
 #axioms dsnear.mean.polar

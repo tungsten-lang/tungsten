@@ -1,4 +1,4 @@
-import modular.two_factor_frobenius
+import cm.two_factor_frobenius
 
 #axioms fcoord.quotient
 #axioms LaplacePair.geometry.shift

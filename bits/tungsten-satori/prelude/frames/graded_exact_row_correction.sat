@@ -1,0 +1,41 @@
+-- The last leading coefficient has to vanish only at the top
+-- level. For lower levels the leading rows already suffice.
+import frames.graded_shared_remainder
+
++ cmat.follows.expand (b k d : ℕ) (le : d≤k+1) (Z R : ℕ → ℕ → ℂ)
+    (a : cmat.follows b (k+1) d Z R)
+    (last : k<d → ∀ i<b, cmat.mul d R (cmat.inv d Z) i k=complex.zero) :
+    ∀ i<b, ∀ j<k+1, R i j=cmat.mul k
+      (fun i t => if t<d then cmat.mul d R (cmat.inv d Z) i t else complex.zero) Z i j
+  intro i hi j hj
+  have e := a i hi j hj
+  rw [←cmat.mul_rect_assoc] at e
+  rw [e]
+  set T := cmat.mul d R (cmat.inv d Z) with hT
+  by_cases low : d≤k
+  · unfold cmat.mul; rw [←csum.truncate d k low]
+    apply csum.congr; intro l hl
+    by_cases lt : l<d
+    · simp only [if_pos lt]
+    simp only [if_neg lt,complex.zero_mul]
+  have zero : T i k=complex.zero := by exact last (by omega) i hi
+  have full : d=k+1 := by omega
+  rw [full]; unfold cmat.mul; rw [csum.succ,zero,complex.zero_mul,complex.add_zero]
+  apply csum.congr; intro t ht; rw [if_pos (by omega)]
+
++ cuwa.row_remainder.last (b k d : ℕ) (le : d≤k+1) (q : ℂ) (Z X Y G : ℕ → ℕ → ℂ)
+    (nz : cmat.det d Z≠complex.zero)
+    (top : k<d → ∀ i<b, cmat.mul d X (cmat.inv d Z) i k=cmat.mul d Y (cmat.inv d Z) i k) :
+    k<d → ∀ i<b, cmat.mul d (cuwa.row_remainder k q Z X Y G) (cmat.inv d Z) i k=complex.zero
+  intro up i hi
+  have van : cmat.mul d (cmat.mul k G Z) (cmat.inv d Z) i k=complex.zero
+    rw [cmat.mul_rect_assoc]
+    have e : ∀ t<k, cmat.mul d Z (cmat.inv d Z) t k=complex.zero
+      intro t ht; rw [cmat.mul_inv_eq_id d Z nz t (by omega) k up]; unfold cmat.id; rw [if_neg (by omega)]
+    unfold cmat.mul at e ⊢; apply csum.zero_of_all_zero; intro t ht; rw [e t ht,complex.mul_zero]
+  have eq : cmat.mul d (cuwa.row_remainder k q Z X Y G) (cmat.inv d Z) i k=
+      complex.sub (complex.mul (complex.inv q) (complex.sub (cmat.mul d X (cmat.inv d Z) i k) (cmat.mul d Y (cmat.inv d Z) i k))) (cmat.mul d (cmat.mul k G Z) (cmat.inv d Z) i k)
+    unfold cuwa.row_remainder cmat.mul
+    rw [←csum.sub,←csum.scale_left,←csum.sub]
+    apply csum.congr; intro t ht; ring
+  rw [eq,top up i hi,van]; ring

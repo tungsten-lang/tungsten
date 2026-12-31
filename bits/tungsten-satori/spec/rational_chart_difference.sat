@@ -1,4 +1,4 @@
-import modular.rational_chart_difference
+import frames.rational_chart_difference
 
 #axioms amp.atlas.reindex
 #axioms amp.chart_difference.sum

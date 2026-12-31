@@ -1,4 +1,4 @@
-import modular.scalar_digit_stage
+import rh.scalar_digit_stage
 
 #axioms vx.full
 #axioms vx.start

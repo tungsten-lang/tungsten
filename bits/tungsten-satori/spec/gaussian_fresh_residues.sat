@@ -1,4 +1,4 @@
-import modular.gaussian_fresh_residues
+import rh.gaussian_fresh_residues
 
 #axioms gi.reads.one
 #axioms gi.shift.residue

@@ -1,0 +1,52 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The span is the germ of the evaluation spaces at
+-- the generic point. Only eventual equality and the
+-- rank of an eventually constant-dimensional germ enter.
+import rh.affine_marked_sections
+
+structure SectionFamily τ η :=
+  (top : τ)
+  (le : τ → τ → Prop)
+  (cap : τ → τ → τ)
+  (rank : τ → ℝ)
+  (sec : τ → ℕ → η)
+  (inter : τ → ℕ → η)
+  (gen : η → τ)
+
+-> ez.lattice (E : SectionFamily τ η) : Prop :=
+  (∀ x, E.le x x) ∧ (∀ x y z, E.le x y → E.le y z → E.le x z) ∧
+  (∀ x, E.le x E.top) ∧
+  (∀ x y, E.le x y → E.rank x≤E.rank y ∧ (E.rank x=E.rank y → x=y)) ∧
+  ∀ x y, E.le (E.cap x y) x ∧ E.le (E.cap x y) y ∧
+    ∀ z, E.le z x → E.le z y → E.le z (E.cap x y)
+
+-> ez.small (P : JetGeometry σ η) (k : ℕ) (U : η) : Prop :=
+  ∀ x, P.mem U x → ez.poly P.A k x
+
+-> ez.val (P : JetGeometry σ η) (k : ℕ) (U : η) (s : ℕ) (v : σ) : Prop :=
+  ∃ x, P.mem U x ∧ ez.jet P.A s k x 0=v
+
+-> ez.generic (P : JetGeometry σ η) (E : SectionFamily τ η) : Prop :=
+  (∀ i j U V, ez.small P i U → ez.small P j V →
+    ∀ N, (∀ s, N≤s → ∀ v, ez.val P i U s v ↔ ez.val P j V s v) → E.gen U=E.gen V) ∧
+  ∀ i U, ez.small P i U → ∀ N b, (∀ s, N≤s → dz.image P.B U (ez.O P s 1 i)=b) → E.rank (E.gen U)=b
+
+-> ez.scalars (P : JetGeometry σ η) : Prop :=
+  (∀ r s, r≠s → ∀ v, ∃ w, ez.delta P.A r s w=v) ∧
+  ∀ i U, ez.small P i U → ∀ r s, r≠s → ∀ v, ez.val P i U r (ez.delta P.A r s v) ↔ ez.val P i U r v
+
++ ez.values (P : JetGeometry σ η) (e : ez.ambient P) (b : ez.scalars P)
+    (i : ℕ) (U : η) (l : ez.small P i U) (r s : ℕ) (d : r≠s) (v : σ) :
+    ez.val P (i+1) (P.push s U) r v ↔ ez.val P i U r v
+  constructor
+  · intro u;obtain ⟨y,h,w⟩ := u
+    obtain ⟨x,t,f⟩ := (e.2.2.1 _ _ _).mp h
+    rw [←f,ez.first P.A e.1.1 r s i x (l x t)] at w
+    rw [←w,b.2 i U l r s d]
+    exact ⟨x,t,by rfl⟩
+  intro u;obtain ⟨w,h⟩ := b.1 r s d v
+  rw [←h,b.2 i U l r s d] at u
+  obtain ⟨x,t,f⟩ := u
+  refine ⟨ez.mul P.A s x,?_,?_⟩
+  · apply (e.2.2.1 s U _).mpr;exact ⟨x,t,by rfl⟩
+  rw [ez.first P.A e.1.1 r s i x (l x t),f,h]

@@ -1,4 +1,4 @@
-import modular.synthesis_rectangles
+import frames.synthesis_rectangles
 
 #axioms csum.paired_swap
 #axioms sum_below.paired_swap.real

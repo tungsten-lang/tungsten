@@ -1,4 +1,4 @@
-import modular.open_cell_density
+import frames.open_cell_density
 
 #axioms cuwa.nominal_mass.product
 #axioms real_prod.nonneg

@@ -1,4 +1,4 @@
-import modular.hua_active_cancellation
+import frames.hua_active_cancellation
 
 #axioms hua.denominator
 #axioms hua.active.cancel

@@ -1,4 +1,4 @@
-import modular.period_ray_boundary
+import rh.period_ray_boundary
 
 #axioms sx.threshold
 #axioms sx.ends

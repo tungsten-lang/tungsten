@@ -1,4 +1,4 @@
-import modular.weighted_coefficient_tests
+import frames.weighted_coefficient_tests
 
 #axioms packing.bounded_test.congr
 #axioms packing.bounded_test.paired

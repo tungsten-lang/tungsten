@@ -1,4 +1,4 @@
-import modular.graded_principal_between
+import frames.graded_principal_between
 
 #axioms cuwa.position.between
 #axioms cuwa.position.paired_between

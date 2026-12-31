@@ -1,0 +1,44 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Exact agreement at all sufficiently late indices supplies
+-- arbitrarily large samples of cost zero.
+import rh.pencil_scalar_restriction
+import rh.pencil_sparse_rigidity
+
++ nz.from_scalar (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
+    (V : δ → α) (i : ℕ) (T : OrbitTriple α) (d : yx.distinct T) (l : yx.last T<i)
+    (p : ℕ) (input : mz.data D P V i T p)
+    (g : δ) (t : yx.triple P T g) : nz.data D P g (V g) i T p
+  obtain ⟨k,o,geo,R,fam⟩ := input
+  refine ⟨k,o,geo,R,?_⟩
+  unfold nz.source;unfold mz.source at fam
+  set r := (D k).rank with er
+  set C := iz.chart (D k).geom (D k).family r R with eq
+  have inc : C.span=iz.span (D k).geom (D k).family r := by rw [eq];rfl
+  obtain ⟨sh,a,stable,space,ev,source⟩ := fam
+  have j : bz.base C P.U := by rw [eq] at sh;rw [eq];exact iz.base (D k).geom (D k).family r R P.U sh
+  have b0 := fz.ready _ _ r _ (gz.geometry _ _ o.1 r o.2.1 o.2.2.1)
+  have o0 : iz.model (D k).geom (fz.extend (D k).geom (D k).family (gz.fibre (D k).geom (D k).family r)) r := o
+  have g0 : hz.geometry (D k).geom (fz.extend (D k).geom (D k).family (gz.fibre (D k).geom (D k).family r)) p := geo
+  obtain ⟨i0,i1,i2⟩ := d
+  have ap : pl.apart 4 (bz.nodes T i) := yx.apart T.lo T.mid T.hi i i0 i1 i2 l
+  have q := nz.restrict _ _ r b0 o0 C P m h (D k).Z (bz.nodes T i) p inc j a stable g0 source space ap g (nz.three P T i g t.2.1)
+  obtain ⟨h0,h1,h2,_,h3,h4,h5⟩ := sh
+  have form : nz.shape C P.U r := ⟨h0,h1,h2,h3,h4,h5,fun x => (space.1 x).2,space.2.2.2⟩
+  refine ⟨form,⟨a.2.1,stable.2.1,a.2.2.2.1⟩,?_,source.1,source.2.1,source.2.2.2⟩
+  rw [ev];exact q
+
++ nz.eventual (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
+    (F : ℕ → δ → α) (T S : OrbitTriple α) (g w : δ) (p : ℕ)
+    (t : mz.triple D P F T g p) (s : mz.triple D P F S w p)
+    (agree : ∃ K : ℕ, ∀ i, K<i → F i g=F i w) : nz.together D P T S g w p
+  intro L;obtain ⟨K,k⟩ := agree
+  set r := fun i => K+yx.last T+yx.last S+1+i with er
+  refine ⟨L+1,r,fun i => F (r i) g,fun i => F (r i) g,by omega,?_,?_,?_⟩
+  · rw [er];intro i hi j hj eq;omega
+  · simp [h.1.1.1.2.1.1,sum_const.real] <;> linarith [cast_nonneg.real (L+1)]
+  intro i hi
+  have u : yx.last T<r i := by rw [er];omega
+  have v : yx.last S<r i := by rw [er];omega
+  refine ⟨u,v,nz.from_scalar D P m h _ _ T t.1 u p (t.2.2 _ u) _ t.2.1,?_⟩
+  rw [k (r i) (by rw [er];omega)]
+  exact nz.from_scalar D P m h _ _ S s.1 v p (s.2.2 _ v) _ s.2.1

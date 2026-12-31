@@ -1,4 +1,4 @@
-import modular.one_sided_translation
+import frames.one_sided_translation
 
 #axioms packing.same_scale.mapped
 #axioms AmpRule.mean.range

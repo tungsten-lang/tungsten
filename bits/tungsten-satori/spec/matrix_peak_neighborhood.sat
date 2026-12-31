@@ -1,4 +1,4 @@
-import modular.matrix_peak_neighborhood
+import frames.matrix_peak_neighborhood
 
 #axioms cdot.half_test
 #axioms cmat.tends.shrinking

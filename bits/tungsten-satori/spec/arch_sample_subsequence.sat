@@ -1,4 +1,4 @@
-import modular.arch_sample_subsequence
+import frames.arch_sample_subsequence
 
 #axioms fgl.bounded_sample.select
 #axioms fgl.arch.step.limit

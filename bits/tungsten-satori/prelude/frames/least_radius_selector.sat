@@ -1,0 +1,79 @@
+-- Choose inside the preferred set, then in the first available box.
+-- The definition still selects a point on orbits missing every box.
+import frames.unequal_chart_sums
+
+-> amp.first_box (B : ℕ → β → Prop) (S : β → Prop) (y : β) : Prop :=
+  S y ∧ ∀ n, (∃ x, S x ∧ B n x) → ∃ k, k≤n ∧ B k y
+
++ amp.first_box.exists (B : ℕ → β → Prop) (S : β → Prop) (ne : ∃ x, S x) :
+    ∃ y, amp.first_box B S y
+  by_cases h : ∃ n, ∃ x, S x ∧ B n x
+  · obtain ⟨k,⟨y,mem,hit⟩,least⟩ := nat.exists_least (fun n => ∃ x, S x ∧ B n x) h
+    refine ⟨y,mem,?_⟩
+    intro n e; exact ⟨k,nat.least_le _ k n least e,hit⟩
+  obtain ⟨y,mem⟩ := ne
+  refine ⟨y,mem,?_⟩
+  intro n e; exfalso; exact h ⟨n,e⟩
+
+-> amp.nearest (B : ℕ → β → Prop) (C : ℕ → β → Prop) (S : (ℕ × β) → Prop) : ℕ × β :=
+  if ∃ z, S z ∧ C (fst z) (snd z)
+    then choice (amp.first_box (fun n z => B n (snd z)) (fun z => S z ∧ C (fst z) (snd z)))
+    else choice S
+
++ amp.nearest.hit (B : ℕ → β → Prop) (C : ℕ → β → Prop) (S : (ℕ × β) → Prop)
+    (ne : ∃ z, S z ∧ C (fst z) (snd z)) :
+    amp.first_box (fun n z => B n (snd z)) (fun z => S z ∧ C (fst z) (snd z)) (amp.nearest B C S)
+  unfold amp.nearest; rw [if_pos ne]
+  exact choice.spec _ (amp.first_box.exists (fun n (z : ℕ × β) => B n (snd z)) _ ne)
+
++ amp.nearest.spec (B : ℕ → β → Prop) (C : ℕ → β → Prop) (S : (ℕ × β) → Prop)
+    (ne : ∃ z, S z) : S (amp.nearest B C S)
+  by_cases h : ∃ z, S z ∧ C (fst z) (snd z)
+  · exact (amp.nearest.hit B C S h).1.1
+  unfold amp.nearest; rw [if_neg h]; exact choice.spec _ ne
+
++ amp.nearest.bound (B : ℕ → β → Prop) (C : ℕ → β → Prop) (S : (ℕ × β) → Prop)
+    (n : ℕ) (z : ℕ × β) (hz : S z) (c : C (fst z) (snd z)) (b : B n (snd z)) :
+    ∃ k, k≤n ∧ B k (snd (amp.nearest B C S))
+  exact (amp.nearest.hit B C S ⟨z,hz,c⟩).2 n ⟨z,⟨hz,c⟩,b⟩
+
++ amp.nearest.subset (B : ℕ → β → Prop) (n : ℕ) (D U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (sub : cspa.sub D U one mul inv)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (P : ℕ → ℕ → α → Prop) (C : ℕ → β → Prop) (i : ℕ) (hi : i<n)
+    (inc : ∀ u, U u → P i i u)
+    (p : (β → Prop) → β) (choose : ∀ S, (∃ y, S y) → S (p S))
+    (eq : C i=amp.cell U one pull p) (y : β)
+    (hit : amp.class_cell n D P pull (amp.nearest B C) i y) : C i y
+  have law : ∀ a b, U a → U b → ∀ z, pull (mul a b) z=pull b (pull a z)
+    intro a b ha hb; exact act _ _ (sub.le _ ha) (sub.le _ hb)
+  have free : ∀ a b, U a → U b → pull a y=pull b y → a=b
+    intro a b ha hb; exact hit.2 _ _ (sub.le _ ha) (sub.le _ hb)
+  obtain ⟨a,ha,hc,uniq⟩ := amp.cell.cover U one mul inv (cspa.sub.group _ _ _ _ _ g sub) pull law p choose y free
+  have h : ∃ z, amp.class_orbit n P pull i y z ∧ C (fst z) (snd z)
+    refine ⟨(i,pull a y),⟨hi,a,inc _ ha,by rfl⟩,?_⟩
+    rw [←eq] at hc; exact hc
+  have e := (amp.nearest.hit B C _ h).1.2; rw [hit.1] at e; exact e
+
+
++ amp.nearest.back (n : ℕ) (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (P : ℕ → ℕ → α → Prop) (h : amp.atlas n D one mul inv P)
+    (pull : α → β → β)
+    (B : ℕ → β → Prop) (C : ℕ → β → Prop) (i j r : ℕ) (hi : i<n) (hj : j<n)
+    (a : α) (ha : P i j a) (u : β) (hit : amp.class_cell n D P pull (amp.nearest B C) j u)
+    (c : C i (pull (inv a) u)) (b : B r (pull (inv a) u)) : ∃ k, k≤r ∧ B k u
+  have hz : amp.class_orbit n P pull j u (i,pull (inv a) u) := ⟨hi,inv a,h.inverse i hi j hj a ha,by rfl⟩
+  have t := amp.nearest.bound B C _ r (i,pull (inv a) u) hz c b
+  rw [hit.1] at t; exact t
+
++ amp.nearest.forward (n : ℕ) (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (P : ℕ → ℕ → α → Prop) (h : amp.atlas n D one mul inv P)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (B : ℕ → β → Prop) (C : ℕ → β → Prop) (i j r : ℕ) (hi : i<n) (hj : j<n)
+    (a : α) (ha : P i j a) (u : β) (hit : amp.class_cell n D P pull (amp.nearest B C) j (pull a u))
+    (id : pull one u=u) (c : C i u) (b : B r u) : ∃ k, k≤r ∧ B k (pull a u)
+  have hz : amp.class_orbit n P pull i u (i,u) := ⟨hi,one,h.id i hi,id⟩
+  have t := amp.nearest.bound B C _ r (i,u) hz c b
+  have e := hit.1
+  rw [amp.class_orbit.translate n D one mul inv g P h pull act i j hi hj a ha u] at e
+  rw [e] at t; exact t

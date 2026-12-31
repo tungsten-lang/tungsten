@@ -1,4 +1,4 @@
-import modular.noise_centered_lift
+import rh.noise_centered_lift
 
 #axioms nf.lower
 #axioms nf.lift

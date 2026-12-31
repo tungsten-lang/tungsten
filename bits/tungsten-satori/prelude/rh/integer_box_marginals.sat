@@ -1,0 +1,24 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Use the second modulus one to take a marginal of a
+-- rectangular histogram. The large shift uses the tilted lattice.
+import rh.integer_residue_supermodular
+import rh.integer_box_old_residue
+
++ bx.first (W : FiniteDraw GaussInt) (m t : ℕ) (h : bx.joint W m 1 t) :
+    rd.uniform (bx.line W t) m
+  refine ⟨h.1,?_⟩;intro a
+  have s := h.2 a 0
+  have z : ∀ b, rd.hit 1 0 b=1
+    intro b;unfold rd.hit draw.ind;rw [if_pos (by use -b;rw [cast_one.int];ring)]
+  simp only [z,cast_one.real,mul_one.real] at s
+  unfold FiniteDraw.total bx.line;simp;exact s
+
++ bx.margin.near (V : FiniteDraw ℤ) (q t : ℕ) (v : 0<V.size) (p : 0<q) :
+    rd.uniform (bx.line (bx.sample V q) t) (q^6)
+  obtain ⟨d,L,g,h,b⟩ := bx.common.near V q 1 t v p ⟨q,by ring⟩
+  exact bx.first _ _ _ (bx.quotient _ d (q^6) 1 t (pow_pos.nat q 6 p) (by omega) L g h (by intro x y z;exact (b x y z).1))
+
++ bx.margin.far (V : FiniteDraw ℤ) (q : ℕ) (v : 0<V.size) (p : 0<q) :
+    rd.uniform (bx.line (bx.sample V q) (q^3)) (q^7)
+  obtain ⟨d,L,g,h,b⟩ := bx.common.far V q 1 v p ⟨q,by ring⟩
+  exact bx.first _ _ _ (bx.quotient _ d (q^7) 1 (q^3) (pow_pos.nat q 7 p) (by omega) L g h (by intro x y z;exact (b x y z).1))

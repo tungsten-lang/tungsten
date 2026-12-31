@@ -1,4 +1,4 @@
-import modular.principal_cayley_chart
+import frames.principal_cayley_chart
 
 #axioms cuwa.position.det_one
 #axioms cuwa.position.madd

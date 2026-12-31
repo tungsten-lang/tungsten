@@ -1,4 +1,4 @@
-import modular.finite_axis_action
+import frames.finite_axis_action
 
 #axioms cwct.axis.inverse
 #axioms cwct.axis.unit

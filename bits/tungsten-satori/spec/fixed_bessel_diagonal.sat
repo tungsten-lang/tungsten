@@ -1,4 +1,4 @@
-import modular.fixed_bessel_diagonal
+import frames.fixed_bessel_diagonal
 
 #axioms amp.fixed_part.point
 #axioms amp.fixed_part.translated

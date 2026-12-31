@@ -1,0 +1,20 @@
+-- Compare a finite weighted rule and its restriction, exactly.
+import frames.restricted_family_error
+
++ cfam_sum.normalized.difference (P : α → Prop) (n : ℕ) (ν : ℂ)
+    (F G : ℕ → α → ℂ) (A : ℕ → α → Prop)
+    (h : ∀ i<n, cfam_sum P (F i) (cfam_sum.total P (F i)))
+    (e : ∀ i<n, ∀ a, G i a=if A i a then F i a else complex.zero) :
+    complex.sub (cfam_sum.normalized P (fun a => csum n (fun i => F i a)) ν)
+      (cfam_sum.normalized P (fun a => csum n (fun i => G i a)) ν)=
+      complex.mul (complex.inv ν) (csum n (fun i => cfam_sum.total (fun a => P a ∧ ¬A i a) (F i)))
+  have v : ∀ i<n, cfam_sum P (G i) (cfam_sum.total P (G i)) ∧
+      complex.sub (cfam_sum.total P (F i)) (cfam_sum.total P (G i))=cfam_sum.total (fun a => P a ∧ ¬A i a) (F i)
+    intro i hi; exact cfam_sum.restricted_error P (A i) (F i) (G i) _ (h i hi) (e i hi)
+  have f := cfam_sum.csum P n F (fun i => cfam_sum.total P (F i)) h
+  have g := cfam_sum.csum P n G (fun i => cfam_sum.total P (G i)) (by intro i hi; exact (v i hi).1)
+  have eq : complex.sub (csum n (fun i => cfam_sum.total P (F i))) (csum n (fun i => cfam_sum.total P (G i)))=
+      csum n (fun i => cfam_sum.total (fun a => P a ∧ ¬A i a) (F i))
+    rw [←csum.sub]; apply csum.congr; intro i hi; exact (v i hi).2
+  unfold cfam_sum.normalized
+  rw [cfam_sum.eq_total _ _ _ f,cfam_sum.eq_total _ _ _ g,←eq]; ring

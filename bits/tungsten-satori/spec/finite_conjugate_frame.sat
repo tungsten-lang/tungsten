@@ -1,4 +1,4 @@
-import modular.finite_conjugate_frame
+import frames.finite_conjugate_frame
 
 #axioms fher.conj.twice
 #axioms fher.conj.rep

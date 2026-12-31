@@ -1,4 +1,4 @@
-import modular.flag_outer
+import frames.flag_outer
 
 #axioms cuwa.outer.across
 #axioms cuwa.outer.intertwine

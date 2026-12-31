@@ -1,4 +1,4 @@
-import modular.scalar_interlaced_periods
+import rh.scalar_interlaced_periods
 
 #axioms wx.total
 #axioms wx.end

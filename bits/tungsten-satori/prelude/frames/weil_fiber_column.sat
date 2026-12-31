@@ -1,0 +1,54 @@
+-- Each frequency over a divided input recovers the entire source row with the Weil index.
+import frames.weil_fiber_reconstruction
+
++ SplitPrincipalPlaces.refined_tensor.weil_column (V : SplitPrincipalPlaces) (T : FiniteVacuumPacket) (B : DividedBlock) (N0 d t : ℕ) (piG : ℂ) (par : cm_params N0 d)
+    (A : ℕ → ℕ → ℕ → ℕ) (I : ℕ) (beta : ℂ) (f : ℕ → ℂ) (X : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in let m := n*r in let x := cm_adelic.flatten r X in let J := V.sample_frame B in
+    let move := V.refined_left B A in let dual := V.refined_left B (fun k i j => A k j i) in let g := J.weil_push move beta f in let F := V.refined_tensor T d N m g in let k := V.pair_frequency B d N X in
+    V.at_split d N piG → E piG → (∀ i<V.count, ∀ j<V.count, cnf_same E (V.place i) (V.place j) → i=j) → (∀ i<m, cm_finite_phase.represented E (fun w => x w i)) →
+    T.coordinates=m → (∀ b<T.terms, ∀ i<m, cm_finite_phase.family E (fun w => T.center b w i)) →
+    (∀ b<T.terms, ∀ w : ℂ → ℝ, cfin_place w → V.split_pairs d N w → ∀ i<m, T.center b w i=complex.zero) → 0<I → (I:ℝ)=(complex.abs beta)^2 →
+    ∀ h<J.dim, dual h=k → let ch := V.fiber_character B X in let y := cm_adelic.flatten r (V.conjugate_fiber B d N k h X) in
+    complex.mul beta (V.selected_value T B d N f X)=complex.mul (cmat.nat_entry I) (complex.mul (complex.mul (ch k) (complex.conj (ch h))) (F.act d N (cm_adelic.vacuum d N m) y))
+  intro split ep distinct fx dim centers off posI norm h hh align
+  set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm; set J := V.sample_frame B with hJ
+  set move := V.refined_left B A with hmv; set dual := V.refined_left B (fun k i j => A k j i) with hdu; set g := J.weil_push move beta f with hg
+  set x := cm_adelic.flatten r X with hx; set k := V.pair_frequency B d N X with hk; set ch := V.fiber_character B X with hch; set c := V.fiber_carrier T B d N complex.one X with hc
+  have pos : ∀ i<V.count, 0<V.prime i := by intro i ii; have p := (split.valid i ii).1.1; omega
+  have bound := SplitPrincipalPlaces.pair_frequency_bound V B d N X pos; rw [←hk,←hJ] at bound
+  have cols := SplitPrincipalPlaces.refined_fiber_column V T B N0 d t piG par X; simp only [←hN,←hE,←hn,←hr,←hm,←hx,←hJ,←hk,←hch,←hc] at cols
+  have column := cols split ep distinct fx dim centers off
+  have base := column f k bound; rw [SplitPrincipalPlaces.conjugate_fiber_self,←hx] at base
+  have sel := SplitPrincipalPlaces.refined_vacuum_selected V T B N0 d t piG par f X; simp only [←hN,←hE,←hn,←hr,←hm,←hx] at sel
+  rw [sel split ep distinct fx dim centers off] at base
+  have coord := SplitPrincipalPlaces.weil_push_fourier V B A beta pos; simp only [←hJ,←hmv,←hdu,←hg] at coord
+  have coeff := coord f h hh; simp only [←hg,align] at coeff
+  set a := complex.inv (complex.conj beta) with ha; set v := cmat.nat_entry I with hv
+  have scalar := (complex.weil_index_phase I beta posI norm).1; simp only [←ha,←hv] at scalar
+  have unit := SplitPrincipalPlaces.fiber_character_unit V B X h; rw [←hch] at unit
+  have abs := complex.abs_sq (ch h); rw [unit] at abs; have cancel := complex.conj_mul_self_of_unit (ch h) (by linarith)
+  rw [base,SplitPrincipalPlaces.refined_tensor_value,column g h hh,coeff]
+  have rearr : ∀ p q v a c b : ℂ, complex.mul v (complex.mul (complex.mul p (complex.conj q)) (complex.mul (complex.mul a b) (complex.mul q c)))=complex.mul (complex.mul a v) (complex.mul (complex.mul (complex.conj q) q) (complex.mul b (complex.mul p c))) := by intro p q v a c b; ring
+  rw [rearr,scalar,cancel,complex.one_mul]
+
+#axioms SplitPrincipalPlaces.refined_tensor.weil_column
+
+-- Choose a single bounded preimage of the input frequency. An empty fiber contributes zero.
+-> SplitPrincipalPlaces.representative_column (V : SplitPrincipalPlaces) (B : DividedBlock) (d N I : ℕ) (dual : ℕ → ℕ) (X : (ℂ → ℝ) → Mat (B.large+B.small) B.columns)
+    (column : ℕ → ℕ → ℂ) : ℂ :=
+  let k := V.pair_frequency B d N X in let pre := fun h => h<(V.sample_frame B).dim ∧ dual h=k in let ch := V.fiber_character B X in
+  if ∃ h : ℕ, pre h then let h := choice pre in complex.mul (cmat.nat_entry I) (complex.mul (complex.mul (ch k) (complex.conj (ch h))) (column k h)) else complex.zero
+
++ SplitPrincipalPlaces.representative_column.eq (V : SplitPrincipalPlaces) (B : DividedBlock) (d N I : ℕ) (dual : ℕ → ℕ) (X : (ℂ → ℝ) → Mat (B.large+B.small) B.columns) (column : ℕ → ℕ → ℂ) (v : ℂ) :
+    let k := V.pair_frequency B d N X in let ch := V.fiber_character B X in
+    v=V.fiber_sum B d N dual X column → (∀ h<(V.sample_frame B).dim, dual h=k → v=complex.mul (cmat.nat_entry I) (complex.mul (complex.mul (ch k) (complex.conj (ch h))) (column k h))) →
+    v=V.representative_column B d N I dual X column
+  intro sum each; set k := V.pair_frequency B d N X with hk; set J := V.sample_frame B with hJ
+  set pre := fun h => h<J.dim ∧ dual h=k with hp; unfold SplitPrincipalPlaces.representative_column; simp only [←hk,←hJ,←hp]
+  by_cases hit : ∃ h : ℕ, pre h
+  · rw [if_pos hit]; have ok := choice.spec pre hit; rw [hp] at ok; have result := each (choice (fun h => h<J.dim ∧ dual h=k)) ok.1 ok.2; rw [←hp] at result; exact result
+  · rw [if_neg hit,sum]; unfold SplitPrincipalPlaces.fiber_sum; simp only [←hk,←hJ]
+    apply csum.zero_of_all_zero; intro h hh; have miss : ¬(k=dual h) := by intro yes; apply hit; use h; rw [hp]; exact ⟨hh,yes.symm⟩
+    rw [if_neg miss]
+
+#axioms SplitPrincipalPlaces.representative_column.eq

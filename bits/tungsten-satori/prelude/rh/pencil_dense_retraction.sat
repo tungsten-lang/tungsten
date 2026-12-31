@@ -1,0 +1,32 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Dense grids suffice: neither representatives of constants
+-- nor the two constant test inequalities are input data.
+import rh.affine_grid_retraction
+
++ mz.fixed (U : UnitPencil α δ) (m : ℕ) (h : yx.base U m)
+    (C : SectionChart α σ) (b : bz.base C U.U) (V : δ → α) (f : mz.short U V)
+    (g : ∀ L : ℝ, ∃ c, 0<c ∧ L≤c ∧ ∀ y, az.grid C.H C.U c y → V (U.X.constant y)=y) :
+    az.fibre U V
+  refine ⟨?_,f⟩;intro x
+  have k := h.1.1
+  apply k.1.2.2
+  have d0 : U.U.dist (V (U.X.constant x)) x≤0
+    apply tx.erase _ _ (2*(1+C.B));intro e p
+    obtain ⟨c,a,l,w⟩ := g (1/e)
+    obtain ⟨y,u,i⟩ := az.dense U.U k C.H C.a C.B C.S b.1 C.U b.2.1 c e a p ((div_le_iff.real _ _ _ p).mp l) x
+    have d := f (U.X.constant x) (U.X.constant y)
+    rw [w _ u] at d
+    have r : U.U.dist x y=U.U.dist y x
+      apply tx.root _ _ (k.2.2 x y) (k.2.2 y x)
+      rw [k.1.1.2.2.1,k.1.1.2.2.1,k.1.1.1 x y];ring
+    linarith [mz.embedding U m h x y,tx.triangle U.U k (V (U.X.constant x)) y x]
+  nlinarith [k.2.2 (V (U.X.constant x)) x]
+
++ mz.tests (U : UnitPencil α δ) (m : ℕ) (h : yx.base U m)
+    (C : SectionChart α σ) (b : bz.base C U.U) (V : δ → α) (f : az.fibre U V) :
+    ∃ y, az.tests U V C.a y
+  set y := C.S (-1) (U.U.scale 0 C.a) with e
+  refine ⟨y,?_,?_⟩
+  · intro x;have k := h.1.1.1.1
+    rw [e,k.1,b.1.2.2.2.1,k.1 (U.U.scale 0 C.a) x,k.2.1 0 (by linarith)];ring
+  intro w l;exact ⟨mz.test U m h V f w C.a,mz.test U m h V f w y⟩

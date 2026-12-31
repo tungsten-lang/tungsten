@@ -1,4 +1,4 @@
-import modular.affine_substituted_sections
+import rh.affine_substituted_sections
 
 #axioms ez.extend
 #axioms ez.advance

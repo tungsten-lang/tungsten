@@ -1,4 +1,4 @@
-import modular.quadrature_transport
+import frames.quadrature_transport
 
 #axioms amp.realizes.map
 #axioms amp.indicator.hits

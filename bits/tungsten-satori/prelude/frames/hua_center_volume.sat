@@ -1,0 +1,20 @@
+-- Only the final column contributes an uncancelled normalization.
+import cm.bessel_string_scales
+import cm.residue_row_count
+import analysis.zeta_euler_poussin
+
++ bframe.scale.center_sq (k : ℕ) (N : ℝ) (p : ℂ) (pos : 0<N) :
+    (complex.abs (bframe.scale k N p (k+1)))^2=N
+  have z : complex.abs (complex.mul (complex.conj (bframe.scale k N p (k+1))) (bframe.scale k N p (k+1)))=N
+    rw [bframe.scale.middle k N p pos,complex.abs_of_real_nonneg N (by linarith)]
+  rw [complex.abs_mul,complex.abs_conj] at z
+  rw [pow_two.real]; exact z
+
++ hua.center_volume (k f : ℕ) (s : ℕ → ℕ → ℝ) (N G : ℝ)
+    (z : ∀ i<f, (s i k)^2=G*N) :
+    (real_prod f (fun i => real_prod (k+1) (s i)))^2=
+      N^f*G^f*(real_prod f (fun i => real_prod k (s i)))^2
+  have h : ∀ i<f, (real_prod (k+1) (s i))^2=N*G*(real_prod k (s i))^2
+    intro i hi
+    rw [real_prod.succ,mul_pow.real,z i hi]; ring
+  rw [←real_prod.powers,real_prod.congr _ _ _ h,real_prod.mul f (fun _ => N*G) (fun i => (real_prod k (s i))^2),real_prod.const_eq_pow,real_prod.powers,mul_pow.real]

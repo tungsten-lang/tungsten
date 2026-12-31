@@ -1,3 +1,3 @@
-import modular.filtration_rank_separation
+import rh.filtration_rank_separation
 
 #axioms az.separate

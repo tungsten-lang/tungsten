@@ -1,4 +1,4 @@
-import modular.finite_frame_discriminant_congr
+import frames.finite_frame_discriminant_congr
 
 #axioms frame_ring.primitive.match_rect
 #axioms fher.lattice_volume.match_rect

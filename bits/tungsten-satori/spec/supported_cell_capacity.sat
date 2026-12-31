@@ -1,3 +1,3 @@
-import modular.supported_cell_capacity
+import frames.supported_cell_capacity
 
 #axioms amp.target_mass.of_capacity

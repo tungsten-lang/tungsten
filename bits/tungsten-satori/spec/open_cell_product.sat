@@ -1,4 +1,4 @@
-import modular.open_cell_product
+import frames.open_cell_product
 
 #axioms cuwa.cell_mass.product
 #axioms cuwa.cell_mass.reduce

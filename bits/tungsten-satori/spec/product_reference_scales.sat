@@ -1,4 +1,4 @@
-import modular.product_reference_scales
+import frames.product_reference_scales
 
 #axioms fgl.arch.rball.normalized
 #axioms fgl.arch.rball.normalized.ratio

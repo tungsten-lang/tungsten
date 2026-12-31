@@ -1,4 +1,4 @@
-import modular.lowest_type_compact_left
+import frames.lowest_type_compact_left
 
 #axioms ktype.cont.both
 #axioms ktype.project.shift

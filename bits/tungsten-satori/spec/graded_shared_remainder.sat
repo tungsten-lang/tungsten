@@ -1,4 +1,4 @@
-import modular.graded_shared_remainder
+import frames.graded_shared_remainder
 
 #axioms cmat.follows.sub
 #axioms cmat.follows.scale

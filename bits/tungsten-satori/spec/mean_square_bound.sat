@@ -1,4 +1,4 @@
-import modular.mean_square_bound
+import frames.mean_square_bound
 
 #axioms ltest.avg.const
 #axioms ltest.avg.sub

@@ -1,4 +1,4 @@
-import modular.graded_chart_blocks
+import cm.graded_chart_blocks
 
 #axioms cuwa.shifted_cols.read
 #axioms cuwa.chart_lifts.blocks

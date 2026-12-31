@@ -1,4 +1,4 @@
-import modular.graded_modulus_inverse
+import frames.graded_modulus_inverse
 
 #axioms cuwa.product_modulus.clear
 #axioms cuwa.product_modulus.inverse

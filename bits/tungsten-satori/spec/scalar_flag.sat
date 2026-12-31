@@ -1,4 +1,4 @@
-import modular.scalar_flag
+import cm.scalar_flag
 
 #axioms cuwa.common_flag.column
 #axioms cuwa.common_flag.columns

@@ -1,4 +1,4 @@
-import modular.orbit_correlation
+import frames.orbit_correlation
 
 #axioms galg.correlation.reindex
 #axioms galg.correlation.gram

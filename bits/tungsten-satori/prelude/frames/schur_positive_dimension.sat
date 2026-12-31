@@ -1,0 +1,80 @@
+-- Positive-degree Schur modules have independent readings at the identity and reversal.
+import algebra.weyl_cartan_branching
+import algebra.polynomial_line
+import algebra.smith_hecke
+import cm.determinant_character_mean
+import cm.schur_theta_family
+
++ schur.highest_poly_eval_reversal (n : ℕ) (κ : ℕ → ℕ) (pos : 0<schur.deg n κ) :
+    mvpoly.eval (n*n) (schur.deg n κ) (schur.highest_poly n κ) (mvpoly.mat_vec n (schur.rev_perm_mat n))=complex.zero
+  set count := schur.col_count n κ with hcount; set h := schur.col_height n κ with hh
+  have degree := schur.col_deg_eq_deg n κ; rw [←hcount,←hh] at degree
+  have live : ∃ j<count, 0<h j
+    by_contra no; have z : ∀ j<count, h j=0 := by intro j jj; by_contra nz; apply no; exact ⟨j,jj,by omega⟩
+    unfold mvpoly.col_deg at degree; rw [sum_below.eq_zero.nat h count z] at degree; omega
+  obtain ⟨j,jj,hj⟩ := live
+  have heights : ∀ l<count, h l<n := by rw [hh,hcount]; exact schur.col_height_lt n κ
+  have top := heights j jj
+  unfold schur.highest_poly; rw [←hcount,←hh,←degree]
+  rw [mvpoly.minor_prod_eval n n count h (fun _ i => i) (schur.rev_perm_mat n) (by intro l ll; have t := heights l ll; omega) (by intro l ll k kk; have t := heights l ll; omega)]
+  apply cprod_c.zero_factor count _ j jj
+  rw [cmat.det_row_expand (h j) _ 0 hj]; apply csum.zero_of_all_zero; intro c cc
+  have z : schur.rev_perm_mat n 0 c=complex.zero := by unfold schur.rev_perm_mat; rw [if_neg (by omega)]
+  rw [z,complex.mul_zero_l]
+
++ schur.dim_ge_two_of_degree_pos (n : ℕ) (κ : ℕ → ℕ) (pos : 0<schur.deg n κ) : 2≤schur.dim n κ
+  by_contra small; have positive := schur.dim_pos n κ; have dim : schur.dim n κ=1 := by omega
+  set P := schur.rev_perm_mat n with hP; have rev := schur.rev_perm_mat_spec n; rw [←hP] at rev
+  set ev := fun (X : Mat n n) => mvpoly.eval (n*n) (schur.deg n κ) (schur.highest_poly n κ) (mvpoly.mat_vec n X) with hev
+  have congruent : ∀ X Y : Mat n n, (∀ r<n, ∀ c<n, X r c=Y r c) → ev X=ev Y
+    intro X Y eq; rw [hev]; apply mvpoly.eval_congr_point; intro z zz; unfold mvpoly.mat_vec
+    have hp : 0<n := by by_contra nil; have e : n=0 := by omega; rw [e,mul_zero.nat] at zz; omega
+    have r : z/n<n := by have b := div_add_mod.nat z n; nlinarith
+    exact eq (z/n) r (z%n) (mod_lt.nat z n hp)
+  have id_mul : ∀ X : Mat n n, ev (cmat.mul n (cmat.transpose cmat.id) X)=ev X
+    intro X; apply congruent; intro r rr c cc
+    have tr := cmat.mul_congr_left n (cmat.transpose cmat.id) cmat.id X r c (by intro k kk; exact cmat.transpose_id r k)
+    rw [tr,cmat.mul_id_left n X r c rr]
+  have square : ev (cmat.mul n (cmat.transpose P) P)=ev cmat.id
+    apply congruent; intro r rr c cc
+    rw [cmat.mul_congr_left n (cmat.transpose P) P P r c (by intro k kk; exact rev.2.2.1 r rr k kk)]
+    exact rev.2.2.2.1 r rr c cc
+  have one : ∀ f : ℕ → ℂ, csum 1 f=f 0 := by intro f; have e : (1:ℕ)=0+1 := rfl; rw [e,csum.succ,csum.zero,complex.zero_add]
+  have scalar : ∀ X Y : Mat n n, ev (cmat.mul n (cmat.transpose Y) X)=complex.mul (schur.weyl_gram n κ 0 0) (complex.mul (schur.weyl_eval n κ X 0) (schur.weyl_eval n κ Y 0))
+    intro X Y; have ker := schur.weyl_kernel_eval n κ X Y; rw [dim,one,one] at ker; rw [hev]; exact ker
+  have eid : ev cmat.id=complex.one := by rw [hev]; exact schur.highest_poly_eval_id n κ
+  have erev : ev P=complex.zero := by rw [hev,hP]; exact schur.highest_poly_eval_reversal n κ pos
+  have xx := scalar cmat.id cmat.id; have yy := scalar P P; have yx := scalar P cmat.id
+  rw [id_mul cmat.id,eid] at xx; rw [square,eid] at yy; rw [id_mul P,erev] at yx
+  set g := schur.weyl_gram n κ 0 0 with hg
+  set a := schur.weyl_eval n κ cmat.id 0 with ha; set b := schur.weyl_eval n κ P 0 with hb
+  have det : complex.mul (complex.mul g (complex.mul a a)) (complex.mul g (complex.mul b b))=
+      complex.mul (complex.mul g (complex.mul b a)) (complex.mul g (complex.mul b a)) := by ring
+  rw [←xx,←yy,←yx,complex.mul_one,complex.zero_mul] at det
+  have e : complex.re complex.one=complex.re complex.zero := by rw [det]; simp at e; linarith
+
++ SchurLetters.dim_ge_two_of_degree_pos (S : SchurLetters) (f : ℕ) : 0<S.degree f → 2≤S.dim f
+  unfold SchurLetters.degree SchurLetters.dim
+  induction f with pos q ih pos
+  · rw [sum_below_zero] at pos; omega
+  · rw [succ_eq_add_one.nat,sum_below_succ] at pos; rw [succ_eq_add_one.nat,schur.fam_dim_succ]
+    have a := schur.fam_dim_pos q S.rank S.weight; have b := schur.dim_pos (S.rank q) (S.weight q)
+    by_cases last : 0<schur.deg (S.rank q) (S.weight q)
+    · have big := schur.dim_ge_two_of_degree_pos (S.rank q) (S.weight q) last; nlinarith
+    · have big := ih (by omega); nlinarith
+
+#axioms schur.highest_poly_eval_reversal
+#axioms schur.dim_ge_two_of_degree_pos
+#axioms SchurLetters.dim_ge_two_of_degree_pos
+
++ SchurLetters.dim_lower_each_place (S : SchurLetters) (f : ℕ) :
+    (∀ t<f, 0<schur.deg (S.rank t) (S.weight t)) → 2^f≤S.dim f
+  unfold SchurLetters.dim
+  induction f with positive q ih positive
+  · rw [pow_zero.nat,schur.fam_dim_zero]; omega
+  · rw [succ_eq_add_one.nat,pow_succ.nat,schur.fam_dim_succ]
+    have first := ih (by intro t tt; exact positive t (by omega))
+    have last := schur.dim_ge_two_of_degree_pos (S.rank q) (S.weight q) (positive q (by omega))
+    nlinarith
+
+#axioms SchurLetters.dim_lower_each_place

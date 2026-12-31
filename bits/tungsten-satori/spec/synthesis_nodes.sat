@@ -1,4 +1,4 @@
-import modular.synthesis_nodes
+import frames.synthesis_nodes
 
 #axioms amp.pi_nodes.all
 #axioms amp.pi_weights.integral

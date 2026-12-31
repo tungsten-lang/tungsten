@@ -1,0 +1,50 @@
+-- Move the two columns and two dual rows through a local
+-- basis. Their contraction is unchanged by inverse cancellation.
+import frames.graded_eichler_entries
+import frames.graded_local_dual_row
+
++ cmat.eichler.contract (n : ℕ) (J T R U : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n J T) cmat.id) :
+    cmat.mul n (cmat.mul n R T) (cmat.mul n J U)=cmat.mul n R U
+  have back := cmat.right_inverse_of_left n T J inv
+  funext i; funext j
+  rw [←cmat.mul_assoc]; apply cmat.mul_congr_left; intro l hl
+  have col : ∀ a<n, cmat.mul n T J a l=cmat.id a l := by intro a ha; exact back a ha l hl
+  rw [cmat.mul_assoc,cmat.mul_congr_right n R _ cmat.id i l col,cmat.mul_id_right n R i l hl]
+
++ cmat.eichler.shift.transport (n k : ℕ) (J T X U P W : ℕ → ℕ → ℂ) :
+    cuwa.position n J T (cmat.eichler.shift k X U P W)=
+      cmat.eichler.shift k (cmat.mul n J X) (cmat.mul n J U) (cmat.mul n P T) (cmat.mul n W T)
+  have pre : cmat.mul n J (cmat.eichler.shift k X U P W)=cmat.eichler.shift k (cmat.mul n J X) (cmat.mul n J U) P W
+    funext i; funext j; unfold cmat.eichler.shift cuwa.madd
+    rw [cuwa.mul_add_r,cmat.mul_rect_assoc,cmat.mul_rect_assoc]
+  unfold cuwa.position; rw [pre]
+  funext i; funext j; unfold cmat.eichler.shift cuwa.madd
+  rw [cuwa.mul_add_l,cmat.mul_rect_assoc k n (cmat.mul n J X) W T,cmat.mul_rect_assoc k n (cmat.mul n J U) P T]
+
++ cmat.eichler.transport (n k : ℕ) (g t : ℂ) (J T X U P R S : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n J T) cmat.id) :
+    let C := cuwa.msub S (cmat.scalar_multiple (complex.mul t g) (cmat.mul n R U)) in
+    let D := cuwa.msub S (cmat.scalar_multiple (complex.mul t g) (cmat.mul n (cmat.mul n R T) (cmat.mul n J U))) in
+    cuwa.position n J T (cmat.eichler.shift k X U P (cuwa.msub (cmat.mul k C P) R))=
+      cmat.eichler.shift k (cmat.mul n J X) (cmat.mul n J U) (cmat.mul n P T)
+        (cuwa.msub (cmat.mul k D (cmat.mul n P T)) (cmat.mul n R T))
+  have e : ∀ C, cmat.mul n (cuwa.msub (cmat.mul k C P) R) T=cuwa.msub (cmat.mul k C (cmat.mul n P T)) (cmat.mul n R T)
+    intro C; funext i; funext j; rw [cuwa.mul_sub_l,cmat.mul_rect_assoc]; unfold cuwa.msub; trivial
+  rw [cmat.eichler.shift.transport,e,cmat.eichler.contract n J T R U inv]
+
++ cmat.frame_dual.integral (n k : ℕ) (w : ℂ → ℝ) (fw : cfin_place w) (H T B Y X : ℕ → ℕ → ℂ)
+    (inv : cmat.eq_on n (cmat.mul n B Y) cmat.id) (gram : cmat.is_val_int w n (cuwa.gram n H T Y))
+    (x : ∀ i<n, ∀ j<k, cm_conj_place w (cmat.mul n B X i j)≤1) :
+    ∀ i<k, ∀ j<n, w (cmat.mul n (cmat.frame_dual n H X) T i j)≤1
+  intro i hi j hj
+  have col : ∀ a<n, cm_conj_place w (cmat.apply n B (cmat.col X i) a)≤1
+    intro a ha; exact x a ha i hi
+  have e : cmat.mul n (cmat.frame_dual n H X) T i j=cuwa.local_row n H T (cmat.col X i) j
+    unfold cmat.frame_dual cmat.mul cmat.adj cuwa.local_row cuwa.covector cmat.col
+    apply csum.congr; intro l hl; rw [complex.mul_comm]
+    have e : csum n (fun a => complex.mul (complex.conj (X a i)) (H a l))=csum n (fun a => complex.mul (H a l) (complex.conj (X a i)))
+      apply csum.congr; intro a ha; ring
+    rw [e]
+  rw [e]
+  exact cuwa.local_row.integral w fw n H T Y B inv gram (cmat.col X i) col j hj

@@ -1,4 +1,4 @@
-import modular.matrix_rectangular_pivots
+import frames.matrix_rectangular_pivots
 
 #axioms cmat.rows_clear
 #axioms cmat.cols_clear

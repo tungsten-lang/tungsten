@@ -1,4 +1,4 @@
-import modular.lowest_type_functional
+import frames.lowest_type_functional
 
 #axioms ktype.weighted
 #axioms ktype.project.test

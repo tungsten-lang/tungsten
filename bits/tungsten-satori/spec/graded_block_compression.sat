@@ -1,4 +1,4 @@
-import modular.graded_block_compression
+import frames.graded_block_compression
 
 #axioms cuwa.string_block.center
 #axioms cuwa.string_block.compress

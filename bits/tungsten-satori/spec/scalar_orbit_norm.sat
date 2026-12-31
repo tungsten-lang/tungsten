@@ -1,4 +1,4 @@
-import modular.scalar_orbit_norm
+import rh.scalar_orbit_norm
 
 #axioms yx.size
 #axioms yx.endpoint

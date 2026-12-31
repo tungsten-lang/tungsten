@@ -1,0 +1,14 @@
+-- Every compact lift and its inverse have rational entries at each place.
+import cm.cm_compact_lift
+
++ SplitPrincipalPlaces.compact_lift.rational (V : SplitPrincipalPlaces) (d N r y : ℕ) (z : ℂ → ℝ) :
+    (∀ i j : ℕ, crat (V.compact_lift d N r y z i j)) ∧ (∀ i j : ℕ, crat (V.compact_inv d N r y z i j))
+  exact SplitPrincipalPlaces.lift_field V d N r y z crat crat.subfield (by intro a ha; rw [crat.conj_eq a ha]; exact ha)
+
++ SplitPrincipalPlaces.compact_lift.in_field (V : SplitPrincipalPlaces) (d N r y : ℕ) (z : ℂ → ℝ) (E : ℂ → Prop) (field : csubfield E) :
+    (∀ i j : ℕ, E (V.compact_lift d N r y z i j)) ∧ (∀ i j : ℕ, E (V.compact_inv d N r y z i j))
+  have rational := SplitPrincipalPlaces.compact_lift.rational V d N r y z
+  exact ⟨(by intro i j; exact csubfield.contains_crat E field _ (rational.1 i j)),(by intro i j; exact csubfield.contains_crat E field _ (rational.2 i j))⟩
+
+#axioms SplitPrincipalPlaces.compact_lift.rational
+#axioms SplitPrincipalPlaces.compact_lift.in_field

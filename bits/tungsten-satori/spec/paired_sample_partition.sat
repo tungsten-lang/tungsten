@@ -1,4 +1,4 @@
-import modular.paired_sample_partition
+import frames.paired_sample_partition
 
 #axioms amp.pair_slice.bound
 #axioms amp.pair_slices.bound

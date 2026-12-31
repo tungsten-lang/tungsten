@@ -1,4 +1,4 @@
-import modular.grid_operator_product
+import frames.grid_operator_product
 
 #axioms amp.optimal_grid.trace
 #axioms amp.optimal_grid.product

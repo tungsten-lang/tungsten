@@ -1,4 +1,4 @@
-import modular.rectangular_arch_cover
+import frames.rectangular_arch_cover
 
 #axioms fgl.arch.rectangle.near
 #axioms fgl.arch.rectangle.packing

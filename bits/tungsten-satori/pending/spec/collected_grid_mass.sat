@@ -1,5 +1,0 @@
-import modular.collected_grid_mass
-
-#axioms amp.cell_integral.mass
-#axioms amp.cell_mass.tensor
-#axioms amp.cell_mass.collect

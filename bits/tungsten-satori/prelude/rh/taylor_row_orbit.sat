@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Supply the translated polynomial family to the geometric stage.
+import rh.taylor_row_alignment
+
+-> ab.frames (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α) : Prop :=
+  nz.initial A.P (q^2) ∧ tx.problem A.Q (q^2) ∧ vx.regular (vx.probe A) ∧
+  tx.action A.S A.P A.Q (q^2) A.F ∧ 0<A.d ∧
+  (wx.interlace (wx.row p u a (j+1)) (wx.row p u a j) →
+    ∃ T, yx.distinct T ∧ (A.P.U.len (A.P.U.join T.down T.up))^2≤0 ∧
+      hn.gradient A.P.B A.P.X (yx.sum A.P T) A.w ∧
+      A.P.X.contact T.lo (A.P.U.scale A.P.N (A.P.U.scale a A.v)) A.w≤
+        A.P.U.inner (A.P.fibre A.w) (A.P.U.scale A.P.N (A.P.U.scale a A.v)) ∧
+      ∃ F : α → ℝ → σ → σ → Prop, ∃ B : CommRing σ, ∃ l r H R L Q k,
+      pz.profile A.P.U T A.v p u j a A.P.N A.d F (pz.system B p (sz.mask B p a l r)) H R ∧
+      sz.partition B l r ∧ tz.truncated B p k ∧ tz.action A.P.U B p (sz.mask B p a l r) F L ∧
+      ab.atlas D A.P B T A.v A.d p u j q l r L Q x (sz.generator B p u j (sz.piece u j l r))
+        (tz.dual B p u j k (sz.piece u j l r)))
+
++ ab.frames_of_rows (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε)
+    (p u j q : ℕ) (a : ℝ) (x : ℕ → α) (hp : 0<p) (pa : 0<a)
+    (r : ab.frames D A p u j q a x) : tz.frames D A p u j q a x
+  obtain ⟨init,b,v,k,d,f⟩ := r
+  refine ⟨init,b,v,k,d,?_⟩;intro inter
+  obtain ⟨T,distinct,opp,grad,test,F,B,valid,l,r0,H,R,L,Q,m,form,part,tr,act,fam⟩ := f inter
+  have space := (nz.constants _ _ init).1.1
+  have profile := form
+  obtain ⟨_,_,_,_,_,_,_,strip,_⟩ := profile
+  have good := ab.align D A.P B T A.v a A.d p u j q m l r0 F L Q x space opp pa d tr part act strip fam
+  exact ⟨T,distinct,opp,grad,test,F,B,valid,l,r0,H,R,L,Q,m,form,part,tr,act,good⟩
+
++ ab.construct (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α)
+    (hp : 0<p) (pa : 0<a) (r : ab.frames D A p u j q a x)
+    (mass : (A.P.U.len A.v)^2=wx.mass p u a (j+1)+wx.mass p u a j) :
+    wx.orbit A p u j q a x
+  exact tz.construct D A p u j q a x hp pa (ab.frames_of_rows D A p u j q a x hp pa r) mass

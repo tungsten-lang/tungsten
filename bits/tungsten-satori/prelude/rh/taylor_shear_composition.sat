@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Composition of actual shear maps and their finite iterations.
+import rh.taylor_character_sites
+
+-> sz.map (K : ResidueCone α) (A : CommRing σ) (p : ℕ) (mask : ℝ → σ)
+    (F : α → ℝ → σ → σ → Prop) (s : σ) (G : α → α) : Prop :=
+  pz.shear (pz.system A p mask) F s G ∧ kz.embedding K K G
+
++ sz.compose (K : ResidueCone α) (A : CommRing σ) (p : ℕ) (mask : ℝ → σ)
+    (F : α → ℝ → σ → σ → Prop) (s t : σ) (G H : α → α)
+    (g : sz.map K A p mask F s G) (h : sz.map K A p mask F t H) :
+    sz.map K A p mask F (A.add s t) (fun z => G (H z))
+  constructor
+  · intro z l x y
+    have u := g.1;have v := h.1;unfold pz.shear at u v
+    rw [u,v];unfold pz.shift pz.system;simp
+    rw [A.add_assoc,CommRing.right_distrib A]
+  intro x y;rw [g.2 (H x) (H y),h.2 x y]
+
++ sz.repeat (K : ResidueCone α) (A : CommRing σ) (p : ℕ) (mask : ℝ → σ)
+    (F : α → ℝ → σ → σ → Prop) (s : σ) (G : α → α)
+    (g : sz.map K A p mask F s G) (n : ℕ) :
+    sz.map K A p mask F (A.mul (pz.prime A n) s) (hz.iter G n)
+  unfold pz.prime
+  induction n with n ih
+  · rw [hz.start,A.mul_comm A.zero,CommRing.mul_zero A]
+    constructor
+    · intro z l x y;rw [hz.start];unfold pz.shift pz.system;simp
+      rw [A.mul_comm A.zero,CommRing.mul_zero A,A.add_comm,A.zero_add]
+    intro x y;rw [hz.start,hz.start]
+  rw [succ_eq_add_one.nat,hz.next,CommRing.right_distrib A,A.one_mul]
+  obtain ⟨u,v⟩ := sz.compose K A p mask F _ _ _ _ g ih
+  constructor
+  · intro z l x y;rw [hz.next];exact u z l x y
+  intro x y;rw [hz.next,hz.next];exact v x y

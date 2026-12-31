@@ -1,4 +1,4 @@
-import modular.graded_link_solve
+import cm.graded_link_solve
 
 #axioms cmat.solve_column
 #axioms cmat.apply_head_id

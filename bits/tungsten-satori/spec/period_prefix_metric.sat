@@ -1,4 +1,4 @@
-import modular.period_prefix_metric
+import rh.period_prefix_metric
 
 #axioms lm.stack
 #axioms lm.path

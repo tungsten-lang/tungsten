@@ -1,4 +1,4 @@
-import modular.predicate_tower_chain
+import rh.predicate_tower_chain
 
 #axioms wz.regular
 #axioms wz.ordered

@@ -1,0 +1,37 @@
+-- Reserve N for packing and quadrature. Each further 36 units of
+-- spectral gap pays 18 powers of the relative cutoff radius.
+import cm.translated_coefficient_tail
+
++ dsnear.decay.price (x g c r D a : ℝ) (N j : ℕ)
+    (p : 0≤g) (pc : 0<c) (pd : 0≤D) (pa : 0≤a)
+    (norm : g*r=c) (far : c*D≤r) (price : a≤D^(18*j))
+    (dec : x≤g^(18*(N+j))) : a*x≤g^(18*N)
+  have small : g*D≤1
+    have b := mul_le_mul_of_nonneg_left.real _ _ g far p
+    rw [norm] at b
+    by_contra bad; nlinarith
+  have b := mul_le_mul_of_nonneg_right.real _ _ (g^(18*j)) price (pow_nonneg.real g (18*j) p)
+  rw [←mul_pow.real,mul_comm.real D g] at b
+  have t := le_trans.real _ _ _ b (pow_le_one.real (g*D) (18*j) (mul_nonneg.real _ _ p pd) small)
+  have h := mul_le_mul_of_nonneg_right.real _ _ _ t (pow_nonneg.real g (18*N) p)
+  have e : 18*(N+j)=18*N+18*j := by omega
+  rw [e,pow_add.real] at dec
+  have z := mul_le_mul_of_nonneg_left.real _ _ a dec pa
+  linarith
+
++ dsnear.coefficient.weighted_tail (n : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (gap : ℕ) (ψ : (ℕ → ℕ → ℂ) → ℂ)
+    (h : dsnear.coefficient n s w gap ψ) (hn : 1≤n) (hs : cmat.is_sign_vec n s)
+    (X : Mat n n) (unit : cmat.is_indef_unitary n s X) (N j : ℕ) (large : 36*(N+j)≤gap)
+    (R : ℝ) (r : 0≤R) (low : R≤cmat.radius n X)
+    (D a : ℝ) (pd : 0≤D) (pa : 0≤a) (price : a≤D^(18*j))
+    (far : 2*sqrt (n : ℝ)*D≤cmat.radius n X) :
+    a*complex.abs (ψ X)*R^(10*N)≤(2*sqrt (n : ℝ))^(10*N)*(fcoord.envelope n X)^(8*N)
+  obtain ⟨p,eq⟩ := fcoord.envelope.norm n s X hn hs unit
+  have dec := (dsnear.coefficient.decay n s w gap ψ h hn hs X unit (fcoord.envelope n X) eq (N+j) large).2
+  have pc : 0<2*sqrt (n : ℝ) := by linarith [(fcoord.root n hn).1]
+  have u := dsnear.decay.price _ _ _ _ D a N j p pc pd pa eq far price dec
+  have b := pow_le_pow_left.real R _ (10*N) r low
+  have z := mul_le_mul.real _ _ _ _ u b (pow_nonneg.real R (10*N) r) (pow_nonneg.real _ (18*N) p)
+  have e : 18*N=8*N+10*N := by omega
+  rw [e,pow_add.real,mul_assoc.real ((fcoord.envelope n X)^(8*N)) ((fcoord.envelope n X)^(10*N)) ((cmat.radius n X)^(10*N)),←mul_pow.real,eq] at z
+  linarith

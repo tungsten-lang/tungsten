@@ -1,4 +1,4 @@
-import modular.unitary_ball_translation
+import frames.unitary_ball_translation
 
 #axioms cmat.rball.center
 #axioms cmat.rball.undo

@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The last digit sees a scalar only modulo p. The two pole
+-- equations are needed on this digit alone.
+import rh.taylor_graph_powers
+
++ yz.mod (A : CommRing σ) (p : ℕ) (x y D : σ) (m : vz.mod A p x y)
+    (dead : A.mul (pz.prime A p) D=A.zero) : A.mul x D=A.mul y D
+  obtain ⟨k,e⟩ := m
+  rw [e,CommRing.right_distrib A,A.mul_comm (pz.prime A p) k,A.mul_assoc k,dead,
+    CommRing.mul_zero A,A.add_comm,A.zero_add]
+
++ yz.translate (A : CommRing σ) (p : ℕ) (h t u s b g D : σ)
+    (dead : A.mul (pz.prime A p) D=A.zero) (lo : vz.mod A p u s)
+    (pos : vz.position A h t u (A.mul b D) (A.mul g D)) :
+    vz.position A h t s (A.mul b D) (A.mul g D)
+  have move : ∀ x, A.mul u (A.mul x D)=A.mul s (A.mul x D)
+    intro x;rw [pz.exchange A u,yz.mod A p u s D lo dead,pz.exchange A x]
+  unfold vz.position at pos ⊢
+  rw [vz.minus,vz.minus,move b,move g] at pos
+  rw [vz.minus,vz.minus];exact pos
+
++ yz.cross (A : CommRing σ) (h t s b c g D : σ)
+    (lo : vz.position A h t s (A.mul b D) (A.mul g D))
+    (mid : vz.position A h t (A.add s A.one) (A.mul c D) (A.mul g D)) :
+    A.mul (A.mul (A.mul (sz.sub A b c) g) (sz.sub A t s)) D=
+      A.mul (A.mul (sz.sub A g c) b) D
+  have sub : ∀ u, A.add (A.mul c D) (A.mul (sz.sub A u c) D)=A.mul u D
+    intro u;rw [A.add_comm,←CommRing.right_distrib A];unfold sz.sub;rw [rz.undo]
+  have eq := vz.table A h t s (A.mul b D) (A.mul c D) (A.mul g D)
+    (A.mul (sz.sub A b c) D) (A.mul (sz.sub A g c) D) lo mid (sub b) (sub g)
+  exact vz.cross A (sz.sub A b c) g (sz.sub A g c) b (sz.sub A h s) (sz.sub A t s) D eq.1 eq.2
+
+-> yz.marks (B : AffineLine σ) (C : SectionChart α σ) (A : CommRing σ)
+    (U V : σ → σ) (z : α) (d : ℝ) (p k : ℕ) (e D t u v : σ) : Prop :=
+  ∃ h b c g, yz.hit B C A U V z d e 0 b ∧ yz.hit B C A U V z d e 1 c ∧
+    yz.hit B C A U V z d e 2 g ∧
+    vz.position A h t u (A.mul (sz.power A (p^k) b) D) (A.mul (sz.power A (p^k) g) D) ∧
+    vz.position A h t v (A.mul (sz.power A (p^k) c) D) (A.mul (sz.power A (p^k) g) D)

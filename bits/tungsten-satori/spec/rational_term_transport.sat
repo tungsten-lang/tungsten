@@ -1,4 +1,4 @@
-import modular.rational_term_transport
+import cm.rational_term_transport
 
 #axioms amp.right_mem
 #axioms amp.terms.right

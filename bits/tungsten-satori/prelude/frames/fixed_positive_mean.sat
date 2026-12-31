@@ -1,0 +1,25 @@
+-- Keep the full sum inside the mean. Tightness is only required
+-- for the cut coefficients in the opposite direction.
+import frames.fixed_positive_column
+import frames.family_sum_positive_levels
+
++ amp.fixed_part.positive_mean (n m x y : ℕ) (hy : y<n*m) (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop) (B : Prop) (s : ℕ)
+    (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ) (V : β → ℂ)
+    (sum : ∀ u, cfam_sum (fun a => O (x/m) s (y/m) a ∧ C (y/m) (pull a u)) (fun a => W (pull a u) (y%m)) (V u))
+    (b : α → ℕ) :
+    ltest.mean (fun t => amp.fixed_part n m x O H B pull W C k Y q ν s t y)=
+      complex.add (ltest.mean (fun t => amp.slice n m x y O H B s pull W C k Y q ν b t 0))
+        (amp.positive_mean (fun a => amp.terms n O H B (x/m) s (y/m,a)) b (amp.column_samples m x y pull W C k Y q) ν)
+  unfold amp.positive_mean
+  rw [←ltest.add ltest.mean ltest.mean.spec.1]
+  have e : (fun t => amp.fixed_part n m x O H B pull W C k Y q ν s t y)=
+      (fun t => complex.add (amp.slice n m x y O H B s pull W C k Y q ν b t 0)
+        (cfam_sum.normalized (fun a => amp.terms n O H B (x/m) s (y/m,a) ∧ b a≠0)
+          (amp.column_samples m x y pull W C k Y q t) ν))
+    funext t
+    have h := amp.fixed.unfold n m x y hy O s pull W C (k t) (Y t) (q t) (fun i => V (Y t i)) (by intro i hi; exact sum (Y t i))
+    have u := cfam_sum.slice_total _ _ _ h (amp.terms n O H B (x/m) s) (by intro p hp; exact ⟨hp.1,hp.2.1⟩)
+    unfold amp.fixed_part amp.slice
+    exact amp.fixed.positive_column (amp.terms n O H B (x/m) s) b m x y pull W C (k t) (Y t) (q t) ν _ u
+  rw [e]

@@ -1,4 +1,4 @@
-import modular.haar_continuous_tests
+import frames.haar_continuous_tests
 
 #axioms uhaar.local
 #axioms uhaar.cont.left

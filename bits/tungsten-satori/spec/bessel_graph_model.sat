@@ -1,4 +1,4 @@
-import modular.bessel_graph_model
+import cm.bessel_graph_model
 
 #axioms bframe.model.of_basis
 #axioms bframe.model.exists

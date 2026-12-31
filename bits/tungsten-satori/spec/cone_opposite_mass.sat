@@ -1,4 +1,4 @@
-import modular.cone_opposite_mass
+import rh.cone_opposite_mass
 
 #axioms ux.forget
 #axioms ux.opposite

@@ -1,0 +1,44 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The parameter acts on jets by a bidiagonal matrix.
+-- On its own disc the diagonal is zero.
+import rh.affine_linear_expansion
+
++ ez.trim (A : AffineLine σ) (a : ez.algebra A) (r k : ℕ) (x : ℕ → σ)
+    (p : ez.poly A k x) (i : ℕ) :
+    ez.jet A r (k+1) x i=ez.jet A r k x i
+  by_cases b : k<i
+  · rw [ez.end _ _ _ _ _ (by omega),ez.end _ _ _ _ _ (by omega)]
+  have e : k+1-i=k-i+1 := by omega
+  have f : i+(k-i)=k := by omega
+  have z : ∀ j, zx.shift A.J r j A.J.zero=A.J.zero
+    intro j;unfold zx.shift;induction j with j ih
+    · rw [nat_rec_zero]
+    rw [nat_rec_succ,ih,a.1.2.2.2.1]
+  unfold ez.jet;rw [e,bz.next]
+  unfold zx.term;rw [f,p k (by omega),z,zx.empty A.J a.1,a.1.2.1,a.1.1]
+
++ ez.first (A : AffineLine σ) (a : ez.algebra A) (r s k : ℕ) (x : ℕ → σ)
+    (p : ez.poly A k x) :
+    ez.jet A r (k+1) (ez.mul A s x) 0=ez.delta A r s (ez.jet A r k x 0)
+  have z := ez.trim A a r k x p 0
+  unfold ez.jet at z;unfold ez.jet ez.delta
+  rw [ez.series A a,z]
+  have e : k+1-0=k-0+1 := by omega
+  rw [e,bz.constant A.J a.1]
+
++ ez.next (A : AffineLine σ) (a : ez.algebra A) (r s k : ℕ) (x : ℕ → σ)
+    (p : ez.poly A k x) (i : ℕ) (l : i<k) :
+    ez.jet A r (k+1) (ez.mul A s x) (i+1)=
+      A.J.add (ez.jet A r k x i) (ez.delta A r s (ez.jet A r k x (i+1)))
+  have z := ez.trim A a r k x p (i+1)
+  unfold ez.jet at z;unfold ez.jet ez.delta
+  have e : k+1-(i+1)=k-(i+1)+1 := by omega
+  have b : k-i=k-(i+1)+1 := by omega
+  rw [ez.series A a,z,e,b,bz.higher A.J a.1,a.1.2.2.1]
+
++ ez.local (A : AffineLine σ) (a : ez.algebra A) (s k : ℕ) (x : ℕ → σ)
+    (p : ez.poly A k x) (i : ℕ) :
+    ez.jet A s (k+1) (ez.mul A s x) (i+1)=ez.jet A s k x i
+  by_cases l : i<k
+  · rw [ez.next A a s s k x p i l,a.2.2.2.2.1,a.1.2.1,a.1.1]
+  rw [ez.end A s (k+1) _ (i+1) (by omega),ez.end A s k x i (by omega)]

@@ -1,4 +1,4 @@
-import modular.gaussian_period_profiles
+import rh.gaussian_period_profiles
 
 #axioms stair.shared.self
 #axioms stair.shared.band

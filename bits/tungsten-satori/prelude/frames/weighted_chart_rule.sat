@@ -1,0 +1,33 @@
+-- Use a common archimedean quadrature on every chart, weighted
+-- by its local share of the chart partition.
+import cm.laplace_quadrature
+import frames.class_grid_restriction
+import cm.cm_jet_conjugates
+
+-> AmpRule.chart_weight (R : AmpRule β) (w : ℕ → β → ℝ) (p : ℕ) : ℝ :=
+  complex.re (R.weight (p%R.size))*w (p/R.size) (R.point (p%R.size))
+
++ AmpRule.chart_weight.nn (R : AmpRule β) (w : ℕ → β → ℝ) (C : β → Prop) (pos : R.positive C)
+    (n : ℕ) (nn : ∀ i<n, ∀ y, C y → 0≤w i y) (p : ℕ) (hp : p<n*R.size) :
+    0≤R.chart_weight w p
+  obtain ⟨a,b⟩ := cmat.block_range n R.size p hp
+  obtain ⟨c,t,pt,e⟩ := pos.2 _ b
+  unfold AmpRule.chart_weight; rw [e,complex.of_real_re]
+  exact mul_nonneg.real _ _ (le_of_lt.real _ _ pt) (nn _ a _ c)
+
++ AmpRule.chart_weight.mass (R : AmpRule β) (w : ℕ → β → ℝ) (n : ℕ) :
+    (∑ p<n*R.size, R.chart_weight w p)=∑ i<n, R.mean (w i)
+  rw [←cjg.sum_flat (R.chart_weight w) R.size n]; apply sum_congr.real
+  intro i hi; unfold AmpRule.mean; apply sum_congr.real
+  intro a ha; have eq := galg.flat_coord R.size i a ha
+  unfold AmpRule.chart_weight; rw [eq.1,eq.2]
+
++ AmpRule.chart_weight.sum (R : AmpRule β) (w : ℕ → β → ℝ) (C : β → Prop) (pos : R.positive C)
+    (n : ℕ) (F : ℕ → β → ℂ) :
+    csum (n*R.size) (fun p => complex.mul (complex.of_real (R.chart_weight w p)) (F (p/R.size) (R.point (p%R.size))))=
+      csum n (fun i => R.sum (fun y => complex.mul (complex.of_real (w i y)) (F i y)))
+  rw [ctp.csum_flat]; apply csum.congr
+  intro i hi; unfold AmpRule.sum; apply csum.congr
+  intro a ha; have eq := galg.flat_coord R.size i a ha
+  obtain ⟨c,t,pt,e⟩ := pos.2 a ha
+  unfold AmpRule.chart_weight; rw [eq.1,eq.2,e,complex.of_real_re,complex.of_real_mul,complex.mul_assoc]

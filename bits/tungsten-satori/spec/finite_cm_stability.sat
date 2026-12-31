@@ -1,4 +1,4 @@
-import modular.finite_cm_stability
+import cm.finite_cm_stability
 
 #axioms finlim.clear
 #axioms finlim.propagate

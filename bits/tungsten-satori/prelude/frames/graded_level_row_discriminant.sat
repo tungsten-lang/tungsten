@@ -1,0 +1,32 @@
+-- A single primitive frame for the unscaled lattice suffices
+-- simultaneously for every compact translate of the same subspace.
+import frames.graded_level_row_image
+
++ cuwa.row_image.gain (d N b h q f : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (pos : 1≤b) (p : ℂ) (nz : p≠complex.zero) (int : ∀ w, cfin_place w → w p≤1)
+    (W : ℕ → ℂ → ℝ) (places : ∀ j<f, cpadic_place q (W j))
+    (sep : ∀ j<f, ∀ k<f, cnf_same (cm_field d N) (W j) (W k) → j=k)
+    (drop : ∀ j<f, W j p<1)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : cwct.ok d N b X)
+    (B : ℕ → ℕ → ℂ) (fr : cmat.coordinate_frame (cm_field d N) b h B)
+    (Δ : ℝ) (disc : fher.discriminant d N b h X B Δ) :
+    ∃ Y, frame_ring.primitive (cm_field d N) b h Y ∧
+      ∀ A, (∀ w, cfin_place w → cmat.is_val_gl w b (A w)) →
+      ∀ z, fher.discriminant d N b h (cuwa.row_image b p X A) B z → Δ*cuwa.row_product q b h (b-1) f W Y A≤z
+  obtain ⟨u,vol,e⟩ := disc
+  obtain ⟨M,basis,idx⟩ := vol
+  refine ⟨frame_ring.prod h (fher.class_coordinates b X B) M,basis.2,?_⟩
+  intro A gl z scaled
+  obtain ⟨v,v2,ez⟩ := scaled
+  obtain ⟨C,bc,ic⟩ := v2
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have fx := fher.class_coordinates.frame d N b h ok X x B fr
+  have rep := fher.rep.mul _ _ b h h nf _ C fx.rep bc.1.rep
+  have a := cuwa.row_image.integral _ b h p X A C B bc.2
+  have keep := cuwa.row_integral.keep _ b h p nz int A _ gl rep a
+  have small : ∀ j<f, ∀ r<h, W j (cmat.mul b (A (W j)) (frame_ring.prod h (fher.class_coordinates b X B) C (W j)) (b-1) r)<1
+    intro j hj
+    exact cuwa.row_integral.small q b h (b-1) (by omega) (by omega) p nz A _ a _ (places j hj) (drop j hj)
+  have bound := cuwa.row_product.volume d N b h q (b-1) f ok F W places sep _ A M C basis bc.1 keep u v idx ic small
+  rw [e,ez,mul_assoc.real]
+  exact mul_le_mul_of_nonneg_left.real _ _ (sqrt (fher.gram_norm d N b h B)) bound (sqrt_nonneg (fher.gram_norm d N b h B))

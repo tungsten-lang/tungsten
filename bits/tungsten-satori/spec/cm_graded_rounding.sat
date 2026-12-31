@@ -1,4 +1,4 @@
-import modular.cm_graded_rounding
+import cm.cm_graded_rounding
 
 #axioms cscb.reduce_multiple
 #axioms cuwa.skew_half

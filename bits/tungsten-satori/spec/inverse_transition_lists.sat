@@ -1,4 +1,4 @@
-import modular.inverse_transition_lists
+import frames.inverse_transition_lists
 
 #axioms amp.atlas.reverse_list
 #axioms amp.atlas.join

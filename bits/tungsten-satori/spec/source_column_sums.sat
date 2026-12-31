@@ -1,4 +1,4 @@
-import modular.source_column_sums
+import frames.source_column_sums
 
 #axioms cfam_abs.block
 #axioms amp.source.of_columns

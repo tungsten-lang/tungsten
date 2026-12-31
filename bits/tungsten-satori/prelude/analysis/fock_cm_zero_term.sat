@@ -4,8 +4,8 @@
 -- Proved unconditionally on Satori's HOL kernel (0 custom axioms, 0 sorry, 0 auto).
 
 import analysis.fock_cm_doubling_bridge
-import modular.cm_lattice_index_count
-import modular.finite_vacuum_reproduction
+import cm.cm_lattice_index_count
+import cm.finite_vacuum_reproduction
 
 -- ====================================================================================
 -- SECTION 1: INTEGRAL HYPERBOLIC BASIS `H ∈ GL_{2n}(𝓞_E)` OF `W = V ⊕ V⁻`

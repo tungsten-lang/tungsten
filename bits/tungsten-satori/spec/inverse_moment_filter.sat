@@ -1,4 +1,4 @@
-import modular.inverse_moment_filter
+import frames.inverse_moment_filter
 
 #axioms moment.filter.step
 #axioms moment.filter.skip

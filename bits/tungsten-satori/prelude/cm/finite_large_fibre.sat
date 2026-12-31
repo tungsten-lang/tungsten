@@ -1,0 +1,26 @@
+-- Select a fibre of size at least the average. Return its
+-- original indices so that a second selection can be composed.
+import cm.cm_lattice_cluster_count
+
+-> fin_filter.fibre (n : ℕ) (I : ℕ → ℕ) (m : ℕ) (f : ℕ → ℕ) : Prop :=
+  (∀ i<m, f i<n) ∧ (∀ i<m, ∀ j<m, f i=f j → i=j) ∧ (∀ i<m, ∀ j<m, I (f i)=I (f j))
+
++ fin_filter.large (n c : ℕ) (I : ℕ → ℕ) (lab : ∀ i<n, I i<c) :
+    ∃ m f, fin_filter.fibre n I m f ∧ (n:ℝ)≤(c:ℝ)*(m:ℝ)
+  set P := fun M => ∀ m f, fin_filter.fibre n I m f → m≤M with hP
+  have cap : P n
+    rw [hP]; intro m f h; exact nat.inj_bound m n f h.1 h.2.1
+  obtain ⟨M,bd,least⟩ := nat.exists_least_of P n cap
+  rw [hP] at bd
+  have size : (n:ℝ)≤(c:ℝ)*(M:ℝ)
+    apply fin_filter.count_parts n c I (M:ℝ) lab
+    intro m f a b e; exact (cast_le.real _ _).mpr (bd m f ⟨a,b,e⟩)
+  by_cases z : M=0
+  · rw [z] at size
+    exact ⟨0,fun i => i,⟨by intro i hi; omega,by intro i hi; omega,by intro i hi; omega⟩,size⟩
+  have hit : ∃ f, fin_filter.fibre n I M f
+    by_contra no; apply least (M-1) (by omega); rw [hP]
+    intro m f h; have le := bd m f h
+    by_contra bad; have eq : m=M := by omega
+    rw [eq] at h; exact no ⟨f,h⟩
+  obtain ⟨f,h⟩ := hit; exact ⟨M,f,h,size⟩

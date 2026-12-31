@@ -1,0 +1,53 @@
+-- Sum a symmetric estimate with two directed weights.
+-- The diagonal is included and the cost is counted once.
+import frames.graded_axis_weight
+
++ cuwa.pair_sum.square (m : ℕ) (x : ℕ → ℝ) :
+    (∑ i<m, ∑ j<m, x i*x j)=(∑ i<m, x i)^2
+  simp only [sum_const_mul.real,sum_mul_const.real,pow_two.real]
+
++ cuwa.directed_weight.sum (n : ℕ) (s : ℕ → ℝ) (p : ℝ) (w : ℕ → ℕ → ℝ)
+    (pair : ∀ i<n, ∀ j<n, 2*(s i*s j)≤p*(w i j+w j i)) :
+    (∑ i<n, s i)^2≤p*(∑ i<n, ∑ j<n, w i j)
+  have h : (∑ i<n, ∑ j<n, 2*(s i*s j))≤∑ i<n, ∑ j<n, p*(w i j+w j i)
+    apply sum_le.real; intro i hi; apply sum_le.real; exact pair i hi
+  have e : (∑ i<n, ∑ j<n, w j i)=∑ i<n, ∑ j<n, w i j := by rw [sum_swap_real (fun i j => w j i) n n]
+  simp only [sum_const_mul.real,sum_add.real] at h
+  rw [e] at h; simp only [sum_mul_const.real] at h; rw [pow_two.real]; linarith
+
++ cuwa.directed_weight.table (m n : ℕ) (x w : ℕ → ℕ → ℕ → ℝ) (p : ℝ)
+    (h : ∀ s<m, ∀ i<n, ∀ j<n, x s i j≤p*w s i j) :
+    (∑ s<m, ∑ i<n, ∑ j<n, x s i j)≤p*(∑ s<m, ∑ i<n, ∑ j<n, w s i j)
+  have a : (∑ s<m, ∑ i<n, ∑ j<n, x s i j)≤∑ s<m, ∑ i<n, ∑ j<n, p*w s i j
+    apply sum_le.real; intro s hs; apply sum_le.real; intro i hi
+    apply sum_le.real; exact h s hs i hi
+  simp only [sum_const_mul.real] at a; exact a
+
++ cuwa.directed_weight.price (B T C x w : ℝ) (r : ℕ) (b : 0<B) (t : 0<T) (c : 0≤C)
+    (room : 4*B^30*4^r≤T) (h : x≤C/T^3*w) (mass : w≤2*T^2) :
+    4^r*x≤1/B^30*C
+  have p := pow_pos.real T 3 t
+  have f := pow_pos.real 4 r (by linarith)
+  have q := pow_pos.real B 30 b
+  have cap := mul_le_mul_of_nonneg_left.real _ _ (C/T^3) mass (div_nonneg.real _ _ c (by linarith))
+  have eq : C/T^3*(2*T^2)=2*C/T := by field_simp
+  rw [eq] at cap
+  have v := (le_div_iff.real x (2*C) T t).mp (le_trans.real _ _ _ h cap)
+  have hi := mul_le_mul_of_nonneg_left.real _ _ C room c
+  have bound : B^30*4^r*(x*T)≤B^30*4^r*(2*C) := mul_le_mul_of_nonneg_left.real _ _ _ v (by nlinarith)
+  rw [mul_comm.real _ C,←mul_div_assoc.real,mul_one.real]
+  apply (le_div_iff.real _ _ _ q).mpr
+  by_contra bad
+  have gt := mul_lt_mul_of_pos_right.real C (4^r*x*B^30) T (by linarith) t
+  have nn := mul_nonneg.real C T c (by linarith)
+  linarith
+
++ cuwa.directed_weight.gap (r : ℕ) (B y : ℝ) (excess : B<4^r*y) :
+    ∃ δ : ℝ, 0<δ ∧ ∀ x, 4^r*x≤B → x+δ≤y
+  have p := pow_pos.real 4 r (by linarith)
+  refine ⟨y-B/4^r,?_,?_⟩
+  · have h := (div_lt_iff.real B y (4^r) p).mpr (by linarith)
+    linarith
+  intro x hx
+  have h := (le_div_iff.real x B (4^r) p).mpr (by linarith)
+  linarith

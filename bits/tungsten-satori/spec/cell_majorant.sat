@@ -1,4 +1,4 @@
-import modular.cell_majorant
+import frames.cell_majorant
 
 #axioms amp.cell_mass.nonneg
 #axioms amp.cell_majorant.pair

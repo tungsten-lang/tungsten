@@ -1,0 +1,252 @@
+-- The target-character projection in rational matrix coordinates.
+import frames.theta_character_jets
+import cm.cm_theta_rational_change
+import frames.target_stabilizer_period
+import analysis.family_sum_support
+
++ ctd.poly_vector_pull_adjoint (d N n degree : ℕ) (ok : ctp.field_ok d N) (G : Mat n n)
+    (unit : cmat.is_unitary n cmat.id G) (entries : ∀ i<n, ∀ j<n, cm_field d N (G i j))
+    (P : (ℕ → ℕ) → ℂ) (bounded : mvpoly.deg_le (euler_totient N*n) degree P) (z : ℕ → ℂ) :
+    let a := euler_totient N*n in let U := cmat.transpose (clus.arch_matrix d N n G) in
+    fock.poly_vector a degree cthj.std_signs P (clus.arch d N n (cmat.adj G) z)=
+      fock.poly_vector a degree cthj.std_signs (mvpoly.lin_subst a a U P) z
+  set a := euler_totient N*n with ha
+  set U := cmat.transpose (clus.arch_matrix d N n G) with hU
+  have adj := cwte.adj_field d N n ok G entries
+  have adj_unit := cmat.unitary_adjoint n G unit
+  have adjadj := cwte.adj_field d N n ok (cmat.adj G) adj
+  have gauss := clus.vac_arch d N n ok (cmat.adj G) adj_unit adj adjadj z; rw [←ha] at gauss
+  unfold fock.poly_vector; rw [gauss]
+  have sub := mvpoly.eval_lin_subst a a degree U P (fock.hol_coord cthj.std_signs z) bounded
+  rw [sub]; congr 1; apply mvpoly.eval_congr_point
+  intro p pp
+  rw [cthj.hol_std,cthj.hol_std,hU,ha,clus.arch_matrix.transpose_apply d N n G _ p (by rw [←ha]; exact pp)]
+  have hp : p<euler_totient N*n := by rw [←ha]; exact pp
+  rw [clus.arch_eval d N n (cmat.adj G) z p hp,clus.arch_eval d N n (cmat.transpose G) (fun i => complex.conj (z i)) p hp,csum.conj]
+  have ix := clus.idx d N n p hp
+  apply csum.congr; intro k kk
+  unfold cmat.adj cmat.transpose
+  rw [clus.emb_conj d N (p/n) ok ix.2.1 _ (entries k kk (p%n) ix.2.2.1),complex.conj_mul,complex.conj_conj]
+
++ cmat.entry_vector_left_change (n r : ℕ) (rp : 0<r) (A : Mat n n) (Y : Mat n r) :
+    cmat.entry_vector n r (cmat.change_matrix n r A cmat.id Y)=
+      clus.vec (n*r) (cmat.kronecker r A (cmat.transpose cmat.id)) (cmat.entry_vector n r Y)
+  funext p
+  unfold cmat.entry_vector clus.vec
+  by_cases in0 : p<n*r
+  · rw [if_pos in0,if_pos in0]
+    have row := (div_lt_iff_lt_mul.nat p n r rp).mpr in0
+    have col := mod_lt.nat p r rp
+    unfold cmat.change_matrix cmat.pad_matrix; rw [if_pos ⟨row,col⟩,cmat.mul_id_right r _ _ _ col]
+    rw [csum.split_mul]; apply csum.congr; intro i ii
+    have eq : ∀ j<r,
+        complex.mul (cmat.kronecker r A (cmat.transpose cmat.id) p (r*i+j))
+          (if r*i+j<n*r then Y ((r*i+j)/r) ((r*i+j)%r) else complex.zero)=
+        complex.mul (complex.mul (A (p/r) i) (Y i j)) (cmat.id (p%r) j)
+      intro j jj
+      have bits := div_mod_unique.nat (r*i+j) r i j (by ring) jj
+      have index : r*i+j<n*r := by have b := mul_le_mul_right.nat r (i+1) n (by omega); nlinarith
+      rw [if_pos index]; unfold cmat.kronecker cmat.transpose
+      rw [←bits.1,←bits.2]
+      have sym : cmat.id j (p%r)=cmat.id (p%r) j := cwtq.id_symm j (p%r)
+      rw [sym]; ring
+    change complex.mul (A (p/r) i) (Y i (p%r))=
+      csum r (fun j => complex.mul (cmat.kronecker r A (cmat.transpose cmat.id) p (r*i+j))
+        (if r*i+j<n*r then Y ((r*i+j)/r) ((r*i+j)%r) else complex.zero))
+    rw [csum.congr r _ _ eq,csm.csum_id_right r (p%r) col _]
+  · rw [if_neg in0,if_neg in0]
+
++ cmat.left_change_sum (d N n r : ℕ) (ok : ctp.field_ok d N) (G : Mat n n)
+    (unit : cmat.is_unitary n cmat.id G) (entries : ∀ i<n, ∀ j<n, cm_field d N (G i j))
+    (wt phi : Mat n r → ℂ) (S : ℂ) :
+    let E := cm_field d N in let M := cmat.bounded_matrix E n r in
+    cfam_sum M (fun Y => complex.mul (wt Y) (phi (cmat.change_matrix n r (cmat.adj G) cmat.id Y))) S →
+    cfam_sum M (fun Y => complex.mul (wt (cmat.change_matrix n r G cmat.id Y)) (phi Y)) S
+  intro sum
+  set E := cm_field d N with hE; set M := cmat.bounded_matrix E n r with hM
+  set g := cmat.change_matrix n r G cmat.id with hg; set h := cmat.change_matrix n r (cmat.adj G) cmat.id with hh
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at field
+  have adj := cwte.adj_field d N n ok G (by rw [←hE]; exact entries); rw [←hE] at adj
+  have id : ∀ i<r, ∀ j<r, E (cmat.id i j)
+    intro i ii j jj; unfold cmat.id; by_cases eq : i=j
+    · rw [if_pos eq]; exact field.1.2.1
+    · rw [if_neg eq]; exact field.1.1
+  have into : ∀ Y, M Y → M (g Y) := by intro Y yy; rw [hM,hg]; exact cmat.change_mem E field.1 n r G cmat.id Y entries id (by rw [←hM]; exact yy)
+  have back : ∀ Y, M Y → M (h Y) := by intro Y yy; rw [hM,hh]; exact cmat.change_mem E field.1 n r (cmat.adj G) cmat.id Y adj id (by rw [←hM]; exact yy)
+  have ii : cmat.eq_on r (cmat.mul r cmat.id cmat.id) cmat.id := by intro i ii j jj; exact cmat.mul_id_left r _ i j ii
+  have left : ∀ Y, M Y → h (g Y)=Y
+    intro Y yy; rw [hh,hg]; exact cmat.undo_change E n r G (cmat.adj G) cmat.id cmat.id Y (cmat.unitary_adj_mul_eq_id n G unit) ii (by rw [←hM]; exact yy)
+  have right : ∀ Y, M Y → g (h Y)=Y
+    intro Y yy; rw [hg,hh]
+    exact cmat.undo_change E n r (cmat.adj G) G cmat.id cmat.id Y (cmat.unitary_mul_adj_eq_id n G (cmat.unitary_adjoint n G unit)) ii (by rw [←hM]; exact yy)
+  have inj : ∀ X Y, M X → M Y → g X=g Y → X=Y := by intro X Y xx yy eq; rw [←left X xx,eq,left Y yy]
+  have surj : ∀ Y, M Y → ∃ X, M X ∧ g X=Y := by intro Y yy; use h Y; exact ⟨back Y yy,right Y yy⟩
+  set term := fun Y => complex.mul (wt Y) (phi (h Y)) with ht
+  have moved := cfam_sum.reindex M M g into inj surj term S sum
+  apply cfam_sum.congr M M _ _ S (by intro Y; rfl) ?_ moved
+  intro Y yy; rw [ht,left Y yy,hg]
+
+#axioms ctd.poly_vector_pull_adjoint
+#axioms cmat.entry_vector_left_change
+#axioms cmat.left_change_sum
+
++ cmat.kronecker_row_model (d N n r : ℕ) (ok : ctp.field_ok d N) (rp : 0<r) (A : Mat n n)
+    (unit : cmat.is_unitary n cmat.id A) (entries : ∀ i<n, ∀ j<n, cm_field d N (A i j)) :
+    let m := n*r in let G := cmat.kronecker r A (cmat.transpose cmat.id) in
+    cmat.is_unitary m cmat.id G ∧ (∀ i<m, ∀ j<m, cm_field d N (G i j)) ∧
+    cmat.adj G=cmat.kronecker r (cmat.adj A) (cmat.transpose cmat.id)
+  set m := n*r with hm; set G := cmat.kronecker r A (cmat.transpose cmat.id) with hG
+  have left := cwte.unit n A unit
+  have right := cm_adelic.left_unitary.right r (fun _ => cmat.id) (cm_adelic.identity_unitary r)
+  have hom := cm_adelic.hom_action.unitary n r (fun _ => A) (fun _ => cmat.id) left right
+  have gg : cm_adelic.hom_action r (fun _ => A) (fun _ => cmat.id)=(fun _ => G)
+    funext w; rw [hG]; rfl
+  rw [gg,←hm] at hom
+  refine ⟨?_,?_,?_⟩
+  · intro i ii j jj
+    have mid : ∀ k<m, cmat.mul m (cmat.adj G) cmat.id i k=cmat.adj G i k := by intro k kk; exact cmat.mul_id_right m _ i k kk
+    rw [cmat.mul_congr_left m _ _ G i j mid]
+    exact hom (fun _ => 0) i ii j jj
+  · intro i ii j jj
+    have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+    have ide : ∀ a<r, ∀ b<r, cm_field d N (cmat.transpose cmat.id a b)
+      intro a aa b bb; unfold cmat.transpose cmat.id; by_cases eq : b=a
+      · rw [if_pos eq]; exact field.1.2.1
+      · rw [if_neg eq]; exact field.1.1
+    rw [hG]; exact cmat.kronecker_subring n r rp (cm_field d N) field.1 A (cmat.transpose cmat.id) entries ide i j (by rw [←hm]; exact ii) (by rw [←hm]; exact jj)
+  · have trans : cmat.transpose cmat.id=cmat.id := by funext i; funext j; unfold cmat.transpose; exact cwtq.id_symm j i
+    have adj : cmat.adj cmat.id=cmat.id := by funext i; funext j; exact cmat.adj_id i j
+    funext i; funext j; rw [hG,cmat.kronecker_adj,trans,adj]
+
++ ctd.matrix_polynomial_period (d N n r degree : ℕ) (W : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (chart : crp.charted d N (n*r) W)
+    (P : (ℕ → ℕ) → ℂ) :
+    let m := n*r in let a := euler_totient N*m in let J := csd.jet_series d N m complex.one W in
+    let x := cmat.entry_vector n r in
+    cfam_sum (cmat.bounded_matrix (cm_field d N) n r)
+      (fun Y => complex.mul (W (cm_adelic.diagonal d N (x Y))) (fock.poly_vector a degree cthj.std_signs P (ctd.real_image d N m (x Y))))
+      (mv_jet a degree P J)
+  set m := n*r with hm; set a := euler_totient N*m with ha; set x := cmat.entry_vector n r with hx
+  set value := mv_jet a degree P (csd.jet_series d N m complex.one W) with hv
+  set vec := fock.poly_vector a degree cthj.std_signs P with hvec
+  set term := fun Y => complex.mul (W (cm_adelic.diagonal d N (x Y))) (vec (ctd.real_image d N m (x Y))) with ht
+  have eq := cmat.rational_matrix_sum d N n r term value; rw [←hm] at eq
+  apply eq.mpr
+  have sum := ctd.has_polynomial_fock_jet d N m degree W chart P
+  rw [←ha,←hv,←hvec] at sum; unfold cthj.has_theta at sum
+  apply cfam_sum.congr (cthj.rat_vec d N m) (cthj.rat_vec d N m) _ _ value (by intro y; rfl) ?_ sum
+  intro y yy
+  have pack := (cmat.rational_row_coordinates d N n r).2 y (by rw [←hm]; exact yy)
+  have read := pack.2; rw [←hx] at read
+  unfold cthj.term; rw [ht,read,complex.mul_comm]
+
++ AdelicStabilizerList.projected_theta_polynomial_period (d N r degree : ℕ) (ok : ctp.field_ok d N) (rp : 0<r)
+    (G : AdelicStabilizerList) (positive : 0<G.size) (chi : ℕ → ℂ)
+    (units : ∀ i<G.size, hexist.unit (chi i))
+    (rational : ∀ i<G.size, cmat.is_unitary G.rank cmat.id (G.element i) ∧ ∀ a<G.rank, ∀ b<G.rank, cm_field d N (G.element i a b))
+    (W : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (chart : crp.charted d N (G.rank*r) W) :
+    let n := G.rank in let m := n*r in let a := euler_totient N*m in let x := cmat.entry_vector n r in
+    let gamma := fun i => cmat.kronecker r (G.element i) (cmat.transpose cmat.id) in
+    (∀ i<G.size, ∀ y : ℕ → ℂ, ctd.theta d N m W (clus.arch d N m (gamma i) y)=complex.mul (chi i) (ctd.theta d N m W y)) →
+    ∀ P : (ℕ → ℕ) → ℂ, mvpoly.deg_le a degree P →
+    let wt := fun Y => W (cm_adelic.diagonal d N (x Y)) in
+    let phi := fun Y => fock.poly_vector a degree cthj.std_signs P (ctd.real_image d N m (x Y)) in
+    cfam_sum (cmat.bounded_matrix (cm_field d N) n r)
+      (fun Y => complex.mul (G.character_projected_weight r chi wt Y) (phi Y))
+      (mv_jet a degree P (csd.jet_series d N m complex.one W))
+  intro eigen P deg
+  set n := G.rank with hn; set m := n*r with hm; set a := euler_totient N*m with ha
+  set x := cmat.entry_vector n r with hx; set gamma := fun i => cmat.kronecker r (G.element i) (cmat.transpose cmat.id) with hgamma
+  set wt := fun Y => W (cm_adelic.diagonal d N (x Y)) with hwt
+  set phi := fun Y => fock.poly_vector a degree cthj.std_signs P (ctd.real_image d N m (x Y)) with hphi
+  set domain := cmat.bounded_matrix (cm_field d N) n r with hdomain
+  set J := csd.jet_series d N m complex.one W with hJ
+  set value := mv_jet a degree P J with hvalue
+  have sums : ∀ i<G.size, cfam_sum domain
+      (fun Y => complex.mul (wt (cmat.change_matrix n r (G.element i) cmat.id Y)) (phi Y)) (complex.mul (chi i) value)
+    intro i ii
+    set R := G.element i with hR; set U := gamma i with hU
+    have member := rational i ii; rw [←hR] at member
+    have info := cmat.kronecker_row_model d N n r ok rp R member.1 member.2
+    have kron : U=cmat.kronecker r R (cmat.transpose cmat.id) := by rw [hU,hgamma,hR]
+    rw [←hm,←kron] at info
+    set Q := mvpoly.lin_subst a a (cmat.transpose (clus.arch_matrix d N m U)) P with hQ
+    have arch : ∀ Y, domain Y → phi (cmat.change_matrix n r (cmat.adj R) cmat.id Y)=
+      fock.poly_vector a degree cthj.std_signs Q (ctd.real_image d N m (x Y))
+      intro Y yy
+      have coords := (cmat.rational_row_coordinates d N n r).1 Y (by rw [←hdomain]; exact yy)
+      rw [←hm,←hx] at coords
+      have idx := cmat.entry_vector_left_change n r rp (cmat.adj R) Y; rw [←hx,←hm,←info.2.2] at idx
+      have adj := cwte.adj_field d N m ok U info.2.1
+      have image := clus.real_image_vec d N m ok (cmat.adj U) adj (x Y) coords.1
+      have compare := ctd.poly_vector_pull_adjoint d N m degree ok U info.1 info.2.1 P (by rw [←ha]; exact deg) (ctd.real_image d N m (x Y))
+      rw [←ha,←hQ] at compare
+      rw [hphi,idx,image,compare]
+    have action : ∀ y : ℕ → ℂ, ctd.theta d N m W (clus.arch d N m U y)=complex.mul (chi i) (ctd.theta d N m W y)
+      intro y; rw [hU,hgamma]; exact eigen i ii y
+    have bounded : mvpoly.deg_le (euler_totient N*m) degree P := by rw [←ha]; exact deg
+    have jet := ctd.jet_target_character d N m degree complex.one (chi i) U W chart action P bounded
+    simp only [←ha,←hQ,←hJ,←hvalue] at jet
+    have period := ctd.matrix_polynomial_period d N n r degree W (by rw [←hm]; exact chart) Q
+    simp only [←hm,←ha,←hx,←hwt,←hJ,←hdomain,jet] at period
+    have sum : cfam_sum domain (fun Y => complex.mul (wt Y) (phi (cmat.change_matrix n r (cmat.adj R) cmat.id Y))) (complex.mul (chi i) value)
+      apply cfam_sum.congr domain domain _ _ _ (by intro Y; rfl) ?_ period
+      intro Y yy; rw [arch Y yy,hwt]
+    have moved := cmat.left_change_sum d N n r ok R member.1 member.2 wt phi (complex.mul (chi i) value)
+    simp only [←hdomain] at moved; exact moved sum
+  have moved := AdelicStabilizerList.character_projected_weight.period G r chi wt phi (cmat.bounded_matrix (cm_field d N) G.rank r) (fun i => complex.mul (chi i) value)
+  simp only [←hn,←hdomain] at moved
+  have full := moved (by intro i ii; exact sums i ii)
+  have eq : csum.mean G.size (fun i => complex.mul (complex.conj (chi i)) (complex.mul (chi i) value))=value
+    unfold csum.mean; apply csum.average_of_const G.size _ value positive
+    intro i ii
+    have unit := units i ii; unfold hexist.unit at unit
+    have rev : complex.mul (complex.conj (chi i)) (chi i)=complex.one := by rw [complex.mul_comm,unit]
+    rw [←complex.mul_assoc,rev,complex.one_mul]
+  rw [eq,hphi] at full; exact full
+
+#axioms cmat.kronecker_row_model
+#axioms ctd.matrix_polynomial_period
+#axioms AdelicStabilizerList.projected_theta_polynomial_period
+
++ AdelicStabilizerList.projected_period_restrict (E : ℂ → Prop) (field : csubfield E) (G : AdelicStabilizerList) (r d : ℕ)
+    (h : (ℂ → ℝ) → Mat G.rank G.rank) (level : ((ℂ → ℝ) → Mat G.rank G.rank) → Prop)
+    (group : G.at_class E G.rank h level)
+    (reg : ∀ w : ℂ → ℝ, cfin_place w → cmat.det G.rank (h w)≠complex.zero)
+    (compact : ∀ U : (ℂ → ℝ) → Mat G.rank G.rank, level U → ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w G.rank (U w))
+    (chi : ℕ → ℂ) (wt phi : Mat G.rank r → ℂ) (value : ℂ) :
+    let n := G.rank in let field_domain := cmat.bounded_matrix E n r in let cell := cmat.class_lattice E n r d h in
+    let term := fun Y => complex.mul (G.character_projected_weight r chi wt Y) (phi Y) in
+    (∀ Y, field_domain Y → ¬cell Y → wt Y=complex.zero) →
+    cfam_sum field_domain term value → cfam_sum cell term value
+  intro support sum
+  set n := G.rank with hn
+  set M := cmat.bounded_matrix E n r with hM; set D := cmat.class_lattice E n r d h with hD
+  set term := fun Y => complex.mul (G.character_projected_weight r chi wt Y) (phi Y) with ht
+  have id : ∀ i<r, ∀ j<r, E (cmat.id i j)
+    intro i ii j jj; unfold cmat.id; by_cases eq : i=j
+    · rw [if_pos eq]; exact field.1.2.1
+    · rw [if_neg eq]; exact field.1.1
+  have no : ∀ Y, M Y → ¬D Y → term Y=complex.zero
+    intro Y yy off
+    have zero : ∀ i<G.size, wt (cmat.change_matrix n r (G.element i) cmat.id Y)=complex.zero
+      intro i ii
+      have move := group.elements.1 i ii
+      have step := group.witnesses i ii
+      have loc := compact (G.local i) step.1
+      have infield := cmat.change_mem E field.1 n r (G.element i) cmat.id Y move.1 id (by rw [←hM]; exact yy)
+      have cell := cmat.class_lattice.transport E n r d h h (G.local i) (G.element i) field move.1 reg reg loc step.2
+      apply support _ (by rw [hM]; exact infield)
+      intro hit; apply off; rw [hD]
+      exact (cell Y (by rw [←hM]; exact yy)).mp (by rw [←hD]; exact hit)
+    rw [ht]; unfold AdelicStabilizerList.character_projected_weight csum.mean
+    have vanish : csum G.size (fun i => complex.mul (complex.conj (chi i)) (wt (cmat.change_matrix n r (G.element i) cmat.id Y)))=complex.zero
+      apply csum.zero_of_all_zero; intro i ii; rw [zero i ii,complex.mul_zero]
+    rw [←hn,vanish,complex.mul_zero,complex.zero_mul]
+  have cut := (cfam_sum.restrict_zero_terms M D term value no).mp sum
+  apply cfam_sum.congr (fun Y => M Y ∧ D Y) D term term value ?_ (by intro Y yy; rfl) cut
+  intro Y; constructor
+  · intro yy; exact yy.2
+  · intro yy; have mem : M Y := by rw [hD] at yy; rw [hM]; exact yy.1
+    exact ⟨mem,yy⟩
+
+#axioms AdelicStabilizerList.projected_period_restrict

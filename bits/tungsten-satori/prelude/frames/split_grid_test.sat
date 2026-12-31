@@ -1,0 +1,110 @@
+-- Global compactness of a rational unitary stabilizer from the listed split places.
+import frames.fractional_grid_stabilizer
+import cm.determinant_frequency_gauss
+import cm.conjugate_representative_box
+
++ cmat.det_of_intertwining (n : ℕ) (A h U : Mat n n) (regular : cmat.det n h≠complex.zero) (rel : cmat.eq_on n (A * h) (h * U)) :
+    cmat.det n A=cmat.det n U
+  have eq := cmat.det_congr n (A * h) (h * U) rel; rw [cmat.det_mul,cmat.det_mul] at eq
+  have cancel := complex.mul_inv_cancel (cmat.det n h) regular
+  have back : complex.mul (complex.mul (cmat.det n A) (cmat.det n h)) (complex.inv (cmat.det n h))=cmat.det n A := by rw [complex.mul_assoc,cancel,complex.mul_one]
+  rw [←back,eq,complex.mul_comm (cmat.det n h) (cmat.det n U),complex.mul_assoc,cancel,complex.mul_one]
+
++ SplitPrincipalPlaces.stabilizer_compact_iff (V : SplitPrincipalPlaces) (d N : ℕ) (B : DividedBlock) (e : ℕ) (piG : ℂ)
+    (s K J : (ℂ → ℝ) → ℕ → ℕ → ℂ) (A : Mat (B.large+B.small) (B.large+B.small))
+    (prime : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG)
+    (covers : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → cm_split.divided_support piG w → ∃ k<V.count, cm_same_place d N (V.place k) w) :
+    let n := B.large+B.small in let h := cmat.place_product n (B.lattice e piG s).gamma K in
+    cmat.is_unitary n cmat.id A → (∀ i<n, ∀ k<n, cm_field d N (A i k)) →
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (K w)) → (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (J w)) →
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.det n (h w)≠complex.zero) →
+    (∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (A * h w) (cmat.mul n (h w) (J w))) →
+    ((∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n A) ↔ ∀ k<V.count, cmat.is_val_int (V.place k) n A)
+  set n := B.large+B.small with hn; set L := B.lattice e piG s with hL; set h := cmat.place_product n L.gamma K with hh
+  intro unit entries kc jc regular rel; constructor
+  · intro all k kk; exact (all (V.place k) ⟨V.prime k,split.valid k kk⟩).1
+  · intro finite
+    have det : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → w (cmat.det n A)=1
+      intro p w pw; have fw : cfin_place w := ⟨p,pw⟩
+      rw [cmat.det_of_intertwining n A (h w) (J w) (regular w fw) (rel w fw)]
+      exact cmat.is_val_gl_det_eq_one w (cpadic_place.ultrametric p w pw) n (J w) (jc w fw)
+    have chosen : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → cm_split.divided_support piG w → cmat.is_val_gl w n A
+      intro p w pw yes; obtain ⟨k,kk,same⟩ := covers p w pw yes
+      have pv := split.valid k kk
+      have below := cm_same_place.prime_eq d N (V.prime k) p (V.place k) w d4 np pv pw same
+      have qw : cpadic_place (V.prime k) w := by rw [below]; exact pw
+      have value := cm_same_place.cnf_same d N prime d4 np nd (V.prime k) (V.place k) w pv qw same
+      apply cmat.is_val_gl_of_unit_det p w n A (pw := pw)
+      · intro i ii j jj; rw [←value (A i j) (entries i ii j jj)]; exact finite k kk i ii j jj
+      · exact det p w pw
+    intro w fw; obtain ⟨p,pw⟩ := fw
+    by_cases yes : cm_split.divided_support piG w
+    · exact chosen p w pw yes
+    · by_cases star : cm_split.divided_support piG (cm_conj_place w)
+      · have pv := cm_conj_place.is_place p w pw
+        have vc := chosen p (cm_conj_place w) pv star
+        have inv := cmat.is_val_gl_inv (cm_conj_place w) (cpadic_place.ultrametric p (cm_conj_place w) pv) n A vc
+        have entry := (cmat.unitary_inverse_entries n A unit).2
+        apply cmat.is_val_gl_of_unit_det p w n A (pw := pw)
+        · intro i ii j jj; have bound := inv.1 j jj i ii
+          rw [entry j jj i ii] at bound; unfold cm_conj_place at bound; rw [complex.conj_conj] at bound; exact bound
+        · exact det p w pw
+      · have off := (SplitDividedLattice.support (B.lattice e piG s) w yes star).1; rw [←hL] at off
+        have hw : cmat.is_val_gl w n (h w) := by
+          apply cmat.is_val_gl_congr w n (K w) (h w)
+          · intro i ii j jj; rw [hh]; unfold cmat.place_product; rw [off,cmat.mul_id_left n (K w) i j ii]
+          · exact kc w ⟨p,pw⟩
+        exact cmat.compact_of_intertwining w (cpadic_place.ultrametric p w pw) n A (h w) (J w) hw (jc w ⟨p,pw⟩) (rel w ⟨p,pw⟩)
+
+
+-- A single test column recovers every entry of the matrix at the same denominator.
++ cmat.integral_of_fractional_grid (E : ℂ → Prop) (field : csubfield E) (n r den : ℕ) (rp : 0<r) (dp : 1≤den) (A : Mat n n) :
+    let grid := cmat.bounded_matrix (fun z => cnf_int E (complex.mul (ccm_box.den den) z)) n r in
+    (∀ X : Mat n r, grid X → grid (cmat.change_matrix n r A cmat.id X)) → ∀ i<n, ∀ k<n, cnf_int E (A i k)
+  set grid := cmat.bounded_matrix (fun z => cnf_int E (complex.mul (ccm_box.den den) z)) n r with hg
+  intro keep i ii k kk
+  set Y := fun (a j : ℕ) => complex.mul (ccm_box.fraction den) (cmat.id a k) with hy
+  set X := cmat.pad_matrix n r Y with hx
+  have unit := cnf_int.subring E field
+  have mem : grid X := by
+    rw [hg,hx]; apply cmat.pad_matrix_mem; intro a aa j jj; rw [hy,(ccm_box.scale_cancel den dp (cmat.id a k)).1]
+    unfold cmat.id; by_cases eq : a=k; (rw [if_pos eq]; exact unit.2.1); (rw [if_neg eq]; exact unit.1)
+  have at0 : ∀ a<n, cmat.scalar_multiple (ccm_box.den den) X a 0=cmat.id a k
+    intro a aa; rw [hx]; unfold cmat.scalar_multiple cmat.pad_matrix; rw [if_pos ⟨aa,rp⟩,hy,(ccm_box.scale_cancel den dp (cmat.id a k)).1]
+  have image : complex.mul (ccm_box.den den) (cmat.change_matrix n r A cmat.id X i 0)=A i k
+    rw [cmat.change_scale n r A cmat.id X (ccm_box.den den) i 0 ii rp,cmat.mul_id_right r _ i 0 rp]
+    have col : cmat.mul n A (cmat.scalar_multiple (ccm_box.den den) X) i 0=cmat.mul n A cmat.id i k := by
+      unfold cmat.mul; apply csum.congr; intro a aa; rw [at0 a aa]
+    rw [col,cmat.mul_id_right n A i k kk]
+  have im := keep X mem; rw [hg] at im; have entry := im.1 i ii 0 rp; rw [image] at entry; exact entry
+
+
+-- Positive denominators all give the same stabilizer test when the grid has a column.
+prop_structure cmat.split_grid_test (V : SplitPrincipalPlaces) (E : ℂ → Prop) (n r : ℕ) (A : Mat n n) :=
+  compact : (∀ k<V.count, cmat.is_val_int (V.place k) n A) ↔ ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n A
+  grid : ∀ den : ℕ, 1≤den → let D := cmat.bounded_matrix (fun z => cnf_int E (complex.mul (ccm_box.den den) z)) n r in
+    let F := cmat.bounded_matrix E n r in let move := cmat.change_matrix n r A cmat.id in
+    ((∀ X : Mat n r, D X → D (move X)) ↔ ∀ k<V.count, cmat.is_val_int (V.place k) n A) ∧
+    ((∀ k<V.count, cmat.is_val_int (V.place k) n A) → ∀ X : Mat n r, D X ↔ (F X ∧ D (move X)))
+
++ SplitPrincipalPlaces.split_grid_test (V : SplitPrincipalPlaces) (E : ℂ → Prop) (nf : csubfield E) (n r : ℕ) (A : Mat n n)
+    (rp : 0<r) (valid : ∀ k<V.count, cfin_place (V.place k)) (entries : ∀ i<n, ∀ k<n, E (A i k))
+    (compact : (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n A) ↔ ∀ k<V.count, cmat.is_val_int (V.place k) n A) :
+    cmat.split_grid_test V E n r A
+  refine ⟨(by constructor; exact compact.mpr; exact compact.mp),?_⟩
+  intro den dp; set b := ccm_box.den den with hb; set D := cmat.bounded_matrix (fun z => cnf_int E (complex.mul b z)) n r with hd
+  set F := cmat.bounded_matrix E n r with hf; set move := cmat.change_matrix n r A cmat.id with hm
+  have inside : ∀ X : Mat n r, D X → F X
+    intro X mem; rw [hd] at mem; rw [hf]; refine ⟨?_,mem.2⟩; intro i ii k kk
+    have inv := nf.2 b (by rw [hb]; exact csubfield.of_nat_mem E nf den) (by rw [hb]; exact ccm_box.den_ne_zero den dp)
+    have back := nf.1.2.2.2.2 (complex.inv b) _ inv (mem.1 i ii k kk).1
+    have cancel := (ccm_box.scale_cancel den dp (X i k)).2; unfold ccm_box.fraction at cancel; rw [←hb] at cancel; rw [cancel] at back; exact back
+  have fixed : (∀ k<V.count, cmat.is_val_int (V.place k) n A) → ∀ X : Mat n r, D X ↔ (F X ∧ D (move X))
+    intro check; have all := compact.mpr check
+    have eq := cmat.fractional_grid_fixed E n r den A (nf := nf) (entries := entries) (compact := by intro p w pw; exact all w ⟨p,pw⟩)
+    rw [←hb,←hd,←hf,←hm] at eq; exact eq inside
+  refine ⟨?_,fixed⟩; constructor
+  · intro preserve; have necessary := cmat.integral_of_fractional_grid E n r den A (field := nf) (rp := rp) (dp := dp)
+    rw [←hb,←hd,←hm] at necessary; have ints := necessary preserve
+    intro k kk i ii j jj; obtain ⟨p,pw⟩ := valid k kk; exact (ints i ii j jj).2 p (V.place k) pw
+  · intro check X mem; exact ((fixed check X).mp mem).2

@@ -1,4 +1,4 @@
-import modular.section_frobenius_pullback
+import rh.section_frobenius_pullback
 
 #axioms cz.natural
 #axioms cz.transport

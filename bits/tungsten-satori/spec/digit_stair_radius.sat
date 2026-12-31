@@ -1,4 +1,4 @@
-import modular.digit_stair_radius
+import rh.digit_stair_radius
 
 #axioms stair.energy.radius
 #axioms stair.energy.fits

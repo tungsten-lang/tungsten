@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Verify the error bounds on the original finite draw at the
+-- requested depths. Either depth may be zero.
+import rh.cone_stack_error
+
++ sx.stack (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α)
+    (m : bp.radial D) (c : bp.cone D) (add : ms.addition D p g P) (nn : ms.positive D p g P)
+    (V : FiniteDraw (ℕ → GaussInt)) (r s : ℕ) (v : gi.uniform V (p^(r+s)) g) :
+    sx.frame D (ms.stack P V r s)
+  have L : ∀ a, pw.good a → pw.ok r (pw.add r pw.blank a)
+    intro a h;exact pw.add.ok r _ _ (pw.blank.ok r) h
+  have U : ∀ a, pw.good a → pw.ok s (pw.add s pw.blank a)
+    intro a h;exact pw.add.ok s _ _ (pw.blank.ok s) h
+  refine ⟨?_,?_,?_⟩
+  · intro a b h k
+    have t := add V r s v _ _ _ (L a h) (U a h) k
+    have e : (fun j u => b j u+a j u)=sx.add a b := by funext j;funext u;unfold sx.add;ring
+    rw [(pw.grid r pw.blank b a).1,(pw.grid s pw.blank b a).1,e] at t;exact t
+  · intro a b h k
+    exact nn V r s v _ _ (L b k) (U b k) _ _ (ms.site.here D P V r s _ _ (L a h) (U a h))
+  intro a b h k
+  have t := ms.products_of_add D p g P m c add V r s v _ _ a a (L b k) (U b k) h h
+  unfold ms.stack at t ⊢;linarith
+
++ sx.fixed (D : GaussianDigits α) (p : ℕ) (fr : bp.frame D p) (R : α → α → ℝ)
+    (red : bp.reduction D p R) (F : (ℕ → ℝ → ℝ) → α) (f : sx.frame D F)
+    (b : ℕ → ℝ → ℝ) (v : pw.good b) (d : ℕ → ℝ → ℝ) (hd : pw.good d) (o : α)
+    (rev : bp.reverse D R (F d) o) (sp : ∀ x, pw.good x → bp.split D (F d) o (F x)) :
+    sx.inv (sx.error D R F b) d
+  refine ⟨hd,?_⟩
+  intro x h;unfold sx.error
+  have opp := bp.reverse.opposite D p R red _ _ rev
+  rw [f.1 _ _ h hd,bp.red_step D p fr R red _ _ _ _ rev (sp x h) (sp b v)]
+  obtain ⟨ok,m,c,info,four⟩ := fr
+  rw [bp.split.transport D p ok m c info four _ _ _ _ opp (sp b v) (sp x h)];ring

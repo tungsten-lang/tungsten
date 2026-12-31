@@ -1,4 +1,4 @@
-import modular.function_readings
+import frames.function_readings
 
 #axioms period.respects.iff
 #axioms period.append.left

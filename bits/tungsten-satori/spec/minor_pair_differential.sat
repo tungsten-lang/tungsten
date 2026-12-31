@@ -1,4 +1,4 @@
-import modular.minor_pair_differential
+import cm.minor_pair_differential
 
 #axioms pair_diff.det
 #axioms pair_diff.principal

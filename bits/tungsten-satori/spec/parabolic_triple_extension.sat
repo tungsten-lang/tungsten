@@ -1,4 +1,4 @@
-import modular.parabolic_triple_extension
+import rh.parabolic_triple_extension
 
 #axioms yx.extra
 #axioms yx.rigid

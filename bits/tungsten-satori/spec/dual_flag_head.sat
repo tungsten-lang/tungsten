@@ -1,4 +1,4 @@
-import modular.dual_flag_head
+import frames.dual_flag_head
 
 #axioms cuwa.real_frame_fix.mul
 #axioms cuwa.eichler.real_fix

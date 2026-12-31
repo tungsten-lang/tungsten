@@ -1,4 +1,4 @@
-import modular.small_integer_shear
+import rh.small_integer_shear
 
 #axioms vx.room
 #axioms vx.identity

@@ -1,4 +1,4 @@
-import modular.circle_minor_polynomial
+import frames.circle_minor_polynomial
 
 #axioms ktype.sub
 #axioms ktype.coeff.poly

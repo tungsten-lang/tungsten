@@ -1,0 +1,84 @@
+-- A separate radius for each place. The change of coordinates need only reflect right displacements.
+import frames.rectangular_packing
+import frames.identity_ball_cover
+import cm.residue_row_count
+
+-> fgl.arch.rectangle (N n : ℕ) (R : ℕ → ℝ) (x : ℕ → ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<euler_totient N, cmat.det n (x i)≠complex.zero ∧ cmat.radius n (x i)≤R i ∧ cmat.radius n (cmat.inv n (x i))≤R i
+
++ fgl.arch.rectangle.near (N n : ℕ) (R : ℕ → ℝ) (one : ∀ i<euler_totient N, 1≤R i)
+    (x y : ℕ → ℕ → ℕ → ℂ) (u : fgl.arch.rectangle N n R x) (v : fgl.arch.rectangle N n R y)
+    (close : ∀ i<euler_totient N, cmat.radius n (dsnear.mat_sub (y i) (x i))<1/R i) :
+    fgl.arch.nearby N n (fgl.arch.patch n (fun _ => 1)) 0 x y
+  have step : ∀ X Y, fgl.arch.rectangle N n R X →
+      (∀ i<euler_totient N, cmat.radius n (dsnear.mat_sub (Y i) (X i))<1/R i) →
+      fgl.arch.step N n (fgl.arch.patch n (fun _ => 1) 0) X Y
+    intro X Y b h i hi
+    obtain ⟨z,a,e⟩ := cmat.radius.right_shift n (X i) (Y i) (b i hi).1
+    refine ⟨z,?_,e⟩;unfold fgl.arch.patch
+    have p : 0<R i := by linarith [one i hi]
+    have g := (le_div_iff.real _ _ _ p).mp (le_of_lt.real _ _ (h i hi))
+    have l := mul_le_mul_of_nonneg_right.real _ _ _ (b i hi).2.2 (cmat.radius.nn n (dsnear.mat_sub (Y i) (X i)))
+    linarith
+  refine ⟨step x y u close,?_⟩;apply step y x v
+  intro i hi;rw [cmat.radius.sym];exact close i hi
+
++ fgl.arch.rectangle.packing (N n : ℕ) (R : ℕ → ℝ) (one : ∀ i<euler_totient N, 1≤R i)
+    (C D : α → Prop) (E : α → α → Prop) (F : α → ℕ → ℕ → ℕ → ℂ)
+    (inside : ∀ x, C x → D x → fgl.arch.rectangle N n R (F x))
+    (ref : ∀ x y, C x → D x → C y → D y → fgl.arch.nearby N n (fgl.arch.patch n (fun _ => 1)) 0 (F x) (F y) → E x y) :
+    rule_packing C D E ((6^(euler_totient N)*(real_prod (euler_totient N) R)^2)^(2*(n*n)))
+  set U := fun i => fcoord.chart n (fun x => F x i) with hU
+  have dim : ∀ i, (U i).d=2*(n*n) := by intro i;rw [hU];rfl
+  rw [←real_prod.const_eq_pow (euler_totient N) 6,←real_prod.powers (euler_totient N) 2 R,←real_prod.mul,←real_prod.powers]
+  apply rule_packing.rect C D E (euler_totient N) (fun i x y => (U i).dist x y<1/R i) (fun i => (6*(R i)^2)^(2*(n*n)))
+  · intro i hi;rw [←dim i]
+    have norm : box_seminorm (U i).d (U i).p := by rw [hU];exact fcoord.seminorm n
+    apply RuleChart.factor.radius (U i) norm _ (R i) (one i hi)
+    intro x cx;rw [hU,fcoord.chart.size];exact (inside x cx.1 cx.2 i hi).2.1
+  intro x y cx dx cy dy near
+  have small : ∀ i<euler_totient N, cmat.radius n (dsnear.mat_sub (F y i) (F x i))<1/R i
+    intro i hi;have a := near i hi;rw [hU,fcoord.chart.dist] at a;exact a
+  have pair := fgl.arch.rectangle.near N n R one (F x) (F y) (inside x cx dx) (inside y cy dy) small
+  exact ⟨ref x y cx dx cy dy pair,ref y x cy dy cx dx ⟨pair.2,pair.1⟩⟩
+
++ fgl.arch.rectangle.cover (N n : ℕ) (R : ℕ → ℝ) (one : ∀ i<euler_totient N, 1≤R i)
+    (ρ : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ) (pr : fgl.arch.projection N n ρ)
+    (C D : (ℕ → ℕ → ℕ → ℂ) → Prop) (fixed : ∀ X, C X → ρ X=X)
+    (reg : ∀ X, C X → ∀ i<euler_totient N, cmat.det n (X i)≠complex.zero)
+    (div : ∀ X Y, C X → C Y → C (fgl.arch.turn n ρ (fun i => cmat.inv n (X i)) Y))
+    (F : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ)
+    (inside : ∀ x, C x → D x → fgl.arch.rectangle N n R (F x))
+    (ref : ∀ x y, C x → D x → C y → D y → fgl.arch.nearby N n (fgl.arch.patch n (fun _ => 1)) 0 (F x) (F y) → fgl.arch.nearby N n (fgl.arch.patch n (fun _ => 1)) 0 x y)
+    (B : ℝ) (big : sqrt (n:ℝ)≤B)
+    (Z : ℕ → ℕ → (ℕ → ℕ → ℂ) → Prop) :
+    ∃ k : ℕ, ∃ T : ℕ → (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ,
+      (k:ℝ)≤(6^(euler_totient N)*(real_prod (euler_totient N) R)^2)^(2*(n*n)) ∧
+      (∀ i<k, ∀ x, C x → C (T i x)) ∧
+      (∀ i<k, ∀ t x y, C x → C y → fgl.arch.nearby N n Z t (T i x) (T i y) → fgl.arch.nearby N n Z t x y) ∧
+      (∀ x, C x → D x → ∃ i, i<k ∧ fgl.bounded_sample N n (B+1) (T i x))
+  have pack := fgl.arch.rectangle.packing N n R one C D (fgl.arch.nearby N n (fgl.arch.patch n (fun _ => 1)) 0) F inside ref
+  obtain ⟨k,U,len,mem,near⟩ := rule_packing.centres C D (fgl.arch.nearby N n (fgl.arch.patch n (fun _ => 1)) 0) _ (fun _ => cmat.id) pack
+  refine ⟨k,fun i => fgl.arch.turn n ρ (fun j => cmat.inv n (U i j)),len,?_,?_,?_⟩
+  · intro i hi x cx;exact div (U i) x (mem i hi).1 cx
+  · intro i hi t x y cx cy
+    have inv : ∀ j<euler_totient N, cmat.eq_on n (cmat.mul n (U i j) (cmat.inv n (U i j))) cmat.id
+      intro j hj;exact cmat.mul_inv_eq_id n (U i j) (reg (U i) (mem i hi).1 j hj)
+    exact fgl.arch.turn.reflect N n ρ pr (fun j => cmat.inv n (U i j)) (U i) inv Z t x y (fixed x cx) (fixed y cy)
+  intro x cx dx
+  obtain ⟨i,hi,e⟩ := near x cx dx
+  have ball := fgl.arch.ball.relative N n ρ pr (U i) x (reg (U i) (mem i hi).1) 1 1 (by linarith) e
+  exact ⟨i,hi,fgl.arch.ball.inside N n 1 (B+1) (by linarith) _ ball⟩
+
++ fgl.arch.rectangle.price (B X : ℝ) (b : 6≤B) (pos : 0≤X)
+    (n f t : ℕ) (room : 2*f+4*t≤n^5) (volume : X≤B^t) :
+    (6^f*X^2)^(2*(n*n))≤B^(n^7)
+  have p := pow_le_pow_left.real 6 B f (by linarith) b
+  have q := pow_le_pow_left.real X (B^t) 2 pos volume
+  have a := mul_le_mul.real _ _ _ _ p q (by nlinarith) (pow_nonneg.real B f (by linarith))
+  have z := pow_le_pow_left.real _ _ (2*(n*n)) (mul_nonneg.real (6^f) (X^2) (pow_nonneg.real 6 f (by linarith)) (by nlinarith)) a
+  rw [←pow_mul.real,←pow_add.real,←pow_mul.real] at z
+  apply le_trans.real _ _ _ z
+  apply pow_le_pow_right.real B _ _ (by linarith)
+  have v := mul_le_mul_right.nat (n*n) _ _ room
+  nlinarith

@@ -1,4 +1,4 @@
-import modular.graded_short_frames
+import cm.graded_short_frames
 
 #axioms cuwa.box_price.pos
 #axioms cuwa.box_matrix.same

@@ -1,0 +1,81 @@
+-- Use the full source region. Only the translated test needs support in the chart.
+import frames.one_sided_translation
+import frames.supported_orbit_overlap
+import frames.metric_grid_translations
+
++ packing.integral.orbit_le (C A D H : β → Prop) (E : ℕ → β → β → Prop)
+    (S R : ℕ → AmpRule β) (same : packing.same_scale C A D H E S R)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (M N : ℝ) (mass : ∀ t, (S t).mass D≤M) (lim : ∀ t, (R t).mass H≤N)
+    (U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp U one mul inv) (pull : α → β → β)
+    (act : ∀ a b, U a → U b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (iso : ∀ a, U a → packing.isometry C E (pull a) (pull (inv a)))
+    (k : ℕ) (L : ℕ → α) (list : cfam_list U k L)
+    (J : β → Prop) (fromD : ∀ x, D x → J x) (fromH : ∀ x, H x → J x)
+    (cover : ∀ a, U a → ∀ x, J x → J (pull a x) → cfs.mem k L a)
+    (h w : β → ℝ) (nh : ∀ x, 0≤h x) (nw : ∀ x, 0≤w x)
+    (supp : ∀ x, h x≠0 → H x) (wc : ∀ x, w x≠0 → J x)
+    (Z : ℝ) (bound : amp.overlap U pull w Z)
+    (tw : packing.bounded_test C E (fun x => complex.of_real (w x)))
+    (F : β → ℝ) (pos : ∀ y, C y → 0≤F y) (fixed : ∀ a, U a → ∀ x, C x → F (pull a x)=F x)
+    (part : ∀ x, C x → F x≠0 → cfam_sum U (fun a => complex.of_real (amp.orbit_share U pull h (pull a x))) complex.one)
+    (b : packing.bounded_test C E (fun y => complex.of_real (F y*amp.orbit_share U pull h y))) :
+    packing.integral S (fun x => w x*F x)≤Z*packing.integral R (fun y => F y*amp.orbit_share U pull h y)
+  have p : packing.rescaled C A D E S := by obtain ⟨X,Y,c,q,u,v,e,r⟩ := same;exact ⟨X,c,q,u,e⟩
+  have ps := packing.rescaled.positive C A D E S p
+  have pr := packing.rescaled.positive C A H E R (packing.same_scale.right C A D H E S R same)
+  set G := fun y => F y*amp.orbit_share U pull h y with hG
+  have fc : ∀ y, G y≠0 → H y
+    intro y e;apply supp y;intro z;apply e;rw [hG];unfold amp.orbit_share;rw [z,mul_zero.real,mul_zero.real]
+  have low : ∀ y, C y → 0≤G y
+    intro y cy;rw [hG];exact mul_nonneg.real _ _ (pos y cy) (amp.orbit_share.range U pull h nh y).1
+  have test : packing.bounded_test C E (fun y => complex.of_real (G y)) := by rw [hG];exact b
+  have out : ∀ x, C x ∧ D x → w x*F x=∑ i<k, w x*G (pull (L i) x)
+    intro x cx;rw [sum_const_mul.real,hG]
+    have eq : ∀ i<k, F (pull (L i) x)*amp.orbit_share U pull h (pull (L i) x)=F x*amp.orbit_share U pull h (pull (L i) x)
+      intro i hi;rw [fixed _ (list.1 i hi) x cx.1]
+    rw [sum_congr.real _ _ k eq,sum_const_mul.real]
+    by_cases ne : F x=0
+    · rw [ne,zero_mul.real]
+    have inside : ∀ a, U a → complex.of_real (amp.orbit_share U pull h (pull a x))≠complex.zero → cfs.mem k L a
+      intro a ha live;apply cover a ha x (fromD _ cx.2)
+      apply fromH;apply supp;intro e;apply live;unfold amp.orbit_share;rw [e,mul_zero.real,complex.of_real_zero]
+    have t := cfam_sum.eq_total _ _ _ (part x cx.1 ne)
+    rw [cfam_sum.on_list _ _ k L list inside,csum.of_real_eq] at t
+    have tot : (∑ i<k, amp.orbit_share U pull h (pull (L i) x))=1
+      apply complex.of_real_inj;rw [complex.of_real_one];exact t
+    rw [tot,mul_one.real]
+  set V := fun i y => w (pull (inv (L i)) y)*G y with hV
+  have rev : ∀ y, C y ∧ H y → (∑ i<k, w (pull (inv (L i)) y))*G y=∑ i<k, V i y
+    intro y hy;rw [hV,sum_mul_const.real]
+  apply le_trans.real _ (packing.integral R (fun y => (∑ i<k, w (pull (inv (L i)) y))*G y)) _
+  · rw [packing.integral.split S _ ps _ k (fun i x => w x*G (pull (L i) x)) out,packing.integral.split R _ pr _ k V rev]
+    apply sum_le.real;intro i hi
+    have e := iso (L i) (list.1 i hi)
+    have eq : packing.integral S (fun x => w x*G (pull (L i) x))=packing.integral S (fun x => V i (pull (L i) x))
+      unfold packing.integral
+      have same' : ∀ t, (S t).sum (fun x => complex.of_real (w x*G (pull (L i) x)))=(S t).sum (fun x => complex.of_real (V i (pull (L i) x)))
+        intro t;apply AmpRule.sum.agree (S t) _ (ps t)
+        intro x cx;rw [hV,e.left x cx.1]
+      simp only [same']
+    rw [eq]
+    have back : packing.isometry C E (pull (inv (L i))) (pull (L i)) := ⟨e.backward,e.forward,e.right,e.left,e.reverse,e.reflect⟩
+    have a : packing.bounded_test C E (fun y => complex.of_real (V i y))
+      rw [hV];simp only [complex.of_real_mul]
+      exact packing.bounded_test.mul C E _ _ (packing.bounded_test.pull C E _ _ back _ tw) test
+    have d : ∀ y, C y → V i y≠0 → H y
+      intro y cy ne;apply fc;intro z;apply ne;rw [hV,z,mul_zero.real]
+    exact packing.integral.pull_le C A D H E S R same sym M N mass lim _ _ e (V i) (by intro y cy;rw [hV];exact mul_nonneg.real _ _ (nw (pull (inv (L i)) y)) (low y cy)) d a
+  have live : ∀ a, U a → ∀ x, w x≠0 → w (pull a x)≠0 → cfs.mem k L a
+    intro a ha x q r;exact cover a ha x (wc x q) (wc _ r)
+  have sub := (cfam_list.inverse_pair U one mul inv g k L list).1
+  obtain ⟨K,pK,up⟩ := packing.bounded_test.upper C H E G test
+  have zp : 0<Z := by linarith [bound.1]
+  rw [←packing.integral.scale]
+  apply packing.integral.mono R C H pr N lim _ _ (Z*K) (le_of_lt.real _ _ (mul_pos.real _ _ zp pK))
+  · intro y cy hy;exact mul_le_mul_of_nonneg_left.real _ _ _ (up y cy hy) (by linarith)
+  intro y cy hy
+  have n : 0≤∑ i<k, w (pull (inv (L i)) y)
+    apply sum_nonneg.real;intro i hi;exact nw (pull (inv (L i)) y)
+  exact ⟨mul_nonneg.real _ _ n (low y cy),mul_le_mul_of_nonneg_right.real _ _ _ (amp.overlap.partial U one mul inv g pull act w nw Z bound k L list live y k (fun i => inv (L i)) sub) (low y cy)⟩

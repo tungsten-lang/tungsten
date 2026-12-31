@@ -1,4 +1,4 @@
-import modular.mellin_dilated_bump
+import rh.mellin_dilated_bump
 
 #axioms mellin.bump.symm
 #axioms mellin.atom.scale

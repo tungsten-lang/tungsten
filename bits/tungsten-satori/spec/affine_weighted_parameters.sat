@@ -1,4 +1,4 @@
-import modular.affine_weighted_parameters
+import rh.affine_weighted_parameters
 
 #axioms ez.at_mark
 #axioms ez.above

@@ -1,0 +1,31 @@
+-- Changing coordinates away from the finite places leaves
+-- every primitive basis and its index unchanged.
+import cm.finite_frame_row_basis
+import cm.finite_frame_discriminant
+
++ frame_ring.primitive.match_rect (E : ℂ → Prop) (b h : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : frame_ring.primitive E b h A)
+    (eq : ∀ w, cfin_place w → ∀ i<b, ∀ j<h, A w i j=B w i j) :
+    frame_ring.primitive E b h B
+  obtain ⟨L,m,left⟩ := a.section
+  refine ⟨frame_ring.matrix.match_rect E b h A B a.mat eq,L,m,?_⟩
+  intro w fw i hi j hj; rw [←left w fw i hi j hj]
+  apply cmat.mul_congr_right; intro t ht; exact (eq w fw t ht j hj).symm
+
++ fher.lattice_volume.match_rect (E : ℂ → Prop) (b h : ℕ) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (eq : ∀ w, cfin_place w → ∀ i<b, ∀ j<h, A w i j=B w i j)
+    (v : ℝ) (a : fher.lattice_volume E b h A v) :
+    fher.lattice_volume E b h B v
+  obtain ⟨M,s,t⟩ := a
+  refine ⟨M,⟨s.1,?_⟩,t⟩
+  apply frame_ring.primitive.match_rect E b h _ _ s.2
+  intro w fw i hi j hj; unfold frame_ring.prod
+  apply cmat.mul_congr_left; exact eq w fw i hi
+
++ fher.discriminant.congr (d N b h : ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (B C : ℕ → ℕ → ℂ)
+    (eq : ∀ w, cfin_place w → ∀ i<b, ∀ j<h, fher.class_coordinates b X B w i j=fher.class_coordinates b Y C w i j)
+    (gram : cmat.gram_cols b C=cmat.gram_cols b B) (v : ℝ) (u : fher.discriminant d N b h X B v) :
+    fher.discriminant d N b h Y C v
+  obtain ⟨t,a,e⟩ := u
+  refine ⟨t,fher.lattice_volume.match_rect _ b h _ _ eq t a,?_⟩
+  unfold fher.gram_norm at e ⊢; rw [gram]; exact e

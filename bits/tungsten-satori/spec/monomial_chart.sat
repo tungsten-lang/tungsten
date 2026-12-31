@@ -1,4 +1,4 @@
-import modular.monomial_chart
+import cm.monomial_chart
 
 #axioms cuwa.axis.row
 #axioms cuwa.back.column

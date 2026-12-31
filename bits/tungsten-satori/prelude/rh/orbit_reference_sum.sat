@@ -1,0 +1,49 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The reference point U+T is enough. This avoids assuming that
+-- the sum of two mixed profiles is itself represented additively.
+import rh.orbit_overlap_lengths
+
++ oc.old_lower (D : GaussianDigits α) (p N : ℕ) (S : ℕ → ℕ → α → Prop)
+    (fr : bp.frame D p) (X Y : ℕ → ℕ → α) (u : oc.flag D N S X Y) (v : oc.flag D N S Y X)
+    (n : ℕ) (hn : n<N) (i : ℕ) :
+    (bp.len D (oc.total D X Y n i))^2≤D.inner (oc.half D X Y n i) (oc.total D X Y n i) ∧
+    (bp.len D (oc.total D X Y n i))^2≤D.inner (oc.half D Y X n i) (oc.total D X Y n i)
+  obtain ⟨a,m,c,info,_⟩ := fr
+  have old : n≤N := by omega;have top : n+1≤N := by omega
+  rw [oc.size D N S c X Y u n old i]
+  unfold oc.half oc.total
+  set x := X n i with ex;set y := Y n i with ey
+  have h : D.inner y x=0 := by rw [ex,ey];exact v.2.2.2.2.2 n n old old i
+  have q := bp.inner_first D m c x y;have b := (bp.inner_join D m c x y).1
+  have sx := bp.super_right D a m c info (X (n+1) i) x y
+  have sy := bp.super_right D a m c info (Y (n+1) i) x y
+  rw [bp.sym D m _ x,bp.sym D m (X (n+1) i) y] at sx
+  rw [bp.sym D m _ x,bp.sym D m (Y (n+1) i) y] at sy
+  have lx := bp.super D a m c info y (X (n+1) i) (D.space.join x y)
+  have ly := bp.super D a m c info x (Y (n+1) i) (D.space.join x y)
+  have g := bp.sym D m x y
+  rw [ex,ey] at sx sy lx ly q b g h ⊢
+  constructor <;> linarith [u.2.2.2.2.1 n hn i,v.2.2.2.2.1 n hn i,
+    v.2.2.2.2.2 n (n+1) old top i,u.2.2.2.2.2 n (n+1) old top i]
+
++ oc.balance (D : GaussianDigits α) (p N : ℕ) (S : ℕ → ℕ → α → Prop)
+    (fr : bp.frame D p) (R : α → α → ℝ) (red : bp.reduction D p R) (h : oc.room D N S)
+    (X Y : ℕ → ℕ → α) (u : oc.flag D N S X Y) (v : oc.flag D N S Y X)
+    (a : oc.anchor D R N S (oc.total D X Y)) (f : oc.flat D N S X Y)
+    (n : ℕ) (hn : n<N) (i : ℕ) :
+    rc.balance D (oc.half D X Y n i) (oc.half D Y X n i)
+      (D.space.join (oc.total D X Y n i) (oc.total D X Y (n+1) i)) ((bp.len D (oc.total D X Y n i))^2)
+  obtain ⟨o,b,d⟩ := oc.on_top D p N S fr R red h X Y u v a f n hn i
+  obtain ⟨l,r⟩ := oc.old_lower D p N S fr X Y u v n hn i
+  have c := fr.2.2.1
+  have eq : (bp.len D (oc.half D X Y n i))^2+(bp.len D (oc.half D Y X n i))^2=
+      (bp.len D (oc.total D X Y n i))^2+(bp.len D (oc.total D X Y (n+1) i))^2
+    rw [oc.size D N S c X Y u n (by omega) i,oc.size D N S c X Y u (n+1) (by omega) i,
+      oc.part D N S c X Y v n hn i,oc.part D N S c Y X u n hn i];ring
+  set U := oc.total D X Y n i with e
+  set T := oc.total D X Y (n+1) i with w
+  have s := bp.super_right D fr.1 fr.2.1 c fr.2.2.2.1
+  unfold rc.balance
+  constructor
+  · linarith [(c U T).2.2]
+  linarith [(c U T).2.2,s (oc.half D X Y n i) U T,s (oc.half D Y X n i) U T]

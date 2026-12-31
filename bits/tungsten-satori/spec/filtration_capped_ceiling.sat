@@ -1,4 +1,4 @@
-import modular.filtration_capped_ceiling
+import rh.filtration_capped_ceiling
 
 #axioms bz.stair
 #axioms bz.capped

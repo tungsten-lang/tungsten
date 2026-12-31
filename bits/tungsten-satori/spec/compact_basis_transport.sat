@@ -1,4 +1,4 @@
-import modular.compact_basis_transport
+import frames.compact_basis_transport
 
 #axioms ktype.pull.intertwine
 #axioms ktype.pull.matrix

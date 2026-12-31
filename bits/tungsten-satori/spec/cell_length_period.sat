@@ -1,4 +1,4 @@
-import modular.cell_length_period
+import frames.cell_length_period
 
 #axioms cfam_sum.total.agree
 #axioms amp.cell_length.nonnegative

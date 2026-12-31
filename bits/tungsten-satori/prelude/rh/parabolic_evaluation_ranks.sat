@@ -1,0 +1,51 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Rank-nullity for evaluation and the upper bound by
+-- the generic rank. Polynomials are coefficient prefixes.
+-- N s acts by the negative of the s-th coordinate.
+import rh.parabolic_section_division
+
+-> bz.values (J : TaylorModule σ) (d : ℕ) (A : (ℕ → σ) → Prop) (s : ℕ) (v : σ) : Prop :=
+  ∃ x, A x ∧ zx.jet J s x d 0=v
+
+-> bz.kernel (J : TaylorModule σ) (N : ℕ → σ → σ) (d : ℕ)
+    (A : (ℕ → σ) → Prop) (s : ℕ) (x : ℕ → σ) : Prop :=
+  x d=J.zero ∧ A (fun i => J.add (bz.raise J x i) (N s (x i)))
+
+-> bz.ranks (C : SectionChart α σ) : Prop :=
+  ∃ N : ℕ → σ → σ, ∃ D : ℕ → ((ℕ → σ) → Prop) → ℝ, ∃ R : (σ → Prop) → ℝ,
+  ∃ W : ℕ → ((ℕ → σ) → Prop) → Prop, ∃ U : (σ → Prop) → Prop,
+    (∀ x, N 3 x=C.J.zero) ∧
+    (∀ X c L d, 0<c → W d (bz.gamma C.J C.H 3 X c L d)) ∧
+    (∀ d A B, W d A → W d B → (∀ x, A x → B x) → D d A≤D d B) ∧
+    (∀ S T, U S → U T → (∀ x, S x → T x) → R T≤R S → ∀ x, T x → S x) ∧
+    ∀ d A, W d A → U (C.span d A) ∧
+      (∀ b, (∀ s, 3≤s → R (bz.values C.J d A s)≤b) → R (C.span d A)≤b) ∧
+      ∀ s, 3≤s → U (bz.values C.J d A s) ∧ W d (bz.kernel C.J N d A s) ∧
+        D d A=D d (bz.kernel C.J N d A s)+R (bz.values C.J d A s) ∧
+        ∀ x y, A x → A y → A (fun i => C.J.add (x i) (N s (y i)))
+
++ bz.kernel_shift (J : TaylorModule σ) (m : zx.module J) (N : ℕ → σ → σ)
+    (h : ∀ x, N 3 x=J.zero) (d : ℕ) (A : (ℕ → σ) → Prop) (s : ℕ)
+    (a : ∀ x y, A x → A y → A (fun i => J.add (x i) (N s (y i))))
+    (q : bz.divisible J d A) : ∀ x, bz.kernel J N d A 3 x → bz.kernel J N d A s x
+  intro x k;obtain ⟨z,u⟩ := k
+  have e : (fun i => J.add (bz.raise J x i) (N 3 (x i)))=bz.raise J x
+    funext i;rw [h,m.2.1,m.1]
+  rw [e] at u
+  exact ⟨z,a _ _ u (q x z u)⟩
+
++ bz.generate (C : SectionChart α σ) (K : ResidueCone α) (h : bz.base C K)
+    (a : bz.linear C) (b : bz.ranks C) (X : ℕ → α) (c : ℝ) (p : 0<c)
+    (L : ℕ → ℕ) (d : ℕ) (A : (ℕ → σ) → Prop) (e : A=bz.gamma C.J C.H 3 X c L d) :
+    ∀ v, C.span d A v → bz.values C.J d A 3 v
+  obtain ⟨N,D,R,W,U,u,adm,mono,sep,f⟩ := b
+  have w : W d A := by rw [e];exact adm X c L d p
+  obtain ⟨sp,generic,rank⟩ := f d A w
+  obtain ⟨val,k0,d0,_⟩ := rank 3 (by omega)
+  have q : bz.divisible C.J d A := by rw [e];exact bz.divide C K h a X c p L d
+  apply sep _ _ val sp
+  · intro v l;obtain ⟨x,q,t⟩ := l;rw [←t];exact h.2.2.2.2.2.2.2.2 d A x q
+  apply generic;intro s hs
+  obtain ⟨_,k1,d1,sub⟩ := rank s hs
+  have i := bz.kernel_shift C.J a.1 N u d A s sub q
+  linarith [mono d _ _ k0 k1 i]

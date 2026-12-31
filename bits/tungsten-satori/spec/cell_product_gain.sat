@@ -1,4 +1,4 @@
-import modular.cell_product_gain
+import frames.cell_product_gain
 
 #axioms real_prod.le_one_factor
 #axioms amp.cell_majorant.product

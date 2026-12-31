@@ -1,4 +1,4 @@
-import modular.packing_slice_comparison
+import frames.packing_slice_comparison
 
 #axioms AmpRule.rescale.mean
 #axioms packing.same_scale.between

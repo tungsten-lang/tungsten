@@ -1,0 +1,118 @@
+-- The good-space representative of a physical pairing is computed from the signed row integrals.
+import algebra.represented_integrals
+import algebra.weighted_source_integrals
+import frames.glued_source_space
+
+-> GluedThetaRow.field_value (field : β → Prop) (line : ℂ) (count : ℕ) (rows : α → ℕ → ℕ → GluedThetaRow β)
+    (v w : ℕ → ℕ → ℂ) (coeff : ℕ → ℂ) (g : α) : ℂ :=
+  complex.conj (complex.mul line (cfam_sum.total field (fun X => csum count (fun h => complex.mul (coeff h) ((rows g 1 h).physical_term (v h) (w h) X)))))
+
++ GluedThetaRow.source_space.field_eq_columns (n count : ℕ) (on : α → Prop) (rows : α → ℕ → ℕ → GluedThetaRow β)
+    (field : β → Prop) (line : ℂ) (scale : α → ℕ) (G : Mat n n) (I : FunctionSamples (α × ℕ)) (F : MetricFrame)
+    (space : GluedThetaRow.source_space n count on rows field line scale G I F)
+    (g : α) (dg : on g) (m : ℕ) (positive : 1≤m) (v w : ℕ → ℕ → ℂ) (coeff : ℕ → ℂ) (inside : ∀ h<count, F.contains (v h)) :
+    GluedThetaRow.field_value field line count rows v w coeff g=csum count (fun h => complex.mul ((rows g (scale g*m) h).product (v h) (w h)) (complex.conj (coeff h)))
+  have value := (space.period g dg v w coeff inside).2.2 m positive
+  unfold GluedThetaRow.field_value; rw [←value]; apply csum.congr; intro h hh; ring
+
++ GluedThetaRow.source_space.represented_pairing (n count : ℕ) (on : α → Prop) (rows : α → ℕ → ℕ → GluedThetaRow β)
+    (field : β → Prop) (line : ℂ) (scale : α → ℕ) (G : Mat n n) (I : FunctionSamples (α × ℕ)) (F : MetricFrame)
+    (space : GluedThetaRow.source_space n count on rows field line scale G I F)
+    (arg : γ → α) (live : ∀ x, on (arg x)) (mult : γ → ℕ) (positive : ∀ x, 1≤mult x) (v w : ℕ → ℕ → ℂ)
+    (inside : ∀ h<count, F.contains (v h)) (S : MetricFrame) (reg : S.regular) (e : ℕ → γ → ℂ)
+    (J : (γ → ℂ) → ℂ → Prop) (rules : complex_integral_rules J) :
+    let source := period.columns S.ambient e S.basis in let column := fun h x => (rows (arg x) (scale (arg x)*mult x) h).product (v h) (w h) in
+    let moment := fun i h => period.integral_value J (period.test (source i) (column h)) in let R := S.represent moment in
+    (∀ i<S.dim, ∀ h<count, ∃ z : ℂ, J (period.test (source i) (column h)) z) →
+    (∀ h<count, S.contains (fun k => R k h)) ∧
+      ∀ (y : Vec S.dim) (coeff : ℕ → ℂ), let form := fun x => GluedThetaRow.field_value field line count rows v w coeff (arg x) in
+      let answer := cmat.pairing S.ambient S.metric (S.synthesize y) (cmat.apply count R (fun h => complex.conj (coeff h))) in
+      J (period.test (period.synthesis S.dim source y) form) answer ∧
+        answer=csum S.dim (fun i => complex.mul (complex.conj (y i)) (csum count (fun h => complex.mul (moment i h) (complex.conj (coeff h)))))
+  set src := period.columns S.ambient e S.basis with hs
+  set col := fun h x => (rows (arg x) (scale (arg x)*mult x) h).product (v h) (w h) with hc
+  set M := fun i h => period.integral_value J (period.test (src i) (col h)) with hM
+  set R := S.represent M with hR; intro integrable
+  have col_eq : ∀ h, (fun x => (rows (arg x) (scale (arg x)*mult x) h).product (v h) (w h))=col h := by intro h; rw [hc]
+  simp only [col_eq,←hM,←hR] at integrable ⊢
+  have rp := MetricFrame.represent_integrals S reg J rules e count col
+  simp only [←hs,←hM,←hR] at rp
+  obtain ⟨span,pair⟩ := rp integrable; refine ⟨span,?_⟩; intro y coeff
+  set z := fun h => complex.conj (coeff h) with hz
+  set form := fun x => GluedThetaRow.field_value field line count rows v w coeff (arg x) with hf
+  have physical : form=period.synthesis count col z
+    funext x; rw [hf,hc,hz]; unfold period.synthesis
+    exact GluedThetaRow.source_space.field_eq_columns n count on rows field line scale G I F space (arg x) (live x) (mult x) (positive x) v w coeff inside
+  have integral := pair y z
+  rw [←physical] at integral
+  have value := cmat.pairing_columns S.ambient S.dim count S.metric S.basis R y z
+  have eq : cmat.pairing S.ambient S.metric (S.synthesize y) (cmat.apply count R z)=cdot S.dim y (cmat.apply count (S.periods R) z) := value
+  refine ⟨integral,?_⟩; rw [eq]; unfold cdot cmat.apply; apply csum.congr; intro i ii; congr 1; apply csum.congr; intro h hh
+  rw [hR,MetricFrame.periods_represent S M reg i h ii,hM,hz]
+
++ GluedThetaRow.source_space.weighted_pairing (n count : ℕ) (on : α → Prop) (rows : α → ℕ → ℕ → GluedThetaRow β)
+    (field : β → Prop) (line : ℂ) (scale : α → ℕ) (G : Mat n n) (I : FunctionSamples (α × ℕ)) (F : MetricFrame)
+    (space : GluedThetaRow.source_space n count on rows field line scale G I F)
+    (D : γ → Prop) (mass : γ → ℝ) (nonneg : ∀ x, D x → 0≤mass x) (arg : γ → α) (live : ∀ x, D x → on (arg x))
+    (mult : γ → ℕ) (positive : ∀ x, D x → 1≤mult x) (v w : ℕ → ℕ → ℂ) (inside : ∀ h<count, F.contains (v h))
+    (S : MetricFrame) (reg : S.regular) (e : ℕ → γ → ℂ) (A B : ℕ → ℝ) :
+    let src := period.columns S.ambient e S.basis in let col := fun h x => (rows (arg x) (scale (arg x)*mult x) h).product (v h) (w h) in
+    let J := period.weighted_sum D mass in let M := fun i h => period.integral_value J (period.test (src i) (col h)) in let R := S.represent M in
+    (∀ i<S.dim, period.square_bound D mass (src i) (A i)) → (∀ h<count, period.square_bound D mass (col h) (B h)) →
+    (∀ i<S.dim, ∀ h<count, cfam_abs D (fun x => complex.mul (complex.of_real (mass x)) (period.test (src i) (col h) x)) (sqrt (A i)*sqrt (B h))) ∧
+    (∀ h<count, S.contains (fun k => R k h)) ∧ ∀ (y : Vec S.dim) (coeff : ℕ → ℂ),
+    J (period.test (period.synthesis S.dim src y) (fun x => GluedThetaRow.field_value field line count rows v w coeff (arg x)))
+      (cmat.pairing S.ambient S.metric (S.synthesize y) (cmat.apply count R (fun h => complex.conj (coeff h))))
+  set src := period.columns S.ambient e S.basis with hs
+  set col := fun h x => (rows (arg x) (scale (arg x)*mult x) h).product (v h) (w h) with hc
+  have col_eq : ∀ h, (fun x => (rows (arg x) (scale (arg x)*mult x) h).product (v h) (w h))=col h := by intro h; rw [hc]
+  set J := period.weighted_sum D mass with hJ; set M := fun i h => period.integral_value J (period.test (src i) (col h)) with hM
+  set R := S.represent M with hR; intro sqf sqg; simp only [col_eq,←hM,←hR] at sqg ⊢
+  have bounds : ∀ i<S.dim, ∀ h<count, cfam_abs D (fun x => complex.mul (complex.of_real (mass x)) (period.test (src i) (col h) x)) (sqrt (A i)*sqrt (B h)) ∧ ∃ z : ℂ, J (period.test (src i) (col h)) z
+    intro i ii h hh; rw [hJ]; exact period.square_bound.pairing D mass nonneg (src i) (col h) (A i) (B h) (sqf i ii) (sqg h hh)
+  have rp := MetricFrame.represent_integrals S reg J (by rw [hJ]; exact period.weighted_sum.rules D mass) e count col
+  simp only [←hs,←hM,←hR] at rp; obtain ⟨span,pair⟩ := rp (by intro i ii h hh; exact (bounds i ii h hh).2)
+  refine ⟨by intro i ii h hh; exact (bounds i ii h hh).1,span,?_⟩; intro y coeff
+  set z := fun h => complex.conj (coeff h) with hz
+  set test := period.synthesis S.dim src y with ht; set form := fun x => GluedThetaRow.field_value field line count rows v w coeff (arg x) with hf
+  have eval : ∀ x, D x → form x=period.synthesis count col z x
+    intro x dx; rw [hf,hc,hz]; unfold period.synthesis
+    exact GluedThetaRow.source_space.field_eq_columns n count on rows field line scale G I F space (arg x) (live x dx) (mult x) (positive x dx) v w coeff inside
+  have old := pair y z; rw [←ht,hJ] at old; unfold period.weighted_sum at old
+  rw [hJ]; unfold period.weighted_sum
+  apply cfam_sum.congr (P := D) (f := fun x => complex.mul (complex.of_real (mass x)) (period.test test (period.synthesis count col z) x)) (h := old)
+  · intro x; trivial
+  · intro x dx; unfold period.test; rw [eval x dx]
+
+#axioms GluedThetaRow.source_space.field_eq_columns
+#axioms GluedThetaRow.source_space.represented_pairing
+#axioms GluedThetaRow.source_space.weighted_pairing
+
++ GluedThetaRow.source_space.finite_pairing (n count : ℕ) (on : α → Prop) (rows : α → ℕ → ℕ → GluedThetaRow β)
+    (field : β → Prop) (line : ℂ) (scale : α → ℕ) (G : Mat n n) (I : FunctionSamples (α × ℕ)) (F : MetricFrame)
+    (space : GluedThetaRow.source_space n count on rows field line scale G I F)
+    (D : γ → Prop) (mass : γ → ℝ) (nonneg : ∀ x, D x → 0≤mass x) (arg : γ → α) (live : ∀ x, D x → on (arg x))
+    (mult : γ → ℕ) (positive : ∀ x, D x → 1≤mult x) (v w : ℕ → ℕ → ℂ) (inside : ∀ h<count, F.contains (v h))
+    (S : MetricFrame) (reg : S.regular) (e : ℕ → γ → ℂ) (N : ℕ) (site : ℕ → γ) (list : cfam_list D N site) (cover : ∀ x, D x → ∃ i<N, site i=x) :
+    let src := period.columns S.ambient e S.basis in let col := fun h x => (rows (arg x) (scale (arg x)*mult x) h).product (v h) (w h) in
+    let sample := fun f => csum N (fun l => complex.mul (complex.of_real (mass (site l))) (f (site l))) in
+    let M := fun i h => sample (period.test (src i) (col h)) in let R := S.represent M in
+    (∀ h<count, S.contains (fun k => R k h)) ∧ ∀ (y : Vec S.dim) (coeff : ℕ → ℂ),
+    sample (period.test (period.synthesis S.dim src y) (fun x => GluedThetaRow.field_value field line count rows v w coeff (arg x)))=
+      cmat.pairing S.ambient S.metric (S.synthesize y) (cmat.apply count R (fun h => complex.conj (coeff h)))
+  set src := period.columns S.ambient e S.basis with hs
+  set col := fun h x => (rows (arg x) (scale (arg x)*mult x) h).product (v h) (w h) with hc
+  have col_eq : ∀ h, (fun x => (rows (arg x) (scale (arg x)*mult x) h).product (v h) (w h))=col h := by intro h; rw [hc]
+  set sample := fun f => csum N (fun l => complex.mul (complex.of_real (mass (site l))) (f (site l))) with ht
+  set sq := fun f => ∑ l<N, mass (site l)*(complex.abs (f (site l))*complex.abs (f (site l))) with hsq
+  have finite : ∀ f : γ → ℂ, period.square_bound D mass f (sq f) := by intro f; rw [hsq]; exact period.square_bound.finite D mass nonneg f N site list cover
+  have value : ∀ f : γ → ℂ, period.integral_value (period.weighted_sum D mass) f=sample f := by intro f; rw [ht]; exact period.weighted_sum.finite_value D mass f N site list cover
+  have data := GluedThetaRow.source_space.weighted_pairing n count on rows field line scale G I F space D mass nonneg arg live mult positive v w inside S reg e (fun i => sq (src i)) (fun h => sq (col h))
+  simp only [←hs,col_eq,value] at data ⊢
+  obtain ⟨ab,span,run⟩ := data (by intro i ii; exact finite (src i)) (by intro h hh; exact finite (col h))
+  simp only [ht] at span run; refine ⟨span,?_⟩; intro y coeff; have result := run y coeff
+  set f := period.test (period.synthesis S.dim src y) (fun x => GluedThetaRow.field_value field line count rows v w coeff (arg x)) with hf
+  have stored := cfam_sum.finite D (fun x => complex.mul (complex.of_real (mass x)) (f x)) N site list cover
+  unfold period.weighted_sum at result; exact cfam_sum.unique D _ _ _ stored result
+
+#axioms GluedThetaRow.source_space.finite_pairing

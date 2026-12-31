@@ -1,4 +1,4 @@
-import modular.residue_packet_periods
+import frames.residue_packet_periods
 
 #axioms cm_adelic.pairing_entry
 #axioms cm_adelic.pairing_sum

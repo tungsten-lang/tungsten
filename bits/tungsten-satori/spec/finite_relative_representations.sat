@@ -1,4 +1,4 @@
-import modular.finite_relative_representations
+import cm.finite_relative_representations
 
 #axioms cwct.hom.comp
 #axioms cwfc.relative.character

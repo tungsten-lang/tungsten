@@ -1,4 +1,4 @@
-import modular.taylor_row_division
+import rh.taylor_row_division
 
 #axioms ab.inverse
 #axioms ab.cancel

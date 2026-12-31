@@ -1,4 +1,4 @@
-import modular.diagonal_phase_separation
+import frames.diagonal_phase_separation
 
 #axioms cm_finite_phase.diagonal_nontrivial
 #axioms cm_finite_phase.translate

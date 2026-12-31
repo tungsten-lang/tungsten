@@ -1,4 +1,4 @@
-import modular.section_rank_completion
+import rh.section_rank_completion
 
 #axioms hz.positive
 #axioms hz.small

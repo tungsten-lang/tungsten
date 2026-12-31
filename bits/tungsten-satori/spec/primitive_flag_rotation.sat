@@ -1,4 +1,4 @@
-import modular.primitive_flag_rotation
+import frames.primitive_flag_rotation
 
 #axioms flagrot.pivot_unit
 #axioms flagrot.dual_integral

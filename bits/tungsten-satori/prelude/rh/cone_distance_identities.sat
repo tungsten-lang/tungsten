@@ -1,0 +1,40 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Consequences of the radial cosine formula. Work modulo distance
+-- zero so the calculation also applies before taking a quotient.
+import rh.busemann_cone_addition
+
++ bp.diag (D : GaussianDigits α) (m : bp.radial D) (x : α) :
+    D.inner x x=(bp.len D x)^2
+  have h := m.2.2.2.2.2 x x;rw [m.2.1 x] at h;linarith
+
++ bp.zero_dist (D : GaussianDigits α) (m : bp.radial D) (a b : α)
+    (h : (bp.len D a)^2+(bp.len D b)^2≤2*D.inner a b) : D.space.dist a b=0
+  nlinarith [m.2.2.2.2.2 a b]
+
++ bp.dist_congr (D : GaussianDigits α) (v : D.space.valid) (m : bp.radial D)
+    (x a b : α) (h : D.space.dist a b=0) : D.space.dist x a=D.space.dist x b
+  linarith [v.2.1 x a b,v.2.1 x b a,m.2.2.1 a b]
+
++ bp.inner_congr (D : GaussianDigits α) (v : D.space.valid) (m : bp.radial D)
+    (x a b : α) (h : D.space.dist a b=0) : D.inner x a=D.inner x b
+  have e : bp.len D a=bp.len D b
+    unfold bp.len;rw [m.2.2.1 a D.zero,m.2.2.1 b D.zero,bp.dist_congr D v m D.zero a b h]
+  have q := m.2.2.2.2.2 x a
+  rw [bp.dist_congr D v m x a b h,e] at q
+  linarith [m.2.2.2.2.2 x b]
+
++ bp.twice (D : GaussianDigits α) (m : bp.radial D) (c : bp.cone D) (info : gi.information D)
+    (x : α) (t : ℝ) (ht : 0≤t) :
+    D.space.dist (D.space.join (D.scale t x) (D.scale t x)) (D.scale (2*t) x)=0
+  have h : 0≤2*t := by linarith
+  have r : bp.len D (D.scale t x)=t*bp.len D x := (info.1 t x ht).1
+  have s : bp.len D (D.scale (2*t) x)=2*t*bp.len D x := (info.1 (2*t) x h).1
+  set y := D.scale t x with ey
+  have q := (c y y).2.2
+  rw [bp.diag D m y] at q
+  have z := (bp.inner_join D m c y y).2
+  rw [r,ey] at q;rw [ey] at z
+  rw [ey];apply bp.zero_dist D m
+  rw [s,(info.1 (2*t) x h).2]
+  rw [(info.1 t x ht).2] at z
+  linarith

@@ -1,0 +1,28 @@
+-- A matrix over a subfield has trivial complex kernel if the
+-- equations already separate vectors with coordinates in that field.
+import cm.matrix_coordinate_dimensions
+
++ cmat.inj_cols.of_field (E : ℂ → Prop) (f : csubfield E) (m n : ℕ) (A : ℕ → ℕ → ℂ)
+    (ent : ∀ i<m, ∀ j<n, E (A i j))
+    (ker : ∀ x, (∀ j<n, E (x j)) → (∀ i<m, cmat.apply n A x i=complex.zero) → ∀ j<n, x j=complex.zero) :
+    n≤m ∧ cmat.inj_cols m n A
+  obtain ⟨k,B,le,dim,fr,span⟩ := cmat.coordinate_frame.kernel E f n m A ent
+  have z : ∀ j<k, ∀ i<n, B i j=complex.zero
+    intro j hj
+    have col : cmat.col_span n k B (cmat.col B j)
+      refine ⟨cmat.col cmat.id j,?_⟩
+      intro i hi; rw [cmat.apply_id_col k B j i hj]
+    exact ker (cmat.col B j) (by intro i hi; exact fr.1 i hi j hj) ((span _).mp col)
+  have eq : k=0
+    by_contra ne
+    obtain ⟨_,s,hs,read⟩ := fr
+    have e := read (fun _ => complex.one) 0 (by omega)
+    have a : cmat.apply k B (fun _ => complex.one) (s 0)=complex.zero
+      unfold cmat.apply; apply csum.zero_of_all_zero; intro i hi
+      rw [z i hi (s 0) (hs 0 (by omega)),complex.zero_mul]
+    rw [a] at e; exact complex.one_ne_zero e.symm
+  refine ⟨by omega,?_⟩
+  intro x h j hj
+  obtain ⟨v,hv⟩ := (span x).mpr h
+  rw [hv j hj]; unfold cmat.apply; apply csum.zero_of_all_zero
+  intro i hi; omega

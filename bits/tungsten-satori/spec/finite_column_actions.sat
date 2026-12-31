@@ -1,4 +1,4 @@
-import modular.finite_column_actions
+import frames.finite_column_actions
 
 #axioms cwct.columns.entry
 #axioms cwct.columns.split

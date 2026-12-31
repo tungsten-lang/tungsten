@@ -1,4 +1,4 @@
-import modular.parabolic_box_growth
+import rh.parabolic_box_growth
 
 #axioms hn.wide
 #axioms hn.displacement

@@ -1,4 +1,4 @@
-import modular.graded_row_gauge
+import frames.graded_row_gauge
 
 #axioms cuwa.row_gauge.unique
 #axioms cuwa.row_gauge.bound

@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The gradient is unique. Evaluate the flag of spans at
+-- the fourth coordinate to read its actual steps.
+import rh.affine_observed_system
+import rh.section_grid_computation
+
++ iz.compute (G : τ → σ → Prop) (C : SectionChart α σ)
+    (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m) (base : bz.base C P.U)
+    (r : (σ → Prop) → ℝ) (V : δ → α) (n : ℕ) (s : ℕ → ℕ) (c : ℝ) (p : 0<c)
+    (b : iz.grid C P G r V n s c)
+    (X : ℕ → α) (l : bz.weights (az.grid C.H C.U c) n X) (g : δ) (a : bz.grad P n s X g)
+    (L : ℕ → ℕ) (o : bz.range C.J C.H n X c L) :
+    P.B.len g≤P.U.len (V g) ∧ ∀ t v, C.H (V g) t v ↔
+      v=C.J.zero ∨ ∃ d : ℕ, c*t≤bz.top n L-(d:ℝ) ∧ C.span d (bz.gamma C.J C.H n X c L d) v
+  obtain ⟨S,u,y,q,z,F,J⟩ := b X l L o
+  have f := (cz.optimal S q).1
+  obtain ⟨w,W⟩ := J S.span f
+  have g1 := cz.primal S q C P _ r V s X c p w W
+  rw [u] at g1
+  have eq := cz.unique P h.2.1 n s X g w a g1
+  rw [eq]
+  refine ⟨iz.length S q C P _ r z V s X c p _ f w W h.1,?_⟩
+  have steps := cz.fill S C P.U base G c p S.span (V w) W.2.1
+  intro t v
+  have cut := steps t v
+  unfold cz.mass at cut
+  simp only [u,y] at cut
+  simp only [F];exact cut
+
++ iz.table (G : τ → σ → Prop) (C : SectionChart α σ)
+    (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m) (base : bz.base C P.U)
+    (r : (σ → Prop) → ℝ) (V : δ → α) (n : ℕ) (s : ℕ → ℕ) (c : ℝ) (p : 0<c)
+    (b : iz.grid C P G r V n s c) :
+    bz.table C P V n s c
+  intro X l g a
+  have t := iz.compute G C P m h base r V n s c p b X l g a
+  have f : bz.weights C.U n X := by intro i v;exact (l i v).1
+  obtain ⟨R,d⟩ := bz.cover C P.U base n X f c p
+  exact ⟨fun _ => (t _ d).1,fun L o => (t L o).2⟩

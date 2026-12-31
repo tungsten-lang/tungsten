@@ -1,0 +1,30 @@
+-- Resolve the orbit test into observables dominated by individual coordinates.
+import frames.vector_length_partition
+
+-> amp.orbit_test.part (m j : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (d : ℕ) (p : ℕ → α) (i : ℕ) (u : β) : ℂ :=
+  complex.of_real (l2.portion m (W u) i*(∑ a<d, amp.cell_length m W (C j) (pull (p a) u)))
+
++ amp.orbit_test.split (m j : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (d : ℕ) (p : ℕ → α) :
+    amp.orbit_test m j pull W C d p=(fun u => csum m (fun i => amp.orbit_test.part m j pull W C d p i u))
+  funext u;unfold amp.orbit_test amp.orbit_test.part
+  rw [csum.of_real_eq,sum_mul_const.real,l2.portion.sum]
+
++ amp.orbit_test.bound (m j : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (d : ℕ) (p : ℕ → α)
+    (h : ∀ i, ∃ B : ℝ, 0<B ∧ ∀ u, complex.abs (W u i)≤B)
+    (X : β → ℕ → ℂ) (w : ∀ u, ∀ i<m, complex.abs (W u i)≤complex.abs (X u i)) :
+    ∃ M : ℝ, 0≤M ∧ ∀ i<m, ∀ u, complex.abs (amp.orbit_test.part m j pull W C d p i u)≤M*complex.abs (X u i)
+  obtain ⟨R,r,b⟩ := amp.cell_length.uniform m W (C j) h
+  have z := mul_nonneg.real _ _ (cast_nonneg.real d) r
+  refine ⟨(d : ℝ)*R,z,?_⟩;intro i hi u
+  have y : 0≤∑ a<d, amp.cell_length m W (C j) (pull (p a) u)
+    apply sum_nonneg.real;intro a ha;exact (b _).1
+  have t : (∑ a<d, amp.cell_length m W (C j) (pull (p a) u))≤(d : ℝ)*R
+    rw [←sum_const.real R d];apply sum_le.real;intro a ha;exact (b _).2
+  have f := l2.portion.bound m (W u) i hi
+  have g := le_trans.real _ _ _ f.2 (w u i hi)
+  have q := mul_nonneg.real _ _ f.1 y
+  unfold amp.orbit_test.part;rw [complex.abs_of_real,abs_of_nonneg.real _ q,mul_comm.real]
+  exact mul_le_mul.real _ _ _ _ t g f.1 z

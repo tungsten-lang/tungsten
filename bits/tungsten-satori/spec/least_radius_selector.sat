@@ -1,4 +1,4 @@
-import modular.least_radius_selector
+import frames.least_radius_selector
 
 #axioms amp.first_box.exists
 #axioms amp.nearest.hit

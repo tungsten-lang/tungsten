@@ -1,4 +1,4 @@
-import modular.intertwiner_transport
+import cm.intertwiner_transport
 
 #axioms cmat.intertwiner.transport
 #axioms cuwa.rational_group.conjugate

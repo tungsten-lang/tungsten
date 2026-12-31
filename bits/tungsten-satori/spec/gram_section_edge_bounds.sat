@@ -1,4 +1,4 @@
-import modular.gram_section_edge_bounds
+import frames.gram_section_edge_bounds
 
 #axioms sgrid.edge.cost
 #axioms sgrid.edge.cs

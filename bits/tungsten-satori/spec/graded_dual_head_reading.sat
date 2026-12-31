@@ -1,4 +1,4 @@
-import modular.graded_dual_head_reading
+import frames.graded_dual_head_reading
 
 #axioms cuwa.dual_columns.reading
 #axioms cuwa.middle_dual.congruence

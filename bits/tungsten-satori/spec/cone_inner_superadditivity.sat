@@ -1,4 +1,4 @@
-import modular.cone_inner_superadditivity
+import rh.cone_inner_superadditivity
 
 #axioms bp.double_bound
 #axioms bp.scaled_distance

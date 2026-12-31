@@ -1,3 +1,3 @@
-import modular.finite_primitive_extension
+import frames.finite_primitive_extension
 
 #axioms frame_ring.primitive.extend

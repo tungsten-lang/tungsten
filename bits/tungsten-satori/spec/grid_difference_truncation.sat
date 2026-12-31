@@ -1,4 +1,4 @@
-import modular.grid_difference_truncation
+import frames.grid_difference_truncation
 
 #axioms amp.cell_value.split
 #axioms amp.grid_difference.split

@@ -1,0 +1,46 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Use a second chart for a whole period in coordinates 1<u≤10.
+-- A ray is a unit indicator on just one of the two sheets.
+import rh.gaussian_orbit_preservation
+
+-> go.above (t u : ℝ) : ℝ := if t<u then 1 else 0
+
+-> go.ray (k : ℕ) (t : ℝ) (j : ℕ) (u : ℝ) : ℝ :=
+  if j=k ∧ 1<u ∧ u≤10 then go.above t u else 0
+
+-> go.rest (k : ℕ) (t : ℝ) : ℕ → ℝ → ℝ := pw.sub pw.one (go.ray k t)
+
++ go.above.finite (t : ℝ) : steps.finite (go.above t)
+  intro F h
+  apply h.2 _ _ _ (h.1 0) (h.1 1) t
+  · intro u h;unfold go.above;rw [if_neg (by linarith)]
+  intro u h;unfold go.above;rw [if_pos h]
+
++ go.ray.good (k : ℕ) (t : ℝ) : pw.good (go.ray k t)
+  have n : ∀ u, 0≤go.above t u
+    intro u;unfold go.above;by_cases h : t<u
+    · rw [if_pos h];linarith
+    rw [if_neg h];linarith
+  have v := pw.single k 1 (go.above t) (by linarith) (go.above.finite t) n
+  have eq : go.ray k t=pw.sub pw.one (pw.sub pw.one (pw.atom k 1 (go.above t)))
+    funext j;funext u;unfold go.ray pw.sub pw.one pw.atom
+    by_cases h : j=k ∧ 1<u ∧ u≤10
+    · simp only [if_pos h];unfold go.above
+      by_cases a : t<u
+      · simp only [if_pos a]
+        rw [if_neg (by linarith [h.2.1]),if_pos (by linarith)];ring
+      simp only [if_neg a];rw [if_pos (by linarith),if_pos (by linarith)];ring
+    simp only [if_neg h];rw [if_pos (by linarith),if_pos (by linarith)];ring
+  rw [eq];exact pw.cut _ _ pw.one.good (pw.cut _ _ pw.one.good v)
+
++ go.rest.good (k : ℕ) (t : ℝ) : pw.good (go.rest k t)
+  exact pw.cut _ _ pw.one.good (go.ray.good k t)
+
++ go.ray.sum (k : ℕ) (t : ℝ) (j : ℕ) (u : ℝ) : go.ray k t j u+go.rest k t j u=1
+  have h : go.ray k t j u≤1
+    unfold go.ray;by_cases l : j=k ∧ 1<u ∧ u≤10
+    · rw [if_pos l];unfold go.above;by_cases g : t<u
+      · rw [if_pos g];linarith
+      rw [if_neg g];linarith
+    rw [if_neg l];linarith
+  unfold go.rest pw.sub pw.one;rw [if_pos h];linarith

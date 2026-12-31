@@ -1,0 +1,91 @@
+-- Hermitian products on the chosen-prime and tame tensor factors of the joint Fourier packet.
+import frames.tame_hermitian_coefficients
+
++ complex.hermitian_tensor_entry (a b : ℕ) (x y z t : ℂ) :
+    complex.mul (ccm_box.den ((a*a)*b)) (complex.mul (complex.mul x z) (complex.conj (complex.mul y t)))=
+    complex.mul (complex.mul (complex.mul (ccm_box.den a) x) (complex.conj (complex.mul (ccm_box.den a) y)))
+      (complex.mul (ccm_box.den b) (complex.mul z (complex.conj t)))
+  unfold ccm_box.den; rw [cast_mul.real,cast_mul.real,complex.of_real_mul,complex.of_real_mul,complex.conj_mul,complex.conj_mul,complex.conj_of_real]; ring
+
++ SplitPrincipalPlaces.joint_coefficient_hermitian (V : SplitPrincipalPlaces) (A : TameFourierChart) (Q : TamePlaceList) (N0 d s D : ℕ)
+    (B : DividedBlock) (piG : ℂ) (psi : (ℂ → ℝ) → ℂ → ℂ) (par : cm_params N0 d) :
+    let N := cm_N1 N0 s in let E := cm_field d N in
+    V.at_split d N piG → E piG → (∀ i<V.count, ∀ j<V.count, cnf_same E (V.place i) (V.place j) → i=j) →
+    1≤D → (∀ k<V.count, (V.prime k)∣D) → (∀ k<Q.count, cfin_place (Q.place k)) → A.valid Q d N →
+    (∀ k<Q.count, cres_char E (Q.place k) (psi (Q.place k))) → (∀ k<Q.count, ¬cres_triv E (Q.place k) (psi (Q.place k))) →
+    let F := V.joint_packet Q A d N B piG psi in let T := A.determinant_packet Q d N B psi in let M := V.physical_mass A Q B d N in
+    let good := fun h => A.unit_frequency Q B.columns (h%T.terms) in let entry := fun i j => complex.mul (ccm_box.den M) (complex.mul (F.coefficient i) (complex.conj (F.coefficient j))) in
+    (∀ i, entry i i=(if good i then complex.one else complex.zero)) ∧
+    (∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → ∀ i j, w (entry i j)=(if good i ∧ good j then (1:ℝ) else 0))
+  intro split ep distinct dp multiple places chart chars nontrivial
+  set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set r := B.columns with hr; set m := (B.large+B.small)*r with hm
+  set K := V.frequency_count m with hK; set sample := V.inclusion_samples E B piG with hs; set H := V.residue_packet d N m sample with hH
+  set T := A.determinant_packet Q d N B psi with hT; set F := V.joint_packet Q A d N B piG psi with hF; set M := V.physical_mass A Q B d N with hM
+  set key := fun h => (h/T.terms)%K with hk; set x := fun h => H.coefficient (key h) with hx; set t := fun h => h%T.terms with ht
+  set phase := fun h => complex.mul (ccm_box.den K) (x h) with hph
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have prime := (split.valid k kk).1.1; omega
+  have kp : 0<K := by rw [hK]; exact nfmk.prod_positive _ _ (SplitPrincipalPlaces.radix_positive V m pos)
+  have count : H.terms=K := by rw [hH,hK]; rfl
+  have terms := (TameFourierChart.determinant_coordinates A Q d N B psi ok.prime ok.d4 ok.N1_pos ok.not_dvd places chart).2.1; rw [←hT,←hr] at terms
+  have size : M=(K*K)*T.terms := by rw [hM,terms,hK,hm,hr]; rfl
+  have src := (SplitPrincipalPlaces.inclusion_packet V N0 d s piG par (by rw [←hN]; exact split) (by rw [←hN,←hE]; exact ep) (by rw [←hN,←hE]; exact distinct) D dp multiple B).1
+  simp only [←hN,←hE,←hr,←hm,←hs] at src
+  have coeff : ∀ h, x h=V.frequency_coefficient m B.flat_inclusion (key h)
+    intro h; have inrange : key h<K := by rw [hk]; exact mod_lt.nat _ _ kp
+    have num : (V.adelic_packet d N m B.flat_inclusion).terms=K := by rw [hK]; rfl
+    have id := src (key h) (by rw [num]; exact inrange)
+    have left : x h=(V.frequency_frame m).coordinates sample (key h) := by rw [hx,hH]; rfl
+    have right : (V.adelic_packet d N m B.flat_inclusion).coefficient (key h)=V.frequency_coefficient m B.flat_inclusion (key h) := by rfl
+    rw [left,id,right]
+  have local : ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → ∀ i, w (phase i)=1
+    intro p w pw i; rw [hph,coeff i,hK]
+    apply SplitPrincipalPlaces.frequency_coefficient_padic V d N m p piG ok split w pw
+    intro j jj; unfold DividedBlock.flat_inclusion; exact DividedBlock.inclusion_mem B (cm_field d N) field _ _
+  have norm : ∀ h, complex.mul (phase h) (complex.conj (phase h))=complex.one
+    intro h; have abs := SplitPrincipalPlaces.frequency_coefficient_norm V m B.flat_inclusion (key h) pos
+    rw [←hK,←coeff h] at abs
+    have ea : complex.abs (phase h)=1
+      rw [hph,complex.abs_mul]; unfold ccm_box.den; rw [complex.abs_of_real_nonneg _ (cast_nonneg.real K)]; exact abs
+    rw [complex.mul_conj,←complex.abs_sq,ea,one_mul.real]; rfl
+  have tame := TameFourierChart.determinant_hermitian A Q d N B psi ok places chart (by rw [←hE]; exact chars) (by rw [←hE]; exact nontrivial); simp only [←hT,←hr] at tame
+  have tensor : ∀ h, F.coefficient h=complex.mul (x h) (T.coefficient (t h))
+    intro h; have law := SplitPrincipalPlaces.joint_tame_coefficient V A Q d N B piG psi h
+    simp only [←hF,←hT,←hE,←hr,←hm,←hs,←hH,count] at law
+    rw [hx,hk,ht]; exact law
+  have cross : ∀ i j, complex.mul (ccm_box.den M) (complex.mul (F.coefficient i) (complex.conj (F.coefficient j)))=
+      complex.mul (complex.mul (phase i) (complex.conj (phase j))) (complex.mul (ccm_box.den T.terms) (complex.mul (T.coefficient (t i)) (complex.conj (T.coefficient (t j)))))
+    intro i j; rw [tensor i,tensor j,size,hph]; exact complex.hermitian_tensor_entry K T.terms (x i) (x j) (T.coefficient (t i)) (T.coefficient (t j))
+  constructor
+  · intro i; rw [cross i i,norm i,complex.one_mul,tame.2.1 (t i),ht]
+  · intro p w pw i j; have a := local p w pw i; have b := local p (cm_conj_place w) (cm_conj_place.is_place p w pw) j; unfold cm_conj_place at b
+    rw [cross i j,cpadic_place.mul p w pw,cpadic_place.mul p w pw,a,b,one_mul.real,one_mul.real,tame.2.2 p w pw (t i) (t j),ht]
+
+#axioms complex.hermitian_tensor_entry
+#axioms SplitPrincipalPlaces.joint_coefficient_hermitian
+
++ FiniteVacuumPacket.hermitian_act_padic (F H : FiniteVacuumPacket) (d N p : ℕ) (ok : ctp.field_ok d N) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (a : ℂ) (coeff : ∀ i<F.terms, ∀ j<H.terms, w (complex.mul a (complex.mul (F.coefficient i) (complex.conj (H.coefficient j))))≤1)
+    (centers : ∀ i<F.terms, ∀ k<F.coordinates, cm_finite_phase.family (cm_field d N) (fun v => F.center i v k))
+    (others : ∀ j<H.terms, ∀ k<H.coordinates, cm_finite_phase.family (cm_field d N) (fun v => H.center j v k))
+    (x y : (ℂ → ℝ) → ℕ → ℂ) (ax : ∀ k<F.coordinates, cm_finite_phase.represented (cm_field d N) (fun v => x v k))
+    (ay : ∀ k<H.coordinates, cm_finite_phase.represented (cm_field d N) (fun v => y v k)) :
+    let f := F.act d N (cm_adelic.vacuum d N F.coordinates) x in let g := H.act d N (cm_adelic.vacuum d N H.coordinates) y in
+    w (complex.mul a (complex.mul f (complex.conj g)))≤1
+  set g := H.act d N (cm_adelic.vacuum d N H.coordinates) y with hg
+  set f := F.act d N (cm_adelic.vacuum d N F.coordinates) x with hf
+  have inner : ∀ i<F.terms, w (complex.mul (complex.mul a (complex.conj g)) (F.coefficient i))≤1
+    intro i ii; set b := complex.mul a (F.coefficient i) with hb
+    have bound : ∀ j<H.terms, (cm_conj_place w) (complex.mul (complex.conj b) (H.coefficient j))≤1
+      intro j jj; unfold cm_conj_place; rw [complex.conj_mul,complex.conj_conj,hb,complex.mul_assoc]; exact coeff i ii j jj
+    have read := FiniteVacuumPacket.scaled_act_padic H d N p ok (cm_conj_place w) (cm_conj_place.is_place p w pw) (complex.conj b) bound others y ay
+    rw [←hg] at read; unfold cm_conj_place at read; rw [complex.conj_mul,complex.conj_conj,hb] at read
+    have same : complex.mul (complex.mul a (complex.conj g)) (F.coefficient i)=complex.mul (complex.mul a (F.coefficient i)) (complex.conj g) := by ring
+    rw [same]; exact read
+  have read := FiniteVacuumPacket.scaled_act_padic F d N p ok w pw (complex.mul a (complex.conj g)) inner centers x ax
+  rw [←hf] at read
+  have same : complex.mul a (complex.mul f (complex.conj g))=complex.mul (complex.mul a (complex.conj g)) f := by ring
+  rw [same]; exact read
+
+#axioms FiniteVacuumPacket.hermitian_act_padic

@@ -1,4 +1,4 @@
-import modular.integral_eigenvalue
+import cm.integral_eigenvalue
 
 #axioms cmat.eigen_line.max_entry
 #axioms cmat.eigen_line.integral

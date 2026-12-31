@@ -1,4 +1,4 @@
-import modular.free_double_orbit
+import frames.free_double_orbit
 
 #axioms cfam_sum.total.reindex
 #axioms amp.term_orbit.free_pair

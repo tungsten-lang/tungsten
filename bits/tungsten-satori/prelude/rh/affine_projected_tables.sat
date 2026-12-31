@@ -1,0 +1,25 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Raw data for the two limit cones and for the finite
+-- ground flags. Both arities use the projected map.
+import rh.affine_projected_table
+
+-> kz.model (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (A : FibreSystem α τ δ γ) (C : SectionChart α σ) (s : ℕ → ℕ) : Prop :=
+  kz.complete U.U ∧ tx.space A.H ∧ kz.rep A.Z.F U.U A.H A.R ∧
+  kz.domain P E A.Z ∧ kz.constants P E U A ∧ kz.steps P E r p C A.D ∧ kz.metric P E r p U.U A.D ∧
+  jz.space P E p A.Z U ∧ jz.contacts P E p A.Z C U s
+
++ kz.tables (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (o : iz.model P E r) (C : SectionChart α σ) (U : UnitPencil α δ)
+    (m : ℕ) (h : tx.problem U m) (A : FibreSystem α τ δ γ) (s : ℕ → ℕ) (p : ℕ)
+    (z : C.span=iz.span P E r) (u : bz.base C U.U) (l : bz.linear C)
+    (w : ez.stable P C) (g : hz.geometry P E p) (a : kz.model P E r p U A C s) :
+    az.fibre U (kz.fibre P E A) ∧ (∃ y, az.tests U (kz.fibre P E A) C.a y) ∧
+    bz.tables C U (kz.fibre P E A) s
+  obtain ⟨c,t,d,i,q,j,y,f,k⟩ := a
+  have v : kz.core P E r p U A := ⟨o,g.2.2.1,g.1.1.1,h.1,h.2.1,t,f.1,f.2.2.2,y,d⟩
+  refine ⟨kz.fixed P E r p U A v i c q,kz.tests P E r p U A v i c q C u,?_⟩
+  obtain ⟨D,ok⟩ := jz.fixes P.A p g.1 4
+  intro L;obtain ⟨n,h0,g0⟩ := jz.large p g.1.1.1 D L
+  have step := kz.table P E r b p g A C U s m h z f v i c j k u l w n (ok n h0)
+  exact ⟨jz.scale p n,jz.positive p g.1.1.1 n,g0,step 3 (by omega),step 4 (by omega)⟩

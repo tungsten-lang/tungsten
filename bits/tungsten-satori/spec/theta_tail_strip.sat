@@ -1,4 +1,4 @@
-import modular.theta_tail_strip
+import rh.theta_tail_strip
 
 #axioms compact.theta_bound
 #axioms compact.theta_tail

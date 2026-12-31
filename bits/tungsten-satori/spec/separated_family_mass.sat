@@ -1,4 +1,4 @@
-import modular.separated_family_mass
+import frames.separated_family_mass
 
 #axioms packing.capacity.spec
 #axioms packing.capacity.on_part

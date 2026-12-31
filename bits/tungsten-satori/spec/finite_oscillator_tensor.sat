@@ -1,4 +1,4 @@
-import modular.finite_oscillator_tensor
+import frames.finite_oscillator_tensor
 
 #axioms cwfc.fin.coordinates
 #axioms cwfc.fin.box_atom

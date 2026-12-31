@@ -1,4 +1,4 @@
-import modular.graded_divided_minor
+import frames.graded_divided_minor
 
 #axioms cuwa.divided_rows.recover
 #axioms clmn.frame_index.divided

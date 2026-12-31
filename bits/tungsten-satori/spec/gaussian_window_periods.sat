@@ -1,4 +1,4 @@
-import modular.gaussian_window_periods
+import rh.gaussian_window_periods
 
 #axioms gi.periods.add
 #axioms gi.periods.stack

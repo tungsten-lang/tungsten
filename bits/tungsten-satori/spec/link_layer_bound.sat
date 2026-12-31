@@ -1,4 +1,4 @@
-import modular.link_layer_bound
+import frames.link_layer_bound
 
 #axioms l2.energy.geometric
 #axioms l2.energy.layers_of_finite

@@ -1,4 +1,4 @@
-import modular.graded_relative_cap
+import frames.graded_relative_cap
 
 #axioms cuwa.relative_rounding.capped
 #axioms cuwa.strip_head.restore

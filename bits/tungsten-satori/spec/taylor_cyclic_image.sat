@@ -1,4 +1,4 @@
-import modular.taylor_cyclic_image
+import rh.taylor_cyclic_image
 
 #axioms tz.at_image
 #axioms tz.active

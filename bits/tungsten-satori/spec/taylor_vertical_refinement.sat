@@ -1,4 +1,4 @@
-import modular.taylor_vertical_refinement
+import rh.taylor_vertical_refinement
 
 #axioms sz.refine
 #axioms sz.below

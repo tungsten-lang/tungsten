@@ -1,4 +1,4 @@
-import modular.tight_orbit_action
+import frames.tight_orbit_action
 
 #axioms galg.orbit_frame.dyad_shift
 #axioms galg.tight_orbit.unitary

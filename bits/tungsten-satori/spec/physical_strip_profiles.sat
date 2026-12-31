@@ -1,4 +1,4 @@
-import modular.physical_strip_profiles
+import rh.physical_strip_profiles
 
 #axioms fm.strip.affine
 #axioms fm.strip.ok

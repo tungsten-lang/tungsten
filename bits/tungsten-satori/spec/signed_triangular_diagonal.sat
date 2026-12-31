@@ -1,4 +1,4 @@
-import modular.signed_triangular_diagonal
+import frames.signed_triangular_diagonal
 
 #axioms bframe.moments.diag_abs
 #axioms bframe.moments.diag_inv

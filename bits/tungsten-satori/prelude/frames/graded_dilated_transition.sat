@@ -1,0 +1,48 @@
+-- Simultaneously dilating both lattices leaves the position of
+-- every correspondence unchanged. A unitary dilation also preserves
+-- integrality of the form at the conjugate pair of places.
+import frames.graded_chart_divisibility
+import cm.graded_integral_flag
+import cm.finite_frame_unitary_gram
+
++ cuwa.position.dilate (n : ℕ) (X T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℂ)
+    (u : (ℂ → ℝ) → ℂ) (nz : ∀ w, u w≠complex.zero) (w : ℂ → ℝ) :
+    cuwa.position n (fher.dilate u X w) (fher.dilate (fun v => complex.inv (u v)) T w) A=
+      cuwa.position n (X w) (T w) A
+  have e : cmat.mul n (fher.dilate u X w) A=cmat.scalar_multiple (u w) (cmat.mul n (X w) A)
+    funext i; funext j; exact cmat.scalar_multiple_mul n (u w) (X w) A i j
+  unfold cuwa.position; rw [e]; funext i; funext j; unfold fher.dilate
+  rw [cmat.scalar_multiple.product,complex.mul_inv_cancel _ (nz w),complex.one_mul]
+
++ fher.dilate.integral_gram (n : ℕ) (H : ℕ → ℕ → ℂ) (u : (ℂ → ℝ) → ℂ) (T : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (nz : ∀ w, u w≠complex.zero) (unit : ∀ w, complex.mul (u w) (complex.conj (u (cm_conj_place w)))=complex.one)
+    (gl : frame_ring.compact n (fun w => cuwa.gram n H (T w) (T (cm_conj_place w)))) :
+    let B := fher.dilate (fun v => complex.inv (u v)) T in
+    ∀ w, cfin_place w → cmat.is_val_int w n (cuwa.gram n H (B w) (B (cm_conj_place w)))
+  intro w fw
+  have z := fher.dilate.gram n H u T nz unit gl w fw
+  unfold fher.on_places at z; rw [if_pos fw,if_pos (frame_ring.at_conj w fw)] at z
+  exact z.1
++ cuwa.chart_divisibility.dilate (E : ℂ → Prop) (r n b k m g : ℕ)
+    (nf : cnf E r) (R : frame_ring.base E) (pos : 1≤g) (len : n=b+(2*k+1))
+    (H A B U F : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (c : ℂ)
+    (row : ∀ j<n, H (b+k) j=complex.mul (complex.neg c) (cmat.id (b+k) j))
+    (mem : ∀ i<b+1, ∀ j<b+1, E (cuwa.middle_metric b c i j))
+    (a : fgl.isometry E n H A) (u : fgl.isometry E (b+1) (cuwa.middle_metric b c) U)
+    (v : fgl.isometry E (b+1) (cuwa.middle_metric b c) F)
+    (X J T : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (gram : frame_ring.compact n (fun w => cuwa.gram n H (T w) (T (cm_conj_place w))))
+    (left : ∀ w, cfin_place w → cmat.is_val_gl w n (cuwa.position n (X w) (T w) A))
+    (right : ∀ w, cfin_place w → cmat.is_val_gl w n (cuwa.position n (X w) (T w) B))
+    (pr : ∀ w, cfin_place w → cmat.principal n w (w (ccm_box.den g))
+      (cuwa.position n (J w) (T w) (cmat.mul n (cmat.inv n A) B)))
+    (z : (ℂ → ℝ) → ℂ) (nz : ∀ w, z w≠complex.zero)
+    (unit : ∀ w, complex.mul (z w) (complex.conj (z (cm_conj_place w)))=complex.one) :
+    cuwa.chart_divisibility E n b k m g c A B U F (fher.dilate z X)
+  have back := fher.dilate.inverse n z J T nz inv
+  have val := fher.dilate.integral_gram n H z T nz unit gram
+  refine cuwa.chart_divisibility.of_transition E r n b k m g nf R pos len H A B U F sig c row mem a u v (fher.dilate z X) (fher.dilate z J) (fher.dilate (fun w => complex.inv (z w)) T) back val ?_ ?_ ?_
+  · intro w fw; rw [cuwa.position.dilate n X T A z nz w]; exact left w fw
+  · intro w fw; rw [cuwa.position.dilate n X T B z nz w]; exact right w fw
+  intro w fw; rw [cuwa.position.dilate n J T _ z nz w]; exact pr w fw

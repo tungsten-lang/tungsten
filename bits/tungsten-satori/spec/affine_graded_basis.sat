@@ -1,4 +1,4 @@
-import modular.affine_graded_basis
+import rh.affine_graded_basis
 
 #axioms rz.term
 #axioms rz.ends

@@ -1,0 +1,28 @@
+-- Geometrically bounded increments leave room for one initial error.
+-- Bound the error once, after combining all levels and links.
+import frames.link_block_energy
+
++ l2.energy.remainder (n d : ℕ) (K : ℕ → ℂ) (F : ℕ → ℕ → ℂ) (C : ℝ)
+    (start : 4^d*l2.energy n (l2.diff K (l2.total d F))≤C)
+    (step : ∀ j<d, 4^(d-j)*l2.energy n (F j)≤C) :
+    l2.energy n K≤C
+  set A := fun j i => complex.add (l2.diff K (l2.total d F) i) (l2.total j F i) with hA
+  have first : A 0=l2.diff K (l2.total d F)
+    funext i; rw [hA]; unfold l2.total; rw [csum.zero,complex.add_zero]
+  have last : A d=K := by funext i; rw [hA]; unfold l2.diff; ring
+  have inc : ∀ j, l2.diff (A (j+1)) (A j)=F j
+    intro j; funext i; rw [hA]; unfold l2.diff l2.total; rw [csum.succ]; ring
+  have bound : ∀ j : ℕ, j≤d → 4^(d-j)*l2.energy n (A j)≤C
+    intro j; induction j with hj k ih hk
+    · have eq : d-0=d := by omega
+      rw [first,eq]; exact start
+    rw [succ_eq_add_one.nat] at hk ⊢
+    have a := ih (by omega)
+    have b := step k (by omega)
+    have e : d-k=d-(k+1)+1 := by omega
+    rw [e,pow_succ_left.real] at a b
+    have h := mul_le_mul_of_nonneg_left.real _ _ (4^(d-(k+1))) (l2.energy.two n (A (k+1)) (A k)) (pow_nonneg.real 4 (d-(k+1)) (by linarith))
+    rw [inc] at h; linarith
+  have a := bound d (by omega)
+  have z : d-d=0 := by omega
+  rw [z,pow_zero.real,one_mul.real,last] at a; exact a

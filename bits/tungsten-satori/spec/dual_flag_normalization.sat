@@ -1,4 +1,4 @@
-import modular.dual_flag_normalization
+import frames.dual_flag_normalization
 
 #axioms cuwa.dual_matrix.columns
 #axioms cuwa.dual_matrix.identity

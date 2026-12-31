@@ -1,0 +1,33 @@
+-- Label each member of an infinite family by the node of the
+-- finite quadrature. The labels keep repeated nodes distinct.
+import frames.finite_family_tests
+
+-> cfs.fiber (n : ℕ) (P : ℕ → α → Prop) (p : ℕ × α) : Prop :=
+  ∃ j<n, fst p=j ∧ P j (snd p)
+
++ cfs.fiber.mem (n : ℕ) (P : ℕ → α → Prop) (p : ℕ × α) (h : cfs.fiber n P p) :
+    fst p<n ∧ P (fst p) (snd p)
+  obtain ⟨j,hj,e,a⟩ := h; rw [e]; exact ⟨hj,a⟩
+
++ cfam_sum.tagged_union (n : ℕ) (P : ℕ → α → Prop) (q : ℕ → ℂ) (F : ℕ → α → ℂ) (S : ℕ → ℂ)
+    (sums : ∀ j<n, cfam_sum (P j) (F j) (S j)) :
+    cfam_sum (cfs.fiber n P) (fun p => complex.mul (q (fst p)) (F (fst p) (snd p)))
+      (csum n (fun j => complex.mul (q j) (S j)))
+  unfold cfs.fiber
+  apply cfam_sum.finite_union _ n (fun j p => fst p=j ∧ P j (snd p)) (fun j => complex.mul (q j) (S j))
+  · intro i hi j hj ne p bad; apply ne; rw [←bad.1.1,bad.2.1]
+  intro j hj
+  set A := fun p : ℕ × α => fst p=j ∧ P j (snd p) with ha
+  have into : ∀ p, A p → P j (snd p)
+    intro p hp; rw [ha] at hp; exact hp.2
+  have inj : ∀ p r, A p → A r → snd p=snd r → p=r
+    intro p r u v e; rw [ha] at u v
+    have eta : ∀ z : ℕ × α, (fst z,snd z)=z := by intro z; cases z with i a; rfl
+    have d := eta p; rw [u.1,e,←v.1,eta] at d; exact d.symm
+  have onto : ∀ a, P j a → ∃ p, A p ∧ snd p=a
+    intro a h; rw [ha]; exact ⟨(j,a),⟨by rfl,h⟩,by rfl⟩
+  have s := cfam_sum.reindex A (P j) (fun p => snd p) into inj onto (F j) (S j) (sums j hj)
+  have t := cfam_sum.const_mul _ _ _ (q j) s
+  apply cfam_sum.congr A A (fun p => complex.mul (q j) (F j (snd p))) _ _ _ _ t
+  · intro p; constructor <;> intro h <;> exact h
+  intro p h; rw [ha] at h; rw [h.1]

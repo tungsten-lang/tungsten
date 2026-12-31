@@ -1,4 +1,4 @@
-import modular.finite_frame_reciprocal
+import cm.finite_frame_reciprocal
 
 #axioms clmn.frame_index.mul
 #axioms clmn.frame_index.transpose

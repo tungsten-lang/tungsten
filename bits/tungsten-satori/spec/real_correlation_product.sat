@@ -1,4 +1,4 @@
-import modular.real_correlation_product
+import rh.real_correlation_product
 
 #axioms corr.ends
 #axioms corr.integrate

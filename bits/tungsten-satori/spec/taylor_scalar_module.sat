@@ -1,4 +1,4 @@
-import modular.taylor_scalar_module
+import rh.taylor_scalar_module
 
 #axioms wz.four
 #axioms wz.neg

@@ -1,4 +1,4 @@
-import modular.finite_congruence_limits
+import cm.finite_congruence_limits
 
 #axioms fprec.positive
 #axioms fprec.event.both

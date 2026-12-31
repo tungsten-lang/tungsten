@@ -1,4 +1,4 @@
-import modular.graded_skew_intertwiner
+import frames.graded_skew_intertwiner
 
 #axioms cuwa.gram.transport
 #axioms cuwa.gram.adjoint

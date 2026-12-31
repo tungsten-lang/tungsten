@@ -1,4 +1,4 @@
-import modular.finite_affine_cuts
+import rh.finite_affine_cuts
 
 #axioms fa.line
 #axioms fa.cut

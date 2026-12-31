@@ -1,4 +1,4 @@
-import modular.matrix_perpendicular_coordinates
+import cm.matrix_perpendicular_coordinates
 
 #axioms cmat.coordinate_frame.reader
 #axioms cmat.from_rows.prefix

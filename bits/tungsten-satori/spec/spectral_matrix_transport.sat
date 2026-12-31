@@ -1,4 +1,4 @@
-import modular.spectral_matrix_transport
+import frames.spectral_matrix_transport
 
 #axioms spectral.coordinates
 #axioms spectral.transport_inner

@@ -1,4 +1,4 @@
-import modular.cm_admissible_comb
+import cm.cm_admissible_comb
 #axioms ctd.fin_heis.finite
 #axioms ctd.admissible_comb.finite
 #axioms ctd.admissible_comb.map

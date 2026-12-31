@@ -1,0 +1,48 @@
+-- Count the Gram and approximation data by residues of short
+-- vectors. This avoids any estimate for the inverse embedding matrix.
+import cm.bounded_integral_matrix_cover
+import cm.finite_label_cover
+import analysis.cm_banaszczyk_short_basis
+
++ csbk.residue_classes (N0 d s n Q : ℕ) (hP : cm_params N0 d) (pos : 1≤Q)
+    (Bd : ℝ) (hB : cscb.comb_ok d (cm_N1 N0 s) Bd)
+    (c : ℝ) (hc : 0≤c) (sb : cscb.short_basis N0 d s n c)
+    (size : (csbk.R n Bd c+csbk.R n Bd c)*((n:ℝ)+1)≤(Q:ℝ)) :
+    ∃ Y : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ,
+      (∀ k<Q^(4*euler_totient (cm_N1 N0 s)*n*n), cwct.ok d (cm_N1 N0 s) n (Y k)) ∧
+      ∀ g, cwct.ok d (cm_N1 N0 s) n g → ∃ k<Q^(4*euler_totient (cm_N1 N0 s)*n*n),
+        csrp.same_class (cm_field d (cm_N1 N0 s)) n g (Y k)
+  obtain ⟨code,bd,hit⟩ := cscb.adm.labels N0 d s n Q hP pos (csbk.R n Bd c) size
+  have adm := csbk.pdata_adm N0 d s n hP Bd hB c hc sb
+  apply finite_label.cover (cwct.ok d (cm_N1 N0 s) n) (csrp.same_class (cm_field d (cm_N1 N0 s)) n) (fun _ => cmat.id) (cscb.id_ok N0 d s n hP) (Q^(4*euler_totient (cm_N1 N0 s)*n*n)) (fun g => code (csbk.pdata d (cm_N1 N0 s) n Bd c g))
+  · intro g go; exact bd _ (adm g go)
+  intro g g' go go' e
+  have inj := hit _ _ (adm g go) (adm g' go') e
+  unfold csbk.pdata at inj
+  have bo := cscb.basis_spec N0 d s n c sb g go
+  have bo' := cscb.basis_spec N0 d s n c sb g' go'
+  have hYi : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) ((cscb.basis d (cm_N1 N0 s) n c g).2 i j)
+    intro i hi j hj
+    exact (bo.1 i hi j hj).2.1
+  have hYi' : ∀ i < n, ∀ j < n, cm_field d (cm_N1 N0 s) ((cscb.basis d (cm_N1 N0 s) n c g').2 i j)
+    intro i hi j hj
+    exact (bo'.1 i hi j hj).2.1
+  have ag := csbk.approx_good N0 d s n hP Bd hB g go (cscb.basis d (cm_N1 N0 s) n c g).2 hYi
+  have ag' := csbk.approx_good N0 d s n hP Bd hB g' go' (cscb.basis d (cm_N1 N0 s) n c g').2 hYi'
+  exact csbk.same_class_of_eq_data N0 d s n hP Bd c g g' go go' (cscb.basis d (cm_N1 N0 s) n c g).1 (cscb.basis d (cm_N1 N0 s) n c g).2 (csbk.approx d (cm_N1 N0 s) n Bd (cscb.basis d (cm_N1 N0 s) n c g).2 g) (cscb.basis d (cm_N1 N0 s) n c g').1 (cscb.basis d (cm_N1 N0 s) n c g').2 (csbk.approx d (cm_N1 N0 s) n Bd (cscb.basis d (cm_N1 N0 s) n c g').2 g') bo ag bo' ag' inj
+
+
+-> cmbs.radius (d N n : ℕ) : ℝ :=
+  csbk.R n (csbk.Bd d N) (cmbs.c d N n)
+
++ cmbs.residue_classes (N0 d s n Q : ℕ) (hP : cm_params N0 d) (pos : 1≤Q)
+    (size : (cmbs.radius d (cm_N1 N0 s) n+cmbs.radius d (cm_N1 N0 s) n)*((n:ℝ)+1)≤(Q:ℝ)) :
+    ∃ Y : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ,
+      (∀ k<Q^(4*euler_totient (cm_N1 N0 s)*n*n), cwct.ok d (cm_N1 N0 s) n (Y k)) ∧
+      ∀ g, cwct.ok d (cm_N1 N0 s) n g → ∃ k<Q^(4*euler_totient (cm_N1 N0 s)*n*n),
+        csrp.same_class (cm_field d (cm_N1 N0 s)) n g (Y k)
+  have f := ctf.field_ok_of_params N0 d s hP
+  have h := csbk.comb_ok_explicit d (cm_N1 N0 s) f
+  have c := cmbs.c_ge_one d (cm_N1 N0 s) n
+  unfold cmbs.radius at size
+  exact csbk.residue_classes N0 d s n Q hP pos _ h _ (by linarith) (cmbs.short_basis N0 d s n hP) size

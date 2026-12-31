@@ -1,0 +1,28 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The projected fourth fibre has exactly the same norm
+-- as the limit class. Compute both from one finite flag.
+import rh.affine_fixed_projection
+
++ jz.output (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (o : iz.model P E r) (p : ℕ) (g : hz.geometry P E p)
+    (Z : StepLimit τ δ) (C : SectionChart α σ) (U : UnitPencil α δ) (V : δ → α)
+    (f : jz.tail Z.F) (j : jz.realizes P C U.U r) (v : jz.project P E r p Z C V)
+    (X : ℕ → α) (d : ℕ) (L : ℕ → ℕ) (n : ℕ) (w : jz.after P p d)
+    (S : SectionRanks τ) (e : S=jz.coarse P E C X (jz.scale p d) L n) (h : cz.system S)
+    (y : δ) (l : Z.rep (jz.seq P E S p d) y) :
+    (jz.scale p d)^2*(U.U.len (V y))^2=cz.read S S.span (cz.pair S S.span) ∧
+    ∀ t x, C.H (V y) t x ↔ jz.seen P E r S.span 3 (cz.mass S) (jz.scale p d) t x
+  have a : jz.flag P E S.N S.span
+    have t := (cz.optimal S h).1;rw [e] at t;rw [e];exact t
+  obtain ⟨z,q,m⟩ := j _ _ (jz.ground P E r o _ _ a) (cz.mass S) _ (jz.positive p g.1.1.1 d)
+  have eq : V y=z
+    apply v _ (jz.sequence P E r b p g C X _ L n S e h d).1 (by intro k i;rfl) y z l
+    apply f.1.2.1 _ _ (f.2 d)
+    intro k i t x
+    have u := jz.stable P E r b o p g S a d w k i t x
+    exact ⟨fun h => u.mpr ((q t x).mp h),fun h => (q t x).mpr (u.mp h)⟩
+  rw [eq];refine ⟨?_,q⟩
+  rw [jz.ranks P E r o _ _ a] at m
+  have rr : S.rank=E.rank := by rw [e];simp [jz.coarse,ez.coarse,ez.build]
+  have tt : S.top=E.top := by rw [e];simp [jz.coarse,ez.coarse,ez.build]
+  rw [m,cz.diagonal S h _ (cz.optimal S h).1,rr,tt]

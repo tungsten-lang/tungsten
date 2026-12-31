@@ -1,0 +1,61 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Once the pole-cleared prime transform continues, every zeta zero to
+-- the right in the strip contradicts the nonvanishing of the bump.
+import rh.principal_log_derivative
+
+-> compact.right (f : ℂ → ℂ) : Prop := ∀ s, 1/2<complex.re s → is_canalytic_at f s
+
+-> pcount.continues (q : ℝ) (Q : ℕ) : Prop :=
+  ∃ H : ℂ → ℂ, compact.right H ∧ ∀ s, 1<complex.re s →
+    H s=complex.mul (complex.sub s complex.one) (pcount.transform q Q s)
+
++ compact.extend (f g : ℂ → ℂ) (hf : compact.right f) (hg : compact.right g)
+    (eq : ∀ s, 1<complex.re s → f s=g s) (z : ℂ) (hz : 1/2<complex.re z) : f z=g z
+  have h : ∀ t : ℝ, 0≤t → t≤1 →
+      1/2<complex.re (complex.add (complex.of_real 2) (complex.smul t (complex.sub z (complex.of_real 2))))
+    intro t l r;simp;nlinarith
+  apply is_canalytic_on.identity_segment f g (complex.of_real 2) z 1 (by linarith)
+  · intro t l r;exact hf _ (h t l r)
+  · intro t l r;exact hg _ (h t l r)
+  intro s hs
+  have m := complex.re_abs_le (complex.sub s (complex.of_real 2));simp at m
+  exact eq s (by linarith [neg_le_abs.real (complex.re s-2)])
+
++ pcount.D.regular (q : ℝ) (Q : ℕ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (h : 2≤Q)
+    (cont : pcount.continues q Q) (z : ℂ) (right : 1/2<complex.re z) (strip : complex.re z<1) :
+    pcount.D Q z≠complex.zero
+  obtain ⟨H,ha,eq⟩ := cont
+  set A := fun s => complex.sub (mellin.btransform q s) (H s) with ea
+  set B := fun s => complex.mul (mellin.btransform q s) (complex.sub s complex.one) with eb
+  have ad : compact.right (pcount.D Q)
+    intro s hs;exact pcount.D.analytic Q h s (by linarith)
+  have aa : compact.right A
+    intro s hs;rw [ea];exact is_canalytic_at.sub _ _ _ (mellin.bump.entire q p s) (ha s hs)
+  have ab : compact.right B
+    intro s hs;rw [eb]
+    exact is_canalytic_at.mul _ _ _ (mellin.bump.entire q p s) (is_canalytic_at.sub _ _ _ (is_canalytic_at.id s) (is_canalytic_at.const complex.one s))
+  have bn : B z≠complex.zero
+    rw [eb];apply complex.mul_ne_zero _ _ (mellin.bump.nonzero q z p ⟨by linarith,strip⟩)
+    intro bad;have v : complex.re (complex.sub z complex.one)=complex.re complex.zero := by rw [bad]
+    simp at v;linarith
+  obtain ⟨a,r,ps⟩ := ad z right
+  have nz := classical_L_reg.not_all_coeffs_zero _ (pcount.principal.valid Q h) z a r (by linarith) ps
+  apply compact.no_log_zero (pcount.D Q) A B z a r ps nz (aa z right) (ab z right) bn
+  intro s hs
+  have va : compact.right (fun u => complex.mul (A u) (pcount.D Q u))
+    intro u hu;exact is_canalytic_at.mul _ _ _ (aa u hu) (ad u hu)
+  have vb : compact.right (fun u => complex.mul (B u) (cderiv_at (pcount.D Q) u))
+    intro u hu;exact is_canalytic_at.mul _ _ _ (ab u hu) (is_canalytic_at.cderiv_at _ _ (ad u hu)).2
+  have e : ∀ u, 1<complex.re u → complex.mul (A u) (pcount.D Q u)=complex.mul (B u) (cderiv_at (pcount.D Q) u)
+    intro u hu;rw [ea,eb,eq u hu]
+    exact pcount.D.cleared q Q p cut h u hu
+  exact compact.extend _ _ va vb e s (by linarith)
+
++ pcount.zeta_right (q : ℝ) (Q : ℕ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ))
+    (cont : pcount.continues q Q) (z : ℂ) (right : 1/2<complex.re z) (strip : complex.re z<1) :
+    classical_L.zeta_fn z≠complex.zero
+  have two : ((2:ℕ):ℝ)=2 := by norm_num
+  have h : 2≤Q := by apply (cast_le.real _ _).mp;rw [two];nlinarith
+  have ne : z≠complex.one := by intro e;rw [e] at strip;simp at strip
+  intro bad;apply pcount.D.regular q Q p cut h cont z right strip
+  rw [pcount.D.eq Q h z (by linarith) ne,pcount.principal.zeta Q h z,bad,complex.mul_zero,complex.mul_zero]

@@ -1,0 +1,31 @@
+-- Flatten a ragged real sum with no repetitions.
+-- The two coordinate maps work for every choice of weights.
+import cm.finite_selected_sums
+
++ fin_filter.flatten (R : ℕ → ℕ) :
+    ∀ n : ℕ, ∃ (m : ℕ) (I J : ℕ → ℕ),
+      (∀ k<m, I k<n ∧ J k<R (I k)) ∧
+      (∀ i<m, ∀ j<m, I i=I j → J i=J j → i=j) ∧
+      ∀ F : ℕ → ℕ → ℝ, (∑ k<m, F (I k) (J k))=∑ i<n, ∑ j<R i, F i j
+  intro n; induction n with n ih
+  · refine ⟨0,fun _ => 0,fun _ => 0,by intro k hk; omega,by intro i hi; omega,?_⟩
+    intro F; rw [sum_below_zero,sum_below_zero]
+  rw [succ_eq_add_one.nat]
+  obtain ⟨m,I,J,h,inj,e⟩ := ih
+  refine ⟨m+R n,fun k => if k<m then I k else n,fun k => if k<m then J k else k-m,?_,?_,?_⟩
+  · intro k hk; by_cases a : k<m
+    · rw [if_pos a,if_pos a]; exact ⟨by have u := (h k a).1; omega,(h k a).2⟩
+    rw [if_neg a,if_neg a]; constructor <;> omega
+  · intro i hi j hj a b; by_cases x : i<m
+    · rw [if_pos x] at a b; by_cases y : j<m
+      · rw [if_pos y] at a b; exact inj i x j y a b
+      rw [if_neg y] at a; have t := (h i x).1; omega
+    rw [if_neg x] at a b; by_cases y : j<m
+    · rw [if_pos y] at a; have t := (h j y).1; omega
+    rw [if_neg y] at b; omega
+  intro F; rw [sum_below.split.real,sum_below_succ,←e F]; congr 1
+  · apply sum_below.congr; intro k hk; rw [if_pos hk,if_pos hk]
+  apply sum_below.congr; intro k hk
+  have big : ¬m+k<m := by omega
+  have eq : m+k-m=k := by omega
+  rw [if_neg big,if_neg big,eq]

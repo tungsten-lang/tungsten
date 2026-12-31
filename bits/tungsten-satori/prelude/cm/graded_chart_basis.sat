@@ -1,0 +1,32 @@
+-- The finite basis contributes the reciprocal of the rational
+-- volume factor, so the same discriminant works in any basis.
+import cm.graded_chart_discriminant
+import cm.finite_frame_basis_replacement
+
++ cmat.cross_gram.same_cols (n h : ℕ) (G V W : ℕ → ℕ → ℂ)
+    (eq : ∀ i<n, ∀ j<h, V i j=W i j) :
+    cmat.eq_on h (cmat.cross_gram n G V V) (cmat.cross_gram n G W W)
+  intro i hi j hj
+  unfold cmat.cross_gram cmat.frame_dual cmat.mul cmat.adj
+  apply csum.congr; intro s hs; rw [eq s hs j hj]
+  have e : csum n (fun t => complex.mul (complex.conj (V t i)) (G t s))=
+      csum n (fun t => complex.mul (complex.conj (W t i)) (G t s))
+    apply csum.congr; intro t ht; rw [eq t ht i hi]
+  rw [e]
+
++ cuwa.link_disc_sq.change (d N L b h : ℕ) (ok : ctp.field_ok d N) (U V W P : ℕ → ℕ → ℂ)
+    (u : fgl.isometry (cm_field d N) (b+1) (cuwa.middle_metric b (complex.of_real (L:ℝ))) U)
+    (p : cmat.gl_over (cm_field d N) h P) (eq : ∀ i<b+1, ∀ j<h, W i j=cmat.mul h V P i j)
+    (x y : ℝ) (vol : x=ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) (cmat.det h P)*y) :
+    cuwa.link_disc_sq N (zmod.is_unit N) (cm_gal_aut d N) L b h U W y=
+      cuwa.link_disc_sq N (zmod.is_unit N) (cm_gal_aut d N) L b h U V x
+  have lat := cm_field.ccm_lattice_basis _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have m := cmat.gl_over.det_mem _ lat.nf.1 h P p.1
+  set G := cuwa.middle_metric b (complex.of_real (L:ℝ)) with hG
+  have e : cmat.det h (cmat.cross_gram (b+1) G W W)=cmat.det h (cmat.cross_gram (b+1) G (cmat.mul h V P) (cmat.mul h V P))
+    apply cmat.det_congr; intro i hi j hj; exact cmat.cross_gram.same_cols (b+1) h G W _ eq i hi j hj
+  rw [hG] at e u
+  unfold cuwa.link_disc_sq
+  rw [cuwa.chart_gram.eq _ lat.nf.1 b _ U W W u,cuwa.chart_gram.eq _ lat.nf.1 b _ U V V u,e]
+  rw [cmat.cross_gram_det_left_mul,cmat.cross_gram_det_right_mul,cmat.det_adj,ccm_norm.mul _ _ _ _ _ _ lat,ccm_norm.mul _ _ _ _ _ _ lat,ccm_norm.star _ _ _ _ lat.cm _ m,vol]
+  ring

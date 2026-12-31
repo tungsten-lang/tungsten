@@ -1,0 +1,34 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Use ordinary strip weights for the orbit and logarithmic
+-- weights for the contacts. The chart flags are unscaled.
+import rh.scalar_strip_degree_budget
+import rh.parabolic_interpolating_fibre
+
+-> wx.contacts (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α) : Prop :=
+  ∀ i<q^2, A.P.U.len (x i)=A.P.U.len A.v ∧
+    ∀ t : ℝ, 0<t → wx.gaps t (wx.row p u a (j+1)) (wx.row p u a j) →
+    A.P.N*A.d*(wx.band p u a (j+1) (fun _ => t)+wx.band p u a j (fun _ => t))≤
+      A.P.X.contact (A.P.node i) (A.P.U.scale A.P.N (A.P.U.scale t (x i))) A.w
+
+-> wx.flags (A : TaylorStage α β γ δ ε) (t : ℝ) (x : ℕ → α) (i : ℕ) : α :=
+  A.P.U.scale t (x i)
+
++ wx.count (p u j : ℕ) (a t : ℝ) (hp : 0<p) (pa : 0<a) (n : 0≤t) :
+    wx.band p u a j (fun _ => t)=t*wx.mass p u a j
+  have h := (tx.count p a a (wx.left u j) (wx.right u j) hp pa pa).1 t n
+  rw [wx.total] at h;rw [wx.read p u j a hp pa];exact h
+
++ wx.touch (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α)
+    (hp : 0<p) (pa : 0<a) (s : tx.space A.P.U)
+    (m : (A.P.U.len A.v)^2=wx.mass p u a (j+1)+wx.mass p u a j)
+    (c : wx.contacts A p u j q a x) (i : ℕ) (l : i<q^2) :
+    A.P.U.len (wx.flags A a x i)≤a*A.P.U.len A.v ∧
+    A.P.N*A.d*(a*(A.P.U.len A.v)^2)≤A.P.X.contact (A.P.node i) (tx.weights A.P (wx.flags A a x) i) A.w
+  obtain ⟨e,g⟩ := c i l
+  constructor
+  · unfold wx.flags;rw [tx.len _ s _ a (by linarith),e];linarith
+  have k := g a pa (wx.pencil p u j a hp pa).2
+  have n : 0≤a := by linarith
+  have e1 : a*wx.mass p u a (j+1)+a*wx.mass p u a j=a*(A.P.U.len A.v)^2 := by rw [m];ring
+  rw [wx.count _ _ _ _ _ hp pa n,wx.count _ _ _ _ _ hp pa n,e1] at k
+  exact k

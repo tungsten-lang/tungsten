@@ -1,4 +1,4 @@
-import modular.parabolic_contact_variation
+import rh.parabolic_contact_variation
 
 #axioms hn.variation
 #axioms hn.growth

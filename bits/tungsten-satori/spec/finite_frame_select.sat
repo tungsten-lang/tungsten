@@ -1,4 +1,4 @@
-import modular.finite_frame_select
+import frames.finite_frame_select
 
 #axioms fher.select.rep
 #axioms fher.frame.select

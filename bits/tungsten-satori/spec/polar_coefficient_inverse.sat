@@ -1,4 +1,4 @@
-import modular.polar_coefficient_inverse
+import frames.polar_coefficient_inverse
 
 #axioms dsnear.polar.term.inverse
 #axioms dsnear.polar.value.inverse

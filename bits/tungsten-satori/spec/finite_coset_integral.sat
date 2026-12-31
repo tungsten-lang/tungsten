@@ -1,4 +1,4 @@
-import modular.finite_coset_integral
+import frames.finite_coset_integral
 
 #axioms amp.coset.extension_sum
 #axioms amp.cell.distribute.value

@@ -1,4 +1,4 @@
-import modular.transport_weighted_dual
+import frames.transport_weighted_dual
 
 #axioms cuwa.dual_equations.forms
 #axioms cuwa.frame_dual_columns.transport

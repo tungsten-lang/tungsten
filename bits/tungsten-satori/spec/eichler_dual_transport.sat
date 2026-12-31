@@ -1,4 +1,4 @@
-import modular.eichler_dual_transport
+import frames.eichler_dual_transport
 
 #axioms cmat.frame_dual.transport
 #axioms cmat.frame_dual.offset

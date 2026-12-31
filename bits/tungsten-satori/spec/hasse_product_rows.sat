@@ -1,4 +1,4 @@
-import modular.hasse_product_rows
+import rh.hasse_product_rows
 
 #axioms bz.nil
 #axioms bz.next

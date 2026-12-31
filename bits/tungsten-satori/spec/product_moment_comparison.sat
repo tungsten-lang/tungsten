@@ -1,4 +1,4 @@
-import modular.product_moment_comparison
+import frames.product_moment_comparison
 
 #axioms amp.test_accuracy.real
 #axioms amp.field_gram.quad

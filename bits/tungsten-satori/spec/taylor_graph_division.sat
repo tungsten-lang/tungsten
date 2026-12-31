@@ -1,4 +1,4 @@
-import modular.taylor_graph_division
+import rh.taylor_graph_division
 
 #axioms yz.preimage
 #axioms yz.active

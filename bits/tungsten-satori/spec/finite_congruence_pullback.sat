@@ -1,3 +1,3 @@
-import modular.finite_congruence_pullback
+import frames.finite_congruence_pullback
 
 #axioms clmn.frame_index.pullback

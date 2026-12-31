@@ -1,4 +1,4 @@
-import modular.opposite_minor_rotation
+import frames.opposite_minor_rotation
 
 #axioms ktype.diag.adj
 #axioms ktype.column

@@ -1,4 +1,4 @@
-import modular.positive_rule_cover
+import cm.positive_rule_cover
 
 #axioms AmpRule.covered.bound
 #axioms AmpRule.mass.nonnegative

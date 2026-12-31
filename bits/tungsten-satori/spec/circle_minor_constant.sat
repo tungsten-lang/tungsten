@@ -1,4 +1,4 @@
-import modular.circle_minor_constant
+import frames.circle_minor_constant
 
 #axioms ktype.phase.unit
 #axioms ktype.poly.constant

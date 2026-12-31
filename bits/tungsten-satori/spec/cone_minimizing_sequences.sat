@@ -1,4 +1,4 @@
-import modular.cone_minimizing_sequences
+import rh.cone_minimizing_sequences
 
 #axioms kz.midpoint
 #axioms kz.candidate

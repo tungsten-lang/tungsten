@@ -1,4 +1,4 @@
-import modular.taylor_reduction
+import rh.taylor_reduction
 
 #axioms tz.iter
 #axioms tz.prime

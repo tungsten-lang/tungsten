@@ -1,4 +1,4 @@
-import modular.common_flag_embedding
+import frames.common_flag_embedding
 
 #axioms cuwa.common_flag.map
 #axioms cuwa.common_flag.embedded

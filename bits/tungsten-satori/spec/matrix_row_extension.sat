@@ -1,4 +1,4 @@
-import modular.matrix_row_extension
+import frames.matrix_row_extension
 
 #axioms ltest.mean.spec
 #axioms ltest.apply_row

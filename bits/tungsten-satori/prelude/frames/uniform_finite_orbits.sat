@@ -1,0 +1,61 @@
+-- Local finiteness on the support makes each orbit denominator
+-- a fixed finite sum. Finiteness outside that support is unnecessary.
+import frames.finite_zero_slice
+import frames.uniform_weight_division
+import frames.atlas_weight_sum
+
++ packing.continuous.mass (C : β → Prop) (E : ℕ → β → β → Prop)
+    (P : α → Prop) (pull : α → β → β) (h : β → ℝ)
+    (cont : ∀ a, packing.continuous C E (fun x => h (pull a x)))
+    (A : β → Prop) (supp : ∀ x, h x≠0 → A x)
+    (k : ℕ) (X : ℕ → α) (mem : cfam_list P k X)
+    (hit : ∀ a, P a → (∃ x, A x ∧ A (pull a x)) → cfs.mem k X a) :
+    packing.continuous (fun x => C x ∧ h x≠0) E
+      (fun x => complex.re (cfam_sum.total P (fun a => complex.of_real (h (pull a x)))))
+  have eq : ∀ x, h x≠0 → complex.re (cfam_sum.total P (fun a => complex.of_real (h (pull a x))))=
+      ∑ i<k, h (pull (X i) x)
+    intro x hx
+    have cover : ∀ a, P a → complex.of_real (h (pull a x))≠complex.zero → cfs.mem k X a
+      intro a ha live
+      have ne : h (pull a x)≠0 := by intro e; apply live; rw [e,complex.of_real_zero]
+      exact hit a ha ⟨x,supp x hx,supp _ ne⟩
+    rw [cfam_sum.on_list P (fun a => complex.of_real (h (pull a x))) k X mem cover,csum.re_eq]
+    apply sum_congr.real; intro i hi; rfl
+  have s := packing.continuous.sum C E k (fun i x => h (pull (X i) x)) (by intro i hi; exact cont (X i))
+  intro ε p; obtain ⟨N,u⟩ := s ε p
+  refine ⟨N,?_⟩; intro t ht x y cx cy near
+  rw [eq x cx.2,eq y cy.2]; exact u t ht x y cx.1 cy.1 near
+
++ amp.orbit_share.continuous (C : β → Prop) (E : ℕ → β → β → Prop)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (pull : α → β → β) (h : β → ℝ)
+    (range : ∀ x, C x → 0≤h x ∧ h x≤1) (test : packing.continuous C E h)
+    (cont : ∀ a, packing.continuous C E (fun x => h (pull a x)))
+    (A : β → Prop) (supp : ∀ x, h x≠0 → A x)
+    (P : α → Prop) (k : ℕ) (X : ℕ → α) (mem : cfam_list P k X)
+    (hit : ∀ a, P a → (∃ x, A x ∧ A (pull a x)) → cfs.mem k X a) :
+    packing.continuous C E (amp.orbit_share P pull h)
+  intro ε p
+  have u := packing.continuous.mass C E P pull h cont A supp k X mem hit
+  have v := packing.continuous.divide C E sym h (fun x => complex.re (cfam_sum.total P (fun a => complex.of_real (h (pull a x))))) range test u
+  unfold amp.orbit_share; exact v ε p
+
++ amp.atlas.weight.continuous (C : β → Prop) (E : ℕ → β → β → Prop)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (pull : α → β → β) (h : β → ℝ)
+    (range : ∀ x, C x → 0≤h x ∧ h x≤1) (test : packing.continuous C E h)
+    (cont : ∀ a, packing.continuous C E (fun x => h (pull a x)))
+    (A : β → Prop) (supp : ∀ x, h x≠0 → A x)
+    (n : ℕ) (P : ℕ → ℕ → α → Prop) (i : ℕ)
+    (finite : ∀ j<n, ∃ k X, cfam_list (P i j) k X ∧
+      ∀ a, P i j a → (∃ x, A x ∧ A (pull a x)) → cfs.mem k X a) :
+    packing.continuous C E (amp.atlas.weight n P pull h i)
+  have u : packing.continuous (fun x => C x ∧ h x≠0) E (amp.atlas.mass n P pull h i)
+    have s : ∀ j<n, packing.continuous (fun x => C x ∧ h x≠0) E
+        (fun x => complex.re (cfam_sum.total (P i j) (fun a => complex.of_real (h (pull a x)))))
+      intro j hj; obtain ⟨k,X,mem,hit⟩ := finite j hj
+      exact packing.continuous.mass C E (P i j) pull h cont A supp k X mem hit
+    intro ε p; unfold amp.atlas.mass
+    exact packing.continuous.sum (fun x => C x ∧ h x≠0) E n (fun j x => complex.re (cfam_sum.total (P i j) (fun a => complex.of_real (h (pull a x))))) s ε p
+  intro ε p; unfold amp.atlas.weight
+  exact packing.continuous.divide C E sym h (amp.atlas.mass n P pull h i) range test u ε p

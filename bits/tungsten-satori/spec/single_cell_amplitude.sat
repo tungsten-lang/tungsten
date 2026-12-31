@@ -1,4 +1,4 @@
-import modular.single_cell_amplitude
+import frames.single_cell_amplitude
 
 #axioms cfam_sum.redistribute.atom
 #axioms amp.gram_sample.block

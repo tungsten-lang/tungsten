@@ -1,0 +1,38 @@
+-- At each complex embedding, every entry of a column is
+-- bounded by the square root of the corresponding Gram entry.
+import cm.graded_orthogonal_lattice
+import cm.cm_short_basis_exists
+import cm.determinant_character_mean
+
+-> csbe.width (d N b : ℕ) (A : ℕ → ℕ → ℂ) (j u : ℕ) : ℝ :=
+  sqrt (complex.abs (cm_gal_aut d N u (cmat.gram_cols b A j j)))
+
++ csbe.width.pos (d N b m : ℕ) (F : ctp.field_ok d N) (A : ℕ → ℕ → ℂ)
+    (a : csbe.diagonal (cm_field d N) b m A) (j : ℕ) (hj : j<m) (u : ℕ) (hu : u<N) (unit : zmod.is_unit N u) :
+    0<csbe.width d N b A j u
+  have g := cmat.inj_cols.gram_det b m A a.2.1
+  have nz : cmat.gram_cols b A j j≠complex.zero
+    intro z; apply g; rw [a.2.2]
+    exact cprod_c.zero_factor m (fun k => cmat.gram_cols b A k k) j hj z
+  have aut := (cm_gal_aut.spec d N u F.prime F.d4 F.N1_pos F.not_dvd unit).1
+  unfold csbe.width; apply sqrt_pos; apply complex.abs_pos_of_ne_zero
+  exact cfield_aut.ne_zero _ aut _ nz
+
++ csbe.width.bound (d N b : ℕ) (F : ctp.field_ok d N) (A : ℕ → ℕ → ℂ)
+    (j : ℕ) (mem : ∀ i<b, cm_field d N (A i j)) (u : ℕ) (hu : u<N) (unit : zmod.is_unit N u)
+    (i : ℕ) (hi : i<b) : complex.abs (cm_gal_aut d N u (A i j))≤csbe.width d N b A j u
+  have L := cm_field.ccm_lattice_basis d N F.prime F.d4 F.N1_pos F.not_dvd
+  have aut := (cm_gal_aut.spec d N u F.prime F.d4 F.N1_pos F.not_dvd unit).1
+  set v := fun l => cm_gal_aut d N u (A l j) with hv
+  have e : cm_gal_aut d N u (cmat.gram_cols b A j j)=complex.of_real (∑ l<b, complex.norm_sq (v l))
+    unfold cmat.gram_cols cmat.mul cmat.adj
+    rw [cfield_aut.csum _ aut,←csum.of_real_eq]
+    apply csum.congr; intro l hl
+    rw [aut.2.2.1,L.cm.conj_comm u hu unit _ (mem l hl),hv,complex.conj_mul_self_eq]
+  have nn : ∀ l<b, 0≤complex.norm_sq (v l) := by intro l hl; exact complex.norm_sq_nonneg _
+  have p := sum_nonneg.real _ b nn
+  have le := single_le_sum.real (fun l => complex.norm_sq (v l)) b i nn hi
+  unfold csbe.width; rw [e,complex.abs_of_real_nonneg _ p,hv]
+  have h := sqrt_le_sqrt _ _ (nn i hi) le
+  rw [sqrt_eq_of_mul_self _ _ (complex.abs_nonneg (v i)) (complex.abs_sq (v i)),hv] at h
+  exact h

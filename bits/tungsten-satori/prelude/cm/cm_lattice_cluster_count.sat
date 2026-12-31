@@ -1,0 +1,53 @@
+-- A finite count in a ball of small diameter. The exponent
+-- in the doubling step is the dimension of the span at that scale.
+import cm.cm_lattice_cluster
+import cm.finite_selected_sums
+
++ fin_filter.count_parts (n c : ℕ) (I : ℕ → ℕ) (B : ℝ)
+    (lab : ∀ i<n, I i<c)
+    (each : ∀ m, ∀ f : ℕ → ℕ, (∀ i<m, f i<n) → (∀ i<m, ∀ j<m, f i=f j → i=j) →
+      (∀ i<m, ∀ j<m, I (f i)=I (f j)) → (m:ℝ)≤B) :
+    (n:ℝ)≤(c:ℝ)*B
+  have part : ∀ u<c, ∀ m, ∀ f : ℕ → ℕ, (∀ i<m, f i<n ∧ I (f i)=u) →
+      (∀ i<m, ∀ j<m, f i=f j → i=j) → (∑ i<m, (1:ℝ))≤B
+    intro u hu m f h inj; rw [sum_const.real,mul_one.real]
+    apply each m f (fun i hi => (h i hi).1) inj; intro i hi j hj; rw [(h i hi).2,(h j hj).2]
+  have a := fin_filter.parts n c I (fun _ => 1) (fun _ => B) lab part
+  rw [sum_const.real,sum_const.real,mul_one.real] at a; exact a
+
++ csbe.cluster.unit (N0 d s b m : ℕ) (par : cm_params N0 d)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ok : cwct.ok d (cm_N1 N0 s) b X)
+    (B : ℕ → ℕ → ℂ) (fr : cmat.coordinate_frame (cm_field d (cm_N1 N0 s)) b m B)
+    (r : ℕ) (V : ℕ → ℕ → ℂ) (h : csbe.cluster d (cm_N1 N0 s) b m X B 0 r V) :
+    (r:ℝ)≤(2*((b:ℝ)+1))^(2*euler_totient (cm_N1 N0 s)*m)
+  have F := ctf.field_ok_of_params N0 d s par
+  have q : 1≤2*(b+1) := by omega
+  obtain ⟨c,bd,hit⟩ := csbe.sub_lat.codes N0 d s b m (2*(b+1)) par q X ok B fr
+  have size : ((2:ℝ)^0+2^0)*((b:ℝ)+1)≤((2*(b+1):ℕ):ℝ) := by rw [cast_mul.real,cast_add.real,cast_one.real,pow_zero.real]; norm_num
+  have count : r≤(2*(b+1))^(2*euler_totient (cm_N1 N0 s)*m)
+    apply nat.inj_bound r _ (fun i => c (V i))
+    · intro i hi; exact bd _ (h.1 i hi)
+    intro i hi j hj eq
+    exact h.2.2.2 i hi j hj (csbe.lat.separate _ _ b _ F q X ok _ _ (h.1 i hi).1 (h.1 j hj).1 ((2:ℝ)^0) (h.2.1 i hi) (h.2.1 j hj) size (hit _ _ (h.1 i hi) (h.1 j hj) eq))
+  have le := (cast_le.real _ _).mpr count
+  rw [cast_pow.real,cast_mul.real,cast_add.real,cast_one.real] at le; norm_num at le; exact le
+
++ csbe.cluster.double (N0 d s b m k : ℕ) (par : cm_params N0 d)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ok : cwct.ok d (cm_N1 N0 s) b X) (B : ℕ → ℕ → ℂ)
+    (C : ℕ → ℕ → ℂ) (fr : cmat.coordinate_frame (cm_field d (cm_N1 N0 s)) b k C)
+    (z : ℕ) (U : ℝ) (prev : ∀ n Y, csbe.cluster d (cm_N1 N0 s) b m X B z n Y → (n:ℝ)≤U)
+    (r : ℕ) (V : ℕ → ℕ → ℂ) (h : csbe.cluster d (cm_N1 N0 s) b m X B (z+1) r V)
+    (inside : ∀ i<r, cmat.col_span b k C (V i)) :
+    (r:ℝ)≤(2:ℝ)^(2*euler_totient (cm_N1 N0 s)*k)*U
+  have F := ctf.field_ok_of_params N0 d s par
+  obtain ⟨c,bd,hit⟩ := csbe.sub_lat.codes N0 d s b k 2 par (by omega) X ok C fr
+  have live : ∀ i<r, csbe.sub_lat (cm_field d (cm_N1 N0 s)) b k X C (V i)
+    intro i hi; exact ⟨(h.1 i hi).1,(h.1 i hi).2.1,inside i hi⟩
+  have part : ∀ n, ∀ p : ℕ → ℕ, (∀ i<n, p i<r) → (∀ i<n, ∀ j<n, p i=p j → i=j) →
+      (∀ i<n, ∀ j<n, c (V (p i))=c (V (p j))) → (n:ℝ)≤U
+    intro n p valid inj eq
+    have same : ∀ i<n, ∀ j<n, csbe.lat b X (csbe.dq 2 (V (p i)) (V (p j)))
+      intro i hi j hj; exact hit _ _ (live _ (valid i hi)) (live _ (valid j hj)) (eq i hi j hj)
+    exact prev n _ (csbe.cluster.half _ _ b m F X B z r V h n p valid inj same)
+  have count := fin_filter.count_parts r (2^(2*euler_totient (cm_N1 N0 s)*k)) (fun i => c (V i)) U (fun i hi => bd _ (live i hi)) part
+  rw [cast_pow.real] at count; norm_num at count; exact count

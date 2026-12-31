@@ -1,4 +1,4 @@
-import modular.sobolev_grid_trace
+import frames.sobolev_grid_trace
 
 #axioms sgrid.cube.step
 #axioms sgrid.jet.step

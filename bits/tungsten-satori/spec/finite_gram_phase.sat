@@ -1,4 +1,4 @@
-import modular.finite_gram_phase
+import frames.finite_gram_phase
 
 #axioms finlim.close_scaled
 #axioms finlim.cleared.pairing

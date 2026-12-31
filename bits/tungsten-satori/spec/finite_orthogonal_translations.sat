@@ -1,4 +1,4 @@
-import modular.finite_orthogonal_translations
+import cm.finite_orthogonal_translations
 
 #axioms finlim.orthogonal.symm
 #axioms finlim.orthogonal.frame

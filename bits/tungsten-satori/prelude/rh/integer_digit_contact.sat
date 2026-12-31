@@ -1,0 +1,49 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- R and L integrate scalar profiles against the upper and lower
+-- digit counts. With one extra digit their difference on a ramp
+-- is its logarithmic integral on the new period.
+import rh.integer_digit_gap_split
+import rh.parabolic_stage_limit
+
+structure DigitPairing :=
+  (R : (ℝ → ℝ) → ℝ)
+  (L : (ℝ → ℝ) → ℝ)
+
+-> tx.integrals (J : DigitPairing) (p n : ℕ) (a : ℝ) : Prop :=
+  (∀ u : ℝ, 0≤u → J.L (fun _ => u)=u*rd.mass n) ∧
+  (∀ u t : ℝ, 0≤t → t≤u → J.L (tx.low t)+J.L (tx.high u t)=J.L (fun _ => u)) ∧
+  ∀ t : ℝ, 0≤t → J.R (tx.low t)-J.L (tx.low t)=pl.gain (p:ℝ) a t
+
+structure PencilMark γ :=
+  (u : ℝ)
+  (v : ℝ)
+  (target : γ)
+
+-> tx.value (p n : ℕ) (a : ℝ) (l : PencilMark θ) : ℝ :=
+  (l.u+l.v)*rd.mass n+pl.gain (p:ℝ) a l.u
+
+-> tx.contact (A : TaylorStage α β γ δ ε) (J : DigitPairing) (b c : ℕ → ℝ → ℝ)
+    (p n i : ℕ) (l : PencilMark θ) (x : α) (y : β) : Prop :=
+  tx.along A.S x y ∧ (A.P.U.len x)^2=l.u^2*rd.mass (p*n)+l.v^2*rd.mass n ∧
+  ∀ t : ℝ, 0≤t → t≤l.u → tx.split b c l.u l.v t →
+    A.P.N*A.d*(J.R (tx.low t)+J.L (fun _ => l.v)+J.L (tx.high l.u t))≤
+      A.P.X.contact (A.P.node i) (A.P.U.scale A.P.N x) A.w
+
++ tx.touch (A : TaylorStage α β γ δ ε) (J : DigitPairing) (b c : ℕ → ℝ → ℝ)
+    (p r n i : ℕ) (a M : ℝ) (l : PencilMark θ) (x : α) (y : β)
+    (fc : rd.period p r c) (fb : rd.period p (r+1) b)
+    (integrals : tx.integrals J p n a) (mass : M^2=rd.mass (p*n)+rd.mass n)
+    (pn : 0<n) (nm : 0≤M) (nu : 0≤l.u) (nv : 0≤l.v) (le : l.v≤l.u)
+    (h : tx.contact A J b c p n i l x y) :
+    tx.flag A i M (tx.value p n a l) l.u x y
+  obtain ⟨along,norm,local⟩ := h
+  refine ⟨along,?_,?_⟩
+  · have pos : 0≤rd.mass n := log_nonneg _ ((cast_le.real 1 n).mpr (by omega))
+    have v : l.v^2≤l.u^2 := by nlinarith
+    have q : (A.P.U.len x)^2≤(M*l.u)^2
+      rw [mul_pow.real,mass,norm];linarith [mul_le_mul_of_nonneg_left.real _ _ _ v pos]
+    nlinarith [mul_nonneg.real _ _ nm nu]
+  have e : tx.value p n a l=J.R (tx.low l.u)+J.L (fun _ => l.v)+J.L (tx.high l.u l.u)
+    unfold tx.value
+    linarith [integrals.1 l.u nu,integrals.1 l.v nv,integrals.2.1 l.u l.u nu (by linarith),integrals.2.2 l.u nu]
+  rw [e];exact local l.u nu (by linarith) (tx.peel p r b c fb fc _ _ nu nv)

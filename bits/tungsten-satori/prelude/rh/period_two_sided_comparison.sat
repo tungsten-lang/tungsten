@@ -1,0 +1,36 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Match both orientations to pw.face. The comparison used to
+-- remove a layer is the same theorem as the cutoff comparison.
+import rh.period_orthogonal_contact
+
+-> ms.regular (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α) : Prop :=
+  ms.geometry D p g P ∧ ms.exchange D p g P ∧ ms.refines P
+
++ ms.flip.twice (P : PeriodPair α) : ms.flip (ms.flip P)=P
+  cases P with q;unfold ms.flip;simp
+  have e : (fun V a b => q V a b)=q := by funext V;funext a;funext b;rfl
+  rw [e]
+
++ ms.face (D : GaussianDigits α) (p g : ℕ) (hp : 0<p) (fr : bp.frame D p)
+    (P : PeriodPair α) (a : ms.regular D p g P) (b : ms.regular D p g (ms.flip P))
+    (py : ms.pythagoras D p g P) (V : FiniteDraw (ℕ → GaussInt)) (r : ℕ)
+    (u : gi.uniform V (p^(r+r)) g) :
+    pw.face D p r (ms.first P V) (ms.first (ms.flip P) V) (P.point V)
+  refine ⟨by intro z hz;rfl,?_,?_,?_⟩
+  · intro y z t hy hz ht
+    have obs := ms.site.here D (ms.flip P) V 0 r pw.blank y (pw.blank.ok 0) hy
+    exact ms.pairing_mono D p g hp (ms.flip P) fr b.1 b.2.1 b.2.2 V r r u t t z ht ht hz (pw.le.self t) _ obs
+  · exact ms.central_pair D p g hp P fr a.1 py V r u
+  intro y d hy hd
+  exact ms.join D p g P a.1 V r (gi.uniform.truncate V p r (r+r) g hp (by omega) u) y hy d hd
+
++ ms.together (D : GaussianDigits α) (p g : ℕ) (hp : 0<p) (fr : bp.frame D p)
+    (P : PeriodPair α) (a : ms.regular D p g P) (b : ms.regular D p g (ms.flip P))
+    (py : ms.pythagoras D p g P) (V : FiniteDraw (ℕ → GaussInt)) (r : ℕ)
+    (u : gi.uniform V (p^(r+r)) g) :
+    pw.together D p r (ms.first P V) (ms.first (ms.flip P) V)
+  have l := ms.face D p g hp fr P a b py V r u
+  have z : ms.regular D p g (ms.flip (ms.flip P)) := by rw [ms.flip.twice];exact a
+  have w := ms.face D p g hp fr (ms.flip P) b z (ms.pythagoras.flip D p g P py) V r u
+  rw [ms.flip.twice] at w
+  exact ⟨P.point V,l,w⟩

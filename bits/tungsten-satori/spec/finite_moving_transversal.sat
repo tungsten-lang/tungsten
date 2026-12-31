@@ -1,4 +1,4 @@
-import modular.finite_moving_transversal
+import frames.finite_moving_transversal
 
 #axioms finlim.vector.residue
 #axioms finlim.table.residue

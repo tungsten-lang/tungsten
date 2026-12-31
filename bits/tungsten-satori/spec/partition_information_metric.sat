@@ -1,4 +1,4 @@
-import modular.partition_information_metric
+import rh.partition_information_metric
 
 #axioms ix.mod.rel
 #axioms ix.mod.norm

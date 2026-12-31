@@ -1,4 +1,4 @@
-import modular.grid_difference_tight
+import frames.grid_difference_tight
 
 #axioms cfam_abs.tight.approx
 #axioms amp.lift_single

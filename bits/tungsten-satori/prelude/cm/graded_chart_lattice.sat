@@ -1,0 +1,41 @@
+-- Keep the actual column families when passing to a subspace and
+-- its orthogonal complement. Only the second family needs a shift.
+import cm.graded_chart_split
+import cm.graded_chart_replacement
+
+-> cuwa.chart_lattice (d N L n b k h : ℕ) (A U V : ℕ → ℕ → ℂ)
+    (J : (ℂ → ℝ) → ℕ → ℕ → ℂ) (t : ℝ) : Prop :=
+  let E := cm_field d N in
+  ∃ B x, fher.frame E h h B ∧ clmn.frame_index E h B x ∧
+    cuwa.chart_lifts E n b k h A U J (frame_ring.prod h (fun _ => V) B) ∧
+    cuwa.link_disc_sq N (zmod.is_unit N) (cm_gal_aut d N) L b h U V x=t
+
+-> cuwa.shifted_lattice (d N L n b k p q : ℕ) (A U V W : ℕ → ℕ → ℂ)
+    (J : (ℂ → ℝ) → ℕ → ℕ → ℂ) (t : ℝ) : Prop :=
+  let E := cm_field d N in
+  ∃ C Z y, fher.frame E q q C ∧ fher.rep E p q Z ∧ clmn.frame_index E q C y ∧
+    cuwa.chart_lifts E n b k q A U J (cuwa.shifted_cols p q V W Z C) ∧
+    cuwa.link_disc_sq N (zmod.is_unit N) (cm_gal_aut d N) L b q U W y=t
+
++ cuwa.chart_lattice.split (d N L n b k p q : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (A U V W : ℕ → ℕ → ℂ) (J : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (u : fgl.isometry (cm_field d N) (b+1) (cuwa.middle_metric b (complex.of_real (L:ℝ))) U)
+    (orth : ∀ i<p, ∀ j<q, cmat.cross_gram (b+1) (cuwa.middle_metric b (complex.of_real (L:ℝ))) V W i j=complex.zero)
+    (t : ℝ) (lat : cuwa.chart_lattice d N L n b k (p+q) A U (cmat.from_cols p V W) J t) :
+    ∃ r s, cuwa.chart_lattice d N L n b k p A U V J r ∧
+      cuwa.shifted_lattice d N L n b k p q A U V W J s ∧ r*s=t
+  obtain ⟨B,a,f,idx,lifts,e⟩ := lat
+  obtain ⟨H,C,Z,x,y,h,c,z,ix,iy,left,right,disc⟩ := cuwa.chart_lifts.split d N L n b k p q ok F A U V W J B u orth lifts f a idx
+  rw [e] at disc
+  exact ⟨cuwa.link_disc_sq N (zmod.is_unit N) (cm_gal_aut d N) L b p U V x,cuwa.link_disc_sq N (zmod.is_unit N) (cm_gal_aut d N) L b q U W y,⟨H,x,h,ix,left,by rfl⟩,⟨C,Z,y,c,z,iy,right,by rfl⟩,disc⟩
++ cuwa.chart_lattice.basis (N0 d s L n b k : ℕ) (par : cm_params N0 d) (A U W : ℕ → ℕ → ℂ)
+    (J : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (u : fgl.isometry (cm_field d (cm_N1 N0 s)) (b+1) (cuwa.middle_metric b (complex.of_real (L:ℝ))) U)
+    (reg : cmat.gl_over (cm_field d (cm_N1 N0 s)) (b+1) W) (t : ℝ)
+    (lat : cuwa.chart_lattice d (cm_N1 N0 s) L n b k (b+1) A U cmat.id J t) :
+    cuwa.chart_lattice d (cm_N1 N0 s) L n b k (b+1) A U W J t
+  obtain ⟨B,x,f,ix,a,e⟩ := lat
+  have eq : ∀ i<b+1, ∀ j<b+1, W i j=cmat.mul (b+1) cmat.id W i j
+    intro i hi j hj; exact (cmat.mul_id_left (b+1) W i j hi).symm
+  obtain ⟨C,y,g,iy,r,vol⟩ := cuwa.chart_lifts.replace N0 d s L n b k (b+1) par A U cmat.id W W J B u reg eq f x ix a
+  refine ⟨C,y,g,iy,r,?_⟩; rw [vol,e]

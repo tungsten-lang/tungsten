@@ -1,4 +1,4 @@
-import modular.scalar_strip_weights
+import rh.scalar_strip_weights
 
 #axioms wx.read
 #axioms wx.length

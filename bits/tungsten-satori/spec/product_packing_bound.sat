@@ -1,4 +1,4 @@
-import modular.product_packing_bound
+import cm.product_packing_bound
 
 #axioms packing.product_pos
 #axioms packing.product_bound

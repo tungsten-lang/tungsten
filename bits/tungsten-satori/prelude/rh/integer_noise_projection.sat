@@ -1,0 +1,22 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Identify the lift of the noisy centre for the product used
+-- in the induction. The pairing at f is tight by cancellation.
+import rh.cone_projection_translation
+import rh.gaussian_information_normalization
+
++ hn.centre (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β)
+    (A : α → β) (O : β → Prop) (H : ResidueCone γ) (J : α → γ)
+    (fr : ix.frame D Z p K A O) (h : nf.space H) (j : nf.embedding D H J) (sc : ix.scale D H J)
+    (V : FiniteDraw ℤ) (q : ℕ) (v : 0<V.size) (hq : 0<q)
+    (W : FiniteDraw GaussInt) (eq : W=bx.sample V q)
+    (x : α) (u : γ) (near : nf.nearest H J x u) (c : ix.centered D Z K A O H J V x u) :
+    nf.nearest H J (D.space.join x (bx.f Z W q)) (H.join u (J (bx.f Z W q)))
+  obtain ⟨o,l,r⟩ := ix.full_opp D Z p K A O fr V q v hq W eq
+  have grid := ix.blocks V.size q _ hq (ix.singleton V.size v)
+  have flat := ix.first _ _ _ (ix.transpose _ _ _ grid)
+  have e : (bx.sample V q).size=V.size*q^4*q^6 := by rfl
+  rw [←e,←eq] at flat
+  have a : 0≤H.inner u (J (bx.f Z W q)) := c.1 _ _ flat
+  have b : 0≤D.inner x (bx.f Z W q) := ix.nonneg D Z H J x u j near c.1 _ _ flat
+  have z := ix.inverse D p K A fr.1 fr.2.2.1 fr.2.2.2.1 x (bx.f Z W q) (ix.all Z V) o r b (c.2 o l)
+  exact hn.shift D H J fr.1.2.1 fr.1.2.2.1 fr.1.2.2.2.1 h j sc x _ u near (by linarith [z.1])

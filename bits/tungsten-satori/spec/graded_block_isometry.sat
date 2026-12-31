@@ -1,4 +1,4 @@
-import modular.graded_block_isometry
+import cm.graded_block_isometry
 
 #axioms cuwa.string_block.below
 #axioms cuwa.string_block.orthogonal

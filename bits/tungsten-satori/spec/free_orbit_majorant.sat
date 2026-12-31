@@ -1,4 +1,4 @@
-import modular.free_orbit_majorant
+import frames.free_orbit_majorant
 
 #axioms cfam_abs.pair_majorant
 #axioms amp.term_orbit.free_endpoints

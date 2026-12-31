@@ -1,4 +1,4 @@
-import modular.factorial_prime_cutoff
+import rh.factorial_prime_cutoff
 
 #axioms pcount.principal.valid
 #axioms pcount.principal.trivial

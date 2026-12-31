@@ -1,4 +1,4 @@
-import modular.synthesis_input_duality
+import frames.synthesis_input_duality
 
 #axioms amp.grid_response.pair
 #axioms amp.grid_response.square

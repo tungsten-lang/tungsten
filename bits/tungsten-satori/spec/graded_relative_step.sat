@@ -1,4 +1,4 @@
-import modular.graded_relative_step
+import frames.graded_relative_step
 
 #axioms cuwa.reduced.relative_step
 #axioms cuwa.slice.place

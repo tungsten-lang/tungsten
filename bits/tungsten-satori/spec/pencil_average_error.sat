@@ -1,4 +1,4 @@
-import modular.pencil_average_error
+import rh.pencil_average_error
 
 #axioms nz.gap
 #axioms nz.near

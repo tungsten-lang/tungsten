@@ -1,4 +1,4 @@
-import modular.period_chart_opposite
+import rh.period_chart_opposite
 
 #axioms sx.supported
 #axioms sx.full

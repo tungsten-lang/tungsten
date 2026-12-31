@@ -1,4 +1,4 @@
-import modular.graded_middle_columns
+import frames.graded_middle_columns
 
 #axioms fher.frame.pick_columns
 #axioms cuwa.middle_columns.frame

@@ -1,4 +1,4 @@
-import modular.taylor_projection_power
+import rh.taylor_projection_power
 
 #axioms tz.idempotent
 #axioms tz.next_digit

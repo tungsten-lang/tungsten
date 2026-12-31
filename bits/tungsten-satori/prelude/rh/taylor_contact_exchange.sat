@@ -1,0 +1,201 @@
+-- Satori adaptation via abc-lean, 6b1a33c1a32933e35fb9584b09ac00f74f4eea16. See NOTICE and LICENSE.
+import rh.taylor_contact_zero
+
++ ad.exchange (E : SectionFamily τ η) (m : hz.modular E) (x y : τ) : E.cap x y=E.cap y x
+  have l := m.1.2.2.2.2 x y
+  have r := m.1.2.2.2.2 y x
+  have a := r.2.2 _ l.2.1 l.1
+  have b := l.2.2 _ r.2.1 r.1
+  exact (m.1.2.2.2.1 _ _ a).2 (by linarith [hz.mono E m _ _ a,hz.mono E m _ _ b])
+
++ ad.meet (E : SectionFamily τ η) (m : hz.modular E) (x y : τ) (a : E.le x y) : E.cap x y=x
+  have l := m.1.2.2.2.2 x y
+  have k := l.2.2 x (m.1.1 x) a
+  exact (m.1.2.2.2.1 _ _ l.1).2 (by linarith [hz.mono E m _ _ l.1,hz.mono E m _ _ k])
+
++ ad.modular (E : SectionFamily τ η) (m : hz.modular E) (x y z w : τ)
+    (u : E.le x y) (v : E.le z w) :
+    E.rank (E.cap y z)-E.rank (E.cap x z)≤E.rank (E.cap y w)-E.rank (E.cap x w)
+  have a := ad.cap_le E m y z y w (m.1.1 y) v
+  have b := ad.cap_le E m x w y w u (m.1.1 w)
+  have h := hz.upper E m _ _ _ a b
+  have t := m.1.2.2.2.2 (E.cap y z) (E.cap x w)
+  have k : E.le (E.cap (E.cap y z) (E.cap x w)) (E.cap x z)
+    exact (m.1.2.2.2.2 x z).2.2 _ (m.1.2.1 _ _ _ t.2.1 (m.1.2.2.2.2 x w).1) (m.1.2.1 _ _ _ t.1 (m.1.2.2.2.2 y z).2.1)
+  unfold hz.gap at h;linarith [hz.mono E m _ _ k]
+
+-> ad.matrix (E : SectionFamily τ η) (W V : WeightedSteps τ) (f : τ → ℝ) (i j : ℕ) : ℝ :=
+  f (E.cap (W.A i) (V.A j))
+
++ ad.reversal (E : SectionFamily τ η) (m : hz.modular E) (W V : WeightedSteps τ) (f : τ → ℝ) :
+    ad.flip (ad.matrix E W V f)=ad.matrix E V W f
+  funext i;funext j;unfold ad.flip ad.matrix;rw [ad.exchange E m]
+
++ ad.end_row (P : JetGeometry σ η) (E : SectionFamily τ η) (m : hz.modular E)
+    (W V : WeightedSteps τ) (w : jz.steps P E W) (f : τ → ℝ) :
+    ad.matrix E W V f W.n=(fun i => f (V.A i))
+  funext i;unfold ad.matrix;rw [w.1.2.2 W.n (by omega),ad.exchange E m,ad.meet E m (V.A i) E.top (m.1.2.2.1 (V.A i))]
+
++ ad.difference (P : JetGeometry σ η) (E : SectionFamily τ η) (m : hz.modular E)
+    (W V : WeightedSteps τ) (w : jz.steps P E W) (v : jz.steps P E V) (f : τ → ℝ) :
+    ad.total (ad.matrix E W V f) W.n V.n (fun i j => ad.level W i-ad.level V j)=
+      jz.eval E W f-jz.eval E V f
+  rw [ad.linear _ _ _ (ad.level W) (ad.level V),ad.reversal E m,ad.end_row P E m V W v,
+    ad.end_row P E m W V w,ad.eval P E W w f,ad.eval P E V v f]
+
++ ad.rank (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E) (x : τ) :
+    0≤E.rank x
+  have h := ez.exact P b.1 0 _ (b.2.2.2.2.1 x) (ez.sec_sat P E b x 0) 0
+  have g := ez.less P E b x 0
+  unfold ez.dims at g;rw [zero_add.nat] at h;rw [h] at g
+  have t := b.1.1.2.1
+  unfold dz.image at g;linarith [t.1 _ _ (t.2.1 (E.sec x (0+1)) (ez.O P 0 1 (0+1))).1]
+
++ ad.positive (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E) (m : hz.modular E)
+    (W V : WeightedSteps τ) (w : jz.steps P E W) (v : jz.steps P E V) (i j : ℕ) :
+    0≤ad.cell (ad.matrix E W V E.rank) i j
+  unfold ad.cell ad.delta ad.matrix
+  by_cases a : i=0
+  · rw [if_pos a]
+    by_cases c : j=0
+    · rw [if_pos c];exact ad.rank P E b _
+    rw [if_neg c]
+    linarith [hz.mono E m _ _ (ad.cap_le E m _ _ _ _ (m.1.1 (W.A 0)) (v.1.2.1 (j-1) j (by omega)))]
+  rw [if_neg a]
+  by_cases c : j=0
+  · rw [if_pos c,if_pos c]
+    linarith [hz.mono E m _ _ (ad.cap_le E m _ _ _ _ (w.1.2.1 (i-1) i (by omega)) (m.1.1 (V.A 0)))]
+  rw [if_neg c,if_neg c]
+  linarith [ad.modular E m _ _ _ _ (w.1.2.1 (i-1) i (by omega)) (v.1.2.1 (j-1) j (by omega))]
+
++ ad.transform (X : ℕ → ℕ → ℝ) (m : ℕ) (b : ℕ → ℝ) (i : ℕ) :
+    ad.delta (fun k => ∑ j<m+1, ad.delta (X k) j*b j) i=(∑ j<m+1, ad.cell X i j*b j)
+  by_cases a : i=0
+  · rw [a];simp only [ad.cell,ad.start]
+  have t : ∀ g, ad.delta g i=g i-g (i-1) := by intro g;unfold ad.delta;rw [if_neg a]
+  rw [t,←sum_sub.real];apply sum_below.congr;intro j hj;unfold ad.cell;rw [t];ring
+
++ ad.product (P : JetGeometry σ η) (E : SectionFamily τ η) (m : hz.modular E) (W V : WeightedSteps τ)
+    (w : jz.steps P E W) (v : jz.steps P E V) :
+    ad.total (ad.matrix E W V E.rank) W.n V.n (fun i j => ad.level W i*ad.level V j)=
+      jz.eval E W (jz.inner E V)
+  have q : ∀ x, (∑ j<V.n+1, ad.delta (fun k => E.rank (E.cap x (V.A k))) j*ad.level V j)=jz.inner E V x
+    intro x;rw [ad.integrate,v.1.2.2 V.n (by omega)]
+    have l : E.cap x E.top=x := ad.meet E m x E.top (m.1.2.2.1 x)
+    have e : ad.level V V.n=V.t := by unfold ad.level;ring
+    rw [l,e];rfl
+  have h : (fun i => jz.inner E V (W.A i))=
+      (fun i => ∑ j<V.n+1, ad.delta (ad.matrix E W V E.rank i) j*ad.level V j)
+    funext i;exact (q (W.A i)).symm
+  rw [←ad.eval P E W w (jz.inner E V),h]
+  unfold ad.total;apply sum_below.congr;intro i hi
+  rw [ad.transform _ _ (ad.level V),←sum_mul_const.real]
+  apply sum_below.congr;intro j hj;ring
+
++ ad.diagonal (P : JetGeometry σ η) (E : SectionFamily τ η) (m : hz.modular E)
+    (W : WeightedSteps τ) (w : jz.steps P E W) (i j : ℕ) (h : i<j) :
+    ad.cell (ad.matrix E W W E.rank) i j=0
+  have e : ∀ k, k≤i → ad.delta (ad.matrix E W W E.rank k) j=0
+    intro k t;unfold ad.delta ad.matrix
+    rw [if_neg (by omega),ad.meet E m _ _ (w.1.2.1 k j (by omega)),ad.meet E m _ _ (w.1.2.1 k (j-1) (by omega))];ring
+  unfold ad.cell;rw [ad.zero _ i 0 e];by_cases a : i=0
+  · rw [if_pos a]
+  rw [if_neg a]
+
++ ad.energy (P : JetGeometry σ η) (E : SectionFamily τ η) (m : hz.modular E)
+    (W : WeightedSteps τ) (w : jz.steps P E W) :
+    (∑ i<W.n+1, ad.delta (fun k => E.rank (W.A k)) i*(ad.level W i)^2)=jz.self E W
+  have e := ad.left (ad.matrix E W W E.rank) W.n W.n (fun i => (ad.level W i)^2)
+  rw [ad.reversal E m,ad.end_row P E m W W w] at e
+  unfold jz.self;rw [←e,←ad.product P E m W W w w];unfold ad.total
+  apply sum_below.congr;intro i hi;apply sum_below.congr;intro j hj
+  by_cases a : i<j
+  · rw [ad.diagonal P E m W w i j a];ring
+  by_cases b : j<i
+  · have l : ad.cell (ad.matrix E W W E.rank) i j=0
+      rw [ad.swap,ad.reversal E m];exact ad.diagonal P E m W w j i b
+    rw [l];ring
+  have z : i=j := by omega
+  rw [z];ring
+
++ ad.distance (P : JetGeometry σ η) (E : SectionFamily τ η) (m : hz.modular E)
+    (W V : WeightedSteps τ) (w : jz.steps P E W) (v : jz.steps P E V) :
+    ad.total (ad.matrix E W V E.rank) W.n V.n (fun i j => (ad.level W i-ad.level V j)^2)=
+      jz.self E W+jz.self E V-2*jz.eval E W (jz.inner E V)
+  set X := ad.matrix E W V E.rank with ex
+  have l : ad.total X W.n V.n (fun i j => (ad.level W i)^2)=jz.self E W
+    rw [ex,ad.left _ _ _ (fun i => (ad.level W i)^2),ad.reversal E m,ad.end_row P E m V W v,ad.energy P E m W w]
+  have r : ad.total X W.n V.n (fun i j => (ad.level V j)^2)=jz.self E V
+    rw [ex,ad.right _ _ _ (fun i => (ad.level V i)^2),ad.end_row P E m W V w,ad.energy P E m V v]
+  have h : ad.total X W.n V.n (fun i j => ad.level W i*ad.level V j)=jz.eval E W (jz.inner E V)
+    rw [ex];exact ad.product P E m W V w v
+  rw [←l,←r,←h,←ad.plus,←ad.multiply,←ad.minus]
+  apply ad.identity;intro i j;ring
+
+-> ad.control (P : JetGeometry σ η) (E : SectionFamily τ η) (f : τ → ℝ) (r : ℝ) : Prop :=
+  (∀ x, ez.finite P E x → -(r*E.rank x)≤f x ∧ f x≤r*E.rank x) ∧
+  ∀ x y, ez.finite P E x → ez.finite P E y → E.le x y →
+    -(r*(E.rank y-E.rank x))≤f y-f x ∧ f y-f x≤r*(E.rank y-E.rank x)
+
++ ad.entries (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E) (m : hz.modular E)
+    (W V : WeightedSteps τ) (w : jz.steps P E W) (v : jz.steps P E V) (f : τ → ℝ)
+    (r : ℝ) (h : ad.control P E f r) (i j : ℕ) :
+    -(r*ad.delta (ad.matrix E W V E.rank i) j)≤ad.delta (ad.matrix E W V f i) j ∧
+      ad.delta (ad.matrix E W V f i) j≤r*ad.delta (ad.matrix E W V E.rank i) j
+  have g : ∀ k, ez.finite P E (E.cap (W.A i) (V.A k)) := by intro k;exact kz.finite P E b m _ _ (w.1.1 i) (v.1.1 k)
+  by_cases a : j=0
+  · rw [a,ad.start,ad.start];exact h.1 _ (g 0)
+  simp only [ad.delta,if_neg a]
+  exact h.2 _ _ (g (j-1)) (g j) (ad.cap_le E m _ _ _ _ (m.1.1 (W.A i)) (v.1.2.1 (j-1) j (by omega)))
+
++ ad.estimate (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E) (m : hz.modular E)
+    (W V : WeightedSteps τ) (w : jz.steps P E W) (v : jz.steps P E V) (f : τ → ℝ)
+    (r : ℝ) (h : ad.control P E f r) (e : ℝ) (he : 0<e) :
+    e*(jz.eval E W f-jz.eval E V f)≤
+      e^2*r^2*E.rank E.top+(jz.self E W+jz.self E V-2*jz.eval E W (jz.inner E V))
+  have bound := ad.bound (ad.matrix E W V f) (ad.matrix E W V E.rank) W.n V.n (ad.level W) (ad.level V) r e he
+    (ad.positive P E b m W V w v) (ad.decrease P E W w) (ad.decrease P E V v)
+    (by intro i j;exact (ad.entries P E b m W V w v f r h i j).2)
+    (by rw [ad.reversal E m,ad.reversal E m];intro j i;exact (ad.entries P E b m V W v w f r h j i).1)
+  have mass : ad.matrix E W V E.rank W.n V.n=E.rank E.top
+    rw [ad.end_row P E m W V w E.rank,v.1.2.2 V.n (by omega)]
+  rw [ad.difference P E m W V w v f,ad.distance P E m W V w v,mass] at bound
+  exact bound
+
++ ad.norm (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (m : hz.modular E) (W : WeightedSteps τ) (w : jz.steps P E W)
+    (f : τ → ℝ) (R : ℝ) (h : ad.control P E f R) :
+    -(R^2*E.rank E.top+jz.self E W)≤jz.eval E W f ∧
+      jz.eval E W f≤R^2*E.rank E.top+jz.self E W
+  set Z := mz.bit E 2 (fun _ => False) 0 with ez
+  have z : jz.steps P E Z := by rw [ez];exact mz.bits P E r b 2 (fun _ => False) 0
+  have lo := ad.estimate P E b.1 m Z W z w f R h 1 (by linarith)
+  have hi := ad.estimate P E b.1 m W Z w z f R h 1 (by linarith)
+  have zero : ∀ g, jz.eval E Z g=0
+    intro g;rw [ez];simp [jz.eval,mz.bit,sum_below_zero]
+  have inner : jz.eval E W (jz.inner E Z)=0
+    have q : ∀ x, jz.inner E Z x=0
+      intro x;rw [ez];simp [jz.inner,mz.bit,sum_below_zero]
+    unfold jz.eval;rw [q];simp only [q,mul_zero.real,sum_const.real];ring
+  have n : jz.self E Z=0 := zero (jz.inner E Z)
+  rw [zero,zero,n] at lo
+  rw [zero,inner,n] at hi
+  constructor <;> linarith
+
++ ad.vanish (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (m : hz.modular E) (W : WeightedSteps τ) (w : jz.steps P E W)
+    (f : τ → ℝ) (R : ℝ) (h : ad.control P E f R) (bad : ¬0<E.rank E.top) :
+    jz.eval E W f=0
+  have z : ∀ x, ez.finite P E x → f x=0
+    intro x l
+    have q : E.rank x=0 := by linarith [ad.rank P E b x,hz.mono E m x E.top (m.1.2.2.1 x)]
+    have g := h.1 x l;rw [q] at g;linarith [g.1,g.2]
+  have fin := w.1.1 W.n;rw [w.1.2.2 W.n (by omega)] at fin
+  unfold jz.eval;rw [z E.top fin,sum_below.eq_zero.real _ _ (by intro i hi;rw [z _ (w.1.1 i)];ring)];ring
+
+-> ad.reading (E : SectionFamily τ η) (Y : ℕ → WeightedSteps τ) (f : ℕ → τ → ℝ) (k : ℕ) : ℝ :=
+  jz.eval E (Y k) (f k)
+
+-> ad.law (P : JetGeometry σ η) (E : SectionFamily τ η) (p d : ℕ)
+    (f : ℕ → τ → ℝ) (B : ℝ) : Prop :=
+  ∀ k, d≤k → ad.control P E (f k) (jz.scale p k*B)

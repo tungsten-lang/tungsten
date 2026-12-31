@@ -1,4 +1,4 @@
-import modular.gaussian_residue_average
+import rh.gaussian_residue_average
 
 #axioms bp.kernel.mid
 #axioms bp.two_places

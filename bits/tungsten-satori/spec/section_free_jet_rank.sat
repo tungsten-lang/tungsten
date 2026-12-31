@@ -1,4 +1,4 @@
-import modular.section_free_jet_rank
+import rh.section_free_jet_rank
 
 #axioms cz.full
 #axioms cz.trivial

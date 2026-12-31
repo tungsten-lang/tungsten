@@ -1,4 +1,4 @@
-import modular.compact_splitting_identity
+import cm.compact_splitting_identity
 
 #axioms cmat.block.of_compact
 #axioms cmat.orbit_value.block

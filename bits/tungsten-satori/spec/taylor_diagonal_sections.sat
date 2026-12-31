@@ -1,4 +1,4 @@
-import modular.taylor_diagonal_sections
+import rh.taylor_diagonal_sections
 
 #axioms sz.base_section
 #axioms sz.top_section

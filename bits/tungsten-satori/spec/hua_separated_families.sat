@@ -1,4 +1,4 @@
-import modular.hua_separated_families
+import frames.hua_separated_families
 
 #axioms hua.average.family
 #axioms hua.grouped.sum

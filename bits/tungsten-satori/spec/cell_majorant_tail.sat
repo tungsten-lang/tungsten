@@ -1,4 +1,4 @@
-import modular.cell_majorant_tail
+import frames.cell_majorant_tail
 
 #axioms l2.energy.component
 #axioms amp.cell_majorant.tail

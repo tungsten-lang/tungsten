@@ -1,0 +1,81 @@
+-- Left translation by matrices preserving an arbitrary metric.
+-- No Euclidean radius invariance is used.
+import frames.archimedean_window_isometries
+import frames.bounded_arch_translation
+import cm.bessel_frame_group
+import cm.bessel_matrix_inverse
+import cm.cm_split_pairing
+import analysis.family_sum
+
++ fgl.arch.turn.metric (N n : ℕ)
+    (ρ : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ) (pr : fgl.arch.projection N n ρ)
+    (H : ℕ → ℕ → ℂ) (C : (ℕ → ℕ → ℕ → ℂ) → Prop)
+    (dom : ∀ X, C X ↔ (∀ i<euler_totient N, cmat.is_unitary n H (X i)) ∧ ρ X=X)
+    (A : ℕ → ℕ → ℕ → ℂ) (unit : ∀ i<euler_totient N, cmat.is_unitary n H (A i)) :
+    ∀ X, C X → C (fgl.arch.turn n ρ A X)
+  intro X cx; apply (dom _).mpr; constructor
+  · intro i hi; unfold fgl.arch.turn
+    exact unitary.representative n H _ _ (pr.entry (fun j => cmat.mul n (A j) (X j)) i hi) (unitary.mul_mem n H (A i) (X i) (unit i hi) (((dom X).mp cx).1 i hi))
+  unfold fgl.arch.turn; apply pr.unique; intro i hi; exact pr.entry _ i hi
+
++ fgl.arch.turn.metric_isometry (N n : ℕ)
+    (ρ : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ) (pr : fgl.arch.projection N n ρ)
+    (H : ℕ → ℕ → ℂ) (C : (ℕ → ℕ → ℕ → ℂ) → Prop)
+    (dom : ∀ X, C X ↔ (∀ i<euler_totient N, cmat.is_unitary n H (X i)) ∧ ρ X=X)
+    (A : ℕ → ℕ → ℕ → ℂ) (unit : ∀ i<euler_totient N, cmat.is_unitary n H (A i))
+    (reg : ∀ i<euler_totient N, cmat.det n (A i)≠complex.zero) (Z : ℕ → ℕ → (ℕ → ℕ → ℂ) → Prop) :
+    packing.isometry C (fgl.arch.nearby N n Z) (fgl.arch.turn n ρ A) (fgl.arch.turn n ρ (fun i => cmat.inv n (A i)))
+  set B := fun i => cmat.inv n (A i) with hB
+  have u : ∀ i<euler_totient N, cmat.is_unitary n H (B i)
+    intro i hi; rw [hB]; exact unitary.inverse_mem n H (A i) (reg i hi) (unit i hi)
+  have l : ∀ i<euler_totient N, cmat.eq_on n (cmat.mul n (B i) (A i)) cmat.id
+    intro i hi; rw [hB]; exact cmat.inv_mul_eq_id n (A i) (reg i hi)
+  have r : ∀ i<euler_totient N, cmat.eq_on n (cmat.mul n (A i) (B i)) cmat.id
+    intro i hi; rw [hB]; exact cmat.mul_inv_eq_id n (A i) (reg i hi)
+  refine ⟨fgl.arch.turn.metric N n ρ pr H C dom A unit,fgl.arch.turn.metric N n ρ pr H C dom B u,?_,?_,?_,?_⟩
+  · intro X h; exact fgl.arch.turn.back N n ρ pr A B l X (((dom X).mp h).2)
+  · intro X h; exact fgl.arch.turn.back N n ρ pr B A r X (((dom X).mp h).2)
+  · intro t X Y x y h; exact fgl.arch.turn.reflect N n ρ pr A B l Z t X Y (((dom X).mp x).2) (((dom Y).mp y).2) h
+  intro t X Y x y h; exact fgl.arch.turn.reflect N n ρ pr B A r Z t X Y (((dom X).mp x).2) (((dom Y).mp y).2) h
+
++ fgl.arch.turn.enlarge_grid (N n : ℕ)
+    (ρ : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ) (pr : fgl.arch.projection N n ρ)
+    (r s : ℕ) (A : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (reg : ∀ u<r, ∀ t<s, ∀ i<euler_totient N, cmat.det n (A u t i)≠complex.zero) (K : ℝ) :
+    ∃ L, K≤L ∧ ∀ u<r, ∀ t<s, ∀ X, fgl.bounded_sample N n K X →
+      fgl.bounded_sample N n L (fgl.arch.turn n ρ (A u t) X)
+  obtain ⟨M,m,b⟩ := cuwa.fin_bound3 r s (euler_totient N) (fun u t i => cmat.radius n (A u t i)+cmat.radius n (cmat.inv n (A u t i)))
+  refine ⟨max K (M*K),le_max_left.real _ _,?_⟩
+  intro u hu t ht Y hy
+  apply fgl.bounded_sample.enlarge N n (M*K) (max K (M*K)) (le_max_right.real K (M*K))
+  intro i hi
+  have h := b u hu t ht i hi
+  have l := cmat.radius.nn n (A u t i)
+  have z := cmat.radius.nn n (cmat.inv n (A u t i))
+  obtain ⟨dy,y,w⟩ := hy i hi
+  have act := pr.entry (fun j => cmat.mul n (A u t j) (Y j)) i hi
+  unfold fgl.arch.turn
+  exact cmat.radius.bounded_left n (A u t i) (Y i) _ (reg u hu t ht i hi) dy act K M y w (by linarith) (by linarith)
+
++ fgl.arch.turn.inverse_grid (N n : ℕ)
+    (ρ : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ) (pr : fgl.arch.projection N n ρ)
+    (r s : ℕ) (A : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ)
+    (reg : ∀ u<r, ∀ t<s, ∀ i<euler_totient N, cmat.det n (A u t i)≠complex.zero) (K : ℝ) :
+    ∃ L, K≤L ∧ ∀ u<r, ∀ t<s, ∀ X, fgl.bounded_sample N n K X →
+      fgl.bounded_sample N n L (fgl.arch.turn n ρ (fun j => cmat.inv n (A u t j)) X)
+  have d : ∀ u<r, ∀ t<s, ∀ i<euler_totient N, cmat.det n (cmat.inv n (A u t i))≠complex.zero
+    intro u hu t ht i hi
+    exact cmat.det_of_inverse_product n (cmat.inv n (A u t i)) (A u t i) (cmat.inv_mul_eq_id n (A u t i) (reg u hu t ht i hi))
+  exact fgl.arch.turn.enlarge_grid N n ρ pr r s (fun u t i => cmat.inv n (A u t i)) d K
+
++ cfam_list.inverse_pair (G : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp G one mul inv) (r : ℕ) (X : ℕ → α) (p : cfam_list G r X) :
+    cfam_list G r (fun i => inv (X i)) ∧
+      ∀ x, cfs.mem r X x → cfs.mem r (fun i => inv (inv (X i))) x
+  have e : ∀ i<r, inv (inv (X i))=X i
+    intro i hi; exact cspa.inv_inv _ _ _ _ g _ (p.1 i hi)
+  refine ⟨⟨?_,?_⟩,?_⟩
+  · intro i hi; exact g.inv_in _ (p.1 i hi)
+  · intro i hi j hj ne h; apply p.2 i hi j hj ne; rw [←e i hi,h,e j hj]
+  intro x hit; obtain ⟨i,hi,h⟩ := hit
+  exact ⟨i,hi,by rw [e i hi,h]⟩

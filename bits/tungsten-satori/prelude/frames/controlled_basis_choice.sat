@@ -1,0 +1,35 @@
+-- Retain the defining equations, and compare size against every
+-- admissible completion. A near minimum works without compactness.
+import cm.orbit_radius_choice
+import cm.basis_radius_control
+
+-> bframe.size (n d : ℕ) (U : ℕ → ℕ → ℂ) : ℝ :=
+  let W := cmat.block_diag d cmat.id U in
+  1+cmat.radius n W+cmat.radius n (cmat.inv n W)
+
++ bframe.size.low (n d : ℕ) (U : ℕ → ℕ → ℂ) :
+    1≤bframe.size n d U
+  unfold bframe.size
+  linarith [cmat.radius.nn n (cmat.block_diag d cmat.id U),cmat.radius.nn n (cmat.inv n (cmat.block_diag d cmat.id U))]
+
+-> bframe.select (n d : ℕ) (C : (ℕ → ℕ → ℂ) → Prop) : ℕ → ℕ → ℂ :=
+  choice (fun U => C U ∧ ∀ V, C V → bframe.size n d U/2≤bframe.size n d V)
+
++ bframe.select.spec (n d : ℕ) (C : (ℕ → ℕ → ℂ) → Prop) (ex : ∃ U, C U) :
+    C (bframe.select n d C) ∧ ∀ V, C V → bframe.size n d (bframe.select n d C)/2≤bframe.size n d V
+  obtain ⟨A,a⟩ := ex
+  have e := packing.near_min C (bframe.size n d) A a (by intro U u; exact bframe.size.low n d U)
+  unfold bframe.select; exact choice.spec _ e
+
++ bframe.select.control (n d : ℕ) (C : (ℕ → ℕ → ℂ) → Prop) (V : ℕ → ℕ → ℂ) (mem : C V)
+    (B : ℝ) (bound : bframe.size n d V≤B) :
+    let W := cmat.block_diag d cmat.id (bframe.select n d C) in
+    cmat.radius n W≤2*B ∧ cmat.radius n (cmat.inv n W)≤2*B ∧ bframe.distortion n W≤4*(B^2)
+  have e := (bframe.select.spec n d C ⟨V,mem⟩).2 V mem
+  have t : bframe.size n d (bframe.select n d C)≤2*B := by linarith
+  unfold bframe.size at t
+  set W := cmat.block_diag d cmat.id (bframe.select n d C) with hW
+  have l := cmat.radius.nn n W; have r := cmat.radius.nn n (cmat.inv n W)
+  have a : cmat.radius n W≤2*B := by linarith
+  have b : cmat.radius n (cmat.inv n W)≤2*B := by linarith
+  refine ⟨a,b,?_⟩; unfold bframe.distortion; nlinarith

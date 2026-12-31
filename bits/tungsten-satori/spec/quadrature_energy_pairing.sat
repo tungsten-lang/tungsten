@@ -1,4 +1,4 @@
-import modular.quadrature_energy_pairing
+import frames.quadrature_energy_pairing
 
 #axioms amp.moment.pairing
 #axioms amp.moment.change_scalar

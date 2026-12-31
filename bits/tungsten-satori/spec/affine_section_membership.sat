@@ -1,4 +1,4 @@
-import modular.affine_section_membership
+import rh.affine_section_membership
 
 #axioms ez.membership
 #axioms ez.original

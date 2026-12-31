@@ -1,4 +1,4 @@
-import modular.affine_one_row_rank
+import rh.affine_one_row_rank
 
 #axioms ez.same
 #axioms ez.cost

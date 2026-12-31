@@ -1,0 +1,50 @@
+-- Give every offset a canonical majorant independent of the last,
+-- inactive column. It still qualifies for the full kernel estimate.
+import frames.hua_lattice_offsets
+import cm.rectangular_trace_cut
+
+-> hua.pad (p : ℕ) (G : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if j<p then G i j else complex.zero
+
++ hua.pad.det (b p d : ℕ) (le : p≤d) (G : ℕ → ℕ → ℂ) :
+    cmat.hua_det b d (hua.pad p G)=cmat.hua_det b p G
+  rw [cmat.hua_det.dual b d,cmat.hua_det.dual b p]
+  unfold cmat.hua_det
+  have e : cmat.eq_on b (cmat.hua_gram d (chsp.neg (cmat.adj (hua.pad p G)))) (cmat.hua_gram p (chsp.neg (cmat.adj G)))
+    intro i hi j hj
+    unfold cmat.hua_gram cmat.gram_cols cmat.mul
+    have x : cmat.mul d (cmat.adj (chsp.neg (cmat.adj (hua.pad p G)))) (chsp.neg (cmat.adj (hua.pad p G))) i j=
+        cmat.mul p (cmat.adj (chsp.neg (cmat.adj G))) (chsp.neg (cmat.adj G)) i j
+      unfold cmat.mul
+      have zero : ∀ k<d, p≤k → complex.mul (cmat.adj (chsp.neg (cmat.adj (hua.pad p G))) i k) (chsp.neg (cmat.adj (hua.pad p G)) k j)=complex.zero
+        intro k hk l
+        have v : ¬k<p := by omega
+        unfold cmat.adj chsp.neg hua.pad; simp only [if_neg v]; ring
+      rw [csum.shorter p d _ le zero]
+      apply csum.congr; intro k hk
+      unfold cmat.adj chsp.neg hua.pad; simp only [if_pos hk]
+    unfold cmat.mul at x; rw [x]
+  unfold cmat.eq_on at e; rw [cmat.det_congr b _ _ e]
+
++ hua.pad.weight (b p d e f : ℕ) (le : p≤d) (G : ℕ → ℕ → ℕ → ℂ) :
+    hua.weight b d e f (fun i => hua.pad p (G i))=hua.weight b p e f G
+  unfold hua.weight; apply real_prod.congr
+  intro i hi; unfold cuwa.hua_kernel; rw [hua.pad.det b p d le]
+
++ hua.family.active (p b f d e M : ℕ) (le : p≤d) (W : ℝ)
+    (Z : ℕ → ℕ → ℕ → ℕ → ℂ) (T : ℕ → ℕ → ℕ → ℂ) (w : ℕ → ℝ)
+    (m : ℕ) (X : ℕ → ℕ → ℕ → ℕ → ℂ) (sep : hua.spaced m f b p (2*W) X)
+    (A : ℕ → ℕ → ℕ → ℂ) (bound : ∀ t<M, w t≤∑ a<m, hua.weight b p e f
+      (fun i => hua.action p (A i) (hua.translate X Z a t i) (T i))) :
+    hua.family p b f d e M W Z T w
+  unfold hua.family
+  use m; use X
+  refine ⟨sep,?_⟩
+  use A; use (fun a t i => hua.pad p (hua.action p (A i) (hua.translate X Z a t i) (T i)))
+  constructor
+  · intro a ha t ht i hi u hu j hj; unfold hua.pad; rw [if_pos hj]
+  intro t ht
+  apply le_trans.real _ _ _ (bound t ht)
+  apply sum_le.real; intro a ha
+  rw [hua.pad.weight b p d e f le (fun i => hua.action p (A i) (hua.translate X Z a t i) (T i))]
+  linarith

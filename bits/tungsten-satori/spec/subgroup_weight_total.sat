@@ -1,4 +1,4 @@
-import modular.subgroup_weight_total
+import frames.subgroup_weight_total
 
 #axioms amp.orbit_share.factor_const
 #axioms amp.orbit_share.fold

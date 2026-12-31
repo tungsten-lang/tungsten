@@ -1,4 +1,4 @@
-import modular.integer_box_entropy
+import rh.integer_box_entropy
 
 #axioms rd.log_margin
 #axioms rd.tight_of_range

@@ -1,4 +1,4 @@
-import modular.accretive_polar_chart
+import frames.accretive_polar_chart
 
 #axioms ktype.stationary
 #axioms ktype.frame.inverse

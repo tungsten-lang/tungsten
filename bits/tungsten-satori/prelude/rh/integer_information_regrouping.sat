@@ -1,0 +1,47 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Independent information and a change of partition. The
+-- norm of z is recovered from the other three information
+-- points on the product and their orthogonality.
+import rh.integer_digit_limit
+
+-> bx.split (D : GaussianDigits α) (Z : IntegerDigits α) (K : ResidueCone β) (A : α → β)
+    (V : FiniteDraw ℤ) (W : FiniteDraw GaussInt) (q m n : ℕ) (f b R : α) (z : β) : Prop :=
+  D.inner b R=0 ∧ f=D.space.join b R ∧ D.inner (rd.info Z V m) f=0 ∧ K.inner z (A R)=0 ∧
+  A (D.space.join (rd.info Z V m) f)=A (Z.info W.size (bx.left V q m)) ∧
+  A (Z.info W.size (fun i j => bx.event W m n i j ∧ bx.rest q n i j))=K.join z (A R)
+
+-> bx.fresh (D : GaussianDigits α) (Z : IntegerDigits α) (K : ResidueCone β) (A : α → β)
+    (O : β → Prop) (H : ResidueCone γ) (J : α → γ) (V : FiniteDraw ℤ)
+    (W : FiniteDraw GaussInt) (q m n : ℕ) (f b R x : α) (z : β) (u : γ) : Prop :=
+  bx.split D Z K A V W q m n f b R z ∧ D.inner R x=0 ∧ H.inner u (J f)=0 ∧
+  (∃ o, O o ∧ K.join z (K.join (A R) o)=K.scale 0 o) ∧
+  ∃ v, K.join v (A (D.space.join x f))=A x ∧
+    K.join v (A (D.space.join (rd.info Z V m) f))=A (rd.info Z V m)
+
++ bx.regrouped (D : GaussianDigits α) (Z : IntegerDigits α) (K : ResidueCone β) (A : α → β)
+    (V : FiniteDraw ℤ) (W : FiniteDraw GaussInt) (q m n : ℕ) (f b R : α) (z : β)
+    (eq : W=bx.sample V q) (pn : 0<n) (sp : bx.split D Z K A V W q m n f b R z) :
+    A (D.space.join (rd.info Z V m) f)=K.join z (A R)
+  have a := sp.2.2.2.2.1
+  rw [bx.regroup V q m n pn,←eq] at a
+  rw [a,sp.2.2.2.2.2]
+
++ bx.lengths (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β) (A : α → β)
+    (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ) (fr : rd.frame D Z p K A H J L)
+    (V : FiniteDraw ℤ) (W : FiniteDraw GaussInt) (q m n : ℕ) (f R : α) (z : β)
+    (eq : W=bx.sample V q) (pm : 0<m) (pn : 0<n) (v : rd.uniform V m) (y : rd.uniform (bx.bottom W) n)
+    (sp : bx.split D Z K A V W q m n f (rd.info Z (bx.bottom W) n) R z) :
+    (bp.len D f)^2=rd.mass n+(K.len (A R))^2 ∧ (K.len z)^2=rd.mass m+rd.mass n
+  have a := rd.length D Z p K A H J L fr V m pm v
+  have b := rd.length D Z p K A H J L fr (bx.bottom W) n pn y
+  have r := bx.regrouped D Z K A V W q m n _ _ _ _ eq pn sp
+  obtain ⟨hp,fm,red,k,h,j,model⟩ := fr
+  obtain ⟨off,join,zero,orth,_,_⟩ := sp
+  have c := fm.2.2.1
+  have d := red.2.2.1.1
+  rw [d] at a b
+  have l : (bp.len D f)^2=rd.mass n+(K.len (A R))^2
+    rw [join,(c (rd.info Z (bx.bottom W) n) R).2.2,d,off,b];ring
+  have e : (K.len (A (D.space.join (rd.info Z V m) f)))^2=(K.len (K.join z (A R)))^2 := by rw [r]
+  rw [d,(c (rd.info Z V m) f).2.2,k.2.1.2.1,zero,orth,a,l] at e
+  exact ⟨l,by linarith⟩

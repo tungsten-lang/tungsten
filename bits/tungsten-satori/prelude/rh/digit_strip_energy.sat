@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Verify the quadratic norm with the same change of variables as
+-- the mass, and the slope condition in the true height coordinate.
+import rh.digit_strip_mass
+
++ stair.weight.energy (c : ℝ) (K : ℕ) (w : ℕ → ℝ → ℝ) (pc : 0<c) (h : stair.allowed K w) :
+    darboux.integral c (10*c) (fun x => stair.squares K (stair.weight c w) x/x)=stair.energy K w
+  have ok := steps.finite.linear _ (stair.squares.finite K w h.1)
+  have a := darboux.integral_agrees;unfold darboux.agrees at a
+  unfold stair.energy
+  apply a
+  apply stair.resize c c (10*c) (stair.squares K (stair.weight c w)) _ pc (by linarith) (by linarith)
+  · intro x off;unfold stair.squares
+    apply sum_below.eq_zero.real;intro j hj;rw [stair.weight.off _ _ _ _ off];ring
+  · intro x lo hi;unfold stair.squares
+    rw [←sum_const_mul.real,←sum_const_mul.real]
+    apply sum_below.congr;intro j hj;unfold stair.weight;rw [if_pos (by constructor <;> linarith)];ring
+  exact ok
+
++ stair.weight.drop (c : ℝ) (K : ℕ) (w : ℕ → ℝ → ℝ) (pc : 1≤c) (h : stair.mobile K w)
+    (j : ℕ) (x : ℝ) (px : 0<x) :
+    stair.weight c w j x≤stair.weight c w (j+1) x+x
+  unfold stair.weight
+  by_cases e : c<x ∧ x≤10*c
+  · rw [if_pos e,if_pos e]
+    have v : x/c≤x := by apply (div_le_iff.real _ _ _ (by linarith)).mpr;nlinarith
+    have l := div_pos.real x c px (by linarith)
+    nlinarith [h.2 j (x/c)]
+  rw [if_neg e,if_neg e];linarith
+
++ stair.weight.stairs (c : ℝ) (K : ℕ) (w : ℕ → ℝ → ℝ) (pc : 0<c) (h : stair.allowed K w)
+    (j : ℕ) (x : ℝ) (px : 0<x) :
+    c*stair.weight c w j x≤stair.row K j*x
+  unfold stair.weight
+  by_cases e : c<x ∧ x≤10*c
+  · rw [if_pos e,←mul_assoc.real]
+    have v : c*(x/c)=x := by field_simp <;> nlinarith
+    rw [v];nlinarith [(h.2 j (x/c)).2.1]
+  rw [if_neg e];nlinarith [(stair.row.bound K j).1]

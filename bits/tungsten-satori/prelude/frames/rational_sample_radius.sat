@@ -1,0 +1,52 @@
+-- If A Z = Y and both factors Y and Z⁻¹ are bounded, then the
+-- rational matrix A is bounded at all conjugates.
+import frames.rational_arch_recovery
+import cm.matrix_patch_limits
+import cm.compact_matrix_approximation
+import cm.cm_denominator_gap
+
++ cmat.radius.quotient (n : ℕ) (A Y Z : ℕ → ℕ → ℂ) (K : ℝ)
+    (reg : cmat.det n Z≠complex.zero) (act : cmat.eq_on n (cmat.mul n A Z) Y)
+    (h : cmat.radius n Y≤K) (z : cmat.radius n (cmat.inv n Z)≤K) :
+    cmat.radius n A≤K*K
+  have r : cmat.eq_on n (cmat.mul n Z (cmat.inv n Z)) cmat.id := cmat.mul_inv_eq_id n Z reg
+  have e : cmat.eq_on n A (cmat.mul n Y (cmat.inv n Z))
+    intro i hi j hj
+    have v := cmat.mul_congr_left n _ _ (cmat.inv n Z) i j (act i hi)
+    rw [cmat.cancel_right_entries n A _ _ r i j hj] at v; exact v
+  rw [cmat.radius.congr n _ _ e]
+  have b := cmat.radius.mul n Y (cmat.inv n Z)
+  nlinarith [cmat.radius.nn n Y,cmat.radius.nn n (cmat.inv n Z)]
+
++ ctp.emb.bound_all (d N : ℕ) (ok : ctp.field_ok d N)
+    (z : ℂ) (mem : cm_field d N z) (R : ℝ)
+    (b : ∀ t<euler_totient N, complex.abs (ctp.emb d N t z)≤R) :
+    ∀ s, cfield_aut s → complex.abs (s z)≤R
+  intro s aut
+  have cm := cm_field.ccm_type d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨j,hj,u,case⟩ := cm.complete s aut
+  have t := b (ctp.idx N j) (ctp.idx_lt_total N j u hj)
+  unfold ctp.emb at t; rw [ctp.place_idx N j u hj] at t
+  have eq := (cm_gal_aut.spec d N j ok.prime ok.d4 ok.N1_pos ok.not_dvd u).2 z mem
+  obtain l | l := case
+  · rw [l z mem,eq]; exact t
+  rw [l z mem,complex.abs_conj,eq]; exact t
+
+-> fgl.bounded_sample (N n : ℕ) (K : ℝ) (Y : ℕ → ℕ → ℕ → ℂ) : Prop :=
+  ∀ t<euler_totient N, cmat.det n (Y t)≠complex.zero ∧
+    cmat.radius n (Y t)≤K ∧ cmat.radius n (cmat.inv n (Y t))≤K
+
++ fgl.pull.bounded_pair (d N n : ℕ) (ok : ctp.field_ok d N) (H : ℕ → ℕ → ℂ)
+    (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (w : ℂ → ℝ) (fw : cfin_place w) (a : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (rat : fgl.rational (cm_field d N) n H J T a) (K : ℝ) (Y : ℕ → ℕ → ℕ → ℂ)
+    (y : fgl.bounded_sample N n K Y) (z : fgl.bounded_sample N n K (fgl.pull d N n J T w a Y)) :
+    ∀ i<n, ∀ j<n, ∀ s, cfield_aut s → complex.abs (s (fgl.read n J T w a i j))≤K*K
+  intro i hi j hj
+  have mem := fgl.read.entries _ n H J T inv w fw a rat
+  apply ctp.emb.bound_all d N ok _ (mem i hi j hj) (K*K)
+  intro t ht
+  obtain ⟨reg,_,b⟩ := z t ht
+  have e := fgl.pull.recover d N n ok H J T inv w fw a rat Y t ht
+  have r := cmat.radius.quotient n _ _ _ K reg e (y t ht).2.1 b
+  exact le_trans.real _ _ _ (cmat.radius.ge_entry n (ckgp.emb_fam d N (fgl.read n J T w a) t) i hi j hj) r

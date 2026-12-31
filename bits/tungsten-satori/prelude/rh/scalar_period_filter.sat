@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Intersect a finite set of eventual statements. Neither
+-- uniformity in the depth nor an interpolation budget is input.
+import rh.scalar_strip_stage
+
+-> wx.local (W : ι → ScalarStage α β γ δ ε) (U : (ι → Prop) → Prop)
+    (n : ι → ℕ) (p u r : ℕ) (a : ℝ) : Prop :=
+  U (fun k => 0<ScalarStage.base (W k) ∧ r≤n k) ∧
+  (∀ j<r+1, wx.profile j a ((p:ℝ)*((p:ℝ)*a)) (wx.row p u a j) →
+    U (fun k => wx.data (W k) p u j (n k) a)) ∧
+  ∀ j<r, rd.more p (wx.edge p u a j) (wx.row p u a j) (wx.row p u a (j+1)) →
+    U (fun k => wx.available (W k) p u j a)
+
++ wx.collect (W : ι → ScalarStage α β γ δ ε) (U : (ι → Prop) → Prop)
+    (n : ι → ℕ) (p u r : ℕ) (a : ℝ) (hp : 0<p) (pa : 0<a)
+    (f : tx.filter U) (s : ∀ k, tx.space (vx.cones W k)) (g : wx.local W U n p u r a) :
+    U (fun k => wx.good (W k) p r)
+  obtain ⟨base,each,marks⟩ := g
+  have b := tx.meet U f (r+1) (fun j k => wx.data (W k) p u j (n k) a)
+    (by intro j h;exact each j h (wx.support p u j a hp pa))
+  have c := tx.meet U f r (fun j k => wx.available (W k) p u j a)
+    (by intro j h;exact marks j h (wx.next p u j a))
+  apply f.2.1 _ _ (tx.both U f _ _ base (tx.both U f _ _ b c))
+  intro k t;exact wx.stages (W k) p u r (n k) a hp pa (s k) t.1.1 t.1.2 t.2.1 t.2.2
+
+-> wx.model (H : ResidueCone θ) (L : IntegerLimit θ) (p : ℕ)
+    (W : ℕ → (ℕ → ℝ → ℝ) → ι → ScalarStage α β γ δ ε) : Prop :=
+  ∀ r u a, 0<a → ∀ b, b=wx.row p u a r → ∃ U R n, tx.filter U ∧ tx.rep U (vx.cones (W r b)) H R ∧
+    wx.local (W r b) U n p u r a ∧
+    ∀ I X, vx.law I X → ∃ z, R z (L.value X b) ∧ U (fun k => (W r b k).accept r I (z k))
+
++ wx.periods (H : ResidueCone θ) (L : IntegerLimit θ) (p : ℕ)
+    (W : ℕ → (ℕ → ℝ → ℝ) → ι → ScalarStage α β γ δ ε)
+    (hp : 0<p) (h : wx.model H L p W) : vx.model H L p W
+  intro r b period
+  obtain ⟨u,a,pa,e⟩ := wx.chain p r b period
+  obtain ⟨U,R,n,f,s,g,y⟩ := h r u a pa b e
+  exact ⟨wx.cost p r,U,R,f,s,wx.collect (W r b) U n p u r a hp pa f s.1 g,y⟩

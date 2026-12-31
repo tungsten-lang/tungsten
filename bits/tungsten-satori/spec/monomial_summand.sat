@@ -1,4 +1,4 @@
-import modular.monomial_summand
+import frames.monomial_summand
 
 #axioms cuwa.axis.complement
 #axioms cuwa.axis.summand

@@ -1,0 +1,58 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Actual weights in the height coordinate. Pulling an affine
+-- function through a positive dilation preserves all breakpoints.
+import rh.period_inner_addition
+
++ fa.dilate (a : ℝ) (p : 0<a) (f : ℝ → ℝ) (h : fa.finite f) :
+    fa.finite (fun x => f (a*x))
+  apply h (fun g => fa.finite (fun x => g (a*x)))
+  constructor
+  · intro m b
+    have e : (fun x : ℝ => m*(a*x)+b)=(fun x => m*a*x+b) := by funext x;ring
+    rw [e];exact fa.line _ _
+  intro g i F u v c l r
+  apply fa.cut _ _ _ u v (c/a)
+  · intro x hx;apply l;linarith [(lt_div_iff.real _ _ _ p).mp hx]
+  intro x hx;apply r;linarith [(div_lt_iff.real _ _ _ p).mp hx]
+
++ fa.steps (f : ℝ → ℝ) (h : steps.finite f) : fa.finite f
+  apply h fa.finite
+  constructor
+  · intro c;exact fa.const c
+  intro g i F u v c l r;exact fa.cut _ _ _ u v c l r
+
+-> fm.window (n : ℕ) (s : ℝ) (j : ℕ) (x : ℝ) : ℝ := if j<stair.level n s x then 1 else 0
+
+-> fm.allowed (r : ℕ) (f : ℕ → ℝ → ℝ) : Prop :=
+  (∀ j, fa.finite (f j)) ∧ (∀ j x, 0≤f j x) ∧
+    (∀ j x, f (j+1) x≤f j x) ∧ ∀ j, r≤j → ∀ x, f j x=0
+
+-> fm.band (p : ℕ) (a : ℝ) (f : ℕ → ℝ → ℝ) : Prop :=
+  ∀ j x, ¬ (a<x ∧ x≤(p:ℝ)*a) → f j x=0
+
++ fm.window.ok (r n : ℕ) (s : ℝ) (l : n≤r) : fm.allowed r (fm.window n s)
+  refine ⟨?_,?_,?_,?_⟩
+  · intro j;apply fa.steps;exact steps.finite.map _ (stair.level.finite n s) (fun m => if j<m then (1:ℝ) else 0)
+  · intro j x;unfold fm.window;by_cases h : j<stair.level n s x
+    · rw [if_pos h];linarith
+    rw [if_neg h];linarith
+  · intro j x;unfold fm.window;by_cases h : j+1<stair.level n s x
+    · rw [if_pos h,if_pos (by omega)];linarith
+    rw [if_neg h];by_cases b : j<stair.level n s x
+    · rw [if_pos b];linarith
+    rw [if_neg b];linarith
+  intro j hj x;have m := stair.level.le n s x
+  unfold fm.window;rw [if_neg (by omega)]
+
++ fm.window.band (p n : ℕ) (a s : ℝ) (pa : 0<a) (l : a≤s) (r : 10*s≤(p:ℝ)*a) :
+    fm.band p a (fm.window n s)
+  intro j x t
+  have ps : 0<s := by linarith
+  have e : stair.level n s x=0
+    apply (cast_inj.real _ _).mp
+    rw [stair.level.cast _ _ _ ps,cast_zero.real]
+    by_cases h : x≤a
+    · exact mellin.windows.left 5 n _ ((div_le_iff.real x 1 s ps).mpr (by linarith))
+    have b : (p:ℝ)*a<x := by by_contra bad;apply t;constructor <;> linarith
+    exact mellin.windows.right 5 n (x/s) (by linarith) ((le_div_iff.real (2*5) x s ps).mpr (by linarith))
+  unfold fm.window;rw [e,if_neg (by omega)]

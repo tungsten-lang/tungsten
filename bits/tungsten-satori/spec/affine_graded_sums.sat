@@ -1,4 +1,4 @@
-import modular.affine_graded_sums
+import rh.affine_graded_sums
 
 #axioms rz.sum_next
 #axioms rz.add

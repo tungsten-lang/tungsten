@@ -1,4 +1,4 @@
-import modular.finite_symplectic_factors
+import frames.finite_symplectic_factors
 
 #axioms cwfc.normalized.pair
 #axioms cwfc.normalized.factor

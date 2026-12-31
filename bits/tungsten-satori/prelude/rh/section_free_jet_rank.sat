@@ -1,0 +1,25 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Count at a length beyond the joint jet cutoff.
+-- The free coefficients supply the unrestricted summand.
+import rh.section_frobenius_mean
+
+-> cz.box (S : SectionRanks β) (J : ℕ → ℕ → ℝ) : ℝ :=
+  ∑ i<S.n, ∑ j<2*S.L i, J i j
+
+-> cz.free (S : SectionRanks β) (J : ℕ → ℕ → ℝ) : Prop :=
+  S.dim S.top S.n S.N=((S.N:ℝ)-2*cz.mass S)*S.rank S.top+cz.box S J
+
++ cz.full (S : SectionRanks β) (h : cz.system S) (j : ℕ) :
+    S.dim S.top S.n (j+1)-S.dim S.top S.n j=cz.size S j
+  rw [(h.2.2.2.1 S.top).2]
+  have a := h.2.1.2.2.1 S.top j
+  have b := h.2.1.2.2.2.2 S.top j (h.1.2.2.1 _)
+  unfold cz.size
+  linarith [(h.1.2.2.2.1 _ _ a.2).1,(h.1.2.2.2.1 _ _ b).1]
+
++ cz.trivial (S : SectionRanks β) (h : cz.system S) (J : ℕ → ℕ → ℝ) (z : cz.free S J) :
+    cz.deg S S.top=cz.box S J-cz.mass S*S.rank S.top
+  have m := cz.mean S h
+  simp only [←cz.full S h] at m
+  rw [sum_telescope.real,(h.2.2.2.1 S.top).1] at m
+  unfold cz.free at z;linarith

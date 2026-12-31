@@ -1,4 +1,4 @@
-import modular.section_bounded_representatives
+import rh.section_bounded_representatives
 
 #axioms jz.convert
 #axioms jz.represent

@@ -1,4 +1,4 @@
-import modular.unit_coefficient_sum
+import frames.unit_coefficient_sum
 
 #axioms l2.energy.of_identity
 #axioms l2.energy.abs_sum

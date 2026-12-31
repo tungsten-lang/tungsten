@@ -1,4 +1,4 @@
-import modular.schur_single_column_variables
+import frames.schur_single_column_variables
 
 #axioms mvpoly.omits_product
 #axioms schur.basis.single_column

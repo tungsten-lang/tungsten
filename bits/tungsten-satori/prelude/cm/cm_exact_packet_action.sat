@@ -1,0 +1,65 @@
+-- Composition with one explicitly scaled finite Weil lift.
+import cm.cm_inert_residue
+import cm.cm_heisenberg_action
+
++ FiniteVacuumPacket.finite_weil_test (F : FiniteVacuumPacket) (d N n : ℕ) (dim : F.coordinates=n)
+    (centers : ∀ k<F.terms, csdr.rep_pt d N n (F.center k))
+    (physical : ∀ k<F.terms, ∀ z : (ℂ → ℝ) → ℕ → ℂ,
+      F.phase k z=cm_adelic.translate_phase d N F.coordinates (F.center k) z) :
+    cwfc.fin d N n F.value
+  refine ⟨F.terms,F.coefficient,F.center,centers,?_⟩
+  intro z rz
+  have value := FiniteVacuumPacket.act_vacuum F d N physical
+  rw [←value,cwfc.comb_def]; unfold FiniteVacuumPacket.act
+  rw [dim]; unfold cm_adelic.vacuum_translate; trivial
+
+#axioms FiniteVacuumPacket.finite_weil_test
+
+-- Normalize the outer action and preserve the inner action's scale in the composite.
++ cwop.omega.compose_scaled (N0 d s n : ℕ) (par : cm_params N0 d)
+    (g h : (ℂ → ℝ) → Mat n n) (c : ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    let N := cm_N1 N0 s in let k := fun w => cmat.mul n (h w) (g w) in
+    let sigma := cwop.act_scalar N0 d s n in
+    let scale := complex.mul (complex.mul c (complex.inv (sigma h))) (sigma k) in
+    cwct.ok d N n g → cwct.ok d N n h → cwfc.fin d N n f →
+    ∀ (J : ℕ) (v : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d N n h f J v →
+    let inner := cwop.omega d N n h c J v f in
+    (∃ (L : ℕ) (b : ℕ → (ℂ → ℝ) → ℕ → ℂ), cwop.sources d N n k f L b) ∧
+    (∀ (K L : ℕ) (a b : ℕ → (ℂ → ℝ) → ℕ → ℂ),
+      cwop.sources d N n g inner K a → cwop.sources d N n k f L b →
+      ∀ z : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d N n z →
+        cwop.omega d N n g (sigma g) K a inner z=cwop.omega d N n k scale L b f z)
+  intro go ho fin J v src
+  set k := fun w => cmat.mul n (h w) (g w) with hk
+  set sigma := cwop.act_scalar N0 d s n with hs
+  set inner := cwop.omega d (cm_N1 N0 s) n h c J v f with hi
+  set a0 := complex.mul c (complex.inv (sigma h)) with ha0
+  set scale := complex.mul a0 (sigma k) with hscale
+  have ko := cwct.ok_mul N0 d s n par h g ho go
+  rw [←hk] at ko
+  have ex := cwfc.exists_sources N0 d s n par k ko.1 ko.2 f fin
+  refine ⟨ex,?_⟩
+  intro K L a b outer direct z rz
+  have ok := ctf.field_ok_of_params N0 d s par
+  have fi := cwfc.omega_fin d (cm_N1 N0 s) n ok h c J v src.rep f
+  rw [←hi] at fi
+  set norm := cwfc.Om d (cm_N1 N0 s) n h (sigma h) f with hn
+  have fn := cwfc.Om_fin N0 d s n par h ho.1 ho.2 (sigma h) f fin
+  rw [←hn] at fn
+  have nz := cwfc.act_ne_zero N0 d s n par h ho.1 ho.2
+  rw [←hs] at nz
+  have scalar : complex.mul a0 (sigma h)=c
+    rw [ha0,complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.mul_one]
+  have same : ∀ y : (ℂ → ℝ) → ℕ → ℂ, csdr.rep_pt d (cm_N1 N0 s) n y → inner y=complex.mul a0 (norm y)
+    intro y ry
+    rw [hi,←cwfc.Om_eq N0 d s n par h ho.1 ho.2 c f fin J v src y ry]
+    rw [hn,cwfc.Om_scalar d (cm_N1 N0 s) n h c f y,cwfc.Om_scalar d (cm_N1 N0 s) n h (sigma h) f y,←complex.mul_assoc,scalar]
+  have step := cwfc.Om_congr N0 d s n par g go.1 go.2 (sigma g) inner (fun y => complex.mul a0 (norm y)) fi same z rz
+  have move := cwfc.Om_smul N0 d s n par g go.1 go.2 (sigma g) a0 norm fn z rz
+  have prod := cirs.omega_mul_exact N0 d s n par g h go ho f fin z rz
+  simp only [←hs,←hk,←hn] at prod
+  rw [←cwfc.Om_eq N0 d s n par g go.1 go.2 (sigma g) inner fi K a outer z rz,step,move,prod]
+  rw [←cwfc.Om_eq N0 d s n par k ko.1 ko.2 scale f fin L b direct z rz,
+    cwfc.Om_scalar d (cm_N1 N0 s) n k scale f z,cwfc.Om_scalar d (cm_N1 N0 s) n k (sigma k) f z,←complex.mul_assoc,hscale]
+
+#axioms cwop.omega.compose_scaled

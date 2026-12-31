@@ -1,0 +1,81 @@
+-- A strict drop of the determinant at a finite place
+-- contributes at least its residue characteristic.
+import cm.finite_frame_row_basis
+import frames.finite_subproduct
+import number_theory.hecke_twists
+
++ clmn.npow.prime_le (E : ℂ → Prop) (r : ℕ) (nf : cnf E r)
+    (q : ℕ) (w : ℂ → ℝ) (pw : cpadic_place q w)
+    (x : ℂ) (a : E x) (nz : x≠complex.zero) (small : w x<1) :
+    (q:ℝ)≤clmn.npow E w x
+  have pos := (cnf_ord.pos_iff E r nf q w pw x a nz).mpr small
+  have ord : 1≤nat_of_int (cnf_ord E w x)
+    by_contra bad
+    have e := (nat_of_int_le (cnf_ord E w x) 0).mp (by omega)
+    omega
+  rw [clmn.npow_nat E w ⟨q,pw⟩ x (by omega)]
+  have p := pw.1.1
+  have ge := cplace_norm.ge E r nf q w pw
+  have h := pow_le_pow_right.nat (cplace_norm E w) 1 (nat_of_int (cnf_ord E w x)) (by omega) ord
+  rw [pow_one.nat] at h
+  rw [←cast_pow.real]; exact (cast_le.real _ _).mpr (by omega)
+
++ clmn.npow.one_le (E : ℂ → Prop) (r : ℕ) (nf : cnf E r)
+    (w : ℂ → ℝ) (fw : cfin_place w)
+    (x : ℂ) (a : E x) (nz : x≠complex.zero) (small : w x≤1) :
+    1≤clmn.npow E w x
+  obtain ⟨q,pw⟩ := fw
+  have e : clmn.npow E w complex.one=1
+    by_contra ne; exact clmn.npow_ne_one _ _ nf w ⟨q,pw⟩ _ nf.1.1.2.1 ne (cpadic_place.one q w pw)
+  rw [←e]; apply clmn.npow.antitone E r nf q w pw x complex.one a nf.1.1.2.1 nz complex.one_ne_zero
+  rw [cpadic_place.one q w pw]; exact small
++ clmn.tests.embed (E : ℂ → Prop) (j q M f : ℕ) (le : q≤j)
+    (V W : ℕ → ℂ → ℝ) (test : clmn.tests E j M V)
+    (places : ∀ i<f, cpadic_place q (W i))
+    (sep : ∀ i<f, ∀ k<f, cnf_same E (W i) (W k) → i=k) :
+    ∃ t, (∀ i<f, t i<M ∧ cnf_same E (W i) (V (t i))) ∧ ∀ i<f, ∀ k<f, t i=t k → i=k
+  have h : ∀ i, ∃ k, i<f → k<M ∧ cnf_same E (W i) (V k)
+    intro i; by_cases hi : i<f
+    · obtain ⟨k,hk,same⟩ := test.2 q (W i) le (places i hi)
+      exact ⟨k,by intro u; exact ⟨hk,same⟩⟩
+    exact ⟨0,by intro u; omega⟩
+  obtain ⟨t,valid⟩ := choice.function (fun i k => i<f → k<M ∧ cnf_same E (W i) (V k)) h
+  refine ⟨t,valid,?_⟩
+  intro i hi k hk eq
+  have a := (valid i hi).2; rw [eq] at a
+  exact sep i hi k hk (cnf_same.trans E _ _ _ a (cnf_same.symm E _ _ (valid k hk).2))
+
++ clmn.frame_index.local_le (d N h q f : ℕ) (ok : ctp.field_ok d N)
+    (W : ℕ → ℂ → ℝ) (places : ∀ i<f, cpadic_place q (W i))
+    (sep : ∀ i<f, ∀ k<f, cnf_same (cm_field d N) (W i) (W k) → i=k)
+    (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.frame (cm_field d N) h h A)
+    (int : frame_ring.matrix (cm_field d N) h h A) (v : ℝ) (idx : clmn.frame_index (cm_field d N) h A v) :
+    real_prod f (fun i => clmn.npow (cm_field d N) (W i) (cmat.det h (A (W i))))≤v
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨_,u,x⟩ := idx
+  obtain ⟨M,V,test⟩ := clmn.tests.exists d N ok (u+q)
+  obtain ⟨t,valid,inj⟩ := clmn.tests.embed (cm_field d N) (u+q) q M f (by omega) V W test places sep
+  have gl := fher.frame.square _ h A a
+  obtain ⟨z,hz,eq⟩ := cmat.represented_finite_gl.determinant _ nf.1 h A gl
+  set F := fun i => clmn.npow (cm_field d N) (V i) (cmat.det h (A (V i))) with hF
+  have big : ∀ i<M, 1≤F i
+    intro i hi; rw [hF]
+    have fw := test.1.1 i hi
+    have mem : cm_field d N (cmat.det h (A (V i))) := by rw [eq _ fw]; exact hz.mem _ fw
+    apply clmn.npow.one_le _ _ nf _ fw _ mem (gl.regular _ fw)
+    obtain ⟨p,pw⟩ := fw
+    have bound := is_ultrametric_norm.det_le (V i) (cpadic_place.ultrametric p _ pw) h (A (V i)) 1 (by linarith) (by intro r hr s hs; exact (int r hr s hs).integral (V i) (test.1.1 i hi))
+    rw [one_pow.real] at bound; exact bound
+  have compare := real_prod.injection_le f M t F big (by intro i hi; exact (valid i hi).1) inj
+  have same : real_prod f (fun i => clmn.npow (cm_field d N) (W i) (cmat.det h (A (W i))))=real_prod f (fun i => F (t i))
+    apply real_prod.congr; intro i hi; rw [hF]
+    have fw : cfin_place (W i) := ⟨q,places i hi⟩
+    have fv := test.1.1 _ (valid i hi).1
+    have coh := (valid i hi).2
+    have e : cmat.det h (A (V (t i)))=cmat.det h (A (W i))
+      rw [eq _ fv,eq _ fw,hz.coherent (W i) (V (t i)) coh]
+    have mem : cm_field d N (cmat.det h (A (W i))) := by rw [eq _ fw]; exact hz.mem _ fw
+    rw [e]; exact clmn.npow_same _ _ nf _ _ fw fv coh _ mem (gl.regular _ fw)
+  rw [same,←x (u+q) (by omega) M V test]
+  unfold clmn.frame_volume clmn.volume; rw [←real_prod.eq_prod_below]
+  rw [hF] at compare ⊢; exact compare

@@ -1,4 +1,4 @@
-import modular.cone_quadratic_grid
+import rh.cone_quadratic_grid
 
 #axioms bp.second
 #axioms bp.grid_linear

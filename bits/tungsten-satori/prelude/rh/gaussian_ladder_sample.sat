@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- One draw meets all demands, including the two one-sheet laws
+-- needed to invoke the full-norm criterion separately at either scale.
+import rh.gaussian_sheet_marginal
+import rh.gaussian_local_norm
+import rh.gaussian_fresh_residues
+
++ gi.sheet.depth (k n t M : ℕ) (wide : 5≤t) (kn : k≤n) (room : t^(8*n)≤M) :
+    5^k≤gi.root M
+  apply (gi.root.iff _ _).mpr
+  rw [←pow_add.nat]
+  have a := pow_le_pow_left.nat 5 t (k+k) (by omega) wide
+  have b := pow_le_pow_right.nat t (k+k) (8*n) (by omega) (by omega)
+  exact le_trans.nat _ _ _ a (le_trans.nat _ _ _ b room)
+
++ gi.ladder.sheets (Q r n m σ g t : ℕ) (q : 5≤Q) (qt : Q≤t) (room : t^(8*(n+m))≤Q^r) :
+    ∀ k, k≤n+m → ∀ τ, gi.sheet_uniform (gi.ladder.draw Q r n m σ g) k τ g
+  intro k h τ
+  apply gi.uniform.sheet
+  unfold gi.ladder.draw
+  apply (gi.sample.uniform _ _ _ _ _ (pow_pos.nat Q r (by omega))).2
+  · exact pow_pos.nat 5 k (by decide)
+  exact gi.sheet.depth k (n+m) t _ (by omega) h room
+
++ gi.entropy (p k g : ℕ) (hp : 0<p) :
+    log ((((p^k*p^k)^g:ℕ)):ℝ)=2*(g:ℝ)*((k:ℝ)*log (p:ℝ))
+  have h := (cast_pos.real _).mpr hp
+  have b := pow_pos.real _ k h
+  rw [cast_pow.real,cast_mul.real,cast_pow.real,log_pow _ _ (mul_pos.real _ _ b b),log_mul _ _ b b,log_pow _ _ h]
+  ring
+
++ gi.sheet.entropy (n g : ℕ) :
+    log ((((5^n)^g:ℕ)):ℝ)=(g:ℝ)*((n:ℝ)*log 5)
+  have e : ((5:ℕ):ℝ)=5 := by norm_num
+  rw [cast_pow.real,cast_pow.real,e,log_pow _ _ (pow_pos.real 5 n (by linarith)),log_pow 5 _ (by linarith)]

@@ -1,0 +1,46 @@
+-- Read a signed compact period from convergent weighted basis periods.
+import cm.compact_weyl_period_row
+import frames.cartan_scalar_projection
+
++ CompactWeylSection.period_row_of_sums (S : CompactWeylSection) (valid : S.valid) (dom : α → Prop)
+    (wt : α → ℂ) (arch : α → ℕ → ℂ) (line : ℂ) (v : Vec S.cartan.weight) (z : ℂ)
+    (basis : ∀ i<S.cartan.weight, ∃ value : ℂ, cfam_sum dom (fun Y => complex.mul (wt Y) (S.test (fun k => cmat.id k i) (arch Y))) value)
+    (sum : cfam_sum dom (fun Y => complex.mul (wt Y) (S.test (fun k => complex.conj (v k)) (arch Y))) z) :
+    csum S.cartan.weight (fun i => complex.mul (S.period_row dom wt arch line i) (v i))=complex.conj (complex.mul line z)
+  set g := fun Y i => complex.mul (wt Y) (S.test (fun k => cmat.id k i) (arch Y)) with hg
+  set value := fun i => cthj.usum dom (fun Y => g Y i) with hv
+  have proved : ∀ i<S.cartan.weight, cfam_sum dom (fun Y => g Y i) (value i)
+    intro i ii; obtain ⟨b,h⟩ := basis i ii
+    rw [hv,hg,cthj.usum_eq dom _ b h]; exact h
+  have combined := cfam_sum.row_combination dom S.cartan.weight g value (fun i => complex.conj (v i)) proved
+  have read : ∀ Y, dom Y → complex.mul (wt Y) (S.test (fun i => complex.conj (v i)) (arch Y))=csum S.cartan.weight (fun i => complex.mul (g Y i) (complex.conj (v i)))
+    intro Y yy; rw [CompactWeylSection.basis S valid (fun i => complex.conj (v i)) (arch Y),←csum.scale_left]
+    apply csum.congr; intro i ii; rw [hg]; ring
+  have point := cfam_sum.congr dom dom _ _ _ (by intro Y; rfl) read sum
+  have eq := cfam_sum.unique dom _ _ _ point combined
+  rw [eq,←csum.scale_left,csum.conj]; apply csum.congr; intro i ii
+  unfold CompactWeylSection.period_row; simp only [hv,hg,complex.conj_mul,complex.conj_conj]; ring
+
+#axioms CompactWeylSection.period_row_of_sums
+
+-- Pull a finite mixed row through the scalar Cartan input and its projection.
++ CartanBlock.scalar_projector_row (C : CartanBlock) (one : C.q=1) (T : Mat C.weight C.weight)
+    (w : Vec C.q) (r : Vec C.weight) (v : Vec C.p) :
+    let A := cmat.mul C.weight T (fun i j => complex.mul (C.product i j) (w 0)) in
+    let row := fun j => cmat.mul C.weight (fun _ => r) A 0 j in
+    csum C.weight (fun i => complex.mul (r i) (cmat.apply C.weight T (C.vector v w) i))=
+      csum C.p (fun j => complex.mul (row j) (v j))
+  set A := cmat.mul C.weight T (fun i j => complex.mul (C.product i j) (w 0)) with hA
+  set R := fun (_ : ℕ) i => r i with hR
+  have inside : cmat.apply C.p C.product (fun i => complex.mul (w 0) (v i))=
+      cmat.apply C.p (fun i j => complex.mul (C.product i j) (w 0)) v
+    funext i; unfold cmat.apply; apply csum.congr; intro j jj; ring
+  have image : cmat.apply C.weight T (C.vector v w)=cmat.apply C.p A v
+    rw [CartanBlock.scalar_vector C one v w,inside,hA,cmat.apply_mul_fun]
+  have row : cmat.apply C.p (cmat.mul C.weight R A) v 0=cmat.apply C.weight R (cmat.apply C.p A v) 0
+    rw [cmat.apply_mul_fun]
+  rw [hR] at row
+  unfold cmat.apply at row
+  rw [image]; unfold cmat.apply; exact row.symm
+
+#axioms CartanBlock.scalar_projector_row

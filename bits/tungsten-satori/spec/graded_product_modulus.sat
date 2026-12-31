@@ -1,4 +1,4 @@
-import modular.graded_product_modulus
+import frames.graded_product_modulus
 
 #axioms cuwa.product_modulus.nz
 #axioms cuwa.product_modulus.int

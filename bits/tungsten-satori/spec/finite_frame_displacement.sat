@@ -1,4 +1,4 @@
-import modular.finite_frame_displacement
+import frames.finite_frame_displacement
 
 #axioms fher.displacement.rep
 #axioms fher.displacement.zero

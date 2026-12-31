@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- In characteristic p the middle of a block is zero
+-- after p^k steps. The last coefficient of the previous
+-- block has just reached the first row.
+import rh.affine_sparse_blocks
+import rh.prime_power_middle_coefficients
+
+-> hz.char (A : AffineLine σ) (p : ℕ) : Prop :=
+  ∀ v, zx.times A.J p v=A.J.zero
+
++ hz.vanish (A : AffineLine σ) (a : ez.algebra A) (s p k j : ℕ)
+    (h : is_prime_nat p) (b : hz.char A p) (l : 0<j) (u : j<p^k) (v : σ) :
+    hz.c A s (p^k) j v=A.J.zero
+  have n : 2≤p := h.1
+  obtain ⟨m,d⟩ := (dvd.iff_exists p _ (by omega)).mp (hz.middle p k j h l u)
+  unfold hz.c;rw [d,mul_comm.nat,←zx.product A.J a.1,b _,zx.empty A.J a.1]
+
++ hz.cross (A : AffineLine σ) (a : ez.algebra A) (s n : ℕ) (x : ℕ → σ)
+    (i j : ℕ) (l : 0<j) (u : j<n+1) :
+    ez.power A s (ez.subst A (n+1) x) (n+1) ((n+1)*i+j)=hz.c A s (n+1) j (x i)
+  have m := hz.blocks A a s (n+1) (by omega) x n (by omega)
+  have w : j=j-1+1 := by omega
+  rw [ez.power_next];unfold ez.mul
+  rw [w,←add_assoc.nat,bz.succ,m i (j-1) (by omega),add_assoc.nat,m i (j-1+1) (by omega),hz.pascal A a]
+
++ hz.front (A : AffineLine σ) (a : ez.algebra A) (s n : ℕ) (x : ℕ → σ) (i : ℕ) :
+    ez.power A s (ez.subst A (n+1) x) (n+1) ((n+1)*i)=
+      A.J.add (bz.raise A.J x i) (hz.iter (A.N s) (n+1) (x i))
+  have m := hz.blocks A a s (n+1) (by omega) x n (by omega)
+  have y := m i 0 (by omega)
+  rw [add_zero.nat] at y
+  have e : n-0=n := by omega
+  unfold hz.c at y;rw [choose_zero_right,zx.unit A.J a.1,e] at y
+  have z : ∀ j, bz.raise A.J (ez.power A s (ez.subst A (n+1) x) n) ((n+1)*j)=bz.raise A.J x j
+    intro j;induction j with j ih
+    · rw [mul_zero.nat];unfold bz.raise;trivial
+    have f : n+1-1=n := by omega
+    rw [succ_eq_add_one.nat,hz.boundary A.J _ (by omega),f,m j n (by omega),hz.diagonal A a,bz.succ]
+  rw [ez.power_next];unfold ez.mul;rw [z,y,hz.next]

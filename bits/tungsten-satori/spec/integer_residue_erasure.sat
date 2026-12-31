@@ -1,4 +1,4 @@
-import modular.integer_residue_erasure
+import rh.integer_residue_erasure
 
 #axioms bx.lower
 #axioms bx.erase

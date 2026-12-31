@@ -1,3 +1,3 @@
-import modular.hua_masked_families
+import frames.hua_masked_families
 
 #axioms hua.grouped.masked

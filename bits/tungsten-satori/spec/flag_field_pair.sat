@@ -1,4 +1,4 @@
-import modular.flag_field_pair
+import frames.flag_field_pair
 
 #axioms cuwa.across.map
 #axioms cuwa.flag_pair.descend

@@ -1,4 +1,4 @@
-import modular.smoothed_prime_majorant
+import rh.smoothed_prime_majorant
 
 #axioms pcount.smooth.cont
 #axioms pcount.remainder.cont

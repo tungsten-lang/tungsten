@@ -1,0 +1,22 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- OsculatingCurve.lean. A single finite orbit tests the
+-- gradient. Its scale d cancels separately from the unit N.
+import rh.parabolic_fibre_stability
+
+-> tx.orbit (P : UnitPencil α δ) (v : α) (Δ : ℝ) (w : δ) (d : ℝ) : Prop :=
+  P.X.finite w ∧ 0<d ∧ P.fibre w=P.U.scale d v ∧ P.X.deg w≤P.N*d*Δ
+
++ tx.test (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m)
+    (v : α) (Δ : ℝ) (w : δ) (d : ℝ) (orb : tx.orbit P v Δ w d)
+    (x : ℕ → α) (c : ℕ → ℝ)
+    (hit : ∀ i<m, P.N*d*c i≤P.X.contact (P.node i) (tx.weights P x i) w) :
+    (∑ i<m, c i)-Δ≤P.U.inner v (P.read x)
+  obtain ⟨u,_,n,_,_,_,_,pr⟩ := h
+  obtain ⟨f,p,e,b⟩ := orb
+  obtain ⟨g,l,_,large⟩ := pr x
+  have upper := large w f
+  rw [l,e,u.1.1.2.1 d (by linarith),u.1.1.1 _ v,u.1.1.2.1 P.N (by linarith)] at upper
+  have bound := g.2.2 w f;unfold hn.objective at bound
+  have sum := sum_le.real _ _ m hit;rw [sum_const_mul.real] at sum
+  have a : P.N*d*((∑ i<m, c i)-Δ)≤P.N*d*P.U.inner v (P.read x) := by linarith
+  nlinarith [mul_pos.real _ _ n p]

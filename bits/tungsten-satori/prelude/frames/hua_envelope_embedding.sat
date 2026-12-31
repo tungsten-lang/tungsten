@@ -1,0 +1,71 @@
+-- Embed a chosen mask by its indices, without assuming the entries
+-- of either list are distinct.
+import frames.hua_head_envelope
+import frames.hua_color_partition
+
+-> finite_mask.push (n : ℕ) (p : ℕ → ℕ) (E : ℕ → Prop) (j : ℕ) : Prop :=
+  ∃ i<n, E i ∧ p i=j
+
++ finite_mask.total.push (n r : ℕ) (p : ℕ → ℕ) (E : ℕ → Prop) (v : ℕ → ℝ)
+    (ran : ∀ i<n, p i<r) (inj : ∀ i<n, ∀ j<n, p i=p j → i=j) :
+    finite_mask.total r v (finite_mask.push n p E)=finite_mask.total n (fun i => v (p i)) E
+  obtain ⟨q,mem,uniq,onto⟩ := card_pred.enumerate E n
+  unfold finite_mask.total
+  rw [hua.sum_enum E n _ q mem uniq onto (fun i => v (p i))]
+  apply hua.sum_enum (finite_mask.push n p E) r (card_pred n E) (fun i => p (q i))
+  · intro i hi; obtain ⟨a,b⟩ := mem i hi; exact ⟨ran _ a,q i,a,b,by rfl⟩
+  · intro i hi j hj e; exact uniq i hi j hj (inj _ (mem i hi).1 _ (mem j hj).1 e)
+  intro x hx h; obtain ⟨i,hi,a,e⟩ := h
+  obtain ⟨j,hj,d⟩ := onto i hi a
+  exact ⟨j,hj,by rw [d,e]⟩
+
++ hua.head_fibers.push (b k n r M : ℕ) (p : ℕ → ℕ) (A B : ℕ → ℕ → ℕ → ℂ) (E : ℕ → Prop)
+    (ran : ∀ i<n, p i<r) (inj : ∀ i<n, ∀ j<n, p i=p j → i=j)
+    (back : ∀ i<n, ∀ j<n, hua.same_head b k (B (p i)) (B (p j)) → hua.same_head b k (A i) (A j))
+    (cap : hua.head_fibers b k n M A E) :
+    hua.head_fibers b k r M B (finite_mask.push n p E)
+  intro D
+  have h := finite_mask.total.push n r p E (fun x => if hua.same_head b k (B x) D then 1 else 0) ran inj
+  have e : ∀ x<r, (if finite_mask.push n p E x ∧ hua.same_head b k (B x) D then (1:ℝ) else 0)=
+      (if finite_mask.push n p E x then (if hua.same_head b k (B x) D then 1 else 0) else 0)
+    intro x hx; by_cases a : finite_mask.push n p E x
+    · by_cases c : hua.same_head b k (B x) D
+      · rw [if_pos ⟨a,c⟩,if_pos a,if_pos c]
+      rw [if_neg (by intro u; exact c u.2),if_pos a,if_neg c]
+    rw [if_neg (by intro u; exact a u.1),if_neg a]
+  apply (cast_le.real _ _).mp
+  unfold finite_mask.total at h
+  rw [← mul_one.real (card_pred r (fun x => finite_mask.push n p E x ∧ hua.same_head b k (B x) D):ℝ),← hua.card_sum,sum_below.congr _ _ r e,h]
+  by_cases ex : ∃ i<n, E i ∧ hua.same_head b k (B (p i)) D
+  · obtain ⟨i,hi,ei,hit⟩ := ex
+    have a := (cast_le.real _ _).mpr (cap (A i))
+    rw [← mul_one.real (card_pred n (fun t => E t ∧ hua.same_head b k (A t) (A i)):ℝ),← hua.card_sum] at a
+    apply le_trans.real _ _ _ _ a; apply sum_le.real; intro j hj
+    by_cases c : E j
+    · rw [if_pos c]; by_cases u : hua.same_head b k (B (p j)) D
+      · have good : hua.same_head b k (A j) (A i)
+          apply back j hj i hi; intro s hs t ht; rw [u s hs t ht,hit s hs t ht]
+        rw [if_pos u,if_pos ⟨c,good⟩]; linarith
+      rw [if_neg u]; by_cases v : E j ∧ hua.same_head b k (A j) (A i)
+      · rw [if_pos v]; linarith
+      rw [if_neg v]; linarith
+    rw [if_neg c,if_neg (by intro u; exact c u.1)]; linarith
+  apply le_trans.real _ 0 _ _ (cast_nonneg.real M)
+  have z : (∑ j<n, if E j then (if hua.same_head b k (B (p j)) D then (1:ℝ) else 0) else 0)=0
+    apply sum_below.eq_zero.real; intro i hi; by_cases c : E i
+    · rw [if_pos c,if_neg (by intro u; exact ex ⟨i,hi,c,u⟩)]
+    rw [if_neg c]
+  rw [z]; linarith
++ hua.envelope.embed (b k n r M : ℕ) (p : ℕ → ℕ) (A B : ℕ → ℕ → ℕ → ℂ) (v w : ℕ → ℝ)
+    (ran : ∀ i<n, p i<r) (inj : ∀ i<n, ∀ j<n, p i=p j → i=j)
+    (back : ∀ i<n, ∀ j<n, hua.same_head b k (B (p i)) (B (p j)) → hua.same_head b k (A i) (A j))
+    (eq : ∀ i<n, v i=w (p i)) :
+    hua.envelope b k n M A v≤hua.envelope b k r M B w
+  have e := (finite_mask.pick.spec n _ (hua.head_fibers.empty b k n M A) v).1
+  have f := hua.head_fibers.push b k n r M p A B _ ran inj back e
+  have g := (finite_mask.pick.spec r _ (hua.head_fibers.empty b k r M B) w).2 _ f
+  rw [finite_mask.total.push n r p _ w ran inj] at g
+  unfold hua.envelope
+  apply le_trans.real _ _ _ _ g
+  unfold finite_mask.value finite_mask.total
+  apply sum_le.real; intro i hi; rw [eq i hi]; linarith

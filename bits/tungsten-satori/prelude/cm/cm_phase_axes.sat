@@ -1,0 +1,187 @@
+-- On the first CM shell a lattice test separates into tests on the selected rows.
+import cm.cm_phase_matrix
+import cm.divided_class_support
+import cm.dual_gluing_rows
+import algebra.ultrametric_fourier
+import cm.cm_right_heisenberg
+import cm.tame_row_swap
+import cm.signed_cartan_flag_vanishing
+
+-> cm_trace.phase_row (N n code j : ℕ) : ℕ := ff.base_decode (n*N) code j/N
+
++ cm_trace.mul_phase_column (N n r : ℕ) (np : 0<N) (pn : 0<n) (K : Mat n n) (code i j : ℕ) (jj : j<r) :
+    let t := ff.base_decode (n*N) code j in
+    cmat.mul n K (cm_trace.phase_matrix N n r code) i j=complex.mul (K i (cm_trace.phase_row N n code j)) (cpow_nat (zeta_q N) (t%N))
+  set t := ff.base_decode (n*N) code j with ht
+  have lt : t<n*N := by rw [ht]; exact ff.base_decode_lt (n*N) code j (mul_pos.nat n N pn np)
+  have idx := (div_lt_iff_lt_mul.nat t n N np).mpr lt
+  unfold cmat.mul cm_trace.phase_row; rw [←ht,←csum.single n (t/N) (fun k => complex.mul (K i k) (cpow_nat (zeta_q N) (t%N))) idx]
+  apply csum.congr; intro k kk; have keep : k<n ∧ j<r := ⟨kk,jj⟩
+  unfold cm_trace.phase_matrix; rw [←ht,if_pos keep]; by_cases hit : k=t/N
+  · simp only [if_pos hit]
+  · simp only [if_neg hit,complex.mul_zero]
+
+-- An axis is allowed when its column of the inverse representative is divisible by pi at every finite place.
+-> cmat.class_axis (n : ℕ) (h : (ℂ → ℝ) → Mat n n) (pi : ℂ) (a : ℕ) : Prop :=
+  ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, w (cmat.inv n (h w) i a)≤w pi
+
++ cm_trace.phase_class_axes (E : ℂ → Prop) (N n r base : ℕ) (np : 0<N) (pn : 0<n)
+    (h : (ℂ → ℝ) → Mat n n) (pi : ℂ) (nz : complex.mul pi (ccm_box.den base)≠complex.zero) (code : ℕ) :
+    let b := ccm_box.den base in let W := cm_trace.phase_matrix N n r code in let Y := cmat.scalar_multiple (complex.inv (complex.mul pi b)) W in
+    cmat.bounded_matrix E n r Y → (cmat.class_lattice E n r base h Y ↔ ∀ j<r, cmat.class_axis n h pi (cm_trace.phase_row N n code j))
+  intro mem; set b := ccm_box.den base with hb; set c := complex.inv (complex.mul pi b) with hc
+  set W := cm_trace.phase_matrix N n r code with hW; set Y := cmat.scalar_multiple c W with hY
+  have cancel : complex.mul pi (complex.mul b c)=complex.one := by rw [←complex.mul_assoc,hc]; exact complex.mul_inv_cancel _ nz
+  have entry : ∀ (w : ℂ → ℝ), cfin_place w → ∀ i<n, ∀ j<r,
+      w (cmat.mul n (cmat.inv n (h w)) (cmat.scalar_multiple b Y) i j)≤1 ↔ w (cmat.inv n (h w) i (cm_trace.phase_row N n code j))≤w pi
+    intro w finite i ii j jj; obtain ⟨p,pw⟩ := finite
+    set a := cmat.inv n (h w) i (cm_trace.phase_row N n code j) with ha
+    set z := cpow_nat (zeta_q N) (ff.base_decode (n*N) code j%N) with hz
+    have unit : w z=1 := by rw [hz]; exact (uproot.seminorm_phase N (zeta_q N) (uproot.cexp_is_unitary_prim N np) w (cpadic_place.ultrametric p w pw).1 _).1
+    have val : cmat.mul n (cmat.inv n (h w)) (cmat.scalar_multiple b Y) i j=complex.mul (complex.mul b c) (complex.mul a z)
+      rw [cmat.mul_scalar_multiple,hY,cmat.mul_scalar_multiple,hW,cm_trace.mul_phase_column N n r np pn _ code i j jj,ha,hz]; ring
+    have inv := cpadic_place.mul p w pw pi (complex.mul b c); rw [cancel,cpadic_place.one p w pw] at inv
+    have pc := cpadic_place.nonneg p w pw pi; have bc := cpadic_place.nonneg p w pw (complex.mul b c)
+    rw [val,cpadic_place.mul p w pw,cpadic_place.mul p w pw a z,unit,mul_one.real]
+    constructor
+    · intro le; have bound := mul_le_mul_of_nonneg_left.real _ _ (w pi) le pc
+      rw [←mul_assoc.real,←inv,one_mul.real,mul_one.real] at bound; exact bound
+    · intro le; have bound := mul_le_mul_of_nonneg_left.real _ _ (w (complex.mul b c)) le bc
+      rw [mul_comm.real (w (complex.mul b c)) (w pi),←inv] at bound; exact bound
+  constructor
+  · intro yes j jj w finite i ii; have at_ij := entry w finite i ii j jj; rw [hb] at at_ij; exact at_ij.mp (yes.2 w finite i ii j jj)
+  · intro yes; refine ⟨mem,?_⟩; intro w finite i ii j jj; have at_ij := (entry w finite i ii j jj).mpr (yes j jj w finite i ii); rw [hb] at at_ij; exact at_ij
+
+#axioms cm_trace.mul_phase_column
+#axioms cm_trace.phase_class_axes
+
+-- A vector in the divided class satisfies a paired row congruence at each chosen place.
++ DividedBlock.class_pair_bound (B : DividedBlock) (e r base p : ℕ) (E : ℂ → Prop) (pi : ℂ) (w : ℂ → ℝ)
+    (s K : (ℂ → ℝ) → ℕ → ℕ → ℂ) (Y : Mat (B.large+B.small) r) (emb : B.row_embeddings)
+    (chosen : cm_split.divided_support pi w) (pw : cpadic_place p w)
+    (compact : ∀ v : ℂ → ℝ, cfin_place v → cmat.is_val_gl v (B.large+B.small) (K v)) :
+    let n := B.large+B.small in let L := B.lattice e pi s in let H := cmat.place_product n L.gamma K in
+    let W := cmat.scalar_multiple pi (cmat.scalar_multiple (ccm_box.den base) Y) in
+    cmat.class_lattice E n r base H Y →
+    ∀ t<B.columns, ∀ j<r, cm_conj_place w (complex.add (W (B.fixed t) j) (W (B.large+B.marked t) j))≤w (complex.conj pi)
+  intro mem t tt j jj
+  set n := B.large+B.small with hn; set L := B.lattice e pi s with hL; set b := ccm_box.den base with hb
+  set Z := cmat.scalar_multiple b (fun i l => complex.conj (Y i l)) with hZ
+  set W := cmat.scalar_multiple pi (cmat.scalar_multiple b Y) with hW
+  set a := B.fixed t with ha; set m := B.large+B.marked t with hm
+  have bound : m<n := by rw [hm,hn]; have h := emb.marked_bound t tt; omega
+  have rank : L.rank=n := by rw [hL,hn]; rfl
+  have fac : L.factors := by rw [hL]; exact DividedBlock.factors B e pi s
+  have star : L.star=cm_conj_place := by rw [hL]; rfl
+  have raw := SplitDividedLattice.right_class_lattice L K E r base Y (factor := fac) (compact := by rw [rank]; exact compact)
+  rw [rank] at raw; have integral := (raw.mp mem).2
+  set v := cm_conj_place w with hv
+  have fv : cfin_place v := by rw [hv]; exact ⟨p,cm_conj_place.is_place p w pw⟩
+  have le := integral v fv m bound j jj
+  have entry := SplitDividedLattice.conjugate_inverse_entry L base Y w fac star m j (by rw [rank]; exact bound)
+  simp only [rank,←hv,←hb,←hZ] at entry; rw [←hb,entry] at le
+  have at_w : L.chosen w := by rw [hL]; exact chosen
+  set C := (cm_split.stack_basis e B.large pi s w).bottom e with hC
+  have gamma : L.gamma w=B.forward (complex.conj pi) C := by unfold SplitDividedLattice.gamma split_place.matrix; rw [if_pos at_w,hL,hC]; rfl
+  rw [gamma,hn,hm,DividedBlock.dual_marked_row B C Z (complex.conj pi) t j tt emb,←ha,←hm] at le
+  have factor : ∀ i, complex.conj (W i j)=complex.mul (complex.conj pi) (Z i j)
+    intro i; rw [hW,hZ]; unfold cmat.scalar_multiple; rw [complex.conj_mul,complex.conj_mul,hb]; unfold ccm_box.den; rw [complex.conj_of_real]
+  have plus : complex.conj (complex.add (W a j) (W m j))=complex.mul (complex.conj pi) (complex.add (Z a j) (Z m j)) := by rw [complex.conj_add,factor a,factor m]; ring
+  rw [hv]; unfold cm_conj_place; rw [plus,cpadic_place.mul p w pw]
+  have mul := mul_le_mul_of_nonneg_left.real _ _ (w (complex.conj pi)) le (cpadic_place.nonneg p w pw _)
+  rw [mul_one.real] at mul; exact mul
+
+#axioms DividedBlock.class_pair_bound
+
+-- At the first grade a contracted sum of two distinct coordinates forces both coordinates to vanish.
++ cm_trace.contracted_phase_pair (N n r k a b j p : ℕ) (np : 0<N) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (aa : a<n) (bb : b<n) (jj : j<r) (diff : a≠b) :
+    let W := cm_trace.phase_matrix N n r k in w (complex.add (W a j) (W b j))<1 →
+    W a j=complex.zero ∧ W b j=complex.zero
+  intro small; set W := cm_trace.phase_matrix N n r k with hW
+  set t := ff.base_decode (n*N) k j with ht; set z := cpow_nat (zeta_q N) (t%N) with hz
+  have unit : w z=1 := by rw [hz]; exact (uproot.seminorm_phase N (zeta_q N) (uproot.cexp_is_unitary_prim N np) w (cpadic_place.ultrametric p w pw).1 _).1
+  have entry : ∀ i<n, W i j=(if i=t/N then z else complex.zero)
+    intro i ii; rw [hW]; unfold cm_trace.phase_matrix; rw [←ht,←hz,if_pos (by exact ⟨ii,jj⟩)]
+  by_cases l : a=t/N
+  · have other : b≠t/N := by intro eq; exact diff (by rw [l,eq])
+    rw [entry a aa,entry b bb,if_pos l,if_neg other,complex.add_zero,unit] at small; exfalso; linarith
+  · by_cases rr : b=t/N
+    · rw [entry a aa,entry b bb,if_neg l,if_pos rr,complex.zero_add,unit] at small; exfalso; linarith
+    · rw [entry a aa,entry b bb,if_neg l,if_neg rr]; exact ⟨rfl,rfl⟩
+
+#axioms cm_trace.contracted_phase_pair
+
++ DividedBlock.phase_pair_rows (B : DividedBlock) (N e r base p code : ℕ) (E : ℂ → Prop) (pi : ℂ) (w : ℂ → ℝ)
+    (s K : (ℂ → ℝ) → ℕ → ℕ → ℂ) (emb : B.row_embeddings) (np : 0<N)
+    (chosen : cm_split.divided_support pi w) (pw : cpadic_place p w) (nz : complex.mul pi (ccm_box.den base)≠complex.zero)
+    (compact : ∀ v : ℂ → ℝ, cfin_place v → cmat.is_val_gl v (B.large+B.small) (K v)) :
+    let n := B.large+B.small in let L := B.lattice e pi s in let H := cmat.place_product n L.gamma K in
+    let W := cm_trace.phase_matrix N n r code in let Y := cmat.scalar_multiple (complex.inv (complex.mul pi (ccm_box.den base))) W in
+    cmat.class_lattice E n r base H Y → ∀ t<B.columns, ∀ j<r, Y (B.fixed t) j=complex.zero ∧ Y (B.large+B.marked t) j=complex.zero
+  intro mem t tt j jj; set n := B.large+B.small with hn; set b := ccm_box.den base with hb
+  set W := cm_trace.phase_matrix N n r code with hW; set c := complex.inv (complex.mul pi b) with hc
+  set Y := cmat.scalar_multiple c W with hY
+  have recover : cmat.scalar_multiple pi (cmat.scalar_multiple b Y)=W
+    funext i; funext l; unfold cmat.scalar_multiple; rw [hY]; unfold cmat.scalar_multiple
+    rw [←complex.mul_assoc,←complex.mul_assoc,hc,complex.mul_inv_cancel _ nz,complex.one_mul]
+  have both := DividedBlock.class_pair_bound B e r base p E pi w s K Y (emb := emb) (chosen := chosen) (pw := pw) (compact := by rw [←hn]; exact compact)
+  simp only [←hb,recover,←hn] at both
+  have le := both mem t tt j jj
+  obtain ⟨l,pl,pos,small,unit⟩ := chosen
+  have strict : cm_conj_place w (complex.add (W (B.fixed t) j) (W (B.large+B.marked t) j))<1 := by linarith
+  have top := emb.fixed_bound t tt; have bot := emb.marked_bound t tt
+  have cut := cm_trace.contracted_phase_pair N n r code (B.fixed t) (B.large+B.marked t) j p np (cm_conj_place w) (cm_conj_place.is_place p w pw)
+    (by rw [hn]; omega) (by rw [hn]; omega) jj (by omega)
+  rw [←hW] at cut; have z := cut strict; rw [hY]; unfold cmat.scalar_multiple; rw [z.1,z.2,complex.mul_zero]; exact ⟨rfl,rfl⟩
+
+#axioms DividedBlock.phase_pair_rows
+
+
+-- The marked inclusion forces every marked row of the original input to be occupied.
++ DividedBlock.prime_test_marked_row (B : DividedBlock) (e : ℕ) (pi : ℂ) (s g X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (w : ℂ → ℝ) (p : ℕ) (pw : cpadic_place p w) (chosen : cm_split.divided_support pi w) (emb : B.row_embeddings) :
+    let L := B.lattice e pi s in B.prime_test w (w (complex.conj pi)) (L.pair_argument B.columns g X w) →
+    ∀ t<B.columns, ∃ j<B.columns, X w (B.large+B.marked t) j≠complex.zero
+  intro test t tt; set L := B.lattice e pi s with hL; set n := B.large+B.small with hn
+  set a := B.marked t with ha; set m := B.large+a with hm
+  have aa : a<B.small := by rw [ha]; exact emb.marked_bound t tt
+  have mm : m<n := by rw [hm,hn]; omega
+  have at_w : L.chosen w := by rw [hL]; exact chosen
+  by_contra empty
+  have zero : ∀ j<B.columns, X w m j=complex.zero := by intro j jj; by_contra nz; exact empty ⟨j,jj,nz⟩
+  have rank : L.rank=n := by rw [hL,hn]; rfl
+  set D := (cm_split.stack_basis e B.large pi s w).rows (cmat.stack_uniformizer e (s w) (complex.conj pi)) with hD
+  have inv : L.inverse w=cmat.scalar_multiple (complex.inv (complex.conj pi)) (B.numerator (complex.conj pi) D) := by unfold SplitDividedLattice.inverse split_place.matrix; rw [if_pos at_w]; unfold SplitDividedLattice.local_inv; rw [hL,hD]; rfl
+  have row : ∀ j<B.columns, L.inverse_action X w m j=complex.zero
+    intro j jj; unfold SplitDividedLattice.inverse_action; rw [rank,inv,cmat.scalar_multiple_mul]
+    unfold DividedBlock.numerator cmat.divided_numerator; rw [hn,hm,cmat.upper_action_bottom B.large B.small _ _ _ _ a j aa,←hm,zero j jj,complex.mul_zero,complex.mul_zero]
+  have at_t : L.pair_argument B.columns g X w m t=complex.zero
+    unfold SplitDividedLattice.pair_argument cmat.place_product cmat.mul; apply csum.zero_of_all_zero
+    intro j jj; rw [row j jj,complex.zero_mul]
+  have bound := test m (by rw [←hn]; exact mm) t tt; rw [at_t,DividedBlock.inclusion_lower] at bound
+  have idx : m=B.lower_row t := by rw [hm,ha]; rfl
+  unfold cmat.id at bound; rw [if_pos idx] at bound
+  have neg : complex.sub complex.zero complex.one=complex.neg complex.one := by ring
+  rw [neg,(cpadic_place.ultrametric p w pw).2.1,cpadic_place.one p w pw] at bound
+  obtain ⟨l,pl,pos,small,unit⟩ := chosen; linarith
+
+#axioms DividedBlock.prime_test_marked_row
+
+-- A nonzero upper determinant uses the only occupied row of each column.
++ cm_trace.phase_minor_lower_zero (N n r upper k : ℕ) (fixed : ℕ → ℕ) (c : ℂ) (bound : ∀ t<r, fixed t<upper) (le : upper≤n) :
+    let W := cm_trace.phase_matrix N n r k in let Y := cmat.scalar_multiple c W in
+    cmat.det r (fun i j => Y (fixed i) j)≠complex.zero → ∀ a<n, upper≤a → ∀ j<r, Y a j=complex.zero
+  intro det a aa high j jj
+  set W := cm_trace.phase_matrix N n r k with hW; set Y := cmat.scalar_multiple c W with hY
+  have active : ∃ i<r, Y (fixed i) j≠complex.zero
+    by_contra absent; apply det; apply cmat.det_missing_column r _ j jj; intro i ii; by_contra nz; exact absent ⟨i,ii,nz⟩
+  obtain ⟨i,ii,nz⟩ := active; have fi := bound i ii; set row := ff.base_decode (n*N) k j/N with hr
+  have before : fixed i=row
+    by_contra off; rw [hY] at nz; unfold cmat.scalar_multiple at nz; rw [hW] at nz; unfold cm_trace.phase_matrix at nz
+    have keep : fixed i<n ∧ j<r := ⟨by omega,jj⟩; rw [if_pos keep,←hr,if_neg off,complex.mul_zero] at nz; exact nz rfl
+  have off : a≠row := by omega
+  rw [hY]; unfold cmat.scalar_multiple; rw [hW]; unfold cm_trace.phase_matrix
+  rw [if_pos (by exact ⟨aa,jj⟩),←hr,if_neg off,complex.mul_zero]
+
+#axioms cm_trace.phase_minor_lower_zero

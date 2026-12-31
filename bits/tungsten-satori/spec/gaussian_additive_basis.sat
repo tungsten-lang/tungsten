@@ -1,4 +1,4 @@
-import modular.gaussian_additive_basis
+import rh.gaussian_additive_basis
 
 #axioms gi.induction
 #axioms gi.agree

@@ -1,0 +1,88 @@
+-- Each diagonal entry of the Schur complement is read separately
+-- by appending only one axis.
+import frames.hua_corner_blocks
+
++ hua.border.col (b d : ℕ) (G : ℕ → ℕ → ℂ) :
+    complex.of_real (cmat.hua_det b (d+1) G)=complex.mul (complex.of_real (cmat.hua_det b d G))
+      (complex.add (hua.shift b d G 1 1) complex.one)
+  set X := fun i j : ℕ => complex.one with hX
+  have p : cmat.det (b+(d+1)) (cmat.hua_block b G)=complex.mul (cmat.det (b+d) (cmat.hua_block b G))
+      (cmat.det 1 (fun i j => complex.add (hua.shift b d G 1 1) (X 1 1)))
+    unfold hua.shift
+    apply cmat.det.selected_border (b+d) 1 (b+(d+1)) (by omega) (cmat.hua_block b G) (hua.right b G d) (hua.bottom b G d) X (cmat.hua_block b G) (fun i => i) (fun i => 1) (cmat.hua_block.regular b d G)
+    · intro i hi; exact hi
+    · intro i hi j hj e; exact e
+    · intro i hi j hj; trivial
+    · intro i hi j hj
+      have e : j=0 := by omega
+      have s : b+d+0-b=d := by omega
+      rw [e]; unfold cmat.hua_block chsp.blk chsp.neg hua.right
+      rw [if_neg (by omega)]
+      by_cases h : i<b
+      · simp only [if_pos h]; rw [s]
+      simp only [if_neg h]; rw [s]
+      unfold cmat.id; rw [if_neg (by omega),if_neg (by omega)]; apply complex.ext <;> simp <;> ring
+    · intro i hi j hj
+      have e : i=0 := by omega
+      have s : b+d+0-b=d := by omega
+      rw [e]; unfold cmat.hua_block chsp.blk cmat.adj hua.bottom
+      rw [if_neg (by omega)]
+      by_cases h : j<b
+      · simp only [if_pos h]; rw [s]; trivial
+      simp only [if_neg h]; rw [s]; unfold cmat.id; rw [if_neg (by omega)]; trivial
+    intro i hi j hj
+    have e : i=j := by omega
+    rw [e,hX]; unfold cmat.hua_block chsp.blk
+    rw [if_neg (by omega),if_neg (by omega)]; unfold cmat.id; trivial
+  rw [cmat.hua_block.det,cmat.hua_block.det,cmat.det_rank_one_entry,hX] at p; exact p
+
++ hua.border.row (b d : ℕ) (G : ℕ → ℕ → ℂ) :
+    complex.of_real (cmat.hua_det (b+1) d G)=complex.mul (complex.of_real (cmat.hua_det b d G))
+      (complex.add (hua.shift b d G 0 0) complex.one)
+  have h := hua.border.det b d 0 (by omega) G G (by intro i hi j hj e; rfl)
+  have k : 1+0=1 := by omega
+  have v : d+0=d := by omega
+  have e : hua.corner (G b d) 0 0=complex.one := by unfold hua.corner; trivial
+  rw [k,v,cmat.det_rank_one_entry,e] at h; exact h
+
++ hua.border.two (b d : ℕ) (G H : ℕ → ℕ → ℂ)
+    (same : ∀ i<b+1, ∀ j<d+1, (i<b ∨ j<d) → H i j=G i j) :
+    complex.of_real (cmat.hua_det (b+1) (d+1) H)=complex.mul (complex.of_real (cmat.hua_det b d G))
+      (complex.sub (complex.mul (complex.add (hua.shift b d G 0 0) complex.one) (complex.add (hua.shift b d G 1 1) complex.one))
+        (complex.mul (complex.sub (hua.shift b d G 0 1) (H b d)) (complex.add (hua.shift b d G 1 0) (complex.conj (H b d)))))
+  have h := hua.border.det b d 1 (by omega) G H same
+  have k : 1+1=2 := by omega
+  have a : hua.corner (H b d) 0 0=complex.one := by unfold hua.corner; trivial
+  have c : hua.corner (H b d) 1 1=complex.one := by unfold hua.corner; trivial
+  have x : hua.corner (H b d) 0 1=complex.neg (H b d) := by unfold hua.corner; trivial
+  have y : hua.corner (H b d) 1 0=complex.conj (H b d) := by unfold hua.corner; trivial
+  rw [k,cmat.det_rank_two_entry,a,c,x,y,←complex.sub_eq_add_neg] at h; exact h
+
++ hua.border.diagonal (T B : ℝ) (p : 0<T) (a : ℂ)
+    (h : complex.of_real B=complex.mul (complex.of_real T) a) :
+    a=complex.of_real (B/T)
+  have r : complex.re (complex.of_real B)=complex.re (complex.mul (complex.of_real T) a) := by rw [h]
+  have i : complex.im (complex.of_real B)=complex.im (complex.mul (complex.of_real T) a) := by rw [h]
+  simp at r i
+  apply complex.ext
+  · rw [complex.of_real_re]; symm; rw [div_eq_iff.real _ _ T (by linarith)]; nlinarith
+  rw [complex.of_real_im]; nlinarith
+
++ hua.border.complete (T B C : ℝ) (p : 0<T) (u v : ℂ) (D : ℂ → ℝ)
+    (h : ∀ z, complex.of_real (D z)=complex.mul (complex.of_real T)
+      (complex.sub (complex.mul (complex.of_real (C/T)) (complex.of_real (B/T)))
+        (complex.mul (complex.sub u z) (complex.add v (complex.conj z))))) :
+    ∀ z, D z=T*(B/T*(C/T)+complex.norm_sq (complex.sub z u))
+  have r : ∀ z, complex.sub (complex.mul (complex.of_real (C/T)) (complex.of_real (B/T)))
+        (complex.mul (complex.sub u z) (complex.add v (complex.conj z)))=complex.of_real (D z/T)
+    intro z; exact hua.border.diagonal T (D z) p _ (h z)
+  have im : ∀ z, (complex.re u-complex.re z)*(complex.im v-complex.im z)+(complex.im u-complex.im z)*(complex.re v+complex.re z)=0
+    intro z
+    have a : complex.im (complex.sub (complex.mul (complex.of_real (C/T)) (complex.of_real (B/T))) (complex.mul (complex.sub u z) (complex.add v (complex.conj z))))=0 := by rw [r,complex.of_real_im]
+    simp at a; nlinarith
+  have a := im complex.zero; have b := im complex.one; have c := im complex.I
+  simp at a b c
+  have e : v=complex.neg (complex.conj u) := by apply complex.ext <;> simp <;> nlinarith
+  intro z
+  have t : complex.re (complex.of_real (D z))=complex.re (complex.mul (complex.of_real T) (complex.sub (complex.mul (complex.of_real (C/T)) (complex.of_real (B/T))) (complex.mul (complex.sub u z) (complex.add v (complex.conj z))))) := by rw [h]
+  rw [e] at t; unfold complex.norm_sq; simp at t ⊢; nlinarith

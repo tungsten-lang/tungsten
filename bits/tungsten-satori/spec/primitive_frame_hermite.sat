@@ -1,4 +1,4 @@
-import modular.primitive_frame_hermite
+import cm.primitive_frame_hermite
 
 #axioms fher.subring
 #axioms fher.integral

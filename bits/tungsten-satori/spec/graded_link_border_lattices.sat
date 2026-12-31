@@ -1,4 +1,4 @@
-import modular.graded_link_border_lattices
+import frames.graded_link_border_lattices
 
 #axioms cuwa.border_det.project
 #axioms cuwa.border_value.factors

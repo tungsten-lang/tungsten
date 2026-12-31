@@ -1,4 +1,4 @@
-import modular.affine_power_substitution
+import rh.affine_power_substitution
 
 #axioms ez.inflate
 #axioms ez.power_next

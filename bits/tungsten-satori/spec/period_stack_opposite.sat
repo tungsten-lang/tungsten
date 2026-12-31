@@ -1,4 +1,4 @@
-import modular.period_stack_opposite
+import rh.period_stack_opposite
 
 #axioms ms.other.site
 #axioms ms.hidden.sites

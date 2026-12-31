@@ -1,0 +1,31 @@
+-- A sufficiently populated residue class yields distinct
+-- lattice points at the requested diameter in the original space.
+import cm.cm_integer_cell_image
+
+-> csbe.quotient (d N b m : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℂ) (u : ℝ) : Prop :=
+  ∃ Q K : ℕ, ∃ c : (ℕ → ℂ) → ℕ, 1≤Q ∧ (K:ℝ)≤(Q:ℝ)^(2*euler_totient N*m)*u ∧
+    (∀ v, csbe.ints d N m v → c v<K) ∧
+    ∀ x y, csbe.ints d N m x → csbe.ints d N m y → c x=c y → csbe.lat b X (csbe.image m Q A x y)
+
++ csbe.cluster.fibre (d N b m : ℕ) (F : ctp.field_ok d N) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (A B : ℕ → ℕ → ℂ) (a : csbe.diagonal (cm_field d N) b m A)
+    (sub : ∀ v, cmat.col_span b m A v → cmat.col_span b m B v)
+    (z Q K : ℕ) (q : 1≤Q) (c : (ℕ → ℂ) → ℕ) (bd : ∀ v, csbe.ints d N m v → c v<K)
+    (hit : ∀ x y, csbe.ints d N m x → csbe.ints d N m y → c x=c y → csbe.lat b X (csbe.image m Q A x y))
+    (R : ℝ) (scale : (m:ℝ)*R≤(2:ℝ)^z*(Q:ℝ)) (r : ℕ) (V : ℕ → ℕ → ℂ)
+    (l : csbe.integer_list d N m (csbe.width d N b A) R r V) :
+    ∃ n Y, csbe.cluster d N b m X B z n Y ∧ (r:ℝ)≤(K:ℝ)*(n:ℝ)
+  obtain ⟨n,f,h,count⟩ := fin_filter.large r K (fun i => c (V i)) (by intro i hi; exact bd _ (l.1 i hi))
+  have small : ∀ i<n, ∀ t<n, ∀ j<b, cscb.small d N ((2:ℝ)^z) (csbe.image m Q A (V (f i)) (V (f t)) j)
+    intro i hi t ht
+    exact csbe.image.small d N b m Q F q A a R _ scale _ _ (l.2.2 _ (h.1 i hi) _ (h.1 t ht))
+  refine ⟨n,fun i => csbe.image m Q A (V (f i)) (V (f 0)),⟨?_,?_,?_,?_⟩,count⟩
+  · intro i hi
+    have x := l.1 _ (h.1 i hi); have y := l.1 _ (h.1 0 (by omega))
+    refine ⟨csbe.image.mem d N b m Q F q A a _ _ x y,hit _ _ x y (h.2.2 i hi 0 (by omega)),?_⟩
+    apply sub; exact ⟨csbe.dq Q (V (f i)) (V (f 0)),by intro j hj; rfl⟩
+  · intro i hi; exact small i hi 0 (by omega)
+  · intro i hi t ht j hj; rw [csbe.image.delta]; exact small i hi t ht j hj
+  intro i hi t ht eq
+  have same := csbe.image.injective b m Q q A a.2.1 _ _ _ eq
+  exact h.2.1 i hi t ht (l.2.1 _ (h.1 i hi) _ (h.1 t ht) same)

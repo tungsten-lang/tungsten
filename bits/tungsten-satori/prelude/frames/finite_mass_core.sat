@@ -1,0 +1,30 @@
+-- Unit weights detect finiteness. Nonnegative sums supported on a
+-- fixed list are bounded simultaneously by the sum over that list.
+import frames.tight_family_limit
+
++ cfam_abs.tight.ones (P : α → Prop)
+    (h : cfam_abs.tight P (fun _ _ => complex.one)) :
+    ∃ d p, cfam_list P d p ∧ ∀ a, P a → cfs.mem d p a
+  obtain ⟨d,p,hp,N,b⟩ := h (1/2) (by linarith)
+  refine ⟨d,p,hp,?_⟩
+  intro a ha;by_contra no
+  have l : cfam_list (fun a => P a ∧ ¬cfs.mem d p a) 1 (fun _ => a)
+    constructor
+    · intro i hi;exact ⟨ha,no⟩
+    intro i hi j hj ne;omega
+  have u := b N (by omega) 1 (fun _ => a) l
+  rw [complex.abs_one_eq,sum_const.real,cast_one.real] at u;linarith
+
++ cfs.mass.core (P : α → Prop) (d : ℕ) (p : ℕ → α) (hp : cfam_list P d p)
+    (f : α → ℝ) (nn : ∀ a, 0≤f a) (off : ∀ a, P a → f a≠0 → cfs.mem d p a)
+    (k : ℕ) (q : ℕ → α) (hq : cfam_list P k q) :
+    (∑ i<k, f (q i))≤∑ i<d, f (p i)
+  obtain ⟨m,z,hz,cp,cq⟩ := cfs.merge P d p hp k q hq
+  obtain ⟨I,s,hs,away,_,_,a⟩ := cfs.diff P d p hp m z hz cp
+  obtain ⟨J,r,hr,_,_,_,b⟩ := cfs.diff P k q hq m z hz cq
+  have low : 0≤∑ i<J, f (r i) := by apply sum_nonneg.real;intro i hi;exact nn _
+  have zero : (∑ i<I, f (s i))=0
+    apply sum_below.eq_zero.real;intro i hi;by_contra ne
+    obtain ⟨j,hj,e⟩ := off _ (hs.1 i hi) ne
+    exact away i hi j hj e.symm
+  linarith [a f,b f]

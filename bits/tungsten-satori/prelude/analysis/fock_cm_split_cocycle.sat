@@ -17,7 +17,7 @@
 --      `fcsc.zt_f_omega_nplus`, `fcsc.theta_W_true_nplus`, and `fcsc.theta_W_true_levi`.
 
 import analysis.fock_cm_zero_term
-import modular.cm_inert_residue
+import cm.cm_inert_residue
 
 -- ====================================================================================
 -- SECTION 1: ADELIC U(J_W)(A_f) OPERATORS, SCHUR ON is_ker_span, AND COCYCLE sigma_W

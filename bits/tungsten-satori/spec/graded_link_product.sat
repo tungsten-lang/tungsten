@@ -1,4 +1,4 @@
-import modular.graded_link_product
+import cm.graded_link_product
 
 #axioms ccm_norm.paired_bound
 #axioms cuwa.difference_gram.norm_bound

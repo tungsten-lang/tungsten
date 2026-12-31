@@ -1,4 +1,4 @@
-import modular.gram_section_cube
+import frames.gram_section_cube
 
 #axioms sgrid.gram.center
 #axioms sgrid.axis.range

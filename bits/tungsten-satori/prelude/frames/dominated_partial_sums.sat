@@ -1,0 +1,72 @@
+-- A small absolute remainder works for every test dominated by the
+-- same function, even for tests chosen after the list is fixed.
+import frames.finite_family_tests
+
++ cfs.eventually.tail (P : α → Prop) (f : α → ℂ) (B : ℝ) (h : cfam_abs P f B)
+    (δ : ℝ) (p : 0<δ) :
+    cfs.eventually P (fun k X => cfam_abs (fun a => P a ∧ ¬cfs.mem k X a) f δ)
+  obtain ⟨k,X,mem,tail⟩ := cfs.tail P f B h δ p
+  refine ⟨k,X,mem,?_⟩
+  intro l Y list cover n Z hz
+  have inside : cfam_list P n Z := ⟨by intro j hj; exact (hz.1 j hj).1,hz.2⟩
+  apply le_of_lt.real; apply tail n Z inside
+  intro j hj i hi eq
+  obtain ⟨a,ha,e⟩ := cover i hi
+  apply (hz.1 j hj).2; exact ⟨a,ha,by rw [e,eq]⟩
+
++ cfam_sum.partial_error (P : α → Prop) (f : α → ℂ) (S : ℂ) (h : cfam_sum P f S)
+    (k : ℕ) (X : ℕ → α) (mem : cfam_list P k X) (δ : ℝ)
+    (tail : cfam_abs (fun a => P a ∧ ¬cfs.mem k X a) f δ) :
+    complex.abs (complex.sub (csum k (fun j => f (X j))) S)≤δ
+  apply cfs.le_of_forall_eps; intro ε ep
+  obtain ⟨l,Y,y,b⟩ := h ε ep
+  obtain ⟨m,Z,z,u,v⟩ := cfs.merge P k X mem l Y y
+  obtain ⟨n,W,w,d,_,e,_⟩ := cfs.diff P k X mem m Z z u
+  have out : cfam_list (fun a => P a ∧ ¬cfs.mem k X a) n W
+    refine ⟨?_,w.2⟩; intro i hi; refine ⟨w.1 i hi,?_⟩
+    intro hit; obtain ⟨j,hj,g⟩ := hit; exact d i hi j hj g.symm
+  have small := le_trans.real _ _ _ (cfs.csum_abs_le n (fun j => f (W j))) (tail n W out)
+  have tri := complex.abs_sub_triangle (csum k (fun j => f (X j))) (csum m (fun j => f (Z j))) S
+  rw [complex.abs_sub_comm (csum k (fun j => f (X j))) (csum m (fun j => f (Z j)))] at tri
+  have eq : complex.sub (csum m (fun j => f (Z j))) (csum k (fun j => f (X j)))=csum n (fun j => f (W j)) := by rw [e f]; ring
+  rw [eq] at tri; linarith [b m Z z v]
+
++ cfam_abs.compare (P : α → Prop) (f g : α → ℂ) (B M : ℝ) (nn : 0≤M)
+    (h : cfam_abs P f B) (dom : ∀ a, P a → complex.abs (g a)≤M*complex.abs (f a)) :
+    cfam_abs P g (M*B)
+  intro k X mem
+  have v := mul_le_mul_of_nonneg_left.real _ _ _ (h k X mem) nn
+  apply le_trans.real _ _ _ _ v
+  rw [←sum_const_mul.real]; apply sum_le.real; intro j hj; exact dom _ (mem.1 j hj)
++ cfam_sum.dominated_sampling (a : α) (c n : ℕ) (P : ℕ → ℕ → α → Prop) (f : ℕ → ℕ → ℕ → α → ℂ)
+    (h : ∀ i<c, ∀ t, ∀ j<n, ∃ B, cfam_abs (P i t) (f i t j) B) :
+    ∃ K : ℕ → ℕ → ℕ, ∃ L : ℕ → ℕ → ℕ → α, (∀ i<c, ∀ t, cfam_list (P i t) (K i t) (L i t)) ∧
+      ∀ i<c, ∀ j<n, ∀ g : ℕ → α → ℂ, ∀ S : ℕ → ℂ, ∀ M : ℝ, 0≤M →
+        (∀ t, ∀ x, P i t x → complex.abs (g t x)≤M*complex.abs (f i t j x)) →
+        (∀ t, cfam_sum (P i t) (g t) (S t)) →
+        ctends_to (fun t => complex.sub (csum (K i t) (fun l => g t (L i t l))) (S t)) complex.zero
+  set Good := fun i t (z : ℕ × (ℕ → α)) => cfam_list (P i t) (fst z) (snd z) ∧
+    ∀ j<n, cfam_abs (fun b => P i t b ∧ ¬cfs.mem (fst z) (snd z) b) (f i t j) (1/((t : ℝ)+1)) with hg
+  have all : ∀ i<c, ∀ t, Good i t (choice (Good i t))
+    intro i hi t; apply choice.spec
+    have p : 0<1/((t : ℝ)+1) := one_div_pos.real _ (by linarith [cast_nonneg.real t])
+    have many : cfs.eventually (P i t) (fun k X => ∀ j<n, cfam_abs (fun b => P i t b ∧ ¬cfs.mem k X b) (f i t j) (1/((t : ℝ)+1)))
+      apply cfs.eventually.all (P i t) a (fun j k X => cfam_abs (fun b => P i t b ∧ ¬cfs.mem k X b) (f i t j) (1/((t : ℝ)+1))) n
+      intro j hj; obtain ⟨B,b⟩ := h i hi t j hj
+      exact cfs.eventually.tail (P i t) (f i t j) B b _ p
+    obtain ⟨k,X,x,r⟩ := cfs.eventually.exists (P i t) _ many
+    refine ⟨(k,X),?_⟩; rw [hg]; exact ⟨x,r⟩
+  refine ⟨fun i t => fst (choice (Good i t)),fun i t => snd (choice (Good i t)),?_,?_⟩
+  · intro i hi t; have b := all i hi t; rw [hg] at b ⊢; exact b.1
+  intro i hi j hj g S M nn dom sum ε ep
+  have mp : 0<M+1 := by linarith
+  obtain ⟨N,small⟩ := select.radius (ε/(M+1)) (div_pos.real _ _ ep mp)
+  refine ⟨N,?_⟩; intro t ht
+  have b := all i hi t
+  rw [hg] at b ⊢
+  have h := cfam_abs.compare _ _ (g t) _ M nn (b.2 j hj) (by intro y hy; exact dom t y hy.1)
+  have e := cfam_sum.partial_error (P i t) (g t) (S t) (sum t) _ _ b.1 _ h
+  have p : 0<1/((t : ℝ)+1) := one_div_pos.real _ (by linarith [cast_nonneg.real t])
+  have r := (lt_div_iff.real _ _ _ mp).mp (small t ht)
+  have zero : ∀ z, complex.sub z complex.zero=z := by intro z; ring
+  rw [zero]; linarith

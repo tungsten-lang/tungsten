@@ -1,0 +1,42 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Finite averaging from Lib/LFunction/Artin/OneSidedBound.lean.
+-- Undo the normalization by sqrt(x) before taking the Artin mean.
+import rh.frobenius_sheet_mass
+import rh.two_scale_prime_bound
+import number_theory.polya_vinogradov
+import analysis.power_series
+
+-> pcount.artin (d : ℕ) (χ : ℕ → ℂ) (e : ℕ → ℝ) (r : ℝ) : ℂ :=
+  complex.smul (1/(d:ℝ)) (csum d (fun i => complex.smul (e i*r) (χ i)))
+
++ pcount.bombieri (d : ℕ) (χ : ℕ → ℂ) (e : ℕ → ℝ) (r M B E : ℝ)
+    (hd : 0<d) (p : 0<r) (w : 0≤M) (nn : 0≤B)
+    (bound : ∀ i<d, complex.abs (χ i)≤M) (upper : ∀ i<d, e i≤B)
+    (total : (∑ i<d, e i)=(d:ℝ)*E) :
+    complex.abs (pcount.artin d χ e r)≤M*(2*B*r-E*r)
+  have pos := (cast_pos.real d).mpr hd
+  have z := one_div_pos.real _ pos
+  have sum : (∑ i<d, complex.abs (complex.smul (e i*r) (χ i)))≤∑ i<d, (2*B-e i)*r*M
+    apply sum_le.real;intro i hi
+    have a : |e i|≤2*B-e i := by apply (abs_le.real _ _).mpr;constructor <;> linarith [upper i hi]
+    rw [complex.abs_smul,abs_mul.real,abs_of_pos.real r p]
+    have ar := mul_le_mul_of_nonneg_right.real _ _ r a (le_of_lt.real _ _ p)
+    have br : 0≤(2*B-e i)*r := by nlinarith [upper i hi]
+    exact mul_le_mul.real _ _ _ _ ar (bound i hi) (complex.abs_nonneg (χ i)) br
+  rw [sum_mul_const.real,sum_mul_const.real,sum_sub.real,sum_const.real,total] at sum
+  have v := le_trans.real _ _ _ (csum.abs_le d (fun i => complex.smul (e i*r) (χ i))) sum
+  unfold pcount.artin;rw [complex.abs_smul,abs_of_pos.real _ z]
+  apply le_trans.real _ _ _ (mul_le_mul_of_nonneg_left.real _ _ (1/(d:ℝ)) v (by linarith))
+  field_simp <;> nlinarith
+
++ pcount.artin.bound (q : ℝ) (Q d : ℕ) (label : ℕ → ℕ → ℕ) (id : ℕ) (rev : ℕ → ℕ)
+    (C : ℝ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (hd : 0<d) (nc : 0≤C)
+    (hit : ∀ m, pcount.rough Q m → ∀ t<d, label m t<d)
+    (cs : pcount.two.cs q Q (pcount.sheet d label) id rev C)
+    (χ : ℕ → ℂ) (M : ℝ) (w : 0≤M) (bound : ∀ i<d, complex.abs (χ i)≤M) (u : ℝ) (hu : 0<u) :
+    complex.abs (pcount.artin d χ (fun i => pcount.error q Q (pcount.sheet d label i) u) (exp (u/2)))≤
+      M*(2*(5*(C+mellin.main_mass q)*u)*exp (u/2)-pcount.error q Q von_mangoldt u*exp (u/2))
+  have nn := mellin.main_mass.nn q (by linarith)
+  have pos : 0≤5*(C+mellin.main_mass q)*u := by nlinarith
+  apply pcount.bombieri d χ (fun i => pcount.error q Q (pcount.sheet d label i) u) _ _ _ _ hd (exp_pos (u/2)) w pos bound _ (pcount.error.total q Q d label hit u)
+  intro i hi;exact pcount.two.linear q Q _ id rev C p cut nc cs i u hu

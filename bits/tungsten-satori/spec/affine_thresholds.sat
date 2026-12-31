@@ -1,4 +1,4 @@
-import modular.affine_thresholds
+import rh.affine_thresholds
 
 #axioms fa.branch
 #axioms fa.diff

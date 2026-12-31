@@ -1,4 +1,4 @@
-import modular.affine_generated_degree
+import rh.affine_generated_degree
 
 #axioms ez.stop
 #axioms ez.finite_gen

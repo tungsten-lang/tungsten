@@ -1,3 +1,3 @@
-import modular.finite_approximation_fibres
+import frames.finite_approximation_fibres
 
 #axioms fin_filter.approx.fibres

@@ -1,4 +1,4 @@
-import modular.graded_eichler_scale
+import cm.graded_eichler_scale
 
 #axioms cmat.frame_dual.real_scale
 #axioms cmat.cross_gram.real_scale

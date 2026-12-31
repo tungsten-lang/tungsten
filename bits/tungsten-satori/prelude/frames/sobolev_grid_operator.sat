@@ -1,0 +1,78 @@
+-- Mixed differences act on the whole synthesis matrix before taking its least bound.
+import frames.pure_tensor_synthesis
+import frames.sobolev_grid_trace
+
++ sgrid.cube.weighted (N r n : ℕ) (b : ℕ → ℝ) (f : ℕ → (ℕ → ℕ) → ℝ) :
+    ∀ x, (∑ i<n, b i*sgrid.cube N r (f i) x)=sgrid.cube N r (fun z => ∑ i<n, b i*f i z) x
+  induction r with x j ih x
+  · have z : ∀ h : (ℕ → ℕ) → ℝ, sgrid.cube N 0 h x=h x := by intro h;rfl
+    simp only [z]
+  rw [succ_eq_add_one.nat];simp only [sgrid.cube.step,←sum_const_mul.real]
+  rw [sum_below.swap.real];apply sum_below.congr;intro i hi;exact ih (sgrid.move x j i)
+
+-> sgrid.matrix_diff (j : ℕ) (W : (ℕ → ℕ) → ℕ → ℕ → ℕ → ℂ) (x : ℕ → ℕ) (a i l : ℕ) : ℂ :=
+  complex.sub (W x a i l) (W (sgrid.move x j 1) a i l)
+
+-> sgrid.cost (k m n : ℕ) (w b : ℕ → ℝ) (N r : ℕ) (W : (ℕ → ℕ) → ℕ → ℕ → ℕ → ℂ) (x : ℕ → ℕ) : ℝ :=
+  nat_rec (fun (V : (ℕ → ℕ) → ℕ → ℕ → ℕ → ℂ) => amp.grid_cost k m n w b (V x))
+    (fun j prev V => prev V+(N:ℝ)^2*prev (sgrid.matrix_diff j V)) r W
+
++ sgrid.cost.step (k m n : ℕ) (w b : ℕ → ℝ) (N j : ℕ) (W : (ℕ → ℕ) → ℕ → ℕ → ℕ → ℂ) (x : ℕ → ℕ) :
+    sgrid.cost k m n w b N (j+1) W x=sgrid.cost k m n w b N j W x+
+      (N:ℝ)^2*sgrid.cost k m n w b N j (sgrid.matrix_diff j W) x
+  unfold sgrid.cost;rw [←succ_eq_add_one.nat,nat_rec_succ]
+
++ sgrid.cost.nn (k m n : ℕ) (w b : ℕ → ℝ) (nw : ∀ a<k, 0≤w a) (N r : ℕ) :
+    ∀ W x, 0≤sgrid.cost k m n w b N r W x
+  induction r with W x j ih W x
+  · exact (amp.grid_cost.spec k m n w b (W x) nw).1.1
+  rw [succ_eq_add_one.nat,sgrid.cost.step]
+  linarith [ih W x,mul_nonneg.real _ _ (sq_nonneg.real (N:ℝ)) (ih (sgrid.matrix_diff j W) x)]
+
++ sgrid.synthesis_diff (k m : ℕ) (w : ℕ → ℝ) (j : ℕ) (W : (ℕ → ℕ) → ℕ → ℕ → ℕ → ℂ) (g : ℕ → ℕ → ℂ) (i : ℕ) :
+    sgrid.diff j (fun z => amp.synthesis k m w (W z) g i)=
+      (fun z => amp.synthesis k m w (sgrid.matrix_diff j W z) g i)
+  funext z;unfold sgrid.diff amp.synthesis
+  rw [←csum.sub];apply csum.congr;intro a ha
+  have e : cdot m (g a) (sgrid.matrix_diff j W z a i)=complex.sub (cdot m (g a) (W z a i)) (cdot m (g a) (W (sgrid.move z j 1) a i))
+    exact cdot.sub_right m (g a) (W z a i) (W (sgrid.move z j 1) a i)
+  rw [e];ring
+
++ sgrid.cost.test (k m n : ℕ) (w b : ℕ → ℝ) (nw : ∀ a<k, 0≤w a) (N r : ℕ) (g : ℕ → ℕ → ℂ) :
+    ∀ W x, (∑ i<n, b i*sgrid.jet N r (fun z => amp.synthesis k m w (W z) g i) x)≤
+      sgrid.cost k m n w b N r W x*amp.family_energy k m w g
+  induction r with W x j ih W x
+  · exact (amp.grid_cost.spec k m n w b (W x) nw).1.2.1 g
+  rw [succ_eq_add_one.nat,sgrid.cost.step]
+  have h : ∀ i, b i*sgrid.jet N (j+1) (fun z => amp.synthesis k m w (W z) g i) x=
+      b i*sgrid.jet N j (fun z => amp.synthesis k m w (W z) g i) x+
+      (N:ℝ)^2*(b i*sgrid.jet N j (fun z => amp.synthesis k m w (sgrid.matrix_diff j W z) g i) x)
+    intro i;rw [sgrid.jet.step,sgrid.synthesis_diff];ring
+  simp only [h,sum_add.real,sum_const_mul.real]
+  linarith [ih W x,mul_le_mul_of_nonneg_left.real _ _ _ (ih (sgrid.matrix_diff j W) x) (sq_nonneg.real (N:ℝ))]
++ sgrid.cube.nn (N r : ℕ) (f : (ℕ → ℕ) → ℝ) (pos : ∀ x, 0≤f x) :
+    ∀ x, 0≤sgrid.cube N r f x
+  induction r with x j ih x
+  · exact pos x
+  rw [succ_eq_add_one.nat,sgrid.cube.step];apply sum_nonneg.real;intro i hi;exact ih (sgrid.move x j i)
+
++ sgrid.cost.trace (k m n : ℕ) (w b : ℕ → ℝ) (nw : ∀ a<k, 0≤w a) (nb : ∀ i<n, 0≤b i)
+    (N r : ℕ) (W : (ℕ → ℕ) → ℕ → ℕ → ℕ → ℂ) (x : ℕ → ℕ) :
+    (N:ℝ)^r*amp.grid_cost k m n w b (W x)≤(2:ℝ)^r*sgrid.cube N r (sgrid.cost k m n w b N r W) x
+  have best := (amp.grid_cost.spec k m n w b (W x) nw).1
+  have nn := sgrid.cube.nn N r (sgrid.cost k m n w b N r W) (sgrid.cost.nn k m n w b nw N r W) x
+  have t := pow_nonneg.real 2 r (by linarith)
+  set F := fun (g : ℕ → ℕ → ℂ) => ∑ i<n, b i*complex.norm_sq (amp.synthesis k m w (W x) g i) with hF
+  have minimal : ∀ C, 0≤C → (∀ g, F g≤C*amp.family_energy k m w g) → amp.grid_cost k m n w b (W x)≤C
+    intro C pc test;rw [hF] at test;exact best.2.2 C pc test
+  apply amp.least_bound.scale F (amp.family_energy k m w) (amp.grid_cost k m n w b (W x)) minimal ((N:ℝ)^r) ((2:ℝ)^r*sgrid.cube N r (sgrid.cost k m n w b N r W) x) (pow_nonneg.real (N:ℝ) r (cast_nonneg.real N)) (mul_nonneg.real _ _ t nn)
+  intro g;rw [hF]
+  set V := fun (i : ℕ) z => amp.synthesis k m w (W z) g i with hV
+  have l : ∀ i<n, (N:ℝ)^r*(b i*complex.norm_sq (V i x))≤(2:ℝ)^r*(b i*sgrid.cube N r (sgrid.jet N r (V i)) x)
+    intro i hi;linarith [mul_le_mul_of_nonneg_left.real _ _ _ (sgrid.trace N r (V i) x) (nb i hi)]
+  have h := sum_le.real _ _ n l
+  rw [sum_const_mul.real,sum_const_mul.real,sgrid.cube.weighted N r n b (fun i => sgrid.jet N r (V i)) x,hV] at h
+  apply le_trans.real _ _ _ h
+  rw [mul_assoc.real (2^r) _ _,mul_comm.real _ (amp.family_energy k m w g),←sgrid.cube.scale N r (sgrid.cost k m n w b N r W) (amp.family_energy k m w g) x]
+  apply mul_le_mul_of_nonneg_left.real _ _ ((2:ℝ)^r) _ t
+  apply sgrid.cube.le;intro z hz zz;rw [mul_comm.real (amp.family_energy k m w g) _];exact sgrid.cost.test k m n w b nw N r g W z

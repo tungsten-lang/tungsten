@@ -1,3 +1,3 @@
-import modular.finite_tuple_mass
+import cm.finite_tuple_mass
 
 #axioms transversal.tuple_mass

@@ -1,4 +1,4 @@
-import modular.graded_padded_adjugate
+import frames.graded_padded_adjugate
 
 #axioms cmat.leading_adjugate.read
 #axioms cmat.follows.adjugate

@@ -1,4 +1,4 @@
-import modular.affine_division_kernel
+import rh.affine_division_kernel
 
 #axioms ez.zero_test
 #axioms ez.kernel

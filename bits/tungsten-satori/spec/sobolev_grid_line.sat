@@ -1,4 +1,4 @@
-import modular.sobolev_grid_line
+import frames.sobolev_grid_line
 
 #axioms sgrid.line_sum
 #axioms sgrid.line

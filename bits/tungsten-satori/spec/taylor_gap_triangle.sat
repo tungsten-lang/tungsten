@@ -1,4 +1,4 @@
-import modular.taylor_gap_triangle
+import rh.taylor_gap_triangle
 
 #axioms ab.prefix
 #axioms ab.fresh

@@ -1,4 +1,4 @@
-import modular.hua_schur_margin
+import frames.hua_schur_margin
 
 #axioms hua.modulus.powers
 #axioms hua.modulus.reduce

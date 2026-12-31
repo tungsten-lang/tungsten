@@ -1,0 +1,32 @@
+-- A change of basis in the matrix rounding problem costs two
+-- factors of the forward basis and no factor of its inverse.
+import cm.two_frame_denominator
+import cm.graded_initial_columns
+
++ cuwa.position.add (n : ℕ) (Y Z A B : Mat n n) (i j : ℕ) :
+    cuwa.position n Y Z (cuwa.madd A B) i j=
+      complex.add (cuwa.position n Y Z A i j) (cuwa.position n Y Z B i j)
+  have h : cmat.mul n Y (cuwa.madd A B)=cuwa.madd (cmat.mul n Y A) (cmat.mul n Y B)
+    funext r;funext t;rw [cuwa.mul_add_r];unfold cuwa.madd;trivial
+  unfold cuwa.position;rw [h,cuwa.mul_add_l]
+
++ cuwa.position.restore (n : ℕ) (Y Z X : Mat n n) (inv : cmat.eq_on n (cmat.mul n Y Z) cmat.id) :
+    cmat.eq_on n (cuwa.position n Y (cmat.adj Y) (cuwa.position n Z (cmat.adj Z) X)) X
+  have h : cmat.eq_on n (cmat.mul n (cmat.adj Z) (cmat.adj Y)) cmat.id
+    intro i hi j hj;rw [←cmat.adj_mul,←cmat.adj_id i j]
+    unfold cmat.adj;rw [inv j hj i hi]
+  exact cuwa.position.undo_two n Z Y (cmat.adj Y) (cmat.adj Z) X inv h
+
+-> cuwa.congruence_cost (n : ℕ) (B E : ℝ) : ℝ := (n : ℝ)*(((n : ℝ)*(B*E))*B)
+
++ cuwa.position.rounding (n : ℕ) (Y Z X A : Mat n n) (B E : ℝ)
+    (inv : cmat.eq_on n (cmat.mul n Y Z) cmat.id) (b : cmat.entry_bound n n Y B)
+    (e : cmat.entry_bound n n (cuwa.madd (cuwa.position n Z (cmat.adj Z) X) A) E) :
+    cmat.entry_bound n n (cuwa.madd X (cuwa.position n Y (cmat.adj Y) A)) (cuwa.congruence_cost n B E)
+  have t : cmat.entry_bound n n (cmat.adj Y) B
+    intro i hi j hj;unfold cmat.adj;rw [complex.abs_conj];exact b j hj i hi
+  have w := cmat.entry_bound.mul n n n _ _ _ _ (cmat.entry_bound.mul n n n _ _ _ _ b e) t
+  have z := cuwa.position.restore n Y Z X inv
+  intro i hi j hj
+  have v : complex.abs (cuwa.position n Y (cmat.adj Y) (cuwa.madd (cuwa.position n Z (cmat.adj Z) X) A) i j)≤cuwa.congruence_cost n B E := w i hi j hj
+  rw [cuwa.position.add,z i hi j hj] at v;exact v

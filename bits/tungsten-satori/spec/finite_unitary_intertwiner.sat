@@ -1,4 +1,4 @@
-import modular.finite_unitary_intertwiner
+import frames.finite_unitary_intertwiner
 
 #axioms cmat.inverse_intertwine
 #axioms cmat.intertwine_inverses

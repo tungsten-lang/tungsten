@@ -1,4 +1,4 @@
-import modular.relative_gram_energy
+import frames.relative_gram_energy
 
 #axioms cmat.gram_lower.orthonormal
 #axioms cmat.contraction_at.adjoint

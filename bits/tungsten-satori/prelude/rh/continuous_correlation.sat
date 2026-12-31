@@ -1,0 +1,45 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Continuity in the dilation parameter. The integral is over a fixed box.
+import rh.trapezoid_correlation
+import integral_parameter
+
++ continuous_within_box.after (f : ℝ → ℝ) (g : ℝ → ℝ → ℝ) (T X : set ℝ) (t x : ℝ)
+    (hf : continuous_at f (g t x)) (hg : continuous_within_box g T X t x) :
+    continuous_within_box (fun s y => f (g s y)) T X t x
+  unfold continuous_at at hf;unfold continuous_within_box at hg ⊢
+  intro ε p;obtain ⟨d,q,a⟩ := hf ε p
+  obtain ⟨r,b,h⟩ := hg d q
+  refine ⟨r,b,?_⟩;intro s hs u y hy v;exact a _ (h s hs u y hy v)
+
++ darboux.integral.box_cont (F : ℝ → ℝ → ℝ) (T : set ℝ) (a b : ℝ) (ab : a≤b)
+    (joint : ∀ s ∈ T, ∀ x ∈ (Icc a b), continuous_within_box F T (Icc a b) s x) (t : ℝ) (ht : t ∈ T) :
+    continuous_within_at (fun s => darboux.integral a b (F s)) T t
+  have cont := interval.uniform_time_continuity F T a b t ab ht (by intro x l r;exact joint t ht x ⟨l,r⟩)
+  unfold uniform_continuous_within_at at cont;unfold continuous_within_at
+  intro ε pos
+  have den : 0<b-a+1 := by linarith
+  have p := div_pos.real _ _ pos den
+  obtain ⟨d,pd,near⟩ := cont (ε/(b-a+1)) p
+  refine ⟨d,pd,?_⟩;intro s hs u
+  have i := darboux.integral.box_slice F T a b t ht ab (joint t ht)
+  have j := darboux.integral.box_slice F T a b s hs ab (joint s hs)
+  have sub := darboux.sub _ _ _ _ _ _ j i
+  have est := darboux.abs_le_const _ _ _ _ (ε/(b-a+1)) sub (by intro x l r;exact near s hs u x ⟨l,r⟩)
+  have e : ε/(b-a+1)*(b-a+1)=ε := by field_simp <;> linarith
+  linarith
+
+-> mellin.product (q s x : ℝ) : ℝ := mellin.window q (s*x)*mellin.window q x
+
++ mellin.product.joint (q : ℝ) (T X : set ℝ) (t x : ℝ) :
+    continuous_within_box (mellin.product q) T X t x
+  have a := continuous_within_box.time (fun y => y) T X t x (continuous_at.id t)
+  have b := continuous_within_box.space (fun y => y) T X t x (continuous_at.id x)
+  have h := continuous_within_box.mul _ _ _ _ _ _ a b
+  have u := continuous_within_box.after (mellin.window q) (fun s y => s*y) T X t x (mellin.window.cont q (t*x)) h
+  exact continuous_within_box.mul _ _ _ _ _ _ u (continuous_within_box.space (mellin.window q) T X t x (mellin.window.cont q x))
+
++ mellin.bump.integrable (q : ℝ) (p : 2≤q) :
+    darboux.has_integral (mellin.bump q) 0 (2*q) (darboux.integral 0 (2*q) (mellin.bump q))
+  apply darboux.integral.continuous_within _ _ _ (by linarith)
+  intro t a b
+  exact darboux.integral.box_cont (mellin.product q) (Icc 0 (2*q)) 1 (2*q) (by linarith) (by intro s hs x hx;exact mellin.product.joint q _ _ s x) t ⟨a,b⟩

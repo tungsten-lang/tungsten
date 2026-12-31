@@ -1,4 +1,4 @@
-import modular.family_sum_by_class
+import frames.family_sum_by_class
 
 #axioms cfam_class.section
 #axioms cfam_class.sum

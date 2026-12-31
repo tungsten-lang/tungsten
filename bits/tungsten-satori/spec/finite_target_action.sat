@@ -1,4 +1,4 @@
-import modular.finite_target_action
+import cm.finite_target_action
 
 #axioms cwct.rows.action
 #axioms cwct.ident

@@ -1,0 +1,27 @@
+-- Pass from the relative index of the basis change
+-- to the ratio of the determinant volumes.
+import frames.finite_frame_relative_index
+import frames.graded_level_row_drop
+
++ cuwa.row_product.volume (d N b h q i f : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (W : ℕ → ℂ → ℝ) (places : ∀ j<f, cpadic_place q (W j))
+    (sep : ∀ j<f, ∀ k<f, cnf_same (cm_field d N) (W j) (W k) → j=k)
+    (X A B C : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (basis : fher.lattice_basis (cm_field d N) b h X B)
+    (fr : fher.frame (cm_field d N) h h C)
+    (keep : frame_ring.matrix (cm_field d N) b h (frame_ring.prod h X C))
+    (u v : ℝ) (ib : clmn.frame_index (cm_field d N) h B u) (ic : clmn.frame_index (cm_field d N) h C v)
+    (small : ∀ j<f, ∀ r<h, W j (cmat.mul b (A (W j)) (frame_ring.prod h X C (W j)) i r)<1) :
+    u*cuwa.row_product q b h i f W (frame_ring.prod h X B) A≤v
+  obtain ⟨T,t,ft,int,idx,e,mul⟩ := fher.lattice_basis.relative d N b h ok F X B C basis fr keep u v ib ic
+  have eq : ∀ w, ∀ r<h, cmat.mul h (cmat.mul b (A w) (frame_ring.prod h X B w)) (T w) i r=
+      cmat.mul b (A w) (frame_ring.prod h X C w) i r
+    intro w r hr; unfold frame_ring.prod
+    rw [cmat.mul_rect_assoc b h]
+    apply cmat.mul_congr_right; intro s hs
+    rw [cmat.mul_assoc]; apply cmat.mul_congr_right
+    intro a ha; exact mul w a ha r hr
+  have bound : ∀ j<f, ∀ r<h, W j (cmat.mul h (cmat.mul b (A (W j)) (frame_ring.prod h X B (W j))) (T (W j)) i r)<1
+    intro j hj r hr; rw [eq _ r hr]; exact small j hj r hr
+  have h1 := cuwa.row_product.le d N b h q i f ok W places sep (frame_ring.prod h X B) A T ft int t idx bound
+  rw [←e]; exact mul_le_mul_of_nonneg_left.real _ _ u h1 (by linarith [ib.1])

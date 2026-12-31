@@ -1,4 +1,4 @@
-import modular.graded_scalar_separation
+import frames.graded_scalar_separation
 
 #axioms cuwa.column_budget.block
 #axioms cuwa.block_budget.separated

@@ -1,4 +1,4 @@
-import modular.paired_denominator_gap
+import frames.paired_denominator_gap
 
 #axioms cmat.paired_clear.sub
 #axioms cmat.frob.den

@@ -1,0 +1,36 @@
+-- Move the product of cutoffs between the test and the weights without changing its integral.
+import frames.product_moment_comparison
+import frames.quadrature_kernel_comparison
+
+-> amp.masked_product (f : ℕ) (u : ℕ → α → ℝ) (E : ℕ → α → ℂ) (z : ℕ → α) : ℂ :=
+  complex.mul (complex.of_real (real_prod f (fun t => u t (z t)))) (amp.product_test f E z)
+
++ amp.quad.density (n : ℕ) (X : ℕ → α) (a : ℕ → ℝ) (u : α → ℝ) (E : α → ℂ) :
+    amp.quad n X (fun i => a i*u (X i)) E=
+      amp.quad n X a (fun z => complex.mul (complex.of_real (u z)) (E z))
+  unfold amp.quad;apply csum.congr;intro i hi;rw [complex.of_real_mul,complex.mul_assoc]
+
++ amp.masked_product.factor (f : ℕ) (u : ℕ → α → ℝ) (E : ℕ → α → ℂ) :
+    amp.masked_product f u E=amp.product_test f (fun t z => complex.mul (complex.of_real (u t z)) (E t z))
+  funext z;unfold amp.masked_product amp.product_test
+  rw [cprod_c.mul,cprod_c.of_real,real_prod.eq_prod_below]
+
++ amp.masked_product.integral (f : ℕ) (n : ℕ → ℕ) (Y : ℕ → ℕ → α) (d : ℕ → ℕ → ℝ)
+    (u : ℕ → α → ℝ) (E : ℕ → α → ℂ) :
+    amp.quad (fg.pi_card n f) (amp.pi_nodes n Y f) (amp.pi_weights n d f) (amp.masked_product f u E)=
+      cprod_c f (fun t => amp.quad (n t) (Y t) (fun i => d t i*u t (Y t i)) (E t))
+  rw [amp.masked_product.factor,amp.quad.product]
+  apply cprod_c.congr;intro t ht
+  rw [amp.quad.density (n t) (Y t) (d t) (u t) (E t)]
+
++ amp.test_accuracy.of_mask (f : ℕ) (n : ℕ → ℕ) (Y : ℕ → ℕ → α) (d : ℕ → ℕ → ℝ)
+    (u : ℕ → α → ℝ) (F : AmpRule (ℕ → α)) (L h : ℝ) (E : ℕ → α → ℂ)
+    (approx : complex.abs (complex.sub (amp.quad F.size F.point (fun i => complex.re (F.weight i)) (amp.masked_product f u E))
+      (complex.mul (complex.of_real L) (amp.quad (fg.pi_card n f) (amp.pi_nodes n Y f) (amp.pi_weights n d f) (amp.masked_product f u E))))≤h) :
+    amp.test_accuracy f n Y (fun t i => d t i*u t (Y t i)) F (F.density_weights (fun z => real_prod f (fun t => u t (z t)))) L h E
+  have eq : amp.quad F.size F.point (F.density_weights (fun z => real_prod f (fun t => u t (z t)))) (amp.product_test f E)=
+      amp.quad F.size F.point (fun i => complex.re (F.weight i)) (amp.masked_product f u E)
+    unfold amp.quad;apply csum.congr;intro i hi;unfold AmpRule.density_weights amp.masked_product
+    rw [complex.of_real_mul,complex.mul_assoc]
+  unfold amp.test_accuracy;rw [eq,←amp.masked_product.integral f n Y d u E]
+  exact approx

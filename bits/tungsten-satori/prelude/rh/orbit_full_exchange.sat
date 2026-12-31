@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Add the opposite new mask to both entries on each side of
+-- the swap. The profiles on the second copy become full periods.
+import rh.orbit_reference_sum
+
+-> oc.large_swap (D : GaussianDigits α) (N : ℕ) (R : α → α → ℝ) (X Y : ℕ → ℕ → α) : Prop :=
+  ∀ n, n<N → ∀ i j, i≠j →
+    R (D.space.join (oc.half D Y X n i) (oc.total D X Y (n+1) j))
+      (D.space.join (oc.half D X Y n i) (oc.total D X Y (n+1) j))≤
+    R (D.space.join (oc.half D Y X n i) (oc.total D X Y (n+1) j))
+      (D.space.join (oc.half D X Y n j) (oc.total D X Y (n+1) i))
+
++ oc.excess (D : GaussianDigits α) (p N : ℕ) (S : ℕ → ℕ → α → Prop)
+    (fr : bp.frame D p) (R : α → α → ℝ) (red : bp.reduction D p R) (h : oc.room D N S)
+    (X Y : ℕ → ℕ → α) (u : oc.flag D N S X Y) (v : oc.flag D N S Y X)
+    (a : oc.anchor D R N S (oc.total D X Y)) (f : oc.flat D N S X Y)
+    (sw : oc.large_swap D N R X Y) (n : ℕ) (hn : n<N) (i j : ℕ) (ne : i≠j) :
+    R (oc.half D X Y n i) (oc.half D Y X n i)-(bp.len D (oc.total D X Y n i))^2≤
+      R (oc.half D X Y n j) (oc.half D Y X n i)
+  have t : n+1≤N := by omega
+  have c := fr.2.2.1
+  have top := (u.2.1 (n+1) t j).2
+  have new := u.2.2.1 n hn j;have y := v.2.2.1 n hn i
+  have h1 := oc.up D N S h _ t i _ (u.2.2.1 n hn i)
+  have h2 := oc.up D N S h _ t i _ y
+  have h3 := oc.up D N S h _ t j _ new;have h4 := oc.up D N S h _ t j _ top
+  have A := oc.whole D p N S fr R red h _ a _ t j i (by omega) top
+  have B := oc.whole D p N S fr R red h _ a _ t i j ne (u.2.1 (n+1) t i).2
+  have q := bp.exchange_full D p fr R red _ _ _ _ _ (A _ _ _ h2 h1 top) (A _ _ _ h1 h2 top) (B _ _ _ h3 h4 y) (A _ _ _ h2 (h.2.1 i) new) (sw n hn i j ne)
+  have l := (oc.on_top D p N S fr R red h X Y u v a f n hn i).2.2
+  have r := (oc.on_top D p N S fr R red h X Y u v a f n hn j).2.1
+  rw [l,r,oc.part D N S c Y X u n hn i,oc.part D N S c X Y v n hn j,
+    oc.size D N S c X Y u (n+1) t j,u.2.2.2.1 n (by omega) i j,v.2.2.2.1 (n+1) t i j] at q
+  rw [oc.size D N S c X Y u n (by omega) i,u.2.2.2.1 n (by omega) i j,v.2.2.2.1 n (by omega) i j]
+  linarith

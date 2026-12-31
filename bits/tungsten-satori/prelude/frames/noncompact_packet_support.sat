@@ -1,0 +1,21 @@
+-- Support of the divided physical packet after clearing a noncompact finite source.
+import cm.finite_source_clearing
+import cm.divided_packet_support
+
++ FiniteVacuumPacket.pair_argument_support_cleared (F : FiniteVacuumPacket) (L : SplitDividedLattice (ℂ → ℝ))
+    (r m b : ℕ) (g X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (dim : F.coordinates=L.rank*r) (centers : F.centers_cleared m)
+    (clear : cmat.right_denominator cfin_place r b g) (nz : F.value (cm_adelic.flatten r (L.pair_argument r g X))≠complex.zero) :
+    ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → ∀ i<L.rank, ∀ j<r, w (complex.mul (ccm_box.den (m*b)) (L.inverse_action X w i j))≤1
+  have support := FiniteVacuumPacket.support_of_centers F m centers _ nz
+  intro p w pw; set Y := L.inverse_action X w with hY; set A := cmat.scalar_multiple (ccm_box.den m) Y with hA
+  have right : ∀ i<L.rank, ∀ j<r, w (cmat.mul r A (g w) i j)≤1
+    intro i ii j jj; have ix := div_mod_unique.nat (i*r+j) r i j (by ring) jj; have size := mul_le_mul_right.nat r (i+1) L.rank (by omega)
+    have val := support (i*r+j) (by rw [dim]; nlinarith) p w pw; unfold cm_adelic.flatten at val; rw [←ix.1,←ix.2] at val
+    rw [hA,cmat.scalar_multiple_mul,hY]; exact val
+  obtain ⟨J,inv,int⟩ := clear w ⟨p,pw⟩
+  have back := cmat.integral_cleared_right p w pw L.rank r b A (g w) J inv int right
+  intro i ii j jj; have bound := back i ii j jj; rw [hA] at bound; unfold cmat.scalar_multiple at bound
+  have prod : ccm_box.den (m*b)=complex.mul (ccm_box.den b) (ccm_box.den m) := by unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]; ring
+  rw [prod,complex.mul_assoc]; exact bound
+
+#axioms FiniteVacuumPacket.pair_argument_support_cleared

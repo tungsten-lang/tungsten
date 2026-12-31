@@ -1,0 +1,45 @@
+-- Exchange the two grid sums with a finite list and apply
+-- the same bound on each coset meeting the window.
+import frames.tagged_coset_sums
+
++ amp.grid_list.sum (N M r : ℕ) (v : ℕ → ℕ → ℕ → ℝ) (m : ℝ) :
+    (∑ s<r, m*(∑ u<N, ∑ t<M, v u t s))=m*(∑ u<N, ∑ t<M, ∑ s<r, v u t s)
+  rw [sum_const_mul.real,sum_below.swap.real (fun s u => ∑ t<M, v u t s) r N]
+  congr 1; apply sum_below.congr; intro u hu
+  exact sum_below.swap.real (fun s t => v u t s) r M
+
++ amp.grid_list.tagged (D U : α → Prop) (mul : α → α → α) (pull : α → β → β)
+    (act : ∀ a b, D a → U b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (N M c : ℕ) (G : ℕ → ℕ → β → β) (Z : β) (live good : α → Prop)
+    (tagged : ∀ (f : α → ℝ) (B : ℝ), 0≤B →
+      (∀ x, D x → f x≠0 → live x) →
+      (∀ a, D a → good a → ∀ n X, cfam_list U n X → (∑ t<n, f (mul a (X t)))≤B) →
+      ∀ r A, cfam_list D r A → (∑ t<r, f (A t))≤(c:ℝ)*B)
+    (T W : β → ℝ) (m L cost : ℝ) (nn : 0≤m) (pos : 0<L) (room : 2*(c:ℝ)≤L) (cp : 0≤cost)
+    (supp : ∀ x, D x → ∀ u<N, ∀ t<M, T (G u t (pull x Z))≠0 → live x)
+    (cap : ∀ y, L*T y≤W y)
+    (pay : ∀ a, D a → good a → ∀ n X, cfam_list U n X →
+      m*(∑ u<N, ∑ t<M, ∑ s<n, W (G u t (pull (X s) (pull a Z))))≤2*cost)
+    (r : ℕ) (A : ℕ → α) (sub : cfam_list D r A) :
+    m*(∑ u<N, ∑ t<M, ∑ s<r, T (G u t (pull (A s) Z)))≤cost
+  set f := fun x => m*(∑ u<N, ∑ t<M, L*T (G u t (pull x Z))) with hf
+  have hit : ∀ x, D x → f x≠0 → live x
+    intro x hx nz; by_contra off; apply nz; rw [hf]
+    have e : (∑ u<N, ∑ t<M, L*T (G u t (pull x Z)))=0
+      apply sum_below.eq_zero.real; intro u hu; apply sum_below.eq_zero.real; intro t ht
+      have z : T (G u t (pull x Z))=0 := by by_contra a; exact off (supp x hx u hu t ht a)
+      rw [z,mul_zero.real]
+    rw [e,mul_zero.real]
+  have one : ∀ a, D a → good a → ∀ n X, cfam_list U n X → (∑ t<n, f (mul a (X t)))≤2*cost
+    intro a ha h n X list
+    rw [hf,amp.grid_list.sum N M n (fun u t s => L*T (G u t (pull (mul a (X s)) Z))) m]
+    apply le_trans.real _ _ _ _ (pay a ha h n X list)
+    apply mul_le_mul_of_nonneg_left.real _ _ m _ nn
+    apply sum_le.real; intro u hu; apply sum_le.real; intro t ht; apply sum_le.real; intro s hs
+    rw [act a (X s) ha (list.1 s hs) Z]; exact cap _
+  have b := tagged f (2*cost) (by linarith) hit one r A sub
+  rw [hf,amp.grid_list.sum N M r (fun u t s => L*T (G u t (pull (A s) Z))) m] at b
+  simp only [sum_const_mul.real] at b
+  have le := mul_le_mul_of_nonneg_right.real _ _ _ room cp
+  have h : L*(m*(∑ u<N, ∑ t<M, ∑ s<r, T (G u t (pull (A s) Z))))≤L*cost := by linarith
+  nlinarith

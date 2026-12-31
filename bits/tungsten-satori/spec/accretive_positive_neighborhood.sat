@@ -1,4 +1,4 @@
-import modular.accretive_positive_neighborhood
+import frames.accretive_positive_neighborhood
 
 #axioms ktype.accretive.pull
 #axioms ktype.accretive.one

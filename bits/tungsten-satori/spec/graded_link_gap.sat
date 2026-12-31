@@ -1,4 +1,4 @@
-import modular.graded_link_gap
+import cm.graded_link_gap
 
 #axioms cuwa.mixed.column
 #axioms cuwa.coordinate_weight.le

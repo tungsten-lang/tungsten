@@ -1,0 +1,32 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Test the mixed distance bound against larger and larger
+-- multiples of a constant. The quadratic terms cancel.
+import rh.parabolic_fibre_unit
+
+-> yx.constants (P : UnitPencil α δ) : Prop :=
+  (∀ x, P.B.len (P.X.constant x)=P.U.len x ∧ P.X.finite (P.X.constant x) ∧
+    P.X.deg (P.X.constant x)=0 ∧ ∀ i y, P.X.contact i y (P.X.constant x)=P.U.inner y x) ∧
+  ∀ t : ℝ, 0≤t → ∀ x, P.X.constant (P.U.scale t x)=P.B.scale t (P.X.constant x)
+
++ yx.ascent (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m) (c : yx.constants P)
+    (i : ℕ) (x y : α) (g : δ) :
+    P.X.contact i x g+P.B.inner g (P.X.constant y)≤P.X.contact i (P.U.join x y) g
+  obtain ⟨u,b,_,mix,_⟩ := h
+  have r : P.U.dist (P.U.join x y) x≤P.U.len y := by nlinarith [nf.near P.U u.1 x y,u.2.1 y]
+  have l : (P.U.len y)^2≤P.U.inner (P.U.join x y) y-P.U.inner x y
+    linarith [u.1.2.1.2.2 x y y,rc.diag P.U u.1.1 u.1.2.1 y]
+  have s : ∀ t : ℝ, 0≤t →
+      2*t*(P.X.contact i x g+P.B.inner g (P.X.constant y)-P.X.contact i (P.U.join x y) g)≤
+        (t*0)^2+(P.B.len g)^2
+    intro t ht
+    have v := mix i (P.U.join x y) x (P.X.constant (P.U.scale t y)) g
+    rw [(c.1 _).2.2.2 i,(c.1 _).2.2.2 i,u.1.1.2.1 t ht,u.1.1.2.1 t ht,c.2 t ht] at v
+    set z := P.B.scale t (P.X.constant y) with ez
+    have q := mul_le_mul_of_nonneg_right.real _ _ _ r (b.2.2 z g)
+    have w := mul_le_mul_of_nonneg_left.real _ _ _ l ht
+    have e : t*(P.U.len y)^2-P.U.len y*P.B.dist z g≤P.X.contact i (P.U.join x y) g-P.X.contact i x g := by linarith
+    have d := b.1.1.2.2.1 z g
+    rw [ez,rc.norm_scaled P.B b.1.1 b.1.2.1 _ t ht,b.1.1.1 _ g,b.1.1.2.1 t ht,(c.1 y).1] at d
+    rw [←ez] at d
+    linarith [mul_le_mul_of_nonneg_left.real _ _ _ e ht,sq_nonneg.real (P.B.dist z g-t*P.U.len y)]
+  linarith [quadscale.le _ 0 _ (by linarith) (b.2.1 g) s]

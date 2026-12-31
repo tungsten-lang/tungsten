@@ -1,4 +1,4 @@
-import modular.period_reduced_orthogonality
+import rh.period_reduced_orthogonality
 
 #axioms ms.orthogonal
 #axioms ms.reverse

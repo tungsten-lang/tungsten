@@ -1,4 +1,4 @@
-import modular.graded_link_rational
+import cm.graded_link_rational
 
 #axioms cuwa.middle_lift.mem
 #axioms cuwa.link.rational

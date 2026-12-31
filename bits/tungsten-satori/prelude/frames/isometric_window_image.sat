@@ -1,0 +1,82 @@
+-- Change variables on a largest separated set without changing the reference window.
+import frames.rescaled_window_rules
+import cm.polar_quadrature
+import frames.bounded_uniform_tests
+import frames.weighted_coefficient_tests
+
+-> AmpRule.push (R : AmpRule α) (T : α → β) : AmpRule β :=
+  AmpRule.mk R.size (fun i => T (R.point i)) R.weight
+
++ AmpRule.push.size (R : AmpRule α) (T : α → β) : (R.push T).size=R.size := by rfl
+
++ AmpRule.push.point (R : AmpRule α) (T : α → β) : (R.push T).point=(fun i => T (R.point i)) := by rfl
+
++ AmpRule.push.weight (R : AmpRule α) (T : α → β) : (R.push T).weight=R.weight := by rfl
+
++ AmpRule.push.sum (R : AmpRule α) (T : α → β) (g : β → ℂ) :
+    (R.push T).sum g=R.sum (fun x => g (T x))
+  unfold AmpRule.sum;rw [AmpRule.push.size,AmpRule.push.weight,AmpRule.push.point]
+
++ AmpRule.push.rescale (R : AmpRule α) (T : α → β) (c : ℝ) :
+    (R.rescale c).push T=(R.push T).rescale c
+  have h : (R.rescale c).weight=(fun j => complex.mul (complex.of_real c) (R.weight j)) := by rfl
+  have k : ∀ X : AmpRule α, X.push T=AmpRule.mk X.size (fun i => T (X.point i)) X.weight := by intro X;rfl
+  rw [k (R.rescale c),AmpRule.rescale.size,AmpRule.rescale.point,h]
+  unfold AmpRule.rescale;rw [AmpRule.push.size,AmpRule.push.point,AmpRule.push.weight]
+
++ AmpRule.push.mass (R : AmpRule α) (C : α → Prop) (p : R.positive C)
+    (T : α → β) (U : β → α) (left : ∀ x, C x → U (T x)=x) (D : α → Prop) :
+    (R.push T).mass (fun y => D (U y))=R.mass D
+  unfold AmpRule.mass AmpRule.push;apply sum_below.congr
+  intro i hi;rw [left _ (p.2 i hi).1]
+
++ packing.isometry.window (C A D : α → Prop) (E : ℕ → α → α → Prop)
+    (T U : α → α) (iso : packing.isometry C E T U)
+    (t m n : ℕ) (F G : ℕ → α) (h : packing.windows C A D (E t) m n F G) :
+    packing.windows C A (fun y => D (U y)) (E t) m n F (fun i => T (G i))
+  refine ⟨h.reference,h.sample,h.base,h.largest,⟨?_,?_⟩,?_⟩
+  · intro i hi;obtain ⟨c,d⟩ := h.points.1 i hi
+    exact ⟨iso.forward _ c,by rw [iso.left _ c];exact d⟩
+  · intro i hi j hj e
+    exact h.points.2 i hi j hj (iso.reflect t _ _ (h.points.1 i hi).1 (h.points.1 j hj).1 e)
+  intro k X x
+  apply h.top k (fun i => U (X i))
+  constructor
+  · intro i hi;obtain ⟨c,d⟩ := x.1 i hi;exact ⟨iso.backward _ c,d⟩
+  intro i hi j hj e
+  exact x.2 i hi j hj (iso.reverse t _ _ (x.1 i hi).1 (x.1 j hj).1 e)
+
+
++ packing.rescaled.push (C A D : α → Prop) (E : ℕ → α → α → Prop)
+    (T U : α → α) (iso : packing.isometry C E T U)
+    (S : ℕ → AmpRule α) (h : packing.rescaled C A D E S) :
+    packing.rescaled C A (fun y => D (U y)) E (fun t => (S t).push T)
+  obtain ⟨R,c,p,w,e⟩ := h
+  refine ⟨fun t => (R t).push T,c,p,?_,?_⟩
+  · intro t;obtain ⟨m,n,F,G,a,eq⟩ := w t
+    refine ⟨m,n,F,fun i => T (G i),packing.isometry.window C A D E T U iso t m n F G a,?_⟩
+    have s : (packing.scaled m n G).size=n := by rfl
+    have q : (packing.scaled m n G).point=G := by rfl
+    have b : (packing.scaled m n G).weight=(fun _ => complex.of_real (1/(m:ℝ))) := by rfl
+    rw [eq];unfold AmpRule.push;rw [s,q,b];rfl
+  funext t;rw [e];exact AmpRule.push.rescale (R t) T c
+
+
++ packing.isometry.pull_test (C : α → Prop) (E : ℕ → α → α → Prop)
+    (T U : α → α) (iso : packing.isometry C E T U)
+    (f g : α → ℂ) (test : packing.bounded_test C E f) (eq : ∀ x, C x → f x=g (T x)) :
+    packing.bounded_test C E g
+  have move : ∀ t x y, C x → C y → E t x y → E t (U x) (U y)
+    intro t x y a b e;apply iso.reflect t _ _ (iso.backward x a) (iso.backward y b)
+    rw [iso.right x a,iso.right y b];exact e
+  have m := packing.bounded_test.map C E C E U iso.backward move f test
+  apply packing.bounded_test.congr C E _ g m
+  intro y h;rw [eq _ (iso.backward y h),iso.right y h]
+
++ packing.rescaled.push_sum (C A D : α → Prop) (E : ℕ → α → α → Prop)
+    (S : ℕ → AmpRule α) (h : packing.rescaled C A D E S) (T : α → α)
+    (f g : α → ℂ) (eq : ∀ x, C x → f x=g (T x)) (t : ℕ) :
+    (S t).sum f=((S t).push T).sum g
+  rw [AmpRule.push.sum]
+  apply AmpRule.sum.agree (S t) (fun x => C x ∧ D x) (packing.rescaled.positive C A D E S h t)
+  intro x hx;exact eq x hx.1

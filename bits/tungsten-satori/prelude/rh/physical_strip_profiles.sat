@@ -1,0 +1,36 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A strip carries the unscaled weight (x/c) w(x/c) and is
+-- supported on (c,10c]. The comparison uses its actual support.
+import rh.physical_digit_profiles
+
++ fm.strip.affine (c : ℝ) (w : ℕ → ℝ → ℝ) (j : ℕ) (pc : 0<c) (f : steps.finite (w j)) :
+    fa.finite (stair.weight c w j)
+  have t := fa.dilate (1/c) (one_div_pos.real _ pc) _ (fa.lift (w j) f 1)
+  have e : (fun x => 1*((1/c*x)*w j (1/c*x)))=(fun x => x/c*w j (x/c))
+    funext x;rw [mul_comm.real (1/c) x,←mul_div_assoc.real,mul_one.real,one_mul.real]
+  rw [e] at t;exact fa.strip c (10*c) _ t
+
++ fm.strip.ok (r K : ℕ) (c : ℝ) (w : ℕ → ℝ → ℝ) (l : K≤r) (pc : 0<c)
+    (h : stair.allowed K w) : fm.allowed r (stair.weight c w)
+  refine ⟨by intro j;exact fm.strip.affine c w j pc (h.1 j),?_,?_,?_⟩
+  · intro j x;unfold stair.weight;by_cases b : c<x ∧ x≤10*c
+    · rw [if_pos b];exact mul_nonneg.real _ _ (le_of_lt.real _ _ (div_pos.real x c (by linarith [b.1]) pc)) (h.2 j (x/c)).1
+    rw [if_neg b];linarith
+  · intro j x;unfold stair.weight;by_cases b : c<x ∧ x≤10*c
+    · simp only [if_pos b]
+      exact mul_le_mul_of_nonneg_left.real _ _ (x/c) (h.2 j (x/c)).2.2 (le_of_lt.real _ _ (div_pos.real x c (by linarith [b.1]) pc))
+    simp only [if_neg b];linarith
+  intro j hj x;unfold stair.weight
+  rw [stair.allowed.zero K w h j (by omega) (x/c)];simp
+
++ fm.strip.band (p : ℕ) (a c : ℝ) (w : ℕ → ℝ → ℝ) (l : a≤c) (r : 10*c≤(p:ℝ)*a) :
+    fm.band p a (stair.weight c w)
+  intro j x t;unfold stair.weight
+  rw [if_neg (by intro q;apply t;constructor <;> linarith [q.1,q.2])]
+
++ fm.strip.scale (c : ℝ) (w : ℕ → ℝ → ℝ) (pc : 0<c) (j : ℕ) (x : ℝ) :
+    stair.weight c w j x=(if 1<x/c ∧ x/c≤10 then x/c*w j (x/c) else 0)
+  unfold stair.weight
+  have e : (c<x ∧ x≤10*c) ↔ (1<x/c ∧ x/c≤10)
+    rw [lt_div_iff.real 1 x c pc,div_le_iff.real x 10 c pc,one_mul.real]
+  rw [e]

@@ -1,0 +1,51 @@
+-- Choose a single finite averaging rule before the offsets and
+-- frames are supplied. The scale list and the frame bound are fixed.
+import frames.hua_translated_boxes
+
++ hua.tolerance (b p : ℕ) (B : ℝ) :
+    ∃ ε : ℝ, 0<ε ∧ 2*(b:ℝ)*(p:ℝ)*((p:ℝ)*(ε*B))^2≤1
+  set A := 2*(b:ℝ)*(p:ℝ)*((p:ℝ)*B)^2 with hA
+  have a : 0≤A
+    rw [hA]
+    exact mul_nonneg.real _ _ (mul_nonneg.real _ _ (mul_nonneg.real 2 _ (by linarith) (cast_nonneg.real b)) (cast_nonneg.real p)) (sq_nonneg.real ((p:ℝ)*B))
+  have v : 0<A+1 := by linarith
+  use 1/(A+1)
+  refine ⟨one_div_pos.real _ v,?_⟩
+  have e : 2*(b:ℝ)*(p:ℝ)*((p:ℝ)*(1/(A+1)*B))^2=A*(1/(A+1))^2
+    have r : ∀ t, 2*(b:ℝ)*(p:ℝ)*((p:ℝ)*(t*B))^2=A*t^2 := by intro t; rw [hA]; ring
+    exact r _
+  rw [e,div_pow.real,←mul_div_assoc.real,div_le_iff.real _ _ ((A+1)^2) (by nlinarith)]; nlinarith
+
++ hua.step.small (R W ε : ℝ) (rp : 0<R) (wn : 0≤W) (ep : 0<ε) :
+    ∃ q : ℕ, ∃ h : ℝ, 0<q ∧ 0<h ∧ h≤1 ∧ R=(q:ℝ)*h ∧ 2*h*W≤ε
+  obtain ⟨q,g⟩ := exists_nat_gt.real (R+2*R*W/ε)
+  have t : 0≤2*R*W := by nlinarith
+  have q0 : R<(q:ℝ) := by linarith [div_nonneg.real _ ε t (by linarith)]
+  have qp : 0<(q:ℝ) := by linarith
+  refine ⟨q,R/(q:ℝ),(cast_pos.real q).mp qp,div_pos.real _ _ rp qp,?_,?_,?_⟩
+  · rw [div_le_iff.real _ _ _ qp]; linarith
+  · field_simp
+  have h : 2*R*W/ε≤(q:ℝ) := by linarith
+  rw [div_le_iff.real _ _ _ ep] at h
+  have u : 2*(R/(q:ℝ))*W=2*R*W/(q:ℝ) := by field_simp
+  rw [u,div_le_iff.real _ _ _ qp]; nlinarith
+
++ hua.mesh.choice (f b p : ℕ) (s : ℕ → ℕ → ℝ) (sp : ∀ i<f, ∀ j<p, 0<s i j) (R B : ℝ) (rp : 0<R) :
+    ∃ q : ℕ, ∃ h ε : ℝ, 0<q ∧ R=(q:ℝ)*h ∧ 0<h^2 ∧ h^2≤1 ∧
+      2*(b:ℝ)*(p:ℝ)*((p:ℝ)*(ε*B))^2≤1 ∧
+      (∀ i<f, ∀ j<p, 0<h/s i j) ∧ (∀ i<f, ∀ j<p, 2*(h/s i j)≤ε)
+  set W := ∑ i<f, ∑ j<p, 1/s i j with hW
+  have a : ∀ i<f, ∀ j<p, 0≤1/s i j
+    intro i hi j hj; exact le_of_lt.real _ _ (one_div_pos.real _ (sp i hi j hj))
+  have c : ∀ i<f, 0≤∑ j<p, 1/s i j := by intro i hi; apply sum_nonneg.real; exact a i hi
+  have v : 0≤W := by rw [hW]; apply sum_nonneg.real; exact c
+  obtain ⟨ε,ep,size⟩ := hua.tolerance b p B
+  obtain ⟨q,h,qp,hp,small,span,step⟩ := hua.step.small R W ε rp v ep
+  refine ⟨q,h,ε,qp,span,by nlinarith,by nlinarith,size,?_,?_⟩
+  · intro i hi j hj; exact div_pos.real _ _ hp (sp i hi j hj)
+  intro i hi j hj
+  have l := single_le_sum.real _ p j (a i hi) hj
+  have r := single_le_sum.real _ f i c hi
+  have w : 1/s i j≤W := by rw [hW]; linarith
+  have g := mul_le_mul_of_nonneg_left.real _ _ (2*h) w (by linarith)
+  rw [div_def.real h (s i j)]; nlinarith

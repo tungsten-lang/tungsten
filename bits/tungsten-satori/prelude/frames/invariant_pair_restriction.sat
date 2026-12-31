@@ -1,0 +1,55 @@
+-- A common-subgroup change of variables preserves both endpoint
+-- cutoffs. Any scalar transformation of the product survives.
+import frames.quotient_twist
+import frames.sample_cut_partition
+
++ amp.bare.restrict (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ)
+    (p : ℕ × α) (A : β → Prop) (u : β) :
+    amp.bare m x y pull (amp.restrict_node A W) p u=
+      if A u ∧ A (pull (snd p) u) then amp.bare m x y pull W p u else complex.zero
+  have zero : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+  unfold amp.bare cmat.row_block cmat.kernel_row amp.restrict_node
+  by_cases a : A u
+  · rw [if_pos a]; by_cases b : A (pull (snd p) u)
+    · rw [if_pos b,if_pos ⟨a,b⟩]
+    have d : ¬(A u ∧ A (pull (snd p) u)) := by intro h; exact b h.2
+    rw [if_neg d,if_neg b,zero,complex.mul_zero]
+    by_cases e : y/m=fst p
+    · rw [if_pos e]
+    rw [if_neg e]
+  have d : ¬(A u ∧ A (pull (snd p) u)) := by intro h; exact a h.1
+  rw [if_neg d,if_neg a,complex.zero_mul]
+  by_cases e : y/m=fst p
+  · rw [if_pos e]
+  rw [if_neg e]
+
++ amp.bare.restrict_change (D H : α → Prop) (mul : α → α → α) (sub : ∀ a, H a → D a)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ t, pull (mul a b) t=pull b (pull a t))
+    (A : β → Prop) (stable : ∀ a, H a → ∀ t, A (pull a t) ↔ A t)
+    (m x y : ℕ) (W : β → ℕ → ℂ) (p : ℕ × α) (dp : D (snd p))
+    (a : α) (pair : amp.common H H mul (snd p) a) (z : ℂ)
+    (h : ∀ t, amp.bare m x y pull W p (pull a t)=complex.mul z (amp.bare m x y pull W p t)) :
+    ∀ t, amp.bare m x y pull (amp.restrict_node A W) p (pull a t)=complex.mul z (amp.bare m x y pull (amp.restrict_node A W) p t)
+  intro t; obtain ⟨ha,b,hb,rel⟩ := pair
+  have e : pull (snd p) (pull a t)=pull b (pull (snd p) t)
+    rw [←act _ _ (sub _ ha) dp t,rel,act _ _ dp (sub _ hb) t]
+  have test : (A (pull a t) ∧ A (pull (snd p) (pull a t)))=(A t ∧ A (pull (snd p) t))
+    have fa := stable a ha t
+    have fb := stable b hb (pull (snd p) t)
+    rw [e]; constructor
+    · intro u; exact ⟨fa.mp u.1,fb.mp u.2⟩
+    intro u; exact ⟨fa.mpr u.1,fb.mpr u.2⟩
+  rw [amp.bare.restrict,amp.bare.restrict,test]
+  by_cases r : A t ∧ A (pull (snd p) t)
+  · rw [if_pos r,if_pos r,h t]
+  rw [if_neg r,if_neg r,complex.mul_zero]
+
++ amp.restrict_node.abs (P : α → Prop) (g : α → β) (W : β → ℕ → ℂ) (A : β → Prop)
+    (j : ℕ) (B : ℝ) (b : cfam_abs P (fun a => W (g a) j) B) :
+    cfam_abs P (fun a => amp.restrict_node A W (g a) j) B
+  intro k L mem
+  apply le_trans.real _ _ _ _ (b k L mem)
+  apply sum_le.real
+  intro i hi; unfold amp.restrict_node; by_cases h : A (g (L i))
+  · rw [if_pos h]; exact le_refl.real _
+  rw [if_neg h,complex.abs_zero]; exact complex.abs_nonneg _

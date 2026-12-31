@@ -1,4 +1,4 @@
-import modular.simultaneous_uniform_lattice
+import rh.simultaneous_uniform_lattice
 
 #axioms gi.reserve.step
 #axioms gi.reserve.uniform

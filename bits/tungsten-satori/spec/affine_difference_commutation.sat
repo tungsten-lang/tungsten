@@ -1,4 +1,4 @@
-import modular.affine_difference_commutation
+import rh.affine_difference_commutation
 
 #axioms sz.neg_unique
 #axioms sz.negative

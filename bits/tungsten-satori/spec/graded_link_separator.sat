@@ -1,4 +1,4 @@
-import modular.graded_link_separator
+import cm.graded_link_separator
 
 #axioms cuwa.middle_embed.mem
 #axioms cuwa.reading.project

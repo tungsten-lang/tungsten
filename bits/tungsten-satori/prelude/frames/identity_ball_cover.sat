@@ -1,0 +1,46 @@
+-- Bound the cost of the full sample window relative to an identity ball.
+import frames.relative_identity_ball
+import frames.arch_window_packing
+import cm.bessel_frame_group
+import cm.bessel_matrix_inverse
+
++ fgl.arch.ball.volume (N n : ℕ) (ρ : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ) (pr : fgl.arch.projection N n ρ)
+    (C : (ℕ → ℕ → ℕ → ℂ) → Prop) (fixed : ∀ X, C X → ρ X=X)
+    (div : ∀ X Y, C X → C Y → (∀ i<euler_totient N, cmat.det n (X i)≠complex.zero) →
+      C (fgl.arch.turn n ρ (fun i => cmat.inv n (X i)) Y))
+    (R δ H : ℝ) (r : 0<R) (p : 0<H) (le : 1/H≤δ)
+    (Z : ℕ → ℕ → (ℕ → ℕ → ℂ) → Prop)
+    (S : ℕ → AmpRule (ℕ → ℕ → ℕ → ℂ))
+    (pack : packing.windowed C (fgl.arch.ball N n δ) (fgl.bounded_sample N n R) (fgl.arch.nearby N n Z) S) :
+    ∀ t, (S t).mass (fgl.bounded_sample N n R)≤fgl.arch.cost N n R H
+  have cover := fgl.arch.packing N n R r (fun _ => H) 0 p C
+  intro t
+  have move : ∀ X, C X → fgl.bounded_sample N n R X → ∃ T : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ,
+      (∀ Y, C Y → fgl.bounded_sample N n R Y → fgl.arch.nearby N n (fgl.arch.patch n (fun _ => H)) 0 X Y →
+        C (T Y) ∧ fgl.arch.ball N n δ (T Y)) ∧
+      (∀ s y z, C y → C z → fgl.arch.nearby N n Z s (T y) (T z) → fgl.arch.nearby N n Z s y z)
+    intro X cx dx
+    have reg : ∀ i<euler_totient N, cmat.det n (X i)≠complex.zero := by intro i hi; exact (dx i hi).1
+    refine ⟨fgl.arch.turn n ρ (fun i => cmat.inv n (X i)),?_,?_⟩
+    · intro Y cy dy near
+      exact ⟨div X Y cx cy reg,fgl.arch.ball.relative N n ρ pr X Y reg δ H le near⟩
+    intro s Y W cy cw
+    have inv : ∀ i<euler_totient N, cmat.eq_on n (cmat.mul n (X i) (cmat.inv n (X i))) cmat.id
+      intro i hi; exact cmat.mul_inv_eq_id n (X i) (reg i hi)
+    exact fgl.arch.turn.reflect N n ρ pr (fun i => cmat.inv n (X i)) X inv Z s Y W (fixed Y cy) (fixed W cw)
+  exact packing.windowed.bound C _ _ _ S pack _ _ cover move t
+
++ fgl.arch.turn.quotient (N n : ℕ) (ρ : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ) (pr : fgl.arch.projection N n ρ)
+    (H : ℕ → ℕ → ℂ) (X Y : ℕ → ℕ → ℕ → ℂ)
+    (x : ∀ i<euler_totient N, cmat.is_unitary n H (X i))
+    (y : ∀ i<euler_totient N, cmat.is_unitary n H (Y i))
+    (nz : ∀ i<euler_totient N, cmat.det n (X i)≠complex.zero) :
+    let B := fgl.arch.turn n ρ (fun i => cmat.inv n (X i)) Y in
+    (∀ i<euler_totient N, cmat.is_unitary n H (B i)) ∧ ρ B=B
+  unfold fgl.arch.turn
+  constructor
+  · intro i hi
+    have a := unitary.inverse_mem n H (X i) (nz i hi) (x i hi)
+    have b := unitary.mul_mem n H _ _ a (y i hi)
+    exact unitary.representative n H _ _ (pr.entry (fun j => cmat.mul n (cmat.inv n (X j)) (Y j)) i hi) b
+  apply pr.unique; intro i hi; exact pr.entry (fun j => cmat.mul n (cmat.inv n (X j)) (Y j)) i hi

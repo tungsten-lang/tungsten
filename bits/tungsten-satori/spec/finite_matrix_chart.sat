@@ -1,4 +1,4 @@
-import modular.finite_matrix_chart
+import cm.finite_matrix_chart
 
 #axioms cuwa.position.assoc
 #axioms cuwa.position.product

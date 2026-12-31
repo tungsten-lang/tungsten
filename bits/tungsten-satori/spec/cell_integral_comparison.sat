@@ -1,4 +1,4 @@
-import modular.cell_integral_comparison
+import frames.cell_integral_comparison
 
 #axioms amp.pair.integral
 #axioms ltest.scaled_difference

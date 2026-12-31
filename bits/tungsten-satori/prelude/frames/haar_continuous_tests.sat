@@ -1,0 +1,83 @@
+-- Sequential continuity suffices for transport on every fixed window.
+import frames.haar_translation_comparison
+import frames.uniform_on_window
+import cm.matrix_patch_limits
+
+-> uhaar.cont (n : ℕ) (H : Mat n n) (f : Mat n n → ℂ) : Prop :=
+    ∀ F : ℕ → Mat n n, ∀ A, cmat.tends n F A → (∀ t, cmat.is_unitary n H (F t)) →
+      ctends_to (fun t => f (F t)) (f A)
+
++ uhaar.local (n : ℕ) (H : Mat n n) (f : Mat n n → ℂ) (c : uhaar.cont n H f) :
+    uhaar.local_test n H f
+  intro j
+  have h : packing.uniform_on (cmat.is_unitary n H) (uhaar.mesh n) (cmat.double_ball n (uhaar.radius n j)) f
+    apply packing.uniform_on.of_sequences
+    intro r X Y big x y dx near
+    have b : ∀ t, ∀ i<n, ∀ k<n, complex.abs (X t i k)≤uhaar.radius n j
+      intro t i hi k hk;exact le_trans.real _ _ _ (cmat.radius.ge_entry n (X t) i hi k hk) (dx t).2.1
+    obtain ⟨A,g,lg,l⟩ := select.matrix (uhaar.radius n j) n X b
+    have v : cmat.tends n (fun t => Y (g t)) A
+      intro i hi k hk ε p
+      obtain ⟨a,ha⟩ := l i hi k hk (ε/3) (by linarith)
+      obtain ⟨b0,hb⟩ := packing.fine.linear.2 (uhaar.radius n j) (ε/3) (by linarith)
+      refine ⟨a+b0,?_⟩;intro t ht
+      obtain ⟨Z,small,e⟩ := (near (g t)).1
+      have err := cmat.radius.right_error n (X (g t)) (Y (g t)) Z e
+      have h1 := (dx (g t)).2.1
+      have h2 := hb (r (g t)) (by omega [lg t,big (g t)])
+      have h3 := mul_le_mul.real _ _ _ _ h1 small (cmat.radius.nn n (dsnear.mat_sub Z cmat.id)) (le_of_lt.real _ _ (uhaar.radius.pos n j).1)
+      have h4 := cmat.radius.ge_entry n (dsnear.mat_sub (Y (g t)) (X (g t))) i hi k hk
+      unfold dsnear.mat_sub at h4
+      apply lt_of_le_of_lt.real _ _ _ (complex.abs_sub_triangle (Y (g t) i k) (X (g t) i k) (A i k))
+      linarith [ha t (by omega)]
+    exact ⟨g,f A,c _ A l (fun t => x (g t)),c _ A v (fun t => y (g t))⟩
+  intro δ pd;obtain ⟨s,a⟩ := h δ pd
+  refine ⟨s,?_⟩;intro t ht X Y x y e;exact a t ht X Y x.1 y.1 x.2 e
+
++ uhaar.cont.left (n : ℕ) (H : Mat n n) (f : Mat n n → ℂ) (c : uhaar.cont n H f)
+    (A : Mat n n) (a : cmat.is_unitary n H A) : uhaar.cont n H (fun X => f (cmat.mul n A X))
+  intro F X h u
+  exact c _ _ (cmat.tends.mul n (fun _ => A) F A X (cmat.tends.const n A) h) (fun t => unitary.mul_mem n H A (F t) a (u t))
+
++ uhaar.cont.ext (n : ℕ) (H : Mat n n) (f : Mat n n → ℂ) (c : uhaar.cont n H f)
+    (A B : Mat n n) (a : cmat.is_unitary n H A) (e : cmat.eq_on n A B) : f A=f B
+  have t := cmat.tends.congr n (fun _ => A) (fun _ => A) A B (cmat.tends.const n A) (fun _ => cmat.eq_on_refl n A) e
+  exact ltest.unique ctends_to ltest.limits (fun _ => f A) _ _ (ctends_to.const (f A)) (c _ B t (fun _ => a))
+
++ uhaar.cofinal (n : ℕ) (R : ℝ) :
+    ∃ m : ℕ, ∀ j, m≤j → ∀ X, cmat.double_ball n R X → cmat.double_ball n (uhaar.radius n j) X
+  obtain ⟨m,hm⟩ := exists_nat_gt.real R
+  refine ⟨m,?_⟩;intro j hj X x
+  obtain ⟨a,b,c⟩ := x
+  have e : R≤uhaar.radius n j := by unfold uhaar.radius;linarith [sqrt_nonneg (n:ℝ),(cast_le.real m j).mpr hj]
+  exact ⟨a,by linarith,by linarith⟩
+
++ uhaar.translate_ball (n : ℕ) (A : Mat n n) (reg : cmat.det n A≠complex.zero) (R : ℝ) :
+    ∃ m : ℕ, ∀ j, m≤j → ∀ X, cmat.double_ball n R X → cmat.double_ball n (uhaar.radius n j) (cmat.mul n A X)
+  obtain ⟨m,s⟩ := uhaar.cofinal n ((cmat.radius n A+cmat.radius n (cmat.inv n A))*R)
+  refine ⟨m,?_⟩;intro j hj X x
+  apply s j hj
+  exact cmat.radius.bounded_left n A X _ reg x.1 (cmat.eq_on_refl n (cmat.mul n A X)) R (cmat.radius n A+cmat.radius n (cmat.inv n A)) x.2.1 x.2.2 (by linarith [cmat.radius.nn n (cmat.inv n A)]) (by linarith [cmat.radius.nn n A])
+
++ uhaar.integral.left (n : ℕ) (H : Mat n n)
+    (reg : ∀ X, cmat.is_unitary n H X → cmat.det n X≠complex.zero)
+    (ρ : ℝ) (pr : 0<ρ) (le : ρ≤1) (A : Mat n n) (u : cmat.is_unitary n H A)
+    (f : Mat n n → ℂ) (c : uhaar.cont n H f) (R : ℝ)
+    (supp : ∀ X, cmat.is_unitary n H X → f X≠complex.zero → cmat.double_ball n R X) :
+    uhaar.integral n H ρ (fun X => f (cmat.mul n A X))=uhaar.integral n H ρ f
+  have v := unitary.inverse_mem n H A (reg A u) u
+  have left : uhaar.local_test n H (fun X => f (cmat.mul n A X))
+    apply uhaar.local
+    intro F X h y
+    exact c _ _ (cmat.tends.mul n (fun _ => A) F A X (cmat.tends.const n A) h) (fun t => unitary.mul_mem n H A (F t) u (y t))
+  have right : ∀ y, cmat.is_unitary n H y → f y=f (cmat.mul n A (cmat.mul n (cmat.inv n A) y))
+    intro y cy;exact uhaar.cont.ext n H f c y _ cy (uhaar.step.undo n A y (reg A u))
+  have bd : ∀ j t, (uhaar.rules n H ρ j t).mean (fun _ => 0)≤0
+    intro j t;unfold AmpRule.mean;simp only [mul_zero.real];rw [sum_const.real];linarith
+  apply uhaar.integral.translate n H reg ρ pr le A u (fun X => f (cmat.mul n A X)) f left (uhaar.local n H f c) (by intro x cx;rfl) right (fun _ => 0) (by intro x cx;linarith) 0 (by linarith) bd
+  · intro δ pd;obtain ⟨m,b⟩ := uhaar.cofinal n R
+    refine ⟨m,?_⟩;intro j hj x cx h;apply b j hj
+    apply supp _ (unitary.mul_mem n H A x u cx);intro e;rw [e,complex.abs_zero] at h;linarith
+  intro δ pd;obtain ⟨m,b⟩ := uhaar.translate_ball n (cmat.inv n A) (reg _ v) R
+  refine ⟨m,?_⟩;intro j hj x cx h;apply b j hj
+  apply supp x cx;intro e;rw [e,complex.abs_zero] at h;linarith

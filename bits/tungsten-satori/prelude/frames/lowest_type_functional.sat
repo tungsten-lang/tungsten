@@ -1,0 +1,33 @@
+-- The compact projection is a single bounded functional on the
+-- entire space of tests. Its adjoint formula uses continuous tests.
+import frames.lowest_type_compact_left
+import frames.polar_term_variation
+import algebra.weyl_character_alternants
+
++ ktype.weighted (n : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (dim : 1≤n) :
+    uhaar.test (cmat.in_max_compact n s) (fun f => ktype.avg n s (ktype.test n w f)) 1
+  have t := ktype.avg.test n s
+  refine ⟨by linarith,?_,?_,?_⟩
+  · intro f g;rw [←t.add (ktype.test n w f) (ktype.test n w g)];congr 1;funext k;unfold ktype.test;ring
+  · intro z f;rw [←t.scale z (ktype.test n w f)];congr 1;funext k;unfold ktype.test;ring
+  intro f δ p b;apply t.bound (ktype.test n w f) δ p;intro k x
+  obtain ⟨L,a⟩ := laur.exists_int_abs_bound n w
+  have v := hmat.weight_minors.unit_disk n L w k dim (fun i hi => (a i hi).1) (fun i hi => (a i hi).2) x.2
+  unfold ktype.test;rw [complex.abs_mul]
+  have h := v.1; nlinarith [b k x,complex.abs_nonneg (f k)]
+
++ ktype.project.test (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (dim : 1≤n) :
+    uhaar.test (cmat.in_max_compact n s) (ktype.project n s l) 1
+  exact ktype.weighted n s (dsnear.lowest_k_type n s l) dim
+
++ ktype.project.adjoint (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (F G : Mat n n → ℂ)
+    (hs : cmat.is_sign_vec n s) (f : ktype.cont n s F) (g : ktype.cont n s G)
+    (e : ∀ k, cmat.in_max_compact n s k → F (cmat.adj k)=complex.conj (G k)) :
+    ktype.project n s l F=complex.conj (ktype.project n s l G)
+  unfold ktype.project
+  set w := dsnear.lowest_k_type n s l with hw
+  have a := ktype.test.cont n s w F f
+  have b := ktype.test.cont n s w G g
+  rw [←ktype.adj n s (ktype.test n w F) hs a,←ktype.avg.conj n s (ktype.test n w G) b]
+  apply uhaar.test.congr _ _ _ (ktype.avg.test n s)
+  intro k x;unfold ktype.test;rw [hmat.weight_minors.adjoint,e k x,complex.conj_mul]

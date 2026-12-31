@@ -1,4 +1,4 @@
-import modular.graded_flag_inverse
+import cm.graded_flag_inverse
 
 #axioms cuwa.common_flag.inverse
 #axioms cuwa.frame_product.inverse

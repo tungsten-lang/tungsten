@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Recover the comparison in tz.family from the two individual
+-- projective charts. The two choices of pole need not agree.
+import rh.taylor_vector_atlas
+
++ xz.align (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (v : α) (a d : ℝ) (p u n q k : ℕ) (l r : σ)
+    (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (R : ℕ → σ)
+    (space : tx.space P.U) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (hp : 0<p) (ha : 0<a) (hd : 0<d) (tr : tz.truncated A p k) (part : sz.partition A l r)
+    (act : tz.action P.U A p (sz.mask A p a l r) F L)
+    (strip : tz.strip A p u n a d (sz.mask A p a l r) F (P.U.scale d v))
+    (fam : xz.atlas D P A T v d p u n q l r L R) :
+    ∃ Q, tz.family D P A T v d p u n q k l r L Q (vz.shifts P L R v)
+  obtain ⟨origin,⟨m,h⟩,moves⟩ := fam
+  have at0 := xz.sample D P A T v d p u n (m+1) l r L R (h (m+1) (by omega))
+  have hp2 : 2≤p := at0.1.2.1.1.1.1
+  have proj := tz.bands A p u n a l r part hp2 ha
+  have mem := sz.member A p u n a d (sz.mask A p a l r) (sz.piece u n l r) proj
+  have active := tz.dual_mem A p u n k a d (sz.mask A p a l r) (sz.piece u n l r) tr proj hd
+  set Q := xz.choose D P A T v d p u n l r L R with eq
+  have old : ∀ i, m<i → xz.site D P A T (P.U.scale d v) d p u n i l r L R (Q i)
+    intro i hi;rw [eq];exact xz.sample D P A T v d p u n i l r L R (h i hi)
+  refine ⟨Q,⟨m,?_⟩,?_⟩
+  · intro i hi;exact (old i hi).1
+  intro i hi
+  obtain ⟨j,step,N,w⟩ := moves i hi
+  set s := R (P.node i) with es
+  obtain ⟨ds,mv,base⟩ := vz.move P.U A T p R (P.node i) j (L s) (act s).2 step
+  rw [←es] at base
+  refine ⟨vz.shift T (L s) (P.node i) j,s,ds,rfl,mv,?_,m+N,?_⟩
+  · unfold vz.shifts;rw [es]
+  intro t ht;obtain ⟨Z,raw⟩ := w t (by omega)
+  refine ⟨Z,raw.1,?_⟩
+  have translated : tz.strip A p u n a d (sz.mask A p a l r) (sz.view A F s) (L s (P.U.scale d v))
+    intro g x y;rw [sz.forward A F s p (sz.mask A p a l r) (L s) (act s).1];exact strip g x y
+  have left := xz.locate D P A T (P.U.scale d v) a d p u n t k l r F L R (Q t) space opp ha hd tr part act strip A.zero _ origin active (old t (by omega))
+  have right := xz.locate D P A (vz.shift T (L s) (P.node i) j) (L s (P.U.scale d v)) a d p u n t k l r (sz.view A F s) L R Z space (pz.opposite P.U space T _ (L s) mv opp) ha hd tr part (tz.turn P.U A p (sz.mask A p a l r) F L act s) translated s _ base active raw
+  exact vz.compare A (sz.test A p u n a d (sz.mask A p a l r)) (sz.generator A p u n (sz.piece u n l r)) mem (R t) s _ _ _ left.2 right.2

@@ -1,0 +1,24 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- For one integer coordinate the side condition is q^4 L ≤ m.
+-- The first power of q in the general box proof is unnecessary
+-- here because the unique coordinate of 1 equals 1.
+import rh.scalar_box_excess
+
++ vx.price (q c M : ℝ) (p : 0<q) : c/q+2*M*(2/q)=(c+4*M)/q
+  field_simp <;> ring
+
++ vx.boxes (B : ScalarStage α β γ δ ε) (r d q c m : ℕ) (s : vx.stages B r d)
+    (a : vx.operations B r) (M : ℝ) (n : 0≤M) (mass : B.mass r=M^2)
+    (p : 0<q) (wide : q^(4+4*r)≤m) (w : vx.below B r q c) :
+    vx.uniform B r (vx.box m) (((c:ℝ)+4*M)/(q:ℝ))
+  intro y hy
+  have pm : 0<m := by have t := pow_pos.nat q (4+4*r) p;omega
+  rw [pow_add.nat] at wide
+  obtain ⟨I,pi,b,u⟩ := w
+  have h := s.2.1
+  obtain ⟨z,k,l⟩ := vx.short B r h a I m q (q^(4*r)) pi pm p wide b y hy
+  have near := vx.noise B r h a I m pi pm _ u z k
+  have pq := (cast_pos.real q).mpr p
+  rw [mass] at near
+  rw [mass,←vx.price (q:ℝ) (c:ℝ) M pq,←add_assoc.real]
+  exact vx.change M (B.V.len z) (B.V.len y) (2/(q:ℝ)) ((c:ℝ)/(q:ℝ)) n (h.2.1 y) (div_nonneg.real 2 (q:ℝ) (by linarith) (by linarith)) (div_nonneg.real (c:ℝ) (q:ℝ) (cast_nonneg.real c) (by linarith)) near l (h.2.1 z)

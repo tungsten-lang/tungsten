@@ -1,4 +1,4 @@
-import modular.translated_weight
+import frames.translated_weight
 
 #axioms amp.changed_cutoff.translate
 #axioms amp.delta_block.value

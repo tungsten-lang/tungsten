@@ -1,4 +1,4 @@
-import modular.integer_information_regrouping
+import rh.integer_information_regrouping
 
 #axioms bx.regrouped
 #axioms bx.lengths

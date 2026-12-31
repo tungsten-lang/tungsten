@@ -1,4 +1,4 @@
-import modular.integer_residue_noise_grid
+import rh.integer_residue_noise_grid
 
 #axioms ix.events
 #axioms ix.project

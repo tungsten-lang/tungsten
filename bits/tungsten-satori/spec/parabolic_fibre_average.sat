@@ -1,4 +1,4 @@
-import modular.parabolic_fibre_average
+import rh.parabolic_fibre_average
 
 #axioms yx.short
 #axioms yx.close

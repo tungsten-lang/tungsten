@@ -1,4 +1,4 @@
-import modular.finite_product_draws
+import rh.finite_product_draws
 
 #axioms draw.rect
 #axioms draw.mix_total

@@ -1,4 +1,4 @@
-import modular.gaussian_product_histogram
+import rh.gaussian_product_histogram
 
 #axioms gr.cols.uniform
 #axioms gr.copy.cols

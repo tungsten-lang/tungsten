@@ -1,4 +1,4 @@
-import modular.sobolev_grid_operator
+import frames.sobolev_grid_operator
 
 #axioms sgrid.cube.weighted
 #axioms sgrid.cost.step

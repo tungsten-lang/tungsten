@@ -1,0 +1,225 @@
+-- Satori adaptation via abc-lean, 6b1a33c1a32933e35fb9584b09ac00f74f4eea16. See NOTICE and LICENSE.
+import rh.taylor_contact_orbit
+
++ ae.low (A : AffineLine σ) (a : ez.algebra A) (s : ℕ) (x : ℕ → σ) :
+    ez.jet A s 2 x 0=A.J.add (x 0) (A.J.coord s (x 1))
+  have h := ez.horner A a s x 0 (0+1)
+  have e : ez.tail x 0=x := by funext i;unfold ez.tail;rw [zero_add.nat]
+  rw [e,bz.first A.J a.1] at h
+  exact h
+
++ ae.top (A : AffineLine σ) (a : ez.algebra A) (x : ℕ → σ) : ez.jet A 0 2 x 1=x 1
+  exact bz.last A.J a.1 0 x 1
+
++ ae.jet_value (A : AffineLine σ) (a : ez.algebra A) (x : ℕ → σ) :
+    ez.jet A 1 2 x 0=A.J.add (ez.jet A 0 2 x 0) (ez.delta A 1 0 (ez.jet A 0 2 x 1))
+  unfold ez.delta
+  rw [ae.low A a,ae.low A a,ae.top A a,a.1.2.1 (A.J.coord 1 (x 1)),←a.1.2.2.1,ez.undo A a]
+
++ ae.interpolate (A : AffineLine σ) (a : ez.algebra A) (v w : σ) :
+    ∃ x, ez.poly A 2 x ∧ ez.jet A 0 2 x 0=v ∧ ez.jet A 0 2 x 1=w
+  refine ⟨fun i => if i=0 then A.J.add v (A.N 0 w) else if i=1 then w else A.J.zero,?_,?_,?_⟩
+  · intro i h;rw [if_neg (by omega),if_neg (by omega)]
+  · rw [ae.low A a]
+    show A.J.add (A.J.add v (A.N 0 w)) (A.J.coord 0 w)=v
+    rw [a.1.2.2.1,a.1.2.1 (A.N 0 w),←a.1.2.2.1,ez.undo A a]
+  rw [ae.top A a];rfl
+
+-> ae.lines (M : JetGeometry σ η) (A B : σ → Prop) : η :=
+  M.B.cap (M.tube 0 2 0 A) (M.tube 0 2 1 B)
+
++ ae.mem (M : JetGeometry σ η) (q : ez.ambient M)
+    (A B : σ → Prop) (a : M.ok A) (b : M.ok B) (x : ℕ → σ) :
+    M.mem (ae.lines M A B) x ↔
+      ez.poly M.A 2 x ∧ A (ez.jet M.A 0 2 x 0) ∧ B (ez.jet M.A 0 2 x 1)
+  unfold ae.lines
+  rw [ez.meet M q.1,q.2.1.2.2 0 2 0 A a,q.2.1.2.2 0 2 1 B b]
+  constructor
+  · intro h;exact ⟨h.1.1,h.1.2,h.2.2⟩
+  intro h;exact ⟨⟨h.1,h.2.1⟩,h.1,h.2.2⟩
+
++ ae.null (M : JetGeometry σ η) (q : ez.ambient M) (s : ℕ) (U : η)
+    (u : ez.small M 2 U) (triv : ∀ x, M.mem U x → ez.jet M.A s 2 x 0=M.A.J.zero → ∀ i, x i=M.A.J.zero) :
+    dz.image M.B U (ez.null M s 2 0)=M.B.rank U
+  have n : M.B.rank (M.B.cap U (ez.null M s 2 0))=0
+    apply q.1.2.2.2.2.2.2;intro x e
+    rw [ez.meet M q.1] at e
+    exact triv x e.1 ((q.2.1.2.2 s 2 0 _ q.2.1.2.1 x).mp e.2).2
+  unfold dz.image;rw [n];ring
+
++ ae.trivial (A : AffineLine σ) (a : ez.algebra A) (x : ℕ → σ)
+    (p : ez.poly A 2 x) (z : ez.jet A 0 2 x 0=A.J.zero) (t : ez.jet A 0 2 x 1=A.J.zero) :
+    ∀ i, x i=A.J.zero
+  rw [ae.top A a] at t
+  rw [ae.low A a,t,a.1.2.2.2.1,a.1.2.1,a.1.1] at z
+  intro i;by_cases u : i=0
+  · rw [u,z]
+  by_cases v : i=1
+  · rw [v,t]
+  exact p i (by omega)
+
++ ae.dimension (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r) (A B : σ → Prop) (a : M.ok A) (b : M.ok B) :
+    M.B.rank (ae.lines M A B)=r A+r B
+  have q := o.1.1;have k := q.1.1
+  have pair := ae.mem M q A B a b
+  have zero := o.2.2.1.1
+  set W := ae.lines M A B with ew
+  have m : ez.small M 2 W := by intro x f;exact ((pair x).mp f).1
+  have h : ∀ v, A v ↔ ∃ x, M.mem W x ∧ ez.jet M.A 0 2 x 0=v
+    intro v;constructor
+    · intro g;obtain ⟨x,p,u,t⟩ := ae.interpolate M.A k v M.A.J.zero
+      exact ⟨x,(pair x).mpr ⟨p,by rw [u];exact g,by rw [t];exact zero B b⟩,u⟩
+    intro g;obtain ⟨x,f,e⟩ := g;rw [←e];exact ((pair x).mp f).2.1
+  have one := o.2.1.2 0 2 0 (by omega) W m A h
+  set K := M.B.cap W (ez.null M 0 2 0) with ek
+  have test : ∀ x, M.mem K x ↔ M.mem W x ∧ ez.poly M.A 2 x ∧ ez.jet M.A 0 2 x 0=M.A.J.zero
+    intro x;rw [ek,ez.meet M q.1];have r := q.2.1.2.2 0 2 0 _ q.2.1.2.1 x
+    exact ⟨fun u => ⟨u.1,r.mp u.2⟩,fun u => ⟨u.1,r.mpr u.2⟩⟩
+  have small : ez.small M 2 K := by intro x g;exact ((test x).mp g).2.1
+  have g : ∀ v, B v ↔ ∃ x, M.mem K x ∧ ez.jet M.A 0 2 x 1=v
+    intro v;constructor
+    · intro d;obtain ⟨x,p,u,t⟩ := ae.interpolate M.A k M.A.J.zero v
+      exact ⟨x,(test x).mpr ⟨(pair x).mpr ⟨p,by rw [u];exact zero A a,by rw [t];exact d⟩,p,u⟩,t⟩
+    intro d;obtain ⟨x,f,e⟩ := d;rw [←e];exact ((pair x).mp ((test x).mp f).1).2.2
+  have two := o.2.1.2 0 2 1 (by omega) K small B g
+  have null : M.B.rank (M.B.cap K (ez.null M 0 2 1))=0
+    apply q.1.2.2.2.2.2.2;intro x e;rw [ez.meet M q.1] at e
+    have u := (test x).mp e.1
+    exact ae.trivial M.A k x u.2.1 u.2.2 ((q.2.1.2.2 0 2 1 _ q.2.1.2.1 x).mp e.2).2
+  unfold dz.image at one two;rw [null] at two;rw [ek] at two;linarith
+
++ ae.sum (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r) (A B : σ → Prop) (a : M.ok A) (b : M.ok B)
+    (dis : ∀ v, A v → B v → v=M.A.J.zero) :
+    ∃ W, M.ok W ∧ r W=r A+r B ∧ ∀ w, W w ↔ ∃ u v, A u ∧ B v ∧ M.A.J.add u v=w
+  have q := o.1.1;have k := q.1.1
+  have mem := ae.mem M q A B a b
+  set D := ae.lines M A B with ed
+  have m : ez.small M 2 D := by intro x f;exact ((mem x).mp f).1
+  have f := nz.invariant M E r o B b 1 0 (by omega)
+  have null : ∀ x, M.mem D x → ez.jet M.A 1 2 x 0=M.A.J.zero → ∀ i, x i=M.A.J.zero
+    intro x u v
+    obtain ⟨l,g,h⟩ := (mem x).mp u
+    rw [ae.jet_value M.A k] at v
+    obtain ⟨t,w,e⟩ := ac.nz_inverse M E r o B b _ ((f _).mpr h)
+    rw [k.1.2.1] at v e
+    have same := sz.neg_unique M.A.J k.1 _ _ _ v e
+    have z := dis _ g (by rw [same];exact w)
+    rw [k.1.2.1,z,k.1.1] at v
+    exact ae.trivial M.A k x l z (k.2.2.2.2.2 1 0 (by omega) _ v)
+  set W := ez.val M 2 D 1 with ew
+  have l := o.2.1.2 1 2 0 (by omega) D m W (by intro v;rw [ew];unfold ez.val;trivial)
+  rw [ae.null M q 1 D m null,ed,ae.dimension M E r o A B a b] at l
+  refine ⟨W,by rw [ew];exact o.2.2.1.2.1 _ D m 1,l.symm,?_⟩
+  intro w;rw [ew];unfold ez.val;constructor
+  · intro h;obtain ⟨x,u,v⟩ := h;obtain ⟨_,y,z⟩ := (mem x).mp u
+    rw [ae.jet_value M.A k] at v
+    exact ⟨ez.jet M.A 0 2 x 0,ez.delta M.A 1 0 (ez.jet M.A 0 2 x 1),y,(f (ez.jet M.A 0 2 x 1)).mpr z,v⟩
+  intro h;obtain ⟨u,v,x,y,e⟩ := h
+  obtain ⟨t,g⟩ := o.1.2.2.2.1.1 1 0 (by omega) v
+  obtain ⟨p,z,i,j⟩ := ae.interpolate M.A k u t
+  refine ⟨p,?_,?_⟩
+  · rw [mem,i,j];refine ⟨z,x,?_⟩;apply (f t).mp;rw [g];exact y
+  rw [ae.jet_value M.A k,i,j,g,e]
+
++ ae.gap (f g : ℝ → ℝ) (d x y : ℝ)
+    (s : az.mean f d x) (u : az.mean g d y) (a : az.decreasing f) (b : az.decreasing g)
+    (le : ∀ t, f t≤g t) (l t : ℝ) (lt : l≤t) :
+    (g t-f l)*(t-l)≤y-x
+  apply tx.erase _ _ 2;intro e p
+  obtain ⟨L,r⟩ := s e p
+  obtain ⟨N,k⟩ := u e p
+  obtain ⟨R,n,lr,mr,lo,hi⟩ := az.large L N l t
+  obtain ⟨I,h,h1,h2⟩ := r R lr n
+  obtain ⟨J,w,w1,w2⟩ := k R mr n
+  have z := az.gap f g (-R) R l t (f l) (g t) I J le lo lt hi (by intro q lq qt;exact ⟨a l q lq,b q t qt⟩) h w
+  linarith
+
++ ae.rank (M : JetGeometry σ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K) (x : α) (t : ℝ)
+    (v : σ) (f : C.H x t v) (u : r (C.H x t)≤0) : v=C.J.zero
+  obtain ⟨a,b⟩ := mz.null M r C K h
+  have inc : ∀ y, y=C.J.zero → C.H x t y := by intro y z;rw [z];exact h.2.1.2.2.2.1 _ _
+  exact (h.2.2.2.2.1 _ _ a (h.2.2.2.1.2.1 x t) inc).2 (by rw [b];exact u) v f
+
++ ae.nonpos (M : JetGeometry σ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K)
+    (x : α) (test : ∀ A, M.ok A → K.inner x (mz.atom C A)≤0)
+    (t : ℝ) (p : 0<t) (v : σ) (f : C.H x t v) : v=C.J.zero
+  obtain ⟨T,o,w⟩ := mz.top M r C K h
+  have k := h.1;have b := h.2.1
+  have eq : r (C.H x t)*(t/2)≤0
+    apply tx.erase _ _ (K.len C.a+(r T)^2+1);intro e pe
+    obtain ⟨y,u,d⟩ := b.2.1.1 x e pe
+    set z := C.meet x y with ez
+    have gap : K.dist x z≤e
+      have xx : C.meet x x=x
+        apply b.2.2.2.2.2.2.1;intro l m;rw [b.2.2.2.2.1];exact ⟨fun a => a.1,fun a => ⟨a,a⟩⟩
+      have g := b.2.2.2.2.2.1 x x x y
+      rw [xx,k.1.2.1.1] at g;rw [ez];linarith
+    have space := h.2.2.1
+    have step : ∀ l m, C.H z l m → C.H x l m
+      intro l m;rw [ez,b.2.2.2.2.1];intro a;exact a.1
+    have l := ae.gap _ _ _ _ _ (space.1 z).2.2 (space.1 x).2.2 (space.1 z).1 (space.1 x).1
+      (by intro q;exact (space.2.1 z x q (step q)).1) (t/2) t (by linarith)
+    have inner := tx.move K k C.a x z
+    rw [k.1.1.1 C.a x,k.1.1.1 C.a z] at inner
+    set A := C.H z (t/2) with ea
+    have ok : M.ok A := by rw [ea];exact h.2.2.2.1.2.1 z (t/2)
+    have norm := mz.intersection M r C K h A ok A A ok ok (by intro m;exact ⟨fun a => ⟨a,a⟩,fun a => a.1⟩)
+    rw [rc.diag K k.1.1 k.1.2.1] at norm
+    have top := (h.2.2.2.2.1 A T ok o (by intro m _;exact w m)).1
+    have bound : K.len (mz.atom C A)≤(r T)^2+1 := by nlinarith [sq_nonneg.real (K.len (mz.atom C A)-1/2),sq_nonneg.real (r T-1/2)]
+    have inc : ∀ m, A m → C.H y (t/2) m
+      intro m;rw [ea,ez,b.2.2.2.2.1];intro a;exact a.2
+    have lo := tz.below M r C K h A ok y u _ inc
+    have upper := tx.move K k (mz.atom C A) y x
+    rw [k.1.1.1 _ y,k.1.1.1 _ x] at upper
+    have sym : K.dist y x≤e
+      have eq : (K.dist y x)^2=(K.dist x y)^2 := by rw [k.1.1.2.2.1,k.1.1.2.2.1,k.1.1.1 y x];ring
+      nlinarith [k.2.2 x y]
+    have q := mul_le_mul_of_nonneg_right.real _ _ _ gap (k.2.1 C.a)
+    have j := mul_le_mul_of_nonneg_right.real _ _ _ sym (k.2.1 (mz.atom C A))
+    have ne : 0≤e := by linarith
+    have m := mul_le_mul_of_nonneg_left.real _ _ e bound ne
+    have tt := test A ok
+    unfold az.rank at l;rw [←ea] at l;linarith
+  exact ae.rank M r C K h x t v f (by nlinarith)
+
++ ae.mono (M : JetGeometry σ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K)
+    (x y : α) (l : az.le C.H x y) (A : σ → Prop) (a : M.ok A) :
+    K.inner x (mz.atom C A)≤K.inner y (mz.atom C A)
+  have z := mz.under M r C K h _ (mz.positive _ _ _ (mz.indicator M r C K h A a))
+  have b := h.2.1.1.2.2.2.2.2 x y _ _ l z
+  rw [h.1.1.1.1 x (mz.origin C),h.1.1.1.1 y (mz.origin C),mz.vanish M r C K h,mz.vanish M r C K h] at b
+  linarith
+
++ ae.disjoint (M : JetGeometry σ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K) (x y : α)
+    (opp : (K.len (K.join x y))^2≤0)
+    (t u : ℝ) (pos : 0<t+u) (v : σ) (f : C.H x t v) (g : C.H y u v) :
+    v=C.J.zero
+  have b := h.2.1
+  set a := (t+u)/2 with ea
+  set W := C.meet (C.S (a-t) x) (C.S (a-u) y) with e
+  have z : ∀ A, M.ok A → K.inner W (mz.atom C A)≤0
+    intro A ok
+    have l := ae.mono M r C K h W (C.S (a-t) x) (by intro p w;rw [e,b.2.2.2.2.1];intro m;exact m.1) A ok
+    have n := ae.mono M r C K h W (C.S (a-u) y) (by intro p w;rw [e,b.2.2.2.2.1];intro m;exact m.2) A ok
+    rw [b.1.2.2.2.1,ea] at l n
+    have j := ix.opposite K h.1.1 x y (mz.atom C A) opp
+    rw [h.1.1.1.1 _ x,h.1.1.1.1 _ y] at j;linarith
+  apply ae.nonpos M r C K h W z a (by rw [ea];linarith) v
+  have et : a-(a-t)=t := by ring
+  have eu : a-(a-u)=u := by ring
+  rw [e,b.2.2.2.2.1,b.1.2.2.1,b.1.2.2.1,et,eu];exact ⟨f,g⟩
+
++ ae.mean (M : JetGeometry σ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K) (x y : α)
+    (opp : (K.len (K.join x y))^2≤0) : K.inner x C.a+K.inner y C.a=0
+  have lo := ix.opposite K h.1.1 x y (C.S (-1) (mz.origin C)) opp
+  have hi := ix.opposite K h.1.1 x y (C.S 1 (mz.origin C)) opp
+  rw [h.2.1.1.2.2.2.1,h.2.1.1.2.2.2.1,mz.vanish M r C K h,mz.vanish M r C K h] at lo hi
+  linarith

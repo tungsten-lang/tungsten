@@ -1,0 +1,40 @@
+-- The discarded part of one term has exactly the same two vectors
+-- with a new scalar. This also works on the transition region.
+import frames.weighted_node_domination
+import frames.discarded_rule_mass
+
+-> amp.node_residual (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (A : β → ℝ) (u : β) (q : ℂ) (a : α) : ℂ :=
+  complex.sub (amp.node m x y pull W C u q a) (amp.node m x y pull (amp.weight_node A W) C u q a)
+
++ amp.node_residual.factor (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (A : β → ℝ) (u : β) (q : ℂ) (a : α) :
+    amp.node_residual m x y pull W C A u q a=
+      amp.node m x y pull W C u (complex.mul (complex.of_real (1-A u*A (pull a u))) q) a
+  have s : snd (y/m,a)=a := by rfl
+  unfold amp.node_residual amp.node
+  rw [amp.cut_product.factor,amp.cut_product.factor,amp.cut_product.factor,amp.bare.weight,s,complex.of_real_sub,complex.of_real_one]; ring
+
++ amp.node_residual.zero (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (A : β → ℝ) (u : β) (q : ℂ) (a : α) (l : A u=1) (r : A (pull a u)=1) :
+    amp.node_residual m x y pull W C A u q a=complex.zero
+  rw [amp.node_residual.factor,l,r,one_mul.real,sub_self.real,complex.of_real_zero,complex.zero_mul]
+  unfold amp.node; rw [amp.cut_product.factor]; ring
+
++ amp.node_residual.mass (m i j : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (A : β → ℝ) (range : ∀ v, 0≤A v ∧ A v≤1) (u : β) (q : ℂ) (a : α) :
+    l2.block_size m i j (fun x y => amp.node_residual m x y pull W C A u q a)≤amp.node_mass m i j pull W C u q a
+  have e : (fun x y => amp.node_residual m x y pull W C A u q a)=
+      (fun x y => amp.node m x y pull W C u (complex.mul (complex.of_real (1-A u*A (pull a u))) q) a)
+    funext x; funext y; exact amp.node_residual.factor m x y pull W C A u q a
+  rw [e,amp.node.mass]
+  obtain ⟨l,h⟩ := range u
+  obtain ⟨r,k⟩ := range (pull a u)
+  have p : 0≤1-A u*A (pull a u) := by nlinarith
+  have t : 1-A u*A (pull a u)≤1 := by nlinarith
+  unfold amp.node_mass
+  apply mul_le_mul_of_nonneg_right.real _ _ _ _ (sqrt_nonneg (l2.energy m (W (pull a u))))
+  apply mul_le_mul_of_nonneg_right.real _ _ _ _ (sqrt_nonneg (l2.energy m (W u)))
+  rw [complex.mul_assoc,complex.abs_mul,complex.abs_of_real_nonneg _ p]
+  have z := mul_le_mul_of_nonneg_right.real _ _ (complex.abs (complex.mul q (complex.mul (amp.indicator (C i) u) (amp.indicator (C j) (pull a u))))) t (complex.abs_nonneg (complex.mul q (complex.mul (amp.indicator (C i) u) (amp.indicator (C j) (pull a u)))))
+  rw [one_mul.real] at z; exact z

@@ -1,0 +1,43 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Only lower bounds on products are propagated. In particular no
+-- linear or continuous structure on the residue cone is needed.
+import rh.cone_finite_descent
+
+-> rc.envelope (K : ResidueCone β) (X : ℕ → β) (n : ℕ) (z : β) : Prop :=
+  ∀ b r, (∀ i, i≤n → r≤K.inner (X i) b) → r≤K.inner z b
+
++ rc.envelope.next (K : ResidueCone β) (k : rc.metric K) (c : rc.cone K)
+    (X : ℕ → β) (n : ℕ) (z : β) (h : rc.envelope K X n z) (t : ℝ) (ht : 0≤t) (lt : t≤1) :
+    rc.envelope K X (n+1) (rc.mix K z (X (n+1)) t)
+  intro b r w
+  have a := h b r (by intro i hi;exact w i (by omega))
+  have q := w (n+1) (by omega)
+  linarith [rc.mix_inner K k c z (X (n+1)) b t ht lt,
+    mul_le_mul_of_nonneg_left.real _ _ (1-t) a (by linarith),mul_le_mul_of_nonneg_left.real _ _ t q ht]
+
++ rc.no_drop (K : ResidueCone β) (k : rc.metric K) (c : rc.cone K) (X : ℕ → β)
+    (M d : ℝ) (bound : ∀ i, (K.len (X i))^2≤M)
+    (gap : ∀ n z, rc.envelope K X n z → 2*K.inner z (X (n+1))≤2*(K.len z)^2-d) : d≤0
+  by_contra bad
+  have h : 0<d := by linarith
+  have m : 0≤M := by linarith [bound 0,sq_nonneg.real (K.len (X 0))]
+  set t := d/2/(M+d) with et
+  have p : 0<t := by rw [et];exact div_pos.real _ _ (by linarith) (by linarith)
+  have u : t*(M+d)=d/2 := by rw [et];field_simp <;> linarith
+  have l : t≤1 := by nlinarith
+  have non : 0≤t := by linarith
+  have seq : ∀ n : ℕ, ∃ z, rc.envelope K X n z ∧ (K.len z)^2≤M-(n:ℝ)*(t*d/2)
+    intro n;induction n with i ih
+    · refine ⟨X 0,?_,?_⟩
+      · intro b r v;exact v 0 (by omega)
+      rw [cast_zero.real];linarith [bound 0]
+    obtain ⟨z,a,b⟩ := ih
+    rw [succ_eq_add_one.nat]
+    refine ⟨rc.mix K z (X (i+1)) t,rc.envelope.next K k c X i z a t non l,?_⟩
+    rw [cast_add.real,cast_one.real]
+    linarith [rc.mix_drop K k c z (X (i+1)) t d M non l u (bound (i+1)) (gap i z a)]
+  have s : 0<t*d/2 := by nlinarith
+  obtain ⟨n,large⟩ := exists_nat_gt.real (M/(t*d/2))
+  obtain ⟨z,_,b⟩ := seq n
+  have q : M/(t*d/2)*(t*d/2)=M := by field_simp <;> linarith
+  linarith [mul_lt_mul_of_pos_right.real _ _ _ large s,sq_nonneg.real (K.len z)]

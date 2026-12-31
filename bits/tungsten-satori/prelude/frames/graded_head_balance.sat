@@ -1,0 +1,33 @@
+-- The positive summands in the field identity remain positive
+-- at every embedding compatible with complex conjugation.
+import frames.graded_last_column_balance
+import cm.definite_principal_stabilizer
+
++ cdot.self_image (E : ℂ → Prop) (s : ℂ → ℂ) (aut : cfield_aut s) (star : caut_conj_compat s E)
+    (b : ℕ) (a : ℕ → ℂ) (mem : ∀ i<b, E (a i)) :
+    s (cdot b a a)=complex.of_real (complex.re (cdot b (fun i => s (a i)) (fun i => s (a i))))
+  have eq : s (cdot b a a)=cdot b (fun i => s (a i)) (fun i => s (a i))
+    unfold cdot; rw [cfield_aut.csum s aut]; apply csum.congr; intro i hi
+    rw [aut.2.2.1,star _ (mem i hi)]
+  rw [eq]; apply complex.ext
+  · simp
+  rw [cdot.self_im]; simp
+
++ cuwa.head_balance.bound (E : ℂ → Prop) (b N : ℕ) (np : 1≤N) (a : ℕ → ℂ)
+    (h : cuwa.head_balance E b N a) (s : ℂ → ℂ) (aut : cfield_aut s) (star : caut_conj_compat s E) :
+    complex.re (cdot b (fun i => s (a i)) (fun i => s (a i)))≤1
+  obtain ⟨mem,y,ey,eq⟩ := h
+  have rel : s (complex.add (complex.mul (complex.of_real (N:ℝ)) (cdot b a a))
+      (complex.mul (complex.mul (complex.of_real (N:ℝ)) (complex.of_real (N:ℝ))) (complex.mul (complex.conj y) y)))=complex.one
+    rw [eq,aut.1]
+  rw [aut.2.1] at rel
+  simp only [aut.2.2.1,cfield_aut.of_nat s aut,star y ey,cdot.self_image E s aut star b a mem] at rel
+  rw [complex.conj_mul_self_eq] at rel
+  simp only [←complex.of_real_mul,←complex.of_real_add] at rel
+  have bound : (N:ℝ)*complex.re (cdot b (fun i => s (a i)) (fun i => s (a i)))+(N:ℝ)*(N:ℝ)*complex.norm_sq (s y)=1
+    exact complex.of_real_inj _ _ (by rw [complex.of_real_one]; exact rel)
+  have low := (cast_le.real _ _).mpr np; rw [cast_one.real] at low
+  have nn := complex.norm_sq_nonneg (s y)
+  have nn' := cdot.self_re_nonneg b (fun i => s (a i))
+  have pos := mul_nonneg.real ((N:ℝ)*(N:ℝ)) _ (by nlinarith) nn
+  nlinarith

@@ -1,4 +1,4 @@
-import modular.polar_deformation_limit
+import frames.polar_deformation_limit
 
 #axioms ktype.shift.limit
 #axioms ktype.orbit.pd

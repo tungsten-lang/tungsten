@@ -1,0 +1,67 @@
+-- Inject the reference packing into samples inside a slightly larger set.
+import cm.normalized_packing
+import frames.bounded_packing_rules
+import frames.symmetric_identity_window
+import cm.matrix_patch_limits
+import frames.uniform_arch_window
+
++ packing.windowed.reference_mass (C A D : α → Prop) (E : ℕ → α → α → Prop)
+    (S : ℕ → AmpRule α) (pack : packing.windowed C A D E S)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (sub : ∀ x, C x → A x → D x)
+    (Q : α → Prop) (t : ℕ) (hit : ∀ x y, C x → A x → C y → D y → E t x y → Q y) :
+    1≤(S t).mass Q
+  obtain ⟨m,n,F,G,h,e⟩ := pack t; rw [e]
+  have s : ∀ x y, C x ∧ D x → C y ∧ D y → E t x y → E t y x
+    intro x y cx cy; exact sym t x y cx.1 cy.1
+  have base := packing.scaled.base m F A h.reference (by intro i hi; exact (h.base.1 i hi).2)
+  rw [←base]
+  apply packing.scaled.compare (fun x => C x ∧ D x) (E t) s n G h.points h.top m F A Q (fun x => x) h.reference
+  · intro i hi a; have c := (h.base.1 i hi).1; exact ⟨c,sub _ c a⟩
+  · intro i hi j hj _ _ near; exact h.base.2 i hi j hj near
+  intro i hi j hj a near
+  exact hit _ _ (h.base.1 i hi).1 a (h.points.1 j hj).1 (h.points.1 j hj).2 near
+
++ cmat.radius.to_identity (n : ℕ) (X Y : ℕ → ℕ → ℂ) :
+    cmat.radius n (dsnear.mat_sub Y cmat.id)≤cmat.radius n (dsnear.mat_sub X cmat.id)+cmat.radius n (dsnear.mat_sub Y X)
+  have e : dsnear.mat_sub (dsnear.mat_sub Y cmat.id) (dsnear.mat_sub X cmat.id)=dsnear.mat_sub Y X
+    funext i; funext j; unfold dsnear.mat_sub; ring
+  have h := cmat.radius.increase n (dsnear.mat_sub X cmat.id) (dsnear.mat_sub Y cmat.id)
+  rw [e] at h; exact h
+
++ fgl.arch.ball.enlarge (N n : ℕ) (δ R : ℝ) (L : ℕ → ℝ) (t : ℕ)
+    (small : R*(1/L t)≤δ/2) (X Y : ℕ → ℕ → ℕ → ℂ)
+    (a : fgl.arch.ball N n (δ/2) X) (b : fgl.bounded_sample N n R X)
+    (d : fgl.bounded_sample N n R Y)
+    (near : fgl.arch.nearby N n (fgl.arch.patch n L) t X Y) :
+    fgl.arch.ball N n δ Y
+  intro i hi
+  obtain ⟨u,x,y⟩ := a i hi
+  have v := (d i hi).1
+  have f := fgl.arch.step.error N n L t R X Y b near.1 i hi
+  obtain ⟨w,h,e⟩ := near.2 i hi
+  unfold fgl.arch.patch at h
+  have m := cmat.right_move.inverse n (X i) (Y i) w u v e
+  have g := cmat.radius.left_error n _ _ w m
+  have p := mul_le_mul.real _ _ _ _ (b i hi).2.2 h (cmat.radius.nn n (dsnear.mat_sub w cmat.id)) (le_trans.real _ _ _ (cmat.radius.nn n (cmat.inv n (X i))) (b i hi).2.2)
+  rw [mul_comm.real] at g
+  refine ⟨v,?_,?_⟩
+  · linarith [cmat.radius.to_identity n (X i) (Y i)]
+  linarith [cmat.radius.to_identity n (cmat.inv n (X i)) (cmat.inv n (Y i))]
+
++ fgl.arch.ball.reference (N n : ℕ) (δ R : ℝ) (p : 0<δ) (big : sqrt (n : ℝ)+δ/2≤R)
+    (L : ℕ → ℝ) (fine : packing.fine L) (C Q : (ℕ → ℕ → ℕ → ℂ) → Prop)
+    (sub : ∀ x, C x → fgl.arch.ball N n δ x → Q x)
+    (S : ℕ → AmpRule (ℕ → ℕ → ℕ → ℂ))
+    (pack : packing.windowed C (fgl.arch.ball N n (δ/2)) (fgl.bounded_sample N n R)
+      (fgl.arch.nearby N n (fgl.arch.patch n L)) S) :
+    ∃ k, ∀ t, k≤t → 1≤(S t).mass Q
+  obtain ⟨k,h⟩ := fine.2 R (δ/2) (by linarith)
+  refine ⟨k,?_⟩; intro t ht
+  have s : ∀ t x y, C x → C y → fgl.arch.nearby N n (fgl.arch.patch n L) t x y → fgl.arch.nearby N n (fgl.arch.patch n L) t y x
+    intro t x y cx cy e; exact ⟨e.2,e.1⟩
+  have inc : ∀ x, C x → fgl.arch.ball N n (δ/2) x → fgl.bounded_sample N n R x
+    intro x cx a; exact fgl.arch.ball.inside N n (δ/2) R big x a
+  apply packing.windowed.reference_mass C _ _ _ S pack s inc Q t
+  intro x y cx a cy d near
+  exact sub y cy (fgl.arch.ball.enlarge N n δ R L t (h t ht) x y a (inc x cx a) d near)

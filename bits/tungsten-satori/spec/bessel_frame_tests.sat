@@ -1,4 +1,4 @@
-import modular.bessel_frame_tests
+import frames.bessel_frame_tests
 
 #axioms cuwa.frame_tests.block
 #axioms bframe.basis.tests

@@ -1,4 +1,4 @@
-import modular.covariant_orbit_energy
+import frames.covariant_orbit_energy
 
 #axioms galg.orbit_table.realize_supported
 #axioms cmat.row_energy.unitary

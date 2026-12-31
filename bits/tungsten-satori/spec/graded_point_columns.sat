@@ -1,4 +1,4 @@
-import modular.graded_point_columns
+import frames.graded_point_columns
 
 #axioms cuwa.spares.slice
 #axioms cuwa.spares.emb

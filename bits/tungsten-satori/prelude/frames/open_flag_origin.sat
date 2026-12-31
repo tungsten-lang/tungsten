@@ -1,0 +1,34 @@
+-- Compare the two flags to the identity, allowing the second one to vary.
+import frames.open_source_flag
+import cm.fock_unit_period
+
++ cmat.inv_identity_action (n : ℕ) (G : ℕ → ℕ → ℂ) :
+    cmat.eq_on n (cmat.mul n (cmat.inv n cmat.id) G) G
+  have id := cmat.inv_identity_on n cmat.id (cmat.eq_on_refl n cmat.id)
+  intro i hi j hj
+  rw [cmat.mul_congr_left n _ cmat.id G i j (id i hi),cmat.mul_id_left n G i j hi]
+
++ cuwa.flag_cols.origin (n b h : ℕ) (room : b+h≤n) (G : ℕ → ℕ → ℂ) (R : ℝ)
+    (one : 1≤R) (bound : cmat.entry_bound n h (cuwa.flag_cols b G) R) :
+    cmat.entry_bound n h (cuwa.flag_cols b (cmat.inv n cmat.id)) R ∧
+    cmat.entry_bound n h (cuwa.flag_cols b (cmat.mul n (cmat.inv n cmat.id) G)) R
+  constructor
+  · intro i hi j hj;unfold cuwa.flag_cols
+    rw [cmat.inv_identity_on n cmat.id (cmat.eq_on_refl n cmat.id) i hi (b+j) (by omega)]
+    exact le_trans.real _ _ _ (cmat.entry_bound.id n i hi (b+j) (by omega)) one
+  intro i hi j hj;unfold cuwa.flag_cols
+  rw [cmat.inv_identity_action n G i hi (b+j) (by omega)]
+  exact bound i hi j hj
+
++ cuwa.flag_cols.pull (n b h : ℕ) (room : b+h≤n) (X G Z : ℕ → ℕ → ℂ)
+    (x : cmat.det n X≠complex.zero) (z : cmat.det n Z≠complex.zero)
+    (act : cmat.eq_on n (cmat.mul n G Z) X) (R : ℝ)
+    (small : cmat.entry_bound n h (cuwa.flag_cols b (cmat.inv n Z)) R) :
+    cmat.entry_bound n h (cuwa.flag_cols b (cmat.mul n (cmat.inv n X) G)) R
+  have t : ∀ i<n, ∀ j<n, cmat.mul n (cmat.mul n (cmat.inv n X) G) Z i j=cmat.mul n (cmat.inv n Z) Z i j
+    intro i hi j hj
+    rw [cmat.mul_assoc,cmat.mul_congr_right n _ _ X i j (by intro l hl;exact act l hl j hj)]
+    rw [cmat.inv_mul_eq_id n X x i hi j hj,cmat.inv_mul_eq_id n Z z i hi j hj]
+  intro i hi j hj;unfold cuwa.flag_cols
+  rw [cmat.mul_cancel_regular n _ _ Z z t i hi (b+j) (by omega)]
+  exact small i hi j hj

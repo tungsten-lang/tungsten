@@ -1,4 +1,4 @@
-import modular.graded_row_adjustment_lattice
+import frames.graded_row_adjustment_lattice
 
 #axioms cuwa.row_lattice.extend
 #axioms cuwa.row_adjust.lattice

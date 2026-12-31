@@ -1,4 +1,4 @@
-import modular.unitary_suffix_diagonal
+import frames.unitary_suffix_diagonal
 
 #axioms cmat.suffix_diag.columns
 #axioms cmat.suffix_diag.unitary

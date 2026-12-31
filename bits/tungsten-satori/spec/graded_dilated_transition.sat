@@ -1,4 +1,4 @@
-import modular.graded_dilated_transition
+import frames.graded_dilated_transition
 
 #axioms cuwa.position.dilate
 #axioms fher.dilate.integral_gram

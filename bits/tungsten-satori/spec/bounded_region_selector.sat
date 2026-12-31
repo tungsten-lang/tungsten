@@ -1,4 +1,4 @@
-import modular.bounded_region_selector
+import frames.bounded_region_selector
 
 #axioms amp.region_first.spec
 #axioms amp.region_first.cell

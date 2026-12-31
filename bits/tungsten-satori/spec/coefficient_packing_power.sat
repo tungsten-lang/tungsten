@@ -1,4 +1,4 @@
-import modular.coefficient_packing_power
+import frames.coefficient_packing_power
 
 #axioms packing.power_step
 #axioms packing.power_base

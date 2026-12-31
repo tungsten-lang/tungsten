@@ -1,0 +1,31 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Obtain the degree and all contact estimates from sparse comparisons.
+import rh.local_gradient_orbit
+
++ nz.construct (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α)
+    (hp : 0<p) (pa : 0<a) (r : nz.frames D A p u j q a x)
+    (mass : (A.P.U.len A.v)^2=wx.mass p u a (j+1)+wx.mass p u a j) :
+    wx.orbit A p u j q a x
+  obtain ⟨init,b,v,k,d,f⟩ := r
+  have h := nz.constants A.P _ init
+  obtain ⟨T,distinct,s,axes,moves⟩ := f (wx.pencil p u j a hp pa).1
+  obtain ⟨up,down,w,inf,eu,ed,lo,hi,z,y,act,iv⟩ := axes
+  have e : nz.move A.P A.w T.lo A.v p u j a A.d := ⟨T,s,rfl,act⟩
+  have away := nz.moved D A.P _ h T A.w _ _ p u j a A.d distinct s iv
+  have left := nz.endpoint A.P _ h A.w T.lo A.v _ p u j a A.d hp pa d e lo
+  have right := nz.endpoint A.P _ h A.w T.hi w _ p u j a A.d hp pa d away hi
+  have n := h.1.2.2.1
+  have opp := s.1;rw [ed,eu] at opp
+  have bnd := yx.degree A.P _ h.1 h.2.1 (yx.one A.P h.2.2) T A.w s
+  rw [ed,eu] at bnd
+  have fee := yx.bound A.P A.v w up down inf A.w A.d _ _ p u j a h.1.1 n d s.2.1.1 left right (yx.opposite _ h.1.1 _ n up down opp) bnd (lo.2 _) (hi.2 _) z y
+  have base := nz.size A.P _ h A.w _ _ _ _ _ _ _ d e
+  refine ⟨h.1,b,v,k,fun _ => fee,?_⟩
+  intro i hi;have t := nz.moved D A.P _ h T A.w _ _ p u j a A.d distinct s (moves i hi)
+  have w0 := nz.size A.P _ h A.w _ _ _ _ _ _ _ d t
+  have norm : A.P.U.len (x i)=A.P.U.len A.v := by nlinarith
+  refine ⟨norm,?_⟩;intro l pl gaps
+  have m := nz.hit A.P _ h A.w _ _ _ _ _ _ _ l d pl t gaps
+  rw [norm,mass] at m
+  rw [wx.count p u (j+1) a l hp pa (by linarith),wx.count p u j a l hp pa (by linarith)]
+  unfold tx.weights at m;linarith

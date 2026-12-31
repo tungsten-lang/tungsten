@@ -1,4 +1,4 @@
-import modular.gaussian_common_vector
+import rh.gaussian_common_vector
 
 #axioms gi.shift.given
 #axioms gi.shift.uniform

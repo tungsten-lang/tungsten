@@ -1,0 +1,54 @@
+-- Push forward the same weighted functional, with no free scale.
+import frames.compact_basis_transport
+import frames.haar_projected_coefficient
+
+-> ktype.image (n : ℕ) (W : Mat n n) (s : ℕ → ℝ) (A : Mat n n) : Prop :=
+  ∃ k, cmat.in_max_compact n s k ∧ A=ktype.pull n W k
+
+-> ktype.push (n : ℕ) (W : Mat n n) (s : ℕ → ℝ) (l : ℕ → ℤ) (F : Mat n n → ℂ) : ℂ :=
+  ktype.project n s l (fun k => F (ktype.pull n W k))
+
++ ktype.push.test (n : ℕ) (W : Mat n n) (s : ℕ → ℝ) (l : ℕ → ℤ) (dim : 1≤n) :
+    uhaar.test (ktype.image n W s) (ktype.push n W s l) 1
+  have t := ktype.project.test n s l dim
+  refine ⟨by linarith,?_,?_,?_⟩
+  · intro f g;unfold ktype.push;exact t.add (fun k => f (ktype.pull n W k)) (fun k => g (ktype.pull n W k))
+  · intro z f;unfold ktype.push;exact t.scale z (fun k => f (ktype.pull n W k))
+  intro f δ p a;unfold ktype.push;apply t.bound _ δ p;intro k v
+  apply a (ktype.pull n W k);unfold ktype.image;exact ⟨k,v,rfl⟩
+
++ ktype.image.bound (n : ℕ) (W H : Mat n n) (s : ℕ → ℝ) (reg : cmat.det n W≠complex.zero)
+    (gram : cmat.eq_on n (cmat.cross_gram n (cmat.diag_real s) W W) H) :
+    ∃ R, ∀ A, ktype.image n W s A → cmat.is_unitary n H A ∧ cmat.double_ball n R A
+  obtain ⟨R,r⟩ := ktype.pull.bound n W s reg
+  refine ⟨R,?_⟩;intro A ⟨k,v,e⟩;rw [e]
+  exact ⟨ktype.pull.unit n W H s k reg gram v,r k v⟩
+
++ ktype.pull.product (n : ℕ) (W X Y k : Mat n n) (reg : cmat.det n W≠complex.zero) :
+    cmat.eq_on n (bframe.matrix n W (cmat.mul n X (cmat.mul n (ktype.pull n W k) Y)))
+      (cmat.mul n (bframe.matrix n W X) (cmat.mul n k (bframe.matrix n W Y)))
+  have e := cmat.mul_eq_on n _ _ _ _ (ktype.pull.matrix n W k reg) (cmat.eq_on_refl n (bframe.matrix n W Y))
+  have g := cmat.eq_on_trans n _ _ _ (bframe.matrix.product n W (ktype.pull n W k) Y reg) e
+  exact cmat.eq_on_trans n _ _ _ (bframe.matrix.product n W X (cmat.mul n (ktype.pull n W k) Y) reg) (cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (bframe.matrix n W X)) g)
+
+-> ktype.equation (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (X Y : Mat n n) : Prop :=
+  ktype.project n s l (fun k => dsnear.psi n s l (cmat.mul n X (cmat.mul n k Y)))=
+  complex.mul (complex.of_real (dsnear.compact.norm n s l)) (complex.mul (dsnear.psi n s l X) (dsnear.psi n s l Y))
+
++ ktype.push.value (n : ℕ) (W H : Mat n n) (s : ℕ → ℝ) (l : ℕ → ℤ) (K : Mat n n → ℂ)
+    (reg : cmat.det n W≠complex.zero) (gram : cmat.eq_on n (cmat.cross_gram n (cmat.diag_real s) W W) H)
+    (dim : 1≤n) (hs : cmat.is_sign_vec n s)
+    (val : ∀ A, cmat.is_unitary n H A → K A=dsnear.psi n s l (bframe.matrix n W A))
+    (X Y : Mat n n) (x : cmat.is_unitary n H X) (y : cmat.is_unitary n H Y)
+    (eq : ktype.equation n s l (bframe.matrix n W X) (bframe.matrix n W Y)) :
+    ktype.push n W s l (fun k => K (cmat.mul n X (cmat.mul n k Y)))=
+      complex.mul (complex.of_real (dsnear.compact.norm n s l)) (complex.mul (K X) (K Y))
+  unfold ktype.equation at eq
+  rw [val X x,val Y y,←eq]
+  unfold ktype.push;apply uhaar.test.congr _ _ _ (ktype.project.test n s l dim)
+  intro k v
+  have a := ktype.pull.unit n W H s k reg gram v
+  have b := unitary.mul_mem n H X _ x (unitary.mul_mem n H _ Y a y)
+  have u := bframe.matrix.isometry n W H s reg gram _ b
+  rw [val _ b]
+  exact ktype.psi.congr n s l _ _ hs u (ktype.pull.product n W X Y k reg)

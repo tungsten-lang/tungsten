@@ -1,4 +1,4 @@
-import modular.graded_fixed_frame_shape
+import cm.graded_fixed_frame_shape
 
 #axioms cuwa.fixes_frame.quotient
 #axioms cuwa.fixes_frame.inverse

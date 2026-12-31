@@ -1,0 +1,45 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The two appended coordinates are the actual T and Y
+-- entries of bx.sample, with all the original multiplicities.
+import rh.partition_block_extension
+
+-> ix.front (P : ℕ → ℕ → Prop) (q : ℕ) : ℕ → ℕ → Prop := ix.pull (ix.pull P (q^4)) (q^6)
+
++ ix.pack (n q i y t : ℕ) (hq : 0<q) (hi : i<n) (hy : y<q^4) (ht : t<q^6) :
+    ∃ k, k<n*q^4*q^6 ∧ bx.base q k=i ∧ bx.last q k=(y:ℤ) ∧ bx.bump q k=(t:ℤ)
+  have v := pow_pos.nat q 4 hq;have u := pow_pos.nat q 6 hq
+  have a := div_mod_unique.nat (i*q^4+y) (q^4) i y (by ring) hy
+  have b := div_mod_unique.nat ((i*q^4+y)*q^6+t) (q^6) (i*q^4+y) t (by ring) ht
+  use (i*q^4+y)*q^6+t
+  refine ⟨?_,?_,?_,?_⟩
+  · apply (div_lt_iff_lt_mul.nat _ _ _ u).mp;rw [←b.1]
+    apply (div_lt_iff_lt_mul.nat _ _ _ v).mp;rw [←a.1];exact hi
+  · unfold bx.base;rw [←b.1,←a.1]
+  · unfold bx.last;rw [←b.1,←a.2]
+  unfold bx.bump;rw [←b.2]
+
++ ix.blocks (n q : ℕ) (P : ℕ → ℕ → Prop) (p : 0<q) (h : ix.flat n P) :
+    ix.grid (n*q^4*q^6) (ix.front P q) (bx.noise q)
+  have u := pow_pos.nat q 6 p;have v := pow_pos.nat q 4 p
+  have e : ix.meet (ix.front P q) (bx.noise q)=ix.append (ix.append P (q^4)) (q^6)
+    funext i;funext j
+    unfold ix.front ix.append ix.meet ix.pull bx.noise bx.bump bx.last
+    have c : ∀ a b : ℕ, (a:ℤ)=(b:ℤ) ↔ a=b
+      intro a b;constructor
+      · intro z;exact (cast_inj.int a b).mp z
+      intro z;rw [z]
+    rw [c,c]
+    constructor
+    · intro w;exact ⟨⟨w.1,w.2.2⟩,w.2.1⟩
+    intro w;exact ⟨w.1.1,w.2,w.1.2⟩
+  have z : ix.rel (bx.noise q)
+    refine ⟨by intro i;exact ⟨rfl,rfl⟩,?_⟩
+    intro i j k a b;exact ⟨by rw [←a.1,b.1],by rw [←a.2,b.2]⟩
+  refine ⟨ix.pull.rel (ix.pull P (q^4)) (q^6) (ix.pull.rel P (q^4) h.2.1),z,?_,?_⟩
+  · rw [e];exact ix.append.flat _ _ (q^6) u (ix.append.flat P n (q^4) v h)
+  intro i hi j hj
+  have a : bx.base q i<n := (div_lt_iff_lt_mul.nat _ _ _ v).mpr ((div_lt_iff_lt_mul.nat _ _ _ u).mpr hi)
+  obtain ⟨k,hk,b,y,t⟩ := ix.pack n q _ _ _ p a (mod_lt.nat (j/(q^6)) (q^4) v) (mod_lt.nat j (q^6) u)
+  refine ⟨k,hk,?_,t.symm,y.symm⟩
+  have r : P (bx.base q i) (bx.base q k) := by rw [b];exact h.2.1.1 _
+  exact r

@@ -1,0 +1,61 @@
+-- The complementary lower bound counts points in arbitrarily
+-- large boxes. The upper bound proved from congruences then
+-- controls the product of the successive minima.
+import cm.graded_minima_count
+
+-> csbe.density (d N b m : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (B : ℕ → ℕ → ℂ) (A : ℝ) : Prop :=
+  ∀ L, ∃ z, L≤z ∧ ∃ r V, csbe.cluster d N b m X B z r V ∧
+    (cuwa.box_price (euler_totient N) z)^m≤(r:ℝ)*A
+
+-> csbe.selection (d N b m : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (B : ℕ → ℕ → ℂ) : Prop :=
+  ∃ Y : ℕ → ℕ × (ℕ → ℂ), cuwa.same_head (cm_field d N) b m B (cuwa.box_matrix Y) ∧
+    (∀ i<m, cuwa.box_vector d N b X (Y i).1 (Y i).2) ∧ csbe.minima d N b m X B (fun i => (Y i).1)
+
++ csbe.density.cancel (r : ℕ) (P A R C : ℝ) (pos : 0<R) (nn : 0≤C)
+    (upper : (r:ℝ)*P≤C*R) (lower : R≤(r:ℝ)*A) : P≤C*A
+  have rp : 0<(r:ℝ)
+    by_contra bad; have z : (r:ℝ)=0 := by linarith [cast_nonneg.real r]
+    rw [z,zero_mul.real] at lower; linarith
+  have h := mul_le_mul_of_nonneg_left.real _ _ C lower nn
+  by_contra bad
+  have g := mul_lt_mul_of_pos_left.real (C*A) P (r:ℝ) (by linarith) rp
+  linarith
+
++ csbe.density.product (N0 d s b m : ℕ) (par : cm_params N0 d)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ok : cwct.ok d (cm_N1 N0 s) b X)
+    (B : ℕ → ℕ → ℂ) (fr : cmat.coordinate_frame (cm_field d (cm_N1 N0 s)) b m B)
+    (h : ℕ → ℕ) (mins : csbe.minima d (cm_N1 N0 s) b m X B h)
+    (A : ℝ) (dense : csbe.density d (cm_N1 N0 s) b m X B A) :
+    real_prod m (fun i => cuwa.box_price (euler_totient (cm_N1 N0 s)) (h i))≤
+      (4*((b:ℝ)+1))^(2*euler_totient (cm_N1 N0 s)*m)*A
+  obtain ⟨z,le,r,V,live,lower⟩ := dense (∑ i<m, h i)
+  have late : ∀ i<m, h i≤z+1
+    intro i hi; have v := single_le_sum.nat h m i (by intro j hj; omega) hi; omega
+  have upper := csbe.cluster.product N0 d s b m par X ok B fr h mins z late r V live
+  have p := pow_pos.real _ m (cuwa.box_price.pos (euler_totient (cm_N1 N0 s)) z)
+  have nn := pow_nonneg.real (4*((b:ℝ)+1)) (2*euler_totient (cm_N1 N0 s)*m) (by linarith [cast_nonneg.real b])
+  exact csbe.density.cancel r _ A _ _ p nn upper lower
+
++ csbe.density.absorb (b f m : ℕ) (H D : ℝ) (big : 10000≤H) (dim : (b:ℝ)≤H) (pd : 0<D) :
+    (4*((b:ℝ)+1))^(2*f*m)*((H^4000)^(f*m)*D)≤(H^5000)^(f*m)*D
+  have a : 4*((b:ℝ)+1)≤H^2 := by nlinarith
+  have c := pow_le_pow_left.real (4*((b:ℝ)+1)) (H^2) (2*f*m) (by linarith [cast_nonneg.real b]) a
+  have u := pow_nonneg.real (H^4000) (f*m) (pow_nonneg.real H 4000 (by linarith))
+  have h := mul_le_mul_of_nonneg_right.real _ _ _ c u
+  rw [←pow_mul.real,←pow_mul.real,←pow_add.real] at h
+  have e : 2*(2*f*m)+4000*(f*m)≤5000*(f*m) := by nlinarith
+  have v := pow_le_pow_right.real H _ _ (by linarith) e
+  rw [←mul_assoc.real,←pow_mul.real H 4000 (f*m),←pow_mul.real H 5000 (f*m)]
+  exact mul_le_mul_of_nonneg_right.real _ _ D (le_trans.real _ _ _ h v) (by linarith)
++ cuwa.siegel.of_density (N0 d s b m : ℕ) (par : cm_params N0 d)
+    (H : ℝ) (big : 10000≤H) (dim : (b:ℝ)≤H)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ok : cwct.ok d (cm_N1 N0 s) b X)
+    (pick : ∀ B, cmat.coordinate_frame (cm_field d (cm_N1 N0 s)) b m B → csbe.selection d (cm_N1 N0 s) b m X B)
+    (dense : ∀ B, cmat.coordinate_frame (cm_field d (cm_N1 N0 s)) b m B →
+      csbe.density d (cm_N1 N0 s) b m X B ((H^4000)^(euler_totient (cm_N1 N0 s)*m)*cuwa.unscaled_disc d (cm_N1 N0 s) b m X B)) :
+    cuwa.siegel d (cm_N1 N0 s) b m X ((H^5000)^(euler_totient (cm_N1 N0 s)*m))
+  intro B fr
+  obtain ⟨Y,span,okY,mins⟩ := pick B fr
+  have upper := csbe.density.product N0 d s b m par X ok B fr (fun i => (Y i).1) mins _ (dense B fr)
+  have pd := (cuwa.unscaled_disc.spec _ _ b m (ctf.field_ok_of_params N0 d s par) (frame_ring.cm N0 d s par) X ok B fr).1
+  exact ⟨Y,span,okY,le_trans.real _ _ _ upper (csbe.density.absorb b (euler_totient (cm_N1 N0 s)) m H _ big dim pd)⟩

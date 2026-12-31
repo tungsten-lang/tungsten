@@ -1,6 +1,0 @@
-import modular.matrix_block_selection
-
-#axioms cuwa.respects.ginv
-#axioms cuwa.position.select
-#axioms cuwa.lattice_multiple.select
-#axioms cuwa.select.entries

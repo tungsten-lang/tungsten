@@ -1,4 +1,4 @@
-import modular.negative_frame_entries
+import frames.negative_frame_entries
 
 #axioms cmat.apply.row_energy
 #axioms complex.norm_sq.difference

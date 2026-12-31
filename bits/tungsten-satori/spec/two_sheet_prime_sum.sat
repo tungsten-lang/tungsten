@@ -1,4 +1,4 @@
-import modular.two_sheet_prime_sum
+import rh.two_sheet_prime_sum
 
 #axioms ladder.term.eval
 #axioms ladder.side.eq_stack

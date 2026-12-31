@@ -1,0 +1,45 @@
+-- A simultaneous right translation in the rational graded group.
+import cm.cm_string_grid
+import cm.graded_point_embedding
+
++ cuwa.band.multiple (E : ℂ → Prop) (M b k r : ℕ) (z : ℕ → ℂ) (f : csubfield E)
+    (a : ∀ j, cuwa.multiple E M (z j)) (i j : ℕ) :
+    cuwa.multiple E M (cuwa.band b k r z i j)
+  unfold cuwa.band cuwa.slice
+  by_cases h : cuwa.string_grade b k i+cuwa.string_grade b k j=2*k+r
+  · rw [if_pos h];unfold cuwa.panel
+    by_cases t : b+k<i ∧ b≤j ∧ j≤b+k
+    · rw [if_pos t];exact a (j-b)
+    rw [if_neg t];exact cuwa.multiple.zero E M f
+  rw [if_neg h];exact cuwa.multiple.zero E M f
+
++ cuwa.string_update.rational (p N M n b k r : ℕ) (H L : Mat n n)
+    (ok : ctp.field_ok p N) (dual : cuwa.duality n (2*k) (cuwa.string_grade b k) H L)
+    (l : cmat.entries_in (cm_field p N) n L) (z : ℕ → ℂ) (a : ∀ j, cuwa.multiple (cm_field p N) M (z j)) :
+    cuwa.rational_group (cm_field p N) n (cuwa.string_grade b k) H (cuwa.string_update n b k r L z)
+  have f := cm_field.subfield p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have star := cm_field.conj_closed p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have q : ∀ i<n, ∀ j<n, cm_field p N (cuwa.band b k r z i j)
+    intro i hi j hj;exact cuwa.multiple.mem _ M _ f (cuwa.band.multiple _ M b k r z f a i j)
+  unfold cmat.entries_in at l
+  exact cuwa.point.rational _ f star n (2*k) (cuwa.string_grade b k) H L (cuwa.band b k r z) dual l q
+
++ cuwa.string_update.embedded (p N M n b k r : ℕ) (H L : Mat n n)
+    (ok : ctp.field_ok p N) (dual : cuwa.duality n (2*k) (cuwa.string_grade b k) H L)
+    (l : cmat.entries_in (cm_field p N) n L)
+    (fix : ∀ s<euler_totient N, cmat.eq_on n (ckgp.emb_fam p N L s) L)
+    (z : ℕ → ℂ) (a : ∀ j, cuwa.multiple (cm_field p N) M (z j)) (s : ℕ) (hs : s<euler_totient N) :
+    cmat.eq_on n (ckgp.emb_fam p N (cuwa.string_update n b k r L z) s)
+      (cuwa.string_update n b k r L (fun j => ctp.emb p N s (z j)))
+  have f := cm_field.subfield p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have q : cmat.entries_in (cm_field p N) n (cuwa.band b k r z)
+    intro i hi j hj;exact cuwa.multiple.mem _ M _ f (cuwa.band.multiple _ M b k r z f a i j)
+  unfold cuwa.string_update
+  apply ckgp.emb_fam.point p N n (2*k) s (cuwa.string_grade b k) L (cuwa.band b k r z) (cuwa.band b k r (fun j => ctp.emb p N s (z j))) ok hs l dual.back (fix s hs) q
+  intro i hi j hj;unfold ckgp.emb_fam cuwa.band cuwa.slice
+  by_cases h : cuwa.string_grade b k i+cuwa.string_grade b k j=2*k+r
+  · simp only [if_pos h];unfold cuwa.panel
+    by_cases t : b+k<i ∧ b≤j ∧ j≤b+k
+    · simp only [if_pos t]
+    simp only [if_neg t];exact csv.emb_zero p N s ok hs
+  simp only [if_neg h];exact csv.emb_zero p N s ok hs

@@ -1,4 +1,4 @@
-import modular.period_independent_copy
+import rh.period_independent_copy
 
 #axioms gr.square
 #axioms ms.copy_test

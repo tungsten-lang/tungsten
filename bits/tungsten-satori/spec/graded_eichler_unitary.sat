@@ -1,4 +1,4 @@
-import modular.graded_eichler_unitary
+import cm.graded_eichler_unitary
 
 #axioms cmat.is_unitary.add_id
 #axioms cmat.eichler.unitary

@@ -1,0 +1,50 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The indexing lattice, rank and specialization are fixed
+-- by the observer before choosing weights or a denominator.
+import rh.affine_flag_tests
+import rh.affine_observer_support
+
+-> ez.observer (M : JetAtlas ρ σ τ η) (k : ρ) (P : JetGeometry σ η) (E : SectionFamily τ η)
+    (C : SectionChart α σ) (r : (σ → Prop) → ℝ) : Prop :=
+  ez.ready P E r ∧ ez.stable P C ∧ M.lattice k=P.B ∧
+  (∀ d U F, ez.supported d F → (∀ x, P.mem U x ↔ ez.poly P.A (d+1) x ∧ F x) → E.gen U=SectionAtlas.gen M.base k d F) ∧
+  (∀ x, SectionAtlas.G M.base k x C.J.zero) ∧
+  (∀ x y, E.le x y → ∀ v, SectionAtlas.G M.base k x v → SectionAtlas.G M.base k y v) ∧
+  ∀ x z t, (∀ v, C.H z t v ↔ SectionAtlas.G M.base k x v) → az.rank C.H r z t=E.rank x
+
+-> ez.paired (S : SectionRanks τ) (C : SectionChart α σ) (U : UnitPencil α δ)
+    (G : τ → σ → Prop) (r : (σ → Prop) → ℝ) (V : δ → α)
+    (s : ℕ → ℕ) (X : ℕ → α) (c : ℝ) (A : ℕ → τ) (w : δ) : Prop :=
+  U.X.finite w ∧ cz.samples S C G c A (V w) ∧
+  c^2*(U.U.len (V w))^2=cz.energy (cz.mass S) (S.rank S.top) (cz.profile S C r c (V w)) S.N ∧
+  c^2*(U.B.len w)^2=cz.read S A (cz.pair S A) ∧
+  c^2*cz.contacts U S.n s X w=cz.read S A (cz.contact S) ∧
+  c^2*U.X.deg w≤cz.read S A S.quot
+
+-> ez.grid (P : JetGeometry σ η) (E : SectionFamily τ η) (C : SectionChart α σ)
+    (U : UnitPencil α δ) (G : τ → σ → Prop) (r : (σ → Prop) → ℝ) (V : δ → α)
+    (n : ℕ) (s : ℕ → ℕ) (c : ℝ) : Prop :=
+  ∀ X, bz.weights (az.grid C.H C.U c) n X →
+    ∀ L, bz.range C.J C.H n X c L → ∃ a, ez.pairing P E (ez.rows C X c c) L n a ∧
+    ∀ A, cz.flag (ez.coarse P E C X c L n a) A → ∃ w,
+      ez.paired (ez.coarse P E C X c L n a) C U G r V s X c A w ∧ ez.approx P E C U s X c L n a A w
+
++ ez.grid_data (M : JetAtlas ρ σ τ η) (k : ρ) (P : JetGeometry σ η) (E : SectionFamily τ η)
+    (C : SectionChart α σ) (U : UnitPencil α δ) (r : (σ → Prop) → ℝ) (V : δ → α)
+    (b : bz.base C U.U) (l : bz.linear C) (o : ez.observer M k P E C r)
+    (n : ℕ) (s : ℕ → ℕ) (c : ℝ) (p : 0<c)
+    (h : ez.grid P E C U (SectionAtlas.G M.base k) r V n s c) :
+    dz.grid M k C U r V n s c
+  intro X x L m
+  obtain ⟨a,j,g⟩ := h X x L m
+  have v : ez.valid P C U.U X c L n := ⟨b,l,o.2.1,p,x,m⟩
+  have u := ez.coarse_list P C U.U X c L n v
+  have z := o.2.2.1
+  rw [z]
+  refine ⟨ez.coarse P E C X c L n a,by rfl,by rfl,ez.supply P E r o.1 _ L n u a j,o.2.2.2.2,?_,?_⟩
+  · intro d
+    exact o.2.2.2.1 d _ _ (ez.support C.J C.H n X c L d) (ez.original P E o.1.1 C U.U X c L n v d)
+  intro A t
+  obtain ⟨w,y,f⟩ := g A t
+  obtain ⟨d,i,e,w1,w2,w3⟩ := y
+  exact ⟨w,d,i,e,w1,w2,w3,ez.tests P E r o.1 C U s X c L n v a A w f⟩

@@ -1,4 +1,4 @@
-import modular.unfolded_cell_samples
+import frames.unfolded_cell_samples
 
 #axioms ltest.mean.agree
 #axioms amp.unscale_cell

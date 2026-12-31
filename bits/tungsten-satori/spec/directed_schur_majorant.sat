@@ -1,4 +1,4 @@
-import modular.directed_schur_majorant
+import frames.directed_schur_majorant
 
 #axioms amp.directed_row.schur_upper
 #axioms amp.directed_row.schur_eq

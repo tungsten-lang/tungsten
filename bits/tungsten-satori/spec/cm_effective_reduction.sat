@@ -1,4 +1,4 @@
-import modular.cm_effective_reduction
+import cm.cm_effective_reduction
 #axioms cmat.integral_cramer
 #axioms cm_gram.coordinates
 #axioms cm_gram.det_integral

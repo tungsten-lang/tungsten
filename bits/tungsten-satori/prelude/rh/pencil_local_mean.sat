@@ -1,0 +1,33 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The two comparisons are needed only at these two gradients.
+import rh.pencil_local_chart
+import rh.parabolic_rank_extension
+
++ nz.mean (P : UnitPencil α δ) (V : δ → α) (m : ℕ)
+    (h : tx.problem P m) (c : yx.constants P) (a b : α) (r0 : ℕ → ℕ) (j : nz.tests P r0 V a b)
+    (T : OrbitTriple α) (i : ℕ) (g w : δ) (s : hn.gradient P.B P.X (yx.sum P T) g)
+    (e : zx.enlarged P T i (V g) w) (l0 : nz.mark P r0 g) (l1 : nz.mark P r0 w) :
+    P.U.inner (V w) a≤(1+1/3)*P.U.inner (V g) a
+  obtain ⟨_,pa,za,ca⟩ := c.1 a
+  obtain ⟨_,pb,zb,cb⟩ := c.1 b
+  have t : yx.sum P T (P.X.constant b)+P.X.contact i (yx.third P (V g)) (P.X.constant b)≤P.U.inner (V w) b := by linarith [e.2.2 _ pb,(j.2 w l1).2]
+  unfold yx.sum at t
+  have upper : yx.sum P T (P.X.constant a)≤P.U.inner (V g) a := by linarith [s.2.2 _ pa,(j.2 g l0).1]
+  unfold yx.sum at upper;rw [za,ca,ca,ca] at upper
+  rw [zb,cb,cb,cb,cb] at t
+  rw [j.1 T.down,j.1 T.y,j.1 T.up,j.1 (V w),j.1 (yx.third P (V g))] at t
+  unfold yx.third at t
+  rw [h.1.1.1.1 (P.U.scale (1/3) (V g)) a,h.1.1.1.2.1 (1/3) (by linarith),h.1.1.1.1 a (V g)] at t
+  linarith
+
++ nz.integral (D : ρ → TaylorModule σ) (P : UnitPencil α δ) (V : δ → α) (m : ℕ)
+    (h : tx.problem P m) (c : yx.constants P) (a b : α) (r0 : ℕ → ℕ) (j : nz.tests P r0 V a b)
+    (H : α → ℝ → σ → Prop) (r : (σ → Prop) → ℝ) (d : ℝ) (f : az.space P.U a H r d)
+    (T : OrbitTriple α) (i : ℕ) (g w : δ) (s : hn.gradient P.B P.X (yx.sum P T) g)
+    (e : zx.enlarged P T i (V g) w) (l0 : nz.mark P r0 g) (l1 : nz.mark P r0 w) (t : ℝ) (q : az.chart D H (V g) (V w) t) :
+    V w=P.U.scale (1+1/3) (V g)
+  have l := az.dominance D P.U a H r d f (V g) (V w) t q
+  have o := nz.mean P V m h c a b r0 j T i g w s e l0 l1
+  symm;apply az.separate P.U a H r d f _ _ l
+  rw [h.1.1.1.1 (P.U.scale (1+1/3) (V g)) a,h.1.1.1.2.1 _ (by linarith),h.1.1.1.1 a (V g)]
+  exact o

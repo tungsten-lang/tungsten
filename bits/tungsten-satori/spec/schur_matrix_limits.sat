@@ -1,4 +1,4 @@
-import modular.schur_matrix_limits
+import frames.schur_matrix_limits
 
 #axioms mvpoly.eval.tends
 #axioms cmat.tends.schur

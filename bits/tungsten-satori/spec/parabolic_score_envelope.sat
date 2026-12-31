@@ -1,4 +1,4 @@
-import modular.parabolic_score_envelope
+import rh.parabolic_score_envelope
 
 #axioms hn.score
 #axioms hn.total

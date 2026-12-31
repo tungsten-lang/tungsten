@@ -1,0 +1,40 @@
+-- Keep both multiplication orders on the finite square. Entries
+-- outside the square need not agree with the chosen representative.
+import frames.inverse_flag_minors
+
++ fgl.isometry.congr (E : ℂ → Prop) (n : ℕ) (H A B : ℕ → ℕ → ℂ)
+    (iso : fgl.isometry E n H A) (eq : cmat.eq_on n B A) :
+    fgl.isometry E n H B
+  refine ⟨⟨?_,?_⟩,unitary.representative n H B A eq iso.2⟩
+  · intro i hi j hj; rw [eq i hi j hj]; exact iso.1.1 i hi j hj
+  rw [cmat.det_congr n B A eq]; exact iso.1.2
+
++ fgl.read.isometry (E : ℂ → Prop) (n : ℕ) (H : ℕ → ℕ → ℂ) (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (w : ℂ → ℝ) (fw : cfin_place w) (a : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : fgl.rational E n H J T a) :
+    fgl.isometry E n H (fgl.read n J T w a)
+  obtain ⟨A,h,e⟩ := x; rw [e]; unfold fgl.diagonal
+  exact fgl.isometry.congr E n H A _ h (fgl.read.chart n J T inv w fw (fun _ => A))
+
++ fgl.read.inverse_pair (E : ℂ → Prop) (n : ℕ) (H : ℕ → ℕ → ℂ)
+    (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (w : ℂ → ℝ) (fw : cfin_place w) (a : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : fgl.rational E n H J T a) :
+    let A := fgl.read n J T w a in let B := fgl.read n J T w (fgl.inv n a) in
+    cmat.eq_on n (cmat.mul n A B) cmat.id ∧ cmat.eq_on n (cmat.mul n B A) cmat.id
+  obtain ⟨A,h,e⟩ := x
+  have g := (fgl.diagonal.inv n J T inv A h.1.2).2
+  rw [e,g]; unfold fgl.diagonal
+  have r := fgl.read.chart n J T inv w fw (fun _ => A)
+  have s := fgl.read.chart n J T inv w fw (fun _ => cmat.inv n A)
+  constructor
+  · exact cmat.eq_on_trans n _ (cmat.mul n A (cmat.inv n A)) cmat.id (cmat.mul_eq_on n _ _ _ _ r s) (cmat.mul_inv_eq_id n A h.1.2)
+  exact cmat.eq_on_trans n _ (cmat.mul n (cmat.inv n A) A) cmat.id (cmat.mul_eq_on n _ _ _ _ s r) (cmat.inv_mul_eq_id n A h.1.2)
+
++ cuwa.common_flag.congr (n b : ℕ) (A B : ℕ → ℕ → ℂ) (eq : cmat.eq_on n B A)
+    (z : ℂ) (j : ℕ) (h : cuwa.common_flag n b A z j) :
+    cuwa.common_flag n b B z j
+  obtain ⟨y,one,supp,act⟩ := h
+  refine ⟨y,one,supp,?_⟩; intro i hi away
+  rw [←act i hi away]; unfold cmat.apply
+  apply csum.congr; intro t ht; rw [eq i hi t ht]

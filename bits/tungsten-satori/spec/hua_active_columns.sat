@@ -1,4 +1,4 @@
-import modular.hua_active_columns
+import frames.hua_active_columns
 
 #axioms cmat.hua_det.reverse
 #axioms cmat.hua_det.columns

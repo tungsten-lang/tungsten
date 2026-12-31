@@ -1,0 +1,81 @@
+-- A finite rectangle of labels can cover an unordered family even if
+-- some labels are unused or a summand admits several labels.
+import frames.tight_support_codes
+import frames.free_orbit_majorant
+import algebra.orbital_products
+
++ cfam_list.of_pair_codes (P : α → Prop) (m n : ℕ) (E : α → ℕ → ℕ → Prop)
+    (hit : ∀ a, P a → ∃ i j, i<m ∧ j<n ∧ E a i j)
+    (sep : ∀ a b, P a → P b → ∀ i<m, ∀ j<n, E a i j → E b i j → a=b) :
+    ∃ r X, cfam_list P r X ∧ ∀ a, P a → cfs.mem r X a
+  set F := fun a k => k<m*n ∧ k/n<m ∧ k%n<n ∧ E a (k/n) (k%n) with hf
+  have ex : ∀ a, P a → ∃ k, F a k
+    intro a ha
+    obtain ⟨i,j,hi,hj,t⟩ := hit a ha
+    have e := galg.flat_coord n i j hj
+    have l := mul_le_mul_right.nat n (i+1) m (by omega)
+    refine ⟨i*n+j,?_⟩;rw [hf,e.1,e.2]
+    exact ⟨by nlinarith,hi,hj,t⟩
+  obtain ⟨c,h⟩ := choice.restricted P F ex
+  rw [hf] at h
+  apply cfam_list.of_codes P (m*n) c (by intro a ha;exact (h a ha).1)
+  intro a b ha hb eq
+  have e := h a ha;rw [eq] at e
+  exact sep a b ha hb _ e.2.1 _ e.2.2.1 e.2.2.2 (h b hb).2.2.2
+
++ amp.term_orbit.finite_endpoints (D L R : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (p : α) (dp : D p) (free : ∀ a b, L a → R b → mul a p=mul p b → a=one)
+    (P : α → Prop) (inside : ∀ a, P a → D a)
+    (m n : ℕ) (U V : ℕ → α)
+    (hit : ∀ a, P a → ∃ u v, L u ∧ R v ∧ cfs.mem m U (mul a u) ∧ cfs.mem n V (mul (mul a p) v)) :
+    ∃ k X, cfam_list P k X ∧ ∀ a, P a → cfs.mem k X a
+  apply cfam_list.of_pair_codes P m n (fun a i j => ∃ u v, L u ∧ R v ∧ U i=mul a u ∧ V j=mul (mul a p) v)
+  · intro a ha
+    obtain ⟨u,v,lu,rv,x,y⟩ := hit a ha
+    obtain ⟨i,hi,e⟩ := x;obtain ⟨j,hj,f⟩ := y
+    exact ⟨i,j,hi,hj,u,v,lu,rv,e,f⟩
+  intro a b ha hb i hi j hj x y
+  obtain ⟨u,v,lu,rv,e,f⟩ := x;obtain ⟨w,z,lw,rz,t,s⟩ := y
+  exact amp.term_orbit.free_endpoints D L R one mul inv g l r p dp free a b u w v z (inside a ha) (inside b hb) lu lw rv rz (by rw [←e,t]) (by rw [←f,s])
+
+-- One list suffices for the entire sample window and every matrix coordinate.
++ amp.term_orbit.finite_samples (D L R : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (p : α) (dp : D p) (free : ∀ a b, L a → R b → mul a p=mul p b → a=one)
+    (P Q : α → Prop) (inside : ∀ a, P a → D a)
+    (ls : ∀ a b, P a → L b → P (mul a b)) (over : ∀ a, P a → Q (mul a p)) (rs : ∀ a b, Q a → R b → Q (mul a b))
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : (β → Prop) → β) (choose : ∀ S, (∃ z, S z) → S (pick S)) (C : β → Prop)
+    (E : β → Prop) (reg : ∀ t, E t → ∀ a b, D a → D b → pull a t=pull b t → a=b)
+    (d : ℕ) (W Z : β → ℕ → ℂ)
+    (left : ∀ a, L a → ∀ v, ∀ x<d, W (pull a v) x=W v x)
+    (right : ∀ a, R a → ∀ v, ∀ x<d, Z (pull a v) x=Z v x)
+    (m n : ℕ) (U V : ℕ → α)
+    (src : ∀ a, P a → ∀ t, E t → amp.cell L one pull pick (pull a t) → ∀ x<d, W (pull a t) x≠complex.zero → cfs.mem m U a)
+    (tgt : ∀ b, Q b → ∀ t, E t → C (pull b t) → ∀ y<d, Z (pull b t) y≠complex.zero → cfs.mem n V b) :
+    ∃ k X, cfam_list P k X ∧ ∀ a, P a → ∀ t, E t → amp.cell.saturate R pull C (pull p (pull a t)) →
+      ∀ x<d, ∀ y<d, complex.mul (W (pull a t) x) (complex.conj (Z (pull p (pull a t)) y))≠complex.zero → cfs.mem k X a
+  set A := fun a => P a ∧ ∃ t, E t ∧ amp.cell.saturate R pull C (pull p (pull a t)) ∧
+    ∃ x y, x<d ∧ y<d ∧ complex.mul (W (pull a t) x) (complex.conj (Z (pull p (pull a t)) y))≠complex.zero with hA
+  have sub : ∀ a, A a → P a
+    intro a ha;rw [hA] at ha;exact ha.1
+  have hit : ∀ a, A a → ∃ u v, L u ∧ R v ∧ cfs.mem m U (mul a u) ∧ cfs.mem n V (mul (mul a p) v)
+    intro a h;rw [hA] at h
+    obtain ⟨ha,t,ht,sat,x,y,hx,hy,nz⟩ := h
+    have da := inside a ha
+    obtain ⟨u,lu,cell⟩ := amp.cell.pick_right D L one mul inv g l pull act pick choose t (reg t ht) a da
+    obtain ⟨v,rv,hv⟩ := sat
+    refine ⟨u,v,lu,rv,?_,?_⟩
+    · apply src _ (ls a u ha lu) t ht cell x hx
+      rw [act _ _ da (l.le _ lu),left u lu _ x hx]
+      intro z;apply nz;rw [z,complex.zero_mul]
+    have meet : C (pull (mul (mul a p) v) t)
+      rw [act _ _ (g.mul_in _ _ da dp) (r.le _ rv),act _ _ da dp];exact hv
+    apply tgt _ (rs _ v (over a ha) rv) t ht meet y hy
+    rw [act _ _ (g.mul_in _ _ da dp) (r.le _ rv),act _ _ da dp,right v rv _ y hy]
+    have c : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+    intro z;apply nz;rw [z,c,complex.mul_zero]
+  obtain ⟨k,X,list,cover⟩ := amp.term_orbit.finite_endpoints D L R one mul inv g l r p dp free A (by intro a ha;exact inside a (sub a ha)) m n U V hit
+  refine ⟨k,X,cfs.list_mono A P k X sub list,?_⟩
+  intro a ha t ht s x hx y hy nz;apply cover;rw [hA];exact ⟨ha,t,ht,s,x,y,hx,hy,nz⟩

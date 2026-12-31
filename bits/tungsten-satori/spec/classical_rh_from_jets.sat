@@ -1,4 +1,0 @@
-import modular.classical_rh_from_jets
-
-#axioms zx.arithmetic
-#axioms gi.rh_of_jets

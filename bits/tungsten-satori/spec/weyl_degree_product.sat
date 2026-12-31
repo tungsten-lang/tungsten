@@ -1,4 +1,4 @@
-import modular.weyl_degree_product
+import frames.weyl_degree_product
 
 #axioms bframe.distance_product
 #axioms bframe.row_product

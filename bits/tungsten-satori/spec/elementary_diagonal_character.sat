@@ -1,4 +1,4 @@
-import modular.elementary_diagonal_character
+import cm.elementary_diagonal_character
 
 #axioms cprod_c.single_value
 #axioms hds.diag_char.step

@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The old strip has exactly h digits at every frequency where
+-- the next strip adds a digit. The endpoint is included.
+import rh.taylor_character_orbit
+
+-> sz.height (u n : ℕ) : ℕ := if n<u then wx.left u n else wx.right u n
+
+-> sz.band (p u n : ℕ) (a x : ℝ) : Prop :=
+  wx.edge p u a n<x ∧ x≤(p:ℝ)*wx.edge p u a n
+
++ sz.digits (p u n : ℕ) (a x : ℝ) (h : sz.band p u n a x) (i : ℕ) :
+    wx.row p u a n i x=if i<sz.height u n then 1 else 0
+  unfold sz.band wx.edge at h;unfold sz.height wx.row rd.strip
+  by_cases l : n<u
+  · rw [if_pos l] at h ⊢
+    rw [if_neg (by intro k;linarith [h.2,k.1])]
+    by_cases g : i<wx.left u n
+    · rw [if_pos ⟨h.1,h.2,g⟩,if_pos g];ring
+    rw [if_neg (by intro k;exact g k.2.2),if_neg g];ring
+  rw [if_neg l] at h ⊢
+  rw [if_neg (by intro k;linarith [h.1,k.2.1])]
+  by_cases g : i<wx.right u n
+  · rw [if_pos ⟨h.1,h.2,g⟩,if_pos g];ring
+  rw [if_neg (by intro k;exact g k.2.2),if_neg g];ring
+
++ sz.band_test (A : CommRing σ) (p u n : ℕ) (a d x : ℝ) (mask : ℝ → σ)
+    (hd : 0<d) (hx : 0<x) (h : sz.band p u n a x)
+    (y : σ) (hy : sz.test A p u n a d mask y) :
+    pz.divides A (mask x) (pz.power A p (sz.height u n)) y
+  by_cases e : sz.height u n=0
+  · refine ⟨A.mul (mask x) y,?_⟩;rw [e];unfold pz.power;rw [hz.start,A.one_mul]
+  have z : sz.height u n-1+1=sz.height u n := by omega
+  have f : sz.height u n-1<sz.height u n := by omega
+  have t := hy (sz.height u n-1) x hx (by rw [sz.digits p u n a x h,if_pos f];linarith)
+  unfold pz.system at t;simp at t;rw [z] at t;exact t

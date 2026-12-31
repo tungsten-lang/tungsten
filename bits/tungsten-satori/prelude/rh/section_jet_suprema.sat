@@ -1,0 +1,22 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Only the ranks of finitely many consecutive value
+-- spaces are needed. Choose their suprema by induction.
+import rh.section_dimension_increments
+
+-> cz.increasing (f : ℕ → ℝ) : Prop := monotone_seq f ∧ ∃ M, ∀ k, f k≤M
+
++ cz.ceiling (f : ℕ → ℝ) (h : cz.increasing f) : ∃ b, cz.grows f b
+  obtain ⟨m,M,u⟩ := h
+  obtain ⟨s,l⟩ := is_sup.range_exists f 0 M u
+  exact ⟨s,m,is_sup.range_ge f s l,fun t => (is_sup.range_le_iff f s t l).mpr⟩
+
++ cz.ceilings (v : ℕ → ℕ → ℝ) (m : ℕ) :
+    (∀ j<m, cz.increasing (v j)) → ∃ b : ℕ → ℝ, ∀ j<m, cz.grows (v j) (b j)
+  induction m with h m ih h
+  · refine ⟨fun i => 0,?_⟩;intro j l;omega
+  obtain ⟨b,w⟩ := ih (by intro j l;exact h j (by omega))
+  obtain ⟨s,t⟩ := cz.ceiling _ (h m (by omega))
+  refine ⟨fun j => if j=m then s else b j,?_⟩;intro j l
+  by_cases e : j=m
+  · rw [if_pos e,e];exact t
+  rw [if_neg e];exact w j (by omega)

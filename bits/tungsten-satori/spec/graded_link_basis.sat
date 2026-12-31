@@ -1,4 +1,4 @@
-import modular.graded_link_basis
+import cm.graded_link_basis
 
 #axioms cmat.pairing.column
 #axioms cmat.pairing.coordinate

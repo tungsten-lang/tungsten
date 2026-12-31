@@ -1,4 +1,4 @@
-import modular.parabolic_flag_limits
+import rh.parabolic_flag_limits
 
 #axioms jz.observe
 #axioms jz.recover

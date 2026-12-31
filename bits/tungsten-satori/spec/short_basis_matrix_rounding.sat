@@ -1,3 +1,3 @@
-import modular.short_basis_matrix_rounding
+import cm.short_basis_matrix_rounding
 
 #axioms cscb.basis_ok.round

@@ -1,4 +1,4 @@
-import modular.cone_restricted_norm
+import rh.cone_restricted_norm
 
 #axioms tx.null
 #axioms tx.bound

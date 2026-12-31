@@ -1,4 +1,4 @@
-import modular.parabolic_stage_limit
+import rh.parabolic_stage_limit
 
 #axioms tx.estimate
 #axioms tx.erase

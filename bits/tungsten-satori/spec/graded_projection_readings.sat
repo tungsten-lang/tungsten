@@ -1,4 +1,4 @@
-import modular.graded_projection_readings
+import frames.graded_projection_readings
 
 #axioms cmat.det_unit_upper
 #axioms cuwa.flag_reading.apply

@@ -1,4 +1,4 @@
-import modular.cauchy_grid_sum
+import frames.cauchy_grid_sum
 
 #axioms hua.ramp.range
 #axioms hua.ramp.step

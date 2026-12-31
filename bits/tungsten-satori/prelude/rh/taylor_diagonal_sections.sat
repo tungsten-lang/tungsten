@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The zero level needs only the endpoint grades. At the positive
+-- level take a diagonal section and the vertical error section.
+import rh.taylor_diagonal_endpoints
+
+-> sz.split (C : SectionChart α σ) (U V : σ → σ) (T : OrbitTriple α) (h : ℝ) : Prop :=
+  (∀ v, ∃ x y, v=C.J.add (U x) (V y)) ∧
+  (∀ x, C.H T.down 0 (U x) ∧ C.H T.up 0 (U x)) ∧ ∀ y, sz.grade C T h (V y)
+
++ sz.base_section (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (o : iz.model M E r) (j : ez.stable M C) (l : bz.linear C)
+    (K : ResidueCone α) (b : bz.base C K) (U V : σ → σ) (T : OrbitTriple α)
+    (p k : ℕ) (c : ℝ) (h : 0<c) (t : ℝ) (ht : t≤0)
+    (axes : sz.split C U V T (((p^k:ℕ):ℝ)/c)) (full : ∀ v, C.H T.y 0 v) (x y : σ) :
+    rz.generated M C (yx.four T.down T.y T.up T.up) p c t (C.J.add (U x) (V y))
+  have h0 : ((0:ℕ):ℝ)/c=0 := by field_simp <;> ring
+  have w := sz.slide M E r C o j l T.y 0 C.J.zero (sz.num M.A (p^k) (V y)) (sz.den M.A (p^k) (V y))
+  obtain ⟨e,he,eq⟩ := w (full _) (full _)
+  rw [←j.1] at eq
+  obtain ⟨lo,hi⟩ := axes.2.1 x
+  exact sz.correct M E r C o j l K b T p k 0 (by omega) c h t (by rw [h0];exact ht) _ _ _ e lo hi (axes.2.2 y) (axes.2.2 y) full (by rw [h0];exact full _) (by rw [h0];exact he) eq
+
++ sz.top_section (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (A : CommRing σ) (U V : σ → σ)
+    (o : iz.model M E r) (j : ez.stable M C) (l : bz.linear C) (b : bz.base C K)
+    (T : OrbitTriple α) (I J : σ → Prop) (d : ℝ) (g : sz.graph C A U V I J T.y d)
+    (m : ℕ → ℕ → σ) (marks : sz.four M C A U V I T.y d m)
+    (p q : ℕ) (layer : sz.layer A p I J) (s : σ) (eq : sz.parameter A p q m s)
+    (k n : ℕ) (nm : sz.num M.A (p^k)=sz.num M.A q) (dn : sz.den M.A (p^k)=sz.den M.A q)
+    (c : ℝ) (hc : 0<c) (t : ℝ) (small : n≤p^k) (le : (n:ℝ)/c≤d) (ht : t≤(n:ℝ)/c)
+    (axes : sz.split C U V T (((p^k:ℕ):ℝ)/c)) (full : ∀ v, C.H T.y 0 v)
+    (x y : σ) (test : sz.row A I J s x y) :
+    rz.generated M C (yx.four T.down T.y T.up T.up) p c t (C.J.add (U x) (V y))
+  obtain ⟨hx,hy⟩ := (sz.diagonal A I J layer.1 layer.2.1 s x y).mp test
+  obtain ⟨e,he,f⟩ := sz.error M E r C A U V o j l I J T.y d g m marks p q layer s eq x y hx hy
+  have e0 : M.A.J.add (sz.num M.A (p^k) (V x)) e=sz.den M.A (p^k) (V y) := by rw [nm,dn];exact f
+  have h0 := sz.self C A U V I J T.y d g x hx
+  obtain ⟨lo,hi⟩ := axes.2.1 x
+  exact sz.correct M E r C o j l K b T p k n small c hc t ht (U x) (V x) (V y) e lo hi (axes.2.2 x) (axes.2.2 y) full (b.1.2.1 _ _ _ _ le h0) (b.1.2.1 _ _ _ _ le he) e0

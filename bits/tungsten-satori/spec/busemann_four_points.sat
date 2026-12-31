@@ -1,4 +1,4 @@
-import modular.busemann_four_points
+import rh.busemann_four_points
 
 #axioms bp.nonneg
 #axioms bp.zero

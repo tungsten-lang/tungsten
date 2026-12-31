@@ -1,4 +1,4 @@
-import modular.parabolic_hasse_sections
+import rh.parabolic_hasse_sections
 
 #axioms zx.stable
 #axioms zx.lower

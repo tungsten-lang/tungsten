@@ -1,4 +1,4 @@
-import modular.affine_lagrange_sections
+import rh.affine_lagrange_sections
 
 #axioms fz.lagrange
 #axioms fz.next

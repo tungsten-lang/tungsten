@@ -1,4 +1,4 @@
-import modular.tight_gram_dimension
+import frames.tight_gram_dimension
 
 #axioms cmat.mul.scale_entry
 #axioms cmat.tight_gram

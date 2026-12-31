@@ -1,0 +1,61 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Cut off any locally integrable weight by a finite stack of windows.
+import rh.trapezoid_digit_counts
+import integral_endpoints
+
+-> steps.local (f : ℝ → ℝ) : Prop := ∀ a b : ℝ, a≤b → ∃ I, darboux.has_integral f a b I
+
++ steps.local.const (c : ℝ) : steps.local (fun _ => c)
+  intro a b ab;exact ⟨c*(b-a),darboux.const a b c ab⟩
+
++ steps.local.add (f g : ℝ → ℝ) (h : steps.local f) (k : steps.local g) :
+    steps.local (fun x => f x+g x)
+  intro a b ab;obtain ⟨I,u⟩ := h a b ab;obtain ⟨J,v⟩ := k a b ab
+  exact ⟨I+J,darboux.add _ _ _ _ _ _ u v⟩
+
++ steps.local.cut (f g F : ℝ → ℝ) (h : steps.local f) (k : steps.local g)
+    (c : ℝ) (left : ∀ x, x<c → f x=F x) (right : ∀ x, c<x → g x=F x) : steps.local F
+  intro a b ab
+  by_cases u : b≤c
+  · obtain ⟨I,w⟩ := h a b ab
+    exact ⟨I,darboux.congr_interior f F a b I w (by intro x l r;exact left x (by linarith))⟩
+  by_cases v : c≤a
+  · obtain ⟨I,w⟩ := k a b ab
+    exact ⟨I,darboux.congr_interior g F a b I w (by intro x l r;exact right x (by linarith))⟩
+  obtain ⟨I,i⟩ := h a c (by linarith)
+  obtain ⟨J,j⟩ := k c b (by linarith)
+  have l := darboux.congr_interior f F a c I i (by intro x lo hi;exact left x hi)
+  have r := darboux.congr_interior g F c b J j (by intro x lo hi;exact right x lo)
+  exact ⟨I+J,darboux.adjacent _ _ _ _ _ _ l r⟩
+
++ steps.local.window (f : ℝ → ℝ) (h : steps.local f) (b : Prop) (s u w : ℝ) (p : 0<s) :
+    steps.local (fun x => (if b ∧ u<s*x ∧ s*x≤w then 1 else 0)*f x)
+  have g : steps.local (fun x => if b ∧ s*x≤w then f x else 0)
+    by_cases t : b
+    · apply steps.local.cut f (fun _ => 0) _ h (steps.local.const 0) (w/s)
+      · intro x l;have e : b ∧ s*x≤w := ⟨t,by linarith [(lt_div_iff.real _ _ _ p).mp l]⟩
+        rw [if_pos e]
+      intro x r;have e : ¬(b ∧ s*x≤w) := by intro y;linarith [y.2,(div_lt_iff.real _ _ _ p).mp r]
+      rw [if_neg e]
+    simp [t];exact steps.local.const 0
+  apply steps.local.cut (fun _ => 0) _ _ (steps.local.const 0) g (u/s)
+  · intro x l;have e : ¬(b ∧ u<s*x ∧ s*x≤w) := by intro y;linarith [y.2.1,(lt_div_iff.real _ _ _ p).mp l]
+    rw [if_neg e,zero_mul.real]
+  intro x r
+  have lt : u<s*x := by linarith [(div_lt_iff.real _ _ _ p).mp r]
+  simp [lt];by_cases z : b ∧ s*x≤w
+  · rw [if_pos z,if_pos z,one_mul.real]
+  rw [if_neg z,if_neg z,zero_mul.real]
+
++ steps.local.stack (f : ℝ → ℝ) (h : steps.local f) (q y : ℝ) (p : 0<y) (n : ℕ) :
+    steps.local (fun x => mellin.windows q n (y*x)*f x)
+  have aux : ∀ k : ℕ, steps.local (fun x => (∑ i<k, if (n:ℝ)<(i:ℝ)+1 ∧ 2*(n:ℝ)<((i:ℝ)+1)*(y*x) ∧ ((i:ℝ)+1)*(y*x)≤q*(2*(n:ℝ)) then 1 else 0)*f x)
+    intro k;induction k with m ih
+    · simp only [sum_below_zero,zero_mul.real];exact steps.local.const 0
+    simp only [succ_eq_add_one.nat,sum_below_succ,right_distrib.real]
+    simp only [right_distrib.real] at ih
+    apply steps.local.add _ _ ih
+    have w : 0<((m:ℝ)+1)*y := by nlinarith [cast_nonneg.real m]
+    have v := steps.local.window f h ((n:ℝ)<(m:ℝ)+1) (((m:ℝ)+1)*y) (2*(n:ℝ)) (q*(2*(n:ℝ))) w
+    simp only [mul_assoc.real,right_distrib.real] at v ⊢;exact v
+  exact aux (2*n)

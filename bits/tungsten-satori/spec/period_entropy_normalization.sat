@@ -1,4 +1,4 @@
-import modular.period_entropy_normalization
+import rh.period_entropy_normalization
 
 #axioms lm.prefix
 #axioms lm.entropy

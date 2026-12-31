@@ -1,4 +1,4 @@
-import modular.paired_sample_tails
+import frames.paired_sample_tails
 
 #axioms amp.pair_slices.tolerance
 #axioms amp.pair_slices.tight

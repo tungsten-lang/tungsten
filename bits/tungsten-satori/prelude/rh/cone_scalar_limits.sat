@@ -1,0 +1,42 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Finite intersections of members of the filter give
+-- every comparison at a common index.
+import rh.cone_scalar_functional
+
++ lz.scale (F : (ℕ → Prop) → Prop) (f : tx.filter F)
+    (x : ℕ → ℝ) (a : ℝ) (l : tx.tends F x a) (t : ℝ) (p : 0≤t) :
+    tx.tends F (fun i => t*x i) (t*a)
+  intro e h
+  have q := div_pos.real e (t+1) h (by linarith)
+  apply f.2.1 _ _ (l _ q)
+  intro i v
+  have z := mul_div_cancel.real e (t+1) (by linarith)
+  constructor
+  · nlinarith [v.1]
+  nlinarith [v.2]
+
++ lz.homogeneous (F : (ℕ → Prop) → Prop) (u : lz.ultra F) (K : ResidueCone α)
+    (k : tx.space K) (X : ℕ → α) (B : ℝ) (h : F (fun i => K.len (X i)≤B)) :
+    lz.functional K B (lz.form F K X)
+  have f := u.1
+  have t := lz.pair F u K k X B h
+  obtain ⟨j,w⟩ := f.2.2.2 _ h
+  refine ⟨by linarith [k.2.1 (X j)],?_,?_,?_,?_⟩
+  · intro x;by_contra bad
+    have e : 0<(lz.form F K X x-B*K.len x)/2 := by linarith
+    obtain ⟨i,m,d⟩ := f.2.2.2 _ (tx.both F f _ _ h (t x _ e))
+    nlinarith [d.1,lz.cs K k (X i) x,k.2.1 x]
+  · intro x y;by_contra bad
+    have e : 0<(lz.form F K X x-lz.form F K X y-B*K.dist x y)/3 := by linarith
+    obtain ⟨i,m,a,b⟩ := f.2.2.2 _ (tx.both F f _ _ h (tx.both F f _ _ (t x _ e) (t y _ e)))
+    nlinarith [a.1,b.2,tx.move K k (X i) x y,k.2.2 x y]
+  · intro s p x
+    have z := lz.scale F f _ _ (t x) s p
+    have a : (fun i => K.inner (X i) (K.scale s x))=(fun i => s*K.inner (X i) x)
+      funext i;rw [k.1.1.2.1 s p]
+    have b := lz.unique F f _ _ z
+    rw [←a] at b;exact b
+  intro x y;by_contra bad
+  have e : 0<(lz.form F K X x+lz.form F K X y-lz.form F K X (K.join x y))/4 := by linarith
+  obtain ⟨i,l,a,b⟩ := f.2.2.2 _ (tx.both F f _ _ (t x _ e) (tx.both F f _ _ (t y _ e) (t (K.join x y) _ e)))
+  linarith [l.1,a.1,b.2,bx.super K k.1 (X i) x y]

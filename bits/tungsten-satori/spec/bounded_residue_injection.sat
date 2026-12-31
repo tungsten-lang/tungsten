@@ -1,4 +1,4 @@
-import modular.bounded_residue_injection
+import frames.bounded_residue_injection
 
 #axioms cnf.eq_of_disk_congruence
 #axioms cnf.bounded_codes

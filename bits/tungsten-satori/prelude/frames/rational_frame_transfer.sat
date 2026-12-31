@@ -1,0 +1,43 @@
+-- Read a rational matrix in the chart before taking its embedding.
+-- The pullback uses the inverse, and the transfer uses the forward matrix.
+import frames.frame_volume_ratio
+import cm.embedded_product_radius
+import frames.rational_read_injection
+
++ fgl.rational.pull_matrix (p N n : ℕ) (ok : ctp.field_ok p N)
+    (H : ℕ → ℕ → ℂ) (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (w : ℂ → ℝ) (fw : cfin_place w) (a : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (x : fgl.rational (cm_field p N) n H J T a) (Y : ℕ → ℕ → ℕ → ℂ) (t : ℕ) (ht : t<euler_totient N) :
+    let A := ckgp.emb_fam p N (fgl.read n J T w a) t in
+    ∃ B, cmat.eq_on n (cmat.mul n B A) cmat.id ∧ cmat.eq_on n (fgl.pull p N n J T w a Y t) (cmat.mul n B (Y t))
+  have reg : cmat.det n (fgl.read n J T w a)≠complex.zero
+    obtain ⟨M,m,e⟩ := x
+    rw [e]; unfold fgl.diagonal
+    have eq : cmat.eq_on n (fgl.read n J T w (fgl.chart n J T (fun _ => M))) M := fgl.read.chart n J T inv w fw (fun _ => M)
+    rw [cmat.det_congr n _ M (by intro i hi j hj; exact eq i hi j hj)]
+    exact m.1.2
+  have gl : cmat.gl_over (cm_field p N) n (fgl.read n J T w a) := ⟨fgl.read.entries _ n H J T inv w fw a x,reg⟩
+  have act := fgl.pull.diagonal p N n J T inv w fw (fgl.read n J T w a) reg Y
+  rw [fgl.read.lift _ n H J T inv w fw a x] at act
+  refine ⟨ckgp.emb_fam p N (cmat.inv n (fgl.read n J T w a)) t,ckgp.emb_fam.inv_left p N n t (fgl.read n J T w a) ok ht gl,?_⟩
+  rw [act]
+  exact fgl.arch.acts_at p N n t (cmat.inv n (fgl.read n J T w a)) Y ht
+
++ cuwa.frame_volume.ratio (n b k : ℕ) (room : b+k<n)
+    (R : ℕ → ℝ) (A B Y Z : ℕ → ℕ → ℂ)
+    (y : cmat.det n Y≠complex.zero) (z : cmat.det n Z≠complex.zero)
+    (ba : cmat.eq_on n (cmat.mul n B A) cmat.id) (pull : cmat.eq_on n Z (cmat.mul n B Y))
+    (p : 0<cuwa.frame_volume n b k R Y) (q : 0<cuwa.frame_volume n b k R Z) :
+    let a := complex.abs (cmat.det (k+1) (cuwa.frame_transfer n b (cuwa.frame_map n b k R Y) A)) in
+    0<a ∧ cuwa.frame_volume n b k R Y/cuwa.frame_volume n b k R Z=1/a
+  have e := cuwa.frame_volume.multiply n b k room R A B Y Z y z ba pull p
+  rw [e] at q
+  constructor
+  · by_contra bad; nlinarith
+  rw [e]
+  have split : ∀ u v : ℝ, 0<u → u/(u*v)=1/v
+    intro u v h
+    have s := mul_div_mul_left.real 1 v u (by linarith)
+    rw [mul_one.real] at s; exact s
+  exact split _ _ p

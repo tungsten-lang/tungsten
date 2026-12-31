@@ -1,4 +1,4 @@
-import modular.frame_column_recovery
+import frames.frame_column_recovery
 
 #axioms cmat.column_ball.left_entry
 #axioms bframe.orbit.recover

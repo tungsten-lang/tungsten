@@ -1,3 +1,3 @@
-import modular.cm_string_rounding
+import cm.cm_string_rounding
 
 #axioms cuwa.band.choose

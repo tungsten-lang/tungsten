@@ -1,0 +1,48 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- For the optimal flag the normalized fibre already
+-- stabilizes at the coarse index. Its limit belongs to
+-- the embedded cone, so projection loses no norm.
+import rh.affine_projected_constants
+
++ kz.value (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (A : FibreSystem α τ δ γ) (z : kz.core P E r p U A)
+    (v : kz.domain P E A.Z) (c : kz.complete U.U)
+    (W : ℕ → WeightedSteps τ) (x : δ) (w : jz.valid P E W) (a : A.Z.rep W x) (y : α)
+    (e : A.Z.F (fun k => A.D k (W k)=y)) :
+    U.B.len x=U.U.len y ∧ kz.fibre P E A x=y
+  have k := z.2.2.2.1;have h := z.2.2.2.2.2.1
+  have g := kz.embed _ z.2.2.2.2.2.2.1.1 U.U A.H A.R z.2.2.2.2.2.2.2.2.2
+  have u := kz.constant P E r p U A z v W x w a y e
+  have l := kz.length P E r p U A z _ _ (kz.map P E r p U A z v x)
+  rw [u,kz.norm U.U A.H _ k.1 h.1 g] at l
+  unfold kz.fibre;rw [u]
+  exact ⟨tx.root _ _ (z.2.2.2.2.1.2.1 x) (k.2.1 y) l,kz.retract U.U A.H _ k h g c y⟩
+
++ kz.output (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (p : ℕ) (g : hz.geometry P E p)
+    (U : UnitPencil α δ) (A : FibreSystem α τ δ γ) (z : kz.core P E r p U A)
+    (v : kz.domain P E A.Z) (c : kz.complete U.U)
+    (C : SectionChart α σ) (h : bz.base C U.U) (t : kz.steps P E r p C A.D)
+    (X : ℕ → α) (d : ℕ) (L : ℕ → ℕ) (n : ℕ) (w : jz.after P p d)
+    (S : SectionRanks τ) (e : S=jz.coarse P E C X (jz.scale p d) L n) (l : cz.system S)
+    (y : δ) (q : A.Z.rep (jz.seq P E S p d) y) :
+    U.B.len y=U.U.len (kz.fibre P E A y) ∧
+    ∀ u x, C.H (kz.fibre P E A y) u x ↔ jz.seen P E r S.span 3 (cz.mass S) (jz.scale p d) u x
+  have a : jz.flag P E S.N S.span
+    have i := (cz.optimal S l).1;rw [e] at i;rw [e];exact i
+  have s := (jz.sequence P E r b p g C X _ L n S e l d).1
+  have f := z.2.2.2.2.2.2.1
+  have step : ∀ k, d≤k → ∀ u x, C.H (A.D k (jz.seq P E S p d k)) u x ↔
+      jz.seen P E r S.span 3 (cz.mass S) (jz.scale p d) u x
+    intro k i u x
+    have m := t k _ (s k) (by intro j;rfl) u x
+    have o := jz.stable P E r b z.1 p g S a d w k i u x
+    exact ⟨fun j => o.mp (m.mp j),fun j => m.mpr (o.mpr j)⟩
+  have initial := step d (by omega)
+  have same : A.Z.F (fun k => A.D k (jz.seq P E S p d k)=A.D d (jz.seq P E S p d d))
+    apply f.1.2.1 _ _ (f.2 d);intro k i
+    apply h.2.2.2.2.2.2.1;intro u x
+    have m := step k i u x;have o := initial u x
+    exact ⟨fun j => o.mpr (m.mp j),fun j => m.mpr (o.mp j)⟩
+  obtain ⟨len,val⟩ := kz.value P E r p U A z v c _ y s q _ same
+  rw [val];exact ⟨len,initial⟩

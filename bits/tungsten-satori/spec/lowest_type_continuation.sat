@@ -1,4 +1,4 @@
-import modular.lowest_type_continuation
+import frames.lowest_type_continuation
 
 #axioms ktype.equation.change
 #axioms ktype.noncompact.continue

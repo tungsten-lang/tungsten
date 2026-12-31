@@ -1,0 +1,30 @@
+-- Translate a comparison size and the level into the zoom needed
+-- in the separated packing bound.
+import cm.relative_matrix_packing
+import frames.controlled_basis_choice
+
++ fcoord.zoom.scale (a N r H T B : ℝ)
+    (an : 0≤a) (ac : a≤4*H^2) (nn : 0≤N) (nt : N≤T) (rn : 0≤r) (rb : r≤B)
+    (lo : 1≤H) (tl : 1≤T) (big : 16≤B) :
+    fcoord.zoom a (1/(1+N*r*r))≤H^2*T*B^2*B^2
+  have x : ∀ t : ℝ, 4*a/(1/t)=4*a*t
+    intro t; have eq := mul_div_assoc.real (4*a) 1 (1/t)
+    rw [mul_one.real,one_div_one_div.real] at eq; exact eq
+  have q : r*r≤B^2 := by nlinarith
+  have p : N*r*r≤T*B^2 := by rw [mul_assoc.real]; exact mul_le_mul.real N T _ _ nt q (by nlinarith) (by linarith)
+  have l : 1≤T*B^2 := by nlinarith [one_le_pow.real B 2 (by linarith)]
+  have u : 1+N*r*r≤2*(T*B^2) := by linarith
+  have y := mul_le_mul.real (4*a) (16*H^2) (1+N*r*r) (2*(T*B^2)) (by linarith) u (by nlinarith [mul_nonneg.real N (r*r) nn (by nlinarith)]) (by nlinarith)
+  have z : 1≤H^2*T*B^2 := by nlinarith [one_le_pow.real H 2 lo]
+  unfold fcoord.zoom; rw [x]
+  nlinarith [mul_le_mul_of_nonneg_left.real 33 (B^2) (H^2*T*B^2) (by nlinarith) (by linarith)]
+
++ bframe.select.zoom (n d : ℕ) (C : (ℕ → ℕ → ℂ) → Prop) (V : ℕ → ℕ → ℂ) (mem : C V)
+    (B N : ℝ) (h t : ℕ) (big : 16≤B) (r : (n : ℝ)≤B) (nn : 0≤N) (nt : N≤B^t)
+    (bound : bframe.size n d V≤B^h) :
+    fcoord.zoom (bframe.distortion n (cmat.block_diag d cmat.id (bframe.select n d C))) (1/(1+N*(n : ℝ)*(n : ℝ)))≤B^(h*2+t+2+2)
+  have e := (bframe.select.control n d C V mem (B^h) bound).2.2
+  have a := bframe.distortion.nn n (cmat.block_diag d cmat.id (bframe.select n d C))
+  have b : 1≤B := by linarith
+  have u := fcoord.zoom.scale _ N (n : ℝ) (B^h) (B^t) B a e nn nt (cast_nonneg.real n) r (one_le_pow.real B h b) (one_le_pow.real B t b) big
+  rw [←pow_mul.real,←pow_add.real,←pow_add.real,←pow_add.real] at u; exact u

@@ -1,4 +1,4 @@
-import modular.concentric_sampling_radii
+import frames.concentric_sampling_radii
 
 #axioms packing.radii.fit.exists
 #axioms packing.radii.zero

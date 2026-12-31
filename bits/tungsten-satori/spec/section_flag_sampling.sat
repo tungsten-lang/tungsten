@@ -1,4 +1,4 @@
-import modular.section_flag_sampling
+import rh.section_flag_sampling
 
 #axioms cz.whole
 #axioms cz.lower

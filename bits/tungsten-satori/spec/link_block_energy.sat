@@ -1,4 +1,4 @@
-import modular.link_block_energy
+import frames.link_block_energy
 
 #axioms l2.block.energy
 #axioms l2.block_size.support

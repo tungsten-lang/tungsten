@@ -1,4 +1,4 @@
-import modular.period_orthogonal_contact
+import rh.period_orthogonal_contact
 
 #axioms ms.pythagoras.flip
 #axioms ms.contact

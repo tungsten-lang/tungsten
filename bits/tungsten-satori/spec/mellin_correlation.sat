@@ -1,4 +1,4 @@
-import modular.mellin_correlation
+import rh.mellin_correlation
 
 #axioms mellin.wregular
 #axioms mellin.wexists

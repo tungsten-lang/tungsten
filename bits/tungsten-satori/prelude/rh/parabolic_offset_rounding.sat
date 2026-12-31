@@ -1,0 +1,45 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Round up the loss at every mark. This costs at most one
+-- extra unit per mark, independent of the section degree.
+import rh.parabolic_common_level
+
+-> bz.ordered (C : SectionChart α σ) (n : ℕ) (X Y : ℕ → α) (u : ℕ → ℝ) : Prop :=
+  ∀ i<n, 0≤u i ∧ ∀ t v, C.H (X i) t v → C.H (Y i) (t-u i) v
+
+-> bz.offsets (n : ℕ) (u : ℕ → ℝ) (c : ℝ) (I : ℕ → ℕ) : Prop :=
+  ∀ i<n, c*u i≤(I i:ℝ) ∧ (I i:ℝ)≤c*u i+1
+
+-> bz.rounded (C : SectionChart α σ) (n : ℕ) (X Z : ℕ → α) (c : ℝ) : Prop :=
+  bz.weights (az.grid C.H C.U c) n Z ∧
+  ∀ i<n, ∀ t v, C.H (Z i) t v ↔ C.H (X i) (az.cut c t) v
+
++ bz.indices (C : SectionChart α σ) (n : ℕ) (X Y : ℕ → α) (u : ℕ → ℝ)
+    (s : bz.ordered C n X Y u) (c : ℝ) (p : 0<c) : ∃ I, bz.offsets n u c I
+  unfold bz.offsets
+  have d : ∀ i<n, ∃ k : ℕ, c*u i≤(k:ℝ) ∧ (k:ℝ)≤c*u i+1
+    intro i hi;exact bz.offset _ (by nlinarith [(s i hi).1])
+  exact tx.select n (fun i (k : ℕ) => c*u i≤(k:ℝ) ∧ (k:ℝ)≤c*u i+1) (0:ℕ) d
+
++ bz.total (n : ℕ) (u : ℕ → ℝ) (c : ℝ) (I : ℕ → ℕ) (l : bz.offsets n u c I)
+    (M : ℕ) : bz.top n (fun i => M+I i)≤bz.top n (fun _ => M)+c*(∑ i<n, u i)+(n:ℝ)
+  have w : (∑ i<n, ((M+I i:ℕ):ℝ))≤(∑ i<n, (M:ℝ)+c*u i+1)
+    apply sum_le.real;intro i hi;rw [cast_add.real];linarith [(l i hi).2]
+  rw [sum_add.real,sum_add.real,sum_const_mul.real,sum_const.real,sum_const.real] at w
+  unfold bz.top;rw [sum_const.real];linarith
+
++ bz.include (C : SectionChart α σ) (K : ResidueCone α) (h : bz.base C K)
+    (n : ℕ) (X Y Z W : ℕ → α) (u : ℕ → ℝ) (s : bz.ordered C n X Y u)
+    (c : ℝ) (p : 0<c) (z : bz.rounded C n X Z c) (w : bz.rounded C n Y W c)
+    (I : ℕ → ℕ) (l : bz.offsets n u c I) (M d : ℕ) (x : ℕ → σ)
+    (f : bz.gamma C.J C.H n Z c (fun i => M+I i) d x) :
+    bz.gamma C.J C.H n W c (fun _ => M) d x
+  intro i hi k hk
+  have a := (z.2 i hi ((((M+I i:ℕ):ℝ)-(k:ℝ))/c) (zx.jet C.J i x d k)).mp (f i hi k hk)
+  rw [bz.fixed c p] at a
+  have b := (s i hi).2 _ _ a
+  have g : ((M:ℝ)-(k:ℝ))/c≤(((M+I i:ℕ):ℝ)-(k:ℝ))/c-u i
+    rw [cast_add.real]
+    nlinarith [(l i hi).1,bz.rescale c ((M:ℝ)-(k:ℝ)) p,bz.rescale c ((M:ℝ)+(I i:ℝ)-(k:ℝ)) p]
+  have q := (w.2 i hi (((M:ℝ)-(k:ℝ))/c) (zx.jet C.J i x d k)).mpr
+  rw [bz.fixed c p] at q
+  exact q (h.1.2.1 (Y i) _ _ _ g b)

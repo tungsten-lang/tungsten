@@ -1,0 +1,41 @@
+-- The head lattice maps into the ambient lattice after division.
+import frames.graded_partner_columns
+
++ cuwa.flat_cols.post (b t : ℕ) (C U : ℕ → ℕ → ℂ) (j : ℕ) :
+    cmat.col (cmat.mul t (cuwa.flat_cols b C) U) j=cuwa.flat b (cmat.col (cmat.mul t C U) j)
+  funext i; unfold cmat.col cuwa.flat cmat.mul cuwa.flat_cols
+  by_cases lt : i<b
+  · simp only [if_pos lt]
+  rw [if_neg lt]; apply csum.zero_of_all_zero; intro s hs; rw [if_neg lt,complex.zero_mul]
+
++ cuwa.partner_op.integral (n g : ℕ) (pos : 1≤g)
+    (A Z : ℕ → ℕ → ℂ) (na : cmat.det n A≠complex.zero)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (tr : cuwa.partner_transition n g A Z X)
+    (w : ℂ → ℝ) (fw : cfin_place w) (x : ℕ → ℂ) (val : ∀ i<n, w (cmat.apply n (X w) x i)≤1) :
+    ∀ i<n, w (cmat.apply n (X w) (cmat.apply n (cuwa.partner_op n g A Z) x) i)≤1
+  obtain ⟨J,T,inv,gl,pr⟩ := tr w fw
+  obtain ⟨p,pw⟩ := fw
+  have id : cmat.eq_on n (cmat.mul n A (cmat.inv n A)) cmat.id := cmat.mul_inv_eq_id n A na
+  have eq : ∀ i<n, cmat.apply n A (cmat.apply n (cmat.inv n A) x) i=x i
+    intro i hi; exact cmat.apply.undo n A _ id x i hi
+  have h := cuwa.position.partner_difference p n w pw (ccm_box.den g) (ccm_box.den_ne_zero g pos) A Z (X w) J T na inv gl pr x _ eq val
+  intro i hi; rw [cmat.apply.agree n _ _ _ (cuwa.partner_op.apply n g A Z x) i]; exact h i hi
+
++ cuwa.partner_op.lattice (E : ℂ → Prop) (n b t g : ℕ) (pos : 1≤g) (room : b≤n)
+    (A Z C : ℕ → ℕ → ℂ) (na : cmat.det n A≠complex.zero)
+    (X L V : (ℂ → ℝ) → ℕ → ℕ → ℂ) (tr : cuwa.partner_transition n g A Z X)
+    (lift : cuwa.head_sufficient n b L X) (lat : fher.lattice_basis E b t (fher.class_coordinates b L C) V)
+    (w : ℂ → ℝ) (fw : cfin_place w) (i j : ℕ) (hi : i<n) (hj : j<t) :
+    w (cmat.mul n (X w) (cmat.mul t (cmat.mul n (cuwa.partner_op n g A Z) (cuwa.flat_cols b C)) (V w)) i j)≤1
+  have val : ∀ s<n, w (cmat.apply n (X w) (cmat.col (cmat.mul t (cuwa.flat_cols b C) (V w)) j) s)≤1
+    intro s hs; rw [cuwa.flat_cols.post,cuwa.flat.inclusion n b room]
+    have h : ∀ l<b, w (cmat.apply b (ccpa.ginv L w) (cmat.col (cmat.mul t C (V w)) j) l)≤1
+      intro l hl; have u := (lat.2.mat l hl j hj).integral w fw
+      unfold fher.class_coordinates frame_ring.prod at u; rw [cmat.mul_rect_assoc] at u
+      unfold cmat.apply cmat.col cmat.mul; unfold cmat.mul at u; exact u
+    exact lift w fw _ h s hs
+  have h := cuwa.partner_op.integral n g pos A Z na X tr w fw _ val i hi
+  have eq : cmat.mul t (cmat.mul n (cuwa.partner_op n g A Z) (cuwa.flat_cols b C)) (V w)=
+      cmat.mul n (cuwa.partner_op n g A Z) (cmat.mul t (cuwa.flat_cols b C) (V w))
+    funext a; funext l; rw [cmat.mul_rect_assoc]
+  rw [eq]; unfold cmat.apply cmat.col cmat.mul at h; unfold cmat.mul; exact h

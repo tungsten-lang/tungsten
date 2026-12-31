@@ -1,4 +1,4 @@
-import modular.hua_corner_coefficients
+import frames.hua_corner_coefficients
 
 #axioms hua.border.col
 #axioms hua.border.row

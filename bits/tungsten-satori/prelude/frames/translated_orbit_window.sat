@@ -1,0 +1,57 @@
+-- Use the radius in the alternating basis for the inverse as well.
+-- The only columns of W needed here are the first d flag columns.
+import frames.translated_orbit_inverse
+import frames.bessel_signature_unitary
+
++ bframe.signs.vector (n q : ℕ) :
+    cmat.is_sign_vec n (bframe.signs q)
+  intro i hi
+  have sq := bframe.signs.square q i
+  by_cases e : bframe.signs q i=1
+  · left; exact e
+  right
+  have eq : (bframe.signs q i-1)*(bframe.signs q i+1)=0 := by nlinarith
+  have ne : bframe.signs q i-1≠0 := by intro h; apply e; linarith
+  have z := (mul_eq_zero.real _ _).mp eq
+  cases z with u v
+  · exfalso; exact ne u
+  linarith
+
++ cuwa.inverse_window.chart_bound (n b d : ℕ) (w s v : ℕ → ℝ) (M : ℝ)
+    (B Z W : ℕ → ℕ → ℂ) (chart : ∀ i<n, ∀ r<n, complex.abs (B i r)≤sqrt (w i))
+    (orbit : cmat.entry_bound n n Z M)
+    (cols : ∀ j<d, ∀ r<n, complex.abs (W r (b+j))≤v j)
+    (cost : ∀ j<d, (n:ℝ)^3*M*v j≤s j)
+    (i j : ℕ) (hi : i<n) (hj : j<d) :
+    (n:ℝ)*complex.abs (cmat.mul n B (cmat.mul n Z W) i (b+j))≤sqrt (w i)*s j
+  have col : ∀ r<n, complex.abs (cmat.mul n Z W r (b+j))≤(n:ℝ)*(M*v j)
+    intro r hr; exact cmat.entry_bound.row n Z W r (b+j) M (v j) (orbit r hr) (cols j hj)
+  have h := cmat.entry_bound.row n B (cmat.mul n Z W) i (b+j) _ _ (chart i hi) col
+  have u := mul_le_mul.real _ _ _ _ (le_refl.real (n:ℝ)) h (complex.abs_nonneg _) (cast_nonneg.real n)
+  have e : (n:ℝ)*((n:ℝ)*(sqrt (w i)*((n:ℝ)*(M*v j))))=sqrt (w i)*((n:ℝ)^3*M*v j) := by ring
+  rw [e] at u
+  have f := mul_nonneg.real _ _ (sqrt_nonneg (w i)) ((sub_nonneg.real _ _).mpr (cost j hj))
+  nlinarith
+
++ bframe.orbit.window (n b d q : ℕ) (room : b+d≤n) (w s v : ℕ → ℝ) (M : ℝ)
+    (W B L Y : ℕ → ℕ → ℂ)
+    (reg : cmat.det n W≠complex.zero) (t : cmat.det n (cmat.mul n B W)≠complex.zero)
+    (a : cmat.det n L≠complex.zero) (y : cmat.det n (cuwa.right_chart n (cmat.mul n B W) Y)≠complex.zero)
+    (unit : cmat.is_indef_unitary n (bframe.signs q) (bframe.orbit n W Y L))
+    (bound : cmat.radius n (bframe.orbit n W Y L)≤M)
+    (chart : ∀ i<n, ∀ r<n, complex.abs (B i r)≤sqrt (w i))
+    (cols : ∀ j<d, ∀ r<n, complex.abs (W r (b+j))≤v j)
+    (cost : ∀ j<d, (n:ℝ)^3*M*v j≤s j) :
+    cuwa.inverse_window n b d w s (cmat.mul n L (cuwa.right_chart n (cmat.mul n B W) Y))
+  have sign := bframe.signs.vector n q
+  have z := (cmat.indef_unitary_inv_eq n _ sign _ unit).1
+  have h : cmat.det n (cmat.mul n L (cuwa.right_chart n (cmat.mul n B W) Y))≠complex.zero
+    rw [cmat.det_mul]; exact complex.mul_ne_zero _ _ a y
+  have inv := bframe.orbit.translated_inverse n W B L Y reg t z h
+  have e : cmat.entry_bound n n (cmat.inv n (bframe.orbit n W Y L)) M
+    intro i hi j hj
+    rw [cmat.radius.entry n _ sign _ unit i j hi hj]
+    exact le_trans.real _ _ _ (cmat.radius.ge_entry n (bframe.orbit n W Y L) j hj i hi) bound
+  intro i hi j hj
+  rw [inv i hi (b+j) (by omega)]
+  exact cuwa.inverse_window.chart_bound n b d w s v M B _ W chart e cols cost i j hi hj

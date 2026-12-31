@@ -1,0 +1,196 @@
+-- The target character acts on the polynomial tests of a charted theta.
+import cm.cm_packet_theta_jets
+import cm.cm_standard_data_products
+import frames.stabilizer_period_balance
+import frames.compact_weil_multiplier
+import cm.fock_tensor_polynomial
+import cm.cm_theta_place_vacuum
+
++ ctd.jet_target_character (d N n degree : ℕ) (scale chi : ℂ) (G : Mat n n)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (chart : crp.charted d N n f)
+    (action : ∀ y : ℕ → ℂ, ctd.theta d N n f (clus.arch d N n G y)=complex.mul chi (ctd.theta d N n f y))
+    (P : (ℕ → ℕ) → ℂ) (bounded : mvpoly.deg_le (euler_totient N*n) degree P) :
+    let a := euler_totient N*n in let S := cmat.transpose (clus.arch_matrix d N n G) in
+    mv_jet a degree (mvpoly.lin_subst a a S P) (csd.jet_series d N n scale f)=
+      complex.mul chi (mv_jet a degree P (csd.jet_series d N n scale f))
+  set a := euler_totient N*n with ha
+  set g := fun z => complex.mul chi (f z) with hg
+  have gc : crp.charted d N n g := by rw [hg]; exact csdp.charted_smul d N n chi f chart
+  have move : ∀ y : ℕ → ℂ, ctd.theta d N n g y=complex.mul complex.one (ctd.theta d N n f (clus.arch d N n G y))
+    intro y; rw [hg,clus.theta_smul,complex.one_mul,action]
+  have jet := cwtq.mv_jet_arch d N n degree scale complex.one G f g chart gc move P (by rw [←ha]; exact bounded)
+  have coeff : csd.jet_series d N n scale g=sernau.mvps_smul chi (csd.jet_series d N n scale f)
+    set S := cthj.jet_series (euler_totient N*n) (cthj.rat_vec d N n) (ctd.real_image d N n) (cm_adelic.diagonal d N) scale with hS
+    have law := cthj.jet_series_smul_test (euler_totient N*n) (cthj.rat_vec d N n) (ctd.real_image d N n) (cm_adelic.diagonal d N) scale chi f
+    rw [←hS,←hg] at law
+    have back : ∀ h : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, csd.jet_series d N n scale h=S h
+      intro h; rw [hS]; funext e; rfl
+    rw [back,back]; exact law
+  rw [complex.one_mul,coeff,←ha] at jet
+  unfold mv_jet at jet ⊢; rw [mvpoly.fock_pairing_smul_right] at jet
+  exact jet.symm
+
++ ctd.jet_target_average (d N n degree k : ℕ) (positive : 0<k) (scale : ℂ) (chi : ℕ → ℂ) (G : ℕ → Mat n n)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (chart : crp.charted d N n f)
+    (units : ∀ i<k, hexist.unit (chi i))
+    (action : ∀ i<k, ∀ y : ℕ → ℂ, ctd.theta d N n f (clus.arch d N n (G i) y)=complex.mul (chi i) (ctd.theta d N n f y))
+    (P : (ℕ → ℕ) → ℂ) (bounded : mvpoly.deg_le (euler_totient N*n) degree P) :
+    let a := euler_totient N*n in let J := csd.jet_series d N n scale f in
+    let Q := fun i => mvpoly.lin_subst a a (cmat.transpose (clus.arch_matrix d N n (G i))) P in
+    csum.mean k (fun i => complex.mul (complex.conj (chi i)) (mv_jet a degree (Q i) J))=mv_jet a degree P J
+  set a := euler_totient N*n with ha; set J := csd.jet_series d N n scale f with hJ
+  unfold csum.mean; apply csum.average_of_const k _ _ positive
+  intro i ii
+  have eigen := ctd.jet_target_character d N n degree scale (chi i) (G i) f chart (action i ii) P (by rw [←ha]; exact bounded)
+  rw [←ha,←hJ] at eigen
+  have mass : complex.mul (complex.conj (chi i)) (chi i)=complex.one
+    have unit := units i ii; unfold hexist.unit at unit
+    rw [complex.mul_comm,unit]
+  rw [eigen,←complex.mul_assoc,mass,complex.one_mul]
+
+#axioms ctd.jet_target_character
+#axioms ctd.jet_target_average
+
++ mv_jet.mean_left (a degree k : ℕ) (chi : ℕ → ℂ) (Q : ℕ → (ℕ → ℕ) → ℂ) (J : (ℕ → ℕ) → ℂ) :
+    mv_jet a degree (fun e => csum.mean k (fun i => complex.mul (chi i) (Q i e))) J=
+      csum.mean k (fun i => complex.mul (chi i) (mv_jet a degree (Q i) J))
+  set D := sernau.box_card a (fun _ => degree) with hD
+  set e := sernau.box_at a (fun _ => degree) with he
+  set C := complex.of_real (1/(k : ℝ)) with hC
+  set M := fun t => complex.of_real ((mvpoly.mfact a (e t) : ℕ) : ℝ) with hM
+  have mass : ∀ t : ℕ, complex.of_real ((mvpoly.mfact a (e t) : ℕ) : ℝ)=M t := by intro t; rw [hM]
+  unfold mv_jet mvpoly.fock_pairing csum.mean; simp only [←hD,←he,←hC,mass]
+  have collect : ∀ t<D,
+    complex.mul (M t) (complex.mul (complex.mul C (csum k (fun i => complex.mul (chi i) (Q i (e t))))) (J (e t))) =
+      complex.mul C (csum k (fun i => complex.mul (complex.mul (chi i) (Q i (e t))) (complex.mul (M t) (J (e t)))))
+    intro t tt; rw [csum.scale_right]; ring
+  rw [csum.congr D _ _ collect,csum.scale_left,csum.swap]
+  congr 1; apply csum.congr; intro i ii
+  rw [←csum.scale_left]; apply csum.congr; intro t tt; ring
+
+#axioms mv_jet.mean_left
+
++ CartanBlock.terminal_compact_poly (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (et es : ℕ → ℤ)
+    (H Z : ℕ → ℕ → ℕ → ℂ) (v : Vec C.weight) :
+    let a := L.columns in let X := L.places*(L.rows*a) in let degree := S.degree L.places+T.degree L.places in
+    S.variables=X → T.variables=S.variables → 0<a →
+    (∀ t<L.places, cmat.is_unitary L.rows cmat.id (H t)) →
+    (∀ t<L.places, cmat.is_unitary a cmat.id (Z t)) →
+    ∃ P : (ℕ → ℕ) → ℂ, mvpoly.deg_le X degree P ∧
+      ∀ x : ℕ → ℂ, C.compact_weyl_test L S T a et es H Z v x=fock.poly_vector X degree cthj.std_signs P x
+  intro shape same ap hu zu
+  set a := L.columns with ha; set n := L.rows with hn; set f := L.places with hf; set m := n*a with hm
+  set X := f*m with hX; set degree := S.degree f+T.degree f with hD
+  set neg := fun i => a≤(i%m)%a with hneg
+  set U := fock.pair_places n a H Z with hU
+  set V := fock.compact_substitution neg (cmat.inv X U) with hV
+  set P := C.fock_poly S T f v with hP
+  set c := fock.compact_multiplier f n a a et es H Z with hc
+  set Q := sernau.mvps_smul c (mvpoly.lin_subst X X V P) with hQ
+  have bounds : mvpoly.deg_le X degree P
+    have law := CartanBlock.fock_poly_value C S T f v (fun _ => complex.zero) same
+    rw [←hP,←hD,shape] at law; exact law.1
+  have signs : ∀ i : ℕ, ¬neg i
+    intro i yes; rw [hneg] at yes; have lt := mod_lt.nat (i%m) a ap; omega
+  have hol : ∀ x : ℕ → ℂ, fock.hol_coord neg x=fock.hol_coord cthj.std_signs x
+    intro x; funext i; rw [cthj.hol_std]; unfold fock.hol_coord; rw [if_neg (signs i)]
+  have apart : ∀ t<f, ∀ i<a, ∀ j<a, ¬(a≤i ↔ a≤j) → Z t i j=complex.zero
+    intro t tt i ii j jj no; exfalso; exact no ⟨by intro h; omega,by intro h; omega⟩
+  use Q; refine ⟨?_,?_⟩
+  · rw [hQ]; exact mvpoly.deg_le_smul X degree c _ (mvpoly.lin_subst_deg_le X X degree V P bounds)
+  · intro x
+    have z : L.compact_argument a H Z x=cmat.apply X V (fock.hol_coord cthj.std_signs x)
+      unfold FockLetterLayout.compact_argument; simp only [←ha,←hn,←hf,←hm,←hX,←hneg,←hU,←hV,hol]
+    have form := CartanBlock.compact_test_multiplier C L S T a et es H Z
+    simp only [←ha,←hn,←hf,←hm,←hX,←hc] at form
+    have test := form shape same hu zu apart v x
+    rw [test]; unfold CartanBlock.rotated_fock_section fock.poly_vector
+    simp only [z,←ha,←hn,←hf,←hm,←hX,hQ,mvpoly.eval_smul]
+    have subst := mvpoly.eval_lin_subst X X degree V P (fock.hol_coord cthj.std_signs x) bounds
+    have read := CartanBlock.fock_poly_value C S T f v (cmat.apply X V (fock.hol_coord cthj.std_signs x)) same
+    rw [shape,←hD,←hP] at read
+    have app : cmat.apply X V (fock.hol_coord cthj.std_signs x)=
+        (fun i => csum X (fun k => complex.mul (V i k) (fock.hol_coord cthj.std_signs x k)))
+      funext i; unfold cmat.apply; trivial
+    rw [subst,←read.2,app,←complex.mul_assoc]
+
+#axioms CartanBlock.terminal_compact_poly
+
++ ctd.pull_places.poly_vector (N m degree : ℕ) (place : ℕ → ℕ) (P : (ℕ → ℕ) → ℂ) :
+    let X := euler_totient N*m in
+    (∀ t<euler_totient N, place t<N ∧ zmod.is_unit N (place t)) →
+    (∀ t<euler_totient N, ∀ u<euler_totient N, place t=place u → t=u) →
+    mvpoly.deg_le X degree P →
+    ∃ Q : (ℕ → ℕ) → ℂ, mvpoly.deg_le X degree Q ∧
+      ∀ z : ℕ → ℂ, fock.poly_vector X degree cthj.std_signs P (ctd.pull_places N m place z)=
+        fock.poly_vector X degree cthj.std_signs Q z
+  intro labels distinct bounded
+  set X := euler_totient N*m with hX
+  set p := fun i => ctp.idx N (place (i/m))*m+i%m with hp
+  set A := fun i j => cmat.id (p i) j with hA
+  use mvpoly.lin_subst X X A P
+  refine ⟨mvpoly.lin_subst_deg_le X X degree A P bounded,?_⟩
+  intro z; unfold fock.poly_vector
+  have gauss := ctd.pull_places.vacuum N m place z labels distinct; rw [←hX] at gauss
+  have subst := mvpoly.eval_lin_subst X X degree A P (fock.hol_coord cthj.std_signs z) bounded
+  rw [gauss,subst]; congr 1
+  apply mvpoly.eval_congr_point; intro i ii
+  have mp : 0<m := by by_contra no; have eq : m=0 := by omega; rw [hX,eq,mul_zero.nat] at ii; omega
+  have t := (div_lt_iff_lt_mul.nat i (euler_totient N) m mp).mpr (by rw [←hX]; exact ii)
+  have lt := ctp.idx_lt_total N (place (i/m)) (labels _ t).2 (labels _ t).1
+  have mi := mod_lt.nat i m mp
+  have pos : p i<X
+    rw [hp,hX]; have b := mul_le_mul_right.nat m (ctp.idx N (place (i/m))+1) (euler_totient N) (by omega); nlinarith
+  have eval := csm.csum_id_right X (p i) pos (fock.hol_coord cthj.std_signs z)
+  have swap : csum X (fun j => complex.mul (cmat.id (p i) j) (fock.hol_coord cthj.std_signs z j))=
+      csum X (fun j => complex.mul (fock.hol_coord cthj.std_signs z j) (cmat.id (p i) j))
+    apply csum.congr; intro j jj; ring
+  rw [hA,swap,eval]
+  simp only [cthj.hol_std]
+  unfold ctd.pull_places; rw [hp]
+
++ ctd.polynomial_fock_jet (d N n degree : ℕ) (W : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (chart : crp.charted d N n W)
+    (P : (ℕ → ℕ) → ℂ) :
+    let a := euler_totient N*n in
+    mv_jet a degree P (csd.jet_series d N n complex.one W)=
+      cthj.theta (cthj.rat_vec d N n) (ctd.real_image d N n) (cm_adelic.diagonal d N) (fock.poly_vector a degree cthj.std_signs P) W
+  have series : csd.jet_series d N n complex.one W=
+      cthj.jet_series (euler_totient N*n) (cthj.rat_vec d N n) (ctd.real_image d N n) (cm_adelic.diagonal d N) complex.one W := by funext index; rfl
+  have law := cthj.jet_jet_series_eq_theta (euler_totient N*n) degree (cthj.rat_vec d N n) (ctd.real_image d N n) (cm_adelic.diagonal d N) W P complex.one
+    (csdr.jet_summable_of_charted d N n W chart)
+  have scale : sernau.mvps_rescale (euler_totient N*n) complex.one P=P
+    funext index; unfold sernau.mvps_rescale; rw [cpow_nat.one,complex.one_mul]
+  rw [scale] at law; rw [series,law]
+
+#axioms ctd.pull_places.poly_vector
+#axioms ctd.polynomial_fock_jet
+
++ ctd.has_polynomial_fock_jet (d N n degree : ℕ) (W : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (chart : crp.charted d N n W)
+    (P : (ℕ → ℕ) → ℂ) :
+    let a := euler_totient N*n in
+    cthj.has_theta (cthj.rat_vec d N n) (ctd.real_image d N n) (cm_adelic.diagonal d N) (fock.poly_vector a degree cthj.std_signs P) W
+      (mv_jet a degree P (csd.jet_series d N n complex.one W))
+  set a := euler_totient N*n with ha
+  set R := cthj.rat_vec d N n with hR; set A := ctd.real_image d N n with hA; set F := cm_adelic.diagonal d N with hF
+  set k := sernau.box_card a (fun _ => degree) with hk; set e := sernau.box_at a (fun _ => degree) with he
+  set f := fock.poly_vector a degree cthj.std_signs P with hf
+  set phi := fun j => cthj.mono_vec a (e j) with hp
+  set S := fun j => cthj.theta R A F (phi j) W with hS
+  have mono := csdr.jet_summable_of_charted d N n W chart
+  rw [←ha,←hR,←hA,←hF] at mono
+  have each : ∀ j<k, cthj.has_theta R A F (phi j) W (S j)
+    intro j jj
+    have ix := (sernau.box_at_spec a (fun _ => degree)).2.1 j (by rw [←hk]; exact jj)
+    have mid : sernau.is_midx a (e j) := by rw [he]; exact ix.1
+    obtain ⟨s,hs⟩ := mono (e j) mid
+    rw [hS,hp,cthj.theta_eq R A F _ W s hs]; exact hs
+  have sum := cthj.has_theta_csum R A F k (fun j => P (e j)) phi W S each
+  have expand : f=(fun x => csum k (fun j => complex.mul (P (e j)) (phi j x)))
+    rw [hf,hk,he,hp,he]; funext x; exact cthj.poly_vector_expand a degree P x
+  rw [←expand] at sum
+  have val := cthj.theta_eq R A F f W _ sum
+  have jet := ctd.polynomial_fock_jet d N n degree W chart P
+  rw [←ha,←hR,←hA,←hF,←hf,val] at jet
+  rw [jet]; exact sum
+
+#axioms ctd.has_polynomial_fock_jet

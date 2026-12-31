@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The section deficit sums the missing ranks in the
+-- successive spans of the spaces of sections.
+import rh.affine_induced_cover
+import rh.section_frobenius_blocks
+
+-> jz.loss (E : SectionFamily τ η) (x : τ) (i : ℕ) : ℝ :=
+  E.rank x-E.rank (E.gen (E.sec x (i+1)))
+
++ jz.sum (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (x : τ) (n : ℕ) : ez.deficit P E x n=(∑ i<n, jz.loss E x i)
+  induction n with n ih
+  · have w : P.B.rank (E.sec x 0)=0
+      apply b.1.1.2.2.2.2.2.2
+      intro z h j;exact b.2.2.2.2.1 x 0 z h j (by omega)
+    unfold ez.deficit cz.deficit ez.dims;rw [w,sum_below_zero];ring
+  rw [succ_eq_add_one.nat,sum_below_succ,←ih]
+  unfold jz.loss ez.deficit cz.deficit;rw [cast_add.real,cast_one.real]
+  linarith [ez.sec_rank P E b x n]
+
++ jz.grows (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (x : τ) (n m : ℕ) (l : n≤m) : ez.deficit P E x n≤ez.deficit P E x m
+  rw [jz.sum P E b,jz.sum P E b]
+  have t : m=n+(m-n) := by omega
+  rw [t,sum_below.split.real _ n (m-n)]
+  have z : ∀ j<m-n, 0≤jz.loss E x (n+j)
+    intro j u;unfold jz.loss
+    linarith [(b.2.1.2.2.2.1 _ _ (ez.below P E b x (n+j+1))).1]
+  linarith [sum_below.const_le.real _ 0 (m-n) z]
+
++ jz.repeat (f g : ℕ → ℝ) (m q : ℕ) (h : ∀ j<m, ∀ i<q, g (j*q+i)≤f j) :
+    (∑ i<m*q, g i)≤(q:ℝ)*(∑ j<m, f j)
+  rw [cz.blocks,←sum_const_mul.real]
+  apply sum_le.real;intro j l
+  exact sum_below.le_const.real _ _ q (h j l)

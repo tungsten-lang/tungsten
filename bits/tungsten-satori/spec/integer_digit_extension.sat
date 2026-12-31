@@ -1,4 +1,4 @@
-import modular.integer_digit_extension
+import rh.integer_digit_extension
 
 #axioms rd.first
 #axioms rd.second

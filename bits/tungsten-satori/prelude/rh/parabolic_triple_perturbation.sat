@@ -1,0 +1,51 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Perturb the weights but keep the marks fixed.
+import rh.parabolic_constant_means
+import rh.parabolic_fibre_stability
+
+-> zx.replace (T : OrbitTriple α) (x y z : α) : OrbitTriple α :=
+  OrbitTriple.mk T.lo T.mid T.hi x y z T.value
+
+-> zx.error (P : UnitPencil α δ) (T : OrbitTriple α) (x y z : α) : ℝ :=
+  P.U.dist T.down x+P.U.dist T.y y+P.U.dist T.up z
+
++ zx.gradient (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m)
+    (A B : δ → ℝ) (g w : δ) (r : ℝ) (p : 0≤r)
+    (s : hn.gradient P.B P.X A g) (t : hn.gradient P.B P.X B w)
+    (l : A g-B g-(A w-B w)≤r*P.B.dist g w) : P.B.dist g w≤r
+  have u := h.2.1.1.1
+  have q : (P.B.dist g w)^2≤r*P.B.dist g w
+    rw [u.2.2.1];linarith [s.2.1,t.2.1,s.2.2 w t.1,t.2.2 g s.1,u.1 g w]
+  exact tx.cancel 1 (P.B.dist g w) _ _ (by linarith) p (by linarith) (by linarith)
+
++ zx.variation (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m)
+    (T : OrbitTriple α) (x y z : α) (g w : δ) :
+    yx.sum P T g-yx.sum P (zx.replace T x y z) g-
+    (yx.sum P T w-yx.sum P (zx.replace T x y z) w)≤zx.error P T x y z*P.B.dist g w
+  have f := h.2.2.2.1
+  have e : ∀ v, yx.sum P (zx.replace T x y z) v=P.X.contact T.lo x v+P.X.contact T.mid y v+P.X.contact T.hi z v-P.X.deg v
+    intro v;rfl
+  rw [e g,e w];unfold yx.sum;unfold zx.error
+  linarith [f T.lo T.down x g w,f T.mid T.y y g w,f T.hi T.up z g w]
+
++ zx.positive (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m)
+    (T : OrbitTriple α) (x y z : α) : 0≤zx.error P T x y z
+  have nn := h.1.2.2;unfold zx.error;linarith [nn T.down x,nn T.y y,nn T.up z]
+
++ zx.old (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m)
+    (T : OrbitTriple α) (x y z : α) (g w : δ)
+    (s : hn.gradient P.B P.X (yx.sum P T) g)
+    (t : hn.gradient P.B P.X (yx.sum P (zx.replace T x y z)) w) :
+    P.B.dist g w≤zx.error P T x y z
+  exact zx.gradient P m h _ _ g w _ (zx.positive P m h T x y z) s t (zx.variation P m h T x y z g w)
+
++ zx.new (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m)
+    (T : OrbitTriple α) (x y z : α) (i : ℕ) (a b : α) (g w : δ)
+    (s : zx.enlarged P T i a g) (t : zx.enlarged P (zx.replace T x y z) i b w) :
+    P.B.dist g w≤zx.error P T x y z+(1/3)*P.U.dist a b
+  apply zx.gradient P m h _ _ g w _ _ s t
+  · linarith [zx.positive P m h T x y z,h.1.2.2 a b]
+  have j := h.2.2.2.1 i (yx.third P a) (yx.third P b) g w
+  unfold yx.third at j;rw [tx.dist P.U h.1 a b (1/3) (by linarith)] at j
+  have v := zx.variation P m h T x y z g w
+  unfold yx.third;linarith

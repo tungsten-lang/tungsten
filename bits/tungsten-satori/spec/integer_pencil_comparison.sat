@@ -1,3 +1,3 @@
-import modular.integer_pencil_comparison
+import rh.integer_pencil_comparison
 
 #axioms pl.pencil

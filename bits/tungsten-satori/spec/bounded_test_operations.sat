@@ -1,4 +1,4 @@
-import modular.bounded_test_operations
+import frames.bounded_test_operations
 
 #axioms packing.bounded_test.mul
 #axioms packing.bounded_test.conj

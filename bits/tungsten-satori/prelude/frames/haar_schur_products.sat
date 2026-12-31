@@ -1,0 +1,93 @@
+-- Move a translate across the full, untruncated matrix-coefficient pairing.
+import frames.haar_decay_at_infinity
+
++ uhaar.pair.move (n : ℕ) (H : Mat n n)
+    (reg : ∀ X, cmat.is_unitary n H X → cmat.det n X≠complex.zero)
+    (ρ : ℝ) (pr : 0<ρ) (le : ρ≤1) (A : Mat n n) (u : cmat.is_unitary n H A)
+    (f g : Mat n n → ℂ) (cf : uhaar.cont n H f) (cg : uhaar.cont n H g)
+    (vf : uhaar.vanish n H f) (vg : uhaar.vanish n H g)
+    (B : ℝ) (bp : 0≤B)
+    (bf : ∀ j t, (uhaar.rules n H ρ j t).mean (fun X => complex.abs (f X))≤B)
+    (bg : ∀ j t, (uhaar.rules n H ρ j t).mean (fun X => complex.abs (g X))≤B) :
+    uhaar.integral n H ρ (uhaar.pair f (fun X => g (cmat.mul n A X)))=
+    uhaar.integral n H ρ (uhaar.pair (fun X => f (uhaar.step n A X)) g)
+  have v := unitary.inverse_mem n H A (reg A u) u
+  have hf : uhaar.cont n H (fun X => f (uhaar.step n A X))
+    intro F X h y;exact cf _ _ (cmat.tends.mul n (fun _ => cmat.inv n A) F _ X (cmat.tends.const n (cmat.inv n A)) h) (fun t => unitary.mul_mem n H _ (F t) v (y t))
+  have hg : uhaar.cont n H (fun X => g (cmat.mul n A X))
+    intro F X h y;exact cg _ _ (cmat.tends.mul n (fun _ => A) F A X (cmat.tends.const n A) h) (fun t => unitary.mul_mem n H A (F t) u (y t))
+  have a := uhaar.pair.local n H f (fun X => g (cmat.mul n A X)) cf hg
+  have b := uhaar.pair.local n H (fun X => f (uhaar.step n A X)) g hf cg
+  have l : ∀ X, cmat.is_unitary n H X → uhaar.pair f (fun Z => g (cmat.mul n A Z)) X=uhaar.pair (fun Z => f (uhaar.step n A Z)) g (cmat.mul n A X)
+    intro X cx;unfold uhaar.pair uhaar.step
+    rw [←uhaar.cont.ext n H f cf X _ cx (cmat.rball.undo n A X (reg A u))]
+  have r : ∀ X, cmat.is_unitary n H X → uhaar.pair (fun Z => f (uhaar.step n A Z)) g X=uhaar.pair f (fun Z => g (cmat.mul n A Z)) (cmat.mul n (cmat.inv n A) X)
+    intro X cx;unfold uhaar.pair
+    have e := uhaar.cont.ext n H g cg X _ cx (uhaar.step.undo n A X (reg A u))
+    unfold uhaar.step at e ⊢;rw [←e]
+  have d : ∀ j t, (uhaar.rules n H ρ j t).mean (fun X => complex.abs (f X)+complex.abs (g X))≤B+B
+    intro j t
+    have e : (uhaar.rules n H ρ j t).mean (fun X => complex.abs (f X))+(uhaar.rules n H ρ j t).mean (fun X => complex.abs (g X))≤B+B := by linarith [bf j t,bg j t]
+    unfold AmpRule.mean at e ⊢;rw [←sum_add.real] at e
+    apply le_trans.real _ _ _ _ e;apply sum_le.real;intro i hi;linarith
+  apply uhaar.integral.translate n H reg ρ pr le A u _ _ a b l r (fun X => complex.abs (f X)+complex.abs (g X)) (by intro x cx;linarith [complex.abs_nonneg (f x),complex.abs_nonneg (g x)]) (B+B) (by linarith) d
+  · intro δ pd;obtain ⟨R,eval⟩ := vg δ pd
+    obtain ⟨m,c⟩ := uhaar.cofinal n R
+    refine ⟨m,?_⟩;intro j hj x cx hit
+    apply c j hj;apply eval _ (unitary.mul_mem n H A x u cx)
+    exact uhaar.pair.active (f x) (g (cmat.mul n A x)) δ _ pd (complex.abs_nonneg (g x)) hit
+  intro δ pd;obtain ⟨R,eval⟩ := vf δ pd
+  obtain ⟨m,c⟩ := uhaar.cofinal n R
+  refine ⟨m,?_⟩;intro j hj x cx hit
+  apply c j hj;apply eval _ (unitary.mul_mem n H _ x v cx)
+  unfold uhaar.pair uhaar.step at hit
+  apply uhaar.pair.active (g x) (f (cmat.mul n (cmat.inv n A) x)) δ _ pd (complex.abs_nonneg (f x))
+  rw [complex.abs_mul,complex.abs_conj] at hit ⊢;linarith
+
+-> uhaar.gram (n : ℕ) (H : Mat n n) (ρ : ℝ) (K : Mat n n → ℂ) (A B : Mat n n) : ℂ :=
+    uhaar.integral n H ρ (uhaar.pair (fun X => K (cmat.mul n A X)) (fun X => K (cmat.mul n B X)))
+
+-> uhaar.correlation (n : ℕ) (H : Mat n n) (ρ : ℝ) (K : Mat n n → ℂ) (A : Mat n n) : ℂ :=
+    uhaar.integral n H ρ (uhaar.pair (fun X => K (cmat.mul n A X)) K)
+
++ uhaar.gram.translate (n : ℕ) (H : Mat n n)
+    (reg : ∀ X, cmat.is_unitary n H X → cmat.det n X≠complex.zero)
+    (ρ : ℝ) (pr : 0<ρ) (le : ρ≤1) (K : Mat n n → ℂ) (c : uhaar.cont n H K)
+    (ext : ∀ X Y, cmat.eq_on n X Y → K X=K Y)
+    (sym : ∀ X, cmat.is_unitary n H X → K (cmat.inv n X)=complex.conj (K X))
+    (v : uhaar.vanish n H K) (B : ℝ) (bp : 0≤B) (bd : uhaar.l1 n H ρ K B)
+    (A D : Mat n n) (a : cmat.is_unitary n H A) (d : cmat.is_unitary n H D) :
+    uhaar.gram n H ρ K A D=uhaar.correlation n H ρ K (cmat.mul n A (cmat.inv n D))
+  have cf : uhaar.cont n H (fun X => K (cmat.mul n A X))
+    intro F X h u;exact c _ _ (cmat.tends.mul n (fun _ => A) F A X (cmat.tends.const n A) h) (fun t => unitary.mul_mem n H A (F t) a (u t))
+  have lim := uhaar.l1.left_bound n H reg ρ B pr le K ext sym bd
+  have bf : ∀ j t, (uhaar.rules n H ρ j t).mean (fun X => complex.abs (K (cmat.mul n A X)))≤B
+    intro j t;exact lim A a j t
+  have bg : ∀ j t, (uhaar.rules n H ρ j t).mean (fun X => complex.abs (K X))≤B
+    intro j t
+    have e : (fun X => complex.abs (K (cmat.mul n cmat.id X)))=(fun X => complex.abs (K X))
+      funext X
+      have a : K (cmat.mul n cmat.id X)=K X := by apply ext;intro i hi l hl;exact cmat.mul_id_left n X i l hi
+      rw [a]
+    rw [←e];exact lim cmat.id (unitary.id_mem n H) j t
+  have vanish := uhaar.vanish.translate n H reg K v
+  have vf := vanish A a
+  have move := uhaar.pair.move n H reg ρ pr le
+  have e := move D d (fun X => K (cmat.mul n A X)) K cf c vf v B bp bf bg
+  unfold uhaar.gram uhaar.correlation
+  rw [e]
+  apply uhaar.integral.congr n H ρ pr le
+  intro X u;unfold uhaar.pair uhaar.step
+  have y : K (cmat.mul n A (cmat.mul n (cmat.inv n D) X))=K (cmat.mul n (cmat.mul n A (cmat.inv n D)) X)
+    apply ext;intro i hi j hj;rw [cmat.mul_assoc]
+  rw [y]
+
++ uhaar.correlation.unit (n : ℕ) (H : Mat n n)
+    (ρ : ℝ) (pr : 0<ρ) (le : ρ≤1) (K : Mat n n → ℂ)
+    (ext : ∀ X Y, cmat.eq_on n X Y → K X=K Y) (A : Mat n n) (r : cmat.det n A≠complex.zero) :
+    uhaar.correlation n H ρ K (cmat.mul n A (cmat.inv n A))=uhaar.integral n H ρ (uhaar.square K)
+  unfold uhaar.correlation;apply uhaar.integral.congr n H ρ pr le
+  intro X u;unfold uhaar.pair uhaar.square
+  have e : K (cmat.mul n (cmat.mul n A (cmat.inv n A)) X)=K X
+    apply ext;intro i hi j hj;rw [cmat.mul_assoc];exact cmat.solve_left_entry n A (cmat.inv n A) X (cmat.mul_inv_eq_id n A r) i j hi
+  rw [e,complex.mul_conj]

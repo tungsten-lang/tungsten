@@ -1,4 +1,4 @@
-import modular.gaussian_small_lift
+import rh.gaussian_small_lift
 
 #axioms gi.depth.step
 #axioms gi.lift.step

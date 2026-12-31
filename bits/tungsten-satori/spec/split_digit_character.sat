@@ -1,4 +1,4 @@
-import modular.split_digit_character
+import frames.split_digit_character
 
 #axioms padic_phase.primary_sum
 #axioms padic_phase.primary_char

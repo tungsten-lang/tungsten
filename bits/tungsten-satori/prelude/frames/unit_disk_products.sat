@@ -1,0 +1,70 @@
+-- On the closed unit disk the errors of a product add.
+-- Inversion sends the exterior to this disk without increasing distances.
+import frames.determinant_entry_variation
+import algebra.field_aut
+import algebra.valuation_torsion
+
+-> complex.disk_gap (x y : ℂ) (ε : ℝ) : Prop :=
+  complex.abs x≤1 ∧ complex.abs y≤1 ∧ complex.abs (complex.sub x y)≤ε
+
++ complex.disk_gap.one : complex.disk_gap complex.one complex.one 0
+  unfold complex.disk_gap;rw [complex.sub_self,complex.abs_zero,complex.abs_one_eq]
+  exact ⟨by norm_num,by norm_num,by norm_num⟩
+
++ complex.disk_gap.mul (x y u v : ℂ) (ε δ : ℝ)
+    (a : complex.disk_gap x y ε) (b : complex.disk_gap u v δ) :
+    complex.disk_gap (complex.mul x u) (complex.mul y v) (ε+δ)
+  have h := complex.product_gap x u y v 1 1 ε δ a.1 b.2.1 a.2.2 b.2.2
+  refine ⟨?_,?_,by linarith⟩
+  · rw [complex.abs_mul];nlinarith [a.1,b.1,complex.abs_nonneg x,complex.abs_nonneg u]
+  rw [complex.abs_mul];nlinarith [a.2.1,b.2.1,complex.abs_nonneg y,complex.abs_nonneg v]
+
++ complex.disk_gap.inv (x y : ℂ) (ε : ℝ) (a : 1≤complex.abs x) (b : 1≤complex.abs y)
+    (e : complex.abs (complex.sub x y)≤ε) :
+    complex.disk_gap (complex.inv x) (complex.inv y) ε
+  have z : ∀ t, 1≤complex.abs t → complex.mul (complex.inv t) t=complex.one ∧ complex.abs (complex.inv t)≤1
+    intro t h
+    have nz : t≠complex.zero := by intro eq;rw [eq,complex.abs_zero] at h;linarith
+    have v := complex.inv_mul_cancel t nz
+    have f : complex.abs (complex.inv t)*complex.abs t=1 := by rw [←complex.abs_mul,v,complex.abs_one_eq]
+    exact ⟨v,by nlinarith [complex.abs_nonneg (complex.inv t)]⟩
+  obtain ⟨u,p⟩ := z x a;obtain ⟨v,q⟩ := z y b
+  have eq : complex.sub (complex.inv x) (complex.inv y)=complex.mul (complex.mul (complex.inv x) (complex.inv y)) (complex.sub y x)
+    have h : complex.mul (complex.mul (complex.inv x) (complex.inv y)) (complex.sub y x)=complex.sub (complex.mul (complex.inv x) (complex.mul (complex.inv y) y)) (complex.mul (complex.inv y) (complex.mul (complex.inv x) x)) := by ring
+    rw [h,v,u,complex.mul_one,complex.mul_one]
+  refine ⟨p,q,?_⟩
+  have low : complex.abs (complex.mul (complex.inv x) (complex.inv y))≤1
+    rw [complex.abs_mul];nlinarith [complex.abs_nonneg (complex.inv x),complex.abs_nonneg (complex.inv y)]
+  rw [eq,complex.abs_mul,complex.abs_sub_comm y x]
+  nlinarith [complex.abs_nonneg (complex.sub x y)]
+
++ complex.inv_product (x y : ℂ) :
+    complex.inv (complex.mul x y)=complex.mul (complex.inv x) (complex.inv y)
+  by_cases a : x=complex.zero
+  · rw [a,complex.zero_mul,complex.inv_zero,complex.zero_mul]
+  by_cases b : y=complex.zero
+  · rw [b,complex.mul_zero,complex.inv_zero,complex.mul_zero]
+  exact complex.inv_mul x y a b
+
++ complex.disk_gap.prod (n : ℕ) (f g : ℕ → ℂ) (φ : ℂ → ℂ) (ε : ℝ)
+    (one : φ complex.one=complex.one) (mul : ∀ x y, φ (complex.mul x y)=complex.mul (φ x) (φ y)) :
+    (∀ k<n, complex.disk_gap (φ (f k)) (φ (g k)) ε) →
+    complex.disk_gap (φ (cprod_c n f)) (φ (cprod_c n g)) ((n : ℝ)*ε)
+  induction n with h k ih h
+  · rw [cprod_c.zero_eq,cprod_c.zero_eq,one,cast_zero.real,zero_mul.real]
+    exact complex.disk_gap.one
+  rw [succ_eq_add_one.nat] at h ⊢
+  rw [cprod_c.succ_eq,cprod_c.succ_eq,mul,mul,cast_add.real,cast_one.real]
+  have eq : ((k : ℝ)+1)*ε=(k : ℝ)*ε+ε := by ring
+  rw [eq]
+  exact complex.disk_gap.mul _ _ _ _ _ _ (ih (by intro t ht;exact h t (by omega))) (h k (by omega))
+
++ complex.disk_gap.pow (n : ℕ) (x y : ℂ) (ε : ℝ) (a : complex.disk_gap x y ε) :
+    complex.disk_gap (cpow_nat x n) (cpow_nat y n) ((n : ℝ)*ε)
+  induction n with k ih
+  · rw [cpow_nat.zero_eq,cpow_nat.zero_eq,cast_zero.real,zero_mul.real]
+    exact complex.disk_gap.one
+  rw [succ_eq_add_one.nat,cpow_nat.succ_eq,cpow_nat.succ_eq,cast_add.real,cast_one.real]
+  have eq : ((k : ℝ)+1)*ε=(k : ℝ)*ε+ε := by ring
+  rw [eq]
+  exact complex.disk_gap.mul _ _ _ _ _ _ ih a

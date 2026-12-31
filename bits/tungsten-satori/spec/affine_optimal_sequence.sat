@@ -1,4 +1,4 @@
-import modular.affine_optimal_sequence
+import rh.affine_optimal_sequence
 
 #axioms jz.coarse_system
 #axioms jz.sequence

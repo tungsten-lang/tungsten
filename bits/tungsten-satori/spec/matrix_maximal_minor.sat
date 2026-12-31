@@ -1,4 +1,4 @@
-import modular.matrix_maximal_minor
+import frames.matrix_maximal_minor
 
 #axioms cmat.max_minor.spec
 #axioms cmat.max_minor.mem

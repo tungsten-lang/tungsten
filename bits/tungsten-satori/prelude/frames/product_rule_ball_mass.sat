@@ -1,0 +1,51 @@
+-- Regions of a tensor product of finite quadrature rules.
+import frames.product_displacement_balls
+import number_theory.nf_approx
+
+-> amp.product_mass (f : ℕ) (F : ℕ → AmpRule α) (D : (ℕ → α) → Prop) : ℝ :=
+    amp.region (fg.pi_card (fun t => (F t).size) f) (amp.pi_nodes (fun t => (F t).size) (fun t => (F t).point) f) (amp.pi_weights (fun t => (F t).size) (fun t i => complex.re ((F t).weight i)) f) D
+
++ amp.product_mass.eq (f : ℕ) (F : ℕ → AmpRule α) :
+    amp.product_mass f F=amp.region (fg.pi_card (fun t => (F t).size) f) (amp.pi_nodes (fun t => (F t).size) (fun t => (F t).point) f) (amp.pi_weights (fun t => (F t).size) (fun t i => complex.re ((F t).weight i)) f)
+  funext D;unfold amp.product_mass;trivial
+
++ amp.product_mass.rectangle (f : ℕ) (F : ℕ → AmpRule α) (D : ℕ → α → Prop) :
+    amp.product_mass f F (fun z => ∀ t<f, D t (z t))=real_prod f (fun t => (F t).mass (D t))
+  rw [amp.product_mass.eq,amp.region.product]
+  apply real_prod.congr;intro t ht;rw [AmpRule.region]
+
++ AmpRule.positive.real_weights (F : AmpRule α) (D : α → Prop) (p : F.positive D) :
+    ∀ i<F.size, 0≤complex.re (F.weight i)
+  intro i hi;obtain ⟨a,b,c,e⟩ := p.2 i hi
+  rw [e,complex.of_real_re];linarith
+
++ amp.product_mass.homogeneous (f : ℕ) (F : ℕ → AmpRule α)
+    (C U : (ℕ → α) → Prop) (H V : ℕ → α → Prop) (E : ℕ → ℕ → α → α → Prop) (l : ℕ)
+    (ch : ∀ x, C x → ∀ t<f, H t (x t)) (uv : ∀ x, C x → U x → ∀ t<f, V t (x t))
+    (pos : ∀ t<f, (F t).positive (H t))
+    (loc : ∀ t<f, amp.homogeneous (H t) (V t) (E t) l (F t).mass) :
+    amp.homogeneous C U (fun i x y => ∀ t<f, E t i (x t) (y t)) l (amp.product_mass f F)
+  rw [amp.product_mass.eq]
+  apply amp.homogeneous.product f (fun t => (F t).size) (fun t => (F t).point) (fun t i => complex.re ((F t).weight i)) C U H V E l ch uv
+  · intro t ht;exact AmpRule.positive.real_weights (F t) _ (pos t ht)
+  intro t ht;rw [AmpRule.region];exact loc t ht
++ fgl.arch.rball.product (N : ℕ) (n : ℕ) (H : ℕ → ℕ → ℂ)
+    (reg : ∀ X, cmat.is_unitary n H X → cmat.det n X≠complex.zero)
+    (B W V : ℕ → (ℕ → ℕ → ℂ) → Prop) (M : ℕ → ℕ → ℝ)
+    (F : ℕ → ℕ → AmpRule (ℕ → ℕ → ℂ))
+    (fineM : ∀ j<euler_totient N, packing.fine (M j))
+    (loc : ∀ j<euler_totient N, packing.rescaled (cmat.is_unitary n H) (B j) (W j) (fun t => cmat.rball n (1/M j t)) (F j))
+    (R h : ℝ) (l : ℕ) (size : packing.radii.fit R h l)
+    (inside : ∀ j<euler_totient N, ∀ y z, cmat.is_unitary n H y → V j y → cmat.is_unitary n H z → cmat.rball n R y z → W j z) :
+    ∃ s : ℕ, ∀ t, s≤t → amp.homogeneous (fun x => ∀ i<euler_totient N, cmat.is_unitary n H (x i)) (fun y => ∀ j<euler_totient N, V j (y j)) (fun i => fgl.arch.rball N n (packing.radii R h i)) l (amp.product_mass (euler_totient N) (fun j => F j t))
+  have all : ∀ j<euler_totient N, ∃ r : ℕ, ∀ t, r≤t → amp.homogeneous (cmat.is_unitary n H) (V j) (fun i => cmat.rball n (packing.radii R h i)) l (F j t).mass
+    intro j hj;exact cmat.rball.homogeneous n H reg (B j) (W j) (V j) (M j) (fineM j hj) (F j) (loc j hj) R h l size (inside j hj)
+  obtain ⟨s,good⟩ := nfapx.eventually_all (euler_totient N) (fun j t => amp.homogeneous (cmat.is_unitary n H) (V j) (fun i => cmat.rball n (packing.radii R h i)) l (F j t).mass) all
+  refine ⟨s,?_⟩;intro t ht
+  have pos : ∀ j<euler_totient N, (F j t).positive (cmat.is_unitary n H)
+    intro j hj;have p := packing.rescaled.positive _ _ _ _ (F j) (loc j hj) t
+    exact ⟨p.1,fun i hi => ⟨(p.2 i hi).1.1,(p.2 i hi).2⟩⟩
+  have eq : (fun i => fgl.arch.rball N n (packing.radii R h i))=(fun i x y => ∀ j<euler_totient N, cmat.rball n (packing.radii R h i) (x j) (y j))
+    funext i;funext x;funext y;unfold fgl.arch.rball;trivial
+  rw [eq]
+  exact amp.product_mass.homogeneous (euler_totient N) (fun j => F j t) (fun x => ∀ i<euler_totient N, cmat.is_unitary n H (x i)) (fun y => ∀ j<euler_totient N, V j (y j)) (fun j => cmat.is_unitary n H) V (fun j i => cmat.rball n (packing.radii R h i)) l (by intro x a;exact a) (by intro x a b;exact b) pos (good t ht)

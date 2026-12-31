@@ -1,4 +1,4 @@
-import modular.period_hidden_increment
+import rh.period_hidden_increment
 
 #axioms ms.hidden.step
 #axioms ms.hidden.eq

@@ -1,4 +1,4 @@
-import modular.finite_frame_pairing_divisor
+import frames.finite_frame_pairing_divisor
 
 #axioms clmn.divide.det
 #axioms clmn.divide.regular

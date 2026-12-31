@@ -1,4 +1,4 @@
-import modular.finite_uniform_phase
+import frames.finite_uniform_phase
 
 #axioms cwct.uniform.one
 #axioms cwct.uniform.power

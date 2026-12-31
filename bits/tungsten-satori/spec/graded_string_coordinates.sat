@@ -1,4 +1,4 @@
-import modular.graded_string_coordinates
+import frames.graded_string_coordinates
 
 #axioms cuwa.early.initial
 #axioms cuwa.strip_head.row

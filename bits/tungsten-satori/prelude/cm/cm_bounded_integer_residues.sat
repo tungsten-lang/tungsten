@@ -1,0 +1,31 @@
+-- Rational congruence separates bounded algebraic integers.
+-- The exponent depends only on the degree of the field.
+import cm.cm_lattice_minimum
+
++ csbe.modulus.exists (R : ℝ) (pos : 1≤R) :
+    ∃ Q : ℕ, 1≤Q ∧ 4*R≤(Q:ℝ) ∧ (Q:ℝ)≤5*R
+  obtain ⟨m,large⟩ := exists_nat_gt.real (4*R)
+  obtain ⟨Q,hi,least⟩ := nat.exists_least_of (fun i : ℕ => 4*R<(i:ℝ)) m large
+  have q := (cast_pos.real Q).mp (by linarith)
+  have a := least (Q-1) (by omega)
+  rw [cast_sub.real Q 1 (by omega),cast_one.real] at a
+  exact ⟨Q,by omega,by linarith,by linarith⟩
+
++ csbe.ints.separate (d N n Q : ℕ) (F : ctp.field_ok d N) (q : 1≤Q)
+    (u v : ℕ → ℂ) (a : csbe.ints d N n u) (b : csbe.ints d N n v)
+    (R : ℝ) (size : 4*R≤(Q:ℝ)) (s : ∀ i<n, cscb.small d N R (u i)) (t : ∀ i<n, cscb.small d N R (v i))
+    (int : ∀ w, cfin_place w → ∀ i<n, w (csbe.dq Q u v i)≤1) :
+    ∀ i<n, u i=v i
+  have L := cm_field.ccm_lattice_basis d N F.prime F.d4 F.N1_pos F.not_dvd
+  have mem := csbe.dq.mem _ L.nf.1 n Q q u v (fun j hj => (a j hj).1) (fun j hj => (b j hj).1)
+  have sm := csbe.dq.small d N n Q F q u v R (1/2) s t (by linarith)
+  intro i hi; by_contra ne
+  have alg : cnf_int (cm_field d N) (csbe.dq Q u v i)
+    exact ⟨mem i hi,by intro p w pw; exact int w ⟨p,pw⟩ i hi⟩
+  have ge := ccm_norm.ge_one _ _ _ _ _ _ L _ alg (csbe.dq_ne Q q u v i ne)
+  have le := ccm_norm.uniform_le N (zmod.is_unit N) (cm_gal_aut d N) (csbe.dq Q u v i) (1/2) (sm i hi)
+  have pos : 1≤ccm_count N (zmod.is_unit N) := euler_totient.pos N F.N1_pos
+  have bad : (1:ℝ)≤1/2
+    apply pow_le_pow_cancel.real 1 _ (2*ccm_count N (zmod.is_unit N)) (by omega) (by norm_num)
+    rw [one_pow.real]; exact le_trans.real _ _ _ ge le
+  linarith

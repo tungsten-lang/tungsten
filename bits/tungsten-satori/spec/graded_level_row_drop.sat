@@ -1,4 +1,4 @@
-import modular.graded_level_row_drop
+import frames.graded_level_row_drop
 
 #axioms cmat.row_small.right
 #axioms cmat.row_small.det

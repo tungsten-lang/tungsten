@@ -1,4 +1,4 @@
-import modular.transport_diagonal_adjoint
+import cm.transport_diagonal_adjoint
 
 #axioms cmat.cross_gram.self_adjoint
 #axioms dsnear.int_diag.real

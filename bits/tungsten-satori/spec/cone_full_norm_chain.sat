@@ -1,4 +1,4 @@
-import modular.cone_full_norm_chain
+import rh.cone_full_norm_chain
 
 #axioms ux.factor
 #axioms ux.defect

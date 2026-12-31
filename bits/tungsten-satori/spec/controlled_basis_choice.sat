@@ -1,4 +1,4 @@
-import modular.controlled_basis_choice
+import frames.controlled_basis_choice
 
 #axioms bframe.size.low
 #axioms bframe.select.spec

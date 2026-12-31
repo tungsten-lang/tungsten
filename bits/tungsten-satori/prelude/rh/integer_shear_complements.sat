@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Realize an arbitrary complement and an arbitrary class
+-- of the other lattice. Split the difference of the two high
+-- parts as a sum of kernel vectors and use the actual histogram.
+import rh.integer_shear_common_part
+
++ ix.high.return (m d : ℕ) (hd : 0<d) (x y z : ℤ)
+    (h : bx.dv d (y-z)) (r : bx.dv m (y+(ix.high d x-ix.high d y)-z)) :
+    rd.mod m (ix.high d x) (ix.high d z)
+  obtain ⟨i,u⟩ := h;obtain ⟨j,v⟩ := r
+  have a := (cast_pos.int d).mpr hd
+  have e := div_mod_unique.int y (d:ℤ) (z/(d:ℤ)+i) (z%(d:ℤ))
+    (by linarith [div_add_mod.int z (d:ℤ)]) (mod_nonneg.int _ _ a) (mod_lt.int _ _ a)
+  unfold ix.high at v ⊢;rw [←e.2] at v;use j;linarith
+
++ ix.match (W : FiniteDraw GaussInt) (m n t l d : ℕ) (hd : 0<d)
+    (h : bx.combined m n t l d) (common : bx.common W m n t l) (i j : ℕ) :
+    ∃ k, k<W.size ∧ ix.extra W m t d i k ∧ ix.pair W l n 0 j k
+  obtain ⟨r,L,s,g,refineL⟩ := common
+  set u := ix.high d ((bx.line W t).run i)-ix.high d ((bx.line W t).run j) with eu
+  have z : bx.lat d n 0 u 0
+    obtain ⟨a,e⟩ := ix.high.dv d ((bx.line W t).run i)
+    obtain ⟨b,f⟩ := ix.high.dv d ((bx.line W t).run j)
+    exact ⟨⟨a-b,by linarith⟩,0,by ring⟩
+  obtain ⟨a,b,ma,lb⟩ := (h u 0).mp z
+  obtain ⟨k,hk,cell⟩ := ix.hit W r L g ((W.run j).re+u-a) ((W.run j).im-b)
+  obtain ⟨x,y⟩ := refineL _ _ cell
+  have r0 := (bx.lat.group l n 0).2 _ _ _ _ y lb
+  have r1 : ∀ x y u a : ℤ, x+u-a-y-(u-a)=x-y := by intro x y u a;ring
+  have r2 : ∀ x y b : ℤ, x-b-y-(0-b)=x-y := by intro x y b;ring
+  rw [r1,r2] at r0
+  refine ⟨k,hk,?_,r0⟩
+  have base := ix.base m n t l d h ((W.run j).re-(W.run k).re) ((W.run j).im-(W.run k).im)
+  obtain ⟨c,e⟩ := base.2.2 (base.2.1 r0)
+  obtain ⟨f,p⟩ := x.1;obtain ⟨v,w⟩ := ma.1
+  apply ix.high.return m d hd ((bx.line W t).run i) ((bx.line W t).run j) ((bx.line W t).run k)
+  · unfold bx.line;simp;use c;linarith
+  rw [←eu];unfold bx.line;simp;use f+v;linarith

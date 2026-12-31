@@ -1,4 +1,4 @@
-import modular.frobenius_midpoint
+import cm.frobenius_midpoint
 
 #axioms cmat.frob_adjoint
 #axioms cmat.frob_rotation

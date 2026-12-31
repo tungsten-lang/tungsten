@@ -1,4 +1,4 @@
-import modular.taylor_diagonal_iteration
+import rh.taylor_diagonal_iteration
 
 #axioms sz.iter
 #axioms sz.product

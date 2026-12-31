@@ -1,4 +1,4 @@
-import modular.class_block_intertwiners
+import frames.class_block_intertwiners
 
 #axioms cmat.class_blocks.commute
 #axioms cmat.class_blocks.twisted

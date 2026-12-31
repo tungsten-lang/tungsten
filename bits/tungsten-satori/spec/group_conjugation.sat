@@ -1,4 +1,4 @@
-import modular.group_conjugation
+import frames.group_conjugation
 
 #axioms cspa.inner.mem
 #axioms cspa.inner.mul

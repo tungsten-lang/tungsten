@@ -1,0 +1,33 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- OsculatingCurve.lean, degree_orbitHNFiltration_le.
+-- For an upper bound, the opposite inequality at zero
+-- suffices. Equality from a splitting is unnecessary here.
+import rh.scalar_strip_weights
+import rh.cone_split_inverse
+import rh.parabolic_orbit_test
+
++ yx.ends (K : ResidueCone α) (s : nf.space K) (up down v w : α)
+    (N d L R a b : ℝ) (pn : 0<N) (pd : 0<d)
+    (opp : (K.len (K.join up down))^2≤0)
+    (zero : a≤K.inner (K.scale d v) (K.scale N down))
+    (infty : b≤K.inner (K.scale d w) (K.scale N up))
+    (x : K.inner v up=L) (y : K.inner w up=R) :
+    a+b≤N*d*(R-L)
+  have t := ix.opposite K s up down v opp
+  have n : 0≤N := by linarith;have h : 0≤d := by linarith
+  rw [s.1.2.1 N n,s.1.1 _ down,s.1.2.1 d h,s.1.1 down v] at zero
+  rw [s.1.2.1 N n,s.1.1 _ up,s.1.2.1 d h,s.1.1 up w,y] at infty
+  rw [x] at t
+  linarith [mul_le_mul_of_nonneg_left.real _ _ _ t (mul_nonneg.real _ _ n h)]
+
++ yx.orbit (P : UnitPencil α δ) (v w up down : α) (z : δ) (d a b : ℝ)
+    (p u j : ℕ) (l : ℝ) (s : tx.space P.U) (pn : 0<P.N) (pd : 0<d)
+    (finite : P.X.finite z) (fibre : P.fibre z=P.U.scale d v)
+    (opp : (P.U.len (P.U.join up down))^2≤0) (degree : P.X.deg z≤a+b)
+    (zero : a≤P.U.inner (P.U.scale d v) (P.U.scale P.N down))
+    (infty : b≤P.U.inner (P.U.scale d w) (P.U.scale P.N up))
+    (x : P.U.inner v up=wx.band p u l j (fun t => t))
+    (y : P.U.inner w up=wx.band p u l (j+1) (fun t => t)) :
+    tx.orbit P v (wx.delta p u l j) z d
+  refine ⟨finite,pd,fibre,?_⟩;unfold wx.delta
+  linarith [yx.ends P.U s.1 up down v w _ _ _ _ a b pn pd opp zero infty x y]

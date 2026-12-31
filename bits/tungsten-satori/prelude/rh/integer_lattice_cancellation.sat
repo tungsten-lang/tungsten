@@ -1,0 +1,51 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Supermodularity for the sum of two sheared kernels.
+-- Both grids are proved here, including the coarser one.
+import rh.integer_shear_complements
+
++ ix.inter (W : FiniteDraw GaussInt) (m n t l : ℕ) (h : bx.common W m n t l) :
+    ix.flat W.size (ix.meet (ix.pair W m n t) (ix.pair W l n 0))
+  obtain ⟨r,L,s,f,w⟩ := h
+  have g := bx.lat.group m n t
+  have b := bx.lat.group l n 0
+  have u : bx.subgroup (fun x y => bx.lat m n t x y ∧ bx.lat l n 0 x y)
+    refine ⟨⟨g.1,b.1⟩,?_⟩
+    intro x y z a c d;exact ⟨g.2 _ _ _ _ c.1 d.1,b.2 _ _ _ _ c.2 d.2⟩
+  exact ix.lattice.flat W r L _ s f u w
+
++ ix.exchange (W : FiniteDraw GaussInt) (m n t l d : ℕ) (hd : 0<d)
+    (h : bx.combined m n t l d) (common : bx.common W m n t l) :
+    ix.grid W.size (ix.extra W m t d) (ix.pair W l n 0) ∧
+    ix.grid W.size (ix.pair W d n 0) (ix.extra W m t d) ∧ ix.finer (ix.pair W l n 0) (ix.pair W d n 0)
+  have le : ix.finer (ix.pair W l n 0) (ix.pair W d n 0)
+    intro i j e;exact (ix.base m n t l d h _ _).2.1 e
+  have same : ix.meet (ix.pair W m n t) (ix.pair W l n 0)=ix.meet (ix.extra W m t d) (ix.pair W l n 0)
+    rw [ix.peel W m n t l d hd h]
+    funext i;funext j
+    have e : ix.meet (ix.meet (ix.pair W d n 0) (ix.extra W m t d)) (ix.pair W l n 0) i j ↔
+        ix.meet (ix.extra W m t d) (ix.pair W l n 0) i j
+      constructor
+      · intro k;exact ⟨k.1.2,k.2⟩
+      intro k;exact ⟨⟨le i j k.2,k.1⟩,k.2⟩
+    rw [e]
+  have a := ix.inter W m n t l common
+  rw [same] at a
+  have b : ix.flat W.size (ix.pair W m n t)
+    obtain ⟨r,L,s,f,w⟩ := common
+    exact ix.lattice.flat W r L _ s f (bx.lat.group m n t) (by intro x y e;exact (w x y e).1)
+  rw [ix.peel W m n t l d hd h] at b
+  have give := ix.match W m n t l d hd h common
+  have c := ix.extra.rel W m t d
+  refine ⟨⟨c,ix.lattice.rel W _ (bx.lat.group l n 0),a,?_⟩,⟨ix.lattice.rel W _ (bx.lat.group d n 0),c,b,?_⟩,le⟩
+  · intro i hi j hj;exact give i j
+  intro i hi j hj;obtain ⟨k,l0,x,y⟩ := give j i
+  exact ⟨k,l0,le i k y,x⟩
+
++ ix.rules (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β)
+    (A : α → β) (O : β → Prop) (f : ix.frame D Z p K A O) : bx.rules Z K A O
+  constructor
+  · intro W m n t pm pn h;exact ix.pair.sum D Z p K A O f W m n t h
+  intro W m n t l pm pn pl common d hd h
+  obtain ⟨g,b,le⟩ := ix.exchange W m n t l d hd h common
+  have v := ix.cut D Z p K A O f W.size _ _ _ g b le
+  rw [←ix.peel W m n t l d hd h] at v;exact v

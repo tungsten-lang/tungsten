@@ -1,0 +1,34 @@
+-- On the rotated graph the two positive forms agree. Their
+-- average is the restriction of the positive metric on both copies.
+import cm.graded_link_metric
+import cm.rational_matrix_chart
+import cm.graded_basis_transport
+import algebra.projection_denominator
+
+-> cuwa.link_metric (b : ℕ) (c : ℂ) (x y p q : ℕ → ℂ) : ℂ :=
+  complex.mul (complex.of_real (1/2)) (complex.add (cuwa.middle_pair b c x p) (cuwa.middle_pair b c y q))
+
++ cuwa.turn.metric (b : ℕ) (c : ℂ) (x y p q : ℕ → ℂ) :
+    cuwa.link_metric b c (cuwa.turn b x y) (cuwa.turn b y x) (cuwa.turn b p q) (cuwa.turn b q p)=
+    cuwa.link_metric b c x y p q
+  unfold cuwa.link_metric; rw [cuwa.turn.pair,cuwa.turn.pair]; unfold cuwa.middle_pair; ring
+
++ cuwa.link_metric.graph (b : ℕ) (c : ℂ) (U : ℕ → ℕ → ℂ)
+    (u : cmat.is_unitary (b+1) (cuwa.middle_metric b c) U) (x y : ℕ → ℂ) :
+    cuwa.link_metric b c x (cmat.apply (b+1) U x) y (cmat.apply (b+1) U y)=cuwa.middle_pair b c x y
+  have eq := unitary.preserves_pairing (b+1) (cuwa.middle_metric b c) U x y u
+  rw [cuwa.middle_metric.pair,cuwa.middle_metric.pair] at eq
+  unfold cuwa.link_metric; rw [eq,cuwa.half_double]
+
+-> cuwa.chart_gram (b : ℕ) (c : ℂ) (U V W : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  let x := cmat.col V i in let y := cmat.col W j in
+  let I := cmat.inv (b+1) U in
+  cuwa.link_metric b c x (cmat.apply (b+1) I x) y (cmat.apply (b+1) I y)
+
++ cuwa.chart_gram.eq (E : ℂ → Prop) (f : csubfield E) (b : ℕ) (c : ℂ) (U V W : ℕ → ℕ → ℂ)
+    (u : fgl.isometry E (b+1) (cuwa.middle_metric b c) U) :
+    cuwa.chart_gram b c U V W=cmat.cross_gram (b+1) (cuwa.middle_metric b c) V W
+  have inv := fgl.isometry.inv E f (b+1) _ U u
+  funext i; funext j; unfold cuwa.chart_gram
+  rw [cuwa.link_metric.graph b c _ inv.2,←cuwa.middle_metric.pair,cmat.pairing.column]
+  unfold cmat.cross_gram cmat.frame_dual cmat.apply cmat.col cmat.mul; trivial

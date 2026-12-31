@@ -1,4 +1,4 @@
-import modular.window_stack_log_mass
+import rh.window_stack_log_mass
 
 #axioms ladder.interval.log_mass
 #axioms ladder.start.low

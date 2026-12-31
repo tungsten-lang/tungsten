@@ -1,4 +1,4 @@
-import modular.parabolic_relevel_system
+import rh.parabolic_relevel_system
 
 #axioms bz.prepare
 #axioms bz.collect

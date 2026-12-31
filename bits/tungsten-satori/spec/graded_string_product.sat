@@ -1,4 +1,4 @@
-import modular.graded_string_product
+import cm.graded_string_product
 
 #axioms cuwa.string_block.column
 #axioms cuwa.string_block.product

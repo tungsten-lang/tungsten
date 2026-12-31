@@ -1,4 +1,4 @@
-import modular.cm_lattice_width_product
+import cm.cm_lattice_width_product
 
 #axioms nfmk.jprod.congr
 #axioms nfmk.jprod.pos

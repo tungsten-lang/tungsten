@@ -1,4 +1,4 @@
-import modular.cm_string_grid
+import cm.cm_string_grid
 
 #axioms ctp.round.double
 #axioms cuwa.band.size

@@ -1,0 +1,25 @@
+-- The row witness changes by the inverse shift. The marked primal columns stay fixed.
+import frames.hua_primal_readings
+import cm.graded_fixed_frame_shape
+import cm.compact_matrix_approximation
+
++ cuwa.sample_box.shift (n b k : ℕ) (room : b+k<n) (R : ℝ)
+    (W Y Z S : ℕ → ℕ → ℂ) (y : cmat.det n Y≠complex.zero) (z : cmat.det n Z≠complex.zero)
+    (reg : cmat.det n S≠complex.zero) (fix : cuwa.fixes_frame n b k S)
+    (act : cmat.eq_on n (cmat.mul n S Y) Z) (box : cuwa.sample_box n b (k+1) W R Y) :
+    cuwa.sample_box n b (k+1) W R Z
+  obtain ⟨c,U,tri,r⟩ := box
+  refine ⟨(cuwa.boxed_columns.shift n b k room R W Y Z S y z fix act).mp c,cmat.mul n U (cmat.inv n S),?_,?_⟩
+  · intro i hi j hj le
+    have col : ∀ t<n, cmat.inv n S t (b+j)=cmat.id t (b+j)
+      intro t ht;exact cuwa.fixes_frame.inverse n b k room S reg fix t ht j hj
+    rw [cmat.mul_congr_right n U (cmat.inv n S) cmat.id (b+i) (b+j) col,cmat.mul_id_right n U (b+i) (b+j) (by omega),tri i hi j hj le]
+  have e : cmat.eq_on n (cmat.mul n (cmat.mul n U (cmat.inv n S)) Z) (cmat.mul n U Y)
+    have id : cmat.eq_on n (cmat.mul n (cmat.mul n U (cmat.inv n S)) S) U
+      intro i hi j hj;exact cmat.cancel_right_entries n U (cmat.inv n S) S (cmat.inv_mul_eq_id n S reg) i j hj
+    have a := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (cmat.mul n U (cmat.inv n S))) act
+    have b0 := cmat.mul_eq_on n _ _ _ _ id (cmat.eq_on_refl n Y)
+    intro i hi j hj;rw [←a i hi j hj,←cmat.mul_assoc,b0 i hi j hj]
+  have f := cmat.mul_eq_on n _ _ _ _ e (cmat.eq_on_refl n (cmat.inv n W))
+  intro i hi;apply cmat.column_ball.congr n _ _ (b+i) R (r i hi)
+  intro j hj;unfold cmat.adj;rw [f (b+i) (by omega) j hj]

@@ -1,0 +1,25 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Pair a weighted step filtration with a single bundle
+-- by reading the ranks of its intersections. A repeated
+-- pullback gives precisely the pairing in the dual test.
+import rh.affine_step_readings
+
+-> jz.inner (E : SectionFamily τ η) (W : WeightedSteps τ) (x : τ) : ℝ :=
+  W.t*E.rank x+(∑ i<W.n, W.b i*E.rank (E.cap x (W.A i)))
+
++ jz.repeated (f : ℕ → ℝ) (q : ℕ) (h : 0<q) (n : ℕ) :
+    (∑ i<n*q, f (i/q))=(q:ℝ)*(∑ j<n, f j)
+  rw [cz.blocks,←sum_const_mul.real]
+  apply sum_below.congr;intro j t
+  apply sum_below.eq_const.real;intro i l
+  rw [jz.index q h j i l]
+
++ jz.pair (P : JetGeometry σ η) (E : SectionFamily τ η) (S : SectionRanks τ)
+    (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (n : ℕ) (a : τ → ℕ → ℝ)
+    (q : ℕ) (h : 0<q) (A : ℕ → τ) :
+    jz.inner E (jz.stage P E S.N (cz.mass S-(S.N:ℝ)) A q)=
+      cz.pulled S (ez.build P E H L n a) q (hz.pull P E q) A
+  funext x
+  have l := jz.repeated (fun i => E.rank (E.cap x (hz.pull P E q (A i)))) q h S.N
+  simp [jz.inner,jz.stage,jz.refine,cz.pulled,ez.build]
+  rw [l,sum_sub.real,sum_const.real];ring

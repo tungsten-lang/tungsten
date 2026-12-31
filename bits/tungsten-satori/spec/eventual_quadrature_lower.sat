@@ -1,4 +1,4 @@
-import modular.eventual_quadrature_lower
+import frames.eventual_quadrature_lower
 
 #axioms ltest.mean.lower_eventual
 #axioms packing.windowed.sum_bound

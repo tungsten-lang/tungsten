@@ -1,4 +1,4 @@
-import modular.invariant_pair_restriction
+import frames.invariant_pair_restriction
 
 #axioms amp.bare.restrict
 #axioms amp.bare.restrict_change

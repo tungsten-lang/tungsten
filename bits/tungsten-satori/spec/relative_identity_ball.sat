@@ -1,4 +1,4 @@
-import modular.relative_identity_ball
+import frames.relative_identity_ball
 
 #axioms cmat.radius.relative_ball
 #axioms fgl.arch.ball.relative

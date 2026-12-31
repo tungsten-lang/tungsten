@@ -1,4 +1,4 @@
-import modular.based_highest_coefficient
+import frames.based_highest_coefficient
 
 #axioms cmat.metric_basis.coeff
 #axioms schur.based.coeff

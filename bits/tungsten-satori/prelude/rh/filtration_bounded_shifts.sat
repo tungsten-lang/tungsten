@@ -1,0 +1,21 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A shift by h changes the support bound by at most |h|.
+import rh.filtration_capped_ceiling
+
++ bz.shifted (C : SectionChart α σ) (K : ResidueCone α) (h : bz.base C K)
+    (x : α) (b d : ℝ) (a : bz.bound C.J C.H x b) (p : 0≤d) :
+    bz.bound C.J C.H (C.S d x) (b+d)
+  intro t v;have j := h.1.2.2.1 d x t v
+  constructor
+  · intro k;exact j.mpr ((a (t-d) v).1 (by linarith))
+  intro k q;exact (a (t-d) v).2 (by linarith) (j.mp q)
+
++ bz.tail (c : ℝ) (R : ℕ) (p : 0<c) (t : ℝ) (s : t≤ -((R:ℝ)/c)) :
+    az.cut c t≤ -((R:ℝ)/c)
+  have e : ((0:ℕ):ℝ)-(R:ℝ)= -(R:ℝ) := by rw [cast_zero.real];ring
+  have a : (((0:ℕ):ℝ)-(R:ℝ))/c= -((R:ℝ)/c)
+    rw [e];field_simp <;> linarith
+  have w := bz.fixed c p 0 R
+  rw [a] at w
+  have f := az.rounding c (1/c) p (by linarith [bz.rescale c 1 p])
+  have l := f.1 t _ s;rw [w] at l;exact l

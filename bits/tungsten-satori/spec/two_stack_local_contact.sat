@@ -1,4 +1,4 @@
-import modular.two_stack_local_contact
+import rh.two_stack_local_contact
 
 #axioms gi.strip.contact
 #axioms gi.strip.both

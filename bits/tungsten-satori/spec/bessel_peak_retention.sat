@@ -1,4 +1,4 @@
-import modular.bessel_peak_retention
+import frames.bessel_peak_retention
 
 #axioms bframe.window.loss_budget
 #axioms bframe.window.retain

@@ -1,0 +1,30 @@
+-- Removing a fixed regular left factor costs only its inverse norm.
+import cm.unitary_commutator_estimate
+import frames.matrix_frame_transport
+import cm.bessel_frame_group
+import cm.basis_radius_control
+
++ cmat.radius.solve (n : ℕ) (H Z X : Mat n n) (reg : cmat.det n H≠complex.zero)
+    (eq : cmat.eq_on n (cmat.mul n H Z) X) :
+    cmat.radius n Z≤cmat.radius n (cmat.inv n H)*cmat.radius n X
+  have e : cmat.eq_on n (cmat.mul n (cmat.inv n H) X) Z
+    intro i hi j hj
+    have d : ∀ k<n, X k j=cmat.mul n H Z k j := by intro k hk;exact (eq k hk j hj).symm
+    rw [cmat.mul_congr_right n (cmat.inv n H) _ _ i j d]
+    exact cmat.solve_left_entry n (cmat.inv n H) H Z (cmat.inv_mul_eq_id n H reg) i j hi
+  rw [←cmat.radius.congr n _ _ e];exact cmat.radius.mul n _ _
+
++ cmat.radius.from_inverse (n : ℕ) (H Z : Mat n n) (reg : cmat.det n H≠complex.zero)
+    (z : cmat.det n Z≠complex.zero) (u : cmat.is_unitary n H Z) :
+    cmat.radius n Z≤cmat.radius n (cmat.inv n Z)*bframe.distortion n H
+  have v := unitary.inverse_mem n H Z z u
+  have eq : cmat.eq_on n (cmat.mul n H Z) (cmat.mul n (cmat.adj (cmat.inv n Z)) H)
+    intro i hi j hj
+    have y := cmat.mul_congr_left n _ _ Z i j (v i hi)
+    rw [←y]
+    exact cmat.cancel_right_entries n (cmat.mul n (cmat.adj (cmat.inv n Z)) H) (cmat.inv n Z) Z (cmat.inv_mul_eq_id n Z z) i j hj
+  have h := cmat.radius.solve n H Z _ reg eq
+  have p := cmat.radius.mul n (cmat.adj (cmat.inv n Z)) H
+  rw [cmat.radius.adj] at p
+  unfold bframe.distortion
+  linarith [mul_le_mul_of_nonneg_left.real _ _ _ p (cmat.radius.nn n (cmat.inv n H))]

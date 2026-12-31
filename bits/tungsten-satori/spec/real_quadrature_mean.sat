@@ -1,4 +1,4 @@
-import modular.real_quadrature_mean
+import frames.real_quadrature_mean
 
 #axioms packing.integral.scale
 #axioms packing.integral.split

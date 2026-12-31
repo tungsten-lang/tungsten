@@ -1,0 +1,41 @@
+-- The same label bound controls every shifted interpolation node.
+import cm.bessel_graph_model
+import cm.discrete_weight_bounds
+import frames.signed_column_bound
+
+-> bframe.nodes (d k a : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (j : ℕ) : ℤ :=
+  dsnear.lowest_k_type (d+(2*k+2)) s l (d+j)-(a : ℤ)
+
++ bframe.labels.nodes (d k a : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (B β : ℝ) (gap : ℕ)
+    (lab : bframe.labels d k a s l B β gap) :
+    ∀ i<2*k+2, |(bframe.nodes d k a s l i : ℝ)|≤3*β
+  obtain ⟨L,n,u,h,t⟩ := lab.2.2.2
+  intro i hi
+  have b := dsnear.labels.lowest (d+(2*k+2)) L s l h (d+i) (by omega)
+  have q := (cast_le.real a L).mpr (by omega)
+  have v := cast_nonneg.real a
+  unfold bframe.nodes; rw [int_cast_sub.real,abs_le.real]
+  rw [abs_le.real] at b
+  have c := b.1; have e := b.2; constructor <;> linarith
+
++ bframe.labels.columns (d k a : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (B β : ℝ) (gap : ℕ)
+    (lab : bframe.labels d k a s l B β gap) (M : ℝ) (b : 1≤M) (big : 3*β≤M) :
+    let t := bframe.nodes d k a s l in
+    ∃ c : ℕ → ℝ, (∀ i<2*k+3, 1≤c i) ∧ bframe.moments k (bframe.columns t c) ∧
+      ∀ i<2*k+2, ∀ j<2*k+2, complex.abs (bframe.columns t c i j)≤M^(2*k+2)
+  have e := lab.2.1
+  have anti : ∀ i<2*k+2, ∀ j<2*k+2, i<j → bframe.nodes d k a s l j<bframe.nodes d k a s l i
+    intro i hi j hj h
+    have u := e.2.2.2.1 i hi j hj h
+    unfold bframe.nodes; omega
+  have neg : bframe.nodes d k a s l 0<0
+    have u := (e.2.2.2.2 0 (by omega)).2
+    have r : dsnear.lowest_k_type (d+(2*k+2)) s l (d+0)<0
+      by_contra no
+      have w := int_cast_nonneg.real (dsnear.lowest_k_type (d+(2*k+2)) s l (d+0)) (by omega)
+      linarith [lab.1]
+    unfold bframe.nodes; omega
+  obtain ⟨c,lo,g⟩ := bframe.columns.exists k (bframe.nodes d k a s l) anti neg
+  have bound : ∀ i<2*k+2, |(bframe.nodes d k a s l i : ℝ)|≤M
+    intro i hi; exact le_trans.real _ _ _ (bframe.labels.nodes d k a s l B β gap lab i hi) big
+  exact ⟨c,lo,g,bframe.columns.bound k _ c M b bound lo g⟩

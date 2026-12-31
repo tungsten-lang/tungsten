@@ -1,4 +1,4 @@
-import modular.affine_generated_flags
+import rh.affine_generated_flags
 
 #axioms ez.monotone
 #axioms ez.spans

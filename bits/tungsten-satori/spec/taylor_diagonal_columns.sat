@@ -1,4 +1,4 @@
-import modular.taylor_diagonal_columns
+import rh.taylor_diagonal_columns
 
 #axioms sz.slide
 #axioms sz.move

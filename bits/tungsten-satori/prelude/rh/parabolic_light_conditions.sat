@@ -1,0 +1,49 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A mark has index 0 at infinity and index s+1 at s.
+-- Separate the local score from the degree of a chosen pencil.
+import rh.integer_pencil_gap
+
+structure LiftPencil α :=
+  (score : ℕ → α → ℝ)
+  (cost : α → ℝ)
+  (term : ℕ → α → ℝ)
+  (degree : ℝ)
+
+-> pl.listed (p q j : ℕ) : Prop := j=0 ∨ ∃ s, j=s+1 ∧ (s≤p ∨ s=q^3)
+-> pl.light (D : GaussianDigits α) (P : LiftPencil α) (p q : ℕ) (δ R : ℝ) (j : ℕ) (y : α) (b : ℝ) : Prop :=
+  pl.listed p q j ∧ bp.len D y≤R ∧ b+P.cost y≤P.score j y+δ
+
+-> pl.budget (p q : ℕ) (a η M δ R : ℝ) : Prop :=
+  0≤η ∧ 0≤M ∧ ∃ d B : ℝ, 0≤d ∧ 0≤B ∧ 3≤d^2*(q:ℝ) ∧ 7*log (q:ℝ)≤B^2 ∧
+    (p:ℝ)*a*(η+M*d)≤δ ∧ (p:ℝ)*a*B≤R
+
+-> pl.regular (D : GaussianDigits α) (Z : IntegerDigits α) (P : LiftPencil α) (M : ℝ) : Prop :=
+  (∀ j x y, P.score j x≤P.score j y+M*D.space.dist x y) ∧
+  ∀ V m, 0<m → rd.uniform V m → ∀ u : ℝ, 0≤u → P.cost (D.scale u (rd.info Z V m))=0
+
++ pl.error (p q : ℕ) (a η M δ R x y u : ℝ) (hq : 0<q)
+    (law : pl.budget p q a η M δ R) (hx : x^2*(q:ℝ)≤3) (hy : y^2≤7*log (q:ℝ))
+    (l : 0≤u) (r : u≤(p:ℝ)*a) : u*η+M*(u*x)≤δ ∧ u*y≤R
+  obtain ⟨n,m,d,B,pd,pb,t,k,z,w⟩ := law
+  have h : x≤d
+    have g : x^2≤d^2 := by nlinarith [(cast_pos.real _).mpr hq]
+    nlinarith
+  have v : y≤B := by nlinarith
+  have f : η+M*x≤η+M*d := by nlinarith
+  have e := mul_le_mul_of_nonneg_left.real _ _ u f l
+  have y0 := mul_le_mul_of_nonneg_right.real _ _ (η+M*d) r (by nlinarith)
+  exact ⟨by linarith,by nlinarith⟩
+
++ pl.shift (D : GaussianDigits α) (Z : IntegerDigits α) (P : LiftPencil α)
+    (p q : ℕ) (a η M δ R : ℝ) (reg : pl.regular D Z P M) (metric : bp.radial D) (info : gi.information D)
+    (hq : 0<q) (price : pl.budget p q a η M δ R) (j : ℕ) (list : pl.listed p q j)
+    (V : FiniteDraw ℤ) (m : ℕ) (u b : ℝ) (l : 0≤u) (r : u≤(p:ℝ)*a) (flat : rd.tight V q m)
+    (small : (D.space.dist (rd.raw Z V) (rd.info Z V m))^2*(q:ℝ)≤3 ∧ (bp.len D (rd.info Z V m))^2≤7*log (q:ℝ))
+    (raw : b≤P.score j (D.scale u (rd.raw Z V))+u*η) :
+    pl.light D P p q δ R j (D.scale u (rd.info Z V m)) b
+  have h := reg.1 j (D.scale u (rd.raw Z V)) (D.scale u (rd.info Z V m))
+  rw [metric.2.2.2.2.1 u l] at h
+  obtain ⟨cost,norm⟩ := pl.error p q a η M δ R _ _ u hq price small.1 small.2 l r
+  refine ⟨list,?_,?_⟩
+  · unfold bp.len;rw [(info.1 u (rd.info Z V m) l).1];exact norm
+  rw [reg.2 V m flat.1 flat.2.2.1 u l];linarith

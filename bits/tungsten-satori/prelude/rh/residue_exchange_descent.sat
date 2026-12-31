@@ -1,0 +1,64 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- From the two directions of exchange to preservation. The defect
+-- on later copies may vary. The initial copy detects each defect.
+import rh.residue_opposite_bounds
+
+-- A reference point b need only have the expected squared norm
+-- and sufficient contact with x and y. It need not equal x+y.
+-> rc.balance (D : GaussianDigits α) (x y b : α) (L : ℝ) : Prop :=
+  (bp.len D x)^2+(bp.len D y)^2+2*L≤(bp.len D b)^2 ∧
+  (bp.len D b)^2≤D.inner x b+D.inner y b
+
++ rc.test (D : GaussianDigits α) (p : ℕ) (K : ResidueCone β) (A : α → β)
+    (fr : bp.frame D p) (r : rc.local D p K A) (x y b : α) (L : ℝ) (z : β)
+    (h : rc.balance D x y b L) (center : K.inner (A b) z≤0) :
+    2*(K.inner z (A x)+K.inner z (A y))≤2*(K.len z)^2+(rc.pull K A x y-L)
+  obtain ⟨k,kc,a,red⟩ := r
+  have q := rc.young K k kc (K.join (A x) (A y)) (A b) z
+  rw [k.2.2.1,kc.2.1,a.1 x,a.1 y,a.1 b] at q
+  have l := bp.red_ge D p _ fr.2.1 fr.2.2.2.2 red x b
+  have t := bp.red_ge D p _ fr.2.1 fr.2.2.2.2 red y b
+  unfold rc.pull at l t ⊢
+  rw [k.1 z (A x),k.1 z (A y)];linarith [h.1,h.2,kc.2.2 (A x) (A y) z,kc.2.2 (A x) (A y) (A b)]
+
++ rc.copies (D : GaussianDigits α) (p : ℕ) (K : ResidueCone β) (A : α → β)
+    (fr : bp.frame D p) (r : rc.local D p K A) (x y T : ℕ → α) (L : ℕ → ℝ)
+    (bal : ∀ i, rc.balance D (x i) (y i) (T i) (L i))
+    (M : ℝ) (bound : ∀ i, (bp.len D (x i))^2≤M)
+    (center : ∀ n z, rc.envelope K (fun i => A (x i)) n z →
+      K.inner (A (T (n+1))) z≤0)
+    (first : ∀ n, (rc.pull K A (x 0) (y 0)-L 0)≤rc.pull K A (x 0) (y (n+1)) ∧
+      0≤rc.pull K A (x 0) (x (n+1)))
+    (next : ∀ n i, i≤n → rc.pull K A (x (n+1)) (y (n+1))-L (n+1)≤rc.pull K A (x i) (y (n+1))) :
+    rc.pull K A (x 0) (y 0)≤L 0
+  have k := r.1;have c := r.2.1
+  have b : ∀ i, (K.len (A (x i)))^2≤M
+    intro i;rw [r.2.2.1.1];exact bound i
+  set d := (rc.pull K A (x 0) (y 0)-L 0) with ed
+  have all : ∀ t : ℝ, 0≤t → 2*t*d≤2*t^2*(K.len (A (x 0)))^2
+    intro t ht
+    have l : 2*t*d-2*t^2*(K.len (A (x 0)))^2≤0
+      apply rc.no_drop K k c (fun i => A (x i)) M _ b
+      intro n z hz
+      have u := center n (A (x 0)) (by intro b a h;exact h 0 (by omega))
+      have scaled : K.inner (A (T (n+1))) (K.scale t (A (x 0)))≤0
+        rw [k.2.1 t ht];nlinarith
+      have w := rc.test D p K A fr r _ _ _ _ (K.scale t (A (x 0))) (bal (n+1)) scaled
+      rw [rc.norm_scaled K k c _ t ht,k.1 (K.scale t (A (x 0))) (A (x (n+1))),
+        k.1 (K.scale t (A (x 0))) (A (y (n+1))),k.2.1 t ht,k.2.1 t ht,
+        k.1 (A (x (n+1))) (A (x 0)),k.1 (A (y (n+1))) (A (x 0))] at w
+      have g := hz (A (y (n+1))) _ (next n)
+      have q := rc.test D p K A fr r _ _ _ _ z (bal (n+1)) (center n z hz)
+      have f := first n;unfold rc.pull at f
+      unfold rc.pull at w q
+      linarith [mul_le_mul_of_nonneg_left.real _ _ t f.1 ht,mul_nonneg.real _ _ ht f.2]
+    linarith
+  by_contra bad
+  have pos : 0<d := by rw [ed];linarith
+  set B := (K.len (A (x 0)))^2 with eB
+  have pB : 0<B+1 := by rw [eB];nlinarith
+  set t := d/(B+1) with et
+  have pt : 0<t := by rw [et];exact div_pos.real _ _ pos pB
+  have e : t*(B+1)=d := by rw [et];field_simp <;> linarith
+  have q : t*(t*(B+1))=t*d := by rw [e]
+  linarith [all t (by linarith),mul_pos.real _ _ pt pt]

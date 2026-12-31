@@ -1,4 +1,4 @@
-import modular.finite_relative_compact
+import cm.finite_relative_compact
 
 #axioms cwfc.normalized.compact
 #axioms cwfc.relative.compact

@@ -1,4 +1,4 @@
-import modular.basis_zoom_budget
+import frames.basis_zoom_budget
 
 #axioms fcoord.zoom.scale
 #axioms bframe.select.zoom

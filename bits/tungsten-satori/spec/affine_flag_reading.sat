@@ -1,4 +1,4 @@
-import modular.affine_flag_reading
+import rh.affine_flag_reading
 
 #axioms mz.all
 #axioms mz.readout

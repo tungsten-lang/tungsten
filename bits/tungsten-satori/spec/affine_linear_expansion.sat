@@ -1,4 +1,4 @@
-import modular.affine_linear_expansion
+import rh.affine_linear_expansion
 
 #axioms ez.shift
 #axioms ez.commute

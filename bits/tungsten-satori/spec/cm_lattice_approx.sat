@@ -1,4 +1,4 @@
-import modular.cm_lattice_approx
+import cm.cm_lattice_approx
 #axioms cm_approx.clear
 #axioms cm_approx.coefficients
 #axioms cm_approx.one

@@ -1,4 +1,4 @@
-import modular.graded_lift_relation
+import cm.graded_lift_relation
 
 #axioms cuwa.lift.vanish
 #axioms cuwa.lift.relation

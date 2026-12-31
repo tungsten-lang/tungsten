@@ -1,4 +1,4 @@
-import modular.ladder_scale_choice
+import rh.ladder_scale_choice
 
 #axioms ladder.step
 #axioms ladder.cover

@@ -1,4 +1,4 @@
-import modular.graded_box_vector_count
+import frames.graded_box_vector_count
 
 #axioms cuwa.box_count.prove
 #axioms cuwa.box_count.absorb

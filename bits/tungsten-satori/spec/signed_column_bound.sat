@@ -1,4 +1,4 @@
-import modular.signed_column_bound
+import frames.signed_column_bound
 
 #axioms moment.product.bound
 #axioms bframe.columns.bound

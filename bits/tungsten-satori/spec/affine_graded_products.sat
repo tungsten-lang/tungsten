@@ -1,4 +1,4 @@
-import modular.affine_graded_products
+import rh.affine_graded_products
 
 #axioms rz.piece
 #axioms rz.combine

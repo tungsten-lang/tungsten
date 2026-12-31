@@ -1,0 +1,52 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The upper period reads the other label when p is 3 mod 4.
+-- The endpoint p*a belongs only to the lower period.
+import rh.gaussian_strip_from_profile
+
+-> fm.times (t : ℝ) (b : ℕ → ℕ → ℝ → ℝ) (j k : ℕ) (x : ℝ) : ℝ := t*b j k x
+
++ fm.flip (p k τ : ℕ) (l : k<2) (t : τ<2) : gi.step p k=τ ↔ k=gi.step p τ
+  constructor
+  · intro h;rw [←h,gi.step.twice p k l]
+  intro h;rw [h,gi.step.twice p τ t]
+
++ fm.part.pull (p : ℕ) (a : ℝ) (hp : 1<p) (pa : 0<a)
+    (b : ℕ → ℕ → ℝ → ℝ) (j k : ℕ) (x : ℝ) :
+    fm.part p a (sx.profile (sx.width p) b) j k x=
+      (if k<2 ∧ a<x ∧ x≤(p:ℝ)*a then b j k (x/a) else 0)
+  unfold fm.part;by_cases e : k<2 ∧ a<x ∧ x≤(p:ℝ)*a
+  · simp only [if_pos e]
+    have l : 1<x/a := (lt_div_iff.real 1 x a pa).mpr (by linarith [e.2.1])
+    have u : x/a≤(p:ℝ) := (div_le_iff.real x (p:ℝ) a pa).mpr e.2.2
+    have r : sx.region k (lm.read p (x/a)) := ⟨e.1,lm.range p hp _ l u⟩
+    unfold sx.profile sx.pull;rw [if_pos r,lm.inverse p hp]
+  simp only [if_neg e]
+
++ fm.embed (p τ : ℕ) (a t : ℝ) (hp : 1<p) (big : 10≤(p:ℝ)) (pa : 0<a) (ht : τ<2)
+    (w : ℕ → ℝ → ℝ) :
+    fm.part p a (sx.profile (sx.width p) (pw.embed τ t w))=fm.times t (fm.single τ (stair.weight a w))
+  funext j;funext k;funext x
+  rw [fm.part.pull p a hp pa];unfold pw.embed pw.atom fm.times fm.single
+  rw [fm.strip.scale a w pa j x]
+  by_cases l : k=τ
+  · rw [if_pos l]
+    by_cases z : 1<x/a ∧ x/a≤10
+    · have r : k<2 ∧ a<x ∧ x≤(p:ℝ)*a
+        exact ⟨by omega,by linarith [(lt_div_iff.real 1 x a pa).mp z.1],
+          (div_le_iff.real x (p:ℝ) a pa).mp (by linarith [z.2])⟩
+      rw [if_pos r,if_pos (by exact ⟨l,z⟩),if_pos z]
+    have v : ¬(k=τ ∧ 1<x/a ∧ x/a≤10) := by intro y;exact z y.2
+    simp [v,z]
+  simp [l]
+
++ fm.upper (p τ : ℕ) (a : ℝ) (hp : 1<p) (big : 10≤(p:ℝ)) (pa : 0<a) (ht : τ<2)
+    (w : ℕ → ℝ → ℝ) :
+    fm.expand p a pw.blank (sx.profile (sx.width p) (pw.embed τ 1 w))=
+      fm.single (gi.step p τ) (stair.weight ((p:ℝ)*a) w)
+  have e := fm.embed p τ ((p:ℝ)*a) 1 hp big (by nlinarith) ht w
+  funext j;funext k;funext x;unfold fm.expand;rw [fm.part.blank,e,zero_add.real]
+  unfold fm.times fm.single
+  by_cases l : k<2
+  · rw [if_pos l,fm.flip p k τ l ht,one_mul.real]
+  have n : k≠gi.step p τ := by have q := gi.step.lt p τ ht;omega
+  rw [if_neg l,if_neg n]

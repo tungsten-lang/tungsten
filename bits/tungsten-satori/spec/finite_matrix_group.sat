@@ -1,4 +1,4 @@
-import modular.finite_matrix_group
+import cm.finite_matrix_group
 
 #axioms fgl.cut.eq
 #axioms fgl.cut.ext

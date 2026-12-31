@@ -1,0 +1,29 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Interpolate the fourth value first. After multiplying by the two
+-- differences at that mark the middle test is the cleared equation.
+import rh.taylor_single_inverse
+
++ uz.link (A : AffineLine σ) (a : ez.algebra A) (q : ℕ) (x y : σ) :
+    rz.diff A q 3 2 (rz.diff A q 3 0 (A.J.add (rz.diff A q 1 2 x) (rz.diff A q 1 0 y)))=
+      A.J.add (sz.num A q (rz.diff A q 3 2 x)) (sz.den A q (rz.diff A q 3 0 y))
+  unfold sz.num sz.den
+  rw [rz.distrib A a,rz.distrib A a,sz.commute A a q q 3 0 1 2,sz.commute A a q q 3 2 1 2,
+    sz.commute A a q q 3 2 3 0,sz.commute A a q q 3 0 1 0,sz.commute A a q q 3 2 1 0]
+
++ uz.middle (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (o : iz.model M E r) (j : ez.stable M C) (l : bz.linear C)
+    (z : α) (t : ℝ) (q : ℕ) (x y w e u v : σ)
+    (a : rz.diff M.A q 3 2 u=x) (b : rz.diff M.A q 3 0 v=w)
+    (mid : C.H z t (C.J.add x y)) (err : C.H z t e)
+    (eq : M.A.J.add (sz.num M.A q y) e=sz.den M.A q w) :
+    C.H z t (C.J.add (rz.diff M.A q 1 2 u) (rz.diff M.A q 1 0 v))
+  have g := rz.unit M E r o (C.H z t) (j.2.1 z t)
+  have p : C.H z t (sz.num M.A q (M.A.J.add x y))
+    unfold sz.num;rw [g 1 2 (by omega),g 3 0 (by omega),j.1];exact mid
+  have h : C.H z t (M.A.J.add (sz.num M.A q (M.A.J.add x y)) e)
+    rw [j.1];rw [j.1] at p;exact l.2.2.2.1 _ _ _ _ p err
+  have f : sz.num M.A q (M.A.J.add x y)=M.A.J.add (sz.num M.A q x) (sz.num M.A q y)
+    unfold sz.num;rw [rz.distrib M.A o.1.1.1.1,rz.distrib M.A o.1.1.1.1]
+  rw [f,o.1.1.1.1.1.2.2.1,eq] at h
+  rw [←j.1,←g 3 0 (by omega) q,←g 3 2 (by omega) q,uz.link M.A o.1.1.1.1,a,b]
+  exact h

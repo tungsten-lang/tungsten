@@ -1,0 +1,23 @@
+-- Express the dual columns in any chosen integral middle basis.
+import frames.graded_dual_head_placement
+import frames.finite_integral_coordinates
+
+-> cuwa.middle_dual (E : ℂ → Prop) (b : ℕ) (c : ℂ) (L M : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∃ W, frame_ring.matrix E (b+1) b W ∧ ∀ w, cfin_place w → ∀ i<b+1, ∀ j<b,
+    cmat.mul (b+1) (M w) (W w) i j=cuwa.dual_columns b c L w i j
+
++ cuwa.middle_dual.of_integral (d N r n b k : ℕ) (ok : ctp.field_ok d N) (nf : cnf (cm_field d N) r)
+    (F : frame_ring.base (cm_field d N)) (room : b+k<n) (c : ℂ) (mem : cm_field d N c)
+    (J L M : (ℂ → ℝ) → ℕ → ℕ → ℂ) (fr : fher.frame (cm_field d N) n n J)
+    (cl : fher.class_frame d N b L) (basis : cuwa.middle_basis (cm_field d N) n b k J M)
+    (test : ∀ w, cfin_place w → ∀ i<n, ∀ j<b,
+      w (cmat.mul (b+1) (cuwa.middle_columns b k (J w)) (cuwa.dual_columns b c L w) i j)≤1) :
+    cuwa.middle_dual (cm_field d N) b c L M
+  have a := cuwa.middle_columns.frame _ n b k room J fr
+  have y := cuwa.dual_columns.rep d N r b ok nf c mem L cl
+  have h := fher.rep.mul _ r n (b+1) b nf _ _ a.rep y
+  have int : frame_ring.matrix (cm_field d N) n b (frame_ring.prod (b+1) (fun w => cuwa.middle_columns b k (J w)) (cuwa.dual_columns b c L))
+    intro i hi j hj; apply frame_ring.entry.of_rep _ _ (h i hi j hj)
+    intro w fw; exact test w fw i hi j hj
+  unfold cuwa.middle_basis at basis
+  exact fher.lattice_basis.integral_coordinates _ F n (b+1) b _ M _ basis int

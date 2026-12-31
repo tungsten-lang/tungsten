@@ -1,4 +1,4 @@
-import modular.affine_polynomial_division
+import rh.affine_polynomial_division
 
 #axioms ez.horner
 #axioms ez.split

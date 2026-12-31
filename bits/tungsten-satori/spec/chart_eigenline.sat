@@ -1,4 +1,4 @@
-import modular.chart_eigenline
+import cm.chart_eigenline
 
 #axioms cmat.mul.scalar_column
 #axioms cmat.mul.fixed_column

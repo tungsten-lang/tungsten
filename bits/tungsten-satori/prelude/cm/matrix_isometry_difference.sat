@@ -1,0 +1,52 @@
+-- Compare two isometries on a pair of column families. This
+-- difference vanishes on the columns where the maps agree.
+import cm.matrix_isometric_pair
+import cm.matrix_coordinate_dimensions
+
+-> cuwa.isometry_difference (n : ℕ) (G P Q V W : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cuwa.difference_gram n G (cmat.mul n P V) V (cmat.mul n Q W) W
+
++ cuwa.isometry_difference.agree (n : ℕ) (G P Q V W : ℕ → ℕ → ℂ)
+    (v : cmat.is_unitary n G Q) (i j : ℕ) (e : ∀ t<n, cmat.mul n P V t i=cmat.mul n Q V t i) :
+    cuwa.isometry_difference n G P Q V W i j=complex.zero
+  unfold cuwa.isometry_difference cuwa.difference_gram
+  rw [cmat.cross_gram.left_column n G _ _ _ i j e,cmat.cross_gram.isometry n G Q V W v,complex.sub_self]
+
++ cuwa.isometry_difference.right (n : ℕ) (G P Q V W : ℕ → ℕ → ℂ)
+    (u : cmat.is_unitary n G P) (i j : ℕ) (e : ∀ t<n, cmat.mul n P W t j=cmat.mul n Q W t j) :
+    cuwa.isometry_difference n G P Q V W i j=complex.zero
+  unfold cuwa.isometry_difference cuwa.difference_gram
+  have a : cmat.cross_gram n G (cmat.mul n P V) (cmat.mul n Q W) i j=
+      cmat.cross_gram n G (cmat.mul n P V) (cmat.mul n P W) i j
+    unfold cmat.cross_gram; apply cmat.mul_congr_right; intro t ht; exact (e t ht).symm
+  rw [a,cmat.cross_gram.isometry n G P V W u,complex.sub_self]
+
++ cuwa.isometry_difference.kernel (n m : ℕ) (G P Q V W : ℕ → ℕ → ℂ)
+    (u : cmat.is_unitary n G P) (reg : cmat.det n G≠complex.zero) (basis : cmat.det n V≠complex.zero)
+    (x : ℕ → ℂ) (h : ∀ i<n, cmat.apply m (cuwa.isometry_difference n G P Q V W) x i=complex.zero) :
+    ∀ i<n, cmat.apply n P (cmat.apply m W x) i=cmat.apply n Q (cmat.apply m W x) i
+  set R := cmat.frame_dual n G (cmat.mul n P V) with hR
+  have nz : cmat.det n R≠complex.zero
+    have a := cmat.cross_gram.isometry n G P V V u
+    have d : cmat.det n (cmat.mul n R (cmat.mul n P V))=cmat.det n (cmat.cross_gram n G V V)
+      rw [hR]; unfold cmat.cross_gram at a ⊢; rw [a]
+    intro bad; rw [cmat.det_mul,bad,complex.zero_mul] at d
+    unfold cmat.cross_gram cmat.frame_dual at d; rw [cmat.det_mul,cmat.det_mul,cmat.det_adj] at d
+    have live : complex.conj (cmat.det n V)≠complex.zero
+      intro e; apply basis; rw [←complex.conj_conj (cmat.det n V),e]; ring
+    exact complex.mul_ne_zero _ _ (complex.mul_ne_zero _ _ live reg) basis d.symm
+  apply cmat.apply.injective n R nz
+  intro i hi
+  have e := h i hi
+  have z : complex.sub (cmat.apply m (cmat.mul n R (cmat.mul n Q W)) x i)
+      (cmat.apply m (cmat.mul n R (cmat.mul n P W)) x i)=complex.zero
+    rw [←e,hR]; unfold cmat.apply
+    rw [←csum.sub]; apply csum.congr; intro j hj
+    unfold cuwa.isometry_difference cuwa.difference_gram
+    rw [←cmat.cross_gram.isometry n G P V W u]; unfold cmat.cross_gram; ring
+  simp only [cmat.apply_mul_rect] at z
+  have sub : ∀ a b, complex.sub a b=complex.zero → b=a
+    intro a b t; have ea : a=complex.add (complex.sub a b) b := by ring
+    rw [ea,t,complex.zero_add]
+  rw [cmat.apply_mul_fun n m P W x,cmat.apply_mul_fun n m Q W x] at z
+  exact sub _ _ z

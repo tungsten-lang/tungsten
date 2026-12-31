@@ -1,4 +1,4 @@
-import modular.section_rank_extension
+import rh.section_rank_extension
 
 #axioms hz.exact
 #axioms hz.contains

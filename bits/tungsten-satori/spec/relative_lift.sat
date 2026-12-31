@@ -1,4 +1,4 @@
-import modular.relative_lift
+import frames.relative_lift
 
 #axioms amp.relative.of_move
 #axioms amp.over.of_move

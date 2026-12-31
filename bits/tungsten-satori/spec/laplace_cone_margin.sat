@@ -1,4 +1,4 @@
-import modular.laplace_cone_margin
+import frames.laplace_cone_margin
 
 #axioms LaplacePair.margin
 #axioms LaplacePair.rule_lower

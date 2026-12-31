@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Every admissible level is the evaluation of a tube of
+-- constant sections. Apply scalar invariance to that tube.
+import rh.affine_constant_subspace
+
++ nz.invariant (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : iz.model P E r) (A : σ → Prop) (a : P.ok A)
+    (i j : ℕ) (d : i≠j) (v : σ) : A (ez.delta P.A i j v) ↔ A v
+  have e := b.1.1
+  set W := P.tube i 1 0 A with eq
+  have w : ∀ y, P.mem W y ↔ ez.poly P.A 1 y ∧ A (ez.jet P.A i 1 y 0)
+    rw [eq];exact e.2.1.2.2 i 1 0 _ a
+  have l : ez.small P 1 W := by intro y h;exact ((w y).mp h).1
+  have t : ∀ z, A z ↔ ez.val P 1 W i z
+    intro z;constructor
+    · intro p;obtain ⟨x,u,h⟩ := ez.constant P.A e.1.1 i z 1 (by omega)
+      exact ⟨x,(w x).mpr ⟨u,by rw [h];exact p⟩,h⟩
+    intro p;obtain ⟨x,u,h⟩ := p
+    have m := ((w x).mp u).2;rw [h] at m;exact m
+  rw [t,t v];exact b.1.2.2.2.1.2 1 W l i j d v
+
++ nz.coordinate (A : AffineLine σ) (e : ez.algebra A) (o : ∀ v, A.J.coord 3 v=A.J.zero)
+    (i : ℕ) (v : σ) : ez.delta A i 3 v=A.J.coord i v ∧ ez.delta A 3 i v=A.N i v
+  have k := e.2.2.2.2.1 3 v
+  unfold ez.delta at k;rw [o,e.1.1] at k
+  unfold ez.delta;rw [o,k,e.1.2.1 _ A.J.zero,e.1.1,e.1.1];exact ⟨rfl,rfl⟩
+
++ nz.inverse (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : iz.model P E r) (o : ∀ v, P.A.J.coord 3 v=P.A.J.zero)
+    (A : σ → Prop) (a : P.ok A) (x : σ) (u : A x) :
+    ∃ y, A y ∧ P.A.J.add y x=P.A.J.zero
+  have e := b.1.1.1.1
+  obtain ⟨v,w⟩ := b.1.2.2.2.1.1 0 3 (by omega) x
+  have h := (nz.invariant P E r b A a 0 3 (by omega) v).mp (by rw [w];exact u)
+  have m := (nz.invariant P E r b A a 3 0 (by omega) v).mpr h
+  obtain ⟨c,n⟩ := nz.coordinate P.A e o 0 v
+  refine ⟨ez.delta P.A 3 0 v,m,?_⟩
+  rw [←w,c,n,e.1.2.1];exact e.2.2.2.2.1 0 v

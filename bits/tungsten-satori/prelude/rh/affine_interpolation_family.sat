@@ -1,0 +1,28 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Construct the interpolation component using the actual
+-- fibres, leaving the unrestricted sections unchanged.
+import rh.affine_lagrange_dimension
+import rh.affine_local_contacts
+
+-> fz.extend (P : JetGeometry σ η) (E : SectionFamily τ η) (G : τ → ℕ → σ → Prop) :
+    SectionFamily τ η :=
+  SectionFamily.mk E.top E.le E.cap E.rank E.sec
+    (fun x k => fz.through P (G x) k k) E.gen
+
+-> fz.geometry (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (G : τ → ℕ → σ → Prop) : Prop :=
+  ez.model P E ∧ ez.rank P r (E.rank E.top) ∧
+  ∀ x, ez.finite P E x → fz.fibres P r (G x) (E.rank x) ∧
+    ∀ k y, P.mem (E.sec x k) y → ∀ i, G x i (ez.jet P.A i k y 0)
+
++ fz.ready (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (G : τ → ℕ → σ → Prop) (b : fz.geometry P E r G) :
+    ez.ready P (fz.extend P E G) r
+  obtain ⟨m,h,g⟩ := b
+  refine ⟨m,⟨fz.line P m.1 r _ h,?_⟩,h⟩
+  intro x t
+  obtain ⟨u,v⟩ := g x t
+  refine ⟨?_,?_,fz.lagrange_rank P m.1 m.2.2.2.1 r _ h _ _ u⟩
+  · intro k y l;exact ((fz.at P m.1 _ u.1 k k y).mp l).1
+  intro k;apply (m.1.1.2.2.1 _ _).mpr;intro y l
+  exact (fz.at P m.1 _ u.1 k k y).mpr ⟨m.2.2.2.2.1 x k y l,fun i _ => v k y l i⟩

@@ -1,0 +1,34 @@
+-- If a vector in the second frame is also in the first, testing
+-- it against the first frame kills all its coordinates.
+import cm.matrix_positive_frames
+import frames.matrix_field_kernel
+
++ cmat.inj_cols.orthogonal_kernel (n p q : ℕ) (G V W : ℕ → ℕ → ℂ) (pd : cmat.is_pd n G)
+    (v : cmat.inj_cols n p V) (w : cmat.inj_cols n q W)
+    (orth : ∀ i<p, ∀ j<q, cmat.cross_gram n G V W i j=complex.zero)
+    (x : ℕ → ℂ) (a : cmat.col_span n p V (cmat.apply q W x)) :
+    ∀ j<q, x j=complex.zero
+  obtain ⟨y,eq⟩ := a
+  have h : ∀ i<p, cmat.apply p (cmat.cross_gram n G V V) y i=complex.zero
+    intro i hi
+    have z : cmat.apply q (cmat.cross_gram n G V W) x i=complex.zero
+      unfold cmat.apply; apply csum.zero_of_all_zero; intro j hj
+      rw [orth i hi j hj,complex.zero_mul]
+    unfold cmat.cross_gram at z ⊢
+    rw [cmat.apply_mul_rect,cmat.apply.agree n _ _ _ eq i] at z
+    rw [cmat.apply_mul_rect]; exact z
+  have u := cmat.inj_cols.regular n p G V pd v
+  have z : ∀ j<p, y j=complex.zero := cmat.inj_cols.of_det p _ u y h
+  apply w x
+  intro i hi; rw [eq i hi,cmat.apply_zero_on p V y z i]
+
++ cmat.col_span.right_block (n p q : ℕ) (V W : ℕ → ℕ → ℂ) (x : ℕ → ℂ) :
+    cmat.col_span n (p+q) (cmat.from_cols p V W) (cmat.apply q W x)
+  refine ⟨fun i => if i<p then complex.zero else x (i-p),?_⟩
+  intro i hi
+  have z : ∀ j<p, (if j<p then complex.zero else x (j-p))=complex.zero
+    intro j hj; rw [if_pos hj]
+  have e : ∀ j<q, (if p+j<p then complex.zero else x (p+j-p))=x j
+    intro j hj; have r : p+j-p=j := by omega
+    rw [if_neg (by omega),r]
+  rw [cmat.apply_from_cols,cmat.apply_zero_on p V _ z i,complex.zero_add,cmat.apply.agree q W _ x e i]

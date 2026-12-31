@@ -1,0 +1,40 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A projection may be assembled from a finite cover of the changing
+-- strip. No mask is required to cover the entire strip by itself.
+import rh.taylor_active_band
+
+-> sz.cover (A : CommRing σ) (p u n : ℕ) (a : ℝ) (mask : ℝ → σ) (e : σ) : Prop :=
+  ∀ W : σ → Prop, W A.zero →
+    (∀ x y, W x → W y → W (A.add x y)) →
+    (∀ t, 0<t → sz.band p u n a t → ∀ c, W (A.mul (mask t) c)) → W e
+
+-> sz.projection (A : CommRing σ) (p u n : ℕ) (a : ℝ) (mask : ℝ → σ) (e : σ) : Prop :=
+  sz.cover A p u n a mask e ∧ ∀ x, 0<x →
+    (sz.band p u n a x → A.mul (mask x) e=mask x) ∧
+    (¬sz.band p u n a x → A.mul (mask x) e=A.zero)
+
++ sz.cover_test (A : CommRing σ) (p u n : ℕ) (a d : ℝ) (mask : ℝ → σ)
+    (e : σ) (h : sz.cover A p u n a mask e) (hd : 0<d)
+    (y : σ) (hy : sz.test A p u n a d mask y) :
+    pz.divides A e (pz.power A p (sz.height u n)) y
+  apply h (fun b => pz.divides A b (pz.power A p (sz.height u n)) y)
+  · refine ⟨A.zero,?_⟩;rw [A.mul_comm A.zero,CommRing.mul_zero A,CommRing.mul_zero A]
+  · intro x z hx hz;obtain ⟨v,f⟩ := hx;obtain ⟨w,g⟩ := hz
+    refine ⟨A.add v w,?_⟩;rw [CommRing.right_distrib A,A.left_distrib,f,g]
+  intro t ht b c
+  obtain ⟨v,f⟩ := sz.band_test A p u n a d t mask hd ht b y hy
+  refine ⟨A.mul c v,?_⟩
+  rw [A.mul_comm (mask t) c,A.mul_assoc,f,pz.exchange A c]
+
++ sz.lower_power (A : CommRing σ) (p n : ℕ) (i : ℕ) (h : i≤n) :
+    ∃ c, pz.power A p n=A.mul (pz.power A p i) c
+  induction n with n ih
+  · have z : i=0 := by omega
+    rw [z];exact ⟨A.one,by rw [CommRing.mul_one A]⟩
+  rw [succ_eq_add_one.nat] at h ⊢
+  by_cases e : i=n+1
+  · rw [e];exact ⟨A.one,by rw [CommRing.mul_one A]⟩
+  obtain ⟨c,f⟩ := ih (by omega)
+  refine ⟨A.mul (pz.prime A p) c,?_⟩
+  unfold pz.power at f ⊢
+  rw [hz.next,f,pz.exchange A (pz.prime A p)]

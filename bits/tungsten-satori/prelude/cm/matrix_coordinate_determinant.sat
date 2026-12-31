@@ -1,0 +1,56 @@
+-- Extract the determinant of the rows left over after matching
+-- coordinate rows to their distinct columns. The last retained row
+-- may carry a scalar, as happens at the center of an odd string.
+import algebra.weyl_character_alternants
+import cm.matrix_split_determinant
+
++ cmat.det_scale_last (p : ℕ) (A B : ℕ → ℕ → ℂ) (c : ℂ)
+    (same : ∀ i<p, ∀ j<p+1, A i j=B i j)
+    (last : ∀ j<p+1, A p j=complex.mul c (B p j)) :
+    cmat.det (p+1) A=complex.mul c (cmat.det (p+1) B)
+  set f := (fun i => if i<p then complex.one else c) with hf
+  have e : ∀ n≤p, cprod_c n f=complex.one
+    intro n; induction n with a k ih le
+    · exact cprod_c.zero_eq f
+    rw [succ_eq_add_one.nat] at le ⊢
+    rw [cprod_c.succ_eq,ih (by omega),complex.one_mul,hf,if_pos (by omega)]
+  have prod : cprod_c (p+1) f=c
+    rw [cprod_c.succ_eq,e p (by omega),complex.one_mul,hf,if_neg (by omega)]
+  have det := cmat.det_row_scale (p+1) f B
+  rw [prod] at det; rw [←det]; apply cmat.det_congr
+  intro i hi j hj; rw [hf]; by_cases h : i<p
+  · rw [if_pos h,complex.one_mul,same i h j hj]
+  have ip : i=p := by omega
+  rw [if_neg h,ip,last j hj]
+
++ cmat.det_coordinates (n q p : ℕ) (len : n=q+(p+1)) (s t : ℕ → ℕ)
+    (a : rperm.is_perm n s) (b : rperm.is_perm n t) (P B : ℕ → ℕ → ℂ) (c : ℂ)
+    (fixed : ∀ i<q, ∀ j<n, P (s i) j=cmat.id (t i) j)
+    (lower : ∀ i<p, ∀ j<p+1, B i j=P (s (q+i)) (t (q+j)))
+    (last : ∀ j<p+1, B p j=complex.mul c (P (s (q+p)) (t (q+j)))) :
+    ∃ e, complex.mul e e=complex.one ∧ cmat.det (p+1) B=complex.mul e (complex.mul c (cmat.det n P))
+  set M := (fun i j => P (s i) (t j)) with hM
+  set D := (fun i j => P (s (q+i)) (t (q+j))) with hD
+  have row : ∀ i<q, ∀ j<n, M i j=cmat.id i j
+    intro i hi j hj; rw [hM,fixed i hi _ (b.1 j hj)]
+    unfold cmat.id; by_cases h : i=j
+    · rw [h,if_pos (by rfl),if_pos (by rfl)]
+    have ne : t i≠t j := by intro u; exact h (b.2 i (by omega) j hj u)
+    rw [if_neg ne,if_neg h]
+  have split : cmat.det n M=cmat.det (p+1) D
+    rw [len,←complex.one_mul (cmat.det (p+1) D),←cmat.det_id q]
+    apply cmat.det_lower_split q (p+1)
+    · intro i hi j hj; exact row i hi j (by omega)
+    · intro i hi j hj; rw [row i hi (q+j) (by omega)]; unfold cmat.id; rw [if_neg (by omega)]
+    intro i hi j hj; rw [hM,hD]
+  have det : cmat.det (p+1) B=complex.mul c (cmat.det (p+1) D)
+    rw [hD]; exact cmat.det_scale_last p B (fun i j => P (s (q+i)) (t (q+j))) c lower last
+  have perm := orb.cmat_det_permute_rows n s a (fun i j => P i (t j))
+  rw [orb.cmat_det_permute_cols n t b P] at perm
+  have unit : ∀ f : ℕ → ℕ, let x := complex.of_real (rperm.sign_code n (rperm.code_of n f)) in complex.mul x x=complex.one
+    intro f; rw [←complex.of_real_mul,rperm.sign_sq,complex.of_real_one]
+  refine ⟨complex.mul (complex.of_real (rperm.sign_code n (rperm.code_of n s))) (complex.of_real (rperm.sign_code n (rperm.code_of n t))),?_,?_⟩
+  · have eq : ∀ x y, complex.mul (complex.mul x y) (complex.mul x y)=complex.mul (complex.mul x x) (complex.mul y y)
+      intro x y; ring
+    rw [eq,unit s,unit t,complex.one_mul]
+  rw [det,←split,hM,perm]; ring

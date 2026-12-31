@@ -1,4 +1,4 @@
-import modular.stabilizer_weights
+import frames.stabilizer_weights
 
 #axioms amp.orbit_share.reindex
 #axioms amp.orbit_share.sum

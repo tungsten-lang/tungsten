@@ -1,4 +1,4 @@
-import modular.taylor_moving_uz_shear
+import rh.taylor_moving_uz_shear
 
 #axioms ac.uz_shear
 #axioms ac.tz_prepare

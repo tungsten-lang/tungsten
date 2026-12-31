@@ -1,4 +1,4 @@
-import modular.positive_square_unique
+import cm.positive_square_unique
 
 #axioms cmat.pd.column
 #axioms cmat.pd.energy

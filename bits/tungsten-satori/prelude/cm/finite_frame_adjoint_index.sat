@@ -1,0 +1,65 @@
+-- Taking the adjoint at the conjugate place preserves the
+-- determinant volume over sufficiently large sets of places.
+import cm.finite_frame_reciprocal
+import cm.finite_frame_vectors
+import cm.cm_weil_exact_equivariance
+import number_theory.hecke_split
+
++ fher.frame.star (E : ℂ → Prop) (F : frame_ring.base E) (k : ℕ)
+    (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.frame E k k A) :
+    fher.frame E k k (frame_ring.star_mat A)
+  obtain ⟨B,b,ba⟩ := a.section
+  refine ⟨fher.star_rep E F k k A a.rep,frame_ring.star_mat B,fher.star_rep E F k k B b,?_⟩
+  intro w i hi j hj
+  have ab := cmat.right_inverse_of_left k (A (cm_conj_place w)) (B (cm_conj_place w)) (ba (cm_conj_place w))
+  unfold frame_ring.star_mat; rw [←cmat.adj_mul,←cmat.adj_id i j]
+  unfold cmat.adj; rw [ab j hj i hi]
+
++ clmn.tests.conjugate (E : ℂ → Prop) (closed : ∀ x, E x → E (complex.conj x))
+    (s M : ℕ) (W : ℕ → ℂ → ℝ) (test : clmn.tests E s M W) :
+    clmn.tests E s M (fun i => cm_conj_place (W i))
+  have cc : ∀ w, cm_conj_place (cm_conj_place w)=w
+    intro w; funext z; unfold cm_conj_place; rw [complex.conj_conj]
+  refine ⟨⟨?_,?_⟩,?_⟩
+  · intro i hi; obtain ⟨p,pw⟩ := test.1.1 i hi
+    exact ⟨p,cm_conj_place.is_place p _ pw⟩
+  · intro i hi j hj ne eq
+    have t := cnf_same.conjugate E closed (cm_conj_place (W i)) (cm_conj_place (W j)) eq
+    rw [cc,cc] at t; exact test.1.2 i hi j hj ne t
+  intro p w hp pw
+  obtain ⟨i,hi,same⟩ := test.2 p (cm_conj_place w) hp (cm_conj_place.is_place p w pw)
+  have t := cnf_same.conjugate E closed (cm_conj_place w) (W i) same
+  rw [cc] at t; exact ⟨i,hi,t⟩
+
++ clmn.npow.conjugate (N0 d s p : ℕ) (par : cm_params N0 d) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (x : ℂ) (mem : cm_field d (cm_N1 N0 s) x) (nz : x≠complex.zero) :
+    let E := cm_field d (cm_N1 N0 s) in clmn.npow E w (complex.conj x)=clmn.npow E (cm_conj_place w) x
+  have ok := ctf.field_ok_of_params N0 d s par
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have star := (frame_ring.cm N0 d s par).closed
+  have ord := cnf_ord.conj _ _ nf star p w pw (complex.conj x) (star x mem) (complex.conj_ne_zero x nz)
+  rw [complex.conj_conj] at ord
+  have eq : cplace_conj w=cm_conj_place w := by funext z; unfold cplace_conj cm_conj_place; trivial
+  rw [eq] at ord
+  unfold clmn.npow clmn.nrm; rw [cwee.norm_conj N0 d s p par w pw,ord]
+
++ clmn.frame_index.star (N0 d s k : ℕ) (par : cm_params N0 d)
+    (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.frame (cm_field d (cm_N1 N0 s)) k k A)
+    (u : ℝ) (idx : clmn.frame_index (cm_field d (cm_N1 N0 s)) k A u) :
+    clmn.frame_index (cm_field d (cm_N1 N0 s)) k (frame_ring.star_mat A) u
+  have ok := ctf.field_ok_of_params N0 d s par
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have gl := fher.frame.square _ k A a
+  obtain ⟨x,hx,eq⟩ := cmat.represented_finite_gl.determinant _ nf.1 k A gl
+  obtain ⟨pos,b,h⟩ := idx
+  refine ⟨pos,b,?_⟩; intro j hj M W test
+  have other := clmn.tests.conjugate _ (frame_ring.cm N0 d s par).closed j M W test
+  rw [←h j hj M (fun i => cm_conj_place (W i)) other]
+  unfold clmn.frame_volume clmn.volume
+  rw [←real_prod.eq_prod_below,←real_prod.eq_prod_below]
+  apply real_prod.congr; intro i hi
+  obtain ⟨p,pw⟩ := test.1.1 i hi
+  have fw := other.1.1 i hi
+  have mem : cm_field d (cm_N1 N0 s) (cmat.det k (A (cm_conj_place (W i)))) := by rw [eq _ fw]; exact hx.mem _ fw
+  unfold frame_ring.star_mat; rw [cmat.det_adj]
+  exact clmn.npow.conjugate N0 d s p par (W i) pw _ mem (gl.regular _ fw)

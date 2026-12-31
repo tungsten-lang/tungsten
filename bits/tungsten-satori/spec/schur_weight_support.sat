@@ -1,4 +1,4 @@
-import modular.schur_weight_support
+import frames.schur_weight_support
 
 #axioms amp.cell_length.live
 #axioms amp.schur_weight.live

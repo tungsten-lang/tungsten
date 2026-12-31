@@ -1,4 +1,4 @@
-import modular.compact_double_average
+import frames.compact_double_average
 
 #axioms ktype.bicont.uniform
 #axioms ktype.bicont.rules

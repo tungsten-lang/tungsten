@@ -17,10 +17,10 @@
 --
 -- Proved on Satori's HOL kernel (0 custom axioms, 0 sorry, 0 auto).
 
-import modular.cm_lift_residues
-import modular.cm_split_residue
-import modular.cm_cartan_double_coset
-import modular.finite_unitary_determinant
+import cm.cm_lift_residues
+import cm.cm_split_residue
+import cm.cm_cartan_double_coset
+import cm.finite_unitary_determinant
 import number_theory.cm_norm_formula
 import number_theory.hecke_padic_valuation
 

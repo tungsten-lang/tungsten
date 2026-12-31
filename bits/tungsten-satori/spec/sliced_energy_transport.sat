@@ -1,4 +1,4 @@
-import modular.sliced_energy_transport
+import frames.sliced_energy_transport
 
 #axioms packing.rescaled.slice_le
 #axioms packing.bounded_test.energy_uniform

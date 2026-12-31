@@ -1,4 +1,4 @@
-import modular.finite_character_mean
+import cm.finite_character_mean
 
 #axioms cm_adelic.test_scale
 #axioms cm_adelic.annihilator

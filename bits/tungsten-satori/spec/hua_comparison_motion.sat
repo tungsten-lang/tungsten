@@ -1,4 +1,4 @@
-import modular.hua_comparison_motion
+import frames.hua_comparison_motion
 
 #axioms hua.head_step.evaluate
 #axioms hua.comparison.read

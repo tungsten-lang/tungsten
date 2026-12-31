@@ -1,4 +1,4 @@
-import modular.graded_chart_lattice
+import cm.graded_chart_lattice
 
 #axioms cuwa.chart_lattice.split
 #axioms cuwa.chart_lattice.basis

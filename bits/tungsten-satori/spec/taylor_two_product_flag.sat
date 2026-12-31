@@ -1,4 +1,4 @@
-import modular.taylor_two_product_flag
+import rh.taylor_two_product_flag
 
 #axioms sz.null
 #axioms sz.balance

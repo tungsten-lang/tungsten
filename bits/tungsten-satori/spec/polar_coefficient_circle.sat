@@ -1,4 +1,4 @@
-import modular.polar_coefficient_circle
+import frames.polar_coefficient_circle
 
 #axioms ktype.size.ne
 #axioms ktype.polar.circle

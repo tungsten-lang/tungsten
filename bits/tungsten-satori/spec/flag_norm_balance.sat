@@ -1,4 +1,4 @@
-import modular.flag_norm_balance
+import cm.flag_norm_balance
 
 #axioms cuwa.flag_signature.balance
 #axioms cuwa.flag_signature.difference

@@ -1,4 +1,4 @@
-import modular.orbit_table_pullback
+import frames.orbit_table_pullback
 
 #axioms galg.orbit_coeff.pull
 #axioms galg.orbit_table.pull

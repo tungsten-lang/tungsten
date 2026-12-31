@@ -1,0 +1,41 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Flat profiles do not distinguish the two physical sheets.
+-- Thus the other chart uses the same box at the next base.
+import rh.gaussian_physical_charts
+import rh.period_information_point
+
++ fm.flat (p r : ℕ) (a t : ℝ) (hp : 1<p) (pa : 0<a) :
+    fm.part p a (sx.profile (sx.width p) (pw.flat r t))=fm.part p a (pw.flat r t)
+  funext j;funext k;funext x
+  rw [fm.part.pull p a hp pa];simp [fm.part,pw.flat,pw.add,pw.blank]
+
++ fm.next (p r : ℕ) (a t : ℝ) (hp : 1<p) (pa : 0<a) :
+    fm.expand p a pw.blank (sx.profile (sx.width p) (pw.flat r t))=
+      fm.expand p ((p:ℝ)*a) (pw.flat r t) pw.blank
+  rw [fm.expand.left];funext j;funext k;funext x
+  unfold fm.expand;rw [fm.part.blank,zero_add.real,fm.flat p r ((p:ℝ)*a) t hp (by nlinarith [lm.one p hp])]
+  unfold fm.part
+  by_cases l : k<2
+  · have e := gi.step.lt p k l
+    unfold pw.flat pw.add pw.blank;simp [l,e]
+  simp [l]
+
++ fm.full (D : GaussianDigits α) (X : DigitRealization α) (p g : ℕ) (a : ℝ) (hp : 1<p) (pa : 0<a)
+    (box : ∀ c : ℝ, 0<c → pw.full D p g (ms.first (fm.pair X p g c))) :
+    pw.full D p g (ms.first (fm.P X p g a)) ∧ pw.full D p g (ms.first (ms.flip (fm.P X p g a)))
+  constructor
+  · intro V W r v w d t n
+    have e : fm.expand p a (sx.profile (sx.width p) (pw.flat r t)) pw.blank=fm.expand p a (pw.flat r t) pw.blank
+      rw [fm.expand.left,fm.expand.left,fm.flat p r a t hp pa]
+    unfold ms.first fm.P;rw [sx.chart.point,sx.profile.blank]
+    have y : (fm.pair X p g a).point W (sx.profile (sx.width p) (pw.flat r t)) pw.blank=
+        ms.first (fm.pair X p g a) W (pw.flat r t)
+      unfold ms.first fm.pair;simp;rw [e]
+    rw [y];exact box a pa V W r v w d t n
+  intro V W r v w d t n
+  have u : ms.first (ms.flip (fm.P X p g a)) W (pw.flat r t)=
+      ms.first (fm.pair X p g ((p:ℝ)*a)) W (pw.flat r t)
+    have q : ms.first (ms.flip (fm.P X p g a)) W (pw.flat r t)=(fm.P X p g a).point W pw.blank (pw.flat r t) := by rfl
+    rw [q];unfold fm.P;rw [sx.chart.point,sx.profile.blank]
+    unfold ms.first fm.pair;simp;rw [fm.next p r a t hp pa]
+  rw [u];exact box ((p:ℝ)*a) (by nlinarith [lm.one p hp]) V W r v w d t n

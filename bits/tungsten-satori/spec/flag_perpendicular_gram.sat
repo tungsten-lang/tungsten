@@ -1,4 +1,4 @@
-import modular.flag_perpendicular_gram
+import frames.flag_perpendicular_gram
 
 #axioms cuwa.flag_signature.head_gram
 #axioms cmat.cross_gram.minus

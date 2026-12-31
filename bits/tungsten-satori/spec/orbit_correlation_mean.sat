@@ -1,4 +1,4 @@
-import modular.orbit_correlation_mean
+import frames.orbit_correlation_mean
 
 #axioms galg.correlation.mean.positive
 #axioms galg.orbit_table.positive_congr

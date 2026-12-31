@@ -1,4 +1,4 @@
-import modular.trace_different_magnitude
+import frames.trace_different_magnitude
 
 #axioms cm_trace.root_abs
 #axioms cm_trace.different_eq

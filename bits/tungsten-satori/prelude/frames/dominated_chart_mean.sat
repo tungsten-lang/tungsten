@@ -1,0 +1,55 @@
+-- Compare each outgoing term before applying the change of variables.
+-- Uniform continuity is needed only for the upper bound.
+import frames.real_mean_representative
+
++ packing.integral.dominated_transport (C A D : α → Prop) (E : ℕ → α → α → Prop)
+    (S : ℕ → AmpRule α) (pack : packing.rescaled C A D E S)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (H : ℝ) (mass : ∀ t, (S t).mass D≤H)
+    (T U : α → α) (iso : packing.isometry C E T U)
+    (w f g : α → ℝ) (wc : ∀ x, w x≠0 → D x) (gc : ∀ y, g y≠0 → D y)
+    (a : packing.bounded_test C E (fun x => complex.of_real (w x)))
+    (b : packing.bounded_test C E (fun y => complex.of_real (g y)))
+    (nn : ∀ x, 0≤w x) (le : ∀ y, C y → 0≤f y ∧ f y≤g y) :
+    packing.integral S (fun x => w x*f (T x))≤packing.integral S (fun y => w (U y)*g y)
+  rw [←packing.integral.transport C A D E S pack sym H mass T U iso w g wc gc a b]
+  have test := packing.bounded_test.mul C E _ _ a (packing.bounded_test.pull C E T U iso _ b)
+  have h : packing.bounded_test C E (fun x => complex.of_real (w x*g (T x)))
+    simp only [complex.of_real_mul]; exact test
+  obtain ⟨K,k,bound⟩ := packing.bounded_test.upper C D E _ h
+  have p := packing.rescaled.positive C A D E S pack
+  apply packing.integral.mono S C D p H mass _ _ K (le_of_lt.real _ _ k) bound
+  intro x cx dx; obtain ⟨l,r⟩ := le _ (iso.forward x cx)
+  exact ⟨mul_nonneg.real _ _ (nn x) l,mul_le_mul_of_nonneg_left.real _ _ _ r (nn x)⟩
+
++ packing.integral.charts (C A D : α → Prop) (E : ℕ → α → α → Prop)
+    (S : ℕ → AmpRule α) (pack : packing.rescaled C A D E S)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (H : ℝ) (mass : ∀ t, (S t).mass D≤H)
+    (n : ℕ) (k : ℕ → ℕ) (T U : ℕ → ℕ → α → α)
+    (iso : ∀ i<n, ∀ s<k i, packing.isometry C E (T i s) (U i s))
+    (w : ℕ → α → ℝ) (f g : α → ℝ) (F : ℕ → α → ℂ)
+    (wc : ∀ i<n, ∀ x, w i x≠0 → D x) (gc : ∀ y, g y≠0 → D y)
+    (a : ∀ i<n, packing.bounded_test C E (fun x => complex.of_real (w i x)))
+    (b : packing.bounded_test C E (fun y => complex.of_real (g y)))
+    (nn : ∀ i<n, ∀ x, 0≤w i x) (le : ∀ y, C y → 0≤f y ∧ f y≤g y)
+    (outgoing : ∀ i<n, ∀ x, C x → D x → F i x=complex.of_real (∑ s<k i, f (T i s x)))
+    (incoming : ∀ y, C y → D y → g y≠0 → (∑ i<n, ∑ s<k i, w i (U i s y))=1) :
+    complex.re (ltest.mean (fun t => csum n (fun i => (S t).sum (fun x => complex.mul (complex.of_real (w i x)) (F i x)))))≤packing.integral S g
+  have p := packing.rescaled.positive C A D E S pack
+  set R := fun i y => ∑ s<k i, w i (U i s y)*g y with hR
+  have partition : ∀ y, (C y ∧ D y) → g y=∑ i<n, R i y
+    intro y hy; rw [hR]; simp only [sum_mul_const.real]
+    by_cases z : g y=0
+    · rw [z,mul_zero.real]
+    rw [incoming y hy.1 hy.2 z,one_mul.real]
+  rw [packing.integral.split S _ p g n R partition]
+  rw [ltest.sum ltest.mean ltest.mean.spec.1 n (fun t i => (S t).sum (fun x => complex.mul (complex.of_real (w i x)) (F i x))),csum.re_eq]
+  apply sum_le.real; intro i hi
+  have eq : ∀ x, (C x ∧ D x) → complex.mul (complex.of_real (w i x)) (F i x)=complex.of_real (∑ s<k i, w i x*f (T i s x))
+    intro x hx; rw [outgoing i hi x hx.1 hx.2,sum_const_mul.real,complex.of_real_mul]
+  rw [packing.integral.represent S _ p _ (fun x => ∑ s<k i, w i x*f (T i s x)) eq]
+  rw [packing.integral.split S _ p _ (k i) (fun s x => w i x*f (T i s x)) (by intro x hx; rfl)]
+  rw [packing.integral.split S _ p (R i) (k i) (fun s y => w i (U i s y)*g y) (by intro y hy; rw [hR])]
+  apply sum_le.real; intro s hs
+  exact packing.integral.dominated_transport C A D E S pack sym H mass (T i s) (U i s) (iso i hi s hs) (w i) f g (wc i hi) gc (a i hi) b (nn i hi) le

@@ -1,4 +1,4 @@
-import modular.packing_coordinates
+import cm.packing_coordinates
 
 #axioms RuleChart.layer
 #axioms RuleChart.layer.decay

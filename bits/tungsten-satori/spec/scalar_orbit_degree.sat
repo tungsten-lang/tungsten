@@ -1,4 +1,4 @@
-import modular.scalar_orbit_degree
+import rh.scalar_orbit_degree
 
 #axioms yx.origin
 #axioms yx.opposite

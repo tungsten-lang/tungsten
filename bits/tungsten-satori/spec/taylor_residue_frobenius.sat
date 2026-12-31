@@ -1,4 +1,4 @@
-import modular.taylor_residue_frobenius
+import rh.taylor_residue_frobenius
 
 #axioms vz.times
 #axioms vz.frob

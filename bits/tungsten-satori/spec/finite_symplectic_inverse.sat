@@ -1,4 +1,4 @@
-import modular.finite_symplectic_inverse
+import frames.finite_symplectic_inverse
 
 #axioms cwfc.average.vacuum
 #axioms cwfc.average.origin

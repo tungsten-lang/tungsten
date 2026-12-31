@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Central.exists_isOpposite. Write the full period as t = z + q.
+-- Adjoin q to the opposite of t. The preserved product of z with q
+-- and the cost against q suffice for the reverse inequality.
+import rh.cone_local_reduction
+
++ bp.complement.size (D : GaussianDigits α) (p : ℕ) (m : bp.radial D) (c : bp.cone D)
+    (f : bp.four D p) (z q o : α) (h : bp.opposite D p (D.space.join z q) o)
+    (s : bp.split D (D.space.join z q) o q) :
+    (bp.len D (D.space.join q o))^2=(bp.len D z)^2
+  have e := (bp.opposite.sizes D p m c f _ _ h).2
+  have w := bp.opposite.bound D p m f _ _ q h
+  unfold bp.split at s
+  linarith [bp.sym D m z q,(bp.inner_join D m c z q).1,(c q o).2.2,(c z q).2.2]
+
++ bp.complement.reverse (D : GaussianDigits α) (p : ℕ) (R : α → α → ℝ)
+    (v : D.space.valid) (m : bp.radial D) (c : bp.cone D) (info : gi.information D)
+    (f : bp.four D p) (red : bp.reduction D p R) (z q o : α)
+    (rev : bp.reverse D R (D.space.join z q) o) (s : bp.split D (D.space.join z q) o q)
+    (kept : R z q≤D.inner z q) : bp.reverse D R z (D.space.join q o)
+  have h := bp.reverse.opposite D p R red _ _ rev
+  have len := bp.complement.size D p m c f z q o h s
+  have same := bp.reduction.sum D p R m c info f red z q kept
+  apply bp.reverse.of_bound D p R m c info f red _ _ len
+  have a := rev (D.space.join q o)
+  linarith [same (D.space.join q o),
+    bp.red_ge D p R m f red (D.space.join q o) q,bp.red_ge D p R m f red (D.space.join q o) o,
+    (bp.inner_join D m c q o).2]
+
++ bp.complement.split (D : GaussianDigits α) (v : D.space.valid) (m : bp.radial D)
+    (c : bp.cone D) (info : gi.information D) (z q o x : α)
+    (s : bp.split D (D.space.join z q) o x)
+    (linear : D.inner x (D.space.join z q)≤D.inner x z+D.inner x q) :
+    bp.split D z (D.space.join q o) x
+  unfold bp.split at s ⊢;linarith [bp.super_right D v m c info x q o]

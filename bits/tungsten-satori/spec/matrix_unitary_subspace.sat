@@ -1,4 +1,4 @@
-import modular.matrix_unitary_subspace
+import frames.matrix_unitary_subspace
 
 #axioms cmat.gram_cols.unitary
 #axioms cmat.unitary.frame_entries

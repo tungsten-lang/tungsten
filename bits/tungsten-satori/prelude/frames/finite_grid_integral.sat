@@ -1,0 +1,95 @@
+-- A grid of tests with one common integral. A single pointwise
+-- bound and an upper bound on the reference integral suffice.
+import frames.real_quadrature_mean
+import frames.finite_orbit_cancellation
+
++ packing.integral.grid_sum (S : ℕ → AmpRule α) (C : α → Prop) (pos : ∀ t, (S t).positive C)
+    (N M : ℕ) (R : ℕ → ℕ → α → ℝ) (v : ℝ)
+    (same : ∀ u<N, ∀ t<M, packing.integral S (R u t)=v) :
+    packing.integral S (fun x => ∑ u<N, ∑ t<M, R u t x)=(N:ℝ)*((M:ℝ)*v)
+  have row : ∀ u<N, packing.integral S (fun x => ∑ t<M, R u t x)=(M:ℝ)*v
+    intro u hu; rw [packing.integral.split S C pos (fun x => ∑ t<M, R u t x) M (R u) (by intro y hy; rfl),←sum_const.real]
+    apply sum_below.congr; exact same u hu
+  rw [packing.integral.split S C pos (fun x => ∑ u<N, ∑ t<M, R u t x) N (fun u x => ∑ t<M, R u t x) (by intro y hy; rfl),←sum_const.real]
+  apply sum_below.congr; exact row
+
++ packing.integral.grid (S : ℕ → AmpRule α) (C D : α → Prop)
+    (pos : ∀ t, (S t).positive (fun x => C x ∧ D x))
+    (H : ℝ) (mass : ∀ t, (S t).mass D≤H)
+    (N M : ℕ) (np : 0<N) (mp : 0<M) (R : ℕ → ℕ → α → ℝ) (v : ℝ)
+    (same : ∀ u<N, ∀ t<M, packing.integral S (R u t)=v)
+    (g : α → ℝ) (m B : ℝ) (p : 0<m) (b : 0≤B)
+    (bounded : ∃ K : ℝ, 0<K ∧ ∀ x, C x → D x → g x≤K)
+    (norm : packing.integral S g≤m)
+    (pay : ∀ x, C x → D x → 0≤m*(∑ u<N, ∑ t<M, R u t x) ∧
+      m*(∑ u<N, ∑ t<M, R u t x)≤g x*((M:ℝ)*((N:ℝ)*B))) :
+    v≤B
+  obtain ⟨K,k,bound⟩ := bounded
+  have a := (cast_pos.real N).mpr np
+  have d := (cast_pos.real M).mpr mp
+  set c := (M:ℝ)*((N:ℝ)*B) with hc
+  have nn : 0≤c := by rw [hc]; exact mul_nonneg.real _ _ (cast_nonneg.real M) (mul_nonneg.real _ _ (cast_nonneg.real N) b)
+  have h : ∀ x, C x → D x → c*g x≤c*K
+    intro x cx dx; exact mul_le_mul_of_nonneg_left.real _ _ _ (bound x cx dx) nn
+  have q : ∀ x, C x → D x → 0≤m*(∑ u<N, ∑ t<M, R u t x) ∧ m*(∑ u<N, ∑ t<M, R u t x)≤c*g x
+    intro x cx dx; rw [mul_comm.real c]; exact pay x cx dx
+  have r := packing.integral.mono S C D pos H mass (fun x => m*(∑ u<N, ∑ t<M, R u t x)) (fun x => c*g x) (c*K) (mul_nonneg.real _ _ nn (by linarith)) h q
+  rw [packing.integral.scale,packing.integral.scale,packing.integral.grid_sum S _ pos N M R v same] at r
+  have z := le_trans.real _ _ _ r (mul_le_mul_of_nonneg_left.real _ _ _ norm nn)
+  rw [hc] at z
+  by_contra no
+  have strict : 0<v-B := by linarith
+  have t := mul_pos.real _ _ (mul_pos.real _ _ p (mul_pos.real _ _ a d)) strict
+  linarith
+
++ packing.isometry.comp (C : α → Prop) (E : ℕ → α → α → Prop)
+    (T U F G : α → α) (a : packing.isometry C E T U) (b : packing.isometry C E F G) :
+    packing.isometry C E (fun x => F (T x)) (fun y => U (G y))
+  refine ⟨?_,?_,?_,?_,?_,?_⟩
+  · intro x hx; exact b.forward _ (a.forward x hx)
+  · intro y hy; exact a.backward _ (b.backward y hy)
+  · intro x hx; rw [b.left _ (a.forward x hx),a.left x hx]
+  · intro y hy; rw [a.right _ (b.backward y hy),b.right y hy]
+  · intro t x y cx cy h; exact a.reflect t x y cx cy (b.reflect t _ _ (a.forward x cx) (a.forward y cy) h)
+  intro t x y cx cy h; exact b.reverse t x y cx cy (a.reverse t _ _ (b.backward x cx) (b.backward y cy) h)
+
++ packing.integral.weighted_grid (C A D : α → Prop) (E : ℕ → α → α → Prop)
+    (S : ℕ → AmpRule α) (pack : packing.rescaled C A D E S)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (H : ℝ) (mass : ∀ t, (S t).mass D≤H)
+    (N M r : ℕ) (np : 0<N) (mp : 0<M)
+    (T U : ℕ → ℕ → ℕ → α → α) (iso : ∀ u<N, ∀ t<M, ∀ s<r, packing.isometry C E (T u t s) (U u t s))
+    (w P F : α → ℝ) (wn : ∀ x, 0≤w x) (fnn : ∀ x, 0≤F x)
+    (wc : ∀ x, w x≠0 → D x) (fc : ∀ y, F y≠0 → D y)
+    (a : packing.bounded_test C E (fun x => complex.of_real (w x)))
+    (b : packing.bounded_test C E (fun y => complex.of_real (F y)))
+    (unit : ∀ u<N, ∀ t<M, ∀ y, C y → F y≠0 → (∑ s<r, w (U u t s y))=1)
+    (m B : ℝ) (p : 0<m) (nn : 0≤B)
+    (bounded : ∃ K : ℝ, 0<K ∧ ∀ x, C x → D x → w x*P x≤K)
+    (norm : packing.integral S (fun x => w x*P x)≤m)
+    (pay : ∀ x, C x → m*(∑ u<N, ∑ t<M, ∑ s<r, F (T u t s x))≤P x*((M:ℝ)*((N:ℝ)*B))) :
+    packing.integral S F≤B
+  have pos := packing.rescaled.positive C A D E S pack
+  set R := fun u t x => w x*(∑ s<r, F (T u t s x)) with hR
+  have same : ∀ u<N, ∀ t<M, packing.integral S (R u t)=packing.integral S F
+    intro u hu t ht; rw [hR]; symm
+    exact packing.integral.partition C A D E S pack sym H mass r (T u t) (U u t) (iso u hu t ht) w F wc fc a b (unit u hu t ht)
+  apply packing.integral.grid S C D pos H mass N M np mp R (packing.integral S F) same (fun x => w x*P x) m B p nn bounded norm
+  intro x cx dx; rw [hR]; simp only [sum_const_mul.real]
+  constructor
+  · apply mul_nonneg.real _ _ (by linarith)
+    apply mul_nonneg.real _ _ (wn x)
+    apply sum_nonneg.real; intro u hu; apply sum_nonneg.real; intro t ht; apply sum_nonneg.real; intro s hs; exact fnn _
+  have e := mul_le_mul_of_nonneg_left.real _ _ _ (pay x cx) (wn x)
+  linarith
+
++ cfam_sum.unit_list (G : α → Prop) (f : α → ℝ)
+    (h : cfam_sum G (fun x => complex.of_real (f x)) complex.one) (k : ℕ) (X : ℕ → α)
+    (list : cfam_list G k X) (cover : ∀ a, G a → f a≠0 → cfs.mem k X a) :
+    (∑ i<k, f (X i))=1
+  have c : ∀ a, G a → complex.of_real (f a)≠complex.zero → cfs.mem k X a
+    intro a ha ne; apply cover a ha; intro z; apply ne; rw [z,complex.of_real_zero]
+  have v := cfam_sum.of_list_support G (fun x => complex.of_real (f x)) k X list c
+  have z := cfam_sum.unique _ _ _ _ v h
+  rw [csum.of_real_eq,←complex.of_real_one] at z
+  exact complex.of_real_inj _ _ z

@@ -1,0 +1,32 @@
+-- Interchange a finite transition list and arbitrary sample weights.
+import frames.finite_orbit_cancellation
+import frames.column_sample_support
+import frames.amplitude_twist
+
+-> amp.list_value (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (r : ℕ) (L : ℕ → α) (u : β) : ℂ :=
+  csum r (fun i => amp.cut_product m x y pull W C u complex.one (y/m,L i))
+
++ amp.list_value.sum (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (r : ℕ) (L : ℕ → α) (n : ℕ) (Y : ℕ → β) (q : ℕ → ℂ) :
+    csum r (fun i => amp.fixed m x pull W (fun j => amp.indicator (C j)) n Y q (y/m,L i) y)=
+      csum n (fun j => complex.mul (q j) (amp.list_value m x y pull W C r L (Y j)))
+  simp only [amp.fixed.eval]
+  rw [csum.swap r n (fun i j => amp.cut_product m x y pull W C (Y j) (q j) (y/m,L i))]
+  apply csum.congr
+  intro j hj; unfold amp.list_value; rw [←csum.scale_left]
+  apply csum.congr
+  intro i hi; rw [amp.cut_product.factor,amp.cut_product.factor,complex.one_mul]; ring
+
++ amp.list_value.vanish (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (r : ℕ) (L : ℕ → α) (n : ℕ) (Y : ℕ → β)
+    (zero : csum r (fun i => amp.fixed m x pull W (fun j => amp.indicator (C j)) n Y (fun _ => complex.one) (y/m,L i) y)=complex.zero) :
+    csum n (fun j => amp.list_value m x y pull W C r L (Y j))=complex.zero
+  rw [amp.list_value.sum] at zero; simp only [complex.one_mul] at zero; exact zero
+
++ amp.fixed.live_pair (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (n : ℕ) (Y : ℕ → β) (q : ℕ → ℂ) (a : α)
+    (live : amp.fixed m x pull W (fun j => amp.indicator (C j)) n Y q (y/m,a) y≠complex.zero) :
+    ∃ u, C (x/m) u ∧ W u (x%m)≠complex.zero ∧ C (y/m) (pull a u) ∧ W (pull a u) (y%m)≠complex.zero
+  apply amp.column_samples.live m x y pull W C (fun _ => n) (fun _ => Y) (fun _ => q) 0 a
+  unfold amp.column_samples; exact live

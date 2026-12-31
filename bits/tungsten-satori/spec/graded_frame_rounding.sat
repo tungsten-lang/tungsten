@@ -1,4 +1,4 @@
-import modular.graded_frame_rounding
+import frames.graded_frame_rounding
 
 #axioms cuwa.relative_rounding.frame
 #axioms cuwa.relative_rounding.frame_cap

@@ -1,0 +1,831 @@
+-- Exponential expansions of Satori theta functions: what uniqueness holds and what fails (κ_sat route, step 1).
+--
+-- Setting.  Θ_f(y) = ∑_γ f(Fn γ) vac(A γ) e^⟨A γ, y⟩ (`cthl.entire_theta`, `ctd.theta` with A = `ctd.real_image`,
+-- Fn = `cm_adelic.diagonal`), 𝔞₀ⁿ = `ctd.lattice`, ½𝔞₀ⁿ = `ctd.inv_lattice … (ccm_box.den 2)`, 2𝔞₀ⁿ =
+-- `ctd.star_lattice … (ccm_box.den 2)`, f_δ = vac·B(α⁻¹δ, ·)² = `ctn.tw` (Codex's tw_δ), Θ* = Θ_(ϱ(α⁻¹δ) f_δ) =
+-- T_δ Θ_(f_δ) (`ctn.star_test`), σ(δ) = semichar(α⁻¹ 2δ).
+--
+-- FINDING: "uniqueness of exponential expansions" is FALSE for tests supported on 𝔞₀ⁿ (or on finitely many cosets of
+-- a lattice).  The real images A(𝔞₀ⁿ) form a principally polarized (critical-density) lattice: the strong theta functions
+-- for 𝔞₀ⁿ form a space of dimension one (`ctn.dim_eq_one`).  Θ_vac and every Θ_(f_δ), δ ∈ ½𝔞₀ⁿ, are even, while Θ* has
+-- parity σ(δ); so whenever σ(δ) = −1 one of Θ_vac, Θ_(f_δ) vanishes identically, although both tests are 1 at γ = 0.
+-- (Classically: the theta functions with odd characteristic; for one complex dimension this is Perelomov's relation
+-- ∑_λ (−1)^(m+n+mn) |λ⟩ = 0 for coherent states on the von Neumann lattice.)  Consequently Θ(tw_β) ≢ 0 (the `hnd`
+-- hypothesis of `cwtq.theta_omega_rational_twisted`) fails for some β, and Θ_vac ≢ 0 holds only if the characteristic of
+-- the semicharacter is even; neither can be proved in general.
+--
+-- This module proves:
+--   1. Reflection: `ctcu.theta_reflect` (general datum), `ctcu.theta_even`; `ctcu.theta_vac_even` (Θ_vac(−y) = Θ_vac(y)),
+--      `ctcu.theta_tw_even` (Θ_(f_δ) even for δ ∈ ½𝔞₀ⁿ), `ctcu.vacuum_neg`, `ctcu.tw_diag_neg`.
+--   2. Parity of Θ*: `ctcu.star_parity` (Θ*(−y) = σ(δ) Θ*(y)), from S_(2δ) Θ_(f_δ) = Θ_(f_δ) (`ctcu.tw_two_shift`).
+--   3. THE DICHOTOMY `ctcu.vac_or_tw_vanishes` (given a chart of vac, `crp.charted`): σ(δ) = −1 ⇒ Θ_vac ≡ 0 ∨ Θ_(f_δ) ≡ 0;
+--      `ctcu.two_div_of_semichar_one` (semichar ≡ 1 on 𝔞₀ⁿ ⇒ 𝔞₀ⁿ ⊂ 2𝔞₀ⁿ, by `ctn.char_sum`), hence
+--      `ctcu.theta_kernel_nontrivial` and the COUNTEREXAMPLE `ctcu.coeff_unique_fails`: given a chart of vac and any
+--      γ₀ ∈ 𝔞₀ⁿ ∖ 2𝔞₀ⁿ, some test f ∈ {vac, f_δ} has f(α⁻¹0) = 1, f = 0 off 𝔞₀ⁿ, and Θ_f ≡ 0.
+--   4. THE CORRECTED UNIQUENESS (any datum X R A Fn): `ctcu.theta_coeff_unique` — f bounded, vanishing off S ⊂ R, the
+--      θ-series convergent at every y, and S separated: ∑_(g ∈ S, g ≠ g₀) e^(−|A g − A g₀|²/2) ≤ q < 1 for all g₀ ∈ S
+--      (`ctcu.wt X a b` = |vac(a − b)|); then Θ_f ≡ 0 ⇒ f = 0 at every rational point.  `ctcu.value_of_theta_eq`: Θ_F = Θ_G
+--      ⇒ F = G under the same hypotheses on F and G.  Proof by dominance at y = A g₀ (`ctcu.key_bound`, `ctcu.iter_bound`;
+--      vac(b)² e^⟨b, b⟩ = 1, |vac(b) vac(a) e^⟨a, b⟩| = |vac(a − b)|).
+--
+-- Not proved (false in general, see the finding): Θ(tw_β) ≢ 0 for every β, Θ_vac ≢ 0, the unconditional discharge of
+-- cwtq's `hnd`.  The witness γ₀ ∈ 𝔞₀ⁿ ∖ 2𝔞₀ⁿ of item 3 (𝔞₀ⁿ ≠ 2𝔞₀ⁿ) is a hypothesis: no element of 𝔞₀ⁿ ∖ 2𝔞₀ⁿ is
+-- constructed in Satori's prelude.  The chart of vac (`hch`) is the standing hypothesis of modular/cm_theta_nonzero.sat.
+--
+-- Proved on Satori's HOL kernel (0 custom axioms).
+
+import cm.cm_theta_nonzero
+
+-- ====================================================================================
+-- SECTION 1: REFLECTION y ↦ −y
+-- ====================================================================================
+
++ ctcu.vac_neg (X : ℕ) (a : ℕ → ℂ) : fock.vacuum X (fun p => complex.neg (a p)) = fock.vacuum X a
+  have e : cdot X (fun p => complex.neg (a p)) (fun p => complex.neg (a p)) = cdot X a a
+    rw [ctd.cdot_neg_left X a (fun p => complex.neg (a p)), ctd.cdot_neg_right X a a]
+    ring
+  unfold fock.vacuum
+  rw [e]
+
++ ctcu.kernel_neg (X : ℕ) (y a : ℕ → ℂ) :
+    cthl.kernel X (fun p => complex.neg (y p)) (fun p => complex.neg (a p)) = cthl.kernel X y a
+  have e : cdot X (fun p => complex.neg (a p)) (fun p => complex.neg (y p)) = cdot X a y
+    rw [ctd.cdot_neg_left X a (fun p => complex.neg (y p)), ctd.cdot_neg_right X a y]
+    ring
+  unfold cthl.kernel
+  rw [e, ctcu.vac_neg X a]
+
+-- Θ_f(−y) = Θ_f(y) for a test that is even at the finite images of the rational vectors.
++ ctcu.theta_reflect (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (hneg : ∀ g : ℕ → ℂ, R g → R (fun i => complex.neg (g i)))
+    (hAneg : ∀ g : ℕ → ℂ, R g → A (fun i => complex.neg (g i)) = (fun p => complex.neg (A g p)))
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hsym : ∀ g : ℕ → ℂ, R g → f (Fn (fun i => complex.neg (g i))) = f (Fn g)) (y : ℕ → ℂ) :
+    cthl.entire_theta X R A Fn f (fun p => complex.neg (y p)) = cthl.entire_theta X R A Fn f y
+  rw [cthl.entire_theta_eq_kernel X R A Fn f (fun p => complex.neg (y p)), cthl.entire_theta_eq_kernel X R A Fn f y]
+  unfold cthj.theta
+  have uu : ∀ g : ℕ → ℂ, R g → (fun i => complex.neg (complex.neg (g i))) = g
+    intro g hg
+    funext i
+    ring
+  rw [ctd.usum_reindex R (cthj.term A Fn (cthl.kernel X (fun p => complex.neg (y p))) f) (fun (g : ℕ → ℂ) => (fun (i : ℕ) => complex.neg (g i))) (fun (g : ℕ → ℂ) => (fun (i : ℕ) => complex.neg (g i))) hneg hneg uu uu]
+  apply cthj.usum_congr
+  intro g hg
+  unfold cthj.term
+  rw [hAneg g hg, hsym g hg, ctcu.kernel_neg X y (A g)]
+
+-- ====================================================================================
+-- SECTION 2: Θ_vac AND Θ_(f_δ) (δ ∈ ½𝔞₀ⁿ) ARE EVEN
+-- ====================================================================================
+
++ ctcu.vacuum_eq (d N m : ℕ) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    cm_adelic.vacuum d N m x = if (∀ w : ℂ → ℝ, cfin_place w → ∀ i<m, w (x w i)≤1) then ctd.semichar d N m x else complex.zero := by rfl
+
++ ctcu.vacuum_neg (d N m : ℕ) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    cm_adelic.vacuum d N m (fun w i => complex.neg (x w i)) = cm_adelic.vacuum d N m x
+  rw [ctcu.vacuum_eq d N m (fun w i => complex.neg (x w i)), ctcu.vacuum_eq d N m x, ctd.semichar_neg d N m x]
+  by_cases hc : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<m, w (x w i)≤1
+  · have hc' : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<m, w (complex.neg (x w i))≤1
+      intro w hw i hi
+      exact ctd.int_neg w hw (x w i) (hc w hw i hi)
+    rw [if_pos hc', if_pos hc]
+  · have hc' : ¬ (∀ w : ℂ → ℝ, cfin_place w → ∀ i<m, w (complex.neg (x w i))≤1)
+      intro hh
+      apply hc
+      intro w hw i hi
+      have e := ctd.int_neg w hw (complex.neg (x w i)) (hh w hw i hi)
+      rw [complex.neg_neg] at e
+      exact e
+    rw [if_neg hc', if_neg hc]
+
++ ctcu.diag_neg (d N : ℕ) (g : ℕ → ℂ) :
+    cm_adelic.diagonal d N (fun i => complex.neg (g i)) = (fun w i => complex.neg (cm_adelic.diagonal d N g w i))
+  funext w
+  funext i
+  unfold cm_adelic.diagonal
+  ring
+
++ ctcu.vac_diag_neg (d N m : ℕ) (g : ℕ → ℂ) :
+    cm_adelic.vacuum d N m (cm_adelic.diagonal d N (fun i => complex.neg (g i))) = cm_adelic.vacuum d N m (cm_adelic.diagonal d N g)
+  rw [ctcu.diag_neg d N g]
+  exact ctcu.vacuum_neg d N m (cm_adelic.diagonal d N g)
+
+-- Θ of a test that is even at the rational points is even.
++ ctcu.theta_even (d N1 n : ℕ) (hF : ctp.field_ok d N1) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ)
+    (hsym : ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → f (cm_adelic.diagonal d N1 (fun i => complex.neg (g i))) = f (cm_adelic.diagonal d N1 g)) (y : ℕ → ℂ) :
+    ctd.theta d N1 n f (fun p => complex.neg (y p)) = ctd.theta d N1 n f y
+  have D := ctd.std_datum d N1 n hF
+  have hneg : ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → cthj.rat_vec d N1 n (fun i => complex.neg (g i))
+    intro g hg
+    exact D.neg g hg
+  have hAneg : ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → ctd.real_image d N1 n (fun i => complex.neg (g i)) = (fun p => complex.neg (ctd.real_image d N1 n g p))
+    intro g hg
+    exact ctd.real_image_neg d N1 n hF g hg
+  unfold ctd.theta
+  exact ctcu.theta_reflect (euler_totient N1 * n) (cthj.rat_vec d N1 n) (ctd.real_image d N1 n) (cm_adelic.diagonal d N1) hneg hAneg f hsym y
+
++ ctcu.theta_vac_even (d N1 n : ℕ) (hF : ctp.field_ok d N1) (y : ℕ → ℂ) :
+    ctd.theta d N1 n (cm_adelic.vacuum d N1 n) (fun p => complex.neg (y p)) = ctd.theta d N1 n (cm_adelic.vacuum d N1 n) y
+  have hsym : ∀ g : ℕ → ℂ, cthj.rat_vec d N1 n g → cm_adelic.vacuum d N1 n (cm_adelic.diagonal d N1 (fun i => complex.neg (g i))) = cm_adelic.vacuum d N1 n (cm_adelic.diagonal d N1 g)
+    intro g hg
+    exact ctcu.vac_diag_neg d N1 n g
+  exact ctcu.theta_even d N1 n hF (cm_adelic.vacuum d N1 n) hsym y
+
+-- rat_phase(γ, δ) · rat_phase(−γ, δ) = 1.
++ ctcu.rat_phase_neg_mul (d N1 n : ℕ) (hF : ctp.field_ok d N1) (g δ : ℕ → ℂ) (hg : cthj.rat_vec d N1 n g) :
+    complex.mul (ctd.rat_phase d N1 n g δ) (ctd.rat_phase d N1 n (fun i => complex.neg (g i)) δ) = complex.one
+  rw [ctd.rat_phase_eq_comm d N1 n g δ, ctd.rat_phase_eq_comm d N1 n (fun i => complex.neg (g i)) δ, ctd.real_image_neg d N1 n hF g hg]
+  unfold ctd.comm
+  set a := ctd.real_image d N1 n g with ha
+  set b := ctd.real_image d N1 n δ with hb
+  rw [ctd.cdot_neg_left (euler_totient N1 * n) a b, ctd.cdot_neg_right (euler_totient N1 * n) b a, ← complex.exp_add]
+  have e : complex.add (complex.sub (cdot (euler_totient N1 * n) a b) (cdot (euler_totient N1 * n) b a)) (complex.sub (complex.neg (cdot (euler_totient N1 * n) a b)) (complex.neg (cdot (euler_totient N1 * n) b a))) = complex.zero := by ring
+  rw [e, complex.exp_zero]
+
+-- f_δ is even at the rational points when δ ∈ ½𝔞₀ⁿ.
++ ctcu.tw_diag_neg (N0 d s n : ℕ) (hP : cm_params N0 d) (δ : ℕ → ℂ) (hδ : ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) δ)
+    (g : ℕ → ℂ) (hg : cthj.rat_vec d (cm_N1 N0 s) n g) :
+    ctn.tw d (cm_N1 N0 s) n δ (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.neg (g i))) = ctn.tw d (cm_N1 N0 s) n δ (cm_adelic.diagonal d (cm_N1 N0 s) g)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hng : cthj.rat_vec d (cm_N1 N0 s) n (fun i => complex.neg (g i)) := (ctd.std_datum d (cm_N1 N0 s) n hF).neg g hg
+  rw [ctn.tw_diag d (cm_N1 N0 s) n hF δ (fun i => complex.neg (g i)) hδ.1 hng, ctn.tw_diag d (cm_N1 N0 s) n hF δ g hδ.1 hg, ctcu.vac_diag_neg d (cm_N1 N0 s) n g]
+  by_cases hl : ctd.lattice d (cm_N1 N0 s) n g
+  · have sq := ctn.rat_phase_sq N0 d s n hP g hl δ hδ
+    have nm := ctcu.rat_phase_neg_mul d (cm_N1 N0 s) n hF g δ hg
+    set P := ctd.rat_phase d (cm_N1 N0 s) n g δ with hPP
+    set Q := ctd.rat_phase d (cm_N1 N0 s) n (fun i => complex.neg (g i)) δ with hQ
+    have eq : Q = P
+      calc Q = complex.mul Q (complex.mul P P) := by rw [sq]; ring
+        _ = complex.mul (complex.mul P Q) P := by ring
+        _ = P := by rw [nm]; ring
+    rw [eq]
+  · rw [ctn.vac_off d (cm_N1 N0 s) n g hg hl, complex.zero_mul, complex.zero_mul]
+
++ ctcu.theta_tw_even (N0 d s n : ℕ) (hP : cm_params N0 d) (δ : ℕ → ℂ) (hδ : ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) δ) (y : ℕ → ℂ) :
+    ctd.theta d (cm_N1 N0 s) n (ctn.tw d (cm_N1 N0 s) n δ) (fun p => complex.neg (y p)) = ctd.theta d (cm_N1 N0 s) n (ctn.tw d (cm_N1 N0 s) n δ) y
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have hsym : ∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n g → ctn.tw d (cm_N1 N0 s) n δ (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.neg (g i))) = ctn.tw d (cm_N1 N0 s) n δ (cm_adelic.diagonal d (cm_N1 N0 s) g)
+    intro g hg
+    exact ctcu.tw_diag_neg N0 d s n hP δ hδ g hg
+  exact ctcu.theta_even d (cm_N1 N0 s) n hF (ctn.tw d (cm_N1 N0 s) n δ) hsym y
+
+-- ====================================================================================
+-- SECTION 3: THE PARITY OF Θ* = T_δ Θ_(f_δ) IS THE SEMICHARACTER AT 2δ
+--
+-- G = Θ_(f_δ) is even and fixed by S_(2δ) (2δ ∈ 𝔞₀ⁿ, rat_phase(2δ, δ) = 1), so with a = A δ:
+--   G(y − a) = σ e^(−2⟨a, y⟩) G(y + a),  σ = semichar(α⁻¹ 2δ),  hence Θ*(−y) = σ Θ*(y).
+-- ====================================================================================
+
++ ctcu.mul_rearr (E1 σ E2 Gv : ℂ) : complex.mul E1 (complex.mul σ (complex.mul E2 Gv)) = complex.mul σ (complex.mul (complex.mul E1 E2) Gv) := by ring
+
++ ctcu.exp_alg (U V h σ Gv : ℂ) (two : complex.add h h = complex.one) :
+    complex.mul (complex.exp (complex.neg (complex.add (complex.neg U) (complex.mul h V)))) (complex.mul σ (complex.mul (complex.exp (complex.neg (complex.add (complex.sub (complex.add U U) (complex.add V V)) (complex.mul h (complex.add (complex.add V V) (complex.add V V)))))) Gv)) =
+      complex.mul σ (complex.mul (complex.exp (complex.neg (complex.add U (complex.mul h V)))) Gv)
+  set E1 := complex.exp (complex.neg (complex.add (complex.neg U) (complex.mul h V))) with hE1
+  set E2 := complex.exp (complex.neg (complex.add (complex.sub (complex.add U U) (complex.add V V)) (complex.mul h (complex.add (complex.add V V) (complex.add V V))))) with hE2
+  rw [ctcu.mul_rearr E1 σ E2 Gv, hE1, hE2]
+  have ex : complex.add (complex.neg (complex.add (complex.neg U) (complex.mul h V))) (complex.neg (complex.add (complex.sub (complex.add U U) (complex.add V V)) (complex.mul h (complex.add (complex.add V V) (complex.add V V))))) = complex.neg (complex.add U (complex.mul h V))
+    calc complex.add (complex.neg (complex.add (complex.neg U) (complex.mul h V))) (complex.neg (complex.add (complex.sub (complex.add U U) (complex.add V V)) (complex.mul h (complex.add (complex.add V V) (complex.add V V)))))
+          = complex.add (complex.neg (complex.add U (complex.mul h V))) (complex.mul (complex.sub complex.one (complex.add h h)) (complex.add V V)) := by ring
+      _ = complex.neg (complex.add U (complex.mul h V)) := by rw [two]; ring
+  rw [← complex.exp_add, ex]
+
+-- rat_phase(2δ, δ) = 1.
++ ctcu.rat_phase_two_self (d N1 n : ℕ) (hF : ctp.field_ok d N1) (δ : ℕ → ℂ) (hδ : cthj.rat_vec d N1 n δ) :
+    ctd.rat_phase d N1 n (fun i => complex.add (δ i) (δ i)) δ = complex.one
+  rw [ctd.rat_phase_eq_comm d N1 n (fun i => complex.add (δ i) (δ i)) δ, ctd.real_image_add d N1 n hF δ δ hδ hδ]
+  unfold ctd.comm
+  set a := ctd.real_image d N1 n δ with ha
+  rw [cdot.add_left (euler_totient N1 * n) a a a, cdot.add_right (euler_totient N1 * n) a a a]
+  have e : complex.sub (complex.add (cdot (euler_totient N1 * n) a a) (cdot (euler_totient N1 * n) a a)) (complex.add (cdot (euler_totient N1 * n) a a) (cdot (euler_totient N1 * n) a a)) = complex.zero := by ring
+  rw [e, complex.exp_zero]
+
+-- G(y − a) = σ e^(…) G(y + a) from S_(2δ) G = G.
++ ctcu.tw_two_shift (N0 d s n : ℕ) (hP : cm_params N0 d) (δ : ℕ → ℂ) (hδ : ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) δ) (y : ℕ → ℂ) :
+    ctd.theta d (cm_N1 N0 s) n (ctn.tw d (cm_N1 N0 s) n δ) (fun p => complex.add (y p) (complex.neg (ctd.real_image d (cm_N1 N0 s) n δ p))) =
+      complex.mul (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.add (δ i) (δ i))))
+        (complex.mul (complex.exp (complex.neg (complex.add (complex.sub (complex.add (cdot (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n δ) y) (cdot (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n δ) y)) (complex.add (cdot (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n δ) (ctd.real_image d (cm_N1 N0 s) n δ)) (cdot (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n δ) (ctd.real_image d (cm_N1 N0 s) n δ)))) (complex.mul (complex.of_real (1/2)) (complex.add (complex.add (cdot (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n δ) (ctd.real_image d (cm_N1 N0 s) n δ)) (cdot (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n δ) (ctd.real_image d (cm_N1 N0 s) n δ))) (complex.add (cdot (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n δ) (ctd.real_image d (cm_N1 N0 s) n δ)) (cdot (euler_totient (cm_N1 N0 s) * n) (ctd.real_image d (cm_N1 N0 s) n δ) (ctd.real_image d (cm_N1 N0 s) n δ))))))))
+          (ctd.theta d (cm_N1 N0 s) n (ctn.tw d (cm_N1 N0 s) n δ) (fun p => complex.add (y p) (ctd.real_image d (cm_N1 N0 s) n δ p))))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have h2 := ctn.two_lattice d (cm_N1 N0 s) n δ hδ
+  have hS := ctn.signed_shift_theta_tw N0 d s n hP (fun i => complex.add (δ i) (δ i)) h2 δ hδ.1 (fun p => complex.add (y p) (complex.neg (ctd.real_image d (cm_N1 N0 s) n δ p)))
+  rw [ctcu.rat_phase_two_self d (cm_N1 N0 s) n hF δ hδ.1, complex.one_mul, ctd.signed_shift_def, ctd.rat_shift_fun, ctd.shift_def] at hS
+  rw [ctd.real_image_add d (cm_N1 N0 s) n hF δ δ hδ.1 hδ.1] at hS
+  set X := euler_totient (cm_N1 N0 s) * n with hX
+  set a := ctd.real_image d (cm_N1 N0 s) n δ with ha
+  set G := ctd.theta d (cm_N1 N0 s) n (ctn.tw d (cm_N1 N0 s) n δ) with hG
+  have ep : (fun p => complex.add (complex.add (y p) (complex.neg (a p))) (complex.add (a p) (a p))) = (fun p => complex.add (y p) (a p))
+    funext p
+    ring
+  have c1 : cdot X (fun p => complex.add (a p) (a p)) (fun p => complex.add (y p) (complex.neg (a p))) = complex.sub (complex.add (cdot X a y) (cdot X a y)) (complex.add (cdot X a a) (cdot X a a))
+    rw [cdot.add_left X a a (fun p => complex.add (y p) (complex.neg (a p))), ctd.cdot_sub_r X a y a]
+    ring
+  have c2 : cdot X (fun p => complex.add (a p) (a p)) (fun p => complex.add (a p) (a p)) = complex.add (complex.add (cdot X a a) (cdot X a a)) (complex.add (cdot X a a) (cdot X a a))
+    rw [cdot.add_left X a a (fun p => complex.add (a p) (a p)), cdot.add_right X a a a]
+  rw [ep, c1, c2] at hS
+  rw [← hS]
+
+-- Θ*(−y) = σ Θ*(y), Θ* = Θ_(ϱ(α⁻¹δ) f_δ) = T_δ Θ_(f_δ), σ = semichar(α⁻¹ 2δ).
++ ctcu.star_parity (N0 d s n : ℕ) (hP : cm_params N0 d) (δ : ℕ → ℂ) (hδ : ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) δ) (y : ℕ → ℂ) :
+    ctd.theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n δ) (fun p => complex.neg (y p)) =
+      complex.mul (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.add (δ i) (δ i)))) (ctd.theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n δ) y)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have ev := ctcu.theta_tw_even N0 d s n hP δ hδ (fun p => complex.add (y p) (complex.neg (ctd.real_image d (cm_N1 N0 s) n δ p)))
+  have tw2 := ctcu.tw_two_shift N0 d s n hP δ hδ y
+  rw [ctn.theta_star_eq d (cm_N1 N0 s) n hF δ hδ.1, ctd.rat_shift_fun, ctd.shift_def, ctd.shift_def]
+  set X := euler_totient (cm_N1 N0 s) * n with hX
+  set a := ctd.real_image d (cm_N1 N0 s) n δ with ha
+  set G := ctd.theta d (cm_N1 N0 s) n (ctn.tw d (cm_N1 N0 s) n δ) with hG
+  rw [ctd.cdot_neg_right X a y]
+  have ep : (fun p => complex.add (complex.neg (y p)) (a p)) = (fun p => complex.neg (complex.add (y p) (complex.neg (a p))))
+    funext p
+    ring
+  rw [ep, ev, tw2]
+  exact ctcu.exp_alg (cdot X a y) (cdot X a a) (complex.of_real (1/2)) (ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.add (δ i) (δ i)))) (G (fun p => complex.add (y p) (a p))) ctd.half_add
+
+-- ====================================================================================
+-- SECTION 4: THE DICHOTOMY.  Θ_vac (even) and Θ* (parity σ) are strong theta functions for 𝔞₀ⁿ, a space of dimension
+-- ≤ 1 (`cdo.dim_le_one`).  If σ = −1 one of them vanishes identically, and Θ* ≡ 0 forces Θ_(f_δ) ≡ 0.
+-- ====================================================================================
+
++ ctcu.two_ne : complex.add complex.one complex.one ≠ complex.zero
+  intro hh
+  have e : complex.re (complex.add complex.one complex.one) = complex.re complex.zero := by rw [hh]
+  simp at e
+
+-- a x + b y = 0 and a x − b y = 0 give a x = 0 and b y = 0.
++ ctcu.both_zero (a b x y : ℂ) (h1 : complex.add (complex.mul a x) (complex.mul b y) = complex.zero)
+    (h2 : complex.add (complex.mul a x) (complex.mul b (complex.mul (complex.neg complex.one) y)) = complex.zero) :
+    complex.mul a x = complex.zero ∧ complex.mul b y = complex.zero
+  have e1 : complex.mul (complex.add complex.one complex.one) (complex.mul a x) = complex.add (complex.add (complex.mul a x) (complex.mul b y)) (complex.add (complex.mul a x) (complex.mul b (complex.mul (complex.neg complex.one) y)))
+    ring
+  have e2 : complex.mul (complex.add complex.one complex.one) (complex.mul b y) = complex.sub (complex.add (complex.mul a x) (complex.mul b y)) (complex.add (complex.mul a x) (complex.mul b (complex.mul (complex.neg complex.one) y)))
+    ring
+  rw [h1, h2] at e1 e2
+  have z0 : complex.add complex.zero complex.zero = complex.zero := by ring
+  have z1 : complex.sub complex.zero complex.zero = complex.zero := by ring
+  rw [z0] at e1
+  rw [z1] at e2
+  exact ⟨ths.zero_right _ _ ctcu.two_ne e1, ths.zero_right _ _ ctcu.two_ne e2⟩
+
+-- Θ* ≡ 0 implies Θ_(f_δ) ≡ 0 (T_δ is invertible).
++ ctcu.tw_zero_of_star_zero (d N1 n : ℕ) (hF : ctp.field_ok d N1) (δ : ℕ → ℂ) (hδ : cthj.rat_vec d N1 n δ)
+    (hz : ∀ y : ℕ → ℂ, ctd.theta d N1 n (ctn.star_test d N1 n δ) y = complex.zero) (z : ℕ → ℂ) :
+    ctd.theta d N1 n (ctn.tw d N1 n δ) z = complex.zero
+  have h := hz (fun p => complex.add (z p) (complex.neg (ctd.real_image d N1 n δ p)))
+  rw [ctn.theta_star_eq d N1 n hF δ hδ, ctd.rat_shift_fun, ctd.shift_def] at h
+  have hE := complex.exp_ne_zero (complex.neg (complex.add (cdot (euler_totient N1 * n) (ctd.real_image d N1 n δ) (fun p => complex.add (z p) (complex.neg (ctd.real_image d N1 n δ p)))) (complex.mul (complex.of_real (1/2)) (cdot (euler_totient N1 * n) (ctd.real_image d N1 n δ) (ctd.real_image d N1 n δ)))))
+  have v := ths.zero_right _ _ hE h
+  have e : (fun p => complex.add (complex.add (z p) (complex.neg (ctd.real_image d N1 n δ p))) (ctd.real_image d N1 n δ p)) = z
+    funext p
+    ring
+  rw [e] at v
+  exact v
+
+-- THE DICHOTOMY: if semichar(α⁻¹ 2δ) = −1 for some δ ∈ ½𝔞₀ⁿ, then Θ_vac ≡ 0 or Θ_(f_δ) ≡ 0.
++ ctcu.vac_or_tw_vanishes (N0 d s n : ℕ) (hP : cm_params N0 d) (hch : crp.charted d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n))
+    (δ : ℕ → ℂ) (hδ : ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) δ)
+    (hodd : ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.add (δ i) (δ i))) = complex.neg complex.one) :
+    (∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y = complex.zero) ∨
+      (∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (ctn.tw d (cm_N1 N0 s) n δ) y = complex.zero)
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have h1 := ctn.theta_vac_strong N0 d s n hP hch
+  have h2 := ctn.star_strong N0 d s n hP hch δ hδ
+  have dep := cdo.dim_le_one N0 d s n hP (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n)) (ctd.theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n δ)) h1 h2
+  obtain ⟨a, b, hab, hrel⟩ := dep
+  have each : ∀ y : ℕ → ℂ, complex.mul a (ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y) = complex.zero ∧ complex.mul b (ctd.theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n δ) y) = complex.zero
+    intro y
+    have r1 := hrel y
+    have r2 := hrel (fun p => complex.neg (y p))
+    rw [ctcu.theta_vac_even d (cm_N1 N0 s) n hF y, ctcu.star_parity N0 d s n hP δ hδ y, hodd] at r2
+    exact ctcu.both_zero a b _ _ r1 r2
+  obtain ha | hb := hab
+  · left
+    intro y
+    exact ths.zero_right _ _ ha (each y).1
+  · right
+    have hz : ∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (ctn.star_test d (cm_N1 N0 s) n δ) y = complex.zero
+      intro y
+      exact ths.zero_right _ _ hb (each y).2
+    intro y
+    exact ctcu.tw_zero_of_star_zero d (cm_N1 N0 s) n hF δ hδ.1 hz y
+
+-- ====================================================================================
+-- SECTION 5: A WITNESS δ.  If the semicharacter were 1 on all of 𝔞₀ⁿ, every pairing rat_phase(γ, δ) (γ ∈ 𝔞₀ⁿ,
+-- δ ∈ ½𝔞₀ⁿ) would be 1, and the character sum `ctn.char_sum` would put every γ ∈ 𝔞₀ⁿ into 2𝔞₀ⁿ.  So any γ₀ ∈ 𝔞₀ⁿ ∖ 2𝔞₀ⁿ
+-- produces g ∈ 𝔞₀ⁿ with semichar(α⁻¹g) = −1, and δ = g/2 ∈ ½𝔞₀ⁿ feeds the dichotomy.
+-- ====================================================================================
+
+-- half_comm(A γ, A (2δ)) = rat_phase(γ, δ).
++ ctcu.half_comm_two (d N1 n : ℕ) (hF : ctp.field_ok d N1) (γ δ : ℕ → ℂ) (hδ : cthj.rat_vec d N1 n δ) :
+    ctd.half_comm (euler_totient N1 * n) (ctd.real_image d N1 n γ) (ctd.real_image d N1 n (fun i => complex.add (δ i) (δ i))) = ctd.rat_phase d N1 n γ δ
+  rw [ctd.real_image_add d N1 n hF δ δ hδ hδ, ctd.rat_phase_eq_comm d N1 n γ δ]
+  unfold ctd.half_comm ctd.comm
+  set X := euler_totient N1 * n with hX
+  set a := ctd.real_image d N1 n γ with ha
+  set b := ctd.real_image d N1 n δ with hb
+  rw [cdot.add_right X a b b, cdot.add_left X b b a]
+  set h := complex.of_real (1/2) with hh
+  have two : complex.add h h = complex.one := by rw [hh]; exact ctd.half_add
+  have ex : complex.mul h (complex.sub (complex.add (cdot X a b) (cdot X a b)) (complex.add (cdot X b a) (cdot X b a))) = complex.sub (cdot X a b) (cdot X b a)
+    calc complex.mul h (complex.sub (complex.add (cdot X a b) (cdot X a b)) (complex.add (cdot X b a) (cdot X b a)))
+          = complex.add (complex.sub (cdot X a b) (cdot X b a)) (complex.mul (complex.sub (complex.add h h) complex.one) (complex.sub (cdot X a b) (cdot X b a))) := by ring
+      _ = complex.sub (cdot X a b) (cdot X b a) := by rw [two]; ring
+  rw [ex]
+
+-- s² = 1 and s ≠ −1 give s = 1.
++ ctcu.sq_one (z : ℂ) (h : complex.mul z z = complex.one) (hn : z ≠ complex.neg complex.one) : z = complex.one
+  have hp : complex.add z complex.one ≠ complex.zero
+    intro e
+    apply hn
+    calc z = complex.sub (complex.add z complex.one) complex.one := by ring
+      _ = complex.neg complex.one := by rw [e]; ring
+  have m : complex.mul (complex.add z complex.one) (complex.sub z complex.one) = complex.zero
+    calc complex.mul (complex.add z complex.one) (complex.sub z complex.one) = complex.sub (complex.mul z z) complex.one := by ring
+      _ = complex.zero := by rw [h]; ring
+  have z1 := ths.zero_right _ _ hp m
+  calc z = complex.add (complex.sub z complex.one) complex.one := by ring
+    _ = complex.one := by rw [z1]; ring
+
++ ctcu.smul_nat_one (M : ℕ) (h : complex.smul (M : ℝ) complex.one = complex.zero) : M = 0
+  have e : complex.re (complex.smul (M : ℝ) complex.one) = complex.re complex.zero := by rw [h]
+  unfold complex.smul at e
+  simp at e
+  have e2 : (M : ℝ) = ((0 : ℕ) : ℝ)
+    simp
+  exact (cast_inj.real M 0).mp e2
+
+-- If the semicharacter is 1 on 𝔞₀ⁿ, then 𝔞₀ⁿ ⊂ 2𝔞₀ⁿ.
++ ctcu.two_div_of_semichar_one (N0 d s n : ℕ) (hP : cm_params N0 d)
+    (hall : ∀ g : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n g → ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) g) = complex.one)
+    (γ : ℕ → ℂ) (hγ : ctd.lattice d (cm_N1 N0 s) n γ) : ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den 2) γ
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have reps := ctn.half_reps N0 d s n hP
+  obtain ⟨M, y, hy⟩ := reps
+  have cs := ctn.char_sum N0 d s n hP M y hy γ hγ
+  have each : ∀ i : ℕ, i < M → ctd.rat_phase d (cm_N1 N0 s) n γ (y i) = complex.one
+    intro i hi
+    have hδ := hy.mem i hi
+    have h2 := ctn.two_lattice d (cm_N1 N0 s) n (y i) hδ
+    have hsum : ctd.lattice d (cm_N1 N0 s) n (fun p => complex.add (γ p) (complex.add (y i p) (y i p))) := (ctd.lattice_subgroup d (cm_N1 N0 s) n hF).add γ (fun p => complex.add (y i p) (y i p)) hγ h2
+    have key := ctd.semichar_add N0 d s n hP γ (fun p => complex.add (y i p) (y i p)) hγ h2
+    have s1 := hall (fun p => complex.add (γ p) (complex.add (y i p) (y i p))) hsum
+    have s2 := hall γ hγ
+    have s3 := hall (fun p => complex.add (y i p) (y i p)) h2
+    rw [s1, s2, s3, ctcu.half_comm_two d (cm_N1 N0 s) n hF γ (y i) hδ.1] at key
+    rw [key]
+    ring
+  have cc : csum M (fun i => ctd.rat_phase d (cm_N1 N0 s) n γ (y i)) = csum M (fun _ => complex.one)
+    apply csum.congr
+    intro i hi
+    exact each i hi
+  rw [cc, csum.const] at cs
+  by_cases hs : ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den 2) γ
+  · exact hs
+  · exfalso
+    rw [if_neg hs] at cs
+    have M0 := ctcu.smul_nat_one M cs
+    have z := (ctd.inv_lattice_subgroup d (cm_N1 N0 s) n hF (ccm_box.den 2)).zero
+    have u := hy.unique (fun _ => complex.zero) z
+    obtain ⟨i, hi, rest⟩ := u
+    omega
+
+-- δ = g/2 for g ∈ 𝔞₀ⁿ lies in ½𝔞₀ⁿ.
++ ctcu.half_vec (d N1 n : ℕ) (hF : ctp.field_ok d N1) (g : ℕ → ℂ) (hg : ctd.lattice d N1 n g) :
+    ctd.inv_lattice d N1 n (ccm_box.den 2) (fun i => complex.mul (complex.inv (ccm_box.den 2)) (g i)) ∧
+      (fun i => complex.add (complex.mul (complex.inv (ccm_box.den 2)) (g i)) (complex.mul (complex.inv (ccm_box.den 2)) (g i))) = g
+  have cp : 1 ≤ 2 := by omega
+  have hne : ccm_box.den 2 ≠ complex.zero := ccm_box.den_ne_zero 2 cp
+  have fld := cm_field.subfield d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
+  have hE : cm_field d N1 (ccm_box.den 2) := cm_int.to_cm_field d N1 (ccm_box.den 2) (cm_int.of_nat d N1 hF.d4 hF.N1_pos 2)
+  have hinv : cm_field d N1 (complex.inv (ccm_box.den 2)) := fld.2 (ccm_box.den 2) hE hne
+  have back : ∀ i : ℕ, complex.mul (ccm_box.den 2) (complex.mul (complex.inv (ccm_box.den 2)) (g i)) = g i
+    intro i
+    rw [← complex.mul_assoc, complex.mul_inv_cancel (ccm_box.den 2) hne, complex.one_mul]
+  have hrat : cthj.rat_vec d N1 n (fun i => complex.mul (complex.inv (ccm_box.den 2)) (g i))
+    constructor
+    · intro i hi
+      exact fld.1.2.2.2.2 (complex.inv (ccm_box.den 2)) (g i) hinv (hg.1.1 i hi)
+    · intro i hi
+      rw [hg.1.2 i hi, complex.mul_zero]
+  have e1 : (fun i => complex.mul (ccm_box.den 2) (complex.mul (complex.inv (ccm_box.den 2)) (g i))) = g
+    funext i
+    exact back i
+  have e2 : (fun i => complex.add (complex.mul (complex.inv (ccm_box.den 2)) (g i)) (complex.mul (complex.inv (ccm_box.den 2)) (g i))) = g
+    funext i
+    rw [← ctn.den_two (complex.mul (complex.inv (ccm_box.den 2)) (g i))]
+    exact back i
+  have hl : ctd.lattice d N1 n (fun i => complex.mul (ccm_box.den 2) (complex.mul (complex.inv (ccm_box.den 2)) (g i)))
+    rw [e1]
+    exact hg
+  exact ⟨⟨hrat, hl⟩, e2⟩
+
+-- THE KERNEL OF f ↦ Θ_f IS NONTRIVIAL ON TESTS SUPPORTED ON 𝔞₀ⁿ: given a chart of vac and any γ₀ ∈ 𝔞₀ⁿ ∖ 2𝔞₀ⁿ,
+-- there is δ ∈ ½𝔞₀ⁿ with Θ_vac ≡ 0 or Θ_(f_δ) ≡ 0 (both tests are supported on 𝔞₀ⁿ, of modulus 1 there).
++ ctcu.theta_kernel_nontrivial (N0 d s n : ℕ) (hP : cm_params N0 d) (hch : crp.charted d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n))
+    (γ0 : ℕ → ℂ) (h0 : ctd.lattice d (cm_N1 N0 s) n γ0) (hn0 : ¬ ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den 2) γ0) :
+    ∃ δ : ℕ → ℂ, ctd.inv_lattice d (cm_N1 N0 s) n (ccm_box.den 2) δ ∧
+      ((∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n) y = complex.zero) ∨
+        (∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n (ctn.tw d (cm_N1 N0 s) n δ) y = complex.zero))
+  have hF := ctf.field_ok_of_params N0 d s hP
+  by_cases hex : ∃ g : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n g ∧ ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) g) = complex.neg complex.one
+  · obtain ⟨g, hg, hodd⟩ := hex
+    have hv := ctcu.half_vec d (cm_N1 N0 s) n hF g hg
+    obtain ⟨hδ, e2⟩ := hv
+    have hodd2 : ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (fun i => complex.add (complex.mul (complex.inv (ccm_box.den 2)) (g i)) (complex.mul (complex.inv (ccm_box.den 2)) (g i)))) = complex.neg complex.one
+      rw [e2]
+      exact hodd
+    have dich := ctcu.vac_or_tw_vanishes N0 d s n hP hch (fun i => complex.mul (complex.inv (ccm_box.den 2)) (g i)) hδ hodd2
+    exact ⟨fun i => complex.mul (complex.inv (ccm_box.den 2)) (g i), hδ, dich⟩
+  · exfalso
+    have hall : ∀ g : ℕ → ℂ, ctd.lattice d (cm_N1 N0 s) n g → ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) g) = complex.one
+      intro g hg
+      have sq := ctd.semichar_sq N0 d s n hP g hg
+      have hn : ctd.semichar d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) g) ≠ complex.neg complex.one
+        intro e
+        exact hex ⟨g, hg, e⟩
+      exact ctcu.sq_one _ sq hn
+    exact hn0 (ctcu.two_div_of_semichar_one N0 d s n hP hall γ0 h0)
+
+-- ====================================================================================
+-- SECTION 6: THE COUNTEREXAMPLE TO "UNIQUENESS OF EXPONENTIAL EXPANSIONS".  vac and f_δ take the value 1 at the
+-- finite image of γ = 0 (the coefficient of e^⟨0, y⟩ in Θ), vanish off 𝔞₀ⁿ and have modulus ≤ 1; one of them has Θ ≡ 0.
+-- ====================================================================================
+
++ ctcu.vac_zero (N0 d s n : ℕ) (hP : cm_params N0 d) :
+    cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) (fun _ => complex.zero)) = complex.one
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have z := (ctd.lattice_subgroup d (cm_N1 N0 s) n hF).zero
+  rw [ctn.vac_lattice d (cm_N1 N0 s) n (fun _ => complex.zero) z]
+  have ez : (fun (i : ℕ) => complex.mul (complex.inv (complex.conj (ccm_box.den 2))) ((fun (_ : ℕ) => complex.zero) i)) = (fun (_ : ℕ) => complex.zero)
+    funext i
+    exact complex.mul_zero (complex.inv (complex.conj (ccm_box.den 2)))
+  have hs : ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den 2) (fun _ => complex.zero)
+    unfold ctd.star_lattice
+    rw [ez]
+    exact ⟨z.1, z⟩
+  exact ctn.semichar_two N0 d s n hP (fun _ => complex.zero) hs
+
++ ctcu.rat_phase_zero (d N1 n : ℕ) (hF : ctp.field_ok d N1) (δ : ℕ → ℂ) (h0 : cthj.rat_vec d N1 n (fun _ => complex.zero)) :
+    ctd.rat_phase d N1 n (fun _ => complex.zero) δ = complex.one
+  have a := ctd.rat_phase_add_left d N1 n hF (fun _ => complex.zero) (fun _ => complex.zero) δ h0 h0
+  have e : (fun (i : ℕ) => complex.add ((fun (_ : ℕ) => complex.zero) i) ((fun (_ : ℕ) => complex.zero) i)) = (fun (_ : ℕ) => complex.zero)
+    funext i
+    ring
+  rw [e] at a
+  set P := ctd.rat_phase d N1 n (fun _ => complex.zero) δ with hPP
+  have hne : P ≠ complex.zero
+    intro hz
+    have ab := ctn.abs_rat_phase d N1 n (fun _ => complex.zero) δ
+    rw [← hPP, hz, complex.abs_zero] at ab
+    norm_num at ab
+  have m : complex.mul P (complex.sub P complex.one) = complex.zero
+    calc complex.mul P (complex.sub P complex.one) = complex.sub (complex.mul P P) P := by ring
+      _ = complex.zero := by rw [← a]; ring
+  have z1 := ths.zero_right _ _ hne m
+  calc P = complex.add (complex.sub P complex.one) complex.one := by ring
+    _ = complex.one := by rw [z1]; ring
+
++ ctcu.tw_zero (N0 d s n : ℕ) (hP : cm_params N0 d) (δ : ℕ → ℂ) (hδ : cthj.rat_vec d (cm_N1 N0 s) n δ) :
+    ctn.tw d (cm_N1 N0 s) n δ (cm_adelic.diagonal d (cm_N1 N0 s) (fun _ => complex.zero)) = complex.one
+  have hF := ctf.field_ok_of_params N0 d s hP
+  have z := (ctd.lattice_subgroup d (cm_N1 N0 s) n hF).zero
+  rw [ctn.tw_diag d (cm_N1 N0 s) n hF δ (fun _ => complex.zero) hδ z.1, ctcu.vac_zero N0 d s n hP, ctcu.rat_phase_zero d (cm_N1 N0 s) n hF δ z.1, complex.one_mul]
+
++ ctcu.tw_supp (N0 d s n : ℕ) (hP : cm_params N0 d) (δ : ℕ → ℂ) (hδ : cthj.rat_vec d (cm_N1 N0 s) n δ) (g : ℕ → ℂ) (hg : cthj.rat_vec d (cm_N1 N0 s) n g)
+    (hn : ¬ ctd.lattice d (cm_N1 N0 s) n g) : ctn.tw d (cm_N1 N0 s) n δ (cm_adelic.diagonal d (cm_N1 N0 s) g) = complex.zero
+  have hF := ctf.field_ok_of_params N0 d s hP
+  rw [ctn.tw_diag d (cm_N1 N0 s) n hF δ g hδ hg, ctn.vac_off d (cm_N1 N0 s) n g hg hn, complex.zero_mul]
+
+-- The statement "Θ_f ≡ 0 ⇒ f = 0 at the rational points, for f supported on 𝔞₀ⁿ" is FALSE (given a chart of vac and
+-- any γ₀ ∈ 𝔞₀ⁿ ∖ 2𝔞₀ⁿ): one of the tests f ∈ {vac, f_δ} has f(α⁻¹ 0) = 1, f = 0 off 𝔞₀ⁿ, and Θ_f ≡ 0.
++ ctcu.coeff_unique_fails (N0 d s n : ℕ) (hP : cm_params N0 d) (hch : crp.charted d (cm_N1 N0 s) n (cm_adelic.vacuum d (cm_N1 N0 s) n))
+    (γ0 : ℕ → ℂ) (h0 : ctd.lattice d (cm_N1 N0 s) n γ0) (hn0 : ¬ ctd.star_lattice d (cm_N1 N0 s) n (ccm_box.den 2) γ0) :
+    ∃ f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, f (cm_adelic.diagonal d (cm_N1 N0 s) (fun _ => complex.zero)) = complex.one ∧
+      (∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n g → ¬ ctd.lattice d (cm_N1 N0 s) n g → f (cm_adelic.diagonal d (cm_N1 N0 s) g) = complex.zero) ∧
+      (∀ y : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) n f y = complex.zero)
+  have hk := ctcu.theta_kernel_nontrivial N0 d s n hP hch γ0 h0 hn0
+  obtain ⟨δ, hδ, hor⟩ := hk
+  obtain hv | ht := hor
+  · have supp : ∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n g → ¬ ctd.lattice d (cm_N1 N0 s) n g → cm_adelic.vacuum d (cm_N1 N0 s) n (cm_adelic.diagonal d (cm_N1 N0 s) g) = complex.zero
+      intro g hg hn
+      exact ctn.vac_off d (cm_N1 N0 s) n g hg hn
+    exact ⟨cm_adelic.vacuum d (cm_N1 N0 s) n, ctcu.vac_zero N0 d s n hP, supp, hv⟩
+  · have supp : ∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n g → ¬ ctd.lattice d (cm_N1 N0 s) n g → ctn.tw d (cm_N1 N0 s) n δ (cm_adelic.diagonal d (cm_N1 N0 s) g) = complex.zero
+      intro g hg hn
+      exact ctcu.tw_supp N0 d s n hP δ hδ.1 g hg hn
+    exact ⟨ctn.tw d (cm_N1 N0 s) n δ, ctcu.tw_zero N0 d s n hP δ hδ.1, supp, ht⟩
+
+-- ====================================================================================
+-- SECTION 7: THE CORRECTED UNIQUENESS (separated supports).  For a test f bounded on a set S of rational vectors whose
+-- real images are well separated, ∑_(g ∈ S, g ≠ g₀) e^(−|A g − A g₀|²/2) ≤ q < 1 for every g₀ ∈ S, and vanishing off
+-- S, a convergent Θ_f ≡ 0 forces f = 0 at every rational point.  At y = A g₀:
+--   vac(A g₀) Θ_f(A g₀) = f(Fn g₀) + ∑_(g ≠ g₀) f(Fn g) vac(A g₀) vac(A g) e^⟨A g, A g₀⟩,
+-- and |vac(b) vac(a) e^⟨a, b⟩| = e^(−|a − b|²/2) = vac(a − b), vac(b)² e^⟨b, b⟩ = 1; so |f(Fn g₀)| ≤ q·sup|f|, and
+-- iterating, |f| ≤ qᵏ B → 0.  (Without separation the statement is false: `ctcu.coeff_unique_fails`.)
+-- ====================================================================================
+
++ ctcu.vac_kernel_self (X : ℕ) (b : ℕ → ℂ) : complex.mul (fock.vacuum X b) (cthl.kernel X b b) = complex.one
+  unfold cthl.kernel
+  rw [ctd.vac_exp X b]
+  set c := cdot X b b with hc
+  set h := complex.of_real (1/2) with hh
+  have two : complex.add h h = complex.one := by rw [hh]; exact ctd.half_add
+  have e1 : complex.mul (complex.exp (complex.neg (complex.mul h c))) (complex.mul (complex.exp (complex.neg (complex.mul h c))) (complex.exp c)) = complex.exp (complex.add (complex.neg (complex.mul h c)) (complex.add (complex.neg (complex.mul h c)) c))
+    rw [complex.exp_add (complex.neg (complex.mul h c)) (complex.add (complex.neg (complex.mul h c)) c), complex.exp_add (complex.neg (complex.mul h c)) c]
+  have ex : complex.add (complex.neg (complex.mul h c)) (complex.add (complex.neg (complex.mul h c)) c) = complex.zero
+    calc complex.add (complex.neg (complex.mul h c)) (complex.add (complex.neg (complex.mul h c)) c) = complex.mul (complex.sub complex.one (complex.add h h)) c := by ring
+      _ = complex.zero := by rw [two]; ring
+  rw [e1, ex, complex.exp_zero]
+
+-> ctcu.wt (X : ℕ) (a b : ℕ → ℂ) : ℝ := complex.abs (fock.vacuum X (fun p => complex.sub (a p) (b p)))
+
++ ctcu.abs_vac_kernel (X : ℕ) (a b : ℕ → ℂ) : complex.abs (complex.mul (fock.vacuum X b) (cthl.kernel X b a)) = ctcu.wt X a b
+  unfold cthl.kernel ctcu.wt
+  have es : (fun p => complex.sub (a p) (b p)) = (fun p => complex.add (a p) (complex.neg (b p)))
+    funext p
+    ring
+  rw [ctd.vac_exp X b, ctd.vac_exp X a, es, ctd.vac_exp X (fun p => complex.add (a p) (complex.neg (b p))), ctd.cdot_sub_sub X a b]
+  set h := complex.of_real (1/2) with hh
+  set E1 := complex.neg (complex.mul h (cdot X b b)) with hE1
+  set E2 := complex.neg (complex.mul h (cdot X a a)) with hE2
+  have e1 : complex.mul (complex.exp E1) (complex.mul (complex.exp E2) (complex.exp (cdot X a b))) = complex.exp (complex.add E1 (complex.add E2 (cdot X a b)))
+    rw [complex.exp_add E1 (complex.add E2 (cdot X a b)), complex.exp_add E2 (cdot X a b)]
+  rw [e1, complex.abs_exp, complex.abs_exp]
+  rw [← cdot.conj_symm X a b]
+  have r : complex.re (complex.add E1 (complex.add E2 (cdot X a b))) = complex.re (complex.neg (complex.mul h (complex.sub (complex.sub (complex.add (cdot X a a) (cdot X b b)) (cdot X a b)) (complex.conj (cdot X a b)))))
+    rw [hE1, hE2, hh]
+    simp
+    ring
+  rw [r]
+
+-> ctcu.tt (X : ℕ) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (b g : ℕ → ℂ) : ℂ :=
+  complex.mul (fock.vacuum X b) (cthj.term A Fn (cthl.kernel X b) f g)
+
++ ctcu.tt_def (X : ℕ) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (b g : ℕ → ℂ) :
+    ctcu.tt X A Fn f b g = complex.mul (complex.mul (fock.vacuum X b) (cthl.kernel X b (A g))) (f (Fn g))
+  unfold ctcu.tt cthj.term
+  rw [complex.mul_assoc]
+
+-- One step: |f(Fn g₀)| ≤ B q.
++ ctcu.key_bound (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (S : (ℕ → ℂ) → Prop) (hSR : ∀ g : ℕ → ℂ, S g → R g)
+    (supp : ∀ g : ℕ → ℂ, R g → ¬ S g → f (Fn g) = complex.zero)
+    (B q : ℝ) (bd : ∀ g : ℕ → ℂ, S g → complex.abs (f (Fn g)) ≤ B) (g0 : ℕ → ℂ) (hg0 : S g0)
+    (sep : cfam_abs (fun g => S g ∧ g ≠ g0) (fun g => complex.of_real (ctcu.wt X (A g) (A g0))) q)
+    (T : ℂ) (hT : cfam_sum R (cthj.term A Fn (cthl.kernel X (A g0)) f) T) (hT0 : T = complex.zero) :
+    complex.abs (f (Fn g0)) ≤ B * q
+  have hB : 0 ≤ B
+    have a0 := complex.abs_nonneg (f (Fn g0))
+    have a1 := bd g0 hg0
+    linarith
+  have tmod : ∀ g : ℕ → ℂ, (S g ∧ g ≠ g0) → complex.abs (ctcu.tt X A Fn f (A g0) g) ≤ B * ctcu.wt X (A g) (A g0)
+    intro g hg
+    rw [ctcu.tt_def, complex.abs_mul, ctcu.abs_vac_kernel X (A g) (A g0)]
+    have w0 : 0 ≤ ctcu.wt X (A g) (A g0)
+      unfold ctcu.wt
+      exact complex.abs_nonneg _
+    have m := mul_le_mul_of_nonneg_left.real (complex.abs (f (Fn g))) B (ctcu.wt X (A g) (A g0)) (bd g hg.1) w0
+    linarith
+  have c1 := cfam_abs.const_mul (fun g => S g ∧ g ≠ g0) (fun g => complex.of_real (ctcu.wt X (A g) (A g0))) q (complex.of_real B) sep
+  rw [complex.abs_of_real, abs_of_nonneg.real B hB] at c1
+  have iffr : ∀ g : ℕ → ℂ, (S g ∧ g ≠ g0) ↔ (S g ∧ g ≠ g0)
+    intro g
+    constructor
+    · intro u
+      exact u
+    · intro u
+      exact u
+  have fr : ∀ g : ℕ → ℂ, (S g ∧ g ≠ g0) → complex.mul (complex.of_real B) (complex.of_real (ctcu.wt X (A g) (A g0))) = complex.of_real (B * ctcu.wt X (A g) (A g0))
+    intro g hg
+    rw [complex.of_real_mul]
+  have cB := cfam_abs.congr (fun g => S g ∧ g ≠ g0) (fun g => S g ∧ g ≠ g0) (fun g => complex.mul (complex.of_real B) (complex.of_real (ctcu.wt X (A g) (A g0)))) (fun g => complex.of_real (B * ctcu.wt X (A g) (A g0))) (B * q) iffr fr c1
+  have aP := cfam_abs.dominated (fun g => S g ∧ g ≠ g0) (ctcu.tt X A Fn f (A g0)) (fun g => B * ctcu.wt X (A g) (A g0)) (B * q) cB tmod
+  have exz := cfam_abs.exists_sum (fun g => S g ∧ g ≠ g0) (ctcu.tt X A Fn f (A g0)) (B * q) aP
+  obtain ⟨z, hz⟩ := exz
+  have sub : ∀ g : ℕ → ℂ, (S g ∧ g ≠ g0) → (R g ∧ g ≠ g0)
+    intro g hg
+    exact ⟨hSR g hg.1, hg.2⟩
+  have zero : ∀ g : ℕ → ℂ, (R g ∧ g ≠ g0) → ¬ (S g ∧ g ≠ g0) → ctcu.tt X A Fn f (A g0) g = complex.zero
+    intro g hq hn
+    have hs : ¬ S g
+      intro hs
+      exact hn ⟨hs, hq.2⟩
+    rw [ctcu.tt_def, supp g hq.1 hs, complex.mul_zero]
+  have ext := cfam_sum.extend_by_zero (fun g => R g ∧ g ≠ g0) (fun g => S g ∧ g ≠ g0) (ctcu.tt X A Fn f (A g0)) (B * q) z sub zero aP hz
+  have absz := cfam_sum.abs_le (fun g => R g ∧ g ≠ g0) (ctcu.tt X A Fn f (A g0)) (B * q) z ext.1 ext.2
+  -- the single term g₀
+  have l1 : cfam_list (fun g => g = g0) 1 (fun _ => g0)
+    constructor
+    · intro j hj
+      rfl
+    · intro i hi j hj hij
+      exfalso
+      omega
+  have all1 : ∀ g : ℕ → ℂ, g = g0 → ∃ j < 1, (fun (_ : ℕ) => g0) j = g
+    intro g hg
+    have j0 : 0 < 1 := by omega
+    exact ⟨0, j0, hg.symm⟩
+  have s1 := cfam_sum.finite (fun g => g = g0) (ctcu.tt X A Fn f (A g0)) 1 (fun _ => g0) l1 all1
+  have c1e : csum (0 + 1) (fun j => ctcu.tt X A Fn f (A g0) ((fun (_ : ℕ) => g0) j)) = complex.add (csum 0 (fun j => ctcu.tt X A Fn f (A g0) ((fun (_ : ℕ) => g0) j))) (ctcu.tt X A Fn f (A g0) g0) := csum.succ 0 (fun j => ctcu.tt X A Fn f (A g0) ((fun (_ : ℕ) => g0) j))
+  have one_eq : (0 + 1 : ℕ) = 1 := by omega
+  rw [one_eq, csum.zero] at c1e
+  rw [c1e] at s1
+  have hd : ∀ g : ℕ → ℂ, ¬ (g = g0 ∧ (R g ∧ g ≠ g0))
+    intro g hh
+    exact hh.2.2 hh.1
+  have un := cfam_sum.union (fun g => g = g0) (fun g => R g ∧ g ≠ g0) (ctcu.tt X A Fn f (A g0)) _ z hd s1 ext.2
+  have dom : ∀ g : ℕ → ℂ, (g = g0 ∨ (R g ∧ g ≠ g0)) ↔ R g
+    intro g
+    constructor
+    · intro hh
+      obtain e | r := hh
+      · rw [e]
+        exact hSR g0 hg0
+      · exact r.1
+    · intro hr
+      by_cases e : g = g0
+      · left
+        exact e
+      · right
+        exact ⟨hr, e⟩
+  have fsame : ∀ g : ℕ → ℂ, (g = g0 ∨ (R g ∧ g ≠ g0)) → ctcu.tt X A Fn f (A g0) g = ctcu.tt X A Fn f (A g0) g
+    intro g hh
+    rfl
+  have un2 := cfam_sum.congr (fun g => g = g0 ∨ (R g ∧ g ≠ g0)) R (ctcu.tt X A Fn f (A g0)) (ctcu.tt X A Fn f (A g0)) _ dom fsame un
+  have hT2 := cfam_sum.const_mul R (cthj.term A Fn (cthl.kernel X (A g0)) f) T (fock.vacuum X (A g0)) hT
+  have rsame : ∀ g : ℕ → ℂ, R g ↔ R g
+    intro g
+    constructor
+    · intro u
+      exact u
+    · intro u
+      exact u
+  have tsame : ∀ g : ℕ → ℂ, R g → complex.mul (fock.vacuum X (A g0)) (cthj.term A Fn (cthl.kernel X (A g0)) f g) = ctcu.tt X A Fn f (A g0) g
+    intro g hg
+    rfl
+  have hT3 := cfam_sum.congr R R (fun g => complex.mul (fock.vacuum X (A g0)) (cthj.term A Fn (cthl.kernel X (A g0)) f g)) (ctcu.tt X A Fn f (A g0)) _ rsame tsame hT2
+  have uq := cfam_sum.unique R (ctcu.tt X A Fn f (A g0)) _ _ hT3 un2
+  rw [hT0, complex.mul_zero] at uq
+  have t0 : ctcu.tt X A Fn f (A g0) g0 = f (Fn g0)
+    rw [ctcu.tt_def, ctcu.vac_kernel_self X (A g0), complex.one_mul]
+  have z0 : complex.add complex.zero (ctcu.tt X A Fn f (A g0) g0) = f (Fn g0)
+    rw [t0]
+    ring
+  rw [z0] at uq
+  have fz : f (Fn g0) = complex.neg z
+    calc f (Fn g0) = complex.sub (complex.add (f (Fn g0)) z) z := by ring
+      _ = complex.neg z := by rw [← uq]; ring
+  rw [fz, complex.abs_neg]
+  exact absz
+
+-- A convergent Θ that vanishes identically has total 0 at every y.
++ ctcu.total_zero (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (y : ℕ → ℂ) (T : ℂ) (hT : cfam_sum R (cthj.term A Fn (cthl.kernel X y) f) T)
+    (hz : cthl.entire_theta X R A Fn f y = complex.zero) : T = complex.zero
+  rw [cthl.entire_theta_eq_kernel X R A Fn f y] at hz
+  unfold cthj.theta at hz
+  rw [cthj.usum_eq R (cthj.term A Fn (cthl.kernel X y) f) T hT] at hz
+  exact hz
+
+-- Iterating the one-step bound: |f(Fn g)| ≤ B qᵏ on S.
++ ctcu.iter_bound (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (S : (ℕ → ℂ) → Prop) (hSR : ∀ g : ℕ → ℂ, S g → R g)
+    (supp : ∀ g : ℕ → ℂ, R g → ¬ S g → f (Fn g) = complex.zero)
+    (B q : ℝ) (bd : ∀ g : ℕ → ℂ, S g → complex.abs (f (Fn g)) ≤ B)
+    (sep : ∀ g0 : ℕ → ℂ, S g0 → cfam_abs (fun g => S g ∧ g ≠ g0) (fun g => complex.of_real (ctcu.wt X (A g) (A g0))) q)
+    (hconv : ∀ y : ℕ → ℂ, ∃ T : ℂ, cfam_sum R (cthj.term A Fn (cthl.kernel X y) f) T)
+    (hzero : ∀ y : ℕ → ℂ, cthl.entire_theta X R A Fn f y = complex.zero) (k : ℕ) :
+    ∀ g : ℕ → ℂ, S g → complex.abs (f (Fn g)) ≤ B * q ^ k
+  have hrec : ∀ m : ℕ, ∀ g : ℕ → ℂ, S g → complex.abs (f (Fn g)) ≤ B * q ^ m
+    intro m
+    induction m with g hg r ih g1 hg1
+    · rw [pow_zero.real, mul_one.real]
+      exact bd g hg
+    · set g := g1 with hgg
+      have hg : S g := hg1
+      have ex := hconv (A g)
+      obtain ⟨T, hT⟩ := ex
+      have T0 := ctcu.total_zero X R A Fn f (A g) T hT (hzero (A g))
+      have kb := ctcu.key_bound X R A Fn f S hSR supp (B * q ^ r) q ih g hg (sep g hg) T hT T0
+      rw [succ_eq_add_one.nat, pow_succ.real]
+      have e : B * q ^ r * q = B * (q ^ r * q) := by ring
+      rw [← e]
+      exact kb
+  exact hrec k
+
+-- CORRECTED UNIQUENESS OF EXPONENTIAL EXPANSIONS (separated supports).
++ ctcu.theta_coeff_unique (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (S : (ℕ → ℂ) → Prop) (hSR : ∀ g : ℕ → ℂ, S g → R g)
+    (supp : ∀ g : ℕ → ℂ, R g → ¬ S g → f (Fn g) = complex.zero)
+    (B : ℝ) (bd : ∀ g : ℕ → ℂ, S g → complex.abs (f (Fn g)) ≤ B) (q : ℝ) (hq0 : 0 ≤ q) (hq1 : q < 1)
+    (sep : ∀ g0 : ℕ → ℂ, S g0 → cfam_abs (fun g => S g ∧ g ≠ g0) (fun g => complex.of_real (ctcu.wt X (A g) (A g0))) q)
+    (hconv : ∀ y : ℕ → ℂ, ∃ T : ℂ, cfam_sum R (cthj.term A Fn (cthl.kernel X y) f) T)
+    (hzero : ∀ y : ℕ → ℂ, cthl.entire_theta X R A Fn f y = complex.zero) :
+    ∀ g : ℕ → ℂ, R g → f (Fn g) = complex.zero
+  intro g hg
+  by_cases hs : S g
+  · by_contra hne
+    have hpos : 0 < complex.abs (f (Fn g))
+      have a0 := complex.abs_nonneg (f (Fn g))
+      by_contra hle
+      have a1 : complex.abs (f (Fn g)) = 0 := by linarith
+      exact hne ((complex.abs_eq_zero (f (Fn g))).mp a1)
+    have hB : 0 ≤ B
+      have a1 := bd g hs
+      linarith
+    have hB1 : 0 < B + 1 := by linarith
+    have heps : 0 < complex.abs (f (Fn g)) / (B + 1) := div_pos.real (complex.abs (f (Fn g))) (B + 1) hpos hB1
+    have lim := geom_pow_tends_to_zero q hq0 hq1
+    unfold tends_to at lim
+    have lN := lim (complex.abs (f (Fn g)) / (B + 1)) heps
+    obtain ⟨N, hN⟩ := lN
+    have hN0 := hN N (le_refl.nat N)
+    have qn0 : 0 ≤ q ^ N := pow_nonneg.real q N hq0
+    have e0 : q ^ N - 0 = q ^ N := by ring
+    rw [e0, abs_of_nonneg.real (q ^ N) qn0] at hN0
+    have ib := ctcu.iter_bound X R A Fn f S hSR supp B q bd sep hconv hzero N g hs
+    have m1 : (B + 1) * q ^ N < (B + 1) * (complex.abs (f (Fn g)) / (B + 1)) := mul_lt_mul_of_pos_left.real (q ^ N) (complex.abs (f (Fn g)) / (B + 1)) (B + 1) hN0 hB1
+    have m2 : (B + 1) * (complex.abs (f (Fn g)) / (B + 1)) = complex.abs (f (Fn g))
+      field_simp
+    have m3 : B * q ^ N ≤ (B + 1) * q ^ N := by nlinarith
+    linarith
+  · exact supp g hg hs
+
+-- Θ_F = Θ_G for two convergent, bounded tests supported on the same separated set S: F = G at every rational point.
++ ctcu.value_of_theta_eq (X : ℕ) (R : (ℕ → ℂ) → Prop) (A : (ℕ → ℂ) → ℕ → ℂ) (Fn : (ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ)
+    (F G : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (S : (ℕ → ℂ) → Prop) (hSR : ∀ g : ℕ → ℂ, S g → R g)
+    (suppF : ∀ g : ℕ → ℂ, R g → ¬ S g → F (Fn g) = complex.zero) (suppG : ∀ g : ℕ → ℂ, R g → ¬ S g → G (Fn g) = complex.zero)
+    (BF BG : ℝ) (bdF : ∀ g : ℕ → ℂ, S g → complex.abs (F (Fn g)) ≤ BF) (bdG : ∀ g : ℕ → ℂ, S g → complex.abs (G (Fn g)) ≤ BG)
+    (q : ℝ) (hq0 : 0 ≤ q) (hq1 : q < 1)
+    (sep : ∀ g0 : ℕ → ℂ, S g0 → cfam_abs (fun g => S g ∧ g ≠ g0) (fun g => complex.of_real (ctcu.wt X (A g) (A g0))) q)
+    (convF : ∀ y : ℕ → ℂ, ∃ T : ℂ, cfam_sum R (cthj.term A Fn (cthl.kernel X y) F) T)
+    (convG : ∀ y : ℕ → ℂ, ∃ T : ℂ, cfam_sum R (cthj.term A Fn (cthl.kernel X y) G) T)
+    (heq : ∀ y : ℕ → ℂ, cthl.entire_theta X R A Fn F y = cthl.entire_theta X R A Fn G y) :
+    ∀ g : ℕ → ℂ, R g → F (Fn g) = G (Fn g)
+  have termsub : ∀ (y g : ℕ → ℂ), cthj.term A Fn (cthl.kernel X y) (fun z => complex.sub (F z) (G z)) g = complex.sub (cthj.term A Fn (cthl.kernel X y) F g) (cthj.term A Fn (cthl.kernel X y) G g)
+    intro y g
+    unfold cthj.term
+    ring
+  have convH : ∀ y : ℕ → ℂ, cfam_sum R (cthj.term A Fn (cthl.kernel X y) (fun z => complex.sub (F z) (G z))) (complex.sub (cthl.entire_theta X R A Fn F y) (cthl.entire_theta X R A Fn G y))
+    intro y
+    have cf := convF y
+    have cg := convG y
+    obtain ⟨T1, h1⟩ := cf
+    obtain ⟨T2, h2⟩ := cg
+    have e1 : cthl.entire_theta X R A Fn F y = T1
+      rw [cthl.entire_theta_eq_kernel X R A Fn F y]
+      unfold cthj.theta
+      exact cthj.usum_eq R (cthj.term A Fn (cthl.kernel X y) F) T1 h1
+    have e2 : cthl.entire_theta X R A Fn G y = T2
+      rw [cthl.entire_theta_eq_kernel X R A Fn G y]
+      unfold cthj.theta
+      exact cthj.usum_eq R (cthj.term A Fn (cthl.kernel X y) G) T2 h2
+    rw [e1, e2]
+    have hs := cfam_sum.sub R (cthj.term A Fn (cthl.kernel X y) F) (cthj.term A Fn (cthl.kernel X y) G) T1 T2 h1 h2
+    have rr : ∀ g : ℕ → ℂ, R g ↔ R g
+      intro g
+      constructor
+      · intro u
+        exact u
+      · intro u
+        exact u
+    have same : ∀ g : ℕ → ℂ, R g → complex.sub (cthj.term A Fn (cthl.kernel X y) F g) (cthj.term A Fn (cthl.kernel X y) G g) = cthj.term A Fn (cthl.kernel X y) (fun z => complex.sub (F z) (G z)) g
+      intro g hg
+      rw [termsub y g]
+    exact cfam_sum.congr R R (fun g => complex.sub (cthj.term A Fn (cthl.kernel X y) F g) (cthj.term A Fn (cthl.kernel X y) G g)) (cthj.term A Fn (cthl.kernel X y) (fun z => complex.sub (F z) (G z))) _ rr same hs
+  have hconv : ∀ y : ℕ → ℂ, ∃ T : ℂ, cfam_sum R (cthj.term A Fn (cthl.kernel X y) (fun z => complex.sub (F z) (G z))) T
+    intro y
+    exact ⟨complex.sub (cthl.entire_theta X R A Fn F y) (cthl.entire_theta X R A Fn G y), convH y⟩
+  have hzero : ∀ y : ℕ → ℂ, cthl.entire_theta X R A Fn (fun z => complex.sub (F z) (G z)) y = complex.zero
+    intro y
+    rw [cthl.entire_theta_eq_kernel X R A Fn (fun z => complex.sub (F z) (G z)) y]
+    unfold cthj.theta
+    rw [cthj.usum_eq R (cthj.term A Fn (cthl.kernel X y) (fun z => complex.sub (F z) (G z))) _ (convH y), heq y]
+    ring
+  have suppH : ∀ g : ℕ → ℂ, R g → ¬ S g → complex.sub (F (Fn g)) (G (Fn g)) = complex.zero
+    intro g hg hs
+    rw [suppF g hg hs, suppG g hg hs]
+    ring
+  have bdH : ∀ g : ℕ → ℂ, S g → complex.abs (complex.sub (F (Fn g)) (G (Fn g))) ≤ BF + BG
+    intro g hs
+    have es : complex.sub (F (Fn g)) (G (Fn g)) = complex.add (F (Fn g)) (complex.neg (G (Fn g))) := by ring
+    have t := complex.abs_add_le (F (Fn g)) (complex.neg (G (Fn g)))
+    rw [complex.abs_neg, ← es] at t
+    have a1 := bdF g hs
+    have a2 := bdG g hs
+    linarith
+  have z := ctcu.theta_coeff_unique X R A Fn (fun z => complex.sub (F z) (G z)) S hSR suppH (BF + BG) bdH q hq0 hq1 sep hconv hzero
+  intro g hg
+  have zg := z g hg
+  calc F (Fn g) = complex.add (complex.sub (F (Fn g)) (G (Fn g))) (G (Fn g)) := by ring
+    _ = G (Fn g) := by rw [zg]; ring
+
+#axioms ctcu.theta_vac_even
+#axioms ctcu.theta_tw_even
+#axioms ctcu.star_parity
+#axioms ctcu.vac_or_tw_vanishes
+#axioms ctcu.two_div_of_semichar_one
+#axioms ctcu.theta_kernel_nontrivial
+#axioms ctcu.coeff_unique_fails
+#axioms ctcu.theta_coeff_unique
+#axioms ctcu.value_of_theta_eq

@@ -1,4 +1,4 @@
-import modular.hua_volume_allowance
+import frames.hua_volume_allowance
 
 #axioms hua.volume.exponent
 #axioms hua.volume.range

@@ -1,4 +1,4 @@
-import modular.polar_compact_translation
+import frames.polar_compact_translation
 
 #axioms ktype.orbit.product
 #axioms ktype.double.term

@@ -1,4 +1,4 @@
-import modular.flag_minor_propagation
+import cm.flag_minor_propagation
 
 #axioms cuwa.flag_span.radical
 #axioms cuwa.common_flag.propagate

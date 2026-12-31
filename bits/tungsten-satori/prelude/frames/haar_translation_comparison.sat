@@ -1,0 +1,95 @@
+-- A transport estimate in which the boundary error is charged to a
+-- summable function. The constant floor disappears with the mesh.
+import frames.haar_square_normalization
+
++ packing.transport.with_floor (C D : α → Prop) (E : ℕ → α → α → Prop)
+    (T : α → α) (f g : α → ℂ) (w : α → ℝ) (nn : ∀ x, C x → 0≤w x)
+    (move : ∀ x, C x → C (T x)) (ref : ∀ t x y, C x → C y → E t (T x) (T y) → E t x y)
+    (eq : ∀ x, C x → f x=g (T x))
+    (cont : packing.uniform_test (fun x => C x ∧ D x) E g) (δ a : ℝ) (p : 0<δ) (q : 0<a)
+    (hit : ∀ x, C x → δ*w x<complex.abs (f x) → D (T x)) :
+    ∃ s : ℕ, ∀ t, s≤t → packing.transport (fun x => C x ∧ D x) (E t) T f g (fun x => δ*(w x+a))
+  obtain ⟨s,h⟩ := cont (δ*a) (mul_pos.real _ _ p q)
+  have live : ∀ x, C x → δ*(w x+a)<complex.abs (f x) → C (T x) ∧ D (T x)
+    intro x c u;refine ⟨move x c,hit x c ?_⟩;linarith [mul_pos.real _ _ p q]
+  refine ⟨s,?_⟩;intro t ht
+  refine ⟨?_,?_,?_⟩
+  · intro x y cx cy;exact ref t x y cx.1 cy.1
+  · intro x cx;exact live x cx.1
+  intro x y cx cy a0 e
+  have le := h t ht _ _ (live x cx.1 a0) cy e
+  rw [eq x cx.1]
+  linarith [mul_nonneg.real _ _ (le_of_lt.real _ _ p) (nn x cx.1)]
+
++ packing.windowed.weighted (C B D : α → Prop) (E : ℕ → α → α → Prop)
+    (S : ℕ → AmpRule α) (pack : packing.windowed C B D E S)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (T U : α → α) (f g : α → ℂ) (w : α → ℝ) (nn : ∀ x, C x → 0≤w x)
+    (M A : ℝ) (p : 0<M) (mass : ∀ t, (S t).mass D≤M) (bd : ∀ t, (S t).mean w≤A)
+    (t : ℕ) (δ : ℝ) (pd : 0<δ)
+    (a : packing.transport (fun x => C x ∧ D x) (E t) T f g (fun x => δ*(w x+1/M)))
+    (b : packing.transport (fun x => C x ∧ D x) (E t) U g f (fun x => δ*(w x+1/M))) :
+    complex.abs (complex.sub ((S t).sum f) ((S t).sum g))≤4*δ*(A+1)
+  have high : (S t).mean (fun x => w x+1/M)≤A+1
+    have e : (S t).mean (fun x => w x+1/M)=(S t).mean w+1/M*(S t).mass D
+      have pos := packing.windowed.positive C B D E S pack t
+      unfold AmpRule.mean AmpRule.mass
+      rw [←sum_const_mul.real,←sum_add.real]
+      apply sum_below.congr;intro i hi;rw [if_pos (pos.2 i hi).1.2];ring
+    have k := mul_le_mul_of_nonneg_left.real _ _ _ (mass t) (le_of_lt.real _ _ (one_div_pos.real M p))
+    rw [mul_div_cancel.real 1 _ (by linarith)] at k
+    rw [e];linarith [bd t]
+  obtain ⟨m,l,X,Y,h,r⟩ := pack t;rw [r] at high ⊢
+  have z : ∀ x, C x → 0≤w x+1/M
+    intro x c;linarith [nn x c,one_div_pos.real M p]
+  exact packing.windows.transport C B D (E t) m l X Y h (sym t) T U f g (fun x => w x+1/M) z δ (A+1) pd high a b
+
+-> uhaar.local_test (n : ℕ) (H : Mat n n) (f : Mat n n → ℂ) : Prop :=
+    ∀ j, packing.uniform_test (fun x => cmat.is_unitary n H x ∧ cmat.double_ball n (uhaar.radius n j) x) (uhaar.mesh n) f
+
+-> uhaar.tight (n : ℕ) (H A : Mat n n) (f : Mat n n → ℂ) (w : Mat n n → ℝ) : Prop :=
+    ∀ δ : ℝ, 0<δ → ∃ m, ∀ j, m≤j → ∀ x, cmat.is_unitary n H x → δ*w x<complex.abs (f x) →
+      cmat.double_ball n (uhaar.radius n j) (cmat.mul n A x)
+
++ uhaar.reflect (n : ℕ) (H A : Mat n n) (r : cmat.det n A≠complex.zero) :
+    ∀ t x y, cmat.is_unitary n H x → cmat.is_unitary n H y →
+      uhaar.mesh n t (cmat.mul n A x) (cmat.mul n A y) → uhaar.mesh n t x y
+  intro t x y a b e;unfold uhaar.mesh at e ⊢;exact cmat.rball.map n _ _ _ (cmat.inv n A) _ _ (cmat.rball.undo n A x r) (cmat.rball.undo n A y r) e
+
++ uhaar.integral.translate (n : ℕ) (H : Mat n n)
+    (reg : ∀ X, cmat.is_unitary n H X → cmat.det n X≠complex.zero)
+    (ρ : ℝ) (pr : 0<ρ) (le : ρ≤1) (A : Mat n n) (u : cmat.is_unitary n H A)
+    (f g : Mat n n → ℂ) (hf : uhaar.local_test n H f) (hg : uhaar.local_test n H g)
+    (left : ∀ x, cmat.is_unitary n H x → f x=g (cmat.mul n A x))
+    (right : ∀ y, cmat.is_unitary n H y → g y=f (cmat.mul n (cmat.inv n A) y))
+    (w : Mat n n → ℝ) (nn : ∀ x, cmat.is_unitary n H x → 0≤w x)
+    (B : ℝ) (bp : 0≤B) (bd : ∀ j t, (uhaar.rules n H ρ j t).mean w≤B)
+    (a : uhaar.tight n H A f w) (b : uhaar.tight n H (cmat.inv n A) g w) :
+    uhaar.integral n H ρ f=uhaar.integral n H ρ g
+  have v := unitary.inverse_mem n H A (reg A u) u
+  unfold uhaar.integral
+  apply ltest.mean.agree
+  intro ε p
+  have pm : 0<8*(B+1) := by linarith
+  set δ := ε/(8*(B+1)) with z
+  have pd : 0<δ := by rw [z];exact div_pos.real _ _ p pm
+  obtain ⟨l,g1⟩ := a δ pd
+  obtain ⟨r,g2⟩ := b δ pd
+  refine ⟨l+r,?_⟩;intro j hj
+  have h := uhaar.rules.spec n H ρ pr le j
+  unfold uhaar.window at h
+  obtain ⟨M,mp,cov⟩ := cmat.rball.cover n (cmat.is_unitary n H) (uhaar.radius n j) (uhaar.radius.pos n j).1 ρ pr
+  have mass : ∀ t, (uhaar.rules n H ρ j t).mass (cmat.double_ball n (uhaar.radius n j))≤M
+    intro t;exact uhaar.window.volume n H reg ρ j _ (uhaar.rules.spec n H ρ pr le j) t _ M cov
+  have q := one_div_pos.real _ mp
+  obtain ⟨s,one⟩ := packing.transport.with_floor (cmat.is_unitary n H) (cmat.double_ball n (uhaar.radius n j)) (uhaar.mesh n) (cmat.mul n A) f g w nn
+    (by intro x cx;exact unitary.mul_mem n H A x u cx) (uhaar.reflect n H A (reg A u)) left (hg j) δ (1/M) pd q (g1 j (by omega))
+  obtain ⟨t,two⟩ := packing.transport.with_floor (cmat.is_unitary n H) (cmat.double_ball n (uhaar.radius n j)) (uhaar.mesh n) (cmat.mul n (cmat.inv n A)) g f w nn
+    (by intro x cx;exact unitary.mul_mem n H _ x v cx) (uhaar.reflect n H _ (reg _ v)) right (hf j) δ (1/M) pd q (g2 j (by omega))
+  have cmp : ∀ i, s+t≤i → complex.abs (complex.sub (uhaar.sum n H ρ f j i) (uhaar.sum n H ρ g j i))≤4*δ*(B+1)
+    intro i hi
+    exact packing.windowed.weighted (cmat.is_unitary n H) (cmat.rball n ρ cmat.id) (cmat.double_ball n (uhaar.radius n j)) (uhaar.mesh n) (uhaar.rules n H ρ j) h (by intro k x y cx cy e;exact ⟨e.2,e.1⟩) (cmat.mul n A) (cmat.mul n (cmat.inv n A)) f g w nn M B mp mass (bd j) i δ pd (one i (by omega)) (two i (by omega))
+  have y := ltest.controlled.error ltest.mean ltest.mean.spec (uhaar.sum n H ρ f j) (uhaar.sum n H ρ g j) _ (s+t) cmp
+  have sub : ∀ x, complex.sub x complex.zero=x := by intro x;ring
+  have e : δ*(8*(B+1))=ε := by rw [z,mul_div_cancel.real _ _ (by linarith)]
+  rw [sub];linarith

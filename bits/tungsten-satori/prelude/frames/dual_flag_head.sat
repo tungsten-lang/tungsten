@@ -1,0 +1,42 @@
+-- Normalize a second frame whose pairing with the first is already the identity.
+import frames.hua_eichler_grid
+import cm.graded_frame_stabilizer
+import frames.eichler_central_commutator
+import cm.graded_eichler_frame
+import frames.leading_string_block
+
+-> cuwa.real_frame_fix (n b k : ℕ) (H U : ℕ → ℕ → ℂ) : Prop :=
+  cmat.det n U≠complex.zero ∧ cmat.is_unitary n H U ∧ cuwa.fixes_frame n b k U
+
++ cuwa.real_frame_fix.mul (n b k : ℕ) (room : b+k<n) (H U V : ℕ → ℕ → ℂ)
+    (u : cuwa.real_frame_fix n b k H U) (v : cuwa.real_frame_fix n b k H V) :
+    cuwa.real_frame_fix n b k H (cmat.mul n U V)
+  refine ⟨?_,unitary.mul_mem n H U V u.2.1 v.2.1,cuwa.fixes_frame.mul n b k room U V u.2.2 v.2.2⟩
+  rw [cmat.det_mul];exact complex.mul_ne_zero _ _ u.1 v.1
+
++ cuwa.eichler.real_fix (n b k : ℕ) (len : n=b+(2*k+1)) (g : ℂ) (real : complex.conj g=g)
+    (H G S : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) (sig : cuwa.flag_signature n b k H)
+    (skew : ∀ i<k, ∀ j<k, cmat.adj S i j=complex.neg (S i j)) :
+    cuwa.real_frame_fix n b k H (cuwa.eichler n b k g (complex.of_real (1/2)) H G S)
+  have trace : complex.conj (complex.of_real (1/2))=complex.sub complex.one (complex.of_real (1/2))
+    apply complex.ext <;> simp <;> norm_num
+  refine ⟨?_,cuwa.eichler.unitary n b k len g _ real trace H G S herm sig skew,cuwa.eichler.fixed n b k len g _ H G S sig⟩
+  apply cuwa.unipotent.det n (fun i => 2*cuwa.string_grade b k i)
+  exact cuwa.eichler.support n b k len _ _ _ _ _ sig _ (by intro i hi;rfl)
+
++ cuwa.eichler.clear_head (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H) (sig : cuwa.flag_signature n b k H)
+    (dual : cmat.eq_on (k+1) (cuwa.frame_product n b H A) cmat.id) :
+    ∃ U, cuwa.real_frame_fix n b k H U ∧
+      cmat.eq_on (k+1) (cuwa.frame_product n b H (cmat.mul n U A)) cmat.id ∧
+      ∀ i<b, ∀ j<k, cmat.mul n U A i (b+j)=complex.zero
+  have skew : ∀ i<k, ∀ j<k, cmat.adj (fun _ _ => complex.zero) i j=complex.neg complex.zero
+    intro i hi j hj;unfold cmat.adj;ring
+  refine ⟨cuwa.eichler n b k (complex.neg complex.one) (complex.of_real (1/2)) H (cuwa.flag_cols b A) (fun _ _ => complex.zero),?_,?_,?_⟩
+  · exact cuwa.eichler.real_fix n b k len (complex.neg complex.one) (by ring) H (cuwa.flag_cols b A) (fun _ _ => complex.zero) herm sig skew
+  · exact cmat.eq_on_trans _ _ _ _ (cuwa.eichler.preserve n b k len (complex.neg complex.one) (complex.of_real (1/2)) H (cuwa.flag_cols b A) (fun _ _ => complex.zero) A sig) dual
+  intro i hi j hj
+  have e : ∀ l<k, cuwa.frame_product n b H A l j=cmat.id l j
+    intro l hl;exact dual l (by omega) j (by omega)
+  rw [cuwa.eichler.on_head n b k (by omega) _ _ H _ _ A i j hi,cmat.mul_congr_right k (cuwa.flag_cols b A) _ cmat.id i j e,cmat.mul_id_right k _ i j hj]
+  unfold cuwa.flag_cols;ring

@@ -1,4 +1,4 @@
-import modular.graded_level_row_integral
+import frames.graded_level_row_integral
 
 #axioms cuwa.last_scale.read
 #axioms cuwa.row_integral.keep

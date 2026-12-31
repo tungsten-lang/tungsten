@@ -1,4 +1,4 @@
-import modular.class_block_pairing
+import frames.class_block_pairing
 
 #axioms cmat.class_blocks.entry
 #axioms cfam_sum.cross_pull

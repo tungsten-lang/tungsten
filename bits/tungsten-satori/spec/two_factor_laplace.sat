@@ -1,4 +1,4 @@
-import modular.two_factor_laplace
+import cm.two_factor_laplace
 
 #axioms LaplacePair.cone
 #axioms LaplacePair.lower

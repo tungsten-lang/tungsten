@@ -1,0 +1,33 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Pick the two coefficients by lifting the two summands of the
+-- target at mark 3, with a common Frobenius exponent.
+import rh.taylor_single_grades
+
+-> uz.witness (M : JetGeometry σ η) (C : SectionChart α σ) (T : OrbitTriple α)
+    (c : ℝ) (q n : ℕ) (v : σ) : Prop :=
+  ∃ x y, rz.grades C (yx.four T.down T.y T.up T.up) c (yx.four 0 n q 0) q 1 (rz.two x y) ∧
+    rz.middle M.A C (yx.four T.down T.y T.up T.up) c (yx.four 0 n q 0) q 1 (rz.two x y) ∧
+    rz.action M.A q 1 (rz.two x y)=v
+
++ uz.solve (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (o : iz.model M E r) (j : ez.stable M C) (l : bz.linear C)
+    (K : ResidueCone α) (b : bz.base C K) (T : OrbitTriple α) (p k n : ℕ) (s : n≤p^k)
+    (c : ℝ) (h : 0<c) (x y z e : σ) (low : C.H T.down 0 x) (high : C.H T.up 0 x)
+    (gz : sz.grade C T (((p^k:ℕ):ℝ)/c) z)
+    (full : ∀ v, C.H T.y 0 v) (f : C.H T.y ((n:ℝ)/c) (C.J.add x y))
+    (g : C.H T.y ((n:ℝ)/c) e)
+    (eq : M.A.J.add (sz.num M.A (p^k) y) e=sz.den M.A (p^k) z) :
+    uz.witness M C T c (p^k) n (C.J.add x z)
+  obtain ⟨u,hu⟩ := tz.onto M o.1.2.2.2.1 3 2 (by omega) (p^k) x
+  obtain ⟨v,hv⟩ := tz.onto M o.1.2.2.2.1 3 0 (by omega) (p^k) z
+  have tr : ∀ w t, C.H w t (rz.diff M.A (p^k) 1 2 u) ↔ C.H w t x
+    intro w t;have a := rz.unit M E r o (C.H w t) (j.2.1 w t)
+    rw [a 1 2 (by omega),←a 3 2 (by omega) (p^k) u,hu]
+  have tv : ∀ w t, C.H w t (rz.diff M.A (p^k) 1 0 v) ↔ C.H w t z
+    intro w t;have a := rz.unit M E r o (C.H w t) (j.2.1 w t)
+    rw [a 1 0 (by omega),←a 3 0 (by omega) (p^k) v,hv]
+  have m := uz.middle M E r C o j l T.y _ (p^k) x y z e u v hu hv f g eq
+  have neg : -((p^k:ℕ):ℝ)/c= -(((p^k:ℕ):ℝ)/c) := by field_simp <;> ring
+  obtain ⟨p0,p1⟩ := uz.grades M C K o.1.1.1.1 b j T p k n s c h (rz.diff M.A (p^k) 1 2 u) (rz.diff M.A (p^k) 1 0 v) ((tr T.down 0).mpr low) ((tr T.up 0).mpr high) (by rw [tv,neg];exact gz.1) ((tv T.up (((p^k:ℕ):ℝ)/c)).mpr gz.2) full m
+  refine ⟨rz.diff M.A (p^k) 1 2 u,rz.diff M.A (p^k) 1 0 v,p0,p1,?_⟩
+  rw [uz.action M E r C o j l T.y full,hu,hv,j.1]

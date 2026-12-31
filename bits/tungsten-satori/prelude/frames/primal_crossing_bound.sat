@@ -1,0 +1,37 @@
+-- A bound on the initial sample and the marked columns at the
+-- destination controls the corresponding columns of the transition.
+import frames.hua_primal_readings
+import cm.frobenius_radius
+
++ cuwa.dual_rows.ball (n b : ℕ) (A : ℕ → ℕ → ℂ) (i : ℕ) (hi : b+i<n)
+    (R : ℝ) (le : cmat.radius n A≤R) :
+    cmat.column_ball n (cuwa.dual_rows b A) i R
+  have h : (cmat.radius n A)^2≤R^2 := pow_le_pow_left.real _ _ _ (cmat.radius.nn n A) le
+  rw [pow_two.real,cmat.radius.square] at h
+  unfold cmat.column_ball
+  rw [cdot.self_re]
+  apply le_trans.real _ _ _ _ h
+  unfold cmat.frob_norm_sq cmat.col cuwa.dual_rows cmat.adj
+  simp only [complex.norm_sq_conj]
+  apply single_le_sum.real (fun r => ∑ j<n, complex.norm_sq (A r j)) n (b+i) _ hi
+  intro r hr; apply sum_nonneg.real; intro j hj; exact complex.norm_sq_nonneg _
+
++ cuwa.primal_crossing (n b k : ℕ) (room : b+k<n)
+    (W A Y Z : ℕ → ℕ → ℂ) (R B C : ℝ) (nn : 0≤R) (le : R≤C)
+    (reg : cmat.det n W≠complex.zero) (z : cmat.det n Z≠complex.zero)
+    (y : cmat.radius n Y≤B) (bound : B*cmat.radius n (cmat.inv n W)≤C)
+    (act : cmat.eq_on n (cmat.mul n A Z) Y)
+    (box : cuwa.boxed_columns n b (k+1) R (cmat.mul n W (cmat.inv n Z))) :
+    ∀ i<k, ∀ j<k+1, complex.abs (A (b+i) (b+j))≤C^2
+  intro i hi j hj
+  have a : cmat.radius n (cmat.mul n (cmat.mul n A Z) (cmat.inv n W))≤C
+    apply le_trans.real _ _ _ (cmat.radius.mul n (cmat.mul n A Z) (cmat.inv n W))
+    rw [cmat.radius.congr n _ Y act]
+    exact le_trans.real _ _ _ (mul_le_mul_of_nonneg_right.real _ _ _ y (cmat.radius.nn n (cmat.inv n W))) bound
+  have c := cuwa.dual_rows.ball n b _ i (by omega) C a
+  have h := box j hj
+  have d : cmat.column_ball n (cmat.mul n W (cmat.inv n Z)) (b+j) C
+    unfold cmat.column_ball at h ⊢; exact le_trans.real _ _ _ h (pow_le_pow_left.real R C 2 nn le)
+  have t := cmat.column_ball.entry n _ _ i (b+j) C c d
+  rw [cuwa.dual_rows.pair n b W Z A reg z i (b+j) (by omega)] at t
+  exact t

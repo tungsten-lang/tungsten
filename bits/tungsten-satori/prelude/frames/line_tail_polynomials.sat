@@ -1,0 +1,294 @@
+-- The exact degree in the variable tail of a stacked first-column determinant.
+import algebra.stacked_first_columns
+import algebra.fock_howe_exists
+import cm.fock_tensor_polynomial
+import frames.schur_tensor_coordinates
+import number_theory.cm_hecke_setup
+import analysis.cm_jet_count
+import analysis.cm_fock_jet_bound
+
+
++ cprod_c.two_constants (a b : ℕ) (u v : ℂ) (F : ℕ → ℂ) (left : ∀ i<a, F i=u) (right : ∀ i<b, F (a+i)=v) :
+    cprod_c (a+b) F=complex.mul (cpow_nat u a) (cpow_nat v b)
+  rw [cmh.cprod_split,cprod_c.congr a F (fun _ => u) left,cprod_c.congr b (fun i => F (a+i)) (fun _ => v) right,cprod_c.const_eq_cpow_nat,cprod_c.const_eq_cpow_nat]
+
++ cmat.line_stack.tail_scale (a n p h : ℕ) (hn : h≤n) (hp : h≤p) (room : p-h≤a) (T Z X : ℕ → ℕ → ℂ) (t : ℂ) (nz : t≠complex.zero) :
+    cmat.det (a+n) (cmat.line_stack a p h T (fun i c => complex.mul t (Z i c)) X)=
+      complex.mul (cpow_nat t (n-h)) (cmat.det (a+n) (cmat.line_stack a p h T Z X))
+  set q := p-h with hq; set A := cmat.line_stack a p h T Z X with hA
+  set B := cmat.line_stack a p h T (fun i c => complex.mul t (Z i c)) X with hB
+  set row := fun i => if i<q ∨ a≤i then t else complex.one with hr
+  set col := fun c => if c<p then t else complex.one with hc
+  have qr : q≤a := room
+  have eq : ∀ i<a+n, ∀ c<a+n, complex.mul (row i) (A i c)=complex.mul (col c) (B i c)
+    intro i ii c cc; rw [hr,hc,hA,hB]; unfold cmat.line_stack cmat.line_top; rw [←hq]
+    by_cases top : i<a
+    · by_cases pivot : i<q
+      · have live : i<q ∨ a≤i := by left; exact pivot
+        by_cases left : c<p
+        · simp only [if_pos top,if_pos pivot,if_pos left,if_pos live]
+        · have diff : c≠h+i := by rw [hq] at pivot; omega
+          simp only [if_pos top,if_pos pivot,if_neg left,if_pos live]; unfold cmat.id; simp only [if_neg diff,complex.mul_zero]
+      · have miss : ¬(i<q ∨ a≤i) := by omega
+        by_cases left : c<p
+        · simp only [if_pos top,if_neg pivot,if_pos left,if_neg miss,complex.mul_zero]
+        · simp only [if_pos top,if_neg pivot,if_neg left,if_neg miss]
+    · have live : i<q ∨ a≤i := by right; omega
+      by_cases left : c<p
+      · simp only [if_neg top,if_pos left,if_pos live]
+      · simp only [if_neg top,if_neg left,if_pos live,complex.one_mul]
+  have factors := cmat.det_congr (a+n) (fun i c => complex.mul (row i) (A i c)) (fun i c => complex.mul (col c) (B i c)) eq
+  rw [cmat.det_row_scale,cmat.det_col_scale] at factors
+  have colprod : cprod_c (a+n) col=cpow_nat t p
+    have sz : p+(a+n-p)=a+n := by rw [hq] at qr; omega
+    rw [←sz,cprod_c.two_constants p (a+n-p) t complex.one col (by intro i ii; rw [hc,if_pos ii]) (by intro i ii; rw [hc,if_neg (by omega)]),cpow_nat.one,complex.mul_one]
+  have rowprod : cprod_c (a+n) row=cpow_nat t (q+n)
+    have sz : q+(a-q)=a := by omega
+    have left : cprod_c a row=cpow_nat t q
+      rw [←sz,cprod_c.two_constants q (a-q) t complex.one row (by intro i ii; rw [hr,if_pos (by left; exact ii)]) (by intro i ii; rw [hr,if_neg (by omega)]),cpow_nat.one,complex.mul_one]
+    have tail : cprod_c n (fun i => row (a+i))=cpow_nat t n
+      rw [←cprod_c.const_eq_cpow_nat t n]; apply cprod_c.congr; intro i ii; rw [hr,if_pos (by right; omega)]
+    rw [cmh.cprod_split,left,tail,cpow_nat.add]
+  have deg : q+n=p+(n-h) := by rw [hq]; omega
+  rw [rowprod,colprod,deg,cpow_nat.add,complex.mul_assoc] at factors
+  have cancel : ∀ x : ℂ, complex.mul (complex.inv (cpow_nat t p)) (complex.mul (cpow_nat t p) x)=x := by intro x; rw [←complex.mul_assoc,complex.inv_mul_cancel _ (cpow_nat.ne_zero t nz p),complex.one_mul]
+  rw [←cancel (cmat.det (a+n) B),←factors,cancel]
+
+#axioms cmat.line_stack.tail_scale
+
+
++ schur.to_poly.eval_ext (n : ℕ) (w : ℕ → ℕ) (u v : ℕ → ℂ)
+    (values : ∀ X : ℕ → ℕ → ℂ, mvpoly.eval (n*n) (schur.deg n w) (schur.to_poly n w u) (mvpoly.mat_vec n X)=
+      mvpoly.eval (n*n) (schur.deg n w) (schur.to_poly n w v) (mvpoly.mat_vec n X)) :
+    ∀ i<schur.dim n w, u i=v i
+  apply schur.to_poly_injective n w u v
+  apply mvpoly.coefficients_of_equal_values (dp := schur.to_poly_deg_le n w u) (dq := schur.to_poly_deg_le n w v)
+  intro x; have eq := values (fun i c => x (i*n+c)); rw [cjc.mat_vec_eq] at eq; exact eq
+
+-> schur.stack_tail_degree (n : ℕ) (w : ℕ → ℕ) : ℕ :=
+  ∑ l<schur.col_count n w, n-schur.col_height n w l
+
++ schur.stack_coords.tail_scale (n a p : ℕ) (w perm : ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℂ) (Z : ℕ → ℕ → ℂ)
+    (order : rperm.is_perm (a+n) perm) (heights : ∀ j<schur.col_count n w, let h := schur.col_height n w j in h≤p ∧ p-h≤a)
+    (t : ℂ) (nz : t≠complex.zero) :
+    ∀ i<schur.dim n w, schur.stack_coords n a p w perm T (fun b c => complex.mul t (Z b c)) i=
+      complex.mul (cpow_nat t (schur.stack_tail_degree n w)) (schur.stack_coords n a p w perm T Z i)
+  set J := schur.col_count n w with hJ; set h := schur.col_height n w with hh
+  set Zt := fun b c => complex.mul t (Z b c) with hZ
+  set y := schur.stack_coords n a p w perm T Z with hy; set yt := schur.stack_coords n a p w perm T Zt with hyt
+  set d := schur.stack_tail_degree n w with hd; set tD := cpow_nat t d with ht
+  set v := fun i => complex.mul tD (y i) with hv
+  have scale : schur.to_poly n w v=sernau.mvps_smul tD (schur.to_poly n w y) := by funext e; rw [hv,schur.to_poly_smul]; rfl
+  have vals : ∀ X : ℕ → ℕ → ℂ, mvpoly.eval (n*n) (schur.deg n w) (schur.to_poly n w yt) (mvpoly.mat_vec n X)=mvpoly.eval (n*n) (schur.deg n w) (schur.to_poly n w v) (mvpoly.mat_vec n X)
+    intro X; rw [scale,mvpoly.eval_smul]
+    set F := fun U l => cmat.det (a+n) (fun i c => cmat.line_stack a p (h l) (T l) U X i (perm c)) with hF
+    have ev : ∀ U : ℕ → ℕ → ℂ, mvpoly.eval (n*n) (schur.deg n w) (schur.to_poly n w (schur.stack_coords n a p w perm T U)) (mvpoly.mat_vec n X)=cprod_c J (F U)
+      intro U; rw [hJ,hF,hh]; exact schur.stack_coords.evaluate n a p w perm T U order (by intro l ll; rw [←hh]; exact heights l (by rw [hJ]; exact ll)) X
+    rw [hyt,hy,ev Zt,ev Z]
+    have each : ∀ l<J, F Zt l=complex.mul (cpow_nat t (n-h l)) (F Z l)
+      intro l ll; have room := heights l ll; have lim := schur.col_height_le n w l (by rw [←hJ]; exact ll); rw [←hh] at lim
+      rw [hF,orb.cmat_det_permute_cols (a+n) perm order,orb.cmat_det_permute_cols (a+n) perm order,hZ,cmat.line_stack.tail_scale a n p (h l) lim room.1 room.2 (T l) Z X t nz]; ring
+    have powers : ∀ k : ℕ, cprod_c k (fun l => cpow_nat t (n-h l))=cpow_nat t (∑ l<k, n-h l)
+      intro k; induction k with l ih
+      · rfl
+      · rw [succ_eq_add_one.nat,cprod_c.succ_eq,sum_below_succ,cpow_nat.add,ih]
+    rw [cprod_c.congr J (F Zt) _ each,cprod_c.mul,powers]; have degree : (∑ l<J, n-h l)=d := by rw [hd,hJ,hh]; rfl
+    rw [degree,ht]
+  intro i ii; have e := schur.to_poly.eval_ext n w yt v vals i ii; rw [hv] at e; exact e
+
+#axioms schur.to_poly.eval_ext
+#axioms schur.stack_coords.tail_scale
+
+
++ galg.pi_tensor.scales (N e : ℕ → ℕ) (v z : ℕ → ℕ → ℂ) (t : ℂ) (f : ℕ) (pos : ∀ s<f, 0<N s)
+    (scale : ∀ s<f, ∀ i<N s, z s i=complex.mul (cpow_nat t (e s)) (v s i)) :
+    ∀ i<prod_below f N, galg.pi_tensor N z f i=complex.mul (cpow_nat t (∑ s<f, e s)) (galg.pi_tensor N v f i)
+  induction f with pos scale i ii k ih pos scale i ii
+  · have a : galg.pi_tensor N z 0 i=complex.one := rfl; have b : galg.pi_tensor N v 0 i=complex.one := rfl
+    rw [a,b,sum_below_zero]; rfl
+  · rw [succ_eq_add_one.nat] at pos scale ii ⊢; rw [prod_below_succ] at ii; set d := N k with hd
+    have dp := pos k (by omega); rw [←hd] at dp
+    have quot : i/d<prod_below k N := by have rec := div_add_mod.nat i d; nlinarith
+    have left := ih (by intro s ss; exact pos s (by omega)) (by intro s ss; exact scale s (by omega)) (i/d) quot
+    have right := scale k (by omega) (i%d) (by rw [←hd]; exact mod_lt.nat i d dp)
+    have rec : ∀ V : ℕ → ℕ → ℂ, galg.pi_tensor N V (k+1) i=complex.mul (galg.pi_tensor N V k (i/d)) (V k (i%d)) := by intro V; rw [hd]; rfl
+    rw [rec z,rec v,left,right,sum_below_succ,cpow_nat.add]; ring
+
+#axioms galg.pi_tensor.scales
+
+
+-- A fixed set of evaluation matrices recovers every coordinate in this Weyl module.
++ schur.to_poly.samples (n : ℕ) (w : ℕ → ℕ) :
+    let d := schur.dim n w in ∃ (X : ℕ → ℕ → ℕ → ℂ) (U : ℕ → ℕ → ℂ), ∀ v : ℕ → ℂ, ∀ i<d,
+    csum d (fun j => complex.mul (U i j) (mvpoly.eval (n*n) (schur.deg n w) (schur.to_poly n w v) (mvpoly.mat_vec n (X j))))=v i
+  set d := schur.dim n w with hd; set G := schur.weyl_gram n w with hG
+  obtain ⟨X,good⟩ := csm.exists_unisolvent d (fun i Y => schur.weyl_eval n w Y i) (fun _ _ => complex.zero) (by rw [hd]; exact schur.ext_weyl_eval n w)
+  set W := fun j i => schur.weyl_eval n w (X j) i with hW; set M := cmat.mul d W G with hM
+  have pd : cmat.is_pd d G := by rw [hd,hG]; exact schur.weyl_gram_pos_def n w
+  have gdet : cmat.det d G≠complex.zero := by intro e; have pos := (cmat.pd_det_pos d G pd).2; rw [e] at pos; exact (lt_irrefl.real 0) pos
+  have det : cmat.det d M≠complex.zero := by rw [hM,cmat.det_mul]; exact complex.mul_ne_zero _ _ good gdet
+  use X; use cmat.inv d M; intro v i ii
+  have value : ∀ j : ℕ, mvpoly.eval (n*n) (schur.deg n w) (schur.to_poly n w v) (mvpoly.mat_vec n (X j))=cmat.apply d M v j
+    intro j; unfold schur.to_poly; rw [schur.nabla_comb_eval,←hd,←hG,hM,cmat.apply_mul]; unfold cmat.apply; rw [hW]; apply csum.congr; intro k kk; ring
+  have table : csum d (fun j => complex.mul (cmat.inv d M i j) (cmat.apply d M v j))=cmat.apply d (cmat.mul d (cmat.inv d M) M) v i := by rw [cmat.apply_mul]; unfold cmat.apply; trivial
+  have e : ∀ j<d, complex.mul (cmat.inv d M i j) (mvpoly.eval (n*n) (schur.deg n w) (schur.to_poly n w v) (mvpoly.mat_vec n (X j)))=complex.mul (cmat.inv d M i j) (cmat.apply d M v j) := by intro j jj; rw [value j]
+  rw [csum.congr d _ _ e,table,←cmat.apply_id_m50 d v i ii]; unfold cmat.apply; apply csum.congr; intro j jj; rw [cmat.inv_mul_eq_id d M det i ii j jj]
+
+#axioms schur.to_poly.samples
+
+
++ schur.to_poly.polynomial_coordinates (n : ℕ) (w : ℕ → ℕ) (N D : ℕ) (y : (ℕ → ℂ) → ℕ → ℂ)
+    (poly : ∀ X : ℕ → ℕ → ℂ, ∃ P : (ℕ → ℕ) → ℂ, mvpoly.deg_le N D P ∧ ∀ z : ℕ → ℂ,
+      mvpoly.eval N D P z=mvpoly.eval (n*n) (schur.deg n w) (schur.to_poly n w (y z)) (mvpoly.mat_vec n X)) :
+    ∃ Q : ℕ → (ℕ → ℕ) → ℂ, ∀ i<schur.dim n w, mvpoly.deg_le N D (Q i) ∧ ∀ z : ℕ → ℂ, mvpoly.eval N D (Q i) z=y z i
+  obtain ⟨X,U,recover⟩ := schur.to_poly.samples n w
+  set ok := fun j (P : (ℕ → ℕ) → ℂ) => mvpoly.deg_le N D P ∧ ∀ z : ℕ → ℂ, mvpoly.eval N D P z=mvpoly.eval (n*n) (schur.deg n w) (schur.to_poly n w (y z)) (mvpoly.mat_vec n (X j)) with hok
+  set F := fun j => choice (ok j) with hF
+  have spec : ∀ j : ℕ, ok j (F j) := by intro j; rw [hF]; apply choice.spec; rw [hok]; exact poly (X j)
+  rw [hok] at spec; set d := schur.dim n w with hd
+  use fun i => csm.lc d (U i) F; intro i ii; refine ⟨csm.lc_deg N D d (U i) F (by intro j jj; exact (spec j).1),?_⟩
+  intro z; rw [csm.eval_lc,←recover (y z) i ii]; apply csum.congr; intro j jj; rw [(spec j).2 z]
+
+-- Each variable-tail entry may itself be an affine polynomial in shared variables.
++ cmat.line_stack.det_polynomial (N a n p h : ℕ) (T X : ℕ → ℕ → ℂ) (perm : ℕ → ℕ) (order : rperm.is_perm (a+n) perm)
+    (Z : (ℕ → ℂ) → ℕ → ℕ → ℂ) (P : ℕ → ℕ → (ℕ → ℕ) → ℂ)
+    (entries : ∀ i<n, ∀ c<a+n-p, mvpoly.deg_le N 1 (P i c) ∧ ∀ z : ℕ → ℂ, mvpoly.eval N 1 (P i c) z=Z z i c) :
+    ∃ F : (ℕ → ℕ) → ℂ, mvpoly.deg_le N (a+n) F ∧ ∀ z : ℕ → ℂ,
+      mvpoly.eval N (a+n) F z=cmat.det (a+n) (fun i c => cmat.line_stack a p h T (Z z) X i (perm c))
+  set A := cmat.line_stack a p h T (fun _ _ => complex.zero) X with hA
+  set E := fun i c => if a≤i ∧ p≤perm c then P (i-a) (perm c-p) else sernau.mvps_smul (A i (perm c)) (sernau.mvps_one N) with hE
+  have values : ∀ i<a+n, ∀ c<a+n, mvpoly.deg_le N 1 (E i c) ∧ ∀ z : ℕ → ℂ, mvpoly.eval N 1 (E i c) z=cmat.line_stack a p h T (Z z) X i (perm c)
+    intro i ii c cc; have inside := order.1 c cc; rw [hE]; by_cases free : a≤i ∧ p≤perm c
+    · simp only [if_pos free]; have laws := entries (i-a) (by omega) (perm c-p) (by omega)
+      refine ⟨laws.1,?_⟩; intro z; rw [laws.2 z]; unfold cmat.line_stack; rw [if_neg (by omega),if_neg (by omega)]
+    · simp only [if_neg free]; refine ⟨mvpoly.deg_le_smul N 1 _ _ (mvpoly.deg_le_one N 1),?_⟩
+      intro z; rw [mvpoly.eval_smul,mvpoly.eval_one,complex.mul_one,hA]; unfold cmat.line_stack
+      by_cases top : i<a
+      · simp only [if_pos top]
+      · have left : perm c<p := by by_contra miss; apply free; exact ⟨by omega,by omega⟩
+        simp only [if_neg top,if_pos left]
+  set F := fock_howe.poly_det N (a+n) E with hF; use F
+  have degree := fock_howe.deg_le_poly_det N 1 (a+n) E (by intro i ii c cc; exact (values i ii c cc).1); rw [mul_one.nat,←hF] at degree
+  refine ⟨degree,?_⟩; intro z; have ev := fock_howe.eval_poly_det N 1 (a+n) E z (by intro i ii c cc; exact (values i ii c cc).1)
+  rw [mul_one.nat,←hF] at ev; rw [ev]; apply cmat.det_congr; intro i ii c cc; exact (values i ii c cc).2 z
+
+#axioms schur.to_poly.polynomial_coordinates
+#axioms cmat.line_stack.det_polynomial
+
+
++ mvpoly.finite_product_of_polynomials (N m : ℕ) (d : ℕ → ℕ) (F : ℕ → (ℕ → ℂ) → ℂ)
+    (polys : ∀ j<m, ∃ P : (ℕ → ℕ) → ℂ, mvpoly.deg_le N (d j) P ∧ ∀ z : ℕ → ℂ, mvpoly.eval N (d j) P z=F j z) :
+    ∃ Q : (ℕ → ℕ) → ℂ, mvpoly.deg_le N (∑ j<m, d j) Q ∧ ∀ z : ℕ → ℂ, mvpoly.eval N (∑ j<m, d j) Q z=cprod_c m (fun j => F j z)
+  set ok := fun j (P : (ℕ → ℕ) → ℂ) => mvpoly.deg_le N (d j) P ∧ ∀ z : ℕ → ℂ, mvpoly.eval N (d j) P z=F j z with hok
+  set P := fun j => choice (ok j) with hP
+  have spec : ∀ j<m, ok j (P j) := by intro j jj; rw [hP]; apply choice.spec; rw [hok]; exact polys j jj
+  rw [hok] at spec
+  have deg : ∀ j<m, mvpoly.deg_le N (d j) (P j) := by intro j jj; exact (spec j jj).1
+  use sernau.mvps_prod N m P; refine ⟨cjc.prod_deg_le N m P d deg,?_⟩; intro z; rw [cjc.prod_eval N m P d deg]; apply cprod_c.congr; intro j jj; exact (spec j jj).2 z
+
++ schur.stack_coords.polynomial (N n a p : ℕ) (w perm : ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℂ)
+    (order : rperm.is_perm (a+n) perm) (heights : ∀ j<schur.col_count n w, let h := schur.col_height n w j in h≤p ∧ p-h≤a)
+    (Z : (ℕ → ℂ) → ℕ → ℕ → ℂ) (P : ℕ → ℕ → (ℕ → ℕ) → ℂ)
+    (entries : ∀ i<n, ∀ c<a+n-p, mvpoly.deg_le N 1 (P i c) ∧ ∀ z : ℕ → ℂ, mvpoly.eval N 1 (P i c) z=Z z i c) :
+    let J := schur.col_count n w in let D := ∑ j<J, a+n in
+    ∃ Q : ℕ → (ℕ → ℕ) → ℂ, ∀ i<schur.dim n w, mvpoly.deg_le N D (Q i) ∧ ∀ z : ℕ → ℂ,
+    mvpoly.eval N D (Q i) z=schur.stack_coords n a p w perm T (Z z) i
+  apply schur.to_poly.polynomial_coordinates; intro X
+  set J := schur.col_count n w with hJ; set h := schur.col_height n w with hh
+  set F := fun j z => cmat.det (a+n) (fun i c => cmat.line_stack a p (h j) (T j) (Z z) X i (perm c)) with hF
+  have polys : ∀ j<J, ∃ A : (ℕ → ℕ) → ℂ, mvpoly.deg_le N (a+n) A ∧ ∀ z : ℕ → ℂ, mvpoly.eval N (a+n) A z=F j z
+    intro j jj; rw [hF]; exact cmat.line_stack.det_polynomial N a n p (h j) (T j) X perm order Z P entries
+  obtain ⟨Q,deg,val⟩ := mvpoly.finite_product_of_polynomials N J (fun _ => a+n) F polys
+  use Q; refine ⟨deg,?_⟩; intro z; rw [val z]; symm
+  have ev := schur.stack_coords.evaluate n a p w perm T (Z z) order (by intro j jj; rw [←hh]; exact heights j (by rw [hJ]; exact jj)) X
+  rw [←hJ,←hh] at ev; rw [hF]; exact ev
+
+#axioms mvpoly.finite_product_of_polynomials
+#axioms schur.stack_coords.polynomial
+
+
++ galg.pi_tensor.polynomial (N f : ℕ) (size degree : ℕ → ℕ) (v : (ℕ → ℂ) → ℕ → ℕ → ℂ)
+    (pos : ∀ t<f, 0<size t) (local : ∀ t<f, ∀ i<size t, ∃ P : (ℕ → ℕ) → ℂ,
+      mvpoly.deg_le N (degree t) P ∧ ∀ z : ℕ → ℂ, mvpoly.eval N (degree t) P z=v z t i) :
+    ∀ i<prod_below f size, ∃ Q : (ℕ → ℕ) → ℂ, mvpoly.deg_le N (∑ t<f, degree t) Q ∧ ∀ z : ℕ → ℂ,
+      mvpoly.eval N (∑ t<f, degree t) Q z=galg.pi_tensor size (v z) f i
+  induction f with pos local i ii k ih pos local i ii
+  · rw [sum_below_zero]; use sernau.mvps_one N; refine ⟨mvpoly.deg_le_one N 0,?_⟩; intro z; rw [mvpoly.eval_one]; rfl
+  · rw [succ_eq_add_one.nat] at pos local ii ⊢; rw [prod_below_succ] at ii; set d := size k with hd
+    have dp := pos k (by omega); rw [←hd] at dp
+    have quot : i/d<prod_below k size := by have rec := div_add_mod.nat i d; nlinarith
+    obtain ⟨A,ad,av⟩ := ih (by intro t tt; exact pos t (by omega)) (by intro t tt; exact local t (by omega)) (i/d) quot
+    obtain ⟨B,bd,bv⟩ := local k (by omega) (i%d) (by rw [←hd]; exact mod_lt.nat i d dp)
+    rw [sum_below_succ]; use sernau.mvps_mul N A B; refine ⟨mvpoly.deg_le_mul N _ _ A B ad bd,?_⟩
+    intro z; rw [mvpoly.eval_mul N _ _ A B z ad bd,av z,bv z,hd]; rfl
+
+#axioms galg.pi_tensor.polynomial
+
+
++ mvpoly.homogeneous_of_scaling (N D d : ℕ) (P : (ℕ → ℕ) → ℂ) (degree : mvpoly.deg_le N D P)
+    (scale : ∀ (t : ℂ) (z : ℕ → ℂ), t≠complex.zero →
+      mvpoly.eval N D P (fun i => complex.mul t (z i))=complex.mul (cpow_nat t d) (mvpoly.eval N D P z)) :
+    mvpoly.is_homogeneous N d P
+  set t := complex.of_real (exp 1) with ht
+  have nz : t≠complex.zero := by intro e; rw [ht,←complex.of_real_zero] at e; have zero := complex.of_real_inj _ _ e; have pos := exp_pos 1; linarith
+  set A := fun a => complex.mul (cpow_nat t (sernau.midx_deg N a)) (P a) with hA
+  set B := sernau.mvps_smul (cpow_nat t d) P with hB
+  have da : mvpoly.deg_le N D A := by intro a aa large; rw [hA,degree a aa large,complex.mul_zero]
+  have db : mvpoly.deg_le N D B := by rw [hB]; exact mvpoly.deg_le_smul N D _ P degree
+  have vals : ∀ z : ℕ → ℂ, mvpoly.eval N D A z=mvpoly.eval N D B z
+    intro z; rw [hA,←cfk.eval_smul,hB,mvpoly.eval_smul]; exact scale t z nz
+  have coeff := mvpoly.coefficients_of_equal_values N D D A B da db vals
+  have vanish : ∀ a : ℕ → ℕ, sernau.is_midx N a → sernau.midx_deg N a≠d → P a=complex.zero
+    intro a aa different; set k := sernau.midx_deg N a with hk
+    have powers : cpow_nat t k≠cpow_nat t d
+      intro e; rw [ht,cpow_nat.of_real,cpow_nat.of_real,←exp_nat_mul,←exp_nat_mul,mul_one.real,mul_one.real] at e
+      have same := complex.of_real_inj _ _ e
+      have distinct : k≠d := different
+      by_cases less : k<d
+      · have lt := exp_lt_exp_of_lt (k : ℝ) (d : ℝ) (by exact (cast_lt.real k d).mpr less); linarith
+      · have gt : d<k := by omega
+        have lt := exp_lt_exp_of_lt (d : ℝ) (k : ℝ) (by exact (cast_lt.real d k).mpr gt); linarith
+    have same := coeff a aa; rw [hA,←hk,hB] at same; unfold sernau.mvps_smul at same
+    have eq : complex.mul (cpow_nat t k) (P a)=complex.mul (cpow_nat t d) (P a) := same
+    by_contra nonzero; apply powers
+    have cancel : ∀ x : ℂ, complex.mul (complex.mul x (P a)) (complex.inv (P a))=x := by intro x; rw [complex.mul_assoc,complex.mul_inv_cancel _ nonzero,complex.mul_one]
+    rw [←cancel (cpow_nat t k),eq,cancel]
+  constructor
+  · intro a aa above; exact vanish a aa (by omega)
+  · intro a aa below; exact vanish a aa (by omega)
+
+#axioms mvpoly.homogeneous_of_scaling
+
+
++ schur.stack_tail_degree.sum_limit (n : ℕ) (w : ℕ → ℕ) (B : ℕ)
+    (bound : ∀ j<schur.col_count n w, n-schur.col_height n w j≤B) :
+    schur.stack_tail_degree n w≤schur.col_count n w*B
+  unfold schur.stack_tail_degree
+  have h := sum_below.le_const.nat (fun j => n-schur.col_height n w j) B (schur.col_count n w) bound
+  exact h
+
+#axioms schur.stack_tail_degree.sum_limit
+
+
++ schur.stack_coords.tail_congr (n a p : ℕ) (w perm : ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℂ) (U Z : ℕ → ℕ → ℂ)
+    (order : rperm.is_perm (a+n) perm) (heights : ∀ j<schur.col_count n w, let h := schur.col_height n w j in h≤p ∧ p-h≤a)
+    (eq : ∀ i<n, ∀ c<a+n-p, U i c=Z i c) :
+    ∀ i<schur.dim n w, schur.stack_coords n a p w perm T U i=schur.stack_coords n a p w perm T Z i
+  apply schur.to_poly.eval_ext; intro X
+  rw [schur.stack_coords.evaluate n a p w perm T U order heights X,schur.stack_coords.evaluate n a p w perm T Z order heights X]
+  apply cprod_c.congr; intro l ll
+  apply cmat.det_congr; intro i ii c cc
+  have inside := order.1 c cc
+  unfold cmat.line_stack; by_cases top : i<a
+  · simp only [if_pos top]
+  · by_cases left : perm c<p
+    · simp only [if_neg top,if_pos left]
+    · simp only [if_neg top,if_neg left]; exact eq (i-a) (by omega) (perm c-p) (by omega)
+
++ galg.pi_tensor.congr_factors (N : ℕ → ℕ) (v z : ℕ → ℕ → ℂ) (f : ℕ) (pos : ∀ s<f, 0<N s)
+    (eq : ∀ s<f, ∀ i<N s, v s i=z s i) : ∀ i<prod_below f N, galg.pi_tensor N v f i=galg.pi_tensor N z f i
+  have h := galg.pi_tensor.scales N (fun _ => 0) z v complex.one f pos (by intro s ss i ii; rw [cpow_nat.one,complex.one_mul]; exact eq s ss i ii)
+  intro i ii; rw [h i ii,cpow_nat.one,complex.one_mul]
+
+#axioms schur.stack_coords.tail_congr
+#axioms galg.pi_tensor.congr_factors

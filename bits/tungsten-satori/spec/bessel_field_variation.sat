@@ -1,4 +1,4 @@
-import modular.bessel_field_variation
+import frames.bessel_field_variation
 
 #axioms BesselGraphSum.field.variation
 #axioms BesselGraphSum.field.pair_loss

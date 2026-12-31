@@ -1,4 +1,4 @@
-import modular.parabolic_orbit_torus
+import rh.parabolic_orbit_torus
 
 #axioms yx.graded
 #axioms yx.constant

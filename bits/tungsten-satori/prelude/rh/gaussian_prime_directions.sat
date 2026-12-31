@@ -1,0 +1,70 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- At larger primes the local test is a digit profile. Charge its mass
+-- against the opposite point, and bound its norm at the actual depth.
+import rh.gaussian_cutoff_direction
+
+-> gi.correlation (p n m σ : ℕ) (x : ℝ) : ℝ :=
+  ∑ k<nat_floor (10*x)+1, if ∃ j : ℕ, 1≤j ∧ k=p^j then
+    (if σ=gi.label k 0 then darboux.integral 1 10 (mellin.stack_product 5 ((k:ℝ)/x) m n) else 0)
+    else 0
+
+-- FixedPrime/Main.lean, exists_localPrimeSide_add_profileMass_le,
+-- with the envelope norm of the chosen profile.
+-> gi.profile_test (D : GaussianDigits α) (p : ℕ) : Prop :=
+  ∀ V g t n m σ K, 0<g → 0<n → 0<m → σ<2 → p≤t → K=gi.K p t (n+m) →
+    gi.uniform V (p^(K+K)) g → ∀ x : ℝ, 10≤x → 10*x≤(t:ℝ) →
+      ∃ u c, D.profile V g u c ∧ D.space.dist u D.zero≤gi.local_norm p K t g ∧
+        (g:ℝ)*gi.correlation p n m σ x+c≤D.pair p u (D.point V g 1 n σ)+D.pair p u (D.point V g x m 0)
+
+-> gi.local (D : GaussianDigits α) (T : ℝ) : Prop :=
+  ∀ p : ℕ, T<(p:ℝ) → 100≤p → prime p → gi.pairing D p ∧ gi.info_test D p ∧ gi.profile_test D p
+
+-> gi.gain (D : GaussianDigits α) (p : ℕ) (a b o u : α) : ℝ :=
+  D.pair p u a+D.pair p u b+D.pair p u o
+
++ gi.profile_gain (D : GaussianDigits α) (V : FiniteDraw (ℕ → GaussInt)) (g p t n m σ : ℕ)
+    (x : ℝ) (o : α) (law : gi.pairing D p) (test : gi.profile_test D p)
+    (cost : ∀ u c, D.profile V g u c → -c≤D.inner o u)
+    (pg : 0<g) (pn : 0<n) (pm : 0<m) (s : σ<2) (pt : p≤t)
+    (h : gi.uniform V (p^(gi.K p t (n+m)+gi.K p t (n+m))) g)
+    (far : 10≤x) (wide : 10*x≤(t:ℝ)) :
+    ∃ u, D.space.dist u D.zero≤gi.local_norm p (gi.K p t (n+m)) t g ∧
+      (g:ℝ)*gi.correlation p n m σ x≤gi.gain D p (D.point V g 1 n σ) (D.point V g x m 0) o u
+  obtain ⟨u,c,f,r,w⟩ := test V g t n m σ (gi.K p t (n+m)) pg pn pm s pt rfl h x far wide
+  refine ⟨u,r,?_⟩
+  unfold gi.gain;linarith [cost u c f,(law u).2.1 o]
+
++ gi.prime.large (p : ℕ) (h : 100≤p) : 4≤(p:ℝ)
+  have v := (cast_le.real 4 p).mpr (by omega)
+  have e : ((4:ℕ):ℝ)=4 := by norm_num
+  linarith
+
++ gi.ladder.gain (D : GaussianDigits α) (T : ℝ) (info : gi.information D) (local : gi.local D T)
+    (Q r n m σ g t : ℕ) (x z : ℝ) (o : α)
+    (top : T<(Q:ℝ)) (q : 100≤Q) (qt : Q≤t) (room : t^(8*(n+m))≤Q^r)
+    (size : (r:ℝ)*log (Q:ℝ)≤z)
+    (pg : 0<g) (pn : 0<n) (pm : 0<m) (s : σ<2) (far : 10≤x) (wide : 10*x≤(t:ℝ))
+    (bal : gi.balanced D (gi.ladder.draw Q r n m σ g) g (Q^r)
+      (D.point (gi.ladder.draw Q r n m σ g) g 1 n σ) (D.point (gi.ladder.draw Q r n m σ g) g x m 0) o)
+    (p : ℕ) (lo : Q≤p) (pt : p≤t) (pr : prime p) :
+    ∃ u, D.space.dist u D.zero≤ladder.norm (t:ℝ) z 2 (g:ℝ) ∧
+      (g:ℝ)*ladder.gains 5 x Q 2 gi.label r n m σ p≤gi.gain D p
+        (D.point (gi.ladder.draw Q r n m σ g) g 1 n σ) (D.point (gi.ladder.draw Q r n m σ g) g x m 0) o u
+  set V := gi.ladder.draw Q r n m σ g with e
+  have pos := pow_pos.nat Q r (by omega)
+  obtain ⟨law,atQ,above⟩ := local p (by linarith [(cast_le.real _ _).mpr lo]) (by omega) pr
+  by_cases eq : p=Q
+  · rw [eq] at law atQ ⊢
+    have h : gi.uniform V (Q^r) g
+      rw [e];exact (gi.sample.uniform (Q^r) (gi.root (Q^r)) (gi.layers n m σ 0) (gi.layers n m σ 1) g pos).1
+    refine ⟨gi.direction D g (Q^r) r t V,?_,?_⟩
+    · rw [gi.direction.norm D info V g Q r t pg (by omega) h];exact gi.local_norm.bound _ _ _ _ _ (gi.prime.large Q q) size
+    unfold ladder.gains;rw [ladder.at_cutoff]
+    exact gi.cutoff D info V g Q r t n m σ x o law atQ h pg pn pm s (gi.ladder.depth Q r n m t (by omega) qt room) qt far wide bal.2.2.1
+  have w : gi.uniform V (p^(gi.K p t (n+m)+gi.K p t (n+m))) g
+    rw [e];exact gi.sample.local _ _ _ _ _ _ pos room p (by omega) pt
+  obtain ⟨u,l,v⟩ := gi.profile_gain D V g p t n m σ x o law above bal.2.2.2 pg pn pm s pt w far wide
+  refine ⟨u,?_,?_⟩
+  · have d := gi.K.log p t (n+m) Q r (by omega) pt room (by omega)
+    exact le_trans.real _ _ _ l (gi.local_norm.bound p (gi.K p t (n+m)) t g z (gi.prime.large p (by omega)) (by linarith))
+  rw [gi.prime_gain x Q r n m σ p pr (by omega)];exact v

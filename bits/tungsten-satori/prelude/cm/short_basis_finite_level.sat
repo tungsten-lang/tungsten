@@ -1,0 +1,41 @@
+-- Both outside factors in the conjugated correction are integral:
+-- the second is the adjoint of the first at the conjugate place.
+import cm.short_basis_matrix_rounding
+
++ cuwa.position.valuation (p n : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (J T A : ℕ → ℕ → ℂ) (x y z : ℝ) (a : 0≤x) (b : 0≤y) (c : 0≤z)
+    (l : ∀ i<n, ∀ j<n, w (J i j)≤x) (m : ∀ i<n, ∀ j<n, w (A i j)≤y)
+    (r : ∀ i<n, ∀ j<n, w (T i j)≤z) :
+    ∀ i<n, ∀ j<n, w (cuwa.position n J T A i j)≤x*y*z
+  have h := cpadic_place.ultrametric p w pw
+  intro i hi j hj
+  have row : ∀ t<n, w (cmat.mul n J A i t)≤x*y
+    intro t ht;exact is_ultrametric_norm.matrix_product_le w h n J A i t x y a b (l i hi) (fun k hk => m k hk t ht)
+  exact is_ultrametric_norm.matrix_product_le w h n (cmat.mul n J A) T i j (x*y) z (mul_nonneg.real _ _ a b) c row (fun k hk => r k hk j hj)
+
++ cscb.in_lat.right (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (Y : ℕ → ℕ → ℂ)
+    (lat : cscb.in_lat n g Y) (w : ℂ → ℝ) (fw : cfin_place w) :
+    cmat.is_val_int w n (cmat.mul n (cmat.adj Y) (g w))
+  obtain ⟨p,pw⟩ := fw
+  have v := lat (cm_conj_place w) ⟨p,cm_conj_place.is_place p w pw⟩
+  have z := cscb.congr_l n (cmat.adj Y) _ _ (cscb.G_conj n g w)
+  intro i hi j hj
+  rw [←z i hi j hj,←cmat.adj_mul]
+  have t := v j hj i hi;unfold cm_conj_place at t;exact t
+
++ cscb.in_lat.level (E : ℂ → Prop) (n M : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (Y A : ℕ → ℕ → ℂ)
+    (lat : cscb.in_lat n g Y) (a : cmat.entries_in (cuwa.multiple E M) n A)
+    (w : ℂ → ℝ) (fw : cfin_place w) :
+    ∀ i<n, ∀ j<n, w (cuwa.position n (cwct.G g w) (g w) (cuwa.position n Y (cmat.adj Y) A) i j)≤w (ccm_box.den M)
+  have left := lat w fw
+  have right := cscb.in_lat.right n g Y lat w fw
+  obtain ⟨p,pw⟩ := fw
+  have nn := cpadic_place.nonneg p w pw (ccm_box.den M)
+  have mid : ∀ i<n, ∀ j<n, w (A i j)≤w (ccm_box.den M)
+    intro i hi j hj;obtain ⟨z,h,e⟩ := a i hi j hj
+    rw [e,cpadic_place.mul p w pw]
+    have t := mul_le_mul_of_nonneg_left.real _ _ _ (h.2 p w pw) nn
+    rw [mul_one.real] at t;exact t
+  have h := cuwa.position.valuation p n w pw (cmat.mul n (cwct.G g w) Y) (cmat.mul n (cmat.adj Y) (g w)) A 1 (w (ccm_box.den M)) 1 (by norm_num) nn (by norm_num) left mid right
+  rw [one_mul.real,mul_one.real] at h
+  rw [←cuwa.position.compose];exact h

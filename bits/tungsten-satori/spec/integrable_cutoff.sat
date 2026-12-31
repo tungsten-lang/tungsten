@@ -1,3 +1,3 @@
-import modular.integrable_cutoff
+import frames.integrable_cutoff
 
 #axioms amp.integrable.overlaps

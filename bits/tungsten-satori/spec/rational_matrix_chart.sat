@@ -1,4 +1,4 @@
-import modular.rational_matrix_chart
+import cm.rational_matrix_chart
 
 #axioms fgl.isometry.mul
 #axioms fgl.isometry.inv

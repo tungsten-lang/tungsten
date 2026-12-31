@@ -1,4 +1,4 @@
-import modular.rectangular_entry_bounds
+import cm.rectangular_entry_bounds
 
 #axioms cmat.entry_bound.weaken
 #axioms cmat.entry_bound.row

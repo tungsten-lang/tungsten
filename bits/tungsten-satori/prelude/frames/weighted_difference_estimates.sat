@@ -1,0 +1,34 @@
+-- Integrate a uniform difference relative to a fixed weight.
+import frames.controlled_mean_continuity
+
++ ltest.controlled.variation (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (S : ℕ → AmpRule α) (C : α → Prop) (p : ∀ t, (S t).positive C)
+    (g : α → ℝ) (M : ℝ) (mass : ∀ t, (S t).mean g≤M)
+    (w : α → ℂ) (B : ℝ) (b : 0≤B) (bound : ∀ x, C x → complex.abs (w x)≤B)
+    (F A : α → ℂ) (T : ℝ) (nn : 0≤T)
+    (uniform : ∀ x, C x → T*complex.abs (complex.sub (F x) (A x))≤g x) :
+    complex.abs (complex.sub (L (fun t => (S t).sum (fun x => complex.mul (F x) (w x))))
+      (L (fun t => (S t).sum (fun x => complex.mul (A x) (w x)))))*T≤B*M
+  rw [ltest.mean.difference L h.1 S (fun x => complex.mul (F x) (w x)) (fun x => complex.mul (A x) (w x))]
+  apply ltest.controlled.mean L h S C p _ g T B M nn b _ mass
+  intro x c
+  have e : complex.sub (complex.mul (F x) (w x)) (complex.mul (A x) (w x))=complex.mul (complex.sub (F x) (A x)) (w x) := by ring
+  rw [e,complex.abs_mul]
+  have k := mul_nonneg.real _ _ nn (complex.abs_nonneg (complex.sub (F x) (A x)))
+  linarith [mul_le_mul_of_nonneg_left.real _ _ _ (bound x c) k,mul_le_mul_of_nonneg_left.real _ _ B (uniform x c) b]
+
++ complex.re_pair.loss (v x y : ℂ) (T B : ℝ) (p : 0≤T) (h : complex.abs (complex.sub x y)*T≤B) :
+    (complex.re (complex.mul (complex.conj v) y)-complex.re (complex.mul (complex.conj v) x))*T≤complex.abs v*B
+  have e : complex.re (complex.mul (complex.conj v) y)-complex.re (complex.mul (complex.conj v) x)=complex.re (complex.mul (complex.conj v) (complex.sub y x)) := by simp;ring
+  have w := complex.re_abs_le (complex.mul (complex.conj v) (complex.sub y x))
+  have z := le_abs_self.real (complex.re (complex.mul (complex.conj v) (complex.sub y x)))
+  rw [complex.abs_mul,complex.abs_conj,complex.abs_sub_comm y x] at w
+  rw [e]
+  have t := mul_le_mul_of_nonneg_right.real _ _ _ (le_trans.real _ _ _ z w) p
+  linarith [mul_le_mul_of_nonneg_left.real _ _ _ h (complex.abs_nonneg v)]
+
++ cdot.re_loss (n : ℕ) (v X Y : ℕ → ℂ) (T B : ℝ) (p : 0≤T)
+    (h : ∀ i<n, complex.abs (complex.sub (X i) (Y i))*T≤B) :
+    (complex.re (cdot n v Y)-complex.re (cdot n v X))*T≤(∑ i<n, complex.abs (v i))*B
+  unfold cdot;rw [csum.re_eq,csum.re_eq,←sum_sub.real,←sum_mul_const.real,←sum_mul_const.real]
+  apply sum_le.real;intro i hi;exact complex.re_pair.loss (v i) (X i) (Y i) T B p (h i hi)

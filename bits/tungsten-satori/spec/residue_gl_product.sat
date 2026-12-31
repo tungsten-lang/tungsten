@@ -1,4 +1,4 @@
-import modular.residue_gl_product
+import frames.residue_gl_product
 
 #axioms cspr.gl_component.action
 #axioms cspr.gl_label.one

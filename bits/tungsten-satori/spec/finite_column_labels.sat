@@ -1,4 +1,4 @@
-import modular.finite_column_labels
+import frames.finite_column_labels
 
 #axioms clmn.frame_index.digits
 #axioms frame_ring.modulus.labels

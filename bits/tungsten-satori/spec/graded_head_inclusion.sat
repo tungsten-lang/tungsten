@@ -1,4 +1,4 @@
-import modular.graded_head_inclusion
+import frames.graded_head_inclusion
 
 #axioms cuwa.head_integral.apply
 #axioms cuwa.head_integral.sufficient

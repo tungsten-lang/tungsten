@@ -1,4 +1,4 @@
-import modular.prime_power_gains
+import rh.prime_power_gains
 
 #axioms ladder.at_cutoff
 #axioms ladder.power_iff

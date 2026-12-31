@@ -1,4 +1,4 @@
-import modular.graded_chart_split
+import cm.graded_chart_split
 
 #axioms cuwa.chart_lifts.combine
 #axioms cuwa.chart_lifts.split

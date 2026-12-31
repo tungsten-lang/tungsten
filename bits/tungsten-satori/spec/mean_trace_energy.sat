@@ -1,4 +1,4 @@
-import modular.mean_trace_energy
+import frames.mean_trace_energy
 
 #axioms ltest.avg.eventual_le
 #axioms ltest.avg.hs

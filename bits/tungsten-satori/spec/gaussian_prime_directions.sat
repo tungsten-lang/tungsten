@@ -1,4 +1,4 @@
-import modular.gaussian_prime_directions
+import rh.gaussian_prime_directions
 
 #axioms gi.profile_gain
 #axioms gi.prime.large

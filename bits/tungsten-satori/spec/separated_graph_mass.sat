@@ -1,4 +1,4 @@
-import modular.separated_graph_mass
+import cm.separated_graph_mass
 
 #axioms LaplacePair.geometry.shells
 #axioms LaplacePair.separated.mass

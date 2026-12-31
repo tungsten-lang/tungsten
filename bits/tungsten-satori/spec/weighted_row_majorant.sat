@@ -1,3 +1,3 @@
-import modular.weighted_row_majorant
+import frames.weighted_row_majorant
 
 #axioms amp.frame_row.absolute

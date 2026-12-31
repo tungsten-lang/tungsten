@@ -1,4 +1,4 @@
-import modular.taylor_scalar_extension
+import rh.taylor_scalar_extension
 
 #axioms wz.sum
 #axioms wz.scale

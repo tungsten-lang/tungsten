@@ -1,4 +1,4 @@
-import modular.finite_draw_coordinates
+import rh.finite_draw_coordinates
 
 #axioms draw.copies.coordinate
 #axioms draw.fiber_average

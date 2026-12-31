@@ -1,0 +1,17 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Extension.lean, LeAlong.inner_le_inner_restrict. Optimize
+-- the ball inequality at all nonnegative multiples of both inputs.
+import rh.cone_sheared_product
+
++ tx.absorb (U : ResidueCone α) (V : ResidueCone β) (G : ResidueCone γ)
+    (S : ShearedProduct α β γ) (s : tx.product U V G S)
+    (k : tx.space U) (h : tx.space V) (g : nf.space G)
+    (v x : α) (y : β) (e : tx.along S x y)
+    (d : ℝ) (n : 0≤d) (l : (U.len v)^2≤(V.len (tx.restrict G S v))^2+d^2) :
+    U.inner v x≤V.inner (tx.restrict G S v) y+d*U.len x
+  have q : ∀ t : ℝ, 0≤t → 2*t*(U.inner v x-V.inner (tx.restrict G S v) y)≤(t*U.len x)^2+d^2
+    intro t ht
+    have r := tx.ball U V G S s h.1 g v _ _ (tx.scale U V G S s x y e t ht)
+    rw [h.1.1.2.2.1,k.1.1.2.2.1,k.1.1.2.1 t ht,h.1.1.2.1 t ht,rc.norm_scaled U k.1.1 k.1.2.1 x t ht] at r
+    linarith
+  linarith [quadscale.le _ _ _ (k.2.1 x) n q]

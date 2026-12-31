@@ -1,0 +1,42 @@
+-- A linear integration relation need only be defined on the tests
+-- under consideration. Entrywise control gives every quadratic form.
+import algebra.spectral_det
+import frames.positive_class_cells
+
+prop_structure amp.test_map (L : (β → ℂ) → ℂ → Prop) :=
+  scale : ∀ (F : β → ℂ) (z c : ℂ), L F z → L (fun u => complex.mul c (F u)) (complex.mul c z)
+  sum : ∀ n, ∀ F : ℕ → β → ℂ, ∀ z, (∀ i<n, L (F i) (z i)) → L (fun u => csum n (fun i => F i u)) (csum n z)
+
++ amp.test_map.pairing (L : (β → ℂ) → ℂ → Prop) (lin : amp.test_map L) (m : ℕ)
+    (A : β → ℕ → ℕ → ℂ) (B : ℕ → ℕ → ℂ) (h : ∀ i<m, ∀ j<m, L (fun u => A u i j) (B i j)) (v : ℕ → ℂ) :
+    L (fun u => cmat.pairing m (A u) v v) (cmat.pairing m B v v)
+  unfold cmat.pairing cdot cmat.apply
+  apply lin.sum m (fun i u => complex.mul (complex.conj (v i)) (csum m (fun j => complex.mul (A u i j) (v j))))
+  intro i hi
+  apply lin.scale _ _ (complex.conj (v i))
+  apply lin.sum m (fun j u => complex.mul (A u i j) (v j))
+  intro j hj
+  have d := lin.scale (fun u => A u i j) (B i j) (v j) (h i hi j hj)
+  have e : (fun u => complex.mul (v j) (A u i j))=(fun u => complex.mul (A u i j) (v j)) := by funext u; ring
+  rw [e,complex.mul_comm (v j) (B i j)] at d; exact d
+
++ amp.rank_one.pairing (m : ℕ) (w v : ℕ → ℂ) :
+    cmat.pairing m (fun i j => complex.mul (w i) (complex.conj (w j))) v v=
+      complex.of_real (complex.norm_sq (cdot m v w))
+  have eq : cmat.apply m (fun i j => complex.mul (w i) (complex.conj (w j))) v=
+      (fun i => complex.mul (w i) (cdot m w v))
+    funext i; unfold cmat.apply cdot; rw [←csum.scale_left]; apply csum.congr; intro j hj; ring
+  unfold cmat.pairing; rw [eq,←complex.mul_conj,cdot.conj_symm]
+  unfold cdot; rw [←csum.scale_right]; apply csum.congr; intro i hi; ring
+
++ amp.id.pairing (m : ℕ) (v : ℕ → ℂ) :
+    cmat.pairing m cmat.id v v=cdot m v v
+  unfold cmat.pairing cdot; apply csum.congr
+  intro i hi; rw [cmat.apply_id_m50 m v i hi]
+
++ amp.test_map.gram (L : (β → ℂ) → ℂ → Prop) (lin : amp.test_map L) (m : ℕ)
+    (W : β → ℕ → ℂ) (B : ℕ → ℕ → ℂ)
+    (h : ∀ i<m, ∀ j<m, L (fun u => complex.mul (W u i) (complex.conj (W u j))) (B i j)) (v : ℕ → ℂ) :
+    L (fun u => complex.of_real (complex.norm_sq (cdot m v (W u)))) (cmat.pairing m B v v)
+  have e := amp.test_map.pairing L lin m (fun u i j => complex.mul (W u i) (complex.conj (W u j))) B h v
+  simp only [amp.rank_one.pairing] at e; exact e

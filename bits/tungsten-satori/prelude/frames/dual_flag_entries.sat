@@ -1,0 +1,83 @@
+-- Entry bounds for a reduced dual frame from the Gram matrix and the level.
+import frames.dual_flag_rows
+
++ cuwa.reduced_dual.last_head (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
+    (rows : cuwa.split_rows n b k H) (red : cuwa.reduced_dual n b k H A)
+    (center : ∃ N : ℝ, 1≤N ∧ ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real N)) (cmat.id (b+k) j))
+    (sig : cuwa.flag_signature n b k H) (R : ℝ) (pos : 1≤R)
+    (bound : cmat.entry_bound (k+1) (k+1) (cmat.cross_gram n H (cuwa.flag_cols b A) (cuwa.flag_cols b A)) R)
+    (i : ℕ) (hi : i<b) : complex.abs (A i (b+k))≤R+1
+  have g := bound k (by omega) k (by omega)
+  rw [cuwa.reduced_dual.gram n b k len H A rows red sig k k (by omega) (by omega),if_neg (by omega),complex.add_zero] at g
+  have small := (cuwa.reduced_dual.center n b k len H A rows red center k (by omega)).1
+  set f := cmat.col A (b+k) with hf
+  set z := A (b+k) (b+k) with hz
+  have h := complex.re_abs_le (complex.add (cdot b f f) (complex.conj z))
+  have u := le_abs_self.real (complex.re (complex.add (cdot b f f) (complex.conj z)))
+  simp at h u
+  have a : complex.re (cdot b f f)≤R+1 := by linarith [complex.re_abs_le z,neg_le_abs.real (complex.re z)]
+  rw [cdot.self_re] at a
+  have t := single_le_sum.real (fun j => complex.norm_sq (f j)) b i (by intro j hj;exact complex.norm_sq_nonneg _) hi
+  have v : complex.norm_sq (f i)≤R+1 := by linarith
+  rw [hf] at v;unfold cmat.col at v
+  rw [←complex.abs_sq] at v
+  nlinarith
+
++ cuwa.reduced_dual.early_bound (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
+    (rows : cuwa.split_rows n b k H) (red : cuwa.reduced_dual n b k H A)
+    (center : ∃ N : ℝ, 1≤N ∧ ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real N)) (cmat.id (b+k) j))
+    (sig : cuwa.flag_signature n b k H) (R : ℝ) (pos : 1≤R)
+    (bound : cmat.entry_bound (k+1) (k+1) (cmat.cross_gram n H (cuwa.flag_cols b A) (cuwa.flag_cols b A)) R)
+    (i j : ℕ) (hi : i<k) (hj : j<k+1) : complex.abs (A (b+i) (b+j))≤R
+  have head : cdot b (cmat.col A (b+i)) (cmat.col A (b+j))=complex.zero
+    unfold cdot cmat.col
+    apply csum.zero_of_all_zero;intro l hl;rw [red.2.1 l hl i hi];ring
+  have g := bound i (by omega) j hj
+  rw [cuwa.reduced_dual.gram n b k len H A rows red sig i j (by omega) hj,head,complex.zero_add,if_pos hi] at g
+  by_cases early : j<k
+  · have twice : ∀ w : ℂ, complex.add w w=complex.mul (complex.of_real 2) w
+      intro w;apply complex.ext <;> simp <;> ring
+    rw [red.2.2 i hi j early,twice,complex.abs_mul,complex.abs_of_real_nonneg 2 (by linarith)] at g
+    linarith
+  have last : j=k := by omega
+  rw [last,(cuwa.reduced_dual.center n b k len H A rows red center i (by omega)).2 hi] at g
+  have z : complex.conj complex.zero=complex.zero := by ring
+  rw [z,complex.zero_add] at g;rw [last];exact g
+
++ cuwa.reduced_dual.bound (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
+    (rows : cuwa.split_rows n b k H) (red : cuwa.reduced_dual n b k H A)
+    (center : ∃ N : ℝ, 1≤N ∧ ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real N)) (cmat.id (b+k) j))
+    (sig : cuwa.flag_signature n b k H) (R : ℝ) (pos : 1≤R)
+    (bound : cmat.entry_bound (k+1) (k+1) (cmat.cross_gram n H (cuwa.flag_cols b A) (cuwa.flag_cols b A)) R) :
+    cmat.entry_bound n (k+1) (cuwa.flag_cols b A) (R+1)
+  intro r hr j hj;unfold cuwa.flag_cols
+  by_cases head : r<b
+  · by_cases early : j<k
+    · rw [red.2.1 r head j early,complex.abs_zero];linarith
+    have e : j=k := by omega
+    rw [e];exact cuwa.reduced_dual.last_head n b k len H A rows red center sig R pos bound r head
+  by_cases early : r<b+k
+  · have e := cuwa.reduced_dual.early_bound n b k len H A rows red center sig R pos bound (r-b) j (by omega) hj
+    have d : b+(r-b)=r := by omega
+    rw [d] at e;linarith
+  by_cases mid : r=b+k
+  · rw [mid];linarith [(cuwa.reduced_dual.center n b k len H A rows red center j hj).1]
+  have e := cuwa.reduced_dual.late n b k len H A rows red (b+2*k-r) j (by omega) hj
+  have d : b+2*k-(b+2*k-r)=r := by omega
+  rw [d] at e;rw [e];linarith [cmat.entry_bound.id (k+1) (b+2*k-r) (by omega) j hj]
++ cuwa.dual_matrix.restore_bound (n b h : ℕ) (H G U : ℕ → ℕ → ℂ)
+    (reg : cmat.det h (cuwa.frame_product n b H G)≠complex.zero)
+    (M : ℝ) (big : 2≤M) (dim : (h:ℝ)≤M)
+    (pair : cmat.entry_bound h h (cuwa.frame_product n b H G) M)
+    (a : cmat.entry_bound n h (cuwa.flag_cols b (cmat.mul n U (cuwa.dual_matrix n b h H G))) (M^7+1)) :
+    cmat.entry_bound n h (cuwa.flag_cols b (cmat.mul n U G)) (M^10)
+  have t : M^7+1≤M^8
+    have e := pow_succ.real M 7
+    have p := one_le_pow.real M 7 (by linarith)
+    nlinarith
+  have v := cmat.entry_bound.weaken n h _ _ _ a t
+  have z : cmat.entry_bound h h (cuwa.frame_product n b H G) (M^1) := by rw [pow_one.real];exact pair
+  have c := cmat.entry_bound.power_mul n h h _ _ M 8 1 dim v z
+  intro i hi j hj
+  rw [←cuwa.dual_matrix.restore n b h H G U reg i j hj]
+  exact c i hi j hj

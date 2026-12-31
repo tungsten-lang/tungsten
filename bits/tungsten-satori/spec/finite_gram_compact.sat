@@ -1,4 +1,4 @@
-import modular.finite_gram_compact
+import cm.finite_gram_compact
 
 #axioms cuwa.gram.compact
 #axioms cuwa.gram.reorder_compact

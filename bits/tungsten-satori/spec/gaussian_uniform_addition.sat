@@ -1,4 +1,4 @@
-import modular.gaussian_uniform_addition
+import rh.gaussian_uniform_addition
 
 #axioms draw.constant_sum
 #axioms gi.flat.shift

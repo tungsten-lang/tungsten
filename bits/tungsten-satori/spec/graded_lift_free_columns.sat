@@ -1,4 +1,4 @@
-import modular.graded_lift_free_columns
+import cm.graded_lift_free_columns
 
 #axioms cuwa.free_lift.read
 #axioms cuwa.free_lift.paired

@@ -1,3 +1,3 @@
-import modular.transverse_frame_size
+import frames.transverse_frame_size
 
 #axioms cuwa.transverse_frame.size

@@ -1,4 +1,4 @@
-import modular.bounded_flag_shifts
+import frames.bounded_flag_shifts
 
 #axioms cuwa.real_frame_fix.id
 #axioms cuwa.real_frame_fix.inverse

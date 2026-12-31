@@ -1,0 +1,115 @@
+-- Take the real part of the same linear mean used for the periods.
+-- Linearity holds outright. Order comparisons require bounded sums.
+import frames.positive_family_entry
+import frames.unfolded_cell_samples
+import cm.complex_compact_average
+import frames.finite_chart_transport
+import frames.weighted_rule_limits
+import frames.rescaled_window_rules
+import frames.bounded_test_operations
+
+-> packing.integral (S : ℕ → AmpRule α) (f : α → ℝ) : ℝ :=
+  complex.re (ltest.mean (fun t => (S t).sum (fun y => complex.of_real (f y))))
+
++ packing.integral.scale (S : ℕ → AmpRule α) (a : ℝ) (f : α → ℝ) :
+    packing.integral S (fun y => a*f y)=a*packing.integral S f
+  have e : ∀ t, (S t).sum (fun y => complex.of_real (a*f y))=
+      complex.mul (complex.of_real a) ((S t).sum (fun y => complex.of_real (f y)))
+    intro t; unfold AmpRule.sum; rw [←csum.scale_left]; apply csum.congr; intro j hj
+    rw [complex.of_real_mul]; ring
+  unfold packing.integral; simp only [e]
+  rw [ltest.scale ltest.mean ltest.mean.spec.1]; simp; ring
+
++ packing.integral.split (S : ℕ → AmpRule α) (C : α → Prop) (pos : ∀ t, (S t).positive C)
+    (F : α → ℝ) (n : ℕ) (f : ℕ → α → ℝ)
+    (eq : ∀ y, C y → F y=∑ i<n, f i y) :
+    packing.integral S F=∑ i<n, packing.integral S (f i)
+  have e : ∀ t, (S t).sum (fun y => complex.of_real (F y))=
+      csum n (fun i => (S t).sum (fun y => complex.of_real (f i y)))
+    intro t; apply AmpRule.sum.split_list (S t) C (pos t) _ n (fun i y => complex.of_real (f i y))
+    intro y hy; rw [eq y hy,csum.of_real_eq]
+  unfold packing.integral; simp only [e]
+  rw [ltest.sum ltest.mean ltest.mean.spec.1 n (fun t i => (S t).sum (fun y => complex.of_real (f i y))),csum.re_eq]
+
++ packing.integral.mono (S : ℕ → AmpRule α) (C D : α → Prop)
+    (pos : ∀ t, (S t).positive (fun x => C x ∧ D x))
+    (H : ℝ) (mass : ∀ t, (S t).mass D≤H) (f g : α → ℝ) (K : ℝ) (p : 0≤K)
+    (bound : ∀ x, C x → D x → g x≤K)
+    (cmp : ∀ x, C x → D x → 0≤f x ∧ f x≤g x) :
+    packing.integral S f≤packing.integral S g
+  have v : ∀ u : α → ℝ, (∀ x, C x → D x → 0≤u x ∧ u x≤g x) →
+      ∀ t, complex.abs ((S t).sum (fun x => complex.of_real (u x)))≤K*H
+    intro u hu t
+    have h : ∀ x, (C x ∧ D x) → complex.abs (complex.of_real (u x))*1≤K*1
+      intro x cx; obtain ⟨l,r⟩ := hu x cx.1 cx.2
+      rw [complex.abs_of_real_nonneg _ l]; linarith [bound x cx.1 cx.2]
+    have a := AmpRule.sum.majorized (S t) _ (pos t) (fun x => complex.of_real (u x)) (fun _ => 1) 1 K (by linarith) h
+    have b : (S t).mean (fun _ => 1)=(S t).mass D
+      unfold AmpRule.mean AmpRule.mass; apply sum_below.congr; intro i hi
+      rw [if_pos ((pos t).2 i hi).1.2,mul_one.real]
+    rw [b,mul_one.real] at a; exact le_trans.real _ _ _ a (mul_le_mul_of_nonneg_left.real _ _ _ (mass t) p)
+  have u : ∀ x, C x → D x → 0≤g x ∧ g x≤g x
+    intro x cx dx; obtain ⟨a,b⟩ := cmp x cx dx; constructor <;> linarith
+  unfold packing.integral
+  apply ltest.controlled.re_compare ltest.mean ltest.mean.spec _ _ (K*H) (K*H) (v g u) (v f cmp)
+  intro t; unfold AmpRule.sum; rw [csum.re_eq,csum.re_eq]
+  apply sum_le.real; intro i hi; obtain ⟨c,r,rp,e⟩ := (pos t).2 i hi
+  rw [e,←complex.of_real_mul,←complex.of_real_mul,complex.of_real_re,complex.of_real_re]
+  exact mul_le_mul_of_nonneg_left.real _ _ _ (cmp _ c.1 c.2).2 (le_of_lt.real _ _ rp)
+
++ packing.rescaled.product (C A D : α → Prop) (E : ℕ → α → α → Prop)
+    (S : ℕ → AmpRule α) (pack : packing.rescaled C A D E S)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (H : ℝ) (mass : ∀ t, (S t).mass D≤H)
+    (T U : α → α) (iso : packing.isometry C E T U)
+    (w F : α → ℂ) (wc : ∀ x, w x≠complex.zero → D x) (fc : ∀ y, F y≠complex.zero → D y)
+    (a : packing.bounded_test C E w) (b : packing.bounded_test C E F) :
+    ctends_to (fun t => complex.sub ((S t).sum (fun x => complex.mul (w x) (F (T x))))
+      ((S t).sum (fun y => complex.mul (w (U y)) (F y)))) complex.zero
+  have m : ∀ t, (S t).mass D≤H+1 := by intro t; linarith [mass t]
+  have p : 0<H+1
+    have v := packing.rescaled.positive C A D E S pack 0
+    linarith [mass 0,AmpRule.mass.nonnegative (S 0) _ D v]
+  obtain ⟨R,c,K,h,e,k,q⟩ := packing.rescaled.witness C A D E S pack (H+1) p m
+  obtain ⟨u,v⟩ := packing.bounded_test.products C D E T U iso w F a b
+  rw [e]; apply AmpRule.rescale.transport R c
+  exact packing.windowed.product C A D E R h sym K k q T U iso w F wc fc u v
+
++ packing.integral.transport (C A D : α → Prop) (E : ℕ → α → α → Prop)
+    (S : ℕ → AmpRule α) (pack : packing.rescaled C A D E S)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (H : ℝ) (mass : ∀ t, (S t).mass D≤H)
+    (T U : α → α) (iso : packing.isometry C E T U)
+    (w F : α → ℝ) (wc : ∀ x, w x≠0 → D x) (fc : ∀ y, F y≠0 → D y)
+    (a : packing.bounded_test C E (fun x => complex.of_real (w x)))
+    (b : packing.bounded_test C E (fun y => complex.of_real (F y))) :
+    packing.integral S (fun x => w x*F (T x))=packing.integral S (fun y => w (U y)*F y)
+  have u : ∀ x, complex.of_real (w x)≠complex.zero → D x
+    intro x h; apply wc x; intro z; apply h; rw [z,complex.of_real_zero]
+  have v : ∀ x, complex.of_real (F x)≠complex.zero → D x
+    intro x h; apply fc x; intro z; apply h; rw [z,complex.of_real_zero]
+  have e := packing.rescaled.product C A D E S pack sym H mass T U iso (fun x => complex.of_real (w x)) (fun y => complex.of_real (F y)) u v a b
+  unfold packing.integral; simp only [complex.of_real_mul]
+  rw [ltest.mean.agree _ _ e]
+
++ packing.integral.partition (C A D : α → Prop) (E : ℕ → α → α → Prop)
+    (S : ℕ → AmpRule α) (pack : packing.rescaled C A D E S)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (H : ℝ) (mass : ∀ t, (S t).mass D≤H)
+    (r : ℕ) (T U : ℕ → α → α) (iso : ∀ i<r, packing.isometry C E (T i) (U i))
+    (w F : α → ℝ) (wc : ∀ x, w x≠0 → D x) (fc : ∀ y, F y≠0 → D y)
+    (a : packing.bounded_test C E (fun x => complex.of_real (w x)))
+    (b : packing.bounded_test C E (fun y => complex.of_real (F y)))
+    (unit : ∀ y, C y → F y≠0 → (∑ i<r, w (U i y))=1) :
+    packing.integral S F=packing.integral S (fun x => w x*(∑ i<r, F (T i x)))
+  have pos := packing.rescaled.positive C A D E S pack
+  have rev : ∀ y, (C y ∧ D y) → F y=∑ i<r, w (U i y)*F y
+    intro y hy; rw [sum_mul_const.real]
+    by_cases zero : F y=0
+    · rw [zero,mul_zero.real]
+    rw [unit y hy.1 zero,one_mul.real]
+  have fwd : ∀ x, (C x ∧ D x) → w x*(∑ i<r, F (T i x))=∑ i<r, w x*F (T i x)
+    intro x hx; rw [sum_const_mul.real]
+  rw [packing.integral.split S _ pos F r (fun i y => w (U i y)*F y) rev,packing.integral.split S _ pos (fun x => w x*(∑ i<r, F (T i x))) r (fun i x => w x*F (T i x)) fwd]
+  apply sum_below.congr; intro i hi; symm
+  exact packing.integral.transport C A D E S pack sym H mass (T i) (U i) (iso i hi) w F wc fc a b

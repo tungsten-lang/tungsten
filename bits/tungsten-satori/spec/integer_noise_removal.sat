@@ -1,4 +1,4 @@
-import modular.integer_noise_removal
+import rh.integer_noise_removal
 
 #axioms bx.triangle
 #axioms bx.blind

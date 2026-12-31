@@ -1,0 +1,46 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- s=1 is the only pole of the principal L-function on Re s>0.
+-- Use its analytic regularization throughout the continuation argument.
+import rh.classical_mellin_prime_series
+import rh.analytic_logarithmic_pole
+
+-> pcount.D (Q : ℕ) : ℂ → ℂ := classical_L_reg (pcount.principal Q)
+
++ pcount.D.analytic (Q : ℕ) (h : 2≤Q) (s : ℂ) (hs : 0<complex.re s) : is_canalytic_at (pcount.D Q) s
+  exact classical_L_reg.is_canalytic_at_re_pos _ (pcount.principal.valid Q h) s hs
+
++ pcount.D.eq (Q : ℕ) (h : 2≤Q) (s : ℂ) (hs : 0<complex.re s) (ne : s≠complex.one) :
+    pcount.D Q s=complex.mul (complex.sub s complex.one) (classical_L.l_fn (pcount.principal Q) s)
+  unfold pcount.D
+  rw [classical_L_reg.eq_re_pos _ (pcount.principal.valid Q h) s hs ne,if_pos (pcount.principal.trivial Q)]
+
++ pcount.D.deriv (Q : ℕ) (h : 2≤Q) (s : ℂ) (hs : 1<complex.re s) :
+    cderiv_at (pcount.D Q) s=
+      complex.add (classical_L.l_fn (pcount.principal Q) s)
+        (complex.mul (complex.sub s complex.one) (cderiv_at (classical_L.l_fn (pcount.principal Q)) s))
+  have u := classical_L.has_cderiv_at_re_gt_one _ (pcount.principal.valid Q h) _ hs
+  rw [has_cderiv_at.cderiv_at_eq _ _ _ u]
+  have v := has_cderiv_at.mul_sub_one _ _ _ u
+  apply has_cderiv_at.cderiv_at_eq
+  apply has_cderiv_at.congr_nbhd _ _ _ _ ((complex.re s-1)/2) (by linarith) v
+  intro z hz
+  have gt : 1<complex.re z
+    have b := complex.re_abs_le (complex.sub z s);simp at b
+    linarith [neg_le_abs.real (complex.re z-complex.re s)]
+  have e : z≠complex.one := by intro eq;rw [eq] at gt;simp at gt
+  exact (pcount.D.eq Q h z (by linarith) e).symm
+
++ pcount.D.cleared (q : ℝ) (Q : ℕ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (h : 2≤Q)
+    (s : ℂ) (hs : 1<complex.re s) :
+    complex.mul (complex.sub (mellin.btransform q s) (complex.mul (complex.sub s complex.one) (pcount.transform q Q s))) (pcount.D Q s)=
+    complex.mul (complex.mul (mellin.btransform q s) (complex.sub s complex.one)) (cderiv_at (pcount.D Q) s)
+  have e : s≠complex.one := by intro eq;rw [eq] at hs;simp at hs
+  have alg : ∀ K t L d F, complex.mul L F=complex.neg (complex.mul K d) →
+      complex.mul (complex.sub K (complex.mul t F)) (complex.mul t L)=
+        complex.mul (complex.mul K t) (complex.add L (complex.mul t d))
+    intro K t L d F v
+    have step : complex.mul (complex.sub K (complex.mul t F)) (complex.mul t L)=
+        complex.sub (complex.mul (complex.mul K t) L) (complex.mul (complex.mul t t) (complex.mul L F)) := by ring
+    rw [step,v];ring
+  rw [pcount.D.deriv Q h s hs,pcount.D.eq Q h s (by linarith) e]
+  exact alg _ _ _ _ _ (pcount.logderiv q Q s p cut hs)

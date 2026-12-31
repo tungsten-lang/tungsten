@@ -1,4 +1,4 @@
-import modular.section_flag_lifts
+import rh.section_flag_lifts
 
 #axioms cz.length
 #axioms cz.primal

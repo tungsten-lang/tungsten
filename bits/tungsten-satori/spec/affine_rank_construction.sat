@@ -1,4 +1,4 @@
-import modular.affine_rank_construction
+import rh.affine_rank_construction
 
 #axioms ez.top
 #axioms ez.fit

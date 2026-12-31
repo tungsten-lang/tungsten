@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Reading the zero filtration uses an empty jet interval.
+-- Only finite points need a representative.
+import rh.affine_stable_graph
+import rh.affine_negative_constant
+import rh.affine_limit_contacts
+
+-> nz.base (U : UnitPencil α δ) (m : ℕ) : Prop :=
+  tx.problem U m ∧ yx.constants U ∧ yx.exists U
+
++ nz.origin (P : JetGeometry σ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart P r C K) (c : ℝ) (p : 0<c) :
+    az.grid C.H C.U c (mz.origin C) ∧ bz.bound C.J C.H (mz.origin C) 0
+  have u : bz.bound C.J C.H (mz.origin C) 0
+    intro t v;rw [mz.flat P r C K h];constructor
+    · intro l;left;linarith
+    intro l j;obtain i | z := j
+    · linarith
+    exact z
+  refine ⟨⟨(h.2.1.2.2.1 (mz.origin C)).mpr ⟨0,u⟩,?_⟩,u⟩
+  intro t v;rw [mz.flat P r C K h,mz.flat P r C K h]
+  have z : zx.integer 0 := ⟨0,by left;rw [cast_zero.real]⟩
+  have e : az.cut c t≤0 ↔ t≤0
+    constructor
+    · intro j;nlinarith [az.multiply c t p,(az.bounds (c*t)).2.2]
+    intro j;nlinarith [az.multiply c t p,az.ceiling (c*t) 0 z (by nlinarith)]
+  rw [e] <;> exact ⟨fun l => l,fun l => l⟩
+
++ nz.empty (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (U : UnitPencil α δ) (j : mz.chart P r C U.U)
+    (p : ℕ) (b : 2≤p) (Z : StepLimit τ δ) (s : ℕ → ℕ)
+    (f : jz.space P E p Z U) (u : jz.contacts P E p Z C U s)
+    (x : δ) (q : U.X.finite x) (i : ℕ) (a : i<4) :
+    U.X.contact (s i) (mz.origin C) x=0
+  obtain ⟨d,Y,t,w,_⟩ := (f.2.2.1 x).1.mp q
+  obtain ⟨gr,v⟩ := nz.origin P r C U.U j (jz.scale p 0) (jz.positive p b 0)
+  have l := u i a 0 (mz.origin C) 0 gr (by rw [cast_zero.real,zero_div.real];exact v) Y x t w
+  have e := jz.identity Z.F f.1 p b _ _ 0 1 l 0 (by intro k hk;simp [jz.eval,jz.local,fz.degree,sum_below_zero,sum_const.real])
+  linarith

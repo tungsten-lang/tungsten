@@ -1,4 +1,4 @@
-import modular.taylor_horizontal_row
+import rh.taylor_horizontal_row
 
 #axioms ab.active
 #axioms ab.image

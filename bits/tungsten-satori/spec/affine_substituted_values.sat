@@ -1,4 +1,4 @@
-import modular.affine_substituted_values
+import rh.affine_substituted_values
 
 #axioms hz.value
 #axioms hz.values

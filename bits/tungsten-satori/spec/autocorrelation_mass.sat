@@ -1,4 +1,4 @@
-import modular.autocorrelation_mass
+import rh.autocorrelation_mass
 
 #axioms mellin.window.chain
 #axioms mellin.primitive.diff

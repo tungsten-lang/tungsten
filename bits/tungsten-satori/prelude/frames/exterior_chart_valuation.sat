@@ -1,0 +1,26 @@
+-- One integral row and one integral column suffice for a
+-- coefficient. Their reciprocal changes of scale cancel.
+import cm.rational_level_denominator
+
++ cmat.entry.integral (n : ℕ) (w : ℂ → ℝ) (h : is_ultrametric_norm w)
+    (A B : Mat n n) (i j : ℕ)
+    (row : ∀ t<n, w (A i t)≤1) (col : ∀ t<n, w (B t j)≤1) :
+    w (cmat.mul n A B i j)≤1
+  unfold cmat.mul
+  apply is_ultrametric_norm.csum_le w h n _ 1 (by linarith)
+  intro t ht; rw [h.1.2.2.2]
+  have b := mul_le_mul.real _ _ _ _ (row t ht) (col t ht) (h.1.2.2.1 (B t j)) (by linarith)
+  linarith
+
++ cuwa.position.cleared_entry (n : ℕ) (w : ℂ → ℝ) (h : is_ultrametric_norm w)
+    (A B M : Mat n n) (i j : ℕ) (x y z : ℂ) (xy : complex.mul x y=z)
+    (row : ∀ t<n, w (complex.mul x (A i t))≤1) (col : ∀ t<n, w (complex.mul y (B t j))≤1)
+    (int : cmat.is_val_int w n M) :
+    w (complex.mul z (cuwa.position n A B M i j))≤1
+  have a : ∀ l<n, w (cmat.mul n (cmat.scalar_multiple x A) M i l)≤1
+    intro l hl; exact cmat.entry.integral n w (cmat.scalar_multiple x A) M i l h row (by intro t ht; exact int t ht l hl)
+  have e := cmat.entry.integral n w (cmat.mul n (cmat.scalar_multiple x A) M) (cmat.scalar_multiple y B) i j h a col
+  rw [cmat.mul_scalar_multiple] at e
+  unfold cuwa.position
+  rw [←xy,complex.mul_comm x y,complex.mul_assoc]
+  rw [cmat.mul_assoc,cmat.scalar_multiple_mul,←cmat.mul_assoc] at e; exact e

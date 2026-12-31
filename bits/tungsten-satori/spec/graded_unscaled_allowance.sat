@@ -1,4 +1,4 @@
-import modular.graded_unscaled_allowance
+import cm.graded_unscaled_allowance
 
 #axioms cuwa.head_allowance.exponents
 #axioms cuwa.head_allowance.swap

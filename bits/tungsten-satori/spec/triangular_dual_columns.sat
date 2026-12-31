@@ -1,4 +1,4 @@
-import modular.triangular_dual_columns
+import cm.triangular_dual_columns
 
 #axioms cmat.cross_gram.flip
 #axioms cmat.cross_gram.post

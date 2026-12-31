@@ -1,4 +1,4 @@
-import modular.period_weight_domination
+import rh.period_weight_domination
 
 #axioms pw.blank.le
 #axioms pw.le.self

@@ -1,4 +1,4 @@
-import modular.taylor_matching_lifts
+import rh.taylor_matching_lifts
 
 #axioms pz.meet
 #axioms pz.together

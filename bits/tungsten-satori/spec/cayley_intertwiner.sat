@@ -1,4 +1,4 @@
-import modular.cayley_intertwiner
+import frames.cayley_intertwiner
 
 #axioms cuwa.intertwine.scale
 #axioms cuwa.cayley.intertwine

@@ -1,4 +1,4 @@
-import modular.positive_rule_layers
+import cm.positive_rule_layers
 
 #axioms AmpRule.layers.sum
 #axioms AmpRule.layers.power

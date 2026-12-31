@@ -1,4 +1,4 @@
-import modular.packing_factor_chart
+import cm.packing_factor_chart
 
 #axioms RuleChart.dist.nn
 #axioms RuleChart.dist.neighbours

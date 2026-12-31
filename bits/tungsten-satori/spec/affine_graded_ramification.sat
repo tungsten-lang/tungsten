@@ -1,4 +1,4 @@
-import modular.affine_graded_ramification
+import rh.affine_graded_ramification
 
 #axioms rz.power
 #axioms rz.const_subst

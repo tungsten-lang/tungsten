@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- One inclusion under substitution suffices. Equality
+-- in every one of the q positions follows from total rank.
+import rh.section_frobenius_mean
+import rh.section_frobenius_blocks
+
++ cz.natural (S T : SectionRanks β) (h : cz.system S) (q : ℕ) (p : β → β)
+    (u : cz.cover S T q p) :
+    ∀ j<S.N, ∀ i<q, p (S.span j)=T.span (j*q+i)
+  have t := cz.total S T h q p u
+  obtain ⟨w,n,m,b,d,r,l⟩ := u
+  have a : ∀ j i : ℕ, T.le (p (S.span j)) (T.span (j*q+i))
+    intro j i;exact w.1.2.1 _ _ _ (l j) (w.2.1.2.1 (j*q) (j*q+i) (by omega))
+  have c : ∀ j<S.N, ∀ i<q, cz.size S j≤cz.size T (j*q+i)
+    intro j x i y;unfold cz.size;rw [←r]
+    exact (w.1.2.2.2.1 _ _ (a j i)).1
+  intro j x i y
+  have e := cz.repeat _ _ _ _ c t j x i y
+  apply (w.1.2.2.2.1 _ _ (a j i)).2
+  rw [r];exact e
+
+-> cz.pulled (S T : SectionRanks β) (q : ℕ) (p : β → β) (A : ℕ → β) (x : β) : ℝ :=
+  (q:ℝ)*(cz.mass S*T.rank x-(∑ j<S.N, (T.rank x-T.rank (T.cap x (p (A j))))))
+
++ cz.transport (S T : SectionRanks β) (h : cz.system S) (q : ℕ) (p : β → β)
+    (u : cz.cover S T q p) : cz.pulled S T q p S.span=cz.pair T T.span
+  funext x
+  have a := cz.natural S T h q p u
+  have b : ∀ j<S.N, (∑ i<q, cz.gap T T.span x (j*q+i))=
+      (q:ℝ)*(T.rank x-T.rank (T.cap x (p (S.span j))))
+    intro j l
+    apply sum_below.eq_const.real
+    intro i v;unfold cz.gap;rw [a j l i v]
+  unfold cz.pulled cz.pair
+  rw [u.2.1,u.2.2.1,cz.blocks,sum_below.congr _ _ S.N b,sum_const_mul.real];ring

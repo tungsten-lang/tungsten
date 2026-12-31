@@ -1,4 +1,4 @@
-import modular.parabolic_gradient_norm
+import rh.parabolic_gradient_norm
 
 #axioms az.radius
 #axioms az.triangle

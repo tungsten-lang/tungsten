@@ -1,0 +1,42 @@
+-- Only representatives in a chosen cell need the improved
+-- estimate outside the sample region.
+import frames.sample_node_mass
+
+-> amp.cell_majorant (n m : ℕ) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (A : β → Prop) (E : β → ℝ) (δ : ℝ) : Prop :=
+  0≤δ ∧ (∀ u, 0≤E u) ∧ ∀ i<n, ∀ u, C i u →
+    sqrt (l2.energy m (W u))≤E u ∧ (¬A u → sqrt (l2.energy m (W u))≤δ*E u)
+
+-> amp.cell_mass (C : ℕ → β → Prop) (E : β → ℝ) (i : ℕ) (u : β) : ℝ :=
+  complex.abs (amp.indicator (C i) u)*E u
+
++ amp.cell_mass.nonneg (C : ℕ → β → Prop) (E : β → ℝ) (e : ∀ u, 0≤E u) (i : ℕ) (u : β) :
+    0≤amp.cell_mass C E i u
+  unfold amp.cell_mass; exact mul_nonneg.real _ _ (complex.abs_nonneg (amp.indicator (C i) u)) (e u)
+
++ amp.cell_majorant.pair (n m : ℕ) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (A : β → Prop) (E : β → ℝ) (δ : ℝ) (h : amp.cell_majorant n m W C A E δ)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (pull : α → β → β) (u : β) (q : ℂ) (a : α)
+    (miss : ¬(A u ∧ A (pull a u))) :
+    amp.node_mass m i j pull W C u q a≤
+      δ*(complex.abs q*amp.cell_mass C E i u)*amp.cell_mass C E j (pull a u)
+  unfold amp.node_mass amp.cell_mass; rw [complex.abs_mul,complex.abs_mul]
+  by_cases l : C i u
+  · by_cases r : C j (pull a u)
+    · have x := h.2.2 i hi u l
+      have y := h.2.2 j hj (pull a u) r
+      have p : sqrt (l2.energy m (W u))*sqrt (l2.energy m (W (pull a u)))≤δ*E u*E (pull a u)
+        by_cases b : A u
+        · have c : ¬A (pull a u) := by intro e; exact miss ⟨b,e⟩
+          have f := mul_le_mul_of_nonneg_left.real _ _ (sqrt (l2.energy m (W u))) (y.2 c) (sqrt_nonneg (l2.energy m (W u)))
+          have g := mul_le_mul_of_nonneg_right.real _ _ (δ*E (pull a u)) x.1 (mul_nonneg.real _ _ h.1 (h.2.1 (pull a u)))
+          linarith
+        have f := mul_le_mul_of_nonneg_left.real _ _ (sqrt (l2.energy m (W u))) y.1 (sqrt_nonneg (l2.energy m (W u)))
+        have g := mul_le_mul_of_nonneg_right.real _ _ (E (pull a u)) (x.2 b) (h.2.1 (pull a u))
+        linarith
+      have b := mul_le_mul_of_nonneg_left.real _ _ (complex.abs q) p (complex.abs_nonneg q)
+      have t := mul_le_mul_of_nonneg_left.real _ _ (complex.abs (amp.indicator (C i) u)) b (complex.abs_nonneg (amp.indicator (C i) u))
+      have v := mul_le_mul_of_nonneg_left.real _ _ (complex.abs (amp.indicator (C j) (pull a u))) t (complex.abs_nonneg (amp.indicator (C j) (pull a u)))
+      linarith
+    unfold amp.indicator; rw [if_neg r,complex.abs_zero]; nlinarith
+  unfold amp.indicator; rw [if_neg l,complex.abs_zero]; nlinarith

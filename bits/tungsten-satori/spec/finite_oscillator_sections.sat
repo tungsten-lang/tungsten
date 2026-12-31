@@ -1,4 +1,4 @@
-import modular.finite_oscillator_sections
+import frames.finite_oscillator_sections
 
 #axioms cwfc.fin.tensors
 #axioms cwfc.fin.section

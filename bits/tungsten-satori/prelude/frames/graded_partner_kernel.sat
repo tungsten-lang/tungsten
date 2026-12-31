@@ -1,0 +1,41 @@
+-- Intersect the definite head with the kernel of the
+-- initial frame reading. This costs at most k+1 dimensions.
+import cm.graded_frame_system
+import cm.graded_link_common_equations
+
+-> cuwa.partner_kernel (E : ℂ → Prop) (n b k h t : ℕ) (H A B C : ℕ → ℕ → ℂ) : Prop :=
+  t≤h ∧ h≤t+(k+1) ∧ cmat.coordinate_frame E b t C ∧ cmat.columns_in b h t B C ∧
+    ∀ i<k+1, ∀ j<t, cuwa.frame_values n b H A C i j=complex.zero
+
++ cuwa.partner_kernel.exists (E : ℂ → Prop) (f : csubfield E) (star : ∀ z, E z → E (complex.conj z))
+    (n b k h : ℕ) (room : b+k<n) (H A B : ℕ → ℕ → ℂ)
+    (m : ∀ i<n, ∀ j<n, E (H i j)) (a : ∀ i<n, ∀ j<n, E (A i j))
+    (fr : cmat.coordinate_frame E b h B) :
+    ∃ t C, cuwa.partner_kernel E n b k h t H A B C
+  have mem : ∀ i<k+1, ∀ j<h, E (cuwa.frame_values n b H A B i j)
+    intro i hi j hj; unfold cuwa.frame_values cmat.mul
+    apply csubring.csum_mem E f.1; intro l hl
+    apply f.1.2.2.2.2 _ _ _ (fr.1 l hl j hj)
+    unfold cuwa.frame_head cmat.adj cmat.mul; apply star
+    apply csubring.csum_mem E f.1; intro r hr
+    exact f.1.2.2.2.2 _ _ (m l (by omega) r hr) (a r hr (b+i) (by omega))
+  obtain ⟨t,U,low,high,u,ker⟩ := cmat.coordinate_frame.kernel E f h (k+1) _ mem
+  have c := cmat.coordinate_frame.mul E f b h t B U fr u
+  refine ⟨t,cmat.mul h B U,low,high,c,?_,?_⟩
+  · intro j hj; refine ⟨cmat.col U j,?_⟩; intro i hi
+    unfold cmat.col cmat.apply cmat.mul; trivial
+  intro i hi j hj
+  have span : cmat.col_span h t U (cmat.col U j)
+    refine ⟨cmat.col cmat.id j,?_⟩; intro l hl
+    rw [cmat.apply_id_col t U j l hj]; rfl
+  have e := (ker _).mp span i hi
+  unfold cuwa.frame_values
+  rw [←cmat.mul_rect_assoc]
+  exact e
+
++ cuwa.partner_kernel.common (E : ℂ → Prop) (n b k h t : ℕ) (H A B C : ℕ → ℕ → ℂ)
+    (L K : (ℕ → ℂ) → (ℕ → ℂ) → Prop)
+    (ker : cuwa.partner_kernel E n b k h t H A B C) (basis : cuwa.common_basis E b h L K B) :
+    ∀ j<t, cuwa.common_head b L K (cmat.col C j)
+  intro j hj; apply (basis.2 _).mpr
+  exact ⟨fun i hi => ker.2.2.1.1 i hi j hj,ker.2.2.2.1 j hj⟩

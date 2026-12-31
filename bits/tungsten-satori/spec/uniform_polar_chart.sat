@@ -1,4 +1,4 @@
-import modular.uniform_polar_chart
+import frames.uniform_polar_chart
 
 #axioms ktype.anchor.spec
 #axioms ktype.anchor.tends

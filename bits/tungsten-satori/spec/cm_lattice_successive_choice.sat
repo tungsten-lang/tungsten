@@ -1,4 +1,4 @@
-import modular.cm_lattice_successive_choice
+import cm.cm_lattice_successive_choice
 
 #axioms cuwa.box_matrix.agree
 #axioms cuwa.box_matrix.initial

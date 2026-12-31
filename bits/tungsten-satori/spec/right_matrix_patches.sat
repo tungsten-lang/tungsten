@@ -1,4 +1,4 @@
-import modular.right_matrix_patches
+import cm.right_matrix_patches
 
 #axioms fcoord.action.reflect
 #axioms cmat.radius.product_error

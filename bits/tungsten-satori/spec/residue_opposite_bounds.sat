@@ -1,4 +1,4 @@
-import modular.residue_opposite_bounds
+import rh.residue_opposite_bounds
 
 #axioms rc.contact
 #axioms rc.lift_sum

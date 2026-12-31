@@ -1,0 +1,26 @@
+-- Uniform over frames in the same space. The auxiliary
+-- congruence denominator and all place lists have disappeared.
+import cm.cm_lattice_coset_map
+import frames.graded_quotient_density
+import cm.cm_lattice_successive_minima
+import frames.graded_siegel_reduction
+
++ csbe.density.prove (N0 d s b m : ℕ) (par : cm_params N0 d)
+    (H : ℝ) (big : 10000≤H) (hd : (d:ℝ)≤H) (hn : (cm_N1 N0 s:ℝ)≤H) (dim : (b:ℝ)≤H)
+    (pm : 1≤m) (le : m≤b) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ok : cwct.ok d (cm_N1 N0 s) b X)
+    (B : ℕ → ℕ → ℂ) (fr : cmat.coordinate_frame (cm_field d (cm_N1 N0 s)) b m B) :
+    csbe.density d (cm_N1 N0 s) b m X B ((H^4000)^(euler_totient (cm_N1 N0 s)*m)*cuwa.unscaled_disc d (cm_N1 N0 s) b m X B)
+  have small := le_trans.real _ _ _ ((cast_le.real m b).mpr le) dim
+  exact csbe.density.of_frames N0 d s b m par H big small hd hn pm X ok (csbe.quotient.of_volume N0 d s b m par X) B fr
+
++ cuwa.siegel.prove (N0 d s b m : ℕ) (par : cm_params N0 d)
+    (H : ℝ) (big : 10000≤H) (hd : (d:ℝ)≤H) (hn : (cm_N1 N0 s:ℝ)≤H) (dim : (b:ℝ)≤H)
+    (pm : 1≤m) (le : m≤b) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ok : cwct.ok d (cm_N1 N0 s) b X) :
+    cuwa.siegel d (cm_N1 N0 s) b m X ((H^5000)^(euler_totient (cm_N1 N0 s)*m))
+  exact cuwa.siegel.of_density N0 d s b m par H big dim X ok (csbe.selection.exists N0 d s b m par X ok) (csbe.density.prove N0 d s b m par H big hd hn dim pm le X ok)
+
++ cuwa.head_mass.prove (N0 d s b m : ℕ) (par : cm_params N0 d)
+    (H : ℝ) (big : 10000≤H) (hd : (d:ℝ)≤H) (hn : (cm_N1 N0 s:ℝ)≤H) (dim : (b:ℝ)≤H)
+    (pm : 1≤m) (le : m≤b) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ok : cwct.ok d (cm_N1 N0 s) b X) :
+    cuwa.head_mass d (cm_N1 N0 s) b m X (cuwa.head_allowance (H^10000) b (euler_totient (cm_N1 N0 s)) m)
+  exact cuwa.head_mass.of_short N0 d s b m par H big dim X ok (cuwa.siegel.prove N0 d s b m par H big hd hn dim pm le X ok)

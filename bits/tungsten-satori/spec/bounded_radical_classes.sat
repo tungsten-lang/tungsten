@@ -1,4 +1,4 @@
-import modular.bounded_radical_classes
+import frames.bounded_radical_classes
 
 #axioms cscb.small.finite
 #axioms fgl.diagonal.product

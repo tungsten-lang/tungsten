@@ -1,4 +1,4 @@
-import modular.bounded_chart_difference
+import frames.bounded_chart_difference
 
 #axioms amp.grid_difference.live
 #axioms amp.nearest.pair

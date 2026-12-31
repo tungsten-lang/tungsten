@@ -1,4 +1,4 @@
-import modular.class_cell_product
+import frames.class_cell_product
 
 #axioms amp.fixed.pair
 #axioms amp.coefficient.cell_pair

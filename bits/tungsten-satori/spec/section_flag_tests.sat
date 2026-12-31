@@ -1,4 +1,4 @@
-import modular.section_flag_tests
+import rh.section_flag_tests
 
 #axioms cz.top
 #axioms cz.optimal

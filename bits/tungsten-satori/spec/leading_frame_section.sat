@@ -1,4 +1,4 @@
-import modular.leading_frame_section
+import frames.leading_frame_section
 
 #axioms cuwa.leading_normalizer.eval
 #axioms cuwa.leading_normalizer.det

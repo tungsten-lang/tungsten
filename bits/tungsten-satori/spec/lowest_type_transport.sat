@@ -1,4 +1,4 @@
-import modular.lowest_type_transport
+import frames.lowest_type_transport
 
 #axioms ktype.push.test
 #axioms ktype.image.bound

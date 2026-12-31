@@ -1,0 +1,42 @@
+-- The retained columns suffice to check the two complete sets
+-- of orthogonality equations, one on each side of the link.
+import cm.matrix_annihilating_columns
+import cm.graded_isotropic_basis
+
++ cuwa.pair_coordinates.vanish (E : ℂ → Prop) (n b k p : ℕ)
+    (H A D Q X Y : ℕ → ℕ → ℂ) (pair : cuwa.pair_coordinates E n b k p A D Q)
+    (unit : cmat.is_unitary n H A) (j : ℕ) (image : ∀ t<n, cmat.mul n A X t j=Y t j)
+    (zero : ∀ t<p+k, cmat.mul n (cmat.adj (cuwa.isotropic_pair b p A)) (cmat.mul n H Y) t j=complex.zero)
+    (i : ℕ) (hi : i<k) (room : b+k<n) :
+    cmat.mul n H X (b+i) j=complex.zero ∧ cmat.mul n H Y (b+i) j=complex.zero
+  have span := pair.2.2.2.2
+  have moved : ∀ t<n, A t (b+i)=cmat.mul (p+k) (cuwa.isotropic_pair b p A) Q t i
+    intro t ht; rw [←span t ht i (by omega)]
+    unfold cuwa.isotropic_pair cmat.from_cols cuwa.flag_cols; rw [if_pos hi]
+  have fixed : ∀ t<n, cmat.id t (b+i)=cmat.mul (p+k) (cuwa.isotropic_pair b p A) Q t (k+i)
+    intro t ht; rw [←span t ht (k+i) (by omega)]
+    have sub : k+i-k=i := by omega
+    unfold cuwa.isotropic_pair cmat.from_cols cuwa.flag_cols; rw [if_neg (by omega),sub]
+  have x := cmat.adj_span_zero n (p+k) A _ Q (cmat.mul n H Y) (b+i) i j moved zero
+  have y := cmat.adj_span_zero n (p+k) cmat.id _ Q (cmat.mul n H Y) (b+i) (k+i) j fixed zero
+  rw [cmat.unitary.pull_column n H A X Y unit j image (b+i) (by omega)] at x
+  have id : cmat.adj cmat.id=cmat.id := by funext u; funext v; exact cmat.adj_id u v
+  rw [id,cmat.mul_id_left n _ (b+i) j (by omega)] at y
+  exact ⟨x,y⟩
+
++ cuwa.pair_coordinates.tails (E : ℂ → Prop) (n b k p : ℕ) (len : n=b+(2*k+1))
+    (H A D Q X Y : ℕ → ℕ → ℂ) (pair : cuwa.pair_coordinates E n b k p A D Q)
+    (unit : cmat.is_unitary n H A) (j : ℕ) (image : ∀ t<n, cmat.mul n A X t j=Y t j)
+    (zero : ∀ t<p+k, cmat.mul n (cmat.adj (cuwa.isotropic_pair b p A)) (cmat.mul n H Y) t j=complex.zero)
+    (fixed : ∀ i<k, ∀ t<n, H (b+i) t=cmat.id (b+2*k-i) t)
+    (r : ℕ) (hr : r<n) (lo : b+k<r) :
+    X r j=complex.zero ∧ Y r j=complex.zero
+  have i : b+2*k-r<k := by omega
+  have e := cuwa.pair_coordinates.vanish E n b k p H A D Q X Y pair unit j image zero _ i (by omega)
+  have h : ∀ Z : ℕ → ℕ → ℂ, cmat.mul n H Z (b+(b+2*k-r)) j=Z r j
+    intro Z; have sub : b+2*k-(b+2*k-r)=r := by omega
+    have row := fixed (b+2*k-r) i; rw [sub] at row
+    unfold cmat.mul
+    have id := cmat.mul_id_left n Z r j hr; unfold cmat.mul at id; rw [←id]
+    apply csum.congr; intro x hx; rw [row x hx]
+  rw [h X,h Y] at e; exact e

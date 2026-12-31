@@ -1,4 +1,4 @@
-import modular.double_coset_eigenvalue
+import frames.double_coset_eigenvalue
 
 #axioms cspa.double.eigenvalue
 #axioms cspa.double.sum_zero

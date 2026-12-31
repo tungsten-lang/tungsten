@@ -1,0 +1,64 @@
+-- A single right translate can meet the target cell. Project away that coordinate.
+import frames.free_double_orbit
+import frames.family_total_support
+import frames.period_cell_change
+
++ cfam_sum.total.graph (P : α → Prop) (Q : β → Prop) (R : α → β → Prop)
+    (uniq : ∀ a b c, Q b → Q c → R a b → R a c → b=c)
+    (f : α × β → ℂ) (g : α → ℂ)
+    (off : ∀ a b, P a → Q b → ¬R a b → f (a,b)=complex.zero)
+    (on : ∀ a b, P a → Q b → R a b → f (a,b)=g a) :
+    cfam_sum.total (fun w => P (fst w) ∧ Q (snd w)) f=
+      cfam_sum.total (fun a => P a ∧ ∃ b, Q b ∧ R a b) g
+  set D := fun w => P (fst w) ∧ Q (snd w) ∧ R (fst w) (snd w) with hd
+  set B := fun a => P a ∧ ∃ b, Q b ∧ R a b with hb
+  have eta : ∀ w : α × β, (fst w,snd w)=w := by intro w; cases w with a b; rfl
+  have cut : cfam_sum.total (fun w => P (fst w) ∧ Q (snd w)) f=cfam_sum.total D f
+    apply cfam_sum.total_support_congr; intro w nz; rw [hd];constructor
+    · intro h;refine ⟨h.1,h.2,?_⟩
+      by_contra no;have e := off _ _ h.1 h.2 no;rw [eta w] at e;exact nz e
+    intro h;exact ⟨h.1,h.2.1⟩
+  have into : ∀ w, D w → B (fst w)
+    intro w h; rw [hd] at h;rw [hb];exact ⟨h.1,snd w,h.2⟩
+  have inj : ∀ w v, D w → D v → fst w=fst v → w=v
+    intro w v h k e;rw [hd] at h k;rw [e] at h
+    have s := uniq _ _ _ h.2.1 k.2.1 h.2.2 k.2.2
+    have p : (fst w,snd w)=(fst v,snd v) := by rw [e,s]
+    rw [eta w,eta v] at p;exact p
+  have onto : ∀ a, B a → ∃ w, D w ∧ fst w=a
+    intro a h;rw [hb] at h;obtain ⟨p,b,q,r⟩ := h
+    refine ⟨(a,b),?_,rfl⟩
+    rw [hd];exact ⟨p,q,r⟩
+  rw [cut,cfam_sum.total.reindex D B (fun w => fst w) into inj onto g]
+  apply cfam_sum.total.agree; intro w h;rw [hd] at h
+  have e := on _ _ h.1 h.2.1 h.2.2;rw [eta w] at e;exact e
+
+-> amp.cell.saturate (R : α → Prop) (pull : α → β → β) (C : β → Prop) (y : β) : Prop :=
+  ∃ b, R b ∧ C (pull b y)
+
++ amp.cell.single (D U : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (sub : cspa.sub D U one mul inv)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : (β → Prop) → β) (y : β) (a b : α) (ha : U a) (hb : U b)
+    (x : amp.cell U one pull pick (pull a y)) (z : amp.cell U one pull pick (pull b y)) : a=b
+  have u := sub.le a ha;have v := sub.le b hb
+  apply amp.cell.unique_coset D U one mul inv g sub pull act pick y a b u v x z (inv a) (inv b) (sub.inv_in _ ha) (sub.inv_in _ hb)
+  rw [g.mul_inv a u,g.mul_inv b v]
+
++ amp.double_pair.source (L R : α → Prop) (pull : α → β → β) (p : α) (W Z : β → ℕ → ℂ) (C : β → Prop) (x y : ℕ)
+    (single : ∀ t a b, R a → R b → C (pull a t) → C (pull b t) → a=b)
+    (left : ∀ a, L a → ∀ v, W (pull a v) x=W v x)
+    (right : ∀ b, R b → ∀ v, Z (pull b v) y=Z v y) :
+    amp.double_pair L R pull p W Z C x y=
+      amp.period L pull (fun v => amp.cell.saturate R pull C (pull p v)) (fun v => complex.mul (W v x) (complex.conj (Z (pull p v) y)))
+  funext u;unfold amp.double_pair amp.period amp.cell.saturate
+  apply cfam_sum.total.graph L R (fun a b => C (pull b (pull p (pull a u))))
+  · intro a b c;exact single (pull p (pull a u)) b c
+  · intro a b ha hb no
+    have f : fst (a,b)=a := by rfl
+    have s : snd (a,b)=b := by rfl
+    unfold amp.pair_term;rw [f,s,if_neg no]
+  intro a b ha hb hit
+  have f : fst (a,b)=a := by rfl
+  have s : snd (a,b)=b := by rfl
+  unfold amp.pair_term;rw [f,s,if_pos hit,left a ha u,right b hb (pull p (pull a u))]

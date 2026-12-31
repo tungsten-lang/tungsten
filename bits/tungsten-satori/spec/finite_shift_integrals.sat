@@ -1,4 +1,4 @@
-import modular.finite_shift_integrals
+import frames.finite_shift_integrals
 
 #axioms packing.rescaled.change
 #axioms packing.rescaled.join_shifts

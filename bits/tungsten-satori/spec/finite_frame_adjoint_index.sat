@@ -1,4 +1,4 @@
-import modular.finite_frame_adjoint_index
+import cm.finite_frame_adjoint_index
 
 #axioms fher.frame.star
 #axioms clmn.tests.conjugate

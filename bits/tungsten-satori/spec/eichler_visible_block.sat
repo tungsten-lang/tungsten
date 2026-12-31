@@ -1,4 +1,4 @@
-import modular.eichler_visible_block
+import frames.eichler_visible_block
 
 #axioms cuwa.fixes_frame.add_head
 #axioms cuwa.eichler.rows.head

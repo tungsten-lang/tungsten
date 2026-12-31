@@ -1,4 +1,4 @@
-import modular.graded_shared_vector
+import frames.graded_shared_vector
 
 #axioms cuwa.tail_vector.apply
 #axioms cuwa.tail_vector.shared

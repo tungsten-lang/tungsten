@@ -1,4 +1,4 @@
-import modular.parabolic_added_weight
+import rh.parabolic_added_weight
 
 #axioms yx.change
 #axioms yx.add

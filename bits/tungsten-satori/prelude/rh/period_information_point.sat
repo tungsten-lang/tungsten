@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The zero-direction cut is not needed to identify information
+-- on a determining box. A single comparison with the nearest
+-- centered point suffices once both squared lengths are known.
+import rh.period_scalar_metric
+
++ nf.box (D : GaussianDigits α) (p g : ℕ) (Q : PeriodPair α) (K : ResidueCone β) (A : α → β)
+    (H : ResidueCone γ) (J : α → γ) (hp : 1<p) (pg : 0<g)
+    (fr : bp.frame D p) (sep : lm.separated D) (red : rc.local D p K A) (h : nf.space H) (j : nf.embedding D H J)
+    (reads : nf.read D A p g Q) (lim : nf.limits D H J p g Q) (gram : lm.gram D p g Q)
+    (V W : FiniteDraw (ℕ → GaussInt)) (r s : ℕ) (v : gi.uniform V (p^(r+s)) g)
+    (w : gi.uniform W (p^(r+s)) g) (det : gi.determined (p^(r+s)) g V W) :
+    Q.point W (pw.flat r 1) (pw.flat s 1)=D.info V g (p^(r+s))
+  obtain ⟨L,u,n,t,see⟩ := lim W r s w
+  have e := nf.unit D p g Q K A H J hp pg fr red h j reads W r s w L u t
+  have a : pw.ok r (pw.flat r 1) := pw.add.ok r _ _ (pw.blank.ok r) pw.one.good
+  have b : pw.ok s (pw.flat s 1) := pw.add.ok s _ _ (pw.blank.ok s) pw.one.good
+  have l := see V _ (pow_pos.nat p (r+s) (by omega)) v det e
+  rw [←rc.diag H h.1 h.2.1,u _ _ _ _ a b a b] at l
+  have y := (t _ _ a b).1.2 (D.info V g (p^(r+s)))
+  rw [j _ _] at y
+  apply sep;apply bp.zero_dist D fr.2.1
+  rw [lm.square D p g Q fr.2.1 gram W r s w _ _ a b,lm.normal D p g r s hp pg fr.2.2.2.1 V v]
+  linarith
+
++ nf.single (D : GaussianDigits α) (p g : ℕ) (Q : PeriodPair α) (K : ResidueCone β) (A : α → β)
+    (H : ResidueCone γ) (J : α → γ) (hp : 1<p) (pg : 0<g)
+    (fr : bp.frame D p) (sep : lm.separated D) (red : rc.local D p K A) (h : nf.space H) (j : nf.embedding D H J)
+    (reads : nf.read D A p g Q) (lim : nf.limits D H J p g Q) : pw.full D p g (ms.first Q)
+  have gram := nf.gram D p g Q K A H J hp pg fr red h j reads lim
+  intro V W r v w det a na
+  have b := nf.box D p g Q K A H J hp pg fr sep red h j reads lim gram V W r 0
+  have z : pw.flat 0 1=pw.blank := by funext i;funext k;funext u;unfold pw.flat pw.add;rw [if_neg (by omega)]
+  rw [add_zero.nat,z] at b
+  unfold ms.first;rw [lm.scaled D p g Q hp fr.2.1 fr.2.2.2.1 sep gram W r w a na,b v w det]

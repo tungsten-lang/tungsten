@@ -1,4 +1,4 @@
-import modular.compact_matrix_expansion
+import cm.compact_matrix_expansion
 
 #axioms expandable.line
 #axioms expandable.entries

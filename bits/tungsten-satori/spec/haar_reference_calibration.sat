@@ -1,4 +1,4 @@
-import modular.haar_reference_calibration
+import frames.haar_reference_calibration
 
 #axioms uhaar.reference.cover
 #axioms uhaar.window.full_support

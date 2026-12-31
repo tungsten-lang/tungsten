@@ -1,4 +1,4 @@
-import modular.graded_integral_rounding
+import cm.graded_integral_rounding
 
 #axioms cuwa.parameter.entries
 #axioms cuwa.parameter.skew

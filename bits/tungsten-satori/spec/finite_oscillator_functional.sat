@@ -1,4 +1,4 @@
-import modular.finite_oscillator_functional
+import cm.finite_oscillator_functional
 
 #axioms finlim.fin_scale
 #axioms finlim.linear.sum_scaled

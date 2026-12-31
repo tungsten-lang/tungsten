@@ -1,0 +1,44 @@
+-- Evaluation of a class point from a pointwise expansion of its rationally transported test.
+import cm.cm_theta_rational_change
+import cm.class_kernel_transform
+
++ ClassValueFrame.rational_theta_delta (W : ClassValueFrame) (c d N n r : ℕ) (arch : Mat n r → ℕ → ℂ) (phi : (ℕ → ℂ) → ℂ)
+    (f : ((ℂ → ℝ) → Mat n r) → ℂ) (line : ℂ) (basis : ℕ → ℕ → Mat n r → ℂ) (v : ℕ → Vec (W.fiber))
+    (A B : ℕ → ℕ → ℕ → ℂ) (hc : c<W.classes) (pos : 0<W.aut c) (field : csubfield (cm_field d N)) :
+    let E := cm_field d N in let dom := cmat.bounded_matrix E n r in let change := fun t => cmat.change_matrix n r (A t) (B t) in
+    let fin := fun Y w => cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y in
+    let term := fun Y => complex.mul (phi (arch Y)) (f (fin Y)) in let K := fun g a => complex.conj (complex.mul line (cthj.usum dom (basis g a))) in
+    (∀ a<W.fiber, ∃ b : ℝ, cfam_abs dom (basis c a) b) →
+    (∀ t<W.aut c, (∀ i<n, ∀ j<n, E (A t i j)) ∧ cmat.det n (A t)≠complex.zero ∧ (∀ i<r, ∀ j<r, E (B t i j)) ∧ cmat.det r (B t)≠complex.zero) →
+    (∀ t<W.aut c, ∀ Y, dom Y → csum W.fiber (fun a => complex.mul (basis c a Y) (complex.conj (v t a)))=term (change t Y)) →
+    let theta := cthj.matrix_theta d N n r arch phi f in
+    def_forms.class_sum W.classes W.aut (fun g => csum W.fiber (fun a => complex.mul (K g a) (def_forms.delta_values W.aut c v g a)))=complex.conj (complex.mul line theta)
+  intro bounded matrices expansion
+  set E := cm_field d N with hE; set dom := cmat.bounded_matrix E n r with hd
+  set change := fun t => cmat.change_matrix n r (A t) (B t) with hg
+  set fin := fun Y w => cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y with hf
+  set term := fun Y => complex.mul (phi (arch Y)) (f (fin Y)) with ht
+  set S := fun a => cthj.usum dom (basis c a) with hS; set theta := cthj.matrix_theta d N n r arch phi f with htheta
+  have sums : ∀ a<W.fiber, cfam_sum dom (basis c a) (S a)
+    intro a aa; obtain ⟨b,ab⟩ := bounded a aa; obtain ⟨z,su⟩ := cfam_abs.exists_sum dom (basis c a) b ab
+    rw [hS,cthj.usum_eq dom (basis c a) z su]; exact su
+  apply def_forms.class_sum_delta W.classes W.fiber W.aut c (fun g a => complex.conj (complex.mul line (cthj.usum dom (basis g a)))) v (complex.conj (complex.mul line theta)) hc pos; intro t tt
+  set weights := fun a => complex.conj (v t a) with hw
+  set z := csum W.fiber (fun a => complex.mul (S a) (weights a)) with hz
+  have lin := cfam_sum.row_combination dom W.fiber (fun Y a => basis c a Y) S weights sums
+  have total : cfam_sum dom (fun Y => term (change t Y)) z
+    rw [hz]; apply cfam_sum.congr _ _ _ _ _ (by intro Y; rfl) _ lin; intro Y fy
+    rw [hw,ht,hg,hf]; exact expansion t tt Y fy
+  have diag : ∀ Y, (fun w => change t (fin Y w))=fin (change t Y) := by
+    intro Y; funext w; rw [hf,hg]; exact cmat.change_scale_matrix n r (A t) (B t) Y _
+  have changed := cthj.matrix_theta.sum d N n r (fun Y => arch (change t Y)) phi (fun Z => f (fun w => change t (Z w))) z
+  have eq : (fun Y => complex.mul (phi (arch (change t Y))) (f (fun w => change t (cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y))))=(fun Y => term (change t Y)) := by
+    funext Y; rw [ht]; have row := diag Y; rw [hf] at row ⊢; rw [row]
+  simp only [←hE,←hd,eq] at changed
+  have deps := matrices t tt; have change_value := cthj.matrix_theta.rational_change d N n r arch phi f (A t) (B t) (by rw [←hE]; exact field) (by rw [←hE]; exact deps.1) deps.2.1 (by rw [←hE]; exact deps.2.2.1) deps.2.2.2
+  have order : cmat.change_matrix n r (A t) (B t)=change t := by rw [hg]
+  simp only [order,←htheta] at change_value
+  have val := changed total; rw [←change_value] at val; rw [val,hz,←csum.scale_left,csum.conj]
+  apply csum.congr; intro a aa; simp only [hS,hw,complex.conj_mul,complex.conj_conj]; ring
+
+#axioms ClassValueFrame.rational_theta_delta

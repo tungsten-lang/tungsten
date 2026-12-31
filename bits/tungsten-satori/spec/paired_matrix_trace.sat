@@ -1,4 +1,4 @@
-import modular.paired_matrix_trace
+import cm.paired_matrix_trace
 
 #axioms cmat.trace.middle
 #axioms cmat.trace.ends

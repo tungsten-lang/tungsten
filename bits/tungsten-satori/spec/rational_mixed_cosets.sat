@@ -1,4 +1,4 @@
-import modular.rational_mixed_cosets
+import frames.rational_mixed_cosets
 
 #axioms fgl.mixed.common
 #axioms fgl.diagonal.same

@@ -1,0 +1,37 @@
+-- Discard points outside the support before applying separation.
+-- This avoids any freeness assumption on the full sample grid.
+import frames.cell_majorant_row
+import frames.scalar_product_packing
+
++ amp.target_mass.of_packing (Q : ℕ → α → Prop) (pull : α → β → β) (C : ℕ → β → Prop)
+    (E : β → ℝ) (u : β) (j : ℕ) (B : ℝ)
+    (V : β → Prop) (m : ℕ) (D : ℕ → β → β → Prop)
+    (off : ∀ x, ¬V x → E x=0)
+    (lists : ∀ n : ℕ, ∀ Y : ℕ → β, (∀ i<n, V (Y i)) →
+      (∀ i<n, ∀ l<n, (∀ t<m, D t (Y i) (Y l)) → i=l) → (∑ i<n, E (Y i))≤B)
+    (sep : ∀ a b, Q j a → Q j b → C j (pull a u) → C j (pull b u) →
+      V (pull a u) → V (pull b u) → (∀ t<m, D t (pull a u) (pull b u)) → a=b) :
+    amp.target_mass Q pull C E u j B
+  intro n p h
+  set X := fun i => pull (p i) u with hX
+  have eq : (fun i => amp.cell_mass C E j (X i))=(fun i => if C j (X i) ∧ V (X i) then E (X i) else 0)
+    funext i; unfold amp.cell_mass amp.indicator
+    have one : complex.abs complex.one=1 := by unfold complex.abs complex.norm_sq; simp; rw [sqrt_one]
+    by_cases c : C j (X i)
+    · rw [if_pos c,one,one_mul.real]
+      by_cases v : V (X i)
+      · rw [if_pos ⟨c,v⟩]
+      have no : ¬(C j (X i) ∧ V (X i)) := by intro z; exact v z.2
+      rw [if_neg no,off _ v]
+    have no : ¬(C j (X i) ∧ V (X i)) := by intro z; exact c z.1
+    rw [if_neg c,complex.abs_zero,zero_mul.real,if_neg no]
+  rw [hX] at eq; rw [eq]
+  apply fin_filter.sum_part (fun i => C j (pull (p i) u) ∧ V (pull (p i) u)) n (fun i => E (pull (p i) u)) B
+  intro r q mem inj
+  apply lists r (fun l => pull (p (q l)) u) (by intro l hl; exact (mem l hl).2.2)
+  intro l hl k hk near
+  obtain ⟨x,c,v⟩ := mem l hl
+  obtain ⟨y,d,w⟩ := mem k hk
+  apply inj l hl k hk
+  by_contra ne; apply h.2 _ x _ y ne
+  exact sep _ _ (h.1 _ x) (h.1 _ y) c d v w near

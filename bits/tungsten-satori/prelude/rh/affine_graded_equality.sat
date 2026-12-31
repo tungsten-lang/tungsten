@@ -1,0 +1,47 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- For a nonnegative flag contained in the observed one,
+-- comparison of norms proves the reverse inclusion.
+import rh.affine_graded_limit
+
++ rz.squeeze (M : JetGeometry σ η) (r : (σ → Prop) → ℝ) (C : SectionChart α σ)
+    (K : ResidueCone α) (h : mz.chart M r C K) (z y : α)
+    (pos : ∀ v, C.H z 0 v) (inc : az.le C.H z y) (le : K.len y≤K.len z) : z=y
+  have b := h.2.1
+  have low : az.le C.H (mz.origin C) z
+    intro t v p
+    obtain u | e := (mz.flat M r C K h t v).mp p
+    · exact b.1.2.1 _ _ _ _ u (pos v)
+    rw [e];exact b.2.2.2.1 z t
+  have f := b.1.2.2.2.2.2 z y (mz.origin C) z inc low
+  have k := h.1
+  have d := mz.vanish M r C K h
+  rw [k.1.1.1 z (mz.origin C),k.1.1.1 y (mz.origin C),d,d,rc.diag K k.1.1 k.1.2.1,k.1.1.1 y z] at f
+  apply k.1.2.2;rw [k.1.1.2.2.1];nlinarith [k.2.1 y]
+
++ rz.bound (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
+    (T : OrbitTriple α) (g : δ) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (q : hn.gradient P.B P.X (yx.sum P T) g) : P.B.len g≤P.U.len T.y
+  have a := yx.cancel P m h.1 h.2.1 (yx.one P h.2.2) T.lo T.hi T.down T.up g q.1 opp
+  have b := q.2.1;unfold yx.sum at b
+  nlinarith [h.1.2.2.2.2.1 T.mid T.y g,h.1.1.2.1 T.y]
+
++ rz.value (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (o : iz.model P E r) (C : SectionChart α σ) (U : UnitPencil α δ)
+    (m : ℕ) (h : nz.base U m) (Z : StepLimit τ δ) (T : OrbitTriple α) (i p : ℕ)
+    (z : C.span=iz.span P E r) (u : bz.base C U.U) (l : bz.linear C)
+    (w : ez.stable P C) (g : hz.geometry P E p) (a : nz.model P E r p U Z C (bz.nodes T i))
+    (space : az.space U.U C.a C.H r (C.B^2)) (ap : pl.apart 4 (bz.nodes T i))
+    (x : δ) (q : hn.gradient U.B U.X (yx.sum U T) x) (opp : (U.U.len (U.U.join T.down T.up))^2≤0)
+    (v : α) (pos : ∀ y, C.H v 0 y) (len : U.U.len T.y≤U.U.len v)
+    (input : rz.presentation P C (yx.four T.down T.y T.up T.up) p v) :
+    v=nz.view P E r U C p Z x
+  obtain ⟨d,c,f,k⟩ := a
+  obtain ⟨chart,j,y⟩ := mz.assemble P E r o p g.1.1.1 U h.1.1 C u w space d
+  obtain ⟨metric,_,_⟩ := nz.metric_tables P E r b o p g Z C U _ m h f k _ j y z u l w c ap
+  have r0 : bz.grad U 3 (bz.nodes T i) (yx.four T.down T.y T.up T.up) x
+    unfold bz.grad;rw [bz.pack];exact q
+  have sub := rz.limit P C U o.1.1.1.1 u w l o.1.2.2.2.1 p g.1 m h _ ap _ metric (by
+    intro n n0 Y grid y0 gr;exact (nz.realization P E r b o p g Z C U _ m h f k _ j y z u l w c n n0 3 (by omega) Y grid y0 gr).2) _ x r0 v input
+  apply rz.squeeze P r C U.U chart v _ pos sub
+  unfold nz.view;rw [metric.1 x (nz.three U T i x q)]
+  linarith [rz.bound U m h T x opp q]

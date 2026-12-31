@@ -1,4 +1,4 @@
-import modular.graded_initial_columns
+import cm.graded_initial_columns
 
 #axioms cuwa.initial_set.inverse
 #axioms cuwa.initial_set.coordinate

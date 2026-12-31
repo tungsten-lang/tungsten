@@ -1,4 +1,4 @@
-import modular.linear_metric_tests
+import frames.linear_metric_tests
 
 #axioms amp.test_map.mul_right
 #axioms amp.test_map.metric

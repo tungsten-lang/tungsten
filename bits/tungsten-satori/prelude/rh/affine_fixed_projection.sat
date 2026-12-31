@@ -1,0 +1,29 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The projection hypothesis only concerns sequences with
+-- eventually constant normalized fourth fibre. There is
+-- no existence, slope or length condition on the limit.
+import rh.affine_ground_chain
+import rh.affine_fixed_flag_thresholds
+
+-> jz.project (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (Z : StepLimit τ δ) (C : SectionChart α σ) (V : δ → α) : Prop :=
+  ∀ W, jz.valid P E W → (∀ k i, (W k).b i=1) → ∀ y z, Z.rep W y →
+    Z.F (fun k => ∀ t v, C.H z t v ↔ jz.seen P E r (W k).A 3
+      ((W k).t+((W k).n:ℝ)) (jz.scale p k) t v) → V y=z
+
++ jz.stable (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (o : iz.model P E r) (p : ℕ) (g : hz.geometry P E p)
+    (S : SectionRanks τ) (a : jz.flag P E S.N S.span) (d : ℕ) (w : jz.after P p d)
+    (k : ℕ) (l : d≤k) (t : ℝ) (v : σ) :
+    jz.seen P E r (jz.seq P E S p d k).A 3
+      ((jz.seq P E S p d k).t+((jz.seq P E S p d k).n:ℝ)) (jz.scale p k) t v ↔
+    jz.seen P E r S.span 3 (cz.mass S) (jz.scale p d) t v
+  have y : 2≤p := g.1.1.1
+  have u : 0<jz.ratio p d k := pow_pos.nat p (fact k-fact d) (by omega)
+  have e : (jz.seq P E S p d k).t+((jz.seq P E S p d k).n:ℝ)=(jz.ratio p d k:ℝ)*cz.mass S
+    simp [jz.seq,jz.opt,jz.stage,cast_mul.real];ring
+  rw [e,←jz.factor p d k l]
+  apply jz.threshold P E r S.span 3 _ u
+  intro j i h x
+  unfold jz.refine;rw [jz.index _ u j i h]
+  exact jz.fibre P E r b o.2.2.1 o.2.2.2 p g (fact k-fact d) 3 3 (w k l 3 (by omega)) _ (a.1 j) x

@@ -1,4 +1,4 @@
-import modular.graded_frame_dual_rows
+import frames.graded_frame_dual_rows
 
 #axioms cuwa.dual_rows.entry
 #axioms cuwa.dual_rows.pair

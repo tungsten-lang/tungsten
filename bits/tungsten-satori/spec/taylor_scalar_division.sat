@@ -1,4 +1,4 @@
-import modular.taylor_scalar_division
+import rh.taylor_scalar_division
 
 #axioms wz.times
 #axioms wz.residue

@@ -1,0 +1,34 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Pull back two marks through the same coordinate permutation.
+-- Every difference of marks has all of its Frobenius preimages.
+import rh.taylor_horizontal_row
+
+-> ab.root (A : CommRing σ) (D : σ) (p k : ℕ) (x : σ) : σ :=
+  choice (fun y => A.mul (sz.power A (p^k) y) D=A.mul x D)
+
++ ab.preimage (f : ℕ → ℕ) (finite : hz.finite f) (i k : ℕ) :
+    ∃ j, hz.iter f k j=i
+  obtain ⟨m,pm,h⟩ := hz.cycle f finite i
+  have bound := mul_le_mul_right.nat k 1 m (by omega)
+  rw [one_mul.nat] at bound
+  have eq : m*k-k+k=m*k := by omega
+  exact ⟨hz.iter f (m*k-k) i,by rw [←hz.add,eq,hz.period _ _ _ _ h]⟩
+
++ ab.difference (A : CommRing σ) (R : TaylorRow σ) (D : σ) (B : AffineLine σ)
+    (a : ℕ → σ) (h : ab.split A R D) (p : ℕ)
+    (alg : ez.algebra (ab.linear A R B a)) (field : hz.field (ab.linear A R B a) p)
+    (i j k : ℕ) :
+    A.mul (sz.power A (p^k) (ab.root A D p k (sz.sub A (a j) (a i)))) D=
+      A.mul (sz.sub A (a j) (a i)) D
+  obtain ⟨f,hf,step⟩ := field.2.2
+  obtain ⟨r,hr⟩ := ab.preimage f hf i k
+  obtain ⟨s,hs⟩ := ab.preimage f hf j k
+  have u := hz.action _ p f step r k;rw [hr] at u
+  have v := hz.action _ p f step s k;rw [hs] at v
+  have eq := vz.power _ alg p k field.1 field.2.1 r s i j u v (R.write A.one A.zero)
+  have row := ab.diff A R D B a h (p^k) r s (R.write A.one A.zero)
+  rw [eq,ab.delta A R D B a h] at row
+  unfold ab.row at row;rw [h A.one A.zero,A.one_mul] at row
+  unfold ab.root
+  apply choice.spec (fun x => A.mul (sz.power A (p^k) x) D=A.mul (sz.sub A (a j) (a i)) D)
+  exact ⟨sz.sub A (a s) (a r),row.symm⟩

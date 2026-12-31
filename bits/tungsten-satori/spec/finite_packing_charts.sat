@@ -1,4 +1,4 @@
-import modular.finite_packing_charts
+import frames.finite_packing_charts
 
 #axioms RuleChart.finite
 #axioms RuleChart.finite.pack

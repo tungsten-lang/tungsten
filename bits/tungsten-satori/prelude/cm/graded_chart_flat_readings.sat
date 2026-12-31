@@ -1,0 +1,38 @@
+-- On a flat block the image is supported on the first b+k
+-- coordinates. Its last k entries solve the frame equations
+-- after a sign change.
+import cm.graded_chart_flat_volume
+import cm.graded_chart_local_columns
+import cm.graded_frame_values
+
++ cuwa.chart_lift.flat (n b k h : ℕ) (len : n=b+(2*k+1)) (H A U B : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H) (iso : cmat.is_unitary n H A)
+    (v x y : ℕ → ℂ)
+    (zero : cmat.apply (b+1) (cmat.inv (b+1) U) (cmat.apply h (cuwa.flat_cols b B) v) b=complex.zero)
+    (lift : cuwa.chart_lift n b k A U (cmat.apply h (cuwa.flat_cols b B) v) x)
+    (out : ∀ t<n, cmat.apply n A x t=y t) :
+    (∀ t<b, y t=cmat.apply h B v t) ∧ (∀ t<n, b+k≤t → y t=complex.zero) ∧
+    ∀ i<k+1, cmat.apply k (cmat.adj (cuwa.frame_product n b H A))
+      (fun j => complex.mul (complex.neg complex.one) (y (b+j))) i=cmat.apply h (cuwa.frame_values n b H A B) v i
+  have z : cmat.apply h (cuwa.flat_cols b B) v b=complex.zero
+    unfold cmat.apply; apply csum.zero_of_all_zero
+    intro t ht; unfold cuwa.flat_cols; rw [if_neg (by omega),complex.zero_mul]
+  have head : ∀ t<b, y t=cmat.apply h B v t
+    intro t ht; rw [←out t (by omega),lift.2.1 t ht]
+    unfold cuwa.turn; rw [if_pos ht]; unfold cmat.apply cuwa.flat_cols; simp only [if_pos ht]
+  have cut : ∀ t<n, b+k≤t → y t=complex.zero
+    intro t ht lo; rw [←out t ht]; by_cases eq : t=b+k
+    · rw [eq,lift.2.2.1]; unfold cuwa.turn; rw [if_neg (by omega),zero]
+    exact lift.2.2.2 t ht (by omega)
+  have flat : cuwa.middle_lift n b k (cuwa.flat b x) x
+    refine ⟨?_,?_,lift.1.2.2⟩
+    · intro i hi; unfold cuwa.flat; rw [if_pos hi]
+    rw [lift.1.2.1]; unfold cuwa.turn cuwa.flat; rw [if_neg (by omega),z,if_neg (by omega)]
+  refine ⟨head,cut,?_⟩; intro i hi
+  have e := cuwa.frame_head.zero n b k len H A herm pair iso x x flat i hi
+  rw [cmat.apply.agree n _ _ y out _,cuwa.frame_head.split n b k (by omega) H A y cut i,cmat.apply.agree b _ _ _ head i] at e
+  unfold cuwa.frame_values; rw [cmat.apply_mul_rect,cmat.apply_scaled_vector k _ (complex.neg complex.one) (fun a => y (b+a))]
+  have aux : ∀ s t, complex.add s t=complex.zero → complex.mul (complex.neg complex.one) t=s
+    intro s t eq; have h' : s=complex.sub (complex.add s t) t := by ring
+    rw [h',eq]; ring
+  exact aux _ _ e

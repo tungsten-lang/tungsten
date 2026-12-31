@@ -1,0 +1,61 @@
+-- A frame-fixing left translation preserves the normalized rows
+-- evaluated on the sample, so it transports the comparison columns.
+import frames.hua_shared_normalizer
+import frames.frame_volume_ratio
+
++ hua.frame_map.shift (n b k : ℕ) (room : b+k<n) (R : ℕ → ℝ)
+    (Y Z A : ℕ → ℕ → ℂ) (y : cmat.det n Y≠complex.zero) (z : cmat.det n Z≠complex.zero)
+    (v : 0<cuwa.frame_volume n b k R Y) (reg : cmat.det n A≠complex.zero) (fix : cuwa.fixes_frame n b k A)
+    (act : cmat.eq_on n Z (cmat.mul n A Y)) :
+    ∀ i<k+1, ∀ j<n, cmat.mul n (cuwa.frame_map n b k R Z) Z i j=cmat.mul n (cuwa.frame_map n b k R Y) Y i j
+  have inv := cuwa.fixes_frame.inverse n b k room A reg fix
+  have sl : cmat.eq_on (k+1) (cuwa.frame_slice b (cuwa.frame_rows n b k R Y)) (cuwa.frame_slice b (cuwa.frame_rows n b k R Z))
+    intro i hi j hj; unfold cuwa.frame_slice
+    rw [←cuwa.frame_rows.pull n b k R (cmat.inv n A) A Y Z y z (cmat.mul_inv_eq_id n A reg) act i (b+j) (by omega)]
+    symm; apply cmat.mul.fixed_column n (b+j) (by omega)
+    intro t ht; exact inv t ht j hj
+  have eq := cmat.inv_congr (k+1) _ _ sl (cuwa.frame_rows.regular n b k R Y v)
+  intro i hi j hj
+  unfold cuwa.frame_map; rw [cmat.mul_rect_assoc,cmat.mul_rect_assoc]
+  unfold cmat.mul
+  apply csum.congr; intro l hl; rw [eq i hi l hl]
+  have h : cmat.mul n (cuwa.frame_rows n b k R Z) Z l j=cmat.mul n (cuwa.frame_rows n b k R Y) Y l j
+    rw [cuwa.frame_rows.cancel n b k R Z z l j hj,cuwa.frame_rows.cancel n b k R Y y l j hj]
+  unfold cmat.mul at h; rw [h]
+
++ hua.dual_rows.shift (n b k : ℕ) (room : b+k<n) (R : ℕ → ℝ)
+    (Y Z A : ℕ → ℕ → ℂ) (y : cmat.det n Y≠complex.zero) (z : cmat.det n Z≠complex.zero)
+    (v : 0<cuwa.frame_volume n b k R Y) (reg : cmat.det n A≠complex.zero) (fix : cuwa.fixes_frame n b k A)
+    (act : cmat.eq_on n Z (cmat.mul n A Y))
+    (d : ℕ) (S W : ℕ → ℕ → ℂ) (i j : ℕ) (hj : j<n) :
+    cmat.mul n (cuwa.frame_functionals k d S W (cuwa.frame_map n b k R Z)) Z i j=
+      cmat.mul n (cuwa.frame_functionals k d S W (cuwa.frame_map n b k R Y)) Y i j
+  unfold cuwa.frame_functionals
+  rw [cmat.mul_rect_assoc (k+1) n _ _ Z i j,cmat.mul_rect_assoc (k+1) n _ _ Y i j]
+  apply cmat.mul_congr_right; intro r hr
+  exact hua.frame_map.shift n b k room R Y Z A y z v reg fix act r hr j hj
+
++ hua.comparison.shift (n : ℕ) (w : ℕ → ℝ) (Y Z A L K : ℕ → ℕ → ℂ)
+    (act : cmat.eq_on n Z (cmat.mul n A Y))
+    (eq : ∀ i j, j<n → cmat.mul n K Z i j=cmat.mul n L Y i j)
+    (i j : ℕ) (hi : i<n) :
+    cmat.mul n Z (cuwa.weighted_dual w (cmat.mul n K Z)) i j=
+      cmat.mul n A (cmat.mul n Y (cuwa.weighted_dual w (cmat.mul n L Y))) i j
+  rw [←cmat.mul_assoc n A Y _ i j]
+  rw [cmat.mul_congr_left n Z (cmat.mul n A Y) _ i j (act i hi)]
+  apply cmat.mul_congr_right; intro r hr
+  unfold cuwa.weighted_dual cmat.adj
+  rw [eq j r hr]
+
++ hua.comparison.translate (n b k : ℕ) (room : b+k<n) (R : ℕ → ℝ)
+    (Y Z A : ℕ → ℕ → ℂ) (y : cmat.det n Y≠complex.zero) (z : cmat.det n Z≠complex.zero)
+    (v : 0<cuwa.frame_volume n b k R Y) (reg : cmat.det n A≠complex.zero) (fix : cuwa.fixes_frame n b k A)
+    (act : cmat.eq_on n Z (cmat.mul n A Y))
+    (d : ℕ) (S W : ℕ → ℕ → ℂ) (w : ℕ → ℝ)
+    (i j : ℕ) (hi : i<n) :
+    let D := fun X => cuwa.frame_functionals k d S W (cuwa.frame_map n b k R X) in
+    let E := fun X => cmat.mul n X (cuwa.weighted_dual w (cmat.mul n (D X) X)) in
+    E Z i j=cmat.mul n A (E Y) i j
+  apply hua.comparison.shift n w Y Z A _ _ act
+  · exact hua.dual_rows.shift n b k room R Y Z A y z v reg fix act d S W
+  exact hi

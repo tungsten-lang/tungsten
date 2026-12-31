@@ -1,4 +1,4 @@
-import modular.finite_link_witness
+import frames.finite_link_witness
 
 #axioms l2.energy.mean_tail
 #axioms l2.energy.on_support

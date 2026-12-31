@@ -1,4 +1,4 @@
-import modular.finite_lattice_stability
+import frames.finite_lattice_stability
 
 #axioms finlim.grid.divide
 #axioms finlim.centers.uniform

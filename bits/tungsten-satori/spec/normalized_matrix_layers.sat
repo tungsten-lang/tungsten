@@ -1,4 +1,4 @@
-import modular.normalized_matrix_layers
+import cm.normalized_matrix_layers
 
 #axioms fcoord.root
 #axioms fcoord.layers.low

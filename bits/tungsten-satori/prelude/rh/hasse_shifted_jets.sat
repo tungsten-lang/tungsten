@@ -1,0 +1,33 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Multiplication by T in Taylor coordinates. If the last
+-- coefficient of x is zero the product still fits in degree d.
+import rh.hasse_product_rows
+
++ bz.trailing (J : TaylorModule σ) (h : zx.module J) (r : ℕ) (x : ℕ → σ)
+    (d i : ℕ) (l : i≤d) (e : x (d+1)=J.zero) :
+    zx.jet J r x (d+1) i=zx.jet J r x d i
+  have z : ∀ n, zx.shift J r n J.zero=J.zero
+    intro n;unfold zx.shift;induction n with n ih
+    · rw [nat_rec_zero]
+    rw [nat_rec_succ,ih,h.2.2.2.1]
+  have a : d+1+1-i=d+1-i+1 := by omega
+  have b : i+(d+1-i)=d+1 := by omega
+  unfold zx.jet;rw [a,bz.next]
+  unfold zx.term;rw [b,e,z,zx.empty J h,h.2.1,h.1]
+
++ bz.zero_row (J : TaylorModule σ) (h : zx.module J) (r : ℕ) (x : ℕ → σ)
+    (d : ℕ) (e : x d=J.zero) :
+    zx.jet J r (bz.raise J x) d 0=J.coord r (zx.jet J r x d 0)
+  have u : bz.raise J x (d+1)=J.zero := by rw [bz.succ,e]
+  rw [←bz.trailing J h r (bz.raise J x) d 0 (by omega) u]
+  have a : ∀ j : ℕ, j-0=j := by intro j;omega
+  unfold zx.jet;rw [a,a,bz.constant J h]
+
++ bz.row (J : TaylorModule σ) (h : zx.module J) (r : ℕ) (x : ℕ → σ)
+    (d i : ℕ) (l : i+1≤d) (e : x d=J.zero) :
+    zx.jet J r (bz.raise J x) d (i+1)=J.add (zx.jet J r x d i) (J.coord r (zx.jet J r x d (i+1)))
+  have u : bz.raise J x (d+1)=J.zero := by rw [bz.succ,e]
+  rw [←bz.trailing J h r (bz.raise J x) d (i+1) l u]
+  have a : d+1+1-(i+1)=d+1-(i+1)+1 := by omega
+  have b : d+1-i=d+1-(i+1)+1 := by omega
+  unfold zx.jet;rw [a,b,bz.higher J h]

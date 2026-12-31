@@ -1,4 +1,4 @@
-import modular.finite_frame_hom
+import cm.finite_frame_hom
 
 #axioms fher.hom_prod
 #axioms fher.hom_apply

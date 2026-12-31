@@ -1,4 +1,4 @@
-import modular.gaussian_local_from_periods
+import rh.gaussian_local_from_periods
 
 #axioms gi.local_of_periods
 #axioms gi.lower_of_periods

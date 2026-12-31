@@ -1,4 +1,4 @@
-import modular.frame_cell_uniqueness
+import frames.frame_cell_uniqueness
 
 #axioms amp.positions.cell_unique
 #axioms fgl.read.quotient_fixed

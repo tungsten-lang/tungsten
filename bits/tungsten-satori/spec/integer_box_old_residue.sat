@@ -1,4 +1,4 @@
-import modular.integer_box_old_residue
+import rh.integer_box_old_residue
 
 #axioms bx.complete
 #axioms bx.bottom.flat

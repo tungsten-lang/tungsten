@@ -1,4 +1,4 @@
-import modular.gaussian_orbit_opposites
+import rh.gaussian_orbit_opposites
 
 #axioms go.change
 #axioms go.support.full

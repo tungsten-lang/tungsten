@@ -1,0 +1,50 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Mellin transform of one summand at scale m. After reciprocity the
+-- substitution is linear. The transform at 1-s equals that at s.
+import rh.trapezoid_reciprocity
+
+-> mellin.decay (s : ℂ) (x : ℝ) : ℂ := cpow_real x (complex.neg (complex.add s complex.one))
+-> mellin.atom (q m : ℝ) (s : ℂ) (x : ℝ) : ℂ :=
+  complex.smul (mellin.bump q (m/x)) (mellin.decay s x)
+
++ mellin.bump.symm (q : ℝ) (s : ℂ) :
+    mellin.btransform q (complex.sub complex.one s)=mellin.btransform q s
+  have e : complex.sub complex.one (complex.sub complex.one s)=s := by ring
+  unfold mellin.btransform;rw [e,complex.mul_comm]
+
++ mellin.atom.scale (q m x : ℝ) (s : ℂ) (p : 2≤q) (pm : 0<m) (px : 0<x) :
+    complex.mul (cpow_real m (complex.neg s))
+      (complex.smul (1/m) (mellin.integrand (mellin.bump q) (complex.sub complex.one s) (1/m*x)))=
+        mellin.atom q m s x
+  have y := mul_pos.real _ _ (one_div_pos.real m pm) px
+  have e : m/x=1/(1/m*x) := by field_simp <;> nlinarith
+  have k : complex.sub (complex.sub complex.one s) complex.one=complex.neg s := by ring
+  have a : complex.neg (complex.add s complex.one)=complex.sub (complex.neg s) complex.one := by ring
+  have u := mellin.mul_base (complex.neg s) m (1/m*x) pm y
+  have v : m*(1/m*x)=x := by field_simp <;> nlinarith
+  rw [v] at u
+  have d : complex.smul x (mellin.decay s x)=complex.mul (cpow_real m (complex.neg s)) (cpow_real (1/m*x) (complex.neg s))
+    unfold mellin.decay;rw [a,mellin.step _ _ px,u]
+  unfold mellin.atom mellin.integrand;rw [k,e,mellin.bump.invert q _ p y]
+  have h : ∀ z w : ℂ, ∀ r : ℝ, complex.mul z (complex.smul (1/m) (complex.smul r w))=complex.smul (1/m*r) (complex.mul z w) := by intro z w r;ring
+  rw [h,←d];ring
+
++ mellin.atom.full (q m X : ℝ) (s : ℂ) (p : 2≤q) (large : 2*q≤m) (endx : 2*q*m≤X) :
+    c_has_integral (mellin.atom q m s) 1 X
+      (complex.mul (cpow_real m (complex.neg s)) (mellin.btransform q s))
+  have pm : 0<m := by linarith
+  have inv := one_div_pos.real m pm
+  have box : corr.box (1/m) (2*q)
+    refine ⟨inv,?_,by linarith,?_⟩
+    · apply (div_le_iff.real _ _ _ pm).mpr;linarith
+    rw [mul_comm.real,←mul_div_assoc.real];apply (div_le_iff.real _ _ _ pm).mpr;linarith
+  have hi : 2*q≤1/m*X
+    rw [mul_comm.real (1/m) X,←mul_div_assoc.real];apply (le_div_iff.real _ _ _ pm).mpr;linarith
+  have h : c_has_integral (mellin.integrand (mellin.bump q) (complex.sub complex.one s)) (1/m) (2*q) (mellin.btransform q (complex.sub complex.one s)) := mellin.product_formula q _ _ p box
+  rw [mellin.bump.symm] at h
+  have v := compact.vanish (mellin.integrand (mellin.bump q) (complex.sub complex.one s)) _ _ hi (by intro x l r;unfold mellin.integrand;rw [mellin.bump.right q x (by linarith) l];ring)
+  have w := c_has_integral.adjacent _ _ _ _ _ _ h v;rw [complex.add_zero] at w
+  have u : c_has_integral (mellin.integrand (mellin.bump q) (complex.sub complex.one s)) (1/m*1) (1/m*X) (mellin.btransform q s) := by rw [mul_one.real];exact w
+  have a := c_has_integral.subst_mul_pos _ (1/m) 1 X _ inv u
+  apply c_has_integral.congr _ _ _ _ _ (c_has_integral.scale_complex _ _ _ (cpow_real m (complex.neg s)) _ a)
+  intro x l r;exact mellin.atom.scale q m x s p pm (by linarith)

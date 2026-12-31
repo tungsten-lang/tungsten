@@ -1,4 +1,4 @@
-import modular.finite_scalar_congruence_count
+import cm.finite_scalar_congruence_count
 
 #axioms csbe.scalar_integral
 #axioms csbe.scalar_order

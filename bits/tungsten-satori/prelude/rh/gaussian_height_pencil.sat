@@ -1,0 +1,45 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Assemble independent local choices into one family of directions.
+-- The geometric product formula is needed only for such a family.
+import rh.gaussian_prime_directions
+
+-> gi.pencil (D : GaussianDigits α) (T : ℝ) : Prop :=
+  ∀ Q t : ℕ, T<(Q:ℝ) → 100≤Q → prime Q → Q≤t → ∀ R : ℝ, 0≤R → ∀ u : ℕ → α,
+    (∀ p, Q≤p → p≤t → prime p → D.space.dist (u p) D.zero≤R) →
+      height.pencil D.space ((t:ℝ)^2*R)
+        (height.total (t+1) (ladder.weight Q) (fun p => D.pair p (u p)))
+
++ gi.directions (D : GaussianDigits α) (Q t : ℕ) (R G : ℝ) (f : ℕ → ℝ) (a b o : α)
+    (h : ∀ p, Q≤p → p≤t → prime p → ∃ u, D.space.dist u D.zero≤R ∧ G*f p≤gi.gain D p a b o u) :
+    ∃ u : ℕ → α, ∀ p, Q≤p → p≤t → prime p →
+      D.space.dist (u p) D.zero≤R ∧ G*f p≤gi.gain D p a b o (u p)
+  set A := (fun p u => Q≤p → p≤t → prime p → D.space.dist u D.zero≤R ∧ G*f p≤gi.gain D p a b o u) with e
+  have v : ∀ p, ∃ u, A p u
+    intro p;rw [e]
+    by_cases c : Q≤p ∧ p≤t ∧ prime p
+    · obtain ⟨u,l,r⟩ := h p c.1 c.2.1 c.2.2;exact ⟨u,by intro x y z;exact ⟨l,r⟩⟩
+    exact ⟨D.zero,by intro x y z;exfalso;exact c ⟨x,y,z⟩⟩
+  use fun p => choice (A p)
+  have w : ∀ p, A p (choice (A p)) := by intro p;exact choice.spec (A p) (v p)
+  rw [e] at w ⊢;exact w
+
++ gi.tests (D : GaussianDigits α) (T : ℝ) (local : gi.local D T) (pen : gi.pencil D T)
+    (Q t : ℕ) (z G : ℝ) (f : ℕ → ℝ) (a b o : α)
+    (top : T<(Q:ℝ)) (q : 100≤Q) (pr : prime Q) (qt : Q≤t) (hz : 0≤z)
+    (zero : D.space.join (D.space.join a b) o=D.zero)
+    (h : ∀ p, Q≤p → p≤t → prime p → ∃ u, D.space.dist u D.zero≤ladder.norm (t:ℝ) z 2 G ∧
+        G*f p≤gi.gain D p a b o u) :
+    ladder.tests D.space Q t z 2 G f a b o
+  obtain ⟨u,hu⟩ := gi.directions D Q t _ _ _ _ _ _ h
+  have nn : 0≤ladder.norm (t:ℝ) z 2 G
+    unfold ladder.norm;exact mul_nonneg.real _ _ (mul_nonneg.real _ _ (cast_nonneg.real t) hz) (mul_nonneg.real _ _ (sqrt_nonneg 2) (sqrt_nonneg (G*z)))
+  use fun p => D.pair p (u p)
+  constructor
+  · exact pen Q t top q pr qt _ nn u (by intro p l r s;exact (hu p l r s).1)
+  intro p hp w
+  have c : Q≤p ∧ prime p
+    by_contra bad;unfold ladder.weight at w;rw [if_neg bad] at w;linarith
+  have law := (local p (by linarith [(cast_le.real _ _).mpr c.1]) (by omega) c.2).1 (u p)
+  have v := hu p c.1 (by omega) c.2
+  refine ⟨law.2.2 _ v.1,?_⟩
+  rw [zero,law.1];have e := v.2;unfold gi.gain at e;linarith

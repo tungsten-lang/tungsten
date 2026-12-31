@@ -1,4 +1,4 @@
-import modular.gaussian_difference_draw
+import rh.gaussian_difference_draw
 
 #axioms gi.residue.difference
 #axioms gi.mod_event.difference

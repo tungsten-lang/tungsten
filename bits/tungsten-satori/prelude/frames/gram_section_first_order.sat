@@ -1,0 +1,55 @@
+-- Each of the 2h² coordinates at t pays the local P(t)^241.
+import frames.sobolev_first_order_chain
+import cm.residue_row_count
+
+-> sgrid.rate (h : ℕ) (P : ℕ → ℝ) (j : ℕ) : ℝ := (P (j/(2*h^2)))^241
+
++ sgrid.rate.product (f h : ℕ) (P : ℕ → ℝ) :
+    real_prod (f*(2*h^2)) (sgrid.rate h P)=(real_prod f P)^(482*h^2)
+  have e := real_prod.rectangular f (2*h^2) (fun i j => (P i)^241)
+  have q : real_prod (f*(2*h^2)) (sgrid.rate h P)=real_prod f (fun t => ((P t)^241)^(2*h^2))
+    simp only [real_prod.const_eq_pow] at e;exact e
+  rw [q,real_prod.powers,real_prod.powers]
+  rw [←pow_mul.real];have len : 241*(2*h^2)=482*h^2 := by ring
+  rw [len]
+
++ sgrid.regular.top (f h b N m : ℕ) (P : ℕ → ℝ) (Z : ℕ → ℕ → ℕ → ℂ)
+    (reg : sgrid.regular f h P Z) (n : 0<N) (w : ℕ → ℝ) (nw : ∀ i<m, 0≤w i)
+    (V : ℕ → (ℕ → ℕ) → ℂ) (B : ℝ)
+    (q : sgrid.integral f h b N P Z (sgrid.norm m w V)≤B) :
+    sgrid.floor f h b Z*sgrid.cube N (f*(2*h^2)) (sgrid.norm m w V) (fun _ => 0)≤
+      (N:ℝ)^(f*(2*h^2))*((real_prod f P)^(16*h^2)*B)
+  have u := (cast_lt.real 0 N).mpr n;rw [cast_zero.real] at u
+  have p := real_prod.pos f P (by intro i hi;linarith [(reg i hi).1])
+  unfold sgrid.integral sgrid.average at q
+  have a := (div_le_iff.real _ _ _ (pow_pos.real (real_prod f P) (16*h^2) p)).mp q
+  have c := (div_le_iff.real _ _ _ (pow_pos.real (N:ℝ) (f*(2*h^2)) u)).mp a
+  have e : (N:ℝ)^(f*(2*h^2))*((real_prod f P)^(16*h^2)*B)=B*(real_prod f P)^(16*h^2)*(N:ℝ)^(f*(2*h^2)) := by ring
+  rw [e,←sgrid.cube.scale];apply le_trans.real _ _ _ _ c;apply sgrid.cube.le;intro x hx rest
+  apply mul_le_mul_of_nonneg_right.real _ _ _ _ (sgrid.norm.nn m w nw V x)
+  apply (sgrid.regular.floor f h b N P Z reg n).2;intro i hi
+  have v : x i<0+N := (hx i hi).2;omega
+
++ sgrid.regular.chain (f h b N m : ℕ) (P : ℕ → ℝ) (Z : ℕ → ℕ → ℕ → ℂ)
+    (reg : sgrid.regular f h P Z) (n : 0<N) (w : ℕ → ℝ) (nw : ∀ i<m, 0≤w i)
+    (V : ℕ → (ℕ → ℕ) → ℂ) (U : ℕ → (ℕ → (ℕ → ℕ) → ℂ) → Prop) (uv : U 0 V)
+    (step : sgrid.chain N (f*(2*h^2)) m w (sgrid.rate h P) U) (E : ℝ) (ne : 0≤E)
+    (schur : ∀ W, U (f*(2*h^2)) W → sgrid.integral f h b N P Z (sgrid.norm m w W)≤(real_prod f P)^(1500*h^2)*E) :
+    sgrid.floor f h b Z*sgrid.norm m w V (fun _ => 0)≤(real_prod f P)^(2000*h^2)*E
+  have p := real_prod.pos f P (by intro i hi;linarith [(reg i hi).1])
+  have ng : ∀ j<f*(2*h^2), 0≤sgrid.rate h P j
+    intro j hj;unfold sgrid.rate;apply pow_nonneg.real;linarith [(reg _ (cmat.block_range f (2*h^2) j hj).1).1]
+  have a := (sgrid.regular.floor f h b N P Z reg n).1
+  have nb := mul_nonneg.real _ _ (pow_nonneg.real (real_prod f P) (1500*h^2) (by linarith)) ne
+  have cost := mul_nonneg.real _ _ (pow_nonneg.real (real_prod f P) (16*h^2) (by linarith)) nb
+  have tr := sgrid.chain.trace N m n w (sgrid.rate h P) nw U _ (le_of_lt.real _ _ a) V uv (f*(2*h^2)) _ cost ng step (by intro W hw;exact sgrid.regular.top f h b N m P Z reg n w nw W _ (schur W hw))
+  rw [sgrid.rate.product] at tr
+  have q : (2:ℝ)^f≤real_prod f P
+    rw [←real_prod.const_eq_pow];apply real_prod.le_of_le
+    · intro i hi;linarith
+    intro i hi;exact (reg i hi).1
+  have c := pow_le_pow_left.real _ _ (2*h^2) (pow_nonneg.real 2 f (by linarith)) q
+  rw [←pow_mul.real] at c
+  have v := le_trans.real _ _ _ tr (mul_le_mul_of_nonneg_right.real _ _ _ c (mul_nonneg.real _ _ (pow_nonneg.real (real_prod f P) (482*h^2) (by linarith)) cost))
+  have eq : 2000*h^2=2*h^2+(482*h^2+(16*h^2+1500*h^2)) := by ring
+  rw [eq,pow_add.real,pow_add.real,pow_add.real];linarith

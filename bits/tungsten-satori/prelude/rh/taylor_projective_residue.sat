@@ -1,0 +1,32 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Additive readings factor through reduction modulo p on scalars.
+import rh.taylor_powered_difference
+
+-> vz.additive (J : TaylorModule σ) (A : CommRing σ) (f : σ → σ) : Prop :=
+  ∀ x y, f (J.add x y)=A.add (f x) (f y)
+
+-> vz.mod (A : CommRing σ) (p : ℕ) (x y : σ) : Prop :=
+  ∃ k, x=A.add y (A.mul (pz.prime A p) k)
+
++ vz.zero (J : TaylorModule σ) (A : CommRing σ) (f : σ → σ)
+    (m : zx.module J) (g : vz.additive J A f) : f J.zero=A.zero
+  have t := g J.zero J.zero
+  rw [m.1] at t
+  apply sz.cancel A (f J.zero)
+  rw [←t,A.add_comm _ A.zero,A.zero_add]
+
++ vz.scale (J : TaylorModule σ) (A : CommRing σ) (f : σ → σ)
+    (m : zx.module J) (g : vz.additive J A f) (n : ℕ) (x : σ) :
+    A.mul (pz.prime A n) (f x)=f (zx.times J n x)
+  unfold pz.prime zx.times
+  induction n with n ih
+  · rw [hz.start,nat_rec_zero,A.mul_comm,CommRing.mul_zero A,vz.zero J A f m g]
+  unfold vz.additive at g;rw [nat_rec_succ,succ_eq_add_one.nat,hz.next,CommRing.right_distrib A,A.one_mul,ih,g,A.add_comm]
+
++ vz.residue (B : AffineLine σ) (A : CommRing σ) (f : σ → σ)
+    (a : ez.algebra B) (g : vz.additive B.J A f) (p : ℕ) (h : hz.char B p)
+    (u v : σ) (eq : vz.mod A p u v) (x : σ) :
+    A.mul u (f x)=A.mul v (f x)
+  obtain ⟨k,e⟩ := eq
+  rw [e,CommRing.right_distrib A,A.mul_comm (pz.prime A p) k,A.mul_assoc k,
+    vz.scale B.J A f a.1 g,h x,vz.zero B.J A f a.1 g,CommRing.mul_zero A,A.add_comm,A.zero_add]

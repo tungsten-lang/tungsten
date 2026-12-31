@@ -1,0 +1,46 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A box may depend on the tolerance. The original draw,
+-- reduction map and digit point are fixed as it goes to zero.
+import rh.integer_one_digit_error
+
++ rd.vanish (p : ℕ) (d : ℝ)
+    (h : ∀ e : ℝ, 0<e → e≤1 → d≤4*(2*(3*(((p:ℝ)+2)*e))+e)) : d≤0
+  by_contra bad
+  set C := 4*(2*(3*((p:ℝ)+2))+1) with eq
+  have u : 0<C := by rw [eq];linarith [cast_nonneg.real p]
+  have pos : 0<d+C := by linarith
+  set e := d/(d+C) with q
+  have l : 0<e := by rw [q];exact div_pos.real _ _ (by linarith) pos
+  have a : e≤1 := by rw [q];apply (div_le_iff.real _ _ _ pos).mpr;linarith
+  have r : e*(d+C)=d := by rw [q];field_simp <;> linarith
+  rw [eq] at r
+  linarith [h e l a,mul_pos.real e d l (by linarith)]
+
++ rd.step (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β) (A : α → β)
+    (O : β → Prop) (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ)
+    (fr : rd.frame D Z p K A H J L) (st : rd.stages D Z p K A O H J L)
+    (r : ℕ) (lo : ℝ) (c b : ℕ → ℝ → ℝ) (pos : 0<lo)
+    (pc : rd.period p r c) (pb : rd.period p (r+1) b) (more : rd.more p lo c b)
+    (old : rd.read Z A p r c) : rd.read Z A p (r+1) b
+  intro V v
+  apply fr.2.2.2.1.2.2;apply rd.vanish p
+  intro e he small
+  obtain ⟨k,t,w,top,ht,coord,stage⟩ := st.2.2 r lo c b pos pc pb more V v e he small
+  have hp := fr.1
+  have y := bx.old V p k r (by omega) v.1 (by omega)
+  obtain ⟨pd,nd⟩ := rd.powers p k r top
+  have a : p^(r+1)=p*p^r := by rw [pow_succ.nat];ring
+  rw [a] at v ⊢
+  exact rd.cost D Z p K A O H J L fr st.1 st.2.1 V (bx.sample V (p^k)) (p^k) r lo t e w c b (by rfl) (pow_pos.nat p k (by omega)) pd nd pc pb v y old ht he small coord stage
+
++ rd.start (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β) (A : α → β)
+    (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ) (fr : rd.frame D Z p K A H J L)
+    (a : ℝ) : rd.read Z A p 0 (rd.strip p a 0 0)
+  intro V v
+  have hp := fr.1
+  have t := rd.length D Z p K A H J L fr V (p^0) (pow_pos.nat _ _ (by omega)) v
+  obtain ⟨_,fm,red,k,h,j,sc⟩ := fr
+  rw [rd.empty,sc.1 V v.1]
+  have z : (K.len (A D.zero))^2≤0 := by rw [red.2.2.1.1,bp.zero D fm.2.1];linarith
+  apply k.2.2;rw [k.1.2.2.1,(nf.origin K k (A D.zero) _ z).1,t]
+  unfold rd.mass;rw [pow_zero.nat,cast_one.real,log_one];linarith

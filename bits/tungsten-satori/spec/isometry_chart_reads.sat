@@ -1,4 +1,4 @@
-import modular.isometry_chart_reads
+import frames.isometry_chart_reads
 
 #axioms fgl.isometry.congr
 #axioms fgl.read.isometry

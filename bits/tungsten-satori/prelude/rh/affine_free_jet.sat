@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The next Taylor row can take any value even when
+-- all previous marks and earlier rows at this mark
+-- have already been constrained.
+import rh.affine_one_row_rank
+
+-> ez.Y (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (n j : ℕ) : σ → Prop :=
+  H n ((L n:ℝ)-(j:ℝ))
+
+-> ez.prefix (P : JetGeometry σ η) (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (n j k : ℕ) : η :=
+  ez.cut P n k (ez.Y H L n) (ez.keep P P.all H L n k) j
+
++ ez.prefix_mem (P : JetGeometry σ η) (e : ez.ambient P)
+    (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (n : ℕ) (a : ez.list P H L (n+1))
+    (j k : ℕ) (x : ℕ → σ) :
+    P.mem (ez.prefix P H L n j k) x ↔ P.mem (ez.keep P P.all H L n k) x ∧
+      ∀ i<j, ez.Y H L n i (ez.jet P.A n k x i)
+  have t : ez.list P H L n := by intro i l;exact a i (by omega)
+  have w := ez.previous P e P.all H L n t k
+  have u : ez.small P k (ez.keep P P.all H L n k)
+    intro y h;exact (e.2.1.1 k y).mp ((e.1.2.2.1 _ _).mp w y h)
+  have b : ∀ i, P.ok (ez.Y H L n i) := by intro i;unfold ez.Y;exact (a n (by omega)).2.2 _
+  exact ez.conditions P e.1 e.2.1 n k _ b _ u j x
+
++ ez.surject (P : JetGeometry σ η) (e : ez.ambient P) (b : ez.scalars P)
+    (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (n : ℕ) (a : ez.list P H L (n+1))
+    (j k : ℕ) (l : ez.N L n+j<k) (v : σ) :
+    ∃ x, P.mem (ez.prefix P H L n j k) x ∧ ez.jet P.A n k x j=v
+  obtain ⟨x,z,t,w⟩ := ez.prescribe_row P e.1.1 b L n j k l v
+  have g : ez.list P H L n := by intro i u;exact a i (by omega)
+  refine ⟨x,?_,w⟩
+  rw [ez.prefix_mem P e H L n a,ez.keep_mem P e _ _ _ _ _ _ g,e.2.1.1]
+  refine ⟨⟨z.1,?_⟩,?_⟩
+  · intro i m;exact ez.lower P.A i (H i) (g i m).1 _ (g i m).2.1 _ k x (z.2 i m)
+  intro i m;rw [t.2 i m];unfold ez.Y;exact (a n (by omega)).1.1 _

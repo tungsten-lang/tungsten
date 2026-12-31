@@ -1,0 +1,42 @@
+-- Use the negative sign on the moving head, so subtracting the
+-- translated comparison columns adds the desired grid increment.
+import frames.hua_shifted_witness
+import frames.hua_padded_columns
+import cm.graded_cayley
+
+-> hua.eichler (n b k p : ℕ) (H X S : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cuwa.eichler n b k (complex.neg complex.one) (complex.of_real (1/2)) H (hua.pad p X) S
+
++ hua.eichler.head (n b k p : ℕ) (room : b+k≤n) (le : p≤k) (H X S : ℕ → ℕ → ℂ) :
+    hua.head_step n b p H (hua.eichler n b k p H X S) X
+  intro i hi j hj
+  have zero : ∀ W, cmat.mul k (cuwa.flag_cols b cmat.id) W i j=complex.zero
+    intro W; unfold cmat.mul; apply csum.zero_of_all_zero; intro l hl
+    unfold cuwa.flag_cols cmat.id; rw [if_neg (by omega),complex.zero_mul]
+  have prod : cmat.mul k (cuwa.eichler.head b (hua.pad p X)) (cuwa.eichler.dual n b H) i j=
+      cmat.mul p X (fun r => H (b+r)) i j
+    have pad : ∀ l<k, p≤l → complex.mul (cuwa.eichler.head b (hua.pad p X) i l) (cuwa.eichler.dual n b H l j)=complex.zero
+      intro l hl ge; unfold cuwa.eichler.head hua.pad; rw [if_pos hi,if_neg (by omega),complex.zero_mul]
+    unfold cmat.mul; rw [csum.shorter p k _ le pad]
+    apply csum.congr; intro l hl
+    unfold cuwa.eichler.head hua.pad; rw [if_pos hi,if_pos hl,cuwa.eichler.dual.read n b H l j (by omega)]
+  unfold hua.eichler cuwa.eichler cuwa.eichler.step cmat.eichler.shift cuwa.madd cmat.scalar_multiple
+  rw [zero,prod]; ring
+
++ hua.eichler.properties (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k) (H X S : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H) (sig : cuwa.flag_signature n b k H)
+    (skew : ∀ i<k, ∀ j<k, cmat.adj S i j=complex.neg (S i j)) :
+    let A := hua.eichler n b k p H X S in
+    cmat.det n A≠complex.zero ∧ cmat.is_unitary n H A ∧ cmat.is_unitary b cmat.id A ∧
+      cuwa.fixes_frame n b k A ∧ hua.head_step n b p H A X
+  have trace : complex.conj (complex.of_real (1/2))=complex.sub complex.one (complex.of_real (1/2))
+    apply complex.ext <;> simp <;> norm_num
+  have h := hua.eichler.head n b k p (by omega) le H X S
+  refine ⟨?_,?_,?_,?_,h⟩
+  · unfold hua.eichler; apply cuwa.unipotent.det n (fun i => 2*cuwa.string_grade b k i)
+    exact cuwa.eichler.support n b k len _ _ _ _ _ sig _ (by intro i hi; rfl)
+  · unfold hua.eichler; exact cuwa.eichler.unitary n b k len _ _ (by ring) trace H _ S herm sig skew
+  · apply unitary.representative b cmat.id _ cmat.id _ (unitary.id_mem b cmat.id)
+    intro i hi j hj; unfold hua.eichler
+    exact cuwa.eichler.outside n b k len _ _ H _ S sig i j (by omega) (by omega) (by intro a c; exfalso; omega) (by intro q; omega)
+  unfold hua.eichler; exact cuwa.eichler.fixed n b k len _ _ H _ S sig

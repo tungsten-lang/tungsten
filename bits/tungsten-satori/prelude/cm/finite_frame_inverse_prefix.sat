@@ -1,0 +1,40 @@
+-- Apply the orthogonality estimate to the first m columns of the
+-- inverse of a rational map, in a chosen ambient basis.
+import cm.finite_frame_orthogonal_bound
+
+-> fher.inverse_prefix (n : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (L : ℕ → ℕ → ℂ) :
+    (ℂ → ℝ) → ℕ → ℕ → ℂ := frame_ring.prod n X (fun _ => cmat.inv n L)
+
++ fher.inverse_prefix.frame (E : ℂ → Prop) (r n m : ℕ) (nf : cnf E r) (le : m≤n)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (L : ℕ → ℕ → ℂ) (a : fher.frame E n n X)
+    (l : cmat.gl_over E n L) : fher.frame E n m (fher.inverse_prefix n X L)
+  have inv := cmat.field_inverse.of_det E nf.1 n L l.1 l.2
+  have fix : fher.frame E n m (fun _ => cmat.inv n L)
+    apply fher.frame.fixed E r n m nf _ L
+    · intro i hi j hj; exact inv.inverse_entries i hi j (by omega)
+    · intro i hi j hj; exact l.1 i (by omega) j hj
+    intro i hi j hj; exact inv.right i (by omega) j (by omega)
+  exact fher.frame.rect_mul E r n n m nf X _ a fix
+
++ fher.inverse_prefix.bound (N0 d s n m k : ℕ) (par : cm_params N0 d) (size : n=m+k)
+    (X T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (H F L : ℕ → ℕ → ℂ)
+    (x : fher.frame (cm_field d (cm_N1 N0 s)) n n X)
+    (a : fher.frame (cm_field d (cm_N1 N0 s)) n n T)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (T w) (X w)) cmat.id)
+    (int : ∀ w, cfin_place w → cmat.is_val_int w n (cuwa.gram n H (T w) (T (cm_conj_place w))))
+    (l : cmat.gl_over (cm_field d (cm_N1 N0 s)) n L)
+    (rows : ∀ i<k, ∀ j<n, L (m+i) j=cmat.mul n (cmat.adj F) H i j)
+    (u v : ℝ) (pair : fher.lattice_volume (cm_field d (cm_N1 N0 s)) n k (fun w => cmat.mul n (X w) F) u)
+    (idx : clmn.frame_index (cm_field d (cm_N1 N0 s)) n T v) :
+    let N := cm_N1 N0 s in ∃ t, fher.lattice_volume (cm_field d N) n m (fher.inverse_prefix n X L) t ∧
+      t≤u*(ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) (cmat.det n L)*v)
+  have ok := ctf.field_ok_of_params N0 d s par
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have fr := fher.inverse_prefix.frame _ _ n m nf (by omega) X L x l
+  obtain ⟨t,lat⟩ := fher.lattice_volume.exists d _ n m ok (frame_ring.cm N0 d s par) _ fr
+  have iv := cmat.field_inverse.of_det _ nf.1 n L l.1 l.2
+  have read : ∀ w, cfin_place w → ∀ i<n, ∀ j<m,
+      cmat.mul n (cmat.mul n L (T w)) (fher.inverse_prefix n X L w) i j=cmat.id i j
+    intro w fw i hi j hj
+    exact cmat.reverse_inverse_product n (X w) (cmat.inv n L) (T w) L (inv w fw) iv.right i hi j (by omega)
+  exact ⟨t,lat,fher.lattice_volume.orthogonal_le N0 d s n m k par size X T _ H F L a inv int l rows read t u v lat pair idx⟩

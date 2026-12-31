@@ -1,0 +1,45 @@
+-- Uniform control at the endpoints implies tightness in the
+-- rational label, provided bounded pairs meet only finitely many labels.
+import frames.paired_sample_partition
+
++ amp.pair_slices.tolerance (R B ε : ℝ) (ep : 0<ε) :
+    ∃ δ : ℝ, 0<δ ∧ δ*B+R*δ≤ε
+  set z := 1+|B+R| with hz
+  have p : 0<z := by rw [hz]; linarith [abs_nonneg.real (B+R)]
+  have vp := div_pos.real _ _ ep p
+  refine ⟨ε/z,vp,?_⟩
+  have le : B+R≤z := by rw [hz]; linarith [le_abs_self.real (B+R)]
+  have a := mul_le_mul_of_nonneg_left.real _ _ _ le (le_of_lt.real _ _ vp)
+  have e : ε/z*z=ε := by field_simp
+  rw [e] at a
+  have eq : ε/z*B+R*(ε/z)=ε/z*(B+R) := by ring
+  rw [eq]; exact a
+
++ amp.pair_slices.tight (P : α → Prop) (pull : α → β → β) (C : β → Prop) (f g : β → ℂ) (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ)
+    (D : ℕ → β → Prop) (R B : ℝ) (nn : 0≤B)
+    (src : ∀ t, (∑ j<k t, complex.abs (q t j)*complex.abs (f (Y t j)))≤R)
+    (dst : ∀ u, cfam_abs (fun a => P a ∧ C (pull a u)) (fun a => g (pull a u)) B)
+    (left : ∀ ε : ℝ, 0<ε → ∃ r, ∀ t, (∑ j<k t, complex.abs (q t j)*complex.abs (amp.outside (D r) f (Y t j)))≤ε)
+    (right : ∀ ε : ℝ, 0<ε → ∃ r, ∀ u, cfam_abs (fun a => P a ∧ C (pull a u)) (fun a => amp.outside (D r) g (pull a u)) ε)
+    (finite : ∀ l r, ∀ Z : ℕ → α → ℂ, (∀ a, P a → ∀ t, Z t a≠complex.zero → ∃ u, D l u ∧ D r (pull a u)) → cfam_abs.tight P Z) :
+    cfam_abs.tight P (amp.pair_slices pull C f g k Y q (fun u v => True))
+  apply cfam_abs.tight.approx
+  intro ε ep
+  obtain ⟨δ,p,small⟩ := amp.pair_slices.tolerance R B ε ep
+  obtain ⟨l,h⟩ := left δ p
+  obtain ⟨r,b⟩ := right δ p
+  set V := amp.pair_slices pull C f g k Y q with hv
+  refine ⟨V (fun u v => D l u ∧ D r v),(fun t a => complex.add (V (fun u v => ¬D l u) t a) (V (fun u v => D l u ∧ ¬D r v) t a)),?_,?_,?_⟩
+  · apply finite l r; intro a ha t live
+    rw [hv] at live
+    exact amp.pair_slices.live pull C f g k Y q (D l) (D r) t a live
+  · intro t; rw [hv]
+    have e : ∀ u v, ¬D l u → f u=amp.outside (D l) f u ∧ g v=g v
+      intro u v d; unfold amp.outside; rw [if_neg d]; constructor <;> rfl
+    have d : ∀ u v, D l u ∧ ¬D r v → f u=f u ∧ g v=amp.outside (D r) g v
+      intro u v a; unfold amp.outside; rw [if_neg a.2]; constructor <;> rfl
+    have x := amp.pair_slices.bound P pull C f g k Y q (fun u v => ¬D l u) (amp.outside (D l) f) g e δ B nn h dst t
+    have y := amp.pair_slices.bound P pull C f g k Y q (fun u v => D l u ∧ ¬D r v) f (amp.outside (D r) g) d R δ (le_of_lt.real _ _ p) src b t
+    exact cfam_abs.mono_bound _ _ _ _ small (cfam_abs.add _ _ _ _ _ x y)
+  intro t a; rw [hv]
+  exact amp.pair_slices.split pull C f g k Y q (D l) (D r) t a

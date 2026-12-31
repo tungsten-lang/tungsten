@@ -1,4 +1,4 @@
-import modular.bessel_right_convolution
+import frames.bessel_right_convolution
 
 #axioms ltest.convolution
 #axioms bframe.right_conv.graph

@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Additivity of each integral under the admissible weight
+-- operations. Verification uses actual integral certificates.
+import rh.gaussian_sheet_integral
+
++ lm.sheet.add (p k : ℕ) (hp : 1<p) (w a b : ℕ → ℝ → ℝ)
+    (hw : pw.good w) (ha : pw.good a) (hb : pw.good b) :
+    lm.sheet p k w (sx.add a b)=lm.sheet p k w a+lm.sheet p k w b
+  have h := darboux.add _ _ _ _ _ _ (lm.integral p k hp w a hw ha) (lm.integral p k hp w b hw hb)
+  have e : (fun u => lm.term p k w a u+lm.term p k w b u)=lm.term p k w (sx.add a b)
+    funext u;unfold lm.term sx.add;ring
+  rw [e] at h;have t := darboux.integral_agrees;unfold darboux.agrees at t;exact t _ _ _ _ h
+
++ lm.both.add (p : ℕ) (hp : 1<p) (w a b : ℕ → ℝ → ℝ)
+    (hw : pw.good w) (ha : pw.good a) (hb : pw.good b) :
+    lm.both p w (sx.add a b)=lm.both p w a+lm.both p w b
+  unfold lm.both;rw [lm.sheet.add p 0 hp w a b hw ha hb,lm.sheet.add p 1 hp w a b hw ha hb];ring
+
++ lm.both.zero (p : ℕ) (hp : 1<p) (w : ℕ → ℝ → ℝ) : lm.both p w sx.nil=0
+  apply lm.disjoint p hp w sx.nil 0;intro k x n;unfold sx.nil;ring
+
++ lm.sheet.unit (p k : ℕ) (hp : 1<p) : lm.sheet p k pw.one pw.one=log (p:ℝ)
+  have h := lm.one p hp
+  have m : darboux.has_integral (fun u => 1/u) 1 (p:ℝ) (log (p:ℝ)-log 1)
+    apply darboux.fundamental log _ 1 (p:ℝ) (by linarith)
+    · intro u l r;exact continuous_at.inv_pos u (by linarith)
+    intro u l r
+    exact has_deriv_within.log (fun y => 1≤y ∧ y≤(p:ℝ)) u (by linarith) (by intro z hz;linarith [hz.1])
+  have e : lm.term p k pw.one pw.one=(fun u => 1/u) := by funext u;unfold lm.term pw.one;ring
+  have z : log (p:ℝ)-log 1=log (p:ℝ) := by rw [log_one];ring
+  rw [z] at m;unfold lm.sheet;rw [e]
+  have t := darboux.integral_agrees;unfold darboux.agrees at t;exact t _ _ _ _ m
+
++ lm.both.unit (p : ℕ) (hp : 1<p) : lm.both p pw.one pw.one=2*log (p:ℝ)
+  unfold lm.both;rw [lm.sheet.unit p 0 hp,lm.sheet.unit p 1 hp];ring

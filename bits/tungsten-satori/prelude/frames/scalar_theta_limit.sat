@@ -1,0 +1,33 @@
+-- Removing a scalar from the last Schur coordinate and its translated Gaussian sum.
+import frames.scalar_schur_theta
+
++ clim.scale (c : ℂ) (a : ℕ → ℂ) : clim (fun k => complex.mul c (a k))=complex.mul c (clim a)
+  by_cases zero : c=complex.zero
+  · rw [zero]; simp only [complex.zero_mul]; exact clim.eq_of_tends_to _ _ (ctends_to.const complex.zero)
+  · by_cases conv : ∃ L : ℂ, ctends_to a L
+    · obtain ⟨L,limit⟩ := conv; rw [clim.eq_of_tends_to a L limit]; exact clim.eq_of_tends_to _ _ (ctends_to.const_mul c a L limit)
+    · have no : ¬∃ L : ℂ, ctends_to (fun k => complex.mul c (a k)) L
+        intro scaled; obtain ⟨L,lim⟩ := scaled
+        have restore : (fun k => complex.mul (complex.inv c) (complex.mul c (a k)))=a := by funext k; rw [←complex.mul_assoc,complex.inv_mul_cancel c zero,complex.one_mul]
+        have back := ctends_to.const_mul (complex.inv c) (fun k => complex.mul c (a k)) L lim; rw [restore] at back
+        exact conv ⟨complex.mul (complex.inv c) L,back⟩
+      unfold clim; rw [if_neg no,if_neg conv,complex.mul_zero]
+
+#axioms clim.scale
+
+-> DividedThetaSeries.unit_small_section (H : DividedThetaSeries) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock)
+    (d N : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  let T := H.minus in let weight := V.section_weight Q d N B.small B.columns H.Y (V.small_datum Q B) g in
+  clim (fun l => csum (T.cut l) (fun k => complex.mul (weight k) (T.gaussian_weight k)))
+
++ DividedThetaSeries.scalar_small_unit (H : DividedThetaSeries) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock)
+    (d N : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    H.scalar_small_section V Q B d N g=complex.mul (H.w 0) (H.unit_small_section V Q B d N g)
+  set T := H.minus with hT; set wt := V.section_weight Q d N B.small B.columns H.Y (V.small_datum Q B) g with hwt
+  set shell := fun l => csum (T.cut l) (fun k => complex.mul (wt k) (T.gaussian_weight k)) with hs
+  have f : (fun l => csum (T.cut l) (fun k => complex.mul (wt k) (complex.mul (T.gaussian_weight k) (H.w 0))))=(fun l => complex.mul (H.w 0) (shell l))
+    funext l; rw [hs,←csum.scale_left]; apply csum.congr; intro k hk; ring
+  unfold DividedThetaSeries.scalar_small_section DividedThetaSeries.unit_small_section
+  rw [←hT,←hwt,←hs,f,clim.scale]
+
+#axioms DividedThetaSeries.scalar_small_unit

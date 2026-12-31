@@ -1,4 +1,4 @@
-import modular.graded_count_exponents
+import frames.graded_count_exponents
 
 #axioms cuwa.count_rank
 #axioms cuwa.count_exp.bound

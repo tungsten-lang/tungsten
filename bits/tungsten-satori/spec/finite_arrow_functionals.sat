@@ -1,4 +1,4 @@
-import modular.finite_arrow_functionals
+import frames.finite_arrow_functionals
 
 #axioms chwp.pt.product
 #axioms chwp.arrows.product

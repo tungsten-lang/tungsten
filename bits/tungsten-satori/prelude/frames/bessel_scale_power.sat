@@ -1,0 +1,35 @@
+-- Size of a scaled monomial, including the reciprocal.
+import cm.bessel_string_scales
+import cm.cm_weil_data
+import algebra.valuation_torsion
+import analysis.modular_reduction
+import analysis.zeta_euler_poussin
+import analysis.mellin_zeta_strip
+
++ bframe.scale.product (x : ℂ) (a : ℕ) (b : ℝ) (v : ℂ) (e f : ℕ)
+    (hb : 1≤b) (hx : complex.abs x≤b^e) (hv : complex.abs v≤b^f) :
+    complex.abs (complex.mul (cpow_nat x a) v)≤b^(e*a+f)
+  rw [complex.abs_mul,complex.abs_cpow_nat,pow_add.real,pow_mul.real]
+  exact mul_le_mul.real _ _ _ _ (pow_le_pow_left.real _ _ a (complex.abs_nonneg x) hx) hv (complex.abs_nonneg v) (pow_nonneg.real _ _ (by have t := one_le_pow.real b e hb;linarith))
+
++ bframe.scale.power (k : ℕ) (N : ℝ) (p : ℂ) (b : ℝ) (e f g : ℕ)
+    (hb : 1≤b) (lo : 1≤N) (hi : N≤b^f) (nz : p≠complex.zero)
+    (hp : complex.abs p≤b^e) (hm : complex.abs (complex.inv p)≤b^e)
+    (room : e*(k+1)+f≤g) (j : ℕ) :
+    complex.abs (bframe.scale k N p j)≤b^g ∧ complex.abs (complex.inv (bframe.scale k N p j))≤b^g
+  unfold bframe.scale
+  by_cases z : j=0
+  · rw [if_pos z,complex.inv_one,cwd.abs_one]
+    exact ⟨one_le_pow.real b g hb,one_le_pow.real b g hb⟩
+  have sq := sqrt_spec N (by linarith)
+  have a : 1≤sqrt N := by nlinarith
+  have n := bframe.positive (sqrt N) (by linarith)
+  have x : complex.abs (complex.of_real (sqrt N))=sqrt N := complex.abs_of_real_nonneg _ (by linarith)
+  have y : complex.abs (complex.of_real (sqrt N))≤b^f := by rw [x];nlinarith
+  have u := cwd.abs_inv _ n;rw [x] at u
+  have w : complex.abs (complex.inv (complex.of_real (sqrt N)))≤b^f
+    nlinarith [complex.abs_nonneg (complex.inv (complex.of_real (sqrt N)))]
+  have le : e*(k+1-j)+f≤g := by have t := mul_le_mul_left.nat e (k+1-j) (k+1) (by omega);omega
+  have price := pow_le_pow_right.real b _ _ hb le
+  rw [if_neg z,complex.inv_mul _ _ (hmat.cpow_nat_ne_zero p nz (k+1-j)) n,mdr.inv_pow p nz (k+1-j)]
+  exact ⟨le_trans.real _ _ _ (bframe.scale.product p (k+1-j) b _ e f hb hp y) price,le_trans.real _ _ _ (bframe.scale.product (complex.inv p) (k+1-j) b _ e f hb hm w) price⟩

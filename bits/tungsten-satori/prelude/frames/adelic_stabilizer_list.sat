@@ -1,0 +1,26 @@
+-- A rational class stabilizer, together with its rank, cardinality and local level witnesses.
+import cm.chosen_row_stabilizer
+
+structure AdelicStabilizerList :=
+  (rank : ℕ)
+  (size : ℕ)
+  (element : ℕ → Mat rank rank)
+  (local : ℕ → (ℂ → ℝ) → Mat rank rank)
+
+prop_structure AdelicStabilizerList.at_class (A : AdelicStabilizerList) (E : ℂ → Prop) (n : ℕ) (h : (ℂ → ℝ) → Mat n n) (level : ((ℂ → ℝ) → Mat n n) → Prop) :=
+  dimension : A.rank=n
+  positive : 0<A.size
+  elements : cmat.stabilizer_list n A.size (cm_adelic.class_stabilizer E n h level) A.element
+  witnesses : ∀ i<A.size, level (A.local i) ∧ ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n (A.element i) (h w)) (cmat.mul n (h w) (A.local i w))
+
+-> cm_adelic.stabilizer_elements (E : ℂ → Prop) (n : ℕ) (h : (ℂ → ℝ) → Mat n n) (level : ((ℂ → ℝ) → Mat n n) → Prop) : AdelicStabilizerList :=
+  choice (fun A : AdelicStabilizerList => A.at_class E n h level)
+
++ cm_adelic.stabilizer_elements_spec (E : ℂ → Prop) (n : ℕ) (h : (ℂ → ℝ) → Mat n n) (level : ((ℂ → ℝ) → Mat n n) → Prop)
+    (m : ℕ) (R : ℕ → Mat n n) (J : ℕ → (ℂ → ℝ) → Mat n n) (pos : 0<m) (complete : cmat.stabilizer_list n m (cm_adelic.class_stabilizer E n h level) R)
+    (witness : ∀ i<m, level (J i) ∧ ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n (R i) (h w)) (cmat.mul n (h w) (J i w))) :
+    (cm_adelic.stabilizer_elements E n h level).at_class E n h level
+  unfold cm_adelic.stabilizer_elements; apply choice.spec (fun A : AdelicStabilizerList => A.at_class E n h level)
+  use AdelicStabilizerList.mk n m R J; exact ⟨rfl,pos,complete,witness⟩
+
+#axioms cm_adelic.stabilizer_elements_spec

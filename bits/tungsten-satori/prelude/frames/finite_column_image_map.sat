@@ -1,0 +1,44 @@
+-- Pass to a linear reading. The reading itself need not
+-- be integral if it maps the generators to the target lattice.
+import frames.finite_column_readings
+import frames.finite_column_adjoin
+
++ frame_ring.image_bound.map (E : ℂ → Prop) (n p k h : ℕ)
+    (K X L Y T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : ℝ)
+    (a : frame_ring.image_bound E n k h K X x)
+    (gen : ∀ w, cfin_place w → ∀ i<p, ∀ j<k, cmat.mul n (T w) (K w) i j=L w i j)
+    (read : ∀ w, cfin_place w → ∀ i<p, ∀ j<h, cmat.mul n (T w) (X w) i j=Y w i j) :
+    frame_ring.image_bound E p k h L Y x
+  obtain ⟨B,v,b,mb,idx,le,D,md,hit⟩ := a
+  refine ⟨B,v,b,mb,idx,le,D,md,?_⟩
+  intro w fw i hi j hj
+  have zero : ∀ z, complex.sub z complex.zero=z := by intro z; ring
+  unfold frame_ring.zero frame_ring.prod
+  rw [zero,←cmat.mul_congr_left k _ _ (D w) i j (gen w fw i hi),←cmat.mul_congr_left h _ _ (B w) i j (read w fw i hi)]
+  rw [cmat.mul_rect_assoc,cmat.mul_rect_assoc n h]
+  apply cmat.mul_congr_right; intro t ht
+  have eq := hit w fw t ht j hj; unfold frame_ring.zero frame_ring.prod at eq
+  rw [zero] at eq; exact eq
+
++ frame_ring.image_bound.cancel (E : ℂ → Prop) (n k h : ℕ)
+    (J K X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (j : fher.frame E n n J) (x : ℝ)
+    (a : frame_ring.image_bound E n k h (frame_ring.prod n J K) (frame_ring.prod n J X) x) :
+    frame_ring.image_bound E n k h K X x
+  obtain ⟨T,t,left⟩ := j.section
+  have back : ∀ w, ∀ i<n, ∀ l M, cmat.mul n (T w) (cmat.mul n (J w) M) i l=M i l
+    intro w i hi l M; rw [←cmat.mul_assoc,cmat.mul_congr_left n _ cmat.id M i l (left w i hi),cmat.mul_id_left n M i l hi]
+  apply frame_ring.image_bound.map E n n k h _ _ K X T x a
+  · intro w fw i hi l hl; exact back w i hi l (K w)
+  intro w fw i hi l hl; exact back w i hi l (X w)
+
++ frame_ring.image_bound.tail (E : ℂ → Prop) (p k h : ℕ)
+    (K X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : ℝ)
+    (a : frame_ring.image_bound E p (k+k) h (frame_ring.adjoin k frame_ring.zero K) X x) :
+    frame_ring.image_bound E p k h K X x
+  obtain ⟨B,v,b,mb,idx,le,D,md,hit⟩ := a
+  refine ⟨B,v,b,mb,idx,le,fun w i j => D w (k+i) j,?_,?_⟩
+  · intro i hi j hj; exact md (k+i) (by omega) j hj
+  intro w fw i hi j hj
+  have z : cmat.mul k (frame_ring.zero w) (D w) i j=complex.zero
+    unfold cmat.mul frame_ring.zero; apply csum.zero_of_all_zero; intro t ht; rw [complex.zero_mul]
+  rw [←hit w fw i hi j hj,frame_ring.adjoin.mul,z,complex.zero_add]

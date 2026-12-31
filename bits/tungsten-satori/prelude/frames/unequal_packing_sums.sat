@@ -1,0 +1,52 @@
+-- Compare positive superlevel counts on different finite windows.
+import cm.weighted_packing_transport
+
++ tail_order.pad (n m : ℕ) (f : ℕ → ℝ) (g : ℕ → ℝ)
+    (low : ∀ i<n, g i=f i) (high : ∀ i<m, g (n+i)=0) :
+    (∑ i<n+m, g i)=∑ i<n, f i
+  have e : (∑ i<n, g i)=∑ i<n, f i := by apply sum_congr.real;exact low
+  have z : (∑ i<m, g (n+i))=∑ i<m, (0:ℝ) := by apply sum_congr.real;exact high
+  rw [sum_below.split.real,e,z,sum_below.zero.real];ring
+
++ tail_order.pad_count (n m : ℕ) (f : ℕ → ℝ) (t : ℝ) (ht : 0≤t) :
+    tail_order.count (n+m) (fun i => if i<n then f i else 0) t=tail_order.count n f t
+  unfold tail_order.count
+  apply tail_order.pad n m
+  · intro i hi;rw [if_pos hi]
+  intro i hi;have h : ¬n+i<n := by omega
+  have k : ¬t<0 := by linarith
+  rw [if_neg h,if_neg k]
+
++ tail_order.unequal (n m : ℕ) (f g : ℕ → ℝ) (nn : ∀ i<m, 0≤g i)
+    (tails : ∀ t : ℝ, 0≤t → tail_order.count n f t≤tail_order.count m g t) :
+    (∑ i<n, f i)≤∑ i<m, g i
+  have a : ∀ p q, ∀ h : ℕ → ℝ, (∑ i<p+q, (if i<p then h i else 0))=∑ i<p, h i
+    intro p q h;apply tail_order.pad p q
+    · intro i hi;rw [if_pos hi]
+    intro i hi;have lt : ¬p+i<p := by omega
+    rw [if_neg lt]
+  rw [←a n m f,←a m n g,add_comm.nat m n]
+  apply tail_order.sum;intro t
+  by_cases ht : 0≤t
+  · rw [tail_order.pad_count n m f t ht,add_comm.nat n m,tail_order.pad_count m n g t ht]
+    exact tails t ht
+  have all : ∀ i<n+m, t<(if i<m then g i else 0)
+    intro i hi;by_cases h : i<m
+    · rw [if_pos h];linarith [nn i h]
+    rw [if_neg h];linarith
+  rw [tail_order.full _ _ _ all];apply tail_order.upper
+
++ packing.top.between (C D : α → Prop) (E : α → α → Prop) (n m : ℕ) (F G : ℕ → α)
+    (sym : ∀ x y, D x → D y → E x y → E y x)
+    (h : packing.list C E n F) (l : packing.list D E m G) (top : packing.top D E m)
+    (T : α → α) (reflect : ∀ x y, C x → C y → E (T x) (T y) → E x y)
+    (u v : α → ℝ) (nn : ∀ x, D x → 0≤v x)
+    (inside : ∀ x, C x → 0<u x → D (T x))
+    (near : ∀ x y, C x → D y → 0<u x → E (T x) y → u x≤v y) :
+    (∑ i<n, u (F i))≤∑ j<m, v (G j)
+  apply tail_order.unequal n m (fun i => u (F i)) (fun j => v (G j)) (by intro j hj;exact nn _ (l.1 j hj))
+  intro t ht
+  apply packing.count.compare D E sym m G l top n F (fun x => t<u x) (fun y => t<v y) T
+  · intro i hi a; exact inside _ (h.1 i hi) (by linarith)
+  · intro i hi j hj a b e; exact h.2 i hi j hj (reflect _ _ (h.1 i hi) (h.1 j hj) e)
+  intro i hi j hj a e; linarith [near _ _ (h.1 i hi) (l.1 j hj) (by linarith) e]

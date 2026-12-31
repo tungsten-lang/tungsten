@@ -1,4 +1,4 @@
-import modular.graded_link_domain
+import cm.graded_link_domain
 
 #axioms cuwa.dual.head_zero
 #axioms cuwa.dual.center_zero

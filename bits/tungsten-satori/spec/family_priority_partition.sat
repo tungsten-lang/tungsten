@@ -1,4 +1,4 @@
-import modular.family_priority_partition
+import frames.family_priority_partition
 
 #axioms cfam_class.priority.mem
 #axioms cfam_class.priority.same

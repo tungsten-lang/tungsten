@@ -1,4 +1,4 @@
-import modular.orbit_digit_induction
+import rh.orbit_digit_induction
 
 #axioms oc.peel
 #axioms oc.induct

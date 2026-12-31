@@ -1,4 +1,4 @@
-import modular.dual_flag_columns
+import frames.dual_flag_columns
 
 #axioms cuwa.frame_dual_columns.metric
 #axioms cuwa.frame_functionals.read

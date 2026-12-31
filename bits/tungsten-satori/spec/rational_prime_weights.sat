@@ -1,4 +1,4 @@
-import modular.rational_prime_weights
+import rh.rational_prime_weights
 
 #axioms ladder.weight.bounds
 #axioms ladder.weight.total

@@ -1,4 +1,4 @@
-import modular.matrix_radius_solution
+import frames.matrix_radius_solution
 
 #axioms cmat.radius.solve
 #axioms cmat.radius.from_inverse

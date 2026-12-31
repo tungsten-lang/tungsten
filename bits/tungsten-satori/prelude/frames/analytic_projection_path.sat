@@ -1,0 +1,79 @@
+-- Continue the weighted projection and the ordinary coefficient
+-- along the same unitary deformation.
+import frames.analytic_polar_mean
+import frames.polar_unitary_deformation
+import frames.bessel_compact_projection
+
++ ktype.germ.scale (f : ℝ → ℂ) (a : ℝ) (c : ℂ) (h : ktype.germ f a) :
+    ktype.germ (fun t => complex.mul c (f t)) a
+  obtain ⟨F,e,r,v,g⟩ := h
+  refine ⟨fun z => complex.mul c (F z),is_canalytic_at.const_mul c F _ e,r,v,?_⟩
+  intro t p q d;rw [g t p q d]
+
++ ktype.point (C : α → Prop) (x : α) (h : C x) : uhaar.test C (fun f => f x) 1
+  refine ⟨by linarith,?_,?_,?_⟩
+  · intro f g;rfl
+  · intro z f;rfl
+  intro f δ p u;rw [mul_one.real];exact u x h
+
+prop_structure ktype.path (n : ℕ) (s : ℕ → ℝ) (Y : ℂ → Mat n n) :=
+  unit : ∀ a : ℝ, 0≤a → a≤1 → cmat.is_indef_unitary n s (Y (complex.of_real a))
+  regular : ∀ a : ℝ, 0≤a → a≤1 → ∃ r : ℝ, 0<r ∧ ∀ z, complex.abs (complex.sub z (complex.of_real a))<r → ktype.an n Y z
+
++ ktype.path.ordinary (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (Y : ℂ → Mat n n)
+    (hs : cmat.is_sign_vec n s) (st : dsnear.stationary n s l) (h : ktype.path n s Y)
+    (a : ℝ) (lo : 0≤a) (hi : a≤1) :
+    ktype.germ (fun t => dsnear.psi n s l (Y (complex.of_real t))) a
+  have adj : cmat.adj cmat.id=cmat.id := by funext i;funext j;exact cmat.adj_id i j
+  have v : cmat.in_max_compact n s cmat.id
+    refine ⟨unitary.id_mem n (cmat.diag_real s),unitary.id_mem n cmat.id,?_⟩
+    rw [adj];exact unitary.id_mem n cmat.id
+  obtain ⟨R,p,an⟩ := h.regular a lo hi
+  have j := ktype.point (cmat.in_max_compact n s) cmat.id v
+  have q : ktype.joint n s (fun _ => Y) (complex.of_real a)
+    intro K A Z k b t u
+    have w := an (complex.of_real a) (by rw [complex.sub_self,complex.abs_zero];exact p)
+    exact ktype.an.tends n Y _ w Z u
+  have start := ktype.psi.germ n s l (fun f => f cmat.id) (fun _ => Y) hs st j
+  exact start (fun k b => h.unit) a lo hi q R p (fun k b => an)
+
++ ktype.path.project (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (X : Mat n n) (Y : ℂ → Mat n n)
+    (dim : 1≤n) (hs : cmat.is_sign_vec n s) (st : dsnear.stationary n s l)
+    (x : cmat.is_indef_unitary n s X) (h : ktype.path n s Y)
+    (a : ℝ) (lo : 0≤a) (hi : a≤1) :
+    ktype.germ (fun t => ktype.project n s l (fun k => dsnear.psi n s l (cmat.mul n X (cmat.mul n k (Y (complex.of_real t)))))) a
+  set F := fun k z => cmat.mul n X (cmat.mul n k (Y z)) with hf
+  have mem : ∀ k, cmat.in_max_compact n s k → ∀ t : ℝ, 0≤t → t≤1 → cmat.is_indef_unitary n s (F k (complex.of_real t))
+    intro k b t p q;rw [hf]
+    exact ktype.mul n s X _ x (ktype.mul n s k _ b.1 (h.unit t p q))
+  obtain ⟨R,p,an⟩ := h.regular a lo hi
+  have q : ktype.joint n s F (complex.of_real a)
+    rw [hf];intro K A Z k b t u
+    have w := an (complex.of_real a) (by rw [complex.sub_self,complex.abs_zero];exact p)
+    have e := ktype.an.tends n Y _ w Z u
+    exact cmat.tends.mul n _ _ _ _ (cmat.tends.const n X) (cmat.tends.mul n _ _ _ _ t e)
+  have b : ∀ k, cmat.in_max_compact n s k → ∀ z, complex.abs (complex.sub z (complex.of_real a))<R → ktype.an n (F k) z
+    rw [hf];intro k v z e
+    exact ktype.an.mul n _ _ z (ktype.an.fixed n X z) (ktype.an.mul n _ _ z (ktype.an.fixed n k z) (an z e))
+  have v := ktype.psi.germ n s l (ktype.project n s l) F hs st (ktype.project.test n s l dim) mem a lo hi q R p b
+  rw [hf] at v;exact v
+
++ ktype.path.continue (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (X : Mat n n) (Y : ℂ → Mat n n)
+    (dim : 1≤n) (hs : cmat.is_sign_vec n s) (st : dsnear.stationary n s l)
+    (x : cmat.is_indef_unitary n s X) (h : ktype.path n s Y)
+    (start : ∃ δ : ℝ, 0<δ ∧ ∀ t : ℝ, 0≤t → t≤1 → t<δ → ktype.equation n s l X (Y (complex.of_real t))) :
+    ktype.equation n s l X (Y (complex.of_real 1))
+  unfold ktype.equation at start ⊢
+  set f := fun t => ktype.project n s l (fun k => dsnear.psi n s l (cmat.mul n X (cmat.mul n k (Y (complex.of_real t))))) with hf
+  set g := fun t => complex.mul (complex.of_real (dsnear.compact.norm n s l)) (complex.mul (dsnear.psi n s l X) (dsnear.psi n s l (Y (complex.of_real t)))) with hg
+  have c : ∀ a : ℝ, 0≤a → a≤1 → ktype.germ (fun t => complex.sub (f t) (g t)) a
+    intro a lo hi;apply ktype.germ.sub
+    · rw [hf];exact ktype.path.project n s l X Y a dim hs st x h lo hi
+    rw [hg];apply ktype.germ.scale;apply ktype.germ.scale
+    exact ktype.path.ordinary n s l Y a hs st h lo hi
+  have v : ∃ δ : ℝ, 0<δ ∧ ∀ t : ℝ, 0≤t → t≤1 → t<δ → complex.sub (f t) (g t)=complex.zero
+    obtain ⟨δ,p,b⟩ := start;refine ⟨δ,p,?_⟩
+    intro t i j k;rw [hf,hg,b t i j k,complex.sub_self]
+  have e := ktype.continue _ c v
+  rw [hf,hg] at e
+  exact cfs.eq_of_sub_eq_zero _ _ e

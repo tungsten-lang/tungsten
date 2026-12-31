@@ -1,4 +1,4 @@
-import modular.amplitude_twist
+import frames.amplitude_twist
 
 #axioms amp.cut_product.factor
 #axioms amp.bare.twist

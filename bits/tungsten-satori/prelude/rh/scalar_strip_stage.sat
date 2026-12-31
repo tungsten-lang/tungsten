@@ -1,0 +1,33 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Per-depth inputs at a stage of characteristic B.base
+-- and depth n. Only profiles supported below digit j need
+-- to be insensitive to multiples of B.base^j.
+import rh.scalar_period_chart
+import rh.scalar_stage_limit
+
+-> wx.data (B : ScalarStage α β γ δ ε) (p u j n : ℕ) (a : ℝ) : Prop :=
+  B.mass j=wx.mass p u a j ∧ vx.operations B j ∧ wx.test_box B j (B.whole j) ∧
+  wx.identity B j (B.base^n) ∧
+  ∀ g : ℕ → ℕ, ∃ w, B.V.len w=0 ∧
+    B.accept j (vx.map (vx.box (B.base^n)) (fun x => B.base^j*g x)) w
+
+-> wx.available (B : ScalarStage α β γ δ ε) (p u j : ℕ) (a : ℝ) : Prop :=
+  ∀ q : ℕ, 0<q → wx.marked q B.base → ∀ I T : FiniteDraw ℕ, 0<I.size → 0<T.size →
+    wx.chart B p u j q a I T (B.pencil j q I T) (B.other j q I T)
+
+-> wx.good (B : ScalarStage α β γ δ ε) (p r : ℕ) : Prop :=
+  vx.stages B r (wx.cost p r) ∧ vx.operations B r ∧ B.mass r=rd.mass (p^r)
+
++ wx.stages (B : ScalarStage α β γ δ ε) (p u r n : ℕ) (a : ℝ)
+    (hp : 0<p) (pa : 0<a) (s : tx.space B.V) (pb : 0<B.base) (rn : r≤n)
+    (each : ∀ j<r+1, wx.data B p u j n a) (marks : ∀ j<r, wx.available B p u j a) :
+    wx.good B p r
+  have top := each r (by omega)
+  have e : B.mass r=rd.mass (p^r) := by rw [top.1,wx.read p u r a hp pa]
+  refine ⟨⟨pb,s,?_,?_⟩,top.2.1,e⟩
+  · intro j hj
+    obtain ⟨_,ops,t,id,high⟩ := each j (by omega)
+    exact wx.residue B j n s pb (by omega) ops t id high
+  intro j hj q pq l I T pi pt
+  have w := marks j hj q pq (wx.distinct _ _ pq l) I T pi pt
+  exact wx.geometry B p u j q r a I T _ _ hp pa hj (by intro i h;exact (each i (by omega)).1) w

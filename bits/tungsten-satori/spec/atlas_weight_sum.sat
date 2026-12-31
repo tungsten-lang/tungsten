@@ -1,4 +1,4 @@
-import modular.atlas_weight_sum
+import frames.atlas_weight_sum
 
 #axioms amp.atlas.shift
 #axioms amp.atlas.mass.shift

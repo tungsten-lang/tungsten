@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Both products use the same row. Powering the chart identity
+-- only needs multiplication, so it works at every integer degree.
+import rh.taylor_normal_marks
+
+-> ab.line (A : CommRing σ) (R : TaylorRow σ) (B : AffineLine σ)
+    (x c v : σ) (tail : ℕ → σ) : AffineLine σ :=
+  ab.linear A R B (ab.marks A x c v tail)
+
+-> ab.factor (A : CommRing σ) (a : ℕ → σ) (q : ℕ) : σ :=
+  A.mul (sz.power A q (sz.sub A (a 0) (a 1))) (sz.power A q (sz.sub A (a 2) (a 3)))
+
++ ab.power (A : CommRing σ) (x y : σ) (q : ℕ) :
+    sz.power A q (A.mul x y)=A.mul (sz.power A q x) (sz.power A q y)
+  unfold sz.power;induction q with q ih
+  · rw [hz.start,hz.start,hz.start,A.one_mul]
+  rw [succ_eq_add_one.nat,hz.next,hz.next,hz.next,ih,A.mul_assoc,A.mul_assoc,pz.exchange A y]
+
++ ab.den (A : CommRing σ) (R : TaylorRow σ) (D : σ) (B : AffineLine σ)
+    (x c v : σ) (tail : ℕ → σ)
+    (h : ab.split A R D) (q : ℕ) (y : σ) :
+    ab.row A R D (sz.den (ab.line A R B x c v tail) q y)=
+      A.mul (ab.factor A (ab.marks A x c v tail) q) (ab.row A R D y)
+  unfold sz.den ab.line ab.factor
+  rw [ab.diff A R D B _ h,ab.diff A R D B _ h,A.mul_assoc]
+
++ ab.num (A : CommRing σ) (R : TaylorRow σ) (D : σ) (B : AffineLine σ)
+    (x c v : σ) (tail : ℕ → σ)
+    (h : ab.split A R D) (unit : A.mul v c=A.one) (q : ℕ) (y : σ) :
+    ab.row A R D (sz.num (ab.line A R B x c v tail) q y)=
+      A.mul (ab.factor A (ab.marks A x c v tail) q) (A.mul (sz.power A q x) (ab.row A R D y))
+  have z : sz.sub A (ab.marks A x c v tail 0) (ab.marks A x c v tail 3)=x
+    have u : sz.sub A x A.zero=x
+      have t := rz.undo A x A.zero;rw [A.add_comm _ A.zero,A.zero_add] at t;exact t
+    exact u
+  unfold sz.num ab.line ab.factor
+  rw [ab.diff A R D B _ h,ab.diff A R D B _ h,z,ab.chart_eq A x c v tail unit,ab.power]

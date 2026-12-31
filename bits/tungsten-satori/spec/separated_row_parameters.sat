@@ -1,4 +1,4 @@
-import modular.separated_row_parameters
+import frames.separated_row_parameters
 
 #axioms bframe.rows.control
 #axioms bframe.rows.cross

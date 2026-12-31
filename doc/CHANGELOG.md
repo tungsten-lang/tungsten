@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **A folder may have `.w` in its name** — in `foo.wx/` a GPU program got no
+  `.metal` file, and no error, and a compile without `-o` failed. For a source
+  without the ending, `compile --ll` wrote the LLVM IR over the source itself.
+  `scripts/test-cli-contracts.sh`, `scripts/test-gpu-dialects.sh`.
+- **An older checkout can be brought up to date** — `build` and `bootstrap`
+  compiled the new Cinder with the old one, which stopped with "unhandled
+  mnemonic" when the sources had moved on. The build makes a first Cinder with
+  clang now, about 10 seconds more, and a failed build leaves the old one in
+  place. `scripts/test-build-self-host.rb`.
 - **`next v` ends a block with the value v** — the value, and a condition after
   it, were dropped: `next 0 if x < 0` ended the block for every x, with nil.
   `break 5` is an error now, and so is a `break` or `next` with no loop or block

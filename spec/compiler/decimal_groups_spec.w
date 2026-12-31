@@ -19,6 +19,18 @@
   word = receiver.to_i() ## i64
   word & 65535
 
+# Short conversions use the same eight-digit reduction. A failed word
+# must restart scalar scanning at its first byte, including for signs.
+[7, 8, 9, 15, 16, 17, 18].each ->(n)
+  sample = "192837465012345678".slice(0, n)
+  raise "short conversion [n]" if parse_text(sample).to_s() != sample
+  raise "short negative [n]" if parse_dynamic("-" + sample).to_s() != "-" + sample
+  n.times ->(i)
+    prefix = sample.slice(0, i)
+    want = i == 0 ? "0" : prefix
+    ["/", ":", "_"].each ->(bad)
+      raise "short prefix [n] [i]" if parse_text(prefix + bad + ("9" * (n - i - 1))).to_s() != want
+
 [18, 19, 20, 37, 38, 39, 57, 58, 75, 76, 77, 78, 79, 94, 95, 96, 309, 1216, 1217].each ->(n)
   digits = "9" * n
   raise "lost carries [n]" if parse_text(digits).to_s() != digits

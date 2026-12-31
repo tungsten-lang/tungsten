@@ -2739,10 +2739,26 @@ fn w_int_to_str_base_boxed(r, base_v) (i64, i64) i64
 
 # The first invalid byte sees no carry or borrow from preceding
 # digits. Its high bit is set by one of the two range checks.
+fn __str_decimal_mask(x) (u64) u64
+  Tungsten.alwaysinline!
+  ((x - 0x3030_3030_3030_3030) | (x + 0x4646_4646_4646_4646)) & 0x8080_8080_8080_8080
+
 fn __str_decimal_errors(p) (i64) u64
   Tungsten.alwaysinline!
-  x = raw_load_u64(p, 0) ## u64
-  ((x - 0x3030_3030_3030_3030) | (x + 0x4646_4646_4646_4646)) & 0x8080_8080_8080_8080
+  __str_decimal_mask(raw_load_u64(p, 0) ## u64)
+
+# Eight validated ASCII digits in little-endian byte order. Multiply
+# alternate pairs in parallel. The low word sums to at most 9999, so
+# the high word holds the weighted sum without any incoming carry.
+fn __str_decimal_eight(word) (u64) u64
+  Tungsten.alwaysinline!
+  x = word & 0x0F0F_0F0F_0F0F_0F0F
+  # Each odd byte of the product is ten times the previous
+  # digit plus this one. No pair exceeds 99, so no byte carries.
+  pairs = x * 2561
+  even = (pairs >> 8) & 0x0000_00FF_0000_00FF
+  odd = (pairs >> 24) & 0x0000_00FF_0000_00FF
+  ((even * 0x000F_4240_0000_0064 + odd * 0x0000_2710_0000_0001) ## u64) >> 32
 
 # String#to_i stops at the first non-digit, including an underscore.
 # Unlike the literal reader it can pass a contiguous span to the parser.
@@ -2750,6 +2766,14 @@ fn __str_decimal_integer(start, limit, neg) (i64 i64 i64) i64
   cur = start
   if limit - cur <= 18
     v = 0 ## i64
+    # Every 18-digit magnitude fits in i64. Consume complete groups
+    # from the validated words and resume bytewise at the first miss.
+    while limit - cur >= 8
+      word = raw_load_u64(cur, 0) ## u64
+      if __str_decimal_mask(word) != 0
+        break
+      v = v * 100000000 + (__str_decimal_eight(word) ## i64)
+      cur += 8
     while cur < limit
       d = raw_load_u8(cur) - 48
       if d < 0 || d > 9

@@ -4944,18 +4944,9 @@ fn __bi_dec_chunks_small(limbs, n, chunks) (i64 i64 i64) i64
   raw_store_u64(chunks, count * 8, last)
   count + 1
 
-# Eight validated ASCII digits in little-endian byte order. Multiply
-# alternate pairs in parallel. The low word sums to at most 9999, so
-# the high word holds the weighted sum without any incoming carry.
 fn __bi_dec_eight(p) (i64) u64
   Tungsten.alwaysinline!
-  x = (raw_load_u64(p, 0) ## u64) & 0x0F0F_0F0F_0F0F_0F0F
-  # Each odd byte of the product is ten times the previous
-  # digit plus this one. No pair exceeds 99, so no byte carries.
-  pairs = x * 2561
-  even = (pairs >> 8) & 0x0000_00FF_0000_00FF
-  odd = (pairs >> 24) & 0x0000_00FF_0000_00FF
-  ((even * 0x000F_4240_0000_0064 + odd * 0x0000_2710_0000_0001) ## u64) >> 32
+  __str_decimal_eight(raw_load_u64(p, 0) ## u64)
 
 fn __bi_dec_group(p) (i64) u64
   Tungsten.alwaysinline!

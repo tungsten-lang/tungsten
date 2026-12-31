@@ -161,6 +161,13 @@ build_homebrew_prefix_memo = {}
     i = i + 1
   sh_ok(cmd + " -type f -mtime +0 -exec touch {} + >/dev/null 2>&1")
 
+# Undo the bootstrap Cinder's stay in bin/ after a failed build: the checkout
+# keeps the Cinder it had, or none if it had none.
+-> put_back_cinder(previous, cinder_bin)
+  if regular_file?(previous)
+    return atomic_copy(previous, cinder_bin)
+  sh_ok("rm -f " + shq(cinder_bin))
+
 # True when the file's bytes contain the given path. Store entries shared
 # between checkouts must not: one that names the checkout it was built in
 # (a baked __DIR__, an absolute source name) is only right there.
@@ -2423,21 +2430,28 @@ if !bit_only
         << "    " + GREEN + "CACHED" + RESET + " cinder " + DIM + aligned_ms(clock_ms() - cinder_started) + " (" + cinder_key.slice(0, 16) + ")" + RESET
       else
         make_dirs(dirname_of(cinder_bin))
-        if !executable?(cinder_bin)
-          if !runtime_handoff_ready
-            ensure_bootstrap_runtime_w(c_interp_for_build, STAGE_ENTRY, STAGE_CD, lex_table_path, runtime_archive, runtime_cc, runtime_ar, march_flags, false)
-          cinder_boot = build_scratch_dir + "/cinder-boot"
-          cinder_boot_log = build_scratch_dir + "/cinder-boot.log"
-          cb_cmd = STAGE_CD + probe_env_prefix + "TUNGSTEN_INCREMENTAL=0 TUNGSTEN_LEX64_TABLE=" + shq(lex_table_path) + " " + shq(stage1) + " compile " + shq(cinder_entry) + " --out " + shq(cinder_boot) + " --clang --runtime " + shq(runtime_archive) + " --release --no-debug --no-lto > " + shq(cinder_boot_log) + " 2>&1"
-          if !sh_ok(cb_cmd) || !regular_file?(cinder_boot)
-            log = read_file(cinder_boot_log)
-            if log != nil
-              eputs(log)
-            eputs(RED + "Bootstrap Cinder compile failed" + RESET)
-            exit(1)
-          codesign_ok(cinder_boot)
-          atomic_copy(cinder_boot, cinder_bin)
-          sh_ok("chmod 755 " + shq(cinder_bin))
+        # A Cinder built from these sources compiles the one to install, never
+        # the one this checkout happens to hold: that one may be too old for
+        # what the sources now need, and the result would depend on it. Stage 1
+        # links through bin/cinder, so the first one stands there meanwhile; a
+        # failure puts the previous one back.
+        if !runtime_handoff_ready
+          ensure_bootstrap_runtime_w(c_interp_for_build, STAGE_ENTRY, STAGE_CD, lex_table_path, runtime_archive, runtime_cc, runtime_ar, march_flags, false)
+        cinder_boot = build_scratch_dir + "/cinder-boot"
+        cinder_boot_log = build_scratch_dir + "/cinder-boot.log"
+        cb_cmd = STAGE_CD + probe_env_prefix + "TUNGSTEN_INCREMENTAL=0 TUNGSTEN_LEX64_TABLE=" + shq(lex_table_path) + " " + shq(stage1) + " compile " + shq(cinder_entry) + " --out " + shq(cinder_boot) + " --clang --runtime " + shq(runtime_archive) + " --release --no-debug --no-lto > " + shq(cinder_boot_log) + " 2>&1"
+        if !sh_ok(cb_cmd) || !regular_file?(cinder_boot)
+          log = read_file(cinder_boot_log)
+          if log != nil
+            eputs(log)
+          eputs(RED + "Bootstrap Cinder compile failed" + RESET)
+          exit(1)
+        codesign_ok(cinder_boot)
+        cinder_previous = build_scratch_dir + "/cinder-previous"
+        if executable?(cinder_bin) && !atomic_copy(cinder_bin, cinder_previous)
+          die("could not keep a copy of " + cinder_bin)
+        atomic_copy(cinder_boot, cinder_bin)
+        sh_ok("chmod 755 " + shq(cinder_bin))
         cinder_self = build_scratch_dir + "/cinder-self"
         cinder_log = build_scratch_dir + "/cinder.log"
         cs_cmd = STAGE_CD + probe_env_prefix + "TUNGSTEN_INCREMENTAL=0 TUNGSTEN_LEX64_TABLE=" + shq(lex_table_path) + " " + shq(stage1) + " compile " + shq(cinder_entry) + " --out " + shq(cinder_self) + " --release --no-debug --no-lto > " + shq(cinder_log) + " 2>&1"
@@ -2446,9 +2460,11 @@ if !bit_only
           if log != nil
             eputs(log)
           eputs(RED + "Cinder self-compile failed" + RESET)
+          put_back_cinder(cinder_previous, cinder_bin)
           exit(1)
         if !codesign_ok(cinder_self)
           eputs(RED + "codesign failed for Cinder" + RESET)
+          put_back_cinder(cinder_previous, cinder_bin)
           exit(1)
         atomic_copy(cinder_self, cinder_bin)
         sh_ok("chmod 755 " + shq(cinder_bin))

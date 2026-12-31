@@ -14,6 +14,11 @@
 #     build (--target / --portable): ERROR, nothing installed, no later phase
 #     runs, exit 1.
 #
+# Cinder:
+#   - the Cinder a checkout holds never compiles the new one, so one too old
+#     for the sources cannot stop a build;
+#   - a failed build leaves the checkout the Cinder it had.
+#
 # Release artifacts:
 #   - every artifact compiler gets its own repl and metal images beside it,
 #     compiled for the artifact's target and CPU (the host's images are built
@@ -65,13 +70,20 @@ Dir.mktmpdir("tungsten-stage-identity-") do |directory|
   # One program plays the stage-0 VM, the stage-1 compiler it "compiles", and
   # the stage-2 compiler that one "compiles": each writes a copy of itself to
   # --out and a fixture module to TUNGSTEN_LL_PATH. FAKE_STAGE2_DRIFT=1 makes
-  # the stage-2 module differ from stage 1's.
+  # the stage-2 module differ from stage 1's. Compiling Cinder without --clang
+  # links through the checkout's own Cinder, which fails if that one is old, or
+  # always with FAKE_CINDER_BROKEN=1.
   stage_program = File.join(root, "implementations/c/fake-vm")
   write_tool(stage_program, <<~'RUBY')
     require "fileutils"
     require "json"
     exit 0 if ENV["TUNGSTEN_PREFLIGHT"]
     File.open(ENV.fetch("FAKE_STAGE_LOG"), "a") { |f| f.puts(JSON.generate(argv: ARGV)) }
+    cinder = "bits/tungsten-cinder/bin/cinder"
+    if ARGV.include?(cinder + ".w") && !ARGV.include?("--clang")
+      abort "cinder is missing" unless File.executable?(cinder)
+      abort "unhandled mnemonic" if File.read(cinder).end_with?("# old cinder\n") || ENV["FAKE_CINDER_BROKEN"] == "1"
+    end
     if (index = ARGV.index("--out"))
       output = ARGV.fetch(index + 1)
       FileUtils.mkdir_p(File.dirname(output))
@@ -122,7 +134,7 @@ Dir.mktmpdir("tungsten-stage-identity-") do |directory|
     "TUNGSTEN_BUILD_MANIFEST" => "", "TUNGSTEN_C_FAST_PARSE" => "", "TUNGSTEN_LEX64_TABLE" => "",
     "HOME" => home, "TUNGSTEN_HOME" => File.join(home, ".tungsten"), "TUNGSTEN_BIN" => File.join(home, "bin"),
     "TUNGSTEN_BUILD_STORE" => store, "TUNGSTEN_CACHE_DIR" => "",
-    "FAKE_STAGE_LOG" => log, "FAKE_STAGE2_DRIFT" => nil, "CI" => nil, "NO_COLOR" => "1", "MAKEFLAGS" => nil,
+    "FAKE_STAGE_LOG" => log, "FAKE_STAGE2_DRIFT" => nil, "FAKE_CINDER_BROKEN" => nil, "CI" => nil, "NO_COLOR" => "1", "MAKEFLAGS" => nil,
     "PATH" => tools + File::PATH_SEPARATOR + ENV.fetch("PATH")
   }
   installed = File.join(root, "bin/tungsten-compiler")
@@ -151,6 +163,24 @@ Dir.mktmpdir("tungsten-stage-identity-") do |directory|
   check.call("a local mismatch warns, still installs stage 2 and exits 0",
              status.success? && out.include?("WARNING stage 1 and stage 2 .ll differ!") && !out.include?("VERIFIED") &&
              out.include?("==> Done") && File.executable?(installed) && File.read(profile).include?("verified=0"), out)
+
+  cinder = File.join(root, "bits/tungsten-cinder/bin/cinder")
+  write_tool(cinder, "# old cinder\n")
+  out, status, = run.call
+  check.call("a checkout whose Cinder is too old for the sources still builds",
+             status.success? && out.include?("VERIFIED") && File.executable?(installed) &&
+             File.executable?(cinder) && !File.read(cinder).end_with?("# old cinder\n"), out)
+
+  write_tool(cinder, "# old cinder\n")
+  out, status, = run.call([], "FAKE_CINDER_BROKEN" => "1")
+  check.call("a build that cannot compile Cinder fails and leaves the old one in place",
+             status.exitstatus == 1 && out.include?("Cinder self-compile failed") && !File.exist?(installed) &&
+             File.executable?(cinder) && File.read(cinder).end_with?("# old cinder\n"), out)
+
+  FileUtils.rm_f(cinder)
+  out, status, = run.call([], "FAKE_CINDER_BROKEN" => "1")
+  check.call("a build that cannot compile Cinder installs none where there was none",
+             status.exitstatus == 1 && out.include?("Cinder self-compile failed") && !File.exist?(cinder), out)
 
   %w[0 false].each do |value|
     out, status, = run.call([], drift.merge("CI" => value))

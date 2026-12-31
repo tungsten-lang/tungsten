@@ -80,4 +80,10 @@ raise "unbounded traversal" if path_register(long_arm) != nil
 # The count of spare one-limb blocks is zero-extended from a byte.
 byte = PATH_SRC.gsub("%old = load i64, ptr %slot", "%byte = load i8, ptr %slot\n  %old = zext i8 %byte to i64")
 raise "extended byte" if path_register(byte) != R_X14
+["add", "sub", "and", "lshr"].each ->(op)
+  derived = PATH_SRC.gsub("%old = load i64, ptr %slot", "%old = [op] i64 %fresh, 3")
+  raise "spilled guarded [op]" if path_register(derived) != R_X14
+  raise "clobbered [op]" if path_register(derived.gsub("%aliased =", call + "%aliased =")) != nil
+  chain = derived.gsub("  %empty =", "  br label %guard\nguard:\n  %empty =")
+  raise "spilled across a single-entry edge" if path_register(chain) != R_X14
 << "PASS guarded load register selection"

@@ -125,7 +125,7 @@ LL_INT_CYCLE_REGS = 0x7F
 
   # One stack slot can represent many disjoint SSA values. A call on one
   # path vetoes a volatile home for the whole slot. Split out just the
-  # loads and zero extensions that fit in idle block temporaries. Keep
+  # scalar values that fit in idle block temporaries. Keep
   # x4..x8 free for argument staging, indirect results and indexed loops.
   -> promote_path_loads(homes, taken)
     return if @path_homes.empty?() || @fn_ir.has_returns_twice
@@ -136,12 +136,14 @@ LL_INT_CYCLE_REGS = 0x7F
     @buf = [0, 0, 0, 0]
     blocks.each ->(block)
       insts = block.insts
-      next if insts.empty?() || insts.last().op != :cond_br
+      next if insts.empty?() || !(insts.last().op in (:cond_br :br))
       i = 0
       while i < insts.size()
         load = insts[i]
         i += 1
-        next if load.op != :load && load.op != :zext
+        # Protect arithmetic results used by multiple checks just as
+        # we protect the original loads. Do not split flags or pairs.
+        next if !(load.op in (:load :zext :sext :add :sub :and :or :xor :lshr :ashr :shl))
         next if load.ty != LLTY_PTR && (load.ty < LLTY_I8 || load.ty > LLTY_I64)
         id = load.dst
         next if id < 0 || uses[id] < 2 || slots[id] < 0 || homes[slots[id]] != nil

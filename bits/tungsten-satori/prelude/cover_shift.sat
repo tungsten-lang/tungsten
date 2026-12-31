@@ -1,0 +1,21 @@
+-- A translated second difference sees a fixed area of curvature.
+import order
+
++ shift.lower (energy measure h2 c : ℝ)
+    (hn : 0 ≤ h2) (area : c ≤ measure)
+    (hit : 2 * measure * h2 ≤ 4 * energy) :
+    c * h2 ≤ 2 * energy
+  have keep := mul_nonneg.real (measure-c) h2 (by linarith) hn
+  linarith
+
++ shift.odd (holes odd deficit : ℝ)
+    (upper : deficit ≤ 2 * holes + odd) :
+    deficit - 2 * holes ≤ odd
+  linarith
+
++ rank.extension (full core count projected right : ℤ)
+    (left : projected = full-core)
+    (r : projected ≤ right)
+    (short : count - 2*full < 0-2*core) :
+    count < projected + right
+  linarith

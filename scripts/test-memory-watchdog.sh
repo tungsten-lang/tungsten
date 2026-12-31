@@ -10,7 +10,12 @@ tmp="$(mktemp -d "${TMPDIR:-/tmp}/tungsten-memory-watch.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 
 cat >"$tmp/watch.w" <<'EOF'
-z = ccall("usleep", 500000)
+# The watch looks every 0.1 s. A busy machine can keep it waiting for longer, so
+# the program that it must stop waits up to 10 s.
+turns = argv().size > 0 ? 20 : 1
+while turns > 0
+  z = ccall("usleep", 500000)
+  turns -= 1
 << "watchdog test completed"
 EOF
 "$root/bin/tungsten" -o "$tmp/watch" "$tmp/watch.w" >"$tmp/build.out" 2>&1
@@ -23,7 +28,7 @@ env TUNGSTEN_MEMORY_LIMIT=invalid "$tmp/watch" >"$tmp/invalid.out" 2>"$tmp/inval
 grep -q 'no per-process limit is set' "$tmp/invalid.err"
 
 set +e
-env TUNGSTEN_MEMORY_LIMIT=1M "$tmp/watch" >"$tmp/limited.out" 2>"$tmp/limited.err"
+env TUNGSTEN_MEMORY_LIMIT=1M "$tmp/watch" wait >"$tmp/limited.out" 2>"$tmp/limited.err"
 status=$?
 set -e
 if [ "$status" -ne 137 ] || ! grep -q 'memory limit exceeded' "$tmp/limited.err"; then

@@ -378,6 +378,7 @@ use ./ll_first_round
   -> new(@src, @src_ptr, @mod_info, @opt_cfg)
     @callee_cache = {}
     @optional_callees = {}
+    @readonly_leaves = {}
     @fp8 = @opt_cfg != nil && @opt_cfg.cpu().has?("fp8")
     @alias_sym_id = {}
     @call_counts = {}
@@ -401,6 +402,34 @@ use ./ll_first_round
       if ids["__cinder_ascii_distance"] != nil && @src.ends_with?(cinder_ascii_distance_ir())
         @string_codes = ids["w_string_from_codes"]
         @ascii_distance = ll_runtime_target(self, @string_codes, "__cinder_ascii_distance")
+
+  # Preserve caller memory facts across small, non-interposable readers.
+  # Inspect the original body even for noinline functions. A declaration,
+  # an unresolved alias, a synchronization operation or another call
+  # (including an implicit TLS resolver) ends the proof.
+  -> readonly_leaf?(ins)
+    return false if ins.k0 != LLOP_SYM || ins.ty2 >= 0 || @mod_info == nil
+    sid = ins.v0
+    cached = @readonly_leaves[sid]
+    return cached if cached != nil
+    @readonly_leaves[sid] = false
+    index = @mod_info.fn_span_by_sym_id[sid]
+    return false if index == nil || @alias_sym_id[sid] != nil
+    span = @mod_info.fn_spans[index]
+    return false if span[2] - span[1] > 2048
+    return false if span[0].index(" internal ") == nil && span[0].index(" private ") == nil
+    body = ll_parse_function_text(@src, @src_ptr, @mod_info, span, false)
+    return false if !body.is_internal || body.has_returns_twice
+    body.blocks.each ->(blk)
+      return false if blk.phis.size() > 0
+      blk.insts.each ->(op)
+        return false if op.k0 == LLOP_SYM || op.k1 == LLOP_SYM || op.k2 == LLOP_SYM
+        if op.op == :load
+          return false if op.guarded_access?()
+        elsif !(op.op in (:ret :ret_void :br :cond_br :add :sub :mul :or :xor :and :shl :lshr :ashr :icmp :select :sext :zext :trunc :copy))
+          return false
+    @readonly_leaves[sid] = true
+    true
 
   -> resolve_sym_id(raw_sym_id)
     sym_id = raw_sym_id
@@ -3412,7 +3441,7 @@ LL_IPA_SC = i64[4]
     i += 1
   tbl
 
--> ll_pass_gvn(fn_ir, across_edges = false)
+-> ll_pass_gvn(fn_ir, across_edges = false, inl_ctx = nil)
   return nil if fn_ir == nil || fn_ir.blocks.size() == 0
   # A sole predecessor dominates its successor. Its final memory facts
   # are read-only here: sibling arms must never see each other's stores.
@@ -3463,9 +3492,10 @@ LL_IPA_SC = i64[4]
             geps = {} if geps == nil
             geps[ins.dst] = ins
       if op == :call || op == :call_asm || op == :cmpxchg || op == :atomicrmw || op == :fence || (op == :intrinsic && !ll_is_pure_inst?(ins))
-        mem_tbl = nil
-        headers = nil
-        inherited = nil
+        if op != :call || inl_ctx == nil || (mem_tbl == nil && headers == nil && inherited == nil) || !inl_ctx.readonly_leaf?(ins)
+          mem_tbl = nil
+          headers = nil
+          inherited = nil
       elsif (op == :load || op == :store) && ins.guarded_access?()
         mem_tbl = nil
         headers = nil
@@ -6504,7 +6534,7 @@ LL_IPA_SC = i64[4]
       ll_run_pass_timed(fn_ir, cfg, "O3-jump-threading", ->() ll_pass_jump_threading(fn_ir, true))
       ll_fold_field_guards(fn_ir) if cfg.pass_enabled?("dce")
     if cfg.pass_enabled?("gvn")
-      ll_run_pass_timed(fn_ir, cfg, "O3-gvn", ->() ll_pass_gvn(fn_ir, true))
+      ll_run_pass_timed(fn_ir, cfg, "O3-gvn", ->() ll_pass_gvn(fn_ir, true, inl_ctx))
     if cfg.pass_enabled?("dce")
       ll_run_pass_timed(fn_ir, cfg, "O3-dce", ->() ll_pass_dce(fn_ir))
       if cfg.pass_enabled?("jump-threading")

@@ -41,8 +41,8 @@ The result counts once, with the first generation and replay times.
 
 ## Subset and two-color proofs
 
-The [new measurements](sc2024-layers.json) cover seven of the same 20
-gaps. All use the same executable and configuration as each
+This release attempted all 20 gaps and produced [seven checked proofs](sc2024-layers.json).
+All runs use the same executable and configuration as each
 other, with only the executable digest changed from the earlier releases.
 Each run starts with the original CNF and an empty output directory.
 The 5,000-second limit includes discovery and proof generation. Replay
@@ -66,6 +66,61 @@ uncompressed size and SHA-256 of the archived trace, then streamed it
 through `drat-trim -w` against the original CNF. The table records the
 successful replay from the beginning. The results from the two executables
 are audited separately.
+
+The [remaining 13 cases](sc2024-layers-attempts.csv) produced no additional
+checked proof. Ten reached the 5,000-second limit. The three other workers
+exited with status 1 and no verdict. Both `string_compare_safety_cbmc_unwinding_900`
+(1,412.29 s) and `sokoban-p20.sas.cr.33` (557.62 s) left exactly 15 GiB of
+proof output, the per-file limit. For `Schur_161_5_d38` (4,036.27 s) the
+last sample was 6.7 MiB below that limit and the final size is unknown.
+The CSV records sampled sizes. It retains two memory stops and one disk
+stop on the hardware cases, both of which subsequently ran to timeout.
+No trial crossed a sleep interval.
+
+### Model repair on a separate build
+
+After the fixed sweep, a separate release tested one-variable model
+repair in the [DRAT preprocessor](../lib/preprocess.w). The prefix checks
+below used SHA-256 `cbdc7189da8584ecd44b07a5cfa0a075ff26ca6914c4a14626279b6aa18a6978`.
+For a controlled comparison, run the following command with
+`WASSAT_MODEL_REPAIR` set to
+zero and then one, using the same original CNF.
+
+```sh
+WASSAT_DRAT_ARM=heavy WASSAT_PRE_TICKS=130000000 WASSAT_PROFILE=1 \
+  WASSAT_MODEL_REPAIR=1 wassat input.cnf --sequential --conflicts 4096 --drat proof.drat
+```
+
+The short searches returned UNKNOWN. The runner captured the initial
+sequence of unit additions from the temporary stream before Wassat
+discarded the incomplete proof. Independent forward replay with
+`drat-trim input.cnf units.drat -f -v` accepted all four prefixes with
+`s DERIVATION`. Adding `-U` accepted both controls and rejected both
+repair prefixes at the first RAT step.
+
+| Input | Units without repair | Units with repair | RAT steps with repair | Repair time (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| `j3037_9_mdd_bm1` | 660 | 692 | 29 | 129 |
+| `Dodecahedron-k7` | 608 | 610 | 2 | 154 |
+
+These prefixes establish that the steps preserve satisfiability.
+Neither is a refutation.
+
+A separate full `compete` trial on `j3037_9_mdd_bm1` timed out at
+5,000 seconds with 8,374,136,072 bytes of proof output sampled. Discovery
+took 181.85 s and the 29 repairs took 128 ms. The pilot added
+`WASSAT_MODEL_REPAIR=1` and `WASSAT_PRE_TICKS=130000000` to the saved
+environment. Its executable SHA-256 was
+`686c6b59e97af235da6e7834be5746659bf895e408e97bbcb8c5a55ea8e83ceb`.
+A short screen of the other 12 gaps on that pilot with 128 conflicts
+found no repairs on ten inputs. The pass did not run on string
+comparison or 15-step Sokoban.
+
+The pilot preceded a fix to skip pivots whose opposite occurs in a
+live tautology, since `drat-trim` checks those clauses too. Neither
+input in the table has such a clause. All four unit prefixes matched
+byte for byte across the two repair builds. The 692-unit prefix also
+matched the live output of the full trial.
 
 ### Counting selected subsets
 

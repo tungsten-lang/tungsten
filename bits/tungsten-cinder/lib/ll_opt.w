@@ -1091,6 +1091,40 @@ LL_IPA_SC = i64[4]
       calls += 1
   switched && calls >= 5
 
+# A cache hit or explicit type guard already paid for this comparison.
+# Specialize the exact SSA target only on its unique equality edge.
+# Leave the miss path and shared successors fully dynamic.
+-> ll_direct_guarded_calls(fn_ir, ctx)
+  incoming = nil
+  blocks = fn_ir.blocks
+  blocks.each ->(head)
+    n = head.insts.size()
+    next if n < 2
+    br = head.insts[n - 1]
+    next if br.op != :cond_br || br.k0 != LLOP_VAL
+    cmp = head.insts[n - 2]
+    next if cmp.op != :icmp || cmp.ty != LLTY_PTR || cmp.dst != br.v0 || !(cmp.pred in (:eq :ne))
+    if cmp.k0 == LLOP_VAL && cmp.k1 == LLOP_SYM
+      target = cmp.v0
+      sym = cmp.v1
+    elsif cmp.k1 == LLOP_VAL && cmp.k0 == LLOP_SYM
+      target = cmp.v1
+      sym = cmp.v0
+    else
+      next
+    hit = cmp.pred == :eq ? br.v1 : br.v2
+    next if hit <= 0 || hit == head.id || ctx.mod_info.fn_span_by_sym_id[sym] == nil || ctx.alias_sym_id[sym] != nil
+    incoming = ll_incoming_counts(blocks) if incoming == nil
+    next if incoming[hit] != 1
+    blocks[hit].insts.each ->(call)
+      next if call.op != :call || call.k0 != LLOP_VAL || call.v0 != target || call.ty2 >= 0
+      callee = ctx.get_resolved_callee(sym, false)
+      next if callee == nil || !callee.is_internal || callee.is_preserve_most
+      next if !ll_callee_can_inline?(fn_ir, hit, call, callee)
+      call.k0 = LLOP_SYM
+      call.v0 = sym
+  nil
+
 -> ll_pass_inline(fn_ir, inl_ctx, opt_cfg)
   return nil if fn_ir == nil || inl_ctx == nil
   allow_always = opt_cfg == nil || opt_cfg.pass_enabled?("always-inline")
@@ -1101,6 +1135,7 @@ LL_IPA_SC = i64[4]
   if allow_always && allow_heur && opt_cfg.opt_level >= 3
     if inl_ctx.mod_info != nil
       ll_elide_integer_boxes(fn_ir, inl_ctx.mod_info.native_calls) if opt_cfg.pass_enabled?("sroa")
+      ll_direct_guarded_calls(fn_ir, inl_ctx) if fn_ir.blocks.size() > 1
       ll_specialize_to_s(fn_ir, inl_ctx.mod_info)
     ll_specialize_loop_indexing(fn_ir, inl_ctx)
     if opt_cfg.cpu().arch == "arm64" && opt_cfg.pass_enabled?("leaf-frame-elim") && ll_tail_dispatch?(fn_ir)

@@ -155,6 +155,14 @@ use ./par
     next if sid == nil || info.sym_kind[sid] != LLSYM_DEF_FN || ctx.alias_sym_id[sid] != nil
     span = info.fn_span_by_sym_id[sid]
     calls[spec[1]] = sid if span != nil && info.fn_spans[span][0].index(spec[2]) != nil
+  if lla64_runtime_import?(ctx, "w_to_i64")
+    boxes = {}
+    ["w_u64", "w_int", "w_rt_bigint_from_u64"].each ->(name)
+      boxes[info.sym_to_id[name]] = true if lla64_runtime_import?(ctx, name)
+    if boxes.size() > 0
+      calls[:integer_boxes] = boxes
+      calls[:unbox_integer] = info.sym_to_id["w_to_i64"]
+      calls[:drop_integer] = info.sym_to_id["w_value_free"] if lla64_runtime_import?(ctx, "w_value_free")
   if lla64_runtime_import?(ctx, "w_fast_to_s")
     calls[:to_s] = ll_runtime_target(ctx, info.sym_to_id["w_fast_to_s"], "__cinder_fast_to_s")
     if lla64_runtime_import?(ctx, "w_fast_size")

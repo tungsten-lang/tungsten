@@ -892,6 +892,42 @@ LL_IPA_SC = i64[4]
   target = info.sym_to_id[name]
   target != nil && info.fn_span_by_sym_id[target] != nil ? target : nil
 
+# w_to_i64 reads the original low word for both immediate and heap
+# integers. Elide a box only if the unbox and optional generic release
+# account for every use, including PHI operands in other blocks.
+-> ll_integer_unary?(ins, target, id, ty)
+  return false if target == nil || ins.op != :call || ins.k0 != LLOP_SYM || ins.v0 != target || ins.ty != ty || ins.ty2 >= 0
+  args = ins.extra
+  args != nil && args.size() == 1 && args[0][0] == LLTY_I64 && args[0][1] == LLOP_VAL && args[0][2] == id
+
+-> ll_elide_integer_boxes(fn_ir, calls)
+  return nil if calls == nil || calls[:integer_boxes] == nil
+  boxes = calls[:integer_boxes]
+  uses = nil
+  fn_ir.blocks.each ->(blk)
+    insts = blk.insts
+    i = 0
+    kept = nil
+    while i + 1 < insts.size()
+      box = insts[i]
+      i += 1
+      if box.op == :call && box.k0 == LLOP_SYM && boxes[box.v0] && box.ty == LLTY_I64 && box.ty2 < 0 && box.dst >= 0
+        cast = insts[i]
+        args = box.extra
+        if args != nil && args.size() == 1 && args[0][0] == LLTY_I64 && cast.dst >= 0 && ll_integer_unary?(cast, calls[:unbox_integer], box.dst, LLTY_I64)
+          uses = ll_count_uses(fn_ir) if uses == nil
+          drop = i + 1 < insts.size() && insts[i + 1].dst < 0 && ll_integer_unary?(insts[i + 1], calls[:drop_integer], box.dst, LLTY_VOID)
+          if uses[box.dst] == (drop ? 2 : 1)
+            kept = insts.slice(0, i - 1) if kept == nil
+            kept.push(ll_make_copy_inst(cast.dst, LLTY_I64, args[0][1], args[0][2]))
+            i += drop ? 2 : 1
+            next
+      kept.push(box) if kept != nil
+    if kept != nil
+      kept.push(insts[i]) if i < insts.size()
+      blk.insts = kept
+  nil
+
 # Recognize a single-use to_s().size() before expanding either call.
 # Only the address of the second cache may intervene. Keep the original
 # receiver, both caches and the dynamic conversion on the slow path.
@@ -1063,7 +1099,9 @@ LL_IPA_SC = i64[4]
   if opt_cfg == nil || opt_cfg.opt_level >= 1
     ll_rewrite_raw_box_lhs(fn_ir, inl_ctx.mod_info)
   if allow_always && allow_heur && opt_cfg.opt_level >= 3
-    ll_specialize_to_s(fn_ir, inl_ctx.mod_info) if inl_ctx.mod_info != nil
+    if inl_ctx.mod_info != nil
+      ll_elide_integer_boxes(fn_ir, inl_ctx.mod_info.native_calls) if opt_cfg.pass_enabled?("sroa")
+      ll_specialize_to_s(fn_ir, inl_ctx.mod_info)
     ll_specialize_loop_indexing(fn_ir, inl_ctx)
     if opt_cfg.cpu().arch == "arm64" && opt_cfg.pass_enabled?("leaf-frame-elim") && ll_tail_dispatch?(fn_ir)
       allow_heur = false

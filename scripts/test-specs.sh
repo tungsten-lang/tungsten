@@ -329,9 +329,16 @@ run_interpreter_spec() {
   record_result "$name" "$output" "$status"
 }
 
-# Expected runtime failures pin invalid public shapes that used to create
-# malformed values. Both engines must reject with the same useful diagnostic;
-# a signal or a successful nil result is always a failure.
+# Whether an error message holds TEXT. The source lines quoted below a message
+# do not count: they can show the header that names TEXT.
+message_has() {
+  grep -Ev '^ *[0-9]+ [|]' <<<"$1" | grep -F -- "$2" >/dev/null
+}
+
+# Expected failures pin invalid programs and invalid public shapes that used to
+# create malformed values. Both engines must reject with the same useful
+# diagnostic, the compiler or the program it made; a signal or a successful nil
+# result is always a failure.
 run_compiled_reject_spec() {
   local path="$1"
   local name="$(basename "${path%.w}")"
@@ -347,19 +354,19 @@ run_compiled_reject_spec() {
   fi
 
   echo "compile+reject $path"
-  if ! "$TUNGSTEN" compile "$path" --out "$out" >/dev/null; then
-    record_failure_note "$name" "compile failed before runtime rejection"
-    return
-  fi
   set +e
-  output="$("$out" 2>&1)"
+  output="$("$TUNGSTEN" compile "$path" --out "$out" 2>&1)"
   status=$?
+  if [[ "$status" -eq 0 ]]; then
+    output="$("$out" 2>&1)"
+    status=$?
+  fi
   set -e
   if [[ "$status" -eq 0 ]]; then
     record_failure_note "$name" "invalid program unexpectedly succeeded"
   elif [[ "$status" -gt 128 ]]; then
     record_result "$name" "$output" 1
-  elif ! grep -Fq "$needle" <<<"$output"; then
+  elif ! message_has "$output" "$needle"; then
     record_result "$name" "$output" 1
   else
     record_result "$name" "PASS $name" 0
@@ -388,7 +395,7 @@ run_interpreter_reject_spec() {
     record_failure_note "$name" "invalid program unexpectedly succeeded"
   elif [[ "$status" -gt 128 ]]; then
     record_result "$name" "$output" 1
-  elif ! grep -Fq "$needle" <<<"$output"; then
+  elif ! message_has "$output" "$needle"; then
     record_result "$name" "$output" 1
   else
     record_result "$name" "PASS $name" 0

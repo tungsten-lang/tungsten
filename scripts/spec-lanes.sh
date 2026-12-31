@@ -21,7 +21,7 @@
 #   # spec: core                            compiled, opt-in (RUN_CORE_SPECS=1)
 #   # spec: metal                           Metal hardware, opt-in (RUN_METAL_SPECS=1)
 #   # spec: cuda-emit | wgsl-emit | cuda-reject   GPU dialect emission checks
-#   # spec: compiled-rejects -- TEXT        compiled run must fail with TEXT
+#   # spec: compiled-rejects -- TEXT        compiling or running must fail with TEXT
 #   # spec: interpreter-rejects -- TEXT     interpreted run must fail with TEXT
 #   # spec: macos [-- why]                  on another system it is skipped, with
 #                                           the reason `macOS only`

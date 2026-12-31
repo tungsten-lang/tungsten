@@ -1,4 +1,3 @@
-# spec: compiled -- interpreter: a control-flow signal escapes the iterator as an uncaught error
 # Independent stress coverage for the compiler's inline Array iterator CFG.
 # Every iterator body owns a lexical recycle scope. Normal continuation,
 # predicate short-circuit, break, next, raise, and non-local return must each
@@ -161,7 +160,8 @@ controls = inline_predicate_next_break()
 check_inline_recycle("predicate next result", controls[0], true)
 check_inline_recycle("predicate next seen size", controls[1].size(), 2)
 check_inline_recycle("predicate next seen last", controls[1][1], 3)
-check_inline_recycle("predicate break default", controls[2], true)
+# `break` ends the call, which then gives nil.
+check_inline_recycle("predicate break result", controls[2], nil)
 check_inline_recycle("predicate break seen size", controls[3].size(), 2)
 
 raised = inline_raise()

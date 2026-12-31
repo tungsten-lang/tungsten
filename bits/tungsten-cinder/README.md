@@ -20,6 +20,19 @@ separate optimizer and takes WIRE directly. For example, `-fno-if-conversion`
 disables the ahead-of-time pass that replaces short integer branches with
 selects at `-O2` and `-O3`.
 
+The library also exposes `cinder_compile_wire_leaf_a64(f, wire_kind_symbols, cfg)`.
+It accepts a packed compiler WIRE function and its producer's opcode table,
+then returns a Mach-O writer for a single straight-line raw i64 leaf. It
+forwards local slots and supports integer arithmetic, shifts and bitwise
+operations. A `nil` result asks the caller to use the regular emitter.
+The command-line compiler still emits `.ll` for the whole module.
+
+At `-O3`, the LTO merger reads LLVM `function_entry_count` metadata before
+merging module-local IDs. An unexecuted function gets a smaller inline
+budget. In a module with at least 1,000 visits to its busiest function,
+callees with at least 10% of that count get a larger budget in small
+callers. Explicit `alwaysinline` and `noinline` directives take precedence.
+
 To compare code generation on identical input, emit one module and give it
 to both backends. This excludes frontend and linker time. A full
 `bin/tungsten --release` build can also reuse cached objects and the native
@@ -87,8 +100,11 @@ files supplied by the caller remain opaque.
 
 The optimization requires internalization and inlining. Debug builds,
 dynamic exports, legacy or explicitly supplied runtime archives and
-modules with more than eight direct calls to the two dividers combined
-use the normal link path. The limit bounds code growth from inlining.
+programs that can switch workers use the normal link path. Both dividers
+share a budget of eight direct call sites. Above that limit, a link with
+one application IR module can select up to eight sites in functions
+containing PHIs. This heuristic favors loops. Other calls retain the
+public archive binding. Ambiguous bindings disable selective imports.
 
 ## Comparing release performance
 

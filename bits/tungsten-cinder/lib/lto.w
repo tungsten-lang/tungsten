@@ -1194,6 +1194,8 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
     if hdr.index("alwaysinline") == nil
       hdr = hdr.gsub("inlinehint ", "")
       hdr = hdr.slice(0, hdr.size() - 1) + "alwaysinline {"
+    if root && (name == "w_value_free" || name == "w_rt_bigint_from_u64")
+      hdr = hdr.slice(0, hdr.size() - 1) + "\"cinder-runtime-integer\" {"
     out << hdr
     out << "\n"
     out << body
@@ -1349,7 +1351,8 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
   return true if cinder_ll_has_code?(ll_text, "call i64 @w_bigint_perfect_square_p(") || cinder_ll_has_code?(ll_text, "call i64 @w_bigint_cmpabs(")
   return true if cinder_ll_has_code?(ll_text, "call i64 @w_bigint_bit_length(") || cinder_ll_has_code?(ll_text, "call i64 @w_bigint_tstbit(")
   return true if cinder_ll_has_code?(ll_text, "call i64 @w_bigint_scan0(") || cinder_ll_has_code?(ll_text, "call i64 @w_bigint_scan1(")
-  false
+  # A standalone conversion loop may have no other native call sites.
+  cinder_ll_has_code?(ll_text, "call i64 @w_to_i64(") && (cinder_ll_has_code?(ll_text, "call i64 @w_int(") || cinder_ll_has_code?(ll_text, "call i64 @w_u64(") || cinder_ll_has_code?(ll_text, "call i64 @w_rt_bigint_from_u64("))
 
 -> cinder_runtime_hot_lto_ir(include_native_ic = true, compact_calls = false)
   sb = StringBuffer(8192)
@@ -1967,7 +1970,7 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
   sb << "declare i64 @w_gc_alloc_fresh_wval_array(i64)\n"
   sb << "declare i64 @__arr_alloc_uninit_sized_slow(i64, i64)\n\n"
 
-  sb << "define void @w_value_free(i64 %v) alwaysinline {\n"
+  sb << "define void @w_value_free(i64 %v) alwaysinline \"cinder-runtime-integer\" {\n"
   sb << "entry:\n"
   sb << "  %hi = lshr i64 %v, 48\n"
   sb << "  %isarr = icmp eq i64 %hi, 65524\n"

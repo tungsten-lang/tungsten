@@ -121,6 +121,16 @@ use ./par
     return false if line.index(name) != nil
   true
 
+# LTO may already have replaced the declaration with an archive import
+# or our native release wrapper. Keep ordinary program definitions opaque.
+-> lla64_integer_import?(ctx, name)
+  return true if lla64_runtime_import?(ctx, name)
+  info = ctx.mod_info
+  sid = info.sym_to_id[name]
+  return false if sid == nil || info.sym_kind[sid] != LLSYM_DEF_FN || ctx.alias_sym_id[sid] != nil
+  span = info.fn_span_by_sym_id[sid]
+  span != nil && info.fn_spans[span][0].index("\"cinder-runtime-integer\"") != nil
+
 # Mark only external native runtime imports after LTO has resolved
 # definitions and aliases. Standalone object builds have no such promise.
 -> lla64_native_calls(ctx)
@@ -158,11 +168,11 @@ use ./par
   if lla64_runtime_import?(ctx, "w_to_i64")
     boxes = {}
     ["w_u64", "w_int", "w_rt_bigint_from_u64"].each ->(name)
-      boxes[info.sym_to_id[name]] = true if lla64_runtime_import?(ctx, name)
+      boxes[info.sym_to_id[name]] = true if lla64_integer_import?(ctx, name)
     if boxes.size() > 0
       calls[:integer_boxes] = boxes
       calls[:unbox_integer] = info.sym_to_id["w_to_i64"]
-      calls[:drop_integer] = info.sym_to_id["w_value_free"] if lla64_runtime_import?(ctx, "w_value_free")
+      calls[:drop_integer] = info.sym_to_id["w_value_free"] if lla64_integer_import?(ctx, "w_value_free")
   if lla64_runtime_import?(ctx, "w_fast_to_s")
     calls[:to_s] = ll_runtime_target(ctx, info.sym_to_id["w_fast_to_s"], "__cinder_fast_to_s")
     if lla64_runtime_import?(ctx, "w_fast_size")

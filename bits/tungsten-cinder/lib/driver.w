@@ -1201,7 +1201,15 @@ fn cinder_fnv64_update(p, n, h) (i64 i64 u64) u64
   compact_calls = false
   imports = nil
   if cfg.lto_enabled?() && pt[0] == "arm64" && pt[1] == "macos"
-    imports = cinder_native_runtime_imports(src, root, target_triple, cfg)
+    sites = lto_mods.size() == 1 ? [] : nil
+    imports = cinder_native_runtime_imports(src, root, target_triple, cfg, sites)
+    if imports != nil && sites != nil && sites.size() > 0
+      split = cinder_split_divisions(src, imports[0], sites)
+      if split == nil
+        imports = nil
+      else
+        lto_mods[0] = split[0]
+        imports[0] = split[1]
     lto_mods.push(imports[0]) if imports != nil
   if cfg.lto_enabled?() && cinder_ll_needs_rt_hot_lto?(src)
     rt_env_ov = env("TUNGSTEN_RUNTIME_ARCHIVE")
@@ -1316,11 +1324,11 @@ fn cinder_fnv64_update(p, n, h) (i64 i64 u64) u64
 
 # Only borrow bodies from the archive this link will use. The payload
 # participates in the module object key along with the application IR.
--> cinder_native_runtime_imports(src, root, target_triple, cfg)
+-> cinder_native_runtime_imports(src, root, target_triple, cfg, sites = nil)
   return nil if cfg.opt_level < 3 || cfg.debug || !cfg.pass_enabled?("lto-internalize") || !cfg.pass_enabled?("always-inline")
   override = env("TUNGSTEN_RUNTIME_ARCHIVE")
   return nil if (override != nil && override != "") || env("TUNGSTEN_DYNAMIC_EXPORTS") == "1" || env("CINDER_LEGACY_C_RT") == "1"
-  return nil if !cinder_needs_runtime_imports?(src)
+  return nil if !cinder_needs_runtime_imports?(src, sites)
   archive = cinder_ensure_native_w_runtime_archive(root, target_triple, cfg)
   return nil if archive == ""
   bb = cinder_read_raw_file_buf(archive)

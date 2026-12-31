@@ -1204,7 +1204,7 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
 -> cinder_ll_has_code?(text, needle)
   cinder_ll_count_code(text, needle, 1) != 0
 
--> cinder_ll_count_code(text, needle, limit)
+-> cinder_ll_count_code(text, needle, limit, sites = nil)
   count = 0
   found = text.index(needle)
   start = 0
@@ -1220,6 +1220,7 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
       else
         start += 1
     if start == found
+      sites.push(found) if sites != nil
       count += 1
       return count if count >= limit
       start += needle.size()
@@ -1229,16 +1230,60 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
 # Declarations, comments and strings do not justify opening the archive.
 # The exact and truncating division dispatchers share one expansion
 # budget, including when the module calls both of them.
--> cinder_needs_runtime_imports?(src)
+-> cinder_needs_runtime_imports?(src, selected = nil)
   # The imported recycler can promote its TLS base for the whole caller.
   # Keep its address inside the runtime when a caller may change workers.
   return false if cinder_ll_has_code?(src, "call i64 @w_goroutine_spawn(") || cinder_ll_has_code?(src, "call i64 @w_scheduler_start(")
   count = cinder_ll_count_code(src, "call i64 @w_bigint_divexact(", 9)
-  return false if count > 8
-  count += cinder_ll_count_code(src, "call i64 @w_bigint_tdiv(", 9 - count)
-  return false if count > 8
+  count += cinder_ll_count_code(src, "call i64 @w_bigint_tdiv(", 9 - count) if count <= 8
+  if count > 8
+    return false if selected == nil
+    return cinder_select_divisions(src, selected)
   return true if count > 0
   cinder_ll_has_code?(src, "call i64 @w_rt_bigint_from_u64(") || cinder_ll_has_code?(src, "call void @w_bigint_release_extern(") || cinder_ll_has_code?(src, "call i64 @w_decimal_width_i64(") || cinder_ll_has_code?(src, "call i64 @w_bigint_sub_equal_top_finish_raw(")
+
+# When there are too many dispatchers, buy only sites in callers with
+# loop-carried values. A PHI is a profitability hint, never a proof.
+# Cold sites continue to resolve to the archive's public symbol. Require
+# ordinary external declarations and decline ambiguous module bindings.
+-> cinder_select_divisions(src, selected)
+  return false if src.index("__cinder_div.") != nil || src.index("@llvm.used") != nil || src.index("@llvm.compiler.used") != nil
+  return false if src.index(" = phi ") == nil || src.index("module asm ") != nil
+  positions = []
+  cinder_ll_count_code(src, "call i64 @w_bigint_", 65536, positions)
+  last = -1
+  hot = false
+  positions.each ->(pos)
+    next if src.slice(pos + 19, 5) != "tdiv(" && src.slice(pos + 19, 9) != "divexact("
+    header = src.rindex("\ndefine ", pos)
+    next if header == nil
+    if header != last
+      last = header
+      phi = src.index(" = phi ", header)
+      stop = src.index("\n}", header)
+      hot = phi != nil && stop != nil && phi < stop
+    if hot
+      selected.push(pos + 10)
+      break if selected.size() == 8
+  selected.size() > 0
+
+-> cinder_split_divisions(src, payload, sites)
+  ren = {}
+  info = ll_scan_module_and_emit_globals(src, MachO64Writer.new(), true)
+  ptr = cinder_heap_str_ptr(wvalue_bits(src) ## i64)
+  ctx = LLInlineContext.new(src, ptr, info, nil)
+  ["w_bigint_divexact", "w_bigint_tdiv"].each ->(name)
+    return nil if info.sym_to_id[name] != nil && !lla64_runtime_import?(ctx, name)
+    return nil if payload.index("@" + name + "(") == nil
+    ren[name] = "__cinder_div." + name
+  out = StringBuffer(src.size() + 128)
+  offset = 0
+  sites.each ->(pos)
+    out << src.slice(offset, pos - offset)
+    out << "__cinder_div."
+    offset = pos
+  out << src.slice(offset, src.size() - offset)
+  [out.to_s(), lto_rename_body(payload, ren)]
 
 # The compiler itself embeds this header in @__static_slab. Only a
 # definition at the start of a line identifies the runtime module.

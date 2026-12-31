@@ -111,6 +111,20 @@ LLVM
     raise "count only real calls toward the import budget"
   div_decl = IMPORT_CALLER.gsub("w_rt_bigint_from_u64(i64)", "w_bigint_tdiv(i64, i64)")
   div_caller = div_decl.gsub("w_rt_bigint_from_u64(i64 %i)", "w_bigint_tdiv(i64 %i, i64 2)")
+  many = div_caller.gsub("  br label %loop", "  call i64 @cold()\n  br label %loop") + "\ndefine i64 @cold() noinline {\n" + eight.gsub("divexact", "tdiv") + "  ret i64 0\n}\n"
+  selected = []
+  if !cinder_needs_runtime_imports?(many, selected) || selected.size() != 1
+    raise "missed loop site in an over-budget module"
+  split = cinder_split_divisions(many, ir, selected)
+  if split == nil || cinder_ll_count_code(split[0], "call i64 @w_bigint_tdiv(", 9) != 8
+    raise "changed cold references"
+  partial = cinder_compile_ll_a64(cinder_lto_merge_modules(split, true, cfg), true, cfg)
+  if partial.sym_map["_w_bigint_tdiv"] == nil || partial.sym_map[macho_mangle(CINDER_RT_ALIAS + "slow")] == nil || partial.sym_map["___cinder_div.w_bigint_tdiv"] != nil
+    raise "expected both an external divider and an inlined helper"
+  full = div_caller.gsub("  %next =", eight + "  %next =")
+  sites = []
+  if !cinder_needs_runtime_imports?(full, sites) || sites.size() != 8 || cinder_needs_runtime_imports?("@llvm.used = external global ptr\n" + full, [])
+    raise "failed to bound expansion"
   div_obj = cinder_compile_ll_a64(cinder_lto_merge_modules([div_caller, ir], true, cfg), true, cfg)
   if div_obj.sym_map["_w_bigint_tdiv"] != nil || div_obj.sym_map[macho_mangle(CINDER_RT_ALIAS + "slow")] == nil
     raise "expected an inlined truncating divider calling the native slow path"

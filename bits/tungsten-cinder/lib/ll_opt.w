@@ -1215,6 +1215,11 @@ LL_IPA_SC = i64[4]
                     all_c = false if cargs[ci][1] != LLOP_IMM
                     ci += 1
                   eff_t = (eff_t * 3) / 2 if all_c
+                if opt_cfg.opt_level >= 3
+                  if fn_ir.inline_hint == :cold || callee.inline_hint == :cold
+                    eff_t = 6 if eff_t > 6
+                  elsif callee.inline_hint == :hot && caller_insts <= 100
+                    eff_t = (eff_t * 3) / 2
                 do_inl = (est <= eff_t)
 
             if do_inl

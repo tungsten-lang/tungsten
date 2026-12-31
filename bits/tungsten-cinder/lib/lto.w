@@ -587,6 +587,44 @@ LTO_SC = i64[4]
     i += 1
   false
 
+# Resolve function-entry metadata before discarding module-local !IDs.
+# Do not treat a handful of small samples as a hot training run.
+-> lto_entry_profiles(src)
+  marker = " = !{!\"function_entry_count\", i64 "
+  pos = src.index(marker)
+  return nil if pos == nil
+  counts = {}
+  peak = 0
+  while pos != nil
+    start = src.rindex("\n", pos)
+    start = start == nil ? 0 : start + 1
+    i = pos + marker.size()
+    end = i
+    while end < src.size() && src.byte_at(end) >= 48 && src.byte_at(end) <= 57
+      end += 1
+    if pos - start > 1 && pos - start <= 12 && src.byte_at(start) == 33 && end > i && end - i <= 18 && end < src.size() && src.byte_at(end) == 125
+      value = src.slice(i, end - i).to_i()
+      counts[src.slice(start, pos - start)] = value
+      peak = value if value > peak
+    pos = src.index(marker, i)
+  counts[:peak] = peak
+  counts
+
+-> lto_apply_profile(hdr, counts)
+  pos = hdr.index(" !prof !")
+  return hdr if pos == nil || hdr.index(" hot ") != nil || hdr.index(" cold ") != nil
+  stop = pos + 8
+  while stop < hdr.size() && hdr.byte_at(stop) >= 48 && hdr.byte_at(stop) <= 57
+    stop += 1
+  count = counts[hdr.slice(pos + 7, stop - pos - 7)]
+  return hdr if count == nil
+  hint = ""
+  if count == 0
+    hint = " cold"
+  elsif counts[:peak] >= 1000 && count >= counts[:peak] / 10
+    hint = " hot"
+  hdr.slice(0, pos) + hint + hdr.slice(stop, hdr.size() - stop)
+
 # Merge `ir_modules` (`Array` of `.ll` strings) into a single whole-program `.ll` module!
 # Performs cross-file symbol resolution, local alpha-renaming, `@__static_slab` fusion,
 # `#N` attribute group normalization, whole-program internalization (`lto-internalize`),
@@ -749,6 +787,7 @@ LTO_SC = i64[4]
     attrs = mod_attrs_list[mi]
     ends = mod_body_ends[mi]
     importing = src.starts_with?(CINDER_RT_IMPORTS)
+    profiles = cfg.opt_level >= 3 ? lto_entry_profiles(src) : nil
     ren = mod_renames[mi]
     sdelta = mod_slab_delta[mi]
 
@@ -826,6 +865,7 @@ LTO_SC = i64[4]
           defined_fns[target_fn_nm] = true
           rw_hdr = lto_rewrite_line_syms_and_slab(line, cur_ren, 0)
           force_int = do_internalize && !lto_is_runtime_callback_seam?(target_fn_nm) && used_syms_all[target_fn_nm] == nil
+          rw_hdr = lto_apply_profile(rw_hdr, profiles) if profiles != nil
           norm_hdr = lto_normalize_define_hdr(rw_hdr, attrs, force_int)
 
           bpos = body_start

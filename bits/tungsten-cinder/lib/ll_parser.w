@@ -3161,6 +3161,9 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         ag = mod_info.attr_groups[post_rp.slice(hi, hend - hi)]
         ih = ag if ag != nil
       hi = post_rp.index("#", hend)
+  if ih == :default
+    ih = :hot if post_rp.index(" hot ") != nil
+    ih = :cold if post_rp.index(" cold ") != nil
   # Return type is the token immediately preceding `@` (after stripping any parenthesized attrs like `range(...)`)
   clean_pre = pre_at
   while clean_pre.index("(") != nil

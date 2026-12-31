@@ -14,7 +14,10 @@ source_file() {
   {
     echo 'use factor'
     echo '-> leaf(x) (i64) i64'
-    echo "  adjustment(x) + $1"
+    echo '  if x < 0'
+    echo '    return x'
+    echo '  else'
+    echo "    return adjustment(x) + $1"
     echo '-> middle(x) (i64) i64'
     echo '  leaf(x) * 2'
     echo '-> outer(x) (i64) i64'

@@ -45,9 +45,18 @@
   if kind == :return
     return entry_wire_tree(node.value, text, locals, calls)
   if kind == :if
-    if (node.elsif_clauses != nil && node.elsif_clauses.size() != 0) || node.else_body != nil || node.then_body.size() != 1 || ast_kind(node.then_body[0]) != :return
+    if (node.elsif_clauses != nil && node.elsif_clauses.size() != 0) || node.then_body.size() != 1 || ast_kind(node.then_body[0]) != :return
       return false
-    return entry_wire_tree(node.condition, text, locals, calls) && entry_wire_tree(node.then_body, text, locals, calls)
+    if !entry_wire_tree(node.condition, text, locals, calls) || !entry_wire_tree(node.then_body, text, locals, calls)
+      return false
+    # Both arms terminate, so no branch-local state reaches the join.
+    # Include the second arm and its dependencies in the method key.
+    if node.else_body == nil
+      return true
+    if node.else_body.size() != 1 || ast_kind(node.else_body[0]) != :return
+      return false
+    text << "else:"
+    return entry_wire_tree(node.else_body, text, locals, calls)
   if kind == :call && node.receiver == nil && node.block == nil
     text << core_abi_field(node.name)
     calls.push(node.name)

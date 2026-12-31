@@ -1,4 +1,4 @@
-import modular.graded_marked_discriminant
+import frames.graded_marked_discriminant
 
 #axioms cuwa.marked_volume.squeeze
 #axioms cuwa.marked_volume.bound

@@ -1,0 +1,64 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The digit profile at one scale is a stack of intervals (l,q*l].
+import rh.integrable_interval_windows
+
+-> ladder.interval (a b t : ℝ) : ℝ := if a<t ∧ t≤b then 1 else 0
+
++ ladder.interval.mass (a b B : ℝ) (p : 0≤a) (le : a≤b) (wide : b≤B) :
+    darboux.has_integral (ladder.interval a b) 0 B (b-a)
+  have l := darboux.congr_interior _ (ladder.interval a b) _ _ _ (darboux.const 0 a 0 p) (by intro t u v;unfold ladder.interval;rw [if_neg (by intro h;linarith [h.1])])
+  have r := darboux.congr_interior _ (ladder.interval a b) _ _ _ (darboux.const b B 0 wide) (by intro t u v;unfold ladder.interval;rw [if_neg (by intro h;linarith [h.2])])
+  have m := darboux.congr_interior _ (ladder.interval a b) _ _ _ (darboux.const a b 1 le) (by intro t u v;unfold ladder.interval;rw [if_pos (by constructor <;> linarith)])
+  have w := darboux.adjacent _ _ _ _ _ _ (darboux.adjacent _ _ _ _ _ _ l m) r
+  rw [zero_mul.real,zero_mul.real,one_mul.real,zero_add.real,add_zero.real] at w;exact w
+
+-> ladder.start (n i : ℕ) (s : ℝ) : ℝ := 2*(n:ℝ)*s/((n:ℝ)+(i:ℝ)+1)
+
++ ladder.start.range (n i : ℕ) (s : ℝ) (p : 0<s) :
+    0≤ladder.start n i s ∧ ladder.start n i s≤2*s
+  have a := cast_nonneg.real n
+  have b := cast_nonneg.real i
+  have d : 0<(n:ℝ)+(i:ℝ)+1 := by linarith
+  unfold ladder.start;constructor
+  · exact div_nonneg.real _ _ (by nlinarith) (by linarith)
+  apply (div_le_iff.real _ _ _ d).mpr;nlinarith
+
++ ladder.windows.expansion (q s t : ℝ) (n : ℕ) (p : 0<s) :
+    mellin.windows q n (t/s)=(∑ i<n, ladder.interval (ladder.start n i s) (q*ladder.start n i s) t)
+  unfold mellin.windows
+  have size : 2*n=n+n := by omega
+  rw [size,sum_below.split.real]
+  have zero : (∑ i<n, if (n:ℝ)<(i:ℝ)+1 ∧ 2*(n:ℝ)<((i:ℝ)+1)*(t/s) ∧ ((i:ℝ)+1)*(t/s)≤q*(2*(n:ℝ)) then (1:ℝ) else 0)=0
+    apply sum_below.eq_zero.real;intro i hi
+    have b := (cast_le.real (i+1) n).mpr (by omega);rw [cast_succ.real] at b
+    rw [if_neg (by intro h;linarith [h.1])]
+  rw [zero,zero_add.real];apply sum_below.congr;intro i hi
+  have a := cast_nonneg.real n
+  have b := cast_nonneg.real i
+  have d : 0<(n:ℝ)+(i:ℝ)+1 := by linarith
+  have e : (n:ℝ)<(n:ℝ)+(i:ℝ)+1 := by linarith
+  unfold ladder.interval ladder.start;rw [cast_add.real]
+  have l : 2*(n:ℝ)<((n:ℝ)+(i:ℝ)+1)*(t/s) ↔ 2*(n:ℝ)*s/((n:ℝ)+(i:ℝ)+1)<t
+    rw [←mul_div_assoc.real,lt_div_iff.real _ _ _ p,div_lt_iff.real _ _ _ d];constructor <;> intro h <;> linarith
+  have r : ((n:ℝ)+(i:ℝ)+1)*(t/s)≤q*(2*(n:ℝ)) ↔ t≤q*(2*(n:ℝ)*s/((n:ℝ)+(i:ℝ)+1))
+    rw [←mul_div_assoc.real,←mul_div_assoc.real,div_le_iff.real _ _ _ p,le_div_iff.real _ _ _ d];constructor <;> intro h <;> linarith
+  rw [l,r];simp [e]
+
++ ladder.stack.mass (q s B : ℝ) (n : ℕ) (p : 0<s) (hq : 2≤q) (wide : 2*q*s≤B) :
+    darboux.has_integral (fun t => mellin.windows q n (t/s)) 0 B
+      ((q-1)*2*(n:ℝ)*s*(∑ i<n, 1/((n:ℝ)+(i:ℝ)+1)))
+  have aux : ∀ k : ℕ, darboux.has_integral
+      (fun t => ∑ i<k, ladder.interval (ladder.start n i s) (q*ladder.start n i s) t) 0 B
+      ((q-1)*2*(n:ℝ)*s*(∑ i<k, 1/((n:ℝ)+(i:ℝ)+1)))
+    intro k;induction k with i ih
+    · simp only [sum_below_zero,mul_zero.real]
+      have h := darboux.const 0 B 0 (by nlinarith);rw [zero_mul.real] at h;exact h
+    obtain ⟨a,b⟩ := ladder.start.range n i s p
+    have h := ladder.interval.mass (ladder.start n i s) (q*ladder.start n i s) B a (by nlinarith) (by nlinarith)
+    have v := darboux.add _ _ _ _ _ _ ih h
+    have e : q*ladder.start n i s-ladder.start n i s=(q-1)*2*(n:ℝ)*s*(1/((n:ℝ)+(i:ℝ)+1))
+      unfold ladder.start;rw [div_def.real];ring
+    rw [e] at v
+    simp only [succ_eq_add_one.nat,sum_below_succ]
+    rw [left_distrib.real];exact v
+  exact darboux.congr _ _ _ _ _ (aux n) (by intro x l r;exact (ladder.windows.expansion q s x n p).symm)

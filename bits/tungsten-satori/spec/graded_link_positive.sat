@@ -1,4 +1,4 @@
-import modular.graded_link_positive
+import cm.graded_link_positive
 
 #axioms cuwa.middle_metric.positive
 #axioms cuwa.middle_metric.embedded

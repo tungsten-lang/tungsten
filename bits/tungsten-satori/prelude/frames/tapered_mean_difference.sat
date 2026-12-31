@@ -1,0 +1,45 @@
+-- Subtraction is performed inside the common mean.
+import frames.tapered_sample_rule
+
++ amp.positive_mean.weight_difference (P Q : α → Prop) (sub : ∀ a, P a → Q a) (b : α → ℕ) (A : β → ℝ) (range : ∀ v, 0≤A v ∧ A v≤1)
+    (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ) (V : β → ℂ)
+    (sum : ∀ u, cfam_sum (fun a => Q a ∧ C (y/m) (pull a u)) (fun a => W (pull a u) (y%m)) (V u)) :
+    complex.sub (amp.positive_mean P b (amp.column_samples m x y pull W C k Y q) ν)
+      (amp.positive_mean P b (amp.column_samples m x y pull (amp.weight_node A W) C k Y q) ν)=
+    ltest.mean (amp.remainder P b A m x y pull W C k Y q ν)
+  set D := fun a => P a ∧ b a≠0 with hD
+  have inc : ∀ a, D a → Q a := by intro a ha; rw [hD] at ha; exact sub a ha.1
+  set f := fun t => cfam_sum.normalized D (amp.column_samples m x y pull W C k Y q t) ν with hf
+  set g := fun t => cfam_sum.normalized D (amp.column_samples m x y pull (amp.weight_node A W) C k Y q t) ν with hg
+  have e : ltest.sub f g complex.one=amp.remainder P b A m x y pull W C k Y q ν
+    funext t; unfold ltest.sub; rw [complex.one_mul,hf,hg]
+    have col : ∀ Z, amp.column_samples m x y pull Z C k Y q t=
+        (fun a => csum (k t) (fun i => amp.node m x y pull Z C (Y t i) (q t i) a))
+      intro Z; funext a; unfold amp.column_samples amp.node; rw [amp.fixed.eval]
+    rw [col,col]
+    unfold amp.remainder amp.node_residual_total
+    have e : ∀ i, amp.node_residual m x y pull W C A (Y t i) (q t i)=
+        (fun a => complex.sub (amp.node m x y pull W C (Y t i) (q t i) a) (amp.node m x y pull (amp.weight_node A W) C (Y t i) (q t i) a))
+      intro i; funext a; rfl
+    simp only [e]; rw [hD] at inc ⊢
+    apply cfam_sum.normalized.sub_nodes (fun a => P a ∧ b a≠0) (k t) ν (fun i => amp.node m x y pull W C (Y t i) (q t i)) (fun i => amp.node m x y pull (amp.weight_node A W) C (Y t i) (q t i))
+    · intro i hi; exact amp.node.sum (fun a => P a ∧ b a≠0) Q inc m x y pull W C (Y t i) (q t i) _ (sum (Y t i))
+    intro i hi
+    exact amp.node.sum (fun a => P a ∧ b a≠0) Q inc m x y pull (amp.weight_node A W) C (Y t i) (q t i) _ (amp.weight_node.sum Q pull W (C (y/m)) A range (y%m) (Y t i) _ (sum (Y t i)))
+  have r := ltest.mean.spec.1.2 f g complex.one
+  rw [e,complex.one_mul,hf,hg,hD] at r
+  exact r.symm
+
++ amp.fixed_part.taper (n m x y : ℕ) (hy : y<n*m) (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop) (B : Prop) (s : ℕ)
+    (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ) (V : β → ℂ)
+    (sum : ∀ u, cfam_sum (fun a => O (x/m) s (y/m) a ∧ C (y/m) (pull a u)) (fun a => W (pull a u) (y%m)) (V u))
+    (A : β → ℝ) (range : ∀ v, 0≤A v ∧ A v≤1) :
+    complex.sub (ltest.mean (fun t => amp.fixed_part n m x O H B pull W C k Y q ν s t y))
+      (ltest.mean (fun t => amp.fixed_part n m x O H B pull (amp.weight_node A W) C k Y q ν s t y))=
+    ltest.mean (amp.remainder (fun a => amp.terms n O H B (x/m) s (y/m,a)) (fun _ => 1) A m x y pull W C k Y q ν)
+  have h := amp.fixed_part.all_levels n m x y hy O H B s pull W C k Y q ν V sum
+  have z := amp.fixed_part.all_levels n m x y hy O H B s pull (amp.weight_node A W) C k Y q ν (amp.period (O (x/m) s (y/m)) pull (C (y/m)) (fun u => amp.weight_node A W u (y%m))) (fun u => amp.weight_node.sum (O (x/m) s (y/m)) pull W (C (y/m)) A range (y%m) u (V u) (sum u))
+  rw [h,z]
+  exact amp.positive_mean.weight_difference (fun a => amp.terms n O H B (x/m) s (y/m,a)) (O (x/m) s (y/m)) (by intro a ha; exact ha.2.1) (fun _ => 1) A range m x y pull W C k Y q ν V sum

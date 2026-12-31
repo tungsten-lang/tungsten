@@ -1,4 +1,4 @@
-import modular.window_independent_mean
+import frames.window_independent_mean
 
 #axioms packing.scaled.constant
 #axioms packing.windows.common

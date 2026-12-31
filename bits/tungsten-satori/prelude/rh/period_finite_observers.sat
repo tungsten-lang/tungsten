@@ -1,0 +1,52 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Concrete site projections suffice for the local arguments.
+-- For column j the profile point need only depend on j, while row i
+-- can also observe any original digit point of compatible size.
+import rh.gaussian_product_histogram
+import rh.period_weight_domination
+import rh.cone_split_associativity
+
+structure PeriodPair α :=
+  (point : FiniteDraw (ℕ → GaussInt) → (ℕ → ℕ → ℝ → ℝ) → (ℕ → ℕ → ℝ → ℝ) → α)
+
+-> ms.first (P : PeriodPair α) (V : FiniteDraw (ℕ → GaussInt)) (a : ℕ → ℕ → ℝ → ℝ) : α :=
+  P.point V a pw.blank
+
+-> ms.flip (P : PeriodPair α) : PeriodPair α :=
+  PeriodPair.mk (fun V a b => P.point V b a)
+
+-> ms.at_draw (P : PeriodPair α) (V : FiniteDraw (ℕ → GaussInt)) (x : α) : Prop :=
+  ∃ r s a b, pw.ok r a ∧ pw.ok s b ∧ x=P.point V a b
+
+-> ms.site (D : GaussianDigits α) (P : PeriodPair α) (n : ℕ) (x : α) : Prop :=
+  x=D.zero ∨ (∃ V : FiniteDraw (ℕ → GaussInt), V.size=n ∧ ms.at_draw P V x) ∨
+    ∃ V : FiniteDraw (ℕ → GaussInt), ∃ l g c r τ, V.size*l=n ∧ 0<V.size ∧ 0<g ∧ 0<c ∧ τ<2 ∧
+      x=D.point V g c r τ
+
+-> ms.other (D : GaussianDigits α) (P : PeriodPair α) (n l : ℕ) (x : α) : Prop :=
+  x=D.zero ∨ ∃ Y, ms.at_draw P (gr.draw n l (fun _ => Y)) x
+
+-- x and y depend on the same coordinate, conditional on which
+-- the residue is uniform. The unconditional case uses two zeros.
+-> ms.hidden (D : GaussianDigits α) (P : PeriodPair α) (m g : ℕ)
+    (W : FiniteDraw (ℕ → GaussInt)) (x y : α) : Prop :=
+  (gi.uniform W m g ∧ x=D.zero ∧ y=D.zero) ∨
+  (∃ n l A, W=gr.draw n l A ∧ gr.rows n l m g A ∧ ms.site D P n x ∧ ms.site D P n y) ∨
+  ∃ n l A, W=gr.draw n l A ∧ gr.cols n l m g A ∧ ms.other D P n l x ∧ ms.other D P n l y
+
++ ms.at_draw.first (P : PeriodPair α) (V : FiniteDraw (ℕ → GaussInt)) (r : ℕ)
+    (a : ℕ → ℕ → ℝ → ℝ) (h : pw.ok r a) : ms.at_draw P V (ms.first P V a)
+  exact ⟨r,0,a,pw.blank,h,pw.blank.ok 0,rfl⟩
+
++ ms.site.here (D : GaussianDigits α) (P : PeriodPair α) (V : FiniteDraw (ℕ → GaussInt))
+    (r s : ℕ) (a b : ℕ → ℕ → ℝ → ℝ) (ha : pw.ok r a) (hb : pw.ok s b) :
+    ms.site D P V.size (P.point V a b)
+  unfold ms.site;right;left;exact ⟨V,rfl,r,s,a,b,ha,hb,rfl⟩
+
++ ms.hidden.uniform (D : GaussianDigits α) (P : PeriodPair α) (m g : ℕ)
+    (W : FiniteDraw (ℕ → GaussInt)) (x y : α) (h : ms.hidden D P m g W x y) :
+    gi.uniform W m g
+  obtain z | a | b := h
+  · exact z.1
+  · obtain ⟨n,l,A,e,s,_⟩ := a;rw [e];exact gr.rows.uniform n l m g A s
+  obtain ⟨n,l,A,e,s,_⟩ := b;rw [e];exact gr.cols.uniform n l m g A s

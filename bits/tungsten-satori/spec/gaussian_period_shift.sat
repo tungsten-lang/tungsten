@@ -1,4 +1,4 @@
-import modular.gaussian_period_shift
+import rh.gaussian_period_shift
 
 #axioms gi.step.lt
 #axioms gi.step.label

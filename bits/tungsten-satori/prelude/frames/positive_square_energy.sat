@@ -1,0 +1,72 @@
+-- A quantitative counterpart to the trace argument for uniqueness of the positive root.
+import frames.polar_term_variation
+import cm.definite_level_forms
+
++ cmat.pd.inverse_column (n : ℕ) (A : ℕ → ℕ → ℂ) (ne : cmat.det n A≠complex.zero)
+    (u : ℕ → ℂ) (i : ℕ) (hi : i<n) :
+    cmat.pairing n A u (fun k => cmat.inv n A k i)=complex.conj (u i)
+  have eq : cmat.pairing n A u (fun k => cmat.inv n A k i)=cmat.mul n (fun _ k => complex.conj (u k)) (cmat.mul n A (cmat.inv n A)) 0 i := by unfold cmat.pairing cdot cmat.apply cmat.mul;trivial
+  rw [eq,cmat.mul_congr_right n (fun _ k => complex.conj (u k)) (cmat.mul n A (cmat.inv n A)) cmat.id 0 i (fun j hj => cmat.mul_inv_eq_id n A ne j hj i hi),cmat.mul_id_right n (fun _ k => complex.conj (u k)) 0 i hi]
+
++ cmat.pd.energy_entry (n : ℕ) (A D : ℕ → ℕ → ℂ) (a : cmat.is_pd n A)
+    (ne : cmat.det n A≠complex.zero) (herm : cmat.is_hermitian n D)
+    (R : ℝ) (r : 0≤R) (b : cmat.entry_bound n n (cmat.inv n A) R)
+    (i j : ℕ) (hi : i<n) (hj : j<n) :
+    complex.abs (D i j)*complex.abs (D i j)≤complex.re (cmat.trace n (cmat.mul n D (cmat.mul n A D)))*R
+  have h := cmat.pd_implies_psd n A a
+  have c := cmat.psd_pairing_cauchy_schwarz n A h (fun k => D k j) (fun k => cmat.inv n A k i)
+  rw [cmat.pd.inverse_column n A ne _ i hi,cmat.pd.inverse_column n A ne _ i hi,complex.norm_sq_conj,←cmat.pd.column n A D herm j hj] at c
+  have e : ∀ k<n, 0≤complex.re (cmat.mul n D (cmat.mul n A D) k k)
+    intro k hk;rw [cmat.pd.column n A D herm k hk];exact h.2 (fun t => D t k)
+  have t := single_le_sum.real (fun k => complex.re (cmat.mul n D (cmat.mul n A D) k k)) n j e hj
+  have p : complex.re (complex.conj (cmat.inv n A i i))≤R
+    have v := complex.re_abs_le (complex.conj (cmat.inv n A i i));rw [complex.abs_conj] at v
+    linarith [b i hi i hi,le_abs_self.real (complex.re (complex.conj (cmat.inv n A i i)))]
+  have f := mul_le_mul_of_nonneg_left.real _ _ _ p (e j hj)
+  have g := mul_le_mul_of_nonneg_right.real _ _ _ t r
+  unfold cmat.trace;rw [csum.re_eq,complex.abs_sq];linarith
+
++ cmat.pd.trace_squares (n : ℕ) (A B D : ℕ → ℕ → ℂ) (hd : D=dsnear.mat_sub A B) :
+    complex.add (cmat.trace n (cmat.mul n D (cmat.mul n A D))) (cmat.trace n (cmat.mul n D (cmat.mul n B D)))=
+    cmat.trace n (cmat.mul n D (dsnear.mat_sub (cmat.mul n A A) (cmat.mul n B B)))
+  have cycle : cmat.trace n (cmat.mul n D (cmat.mul n B D))=cmat.trace n (cmat.mul n D (cmat.mul n D B))
+    rw [cmat.trace_mul_comm n D (cmat.mul n D B)];unfold cmat.trace
+    apply csum.congr;intro i hi;rw [cmat.mul_assoc]
+  have syl : ∀ i j, complex.add (cmat.mul n A D i j) (cmat.mul n D B i j)=dsnear.mat_sub (cmat.mul n A A) (cmat.mul n B B) i j
+    intro i j;rw [hd];unfold dsnear.mat_sub cmat.mul;rw [←csum.add,←csum.sub]
+    apply csum.congr;intro k hk;ring
+  rw [cycle];unfold cmat.trace;rw [←csum.add];apply csum.congr;intro i hi
+  unfold cmat.mul;rw [←csum.add];apply csum.congr;intro j hj
+  have t := syl j i;unfold cmat.mul at t;rw [←t];ring
+
++ cmat.entry_bound.trace_re (n : ℕ) (X : ℕ → ℕ → ℂ) (R : ℝ) (h : cmat.entry_bound n n X R) :
+    complex.re (cmat.trace n X)≤(n : ℝ)*R
+  unfold cmat.trace;rw [csum.re_eq,←sum_const.real R n];apply sum_le.real
+  intro i hi;linarith [le_abs_self.real (complex.re (X i i)),complex.re_abs_le (X i i),h i hi i hi]
+
++ cmat.pd.square_control (n : ℕ) (A B : ℕ → ℕ → ℂ) (a : cmat.is_pd n A) (b : cmat.is_pd n B)
+    (ne : cmat.det n A≠complex.zero) (R δ ε : ℝ) (r : 0≤R)
+    (x : cmat.entry_bound n n A R) (y : cmat.entry_bound n n B R) (inv : cmat.entry_bound n n (cmat.inv n A) R)
+    (gap : cmat.entry_gap n (cmat.mul n A A) (cmat.mul n B B) δ)
+    (p : 0≤ε) (le : (n : ℝ)*((n : ℝ)*((R+R)*δ))*R≤ε*ε) :
+    cmat.entry_gap n A B ε
+  set D := dsnear.mat_sub A B with hd
+  have herm : cmat.is_hermitian n D
+    intro i hi j hj;rw [hd];unfold dsnear.mat_sub;rw [complex.conj_sub,←a.1 i hi j hj,←b.1 i hi j hj]
+  have d : cmat.entry_bound n n D (R+R)
+    intro i hi j hj;rw [hd];unfold dsnear.mat_sub;rw [complex.sub_eq_add_neg]
+    have t := complex.abs_add_le (A i j) (complex.neg (B i j));rw [complex.abs_neg] at t
+    linarith [x i hi j hj,y i hi j hj]
+  have g : cmat.entry_bound n n (dsnear.mat_sub (cmat.mul n A A) (cmat.mul n B B)) δ
+    intro i hi j hj;unfold dsnear.mat_sub;exact gap i hi j hj
+  have f := cmat.entry_bound.trace_re n _ _ (cmat.entry_bound.mul n n n _ _ _ _ d g)
+  rw [←cmat.pd.trace_squares n A B D hd] at f
+  have e := (cmat.pd.energy n B D b herm).1
+  have l : complex.re (cmat.trace n (cmat.mul n D (cmat.mul n A D)))≤(n : ℝ)*((n : ℝ)*((R+R)*δ))
+    simp at f;linarith
+  have t := mul_le_mul_of_nonneg_right.real _ _ _ l r
+  intro i hi j hj
+  have z := cmat.pd.energy_entry n A D a ne herm R r inv i j hi hj
+  rw [hd] at z;unfold dsnear.mat_sub at z
+  rw [hd] at t;unfold dsnear.mat_sub at t
+  nlinarith

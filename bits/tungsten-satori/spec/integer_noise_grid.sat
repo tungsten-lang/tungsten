@@ -1,4 +1,4 @@
-import modular.integer_noise_grid
+import rh.integer_noise_grid
 
 #axioms ix.pack
 #axioms ix.blocks

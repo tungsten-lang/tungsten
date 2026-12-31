@@ -1,4 +1,4 @@
-import modular.paired_string
+import cm.paired_string
 
 #axioms cuwa.string.nz
 #axioms cuwa.string.step

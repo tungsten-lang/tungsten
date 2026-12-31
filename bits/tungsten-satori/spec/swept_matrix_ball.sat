@@ -1,4 +1,4 @@
-import modular.swept_matrix_ball
+import frames.swept_matrix_ball
 
 #axioms cmat.swept_ball.bound
 #axioms cmat.swept_ball.product

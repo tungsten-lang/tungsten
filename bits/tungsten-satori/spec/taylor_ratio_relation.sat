@@ -1,4 +1,4 @@
-import modular.taylor_ratio_relation
+import rh.taylor_ratio_relation
 
 #axioms tz.onto
 #axioms tz.transfer

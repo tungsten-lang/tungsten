@@ -1,4 +1,4 @@
-import modular.single_target_entry
+import frames.single_target_entry
 
 #axioms amp.target_entry.bound
 #axioms amp.coefficient.pair

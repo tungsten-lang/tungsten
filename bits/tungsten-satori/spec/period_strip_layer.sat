@@ -1,4 +1,4 @@
-import modular.period_strip_layer
+import rh.period_strip_layer
 
 #axioms stair.raise.allowed
 #axioms pw.atom.ten

@@ -1,0 +1,32 @@
+-- Hermite reduction of the integral parameters leaves the
+-- final b+1 columns available as simultaneous lifts.
+import cm.graded_lift_row_bound
+import cm.finite_frame_volume_split
+
+-> cuwa.lift_blocks (E : ℂ → Prop) (n b k p : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (L : ℕ → ℕ → ℂ) (B : (ℂ → ℝ) → ℕ → ℕ → ℂ) (y : ℝ) : Prop :=
+  let l := k-p in let m := l+b+1 in
+  fher.lattice_basis E n m (fher.inverse_prefix n X L) B ∧ fher.upper m B ∧
+    fher.frame E (b+1) (b+1) (fher.corner l B) ∧ clmn.frame_index E (b+1) (fher.corner l B) y
+
++ cuwa.lift.blocks (d N n b k p : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (len : n=b+(2*k+1)) (le : p≤k) (H A : ℕ → ℕ → ℂ) (c : ℂ)
+    (reg : cmat.gl_over (cm_field d N) n (cuwa.lift n b k p H A c))
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (fr : fher.frame (cm_field d N) n n X)
+    (ret : ∀ w, cfin_place w → cuwa.flag_retraction n b k w (X w))
+    (v t : ℝ) (row : cuwa.rows_index (cm_field d N) k p (cuwa.frame_product n b H A) v)
+    (lat : fher.lattice_volume (cm_field d N) n (k-p+b+1) (fher.inverse_prefix n X (cuwa.lift n b k p H A c)) t) :
+    ∃ B y, cuwa.lift_blocks (cm_field d N) n b k p X (cuwa.lift n b k p H A c) B y ∧ v*y≤t
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have a := fher.inverse_prefix.frame _ _ n (k-p+b+1) nf (by omega) X _ fr reg
+  obtain ⟨B,x,y,bas,up,int,left,right,hx,hy,eq⟩ := fher.lattice_volume.split d N n (k-p+b+1) (k-p) (b+1) ok F (by omega) _ a t lat
+  have lo := cuwa.rows_index.free_le d N n b k p ok len le H A c reg X B ret left int v x row hx
+  refine ⟨B,y,⟨bas,up,right,hy⟩,?_⟩
+  rw [eq]; exact mul_le_mul_of_nonneg_right.real _ _ _ lo (by linarith [hy.1])
+
++ cuwa.lift.price (v y t s w N M : ℝ) (z : 1≤s) (a : 1≤w) (nn : 0≤N)
+    (bd : v*y≤t) (cost : t*(s*w)*N≤M) : (N*y)*(v*w*s)≤M
+  have pos := mul_nonneg.real s w (by linarith) (by linarith)
+  have h := mul_le_mul_of_nonneg_right.real _ _ _ (mul_le_mul_of_nonneg_right.real _ _ _ bd pos) nn
+  have e : (N*y)*(v*w*s)=v*y*(s*w)*N := by ring
+  rw [e]; exact le_trans.real _ _ _ h cost

@@ -1,4 +1,4 @@
-import modular.energy_block_series
+import frames.energy_block_series
 
 #axioms l2.table.series
 #axioms l2.table.remainder

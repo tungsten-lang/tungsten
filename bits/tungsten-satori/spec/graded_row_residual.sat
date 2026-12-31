@@ -1,4 +1,4 @@
-import modular.graded_row_residual
+import frames.graded_row_residual
 
 #axioms cmat.row_residual.leading
 #axioms cmat.row_residual.sub

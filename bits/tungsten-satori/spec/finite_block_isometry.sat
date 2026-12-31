@@ -1,4 +1,4 @@
-import modular.finite_block_isometry
+import cm.finite_block_isometry
 
 #axioms fher.border.entry
 #axioms fher.border.column

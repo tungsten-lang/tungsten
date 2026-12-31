@@ -1,4 +1,4 @@
-import modular.complex_box_coordinates
+import frames.complex_box_coordinates
 
 #axioms hua.digit.append
 #axioms hua.pair.bound

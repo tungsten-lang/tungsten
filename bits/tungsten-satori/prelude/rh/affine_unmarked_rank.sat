@@ -1,0 +1,49 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- At any one point outside the marks the evaluation rank
+-- is the rank of the generated subbundle. Compare it with
+-- the value of an arbitrary substituted subspace there.
+import rh.affine_frobenius_sections
+
++ ez.eval_rank (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (d : ℕ) (U : η) (u : ez.small P (d+1) U) (s : ℕ)
+    (V : σ → Prop) (v : ∀ y, V y ↔ ez.val P (d+1) U s y) :
+    dz.image P.B U (ez.O P s 1 (d+1))=r V
+  have e := b.1.1
+  have f : ez.O P s 1 (d+1)=ez.null P s (d+1) 0
+    apply e.1.2.2.2.1;intro x;unfold ez.null
+    rw [ez.zero_test P e,e.2.1.2.2 s (d+1) 0 _ e.2.1.2.1]
+  rw [f];exact b.2.2.2 s _ 0 (by omega) U u V v
+
++ ez.unmarked (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (n : ℕ) (a : ez.list P H L n) (x : τ) (j : ℕ) :
+    dz.image P.B (ez.D P E H L x n (j+1)) (ez.O P n 1 (j+1))=E.rank (ez.span P E H L n x j)
+  have l := ez.fit P E b H L n a x
+  have h := ez.after P E b H L n a x
+  rw [←ez.exact P b.1 n _ l (h n (by omega)) j,ez.increment P E b _ l n h j]
+  rfl
+
+-> ez.mapped (P : JetGeometry σ η) (q : ℕ) (U V : η) : Prop :=
+  ∀ y, P.mem V y ↔ ∃ x, P.mem U x ∧ ez.subst P.A q x=y
+
++ ez.preserved (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (d : ℕ) (U : η) (u : ez.small P (d+1) U)
+    (s q : ℕ) (p : 0<q) (g : ez.ramifies P.A s q) (V : η) (v : ez.mapped P q U V) :
+    dz.image P.B U (ez.O P s 1 (d+1))=dz.image P.B V (ez.O P s 1 (d*q+1))
+  have l : ez.small P (d*q+1) V
+    intro y h;obtain ⟨x,t,w⟩ := (v y).mp h
+    rw [←w];exact ez.inflate P.A q p x d (u x t)
+  have w : ∀ x, P.mem U x → ez.jet P.A s (d*q+1) (ez.subst P.A q x) 0=ez.jet P.A s (d+1) x 0
+    intro x t
+    have e : (d+1)*q=d*q+q := by ring
+    have a := b.1.1.1.1
+    have z := ez.expansion P.A a s q p g _ x (u x t) 0 (by omega) 0 p
+    rw [zero_mul.nat,add_zero.nat,if_pos (by rfl)] at z
+    rw [←ez.extend P.A a s _ _ (ez.inflate P.A q p x d (u x t)) 0 ((d+1)*q) (by omega),z]
+  have h : ∀ y, ez.val P (d+1) U s y ↔ ez.val P (d*q+1) V s y
+    intro y;constructor
+    · intro e;obtain ⟨x,t,c⟩ := e
+      exact ⟨ez.subst P.A q x,(v (ez.subst P.A q x)).mpr ⟨x,t,by rfl⟩,by rw [w x t,c]⟩
+    intro e;obtain ⟨z,t,c⟩ := e
+    obtain ⟨x,f,m⟩ := (v z).mp t;rw [←m,w x f] at c
+    exact ⟨x,f,c⟩
+  rw [ez.eval_rank P E r b d U u s (ez.val P (d+1) U s) (by intro y;rfl),ez.eval_rank P E r b _ V l s _ h]

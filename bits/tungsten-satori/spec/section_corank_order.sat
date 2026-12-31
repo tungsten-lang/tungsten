@@ -1,4 +1,4 @@
-import modular.section_corank_order
+import rh.section_corank_order
 
 #axioms cz.compare
 #axioms cz.reverse

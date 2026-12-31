@@ -1,4 +1,4 @@
-import modular.distributed_pair_values
+import frames.distributed_pair_values
 
 #axioms amp.cell.balance
 #axioms amp.cut_product.pair

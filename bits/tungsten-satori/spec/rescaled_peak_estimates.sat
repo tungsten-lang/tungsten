@@ -1,4 +1,4 @@
-import modular.rescaled_peak_estimates
+import frames.rescaled_peak_estimates
 
 #axioms packing.rescaled.minorant
 #axioms packing.rescaled.peak

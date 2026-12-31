@@ -1,0 +1,43 @@
+-- The paired equations extend across the center of coefficient -N.
+import frames.split_dual_weights
+
++ cuwa.negative_rows.dual (n b k : ℕ) (len : n=b+(2*k+1))
+    (N : ℝ) (pos : 0<N) (H : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H)
+    (rows : cuwa.split_rows n b k H)
+    (center : ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real N)) (cmat.id (b+k) j))
+    (R : ℕ → ℝ) (p : ∀ i<k, 0<R i) :
+    cuwa.dual_equations n (k+1) (cuwa.frame_weights b k N R) H (cuwa.negative_rows b k R)
+  intro t ht i hi
+  set P := cuwa.negative_rows b k R with hP
+  set D := cuwa.weighted_dual (cuwa.frame_weights b k N R) P with hD
+  by_cases head : t<b
+  · rw [cmat.mul_congr_left n H cmat.id D t i (sig.head t head),cmat.mul_id_left n D t i ht]
+    rw [hD,hP]; unfold cuwa.weighted_dual cmat.adj
+    rw [cuwa.negative_rows.head b k R i t hi head]; ring
+  by_cases c : t=b+k
+  · rw [c]
+    have e : cmat.mul n H D (b+k) i=complex.mul (complex.neg (complex.of_real N)) (D (b+k) i)
+      exact cuwa.row_apply n H (b+k) (b+k) (by omega) _ center (fun j => D j i)
+    rw [e,hD]; unfold cuwa.weighted_dual cuwa.frame_weights
+    rw [if_neg (by omega),if_neg (by omega)]
+    have e1 : complex.mul (complex.neg (complex.of_real N)) (complex.neg (complex.mul (complex.of_real (1/N)) (cmat.adj P (b+k) i)))=
+        complex.neg (complex.mul (complex.of_real (1/N)) (complex.neg (complex.mul (complex.of_real N) (cmat.adj P (b+k) i)))) := by ring
+    rw [e1,cuwa.negative_rows.cancel N pos]
+  have r : cmat.mul n H D t i=D (2*(b+k)-t) i
+    have e : cmat.mul n H D t i=cmat.mul n cmat.id D (2*(b+k)-t) i
+      unfold cmat.mul; apply csum.congr; intro j hj; rw [rows t (by omega) ht c j hj]
+    rw [e,cmat.mul_id_left n D (2*(b+k)-t) i (by omega)]
+  have opp : ∀ l, b≤l → l<b+k → cmat.adj P (2*(b+k)-l) i=
+      complex.neg (complex.mul (complex.of_real (R (l-b))) (cmat.adj P l i))
+    intro l lo up; rw [hP]; unfold cmat.adj
+    rw [cuwa.negative_rows.opposite b k R i l hi lo up]
+    have neg : ∀ x, complex.conj (complex.neg x)=complex.neg (complex.conj x) := by intro x; ring
+    rw [neg,complex.conj_mul,complex.conj_of_real]
+  have rev : 2*(b+k)-(2*(b+k)-t)=t := by omega
+  rw [r,hD]; unfold cuwa.weighted_dual cuwa.frame_weights
+  rw [if_neg (by omega)]
+  by_cases a : t<b+k
+  · rw [if_neg (by omega),if_neg (by omega),rev,opp t (by omega) a,cuwa.negative_rows.cancel (R (t-b)) (p (t-b) (by omega))]
+  rw [if_pos (by omega)]
+  have e := opp (2*(b+k)-t) (by omega) (by omega)
+  rw [rev] at e; exact e.symm

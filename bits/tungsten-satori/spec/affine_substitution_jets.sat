@@ -1,4 +1,4 @@
-import modular.affine_substitution_jets
+import rh.affine_substitution_jets
 
 #axioms ez.padded
 #axioms ez.first_block

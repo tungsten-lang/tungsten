@@ -1,0 +1,42 @@
+-- Trim the whole flag including the central column. The head
+-- and the rows opposite the isotropic flag remain unchanged.
+import cm.graded_isotropic_pair
+import frames.graded_partner_orthogonality
+
++ cuwa.common_flag.leading (n b k d : ℕ) (len : n=b+(2*k+1)) (pos : 1≤d)
+    (A : ℕ → ℕ → ℂ) (z : ℂ) (tail : ∀ r, b+d≤r → r≤b+k → cuwa.common_flag n b A z r)
+    (j : ℕ) (hj : j<k+1) :
+    ∃ v, cuwa.flag_span n b d v ∧ ∀ i<n, (i<b ∨ b+k<i) → cmat.apply n A v i=A i (b+j)
+  by_cases early : j<d
+  · refine ⟨cmat.col cmat.id (b+j),?_,?_⟩
+    · intro i hi out; have ne : i≠b+j := by intro h; exact out ⟨by omega,by omega⟩
+      unfold cmat.col cmat.id; rw [if_neg ne]
+    intro i hi out; rw [cmat.apply_id_col n A (b+j) i (by omega)]; unfold cmat.col; trivial
+  obtain ⟨v,a,both,cut⟩ := cuwa.common_flag.trim n b (k+1) d (by omega) (by omega) A z (by intro r lo up; exact tail r lo (by omega)) (cmat.col cmat.id (b+j))
+  refine ⟨v,?_,?_⟩
+  · intro i hi out
+    by_cases mid : b+d≤i ∧ i<b+(k+1)
+    · exact cut i mid.1 mid.2
+    have ne : i≠b+j := by intro h; exact mid ⟨by omega,by omega⟩
+    have high : i<b ∨ b+(k+1)≤i
+      by_cases l : i<b
+      · left; exact l
+      right; by_contra no
+      have lo : b+d≤i := by by_contra h; exact out ⟨by omega,by omega⟩
+      exact mid ⟨lo,by omega⟩
+    rw [a i hi high]; unfold cmat.col cmat.id; rw [if_neg ne]
+  intro i hi out; rw [both i hi (by omega),cmat.apply_id_col n A (b+j) i (by omega)]; unfold cmat.col; trivial
+
++ cuwa.flag_span.product (n b k d : ℕ) (len : n=b+(2*k+1)) (le : d≤k+1)
+    (H A : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H) (j : ℕ) (hj : j<k+1)
+    (v : ℕ → ℂ) (supp : cuwa.flag_span n b d v)
+    (eq : ∀ i<n, (i<b ∨ b+k<i) → cmat.apply n A v i=A i (b+j)) :
+    ∀ i<k, cmat.apply d (cuwa.frame_product n b H A) (fun t => v (b+t)) i=cuwa.frame_product n b H A i j
+  intro i hi
+  have e : cmat.apply d (cuwa.frame_product n b H A) (fun t => v (b+t)) i=cmat.apply n (cmat.mul n H A) v (b+i)
+    rw [cuwa.flag_span.read n b d (by omega) _ v supp]; unfold cmat.apply cuwa.frame_product cuwa.flag_cols; trivial
+  obtain ⟨c,nz,row⟩ := pair (b+i) (by omega) (by omega)
+  rw [e,cmat.apply_mul_rect,cuwa.row_apply n H (b+i) _ (by omega) c row,eq _ (by omega) (by omega)]
+  unfold cuwa.frame_product
+  have a := cuwa.row_apply n H (b+i) (2*(b+k)-(b+i)) (by omega) c row (cmat.col A (b+j))
+  unfold cmat.apply cmat.col at a; unfold cmat.mul; exact a.symm

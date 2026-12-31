@@ -1,0 +1,26 @@
+-- The determinant volume of the pairing of two finite frames
+-- bounds the index of every integral pairing from below.
+import cm.finite_frame_adjoint_index
+import cm.finite_frame_index_change
+
+-> clmn.pairing (m : ℕ) (D : ℕ → ℕ → ℂ) (H C : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    (ℂ → ℝ) → ℕ → ℕ → ℂ :=
+  frame_ring.prod m (frame_ring.star_mat H) (fun w => cmat.mul m D (C w))
+
++ clmn.pairing.integral (N0 d s m : ℕ) (par : cm_params N0 d)
+    (D : ℕ → ℕ → ℂ) (reg : cmat.gl_over (cm_field d (cm_N1 N0 s)) m D)
+    (H C : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x y : ℝ)
+    (h : fher.frame (cm_field d (cm_N1 N0 s)) m m H) (c : fher.frame (cm_field d (cm_N1 N0 s)) m m C)
+    (ix : clmn.frame_index (cm_field d (cm_N1 N0 s)) m H x) (iy : clmn.frame_index (cm_field d (cm_N1 N0 s)) m C y)
+    (int : frame_ring.matrix (cm_field d (cm_N1 N0 s)) m m (clmn.pairing m D H C)) :
+    let N := cm_N1 N0 s in 1≤x*(ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) (cmat.det m D)*y)
+  have ok := ctf.field_ok_of_params N0 d s par
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have a := fher.frame.star _ (frame_ring.cm N0 d s par) m H h
+  have b := fher.frame.scale _ _ m nf D reg C c
+  have left := clmn.frame_index.star N0 d s m par H h x ix
+  have right := clmn.frame_index.scale N0 d s m par D reg C c y iy
+  have pair := fher.frame.rect_mul _ _ m m m nf _ _ a b
+  have idx := clmn.frame_index.mul _ _ m nf _ _ a b _ _ left right
+  unfold clmn.pairing at int
+  exact clmn.frame_index.integral _ _ m ok _ pair int _ idx

@@ -1,4 +1,4 @@
-import modular.integer_box_rotation
+import rh.integer_box_rotation
 
 #axioms vx.rotate
 #axioms vx.balance

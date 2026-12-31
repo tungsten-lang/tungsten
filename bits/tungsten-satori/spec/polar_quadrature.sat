@@ -1,4 +1,4 @@
-import modular.polar_quadrature
+import cm.polar_quadrature
 
 #axioms polar.quotient
 #axioms AmpRule.polar

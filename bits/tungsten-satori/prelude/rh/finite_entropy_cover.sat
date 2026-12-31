@@ -1,0 +1,46 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Charge a reciprocal multiplicity to each sample. A label
+-- covering a single class has total charge at most one.
+import rh.finite_entropy_bound
+import rh.finite_joint_residue_law
+
++ draw.single_pos (D : FiniteDraw α) (P : α → Prop) (i : ℕ) (h : i<D.size) (p : P (D.run i)) :
+    0<D.total (fun x => draw.ind (P x))
+  have w : ∀ j<D.size, (if j=i then (1:ℝ) else 0)≤draw.ind (P (D.run j))
+    intro j hj;unfold draw.ind;by_cases e : j=i
+    · rw [e];simp [p]
+    rw [if_neg e];by_cases k : P (D.run j) <;> simp [k] <;> linarith
+  have q := sum_le.real (fun j => if j=i then 1 else 0) (fun j => draw.ind (P (D.run j))) D.size w
+  have z := sum_below.single.real (fun _ => 1) D.size i h
+  simp only [one_mul.real] at z
+  unfold FiniteDraw.total;linarith
+
++ draw.charge (D : FiniteDraw α) (K : α → α → ℝ) (P : α → Prop)
+    (part : ∀ i<D.size, P (D.run i) → D.total (K (D.run i))=D.total (fun y => draw.ind (P y))) :
+    D.total (fun x => draw.ind (P x)*(1/D.total (K x)))≤1
+  set c := D.total (fun y => draw.ind (P y)) with ec
+  have e : D.total (fun x => draw.ind (P x)*(1/D.total (K x)))=D.total (fun x => draw.ind (P x)*(1/c))
+    unfold FiniteDraw.total;apply sum_below.congr;intro i hi
+    by_cases p : P (D.run i)
+    · have u : D.total (K (D.run i))=c := part i hi p
+      unfold FiniteDraw.total at u;rw [u]
+    unfold draw.ind;rw [if_neg p];ring
+  rw [e,draw.total_mul]
+  have a : c*(1/c)≤1
+    by_cases z : c=0
+    · rw [z,zero_mul.real];linarith
+    have l : c*(1/c)=1 := by field_simp <;> nlinarith
+    linarith
+  rw [←ec];exact a
+
++ draw.cover (D : FiniteDraw α) (K : α → α → ℝ) (n : ℕ) (P : ℕ → α → Prop)
+    (covers : ∀ i<D.size, (∑ j<n, draw.ind (P j (D.run i)))=1)
+    (part : ∀ j<n, ∀ i<D.size, P j (D.run i) → D.total (K (D.run i))=D.total (fun y => draw.ind (P j y))) :
+    D.total (fun x => 1/D.total (K x))≤(n:ℝ)
+  have a := sum_le.real (fun j => D.total (fun x => draw.ind (P j x)*(1/D.total (K x)))) (fun _ => 1) n
+    (by intro j hj;exact draw.charge D K (P j) (part j hj))
+  rw [sum_const.real,mul_one.real] at a
+  have e : D.total (fun x => 1/D.total (K x))=(∑ j<n, D.total (fun x => draw.ind (P j x)*(1/D.total (K x))))
+    unfold FiniteDraw.total;rw [sum_below.swap.real];apply sum_below.congr;intro i hi
+    rw [sum_mul_const.real,covers i hi,one_mul.real]
+  rw [e];exact a

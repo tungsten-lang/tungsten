@@ -1,0 +1,51 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Sum out the other conjugate. On either sheet a specified residue
+-- vector occupies precisely a fraction 1/(5^n)^g of the sample.
+import rh.gaussian_equal_depth
+
++ draw.marginal (D : FiniteDraw α) (E : FiniteDraw β) (p : 0<E.size)
+    (f : α → ℝ) (k : β → α → ℝ)
+    (partition : ∀ x, E.total (fun y => k y x)=1)
+    (flat : ∀ y, D.total (fun x => f x*k y x)*((E.size:ℝ)*(E.size:ℝ))=(D.size:ℝ)) :
+    D.total f*(E.size:ℝ)=(D.size:ℝ)
+  have h := draw.constant_sum E (fun y => D.total (fun x => f x*k y x)) _ _ flat
+  rw [draw.swap E D (fun y x => f x*k y x)] at h
+  simp only [draw.mul_total,partition,mul_one.real] at h
+  have e := (cast_pos.real _).mpr p
+  nlinarith
+
++ gi.class_at.partition (n τ g : ℕ) (v : ℕ → GaussInt) :
+    (draw.copies (gi.lift n) g).total (fun y => gi.class_at n τ g y v)=1
+  have pos := gi.tile.pos _ _ (gi.lift.tile n)
+  have h : ∀ j<g, (gi.lift n).total (fun x => draw.ind (gi.residue (gi.depth n) x (gi.act τ (v j))))*
+        ((gi.lift n).size:ℝ)=((gi.lift n).size:ℝ)
+    intro j hj
+    have e : (fun x => draw.ind (gi.residue (gi.depth n) x (gi.act τ (v j))))=gi.hit (gi.depth n) (gi.act τ (v j))
+      funext x
+      have q : gi.residue (gi.depth n) x (gi.act τ (v j)) ↔ gi.residue (gi.depth n) (gi.act τ (v j)) x
+        constructor <;> intro w <;> exact gi.residue.swap _ _ _ w
+      unfold draw.ind;rw [q];rfl
+    rw [e,gi.tile.count _ _ (gi.lift.tile n)];ring
+  have w := draw.event.count (gi.lift n) pos (gi.lift n).size g (fun j x => gi.residue (gi.depth n) x (gi.act τ (v j))) h
+  rw [draw.copies.size] at w
+  have e : 0<(((gi.lift n).size^g:ℕ):ℝ) := (cast_pos.real _).mpr (pow_pos.nat _ g pos)
+  have r : (draw.copies (gi.lift n) g).total (draw.event g (fun j x => gi.residue (gi.depth n) x (gi.act τ (v j))))=1
+    nlinarith
+  exact r
+
+-> gi.sheet_uniform (V : FiniteDraw (ℕ → GaussInt)) (n τ g : ℕ) : Prop :=
+  0<V.size ∧ ∀ x, V.total (gi.class_at n τ g x)*(((5^n)^g:ℕ):ℝ)=(V.size:ℝ)
+
++ gi.uniform.sheet (V : FiniteDraw (ℕ → GaussInt)) (n τ g : ℕ) (h : gi.uniform V (5^n) g) :
+    gi.sheet_uniform V n τ g
+  refine ⟨h.1,?_⟩;intro x
+  have pos := draw.copies.pos _ (gi.tile.pos _ _ (gi.lift.tile n)) g
+  have flat : ∀ y, V.total (fun v => gi.class_at n τ g x v*gi.class_at n (1-τ) g y v)*
+      (((draw.copies (gi.lift n) g).size:ℝ)*((draw.copies (gi.lift n) g).size:ℝ))=(V.size:ℝ)
+    intro y
+    obtain ⟨z,hz⟩ := gi.class_at.both n τ g x y
+    have e : (fun v => gi.class_at n τ g x v*gi.class_at n (1-τ) g y v)=gi.mod_event (5^n) g z
+      funext v;exact hz v
+    rw [e,draw.copies.size,gi.lift.size,←cast_mul.real,←mul_pow.nat];exact h.2 z
+  have w := draw.marginal V _ pos (gi.class_at n τ g x) (gi.class_at n (1-τ) g) (gi.class_at.partition n (1-τ) g) flat
+  rw [draw.copies.size,gi.lift.size] at w;exact w

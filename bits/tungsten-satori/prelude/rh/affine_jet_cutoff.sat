@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- At a bounded weight the conditions after row 2R
+-- are automatic. Complete one mark by adjoining just
+-- these first 2R conditions.
+import rh.affine_free_jet
+
++ ez.index (R i : ℕ) : ((2*R:ℕ):ℝ)-(R:ℝ)-(i:ℝ)=(R:ℝ)-(i:ℝ)
+  have two : ((2:ℕ):ℝ)=2 := by norm_num
+  rw [cast_mul.real,two];ring
+
++ ez.partial (P : JetGeometry σ η) (e : ez.ambient P)
+    (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (n : ℕ) (a : ez.list P H L (n+1))
+    (j k : ℕ) : ez.small P k (ez.prefix P H L n j k)
+  have t : ez.list P H L n := by intro i l;exact a i (by omega)
+  intro x f
+  rw [ez.prefix_mem P e H L n a,ez.keep_mem P e _ _ _ _ _ _ t,e.2.1.1] at f
+  exact f.1.1
+
++ ez.finish (P : JetGeometry σ η) (e : ez.ambient P)
+    (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (n : ℕ) (a : ez.list P H L (n+1))
+    (k : ℕ) (h : 2*L n≤k) : ez.prefix P H L n (2*L n) k=ez.keep P P.all H L (n+1) k
+  have t := a n (by omega)
+  apply e.1.2.2.2.1;intro x
+  rw [ez.more,ez.meet P e.1,ez.step_mem P e.1 e.2.1 n (H n) t.2.2]
+  constructor
+  · intro u;have p := ez.partial P e H L n a (2*L n) k x u
+    rw [ez.prefix_mem P e H L n a] at u
+    refine ⟨u.1,p,?_⟩;intro i y;rw [ez.index]
+    by_cases l : i<2*L n
+    · exact u.2 i l
+    have b := (cast_le.real (2*L n) i).mpr (by omega)
+    have two : ((2:ℕ):ℝ)=2 := by norm_num
+    rw [cast_mul.real,two] at b
+    exact (t.2.1 ((L n:ℝ)-(i:ℝ)) (ez.jet P.A n k x i)).1 (by linarith)
+  intro u;apply (ez.prefix_mem P e H L n a _ k x).mpr
+  refine ⟨u.1,?_⟩;intro i l
+  have w := u.2.2 i (by omega);rw [ez.index] at w;exact w

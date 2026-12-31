@@ -1,0 +1,34 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Reflection uses only the conductor-one functional equation. This
+-- criterion is conditional on continuation of the specified transform.
+import rh.smoothed_zeta_nonvanishing
+
++ compact.trivial_inv : dchar.inv dchar.trivial_one=dchar.trivial_one
+  have e : (fun _ : ℕ => complex.conj complex.one)=(fun _ : ℕ => complex.one)
+    funext a;ring
+  unfold dchar.inv dchar.trivial_one;simp;rw [e]
+
++ compact.rh (right : ∀ z, 1/2<complex.re z → complex.re z<1 →
+    classical_L.zeta_fn z≠complex.zero) : SystemRiemannHypothesis classical_L
+  intro s hz htriv hs1
+  have L := classical_L_laws
+  unfold DirichletLLaws at L
+  have hs0 : s≠complex.zero
+    intro e;rw [e] at hz;exact L.2.2.2.2.2.1 hz
+  by_cases pos : 0<complex.re s
+  · by_cases strip : complex.re s<1
+    · have hL : classical_L.l_fn dchar.trivial_one s=complex.zero
+        rw [←L.2.2.2.2.1 s];exact hz
+      have href := layer0.prim_reflect classical_L classical_L_laws dchar.trivial_one dchar.trivial_one_is_primitive s pos strip hL
+      rw [compact.trivial_inv,←L.2.2.2.2.1 _] at href
+      have hi : ¬ 1/2<complex.re s := by intro he;exact right s he strip hz
+      have lo : ¬ 1/2<complex.re (complex.sub complex.one s)
+        intro he;exact right _ he (by rw [one_sub_re];linarith) href
+      rw [one_sub_re] at lo;linarith
+    exfalso;exact L.2.2.2.2.2.2.1 s (by linarith) hs1 hz
+  have href := L.2.2.2.2.2.2.2 s (by linarith) hz htriv
+  exfalso;exact L.2.2.2.2.2.2.1 (complex.sub complex.one s) (by rw [one_sub_re];linarith) (one_sub_ne_one s hs0) href
+
++ pcount.rh_of_continuation (q : ℝ) (Q : ℕ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ))
+    (cont : pcount.continues q Q) : SystemRiemannHypothesis classical_L
+  exact compact.rh (pcount.zeta_right q Q p cut cont)

@@ -1,4 +1,4 @@
-import modular.prime_error_from_heights
+import rh.prime_error_from_heights
 
 #axioms ladder.sheet_bound
 #axioms ladder.rational

@@ -1,4 +1,4 @@
-import modular.two_scale_prime_bound
+import rh.two_scale_prime_bound
 
 #axioms pcount.two.algebra
 #axioms pcount.two.linear

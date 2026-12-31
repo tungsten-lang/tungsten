@@ -1,4 +1,4 @@
-import modular.parabolic_good_shear
+import rh.parabolic_good_shear
 
 #axioms vx.longest
 #axioms vx.interpolate

@@ -1,0 +1,41 @@
+-- Relative rounding can require its correction to fix each early column.
+import frames.graded_relative_cap
+import cm.graded_frame_stabilizer
+
++ cuwa.relative_rounding.frame (p N n b k : ℕ) (d : ℕ → ℕ) (L : Mat n n)
+    (G : (ℕ → ℕ → ℂ) → Prop) (R T : ℝ) (room : b+k<n) (back : cuwa.opposite n (2*k) d L)
+    (round : cuwa.relative_rounding p N n (2*k) d (cuwa.early b k) L G R) (le : R≤T) :
+    cuwa.relative_rounding p N n (2*k) d (cuwa.early b k) L (fun A => G A ∧ cuwa.fixes_frame n b k A) T
+  intro t X;obtain ⟨A,a,safe,h,e⟩ := round t X
+  refine ⟨A,a,safe,⟨h,?_⟩,?_⟩
+  · intro i hi j hj
+    have v := cuwa.spares.slice n (2*k+(t+1)) d (cuwa.early b k) A safe
+    exact cuwa.spares.point n (2*k) d (cuwa.early b k) L _ back v i (b+j) hi (by omega) (by unfold cuwa.early;constructor <;> omega)
+  intro v hv i hi j hj x y;exact le_trans.real _ _ _ (e v hv i hi j hj x y) le
+
++ cuwa.relative_rounding.frame_cap (p N n b k : ℕ) (H L : Mat n n)
+    (G : (ℕ → ℕ → ℂ) → Prop) (F B R T : ℝ) (X : ℕ → Mat n n)
+    (ok : ctp.field_ok p N) (room : b+k<n) (dual : cuwa.duality n (2*k) (cuwa.string_grade b k) H L)
+    (l : cmat.entries_in (cm_field p N) n L) (fix : ∀ v<euler_totient N, cmat.eq_on n (ckgp.emb_fam p N L v) L)
+    (f : cmat.entry_bound n n H F) (inv : cmat.entry_bound n n L 1)
+    (one : 1≤B) (le : R≤T) (r : 0≤T) (price : cuwa.initial_cost n F B≤T)
+    (id : G cmat.id) (mem : ∀ A, G A → cmat.entries_in (cm_field p N) n A)
+    (mul : ∀ A B, G A → G B → G (cmat.mul n A B))
+    (round : cuwa.relative_rounding p N n (2*k) (cuwa.string_grade b k) (cuwa.early b k) L G R)
+    (x : ∀ v<euler_totient N, cuwa.unipotent n (cuwa.string_grade b k) (X v) ∧ cmat.is_unitary n H (X v))
+    (cap : ∀ v<euler_totient N, cuwa.string_cap n b k (X v) B) :
+    ∃ Q, G Q ∧ cuwa.fixes_frame n b k Q ∧ ∀ v<euler_totient N,
+      cuwa.string_cap n b k (cmat.mul n (X v) (ckgp.emb_fam p N Q v)) B ∧
+      cmat.radius n (cmat.mul n (X v) (ckgp.emb_fam p N Q v))≤cuwa.recovered_radius n T
+  set P := fun A => G A ∧ cuwa.fixes_frame n b k A with hp
+  have unit : P cmat.id
+    rw [hp];exact ⟨id,by intro i hi j hj;rfl⟩
+  have entries : ∀ A, P A → cmat.entries_in (cm_field p N) n A
+    intro A h;rw [hp] at h;exact mem A h.1
+  have closed : ∀ A B, P A → P B → P (cmat.mul n A B)
+    intro A Y a y;rw [hp] at a y ⊢
+    exact ⟨mul A Y a.1 y.1,cuwa.fixes_frame.mul n b k room A Y a.2 y.2⟩
+  have rr := cuwa.relative_rounding.frame p N n b k _ L G R T room dual.back round le
+  rw [←hp] at rr
+  obtain ⟨Q,q,v⟩ := cuwa.relative_rounding.capped p N n b k H L P F B T X ok room dual l fix f inv one r price unit entries closed rr x cap
+  rw [hp] at q;exact ⟨Q,q.1,q.2,v⟩

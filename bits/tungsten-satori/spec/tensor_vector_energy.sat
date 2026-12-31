@@ -1,4 +1,4 @@
-import modular.tensor_vector_energy
+import frames.tensor_vector_energy
 
 #axioms l2.energy.unitary
 #axioms l2.energy.tensor_step

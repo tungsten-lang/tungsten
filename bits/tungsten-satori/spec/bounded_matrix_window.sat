@@ -1,4 +1,4 @@
-import modular.bounded_matrix_window
+import frames.bounded_matrix_window
 
 #axioms fgl.excess.nn
 #axioms fgl.window.range

@@ -1,4 +1,4 @@
-import modular.period_chart_regularity
+import rh.period_chart_regularity
 
 #axioms sx.kept
 #axioms sx.regular

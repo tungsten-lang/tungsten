@@ -1,4 +1,4 @@
-import modular.graded_partner_integrality
+import frames.graded_partner_integrality
 
 #axioms cuwa.flat_cols.post
 #axioms cuwa.partner_op.integral

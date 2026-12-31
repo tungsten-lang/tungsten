@@ -1,0 +1,32 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- An observer supplies the actual fibres and their ranks.
+-- Interpolation, both local slopes and all section flags
+-- are then determined by these data.
+import rh.affine_canonical_grids
+
+-> fz.observer (M : JetAtlas ρ σ τ η) (k : ρ) (P : JetGeometry σ η) (E : SectionFamily τ η)
+    (C : SectionChart α σ) (r : (σ → Prop) → ℝ) (G : τ → ℕ → σ → Prop) : Prop :=
+  fz.geometry P E r G ∧ ez.stable P C ∧ M.lattice k=P.B ∧
+  (∀ d U F, ez.supported d F → (∀ x, P.mem U x ↔ ez.poly P.A (d+1) x ∧ F x) → E.gen U=SectionAtlas.gen M.base k d F) ∧
+  (∀ x, SectionAtlas.G M.base k x C.J.zero) ∧
+  (∀ x y, E.le x y → ∀ v, SectionAtlas.G M.base k x v → SectionAtlas.G M.base k y v) ∧
+  ∀ x z t, (∀ v, C.H z t v ↔ SectionAtlas.G M.base k x v) → az.rank C.H r z t=E.rank x
+
+-> fz.atlas (M : JetAtlas ρ σ τ η) (k : ρ) (C : SectionChart α σ)
+    (U : UnitPencil α δ) (r : (σ → Prop) → ℝ) (V : δ → α) (s : ℕ → ℕ) : Prop :=
+  (∀ d A, C.span d A=(SectionAtlas.G M.base k) (SectionAtlas.gen M.base k d A)) ∧
+  ∃ P E G, fz.observer M k P E C r G ∧ ∀ L : ℝ, ∃ c, 0<c ∧ L≤c ∧
+    fz.grid P (fz.extend P E G) C U (SectionAtlas.G M.base k) r V 3 s c ∧
+    fz.grid P (fz.extend P E G) C U (SectionAtlas.G M.base k) r V 4 s c
+
++ fz.atlas_data (M : JetAtlas ρ σ τ η) (k : ρ) (C : SectionChart α σ)
+    (U : UnitPencil α δ) (r : (σ → Prop) → ℝ) (V : δ → α) (s : ℕ → ℕ)
+    (b : bz.base C U.U) (l : bz.linear C) (h : fz.atlas M k C U r V s) :
+    ez.atlas M k C U r V s
+  obtain ⟨w,P,E,G,o,t⟩ := h
+  have g := fz.ready P E r G o.1
+  have d : ez.observer M k P (fz.extend P E G) C r := ⟨g,o.2⟩
+  refine ⟨w,P,fz.extend P E G,d,?_⟩
+  intro L;obtain ⟨c,p,m,u,v⟩ := t L
+  exact ⟨c,p,m,fz.grid_data P _ C U _ r V b l g o.2.1 3 s c p u,
+    fz.grid_data P _ C U _ r V b l g o.2.1 4 s c p v⟩

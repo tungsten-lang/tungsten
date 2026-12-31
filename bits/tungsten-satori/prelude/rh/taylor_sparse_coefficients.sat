@@ -1,0 +1,22 @@
+-- Satori adaptation via abc-lean. See NOTICE.
+import rh.taylor_gap_triangle
+
++ ab.sparsity (A : AffineLine σ) (a : ez.algebra A) (p k : ℕ) (field : hz.field A p)
+    (x : ℕ → σ) (gap : ∀ i, 0<i → i<p^k → ez.jet A 1 (p^k+1) x i=A.J.zero) :
+    ∀ i, 0<i → i<p^k → x i=A.J.zero
+  have down : ∀ n i : ℕ, p^k≤i+n → 0<i → i<p^k → x i=A.J.zero
+    intro n;induction n with i u l h n ih i u l h
+    · exfalso;omega
+    have e := gap i l h
+    rw [ab.fresh A a p k field 1 x i l h (by intro j hj v;exact ih j (by omega) (by omega) v)] at e
+    exact e
+  intro i l u;exact down (p^k) i (by omega) l u
+
+
+-> ab.bin (A : AffineLine σ) (q : ℕ) (u v : σ) (i : ℕ) : σ :=
+  if i=0 then u else if i=q then v else A.J.zero
+
+-> ab.jets (A : AffineLine σ) (q : ℕ) (u v : σ) : Prop :=
+  ∀ s, ez.jet A s (q+1) (ab.bin A q u v) 0=A.J.add u (zx.shift A.J s q v) ∧
+    ez.jet A s (q+1) (ab.bin A q u v) q=v ∧
+    ∀ i, 0<i → i<q → ez.jet A s (q+1) (ab.bin A q u v) i=A.J.zero

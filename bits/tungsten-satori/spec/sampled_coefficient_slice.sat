@@ -1,4 +1,4 @@
-import modular.sampled_coefficient_slice
+import frames.sampled_coefficient_slice
 
 #axioms cfam_abs.tight.subset
 #axioms amp.coefficient.slice

@@ -1,4 +1,4 @@
-import modular.bessel_matrix_inverse
+import cm.bessel_matrix_inverse
 
 #axioms unitary.right_inverse
 #axioms bframe.member.inv

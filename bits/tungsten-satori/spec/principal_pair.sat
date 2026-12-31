@@ -1,4 +1,4 @@
-import modular.principal_pair
+import frames.principal_pair
 
 #axioms cuwa.position.orbit
 #axioms cuwa.position.paired

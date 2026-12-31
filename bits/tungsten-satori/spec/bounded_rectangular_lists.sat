@@ -1,4 +1,4 @@
-import modular.bounded_rectangular_lists
+import frames.bounded_rectangular_lists
 
 #axioms cnf.bounded_rectangle
 #axioms fher.transition_rectangle

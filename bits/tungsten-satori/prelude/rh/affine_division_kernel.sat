@@ -1,0 +1,41 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The kernel identity is uniform in the space of
+-- sections, including additional conditions away from s.
+import rh.affine_section_conditions
+
+-> ez.ambient (P : JetGeometry σ η) : Prop := ez.spaces P ∧ ez.tubes P ∧ ez.maps P
+
+-> ez.bound (P : JetGeometry σ η) (D : ℕ → η) : Prop :=
+  ∀ k x, P.mem (D k) x → ez.poly P.A k x
+
+-> ez.sat (P : JetGeometry σ η) (D : ℕ → η) (s : ℕ) : Prop :=
+  ∀ k x, ez.poly P.A k x → (P.mem (D (k+1)) (ez.mul P.A s x) ↔ P.mem (D k) x)
+
++ ez.zero_test (P : JetGeometry σ η) (e : ez.ambient P) (s k : ℕ) (x : ℕ → σ) :
+    P.mem (ez.O P s 1 k) x ↔ ez.poly P.A k x ∧ ez.jet P.A s k x 0=P.A.J.zero
+  rw [ez.order_mem P e.1 e.2.1]
+  constructor
+  · intro t;exact ⟨t.1,t.2 0 (by omega)⟩
+  intro t;refine ⟨t.1,?_⟩;intro j i
+  have l : j=0 := by omega
+  rw [l];exact t.2
+
++ ez.kernel (P : JetGeometry σ η) (e : ez.ambient P)
+    (s k : ℕ) (U V : η) (u : ∀ x, P.mem U x → ez.poly P.A k x)
+    (v : ∀ x, ez.poly P.A k x → (P.mem V (ez.mul P.A s x) ↔ P.mem U x)) :
+    P.push s U=P.B.cap V (ez.O P s 1 (k+1))
+  apply e.1.2.2.2.1;intro y
+  rw [e.2.2.1,ez.meet P e.1,ez.zero_test P e]
+  constructor
+  · intro h;obtain ⟨x,a,b⟩ := h;rw [←b]
+    have p := u x a
+    exact ⟨(v x p).mpr a,ez.length P.A e.1.1 s k x p,ez.root P.A e.1.1 s k x p⟩
+  intro h
+  obtain ⟨p,q⟩ := ez.divide P.A e.1.1 s k y h.2.1 h.2.2
+  exact ⟨ez.quot P.A s k y,(v _ p).mp (by rw [q];exact h.1),q⟩
+
++ ez.exact (P : JetGeometry σ η) (e : ez.ambient P) (s : ℕ) (D : ℕ → η)
+    (l : ez.bound P D) (a : ez.sat P D s) (k : ℕ) :
+    P.B.rank (D (k+1))-P.B.rank (D k)=dz.image P.B (D (k+1)) (ez.O P s 1 (k+1))
+  unfold dz.image
+  rw [←ez.kernel P e s k _ _ (l k) (a k),ez.injective P e.1 e.2.2]

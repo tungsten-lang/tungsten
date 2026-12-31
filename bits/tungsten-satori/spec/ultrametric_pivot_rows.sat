@@ -1,4 +1,4 @@
-import modular.ultrametric_pivot_rows
+import rh.ultrametric_pivot_rows
 
 #axioms cmat.pivot.clear
 #axioms cmat.pivot.bound

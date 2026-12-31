@@ -1,4 +1,4 @@
-import modular.affine_graded_refinement
+import rh.affine_graded_refinement
 
 #axioms rz.refine
 #axioms rz.budget

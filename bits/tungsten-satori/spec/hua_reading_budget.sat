@@ -1,4 +1,4 @@
-import modular.hua_reading_budget
+import frames.hua_reading_budget
 
 #axioms hua.reading_count.room
 #axioms hua.reading_count.budget

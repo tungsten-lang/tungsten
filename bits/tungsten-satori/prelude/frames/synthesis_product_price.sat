@@ -1,0 +1,30 @@
+-- Compare two local squared norms with a normalized product of cell bounds.
+import frames.open_cell_density
+
++ amp.grid_price (f : ℕ) (B C D U V : ℕ → ℝ) (L R p q : ℝ)
+    (pp : 0<p) (pq : 0<q) (nl : 0≤L) (top : L≤R)
+    (nb : ∀ t<f, 0≤B t) (nd : ∀ t<f, 0≤D t) (pv : ∀ t<f, 0<V t)
+    (cost : ∀ t<f, D t≤C t) (local : ∀ t<f, B t*C t≤V t*U t)
+    (norm : 4*(R*R)*real_prod f V≤p*q) :
+    L*real_prod f B≤R*(real_prod f B+real_prod f C) ∧
+    L*real_prod f D≤R*(real_prod f B+real_prod f C) ∧
+    (4*((L*real_prod f B)*(L*real_prod f D)))/(p*q)≤real_prod f U
+  have b := real_prod.nonneg f B nb
+  have d := real_prod.nonneg f D nd
+  have c := real_prod.le_of_le f D C nd cost
+  have nr : 0≤R := by linarith
+  have bound : real_prod f B*real_prod f D≤real_prod f V*real_prod f U
+    rw [←real_prod.mul,←real_prod.mul]
+    apply real_prod.le_of_le
+    · intro t ht;exact mul_nonneg.real _ _ (nb t ht) (nd t ht)
+    intro t ht;exact le_trans.real _ _ _ (mul_le_mul_of_nonneg_left.real _ _ _ (cost t ht) (nb t ht)) (local t ht)
+  refine ⟨mul_le_mul.real _ _ _ _ top (by linarith) b nr,mul_le_mul.real _ _ _ _ top (by linarith) d nr,?_⟩
+  apply (div_le_iff.real _ _ _ (mul_pos.real p q pp pq)).mpr
+  have u : 0≤real_prod f U
+    by_contra h
+    have neg : 0< -real_prod f U := by linarith
+    have bad := mul_pos.real _ _ (real_prod.pos f V pv) neg
+    nlinarith [mul_nonneg.real _ _ b d]
+  have s := mul_le_mul.real _ _ _ _ (mul_le_mul.real _ _ _ _ top top nl nr) bound (mul_nonneg.real _ _ b d) (mul_nonneg.real _ _ nr nr)
+  have t := mul_le_mul_of_nonneg_right.real _ _ _ norm u
+  nlinarith

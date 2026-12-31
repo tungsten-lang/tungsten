@@ -1,0 +1,54 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Relevel a single bounded weight at R/c. The rounded
+-- weight is below the shifted weight and retains every
+-- original jet condition, even at orders greater than R.
+import rh.filtration_bounded_shifts
+
+-> bz.ready (C : SectionChart α σ) (x : α) (r c : ℝ) (R : ℕ) : Prop :=
+  0≤(R:ℝ)/c ∧ r≤(R:ℝ)/c ∧ bz.bound C.J C.H x ((R:ℝ)/c)
+
+-> bz.changes (C : SectionChart α σ) (x y : α) (r c : ℝ) (R : ℕ) : Prop :=
+  az.grid C.H C.U c y ∧ bz.bound C.J C.H y ((R:ℝ)/c) ∧
+  (∀ t v, C.H y t v → C.H x (t-((R:ℝ)/c-r)) v) ∧
+  ∀ k : ℕ, ∀ v, C.H x (r-(k:ℝ)/c) v → C.H y (((R:ℝ)-(k:ℝ))/c) v
+
++ bz.relevel (C : SectionChart α σ) (K : ResidueCone α) (h : bz.base C K)
+    (x : α) (r c : ℝ) (R : ℕ) (p : 0<c) (s : bz.ready C x r c R) :
+    ∃ y, bz.changes C x y r c R
+  obtain ⟨n,l,f⟩ := s
+  set d := (R:ℝ)/c-r with ed
+  have pd : 0≤d := by linarith
+  set D := (R:ℝ)/c+d+1 with eD
+  have t := bz.shifted C K h x _ d f pd
+  have u := (h.2.2.1 (C.S d x)).mpr ⟨(R:ℝ)/c+d,t⟩
+  have a := bz.stair c D R p (by linarith)
+  obtain ⟨y,g,m⟩ := h.2.1.2 _ u _ _ a
+  have j := h.1.2.2.1 d x
+  refine ⟨y,⟨g,?_⟩,?_,?_,?_⟩
+  · intro b v;have r1 := m (az.cut c b) v;rw [bz.capped c D R p b] at r1
+    exact ⟨fun z => (m b v).mpr (r1.mp z),fun z => r1.mpr ((m b v).mp z)⟩
+  · intro b v;constructor
+    · intro w
+      have i := bz.tail c R p b w
+      have z := (j (az.cut c b) v).mpr ((f (az.cut c b-d) v).1 (by linarith))
+      have q := m b v;unfold bz.cap at q
+      have x1 : b≤(R:ℝ)/c := by linarith
+      rw [if_pos x1] at q;exact q.mpr z
+    intro w z
+    have q := (m b v).mp z;unfold bz.cap at q
+    have i : ¬ b≤(R:ℝ)/c := by linarith
+    rw [if_neg i] at q
+    have a0 := az.rounding c (1/c) p (by linarith [bz.rescale c 1 p])
+    exact (t (az.cut c b+D) v).2 (by linarith [(a0.2.2 b).1]) q
+  · intro b v z
+    have a1 := (j _ v).mp ((m b v).mp z)
+    exact h.1.2.1 x _ _ v (by linarith [(a.2.2 b).1]) a1
+  intro k v z
+  have i : ((R:ℝ)-(k:ℝ))/c≤(R:ℝ)/c
+    nlinarith [cast_nonneg.real k,bz.rescale c (R:ℝ) p,bz.rescale c ((R:ℝ)-(k:ℝ)) p]
+  have w : ((R:ℝ)-(k:ℝ))/c-d=r-(k:ℝ)/c
+    rw [ed];field_simp <;> linarith
+  have q := m (((R:ℝ)-(k:ℝ))/c) v;unfold bz.cap at q
+  rw [if_pos i,bz.fixed c p] at q
+  apply q.mpr;apply (j _ v).mpr
+  rw [w];exact z

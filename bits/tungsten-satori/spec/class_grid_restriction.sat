@@ -1,4 +1,4 @@
-import modular.class_grid_restriction
+import frames.class_grid_restriction
 
 #axioms amp.selected_weight.nonnegative
 #axioms amp.selected_weight.integral

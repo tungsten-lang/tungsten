@@ -1,4 +1,4 @@
-import modular.integer_digit_limit
+import rh.integer_digit_limit
 
 #axioms rd.length
 #axioms rd.full

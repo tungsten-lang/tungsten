@@ -1,4 +1,4 @@
-import modular.gaussian_sheet_marginal
+import rh.gaussian_sheet_marginal
 
 #axioms draw.marginal
 #axioms gi.class_at.partition

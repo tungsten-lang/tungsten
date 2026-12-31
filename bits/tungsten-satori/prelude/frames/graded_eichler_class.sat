@@ -1,0 +1,54 @@
+-- In the dilated basis the flag columns and the embedded head
+-- columns are integral. Dilation cancels in the class position.
+import frames.graded_eichler_level
+import frames.graded_eichler_alignment
+import frames.graded_dilated_transition
+import frames.graded_head_integrality
+
++ cuwa.eichler.integral_head (E : ℂ → Prop) (n b k : ℕ) (room : b≤n) (G : ℕ → ℕ → ℂ)
+    (L J : (ℂ → ℝ) → ℕ → ℕ → ℂ) (inc : cuwa.head_sufficient n b L (fher.on_places J))
+    (lat : cuwa.row_lattice E b k (ccpa.ginv L) G) :
+    ∀ w, cfin_place w → ∀ i<n, ∀ j<k, w (cmat.mul n (J w) (cuwa.eichler.head b G) i j)≤1
+  intro w fw i hi j hj
+  have input : ∀ l<b, w (cmat.apply b (ccpa.ginv L w) (cmat.col G j) l)≤1
+    intro l hl; exact (lat.2 l hl j hj).integral w fw
+  have h := inc w fw (cmat.col G j) input i hi
+  unfold fher.on_places at h; rw [if_pos fw] at h
+  have e := cuwa.flat.inclusion n b room (J w) (cmat.col G j) i
+  rw [←e] at h
+  unfold cmat.apply cuwa.flat cmat.col at h; unfold cmat.mul cuwa.eichler.head
+  exact h
+
++ cuwa.eichler.integral_flag (n b k : ℕ) (room : b+k≤n)
+    (u : (ℂ → ℝ) → ℂ) (J : (ℂ → ℝ) → ℕ → ℕ → ℂ) (flag : cuwa.flag_integral n b k u J) :
+    ∀ w, cfin_place w → ∀ i<n, ∀ j<k, w (cmat.mul n (fher.dilate u J w) (cuwa.flag_cols b cmat.id) i j)≤1
+  intro w fw i hi j hj
+  have e : cmat.mul n (fher.dilate u J w) (cuwa.flag_cols b cmat.id) i j=fher.dilate u J w i (b+j)
+    exact cmat.mul_id_right n (fher.dilate u J w) i (b+j) (by omega)
+  rw [e]; exact flag w fw i hi j hj
++ cuwa.eichler.level (E : ℂ → Prop) (n b k : ℕ) (room : b+k≤n) (d : ℕ → ℕ) (g t : ℂ)
+    (eg : cnf_int E g) (et : cnf_int E t) (H G S : ℕ → ℕ → ℂ)
+    (J T L : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (gram : frame_ring.compact n (fun w => cuwa.gram n H (T w) (T (cm_conj_place w))))
+    (u : (ℂ → ℝ) → ℂ) (nz : ∀ w, u w≠complex.zero)
+    (unit : ∀ w, complex.mul (u w) (complex.conj (u (cm_conj_place w)))=complex.one)
+    (flag : cuwa.flag_integral n b k u J)
+    (inc : cuwa.head_sufficient n b L (fher.on_places (fher.dilate u J)))
+    (lat : cuwa.row_lattice E b k (ccpa.ginv L) G) (s : cmat.integral_rect E k k S)
+    (unip : cuwa.unipotent n d (cuwa.eichler n b k g t H G S)) :
+    ∀ w, cfin_place w →
+      cmat.is_val_gl w n (cuwa.position n (J w) (T w) (cuwa.eichler n b k g t H G S)) ∧
+      cmat.principal n w (w g) (cuwa.position n (J w) (T w) (cuwa.eichler n b k g t H G S))
+  have x := cuwa.eichler.integral_flag n b k room u J flag
+  have a := cuwa.eichler.integral_head E n b k (by omega) G L (fher.dilate u J) inc lat
+  have back := fher.dilate.inverse n u J T nz inv
+  have gl := fher.dilate.integral_gram n H u T nz unit gram
+  intro w fw; have fb := frame_ring.at_conj w fw
+  obtain ⟨p,pw⟩ := fw
+  have small : ∀ i<k, ∀ j<k, w (S i j)≤1
+    intro i hi j hj; exact (s i hi j hj).2 p w pw
+  have q := cmat.eichler.integral n k w ⟨p,pw⟩ g t (eg.2 p w pw) (et.2 p w pw) _ _ _ _ H (cuwa.flag_cols b cmat.id) (cuwa.eichler.head b G) S (back w ⟨p,pw⟩) (back _ fb) (gl w ⟨p,pw⟩) (x w ⟨p,pw⟩) (a w ⟨p,pw⟩) (x _ fb) (a _ fb) small
+  have val : cmat.is_val_int w n (cuwa.position n (J w) (T w) (cuwa.eichler.step n b k g t H G S))
+    rw [←cuwa.position.dilate n J T _ u nz w]; exact q
+  exact cuwa.position.unit_level n d (J w) (T w) (cuwa.eichler.step n b k g t H G S) g (inv w ⟨p,pw⟩) unip w ⟨p,pw⟩ (eg.2 p w pw) val

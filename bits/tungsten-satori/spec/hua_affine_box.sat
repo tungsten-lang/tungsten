@@ -1,4 +1,4 @@
-import modular.hua_affine_box
+import frames.hua_affine_box
 
 #axioms hua.affine.triangular
 #axioms hua.affine.mul

@@ -1,4 +1,4 @@
-import modular.finite_matrix_between
+import cm.finite_matrix_between
 
 #axioms fgl.chart.between
 #axioms fgl.chart.integral

@@ -1,0 +1,29 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The maximizing flag and every test are measured in
+-- the same refined section system.
+import rh.affine_optimal_reading
+
+-> jz.self (E : SectionFamily τ η) (A : WeightedSteps τ) : ℝ :=
+  jz.eval E A (jz.inner E A)
+
+-> jz.best (P : JetGeometry σ η) (E : SectionFamily τ η) (H : τ → ℝ) (W : WeightedSteps τ) : Prop :=
+  jz.eval E W H-jz.eval E W (ez.quotient P E)=jz.self E W ∧
+  ∀ B, jz.steps P E B → jz.eval E B H-jz.eval E B (ez.quotient P E)≤jz.eval E B (jz.inner E W)
+
++ jz.compare (P : JetGeometry σ η) (E : SectionFamily τ η)
+    (S T : SectionRanks τ) (h : cz.system S) (q : ℕ) (l : 0<q)
+    (u : cz.cover S T q (hz.pull P E q))
+    (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (n : ℕ) (a : τ → ℕ → ℝ) (e : T=ez.build P E H L n a) :
+    jz.best P E (cz.contact T) (jz.opt P E S q) ∧
+    jz.self E (jz.opt P E S q)=(q:ℝ)^2*cz.read S S.span (cz.pair S S.span)
+  have b : T.top=E.top := by rw [e];rfl
+  have r : T.quot=ez.quotient P E := by rw [e];rfl
+  have x := jz.reading P E S T h q l u b
+  have y := jz.bridge P E S T h q l u H L n a e
+  refine ⟨⟨?_,?_⟩,?_⟩
+  · unfold jz.self;rw [y,x,x,x,←r,←cz.signed,(cz.optimal T u.1).2]
+  · intro B m
+    have t : cz.test T (jz.eval E B) := by rw [e];exact jz.test P E H L n a B m
+    have j := cz.variational T u.1 _ t
+    rw [cz.linear T _ t,r,←y] at j;exact j
+  unfold jz.self;rw [y,x,jz.energy S T h q _ u]

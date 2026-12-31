@@ -1,0 +1,28 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- At each reduced fibre the mean square distance from any
+-- constant is no larger than the average for the original lifts.
+import rh.parabolic_normalized_mean
+
+-> hn.bounds (D : GaussianDigits α) (K : ResidueCone β) (A : α → β)
+    (G : FibrePencil β) (m : ℕ) (t : ℝ) (Y : ℕ → α) : Prop :=
+  (m:ℝ)*t*(K.len (G.fibre 0))^2≤(∑ i<m, t*(bp.len D (Y i))^2) ∧
+  ∀ x, (∑ i<m, t*D.inner (Y i) x)≤(m:ℝ)*t*G.base (A x)
+
++ hn.distance (D : GaussianDigits α) (K : ResidueCone β) (A : α → β)
+    (G : FibrePencil β) (m : ℕ) (t : ℝ) (Y : ℕ → α) (hm : 0<m) (ht : 0<t)
+    (d : bp.radial D) (k : rc.metric K) (map : rc.map D K A)
+    (f : pl.fibres G K) (bounds : hn.bounds D K A G m t Y) (x : α) :
+    (m:ℝ)*t*(K.dist (G.fibre 0) (A x))^2≤(∑ i<m, t*(D.space.dist (Y i) x)^2)
+  have l := mul_le_mul_of_nonneg_left.real _ _ ((m:ℝ)*t) (f.2.1 (A x) 0) (by linarith [(hn.weight m t hm ht).1])
+  have e : ∀ i, t*(D.space.dist (Y i) x)^2=t*(bp.len D (Y i))^2+t*(bp.len D x)^2-2*(t*D.inner (Y i) x)
+    intro i;rw [d.2.2.2.2.2];ring
+  simp only [e]
+  rw [sum_sub.real,sum_add.real,sum_const.real,sum_const_mul.real 2,k.2.2.1,map.1]
+  linarith [bounds.1,bounds.2 x]
+
++ hn.some (m : ℕ) (t : ℝ) (hm : 0<m) (ht : 0<t) (x : ℕ → ℝ) (c : ℝ)
+    (b : (m:ℝ)*t*c≤(∑ i<m, t*x i)) : ∃ i, i<m ∧ c≤x i
+  obtain ⟨i,l,w⟩ := hn.max m x hm
+  have a := sum_below.le_const.real (fun j => t*x j) (t*x i) m (by
+    intro j hj;exact mul_le_mul_of_nonneg_left.real _ _ _ (w j hj) (by linarith))
+  refine ⟨i,l,?_⟩;nlinarith [(hn.weight m t hm ht).1]

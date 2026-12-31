@@ -1,4 +1,4 @@
-import modular.hua_color_partition
+import frames.hua_color_partition
 
 #axioms hua.sum_enum
 #axioms hua.sum_colors

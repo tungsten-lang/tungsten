@@ -1,4 +1,4 @@
-import modular.graded_frame_top_rows
+import frames.graded_frame_top_rows
 
 #axioms cuwa.frame_product.agree
 #axioms cuwa.top_rows.pair

@@ -1,4 +1,4 @@
-import modular.haar_weighted_exchange
+import frames.haar_weighted_exchange
 
 #axioms uhaar.against.test
 #axioms uhaar.exchange

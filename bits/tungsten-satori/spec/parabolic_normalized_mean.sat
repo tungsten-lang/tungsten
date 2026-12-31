@@ -1,4 +1,4 @@
-import modular.parabolic_normalized_mean
+import rh.parabolic_normalized_mean
 
 #axioms hn.weight
 #axioms hn.normalize

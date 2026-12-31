@@ -1,4 +1,4 @@
-import modular.graded_last_coordinate
+import cm.graded_last_coordinate
 
 #axioms cuwa.last_scale.mem
 #axioms cuwa.last_readable.unit

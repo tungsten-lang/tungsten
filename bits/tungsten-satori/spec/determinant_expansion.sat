@@ -1,4 +1,4 @@
-import modular.determinant_expansion
+import cm.determinant_expansion
 
 #axioms expandable.pow
 #axioms expandable.integer

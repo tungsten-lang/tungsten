@@ -1,4 +1,4 @@
-import modular.scalar_graded_translation
+import rh.scalar_graded_translation
 
 #axioms yx.unit
 #axioms yx.up

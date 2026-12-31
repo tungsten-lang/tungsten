@@ -1,4 +1,4 @@
-import modular.cm_frobenius_detection
+import cm.cm_frobenius_detection
 
 #axioms cmat.frob.diagonal_mem
 #axioms cmat.frob.cm_mem

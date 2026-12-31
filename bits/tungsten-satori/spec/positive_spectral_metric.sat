@@ -1,4 +1,4 @@
-import modular.positive_spectral_metric
+import frames.positive_spectral_metric
 
 #axioms spectral.inv_sqrt_scalar
 #axioms spectral.inv_sqrt_diagonal

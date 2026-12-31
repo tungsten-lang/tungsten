@@ -1,4 +1,4 @@
-import modular.gaussian_residue_prefix
+import rh.gaussian_residue_prefix
 
 #axioms rd.and
 #axioms rd.event

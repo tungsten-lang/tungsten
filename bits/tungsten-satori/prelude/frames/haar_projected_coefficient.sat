@@ -1,0 +1,56 @@
+-- The compact projection is a separate claim about the coefficient.
+-- This is the a = 1 specialization of dsCoeff_schur_orthogonality.
+import frames.haar_compact_averages
+
+-> uhaar.projection (n : ℕ) (H : Mat n n) (K : Mat n n → ℂ) : Prop :=
+    ∃ C : Mat n n → Prop, ∃ M : ℝ, (∀ k, C k → cmat.is_unitary n H k ∧ cmat.double_ball n M k) ∧
+    ∃ J : (Mat n n → ℂ) → ℂ, ∃ A : ℝ, uhaar.test C J A ∧
+    ∃ c : ℂ, c≠complex.zero ∧ ∀ X Y, cmat.is_unitary n H X → cmat.is_unitary n H Y →
+      J (fun k => K (cmat.mul n X (cmat.mul n k Y)))=complex.mul c (complex.mul (K X) (K Y))
+
++ uhaar.cancel_projection (c d z e a : ℂ) (nz : c≠complex.zero)
+    (q : complex.mul (complex.mul c a) e=complex.mul c z) (unit : complex.mul d e=complex.one) :
+    complex.mul d z=a
+  have eq : complex.mul c (complex.mul d z)=complex.mul c a
+    calc
+      complex.mul c (complex.mul d z)=complex.mul d (complex.mul c z) := by ring
+      _ = complex.mul d (complex.mul (complex.mul c a) e) := by rw [q]
+      _ = complex.mul (complex.mul c a) (complex.mul d e) := by ring
+      _ = complex.mul c a := by rw [unit,complex.mul_one]
+  have t := complex.inv_mul_cancel c nz
+  calc
+    complex.mul d z=complex.mul (complex.mul (complex.inv c) c) (complex.mul d z) := by rw [t,complex.one_mul]
+    _ = complex.mul (complex.inv c) (complex.mul c (complex.mul d z)) := by ring
+    _ = complex.mul (complex.inv c) (complex.mul c a) := by rw [eq]
+    _ = complex.mul (complex.mul (complex.inv c) c) a := by ring
+    _ = a := by rw [t,complex.one_mul]
+
++ uhaar.correlation.project (n : ℕ) (H : Mat n n)
+    (reg : ∀ X, cmat.is_unitary n H X → cmat.det n X≠complex.zero)
+    (ρ : ℝ) (pr : 0<ρ) (le : ρ≤1) (K : Mat n n → ℂ)
+    (ext : ∀ X Y, cmat.eq_on n X Y → K X=K Y)
+    (sym : ∀ X, cmat.is_unitary n H X → K (cmat.inv n X)=complex.conj (K X))
+    (unit : K cmat.id=complex.one) (h : uhaar.normalized n H ρ K)
+    (bal : uhaar.balance n H ρ K) (proj : uhaar.projection n H K) :
+    ∀ X, cmat.is_unitary n H X →
+    complex.mul (complex.of_real (uhaar.degree n H ρ K)) (uhaar.correlation n H ρ K X)=K X
+  obtain ⟨C,M,move,J,A,avg,c,nz,formula⟩ := proj
+  intro X x
+  have z := bal C M move J A avg X x
+  have right : ∀ Y, cmat.is_unitary n H Y → J (fun k => K (uhaar.step n Y k))=complex.mul c (complex.conj (K Y))
+    intro Y y
+    have b := formula (cmat.inv n Y) cmat.id (unitary.inverse_mem n H _ (reg Y y) y) (unitary.id_mem n H)
+    rw [sym Y y,unit,complex.mul_one] at b
+    rw [←b];apply uhaar.test.congr C J A avg;intro k ck
+    unfold uhaar.step;apply ext;apply cmat.mul_eq_on
+    · exact cmat.eq_on_refl n (cmat.inv n Y)
+    intro i hi j hj;rw [cmat.mul_id_right n k i j hj]
+  apply uhaar.cancel_projection c _ _ (uhaar.integral n H ρ (uhaar.square K)) _ nz _ h.unit
+  unfold uhaar.correlation;rw [←uhaar.integral.scale,←uhaar.integral.scale]
+  have left : uhaar.integral n H ρ (fun Y => complex.mul (complex.mul c (K X)) (uhaar.square K Y))=
+      uhaar.integral n H ρ (fun Y => complex.mul (J (fun k => K (cmat.mul n X (cmat.mul n k Y)))) (complex.conj (K Y)))
+    apply uhaar.integral.congr n H ρ pr le;intro Y y
+    unfold uhaar.square;rw [formula X Y x y,←complex.mul_conj];ring
+  rw [left,z]
+  apply uhaar.integral.congr n H ρ pr le;intro Y y
+  unfold uhaar.pair;rw [right Y y];ring

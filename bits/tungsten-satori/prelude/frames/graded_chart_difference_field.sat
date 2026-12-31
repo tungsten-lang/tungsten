@@ -1,0 +1,37 @@
+-- Entries of the restricted pairing lie in the original field,
+-- including when the final block has no columns.
+import frames.graded_chart_norm
+import cm.matrix_positive_frames
+
++ cmat.cross_gram.mem (E : ℂ → Prop) (f : csubfield E) (star : ∀ z, E z → E (complex.conj z))
+    (n m : ℕ) (G V W : ℕ → ℕ → ℂ) (g : ∀ i<n, ∀ j<n, E (G i j))
+    (v : ∀ i<m, ∀ r<n, E (V r i)) (w : ∀ i<m, ∀ r<n, E (W r i)) :
+    ∀ i<m, ∀ j<m, E (cmat.cross_gram n G V W i j)
+  have h := cmat.frame_dual.mem E f star n m G V g (by intro r hr i hi; exact v i hi r hr)
+  intro i hi j hj; unfold cmat.cross_gram cmat.mul
+  apply csubring.csum_mem E f.1; intro r hr
+  exact f.1.2.2.2.2 _ _ (h i hi r hr) (w j hj r hr)
+
++ cuwa.isometry_difference.mem (E : ℂ → Prop) (f : csubfield E) (star : ∀ z, E z → E (complex.conj z))
+    (n m : ℕ) (G P Q Y : ℕ → ℕ → ℂ) (g : ∀ i<n, ∀ j<n, E (G i j))
+    (u : fgl.isometry E n G P) (v : fgl.isometry E n G Q) (mem : ∀ i<n, ∀ j<m, E (Y i j)) :
+    ∀ i<m, ∀ j<m, E (cuwa.isometry_difference n G P Q Y Y i j)
+  have a := cuwa.paired_columns.mul E f n m G P Y u mem
+  have d := cuwa.paired_columns.mul E f n m G Q Y v mem
+  intro i hi j hj; unfold cuwa.isometry_difference cuwa.difference_gram
+  exact csubring.sub_mem E f.1 _ _ (cmat.cross_gram.mem E f star n m G _ _ g a.out d.out i hi j hj) (cmat.cross_gram.mem E f star n m G Y Y g a.inp d.inp i hi j hj)
+
++ cuwa.chart_partition.regular (E : ℂ → Prop) (f : csubfield E) (star : ∀ z, E z → E (complex.conj z))
+    (b p q m : ℕ) (c : ℂ) (hc : E c) (nz : c≠complex.zero)
+    (U F B W Y : ℕ → ℕ → ℂ) (s t : ℕ → ℕ)
+    (u : fgl.isometry E (b+1) (cuwa.middle_metric b c) U)
+    (v : fgl.isometry E (b+1) (cuwa.middle_metric b c) F)
+    (rank : cmat.rank_minor (b+1) (cuwa.mixed (b+1) (cuwa.middle_metric b c) U F) m s t)
+    (a : cuwa.chart_partition E b p q m c U F B W Y s) :
+    cmat.gl_over E m (cuwa.chart_difference b c U F Y Y)
+  have d := cuwa.chart_partition.difference E f b p q m c U F B W Y s t u v nz rank a
+  have iu := fgl.isometry.inv E f (b+1) _ U u
+  have iv := fgl.isometry.inv E f (b+1) _ F v
+  unfold cuwa.chart_partition at a
+  refine ⟨?_,d.2⟩; unfold cuwa.chart_difference
+  exact cuwa.isometry_difference.mem E f star (b+1) m _ _ _ Y (cuwa.middle_metric.mem E f b c hc) iu iv a.last.1

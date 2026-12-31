@@ -1,4 +1,4 @@
-import modular.affine_jet_division
+import rh.affine_jet_division
 
 #axioms ez.ord_mul
 #axioms ez.at

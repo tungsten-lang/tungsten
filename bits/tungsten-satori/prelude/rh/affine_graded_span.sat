@@ -1,0 +1,45 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A grade decomposition tests the original weights. It supplies
+-- the normalized coefficients, even when the weights are real.
+import rh.affine_graded_refinement
+
++ rz.span (M : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (a : ez.algebra M.A) (b : bz.base C K) (j : ez.stable M C) (l : bz.linear C)
+    (u : ez.scalars M) (X : ℕ → α) (c : ℝ) (h : 0<c) (L : ℕ → ℕ)
+    (p k : ℕ) (w : hz.field M.A p) (r : ℕ) (f : ℕ → σ)
+    (g : rz.grades C X c L (p^k) r f) (m : rz.middle M.A C X c L (p^k) r f) :
+    C.span (r*p^k) (bz.gamma C.J C.H 3 X c L (r*p^k)) (rz.action M.A (p^k) r f)
+  obtain ⟨x,e,_,z⟩ := rz.section M C K a b j l u X c h L p k w r f g m
+  have y : ez.jet M.A 3 (r*p^k+1) x 0=zx.jet C.J 3 x (r*p^k) 0 := by rw [←j.1];rfl
+  rw [←z,y];apply b.2.2.2.2.2.2.2.2 _ _ x
+  intro i hi t ht;rw [←j.1];exact e.2 i hi t
+
+-> rz.generated (M : JetGeometry σ η) (C : SectionChart α σ) (X : ℕ → α)
+    (p : ℕ) (c t : ℝ) (v : σ) : Prop :=
+  ∀ B : σ → Prop, M.ok B → B C.J.zero →
+    (∀ x y, B x → B y → B (C.J.add x y)) →
+    (∀ L k r f, rz.grades C X c L (p^k) r f → rz.middle M.A C X c L (p^k) r f →
+      c*t≤bz.top 3 L-((r*p^k:ℕ):ℝ) → B (rz.action M.A (p^k) r f)) → B v
+
++ rz.include (M : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (a : ez.algebra M.A) (b : bz.base C K) (j : ez.stable M C) (l : bz.linear C)
+    (u : ez.scalars M) (p : ℕ) (w : hz.field M.A p) (X Y : ℕ → α)
+    (d k : ℕ) (s : jz.after M p d) (e : d≤k) (o : bz.rounded C 3 X Y (jz.scale p k))
+    (y : α) (tab : rz.formula C Y (jz.scale p k) y) (t : ℝ) (v : σ)
+    (r : rz.generated M C X p (jz.scale p d) t v) : C.H y t v
+  apply r (C.H y t) (j.2.1 y t) (b.2.2.2.1 y t) (l.2.2.2.1 y t)
+  intro L m n f g z cost
+  have h := jz.positive p w.1.1 d
+  obtain ⟨x,ax,_,obs⟩ := rz.section M C K a b j l u X _ h L p m w n f g z
+  have q0 : 0<jz.ratio p d k
+    have hp : 2≤p := w.1.1
+    unfold jz.ratio;exact pow_pos.nat p _ (by omega)
+  have fix : ∀ i, i≤3 → ez.ramifies M.A i (jz.ratio p d k)
+    intro i hi;exact hz.parameter M.A a i i p _ w.1 w.2.1 (s k e i (by omega))
+  obtain ⟨bx,by0⟩ := rz.refine M C K a b j X _ h L _ x ax _ q0 fix
+  have l0 := rz.budget L _ _ _ (jz.ratio p d k) cost
+  rw [jz.factor p d k e] at bx l0
+  have hc := jz.positive p w.1.1 k
+  have ex := rz.rounded M C X Y _ hc o _ _ _ bx
+  rw [←obs,←by0]
+  exact rz.observe M C K a b j l Y _ hc y tab (by intro i hi;exact (o.1 i hi).1) _ _ _ ex t l0

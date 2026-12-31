@@ -1,0 +1,27 @@
+-- At nonzero frame discriminant the common head is proper.
+-- If the mixed rank vanishes both marked coordinates remain.
+import frames.graded_full_head
+import frames.graded_marked_center
+import cm.graded_link_positive
+
++ cuwa.frame_disc.proper (E : ℂ → Prop) (f : csubfield E)
+    (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤b) (H A U B : ℕ → ℕ → ℂ)
+    (h : ∀ i<n, ∀ j<n, E (H i j)) (a : ∀ i<n, ∀ j<n, E (A i j))
+    (sig : cuwa.flag_signature n b k H) (u : cmat.is_unitary n H A) (N : ℝ) (nn : 0≤N) (mem : E (complex.of_real N))
+    (row : ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real N)) (cmat.id (b+k) j))
+    (link : cuwa.link E n b k A=cuwa.rotate b (cuwa.matrix_graph E (b+1) U))
+    (unit : fgl.isometry E (b+1) (cuwa.middle_metric b (complex.of_real N)) U)
+    (base : cmat.coordinate_frame E b p B)
+    (hits : ∀ j<p, ∃ y, cuwa.link E n b k A (cuwa.flat b (cmat.col B j)) (cuwa.flat b y))
+    (nz : cuwa.frame_disc k N (cuwa.frame_product n b H A)≠0) :
+    p<b
+  by_contra bad
+  have full : p=b := by omega
+  rw [full] at base; rw [full,link] at hits
+  have zero := cuwa.marked_det.full_head E b (complex.of_real N) U B (complex.conj_of_real N) (cuwa.middle_metric.positive b N nn).1 unit.2 unit.1.2 base hits
+  obtain ⟨x,rel,_,last⟩ := cuwa.frame_product.center E f n b k len H A h a sig u N mem row
+  rw [link] at rel
+  have lead := cuwa.marked.center E b U x _ rel
+  have eq := cuwa.marked_det.disc b k N U (cuwa.frame_product n b H A) (x b) lead last
+  rw [zero,complex.zero_mul,←complex.of_real_zero] at eq
+  exact nz (complex.of_real_inj _ _ eq)

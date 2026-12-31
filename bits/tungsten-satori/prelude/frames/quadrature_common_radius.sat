@@ -1,0 +1,43 @@
+-- Average the sum of the two increments. One interval is inexpensive for both measures.
+import frames.quadrature_ball_mass
+
++ amp.common_increment (l : ℕ) (f g : ℕ → ℝ) (h : ℝ)
+    (a : ∀ i<l, f i≤f (i+1)) (b : ∀ i<l, g i≤g (i+1))
+    (room : f l+g l-(f 0+g 0)<(l:ℝ)*h) :
+    ∃ i, i<l ∧ f (i+1)-f i≤h ∧ g (i+1)-g i≤h
+  by_contra none
+  have big : ∀ i<l, h≤(f (i+1)+g (i+1))-(f i+g i)
+    intro i hi;by_contra small
+    apply none;exact ⟨i,hi,by linarith [b i hi],by linarith [a i hi]⟩
+  have v := sum_le.real (fun i => h) (fun i => (f (i+1)+g (i+1))-(f i+g i)) l big
+  rw [sum_const.real,sum_telescope.real (fun i => f i+g i) l] at v;linarith
+
++ amp.homogeneous.increase (C U : α → Prop) (E : ℕ → α → α → Prop) (l : ℕ) (μ : (α → Prop) → ℝ) (hom : amp.homogeneous C U E l μ)
+    (o : α) (co : C o) (uo : U o) (i : ℕ) (hi : i<l) :
+    μ (E (i+i) o)≤μ (E ((i+1)+(i+1)) o)
+  have eq : (i+1)+(i+1)=i+i+1+1 := by omega
+  rw [eq];exact le_trans.real _ _ _ (hom (i+i) (by omega) o o co co uo) (hom (i+i+1) (by omega) o o co co uo)
+
++ amp.homogeneous.first (C U : α → Prop) (E : ℕ → α → α → Prop) (l : ℕ) (μ : (α → Prop) → ℝ) (hom : amp.homogeneous C U E l μ)
+    (o : α) (co : C o) (uo : U o) (i : ℕ) : i≤l+l → μ (E 0 o)≤μ (E i o)
+  induction i with h j ih h
+  · linarith
+  rw [succ_eq_add_one.nat] at h ⊢
+  exact le_trans.real _ _ _ (ih (by omega)) (hom j (by omega) o o co co uo)
+
++ amp.homogeneous.interval (C U : α → Prop) (E : ℕ → α → α → Prop) (l : ℕ) (μ : (α → Prop) → ℝ) (hom : amp.homogeneous C U E l μ)
+    (o : α) (co : C o) (uo : U o) (i : ℕ) (hi : i<l) (h : ℝ)
+    (small : μ (E ((i+1)+(i+1)) o)-μ (E (i+i) o)≤h)
+    (x : α) (cx : C x) :
+    μ (E (i+i+1) x)≤μ (E ((i+1)+(i+1)) o) ∧
+    (U x → μ (E ((i+1)+(i+1)) o)≤μ (E (i+i+1) x)+h)
+  have eq : (i+1)+(i+1)=i+i+1+1 := by omega
+  constructor
+  · rw [eq];exact hom (i+i+1) (by omega) x o cx co uo
+  intro ux;linarith [hom (i+i) (by omega) o x co cx ux]
++ amp.homogeneous.common (C U : α → Prop) (E : ℕ → α → α → Prop) (l : ℕ) (μ ν : (α → Prop) → ℝ) (p : amp.homogeneous C U E l μ) (q : amp.homogeneous C U E l ν)
+    (o : α) (co : C o) (uo : U o) (h : ℝ)
+    (room : μ (E (l+l) o)+ν (E (l+l) o)-(μ (E 0 o)+ν (E 0 o))<(l:ℝ)*h) :
+    ∃ i, i<l ∧ μ (E ((i+1)+(i+1)) o)-μ (E (i+i) o)≤h ∧
+      ν (E ((i+1)+(i+1)) o)-ν (E (i+i) o)≤h
+  exact amp.common_increment l (fun i => μ (E (i+i) o)) (fun i => ν (E (i+i) o)) h (amp.homogeneous.increase C U E l μ p o co uo) (amp.homogeneous.increase C U E l ν q o co uo) room

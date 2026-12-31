@@ -1,4 +1,4 @@
-import modular.refined_limit_zero
+import frames.refined_limit_zero
 
 #axioms amp.tolerance.bound
 #axioms cfam_sum.normalized.mean_zero

@@ -1,0 +1,30 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Every marked gradient lies in the closure of the
+-- stable graph. No other bundle points enter this claim.
+import rh.affine_trace_tables
+import rh.parabolic_chart_from_spans
+
++ nz.metric_tables (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (o : iz.model P E r) (p : ℕ) (g : hz.geometry P E p)
+    (Z : StepLimit τ δ) (C : SectionChart α σ) (U : UnitPencil α δ) (s : ℕ → ℕ)
+    (m : ℕ) (h : nz.base U m) (f : jz.space P E p Z U) (u : jz.contacts P E p Z C U s)
+    (D : ℕ → WeightedSteps τ → α) (j : kz.steps P E r p C D)
+    (d : kz.metric P E r p U.U D) (inc : C.span=iz.span P E r) (t : bz.base C U.U)
+    (l : bz.linear C) (w : ez.stable P C) (c : kz.complete U.U)
+    (a : pl.apart 4 s) :
+    nz.metric U s (nz.map P E Z U D) ∧
+      bz.scales C U (nz.map P E Z U D) 1 s ∧ bz.tables C U (nz.map P E Z U D) s
+  have tab := nz.tables P E r b o p g Z C U s m h f u D j d inc t l w c
+  have mesh : nz.mesh U s C (nz.trace P E Z D)
+    intro L;obtain ⟨q,v,i,z⟩ := tab L
+    exact ⟨q,v,i,fun n g0 => (z n g0).2⟩
+  have k := h.1.1;have B := h.1.2.1
+  have short := nz.stable P E r o g.2.2.1 p g.1.1.1 Z U f D d k B
+  have state : ∀ x, nz.mark U s x → nz.graph U.U U.B (nz.trace P E Z D) x (nz.map P E Z U D x)
+    intro x q;exact nz.close _ _ _ k B c short x (nz.dense U m h C t s a _ mesh x q)
+  refine ⟨⟨?_,?_⟩,?_,?_⟩
+  · intro x q
+    exact nz.norm _ _ _ k B (nz.length P E r o g.2.2.1 p g.1.1.1 Z U f D d k B) x _ (state x q)
+  · intro x y q v;exact nz.contract _ _ _ k B short x y _ _ (state x q) (state y v)
+  · intro L;obtain ⟨q,v,i,z⟩ := tab L;exact ⟨q,v,i,(z 1 (by omega)).1⟩
+  intro L;obtain ⟨q,v,i,z⟩ := tab L;exact ⟨q,v,i,(z 3 (by omega)).1,(z 4 (by omega)).1⟩

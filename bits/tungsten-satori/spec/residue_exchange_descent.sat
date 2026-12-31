@@ -1,4 +1,4 @@
-import modular.residue_exchange_descent
+import rh.residue_exchange_descent
 
 #axioms rc.test
 #axioms rc.copies

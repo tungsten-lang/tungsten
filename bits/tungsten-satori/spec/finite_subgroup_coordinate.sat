@@ -1,4 +1,4 @@
-import modular.finite_subgroup_coordinate
+import frames.finite_subgroup_coordinate
 
 #axioms galg.same_coset.trans
 #axioms galg.same_coset.symm

@@ -1,4 +1,4 @@
-import modular.period_stack_linearity
+import rh.period_stack_linearity
 
 #axioms pw.grid
 #axioms ms.products_of_add

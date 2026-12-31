@@ -1,4 +1,4 @@
-import modular.graded_lift_orthogonality
+import cm.graded_lift_orthogonality
 
 #axioms cuwa.lift.det
 #axioms cuwa.lift.last

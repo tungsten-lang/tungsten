@@ -1,0 +1,66 @@
+import frames.rotated_quotient_average
+import frames.rotated_polar_minors
+
+-> ktype.num (n : ℕ) (w : ℕ → ℤ) (L j x : Mat n n) : ℂ :=
+  complex.mul (hmat.weight_minors n w (cmat.mul n (cmat.mul n L x) (cmat.adj j))) (complex.conj (hmat.weight_minors n w x))
+-> ktype.lead (n : ℕ) (w : ℕ → ℤ) (L j x : Mat n n) : ℂ :=
+  complex.mul (complex.conj (hmat.weight_minors n w x)) (complex.mul (hmat.weight_minors n w (cmat.mul n L x)) (hmat.weight_minors n w (cmat.adj j)))
+-> ktype.den (n : ℕ) (m : ℕ → ℤ) (A B : Mat n n) : ℂ :=
+  hmat.weight_minors n (fun i => -m i) (cmat.mul n A B)
+-> ktype.sep (n : ℕ) (m : ℕ → ℤ) (A B : Mat n n) : ℂ :=
+  complex.mul (hmat.weight_minors n (fun i => -m i) A) (hmat.weight_minors n (fun i => -m i) B)
+-> ktype.defect (n : ℕ) (m : ℕ → ℤ) (A B : Mat n n) : ℂ :=
+  ktype.err (ktype.den n m A B) (ktype.sep n m A B)
+
++ ktype.num.modes (n : ℕ) (s : ℕ → ℝ) (w m : ℕ → ℤ) (L j : Mat n n)
+    (dim : 1≤n) (hs : cmat.is_sign_vec n s) (order : ktype.refines n w m)
+    (l : cmat.in_max_compact n s L) (a : cmat.in_max_compact n s j) :
+    ktype.modes n s m (ktype.num n w L j) (ktype.lead n w L j)
+  refine ⟨ktype.span n w m,?_⟩;intro x v
+  have h := ktype.band.minor n w m (cmat.mul n L x) (cmat.adj j) dim order (cmat.compact.regular n s _ (cmat.in_max_compact.mul n s L x l v)) (cmat.compact.regular n s _ (cmat.in_max_compact.adj n s hs j a))
+  have t := ktype.band.scale _ _ _ (complex.conj (hmat.weight_minors n w x)) h
+  unfold ktype.lead;apply ktype.band.change _ _ _ _ t;intro z u
+  unfold ktype.num
+  rw [ktype.turn.right n w m x z (cmat.compact.regular n s _ v) u,complex.conj_mul]
+  simp only [cmat.mul.assoc];ring
+
++ ktype.den.modes (n : ℕ) (s : ℕ → ℝ) (m : ℕ → ℤ) (A T : Mat n n)
+    (dim : 1≤n) (a : cmat.is_accretive n A) (b : cmat.is_accretive n T) :
+    ktype.modes n s m (fun x => ktype.den n m A (ktype.orbit n T x)) (fun x => ktype.sep n m A (ktype.orbit n T x))
+  refine ⟨ktype.span n (fun i => -m i) (fun i => -m i),?_⟩;intro x v
+  have h := ktype.band.den n m A (ktype.orbit n T x) dim (cmat.is_accretive_det_ne_zero n A a) (cmat.is_accretive_det_ne_zero n _ (cmat.is_accretive_conj_mul n T x b (cmat.compact.regular n s x v)))
+  unfold ktype.sep;apply ktype.band.change _ _ _ _ h;intro z u;unfold ktype.den;rw [ktype.orbit.mul]
++ ktype.sep.ne (n : ℕ) (m : ℕ → ℤ) (A B : Mat n n) (a : cmat.is_accretive n A) (b : cmat.is_accretive n B) :
+    ktype.sep n m A B≠complex.zero
+  exact complex.mul_ne_zero _ _ (hmat.weight_minors.accretive n (fun i => -m i) A a) (hmat.weight_minors.accretive n (fun i => -m i) B b)
+
++ ktype.defect.limit (n : ℕ) (m : ℕ → ℤ) (P T : ℕ → Mat n n) (A B : Mat n n)
+    (p : cmat.tends n P A) (t : cmat.tends n T B) (a : cmat.is_accretive n A) (b : cmat.is_accretive n B) :
+    ctends_to (fun i => ktype.defect n m (P i) (T i)) (ktype.defect n m A B)
+  have x := cmat.is_accretive_det_ne_zero n A a
+  have y := cmat.is_accretive_det_ne_zero n B b
+  have z : cmat.det n (cmat.mul n A B)≠complex.zero := by rw [cmat.det_mul];exact complex.mul_ne_zero _ _ x y
+  have d := cmat.tends.weight n _ _ (cmat.tends.mul n _ _ _ _ p t) z (fun i => -m i)
+  have v := ctends_to.mul _ _ _ _ (cmat.tends.weight n P A p x (fun i => -m i)) (cmat.tends.weight n T B t y (fun i => -m i))
+  have nz := ktype.sep.ne n m A B a b;unfold ktype.sep at nz
+  unfold ktype.defect ktype.err ktype.den ktype.sep complex.div
+  exact ctends_to.sub _ _ _ _ (ctends_to.const complex.one) (ctends_to.mul _ _ _ _ d (ctends_to.inv _ _ v nz))
+
++ ktype.orbit.limit (n : ℕ) (P X : ℕ → Mat n n) (A B : Mat n n) (p : cmat.tends n P A) (x : cmat.tends n X B) :
+    cmat.tends n (fun i => ktype.orbit n (P i) (X i)) (ktype.orbit n A B)
+  unfold ktype.orbit;exact cmat.tends.mul n _ _ _ _ (cmat.tends.mul n _ _ _ _ (cmat.tends.adj n X B x) p) x
+-> ktype.pair (n : ℕ) (w m : ℕ → ℤ) (L P T j x : Mat n n) : ℂ :=
+  complex.div (ktype.num n w L j x) (ktype.den n m (ktype.orbit n P j) (ktype.orbit n T x))
+
++ ktype.pair.limit (n : ℕ) (s : ℕ → ℝ) (w m : ℕ → ℤ) (L P T : Mat n n) (J X : ℕ → Mat n n) (j x : Mat n n)
+    (hs : cmat.is_sign_vec n s) (l : cmat.in_max_compact n s L) (a : cmat.in_max_compact n s j) (b : cmat.in_max_compact n s x)
+    (r : cmat.is_accretive n (cmat.mul n (ktype.orbit n P j) (ktype.orbit n T x))) (p : cmat.tends n J j) (t : cmat.tends n X x) :
+    ctends_to (fun i => ktype.pair n w m L P T (J i) (X i)) (ktype.pair n w m L P T j x)
+  have c := cmat.in_max_compact.mul n s _ _ (cmat.in_max_compact.mul n s L x l b) (cmat.in_max_compact.adj n s hs j a)
+  have y := cmat.tends.mul n _ _ _ _ (cmat.tends.mul n _ _ _ _ (cmat.tends.const n L) t) (cmat.tends.adj n _ _ p)
+  have u := cmat.tends.weight n _ _ y (cmat.compact.regular n s _ c) w
+  have v := cmat.tends.weight n _ _ t (cmat.compact.regular n s _ b) w
+  have d := cmat.tends.mul n _ _ _ _ (ktype.orbit.limit n _ _ _ _ (cmat.tends.const n P) p) (ktype.orbit.limit n _ _ _ _ (cmat.tends.const n T) t)
+  have e := cmat.tends.weight n _ _ d (cmat.is_accretive_det_ne_zero n _ r) (fun i => -m i)
+  unfold ktype.pair ktype.num ktype.den complex.div
+  exact ctends_to.mul _ _ _ _ (ctends_to.mul _ _ _ _ u (ctends_to.adjoint _ _ v)) (ctends_to.inv _ _ e (hmat.weight_minors.accretive n (fun i => -m i) _ r))

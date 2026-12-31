@@ -1,4 +1,4 @@
-import modular.graded_weight_sum
+import frames.graded_weight_sum
 
 #axioms cuwa.pair_sum.square
 #axioms cuwa.directed_weight.sum

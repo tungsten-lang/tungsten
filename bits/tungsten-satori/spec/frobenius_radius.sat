@@ -1,4 +1,4 @@
-import modular.frobenius_radius
+import cm.frobenius_radius
 
 #axioms cmat.radius.nn
 #axioms cmat.radius.square

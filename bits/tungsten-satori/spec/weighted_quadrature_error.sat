@@ -1,4 +1,4 @@
-import modular.weighted_quadrature_error
+import frames.weighted_quadrature_error
 
 #axioms csum.weighted_square
 #axioms AmpRule.transform.square

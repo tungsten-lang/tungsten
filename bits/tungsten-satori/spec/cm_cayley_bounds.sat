@@ -1,4 +1,4 @@
-import modular.cm_cayley_bounds
+import cm.cm_cayley_bounds
 
 #axioms cscb.small.fixed
 #axioms cscb.small.add_sub

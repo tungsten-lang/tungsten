@@ -1,4 +1,4 @@
-import modular.quotient_difference
+import frames.quotient_difference
 
 #axioms amp.twist.back
 #axioms amp.twist.difference

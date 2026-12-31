@@ -1,4 +1,4 @@
-import modular.fiberwise_absolute_bound
+import frames.fiberwise_absolute_bound
 
 #axioms packing.factor.absolute_product
 #axioms cmat.apply.absolute_row

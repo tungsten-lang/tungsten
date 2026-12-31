@@ -1,4 +1,4 @@
-import modular.graded_link_common_gram
+import cm.graded_link_common_gram
 
 #axioms cmat.coordinate_frame.gram
 #axioms cuwa.flat.pair

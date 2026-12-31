@@ -1,4 +1,4 @@
-import modular.prime_side_of_natural
+import rh.prime_side_of_natural
 
 #axioms ladder.of_natural
 #axioms ladder.cs

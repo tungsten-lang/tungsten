@@ -1,4 +1,4 @@
-import modular.class_grid_mass
+import frames.class_grid_mass
 
 #axioms galg.pi_tensor.total
 #axioms amp.selected_weight.mass

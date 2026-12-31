@@ -1,4 +1,4 @@
-import modular.translated_kernel_continuity
+import frames.translated_kernel_continuity
 
 #axioms cmat.tends.radius_bound
 #axioms complex.abs_sub_le_sum

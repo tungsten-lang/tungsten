@@ -1,0 +1,79 @@
+-- Entrywise holomorphy of matrix operations in the polar integrand.
+import frames.uniform_polar_chart
+
++ ktype.an.sum (m : ℕ) (f : ℕ → ℂ → ℂ) (u : ℂ) (h : ∀ i<m, is_canalytic_at (f i) u) :
+    is_canalytic_at (fun z => csum m (fun i => f i z)) u
+  induction m with h k ih h
+  · simp only [csum.zero];exact is_canalytic_at.const _ _
+  rw [succ_eq_add_one.nat] at h ⊢;simp only [csum.succ]
+  exact is_canalytic_at.add _ _ _ (ih (by intro i hi;exact h i (by omega))) (h k (by omega))
+
++ ktype.an.prod (m : ℕ) (f : ℕ → ℂ → ℂ) (u : ℂ) (h : ∀ i<m, is_canalytic_at (f i) u) :
+    is_canalytic_at (fun z => cprod_c m (fun i => f i z)) u
+  induction m with h k ih h
+  · simp only [cprod_c.zero_eq];exact is_canalytic_at.const _ _
+  rw [succ_eq_add_one.nat] at h ⊢;simp only [cprod_c.succ_eq]
+  exact is_canalytic_at.mul _ _ _ (ih (by intro i hi;exact h i (by omega))) (h k (by omega))
+
++ ktype.an.pow (f : ℂ → ℂ) (u : ℂ) (h : is_canalytic_at f u) (m : ℕ) :
+    is_canalytic_at (fun z => cpow_nat (f z) m) u
+  induction m with k ih
+  · exact is_canalytic_at.const complex.one u
+  exact is_canalytic_at.mul _ _ _ ih h
+
++ ktype.an.int (f : ℂ → ℂ) (u : ℂ) (h : is_canalytic_at f u) (ne : f u≠complex.zero) (m : ℤ) :
+    is_canalytic_at (fun z => hmat.czpow (f z) m) u
+  unfold hmat.czpow;by_cases k : 0≤m
+  · simp only [if_pos k];exact ktype.an.pow f u h _
+  simp only [if_neg k]
+  exact is_canalytic_at.inv _ _ (ktype.an.pow f u h (nat_of_int (-m))) (hmat.cpow_nat_ne_zero (f u) ne _)
+
+-> ktype.an (n : ℕ) (F : ℂ → Mat n n) (u : ℂ) : Prop :=
+  ∀ i<n, ∀ j<n, is_canalytic_at (fun z => F z i j) u
+
++ ktype.an.fixed (n : ℕ) (A : Mat n n) (u : ℂ) : ktype.an n (fun _ => A) u
+  intro i hi j hj;exact is_canalytic_at.const _ _
+
++ ktype.an.mul (n : ℕ) (F G : ℂ → Mat n n) (u : ℂ) (a : ktype.an n F u) (b : ktype.an n G u) :
+    ktype.an n (fun z => cmat.mul n (F z) (G z)) u
+  intro i hi j hj;unfold cmat.mul
+  apply ktype.an.sum n (fun k z => complex.mul (F z i k) (G z k j)) u
+  intro k hk;exact is_canalytic_at.mul _ _ _ (a i hi k hk) (b k hk j hj)
+
++ ktype.an.det (n : ℕ) : ∀ F : ℂ → Mat n n, ∀ u, ktype.an n F u → is_canalytic_at (fun z => cmat.det n (F z)) u
+  induction n with F u h m ih F u h
+  · simp only [cmat.det_zero_eq];exact is_canalytic_at.const _ _
+  rw [succ_eq_add_one.nat] at h ⊢;simp only [cmat.det_succ_eq]
+  apply ktype.an.sum (m+1) (fun j z => complex.mul (csign (m+j)) (complex.mul (F z m j) (cmat.det m (minor_mat (F z) m j)))) u
+  intro j hj;apply is_canalytic_at.const_mul
+  apply is_canalytic_at.mul _ _ _ (h m (by omega) j hj)
+  apply ih (fun z => minor_mat (F z) m j) u
+  intro i hi k hk
+  have r : (if i<m then i else i+1)<m+1 := by rw [if_pos hi];omega
+  have v : (if k<j then k else k+1)<m+1 := by by_cases a : k<j; (rw [if_pos a];omega); (rw [if_neg a];omega)
+  exact h _ r _ v
+
++ ktype.an.principal (n : ℕ) (F : ℂ → Mat n n) (u : ℂ) (h : ktype.an n F u) (p : ℕ → Prop) :
+    is_canalytic_at (fun z => cmat.principal_minor n p (F z)) u
+  unfold cmat.principal_minor;apply ktype.an.det n (fun z => cmat.principal_minor_mat p (F z)) u
+  intro i hi j hj;unfold cmat.principal_minor_mat;by_cases k : p i
+  · simp only [if_pos k];exact h i hi j hj
+  simp only [if_neg k];exact is_canalytic_at.const _ _
+
++ ktype.an.weight (n : ℕ) (F : ℂ → Mat n n) (u : ℂ) (h : ktype.an n F u) (ne : cmat.det n (F u)≠complex.zero) (w : ℕ → ℤ) :
+    is_canalytic_at (fun z => hmat.weight_minors n w (F z)) u
+  unfold hmat.weight_minors;by_cases k : n=0
+  · simp only [if_pos k];exact is_canalytic_at.const _ _
+  simp only [if_neg k];unfold hmat.weight_minors_bounds
+  apply is_canalytic_at.mul _ _ _ (ktype.an.int (fun z => cmat.det n (F z)) u (ktype.an.det n F u h) ne (hmat.int_min_of n w))
+  apply ktype.an.prod _ (fun i z => cmat.principal_minor n (fun j => hmat.int_min_of n w+(i:ℤ)+1≤w j) (F z)) u
+  intro i hi;exact ktype.an.principal n F u h _
+
++ ktype.an.polar (n : ℕ) (s : ℕ → ℝ) (w μ : ℕ → ℤ) (L X : Mat n n) (F : ℂ → Mat n n) (z : ℂ)
+    (x : cmat.in_max_compact n s X) (h : ktype.an n F z) (a : cmat.is_accretive n (F z)) :
+    is_canalytic_at (fun t => dsnear.polar.term n w μ L (F t) X) z
+  have p := cmat.is_accretive_conj_mul n (F z) X a (cmat.compact.regular n s X x)
+  have r := ktype.an.mul n _ _ z (ktype.an.mul n _ _ z (ktype.an.fixed n (cmat.adj X) z) h) (ktype.an.fixed n X z)
+  have t := ktype.an.weight n _ z r (cmat.is_accretive_det_ne_zero n _ p) (fun i => -μ i)
+  unfold dsnear.polar.term complex.div;apply is_canalytic_at.const_mul
+  exact is_canalytic_at.inv _ _ t (hmat.weight_minors.accretive n _ _ p)

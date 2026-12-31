@@ -1,0 +1,33 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The same index partition encodes the two descriptions of
+-- the sample, so each sum rule applies to the actual points.
+import rh.integer_residue_noise_grid
+
++ ix.vnoise (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β)
+    (A : α → β) (O : β → Prop) (f : ix.frame D Z p K A O)
+    (V : FiniteDraw ℤ) (q m : ℕ) (pq : 0<q) (pm : 0<m) (v : rd.uniform V m)
+    (W : FiniteDraw GaussInt) (eq : W=bx.sample V q) :
+    D.inner (rd.info Z V m) (bx.f Z W q)=0 ∧
+    Z.info W.size (bx.left V q m)=D.space.join (rd.info Z V m) (bx.f Z W q) ∧
+    A (Z.info W.size (bx.left V q m))=K.join (A (rd.info Z V m)) (A (bx.f Z W q))
+  rw [eq]
+  have h : ix.grid (bx.sample V q).size (ix.front (ix.mod V m) q) (bx.noise q) :=
+    ix.blocks V.size q _ pq (ix.mod.flat V m pm v)
+  have s := ix.product D Z p K A O f _ _ _ h
+  rw [ix.project D Z f.2.2.2.2.1 V q v.1 pq _ (ix.mod.rel V m)] at s
+  exact ⟨s.1,s.2.1,s.2.2.2⟩
+
++ ix.split (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β)
+    (A : α → β) (O : β → Prop) (f : ix.frame D Z p K A O)
+    (V : FiniteDraw ℤ) (q m n : ℕ) (pq : 0<q) (pm : 0<m) (pn : 0<n)
+    (nd : ∃ d : ℕ, q=d*n) (v : rd.uniform V m) (W : FiniteDraw GaussInt) (eq : W=bx.sample V q) :
+    bx.split D Z K A V W q m n (bx.f Z W q) (rd.info Z (bx.bottom W) n) (bx.extra Z W q n) (bx.both Z A W m n 0) ∧
+    ∃ o, O o ∧ K.join (bx.both Z A W m n 0) (K.join (A (bx.extra Z W q n)) o)=K.scale 0 o
+  rw [eq]
+  have a := ix.product D Z p K A O f _ _ _ (ix.noise.grid V q n v.1 pq pn nd)
+  rw [ix.noise V q n pn] at a
+  have b := ix.events V q m n pq pm pn nd v
+  have g := ix.product D Z p K A O f _ _ _ b
+  have l := ix.vnoise D Z p K A O f V q m pq pm v (bx.sample V q) (by rfl)
+  refine ⟨⟨a.1,a.2.1,l.1,g.2.2.1,?_,g.2.2.2⟩,ix.apart D Z p K A O f _ _ _ b⟩
+  rw [l.2.1]

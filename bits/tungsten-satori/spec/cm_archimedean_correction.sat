@@ -1,4 +1,4 @@
-import modular.cm_archimedean_correction
+import cm.cm_archimedean_correction
 
 #axioms ctp.adjust.spec
 #axioms cuwa.skew_half.bound

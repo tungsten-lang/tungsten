@@ -1,4 +1,4 @@
-import modular.graded_product_modulus_scale
+import frames.graded_product_modulus_scale
 
 #axioms cuwa.product_scale.pos
 #axioms cuwa.product_scale.bound

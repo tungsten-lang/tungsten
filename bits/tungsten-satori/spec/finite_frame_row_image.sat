@@ -1,4 +1,4 @@
-import modular.finite_frame_row_image
+import cm.finite_frame_row_image
 
 #axioms fher.tr.prod
 #axioms fher.tr.fixed

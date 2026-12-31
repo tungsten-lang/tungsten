@@ -1,0 +1,47 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Collapse the original correlation with its label and floor cutoff.
+import rh.separated_prime_powers
+
+-> stair.term (p n m σ : ℕ) (x : ℝ) (k : ℕ) : ℝ :=
+  if ∃ j : ℕ, 1≤j ∧ k=p^j then
+    (if σ=gi.label k 0 then darboux.integral 1 10 (mellin.stack_product 5 ((k:ℝ)/x) m n) else 0)
+    else 0
+
++ stair.term.support (p n m σ : ℕ) (x : ℝ) (k : ℕ) (px : 0<x) (h : stair.term p n m σ x k≠0) :
+    (∃ j : ℕ, 1≤j ∧ k=p^j) ∧ σ=gi.label k 0 ∧ stair.band x k
+  unfold stair.term at h
+  by_cases u : ∃ j : ℕ, 1≤j ∧ k=p^j
+  · rw [if_pos u] at h
+    by_cases v : σ=gi.label k 0
+    · refine ⟨u,v,?_⟩;by_contra bad;rw [if_pos v] at h
+      exact h (stair.band.out x k n m px bad)
+    rw [if_neg v] at h;exfalso;exact h rfl
+  rw [if_neg u] at h;exfalso;exact h rfl
+
++ gi.correlation.single (p n m σ : ℕ) (x : ℝ) (hp : 100≤p) (px : 0<x) :
+    gi.correlation p n m σ x=0 ∨ ∃ j : ℕ, 1≤j ∧ σ=gi.label (p^j) 0 ∧ stair.band x (p^j) ∧
+      gi.correlation p n m σ x=darboux.integral 1 10 (mellin.stack_product 5 (((p^j:ℕ):ℝ)/x) m n)
+  set N := nat_floor (10*x)+1 with e
+  have eq : gi.correlation p n m σ x=(∑ k<N, stair.term p n m σ x k) := by rw [e];unfold gi.correlation stair.term <;> simp
+  by_cases z : gi.correlation p n m σ x=0
+  · left;exact z
+  right
+  have ex : ∃ k, k<N ∧ stair.term p n m σ x k≠0
+    by_contra no;apply z;rw [eq];apply sum_below.eq_zero.real
+    intro k hk;by_contra v;exact no ⟨k,hk,v⟩
+  obtain ⟨k,l,v⟩ := ex
+  obtain ⟨power,label,band⟩ := stair.term.support p n m σ x k px v
+  have only : gi.correlation p n m σ x=stair.term p n m σ x k
+    rw [eq,←sum_below.single.real (stair.term p n m σ x) N k l]
+    apply sum_below.congr;intro i hi
+    by_cases a : i=k
+    · rw [if_pos a,mul_one.real]
+    rw [if_neg a,mul_zero.real];by_contra b
+    obtain ⟨w,_,u⟩ := stair.term.support p n m σ x i px b
+    obtain ⟨c,_,fc⟩ := w;obtain ⟨d,_,fd⟩ := power
+    rw [fc] at u;rw [fd] at band
+    exact a (by rw [fc,fd,stair.band.unique x p c d hp u band])
+  unfold stair.term at only;rw [if_pos power,if_pos label] at only
+  obtain ⟨j,pj,f⟩ := power
+  rw [f] at label band only
+  exact ⟨j,pj,label,band,only⟩

@@ -1,4 +1,4 @@
-import modular.centered_information_inverse
+import rh.centered_information_inverse
 
 #axioms ix.reduced_join
 #axioms ix.inverse

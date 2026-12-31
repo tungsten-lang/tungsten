@@ -1,0 +1,27 @@
+-- Both denominators of the class gauge are row indices of
+-- the same frame product, before and after taking the adjoint.
+import frames.graded_saturation_indices
+import cm.graded_gauge_bounds
+
+-> cuwa.row_gauge (E : ℂ → Prop) (k p : ℕ) (Z : ℕ → ℕ → ℂ) (h G : ℝ) : Prop :=
+  ∃ v w, cuwa.rows_index E k p Z v ∧ cuwa.rows_index E k p (cmat.adj Z) w ∧ G=sqrt h/(v*w)
+
++ cuwa.row_gauge.unique (d N k p : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (le : p≤k) (Z : ℕ → ℕ → ℂ) (nz : cmat.det (p+1) (cuwa.short_block k p Z)≠complex.zero)
+    (h G H : ℝ) (a : cuwa.row_gauge (cm_field d N) k p Z h G) (b : cuwa.row_gauge (cm_field d N) k p Z h H) :
+    G=H
+  obtain ⟨v,w,r,s,e⟩ := a
+  obtain ⟨x,y,t,u,f⟩ := b
+  have swap : cuwa.short_block k p (cmat.adj Z)=cmat.adj (cuwa.short_block k p Z)
+    funext i; funext j; unfold cuwa.short_block cmat.adj; trivial
+  have ne : cmat.det (p+1) (cuwa.short_block k p (cmat.adj Z))≠complex.zero
+    rw [swap]; exact cuwa.short_block.adj_ne k p Z nz
+  have ve := cuwa.rows_index.unique d N k p ok F le Z nz v x r t
+  have we := cuwa.rows_index.unique d N k p ok F le (cmat.adj Z) ne w y s u
+  rw [e,f,ve,we]
+
++ cuwa.row_gauge.bound (E : ℂ → Prop) (k p : ℕ) (Z : ℕ → ℕ → ℂ) (h v w i z : ℝ)
+    (a : cuwa.rows_index E k p Z v) (b : cuwa.rows_index E k p (cmat.adj Z) w)
+    (pos : 0<h) (bound : i^2*z*(v*w)^2≤h) :
+    ∃ G, cuwa.row_gauge E k p Z h G ∧ 0<G ∧ i^2*z≤G^2
+  exact ⟨sqrt h/(v*w),⟨v,w,a,b,rfl⟩,cuwa.gauge_remove h v w i z pos a.1 b.1 bound⟩

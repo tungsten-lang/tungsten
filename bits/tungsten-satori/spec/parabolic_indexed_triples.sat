@@ -1,4 +1,4 @@
-import modular.parabolic_indexed_triples
+import rh.parabolic_indexed_triples
 
 #axioms bz.pack
 #axioms bz.append

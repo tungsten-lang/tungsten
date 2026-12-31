@@ -1,0 +1,54 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Recenter each endpoint filtration before inserting the factors.
+-- This permits negative grade bounds with natural jet offsets.
+import rh.affine_graded_factor
+
+-> rz.basis (A : AffineLine σ) (m n : ℕ) (v : σ) : ℕ → σ :=
+  ez.power A 2 (ez.power A 0 (rz.const A v) m) n
+
+-> rz.weight (A : AffineLine σ) (s m n : ℕ) (v : σ) : σ :=
+  hz.iter (ez.delta A s 2) n (hz.iter (ez.delta A s 0) m v)
+
++ rz.term (A : AffineLine σ) (a : ez.algebra A) (m n : ℕ) (v : σ) :
+    ez.poly A (m+n+1) (rz.basis A m n v) ∧
+      ∀ s, ez.jet A s (m+n+1) (rz.basis A m n v) 0=rz.weight A s m n v
+  obtain ⟨e,f⟩ := rz.start A a v
+  have u := ez.power_length A a 0 _ _ e m
+  have y : 0+1+m=0+m+1 := by omega
+  rw [y] at u
+  have t := ez.power_length A a 2 _ _ u n
+  have z : 0+m+1+n=m+n+1 := by omega
+  rw [z] at t
+  refine ⟨t,?_⟩;intro s
+  have q := rz.at A a s 2 _ _ u n
+  rw [rz.at A a s 0 _ _ e,f,zero_add.nat] at q;exact q
+
++ rz.ends (M : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (a : ez.algebra M.A) (b : bz.base C K) (j : ez.stable M C) (l : bz.linear C)
+    (c : ℝ) (h : 0<c) (i L m n : ℕ) (e : i=0 ∨ i=2) (v : σ) (z : α)
+    (f : C.H z (((L:ℝ)-((if i=0 then m else n):ℝ))/c) v) :
+    rz.row M C z c i L (m+n) (rz.basis M.A m n v)
+  set u := if i=0 then m else n with eu
+  set w := C.S (((u:ℝ)-(L:ℝ))/c) z with ew
+  have r : rz.row M C w c i 0 0 (rz.const M.A v)
+    intro k
+    by_cases q : k=0
+    · rw [q,(rz.start M.A a v).2,ew,b.1.2.2.1]
+      have g : (((0:ℕ):ℝ)-((0:ℕ):ℝ))/c-((u:ℝ)-(L:ℝ))/c=((L:ℝ)-(u:ℝ))/c := by field_simp <;> ring
+      rw [g];exact f
+    rw [ez.end _ _ _ _ _ (by omega)];exact rz.forget M C K b j _ _
+  have y := (rz.start M.A a v).1
+  have t := rz.factor M C K a b j l w c h i 0 _ _ _ y r m
+  have p := ez.power_length M.A a 0 _ _ y m
+  have e0 : 0+1+m=0+m+1 := by omega
+  rw [e0] at p
+  have g := rz.factor M C K a b j l w c h i 2 _ _ _ p t n
+  have k : (if i=2 then (if i=0 then 0+m else 0)+n else if i=0 then 0+m else 0)=u
+    rw [eu];obtain d | d := e
+    · rw [d];simp
+    rw [d];simp
+  rw [k,zero_add.nat] at g
+  intro r0;have q := g r0
+  rw [ew,b.1.2.2.1] at q
+  have eq : ((u:ℝ)-(r0:ℝ))/c-((u:ℝ)-(L:ℝ))/c=((L:ℝ)-(r0:ℝ))/c := by field_simp <;> ring
+  rw [eq] at q;exact q

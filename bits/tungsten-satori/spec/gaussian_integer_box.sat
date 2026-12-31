@@ -1,4 +1,4 @@
-import modular.gaussian_integer_box
+import rh.gaussian_integer_box
 
 #axioms gi.coord
 #axioms gi.box.tile

@@ -1,4 +1,4 @@
-import modular.frame_row_replacement
+import frames.frame_row_replacement
 
 #axioms cmat.replace_rows.leading_det
 #axioms cmat.replace_rows.top

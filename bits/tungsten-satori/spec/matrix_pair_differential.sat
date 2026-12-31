@@ -1,4 +1,4 @@
-import modular.matrix_pair_differential
+import cm.matrix_pair_differential
 
 #axioms pair_diff.left
 #axioms pair_diff.right

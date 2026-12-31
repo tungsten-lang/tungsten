@@ -1,4 +1,4 @@
-import modular.matrix_rank_factor
+import cm.matrix_rank_factor
 
 #axioms cmat.rank_minor.border
 #axioms cmat.schur_entry

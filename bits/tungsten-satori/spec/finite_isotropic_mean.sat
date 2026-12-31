@@ -1,4 +1,4 @@
-import modular.finite_isotropic_mean
+import cm.finite_isotropic_mean
 
 #axioms finlim.domain
 #axioms finlim.orbit_fin

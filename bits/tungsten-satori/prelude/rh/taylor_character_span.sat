@@ -1,0 +1,63 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A complete pair of band masks and a single character determine
+-- the scalar tests. The shear itself is computed from affine lifts.
+import rh.taylor_two_product_flag
+
+-> sz.ratio (A : CommRing σ) (q : ℕ) (t : ℕ → σ) (x y : σ) : σ :=
+  A.mul (A.mul (sz.power A q x) (sz.power A q y)) (sz.factor A q (sz.labels A t) 2 0)
+
++ sz.synthesize (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (A : CommRing σ) (U V : σ → σ)
+    (o : iz.model M E r) (b : bz.base C K) (j : ez.stable M C) (lin : bz.linear C)
+    (T : OrbitTriple α) (p k u n D : ℕ) (field : hz.field M.A p) (after : jz.after M p D)
+    (a d : ℝ) (ha : 0<a) (hd : 0<d) (scale : d≤((p^k:ℕ):ℝ)/jz.scale p D)
+    (l v : σ) (partition : sz.partition A l v)
+    (t : ℕ → σ) (x y : σ)
+    (left : A.mul (sz.labels A t 1 0) x=A.one) (right : A.mul (sz.labels A t 3 2) y=A.one)
+    (s : σ) (ratio : s=sz.ratio A (p^k) t x y)
+    (dm : ∀ g i m, C.H T.y g (C.J.add (U i) (V m)) ↔ sz.binary A p u n l v A.one d g i m)
+    (axes : sz.split C U V T (((p^k:ℕ):ℝ)/jz.scale p D))
+    (seed : sz.characters M A V (sz.test A p u (n+1) a d (sz.mask A p a l v))
+      (fun z => z=sz.generator A p u n (sz.piece u n l v)) t)
+    (bounded : C.U T.y) (eps : ℝ) (pe : 0<eps) :
+    ∃ N, jz.after M p N ∧ ∀ g i m, sz.binary A p u n l v s d g i m →
+      rz.generated M C (yx.four T.down T.y T.up T.up) p (jz.scale p N) (g-eps) (C.J.add (U i) (V m))
+  have hp : 2≤p := field.1.1
+  have full : ∀ z, C.H T.y 0 z
+    intro z;obtain ⟨i,m,h⟩ := axes.1 z;rw [h,dm];left;linarith
+  obtain ⟨ll,vv⟩ := sz.parts A l v partition
+  have proj := sz.project A p u n a l v ll vv partition.2 hp ha
+  have chars := (sz.one M A V p u n a d (sz.mask A p a l v) t _ proj hd).mpr seed
+  have I := sz.ideal A p u (n+1) a d l v partition hp ha hd
+  have J := sz.ideal A p u n a d l v partition hp ha hd
+  have layer := sz.interlace A p u n a d (sz.mask A p a l v) (by omega) ha (by linarith)
+  have g : sz.graph C A U V (sz.test A p u (n+1) a d (sz.mask A p a l v)) (sz.test A p u n a d (sz.mask A p a l v)) T.y d
+    intro i m;rw [dm,sz.null A _ _ I,sz.balance A _ _ J]
+    unfold sz.binary;rw [A.one_mul];constructor
+    · intro f;obtain lo | rest := f
+      · exfalso;linarith
+      obtain top | pair := rest
+      · exact top.2
+      rw [pair.1,pair.2,CommRing.mul_zero A,CommRing.mul_zero A];exact ⟨rfl,rfl⟩
+    intro f;right;left;exact ⟨by linarith,f⟩
+  have zero : ∀ x, M.A.J.coord 3 x=M.A.J.zero := by rw [j.1];exact lin.2.1
+  have marks := sz.marks M E r C A U V _ _ T.y d t o zero g chars
+  have par : sz.parameter A p (p^k) (sz.labels A t) s := by rw [ratio];exact sz.choose A p (p^k) (sz.labels A t) x y left right
+  obtain ⟨N,k0,m0,late,nm,dn,eqh,small,down,up⟩ := sz.below M p k D o.1.1.1.1 field after d hd scale eps pe
+  have hc := jz.positive p hp N
+  have ax : sz.split C U V T (((p^k0:ℕ):ℝ)/jz.scale p N) := by rw [eqh];exact axes
+  refine ⟨N,late,?_⟩
+  intro g0 i m flag
+  obtain bottom | rest := flag
+  · exact sz.base_section M E r C o j lin K b U V T p k0 _ hc _ (by linarith) ax full i m
+  obtain top | pair := rest
+  · have h1 := (sz.null A _ _ I i).mpr top.2.1
+    have h2 := (sz.balance A _ _ J (A.mul s i) m).mpr top.2.2
+    have row := (sz.diagonal A _ _ layer.1 layer.2.1 s i m).mpr ⟨h1,h2⟩
+    exact sz.top_section M E r C K A U V o j lin b T _ _ d g (sz.labels A t) marks p (p^k) layer s par k0 m0 nm dn _ hc (g0-eps) small down (by linarith [top.1]) ax full i m row
+  obtain ⟨L,bound⟩ := (b.2.2.1 T.y).mp bounded
+  have h0 : C.H T.y (L+1) (C.J.add (U i) (V m))
+    rw [dm];right;right;exact pair
+  have e0 : C.J.add (U i) (V m)=C.J.zero := (bound (L+1) (C.J.add (U i) (V m))).2 (by linarith) h0
+  rw [e0]
+  intro B ok z0 add gen;exact z0

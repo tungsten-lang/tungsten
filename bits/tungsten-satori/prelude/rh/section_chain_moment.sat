@@ -1,0 +1,26 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A finite increasing chain is read at all real levels.
+-- Express the squared norm as the sum over its jumps.
+import rh.affine_limit_solution
+
+-> jz.visible (P : JetGeometry σ η) (B : ℕ → σ → Prop) (R c t : ℝ) (v : σ) : Prop :=
+  v=P.A.J.zero ∨ ∃ i : ℕ, c*t≤R-(i:ℝ) ∧ B i v
+
+-> jz.chain (P : JetGeometry σ η) (B : ℕ → σ → Prop) (N : ℕ) : Prop :=
+  (∀ i, P.ok (B i)) ∧ (∀ i j, i≤j → ∀ v, B i v → B j v) ∧ ∀ j, N≤j → ∀ v, B j v
+
+-> jz.jumps (R : ℝ) (f : ℕ → ℝ) (N : ℕ) : ℝ :=
+  R^2*f 0+(∑ i<N, (R-(((i+1):ℕ):ℝ))^2*(f (i+1)-f i))
+
+-> jz.realizes (P : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (r : (σ → Prop) → ℝ) : Prop :=
+  ∀ B N, jz.chain P B N → ∀ R c, 0<c → ∃ z, (∀ t v, C.H z t v ↔ jz.visible P B R c t v) ∧
+    c^2*(K.len z)^2=jz.jumps R (fun i => r (B i)) N
+
++ jz.jump_moment (R : ℝ) (f : ℕ → ℝ) (N : ℕ) :
+    jz.jumps R f N=cz.energy R (f N) f N
+  unfold jz.jumps;unfold cz.energy
+  induction N with k ih
+  · simp [sum_below_zero,cast_zero.real];ring
+  rw [succ_eq_add_one.nat,sum_below_succ,sum_below_succ,cast_add.real,cast_one.real]
+  linarith

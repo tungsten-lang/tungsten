@@ -1,3 +1,3 @@
-import modular.energy_block_majorant
+import frames.energy_block_majorant
 
 #axioms l2.block_size.approx

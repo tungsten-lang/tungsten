@@ -1,4 +1,4 @@
-import modular.circle_minor_modes
+import frames.circle_minor_modes
 
 #axioms ktype.band.change
 #axioms ktype.band.mul

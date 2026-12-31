@@ -1,4 +1,4 @@
-import modular.discrete_small_ball
+import cm.discrete_small_ball
 
 #axioms dsnear.small.scale
 #axioms dsnear.small.weight

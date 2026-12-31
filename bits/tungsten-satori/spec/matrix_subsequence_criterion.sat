@@ -1,4 +1,4 @@
-import modular.matrix_subsequence_criterion
+import cm.matrix_subsequence_criterion
 
 #axioms select.ctends.of_subsequences
 #axioms cmat.tends.along

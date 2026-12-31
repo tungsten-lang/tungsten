@@ -1,0 +1,54 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Use information of actual partitions of the sample. Points
+-- at p are reductions by A. O ranges over reduced opposites
+-- to information, as in Residue/Supermodular.
+import rh.integer_lattice_quotient
+import rh.noise_period_inner
+
+structure IntegerDigits α :=
+  (point : FiniteDraw ℤ → (ℕ → ℝ → ℝ) → α)
+  (info : ℕ → (ℕ → ℕ → Prop) → α)
+
+-> rd.info (Z : IntegerDigits α) (V : FiniteDraw ℤ) (m : ℕ) : α :=
+  Z.info V.size (fun i j => rd.mod m (V.run i) (V.run j))
+-> bx.line (W : FiniteDraw GaussInt) (t : ℕ) : FiniteDraw ℤ :=
+  FiniteDraw.mk W.size (fun i => (W.run i).re+(t:ℤ)*(W.run i).im)
+-> bx.top (Z : IntegerDigits α) (A : α → β) (W : FiniteDraw GaussInt) (m t : ℕ) : β :=
+  A (rd.info Z (bx.line W t) m)
+-> bx.low (Z : IntegerDigits α) (A : α → β) (W : FiniteDraw GaussInt) (n : ℕ) : β :=
+  A (rd.info Z (bx.bottom W) n)
+-> bx.both (Z : IntegerDigits α) (A : α → β) (W : FiniteDraw GaussInt) (m n t : ℕ) : β :=
+  A (Z.info W.size (fun i j => bx.lat m n t ((W.run i).re-(W.run j).re) ((W.run i).im-(W.run j).im)))
+
+-> bx.cap (K : ResidueCone β) (O : β → Prop) (w : β) (M : ℝ) : Prop :=
+  ∀ o, O o → -M≤K.inner w o
+
+-> bx.cancel (K : ResidueCone β) (O : β → Prop) (a b z : β) : Prop :=
+  ∃ o, O o ∧ K.join a (K.join b o)=z
+
+-> bx.rules (Z : IntegerDigits α) (K : ResidueCone β) (A : α → β) (O : β → Prop) : Prop :=
+  (∀ W m n t, 0<m → 0<n → bx.joint W m n t →
+    bx.both Z A W m n t=K.join (bx.top Z A W m t) (bx.low Z A W n)) ∧
+  ∀ W m n t l, 0<m → 0<n → 0<l → bx.common W m n t l →
+    ∀ d, 0<d → bx.combined m n t l d →
+      bx.cancel K O (bx.both Z A W m n t) (bx.both Z A W l n 0) (bx.both Z A W d n 0)
+
++ bx.pairs (Z : IntegerDigits α) (K : ResidueCone β) (A : α → β) (O : β → Prop)
+    (law : bx.rules Z K A O) (W : FiniteDraw GaussInt) (m n t l : ℕ) (pm : 0<m) (pn : 0<n)
+    (pl : 0<l) (both : bx.common W m n t l) :
+    (bx.both Z A W m n t=K.join (bx.top Z A W m t) (bx.low Z A W n)) ∧
+    bx.both Z A W l n 0=K.join (bx.top Z A W l 0) (bx.low Z A W n)
+  obtain ⟨d,L,s,h,r⟩ := both
+  exact ⟨law.1 W m n t pm pn (bx.quotient W d m n t pm pn L s h (by intro x y k;exact (r x y k).1)),
+    law.1 W l n 0 pl pn (bx.quotient W d l n 0 pl pn L s h (by intro x y k;exact (r x y k).2))⟩
+
++ bx.super (K : ResidueCone β) (h : nf.space K) (w x y : β) :
+    K.inner w x+K.inner w y≤K.inner w (K.join x y)
+  rw [h.1.1 w x,h.1.1 w y,h.1.1 w (K.join x y)];exact h.2.1.2.2 x y w
+
++ bx.deficit (K : ResidueCone β) (O : β → Prop) (h : nf.space K) (w a b z : β)
+    (M : ℝ) (cap : bx.cap K O w M) (drop : bx.cancel K O a b z) :
+    K.inner w a+K.inner w b≤K.inner w z+M
+  obtain ⟨o,l,e⟩ := drop
+  have q := bx.super K h w a (K.join b o)
+  rw [e] at q;linarith [bx.super K h w b o,cap o l]

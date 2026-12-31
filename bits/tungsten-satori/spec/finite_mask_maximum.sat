@@ -1,4 +1,4 @@
-import modular.finite_mask_maximum
+import frames.finite_mask_maximum
 
 #axioms finite_max.by_code
 #axioms finite_mask.exists

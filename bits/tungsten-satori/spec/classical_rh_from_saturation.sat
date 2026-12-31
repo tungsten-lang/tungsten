@@ -1,4 +1,0 @@
-import modular.classical_rh_from_saturation
-
-#axioms dz.arithmetic
-#axioms gi.rh_of_saturation

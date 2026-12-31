@@ -1,0 +1,77 @@
+-- Subtract finite Heisenberg packets and pass equality through the divided Weil transform.
+import cm.divided_packet_kernel
+
+-> FiniteVacuumPacket.difference (F G : FiniteVacuumPacket) (d N : ℕ) : FiniteVacuumPacket :=
+  let p := F.terms in FiniteVacuumPacket.of_translates d N F.coordinates (p+G.terms)
+    (fun j => if j<p then F.center j else G.center (j-p))
+    (fun j => if j<p then F.coefficient j else complex.neg (G.coefficient (j-p)))
+
++ FiniteVacuumPacket.difference.act (F G : FiniteVacuumPacket) (d N : ℕ) (dim : F.coordinates=G.coordinates)
+    (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    (F.difference G d N).act d N f x=complex.sub (F.act d N f x) (G.act d N f x)
+  set H := F.difference G d N with hH; set p := F.terms with hp; set q := G.terms with hq
+  have hd : H.coordinates=F.coordinates := by rw [hH]; rfl
+  have size : H.terms=p+q := by rw [hH,hp,hq]; rfl
+  have ctr : ∀ j, H.center j=(if j<p then F.center j else G.center (j-p)) := by intro j; rw [hH,hp]; rfl
+  have co : ∀ j, H.coefficient j=(if j<p then F.coefficient j else complex.neg (G.coefficient (j-p))) := by intro j; rw [hH,hp]; rfl
+  set T := fun j => complex.mul (H.coefficient j) (cm_adelic.heisenberg d N F.coordinates (H.center j) f x) with hT
+  have lhs : csum p T=F.act d N f x := by unfold FiniteVacuumPacket.act; rw [←hp]; apply csum.congr; intro j jj; rw [hT,co j,ctr j]; simp only [if_pos jj]
+  have rhs : csum q (fun j => T (p+j))=complex.neg (G.act d N f x)
+    unfold FiniteVacuumPacket.act; rw [←hq,←csum.neg]; apply csum.congr; intro j jj
+    have no : ¬p+j<p := by omega
+    have back : p+j-p=j := by omega
+    rw [hT,co (p+j),ctr (p+j)]; simp only [if_neg no,back,dim]; ring
+  have start : H.act d N f x=csum (p+q) T := by unfold FiniteVacuumPacket.act; rw [size,hd,hT]
+  rw [start,csum.split_add,lhs,rhs]; ring
+
++ FiniteVacuumPacket.difference.represented (F G : FiniteVacuumPacket) (d N m : ℕ) :
+    let E := cm_field d N in let rep := fun z => ∀ i<m, cm_finite_phase.represented E (fun w => z w i) in let H := F.difference G d N in
+    F.coordinates=m → (∀ j<F.terms, rep (F.center j)) → (∀ j<G.terms, rep (G.center j)) → H.coordinates=m ∧ ∀ j<H.terms, rep (H.center j)
+  intro dim fc gc; set H := F.difference G d N with hH; set p := F.terms with hp; set q := G.terms with hq
+  have hd : H.coordinates=F.coordinates := by rw [hH]; rfl
+  have size : H.terms=p+q := by rw [hH,hp,hq]; rfl
+  have ctr : ∀ j, H.center j=(if j<p then F.center j else G.center (j-p)) := by intro j; rw [hH,hp]; rfl
+  refine ⟨by rw [hd,dim],?_⟩; intro j jj; rw [size] at jj; by_cases l : j<p
+  · rw [ctr j,if_pos l]; exact fc j l
+  · rw [ctr j,if_neg l]; exact gc (j-p) (by omega)
+
+#axioms FiniteVacuumPacket.difference.act
+#axioms FiniteVacuumPacket.difference.represented
+
++ SplitDividedLattice.finite_weil_sub (L : SplitDividedLattice (ℂ → ℝ)) (V : SplitPrincipalPlaces) (B : DividedBlock) (d N : ℕ) (beta : ℂ)
+    (f g : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let op := L.finite_weil V B d N beta in op (fun W => complex.sub (f W) (g W)) X=complex.sub (op f X) (op g X)
+  set c := fun (i : ℕ) => if i=0 then complex.one else complex.neg complex.one with hc
+  set Z := fun (i : ℕ) => if i=0 then f else g with hZ
+  have c0 : c 0=complex.one := by rw [hc,if_pos (by rfl)]
+  have c1 : c 1=complex.neg complex.one := by rw [hc,if_neg (by omega)]
+  have z0 : Z 0=f := by rw [hZ,if_pos (by rfl)]
+  have z1 : Z 1=g := by rw [hZ,if_neg (by omega)]
+  have row : (fun W => csum (1+1) (fun j => complex.mul (c j) (Z j W)))=(fun W => complex.sub (f W) (g W)) := by funext W; rw [csum.succ 1,cthl.csum_one,c0,c1,z0,z1]; ring
+  have law := SplitDividedLattice.finite_weil_sum L V B d N (1+1) beta c Z X
+  rw [row,csum.succ 1,cthl.csum_one,c0,c1,z0,z1] at law; rw [law]; ring
+
++ SplitDividedLattice.finite_weil_injective (L : SplitDividedLattice (ℂ → ℝ)) (V : SplitPrincipalPlaces) (B : DividedBlock) (F G : FiniteVacuumPacket)
+    (N0 d t : ℕ) (par : cm_params N0 d) (fac : L.factors) (star : L.star=cm_conj_place) (beta : ℂ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := L.rank in let r := B.columns in let m := n*r in
+    let flat := cm_adelic.flatten r in let rep := fun z => ∀ i<m, cm_finite_phase.represented E (fun w => z w i) in
+    let vac := cm_adelic.vacuum d N m in let phi := fun W => vac (flat W) in let op := L.finite_weil V B d N beta in let f := F.act d N vac in let g := G.act d N vac in
+    (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) → (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => L.inverse w i j)) →
+    F.coordinates=m → G.coordinates=m → (∀ j<F.terms, rep (F.center j)) → (∀ j<G.terms, rep (G.center j)) → op phi cm_adelic.zero_matrix≠complex.zero →
+    (∀ X, rep (flat X) → op (fun W => f (flat W)) X=op (fun W => g (flat W)) X) → ∀ x, rep x → f x=g x
+  intro distinct inv fd gd fc gc nz eq x fx; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := L.rank with hn; set r := B.columns with hr; set m := n*r with hm
+  set flat := (cm_adelic.flatten r : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) with hflat; set vac := cm_adelic.vacuum d N m with hv; set phi := fun W => vac (flat W) with hphi
+  set op := L.finite_weil V B d N beta with hop; set f := F.act d N vac with hf; set g := G.act d N vac with hg
+  set H := F.difference G d N with hH; set h := H.act d N vac with hh; set a := fun W => f (flat W) with ha; set b := fun W => g (flat W) with hb
+  have head := FiniteVacuumPacket.difference.represented F G d N m; simp only [←hE,←hH] at head; have pack := head fd fc gc
+  have val : ∀ y, h y=complex.sub (f y) (g y) := by intro y; have e := FiniteVacuumPacket.difference.act F G d N (by rw [fd,gd]) vac y; simp only [←hH,←hh,←hf,←hg] at e; exact e
+  have flatten : (fun W => h (flat W))=(fun W => complex.sub (a W) (b W)) := by funext W; rw [ha,hb,val]
+  have ker := SplitDividedLattice.finite_weil_kernel L V B H N0 d t par fac star beta; simp only [←hN,←hE,←hn,←hr,←hm,←hflat,←hv,←hphi,←hop,←hh] at ker
+  have zero : ∀ X, (∀ i<m, cm_finite_phase.represented E (fun w => flat X w i)) → op (fun W => h (flat W)) X=complex.zero
+    intro X test; have linear := SplitDividedLattice.finite_weil_sub L V B d N beta a b X; rw [←hop] at linear
+    rw [flatten,linear,eq X test]; ring
+  have z := ker distinct inv pack.1 pack.2 nz zero x fx; rw [val] at z
+  exact cfs.eq_of_sub_eq_zero (f x) (g x) z
+
+#axioms SplitDividedLattice.finite_weil_sub
+#axioms SplitDividedLattice.finite_weil_injective

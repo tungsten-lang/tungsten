@@ -1,4 +1,4 @@
-import modular.weighted_pair_orthogonality
+import frames.weighted_pair_orthogonality
 
 #axioms cuwa.chart_late.cross
 #axioms cuwa.split_chart.pair

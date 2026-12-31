@@ -1,4 +1,4 @@
-import modular.affine_optimal_reading
+import rh.affine_optimal_reading
 
 #axioms jz.reading
 #axioms jz.bridge

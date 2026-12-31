@@ -1,4 +1,4 @@
-import modular.graded_subframe_count
+import frames.graded_subframe_count
 
 #axioms cuwa.column_count.weaken
 #axioms cuwa.column_count.of_subframe

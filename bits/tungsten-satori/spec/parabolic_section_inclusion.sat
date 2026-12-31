@@ -1,4 +1,4 @@
-import modular.parabolic_section_inclusion
+import rh.parabolic_section_inclusion
 
 #axioms zx.extra_mark
 #axioms zx.inclusion

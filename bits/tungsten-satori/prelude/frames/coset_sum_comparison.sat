@@ -1,0 +1,32 @@
+-- Group equalities can be compared one coset at a time on any
+-- union of right translates by the subgroup.
+import frames.coset_sum_zero
+
++ amp.coset.compare_on (D U P : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (sub : cspa.sub D U one mul inv) (mem : ∀ a, P a → D a)
+    (right : ∀ a u, P a → U u → P (mul a u))
+    (F G : α → ℂ) (s t : ℂ) (fs : cfam_sum P F s) (gt : cfam_sum P G t)
+    (local : ∀ x, P x → ∃ z, cfam_sum U (fun u => F (mul x u)) z ∧ cfam_sum U (fun u => G (mul x u)) z) :
+    s=t
+  have eq : complex.sub s t=complex.zero
+    have d := cfam_sum.sub P F G s t fs gt
+    refine cfam_sum.zero_classes P (fun x y => P x ∧ amp.coset D U mul x y) _ _ ?_ ?_ ?_ d ?_
+    · intro x hx; exact ⟨hx,mem x hx,one,sub.one_in,g.mul_one x (mem x hx)⟩
+    · intro x y r; obtain ⟨u,hu,e⟩ := r.2.2; rw [←e]; exact right x u r.1 hu
+    · intro x y r
+      have py : P y
+        obtain ⟨u,hu,e⟩ := r.2.2; rw [←e]; exact right x u r.1 hu
+      funext z; constructor
+      · intro h; exact ⟨py,amp.coset.common D one mul inv g U sub x y z r.2 h.2⟩
+      intro h; exact ⟨r.1,amp.coset.trans D U one mul inv g sub x y z r.2 h.2⟩
+    intro x hx; obtain ⟨z,a,b⟩ := local x hx
+    have q := cfam_sum.sub U _ _ z z a b
+    have e : complex.sub z z=complex.zero := by ring
+    rw [e] at q
+    have c := (amp.coset.sum D one mul inv g U sub x (mem x hx) (fun y => complex.sub (F y) (G y)) complex.zero).mpr q
+    apply cfam_sum.congr _ _ _ _ _ _ (by intro y hy; rfl) c
+    intro y; constructor
+    · intro h; exact ⟨hx,h⟩
+    intro h; exact h.2
+  have e : s=complex.add (complex.sub s t) t := by ring
+  rw [e,eq,complex.zero_add]

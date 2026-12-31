@@ -1,4 +1,4 @@
-import modular.partition_block_extension
+import rh.partition_block_extension
 
 #axioms ix.pull.rel
 #axioms ix.append.count

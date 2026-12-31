@@ -1,4 +1,4 @@
-import modular.taylor_vertical_grade
+import rh.taylor_vertical_grade
 
 #axioms sz.stable
 #axioms sz.difference

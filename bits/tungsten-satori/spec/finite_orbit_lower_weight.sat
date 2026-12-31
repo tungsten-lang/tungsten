@@ -1,4 +1,4 @@
-import modular.finite_orbit_lower_weight
+import frames.finite_orbit_lower_weight
 
 #axioms amp.overlap.of_list
 #axioms amp.overlap.lower

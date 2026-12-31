@@ -1,4 +1,4 @@
-import modular.parabolic_section_jumps
+import rh.parabolic_section_jumps
 
 #axioms bz.three
 #axioms bz.jumps

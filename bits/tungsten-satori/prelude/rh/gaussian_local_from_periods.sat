@@ -1,0 +1,28 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The same set of period laws works at and above the cutoff.
+-- No correlation, gain, choice of slope, or radius occurs in these laws.
+import rh.gaussian_digit_lower_bound
+import rh.gaussian_period_induction
+import rh.gaussian_ramp_information_test
+import rh.gaussian_staircase_profile_test
+
+-> gi.period_laws (D : GaussianDigits α) (Z : GaussianStrips α) (U : ℝ) : Prop :=
+  ∀ p : ℕ, U<(p:ℝ) → 100≤p → prime p →
+    gi.pairing D p ∧ gi.isometric D Z p ∧ gi.layer_rule D Z p ∧ gi.same_mod D Z p ∧ gi.box_cap D Z p
+
++ gi.local_of_periods (D : GaussianDigits α) (Z : GaussianStrips α) (U : ℝ)
+    (info : gi.information D) (mass : gi.measures D Z) (laws : gi.period_laws D Z U) :
+    gi.local D U
+  intro p top hp pr
+  obtain ⟨law,iso,step,same,cap⟩ := laws p top hp pr
+  have model := gi.strips.measured D Z mass
+  have inner := gi.strips.inner D Z p iso
+  have shift := gi.slides.layers D Z p (by omega) law model step
+  exact ⟨law,gi.info_of_periods D Z p hp law info inner same cap,gi.profile_of_periods D Z p hp pr law model inner shift⟩
+
++ gi.lower_of_periods (D : GaussianDigits α) (Z : GaussianStrips α) (U : ℝ)
+    (opp : gi.opposites D) (info : gi.information D)
+    (mass : gi.measures D Z) (laws : gi.period_laws D Z U) (pen : gi.pencil D U)
+    (Q : ℕ) (top : U<(Q:ℝ)) (q : 100≤Q) (pr : prime Q) :
+    ladder.lower D.space (gi.points D) 5 Q 2 gi.label
+  exact gi.lower D U opp info (gi.local_of_periods D Z U info mass laws) pen Q top q pr

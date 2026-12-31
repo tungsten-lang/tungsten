@@ -1,4 +1,4 @@
-import modular.fixed_rule_overlap
+import frames.fixed_rule_overlap
 
 #axioms cfam_abs.converges.constant
 #axioms cfam_sum.overlap.fixed

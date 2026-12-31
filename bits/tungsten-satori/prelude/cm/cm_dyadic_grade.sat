@@ -1,0 +1,70 @@
+-- Every prime away from the chosen split list has a place at which the box tests all entries.
+import cm.cm_dyadic_different
+import cm.cm_divided_grade
+import cm.divided_vacuum_support
+import number_theory.padic_places_exist
+
++ SplitPrincipalPlaces.tested_prime (V : SplitPrincipalPlaces) (Q : TamePlaceList) (d N p : ℕ) (d4 : d%4=3) (hn : 1≤N)
+    (prime : is_prime_nat p) (vfin : ∀ k<V.count, cfin_place (V.place k)) (qfin : ∀ k<Q.count, cfin_place (Q.place k))
+    (away : ∀ k<V.count, ¬cpadic_place p (V.place k)) :
+    ∃ w : ℂ → ℝ, cpadic_place p w ∧ ∀ (n r : ℕ) (X : (ℂ → ℝ) → Mat n r), V.tested_box Q d N n r X → ∀ i<n, ∀ j<r, w (X w i j)≤1
+  by_cases listed : ∃ k<Q.count, cpadic_place p (Q.place k)
+  · obtain ⟨k,kk,local⟩ := listed; use Q.place k; refine ⟨local,?_⟩; intro n r X box; exact box.2 k kk
+  · obtain ⟨w,pw⟩ := cpadic_place.exists p prime; use w; refine ⟨pw,?_⟩
+    have off : ∀ u : ℂ → ℝ, cpadic_place p u → ¬V.supported d N u ∧ ¬Q.supported (cm_field d N) u
+      intro u pu; constructor
+      · intro hit; obtain ⟨k,kk,eq⟩ := hit; obtain ⟨t,pt⟩ := vfin k kk
+        have same := cm_same_place.prime_eq d N t p (V.place k) u d4 hn pt pu eq; rw [same] at pt; exact away k kk pt
+      · intro hit; obtain ⟨k,kk,eq⟩ := hit; obtain ⟨t,pt⟩ := qfin k kk
+        have same := cm_same_place.prime_eq d N t p (Q.place k) u d4 hn pt pu (cnf_same.cm_same_place d N (Q.place k) u eq)
+        rw [same] at pt; exact listed ⟨k,kk,pt⟩
+    have a := off w pw; have b := off (cm_conj_place w) (cm_conj_place.is_place p w pw)
+    have ord : V.ordinary Q d N w := ⟨⟨p,pw⟩,⟨a.1,b.1⟩,⟨a.2,b.2⟩⟩
+    intro n r X box; exact box.1 w ord
+
+#axioms SplitPrincipalPlaces.tested_prime
+
+-- Each nonzero quotient entry costs at least one grade above the cyclotomic minimum.
++ cm_trace.dyadic_support_grade (d N n r : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (W : Mat n r)
+    (ints : ∀ i<n, ∀ j<r, cm_int d N (W i j)) (w : ℂ → ℝ) (pw : cpadic_place 2 w) (small : ∀ i<n, ∀ j<r, w (W i j)<1) :
+    (euler_totient N/2+1)*cmat.nonzero_entries n r W≤cm_trace.matrix_grade d N n r W
+  exact cm_trace.matrix_prime_grade d N n r field four W ints 2 w pw small (euler_totient N/2+1) (cm_trace.first_strict_step d N 2 field four pw.1).2
+
++ cm_trace.dyadic_paired_grade (d N n r : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (W : Mat n r)
+    (ints : ∀ i<n, ∀ j<r, cm_int d N (W i j)) (w : ℂ → ℝ) (pw : cpadic_place 2 w) (small : ∀ i<n, ∀ j<r, w (W i j)<1)
+    (occupied : 2*r≤cmat.nonzero_entries n r W) : (euler_totient N+2)*r≤cm_trace.matrix_grade d N n r W
+  set f := euler_totient N with hf; have even := cm_trace.phase_edge d N 1 field four; rw [←hf,mul_one.nat] at even
+  have step := cm_trace.dyadic_support_grade (d := d) (N := N) (n := n) (r := r) (field := field) (four := four) (W := W) (ints := ints) (w := w) (pw := pw) (small := small); rw [←hf] at step
+  have le := mul_le_mul_left.nat (f/2+1) (2*r) (cmat.nonzero_entries n r W) occupied
+  have eq : (f/2+1)*(2*r)=(2*(f/2)+2)*r := by ring
+  rw [eq,even] at le; omega
+
+#axioms cm_trace.dyadic_support_grade
+#axioms cm_trace.dyadic_paired_grade
+
++ cm_trace.dyadic_occupancy_cutoff (d N n r q : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (W : Mat n r)
+    (ints : ∀ i<n, ∀ j<r, cm_int d N (W i j)) (w : ℂ → ℝ) (pw : cpadic_place 2 w) (small : ∀ i<n, ∀ j<r, w (W i j)<1)
+    (room : 4*((euler_totient N+2)*r)<q*euler_totient N)
+    (occupied : 4*cm_trace.matrix_grade d N n r W<q*euler_totient N → 2*r≤cmat.nonzero_entries n r W) :
+    (euler_totient N+2)*r≤cm_trace.matrix_grade d N n r W
+  by_contra low; have size := occupied (by omega)
+  have gr := cm_trace.dyadic_paired_grade (d := d) (N := N) (n := n) (r := r) (field := field) (four := four) (W := W) (ints := ints) (w := w) (pw := pw) (small := small) (occupied := size)
+  exact low gr
+
+#axioms cm_trace.dyadic_occupancy_cutoff
+
+-- A column that survives the angular test must contain a nonzero entry.
++ cm_trace.dyadic_column_grade (d N n r : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (W : Mat n r)
+    (ints : ∀ i<n, ∀ j<r, cm_int d N (W i j)) (w : ℂ → ℝ) (pw : cpadic_place 2 w) (small : ∀ i<n, ∀ j<r, w (W i j)<1)
+    (occupied : ∀ j<r, ¬∀ i<n, W i j=complex.zero) :
+    (euler_totient N/2+1)*r≤cm_trace.matrix_grade d N n r W ∧
+      ∀ i<n, ∀ j<r, W i j≠complex.zero → euler_totient N<2*cm_trace.norm_grade d N (W i j)
+  have count : r≤cmat.nonzero_entries n r W
+    by_contra low; obtain ⟨j,jj,empty⟩ := cmat.missing_column_of_sparse n r W (by omega); exact occupied j jj empty
+  have grade := cm_trace.dyadic_support_grade (d := d) (N := N) (n := n) (r := r) (field := field) (four := four) (W := W) (ints := ints) (w := w) (pw := pw) (small := small)
+  have le := mul_le_mul_left.nat (euler_totient N/2+1) r (cmat.nonzero_entries n r W) count
+  refine ⟨(by omega),?_⟩; intro i ii j jj nz; by_contra low
+  have unit := (cm_trace.norm_grade_unit d N field four (W i j) (ints i ii j jj) nz (by omega)).2 w ⟨2,pw⟩
+  have less := small i ii j jj; linarith
+
+#axioms cm_trace.dyadic_column_grade

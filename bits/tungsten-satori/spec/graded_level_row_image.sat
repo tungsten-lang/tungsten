@@ -1,4 +1,4 @@
-import modular.graded_level_row_image
+import frames.graded_level_row_image
 
 #axioms cuwa.row_image.mul
 #axioms cuwa.row_image.entry

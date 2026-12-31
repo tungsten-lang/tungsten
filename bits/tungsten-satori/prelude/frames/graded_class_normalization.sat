@@ -1,0 +1,39 @@
+-- The energy and the count may both be expressed per
+-- subgroup element. The class size is unchanged.
+import frames.graded_level_energy
+
++ cuwa.level_energy.scale (k d : ℕ) (T E F a : ℝ) :
+    cuwa.level_energy k d T (a*E) (a*F)=a*cuwa.level_energy k d T E F
+  unfold cuwa.level_energy; by_cases top : k<d
+  · rw [if_pos top,if_pos top]
+  rw [if_neg top,if_neg top]; ring
+
++ cuwa.class_size.scale (n : ℕ) (T D M G a : ℝ) (pa : 0<a) :
+    cuwa.class_size n T (a*D) (a*M) G=cuwa.class_size n T D M G
+  unfold cuwa.class_size
+  rw [mul_assoc.real a M,←div_div.real,mul_div_cancel_left.real a D (by linarith)]
+
++ cuwa.class_size.level_scale (n k d : ℕ) (T E F M G a : ℝ) (pa : 0<a) :
+    cuwa.class_size n T (cuwa.level_energy k d T (a*E) (a*F)) (a*M) G=
+      cuwa.class_size n T (cuwa.level_energy k d T E F) M G
+  rw [cuwa.level_energy.scale,cuwa.class_size.scale n T _ M G a pa]
+
++ cuwa.subgroup_count.pos (M : ℕ) (S : ℕ → Prop) (e : ℕ) (he : e<M) (mem : S e) :
+    0<(∑ i<M, if S i then (1:ℝ) else 0)
+  have nn : ∀ i<M, 0≤(if S i then (1:ℝ) else 0)
+    intro i hi; by_cases s : S i
+    · rw [if_pos s]; linarith
+    rw [if_neg s]; linarith
+  have p := single_le_sum.real _ M e nn he
+  rw [if_pos mem] at p; linarith
+
++ cuwa.subgroup_count.allowance (B n z : ℝ) (large : 1≤B) (nn : 0≤n) (nz : 0≤z) :
+    1/B^30*(z*n)≤(1/B^12*n)*z
+  have h := pow_le_pow_right.real B 12 30 large (by omega)
+  have r : 1/B^30≤1/B^12
+    apply (div_le_iff.real _ _ _ (pow_pos.real B 30 (by linarith))).mpr
+    rw [mul_comm.real,←mul_div_assoc.real,mul_one.real]
+    apply (le_div_iff.real _ _ _ (pow_pos.real B 12 (by linarith))).mpr
+    linarith
+  have b := mul_le_mul_of_nonneg_right.real _ _ _ r (mul_nonneg.real z n nz nn)
+  linarith

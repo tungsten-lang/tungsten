@@ -1,4 +1,4 @@
-import modular.finite_vector_values
+import frames.finite_vector_values
 
 #axioms finlim.entry.star
 #axioms finlim.vector.neg

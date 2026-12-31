@@ -1,0 +1,39 @@
+-- At a chosen prime, the residue test controls both members
+-- of the split pair. At other primes the modulus is a unit.
+import frames.graded_principal_between
+import number_theory.height_multiples
+
++ cmat.principal.factor (E : ℂ → Prop) (ringE : csubring E) (star : ∀ x, E x → E (complex.conj x))
+    (q : ℕ) (prime : is_prime_nat q) (n p : ℕ)
+    (w : ℂ → ℝ) (pw : cpadic_place p w) (un : ccdc.unram E p w)
+    (M : (ℂ → ℝ) → ℕ → ℕ → ℂ) (rep : fher.rep E n n M)
+    (int : ∀ v, cfin_place v → cmat.is_val_int v n (M v))
+    (pair : cmat.eq_on n (cmat.mul n (cmat.adj (M (cm_conj_place w))) (M w)) cmat.id)
+    (close : p=q → cmat.residue_close w n (M w) cmat.id) :
+    let g := ccm_box.den q in let v := cm_conj_place w in
+    cmat.principal n w (w g) (M w) ∧ cmat.principal n v (v g) (M v)
+  have bar := cm_conj_place.is_place p w pw
+  have f : cfin_place w := ⟨p,pw⟩
+  have d : cfin_place (cm_conj_place w) := ⟨p,bar⟩
+  by_cases eq : p=q
+  · rw [←eq]
+    have hit := close eq
+    have back := cmat.residue_close.paired p n w pw _ _ (int w f) (int _ d) pair hit
+    have ub : ccdc.unram E p (cm_conj_place w) := by intro z hz lt; exact un _ (star z hz) lt
+    have ent : ∀ v, cfin_place v → ∀ i<n, ∀ j<n, E (M v i j)
+      intro v fv i hi j hj; obtain ⟨X,h,e⟩ := rep i hi j hj
+      rw [e v fv]; exact h.mem v fv
+    exact ⟨cmat.principal.at_prime E ringE p n w pw un _ (ent w f) hit,cmat.principal.at_prime E ringE p n _ bar ub _ (ent _ d) back⟩
+  have nd := distinct_primes_not_dvd p q pw.1 prime eq
+  have pos : 0<q := by have h := prime.1; omega
+  have u : w (ccm_box.den q)=1 := cpadic_place.nat_unit p w pw q pos nd
+  have v : cm_conj_place w (ccm_box.den q)=1 := cpadic_place.nat_unit p _ bar q pos nd
+  exact ⟨cmat.principal.unit_scale p n w pw _ u _ (int w f),cmat.principal.unit_scale p n _ bar _ v _ (int _ d)⟩
+
++ cmat.principal.factor_away (p q g n : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (pos : 0<q) (dvd : q∣g) (unit : w (ccm_box.den g)=1) (M : ℕ → ℕ → ℂ)
+    (a : cmat.is_val_int w n M) : cmat.principal n w (w (ccm_box.den q)) M
+  have le : w (ccm_box.den g)≤w (ccm_box.den q) := cpadic_place.nat_le_of_multiple p w pw q g pos dvd
+  intro i hi j hj
+  have h := cmat.principal.unit_scale p n w pw _ unit M a i hi j hj
+  linarith

@@ -1,4 +1,4 @@
-import modular.open_cell_radii
+import frames.open_cell_radii
 
 #axioms cuwa.scaled_gram.entry_bound
 #axioms cuwa.frame_disc.upper

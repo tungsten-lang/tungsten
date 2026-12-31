@@ -1,4 +1,4 @@
-import modular.polar_minor_bounds
+import frames.polar_minor_bounds
 
 #axioms cmat.indef_unitary.det_abs
 #axioms hmat.weight_minors.indicator

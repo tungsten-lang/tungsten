@@ -1,4 +1,4 @@
-import modular.weight_minor_limits
+import frames.weight_minor_limits
 
 #axioms ctends_to.cpow_nat
 #axioms ctends_to.czpow

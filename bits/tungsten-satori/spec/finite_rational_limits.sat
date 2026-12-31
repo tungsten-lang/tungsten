@@ -1,4 +1,4 @@
-import modular.finite_rational_limits
+import cm.finite_rational_limits
 
 #axioms fprec.round.spec
 #axioms fprec.round.limit

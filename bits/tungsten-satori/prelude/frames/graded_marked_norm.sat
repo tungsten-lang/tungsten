@@ -1,0 +1,33 @@
+-- At full level the two-row factor times the square of the
+-- lift norm is exactly the field norm of the frame discriminant.
+import frames.graded_marked_center
+import frames.graded_lift_norm
+import frames.graded_link_section_level
+
++ cuwa.marked_det.norm (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ)
+    (g : ℕ) (basis : ℕ → ℂ) (lat : ccm_lattice E r J φ g basis)
+    (n b k d : ℕ) (len : n=b+(2*k+1)) (top : k<d) (H A U : ℕ → ℕ → ℂ)
+    (h : ∀ i<n, ∀ j<n, E (H i j)) (a : ∀ i<n, ∀ j<n, E (A i j))
+    (sig : cuwa.flag_signature n b k H) (u : cmat.is_unitary n H A)
+    (N : ℕ) (pos : 1≤N) (nz : complex.neg (complex.of_real (N:ℝ))≠complex.zero)
+    (row : ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real (N:ℝ))) (cmat.id (b+k) j))
+    (link : cuwa.link E n b k A=cuwa.rotate b (cuwa.matrix_graph E (b+1) U)) :
+    let Z := cuwa.frame_product n b H A in
+    let L := cuwa.lift n b k (cuwa.section_level k d) H A (complex.neg (complex.of_real (N:ℝ))) in
+    ccm_norm r J φ (cuwa.marked_det b 2 (complex.of_real (N:ℝ)) U)*(ccm_norm r J φ (cmat.det n L))^2=
+      ccm_norm r J φ (complex.of_real (cuwa.frame_disc k (N:ℝ) Z))
+  obtain ⟨x,rel,mem,last⟩ := cuwa.frame_product.center E lat.nf.1 n b k len H A h a sig u (N:ℝ) (csubfield.of_nat_mem _ lat.nf.1 N) row
+  rw [link] at rel
+  have lead := cuwa.marked.center E b U x _ rel
+  have eq := cuwa.marked_det.disc b k (N:ℝ) U (cuwa.frame_product n b H A) (x b) lead last
+  have lift := cuwa.lift.norm E r J φ g basis lat n b k k len (by omega) H A h a N nz
+  rw [cuwa.short_block.full,last,ccm_norm.mul _ _ _ _ _ _ lat,ccm_norm.negative_nat _ _ _ _ _ _ lat] at lift
+  have p := (cast_le.real _ _).mpr pos; rw [cast_one.real] at p
+  have lo := one_le_pow.real (N:ℝ) (2*g) p
+  have cancel : ∀ α β γ : ℝ, 1≤α → α*β=α*γ → β=γ
+    intro α β γ ha hh
+    have nz0 : α≠0 := by linarith
+    rw [←mul_div_cancel_left.real α β nz0,hh,mul_div_cancel_left.real α γ nz0]
+  have val := cancel _ _ _ lo lift
+  have level : cuwa.section_level k d=k := by unfold cuwa.section_level; rw [if_pos top]
+  rw [level,eq,ccm_norm.mul _ _ _ _ _ _ lat,ccm_norm.mul _ _ _ _ _ _ lat,ccm_norm.star E r J φ lat.cm _ mem,val,pow_two.real]

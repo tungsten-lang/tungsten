@@ -1,4 +1,4 @@
-import modular.triangular_hua_row
+import frames.triangular_hua_row
 
 #axioms hua.triangular.prefix
 #axioms hua.triangular.agree

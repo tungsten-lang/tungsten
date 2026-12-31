@@ -1,4 +1,4 @@
-import modular.graded_orthogonal_lattice
+import cm.graded_orthogonal_lattice
 
 #axioms fher.discriminant.change_basis
 #axioms csbe.diagonal.exists

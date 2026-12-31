@@ -1,4 +1,4 @@
-import modular.graded_link_minor
+import cm.graded_link_minor
 
 #axioms cuwa.coordinate_weight.product
 #axioms cuwa.coordinate_weight.det

@@ -1,0 +1,79 @@
+-- Orthogonalize without normalizing. Each column subtracts
+-- its projection onto the preceding columns, so all entries
+-- stay in the ground field.
+import cm.finite_frame_index_change
+import algebra.rh_schur_2
+import algebra.valuation_subring
+
++ cmat.coordinate_frame.leading (E : ℂ → Prop) (b m : ℕ) (B : ℕ → ℕ → ℂ)
+    (fr : cmat.coordinate_frame E b m B) (k : ℕ) (le : k≤m) :
+    cmat.det k (cmat.gram_cols b B)≠complex.zero
+  obtain ⟨a,s,hs,read⟩ := fr
+  set C := fun i => cmat.id (s i) with hC
+  have eq : cmat.eq_on k (cmat.mul b C B) cmat.id
+    intro i hi j hj
+    have u := read (cmat.col cmat.id j) i (by omega)
+    rw [cmat.apply_id_col m B j _ (by omega)] at u; unfold cmat.col at u
+    have e := cmat.mul_id_left b B (s i) j (hs i (by omega))
+    rw [hC]; unfold cmat.mul at e ⊢; rw [e,u]
+  apply cmat.gram_det_ne_zero_of_left_product b k C B
+  rw [cmat.det_congr k (cmat.mul b C B) cmat.id eq,cmat.det_id]; exact complex.one_ne_zero
+
+-> cmat.orth_change (G : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  complex.sub (cmat.id i j) (if i<j then cmat.mul j (cmat.inv j G) G i j else complex.zero)
+
++ cmat.orth_change.upper (m : ℕ) (G : ℕ → ℕ → ℂ) : cmat.is_upper_tri m (cmat.orth_change G)
+  intro i hi j hj lt; unfold cmat.orth_change cmat.id
+  rw [if_neg (by omega),if_neg (by omega)]; ring
+
++ cmat.orth_change.gl (E : ℂ → Prop) (f : csubfield E) (m : ℕ) (G : ℕ → ℕ → ℂ)
+    (mem : ∀ i<m, ∀ j<m, E (G i j)) (reg : ∀ k, k≤m → cmat.det k G≠complex.zero) :
+    cmat.gl_over E m (cmat.orth_change G)
+  constructor
+  · intro i hi j hj; unfold cmat.orth_change
+    apply csubring.sub_mem E f.1 _ _ ((cmat.coordinate_frame.id E f m).1 i hi j hj)
+    by_cases lt : i<j
+    · rw [if_pos lt]
+      have a := cmat.field_inverse.of_det E f j G (by intro u hu v hv; exact mem u (by omega) v (by omega)) (reg j (by omega))
+      unfold cmat.mul; apply csubring.csum_mem E f.1; intro k hk
+      exact f.1.2.2.2.2 _ _ (a.inverse_entries i lt k hk) (mem k (by omega) j hj)
+    rw [if_neg lt]; exact f.1.1
+  rw [cmat.upper_tri_det m _ (cmat.orth_change.upper m G)]
+  apply cprod_c.ne_zero; intro i hi
+  unfold cmat.orth_change
+  have self : cmat.id i i=complex.one := by unfold cmat.id; rfl
+  rw [self,if_neg (by omega)]
+  have e : complex.sub complex.one complex.zero=complex.one := by ring
+  rw [e]; exact complex.one_ne_zero
++ cmat.orth_change.project (m : ℕ) (G : ℕ → ℕ → ℂ) (i j : ℕ) (hj : j<m) (lt : i<j)
+    (reg : cmat.det j G≠complex.zero) :
+    cmat.mul m G (cmat.orth_change G) i j=complex.zero
+  have e : cmat.mul m G (cmat.orth_change G) i j=
+      complex.sub (cmat.mul m G cmat.id i j) (cmat.mul j G (cmat.mul j (cmat.inv j G) G) i j)
+    unfold cmat.mul
+    rw [←csum.truncate j m (by omega) (fun l => complex.mul (G i l) (csum j (fun r => complex.mul (cmat.inv j G l r) (G r j)))),←csum.sub]
+    apply csum.congr; intro k hk; unfold cmat.orth_change cmat.mul
+    by_cases h : k<j
+    · simp only [if_pos h]; ring
+    simp only [if_neg h]; ring
+  have inv := cmat.mul_inv_eq_id j G reg
+  rw [e,cmat.mul_id_right m G i j hj,←cmat.mul_rect_assoc,cmat.mul_congr_left j _ cmat.id G i j (inv i lt),cmat.mul_id_left j G i j lt]
+  ring
+
++ cmat.orth_change.product (b m : ℕ) (B : ℕ → ℕ → ℂ) (G : ℕ → ℕ → ℂ) (eq : G=cmat.gram_cols b B)
+    (reg : ∀ k, k≤m → cmat.det k G≠complex.zero) :
+    let A := cmat.mul m B (cmat.orth_change G) in
+    cmat.det m (cmat.gram_cols b A)=cprod_c m (fun j => cmat.gram_cols b A j j)
+  have up : cmat.is_upper_tri m (cmat.transpose (cmat.gram_cols b (cmat.mul m B (cmat.orth_change G))))
+    intro j hj i hi lt
+    unfold cmat.transpose; rw [cmat.gram_cols_comp,←eq]
+    unfold cmat.mul; apply csum.zero_of_all_zero; intro k hk
+    by_cases a : k<j
+    · have h := cmat.orth_change.project m G k j hj a (reg j (by omega))
+      unfold cmat.mul at h; rw [h,complex.mul_zero]
+    have z := cmat.orth_change.upper m G k hk i hi (by omega)
+    unfold cmat.adj; rw [z]
+    have c : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+    rw [c,complex.zero_mul]
+  have t := cmat.upper_tri_det m _ up
+  rw [cmat.det_transpose] at t; exact t

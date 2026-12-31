@@ -1,4 +1,4 @@
-import modular.bessel_kernel_at_one
+import frames.bessel_kernel_at_one
 
 #axioms hmat.weight_minors.at_one
 #axioms dsnear.polar.sum_one

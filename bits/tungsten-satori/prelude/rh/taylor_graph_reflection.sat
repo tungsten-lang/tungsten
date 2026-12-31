@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Reflection in the diagonal, restricted to the occupied level.
+-- It refers only to the three indicated pairs in the chart.
+import rh.taylor_vector_orbit
+
+-> yz.reflect (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ)
+    (L : σ → α → α) (z : α) (d : ℝ) : Prop :=
+  ∀ s x y w, C.H (L s z) d (C.J.add (U x) (V y)) →
+    C.H (L (sz.sub A A.one s) z) d (C.J.add (U x) (V w)) →
+    C.H (L A.one z) d (C.J.add (U x) (C.J.add (V y) (V w)))
+
+-> yz.lines (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ)
+    (L : σ → α → α) (z : α) (d : ℝ) (I J : σ → Prop) : Prop :=
+  ∀ c x y, C.H (L c z) d (C.J.add (U x) (V y)) ↔
+    sz.ann A I x ∧ sz.cong A J (A.mul c x) y
+
++ yz.diag (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ)
+    (L : σ → α → α) (z : α) (d : ℝ) (I J : σ → Prop)
+    (lines : yz.lines C A U V L z d I J) : sz.graph C A U V I J (L A.one z) d
+  intro x y;have q := lines A.one x y;rw [A.one_mul] at q;exact q
+
++ yz.other (A : CommRing σ) (J : σ → Prop) (s x y u : σ)
+    (eq : sz.cong A J (A.mul s x) u) (sum : sz.cong A J x y) :
+    sz.cong A J (A.mul (sz.sub A A.one s) x) (sz.sub A y u)
+  intro t ht;rw [vz.minus,A.one_mul]
+  unfold sz.sub;rw [A.left_distrib,A.left_distrib t y,CommRing.mul_neg A,
+    CommRing.mul_neg A,eq t ht,sum t ht]
+
++ yz.reflect_of_action (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ)
+    (L : σ → α → α) (z : α) (d : ℝ) (W : σ → σ → σ) (l : bz.linear C)
+    (a : wz.action C.J A W) (cov : wz.covariant C A W U V L z d) :
+    yz.reflect C A U V L z d
+  intro s x y w h k
+  have sum := l.2.2.2.1 (L A.one z) d _ _ (cov s x y h) (cov _ x w k)
+  have b := l.1.2.1 (W s (U x)) (W (sz.sub A A.one s) (U x))
+  rw [bz.join C.J l.1,b,←a.2.2.1] at sum
+  unfold sz.sub at sum;rw [rz.undo,a.2.1] at sum;exact sum

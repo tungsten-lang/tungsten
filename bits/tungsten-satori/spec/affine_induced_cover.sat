@@ -1,4 +1,4 @@
-import modular.affine_induced_cover
+import rh.affine_induced_cover
 
 #axioms hz.induced
 #axioms hz.transfer

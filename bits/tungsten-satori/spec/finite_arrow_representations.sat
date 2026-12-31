@@ -1,4 +1,4 @@
-import modular.finite_arrow_representations
+import frames.finite_arrow_representations
 
 #axioms cwct.columns.action
 #axioms cwct.columns.ok

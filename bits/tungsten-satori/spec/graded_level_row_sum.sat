@@ -1,4 +1,4 @@
-import modular.graded_level_row_sum
+import frames.graded_level_row_sum
 
 #axioms cuwa.row_index.pos
 #axioms cuwa.row_index.estimate

@@ -1,4 +1,4 @@
-import modular.eichler_finite_corrections
+import frames.eichler_finite_corrections
 
 #axioms hua.eichler.radius_bound
 #axioms hua.eichler.finite

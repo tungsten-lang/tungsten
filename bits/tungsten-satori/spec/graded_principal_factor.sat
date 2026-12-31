@@ -1,4 +1,4 @@
-import modular.graded_principal_factor
+import frames.graded_principal_factor
 
 #axioms cmat.principal.factor
 #axioms cmat.principal.factor_away

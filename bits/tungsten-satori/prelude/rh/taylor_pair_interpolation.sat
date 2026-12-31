@@ -1,0 +1,21 @@
+-- Satori adaptation via abc-lean. See NOTICE.
+import rh.taylor_pair_readings
+
++ ab.solve (M : JetGeometry σ η) (a : ez.algebra M.A) (onto : ez.scalars M)
+    (p k : ℕ) (field : hz.field M.A p) (zero : ∀ v, M.A.J.coord 3 v=M.A.J.zero)
+    (v m : σ) :
+    ez.jet M.A 3 (p^k+1) (ab.interpolate M.A (p^k) v m) 0=v ∧
+    ez.jet M.A 1 (p^k+1) (ab.interpolate M.A (p^k) v m) 0=m ∧
+    ab.jets M.A (p^k) v (ab.lead M.A (p^k) v m)
+  have hp : 2≤p := field.1.1
+  have back : M.A.J.add v (zx.times M.A.J (p-1) v)=M.A.J.zero
+    rw [a.1.2.1,←zx.more]
+    have e : p-1+1=p := by omega
+    rw [e,field.2.1 _]
+  obtain ⟨u,hu⟩ := tz.onto M onto 1 3 (by omega) (p^k) (M.A.J.add (zx.times M.A.J (p-1) v) m)
+  have sol : ∃ w, M.A.J.add v (rz.diff M.A (p^k) 1 3 w)=m
+    refine ⟨u,?_⟩;rw [hu,←a.1.2.2.1,back,a.1.1]
+  have obs := ab.readings M.A a p k field zero v (ab.lead M.A (p^k) v m)
+  unfold ab.interpolate
+  refine ⟨obs.1,?_,ab.expand M.A a p k field _ _⟩
+  rw [obs.2];unfold ab.lead;exact choice.spec _ sol

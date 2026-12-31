@@ -1,0 +1,47 @@
+-- Extend a skew pairing from a possibly rectangular block.
+-- The correction works if PL is scalar or XLP = zX.
+import frames.graded_skew_pair
+
+-> cmat.skew_extension (k : ℕ) (z : ℂ) (R T : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cuwa.msub (cuwa.msub (cmat.scalar_multiple (complex.conj z) T) (cmat.scalar_multiple z (cmat.adj T)))
+    (cmat.mul k (cmat.adj R) T)
+
++ cmat.skew_extension.adj (k p : ℕ) (z : ℂ) (P X L : ℕ → ℕ → ℂ) (h : cmat.skew_pair k p P X) :
+    let S := cmat.skew_extension k z (cmat.mul p P L) (cmat.mul p X L) in
+    ∀ i<k, ∀ j<k, cmat.adj S i j=complex.neg (S i j)
+  intro i hi j hj
+  have e := cmat.skew_pair.corner k p P X L h i hi j hj
+  unfold cmat.adj at e
+  unfold cmat.skew_extension cuwa.msub cmat.scalar_multiple cmat.adj
+  rw [complex.conj_sub,complex.conj_sub,complex.conj_mul,complex.conj_mul,complex.conj_conj,complex.conj_conj,e]
+  ring
+
++ cmat.skew_extension.scalar (k : ℕ) (z : ℂ) (R A : ℕ → ℕ → ℂ)
+    (eq : ∀ i<k, ∀ j<k, R i j=complex.mul z (cmat.id i j)) (i j : ℕ) (hi : i<k) :
+    cmat.mul k (cmat.adj R) A i j=complex.mul (complex.conj z) (A i j)
+  have row : ∀ t<k, cmat.adj R i t=cmat.scalar_multiple (complex.conj z) cmat.id i t
+    intro t ht; unfold cmat.adj cmat.scalar_multiple
+    rw [eq t ht i hi,complex.conj_mul]; unfold cmat.id
+    by_cases a : i=t
+    · rw [if_pos a,if_pos (by omega),complex.conj_one]
+    rw [if_neg a,if_neg (by omega)]; ring
+  rw [cmat.mul_congr_left k _ _ A i j row,cuwa.mul_sc_l,cmat.mul_id_left k A i j hi]
+
++ cmat.skew_extension.map (k p : ℕ) (z : ℂ) (P X L : ℕ → ℕ → ℂ) (h : cmat.skew_pair k p P X)
+    (tr : (∀ i<k, ∀ j<k, cmat.mul p P L i j=complex.mul z (cmat.id i j)) ∨
+      (∀ i<k, ∀ j<p, cmat.mul k (cmat.mul p X L) P i j=complex.mul z (X i j))) :
+    ∀ i<k, ∀ j<p,
+      cmat.mul k (cmat.skew_extension k z (cmat.mul p P L) (cmat.mul p X L)) P i j=
+        complex.mul (complex.mul z (complex.conj z)) (X i j)
+  intro i hi j hj
+  have pair := cmat.skew_pair.pull k p P X L h i j hj
+  unfold cmat.skew_extension
+  rw [cuwa.mul_sub_l,cuwa.mul_sub_l,cuwa.mul_sc_l,cuwa.mul_sc_l,pair]
+  rw [cmat.mul_rect_assoc k k (cmat.adj (cmat.mul p P L)) (cmat.mul p X L) P]
+  cases tr with left right
+  · rw [cmat.skew_extension.scalar k z _ X left i j hi,cmat.skew_extension.scalar k z _ _ left i j hi]
+    ring
+  have col : ∀ l<k, cmat.mul k (cmat.mul p X L) P l j=cmat.scalar_multiple z X l j
+    intro l hl; exact right l hl j hj
+  rw [cmat.mul_congr_right k (cmat.adj (cmat.mul p P L)) _ _ i j col,cuwa.mul_sc_r,right i hi j hj]
+  ring

@@ -1,4 +1,4 @@
-import modular.cone_join_along_distance
+import rh.cone_join_along_distance
 
 #axioms vx.join_bound
 #axioms vx.length

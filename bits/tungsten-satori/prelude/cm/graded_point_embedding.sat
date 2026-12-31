@@ -1,0 +1,32 @@
+-- Pass the skew projection and its Cayley transform through a
+-- CM embedding which fixes the inverse Hermitian form.
+import cm.cm_cayley_embedding
+import cm.cm_short_vectors
+
++ ckgp.emb_fam.point (p N n c s : ℕ) (d : ℕ → ℕ) (L A B : Mat n n)
+    (ok : ctp.field_ok p N) (hs : s<euler_totient N)
+    (l : cmat.entries_in (cm_field p N) n L) (back : cuwa.opposite n c d L)
+    (fix : cmat.eq_on n (ckgp.emb_fam p N L s) L)
+    (a : cmat.entries_in (cm_field p N) n A) (eq : cmat.eq_on n (ckgp.emb_fam p N A s) B) :
+    cmat.eq_on n (ckgp.emb_fam p N (cuwa.point n c d L A A) s) (cuwa.point n c d L B B)
+  have f := cm_field.subfield p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have star := cm_field.conj_closed p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have m : cmat.entries_in (cm_field p N) n (cuwa.cut c d A A)
+    intro i hi j hj;unfold cuwa.cut
+    by_cases e : d i+d j≤c
+    · rw [if_pos e];exact f.1.1
+    rw [if_neg e];exact csubring.sub_mem _ f.1 _ _ (a i hi j hj) (star _ (a j hj i hi))
+  have t : cmat.eq_on n (ckgp.emb_fam p N (cuwa.cut c d A A) s) (cuwa.cut c d B B)
+    intro i hi j hj;unfold ckgp.emb_fam cuwa.cut
+    by_cases e : d i+d j≤c
+    · simp only [if_pos e];exact csv.emb_zero p N s ok hs
+    have r := eq i hi j hj;have q := eq j hj i hi
+    unfold ckgp.emb_fam at r q
+    simp only [if_neg e]
+    rw [csv.emb_sub p N s ok hs _ _ (a i hi j hj) (star _ (a j hj i hi)),clus.emb_conj p N s ok hs _ (a j hj i hi),r,q]
+  have v : cmat.entries_in (cm_field p N) n (cuwa.decode n c d L A A)
+    exact cuwa.mul_mem _ f.1 n L (cuwa.cut c d A A) l m
+  have e := ckgp.emb_fam.mul p N n ok L (cuwa.cut c d A A) l m s hs
+  have h := cmat.mul_eq_on n _ _ _ _ fix t
+  have out := cmat.eq_on_trans n _ _ _ e h
+  exact ckgp.emb_fam.cayley p N n s d (cuwa.decode n c d L A A) (cuwa.decode n c d L B B) ok hs v (cuwa.decode.strict n c d L A A back) (cuwa.decode.strict n c d L B B back) out

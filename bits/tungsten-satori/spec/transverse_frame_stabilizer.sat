@@ -1,4 +1,4 @@
-import modular.transverse_frame_stabilizer
+import frames.transverse_frame_stabilizer
 
 #axioms cmat.is_unitary.fixed_row
 #axioms cuwa.frame_product.fixed_span

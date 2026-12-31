@@ -1,4 +1,4 @@
-import modular.graded_full_head
+import frames.graded_full_head
 
 #axioms cuwa.flat_cols.truncate
 #axioms cuwa.marked_matrix.full_head

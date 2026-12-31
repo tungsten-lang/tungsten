@@ -1,0 +1,117 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Landau for continuous nonnegative Mellin densities. The only
+-- continuation data needed are germs along the positive real axis.
+-- Adapted from the abscissa argument in analysis.classical_landau_osc.
+import rh.real_axis_uniqueness
+import rh.positive_mellin_moments
+
++ landau.continue (H : ℝ → ℝ) (hc : landau.cont H) (nn : ∀ x, 1≤x → 0≤H x)
+    (sigma0 : ℝ) (le : sigma0≤3) (start : ∃ B, 0≤B ∧ landau.bounds H 3 B)
+    (F_ana : ℂ → ℂ) (real : ∀ t, sigma0<t → is_canalytic_at F_ana (complex.of_real t))
+    (eq : ∀ z, 3<complex.re z → landau.mellin H z=F_ana z) :
+    ∀ z, sigma0<complex.re z → is_canalytic_at (landau.mellin H) z
+  set S_set := fun sig => sigma0≤sig ∧ sig≤3 ∧ ∃ B, 0≤B ∧ landau.bounds H sig B with hSset
+  have h3_mem : S_set 3 := by rw [hSset];exact ⟨le,by linarith,start⟩
+  set NegS := (fun (u : ℝ) => S_set (-u)) with hNegS
+  have hNegS_ne : ∃ u : ℝ, NegS u := ⟨-3, by rw [hNegS]; have h3 : -(-3 : ℝ) = 3 := by ring; rw [h3]; exact h3_mem⟩
+  have hNegS_ub : upper_bound NegS (-sigma0) := by unfold upper_bound; intro u hu; rw [hNegS, hSset] at hu; linarith
+  obtain ⟨neg_alpha, hneg_sup⟩ := sup_exists NegS hNegS_ne ⟨-sigma0, hNegS_ub⟩
+  set alpha := -neg_alpha with halpha_def
+  have halpha_ge : sigma0 ≤ alpha := by have h := hneg_sup.2 (-sigma0) hNegS_ub; rw [halpha_def]; linarith
+  have halpha_le3 : alpha ≤ 3
+    have h1 := is_sup.le_of_mem NegS neg_alpha (-3) hneg_sup (by rw [hNegS]; have h3 : -(-3 : ℝ) = 3 := by ring; rw [h3]; exact h3_mem)
+    rw [halpha_def]; linarith
+  have hgt_alpha_wit : ∀ sig : ℝ, alpha < sig → ∃ (sig' BM : ℝ), alpha ≤ sig' ∧ sig' < sig ∧ 0 ≤ BM ∧ landau.bounds H sig' BM
+    intro sig hsig
+    obtain ⟨u, hu_mem, hu_gt⟩ := is_sup.exists_gt NegS neg_alpha (-sig) hneg_sup (by rw [halpha_def] at hsig; linarith)
+    have hu_le := is_sup.le_of_mem NegS neg_alpha u hneg_sup hu_mem
+    rw [hNegS, hSset] at hu_mem
+    obtain ⟨BM, hBM_nn, hBM⟩ := hu_mem.2.2
+    exact ⟨-u, BM, by rw [halpha_def]; linarith, by linarith, hBM_nn, hBM⟩
+  have reg : ∀ z, alpha<complex.re z → is_canalytic_at (landau.mellin H) z
+    intro z hz;obtain ⟨u,B,_,r,v,b⟩ := hgt_alpha_wit _ hz
+    exact ⟨landau.coeff H z,complex.re z-u,landau.disk H hc nn u B v b z r⟩
+  have on_axis : ∀ x : ℝ, alpha<x → landau.mellin H (complex.of_real x)=F_ana (complex.of_real x)
+    intro x p
+    exact landau.real_eq (landau.mellin H) F_ana alpha halpha_le3 (by intro y q;exact reg (complex.of_real y) (by simp)) (by intro y q;exact real y (by linarith)) eq x p
+  have halpha_eq_sig0 : alpha=sigma0
+    by_contra ne
+    have gt : sigma0<alpha := by linarith
+    obtain ⟨aF,rF,hpsF⟩ := real alpha gt
+    set delta := min rF (alpha - sigma0) with hdel_def
+    have hdel_pos : 0 < delta := by rw [hdel_def]; exact lt_min.real rF (alpha - sigma0) 0 hpsF.1 (by linarith)
+    have hpsF_s := is_cpower_series_at.shrink F_ana (complex.of_real alpha) aF rF delta hpsF hdel_pos (by rw [hdel_def]; exact min_le_left.real rF (alpha - sigma0))
+    set sigma1 := alpha + delta / 4 with hsig1
+    set sigma2 := alpha - delta / 4 with hsig2
+    set rho1 := (5 / 8) * delta with hrho1
+    have hrho1_pos : 0 < rho1 := by rw [hrho1]; linarith
+    have hdist_1 : complex.abs (complex.sub (complex.of_real sigma1) (complex.of_real alpha)) + rho1 < delta
+      have hsub : complex.sub (complex.of_real sigma1) (complex.of_real alpha) = complex.of_real (delta / 4)
+        rw [hsig1]; unfold complex.of_real; apply complex.ext <;> simp <;> ring
+      rw [hsub, complex.abs_of_real_nonneg (delta / 4) (by linarith), hrho1]; linarith
+    obtain ⟨b, hps_b⟩ := is_cpower_series_at.reexpand F_ana (complex.of_real alpha) (complex.of_real sigma1) aF delta rho1 hpsF_s hrho1_pos hdist_1
+    obtain ⟨Mb, hMb_nn, hMb_maj⟩ := hps_b.2.1
+    obtain ⟨sig', BM, hsig'_ge, hsig'_lt, hBM_nn, hBM⟩ := hgt_alpha_wit sigma1 (by rw [hsig1]; linarith)
+    have hsig1_re : sig' < complex.re (complex.of_real sigma1) := by unfold complex.of_real; simp
+    have disk := landau.disk H hc nn sig' BM hBM_nn hBM (complex.of_real sigma1) hsig1_re
+    have hcoeff_eq : ∀ k, landau.coeff H (complex.of_real sigma1) k=b k
+      apply landau.ray _ _ _ _ _ _ _ disk hps_b
+      intro t ht
+      have e : complex.add (complex.of_real sigma1) (complex.smul t complex.one)=complex.of_real (sigma1+t) := by ring
+      rw [e];exact on_axis _ (by linarith)
+    have hsig2_mem : S_set sigma2
+      rw [hSset]; constructor; rw [hsig2]; linarith [min_le_right.real rF (alpha - sigma0)]; constructor; rw [hsig2]; linarith
+      use 5 * Mb; constructor; linarith
+      intro B hXB
+      have hcw2 : ∀ t : ℝ, 1 ≤ t → t ≤ B → continuous_at (fun x => rpow x (-sigma2 - 1)) t
+        intro t h1 _; unfold rpow
+        exact continuous_at.exp_comp (fun x => (-sigma2 - 1) * log x) t (continuous_at.mul (fun _ => -sigma2 - 1) log t (continuous_at.const (-sigma2 - 1) t) (continuous_at.log t (by linarith)))
+      obtain ⟨I2, hI2⟩ := landau.weight H hc (fun x => rpow x (-sigma2 - 1)) 1 B (by linarith) hXB hcw2
+      use I2; constructor; exact hI2
+      have hcw1 : ∀ t : ℝ, 1 ≤ t → t ≤ B → continuous_at (fun x => rpow x (-sigma1 - 1)) t
+        intro t h1 _; unfold rpow
+        exact continuous_at.exp_comp (fun x => (-sigma1 - 1) * log x) t (continuous_at.mul (fun _ => -sigma1 - 1) log t (continuous_at.const (-sigma1 - 1) t) (continuous_at.log t (by linarith)))
+      obtain ⟨I1, hI1⟩ := landau.weight H hc (fun x => rpow x (-sigma1 - 1)) 1 B (by linarith) hXB hcw1
+      have hMk_ex : ∀ k : ℕ, ∃ Mk : ℝ, darboux.has_integral (fun x => H x * log x ^ k * rpow x (-sigma1 - 1)) 1 B Mk
+        intro k
+        obtain ⟨Mk, hMk⟩ := landau.weight H hc (fun x => log x ^ k * rpow x (-sigma1 - 1)) 1 B (by linarith) hXB (by intro t h1 _; exact log_pow_rpow.continuous k sigma1 t (by linarith))
+        have hfe : (fun x => H x * (log x ^ k * rpow x (-sigma1 - 1))) = (fun x => H x * log x ^ k * rpow x (-sigma1 - 1)) := by funext x; ring
+        rw [hfe] at hMk; exact ⟨Mk, hMk⟩
+      set M_mom := (fun (k : ℕ) => choice (fun (Mk : ℝ) => darboux.has_integral (fun x => H x * log x ^ k * rpow x (-sigma1 - 1)) 1 B Mk)) with hMmom
+      have hMmom_sp : ∀ k : ℕ, darboux.has_integral (fun x => H x * log x ^ k * rpow x (-sigma1 - 1)) 1 B (M_mom k)
+        intro k; rw [hMmom]; exact choice.spec (fun (Mk : ℝ) => darboux.has_integral (fun x => H x * log x ^ k * rpow x (-sigma1 - 1)) 1 B Mk) (hMk_ex k)
+      apply landau.mellin_reexpansion_bound H B sigma1 sigma2 I1 I2 (5 * Mb) M_mom (by linarith) (by rw [hsig1, hsig2]; linarith)
+      · intro x hx _;exact nn x hx
+      · exact hI1
+      · exact hMmom_sp
+      · exact hI2
+      · intro K
+        have hterm : ∀ k : ℕ, k < K → (((sigma1 - sigma2) ^ k) / ((fact k : ℕ) : ℝ)) * M_mom k ≤ Mb * (4 / 5) ^ k
+          intro k _
+          have hmom := landau.moment H hc nn sig' BM hBM_nn hBM (complex.of_real sigma1) hsig1_re (by simp) B k (M_mom k) hXB (by simp;exact hMmom_sp k)
+          rw [hcoeff_eq k] at hmom
+          have hdiff : sigma1 - sigma2 = (4 / 5) * rho1 := by rw [hsig1, hsig2, hrho1]; linarith
+          have hpow_mul : ∀ m : ℕ, ((4 / 5) * rho1) ^ m = (4 / 5) ^ m * rho1 ^ m
+            intro m; induction m with j ihj
+            · rw [pow_zero.real, pow_zero.real, pow_zero.real]; ring
+            · rw [succ_eq_add_one.nat, pow_succ.real, pow_succ.real, pow_succ.real, ihj]; ring
+          rw [hdiff]
+          have hre1 : (((4 / 5) * rho1) ^ k / ((fact k : ℕ) : ℝ)) * M_mom k = (M_mom k / ((fact k : ℕ) : ℝ)) * ((4 / 5) * rho1) ^ k
+            rw [div_def.real (((4 / 5) * rho1) ^ k) ((fact k : ℕ) : ℝ), div_def.real (M_mom k) ((fact k : ℕ) : ℝ)]; ring
+          rw [hre1, hpow_mul k]
+          have hm1 := mul_le_mul_of_nonneg_right.real (M_mom k / ((fact k : ℕ) : ℝ)) (complex.abs (b k)) ((4 / 5) ^ k * rho1 ^ k) hmom (mul_nonneg.real ((4 / 5) ^ k) (rho1 ^ k) (pow_nonneg.real (4 / 5) (by decide) k) (pow_nonneg.real rho1 (by linarith) k))
+          have hm2 := mul_le_mul_of_nonneg_left.real (complex.abs (b k) * rho1 ^ k) Mb ((4 / 5) ^ k) (hMb_maj k) (pow_nonneg.real (4 / 5) (by decide) k)
+          linarith
+        have hsum := sum_le.real (fun k => (((sigma1 - sigma2) ^ k) / ((fact k : ℕ) : ℝ)) * M_mom k) (fun k => Mb * (4 / 5) ^ k) K hterm
+        have hsc : ∀ P : ℕ, (∑ k < P, Mb * (4 / 5) ^ k) = Mb * (∑ k < P, (4 / 5) ^ k)
+          intro P; induction P with p ihp
+          · rw [sum_below_zero, sum_below_zero]; ring
+          · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ihp]; ring
+        have hg := geom_sum_le_inv (4 / 5) (by decide) (by decide) K
+        have hm := mul_le_mul_of_nonneg_left.real (∑ k < K, (4 / 5) ^ k) (1 / (1 - 4 / 5)) Mb hg hMb_nn
+        have h5 : (1 : ℝ) / (1 - 4 / 5) = 5
+          linarith
+        rw [h5] at hm; linarith [hsc K]
+    have hle_neg := is_sup.le_of_mem NegS neg_alpha (-sigma2) hneg_sup (by rw [hNegS]; have h1 : -(-sigma2) = sigma2 := by ring; rw [h1]; exact hsig2_mem)
+    linarith [halpha_def, hsig2]
+  rw [←halpha_eq_sig0];exact reg

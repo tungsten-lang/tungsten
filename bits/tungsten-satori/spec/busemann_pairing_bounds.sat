@@ -1,4 +1,4 @@
-import modular.busemann_pairing_bounds
+import rh.busemann_pairing_bounds
 
 #axioms bp.base
 #axioms bp.pairing

@@ -1,0 +1,29 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The only endpoint information required is a zero length on
+-- singleton indicators in the ordinary metric. It never refers
+-- to the reduction, its kernel, or the action on a product draw.
+import rh.period_ray_boundary
+import rh.period_stack_frame
+
+-> sx.null (D : GaussianDigits α) (p g : ℕ) (Q : PeriodPair α) : Prop :=
+  ∀ V r s, gi.uniform V (p^(r+s)) g → ∀ k, k<2 → ∀ t : ℝ, 1≤t → t≤10 →
+    bp.len D (ms.stack Q V r s (sx.mask k (fun x => t=x)))=0
+
++ sx.costless (D : GaussianDigits α) (p : ℕ) (fr : bp.frame D p) (R : α → α → ℝ)
+    (red : bp.reduction D p R) (F : (ℕ → ℝ → ℝ) → α) (f : sx.frame D F)
+    (b d : ℕ → ℝ → ℝ) (hd : pw.good d) (zero : bp.len D (F d)=0) :
+    sx.inv (sx.error D R F b) d
+  refine ⟨hd,?_⟩
+  intro x hx
+  obtain ⟨v,m,c,info,four⟩ := fr
+  have e : D.space.dist (F x) (F (sx.add x d))=0 := by rw [f.1 x d hx hd,(c (F x) (F d)).1,zero]
+  have z := bp.reduction.congr D p R m info four red (F b) _ _ e
+  unfold sx.error;rw [red.1.1 (F x) (F b),red.1.1 _ (F b),z,bp.inner_congr D v m (F b) _ _ e]
+
++ sx.close (E : (ℕ → ℝ → ℝ) → ℝ)
+    (openRay : ∀ k, k<2 → ∀ t : ℝ, 1≤t → t≤10 → sx.inv E (go.ray k t))
+    (point : ∀ k, k<2 → ∀ t : ℝ, 1≤t → t≤10 → sx.inv E (sx.mask k (fun x => t=x))) : sx.stable E
+  intro k l A a;obtain ⟨t,m,n,e⟩ := sx.ends k A a
+  obtain u | v := e
+  · rw [u];exact openRay k l t m n
+  rw [v];exact (sx.inv.group E).2.1 _ _ (openRay k l t m n) (point k l t m n)

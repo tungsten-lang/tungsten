@@ -1,0 +1,51 @@
+-- The same sample lists recover every restricted series. The
+-- restriction is taken before the mean, by uniform tail control.
+import frames.restricted_period_transform
+import frames.period_matrix_covariance
+
+-> amp.paired_row (m x : ℕ) (O : ℕ → ℕ → ℕ → α → Prop)
+    (pull : α → β → β) (C : ℕ → β → Prop) (W : β → ℕ → ℂ)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ) (s y : ℕ) : ℂ :=
+  amp.pair m x W C k Y q ν (amp.period (O (x/m) s (y/m)) pull (C (y/m)) (fun z => W z (y%m)))
+
++ amp.paired_row.restrict (m x : ℕ) (O : ℕ → ℕ → ℕ → α → Prop)
+    (pull : α → β → β) (C : ℕ → β → Prop) (W : β → ℕ → ℂ)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ)
+    (s y : ℕ) (H : α → Prop) (B : Prop)
+    (ab : ∀ u, ∃ b, cfam_abs (fun a => O (x/m) s (y/m) a ∧ C (y/m) (pull a u)) (fun a => W (pull a u) (y%m)) b)
+    (tail : cfam_abs.tight (O (x/m) s (y/m)) (amp.column_samples m x y pull W C k Y q)) :
+    cfam_sum (amp.part O H B (x/m) s (y/m)) (amp.coefficient m x y pull W C k Y q ν)
+      (amp.paired_row m x (amp.part O H B) pull C W k Y q ν s y)
+  have small := cfam_abs.tight.subset _ (amp.part O H B (x/m) s (y/m)) _ tail (by intro a ha; exact ha.1)
+  unfold amp.paired_row
+  apply amp.coefficient.full _ m x y pull W C k Y q ν _ _ small
+  intro u; obtain ⟨b,h⟩ := ab u
+  have sub := amp.part.bound O H B (x/m) s (y/m) pull (C (y/m)) (fun z => W z (y%m)) u b h
+  exact (amp.period.bound _ pull _ (fun z => W z (y%m)) u b sub).1
+
++ amp.paired_row.mean (m x : ℕ) (O : ℕ → ℕ → ℕ → α → Prop)
+    (pull : α → β → β) (C : ℕ → β → Prop) (W : β → ℕ → ℂ)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ)
+    (hit : ∀ t, ∀ l<k t, C (x/m) (Y t l)) (s y : ℕ) :
+    amp.paired_row m x O pull C W k Y q ν s y=
+      ltest.mean (fun t => csum (k t) (fun l => complex.mul (complex.mul (complex.inv ν) (q t l)) (amp.point_pair m x O pull C W (Y t l) s y)))
+  unfold amp.paired_row amp.pair; congr 1; funext t
+  rw [←csum.scale_left]; apply csum.congr; intro l hl
+  unfold amp.pair_value amp.indicator amp.point_pair
+  rw [if_pos (hit t l hl)]; ring
++ amp.paired_row.covariance (m x : ℕ) (O : ℕ → ℕ → ℕ → α → Prop)
+    (pull : α → β → β) (C : ℕ → β → Prop) (W : β → ℕ → ℂ)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ)
+    (hit : ∀ t, ∀ l<k t, C (x/m) (Y t l)) (e s n : ℕ) (A : ℕ → ℕ → ℂ)
+    (law : ∀ u, C (x/m) u → ∀ j<n, amp.point_pair m x O pull C W u s j=
+      cmat.apply n A (amp.point_pair m x O pull C W u e) j) (y : ℕ) (hy : y<n) :
+    amp.paired_row m x O pull C W k Y q ν s y=
+      cmat.apply n A (amp.paired_row m x O pull C W k Y q ν e) y
+  set M := fun a t j => csum (k t) (fun l => complex.mul (complex.mul (complex.inv ν) (q t l)) (amp.point_pair m x O pull C W (Y t l) a j)) with hM
+  have eq : ∀ a j, amp.paired_row m x O pull C W k Y q ν a j=ltest.mean (fun t => M a t j)
+    intro a j; rw [hM]; exact amp.paired_row.mean m x O pull C W k Y q ν hit a j
+  have tr : ∀ t, ∀ j<n, M s t j=cmat.apply n A (M e t) j
+    intro t j hj; rw [hM]
+    exact cmat.weighted_apply n (k t) A (fun l => complex.mul (complex.inv ν) (q t l)) (fun l => amp.point_pair m x O pull C W (Y t l) e) (fun l => amp.point_pair m x O pull C W (Y t l) s) (by intro l hl; exact law _ (hit t l hl)) j hj
+  rw [eq s y,ltest.covariance ltest.mean ltest.mean.spec.1 n A (M e) (M s) tr y hy]
+  unfold cmat.apply; apply csum.congr; intro j hj; rw [eq e j]

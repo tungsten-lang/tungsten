@@ -1,0 +1,33 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The test on a refined cover also needs section
+-- estimates. Both scales use the same rank lattice.
+import rh.section_saturated_system
+import rh.section_flag_lifts
+
+-> dz.supply (J : JetLattice η) (S : SectionRanks β) : Prop :=
+  ∃ H : β → ℕ → JetSpaces η, dz.raw S H ∧ ∀ x i, (H x i).B=J
+
+-> dz.multiple (J : JetLattice η) (S T : SectionRanks β)
+    (B : ℕ → ℝ → ℝ) (c : ℝ) (q : ℕ) (p : β → β) : Prop :=
+  dz.supply J T ∧ T.n=S.n ∧ T.L=cz.multiply S.L q ∧ T.N=S.N*q ∧
+  cz.free S (cz.jet B S.L c c) ∧ cz.free T (cz.jet B T.L c ((q:ℝ)*c)) ∧
+  T.rank T.top=S.rank S.top ∧ (∀ x, T.rank (p x)=S.rank x) ∧
+  ∀ j, T.le (p (S.span j)) (T.span (j*q))
+
+-> dz.approx (J : JetLattice η) (S : SectionRanks β) (P : UnitPencil α δ) (s : ℕ → ℕ)
+    (X : ℕ → α) (B : ℕ → ℝ → ℝ) (c : ℝ) (A : ℕ → β) (w : δ) : Prop :=
+  ∀ y, P.X.finite y → ∀ e : ℝ, 0<e →
+    ∃ T : SectionRanks β, ∃ q p U, 0<q ∧ dz.multiple J S T B c q p ∧ cz.test T U ∧
+      ((q:ℝ)*c)^2*(cz.contacts P S.n s X y-e)≤U (cz.contact T) ∧
+      U T.quot≤((q:ℝ)*c)^2*(P.X.deg y+e) ∧
+      U (cz.pulled S T q p A)≤((q:ℝ)*c)^2*(P.B.inner w y+e)
+
++ dz.provide (J : JetLattice η) (S : SectionRanks β) (h : dz.supply J S) : cz.system S
+  obtain ⟨H,a,b⟩ := h;exact dz.system S H a
+
++ dz.tests (J : JetLattice η) (S : SectionRanks β) (P : UnitPencil α δ) (s : ℕ → ℕ)
+    (X : ℕ → α) (B : ℕ → ℝ → ℝ) (c : ℝ) (A : ℕ → β) (w : δ)
+    (h : dz.approx J S P s X B c A w) : cz.approx S P s X B c A w
+  intro y b e p
+  obtain ⟨T,q,f,U,r,s,u,t⟩ := h y b e p
+  exact ⟨T,q,f,U,r,⟨dz.provide J T s.1,s.2⟩,u,t⟩

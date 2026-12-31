@@ -1,4 +1,4 @@
-import modular.finite_endpoint_actions
+import frames.finite_endpoint_actions
 
 #axioms cwct.rows.times_columns
 #axioms chwp.arrows.finish_left

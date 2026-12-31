@@ -1,4 +1,4 @@
-import modular.least_synthesis_bound
+import frames.least_synthesis_bound
 
 #axioms amp.least_bound
 #axioms amp.grid_cost.spec

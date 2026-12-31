@@ -1,4 +1,4 @@
-import modular.isometric_quadrature_moments
+import frames.isometric_quadrature_moments
 
 #axioms packing.windowed.symmetry
 #axioms AmpRule.density.moment

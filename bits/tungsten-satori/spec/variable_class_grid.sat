@@ -1,4 +1,4 @@
-import modular.variable_class_grid
+import frames.variable_class_grid
 
 #axioms amp.layout.sequence
 #axioms amp.layout.real

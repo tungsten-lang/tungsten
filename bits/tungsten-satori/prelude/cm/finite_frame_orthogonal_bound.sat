@@ -1,0 +1,44 @@
+-- A primitive basis of XF has integral pairings with the ambient
+-- lattice. This yields the integrality needed for the volume bound.
+import cm.matrix_orthogonal_readings
+import cm.finite_frame_paired_bound
+import cm.finite_frame_gram_index
+import number_theory.nf_residue
+
++ fher.lattice_basis.readings (E : ℂ → Prop) (base : frame_ring.base E) (n m k : ℕ)
+    (T X C : (ℂ → ℝ) → ℕ → ℕ → ℂ) (H F L : ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (T w) (X w)) cmat.id)
+    (rows : ∀ i<k, ∀ j<n, L (m+i) j=cmat.mul n (cmat.adj F) H i j)
+    (int : ∀ w, cfin_place w → cmat.is_val_int w n (cuwa.gram n H (T w) (T (cm_conj_place w))))
+    (basis : fher.lattice_basis E n k (fun w => cmat.mul n (X w) F) C)
+    (w : ℂ → ℝ) (fw : cfin_place w) (i : ℕ) (hi : i<k) (j : ℕ) (hj : j<n) :
+    w (cmat.mul k (frame_ring.star_mat C w) (fun r => cmat.mul n L (T w) (m+r)) i j)≤1
+  have star := frame_ring.matrix.star E base n k _ basis.2.mat
+  have conj : cfin_place (cm_conj_place w)
+    obtain ⟨p,pw⟩ := fw; exact ⟨p,cm_conj_place.is_place p w pw⟩
+  unfold frame_ring.star_mat
+  rw [cmat.orthogonal_readings n m k _ _ (T w) F (C (cm_conj_place w)) H L (inv _ conj) rows i j]
+  have bound := int w fw
+  have term : ∀ t<n, w (cmat.adj (cmat.mul k (cmat.mul n (X (cm_conj_place w)) F) (C (cm_conj_place w))) i t)≤1
+    intro t ht; exact (star i hi t ht).integral w fw
+  obtain ⟨p,pw⟩ := fw
+  apply is_ultrametric_norm.csum_le w (cpadic_place.ultrametric p w pw) n _ 1 (by linarith)
+  intro t ht; exact nfres.mul_le_one p w pw _ _ (term t ht) (bound t ht j hj)
++ fher.lattice_volume.orthogonal_le (N0 d s n m k : ℕ) (par : cm_params N0 d) (size : n=m+k)
+    (X T R : (ℂ → ℝ) → ℕ → ℕ → ℂ) (H F L : ℕ → ℕ → ℂ)
+    (a : fher.frame (cm_field d (cm_N1 N0 s)) n n T)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (T w) (X w)) cmat.id)
+    (int : ∀ w, cfin_place w → cmat.is_val_int w n (cuwa.gram n H (T w) (T (cm_conj_place w))))
+    (l : cmat.gl_over (cm_field d (cm_N1 N0 s)) n L)
+    (rows : ∀ i<k, ∀ j<n, L (m+i) j=cmat.mul n (cmat.adj F) H i j)
+    (read : ∀ w, cfin_place w → ∀ i<n, ∀ j<m, cmat.mul n (cmat.mul n L (T w)) (R w) i j=cmat.id i j)
+    (t u v : ℝ) (lat : fher.lattice_volume (cm_field d (cm_N1 N0 s)) n m R t)
+    (pair : fher.lattice_volume (cm_field d (cm_N1 N0 s)) n k (fun w => cmat.mul n (X w) F) u)
+    (idx : clmn.frame_index (cm_field d (cm_N1 N0 s)) n T v) :
+    let N := cm_N1 N0 s in t≤u*(ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) (cmat.det n L)*v)
+  have ok := ctf.field_ok_of_params N0 d s par
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have fr := fher.frame.scale _ _ n nf L l T a
+  have ix := clmn.frame_index.scale N0 d s n par L l T a v idx
+  obtain ⟨C,c,ic⟩ := pair
+  exact fher.lattice_volume.paired_le N0 d s n m k par size (fun w => cmat.mul n L (T w)) R C fr c.1 read (by intro w fw i hi j hj; exact fher.lattice_basis.readings _ (frame_ring.cm N0 d s par) n m k T X C H F L inv rows int c w fw i hi j hj) t u _ lat ic ix

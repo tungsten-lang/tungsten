@@ -1,4 +1,4 @@
-import modular.orbit_test_operator
+import frames.orbit_test_operator
 
 #axioms galg.orbit_spans.unique
 #axioms galg.orbit_matrix.combine

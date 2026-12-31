@@ -1,4 +1,4 @@
-import modular.graded_merged_heads
+import cm.graded_merged_heads
 
 #axioms cuwa.unscaled_disc.spec
 #axioms cuwa.same_head.symm

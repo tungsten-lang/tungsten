@@ -1,4 +1,4 @@
-import modular.taylor_scalar_maximum
+import rh.taylor_scalar_maximum
 
 #axioms wz.maximum
 #axioms wz.cover

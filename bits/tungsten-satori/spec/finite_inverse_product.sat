@@ -1,3 +1,3 @@
-import modular.finite_inverse_product
+import frames.finite_inverse_product
 
 #axioms ccpa.ginv.translate

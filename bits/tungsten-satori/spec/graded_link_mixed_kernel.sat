@@ -1,4 +1,4 @@
-import modular.graded_link_mixed_kernel
+import cm.graded_link_mixed_kernel
 
 #axioms cmat.apply.undo
 #axioms cmat.apply.injective

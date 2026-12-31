@@ -1,3 +1,3 @@
-import modular.affine_realized_tables
+import rh.affine_realized_tables
 
 #axioms mz.tables

@@ -1,4 +1,4 @@
-import modular.taylor_digit_cancel
+import rh.taylor_digit_cancel
 
 #axioms zz.zero
 #axioms zz.cancel

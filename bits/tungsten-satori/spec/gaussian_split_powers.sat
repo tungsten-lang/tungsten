@@ -1,4 +1,4 @@
-import modular.gaussian_split_powers
+import rh.gaussian_split_powers
 
 #axioms gi.comax.swap
 #axioms gi.comax.product

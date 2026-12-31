@@ -1,4 +1,4 @@
-import modular.discrete_coefficient_continuity
+import frames.discrete_coefficient_continuity
 
 #axioms cmat.polar.factors.exists
 #axioms cmat.polar.factors.sequence

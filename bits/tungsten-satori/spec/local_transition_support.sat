@@ -1,4 +1,4 @@
-import modular.local_transition_support
+import frames.local_transition_support
 
 #axioms amp.atlas.local_list
 #axioms amp.full_fiber.local_list

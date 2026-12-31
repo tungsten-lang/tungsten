@@ -1,0 +1,45 @@
+-- A fibre may be encoded differently from each of its members.
+-- Its cardinality bound for that member cancels the inverse power.
+import cm.finite_large_fibre
+import cm.graded_weight_factors
+import algebra.vandermonde_siegel
+
++ fin_filter.mass (n : ℕ) (w : ℕ → ℝ) (B : ℝ) (nn : 0≤B)
+    (each : ∀ i<n, (n:ℝ)*w i≤B) : (∑ i<n, w i)≤B
+  by_cases h : n=0
+  · rw [h,sum_below_zero]; exact nn
+  have pos := (cast_pos.real n).mpr (by omega)
+  have le := sum_le.real (fun i => (n:ℝ)*w i) (fun _ => B) n each
+  rw [sum_const_mul.real,sum_const.real] at le
+  by_contra bad
+  have lt := mul_lt_mul_of_pos_left.real B (∑ i<n, w i) (n:ℝ) (by linarith) pos
+  linarith
+
++ fin_filter.inverse (n b h : ℕ) (le : h≤b) (x w : ℕ → ℝ) (B : ℝ) (nn : 0≤B)
+    (each : ∀ i<n, 1≤x i ∧ w i≤cuwa.inv_power b (x i) ∧ (n:ℝ)≤(x i)^h*B) :
+    (∑ i<n, w i)≤B
+  apply fin_filter.mass n w B nn
+  intro i hi
+  obtain ⟨one,bd,size⟩ := each i hi
+  have pw := pow_le_pow_right.real (x i) h b one le
+  have p := pow_pos.real (x i) b (by linarith)
+  have cost := mul_le_mul_of_nonneg_right.real _ _ _ pw nn
+  have pos : 0<x i := by linarith
+  unfold cuwa.inv_power at bd; rw [if_pos pos] at bd
+  apply le_trans.real _ _ _ (mul_le_mul_of_nonneg_left.real _ _ _ bd (cast_nonneg.real n))
+  rw [←mul_div_assoc.real,mul_one.real]
+  apply (div_le_iff.real _ _ _ p).mpr
+  linarith
+
++ fin_filter.tuples (n h m : ℕ) (p : 1≤m) (t : ℕ → ℕ → ℕ) (B : ℝ)
+    (valid : ∀ i<n, ∀ j<h, t i j<m)
+    (cap : ∀ r, ∀ f : ℕ → ℕ, (∀ i<r, f i<n) → (∀ i<r, ∀ j<r, f i=f j → i=j) →
+      (∀ i<r, ∀ j<r, ∀ k<h, t (f i) k=t (f j) k) → (r:ℝ)≤B) :
+    (n:ℝ)≤(m:ℝ)^h*B
+  rw [←cast_pow.real]
+  apply fin_filter.count_parts n (m^h) (fun i => encode_vec m h (t i)) B
+  · intro i hi; exact encode_vec.lt m h p (t i) (valid i hi)
+  intro r f hf inj eq
+  apply cap r f hf inj
+  intro i hi j hj
+  exact encode_vec.inj m h p (t (f i)) (t (f j)) (valid _ (hf i hi)) (valid _ (hf j hj)) (eq i hi j hj)

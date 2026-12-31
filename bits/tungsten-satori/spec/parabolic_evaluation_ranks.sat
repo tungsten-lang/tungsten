@@ -1,4 +1,4 @@
-import modular.parabolic_evaluation_ranks
+import rh.parabolic_evaluation_ranks
 
 #axioms bz.kernel_shift
 #axioms bz.generate

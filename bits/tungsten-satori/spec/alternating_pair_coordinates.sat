@@ -1,4 +1,4 @@
-import modular.alternating_pair_coordinates
+import frames.alternating_pair_coordinates
 
 #axioms cuwa.alternating_slot.cases
 #axioms cuwa.alternating_slot.lt

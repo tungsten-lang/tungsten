@@ -1,4 +1,4 @@
-import modular.integral_cayley_reduction
+import cm.integral_cayley_reduction
 
 #axioms cuwa.multiple.mem
 #axioms cuwa.multiple.zero

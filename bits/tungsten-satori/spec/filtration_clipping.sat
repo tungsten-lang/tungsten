@@ -1,4 +1,4 @@
-import modular.filtration_clipping
+import rh.filtration_clipping
 
 #axioms mz.cap
 #axioms mz.restrict

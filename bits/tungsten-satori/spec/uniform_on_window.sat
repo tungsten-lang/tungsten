@@ -1,4 +1,4 @@
-import modular.uniform_on_window
+import frames.uniform_on_window
 
 #axioms packing.uniform_on.of_sequences
 #axioms packing.uniform_on.weighted

@@ -1,4 +1,4 @@
-import modular.hua_grid_encoding
+import frames.hua_grid_encoding
 
 #axioms hua.radix.count
 #axioms hua.encode.bound

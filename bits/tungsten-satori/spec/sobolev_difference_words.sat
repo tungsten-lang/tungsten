@@ -1,4 +1,4 @@
-import modular.sobolev_difference_words
+import frames.sobolev_difference_words
 
 #axioms sgrid.word_max.step
 #axioms sgrid.word_max.sum

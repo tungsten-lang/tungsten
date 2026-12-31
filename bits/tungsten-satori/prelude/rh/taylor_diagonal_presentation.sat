@@ -1,0 +1,55 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Character pairing for a finite shear in a two-grade chart.
+-- Test the two actual strip profiles, including their top endpoints.
+import rh.taylor_diagonal_sections
+
++ sz.middle (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ)
+    (F : α → ℝ → σ → σ → Prop) (z w : α) (p u n : ℕ) (a d : ℝ) (mask : ℝ → σ)
+    (hd : 0<d)
+    (pair : oz.pair (F z) (pz.level (pz.system A p mask))
+      (fun i x => d*wx.row p u a (n+1) i x) (fun i x => d*wx.row p u a n i x))
+    (mid : ∀ l x y, F w l x y ↔ F z l (A.add x y) y)
+    (dm : rz.dual C A U V F w) :
+    sz.graph C A U V (sz.test A p u (n+1) a d mask) (sz.test A p u n a d mask) w d
+  intro x y
+  have t : ∀ l x y, F w l x y ↔ F z l (A.add x (A.mul A.one y)) y
+    intro t0 x0 y0;rw [A.one_mul];exact mid t0 x0 y0
+  have l : sz.test A p u (n+1) a d mask A.zero := sz.zero A p mask _ _
+  have r : sz.test A p u n a d mask A.zero := sz.zero A p mask _ _
+  rw [sz.dual C A U V F z w p u n a d mask hd A.one pair t dm,sz.diagonal A _ _ l r,A.one_mul]
+
++ sz.shear (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (A : CommRing σ) (U V : σ → σ)
+    (o : iz.model M E r) (b : bz.base C K) (j : ez.stable M C) (l : bz.linear C)
+    (T : OrbitTriple α) (s : σ)
+    (p k u n D : ℕ) (field : hz.field M.A p) (after : jz.after M p D)
+    (a d : ℝ) (ha : 0<a) (hd : 0<d) (scale : d≤((p^k:ℕ):ℝ)/jz.scale p D) (mask : ℝ → σ)
+    (F : α → ℝ → σ → σ → Prop) (z w : α)
+    (pair : oz.pair (F z) (pz.level (pz.system A p mask))
+      (fun i x => d*wx.row p u a (n+1) i x) (fun i x => d*wx.row p u a n i x))
+    (mid : ∀ l x y, F T.y l x y ↔ F z l (A.add x y) y)
+    (sh : ∀ l x y, F w l x y ↔ F z l (A.add x (A.mul s y)) y)
+    (dm : rz.dual C A U V F T.y) (dw : rz.dual C A U V F w)
+    (axes : sz.split C U V T (((p^k:ℕ):ℝ)/jz.scale p D))
+    (m : ℕ → ℕ → σ) (marks : sz.four M C A U V (sz.test A p u (n+1) a d mask) T.y d m)
+    (eq : sz.parameter A p (p^k) m s)
+    (weights : bz.weights C.U 3 (yx.four T.down T.y T.up T.up)) :
+    (∀ v, C.H w 0 v) ∧ rz.presentation M C (yx.four T.down T.y T.up T.up) p w
+  have hp : 2≤p := field.1.1
+  have layer := sz.interlace A p u n a d mask (by omega) ha (by linarith)
+  have bound := (b.2.2.1 T.y).mp (weights 1 (by omega))
+  have full := sz.full C A U V F z T.y p u n a d mask hd pair mid dm axes.1 bound
+  have low := rz.bottom C A U V F z T.y w s dm dw mid sh full axes.1
+  have g := sz.middle C A U V F z T.y p u n a d mask hd pair mid dm
+  refine ⟨low,weights,?_⟩
+  intro eps pe
+  obtain ⟨N,k0,m0,late,nm,dn,eqh,small,down,up⟩ := sz.below M p k D o.1.1.1.1 field after d hd scale eps pe
+  have hc := jz.positive p hp N
+  have ax : sz.split C U V T (((p^k0:ℕ):ℝ)/jz.scale p N) := by rw [eqh];exact axes
+  refine ⟨N,late,?_⟩
+  intro t v hv;obtain ⟨x,y,e⟩ := axes.1 v;rw [e] at hv ⊢
+  obtain zero | rest := sz.cases C A U V F z T.y w p u n a d mask hd pair s sh dm dw bound t x y hv
+  · rw [zero];intro B ok z0 add gen;exact z0
+  obtain bottom | top := rest
+  · exact sz.base_section M E r C o j l K b U V T p k0 _ hc _ (by linarith) ax full x y
+  exact sz.top_section M E r C K A U V o j l b T _ _ d g m marks p (p^k) layer s eq k0 m0 nm dn _ hc (t-eps) small down (by linarith [top.1]) ax full x y top.2

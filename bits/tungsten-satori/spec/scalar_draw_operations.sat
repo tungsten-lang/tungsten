@@ -1,4 +1,4 @@
-import modular.scalar_draw_operations
+import rh.scalar_draw_operations
 
 #axioms vx.noise
 #axioms vx.binary

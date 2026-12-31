@@ -1,0 +1,589 @@
+-- U(1) Hecke characters evaluated on determinants of points: the twist xs of modular/cm_twisted_stage.sat (ctws.) made concrete.
+-- HEADER: see the end of the drafting; rewritten once the module is complete.
+
+import cm.cm_twisted_stage
+import cm.finite_u1_character
+import number_theory.cm_hecke_setup
+
+-- ====================================================================================
+-- SECTION 1: THE DETERMINANT IDELE OF A POINT AND χ_fin(det g)
+-- ====================================================================================
+
+-- w ↦ det g(w).
+-> ctxp.det_idele (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ) : ℂ := cmat.det n (g w)
+
+-- The twist at a point: χ_fin(det g) for the U(1) Hecke character with local components nu and ramification set C.
+-> ctxp.xs (d N : ℕ) (C : (ℂ → ℝ) → Prop) (nu : (ℂ → ℝ) → ℂ → ℂ) (n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) : ℂ :=
+  cu1_finite.eval (cm_field d N) C nu (ctxp.det_idele n g)
+
++ ctxp.det_norm_one (d N n : ℕ) (F : ctp.field_ok d N) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (og : cwct.ok d N n g) :
+    cm_finite_norm_one (cm_field d N) (ctxp.det_idele n g)
+  have field := cm_field.subfield d N F.prime F.d4 F.N1_pos F.not_dvd
+  have closed : ∀ z : ℂ, cm_field d N z → cm_field d N (complex.conj z)
+    intro z hz
+    exact cm_field.conj_closed d N F.prime F.d4 F.N1_pos F.not_dvd z hz
+  have key := cm_adelic.left_unitary.determinant (cm_field d N) field closed n g og.2 og.1
+  have e : ctxp.det_idele n g = (fun w => cmat.det n (g w))
+    funext w
+    unfold ctxp.det_idele
+    trivial
+  rw [e]
+  exact key
+
+#axioms ctxp.det_norm_one
+
+-- GOAL 1.  The twist is the product of the local components over any family of places covering the ramification and the support of
+-- det g (one place per place of the totally real subfield); in particular it does not depend on the family.
++ ctxp.xs_cover (d N r n : ℕ) (F : ctp.field_ok d N) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 (cm_field d N) r J phi e C nu psi) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (og : cwct.ok d N n g)
+    (L : ℕ × (ℕ → ℂ → ℝ)) (cover : cu1_finite.cover (cm_field d N) C (ctxp.det_idele n g) L) :
+    ctxp.xs d N C nu n g = cprod_c L.1 (fun j => cu1_local.eval (cm_field d N) nu (L.2 j) (cmat.det n (g (L.2 j))))
+  have valid := ctxp.det_norm_one d N n F g og
+  have value := cu1_finite.eval.on_cover d N r F J phi e C nu psi (ctxp.det_idele n g) L
+  have v2 := value char valid cover
+  unfold ctxp.xs
+  rw [v2]
+  apply cprod_c.congr
+  intro j hj
+  unfold ctxp.det_idele
+  trivial
+
++ ctxp.xs_cover_exists (d N r n : ℕ) (F : ctp.field_ok d N) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 (cm_field d N) r J phi e C nu psi) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (og : cwct.ok d N n g) :
+    ∃ L : ℕ × (ℕ → ℂ → ℝ), cu1_finite.cover (cm_field d N) C (ctxp.det_idele n g) L
+  have valid := ctxp.det_norm_one d N n F g og
+  have ex := cu1_finite.cover.exists d N r F J phi e C nu psi (ctxp.det_idele n g)
+  exact ex char valid
+
+#axioms ctxp.xs_cover
+#axioms ctxp.xs_cover_exists
+
+-- |χ_fin(det g)| = 1.
++ ctxp.xs_unit (d N r n : ℕ) (F : ctp.field_ok d N) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 (cm_field d N) r J phi e C nu psi) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (og : cwct.ok d N n g) :
+    complex.mul (ctxp.xs d N C nu n g) (complex.conj (ctxp.xs d N C nu n g)) = complex.one
+  have valid := ctxp.det_norm_one d N n F g og
+  have u := cu1_finite.eval.unit d N r F J phi e C nu psi (ctxp.det_idele n g)
+  unfold ctxp.xs
+  exact u char valid
+
+-- ====================================================================================
+-- SECTION 2: ONE FAMILY OF PLACES COVERING THE RAMIFICATION AND ALL PLACES ABOVE PRIMES ≤ B
+-- ====================================================================================
+
++ ctxp.cover_bound (d N r : ℕ) (F : ctp.field_ok d N) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 (cm_field d N) r J phi e C nu psi) (B : ℕ) :
+    ∃ L : ℕ × (ℕ → ℂ → ℝ), cplace_family (cm_field d N) L.1 L.2 ∧
+      ∀ z : ℂ → ℝ, cfin_place z → (C z ∨ ∃ p : ℕ, cpadic_place p z ∧ p ≤ B) → ∃ j < L.1, cplace_rel (cm_field d N) z (L.2 j)
+  have nf := cm_field.cnf d N F.prime F.d4 F.N1_pos F.not_dvd
+  have closed : ∀ z : ℂ, cm_field d N z → cm_field d N (complex.conj z)
+    intro z hz
+    exact cm_field.conj_closed d N F.prime F.d4 F.N1_pos F.not_dvd z hz
+  have data := cm_field.norm_data d N F.prime F.d4 F.N1_pos F.not_dvd
+  obtain ⟨M0,pr,x,xf,covers⟩ := cnf.places_below (cm_field d N) (2*euler_totient N) nf (2*N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) data B
+  obtain ⟨R0,y0,cy0⟩ := char.C_fin
+  obtain ⟨R,y,ly,ry,cy⟩ := hexist.clist (cm_field d N) R0 y0 C cy0
+  set w0 := hpr.cat M0 x y with hw0
+  have fin : ∀ j<M0+R, cfin_place (w0 j)
+    intro j jj; rw [hw0]; unfold hpr.cat
+    by_cases first : j<M0
+    · rw [if_pos first]; exact ⟨pr j,xf j first⟩
+    · rw [if_neg first]; exact ly.1 _ (by omega)
+  obtain ⟨M,w,family,back,fw⟩ := hpr.dedup (cm_field d N) closed w0 (M0+R) fin
+  have cov : ∀ z : ℂ → ℝ, cfin_place z → (C z ∨ ∃ p : ℕ, cpadic_place p z ∧ p ≤ B) → ∃ j<M, cplace_rel (cm_field d N) z (w j)
+    intro z fz either
+    have prior : ∃ j<M0+R, cnf_same (cm_field d N) z (w0 j)
+      cases either with ram small
+      · obtain ⟨j,jj,eq⟩ := cy z fz ram
+        use M0+j; refine ⟨by omega,?_⟩; rw [hw0]; unfold hpr.cat; rw [if_neg (by omega)]
+        have t : M0+j-M0=j := by omega
+        rw [t]; exact eq
+      · obtain ⟨p,pw,bound⟩ := small
+        obtain ⟨j,jj,eq⟩ := covers p z bound pw
+        use j; refine ⟨by omega,?_⟩; rw [hw0]; unfold hpr.cat; rw [if_pos jj]; exact eq
+    obtain ⟨i,ii,eq⟩ := prior; obtain ⟨j,jj,same⟩ := fw i ii
+    exact ⟨j,jj,hexist.rel.trans (cm_field d N) closed z (w0 i) (w j) (by unfold cplace_rel; left; exact eq) same⟩
+  exact ⟨(M,w),family,cov⟩
+
+#axioms ctxp.cover_bound
+
+-- ====================================================================================
+-- SECTION 3: χ_fin IS MULTIPLICATIVE ON NORM-ONE IDELES; ITS VALUE ON U(1)(E)
+-- ====================================================================================
+
+-- The extended local component is multiplicative.
++ ctxp.local_mul (E : ℂ → Prop) (field : csubfield E) (r p : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop)
+    (nu psi : (ℂ → ℝ) → ℂ → ℂ) (char : checke_u1 E r J phi e C nu psi) (w : ℂ → ℝ) (pw : cpadic_place p w) (x y a b : ℂ)
+    (ea : cu1 E a) (eb : cu1 E b) (xn : x ≠ complex.zero) (yn : y ≠ complex.zero) (na : cu1_local.near w a x) (nb : cu1_local.near w b y) :
+    cu1_local.eval E nu w (complex.mul x y) = complex.mul (cu1_local.eval E nu w x) (cu1_local.eval E nu w y)
+  have nab := cu1_local.near.mul p w pw a b x y xn yn na nb
+  have eab := cu1.mul E field a b ea eb
+  rw [cu1_local.eval.of_lift E field r p J phi e C nu psi char w pw (complex.mul x y) (complex.mul a b) eab nab]
+  rw [cu1_local.eval.of_lift E field r p J phi e C nu psi char w pw x a ea na]
+  rw [cu1_local.eval.of_lift E field r p J phi e C nu psi char w pw y b eb nb]
+  exact char.nu_mul w ⟨p,pw⟩ a b ea eb
+
+#axioms ctxp.local_mul
+
+-- χ_fin(u3) = χ_fin(u1) χ_fin(u2) when u3 = u1 u2 at the finite places.
++ ctxp.eval_mul (d N r : ℕ) (F : ctp.field_ok d N) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 (cm_field d N) r J phi e C nu psi) (u1 u2 u3 : (ℂ → ℝ) → ℂ)
+    (v1 : cm_finite_norm_one (cm_field d N) u1) (v2 : cm_finite_norm_one (cm_field d N) u2) (v3 : cm_finite_norm_one (cm_field d N) u3)
+    (h : ∀ w : ℂ → ℝ, cfin_place w → u3 w = complex.mul (u1 w) (u2 w)) :
+    cu1_finite.eval (cm_field d N) C nu u3 = complex.mul (cu1_finite.eval (cm_field d N) C nu u1) (cu1_finite.eval (cm_field d N) C nu u2)
+  have field := cm_field.subfield d N F.prime F.d4 F.N1_pos F.not_dvd
+  have nf := cm_field.cnf d N F.prime F.d4 F.N1_pos F.not_dvd
+  have closed : ∀ z : ℂ, cm_field d N z → cm_field d N (complex.conj z)
+    intro z hz
+    exact cm_field.conj_closed d N F.prime F.d4 F.N1_pos F.not_dvd z hz
+  obtain ⟨B1,un1⟩ := v1.units_above
+  obtain ⟨B2,un2⟩ := v2.units_above
+  obtain ⟨L,fam,cov⟩ := ctxp.cover_bound d N r F J phi e C nu psi char (B1+B2)
+  have small : ∀ (u : (ℂ → ℝ) → ℂ) (Bu : ℕ), (∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → Bu < p → w (u w) = 1) → Bu ≤ B1 + B2 →
+      ∀ z : ℂ → ℝ, cfin_place z → (C z ∨ z (u z) ≠ 1) → (C z ∨ ∃ p : ℕ, cpadic_place p z ∧ p ≤ B1 + B2)
+    intro u Bu un le z fz hz
+    cases hz with ram nonunit
+    · left
+      exact ram
+    · right
+      obtain ⟨p,pw⟩ := fz
+      refine ⟨p,pw,?_⟩
+      by_contra big
+      exact nonunit (un p z pw (by omega))
+  have c1 : cu1_finite.cover (cm_field d N) C u1 L
+    refine ⟨fam,?_⟩
+    intro z fz hz
+    exact cov z fz (small u1 B1 un1 (by omega) z fz hz)
+  have c2 : cu1_finite.cover (cm_field d N) C u2 L
+    refine ⟨fam,?_⟩
+    intro z fz hz
+    exact cov z fz (small u2 B2 un2 (by omega) z fz hz)
+  have c3 : cu1_finite.cover (cm_field d N) C u3 L
+    refine ⟨fam,?_⟩
+    intro z fz hz
+    apply cov z fz
+    cases hz with ram nonunit
+    · left
+      exact ram
+    · obtain ⟨p,pw⟩ := fz
+      by_cases a1 : z (u1 z) = 1
+      · by_cases a2 : z (u2 z) = 1
+        · exfalso
+          have t : z (u3 z) = z (u1 z) * z (u2 z)
+            rw [h z ⟨p,pw⟩, cpadic_place.mul p z pw]
+          rw [a1, a2] at t
+          apply nonunit
+          linarith
+        · exact small u2 B2 un2 (by omega) z ⟨p,pw⟩ (by right; exact a2)
+      · exact small u1 B1 un1 (by omega) z ⟨p,pw⟩ (by right; exact a1)
+  have e1 := cu1_finite.eval.on_cover d N r F J phi e C nu psi u1 L
+  have e2 := cu1_finite.eval.on_cover d N r F J phi e C nu psi u2 L
+  have e3 := cu1_finite.eval.on_cover d N r F J phi e C nu psi u3 L
+  have f1 := e1 char v1 c1
+  have f2 := e2 char v2 c2
+  have f3 := e3 char v3 c3
+  rw [f3, f1, f2, ← cprod_c.mul]
+  apply cprod_c.congr
+  intro j jj
+  obtain ⟨p,pw⟩ := fam.1 j jj
+  obtain ⟨a,ea,na⟩ := cm_finite_norm_one.lift (cm_field d N) (2*euler_totient N) p nf closed u1 v1 (L.2 j) pw
+  obtain ⟨b,eb,nb⟩ := cm_finite_norm_one.lift (cm_field d N) (2*euler_totient N) p nf closed u2 v2 (L.2 j) pw
+  have x1 := (cm_finite_norm_one.local_pair (cm_field d N) u1 v1 (L.2 j) ⟨p,pw⟩).2.1
+  have x2 := (cm_finite_norm_one.local_pair (cm_field d N) u2 v2 (L.2 j) ⟨p,pw⟩).2.1
+  rw [h (L.2 j) ⟨p,pw⟩]
+  exact ctxp.local_mul (cm_field d N) field r p J phi e C nu psi char (L.2 j) pw (u1 (L.2 j)) (u2 (L.2 j)) a b ea eb x1 x2 na nb
+
+#axioms ctxp.eval_mul
+
+-- On a global norm-one element (the diagonal idele) χ_fin(u) = χ_∞(u)⁻¹ = ∏_j φ_j(u)^(−e_j).
++ ctxp.eval_const (d N r : ℕ) (F : ctp.field_ok d N) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 (cm_field d N) r J phi e C nu psi) (hcm : ccm_type (cm_field d N) r J phi) (a : ℂ) (ea : cu1 (cm_field d N) a) :
+    cu1_finite.eval (cm_field d N) C nu (fun _ => a) = cweight_prod r J phi (fun j => -(e j)) a
+  have pr := cu1_finite.eval.principal d N r F J phi e C nu psi a
+  have one := pr char ea
+  rw [cweight_prod.neg (cm_field d N) r J phi hcm e a ea]
+  rw [complex.mul_comm] at one
+  exact (complex.inv_unique (cweight_prod r J phi e a) (cu1_finite.eval (cm_field d N) C nu (fun _ => a)) one).symm
+
+#axioms ctxp.eval_const
+
+-- χ_fin is trivial on a norm-one idele that is a unit everywhere and ≡ 1 at the places w with C w or C w̄.
++ ctxp.eval_compact (d N r : ℕ) (F : ctp.field_ok d N) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 (cm_field d N) r J phi e C nu psi) (u : (ℂ → ℝ) → ℂ) (valid : cm_finite_norm_one (cm_field d N) u)
+    (unit : ∀ w : ℂ → ℝ, cfin_place w → w (u w) = 1)
+    (prin : ∀ w : ℂ → ℝ, cfin_place w → (C w ∨ C (cplace_conj w)) → nfres.cong w (u w) complex.one) :
+    cu1_finite.eval (cm_field d N) C nu u = complex.one
+  have field := cm_field.subfield d N F.prime F.d4 F.N1_pos F.not_dvd
+  have nf := cm_field.cnf d N F.prime F.d4 F.N1_pos F.not_dvd
+  have closed : ∀ z : ℂ, cm_field d N z → cm_field d N (complex.conj z)
+    intro z hz
+    exact cm_field.conj_closed d N F.prime F.d4 F.N1_pos F.not_dvd z hz
+  have ex := cu1_finite.cover.exists d N r F J phi e C nu psi u
+  obtain ⟨L,cover⟩ := ex char valid
+  have value := cu1_finite.eval.on_cover d N r F J phi e C nu psi u L
+  have v2 := value char valid cover
+  rw [v2]
+  apply cprod_c.ones
+  intro j jj
+  obtain ⟨p,pw⟩ := cover.1.1 j jj
+  by_cases ram : C (L.2 j) ∨ C (cplace_conj (L.2 j))
+  · obtain ⟨a,ea,near⟩ := cm_finite_norm_one.lift (cm_field d N) (2*euler_totient N) p nf closed u valid (L.2 j) pw
+    rw [cu1_local.eval.of_lift (cm_field d N) field r p J phi e C nu psi char (L.2 j) pw (u (L.2 j)) a ea near]
+    have va := cu1_local.near.value p (L.2 j) pw a (u (L.2 j)) near
+    have uu := unit (L.2 j) ⟨p,pw⟩
+    rw [uu] at va
+    have c1 : nfres.cong (L.2 j) a (u (L.2 j))
+      unfold cu1_local.near at near
+      rw [uu] at near
+      unfold nfres.cong
+      exact near
+    have c2 := nfres.cong.trans p (L.2 j) pw a (u (L.2 j)) complex.one c1 (prin (L.2 j) ⟨p,pw⟩ ram)
+    exact checke_u1.nu_principal (cm_field d N) field r J phi e C nu psi char p (L.2 j) pw a ea va c2
+  · have off : ¬ C (L.2 j) := by intro hc; exact ram (by left; exact hc)
+    have offc : ¬ C (cplace_conj (L.2 j)) := by intro hc; exact ram (by right; exact hc)
+    exact cu1_local.eval.unram_unit (cm_field d N) (2*euler_totient N) r p nf closed J phi e C nu psi char u valid (L.2 j) pw off offc (unit (L.2 j) ⟨p,pw⟩)
+
+#axioms ctxp.eval_compact
+
+-- ====================================================================================
+-- SECTION 4: AUTOMORPHY AT POINTS: xs(γ g) = χ_∞(det γ)⁻¹ xs(g)
+-- ====================================================================================
+
+-- The determinant of a rational unitary matrix lies in U(1)(E).
++ ctxp.det_cu1 (d N n : ℕ) (F : ctp.field_ok d N) (γ : ℕ → ℕ → ℂ) (hγE : ∀ i < n, ∀ j < n, cm_field d N (γ i j))
+    (hγu : cmat.is_unitary n cmat.id γ) : cu1 (cm_field d N) (cmat.det n γ)
+  have field := cm_field.subfield d N F.prime F.d4 F.N1_pos F.not_dvd
+  refine ⟨csubring.det_bounded (cm_field d N) field.1 n γ hγE, ?_⟩
+  have hc : cmat.det n (cmat.mul n (cmat.adj γ) γ) = cmat.det n cmat.id
+    apply cmat.det_congr
+    intro i hi j hj
+    exact cmat.unitary_adj_mul_eq_id n γ hγu i hi j hj
+  rw [cmat.det_mul, cmat.det_adj, cmat.det_id] at hc
+  rw [complex.mul_comm]
+  exact hc
+
+#axioms ctxp.det_cu1
+
++ ctxp.xs_lmul (d N r n : ℕ) (F : ctp.field_ok d N) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 (cm_field d N) r J phi e C nu psi) (hcm : ccm_type (cm_field d N) r J phi)
+    (γ : ℕ → ℕ → ℂ) (hγE : ∀ i < n, ∀ j < n, cm_field d N (γ i j)) (hγu : cmat.is_unitary n cmat.id γ)
+    (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (og : cwct.ok d N n g) :
+    ctxp.xs d N C nu n (ckgp.lmul n γ g) = complex.mul (cweight_prod r J phi (fun j => -(e j)) (cmat.det n γ)) (ctxp.xs d N C nu n g)
+  have ea := ctxp.det_cu1 d N n F γ hγE hγu
+  have nf := cm_field.cnf d N F.prime F.d4 F.N1_pos F.not_dvd
+  have ok2 : cwct.ok d N n (ckgp.lmul n γ g) := ⟨ckgn.lmul_unitary n γ hγu g og.1, ckgn.lmul_rep d N n F γ hγE g og.2⟩
+  have v1 := cm_finite_norm_one.diagonal (cm_field d N) (2 * euler_totient N) nf (cmat.det n γ) ea
+  have v2 := ctxp.det_norm_one d N n F g og
+  have v3 := ctxp.det_norm_one d N n F (ckgp.lmul n γ g) ok2
+  have h : ∀ w : ℂ → ℝ, cfin_place w → ctxp.det_idele n (ckgp.lmul n γ g) w = complex.mul (cmat.det n γ) (ctxp.det_idele n g w)
+    intro w fw
+    unfold ctxp.det_idele ckgp.lmul
+    exact cmat.det_mul n γ (g w)
+  have m := ctxp.eval_mul d N r F J phi e C nu psi char (fun _ => cmat.det n γ) (ctxp.det_idele n g) (ctxp.det_idele n (ckgp.lmul n γ g)) v1 v2 v3 h
+  have c := ctxp.eval_const d N r F J phi e C nu psi char hcm (cmat.det n γ) ea
+  unfold ctxp.xs
+  rw [m, c]
+
+#axioms ctxp.xs_lmul
+
+-- ====================================================================================
+-- SECTION 5: THE CM TYPE OF checke_u1 VERSUS THE EMBEDDINGS ctp.emb τ (GOAL 2)
+-- ====================================================================================
+
+-- A weight on the embeddings τ < φ(N) read as a weight on the units u < N (u = ctp.place N τ, τ = ctp.idx N u).
+-> ctxp.wt (N : ℕ) (we : ℕ → ℤ) (u : ℕ) : ℤ := we (ctp.idx N u)
+
+-- Products over the units below u, reindexed by τ < idx u.
++ ctxp.cprod_units (N1 : ℕ) (g : ℕ → ℂ) : ∀ u : ℕ, u ≤ N1 →
+    cprod_c u (fun v => if zmod.is_unit N1 v then g v else complex.one) = cprod_c (ctp.idx N1 u) (fun a => g (ctp.place N1 a))
+  intro u
+  induction u with h0 r ih hr
+  · rw [cprod_c.zero_eq, ctp.idx_zero, cprod_c.zero_eq]
+  · rw [succ_eq_add_one.nat] at hr ⊢
+    rw [cprod_c.succ_eq, ctp.idx_succ, ih (by omega)]
+    by_cases hu : zmod.is_unit N1 r
+    · rw [if_pos hu, if_pos hu, cprod_c.succ_eq, ctp.place_idx N1 r hu (by omega)]
+    · rw [if_neg hu, if_neg hu, complex.mul_one]
+      have e : ctp.idx N1 r + 0 = ctp.idx N1 r := by omega
+      rw [e]
+
+-- GOAL 2 (`ctxp.cm_type_agree`).  For γ rational unitary, with χ of weight ctxp.wt N e* on the CM type (cm_gal_aut d N u)_(u unit):
+--   χ_∞(det γ)⁻¹ = ∏_u cm_gal_aut u (det γ)^(−e*_(idx u)) = ∏_(τ < φ(N)) det Φ_τ(γ̄)^(e*_τ)     (the automorphy factor of ctws.char_ok).
++ ctxp.cm_type_agree (d N n : ℕ) (F : ctp.field_ok d N) (we : ℕ → ℤ) (γ : ℕ → ℕ → ℂ) (hγE : ∀ i < n, ∀ j < n, cm_field d N (γ i j))
+    (hγu : cmat.is_unitary n cmat.id γ) :
+    cweight_prod N (zmod.is_unit N) (cm_gal_aut d N) (fun j => -(ctxp.wt N we j)) (cmat.det n γ) =
+      cwtq.dpow (euler_totient N) n we (ckgp.emb_fam d N (cmat.map complex.conj γ))
+  have ea := ctxp.det_cu1 d N n F γ hγE hγu
+  have lhs : cweight_prod N (zmod.is_unit N) (cm_gal_aut d N) (fun j => -(ctxp.wt N we j)) (cmat.det n γ) =
+      cprod_c (euler_totient N) (fun τ => cpow_int (cm_gal_aut d N (ctp.place N τ) (cmat.det n γ)) (-(we τ)))
+    unfold cweight_prod
+    have cu := ctxp.cprod_units N (fun u => cpow_int (cm_gal_aut d N u (cmat.det n γ)) (-(ctxp.wt N we u))) N (by omega)
+    rw [ctp.idx_total] at cu
+    rw [cu]
+    apply cprod_c.congr
+    intro τ hτ
+    have ps := ctp.place_spec N τ hτ
+    unfold ctxp.wt
+    rw [ps.2.2]
+  rw [lhs]
+  unfold cwtq.dpow
+  apply cprod_c.congr
+  intro τ hτ
+  have aut := ctp.emb_aut d N τ F hτ
+  have dc : cmat.det n (cmat.map complex.conj γ) = complex.conj (cmat.det n γ)
+    have q := cmat.det_conj n γ
+    rw [← q]
+    apply cmat.det_congr
+    intro i hi j hj
+    unfold cmat.map cmat.entry_conj
+    trivial
+  have de : cmat.det n (ckgp.emb_fam d N (cmat.map complex.conj γ) τ) = cm_gal_aut d N (ctp.place N τ) (complex.inv (cmat.det n γ))
+    rw [cu1.inv_eq_conj (cm_field d N) (cmat.det n γ) ea, ← dc, cfield_aut.det (cm_gal_aut d N (ctp.place N τ)) aut n (cmat.map complex.conj γ)]
+    apply cmat.det_congr
+    intro i hi j hj
+    have cE := cm_field.conj_closed d N F.prime F.d4 F.N1_pos F.not_dvd (γ i j) (hγE i hi j hj)
+    have em := ctp.emb_eq_aut d N τ F hτ (complex.conj (γ i j)) cE
+    unfold ckgp.emb_fam cmat.map
+    exact em
+  have z0 := cfield_aut.ne_zero (cm_gal_aut d N (ctp.place N τ)) aut (cmat.det n γ) (cu1.ne_zero (cm_field d N) (cmat.det n γ) ea)
+  rw [de, cfield_aut.inv (cm_gal_aut d N (ctp.place N τ)) aut (cmat.det n γ), cwee.cpow_int_inv (cm_gal_aut d N (ctp.place N τ) (cmat.det n γ)) z0 (we τ)]
+  exact cpow_int.neg (cm_gal_aut d N (ctp.place N τ) (cmat.det n γ)) z0 (we τ)
+
+#axioms ctxp.cm_type_agree
+
+-- The automorphy hypothesis `haut` of ctws.exact_twisted / ctws.exact_pair_twisted holds for xs = χ_fin ∘ det, χ of weight ctxp.wt N e*.
++ ctxp.xs_aut (d N n : ℕ) (F : ctp.field_ok d N) (we : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 (cm_field d N) N (zmod.is_unit N) (cm_gal_aut d N) (ctxp.wt N we) C nu psi) :
+    ∀ γ : ℕ → ℕ → ℂ, (∀ i < n, ∀ j < n, cm_field d N (γ i j)) → cmat.is_unitary n cmat.id γ → ∀ g : (ℂ → ℝ) → ℕ → ℕ → ℂ, cwct.ok d N n g →
+      ctxp.xs d N C nu n (ckgp.lmul n γ g) = complex.mul (cwtq.dpow (euler_totient N) n we (ckgp.emb_fam d N (cmat.map complex.conj γ))) (ctxp.xs d N C nu n g)
+  intro γ hγE hγu g og
+  have hcm := cm_field.ccm_type d N F.prime F.d4 F.N1_pos F.not_dvd
+  have lm := ctxp.xs_lmul d N N n F (zmod.is_unit N) (cm_gal_aut d N) (ctxp.wt N we) C nu psi char hcm γ hγE hγu g og
+  rw [lm, ctxp.cm_type_agree d N n F we γ hγE hγu]
+
+#axioms ctxp.xs_aut
+
+-- ====================================================================================
+-- SECTION 6: HEADLINE — ctws.char_ok FOR X = χ_fin ∘ det ∘ ι
+-- ====================================================================================
+
+-- The level is in the kernel: g compact at every finite place and det g ≡ 1 at the places w with C w or C w̄.
++ ctxp.xs_compact (d N r n : ℕ) (F : ctp.field_ok d N) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 (cm_field d N) r J phi e C nu psi) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (og : cwct.ok d N n g)
+    (hc : ∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (g w))
+    (hC : ∀ w : ℂ → ℝ, cfin_place w → (C w ∨ C (cplace_conj w)) → nfres.cong w (cmat.det n (g w)) complex.one) :
+    ctxp.xs d N C nu n g = complex.one
+  have valid := ctxp.det_norm_one d N n F g og
+  have unit : ∀ w : ℂ → ℝ, cfin_place w → w (ctxp.det_idele n g w) = 1
+    intro w fw
+    obtain ⟨p,pw⟩ := fw
+    unfold ctxp.det_idele
+    exact cmat.is_val_gl_det_eq_one w (cpadic_place.ultrametric p w pw) n (g w) (hc w ⟨p,pw⟩)
+  have prin : ∀ w : ℂ → ℝ, cfin_place w → (C w ∨ C (cplace_conj w)) → nfres.cong w (ctxp.det_idele n g w) complex.one
+    intro w fw hw
+    unfold ctxp.det_idele
+    exact hC w fw hw
+  unfold ctxp.xs
+  exact ctxp.eval_compact d N r F J phi e C nu psi char (ctxp.det_idele n g) valid unit prin
+
+#axioms ctxp.xs_compact
+
+-- X y = χ_fin(det ι y) is multiplicative on Gc.
++ ctxp.X_mul (d N r n : ℕ) (F : ctp.field_ok d N) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 (cm_field d N) r J phi e C nu psi)
+    (Gc : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hG : cspa.grp Gc one mul inv) (ι : α → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hιok : ∀ y : α, Gc y → cwct.ok d N n (ι y))
+    (hιmul : ∀ y y2 : α, Gc y → Gc y2 → ∀ w2 : ℂ → ℝ, cmat.eq_on n (ι (mul y y2) w2) (cmat.mul n (ι y w2) (ι y2 w2))) :
+    ∀ a b : α, Gc a → Gc b → ctxp.xs d N C nu n (ι (mul a b)) = complex.mul (ctxp.xs d N C nu n (ι a)) (ctxp.xs d N C nu n (ι b))
+  intro a b ga gb
+  have gab := hG.mul_in a b ga gb
+  have h : ∀ w : ℂ → ℝ, cfin_place w → ctxp.det_idele n (ι (mul a b)) w = complex.mul (ctxp.det_idele n (ι a) w) (ctxp.det_idele n (ι b) w)
+    intro w fw
+    unfold ctxp.det_idele
+    rw [← cmat.det_mul]
+    exact cmat.det_congr n (ι (mul a b) w) (cmat.mul n (ι a w) (ι b w)) (hιmul a b ga gb w)
+  have v1 := ctxp.det_norm_one d N n F (ι a) (hιok a ga)
+  have v2 := ctxp.det_norm_one d N n F (ι b) (hιok b gb)
+  have v3 := ctxp.det_norm_one d N n F (ι (mul a b)) (hιok (mul a b) gab)
+  have key := ctxp.eval_mul d N r F J phi e C nu psi char (ctxp.det_idele n (ι a)) (ctxp.det_idele n (ι b)) (ctxp.det_idele n (ι (mul a b))) v1 v2 v3 h
+  unfold ctxp.xs
+  exact key
+
+#axioms ctxp.X_mul
+
+-- X is trivial on the level Kl.
++ ctxp.X_level (d N r n : ℕ) (F : ctp.field_ok d N) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 (cm_field d N) r J phi e C nu psi)
+    (Gc Kl : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hKl : cspa.sub Gc Kl one mul inv) (ι : α → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hιok : ∀ y : α, Gc y → cwct.ok d N n (ι y))
+    (hKc : ∀ u : α, Kl u → ∀ w2 : ℂ → ℝ, cfin_place w2 → cmat.is_val_gl w2 n (ι u w2))
+    (hKC : ∀ u : α, Kl u → ∀ w2 : ℂ → ℝ, cfin_place w2 → (C w2 ∨ C (cplace_conj w2)) → nfres.cong w2 (cmat.det n (ι u w2)) complex.one) :
+    ∀ u : α, Kl u → ctxp.xs d N C nu n (ι u) = complex.one
+  intro u hu
+  have ok := hιok u (hKl.le u hu)
+  exact ctxp.xs_compact d N r n F J phi e C nu psi char (ι u) ok (hKc u hu) (hKC u hu)
+
+#axioms ctxp.X_level
+
+-- HEADLINE `ctxp.char_ok` (GOAL 3).  For χ a U(1) Hecke character of weight ctxp.wt N e* (infinity type e* on the embeddings
+-- ctp.emb τ, `ctxp.cm_type_agree`) and the group data of ctws.lift_ok (ι : α → points multiplicative on Gc, ι(δ y) = m_δ ι(y) for
+-- δ ∈ Γ rational unitary, Kl compact), X y := χ_fin(det ι(y)) is a twist character in the sense of ctws.char_ok:
+--   multiplicative on Gc;  X = 1 on Kl when det ι(u) ≡ 1 mod w at the places w where χ is ramified (C w or C w̄);
+--   X(δ) = ∏_τ det Φ_τ(m̄_δ)^(e*_τ) on Γ (χ_fin = χ_∞⁻¹ on U(1)(E));  X(x_b⁻¹) = ζ^b is the hypothesis hζ (discharged from the coset
+--   data in `ctxp.char_ok_split`).
++ ctxp.char_ok (d N n : ℕ) (F : ctp.field_ok d N) (we : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 (cm_field d N) N (zmod.is_unit N) (cm_gal_aut d N) (ctxp.wt N we) C nu psi)
+    (Gc Γ Kl : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hG : cspa.grp Gc one mul inv)
+    (hΓ : cspa.sub Gc Γ one mul inv) (hKl : cspa.sub Gc Kl one mul inv) (m : α → ℕ → ℕ → ℂ) (ι : α → (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (hιok : ∀ y : α, Gc y → cwct.ok d N n (ι y))
+    (hιmul : ∀ y y2 : α, Gc y → Gc y2 → ∀ w2 : ℂ → ℝ, cmat.eq_on n (ι (mul y y2) w2) (cmat.mul n (ι y w2) (ι y2 w2)))
+    (hm : ∀ δ : α, Γ δ → (∀ i < n, ∀ j < n, cm_field d N (m δ i j)) ∧ cmat.is_unitary n cmat.id (m δ))
+    (hιl : ∀ δ y : α, Γ δ → Gc y → ∀ w2 : ℂ → ℝ, cmat.eq_on n (ι (mul δ y) w2) (ckgp.lmul n (m δ) (ι y) w2))
+    (hKc : ∀ u : α, Kl u → ∀ w2 : ℂ → ℝ, cfin_place w2 → cmat.is_val_gl w2 n (ι u w2))
+    (hKC : ∀ u : α, Kl u → ∀ w2 : ℂ → ℝ, cfin_place w2 → (C w2 ∨ C (cplace_conj w2)) → nfres.cong w2 (cmat.det n (ι u w2)) complex.one)
+    (K : ℕ) (x : ℕ → α) (ζ : ℂ) (hζ : ∀ b < K, ctxp.xs d N C nu n (ι (inv (x b))) = cpow_nat ζ b) :
+    ctws.char_ok (euler_totient N) n we d N Gc Γ Kl mul inv m K x ζ (fun y => ctxp.xs d N C nu n (ι y))
+  have kl := ctxp.X_level d N N n F (zmod.is_unit N) (cm_gal_aut d N) (ctxp.wt N we) C nu psi char Gc Kl one mul inv hKl ι hιok hKc hKC
+  have mulc := ctxp.X_mul d N N n F (zmod.is_unit N) (cm_gal_aut d N) (ctxp.wt N we) C nu psi char Gc one mul inv hG ι hιok hιmul
+  have gam : ∀ δ : α, Γ δ → ctxp.xs d N C nu n (ι δ) = cwtq.dpow (euler_totient N) n we (ckgp.emb_fam d N (cmat.map complex.conj (m δ)))
+    intro δ hδ
+    have gδ := hΓ.le δ hδ
+    have g1 := hG.one_in
+    have e1 : mul δ one = δ := hG.mul_one δ gδ
+    have fe : ctxp.det_idele n (ι δ) = ctxp.det_idele n (ckgp.lmul n (m δ) (ι one))
+      funext w
+      have t := cmat.det_congr n (ι (mul δ one) w) (ckgp.lmul n (m δ) (ι one) w) (hιl δ one hδ g1 w)
+      rw [e1] at t
+      unfold ctxp.det_idele
+      exact t
+    have hmδ := hm δ hδ
+    have lm := ctxp.xs_aut d N n F we C nu psi char (m δ) hmδ.1 hmδ.2 (ι one) (hιok one g1)
+    have k1 := kl one hKl.one_in
+    have xe : ctxp.xs d N C nu n (ι δ) = ctxp.xs d N C nu n (ckgp.lmul n (m δ) (ι one))
+      unfold ctxp.xs
+      rw [fe]
+    rw [xe, lm, k1, complex.mul_one]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro a b ga gb
+    exact mulc a b ga gb
+  · intro u hu
+    exact kl u hu
+  · intro δ hδ
+    exact gam δ hδ
+  · intro b hb
+    exact hζ b hb
+
+#axioms ctxp.char_ok
+
+-- ====================================================================================
+-- SECTION 7: THE COSET SCALAR ζ (GOAL 4): X(x_b⁻¹) = ζ^b WITH ζ = ν_w(ϖ)
+-- ====================================================================================
+
+-- The extended local component at 1.
++ ctxp.local_one (E : ℂ → Prop) (field : csubfield E) (r p : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop)
+    (nu psi : (ℂ → ℝ) → ℂ → ℂ) (char : checke_u1 E r J phi e C nu psi) (w : ℂ → ℝ) (pw : cpadic_place p w) :
+    cu1_local.eval E nu w complex.one = complex.one
+  have e1 : cu1 E complex.one := cu1.one E field
+  rw [cu1_local.eval.of_lift E field r p J phi e C nu psi char w pw complex.one complex.one e1 (cu1_local.near.refl p w pw complex.one complex.one_ne_zero)]
+  exact checke_u1.nu_one E field r J phi e C nu psi char w ⟨p,pw⟩
+
+-- A product with at most one factor ≠ 1 (at the unique index with P).
++ ctxp.cprod_single (M : ℕ) (f : ℕ → ℂ) (P : ℕ → Prop) (c : ℂ) (h1 : ∀ j < M, ¬ P j → f j = complex.one) (h2 : ∀ j < M, P j → f j = c)
+    (huniq : ∀ i < M, ∀ j < M, P i → P j → i = j) (hex : ∃ j < M, P j) : cprod_c M f = c
+  have hrec : ∀ k : ℕ, k ≤ M → (cprod_c k f = c ∧ ∃ j < k, P j) ∨ (cprod_c k f = complex.one ∧ ∀ j < k, ¬ P j)
+    intro k
+    induction k with hk0 k ih hk
+    · right
+      refine ⟨cprod_c.zero_eq f, ?_⟩
+      intro j hj
+      omega
+    · rw [succ_eq_add_one.nat] at hk ⊢
+      have prev := ih (by omega)
+      rw [cprod_c.succ_eq]
+      by_cases pk : P k
+      · left
+        have none : ∀ j < k, ¬ P j
+          intro j hj pj
+          have eq := huniq j (by omega) k (by omega) pj pk
+          omega
+        cases prev with l r
+        · exfalso
+          obtain ⟨j,hj,pj⟩ := l.2
+          exact none j hj pj
+        · rw [r.1, h2 k (by omega) pk, complex.one_mul]
+          refine ⟨by rfl, ?_⟩
+          exact ⟨k, by omega, pk⟩
+      · rw [h1 k (by omega) pk, complex.mul_one]
+        cases prev with l r
+        · left
+          obtain ⟨j,hj,pj⟩ := l.2
+          exact ⟨l.1, ⟨j, by omega, pj⟩⟩
+        · right
+          refine ⟨r.1, ?_⟩
+          intro j hj
+          by_cases jk : j = k
+          · rw [jk]
+            exact pk
+          · exact r.2 j (by omega)
+  have fin := hrec M (by omega)
+  cases fin with l r
+  · exact l.1
+  · exfalso
+    obtain ⟨j,hj,pj⟩ := hex
+    exact r.2 j hj pj
+
+#axioms ctxp.cprod_single
+
+-- χ_fin of a norm-one idele that is 1 at every finite place not related to w is the extended local component at w.
++ ctxp.eval_single (d N r : ℕ) (F : ctp.field_ok d N) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (e : ℕ → ℤ) (C : (ℂ → ℝ) → Prop) (nu psi : (ℂ → ℝ) → ℂ → ℂ)
+    (char : checke_u1 (cm_field d N) r J phi e C nu psi) (u : (ℂ → ℝ) → ℂ) (valid : cm_finite_norm_one (cm_field d N) u)
+    (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (off : ∀ v : ℂ → ℝ, cfin_place v → ¬ cplace_rel (cm_field d N) v w → u v = complex.one) :
+    cu1_finite.eval (cm_field d N) C nu u = cu1_local.eval (cm_field d N) nu w (u w)
+  have field := cm_field.subfield d N F.prime F.d4 F.N1_pos F.not_dvd
+  have nf := cm_field.cnf d N F.prime F.d4 F.N1_pos F.not_dvd
+  have closed : ∀ z : ℂ, cm_field d N z → cm_field d N (complex.conj z)
+    intro z hz
+    exact cm_field.conj_closed d N F.prime F.d4 F.N1_pos F.not_dvd z hz
+  have ex := cu1_finite.cover.exists d N r F J phi e C nu psi u
+  obtain ⟨L,cover⟩ := ex char valid
+  have value := cu1_finite.eval.on_cover d N r F J phi e C nu psi u L
+  have v2 := value char valid cover
+  rw [v2]
+  have f1 : ∀ j < L.1, ¬ cplace_rel (cm_field d N) (L.2 j) w → cu1_local.eval (cm_field d N) nu (L.2 j) (u (L.2 j)) = complex.one
+    intro j jj nr
+    obtain ⟨q,qw⟩ := cover.1.1 j jj
+    rw [off (L.2 j) ⟨q,qw⟩ nr]
+    exact ctxp.local_one (cm_field d N) field r q J phi e C nu psi char (L.2 j) qw
+  have f2 : ∀ j < L.1, cplace_rel (cm_field d N) (L.2 j) w → cu1_local.eval (cm_field d N) nu (L.2 j) (u (L.2 j)) = cu1_local.eval (cm_field d N) nu w (u w)
+    intro j jj rel
+    exact cu1_local.eval.same (cm_field d N) (2*euler_totient N) r nf closed J phi e C nu psi char u valid (L.2 j) w (cover.1.1 j jj) ⟨p,pw⟩ rel
+  have uniq : ∀ i < L.1, ∀ j < L.1, cplace_rel (cm_field d N) (L.2 i) w → cplace_rel (cm_field d N) (L.2 j) w → i = j
+    intro i ii j jj ri rj
+    by_contra ne
+    have rij := hexist.rel.trans (cm_field d N) closed (L.2 i) w (L.2 j) ri (hexist.rel.symm (cm_field d N) closed (L.2 j) w rj)
+    exact cover.1.2 i ii j jj ne rij
+  by_cases anyrel : ∃ j < L.1, cplace_rel (cm_field d N) (L.2 j) w
+  · exact ctxp.cprod_single L.1 (fun j => cu1_local.eval (cm_field d N) nu (L.2 j) (u (L.2 j))) (fun j => cplace_rel (cm_field d N) (L.2 j) w) (cu1_local.eval (cm_field d N) nu w (u w)) f1 f2 uniq anyrel
+  · have offw : ¬ C w
+      intro cw
+      obtain ⟨j,jj,rel⟩ := cover.2 w ⟨p,pw⟩ (by left; exact cw)
+      exact anyrel ⟨j,jj,hexist.rel.symm (cm_field d N) closed w (L.2 j) rel⟩
+    have offc : ¬ C (cplace_conj w)
+      intro cw
+      obtain ⟨j,jj,rel⟩ := cover.2 (cplace_conj w) (cplace_conj.fin w ⟨p,pw⟩) (by left; exact cw)
+      have r2 := hexist.rel.trans (cm_field d N) closed w (cplace_conj w) (L.2 j) (hpr.rel_conj (cm_field d N) w) rel
+      exact anyrel ⟨j,jj,hexist.rel.symm (cm_field d N) closed w (L.2 j) r2⟩
+    have unit : w (u w) = 1
+      by_contra nu1
+      obtain ⟨j,jj,rel⟩ := cover.2 w ⟨p,pw⟩ (by right; exact nu1)
+      exact anyrel ⟨j,jj,hexist.rel.symm (cm_field d N) closed w (L.2 j) rel⟩
+    rw [cu1_local.eval.unram_unit (cm_field d N) (2*euler_totient N) r p nf closed J phi e C nu psi char u valid w pw offw offc unit]
+    apply cprod_c.ones
+    intro j jj
+    have nr : ¬ cplace_rel (cm_field d N) (L.2 j) w
+      intro rel
+      exact anyrel ⟨j,jj,rel⟩
+    exact f1 j jj nr
+
+#axioms ctxp.eval_single

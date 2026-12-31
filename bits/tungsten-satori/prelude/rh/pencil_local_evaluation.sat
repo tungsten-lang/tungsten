@@ -1,0 +1,58 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Evaluate sections using only the gradients on the given marks.
+import rh.pencil_local_order
+import rh.parabolic_added_chart
+
++ nz.evaluate (C : SectionChart α σ) (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
+    (j : bz.base C P.U) (V : δ → α)
+    (n : ℕ) (s : ℕ → ℕ) (v : nz.metric P s V) (small : n≤4) (a : pl.apart n s) (b : bz.scales C P V n s)
+    (X : ℕ → α) (g : δ) (q : bz.grad P n s X g) (l : bz.weights C.U n X)
+    (c : ℝ) (p : 0<c) (tab : bz.table C P V n s c)
+    (r : ℕ → ℝ) (d : ℕ) (x : ℕ → σ) (t : bz.polynomial C n X r c d x) :
+    C.H (V g) ((∑ i<n, r i)-(d:ℝ)/c) (zx.jet C.J 3 x d 0)
+  obtain ⟨R,Y,w,f,o,k⟩ := bz.collect C P.U j n X l r c p d x t
+  obtain ⟨z,s0⟩ := h.2.2 n s Y a
+  have z1 := (tab Y w z s0).2 _ f
+  have e : c*((n:ℝ)*((R:ℝ)/c)-(d:ℝ)/c)=bz.top n (fun _ => R)-(d:ℝ)
+    unfold bz.top;rw [sum_const.real]
+    linear_combination (n:ℝ)*(bz.rescale c (R:ℝ) p) - (bz.rescale c (d:ℝ) p)
+  have u : C.H (V z) ((n:ℝ)*((R:ℝ)/c)-(d:ℝ)/c) (zx.jet C.J 3 x d 0)
+    have y := z1 ((n:ℝ)*((R:ℝ)/c)-(d:ℝ)/c) (zx.jet C.J 3 x d 0)
+    apply y.mpr;right
+    exact ⟨d,by linarith,j.2.2.2.2.2.2.2.2 d _ x k⟩
+  have recv := nz.order C P m h j V n s v small a b Y X z g s0 q (by intro i hi;exact (w i hi).1) l (fun i => (R:ℝ)/c-r i) o _ _ u
+  have eq : (n:ℝ)*((R:ℝ)/c)-(d:ℝ)/c-(∑ i<n, (R:ℝ)/c-r i)=(∑ i<n, r i)-(d:ℝ)/c
+    rw [sum_sub.real,sum_const.real];ring
+  rw [eq] at recv;exact recv
+
++ nz.observe (C : SectionChart α σ) (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
+    (j : bz.base C P.U) (V : δ → α)
+    (s : ℕ → ℕ) (v : nz.metric P s V) (a : pl.apart 3 s) (b : bz.scales C P V 3 s)
+    (X : ℕ → α) (g : δ) (q : bz.grad P 3 s X g) (l : bz.weights C.U 3 X)
+    (c : ℝ) (p : 0<c) (tab : bz.table C P V 3 s c) (z : α) :
+    zx.observe C.J (bz.rows C X (V g) z c)
+  intro r d x f
+  have b1 := bz.polys C X (V g) z c p r d x f
+  have t := nz.evaluate C P m h j V 3 s v (by omega) a b X g q l c p tab _ d x b1
+  rw [bz.level r c p d] at t
+  unfold bz.rows;simp;exact t
+
++ nz.four (C : SectionChart α σ) (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
+    (j : bz.base C P.U) (V : δ → α)
+    (D : (σ → Prop) → ℝ) (f : az.space P.U C.a C.H D (C.B^2))
+    (s : ℕ → ℕ) (v : nz.metric P s V) (a : pl.apart 4 s) (b : bz.scales C P V 4 s)
+    (X : ℕ → α) (y : α) (w : δ) (q : bz.grad P 4 s (bz.extra X (yx.third P y)) w)
+    (l : bz.weights C.U 3 X) (l1 : C.U (yx.third P y))
+    (c : ℝ) (p : 0<c) (tab : bz.table C P V 4 s c) :
+    zx.four C.J (bz.rows C X y (V w) c)
+  intro r t d x u k
+  have g := bz.four_poly C P.U D f X y (V w) c p r t d x u k
+  have all : bz.weights C.U 4 (bz.extra X (yx.third P y))
+    intro i hi;unfold bz.extra
+    by_cases j0 : i<3
+    · rw [if_pos j0];exact l i j0
+    rw [if_neg j0];exact l1
+  unfold yx.third at q;unfold yx.third at all
+  have z := nz.evaluate C P m h j V 4 s v (by omega) a b (bz.extra X (P.U.scale (1/3) y)) w q all c p tab (bz.extra (fun i => r i/c) (t/c)) d x g
+  rw [bz.four_level r t c p d] at z
+  unfold bz.rows;simp;exact z

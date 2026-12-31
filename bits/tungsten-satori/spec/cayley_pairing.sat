@@ -1,4 +1,4 @@
-import modular.cayley_pairing
+import cm.cayley_pairing
 
 #axioms cuwa.gram.compose
 #axioms cuwa.gram.change

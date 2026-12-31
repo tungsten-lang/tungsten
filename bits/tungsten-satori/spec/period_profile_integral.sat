@@ -1,4 +1,4 @@
-import modular.period_profile_integral
+import rh.period_profile_integral
 
 #axioms fm.integrate
 #axioms fm.resize

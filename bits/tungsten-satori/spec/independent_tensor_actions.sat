@@ -1,4 +1,4 @@
-import modular.independent_tensor_actions
+import frames.independent_tensor_actions
 
 #axioms cmat.tensor_family.prefix_eq
 #axioms cmat.kronecker.agree

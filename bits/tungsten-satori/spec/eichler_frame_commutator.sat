@@ -1,4 +1,4 @@
-import modular.eichler_frame_commutator
+import frames.eichler_frame_commutator
 
 #axioms cuwa.eichler.head.action
 #axioms cuwa.eichler.head.motion

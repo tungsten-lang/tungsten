@@ -1,0 +1,59 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Choose the rounded weights and bound the change in the
+-- gradient directly by the mixed contact inequality.
+import rh.parabolic_offset_rounding
+import rh.parabolic_gradient_norm
+
++ bz.single (K : ResidueCone α) (h : tx.space K) (H : α → ℝ → σ → Prop)
+    (a : α) (B : ℝ) (S : ℝ → α → α) (s : az.translate K H a B S)
+    (U : α → Prop) (m : az.build K H U) (c e : ℝ) (p : 0<c) (q : 0<e) (b : 1≤c*e) (z : α) (l : U z) :
+    ∃ y, az.grid H U c y ∧ (∀ t v, H y t v ↔ H z (az.cut c t) v) ∧ K.dist z y≤e*B
+  have f := az.rounding c e p b
+  obtain ⟨y,t,r⟩ := m.2 z l _ _ f
+  have j := s.2.1
+  have k := s.2.2.1
+  have lo : az.le H z (S e y)
+    intro u v a1
+    have a2 := j z u (az.cut c (u-e)) v (by linarith [(f.2.2 (u-e)).2]) a1
+    exact (k e y u v).mpr ((r (u-e) v).mpr a2)
+  have hi : az.le H y (S e z)
+    intro u v a1
+    have a2 := (r u v).mp a1
+    exact (k e z u v).mpr (j z _ _ v (by linarith [(f.2.2 u).1]) a2)
+  have w := az.shift K h H a B S s z y e (by linarith) lo hi
+  refine ⟨y,⟨t,?_⟩,r,w⟩
+  · intro u v;have o := r (az.cut c u) v
+    rw [az.idem c u p] at o
+    exact ⟨fun z1 => (r u v).mpr (o.mp z1),fun z1 => o.mpr ((r u v).mp z1)⟩
+
++ bz.stable (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m)
+    (n : ℕ) (s : ℕ → ℕ) (X Y : ℕ → α) (g w : δ)
+    (a : bz.grad P n s X g) (b : bz.grad P n s Y w) :
+    P.B.dist g w≤(∑ i<n, P.U.dist (X i) (Y i))
+  apply zx.gradient P m h _ _ g w _ _ a b
+  · apply sum_nonneg.real;intro i hi;exact h.1.2.2 _ _
+  have l : (∑ i<n, P.X.contact (s i) (X i) g-P.X.contact (s i) (Y i) g-
+      (P.X.contact (s i) (X i) w-P.X.contact (s i) (Y i) w))≤
+      (∑ i<n, P.U.dist (X i) (Y i)*P.B.dist g w)
+    apply sum_le.real;intro i hi;exact h.2.2.2.1 (s i) (X i) (Y i) g w
+  rw [sum_mul_const.real,sum_sub.real,sum_sub.real,sum_sub.real] at l
+  have u : hn.objective P.X n s X g-hn.objective P.X n s Y g-
+      (hn.objective P.X n s X w-hn.objective P.X n s Y w)≤(∑ i<n, P.U.dist (X i) (Y i))*P.B.dist g w
+    unfold hn.objective;linarith
+  exact u
+
++ bz.approx (C : SectionChart α σ) (P : UnitPencil α δ) (m : ℕ) (h : yx.base P m)
+    (j : bz.base C P.U) (V : δ → α) (v : az.fibre P V)
+    (n : ℕ) (s : ℕ → ℕ) (a : pl.apart n s)
+    (X : ℕ → α) (g : δ) (r : bz.grad P n s X g) (l : bz.weights C.U n X)
+    (c e : ℝ) (p : 0<c) (q : 0<e) (b : 1≤c*e) :
+    ∃ Z k, bz.rounded C n X Z c ∧ bz.grad P n s Z k ∧
+      P.U.dist (V g) (V k)≤(n:ℝ)*(e*C.B)
+  have f := bz.single P.U h.1.1 C.H C.a C.B C.S j.1 C.U j.2.1 c e p q b
+  obtain ⟨Z,z⟩ := tx.select n (fun i y => az.grid C.H C.U c y ∧ (∀ t v, C.H y t v ↔ C.H (X i) (az.cut c t) v) ∧ P.U.dist (X i) y≤e*C.B) (X 0) (by intro i hi;exact f (X i) (l i hi))
+  obtain ⟨k,o⟩ := h.2.2.1 n s Z a
+  have bound := sum_below.le_const.real (fun i => P.U.dist (X i) (Z i)) (e*C.B) n (by intro i hi;exact (z i hi).2.2)
+  refine ⟨Z,k,⟨?_,?_⟩,o,?_⟩
+  · intro i hi;exact (z i hi).1
+  · intro i hi;exact (z i hi).2.1
+  linarith [v.2 g k,bz.stable P m h.1 n s X Z g k r o]

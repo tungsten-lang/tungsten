@@ -1,0 +1,67 @@
+-- If the local sum is zero and an orbit partition has total one,
+-- only finitely many transport comparisons remain on bounded support.
+import frames.finite_chart_transport
+import frames.unfolded_cell_samples
+import frames.finite_orbit_cancellation
+
++ amp.weighted_orbit.zero (U : α → Prop) (pull : α → β → β) (C : β → Prop)
+    (w F : β → ℂ) (wc : ∀ y, w y≠complex.zero → C y) (fc : ∀ y, F y≠complex.zero → C y)
+    (k : ℕ) (L : ℕ → α) (mem : cfam_list U k L)
+    (hit : ∀ a, U a → (∃ y, C y ∧ C (pull a y)) → cfs.mem k L a)
+    (y : β) (sum : cfam_sum U (fun a => F (pull a y)) complex.zero) :
+    csum k (fun i => complex.mul (w y) (F (pull (L i) y)))=complex.zero
+  rw [csum.scale_left]
+  by_cases b : w y=complex.zero
+  · rw [b,complex.zero_mul]
+  have s := cfam_sum.of_list_support U (fun a => F (pull a y)) k L mem
+    (by intro a ha live; exact hit a ha ⟨y,wc y b,fc _ live⟩)
+  rw [cfam_sum.unique _ _ _ _ s sum,complex.mul_zero]
+
++ amp.weighted_orbit.recover (U : α → Prop) (pull : α → β → β) (C : β → Prop)
+    (w F : β → ℂ) (wc : ∀ y, w y≠complex.zero → C y) (fc : ∀ y, F y≠complex.zero → C y)
+    (k : ℕ) (L : ℕ → α) (mem : cfam_list U k L)
+    (hit : ∀ a, U a → (∃ y, C y ∧ C (pull a y)) → cfs.mem k L a)
+    (y : β) (part : F y≠complex.zero → cfam_sum U (fun a => w (pull a y)) complex.one) :
+    csum k (fun i => complex.mul (w (pull (L i) y)) (F y))=F y
+  rw [csum.scale_right]
+  by_cases b : F y=complex.zero
+  · rw [b,complex.mul_zero]
+  have s := cfam_sum.of_list_support U (fun a => w (pull a y)) k L mem
+    (by intro a ha live; exact hit a ha ⟨y,fc y b,wc _ live⟩)
+  rw [cfam_sum.unique _ _ _ _ s (part b),complex.one_mul]
+
++ AmpRule.sum.zero_transport (S : ℕ → AmpRule β) (A : β → Prop) (pos : ∀ t, (S t).positive A)
+    (F : β → ℂ) (k : ℕ) (f g : ℕ → β → ℂ)
+    (left : ∀ y, A y → csum k (fun i => f i y)=complex.zero)
+    (right : ∀ y, A y → csum k (fun i => g i y)=F y)
+    (along : ∀ i<k, ctends_to (fun t => complex.sub ((S t).sum (f i)) ((S t).sum (g i))) complex.zero) :
+    ltest.mean (fun t => (S t).sum F)=complex.zero
+  have q := ctends_to.csum_difference k (fun t i => (S t).sum (f i)) (fun t i => (S t).sum (g i)) along
+  have a : (fun t => csum k (fun i => (S t).sum (f i)))=(fun _ => complex.zero)
+    funext t
+    have e := AmpRule.sum.split_list (S t) A (pos t) (fun _ => complex.zero) k f (by intro y hy; exact (left y hy).symm)
+    rw [←e]; unfold AmpRule.sum; apply csum.zero_of_all_zero
+    intro i hi; rw [complex.mul_zero]
+  have b : (fun t => csum k (fun i => (S t).sum (g i)))=(fun t => (S t).sum F)
+    funext t; symm; exact AmpRule.sum.split_list (S t) A (pos t) F k g (by intro y hy; exact (right y hy).symm)
+  have e := ltest.mean.agree (fun t => csum k (fun i => (S t).sum (f i))) (fun t => csum k (fun i => (S t).sum (g i))) q
+  rw [a,b] at e; rw [←e]
+  exact ltest.mean.spec.1.1 _ _ (ctends_to.const complex.zero)
+
++ amp.weighted_orbit.mean (S : ℕ → AmpRule β) (A : β → Prop) (pos : ∀ t, (S t).positive A)
+    (U : α → Prop) (pull : α → β → β) (inv : α → α) (C : β → Prop)
+    (w F : β → ℂ) (wc : ∀ y, w y≠complex.zero → C y) (fc : ∀ y, F y≠complex.zero → C y)
+    (k : ℕ) (L : ℕ → α) (mem : cfam_list U k L) (rev : cfam_list U k (fun i => inv (L i)))
+    (hit : ∀ a, U a → (∃ y, C y ∧ C (pull a y)) → cfs.mem k L a)
+    (back : ∀ a, U a → (∃ y, C y ∧ C (pull a y)) → cfs.mem k (fun i => inv (L i)) a)
+    (zero : ∀ y, A y → cfam_sum U (fun a => F (pull a y)) complex.zero)
+    (part : ∀ y, A y → F y≠complex.zero → cfam_sum U (fun a => w (pull a y)) complex.one)
+    (along : ∀ i<k, ctends_to (fun t => complex.sub
+      ((S t).sum (fun y => complex.mul (w y) (F (pull (L i) y))))
+      ((S t).sum (fun y => complex.mul (w (pull (inv (L i)) y)) (F y)))) complex.zero) :
+    ltest.mean (fun t => (S t).sum F)=complex.zero
+  have z : ∀ y, A y → csum k (fun i => complex.mul (w y) (F (pull (L i) y)))=complex.zero
+    intro y hy; exact amp.weighted_orbit.zero U pull C w F wc fc k L mem hit y (zero y hy)
+  have r : ∀ y, A y → csum k (fun i => complex.mul (w (pull (inv (L i)) y)) (F y))=F y
+    intro y hy; exact amp.weighted_orbit.recover U pull C w F wc fc k (fun i => inv (L i)) rev back y (part y hy)
+  exact AmpRule.sum.zero_transport S A pos F k (fun i y => complex.mul (w y) (F (pull (L i) y))) (fun i y => complex.mul (w (pull (inv (L i)) y)) (F y)) z r along

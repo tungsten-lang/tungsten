@@ -1,0 +1,40 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The coefficient at order i has weight i plus its
+-- fibre weight. H uses the units of the integer grid.
+import rh.affine_order_spaces
+import arith
+
+-> ez.linear (A : AffineLine σ) (H : ℝ → σ → Prop) : Prop :=
+  (∀ t, H t A.J.zero) ∧ (∀ t u v, t≤u → H u v → H t v) ∧
+  (∀ t x y, H t x → (H t (A.J.add x y) ↔ H t y)) ∧
+  ∀ r s, r≠s → ∀ t v, H t (ez.delta A r s v) ↔ H t v
+
+-> ez.range (A : AffineLine σ) (H : ℝ → σ → Prop) (R : ℕ) : Prop :=
+  ∀ t v, (t≤ -(R:ℝ) → H t v) ∧ ((R:ℝ)<t → H t v → v=A.J.zero)
+
+-> ez.step (A : AffineLine σ) (s : ℕ) (H : ℝ → σ → Prop) (R j k : ℕ) (x : ℕ → σ) : Prop :=
+  ez.poly A k x ∧ ∀ i<k, H ((j:ℝ)-(R:ℝ)-(i:ℝ)) (ez.jet A s k x i)
+
++ ez.anti (A : AffineLine σ) (s : ℕ) (H : ℝ → σ → Prop) (b : ez.linear A H)
+    (R i j k : ℕ) (l : i≤j) (x : ℕ → σ) (q : ez.step A s H R j k x) : ez.step A s H R i k x
+  refine ⟨q.1,?_⟩;intro t v
+  exact b.2.1 _ _ _ (by linarith [(cast_le.real i j).mpr l]) (q.2 t v)
+
++ ez.lower (A : AffineLine σ) (s : ℕ) (H : ℝ → σ → Prop) (b : ez.linear A H)
+    (R : ℕ) (a : ez.range A H R) (j k : ℕ) (x : ℕ → σ)
+    (u : ez.ord A s j k x) : ez.step A s H R j k x
+  refine ⟨u.1,?_⟩;intro t v
+  by_cases l : t<j
+  · rw [u.2 t l];exact b.1 _
+  exact (a ((j:ℝ)-(R:ℝ)-(t:ℝ)) (ez.jet A s k x t)).1 (by linarith [(cast_le.real j t).mpr (by omega)])
+
++ ez.upper (A : AffineLine σ) (s : ℕ) (H : ℝ → σ → Prop)
+    (R : ℕ) (a : ez.range A H R) (j k : ℕ) (x : ℕ → σ)
+    (u : ez.step A s H R (2*R+j) k x) : ez.ord A s j k x
+  refine ⟨u.1,?_⟩;intro t v
+  by_cases l : t<k
+  · have w := u.2 t l
+    have two : ((2:ℕ):ℝ)=2 := by norm_num
+    rw [cast_add.real,cast_mul.real,two] at w
+    exact (a (2*(R:ℝ)+(j:ℝ)-(R:ℝ)-(t:ℝ)) (ez.jet A s k x t)).2 (by linarith [(cast_lt.real t j).mpr v]) w
+  exact ez.end A s k x t (by omega)

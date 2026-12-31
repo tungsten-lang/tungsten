@@ -1,4 +1,4 @@
-import modular.gaussian_period_coordinates
+import rh.gaussian_period_coordinates
 
 #axioms pw.same_mod
 #axioms pw.box_cap

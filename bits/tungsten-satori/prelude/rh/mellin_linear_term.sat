@@ -1,0 +1,43 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The linear main term and its simple pole. The improper integral is
+-- computed on exactly the same sequence of truncations as the prime sum.
+import rh.analytic_removable_quotient
+import rh.prime_remainder_bounds
+
++ landau.tail (s : ℂ) (hs : 1<complex.re s) :
+    ctends_to (fun n : ℕ => cpow_real (1+(n:ℝ)) (complex.sub complex.one s)) complex.zero
+  have v := rpow.nat_neg_tends_to_zero (complex.re s-1) (by linarith)
+  intro ε p;obtain ⟨N,b⟩ := v ε p;refine ⟨N,?_⟩;intro n hn
+  have e : ∀ z : ℂ, complex.sub z complex.zero=z := by intro z;ring
+  have m : complex.re (complex.sub complex.one s)= -(complex.re s-1) := by simp;ring
+  have n1 : 1+(n:ℝ)=((n+1:ℕ):ℝ) := by rw [cast_add.real,cast_one.real];ring
+  rw [e,cpow_real.abs_eq,m,n1]
+  linarith [b n hn,le_abs_self.real (rpow ((n+1:ℕ):ℝ) (-(complex.re s-1))-0)]
+
++ landau.linear (m : ℝ) (s : ℂ) (hs : 1<complex.re s) :
+    ctends_to (fun n : ℕ => cint (landau.density (fun x => m*x) s) 1 (1+(n:ℝ)))
+      (complex.mul (complex.inv (complex.sub s complex.one)) (complex.of_real m))
+  have ne : s≠complex.one := by intro q;rw [q] at hs;simp at hs
+  have k := landau.difference _ _ ne
+  have j := landau.difference complex.one s (by intro e;exact ne e.symm)
+  have a := ctends_to.sub _ _ _ _ (landau.tail s hs) (ctends_to.const complex.one)
+  have b := ctends_to.const_mul (complex.inv (complex.sub complex.one s)) _ _ a
+  have c := ctends_to.const_mul (complex.of_real m) _ _ b
+  have e : complex.mul (complex.inv (complex.sub complex.one s)) (complex.sub complex.zero complex.one)=complex.inv (complex.sub s complex.one)
+    have v : complex.mul (complex.sub complex.one s) (complex.inv (complex.sub s complex.one))=complex.sub complex.zero complex.one
+      have r : complex.sub complex.one s=complex.neg (complex.sub s complex.one) := by ring
+      have n : ∀ a b, complex.mul (complex.neg a) b=complex.neg (complex.mul a b) := by intro a b;ring
+      rw [r,n,complex.mul_inv_cancel _ k];ring
+    rw [←v,←complex.mul_assoc,complex.inv_mul_cancel _ j,complex.one_mul]
+  rw [e] at c
+  have d : (fun n : ℕ => cint (landau.density (fun x => m*x) s) 1 (1+(n:ℝ)))=
+      (fun n : ℕ => complex.mul (complex.of_real m) (complex.mul (complex.inv (complex.sub complex.one s)) (complex.sub (cpow_real (1+(n:ℝ)) (complex.sub complex.one s)) complex.one)))
+    funext n
+    have t := zeta.complex_power_integral s 1 (1+(n:ℝ)) (by linarith) (by linarith [cast_nonneg.real n]) ne
+    rw [mellin.unit_base] at t
+    apply cint.eq_of_has_integral
+    apply c_has_integral.congr _ _ _ _ _ (c_has_integral.scale_complex _ _ _ (complex.of_real m) _ t)
+    intro x h _
+    have r : complex.neg s=complex.add complex.one (complex.neg (complex.add s complex.one)) := by ring
+    unfold landau.density;rw [r,cpow_real.add_exp,mellin.unit_power x (by linarith)];ring
+  rw [d,complex.mul_comm (complex.inv (complex.sub s complex.one))];exact c

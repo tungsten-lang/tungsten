@@ -1,4 +1,4 @@
-import modular.hasse_degree_padding
+import rh.hasse_degree_padding
 
 #axioms bz.prefix
 #axioms bz.last

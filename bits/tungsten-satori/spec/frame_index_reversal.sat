@@ -1,4 +1,4 @@
-import modular.frame_index_reversal
+import frames.frame_index_reversal
 
 #axioms cmat.reverse_relation
 #axioms cuwa.rows_index.congr

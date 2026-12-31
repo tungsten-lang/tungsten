@@ -1,4 +1,4 @@
-import modular.open_minor_variation
+import frames.open_minor_variation
 
 #axioms cmat.entry_gap.minor_square
 #axioms cuwa.frame_disc.half

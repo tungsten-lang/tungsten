@@ -1,4 +1,4 @@
-import modular.contractive_metric_basis
+import frames.contractive_metric_basis
 
 #axioms cmat.pull_metric.pairing
 #axioms cmat.metric_basis.cancel

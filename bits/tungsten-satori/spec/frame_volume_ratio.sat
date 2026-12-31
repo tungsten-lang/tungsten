@@ -1,4 +1,4 @@
-import modular.frame_volume_ratio
+import frames.frame_volume_ratio
 
 #axioms cuwa.frame_rows.pull
 #axioms cuwa.frame_volume.multiply

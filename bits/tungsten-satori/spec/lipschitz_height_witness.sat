@@ -1,4 +1,4 @@
-import modular.lipschitz_height_witness
+import rh.lipschitz_height_witness
 
 #axioms height.move
 #axioms height.join

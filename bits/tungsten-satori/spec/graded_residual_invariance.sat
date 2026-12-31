@@ -1,4 +1,4 @@
-import modular.graded_residual_invariance
+import frames.graded_residual_invariance
 
 #axioms cuwa.flag_span.residual
 #axioms cuwa.fixes_frame.residual

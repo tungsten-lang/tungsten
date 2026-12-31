@@ -1,4 +1,4 @@
-import modular.scalar_period_filter
+import rh.scalar_period_filter
 
 #axioms wx.collect
 #axioms wx.periods

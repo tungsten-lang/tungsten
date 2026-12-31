@@ -1,3 +1,3 @@
-import modular.affine_negative_constant
+import rh.affine_negative_constant
 
 #axioms mz.below

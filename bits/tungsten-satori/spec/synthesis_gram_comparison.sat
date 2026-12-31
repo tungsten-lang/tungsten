@@ -1,4 +1,4 @@
-import modular.synthesis_gram_comparison
+import frames.synthesis_gram_comparison
 
 #axioms cmat.pairing.uniform_entries
 #axioms amp.flat_coeff.error

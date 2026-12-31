@@ -1,4 +1,4 @@
-import modular.amplitude_decomposition
+import frames.amplitude_decomposition
 
 #axioms cfam_sum.normalized.value
 #axioms cfam_sum.normalized.restrict

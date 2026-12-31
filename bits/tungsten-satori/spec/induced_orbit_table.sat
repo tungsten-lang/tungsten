@@ -1,4 +1,4 @@
-import modular.induced_orbit_table
+import frames.induced_orbit_table
 
 #axioms galg.support_size.pos
 #axioms galg.supported_action.cross

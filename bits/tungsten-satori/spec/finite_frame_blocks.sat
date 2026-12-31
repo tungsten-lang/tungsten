@@ -1,3 +1,3 @@
-import modular.finite_frame_blocks
+import frames.finite_frame_blocks
 
 #axioms fher.frame.change_blocks

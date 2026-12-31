@@ -1,4 +1,4 @@
-import modular.period_observer_independence
+import rh.period_observer_independence
 
 #axioms ms.commute
 #axioms ms.hidden.one

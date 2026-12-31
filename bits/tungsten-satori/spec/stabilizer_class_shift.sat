@@ -1,4 +1,4 @@
-import modular.stabilizer_class_shift
+import frames.stabilizer_class_shift
 
 #axioms amp.stabilizer.conjugate
 #axioms amp.positions.shift

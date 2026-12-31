@@ -1,4 +1,4 @@
-import modular.cone_scalar_functional
+import rh.cone_scalar_functional
 
 #axioms lz.cs
 #axioms lz.control

@@ -1,4 +1,4 @@
-import modular.rotated_polar_minors
+import frames.rotated_polar_minors
 
 #axioms ktype.orbit.mul
 #axioms ktype.turn.right

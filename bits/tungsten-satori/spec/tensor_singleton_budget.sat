@@ -1,4 +1,4 @@
-import modular.tensor_singleton_budget
+import frames.tensor_singleton_budget
 
 #axioms fcoord.zoom.loose
 #axioms packing.point_cost

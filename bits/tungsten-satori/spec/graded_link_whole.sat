@@ -1,4 +1,4 @@
-import modular.graded_link_whole
+import cm.graded_link_whole
 
 #axioms cuwa.link.project_input
 #axioms cuwa.common_flag.total

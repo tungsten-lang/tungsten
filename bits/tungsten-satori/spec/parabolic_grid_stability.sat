@@ -1,4 +1,4 @@
-import modular.parabolic_grid_stability
+import rh.parabolic_grid_stability
 
 #axioms bz.single
 #axioms bz.stable

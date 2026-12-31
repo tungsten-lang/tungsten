@@ -1,0 +1,38 @@
+-- Moving the first d frame columns by an isometry and mixing them
+-- by any matrix preserves nonpositivity.
+import frames.negative_frame_gram
+import cm.graded_isotropic_pair
+import frames.frame_volume_ratio
+
+-> cuwa.moved_columns (b d : ℕ) (A S : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul d (cuwa.flag_cols b A) (cmat.adj S)
+
++ cuwa.moved_columns.apply (n b d : ℕ) (room : b+d≤n) (A S : ℕ → ℕ → ℂ) (x : ℕ → ℂ) :
+    cmat.apply d (cuwa.moved_columns b d A S) x=
+      cmat.apply n A (cuwa.flag_embedding b d (cmat.apply d (cmat.adj S) x))
+  funext i; unfold cuwa.moved_columns
+  rw [cmat.apply_mul_rect,cuwa.flag_embedding.apply n b d room]; unfold cmat.apply cuwa.flag_cols; trivial
+
++ cuwa.moved_columns.psd (n b k d : ℕ) (len : n=b+(2*k+1)) (le : d≤k+1)
+    (H A S : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) (sig : cuwa.flag_signature n b k H)
+    (u : cmat.is_unitary n H A) :
+    cmat.is_psd d (cuwa.negative_gram n H (cuwa.moved_columns b d A S))
+  apply cuwa.negative_gram.psd n d _ _ herm; intro x
+  rw [cuwa.moved_columns.apply n b d (by omega) A S x,unitary.preserves_pairing n H A _ _ u]
+  apply cuwa.flag_signature.nonpositive n b k len H sig
+  intro i hi out; unfold cuwa.flag_embedding
+  have no : ¬(b≤i ∧ i<b+d) := by intro a; exact out ⟨a.1,by omega⟩
+  rw [if_neg no]
+
++ cuwa.moved_columns.left (n b d : ℕ) (L A S : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n L (cuwa.moved_columns b d A S) i j=
+      cmat.mul d (cuwa.frame_transfer n b L A) (cmat.adj S) i j
+  unfold cuwa.moved_columns
+  rw [←cmat.mul_rect_assoc]
+  unfold cuwa.frame_transfer cuwa.frame_slice cuwa.flag_cols cmat.mul; trivial
+
++ cuwa.moved_columns.metric (n b d : ℕ) (H A S : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n H (cuwa.moved_columns b d A S) (b+i) j=
+      cmat.mul d (cuwa.frame_product n b H A) (cmat.adj S) i j
+  rw [cuwa.moved_columns.left]
+  unfold cuwa.frame_transfer cuwa.frame_slice cuwa.frame_product cmat.mul; trivial

@@ -1,4 +1,4 @@
-import modular.frobenius_coordinates
+import cm.frobenius_coordinates
 
 #axioms fcoord.index
 #axioms fcoord.recover

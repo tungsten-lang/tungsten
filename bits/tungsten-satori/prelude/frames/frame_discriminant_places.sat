@@ -1,0 +1,26 @@
+-- At each CM place the real discriminant comes from the same field element.
+import frames.graded_link_frame_projection
+import frames.embedded_frame_determinant
+import frames.flag_discriminant
+
++ cuwa.frame_disc.embedding (p N n b k L : ℕ) (room : b+k<n) (H A : ℕ → ℕ → ℂ)
+    (ok : ctp.field_ok p N) (t : ℕ) (ht : t<euler_totient N)
+    (h : ∀ i<n, ∀ j<n, cm_field p N (H i j))
+    (fixed : ∀ i<n, ∀ j<n, cm_gal_aut p N (ctp.place N t) (H i j)=H i j)
+    (a : cmat.entries_in (cm_field p N) n A) :
+    cm_gal_aut p N (ctp.place N t) (complex.of_real (cuwa.frame_disc k (L:ℝ) (cuwa.frame_product n b H A)))=
+    complex.of_real (cuwa.frame_disc k (L:ℝ) (cuwa.frame_product n b H (ckgp.emb_fam p N A t)))
+  have aut := ctp.emb_aut p N t ok ht
+  have f := cm_field.subfield _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have star : ∀ z, cm_field p N z → cm_gal_aut p N (ctp.place N t) (complex.of_real (complex.norm_sq z))=complex.of_real (complex.norm_sq (cm_gal_aut p N (ctp.place N t) z))
+    intro z mem
+    have c := cm_field.conj_closed p N ok.prime ok.d4 ok.N1_pos ok.not_dvd z mem
+    have e : cm_gal_aut p N (ctp.place N t) (complex.conj z)=complex.conj (cm_gal_aut p N (ctp.place N t) z)
+      rw [←ctp.emb_eq_aut p N t ok ht _ c,←ctp.emb_eq_aut p N t ok ht _ mem,clus.emb_conj p N t ok ht z mem]
+    rw [←complex.mul_conj,aut.2.2.1,e,complex.mul_conj]
+  have lo := cuwa.frame_product.field _ f n b k (by omega) H A h a
+  have hi := cuwa.frame_product.field _ f n b (k+1) (by omega) H A h a
+  unfold cuwa.frame_disc
+  rw [cuwa.frame_product.embedding p N n b (k+1) (by omega) H A ok t ht fixed a,cuwa.frame_product.embedding p N n b k (by omega) H A ok t ht fixed a]
+  rw [complex.of_real_sub,cfield_aut.sub _ aut,star _ hi,pow_two.real,complex.of_real_mul,aut.2.2.1,star _ lo,complex.of_real_mul,aut.2.2.1,cfield_aut.of_nat _ aut]
+  simp only [pow_two.real,complex.of_real_sub,complex.of_real_mul,cfield_aut.of_nat _ aut]

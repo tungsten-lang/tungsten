@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The double-scale draw spends half the budget. The other
+-- half pays both the lower-depth cost and interpolation.
+import rh.scalar_shear_chart
+
+-> vx.stages (B : ScalarStage α β γ δ ε) (r d : ℕ) : Prop :=
+  0<B.base ∧ tx.space B.V ∧ (∀ j, j≤r → vx.residue B j (B.whole j)) ∧
+  ∀ j<r, ∀ q : ℕ, 0<q → q^2≤B.base → ∀ I T : FiniteDraw ℕ, 0<I.size → 0<T.size →
+    vx.geometry B j q d I T (B.pencil j q I T) (B.other j q I T)
+
++ vx.budget (q C c d : ℕ) (p : 0<q) (room : 2*(c+d)≤C) :
+    0≤(C:ℝ)/((2*q:ℕ):ℝ)+(c:ℝ)/(q:ℝ) ∧
+    (C:ℝ)/((2*q:ℕ):ℝ)+(c:ℝ)/(q:ℝ)+(d:ℝ)/(q:ℝ)≤(C:ℝ)/(q:ℝ)
+  constructor
+  · linarith [div_nonneg.real _ _ (cast_nonneg.real C) (cast_nonneg.real (2*q)),div_nonneg.real _ _ (cast_nonneg.real c) (cast_nonneg.real q)]
+  have a := (cast_le.real _ _).mpr room
+  rw [cast_mul.real,cast_add.real] at a
+  have h := (cast_pos.real q).mpr p
+  have l := mul_le_mul_of_nonneg_right.real _ _ _ a (pow_nonneg.real _ 3 (cast_nonneg.real q))
+  rw [cast_mul.real];field_simp <;> linarith
+
++ vx.step (B : ScalarStage α β γ δ ε) (r d j q C c : ℕ) (s : vx.stages B r d)
+    (jr : j<r) (p : 0<q) (room : q^2≤B.base) (large : 2+2^(4*j+4)≤q)
+    (budget : 2*(c+d)≤C) (upper : vx.below B (j+1) (2*q) C) (lower : vx.below B j q c) :
+    vx.below B (j+1) q C
+  obtain ⟨I,pi,bi,ui⟩ := upper;obtain ⟨T,pt,bt,ut⟩ := lower
+  have g := s.2.2.2 j jr q p room I T pi pt
+  obtain ⟨n,b⟩ := vx.budget q C c d p budget
+  obtain ⟨i,hi,a⟩ := vx.choose B j q d I T _ _ s.2.1 g p _ _ n ui ut
+  refine ⟨I.mix T (vx.digit q i),draw.mix_pos I T _ pi pt,?_,?_⟩
+  · have eq : 4*(j+1)=4*j+4 := by ring
+    rw [eq] at bi;rw [eq]
+    apply draw.mix_all I T _ pt;intro u hu v hv
+    exact vx.shrink q (4*j) i _ _ p hi large (bi u hu) (bt v hv)
+  intro z hz;linarith [a z hz]

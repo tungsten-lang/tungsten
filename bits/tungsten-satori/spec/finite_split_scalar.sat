@@ -1,4 +1,4 @@
-import modular.finite_split_scalar
+import frames.finite_split_scalar
 
 #axioms cwls.pair_cprod
 #axioms cwls.pair_rprod

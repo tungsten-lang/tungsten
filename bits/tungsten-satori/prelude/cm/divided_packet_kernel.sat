@@ -1,0 +1,81 @@
+-- Covariance on arbitrary represented packets and injectivity of the divided Weil action.
+import cm.divided_packet_preimage
+import cm.finite_packet_cyclicity
+
++ cm_adelic.matrix_packet_centers (F : FiniteVacuumPacket) (d N n r : ℕ) (dim : F.coordinates=n*r) (Y Z X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (same : ∀ (w : ℂ → ℝ), ∀ i<n, ∀ j<r, Y w i j=Z w i j) :
+    let g := fun T => F.act d N (cm_adelic.vacuum d N (n*r)) (cm_adelic.flatten r T) in cm_adelic.matrix_heisenberg d N n r Y g X=cm_adelic.matrix_heisenberg d N n r Z g X
+  have flat := cm_adelic.flatten_coordinates n r Y Z same
+  have shift := cm_adelic.flatten_coordinates n r (split_osc.add X Y) (split_osc.add X Z) (by intro w i ii j jj; unfold split_osc.add; rw [same w i ii j jj])
+  have law := cm_adelic.argument_coordinates d N (n*r) complex.one (cm_adelic.flatten r Y) (cm_adelic.flatten r Z) (cm_adelic.flatten r X) (cm_adelic.flatten r X) flat (by intro w q qq; rfl)
+  have args := FiniteVacuumPacket.act_congr_finite F d N (n*r) dim (cm_adelic.flatten r (split_osc.add X Y)) (cm_adelic.flatten r (split_osc.add X Z)) (by intro w fw i ii; exact shift w i ii)
+  unfold cm_adelic.matrix_heisenberg cm_adelic.bicharacter; rw [law,args]
+
++ SplitDividedLattice.finite_weil_forward_packet (L : SplitDividedLattice (ℂ → ℝ)) (V : SplitPrincipalPlaces) (B : DividedBlock) (P F : FiniteVacuumPacket)
+    (d N : ℕ) (ok : ctp.field_ok d N) (fac : L.factors) (star : L.star=cm_conj_place) (beta : ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let n := L.rank in let r := B.columns in let m := n*r in let E := cm_field d N in let op := L.finite_weil V B d N beta in
+    let vac := cm_adelic.vacuum d N m in let g := F.act d N vac in let f := fun W => g (cm_adelic.flatten r W) in
+    (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) → (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => L.inverse w i j)) →
+    P.coordinates=m → F.coordinates=m → (∀ j<P.terms, ∀ i<m, cm_finite_phase.represented E (fun w => P.center j w i)) → (∀ i<m, cm_finite_phase.represented E (fun w => cm_adelic.flatten r X w i)) →
+    op (fun W => P.act d N g (cm_adelic.flatten r W)) X=P.matrix_act d N n r L.forward_action (op f) X
+  intro distinct inv pd fd pc fx; set n := L.rank with hn; set r := B.columns with hr; set m := n*r with hm; set E := cm_field d N with hE
+  set vac := cm_adelic.vacuum d N m with hv; set g := F.act d N vac with hg; set f := fun W => g (cm_adelic.flatten r W) with hf
+  set op := L.finite_weil V B d N beta with hop; set U := fun j => cm_adelic.unflatten r (P.center j) with hU
+  set T := fun j => L.forward_action (U j) with hT; set H := cm_adelic.matrix_heisenberg d N n r with hH
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; have closed := cm_field.conj_closed d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at nf closed
+  have forward := SplitDividedLattice.forward_preserves_represented L E (2*euler_totient N) r nf closed fac star (by rw [←hn]; exact inv); simp only [←hn,←hm] at forward
+  have spread : (fun W => P.act d N g (cm_adelic.flatten r W))=(fun W => csum P.terms (fun j => complex.mul (P.coefficient j) (H (U j) f W))) := by
+    funext W; have mat := FiniteVacuumPacket.matrix_act_flat P d N n r (by rw [←hm]; exact pd) g W; rw [←hf] at mat
+    rw [←mat]; unfold FiniteVacuumPacket.matrix_act; rw [hH,hU]
+  have lin := SplitDividedLattice.finite_weil_sum L V B d N P.terms beta P.coefficient (fun j => H (U j) f) X; rw [←hop] at lin
+  rw [spread,lin]; unfold FiniteVacuumPacket.matrix_act; apply csum.congr; intro j jj; congr 1
+  have ft := forward (U j) (by rw [hU,cm_adelic.flatten_unflatten]; exact pc j jj); have atj : L.forward_action (U j)=T j := by rw [hT]
+  rw [atj] at ft
+  have corr : H (L.inverse_action (T j)) f=H (U j) f
+    funext W; have mode := cm_adelic.matrix_packet_centers F d N n r (by rw [←hm]; exact fd) (L.inverse_action (T j)) (U j) W (by intro w i ii b bb; rw [hT]; exact (SplitDividedLattice.inverse_cancels L fac (U j) w i (by rw [←hn]; exact ii) b).2)
+    simp only [←hm,←hv,←hg,←hf,←hH] at mode; exact mode
+  have cov := SplitDividedLattice.finite_weil_heisenberg L V B d N ok fac star beta (T j) X f; simp only [←hn,←hr,←hm,←hE,←hop,←hH] at cov
+  have move := cov distinct ft fx; rw [corr,hT,hU,hH] at move; rw [hU,hH]; exact move
+
+#axioms cm_adelic.matrix_packet_centers
+#axioms SplitDividedLattice.finite_weil_forward_packet
+
++ SplitDividedLattice.finite_weil_kernel (L : SplitDividedLattice (ℂ → ℝ)) (V : SplitPrincipalPlaces) (B : DividedBlock) (F : FiniteVacuumPacket)
+    (N0 d t : ℕ) (par : cm_params N0 d) (fac : L.factors) (star : L.star=cm_conj_place) (beta : ℂ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := L.rank in let r := B.columns in let m := n*r in
+    let flat := cm_adelic.flatten r in let rep := fun z => ∀ i<m, cm_finite_phase.represented E (fun w => z w i) in
+    let vac := cm_adelic.vacuum d N m in let phi := fun W => vac (flat W) in let op := L.finite_weil V B d N beta in let f := F.act d N vac in
+    (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) → (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => L.inverse w i j)) →
+    F.coordinates=m → (∀ j<F.terms, rep (F.center j)) → op phi cm_adelic.zero_matrix≠complex.zero →
+    (∀ X, rep (flat X) → op (fun W => f (flat W)) X=complex.zero) → ∀ x, rep x → f x=complex.zero
+  intro distinct inv fd fc nz zero x fx; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := L.rank with hn; set r := B.columns with hr; set m := n*r with hm
+  set flat := (cm_adelic.flatten r : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) with hflat; set vac := cm_adelic.vacuum d N m with hv; set phi := fun W => vac (flat W) with hphi
+  set op := L.finite_weil V B d N beta with hop; set f := F.act d N vac with hf; set g := fun W => f (flat W) with hg; set o := cm_adelic.zero_matrix with ho
+  have ok := ctf.field_ok_of_params N0 d t par; rw [←hN] at ok
+  have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at nf
+  have fo : ∀ i<m, cm_finite_phase.represented E (fun w => flat o w i) := by intro i ii; rw [hflat,ho]; exact ⟨fun _ => complex.zero,cm_finite_phase.family.constant E _ nf _ nf.1.1.1,by intro w fw; rfl⟩
+  have ex := FiniteVacuumPacket.extract_at F N0 d t m par x; simp only [←hN,←hE,←hv,←hf] at ex
+  obtain ⟨A,ad,ac,extract⟩ := ex fd fc fx
+  set h := fun W => A.act d N f (flat W) with hh; set scaled := fun W => complex.mul (f x) (phi W) with hs
+  have equal : ∀ W, (∀ i<m, cm_finite_phase.represented E (fun w => flat W w i)) → h W=scaled W := by intro W fw; rw [hh,hs,hphi]; exact extract (flat W) fw
+  have corn := SplitDividedLattice.finite_weil_congr_represented L V B d N (2*euler_totient N) (by rw [←hE]; exact nf) beta h scaled o; simp only [←hn,←hr,←hm,←hE,←hflat,←hop] at corn
+  have row := corn distinct inv fo equal
+  have scale := SplitDividedLattice.finite_weil_scale L V B d N beta (f x) phi o; simp only [←hop,←hs] at scale
+  have cov := SplitDividedLattice.finite_weil_forward_packet L V B A F d N ok fac star beta o; simp only [←hn,←hr,←hm,←hE,←hflat,←hop,←hv,←hf,←hg,←hh] at cov
+  have move := cov distinct inv ad fd ac fo
+  have closed := cm_field.conj_closed d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at closed
+  have forward := SplitDividedLattice.forward_preserves_represented L E (2*euler_totient N) r nf closed fac star (by rw [←hn]; exact inv); simp only [←hn,←hm,←hflat] at forward
+  have discard : A.matrix_act d N n r L.forward_action (op g) o=complex.zero
+    unfold FiniteVacuumPacket.matrix_act; apply csum.zero_of_all_zero; intro j jj
+    set U := cm_adelic.unflatten r (A.center j) with hU; set T := L.forward_action U with hT
+    have ft := forward U (by rw [hflat,hU,cm_adelic.flatten_unflatten]; exact ac j jj)
+    have shift : split_osc.add o T=T := by funext w; funext i; funext b; rw [ho]; unfold split_osc.add cm_adelic.zero_matrix; ring
+    have z := zero T (by rw [hT]; exact ft)
+    unfold cm_adelic.matrix_heisenberg; rw [shift,z,complex.mul_zero,complex.mul_zero]
+  have product : complex.mul (f x) (op phi o)=complex.zero := by rw [←scale,←row,move,discard]
+  have unit := complex.mul_inv_cancel (op phi o) nz
+  calc
+    f x = complex.mul (f x) (complex.mul (op phi o) (complex.inv (op phi o))) := by rw [unit,complex.mul_one]
+    _ = complex.zero := by rw [←complex.mul_assoc,product,complex.zero_mul]
+
+#axioms SplitDividedLattice.finite_weil_kernel

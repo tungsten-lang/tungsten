@@ -1,0 +1,67 @@
+-- A single coloring works for every representative, independent
+-- of the sampled cells. Subtracting two readings of the same color
+-- gives an actual lattice matrix on the active columns.
+import frames.hua_shear_classes
+import frames.hua_lattice_offsets
+
+-> hua.frame_colors (E : ℂ → Prop) (b k p : ℕ) (q : ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (Z : ℕ → ℕ → ℂ) (R : (ℕ → ℕ → ℂ) → Prop) (v : ℝ) : Prop :=
+  ∃ n : ℕ, (n:ℝ)=v^b ∧ ∃ c : (ℕ → ℕ → ℂ) → ℕ,
+    (∀ A, R A → c A<n) ∧
+    ∃ P : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ,
+      (∀ A, R A → ∀ i<b, ∀ j<p, E (P A i j)) ∧
+      ∀ A B, R A → R B → c A=c B →
+        (∀ j<p, csbe.lat b X (cmat.col (cuwa.msub (P A) (P B)) j)) ∧
+        ∀ i<b, ∀ j<k+1, A i (b+j)=complex.add (B i (b+j))
+          (complex.mul q (cmat.mul p (cuwa.msub (P A) (P B)) Z i j))
+
++ hua.frame_colors.exists (E : ℂ → Prop) (b k p : ℕ) (q : ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (Z : ℕ → ℕ → ℂ) (R : (ℕ → ℕ → ℂ) → Prop) (v : ℝ) (Y : ℕ → ℕ → ℂ)
+    (labels : hua.labels E b k p X Z v)
+    (shift : ∀ A, R A → ∃ S, hua.shear E b k X S ∧
+      ∀ i<b, ∀ j<k+1, A i (b+j)=complex.add (Y i (b+j)) (complex.mul q (cmat.mul k S Z i j))) :
+    hua.frame_colors E b k p q X Z R v
+  obtain ⟨n,num,L,T,bd,mem,proj,hit⟩ := labels
+  set D := fun A S => hua.shear E b k X S ∧
+      ∀ i<b, ∀ j<k+1, A i (b+j)=complex.add (Y i (b+j)) (complex.mul q (cmat.mul k S Z i j)) with hD
+  set S := fun A => choice (D A) with hS
+  have h : ∀ A, R A → hua.shear E b k X (S A) ∧
+      ∀ i<b, ∀ j<k+1, A i (b+j)=complex.add (Y i (b+j)) (complex.mul q (cmat.mul k (S A) Z i j))
+    intro A a; rw [hS,hD]; exact choice.spec _ (shift A a)
+  refine ⟨n,num,fun A => L (S A),?_,fun A => T (S A),?_,?_⟩
+  · intro A a; exact bd (S A) (h A a).1
+  · intro A a; exact mem (S A) (h A a).1
+  intro A B a y same
+  refine ⟨hit (S A) (S B) (h A a).1 (h B y).1 same,?_⟩
+  intro i hi j hj
+  rw [(h A a).2 i hi j hj,(h B y).2 i hi j hj,proj (S A) i hi j hj,proj (S B) i hi j hj,cuwa.mul_sub_l]; ring
+
+-> hua.distinct_heads (b k m : ℕ) (A : ℕ → ℕ → ℕ → ℂ) : Prop :=
+  ∀ s<m, ∀ t<m, (∀ i<b, ∀ j<k+1, A s i (b+j)=A t i (b+j)) → s=t
+
++ hua.frame_colors.pack (d N b k p : ℕ) (F : frame_ring.base (cm_field d N))
+    (q : ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (Z : ℕ → ℕ → ℂ) (R : (ℕ → ℕ → ℂ) → Prop) (v : ℝ)
+    (colors : hua.frame_colors (cm_field d N) b k p q X Z R v) :
+    ∃ n : ℕ, (n:ℝ)=v^b ∧ ∃ c : (ℕ → ℕ → ℂ) → ℕ,
+    (∀ A, R A → c A<n) ∧
+    ∀ B, R B → ∀ m A, (∀ s<m, R (A s) ∧ c (A s)=c B) → hua.distinct_heads b k m A →
+    ∃ M, hua.lattice_offsets d N b p m X M ∧
+      ∀ s<m, ∀ i<b, ∀ j<k+1, A s i (b+j)=complex.add (B i (b+j)) (complex.mul q (cmat.mul p (M s) Z i j))
+  obtain ⟨n,num,c,bd,P,mem,hit⟩ := colors
+  refine ⟨n,num,c,bd,?_⟩
+  intro B h m A fiber inj
+  set M := fun s => cuwa.msub (P (A s)) (P B) with hM
+  have action : ∀ s<m, ∀ i<b, ∀ j<k+1, A s i (b+j)=complex.add (B i (b+j)) (complex.mul q (cmat.mul p (M s) Z i j))
+    intro s hs; rw [hM]
+    exact (hit (A s) B (fiber s hs).1 h (fiber s hs).2).2
+  refine ⟨M,?_,action⟩
+  unfold hua.lattice_offsets
+  refine ⟨?_,?_,?_⟩
+  · intro s hs i hi j hj
+    rw [hM]; unfold cuwa.msub
+    exact csubring.sub_mem _ F.field.1 _ _ (mem (A s) (fiber s hs).1 i hi j hj) (mem B h i hi j hj)
+  · intro s hs; rw [hM]; exact (hit (A s) B (fiber s hs).1 h (fiber s hs).2).1
+  intro s hs t ht same
+  apply inj s hs t ht; intro i hi j hj
+  rw [action s hs i hi j hj,action t ht i hi j hj,cmat.mul_congr_left p (M s) (M t) Z i j (same i hi)]

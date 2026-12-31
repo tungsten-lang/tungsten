@@ -1,4 +1,4 @@
-import modular.cm_norm_enumeration
+import cm.cm_norm_enumeration
 
 #axioms ctp.place.product
 #axioms ccm_norm.place_product

@@ -1,4 +1,4 @@
-import modular.trapezoid_reciprocity
+import rh.trapezoid_reciprocity
 
 #axioms mellin.bump.slice
 #axioms mellin.bump.invert_large

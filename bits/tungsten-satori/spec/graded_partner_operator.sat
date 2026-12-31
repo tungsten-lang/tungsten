@@ -1,4 +1,4 @@
-import modular.graded_partner_operator
+import frames.graded_partner_operator
 
 #axioms cuwa.partner_op.field
 #axioms cuwa.partner_op.apply

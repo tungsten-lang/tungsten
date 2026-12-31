@@ -1,4 +1,4 @@
-import modular.hua_shifted_witness
+import frames.hua_shifted_witness
 
 #axioms hua.witness.back
 #axioms hua.witness.orbit

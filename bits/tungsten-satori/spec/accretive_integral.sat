@@ -1,4 +1,4 @@
-import modular.accretive_integral
+import cm.accretive_integral
 
 #axioms dsnear.accretive.limit
 #axioms dsnear.accretive.translate

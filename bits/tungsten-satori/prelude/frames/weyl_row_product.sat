@@ -1,0 +1,48 @@
+-- The compact head cancels in the Weyl product. The remaining rows
+-- use half of each difference because the parameters are doubled.
+import frames.separated_row_parameters
+import cm.split_divided_lattice
+import exp_order
+
+-> bframe.row_gap (l : ℕ → ℤ) (j i : ℕ) : ℝ := ((l i:ℝ)-(l j:ℝ))/2
+
+-> bframe.weyl_numerator (d m : ℕ) (l : ℕ → ℤ) : ℝ :=
+  real_prod m (fun j => real_prod (d+j) (bframe.row_gap l (d+j)))
+
++ bframe.row_gap.lower (l : ℕ → ℤ) (i j a : ℕ) (gap : l j+2*(a:ℤ)≤l i) :
+    (a:ℝ)≤bframe.row_gap l j i
+  have h := int_cast_nonneg.real (l i-l j-((a:ℤ)+(a:ℤ))) (by linarith)
+  rw [int_cast_sub.real,int_cast_sub.real,int_cast_add.real] at h
+  unfold bframe.row_gap; linarith
+
++ bframe.rows.product (d m W g : ℕ) (l : ℕ → ℤ) (h : bframe.rows (d+m) d W g l)
+    (j : ℕ) (hj : j<m) :
+    (W:ℝ)^d≤real_prod (d+j) (bframe.row_gap l (d+j))
+  obtain ⟨x,y,u,z⟩ := bframe.rows.control (d+m) d W g l h
+  have p : ∀ i<d, (W:ℝ)≤bframe.row_gap l (d+j) i
+    intro i hi; apply bframe.row_gap.lower
+    rw [h.prefix i hi]
+    have b := (h.range (d+j) (by omega) (by omega)).2
+    have v := (cast_lt.int i d).mpr hi
+    linarith
+  have q : ∀ i<j, 1≤bframe.row_gap l (d+j) (d+i)
+    intro i hi
+    have b := h.space (d+i) (by omega) (d+j) (by omega) (by omega) (by omega)
+    have a := bframe.row_gap.lower l (d+i) (d+j) 1 (by rw [cast_one.int]; linarith)
+    rw [cast_one.real] at a;exact a
+  have f := real_prod.le_of_le d (fun _ => (W:ℝ)) (bframe.row_gap l (d+j)) (by intro i hi; exact cast_nonneg.real W) p
+  have r := real_prod.le_of_le j (fun _ => 1) (fun i => bframe.row_gap l (d+j) (d+i)) (by intro i hi;linarith) q
+  rw [real_prod.const_eq_pow] at f;rw [real_prod.ones] at r
+  rw [real_prod.split_at d j]
+  have t := mul_le_mul.real _ _ _ _ f r (by linarith) (by linarith [pow_nonneg.real (W:ℝ) d (cast_nonneg.real W)])
+  rw [mul_one.real] at t;exact t
+
++ bframe.rows.numerator (d m W g : ℕ) (l : ℕ → ℤ) (h : bframe.rows (d+m) d W g l)
+    (w : ℝ) (lower : exp w≤(W:ℝ)) :
+    exp ((d:ℝ)*(m:ℝ)*w)≤bframe.weyl_numerator d m l
+  have p : ∀ j<m, (exp w)^d≤real_prod (d+j) (bframe.row_gap l (d+j))
+    intro j hj
+    exact le_trans.real _ _ _ (pow_le_pow_left.real _ _ d (exp_nonneg w) lower) (bframe.rows.product d m W g l h j hj)
+  have z := real_prod.le_of_le m (fun _ => (exp w)^d) (fun j => real_prod (d+j) (bframe.row_gap l (d+j))) (by intro i hi;exact pow_nonneg.real _ d (exp_nonneg w)) p
+  rw [real_prod.const_eq_pow,←pow_mul.real,←exp_nat_mul,cast_mul.real] at z
+  unfold bframe.weyl_numerator;exact z

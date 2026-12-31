@@ -1,4 +1,4 @@
-import modular.cutoff_kernel_row
+import frames.cutoff_kernel_row
 
 #axioms amp.entry.split
 #axioms amp.uncut.same

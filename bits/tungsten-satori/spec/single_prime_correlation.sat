@@ -1,4 +1,4 @@
-import modular.single_prime_correlation
+import rh.single_prime_correlation
 
 #axioms stair.term.support
 #axioms gi.correlation.single

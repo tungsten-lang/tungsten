@@ -1,4 +1,4 @@
-import modular.graded_eichler_alignment
+import frames.graded_eichler_alignment
 
 #axioms cuwa.row_lattice.zero
 #axioms cuwa.eichler.match_head

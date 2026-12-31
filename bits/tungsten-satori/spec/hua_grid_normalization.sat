@@ -1,4 +1,4 @@
-import modular.hua_grid_normalization
+import frames.hua_grid_normalization
 
 #axioms hua.box_count.val
 #axioms hua.box_count.normalize

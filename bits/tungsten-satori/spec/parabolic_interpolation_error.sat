@@ -1,4 +1,4 @@
-import modular.parabolic_interpolation_error
+import rh.parabolic_interpolation_error
 
 #axioms vx.divide
 #axioms vx.normalize

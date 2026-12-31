@@ -1,4 +1,4 @@
-import modular.complex_cauchy_grid
+import frames.complex_cauchy_grid
 
 #axioms hua.square.center
 #axioms hua.cauchy.complex

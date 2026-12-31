@@ -1,4 +1,4 @@
-import modular.finite_box_taper
+import frames.finite_box_taper
 
 #axioms packing.taper.compare
 #axioms packing.sublevels.tends

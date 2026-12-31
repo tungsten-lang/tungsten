@@ -1,4 +1,4 @@
-import modular.taylor_graph_reflection
+import rh.taylor_graph_reflection
 
 #axioms yz.diag
 #axioms yz.other

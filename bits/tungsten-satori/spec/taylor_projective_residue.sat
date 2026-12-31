@@ -1,4 +1,4 @@
-import modular.taylor_projective_residue
+import rh.taylor_projective_residue
 
 #axioms vz.zero
 #axioms vz.scale

@@ -1,0 +1,31 @@
+-- A principal level element of relative norm q has
+-- absolute norm q^f. Only its last coordinate is used.
+import cm.graded_last_volume
+import cm.graded_same_head_discriminant
+import cm.graded_link_pivot_norm
+
++ ccm_norm.relative_nat (d N q : ℕ) (ok : ctp.field_ok d N)
+    (p : ℂ) (mem : cm_field d N p) (nz : p≠complex.zero)
+    (eq : complex.mul p (complex.conj p)=complex.of_real (q:ℝ)) :
+    ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) p=(q:ℝ)^(euler_totient N)
+  have lat := cm_field.ccm_lattice_basis _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have same := ccm_norm.of_equal_square _ _ _ _ lat.cm p (complex.conj p) mem (lat.cm.conj_mem _ mem) (by rw [complex.conj_conj,complex.mul_comm])
+  have mul := ccm_norm.mul _ _ _ _ _ _ lat p (complex.conj p)
+  rw [eq,ccm_norm.nat_cast _ _ _ _ _ _ lat q,←same,mul_comm.nat 2 _,pow_mul.real] at mul
+  have pos := ccm_norm.pos _ _ _ _ _ _ lat p nz
+  have n := pow_nonneg.real (q:ℝ) (euler_totient N) (cast_nonneg.real q)
+  nlinarith
+
++ cuwa.full_head.discriminant (N0 d s b q : ℕ) (par : cm_params N0 d) (pos : 1≤b)
+    (p : ℂ) (mem : cm_field d (cm_N1 N0 s) p) (nz : p≠complex.zero)
+    (eq : complex.mul p (complex.conj p)=complex.of_real (q:ℝ))
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : cwct.ok d (cm_N1 N0 s) b X)
+    (B : ℕ → ℕ → ℂ) (a : cmat.coordinate_frame (cm_field d (cm_N1 N0 s)) b b B) :
+    let N := cm_N1 N0 s in
+    fher.discriminant d N b b (fher.rescale_class (cuwa.last_scale b p) X) B ((q:ℝ)^euler_totient N)
+  have ok := ctf.field_ok_of_params N0 d s par
+  have f := (frame_ring.cm N0 d s par).field
+  have id := cmat.coordinate_frame.id _ f b
+  have disc := cuwa.last_scale.discriminant N0 d s b par pos p mem nz X x
+  rw [ccm_norm.relative_nat _ _ q ok p mem nz eq] at disc
+  exact cuwa.same_head.discriminant N0 d s b b par _ B cmat.id _ a id (cuwa.same_head.full _ b B cmat.id a id) disc

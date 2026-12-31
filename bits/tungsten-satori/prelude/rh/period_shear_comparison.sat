@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Geometric inputs for a single period on a product of finite
+-- index sets. gr.shear is the interlaced shear of Lift/FullNorm.
+-- The coordinates G in the column estimates are uniform given j.
+import rh.period_fresh_cancellation
+import rh.period_interlaced_stairs
+import rh.period_constant_addition
+
+-> gr.shear (D : GaussianDigits α) (p g : ℕ) (c : ℝ)
+    (F : FiniteDraw (ℕ → GaussInt) → (ℕ → ℕ → ℝ → ℝ) → α) : Prop :=
+  ∀ V l r Y G, gi.uniform V (p^r) g → gr.rows V.size l (p^r) g Y → gr.cut p g V Y G l →
+    ∀ a b, pw.ok r a → pw.ok r b → pw.interlace c a b →
+      bp.same D p (D.space.join (F (gr.draw V.size l Y) b) (F (gr.draw V.size l G) a))
+        (D.space.join (F (gr.draw V.size l Y) b) (F V a))
+
+-> gr.column (D : GaussianDigits α) (p g : ℕ)
+    (F : FiniteDraw (ℕ → GaussInt) → (ℕ → ℕ → ℝ → ℝ) → α) : Prop :=
+  ∀ n l r G, gr.cols n l (p^r) g G → ∀ a b, pw.ok r a → pw.ok r b →
+    (∀ Y, D.pair p (F (gr.draw n l (fun _ => Y)) b) (F (gr.draw n l G) a)≤0) ∧
+    ∀ B, 0≤D.inner (F (gr.draw n l G) a) (F (gr.draw n l B) b)
+
+-> gr.laws (D : GaussianDigits α) (p g : ℕ) (c : ℝ)
+    (F : FiniteDraw (ℕ → GaussInt) → (ℕ → ℕ → ℝ → ℝ) → α) : Prop :=
+  gr.central D p g F ∧ gr.column D p g F ∧ gr.shear D p g c F
+
++ gr.join_core (D : GaussianDigits α) (p g : ℕ) (m : bp.radial D) (cone : bp.cone D)
+    (f : bp.four D p) (info : gi.information D)
+    (F : FiniteDraw (ℕ → GaussInt) → (ℕ → ℕ → ℝ → ℝ) → α) (law : gr.column D p g F)
+    (n l r : ℕ) (G B : ℕ → ℕ → ℕ → GaussInt) (Y : ℕ → ℕ → GaussInt)
+    (cols : gr.cols n l (p^r) g G) (a b : ℕ → ℕ → ℝ → ℝ) (ha : pw.ok r a) (hb : pw.ok r b)
+    (same : bp.same D p (F (gr.draw n l (fun _ => Y)) b) (F (gr.draw n l B) b)) :
+    bp.same D p (D.space.join (F (gr.draw n l (fun _ => Y)) b) (F (gr.draw n l G) a))
+      (D.space.join (F (gr.draw n l B) b) (F (gr.draw n l G) a))
+  obtain ⟨nonpos,nonneg⟩ := law n l r G cols a b ha hb
+  apply bp.same_join D p m cone f info _ _ _ same
+  · exact le_trans.real _ _ _ (nonpos Y) (nonneg (fun _ => Y))
+  rw [←same (F (gr.draw n l G) a)];exact le_trans.real _ _ _ (nonpos Y) (nonneg B)

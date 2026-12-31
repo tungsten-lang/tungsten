@@ -1,0 +1,29 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Compare the two coefficient steps pointwise on positive
+-- parameters. Increasing weights allow Taylor addition, and
+-- the two interlaced unshifted rows give the reverse inclusion.
+import rh.taylor_reversed_coordinates
+
+-> oz.rows (W : (ℕ → ℝ → ℝ) → ℝ → σ → Prop) (add : σ → σ → σ) : Prop :=
+  (∀ b c, (∀ i t, 0<t → b i t≤c i t) → ∀ l x, W c l x → W b l x) ∧
+  ∀ b l x y, W b l x → (W b l (add x y) ↔ W b l y)
+
+-> oz.pair (F : ℝ → σ → σ → Prop) (W : (ℕ → ℝ → ℝ) → ℝ → σ → Prop)
+    (b c : ℕ → ℝ → ℝ) : Prop :=
+  ∀ l x y, F l x y ↔ W b l x ∧ W c l y
+
++ oz.falling (F : ℝ → σ → σ → Prop) (W : (ℕ → ℝ → ℝ) → ℝ → σ → Prop)
+    (add : σ → σ → σ) (k : oz.rows W add) (b c : ℕ → ℝ → ℝ)
+    (u : oz.pair F W b c) (h : ∀ i t, 0<t → c i t≤b i t) : oz.rect F add
+  intro l;exact ⟨W b l,W c l,u l,k.1 c b h l,k.2 c l⟩
+
++ oz.rising (F : α → ℝ → σ → σ → Prop) (W : (ℕ → ℝ → ℝ) → ℝ → σ → Prop)
+    (add : σ → σ → σ) (k : oz.rows W add)
+    (H R : α → α) (q : oz.coordinates F add H R)
+    (v : α) (b c : ℕ → ℝ → ℝ) (u : oz.pair (F v) W b c)
+    (h : ∀ i t, 0<t → b i t≤c i t) : H v=v
+  apply q.2.1;intro l x y
+  rw [q.2.2.1,u l _ _,u l x y,q.1 x y]
+  constructor
+  · intro z;exact ⟨(k.2 b l y x (k.1 b c h l y z.2)).mp z.1,z.2⟩
+  intro z;exact ⟨(k.2 b l y x (k.1 b c h l y z.2)).mpr z.1,z.2⟩

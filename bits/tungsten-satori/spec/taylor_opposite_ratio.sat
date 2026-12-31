@@ -1,4 +1,4 @@
-import modular.taylor_opposite_ratio
+import rh.taylor_opposite_ratio
 
 #axioms zz.balance
 #axioms zz.opposite

@@ -1,0 +1,28 @@
+-- The rows of U Y B⁻¹ pair with the columns of B Y⁻¹ as U.
+-- Reindex just the marked rows for use as dual frame vectors.
+import frames.graded_conjugate_overlap
+import cm.compact_matrix_approximation
+
+-> cuwa.dual_rows (b : ℕ) (W : ℕ → ℕ → ℂ) (x i : ℕ) : ℂ :=
+  cmat.adj W x (b+i)
+
++ cuwa.dual_rows.entry (n b : ℕ) (W X : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n (cmat.adj (cuwa.dual_rows b W)) X i j=cmat.mul n W X (b+i) j
+  unfold cmat.mul
+  apply csum.congr; intro t ht
+  have e : cmat.adj (cuwa.dual_rows b W) i t=W (b+i) t
+    unfold cuwa.dual_rows cmat.adj; rw [complex.conj_conj]
+  rw [e]
+
++ cuwa.dual_rows.pair (n b : ℕ) (B Y U : ℕ → ℕ → ℂ)
+    (reg : cmat.det n B≠complex.zero) (y : cmat.det n Y≠complex.zero)
+    (i j : ℕ) (hj : j<n) :
+    cmat.mul n (cmat.adj (cuwa.dual_rows b (cmat.mul n (cmat.mul n U Y) (cmat.inv n B))))
+      (cmat.mul n B (cmat.inv n Y)) i j=U (b+i) j
+  rw [cuwa.dual_rows.entry,←cmat.mul_assoc]
+  have ib : cmat.eq_on n (cmat.mul n (cmat.inv n B) B) cmat.id := cmat.inv_mul_eq_id n B reg
+  have iy : cmat.eq_on n (cmat.mul n Y (cmat.inv n Y)) cmat.id := cmat.mul_inv_eq_id n Y y
+  have fix : ∀ t<n, cmat.mul n (cmat.mul n (cmat.mul n U Y) (cmat.inv n B)) B (b+i) t=cmat.mul n U Y (b+i) t
+    intro t ht; exact cmat.cancel_right_entries n _ _ _ ib (b+i) t ht
+  rw [cmat.mul_congr_left n _ _ (cmat.inv n Y) (b+i) j fix]
+  exact cmat.cancel_right_entries n U _ _ iy (b+i) j hj

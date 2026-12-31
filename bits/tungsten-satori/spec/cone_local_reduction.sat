@@ -1,4 +1,4 @@
-import modular.cone_local_reduction
+import rh.cone_local_reduction
 
 #axioms bp.red_ge
 #axioms bp.reverse.opposite

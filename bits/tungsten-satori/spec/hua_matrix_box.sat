@@ -1,4 +1,4 @@
-import modular.hua_matrix_box
+import frames.hua_matrix_box
 
 #axioms hua.matrix.old
 #axioms hua.matrix.new

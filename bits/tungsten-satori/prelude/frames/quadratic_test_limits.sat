@@ -1,0 +1,55 @@
+-- A fixed linear combination of bounded coordinates has bounded energy.
+import frames.tensor_vector_continuity
+import frames.arch_uniform_on_windows
+import frames.bounded_test_taper
+
++ cdot.energy_limit (m : ℕ) (v : ℕ → ℂ) (X : ℕ → ℕ → ℂ) (A : ℕ → ℂ)
+    (h : ∀ i<m, ctends_to (fun t => X t i) (A i)) :
+    ctends_to (fun t => complex.of_real (complex.norm_sq (cdot m v (X t)))) (complex.of_real (complex.norm_sq (cdot m v A)))
+  have d : ctends_to (fun t => cdot m v (X t)) (cdot m v A)
+    unfold cdot; apply cfk.tends_csum m (fun i t => complex.mul (complex.conj (v i)) (X t i))
+    intro i hi; exact ctends_to.mul _ _ _ _ (ctends_to.const (complex.conj (v i))) (h i hi)
+  have z := ctends_to.mul _ _ _ _ d (ctends_to.adjoint _ _ d)
+  simp only [complex.mul_conj] at z; exact z
+
++ cdot.energy_bound (m : ℕ) (v : ℕ → ℂ) (W : α → ℕ → ℂ)
+    (h : ∀ i<m, ∃ B : ℝ, 0<B ∧ ∀ x, complex.abs (W x i)≤B) :
+    ∃ M : ℝ, 0<M ∧ ∀ x, complex.abs (complex.of_real (complex.norm_sq (cdot m v (W x))))≤M
+  set B := fun i => choice (fun r : ℝ => 0<r ∧ ∀ x, complex.abs (W x i)≤r) with hB
+  have bounded : ∀ i<m, 0<B i ∧ ∀ x, complex.abs (W x i)≤B i
+    intro i hi; rw [hB]; exact choice.spec _ (h i hi)
+  set M := ∑ i<m, complex.abs (v i)*B i with hM
+  refine ⟨1+M*M,by nlinarith [sq_nonneg.real M],?_⟩
+  intro x
+  have s : complex.abs (cdot m v (W x))≤M
+    unfold cdot; rw [hM]
+    apply le_trans.real _ _ _ (cfs.csum_abs_le m (fun i => complex.mul (complex.conj (v i)) (W x i)))
+    apply sum_le.real; intro i hi; rw [complex.abs_mul,complex.abs_conj]
+    exact mul_le_mul_of_nonneg_left.real _ _ _ ((bounded i hi).2 x) (complex.abs_nonneg (v i))
+  rw [complex.abs_of_real_nonneg _ (complex.norm_sq_nonneg (cdot m v (W x))),←complex.abs_sq]
+  nlinarith [complex.abs_nonneg (cdot m v (W x))]
+
++ fgl.arch.gram_test (N n : ℕ) (L : ℕ → ℝ) (fine : packing.fine L) (B : ℝ)
+    (C : (ℕ → ℕ → ℕ → ℂ) → Prop) (m : ℕ) (W : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℂ)
+    (bound : ∀ i<m, ∃ M : ℝ, 0<M ∧ ∀ x, complex.abs (W x i)≤M)
+    (cont : ∀ X : ℕ → ℕ → ℕ → ℕ → ℂ, ∀ A : ℕ → ℕ → ℕ → ℂ, (∀ t, C (X t)) →
+      (∀ i<euler_totient N, cmat.tends n (fun t => X t i) (A i)) →
+      ∀ j<m, ctends_to (fun t => W (X t) j) (W A j))
+    (h : (ℕ → ℕ → ℕ → ℂ) → ℝ) (range : ∀ x, 0≤h x ∧ h x≤1)
+    (u : packing.continuous C (fgl.arch.nearby N n (fgl.arch.patch n L)) h)
+    (g : (ℕ → ℕ → ℕ → ℂ) → ℂ)
+    (w : packing.bounded_test C (fgl.arch.nearby N n (fgl.arch.patch n L)) g)
+    (supp : ∀ x, C x → g x≠complex.zero → fgl.bounded_sample N n B x) (v : ℕ → ℂ) :
+    packing.bounded_test C (fgl.arch.nearby N n (fgl.arch.patch n L)) (fun x =>
+      complex.mul (complex.of_real (h x*complex.norm_sq (cdot m v (W x)))) (g x))
+  set E := fgl.arch.nearby N n (fgl.arch.patch n L) with hE
+  have sym : ∀ t x y, C x → C y → E t x y → E t y x
+    rw [hE]; intro t x y a b l; exact ⟨l.2,l.1⟩
+  set f := fun x => complex.of_real (complex.norm_sq (cdot m v (W x))) with hf
+  have local : packing.uniform_on C E (fgl.bounded_sample N n B) f
+    rw [hE,hf]; apply fgl.arch.uniform_on N n L fine B
+    intro X A x a; exact cdot.energy_limit m v (fun t => W (X t)) (W A) (cont X A x a)
+  obtain ⟨M,p,b⟩ := cdot.energy_bound m v W bound
+  have k := packing.uniform_on.weighted C E (fgl.bounded_sample N n B) sym f g M p (by intro x cx; rw [hf]; exact b x) local w supp
+  have t := packing.bounded_test.taper C E sym h range u f g k
+  rw [hf] at t; simp only [complex.of_real_mul]; exact t

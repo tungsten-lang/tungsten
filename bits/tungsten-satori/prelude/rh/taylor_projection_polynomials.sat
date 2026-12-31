@@ -1,0 +1,227 @@
+-- Satori adaptation via abc-lean, 6b1a33c1a32933e35fb9584b09ac00f74f4eea16. See NOTICE and LICENSE.
+import rh.taylor_projection_images
+
++ ae.nested (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r)
+    (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K) (T : OrbitTriple α) (c : ℝ) (p k : ℕ)
+    (field : hz.field M.A p) (hc : 0<c) (x : ℕ → σ) (m n : ℕ) (mn : m≤n)
+    (a : ae.admits M C T c (p^k) n x) : ae.admits M C T c (p^k) m x
+  have mem := ac.mem M C K o.1.1 h.2.1 h.2.2.2.1 p k field (yx.four T.down T.y T.up T.up) c
+  unfold ae.admits at a;unfold ae.admits
+  rw [mem] at a;rw [mem]
+  refine ⟨⟨a.1.1,?_⟩,a.2⟩
+  intro i hi j
+  have le : yx.four 0 m (p^k) 0 i≤yx.four 0 n (p^k) 0 i
+    by_cases z : i=0
+    · rw [z];exact le_refl.nat 0
+    by_cases o : i=1
+    · rw [o];exact mn
+    have t : i=2 := by omega
+    rw [t];exact le_refl.nat _
+  apply h.2.1.1.2.1 _ _ _ _ _ (a.1.2 i hi j)
+  apply (div_le_iff.real _ _ _ hc).mpr
+  have g := bz.rescale c (((yx.four 0 n (p^k) 0 i:ℕ):ℝ)-(j:ℝ)) hc
+  linarith [(cast_le.real _ _).mpr le]
+
+-> ae.uniform (M : JetGeometry σ η) (C : SectionChart α σ) (T : OrbitTriple α)
+    (w : α) (d c : ℝ) (p k m : ℕ) : Prop :=
+  ∃ middle : σ → σ, ∀ v,
+    ez.jet M.A 3 (p^k+1) (ac.ab_interpolate M.A (p^k) v (middle v)) 0=v ∧
+    ez.jet M.A 1 (p^k+1) (ac.ab_interpolate M.A (p^k) v (middle v)) 0=middle v ∧
+    ∀ t, C.H w t v ↔ ae.admits M C T c (p^k) (ae.index (p^k) m d t) (ac.ab_interpolate M.A (p^k) v (middle v))
+
++ ae.choose (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r)
+    (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K) (T : OrbitTriple α) (w : α) (d c : ℝ) (p k m : ℕ)
+    (field : hz.field M.A p) (hc : 0<c) (hd : 0<d) (small : m≤p^k)
+    (bw : ae.band C w 0 d)
+    (all : ∀ t, ae.exact M E r C T w t c p k (ae.index (p^k) m d t)) :
+    ae.uniform M C T w d c p k m
+  have best : ∀ v, ∃ t, C.H w t v ∧ ∀ u, C.H w u v → ae.index (p^k) m d u≤ae.index (p^k) m d t
+    intro v;by_cases a : v=C.J.zero
+    · refine ⟨d+1,by rw [a];exact h.2.1.2.2.2.1 _ _,?_⟩
+      intro u hu;unfold ae.index
+      have f : ¬d+1≤0 := by linarith
+      have g : ¬d+1≤d := by linarith
+      rw [if_neg f,if_neg g]
+      by_cases z : u≤0
+      · rw [if_pos z];omega
+      rw [if_neg z];by_cases b : u≤d
+      · rw [if_pos b];omega
+      rw [if_neg b];omega
+    by_cases b : C.H w d v
+    · refine ⟨d,b,?_⟩;intro u hu
+      have le : u≤d
+        obtain i | j | l := (bw u v).mp hu
+        · linarith
+        · exfalso;exact a j
+        exact l.1
+      have f : ¬d≤0 := by linarith
+      have g : d≤d := by linarith
+      unfold ae.index;rw [if_neg f,if_pos g]
+      by_cases z : u≤0
+      · rw [if_pos z];omega
+      rw [if_neg z,if_pos le];omega
+    refine ⟨0,by rw [bw 0 v];left;linarith,?_⟩
+    intro u hu
+    have le : u≤0
+      obtain i | j | l := (bw u v).mp hu
+      · exact i
+      · exfalso;exact a j
+      exfalso;exact b l.2
+    unfold ae.index;rw [if_pos le];omega
+  have one : ∀ v, ∃ y, ∀ t, C.H w t v → ae.admits M C T c (p^k) (ae.index (p^k) m d t) (ac.ab_interpolate M.A (p^k) v y)
+    intro v;obtain ⟨s,hs,max⟩ := best v
+    obtain ⟨x,u,z⟩ := ((all s).2.2.1 v).mp hs
+    have data := (ac.mem M C K o.1.1 h.2.1 h.2.2.2.1 p k field _ _ _ x).mp u
+    have rec := ac.recover M E r o p k field v (ez.jet M.A 1 (p^k+1) x 0) x data.1.1 data.2 z rfl
+    rw [rec] at u
+    refine ⟨ez.jet M.A 1 (p^k+1) x 0,?_⟩
+    intro t ht;apply ae.nested M E r o C K h T c p k field hc _ _ _ (max t ht);exact u
+  obtain ⟨f,spec⟩ := choice.function (fun v y => ∀ t, C.H w t v → ae.admits M C T c (p^k) (ae.index (p^k) m d t) (ac.ab_interpolate M.A (p^k) v y)) one
+  refine ⟨f,?_⟩;intro v
+  have hit := ac.ab_solve M o.1.1.1.1 o.1.2.2.2.1 p k field v (f v)
+  refine ⟨hit.1,hit.2.1,?_⟩;intro t;constructor
+  · exact spec v t
+  intro u;exact ((all t).2.2.1 v).mpr ⟨ac.ab_interpolate M.A (p^k) v (f v),u,hit.1⟩
+
+-> ae.slice (D : ρ → FlagSite σ τ η δ) (T : OrbitTriple α) (Y : RatioSite ρ α σ)
+    (p : ℕ) (w : α) (N k : ℕ) : Prop :=
+  jz.after (D Y.idx).geom p N ∧
+  ac.catalog (D Y.idx).geom (D Y.idx).family (D Y.idx).rank (tz.chart D Y)
+    (yx.four T.down T.y T.up T.up) (jz.scale p N) (p^k) ∧
+  ∀ n : ℕ, ae.exact (D Y.idx).geom (D Y.idx).family (D Y.idx).rank (tz.chart D Y) T w
+    ((n:ℝ)/jz.scale p N) (jz.scale p N) p k n
+
+-> ae.observed (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ)
+    (T : OrbitTriple α) (Y : RatioSite ρ α σ) (p i : ℕ) (w : α) (d : ℝ) : Prop :=
+  ac.ab_observed D P T Y p i w ∧ ae.slice D T Y p w Y.grid Y.power ∧
+  ∀ eps : ℝ, 0<eps → ∃ N k m, ae.slice D T Y p w N k ∧ m≤p^k ∧
+    ((p^k:ℕ):ℝ)/jz.scale p N=((p^Y.power:ℕ):ℝ)/jz.scale p Y.grid ∧
+    (m:ℝ)/jz.scale p N≤d ∧ d-eps≤(m:ℝ)/jz.scale p N ∧
+    ae.uniform (D Y.idx).geom (tz.chart D Y) T w d (jz.scale p N) p k m ∧
+    ∀ t, ae.exact (D Y.idx).geom (D Y.idx).family (D Y.idx).rank (tz.chart D Y) T w t (jz.scale p N) p k (ae.index (p^k) m d t)
+
++ ae.observe (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (z : α) (a d : ℝ) (p u n i k : ℕ) (l r : σ)
+    (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (Y : RatioSite ρ α σ)
+    (space : tx.space P.U) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (ha : 0<a) (hd : 0<d) (tr : tz.truncated A p k) (part : sz.partition A l r)
+    (act : tz.action P.U A p (sz.mask A p a l r) F L)
+    (strip : tz.strip A p u n a d (sz.mask A p a l r) F z)
+    (e : σ) (cyc : tz.cyclic A (sz.test A p u (n+1) a d (sz.mask A p a l r)) (sz.test A p u n a d (sz.mask A p a l r)) e)
+    (raw : ac.tz_raw D P A T z d p u n i l r L Y) (id : T.y=L A.one z) :
+    sz.ann A (sz.test A p u (n+1) a d (sz.mask A p a l r)) (tz.point D Y p e) ∧
+    ∀ t, sz.cong A (sz.test A p u n a d (sz.mask A p a l r)) (A.mul t e) (tz.point D Y p e) →
+      ae.observed D P T Y p i (L t z) d
+  have run := ac.observe D P A T z a d p u n i k l r F L Y space opp ha hd tr part act strip e cyc raw id
+  have site := ac.tz_lift D P A T z a d p u n i k l r F L Y ha hd tr part act strip raw
+  obtain ⟨b,lin,j,pen⟩ := ac.tz_prepare D P A T z a d p u n i (sz.mask A p a l r) F L Y space hd opp act strip site
+  obtain ⟨o,geo,form,levels,source,after,scale,base,pull,axes,weights⟩ := raw
+  have orbit := site.2.2.2.2.2.2.2.1
+  refine ⟨run.1,?_⟩;intro s hit
+  refine ⟨run.2 s hit,?_⟩
+  have hp := geo.1.1.1
+  have mask := sz.interlace A p u n a d (sz.mask A p a l r) (by omega) ha (by linarith)
+  have dm : rz.dual (tz.chart D Y) A Y.left Y.right F T.y := by rw [id];exact orbit A.one
+  have mid : ∀ t x y, F T.y t x y ↔ F z t (A.add x y) y
+    intro t x y;rw [id]
+    have g : F (L A.one z) t x y ↔ F z t (A.add x (A.mul A.one y)) y := (act A.one).1 z t x y
+    rw [A.one_mul] at g;exact g
+  have sh : ∀ t x y, F (L s z) t x y ↔ F z t (A.add x (A.mul s y)) y
+    intro t x y;exact (act s).1 z t x y
+  have anch : tz.anchor (D Y.idx).geom A Y.left (sz.test A p u n a d (sz.mask A p a l r)) e s (p^Y.power)
+    exact ⟨tz.point D Y p e,tz.at_image _ _ _ o Y.left _ e pen.1,hit⟩
+  have graph := sz.middle (tz.chart D Y) A Y.left Y.right F z T.y p u n a d (sz.mask A p a l r) hd strip mid dm
+  have row := sz.dual (tz.chart D Y) A Y.left Y.right F z (L s z) p u n a d (sz.mask A p a l r) hd s strip sh (orbit s)
+  have bands := ae.bands (tz.chart D Y) A Y.left Y.right L z p u n l r d base pull P.U b hd axes.1
+  have by0 : ae.band (tz.chart D Y) T.y 0 d := by rw [id];exact bands A.one
+  have len : (P.U.len T.y)^2=(P.U.len (L s z))^2
+    rw [id,pz.length P.U space _ (act A.one).2,pz.length P.U space _ (act s).2]
+  have az := (nz.geometry _ _ _ o (tz.chart D Y) P.U j form).2
+  have chart : mz.chart (D Y.idx).geom (D Y.idx).rank (tz.chart D Y) P.U :=
+    ⟨space,b,az,j,o.2.2.2,o.2.2.1,source.1,mz.bottom _ _ _ o,o.1.1.2.1.2.1⟩
+  have produce : ∀ N k0, jz.after (D Y.idx).geom p N →
+      sz.num ((D Y.idx).geom).A (p^k0)=sz.num ((D Y.idx).geom).A (p^Y.power) →
+      sz.den ((D Y.idx).geom).A (p^k0)=sz.den ((D Y.idx).geom).A (p^Y.power) →
+      ((p^k0:ℕ):ℝ)/jz.scale p N=((p^Y.power:ℕ):ℝ)/jz.scale p Y.grid → ae.slice D T Y p (L s z) N k0
+    intro N k0 late nm dn sc
+    refine ⟨late,ac.spans _ _ _ _ _ o b j p k0 geo.1 _ _,?_⟩
+    intro m
+    exact ae.grid _ _ _ (tz.chart D Y) P.U p k0 T (jz.scale p N) m A Y.left Y.right (L s z) d (sz.test A p u (n+1) a d (sz.mask A p a l r)) (sz.test A p u n a d (sz.mask A p a l r)) e (p^Y.power) s o chart geo.1 (jz.positive p hp N) opp lin hd (bands s) by0 len graph cyc pen mask anch row (by rw [sc];exact scale) (by rw [sc];exact axes) nm dn
+  refine ⟨produce Y.grid Y.power after rfl rfl rfl,?_⟩
+  intro eps pe
+  have positive : 0<min eps (d/2) := by apply lt_min.real <;> linarith
+  obtain ⟨N,k0,m,late,nm,dn,eqh,small,down,up⟩ := sz.below (D Y.idx).geom p Y.power Y.grid o.1.1.1.1 geo.1 after d hd scale (min eps (d/2)) positive
+  have fine := produce N k0 late nm dn eqh
+  refine ⟨N,k0,m,fine,small,eqh,down,by linarith [min_le_left.real eps (d/2)],?_⟩
+  have all := ae.reindex _ _ _ o _ P.U chart T (L s z) d (jz.scale p N) p k0 m (jz.positive p hp N) (by rw [eqh];exact scale) (by linarith [min_le_right.real eps (d/2)]) down by0 (bands s) fine.2.2
+  exact ⟨ae.choose _ _ _ o _ P.U chart T (L s z) d (jz.scale p N) p k0 m geo.1 (jz.positive p hp N) hd small (bands s) all,all⟩
+
++ ae.paired (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (v : α) (a d : ℝ) (p u n q k : ℕ) (l r : σ)
+    (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (Q : ℕ → RatioSite ρ α σ) (x : ℕ → α) (H G : α → α)
+    (space : tx.space P.U) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (ha : 0<a) (hd : 0<d) (tr : tz.truncated A p k) (part : sz.partition A l r)
+    (act : tz.action P.U A p (sz.mask A p a l r) F L)
+    (prof : pz.profile P.U T v p u n a P.N d F (pz.system A p (sz.mask A p a l r)) H G)
+    (fam : ac.tz_family D P A T v d p u n q k l r L Q x) :
+    ∃ label : ℕ → σ, ∃ N : ℕ, ∀ i<q^2, ∃ S : OrbitTriple α, ∃ s, x i=L s v ∧ S.lo=P.node i ∧
+      yx.distinct S ∧ pz.move P.U T S (L s) ∧ ∀ t, N<t →
+        ae.observed D P T (Q t) p t (L (label t) (P.U.scale d v)) d ∧
+        ∃ Z, ae.observed D P S Z p t (L (label t) (P.U.scale d v)) d ∧
+          ac.linked D P A T S v d p u n t l r L s
+            (sz.generator A p u n (sz.piece u n l r)) (tz.dual A p u n k (sz.piece u n l r)) (Q t) Z
+  obtain ⟨⟨m,old⟩,moves⟩ := fam
+  have hp : 2≤p := (old (m+1) (by omega)).2.1.1.1.1
+  have proj := tz.bands A p u n a l r part hp ha
+  have span := sz.spanning A p u n a d (sz.mask A p a l r) (sz.piece u n l r) proj hd
+  have cyc := tz.generate A p u n k a d (sz.mask A p a l r) (sz.piece u n l r) tr proj (by omega) ha hd
+  obtain ⟨coord,_,_,_,_,ey,_,strip,_⟩ := prof
+  have id : T.y=L A.one (P.U.scale d v)
+    rw [ey,tz.middle P.U A p (sz.mask A p a l r) F L H G act coord]
+  set b := sz.generator A p u n (sz.piece u n l r) with eb
+  set e := tz.dual A p u n k (sz.piece u n l r) with ee
+  obtain ⟨N,all⟩ := ac.cutoff
+    (fun i (S : OrbitTriple α) (s : σ) => yx.distinct S ∧ S.lo=P.node i ∧ pz.move P.U T S (L s) ∧ x i=L s v)
+    (fun i S s t => ∃ Z, ac.tz_raw D P A S (L s (P.U.scale d v)) d p u n t l r L Z ∧
+      A.mul b (A.add (tz.point D Z p e) (A.mul s e))=A.mul b (tz.point D (Q t) p e))
+    (q^2) (by intro i hi;obtain ⟨S,s,h,lo,mv,ex,g⟩ := moves i hi;exact ⟨S,s,⟨h,lo,mv,ex⟩,g⟩)
+  set w := tz.list D A (sz.test A p u n a d (sz.mask A p a l r)) e p Q with ew
+  refine ⟨w,m+N,?_⟩;intro i hi
+  obtain ⟨S,s,⟨ds,lo,move,ex⟩,other⟩ := all i hi
+  refine ⟨S,s,ex,lo,ds,move,?_⟩;intro t ht
+  have first := ae.observe D P A T (P.U.scale d v) a d p u n t k l r F L (Q t) space opp ha hd tr part act strip e cyc (old t (by omega)) id
+  obtain ⟨Z,site,eq⟩ := other t (by omega)
+  have mid : S.y=L A.one (L s (P.U.scale d v))
+    rw [move.2.2.2,id,tz.commute P.U A p (sz.mask A p a l r) F L H G act coord s A.one]
+  have translated : tz.strip A p u n a d (sz.mask A p a l r) (sz.view A F s) (L s (P.U.scale d v))
+    intro g a0 b0;rw [sz.forward A F s p (sz.mask A p a l r) (L s) (act s).1];exact strip g a0 b0
+  have second := ae.observe D P A S (L s (P.U.scale d v)) a d p u n t k l r (sz.view A F s) L Z space
+    (pz.opposite P.U space T _ (L s) move opp) ha hd tr part (tz.turn P.U A p (sz.mask A p a l r) F L act s) translated e cyc site mid
+  have hit := tz.translate A _ (sz.test A p u n a d (sz.mask A p a l r)) b e span cyc s _ _ first.1 second.1 eq
+  have other0 := second.2 (sz.sub A (w t) s) (by rw [ew];exact hit)
+  rw [sz.same A F s (w t) p (sz.mask A p a l r) (L s) (L (sz.sub A (w t) s)) (L (w t)) coord.2.1 (act s).1 (act (sz.sub A (w t) s)).1 (act (w t)).1] at other0
+  have linked : ac.linked D P A T S v d p u n t l r L s b e (Q t) Z := ⟨old t (by omega),site,eq⟩
+  exact ⟨first.2 (w t) (by rw [ew];exact tz.at_scalar A _ (sz.test A p u n a d (sz.mask A p a l r)) e _ cyc first.1),Z,other0,linked⟩
+
++ ae.spans (D : ρ → FlagSite σ τ η δ) (Y : RatioSite ρ α σ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (v : α) (a d : ℝ) (p u n q k : ℕ) (l r : σ)
+    (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (x : ℕ → α) (H G : α → α)
+    (np : 0<P.N) (space : tx.space P.U) (dist : yx.distinct T) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (ha : 0<a) (hd : 0<d) (tr : tz.truncated A p k) (part : sz.partition A l r)
+    (act : tz.action P.U A p (sz.mask A p a l r) F L)
+    (prof : pz.profile P.U T v p u n a P.N d F (pz.system A p (sz.mask A p a l r)) H G)
+    (fam : ae.atlas D Y P A T v d p u n q l r F L x (sz.generator A p u n (sz.piece u n l r)) (tz.dual A p u n k (sz.piece u n l r)) a) :
+    ∃ Q : ℕ → RatioSite (FlagSite σ τ η δ) α σ, ac.tz_family ac.ab_table (ad.install D Y P p) A T v d p u n q k l r L Q x ∧
+    ∃ label : ℕ → σ, ∃ N : ℕ, ∀ i<q^2, ∃ S : OrbitTriple α, ∃ s, x i=L s v ∧ S.lo=P.node i ∧
+      yx.distinct S ∧ pz.move P.U T S (L s) ∧ ∀ t, N<t →
+        ae.observed (fun M : FlagSite σ τ η δ => M) (ad.install D Y P p) T (Q t) p t (L (label t) (P.U.scale d v)) d ∧
+        ∃ Z, ae.observed (fun M : FlagSite σ τ η δ => M) (ad.install D Y P p) S Z p t (L (label t) (P.U.scale d v)) d ∧
+          ac.linked (fun M : FlagSite σ τ η δ => M) (ad.install D Y P p) A T S v d p u n t l r L s
+            (sz.generator A p u n (sz.piece u n l r)) (tz.dual A p u n k (sz.piece u n l r)) (Q t) Z
+  have atlas := ae.translate D Y P A T v d p u n q l r F L x (sz.generator A p u n (sz.piece u n l r)) (tz.dual A p u n k (sz.piece u n l r)) a k H G ha hd tr part act prof space np opp rfl rfl fam
+  obtain ⟨_,_,_,_,_,_,_,strip,_⟩ := prof
+  obtain ⟨Q,data⟩ := ae.align D (ad.install D Y P p) A T v a d p u n q k l r F L x space dist opp ha hd tr part act strip atlas
+  refine ⟨Q,data,?_⟩
+  exact ae.paired (fun M : FlagSite σ τ η δ => M) (ad.install D Y P p) A T v a d p u n q k l r F L Q x H G space opp ha hd tr part act prof data

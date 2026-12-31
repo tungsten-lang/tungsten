@@ -1,4 +1,4 @@
-import modular.positive_rule_rescaling
+import frames.positive_rule_rescaling
 
 #axioms AmpRule.rescale.size
 #axioms AmpRule.rescale.point

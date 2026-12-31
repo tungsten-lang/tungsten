@@ -1,4 +1,4 @@
-import modular.pencil_saturated_sample
+import rh.pencil_saturated_sample
 
 #axioms oz.contact
 #axioms oz.sample

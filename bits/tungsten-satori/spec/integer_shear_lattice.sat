@@ -1,4 +1,4 @@
-import modular.integer_shear_lattice
+import rh.integer_shear_lattice
 
 #axioms bx.factor
 #axioms bx.merge

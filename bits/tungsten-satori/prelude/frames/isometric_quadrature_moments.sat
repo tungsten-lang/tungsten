@@ -1,0 +1,67 @@
+-- A symmetry of the full sampling window preserves all uniform tests in the limit.
+import frames.positive_quadrature_minorant
+import frames.window_product_transport
+import frames.bounded_test_operations
+import cm.quadrature_schur
+
++ packing.windowed.symmetry (C A D : α → Prop) (E : ℕ → α → α → Prop)
+    (S : ℕ → AmpRule α) (pack : packing.windowed C A D E S)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (M : ℝ) (mp : 0<M) (mass : ∀ t, (S t).mass D≤M)
+    (T U : α → α) (iso : packing.isometry (fun x => C x ∧ D x) E T U)
+    (F : α → ℂ) (a : packing.uniform_test (fun x => C x ∧ D x) E F) :
+    ctends_to (fun t => complex.sub ((S t).sum (fun x => F (T x))) ((S t).sum F)) complex.zero
+  intro ε p
+  have pm : 0<8*M := by linarith
+  set δ := ε/(8*M) with z
+  have d : 0<δ := by rw [z]; exact div_pos.real _ _ p pm
+  obtain ⟨s,h⟩ := a δ d
+  refine ⟨s,?_⟩; intro t ht
+  have left : packing.transport (fun x => C x ∧ D x) (E t) T (fun x => F (T x)) F (fun _ => δ)
+    refine ⟨iso.reflect t,?_,?_⟩
+    · intro x c live; exact iso.forward x c
+    intro x y cx cy live xy; exact h t ht _ _ (iso.forward x cx) cy xy
+  have right : packing.transport (fun x => C x ∧ D x) (E t) U F (fun x => F (T x)) (fun _ => δ)
+    refine ⟨iso.reverse t,?_,?_⟩
+    · intro x c live; exact iso.backward x c
+    intro x y cx cy live xy
+    apply h t ht _ _ cx (iso.forward y cy)
+    apply iso.reverse t _ _ cx (iso.forward y cy)
+    rw [iso.left y cy]; exact xy
+  have cmp := packing.windowed.compare C A D E S pack sym t M (mass t) T U _ _ δ d left right
+  have q : ∀ x, complex.sub x complex.zero=x := by intro x; ring
+  have e : δ*(8*M)=ε := by rw [z,mul_div_cancel.real _ _ (by linarith)]
+  rw [q]; linarith
+
++ AmpRule.density.moment (R : AmpRule α) (w : α → ℝ) (W : α → ℕ → ℂ) (i j : ℕ) :
+    amp.moment R.size (R.density w) (fun a => W (R.point a)) i j=
+    R.sum (fun u => complex.mul (complex.of_real (w u)) (complex.mul (W u i) (complex.conj (W u j))))
+  unfold AmpRule.sum amp.moment AmpRule.density; apply csum.congr; intro l hl; ring
+
++ packing.windowed.invariant (C A D : α → Prop) (E : ℕ → α → α → Prop)
+    (S : ℕ → AmpRule α) (pack : packing.windowed C A D E S)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (M : ℝ) (mp : 0<M) (mass : ∀ t, (S t).mass D≤M)
+    (T U : α → α) (iso : packing.isometry (fun x => C x ∧ D x) E T U)
+    (m : ℕ) (R : ℕ → ℕ → ℂ) (w : α → ℝ) (W : α → ℕ → ℂ)
+    (fixed : ∀ x, C x → D x → w (T x)=w x)
+    (act : ∀ x, C x → D x → ∀ j<m, W (T x) j=cmat.apply m R (W x) j)
+    (wc : packing.bounded_test (fun x => C x ∧ D x) E (fun x => complex.of_real (w x)))
+    (cont : ∀ j<m, packing.bounded_test (fun x => C x ∧ D x) E (fun x => W x j)) :
+    amp.invariant m (fun t => (S t).size) (fun t => (S t).density w) (fun t j => W ((S t).point j)) R
+  intro i hi j hj
+  set F := fun u => complex.mul (complex.of_real (w u)) (complex.mul (W u i) (complex.conj (W u j))) with hF
+  have test : packing.bounded_test (fun x => C x ∧ D x) E F
+    rw [hF]; apply packing.bounded_test.mul _ _ _ _ wc
+    apply packing.bounded_test.mul _ _ _ _ (cont i hi)
+    exact packing.bounded_test.conj _ _ _ (cont j hj)
+  have diff := packing.windowed.symmetry C A D E S pack sym M mp mass T U iso F test.1
+  have a : ∀ t, (S t).sum (fun x => F (T x))=amp.moment (S t).size ((S t).density w) (fun l => cmat.apply m R (W ((S t).point l))) i j
+    intro t; have pos := packing.windowed.positive C A D E S pack t
+    rw [AmpRule.density.moment (S t) w (fun u => cmat.apply m R (W u))]
+    unfold AmpRule.sum; apply csum.congr; intro l hl
+    obtain ⟨cx,dx⟩ := (pos.2 l hl).1
+    rw [hF,fixed _ cx dx,act _ cx dx i hi,act _ cx dx j hj]
+  have b : ∀ t, (S t).sum F=amp.moment (S t).size ((S t).density w) (fun l => W ((S t).point l)) i j
+    intro t; rw [hF,AmpRule.density.moment (S t) w W]
+  simp only [a,b] at diff; exact diff

@@ -24,7 +24,7 @@
 -- Proved unconditionally on Satori's HOL kernel (0 custom axioms, 0 sorry, 0 auto).
 
 import analysis.fock_to_y_intertwiner
-import modular.cm_levi_multiplier_norm
+import cm.cm_levi_multiplier_norm
 
 -- ====================================================================================
 -- SECTION 1: EXACT Y-TO-FOCK ADJOINT INTERTWINER `ℐ*` AND INVERSION `ℐ* ∘ ℐ = id`

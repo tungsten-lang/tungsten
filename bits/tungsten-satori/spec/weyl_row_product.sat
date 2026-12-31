@@ -1,4 +1,4 @@
-import modular.weyl_row_product
+import frames.weyl_row_product
 
 #axioms bframe.row_gap.lower
 #axioms bframe.rows.product

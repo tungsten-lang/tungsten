@@ -1,4 +1,4 @@
-import modular.taylor_projection_low
+import rh.taylor_projection_low
 
 #axioms ae.low
 #axioms ae.top

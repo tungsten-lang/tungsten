@@ -1,0 +1,60 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Compare a bundle pairing with a limit of its normalized
+-- fibre pairings. The diagonal is exact.
+import rh.affine_fibre_representatives
+
++ kz.compare (F : (ℕ → Prop) → Prop) (f : tx.filter F) (p : ℕ) (hp : 2≤p)
+    (x y : ℕ → ℝ) (a b : ℝ) (s : jz.tends F p x a) (t : tx.tends F y b) :
+    (∀ k, x k≤(jz.scale p k)^2*y k) → a≤b
+  intro u;by_contra bad
+  have h : 0<(a-b)/3 := by linarith
+  obtain ⟨k,l,v⟩ := f.2.2.2 _ (tx.both F f _ _ (s _ h) (t _ h))
+  have e : a-(a-b)/3≤y k
+    apply cz.cancel _ _ _ (jz.positive p hp k);linarith [l.1,u k]
+  linarith [v.2]
+
++ kz.same (F : (ℕ → Prop) → Prop) (f : tx.filter F) (p : ℕ) (hp : 2≤p)
+    (x y : ℕ → ℝ) (a b : ℝ) (s : jz.tends F p x a) (t : tx.tends F y b)
+    (u : ∀ k, x k=(jz.scale p k)^2*y k) : a=b
+  have q := kz.compare F f p hp x y a b s t (by intro k;linarith [u k])
+  by_contra bad
+  have h : 0<(b-a)/3 := by linarith
+  obtain ⟨k,l,v⟩ := f.2.2.2 _ (tx.both F f _ _ (s _ h) (t _ h))
+  have e : y k≤a+(b-a)/3
+    apply cz.cancel _ _ _ (jz.positive p hp k);linarith [l.2,u k]
+  linarith [v.1]
+
+structure FibreSystem α τ δ γ :=
+  (H : ResidueCone γ)
+  (R : (ℕ → α) → γ → Prop)
+  (D : ℕ → WeightedSteps τ → α)
+  (Z : StepLimit τ δ)
+
+-> kz.core (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (A : FibreSystem α τ δ γ) : Prop :=
+  iz.model P E r ∧ hz.modular E ∧ 2≤p ∧ tx.space U.U ∧ tx.space U.B ∧ tx.space A.H ∧
+    jz.tail A.Z.F ∧ jz.pairings P E p A.Z U ∧ kz.metric P E r p U.U A.D ∧ kz.rep A.Z.F U.U A.H A.R
+
+-> kz.link (P : JetGeometry σ η) (E : SectionFamily τ η) (A : FibreSystem α τ δ γ) :
+    δ → γ → Prop := kz.image P E A.Z A.R A.D
+
++ kz.pair (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (A : FibreSystem α τ δ γ) (z : kz.core P E r p U A)
+    (x y : δ) (a c : γ) (u : kz.link P E A x a) (v : kz.link P E A y c) :
+    U.B.inner x y≤A.H.inner a c
+  obtain ⟨b,m,hp,k,h,t,f,l,d,o⟩ := z
+  obtain ⟨W,w,s,i⟩ := u;obtain ⟨T,g,q,j⟩ := v
+  apply kz.compare A.Z.F f.1 p hp _ _ _ _ (l W T x y w g s q) (o.1.2 _ _ _ _ i j)
+  intro n;unfold kz.at;rw [d n _ _ (w n) (g n)]
+  exact kz.more P E r b m _ _ (w n) (g n)
+
++ kz.length (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (A : FibreSystem α τ δ γ) (z : kz.core P E r p U A)
+    (x : δ) (a : γ) (u : kz.link P E A x a) :
+    (U.B.len x)^2=(A.H.len a)^2
+  obtain ⟨b,m,hp,k,h,t,f,l,d,o⟩ := z
+  obtain ⟨W,w,s,i⟩ := u
+  rw [←rc.diag U.B h.1.1 h.1.2.1,←rc.diag A.H t.1.1 t.1.2.1]
+  apply kz.same A.Z.F f.1 p hp _ _ _ _ (l W W x x w w s s) (o.1.2 _ _ _ _ i i)
+  intro n;unfold kz.at;rw [d n _ _ (w n) (w n)]
+  exact kz.diagonal P E r b m _ (w n)

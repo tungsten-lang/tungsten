@@ -1,4 +1,4 @@
-import modular.eventually_exact_sums
+import rh.eventually_exact_sums
 
 #axioms compact.sum_error
 #axioms compact.sum_limit

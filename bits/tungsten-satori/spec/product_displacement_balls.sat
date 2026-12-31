@@ -1,4 +1,4 @@
-import modular.product_displacement_balls
+import frames.product_displacement_balls
 
 #axioms fgl.arch.rball.nearby
 #axioms fgl.arch.rball.symm

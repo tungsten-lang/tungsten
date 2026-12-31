@@ -1,4 +1,4 @@
-import modular.conjugate_compact_limits
+import cm.conjugate_compact_limits
 
 #axioms ctends_to.adjoint
 #axioms AmpRule.sum.adjoint

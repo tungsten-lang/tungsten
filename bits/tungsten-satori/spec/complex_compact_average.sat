@@ -1,4 +1,4 @@
-import modular.complex_compact_average
+import cm.complex_compact_average
 
 #axioms AmpRule.components
 #axioms packing.system.complex

@@ -1,4 +1,4 @@
-import modular.taylor_normal_ratio
+import rh.taylor_normal_ratio
 
 #axioms ab.power
 #axioms ab.den

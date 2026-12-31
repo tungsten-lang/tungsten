@@ -1,0 +1,49 @@
+-- Cauchy-Schwarz for mixed determinants, using the Gram matrix
+-- of the joined columns. No invertibility condition is needed.
+import cm.graded_link_product
+import algebra.subspace_preimage
+
++ cmat.cross_gram.det_bound (n q : ℕ) (G V W : ℕ → ℕ → ℂ) (pd : cmat.is_psd n G) :
+    complex.norm_sq (cmat.det q (cmat.cross_gram n G V W))≤
+      complex.abs (cmat.det q (cmat.cross_gram n G V V))*complex.abs (cmat.det q (cmat.cross_gram n G W W))
+  set M := cmat.cross_gram n G (cmat.from_cols q V W) (cmat.from_cols q V W) with hM
+  have psd : cmat.is_psd (q+q) M
+    rw [hM]; exact cmat.cross_gram.psd n (q+q) G _ pd
+  have left : ∀ i<q, (fun t => cmat.from_cols q V W t i)=(fun t => V t i)
+    intro i hi; funext t; unfold cmat.from_cols; rw [if_pos hi]
+  have right : ∀ i, (fun t => cmat.from_cols q V W t (q+i))=(fun t => W t i)
+    intro i; have e : q+i-q=i := by omega
+    funext t; unfold cmat.from_cols; rw [if_neg (by omega),e]
+  have top : cmat.det q M=cmat.det q (cmat.cross_gram n G V V)
+    apply cmat.det_congr; intro i hi j hj
+    rw [hM,cmat.cross_gram_entry,cmat.cross_gram_entry,left i hi,left j hj]
+  have bot : cmat.det q (fun i j => M (q+i) (q+j))=cmat.det q (cmat.cross_gram n G W W)
+    apply cmat.det_congr; intro i hi j hj
+    rw [hM,cmat.cross_gram_entry,cmat.cross_gram_entry,right i,right j]
+  have off : cmat.det q (fun i j => M i (q+j))=cmat.det q (cmat.cross_gram n G V W)
+    apply cmat.det_congr; intro i hi j hj
+    rw [hM,cmat.cross_gram_entry,cmat.cross_gram_entry,left i hi,right j]
+  have re : ∀ a d : ℂ, complex.re a*complex.re d≤complex.abs a*complex.abs d
+    intro a d; have e := le_abs_self.real (complex.re a*complex.re d); rw [abs_mul.real] at e
+    exact le_trans.real _ _ _ e (mul_le_mul.real _ _ _ _ (complex.re_abs_le a) (complex.re_abs_le d) (abs_nonneg.real _) (complex.abs_nonneg a))
+  have h := cmat.block_psd_det_offdiag_sq_le q M psd
+  rw [top,bot,off] at h
+  exact le_trans.real _ _ _ h (re (cmat.det q (cmat.cross_gram n G V V)) (cmat.det q (cmat.cross_gram n G W W)))
++ cmat.cross_gram.norm_bound (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ)
+    (cm : ccm_type E r J φ) (n q : ℕ) (G V W : ℕ → ℕ → ℂ)
+    (pd : ∀ i<r, J i → cmat.is_psd n (cmat.map (φ i) G))
+    (v : ∀ i<n, ∀ j<q, E (V i j)) (w : ∀ i<n, ∀ j<q, E (W i j)) :
+    (ccm_norm r J φ (cmat.det q (cmat.cross_gram n G V W)))^2≤
+      ccm_norm r J φ (cmat.det q (cmat.cross_gram n G V V))*ccm_norm r J φ (cmat.det q (cmat.cross_gram n G W W))
+  have emb : ∀ i<r, J i → complex.norm_sq (φ i (cmat.det q (cmat.cross_gram n G V W)))≤
+      (1*complex.abs (φ i (cmat.det q (cmat.cross_gram n G V V))))*(1*complex.abs (φ i (cmat.det q (cmat.cross_gram n G W W))))
+    intro i hi hit
+    have a := cm.aut i hi hit
+    have star := cm.conj_comm i hi hit
+    have l : ∀ j<q, ∀ t<n, E (V t j) := by intro j hj t ht; exact v t ht j hj
+    have u : ∀ j<q, ∀ t<n, E (W t j) := by intro j hj t ht; exact w t ht j hj
+    rw [cmat.cross_gram.embed_det E _ a star n q G V W l,cmat.cross_gram.embed_det E _ a star n q G V V l,cmat.cross_gram.embed_det E _ a star n q G W W u,one_mul.real,one_mul.real]
+    exact cmat.cross_gram.det_bound n q _ _ _ (pd i hi hit)
+  have h := ccm_norm.paired_bound r J φ _ _ _ 1 (by linarith) emb
+  simp only [one_pow.real,one_mul.real] at h
+  rw [pow_two.real]; exact h

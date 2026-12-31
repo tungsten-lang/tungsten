@@ -1,0 +1,56 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Substitution by T^q inserts zeros between successive
+-- coefficients. The ramification law expresses that the
+-- mark is fixed and its parameter pulls back to its q-th power.
+import rh.affine_order_spaces
+import arith
+
+-> ez.subst (A : AffineLine σ) (q : ℕ) (x : ℕ → σ) (i : ℕ) : σ :=
+  if i%q=0 then x (i/q) else A.J.zero
+
+-> ez.power (A : AffineLine σ) (s : ℕ) (x : ℕ → σ) (q : ℕ) : ℕ → σ :=
+  nat_rec x (fun _ y => ez.mul A s y) q
+
+-> ez.ramifies (A : AffineLine σ) (s q : ℕ) : Prop :=
+  ∀ x, ez.subst A q (ez.mul A s x)=ez.power A s (ez.subst A q x) q
+
++ ez.inflate (A : AffineLine σ) (q : ℕ) (p : 0<q) (x : ℕ → σ) (d : ℕ) (h : ez.poly A (d+1) x) :
+    ez.poly A (d*q+1) (ez.subst A q x)
+  intro i l;unfold ez.subst
+  by_cases z : i%q=0
+  · have e := div_add_mod.nat i q
+    rw [z,add_zero.nat,mul_comm.nat] at e
+    have t : d+1≤i/q
+      by_contra bad
+      have b := mul_le_mul_right.nat q (i/q) d (by omega)
+      omega
+    rw [if_pos z,h _ t]
+  rw [if_neg z]
+
++ ez.power_next (A : AffineLine σ) (s : ℕ) (x : ℕ → σ) (q : ℕ) :
+    ez.power A s x (q+1)=ez.mul A s (ez.power A s x q)
+  unfold ez.power;rw [←succ_eq_add_one.nat,nat_rec_succ]
+
++ ez.power_length (A : AffineLine σ) (a : ez.algebra A) (s : ℕ) (x : ℕ → σ)
+    (k : ℕ) (p : ez.poly A k x) (q : ℕ) :
+    ez.poly A (k+q) (ez.power A s x q)
+  induction q with q ih
+  · unfold ez.power;rw [nat_rec_zero,add_zero.nat];exact p
+  rw [succ_eq_add_one.nat,←add_assoc.nat,ez.power_next]
+  exact ez.length A a s _ _ ih
+
++ ez.stride (A : AffineLine σ) (a : ez.algebra A) (s : ℕ) (x : ℕ → σ)
+    (k : ℕ) (p : ez.poly A k x) (q t : ℕ) :
+    ez.jet A s (k+q) (ez.power A s x q) (t+q)=ez.jet A s k x t
+  induction q with q ih
+  · unfold ez.power;rw [nat_rec_zero,add_zero.nat,add_zero.nat]
+  rw [succ_eq_add_one.nat,←add_assoc.nat,←add_assoc.nat,ez.power_next]
+  rw [ez.local A a s _ _ (ez.power_length A a s x k p q),ih]
+
++ ez.silence (A : AffineLine σ) (a : ez.algebra A) (s : ℕ) (x : ℕ → σ)
+    (k : ℕ) (p : ez.poly A k x) (q : ℕ) :
+    ez.ord A s q (k+q) (ez.power A s x q)
+  induction q with q ih
+  · unfold ez.power;rw [nat_rec_zero,add_zero.nat];exact ⟨p,by intro i v;omega⟩
+  rw [succ_eq_add_one.nat,←add_assoc.nat,ez.power_next]
+  exact (ez.order A a s q _ _ ih.1).mpr ih

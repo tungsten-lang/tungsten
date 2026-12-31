@@ -1,4 +1,4 @@
-import modular.weighted_height_gain
+import rh.weighted_height_gain
 
 #axioms height.weighted
 #axioms height.sum_gain

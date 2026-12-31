@@ -1,4 +1,4 @@
-import modular.graded_cayley
+import cm.graded_cayley
 
 #axioms cuwa.unipotent.det
 #axioms cuwa.unipotent.inv

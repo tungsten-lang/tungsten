@@ -1,4 +1,4 @@
-import modular.finite_weighted_actions
+import frames.finite_weighted_actions
 
 #axioms cwfc.weighted.product
 #axioms cwct.target.ok

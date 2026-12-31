@@ -1,4 +1,4 @@
-import modular.hua_tile_choice
+import frames.hua_tile_choice
 
 #axioms hua.small_side.row
 #axioms hua.small_side

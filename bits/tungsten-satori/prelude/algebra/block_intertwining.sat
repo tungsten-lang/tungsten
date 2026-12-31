@@ -1,7 +1,7 @@
 -- Rectangular maps intertwining two actions that fix complementary
 -- coordinates pointwise. The upper right block need not be zero.
-import modular.compact_block_identity
-import modular.finite_rectangular_blocks
+import cm.compact_block_identity
+import cm.finite_rectangular_blocks
 
 + cmat.block_diag.left (p q : ℕ) (Z B : (ℕ → ℕ → ℂ)) (i j : ℕ) (hi : i<p+q) :
     cmat.mul (p+q) (cmat.block_diag p Z cmat.id) B i j=

@@ -1,4 +1,4 @@
-import modular.graded_value_index_relative
+import frames.graded_value_index_relative
 
 #axioms fher.discriminant.ratio
 #axioms cuwa.value_index.relative

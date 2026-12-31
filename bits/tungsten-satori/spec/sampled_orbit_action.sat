@@ -1,4 +1,4 @@
-import modular.sampled_orbit_action
+import frames.sampled_orbit_action
 
 #axioms cmat.gram_isometry
 #axioms galg.site_eval.action

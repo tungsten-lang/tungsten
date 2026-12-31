@@ -1,4 +1,4 @@
-import modular.short_basis_finite_level
+import cm.short_basis_finite_level
 
 #axioms cuwa.position.valuation
 #axioms cscb.in_lat.right

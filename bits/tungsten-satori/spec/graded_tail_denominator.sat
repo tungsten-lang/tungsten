@@ -1,4 +1,4 @@
-import modular.graded_tail_denominator
+import frames.graded_tail_denominator
 
 #axioms cuwa.tail_columns.product
 #axioms cuwa.gram.dual_rows

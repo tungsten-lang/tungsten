@@ -1,4 +1,4 @@
-import modular.matrix_isometric_pair
+import cm.matrix_isometric_pair
 
 #axioms cmat.cross_gram.isometry
 #axioms cmat.cross_gram.left_column

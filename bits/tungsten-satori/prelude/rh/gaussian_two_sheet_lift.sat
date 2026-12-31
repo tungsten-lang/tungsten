@@ -1,0 +1,52 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Lift digits for both complex embeddings on a single index. Either
+-- depth may vanish, including the case of all digits on one sheet.
+import rh.gaussian_small_lift
+import power
+
++ gi.conj.twice (z : GaussInt) : gi.conj (gi.conj z)=z
+  ext <;> (unfold gi.conj;simp;ring)
+
++ gi.conj.expansion (x m y : GaussInt) :
+    gi.conj (gi.add x (gi.mul m y))=gi.add (gi.conj x) (gi.mul (gi.conj m) (gi.conj y))
+  ext <;> (unfold gi.conj gi.add gi.mul;simp;ring)
+
+-> gi.reflect (D : FiniteDraw GaussInt) : FiniteDraw GaussInt :=
+  FiniteDraw.mk D.size (fun i => gi.conj (D.run i))
+
++ gi.reflect.value (D : FiniteDraw GaussInt) (j : ℕ) :
+    (gi.reflect D).run j=gi.conj (D.run j) := by rfl
+
++ gi.tile.reflect (D : FiniteDraw GaussInt) (m : GaussInt) (h : gi.tile D m) :
+    gi.tile (gi.reflect D) (gi.conj m)
+  intro z;obtain ⟨i,l,a,e,f⟩ := h (gi.conj z)
+  refine ⟨i,l,gi.conj a,?_,?_⟩
+  · have v : gi.conj (gi.conj z)=gi.conj (gi.add (D.run i) (gi.mul m a)) := by rw [e]
+    rw [gi.conj.twice,gi.conj.expansion] at v;exact v
+  intro j hj b g
+  have t : gi.conj z=gi.add (D.run j) (gi.mul m (gi.conj b))
+    rw [g,gi.reflect.value,gi.conj.expansion,gi.conj.twice,gi.conj.twice]
+  obtain ⟨r,w⟩ := f j hj (gi.conj b) t
+  exact ⟨r,by rw [←w,gi.conj.twice]⟩
+
+-> gi.window_mod (a b : ℕ) : GaussInt := gi.mul (gi.depth a) (gi.conj (gi.depth b))
+-> gi.window_lift (a b : ℕ) : FiniteDraw GaussInt :=
+  gi.append (gi.lift a) (gi.reflect (gi.lift b)) (gi.depth a)
+
++ gi.window_lift.tile (a b : ℕ) : gi.tile (gi.window_lift a b) (gi.window_mod a b)
+  exact gi.tile.product _ _ _ _ (gi.lift.tile a) (gi.tile.reflect _ _ (gi.lift.tile b))
+
++ gi.window_lift.size (a b : ℕ) : (gi.window_lift a b).size=5^(a+b)
+  unfold gi.window_lift gi.append;rw [draw.mix_size];unfold gi.reflect;simp [gi.lift.size,pow_add.nat]
+
++ gi.window_lift.small (a b : ℕ) :
+    (gi.window_lift a b).all (fun w => gi.house w+1≤(sqrt 5)^(a+b))
+  unfold gi.window_lift gi.append
+  apply draw.mix_all _ _ _ (gi.tile.pos _ _ (gi.tile.reflect _ _ (gi.lift.tile b)))
+  intro i l j r
+  have v := gi.house.add ((gi.lift a).run i) (gi.mul (gi.depth a) (gi.conj ((gi.lift b).run j)))
+  rw [gi.house.mul,gi.depth.house,gi.house.conj] at v
+  have u := gi.lift.small b j r
+  have h := gi.house.nn (gi.depth a);rw [gi.depth.house] at h
+  rw [gi.reflect.value,pow_add.real]
+  nlinarith [gi.lift.small a i l]

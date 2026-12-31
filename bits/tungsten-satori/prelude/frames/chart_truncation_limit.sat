@@ -1,0 +1,38 @@
+-- It is enough to establish the one-map comparison on bounded
+-- tests. The same truncation works at every sampling time.
+import frames.grid_difference_tight
+
++ amp.grid_difference.of_cuts (n : ℕ) (D : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (P : ℕ → ℕ → α → Prop) (h : amp.atlas n D one mul inv P)
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (pick : ((ℕ × β) → Prop) → ℕ × β) (i j : ℕ) (hi : i<n) (hj : j<n)
+    (K : ℕ → ℕ → ℕ) (X : ℕ → ℕ → ℕ → β) (Q : ℕ → ℕ → ℕ → ℂ) (C : β → Prop) (F : β → ℂ)
+    (M : ℝ) (mass : ∀ l<n, ∀ t, (∑ b<K l t, complex.abs (Q l t b))=M)
+    (B : ℕ → β → Prop) (lift : amp.tight_lift n P one pull C i B F)
+    (a : α) (ha : P i j a)
+    (cut : ∀ z, ctends_to (fun t => amp.grid_difference inv pull C (amp.class_cell n D P pull pick j) (K i t) (K j t)
+      (X i t) (X j t) (Q i t) (Q j t) (amp.cell_value (B z) F) a) complex.zero) :
+    ctends_to (fun t => amp.grid_difference inv pull C (amp.class_cell n D P pull pick j) (K i t) (K j t)
+      (X i t) (X j t) (Q i t) (Q j t) F a) complex.zero
+  intro ε ep
+  have p : 0<2+2*|M| := by linarith [abs_nonneg.real M]
+  set δ := (ε/2)/(2+2*|M|) with hd
+  have pos : 0<δ := by rw [hd]; exact div_pos.real _ _ (by linarith) p
+  have le : M*δ+M*δ≤ε/2
+    have eq : δ*(2+2*|M|)=ε/2 := by rw [hd,mul_div_cancel.real _ _ (by linarith)]
+    nlinarith [le_abs_self.real M]
+  obtain ⟨z,v⟩ := lift.2 δ pos
+  have b := amp.lift_single (P i i) one pull C (h.id i hi) lift.1 (amp.outside (B z) F) δ (v i hi)
+  obtain ⟨N,small⟩ := cut z (ε/2) (by linarith)
+  use N; intro t ht
+  have abs := amp.grid_difference.abs n D one mul inv g P h pull act pick i j hi hj (K i t) (K j t) (X i t) (X j t) (Q i t) (Q j t) C (amp.outside (B z) F) M (mass i hi t) (mass j hj t) δ (by linarith) b (v j hj)
+  have list : cfam_list (P i j) 1 (fun _ => a) := ⟨by intro d dd; exact ha,by intro d dd e ee ne; omega⟩
+  have r := abs 1 (fun _ => a) list
+  rw [sum_const.real,cast_one.real,one_mul.real] at r
+  have near := small t ht
+  have zero : ∀ x, complex.sub x complex.zero=x := by intro x; ring
+  rw [zero] at near ⊢
+  rw [amp.grid_difference.split inv pull C _ (K i t) (K j t) (X i t) (X j t) (Q i t) (Q j t) F (B z) a]
+  have tri : ∀ x y, complex.abs x<ε/2 → complex.abs y≤M*δ+M*δ → complex.abs (complex.add x y)<ε
+    intro x y l u; linarith [complex.abs_add_le x y]
+  exact tri _ _ near r

@@ -1,4 +1,4 @@
-import modular.graded_head_integrality
+import frames.graded_head_integrality
 
 #axioms cuwa.flat.inclusion
 #axioms cuwa.head_projection.necessary

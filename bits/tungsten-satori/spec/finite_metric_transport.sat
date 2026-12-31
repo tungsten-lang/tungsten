@@ -1,4 +1,4 @@
-import modular.finite_metric_transport
+import cm.finite_metric_transport
 
 #axioms frame_ring.integral_inverse
 #axioms frame_ring.primitive_gram

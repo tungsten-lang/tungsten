@@ -1,4 +1,4 @@
-import modular.cone_finite_descent
+import rh.cone_finite_descent
 
 #axioms rc.norm_scaled
 #axioms rc.mix_inner

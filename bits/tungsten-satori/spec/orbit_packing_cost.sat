@@ -1,3 +1,3 @@
-import modular.orbit_packing_cost
+import frames.orbit_packing_cost
 
 #axioms bframe.orbit.scalar

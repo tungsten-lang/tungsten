@@ -1,0 +1,45 @@
+-- Clearing one column gives an integral vector outside any
+-- family of dimension smaller than that of the subspace.
+import cm.matrix_independent_extension
+import cm.graded_lattice_density
+import cm.finite_cm_stability
+
++ csbe.lat.clear (N0 d s b : ℕ) (par : cm_params N0 d)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ok : cwct.ok d (cm_N1 N0 s) b X)
+    (v : ℕ → ℂ) (mem : ∀ i<b, cm_field d (cm_N1 N0 s) (v i)) :
+    ∃ D, 1≤D ∧ csbe.lat b X (fun i => complex.mul (ccm_box.den D) (v i))
+  have F := ctf.field_ok_of_params N0 d s par
+  have nf := cm_field.cnf d (cm_N1 N0 s) F.prime F.d4 F.N1_pos F.not_dvd
+  have rep : csdr.rep_pt d (cm_N1 N0 s) b (csbe.cv v)
+    intro i hi; exact clic.rep_const _ _ nf _ (mem i hi)
+  have t := fher.mv_rep _ _ b b F (cwct.G X) (cwct.G_rep N0 d s b par X ok).entries _ rep
+  obtain ⟨D,pos,cl,_⟩ := finlim.clear _ _ b F _ t
+  refine ⟨D,pos,?_⟩; intro w fw i hi
+  have e := cmat.apply_scaled_vector b (cwct.G X w) (ccm_box.den D) v
+  change w (cmat.apply b (cwct.G X w) (fun j => complex.mul (ccm_box.den D) (v j)) i)≤1
+  rw [e]; obtain ⟨p,pw⟩ := fw; exact cl i hi p w pw
+
+-> csbe.fresh (d N b m : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (B : ℕ → ℕ → ℂ) (k : ℕ) (A : ℕ → ℕ → ℂ) (z : ℕ) (v : ℕ → ℂ) : Prop :=
+  csbe.sub_lat (cm_field d N) b m X B v ∧ (∀ i<b, cscb.small d N ((2:ℝ)^z) (v i)) ∧ ¬cmat.col_span b k A v
+
++ csbe.fresh.exists (N0 d s b m : ℕ) (par : cm_params N0 d)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ok : cwct.ok d (cm_N1 N0 s) b X)
+    (B : ℕ → ℕ → ℂ) (fr : cmat.coordinate_frame (cm_field d (cm_N1 N0 s)) b m B)
+    (k : ℕ) (lt : k<m) (A : ℕ → ℕ → ℂ) :
+    ∃ z v, csbe.fresh d (cm_N1 N0 s) b m X B k A z v
+  have F := frame_ring.cm N0 d s par
+  obtain ⟨j,hj,no⟩ := cmat.inj_cols.missing b m k B A (cmat.coordinate_frame.inj _ b m B fr) lt
+  have mem : ∀ i<b, cm_field d (cm_N1 N0 s) (cmat.col B j i) := by intro i hi; exact fr.1 i hi j hj
+  obtain ⟨D,pos,lat⟩ := csbe.lat.clear N0 d s b par X ok (cmat.col B j) mem
+  set v := fun i => complex.mul (ccm_box.den D) (cmat.col B j i) with hv
+  obtain ⟨R,_,bd⟩ := cuwa.fin_bound3 (cm_N1 N0 s) b 1 (fun u i _ => complex.abs (cm_gal_aut d (cm_N1 N0 s) u (v i)))
+  obtain ⟨z,big⟩ := nflc.pow_two_gt R
+  refine ⟨z,v,⟨?_,lat,?_⟩,?_,?_⟩
+  · intro i hi; rw [hv]
+    exact F.field.1.2.2.2.2 _ _ (csubfield.of_nat_mem _ F.field D) (mem i hi)
+  · use fun t => complex.mul (ccm_box.den D) (cmat.col cmat.id j t)
+    intro i hi; rw [cmat.apply_scaled_vector,cmat.apply_id_col m B j i hj,hv]; rfl
+  · intro i hi u hu unit; linarith [bd u hu i hi 0 (by omega)]
+  intro hit; apply no; rw [hv] at hit
+  exact cmat.col_span.of_scale b k A (cmat.col B j) _ (csbe.den_ne D pos) hit

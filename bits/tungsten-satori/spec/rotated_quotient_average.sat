@@ -1,4 +1,4 @@
-import modular.rotated_quotient_average
+import frames.rotated_quotient_average
 
 #axioms ktype.band.err
 #axioms ktype.band.quot

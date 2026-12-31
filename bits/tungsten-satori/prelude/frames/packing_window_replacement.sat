@@ -1,0 +1,49 @@
+-- Reuse the original reference even if it is not contained in the new window.
+import frames.bounded_unitary_volume
+
++ packing.rescaled.replace_window (C A D H : α → Prop) (E : ℕ → α → α → Prop)
+    (S : ℕ → AmpRule α) (pack : packing.rescaled C A D E S)
+    (lim : ∀ t, ∃ K, rule_packing C H (E t) K)
+    (o : α) (co : C o) (ho : H o) :
+    ∃ R, packing.same_scale C A D H E S R
+  obtain ⟨X,c,p,u,e⟩ := pack
+  obtain ⟨Y,v⟩ := packing.windowed.exists C H H E lim (by intro x cx hx;exact hx) o co ho
+  set Q := fun t Z => ∃ a n F G, packing.windows C A H (E t) a n F G ∧ Z=packing.scaled a n G with hQ
+  have all : ∀ t, ∃ Z, Q t Z
+    intro t;obtain ⟨a,n,F,G,b,d⟩ := u t;obtain ⟨m,l,I,J,s,r⟩ := v t
+    rw [hQ]
+    exact ⟨packing.scaled a l J,a,l,F,J,⟨b.reference,s.sample,b.base,b.largest,s.points,s.top⟩,by rfl⟩
+  have w : packing.windowed C A H E (fun t => choice (Q t))
+    intro t;have a := choice.spec (Q t) (all t)
+    rw [hQ] at a ⊢;exact a
+  exact ⟨(fun t => (choice (Q t)).rescale c),X,(fun t => choice (Q t)),c,p,u,w,e,by rfl⟩
+
++ packing.same_scale.translate (C A D H : α → Prop) (E : ℕ → α → α → Prop)
+    (S R : ℕ → AmpRule α) (same : packing.same_scale C A D H E S R)
+    (t : ℕ) (B : α → Prop) (T : α → α)
+    (move : ∀ x, C x → C (T x)) (ref : ∀ x y, C x → C y → E t (T x) (T y) → E t x y)
+    (sub : ∀ x, C x → B x → D (T x)) :
+    (R t).mass B≤(S t).mass D
+  have left : packing.rescaled C A D E S
+    obtain ⟨X,Y,c,p,u,v,e,r⟩ := same;exact ⟨X,c,p,u,e⟩
+  have right := packing.same_scale.right _ _ _ _ _ S R same
+  have eq := packing.same_scale.weight _ _ _ _ _ S R same t 0
+  have a := packing.rescaled.section C A D H B E S R left right t eq 1 (fun _ => T) (by intro i hi;exact move) (by intro i hi;exact ref) (by intro x cx bx;exact ⟨0,by omega,sub x cx bx⟩)
+  rw [cast_one.real,one_mul.real] at a;exact a
++ packing.same_scale.cover (C A D H : α → Prop) (E : ℕ → α → α → Prop)
+    (S R : ℕ → AmpRule α) (same : packing.same_scale C A D H E S R)
+    (B : α → α → Prop) (K : ℝ) (cover : rule_packing C H B K)
+    (shift : ∀ x, C x → H x → ∃ T, (∀ y, C y → C (T y)) ∧
+      (∀ t y z, C y → C z → E t (T y) (T z) → E t y z) ∧
+      ∀ y, C y → B x y → D (T y)) (t : ℕ) :
+    (R t).mass (fun _ => True)≤K*(S t).mass D
+  have left : packing.rescaled C A D E S
+    obtain ⟨X,Y,c,p,u,v,e,r⟩ := same;exact ⟨X,c,p,u,e⟩
+  have a := packing.rescaled.positive C A D E S left t
+  have b := packing.rescaled.positive C A H E R (packing.same_scale.right _ _ _ _ _ S R same) t
+  have pos : (R t).positive C := ⟨b.1,fun i hi => ⟨(b.2 i hi).1.1,(b.2 i hi).2⟩⟩
+  rw [AmpRule.mass.full (R t) H (by intro i hi;exact (b.2 i hi).1.2)]
+  apply AmpRule.covered.bound (R t) C H pos K _ (AmpRule.mass.nonnegative _ _ D a)
+  apply AmpRule.covered.of_packing (R t) C H B K _ cover
+  intro x cx hx;obtain ⟨T,move,ref,sub⟩ := shift x cx hx
+  exact packing.same_scale.translate C A D H E S R same t (B x) T move (ref t) sub

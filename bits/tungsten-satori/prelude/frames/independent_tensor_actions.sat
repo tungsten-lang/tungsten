@@ -1,0 +1,78 @@
+-- Scalar commutants are preserved by finite external tensor products.
+import frames.tensor_scalar_commutant
+
++ cmat.tensor_family.prefix_eq (d : ℕ → ℕ) (A B : ℕ → ℕ → ℕ → ℂ) (f : ℕ)
+    (h : ∀ i<f, A i=B i) : cmat.tensor_family d A f=cmat.tensor_family d B f
+  induction f with h k ih h
+  · rw [cmat.tensor_family.zero,cmat.tensor_family.zero]
+  rw [succ_eq_add_one.nat] at h ⊢
+  have t : ∀ i<k, A i=B i := by intro i hi; exact h i (by omega)
+  rw [cmat.tensor_family.step,cmat.tensor_family.step,ih t,h k (by omega)]
+
++ cmat.kronecker.agree (m n : ℕ) (A B C D : ℕ → ℕ → ℂ)
+    (l : cmat.eq_on m A C) (r : cmat.eq_on n B D) :
+    cmat.eq_on (m*n) (cmat.kronecker n A B) (cmat.kronecker n C D)
+  intro i hi j hj
+  obtain ⟨a,b⟩ := cmat.block_range m n i hi
+  obtain ⟨c,e⟩ := cmat.block_range m n j hj
+  unfold cmat.kronecker; rw [l _ a _ c,r _ b _ e]
+
++ cmat.commutes.change (m : ℕ) (T A B : ℕ → ℕ → ℂ) (e : cmat.eq_on m A B)
+    (h : cmat.eq_on m (cmat.mul m T A) (cmat.mul m A T)) :
+    cmat.eq_on m (cmat.mul m T B) (cmat.mul m B T)
+  intro i hi j hj
+  have u := cmat.eq_on_refl m T
+  rw [←cmat.mul_eq_on m _ _ _ _ u e i hi j hj,←cmat.mul_eq_on m _ _ _ _ e u i hi j hj]
+  exact h i hi j hj
+
+-> cmat.action_image (ok : α → Prop) (A : α → ℕ → ℕ → ℂ) (Y : ℕ → ℕ → ℂ) : Prop :=
+  ∃ x, ok x ∧ Y=A x
+
+-> cmat.action_product (d : ℕ → ℕ) (A : ℕ → α → ℕ → ℕ → ℂ) (f : ℕ) (x : ℕ → α) : ℕ → ℕ → ℂ :=
+  cmat.tensor_family d (fun i => A i (x i)) f
+
++ cmat.action_product.scalar (d : ℕ → ℕ) (p : ∀ i, 0<d i) (ok : α → Prop) (one : α) (u : ok one)
+    (A : ℕ → α → ℕ → ℕ → ℂ) (id : ∀ i, cmat.eq_on (d i) (A i one) cmat.id)
+    (scalar : ∀ i, cmat.scalar_commutant (d i) (cmat.action_image ok (A i))) (f : ℕ) :
+    cmat.scalar_commutant (fg.pi_card d f)
+      (cmat.action_image (fun x => ∀ i<f, ok (x i)) (cmat.action_product d A f))
+  induction f with k ih
+  · intro T h; refine ⟨T 0 0,?_⟩; intro i hi j hj
+    have dim : fg.pi_card d 0=1 := by rfl
+    rw [dim] at hi hj
+    have a : i=0 := by omega
+    have b : j=0 := by omega
+    rw [a,b]; exact (complex.mul_one (T 0 0)).symm
+  rw [succ_eq_add_one.nat]
+  intro T h
+  have size : fg.pi_card d (k+1)=fg.pi_card d k*d k := by rfl
+  rw [size] at h ⊢
+  apply cmat.scalar_commutant.product (fg.pi_card d k) (d k) (p k) _ _ ih (scalar k) T
+  · intro G g; obtain ⟨x,hx,e⟩ := g
+    set y := fun i => if i<k then x i else one with hy
+    have good : ∀ i<k+1, ok (y i)
+      intro i hi; rw [hy]; by_cases l : i<k
+      · rw [if_pos l]; exact hx i l
+      rw [if_neg l]; exact u
+    have c := h (cmat.action_product d A (k+1) y) ⟨y,good,rfl⟩
+    have b : ∀ i<k, A i (y i)=A i (x i)
+      intro i hi; rw [hy,if_pos hi]
+    have eq : y k=one := by rw [hy,if_neg (by omega)]
+    unfold cmat.action_product at c e
+    rw [cmat.tensor_family.step,cmat.tensor_family.prefix_eq d _ _ k b,eq,←e] at c
+    exact cmat.commutes.change _ T _ _ (cmat.kronecker.agree _ _ _ _ _ _ (cmat.eq_on_refl (fg.pi_card d k) G) (id k)) c
+  intro B b; obtain ⟨x,hx,e⟩ := b
+  set y := fun i : ℕ => if i=k then x else one with hy
+  have good : ∀ i<k+1, ok (y i)
+    intro i hi; rw [hy]; by_cases l : i=k
+    · rw [if_pos l]; exact hx
+    rw [if_neg l]; exact u
+  have c := h (cmat.action_product d A (k+1) y) ⟨y,good,rfl⟩
+  have eq : y k=x := by rw [hy,if_pos (by rfl)]
+  have a : ∀ i<k, A i (y i)=A i one
+    intro i hi; rw [hy,if_neg (by omega)]
+  unfold cmat.action_product at c
+  rw [cmat.tensor_family.step,cmat.tensor_family.prefix_eq d _ (fun i => A i one) k a,eq,←e] at c
+  have z := cmat.tensor_family.congr d (fun i => A i one) (fun _ => cmat.id) id k
+  have l := cmat.eq_on_trans _ _ _ _ z (cmat.tensor_family.id d p k)
+  exact cmat.commutes.change _ T _ _ (cmat.kronecker.agree _ _ _ _ _ _ l (cmat.eq_on_refl (d k) B)) c

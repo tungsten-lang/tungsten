@@ -1,4 +1,4 @@
-import modular.local_transfer_product
+import frames.local_transfer_product
 
 #axioms cuwa.transfer_ratio
 #axioms cuwa.transfer_product

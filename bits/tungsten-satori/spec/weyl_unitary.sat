@@ -1,4 +1,4 @@
-import modular.weyl_unitary
+import cm.weyl_unitary
 
 #axioms ckgp.emb_fam.mul
 #axioms ckgp.emb_fam.unitary

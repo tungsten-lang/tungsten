@@ -1,4 +1,4 @@
-import modular.quadrature_ball_kernel
+import frames.quadrature_ball_kernel
 
 #axioms amp.region.divide
 #axioms amp.region.error

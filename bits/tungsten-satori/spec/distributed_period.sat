@@ -1,4 +1,4 @@
-import modular.distributed_period
+import frames.distributed_period
 
 #axioms amp.period.distribute
 #axioms amp.list_value.source

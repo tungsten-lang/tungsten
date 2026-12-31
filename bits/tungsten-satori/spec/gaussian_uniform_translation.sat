@@ -1,4 +1,4 @@
-import modular.gaussian_uniform_translation
+import rh.gaussian_uniform_translation
 
 #axioms gi.residue.translate
 #axioms gi.mod_event.translate

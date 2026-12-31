@@ -1,0 +1,54 @@
+-- The translate that realizes the cutoff lies in the full sample box.
+import frames.bessel_capped_orbit
+import frames.open_frame_transport
+import frames.graded_sample_move
+
++ bframe.ambient.translated_box (n d k b q m : ℕ) (N B : ℝ) (W : Mat n n)
+    (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (g : bframe.ambient n d k N W K Q)
+    (size : n=d+(2*k+2)) (head : b=d+1) (len : q=k+1)
+    (big : (n : ℝ)≤B) (base : 1≤B) (large : 2≤m)
+    (test : cuwa.frame_tests n b q W (B^(m^2+27*m)) (B^(m^2+54*m))) (hs : cmat.is_sign_vec n Q.sign)
+    (Z S : Mat n n) (z : cmat.det n Z≠complex.zero) (un : cmat.is_unitary n (bframe.metric d k N) Z)
+    (s : bframe.member d k N S) (cut : cmat.radius n (bframe.orbit n W Z S)≤B^2) :
+    cmat.det n (cmat.mul n S Z)≠complex.zero ∧ cuwa.sample_box n b q W (cuwa.column_radius B m) (cmat.mul n S Z)
+  have r : cmat.det n S≠complex.zero := by rw [size];exact s.regular
+  have u : cmat.is_unitary n (bframe.metric d k N) S := by rw [size];exact s.unit
+  have reg : cmat.det n (cmat.mul n S Z)≠complex.zero
+    rw [cmat.det_mul];exact complex.mul_ne_zero _ _ r z
+  refine ⟨reg,?_⟩
+  have cap : cuwa.string_cap n b k cmat.id (cuwa.cap_radius B m)
+    intro j hj i hi;unfold cmat.id cuwa.cap_radius
+    rw [if_neg (by omega),complex.abs_zero];exact pow_nonneg.real _ _ (by linarith)
+  have sh : cuwa.string_block n b k cmat.id := by rw [size,head];exact (bframe.member.one d k N).shape
+  have v : cmat.is_indef_unitary n Q.sign (bframe.orbit n W Z S)
+    unfold bframe.orbit
+    exact bframe.matrix.isometry n W _ Q.sign g.regular g.gram _ (unitary.mul_mem n (bframe.metric d k N) S Z u un)
+  have rel : cmat.eq_on n (cmat.mul n (bframe.orbit n W Z S) W) (cmat.mul n (cmat.mul n W cmat.id) (cmat.mul n S Z))
+    intro i hi j hj
+    rw [bframe.orbit.relation n W Z S g.regular i hi j hj,cmat.mul_assoc]
+    exact (cmat.mul_congr_left n (cmat.mul n W cmat.id) W _ i j (by intro l hl;exact cmat.mul_id_right n W i l hl)).symm
+  rw [len] at test ⊢
+  exact cuwa.frame_tests.box n b k m cmat.id W (bframe.orbit n W Z S) (cmat.mul n S Z) B (by omega) big base large g.regular reg test sh cap Q.sign hs v cut rel
+
++ cuwa.sample_box.transport (n b h : ℕ) (room : b+h≤n)
+    (W H J G X Z S : ℕ → ℕ → ℂ) (R : ℝ)
+    (w : cmat.det n W≠complex.zero) (sig : cmat.is_unitary n cmat.id J)
+    (gram : cmat.eq_on n (cmat.pull_metric n W J) H)
+    (x : cmat.det n X≠complex.zero) (unit : cmat.is_unitary n H X)
+    (z : cmat.det n Z≠complex.zero) (act : cmat.eq_on n (cmat.mul n G Z) X)
+    (box : cuwa.sample_box n b h W R X)
+    (reg : cmat.det n (cmat.mul n S Z)≠complex.zero) (other : cuwa.sample_box n b h W R (cmat.mul n S Z)) :
+    ∃ F, cmat.eq_on n (cmat.mul n F S) G ∧ cmat.entry_bound h h (cuwa.frame_product n b H F) (R^2) ∧
+      cmat.eq_on n (cmat.mul n (cmat.inv n (cmat.mul n S Z)) S) (cmat.inv n Z)
+  have a : cmat.eq_on n (cmat.mul n (cmat.mul n X (cmat.inv n (cmat.mul n S Z))) (cmat.mul n S Z)) X
+    intro i hi j hj
+    exact cmat.cancel_right_entries n X (cmat.inv n (cmat.mul n S Z)) (cmat.mul n S Z) (cmat.inv_mul_eq_id n _ reg) i j hj
+  refine ⟨cmat.mul n X (cmat.inv n (cmat.mul n S Z)),?_,?_,?_⟩
+  · have t : ∀ i<n, ∀ j<n, cmat.mul n (cmat.mul n (cmat.mul n X (cmat.inv n (cmat.mul n S Z))) S) Z i j=cmat.mul n G Z i j
+      intro i hi j hj;rw [cmat.mul_assoc,act i hi j hj];exact a i hi j hj
+    intro p hp q hq;exact cmat.mul_cancel_regular n _ _ Z z t p hp q hq
+  · obtain ⟨L,f,c⟩ := cuwa.sample_box.overlap n b h room W H J _ X (cmat.mul n S Z) R w sig gram x unit reg a box other
+    exact cuwa.in_frame_box.product n b h room H R L _ f c
+  have t : ∀ i<n, ∀ j<n, cmat.mul n (cmat.mul n (cmat.inv n (cmat.mul n S Z)) S) Z i j=cmat.mul n (cmat.inv n Z) Z i j
+    intro i hi j hj;rw [cmat.mul_assoc,cmat.inv_mul_eq_id n (cmat.mul n S Z) reg i hi j hj,cmat.inv_mul_eq_id n Z z i hi j hj]
+  intro p hp q hq;exact cmat.mul_cancel_regular n _ _ Z z t p hp q hq

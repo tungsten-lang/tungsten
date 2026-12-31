@@ -1,4 +1,4 @@
-import modular.finite_translation_cube
+import frames.finite_translation_cube
 
 #axioms folner.step.bound
 #axioms folner.shift.injection

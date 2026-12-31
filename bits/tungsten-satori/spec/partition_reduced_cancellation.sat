@@ -1,4 +1,4 @@
-import modular.partition_reduced_cancellation
+import rh.partition_reduced_cancellation
 
 #axioms ix.orth
 #axioms ix.apart

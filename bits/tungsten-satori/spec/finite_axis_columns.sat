@@ -1,4 +1,4 @@
-import modular.finite_axis_columns
+import frames.finite_axis_columns
 
 #axioms cwct.columns.axis
 #axioms cwct.axis.widen

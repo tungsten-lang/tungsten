@@ -1,4 +1,4 @@
-import modular.gaussian_period_induction
+import rh.gaussian_period_induction
 
 #axioms gi.blank.zero
 #axioms gi.slides.layers

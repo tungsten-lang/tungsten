@@ -1,4 +1,4 @@
-import modular.residue_rows
+import frames.residue_rows
 
 #axioms cmat.row_label.base
 #axioms cmat.row_label.product

@@ -1,4 +1,4 @@
-import modular.gaussian_equal_depth
+import rh.gaussian_equal_depth
 
 #axioms gi.window_mod.eq
 #axioms gi.sheets.both

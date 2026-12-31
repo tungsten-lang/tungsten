@@ -1,0 +1,41 @@
+-- Inverse-index sum on a primitive subspace. The loss is
+-- one power of v per target row and per complementary column.
+import frames.finite_column_weight_sum
+import frames.finite_column_reassembly
+
++ frame_ring.primitive.weight_sum (N0 d s p q l h r b n : ℕ) (par : cm_params N0 d)
+    (le : h≤b) (size : l=h+r)
+    (K : (ℂ → ℝ) → ℕ → ℕ → ℂ) (v : ℝ) (mod : frame_ring.modulus (cm_field d (cm_N1 N0 s)) p q K v)
+    (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : frame_ring.primitive (cm_field d (cm_N1 N0 s)) l h A)
+    (Y : ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (y : ∀ i<n, frame_ring.matrix (cm_field d (cm_N1 N0 s)) p l (Y i))
+    (x w : ℕ → ℝ) (bound : ∀ i<n, w i≤cuwa.inv_power b (x i))
+    (cost : ∀ i<n, frame_ring.image_bound (cm_field d (cm_N1 N0 s)) p q h K (frame_ring.prod l (Y i) A) (x i))
+    (B : ℝ) (nn : 0≤B)
+    (cap : fin_filter.cap n (fun i j => frame_ring.mod_cols (cm_field d (cm_N1 N0 s)) p q l K (Y i) (Y j)) B) :
+    (∑ i<n, w i)≤v^(p+r)*B
+  have F := frame_ring.cm N0 d s par
+  obtain ⟨P,R,S,u,t,z,split⟩ := frame_ring.primitive.split _ F l h r size A a
+  obtain ⟨k,eq,L,valid,hit⟩ := frame_ring.modulus.labels N0 d s p q r par K v mod
+  have int : ∀ i<n, frame_ring.matrix (cm_field d (cm_N1 N0 s)) p r (frame_ring.prod l (Y i) R)
+    intro i hi; exact frame_ring.matrix.mul _ F p l r _ _ (y i hi) t
+  set J := fun i => L (frame_ring.prod l (Y i) R) with hJ
+  have lab : ∀ i<n, J i<k := by intro i hi; rw [hJ]; exact valid _ (int i hi)
+  have goal : v^(p+r)*B=∑ i<k, v^p*B
+    rw [sum_const.real,eq,pow_add.real]; ring
+  rw [goal]
+  apply fin_filter.parts n k J w (fun _ => v^p*B) lab
+  intro j hj m f part inj
+  have sub : ∀ i<m, f i<n := by intro i hi; exact (part i hi).1
+  have a1 : ∀ i<m, frame_ring.matrix (cm_field d (cm_N1 N0 s)) p h (frame_ring.prod l (Y (f i)) A)
+    intro i hi; exact frame_ring.matrix.mul _ F p l h _ _ (y _ (sub i hi)) a.mat
+  have a2 : ∀ i<m, ∀ t<m, frame_ring.mod_cols (cm_field d (cm_N1 N0 s)) p q r K (frame_ring.prod l (Y (f i)) R) (frame_ring.prod l (Y (f t)) R)
+    intro i hi c hc
+    have e : J (f i)=J (f c) := by rw [(part i hi).2,(part c hc).2]
+    rw [hJ] at e; exact hit _ _ (int _ (sub i hi)) (int _ (sub c hc)) e
+  apply frame_ring.image_bound.sum N0 d s p q h b m par le K v mod (fun i => frame_ring.prod l (Y (f i)) A) a1 (fun i => x (f i)) (fun i => w (f i)) (fun i hi => bound _ (sub i hi)) (fun i hi => cost _ (sub i hi)) B nn
+  intro e g small one agree
+  apply cap e (fun i => f (g i))
+  · intro i hi; exact sub _ (small i hi)
+  · intro i hi c hc same; exact one i hi c hc (inj _ (small i hi) _ (small c hc) same)
+  intro i hi c hc
+  exact frame_ring.mod_cols.join _ F p q l h r K A P R S (Y (f (g i))) (Y (f (g c))) u z split (agree i hi c hc) (a2 _ (small i hi) _ (small c hc))

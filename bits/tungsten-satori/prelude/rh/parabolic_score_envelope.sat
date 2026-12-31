@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Use one unmarked integer to bound a singleton condition,
+-- then take the supremum independently at each mark.
+import rh.parabolic_off_node
+import rh.finite_sum_supremum
+
+-> hn.lifts (H : ResidueCone γ) (J : α → γ) (T : GaussInt → γ) (L : ℕ → α) : Prop :=
+  ∀ u, nf.nearest H J (L u) (T (gi.nat u))
+
+-> hn.envelope (C : ℕ → α → ℝ → Prop) (S : ℕ → α → ℝ) : Prop := ∀ k y, is_sup (C k y) (S k y)
+
++ hn.score (D : GaussianDigits α) (B : ResidueCone δ) (X : ParabolicBundle α δ)
+    (H : ResidueCone γ) (J : α → γ) (T : GaussInt → γ) (C : ℕ → α → ℝ → Prop) (Δ : ℝ)
+    (tr : hn.trace D B X H J T C Δ) (d : bp.radial D) (a : gi.information D)
+    (j : nf.embedding D H J) (L : ℕ → α) (near : hn.lifts H J T L) (bundle : hn.bundle D B X)
+    (nonempty : ∀ k y, ∃ b, C k y b) : ∃ S, hn.envelope C S
+  have all : ∀ k y, ∃ z, is_sup (C k y) z
+    intro k y
+    have off : hn.outside 1 (fun _ => k) k := by exact ⟨by intro i hi j hj e;omega,by intro i hi;omega⟩
+    obtain ⟨g,f⟩ := bundle.2.2.2.2.2.2.2.2 1 (fun _ => k) (fun _ => y) off.1
+    apply sup_exists (C k y) (nonempty k y)
+    use bp.len D (L k)*B.len g+Δ
+    intro b hb
+    have w := hn.observe D B X H J T C Δ tr d a j L near 1 (fun _ => k) (fun _ => y) g k off f (fun _ => b) (by intro i hi;exact hb)
+    rw [sum_const.real,cast_one.real,one_mul.real] at w;exact w
+  use fun k y => choice (fun z => is_sup (C k y) z)
+  intro k y;exact choice.spec _ (all k y)
+
++ hn.total (D : GaussianDigits α) (B : ResidueCone δ) (X : ParabolicBundle α δ)
+    (H : ResidueCone γ) (J : α → γ) (T : GaussInt → γ) (C : ℕ → α → ℝ → Prop) (Δ : ℝ)
+    (tr : hn.trace D B X H J T C Δ) (d : bp.radial D) (a : gi.information D)
+    (j : nf.embedding D H J) (L : ℕ → α) (near : hn.lifts H J T L)
+    (S : ℕ → α → ℝ) (sup : hn.envelope C S)
+    (m : ℕ) (r : ℕ → ℕ) (Y : ℕ → α) (g : δ) (u : ℕ) (off : hn.outside m r u)
+    (grad : hn.gradient B X (hn.objective X m r Y) g) :
+    (∑ i<m, S (r i) (Y i))≤bp.len D (L u)*B.len g+Δ
+  exact hn.sum_sup m (fun i => C (r i) (Y i)) _ _ (by intro i;exact sup (r i) (Y i)) (hn.observe D B X H J T C Δ tr d a j L near m r Y g u off grad)

@@ -1,0 +1,64 @@
+-- Congruence modulo 3 separates entries in the closed unit disk at all conjugates.
+import cm.definite_principal_stabilizer
+import cm.cm_source_residue_blocks
+import cm.chosen_row_stabilizer
+import algebra.zeros_cost_and_twisting
+
++ cnf.eq_of_unit_disk_congruence (E : ℂ → Prop) (degree : ℕ) (nf : cnf E degree) (q : ℕ) (deep : 2<q) (x y : ℂ)
+    (bx : ∀ s : ℂ → ℂ, cfield_aut s → complex.abs (s x)≤1) (by0 : ∀ s : ℂ → ℂ, cfield_aut s → complex.abs (s y)≤1)
+    (same : ccm_cong E (ccm_box.den q) x y) : x=y
+  obtain ⟨z,integer,eq⟩ := same
+  have delta : complex.sub x y=complex.mul (ccm_box.den q) z := by rw [eq]; ring
+  have zero : z=complex.zero
+    apply cnf_int.zero_of_small_conjugates E degree nf z integer
+    intro s aut
+    have image : s (complex.sub x y)=s (complex.mul (ccm_box.den q) z) := by rw [delta]
+    unfold ccm_box.den at image; rw [cfield_aut.sub s aut,aut.2.2.1,cfield_aut.of_nat s aut q] at image
+    have bound := complex.abs_sub_le_sum (s x) (s y); rw [image,complex.abs_mul,complex.abs_of_real] at bound
+    rw [abs_of_nonneg.real _ (cast_nonneg.real q)] at bound; have a := bx s aut; have b := by0 s aut
+    have gt := (cast_lt.real 2 q).mpr deep; norm_num at gt; by_contra no; nlinarith [complex.abs_nonneg (s z)]
+  rw [eq,zero,complex.mul_zero_r,complex.add_zero]
+
++ cmat.stabilizer_list.of_codes (n b : ℕ) (include : Mat n n → Prop) (code : Mat n n → ℕ)
+    (bound : ∀ X, include X → code X<b)
+    (decodes : ∀ X Y, include X → include Y → (cmat.eq_on n X Y ↔ code X=code Y)) :
+    ∃ (m : ℕ) (A : ℕ → Mat n n), m≤b ∧ cmat.stabilizer_list n m include A
+  set used := fun k => ∃ X, include X ∧ code X=k with hu
+  set m := sfilter.count used b with hm; set ix := sfilter.at used b with hi
+  set A := fun j => choice (fun X => include X ∧ code X=ix j) with hA
+  have data := sfilter.spec used b; simp only [←hm,←hi] at data
+  have read : ∀ j<m, include (A j) ∧ code (A j)=ix j
+    intro j jj; have yes := (data.1 j jj).2.1; rw [hu] at yes; rw [hA]; exact choice.spec _ yes
+  use m,A; refine ⟨(by rw [hm]; exact sfilter.count_le used b),?_,?_,?_⟩
+  · intro j jj; exact (read j jj).1
+  · intro i ii j jj same; have eq := (decodes (A i) (A j) (read i ii).1 (read j jj).1).mp same
+    rw [(read i ii).2,(read j jj).2] at eq; have count := (data.1 i ii).2.2; rw [eq,(data.1 j jj).2.2] at count; exact count.symm
+  · intro X hx; have yes : used (code X) := by rw [hu]; use X; exact ⟨hx,rfl⟩
+    obtain ⟨jj,hit⟩ := data.2 (code X) (bound X hx) yes
+    set j := sfilter.count used (code X) with hj
+    use j; refine ⟨jj,?_⟩; apply (decodes (A j) X (read j jj).1 hx).mpr; rw [(read j jj).2,hit]
+
++ ccm_type.definite_matrix_list (E : ℂ → Prop) (degree r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (nf : cnf E degree) (cm : ccm_type E r J phi)
+    (finite : ccm_quot_fin E) (n den : ℕ) (positive : 1≤den) (include : Mat n n → Prop)
+    (members : ∀ X, include X → (∀ i<n, ∀ j<n, E (X i j)) ∧ cmat.is_unitary n cmat.id X ∧ ∀ i<n, ∀ j<n, cnf_int E (complex.mul (ccm_box.den den) (X i j))) :
+    ∃ (m : ℕ) (A : ℕ → Mat n n), cmat.stabilizer_list n m include A
+  obtain ⟨T,tab⟩ := ccm_quot_fin.source_classes E nf.1 finite den 3 positive (by decide)
+  set code := T.block_code E 3 n n with hc; set bound := T.count^(n*n) with hb
+  have data : ∀ X, include X → code X<bound ∧ ∀ i<n, ∀ j<n, ccm_cong E (ccm_box.den 3) (X i j) (T.block_sample n n (code X) i j)
+    intro X hx; rw [hc,hb]; exact ResidueRepresentatives.block_code_spec T E den 3 n n tab X (members X hx).2.2
+  have small : ∀ X, include X → ∀ i<n, ∀ j<n, ∀ s : ℂ → ℂ, cfield_aut s → complex.abs (s (X i j))≤1
+    intro X hx i ii j jj s aut; have mem := members X hx
+    have u := cmat.unitary_map_on_field n X mem.2.1 E s aut mem.1 (ccm_type.aut_conj_on E r J phi cm s aut)
+    exact cmat.unitary_entry_abs_le_one n (cmat.map s X) u i j ii jj
+  have law : ∀ X Y, include X → include Y → (cmat.eq_on n X Y ↔ code X=code Y)
+    intro X Y x y; constructor
+    · intro same; rw [hc]; unfold ResidueRepresentatives.block_code; apply frect.encode_congr; intro i ii j jj; rw [same i ii j jj]
+    · intro eq i ii j jj; have a := (data X x).2 i ii j jj; have b := (data Y y).2 i ii j jj
+      rw [eq] at a; apply cnf.eq_of_unit_disk_congruence E degree nf 3 (by decide) (X i j) (Y i j) (small X x i ii j jj) (small Y y i ii j jj)
+      exact ccm_cong.trans E nf.1 _ _ _ _ a (ccm_cong.symm E nf.1 _ _ _ b)
+  obtain ⟨m,A,_,ok⟩ := cmat.stabilizer_list.of_codes n bound include code (by intro X hx; exact (data X hx).1) law
+  exact ⟨m,A,ok⟩
+
+#axioms cnf.eq_of_unit_disk_congruence
+#axioms cmat.stabilizer_list.of_codes
+#axioms ccm_type.definite_matrix_list

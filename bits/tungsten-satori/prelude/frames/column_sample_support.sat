@@ -1,0 +1,14 @@
+-- Apply the coefficient support lemma to a constant sequence of rules.
+import frames.sampled_coefficient_sum
+
++ amp.column_samples.live (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (t : ℕ) (a : α)
+    (live : amp.column_samples m x y pull W C k Y q t a≠complex.zero) :
+    ∃ u, C (x/m) u ∧ W u (x%m)≠complex.zero ∧ C (y/m) (pull a u) ∧ W (pull a u) (y%m)≠complex.zero
+  apply amp.coefficient.support m x y pull W C (fun _ => k t) (fun _ => Y t) (fun _ => q t) complex.one a
+  unfold amp.coefficient
+  simp only [complex.inv_one,complex.one_mul]
+  unfold amp.column_samples at live
+  have e : ∀ z, ltest.mean (fun _ => z)=z := by intro z; exact ltest.mean.spec.1.1 _ _ (ctends_to.const z)
+  rw [e]
+  exact live

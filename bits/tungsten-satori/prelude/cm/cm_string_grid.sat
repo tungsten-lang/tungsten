@@ -1,0 +1,30 @@
+-- Use the factor of two in the Cayley action to round a
+-- prescribed diagonal, including its values at every embedding.
+import cm.cm_archimedean_correction
+import cm.graded_string_cap_step
+import cm.graded_cayley_radius
+
++ ctp.round.double (p N M : ℕ) (ok : ctp.field_ok p N) (pos : 1≤M) (y : ℕ → ℂ) :
+    ∃ z, cuwa.multiple (cm_field p N) M z ∧ ∀ s<euler_totient N,
+      complex.abs (complex.sub (y s) (complex.add (ctp.emb p N s z) (ctp.emb p N s z)))≤((2*M : ℕ) : ℝ)*ctp.round_radius p N
+  have f := cm_field.subfield p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨u,h,b⟩ := ctp.round.natural p N ok y (2*M) (by omega)
+  have m : cuwa.multiple (cm_field p N) M (complex.mul (ccm_box.den M) u) := ⟨u,h,by rfl⟩
+  refine ⟨complex.mul (ccm_box.den M) u,m,?_⟩
+  intro s hs
+  have a := ctp.emb_aut p N s ok hs
+  have e : complex.of_real ((2*M : ℕ) : ℝ)=complex.add (ccm_box.den M) (ccm_box.den M)
+    have t : 2*M=M+M := by omega
+    rw [t,cast_add.real];unfold ccm_box.den;ring
+  have dbl : ∀ a z, complex.mul (complex.add a a) z=complex.add (complex.mul a z) (complex.mul a z) := by intro a z;ring
+  have r := b s hs
+  rw [e,ctp.emb_eq_aut p N s ok hs u h.1,dbl] at r
+  rw [ctp.emb_eq_aut p N s ok hs _ (cuwa.multiple.mem _ M _ f m)]
+  unfold ccm_box.den at r ⊢;rw [a.2.2.1,cfield_aut.of_nat _ a];exact r
+
++ cuwa.band.size (x z : ℂ) (K B : ℝ) (small : complex.abs x≤K)
+    (near : complex.abs (complex.sub x (complex.add z z))≤B) : complex.abs z≤K+B
+  have t := complex.abs_add_le x (complex.neg (complex.sub x (complex.add z z)))
+  have e : complex.add x (complex.neg (complex.sub x (complex.add z z)))=complex.mul (complex.of_real 2) z := by ring
+  rw [e,complex.abs_mul,complex.abs_of_real_nonneg 2 (by norm_num),complex.abs_neg] at t
+  linarith [complex.abs_nonneg z]

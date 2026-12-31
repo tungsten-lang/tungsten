@@ -1,4 +1,4 @@
-import modular.quadrature_common_radius
+import frames.quadrature_common_radius
 
 #axioms amp.common_increment
 #axioms amp.homogeneous.increase

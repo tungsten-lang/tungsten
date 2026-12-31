@@ -1,0 +1,48 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A finite uniform error replaces a limiting argument for pairs of stacks.
+import rh.integrable_interval_windows
+import rh.continuous_correlation
+
++ mellin.window.le_one (q x : ℝ) : mellin.window q x≤1
+  have m := min_le_left.real 1 (q*(1/max 1 x))
+  have l := le_max_left.real (1/2) (1/max 1 x)
+  have s : max (min 1 (q*(1/max 1 x))-max (1/2) (1/max 1 x)) 0≤1/2
+    apply max_le.real <;> linarith
+  unfold mellin.window;linarith
+
++ steps.cross_error (x y a b n m : ℝ) (na : 0≤a) (nb : 0≤b) (ha : a≤n) (hb : b≤m)
+    (u : |x-a|≤1) (v : |y-b|≤1) : |x*y-a*b|≤n+m+1
+  obtain ⟨l,r⟩ := (abs_le.real _ _).mp u
+  obtain ⟨j,k⟩ := (abs_le.real _ _).mp v
+  have xy : |(x-a)*(y-b)|≤1
+    rw [abs_mul.real];nlinarith [abs_nonneg.real (x-a),abs_nonneg.real (y-b)]
+  obtain ⟨p,q⟩ := (abs_le.real _ _).mp xy
+  apply (abs_le.real _ _).mpr;constructor <;> nlinarith
+
++ mellin.windows.product (q : ℝ) (n m : ℕ) (x y : ℝ) :
+    |mellin.windows q n x*mellin.windows q m y-(n:ℝ)*(m:ℝ)*(mellin.window q x*mellin.window q y)|≤(n:ℝ)+(m:ℝ)+1
+  have e : (n:ℝ)*(m:ℝ)*(mellin.window q x*mellin.window q y)=(n:ℝ)*mellin.window q x*((m:ℝ)*mellin.window q y) := by ring
+  rw [e]
+  apply steps.cross_error _ _ _ _ _ _ _ _ _ _ (mellin.windows.approx q n x) (mellin.windows.approx q m y)
+  · exact mul_nonneg.real _ _ (cast_nonneg.real n) (mellin.window.nn q x)
+  · exact mul_nonneg.real _ _ (cast_nonneg.real m) (mellin.window.nn q y)
+  · nlinarith [cast_nonneg.real n,mellin.window.le_one q x]
+  nlinarith [cast_nonneg.real m,mellin.window.le_one q y]
+
+-> mellin.stack_product (q y : ℝ) (n m : ℕ) (x : ℝ) : ℝ :=
+  mellin.windows q n (y*x)*mellin.windows q m x
+
++ mellin.stack_integrable (q y : ℝ) (p : 0<y) (n m : ℕ) : steps.local (mellin.stack_product q y n m)
+  have h := steps.local.stack _ (steps.local.const 1) q 1 (by linarith) m
+  simp only [one_mul.real,mul_one.real] at h
+  exact steps.local.stack _ h q y p n
+
++ mellin.stack_error (q y : ℝ) (p : 2≤q) (hy : 0<y) (n m : ℕ) :
+    |darboux.integral 1 (2*q) (mellin.stack_product q y n m)-(n:ℝ)*(m:ℝ)*mellin.bump q y|≤
+      ((n:ℝ)+(m:ℝ)+1)*(2*q-1)
+  obtain ⟨I,h⟩ := mellin.stack_integrable q y hy n m 1 (2*q) (by linarith)
+  have g := darboux.integral_agrees;unfold darboux.agrees at g
+  rw [g _ _ _ _ h]
+  have w := darboux.agrees.continuous darboux.integral darboux.integral_agrees 1 (2*q) (mellin.product q y) (by linarith) (by intro x _ _;exact mellin.bump.cont q y x)
+  have d := darboux.sub _ _ _ _ _ _ h (darboux.scale _ _ _ _ ((n:ℝ)*(m:ℝ)) w)
+  exact darboux.abs_le_const _ _ _ _ ((n:ℝ)+(m:ℝ)+1) d (by intro x a b;exact mellin.windows.product q n m (y*x) x)

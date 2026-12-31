@@ -1,0 +1,39 @@
+-- There is at most one full-dimensional subspace per class.
+-- This estimate does not need the tail scale.
+import cm.graded_level_discriminant
+import cm.graded_weight_factors
+
+-> cuwa.distinct_heads (E : ℂ → Prop) (b h r : ℕ) (B : ℕ → ℕ → ℕ → ℂ) : Prop :=
+  (∀ p<r, cmat.coordinate_frame E b h (B p)) ∧ (∀ p<r, ∀ q<r, cuwa.same_head E b h (B p) (B q) → p=q)
+
++ cuwa.distinct_heads.full (E : ℂ → Prop) (b r : ℕ) (B : ℕ → ℕ → ℕ → ℂ)
+    (a : cuwa.distinct_heads E b b r B) : r≤1
+  by_contra bad
+  have e := a.2 0 (by omega) 1 (by omega) (cuwa.same_head.full E b (B 0) (B 1) (a.1 0 (by omega)) (a.1 1 (by omega)))
+  omega
+
++ cuwa.full_head.cost (b f : ℕ) (Q : ℝ) (large : 1≤Q) :
+    cuwa.inv_power (b+1) (Q^f)≤1/Q^(b*f)
+  have pos := pow_pos.real Q f (by linarith)
+  unfold cuwa.inv_power; rw [if_pos pos,←pow_mul.real]
+  apply one_div_le_one_div_of_le.real
+  · exact pow_pos.real Q (b*f) (by linarith)
+  apply pow_le_pow_right.real Q _ _ large; nlinarith
+
++ cuwa.full_head.sum (E : ℂ → Prop) (b f c : ℕ) (Q : ℝ) (large : 1≤Q)
+    (r : ℕ → ℕ) (B : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (a : ∀ i<c, cuwa.distinct_heads E b b (r i) (B i))
+    (D : ℕ → (ℕ → ℕ → ℂ) → ℝ)
+    (disc : ∀ i<c, ∀ Y, cmat.coordinate_frame E b b Y → D i Y=Q^f) :
+    (∑ i<c, ∑ p<r i, cuwa.inv_power (b+1) (D i (B i p)))≤(c:ℝ)/Q^(b*f)
+  have e : (c:ℝ)/Q^(b*f)=∑ i<c, (1/Q^(b*f))
+    rw [sum_const.real,←mul_div_assoc.real,mul_one.real]
+  rw [e]; apply sum_le.real; intro i hi
+  have h := cuwa.distinct_heads.full E b (r i) (B i) (a i hi)
+  have u : (∑ p<r i, cuwa.inv_power (b+1) (D i (B i p)))=∑ p<r i, cuwa.inv_power (b+1) (Q^f)
+    apply sum_congr.real; intro p hp; rw [disc i hi _ ((a i hi).1 p hp)]
+  rw [u,sum_const.real]
+  have small := (cast_le.real _ _).mpr h
+  rw [cast_one.real] at small
+  have le := mul_le_mul_of_nonneg_right.real _ _ _ small (cuwa.inv_power.nn (b+1) (Q^f))
+  linarith [cuwa.full_head.cost b f Q large]

@@ -1,4 +1,4 @@
-import modular.filtration_indicator_integral
+import rh.filtration_indicator_integral
 
 #axioms mz.box
 #axioms mz.rank

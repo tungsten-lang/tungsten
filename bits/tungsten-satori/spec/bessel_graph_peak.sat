@@ -1,4 +1,4 @@
-import modular.bessel_graph_peak
+import cm.bessel_graph_peak
 
 #axioms BesselGraphSum.scalar.eq
 #axioms BesselGraphSum.laplace.eq

@@ -1,4 +1,4 @@
-import modular.translated_frame_action
+import frames.translated_frame_action
 
 #axioms fgl.arch.right_chart
 #axioms cuwa.frame_volume.congr

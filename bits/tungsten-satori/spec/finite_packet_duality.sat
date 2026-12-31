@@ -1,4 +1,4 @@
-import modular.finite_packet_duality
+import frames.finite_packet_duality
 
 #axioms cm_adelic.pairing_reverse
 #axioms cm_adelic.integral_of_right_pairing

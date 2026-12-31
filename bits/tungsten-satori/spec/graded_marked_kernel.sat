@@ -1,4 +1,4 @@
-import modular.graded_marked_kernel
+import frames.graded_marked_kernel
 
 #axioms cuwa.marked_rows.zero
 #axioms cuwa.marked_rows.kernel

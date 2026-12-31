@@ -1,0 +1,55 @@
+-- Fixed functions agree on the actual compact representatives, including all matrix indices.
+import algebra.cofactor_indices
+import frames.weil_compact_covariance
+import cm.divided_fiber_index
+
++ cmat.digit_matrix_zero_label (p r : ℕ) (pos : 0<p) : cmat.digit_matrix p r 0=cmat.id
+  funext i; funext j; have zero : fmat.decode p r 0 i j=0
+    unfold fmat.decode; by_cases in_range : i<r ∧ j<r
+    · rw [if_pos in_range]; unfold ff.base_decode; rw [(div_mod_of_lt.nat 0 (p^(i*r+j)) (pow_pos.nat _ _ pos)).1,(div_mod_of_lt.nat 0 p pos).2]
+    · rw [if_neg in_range]
+  unfold cmat.digit_matrix; rw [zero,cast_zero.real,complex.of_real_zero,complex.mul_zero,complex.add_zero]
+
++ cmat.digit_matrix_commutes_id (p r y : ℕ) :
+    cmat.mul r cmat.id (cmat.digit_matrix p r y)=cmat.mul r (cmat.digit_matrix p r y) cmat.id
+  set A := cmat.digit_matrix p r y with hA
+  have entry : ∀ i j : ℕ, ¬(i<r ∧ j<r) → A i j=cmat.id i j := by intro i j no; rw [hA]; unfold cmat.digit_matrix fmat.decode; rw [if_neg no,cast_zero.real,complex.of_real_zero,complex.mul_zero,complex.add_zero]
+  funext i; funext j; by_cases row : i<r
+  · by_cases col : j<r; (rw [cmat.mul_id_left r A i j row,cmat.mul_id_right r A i j col])
+    rw [cmat.mul_id_left r A i j row,entry i j (by intro both; exact col both.2)]
+    have off : i≠j := by omega; have zero : cmat.id i j=complex.zero := by unfold cmat.id; rw [if_neg off]
+    rw [zero]; symm; unfold cmat.mul; apply csum.zero_of_all_zero; intro k kk; unfold cmat.id; rw [if_neg (by omega),complex.mul_zero]
+  · have l : cmat.mul r cmat.id A i j=complex.zero := by unfold cmat.mul; apply csum.zero_of_all_zero; intro k kk; unfold cmat.id; rw [if_neg (by omega),complex.zero_mul]
+    rw [l]; symm; unfold cmat.mul; apply csum.zero_of_all_zero; intro k kk
+    rw [entry i k (by intro both; exact row both.1)]; unfold cmat.id; rw [if_neg (by omega),complex.zero_mul]
+
++ SplitPrincipalPlaces.compact_base_commutes (V : SplitPrincipalPlaces) (d N r y : ℕ) (pos : ∀ k<V.count, 0<V.prime k) :
+    let g := V.compact_lift d N r in V.right_shift d N r 0 (g y)=V.right_shift d N r y (g 0)
+  have radix : ∀ k<V.count, 0<V.radix r k := by intro k kk; unfold SplitPrincipalPlaces.radix; exact pow_pos.nat _ _ (pos k kk)
+  have zero : ∀ w, V.supported d N w → V.local_matrix d N r 0 w=cmat.id
+    intro w on; have loc := SplitPrincipalPlaces.index_matches V d N w on
+    unfold SplitPrincipalPlaces.local_matrix SplitPrincipalPlaces.label
+    rw [nfmk.digit_of_zero (V.radix r) V.count radix (V.index d N w),cmat.digit_matrix_zero_label _ r (pos _ loc.1)]
+  funext w; unfold SplitPrincipalPlaces.right_shift cmat.place_product SplitPrincipalPlaces.compact_lift split_place.matrix
+  by_cases here : V.supported d N w
+  · rw [if_pos here,if_pos here,zero w here]; unfold SplitPrincipalPlaces.local_matrix; exact (cmat.digit_matrix_commutes_id _ r _).symm
+  · by_cases star : V.supported d N (cm_conj_place w)
+    · simp only [if_neg here,if_pos star,zero (cm_conj_place w) star]; funext i; funext j
+      set A := V.local_matrix d N r y (cm_conj_place w) with hA
+      rw [←cmat.adj_mul r (cmat.inv r cmat.id) (cmat.inv r A),←cmat.adj_mul r (cmat.inv r A) (cmat.inv r cmat.id),cmat.inv_identity_commutes r A]
+    · simp only [if_neg here,if_neg star]
+
++ SplitPrincipalPlaces.fixed_compact_values (V : SplitPrincipalPlaces) (d N r : ℕ) (pos : ∀ k<V.count, 0<V.prime k)
+    (f : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (fixed : ∀ y<V.size r, ∀ x, f (V.right_shift d N r y x)=f x) :
+    ∀ y, f (V.compact_lift d N r y)=f (V.compact_lift d N r 0)
+  intro y; obtain ⟨u,bound,labels⟩ := SplitPrincipalPlaces.label_representative V r y pos
+  have local : V.local_matrix d N r u=V.local_matrix d N r y := by funext w; unfold SplitPrincipalPlaces.local_matrix; rw [labels]
+  have g : V.compact_lift d N r u=V.compact_lift d N r y := by unfold SplitPrincipalPlaces.compact_lift; simp only [local]
+  have move := SplitPrincipalPlaces.compact_base_commutes V d N r u pos
+  have a := fixed 0 (by omega) (V.compact_lift d N r u); have b := fixed u bound (V.compact_lift d N r 0)
+  rw [←g,←a,move,b]
+
+#axioms cmat.digit_matrix_zero_label
+#axioms cmat.digit_matrix_commutes_id
+#axioms SplitPrincipalPlaces.compact_base_commutes
+#axioms SplitPrincipalPlaces.fixed_compact_values

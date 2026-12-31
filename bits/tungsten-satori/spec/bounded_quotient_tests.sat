@@ -1,4 +1,4 @@
-import modular.bounded_quotient_tests
+import cm.bounded_quotient_tests
 
 #axioms ctest.congr
 #axioms ctest.conj

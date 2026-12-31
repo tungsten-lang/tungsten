@@ -1,4 +1,4 @@
-import modular.hua_tiled_translations
+import frames.hua_tiled_translations
 
 #axioms hua.translations.eq
 #axioms hua.split_grid.read

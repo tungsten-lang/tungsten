@@ -1,4 +1,4 @@
-import modular.target_cell_orbit
+import frames.target_cell_orbit
 
 #axioms cfam_sum.total.graph
 #axioms amp.cell.single

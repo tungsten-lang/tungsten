@@ -1,4 +1,4 @@
-import modular.gaussian_integer_projections
+import rh.gaussian_integer_projections
 
 #axioms rd.proj
 #axioms rd.together

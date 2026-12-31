@@ -1,3 +1,3 @@
-import modular.cm_bounded_matrix_labels
+import cm.cm_bounded_matrix_labels
 
 #axioms csbe.bounded_matrix.labels

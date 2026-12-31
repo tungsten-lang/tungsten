@@ -1,4 +1,4 @@
-import modular.taylor_prime_power_tests
+import rh.taylor_prime_power_tests
 
 #axioms pz.exchange
 #axioms pz.stable

@@ -1,4 +1,4 @@
-import modular.residue_gl_coordinates
+import frames.residue_gl_coordinates
 
 #axioms cspr.redm.valid
 #axioms cspr.redm.inverse

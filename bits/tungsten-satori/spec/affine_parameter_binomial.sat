@@ -1,4 +1,4 @@
-import modular.affine_parameter_binomial
+import rh.affine_parameter_binomial
 
 #axioms hz.above
 #axioms hz.diagonal

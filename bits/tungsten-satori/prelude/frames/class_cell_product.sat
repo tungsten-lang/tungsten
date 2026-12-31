@@ -1,0 +1,68 @@
+-- One source cell and one target cutoff, before and after the class maps.
+import frames.class_block_pairing
+import frames.linear_metric_tests
+import frames.sampled_coefficient_support
+import frames.class_grid_restriction
+
+-> amp.pair_term (W Z : β → ℕ → ℂ) (C : β → Prop) (g : β → β) (x y : ℕ) (u : β) : ℂ :=
+  if C (g u) then complex.mul (W u x) (complex.conj (Z (g u) y)) else complex.zero
+
++ amp.fixed.pair (m i j : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ) (Y : ℕ → β) (q : ℕ → ℂ) (a : α)
+    (x y : ℕ) (hx : x<m) (hy : y<m) :
+    amp.fixed m (i*m+x) pull W (fun l => amp.indicator (C l)) k Y q ((j*m+y)/m,a) (j*m+y)=
+      amp.cell_integral k q Y (C i) (amp.pair_term W W (C j) (pull a) x y)
+  rw [amp.fixed.eval]; unfold amp.cell_integral
+  apply csum.congr; intro r hr
+  obtain ⟨b,c⟩ := galg.flat_coord m i x hx
+  obtain ⟨d,e⟩ := galg.flat_coord m j y hy
+  unfold amp.cut_product cmat.row_block cmat.kernel_row amp.indicator amp.pair_term
+  rw [if_pos (by rfl),b,c,d,e]
+  have f : fst (j,a)=j := by rfl
+  have s : snd (j,a)=a := by rfl
+  rw [f,s]
+  by_cases h : C i (Y r)
+  · rw [if_pos h,if_pos h]
+    by_cases u : C j (pull a (Y r))
+    · rw [if_pos u,if_pos u]; ring
+    rw [if_neg u,if_neg u]; ring
+  rw [if_neg h,if_neg h]; ring
+
++ amp.coefficient.cell_pair (m i j : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ → ℕ) (X : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (a : α)
+    (x y : ℕ) (hx : x<m) (hy : y<m) :
+    amp.coefficient m (i*m+x) (j*m+y) pull W C k X q (complex.of_real 1) a=
+      ltest.mean (fun t => amp.cell_integral (k t) (q t) (X t) (C i) (amp.pair_term W W (C j) (pull a) x y))
+  unfold amp.coefficient; congr 1; funext t
+  rw [complex.of_real_one,complex.inv_one,complex.one_mul,amp.fixed.pair m i j pull W C (k t) (X t) (q t) a x y hx hy]
+
++ cmat.cross_pull.outer (m : ℕ) (A B : ℕ → ℕ → ℂ) (v w : ℕ → ℂ) (x y : ℕ) :
+    cmat.cross_pull m A B (fun a b => complex.mul (v a) (complex.conj (w b))) x y=
+      complex.mul (cmat.apply m (cmat.adj A) v x) (complex.conj (cmat.apply m (cmat.adj B) w y))
+  have left : ∀ b, cmat.mul m (cmat.adj A) (fun a b => complex.mul (v a) (complex.conj (w b))) x b=
+      complex.mul (cmat.apply m (cmat.adj A) v x) (complex.conj (w b))
+    intro b; unfold cmat.mul cmat.apply; rw [←csum.scale_right]; apply csum.congr; intro a ha; ring
+  unfold cmat.cross_pull
+  change csum m (fun b => complex.mul (cmat.mul m (cmat.adj A) (fun a b => complex.mul (v a) (complex.conj (w b))) x b) (B b y))=complex.mul (cmat.apply m (cmat.adj A) v x) (complex.conj (cmat.apply m (cmat.adj B) w y))
+  simp only [left]; unfold cmat.apply cmat.adj; rw [csum.conj,←csum.scale_left]; apply csum.congr; intro b hb
+  rw [complex.conj_mul,complex.conj_conj]; ring
+
++ amp.test_map.pair_term (L : (β → ℂ) → ℂ → Prop) (lin : amp.test_map L) (m : ℕ)
+    (W Z : β → ℕ → ℂ) (C : β → Prop) (g : β → β)
+    (A B H : ℕ → ℕ → ℂ) (h : ∀ a<m, ∀ b<m, L (amp.pair_term W Z C g a b) (H a b))
+    (x y : ℕ) (hx : x<m) :
+    L (amp.pair_term (fun u => cmat.apply m (cmat.adj A) (W u)) (fun v => cmat.apply m (cmat.adj B) (Z v)) C g x y)
+      (cmat.cross_pull m A B H x y)
+  have left : ∀ a<m, ∀ b<m, L (fun u => cmat.mul m (cmat.adj A) (fun r s => amp.pair_term W Z C g r s u) a b) (cmat.mul m (cmat.adj A) H a b)
+    intro a ha b hb; unfold cmat.mul
+    apply lin.sum m (fun k u => complex.mul (cmat.adj A a k) (amp.pair_term W Z C g k b u)); intro k hk
+    exact lin.scale _ _ _ (h k hk b hb)
+  have e : amp.pair_term (fun u => cmat.apply m (cmat.adj A) (W u)) (fun v => cmat.apply m (cmat.adj B) (Z v)) C g x y=
+      (fun u => cmat.cross_pull m A B (fun a b => amp.pair_term W Z C g a b u) x y)
+    funext u; unfold amp.pair_term
+    by_cases mem : C (g u)
+    · simp only [if_pos mem]; rw [cmat.cross_pull.outer]
+    rw [if_neg mem]; symm; apply cmat.cross_pull.zero
+    intro a ha b hb; rw [if_neg mem]
+  rw [e]; unfold cmat.cross_pull
+  exact amp.test_map.mul_right L lin m (fun u => cmat.mul m (cmat.adj A) (fun r s => amp.pair_term W Z C g r s u)) (cmat.mul m (cmat.adj A) H) B left x y hx

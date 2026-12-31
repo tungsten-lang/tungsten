@@ -1,0 +1,59 @@
+-- Satori adaptation via abc-lean, 6b1a33c1a32933e35fb9584b09ac00f74f4eea16. See NOTICE and LICENSE.
+import rh.taylor_contact_polynomials
+
+-- The radius depends on the metric and the constant map, never on an input contact.
+-> ad.interval (S : FlagSite σ τ η δ) (C : SectionChart α σ) (p j : ℕ)
+    (K : ResidueCone α) (B : ResidueCone δ) (c : α → δ) (x : α) (y : δ) (t : ℝ) : Prop :=
+  ∀ d z, az.grid C.H C.U (jz.scale p d) z →
+    t-ad.canonical S C p j z y-(K.inner x x-K.inner z x)≤K.dist x z*B.dist y (c x) ∧
+    K.inner x x-K.inner z x-(t-ad.canonical S C p j z y)≤K.dist x z*B.dist (c x) y
+
+-> ad.extension (S : FlagSite σ τ η δ) (C : SectionChart α σ) (p j : ℕ)
+    (K : ResidueCone α) (B : ResidueCone δ) (c : α → δ) (x : α) (y : δ) : ℝ :=
+  choice (ad.interval S C p j K B c x y)
+
++ ad.separate (S : FlagSite σ τ η δ) (C : SectionChart α σ) (p j : ℕ)
+    (K : ResidueCone α) (B : ResidueCone δ) (c : α → δ) (x : α) (y : δ)
+    (hp : 2≤p) (k : tx.space K) (b : tx.space B) (h : bz.base C K)
+    (u v : ℝ) (a : ad.interval S C p j K B c x y u) (r : ad.interval S C p j K B c x y v) : u≤v
+  by_contra bad
+  set L := B.dist y (c x)+B.dist (c x) y with eq
+  have n : 0≤L := by rw [eq];linarith [b.2.2 y (c x),b.2.2 (c x) y]
+  set M := (1+C.B)*L+1 with em
+  have pos : 0<M := by rw [em];nlinarith [h.1.1]
+  set e := (u-v)/M with ee
+  have pe : 0<e := by rw [ee];exact div_pos.real _ _ (by linarith) pos
+  obtain ⟨d,_,big⟩ := jz.large p hp 0 (1/e)
+  obtain ⟨z,g,dist⟩ := az.dense K k C.H C.a C.B C.S h.1 C.U h.2.1 (jz.scale p d) e
+    (jz.positive p hp d) pe ((div_le_iff.real _ _ _ pe).mp big) x
+  have t : u-v≤K.dist x z*L
+    rw [eq];linarith [(a d z g).1,(r d z g).2]
+  have gap : u-v=e*M := by rw [ee];field_simp <;> ring
+  rw [em] at gap
+  nlinarith [mul_le_mul_of_nonneg_right.real _ _ L dist n]
+
++ ad.forced (S : FlagSite σ τ η δ) (P : UnitPencil α δ) (C : SectionChart α σ)
+    (p : ℕ) (a : ad.origin S P C p) (i j m : ℕ)
+    (h : tx.problem P m) (c : nz.units P)
+    (t : ac.ab_trace S P C p j i) (x : α) (y : δ)
+    (rep : ∃ W, jz.valid S.geom S.family W ∧ S.Z.rep W y) :
+    P.X.contact i x y=ad.extension S C p j P.U P.B P.X.constant x y
+  have u : ad.interval S C p j P.U P.B P.X.constant x y (P.X.contact i x y)
+    intro d z grid
+    have f := ad.recover S P C p a (fun _ => j) i t z y
+    have dom : ad.domain S C p z y := ⟨⟨d,grid⟩,rep⟩
+    have reading : ad.canonical S C p j z y=P.X.contact i z y
+      have e : (if ad.domain S C p z y then ad.canonical S C p j z y else P.X.contact i z y)=P.X.contact i z y := f
+      rw [if_pos dom] at e;exact e
+    rw [reading,←(c x).2.2.2 i x,←(c x).2.2.2 i z]
+    exact ⟨h.2.2.2.1 i x z y (P.X.constant x),h.2.2.2.1 i x z (P.X.constant x) y⟩
+  have v := choice.spec (ad.interval S C p j P.U P.B P.X.constant x y) ⟨P.X.contact i x y,u⟩
+  have le := ad.separate S C p j P.U P.B P.X.constant x y a.2.1.1.1.1 h.1 h.2.1 a.2.2.1
+  exact le_antisymm.real _ _ (le _ _ u v) (le _ _ v u)
+
++ ad.finite_contact (S : FlagSite σ τ η δ) (P : UnitPencil α δ) (C : SectionChart α σ)
+    (p : ℕ) (a : ad.origin S P C p) (f : ℕ → ℕ) (m : ℕ)
+    (h : nz.initial (ad.pencil S C p f P) m) (i : ℕ) (x : α) (y : δ) (fin : P.X.finite y) :
+    ((ad.pencil S C p f P).X).contact i x y=ad.extension S C p (f i) P.U P.B P.X.constant x y
+  obtain ⟨t,W,w,v,d⟩ := (a.2.2.2.2.2.2.2.1 y).1.mp fin
+  exact ad.forced S (ad.pencil S C p f P) C p a i (f i) m h.1 h.2.1 (ad.observations S P C p a f i) x y ⟨W,w,v⟩

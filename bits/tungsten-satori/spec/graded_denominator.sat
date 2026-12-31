@@ -1,4 +1,4 @@
-import modular.graded_denominator
+import cm.graded_denominator
 
 #axioms cuwa.grade_scale.entries
 #axioms cuwa.grade_scale.inverse

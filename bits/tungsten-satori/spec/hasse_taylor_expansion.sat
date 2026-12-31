@@ -1,4 +1,4 @@
-import modular.hasse_taylor_expansion
+import rh.hasse_taylor_expansion
 
 #axioms zx.move
 #axioms zx.coeff

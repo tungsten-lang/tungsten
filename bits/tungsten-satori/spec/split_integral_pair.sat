@@ -1,4 +1,4 @@
-import modular.split_integral_pair
+import cm.split_integral_pair
 
 #axioms btwo.steep.sign
 #axioms LaplacePair.split.canonical

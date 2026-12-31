@@ -1,4 +1,4 @@
-import modular.selected_quadrature_energy
+import frames.selected_quadrature_energy
 
 #axioms select.mean_upper
 #axioms packing.fine.reindex

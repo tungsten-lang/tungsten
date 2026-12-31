@@ -1,4 +1,4 @@
-import modular.integral_graded_frame
+import frames.integral_graded_frame
 
 #axioms fgl.cut.basis
 #axioms fgl.diagonal.inner

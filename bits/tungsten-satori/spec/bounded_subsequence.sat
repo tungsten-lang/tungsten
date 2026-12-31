@@ -1,4 +1,4 @@
-import modular.bounded_subsequence
+import cm.bounded_subsequence
 
 #axioms select.real
 #axioms select.radius

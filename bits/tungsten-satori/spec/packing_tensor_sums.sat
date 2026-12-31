@@ -1,4 +1,4 @@
-import modular.packing_tensor_sums
+import frames.packing_tensor_sums
 
 #axioms packing.tensor_le
 #axioms packing.majorizes.tensor

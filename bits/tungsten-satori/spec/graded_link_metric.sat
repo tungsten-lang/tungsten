@@ -1,4 +1,4 @@
-import modular.graded_link_metric
+import cm.graded_link_metric
 
 #axioms cuwa.middle_metric.det
 #axioms cuwa.middle_metric.pair

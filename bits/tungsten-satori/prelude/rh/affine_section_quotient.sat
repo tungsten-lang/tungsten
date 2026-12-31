@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The quotient degree is defined by the supremum of
+-- the deficits of the unrestricted spaces of sections.
+import rh.affine_span_increments
+import rh.section_saturated_system
+
+-> ez.dims (P : JetGeometry σ η) (D : ℕ → η) (k : ℕ) : ℝ := P.B.rank (D k)
+
+-> ez.deficit (P : JetGeometry σ η) (E : SectionFamily τ η) (x : τ) : ℕ → ℝ :=
+  cz.deficit (E.rank x) (ez.dims P (E.sec x))
+
+-> ez.finite (P : JetGeometry σ η) (E : SectionFamily τ η) (x : τ) : Prop :=
+  ∃ b, ∀ k, ez.deficit P E x k≤b
+
+-> ez.quotient (P : JetGeometry σ η) (E : SectionFamily τ η) (x : τ) : ℝ :=
+  choice (fun t => is_sup (set.range (ez.deficit P E x)) t)
+
++ ez.sup (P : JetGeometry σ η) (E : SectionFamily τ η) (x : τ) (a : ez.finite P E x) :
+    is_sup (set.range (ez.deficit P E x)) (ez.quotient P E x)
+  obtain ⟨b,u⟩ := a
+  unfold ez.quotient;exact choice.spec _ (is_sup.range_exists _ 0 b u)
+
++ ez.sec_rank (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (x : τ) (k : ℕ) :
+    ez.dims P (E.sec x) (k+1)-ez.dims P (E.sec x) k=E.rank (E.gen (E.sec x (k+1)))
+  exact ez.increment P E b (E.sec x) (b.2.2.2.2.1 x) 0 (fun s _ => ez.sec_sat P E b x s) k
+
++ ez.below (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (x : τ) (k : ℕ) : E.le (E.gen (E.sec x k)) x
+  obtain ⟨l,g,c⟩ := b.2.2.2.2
+  have a : ez.small P k (E.sec x k) := l x k
+  have t : P.B.le (E.sec x k) (E.sec x k) := (b.1.1.2.2.1 _ _).mpr (by intro z u;exact u)
+  exact (g k _ a x).mpr t
+
++ ez.less (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (x : τ) (k : ℕ) :
+    ez.dims P (E.sec x) (k+1)-ez.dims P (E.sec x) k≤E.rank x
+  rw [ez.sec_rank P E b]
+  exact (b.2.1.2.2.2.1 _ _ (ez.below P E b x (k+1))).1

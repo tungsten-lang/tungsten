@@ -1,0 +1,37 @@
+-- Separate level zero on the full pair domain. The second part
+-- can be evaluated on just one target class.
+import frames.sampled_coefficient_sum
+import frames.fractional_grid_stabilizer
+import frames.class_cell_partition
+
++ amp.fixed.positive_column (P : ℕ × α → Prop) (b : α → ℕ) (m x y : ℕ)
+    (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ) (Y : ℕ → β) (q : ℕ → ℂ) (ν z : ℂ)
+    (sum : cfam_sum P (fun p => amp.fixed m x pull W (fun j => amp.indicator (C j)) k Y q p y) z) :
+    let f := fun p => amp.fixed m x pull W (fun j => amp.indicator (C j)) k Y q p y in
+    cfam_sum.normalized P f ν=complex.add (cfam_sum.normalized (fun p => P p ∧ b (snd p)=0) f ν)
+      (cfam_sum.normalized (fun a => P (y/m,a) ∧ b a≠0) (fun a => f (y/m,a)) ν)
+  set f := fun p => amp.fixed m x pull W (fun j => amp.indicator (C j)) k Y q p y with hf
+  set A := fun p => P p ∧ b (snd p)=0 with hA
+  set B := fun p => P p ∧ b (snd p)≠0 with hB
+  have cover : ∀ p, (A p ∨ B p) ↔ P p
+    intro p; rw [hA,hB]; constructor
+    · intro h; obtain h | h := h
+      · exact h.1
+      exact h.1
+    intro h; by_cases e : b (snd p)=0
+    · left; exact ⟨h,e⟩
+    right; exact ⟨h,e⟩
+  have apart : ∀ p, ¬(A p ∧ B p)
+    intro p h; rw [hA,hB] at h; exact h.2.2 h.1.2
+  obtain ⟨D,ab⟩ := cfam_sum.exists_abs P f z sum
+  obtain ⟨_,s,e⟩ := cfam_sum.total_of_partition P A B f D ab cover apart
+  rw [hf] at s
+  have col := amp.fixed.column B m x y pull W C k Y q _ s
+  have u := cfam_sum.eq_total _ _ _ col
+  rw [←hf] at u
+  have target : (fun a => B (y/m,a))=(fun a => P (y/m,a) ∧ b a≠0)
+    funext a; rw [hB]; trivial
+  rw [target] at u
+  unfold cfam_sum.normalized
+  rw [e,complex.left_distrib,u]

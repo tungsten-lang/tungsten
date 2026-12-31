@@ -1,4 +1,4 @@
-import modular.open_covolume_reserve
+import frames.open_covolume_reserve
 
 #axioms bframe.log_covolume_sq.ceiling
 #axioms bframe.inverse_covolume_sq.reserve

@@ -1,0 +1,103 @@
+-- Translate a finite progression freely. The primitive below controls
+-- every step up to the scale of the Cauchy kernel.
+import frames.hua_product_bound
+
+-> hua.ramp (r x : ℝ) : ℝ := x/(r+|x|)
+
++ hua.ramp.range (r x : ℝ) (p : 0<r) : 0-1≤hua.ramp r x ∧ hua.ramp r x≤1
+  have lo := neg_le_abs.real x
+  have hi := le_abs_self.real x
+  have a : 0<r+|x| := by linarith
+  unfold hua.ramp
+  rw [le_div_iff.real _ _ _ a,div_le_iff.real _ _ _ a]
+  constructor <;> linarith
+
++ hua.ramp.step (r h x : ℝ) (p : 0<r) (q : 0<h) (s : h≤r) :
+    h*r/(r^2+x^2)≤4*(hua.ramp r (x+h)-hua.ramp r x)
+  have l : 0≤|x| := by linarith [le_abs_self.real x,neg_le_abs.real x]
+  have t : 0≤|x+h| := by linarith [le_abs_self.real (x+h),neg_le_abs.real (x+h)]
+  have a : 0<r+|x| := by linarith
+  have b : 0<r+|x+h| := by linarith
+  have d := mul_pos.real _ _ a b
+  have c : 0<r^2+x^2 := by nlinarith
+  have up : (r+|x|)*(r+|x+h|)≤4*(r^2+x^2)
+    have u := abs_add.real x h
+    rw [abs_of_nonneg.real h (by linarith)] at u
+    have v := mul_le_mul_of_nonneg_left.real (r+|x+h|) (2*(r+|x|)) (r+|x|) (by linarith) (by linarith)
+    nlinarith [abs_sq.real x,sq_nonneg.real (r-|x|)]
+  have lo : h*r≤(x+h)*(r+|x|)-x*(r+|x+h|)
+    obtain ⟨e,k⟩ | ⟨e,k⟩ := abs_cases.real x
+    · have w := mul_le_mul_of_nonneg_left.real _ _ _ (abs_add.real x h) k
+      rw [abs_of_nonneg.real h (by linarith),e] at w
+      rw [e]; nlinarith
+    have z : x*|x+h|≤(x+h)*|x|
+      rw [e]
+      have g := mul_le_mul_of_nonneg_left.real _ _ (0-x) (neg_le_abs.real (x+h)) (by linarith)
+      nlinarith
+    nlinarith
+  have e : 4*(hua.ramp r (x+h)-hua.ramp r x)=
+      (4*((x+h)*(r+|x|)-x*(r+|x+h|)))/((r+|x|)*(r+|x+h|))
+    unfold hua.ramp; field_simp
+  rw [e,div_le_div_iff.real _ _ _ _ c d]
+  have m := mul_le_mul_of_nonneg_left.real _ _ _ up (le_of_lt.real _ _ (mul_pos.real h r q p))
+  have n := mul_le_mul_of_nonneg_right.real _ _ _ lo (le_of_lt.real _ _ c)
+  nlinarith
+
++ hua.ramp.sum (r h x : ℝ) (p : 0<r) (q : 0<h) (s : h≤r) (n : ℕ) :
+    h*r*(∑ i<n, 1/(r^2+(x+(i:ℝ)*h)^2))≤8
+  set f := fun i : ℕ => hua.ramp r (x+(i:ℝ)*h) with hf
+  have e : h*r*(∑ i<n, 1/(r^2+(x+(i:ℝ)*h)^2))≤4*(∑ i<n, f (i+1)-f i)
+    rw [←sum_const_mul.real,←sum_const_mul.real]
+    apply sum_le.real; intro i hi
+    rw [hf,cast_succ.real]
+    have a : x+((i:ℝ)+1)*h=x+(i:ℝ)*h+h := by ring
+    have b : ∀ v : ℝ, h*r*(1/v)=h*r/v := by intro v; rw [div_def.real (h*r) v]
+    rw [a,b]; exact hua.ramp.step r h (x+(i:ℝ)*h) p q s
+  rw [sum_telescope.real f n,hf] at e
+  linarith [(hua.ramp.range r (x+(n:ℝ)*h) p).2,(hua.ramp.range r (x+((0:ℕ):ℝ)*h) p).1]
+
++ hua.cauchy.sum (a h x : ℝ) (p : 0<a) (q : 0<h) (s : h^2≤a) (n : ℕ) :
+    0≤h*sqrt a*(∑ i<n, 1/(a+(x+(i:ℝ)*h)^2)) ∧ h*sqrt a*(∑ i<n, 1/(a+(x+(i:ℝ)*h)^2))≤8
+  have sp := sqrt_pos a p
+  have e := sq_sqrt a (le_of_lt.real _ _ p)
+  constructor
+  · apply mul_nonneg.real _ _ (le_of_lt.real _ _ (mul_pos.real _ _ q sp))
+    apply sum_nonneg.real; intro i hi
+    exact one_div_nonneg.real _ (by nlinarith [sq_nonneg.real (x+(i:ℝ)*h)])
+  have t := hua.ramp.sum (sqrt a) h x sp q (by nlinarith) n
+  rw [e] at t; exact t
+
++ hua.cauchy.split (a x y : ℝ) (p : 0<a) (e : ℕ) :
+    (1/(a+x^2+y^2))^(e+2)≤(1/a)^e*(1/(a+x^2)*(1/(a+y^2)))
+  have t := sq_nonneg.real x
+  have u := sq_nonneg.real y
+  have b := one_div_nonneg.real (a+x^2+y^2) (by linarith)
+  have h := one_div_le_one_div_of_le.real a (a+x^2+y^2) p (by linarith)
+  have l := one_div_le_one_div_of_le.real (a+x^2) (a+x^2+y^2) (by linarith) (by linarith)
+  have r := one_div_le_one_div_of_le.real (a+y^2) (a+x^2+y^2) (by linarith) (by linarith)
+  rw [pow_add.real,pow_two.real]
+  exact mul_le_mul.real _ _ _ _ (pow_le_pow_left.real _ _ e b h) (mul_le_mul.real _ _ _ _ l r b (by linarith)) (mul_nonneg.real _ _ b b) (pow_nonneg.real _ e (by linarith))
+
++ hua.cauchy.rectangle (a h x y : ℝ) (p : 0<a) (q : 0<h) (s : h^2≤a) (n m e : ℕ) :
+    h^2*(∑ i<n, ∑ j<m, (1/(a+(x+(i:ℝ)*h)^2+(y+(j:ℝ)*h)^2))^(e+2))≤64*(1/a)^(e+1)
+  set X := fun i : ℕ => 1/(a+(x+(i:ℝ)*h)^2) with hX
+  set Y := fun j : ℕ => 1/(a+(y+(j:ℝ)*h)^2) with hY
+  have t : (∑ i<n, ∑ j<m, (1/(a+(x+(i:ℝ)*h)^2+(y+(j:ℝ)*h)^2))^(e+2))≤
+      (1/a)^e*((∑ i<n, X i)*(∑ j<m, Y j))
+    rw [←sum_mul_const.real,←sum_const_mul.real]
+    apply sum_le.real; intro i hi
+    rw [←sum_const_mul.real,←sum_const_mul.real]
+    apply sum_le.real; intro j hj
+    rw [hX,hY]; exact hua.cauchy.split a _ _ p e
+  have l := hua.cauchy.sum a h x p q s n
+  have r := hua.cauchy.sum a h y p q s m
+  have b : (h*sqrt a*(∑ i<n, X i))*(h*sqrt a*(∑ j<m, Y j))≤64
+    rw [hX,hY]; have g := mul_le_mul.real _ _ _ _ l.2 r.2 r.1 (by linarith); linarith
+  have g : h^2*((∑ i<n, X i)*(∑ j<m, Y j))≤64*(1/a)
+    have v := (sqrt_spec a (le_of_lt.real _ _ p)).2
+    rw [←div_def.real 64 a,le_div_iff.real _ _ a p]
+    have eq : (h*sqrt a*(∑ i<n, X i))*(h*sqrt a*(∑ j<m, Y j))=h^2*((∑ i<n, X i)*(∑ j<m, Y j))*(sqrt a*sqrt a) := by ring
+    rw [eq,v] at b; exact b
+  have c := mul_le_mul_of_nonneg_left.real _ _ _ t (sq_nonneg.real h)
+  have d := mul_le_mul_of_nonneg_left.real _ _ ((1/a)^e) g (pow_nonneg.real _ e (one_div_nonneg.real a (by linarith)))
+  rw [pow_succ.real]; nlinarith

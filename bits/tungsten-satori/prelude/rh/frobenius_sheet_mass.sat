@@ -1,0 +1,40 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Unramified finite-sheet counting. A label is the Frobenius action
+-- at a prime power on one sheet. No field or existence of labels is asserted.
+import rh.smoothed_prime_error
+import von_mangoldt
+
+-> pcount.sheet (d : ℕ) (label : ℕ → ℕ → ℕ) (σ m : ℕ) : ℝ :=
+  ∑ t<d, von_mangoldt m*(if σ=label m t then 1 else 0)
+
++ pcount.sheet.nn (d : ℕ) (label : ℕ → ℕ → ℕ) (σ m : ℕ) :
+    0≤pcount.sheet d label σ m
+  unfold pcount.sheet;apply sum_nonneg.real;intro t ht
+  apply mul_nonneg.real _ _ (von_mangoldt.nonneg m)
+  by_cases h : σ=label m t
+  · rw [if_pos h];linarith
+  rw [if_neg h];linarith
+
++ pcount.sheet.total (d : ℕ) (label : ℕ → ℕ → ℕ) (m : ℕ) (hit : ∀ t<d, label m t<d) :
+    (∑ σ<d, pcount.sheet d label σ m)=(d:ℝ)*von_mangoldt m
+  unfold pcount.sheet;rw [sum_below.swap.real,←sum_const.real]
+  apply sum_below.congr;intro t ht
+  exact sum_below.single.real (fun _ => von_mangoldt m) d (label m t) (hit t ht)
+
++ pcount.smooth.total (q : ℝ) (Q d : ℕ) (label : ℕ → ℕ → ℕ)
+    (hit : ∀ m, pcount.rough Q m → ∀ t<d, label m t<d) (x : ℝ) :
+    (∑ σ<d, pcount.smooth q Q (pcount.sheet d label σ) x)=(d:ℝ)*pcount.smooth q Q von_mangoldt x
+  unfold pcount.smooth;rw [sum_below.swap.real,←sum_const_mul.real]
+  apply sum_below.congr;intro m hm;unfold pcount.term
+  by_cases h : pcount.rough Q m
+  · simp only [if_pos h]
+    rw [sum_mul_const.real,pcount.sheet.total d label m (hit m h)];ring
+  simp only [if_neg h,sum_const.real];ring
+
++ pcount.error.total (q : ℝ) (Q d : ℕ) (label : ℕ → ℕ → ℕ)
+    (hit : ∀ m, pcount.rough Q m → ∀ t<d, label m t<d) (u : ℝ) :
+    (∑ σ<d, pcount.error q Q (pcount.sheet d label σ) u)=(d:ℝ)*pcount.error q Q von_mangoldt u
+  have e : ∀ f : ℕ → ℝ, pcount.error q Q f u=(pcount.smooth q Q f (exp u)-darboux.integral 0 (2*q) (mellin.bump q)*(exp u+1))*(1/exp (u/2))
+    intro f;unfold pcount.error;rw [div_def.real]
+  simp only [e]
+  rw [sum_mul_const.real,sum_sub.real,pcount.smooth.total q Q d label hit,sum_const.real];ring

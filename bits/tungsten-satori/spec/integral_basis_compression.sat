@@ -1,4 +1,4 @@
-import modular.integral_basis_compression
+import cm.integral_basis_compression
 
 #axioms cuwa.reindex.gl_cols
 #axioms cuwa.position.strip

@@ -1,4 +1,4 @@
-import modular.finite_symplectic_unitary
+import frames.finite_symplectic_unitary
 
 #axioms cwfc.symplectic.unitary
 #axioms cwfc.op.unitary_scalar

@@ -1,4 +1,4 @@
-import modular.scalar_residue_identity
+import rh.scalar_residue_identity
 
 #axioms wx.isometry
 #axioms wx.residue

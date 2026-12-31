@@ -1,4 +1,4 @@
-import modular.absolute_block_sum
+import frames.absolute_block_sum
 
 #axioms l2.block_size.partial
 #axioms l2.block_size.absolute

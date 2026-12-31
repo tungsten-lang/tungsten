@@ -1,0 +1,21 @@
+-- The same finite-list packing estimate bounds a lifted absolute
+-- integral. Restricting to the cell preserves the estimate.
+import frames.cell_target_packing
+
++ amp.target_mass.absolute (Q : ℕ → α → Prop) (pull : α → β → β) (C : ℕ → β → Prop)
+    (E : β → ℝ) (e : ∀ u, 0≤E u) (u : β) (j : ℕ) (B : ℝ)
+    (h : amp.target_mass Q pull C E u j B) :
+    cfam_abs (fun a => Q j a ∧ C j (pull a u))
+      (fun a => complex.of_real (amp.cell_mass C E j (pull a u))) B
+  intro n p list
+  have all : cfam_list (Q j) n p := ⟨fun i hi => (list.1 i hi).1,list.2⟩
+  have a : ∀ y, complex.abs (complex.of_real (amp.cell_mass C E j y))=amp.cell_mass C E j y
+    intro y; rw [complex.abs_of_real,abs_of_nonneg.real _ (amp.cell_mass.nonneg C E e j y)]
+  simp only [a]; exact h n p all
+
++ amp.cell_mass.weighted (C : ℕ → β → Prop) (E : β → ℝ) (e : ∀ u, 0≤E u)
+    (j k : ℕ) (Y : ℕ → β) (q : ℕ → ℂ) :
+    (∑ i<k, complex.abs (q i)*complex.abs (complex.of_real (amp.cell_mass C E j (Y i))))=
+      (∑ i<k, complex.abs (q i)*amp.cell_mass C E j (Y i))
+  apply sum_congr.real; intro i hi
+  rw [complex.abs_of_real,abs_of_nonneg.real _ (amp.cell_mass.nonneg C E e j (Y i))]

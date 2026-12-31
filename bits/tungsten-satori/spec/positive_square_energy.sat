@@ -1,4 +1,4 @@
-import modular.positive_square_energy
+import frames.positive_square_energy
 
 #axioms cmat.pd.inverse_column
 #axioms cmat.pd.energy_entry

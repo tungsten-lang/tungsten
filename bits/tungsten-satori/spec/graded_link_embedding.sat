@@ -1,4 +1,4 @@
-import modular.graded_link_embedding
+import cm.graded_link_embedding
 
 #axioms cmat.cross_gram.embed
 #axioms cmat.cross_gram.embed_det

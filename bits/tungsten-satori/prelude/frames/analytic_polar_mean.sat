@@ -1,0 +1,78 @@
+-- Integrate the fixed-frame chart twice, first over the polar variable,
+-- then against the fixed test of the lowest K-type.
+import frames.analytic_weight_minors
+
++ ktype.an.average (C : α → Prop) (J : (α → ℂ) → ℂ) (t : uhaar.test C J 1)
+    (F : α → ℂ → ℂ) (u : ℂ) (r M : ℝ) (p : 0<r) (b : 0<M)
+    (h : ∀ x, C x → ∀ z, complex.abs (complex.sub z u)<r → is_canalytic_at (F x) z ∧ complex.abs (F x z)≤M)
+    (z : ℂ) (v : complex.abs (complex.sub z u)<r) :
+    is_canalytic_at (fun w => J (fun x => F x w)) z ∧ complex.abs (J (fun x => F x z))≤M
+  refine ⟨?_,?_⟩
+  · apply ktype.avg.analytic C J t F z (r-complex.abs (complex.sub z u)) M (by linarith) b
+    intro x a w e;apply h x a w;linarith [complex.abs_sub_triangle w z u]
+  rw [←mul_one.real M];exact t.bound (fun x => F x z) M b (fun x a => (h x a z v).2)
+
++ ktype.an.twice (C : α → Prop) (J L : (α → ℂ) → ℂ) (t : uhaar.test C J 1) (v : uhaar.test C L 1)
+    (F : α → α → ℂ → ℂ) (u : ℂ) (r M : ℝ) (p : 0<r) (b : 0<M)
+    (h : ∀ k x, C k → C x → ∀ z, complex.abs (complex.sub z u)<r → is_canalytic_at (F k x) z ∧ complex.abs (F k x z)≤M) :
+    is_canalytic_at (fun z => J (fun k => L (fun x => F k x z))) u
+  apply ktype.avg.analytic C J t (fun k z => L (fun x => F k x z)) u r M p b
+  intro k a z e
+  have q := ktype.an.average C L v (F k) u r M p b
+  exact q (fun x d => h k x a d) z e
+
++ ktype.frame.product (n : ℕ) (s : ℕ → ℝ) (L G : Mat n n) (k : cmat.in_max_compact n s L) :
+    cmat.eq_on n G (cmat.mul n L (ktype.offset n L G))
+  apply cmat.eq_on_symm
+  exact cmat.polar.cancel_left n L (cmat.adj L) G (cmat.unitary_mul_adj_eq_id n L k.2.2)
+
++ ktype.frame.psi (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (F : Mat n n → ℂ → Mat n n) (u : ℂ)
+    (hs : cmat.is_sign_vec n s) (st : dsnear.stationary n s l) (k : Mat n n) (z : ℂ)
+    (a : cmat.is_indef_unitary n s (F k u)) (b : cmat.is_indef_unitary n s (F k z))
+    (d : cmat.is_accretive n (ktype.offset n (ktype.anchor n s (F k u)) (F k z))) :
+    dsnear.psi n s l (F k z)=complex.mul (complex.inv (complex.of_real (dsnear.compact.norm n s l)))
+      (ktype.avg n s (fun x => ktype.chart n s l F u k x z))
+  have t := (ktype.anchor.spec n s _ hs a).compact
+  have v := ktype.frame.value n s l _ _ _ hs st b t d (ktype.frame.product n s _ _ t)
+  unfold ktype.chart dsnear.psi complex.div;rw [v];ring
+
++ ktype.chart.analytic (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (F : Mat n n → ℂ → Mat n n) (u : ℂ)
+    (k x : Mat n n) (z : ℂ) (y : cmat.in_max_compact n s x) (g : ktype.an n (F k) z)
+    (ac : cmat.is_accretive n (ktype.offset n (ktype.anchor n s (F k u)) (F k z))) :
+    is_canalytic_at (fun t => ktype.chart n s l F u k x t) z
+  unfold ktype.chart ktype.offset
+  unfold ktype.offset at ac
+  set A := ktype.anchor n s (F k u) with hA
+  have q := ktype.an.mul n (fun _ => cmat.adj A) (F k) z (ktype.an.fixed n (cmat.adj A) z) g
+  exact ktype.an.polar n s (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) A x (fun t => cmat.mul n (cmat.adj A) (F k t)) z y q ac
+
++ ktype.psi.germ (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (J : (Mat n n → ℂ) → ℂ) (F : Mat n n → ℂ → Mat n n)
+    (hs : cmat.is_sign_vec n s) (st : dsnear.stationary n s l) (j : uhaar.test (cmat.in_max_compact n s) J 1)
+    (mem : ∀ k, cmat.in_max_compact n s k → ∀ t : ℝ, 0≤t → t≤1 → cmat.is_indef_unitary n s (F k (complex.of_real t)))
+    (a : ℝ) (lo : 0≤a) (hi : a≤1) (h : ktype.joint n s F (complex.of_real a))
+    (R : ℝ) (pos : 0<R)
+    (an : ∀ k, cmat.in_max_compact n s k → ∀ z, complex.abs (complex.sub z (complex.of_real a))<R → ktype.an n (F k) z) :
+    ktype.germ (fun t => J (fun k => dsnear.psi n s l (F k (complex.of_real t)))) a
+  unfold ktype.germ
+  set u := complex.of_real a with hu
+  have base : ∀ k, cmat.in_max_compact n s k → cmat.is_indef_unitary n s (F k u)
+    intro k v;rw [hu];exact mem k v a lo hi
+  obtain ⟨r,M,p,b,d⟩ := ktype.chart.uniform n s l F u hs base h
+  have w : 0<min r R := lt_min.real r R 0 p pos
+  have c : ∀ k x, cmat.in_max_compact n s k → cmat.in_max_compact n s x →
+      ∀ z, complex.abs (complex.sub z u)<min r R →
+        is_canalytic_at (fun t => ktype.chart n s l F u k x t) z ∧ complex.abs (ktype.chart n s l F u k x z)≤M
+    intro k x v y z e
+    obtain ⟨ac,bd⟩ := d k x v y z (by linarith [min_le_left.real r R])
+    have g := an k v z (by linarith [min_le_right.real r R])
+    exact ⟨ktype.chart.analytic n s l F u k x z y g ac,bd⟩
+  have t := ktype.an.twice (cmat.in_max_compact n s) J (ktype.avg n s) (fun k x z => ktype.chart n s l F u k x z) u (min r R) M j (ktype.avg.test n s) w b c
+  set B := complex.inv (complex.of_real (dsnear.compact.norm n s l)) with hb
+  refine ⟨fun z => complex.mul B (J (fun k => ktype.avg n s (fun x => ktype.chart n s l F u k x z))),is_canalytic_at.const_mul B _ _ t,r,p,?_⟩
+  intro y e f v
+  have near : complex.abs (complex.sub (complex.of_real y) u)<r
+    rw [hu,←complex.of_real_sub,complex.abs_of_real];exact v
+  rw [←j.scale B (fun k => ktype.avg n s (fun x => ktype.chart n s l F u k x (complex.of_real y)))]
+  apply uhaar.test.congr _ _ _ j;intro k q;rw [hb]
+  have start := ktype.frame.psi n s l F u hs st
+  exact start k (complex.of_real y) (base k q) (mem k q y e f) (d k k q q _ near).1

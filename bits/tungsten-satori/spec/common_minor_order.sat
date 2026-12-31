@@ -1,4 +1,4 @@
-import modular.common_minor_order
+import frames.common_minor_order
 
 #axioms ktype.count.le
 #axioms ktype.rho

@@ -1,3 +1,3 @@
-import modular.graded_link_orthogonal
+import cm.graded_link_orthogonal
 
 #axioms cuwa.link.lagrangian

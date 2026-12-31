@@ -1,4 +1,4 @@
-import modular.hasse_shifted_jets
+import rh.hasse_shifted_jets
 
 #axioms bz.trailing
 #axioms bz.zero_row

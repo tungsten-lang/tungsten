@@ -1,0 +1,29 @@
+-- A single rational coefficient is a pairing with a masked target.
+import frames.full_sampled_pair
+import frames.dominated_cell_samples
+
+-> amp.target_entry (m y : ℕ) (W : β → ℕ → ℂ) (C : ℕ → β → Prop) (p : β → β) (u : β) : ℂ :=
+  if C (y/m) (p u) then W (p u) (y%m) else complex.zero
+
++ amp.target_entry.bound (m y : ℕ) (W : β → ℕ → ℂ) (C : ℕ → β → Prop) (p : β → β)
+    (B : ℝ) (nn : 0≤B) (h : ∀ u, complex.abs (W u (y%m))≤B) (u : β) :
+    complex.abs (amp.target_entry m y W C p u)≤B
+  unfold amp.target_entry; by_cases hit : C (y/m) (p u)
+  · rw [if_pos hit]; exact h (p u)
+  rw [if_neg hit,complex.abs_zero]; exact nn
+
++ amp.coefficient.pair (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ) (a : α) :
+    amp.coefficient m x y pull W C k Y q ν a=
+      amp.pair m x W C k Y q ν (amp.target_entry m y W C (pull a))
+  unfold amp.coefficient amp.pair; congr 1; funext t; congr 1
+  rw [amp.fixed.eval]; apply csum.congr; intro i hi
+  have h : fst (y/m,a)=y/m := by rfl
+  have d : snd (y/m,a)=a := by rfl
+  have same : y/m=y/m := by rfl
+  unfold amp.cut_product amp.pair_value cmat.row_block cmat.kernel_row amp.target_entry
+  rw [h,d,if_pos same]; unfold amp.indicator
+  by_cases hit : C (y/m) (pull a (Y t i))
+  · rw [if_pos hit,if_pos hit,complex.one_mul]
+  have z : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+  rw [if_neg hit,if_neg hit,z]; ring

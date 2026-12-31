@@ -1,4 +1,4 @@
-import modular.hua_modulus_overhead
+import frames.hua_modulus_overhead
 
 #axioms hua.overhead.collect
 #axioms hua.overhead.width

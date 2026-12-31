@@ -1,0 +1,27 @@
+-- The central block of an Eichler transformation absorbs the
+-- Gram matrix of its translation part.
+import cm.matrix_gram_corrections
+
++ cmat.eichler.central (k : ℕ) (C D P : ℕ → ℕ → ℂ)
+    (bal : ∀ a<k, ∀ b<k, complex.add (cmat.adj C a b) (C a b)=complex.neg (D a b)) (i j : ℕ) :
+    complex.add (cmat.mul k (cmat.adj P) (cmat.mul k (cmat.adj C) P) i j)
+      (cmat.mul k (cmat.adj P) (cmat.mul k C P) i j)=
+      complex.neg (cmat.mul k (cmat.adj P) (cmat.mul k D P) i j)
+  have col : ∀ a<k, complex.add (cmat.mul k (cmat.adj C) P a j) (cmat.mul k C P a j)=complex.neg (cmat.mul k D P a j)
+    intro a ha
+    unfold cmat.mul; rw [←csum.add,←csum.neg]; apply csum.congr; intro b hb
+    rw [←complex.right_distrib,bal a ha b hb]; ring
+  unfold cmat.mul at col ⊢
+  rw [←csum.add,←csum.neg]; apply csum.congr; intro a ha
+  rw [←complex.left_distrib,col a ha]; ring
+
++ cmat.eichler.balance (k : ℕ) (C D P R W : ℕ → ℕ → ℂ)
+    (bal : ∀ a<k, ∀ b<k, complex.add (cmat.adj C a b) (C a b)=complex.neg (D a b))
+    (w : W=cuwa.msub (cmat.mul k C P) R) (i j : ℕ) :
+    complex.add (complex.add (cmat.mul k (cmat.adj W) P i j) (cmat.mul k (cmat.adj P) R i j))
+      (complex.add (cmat.mul k (cmat.adj P) W i j) (cmat.mul k (cmat.adj R) P i j))=
+      complex.neg (cmat.mul k (cmat.adj P) (cmat.mul k D P) i j)
+  have adj : cmat.adj W=cuwa.msub (cmat.mul k (cmat.adj P) (cmat.adj C)) (cmat.adj R)
+    funext a; funext b; rw [w]; unfold cuwa.msub; rw [←cmat.adj_mul]; unfold cmat.adj cuwa.msub; rw [complex.conj_sub]
+  rw [adj,w,cuwa.mul_sub_l,cuwa.mul_sub_r,cmat.mul_assoc,←cmat.eichler.central k C D P bal i j]
+  ring

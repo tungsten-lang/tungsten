@@ -1,4 +1,4 @@
-import modular.section_jet_deficit_bound
+import rh.section_jet_deficit_bound
 
 #axioms dz.window
 #axioms dz.loss

@@ -1,4 +1,4 @@
-import modular.taylor_diagonal_site
+import rh.taylor_diagonal_site
 
 #axioms tz.lift
 #axioms tz.bands

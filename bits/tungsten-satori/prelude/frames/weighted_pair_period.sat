@@ -1,0 +1,66 @@
+-- A partition on a target orbit can replace the selector in a stable sum.
+import frames.distributed_pair_values
+import frames.orbit_pair_transport
+import frames.finite_orbit_cancellation
+
+-> amp.weighted_pair (W Z : β → ℕ → ℂ) (w : β → ℂ) (g : β → β) (x y : ℕ) (u : β) : ℂ :=
+  complex.mul (complex.mul (W u x) (complex.conj (Z (g u) y))) (w (g u))
+
+-> amp.weighted_sum (P : α → Prop) (pull : α → β → β) (W Z : β → ℕ → ℂ) (w : β → ℂ) (x y : ℕ) (u : β) : ℂ :=
+  cfam_sum.total P (fun a => amp.weighted_pair W Z w (pull a) x y u)
+
++ amp.weighted_pair.live (W Z : β → ℕ → ℂ) (w : β → ℂ) (g : β → β) (x y : ℕ) (u : β)
+    (ne : amp.weighted_pair W Z w g x y u≠complex.zero) :
+    W u x≠complex.zero ∧ Z (g u) y≠complex.zero ∧ w (g u)≠complex.zero
+  unfold amp.weighted_pair at ne
+  refine ⟨?_,?_,?_⟩
+  · intro e;apply ne;rw [e,complex.zero_mul,complex.zero_mul]
+  · have z : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+    intro e;apply ne;rw [e,z,complex.mul_zero,complex.zero_mul]
+  intro e;apply ne;rw [e,complex.mul_zero]
+
++ amp.pair_sum.weighted (D U P : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (sub : cspa.sub D U one mul inv) (mem : ∀ a, P a → D a)
+    (right : ∀ a u, P a → U u → P (mul a u))
+    (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ t, pull (mul a b) t=pull b (pull a t))
+    (p : (β → Prop) → β) (choose : ∀ S, (∃ v, S v) → S (p S))
+    (W Z : β → ℕ → ℂ) (w : β → ℂ) (x y : ℕ)
+    (fixed : ∀ b, U b → ∀ v, Z (pull b v) y=Z v y)
+    (t : β) (free : W t x≠complex.zero → ∀ a b, D a → D b → pull a t=pull b t → a=b)
+    (part : ∀ a, P a → Z (pull a t) y≠complex.zero → cfam_sum U (fun b => w (pull b (pull a t))) complex.one)
+    (k : ℕ) (A : ℕ → α) (list : cfam_list P k A)
+    (old : ∀ a, P a → amp.pair_term W Z (amp.cell U one pull p) (pull a) x y t≠complex.zero → cfs.mem k A a)
+    (d : ℕ) (B : ℕ → α) (ls : cfam_list P d B)
+    (new : ∀ a, P a → amp.weighted_pair W Z w (pull a) x y t≠complex.zero → cfs.mem d B a) :
+    amp.pair_sum P pull W Z (amp.cell U one pull p) x y t=amp.weighted_sum P pull W Z w x y t
+  unfold amp.pair_sum amp.weighted_sum
+  by_cases z : W t x=complex.zero
+  · apply cfam_sum.total.agree
+    intro a ha;unfold amp.pair_term amp.weighted_pair
+    rw [z,complex.zero_mul,complex.zero_mul]
+    by_cases hit : amp.cell U one pull p (pull a t)
+    · rw [if_pos hit]
+    rw [if_neg hit]
+  have h := cfam_sum.of_list_support P _ k A list old
+  have q := cfam_sum.of_list_support P _ d B ls new
+  rw [cfam_sum.eq_total P _ _ h,cfam_sum.eq_total P _ _ q]
+  have law : ∀ a b, U a → U b → ∀ v, pull (mul a b) v=pull b (pull a v)
+    intro a b ha hb;exact act a b (sub.le a ha) (sub.le b hb)
+  apply amp.coset.compare_on D U P one mul inv g sub mem right _ _ _ _ h q
+  intro a ha
+  have f := amp.free.translate D one mul inv g pull act a (mem a ha) t (free z)
+  have fu : ∀ u v, U u → U v → pull u (pull a t)=pull v (pull a t) → u=v
+    intro u v hu hv;exact f u v (sub.le u hu) (sub.le v hv)
+  have zero : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+  have bal := amp.cell.balance U one mul inv (cspa.sub.group _ _ _ _ _ g sub) pull law p choose (pull a t) fu (complex.mul (W t x) (complex.conj (Z (pull a t) y))) w
+    (by intro nz;apply part a ha;intro e;apply nz;rw [e,zero,complex.mul_zero])
+  refine ⟨complex.mul (W t x) (complex.conj (Z (pull a t) y)),?_,?_⟩
+  · apply cfam_sum.congr U U _ _ _ (by intro b;trivial) _ bal.1
+    intro b hb;unfold amp.indicator amp.pair_term
+    rw [act a b (mem a ha) (sub.le b hb),fixed b hb]
+    by_cases hit : amp.cell U one pull p (pull b (pull a t))
+    · rw [if_pos hit,if_pos hit,complex.mul_one]
+    rw [if_neg hit,if_neg hit,complex.mul_zero]
+  apply cfam_sum.congr U U _ _ _ (by intro b;trivial) _ bal.2
+  intro b hb;unfold amp.weighted_pair
+  rw [act a b (mem a ha) (sub.le b hb),fixed b hb]

@@ -1,4 +1,4 @@
-import modular.taylor_graph_powers
+import rh.taylor_graph_powers
 
 #axioms yz.power
 #axioms yz.read

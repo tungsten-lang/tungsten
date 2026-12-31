@@ -1,0 +1,34 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Dominate both slots at once, including a vacant slot of depth 0.
+import rh.period_constant_envelope
+
+-> pw.le (a b : ℕ → ℕ → ℝ → ℝ) : Prop := ∀ j k u, a j k u≤b j k u
+-> pw.boost (n : ℕ) (a : ℕ → ℕ → ℝ → ℝ) (C : ℝ) : ℕ → ℕ → ℝ → ℝ := pw.add n a (fun _ _ => C)
+
++ pw.blank.le (n : ℕ) (a : ℕ → ℕ → ℝ → ℝ) (h : pw.ok n a) : pw.le pw.blank a
+  intro j k u;exact pw.nonneg _ (h.1 j) k u
+
++ pw.le.self (a : ℕ → ℕ → ℝ → ℝ) : pw.le a a
+  intro j k u;linarith
+
++ pw.ceiling (n : ℕ) (a : ℕ → ℕ → ℝ → ℝ) (h : pw.ok n a) :
+    ∃ C : ℝ, 0≤C ∧ ∀ j k u, a j k u≤C
+  obtain ⟨C,p,b⟩ := pw.good.ceiling _ (h.1 0)
+  refine ⟨C,p,?_⟩;intro j k u
+  exact le_trans.real _ _ _ (pw.ok.decreasing n a h 0 j k (by omega) u) (b k u).2
+
++ pw.boost.le (n : ℕ) (a b : ℕ → ℕ → ℝ → ℝ) (C : ℝ)
+    (ha : pw.ok n a) (hb : pw.ok n b) (h : ∀ j k u, a j k u≤C) :
+    pw.le a (pw.boost n b C)
+  intro j k u;unfold pw.boost pw.add
+  by_cases l : j<n
+  · rw [if_pos l];linarith [h j k u,pw.nonneg _ (hb.1 j) k u]
+  rw [if_neg l,ha.2.2 j (by omega),hb.2.2 j (by omega)];linarith
+
++ pw.cover (r s : ℕ) (a b e : ℕ → ℕ → ℝ → ℝ) (ha : pw.ok r a)
+    (hb : pw.ok r b) (he : pw.ok s e) :
+    ∃ C : ℝ, 0≤C ∧ pw.le a (pw.boost r b C) ∧ pw.le e (pw.boost s pw.blank C)
+  obtain ⟨L,pl,l⟩ := pw.ceiling _ _ ha;obtain ⟨R,pr,u⟩ := pw.ceiling _ _ he
+  refine ⟨L+R,by linarith,?_,?_⟩
+  · exact pw.boost.le r a b (L+R) ha hb (by intro i j x;linarith [l i j x])
+  exact pw.boost.le s e pw.blank (L+R) he (pw.blank.ok s) (by intro i j x;linarith [u i j x])

@@ -1,4 +1,4 @@
-import modular.paired_position_integrality
+import frames.paired_position_integrality
 
 #axioms cmat.paired_clear.cancel
 #axioms cmat.paired_clear.recover

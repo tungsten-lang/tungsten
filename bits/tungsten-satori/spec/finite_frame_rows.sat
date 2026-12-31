@@ -1,4 +1,4 @@
-import modular.finite_frame_rows
+import frames.finite_frame_rows
 
 #axioms fher.expands.get
 #axioms fher.expands.zero

@@ -1,0 +1,46 @@
+-- A scalar acting on a class covector scales every Cartan point obstruction.
+import frames.cartan_defect_frame
+
++ ClassValueFrame.average_row_scale (W : ClassValueFrame) (c : ℕ) (row : Vec W.fiber) (rho : ℕ → Mat W.fiber W.fiber) (a : ℂ) (j : ℕ) :
+    W.average_row c (fun i => complex.mul a (row i)) rho j=complex.mul a (W.average_row c row rho j)
+  unfold ClassValueFrame.average_row
+  have at_t : ∀ t, csum W.fiber (fun i => complex.mul (complex.mul a (row i)) (rho t i j))=complex.mul a (csum W.fiber (fun i => complex.mul (row i) (rho t i j))) := by
+    intro t; rw [←csum.scale_left]; apply csum.congr; intro i ii; ring
+  simp only [at_t,csum.scale_left]; ring
+
++ ClassValueFrame.cartan_defect_scale (W : ClassValueFrame) (C : CartanBlock) (c : ℕ) (rho : ℕ → Mat W.fiber W.fiber) (row : Vec W.fiber) (a : ℂ) :
+    W.cartan_defect C c rho (fun k => complex.mul a (row k))=cmat.scalar_multiple a (W.cartan_defect C c rho row)
+  funext i; funext j; unfold ClassValueFrame.cartan_defect cmat.scalar_multiple CartanBlock.row_matrix
+  simp only [ClassValueFrame.average_row_scale]; rw [←csum.scale_left]; apply csum.congr; intro k kk; ring
+
++ CartanBlock.point_frames.transport (C : CartanBlock) (domain : α → Prop) (M : α → Mat C.p C.q) (point : α → Vec C.p → Vec C.q → Prop)
+    (frames : C.point_frames domain M point) (x y : α) (dx : domain x) (dy : domain y) (a : ℂ) (nz : a≠complex.zero) (scale : M y=cmat.scalar_multiple a (M x)) :
+    ∀ v w, point y v w ↔ point x v w
+  intro v w; rw [frames.equation y dy v w,frames.equation x dx v w,scale]
+  have times : theta_block.eval C.p C.q (cmat.scalar_multiple a (M x)) (theta_block.tensor v w)=complex.mul a (theta_block.eval C.p C.q (M x) (theta_block.tensor v w)) := by
+    unfold theta_block.eval cmat.scalar_multiple; rw [←csum.scale_left]; apply csum.congr; intro i ii
+    rw [←csum.scale_left]; apply csum.congr; intro j jj; ring
+  rw [times]; constructor
+  · intro zero; by_contra nonzero; exact complex.mul_ne_zero _ _ nz nonzero zero
+  · intro zero; rw [zero,complex.mul_zero]
+
++ CartanBlock.point_frames.cover (C : CartanBlock) (domain : α → Prop) (M : α → Mat C.p C.q) (point : α → Vec C.p → Vec C.q → Prop)
+    (frames : C.point_frames domain M point) (G : Mat C.p C.p) (pd : cmat.is_pd C.p G) (count : ℕ) (sites : ℕ → α) (valid : ∀ i<count, domain (sites i))
+    (covered : α → Prop) (base : ∀ i<count, covered (sites i))
+    (transfer : ∀ x, covered x → ∃ i<count, ∀ v w, point (sites i) v w → point x v w) :
+    ∃ F : MetricFrame, F.ambient=C.p ∧ F.metric=G ∧ F.regular ∧ F.dim≤C.p ∧ C.p≤F.dim+count*C.q ∧
+      (∀ v : Vec C.p, F.contains v ↔ ∀ x, covered x → ∀ w : Vec C.q, point x v w) ∧
+      (∀ v : Vec C.p, ∀ x, covered x → ∀ w : Vec C.q, point x (F.project v) w) ∧
+      (count*C.q<C.p → (∃ k<C.p, F.basis k 0≠complex.zero) ∧ ∀ x, covered x → ∀ w : Vec C.q, point x (fun k => F.basis k 0) w)
+  obtain ⟨F,ambient,metric,reg,ub,lb,at_sites,first⟩ := frames.finite_family G count sites pd valid
+  have all : ∀ v : Vec C.p, F.contains v ↔ ∀ x, covered x → ∀ w : Vec C.q, point x v w
+    intro v; constructor
+    · intro yes x hit w; obtain ⟨i,ii,push⟩ := transfer x hit; exact push v w ((at_sites v).mp yes i ii w)
+    · intro yes; rw [at_sites v]; intro i ii w; exact yes (sites i) (base i ii) w
+  use F; refine ⟨ambient,metric,reg,ub,lb,all,by intro v; exact (all (F.project v)).mp (MetricFrame.project_mem F v),?_⟩
+  intro few; have v := first few; exact ⟨v.1,(all (fun k => F.basis k 0)).mp ((at_sites _).mpr v.2)⟩
+
+#axioms ClassValueFrame.average_row_scale
+#axioms ClassValueFrame.cartan_defect_scale
+#axioms CartanBlock.point_frames.transport
+#axioms CartanBlock.point_frames.cover

@@ -1,4 +1,4 @@
-import modular.integer_box_marginals
+import rh.integer_box_marginals
 
 #axioms bx.first
 #axioms bx.margin.near

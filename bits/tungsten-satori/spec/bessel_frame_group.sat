@@ -1,4 +1,4 @@
-import modular.bessel_frame_group
+import cm.bessel_frame_group
 
 #axioms unitary.change_metric
 #axioms unitary.inverse_mem

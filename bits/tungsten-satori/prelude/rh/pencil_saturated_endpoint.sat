@@ -1,0 +1,34 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The lower endpoint uses a single supporting test. No face is needed at infinity.
+import rh.pencil_saturated_torus
+import rh.pencil_saturated_rigidity
+
+-> oz.moving (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (T : OrbitTriple α) (g : δ) (i : ℕ)
+    (x : α) (p u j : ℕ) (a d : ℝ) : Prop :=
+  ∃ S w, yx.distinct S ∧ oz.triple P S w ∧ nz.together D P T S g w p ∧
+    S.lo=i ∧ yx.translate P.U S x p u j a P.N d
+
++ oz.size (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
+    (g : δ)
+    (x : α) (p u j : ℕ) (a d : ℝ) (pd : 0<d)
+    (T : OrbitTriple α) (v : oz.triple P T g) (b : yx.translate P.U T x p u j a P.N d) : P.B.len g=d*P.U.len x
+  obtain ⟨_,H,iso,e,_⟩ := b
+  have k := h.1.1
+  have l := iso (P.U.scale d x) (P.U.scale d x)
+  rw [e,rc.diag P.U k.1.1 k.1.2.1,rc.diag P.U k.1.1 k.1.2.1] at l
+  have r := tx.root _ _ (k.2.1 T.y) (k.2.1 (P.U.scale d x)) l
+  rw [(oz.saturated P m h T g v).1,r,tx.len _ k _ _ (by linarith)]
+
++ oz.endpoint (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
+    (g : δ) (x f : α)
+    (p u j : ℕ) (a d : ℝ) (hp : 0<p) (pa : 0<a) (pd : 0<d)
+    (T : OrbitTriple α) (v : oz.triple P T g) (b : yx.translate P.U T x p u j a P.N d) (len : P.U.len f≤P.B.len g)
+    (l : P.X.contact T.lo (P.U.scale P.N (P.U.scale a x)) g≤P.U.inner f (P.U.scale P.N (P.U.scale a x))) :
+    yx.full P.U x f d
+  have e := oz.size P m h g x p u j a d pd T v b
+  have hit := oz.hit P m h T g v x p u j a d a pd pa b (wx.pencil p u j a hp pa).2
+  have k := h.1.1;have n := h.1.2.2.1
+  rw [k.1.1.2.1 P.N (by linarith),k.1.1.2.1 a (by linarith),k.1.1.1 f x] at l
+  refine ⟨?_,P.U.inner x f,?_,by linarith⟩
+  · rw [←e];nlinarith [k.2.1 f]
+  nlinarith [mul_pos.real _ _ n pa]

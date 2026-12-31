@@ -1,0 +1,45 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Defects unchanged by all ray shifts are unchanged by each
+-- integer layer. A uniform bound on the unit box then suffices.
+import rh.period_integer_slice
+
+-> sx.inv (E : (ℕ → ℝ → ℝ) → ℝ) (x : ℕ → ℝ → ℝ) : Prop :=
+  pw.good x ∧ ∀ y, pw.good y → E (sx.add y x)=E y
+
+-> sx.stable (E : (ℕ → ℝ → ℝ) → ℝ) : Prop :=
+  ∀ k, k<2 → ∀ A, sx.up A → sx.inv E (sx.mask k A)
+
++ sx.inv.group (E : (ℕ → ℝ → ℝ) → ℝ) : sx.group (sx.inv E)
+  have eq : ∀ a b c, sx.add a (sx.add b c)=sx.add (sx.add a b) c
+    intro a b c;funext k;funext u;unfold sx.add;ring
+  refine ⟨⟨pw.const 0 (by linarith),?_⟩,?_,?_⟩
+  · intro y h
+    have t : sx.add y sx.nil=y := by funext k;funext u;unfold sx.add sx.nil;ring
+    rw [t]
+  · intro x y a b;refine ⟨pw.plus x y a.1 b.1,?_⟩
+    intro z hz;rw [eq,b.2 (sx.add z x) (pw.plus z x hz a.1),a.2 z hz]
+  intro x y a b c;refine ⟨a,?_⟩
+  intro z hz;have e := c.2 z hz;rw [eq,b.2 (sx.add z x) (pw.plus z x hz a)] at e;exact e
+
++ sx.peel (E : (ℕ → ℝ → ℝ) → ℝ) (r : sx.stable E) (d : ℕ → ℝ → ℝ)
+    (h : pw.good d) (u : sx.inside d) :
+    pw.good (pw.sub d (sx.unit d)) ∧ sx.inside (pw.sub d (sx.unit d)) ∧ E d=E (pw.sub d (sx.unit d))
+  have g := sx.inv.group E
+  have v : sx.inv E (sx.unit d)
+    rw [sx.unit.sum d u]
+    exact g.2.1 _ _ (sx.level _ g 0 (r 0 (by omega)) d h) (sx.level _ g 1 (r 1 (by omega)) d h)
+  have q := pw.cut d _ h v.1
+  have p := sx.unit.rest d h u
+  have e := v.2 _ q;rw [p.2] at e;exact ⟨q,p.1,e⟩
+
++ sx.bound (E : (ℕ → ℝ → ℝ) → ℝ) (r : sx.stable E) (C : ℝ)
+    (b : ∀ a, pw.good a → (∀ k u, a k u≤1) → E a≤C) (n : ℕ) :
+    ∀ d, pw.good d → sx.inside d → (∀ k u, d k u≤(n:ℝ)+1) → E d≤C
+  induction n with d h u l i ih d h u l
+  · apply b d h;intro k x;have t := l k x;rw [cast_zero.real] at t;linarith
+  obtain ⟨a,v,e⟩ := sx.peel E r d h u
+  rw [e];apply ih _ a v
+  intro k x;have t := l k x;rw [succ_eq_add_one.nat,cast_add.real,cast_one.real] at t
+  unfold pw.sub sx.unit;by_cases y : 1≤d k x
+  · rw [if_pos y,if_pos y];linarith
+  rw [if_neg y,if_pos (pw.nonneg d h k x)];linarith [cast_nonneg.real i]

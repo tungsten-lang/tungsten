@@ -1,4 +1,4 @@
-import modular.affine_observed_sections
+import rh.affine_observed_sections
 
 #axioms iz.specialize
 #axioms iz.value

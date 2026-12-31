@@ -1,4 +1,4 @@
-import modular.bessel_field_peak
+import frames.bessel_field_peak
 
 #axioms BesselGraphSum.field.pairing
 #axioms BesselGraphSum.field.peak

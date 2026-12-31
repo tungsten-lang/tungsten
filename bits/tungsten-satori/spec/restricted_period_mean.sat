@@ -1,4 +1,4 @@
-import modular.restricted_period_mean
+import frames.restricted_period_mean
 
 #axioms amp.paired_row.restrict
 #axioms amp.paired_row.mean

@@ -1,4 +1,4 @@
-import modular.taylor_projected_digit
+import rh.taylor_projected_digit
 
 #axioms tz.dual_mem
 #axioms tz.pair

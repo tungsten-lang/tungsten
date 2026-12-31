@@ -1,4 +1,4 @@
-import modular.affine_characteristic_power
+import rh.affine_characteristic_power
 
 #axioms hz.vanish
 #axioms hz.cross

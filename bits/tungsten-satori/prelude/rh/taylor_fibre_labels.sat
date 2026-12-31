@@ -1,0 +1,61 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The two labels can be recovered from the original chart without
+-- a second chart and without assuming an action of the label ring.
+import rh.taylor_fibre_reflection
+
+-> zz.mate (M : JetGeometry σ η) (A : CommRing σ) (U : σ → σ)
+    (J : σ → Prop) (q : ℕ) (e : σ) : σ :=
+  zz.reading A U J e (zz.swapped M.A q)
+
++ zz.original (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (A : CommRing σ) (U V : σ → σ) (I J : σ → Prop)
+    (o : iz.model M E r) (p q : ℕ) (field : hz.field M.A p)
+    (pen : tz.pencil M A U V I J) (e : σ) (cyc : tz.cyclic A I J e) :
+    vz.at A U J e (tz.scalar A J e (tz.image M U q e)) (zz.direct M.A q)
+  have eq := tz.at_image M E r o U q e pen.1
+  refine ⟨tz.image M U q e,?_,tz.at_scalar A I J e _ cyc (tz.active M E r A U V I J o q pen e cyc.1)⟩
+  apply zz.inject M E r o p field _ (zz.den M E r o q)
+  unfold zz.direct;rw [zz.clear M E r o];exact eq
+
++ zz.labels (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ) (L : σ → α → α)
+    (z : α) (d : ℝ) (I J : σ → Prop) (o : iz.model M E r)
+    (l : bz.linear C) (j : M.A.J=C.J) (pen : tz.pencil M A U V I J)
+    (lines : yz.lines C A U V L z d I J) (e : σ) (cyc : tz.cyclic A I J e)
+    (p k : ℕ) (field : hz.field M.A p) :
+    zz.pair C U V (L A.one z) (L (tz.scalar A J e (tz.image M U (p^k) e)) z)
+      (L (zz.mate M A U J (p^k) e) z) d
+  have f := zz.operator M E r o p (p^k) field _ (zz.opposite M E r o (p^k))
+  exact zz.swap M E r C A U V L z d I J o l j pen lines e cyc p k field _ _ (zz.original M E r A U V I J o p (p^k) field pen e cyc) (zz.read M A U V I J pen e cyc (zz.swapped M.A (p^k)) f)
+
+-- The exact obstruction in the scalar ring, on just its last digit.
++ zz.test (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ) (L : σ → α → α)
+    (z : α) (d : ℝ) (I J : σ → Prop) (lines : yz.lines C A U V L z d I J)
+    (e a : σ) (cyc : tz.cyclic A I J e) (span : sz.spans A I J a)
+    (s t c : σ) (pair : zz.pair C U V (L A.one z) (L s z) (L t z) d) :
+    C.H (L A.one z) d (C.J.add (U e) (C.J.add (V (A.mul s e)) (V (A.mul c e)))) ↔
+      A.mul t (A.mul a e)=A.mul c (A.mul a e)
+  have h := (lines s e (A.mul s e)).mpr ⟨cyc.1,by intro x hx;rfl⟩
+  rw [←pair e (A.mul s e) h,lines t e (A.mul c e)]
+  constructor
+  · intro data;rw [pz.exchange A t a,pz.exchange A c a,data.2 a span.1]
+  intro eq;exact ⟨cyc.1,vz.clear A I J e a cyc span t c eq⟩
+
++ zz.replace (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ) (L : σ → α → α)
+    (z : α) (d : ℝ) (I J : σ → Prop) (lines : yz.lines C A U V L z d I J)
+    (e a : σ) (cyc : tz.cyclic A I J e) (span : sz.spans A I J a)
+    (s t c : σ) (pair : zz.pair C U V (L A.one z) (L s z) (L t z) d)
+    (eq : A.mul t (A.mul a e)=A.mul c (A.mul a e)) :
+    zz.pair C U V (L A.one z) (L s z) (L c z) d
+  have test := vz.clear A I J e a cyc span t c eq
+  intro x y first w
+  have ax := ((lines s x y).mp first).1
+  obtain ⟨r,hr⟩ := cyc.2 x ax
+  have same : ∀ i, J i → A.mul i (A.mul t x)=A.mul i (A.mul c x)
+    intro i hi
+    rw [pz.exchange A i t,pz.exchange A i c,←hr i hi,pz.exchange A i r,pz.exchange A t r,
+      pz.exchange A c r,pz.exchange A t i,pz.exchange A c i,test i hi]
+  rw [←pair x y first,lines c x w,lines t x w]
+  constructor
+  · intro f;refine ⟨ax,?_⟩;intro i hi;rw [same i hi,f.2 i hi]
+  intro f;refine ⟨ax,?_⟩;intro i hi;rw [←same i hi,f.2 i hi]

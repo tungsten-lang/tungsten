@@ -1,4 +1,4 @@
-import modular.compact_cayley_expansion
+import cm.compact_cayley_expansion
 
 #axioms expandable.bound
 #axioms expandable.fixed

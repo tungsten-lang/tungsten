@@ -1,4 +1,4 @@
-import modular.finite_grid_integral
+import frames.finite_grid_integral
 
 #axioms packing.integral.grid_sum
 #axioms packing.integral.grid

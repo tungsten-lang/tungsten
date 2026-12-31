@@ -1,0 +1,37 @@
+-- On the flat coordinates the link metric is the usual dot
+-- product. This identifies the first factor of the discriminant.
+import cm.graded_chart_common_head
+import cm.graded_chart_lattice
+import cm.finite_frame_discriminant
+
++ cuwa.flat_cols.gram (b : ℕ) (c : ℂ) (B : ℕ → ℕ → ℂ) :
+    cmat.cross_gram (b+1) (cuwa.middle_metric b c) (cuwa.flat_cols b B) (cuwa.flat_cols b B)=cmat.gram_cols b B
+  funext i; funext j; rw [cmat.cross_gram_entry]
+  have col : ∀ t, (fun a => cuwa.flat_cols b B a t)=cuwa.flat b (cmat.col B t)
+    intro t; funext a; unfold cuwa.flat_cols cuwa.flat cmat.col; trivial
+  rw [col i,col j,cuwa.flat.pair]
+  unfold cdot cmat.col cmat.gram_cols cmat.mul cmat.adj; trivial
+
++ cuwa.flat_cols.volume (d N L b h : ℕ) (f : csubfield (cm_field d N)) (U B : ℕ → ℕ → ℂ)
+    (u : fgl.isometry (cm_field d N) (b+1) (cuwa.middle_metric b (complex.of_real (L:ℝ))) U) (v : ℝ) :
+    cuwa.link_disc_sq N (zmod.is_unit N) (cm_gal_aut d N) L b h U (cuwa.flat_cols b B) v=
+      fher.gram_norm d N b h B*v^2
+  unfold cuwa.link_disc_sq fher.gram_norm
+  rw [cuwa.chart_gram.eq _ f b _ U _ _ u,cuwa.flat_cols.gram]
+
++ cuwa.flat_cols.unmarked (E : ℂ → Prop) (b h : ℕ) (U B : ℕ → ℕ → ℂ)
+    (nz : cmat.det (b+1) U≠complex.zero)
+    (link : ∀ j<h, ∃ y, cuwa.rotate b (cuwa.matrix_graph E (b+1) U) (cuwa.flat b (cmat.col B j)) (cuwa.flat b y))
+    (v : ℕ → ℂ) :
+    cmat.apply (b+1) (cmat.inv (b+1) U) (cmat.apply h (cuwa.flat_cols b B) v) b=complex.zero
+  have e : ∀ j<h, cmat.mul (b+1) (cmat.inv (b+1) U) (cuwa.flat_cols b B) b j=complex.zero
+    intro j hj; obtain ⟨y,a⟩ := link j hj
+    unfold cuwa.rotate at a; rw [cuwa.flat.turn,cuwa.flat.turn] at a
+    have r := cmat.apply.agree (b+1) (cmat.inv (b+1) U) _ _ a.2 b
+    have inv : cmat.eq_on (b+1) (cmat.mul (b+1) (cmat.inv (b+1) U) U) cmat.id := cmat.inv_mul_eq_id _ U nz
+    rw [cmat.apply.undo (b+1) _ U inv _ b (by omega)] at r
+    have z : cuwa.flat b y b=complex.zero := by unfold cuwa.flat; rw [if_neg (by omega)]
+    rw [z] at r
+    unfold cmat.apply cuwa.flat cmat.col at r; unfold cmat.mul cuwa.flat_cols; exact r
+  rw [←cmat.apply_mul_rect]; unfold cmat.apply; apply csum.zero_of_all_zero
+  intro j hj; rw [e j hj,complex.zero_mul]

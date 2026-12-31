@@ -1,0 +1,230 @@
+-- Satori adaptation via abc-lean, 6b1a33c1a32933e35fb9584b09ac00f74f4eea16. See NOTICE and LICENSE.
+import rh.taylor_moving_ab_local
+
++ ac.grid (M : JetGeometry σ η) (p k d : ℕ) (g : hz.field M.A p)
+    (f : ℕ → ℕ) (finite : hz.finite f) (J : ℕ → ℕ) :
+    ∃ N h, jz.after M p N ∧ ((p^h:ℕ):ℝ)/jz.scale p N=((p^k:ℕ):ℝ)/jz.scale p d ∧
+      ∀ i<4, hz.iter f h (ac.slot f k d (J i))=J i
+  obtain ⟨cap,c⟩ := ac.ab_bound J 4
+  obtain ⟨L,w⟩ := hz.eventual f finite cap
+  obtain ⟨R,q⟩ := jz.fixes M.A p g 4
+  set N := L+R+d with en
+  have b : d≤N := by omega
+  have big := jz.positive p g.1.1 d
+  have small := jz.positive p g.1.1 N
+  refine ⟨N,fact N-fact d+k,q N (by omega),?_,?_⟩
+  · have r : p^(fact N-fact d)=jz.ratio p d N := by rfl
+    rw [pow_add.nat,r,cast_mul.real,←jz.factor p d N b]
+    have u : 0<(jz.ratio p d N:ℝ) := by nlinarith [jz.factor p d N b]
+    field_simp <;> ring
+  intro i hi;exact ac.at_power f finite k d (J i) N b (w N (by omega) _ (c i hi))
+
++ ac.placement (T : OrbitTriple α) (t : yx.distinct T) (i : ℕ) (hi : yx.last T<i)
+    (f : ℕ → ℕ) (finite : hz.finite f) (k d : ℕ) :
+    ∃ g, ac.ab_perm g ∧ ∀ j<4, g j=ac.slot f k d (bz.nodes T i j)
+  set J := (fun j => ac.slot f k d (bz.nodes T i j)) with e
+  have inj : ∀ r<4, ∀ s<4, J r=J s → r=s
+    intro r a s b h;rw [e] at h
+    obtain ⟨h0,h1,h2⟩ := t
+    unfold yx.last at hi
+    have w : ∀ u<4, ∀ v<4, bz.nodes T i u=bz.nodes T i v → u=v
+      apply ac.four
+      · exact h0
+      · exact h1
+      · have z : T.lo≠i := by omega
+        exact z
+      · exact h2
+      · have z : T.mid≠i := by omega
+        exact z
+      have z : T.hi≠i := by omega
+      exact z
+    exact w r a s b (ac.inject f finite k d _ _ h)
+  obtain ⟨cap,lim⟩ := ac.ab_bound J 4
+  obtain ⟨g,perm,put,_⟩ := ac.ab_place J cap lim inj
+  rw [e] at put;exact ⟨g,perm,put⟩
+
+-> ac.seed (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (z : α) (d : ℝ) (p u n : ℕ) (l r : σ)
+    (L : σ → α → α) (a : ℕ → σ) (b e : σ) : Prop :=
+  ∃ Y R B f, ac.ab_source D P A T z d p u n l r L Y ∧
+    ab.split A R (A.mul b e) ∧ ((D Y.idx).geom).A=ab.linear A R B a ∧
+    (∀ x, (∃ v, A.mul v (A.mul b e)=A.mul b x) → ab.row A R (A.mul b e) (Y.left x)=A.mul b x) ∧
+    hz.finite f ∧ (∀ j, hz.iter ((ab.linear A R B a).N j) p=(ab.linear A R B a).N (f j)) ∧
+    ∀ j, ac.ab_trace (D Y.idx) P (tz.chart D Y) p (ac.slot f Y.power Y.grid j) j
+
+-> ac.sample (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (z : α) (d : ℝ) (p u n i : ℕ) (l r : σ)
+    (L : σ → α → α) (a : ℕ → σ) (b e : σ) (Y : RatioSite ρ α σ) : Prop :=
+  ac.tz_raw D P A T z d p u n i l r L Y ∧
+    ∃ R, ab.split A R (A.mul b e) ∧
+      (∀ x, (∃ v, A.mul v (A.mul b e)=A.mul b x) → ab.row A R (A.mul b e) (Y.left x)=A.mul b x) ∧
+      ∀ j<4, ∀ h<4, ∀ x, ab.row A R (A.mul b e) (rz.diff ((D Y.idx).geom).A (p^Y.power) j h x)=
+        A.mul (ac.diff A a (bz.nodes T i h) (bz.nodes T i j)) (ab.row A R (A.mul b e) x)
+
++ ac.build (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (z : α) (d : ℝ) (p u n : ℕ) (l r : σ)
+    (L : σ → α → α) (a : ℕ → σ) (b e : σ) (t : yx.distinct T)
+    (data : ac.seed D P A T z d p u n l r L a b e) :
+    ac.separated A (A.mul b e) a ∧
+      ∀ i, yx.last T<i → ∃ Y : RatioSite (FlagSite σ τ η δ) α σ,
+        ac.sample ac.ab_table P A T z d p u n i l r L a b e Y
+  obtain ⟨Y,R,B,f,src,split,line,left,finite,step,trace⟩ := data
+  have alg : ez.algebra (ab.linear A R B a) := by rw [←line];exact src.1.1.1.1.1
+  have onto : ac.ab_onto (ab.linear A R B a) := by rw [←line];exact src.1.1.2.2.2.1.1
+  refine ⟨ac.separate A _ R B a split onto,?_⟩
+  intro i hi
+  obtain ⟨g,perm,put⟩ := ac.placement T t i hi f finite Y.power Y.grid
+  have geo := ac.ab_geometry _ _ _ g perm p src.1 src.2.1
+  obtain ⟨N,k,late,eq,fixed⟩ := ac.grid _ p Y.power Y.grid geo.2.1 f finite (bz.nodes T i)
+  have raw := ac.ab_at_grid D P A T z d p u n i l r L Y src g perm
+    (by intro j hj;rw [put j hj];exact trace (bz.nodes T i j)) N k late eq
+  refine ⟨ac.ab_address (D Y.idx) Y g k N,raw,R,split,left,?_⟩
+  have pow : ∀ j<4, hz.iter ((ab.linear A R B a).N (g j)) (p^k)=(ab.linear A R B a).N (bz.nodes T i j)
+    intro j hj;rw [hz.action _ p f step,put j hj,fixed j hj]
+  intro j hj h hh x
+  have diff : rz.diff (ac.ab_reindex ((D Y.idx).geom).A g) (p^k) j h x=
+      ez.delta (ab.linear A R B a) (bz.nodes T i j) (bz.nodes T i h) x
+    rw [line]
+    have ch : hz.char (ab.linear A R B a) p := by rw [←line];exact src.2.1.1.2.1
+    have ok := vz.power _ alg p k src.2.1.1.1 ch
+      (g j) (g h) (bz.nodes T i j) (bz.nodes T i h) (pow j hj) (pow h hh) x
+    exact ok
+  have rd := ab.delta A R (A.mul b e) B a split (bz.nodes T i j) (bz.nodes T i h) x
+  rw [←diff] at rd;exact rd
+
++ ac.cancel (A : CommRing σ) (D : σ) (a : ℕ → σ) (c : ac.separated A D a)
+    (l m h i : ℕ) (lm : l≠m) (hi : h≠i) (x y : σ)
+    (eq : A.mul (ac.diff A a l m) (A.mul (ac.diff A a h i) (A.mul x D))=
+      A.mul (ac.diff A a l m) (A.mul (ac.diff A a h i) (A.mul y D))) :
+    A.mul x D=A.mul y D
+  apply ab.cancel A D _ _ _ _ (c h i hi)
+  rw [←A.mul_assoc (ac.diff A a h i),←A.mul_assoc (ac.diff A a h i)] at eq ⊢
+  exact ab.cancel A D _ _ _ _ (c l m lm) eq
+
++ ac.locate (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (z : α) (a d : ℝ) (p u n i k : ℕ) (l r : σ)
+    (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (Y : RatioSite ρ α σ)
+    (space : tx.space P.U) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (ha : 0<a) (hd : 0<d) (tr : tz.truncated A p k) (part : sz.partition A l r)
+    (act : tz.action P.U A p (sz.mask A p a l r) F L)
+    (strip : tz.strip A p u n a d (sz.mask A p a l r) F z)
+    (b e : σ) (w t : ℕ → σ)
+    (cyc : tz.cyclic A (sz.test A p u (n+1) a d (sz.mask A p a l r)) (sz.test A p u n a d (sz.mask A p a l r)) e)
+    (hb : (sz.test A p u n a d (sz.mask A p a l r)) b)
+    (dist : yx.distinct T) (late : yx.last T<i) (sep : ac.separated A (A.mul b e) w)
+    (chart : ac.chart A (A.mul b e) w t T.hi) (unit : A.mul (ac.diff A t T.mid T.lo) (A.mul b e)=A.mul b e)
+    (data : ac.sample D P A T z d p u n i l r L w b e Y) :
+    A.mul b (tz.point D Y p e)=A.mul (ac.diff A t i T.lo) (A.mul b e)
+  obtain ⟨raw,R,split,left,read⟩ := data
+  have site := ac.tz_lift D P A T z a d p u n i k l r F L Y ha hd tr part act strip raw
+  have pen := (ac.tz_prepare D P A T z a d p u n i (sz.mask A p a l r) F L Y space hd opp act strip site).2.2.2
+  have active : sz.ann A (sz.test A p u (n+1) a d (sz.mask A p a l r)) (tz.point D Y p e) :=
+    tz.active _ _ _ A Y.left Y.right _ _ raw.1 (p^Y.power) pen e cyc.1
+  obtain ⟨x,hx⟩ := cyc.2 _ active
+  have e0 : A.mul x (A.mul b e)=A.mul b (tz.point D Y p e) := by rw [pz.exchange A x b,hx b hb]
+  have base := left e ⟨A.one,A.one_mul (A.mul b e)⟩
+  have result := left (tz.point D Y p e) ⟨x,e0⟩
+  have rel : tz.relate ((D Y.idx).geom) (p^Y.power) (Y.left e) (Y.left (tz.point D Y p e)) :=
+    tz.at_image _ _ _ raw.1 Y.left _ e pen.1
+  unfold tz.relate sz.num sz.den at rel
+  have eq := read 1 (by omega) 2 (by omega) (rz.diff ((D Y.idx).geom).A (p^Y.power) 3 0 (Y.left e))
+  rw [rel,read 1 (by omega) 0 (by omega),read 3 (by omega) 2 (by omega),
+    read 3 (by omega) 0 (by omega),base,result,←e0] at eq
+  obtain ⟨lm,lh,mh⟩ := dist
+  unfold yx.last at late
+  have target := ac.ratio A _ w t T.lo T.mid T.hi i chart (by omega) (by omega) (by omega) unit
+  rw [←e0];apply ac.cancel A _ w sep T.lo T.mid T.hi i lm (by omega)
+  rw [←target];exact eq
+
+-> ac.atlas (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (v : α) (d : ℝ) (p u n q : ℕ) (l r : σ)
+    (L : σ → α → α) (x : ℕ → α) (b e : σ) : Prop :=
+  ∃ w, ac.seed D P A T (P.U.scale d v) d p u n l r L w b e ∧
+    ∀ i<q^2, ∃ j s, yx.distinct (vz.shift T (L s) (P.node i) j) ∧ x i=L s v ∧
+      A.mul s (A.mul b e)=A.mul (ac.diff A (ac.label A (A.mul b e) w T.lo T.mid T.hi) (P.node i) T.lo) (A.mul b e) ∧
+      A.mul (ac.diff A (ac.label A (A.mul b e) w T.lo T.mid T.hi) j (P.node i)) (A.mul b e)=A.mul b e ∧
+      ac.seed D P A (vz.shift T (L s) (P.node i) j) (L s (P.U.scale d v)) d p u n l r L w b e
+
++ ac.agree (A : CommRing σ) (b e s x y : σ) (t : ℕ → σ) (i j l : ℕ)
+    (shift : A.mul s (A.mul b e)=A.mul (ac.diff A t j l) (A.mul b e))
+    (one : A.mul b x=A.mul (ac.diff A t i l) (A.mul b e))
+    (two : A.mul b y=A.mul (ac.diff A t i j) (A.mul b e)) :
+    A.mul b (A.add y (A.mul s e))=A.mul b x
+  have old := ab.compare A b e (t i) (t j) (t l) x y one two
+  rw [A.left_distrib,pz.exchange A b] at old ⊢
+  rw [shift];exact old
+
++ ac.align (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (v : α) (a d : ℝ) (p u n q k : ℕ) (l r : σ)
+    (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (x : ℕ → α)
+    (space : tx.space P.U) (dist : yx.distinct T) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (ha : 0<a) (hd : 0<d) (tr : tz.truncated A p k) (part : sz.partition A l r)
+    (act : tz.action P.U A p (sz.mask A p a l r) F L)
+    (strip : tz.strip A p u n a d (sz.mask A p a l r) F (P.U.scale d v))
+    (fam : ac.atlas D P A T v d p u n q l r L x (sz.generator A p u n (sz.piece u n l r)) (tz.dual A p u n k (sz.piece u n l r))) :
+    ∃ Q : ℕ → RatioSite (FlagSite σ τ η δ) α σ, ac.tz_family ac.ab_table P A T v d p u n q k l r L Q x
+  set b := sz.generator A p u n (sz.piece u n l r) with eb
+  set e := tz.dual A p u n k (sz.piece u n l r) with ee
+  obtain ⟨w,src,moves⟩ := fam
+  have hp : 2≤p
+    obtain ⟨Y,R,B,f,g,rest⟩ := src;exact g.2.1.1.1.1
+  obtain ⟨sep,old⟩ := ac.build D P A T _ d p u n l r L w b e dist src
+  set t := ac.label A (A.mul b e) w T.lo T.mid T.hi with et
+  have chart : ac.chart A (A.mul b e) w t T.hi
+    rw [et];exact ⟨ac.constant A (A.mul b e) w T.lo T.mid T.hi,ac.value A _ w _ _ _ sep⟩
+  have unit : A.mul (ac.diff A t T.mid T.lo) (A.mul b e)=A.mul b e
+    obtain ⟨ml,lh,mh⟩ := dist
+    rw [et];exact ac.unit A _ w T.lo T.mid T.hi sep (by omega) (by omega) (by omega)
+  set Λ := (fun X : FlagSite σ τ η δ => X) with eΛ
+  set Q := (fun i => choice (ac.sample Λ P A T (P.U.scale d v) d p u n i l r L w b e)) with eQ
+  have actual : ∀ i, yx.last T<i → ac.sample Λ P A T (P.U.scale d v) d p u n i l r L w b e (Q i)
+    intro i hi;rw [eQ,eΛ];apply choice.spec;exact old i hi
+  have proj := tz.bands A p u n a l r part hp ha
+  have span := sz.spanning A p u n a d (sz.mask A p a l r) (sz.piece u n l r) proj hd
+  have cyc := tz.generate A p u n k a d (sz.mask A p a l r) (sz.piece u n l r) tr proj (by omega) ha hd
+  refine ⟨Q,⟨yx.last T,?_⟩,?_⟩
+  · intro i hi;have g := actual i hi;rw [eΛ] at g;exact g.1
+  intro i hi;obtain ⟨j,s,ds,ex,shift,step,next⟩ := moves i hi
+  set S := vz.shift T (L s) (P.node i) j with es
+  have move : pz.move P.U T S (L s) := by rw [es];exact ⟨(act s).2,rfl,rfl,rfl⟩
+  obtain ⟨_,other⟩ := ac.build D P A S _ d p u n l r L w b e ds next
+  refine ⟨S,s,ds,by rw [es];rfl,move,ex,yx.last T+yx.last S,?_⟩
+  intro y hy;obtain ⟨Z,z⟩ := other y (by omega)
+  refine ⟨Z,z.1,?_⟩
+  have translated : tz.strip A p u n a d (sz.mask A p a l r) (sz.view A F s) (L s (P.U.scale d v))
+    intro g a0 b0;rw [sz.forward A F s p (sz.mask A p a l r) (L s) (act s).1];exact strip g a0 b0
+  have left := ac.locate Λ P A T (P.U.scale d v) a d p u n y k l r F L (Q y) space opp ha hd tr part act strip b e w t
+    (by rw [ee];exact cyc) (by rw [eb];exact span.1) dist (by omega) sep chart unit (actual y (by omega))
+  have ch : ac.chart A (A.mul b e) w t S.hi := by rw [es];exact chart
+  have un : A.mul (ac.diff A t S.mid S.lo) (A.mul b e)=A.mul b e := by rw [es];exact step
+  have right := ac.locate Λ P A S (L s (P.U.scale d v)) a d p u n y k l r (sz.view A F s) L Z space
+    (pz.opposite P.U space T _ (L s) move opp) ha hd tr part (tz.turn P.U A p (sz.mask A p a l r) F L act s) translated b e w t
+    (by rw [ee];exact cyc) (by rw [eb];exact span.1) ds (by omega) sep ch un (by rw [eΛ];exact z)
+  have eq := ac.agree A b e s _ _ t y S.lo T.lo (by rw [es];exact shift) left right
+  rw [eΛ,eb,ee] at eq;exact eq
+
+-> ac.frames (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α) : Prop :=
+  nz.initial A.P (q^2) ∧ tx.problem A.Q (q^2) ∧ vx.regular (vx.probe A) ∧
+  tx.action A.S A.P A.Q (q^2) A.F ∧ 0<A.d ∧
+  (wx.interlace (wx.row p u a (j+1)) (wx.row p u a j) →
+    ∃ T, yx.distinct T ∧ (A.P.U.len (A.P.U.join T.down T.up))^2≤0 ∧
+      hn.gradient A.P.B A.P.X (yx.sum A.P T) A.w ∧
+      A.P.X.contact T.lo (A.P.U.scale A.P.N (A.P.U.scale a A.v)) A.w≤
+        A.P.U.inner (A.P.fibre A.w) (A.P.U.scale A.P.N (A.P.U.scale a A.v)) ∧
+      ∃ F : α → ℝ → σ → σ → Prop, ∃ B : CommRing σ, ∃ l r H R L k,
+      pz.profile A.P.U T A.v p u j a A.P.N A.d F (pz.system B p (sz.mask B p a l r)) H R ∧
+      sz.partition B l r ∧ tz.truncated B p k ∧ tz.action A.P.U B p (sz.mask B p a l r) F L ∧
+      ac.atlas D A.P B T A.v A.d p u j q l r L x (sz.generator B p u j (sz.piece u j l r))
+        (tz.dual B p u j k (sz.piece u j l r)))
+
++ ac.families (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε)
+    (p u j q : ℕ) (a : ℝ) (x : ℕ → α) (hp : 0<p) (pa : 0<a)
+    (r : ac.frames D A p u j q a x) : ac.tz_frames (fun M : FlagSite σ τ η δ => M) A p u j q a x
+  obtain ⟨init,b,v,k,d,f⟩ := r
+  refine ⟨init,b,v,k,d,?_⟩;intro inter
+  obtain ⟨T,distinct,opp,grad,test,F,B,valid,l,r0,H,R,L,m,form,part,tr,act,fam⟩ := f inter
+  have space := (nz.constants _ _ init).1.1
+  have profile := form
+  obtain ⟨_,_,_,_,_,_,_,strip,_⟩ := profile
+  obtain ⟨Q,good⟩ := ac.align D A.P B T A.v a A.d p u j q m l r0 F L x space distinct opp pa d tr part act strip fam
+  exact ⟨T,distinct,opp,grad,test,F,B,valid,l,r0,H,R,L,Q,m,form,part,tr,act,good⟩

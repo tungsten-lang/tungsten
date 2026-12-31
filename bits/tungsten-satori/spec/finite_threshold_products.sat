@@ -1,4 +1,4 @@
-import modular.finite_threshold_products
+import frames.finite_threshold_products
 
 #axioms finlim.collect.single
 #axioms finlim.collect.union

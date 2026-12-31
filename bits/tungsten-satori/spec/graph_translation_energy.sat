@@ -1,4 +1,4 @@
-import modular.graph_translation_energy
+import frames.graph_translation_energy
 
 #axioms bgraph.response.isometry
 #axioms BesselGraphSum.model.energy

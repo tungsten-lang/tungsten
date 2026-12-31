@@ -1,0 +1,40 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Contact at any marked point via a moved triple. The
+-- two triples need only have the same fibres eventually.
+import rh.scalar_graded_translation
+import rh.parabolic_triple_extension
+
+-> yx.base (P : UnitPencil α δ) (m : ℕ) : Prop :=
+  tx.problem P m ∧ yx.constants P ∧ yx.exists P ∧ yx.empty P
+
+-> yx.move (P : UnitPencil α δ) (F : ℕ → δ → α) (g : δ) (i : ℕ)
+    (x : α) (p u j : ℕ) (a d : ℝ) : Prop :=
+  ∃ T w, yx.recoverable P F T w ∧ (∃ k, ∀ n, k<n → F n g=F n w) ∧
+    T.lo=i ∧ yx.translate P.U T x p u j a P.N d
+
++ yx.hit (P : UnitPencil α δ) (m : ℕ) (h : yx.base P m)
+    (T : OrbitTriple α) (g : δ) (s : yx.triple P T g)
+    (x : α) (p u j : ℕ) (a d t : ℝ) (pd : 0<d) (pt : 0<t)
+    (b : yx.translate P.U T x p u j a P.N d)
+    (l : wx.gaps t (wx.row p u a (j+1)) (wx.row p u a j)) :
+    P.N*d*(t*(P.U.len x)^2)≤P.X.contact T.lo (P.U.scale P.N (P.U.scale t x)) g
+  obtain ⟨v,c,e,_⟩ := h
+  obtain ⟨gr,H,iso,y,stable⟩ := b
+  have k := v.1;have n := v.2.2.1
+  have up := yx.up P.U k x T.up H P.N n (stable 0 1 (by linarith) (by linarith) (by intro i z pz;linarith))
+  have r := stable t 1 (by linarith) (by linarith) (by intro i z pz;linarith [l i z pz])
+  rw [yx.unit P.U k T.up] at r
+  have f := yx.product P.U k (P.U.scale d x) T.y T.up H iso up _ r y
+  have w := yx.scale_split P.U k T _ P.N (by linarith) (yx.scale_split P.U k T x t (by linarith) gr)
+  have z := yx.torus P m v c (yx.one P e) T g s _ w
+  rw [k.1.1.2.1 d (by linarith),k.1.1.1 _ x,k.1.1.2.1 P.N (by linarith),k.1.1.2.1 t (by linarith),rc.diag P.U k.1.1 k.1.2.1] at f
+  linarith
+
++ yx.moved (P : UnitPencil α δ) (F : ℕ → δ → α) (m : ℕ) (h : yx.base P m)
+    (S : OrbitTriple α) (g : δ) (s : yx.recoverable P F S g)
+    (i : ℕ) (x : α) (p u j : ℕ) (a d t : ℝ) (pd : 0<d) (pt : 0<t)
+    (b : yx.move P F g i x p u j a d) (l : wx.gaps t (wx.row p u a (j+1)) (wx.row p u a j)) :
+    P.N*d*(t*(P.U.len x)^2)≤P.X.contact i (P.U.scale P.N (P.U.scale t x)) g
+  obtain ⟨T,w,v,same,q,act⟩ := b
+  have eq := yx.rigid P F m h.1 h.2.2.2 h.2.2.1 S T g w s v same
+  rw [eq,←q];exact yx.hit P m h T w v.2.1 x p u j a d t pd pt act l

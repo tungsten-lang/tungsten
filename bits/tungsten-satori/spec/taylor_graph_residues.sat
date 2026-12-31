@@ -1,4 +1,4 @@
-import modular.taylor_graph_residues
+import rh.taylor_graph_residues
 
 #axioms yz.mod
 #axioms yz.translate

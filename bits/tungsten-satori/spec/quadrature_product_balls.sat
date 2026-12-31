@@ -1,3 +1,3 @@
-import modular.quadrature_product_balls
+import frames.quadrature_product_balls
 
 #axioms amp.ball_grid.kernel

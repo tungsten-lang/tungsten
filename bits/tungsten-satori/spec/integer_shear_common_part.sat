@@ -1,4 +1,4 @@
-import modular.integer_shear_common_part
+import rh.integer_shear_common_part
 
 #axioms ix.high.dv
 #axioms ix.high.change

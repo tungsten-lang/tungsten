@@ -1,4 +1,4 @@
-import modular.smoothed_prime_error
+import rh.smoothed_prime_error
 
 #axioms pcount.term.tail
 #axioms pcount.term.finite

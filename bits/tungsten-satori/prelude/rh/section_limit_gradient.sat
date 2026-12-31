@@ -1,0 +1,44 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A limit of finite supporting flags maximizes the
+-- parabolic objective. Test the inequality on one
+-- representative near the infimum for the quotient.
+import rh.section_limit_comparison
+import rh.affine_step_inner_product
+
+-> jz.pairings (P : JetGeometry σ η) (E : SectionFamily τ η) (p : ℕ)
+    (Z : StepLimit τ δ) (U : UnitPencil α δ) : Prop :=
+  ∀ A B x y, jz.valid P E A → jz.valid P E B → Z.rep A x → Z.rep B y →
+    jz.tends Z.F p (fun k => jz.eval E (B k) (jz.inner E (A k))) (U.B.inner x y)
+
+-> jz.traces (P : JetGeometry σ η) (E : SectionFamily τ η) (p : ℕ)
+    (Z : StepLimit τ δ) (H : ℕ → τ → ℝ) (a : δ → ℝ) : Prop :=
+  ∀ Y y, jz.valid P E Y → Z.rep Y y →
+    jz.tends Z.F p (fun k => jz.eval E (Y k) (H k)) (a y)
+
+-> jz.supports (P : JetGeometry σ η) (E : SectionFamily τ η) (H : ℕ → τ → ℝ)
+    (W : ℕ → WeightedSteps τ) (d : ℕ) : Prop :=
+  ∀ k, d≤k →
+    jz.eval E (W k) (H k)-jz.eval E (W k) (ez.quotient P E)=jz.eval E (W k) (jz.inner E (W k)) ∧
+    ∀ B, jz.steps P E B →
+      jz.eval E B (H k)-jz.eval E B (ez.quotient P E)≤jz.eval E B (jz.inner E (W k))
+
++ jz.gradient (P : JetGeometry σ η) (E : SectionFamily τ η) (p : ℕ) (hp : 2≤p)
+    (Z : StepLimit τ δ) (U : UnitPencil α δ) (f : jz.tail Z.F) (s : tx.space U.B)
+    (b : jz.degrees P E p Z U) (v : jz.pairings P E p Z U)
+    (H : ℕ → τ → ℝ) (a : δ → ℝ) (u : jz.traces P E p Z H a)
+    (W : ℕ → WeightedSteps τ) (d : ℕ) (h : jz.supports P E H W d)
+    (l : jz.valid P E W) (w : δ) (z : Z.rep W w) :
+    hn.gradient U.B U.X (fun y => a y-U.X.deg y) w
+  have m := v W W w w l l z z
+  rw [rc.diag U.B s.1.1 s.1.2.1] at m
+  have t := jz.primal Z.F f p _ _ (fun k => jz.eval E (W k) (ez.quotient P E)) _ _ (u W w l z) m d (by intro k i;exact (h k i).1)
+  have r := jz.witness P E p Z U b w (a w-(U.B.len w)^2) ⟨W,l,z,t⟩
+  refine ⟨r.1,by linarith [r.2],?_⟩
+  intro y j
+  have test : ∀ e : ℝ, 0<e → a y-U.X.deg y≤U.B.inner w y+3*e
+    intro e g
+    obtain ⟨Y,q,y1,y2⟩ := jz.nearly P E p Z U b y j e g
+    apply jz.dual Z.F f p hp _ _ _ _ _ _ e g (u Y y q y1) (v W Y w y l q z y1) y2 d
+    intro k i;exact (h k i).2 (Y k) (q k)
+  by_contra bad
+  linarith [test ((a y-U.X.deg y-U.B.inner w y)/4) (by linarith)]

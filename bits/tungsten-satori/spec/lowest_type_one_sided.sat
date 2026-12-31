@@ -1,4 +1,4 @@
-import modular.lowest_type_one_sided
+import frames.lowest_type_one_sided
 
 #axioms ktype.right.rot
 #axioms ktype.left.rot

@@ -1,4 +1,4 @@
-import modular.separated_prime_powers
+import rh.separated_prime_powers
 
 #axioms stair.band.gap
 #axioms stair.band.unique

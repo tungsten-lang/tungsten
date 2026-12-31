@@ -1,0 +1,49 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A maximizing point exists by completeness of K.
+-- It gives the exact radial equality and controls every
+-- directional pairing.
+import rh.cone_scalar_score
+
+-> lz.best (K : ResidueCone α) (f : α → ℝ) (x : α) : Prop :=
+  ∀ y, lz.score K f y≤lz.score K f x
+
+-> lz.foot (K : ResidueCone α) (f : α → ℝ) : α := choice (lz.best K f)
+
++ lz.optimal (K : ResidueCone α) (k : tx.space K) (B : ℝ) (f : α → ℝ)
+    (u : lz.functional K B f) (c : kz.complete K) (o : α) : lz.best K f (lz.foot K f)
+  obtain ⟨b,s,m,a,d⟩ := lz.maximizers K k B f u o
+  obtain ⟨x,t⟩ := c s d
+  unfold lz.foot;apply choice.spec;refine ⟨x,?_⟩
+  intro y;by_contra bad
+  have p : 0<2*(B+K.len x)+2 := by linarith [k.2.1 x,u.1]
+  have v := div_pos.real (b-lz.score K f x) (2*(B+K.len x)+2) (by linarith [m y]) p
+  obtain ⟨n,g⟩ := t _ v;obtain ⟨l,h⟩ := hz.small _ v
+  have e := mul_div_cancel.real (b-lz.score K f x) (2*(B+K.len x)+2) (by linarith)
+  have w := mul_le_mul_of_nonneg_left.real _ _ (2*(B+K.len x)) (g (n+l) (by omega)) (by linarith [u.1,k.2.1 x])
+  linarith [a (n+l),h (n+l) (by omega),lz.move K k B f u (s (n+l)) x]
+
+-> lz.nearest (K : ResidueCone α) (f : α → ℝ) (x : α) : Prop :=
+  f x=K.inner x x ∧ ∀ y, f y≤K.inner x y
+
++ lz.near (K : ResidueCone α) (k : tx.space K) (B : ℝ) (f : α → ℝ)
+    (u : lz.functional K B f) (x : α) (m : lz.best K f x) : lz.nearest K f x
+  constructor
+  · rw [rc.diag K k.1.1 k.1.2.1]
+    apply rc.minimum (f x) ((K.len x)^2) (sq_nonneg.real (K.len x))
+    intro t h;have l := m (K.scale t x);unfold lz.score at l
+    rw [u.2.2.2.1 t h,tx.len K k x t h] at l;linarith
+  intro y
+  have w : f y-K.inner x y≤K.len y*0
+    apply quadscale.le _ _ _ (k.2.1 y) (by linarith)
+    intro t p
+    have l := m (K.join x (K.scale t y));unfold lz.score at l
+    rw [k.1.2.1.2.1,tx.len K k y t p,k.1.1.2.1 t p] at l
+    have r := u.2.2.2.2 x (K.scale t y);rw [u.2.2.2.1 t p] at r
+    linarith
+  linarith
+
++ lz.project (F : (ℕ → Prop) → Prop) (u : lz.ultra F) (K : ResidueCone α)
+    (k : tx.space K) (X : ℕ → α) (B : ℝ) (h : F (fun i => K.len (X i)≤B)) (c : kz.complete K) :
+    lz.nearest K (lz.form F K X) (lz.foot K (lz.form F K X))
+  have t := lz.homogeneous F u K k X B h
+  exact lz.near K k B _ t _ (lz.optimal K k B _ t c (X 0))

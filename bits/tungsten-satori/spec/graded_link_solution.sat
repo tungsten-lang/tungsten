@@ -1,4 +1,4 @@
-import modular.graded_link_solution
+import cm.graded_link_solution
 
 #axioms cuwa.link.of_span
 #axioms cuwa.reading.apply

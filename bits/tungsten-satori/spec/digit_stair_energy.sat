@@ -1,4 +1,4 @@
-import modular.digit_stair_energy
+import rh.digit_stair_energy
 
 #axioms steps.finite.linear
 #axioms stair.squares.finite

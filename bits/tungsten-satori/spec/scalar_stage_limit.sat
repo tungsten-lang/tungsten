@@ -1,4 +1,4 @@
-import modular.scalar_stage_limit
+import rh.scalar_stage_limit
 
 #axioms vx.flat
 #axioms vx.pass

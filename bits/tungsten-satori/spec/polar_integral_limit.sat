@@ -1,4 +1,4 @@
-import modular.polar_integral_limit
+import cm.polar_integral_limit
 
 #axioms dsnear.polar.nonzero
 #axioms dsnear.polar.test

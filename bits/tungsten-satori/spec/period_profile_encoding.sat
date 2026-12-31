@@ -1,4 +1,4 @@
-import modular.period_profile_encoding
+import rh.period_profile_encoding
 
 #axioms fm.encode.ok
 #axioms fm.decode

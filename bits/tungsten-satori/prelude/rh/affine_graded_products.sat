@@ -1,0 +1,52 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Homogenize the grade j term to (X-a0)^(jq) (X-a2)^((r-j)q).
+-- At s its value is the product of the two coordinate differences.
+import rh.affine_graded_sums
+
+-> rz.twist (A : AffineLine σ) (s q r : ℕ) (f : ℕ → σ) (N : ℕ) : σ :=
+  rz.sum A.J (fun i => rz.weight A s (i*q) ((r-i)*q) (f i)) N
+
+-> rz.grades (C : SectionChart α σ) (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ)
+    (q r : ℕ) (f : ℕ → σ) : Prop :=
+  ∀ i, i≤r → C.H (X 0) (((L 0:ℝ)-((i*q:ℕ):ℝ))/c) (f i) ∧
+    C.H (X 2) (((L 2:ℝ)-(((r-i)*q:ℕ):ℝ))/c) (f i)
+
+-> rz.partial (M : JetGeometry σ η) (C : SectionChart α σ) (X : ℕ → α) (c : ℝ)
+    (L : ℕ → ℕ) (q d : ℕ) (x : ℕ → σ) : Prop :=
+  ez.poly M.A (d+1) x ∧ rz.row M C (X 0) c 0 (L 0) d x ∧
+    rz.row M C (X 2) c 2 (L 2) d x ∧ ∀ i, 0<i → i<q → ez.jet M.A 1 (d+1) x i=M.A.J.zero
+
++ rz.piece (M : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (a : ez.algebra M.A) (b : bz.base C K) (j : ez.stable M C) (l : bz.linear C)
+    (X : ℕ → α) (c : ℝ) (h : 0<c) (L : ℕ → ℕ) (p k : ℕ) (w : hz.field M.A p)
+    (r : ℕ) (f : ℕ → σ) (g : rz.grades C X c L (p^k) r f) (i : ℕ) (e : i≤r) :
+    ∃ x, rz.partial M C X c L (p^k) (r*p^k) x ∧
+      ∀ s, ez.jet M.A s (r*p^k+1) x 0=rz.weight M.A s (i*p^k) ((r-i)*p^k) (f i)
+  have eq : r*p^k=i*p^k+(r-i)*p^k
+    have t : i+(r-i)=r := by omega
+    have y : i*p^k+(r-i)*p^k=(i+(r-i))*p^k := by ring
+    rw [y,t]
+  rw [eq]
+  obtain ⟨x,y⟩ := rz.term M.A a (i*p^k) ((r-i)*p^k) (f i)
+  refine ⟨rz.basis M.A (i*p^k) ((r-i)*p^k) (f i),⟨x,?_,?_,rz.quiet M.A a p k w 1 _ _ _⟩,y⟩
+  · apply rz.ends M C K a b j l c h 0 _ _ _ (by left;rfl);exact (g i e).1
+  apply rz.ends M C K a b j l c h 2 _ _ _ (by right;rfl);exact (g i e).2
+
++ rz.combine (M : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (a : ez.algebra M.A) (b : bz.base C K) (j : ez.stable M C) (l : bz.linear C)
+    (X : ℕ → α) (c : ℝ) (h : 0<c) (L : ℕ → ℕ) (p k : ℕ) (w : hz.field M.A p)
+    (r : ℕ) (f : ℕ → σ) (g : rz.grades C X c L (p^k) r f) (N : ℕ) :
+    N≤r+1 → ∃ x, rz.partial M C X c L (p^k) (r*p^k) x ∧
+      ∀ s, ez.jet M.A s (r*p^k+1) x 0=rz.twist M.A s (p^k) r f N
+  induction N with u N ih u
+  · refine ⟨fun _ => M.A.J.zero,⟨by intro i hi;rfl,?_,?_,by intro i t v;rw [rz.empty M.A a]⟩,?_⟩
+    · intro i;rw [rz.empty M.A a];exact rz.forget M C K b j _ _
+    · intro i;rw [rz.empty M.A a];exact rz.forget M C K b j _ _
+    intro s;rw [rz.empty M.A a];unfold rz.twist rz.sum;rw [nat_rec_zero]
+  obtain ⟨x,⟨x0,x1,x2,x3⟩,t⟩ := ih (by omega)
+  obtain ⟨y,⟨y0,y1,y2,y3⟩,v⟩ := rz.piece M C K a b j l X c h L p k w r f g N (by omega)
+  refine ⟨fun i => M.A.J.add (x i) (y i),⟨?_,rz.plus M C a j l _ _ _ _ _ x y x1 y1,
+    rz.plus M C a j l _ _ _ _ _ x y x2 y2,?_⟩,?_⟩
+  · intro i hi;rw [x0 i hi,y0 i hi,a.1.1]
+  · intro i hi vi;rw [rz.add M.A a,x3 i hi vi,y3 i hi vi,a.1.1]
+  intro s;rw [rz.add M.A a,t,v,succ_eq_add_one.nat];unfold rz.twist;rw [rz.sum_next]

@@ -1,0 +1,17 @@
+-- A change fixing the entire flag acts trivially on a difference
+-- supported on that flag, including the central line.
+import cm.graded_eichler_frame
+import frames.graded_residual_solution
+
++ cuwa.fixes_frame.difference (n b k : ℕ) (U : ℕ → ℕ → ℂ) (fix : cuwa.fixes_frame n b k U)
+    (x y : ℕ → ℂ) (same : ∀ t<n, (t<b ∨ b+k<t) → x t=y t) (i : ℕ) (hi : i<n) :
+    complex.sub (cmat.apply n U x i) (cmat.apply n U y i)=complex.sub (x i) (y i)
+  rw [←cmat.apply_sub,←cmat.apply_id_m50 n (fun t => complex.sub (x t) (y t)) i hi]
+  unfold cmat.apply; apply csum.congr; intro t ht
+  by_cases out : t<b ∨ b+k<t
+  · rw [same t ht out,complex.sub_self,complex.mul_zero,complex.mul_zero]
+  have lo : b≤t := by by_contra no; exact out (by left; omega)
+  have up : t≤b+k := by by_contra no; exact out (by right; omega)
+  have h := fix i hi (t-b) (by omega)
+  have e : b+(t-b)=t := by omega
+  rw [e] at h; rw [h]

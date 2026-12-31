@@ -1,4 +1,4 @@
-import modular.taylor_moving_bz_linear
+import rh.taylor_moving_bz_linear
 
 #axioms ac.ez_scaled
 #axioms ac.ez_coarse_list

@@ -1,4 +1,4 @@
-import modular.discrete_gaussian_average
+import cm.discrete_gaussian_average
 
 #axioms dsnear.divide_exp
 #axioms dsnear.kappa.bounds

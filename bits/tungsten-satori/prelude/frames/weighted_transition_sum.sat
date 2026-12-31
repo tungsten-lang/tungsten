@@ -1,0 +1,55 @@
+-- Nonzero tested values have a witness in the source cell.
+import frames.supported_period_sum
+import frames.weighted_pair_period
+
++ amp.rule_test.live (D : β → Prop) (P : β → α → Prop) (pull : α → γ → γ) (C : γ → Prop)
+    (n : ℕ → ℕ) (q : ℕ → ℕ → ℂ) (Z : ℕ → ℕ → β) (Y : ℕ → ℕ → γ)
+    (mem : ∀ t, ∀ j<n t, D (Z t j))
+    (F : γ → ℂ) (z : ℂ) (entry : amp.rule_test D P pull C n q Z Y F z) (nz : z≠complex.zero) :
+    ∃ u, C u ∧ F u≠complex.zero
+  by_contra no
+  have eq : ∀ u, C u → F u=complex.zero
+    intro u hu;by_contra ne;exact no ⟨u,hu,ne⟩
+  have zero := amp.rule_test.agree D P pull C n q Z Y F (fun _ => complex.zero) z entry eq
+  have nil := amp.rule_test.sum D P pull C n q Z Y mem 0 (fun _ => F) (fun _ => z) (by intro t ht;omega)
+  have e : (fun u => csum 0 (fun _ => F u))=(fun _ => complex.zero)
+    funext u;apply csum.zero_of_all_zero;intro t ht;omega
+  have v : csum 0 (fun _ => z)=complex.zero := by apply csum.zero_of_all_zero;intro t ht;omega
+  rw [e,v] at nil
+  apply nz;rw [←zero.2];exact nil.2
+
++ amp.rule_test.summed (D : β → Prop) (P : β → α → Prop) (pull : α → γ → γ) (C : γ → Prop)
+    (n : ℕ → ℕ) (q : ℕ → ℕ → ℂ) (Z : ℕ → ℕ → β) (Y : ℕ → ℕ → γ)
+    (mem : ∀ t, ∀ j<n t, D (Z t j))
+    (S : α → Prop) (k : ℕ) (a : ℕ → α) (list : cfam_list S k a)
+    (F : α → γ → ℂ) (z : α → ℂ)
+    (entry : ∀ b, S b → amp.rule_test D P pull C n q Z Y (F b) (z b))
+    (cover : ∀ b, S b → ∀ u, C u → F b u≠complex.zero → cfs.mem k a b) :
+    cfam_sum S z (ltest.mean (fun t => csum (n t) (fun l => complex.mul (q t l)
+      (amp.period (P (Z t l)) pull C (fun u => cfam_sum.total S (fun b => F b u)) (Y t l)))))
+  have used : ∀ b, S b → z b≠complex.zero → cfs.mem k a b
+    intro b hb nz
+    obtain ⟨u,hu,ne⟩ := amp.rule_test.live D P pull C n q Z Y mem (F b) (z b) (entry b hb) nz
+    exact cover b hb u hu ne
+  have s := cfam_sum.of_list_support S z k a list used
+  have h := amp.rule_test.total D P pull C n q Z Y mem S k a list F z entry cover
+  rw [h.2,cfam_sum.eq_total S z _ s];exact s
+
++ amp.weighted_pair.bound (W Z : β → ℕ → ℂ) (w : β → ℂ) (g : β → β) (x y : ℕ) (u : β)
+    (M : ℝ) (bound : complex.abs (Z (g u) y)≤M) (weight : complex.abs (w (g u))≤1) :
+    complex.abs (amp.weighted_pair W Z w g x y u)≤M*complex.abs (W u x)
+  unfold amp.weighted_pair
+  rw [complex.abs_mul,complex.abs_mul,complex.abs_conj]
+  have left := complex.abs_nonneg (W u x)
+  have right := complex.abs_nonneg (Z (g u) y)
+  have s := mul_le_mul_of_nonneg_left.real _ _ _ weight (mul_nonneg.real _ _ left right)
+  have t := mul_le_mul_of_nonneg_left.real _ _ _ bound left
+  linarith
+
++ cmat.cross_pull.congr (m : ℕ) (A B F G : ℕ → ℕ → ℂ) (eq : cmat.eq_on m F G) (x y : ℕ) :
+    cmat.cross_pull m A B F x y=cmat.cross_pull m A B G x y
+  unfold cmat.cross_pull cmat.mul
+  apply csum.congr;intro b hb
+  have e : csum m (fun a => complex.mul (cmat.adj A x a) (F a b))=csum m (fun a => complex.mul (cmat.adj A x a) (G a b))
+    apply csum.congr;intro a ha;rw [eq a ha b hb]
+  rw [e]

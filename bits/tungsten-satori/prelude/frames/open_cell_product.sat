@@ -1,0 +1,106 @@
+-- Combine the discriminant factors before using a lower bound.
+import cm.residue_row_count
+import frames.hua_volume_allowance
+
+-> cuwa.cell_mass (k r : ℕ) (R U δ : ℝ) : ℝ :=
+  U*((2:ℝ)^k*R^r)/δ^(k+r)
+
++ cuwa.cell_mass.product (k r f : ℕ) (R : ℝ) (U δ : ℕ → ℝ)
+    (pos : ∀ i<f, 0<δ i) :
+    real_prod f (fun i => cuwa.cell_mass k r R (U i) (δ i))*(real_prod f δ)^(k+r)=
+      real_prod f U*(((2:ℝ)^k)^f*(R^r)^f)
+  rw [←real_prod.powers,←real_prod.mul,←mul_pow.real,←real_prod.const_eq_pow,←real_prod.mul]
+  apply real_prod.congr; intro i hi
+  unfold cuwa.cell_mass
+  have p := pow_pos.real _ (k+r) (pos i hi)
+  exact mul_div_cancel.real _ _ (by linarith)
+
++ cuwa.cell_mass.reduce (k r f : ℕ) (R : ℝ) (U δ : ℕ → ℝ)
+    (pos : ∀ i<f, 0<δ i) (u : 0≤real_prod f U) (large : 2≤r)
+    (E V T : ℝ) (en : 0≤E) (vn : 0≤V) (low : 1≤V*real_prod f δ)
+    (bound : E≤real_prod f (fun i => cuwa.cell_mass k r R (U i) (δ i)))
+    (cost : (((2:ℝ)^k)^f*(R^r)^f)*V^(r-2)≤T) :
+    E*(real_prod f δ)^(k+2)≤real_prod f U*T
+  have p := real_prod.pos f δ pos
+  have t := mul_le_mul_of_nonneg_right.real _ _ _ bound (pow_nonneg.real (real_prod f δ) (k+r) (by linarith))
+  rw [cuwa.cell_mass.product k r f R U δ pos] at t
+  have m := mul_le_mul_of_nonneg_right.real _ _ _ t (pow_nonneg.real V (r-2) vn)
+  have a := one_le_pow.real (V*real_prod f δ) (r-2) low
+  have b := mul_le_mul_of_nonneg_left.real _ _ _ a (mul_nonneg.real _ _ en (pow_nonneg.real (real_prod f δ) (k+2) (by linarith)))
+  have e : E*(real_prod f δ)^(k+2)*(V*real_prod f δ)^(r-2)=E*(real_prod f δ)^(k+r)*V^(r-2)
+    have h : k+r=k+2+(r-2) := by omega
+    rw [h,pow_add.real _ (k+2) (r-2),mul_pow.real];ring
+  rw [mul_one.real,e] at b
+  rw [mul_assoc.real (real_prod f U)] at m
+  exact le_trans.real _ _ _ (le_trans.real _ _ _ b m) (mul_le_mul_of_nonneg_left.real _ _ _ cost u)
++ cuwa.cell_mass.exponent (m b f r : ℕ)
+    (rank : 16000000*m^7≤b) (cap : r≤100000*m^4) :
+    (27*m^3*r*f+12*m^3*f*(r-2))*4≤b*f
+  have u := mul_le_mul_left.nat (27*m^3) _ _ cap
+  have v := mul_le_mul_left.nat (12*m^3) (r-2) (100000*m^4) (by omega)
+  have w : (27*m^3*r+12*m^3*(r-2))*4≤b := by nlinarith
+  have e : (27*m^3*r*f+12*m^3*f*(r-2))*4=(27*m^3*r+12*m^3*(r-2))*4*f := by ring
+  rw [e]; exact mul_le_mul_right.nat f _ _ w
+
++ cuwa.cell_mass.cost (m b f r : ℕ) (B T V : ℝ)
+    (rank : 16000000*m^7≤b) (cap : r≤100000*m^4)
+    (large : 16≤B) (tp : 0<T) (base : T^4=B^(b*f))
+    (vn : 0≤V) (up : V≤B^(12*m^3*f)) :
+    (((2:ℝ)^(b-1))^f*((B^(27*m^3))^r)^f)*V^(r-2)≤T^2
+  have big : 1≤B := by linarith
+  have two : ((2:ℝ)^(b-1))^f≤T
+    apply pow_le_pow_cancel.real _ _ 4 (by omega) (by linarith)
+    have e : (((2:ℝ)^(b-1))^f)^4=((2:ℝ)^4)^((b-1)*f)
+      rw [←pow_mul.real _ (b-1) f,←pow_mul.real _ ((b-1)*f) 4,←pow_mul.real _ 4 ((b-1)*f),mul_comm.nat _ 4]
+    rw [base,e]; apply le_trans.real _ (B^((b-1)*f)) _
+    · apply pow_le_pow_left.real; norm_num; norm_num
+    exact pow_le_pow_right.real _ _ _ big (mul_le_mul_right.nat f (b-1) b (by omega))
+  have q := pow_nonneg.real (B^(27*m^3)) r (pow_nonneg.real B (27*m^3) (by linarith))
+  have rest : ((B^(27*m^3))^r)^f*V^(r-2)≤T
+    have z := mul_le_mul_of_nonneg_left.real _ _ _ (pow_le_pow_left.real V _ (r-2) vn up) (pow_nonneg.real _ f q)
+    apply le_trans.real _ _ _ z
+    apply pow_le_pow_cancel.real _ _ 4 (by omega) (by linarith)
+    rw [base,←pow_mul.real B (27*m^3) r,←pow_mul.real B _ f,←pow_mul.real B _ (r-2),←pow_add.real,←pow_mul.real B _ 4]
+    exact pow_le_pow_right.real B _ _ big (cuwa.cell_mass.exponent m b f r rank cap)
+  rw [mul_assoc.real,pow_two.real T]
+  exact mul_le_mul.real _ _ _ _ two rest (mul_nonneg.real _ _ (pow_nonneg.real _ f q) (pow_nonneg.real V (r-2) vn)) (by linarith)
++ cuwa.cell_mass.inverse_volume (m d f : ℕ) (B : ℝ) (s q : ℕ → ℕ → ℝ)
+    (big : 1≤B) (le : d≤m) (pos : ∀ i<f, ∀ j<d, 0<s i j)
+    (up : ∀ i<f, ∀ j<d, s i j≤B^(3*m^2))
+    (inv : ∀ i<f, ∀ j<d, q i j*(s i j)^2=1) :
+    let V := real_prod f (fun i => real_prod d (s i)) in
+    let W := real_prod f (fun i => real_prod d (q i)) in
+    0<V^4 ∧ V^4≤B^(12*m^3*f) ∧ V^4*W^2=1
+  obtain ⟨p,b⟩ := hua.volume.range d f s _ pos up
+  refine ⟨pow_pos.real _ 4 p,?_,?_⟩
+  · apply le_trans.real _ _ _ (pow_le_pow_left.real _ _ 4 (le_of_lt.real _ _ p) b)
+    rw [←pow_mul.real B (3*m^2) d,←pow_mul.real B (3*m^2*d) f,←pow_mul.real B _ 4]
+    have a := mul_le_mul_left.nat (3*m^2) d m le
+    have w : 3*m^2*d*4≤12*m^3 := by nlinarith
+    have e : 3*m^2*d*f*4=3*m^2*d*4*f := by ring
+    rw [e]; exact pow_le_pow_right.real _ _ _ big (mul_le_mul_right.nat f _ _ w)
+  have eq : real_prod f (fun i => real_prod d (q i))*(real_prod f (fun i => real_prod d (s i)))^2=1
+    rw [←real_prod.powers,←real_prod.mul,←real_prod.ones f]
+    apply real_prod.congr; intro i hi
+    rw [←real_prod.powers,←real_prod.mul,←real_prod.ones d]
+    apply real_prod.congr; intro j hj; exact inv i hi j hj
+  have e : ∀ v w : ℝ, w*v^2=1 → v^4*w^2=1
+    intro v w h; have r : v^4*w^2=(w*v^2)^2 := by ring
+    rw [r,h];ring
+  exact e _ _ eq
++ cuwa.cell_mass.pay (b : ℕ) (E J Δ T U g L : ℝ)
+    (tp : 0<T) (jp : 0<J)
+    (mass : E*(J*Δ)^(b+1)≤U*T^2)
+    (price : U*g^2≤T^57*L*J^(b+1)) :
+    E*g^2*Δ^(b+1)≤T^59*L
+  have a := mul_le_mul_of_nonneg_right.real _ _ (g^2) mass (by nlinarith)
+  have p := mul_le_mul_of_nonneg_right.real _ _ (T^2) price (by nlinarith)
+  have pos := pow_pos.real J (b+1) jp
+  have h : E*g^2*Δ^(b+1)*J^(b+1)≤T^59*L*J^(b+1)
+    have l : E*g^2*Δ^(b+1)*J^(b+1)=E*(J*Δ)^(b+1)*g^2 := by rw [mul_pow.real];ring
+    have r : T^59*L*J^(b+1)=T^57*L*J^(b+1)*T^2 := by ring
+    rw [l,r]; apply le_trans.real _ _ _ a
+    rw [mul_assoc.real U,mul_comm.real (T^2),←mul_assoc.real]; exact p
+  have q := div_le_div_of_nonneg_right.real _ _ _ h (le_of_lt.real _ _ pos)
+  rw [mul_div_cancel_right.real _ _ (by linarith),mul_div_cancel_right.real _ _ (by linarith)] at q
+  exact q

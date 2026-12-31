@@ -1,0 +1,47 @@
+-- The composition of the chosen basis with its comparison chart
+-- defines a fixed translation preserving the original unitary group.
+import frames.split_chart_entries
+import cm.ambient_bessel_matrices
+import cm.matrix_double_coset_quotient
+import cm.matrix_patch_limits
+
++ cuwa.right_chart.unitary (n : ℕ) (H J W B : ℕ → ℕ → ℂ)
+    (basis : cmat.eq_on n (cmat.pull_metric n W J) H) (chart : cmat.eq_on n (cmat.pull_metric n B H) J) :
+    cmat.is_unitary n H (cmat.mul n B W)
+  have a := cmat.pull_metric.product n B W H
+  have c := cmat.pull_metric.congr n W W _ _ (cmat.eq_on_refl n W) chart
+  exact cmat.eq_on_trans n _ _ _ a (cmat.eq_on_trans n _ _ _ c basis)
+
+-> cuwa.right_chart (n : ℕ) (T Y : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
+  cmat.mul n Y (cmat.inv n T)
+
++ cuwa.right_chart.preserve (n : ℕ) (H T Y : ℕ → ℕ → ℂ) (reg : cmat.det n T≠complex.zero)
+    (t : cmat.is_unitary n H T) (u : cmat.is_unitary n H Y) :
+    cmat.is_unitary n H (cuwa.right_chart n T Y)
+  unfold cuwa.right_chart
+  exact unitary.mul_mem n H Y _ u (unitary.inverse_mem n H T reg t)
+
++ cuwa.right_chart.undo (n : ℕ) (L Y T : ℕ → ℕ → ℂ)
+    (t : cmat.det n T≠complex.zero) (i j : ℕ) (hj : j<n) :
+    cmat.mul n (cmat.mul n L (cuwa.right_chart n T Y)) T i j=cmat.mul n L Y i j
+  unfold cuwa.right_chart
+  rw [cmat.mul_assoc]
+  apply cmat.mul_congr_right; intro k hk
+  exact cmat.cancel_right_entries n Y (cmat.inv n T) T (cmat.inv_mul_eq_id n T t) k j hj
+
++ cuwa.right_chart.recover (n : ℕ) (L Y T X : ℕ → ℕ → ℂ)
+    (t : cmat.det n T≠complex.zero) (q : cmat.det n (cmat.mul n L (cuwa.right_chart n T Y))≠complex.zero)
+    (eq : cmat.eq_on n (cmat.mul n X (cmat.mul n L Y)) T) :
+    cmat.eq_on n (cmat.inv n (cmat.mul n L (cuwa.right_chart n T Y))) X
+  set Q := cmat.mul n L (cuwa.right_chart n T Y) with hQ
+  have id : cmat.eq_on n (cmat.mul n X Q) cmat.id
+    intro i hi j hj
+    apply cmat.mul_cancel_regular n (cmat.mul n X Q) cmat.id T t
+    · intro r hr s hs
+      rw [cmat.mul_id_left n T r s hr,cmat.mul_assoc,←eq r hr s hs]
+      apply cmat.mul_congr_right; intro a ha; rw [hQ,cuwa.right_chart.undo n L Y T t a s hs]
+    · exact hi
+    exact hj
+  intro i hi j hj
+  rw [←cmat.cancel_right_entries n X Q (cmat.inv n Q) (cmat.mul_inv_eq_id n Q q) i j hj]
+  rw [cmat.mul_congr_left n _ _ (cmat.inv n Q) i j (id i hi),cmat.mul_id_left n _ i j hi]

@@ -1,4 +1,4 @@
-import modular.finite_front_cut
+import frames.finite_front_cut
 
 #axioms cwct.columns.bounded
 #axioms cwct.columns.comparable

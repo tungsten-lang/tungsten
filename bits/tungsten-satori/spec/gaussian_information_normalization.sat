@@ -1,4 +1,4 @@
-import modular.gaussian_information_normalization
+import rh.gaussian_information_normalization
 
 #axioms ix.length
 #axioms ix.information

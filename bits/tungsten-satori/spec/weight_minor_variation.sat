@@ -1,4 +1,4 @@
-import modular.weight_minor_variation
+import frames.weight_minor_variation
 
 #axioms hmat.czpow.negative_nat
 #axioms hmat.weight_minors.product_gap

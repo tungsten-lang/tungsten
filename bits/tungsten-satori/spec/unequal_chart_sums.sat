@@ -1,4 +1,4 @@
-import modular.unequal_chart_sums
+import frames.unequal_chart_sums
 
 #axioms amp.grid_difference.sum
 #axioms amp.grid_difference.stabilizer

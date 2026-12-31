@@ -1,4 +1,4 @@
-import modular.gaussian_local_digit_depth
+import rh.gaussian_local_digit_depth
 
 #axioms gi.root.iff
 #axioms gi.K.square

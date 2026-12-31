@@ -1,0 +1,53 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Every finite strip profile is dominated by a full period with a
+-- single constant weight. No bound depending on V is necessary.
+import rh.period_profile_decomposition
+import rh.period_constant_addition
+
++ steps.finite.ceiling (d : ℝ → ℝ) (h : steps.finite d) : ∃ C : ℝ, 0≤C ∧ ∀ u, d u≤C
+  apply h (fun q => ∃ C : ℝ, 0≤C ∧ ∀ u, q u≤C)
+  constructor
+  · intro x;use x^2+1;constructor
+    · nlinarith
+    intro u;nlinarith [sq_nonneg.real (x-1)]
+  intro f g F a b c l r
+  obtain ⟨A,pa,v⟩ := a;obtain ⟨B,pb,w⟩ := b
+  use A+B+((F c)^2+1)
+  constructor
+  · nlinarith
+  intro u
+  by_cases t : u<c
+  · rw [←l u t];nlinarith [v u]
+  by_cases j : c<u
+  · rw [←r u j];nlinarith [w u]
+  have e : u=c := by linarith
+  rw [e];nlinarith [sq_nonneg.real (F c-1)]
+
++ pw.good.ceiling (a : ℕ → ℝ → ℝ) (h : pw.good a) : ∃ C : ℝ, 0≤C ∧ ∀ k u, 0≤a k u ∧ a k u≤C
+  apply h (fun b => ∃ C : ℝ, 0≤C ∧ ∀ k u, 0≤b k u ∧ b k u≤C)
+  refine ⟨?_,?_,?_,?_,?_⟩
+  · intro s ns;exact ⟨s,ns,by intro k u;exact ⟨ns,by linarith⟩⟩
+  · intro τ s d ns f g
+    obtain ⟨A,pa,l⟩ := steps.finite.ceiling d f
+    have q := mul_nonneg.real s _ ns (mul_nonneg.real 10 _ (by linarith) pa)
+    refine ⟨s*(10*A),q,?_⟩
+    intro k u;refine ⟨pw.nonneg _ (pw.single τ s d ns f g) k u,?_⟩
+    unfold pw.atom;by_cases e : k=τ ∧ 1<u ∧ u≤10
+    · rw [if_pos e];apply mul_le_mul_of_nonneg_left.real _ _ _ _ ns
+      exact mul_le_mul.real u 10 _ _ e.2.2 (l u) (g u) (by linarith)
+    rw [if_neg e];exact q
+  · intro b d x y;obtain ⟨A,pa,l⟩ := x;obtain ⟨B,pb,r⟩ := y
+    refine ⟨A+B,by linarith,?_⟩
+    intro k u;constructor <;> linarith [(l k u).1,(l k u).2,(r k u).1,(r k u).2]
+  · intro b d x y;obtain ⟨A,pa,l⟩ := x;obtain ⟨B,pb,r⟩ := y
+    refine ⟨A,pa,?_⟩;intro k u;unfold pw.sub
+    by_cases e : d k u≤b k u
+    · rw [if_pos e];constructor <;> linarith [(l k u).2,(r k u).1]
+    rw [if_neg e];constructor <;> linarith
+  intro s ns b x;obtain ⟨A,pa,l⟩ := x
+  refine ⟨A,pa,?_⟩;intro k u;unfold pw.clip
+  by_cases e : 1<u
+  · rw [if_pos e];by_cases t : b k u≤s*u
+    · rw [if_pos t];exact l k u
+    rw [if_neg t];constructor <;> nlinarith [(l k u).2]
+  rw [if_neg e];constructor <;> linarith

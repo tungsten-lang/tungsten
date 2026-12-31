@@ -1,4 +1,0 @@
-import modular.classical_rh_from_nested_profiles
-
-#axioms oz.arithmetic
-#axioms gi.rh_of_nested_profiles

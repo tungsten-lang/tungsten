@@ -1,0 +1,55 @@
+-- Move the two class maps outside the sum over transitions.
+import frames.supported_period_sum
+import algebra.spectral_det
+
++ amp.orbit_support.raw_pair (P : α → Prop) (m i j : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (d : ℕ) (p : ℕ → α) (h : amp.orbit_support P m i j pull W C d p)
+    (x y : ℕ) (hx : x<m) (hy : y<m) (a : α) (ha : P a) (u : β) (hu : C i u)
+    (nz : amp.pair_term W W (C j) (pull a) x y u≠complex.zero) : cfs.mem d p a
+  apply amp.orbit_support.normal_pair P m i j pull W C d p h cmat.id cmat.id x y hx hy a ha u hu
+  unfold amp.pair_term at nz ⊢
+  rw [cmat.apply_id_m50 m (W u) x hx,cmat.apply_id_m50 m (W (pull a u)) y hy];exact nz
+
+-> amp.pair_sum (P : α → Prop) (pull : α → β → β) (W Z : β → ℕ → ℂ) (C : β → Prop) (x y : ℕ) (u : β) : ℂ :=
+  cfam_sum.total P (fun a => amp.pair_term W Z C (pull a) x y u)
+
++ amp.orbit_support.transport (P : α → Prop) (m i j : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (d : ℕ) (p : ℕ → α) (h : amp.orbit_support P m i j pull W C d p)
+    (A B : ℕ → ℕ → ℂ) (u : β) (hu : C i u) (x y : ℕ) :
+    amp.pair_sum P pull (fun v => cmat.apply m (cmat.adj A) (W v)) (fun v => cmat.apply m (cmat.adj B) (W v)) (C j) x y u=
+    cmat.cross_pull m A B (fun a b => amp.pair_sum P pull W W (C j) a b u) x y
+  have e : ∀ t, amp.pair_term (fun v => cmat.apply m (cmat.adj A) (W v)) (fun v => cmat.apply m (cmat.adj B) (W v)) (C j) (pull t) x y u=
+      cmat.cross_pull m A B (fun a b => amp.pair_term W W (C j) (pull t) a b u) x y
+    intro t; unfold amp.pair_term
+    by_cases mem : C j (pull t u)
+    · simp only [if_pos mem]; rw [cmat.cross_pull.outer]
+    rw [if_neg mem]; symm; apply cmat.cross_pull.zero
+    intro a ha b hb; rw [if_neg mem]
+  have z : ∀ a<m, ∀ b<m, cfam_sum P (fun t => amp.pair_term W W (C j) (pull t) a b u) (amp.pair_sum P pull W W (C j) a b u)
+    intro a ha b hb
+    have r := cfam_sum.of_list_support P (fun t => amp.pair_term W W (C j) (pull t) a b u) d p h.1 (by intro t ht; exact amp.orbit_support.raw_pair P m i j pull W C d p h a b ha hb t ht u hu)
+    unfold amp.pair_sum; rw [cfam_sum.eq_total P _ _ r];exact r
+  have v := cfam_sum.cross_pull P m A B (fun t a b => amp.pair_term W W (C j) (pull t) a b u) (fun a b => amp.pair_sum P pull W W (C j) a b u) z x y
+  unfold amp.pair_sum at v ⊢
+  simp only [e];exact cfam_sum.eq_total P _ _ v
+
++ amp.rule_test.pair_sum (D : β → Prop) (F : β → α → Prop) (pull : α → γ → γ)
+    (n : ℕ → ℕ) (q : ℕ → ℕ → ℂ) (Z : ℕ → ℕ → β) (Y : ℕ → ℕ → γ)
+    (mem : ∀ t, ∀ j<n t, D (Z t j))
+    (P : α → Prop) (m i j : ℕ) (W : γ → ℕ → ℂ) (C : ℕ → γ → Prop)
+    (d : ℕ) (p : ℕ → α) (h : amp.orbit_support P m i j pull W C d p)
+    (A B H : ℕ → ℕ → ℂ)
+    (entry : ∀ a<m, ∀ b<m, amp.rule_test D F pull (C i) n q Z Y (amp.pair_sum P pull W W (C j) a b) (H a b))
+    (x y : ℕ) (hx : x<m) :
+    amp.rule_test D F pull (C i) n q Z Y
+      (amp.pair_sum P pull (fun v => cmat.apply m (cmat.adj A) (W v)) (fun v => cmat.apply m (cmat.adj B) (W v)) (C j) x y)
+      (cmat.cross_pull m A B H x y)
+  have lin := amp.test_map.rule D F pull (C i) n q Z Y mem
+  have left : ∀ a<m, ∀ b<m, amp.rule_test D F pull (C i) n q Z Y (fun u => cmat.mul m (cmat.adj A) (fun r s => amp.pair_sum P pull W W (C j) r s u) a b) (cmat.mul m (cmat.adj A) H a b)
+    intro a ha b hb; unfold cmat.mul
+    apply lin.sum m (fun k u => complex.mul (cmat.adj A a k) (amp.pair_sum P pull W W (C j) k b u)); intro k hk
+    exact lin.scale _ _ _ (entry k hk b hb)
+  have z := amp.test_map.mul_right (amp.rule_test D F pull (C i) n q Z Y) lin m (fun u => cmat.mul m (cmat.adj A) (fun r s => amp.pair_sum P pull W W (C j) r s u)) (cmat.mul m (cmat.adj A) H) B left x y hx
+  unfold cmat.cross_pull
+  apply amp.rule_test.agree D F pull (C i) n q Z Y _ _ _ z
+  intro u hu; exact (amp.orbit_support.transport P m i j pull W C d p h A B u hu x y).symm

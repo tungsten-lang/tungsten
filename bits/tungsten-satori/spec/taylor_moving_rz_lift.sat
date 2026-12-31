@@ -1,4 +1,4 @@
-import modular.taylor_moving_rz_lift
+import rh.taylor_moving_rz_lift
 
 #axioms ac.rz_lift
 #axioms ac.rz_construct

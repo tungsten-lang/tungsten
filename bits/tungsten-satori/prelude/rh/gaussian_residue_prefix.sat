@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Marginalize the last coordinate without changing V.
+-- The two integer residues of that coordinate are recovered
+-- with their actual labels in the joint histogram.
+import rh.gaussian_coordinate_marginal
+
+-> rd.snoc (g : ℕ) (z : ℕ → GaussInt) (x : GaussInt) (j : ℕ) : GaussInt :=
+  if j=g then x else z j
+
++ rd.and (a b : Prop) : draw.ind (a ∧ b)=draw.ind a*draw.ind b
+  unfold draw.ind;by_cases h : a
+  · simp [h]
+  simp [h]
+
++ rd.event (m g : ℕ) (z v : ℕ → GaussInt) (x : GaussInt) :
+    gi.mod_event m (g+1) (rd.snoc g z x) v=gi.mod_event m g z v*gi.hit (gi.nat m) (v g) x
+  have h : (∀ i<g+1, gi.residue (gi.nat m) (rd.snoc g z x i) (v i)) ↔
+      (∀ i<g, gi.residue (gi.nat m) (z i) (v i)) ∧ gi.residue (gi.nat m) (v g) x
+    constructor
+    · intro a;constructor
+      · intro i l;have t := a i (by omega);unfold rd.snoc at t;rw [if_neg (by omega)] at t;exact t
+      have t := a g (by omega);unfold rd.snoc at t;exact gi.residue.swap _ _ _ t
+    intro a i l;unfold rd.snoc;by_cases e : i=g
+    · rw [if_pos e,e];exact gi.residue.swap _ _ _ a.2
+    rw [if_neg e];exact a.1 i (by omega)
+  have u : gi.hit (gi.nat m) (v g) x=draw.ind (gi.residue (gi.nat m) (v g) x) := by rfl
+  rw [u];unfold gi.mod_event draw.event;rw [h,rd.and]
+
++ rd.prefix (V : FiniteDraw (ℕ → GaussInt)) (m g : ℕ) (p : 0<m)
+    (h : gi.uniform V m (g+1)) : gi.uniform V m g
+  refine ⟨h.1,?_⟩;intro z
+  have e : gi.mod_event m g z=(fun v => (gi.box m).total (fun x => gi.mod_event m (g+1) (rd.snoc g z x) v))
+    funext v;simp only [rd.event,draw.mul_total,gi.tile.count _ _ (gi.box.tile m p),mul_one.real]
+  have l : 0<((m*m:ℕ):ℝ) := (cast_pos.real _).mpr (mul_pos.nat _ _ p p)
+  have v : V.total (gi.mod_event m g z)*(((m*m)^g:ℕ):ℝ)*((m*m:ℕ):ℝ)=(V.size:ℝ)*((m*m:ℕ):ℝ)
+    rw [mul_assoc.real,←cast_mul.real,←pow_succ.nat,e,draw.swap V (gi.box m) (fun v x => gi.mod_event m (g+1) (rd.snoc g z x) v)]
+    rw [←draw.total_mul];simp only [h.2];unfold FiniteDraw.total gi.box;simp [sum_const.real] <;> ring
+  nlinarith

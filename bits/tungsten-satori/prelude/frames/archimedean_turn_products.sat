@@ -1,0 +1,26 @@
+-- Products of projected translations depend only on the indicated
+-- finite square at the chosen places.
+import frames.archimedean_tuple_projection
+
++ fgl.arch.turn.product (N n : ℕ) (ρ : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ)
+    (pr : fgl.arch.projection N n ρ) (A B X : ℕ → ℕ → ℕ → ℂ) :
+    fgl.arch.turn n ρ A (fgl.arch.turn n ρ B X)=fgl.arch.turn n ρ (fun i => cmat.mul n (A i) (B i)) X
+  unfold fgl.arch.turn; apply pr.unique; intro i hi
+  have a := pr.entry (fun j => cmat.mul n (B j) (X j)) i hi
+  have e := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (A i)) a
+  intro j hj k hk; rw [e j hj k hk,cmat.mul_assoc]
+
++ fgl.arch.turn.swap (N n : ℕ) (ρ : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ)
+    (pr : fgl.arch.projection N n ρ) (A B C X : ℕ → ℕ → ℕ → ℂ)
+    (eq : ∀ i<euler_totient N, cmat.eq_on n (cmat.mul n (A i) (B i)) (cmat.mul n (B i) (C i))) :
+    fgl.arch.turn n ρ A (fgl.arch.turn n ρ B X)=fgl.arch.turn n ρ B (fgl.arch.turn n ρ C X)
+  rw [fgl.arch.turn.product N n ρ pr A B X,fgl.arch.turn.product N n ρ pr B C X]
+  unfold fgl.arch.turn; apply pr.unique; intro i hi
+  exact cmat.mul_eq_on n _ _ _ _ (eq i hi) (cmat.eq_on_refl n (X i))
+
++ fgl.arch.as_turn (p N n : ℕ) (ρ : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ)
+    (pr : fgl.arch.projection N n ρ) (U : ℕ → ℕ → ℂ) (Y : ℕ → ℕ → ℕ → ℂ)
+    (fixed : ρ (fgl.arch p N n U Y)=fgl.arch p N n U Y) :
+    fgl.arch p N n U Y=fgl.arch.turn n ρ (ckgp.emb_fam p N U) Y
+  rw [←fixed]; unfold fgl.arch.turn; apply pr.unique; intro i hi
+  exact fgl.arch.acts_at p N n i U Y hi

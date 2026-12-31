@@ -1,4 +1,4 @@
-import modular.matrix_perpendicular_subspace
+import cm.matrix_perpendicular_subspace
 
 #axioms cuwa.perp.flip
 #axioms cuwa.perp.kernel

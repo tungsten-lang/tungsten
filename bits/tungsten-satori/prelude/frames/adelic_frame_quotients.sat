@@ -1,0 +1,33 @@
+-- Only the k free rows are relevant when the diagonal and
+-- lower rows of the flag equal those of the identity.
+import frames.adelic_frame_stabilizer
+import frames.rational_read_injection
+import frames.isometry_chart_reads
+import frames.graded_frame_top_rows
+
++ cuwa.frame_product.outside (n b k : ℕ) (len : n=b+(2*k+1))
+    (H A : ℕ → ℕ → ℂ) (sig : cuwa.paired_flag n b k H)
+    (off : ∀ i<n, ¬(b≤i ∧ i<b+k) → ∀ j<k+1, A i (b+j)=cmat.id i (b+j)) :
+    cmat.eq_on (k+1) (cuwa.frame_product n b H A) (cuwa.frame_product n b H cmat.id)
+  intro i hi j hj
+  obtain ⟨z,nz,row⟩ := sig (b+i) (by omega) (by omega)
+  have read : ∀ T, cuwa.frame_product n b H T i j=complex.mul z (T (2*(b+k)-(b+i)) (b+j))
+    intro T; exact cuwa.row_apply n H (b+i) (2*(b+k)-(b+i)) (by omega) z row (cmat.col T (b+j))
+  rw [read A,read cmat.id,off (2*(b+k)-(b+i)) (by omega) (by omega) j hj]
+
++ fgl.frame_part.same_frame (E : ℂ → Prop) (F : csubfield E) (n b k : ℕ) (room : b+k<n) (H : ℕ → ℕ → ℂ)
+    (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (S : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → Prop)
+    (sub : cspa.sub (fgl.rational E n H J T) S (fgl.one n) (fgl.mul n) (fgl.inv n))
+    (w : ℂ → ℝ) (fw : cfin_place w) (a c : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ha : S a) (hc : S c)
+    (same : ∀ i<n, ∀ j<k+1, fgl.read n J T w a i (b+j)=fgl.read n J T w c i (b+j)) :
+    fgl.frame_part E n b k H J T S (fgl.mul n (fgl.inv n a) c)
+  have u := fgl.read.isometry E n H J T inv w fw a (sub.le a ha)
+  have v := fgl.read.isometry E n H J T inv w fw c (sub.le c hc)
+  have e := fgl.diagonal.quotient n J T inv (fgl.read n J T w a) (fgl.read n J T w c) u.1.2
+  rw [fgl.read.lift E n H J T inv w fw a (sub.le a ha),fgl.read.lift E n H J T inv w fw c (sub.le c hc)] at e
+  use (cmat.mul n (cmat.inv n (fgl.read n J T w a)) (fgl.read n J T w c))
+  refine ⟨⟨?_,?_,?_⟩,e.symm⟩
+  · exact fgl.isometry.mul E F n H _ _ (fgl.isometry.inv E F n H _ u) v
+  · exact cuwa.fixes_frame.quotient n b k room _ _ u.1.2 same
+  rw [←e]; exact sub.mul_in _ _ (sub.inv_in _ ha) hc

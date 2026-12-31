@@ -1,4 +1,4 @@
-import modular.finite_unitary_character
+import cm.finite_unitary_character
 
 #axioms cwct.character.id
 #axioms cwct.character.inverse

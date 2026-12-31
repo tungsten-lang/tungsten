@@ -1,4 +1,4 @@
-import modular.affine_stable_graph
+import rh.affine_stable_graph
 
 #axioms nz.pair
 #axioms nz.length

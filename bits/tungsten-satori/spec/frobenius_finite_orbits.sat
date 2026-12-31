@@ -1,4 +1,4 @@
-import modular.frobenius_finite_orbits
+import rh.frobenius_finite_orbits
 
 #axioms hz.cancel
 #axioms hz.cycle

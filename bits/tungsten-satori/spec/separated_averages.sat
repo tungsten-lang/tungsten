@@ -1,4 +1,4 @@
-import modular.separated_averages
+import cm.separated_averages
 
 #axioms packing.rule.mean
 #axioms packing.rule.probability

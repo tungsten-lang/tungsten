@@ -1,0 +1,44 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The filter need only preserve inner products of represented
+-- points. Squared distances, including the zero case, follow.
+import rh.finite_filter_meets
+import rh.parabolic_taylor_stage
+
+-> tx.tends (U : (ι → Prop) → Prop) (f : ι → ℝ) (a : ℝ) : Prop :=
+  ∀ e : ℝ, 0<e → U (fun k => a≤f k+e ∧ f k≤a+e)
+
+-> tx.rep (U : (ι → Prop) → Prop) (K : ι → ResidueCone β) (H : ResidueCone θ)
+    (R : (ι → β) → θ → Prop) : Prop :=
+  (∀ k, tx.space (K k)) ∧ ∀ x a y b, R x a → R y b →
+    tx.tends U (fun k => (K k).inner (x k) (y k)) (H.inner a b)
+
++ tx.diagonal (U : (ι → Prop) → Prop) (f : tx.filter U) (K : ι → ResidueCone β) (H : ResidueCone θ)
+    (R : (ι → β) → θ → Prop) (h : nf.space H) (rep : tx.rep U K H R)
+    (x : ι → β) (a : θ) (r : R x a) : tx.tends U (fun k => ((K k).len (x k))^2) ((H.len a)^2)
+  intro e p;apply f.2.1 _ _ (rep.2 x a x a r r e p)
+  intro k l;have q := (rep.1 k).1
+  rw [rc.diag H h.1 h.2.1,rc.diag (K k) q.1 q.2.1] at l;exact l
+
++ tx.separation (U : (ι → Prop) → Prop) (f : tx.filter U) (K : ι → ResidueCone β) (H : ResidueCone θ)
+    (R : (ι → β) → θ → Prop) (h : tx.space H) (rep : tx.rep U K H R)
+    (x y : ι → β) (a b : θ) (r : R x a) (s : R y b) (e : ℝ) (p : 0<e) :
+    U (fun k => (K k).dist (x k) (y k)≤H.dist a b+e)
+  have t : 0<e^2/4 := by nlinarith
+  have u := tx.diagonal U f K H R h.1 rep x a r _ t
+  have v := tx.diagonal U f K H R h.1 rep y b s _ t
+  have w := rep.2 x a y b r s _ t
+  apply f.2.1 _ _ (tx.both U f _ _ (tx.both U f _ _ u v) w)
+  intro k l
+  have q : ((K k).dist (x k) (y k))^2≤(H.dist a b)^2+e^2
+    rw [(rep.1 k).1.1.2.2.1,h.1.1.2.2.1]
+    linarith [l.1.1.2,l.1.2.2,l.2.1]
+  nlinarith [h.2.2 a b]
+
++ tx.squares (U : (ι → Prop) → Prop) (f : tx.filter U) (z : ι → ℝ) (L M e : ℝ)
+    (t : tx.tends U z L) (p : 0<e) : U (fun k => M^2*L≤M^2*z k+e^2)
+  have n : 0<1+M^2 := by nlinarith
+  have q : 0<e^2 := by nlinarith
+  have b := div_pos.real _ _ q n
+  have l : (1+M^2)*(e^2/(1+M^2))=e^2 := by field_simp <;> nlinarith
+  apply f.2.1 _ _ (t _ b);intro k u
+  linarith [mul_le_mul_of_nonneg_left.real _ _ _ u.1 (sq_nonneg.real M)]

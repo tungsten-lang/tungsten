@@ -1,4 +1,4 @@
-import modular.cm_local_plane
+import cm.cm_local_plane
 
 #axioms cm_plane.trace
 #axioms cm_plane.reflect

@@ -1,4 +1,4 @@
-import modular.digit_strip_energy
+import rh.digit_strip_energy
 
 #axioms stair.weight.energy
 #axioms stair.weight.drop

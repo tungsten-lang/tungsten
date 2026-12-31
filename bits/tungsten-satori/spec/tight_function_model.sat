@@ -1,4 +1,4 @@
-import modular.tight_function_model
+import frames.tight_function_model
 
 #axioms period.columns.inside
 #axioms galg.change_rep.eval

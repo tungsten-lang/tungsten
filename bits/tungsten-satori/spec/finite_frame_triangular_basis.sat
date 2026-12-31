@@ -1,4 +1,4 @@
-import modular.finite_frame_triangular_basis
+import cm.finite_frame_triangular_basis
 
 #axioms frame_ring.primitive.identity
 #axioms clmn.frame_index.triangular

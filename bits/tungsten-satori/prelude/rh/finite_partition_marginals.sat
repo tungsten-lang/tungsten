@@ -1,0 +1,45 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Average over the observed labels of Q with reciprocal
+-- multiplicities. Each point occurs once, even with repetitions.
+import rh.finite_partition_product
+
++ ix.pos (n : ℕ) (P : ℕ → ℕ → Prop) (h : ix.rel P) (i : ℕ) (l : i<n) :
+    0<ix.count n P i
+  exact draw.single_pos (FiniteDraw.mk n (fun j => j)) (P i) i l (h.1 i)
+
++ ix.weight (n : ℕ) (P : ℕ → ℕ → Prop) (h : ix.rel P) (k : ℕ) (l : k<n) :
+    (∑ i<n, draw.ind (P i k)*(1/ix.count n P i))=1
+  have s : (∑ i<n, draw.ind (P i k)*(1/ix.count n P i))=ix.count n P k*(1/ix.count n P k)
+    unfold ix.count;rw [←sum_mul_const.real]
+    apply sum_below.congr;intro i hi
+    by_cases t : P i k
+    · have a : ix.count n P i=ix.count n P k
+        unfold ix.count;rw [ix.row P h i k t]
+      unfold ix.count at a;rw [a];unfold draw.ind;rw [if_pos t,if_pos (ix.swap P h _ _ t)]
+    have e : ¬P k i := by intro v;exact t (ix.swap P h _ _ v)
+    unfold draw.ind;rw [if_neg t,if_neg e];ring
+  rw [s];have p := ix.pos n P h k l;field_simp <;> nlinarith
+
++ ix.sum (n : ℕ) (P Q : ℕ → ℕ → Prop) (h : ix.grid n P Q) (i : ℕ) (l : i<n) :
+    ix.count n P i=(∑ j<n, ix.count n (ix.meet P Q) 0*(1/ix.count n Q j))
+  have v : ix.count n P i=(∑ k<n, ∑ j<n, draw.ind (P i k)*draw.ind (Q j k)*(1/ix.count n Q j))
+    unfold ix.count;apply sum_below.congr;intro k hk
+    simp only [mul_assoc.real,sum_const_mul.real]
+    have w := ix.weight n Q h.2.1 k hk
+    unfold ix.count at w;rw [w,mul_one.real]
+  rw [v,sum_below.swap.real]
+  apply sum_below.congr;intro j hj
+  rw [sum_mul_const.real,ix.cell n P Q h i j l hj]
+
++ ix.first (n : ℕ) (P Q : ℕ → ℕ → Prop) (h : ix.grid n P Q) : ix.flat n P
+  have p := h.2.2.1.1
+  refine ⟨p,h.1,?_⟩
+  intro i hi;rw [ix.sum n P Q h i hi,ix.sum n P Q h 0 p]
+
++ ix.volume (n : ℕ) (P Q : ℕ → ℕ → Prop) (h : ix.grid n P Q) :
+    ix.count n P 0*ix.count n Q 0=(n:ℝ)*ix.count n (ix.meet P Q) 0
+  have f := ix.first n Q P (ix.transpose n P Q h)
+  have z : ix.count n P 0=(n:ℝ)*(ix.count n (ix.meet P Q) 0*(1/ix.count n Q 0))
+    rw [ix.sum n P Q h 0 f.1,←sum_const.real]
+    apply sum_below.congr;intro j hj;rw [f.2.2 j hj]
+  rw [z];have p := ix.pos n Q f.2.1 0 f.1;field_simp <;> ring

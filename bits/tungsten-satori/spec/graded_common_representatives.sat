@@ -1,4 +1,4 @@
-import modular.graded_common_representatives
+import cm.graded_common_representatives
 
 #axioms cuwa.same_head.common
 #axioms cuwa.common_basis.same_head

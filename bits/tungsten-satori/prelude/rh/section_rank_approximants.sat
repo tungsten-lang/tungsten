@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The approximate maps are monotone in both variables.
+-- Comparing at a common larger level bounds the loss of
+-- inclusion by the deficit at the target.
+import rh.section_rank_distance
+
+-> hz.family (E : SectionFamily τ η) (R : τ → ℕ → τ) : Prop :=
+  (∀ x i, E.rank (R x i)≤E.rank x) ∧
+  ∀ x y, E.le x y → ∀ i j, i≤j → E.le (R x i) (R y j)
+
+-> hz.stage (E : SectionFamily τ η) (R : τ → ℕ → τ) (x : τ) (e : ℝ) (t : τ) : Prop :=
+  ∃ y i, hz.near E x y e ∧ E.rank y≤E.rank (R y i)+e ∧ t=R y i
+
++ hz.common (E : SectionFamily τ η) (m : hz.modular E) (R : τ → ℕ → τ)
+    (h : hz.family E R) (x y : τ) (i j : ℕ) :
+    hz.gap E (R x i) (R y j)≤hz.gap E x y+(E.rank y-E.rank (R y j))
+  obtain ⟨u,l,t,_,v⟩ := m.2 x y
+  have a := h.2 x u l i (i+j) (by omega)
+  have b := h.2 y u t j (i+j) (by omega)
+  have c := hz.upper E m _ _ _ a b
+  unfold hz.gap;unfold hz.gap at c;linarith [h.1 u (i+j)]
+
++ hz.control (E : SectionFamily τ η) (m : hz.modular E) (R : τ → ℕ → τ)
+    (h : hz.family E R) (x y t : τ) (e : ℝ) (a : hz.stage E R y e t) (i : ℕ) :
+    hz.gap E (R x i) t≤hz.gap E x y+2*e
+  obtain ⟨z,j,p,d,v⟩ := a;rw [v]
+  linarith [hz.common E m R h x z i j,hz.triangle E m x y z,p.1]
+
++ hz.compare (E : SectionFamily τ η) (m : hz.modular E) (R : τ → ℕ → τ)
+    (h : hz.family E R) (x y s t : τ) (e d : ℝ) (a : hz.stage E R x e s) (b : hz.stage E R y d t) :
+    hz.gap E s t≤hz.gap E x y+e+2*d
+  obtain ⟨z,i,p,w,v⟩ := a;rw [v]
+  linarith [hz.control E m R h z y t d b i,hz.triangle E m z x y,p.2]
+
++ hz.approx_rank (E : SectionFamily τ η) (m : hz.modular E) (R : τ → ℕ → τ)
+    (h : hz.family E R) (x t : τ) (e : ℝ) (a : hz.stage E R x e t) :
+    E.rank x-2*e≤E.rank t ∧ E.rank t≤E.rank x+e
+  obtain ⟨z,i,p,w,v⟩ := a;rw [v]
+  constructor <;> linarith [p.1,p.2,h.1 z i,hz.lower E m z x,hz.lower E m x z]

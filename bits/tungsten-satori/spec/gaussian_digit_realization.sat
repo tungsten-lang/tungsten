@@ -1,4 +1,4 @@
-import modular.gaussian_digit_realization
+import rh.gaussian_digit_realization
 
 #axioms fm.part.blank
 #axioms fm.expand.left

@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Translate the origin of the test coordinates. A forward shear
+-- uses x+s*y, so the chart at its image uses x-s*y.
+import rh.taylor_character_marks
+
+-> sz.sub (A : CommRing σ) (x y : σ) : σ := A.add x (A.neg y)
+
+-> sz.view (A : CommRing σ) (F : α → ℝ → σ → σ → Prop) (s : σ)
+    (w : α) (l : ℝ) (x y : σ) : Prop :=
+  F w l (sz.sub A x (A.mul s y)) y
+
++ sz.forward (A : CommRing σ) (F : α → ℝ → σ → σ → Prop) (s : σ)
+    (p : ℕ) (mask : ℝ → σ) (G : α → α) (g : pz.shear (pz.system A p mask) F s G)
+    (z : α) (l : ℝ) (x y : σ) : sz.view A F s (G z) l x y ↔ F z l x y
+  unfold sz.view;rw [g z l (sz.sub A x (A.mul s y)) y];unfold pz.shift pz.system sz.sub;simp;rw [rz.undo]
+
++ sz.turn (A : CommRing σ) (F : α → ℝ → σ → σ → Prop) (s b : σ)
+    (p : ℕ) (mask : ℝ → σ) (G : α → α) (g : pz.shear (pz.system A p mask) F b G) :
+    pz.shear (pz.system A p mask) (sz.view A F s) b G
+  intro z l x y;unfold sz.view;rw [g z l (sz.sub A x (A.mul s y)) y];unfold pz.shift pz.system sz.sub;simp
+  rw [A.add_assoc,A.add_comm (A.neg (A.mul s y)),←A.add_assoc]
+
++ sz.residue (A : CommRing σ) (s b : σ) (p : ℕ) (mask : ℝ → σ) :
+    pz.residue (pz.system A p mask) s (sz.sub A b s) b
+  refine ⟨A.zero,?_⟩
+  unfold pz.system sz.sub;simp
+  rw [rz.undo,CommRing.mul_zero A,A.add_comm,A.zero_add]
+
++ sz.same (A : CommRing σ) (F : α → ℝ → σ → σ → Prop) (s b : σ)
+    (p : ℕ) (mask : ℝ → σ) (G H L : α → α)
+    (ext : ∀ v w, (∀ l x y, F v l x y ↔ F w l x y) → v=w)
+    (g : pz.shear (pz.system A p mask) F s G)
+    (h : pz.shear (pz.system A p mask) F (sz.sub A b s) H)
+    (k : pz.shear (pz.system A p mask) F b L) (z : α) : H (G z)=L z
+  apply ext;intro l x y;unfold pz.shear at h g k;rw [h,g,k]
+  unfold pz.shift pz.system sz.sub;simp
+  rw [A.add_assoc,←CommRing.right_distrib A,rz.undo]

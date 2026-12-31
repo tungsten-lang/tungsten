@@ -1,4 +1,4 @@
-import modular.graded_last_column
+import frames.graded_last_column
 
 #axioms cuwa.last_column.apply
 #axioms cuwa.last_column.pair

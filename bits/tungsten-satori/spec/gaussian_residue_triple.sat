@@ -1,4 +1,4 @@
-import modular.gaussian_residue_triple
+import rh.gaussian_residue_triple
 
 #axioms rd.append
 #axioms rd.two.hit

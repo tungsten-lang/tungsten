@@ -1,4 +1,4 @@
-import modular.finite_partition_product
+import rh.finite_partition_product
 
 #axioms ix.swap
 #axioms ix.row

@@ -1,4 +1,4 @@
-import modular.tensor_scalar_commutant
+import frames.tensor_scalar_commutant
 
 #axioms cmat.kblock.decompose
 #axioms cmat.kblock.reflect

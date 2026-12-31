@@ -1,4 +1,4 @@
-import modular.affine_scalar_projection
+import rh.affine_scalar_projection
 
 #axioms lz.choose
 #axioms lz.contract

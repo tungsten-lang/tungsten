@@ -1,4 +1,4 @@
-import modular.digit_strip_mass
+import rh.digit_strip_mass
 
 #axioms stair.read.fixed
 #axioms stair.read.finite

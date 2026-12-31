@@ -1,4 +1,4 @@
-import modular.translated_finite_lists
+import frames.translated_finite_lists
 
 #axioms cfs.cover_rows
 #axioms amp.coset.extension_list

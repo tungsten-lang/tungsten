@@ -1,4 +1,4 @@
-import modular.graded_string_skew_support
+import frames.graded_string_skew_support
 
 #axioms cuwa.band.zero
 #axioms cuwa.band.support

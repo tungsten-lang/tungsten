@@ -1,4 +1,4 @@
-import modular.finite_frame_perpendicular_volume
+import cm.finite_frame_perpendicular_volume
 
 #axioms cuwa.gram.integral_unitary
 #axioms fher.class_coordinates.read

@@ -1,0 +1,35 @@
+-- Absorb a rational change of basis into the finite frame.
+import cm.finite_frame_index_change
+
++ clmn.frame_index.agree (d N k : ℕ) (ok : ctp.field_ok d N) (A B : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (u v : ℝ) (x : clmn.frame_index (cm_field d N) k A u) (y : clmn.frame_index (cm_field d N) k B v)
+    (e : ∀ w, cfin_place w → cmat.eq_on k (A w) (B w)) : u=v
+  obtain ⟨_,p,f⟩ := x; obtain ⟨_,q,g⟩ := y
+  obtain ⟨M,W,test⟩ := clmn.tests.exists d N ok (p+q)
+  rw [←f (p+q) (by omega) M W test,←g (p+q) (by omega) M W test]
+  unfold clmn.frame_volume clmn.volume
+  rw [←real_prod.eq_prod_below,←real_prod.eq_prod_below]; apply real_prod.congr; intro i hi
+  rw [cmat.det_congr k (A (W i)) (B (W i)) (e (W i) (test.1.1 i hi))]
+
++ clmn.frame_index.replace (N0 d s k : ℕ) (par : cm_params N0 d) (P : ℕ → ℕ → ℂ)
+    (p : cmat.gl_over (cm_field d (cm_N1 N0 s)) k P)
+    (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.frame (cm_field d (cm_N1 N0 s)) k k A)
+    (u : ℝ) (idx : clmn.frame_index (cm_field d (cm_N1 N0 s)) k A u) :
+    let N := cm_N1 N0 s in let t := ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) (cmat.det k P) in
+    ∃ B v, fher.frame (cm_field d N) k k B ∧ clmn.frame_index (cm_field d N) k B v ∧
+      (∀ w, cmat.eq_on k (cmat.mul k P (B w)) (A w)) ∧ u=t*v
+  have ok := ctf.field_ok_of_params N0 d s par
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have inv := cmat.field_inverse.of_det _ nf.1 k P p.1 p.2
+  have gl : cmat.gl_over (cm_field d (cm_N1 N0 s)) k (cmat.inv k P)
+    refine ⟨inv.inverse_entries,?_⟩
+    rw [cmat.det_inv k P p.2]; exact complex.inv_ne_zero _ p.2
+  set B := fun w => cmat.mul k (cmat.inv k P) (A w) with hB
+  have b : fher.frame (cm_field d (cm_N1 N0 s)) k k B
+    rw [hB]; exact fher.frame.scale _ _ k nf _ gl A a
+  have e : ∀ w, cmat.eq_on k (cmat.mul k P (B w)) (A w)
+    intro w i hi j hj; rw [hB,←cmat.mul_assoc,cmat.mul_congr_left k _ cmat.id (A w) i j (inv.right i hi),cmat.mul_id_left k _ i j hi]
+  obtain ⟨v,vol⟩ := clmn.frame_index.of_frame _ _ k ok B b
+  have norm := clmn.frame_index.scale N0 d s k par P p B b v vol
+  refine ⟨B,v,b,vol,e,?_⟩
+  exact (clmn.frame_index.agree _ _ k ok (fun w => cmat.mul k P (B w)) A _ _ norm idx (by intro w fw; exact e w)).symm

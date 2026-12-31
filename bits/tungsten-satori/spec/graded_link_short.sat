@@ -1,4 +1,4 @@
-import modular.graded_link_short
+import cm.graded_link_short
 
 #axioms cuwa.short_index.last
 #axioms cuwa.short_block.full

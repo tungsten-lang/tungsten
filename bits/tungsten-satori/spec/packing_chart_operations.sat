@@ -1,4 +1,4 @@
-import modular.packing_chart_operations
+import cm.packing_chart_operations
 
 #axioms RuleChart.pair.norm
 #axioms RuleChart.pair.front

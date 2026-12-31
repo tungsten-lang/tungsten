@@ -1,4 +1,4 @@
-import modular.finite_cm_precision
+import cm.finite_cm_precision
 
 #axioms finlim.cell
 #axioms finlim.rep

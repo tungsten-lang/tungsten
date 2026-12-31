@@ -1,3 +1,3 @@
-import modular.noise_period_inner
+import rh.noise_period_inner
 
 #axioms nf.gram

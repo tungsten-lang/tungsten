@@ -1,0 +1,48 @@
+-- A finite upper bound that retains the weights on both indices.
+import frames.synthesis_coefficients
+import frames.packing_slice_comparison
+
++ amp.synthesis.square (k m : ℕ) (w : ℕ → ℝ) (W : ℕ → α → ℕ → ℂ) (g : ℕ → ℕ → ℂ)
+    (nw : ∀ a<k, 0≤w a) (z : α) :
+    complex.norm_sq (amp.synthesis k m w W g z)≤amp.family_energy k m w g*amp.family_energy k m w (fun a => W a z)
+  have nn : ∀ p<k*m, 0≤w (p/m)
+    intro p hp;exact nw _ (cmat.block_range k m p hp).1
+  have cs := csum.weighted_square (k*m) (fun p => complex.of_real (w (p/m))) (fun p => complex.conj (g (p/m) (p%m))) (fun p => W (p/m) z (p%m)) (fun p => w (p/m)) nn (by intro p hp x y;rw [complex.abs_of_real_nonneg _ (nn p hp)])
+  simp only [complex.norm_sq_conj] at cs
+  rw [amp.flat_weight.energy k m w g,amp.flat_weight.energy k m w (fun a => W a z)] at cs
+  rw [amp.synthesis.dot]
+  have e : cdot (k*m) (amp.flat_coeff m w g) (amp.flat_fields m W z)=csum (k*m) (fun p => complex.mul (complex.of_real (w (p/m))) (complex.mul (complex.conj (g (p/m) (p%m))) (W (p/m) z (p%m))))
+    unfold cdot amp.flat_coeff amp.flat_fields;apply csum.congr;intro p hp
+    have h : complex.conj (complex.of_real (w (p/m)))=complex.of_real (w (p/m)) := by apply complex.ext <;> simp
+    rw [complex.conj_mul,h];ring
+  rw [e];exact cs
+
++ amp.grid_bound.trace (k m n : ℕ) (w d : ℕ → ℝ) (W : ℕ → ℕ → ℕ → ℂ) (B : ℝ)
+    (nw : ∀ a<k, 0≤w a) (nd : ∀ i<n, 0≤d i)
+    (h : (∑ i<n, d i*amp.family_energy k m w (fun a => W a i))≤B) :
+    amp.grid_bound k m n w d W B
+  intro g
+  apply le_trans.real _ _ _ _ (mul_le_mul_of_nonneg_right.real _ _ _ h (amp.family_energy.nonneg k m w nw g))
+  rw [←sum_mul_const.real];apply sum_le.real;intro i hi
+  rw [mul_assoc.real,mul_comm.real (amp.family_energy k m w (fun a => W a i)) _]
+  exact mul_le_mul_of_nonneg_left.real _ _ _ (amp.synthesis.square k m w W g nw i) (nd i hi)
+
++ amp.grid_bound.pointwise (k m n : ℕ) (w d : ℕ → ℝ) (W : ℕ → ℕ → ℕ → ℂ)
+    (nw : ∀ a<k, 0≤w a) (one : (∑ a<k, w a)=1) (nd : ∀ i<n, 0≤d i)
+    (M L : ℝ) (mass : (∑ i<n, d i)≤M) (lim : ∀ a<k, ∀ i<n, l2.energy m (W a i)≤L*L) :
+    amp.grid_bound k m n w d W (M*(L*L))
+  apply amp.grid_bound.trace k m n w d W _ nw nd
+  apply le_trans.real _ _ _ _ (mul_le_mul_of_nonneg_right.real _ _ (L*L) mass (by nlinarith))
+  rw [←sum_mul_const.real];apply sum_le.real;intro i hi
+  have cmp : ∀ a<k, w a*l2.energy m (W a i)≤w a*(L*L)
+    intro a ha;exact mul_le_mul_of_nonneg_left.real _ _ _ (lim a ha i hi) (nw a ha)
+  have b := sum_le.real _ _ k cmp;rw [sum_mul_const.real,one,one_mul.real] at b
+  unfold amp.family_energy;exact mul_le_mul_of_nonneg_left.real _ _ _ b (nd i hi)
+
++ amp.energy.pointwise (m n : ℕ) (d : ℕ → ℝ) (W : ℕ → ℕ → ℂ)
+    (nd : ∀ i<n, 0≤d i) (M L : ℝ) (mass : (∑ i<n, d i)≤M)
+    (lim : ∀ i<n, l2.energy m (W i)≤L*L) :
+    (∑ i<n, d i*l2.energy m (W i))≤M*(L*L)
+  apply le_trans.real _ _ _ _ (mul_le_mul_of_nonneg_right.real _ _ (L*L) mass (by nlinarith))
+  rw [←sum_mul_const.real];apply sum_le.real;intro i hi
+  exact mul_le_mul_of_nonneg_left.real _ _ _ (lim i hi) (nd i hi)

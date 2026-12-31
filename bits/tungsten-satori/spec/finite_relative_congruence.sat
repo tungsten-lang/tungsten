@@ -1,4 +1,4 @@
-import modular.finite_relative_congruence
+import cm.finite_relative_congruence
 
 #axioms cwfc.normalized.same
 #axioms cwfc.relative.same

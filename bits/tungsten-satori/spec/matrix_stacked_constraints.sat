@@ -1,4 +1,4 @@
-import modular.matrix_stacked_constraints
+import cm.matrix_stacked_constraints
 
 #axioms cmat.from_rows.test_product
 #axioms cmat.from_rows.det_test

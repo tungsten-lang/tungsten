@@ -1,4 +1,4 @@
-import modular.rational_divisor_mass
+import rh.rational_divisor_mass
 
 #axioms divisorial.not_small
 #axioms divisorial.one

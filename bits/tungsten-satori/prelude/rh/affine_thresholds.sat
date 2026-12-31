@@ -1,0 +1,45 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Both the positive part of an affine function and a test of
+-- its sign require at most one additional cut.
+import rh.finite_affine_cuts
+
++ fa.branch (P : (ℝ → ℝ) → Prop)
+    (cut : ∀ f g F, P f → P g → ∀ c : ℝ, (∀ x, x<c → f x=F x) → (∀ x, c<x → g x=F x) → P F)
+    (a b : ℝ) (f g F : ℝ → ℝ) (h : P f) (k : P g)
+    (yes : ∀ x, 0≤a*x+b → f x=F x) (no : ∀ x, a*x+b<0 → g x=F x) : P F
+  by_cases z : a=0
+  · by_cases v : 0≤b
+    · have e : f=F := by funext x;apply yes;rw [z];linarith
+      rw [←e];exact h
+    have e : g=F := by funext x;apply no;rw [z];linarith
+    rw [←e];exact k
+  set c := (-b)/a with ec
+  have e : c*a= -b := by rw [ec,mul_div_cancel.real _ _ z]
+  by_cases l : 0<a
+  · apply cut g f F k h c
+    · intro x hx;apply no;nlinarith
+    intro x hx;apply yes;nlinarith
+  apply cut f g F h k c
+  · intro x hx;apply yes;nlinarith
+  intro x hx;apply no;nlinarith
+
++ fa.diff (f g : ℝ → ℝ) (h : fa.finite f) (k : fa.finite g) :
+    fa.finite (fun x => if g x≤f x then f x-g x else 0)
+  apply fa.zip f g h k (fun a b => if b≤a then a-b else 0)
+  intro a b c d
+  apply fa.branch fa.finite (by intro l r q hl hr;exact fa.cut l r q hl hr) (a-c) (b-d) _ _ _ (fa.line (a-c) (b-d)) (fa.const 0)
+  · intro x h;rw [if_pos (by linarith)];ring
+  intro x h;rw [if_neg (by linarith)]
+
++ fa.threshold (f : ℝ → ℝ) (h : fa.finite f) (t : ℝ) :
+    steps.finite (fun x => if t≤f x then (1:ℝ) else 0)
+  apply h (fun g => steps.finite (fun x => if t≤g x then (1:ℝ) else 0))
+  constructor
+  · intro a b
+    apply fa.branch (fun f : ℝ → ℝ => steps.finite f) (by intro l r q hl hr;exact steps.finite.cut l r q hl hr) a (b-t) _ _ _ (steps.finite.const (1:ℝ)) (steps.finite.const (0:ℝ))
+    · intro x h;rw [if_pos (by linarith)]
+    intro x h;rw [if_neg (by linarith)]
+  intro l r F hl hr c L R
+  apply steps.finite.cut _ _ _ hl hr c
+  · intro x hx;rw [L x hx]
+  intro x hx;rw [R x hx]

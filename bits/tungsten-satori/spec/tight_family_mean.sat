@@ -1,4 +1,4 @@
-import modular.tight_family_mean
+import frames.tight_family_mean
 
 #axioms cfam_sum.tight_mean
 #axioms cfam_sum.tight_total

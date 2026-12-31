@@ -1,4 +1,4 @@
-import modular.indefinite_frobenius
+import cm.indefinite_frobenius
 
 #axioms cmat.signature.entry
 #axioms cmat.signature.column

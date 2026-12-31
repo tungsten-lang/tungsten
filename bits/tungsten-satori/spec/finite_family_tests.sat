@@ -1,4 +1,4 @@
-import modular.finite_family_tests
+import frames.finite_family_tests
 
 #axioms cfs.eventually.exists
 #axioms cfs.eventually.both

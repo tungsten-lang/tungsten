@@ -1,4 +1,4 @@
-import modular.graded_pair_annihilation
+import cm.graded_pair_annihilation
 
 #axioms cuwa.pair_coordinates.vanish
 #axioms cuwa.pair_coordinates.tails

@@ -1,4 +1,4 @@
-import modular.finite_frame_generators
+import cm.finite_frame_generators
 
 #axioms fher.generators.read
 #axioms fher.generators.exists

@@ -1,0 +1,94 @@
+-- Move a finite average of cutoffs inside an unordered sum.
+import frames.stabilizer_period_balance
+import analysis.family_sum_support
+import analysis.unordered_absolute
+import frames.target_stabilizer_average
+
+-> cfam.cutoff_fraction (n : ℕ) (cuts : ℕ → α → Prop) (x : α) : ℂ :=
+  csum.mean n (fun i => if cuts i x then complex.one else complex.zero)
+
++ cfam_sum.cutoff_average (D : α → Prop) (n : ℕ) (cuts : ℕ → α → Prop) (f : α → ℂ) (value : ℕ → ℂ)
+    (sums : ∀ i<n, cfam_sum (fun x => D x ∧ cuts i x) f (value i)) :
+    cfam_sum D (fun x => complex.mul (cfam.cutoff_fraction n cuts x) (f x)) (csum.mean n value)
+  set term := fun i x => if cuts i x then f x else complex.zero with ht
+  have full : ∀ i<n, cfam_sum D (term i) (value i)
+    intro i ii
+    have zeros : ∀ x, D x → ¬cuts i x → term i x=complex.zero
+      intro x dx out; rw [ht,if_neg out]
+    apply (cfam_sum.restrict_zero_terms D (cuts i) (term i) (value i) zeros).mpr
+    apply cfam_sum.congr (fun x => D x ∧ cuts i x) (fun x => D x ∧ cuts i x) f (term i) (value i) (by intro x; rfl) ?_ (sums i ii)
+    intro x mem; rw [ht,if_pos mem.2]
+  have once := cfam_sum.csum D n term value full
+  set c := complex.of_real (1/(n : ℝ)) with hc
+  have total := cfam_sum.const_mul D (fun x => csum n (fun i => term i x)) (csum n value) c once
+  unfold csum.mean; rw [←hc]
+  apply cfam_sum.congr D D _ _ _ (by intro x; rfl) ?_ total
+  intro x dx; unfold cfam.cutoff_fraction csum.mean
+  rw [←hc,complex.mul_assoc,←csum.scale_right]
+  congr 1; apply csum.congr; intro i ii; rw [ht]
+  by_cases hit : cuts i x
+  · rw [if_pos hit,if_pos hit,complex.one_mul]
+  · rw [if_neg hit,if_neg hit,complex.zero_mul]
+
++ cfam.cutoff_fraction.of_constant (n : ℕ) (pos : 0<n) (cuts : ℕ → α → Prop) (x : α) (keep : Prop)
+    (same : ∀ i<n, cuts i x ↔ keep) :
+    cfam.cutoff_fraction n cuts x=(if keep then complex.one else complex.zero)
+  unfold cfam.cutoff_fraction csum.mean; apply csum.average_of_const n _ _ pos
+  intro i ii; by_cases k : keep
+  · rw [if_pos ((same i ii).mpr k),if_pos k]
+  · rw [if_neg (by intro yes; exact k ((same i ii).mp yes)),if_neg k]
+
++ cfam_sum.cutoff_average_boundary (D grid : α → Prop) (n : ℕ) (pos : 0<n) (cuts : ℕ → α → Prop) (f : α → ℂ) (s : ℂ) (value : ℕ → ℂ)
+    (inside : ∀ x, grid x → D x) (original : cfam_sum grid f s)
+    (sums : ∀ i<n, cfam_sum (fun x => D x ∧ cuts i x) f (value i)) :
+    let mixed := fun x => ∃ i<n, ¬(cuts i x ↔ grid x) in
+    let term := fun x => complex.mul
+      (complex.sub (if grid x then complex.one else complex.zero) (cfam.cutoff_fraction n cuts x)) (f x) in
+    cfam_sum (fun x => D x ∧ mixed x) term (complex.sub s (csum.mean n value))
+  set mixed := fun x => ∃ i<n, ¬(cuts i x ↔ grid x) with hm
+  set raw := fun x => if grid x then f x else complex.zero with hr
+  set average := fun x => complex.mul (cfam.cutoff_fraction n cuts x) (f x) with ha
+  set term := fun x => complex.mul
+      (complex.sub (if grid x then complex.one else complex.zero) (cfam.cutoff_fraction n cuts x)) (f x) with ht
+  have zero : ∀ x, D x → ¬grid x → raw x=complex.zero
+    intro x dx no; rw [hr,if_neg no]
+  have on_grid : cfam_sum (fun x => D x ∧ grid x) raw s
+    apply cfam_sum.congr grid (fun x => D x ∧ grid x) f raw s ?_ ?_ original
+    · intro x; constructor
+      · intro hit; exact ⟨inside x hit,hit⟩
+      · intro hit; exact hit.2
+    · intro x hit; rw [hr,if_pos hit]
+  have full := (cfam_sum.restrict_zero_terms D grid raw s zero).mpr on_grid
+  have avg := cfam_sum.cutoff_average D n cuts f value sums; rw [←ha] at avg
+  have diff := cfam_sum.sub D raw average s (csum.mean n value) full avg
+  have boundary : cfam_sum D term (complex.sub s (csum.mean n value))
+    apply cfam_sum.congr D D (fun x => complex.sub (raw x) (average x)) term _ (by intro x; rfl) ?_ diff
+    intro x dx; rw [hr,ha,ht]; by_cases hit : grid x
+    · rw [if_pos hit,if_pos hit]; ring
+    · rw [if_neg hit,if_neg hit]; ring
+  have outside : ∀ x, D x → ¬mixed x → term x=complex.zero
+    intro x dx no
+    have same : ∀ i<n, cuts i x ↔ grid x
+      intro i ii; by_contra bad; apply no; rw [hm]; exact ⟨i,ii,bad⟩
+    rw [ht,cfam.cutoff_fraction.of_constant n pos cuts x (grid x) same]; ring
+  have restricted := (cfam_sum.restrict_zero_terms D mixed term _ outside).mp boundary
+  rw [hm] at restricted; exact restricted
+
++ AdelicStabilizerList.cutoff_fraction_translate (G : AdelicStabilizerList) (r : ℕ) (grid : Mat G.rank r → Prop)
+    (j : ℕ) (p : ℕ → ℕ)
+    (prod : ∀ i<G.size, p i<G.size ∧ cmat.eq_on G.rank (G.element (p i)) (cmat.mul G.rank (G.element i) (G.element j)))
+    (injective : ∀ i<G.size, ∀ l<G.size, p i=p l → i=l) (Y : Mat G.rank r) :
+    let cuts := fun i Z => grid (cmat.change_matrix G.rank r (G.element i) cmat.id Z) in
+    cfam.cutoff_fraction G.size cuts (cmat.change_matrix G.rank r (G.element j) cmat.id Y)=
+      cfam.cutoff_fraction G.size cuts Y
+  set cuts := fun i Z => grid (cmat.change_matrix G.rank r (G.element i) cmat.id Z) with hcuts
+  set g := fun i => if cuts i Y then complex.one else complex.zero with hg
+  have one : ∀ i<G.size, (if cuts i (cmat.change_matrix G.rank r (G.element j) cmat.id Y) then complex.one else complex.zero)=g (p i)
+    intro i ii; rw [hg,hcuts,cmat.change_left_mul G.rank r (G.element i) (G.element j) (G.element (p i)) Y (prod i ii).2]
+  unfold cfam.cutoff_fraction csum.mean
+  rw [csum.congr G.size _ _ one,csum.of_bounded_injection G.size p g (by intro i ii; exact (prod i ii).1) injective,hg]
+
+#axioms cfam_sum.cutoff_average
+#axioms cfam.cutoff_fraction.of_constant
+#axioms cfam_sum.cutoff_average_boundary
+#axioms AdelicStabilizerList.cutoff_fraction_translate

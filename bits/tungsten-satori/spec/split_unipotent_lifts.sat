@@ -1,4 +1,4 @@
-import modular.split_unipotent_lifts
+import frames.split_unipotent_lifts
 
 #axioms cuwa.unipotent.diff
 #axioms cuwa.strict.jump

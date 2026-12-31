@@ -1,3 +1,3 @@
-import modular.graded_integral_products
+import frames.graded_integral_products
 
 #axioms cuwa.flag_integral.products

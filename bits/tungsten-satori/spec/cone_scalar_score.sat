@@ -1,4 +1,4 @@
-import modular.cone_scalar_score
+import rh.cone_scalar_score
 
 #axioms lz.mid
 #axioms lz.maximizers

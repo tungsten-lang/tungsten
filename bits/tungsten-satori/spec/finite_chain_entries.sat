@@ -1,4 +1,4 @@
-import modular.finite_chain_entries
+import frames.finite_chain_entries
 
 #axioms ctch.coord.last
 #axioms ctch.coord.drop

@@ -1,4 +1,4 @@
-import modular.taylor_cyclic_graphs
+import rh.taylor_cyclic_graphs
 
 #axioms tz.line_map
 #axioms tz.select

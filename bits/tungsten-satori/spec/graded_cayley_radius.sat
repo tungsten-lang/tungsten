@@ -1,4 +1,4 @@
-import modular.graded_cayley_radius
+import cm.graded_cayley_radius
 
 #axioms cmat.entry_bound.inverse_one
 #axioms cmat.entry_bound.cayley

@@ -1,4 +1,4 @@
-import modular.analytic_projection_path
+import frames.analytic_projection_path
 
 #axioms ktype.germ.scale
 #axioms ktype.point

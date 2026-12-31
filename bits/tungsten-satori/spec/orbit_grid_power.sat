@@ -1,4 +1,4 @@
-import modular.orbit_grid_power
+import frames.orbit_grid_power
 
 #axioms cfam_list.recenter
 #axioms amp.grid_list.power

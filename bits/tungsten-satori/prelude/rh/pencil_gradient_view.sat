@@ -1,0 +1,32 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A mark is read from the closure of stabilized flags.
+-- This needs neither a total representative nor a second limit functional.
+import rh.pencil_closed_growth
+import rh.parabolic_realized_flags
+
+-> nz.model (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (p : ℕ) (U : UnitPencil α δ) (Z : StepLimit τ δ) (C : SectionChart α σ) (s : ℕ → ℕ) : Prop :=
+  mz.levels P C ∧ kz.complete U.U ∧
+  jz.space P E p Z U ∧ jz.contacts P E p Z C U s
+
+-> nz.view (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (U : UnitPencil α δ) (C : SectionChart α σ) (p : ℕ) (Z : StepLimit τ δ) : δ → α :=
+  nz.map P E Z U (mz.realize P E r C U.U p)
+
++ nz.probe (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (o : iz.model P E r) (C : SectionChart α σ) (U : UnitPencil α δ)
+    (m : ℕ) (h : nz.base U m) (Z : StepLimit τ δ) (s : ℕ → ℕ) (p : ℕ)
+    (z : C.span=iz.span P E r) (u : bz.base C U.U) (l : bz.linear C)
+    (w : ez.stable P C) (g : hz.geometry P E p) (a : nz.model P E r p U Z C s)
+    (space : az.space U.U C.a C.H r (C.B^2)) (ap : pl.apart 4 s) :
+    nz.metric U s (nz.view P E r U C p Z) ∧ (∃ y, nz.tests U s (nz.view P E r U C p Z) C.a y) ∧
+    bz.tables C U (nz.view P E r U C p Z) s ∧
+    ∀ x, U.X.finite x → ∃ y, U.U.len y=0 ∧ U.X.contact (s 3) y x=0
+  obtain ⟨d,c,f,k⟩ := a
+  obtain ⟨chart,j,y⟩ := mz.assemble P E r o p g.1.1.1 U h.1.1 C u w space d
+  obtain ⟨metric,one,tabs⟩ := nz.metric_tables P E r b o p g Z C U s m h f k _ j y z u l w c ap
+  have fixed := nz.fixed P E r o C U m h chart _ s z metric one
+  refine ⟨metric,nz.opposite U m h C u s _ metric fixed,tabs,?_⟩
+  intro x q;refine ⟨mz.origin C,?_,nz.empty P E r C U chart p g.1.1.1 Z s f k x q 3 (by omega)⟩
+  have z := mz.vanish P r C U.U chart (mz.origin C)
+  rw [rc.diag U.U chart.1.1.1 chart.1.1.2.1] at z;nlinarith

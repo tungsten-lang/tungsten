@@ -1,0 +1,52 @@
+-- A finite linear combination of the rational family gives
+-- an actual local vector with the two prescribed middle readings.
+import cm.graded_chart_lifts
+import cm.graded_link_mixed_kernel
+
+-> cuwa.chart_lift (n b k : ℕ) (A U : ℕ → ℕ → ℂ) (v x : ℕ → ℂ) : Prop :=
+  let y := cmat.apply (b+1) (cmat.inv (b+1) U) v in
+  cuwa.middle_lift n b k (cuwa.turn b y v) x ∧
+  cuwa.middle_lift n b k (cuwa.turn b v y) (cmat.apply n A x)
+
++ cuwa.lift_family.local (E : ℂ → Prop) (n b k m : ℕ) (room : b+k<n)
+    (A U X Y : ℕ → ℕ → ℂ) (nz : cmat.det (b+1) U≠complex.zero)
+    (a : cuwa.lift_family E n b k m A U X Y) (v d : ℕ → ℂ)
+    (read : ∀ i<b+1, cmat.apply m (cuwa.target_side b k X Y) d i=v i) :
+    let x := cmat.apply m X d in
+    (∀ i<n, cmat.apply n A x i=cmat.apply m Y d i) ∧ cuwa.chart_lift n b k A U v x
+  have img : ∀ i<n, cmat.apply n A (cmat.apply m X d) i=cmat.apply m Y d i
+    intro i hi; rw [←cmat.apply_mul_rect]; unfold cmat.apply
+    apply csum.congr; intro j hj; rw [a.image i hi j hj]
+  have eq : ∀ i<b+1, cmat.apply (b+1) U (cmat.apply m (cuwa.other_side b k X Y) d) i=v i
+    intro i hi; rw [←cmat.apply_mul_rect,←read i hi]; unfold cmat.apply
+    apply csum.congr; intro j hj; rw [a.graph i hi j hj]
+  have inv : cmat.eq_on (b+1) (cmat.mul (b+1) (cmat.inv (b+1) U) U) cmat.id := cmat.inv_mul_eq_id _ U nz
+  have other : ∀ i<b+1, cmat.apply m (cuwa.other_side b k X Y) d i=cmat.apply (b+1) (cmat.inv (b+1) U) v i
+    intro i hi; rw [←cmat.apply.undo (b+1) _ _ inv _ i hi]
+    exact cmat.apply.agree (b+1) _ _ _ eq i
+  refine ⟨img,⟨?_,?_,?_⟩,?_,?_,?_⟩
+  · intro i hi; unfold cuwa.turn; rw [if_pos hi,←other i (by omega)]
+    unfold cmat.apply cuwa.other_side; simp only [if_pos hi]
+  · unfold cuwa.turn; rw [if_neg (by omega),←read b (by omega)]
+    unfold cmat.apply cuwa.target_side; simp only [if_neg (by omega)]
+  · intro i hi lo; unfold cmat.apply; apply csum.zero_of_all_zero
+    intro t ht; rw [(a.tails i hi lo t ht).1,complex.zero_mul]
+  · intro i hi; unfold cuwa.turn; rw [img i (by omega),if_pos hi,←read i (by omega)]
+    unfold cmat.apply cuwa.target_side; simp only [if_pos hi]
+  · unfold cuwa.turn; rw [img _ room,if_neg (by omega),←other b (by omega)]
+    unfold cmat.apply cuwa.other_side; simp only [if_neg (by omega)]
+  intro i hi lo; rw [img i hi]; unfold cmat.apply
+  apply csum.zero_of_all_zero; intro t ht; rw [(a.tails i hi lo t ht).2,complex.zero_mul]
++ cuwa.chart_lifts.local (E : ℂ → Prop) (n b k h : ℕ) (room : b+k<n) (A U : ℕ → ℕ → ℂ)
+    (nz : cmat.det (b+1) U≠complex.zero) (J M : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (a : cuwa.chart_lifts E n b k h A U J M) (w : ℂ → ℝ) (fw : cfin_place w) (j : ℕ) (hj : j<h) :
+    ∃ x, cuwa.chart_lift n b k A U (cmat.col (M w) j) x ∧
+      ∀ i<n, w (cmat.apply n (J w) (cmat.apply n A x) i)≤1
+  obtain ⟨m,X,Y,C,f,_,int,read⟩ := a
+  have e : ∀ i<b+1, cmat.apply m (cuwa.target_side b k X Y) (cmat.col (C w) j) i=cmat.col (M w) j i
+    intro i hi; exact read w fw i hi j hj
+  obtain ⟨img,hit⟩ := cuwa.lift_family.local E n b k m room A U X Y nz f _ _ e
+  refine ⟨cmat.apply m X (cmat.col (C w) j),hit,?_⟩
+  intro i hi
+  rw [cmat.apply.agree n (J w) _ _ img i,←cmat.apply_mul_rect]
+  exact (int i hi j hj).integral w fw

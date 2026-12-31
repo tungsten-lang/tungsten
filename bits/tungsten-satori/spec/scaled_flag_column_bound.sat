@@ -1,4 +1,4 @@
-import modular.scaled_flag_column_bound
+import frames.scaled_flag_column_bound
 
 #axioms bframe.block.column_bound
 #axioms bframe.scale.reserve

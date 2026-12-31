@@ -1,0 +1,56 @@
+-- A product of row grids. Each row has its own translated triangular
+-- map, all with the same diagonal step lengths.
+import frames.hua_kernel_row_sum
+
+-> hua.matrix (n d b t i : ℕ) : ℕ → ℂ :=
+  hua.vector n d (hua.digit ((n*n)^d) b t i)
+
+-> hua.translated (n d b : ℕ) (Z : ℕ → (ℕ → ℂ) → ℕ → ℂ) (t i : ℕ) : ℕ → ℂ :=
+  Z i (hua.matrix n d b t i)
+
++ hua.matrix.old (n d b t u i : ℕ) (hu : u<(n*n)^d) (hi : i<b) :
+    hua.matrix n d (b+1) (t*(n*n)^d+u) i=hua.matrix n d b t i
+  unfold hua.matrix; rw [hua.digit.append _ b t u i hu,if_neg (by omega)]
+
++ hua.matrix.new (n d b t u : ℕ) (hu : u<(n*n)^d) :
+    hua.matrix n d (b+1) (t*(n*n)^d+u) b=hua.vector n d u
+  unfold hua.matrix; rw [hua.digit.append _ b t u b hu,if_pos (by rfl)]
+
++ hua.translated.last (n d b k : ℕ) (width : d≤k)
+    (Z : ℕ → (ℕ → ℂ) → ℕ → ℂ) (α : ℕ → ℂ) (h : hua.triangular d (Z b) α) (t : ℕ) :
+    hua.area d α*(∑ u<(n*n)^d, cuwa.hua_kernel (b+1) d (k+1) (hua.translated n d (b+1) Z (t*(n*n)^d+u)))≤
+      (64:ℝ)^d*cuwa.hua_kernel b d k (hua.translated n d b Z t)
+  apply hua.triangular.row n b d k width (hua.translated n d b Z t) (Z b) α h (fun u => hua.translated n d (b+1) Z (t*(n*n)^d+u))
+  · intro u hu i hi j hj; unfold hua.translated; rw [hua.matrix.old n d b t u i hu hi]
+  intro u hu j hj; unfold hua.translated; rw [hua.matrix.new n d b t u hu]
+
++ cmat.hua_det.no_rows (d : ℕ) (G : ℕ → ℕ → ℂ) : cmat.hua_det 0 d G=1
+  rw [cmat.hua_det.dual,cmat.hua_det.empty]
+
++ cuwa.hua_kernel.no_rows (d e : ℕ) (G : ℕ → ℕ → ℂ) : cuwa.hua_kernel 0 d e G=1
+  have t : (1:ℝ)/1=1 := by norm_num
+  unfold cuwa.hua_kernel
+  rw [cmat.hua_det.no_rows,t,←real_prod.const_eq_pow e 1,real_prod.ones]
+
++ hua.matrix.sum (n d b k : ℕ) (width : d≤k)
+    (Z : ℕ → (ℕ → ℂ) → ℕ → ℂ) (α : ℕ → ℂ) (h : ∀ i<b, hua.triangular d (Z i) α) :
+    (hua.area d α)^b*(∑ t<((n*n)^d)^b, cuwa.hua_kernel b d (b+k) (hua.translated n d b Z t))≤((64:ℝ)^d)^b
+  induction b with h b ih h
+  · have q : ∀ f : ℕ → ℝ, (∑ i<1, f i)=f 0
+      intro f; have k : 1=0+1 := by omega
+      rw [k,sum_below_succ,sum_below_zero]; ring
+    rw [pow_zero.nat,q,cuwa.hua_kernel.no_rows]; norm_num
+  rw [succ_eq_add_one.nat] at h ⊢
+  have r : b+1+k=b+k+1 := by omega
+  have w : d≤b+k := by omega
+  have p := h b (by omega)
+  have a := hua.area.pos d (Z b) α p
+  have m : hua.area d α*(∑ t<((n*n)^d)^b, ∑ u<(n*n)^d, cuwa.hua_kernel (b+1) d (b+k+1)
+      (hua.translated n d (b+1) Z (t*(n*n)^d+u)))≤
+      (64:ℝ)^d*(∑ t<((n*n)^d)^b, cuwa.hua_kernel b d (b+k) (hua.translated n d b Z t))
+    rw [←sum_const_mul.real,←sum_const_mul.real]; apply sum_le.real
+    intro t ht; exact hua.translated.last n d b (b+k) w Z α p t
+  have l := mul_le_mul_of_nonneg_left.real _ _ _ m (pow_nonneg.real (hua.area d α) b (by linarith))
+  have y := ih (by intro i hi; exact h i (by omega))
+  have g := mul_le_mul_of_nonneg_left.real _ _ _ y (pow_nonneg.real 64 d (by linarith))
+  rw [r,pow_succ.nat ((n*n)^d) b,sum_below.rectangular.real,pow_succ.real (hua.area d α) b,pow_succ.real ((64:ℝ)^d) b]; nlinarith

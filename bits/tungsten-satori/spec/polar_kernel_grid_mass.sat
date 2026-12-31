@@ -1,4 +1,4 @@
-import modular.polar_kernel_grid_mass
+import frames.polar_kernel_grid_mass
 
 #axioms bframe.ambient.kernel_bound
 #axioms bframe.kernel_near_one

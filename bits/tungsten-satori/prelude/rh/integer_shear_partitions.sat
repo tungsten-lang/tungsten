@@ -1,0 +1,43 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Joint residues on the integer lines furnish a full grid
+-- of labels. Both the reduced sum and its opposite follow.
+import rh.lattice_partition_uniformity
+
+-> ix.pair (W : FiniteDraw GaussInt) (m n t : ℕ) : ℕ → ℕ → Prop :=
+  ix.lattice W (bx.lat m n t)
+
++ ix.shear (W : FiniteDraw GaussInt) (m n t : ℕ) :
+    ix.pair W m n t=ix.meet (ix.mod (bx.line W t) m) (ix.mod (bx.bottom W) n)
+  funext i;funext j;unfold ix.pair ix.lattice bx.lat ix.meet ix.mod bx.line bx.bottom
+  simp
+  have e : ∀ x y a b : ℤ, (bx.dv m (x-y+(t:ℤ)*(a-b)) ∧ bx.dv n (a-b)) ↔
+      (rd.mod m (x+(t:ℤ)*a) (y+(t:ℤ)*b) ∧ rd.mod n a b)
+    intro x y a b;constructor
+    · intro h;obtain ⟨⟨i,l⟩,k,r⟩ := h;exact ⟨⟨i,by linarith⟩,k,by linarith⟩
+    intro h;obtain ⟨⟨i,l⟩,k,r⟩ := h;exact ⟨⟨i,by linarith⟩,k,by linarith⟩
+  rw [e]
+
++ ix.rectangle (W : FiniteDraw GaussInt) (m n t : ℕ) (h : bx.joint W m n t) :
+    ix.grid W.size (ix.mod (bx.line W t) m) (ix.mod (bx.bottom W) n)
+  have f := bx.flat.line W m n t h
+  have g := bx.lat.group m n t
+  have a : ix.flat W.size (ix.pair W m n t) := ix.lattice.flat W (m*n) _ _ g f g (by intro x y z;exact z)
+  rw [ix.shear] at a
+  refine ⟨ix.mod.rel _ _,ix.mod.rel _ _,a,?_⟩
+  intro i hi j hj
+  obtain ⟨k,l,⟨r,u⟩,b,v⟩ := ix.hit W _ _ f ((W.run i).re+(t:ℤ)*((W.run i).im-(W.run j).im)) (W.run j).im
+  refine ⟨k,l,?_,?_⟩
+  · unfold ix.mod bx.line;simp;use r;linarith
+  unfold ix.mod bx.bottom;simp;use b;linarith
+
++ ix.pair.sum (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β)
+    (A : α → β) (O : β → Prop) (f : ix.frame D Z p K A O)
+    (W : FiniteDraw GaussInt) (m n t : ℕ) (h : bx.joint W m n t) :
+    bx.both Z A W m n t=K.join (bx.top Z A W m t) (bx.low Z A W n)
+  have e := (ix.product D Z p K A O f _ _ _ (ix.rectangle W m n t h)).2.2.2
+  rw [←ix.shear] at e;exact e
+
++ ix.pair.apart (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β)
+    (A : α → β) (O : β → Prop) (f : ix.frame D Z p K A O) : bx.apart Z K A O
+  intro W m n s a b h
+  exact ix.apart D Z p K A O f _ _ _ (ix.rectangle W m n s h)

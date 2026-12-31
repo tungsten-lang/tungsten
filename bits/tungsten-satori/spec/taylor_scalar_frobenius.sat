@@ -1,4 +1,4 @@
-import modular.taylor_scalar_frobenius
+import rh.taylor_scalar_frobenius
 
 #axioms wz.cancel_power
 #axioms wz.power

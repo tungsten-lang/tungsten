@@ -1,4 +1,4 @@
-import modular.compact_polar_normalization
+import cm.compact_polar_normalization
 
 #axioms cmat.in_max_compact.adj
 #axioms cmat.radius.unitary_shift

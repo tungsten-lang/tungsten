@@ -1,4 +1,4 @@
-import modular.supported_field_sums
+import frames.supported_field_sums
 
 #axioms cfam_abs.on_support
 #axioms galg.pi_tensor.assembled_zero

@@ -1,0 +1,50 @@
+-- A change of flag coordinates restricts to every leading block.
+import frames.leading_frame_section
+import cm.graded_string_support
+import frames.graded_frame_products
+import cm.bessel_matrix_inverse
+
++ cuwa.string_block.leading_det (n b k d : ℕ) (room : b+k<n) (dim : d≤k+1)
+    (A : ℕ → ℕ → ℂ) (a : cuwa.string_block n b k A) :
+    cmat.det d (cuwa.frame_block b A)=complex.one
+  apply cmat.supports_order.det d (fun i => i)
+  intro i hi j hj no
+  have h : ¬(b≤b+i ∧ b+i<b+j) := by omega
+  unfold cuwa.frame_block
+  rw [cuwa.string_block.early n b k A j (b+i) room a (by omega) (by omega) h]
+  unfold cmat.id
+  by_cases e : i=j
+  · rw [e]; rfl
+  rw [if_neg (by omega),if_neg e]
+
++ cuwa.string_block.on_flag (n b k d : ℕ) (room : b+k<n) (dim : d≤k+1)
+    (A : ℕ → ℕ → ℂ) (a : cuwa.string_block n b k A) (j : ℕ) (hj : j<d) :
+    cuwa.flag_span n b d (fun r => A r (b+j))
+  intro r hr away
+  by_contra nz
+  obtain ⟨u,hu,eq⟩ := cuwa.string_block.support n b k A j r room a (by omega) hr nz
+  exact away ⟨by omega,by omega⟩
+
++ cuwa.string_block.leading_inv (n b k d : ℕ) (room : b+k<n) (dim : d≤k+1)
+    (A : ℕ → ℕ → ℂ) (reg : cmat.det n A≠complex.zero) (a : cuwa.string_block n b k (cmat.inv n A)) :
+    cmat.eq_on d (cmat.mul d (cuwa.frame_block b A) (cuwa.frame_block b (cmat.inv n A))) cmat.id
+  intro i hi j hj
+  have t := cuwa.frame_block.right n b d A (cmat.inv n A) (by omega) (cuwa.string_block.on_flag n b k d room dim _ a)
+  rw [←t i hi j hj]
+  unfold cuwa.frame_block
+  rw [cmat.mul_inv_eq_id n A reg (b+i) (by omega) (b+j) (by omega)]
+  unfold cmat.id
+  by_cases e : i=j
+  · rw [e]; rfl
+  rw [if_neg (by omega),if_neg e]
+
++ cuwa.frame_section.orbit (n b k d : ℕ) (room : b+k<n) (dim : d≤k+1)
+    (A Y : ℕ → ℕ → ℂ) (reg : cmat.det n A≠complex.zero) (y : cmat.det n Y≠complex.zero)
+    (a : cuwa.string_block n b k (cmat.inv n A)) (i j : ℕ) (hi : i<n) (hj : j<d) :
+    cuwa.frame_section n b d Y (cuwa.frame_block b (cmat.inv n A)) i j=
+      cmat.inv n (cmat.mul n A Y) i (b+j)
+  rw [←cmat.inv_mul_eq n A Y reg y i hi (b+j) (by omega)]
+  symm
+  unfold cuwa.frame_section cuwa.flag_cols cuwa.frame_block cmat.mul
+  apply csum.frame_support n b d (by omega) (fun r => complex.mul (cmat.inv n Y i r) (cmat.inv n A r (b+j)))
+  intro r hr out; rw [cuwa.string_block.on_flag n b k d room dim _ a j hj r hr out,complex.mul_zero]

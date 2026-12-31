@@ -1,0 +1,43 @@
+-- The inverse image of a nonpositive frame misses the kernel of the projection.
+import frames.split_projection_kernel
+import cm.graded_link_mixed_kernel
+import cm.graded_fixed_frame_shape
+import cm.bessel_frame_group
+import cm.chart_eigenline
+import algebra.subspace_preimage
+import number_theory.cm_split_units
+
+-> cuwa.frame_volume (n b k : ℕ) (R : ℕ → ℝ) (Y : ℕ → ℕ → ℂ) : ℝ :=
+  complex.abs (cmat.det (k+1) (cuwa.frame_product n b (cuwa.frame_projection b k R) (cmat.inv n Y)))
+
++ cuwa.frame_volume.pos (n b k : ℕ) (len : n=b+(2*k+1))
+    (H : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (rows : cuwa.split_rows n b k H)
+    (R : ℕ → ℝ) (p : ∀ i<k, 0<R i) (Y : ℕ → ℕ → ℂ) (reg : cmat.det n Y≠complex.zero)
+    (u : cmat.is_unitary n H Y) :
+    0<cuwa.frame_volume n b k R Y
+  unfold cuwa.frame_volume; apply complex.abs_pos_of_ne_zero
+  intro zero
+  obtain ⟨y,supp,⟨i,hi,nz⟩,ker⟩ := cuwa.frame_product.kernel n b (k+1) (by omega) _ _ zero
+  have le := cuwa.flag_signature.nonpositive n b k len H sig y supp
+  rw [←unitary.preserves_pairing n H (cmat.inv n Y) y y (unitary.inverse_mem n H Y reg u)] at le
+  have z := cuwa.frame_projection.kernel n b k len H sig rows R p (cmat.apply n (cmat.inv n Y) y) ker le
+  apply nz
+  rw [←cmat.apply.undo n Y (cmat.inv n Y) (cmat.mul_inv_eq_id n Y reg) y i hi]
+  exact cmat.apply_zero_on n Y _ z i
+
++ cuwa.frame_volume.fixed (n b k : ℕ) (room : b+k<n)
+    (R : ℕ → ℝ) (A Y : ℕ → ℕ → ℂ) (a : cmat.det n A≠complex.zero)
+    (y : cmat.det n Y≠complex.zero) (fix : cuwa.fixes_frame n b k A) :
+    cuwa.frame_volume n b k R (cmat.mul n A Y)=cuwa.frame_volume n b k R Y
+  have f := cuwa.fixes_frame.inverse n b k room A a fix
+  have col : ∀ j<k+1, ∀ i<n, cmat.inv n (cmat.mul n A Y) i (b+j)=cmat.inv n Y i (b+j)
+    intro j hj i hi
+    rw [←cmat.inv_mul_eq n A Y a y i hi (b+j) (by omega)]
+    have cf : ∀ l<n, cmat.inv n A l (b+j)=cmat.id l (b+j) := by intro l hl; exact f l hl j hj
+    exact cmat.mul.fixed_column n (b+j) (by omega) (cmat.inv n Y) (cmat.inv n A) cf i
+  unfold cuwa.frame_volume
+  have eq : cmat.det (k+1) (cuwa.frame_product n b (cuwa.frame_projection b k R) (cmat.inv n (cmat.mul n A Y)))=
+      cmat.det (k+1) (cuwa.frame_product n b (cuwa.frame_projection b k R) (cmat.inv n Y))
+    apply cmat.det_congr; intro i hi j hj; unfold cuwa.frame_product cmat.mul
+    apply csum.congr; intro t ht; rw [col j hj t ht]
+  rw [eq]

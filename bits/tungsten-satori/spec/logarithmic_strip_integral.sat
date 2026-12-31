@@ -1,4 +1,4 @@
-import modular.logarithmic_strip_integral
+import rh.logarithmic_strip_integral
 
 #axioms stair.resize
 #axioms stair.weight.off

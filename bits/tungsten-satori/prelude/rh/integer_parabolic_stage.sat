@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The marked comparison and its numerical inputs are now
+-- consequences. Construction of the two filtrations, the mean,
+-- translation estimates and independent information remain open.
+import rh.integer_pencil_comparison
+import rh.integer_pencil_scales
+import rh.parabolic_fibre_mean
+
+-> pl.data (D : GaussianDigits α) (Z : IntegerDigits α) (K : ResidueCone β) (A : α → β)
+    (O : β → Prop) (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ)
+    (V : FiniteDraw ℤ) (W : FiniteDraw GaussInt) (p q n : ℕ) (a e : ℝ) (c b : ℕ → ℝ → ℝ) : Prop :=
+  bx.fresh D Z K A O H J V W q (p*n) n (bx.f Z W q) (rd.info Z (bx.bottom W) n)
+    (bx.extra Z W q n) (Z.point V b) (bx.both Z A W (p*n) n 0) (L.value V b) ∧
+  ∃ P G η M d, 0≤η ∧ 0≤M ∧ d≤bx.fee (p:ℝ) a+a*e^2 ∧
+  pl.regular D Z P M ∧ pl.absorbs D Z P W p q n a η ∧
+  pl.meets D P p q (pl.allowance p q a η M) (pl.radius p q a) d ∧
+  pl.reduction P G A p ∧ pl.fibres G K ∧
+  pl.mean G K A O H J (A (D.space.join (Z.point V b) (bx.f Z W q))) (H.join (L.value V b) (J (bx.f Z W q)))
+    (L.value (bx.bottom W) c) (rd.mass (p*n)) (rd.mass n) e
+
++ pl.stage (D : GaussianDigits α) (Z : IntegerDigits α) (K : ResidueCone β) (A : α → β)
+    (O : β → Prop) (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ)
+    (V : FiniteDraw ℤ) (p q n : ℕ) (a t e : ℝ) (c b : ℕ → ℝ → ℝ)
+    (fr : rd.frame D Z p K A H J L) (nest : rd.nested D Z)
+    (v : 0<V.size) (small : bx.small V q) (l : p≤q) (pd : ∃ j : ℕ, q=j*p)
+    (pn : 0<n) (pt : 0<t) (le : t≤a)
+    (h : pl.data D Z K A O H J L V (bx.sample V q) p q n a e c b) :
+    ∃ w, rd.stage D Z K A O H J L V (bx.sample V q) p q n a t e w c b
+  obtain ⟨fresh,P,G,η,M,d,loss,norm,fee,reg,raw,meet,red,fib,mean⟩ := h
+  obtain ⟨hp,f,r,k,_,_,sc⟩ := fr
+  have price := pl.budget.auto p q a η M (by omega) loss norm
+  have tests := pl.marks D Z P H J L p q n a t (pl.allowance p q a η M) (pl.radius p q a) f sc nest (by omega) pn l pt le V v small ⟨η,M,price,reg,raw⟩
+  obtain ⟨cap,near⟩ := pl.compare G K A O H J _ _ _ _ _ e fib mean
+  refine ⟨G.fibre 0,fresh,?_,near⟩
+  exact pl.pencil D Z P G K A O _ p q n a t e _ _ d (by omega) pd (by linarith) pt meet red fib r.2.2.1 r.1 tests fee (by intro i hi;exact cap i)

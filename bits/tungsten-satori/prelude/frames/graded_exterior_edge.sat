@@ -1,0 +1,36 @@
+-- At maximal forbidden depth, integrality tests on the exterior
+-- block suffice. The two mixed blocks follow from definiteness.
+import frames.graded_one_sided_column
+import cm.graded_block_separation
+
+-> cuwa.exterior_edge (n b k p : ℕ) (X : Mat n n) : Prop :=
+  ∀ i<n, ∀ j<n, b≤i → b≤j → cuwa.string_grade b k i=cuwa.string_grade b k j+p → X i j=cmat.id i j
+
++ cuwa.exterior_edge.extend (n b k p : ℕ) (le : b≤n) (H L X : Mat n n)
+    (head : ∀ i<n, ∀ t<n, i<b ∨ t<b → H i t=cmat.id i t)
+    (dual : ∀ i<n, ∀ t<n, i<b ∨ t<b → L i t=cmat.id i t)
+    (forw : cuwa.opposite n (2*k) (cuwa.string_grade b k) H)
+    (back : cuwa.opposite n (2*k) (cuwa.string_grade b k) L)
+    (u : cmat.is_unitary n H X) (v : cmat.is_unitary n L (cmat.adj X))
+    (band : cmat.band n (cuwa.string_grade b k) p X) (edge : cuwa.exterior_edge n b k p X)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (out : ¬cuwa.string_order b k i j)
+    (eq : cuwa.string_grade b k i=cuwa.string_grade b k j+p) : X i j=cmat.id i j
+  by_cases a : i<b
+  · have y : b≤j := by by_contra e; apply out; right; exact ⟨a,by omega⟩
+    have d : cuwa.string_grade b k i=k := by unfold cuwa.string_grade; rw [if_pos a]
+    have mid : ∀ t<n, b≤t → cuwa.string_grade b k t=k → X t j=cmat.id t j
+      intro t ht bt e; exact edge t ht j hj bt y (by omega)
+    have low : ∀ t<n, k<cuwa.string_grade b k t → X t j=complex.zero
+      intro t ht up; exact band t ht j hj (by omega)
+    have z := cuwa.head_column.side n b k (cuwa.string_grade b k) H X j le head forw u hj y mid (by left; exact ⟨by omega,low⟩)
+    rw [z i a]; unfold cmat.id; rw [if_neg (by omega)]
+  by_cases y : j<b
+  · have d : cuwa.string_grade b k j=k := by unfold cuwa.string_grade; rw [if_pos y]
+    have mid : ∀ t<n, b≤t → cuwa.string_grade b k t=k → cmat.adj X t i=cmat.id t i
+      intro t ht bt e; rw [←cmat.adj_id t i]; unfold cmat.adj; rw [edge i hi t ht (by omega) bt (by omega)]
+    have low : ∀ t<n, cuwa.string_grade b k t<k → cmat.adj X t i=complex.zero
+      intro t ht up; unfold cmat.adj; rw [band i hi t ht (by omega)]; ring
+    have z := cuwa.head_column.side n b k (cuwa.string_grade b k) L (cmat.adj X) i le dual back v hi (by omega) mid (by right; exact ⟨by omega,low⟩)
+    have h := z j y
+    unfold cmat.adj at h; unfold cmat.id; rw [if_neg (by omega),←complex.conj_conj (X i j),h]; ring
+  exact edge i hi j hj (by omega) (by omega) eq

@@ -1,4 +1,4 @@
-import modular.graded_frame_discriminant
+import frames.graded_frame_discriminant
 
 #axioms fher.class_frame.discriminant
 #axioms fher.class_frame.readings

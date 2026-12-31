@@ -1,4 +1,4 @@
-import modular.graded_weight_layers
+import frames.graded_weight_layers
 
 #axioms cuwa.weight_layer
 #axioms cuwa.weight_layers

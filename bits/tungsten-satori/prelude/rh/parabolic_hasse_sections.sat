@@ -1,0 +1,42 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Three old marks are finite in this chart, with observer 3.
+-- Degree bounds refer to the coefficient prefix of length d+1.
+import rh.hasse_taylor_expansion
+import arith
+
+-> zx.steps (J : TaylorModule α) (A : ℕ → ℝ → α → Prop) : Prop :=
+  ∀ r t, A r t J.zero ∧ (∀ x y, A r t x → A r t y → A r t (J.add x y)) ∧
+    ∀ u x, u≤t → A r t x → A r u x
+
+-> zx.section (J : TaylorModule α) (A : ℕ → ℝ → α → Prop)
+    (R : ℕ → ℝ) (d : ℕ) (x : ℕ → α) : Prop :=
+  ∀ r<3, ∀ i, i≤d → A r (R r-(i:ℝ)) (zx.jet J r x d i)
+
+-> zx.level (R : ℕ → ℝ) (d : ℕ) : ℝ := R 0+R 1+R 2-(d:ℝ)
+
+-> zx.observe (J : TaylorModule α) (A : ℕ → ℝ → α → Prop) : Prop :=
+  ∀ R d x, zx.section J A R d x → A 3 (zx.level R d) (zx.jet J 3 x d 0)
+
++ zx.stable (J : TaylorModule α) (A : ℕ → ℝ → α → Prop) (h : zx.steps J A)
+    (r : ℕ) (t : ℝ) (x : α) (n : ℕ) (u : A r t x) : A r t (zx.times J n x)
+  induction n with n ih
+  · rw [zx.none];exact (h r t).1
+  rw [succ_eq_add_one.nat,zx.more];exact (h r t).2.1 _ _ ih u
+
++ zx.lower (J : TaylorModule α) (A : ℕ → ℝ → α → Prop)
+    (h : zx.module J) (b : zx.steps J A) (R : ℕ → ℝ) (d : ℕ) (x : ℕ → α)
+    (s : zx.section J A R d x) (k : ℕ) (l : k≤d) :
+    zx.section J A (fun r => R r-(k:ℝ)) (d-k) (zx.diff J k x)
+  intro r hr i hi
+  have e : R r-(k:ℝ)-(i:ℝ)=R r-((i+k:ℕ):ℝ) := by rw [cast_add.real];ring
+  rw [zx.taylor J h _ _ _ _ _ l,e]
+  exact zx.stable J A b _ _ _ _ (s r hr (i+k) (by omega))
+
++ zx.transverse (J : TaylorModule α) (A : ℕ → ℝ → α → Prop)
+    (h : zx.module J) (b : zx.steps J A) (o : zx.observe J A)
+    (R : ℕ → ℝ) (d : ℕ) (x : ℕ → α) (s : zx.section J A R d x) (k : ℕ) (l : k≤d) :
+    A 3 (zx.level R d-2*(k:ℝ)) (zx.jet J 3 x d k)
+  have p := o _ _ _ (zx.lower J A h b R d x s k l)
+  have e : zx.level (fun r => R r-(k:ℝ)) (d-k)=zx.level R d-2*(k:ℝ)
+    unfold zx.level;rw [cast_sub.real d k l];ring
+  rw [zx.value J h _ _ _ _ l,e] at p;exact p

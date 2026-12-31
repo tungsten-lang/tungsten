@@ -1,4 +1,4 @@
-import modular.quadrature_coupling
+import frames.quadrature_coupling
 
 #axioms csum.term_bound
 #axioms amp.quad.scale

@@ -1,4 +1,4 @@
-import modular.graded_recovered_radius
+import frames.graded_recovered_radius
 
 #axioms cuwa.power_step
 #axioms cuwa.parameter.radius

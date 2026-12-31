@@ -1,0 +1,67 @@
+-- The second frame, normalized by its cross pairing, placed in the original column slots.
+import frames.dual_flag_symmetry
+import cm.matrix_isometric_pair
+import frames.open_shift_pairing
+import cm.matrix_gram_corrections
+import cm.triangular_dual_columns
+
+-> cuwa.dual_matrix (n b h : ℕ) (H A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  cuwa.dual_frame n b h H A i (j-b)
+
++ cuwa.dual_matrix.columns (n b h : ℕ) (H A : ℕ → ℕ → ℂ) :
+    cuwa.flag_cols b (cuwa.dual_matrix n b h H A)=cuwa.dual_frame n b h H A
+  funext i;funext j;unfold cuwa.flag_cols cuwa.dual_matrix
+  have e : b+j-b=j := by omega
+  rw [e]
+
++ cuwa.dual_matrix.identity (n b h : ℕ) (H A : ℕ → ℕ → ℂ)
+    (reg : cmat.det h (cuwa.frame_product n b H A)≠complex.zero) :
+    cmat.eq_on h (cuwa.frame_product n b H (cuwa.dual_matrix n b h H A)) cmat.id
+  intro i hi j hj
+  have e : cuwa.frame_product n b H (cuwa.dual_matrix n b h H A) i j=
+      cmat.mul n H (cuwa.flag_cols b (cuwa.dual_matrix n b h H A)) (b+i) j
+    unfold cuwa.frame_product cuwa.flag_cols cmat.mul;trivial
+  rw [e,cuwa.dual_matrix.columns]
+  unfold cuwa.dual_frame
+  rw [←cmat.mul_rect_assoc]
+  exact cmat.mul_inv_eq_id h (cuwa.frame_product n b H A) reg i hi j hj
+
++ cuwa.flag_cols.left (n b : ℕ) (U A : ℕ → ℕ → ℂ) :
+    cuwa.flag_cols b (cmat.mul n U A)=cmat.mul n U (cuwa.flag_cols b A)
+  funext i;funext j;unfold cuwa.flag_cols cmat.mul;trivial
+
++ cuwa.dual_matrix.restore (n b h : ℕ) (H A U : ℕ → ℕ → ℂ)
+    (reg : cmat.det h (cuwa.frame_product n b H A)≠complex.zero) (i j : ℕ) (hj : j<h) :
+    cmat.mul h (cuwa.flag_cols b (cmat.mul n U (cuwa.dual_matrix n b h H A))) (cuwa.frame_product n b H A) i j=
+    cuwa.flag_cols b (cmat.mul n U A) i j
+  rw [cuwa.flag_cols.left,cuwa.dual_matrix.columns,cuwa.flag_cols.left]
+  unfold cuwa.dual_frame
+  rw [cmat.mul_rect_assoc]
+  apply cmat.mul_congr_right;intro l hl
+  exact cmat.cancel_right_entries h (cuwa.flag_cols b A) (cmat.inv h (cuwa.frame_product n b H A)) (cuwa.frame_product n b H A) (cmat.inv_mul_eq_id h _ reg) l j hj
+
++ cuwa.flag_cols.gram (n b : ℕ) (H A : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.cross_gram n H (cuwa.flag_cols b A) (cuwa.flag_cols b A) i j=cmat.cross_gram n H A A (b+i) (b+j)
+  unfold cmat.cross_gram cmat.frame_dual cmat.adj cuwa.flag_cols cmat.mul;trivial
+
++ cuwa.dual_matrix.gram (n b h : ℕ) (room : b+h≤n) (H A U : ℕ → ℕ → ℂ)
+    (a : cmat.is_unitary n H A) (u : cmat.is_unitary n H U)
+    (M : ℝ) (big : (h:ℝ)≤M) (bound : cmat.entry_bound n n H M)
+    (small : cmat.entry_bound h h (cmat.inv h (cuwa.frame_product n b H A)) (M^2)) :
+    let V := cmat.mul n U (cuwa.dual_matrix n b h H A) in
+    cmat.entry_bound h h (cmat.cross_gram n H (cuwa.flag_cols b V) (cuwa.flag_cols b V)) (M^7)
+  have e : cmat.entry_bound h h (cmat.cross_gram n H (cuwa.flag_cols b A) (cuwa.flag_cols b A)) M
+    intro i hi j hj;rw [cuwa.flag_cols.gram]
+    unfold cmat.cross_gram cmat.frame_dual
+    rw [a (b+i) (by omega) (b+j) (by omega)]
+    exact bound (b+i) (by omega) (b+j) (by omega)
+  have t := cmat.entry_bound.cross h h _ _ _ M 2 2 big e small small
+  intro i hi j hj
+  rw [cuwa.flag_cols.left,cmat.cross_gram.isometry n H U _ _ u,cuwa.dual_matrix.columns]
+  unfold cuwa.dual_frame
+  rw [cmat.cross_gram.post]
+  have l : cmat.cross_gram n H (cmat.mul h (cuwa.flag_cols b A) (cmat.inv h (cuwa.frame_product n b H A))) (cuwa.flag_cols b A)=
+      cmat.mul h (cmat.adj (cmat.inv h (cuwa.frame_product n b H A))) (cmat.cross_gram n H (cuwa.flag_cols b A) (cuwa.flag_cols b A))
+    funext r;funext s;exact cmat.cross_gram.pre n h H _ _ _ r s
+  rw [l]
+  exact t i hi j hj

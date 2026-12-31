@@ -1,4 +1,4 @@
-import modular.haar_window_integral
+import frames.haar_window_integral
 
 #axioms uhaar.window.lower
 #axioms uhaar.mean.interval

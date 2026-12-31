@@ -1,0 +1,32 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Evaluating a substituted polynomial at s amounts to
+-- evaluating the old polynomial at its Frobenius image.
+import rh.affine_frobenius_fixed
+import rh.affine_unmarked_rank
+
++ hz.value (A : AffineLine σ) (a : ez.algebra A) (s t p k : ℕ) (h : is_prime_nat p)
+    (b : hz.char A p) (v : hz.iter (A.N s) (p^k)=A.N t)
+    (d : ℕ) (x : ℕ → σ) (l : ez.poly A (d+1) x) :
+    ez.jet A s (d*p^k+1) (ez.subst A (p^k) x) 0=ez.jet A t (d+1) x 0
+  have w : 2≤p := h.1
+  have u := pow_pos.nat p k (by omega)
+  obtain ⟨y,m,z⟩ := ez.decompose A a t d x l
+  have g := ez.offset_subst A _ u _ _ _ z
+  rw [hz.parameter A a s t p k h b v y] at g
+  have o := ez.first_block A a s _ u _ _ _ _ (ez.padded A _ u y d m) g 0 u
+  rw [if_pos (by rfl)] at o
+  rw [←ez.extend A a s _ _ (ez.inflate A _ u x d l) 0 (d*p^k+p^k) (by omega),o]
+
++ hz.values (P : JetGeometry σ η) (e : ez.ambient P) (s t p k : ℕ) (h : is_prime_nat p)
+    (b : hz.char P.A p) (v : hz.iter (P.A.N s) (p^k)=P.A.N t)
+    (d : ℕ) (U V : η) (l : ez.small P (d+1) U) (u : ez.mapped P (p^k) U V)
+    (y : σ) :
+    ez.val P (d+1) U t y ↔ ez.val P (d*p^k+1) V s y
+  constructor
+  · intro m;obtain ⟨x,j,w⟩ := m
+    refine ⟨ez.subst P.A (p^k) x,(u (ez.subst P.A (p^k) x)).mpr ⟨x,j,by rfl⟩,?_⟩
+    rw [hz.value P.A e.1.1 s t p k h b v d x (l x j),w]
+  intro m;obtain ⟨z,j,w⟩ := m
+  obtain ⟨x,f,g⟩ := (u z).mp j
+  rw [←g,hz.value P.A e.1.1 s t p k h b v d x (l x f)] at w
+  exact ⟨x,f,w⟩

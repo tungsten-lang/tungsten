@@ -1,0 +1,66 @@
+-- Keep the complex sum over points inside each entry of the Gram matrix.
+import frames.synthesis_gram_comparison
+import frames.synthesis_trace_bound
+
+-> cmat.weighted_hs (n : ℕ) (w : ℕ → ℝ) (X : ℕ → ℕ → ℂ) : ℝ :=
+  sqrt (∑ i<n, w i*(∑ j<n, w j*complex.norm_sq (X i j)))
+
++ cmat.weighted_hs.real_bound (n : ℕ) (w x : ℕ → ℝ) (X : ℕ → ℕ → ℂ)
+    (nw : ∀ i<n, 0≤w i) :
+    (∑ i<n, w i*(x i*(∑ j<n, w j*(complex.abs (X i j)*x j))))≤
+      cmat.weighted_hs n w X*(∑ i<n, w i*(x i*x i))
+  set y := fun i => ∑ j<n, w j*(complex.abs (X i j)*x j) with hy
+  set E := ∑ i<n, w i*(x i*x i) with hE
+  have ne : 0≤E
+    rw [hE];apply sum_nonneg.real;intro i hi;exact mul_nonneg.real _ _ (nw i hi) (by nlinarith)
+  set H := ∑ i<n, w i*(∑ j<n, w j*complex.norm_sq (X i j)) with hH
+  have nh : 0≤H
+    rw [hH];apply sum_nonneg.real;intro i hi;apply mul_nonneg.real _ _ (nw i hi)
+    apply sum_nonneg.real;intro j hj;exact mul_nonneg.real _ _ (nw j hj) (complex.norm_sq_nonneg (X i j))
+  have rows : (∑ i<n, w i*(y i*y i))≤H*E
+    rw [hH,←sum_mul_const.real];apply sum_le.real;intro i hi;rw [mul_assoc.real]
+    apply mul_le_mul_of_nonneg_left.real _ _ _ _ (nw i hi)
+    have a := sum_below.weighted_cauchy.real n w (fun j => complex.abs (X i j)) x nw
+    simp only [complex.abs_sq,pow_two.real] at a
+    rw [hy,hE];exact a
+  have cs := sum_below.weighted_cauchy.real n w x y nw
+  rw [←hE,pow_two.real] at cs
+  have q := le_trans.real _ _ _ cs (mul_le_mul_of_nonneg_left.real _ _ E rows ne)
+  have hs := sqrt_spec H nh
+  have eq : E*(H*E)=(sqrt H*E)*(sqrt H*E)
+    calc
+      E*(H*E) = H*(E*E) := by ring
+      _ = (sqrt H*sqrt H)*(E*E) := by rw [hs.2]
+      _ = (sqrt H*E)*(sqrt H*E) := by ring
+  rw [eq] at q
+  unfold cmat.weighted_hs;rw [←hH]
+  have nn := mul_nonneg.real _ _ hs.1 ne
+  rw [hy] at q;exact le_of_mul_self_le_mul_self.real _ _ nn q
+
++ cmat.weighted_hs.pairing (n : ℕ) (w : ℕ → ℝ) (X : ℕ → ℕ → ℂ) (v g : ℕ → ℂ)
+    (nw : ∀ i<n, 0≤w i) (ev : ∀ i<n, complex.abs (v i)=w i*complex.abs (g i)) :
+    complex.re (cmat.pairing n X v v)≤cmat.weighted_hs n w X*(∑ i<n, w i*complex.norm_sq (g i))
+  have raw := cmat.pairing.entry_bound n X v v (fun i j => complex.abs (X i j)) (by intro i hi j hj;linarith)
+  have lower := le_trans.real _ _ _ (le_abs_self.real (complex.re (cmat.pairing n X v v))) (complex.re_abs_le (cmat.pairing n X v v))
+  have bound := cmat.weighted_hs.real_bound n w (fun i => complex.abs (g i)) X nw
+  simp only [complex.abs_sq] at bound
+  apply le_trans.real _ _ _ (le_trans.real _ _ _ lower raw)
+  apply le_trans.real _ _ _ _ bound
+  apply sum_le.real;intro i hi
+  have e : (∑ j<n, complex.abs (X i j)*complex.abs (v j))=(∑ j<n, w j*(complex.abs (X i j)*complex.abs (g j)))
+    apply sum_congr.real;intro j hj;rw [ev j hj];ring
+  rw [ev i hi,e,mul_assoc.real];linarith
+
+-> amp.grid_hs (k m n : ℕ) (w d : ℕ → ℝ) (W : ℕ → ℕ → ℕ → ℂ) : ℝ :=
+  cmat.weighted_hs (k*m) (fun p => w (p/m)) (amp.field_gram m n d W)
+
++ amp.grid_bound.hs (k m n : ℕ) (w d : ℕ → ℝ) (W : ℕ → ℕ → ℕ → ℂ) (nw : ∀ a<k, 0≤w a) :
+    amp.grid_bound k m n w d W (amp.grid_hs k m n w d W)
+  intro g
+  have flat : ∀ p<k*m, 0≤w (p/m)
+    intro p hp;exact nw _ (cmat.block_range k m p hp).1
+  have ev : ∀ p<k*m, complex.abs (amp.flat_coeff m w g p)=w (p/m)*complex.abs (g (p/m) (p%m))
+    intro p hp;unfold amp.flat_coeff;rw [complex.abs_mul,complex.abs_of_real_nonneg _ (flat p hp)]
+  have b := cmat.weighted_hs.pairing (k*m) (fun p => w (p/m)) (amp.field_gram m n d W) (amp.flat_coeff m w g) (fun p => g (p/m) (p%m)) flat ev
+  rw [amp.field_gram.pairing,complex.of_real_re,amp.flat_weight.energy k m w g] at b
+  unfold amp.grid_hs;exact b

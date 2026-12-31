@@ -1,0 +1,38 @@
+-- Collapse the directed sum to a single test on its source cell.
+import frames.directed_period_table
+import frames.positive_lift_comparison
+
++ amp.directed_sum.period (P : α → Prop) (pull : α → β → β) (C : β → Prop)
+    (F : β → β → ℝ) (n : ℕ) (p : ℕ → α) (y : β)
+    (hit : ∀ x z, F x z≠0 → C x) (abs : amp.directed_abs P pull F n p y) :
+    amp.directed_sum P pull F n p y=
+      amp.period P pull C (fun u => complex.of_real (amp.directed_row pull F n p u)) y
+  set f := fun a => complex.of_real (amp.directed_row pull F n p (pull a y)) with hf
+  have cover : ∀ a, f a≠complex.zero → ((P a ∧ C (pull a y)) ↔ P a)
+    intro a nz; constructor
+    · intro h; exact h.1
+    intro h; refine ⟨h,?_⟩
+    by_contra no; apply nz; rw [hf]
+    have z : amp.directed_row pull F n p (pull a y)=0
+      unfold amp.directed_row; apply sum_below.eq_zero.real; intro t ht
+      by_contra live; exact no (hit _ _ live)
+    rw [z,complex.of_real_zero]
+  have e : f=(fun a => csum n (fun t => amp.direction pull F p y t a))
+    funext a; rw [hf]; unfold amp.directed_row amp.direction; rw [csum.of_real_eq]
+  have r := cfam_sum.total_support_congr (fun a => P a ∧ C (pull a y)) P f cover
+  have b := cfam_sum.total.columns P n (amp.direction pull F p y) abs
+  rw [←e] at b
+  unfold amp.period amp.directed_sum
+  rw [←cfam_sum.eq_total P f _ b,←r,hf]
+
++ amp.directed_row.nonneg (pull : α → β → β) (X Y V : β → ℝ)
+    (l : ∀ x, X x≠0 → 0<V x) (r : ∀ y, Y y≠0 → 0<V y)
+    (n : ℕ) (p : ℕ → α) (u : β) : 0≤amp.directed_row pull (amp.schur_weight X Y V) n p u
+  unfold amp.directed_row; apply sum_nonneg.real; intro t ht
+  unfold amp.schur_weight
+  by_cases a : Y (pull (p t) u)=0
+  · rw [if_pos a]; linarith
+  rw [if_neg a]
+  by_cases b : X u=0
+  · rw [b]; nlinarith
+  exact mul_nonneg.real _ _ (sq_nonneg.real (X u)) (div_nonneg.real _ _ (le_of_lt.real _ _ (l u b)) (le_of_lt.real _ _ (r _ a)))

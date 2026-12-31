@@ -1,4 +1,4 @@
-import modular.taylor_cyclic_digit
+import rh.taylor_cyclic_digit
 
 #axioms tz.carry
 #axioms tz.generate

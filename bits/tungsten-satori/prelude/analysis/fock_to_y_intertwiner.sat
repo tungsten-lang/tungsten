@@ -18,8 +18,8 @@
 -- Proved unconditionally on Satori's HOL kernel (0 custom axioms, 0 sorry, 0 auto).
 
 import analysis.multivariable_poisson
-import modular.cm_arch_weil_parabolic
-import modular.cm_signed_weil_tests
+import cm.cm_arch_weil_parabolic
+import cm.cm_signed_weil_tests
 
 -- ====================================================================================
 -- SECTION 1: SCALAR ℂ^m GAUSSIAN INTEGRAL & ARCHIMEDEAN FOCK-TO-Y-MODEL INTERTWINER

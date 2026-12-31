@@ -1,4 +1,4 @@
-import modular.finite_link_energy
+import frames.finite_link_energy
 
 #axioms l2.energy.exhaust
 #axioms l2.energy.of_finite

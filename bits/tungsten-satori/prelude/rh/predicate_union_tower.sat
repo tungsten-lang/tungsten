@@ -1,0 +1,56 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The least family containing B and closed under g and inhabited unions.
+import rh.predicate_union_order
+
+-> wz.closed (B : α → Prop) (g : (α → Prop) → α → Prop)
+    (R : (α → Prop) → Prop) : Prop :=
+  R B ∧ (∀ X, R X → R (g X)) ∧
+    ∀ S, (∃ X, S X) → (∀ X, S X → R X) → R (wz.union S)
+
+-> wz.tower (B : α → Prop) (g : (α → Prop) → α → Prop) (X : α → Prop) : Prop :=
+  ∀ R, wz.closed B g R → R X
+
++ wz.seed (B : α → Prop) (g : (α → Prop) → α → Prop) : wz.tower B g B
+  intro R r;exact r.1
+
++ wz.step (B : α → Prop) (g : (α → Prop) → α → Prop)
+    (X : α → Prop) (x : wz.tower B g X) : wz.tower B g (g X)
+  intro R r;exact r.2.1 X (x R r)
+
++ wz.join (B : α → Prop) (g : (α → Prop) → α → Prop)
+    (S : (α → Prop) → Prop) (e : ∃ X, S X) (h : ∀ X, S X → wz.tower B g X) :
+    wz.tower B g (wz.union S)
+  intro R r;exact r.2.2 S e (fun X x => h X x R r)
+
++ wz.bottom (B : α → Prop) (g : (α → Prop) → α → Prop)
+    (inc : ∀ X, wz.sub X (g X)) (X : α → Prop) (x : wz.tower B g X) : wz.sub B X
+  apply x (fun Y => wz.sub B Y)
+  refine ⟨wz.refl B,?_,?_⟩
+  · intro Y y;exact wz.trans B Y (g Y) y (inc Y)
+  intro S e h;obtain ⟨Y,y⟩ := e
+  exact wz.trans B Y (wz.union S) (h Y y) (wz.inside S Y y)
+
+-> wz.good (B : α → Prop) (g : (α → Prop) → α → Prop) (X : α → Prop) : Prop :=
+  ∀ Y, wz.tower B g Y → wz.sub Y X → Y=X ∨ wz.sub (g Y) X
+
++ wz.compare (B : α → Prop) (g : (α → Prop) → α → Prop)
+    (inc : ∀ X, wz.sub X (g X)) (X : α → Prop) (x : wz.tower B g X)
+    (k : wz.good B g X) (Y : α → Prop) (y : wz.tower B g Y) :
+    wz.sub Y X ∨ wz.sub (g X) Y
+  have aux : wz.tower B g Y ∧ (wz.sub Y X ∨ wz.sub (g X) Y)
+    apply y (fun Z => wz.tower B g Z ∧ (wz.sub Z X ∨ wz.sub (g X) Z))
+    refine ⟨⟨wz.seed B g,?_⟩,?_,?_⟩
+    · left;exact wz.bottom B g inc X x
+    · intro Z z;refine ⟨wz.step B g Z z.1,?_⟩
+      obtain h | h := z.2
+      · obtain e | e := k Z z.1 h
+        · right;rw [e];exact wz.refl (g X)
+        left;exact e
+      right;exact wz.trans (g X) Z (g Z) h (inc Z)
+    intro S e h;refine ⟨wz.join B g S e (fun U u => (h U u).1),?_⟩
+    obtain t | t := wz.split S X
+    · left;exact t
+    obtain ⟨Z,z,n⟩ := t;obtain l | r := (h Z z).2
+    · exfalso;exact n l
+    right;exact wz.trans (g X) Z (wz.union S) r (wz.inside S Z z)
+  exact aux.2

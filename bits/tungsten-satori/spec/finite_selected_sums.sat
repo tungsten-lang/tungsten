@@ -1,4 +1,4 @@
-import modular.finite_selected_sums
+import cm.finite_selected_sums
 
 #axioms fin_filter.only
 #axioms fin_filter.parts

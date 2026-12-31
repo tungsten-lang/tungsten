@@ -1,4 +1,4 @@
-import modular.taylor_lifted_comparison
+import rh.taylor_lifted_comparison
 
 #axioms pz.forget
 #axioms pz.compare

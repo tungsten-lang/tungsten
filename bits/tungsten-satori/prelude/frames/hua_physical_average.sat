@@ -1,0 +1,30 @@
+-- One list of translations, independent of the origins, the common
+-- matrix and the affine shift, for the entire physical average.
+import frames.hua_tile_normalization
+
+-> hua.average (p b f d e M : ℕ) (W H : ℝ) (Z : ℕ → ℕ → ℕ → ℕ → ℂ) (T : ℕ → ℕ → ℕ → ℂ) : Prop :=
+  ∀ m : ℕ, ∀ X : ℕ → ℕ → ℕ → ℕ → ℂ, hua.spaced m f b p (2*W) X →
+  ∀ A : ℕ → ℕ → ℕ → ℂ, ∀ F : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ,
+  (∀ a<m, ∀ t<M, ∀ i<f, ∀ u<b, ∀ j<p,
+    F a t i u j=hua.action p (A i) (hua.translate X Z a t i) (T i) u j) →
+  (∑ a<m, ∑ t<M, hua.weight b d e f (F a t))≤(M:ℝ)*H
+
++ hua.average.tiled (p b f d e q N : ℕ) (Q : ℕ → ℕ → ℕ) (R h W K : ℝ) (s : ℕ → ℕ → ℝ)
+    (np : 0<N) (r : 0<R) (w : 0<W) (k : 0<K)
+    (volume : K^(2*b)*(W^2)^(p*b*f)≤(N:ℝ)*(R^2)^(p*b*f))
+    (sep : ∀ m : ℕ, ∀ X : ℕ → ℕ → ℕ → ℕ → ℂ, hua.spaced m f b p (2*W) X →
+      hua.separated (m*N) f b p R s (hua.flatten N (hua.tiles p b f Q R s X)))
+    (T : ℕ → ℕ → ℕ → ℂ)
+    (grid : ∀ m : ℕ, ∀ X : ℕ → ℕ → ℕ → ℕ → ℂ, hua.separated m f b p R s X →
+      ∀ A : ℕ → ℕ → ℕ → ℂ, ∀ F : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ,
+      (∀ a<m, ∀ t<hua.box_count q p b f, ∀ i<f, ∀ u<b, ∀ j<p,
+        F a t i u j=hua.action p (A i) (hua.boxes q p b f h s X a t i) (T i) u j) →
+      (∑ a<m, ∑ t<hua.box_count q p b f, hua.weight b d e f (F a t))≤
+        (hua.box_count q p b f:ℝ)*((2:ℝ)^(p*e*f)*(64/R^2)^(p*b*f))) :
+    hua.average p b f d e (N*hua.box_count q p b f) W (((2:ℝ)^(p*e*f)*(64/W^2)^(p*b*f))/K^(2*b))
+      (hua.translations p b f q Q R h s) T
+  intro m X spaced A F read
+  have g := hua.split_grid.read m p b f q N Q R h s np X A T F read
+  have l := grid (m*N) _ (sep m X spaced) A (hua.split_grid N (hua.box_count q p b f) F) g
+  rw [hua.split_grid.sum] at l
+  exact le_trans.real _ _ _ l (hua.tiles.rate N (hua.box_count q p b f) (p*b*f) (p*e*f) b R W K r w k volume)

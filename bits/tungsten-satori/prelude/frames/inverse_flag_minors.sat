@@ -1,0 +1,29 @@
+-- Reversing an isometry conjugates all leading flag determinants.
+import cm.graded_flag_inverse
+import frames.flag_discriminant
+import cm.bessel_matrix_inverse
+import cm.rational_matrix_chart
+
++ cuwa.frame_product.reverse (n b d : ℕ) (room : b+d≤n) (H A B : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H) (iso : cmat.is_unitary n H A)
+    (ab : cmat.eq_on n (cmat.mul n A B) cmat.id) :
+    cmat.eq_on d (cuwa.frame_product n b H B) (cmat.adj (cuwa.frame_product n b H A))
+  have e := cuwa.frame_product.inverse n H A B herm iso ab
+  intro i hi j hj
+  exact (e (b+i) (by omega) (b+j) (by omega)).symm
+
++ cuwa.frame_product.reverse_det (n b d : ℕ) (room : b+d≤n) (H A B : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H) (iso : cmat.is_unitary n H A)
+    (ab : cmat.eq_on n (cmat.mul n A B) cmat.id) :
+    cmat.det d (cuwa.frame_product n b H B)=complex.conj (cmat.det d (cuwa.frame_product n b H A))
+  rw [←cmat.det_adj]
+  apply cmat.det_congr
+  intro i hi j hj; exact cuwa.frame_product.reverse n b d room H A B herm iso ab i hi j hj
+
++ cuwa.frame_disc.reverse (n b k : ℕ) (room : b+k<n) (H A B : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H) (iso : cmat.is_unitary n H A)
+    (ab : cmat.eq_on n (cmat.mul n A B) cmat.id) (N : ℝ) :
+    cuwa.frame_disc k N (cuwa.frame_product n b H B)=cuwa.frame_disc k N (cuwa.frame_product n b H A)
+  unfold cuwa.frame_disc
+  rw [cuwa.frame_product.reverse_det n b (k+1) (by omega) H A B herm iso ab,cuwa.frame_product.reverse_det n b k (by omega) H A B herm iso ab]
+  simp only [complex.norm_sq_conj]

@@ -1,4 +1,4 @@
-import modular.hua_corner_blocks
+import frames.hua_corner_blocks
 
 #axioms hua.slide.bound
 #axioms hua.slide.injective

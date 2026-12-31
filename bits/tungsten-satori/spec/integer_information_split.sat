@@ -1,4 +1,4 @@
-import modular.integer_information_split
+import rh.integer_information_split
 
 #axioms ix.vnoise
 #axioms ix.split

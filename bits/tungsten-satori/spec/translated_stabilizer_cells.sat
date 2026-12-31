@@ -1,4 +1,4 @@
-import modular.translated_stabilizer_cells
+import frames.translated_stabilizer_cells
 
 #axioms amp.cell.shift
 #axioms amp.cell.shift_cancel

@@ -1,4 +1,4 @@
-import modular.graded_lift_coordinates
+import cm.graded_lift_coordinates
 
 #axioms cuwa.lift_map.fixed
 #axioms cuwa.lift_col.active

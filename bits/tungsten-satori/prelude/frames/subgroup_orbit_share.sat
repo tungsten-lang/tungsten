@@ -1,0 +1,56 @@
+-- A whole subgroup can supply the unit mass for the normalization.
+import frames.stabilizer_weights
+import frames.hua_primal_readings
+import frames.inverse_column_limits
+import frames.positive_family_entry
+import frames.fractional_grid_stabilizer
+
++ cfam_sum.re_subset (P Q : α → Prop) (sub : ∀ a, Q a → P a) (f : α → ℂ)
+    (nn : ∀ a, P a → 0≤complex.re (f a)) (s t : ℂ) (full : cfam_sum P f s) (part : cfam_sum Q f t) :
+    complex.re t≤complex.re s
+  obtain ⟨B,abs⟩ := cfam_sum.exists_abs P f s full
+  set R := fun a => P a ∧ ¬Q a with hR
+  have split : ∀ a, (Q a ∨ R a) ↔ P a
+    intro a;rw [hR];constructor
+    · intro ha;obtain h | h := ha
+      · exact sub a h
+      exact h.1
+    intro ha;by_cases h : Q a
+    · left;exact h
+    right;exact ⟨ha,h⟩
+  have apart : ∀ a, ¬(Q a ∧ R a)
+    intro a h;rw [hR] at h;exact h.2.2 h.1
+  obtain ⟨_,sum,eq⟩ := cfam_sum.total_of_partition P Q R f B abs split apart
+  have pos := cfam_sum.re_nonneg R f _ sum (by intro a ha;rw [hR] at ha;exact nn a ha.1)
+  rw [cfam_sum.eq_total P f s full,cfam_sum.eq_total Q f t part] at eq
+  rw [eq,complex.add_re];linarith
+
++ amp.orbit_share.subcore (U V : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp U one mul inv) (sub : ∀ a, V a → U a) (pull : α → β → β)
+    (act : ∀ a b, U a → U b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (h : β → ℝ) (nn : ∀ z, 0≤h z) (y : β) (u : α) (hu : U u)
+    (hit : cfam_sum V (fun a => complex.of_real (h (pull a (pull u y)))) complex.one)
+    (k : ℕ) (L : ℕ → α) (list : cfam_list U k L)
+    (cover : ∀ a, U a → h (pull a (pull u y))≠0 → cfs.mem k L a) :
+    cfam_sum U (fun a => complex.of_real (amp.orbit_share U pull h (pull a y))) complex.one
+  have s := cfam_sum.of_list_support U (fun a => complex.of_real (h (pull a (pull u y)))) k L list
+    (by intro a ha live;apply cover a ha;intro hz;apply live;rw [hz,complex.of_real_zero])
+  rw [csum.of_real_eq] at s
+  have d := cfam_sum.re_subset U V sub (fun a => complex.of_real (h (pull a (pull u y)))) (by intro a ha;rw [complex.of_real_re];exact nn _) _ _ s hit
+  rw [complex.one_re,complex.of_real_re] at d
+  have r := amp.orbit_share.reindex U one mul inv g pull act (fun t => complex.of_real (h t)) y (complex.of_real (∑ i<k, h (pull (L i) (pull u y)))) u hu
+  exact amp.orbit_share.sum U one mul inv g pull act h y _ d (r.mpr s)
+
++ cuwa.column_square.shift (n b k : ℕ) (room : b+k<n)
+    (W Y Z S : ℕ → ℕ → ℂ) (y : cmat.det n Y≠complex.zero) (z : cmat.det n Z≠complex.zero)
+    (fix : cuwa.fixes_frame n b k S) (act : cmat.eq_on n (cmat.mul n S Y) Z) :
+    ∀ j<k+1, cmat.column_square n (cmat.mul n W (cmat.inv n Y)) (b+j)=
+      cmat.column_square n (cmat.mul n W (cmat.inv n Z)) (b+j)
+  have eq : ∀ j<k+1, ∀ i<n, cmat.mul n W (cmat.inv n Y) i (b+j)=cmat.mul n W (cmat.inv n Z) i (b+j)
+    intro j hj i hi
+    have f : ∀ t<n, S t (b+j)=cmat.id t (b+j) := by intro t ht; exact fix t ht j hj
+    rw [cuwa.sample_move n W S Z Y z y act i hi (b+j) (by omega),cmat.mul_congr_right n _ S cmat.id i (b+j) f,cmat.mul_id_right n _ i (b+j) (by omega)]
+  intro j hj
+  have col : ∀ i<n, cmat.col (cmat.mul n W (cmat.inv n Y)) (b+j) i=cmat.col (cmat.mul n W (cmat.inv n Z)) (b+j) i
+    intro i hi;exact eq j hj i hi
+  unfold cmat.column_square;rw [cdot.congr_left n _ _ _ col,cdot.congr_right n _ _ _ col]

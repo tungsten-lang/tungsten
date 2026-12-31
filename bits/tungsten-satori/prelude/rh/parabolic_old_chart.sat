@@ -1,0 +1,33 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Real levels at the three original marks. The table
+-- in integral units is divided by the same c throughout.
+import rh.parabolic_section_jumps
+import rh.parabolic_section_evaluation
+
++ bz.sub (a b c : ℝ) (p : 0<c) : (a-b)/c=a/c-b/c
+  field_simp <;> linarith
+
++ bz.level (r : ℕ → ℝ) (c : ℝ) (p : 0<c) (d : ℕ) :
+    (∑ i<3, r i/c)-(d:ℝ)/c=zx.level r d/c
+  have e : (3:ℕ)=0+1+1+1 := by omega
+  rw [e,sum_below_succ,sum_below_succ,sum_below_succ,sum_below_zero]
+  unfold zx.level;simp;field_simp <;> linarith
+
++ bz.polys (C : SectionChart α σ) (X : ℕ → α) (y z : α) (c : ℝ) (p : 0<c)
+    (r : ℕ → ℝ) (d : ℕ) (x : ℕ → σ) (f : zx.section C.J (bz.rows C X y z c) r d x) :
+    bz.polynomial C 3 X (fun i => r i/c) c d x
+  intro i hi k hk;have b := f i hi k hk
+  unfold bz.rows at b;rw [if_pos hi,bz.sub _ _ _ p] at b
+  exact b
+
++ bz.observe (C : SectionChart α σ) (P : UnitPencil α δ) (m : ℕ) (h : yx.base P m)
+    (j : bz.base C P.U) (V : δ → α) (v : az.fibre P V)
+    (s : ℕ → ℕ) (a : pl.apart 3 s) (b : bz.scales C P V 3 s)
+    (X : ℕ → α) (g : δ) (q : bz.grad P 3 s X g) (l : bz.weights C.U 3 X)
+    (c : ℝ) (p : 0<c) (tab : bz.table C P V 3 s c) (z : α) :
+    zx.observe C.J (bz.rows C X (V g) z c)
+  intro r d x f
+  have b1 := bz.polys C X (V g) z c p r d x f
+  have t := bz.evaluate C P m h j V v 3 s a b X g q l c p tab _ d x b1
+  rw [bz.level r c p d] at t
+  unfold bz.rows;simp;exact t

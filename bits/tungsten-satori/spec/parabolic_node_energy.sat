@@ -1,4 +1,4 @@
-import modular.parabolic_node_energy
+import rh.parabolic_node_energy
 
 #axioms hn.attain
 #axioms hn.energy

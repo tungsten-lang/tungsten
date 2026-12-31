@@ -1,0 +1,63 @@
+-- A signed Heisenberg translation is a one-term packet on both sides of a divided transform.
+import cm.divided_packet_injective
+
+-> FiniteVacuumPacket.signed_mode (d N m : ℕ) (a : (ℂ → ℝ) → ℕ → ℂ) : FiniteVacuumPacket :=
+  (FiniteVacuumPacket.single_mode d N m a).scale (ctd.semichar d N m a)
+
++ FiniteVacuumPacket.signed_mode.act (d N m : ℕ) (a : (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x : (ℂ → ℝ) → ℕ → ℂ) :
+    (FiniteVacuumPacket.signed_mode d N m a).act d N f x=ctd.fin_heis d N m a f x
+  unfold FiniteVacuumPacket.signed_mode; rw [FiniteVacuumPacket.scale.act,FiniteVacuumPacket.single_mode_act_test]; rfl
+
++ SplitDividedLattice.signed_mode_forward (L : SplitDividedLattice (ℂ → ℝ)) (d N r : ℕ) (fac : L.factors) (star : L.star=cm_conj_place)
+    (a : (ℂ → ℝ) → ℕ → ℂ) (f : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℂ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let n := L.rank in let m := n*r in let A := FiniteVacuumPacket.signed_mode d N m a in let T := L.forward_action (cm_adelic.unflatten r a) in
+    A.matrix_act d N n r L.forward_action f X=cm_adelic.matrix_fin_heis d N n r T f X
+  set n := L.rank with hn; set m := n*r with hm; set A := FiniteVacuumPacket.signed_mode d N m a with hA; set Y := cm_adelic.unflatten r a with hY; set T := L.forward_action Y with hT
+  have count : A.terms=1 := by rw [hA]; rfl
+  have co : A.coefficient 0=ctd.semichar d N m a := by rw [hA]; change complex.mul (ctd.semichar d N m a) complex.one=ctd.semichar d N m a; rw [complex.mul_one]
+  have ctr : A.center 0=a := by rw [hA]; rfl
+  have semi := SplitDividedLattice.semichar_forward L d N r fac star Y; simp only [←hn,←hm,←hT] at semi
+  have flat : cm_adelic.flatten r Y=a := by rw [hY,cm_adelic.flatten_unflatten]
+  unfold FiniteVacuumPacket.matrix_act cm_adelic.matrix_fin_heis; rw [count,cthl.csum_one,co,ctr,←hY,←hT,←hm,semi,flat]
+
+#axioms FiniteVacuumPacket.signed_mode.act
+#axioms SplitDividedLattice.signed_mode_forward
+
++ SplitDividedLattice.pullback_fixed_line (L : SplitDividedLattice (ℂ → ℝ)) (V : SplitPrincipalPlaces) (B : DividedBlock) (F : FiniteVacuumPacket)
+    (N0 d t : ℕ) (par : cm_params N0 d) (fac : L.factors) (star : L.star=cm_conj_place) (beta : ℂ) :
+    let N := cm_N1 N0 t in let E := cm_field d N in let n := L.rank in let r := B.columns in let m := n*r in
+    let flat := cm_adelic.flatten r in let rep := fun z => ∀ i<m, cm_finite_phase.represented E (fun w => z w i) in
+    let vac := cm_adelic.vacuum d N m in let phi := fun W => vac (flat W) in let op := L.finite_weil V B d N beta in let f := F.act d N vac in let out := op (fun W => f (flat W)) in
+    let o := fun (_ : ℂ → ℝ) (_ : ℕ) => complex.zero in let M := cm_adelic.rational_center d N r in let H := cm_adelic.matrix_fin_heis d N n r in
+    (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) → (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => L.inverse w i j)) →
+    F.coordinates=m → (∀ j<F.terms, rep (F.center j)) → op phi cm_adelic.zero_matrix≠complex.zero →
+    (∀ a, ctd.lattice d N m a → ∀ X, rep (flat X) → H (L.forward_action (M a)) out X=out X) → ∀ x, rep x → f x=complex.mul (f o) (vac x)
+  intro distinct inv fd fc nz fixed; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := L.rank with hn; set r := B.columns with hr; set m := n*r with hm
+  set flat := (cm_adelic.flatten r : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (ℂ → ℝ) → ℕ → ℂ) with hflat; set vac := cm_adelic.vacuum d N m with hv; set phi := fun W => vac (flat W) with hphi
+  set op := L.finite_weil V B d N beta with hop; set f := F.act d N vac with hf; set g := fun W => f (flat W) with hg; set out := op g with hout
+  set diag := cm_adelic.diagonal d N with hD; set M := cm_adelic.rational_center d N r with hM; set H := cm_adelic.matrix_fin_heis d N n r with hH
+  have ok := ctf.field_ok_of_params N0 d t par; rw [←hN] at ok; have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at nf
+  have line := FiniteVacuumPacket.fixed_vacuum_line F N0 d t m par; simp only [←hN,←hE,←hv,←hf,←hD] at line
+  apply line fd fc; intro a la b rb; set u := diag a with hu; set A := FiniteVacuumPacket.signed_mode d N m u with hA; set K := A.compose F d N with hK
+  have source : cm_adelic.unflatten r u=M a := by rw [hM,hu,hD]; rfl
+  have ad : A.coordinates=m := by rw [hA]; rfl
+  have ctr : A.center=(fun _ => u) := by rw [hA]; rfl
+  have fu := cm_adelic.diagonal_represented d N m ok a la.1; simp only [←hD,←hE,←hu] at fu
+  have ac : ∀ j<A.terms, ∀ i<m, cm_finite_phase.represented E (fun w => A.center j w i) := by rw [ctr]; intro j jj; exact fu
+  have shape := FiniteVacuumPacket.compose.represented A F d N m ok; simp only [←hK,←hE] at shape; have pack := shape ad ac fc
+  set k := K.act d N vac with hk; set h := fun W => k (flat W) with hh; set l := fun W => A.act d N f (flat W) with hl
+  have eval : ∀ y, (∀ i<m, cm_finite_phase.represented E (fun w => y w i)) → k y=A.act d N f y
+    intro y fy; have pair := FiniteVacuumPacket.compose.act A F d N ok (by rw [ad,fd]) vac y; simp only [←hK,ad,←hE,←hk,←hf] at pair; exact pair ac fc fy
+  have same : ∀ W, (∀ i<m, cm_finite_phase.represented E (fun w => flat W w i)) → h W=l W := by intro W fw; rw [hh,hl]; exact eval (flat W) fw
+  have output : ∀ X, (∀ i<m, cm_finite_phase.represented E (fun w => flat X w i)) → op h X=out X
+    intro X fx
+    have corn := SplitDividedLattice.finite_weil_congr_represented L V B d N (2*euler_totient N) (by rw [←hE]; exact nf) beta h l X; simp only [←hn,←hr,←hm,←hE,←hflat,←hop] at corn
+    have cov := SplitDividedLattice.finite_weil_forward_packet L V B A F d N ok fac star beta X; simp only [←hn,←hr,←hm,←hE,←hflat,←hop,←hv,←hf,←hg,←hout,←hl] at cov
+    have mode := SplitDividedLattice.signed_mode_forward L d N r fac star u out X; simp only [←hn,←hm,←hA,source,←hH] at mode
+    rw [corn distinct inv fx same,cov distinct inv ad fd ac fx,mode]; exact fixed a la X fx
+  have inject := SplitDividedLattice.finite_weil_injective L V B K F N0 d t par fac star beta; simp only [←hN,←hn,←hr,←hm,←hE,←hflat,←hv,←hphi,←hop,←hk,←hf,←hh,←hg,←hout] at inject
+  have fb := cm_adelic.diagonal_represented d N m ok b rb; simp only [←hE,←hD] at fb
+  have atb := inject distinct inv pack.1 fd pack.2 fc nz output (diag b) fb
+  rw [eval (diag b) fb,hA,FiniteVacuumPacket.signed_mode.act] at atb; exact atb
+
+#axioms SplitDividedLattice.pullback_fixed_line

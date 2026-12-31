@@ -1,0 +1,49 @@
+-- A fixed calibration ball for an exhaustion of the whole unitary group.
+-- Largest packings give bounds on each translate independent of the outer radius.
+import frames.reference_ball_volume
+import frames.real_quadrature_mean
+import frames.eventual_quadrature_lower
+import frames.controlled_mean_tail
+
+-> uhaar.mesh (n t : ℕ) : Mat n n → Mat n n → Prop := cmat.rball n (1/((t:ℝ)+1))
+
+-> uhaar.radius (n j : ℕ) : ℝ := 2*sqrt (n:ℝ)+(j:ℝ)+1
+
+-> uhaar.window (n : ℕ) (H : Mat n n) (ρ : ℝ) (j : ℕ) (S : ℕ → AmpRule (Mat n n)) : Prop :=
+  packing.windowed (cmat.is_unitary n H) (cmat.rball n ρ cmat.id) (cmat.double_ball n (uhaar.radius n j)) (uhaar.mesh n) S
+
+-> uhaar.rules (n : ℕ) (H : Mat n n) (ρ : ℝ) (j : ℕ) : ℕ → AmpRule (Mat n n) :=
+  choice (uhaar.window n H ρ j)
+
++ uhaar.radius.pos (n j : ℕ) : 0<uhaar.radius n j ∧ 2*sqrt (n:ℝ)≤uhaar.radius n j
+  unfold uhaar.radius;constructor <;> linarith [sqrt_nonneg (n:ℝ),cast_nonneg.real j]
+
++ uhaar.rules.spec (n : ℕ) (H : Mat n n) (ρ : ℝ) (pr : 0<ρ) (le : ρ≤1) (j : ℕ) :
+    uhaar.window n H ρ j (uhaar.rules n H ρ j)
+  unfold uhaar.rules;apply choice.spec (uhaar.window n H ρ j)
+  obtain ⟨p,b⟩ := uhaar.radius.pos n j
+  obtain ⟨F,_,S,h,_⟩ := cmat.rball.normalized n H ρ (uhaar.radius n j) pr le p b (fun t => (t:ℝ)+1) packing.fine.linear 1 (by linarith)
+  exact ⟨S,h⟩
+
++ uhaar.window.positive (n : ℕ) (H : Mat n n) (ρ : ℝ) (j : ℕ) (S : ℕ → AmpRule (Mat n n))
+    (h : uhaar.window n H ρ j S) (t : ℕ) : (S t).positive (cmat.is_unitary n H)
+  obtain ⟨m,l,X,Y,g,e⟩ := h t;rw [e];exact packing.windows.positive _ _ _ _ m l X Y g
+
++ uhaar.window.ball (n : ℕ) (H : Mat n n) (reg : ∀ X, cmat.is_unitary n H X → cmat.det n X≠complex.zero)
+    (ρ : ℝ) (j : ℕ) (S : ℕ → AmpRule (Mat n n)) (h : uhaar.window n H ρ j S)
+    (t : ℕ) (x : Mat n n) (cx : cmat.is_unitary n H x) : (S t).mass (cmat.rball n ρ x)≤1
+  obtain ⟨m,l,X,Y,g,e⟩ := h t;rw [e]
+  obtain ⟨T,tr,ref,map⟩ := cmat.rball.translate n H reg x cmat.id cx (unitary.id_mem n H)
+  apply packing.scaled.le_top _ _ m g.reference g.largest l Y (cmat.rball n ρ x) T
+  · intro i hi near;exact ⟨tr _ (g.points.1 i hi).1,map ρ _ near⟩
+  intro i hi k hk a b q;exact g.points.2 i hi k hk (ref _ _ _ q)
+
++ uhaar.window.volume (n : ℕ) (H : Mat n n) (reg : ∀ X, cmat.is_unitary n H X → cmat.det n X≠complex.zero)
+    (ρ : ℝ) (j : ℕ) (S : ℕ → AmpRule (Mat n n)) (h : uhaar.window n H ρ j S)
+    (t : ℕ) (D : Mat n n → Prop) (M : ℝ)
+    (cover : rule_packing (cmat.is_unitary n H) D (cmat.rball n ρ) M) :
+    (S t).mass D≤M
+  have pos := uhaar.window.positive n H ρ j S h t
+  have v := AmpRule.covered.of_packing (S t) (cmat.is_unitary n H) D (cmat.rball n ρ) M 1 cover
+    (by intro x c d;exact uhaar.window.ball n H reg ρ j S h t x c)
+  linarith [AmpRule.covered.bound (S t) _ D pos M 1 (by linarith) v]

@@ -1,0 +1,48 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Integer ceilings, including negative jumps. An interval
+-- is open on the left and closed on the right.
+import rh.filtration_grid_rounding
+
+-> az.ceil (x : ℝ) : ℝ :=
+  if x≤0 then -(nat_floor (-x):ℝ) else
+    if x=(nat_floor x:ℝ) then x else (nat_floor x:ℝ)+1
+
++ az.bounds (x : ℝ) : zx.integer (az.ceil x) ∧ az.ceil x-1<x ∧ x≤az.ceil x
+  unfold az.ceil
+  by_cases h : x≤0
+  · rw [if_pos h]
+    obtain ⟨l,r⟩ := nat_floor.spec (-x) (by linarith)
+    rw [cast_add.real,cast_one.real] at r
+    refine ⟨⟨nat_floor (-x),?_⟩,by linarith,by linarith⟩;right;rfl
+  rw [if_neg h]
+  obtain ⟨l,r⟩ := nat_floor.spec x (by linarith)
+  rw [cast_add.real,cast_one.real] at r
+  by_cases t : x=(nat_floor x:ℝ)
+  · rw [if_pos t];refine ⟨⟨nat_floor x,?_⟩,by linarith,by linarith⟩;left;exact t
+  rw [if_neg t];refine ⟨⟨nat_floor x+1,?_⟩,by linarith,by linarith⟩
+  left;rw [cast_add.real,cast_one.real]
+
++ az.discrete (u v : ℝ) (a : zx.integer u) (b : zx.integer v) (l : u<v+1) : u≤v
+  obtain ⟨m,r⟩ := a
+  obtain ⟨n,s⟩ := b
+  have p := cast_nonneg.real m
+  have q := cast_nonneg.real n
+  have f : ∀ i j : ℕ, (i:ℝ)<(j:ℝ)+1 → (i:ℝ)≤(j:ℝ)
+    intro i j h
+    have t : i<j+1 := (cast_lt.real i (j+1)).mp (by rw [cast_add.real,cast_one.real];linarith)
+    exact (cast_le.real i j).mpr (by omega)
+  cases r with e e
+  · cases s with g g
+    · linarith [f m n (by linarith)]
+    linarith [f m 0 (by rw [cast_zero.real];linarith),f n 0 (by rw [cast_zero.real];linarith),cast_zero.real]
+  cases s with g g
+  · linarith
+  linarith [f n m (by linarith)]
+
++ az.ceiling (u v : ℝ) (a : zx.integer v) (h : u≤v) : az.ceil u≤v
+  obtain ⟨b,l,r⟩ := az.bounds u
+  exact az.discrete _ _ b a (by linarith)
+
++ az.monotone (u v : ℝ) (h : u≤v) : az.ceil u≤az.ceil v
+  obtain ⟨b,l,r⟩ := az.bounds v
+  exact az.ceiling u _ b (by linarith)

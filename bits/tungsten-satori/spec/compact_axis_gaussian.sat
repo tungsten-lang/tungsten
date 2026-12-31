@@ -1,4 +1,4 @@
-import modular.compact_axis_gaussian
+import cm.compact_axis_gaussian
 
 #axioms dsnear.axis.split
 #axioms dsnear.axis.envelope.bound

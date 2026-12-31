@@ -1,0 +1,42 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- If two powered differences agree on a digit, their difference
+-- operator kills that digit in the filtered quotient. Invertibility
+-- of this operator suffices even when the label ring has zero divisors.
+import rh.taylor_fibre_labels
+
++ zz.vanish (M : JetGeometry σ η) (C : SectionChart α σ)
+    (A : CommRing σ) (U V : σ → σ) (I J : σ → Prop) (m : α) (d : ℝ)
+    (l : bz.linear C) (j : ez.stable M C) (pen : tz.pencil M A U V I J)
+    (diag : sz.graph C A U V I J m d) (e : σ) (cyc : tz.cyclic A I J e)
+    (f g h : σ → σ) (u : vz.operator M f) (v : vz.operator M g) (w : vz.operator M h)
+    (eq : ∀ x, M.A.J.add (g x) (h x)=f x) (b c : σ)
+    (left : vz.at A U J e b f) (right : vz.at A U J e c g)
+    (x : σ) (ax : sz.ann A I x) (same : sz.cong A J (A.mul b x) (A.mul c x)) :
+    C.H m d (U x)
+  obtain ⟨y,hy⟩ := vz.column M f U u pen.1 x
+  obtain ⟨z,hz⟩ := vz.column M g U v pen.1 x
+  have first := vz.act M A U V f I J u pen e b cyc left x y ax hy
+  have second := vz.act M A U V g I J v pen e c cyc right x z ax hz
+  have a : C.H m d (C.J.add (U y) (V z))
+    exact (diag y z).mpr ⟨first.1,by intro i hi;rw [←first.2 i hi,same i hi,second.2 i hi]⟩
+  have k := eq (U x);rw [j.1,hz,hy] at k
+  rw [←k,l.1.2.2.1,l.1.2.1 (h (U x)),←l.1.2.2.1] at a
+  have t := sz.self C A U V I J m d diag z second.1
+  exact (w.2 (C.H m d) (j.2.1 m d) (U x)).mp (l.2.2.1 m d _ _ t a)
+
++ zz.separate (M : JetGeometry σ η) (C : SectionChart α σ)
+    (A : CommRing σ) (U V : σ → σ) (I J : σ → Prop) (m : α) (d : ℝ)
+    (l : bz.linear C) (j : ez.stable M C) (pen : tz.pencil M A U V I J)
+    (diag : sz.graph C A U V I J m d) (e : σ) (cyc : tz.cyclic A I J e)
+    (f g h : σ → σ) (u : vz.operator M f) (v : vz.operator M g) (w : vz.operator M h)
+    (eq : ∀ x, M.A.J.add (g x) (h x)=f x) (b c : σ)
+    (left : vz.at A U J e b f) (right : vz.at A U J e c g)
+    (x : σ) (ax : sz.ann A I x) (same : sz.cong A J (A.mul b x) (A.mul c x)) :
+    sz.cong A J x A.zero
+  have kill := zz.vanish M C A U V I J m d l j pen diag e cyc f g h u v w eq b c left right
+  have zero : sz.ann A I A.zero := by intro i hi;rw [CommRing.mul_zero A]
+  have s : sz.cong A J (A.mul b A.zero) (A.mul c A.zero)
+    intro i hi;rw [CommRing.mul_zero A b,CommRing.mul_zero A c]
+  have t := sz.self C A U V I J m d diag A.zero zero
+  have z := l.2.2.1 m d _ _ (kill A.zero zero s) t
+  exact ((diag x A.zero).mp (l.2.2.2.1 m d _ _ (kill x ax same) z)).2

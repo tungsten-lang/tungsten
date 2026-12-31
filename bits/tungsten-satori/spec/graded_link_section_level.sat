@@ -1,4 +1,4 @@
-import modular.graded_link_section_level
+import frames.graded_link_section_level
 
 #axioms cuwa.section_level.le
 #axioms cuwa.section_level.keep

@@ -1,4 +1,4 @@
-import modular.polar_integrand_limits
+import frames.polar_integrand_limits
 
 #axioms cmat.compact.regular
 #axioms dsnear.polar.term.tends

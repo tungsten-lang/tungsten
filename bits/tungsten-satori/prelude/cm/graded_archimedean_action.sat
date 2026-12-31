@@ -1,0 +1,30 @@
+-- Auxiliary identities for the induction on grades.
+import cm.graded_point_embedding
+import cm.graded_archimedean_step
+import cm.graded_rational_subgroup
+
++ cuwa.point.action (n c : ℕ) (d : ℕ → ℕ) (H L U A : Mat n n)
+    (dual : cuwa.duality n c d H L) (u : cuwa.unipotent n d U) (v : cmat.is_unitary n H U) :
+    let V := cmat.mul n U (cuwa.point n c d L A A) in cuwa.unipotent n d V ∧ cmat.is_unitary n H V
+  have s := cuwa.decode.strict n c d L A A dual.back
+  have r := cuwa.unipotent.det n d _ (cuwa.strict.add n d _ s)
+  have a := cuwa.strict.image n d _ s
+  have b := (cuwa.gram.cayley n H _ _ r r).mpr (cuwa.decode.skew n c d H L A A dual)
+  refine ⟨?_,unitary.mul_mem n H U (cuwa.point n c d L A A) v b⟩
+  exact cmat.supports_order.mul n (fun i j => d i<d j) (by intro i hi k hk j hj x y;omega) U (cuwa.point n c d L A A) u a
+
++ ckgp.emb_fam.extend (p N n s : ℕ) (X Q R U V : Mat n n) (ok : ctp.field_ok p N) (hs : s<euler_totient N)
+    (q : cmat.entries_in (cm_field p N) n Q) (r : cmat.entries_in (cm_field p N) n R)
+    (u : cmat.eq_on n (cmat.mul n X (ckgp.emb_fam p N Q s)) U) (v : cmat.eq_on n (ckgp.emb_fam p N R s) V) :
+    cmat.eq_on n (cmat.mul n X (ckgp.emb_fam p N (cmat.mul n Q R) s)) (cmat.mul n U V)
+  have f := ckgp.emb_fam.mul p N n ok Q R q r s hs
+  have g := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n X) f
+  rw [←cuwa.position.assoc] at g
+  exact cmat.eq_on_trans n _ _ _ g (cmat.mul_eq_on n _ _ _ _ u v)
+
++ ckgp.emb_fam.one_right (p N n s : ℕ) (X : Mat n n) (ok : ctp.field_ok p N) (hs : s<euler_totient N) :
+    cmat.eq_on n (cmat.mul n X (ckgp.emb_fam p N cmat.id s)) X
+  have e : cmat.eq_on n (ckgp.emb_fam p N cmat.id s) cmat.id
+    intro i hi j hj; exact clus.emb_id p N s ok hs i j
+  intro i hi j hj
+  rw [cmat.mul_congr_right n X _ cmat.id i j (by intro k hk;exact e k hk j hj),cmat.mul_id_right n X i j hj]

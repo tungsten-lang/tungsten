@@ -1,0 +1,68 @@
+-- Normalize on the same reference region when changing the outer window.
+import frames.common_window_test
+import frames.real_quadrature_mean
+
++ packing.scaled.constant (D : α → Prop) (m n : ℕ) (F : ℕ → α)
+    (inD : ∀ i<n, D (F i)) (δ : ℝ) :
+    (1/(m:ℝ))*(∑ i<n, δ)=δ*(packing.scaled m n F).mass D
+  have eq : (packing.scaled m n F).mean (fun _ => 1)=(packing.scaled m n F).mass D
+    unfold AmpRule.mean AmpRule.mass
+    apply sum_below.congr;intro i hi
+    have d : D ((packing.scaled m n F).point i) := inD i hi
+    rw [if_pos d];ring
+  rw [←eq,packing.scaled.mean,sum_const.real,sum_const.real];ring
+
++ packing.windows.common (C B D H : α → Prop) (E : α → α → Prop)
+    (u v n m : ℕ) (X Y F G : ℕ → α)
+    (h : packing.windows C B D E u n X F) (l : packing.windows C B H E v m Y G)
+    (sym : ∀ x y, C x → C y → E x y → E y x)
+    (f : α → ℂ) (δ : ℝ) (nn : 0≤δ)
+    (same : ∀ x, C x → f x≠complex.zero → (D x ↔ H x))
+    (test : ∀ x y, C x → C y → E x y → complex.abs (complex.sub (f x) (f y))≤δ) :
+    complex.abs (complex.sub ((packing.scaled u n F).sum f) ((packing.scaled v m G).sum f))≤
+      2*δ*((packing.scaled u n F).mass D+(packing.scaled v m G).mass H)
+  have eq : v=u := by have a := h.largest v Y l.base;have b := l.largest u X h.base;omega
+  have p := (cast_le.real _ _).mpr h.reference;rw [cast_one.real] at p
+  have r := le_of_lt.real _ _ (one_div_pos.real (u:ℝ) (by linarith))
+  have t := packing.top.common_complex (fun x => C x ∧ D x) (fun x => C x ∧ H x) E n m F G (by intro x y a b;exact sym x y a.1 b.1) (by intro x y a b;exact sym x y a.1 b.1) h.points l.points h.top l.top f δ nn (by intro x a nz;exact ⟨a.1,(same x a.1 nz).mp a.2⟩) (by intro x a nz;exact ⟨a.1,(same x a.1 nz).mpr a.2⟩) (by intro x y a b;exact test x y a.1 b.1) (by intro x y a b;exact test x y a.1 b.1)
+  have z := mul_le_mul_of_nonneg_left.real _ _ (1/(u:ℝ)) t r
+  have d : ∀ c x y, complex.sub (complex.mul c x) (complex.mul c y)=complex.mul c (complex.sub x y)
+    intro c x y;ring
+  rw [eq,packing.scaled.sum,packing.scaled.sum,d,complex.abs_mul,complex.abs_of_real,abs_of_nonneg.real _ r]
+  have a := packing.scaled.constant D u n F (by intro i hi;exact (h.points.1 i hi).2) δ
+  have b := packing.scaled.constant H u m G (by intro i hi;exact (l.points.1 i hi).2) δ
+  linarith
+
++ packing.windowed.common (C B D H : α → Prop) (E : ℕ → α → α → Prop) (S R : ℕ → AmpRule α)
+    (h : packing.windowed C B D E S) (l : packing.windowed C B H E R)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (M : ℝ) (p : 0<M) (mass : ∀ t, (S t).mass D+(R t).mass H≤M)
+    (f : α → ℂ) (same : ∀ x, C x → f x≠complex.zero → (D x ↔ H x)) (test : packing.uniform_test C E f) :
+    ctends_to (fun t => complex.sub ((S t).sum f) ((R t).sum f)) complex.zero
+  intro ε ep
+  set δ := ε/(4*M) with hd
+  have pos : 0<δ := by rw [hd];exact div_pos.real _ _ ep (by linarith)
+  obtain ⟨k,g⟩ := test δ pos
+  refine ⟨k,?_⟩;intro t ht
+  obtain ⟨u,n,X,F,a,e⟩ := h t
+  obtain ⟨v,m,Y,G,b,r⟩ := l t
+  have c := packing.windows.common C B D H (E t) u v n m X Y F G a b (sym t) f δ (by linarith) same (g t ht)
+  rw [←e,←r] at c
+  have z := mul_le_mul_of_nonneg_left.real _ _ δ (mass t) (by linarith)
+  have d : δ*(4*M)=ε := by rw [hd,mul_div_cancel.real _ _ (by linarith)]
+  have q : ∀ x, complex.sub x complex.zero=x := by intro x;ring
+  rw [q];linarith
+
++ packing.windowed.common_mean (C B D H : α → Prop) (E : ℕ → α → α → Prop) (S R : ℕ → AmpRule α)
+    (h : packing.windowed C B D E S) (l : packing.windowed C B H E R)
+    (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (M : ℝ) (p : 0<M) (mass : ∀ t, (S t).mass D+(R t).mass H≤M)
+    (c : ℝ) (f : α → ℂ) (same : ∀ x, C x → f x≠complex.zero → (D x ↔ H x)) (test : packing.uniform_test C E f) :
+    ltest.mean (fun t => ((S t).rescale c).sum f)=ltest.mean (fun t => ((R t).rescale c).sum f)
+  have u := packing.windowed.common C B D H E S R h l sym M p mass f same test
+  have v := ctends_to.const_mul (complex.of_real c) _ _ u
+  rw [complex.mul_zero] at v
+  have e : ∀ t, complex.sub (((S t).rescale c).sum f) (((R t).rescale c).sum f)=
+      complex.mul (complex.of_real c) (complex.sub ((S t).sum f) ((R t).sum f))
+    intro t;rw [AmpRule.rescale.sum,AmpRule.rescale.sum];ring
+  apply ltest.mean.agree;simp only [e];exact v

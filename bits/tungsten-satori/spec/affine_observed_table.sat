@@ -1,4 +1,4 @@
-import modular.affine_observed_table
+import rh.affine_observed_table
 
 #axioms iz.compute
 #axioms iz.table

@@ -1,0 +1,25 @@
+-- The trace generator and the generator used in the discriminant
+-- estimate have the same archimedean magnitudes.
+import cm.tame_trace_conductor
+import cm.cm_tight_frames
+
++ cm_trace.root_abs (d : ℕ) :
+    complex.abs (quad_sqrt_neg d)=sqrt (d : ℝ)
+  have h : complex.mul (quad_sqrt_neg d) (complex.conj (quad_sqrt_neg d))=complex.of_real (d : ℝ)
+    rw [quad_sqrt_neg.conj d]
+    have a : complex.mul (quad_sqrt_neg d) (complex.neg (quad_sqrt_neg d))=complex.neg (complex.mul (quad_sqrt_neg d) (quad_sqrt_neg d)) := by ring
+    rw [a,quad_sqrt_neg.sq d]; ring
+  rw [complex.mul_conj] at h
+  unfold complex.abs; rw [complex.of_real_inj _ _ h]
+
++ cm_trace.different_eq (N0 d s i : ℕ) (par : cm_params N0 d) (hi : i<euler_totient (cm_N1 N0 s)) :
+    complex.abs (ctp.emb d (cm_N1 N0 s) i (cm_trace.different_generator d (cm_N1 N0 s)))=
+      complex.abs (ctp.emb d (cm_N1 N0 s) i (cm_varpi d (cm_N1 N0 s)))
+  have f := ctf.field_ok_of_params N0 d s par
+  have four := ctf.four_dvd N0 d s par
+  have u := (ctp.place_spec (cm_N1 N0 s) i hi).2.1
+  have x := cm_field.of_quad d _ f.prime f.d4 f.N1_pos f.not_dvd _ (quad_field.sqrt_neg_mem d)
+  have y := cm_int.to_cm_field d (cm_N1 N0 s) _ (cm_rel_different_gen.mem_int d _ f.d4 f.N1_pos)
+  unfold ctp.emb cm_trace.different_generator
+  rw [cm_varpi.gal_abs d _ _ f.prime f.d4 f.N1_pos four f.not_dvd u,cm_gal.map_mul d _ _ f.prime f.d4 f.N1_pos f.not_dvd u _ _ x y]
+  rw [cm_gal.fix_quad d _ _ f.prime f.d4 f.N1_pos f.not_dvd u _ (quad_field.sqrt_neg_mem d),complex.abs_mul,cm_trace.root_abs,mul_comm.real]

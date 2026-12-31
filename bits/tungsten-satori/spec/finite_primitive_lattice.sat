@@ -1,4 +1,4 @@
-import modular.finite_primitive_lattice
+import cm.finite_primitive_lattice
 
 #axioms fher.mv_ext
 #axioms fher.frame.onto

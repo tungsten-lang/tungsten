@@ -1,4 +1,4 @@
-import modular.linear_limit_tests
+import cm.linear_limit_tests
 
 #axioms ltest.limits
 #axioms ltest.unique

@@ -1,4 +1,4 @@
-import modular.rational_arch_action
+import cm.rational_arch_action
 
 #axioms fgl.arch.eq
 #axioms fgl.arch.mul

@@ -1,4 +1,4 @@
-import modular.bessel_string_rows
+import frames.bessel_string_rows
 
 #axioms bframe.middle_nonzero
 #axioms bframe.test_rows.pair

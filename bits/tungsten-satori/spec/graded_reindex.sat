@@ -1,4 +1,4 @@
-import modular.graded_reindex
+import cm.graded_reindex
 
 #axioms cuwa.respects.mul
 #axioms cuwa.respects.identity

@@ -1,0 +1,42 @@
+import frames.lowest_type_continuation
+import frames.opposite_minor_rotation
+
+-> ktype.modes (n : ℕ) (s : ℕ → ℝ) (m : ℕ → ℤ) (F G : Mat n n → ℂ) : Prop :=
+  ∃ d, ∀ x, cmat.in_max_compact n s x → ktype.band d (fun z => F (cmat.mul n x (ktype.turn n m z))) (G x)
+
++ ktype.avg.extract (n : ℕ) (s : ℕ → ℝ) (m : ℕ → ℤ) (F G : Mat n n → ℂ)
+    (c : ktype.cont n s F) (a : ktype.modes n s m F G) : ktype.avg n s F=ktype.avg n s G
+  obtain ⟨d,b⟩ := a
+  have z : complex.of_real ((d+1:ℕ):ℝ)≠complex.zero
+    intro e
+    have y : complex.re (complex.of_real ((d+1:ℕ):ℝ))=complex.re complex.zero := by rw [e]
+    rw [complex.of_real_re,cast_add.real,cast_one.real] at y
+    have x : complex.re complex.zero=0 := by rfl
+    linarith [cast_nonneg.real d]
+  set D := fun i => ktype.turn n m (ktype.phase (d+1) i) with hD
+  have u : ∀ i, cmat.in_max_compact n s (D i)
+    intro i;rw [hD];exact ktype.turn.compact n s m _ (ktype.phase.unit (d+1) (by omega) i)
+  have t := ktype.avg.test n s
+  have h : ktype.avg n s (fun x => csum (d+1) (fun i => F (cmat.mul n x (D i))))=
+      ktype.avg n s (fun x => csum (d+1) (fun _ => G x))
+    apply uhaar.test.congr _ _ _ t;intro x v
+    rw [hD,ktype.band.circle d _ _ (b x v) (d+1) (by omega),csum.const]
+    apply complex.ext <;> simp <;> ring
+  rw [uhaar.test.csum _ _ _ t (d+1) (fun i x => F (cmat.mul n x (D i))),uhaar.test.csum _ _ _ t (d+1) (fun _ => G)] at h
+  have e : csum (d+1) (fun i => ktype.avg n s (fun x => F (cmat.mul n x (D i))))=csum (d+1) (fun _ => ktype.avg n s F)
+    apply csum.congr;intro i hi;exact ktype.avg.invariant n s F c (fun x => cmat.mul n x (D i)) (fun r => (cmat.compact.rule.spec n s).right r _ (u i))
+  rw [e,csum.const,csum.const] at h
+  apply ktype.cancel _ _ _ z
+  have q : ∀ a : ℂ, complex.mul (complex.of_real ((d+1:ℕ):ℝ)) a=complex.smul ((d+1:ℕ):ℝ) a := by intro a;apply complex.ext <;> simp <;> ring
+  rw [q,q];exact h
+
++ ktype.cont.bound (n : ℕ) (s : ℕ → ℝ) (F : Mat n n → ℂ) (c : ktype.cont n s F) :
+    ∃ M : ℝ, 0<M ∧ ∀ x, cmat.in_max_compact n s x → complex.abs (F x)≤M
+  have b : ∃ r M : ℝ, 0<r ∧ 0<M ∧ ∀ k x, cmat.in_max_compact n s k → cmat.in_max_compact n s x → ∀ z, complex.abs (complex.sub z complex.zero)<r → complex.abs (F k)≤M
+    apply ktype.disc n s complex.zero (fun x _ _ M => complex.abs (F x)≤M)
+    intro K X Z A B g k x a b v w u big
+    obtain ⟨j,i,t⟩ := ktype.bounded_index _ _ (c K A a v k) 0 g big
+    exact ⟨j,t⟩
+  obtain ⟨r,M,p,q,t⟩ := b
+  refine ⟨M,q,?_⟩;intro x a
+  exact t x x a a complex.zero (by rw [complex.sub_self,complex.abs_zero];exact p)

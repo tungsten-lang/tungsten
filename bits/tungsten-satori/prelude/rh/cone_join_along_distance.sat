@@ -1,0 +1,42 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Lattice.lean, LeAlong.dist_joinAlong_sq_le. Retain a
+-- nonzero sample term on the shifted side of the join.
+import rh.cone_limit_absorption
+
+-> vx.join (A : DigitProbe α β γ) (y : β) : β :=
+  A.S.project (A.G.join (A.S.pair A.v A.S.zero) (A.S.shift (A.S.pair A.v y)))
+
+-> vx.regular (A : DigitProbe α β γ) : Prop :=
+  tx.space A.U ∧ tx.space A.V ∧ nf.space A.G ∧ tx.product A.U A.V A.G A.S ∧
+  (∀ y, tx.along A.S (A.U.scale 0 A.v) y) ∧ ∀ y, tx.along A.S A.v (vx.join A y)
+
++ vx.join_bound (U : ResidueCone α) (V : ResidueCone β) (G : ResidueCone γ)
+    (S : ShearedProduct α β γ) (s : tx.product U V G S) (h : nf.space V) (g : nf.space G)
+    (v x : α) (z y : β) (e : tx.along S x y) :
+    (V.dist (S.project (G.join (S.pair v S.zero) (S.shift (S.pair v z)))) y)^2≤
+      (U.dist v x)^2+(V.dist z y)^2
+  obtain ⟨n,iso,_,add,pr,short,shift,_⟩ := s
+  have nil := (tx.zero V h _ y n).1
+  have l := short (G.join (S.pair v S.zero) (S.shift (S.pair v z))) (G.join (S.pair v S.zero) (S.shift (S.pair x y)))
+  have a := nf.translate G g (S.pair v S.zero) (S.shift (S.pair v z)) (S.shift (S.pair x y))
+  have b := shift (S.pair v z) (S.pair x y)
+  unfold tx.along at e
+  rw [e,add v x S.zero y,pr,nil] at l
+  rw [e,add v x S.zero y,nil] at a;rw [e,iso] at b;linarith
+
++ vx.length (A : DigitProbe α β γ) (h : vx.regular A) (y : β) :
+    (A.V.len (vx.join A y))^2≤(A.U.len A.v)^2+(A.V.len y)^2
+  obtain ⟨u,v,g,s,nil,_⟩ := h
+  have p := vx.join_bound A.U A.V A.G A.S s v.1 g A.v _ y _ (nil A.S.zero)
+  have z := rc.norm_scaled A.U u.1.1 u.1.2.1 A.v 0 (by linarith)
+  have t : (A.V.len A.S.zero)^2≤0 := by rw [s.1];linarith
+  unfold vx.join
+  rw [(nf.origin A.V v.1 A.S.zero _ t).2,(nf.origin A.U u.1 (A.U.scale 0 A.v) A.v (by linarith)).2,(nf.origin A.V v.1 A.S.zero y t).2] at p
+  exact p
+
++ vx.close (A : DigitProbe α β γ) (h : vx.regular A) (x : α) (y : β)
+    (along : tx.along A.S x y) : A.V.dist (vx.join A y) y≤A.U.dist A.v x
+  obtain ⟨u,v,g,s,_,_⟩ := h
+  have p := vx.join_bound A.U A.V A.G A.S s v.1 g A.v x y y along
+  rw [v.1.2.1.1] at p
+  unfold vx.join;nlinarith [u.2.2 A.v x]

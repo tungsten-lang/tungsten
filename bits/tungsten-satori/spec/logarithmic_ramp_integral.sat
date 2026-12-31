@@ -1,4 +1,4 @@
-import modular.logarithmic_ramp_integral
+import rh.logarithmic_ramp_integral
 
 #axioms tx.constant
 #axioms tx.ramp_integrable

@@ -1,4 +1,4 @@
-import modular.gaussian_coordinate_marginal
+import rh.gaussian_coordinate_marginal
 
 #axioms rd.marginal
 #axioms rd.axis.flat

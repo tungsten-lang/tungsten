@@ -1,0 +1,21 @@
+-- A principal matrix at every selected place has the
+-- identity label in the product of the residue groups.
+import frames.residue_gl_product
+import cm.principal_valuation_action
+import cm.cm_inert_residue
+import cm.cm_integer_boxes
+
++ cspr.gl_label.principal (p n f : ℕ) (prime : is_prime_nat p) (W : ℕ → ℂ → ℝ)
+    (places : ∀ j<f, cpadic_place p (W j)) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (m : ℕ) (fac : p∣m) (eq : ∀ j<f, cmat.principal n (W j) (W j (ccm_box.den m)) (A (W j))) :
+    cspr.gl_label p n f W A=fg.pi_one (fun _ => cm_data.gl_card p n) (fun _ => cm_data.gl_one p n) f
+  have G := fmat.gl_is_group p _ _ _ _ (green.fp_is_field p prime) n
+  have g := FinGroup.pi_is_group (fun _ => cm_data.gl_card p n) (fun _ => cm_data.gl_one p n) (fun _ => cm_data.gl_mul p n) (fun _ => cm_data.gl_inv p n) f (by intro i hi; exact G)
+  apply cspr.gl_label.unique p n f prime W places A _ g.one_lt
+  intro j hj i hi k hk
+  have h := (cspr.gl_component.action p n f j prime hj).one
+  rw [h i hi k hk]
+  have small : W j (ccm_box.den m)<1 := cirs.dvd_lt_one p (W j) (places j hj) m fac
+  have a : nfres.cong (W j) (A (W j) i k) (cmat.id i k)
+    exact lt_of_le_of_lt.real _ _ _ (eq j hj i hi k hk) small
+  exact nfres.cong.trans p _ (places j hj) _ _ _ a (cmat.reduces.id p _ (places j hj) n i hi k hk)

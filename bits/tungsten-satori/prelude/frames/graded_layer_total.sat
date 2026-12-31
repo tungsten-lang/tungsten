@@ -1,0 +1,35 @@
+-- Collect all source classes at a fixed codimension.
+import frames.graded_fibre_weights
+
+-> cuwa.layer_total (M c : ℕ) (n : ℕ → ℕ → ℕ → ℕ)
+    (r : ℕ → ℕ) (D : ℕ → ℕ → ℝ) (x y : ℕ → ℕ → ℕ → ℕ → ℕ → ℝ) : ℝ :=
+  ∑ i<c, ∑ p<r i, D i p*cuwa.term_sum M c (fun s j => n s i j) (fun s j a => x i p s j a*y i p s j a)
+
++ cuwa.layer_total.bound (M c : ℕ) (n : ℕ → ℕ → ℕ → ℕ)
+    (r : ℕ → ℕ) (D : ℕ → ℕ → ℝ) (x y : ℕ → ℕ → ℕ → ℕ → ℕ → ℝ)
+    (Z : ℕ → Prop) (t : ℕ → ℕ) (label : ∀ s<M, t s<M ∧ Z (t s))
+    (U V : ℝ) (nv : 0≤V)
+    (disc : ∀ i<c, ∀ p<r i, 0≤D i p)
+    (first : ∀ i<c, ∀ p<r i, cuwa.label_cap M c (fun s j => n s i j) Z t (x i p) U)
+    (second : ∀ i<c, ∀ p<r i, ∀ s<M, ∀ j<c, ∀ a<n s i j, y i p s j a≤V) :
+    cuwa.layer_total M c n r D x y≤(∑ i<c, ∑ p<r i, D i p)*((∑ i<M, if Z i then 1 else 0)*(U*V))
+  unfold cuwa.layer_total; rw [←sum_mul_const.real]
+  apply sum_le.real; intro i hi
+  exact cuwa.term_sum.heads M c (fun s j => n s i j) Z t label (r i) (D i) (x i) (y i) U V nv (disc i hi) (first i hi) (second i hi)
++ cuwa.layer_total.price (M c : ℕ) (n : ℕ → ℕ → ℕ → ℕ)
+    (r : ℕ → ℕ) (D : ℕ → ℕ → ℝ) (x y : ℕ → ℕ → ℕ → ℕ → ℕ → ℝ)
+    (Z : ℕ → Prop) (t : ℕ → ℕ) (label : ∀ s<M, t s<M ∧ Z (t s))
+    (z C T U V : ℝ) (hz : z=(∑ i<M, if Z i then 1 else 0))
+    (pz : 0<z) (pc : 0<C) (pt : 0<T) (nu : 0≤U) (nv : 0≤V)
+    (m : ℕ) (cap : U*V≤T^(m+1))
+    (sum : (∑ i<c, ∑ p<r i, D i p)≤C*T^(m+1))
+    (disc : ∀ i<c, ∀ p<r i, 0≤D i p)
+    (first : ∀ i<c, ∀ p<r i, cuwa.label_cap M c (fun s j => n s i j) Z t (x i p) U)
+    (second : ∀ i<c, ∀ p<r i, ∀ s<M, ∀ j<c, ∀ a<n s i j, y i p s j a≤V) :
+    1/(z*C*(2*T^2)^m)*cuwa.layer_total M c n r D x y≤T^2*(1/2)^m
+  have bd := cuwa.layer_total.bound M c n r D x y Z t label U V nv disc first second
+  rw [←hz] at bd
+  apply cuwa.weight_layer m z C T _ U V _ pz pc pt nu nv sum cap
+  have pos := mul_pos.real _ _ (mul_pos.real z C pz pc) (pow_pos.real (2*T^2) m (by nlinarith))
+  rw [←mul_assoc.real, mul_comm.real (z*C*(2*T^2)^m), mul_div_cancel.real _ _ (by linarith)]
+  linarith

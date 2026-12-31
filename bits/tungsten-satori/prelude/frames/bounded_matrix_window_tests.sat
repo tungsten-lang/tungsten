@@ -1,0 +1,35 @@
+-- On a fixed bounded archimedean window, sequential continuity
+-- along a domain gives a bounded uniform test.
+import frames.arch_uniform_on_windows
+import frames.bounded_uniform_tests
+
++ fgl.arch.bounded_test (N n : ℕ) (L : ℕ → ℝ) (fine : packing.fine L) (B : ℝ)
+    (C : (ℕ → ℕ → ℕ → ℂ) → Prop) (f : (ℕ → ℕ → ℕ → ℂ) → ℂ)
+    (cont : ∀ X : ℕ → ℕ → ℕ → ℕ → ℂ, ∀ A : ℕ → ℕ → ℕ → ℂ, (∀ t, C (X t)) →
+      (∀ i<euler_totient N, cmat.tends n (fun t => X t i) (A i)) → ctends_to (fun t => f (X t)) (f A)) :
+    packing.bounded_test (fun x => C x ∧ fgl.bounded_sample N n B x) (fgl.arch.nearby N n (fgl.arch.patch n L)) f
+  constructor
+  · intro ε p; obtain ⟨s,h⟩ := fgl.arch.uniform_on N n L fine B C f cont ε p
+    refine ⟨s,?_⟩; intro t ht x y cx cy xy
+    exact h t ht x y cx.1 cy.1 cx.2 xy
+  by_contra no
+  set P := fun (k : ℕ) x => (C x ∧ fgl.bounded_sample N n B x) ∧ (k : ℝ)+1<complex.abs (f x) with hP
+  have ex : ∀ k, ∃ x, P k x
+    intro k; by_contra bad; apply no
+    refine ⟨(k : ℝ)+1,by linarith [cast_nonneg.real k],?_⟩
+    intro x cx; by_contra fail; apply bad
+    refine ⟨x,?_⟩; rw [hP]; exact ⟨cx,by linarith⟩
+  set X := fun k => choice (P k) with hX
+  have a : ∀ k, (C (X k) ∧ fgl.bounded_sample N n B (X k)) ∧ (k : ℝ)+1<complex.abs (f (X k))
+    intro k; have h := choice.spec _ (ex k); rw [hP] at h; rw [hX,hP]; exact h
+  obtain ⟨A,g,hg,b⟩ := fgl.bounded_sample.select N n B X (fun k => (a k).1.2)
+  have l := cont (fun t => X (g t)) A (fun t => (a (g t)).1.1) b
+  obtain ⟨s,h⟩ := l 1 (by linarith)
+  obtain ⟨t,q⟩ := exists_nat_gt.real (complex.abs (f A))
+  have r := h (s+t) (by omega)
+  have e : complex.add (complex.sub (f (X (g (s+t)))) (f A)) (f A)=f (X (g (s+t))) := by ring
+  have z := complex.abs_add_le (complex.sub (f (X (g (s+t)))) (f A)) (f A)
+  rw [e] at z
+  have big := hg (s+t)
+  have w := (cast_le.real t (g (s+t))).mpr (by omega)
+  linarith [(a (g (s+t))).2]

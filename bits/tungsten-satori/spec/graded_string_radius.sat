@@ -1,4 +1,4 @@
-import modular.graded_string_radius
+import cm.graded_string_radius
 
 #axioms cuwa.point.uniform_radius
 #axioms cuwa.string_update.radius

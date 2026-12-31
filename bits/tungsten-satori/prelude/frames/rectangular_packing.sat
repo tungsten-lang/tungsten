@@ -1,0 +1,67 @@
+-- Convert local packings into a product bound, allowing different radii.
+import cm.packing_factor_chart
+import cm.packed_moment
+import adelic
+
++ packing.factor.single (C : α → Prop) (E R : α → α → Prop) (K : ℝ) (kp : 0<K)
+    (near : ∀ x y z, C x → C y → C z → R x y → R x z → E y z)
+    (pack : rule_packing C C R K) :
+    packing.factor C E (fun _ => 1) K
+  refine ⟨kp,by intro x hx;linarith,?_⟩
+  intro m hm F u h B p sub
+  set A := AmpRule.mk m F (fun i => complex.of_real (u i)) with hA
+  have ok : A.positive C
+    rw [hA];refine ⟨hm,?_⟩
+    intro i hi;exact ⟨(h i hi).1,u i,(h i hi).2,rfl⟩
+  have len : A.size=m := by rw [hA];rfl
+  have pt : A.point=F := by rw [hA];rfl
+  have wt : ∀ i, complex.re (A.weight i)=u i
+    intro i;have eq : A.weight i=complex.of_real (u i) := by rw [hA];rfl
+    rw [eq];simp
+  have cover : A.covered C C K B
+    apply AmpRule.covered.of_packing A C C R K B pack
+    intro x hx h'
+    have v := sub (R x) (fun y z => near x y z hx)
+    unfold AmpRule.mass;rw [len,pt];simp only [wt];exact v
+  have bound := AmpRule.covered.bound A C C ok K B (by linarith) cover
+  rw [mul_comm.real B]
+  apply le_trans.real _ _ _ _ bound
+  unfold AmpRule.mass;rw [len,pt];apply sum_le.real;intro i hi
+  rw [if_pos (h i hi).1,wt];linarith
+
++ rule_packing.rect (C D : α → Prop) (E : α → α → Prop)
+    (m : ℕ) (U : ℕ → α → α → Prop) (K : ℕ → ℝ)
+    (h : ∀ t<m, packing.factor (fun x => C x ∧ D x) (U t) (fun _ => 1) (K t))
+    (near : ∀ x y, C x → D x → C y → D y → (∀ t<m, U t x y) → E x y ∧ E y x) :
+    rule_packing C D E (real_prod m K)
+  intro n F mem sep
+  have inj : ∀ i<n, ∀ j<n, (∀ t<m, U t (F i) (F j)) → i=j
+    intro i hi j hj s
+    have pair := near (F i) (F j) (mem i hi).1 (mem i hi).2 (mem j hj).1 (mem j hj).2 s
+    by_cases a : i<j
+    · exfalso;exact (sep j hj i a pair.1)
+    by_cases b : j<i
+    · exfalso;exact (sep i hi j b pair.2)
+    omega
+  have lim := packing.product_bound (fun x => C x ∧ D x) U (fun _ _ => 1) K m h n F mem inj
+  simp only [←real_prod.eq_prod_below,real_prod.ones,sum_const.real,mul_one.real] at lim
+  exact lim
+
++ RuleChart.factor.radius (U : RuleChart α) (s : box_seminorm U.d U.p)
+    (C : α → Prop) (R : ℝ) (r : 1≤R) (rad : ∀ x, C x → U.size x≤R) :
+    packing.factor C (fun x y => U.dist x y<1/R) (fun _ => 1) ((6*R^2)^U.d)
+  have ratio := rule_packing.ratio R 2 (6*R^2) r (by linarith) (by linarith)
+  apply packing.factor.single C _ (fun x y => U.dist x y<1/(2*R)) _ (pow_pos.real (6*R^2) U.d (by linarith [ratio.2.1]))
+  · intro x y z cx cy cz a b
+    have tri : U.dist y z≤U.dist x y+U.dist x z
+      have t := box_seminorm.diam U.d U.p s (fun i => U.v z i-U.v x i) (fun i => U.v y i-U.v x i)
+      have e : (fun i => (U.v z i-U.v x i)-(U.v y i-U.v x i))=(fun i => U.v z i-U.v y i) := by funext i;ring
+      rw [e] at t;unfold RuleChart.dist;linarith
+    have h : 1/(2*R)+1/(2*R)=1/R
+      have nz : R≠0 := by linarith
+      apply (eq_div_iff.real _ _ _ nz).mpr
+      linarith [mul_div_cancel.real 1 (2*R) (by linarith)]
+    linarith
+  apply rule_packing.of_radius C C _ U.d U.p s U.v _ R _ ratio.1 ratio.2.1 ratio.2.2
+  · intro x cx hx;exact rad x cx
+  intro x y cx hx cy hy h;exact h

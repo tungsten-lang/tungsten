@@ -1,0 +1,42 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- At the fourth point the first three conditions are all
+-- away conditions. The rank increment there is the rank
+-- of the generated span, so every observed value lifts.
+import rh.affine_observer_rank
+import rh.parabolic_evaluation_ranks
+
+-> gz.lifts (C : SectionChart α σ) : Prop :=
+  ∀ X c, 0<c → bz.weights (az.grid C.H C.U c) 3 X →
+    ∀ L, bz.range C.J C.H 3 X c L → ∀ d v, C.span d (bz.gamma C.J C.H 3 X c L d) v →
+      bz.values C.J d (bz.gamma C.J C.H 3 X c L d) 3 v
+
++ gz.lifts_data (M : JetAtlas ρ σ τ η) (k : ρ) (P : JetGeometry σ η) (E : SectionFamily τ η)
+    (C : SectionChart α σ) (r : (σ → Prop) → ℝ) (u : gz.observer M k P E C r)
+    (K : ResidueCone α) (b : bz.base C K) (l : bz.linear C)
+    (g : ∀ d A, C.span d A=(SectionAtlas.G M.base k) (SectionAtlas.gen M.base k d A)) :
+    gz.lifts C
+  intro X c p w L a d
+  have ready := (gz.observed M k P E C r u).1
+  obtain ⟨m,h,cl,o,s,t,z,atg,le⟩ := u
+  have val : ez.valid P C K X c L 3 := ⟨b,l,s,p,w,a⟩
+  have j := ez.coarse_list P C K X c L 3 val
+  have small : ez.small P (d+1) (ez.D P E (ez.rows C X c c) L E.top 3 (d+1)) :=
+    ez.fit P E m _ _ 3 j E.top (d+1)
+  have gen := z d _ _ (ez.support C.J C.H 3 X c L d) (ez.original P E m C K X c L 3 val d)
+  set U := ez.D P E (ez.rows C X c c) L E.top 3 (d+1) with eq
+  have image := cl.2.1 (d+1) U small 3
+  have v : ∀ y, ez.val P (d+1) U 3 y → bz.values C.J d (bz.gamma C.J C.H 3 X c L d) 3 y
+    intro y e;obtain ⟨x,q,i⟩ := e;rw [eq] at q
+    unfold ez.jet at i;rw [s.1] at i
+    exact ⟨x,((ez.original P E m C K X c L 3 val d x).mp q).2,i⟩
+  have map : ∀ y, ez.val P (d+1) U 3 y → SectionAtlas.G M.base k (E.gen U) y
+    intro y q;obtain ⟨x,i,dv⟩ := v y q
+    rw [gen,←g,←dv];exact b.2.2.2.2.2.2.2.2 _ _ _ i
+  have b1 := o _ _ image (atg (E.gen U)).1 map
+  have rr := fz.ready P E r _ ready
+  have em := ez.eval_rank P (fz.extend P E (gz.fibre P E r)) r rr d U small 3 (ez.val P (d+1) U 3) (by intro y;rfl)
+  have rank : dz.image P.B U (ez.O P 3 1 (d+1))=E.rank (E.gen U)
+    rw [eq];exact ez.unmarked P E m _ _ 3 j E.top d
+  have rev := b1.2 (by linarith [rank,em,(atg (E.gen U)).2])
+  intro y q;rw [g,←gen] at q
+  exact v y (rev y q)

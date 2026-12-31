@@ -1,4 +1,4 @@
-import modular.paired_string_center
+import frames.paired_string_center
 
 #axioms cuwa.string.center
 #axioms cuwa.string.paired_center

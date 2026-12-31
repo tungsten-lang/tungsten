@@ -1,4 +1,4 @@
-import modular.gaussian_five_digits
+import rh.gaussian_five_digits
 
 #axioms gi.digit.spec
 #axioms gi.five.small

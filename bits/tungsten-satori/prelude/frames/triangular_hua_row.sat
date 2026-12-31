@@ -1,0 +1,80 @@
+-- Centers may depend arbitrarily on the previous complex coordinates.
+import frames.complex_box_coordinates
+import frames.hua_quadratic_corner
+
+-> hua.triangular (d : ℕ) (Z : (ℕ → ℂ) → ℕ → ℂ) (α : ℕ → ℂ) : Prop :=
+  ∀ j<d, 0<complex.norm_sq (α j) ∧ complex.norm_sq (α j)≤1 ∧
+    ∀ x : ℕ → ℂ, ∃ z, ∀ y : ℕ → ℂ, (∀ i<j, y i=x i) → Z y j=complex.add z (complex.mul (α j) (y j))
+
++ hua.triangular.prefix (d : ℕ) (Z : (ℕ → ℂ) → ℕ → ℂ) (α : ℕ → ℂ) (h : hua.triangular (d+1) Z α) :
+    hua.triangular d Z α
+  intro i hi; exact h i (by omega)
+
++ hua.triangular.agree (d : ℕ) (Z : (ℕ → ℂ) → ℕ → ℂ) (α : ℕ → ℂ) (h : hua.triangular d Z α)
+    (x y : ℕ → ℂ) (eq : ∀ i<d, y i=x i) (j : ℕ) (hj : j<d) : Z y j=Z x j
+  obtain ⟨z,f⟩ := (h j hj).2.2 x
+  rw [f y (by intro i hi; exact eq i (by omega)),f x (by intro i hi; rfl),eq j hj]
+
+-> hua.insert (b : ℕ) (G : ℕ → ℕ → ℂ) (x : ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if i=b then x j else G i j
+
++ hua.triangular.last (n b d e : ℕ) (G : ℕ → ℕ → ℂ) (Z : (ℕ → ℂ) → ℕ → ℂ) (α : ℕ → ℂ)
+    (h : hua.triangular (d+1) Z α) (t : ℕ) :
+    complex.norm_sq (α d)*(∑ i<n, ∑ j<n, hua.row_factor b (d+1) (e+2)
+      (hua.insert b G (Z (hua.vector n (d+1) (t*(n*n)+(i*n+j))))))≤
+      64*hua.row_factor b d (e+1) (hua.insert b G (Z (hua.vector n d t)))
+  obtain ⟨p,u,c⟩ := h d (by omega)
+  obtain ⟨z,q⟩ := c (hua.vector n d t)
+  apply hua.row_factor.pivot b d n n e (hua.insert b G (Z (hua.vector n d t))) (fun i j => hua.insert b G (Z (hua.vector n (d+1) (t*(n*n)+(i*n+j))))) z (α d) p u
+  · intro i hi j hj r hr s hs off
+    unfold hua.insert
+    by_cases l : r=b
+    · have v : s<d := by obtain a|a := off <;> omega
+      simp only [if_pos l]
+      exact hua.triangular.agree d Z α (hua.triangular.prefix d Z α h) _ _ (hua.vector.earlier n d t i j hi hj) s v
+    simp only [if_neg l]
+  intro i hi j hj; have a := q (hua.vector n (d+1) (t*(n*n)+(i*n+j))) (hua.vector.earlier n d t i j hi hj)
+  rw [hua.vector.last n d t i j hi hj] at a
+  unfold hua.insert; exact a
+
++ cmat.hua_det.empty (b : ℕ) (G : ℕ → ℕ → ℂ) : cmat.hua_det b 0 G=1
+  have e := cmat.hua_det.val b 0 G
+  rw [cmat.det_zero_eq] at e
+  have v : complex.re complex.one=complex.re (complex.of_real (cmat.hua_det b 0 G)) := by rw [←e]
+  rw [complex.one_re,complex.of_real_re] at v; exact v.symm
+
++ hua.row_factor.empty (b e : ℕ) (G : ℕ → ℕ → ℂ) : hua.row_factor b 0 e G=1
+  unfold hua.row_factor hua.row_kernel
+  have t : (1:ℝ)/1=1 := by norm_num
+  rw [cmat.hua_det.empty,cmat.hua_det.empty,t,←real_prod.const_eq_pow e 1,real_prod.ones,t]
+
+-> hua.area (d : ℕ) (α : ℕ → ℂ) : ℝ := real_prod d (fun i => complex.norm_sq (α i))
+
++ hua.area.pos (d : ℕ) (Z : (ℕ → ℂ) → ℕ → ℂ) (α : ℕ → ℂ) (h : hua.triangular d Z α) :
+    0<hua.area d α
+  unfold hua.area; apply real_prod.pos; intro i hi; exact (h i hi).1
+
++ hua.area.succ (d : ℕ) (α : ℕ → ℂ) : hua.area (d+1) α=hua.area d α*complex.norm_sq (α d)
+  unfold hua.area; rw [real_prod.succ]
+
++ hua.triangular.sum (n b d e : ℕ) (G : ℕ → ℕ → ℂ) (Z : (ℕ → ℂ) → ℕ → ℂ) (α : ℕ → ℂ)
+    (h : hua.triangular d Z α) :
+    hua.area d α*(∑ t<(n*n)^d, hua.row_factor b d (e+d+1) (hua.insert b G (Z (hua.vector n d t))))≤(64:ℝ)^d
+  induction d with h d ih h
+  · unfold hua.area
+    have q : ∀ f : ℕ → ℝ, (∑ i<1, f i)=f 0
+      intro f; have k : 1=0+1 := by omega
+      rw [k,sum_below_succ,sum_below_zero]; ring
+    rw [real_prod.zero,pow_zero.nat,q,hua.row_factor.empty]; linarith
+  rw [succ_eq_add_one.nat] at h ⊢
+  have prev := hua.triangular.prefix d Z α h
+  have m : e+(d+1)+1=e+d+2 := by omega
+  rw [hua.area.succ,hua.vector.split,m,mul_assoc.real]
+  have r : complex.norm_sq (α d)*(∑ t<(n*n)^d, ∑ i<n, ∑ j<n, hua.row_factor b (d+1) (e+d+2)
+      (hua.insert b G (Z (hua.vector n (d+1) (t*(n*n)+(i*n+j))))))≤
+      64*(∑ t<(n*n)^d, hua.row_factor b d (e+d+1) (hua.insert b G (Z (hua.vector n d t))))
+    rw [←sum_const_mul.real,←sum_const_mul.real]
+    apply sum_le.real; intro t ht; exact hua.triangular.last n b d (e+d) G Z α h t
+  have z := mul_le_mul_of_nonneg_left.real _ _ _ r (le_of_lt.real _ _ (hua.area.pos d Z α prev))
+  have y := ih prev
+  rw [pow_succ.real]; nlinarith

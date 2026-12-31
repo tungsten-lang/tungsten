@@ -1,4 +1,4 @@
-import modular.hua_weight_error
+import frames.hua_weight_error
 
 #axioms cuwa.hua_kernel.stable
 #axioms hua.weight.stable

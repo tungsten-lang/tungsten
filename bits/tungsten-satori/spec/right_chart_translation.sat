@@ -1,4 +1,4 @@
-import modular.right_chart_translation
+import frames.right_chart_translation
 
 #axioms cuwa.right_chart.unitary
 #axioms cuwa.right_chart.preserve

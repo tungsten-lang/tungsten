@@ -1,4 +1,4 @@
-import modular.rank_one_simple_pole
+import rh.rank_one_simple_pole
 
 #axioms cmat.pivot.ratio
 #axioms cmat.pivot.cancel

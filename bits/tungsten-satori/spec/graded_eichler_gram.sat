@@ -1,4 +1,4 @@
-import modular.graded_eichler_gram
+import cm.graded_eichler_gram
 
 #axioms cmat.eichler.linear
 #axioms cmat.eichler.quadratic

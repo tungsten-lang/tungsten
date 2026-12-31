@@ -1,0 +1,49 @@
+-- A common head has the same definite preimage in both
+-- links. The graph of the initial link determines that preimage.
+import frames.graded_partner_orthogonality
+
++ cuwa.flat.lift_of_cut (n b k : ℕ) (room : b+k<n) (v : ℕ → ℂ)
+    (cut : ∀ j<n, b+k≤j → v j=complex.zero) :
+    cuwa.middle_lift n b k (cuwa.flat b v) v
+  refine ⟨?_,?_,?_⟩
+  · intro i hi; unfold cuwa.flat; rw [if_pos hi]
+  · unfold cuwa.flat; rw [if_neg (by omega),cut (b+k) room (by omega)]
+  intro i hi gt; exact cut i hi (by omega)
+
++ cuwa.flat.lift_of_eq (n b k : ℕ) (room : b+k<n) (x y : ℕ → ℂ) (eq : ∀ i<n, y i=cuwa.flat b x i) :
+    cuwa.middle_lift n b k (cuwa.flat b x) y
+  refine ⟨?_,?_,?_⟩
+  · intro i hi; exact eq i (by omega)
+  · rw [eq (b+k) room]; unfold cuwa.flat; simp only [if_neg (by omega)]
+  intro i hi gt; rw [eq i hi]; unfold cuwa.flat; rw [if_neg (by omega)]
+
++ cuwa.link.flat_unique (E : ℂ → Prop) (n b k : ℕ) (A U : ℕ → ℕ → ℂ)
+    (nz : cmat.det (b+1) U≠complex.zero)
+    (graph : cuwa.link E n b k A=cuwa.rotate b (cuwa.matrix_graph E (b+1) U))
+    (x y v : ℕ → ℂ)
+    (a : cuwa.link E n b k A (cuwa.flat b x) (cuwa.flat b y))
+    (c : cuwa.link E n b k A (cuwa.flat b x) (cuwa.flat b v)) :
+    ∀ i<b, y i=v i
+  rw [graph] at a c; unfold cuwa.rotate at a c
+  rw [cuwa.flat.turn,cuwa.flat.turn] at a c
+  have eq : ∀ i<b+1, cmat.apply (b+1) U (cuwa.flat b y) i=cmat.apply (b+1) U (cuwa.flat b v) i
+    intro i hi; rw [←a.2 i hi,←c.2 i hi]
+  intro i hi; have h := cmat.apply.injective (b+1) U nz _ _ eq i (by omega)
+  unfold cuwa.flat at h; simp only [if_pos hi] at h; exact h
+
++ cuwa.common_head.partner (E : ℂ → Prop) (n b k : ℕ) (room : b+k<n) (A U Z : ℕ → ℕ → ℂ)
+    (nz : cmat.det (b+1) U≠complex.zero)
+    (graph : cuwa.link E n b k A=cuwa.rotate b (cuwa.matrix_graph E (b+1) U))
+    (x v : ℕ → ℂ) (common : cuwa.common_head b (cuwa.link E n b k A) (cuwa.link E n b k Z) x)
+    (mem : ∀ i<n, E (v i)) (eq : ∀ i<n, cmat.apply n A v i=cuwa.flat b x i)
+    (cut : ∀ j<n, b+k≤j → v j=complex.zero) :
+    ∃ u, cuwa.middle_lift n b k (cuwa.flat b v) u ∧ cuwa.middle_lift n b k (cuwa.flat b x) (cmat.apply n Z u)
+  obtain ⟨y,a,u,_,l,r⟩ := common
+  have c : cuwa.link E n b k A (cuwa.flat b x) (cuwa.flat b v)
+    exact ⟨v,mem,cuwa.flat.lift_of_cut n b k room v cut,cuwa.flat.lift_of_eq n b k room x _ eq⟩
+  have hit := cuwa.link.flat_unique E n b k A U nz graph x y v a c
+  have e : cuwa.flat b y=cuwa.flat b v
+    funext i; unfold cuwa.flat; by_cases hi : i<b
+    · simp only [if_pos hi,hit i hi]
+    simp only [if_neg hi]
+  rw [e] at l; exact ⟨u,l,r⟩

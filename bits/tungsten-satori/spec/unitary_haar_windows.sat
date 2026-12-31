@@ -1,4 +1,4 @@
-import modular.unitary_haar_windows
+import frames.unitary_haar_windows
 
 #axioms uhaar.radius.pos
 #axioms uhaar.rules.spec

@@ -1,0 +1,37 @@
+-- The same CM basis transports the rounding errors at every place.
+import cm.matrix_congruence_rounding
+import cm.cm_archimedean_correction
+import cm.weyl_unitary
+
++ cscb.basis_ok.place (d N n : ℕ) (g : (ℂ → ℝ) → ℕ → ℕ → ℂ) (Y Z : Mat n n) (B : ℝ)
+    (ok : ctp.field_ok d N) (basis : cscb.basis_ok d N n B g Y Z) (v : ℕ) (hv : v<euler_totient N) :
+    cmat.eq_on n (cmat.mul n (ckgp.emb_fam d N Y v) (ckgp.emb_fam d N Z v)) cmat.id ∧
+    cmat.entry_bound n n (ckgp.emb_fam d N Y v) B
+  have y : cmat.entries_in (cm_field d N) n Y := by intro i hi j hj;exact (basis.1 i hi j hj).1
+  have z : cmat.entries_in (cm_field d N) n Z := by intro i hi j hj;exact (basis.1 i hi j hj).2.1
+  constructor
+  · have e := ckgp.emb_fam.mul d N n ok Y Z y z v hv
+    intro i hi j hj;rw [←e i hi j hj];unfold ckgp.emb_fam
+    rw [basis.2.1 i hi j hj,clus.emb_id d N v ok hv i j]
+  intro i hi j hj;unfold ckgp.emb_fam
+  rw [ctp.emb_eq_aut d N v ok hv _ (y i hi j hj)]
+  have u := ctp.place_spec N v hv
+  exact (basis.1 i hi j hj).2.2 _ u.1 u.2.1
+
++ ckgp.emb_fam.congruence (d N n : ℕ) (Y A : Mat n n) (ok : ctp.field_ok d N)
+    (y : cmat.entries_in (cm_field d N) n Y) (a : cmat.entries_in (cm_field d N) n A) :
+    cmat.entries_in (cm_field d N) n (cuwa.position n Y (cmat.adj Y) A) ∧
+    ∀ v<euler_totient N, cmat.eq_on n (ckgp.emb_fam d N (cuwa.position n Y (cmat.adj Y) A) v)
+      (cuwa.position n (ckgp.emb_fam d N Y v) (cmat.adj (ckgp.emb_fam d N Y v)) (ckgp.emb_fam d N A v))
+  have f := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have star : cmat.entries_in (cm_field d N) n (cmat.adj Y)
+    intro i hi j hj;exact cm_field.conj_closed d N ok.prime ok.d4 ok.N1_pos ok.not_dvd _ (y j hj i hi)
+  have ya := cuwa.mul_mem _ f.1 n Y A y a
+  constructor
+  · exact cuwa.mul_mem _ f.1 n (cmat.mul n Y A) (cmat.adj Y) ya star
+  intro v hv
+  have t : cmat.eq_on n (ckgp.emb_fam d N (cmat.adj Y) v) (cmat.adj (ckgp.emb_fam d N Y v))
+    intro i hi j hj;exact clus.emb_conj d N v ok hv _ (y j hj i hi)
+  have p := ckgp.emb_fam.mul d N n ok (cmat.mul n Y A) (cmat.adj Y) ya star v hv
+  have q := cmat.mul_eq_on n _ _ _ _ (ckgp.emb_fam.mul d N n ok Y A y a v hv) t
+  intro i hi j hj;unfold cuwa.position;rw [p i hi j hj,q i hi j hj]

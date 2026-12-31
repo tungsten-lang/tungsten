@@ -1,0 +1,44 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The old residue reading forces full norm in the limit.
+-- No identification of the two reductions is assumed.
+import rh.integer_digit_extension
+
+structure IntegerLimit γ :=
+  (value : FiniteDraw ℤ → (ℕ → ℝ → ℝ) → γ)
+
+-> rd.mass (m : ℕ) : ℝ := log (m:ℝ)
+
+-> rd.scalar (D : GaussianDigits α) (Z : IntegerDigits α) (H : ResidueCone γ)
+    (J : α → γ) (L : IntegerLimit γ) (p : ℕ) : Prop :=
+  (∀ V : FiniteDraw ℤ, 0<V.size → Z.point V (fun _ _ => 0)=D.zero) ∧
+  (∀ V m, 0<m → rd.uniform V m → (bp.len D (rd.info Z V m))^2=draw.entropy V (rd.hit m)) ∧
+  ∀ V r b, rd.period p r b → rd.uniform V (p^r) →
+    nf.nearest H J (Z.point V b) (L.value V b) ∧ (H.len (L.value V b))^2≤rd.mass (p^r)
+
+-> rd.frame (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β) (A : α → β)
+    (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ) : Prop :=
+  1<p ∧ bp.frame D p ∧ rc.local D p K A ∧ nf.space K ∧ nf.space H ∧
+  nf.embedding D H J ∧ rd.scalar D Z H J L p
+
+-> rd.read (Z : IntegerDigits α) (A : α → β) (p r : ℕ) (c : ℕ → ℝ → ℝ) : Prop :=
+  ∀ V, rd.uniform V (p^r) → A (Z.point V c)=A (rd.info Z V (p^r))
+
++ rd.length (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β) (A : α → β)
+    (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ) (f : rd.frame D Z p K A H J L)
+    (V : FiniteDraw ℤ) (m : ℕ) (pm : 0<m) (h : rd.uniform V m) :
+    (K.len (A (rd.info Z V m)))^2=rd.mass m
+  rw [f.2.2.1.2.2.1.1,f.2.2.2.2.2.2.2.1 V m pm h,rd.entropy V m pm h];rfl
+
++ rd.full (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β) (A : α → β)
+    (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ) (f : rd.frame D Z p K A H J L)
+    (V : FiniteDraw ℤ) (r : ℕ) (c : ℕ → ℝ → ℝ) (pc : rd.period p r c) (h : rd.uniform V (p^r))
+    (read : rd.read Z A p r c) :
+    (H.len (L.value V c))^2=rd.mass (p^r) ∧ J (Z.point V c)=L.value V c
+  have l := rd.length D Z p K A H J L f V (p^r) (pow_pos.nat _ _ (by have z := f.1;omega)) h
+  obtain ⟨hp,fr,red,k,u,j,model⟩ := f
+  rw [←read V h,red.2.2.1.1] at l
+  obtain ⟨near,short⟩ := model.2.2 V r c pc h
+  have a := nf.lower D H J fr.2.1 u j _ _ near
+  refine ⟨by linarith,?_⟩
+  apply u.2.2;rw [u.1.2.2.1,u.1.1 (J (Z.point V c)) _,near.1,←rc.diag H u.1 u.2.1 (J (Z.point V c)),j _ _,bp.diag D fr.2.1]
+  linarith

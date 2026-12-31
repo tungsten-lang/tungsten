@@ -1,4 +1,4 @@
-import modular.finite_oscillator_center
+import frames.finite_oscillator_center
 
 #axioms finlim.centered.congr
 #axioms finlim.centered.shift

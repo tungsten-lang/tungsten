@@ -1,4 +1,4 @@
-import modular.window_radius_change
+import frames.window_radius_change
 
 #axioms cmat.radius.increase
 #axioms cmat.radius.left_error

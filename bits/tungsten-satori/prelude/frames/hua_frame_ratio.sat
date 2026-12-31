@@ -1,0 +1,29 @@
+-- A bound for the determinant of S Z* suffices after congruence.
+import frames.frame_negative_form
+import real_bounds
+
++ cuwa.hua_price (z s m K D c : ℝ) (nz : 0≤z) (ns : 0≤s) (nm : 0≤m)
+    (nd : 0<D) (nc : 0≤c) (bound : s*z≤K) (comp : D≤c*(s^2*m)) :
+    z^2≤(c*K^2/D)*m
+  have via : z^2*D≤c*K^2*m
+    have p := mul_le_mul_of_nonneg_left.real _ _ (z^2) comp (sq_nonneg.real z)
+    have q := pow_le_pow_left.real _ _ 2 (mul_nonneg.real _ _ ns nz) bound
+    have e : z^2*(c*(s^2*m))=c*m*(s*z)^2 := by ring
+    rw [e] at p
+    have r := mul_le_mul_of_nonneg_left.real _ _ (c*m) q (mul_nonneg.real _ _ nc nm)
+    nlinarith
+  have e : c*K^2/D*m=c*K^2*m/D := by rw [div_def.real (c*K^2) D,div_def.real (c*K^2*m) D]; ring
+  rw [e]; exact (le_div_iff.real _ _ _ nd).mpr via
+
+-> cuwa.hua_price_at (b d : ℕ) (K : ℝ) (G : ℕ → ℕ → ℂ) : ℝ :=
+  (2:ℝ)^d*K^2/cmat.hua_det b d G
+
++ cuwa.hua_dominates.price (b d : ℕ) (S M G Z : ℕ → ℕ → ℂ) (K : ℝ)
+    (h : cuwa.hua_dominates b d S M G)
+    (scale : complex.abs (cmat.det d (cmat.mul d S (cmat.adj Z)))≤K) :
+    (complex.abs (cmat.det d Z))^2≤cuwa.hua_price_at b d K G*complex.abs (cmat.det d M)
+  rw [cmat.det_mul,cmat.det_adj,complex.abs_mul,complex.abs_conj] at scale
+  have q := cmat.hua_det.lower b d G
+  have r : 0≤(2:ℝ)^d := by linarith [pow_pos.real 2 d (by linarith)]
+  unfold cuwa.hua_price_at
+  exact cuwa.hua_price (complex.abs (cmat.det d Z)) (complex.abs (cmat.det d S)) (complex.abs (cmat.det d M)) K (cmat.hua_det b d G) ((2:ℝ)^d) (complex.abs_nonneg _) (complex.abs_nonneg _) (complex.abs_nonneg _) (by linarith) r scale (cuwa.hua_dominates.det b d S M G h)

@@ -1,4 +1,4 @@
-import modular.hua_separated_mesh
+import frames.hua_separated_mesh
 
 #axioms hua.cells.cover
 #axioms hua.separated.place

@@ -1,0 +1,34 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The chart is built from a projective parameter, a pole and the
+-- other coordinates. There is no condition on any already-measured ratio.
+import rh.taylor_row_roots
+
+-> ab.frame (D : ρ → FlagSite σ τ η δ) (Y : RatioSite ρ α σ) (A : CommRing σ)
+    (b e x : σ) : Prop :=
+  ∃ R B U c v tail, ab.split A R (A.mul b e) ∧ A.mul v c=A.one ∧
+    ((D Y.idx).geom).A=ab.line A R B x c v tail ∧ Y.left=ab.horizontal A R b e U
+
+-> ab.site (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (z : α) (d : ℝ) (p u n i : ℕ) (l r : σ)
+    (L : σ → α → α) (b e t : σ) (Y : RatioSite ρ α σ) : Prop :=
+  tz.raw D P A T z d p u n i l r L Y ∧
+    ab.frame D Y A b e (ab.root A (A.mul b e) p Y.power t)
+
++ ab.locate (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (z : α) (a d : ℝ) (p u n i k : ℕ) (l r : σ)
+    (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (Y : RatioSite ρ α σ)
+    (space : tx.space P.U) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (ha : 0<a) (hd : 0<d) (tr : tz.truncated A p k) (part : sz.partition A l r)
+    (act : tz.action P.U A p (sz.mask A p a l r) F L)
+    (strip : tz.strip A p u n a d (sz.mask A p a l r) F z)
+    (b e t : σ) (power : A.mul (sz.power A (p^Y.power) (ab.root A (A.mul b e) p Y.power t)) (A.mul b e)=A.mul t (A.mul b e))
+    (cyc : tz.cyclic A (sz.test A p u (n+1) a d (sz.mask A p a l r)) (sz.test A p u n a d (sz.mask A p a l r)) e)
+    (hb : (sz.test A p u n a d (sz.mask A p a l r)) b)
+    (data : ab.site D P A T z d p u n i l r L b e t Y) :
+    A.mul b (tz.point D Y p e)=A.mul t (A.mul b e)
+  obtain ⟨raw,R,B,U,c,v,tail,h,unit,line,left⟩ := data
+  have site := tz.lift D P A T z a d p u n i k l r F L Y ha hd tr part act strip raw
+  have pen := (tz.prepare D P A T z a d p u n i (sz.mask A p a l r) F L Y space hd opp act strip site).2.2.2
+  unfold tz.point;rw [left] at pen ⊢
+  have eq := ab.image (D Y.idx).geom (D Y.idx).family (D Y.idx).rank A R b e U Y.right B _ c v tail (p^Y.power) _ _ raw.1 cyc hb h line unit pen
+  rw [eq,power]

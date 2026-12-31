@@ -1,4 +1,4 @@
-import modular.bessel_response_bound
+import cm.bessel_response_bound
 
 #axioms fprec.trace_wave.abs
 #axioms bgraph.response.entry

@@ -1,4 +1,4 @@
-import modular.aligned_period_inner
+import rh.aligned_period_inner
 
 #axioms lm.rows.blank
 #axioms lm.rows.add

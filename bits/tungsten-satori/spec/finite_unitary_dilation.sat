@@ -1,4 +1,4 @@
-import modular.finite_unitary_dilation
+import cm.finite_unitary_dilation
 
 #axioms cmat.dilate.one
 #axioms cmat.dilate.off

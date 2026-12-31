@@ -1,4 +1,4 @@
-import modular.cm_lattice_cluster
+import cm.cm_lattice_cluster
 
 #axioms cmat.col_span.dq
 #axioms csbe.dq.delta

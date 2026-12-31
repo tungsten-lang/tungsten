@@ -1,4 +1,4 @@
-import modular.finite_primitive_reflection
+import frames.finite_primitive_reflection
 
 #axioms frame_ring.primitive.reflects
 #axioms frame_ring.primitive.of_reflects

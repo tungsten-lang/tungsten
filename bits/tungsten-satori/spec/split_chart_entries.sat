@@ -1,4 +1,4 @@
-import modular.split_chart_entries
+import frames.split_chart_entries
 
 #axioms cuwa.chart_pair.bound
 #axioms cuwa.split_chart.bound

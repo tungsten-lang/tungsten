@@ -1,4 +1,4 @@
-import modular.finite_interleaved_limits
+import frames.finite_interleaved_limits
 
 #axioms finlim.interleave.even
 #axioms finlim.interleave.odd

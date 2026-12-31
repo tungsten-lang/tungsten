@@ -30,7 +30,7 @@
 import algebra.schur_weyl_module
 import algebra.minors_polar_and_exp
 import algebra.cayley_ribet_cramer
-import modular.definite_level_forms
+import cm.definite_level_forms
 
 -- ====================================================================================
 -- SECTION 1: `to_poly`, `weyl_kernel`, & CARTAN MULTIPLICATION `schur.comul_mat`

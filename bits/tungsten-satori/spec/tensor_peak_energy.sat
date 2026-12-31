@@ -1,4 +1,4 @@
-import modular.tensor_peak_energy
+import frames.tensor_peak_energy
 
 #axioms l2.energy.tensor_product
 #axioms l2.energy.tensor_price

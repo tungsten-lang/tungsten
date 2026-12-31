@@ -1,0 +1,25 @@
+import frames.opposite_minor_rotation
+
++ ktype.orbit.mul (n : ℕ) (B x y : Mat n n) :
+    ktype.orbit n B (cmat.mul n x y)=ktype.orbit n (ktype.orbit n B x) y
+  have e : cmat.adj (cmat.mul n x y)=cmat.mul n (cmat.adj y) (cmat.adj x)
+    funext i;funext j;exact cmat.adj_mul n x y i j
+  unfold ktype.orbit;rw [e];simp only [cmat.mul.assoc]
+
++ ktype.turn.right (n : ℕ) (w m : ℕ → ℤ) (B : Mat n n) (z : ℂ) (a : cmat.det n B≠complex.zero) (u : complex.abs z=1) :
+    hmat.weight_minors n w (cmat.mul n B (ktype.turn n m z))=
+    complex.mul (hmat.weight_minors n w B) (hmat.weight_minors n w (ktype.turn n m z))
+  have b := cmat.compact.regular n _ _ (ktype.turn.compact n (fun _ => 1) m z u)
+  unfold ktype.turn ktype.torus at b ⊢;exact ktype.right n w B _ a b
+
++ ktype.orbit.weight (n : ℕ) (w m : ℕ → ℤ) (B : Mat n n) (z : ℂ) (a : cmat.det n B≠complex.zero) (u : complex.abs z=1) :
+    hmat.weight_minors n w (ktype.orbit n B (ktype.turn n m z))=hmat.weight_minors n w B
+  set r := fun i => -m i with hr
+  have b := cmat.compact.regular n _ _ (ktype.turn.compact n (fun _ => 1) r z u)
+  have c : cmat.det n (cmat.mul n (ktype.turn n r z) B)≠complex.zero
+    rw [cmat.det_mul];exact complex.mul_ne_zero _ _ b a
+  have d : hmat.weight_minors n w (cmat.mul n (ktype.turn n r z) B)=complex.mul (hmat.weight_minors n w (ktype.turn n r z)) (hmat.weight_minors n w B)
+    unfold ktype.turn ktype.torus at b ⊢;exact ktype.left n w B _ a b
+  have e := ktype.turn.counter n m B z u;rw [←hr] at e
+  unfold ktype.orbit;rw [hmat.weight_minors.congr n w _ _ e,ktype.turn.adj_right n w r _ z c u,d]
+  rw [complex.mul_comm,←complex.mul_assoc,ktype.turn.unit n w r z u,complex.one_mul]

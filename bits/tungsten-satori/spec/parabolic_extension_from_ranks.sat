@@ -1,4 +1,4 @@
-import modular.parabolic_extension_from_ranks
+import rh.parabolic_extension_from_ranks
 
 #axioms az.extension
 #axioms az.recover

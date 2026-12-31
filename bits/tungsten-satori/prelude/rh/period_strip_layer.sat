@@ -1,0 +1,40 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A movable layer on a strip is bounded by ten everywhere. The
+-- weight vanishes at u=1, as in the original half-open windows.
+import rh.period_strip_embedding
+
++ stair.raise.allowed (n : ℕ) (w : ℕ → ℝ → ℝ) (d : ℝ → ℝ)
+    (h : stair.allowed n w) (f : steps.finite d) (b : ∀ u, 0≤d u ∧ d u≤1) :
+    stair.allowed (n+1) (stair.raise n w d)
+  constructor
+  · intro j;exact steps.finite.zip _ _ (h.1 j) f (fun x y => x+(if j≤n then y else 0))
+  intro j u;unfold stair.raise
+  have x := (h.2 j u).1;have y := (h.2 j u).2.1;have z := (h.2 j u).2.2
+  by_cases e : j≤n
+  · have r : stair.row (n+1) j=stair.row n j+1
+      have eq : n+1-j=n-j+1 := by omega
+      unfold stair.row;rw [eq,cast_add.real,cast_one.real]
+    rw [if_pos e,r]
+    by_cases l : j+1≤n
+    · rw [if_pos l];refine ⟨?_,?_,?_⟩ <;> linarith [(b u).1,(b u).2]
+    rw [if_neg l];refine ⟨?_,?_,?_⟩ <;> linarith [(b u).1,(b u).2]
+  rw [if_neg e,if_neg (by omega),stair.allowed.zero n w h j (by omega) u,
+      stair.allowed.zero n w h (j+1) (by omega) u,stair.row.zero (n+1) j (by omega)]
+  refine ⟨?_,?_,?_⟩ <;> linarith
+
++ pw.atom.ten (τ : ℕ) (c : ℝ) (d : ℝ → ℝ) (hc : 1≤c) (b : ∀ u, 0≤d u ∧ d u≤1) :
+    (∀ k u, 1<u → pw.atom τ 1 d k u≤c*u) ∧ (∀ k u, pw.atom τ 1 d k u≤((10:ℕ):ℝ))
+  have aux : ∀ k u, pw.atom τ 1 d k u≤10 ∧ (1<u → pw.atom τ 1 d k u≤c*u)
+    intro k u;unfold pw.atom
+    by_cases h : k=τ ∧ 1<u ∧ u≤10
+    · rw [if_pos h]
+      have v : u*d u≤u := by nlinarith [(b u).2,h.2.1]
+      exact ⟨by linarith [h.2.2],by intro l;nlinarith⟩
+    rw [if_neg h];exact ⟨by linarith,by intro l;nlinarith⟩
+  have e : ((10:ℕ):ℝ)=10 := by norm_num
+  rw [e];exact ⟨by intro k u;exact (aux k u).2,by intro k u;exact (aux k u).1⟩
+
++ gi.step.twice (p τ : ℕ) (ht : τ<2) : gi.step p (gi.step p τ)=τ
+  unfold gi.step;by_cases l : p%4=1
+  · simp only [if_pos l]
+  simp only [if_neg l];omega

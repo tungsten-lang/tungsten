@@ -1,4 +1,4 @@
-import modular.integer_scalar_box_rate
+import rh.integer_scalar_box_rate
 
 #axioms ux.size_sq
 #axioms ux.small

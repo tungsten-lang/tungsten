@@ -1,4 +1,4 @@
-import modular.graded_eichler_action
+import cm.graded_eichler_action
 
 #axioms cuwa.eichler.unitary
 #axioms cuwa.eichler.rows.zero

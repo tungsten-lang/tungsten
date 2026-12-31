@@ -1,0 +1,19 @@
+-- The rational reading can stand in for its own diagonal lift.
+import cm.rational_arch_action
+
++ fgl.read.lift (E : ℂ → Prop) (n : ℕ) (H : ℕ → ℕ → ℂ) (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (w : ℂ → ℝ) (fw : cfin_place w) (a : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : fgl.rational E n H J T a) :
+    fgl.diagonal n J T (fgl.read n J T w a)=a
+  obtain ⟨A,h,e⟩ := x; rw [e]; unfold fgl.diagonal
+  apply fgl.chart.ext; intro v fv
+  exact fgl.read.chart n J T inv w fw (fun _ => A)
+
++ fgl.read.injective (E : ℂ → Prop) (n : ℕ) (H : ℕ → ℕ → ℂ) (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (w : ℂ → ℝ) (fw : cfin_place w) (a b : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (x : fgl.rational E n H J T a) (y : fgl.rational E n H J T b)
+    (eq : cmat.eq_on n (fgl.read n J T w a) (fgl.read n J T w b)) : a=b
+  have e : fgl.diagonal n J T (fgl.read n J T w a)=fgl.diagonal n J T (fgl.read n J T w b)
+    unfold fgl.diagonal; apply fgl.chart.ext; intro v fv; exact eq
+  rw [fgl.read.lift E n H J T inv w fw a x,fgl.read.lift E n H J T inv w fw b y] at e; exact e

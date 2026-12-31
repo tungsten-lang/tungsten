@@ -1,4 +1,4 @@
-import modular.graded_axis_relative
+import frames.graded_axis_relative
 
 #axioms cuwa.axis_decay.compare
 #axioms cuwa.axis_decay.relative

@@ -1,0 +1,36 @@
+-- Small right displacements enlarge the central ball, independently of the left shifts.
+import frames.swept_matrix_ball
+import frames.uniform_arch_window
+import cm.finite_unitary_homomorphisms
+
++ cmat.double_ball.step (n : ℕ) (R δ : ℝ) (x y u v : ℕ → ℕ → ℂ)
+    (p : cmat.eq_on n y (cmat.mul n x u)) (q : cmat.eq_on n x (cmat.mul n y v))
+    (hu : cmat.radius n (dsnear.mat_sub u cmat.id)≤δ) (hv : cmat.radius n (dsnear.mat_sub v cmat.id)≤δ)
+    (h : cmat.double_ball n R x) : cmat.double_ball n (R+R*δ) y
+  obtain ⟨rx,a,b⟩ := h
+  have ry : cmat.det n y≠complex.zero
+    intro z;apply rx;rw [cmat.det_congr n x (cmat.mul n y v) q,cmat.det_mul,z,complex.zero_mul]
+  have inv := cmat.right_move.inverse n x y v rx ry q
+  have d := le_trans.real _ _ _ (cmat.radius.nn n (dsnear.mat_sub v cmat.id)) hv
+  have r := le_trans.real _ _ _ (cmat.radius.nn n x) a
+  have i := le_trans.real _ _ _ (cmat.radius.right_error n x y u p) (mul_le_mul.real _ _ _ _ a hu (cmat.radius.nn n (dsnear.mat_sub u cmat.id)) r)
+  have j := le_trans.real _ _ _ (cmat.radius.left_error n (cmat.inv n x) (cmat.inv n y) v inv) (mul_le_mul.real _ _ _ _ hv b (cmat.radius.nn n (cmat.inv n x)) d)
+  refine ⟨ry,?_,?_⟩
+  · linarith [cmat.radius.increase n x y]
+  linarith [cmat.radius.increase n (cmat.inv n x) (cmat.inv n y)]
+
++ cmat.swept_ball.step (n : ℕ) (Ω : (ℕ → ℕ → ℂ) → Prop) (reg : ∀ A, Ω A → cmat.det n A≠complex.zero)
+    (R δ : ℝ) (x y u v : ℕ → ℕ → ℂ)
+    (p : cmat.eq_on n y (cmat.mul n x u)) (q : cmat.eq_on n x (cmat.mul n y v))
+    (hu : cmat.radius n (dsnear.mat_sub u cmat.id)≤δ) (hv : cmat.radius n (dsnear.mat_sub v cmat.id)≤δ)
+    (h : cmat.swept_ball n R Ω x) :
+    cmat.swept_ball n (R+R*δ) Ω y
+  obtain ⟨A,X,a,b,e⟩ := h
+  have f : cmat.eq_on n y (cmat.mul n A (cmat.mul n X u))
+    have t := cmat.mul_eq_on n _ _ _ _ e (cmat.eq_on_refl n u)
+    intro i hi j hj;rw [p i hi j hj,t i hi j hj,cmat.mul_assoc]
+  have g : cmat.eq_on n X (cmat.mul n (cmat.mul n X u) v)
+    apply cmat.left_cancel_on n (cmat.inv n A) A _ _ (cmat.inv_mul_eq_id n A (reg A a))
+    have t := cmat.mul_eq_on n _ _ _ _ f (cmat.eq_on_refl n v)
+    intro i hi j hj;rw [←e i hi j hj,q i hi j hj,t i hi j hj,cmat.mul_assoc]
+  exact ⟨A,cmat.mul n X u,a,cmat.double_ball.step n R δ X (cmat.mul n X u) u v (cmat.eq_on_refl n _) g hu hv b,f⟩

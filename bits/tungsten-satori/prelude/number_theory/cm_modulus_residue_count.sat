@@ -25,8 +25,8 @@
 --
 -- Proved on Satori's HOL kernel (0 custom axioms, 0 sorry, 0 auto).
 
-import modular.cm_lattice_index_count
-import modular.cm_integral_lattice_index
+import cm.cm_lattice_index_count
+import cm.cm_integral_lattice_index
 import number_theory.cm_norm_formula_ramified
 import number_theory.cm_split_level_gl
 

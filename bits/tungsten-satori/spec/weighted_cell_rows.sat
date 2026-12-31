@@ -1,4 +1,4 @@
-import modular.weighted_cell_rows
+import frames.weighted_cell_rows
 
 #axioms cfam_sum.product_rows
 #axioms amp.cell.rows

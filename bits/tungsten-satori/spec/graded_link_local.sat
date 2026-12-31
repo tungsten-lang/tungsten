@@ -1,4 +1,4 @@
-import modular.graded_link_local
+import cm.graded_link_local
 
 #axioms cuwa.reading.pair
 #axioms cuwa.reading.matrix

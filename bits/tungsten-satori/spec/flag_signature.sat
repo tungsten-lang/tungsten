@@ -1,4 +1,4 @@
-import modular.flag_signature
+import cm.flag_signature
 
 #axioms cuwa.flag_signature.early
 #axioms cuwa.flag_signature.value

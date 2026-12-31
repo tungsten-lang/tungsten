@@ -1,4 +1,4 @@
-import modular.translated_matrix_shells
+import cm.translated_matrix_shells
 
 #axioms fcoord.envelope.norm
 #axioms fcoord.orbit.shells

@@ -1,0 +1,50 @@
+-- Recenter each congruence class and divide by its modulus.
+-- The coordinate widths bound the resulting vectors and their
+-- pairwise differences by the same radius.
+import cm.cm_integer_product_cells
+import cm.graded_lattice_density
+
+-> csbe.image (m Q : ℕ) (A : ℕ → ℕ → ℂ) (x y : ℕ → ℂ) : ℕ → ℂ :=
+  cmat.apply m A (csbe.dq Q x y)
+
++ csbe.image.eq (m Q : ℕ) (A : ℕ → ℕ → ℂ) (x y : ℕ → ℂ) (i : ℕ) :
+    csbe.image m Q A x y i=csbe.dq Q (cmat.apply m A x) (cmat.apply m A y) i
+  exact csbe.dq.mv m Q (fun _ => A) x y (fun _ => 0) i
+
++ csbe.image.delta (m Q : ℕ) (A : ℕ → ℕ → ℂ) (x y u : ℕ → ℂ) (i : ℕ) :
+    complex.sub (csbe.image m Q A x u i) (csbe.image m Q A y u i)=csbe.image m Q A x y i
+  simp only [csbe.image.eq]; exact csbe.dq.delta Q _ _ _ i
+
++ csbe.image.mem (d N b m Q : ℕ) (F : ctp.field_ok d N) (q : 1≤Q)
+    (A : ℕ → ℕ → ℂ) (a : csbe.diagonal (cm_field d N) b m A) (x y : ℕ → ℂ)
+    (p : csbe.ints d N m x) (s : csbe.ints d N m y) :
+    ∀ i<b, cm_field d N (csbe.image m Q A x y i)
+  have nf := cm_field.cnf d N F.prime F.d4 F.N1_pos F.not_dvd
+  have mem := csbe.dq.mem _ nf.1 m Q q x y (by intro i hi; exact (p i hi).1) (by intro i hi; exact (s i hi).1)
+  intro i hi; unfold csbe.image cmat.apply
+  apply csubring.csum_mem _ nf.1.1; intro j hj; exact nf.1.1.2.2.2.2 _ _ (a.1 i hi j hj) (mem j hj)
+
++ csbe.image.small (d N b m Q : ℕ) (F : ctp.field_ok d N) (q : 1≤Q)
+    (A : ℕ → ℕ → ℂ) (a : csbe.diagonal (cm_field d N) b m A)
+    (R S : ℝ) (scale : (m:ℝ)*R≤S*(Q:ℝ)) (x y : ℕ → ℂ)
+    (dist : ∀ j<m, ∀ u<N, zmod.is_unit N u → csbe.width d N b A j u*complex.abs (cm_gal_aut d N u (complex.sub (x j) (y j)))≤R) :
+    ∀ i<b, cscb.small d N S (csbe.image m Q A x y i)
+  intro i hi; rw [csbe.image.eq]; unfold csbe.dq
+  apply csbe.scale_small d N F Q q ((m:ℝ)*R) S _ _ scale
+  intro u hu unit
+  have aut := (cm_gal_aut.spec d N u F.prime F.d4 F.N1_pos F.not_dvd unit).1
+  have e : complex.sub (cmat.apply m A x i) (cmat.apply m A y i)=csum m (fun j => complex.mul (A i j) (complex.sub (x j) (y j)))
+    unfold cmat.apply; rw [←csum.sub]; apply csum.congr; intro j hj; ring
+  rw [e,cfield_aut.csum _ aut]
+  apply le_trans.real _ _ _ (csum.abs_le m (fun j => cm_gal_aut d N u (complex.mul (A i j) (complex.sub (x j) (y j))))) _
+  apply sum_below.le_const.real; intro j hj
+  rw [aut.2.2.1,complex.abs_mul]
+  have h := csbe.width.bound d N b F A j (by intro l hl; exact a.1 l hl j hj) u hu unit i hi
+  exact le_trans.real _ _ _ (mul_le_mul_of_nonneg_right.real _ _ _ h (complex.abs_nonneg (cm_gal_aut d N u (complex.sub (x j) (y j))))) (dist j hj u hu unit)
+
++ csbe.image.injective (b m Q : ℕ) (q : 1≤Q) (A : ℕ → ℕ → ℂ) (a : cmat.inj_cols b m A)
+    (x y u : ℕ → ℂ) (h : ∀ i<b, csbe.image m Q A x u i=csbe.image m Q A y u i) : ∀ j<m, x j=y j
+  have zero : ∀ i<b, csbe.image m Q A x y i=complex.zero
+    intro i hi; rw [←csbe.image.delta m Q A x y u i,h i hi]; ring
+  intro j hj; by_contra ne
+  exact csbe.dq_ne Q q x y j ne (a _ zero j hj)

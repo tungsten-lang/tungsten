@@ -1,4 +1,4 @@
-import modular.graded_block_separation
+import cm.graded_block_separation
 
 #axioms cuwa.string_block.edge
 #axioms cuwa.string_block.band_position

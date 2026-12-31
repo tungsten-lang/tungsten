@@ -1,4 +1,4 @@
-import modular.taylor_moving_spans
+import rh.taylor_moving_spans
 
 #axioms ac.spans
 #axioms ac.selected

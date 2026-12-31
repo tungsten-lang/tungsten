@@ -1,4 +1,4 @@
-import modular.affine_top_normalization
+import rh.affine_top_normalization
 
 #axioms mz.finite
 #axioms mz.speed

@@ -1,0 +1,42 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Distinctness of the actual marked residues and passage
+-- from the unscaled joint chart to the scaled pencil.
+import rh.scalar_period_orbit
+import rh.scalar_residue_identity
+
+-> wx.marked (q P : ℕ) : Prop :=
+  ∀ i<q^2, ∀ k<q^2, (q^3-i)%P=(q^3-k)%P → i=k
+
+-> wx.chart (B : ScalarStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (I T : FiniteDraw ℕ)
+    (A : TaylorStage α β γ δ ε) (C : DigitProbe α β γ) : Prop :=
+  A.Q.U=B.V ∧ (A.P.U.len A.v)^2=B.mass (j+1)+B.mass j ∧
+  (∀ z, tx.along A.S A.v z → vx.factor B j I T z) ∧
+  vx.regular C ∧ C.V=B.V ∧ (C.U.len C.v)^2=B.mass j ∧
+  ∃ x, wx.orbit A p u j q a x ∧ ∀ i<q^2, ∀ D, vx.chart q i I T D →
+    (∀ y, B.accept (j+1) D y → B.accept (j+1) D (vx.join C y)) ∧
+    ∀ z, B.accept (j+1) D z → tx.along C.S C.v z → tx.along A.S (x i) z
+
++ wx.distinct (q P : ℕ) (p : 0<q) (h : q^2≤P) : wx.marked q P
+  intro i hi k hk e
+  have a := vx.room q i p hi;have b := vx.room q k p hk
+  by_cases l : i<k
+  · exfalso;apply mod_ne_of_lt_of_lt_add.nat (q^3-k) (q^3-i) P (by omega) (by omega)
+    rw [e]
+  by_cases t : k<i
+  · exfalso;exact mod_ne_of_lt_of_lt_add.nat (q^3-i) (q^3-k) P (by omega) (by omega) e
+  omega
+
++ wx.geometry (B : ScalarStage α β γ δ ε) (p u j q r : ℕ) (a : ℝ) (I T : FiniteDraw ℕ)
+    (A : TaylorStage α β γ δ ε) (C : DigitProbe α β γ)
+    (hp : 0<p) (pa : 0<a) (l : j<r) (m : ∀ i, i≤r → B.mass i=wx.mass p u a i)
+    (h : wx.chart B p u j q a I T A C) :
+    vx.geometry B j q (wx.cost p r) I T A C
+  obtain ⟨v,n,f,g,y,k,x,o,c⟩ := h
+  have e : (A.P.U.len A.v)^2=wx.mass p u a (j+1)+wx.mass p u a j
+    rw [n,m (j+1) (by omega),m j (by omega)]
+  have w := wx.curve A p u j q r a x hp pa l e o
+  refine ⟨v,n,f,g,y,k,a,wx.delta p u a j,wx.flags A a x,w,?_⟩
+  intro i hi D t
+  obtain ⟨add,along⟩ := c i hi D t
+  refine ⟨add,?_⟩;intro z hz b
+  rw [←v];exact tx.scale A.P.U A.Q.U A.G A.S w.1.2.2.2.1 _ _ (along z hz b) a (by linarith)

@@ -1,4 +1,4 @@
-import modular.graded_head_sum
+import frames.graded_head_sum
 
 #axioms csbe.density.prove
 #axioms cuwa.siegel.prove

@@ -1,0 +1,48 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Cancellation and the central increment are proved using the
+-- preceding inequalities for the actual local pairing.
+import rh.cone_opposite_pairings
+
++ bp.identify (D : GaussianDigits α) (p : ℕ) (m : bp.radial D) (f : bp.four D p)
+    (x y : α) (e : D.space.dist x y=0) : bp.same D p x y
+  have q := m.2.2.2.2.2 x y;rw [e] at q
+  apply bp.defect D p m f;linarith [f.1 y x]
+
++ bp.inner_first (D : GaussianDigits α) (m : bp.radial D) (c : bp.cone D) (x y : α) :
+    D.inner x (D.space.join x y)=(bp.len D x)^2+D.inner x y
+  have h := m.2.2.2.2.2 x (D.space.join x y)
+  rw [(c x y).1,(c x y).2.2] at h;linarith
+
++ bp.split.undo (D : GaussianDigits α) (p : ℕ) (v : D.space.valid) (m : bp.radial D)
+    (c : bp.cone D) (info : gi.information D) (f : bp.four D p)
+    (z o x : α) (h : bp.opposite D p z o) (sx : bp.split D z o x) :
+    D.space.dist x (D.space.join (D.space.join x z) o)=0
+  have q := bp.opposite.bound D p m f z o (D.space.join x z) h
+  have u := (bp.inner_join D m c x z).1
+  rw [bp.sym D m z (D.space.join x z),bp.sym D m z x] at u
+  have r := (bp.opposite.sizes D p m c f z o h).2
+  have a := bp.super_right D v m c info x (D.space.join x z) o
+  rw [bp.inner_first D m c x z] at a
+  unfold bp.split at sx
+  apply bp.zero_dist D m;linarith [(c x z).2.2,(c (D.space.join x z) o).2.2]
+
++ bp.split.increment (D : GaussianDigits α) (p : ℕ) (v : D.space.valid) (m : bp.radial D)
+    (c : bp.cone D) (info : gi.information D) (f : bp.four D p)
+    (z o x y : α) (h : bp.opposite D p z o) (sx : bp.split D z o x) (sy : bp.split D z o y) :
+    D.pair p (D.space.join x z) y=D.pair p x y+D.inner y z
+  have low := bp.increase D p m c f info x z y (bp.split.tight D p m f z o x h sx).1
+  have tilted := bp.split.shift D p v m c info f z o x h sx
+  have high := bp.increase D p m c f info (D.space.join x z) o y
+    (bp.split.tight D p m f z o _ h tilted).2
+  have undo := bp.split.undo D p v m c info f z o x h sx
+  rw [←bp.identify D p m f _ _ undo y] at high
+  unfold bp.split at sy;linarith
+
++ bp.split.transport (D : GaussianDigits α) (p : ℕ) (v : D.space.valid) (m : bp.radial D)
+    (c : bp.cone D) (info : gi.information D) (f : bp.four D p)
+    (z o x y : α) (h : bp.opposite D p z o) (sx : bp.split D z o x) (sy : bp.split D z o y) :
+    D.inner x (D.space.join y z)=D.inner x y+D.inner x z
+  have e := bp.split.undo D p v m c info f z o y h sy
+  have l := bp.super_right D v m c info x (D.space.join y z) o
+  rw [←bp.inner_congr D v m x _ _ e] at l
+  unfold bp.split at sx;linarith [bp.super_right D v m c info x y z]

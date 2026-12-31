@@ -1,4 +1,4 @@
-import modular.uniform_finite_orbits
+import frames.uniform_finite_orbits
 
 #axioms packing.continuous.mass
 #axioms amp.orbit_share.continuous

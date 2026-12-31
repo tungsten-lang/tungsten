@@ -1,4 +1,4 @@
-import modular.leading_string_block
+import frames.leading_string_block
 
 #axioms cuwa.string_block.leading_det
 #axioms cuwa.string_block.on_flag

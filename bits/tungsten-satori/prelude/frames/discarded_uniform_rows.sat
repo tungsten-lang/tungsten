@@ -1,0 +1,25 @@
+-- A uniform source-row estimate suffices on each of the two axes.
+import frames.discarded_row_scale
+
++ cuwa.subgroup_count.one (M : ℕ) (S : ℕ → Prop) (e : ℕ) (he : e<M) (mem : S e) :
+    1≤(∑ i<M, if S i then (1:ℝ) else 0)
+  have nn : ∀ i<M, 0≤(if S i then (1:ℝ) else 0)
+    intro i hi; by_cases s : S i
+    · rw [if_pos s]; linarith
+    rw [if_neg s]; linarith
+  have p := single_le_sum.real _ M e nn he
+  rw [if_pos mem] at p; exact p
+
++ l2.row_tolerance.energy (B : ℝ) (k f r d M n N : ℕ) (Z : ℝ)
+    (big : 4≤B) (large : 100≤k) (pos : 1≤f) (rk : r≤2*k) (depth : d≤k)
+    (size : (M:ℝ)≤B^(11*(r*r*f))) (dim : n≤N) (one : 1≤Z)
+    (H : ℕ → ℕ → ℝ) (mass : ∀ s<M, ∀ i<n, 0≤H s i ∧ H s i≤l2.row_tolerance B k f) :
+    4^d*(∑ s<M, ∑ i<n, (H s i)^2)≤(1/B^12*(N:ℝ))*Z
+  have c := l2.row_tolerance.count B k f r d (M:ℝ) big large pos rk depth size
+  have b := l2.row_tolerance.scalar (4^d) (M:ℝ) (n:ℝ) (N:ℝ) Z (B^12) (B^(k^3*f)) (cast_nonneg.real n) ((cast_le.real _ _).mpr dim) one (pow_pos.real B 12 (by linarith)) (one_le_pow.real B (k^3*f) (by linarith)) c
+  have u : (∑ s<M, ∑ i<n, (H s i)^2)≤∑ s<M, ∑ i<n, (l2.row_tolerance B k f)^2
+    apply sum_le.real; intro s hs; apply sum_le.real; intro i hi
+    exact pow_le_pow_left.real _ _ 2 (mass s hs i hi).1 (mass s hs i hi).2
+  rw [sum_const.real,sum_const.real] at u
+  unfold l2.row_tolerance at u
+  exact le_trans.real _ _ _ (mul_le_mul_of_nonneg_left.real _ _ (4^d) u (by linarith [pow_pos.real 4 d (by norm_num)])) b

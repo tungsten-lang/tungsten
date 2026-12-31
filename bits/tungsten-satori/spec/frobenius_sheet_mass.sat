@@ -1,4 +1,4 @@
-import modular.frobenius_sheet_mass
+import rh.frobenius_sheet_mass
 
 #axioms pcount.sheet.nn
 #axioms pcount.sheet.total

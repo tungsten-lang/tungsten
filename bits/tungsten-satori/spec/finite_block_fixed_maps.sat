@@ -1,4 +1,4 @@
-import modular.finite_block_fixed_maps
+import frames.finite_block_fixed_maps
 
 #axioms fher.border.annihilate
 #axioms fher.border.image

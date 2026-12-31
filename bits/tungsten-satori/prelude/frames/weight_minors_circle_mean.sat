@@ -1,0 +1,39 @@
+-- The circle-mean identity for the actual weight minors. The cutoff
+-- depends on the weight alone, so a common finite sum works for all A,B.
+import frames.compact_torus_character
+
+-> ktype.order (n : ℕ) (w : ℕ → ℤ) : ℕ :=
+    ktype.deg n (hmat.int_min_of n w) (hmat.int_max_of n w)+1
+-> ktype.rot (n : ℕ) (w : ℕ → ℤ) (i : ℕ) : Mat n n :=
+    ktype.torus (hmat.int_max_of n w) w (ktype.phase (ktype.order n w) i)
+
++ ktype.order.pos (n : ℕ) (w : ℕ → ℤ) : 1≤ktype.order n w
+  unfold ktype.order;omega
+
++ ktype.rot.mem (n : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (i : ℕ) :
+    cmat.in_max_compact n s (ktype.rot n w i)
+  exact ktype.torus.compact n s _ _ _ (ktype.phase.unit _ (ktype.order.pos n w) i)
+
++ ktype.circle (n : ℕ) (w : ℕ → ℤ) (dim : 1≤n) (A B : Mat n n)
+    (a : cmat.det n A≠complex.zero) (b : cmat.det n B≠complex.zero) :
+    let q := ktype.order n w in
+    let m := hmat.weight_minors n w in
+    csum q (fun i => complex.mul (complex.conj (m (ktype.rot n w i))) (m (cmat.mul n A (cmat.mul n (ktype.rot n w i) B))))=
+    complex.mul (complex.mul (m A) (m B)) (complex.of_real (q:ℝ))
+  set l := hmat.int_min_of n w with el
+  set h := hmat.int_max_of n w with eh
+  have r : ∀ i<n, l≤w i ∧ w i≤h
+    intro i hi;rw [el,eh];exact ⟨(hmat.int_min_of_spec n dim w).1 i hi,(hmat.int_max_of_spec n dim w).1 i hi⟩
+  have le : l≤h := by obtain ⟨u,v⟩ := r 0 (by omega);omega
+  have len : ktype.deg n l h<ktype.order n w := by rw [el,eh];unfold ktype.order;omega
+  have p := ktype.poly.circle _ _ _ (ktype.weight.poly n l h w A B le r) (ktype.order n w) len
+  rw [ktype.weight.zero n l h w A B le r] at p
+  have nz : n≠0 := by omega
+  unfold hmat.weight_minors;simp only [if_neg nz]
+  rw [←el,←eh,←p];apply csum.congr;intro i hi
+  have v := ktype.phase.unit _ (ktype.order.pos n w) i
+  have g : ktype.phase (ktype.order n w) i≠complex.zero := by intro e;rw [e,complex.abs_zero] at v;linarith
+  have x := ktype.character n (fun _ => 1) h w _ v
+  unfold hmat.weight_minors at x;simp only [if_neg nz] at x
+  rw [←el,←eh] at x
+  unfold ktype.rot;rw [←eh,ktype.weight.factor n l h w A B le r a b _ g,←complex.mul_assoc,x,complex.one_mul]

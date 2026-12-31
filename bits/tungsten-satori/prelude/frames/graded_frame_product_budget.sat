@@ -1,0 +1,37 @@
+-- Convert the bound at each embedding to a single bound on
+-- the number of square matrices, independent of the ambient rank.
+import frames.graded_term_fibre_count
+import cm.cm_bounded_matrix_labels
+
+-> cuwa.product_radius (B : ℝ) (n : ℕ) : ℝ := B^(5*n^2)
+
++ cuwa.product_radius.modulus (B : ℝ) (n : ℕ) (big : 4≤B) (one : 1≤n) :
+    ∃ Q : ℕ, 1≤Q ∧ 4*cuwa.product_radius B n≤(Q:ℝ) ∧ (Q:ℝ)≤B^(7*n^2)
+  have a : 1≤cuwa.product_radius B n := by unfold cuwa.product_radius; apply one_le_pow.real; linarith
+  obtain ⟨Q,q,lo,hi⟩ := csbe.modulus.exists _ a
+  have ord : 2≤2*n^2 := by nlinarith
+  have e := pow_le_pow_right.real B 2 (2*n^2) (by linarith) ord
+  have t := mul_le_mul_of_nonneg_right.real 5 (B^(2*n^2)) (cuwa.product_radius B n) (by nlinarith) (by linarith)
+  have g : 2*n^2+5*n^2=7*n^2 := by ring
+  unfold cuwa.product_radius at t hi; rw [←pow_add.real,g] at t
+  exact ⟨Q,q,lo,le_trans.real _ _ _ hi t⟩
+
++ cuwa.product_radius.exponent (n p f : ℕ) (one : 1≤n) (size : p≤n) :
+    7*n^2*((2*f*p)*p)≤400*n^6*f
+  have a : p*p≤n^2 := by nlinarith
+  have c := pow_le_pow_right.nat n 4 6 (by omega) (by omega)
+  have m := mul_le_mul_left.nat (14*n^2*f) _ _ a
+  have z := mul_le_mul_right.nat (14*f) _ _ c
+  have e : 7*n^2*(2*f*p*p)=14*n^2*f*(p*p) := by ring
+  have u : 14*n^2*f*n^2=n^4*(14*f) := by ring
+  rw [u] at m; rw [e]
+  have y : n^6*(14*f)≤400*n^6*f := by nlinarith
+  omega
+
++ cuwa.product_radius.count (n p f Q : ℕ) (one : 1≤n) (size : p≤n) (B : ℝ) (big : 4≤B)
+    (upper : (Q:ℝ)≤B^(7*n^2)) :
+    (((Q^(2*f*p))^p:ℕ):ℝ)≤cuwa.block_budget B n f
+  rw [cast_pow.real,cast_pow.real,←pow_mul.real]
+  have e := pow_le_pow_left.real (Q:ℝ) (B^(7*n^2)) (2*f*p*p) (cast_nonneg.real Q) upper
+  rw [←pow_mul.real] at e
+  exact le_trans.real _ _ _ e (pow_le_pow_right.real B _ _ (by linarith) (cuwa.product_radius.exponent n p f one size))

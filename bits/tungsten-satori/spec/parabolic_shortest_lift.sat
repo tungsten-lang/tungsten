@@ -1,4 +1,4 @@
-import modular.parabolic_shortest_lift
+import rh.parabolic_shortest_lift
 
 #axioms hn.excess
 #axioms hn.bonus

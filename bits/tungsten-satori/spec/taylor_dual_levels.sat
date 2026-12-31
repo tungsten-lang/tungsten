@@ -1,4 +1,4 @@
-import modular.taylor_dual_levels
+import rh.taylor_dual_levels
 
 #axioms rz.bit
 #axioms rz.strip

@@ -1,4 +1,4 @@
-import modular.classical_rh_from_lifted_charts
+import rh.classical_rh_from_lifted_charts
 
 #axioms pz.arithmetic
 #axioms gi.rh_of_lifted_charts

@@ -1,4 +1,4 @@
-import modular.gram_section_swept_support
+import frames.gram_section_swept_support
 
 #axioms sgrid.radius.loss
 #axioms sgrid.radius.room

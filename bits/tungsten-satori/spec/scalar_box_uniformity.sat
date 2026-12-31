@@ -1,4 +1,4 @@
-import modular.scalar_box_uniformity
+import rh.scalar_box_uniformity
 
 #axioms vx.price
 #axioms vx.boxes

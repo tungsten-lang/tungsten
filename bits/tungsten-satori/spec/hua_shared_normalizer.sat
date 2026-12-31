@@ -1,4 +1,4 @@
-import modular.hua_shared_normalizer
+import frames.hua_shared_normalizer
 
 #axioms hua.normalizer.eq
 #axioms hua.functionals.eq

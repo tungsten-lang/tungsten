@@ -1,4 +1,4 @@
-import modular.prime_remainder_bounds
+import rh.prime_remainder_bounds
 
 #axioms pcount.remainder.growth
 #axioms pcount.remainder.regular

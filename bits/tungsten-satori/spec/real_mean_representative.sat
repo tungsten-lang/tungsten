@@ -1,4 +1,4 @@
-import modular.real_mean_representative
+import frames.real_mean_representative
 
 #axioms packing.bounded_test.upper
 #axioms packing.integral.represent

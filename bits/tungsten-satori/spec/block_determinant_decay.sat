@@ -1,4 +1,4 @@
-import modular.block_determinant_decay
+import cm.block_determinant_decay
 
 #axioms dsnear.decay.power
 #axioms dsnear.decay.normalized

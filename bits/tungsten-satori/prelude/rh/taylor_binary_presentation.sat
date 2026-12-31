@@ -1,0 +1,66 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Character pairing for a finite shear in a two-grade unit chart.
+-- Test the two actual strip profiles, including their top endpoints.
+import rh.taylor_unit_refinement
+
++ rz.shear (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (A : CommRing σ) (U V : σ → σ)
+    (o : iz.model M E r) (b : bz.base C K) (j : ez.stable M C) (l : bz.linear C)
+    (T : OrbitTriple α) (s : σ)
+    (p k u n D : ℕ) (field : hz.field M.A p) (after : jz.after M p D)
+    (a d : ℝ) (hd : 0<d) (scale : d≤((p^k:ℕ):ℝ)/jz.scale p D) (mask : ℝ → σ)
+    (F : α → ℝ → σ → σ → Prop) (z w : α)
+    (pair : oz.pair (F z) (pz.level (pz.system A p mask))
+      (fun i x => d*wx.row p u a (n+1) i x) (fun i x => d*wx.row p u a n i x))
+    (mid : ∀ l x y, F T.y l x y ↔ F z l (A.add x y) y)
+    (sh : ∀ l x y, F w l x y ↔ F z l (A.add x (A.mul s y)) y)
+    (dm : rz.dual C A U V F T.y) (dw : rz.dual C A U V F w)
+    (axes : rz.axes M C A U V T s (p^k) (jz.scale p D))
+    (weights : bz.weights C.U 3 (yx.four T.down T.y T.up T.up)) (bounded : C.U w)
+    (full : ∀ v, C.H T.y 0 v) :
+    (∀ v, C.H w 0 v) ∧ rz.presentation M C (yx.four T.down T.y T.up T.up) p w
+  have low := rz.bottom C A U V F z T.y w s dm dw mid sh full axes.2.1
+  obtain ⟨inv,unit⟩ := axes.1
+  have ideal : ∀ l x y, F z l x y → F z l x (A.mul inv y)
+    intro t x y h0;rw [pair t] at h0 ⊢;refine ⟨h0.1,?_⟩
+    intro i x0 px r0
+    exact (pz.power_tests A p mask).2.2.2.2.1 i x0 inv y (h0.2 i x0 px r0)
+  have lift : ∀ l, l<d → ∀ x y, F w l x y → F w 0 x y
+    intro t lt x y v
+    rw [sh,pair t] at v;rw [sh,pair 0]
+    exact ⟨rz.strip _ p u (n+1) a d t lt _ v.1,rz.strip _ p u n a d t lt _ v.2⟩
+  have end0 : ∀ x y, F w d x y
+    intro x y;rw [sh,pair d];exact ⟨rz.high _ p u (n+1) a d hd _,rz.high _ p u n a d hd _⟩
+  refine ⟨low,weights,?_⟩
+  intro eps pe
+  obtain ⟨d0,f0⟩ := jz.fixes M.A p field 4
+  obtain ⟨N,big,sz⟩ := jz.large p field.1.1 (d0+D) (1/eps)
+  refine ⟨N,f0 N (by omega),?_⟩
+  obtain ⟨k0,ax,eqh⟩ := rz.refined_axes M C A U V T s p k D N o.1.1.1.1 field after (by omega) axes
+  have hc := jz.positive p field.1.1 N
+  have prec := (div_le_iff.real _ _ _ pe).mp sz
+  obtain ⟨m,le,lt⟩ := nat_floor.exists (jz.scale p N*d) (by nlinarith)
+  rw [cast_add.real,cast_one.real] at lt
+  have small : m≤p^k0
+    have y : d≤((p^k0:ℕ):ℝ)/jz.scale p N := by rw [eqh];exact scale
+    exact (cast_le.real _ _).mp (by nlinarith [bz.rescale (jz.scale p N) ((p^k0:ℕ):ℝ) hc])
+  have down : (m:ℝ)/jz.scale p N≤d := by nlinarith [bz.rescale (jz.scale p N) (m:ℝ) hc]
+  have up : d-eps≤(m:ℝ)/jz.scale p N := by nlinarith [bz.rescale (jz.scale p N) (m:ℝ) hc]
+  intro t v hv
+  obtain ⟨x,a0,e⟩ := axes.2.1 v
+  rw [e] at hv ⊢
+  have go : ∀ i, i≤p^k0 → t-eps≤(i:ℝ)/jz.scale p N →
+      C.H w ((i:ℝ)/jz.scale p N) (C.J.add (U x) (V a0)) →
+      rz.generated M C (yx.four T.down T.y T.up T.up) p (jz.scale p N) (t-eps)
+        (C.J.add (U x) (V a0))
+    intro i hi ht f
+    have g := rz.dual_unit C A U V F z T.y w s inv unit dm dw mid sh ideal _ x a0 f
+    have v0 := rz.unit_pair M E r C K A U V o b j T s p k0 i hi _ hc (t-eps) ht ax full x (A.mul inv a0) g
+    rw [←A.mul_assoc,unit,A.one_mul] at v0;exact v0
+  have test := rz.layers C A U V F w dw d lift end0 low ((b.2.2.1 w).mp bounded) t x _ hv
+  obtain e0 | rest := test
+  · rw [e0];intro B ok zero add mem;exact zero
+  obtain bot | top := rest
+  · have z0 : ((0:ℕ):ℝ)/jz.scale p N=0 := by field_simp <;> ring
+    exact go 0 (by omega) (by rw [z0];linarith [bot.1]) (by rw [z0];exact bot.2)
+  exact go m small (by linarith [top.1]) (b.1.2.1 _ _ _ _ down top.2)

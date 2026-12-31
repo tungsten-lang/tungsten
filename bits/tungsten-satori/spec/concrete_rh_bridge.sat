@@ -1,0 +1,10 @@
+import rh.concrete_rh_bridge
+
+#axioms crhb.space_on_valid
+#axioms crhb.height_space_valid
+#axioms crhb.height_space_pencil_linear
+#axioms crhb.witness_of_one_determinant
+#axioms crhb.witness_of_tested_forms
+#axioms crhb.classical_rh_of_space_on
+#axioms crhb.classical_rh_of_concrete_heights
+#axioms crhb.cm_arithmetic_pillars

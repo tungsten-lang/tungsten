@@ -1,4 +1,4 @@
-import modular.rotated_quadrature
+import cm.rotated_quadrature
 
 #axioms AmpRule.half.size
 #axioms AmpRule.half.point

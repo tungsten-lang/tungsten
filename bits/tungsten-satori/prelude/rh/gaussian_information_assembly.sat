@@ -1,0 +1,36 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Apply the information sum rule only to verified independent
+-- triples. Add the scalar lower bounds on the same sample.
+import rh.gaussian_residue_triple
+import rh.integer_period_reading
+
+-> rd.info_laws (D : GaussianDigits α) (Z : IntegerDigits α) (K : ResidueCone β) (A : α → β) : Prop :=
+  (∀ n, 0<n → Z.info n (fun _ _ => True)=D.zero) ∧
+  (∀ V m g, 0<m → 0<g → gi.uniform V m g → D.info V g m=Z.info V.size (rd.same V m g)) ∧
+  ∀ V m g, 0<m → rd.triple V m g →
+    A (Z.info V.size (fun i j => rd.same V m g i j ∧ rd.two V m g i j))=
+    K.join (A (Z.info V.size (rd.same V m g))) (K.join (A (rd.info Z (rd.axis V g 0) m)) (A (rd.info Z (rd.axis V g 1) m)))
+
++ rd.zero (V : FiniteDraw (ℕ → GaussInt)) (m : ℕ) :
+    rd.same V m 0=(fun _ _ => True)
+  funext i;funext j
+  have v : rd.same V m 0 i j := by intro k l;omega
+  simp [v]
+
++ rd.assemble (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β) (A : α → β)
+    (fr : bp.frame D p) (red : rc.local D p K A) (h : nf.space K) (laws : rd.info_laws D Z K A)
+    (V : FiniteDraw (ℕ → GaussInt)) (m g : ℕ) (pm : 0<m) (x : β)
+    (v : gi.uniform V m g) (each : ∀ i<g, ∀ t, rd.mass m≤K.inner x (A (rd.info Z (rd.axis V i t) m))) :
+    (g:ℝ)*(2*rd.mass m)≤K.inner x (A (Z.info V.size (rd.same V m g)))
+  induction g with v each i ih v each
+  · rw [rd.zero,laws.1 V.size v.1,cast_zero.real,h.1.1 x (A D.zero)]
+    have z : (K.len (A D.zero))^2≤0 := by rw [red.2.2.1.1,bp.zero D fr.2.1];linarith
+    rw [(nf.origin K h (A D.zero) x z).1];linarith
+  rw [succ_eq_add_one.nat] at v each ⊢
+  have l := ih (rd.prefix V m i pm v) (by intro j a t;exact each j (by omega) t)
+  have r := each i (by omega)
+  rw [rd.append,laws.2.2 V m i pm (rd.triple.flat V m i v),cast_add.real,cast_one.real]
+  have b := bx.super K h x (A (rd.info Z (rd.axis V i 0) m)) (A (rd.info Z (rd.axis V i 1) m))
+  have c := bx.super K h x (A (Z.info V.size (rd.same V m i)))
+    (K.join (A (rd.info Z (rd.axis V i 0) m)) (A (rd.info Z (rd.axis V i 1) m)))
+  linarith [r 0,r 1]

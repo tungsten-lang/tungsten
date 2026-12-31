@@ -1,4 +1,4 @@
-import modular.hua_eichler_grid
+import frames.hua_eichler_grid
 
 #axioms hua.eichler.head
 #axioms hua.eichler.properties

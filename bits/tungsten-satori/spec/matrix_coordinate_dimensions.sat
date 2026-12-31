@@ -1,4 +1,4 @@
-import modular.matrix_coordinate_dimensions
+import cm.matrix_coordinate_dimensions
 
 #axioms cmat.coordinate_frame.inj
 #axioms cmat.inj_cols.of_det

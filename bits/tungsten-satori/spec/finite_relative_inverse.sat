@@ -1,4 +1,4 @@
-import modular.finite_relative_inverse
+import frames.finite_relative_inverse
 
 #axioms cwct.source.inverse
 #axioms cwct.middle.inverse

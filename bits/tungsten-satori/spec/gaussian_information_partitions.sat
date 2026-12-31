@@ -1,4 +1,4 @@
-import modular.gaussian_information_partitions
+import rh.gaussian_information_partitions
 
 #axioms ix.prefix
 #axioms ix.gaussian

@@ -1,0 +1,52 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The rounded and original gradients live on the same marks.
+import rh.pencil_constant_closure
+import rh.parabolic_real_order
+
++ nz.round (C : SectionChart α σ) (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
+    (j : bz.base C P.U) (V : δ → α)
+    (n : ℕ) (s : ℕ → ℕ) (v : nz.metric P s V) (small : n≤4) (a : pl.apart n s)
+    (X : ℕ → α) (g : δ) (r : bz.grad P n s X g) (l : bz.weights C.U n X)
+    (c e : ℝ) (p : 0<c) (q : 0<e) (b : 1≤c*e) :
+    ∃ Z k, bz.rounded C n X Z c ∧ bz.grad P n s Z k ∧
+      P.U.dist (V g) (V k)≤(n:ℝ)*(e*C.B)
+  have f := bz.single P.U h.1.1 C.H C.a C.B C.S j.1 C.U j.2.1 c e p q b
+  obtain ⟨Z,z⟩ := tx.select n (fun i y => az.grid C.H C.U c y ∧ (∀ t v, C.H y t v ↔ C.H (X i) (az.cut c t) v) ∧ P.U.dist (X i) y≤e*C.B) (X 0) (by intro i hi;exact f (X i) (l i hi))
+  obtain ⟨k,o⟩ := h.2.2 n s Z a
+  have bound := sum_below.le_const.real (fun i => P.U.dist (X i) (Z i)) (e*C.B) n (by intro i hi;exact (z i hi).2.2)
+  refine ⟨Z,k,⟨?_,?_⟩,o,?_⟩
+  · intro i hi;exact (z i hi).1
+  · intro i hi;exact (z i hi).2.1
+  linarith [v.2 g k ⟨n,X,small,r⟩ ⟨n,Z,small,o⟩,bz.stable P m h.1 n s X Z g k r o]
+
++ nz.order (C : SectionChart α σ) (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
+    (j : bz.base C P.U) (V : δ → α)
+    (n : ℕ) (s : ℕ → ℕ) (v : nz.metric P s V) (small : n≤4) (a : pl.apart n s) (b : bz.scales C P V n s)
+    (X Y : ℕ → α) (g k : δ) (r : bz.grad P n s X g) (q : bz.grad P n s Y k)
+    (l : bz.weights C.U n X) (w : bz.weights C.U n Y)
+    (u : ℕ → ℝ) (o : bz.ordered C n X Y u) :
+    ∀ t z, C.H (V g) t z → C.H (V k) (t-(∑ i<n, u i)) z
+  set R := ∑ i<n, u i with eq
+  have d : P.U.dist (C.meet (V g) (C.S R (V k))) (V g)≤0
+    apply tx.erase _ _ (4*(n:ℝ)*C.B)
+    intro e pe
+    obtain ⟨c,p,big,tab⟩ := b (1/e)
+    have prec := (div_le_iff.real 1 c e pe).mp big
+    have near := nz.round C P m h j V n s v small a
+    obtain ⟨A,x,ax,gx,dx⟩ := near X g r l c e p pe prec
+    obtain ⟨B,y,by0,gy,dy⟩ := near Y k q w c e p pe prec
+    have f := bz.finite C P j V n s X Y A B u o c e p prec tab ax by0 x y gx gy
+    have ab : az.le C.H (V x) (C.S (R+(n:ℝ)*e) (V y))
+      intro t z t1
+      rw [eq];exact (j.1.2.2.1 ((∑ i<n, u i)+(n:ℝ)*e) (V y) t z).mpr (f t z t1)
+    have pos : 0≤(n:ℝ)*e*C.B := by apply mul_nonneg.real <;> nlinarith [cast_nonneg.real n,j.1.1]
+    have bound := bz.closure C P.U j h.1.1 (V g) (V k) (V x) (V y) R ((n:ℝ)*e) pos (by linarith) (by linarith) ab
+    linarith
+  have e : C.meet (V g) (C.S R (V k))=V g
+    apply h.1.1.1.2.2
+    nlinarith [h.1.1.2.2 (C.meet (V g) (C.S R (V k))) (V g)]
+  intro t z ht
+  have f := j.2.2.2.2.1 (V g) (C.S R (V k)) t z
+  rw [e] at f
+  have y := (j.1.2.2.1 R (V k) t z).mp (f.mp ht).2
+  exact y

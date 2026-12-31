@@ -1,4 +1,4 @@
-import modular.classical_rh_from_mellin
+import rh.classical_rh_from_mellin
 
 #axioms compact.trivial_inv
 #axioms compact.rh

@@ -1,0 +1,30 @@
+-- Close the pointwise frame stabilizer under composition and
+-- inverse, at the same time keeping the finite class condition.
+import cm.graded_fixed_frame_subgroup
+
++ cuwa.fixes_frame.mul (n b k : ℕ) (room : b+k<n) (A B : ℕ → ℕ → ℂ)
+    (a : cuwa.fixes_frame n b k A) (r : cuwa.fixes_frame n b k B) :
+    cuwa.fixes_frame n b k (cmat.mul n A B)
+  intro i hi j hj
+  have c : ∀ t<n, B t (b+j)=cmat.id t (b+j) := by intro t ht; exact r t ht j hj
+  rw [cmat.mul_congr_right n A B cmat.id i (b+j) c,cmat.mul_id_right n A i (b+j) (by omega),a i hi j hj]
+
+-> fgl.frame_group (E : ℂ → Prop) (n b k : ℕ) (H : ℕ → ℕ → ℂ)
+    (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (S : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → Prop) (U : ℕ → ℕ → ℂ) : Prop :=
+  fgl.isometry E n H U ∧ cuwa.fixes_frame n b k U ∧ S (fgl.diagonal n J T U)
+
++ fgl.frame_group.closed (E : ℂ → Prop) (F : csubfield E) (n b k : ℕ) (room : b+k<n) (H : ℕ → ℕ → ℂ)
+    (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
+    (S : ((ℂ → ℝ) → ℕ → ℕ → ℂ) → Prop)
+    (sub : cspa.sub (fgl.rational E n H J T) S (fgl.one n) (fgl.mul n) (fgl.inv n))
+    (A B : ℕ → ℕ → ℂ) (a : fgl.frame_group E n b k H J T S A) (r : fgl.frame_group E n b k H J T S B) :
+    fgl.frame_group E n b k H J T S (cmat.mul n A B) ∧
+    fgl.frame_group E n b k H J T S (cmat.mul n (cmat.inv n A) B)
+  have prod := sub.mul_in _ _ a.2.2 r.2.2
+  have quot := sub.mul_in _ _ (sub.inv_in _ a.2.2) r.2.2
+  rw [fgl.diagonal.product n J T inv] at prod
+  rw [fgl.diagonal.quotient n J T inv A B a.1.1.2] at quot
+  have fix := cuwa.fixes_frame.inverse n b k room A a.1.1.2 a.2.1
+  constructor
+  · exact ⟨fgl.isometry.mul E F n H A B a.1 r.1,cuwa.fixes_frame.mul n b k room A B a.2.1 r.2.1,prod⟩
+  exact ⟨fgl.isometry.mul E F n H _ B (fgl.isometry.inv E F n H A a.1) r.1,cuwa.fixes_frame.mul n b k room _ B fix r.2.1,quot⟩

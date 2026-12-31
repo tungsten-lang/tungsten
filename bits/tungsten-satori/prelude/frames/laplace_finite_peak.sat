@@ -1,0 +1,31 @@
+-- The same finite sum has a definite real part and a bounded norm.
+import frames.laplace_cone_margin
+
++ LaplacePair.separated.peak (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
+    (h : P.factors l l2) (g : P.geometry l l2 C j move)
+    (b : 2400≤P.beta) (pos : 1≤P.N) (cl : ∀ x y, C x → C y → C (move x y))
+    (t : ℕ) (S : AmpRule β) (u : P.separated C j move t S)
+    (F : β → ℂ) (ident : ∀ x, C x → F x=P.value (j x)) :
+    1/P.beta^(20*P.N)≤16*complex.re (S.sum F) ∧
+      complex.abs (S.sum F)≤2^(10*P.N)*(2*16^(8*P.N)*1)
+  have p := LaplacePair.separated.positive P C j move t S u
+  have v := LaplacePair.factors.bounds P l l2 h
+  obtain ⟨lo,hi⟩ := LaplacePair.separated.mass P l l2 C j move h g b pos cl t S u
+  constructor
+  · have e := AmpRule.mass.mono S C (fun x => P.small l l2 (j x)) (fun x => P.core (j x)) p (fun x c => LaplacePair.factors.core P l l2 h (j x))
+    exact LaplacePair.rule_lower P v pos (by linarith) S C p j F ident (le_trans.real _ _ _ lo e) hi
+  have bound : ∀ x, C x → complex.abs (F x)*1≤2^(10*P.N)*P.majorant (j x)
+    intro x c
+    obtain ⟨a,d⟩ := (LaplacePair.geometry.shells P l l2 C j move h g).1 x c
+    have l := one_le_pow.real 2 ((P.layers j).level x) (by linarith)
+    have small := (div_le_iff.real 2 2 (2^((P.layers j).level x)) (by linarith [l])).mpr (by linarith)
+    have upper : P.decay (j x)≤2 := le_trans.real _ _ _ d small
+    have pow := pow_le_pow_left.real _ _ (10*P.N) a upper
+    have z := v.hdecay (j x)
+    have e : 18*P.N=10*P.N+8*P.N := by omega
+    rw [e,pow_add.real] at z
+    rw [ident x c,mul_one.real]; unfold LaplacePair.majorant
+    exact le_trans.real _ _ _ z (mul_le_mul_of_nonneg_right.real _ _ _ pow (pow_nonneg.real (P.decay (j x)) (8*P.N) a))
+  have s := AmpRule.sum.majorized S C p F (fun x => P.majorant (j x)) 1 (2^(10*P.N)) (by linarith) bound
+  rw [mul_one.real] at s
+  exact le_trans.real _ _ _ s (mul_le_mul_of_nonneg_left.real _ _ _ hi (pow_nonneg.real 2 (10*P.N) (by linarith)))

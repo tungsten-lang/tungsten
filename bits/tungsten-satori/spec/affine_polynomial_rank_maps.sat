@@ -1,4 +1,4 @@
-import modular.affine_polynomial_rank_maps
+import rh.affine_polynomial_rank_maps
 
 #axioms ez.descend
 #axioms ez.reflect

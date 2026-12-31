@@ -21,8 +21,8 @@
 
 import analysis.real_lattice_transference
 import analysis.fock_cm_doubling_bridge
-import modular.cm_short_basis_exists
-import modular.cm_short_basis_constants
+import cm.cm_short_basis_exists
+import cm.cm_short_basis_constants
 import number_theory.cm_even_trace
 
 -- ====================================================================================

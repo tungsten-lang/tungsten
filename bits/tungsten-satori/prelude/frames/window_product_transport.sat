@@ -1,0 +1,79 @@
+-- Only products supported inside the sampling window are transported.
+-- The translations can take other points completely out of that window.
+import cm.weighted_packing_transport
+
+-> packing.windowed (C B D : α → Prop) (E : ℕ → α → α → Prop) (S : ℕ → AmpRule α) : Prop :=
+  ∀ t, ∃ m n F G, packing.windows C B D (E t) m n F G ∧ S t=packing.scaled m n G
+
+prop_structure packing.isometry (C : α → Prop) (E : ℕ → α → α → Prop) (T U : α → α) :=
+  forward : ∀ x, C x → C (T x)
+  backward : ∀ y, C y → C (U y)
+  left : ∀ x, C x → U (T x)=x
+  right : ∀ y, C y → T (U y)=y
+  reflect : ∀ t x y, C x → C y → E t (T x) (T y) → E t x y
+  reverse : ∀ t x y, C x → C y → E t (U x) (U y) → E t x y
+
+-> packing.uniform_test (C : α → Prop) (E : ℕ → α → α → Prop) (f : α → ℂ) : Prop :=
+  ∀ δ : ℝ, 0<δ → ∃ s : ℕ, ∀ t, s≤t → ∀ x y, C x → C y → E t x y →
+    complex.abs (complex.sub (f x) (f y))≤δ
+
++ packing.windowed.compare (C B D : α → Prop) (E : ℕ → α → α → Prop) (S : ℕ → AmpRule α)
+    (pack : packing.windowed C B D E S) (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (t : ℕ) (M : ℝ) (mass : (S t).mass D≤M)
+    (T U : α → α) (f g : α → ℂ) (δ : ℝ) (pos : 0<δ)
+    (a : packing.transport (fun x => C x ∧ D x) (E t) T f g (fun _ => δ))
+    (b : packing.transport (fun x => C x ∧ D x) (E t) U g f (fun _ => δ)) :
+    complex.abs (complex.sub ((S t).sum f) ((S t).sum g))≤4*δ*M
+  obtain ⟨m,n,F,G,h,e⟩ := pack t
+  rw [e] at mass ⊢
+  have bound : (packing.scaled m n G).mean (fun _ => 1)≤M
+    have z : (packing.scaled m n G).mean (fun _ => 1)=(packing.scaled m n G).mass D
+      unfold AmpRule.mean AmpRule.mass
+      apply sum_below.congr; intro i hi
+      have d : D ((packing.scaled m n G).point i) := (h.points.1 i hi).2
+      rw [if_pos d]; ring
+    rw [z]; exact mass
+  have eq : (fun _ : α => δ)=(fun _ => δ*1) := by funext x; ring
+  rw [eq] at a b
+  exact packing.windows.transport C B D (E t) m n F G h (sym t) T U f g (fun _ => 1) (by intro x hx; linarith) δ M pos bound a b
+
++ packing.uniform_test.transport (C D : α → Prop) (E : ℕ → α → α → Prop)
+    (T : α → α) (f g : α → ℂ)
+    (move : ∀ x, C x → C (T x)) (ref : ∀ t x y, C x → C y → E t (T x) (T y) → E t x y)
+    (eq : ∀ x, C x → f x=g (T x))
+    (supp : ∀ x, C x → f x≠complex.zero → D (T x))
+    (cont : packing.uniform_test (fun x => C x ∧ D x) E g) (δ : ℝ) (pos : 0<δ) :
+    ∃ s : ℕ, ∀ t, s≤t → packing.transport (fun x => C x ∧ D x) (E t) T f g (fun _ => δ)
+  obtain ⟨s,h⟩ := cont δ pos
+  have hit : ∀ x, C x → δ<complex.abs (f x) → C (T x) ∧ D (T x)
+    intro x c a; refine ⟨move x c,?_⟩; apply supp x c
+    intro q; rw [q,complex.abs_zero] at a; linarith
+  refine ⟨s,?_⟩; intro t ht
+  refine ⟨?_,?_,?_⟩
+  · intro x y cx cy; exact ref t x y cx.1 cy.1
+  · intro x cx; exact hit x cx.1
+  intro x y cx cy a e
+  rw [eq x cx.1]; exact h t ht _ _ (hit x cx.1 a) cy e
+
++ packing.windowed.product (C B D : α → Prop) (E : ℕ → α → α → Prop) (S : ℕ → AmpRule α)
+    (pack : packing.windowed C B D E S) (sym : ∀ t x y, C x → C y → E t x y → E t y x)
+    (M : ℝ) (mp : 0<M) (mass : ∀ t, (S t).mass D≤M)
+    (T U : α → α) (iso : packing.isometry C E T U)
+    (w F : α → ℂ) (wc : ∀ x, w x≠complex.zero → D x) (fc : ∀ y, F y≠complex.zero → D y)
+    (a : packing.uniform_test (fun x => C x ∧ D x) E (fun x => complex.mul (w x) (F (T x))))
+    (b : packing.uniform_test (fun x => C x ∧ D x) E (fun y => complex.mul (w (U y)) (F y))) :
+    ctends_to (fun t => complex.sub ((S t).sum (fun x => complex.mul (w x) (F (T x))))
+      ((S t).sum (fun y => complex.mul (w (U y)) (F y)))) complex.zero
+  intro ε p
+  have pm : 0<8*M := by linarith
+  set δ := ε/(8*M) with z
+  have d : 0<δ := by rw [z]; exact div_pos.real _ _ p pm
+  obtain ⟨i,hi⟩ := packing.uniform_test.transport C D E T (fun x => complex.mul (w x) (F (T x))) (fun y => complex.mul (w (U y)) (F y)) iso.forward iso.reflect
+    (by intro x c; rw [iso.left x c]) (by intro x c nz; apply fc; intro h; apply nz; rw [h,complex.mul_zero]) b δ d
+  obtain ⟨k,hk⟩ := packing.uniform_test.transport C D E U (fun y => complex.mul (w (U y)) (F y)) (fun x => complex.mul (w x) (F (T x))) iso.backward iso.reverse
+    (by intro y c; rw [iso.right y c]) (by intro y c nz; apply wc; intro h; apply nz; rw [h,complex.zero_mul]) a δ d
+  refine ⟨i+k,?_⟩; intro t ht
+  have cmp := packing.windowed.compare C B D E S pack sym t M (mass t) T U _ _ δ d (hi t (by omega)) (hk t (by omega))
+  have q : ∀ x, complex.sub x complex.zero=x := by intro x; ring
+  have e : δ*(8*M)=ε := by rw [z,mul_div_cancel.real _ _ (by linarith)]
+  rw [q]; linarith

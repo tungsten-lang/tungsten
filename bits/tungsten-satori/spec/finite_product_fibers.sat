@@ -1,4 +1,4 @@
-import modular.finite_product_fibers
+import rh.finite_product_fibers
 
 #axioms draw.one.mul
 #axioms draw.one.copies

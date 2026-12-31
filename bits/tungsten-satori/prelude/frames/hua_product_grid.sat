@@ -1,0 +1,66 @@
+-- Only the active columns need to depend on separate place coordinates.
+-- An injection can discard unused points in the ambient product grid.
+import frames.finite_box_products
+import frames.hua_flag_mesh
+import algebra.orbital_fourier
+
++ cuwa.hua_kernel.select (b p d e : ℕ) (a : p≤d) (G H : ℕ → ℕ → ℂ)
+    (same : ∀ i<b, ∀ j<p, G i j=H i j) :
+    cuwa.hua_kernel b d e G≤cuwa.hua_kernel b p e H
+  rw [←cuwa.hua_kernel.congr b p e G H same]
+  have t := cuwa.hua_kernel.active b p d e G a
+  unfold cuwa.hua_kernel at t ⊢; rw [cmat.hua_det.reverse] at t; exact t
+
+-> hua.weight (b d e f : ℕ) (G : ℕ → ℕ → ℕ → ℂ) : ℝ :=
+  real_prod f (fun i => cuwa.hua_kernel b d e (G i))
+
++ hua.weight.positive (b d e f : ℕ) (G : ℕ → ℕ → ℕ → ℂ) :
+    0<hua.weight b d e f G
+  unfold hua.weight; apply real_prod.pos; intro i hi; exact (cuwa.hua_kernel.range _ _ _ _).1
+
++ hua.weight.grid (b p d e f N m : ℕ) (a : p≤d) (v K : ℝ) (pv : 0<v)
+    (Q F : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (local : ∀ i<f, v*(∑ u<N, cuwa.hua_kernel b p e (Q i u))≤K)
+    (pick : ℕ → ℕ) (bound : ∀ t<m, pick t<N^f) (inj : ∀ t<m, ∀ u<m, pick t=pick u → t=u)
+    (agree : ∀ t<m, ∀ i<f, ∀ r<b, ∀ j<p, F t i r j=Q i (hua.digit N f (pick t) i) r j) :
+    v^f*(∑ t<m, hua.weight b d e f (F t))≤K^f
+  set U := fun i u => cuwa.hua_kernel b p e (Q i u) with hU
+  have y : ∀ i, ∀ u, 0<U i u := by intro i u; rw [hU]; exact (cuwa.hua_kernel.range _ _ _ _).1
+  have h := hua.digit.product_bound N f U v K pv (by intro i hi u hu; exact le_of_lt.real _ _ (y i u)) (by intro i hi; rw [hU]; exact local i hi)
+  set V := fun t => real_prod f (fun i => U i (hua.digit N f t i)) with hV
+  have pos : ∀ t<N^f, 0≤V t
+    intro t ht; rw [hV]; apply le_of_lt.real; apply real_prod.pos
+    intro i hi; exact y i (hua.digit N f t i)
+  have cmp : (∑ t<m, hua.weight b d e f (F t))≤∑ t<m, V (pick t)
+    apply sum_le.real; intro t ht; rw [hV,hU]; unfold hua.weight
+    apply real_prod.le_of_le
+    · intro i hi; exact le_of_lt.real _ _ (cuwa.hua_kernel.range b d e (F t i)).1
+    intro i hi; exact cuwa.hua_kernel.select b p d e a _ _ (agree t ht i hi)
+  have g := le_trans.real _ _ _ cmp (sum_below.injection_le.real (N^f) m pick V pos bound inj)
+  have z := mul_le_mul_of_nonneg_left.real _ _ _ g (le_of_lt.real _ _ (pow_pos.real v f pv))
+  exact le_trans.real _ _ _ z h
+
+-> hua.places (n p b f : ℕ) (h : ℝ) (s : ℕ → ℕ → ℝ) (t i : ℕ) : ℕ → ℕ → ℂ :=
+  hua.mesh n p b h (s i) (hua.digit (((n*n)^p)^b) f t i)
+
+-> hua.box_count (n p b f : ℕ) : ℕ := (((n*n)^p)^b)^f
+
++ hua.mesh.product (r b k p d e n f m : ℕ) (room : b+k<r) (dim : p≤k+1) (width : p≤e) (active : p≤d)
+    (h : ℝ) (hp : 0<h^2) (small : h^2≤1) (s : ℕ → ℕ → ℝ) (pos : ∀ i<f, ∀ j<p, 0<s i j)
+    (L : ℕ → ℕ → ℕ → ℂ) (flag : ∀ i<f, cuwa.string_block r b k (L i))
+    (A : ℕ → ℕ → ℕ → ℂ) (F : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (pick : ℕ → ℕ) (bound : ∀ t<m, pick t<hua.box_count n p b f)
+    (inj : ∀ t<m, ∀ u<m, pick t=pick u → t=u)
+    (read : ∀ t<m, ∀ i<f, ∀ u<b, ∀ j<p,
+      F t i u j=complex.add (A i u j) (cmat.mul p (hua.places n p b f h s (pick t) i) (cmat.adj (cuwa.scaled_flag b (s i) (L i))) u j)) :
+    (h^2)^(p*b*f)*(∑ t<m, hua.weight b d (b+e) f (F t))≤(64:ℝ)^(p*b*f)
+  set Q := fun i t u j => complex.add (A i u j) (cmat.mul p (hua.mesh n p b h (s i) t) (cmat.adj (cuwa.scaled_flag b (s i) (L i))) u j) with hQ
+  have local : ∀ i<f, ((h^2)^p)^b*(∑ t<((n*n)^p)^b, cuwa.hua_kernel b p (b+e) (Q i t))≤((64:ℝ)^p)^b
+    intro i hi
+    apply hua.mesh.sum r b k p p e n room dim width (by omega) h hp small (s i) (pos i hi) (L i) (flag i hi) (A i) (Q i)
+    intro t ht u hu j hj; rw [hQ]
+  have v := pow_pos.real _ b (pow_pos.real _ p hp)
+  unfold hua.box_count at bound
+  rw [pow_mul.real (h^2) (p*b) f,pow_mul.real 64 (p*b) f,pow_mul.real (h^2) p b,pow_mul.real 64 p b]
+  apply hua.weight.grid b p d (b+e) f (((n*n)^p)^b) m active _ _ v Q F local pick bound inj
+  intro t ht i hi u hu j hj; rw [hQ]; exact read t ht i hi u hu j hj

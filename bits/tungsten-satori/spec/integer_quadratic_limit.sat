@@ -1,4 +1,4 @@
-import modular.integer_quadratic_limit
+import rh.integer_quadratic_limit
 
 #axioms ladder.bound_abs_linear
 #axioms ladder.round.cost

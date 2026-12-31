@@ -1,4 +1,4 @@
-import modular.gaussian_residue_refinement
+import rh.gaussian_residue_refinement
 
 #axioms gi.nat.mul
 #axioms gi.residue.weaken

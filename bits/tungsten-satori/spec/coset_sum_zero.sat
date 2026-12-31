@@ -1,4 +1,4 @@
-import modular.coset_sum_zero
+import frames.coset_sum_zero
 
 #axioms cfam_sum.zero_classes
 #axioms amp.coset.sum_zero

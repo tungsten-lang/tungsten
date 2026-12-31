@@ -1,0 +1,35 @@
+-- A nonzero block mass requires two nonzero evaluations on their respective cells.
+import frames.sampled_orbit_norm
+import frames.finite_mass_core
+
++ l2.energy.live (m : ℕ) (W : ℕ → ℂ) (nz : l2.energy m W≠0) : ∃ x<m, W x≠complex.zero
+  by_contra no;apply nz;unfold l2.energy;apply sum_below.eq_zero.real
+  intro i hi;apply (complex.norm_sq_eq_zero _).mpr;by_contra t;exact no ⟨i,hi,t⟩
+
++ amp.node_mass.live (m i j : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (u : β) (q : ℂ) (a : α) (nz : amp.node_mass m i j pull W C u q a≠0) :
+    C i u ∧ (∃ x<m, W u x≠complex.zero) ∧ C j (pull a u) ∧ ∃ y<m, W (pull a u) y≠complex.zero
+  unfold amp.node_mass amp.indicator at nz
+  refine ⟨?_,?_,?_,?_⟩
+  · by_contra no;apply nz;rw [if_neg no,complex.zero_mul,complex.mul_zero,complex.abs_zero];ring
+  · apply l2.energy.live;intro e;apply nz;rw [e,sqrt_zero];ring
+  · by_contra no;apply nz;rw [if_neg no,complex.mul_zero,complex.mul_zero,complex.abs_zero];ring
+  apply l2.energy.live;intro e;apply nz;rw [e,sqrt_zero];ring
+
++ amp.node_mass.nonneg (m i j : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (u : β) (q : ℂ) (a : α) : 0≤amp.node_mass m i j pull W C u q a
+  rw [←amp.node.mass];unfold l2.block_size;exact sqrt_nonneg _
+
++ amp.orbit_mass.on_finite (P : α → Prop) (m i j : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (B : ℝ) (d : ℕ) (p : ℕ → α)
+    (hp : cfam_list P d p)
+    (cover : ∀ a, P a → ∀ u z, amp.node_mass m i j pull W C u z a≠0 → cfs.mem d p a)
+    (bound : ∀ ε : ℝ, 0<ε → ∃ T, ∀ t, T≤t →
+      (∑ r<k t, ∑ a<d, amp.node_mass m i j pull W C (Y t r) (q t r) (p a))≤B+ε) :
+    amp.orbit_mass P m i j pull W C k Y q B
+  intro ε ep;obtain ⟨T,b⟩ := bound ε ep
+  refine ⟨T,?_⟩;intro t ht n x hx
+  rw [sum_swap_real (fun a r => amp.node_mass m i j pull W C (Y t r) (q t r) (x a)) n (k t)]
+  apply le_trans.real _ _ _ _ (b t ht)
+  apply sum_le.real;intro r hr
+  exact cfs.mass.core P d p hp (amp.node_mass m i j pull W C (Y t r) (q t r)) (amp.node_mass.nonneg m i j pull W C (Y t r) (q t r)) (by intro a ha;exact cover a ha (Y t r) (q t r)) n x hx

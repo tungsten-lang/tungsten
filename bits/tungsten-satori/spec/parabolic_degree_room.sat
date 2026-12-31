@@ -1,4 +1,4 @@
-import modular.parabolic_degree_room
+import rh.parabolic_degree_room
 
 #axioms hn.pay
 #axioms hn.room

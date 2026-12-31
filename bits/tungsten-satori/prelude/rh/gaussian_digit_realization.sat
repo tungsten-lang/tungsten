@@ -1,0 +1,51 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- One map on profiles of actual heights supplies the window,
+-- both strips and every period chart. The second period has
+-- the Frobenius permutation on the physical sheet index.
+import rh.period_strip_contact
+
+structure DigitRealization α :=
+  (place : FiniteDraw (ℕ → GaussInt) → ℕ → (ℕ → ℕ → ℝ → ℝ) → α)
+
+-> fm.single (τ : ℕ) (f : ℕ → ℝ → ℝ) (j k : ℕ) (x : ℝ) : ℝ :=
+  if k=τ then f j x else 0
+
+-> fm.windows (D : GaussianDigits α) (X : DigitRealization α) : Prop :=
+  ∀ V g s n τ, 0<g → 0<s → τ<2 →
+    D.point V g s n τ=X.place V g (fm.single τ (fm.window n s))
+
+-> fm.strips (X : DigitRealization α) : GaussianStrips α :=
+  GaussianStrips.mk (fun V g τ c w => X.place V g (fm.single τ (stair.weight c w)))
+
+-> fm.part (p : ℕ) (a : ℝ) (b : ℕ → ℕ → ℝ → ℝ) (j k : ℕ) (x : ℝ) : ℝ :=
+  if k<2 ∧ a<x ∧ x≤(p:ℝ)*a then b j k (lm.read p (x/a)) else 0
+
+-> fm.expand (p : ℕ) (a : ℝ) (b c : ℕ → ℕ → ℝ → ℝ) (j k : ℕ) (x : ℝ) : ℝ :=
+  fm.part p a b j k x+(if k<2 then fm.part p ((p:ℝ)*a) c j (gi.step p k) x else 0)
+
+-> fm.pair (X : DigitRealization α) (p g : ℕ) (a : ℝ) : PeriodPair α :=
+  PeriodPair.mk (fun V b c => X.place V g (fm.expand p a b c))
+
++ fm.part.blank (p : ℕ) (a : ℝ) (j k : ℕ) (x : ℝ) : fm.part p a pw.blank j k x=0
+  unfold fm.part pw.blank;simp
+
++ fm.expand.left (p : ℕ) (a : ℝ) (b : ℕ → ℕ → ℝ → ℝ) :
+    fm.expand p a b pw.blank=fm.part p a b
+  funext j;funext k;funext x;unfold fm.expand;simp [fm.part.blank]
+
++ fm.part.encode (p τ : ℕ) (a : ℝ) (hp : 1<p) (pa : 0<a) (ht : τ<2)
+    (f : ℕ → ℝ → ℝ) (h : fm.band p a f) :
+    fm.part p a (fm.encode p τ a f)=fm.single τ f
+  funext j;funext k;funext x;unfold fm.part fm.single
+  by_cases v : k<2 ∧ a<x ∧ x≤(p:ℝ)*a
+  · rw [if_pos v,fm.decode.physical p τ a hp pa f j k x v.2.1 v.2.2]
+  rw [if_neg v];by_cases l : k=τ
+  · rw [if_pos l,h j x (by intro t;apply v;exact ⟨by omega,t⟩)]
+  rw [if_neg l]
+
++ fm.left (X : DigitRealization α) (p g τ : ℕ) (a : ℝ) (hp : 1<p) (pa : 0<a) (ht : τ<2)
+    (V : FiniteDraw (ℕ → GaussInt)) (f : ℕ → ℝ → ℝ) (h : fm.band p a f) :
+    (fm.pair X p g a).point V (fm.encode p τ a f) pw.blank=X.place V g (fm.single τ f)
+  have e := fm.expand.left p a (fm.encode p τ a f)
+  rw [fm.part.encode p τ a hp pa ht f h] at e
+  rw [←e];rfl

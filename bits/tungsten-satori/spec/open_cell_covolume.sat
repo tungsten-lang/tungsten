@@ -1,4 +1,4 @@
-import modular.open_cell_covolume
+import frames.open_cell_covolume
 
 #axioms bframe.log_covolume_sq.margin
 #axioms bframe.arch_factor.exp

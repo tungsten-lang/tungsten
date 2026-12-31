@@ -1,4 +1,4 @@
-import modular.positive_matrix_mean
+import frames.positive_matrix_mean
 
 #axioms ltest.pairing
 #axioms cmat.pairing.entry_bound

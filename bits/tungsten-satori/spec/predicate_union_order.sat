@@ -1,4 +1,4 @@
-import modular.predicate_union_order
+import rh.predicate_union_order
 
 #axioms wz.refl
 #axioms wz.trans

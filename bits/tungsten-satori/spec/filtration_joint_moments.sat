@@ -1,4 +1,0 @@
-import modular.filtration_joint_moments
-
-#axioms zx.tight
-#axioms zx.rigid

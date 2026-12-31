@@ -1,4 +1,4 @@
-import modular.quadrature_synthesis
+import frames.quadrature_synthesis
 
 #axioms AmpRule.transform.dot
 #axioms AmpRule.transform.synthesis

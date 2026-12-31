@@ -1,4 +1,4 @@
-import modular.product_rule_ball_mass
+import frames.product_rule_ball_mass
 
 #axioms amp.product_mass.eq
 #axioms amp.product_mass.rectangle

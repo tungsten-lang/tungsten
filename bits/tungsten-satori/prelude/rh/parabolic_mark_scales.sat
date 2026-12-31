@@ -1,0 +1,24 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The mark allowance costs O(1/k). The squared radius grows
+-- only linearly with k because the side is p^k.
+import rh.parabolic_node_scales
+
++ hn.allow (p k : ℕ) (a M η : ℝ) (hp : 100≤p) (ha : 0<a) (m : 0≤M)
+    (e : 0≤η) (small : (k:ℝ)*η≤1) :
+    0≤pl.allowance p (p^k) a η M ∧
+    (k:ℝ)*pl.allowance p (p^k) a η M≤(p:ℝ)*a*(1+M)
+  have pos := mul_nonneg.real (p:ℝ) a (cast_nonneg.real p) (by linarith)
+  have h := mul_le_mul_of_nonneg_left.real _ _ M (hn.displacement p k hp) m
+  have z : (k:ℝ)*(η+M*sqrt (3/((p^k:ℕ):ℝ)))≤1+M := by linarith
+  unfold pl.allowance;constructor
+  · apply mul_nonneg.real _ _ pos
+    nlinarith [sqrt_nonneg (3/((p^k:ℕ):ℝ))]
+  linarith [mul_le_mul_of_nonneg_left.real _ _ _ z pos]
+
++ hn.radius (p k : ℕ) (a : ℝ) (hp : 100≤p) :
+    (((p:ℝ)+3)*pl.radius p (p^k) a)^2=((p:ℝ)+3)^2*((p:ℝ)*a)^2*7*log (p:ℝ)*(k:ℝ)
+  have v := pow_pos.nat p k (by omega)
+  have n := log_nonneg ((p^k:ℕ):ℝ) ((cast_le.real 1 (p^k)).mpr (by omega))
+  unfold pl.radius
+  rw [mul_pow.real,mul_pow.real _ (sqrt (7*log ((p^k:ℕ):ℝ))),sq_sqrt (7*log ((p^k:ℕ):ℝ)) (by linarith),cast_pow.real,log_pow _ k ((cast_pos.real p).mpr (by omega))]
+  ring

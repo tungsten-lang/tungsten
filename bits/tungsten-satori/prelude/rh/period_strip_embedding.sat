@@ -1,0 +1,63 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Embed the actual strip into period coordinates. At scale c the
+-- unscaled strip has weights u*w j u. The information comparison
+-- uses c*(u*w j u). Both fit the same stairs when c >= 1.
+import rh.period_constant_addition
+
+-> pw.embed (τ : ℕ) (s : ℝ) (w : ℕ → ℝ → ℝ) (j : ℕ) : ℕ → ℝ → ℝ :=
+  pw.atom τ s (w j)
+
++ pw.embed.ok (τ r : ℕ) (s : ℝ) (w : ℕ → ℝ → ℝ) (ns : 0≤s) (h : stair.allowed r w) :
+    pw.ok r (pw.embed τ s w)
+  refine ⟨?_,?_,?_⟩
+  · intro j;exact pw.single τ s (w j) ns (h.1 j) (by intro u;exact (h.2 j u).1)
+  · intro j k u;unfold pw.embed pw.atom
+    by_cases e : k=τ ∧ 1<u ∧ u≤10
+    · rw [if_pos e,if_pos e]
+      apply mul_le_mul_of_nonneg_left.real _ _ _ _ ns
+      exact mul_le_mul_of_nonneg_left.real _ _ u (h.2 j u).2.2 (by linarith [e.2.1])
+    simp only [if_neg e];linarith
+  intro j hj k u;unfold pw.embed pw.atom
+  by_cases e : k=τ ∧ 1<u ∧ u≤10
+  · rw [if_pos e,stair.allowed.zero r w h j hj u];ring
+  rw [if_neg e]
+
++ pw.embed.under (τ r : ℕ) (s c : ℝ) (w : ℕ → ℝ → ℝ) (ns : 0≤s) (l : s≤c)
+    (h : stair.allowed r w) : pw.under r c (pw.embed τ s w)
+  refine ⟨pw.embed.ok τ r s w ns h,?_⟩
+  intro j k u hu
+  have pos : 0≤u := by linarith
+  have nn := (stair.row.bound r j).1
+  have a := mul_le_mul_of_nonneg_right.real s c u l pos
+  unfold pw.embed pw.atom
+  by_cases e : k=τ ∧ 1<u ∧ u≤10
+  · rw [if_pos e]
+    have v := mul_le_mul_of_nonneg_right.real (w j u) _ _ (h.2 j u).2.1 (mul_nonneg.real s u ns pos)
+    linarith [mul_le_mul_of_nonneg_left.real _ _ _ a nn]
+  rw [if_neg e];exact mul_nonneg.real _ _ nn (mul_nonneg.real c u (by linarith) pos)
+
++ pw.embed.le (τ r : ℕ) (s R : ℝ) (w : ℕ → ℝ → ℝ) (nr : 0≤R) (h : stair.allowed r w)
+    (cap : ∀ j<r, ∀ u : ℝ, 1<u → u≤10 → s*(u*w j u)≤R) :
+    ∀ j k u, pw.embed τ s w j k u≤pw.flat r R j k u
+  intro j k u;unfold pw.embed pw.atom pw.flat pw.add pw.blank
+  by_cases l : j<r
+  · rw [if_pos l]
+    by_cases e : k=τ ∧ 1<u ∧ u≤10
+    · rw [if_pos e];linarith [cap j l u e.2.1 e.2.2]
+    rw [if_neg e];linarith
+  rw [if_neg l,stair.allowed.zero r w h j (by omega) u]
+  by_cases e : k=τ ∧ 1<u ∧ u≤10
+  · rw [if_pos e];linarith
+  rw [if_neg e];linarith
+
++ pw.embed.raise (τ n : ℕ) (w : ℕ → ℝ → ℝ) (d : ℝ → ℝ) :
+    pw.add (n+1) (pw.embed τ 1 w) (pw.atom τ 1 d)=pw.embed τ 1 (stair.raise n w d)
+  funext j;funext k;funext u;unfold pw.add pw.embed pw.atom stair.raise
+  by_cases l : j<n+1
+  · have v : j≤n := by omega
+    rw [if_pos l,if_pos v]
+    by_cases e : k=τ ∧ 1<u ∧ u≤10
+    · simp only [if_pos e];ring
+    simp only [if_neg e];ring
+  have v : ¬ j≤n := by omega
+  rw [if_neg l,if_neg v,add_zero.real]

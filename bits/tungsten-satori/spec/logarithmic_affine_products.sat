@@ -1,4 +1,4 @@
-import modular.logarithmic_affine_products
+import rh.logarithmic_affine_products
 
 #axioms lm.cut
 #axioms lm.product

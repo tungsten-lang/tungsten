@@ -1,0 +1,24 @@
+-- Reading a shared vector in a second frame gives the column
+-- equation in the top part of the triangular system.
+import frames.graded_shared_vector
+
+-> cuwa.flag_reading (b : ℕ) (s : ℂ → ℂ) (v : ℕ → ℂ) (i : ℕ) : ℂ :=
+  s (v (b+i))
+
++ cuwa.tail_vector.read (n b p d j : ℕ) (room : b+p≤n) (le : d≤p) (hj : j<p)
+    (s : ℂ → ℂ) (aut : cfield_aut s) (T : ℕ → ℕ → ℂ) (v : ℕ → ℂ) (supp : cuwa.flag_span n b d v)
+    (i : ℕ) :
+    complex.add (cmat.apply p T (cuwa.flag_reading b s (cuwa.tail_vector b j v)) i)
+      (cmat.apply d T (cuwa.flag_reading b s v) i)=T i j
+  have id : ∀ t<p, cuwa.flag_reading b s (cuwa.tail_vector b j v) t=
+      complex.sub (cmat.col cmat.id j t) (cuwa.flag_reading b s v t)
+    intro t ht; unfold cuwa.flag_reading cuwa.tail_vector cmat.col cmat.id; rw [cfield_aut.sub s aut]
+    by_cases e : t=j
+    · rw [if_pos (by omega),if_pos e,aut.1]
+    rw [if_neg (by omega),if_neg e,cfield_aut.zero s aut]
+  have cut : cmat.apply p T (cuwa.flag_reading b s v) i=cmat.apply d T (cuwa.flag_reading b s v) i
+    unfold cmat.apply; apply csum.shorter d p _ le; intro t ht lo
+    have z := supp (b+t) (by omega) (by intro h; have u := h.2; omega)
+    unfold cuwa.flag_reading; rw [z,cfield_aut.zero s aut,complex.mul_zero]
+  rw [cmat.apply.agree p T _ _ id i,cmat.apply_sub,cmat.apply_id_col p T j i hj,cut]
+  unfold cmat.col; ring

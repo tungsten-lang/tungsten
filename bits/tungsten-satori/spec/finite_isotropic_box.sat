@@ -1,4 +1,4 @@
-import modular.finite_isotropic_box
+import cm.finite_isotropic_box
 
 #axioms finlim.box_classes
 #axioms finlim.packet_exists

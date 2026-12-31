@@ -1,4 +1,4 @@
-import modular.taylor_fibre_labels
+import rh.taylor_fibre_labels
 
 #axioms zz.original
 #axioms zz.labels

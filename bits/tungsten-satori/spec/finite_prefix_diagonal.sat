@@ -1,4 +1,4 @@
-import modular.finite_prefix_diagonal
+import frames.finite_prefix_diagonal
 
 #axioms cmat.prefix_diag.det
 #axioms cmat.prefix_diag.mul

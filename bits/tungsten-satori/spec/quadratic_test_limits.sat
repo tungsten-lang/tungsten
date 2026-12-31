@@ -1,4 +1,4 @@
-import modular.quadratic_test_limits
+import frames.quadratic_test_limits
 
 #axioms cdot.energy_limit
 #axioms cdot.energy_bound

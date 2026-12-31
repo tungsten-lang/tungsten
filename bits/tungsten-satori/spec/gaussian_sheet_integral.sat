@@ -1,4 +1,4 @@
-import modular.gaussian_sheet_integral
+import rh.gaussian_sheet_integral
 
 #axioms lm.one
 #axioms lm.inverse

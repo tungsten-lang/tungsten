@@ -1,4 +1,4 @@
-import modular.tagged_coset_sums
+import frames.tagged_coset_sums
 
 #axioms cfam_list.tags
 #axioms cfam_list.tagged_cosets

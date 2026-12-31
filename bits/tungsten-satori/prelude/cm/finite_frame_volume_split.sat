@@ -1,0 +1,24 @@
+-- Split an arbitrary preimage lattice by an initial segment of
+-- its parameters. The upper triangular basis can be chosen anew.
+import cm.finite_frame_upper_blocks
+
++ fher.lattice_volume.split (d N n m p k : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (size : m=p+k) (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.frame (cm_field d N) n m A)
+    (t : ℝ) (lat : fher.lattice_volume (cm_field d N) n m A t) :
+    let E := cm_field d N in
+    ∃ B x y, fher.lattice_basis E n m A B ∧ fher.upper m B ∧
+      frame_ring.matrix E n p (frame_ring.prod p A B) ∧
+      fher.frame E p p B ∧ fher.frame E k k (fher.corner p B) ∧
+      clmn.frame_index E p B x ∧ clmn.frame_index E k (fher.corner p B) y ∧ t=x*y
+  rw [size] at a lat ⊢
+  obtain ⟨B,b,up,_,prim⟩ := fher.reduce _ F n (p+k) A a
+  obtain ⟨left,right⟩ := fher.upper.blocks _ p k B b up
+  obtain ⟨x,hx⟩ := clmn.frame_index.of_frame _ _ p ok _ left
+  obtain ⟨y,hy⟩ := clmn.frame_index.of_frame _ _ k ok _ right
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have prod := clmn.frame_index.upper_blocks _ _ p k nf B b up x y hx hy
+  have eq := fher.lattice_volume.unique d N n (p+k) ok F A t (x*y) lat ⟨B,⟨b,prim⟩,prod⟩
+  refine ⟨B,x,y,⟨b,prim⟩,up,?_,left,right,hx,hy,eq⟩
+  apply frame_ring.matrix.match_rect _ n p (frame_ring.prod (p+k) A B)
+  · intro i hi j hj; exact prim.mat i hi j (by omega)
+  intro w fw i hi j hj; exact fher.upper.initial_prod n p k A B up w i j hi hj

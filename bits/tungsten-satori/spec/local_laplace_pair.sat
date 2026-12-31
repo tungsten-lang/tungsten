@@ -1,4 +1,4 @@
-import modular.local_laplace_pair
+import cm.local_laplace_pair
 
 #axioms LaplacePair.envelope.norm
 #axioms LaplacePair.build.factors

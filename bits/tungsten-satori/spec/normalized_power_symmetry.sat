@@ -1,4 +1,4 @@
-import modular.normalized_power_symmetry
+import frames.normalized_power_symmetry
 
 #axioms amp.normal_length.square
 #axioms amp.normal_power.live

@@ -1,4 +1,4 @@
-import modular.physical_digit_profiles
+import rh.physical_digit_profiles
 
 #axioms fa.dilate
 #axioms fa.steps

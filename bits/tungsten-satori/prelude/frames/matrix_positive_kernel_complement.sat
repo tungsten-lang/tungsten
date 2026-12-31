@@ -1,0 +1,35 @@
+-- Complete a kernel basis by its orthogonal complement. Restricting
+-- the original equations to this complement gives an invertible matrix.
+import frames.matrix_positive_kernel_extension
+
++ cmat.from_rows.replace_test (n p m : ℕ) (size : p+m=n) (R A V T Y : ℕ → ℕ → ℂ)
+    (rv : cmat.det p (cmat.mul n R V)≠complex.zero) (av : cmat.det m (cmat.mul n A T)≠complex.zero)
+    (zero : ∀ i<m, ∀ j<p, cmat.mul n A V i j=complex.zero)
+    (reg : cmat.det n (cmat.from_cols p V Y)≠complex.zero) :
+    cmat.det m (cmat.mul n A Y)≠complex.zero
+  have d := cmat.from_rows.det_test n p m R A V T rv av zero
+  have e := cmat.from_rows.test_product n p m R A V Y zero
+  rw [size,cmat.det_mul] at d e
+  have live : cmat.det n (cmat.from_rows p R A)≠complex.zero
+    intro bad; apply d; rw [bad,complex.zero_mul]
+  have nz := complex.mul_ne_zero _ _ live reg
+  intro bad; apply nz; rw [e,bad,complex.mul_zero]
+
++ cmat.kernel_complement (E : ℂ → Prop) (f : csubfield E) (star : ∀ z, E z → E (complex.conj z))
+    (n p m : ℕ) (size : p+m=n) (G A V T : ℕ → ℕ → ℂ) (pd : cmat.is_pd n G)
+    (g : ∀ i<n, ∀ j<n, E (G i j)) (full : cmat.det m (cmat.mul n A T)≠complex.zero)
+    (v : ∀ i<n, ∀ j<p, E (V i j)) (inj : cmat.inj_cols n p V)
+    (z : ∀ i<m, ∀ j<p, cmat.mul n A V i j=complex.zero) :
+    ∃ Y, cmat.coordinate_frame E n m Y ∧ cmat.gl_over E n (cmat.from_cols p V Y) ∧
+      (∀ i<p, ∀ j<m, cmat.cross_gram n G V Y i j=complex.zero) ∧ cmat.det m (cmat.mul n A Y)≠complex.zero
+  have r := cmat.frame_dual.mem E f star n p G V g v
+  have reg : cmat.det p (cmat.mul n (cmat.frame_dual n G V) V)≠complex.zero := cmat.inj_cols.regular n p G V pd inj
+  obtain ⟨l,Y,dim,y,ker,_⟩ := cmat.coordinate_frame.exact_kernel E f n p (cmat.frame_dual n G V) V r reg
+  have eq : l=m := by omega
+  rw [eq] at y ker
+  have orth : ∀ i<p, ∀ j<m, cmat.cross_gram n G V Y i j=complex.zero := ker
+  have ind := cmat.inj_cols.adjoin n p m G V Y pd inj (cmat.coordinate_frame.inj E n m Y y) orth
+  have entries := cmat.from_cols.mem E n p m V Y v y.1
+  rw [size] at ind entries
+  have det := cmat.inj_cols.det n _ ind
+  exact ⟨Y,y,⟨entries,det⟩,orth,cmat.from_rows.replace_test n p m size _ A V T Y reg full z det⟩

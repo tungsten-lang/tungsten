@@ -1,4 +1,4 @@
-import modular.normalized_packing
+import cm.normalized_packing
 
 #axioms packing.scaled.positive
 #axioms packing.scaled.mass

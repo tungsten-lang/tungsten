@@ -1,4 +1,4 @@
-import modular.graded_isotropic_saturation
+import cm.graded_isotropic_saturation
 
 #axioms cuwa.pair_coordinates.integral
 #axioms cuwa.pair_saturation.exists

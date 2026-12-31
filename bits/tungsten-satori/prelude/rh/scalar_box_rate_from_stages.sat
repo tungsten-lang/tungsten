@@ -1,0 +1,20 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- SmallIntegers.lean, eventually_hasFullNorm_boxRep. Derive
+-- the rate uniformly in the box law without a limiting rate.
+import rh.scalar_stage_limit
+
++ vx.rate (H : ResidueCone θ) (L : IntegerLimit θ) (p : ℕ)
+    (W : ℕ → (ℕ → ℝ → ℝ) → ι → ScalarStage α β γ δ ε)
+    (hp : 0<p) (h : tx.space H) (g : vx.model H L p W) : ux.rate H L p
+  intro r b profile
+  obtain ⟨d,a⟩ := g r b profile
+  obtain ⟨c,f⟩ := vx.small_integers (W r b) r d r
+  have n : 0≤ux.size (p^r) := sqrt_nonneg _
+  have e := ux.size_sq _ (pow_pos.nat p r hp)
+  refine ⟨(c:ℝ)+4*ux.size (p^r),4+4*r,?_⟩
+  intro q l pq m wide X flat
+  have big : c<q := (cast_lt.real c q).mp (by linarith)
+  have pm : 0<m := by have v := pow_pos.nat q (4+4*r) pq;omega
+  apply vx.pass H L p r b (W r b) d a h m pm X flat
+  intro k s ops mass
+  exact vx.boxes (W r b k) r d q c m s ops _ n (by rw [mass,e]) pq wide (f k s (by omega) q big)

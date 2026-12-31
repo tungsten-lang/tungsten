@@ -1,4 +1,4 @@
-import modular.graded_congruence_error
+import frames.graded_congruence_error
 
 #axioms cuwa.row_remainder.value
 #axioms cuwa.row_test.value

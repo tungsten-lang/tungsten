@@ -1,4 +1,4 @@
-import modular.gaussian_shear_sample
+import rh.gaussian_shear_sample
 
 #axioms gr.lift
 #axioms gr.shift_eq

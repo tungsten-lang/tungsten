@@ -1,4 +1,4 @@
-import modular.rescaled_window_rules
+import frames.rescaled_window_rules
 
 #axioms packing.rescaled.positive
 #axioms packing.rescaled.witness

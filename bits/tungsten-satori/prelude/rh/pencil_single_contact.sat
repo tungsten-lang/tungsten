@@ -1,0 +1,25 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The variational inequality needs zero contact only at g.
+-- At the perturbed gradient its upper bound comes from the norm.
+import rh.pencil_finite_contact
+
+-> nz.reading (P : UnitPencil α δ) (g : δ) (i : ℕ) (v : α) : Prop :=
+  P.U.len v=P.B.len g ∧ (P.B.len g)^2≤3*P.X.contact i (yx.third P v) g
+
++ nz.contact (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m)
+    (i : ℕ) (g : δ) (T : OrbitTriple α) (q : yx.triple P T g) (v : α)
+    (r : yx.growth P T g i v) (z : α) (n : P.U.len z=0) (empty : P.X.contact i z g=0) :
+    nz.reading P g i v
+  obtain ⟨e,w,b,p⟩ := r
+  have d := h.2.2.2.1 i (yx.third P v) z w g
+  have t := h.2.2.2.2.1 i z w
+  rw [empty,az.radius P.U h.1 z _ n] at d
+  rw [n] at t
+  have l := h.2.1.1.1.2.2.1 w g
+  rw [h.2.1.1.1.1 w g] at l
+  have a : (P.B.len w)^2≤(P.B.len g)^2+2*P.X.contact i (yx.third P v) g+(P.U.len (yx.third P v))^2
+    linarith [b.2.1,q.2.1.2.2 w b.1,sq_nonneg.real (P.B.dist w g-P.U.len (yx.third P v))]
+  rw [tx.len _ h.1 _ _ (by linarith),e] at p
+  refine ⟨e,?_⟩
+  unfold yx.third at a;rw [tx.len _ h.1 _ _ (by linarith),e] at a
+  unfold yx.third;nlinarith [h.2.1.2.1 g]

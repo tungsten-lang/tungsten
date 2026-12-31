@@ -1,3 +1,3 @@
-import modular.free_cell_selection
+import frames.free_cell_selection
 
 #axioms amp.select.free

@@ -1,4 +1,4 @@
-import modular.graded_full_discriminant_sum
+import cm.graded_full_discriminant_sum
 
 #axioms cuwa.distinct_heads.full
 #axioms cuwa.full_head.cost

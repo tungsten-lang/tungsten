@@ -1,4 +1,4 @@
-import modular.laplace_gap_scale
+import frames.laplace_gap_scale
 
 #axioms LaplacePair.time.cubic
 #axioms LaplacePair.time.rank_bound

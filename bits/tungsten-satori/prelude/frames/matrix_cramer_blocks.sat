@@ -1,0 +1,24 @@
+-- Solve an upper triangular pair of systems in a single step.
+import frames.matrix_cramer_bound
+import cm.matrix_split_determinant
+import cm.cm_hermitian_split
+
+-> cmat.stack_vec (p : ℕ) (w x : ℕ → ℂ) (i : ℕ) : ℂ :=
+  if i<p then w i else x (i-p)
+
++ cmat.block_apply (p d : ℕ) (L T C Z : ℕ → ℕ → ℂ) (w x : ℕ → ℂ) (i : ℕ) :
+    cmat.apply (p+d) (chsp.blk p L T C Z) (cmat.stack_vec p w x) i=
+      if i<p then complex.add (cmat.apply p L w i) (cmat.apply d T x i)
+      else complex.add (cmat.apply p C w (i-p)) (cmat.apply d Z x (i-p))
+  unfold cmat.apply; rw [csum.split_add]
+  by_cases h : i<p
+  · rw [if_pos h]; congr
+    · apply csum.congr; intro t ht; unfold chsp.blk cmat.stack_vec; rw [if_pos h,if_pos ht,if_pos ht]
+    apply csum.congr; intro t ht
+    have e : p+t-p=t := by omega
+    unfold chsp.blk cmat.stack_vec; rw [if_pos h,if_neg (by omega),if_neg (by omega),e]
+  rw [if_neg h]; congr
+  · apply csum.congr; intro t ht; unfold chsp.blk cmat.stack_vec; rw [if_neg h,if_pos ht,if_pos ht]
+  apply csum.congr; intro t ht
+  have e : p+t-p=t := by omega
+  unfold chsp.blk cmat.stack_vec; rw [if_neg h,if_neg (by omega),if_neg (by omega),e]

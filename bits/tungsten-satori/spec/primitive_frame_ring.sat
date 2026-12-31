@@ -1,4 +1,4 @@
-import modular.primitive_frame_ring
+import cm.primitive_frame_ring
 
 #axioms frame_ring.at_conj
 #axioms frame_ring.cm

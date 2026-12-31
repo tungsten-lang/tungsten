@@ -1,4 +1,4 @@
-import modular.dual_flag_comparison
+import frames.dual_flag_comparison
 
 #axioms cuwa.frame_functionals.mix
 #axioms cuwa.hua_dominates.dual

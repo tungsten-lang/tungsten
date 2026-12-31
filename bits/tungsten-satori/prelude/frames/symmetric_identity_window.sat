@@ -1,0 +1,27 @@
+-- A two-sided identity neighborhood inside an ordinary matrix window.
+import frames.window_radius_change
+import cm.unitary_commutator_estimate
+import cm.fock_unit_period
+import frames.rational_sample_radius
+
+-> fgl.arch.ball (N n : ℕ) (δ : ℝ) (X : ℕ → ℕ → ℕ → ℂ) : Prop :=
+  ∀ i<euler_totient N, cmat.det n (X i)≠complex.zero ∧
+    cmat.radius n (dsnear.mat_sub (X i) cmat.id)≤δ ∧
+    cmat.radius n (dsnear.mat_sub (cmat.inv n (X i)) cmat.id)≤δ
+
++ fgl.arch.ball.origin (N n : ℕ) (δ : ℝ) (p : 0<δ) (X : ℕ → ℕ → ℕ → ℂ)
+    (id : ∀ i<euler_totient N, cmat.eq_on n (X i) cmat.id) : fgl.arch.ball N n δ X
+  intro i hi; have e := id i hi
+  have reg : cmat.det n (X i)≠complex.zero
+    unfold cmat.eq_on at e; rw [cmat.det_congr n _ _ e,cmat.det_id]; exact complex.one_ne_zero
+  have b := cmat.inv_identity_on n _ e
+  rw [cmat.radius.sub_zero n _ _ e,cmat.radius.sub_zero n _ _ b]
+  exact ⟨reg,le_of_lt.real _ _ p,le_of_lt.real _ _ p⟩
+
++ fgl.arch.ball.inside (N n : ℕ) (δ B : ℝ) (b : sqrt (n : ℝ)+δ≤B)
+    (X : ℕ → ℕ → ℕ → ℂ) (h : fgl.arch.ball N n δ X) : fgl.bounded_sample N n B X
+  intro i hi; obtain ⟨reg,c,d⟩ := h i hi
+  have x := cmat.radius.increase n cmat.id (X i)
+  have y := cmat.radius.increase n cmat.id (cmat.inv n (X i))
+  rw [cmat.radius.id] at x y
+  exact ⟨reg,by linarith,by linarith⟩

@@ -1,0 +1,40 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The per-prime test at p is averaged over the places above p.
+-- Its Lipschitz bound is uniform in p. Only the sum moves the height.
+import rh.weighted_height_gain
+import rh.local_prime_correlations
+
+-> ladder.norm (t z d g : ℝ) : ℝ := t*z*(sqrt d*sqrt (g*z))
+
+-> ladder.tests (X : HeightSpace α) (Q t : ℕ) (z d g : ℝ) (f : ℕ → ℝ) (a b o : α) : Prop :=
+  ∃ v : ℕ → α → ℝ,
+    height.pencil X ((t:ℝ)^2*ladder.norm (t:ℝ) z d g) (height.total (t+1) (ladder.weight Q) v) ∧
+    ∀ i<t+1, 0<ladder.weight Q i →
+      height.lip X (ladder.norm (t:ℝ) z d g) (v i) ∧
+      g*f i≤v i a+v i b+v i o-v i (X.join (X.join a b) o)
+
++ ladder.scale_norm (t z d g r : ℝ) (pz : 0<z) (pg : 0<g) :
+    2*(t^2*ladder.norm t z d g)*(sqrt (g*z)*r)=g*(2*sqrt d*(t^3*z^2*r))
+  have e := (sqrt_spec (g*z) (by nlinarith)).2
+  have v : 2*(t^2*ladder.norm t z d g)*(sqrt (g*z)*r)=
+      2*t^3*z*sqrt d*r*(sqrt (g*z)*sqrt (g*z)) := by unfold ladder.norm;ring
+  rw [v,e];ring
+
++ ladder.prime_index (X : HeightSpace α) (valid : X.valid) (sym : ∀ x y, X.dist x y=X.dist y x)
+    (Q t : ℕ) (z d g : ℝ) (f : ℕ → ℝ) (a b o : α) (r s A B : ℝ)
+    (pt : 1≤(t:ℝ)) (pz : 0<z) (pg : 0<g)
+    (ha : height.near X a (sqrt (g*z)*r) (g*A)) (hb : height.near X b (sqrt (g*z)*s) (g*B))
+    (free : height.near X o 0 0) (test : ladder.tests X Q t z d g f a b o) :
+    (∑ i<t+1, ladder.weight Q i*f i)≤A+2*sqrt d*((t:ℝ)^3*z^2*r)+(B+2*sqrt d*((t:ℝ)^3*z^2*s))
+  obtain ⟨v,pen,h⟩ := test
+  have nn : ∀ i<t+1, 0≤ladder.weight Q i := by intro i hi;exact (ladder.weight.bounds Q t i pt hi).1
+  have pr : 0≤ladder.norm (t:ℝ) z d g
+    unfold ladder.norm
+    exact mul_nonneg.real ((t:ℝ)*z) _ (by nlinarith) (mul_nonneg.real _ _ (sqrt_nonneg d) (sqrt_nonneg (g*z)))
+  have l := mul_nonneg.real _ _ (sq_nonneg.real (t:ℝ)) pr
+  have size : (∑ i<t+1, ladder.weight Q i)*ladder.norm (t:ℝ) z d g≤(t:ℝ)^2*ladder.norm (t:ℝ) z d g
+    linarith [mul_le_mul_of_nonneg_left.real _ _ _ (ladder.weight.total Q t pt) pr]
+  have e := height.sum_gain X valid sym (t+1) (ladder.weight Q) f v _ _ g nn l size (by intro i hi w;exact (h i hi w).1) pen a b o _ _ _ _ ha hb free (by intro i hi w;exact (h i hi w).2)
+  by_contra bad
+  have c : 0<(∑ i<t+1, ladder.weight Q i*f i)-(A+2*sqrt d*((t:ℝ)^3*z^2*r)+(B+2*sqrt d*((t:ℝ)^3*z^2*s))) := by linarith
+  linarith [mul_pos.real _ _ pg c,ladder.scale_norm (t:ℝ) z d g r pz pg,ladder.scale_norm (t:ℝ) z d g s pz pg]

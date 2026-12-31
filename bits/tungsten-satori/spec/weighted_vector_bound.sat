@@ -1,3 +1,3 @@
-import modular.weighted_vector_bound
+import frames.weighted_vector_bound
 
 #axioms l2.energy.weighted_bound

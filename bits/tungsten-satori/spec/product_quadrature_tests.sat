@@ -1,4 +1,4 @@
-import modular.product_quadrature_tests
+import frames.product_quadrature_tests
 
 #axioms amp.quad.real
 #axioms amp.product_test.real

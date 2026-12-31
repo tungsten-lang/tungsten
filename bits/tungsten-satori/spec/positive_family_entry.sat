@@ -1,4 +1,4 @@
-import modular.positive_family_entry
+import frames.positive_family_entry
 
 #axioms cfam_sum.re_bound
 #axioms cfam_sum.re_nonneg

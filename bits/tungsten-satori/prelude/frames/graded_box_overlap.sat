@@ -1,0 +1,31 @@
+-- The full product radius absorbs a loss linear in m in
+-- each frame. In particular it covers the change of basis.
+import frames.graded_overlap_gram
+
+-> cuwa.column_radius (B : ℝ) (m : ℕ) : ℝ := B^(2*m^2+100*m)
+
++ cuwa.column_radius.square (B : ℝ) (m : ℕ) (big : 1≤B) (large : 200≤m) :
+    (cuwa.column_radius B m)^2≤cuwa.product_radius B m
+  have w := mul_le_mul_left.nat m _ _ large
+  have e : (2*m^2+100*m)*2≤5*m^2 := by nlinarith
+  unfold cuwa.column_radius cuwa.product_radius
+  rw [←pow_mul.real]; exact pow_le_pow_right.real _ _ _ big e
+
+-> cuwa.frame_overlap (n b p : ℕ) (H A : ℕ → ℕ → ℂ) (R : ℝ) : Prop :=
+  ∃ X, cuwa.in_frame_box n b p H R X ∧ cuwa.boxed_columns n b p R (cmat.mul n X A)
+
++ cuwa.frame_overlap.bounds (n b p m : ℕ) (room : b+p≤n) (B : ℝ) (big : 1≤B) (large : 200≤m)
+    (H A : ℕ → ℕ → ℂ) (s : ℂ → ℂ) (aut : cfield_aut s)
+    (same : cmat.eq_on n (cmat.map s H) H)
+    (h : cuwa.frame_overlap n b p H (cmat.map s A) (cuwa.column_radius B m)) :
+    (∀ i<p, ∀ j<p, complex.abs (s (cuwa.frame_product n b H A i j))≤cuwa.product_radius B m) ∧
+    cuwa.bounded_readings n b p (cuwa.product_radius B m) s A
+  obtain ⟨X,box,other⟩ := h
+  have le := cuwa.column_radius.square B m big large
+  constructor
+  · intro i hi j hj
+    have z := cuwa.in_frame_box.product n b p room H (cuwa.column_radius B m) X (cmat.map s A) box other i hi j hj
+    unfold cuwa.frame_product at z ⊢
+    rw [cfield_aut.mul_entry s aut,cmat.mul_congr_left n _ H _ (b+i) (b+j) (same (b+i) (by omega))]
+    exact le_trans.real _ _ _ z le
+  exact cuwa.in_frame_box.readings n b p room H (cuwa.column_radius B m) s aut X A box other _ le

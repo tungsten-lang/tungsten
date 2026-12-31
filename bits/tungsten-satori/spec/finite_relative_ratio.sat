@@ -1,4 +1,4 @@
-import modular.finite_relative_ratio
+import frames.finite_relative_ratio
 
 #axioms cprod_c.power_balance
 #axioms complex.ratio_of_cross

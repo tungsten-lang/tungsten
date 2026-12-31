@@ -1,4 +1,4 @@
-import modular.arch_right_displacements
+import frames.arch_right_displacements
 
 #axioms fgl.arch.step.map
 #axioms fgl.arch.nearby.map

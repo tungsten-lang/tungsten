@@ -1,0 +1,36 @@
+-- The pairing of infinite places does not change any of
+-- the column norm conditions.
+import frames.matrix_column_ball
+
++ cmat.column_ball.congr (n : ℕ) (A B : ℕ → ℕ → ℂ) (i : ℕ) (R : ℝ)
+    (a : cmat.column_ball n A i R) (e : ∀ t<n, A t i=B t i) :
+    cmat.column_ball n B i R
+  have col : ∀ t<n, cmat.col A i t=cmat.col B i t := by intro t ht; exact e t ht
+  unfold cmat.column_ball at a ⊢
+  rw [cdot.congr_left n _ _ _ col,cdot.congr_right n _ _ _ col] at a; exact a
+
++ cmat.column_ball.conjugate (n : ℕ) (A : ℕ → ℕ → ℂ) (i : ℕ) (R : ℝ)
+    (a : cmat.column_ball n A i R) :
+    cmat.column_ball n (cmat.map complex.conj A) i R
+  unfold cmat.column_ball at a ⊢
+  rw [cdot.self_re] at a ⊢
+  unfold cmat.col cmat.map
+  simp only [complex.norm_sq_conj]; exact a
+
++ cmat.conjugate.adj (A : ℕ → ℕ → ℂ) :
+    cmat.map complex.conj (cmat.adj A)=cmat.adj (cmat.map complex.conj A)
+  funext i; funext j; unfold cmat.adj cmat.map; trivial
+
++ cmat.conjugate.id : cmat.map complex.conj cmat.id=cmat.id
+  funext i; funext j; unfold cmat.map cmat.id
+  by_cases e : i=j
+  · rw [if_pos e,complex.conj_one]
+  rw [if_neg e]; ring
+
++ cmat.conjugate.unitary (n : ℕ) (J : ℕ → ℕ → ℂ) (u : cmat.is_unitary n cmat.id J)
+    (aut : cfield_aut complex.conj) :
+    cmat.is_unitary n cmat.id (cmat.map complex.conj J)
+  intro i hi j hj
+  have h : cmat.map complex.conj (cmat.mul n (cmat.mul n (cmat.adj J) cmat.id) J) i j=cmat.map complex.conj cmat.id i j
+    unfold cmat.map; rw [u i hi j hj]
+  rw [cmat.map_mul _ aut,cmat.map_mul _ aut,cmat.conjugate.adj,cmat.conjugate.id] at h; exact h

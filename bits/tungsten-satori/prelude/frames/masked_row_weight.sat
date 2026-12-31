@@ -1,0 +1,23 @@
+-- Multiplication by the squared source amplitude discards all
+-- points at which the source comparison need not hold.
+import frames.directed_schur_majorant
+
++ amp.masked_row.weight (pull : α → β → β) (X Y : β → ℝ) (K L : α → β → ℝ)
+    (n : ℕ) (p : ℕ → α) (x : β)
+    (bound : ∀ t<n, X x≠0 → Y (pull (p t) x)≠0 → 0≤K (p t) x ∧ K (p t) x≤L (p t) x) :
+    0≤(X x)^2*amp.masked_row pull Y K n p x ∧
+    (X x)^2*amp.masked_row pull Y K n p x≤(X x)^2*amp.masked_row pull Y L n p x
+  by_cases a : X x=0
+  · rw [a]; constructor; nlinarith; nlinarith
+  unfold amp.masked_row
+  constructor
+  · apply mul_nonneg.real _ _ (by nlinarith)
+    apply sum_nonneg.real; intro t ht
+    by_cases b : Y (pull (p t) x)=0
+    · rw [if_pos b]; linarith
+    rw [if_neg b]; exact (bound t ht a b).1
+  apply mul_le_mul_of_nonneg_left.real _ _ _ _ (by nlinarith)
+  apply sum_le.real; intro t ht
+  by_cases b : Y (pull (p t) x)=0
+  · simp only [if_pos b]
+  simp only [if_neg b]; exact (bound t ht a b).2

@@ -1,4 +1,4 @@
-import modular.polar_inverse_factors
+import frames.polar_inverse_factors
 
 #axioms cmat.polar.cancel_left
 #axioms cmat.polar.cancel_right

@@ -1,5 +1,0 @@
-import modular.parabolic_extension_from_sections
-
-#axioms zx.extend
-#axioms zx.extension
-#axioms zx.recover

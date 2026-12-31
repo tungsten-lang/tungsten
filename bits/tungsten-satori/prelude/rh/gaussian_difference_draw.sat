@@ -1,0 +1,48 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Independent sample S and W = V - S. The latter is uniform
+-- conditional on either original coordinate.
+import rh.gaussian_shear_sample
+
+-> gr.copy (V : FiniteDraw (ℕ → GaussInt)) (l : ℕ) : FiniteDraw (ℕ → GaussInt) :=
+  gr.draw V.size l (fun i _ => V.run i)
+
+-> gr.fresh (n : ℕ) (E : FiniteDraw (ℕ → GaussInt)) : FiniteDraw (ℕ → GaussInt) :=
+  gr.draw n E.size (fun _ => E.run)
+
+-> gr.diff (V E : FiniteDraw (ℕ → GaussInt)) (i j k : ℕ) : GaussInt :=
+  gi.sub (V.run i k) (E.run j k)
+
++ gi.residue.difference (m z t y : GaussInt) :
+    gi.residue m z (gi.sub t y) ↔ gi.residue m (gi.sub t z) y
+  constructor
+  · intro h;obtain ⟨a,e⟩ := h;use gi.neg a;rw [e]
+    ext <;> (unfold gi.add gi.sub gi.mul gi.neg;simp;ring)
+  intro h;obtain ⟨a,e⟩ := h;use gi.neg a
+  have r : z=gi.sub t (gi.sub t z) := by ext <;> (unfold gi.sub;simp;ring)
+  rw [r,e];ext <;> (unfold gi.add gi.sub gi.mul gi.neg;simp;ring)
+
++ gi.mod_event.difference (m g : ℕ) (z t y : ℕ → GaussInt) :
+    gi.mod_event m g z (fun k => gi.sub (t k) (y k))=gi.mod_event m g (fun k => gi.sub (t k) (z k)) y
+  have e : (∀ k<g, gi.residue (gi.nat m) (z k) (gi.sub (t k) (y k))) ↔
+      ∀ k<g, gi.residue (gi.nat m) (gi.sub (t k) (z k)) (y k)
+    constructor
+    · intro h k l;exact (gi.residue.difference _ _ _ _).mp (h k l)
+    intro h k l;exact (gi.residue.difference _ _ _ _).mpr (h k l)
+  unfold gi.mod_event draw.event;rw [e]
+
++ gr.diff.rows (V E : FiniteDraw (ℕ → GaussInt)) (m g : ℕ) (n : 0<V.size) (h : gi.uniform E m g) :
+    gr.rows V.size E.size m g (gr.diff V E)
+  refine ⟨n,h.1,?_⟩;intro i hi
+  refine ⟨h.1,?_⟩;intro z
+  have e : (∑ j<E.size, gi.mod_event m g z (gr.diff V E i j))=
+      (∑ j<E.size, gi.mod_event m g (fun k => gi.sub (V.run i k) (z k)) (E.run j))
+    apply sum_below.congr;intro j hj;exact gi.mod_event.difference m g z (V.run i) (E.run j)
+  unfold FiniteDraw.total;simp;rw [e]
+  exact h.2 (fun k => gi.sub (V.run i k) (z k))
+
++ gr.diff.cols (V E : FiniteDraw (ℕ → GaussInt)) (m g : ℕ) (l : 0<E.size) (v : gi.uniform V m g) :
+    gr.cols V.size E.size m g (gr.diff V E)
+  refine ⟨l,v.1,?_⟩;intro j hj
+  have eq : (fun i => gr.diff V E i j)=(fun i k => gi.add (V.run i k) (gi.neg (E.run j k)))
+    funext i;funext k;ext <;> (unfold gr.diff gi.sub gi.add gi.neg;simp;ring)
+  rw [eq];exact gi.uniform.translate V m g v (fun k => gi.neg (E.run j k))

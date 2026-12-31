@@ -1,4 +1,4 @@
-import modular.haar_schur_products
+import frames.haar_schur_products
 
 #axioms uhaar.pair.move
 #axioms uhaar.gram.translate

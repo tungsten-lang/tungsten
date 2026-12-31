@@ -1,0 +1,54 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A sequence with error at most 1/(n+1) suffices to
+-- construct a limit in the complete lattice.
+import rh.section_rank_approximants
+import choice
+
+-> hz.cauchy (E : SectionFamily τ η) (s : ℕ → τ) : Prop :=
+  ∀ e : ℝ, 0<e → ∃ n, ∀ i j, n≤i → n≤j → hz.gap E (s i) (s j)≤e
+
+-> hz.limit (E : SectionFamily τ η) (s : ℕ → τ) (x : τ) : Prop :=
+  ∀ e : ℝ, 0<e → ∃ n, ∀ i, n≤i → hz.near E (s i) x e
+
+-> hz.complete (E : SectionFamily τ η) : Prop :=
+  ∀ s, hz.cauchy E s → ∃ y, hz.limit E s y
+
+-> hz.enough (E : SectionFamily τ η) (R : τ → ℕ → τ) : Prop :=
+  ∀ x e, 0<e → ∃ t, hz.stage E R x e t
+
+-> hz.approaches (E : SectionFamily τ η) (R : τ → ℕ → τ) (x y : τ) : Prop :=
+  ∀ e : ℝ, 0<e → ∃ t, hz.stage E R x e t ∧ hz.near E t y e
+
+-> hz.step (n : ℕ) : ℝ := 1/((n:ℝ)+1)
+
++ hz.positive (n : ℕ) : 0<hz.step n
+  unfold hz.step;exact div_pos.real _ _ (by linarith) (by linarith [cast_nonneg.real n])
+
++ hz.small (e : ℝ) (h : 0<e) : ∃ n : ℕ, ∀ i, n≤i → hz.step i≤e
+  obtain ⟨n,a⟩ := exists_nat_gt.real (1/e)
+  refine ⟨n,?_⟩;intro i l
+  have v := (div_le_iff.real 1 ((i:ℝ)+1) e h).mp (by linarith [(cast_le.real n i).mpr l])
+  unfold hz.step;exact (div_le_iff.real 1 e ((i:ℝ)+1) (by linarith [cast_nonneg.real i])).mpr (by linarith)
+
++ hz.relax (E : SectionFamily τ η) (R : τ → ℕ → τ) (x t : τ) (a b : ℝ)
+    (h : hz.stage E R x a t) (v : a≤b) : hz.stage E R x b t
+  obtain ⟨y,i,u,w,d⟩ := h
+  exact ⟨y,i,⟨by linarith [u.1],by linarith [u.2]⟩,by linarith,d⟩
+
++ hz.exists_limit (E : SectionFamily τ η) (m : hz.modular E) (c : hz.complete E)
+    (R : τ → ℕ → τ) (h : hz.family E R) (v : hz.enough E R) (x : τ) :
+    ∃ y, hz.approaches E R x y
+  set s := fun n => choice (hz.stage E R x (hz.step n)) with eq
+  have w : ∀ n, hz.stage E R x (hz.step n) (s n)
+    intro n;rw [eq];exact choice.spec _ (v x _ (hz.positive n))
+  have q : hz.cauchy E s
+    intro e p
+    obtain ⟨n,t⟩ := hz.small (e/3) (by linarith)
+    refine ⟨n,?_⟩;intro i j l r
+    have u := hz.compare E m R h x x _ _ _ _ (w i) (w j)
+    linarith [t i l,t j r,(hz.order E m x x).mp (m.1.1 x)]
+  obtain ⟨y,a⟩ := c s q
+  refine ⟨y,?_⟩;intro e p
+  obtain ⟨i,b⟩ := a e p
+  obtain ⟨j,d⟩ := hz.small e p
+  exact ⟨s (i+j),hz.relax E R _ _ _ _ (w (i+j)) (d (i+j) (by omega)),b (i+j) (by omega)⟩

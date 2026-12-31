@@ -1,4 +1,4 @@
-import modular.identity_reference_rules
+import frames.identity_reference_rules
 
 #axioms cmat.rball.refl
 #axioms cmat.rball.centered

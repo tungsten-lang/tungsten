@@ -1,0 +1,147 @@
+-- Unitary transport of a fractional theta jet keeps the exact preimage of its cutoff.
+import frames.fractional_matrix_jets
+import frames.fractional_grid_stabilizer
+import analysis.unordered_absolute
+
++ ctd.fractional_matrix_jet_transport (d N n r degree : ℕ) (ok : ctp.field_ok d N) (rp : 0<r)
+    (A : Mat n n) (unit : cmat.is_unitary n cmat.id A) (entries : ∀ i<n, ∀ j<n, cm_field d N (A i j))
+    (grid : Mat n r → Prop) (raw : Mat n r → ℂ)
+    (chart : crp.charted d N (n*r) (ctd.fractional_matrix_weight d N n r grid raw))
+    (P : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le (euler_totient N*(n*r)) degree P) :
+    let m := n*r in let X := euler_totient N*m in
+    let field := cmat.bounded_matrix (cm_field d N) n r in let move := cmat.change_matrix n r A cmat.id in
+    let Gamma := cmat.kronecker r A (cmat.transpose cmat.id) in
+    let moved := mvpoly.lin_subst X X (cmat.transpose (clus.arch_matrix d N m Gamma)) P in
+    let phi := fun Y => fock.poly_vector X degree cthj.std_signs P (ctd.real_image d N m (cmat.entry_vector n r Y)) in
+    let jet := csd.jet_series d N m complex.one (ctd.fractional_matrix_weight d N n r grid raw) in
+    cfam_sum (fun Y => field Y ∧ grid (move Y)) (fun Y => complex.mul (raw (move Y)) (phi Y)) (mv_jet X degree moved jet)
+  set m := n*r with hm; set X := euler_totient N*m with hX
+  set field := cmat.bounded_matrix (cm_field d N) n r with hfield
+  set move := cmat.change_matrix n r A cmat.id with hmove
+  set back := cmat.change_matrix n r (cmat.adj A) cmat.id with hback
+  set Gamma := cmat.kronecker r A (cmat.transpose cmat.id) with hGamma
+  set moved := mvpoly.lin_subst X X (cmat.transpose (clus.arch_matrix d N m Gamma)) P with hmoved
+  set x := cmat.entry_vector n r with hx
+  set phi := fun Y => fock.poly_vector X degree cthj.std_signs P (ctd.real_image d N m (x Y)) with hphi
+  set W := ctd.fractional_matrix_weight d N n r grid raw with hW
+  set jet := csd.jet_series d N m complex.one W with hjet
+  set masked := fun Y => if grid Y then raw Y else complex.zero with hmask
+  set value := mv_jet X degree moved jet with hvalue
+  set R := A with hR
+  have info := cmat.kronecker_row_model d N n r ok rp R unit entries
+  simp only [←hm,←hGamma] at info
+  have arch : ∀ Y, field Y → phi (back Y)=fock.poly_vector X degree cthj.std_signs moved (ctd.real_image d N m (x Y))
+    intro Y member
+    have coords := (cmat.rational_row_coordinates d N n r).1 Y (by rw [←hfield]; exact member)
+    rw [←hm,←hx] at coords
+    have idx := cmat.entry_vector_left_change n r rp (cmat.adj R) Y; simp only [←hx,←hm,←info.2.2,←hback] at idx
+    have adj := cwte.adj_field d N m ok Gamma info.2.1
+    have image := clus.real_image_vec d N m ok (cmat.adj Gamma) adj (x Y) coords.1
+    have compare := ctd.poly_vector_pull_adjoint d N m degree ok Gamma info.1 info.2.1 P (by rw [←hX]; exact deg) (ctd.real_image d N m (x Y))
+    rw [←hX,←hmoved] at compare
+    rw [hphi,idx,image,compare]
+  have read : ∀ Y, field Y → W (cm_adelic.diagonal d N (x Y))=masked Y
+    intro Y fy; have coords := (cmat.rational_row_coordinates d N n r).1 Y (by rw [←hfield]; exact fy)
+    rw [hW,ctd.fractional_matrix_weight.diagonal d N n r ok.N1_pos grid raw (x Y),hx,coords.2,hmask]
+  have period := ctd.matrix_polynomial_period d N n r degree W (by rw [←hm]; exact chart) moved
+  simp only [←hm,←hX,←hx,←hfield,←hjet,←hvalue] at period
+  have summed : cfam_sum field (fun Y => complex.mul (masked Y) (phi (back Y))) value
+    apply cfam_sum.congr field field (fun Y => complex.mul (W (cm_adelic.diagonal d N (x Y)))
+      (fock.poly_vector X degree cthj.std_signs moved (ctd.real_image d N m (x Y)))) _ value (by intro Y; rfl) ?_ period
+    intro Y fy; rw [read Y fy,arch Y fy]
+  have transport := cmat.left_change_sum d N n r ok R unit entries masked phi value
+  simp only [←hfield,←hback,←hmove] at transport
+  have full := transport summed
+  have zero : ∀ Y, field Y → ¬grid (move Y) → complex.mul (masked (move Y)) (phi Y)=complex.zero
+    intro Y fy out; rw [hmask,if_neg out,complex.zero_mul]
+  have kept := (cfam_sum.restrict_zero_terms field (fun Y => grid (move Y)) _ value zero).mp full
+  apply cfam_sum.congr _ _ _ _ value (by intro Y; rfl) ?_ kept
+  intro Y hy; rw [hmask,if_pos hy.2,hphi]
+
++ ctd.fractional_matrix_jet_compensated_transport (d N n r degree : ℕ) (ok : ctp.field_ok d N) (rp : 0<r)
+    (A : Mat n n) (unit : cmat.is_unitary n cmat.id A) (entries : ∀ i<n, ∀ j<n, cm_field d N (A i j))
+    (grid : Mat n r → Prop) (raw : Mat n r → ℂ) (chi : ℂ) (circle : hexist.unit chi)
+    (chart : crp.charted d N (n*r) (ctd.fractional_matrix_weight d N n r grid raw))
+    (P : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le (euler_totient N*(n*r)) degree P) :
+    let m := n*r in let X := euler_totient N*m in
+    let field := cmat.bounded_matrix (cm_field d N) n r in let move := cmat.change_matrix n r A cmat.id in
+    let pre := fun Y => field Y ∧ grid (move Y) in
+    let Gamma := cmat.kronecker r A (cmat.transpose cmat.id) in
+    let moved := mvpoly.lin_subst X X (cmat.transpose (clus.arch_matrix d N m Gamma)) P in
+    let term := fun Y => complex.mul (raw Y) (fock.poly_vector X degree cthj.std_signs P (ctd.real_image d N m (cmat.entry_vector n r Y))) in
+    let jet := csd.jet_series d N m complex.one (ctd.fractional_matrix_weight d N n r grid raw) in
+    (∀ Y, field Y → raw (move Y)=complex.mul chi (raw Y)) →
+    cfam_sum pre term (complex.mul (complex.conj chi) (mv_jet X degree moved jet))
+  intro eigen
+  set m := n*r with hm; set X := euler_totient N*m with hX
+  set field := cmat.bounded_matrix (cm_field d N) n r with hfield
+  set move := cmat.change_matrix n r A cmat.id with hmove
+  set pre := fun Y => field Y ∧ grid (move Y) with hpre
+  set Gamma := cmat.kronecker r A (cmat.transpose cmat.id) with hGamma
+  set moved := mvpoly.lin_subst X X (cmat.transpose (clus.arch_matrix d N m Gamma)) P with hmoved
+  set phi := fun Y => fock.poly_vector X degree cthj.std_signs P (ctd.real_image d N m (cmat.entry_vector n r Y)) with hphi
+  set term := fun Y => complex.mul (raw Y) (phi Y) with hterm
+  set jet := csd.jet_series d N m complex.one (ctd.fractional_matrix_weight d N n r grid raw) with hjet
+  set R := A with hR
+  have change := ctd.fractional_matrix_jet_transport d N n r degree ok rp R unit entries grid raw (by rw [←hm]; exact chart) P (by rw [←hm,←hX]; exact deg)
+  simp only [←hm,←hX,←hfield,←hmove,←hpre,←hGamma,←hmoved,←hphi,←hjet] at change
+  have scale := cfam_sum.const_mul pre _ (mv_jet X degree moved jet) (complex.conj chi) change
+  have circle' : complex.mul (complex.conj chi) chi=complex.one := by unfold hexist.unit at circle; rw [complex.mul_comm,circle]
+  have incoming : cfam_sum pre term (complex.mul (complex.conj chi) (mv_jet X degree moved jet))
+    apply cfam_sum.congr pre pre _ term _ (by intro Y; rfl) ?_ scale
+    intro Y mem; rw [hpre] at mem
+    rw [eigen Y mem.1,hterm,hphi]
+    set v := fock.poly_vector X degree cthj.std_signs P (ctd.real_image d N m (cmat.entry_vector n r Y))
+    calc complex.mul (complex.conj chi) (complex.mul (complex.mul chi (raw Y)) v) =
+        complex.mul (complex.mul (complex.conj chi) chi) (complex.mul (raw Y) v) := by ring
+      _ = complex.mul (raw Y) v := by rw [circle',complex.one_mul]
+  rw [hterm,hphi] at incoming; exact incoming
+
++ ctd.fractional_matrix_jet_boundary (d N n r degree : ℕ) (ok : ctp.field_ok d N) (rp : 0<r)
+    (A : Mat n n) (unit : cmat.is_unitary n cmat.id A) (entries : ∀ i<n, ∀ j<n, cm_field d N (A i j))
+    (grid : Mat n r → Prop) (raw : Mat n r → ℂ) (chi : ℂ) (circle : hexist.unit chi)
+    (chart : crp.charted d N (n*r) (ctd.fractional_matrix_weight d N n r grid raw))
+    (P : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le (euler_totient N*(n*r)) degree P) :
+    let m := n*r in let X := euler_totient N*m in
+    let field := cmat.bounded_matrix (cm_field d N) n r in let move := cmat.change_matrix n r A cmat.id in
+    let pre := fun Y => field Y ∧ grid (move Y) in
+    let Gamma := cmat.kronecker r A (cmat.transpose cmat.id) in
+    let moved := mvpoly.lin_subst X X (cmat.transpose (clus.arch_matrix d N m Gamma)) P in
+    let term := fun Y => complex.mul (raw Y) (fock.poly_vector X degree cthj.std_signs P (ctd.real_image d N m (cmat.entry_vector n r Y))) in
+    let jet := csd.jet_series d N m complex.one (ctd.fractional_matrix_weight d N n r grid raw) in
+    (∀ Y, field Y → raw (move Y)=complex.mul chi (raw Y)) →
+    cfam_sum grid term (mv_jet X degree P jet) →
+    (∃ b : ℝ, cfam_abs pre term b) ∧
+    complex.sub (mv_jet X degree P jet) (complex.mul (complex.conj chi) (mv_jet X degree moved jet))=
+      complex.sub (cfam_sum.total (fun Y => grid Y ∧ ¬pre Y) term) (cfam_sum.total (fun Y => pre Y ∧ ¬grid Y) term)
+  intro eigen original
+  set m := n*r with hm; set X := euler_totient N*m with hX
+  set field := cmat.bounded_matrix (cm_field d N) n r with hfield
+  set move := cmat.change_matrix n r A cmat.id with hmove
+  set pre := fun Y => field Y ∧ grid (move Y) with hpre
+  set Gamma := cmat.kronecker r A (cmat.transpose cmat.id) with hGamma
+  set moved := mvpoly.lin_subst X X (cmat.transpose (clus.arch_matrix d N m Gamma)) P with hmoved
+  set phi := fun Y => fock.poly_vector X degree cthj.std_signs P (ctd.real_image d N m (cmat.entry_vector n r Y)) with hphi
+  set term := fun Y => complex.mul (raw Y) (phi Y) with hterm
+  set jet := csd.jet_series d N m complex.one (ctd.fractional_matrix_weight d N n r grid raw) with hjet
+  set R := A with hR
+  have law := ctd.fractional_matrix_jet_compensated_transport d N n r degree ok rp R unit entries grid raw chi circle
+    (by rw [←hm]; exact chart) P (by rw [←hm,←hX]; exact deg)
+  simp only [←hm,←hX,←hfield,←hmove,←hpre,←hGamma,←hmoved,←hphi,←hterm,←hjet] at law
+  have incoming : cfam_sum pre term (complex.mul (complex.conj chi) (mv_jet X degree moved jet))
+    rw [hterm,hphi]; exact law (by intro Y fy; exact eigen Y fy)
+  have direct : cfam_sum grid term (mv_jet X degree P jet) := by rw [hterm,hphi]; exact original
+  obtain ⟨b,ab⟩ := cfam_sum.exists_abs pre term _ incoming
+  obtain ⟨a,aa⟩ := cfam_sum.exists_abs grid term _ direct
+  refine ⟨?_,?_⟩
+  · use b; simp only [hterm,hphi] at ab; exact ab
+  have cut := cfam_sum.change_domain_difference grid pre (fun Y => grid Y ∧ ¬pre Y) (fun Y => pre Y ∧ ¬grid Y)
+    term a b aa ab (by intro Y; rfl) (by intro Y; rfl)
+  have eq := cut.2.2.2.2.1
+  have left := cfam_sum.unique grid term _ _ (cfam_abs.has_total grid term a aa) direct
+  have right := cfam_sum.unique pre term _ _ (cfam_abs.has_total pre term b ab) incoming
+  rw [left,right,hterm,hphi,hpre] at eq; exact eq
+
+#axioms ctd.fractional_matrix_jet_transport
+#axioms ctd.fractional_matrix_jet_compensated_transport
+#axioms ctd.fractional_matrix_jet_boundary

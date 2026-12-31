@@ -1,4 +1,4 @@
-import modular.gaussian_house_bound
+import rh.gaussian_house_bound
 
 #axioms gi.house.nn
 #axioms gi.house.add

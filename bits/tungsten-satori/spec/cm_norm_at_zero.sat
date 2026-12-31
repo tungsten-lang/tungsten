@@ -1,4 +1,4 @@
-import modular.cm_norm_at_zero
+import cm.cm_norm_at_zero
 
 #axioms ccm_norm.at_zero
 #axioms ccm_norm.ne_zero

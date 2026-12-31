@@ -1,4 +1,4 @@
-import modular.hasse_coefficient_module
+import rh.hasse_coefficient_module
 
 #axioms zx.none
 #axioms zx.more

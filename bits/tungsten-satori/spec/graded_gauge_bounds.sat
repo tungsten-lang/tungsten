@@ -1,4 +1,4 @@
-import modular.graded_gauge_bounds
+import cm.graded_gauge_bounds
 
 #axioms cuwa.gauge_positive
 #axioms cuwa.gauge_remove

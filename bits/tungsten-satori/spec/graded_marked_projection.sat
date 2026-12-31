@@ -1,4 +1,4 @@
-import modular.graded_marked_projection
+import frames.graded_marked_projection
 
 #axioms cuwa.marked_readable.reindex
 #axioms cuwa.marked_projection.border

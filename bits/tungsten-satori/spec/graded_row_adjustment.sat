@@ -1,3 +1,3 @@
-import modular.graded_row_adjustment
+import frames.graded_row_adjustment
 
 #axioms cuwa.row_adjust.exact

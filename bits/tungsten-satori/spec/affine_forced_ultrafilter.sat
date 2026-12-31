@@ -1,4 +1,4 @@
-import modular.affine_forced_ultrafilter
+import rh.affine_forced_ultrafilter
 
 #axioms mz.decide
 #axioms mz.ultra

@@ -1,4 +1,4 @@
-import modular.weyl_degree_ceiling
+import frames.weyl_degree_ceiling
 
 #axioms bframe.factorials.one_le
 #axioms bframe.formal_degree.ceiling

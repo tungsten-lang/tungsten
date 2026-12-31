@@ -1,0 +1,69 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The strip takes values zero and one. Its two positive levels
+-- give the same character tests up to and including the endpoint.
+import rh.taylor_dual_shear
+
++ rz.bit (p u j i : ℕ) (a x : ℝ) :
+    wx.row p u a j i x=0 ∨ wx.row p u a j i x=1
+  unfold wx.row rd.strip
+  by_cases k : a<x ∧ x≤(p:ℝ)*a ∧ i<wx.left u j
+  · rw [if_pos k,if_neg (by intro t;linarith [k.2.1,t.1])];right;ring
+  rw [if_neg k]
+  by_cases w : (p:ℝ)*a<x ∧ x≤(p:ℝ)*((p:ℝ)*a) ∧ i<wx.right u j
+  · rw [if_pos w];right;ring
+  rw [if_neg w];left;ring
+
++ rz.strip (D : DigitRing σ) (p u j : ℕ) (a d l : ℝ) (ld : l<d) (x : σ)
+    (h : pz.level D (fun i t => d*wx.row p u a j i t) l x) :
+    pz.level D (fun i t => d*wx.row p u a j i t) 0 x
+  intro i t pt pos;simp only at pos;apply h i t pt
+  obtain e | e := rz.bit p u j i a t
+  · rw [e] at pos;linarith
+  rw [e];linarith
+
++ rz.high (D : DigitRing σ) (p u j : ℕ) (a d : ℝ) (hd : 0<d) (x : σ) :
+    pz.level D (fun i t => d*wx.row p u a j i t) d x
+  intro i t pt pos;simp only at pos
+  obtain e | e := rz.bit p u j i a t
+  · rw [e] at pos;linarith
+  rw [e] at pos;linarith
+
++ rz.layers (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ)
+    (F : α → ℝ → σ → σ → Prop) (w : α) (r : rz.dual C A U V F w)
+    (d : ℝ) (zf : ∀ l, l<d → ∀ x y, F w l x y → F w 0 x y)
+    (full : ∀ x y, F w d x y) (pos : ∀ v, C.H w 0 v)
+    (bound : ∃ b, bz.bound C.J C.H w b) (t : ℝ) (a b : σ)
+    (q : C.H w t (C.J.add (U a) (V b))) :
+    C.J.add (U a) (V b)=C.J.zero ∨
+    (t≤0 ∧ C.H w 0 (C.J.add (U a) (V b))) ∨ (t≤d ∧ C.H w d (C.J.add (U a) (V b)))
+  by_cases top : d<t
+  · left;obtain ⟨L,h⟩ := bound
+    have tmp := (h (L+1) (C.J.add (U a) (V b))).2;apply tmp (by linarith)
+    have tmp0 := (r (L+1) a b).mpr;apply tmp0;intro l lt x y _
+    exact (r t a b).mp q d top x y (full x y)
+  right;by_cases p : t≤0
+  · left;exact ⟨p,pos _⟩
+  right;refine ⟨by linarith,?_⟩;have tmp0 := (r d a b).mpr;apply tmp0
+  intro l lt x y v
+  exact (r t a b).mp q 0 (by linarith) x y (zf l lt x y v)
+
++ rz.bottom (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ)
+    (F : α → ℝ → σ → σ → Prop) (z m w : α) (s : σ)
+    (d : rz.dual C A U V F m) (r : rz.dual C A U V F w)
+    (u : ∀ l x y, F m l x y ↔ F z l (A.add x y) y)
+    (v : ∀ l x y, F w l x y ↔ F z l (A.add x (A.mul s y)) y)
+    (p : ∀ x, C.H m 0 x)
+    (onto : ∀ x, ∃ a b, x=C.J.add (U a) (V b)) : ∀ x, C.H w 0 x
+  intro x;obtain ⟨a,b,e⟩ := onto x;rw [e];have tmp0 := (r 0 a b).mpr;apply tmp0
+  intro l lt y t test
+  have g : F m l (A.add (A.add y (A.mul s t)) (A.neg t)) t
+    rw [u,rz.undo];exact (v l y t).mp test
+  have q := (d 0 A.zero b).mp (p _) l lt _ _ g
+  have f := (d 0 a a).mp (p _) l lt _ _ g
+  unfold rz.dot at q f
+  rw [CommRing.mul_zero A,A.zero_add] at q
+  rw [←CommRing.right_distrib A,rz.undo,CommRing.right_distrib A] at f
+  have k := (d 0 A.zero (A.mul s a)).mp (p _) l lt _ _ g
+  unfold rz.dot at k;rw [CommRing.mul_zero A,A.zero_add,←A.mul_assoc,A.mul_comm t s] at k
+  rw [k,A.add_comm,A.zero_add] at f
+  unfold rz.dot;rw [f,q,A.zero_add]

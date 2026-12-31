@@ -1,0 +1,53 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A property of translations by weights. It suffices to add
+-- translations and cancel one known summand from a known sum.
+import rh.period_sheet_indicators
+
+-> sx.add (a b : ℕ → ℝ → ℝ) (j : ℕ) (u : ℝ) : ℝ := a j u+b j u
+-> sx.nil (j : ℕ) (u : ℝ) : ℝ := 0
+
+-> sx.group (H : (ℕ → ℝ → ℝ) → Prop) : Prop :=
+  H sx.nil ∧ (∀ x y, H x → H y → H (sx.add x y)) ∧
+    ∀ x y, pw.good x → H y → H (sx.add x y) → H x
+
+-> sx.window (k : ℕ) (A B : ℝ → Prop) : ℕ → ℝ → ℝ := sx.mask k (fun x => A x ∧ B x)
+
++ sx.interval (H : (ℕ → ℝ → ℝ) → Prop) (h : sx.group H) (k : ℕ)
+    (ray : ∀ A, sx.up A → H (sx.mask k A)) (A B : ℝ → Prop) (a : sx.up A) (b : sx.down B) :
+    H (sx.window k A B)
+  have t : sx.up (fun x => A x ∧ ¬ B x)
+    refine ⟨sx.and _ _ a.1 (sx.not _ b.1),?_⟩
+    intro x y l q;exact ⟨a.2 x y l q.1,by intro w;exact q.2 (b.2 x y l w)⟩
+  apply h.2.2 _ _ (sx.mask.good k _ (sx.and A B a.1 b.1)) (ray _ t)
+  have e : sx.add (sx.mask k (fun x => A x ∧ B x)) (sx.mask k (fun x => A x ∧ ¬ B x))=sx.mask k A := sx.band k A B
+  rw [e];exact ray A a
+
++ sx.point (H : (ℕ → ℝ → ℝ) → Prop) (h : sx.group H) (k : ℕ)
+    (ray : ∀ A, sx.up A → H (sx.mask k A)) (A B : ℝ → Prop) (a : sx.up A) (b : sx.down B)
+    (f : ℝ → ℝ) (c : ℝ) :
+    H (sx.mask k (fun x => (A x ∧ B x) ∧ c=x ∧ 1≤f x))
+  by_cases l : 1≤f c
+  · have u : sx.up (fun x => A x ∧ ¬ x<c)
+      refine ⟨sx.and _ _ a.1 (sx.not _ (sx.lt c)),?_⟩
+      intro x y m t;exact ⟨a.2 x y m t.1,by linarith [t.2]⟩
+    have v : sx.down (fun x => B x ∧ ¬ c<x)
+      refine ⟨sx.and _ _ b.1 (sx.not _ (sx.gt c)),?_⟩
+      intro x y m t;exact ⟨b.2 x y m t.1,by linarith [t.2]⟩
+    have e : sx.mask k (fun x => (A x ∧ B x) ∧ c=x ∧ 1≤f x)=
+        sx.window k (fun x => A x ∧ ¬ x<c) (fun x => B x ∧ ¬ c<x)
+      funext j;funext x;unfold sx.window sx.mask sx.bit
+      by_cases q : j=k ∧ 1<x ∧ x≤10
+      · simp only [if_pos q]
+        by_cases z : (A x ∧ B x) ∧ c=x ∧ 1≤f x
+        · rw [if_pos z,if_pos (by exact ⟨⟨z.1.1,by linarith [z.2.1]⟩,⟨z.1.2,by linarith [z.2.1]⟩⟩)]
+        rw [if_neg z];symm;apply if_neg
+        intro w;apply z;have ex : c=x := by linarith [w.1.2,w.2.2]
+        exact ⟨⟨w.1.1,w.2.1⟩,ex,by rw [←ex];exact l⟩
+      simp only [if_neg q]
+    rw [e];exact sx.interval H h k ray _ _ u v
+  have e : sx.mask k (fun x => (A x ∧ B x) ∧ c=x ∧ 1≤f x)=sx.nil
+    funext j;funext x;unfold sx.mask sx.nil sx.bit
+    by_cases q : j=k ∧ 1<x ∧ x≤10
+    · rw [if_pos q];apply if_neg;intro z;apply l;rw [z.2.1];exact z.2.2
+    rw [if_neg q]
+  rw [e];exact h.1

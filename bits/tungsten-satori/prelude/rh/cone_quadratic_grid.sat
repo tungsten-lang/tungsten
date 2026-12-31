@@ -1,0 +1,22 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A quadratic identity on a parallelogram of cone translations.
+-- The second difference along z+q separates into those along z and q.
+import rh.cone_distance_identities
+
++ bp.second (D : GaussianDigits α) (m : bp.radial D) (c : bp.cone D) (x z : α) :
+    (bp.len D (D.space.join (D.space.join x z) z))^2-2*(bp.len D (D.space.join x z))^2+
+      (bp.len D x)^2=2*(bp.len D z)^2
+  linarith [(c x z).2.2,(c (D.space.join x z) z).2.2,(bp.inner_join D m c x z).1,
+    bp.sym D m z x,bp.sym D m z (D.space.join x z)]
+
++ bp.grid_linear (D : GaussianDigits α) (m : bp.radial D) (c : bp.cone D) (x z q : α)
+    (a : D.space.join (D.space.join x q) z=D.space.join x (D.space.join z q))
+    (b : D.space.join (D.space.join (D.space.join x z) z) q=D.space.join (D.space.join (D.space.join x q) z) z)
+    (d : D.space.join (D.space.join (D.space.join (D.space.join x z) z) q) q=
+      D.space.join (D.space.join x (D.space.join z q)) (D.space.join z q)) :
+    D.inner x (D.space.join z q)=D.inner x z+D.inner x q
+  have left := bp.second D m c (D.space.join x q) z
+  have top := bp.second D m c (D.space.join (D.space.join x z) z) q
+  rw [←b,a] at left;rw [d] at top
+  linarith [bp.second D m c x z,bp.second D m c x (D.space.join z q),
+    (c x z).2.2,(c x q).2.2,(c x (D.space.join z q)).2.2]

@@ -1,4 +1,4 @@
-import modular.bounded_orbit_shift
+import cm.bounded_orbit_shift
 
 #axioms cmat.radius.sandwich
 #axioms bframe.matrix.radius

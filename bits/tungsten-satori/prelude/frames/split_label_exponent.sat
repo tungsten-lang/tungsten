@@ -1,0 +1,25 @@
+-- Coarse residues and the three sets of local matrix labels fit
+-- in a single power once the level is bounded by B^r.
+import cm.short_lattice_radius_bound
+
++ cmbs.label_exponent (r f n : ℕ) (rp : 136≤r) (ff : f≤r^3) (nn : n≤r) :
+    34*(4*f*n*n)+r*(3*f*n*n)≤4*r^6
+  have a := mul_le_mul_of_nonneg_right.nat _ _ (n*n) ff (by omega)
+  have b : n*n≤r*r := by nlinarith
+  have c := mul_le_mul_of_nonneg_left.nat _ _ (r^3) b (by omega)
+  have d : f*n*n≤r^5 := by nlinarith
+  have e := mul_le_mul_of_nonneg_left.nat _ _ r d (by omega)
+  have g := mul_le_mul_of_nonneg_right.nat _ _ (r^5) rp (by omega)
+  nlinarith
+
++ cmbs.label_bound (r f n p c : ℕ) (rp : 136≤r) (ff : f≤r^3) (nn : n≤r)
+    (B : ℝ) (big : 2≤B) (small : (r:ℝ)≤B) (level : (p:ℝ)≤B^r)
+    (labels : c≤(r^34)^(4*f*n*n)*p^(3*f*n*n)) :
+    (c:ℝ)≤B^(4*r^6)
+  have a := (cast_le.real _ _).mpr labels
+  rw [cast_mul.real,cast_pow.real,cast_pow.real,cast_pow.real] at a
+  have b := pow_le_pow_left.real _ _ (4*f*n*n) (pow_nonneg.real (r:ℝ) 34 (cast_nonneg.real r)) (pow_le_pow_left.real _ _ 34 (cast_nonneg.real r) small)
+  have d := pow_le_pow_left.real _ _ (3*f*n*n) (cast_nonneg.real p) level
+  rw [←pow_mul.real B] at b d
+  have u := cmbs.bound_mul _ _ _ _ _ big b d (pow_nonneg.real (p:ℝ) (3*f*n*n) (cast_nonneg.real p))
+  exact le_trans.real _ _ _ a (le_trans.real _ _ _ u (pow_le_pow_right.real B (34*(4*f*n*n)+r*(3*f*n*n)) (4*r^6) (by linarith) (cmbs.label_exponent r f n rp ff nn)))

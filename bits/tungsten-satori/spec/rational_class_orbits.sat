@@ -1,4 +1,4 @@
-import modular.rational_class_orbits
+import frames.rational_class_orbits
 
 #axioms amp.full_fiber.atlas
 #axioms amp.class_orbit.translate

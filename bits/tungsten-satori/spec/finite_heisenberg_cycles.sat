@@ -1,4 +1,4 @@
-import modular.finite_heisenberg_cycles
+import cm.finite_heisenberg_cycles
 
 #axioms hcycle.succ
 #axioms hcycle.value

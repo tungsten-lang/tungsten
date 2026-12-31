@@ -1,4 +1,4 @@
-import modular.gaussian_scalar_compatibility
+import rh.gaussian_scalar_compatibility
 
 #axioms rd.axis.image
 #axioms rd.physical

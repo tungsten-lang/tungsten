@@ -1,4 +1,4 @@
-import modular.compact_torus_character
+import frames.compact_torus_character
 
 #axioms ktype.diag.compact
 #axioms ktype.torus.compact

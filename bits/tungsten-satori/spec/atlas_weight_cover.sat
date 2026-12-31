@@ -1,3 +1,3 @@
-import modular.atlas_weight_cover
+import frames.atlas_weight_cover
 
 #axioms amp.atlas.weight.hit

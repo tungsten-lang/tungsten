@@ -1,4 +1,4 @@
-import modular.packing_by_radius
+import cm.packing_by_radius
 
 #axioms box_seminorm.reverse
 #axioms box_seminorm.diam

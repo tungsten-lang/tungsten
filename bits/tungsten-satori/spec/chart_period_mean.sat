@@ -1,4 +1,4 @@
-import modular.chart_period_mean
+import frames.chart_period_mean
 
 #axioms amp.atlas.period_mean.local
 #axioms amp.atlas.period_mean.agree

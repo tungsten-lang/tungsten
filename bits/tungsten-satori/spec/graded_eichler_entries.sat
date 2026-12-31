@@ -1,4 +1,4 @@
-import modular.graded_eichler_entries
+import frames.graded_eichler_entries
 
 #axioms csubring.rect_product
 #axioms cmat.eichler.entries

@@ -1,4 +1,4 @@
-import modular.parabolic_triple_perturbation
+import rh.parabolic_triple_perturbation
 
 #axioms zx.gradient
 #axioms zx.variation

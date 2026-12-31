@@ -1,0 +1,47 @@
+-- The common head embeds in the kernel by adding a zero marked
+-- coordinate. The other marked coordinate vanishes there as well.
+import cm.graded_link_chart_rows
+import cm.graded_link_common_gram
+import cm.matrix_coordinate_dimensions
+
+-> cuwa.flat_cols (b : ℕ) (B : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if i<b then B i j else complex.zero
+
++ cuwa.flat_cols.frame (E : ℂ → Prop) (f : csubfield E) (b p : ℕ) (B : ℕ → ℕ → ℂ)
+    (a : cmat.coordinate_frame E b p B) : cmat.coordinate_frame E (b+1) p (cuwa.flat_cols b B)
+  obtain ⟨ent,s,hs,read⟩ := a
+  refine ⟨?_,s,?_,?_⟩
+  · intro i hi j hj; unfold cuwa.flat_cols; by_cases lt : i<b
+    · rw [if_pos lt]; exact ent i lt j hj
+    rw [if_neg lt]; exact f.1.1
+  · intro i hi; have e := hs i hi; omega
+  intro v i hi; rw [←read v i hi]
+  unfold cmat.apply cuwa.flat_cols; simp only [if_pos (hs i hi)]
+
++ cuwa.common_frame.chart (E : ℂ → Prop) (f : csubfield E) (b p m : ℕ)
+    (G U F B C : ℕ → ℕ → ℂ) (s t : ℕ → ℕ) (u : fgl.isometry E (b+1) G U)
+    (reg : cmat.det (b+1) G≠complex.zero)
+    (rank : cmat.rank_minor (b+1) (cuwa.mixed (b+1) G U F) m s t)
+    (a : cuwa.common_frame E b p (cuwa.rotate b (cuwa.matrix_graph E (b+1) U))
+      (cuwa.rotate b (cuwa.matrix_graph E (b+1) F)) B C) :
+    (∀ i<m, ∀ j<p, cmat.mul (b+1) (cuwa.chart_rows (b+1) G U F s) (cuwa.flat_cols b B) i j=complex.zero) ∧
+    (∀ i<b+1, ∀ j<p, cmat.mul (b+1) (cmat.inv (b+1) U) (cuwa.flat_cols b B) i j=cuwa.flat_cols b C i j)
+  have inv := cmat.field_inverse.of_det E f (b+1) U u.1.1 u.1.2
+  have pair : ∀ j<p, ∀ i<b+1, cmat.apply (b+1) (cmat.inv (b+1) U) (cuwa.flat b (cmat.col B j)) i=cuwa.flat b (cmat.col C j) i
+    intro j hj i hi
+    have h := (a.2.2.1 j hj).1
+    unfold cuwa.rotate at h; rw [cuwa.flat.turn,cuwa.flat.turn] at h
+    rw [←cmat.apply.undo (b+1) (cmat.inv (b+1) U) U inv.left (cuwa.flat b (cmat.col C j)) i hi]
+    exact cmat.apply.agree (b+1) _ _ _ h.2 i
+  constructor
+  · intro i hi j hj
+    have common : cuwa.common_head b (cuwa.rotate b (cuwa.matrix_graph E (b+1) U)) (cuwa.rotate b (cuwa.matrix_graph E (b+1) F)) (cmat.col B j)
+      exact ⟨cmat.col C j,a.2.2.1 j hj⟩
+    have h := ((cuwa.common_head.test E f b U F _ inv (cmat.col B j)).mp common).2.2
+    have e : cmat.apply (b+1) (cmat.inv (b+1) U) (cuwa.flat b (cmat.col B j))=cmat.apply b (cmat.inv (b+1) U) (cmat.col B j)
+      funext r; exact cuwa.flat.apply b _ _ r
+    rw [←e] at h
+    have z := (cuwa.chart_rows.kernel (b+1) m G U F s t u.2 reg rank (cuwa.flat b (cmat.col B j))).mpr h i hi
+    unfold cmat.apply cuwa.flat cmat.col at z; unfold cmat.mul cuwa.flat_cols; exact z
+  intro i hi j hj; have h := pair j hj i hi
+  unfold cmat.apply cuwa.flat cmat.col at h; unfold cmat.mul cuwa.flat_cols; exact h

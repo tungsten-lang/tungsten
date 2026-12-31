@@ -1,4 +1,4 @@
-import modular.matrix_split_kernel_span
+import frames.matrix_split_kernel_span
 
 #axioms cmat.apply.split_read
 #axioms cmat.col_span.split_kernel

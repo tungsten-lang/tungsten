@@ -1,4 +1,4 @@
-import modular.split_chart_isometry
+import frames.split_chart_isometry
 
 #axioms cuwa.split_chart.middle_norm
 #axioms cuwa.split_chart.metric

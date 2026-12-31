@@ -1,3 +1,3 @@
-import modular.positive_peak_rule
+import frames.positive_peak_rule
 
 #axioms AmpRule.normalized.at_point

@@ -1,3 +1,3 @@
-import modular.weighted_field_norm
+import frames.weighted_field_norm
 
 #axioms BesselGraphSum.field.weighted_norm

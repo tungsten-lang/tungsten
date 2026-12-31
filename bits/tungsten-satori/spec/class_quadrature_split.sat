@@ -1,4 +1,4 @@
-import modular.class_quadrature_split
+import frames.class_quadrature_split
 
 #axioms galg.pi_tensor.positive
 #axioms amp.class_cell.split

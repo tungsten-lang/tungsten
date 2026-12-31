@@ -1,0 +1,51 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Read the high stack directly. Carry the same probe down the
+-- Frobenius orbit to read the low stack. No growing slopes are needed.
+import rh.gaussian_period_profiles
+
++ gi.strip.contact (D : GaussianDigits α) (Z : GaussianStrips α) (p : ℕ)
+    (law : gi.pairing D p) (inner : gi.period_inner D Z p)
+    (V : FiniteDraw (ℕ → GaussInt)) (g K n τ : ℕ) (pg : 0<g) (hv : gi.uniform V (p^(K+K)) g)
+    (hn : n≤K) (ht : τ<2) (s c : ℝ) (band : stair.shared p s c)
+    (w : ℕ → ℝ → ℝ) (h : stair.allowed K w) :
+    (g:ℝ)*stair.contact n (s/c) w≤D.pair p (Z.point V g τ c w) (D.point V g s n τ)
+  have z := (law (Z.point V g τ c w)).2.1 (D.point V g s n τ)
+  rw [inner V g (K+K) pg hv n K τ (by omega) (by omega) ht s c band w h] at z;exact z
+
++ gi.strip.both (D : GaussianDigits α) (Z : GaussianStrips α) (p : ℕ)
+    (hp : 100≤p) (pr : prime p) (law : gi.pairing D p)
+    (inner : gi.period_inner D Z p) (shift : gi.period_step D Z p)
+    (V : FiniteDraw (ℕ → GaussInt)) (g K n m σ : ℕ) (pg : 0<g) (hv : gi.uniform V (p^(K+K)) g)
+    (deep : n+m≤K) (ht : σ<2) (x : ℝ) (px : 0<x) (d : ℕ)
+    (label : σ=gi.label (p^d) 0) (band : stair.band x (p^d))
+    (w : ℕ → ℝ → ℝ) (h : stair.mobile K w) :
+    (g:ℝ)*(stair.contact n 1 w+stair.contact m (x/((p^d:ℕ):ℝ)) w)≤
+      D.pair p (Z.point V g 0 ((p^d:ℕ):ℝ) w) (D.point V g 1 n σ)+
+      D.pair p (Z.point V g 0 ((p^d:ℕ):ℝ) w) (D.point V g x m 0)
+  have lo := gi.strip.contact D Z p law inner V g K n σ pg hv (by omega) ht 1 1
+    (stair.shared.self p hp 1 (by linarith)) w h.1
+  have hi := gi.strip.contact D Z p law inner V g K m 0 pg hv (by omega) (by decide) x ((p^d:ℕ):ℝ)
+    (stair.shared.band p hp x (p^d) px band) w h.1
+  have e : (1:ℝ)/1=1 := by norm_num
+  rw [e] at lo
+  rw [gi.period_repeat D Z p hp pr shift V g K pg hv w h d (D.point V g 1 n σ),←label]
+  linarith
+
++ stair.blank.energy (K : ℕ) : stair.energy K (fun _ _ => 0)=0
+  have a := darboux.integral_agrees;unfold darboux.agrees at a
+  have v : (0:ℝ)^2=0 := by ring
+  unfold stair.energy stair.squares;simp only [v,sum_const.real,mul_zero.real]
+  rw [a _ _ _ _ (darboux.const 1 10 0 (by linarith)),zero_mul.real]
+
++ gi.strip.null (D : GaussianDigits α) (Z : GaussianStrips α)
+    (model : gi.realizes D Z) (V : FiniteDraw (ℕ → GaussInt)) (g p : ℕ) (pg : 0<g) (pv : 0<V.size)
+    (law : gi.pairing D p) :
+    ∃ u, D.profile V g u 0 ∧ (D.space.dist u D.zero)^2≤0 ∧ ∀ y, 0≤D.pair p u y
+  obtain ⟨h,e⟩ := model V g 0 0 1 (fun _ _ => 0) pv pg (by decide) (by linarith) (stair.blank 0).1
+  rw [stair.blank.cost,mul_zero.real] at h
+  rw [stair.blank.energy,mul_zero.real] at e
+  set z := Z.point V g 0 1 (fun _ _ => 0) with eq
+  have v : D.space.dist z D.zero≤0 := by nlinarith
+  refine ⟨z,h,e,?_⟩
+  intro y;have l := (law z).2.2 0 v y D.zero
+  linarith [(law z).1]

@@ -1,4 +1,4 @@
-import modular.linear_period_tests
+import frames.linear_period_tests
 
 #axioms amp.rule_test.scale
 #axioms amp.rule_test.sum

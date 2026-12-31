@@ -1,4 +1,4 @@
-import modular.gaussian_joint_histogram
+import rh.gaussian_joint_histogram
 
 #axioms draw.conditional
 #axioms gi.sample.joint

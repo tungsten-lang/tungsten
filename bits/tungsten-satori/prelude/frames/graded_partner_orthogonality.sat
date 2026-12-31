@@ -1,0 +1,34 @@
+-- On the kernel of the first reading, applying the inverse
+-- isometry to a head vector gives zero central and late entries.
+import frames.graded_partner_kernel
+import frames.graded_head_integrality
+import cm.graded_link_mixed_kernel
+
++ cuwa.frame_head.inverse_value (n b : ℕ) (room : b≤n) (H A : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H) (iso : cmat.is_unitary n H A)
+    (x v : ℕ → ℂ) (eq : ∀ i<n, cmat.apply n A v i=cuwa.flat b x i)
+    (i : ℕ) (hi : b+i<n) :
+    cmat.apply b (cuwa.frame_head n b H A) x i=cmat.apply n H v (b+i)
+  have row : ∀ t<n, cuwa.frame_head n b H A i t=cmat.mul n (cmat.adj A) H (b+i) t
+    intro t ht; unfold cuwa.frame_head; rw [cmat.adj_mul]
+    apply cmat.mul_congr_right; intro a ha; exact (herm a ha t ht).symm
+  have read : cmat.apply b (cuwa.frame_head n b H A) x i=
+      cmat.apply n (cmat.mul n (cmat.adj A) H) (cuwa.flat b x) (b+i)
+    rw [cuwa.flat.inclusion n b room]; unfold cmat.apply
+    apply csum.congr; intro t ht; rw [row t (by omega)]
+  rw [read,←cmat.apply.agree n _ _ _ eq,←cmat.apply_mul_rect]
+  unfold cmat.apply; apply csum.congr; intro t ht; rw [iso (b+i) hi t ht]
+
++ cuwa.frame_head.inverse_cut (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H) (iso : cmat.is_unitary n H A)
+    (x v : ℕ → ℂ) (eq : ∀ i<n, cmat.apply n A v i=cuwa.flat b x i)
+    (zero : ∀ i<k+1, cmat.apply b (cuwa.frame_head n b H A) x i=complex.zero) :
+    ∀ j<n, b+k≤j → v j=complex.zero
+  intro j hj lo
+  set t := 2*(b+k)-j with ht
+  have e : b+(t-b)=t := by omega
+  have a := cuwa.frame_head.inverse_value n b (by omega) H A herm iso x v eq (t-b) (by omega)
+  rw [zero (t-b) (by omega),e] at a
+  have z := (cuwa.paired_flag.read n b k len H pair t (by omega) (by omega) v).mp a.symm
+  have r : 2*(b+k)-t=j := by omega
+  rw [r] at z; exact z

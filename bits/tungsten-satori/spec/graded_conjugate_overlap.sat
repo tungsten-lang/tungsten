@@ -1,4 +1,4 @@
-import modular.graded_conjugate_overlap
+import frames.graded_conjugate_overlap
 
 #axioms cuwa.frame_overlap.congr
 #axioms cuwa.boxed_columns.conjugate

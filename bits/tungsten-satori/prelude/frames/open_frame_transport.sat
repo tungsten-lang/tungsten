@@ -1,0 +1,49 @@
+-- Transport across a change of coordinates on the distinguished flag.
+import frames.leading_string_block
+import frames.open_frame_coordinates
+
++ cuwa.flag_cols.right (n b k h : ℕ) (room : b+k<n) (dim : h≤k+1)
+    (Y S : ℕ → ℕ → ℂ) (shape : cuwa.string_block n b k S)
+    (i j : ℕ) (hj : j<h) :
+    cuwa.flag_cols b (cmat.mul n Y S) i j=
+      cmat.mul h (cuwa.flag_cols b Y) (cuwa.frame_block b S) i j
+  unfold cuwa.flag_cols cuwa.frame_block cmat.mul
+  apply csum.frame_support n b h (by omega) (fun r => complex.mul (Y i r) (S r (b+j)))
+  intro r hr out;rw [cuwa.string_block.on_flag n b k h room dim S shape j hj r hr out,complex.mul_zero]
+
++ cuwa.frame_product.transport (n b k h : ℕ) (room : b+k<n) (dim : h≤k+1)
+    (H F S G : ℕ → ℕ → ℂ) (shape : cuwa.string_block n b k S)
+    (eq : cmat.eq_on n (cmat.mul n F S) G) :
+    cmat.eq_on h (cmat.mul h (cuwa.frame_product n b H F) (cuwa.frame_block b S)) (cuwa.frame_product n b H G) ∧
+    cmat.det h (cuwa.frame_product n b H F)=cmat.det h (cuwa.frame_product n b H G)
+  have e : cmat.eq_on h (cmat.mul h (cuwa.frame_product n b H F) (cuwa.frame_block b S)) (cuwa.frame_product n b H G)
+    intro i hi j hj
+    have z := cuwa.flag_cols.right n b k h room dim (cmat.mul n H F) S shape (b+i) j hj
+    unfold cuwa.flag_cols at z
+    rw [cmat.mul_assoc,cmat.mul_congr_right n H _ G (b+i) (b+j) (by intro u hu;exact eq u hu (b+j) (by omega))] at z
+    exact z.symm
+  refine ⟨e,?_⟩
+  unfold cmat.eq_on at e
+  rw [←cmat.det_congr h (cmat.mul h (cuwa.frame_product n b H F) (cuwa.frame_block b S)) (cuwa.frame_product n b H G) e,cmat.det_mul,cuwa.string_block.leading_det n b k h room dim S shape,complex.mul_one]
+
++ cuwa.flag_cols.transport (n b k h : ℕ) (room : b+k<n) (dim : h≤k+1)
+    (H F S G Y : ℕ → ℕ → ℂ) (shape : cuwa.string_block n b k S)
+    (eq : cmat.eq_on n (cmat.mul n F S) G)
+    (M : ℝ) (big : (h:ℝ)≤M)
+    (reg : cmat.det h (cuwa.frame_product n b H F)≠complex.zero)
+    (inv : cmat.entry_bound h h (cmat.inv h (cuwa.frame_product n b H F)) (M^2))
+    (pair : cmat.entry_bound h h (cuwa.frame_product n b H G) M)
+    (small : cmat.entry_bound n h (cuwa.flag_cols b Y) (M^12)) :
+    cmat.entry_bound n h (cuwa.flag_cols b (cmat.mul n Y S)) (M^17)
+  have e := (cuwa.frame_product.transport n b k h room dim H F S G shape eq).1
+  have one : cmat.entry_bound h h (cuwa.frame_product n b H G) (M^1) := by rw [pow_one.real];exact pair
+  have t := cmat.entry_bound.power_mul n h h (cuwa.flag_cols b Y) (cmat.inv h (cuwa.frame_product n b H F)) M 12 2 big small inv
+  have u := cmat.entry_bound.power_mul n h h _ (cuwa.frame_product n b H G) M 15 1 big t one
+  intro i hi j hj
+  have a := u i hi j hj
+  rw [cmat.mul_congr_right h _ _ (cmat.mul h (cuwa.frame_product n b H F) (cuwa.frame_block b S)) i j (by intro l hl;exact (e l hl j hj).symm),←cmat.mul_assoc] at a
+  rw [cuwa.flag_cols.right n b k h room dim Y S shape i j hj]
+  have row : ∀ l<h, cmat.mul h (cmat.mul h (cuwa.flag_cols b Y) (cmat.inv h (cuwa.frame_product n b H F))) (cuwa.frame_product n b H F) i l=cuwa.flag_cols b Y i l
+    intro l hl;exact cmat.cancel_right_entries h (cuwa.flag_cols b Y) (cmat.inv h (cuwa.frame_product n b H F)) (cuwa.frame_product n b H F) (cmat.inv_mul_eq_id h (cuwa.frame_product n b H F) reg) i l hl
+  rw [cmat.mul_congr_left h _ (cuwa.flag_cols b Y) (cuwa.frame_block b S) i j row] at a
+  exact a

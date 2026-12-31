@@ -1,0 +1,50 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Pull both profiles back by the same affine map.
+import rh.period_sheet_pullback
+import rh.gaussian_stack_unit_layers
+
+-> sx.profile (L : ℝ) (a : ℕ → ℕ → ℝ → ℝ) (j : ℕ) : ℕ → ℝ → ℝ := sx.pull L (a j)
+
+-> sx.chart (L : ℝ) (Q : PeriodPair α) : PeriodPair α :=
+  PeriodPair.mk (fun V a b => Q.point V (sx.profile L a) (sx.profile L b))
+
++ sx.profile.blank (L : ℝ) : sx.profile L pw.blank=pw.blank
+  funext j;funext k;funext u;unfold sx.profile sx.pull pw.blank;simp
+
++ sx.profile.ok (L : ℝ) (l : 0<L) (r : ℕ) (a : ℕ → ℕ → ℝ → ℝ) (v : pw.ok r a) :
+    pw.ok r (sx.profile L a)
+  refine ⟨by intro j;exact sx.pull.good L l _ (v.1 j),?_,?_⟩
+  · intro j k u;unfold sx.profile sx.pull;by_cases h : sx.region k u
+    · simp only [if_pos h];exact v.2.1 j k _
+    simp only [if_neg h];linarith
+  intro j hj k u;unfold sx.profile sx.pull;rw [v.2.2 j hj k _];simp
+
++ sx.profile.add (L : ℝ) (r : ℕ) (a : ℕ → ℕ → ℝ → ℝ) (d : ℕ → ℝ → ℝ) :
+    sx.profile L (pw.add r a d)=pw.add r (sx.profile L a) (sx.pull L d)
+  funext j;funext k;funext u;unfold sx.profile sx.pull pw.add
+  by_cases h : sx.region k u
+  · simp only [if_pos h]
+  by_cases t : j<r
+  · simp only [if_neg h,if_pos t]
+  simp only [if_neg h,if_neg t]
+
++ sx.chart.point (L : ℝ) (Q : PeriodPair α) (V : FiniteDraw (ℕ → GaussInt)) (a b : ℕ → ℕ → ℝ → ℝ) :
+    (sx.chart L Q).point V a b=Q.point V (sx.profile L a) (sx.profile L b)
+  rfl
+
++ sx.chart.stack (L : ℝ) (Q : PeriodPair α) (V : FiniteDraw (ℕ → GaussInt))
+    (r s : ℕ) (d : ℕ → ℝ → ℝ) :
+    ms.stack (sx.chart L Q) V r s d=ms.stack Q V r s (sx.pull L d)
+  unfold ms.stack;rw [sx.chart.point,sx.profile.add,sx.profile.add,sx.profile.blank]
+
++ sx.chart.add (D : GaussianDigits α) (p g : ℕ) (L : ℝ) (l : 0<L) (Q : PeriodPair α)
+    (h : ms.addition D p g Q) : ms.addition D p g (sx.chart L Q)
+  intro V r s v a b d ha hb hd
+  rw [sx.chart.stack]
+  have t := h V r s v _ _ _ (sx.profile.ok L l r a ha) (sx.profile.ok L l s b hb) (sx.pull.good L l d hd)
+  rw [sx.chart.point,sx.chart.point,sx.profile.add,sx.profile.add];exact t
+
++ sx.chart.refines (L : ℝ) (l : 0<L) (Q : PeriodPair α) (h : ms.refines Q) :
+    ms.refines (sx.chart L Q)
+  intro V n pv pn r s a b ha hb
+  exact h V n pv pn r s _ _ (sx.profile.ok L l r a ha) (sx.profile.ok L l s b hb)

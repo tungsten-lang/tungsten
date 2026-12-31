@@ -1,0 +1,51 @@
+-- The integral lifts only identify the columns at finite places.
+-- That suffices to construct representatives of the whole chart.
+import frames.graded_chart_lattice_bound
+import cm.finite_frame_row_basis
+import cm.finite_frame_vectors
+import cm.graded_link_gap
+import cm.matrix_difference_form
+
++ cuwa.chart_lifts.rep (E : ℂ → Prop) (r n b k h : ℕ) (nf : cnf E r) (room : b+k<n)
+    (A U : ℕ → ℕ → ℂ) (J M : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : cuwa.chart_lifts E n b k h A U J M) :
+    fher.rep E (b+1) h M
+  obtain ⟨m,X,Y,C,f,rep,_,read⟩ := a
+  have mem : ∀ i<b+1, ∀ j<m, E (cuwa.target_side b k X Y i j)
+    intro i hi j hj; unfold cuwa.target_side; by_cases lt : i<b
+    · rw [if_pos lt]; exact f.target i (by omega) j hj
+    rw [if_neg lt]; exact f.source (b+k) room j hj
+  have fixed := fher.rep.fixed E r (b+1) m nf _ mem
+  have cols := fher.rep.mul E r (b+1) m h nf _ C fixed rep
+  intro i hi j hj; obtain ⟨Y',e,q⟩ := cols i hi j hj
+  refine ⟨Y',e,?_⟩
+  intro w fw; rw [←read w fw i hi j hj]; exact q w fw
+
++ clmn.divide.cross (n g : ℕ) (D X Y : ℕ → ℕ → ℂ) :
+    clmn.divide g (cmat.cross_gram n D X Y)=cmat.cross_gram n (clmn.divide g D) X Y
+  have e : cmat.mul n (cmat.adj X) (clmn.divide g D)=clmn.divide g (cmat.mul n (cmat.adj X) D)
+    funext i; funext j; exact cmat.mul_scalar_multiple n (complex.inv (complex.of_real (g:ℝ))) (cmat.adj X) D i j
+  unfold cmat.cross_gram cmat.frame_dual; rw [e]
+  funext i; funext j; unfold clmn.divide; rw [cmat.scalar_multiple_mul]; rfl
++ cuwa.chart_pairing.rep (E : ℂ → Prop) (r b m g : ℕ) (nf : cnf E r) (R : frame_ring.base E)
+    (pos : 1≤g) (c : ℂ) (mem : ∀ i<b+1, ∀ j<b+1, E (cuwa.middle_metric b c i j))
+    (U F : ℕ → ℕ → ℂ) (u : fgl.isometry E (b+1) (cuwa.middle_metric b c) U)
+    (v : fgl.isometry E (b+1) (cuwa.middle_metric b c) F)
+    (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : fher.rep E (b+1) m X) (d : fher.rep E (b+1) m Y) :
+    fher.rep E m m (cuwa.chart_pairing b g c U F X Y)
+  have f := R.field
+  have iu := fgl.isometry.inv E f (b+1) _ U u
+  have iv := fgl.isometry.inv E f (b+1) _ F v
+  have mg := f.2 _ (csubfield.of_nat_mem E f g) (ccm_box.den_ne_zero g pos)
+  have mat : ∀ i<b+1, ∀ j<b+1, E (clmn.divide g (cuwa.mixed (b+1) (cuwa.middle_metric b c)
+      (cmat.inv (b+1) U) (cmat.inv (b+1) F)) i j)
+    intro i hi j hj
+    exact f.1.2.2.2.2 _ _ mg (cuwa.mixed.mem E f R.closed (b+1) _ _ _ mem iu iv i j hi hj)
+  have mid := fher.rep.fixed E r (b+1) (b+1) nf _ mat
+  have l := fher.rep.mul E r m (b+1) (b+1) nf _ _ (fher.star_rep E R (b+1) m X a) mid
+  have t := fher.rep.mul E r m (b+1) m nf _ _ l d
+  have e : cuwa.chart_pairing b g c U F X Y=frame_ring.prod (b+1) (frame_ring.prod (b+1) (frame_ring.star_mat X)
+      (fun _ => clmn.divide g (cuwa.mixed (b+1) (cuwa.middle_metric b c) (cmat.inv (b+1) U) (cmat.inv (b+1) F)))) Y
+    funext w; unfold cuwa.chart_pairing cuwa.chart_difference
+    rw [cuwa.isometry_difference.form,clmn.divide.cross]
+    unfold frame_ring.prod frame_ring.star_mat cmat.cross_gram cmat.frame_dual; trivial
+  rw [e]; exact t

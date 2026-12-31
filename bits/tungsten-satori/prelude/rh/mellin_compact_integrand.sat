@@ -1,0 +1,51 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Use the Mellin convention t^(s-1) dt. Keep the open strip explicit.
+import rh.complex_correlation_product
+import number_theory.dirichlet_sieve_gamma
+
+-> mellin.strip (s : ℂ) : Prop := 0<complex.re s ∧ complex.re s<1
+
+-> mellin.integrand (w : ℝ → ℝ) (s : ℂ) (x : ℝ) : ℂ :=
+  complex.smul (w x) (cpow_real x (complex.sub s complex.one))
+
++ mellin.mul_base (s : ℂ) (x y : ℝ) (px : 0<x) (py : 0<y) :
+    cpow_real (x*y) s=complex.mul (cpow_real x s) (cpow_real y s)
+  unfold cpow_real;rw [log_mul x y px py,←complex.exp_add]
+  congr 1;ring
+
++ mellin.unit_base (s : ℂ) : cpow_real 1 s=complex.one
+  have e : complex.smul 0 s=complex.zero := by ring
+  unfold cpow_real;rw [log_one,e,complex.exp_zero]
+
++ mellin.unit_power (x : ℝ) (px : 0<x) : cpow_real x complex.one=complex.of_real x
+  have e : complex.one=complex.of_real 1 := by rfl
+  rw [e,←cpow_real.of_real_exp];unfold rpow;rw [one_mul.real,exp_log _ px]
+
++ mellin.step (s : ℂ) (x : ℝ) (px : 0<x) :
+    complex.smul x (cpow_real x (complex.sub s complex.one))=cpow_real x s
+  have e : complex.smul x (cpow_real x (complex.sub s complex.one))=
+      complex.mul (complex.of_real x) (cpow_real x (complex.sub s complex.one)) := by ring
+  have k : complex.add complex.one (complex.sub s complex.one)=s := by ring
+  rw [e,←mellin.unit_power x px,←cpow_real.add_exp,k]
+
++ mellin.down (s : ℂ) (x : ℝ) (px : 0<x) :
+    cpow_real x (complex.sub s complex.one)=complex.smul (1/x) (cpow_real x s)
+  have h := cpow_real.inv_base x complex.one px
+  rw [mellin.unit_power _ (one_div_pos.real x px)] at h
+  rw [complex.sub_eq_add_neg,cpow_real.add_exp,←h];ring
+
++ mellin.regular (w : ℝ → ℝ) (s : ℂ) (B : ℝ) (h : corr.cont w) (z : corr.support B w) :
+    corr.regular B (mellin.integrand w s)
+  have e : ∀ x, w x=0 → mellin.integrand w s x=complex.zero
+    intro x hx;unfold mellin.integrand;rw [hx];ring
+  refine ⟨?_,?_,⟨?_,?_⟩,⟨?_,?_⟩⟩
+  · intro x px;have eq : corr.re (mellin.integrand w s)=(fun x => w x*complex.re (cpow_real x (complex.sub s complex.one))) := by funext y;unfold corr.re mellin.integrand;simp
+    rw [eq]
+    exact continuous_at.mul _ _ _ (h x px) (cpow_real.continuous_re_im (complex.sub s complex.one) x px).1
+  · intro x px;have eq : corr.im (mellin.integrand w s)=(fun x => w x*complex.im (cpow_real x (complex.sub s complex.one))) := by funext y;unfold corr.im mellin.integrand;simp
+    rw [eq]
+    exact continuous_at.mul _ _ _ (h x px) (cpow_real.continuous_re_im (complex.sub s complex.one) x px).2
+  · intro x px l;unfold corr.re;rw [e x (z.1 x px l)];rfl
+  · intro x l;unfold corr.re;rw [e x (z.2 x l)];rfl
+  · intro x px l;unfold corr.im;rw [e x (z.1 x px l)];rfl
+  intro x l;unfold corr.im;rw [e x (z.2 x l)];rfl

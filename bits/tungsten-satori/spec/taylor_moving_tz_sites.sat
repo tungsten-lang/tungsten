@@ -1,4 +1,4 @@
-import modular.taylor_moving_tz_sites
+import rh.taylor_moving_tz_sites
 
 #axioms ac.tz_sites
 #axioms ac.tz_frames_of_sites

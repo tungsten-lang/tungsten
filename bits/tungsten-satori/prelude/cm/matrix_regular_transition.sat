@@ -1,0 +1,33 @@
+-- Coordinates in a chart for a free frame. The source matrix
+-- only needs a nonsingular Gram matrix, with no chosen pivots.
+import cm.graded_same_head_discriminant
+import cm.matrix_full_row_kernel
+
++ cmat.gram_cols.factor (E : ℂ → Prop) (b h : ℕ) (B S : ℕ → ℕ → ℂ)
+    (fr : cmat.coordinate_frame E b h B) (mem : ∀ i<b, ∀ j<h, E (S i j))
+    (reg : cmat.det h (cmat.gram_cols b S)≠complex.zero)
+    (sub : ∀ j<h, cmat.col_span b h B (cmat.col S j)) :
+    ∃ T, cmat.gl_over E h T ∧ ∀ i<b, ∀ j<h, S i j=cmat.mul h B T i j
+  obtain ⟨T,t,e⟩ := cmat.coordinate_frame.change E b h h B S fr mem sub
+  refine ⟨T,⟨t,?_⟩,e⟩
+  have eq : cmat.eq_on h (cmat.gram_cols b S) (cmat.mul h (cmat.mul b (cmat.adj S) B) T)
+    intro i hi j hj; unfold cmat.gram_cols; rw [cmat.mul_rect_assoc b h]
+    apply cmat.mul_congr_right; intro k hk; exact e k hk j hj
+  intro bad; apply reg
+  rw [cmat.det_congr h (cmat.gram_cols b S) (cmat.mul h (cmat.mul b (cmat.adj S) B) T) eq,cmat.det_mul,bad,complex.mul_zero]
+
++ cmat.col_span.change (b h : ℕ) (B S T : ℕ → ℕ → ℂ)
+    (nz : cmat.det h T≠complex.zero) (e : ∀ i<b, ∀ j<h, S i j=cmat.mul h B T i j) (x : ℕ → ℂ) :
+    cmat.col_span b h B x ↔ cmat.col_span b h S x
+  have eq : ∀ y, ∀ i<b, cmat.apply h S y i=cmat.apply h B (cmat.apply h T y) i
+    intro y i hi; rw [←cmat.apply_mul_rect]
+    unfold cmat.apply; apply csum.congr; intro j hj; rw [e i hi j hj]
+  constructor
+  · intro a; obtain ⟨y,r⟩ := a
+    refine ⟨cmat.apply h (cmat.inv h T) y,?_⟩
+    intro i hi; rw [eq _ i hi,r i hi]
+    symm; apply cmat.apply.agree
+    intro j hj; exact cmat.apply.undo h T (cmat.inv h T) (cmat.mul_inv_eq_id h T nz) y j hj
+  intro a; obtain ⟨y,r⟩ := a
+  refine ⟨cmat.apply h T y,?_⟩
+  intro i hi; rw [r i hi,eq y i hi]

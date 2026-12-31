@@ -1,0 +1,48 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- PairingPeriodic.samePairing_add_smul, the finite auxiliary vectors.
+-- V' = V + p^(n+1) T and Y' = Y + p^n T give identical G = V - p Y.
+import rh.gaussian_conditional_rows
+
++ gr.lift (m g : ℕ) (V W : FiniteDraw (ℕ → GaussInt)) (h : gi.congruent m g V W) :
+    ∃ T : ℕ → ℕ → GaussInt, ∀ i<V.size, ∀ k<g, W.run i k=gi.add (V.run i k) (gi.mul (gi.nat m) (T i k))
+  set P := (fun i k x => i<V.size → k<g → W.run i k=gi.add (V.run i k) (gi.mul (gi.nat m) x)) with e
+  have all : ∀ i k, ∃ x, P i k x
+    intro i k;rw [e]
+    by_cases b : i<V.size ∧ k<g
+    · obtain ⟨x,q⟩ := gi.residue.swap _ _ _ (h.2 i b.1 k b.2)
+      exact ⟨x,by intro u v;exact q⟩
+    use gi.zero;intro u v;exfalso;exact b ⟨u,v⟩
+  use fun i k => choice (P i k)
+  intro i hi k hk
+  have v := choice.spec (P i k) (all i k)
+  rw [e] at v ⊢;exact v hi hk
+
++ gr.shift_eq (p n : ℕ) (v y t : GaussInt) :
+    gi.add v (gi.mul (gi.nat (p^(n+1))) t)=
+      gi.add (gi.add v (gi.neg (gi.mul (gi.nat p) y)))
+        (gi.mul (gi.nat p) (gi.add y (gi.mul (gi.nat (p^n)) t)))
+  rw [pow_succ.nat,mul_comm.nat (p^n),gi.nat.mul,gi.mul_assoc,gi.mul_add_l]
+  ext <;> (unfold gi.add gi.neg;simp;ring)
+
++ gr.sample (p n g : ℕ) (hp : 0<p) (V W : FiniteDraw (ℕ → GaussInt))
+    (v : gi.uniform V (p^(n+1)) g) (h : gi.congruent (p^(n+1)) g V W) :
+    ∃ (E : FiniteDraw (ℕ → GaussInt)) (B : ℕ → ℕ → ℕ → GaussInt),
+      gr.rows V.size E.size (p^(n+1)) g (fun _ => E.run) ∧
+      gr.rows W.size E.size (p^(n+1)) g B ∧
+      gr.cols V.size E.size (p^(n+1)) g (gr.core p V E) ∧
+      gr.cut p g W B (gr.core p V E) E.size ∧
+      gi.congruent (p^n) g (gr.draw V.size E.size (fun _ => E.run)) (gr.draw V.size E.size B)
+  obtain ⟨T,t⟩ := gr.lift _ _ _ _ h
+  set E := draw.copies (gi.box (p^(n+1))) g with e
+  have u : gi.uniform E (p^(n+1)) g
+    rw [e];exact gi.flat.vector _ _ g (gi.box.flat _ (pow_pos.nat p (n+1) hp))
+  set B := (fun i j k => gi.add (E.run j k) (gi.mul (gi.nat (p^n)) (T i k))) with b
+  refine ⟨E,B,⟨v.1,u.1,?_⟩,⟨by rw [h.1];exact v.1,u.1,?_⟩,gr.core.cols _ _ _ _ _ v u.1,?_,?_⟩
+  · intro i hi;exact u
+  · intro i hi;rw [b];exact gi.uniform.translate E _ _ u (fun k => gi.mul (gi.nat (p^n)) (T i k))
+  · intro i hi j hj k hk;rw [h.1] at hi
+    rw [t i hi k hk,b];exact gr.shift_eq p n (V.run i k) (E.run j k) (T i k)
+  apply gr.draw.congruent _ _ _ _ _ _ u.1
+  intro i hi j hj k hk;rw [b]
+  apply gi.residue.swap
+  exact ⟨T i k,rfl⟩

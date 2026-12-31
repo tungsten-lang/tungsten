@@ -1,4 +1,4 @@
-import modular.graded_link_divisor
+import cm.graded_link_divisor
 
 #axioms ccm_norm.divisor
 #axioms ccm_norm.divisor_square

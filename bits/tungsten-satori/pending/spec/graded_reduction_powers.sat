@@ -1,5 +1,0 @@
-import modular.graded_reduction_powers
-
-#axioms cuwa.initial_cost.power
-#axioms cuwa.recovered_radius.power
-#axioms cuwa.reduction.exponents

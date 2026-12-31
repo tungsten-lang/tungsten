@@ -1,4 +1,4 @@
-import modular.affine_fibre_intersection
+import rh.affine_fibre_intersection
 
 #axioms kz.finite
 #axioms kz.inter

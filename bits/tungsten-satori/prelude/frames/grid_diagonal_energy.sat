@@ -1,0 +1,25 @@
+-- Recover a weighted trace from diagonal entries of the same Gram comparison.
+import frames.product_moment_comparison
+import frames.synthesis_trace_bound
+
++ amp.field_gram.diagonal (m n : ℕ) (d : ℕ → ℝ) (W : ℕ → ℕ → ℕ → ℂ)
+    (a x : ℕ) (hx : x<m) :
+    amp.field_gram m n d W (a*m+x) (a*m+x)=complex.of_real (∑ i<n, d i*complex.norm_sq (W a i x))
+  unfold amp.field_gram amp.moment amp.flat_fields
+  obtain ⟨u,v⟩ := galg.flat_coord m a x hx
+  rw [u,v,←csum.of_real_eq];apply csum.congr;intro i hi
+  rw [complex.mul_assoc,complex.mul_conj,complex.of_real_mul]
+
++ amp.grid_accuracy.diagonal (k m n : ℕ) (W : ℕ → α → ℕ → ℂ) (F : AmpRule α)
+    (b : ℕ → ℝ) (Y : ℕ → α) (d : ℕ → ℝ) (L h : ℝ)
+    (acc : amp.grid_accuracy k m n W F b Y d L h) (a : ℕ) (ha : a<k) :
+    L*(∑ i<n, d i*l2.energy m (W a (Y i)))≤(∑ i<F.size, b i*l2.energy m (W a (F.point i)))+(m:ℝ)*h
+  have eq : ∀ s, ∀ v : ℕ → ℝ, ∀ Z : ℕ → α, (∑ i<s, v i*l2.energy m (W a (Z i)))=(∑ x<m, ∑ i<s, v i*complex.norm_sq (W a (Z i) x))
+    intro s v Z;rw [sum_below.swap.real];apply sum_congr.real;intro i hi;unfold l2.energy;rw [sum_const_mul.real]
+  rw [eq n d Y,eq F.size b F.point,←sum_const_mul.real,←sum_const.real,←sum_add.real]
+  apply sum_le.real;intro x hx
+  have i : a*m+x<k*m
+    have q := mul_le_mul_left.nat m (a+1) k (by omega);nlinarith
+  have c := acc _ i _ i
+  rw [amp.field_gram.diagonal m _ _ _ a x hx,amp.field_gram.diagonal m _ _ _ a x hx,←complex.of_real_mul,←complex.of_real_sub,complex.abs_of_real] at c
+  linarith [neg_le_abs.real ((∑ j<F.size, b j*complex.norm_sq (W a (F.point j) x))-L*(∑ j<n, d j*complex.norm_sq (W a (Y j) x)))]

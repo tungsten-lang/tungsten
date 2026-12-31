@@ -1,4 +1,4 @@
-import modular.compact_root_count
+import cm.compact_root_count
 
 #axioms dsnear.count.scalar
 #axioms dsnear.count.difference

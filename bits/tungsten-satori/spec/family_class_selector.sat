@@ -1,4 +1,4 @@
-import modular.family_class_selector
+import frames.family_class_selector
 
 #axioms cfam_class.mem
 #axioms cfam_class.same

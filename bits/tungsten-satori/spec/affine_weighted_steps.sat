@@ -1,4 +1,4 @@
-import modular.affine_weighted_steps
+import rh.affine_weighted_steps
 
 #axioms ez.anti
 #axioms ez.lower

@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Multiplication by a parameter at another point
+-- preserves the kernel and maps each step into the
+-- same weight step one length up.
+import rh.section_local_parameter
+
+-> dz.away (H : JetSpaces β) : Prop :=
+  (∃ b, ∀ k, dz.image H.B (H.C k) (H.O 1 k)≤b) ∧
+  ∃ M : ℕ → β → β, (∀ k x, H.B.rank (M k x)=H.B.rank x) ∧
+    (∀ k x, H.B.cap (M k x) (H.O 1 (k+1))=M k (H.B.cap x (H.O 1 k))) ∧
+    ∀ j k, H.B.le (M k (dz.slice H j k)) (dz.slice H j (k+1))
+
++ dz.next (H : JetSpaces β) (b : dz.lattice H.B) (s : dz.at_mark H) (u : dz.away H) (j k : ℕ) :
+    cz.value (dz.dim H.B H.C H.Z) j k≤cz.value (dz.dim H.B H.C H.Z) j (k+1)
+  obtain ⟨t,M,r,o,z⟩ := u
+  rw [dz.rank_value H s j k,dz.rank_value H s j (k+1)]
+  have e := dz.image_le H.B b _ _ (H.O 1 (k+1+1)) (z (j+1) (k+1))
+  unfold dz.image at e
+  rw [o,r,r] at e
+  exact e
+
++ dz.growth (H : JetSpaces β) (b : dz.lattice H.B) (s : dz.at_mark H) (u : dz.away H) (j : ℕ) :
+    cz.increasing (cz.value (dz.dim H.B H.C H.Z) j)
+  constructor
+  · intro i k
+    induction k with l k ih l
+    · have e : i=0 := by omega
+      rw [e];linarith
+    rw [succ_eq_add_one.nat]
+    by_cases y : i≤k
+    · linarith [ih y,dz.next H b s u j k]
+    have e : i=k+1 := by omega
+    rw [e];linarith
+  obtain ⟨M,g⟩ := u.1
+  refine ⟨M,?_⟩;intro k
+  rw [dz.rank_value H s]
+  have t := dz.image_le H.B b _ _ (H.O 1 (k+1)) (b.2.1 (H.C (k+1)) (H.Z (j+1) (k+1))).1
+  unfold dz.slice
+  linarith [g (k+1)]

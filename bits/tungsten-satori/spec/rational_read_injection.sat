@@ -1,4 +1,4 @@
-import modular.rational_read_injection
+import frames.rational_read_injection
 
 #axioms fgl.read.lift
 #axioms fgl.read.injective

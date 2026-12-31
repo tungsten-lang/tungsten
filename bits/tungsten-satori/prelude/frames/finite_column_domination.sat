@@ -1,0 +1,67 @@
+-- A finite test already contains the source indicator. Its bound
+-- for observation can depend freely on the length of the list.
+import frames.finite_column_value
+import frames.class_grid_restriction
+import frames.invariant_pair_restriction
+
++ amp.list_value.support (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (r : ℕ) (L : ℕ → α) (u : β) (away : ¬C (x/m) u) :
+    amp.list_value m x y pull W C r L u=complex.zero
+  unfold amp.list_value; apply csum.zero_of_all_zero
+  intro i hi; rw [amp.cut_product.factor]
+  unfold amp.indicator; rw [if_neg away,complex.zero_mul,complex.mul_zero,complex.zero_mul]
+
++ amp.list_value.integral (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (r : ℕ) (L : ℕ → α) (n : ℕ) (q : ℕ → ℂ) (Y : ℕ → β) :
+    csum n (fun j => complex.mul (q j) (amp.list_value m x y pull W C r L (Y j)))=
+      amp.cell_integral n q Y (C (x/m)) (amp.list_value m x y pull W C r L)
+  unfold amp.cell_integral; apply csum.congr
+  intro i hi; by_cases h : C (x/m) (Y i)
+  · rw [if_pos h]
+  rw [if_neg h,amp.list_value.support m x y pull W C r L _ h,complex.mul_zero]
+
++ amp.list_value.dominated (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (A : β → Prop) (r : ℕ) (L : ℕ → α) (B : ℝ) (nn : 0≤B) (bound : ∀ u, complex.abs (W u (y%m))≤B)
+    (u : β) (hit : C (x/m) u) :
+    complex.abs (amp.list_value m x y pull (amp.restrict_node A W) C r L u)≤((r : ℝ)*B)*complex.abs (W u (x%m))
+  unfold amp.list_value
+  rw [mul_assoc.real,←sum_const.real (B*complex.abs (W u (x%m))) r]
+  apply le_trans.real _ _ _ (cfs.csum_abs_le r (fun i => amp.cut_product m x y pull (amp.restrict_node A W) C u complex.one (y/m,L i)))
+  apply sum_le.real; intro i hi
+  have z : 0≤B*complex.abs (W u (x%m)) := mul_nonneg.real _ _ nn (complex.abs_nonneg (W u (x%m)))
+  rw [amp.cut_product.factor,amp.bare.restrict,complex.one_mul]
+  have ef : fst (y/m,L i)=y/m := by rfl
+  have es : snd (y/m,L i)=L i := by rfl
+  simp only [ef,es]
+  unfold amp.indicator
+  rw [if_pos hit,complex.one_mul]
+  by_cases h : C (y/m) (pull (L i) u)
+  · rw [if_pos h,complex.one_mul]
+    by_cases b : A u ∧ A (pull (L i) u)
+    · rw [if_pos b]; unfold amp.bare cmat.row_block cmat.kernel_row
+      have eq : y/m=y/m := by rfl
+      rw [ef,es,if_pos eq,complex.abs_mul,complex.abs_conj,mul_comm.real]
+      exact mul_le_mul_of_nonneg_right.real _ _ _ (bound (pull (L i) u)) (complex.abs_nonneg (W u (x%m)))
+    rw [if_neg b,complex.abs_zero]; exact z
+  rw [if_neg h,complex.zero_mul,complex.abs_zero]; exact z
+
++ amp.cut_product.live_pair (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (u : β) (a : α) (live : amp.cut_product m x y pull W C u complex.one (y/m,a)≠complex.zero) :
+    C (x/m) u ∧ W u (x%m)≠complex.zero ∧ C (y/m) (pull a u) ∧ W (pull a u) (y%m)≠complex.zero
+  rw [amp.cut_product.factor,complex.one_mul] at live
+  have ef : fst (y/m,a)=y/m := by rfl
+  have es : snd (y/m,a)=a := by rfl
+  unfold amp.indicator amp.bare cmat.row_block cmat.kernel_row at live
+  have eq : y/m=y/m := by rfl
+  rw [ef,es,if_pos eq] at live
+  by_cases l : C (x/m) u
+  · rw [if_pos l,complex.one_mul] at live
+    by_cases r : C (y/m) (pull a u)
+    · rw [if_pos r,complex.one_mul] at live
+      refine ⟨l,?_,r,?_⟩
+      · intro e; apply live; rw [e,complex.zero_mul]
+      intro e; apply live
+      have zero : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
+      rw [e,zero,complex.mul_zero]
+    exfalso; apply live; rw [if_neg r,complex.zero_mul]
+  exfalso; apply live; rw [if_neg l,complex.zero_mul,complex.zero_mul]

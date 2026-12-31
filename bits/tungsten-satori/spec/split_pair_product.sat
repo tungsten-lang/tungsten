@@ -1,4 +1,4 @@
-import modular.split_pair_product
+import frames.split_pair_product
 
 #axioms cm_finite_phase.pair_term.value
 #axioms cm_finite_phase.pair_rel

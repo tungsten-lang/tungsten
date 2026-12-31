@@ -1,0 +1,50 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The chart supplies additive closure and admissibility at each
+-- threshold. The section geometry supplies subtraction and division.
+import rh.affine_level_scalars
+import rh.affine_observed_chart
+
+-> nz.levels (P : JetGeometry σ η) (C : SectionChart α σ) : Prop :=
+  (∀ v, C.J.coord 3 v=C.J.zero) ∧
+  (∀ z t, P.ok (C.H z t)) ∧
+  ∀ z t x y, C.H z t x → C.H z t y → C.H z t (C.J.add x y)
+
++ nz.linear (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model P E r) (C : SectionChart α σ) (e : P.A.J=C.J) (a : nz.levels P C) :
+    bz.linear C ∧ ez.stable P C
+  obtain ⟨zero,ok,add⟩ := a
+  have k := o.1.1.1.1
+  have m : zx.module C.J := by rw [←e];exact k.1
+  have z : ∀ v, P.A.J.coord 3 v=P.A.J.zero := by rw [e];exact zero
+  refine ⟨⟨m,zero,?_,add,?_⟩,e,ok,?_⟩
+  · intro u t x y p q
+    obtain ⟨w,b,d⟩ := nz.inverse P E r o z _ (ok u t) x p
+    rw [e] at d
+    have h := add u t _ _ b q
+    rw [←m.2.2.1,d,m.1] at h;exact h
+  · intro i hi u t x p
+    have w := nz.invariant P E r o _ (ok u t) i 3 (by omega) x
+    rw [(nz.coordinate P.A k z i x).1,e] at w;exact w.mp p
+  intro i j d u t;exact nz.invariant P E r o _ (ok u t) i j d
+
+-> nz.shape (C : SectionChart α σ) (K : ResidueCone α) (r : (σ → Prop) → ℝ) : Prop :=
+  az.translate K C.H C.a C.B C.S ∧ az.build K C.H C.U ∧
+  (∀ x, C.U x ↔ ∃ b, bz.bound C.J C.H x b) ∧
+  (∀ x y t v, C.H (C.meet x y) t v ↔ C.H x t v ∧ C.H y t v) ∧
+  (∀ x y z w, K.dist (C.meet x y) (C.meet z w)≤K.dist x z+K.dist y w) ∧
+  (∀ x y, (∀ t v, C.H x t v ↔ C.H y t v) → x=y) ∧
+  (∀ x, az.left (az.rank C.H r x) ∧ az.mean (az.rank C.H r x) (C.B^2) (K.inner x C.a)) ∧
+  ∀ x k : ℝ, 0<k → ∀ z v, C.H (K.scale k z) (k*x) v ↔ C.H z x v
+
++ nz.geometry (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model P E r) (C : SectionChart α σ) (K : ResidueCone α)
+    (st : ez.stable P C) (s : nz.shape C K r) :
+    iz.shape C K ∧ az.space K C.a C.H r (C.B^2)
+  obtain ⟨a,b,c,d,f,g,h,k⟩ := s
+  have ord := o.2.2.2;have v := st.2.1
+  refine ⟨⟨a,b,c,?_,d,f,g⟩,?_,?_,g,k⟩
+  · intro x t;rw [←st.1];exact o.2.2.1.1 _ (v x t)
+  · intro x;refine ⟨?_,h x⟩
+    intro i j l;exact (ord _ _ (v x j) (v x i) (fun z => a.2.1 x j i z l)).1
+  intro x y t u;have w := ord _ _ (v x t) (v y t) u
+  refine ⟨w.1,?_⟩;intro l;unfold az.rank at l;exact w.2 (by linarith)

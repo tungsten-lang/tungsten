@@ -1,4 +1,4 @@
-import modular.gaussian_two_sheet_lift
+import rh.gaussian_two_sheet_lift
 
 #axioms gi.conj.twice
 #axioms gi.conj.expansion

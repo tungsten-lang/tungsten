@@ -1,4 +1,4 @@
-import modular.quadrature_refinement
+import frames.quadrature_refinement
 
 #axioms amp.share.sum
 #axioms amp.refined_nodes.sum

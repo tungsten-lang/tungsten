@@ -1,4 +1,4 @@
-import modular.circle_weight_cut
+import frames.circle_weight_cut
 
 #axioms ktype.cut
 #axioms ktype.powers

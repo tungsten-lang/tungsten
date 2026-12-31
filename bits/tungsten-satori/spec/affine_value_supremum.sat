@@ -1,4 +1,4 @@
-import modular.affine_value_supremum
+import rh.affine_value_supremum
 
 #axioms iz.inter
 #axioms iz.least

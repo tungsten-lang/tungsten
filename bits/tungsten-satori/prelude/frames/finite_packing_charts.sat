@@ -1,0 +1,49 @@
+-- Aggregate any finite family with the sum seminorm.
+import cm.packing_chart_operations
+import cm.packing_factor_chart
+
++ RuleChart.finite (U : ℕ → RuleChart α) (d : ℕ) (m : ℕ)
+    (norm : ∀ i<m, box_seminorm (U i).d (U i).p) (dim : ∀ i<m, (U i).d=d) :
+    ∃ V : RuleChart α, box_seminorm V.d V.p ∧ V.d=m*d ∧
+      (∀ x, V.size x=∑ i<m, (U i).size x) ∧
+      (∀ x y, ∀ i<m, (U i).dist x y≤V.dist x y)
+  induction m with norm dim k ih norm dim
+  · set V := RuleChart.mk 0 (fun _ => (0 : ℝ)) (fun _ : α => fun _ => (0 : ℝ)) with hV
+    have e : V.d=0 := by rw [hV]; rfl
+    have p : V.p=(fun _ => (0 : ℝ)) := by rw [hV]; rfl
+    refine ⟨V,?_,?_,?_,?_⟩
+    · rw [e,p]; refine ⟨?_,?_,?_⟩
+      · intro x y eq; rfl
+      · intro x y; linarith
+      intro c x; linarith
+    · rw [e]; ring
+    · intro x; unfold RuleChart.size; rw [p,sum_below_zero]
+    intro x y i hi; omega
+  obtain ⟨V,hv,sz,rad,dist⟩ := ih (by intro i hi; exact norm i (by omega)) (by intro i hi; exact dim i (by omega))
+  have uk := norm k (by omega)
+  refine ⟨V.pair (U k),RuleChart.pair.norm V (U k) hv uk,?_,?_,?_⟩
+  · have e : (V.pair (U k)).d=V.d+(U k).d := by rfl
+    rw [e,sz,dim k (by omega),succ_eq_add_one.nat]; ring
+  · intro x; rw [RuleChart.pair.size V (U k) hv uk x,rad x,succ_eq_add_one.nat,sum_below_succ]
+  intro x y i hi
+  rw [RuleChart.pair.dist V (U k) hv uk x y]
+  by_cases a : i=k
+  · rw [a]; linarith [RuleChart.dist.nn V hv x y]
+  linarith [dist x y i (by omega),RuleChart.dist.nn (U k) uk x y]
+
++ RuleChart.finite.pack (U : ℕ → RuleChart α) (d m : ℕ)
+    (norm : ∀ i<m, box_seminorm (U i).d (U i).p) (dim : ∀ i<m, (U i).d=d)
+    (C D : α → Prop) (E : α → α → Prop) (R δ B : ℝ)
+    (pos : 0<δ) (big : 2≤B) (ratio : 2*((m : ℝ)*R)≤(B-1)*δ)
+    (rad : ∀ x, C x → D x → ∀ i<m, (U i).size x≤R)
+    (close : ∀ x y, C x → D x → C y → D y → (∀ i<m, (U i).dist x y<δ) → E x y) :
+    rule_packing C D E (B^(m*d))
+  obtain ⟨V,s,e,sz,dist⟩ := RuleChart.finite U d m norm dim
+  rw [←e]
+  apply rule_packing.of_radius C D E V.d V.p s V.v δ _ B pos big ratio
+  · intro x cx dx
+    have a := sum_le.real (fun i => (U i).size x) (fun _ => R) m (rad x cx dx)
+    rw [sum_const.real,←sz x] at a; exact a
+  intro x y cx dx cy dy h; apply close x y cx dx cy dy
+  intro i hi; have h1 : V.dist x y<δ := h
+  linarith [dist x y i hi]

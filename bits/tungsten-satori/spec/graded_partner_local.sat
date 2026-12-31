@@ -1,4 +1,4 @@
-import modular.graded_partner_local
+import frames.graded_partner_local
 
 #axioms cuwa.position.act
 #axioms cuwa.position.partner_difference

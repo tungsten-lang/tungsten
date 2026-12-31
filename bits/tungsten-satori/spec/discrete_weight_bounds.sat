@@ -1,4 +1,4 @@
-import modular.discrete_weight_bounds
+import cm.discrete_weight_bounds
 
 #axioms dsnear.labels.half
 #axioms dsnear.labels.cast

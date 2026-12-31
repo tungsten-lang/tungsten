@@ -1,4 +1,4 @@
-import modular.schur_level_allowance
+import frames.schur_level_allowance
 
 #axioms cuwa.level_energy.allowance
 #axioms cuwa.level_energy.columns

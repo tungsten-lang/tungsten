@@ -1,4 +1,4 @@
-import modular.finite_entropy_bound
+import rh.finite_entropy_bound
 
 #axioms draw.log_tangent
 #axioms draw.entropy.bound

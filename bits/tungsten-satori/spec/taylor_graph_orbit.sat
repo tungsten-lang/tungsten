@@ -1,4 +1,4 @@
-import modular.taylor_graph_orbit
+import rh.taylor_graph_orbit
 
 #axioms yz.frames_of_graphs
 #axioms yz.construct

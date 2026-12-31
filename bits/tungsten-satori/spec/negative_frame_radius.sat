@@ -1,4 +1,4 @@
-import modular.negative_frame_radius
+import frames.negative_frame_radius
 
 #axioms cdot.self_power
 #axioms cmat.negative_frame.column_data

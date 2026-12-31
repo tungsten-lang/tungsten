@@ -1,4 +1,4 @@
-import modular.finite_unitary_frame_index
+import cm.finite_unitary_frame_index
 
 #axioms cwct.ok.finite_frame
 #axioms cwct.ok.frame_index

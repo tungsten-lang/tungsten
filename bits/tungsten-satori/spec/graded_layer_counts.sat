@@ -1,3 +1,3 @@
-import modular.graded_layer_counts
+import frames.graded_layer_counts
 
 #axioms cuwa.layer_sum.bound

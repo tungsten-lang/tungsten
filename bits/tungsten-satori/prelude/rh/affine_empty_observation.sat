@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- If every evaluation vanishes, the generic span has
+-- rank zero. The fourth fibre of this span is then zero.
+import rh.affine_realized_metric
+import rh.affine_scalar_table
+
++ mz.empty (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : iz.model P E r) (d : ℕ) (F : (ℕ → σ) → Prop)
+    (l : ∀ x, F x → ∀ s, zx.jet P.A.J s x d 0=P.A.J.zero)
+    (v : σ) (h : iz.span P E r d F v) : v=P.A.J.zero
+  unfold iz.span at h;obtain z | m := h
+  · obtain ⟨x,w,f⟩ := z;rw [←f];exact l x w 3
+  obtain ⟨U,u,w,t⟩ := m
+  have e := b.1.1
+  have k : E.rank (E.gen U)=0
+    apply b.1.2.2.1.2 (d+1) _ u 0 0
+    intro s i
+    have a : P.B.cap U (ez.O P s 1 (d+1))=U
+      apply e.1.2.2.2.1;intro x;rw [ez.meet P e.1,ez.zero_test P e]
+      exact ⟨fun y => y.1,fun y => ⟨y,u x y,l x (w x y) s⟩⟩
+    unfold dz.image;rw [a];ring
+  have y := gz.dimension P E b.1 r b.2.1 b.2.2.1 _ (ez.finite_gen P E b.1 _ U u) 3
+  have f := (gz.build P E b.1 r b.2.2.1 (E.gen U) 3).1
+  have i : ∀ x, x=P.A.J.zero → iz.view P E r (E.gen U) x
+    intro x c;rw [c];exact b.2.2.1.1 _ f
+  have d0 := b.2.2.2 _ _ e.2.1.2.1 f i
+  exact d0.2 (by linarith [mz.bottom P E r b]) v t
+
++ mz.tiny (J : TaylorModule σ) (h : zx.module J) (d : ℕ) (l : d≤1)
+    (x : ℕ → σ) (j : ∀ k, k≤d → zx.jet J 0 x d k=J.zero) (s : ℕ) :
+    zx.jet J s x d 0=J.zero
+  by_cases a : d=0
+  · have m := j 0 (by omega);rw [a,bz.last J h] at m;rw [a,bz.last J h,m]
+  have a1 : d=0+1 := by omega
+  have n := j d (by omega);rw [bz.last J h,a1] at n
+  have m := j 0 (by omega)
+  rw [a1,bz.trailing J h _ _ 0 0 (by omega) n,bz.last J h] at m
+  rw [a1,bz.trailing J h _ _ 0 0 (by omega) n,bz.last J h,m]

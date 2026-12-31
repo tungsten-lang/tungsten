@@ -1,0 +1,64 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Express the remaining period geometry using reduction and full
+-- period opposites. A stack puts the same weight on the first r and
+-- s digits on the two consecutive periods in the aligned coordinates.
+import rh.period_finite_observers
+import rh.cone_complement_opposite
+
+-> bp.frame (D : GaussianDigits α) (p : ℕ) : Prop :=
+  D.space.valid ∧ bp.radial D ∧ bp.cone D ∧ gi.information D ∧ bp.four D p
+
+-> ms.stack (P : PeriodPair α) (V : FiniteDraw (ℕ → GaussInt)) (r s : ℕ) (d : ℕ → ℝ → ℝ) : α :=
+  P.point V (pw.add r pw.blank d) (pw.add s pw.blank d)
+
+-> ms.addition (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α) : Prop :=
+  ∀ V r s, gi.uniform V (p^(r+s)) g → ∀ a b d, pw.ok r a → pw.ok s b → pw.good d →
+    P.point V (pw.add r a d) (pw.add s b d)=D.space.join (P.point V a b) (ms.stack P V r s d)
+
+-> ms.products (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α) : Prop :=
+  ∀ V r s, gi.uniform V (p^(r+s)) g → ∀ a b d e, pw.ok r a → pw.ok s b → pw.good d → pw.good e →
+    D.inner (P.point V a b) (D.space.join (ms.stack P V r s d) (ms.stack P V r s e))≤
+      D.inner (P.point V a b) (ms.stack P V r s d)+D.inner (P.point V a b) (ms.stack P V r s e)
+
+-> ms.positive (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α) : Prop :=
+  ∀ V r s, gi.uniform V (p^(r+s)) g → ∀ a b, pw.ok r a → pw.ok s b →
+    ∀ n y, ms.site D P n y → 0≤D.inner y (P.point V a b)
+
+-- Opposite and cost for the constant weight only.
+-> ms.full (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α) (R : α → α → ℝ) : Prop :=
+  ∀ V r s x y, ms.hidden D P (p^(r+s)) g V x y → ∀ C : ℝ, 0≤C → ∃ o,
+    bp.reverse D R (ms.stack P V r s (fun _ _ => C)) o ∧ 0≤D.inner x o ∧ 0≤D.inner y o ∧
+    ∀ a b, pw.ok r a → pw.ok s b → bp.split D (ms.stack P V r s (fun _ _ => C)) o (P.point V a b)
+
+-- Orbits.isCentral_smul_periodStack in complementary form.
+-> ms.kept (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α) (R : α → α → ℝ) : Prop :=
+  ∀ V r s, gi.uniform V (p^(r+s)) g → ∀ d e, pw.good d → pw.good e →
+    ∀ C : ℝ, (∀ k u, d k u+e k u=C) →
+      R (ms.stack P V r s d) (ms.stack P V r s e)≤
+        D.inner (ms.stack P V r s d) (ms.stack P V r s e)
+
+-> ms.geometry (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α) : Prop :=
+  (∀ V, P.point V pw.blank pw.blank=D.zero) ∧
+  ms.addition D p g P ∧ ms.positive D p g P ∧
+  ∃ R, bp.reduction D p R ∧ ms.full D p g P R ∧ ms.kept D p g P R
+
++ pw.fill (d : ℕ → ℝ → ℝ) (hd : pw.good d) :
+    ∃ e : ℕ → ℝ → ℝ, ∃ C : ℝ, pw.good e ∧ 0≤C ∧ ∀ k u, d k u+e k u=C
+  obtain ⟨C,n,b⟩ := pw.good.ceiling d hd
+  refine ⟨pw.sub (fun _ _ => C) d,C,pw.cut _ _ (pw.const C n) hd,n,?_⟩
+  intro k u;unfold pw.sub;rw [if_pos (b k u).2];linarith
+
++ pw.sum_flat (r : ℕ) (d e : ℕ → ℝ → ℝ) (C : ℝ) (h : ∀ k u, d k u+e k u=C) :
+    pw.add r (pw.add r pw.blank d) e=pw.add r pw.blank (fun _ _ => C)
+  funext j;funext k;funext u;unfold pw.add
+  by_cases l : j<r
+  · simp only [if_pos l];linarith [h k u]
+  simp only [if_neg l]
+
++ ms.flat (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α) (law : ms.addition D p g P)
+    (V : FiniteDraw (ℕ → GaussInt)) (r s : ℕ) (v : gi.uniform V (p^(r+s)) g)
+    (d e : ℕ → ℝ → ℝ) (hd : pw.good d) (he : pw.good e) (C : ℝ)
+    (h : ∀ k u, d k u+e k u=C) :
+    ms.stack P V r s (fun _ _ => C)=D.space.join (ms.stack P V r s d) (ms.stack P V r s e)
+  have a := law V r s v _ _ _ (pw.add.ok r _ _ (pw.blank.ok r) hd) (pw.add.ok s _ _ (pw.blank.ok s) hd) he
+  rw [pw.sum_flat r d e C h,pw.sum_flat s d e C h] at a;exact a

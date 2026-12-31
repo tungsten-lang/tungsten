@@ -1,4 +1,4 @@
-import modular.matrix_column_ball
+import frames.matrix_column_ball
 
 #axioms cmat.column_ball.entry
 #axioms cmat.column_ball.unitary

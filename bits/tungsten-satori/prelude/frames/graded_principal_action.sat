@@ -1,0 +1,38 @@
+-- A principal matrix moves an integral vector by a multiple
+-- of the modulus. Use the same assertion between two bases.
+import frames.graded_principal_factor
+import cm.graded_local_pullback
+import frames.graded_marked_projection
+
++ cmat.principal.divide (w : ℂ → ℝ) (fw : cfin_place w) (n : ℕ) (q : ℂ) (nz : q≠complex.zero)
+    (A : ℕ → ℕ → ℂ) (pr : cmat.principal n w (w q) A) (x : ℕ → ℂ) (val : ∀ i<n, w (x i)≤1) :
+    ∀ i<n, w (complex.mul (complex.inv q) (complex.sub (cmat.apply n A x i) (x i)))≤1
+  obtain ⟨p,pw⟩ := fw
+  have mat : cmat.is_val_int w n (cmat.scalar_multiple (complex.inv q) (cmat.increment A))
+    intro i hi j hj; unfold cmat.scalar_multiple
+    rw [cpadic_place.mul p w pw]
+    have le := mul_le_mul_of_nonneg_left.real _ _ _ (pr i hi j hj) (cpadic_place.nonneg p w pw (complex.inv q))
+    rw [←cpadic_place.mul p w pw (complex.inv q) q,complex.inv_mul_cancel q nz,cpadic_place.one p w pw] at le
+    exact le
+  intro i hi
+  have h := cmat.is_val_int.apply w ⟨p,pw⟩ n _ mat x val i hi
+  have eq : cmat.apply n (cmat.increment A) x i=complex.sub (cmat.apply n A x i) (x i)
+    have e : cmat.apply n (cmat.increment A) x i=complex.sub (cmat.apply n A x i) (cmat.apply n cmat.id x i)
+      unfold cmat.apply cmat.increment; rw [←csum.sub]; apply csum.congr; intro j hj; ring
+    rw [e,cmat.apply_id_m50 n x i hi]
+  rw [cmat.apply.scalar_multiple,eq] at h; exact h
+
++ cuwa.position.divide (w : ℂ → ℝ) (fw : cfin_place w) (n : ℕ) (q : ℂ) (nz : q≠complex.zero)
+    (A X J T : ℕ → ℕ → ℂ) (inv : cmat.eq_on n (cmat.mul n J T) cmat.id)
+    (gl : cmat.is_val_gl w n (cuwa.position n X T A)) (pr : cmat.principal n w (w q) (cuwa.position n X T A))
+    (x : ℕ → ℂ) (out : ∀ i<n, w (cmat.apply n X (cmat.apply n A x) i)≤1) :
+    ∀ i<n, w (complex.mul (complex.inv q) (complex.sub (cmat.apply n X (cmat.apply n A x) i) (cmat.apply n J x i)))≤1
+  have src := cuwa.position.pull w fw n A X J T inv gl x out
+  have left := cmat.right_inverse_of_left n T J inv
+  have e : ∀ t<n, cmat.apply n T (cmat.apply n J x) t=x t
+    intro t ht; exact cmat.apply.undo n T J left x t ht
+  intro i hi
+  have h := cmat.principal.divide w fw n q nz _ pr _ src i hi
+  unfold cuwa.position at h
+  rw [cmat.apply_mul_rect,cmat.apply.agree n _ _ x e i,cmat.apply_mul_rect] at h
+  exact h

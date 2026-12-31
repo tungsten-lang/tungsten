@@ -1,0 +1,19 @@
+-- The two systems together have size at most n, and their
+-- entries use the same radius as the frame products.
+import frames.matrix_cramer_pair
+import frames.graded_frame_minor_bound
+
++ cuwa.product_radius.short (n l q : ℕ) (one : 1≤n) (le : l≤n) (B : ℝ)
+    (big : 4≤B) (level : B^10≤(q:ℝ)) :
+    2*((l:ℝ)*cuwa.product_radius B n)^l<((q^(n^4):ℕ):ℝ)
+  have minor := cuwa.product_radius.minor n l le B (by linarith)
+  have a : n^3≤n^4 := pow_le_pow_right.nat n 3 4 one (by omega)
+  have h : 1≤n^3 := one_le_pow.nat n 3 one
+  have index : 1+6*n^3≤10*n^4 := by omega
+  have step := pow_le_pow_right.real B _ _ (by linarith) index
+  rw [pow_add.real,pow_one.real,pow_mul.real B 10 (n^4)] at step
+  rw [cast_pow.real]
+  have lo := one_le_pow.real B (6*n^3) (by linarith)
+  have last := pow_le_pow_left.real _ _ (n^4) (pow_nonneg.real B (by linarith) 10) level
+  have e : 2*((l:ℝ)*cuwa.product_radius B n)^l<B*B^(6*n^3) := by nlinarith
+  linarith

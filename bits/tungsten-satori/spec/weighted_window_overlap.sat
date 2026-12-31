@@ -1,4 +1,4 @@
-import modular.weighted_window_overlap
+import frames.weighted_window_overlap
 
 #axioms packing.integral.exchange
 #axioms packing.integral.overlap

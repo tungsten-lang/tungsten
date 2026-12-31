@@ -1,4 +1,4 @@
-import modular.graded_quotient_density
+import frames.graded_quotient_density
 
 #axioms csbe.density.of_quotient
 #axioms csbe.density.of_frames

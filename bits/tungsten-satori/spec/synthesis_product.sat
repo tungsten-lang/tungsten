@@ -1,4 +1,4 @@
-import modular.synthesis_product
+import frames.synthesis_product
 
 #axioms amp.pi_weights.step
 #axioms amp.pi_fields.step

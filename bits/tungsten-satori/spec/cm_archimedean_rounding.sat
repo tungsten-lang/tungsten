@@ -1,4 +1,4 @@
-import modular.cm_archimedean_rounding
+import cm.cm_archimedean_rounding
 
 #axioms ctp.emb.quadratic_sum
 #axioms ctp.round

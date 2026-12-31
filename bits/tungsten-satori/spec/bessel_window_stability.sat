@@ -1,4 +1,4 @@
-import modular.bessel_window_stability
+import cm.bessel_window_stability
 
 #axioms bframe.member.product
 #axioms bframe.samples.invariant

@@ -1,4 +1,4 @@
-import modular.family_regrouping
+import frames.family_regrouping
 
 #axioms cfam_sum.bucket.active
 #axioms cfam_sum.bucket.slice

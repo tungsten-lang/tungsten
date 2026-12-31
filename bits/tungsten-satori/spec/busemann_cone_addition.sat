@@ -1,4 +1,4 @@
-import modular.busemann_cone_addition
+import rh.busemann_cone_addition
 
 #axioms bp.inner_join
 #axioms bp.increase

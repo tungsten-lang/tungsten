@@ -1,0 +1,84 @@
+-- Separate two ends of a sampled rational transition. A joint
+-- restriction can be estimated by a different test at either end.
+import frames.sample_cut_partition
+import frames.supported_field_sums
+import frames.uniform_packing_bounds
+import frames.grid_difference_tight
+
+-> amp.pair_slice (pull : α → β → β) (C : β → Prop) (f g : β → ℂ) (A : β → β → Prop)
+    (u : β) (z : ℂ) (a : α) : ℂ :=
+  if A u (pull a u) ∧ C (pull a u) then complex.mul (complex.mul z (f u)) (complex.conj (g (pull a u))) else complex.zero
+
+-> amp.pair_slices (pull : α → β → β) (C : β → Prop) (f g : β → ℂ) (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ)
+    (A : β → β → Prop) (t : ℕ) (a : α) : ℂ :=
+  csum (k t) (fun j => amp.pair_slice pull C f g A (Y t j) (q t j) a)
+
++ amp.pair_slice.bound (P : α → Prop) (pull : α → β → β) (C : β → Prop) (f g : β → ℂ) (A : β → β → Prop)
+    (u : β) (z : ℂ) (F G : β → ℂ)
+    (agree : ∀ v, A u v → f u=F u ∧ g v=G v)
+    (B : ℝ) (h : cfam_abs (fun a => P a ∧ C (pull a u)) (fun a => G (pull a u)) B) :
+    cfam_abs P (amp.pair_slice pull C f g A u z) (complex.abs z*complex.abs (F u)*B)
+  apply cfam_abs.on_support P (fun a => P a ∧ C (pull a u))
+  · intro n X hx
+    have b := mul_le_mul_of_nonneg_left.real _ _ _ (h n X hx) (mul_nonneg.real _ _ (complex.abs_nonneg z) (complex.abs_nonneg (F u)))
+    apply le_trans.real _ _ _ _ b
+    rw [←sum_const_mul.real]; apply sum_le.real
+    intro i hi; unfold amp.pair_slice
+    by_cases hit : A u (pull (X i) u) ∧ C (pull (X i) u)
+    · obtain ⟨e,d⟩ := agree _ hit.1
+      rw [if_pos hit,e,d,complex.abs_mul,complex.abs_mul,complex.abs_conj]; linarith
+    rw [if_neg hit,complex.abs_zero]
+    exact mul_nonneg.real _ _ (mul_nonneg.real _ _ (complex.abs_nonneg z) (complex.abs_nonneg (F u))) (complex.abs_nonneg (G (pull (X i) u)))
+  intro a ha live; refine ⟨ha,?_⟩
+  by_contra miss; apply live; unfold amp.pair_slice
+  have off : ¬(A u (pull a u) ∧ C (pull a u)) := by intro e; exact miss e.2
+  rw [if_neg off]
+
++ amp.pair_slices.bound (P : α → Prop) (pull : α → β → β) (C : β → Prop) (f g : β → ℂ) (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ)
+    (A : β → β → Prop) (F G : β → ℂ) (agree : ∀ u v, A u v → f u=F u ∧ g v=G v)
+    (R B : ℝ) (nn : 0≤B)
+    (src : ∀ t, (∑ j<k t, complex.abs (q t j)*complex.abs (F (Y t j)))≤R)
+    (dst : ∀ u, cfam_abs (fun a => P a ∧ C (pull a u)) (fun a => G (pull a u)) B) (t : ℕ) :
+    cfam_abs P (amp.pair_slices pull C f g k Y q A t) (R*B)
+  have h := mul_le_mul_of_nonneg_right.real _ _ _ (src t) nn
+  rw [←sum_mul_const.real] at h
+  apply cfam_abs.mono_bound _ _ _ _ h
+  unfold amp.pair_slices
+  apply cfam_abs.csum_bound P (fun j => amp.pair_slice pull C f g A (Y t j) (q t j)) (fun j => complex.abs (q t j)*complex.abs (F (Y t j))*B) (k t)
+  intro j hj; exact amp.pair_slice.bound P pull C f g A (Y t j) (q t j) F G (agree (Y t j)) B (dst (Y t j))
++ amp.pair_slices.split (pull : α → β → β) (C : β → Prop) (f g : β → ℂ) (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (S T : β → Prop) (t : ℕ) (a : α) :
+    amp.pair_slices pull C f g k Y q (fun u v => True) t a=
+      complex.add (amp.pair_slices pull C f g k Y q (fun u v => S u ∧ T v) t a)
+        (complex.add (amp.pair_slices pull C f g k Y q (fun u v => ¬S u) t a)
+          (amp.pair_slices pull C f g k Y q (fun u v => S u ∧ ¬T v) t a))
+  have part : ∀ L R D : Prop, ∀ z : ℂ, (if D then z else complex.zero)=
+      complex.add (if (L ∧ R) ∧ D then z else complex.zero)
+        (complex.add (if ¬L ∧ D then z else complex.zero) (if (L ∧ ¬R) ∧ D then z else complex.zero))
+    intro L R D z; by_cases l : L <;> by_cases r : R <;> by_cases d : D <;> simp [l,r,d] <;> ring
+  unfold amp.pair_slices; rw [←csum.add,←csum.add]
+  apply csum.congr; intro j hj; unfold amp.pair_slice
+  exact part (S (Y t j)) (T (pull a (Y t j))) _ _
+
++ amp.pair_slices.live (pull : α → β → β) (C : β → Prop) (f g : β → ℂ) (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (S T : β → Prop) (t : ℕ) (a : α)
+    (live : amp.pair_slices pull C f g k Y q (fun u v => S u ∧ T v) t a≠complex.zero) :
+    ∃ u, S u ∧ T (pull a u)
+  by_contra miss; apply live; unfold amp.pair_slices
+  apply csum.zero_of_all_zero; intro j hj
+  have off : ¬((S (Y t j) ∧ T (pull a (Y t j))) ∧ C (pull a (Y t j)))
+    intro e; exact miss ⟨Y t j,e.1⟩
+  unfold amp.pair_slice; rw [if_neg off]
+
++ amp.column_samples.pair_slices (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (mem : ∀ t, ∀ j<k t, C (x/m) (Y t j)) :
+    amp.column_samples m x y pull W C k Y q=
+      amp.pair_slices pull (C (y/m)) (fun u => W u (x%m)) (fun v => W v (y%m)) k Y q (fun u v => True)
+  funext t; funext a; unfold amp.column_samples amp.pair_slices; rw [amp.fixed.eval]
+  apply csum.congr; intro j hj
+  have h : fst (y/m,a)=y/m := by rfl
+  have d : snd (y/m,a)=a := by rfl
+  have same : y/m=y/m := by rfl
+  unfold amp.cut_product amp.pair_slice cmat.row_block cmat.kernel_row amp.indicator
+  rw [h,d,if_pos same,if_pos (mem t j hj),complex.one_mul]
+  by_cases hit : C (y/m) (pull a (Y t j))
+  · rw [if_pos hit,if_pos hit,complex.one_mul]
+  rw [if_neg hit,if_neg hit,complex.zero_mul,complex.mul_zero,complex.zero_mul]

@@ -1,0 +1,75 @@
+-- Satori adaptation via abc-lean, 6b1a33c1a32933e35fb9584b09ac00f74f4eea16. See NOTICE and LICENSE.
+import rh.taylor_contact_orbit
+import rh.taylor_moving_polynomials
+
++ ad.realize (D : ρ → FlagSite σ τ η δ) (Y : RatioSite ρ α σ) (P : UnitPencil α δ) (A : CommRing σ)
+    (T : OrbitTriple α) (v : α) (a d : ℝ) (p u n q k : ℕ) (l r : σ)
+    (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (x : ℕ → α) (H G : α → α)
+    (space : tx.space P.U) (dist : yx.distinct T) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (ha : 0<a) (hd : 0<d) (tr : tz.truncated A p k) (part : sz.partition A l r)
+    (act : tz.action P.U A p (sz.mask A p a l r) F L)
+    (prof : pz.profile P.U T v p u n a P.N d F (pz.system A p (sz.mask A p a l r)) H G)
+    (fam : ad.atlas D Y P A T v d p u n q l r F L x (sz.generator A p u n (sz.piece u n l r)) (tz.dual A p u n k (sz.piece u n l r))) :
+    ∃ Q : ℕ → RatioSite (FlagSite σ τ η δ) α σ, ac.tz_family ac.ab_table (ad.install D Y P p) A T v d p u n q k l r L Q x ∧
+    ∃ label : ℕ → σ, ∃ N : ℕ, ∀ i<q^2, ∃ S : OrbitTriple α, ∃ s, x i=L s v ∧ S.lo=P.node i ∧
+      yx.distinct S ∧ pz.move P.U T S (L s) ∧ ∀ t, N<t →
+        ac.ab_observed (fun M : FlagSite σ τ η δ => M) (ad.install D Y P p) T (Q t) p t (L (label t) (P.U.scale d v)) ∧
+        ∃ Z, ac.ab_observed (fun M : FlagSite σ τ η δ => M) (ad.install D Y P p) S Z p t (L (label t) (P.U.scale d v)) ∧
+          ac.linked (fun M : FlagSite σ τ η δ => M) (ad.install D Y P p) A T S v d p u n t l r L s
+            (sz.generator A p u n (sz.piece u n l r)) (tz.dual A p u n k (sz.piece u n l r)) (Q t) Z
+  have atlas := ad.translate D Y P A T v d p u n q l r F L x (sz.generator A p u n (sz.piece u n l r)) (tz.dual A p u n k (sz.piece u n l r)) a k H G ha hd tr part act prof fam
+  exact ac.realize D (ad.install D Y P p) A T v a d p u n q k l r F L x H G space dist opp ha hd tr part act prof atlas
+
++ ad.unique (F : (ℕ → Prop) → Prop) (u : jz.tail F) (p : ℕ) (hp : 2≤p)
+    (x : ℕ → ℝ) (a b : ℝ) (h : jz.tends F p x a) (g : jz.tends F p x b) : a=b
+  have le : ∀ c d, jz.tends F p x c → jz.tends F p x d → c≤d
+    intro c d v w;by_contra bad
+    have pos : 0<(c-d)/3 := by linarith
+    obtain ⟨k,l,r⟩ := u.1.2.2.2 _ (tx.both F u.1 _ _ (v _ pos) (w _ pos))
+    have f : c-(c-d)/3≤d+(c-d)/3
+      apply cz.cancel _ _ _ (jz.positive p hp k);nlinarith [l.1,r.2]
+    linarith
+  exact le_antisymm.real _ _ (le a b h g) (le b a g h)
+
++ ad.recover (S : FlagSite σ τ η δ) (P : UnitPencil α δ) (C : SectionChart α σ)
+    (p : ℕ) (a : ad.origin S P C p) (f : ℕ → ℕ) (i : ℕ)
+    (old : ac.ab_trace S P C p (f i) i) (z : α) (y : δ) :
+    ((ad.pencil S C p f P).X).contact i z y=P.X.contact i z y
+  by_cases dom : ad.domain S C p z y
+  · obtain ⟨⟨d,grid⟩,Y,w,v⟩ := dom
+    have hp := a.2.1.1.1.1
+    have weights : bz.weights C.U 1 (fun _ => z) := by intro j hj;exact grid.1
+    obtain ⟨R,r⟩ := bz.cover C P.U a.2.2.1 1 _ weights _ (jz.positive p hp d)
+    have h := ad.observations S P C p a f i d z R grid (r 0 (by omega)) Y y w v
+    exact ad.unique _ a.2.2.2.2.2.1 p hp _ _ _ h (old d z R grid (r 0 (by omega)) Y y w v)
+  show (if ad.domain S C p z y then ad.canonical S C p (f i) z y else P.X.contact i z y)=P.X.contact i z y
+  rw [if_neg dom]
+
+-> ad.divide (W : WeightedSteps τ) (q : ℝ) : WeightedSteps τ :=
+  WeightedSteps.mk W.n W.A (fun i => W.b i/q) (W.t/q)
+
++ ad.rescale (E : SectionFamily τ η) (W : WeightedSteps τ) (f : τ → ℝ) (q : ℝ) (h : 0<q) :
+    q^2*(jz.eval E (ad.divide W q) f/q)=jz.eval E W f
+  have u : (∑ i<W.n, W.b i/q*f (W.A i))=(1/q)*(∑ i<W.n, W.b i*f (W.A i))
+    rw [←sum_const_mul.real];apply sum_below.congr;intro i hi;field_simp <;> ring
+  show q^2*((W.t/q*f E.top+(∑ i<W.n, W.b i/q*f (W.A i)))/q)=jz.eval E W f
+  rw [u];unfold jz.eval;field_simp <;> ring
+
++ ad.local_limit (S : FlagSite σ τ η δ) (P : UnitPencil α δ) (C : SectionChart α σ)
+    (p : ℕ) (a : ad.origin S P C p) (j d : ℕ) (z : α) (R : ℕ)
+    (grid : az.grid C.H C.U (jz.scale p d) z)
+    (bound : bz.bound C.J C.H z ((R:ℝ)/jz.scale p d))
+    (Y : ℕ → WeightedSteps τ) (y : δ) (w : jz.valid S.geom S.family Y) (v : S.Z.rep Y y)
+    (e : ℝ) (he : 0<e) :
+    S.Z.F (fun k =>
+      ad.canonical S C p j z y-e≤jz.eval S.family (ad.divide (Y k) (jz.scale p k))
+        (jz.local S.geom S.family C j z (jz.scale p d) R (jz.ratio p d k))/jz.scale p k ∧
+      jz.eval S.family (ad.divide (Y k) (jz.scale p k))
+        (jz.local S.geom S.family C j z (jz.scale p d) R (jz.ratio p d k))/jz.scale p k≤ad.canonical S C p j z y+e)
+  have h := ad.at_source S P C p a j d z R grid bound Y y w v e he
+  apply a.2.2.2.2.2.1.1.2.1 _ _ h
+  intro k hk
+  have pos := jz.positive p a.2.1.1.1.1 k
+  constructor
+  · apply cz.cancel _ _ _ pos;rw [ad.rescale _ _ _ _ pos];exact hk.1
+  apply cz.cancel _ _ _ pos;rw [ad.rescale _ _ _ _ pos];exact hk.2

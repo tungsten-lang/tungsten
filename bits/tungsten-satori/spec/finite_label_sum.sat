@@ -1,4 +1,4 @@
-import modular.finite_label_sum
+import cm.finite_label_sum
 
 #axioms label_sum.split
 #axioms label_sum.bound

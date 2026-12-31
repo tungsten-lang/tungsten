@@ -1,4 +1,4 @@
-import modular.orbit_digit_pairs
+import rh.orbit_digit_pairs
 
 #axioms oc.up
 #axioms oc.whole

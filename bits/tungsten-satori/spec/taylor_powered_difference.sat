@@ -1,4 +1,4 @@
-import modular.taylor_powered_difference
+import rh.taylor_powered_difference
 
 #axioms vz.power
 #axioms vz.chain

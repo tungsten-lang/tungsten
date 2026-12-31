@@ -1,4 +1,4 @@
-import modular.integral_frame_discriminant
+import frames.integral_frame_discriminant
 
 #axioms cuwa.frame_disc.integral
 #axioms cuwa.frame_disc.ge_one

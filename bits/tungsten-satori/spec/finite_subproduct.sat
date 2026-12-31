@@ -1,3 +1,3 @@
-import modular.finite_subproduct
+import frames.finite_subproduct
 
 #axioms real_prod.injection_le

@@ -1,4 +1,4 @@
-import modular.taylor_active_band
+import rh.taylor_active_band
 
 #axioms sz.digits
 #axioms sz.band_test

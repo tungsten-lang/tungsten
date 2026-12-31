@@ -1,4 +1,4 @@
-import modular.finite_block_level
+import frames.finite_block_level
 
 #axioms fher.small.sum
 #axioms fher.small.mul

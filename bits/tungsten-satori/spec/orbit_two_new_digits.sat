@@ -1,3 +1,3 @@
-import modular.orbit_two_new_digits
+import rh.orbit_two_new_digits
 
 #axioms oc.halves

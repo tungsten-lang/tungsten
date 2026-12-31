@@ -1,4 +1,4 @@
-import modular.finite_approximation_pairs
+import frames.finite_approximation_pairs
 
 #axioms fin_filter.approx.pairs
 #axioms fin_filter.approx.table

@@ -1,0 +1,38 @@
+-- Translation pairs entire fibers. On the paired points the two
+-- pullbacks are inverse, even if the identity acts as a projection.
+import frames.stabilizer_class_shift
+
+prop_structure amp.fiber_pair (P Q : α → Prop) (pull : α → β → β) (b c : α) (u : α → α) :=
+  into : ∀ a, P a → Q (u a)
+  injective : ∀ a x, P a → P x → u a=u x → a=x
+  onto : ∀ x, Q x → ∃ a, P a ∧ u a=x
+  forward : ∀ a, P a → ∀ y, pull b (pull a y)=pull (u a) y
+  backward : ∀ a, P a → ∀ y, pull c (pull (u a) y)=pull a y
+
++ amp.full_fiber.pair (D Γ K : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (q : cspa.sub D Γ one mul inv) (k : cspa.sub D K one mul inv)
+    (Y : ℕ → α) (red : α → ℕ) (i j s : ℕ) (di : D (Y i)) (dj : D (Y j))
+    (z : α) (dz : D z)
+    (pull : α → β → β) (act : ∀ a b, Γ a → Γ b → ∀ y, pull (mul a b) y=pull b (pull a y))
+    (b : α) (h : amp.over Γ K mul inv Y red i s j b) :
+    amp.fiber_pair (amp.full_fiber Γ K mul inv z (Y i)) (amp.full_fiber Γ K mul inv z (Y j))
+      pull b (inv b) (fun a => mul a b)
+  have db := q.le _ h.1
+  have back : amp.over Γ K mul inv Y red j (red (amp.relative mul inv Y j i (inv b))) i (inv b)
+    refine ⟨q.inv_in _ h.1,?_,rfl⟩
+    rw [amp.relative.inverse D one mul inv g Y i j di dj b db]
+    exact k.inv_in _ h.2.1
+  have cancel : ∀ a, Γ a → mul (mul a b) (inv b)=a
+    intro a ha;exact cspa.mul_inv_cancel_right D one mul inv g a b (q.le _ ha) db
+  refine ⟨?_,?_,?_,?_,?_⟩
+  · intro a ha;exact amp.full_fiber.compose_over D Γ K one mul inv g q k Y red i j s di dj z dz a b ha h
+  · intro a x ha hx e
+    rw [←cancel a ha.1,e,cancel x hx.1]
+  · intro x hx
+    have r := amp.full_fiber.compose_over D Γ K one mul inv g q k Y red j i _ dj di z dz x (inv b) hx back
+    refine ⟨mul x (inv b),r,?_⟩
+    have y := cspa.mul_inv_cancel_right D one mul inv g x (inv b) (q.le _ hx.1) (g.inv_in _ db)
+    rw [cspa.inv_inv D one mul inv g b db] at y;exact y
+  · intro a ha y;symm;exact act a b ha.1 h.1 y
+  intro a ha y
+  rw [←act (mul a b) (inv b) (q.mul_in _ _ ha.1 h.1) (q.inv_in _ h.1) y,cancel a ha.1]

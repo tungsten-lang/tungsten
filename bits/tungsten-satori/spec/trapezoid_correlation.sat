@@ -1,4 +1,4 @@
-import modular.trapezoid_correlation
+import rh.trapezoid_correlation
 
 #axioms mellin.window.nn
 #axioms mellin.window.left

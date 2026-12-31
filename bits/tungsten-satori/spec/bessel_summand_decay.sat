@@ -1,4 +1,4 @@
-import modular.bessel_summand_decay
+import cm.bessel_summand_decay
 
 #axioms LaplacePair.power_bound.product
 #axioms BesselGraphSum.response_bound

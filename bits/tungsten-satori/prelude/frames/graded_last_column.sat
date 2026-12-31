@@ -1,0 +1,33 @@
+-- Inverting the full flag product gives a vector paired as the
+-- final coordinate. The opposite flag coordinates must vanish.
+import cm.graded_isotropic_pair
+import cm.flag_norm_balance
+import cm.cm_matrix_reindex
+
+-> cuwa.last_column (b k : ℕ) (A Z : ℕ → ℕ → ℂ) (i : ℕ) : ℂ :=
+  cmat.mul (k+1) (cuwa.flag_cols b A) (cmat.inv (k+1) Z) i k
+
++ cuwa.last_column.apply (n b k : ℕ) (room : b+k<n) (A Z : ℕ → ℕ → ℂ) (i : ℕ) :
+    cmat.apply n A (cuwa.flag_embedding b (k+1) (cmat.col (cmat.inv (k+1) Z) k)) i=cuwa.last_column b k A Z i
+  rw [cuwa.flag_embedding.apply n b (k+1) (by omega)]; unfold cuwa.last_column cmat.mul cuwa.flag_cols cmat.col; trivial
+
++ cuwa.last_column.pair (n b k : ℕ) (room : b+k<n) (H A Z : ℕ → ℕ → ℂ)
+    (eq : cmat.eq_on (k+1) (cuwa.frame_product n b H A) Z) (nz : cmat.det (k+1) Z≠complex.zero)
+    (i : ℕ) (hi : i<k+1) :
+    cmat.apply n H (cuwa.last_column b k A Z) (b+i)=cmat.id i k
+  have agree : ∀ t<n, cuwa.last_column b k A Z t=cmat.apply n A (cuwa.flag_embedding b (k+1) (cmat.col (cmat.inv (k+1) Z) k)) t
+    intro t ht; rw [cuwa.last_column.apply n b k room]
+  rw [cmat.apply.agree n H _ _ agree,←cmat.apply_mul_rect,cuwa.last_column.apply n b k room]
+  rw [←cmat.mul_inv_eq_id (k+1) Z nz i hi k (by omega)]
+  exact cmat.mul_congr_left (k+1) (cuwa.frame_product n b H A) Z (cmat.inv (k+1) Z) i k (eq i hi)
+
++ cuwa.last_column.late (n b k : ℕ) (len : n=b+(2*k+1)) (H A Z : ℕ → ℕ → ℂ)
+    (sig : cuwa.flag_signature n b k H)
+    (eq : cmat.eq_on (k+1) (cuwa.frame_product n b H A) Z) (nz : cmat.det (k+1) Z≠complex.zero) :
+    ∀ i, b+k<i → i<n → cuwa.last_column b k A Z i=complex.zero
+  intro i lo hi
+  have e := cuwa.last_column.pair n b k (by omega) H A Z eq nz (b+2*k-i) (by omega)
+  unfold cmat.id at e; rw [if_neg (by omega)] at e
+  have h := (cuwa.paired_flag.read n b k len H sig.paired (b+(b+2*k-i)) (by omega) (by omega) (cuwa.last_column b k A Z)).mp e
+  have pos : 2*(b+k)-(b+(b+2*k-i))=i := by omega
+  rw [pos] at h; exact h

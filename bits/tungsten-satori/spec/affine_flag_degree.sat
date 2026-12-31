@@ -1,4 +1,4 @@
-import modular.affine_flag_degree
+import rh.affine_flag_degree
 
 #axioms jz.upper
 #axioms jz.read

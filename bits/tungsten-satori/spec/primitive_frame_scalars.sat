@@ -1,4 +1,4 @@
-import modular.primitive_frame_scalars
+import cm.primitive_frame_scalars
 
 #axioms frame_scalar.trace_cubic
 #axioms frame_scalar.exists_root

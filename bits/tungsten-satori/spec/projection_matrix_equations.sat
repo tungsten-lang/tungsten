@@ -1,4 +1,4 @@
-import modular.projection_matrix_equations
+import cm.projection_matrix_equations
 
 #axioms cfproj.linear.sum
 #axioms cfproj.linear.unit_gap

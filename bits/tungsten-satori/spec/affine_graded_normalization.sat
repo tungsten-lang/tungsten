@@ -1,4 +1,4 @@
-import modular.affine_graded_normalization
+import rh.affine_graded_normalization
 
 #axioms rz.divisible
 #axioms rz.normalize

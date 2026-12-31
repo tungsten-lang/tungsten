@@ -1,0 +1,50 @@
+-- Removing the compact factor leaves all the string rows unchanged.
+import cm.graded_initial_columns
+import frames.graded_head_removal
+import cm.graded_string_product
+
+-> cuwa.early (b k i : ℕ) : Prop := b≤i ∧ i≤b+k
+
++ cuwa.early.initial (n b k : ℕ) :
+    cuwa.initial_set n (cuwa.string_grade b k) (cuwa.early b k)
+  intro i hi j hj e lt
+  have lo := e.1;have up := e.2
+  unfold cuwa.string_grade at lt
+  have no : ¬j<b := by omega
+  rw [if_neg no] at lt
+  by_cases p : i<b
+  · rw [if_pos p] at lt;omega
+  rw [if_neg p] at lt;exact ⟨by omega,by omega⟩
+
++ cuwa.strip_head.row (n b : ℕ) (A Z : Mat n n) (i j : ℕ) (lo : b≤i) (hi : i<n) :
+    cmat.mul n (cuwa.strip_head n b A) Z i j=cmat.mul n A Z i j
+  have row : ∀ t<n, cmat.block_diag b (cmat.adj A) cmat.id i t=cmat.id i t
+    intro t ht;unfold cmat.block_diag;rw [if_neg (by omega)]
+    by_cases u : t<b
+    · rw [if_pos u];unfold cmat.id;rw [if_neg (by omega)]
+    rw [if_neg u];unfold cmat.id;by_cases eq : i=t
+    · rw [if_pos (by omega),if_pos eq]
+    rw [if_neg (by omega),if_neg eq]
+  unfold cuwa.strip_head;rw [cmat.mul_assoc,cmat.mul_congr_left n _ cmat.id _ i j row,cmat.mul_id_left n _ i j hi]
+
++ cuwa.strip_head.cap (n b k : ℕ) (room : b+k<n) (A : ℕ → ℕ → ℂ) (B : ℝ) (a : cuwa.string_cap n b k A B) :
+    cuwa.string_cap n b k (cuwa.strip_head n b A) B
+  intro j hj i hi
+  have h := cuwa.strip_head.row n b A cmat.id (b+i) (b+j) (by omega) (by omega)
+  rw [cmat.mul_id_right n _ _ _ (by omega),cmat.mul_id_right n _ _ _ (by omega)] at h
+  rw [h];exact a j hj i hi
+
++ cuwa.string_cap.parameter (n b k : ℕ) (room : b+k<n) (H U : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H)
+    (u : cuwa.unipotent n (cuwa.string_grade b k) U) (v : cmat.is_unitary n H U)
+    (F B : ℝ) (f : cmat.entry_bound n n H F) (one : 1≤B) (cap : cuwa.string_cap n b k U B)
+    (i j : ℕ) (hi : i<n) (hj : j<n) (either : cuwa.early b k i ∨ cuwa.early b k j) :
+    complex.abs (cuwa.parameter n H U i j)≤cuwa.initial_cost n F B
+  have a : cuwa.string_block n b k U
+    intro r hr t ht no;apply u r hr t ht;intro e;apply no;left;exact e
+  have h : ∀ r<n, ∀ t<n, cuwa.early b k t → complex.abs (U r t)≤B
+    intro r hr t ht e
+    have lo := e.1;have up := e.2
+    have q := cuwa.string_block.column n b k room U a B one cap (t-b) (by omega) r hr
+    have eq : b+(t-b)=t := by omega
+    rw [eq] at q;exact q
+  exact cuwa.initial_set.parameter n (cuwa.string_grade b k) (cuwa.early b k) (cuwa.early.initial n b k) H U herm u v F B f one h i j hi hj either

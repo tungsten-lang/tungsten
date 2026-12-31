@@ -1,4 +1,4 @@
-import modular.two_stack_polygon_mass
+import rh.two_stack_polygon_mass
 
 #axioms stair.list.mass
 #axioms stair.list.contact

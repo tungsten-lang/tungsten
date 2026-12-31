@@ -1,4 +1,4 @@
-import modular.normalized_gram_trace
+import frames.normalized_gram_trace
 
 #axioms amp.test_map.normal_power
 #axioms amp.normal_length.cut

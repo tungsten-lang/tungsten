@@ -1,4 +1,4 @@
-import modular.taylor_band_generator
+import rh.taylor_band_generator
 
 #axioms sz.member
 #axioms sz.spanning

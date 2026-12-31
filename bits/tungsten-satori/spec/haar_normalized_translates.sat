@@ -1,4 +1,4 @@
-import modular.haar_normalized_translates
+import frames.haar_normalized_translates
 
 #axioms uhaar.normalize
 #axioms bframe.ambient.normalize

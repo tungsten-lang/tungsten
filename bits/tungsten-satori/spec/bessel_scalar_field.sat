@@ -1,4 +1,4 @@
-import modular.bessel_scalar_field
+import frames.bessel_scalar_field
 
 #axioms schur.based.trivial_head
 #axioms hua.eichler.trivial_head

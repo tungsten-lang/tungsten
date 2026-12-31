@@ -1,4 +1,4 @@
-import modular.bounded_uniform_tests
+import frames.bounded_uniform_tests
 
 #axioms packing.bounded_test.weight
 #axioms packing.bounded_test.map

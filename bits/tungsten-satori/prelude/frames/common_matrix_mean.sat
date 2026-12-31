@@ -1,0 +1,49 @@
+-- A family of quadratures with the same matrix mean only needs an averaged energy bound.
+import frames.mean_matrix_bound
+import cm.rotated_quadrature
+
++ ltest.matrix.frob_avg (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (n : ℕ) (X : ℕ → ℕ → ℕ → ℂ) (C : ℝ) (k : ℕ)
+    (bd : ∀ t, k≤t → cmat.frob_norm_sq n (X t)≤C) :
+    cmat.frob_norm_sq n (ltest.matrix L X)≤ltest.avg L (fun t => cmat.frob_norm_sq n (X t))
+  have b : ∀ i<n, ∀ j<n, ∃ B, ∀ t, complex.abs (X t i j)≤B
+    intro i hi j hj
+    set M := ∑ t<k, complex.abs (X t i j) with hm
+    have nn : 0≤M := by rw [hm];apply sum_nonneg.real;intro t ht;exact complex.abs_nonneg _
+    have cp : 0≤C := by linarith [complex.norm_sq_nonneg (X k i j),cmat.frob_ge_entry n (X k) i hi j hj,bd k (by omega)]
+    use M+C+1;intro t
+    by_cases small : t<k
+    · have a : complex.abs (X t i j)≤M
+        rw [hm];exact single_le_sum.real (fun v => complex.abs (X v i j)) k t (by intro v hv;exact complex.abs_nonneg _) small
+      linarith
+    have a := le_trans.real _ _ _ (cmat.frob_ge_entry n (X t) i hi j hj) (bd t (by omega))
+    rw [←complex.abs_sq] at a;nlinarith
+  exact ltest.avg.hs L h n X b
+
+
++ ltest.matrix.common_tail (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
+    (n k : ℕ) (w : ℕ → ℝ) (nn : ∀ a<k, 0≤w a) (one : (∑ a<k, w a)=1)
+    (Y : ℕ → ℕ → ℂ) (X : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (eq : ∀ a<k, ∀ i<n, ∀ j<n, Y i j=L (fun t => X a t i j))
+    (C : ℝ) (r : ℕ) (bd : ∀ t, r≤t → (∑ a<k, w a*cmat.frob_norm_sq n (X a t))≤C) :
+    cmat.frob_norm_sq n Y≤C
+  have pos : ∀ t, ∀ a<k, 0≤w a*cmat.frob_norm_sq n (X a t)
+    intro t a ha;exact mul_nonneg.real _ _ (nn a ha) (cmat.hs_norm_sq_nonneg n n (X a t))
+  have upper := ltest.avg.eventual L h (fun t => ∑ a<k, w a*cmat.frob_norm_sq n (X a t)) C r (by intro t ht;exact ⟨sum_nonneg.real _ _ (pos t),bd t ht⟩)
+  rw [ltest.avg.sum L h.1 k (fun t a => w a*cmat.frob_norm_sq n (X a t))] at upper
+  have e : cmat.frob_norm_sq n Y=(∑ a<k, w a*cmat.frob_norm_sq n Y)
+    rw [sum_mul_const.real,one,one_mul.real]
+  rw [e];apply le_trans.real _ _ _ _ upper
+  apply sum_le.real;intro a ha
+  rw [ltest.avg.scale L h.1 (fun t => cmat.frob_norm_sq n (X a t)) (w a)]
+  by_cases zero : w a=0
+  · rw [zero,zero_mul.real,zero_mul.real];linarith
+  have ap : 0<w a := by linarith [nn a ha]
+  have b : ∀ t, r≤t → cmat.frob_norm_sq n (X a t)≤C/w a
+    intro t ht
+    have v := single_le_sum.real (fun j => w j*cmat.frob_norm_sq n (X j t)) k a (pos t) ha
+    apply (le_div_iff.real _ _ _ ap).mpr;rw [mul_comm.real];exact le_trans.real _ _ _ v (bd t ht)
+  have same : cmat.eq_on n Y (ltest.matrix L (X a))
+    intro i hi j hj;exact eq a ha i hi j hj
+  rw [cmat.frob_congr_on n _ _ same]
+  exact mul_le_mul_of_nonneg_left.real _ _ _ (ltest.matrix.frob_avg L h n (X a) _ r b) (nn a ha)

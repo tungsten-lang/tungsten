@@ -1,4 +1,4 @@
-import modular.residue_projection_bound
+import rh.residue_projection_bound
 
 #axioms rc.diag
 #axioms rc.young

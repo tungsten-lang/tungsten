@@ -1,4 +1,4 @@
-import modular.graded_link_section
+import cm.graded_link_section
 
 #axioms cuwa.lift_column.unique
 #axioms cuwa.lift_column.congr

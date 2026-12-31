@@ -1,4 +1,4 @@
-import modular.packing_window_mass
+import cm.packing_window_mass
 
 #axioms packing.mass.slack
 #axioms packing.windows.lower

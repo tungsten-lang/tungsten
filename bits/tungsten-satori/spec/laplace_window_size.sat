@@ -1,4 +1,4 @@
-import modular.laplace_window_size
+import cm.laplace_window_size
 
 #axioms fcoord.together.product
 #axioms LaplacePair.geometry.size_nn

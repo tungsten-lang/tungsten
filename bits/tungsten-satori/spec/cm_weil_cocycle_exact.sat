@@ -1,0 +1,7 @@
+import cm.cm_weil_cocycle_exact
+
+#axioms cwce.norm_sq
+#axioms cwce.T_real
+#axioms cwce.inert_pos
+#axioms cwce.sigma_one
+#axioms cwce.omega_mul_exact

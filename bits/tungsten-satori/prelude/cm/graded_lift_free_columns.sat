@@ -1,0 +1,81 @@
+-- The first inverse columns are supported on the fixed flag.
+-- They are the free columns of the matrix of row relations.
+import cm.graded_lift_field
+import cm.matrix_free_columns
+
+-> cuwa.free_lift (b k p : ℕ) (Q : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  cuwa.flag_embedding b k (fun t => cmat.free_cols p Q t j) i
+
++ cuwa.free_lift.read (n b k p : ℕ) (room : b+k≤n) (A Q : ℕ → ℕ → ℂ) (i j : ℕ) :
+    cmat.mul n A (cuwa.free_lift b k p Q) i j=cmat.mul k (cuwa.flag_cols b A) (cmat.free_cols p Q) i j
+  exact cuwa.flag_embedding.apply n b k room A (fun t => cmat.free_cols p Q t j) i
+
++ cuwa.free_lift.paired (n b k p : ℕ) (room : b+k≤n) (le : p≤k)
+    (H A Q : ℕ → ℕ → ℂ)
+    (rows : let Z := cmat.adj (cuwa.frame_product n b H A) in
+      ∀ i<k+1, ∀ j<k, Z i j=cmat.mul p Z Q i j)
+    (i j : ℕ) (hi : i<k+1) (hj : j<k-p) :
+    cmat.mul n (cmat.adj (cmat.mul n H A)) (cuwa.free_lift b k p Q) (b+i) j=complex.zero
+  rw [cuwa.free_lift.read n b k p room]
+  exact cmat.free_cols.annihilate k p le (cmat.adj (cuwa.frame_product n b H A)) Q i j hj (rows i hi (p+j) (by omega))
+
++ cuwa.free_lift.identity (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
+    (H A Q : ℕ → ℕ → ℂ) (c : ℂ)
+    (rows : let Z := cmat.adj (cuwa.frame_product n b H A) in
+      ∀ i<k+1, ∀ j<k, Z i j=cmat.mul p Z Q i j)
+    (i j : ℕ) (hi : i<n) (hj : j<k-p) :
+    cmat.mul n (cuwa.lift n b k p H A c) (cuwa.free_lift b k p Q) i j=cmat.id i j
+  have point : ∀ x, x<n → (∀ t<n, cuwa.lift n b k p H A c i t=cmat.id x t) →
+      cmat.mul n (cuwa.lift n b k p H A c) (cuwa.free_lift b k p Q) i j=cuwa.free_lift b k p Q x j
+    intro x hx eq; unfold cmat.mul
+    have e : csum n (fun t => complex.mul (cuwa.lift n b k p H A c i t) (cuwa.free_lift b k p Q t j))=
+        cmat.mul n cmat.id (cuwa.free_lift b k p Q) x j
+      unfold cmat.mul; apply csum.congr; intro t ht; rw [eq t ht]
+    rw [e,cmat.mul_id_left _ _ _ _ hx]
+  by_cases first : i<k-p
+  · have eq : ∀ t<n, cuwa.lift n b k p H A c i t=cmat.id (b+p+i) t
+      intro t ht; unfold cuwa.lift cuwa.lift_map; rw [if_pos (by omega),if_pos first]
+    rw [point (b+p+i) (by omega) eq]
+    have sub : b+p+i-b=p+i := by omega
+    have within : b≤b+p+i ∧ b+p+i<b+k := ⟨by omega,by omega⟩
+    unfold cuwa.free_lift cuwa.flag_embedding; rw [if_pos within,sub,cmat.free_cols.last]
+  have id : cmat.id i j=complex.zero := by unfold cmat.id; rw [if_neg (by omega)]
+  rw [id]
+  by_cases hd : i<k-p+b
+  · have eq : ∀ t<n, cuwa.lift n b k p H A c i t=cmat.id (i-(k-p)) t
+      intro t ht; unfold cuwa.lift cuwa.lift_map; rw [if_pos hd,if_neg first]
+    rw [point (i-(k-p)) (by omega) eq]
+    unfold cuwa.free_lift cuwa.flag_embedding; rw [if_neg (by intro a; have l := a.1; omega)]
+  by_cases mid : i=k-p+b
+  · have e : cmat.mul n (cuwa.lift n b k p H A c) (cuwa.free_lift b k p Q) i j=
+        complex.mul (complex.inv c) (cmat.mul n (cmat.adj (cmat.mul n H A)) (cuwa.free_lift b k p Q) (b+k) j)
+      unfold cmat.mul; rw [←csum.scale_left]; apply csum.congr; intro t ht
+      unfold cuwa.lift cuwa.lift_map; rw [if_neg hd,if_pos mid,complex.mul_assoc]
+    rw [e,cuwa.free_lift.paired n b k p (by omega) le H A Q rows k j (by omega) hj,complex.mul_zero]
+  by_cases mv : i<k-p+b+1+p
+  · have e : cmat.mul n (cuwa.lift n b k p H A c) (cuwa.free_lift b k p Q) i j=
+        cmat.mul n (cmat.adj (cmat.mul n H A)) (cuwa.free_lift b k p Q) (b+(i-(k-p+b+1))) j
+      unfold cmat.mul; apply csum.congr; intro t ht
+      unfold cuwa.lift cuwa.lift_map; rw [if_neg hd,if_neg mid,if_pos mv]
+    rw [e]; exact cuwa.free_lift.paired n b k p (by omega) le H A Q rows _ j (by omega) hj
+  have eq : ∀ t<n, cuwa.lift n b k p H A c i t=cmat.id (b+2*k-(i-(k-p+b+1+p))) t
+    intro t ht; unfold cuwa.lift cuwa.lift_map; rw [if_neg hd,if_neg mid,if_neg mv]
+  rw [point (b+2*k-(i-(k-p+b+1+p))) (by omega) eq]
+  unfold cuwa.free_lift cuwa.flag_embedding; rw [if_neg (by intro a; have l := a.2; omega)]
++ cuwa.free_lift.first (E : ℂ → Prop) (f : csubfield E) (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
+    (H A Q : ℕ → ℕ → ℂ) (c : ℂ) (reg : cmat.gl_over E n (cuwa.lift n b k p H A c))
+    (rows : let Z := cmat.adj (cuwa.frame_product n b H A) in
+      ∀ i<k+1, ∀ j<k, Z i j=cmat.mul p Z Q i j)
+    (X : ℕ → ℕ → ℂ) (i j : ℕ) (hj : j<k-p) :
+    cmat.mul n X (cmat.inv n (cuwa.lift n b k p H A c)) i j=
+      cmat.mul k (cuwa.flag_cols b X) (cmat.free_cols p Q) i j
+  rw [←cuwa.free_lift.read n b k p (by omega)]
+  set L := cuwa.lift n b k p H A c with hL
+  have inv := cmat.field_inverse.of_det E f n L reg.1 reg.2
+  have right : ∀ x<n, cmat.mul n L (cuwa.free_lift b k p Q) x j=cmat.id x j
+    intro x hx; rw [hL]; exact cuwa.free_lift.identity n b k p len le H A Q c rows x j hx hj
+  apply cmat.mul_congr_right; intro x hx
+  have e := cmat.mul_assoc n (cmat.inv n L) L (cuwa.free_lift b k p Q) x j
+  rw [cmat.mul_congr_right n _ _ cmat.id x j right,cmat.mul_id_right n _ x j (by omega)] at e
+  rw [cmat.mul_congr_left n _ cmat.id _ x j (inv.left x hx),cmat.mul_id_left n _ x j hx] at e
+  exact e.symm

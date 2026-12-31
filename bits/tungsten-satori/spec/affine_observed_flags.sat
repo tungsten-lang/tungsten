@@ -1,4 +1,4 @@
-import modular.affine_observed_flags
+import rh.affine_observed_flags
 
 #axioms iz.rank
 #axioms iz.length

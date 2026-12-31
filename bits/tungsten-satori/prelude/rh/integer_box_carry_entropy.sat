@@ -1,0 +1,23 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The carry is binary when L≤m. Count it before taking
+-- entropy. No lower bound on the probability of a carry is needed.
+import rh.integer_box_carry_count
+
+-> vx.entropy (D : FiniteDraw ℕ) (m : ℕ) : ℝ :=
+  draw.entropy (vx.add D m) (vx.event (fun x => m≤x))
+
++ vx.side (m q L : ℕ) (hq : 0<q) (wide : q^4*L≤m) : L≤m
+  have n := pow_pos.nat q 4 hq
+  have t := mul_le_mul_right.nat L 1 (q^4) (by omega)
+  rw [one_mul.nat] at t;omega
+
++ vx.bound (D : FiniteDraw ℕ) (m q L : ℕ) (pd : 0<D.size) (p : 0<m) (hq : 0<q)
+    (wide : q^4*L≤m) (a : D.all (fun x => x≤L)) : (q:ℝ)^2*vx.entropy D m≤2
+  have b := vx.carries D m L p (vx.side m q L hq wide) a
+  have u := (cast_le.real _ _).mpr wide;rw [cast_mul.real,cast_pow.real] at u
+  have v := mul_le_mul_of_nonneg_left.real _ _ _ u (cast_nonneg.real D.size)
+  have r := mul_le_mul_of_nonneg_left.real _ _ _ b (pow_nonneg.real _ 4 (cast_nonneg.real q))
+  unfold vx.entropy
+  apply vx.rare (vx.add D m) (fun x => m≤x) (mul_pos.nat _ _ pd p) _ (pow_pos.real _ 2 ((cast_pos.real q).mpr hq))
+  change ((q:ℝ)^2)^2*(vx.add D m).total (fun x => draw.ind (m≤x))≤((D.size*m:ℕ):ℝ)
+  rw [cast_mul.real];linarith

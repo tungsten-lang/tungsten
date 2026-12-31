@@ -1,0 +1,26 @@
+-- One choice per string column suffices at a fixed depth.
+import cm.graded_string_radius
+
++ cuwa.band.choose (p N M n b k r : ℕ) (ok : ctp.field_ok p N) (pos : 1≤M)
+    (len : n=b+(2*k+1)) (B K : ℝ) (price : ((2*M : ℕ) : ℝ)*ctp.round_radius p N≤B)
+    (S : ℕ → Mat n n) (bound : ∀ s<euler_totient N, cmat.radius n (S s)≤K) :
+    ∃ z : ℕ → ℂ, (∀ j, cuwa.multiple (cm_field p N) M (z j)) ∧
+      ∀ s<euler_totient N, (∀ j<k+1, complex.abs (ctp.emb p N s (z j))≤K+B) ∧
+        ∀ j<k+1, r≤j → complex.abs (complex.sub (S s (b+(j-r)) (b+j)) (complex.add (ctp.emb p N s (z j)) (ctp.emb p N s (z j))))≤B
+  set F := fun j a => cuwa.multiple (cm_field p N) M a ∧ ∀ s<euler_totient N,
+    complex.abs (complex.sub (S s (b+(j-r)) (b+j)) (complex.add (ctp.emb p N s a) (ctp.emb p N s a)))≤((2*M : ℕ) : ℝ)*ctp.round_radius p N with hF
+  have ex : ∀ j, ∃ a, F j a
+    intro j;rw [hF];exact ctp.round.double p N M ok pos (fun s => S s (b+(j-r)) (b+j))
+  set z := fun j => choice (F j) with hz
+  have a : ∀ j, cuwa.multiple (cm_field p N) M (z j) ∧ ∀ s<euler_totient N,
+      complex.abs (complex.sub (S s (b+(j-r)) (b+j)) (complex.add (ctp.emb p N s (z j)) (ctp.emb p N s (z j))))≤B
+    intro j;have t := choice.spec (F j) (ex j)
+    have q : F j (z j) := by rw [hz];exact t
+    rw [hF] at q;refine ⟨q.1,?_⟩
+    intro s hs;exact le_trans.real _ _ _ (q.2 s hs) price
+  refine ⟨z,by intro j;exact (a j).1,?_⟩
+  intro s hs;constructor
+  · intro j hj
+    have x := cmat.radius.ge_entry n (S s) (b+(j-r)) (by omega) (b+j) (by omega)
+    exact cuwa.band.size _ _ K B (le_trans.real _ _ _ x (bound s hs)) ((a j).2 s hs)
+  intro j hj lo;exact (a j).2 s hs

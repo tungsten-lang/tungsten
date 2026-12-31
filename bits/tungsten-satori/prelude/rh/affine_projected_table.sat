@@ -1,0 +1,42 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Read both grid outputs in the projected filtration.
+import rh.affine_projected_norm
+
++ kz.compute (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (p : ℕ) (g : hz.geometry P E p)
+    (A : FibreSystem α τ δ γ) (C : SectionChart α σ) (U : UnitPencil α δ) (s : ℕ → ℕ)
+    (m : ℕ) (h : tx.problem U m) (z : C.span=iz.span P E r)
+    (f : jz.space P E p A.Z U) (j : kz.core P E r p U A) (v : kz.domain P E A.Z)
+    (c : kz.complete U.U) (t0 : kz.steps P E r p C A.D)
+    (u : jz.contacts P E p A.Z C U s)
+    (X : ℕ → α) (d : ℕ) (L : ℕ → ℕ) (n : ℕ) (w : jz.after P p d) (i : n≤4)
+    (a : ez.valid P C U.U X (jz.scale p d) L n) (x : δ) (q : bz.grad U n s X x) :
+    U.B.len x≤U.U.len (kz.fibre P E A x) ∧ ∀ t y, C.H (kz.fibre P E A x) t y ↔
+      y=C.J.zero ∨ ∃ k : ℕ, jz.scale p d*t≤bz.top n L-(k:ℝ) ∧ C.span k (bz.gamma C.J C.H n X (jz.scale p d) L k) y
+  have l := jz.coarse_system P E r b C U.U X _ L n a
+  set S := jz.coarse P E C X (jz.scale p d) L n with e
+  obtain ⟨y,rep,gr,norm⟩ := jz.solution P E r b p g A.Z C U s h.2.1 f u X d L n i w a S e l
+  obtain ⟨val,read⟩ := kz.output P E r b p g U A j v c C a.1 t0 X d L n w S e l y rep
+  rw [cz.unique U h.2.1 n s X x y q gr]
+  constructor
+  · linarith
+  intro t y0
+  have cut := jz.cut P E r j.1 C U.U z X _ L n a S e t y0
+  exact ⟨fun r => cut.mp ((read t y0).mp r),fun r => (read t y0).mpr (cut.mpr r)⟩
+
++ kz.table (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (p : ℕ) (g : hz.geometry P E p)
+    (A : FibreSystem α τ δ γ) (C : SectionChart α σ) (U : UnitPencil α δ) (s : ℕ → ℕ)
+    (m : ℕ) (h : tx.problem U m) (z : C.span=iz.span P E r)
+    (f : jz.space P E p A.Z U) (j : kz.core P E r p U A) (v : kz.domain P E A.Z)
+    (c : kz.complete U.U) (t0 : kz.steps P E r p C A.D)
+    (u : jz.contacts P E p A.Z C U s) (a : bz.base C U.U) (l : bz.linear C) (t : ez.stable P C)
+    (d : ℕ) (w : jz.after P p d) (n : ℕ) (i : n≤4) :
+    bz.table C U (kz.fibre P E A) n s (jz.scale p d)
+  intro X k x q
+  have pos := jz.positive p g.1.1.1 d
+  have y : bz.weights C.U n X := by intro e y;exact (k e y).1
+  obtain ⟨L,o1⟩ := bz.cover C U.U a n X y _ pos
+  have y0 := kz.compute P E r b p g A C U s m h z f j v c t0 u X d
+  refine ⟨fun _ => (y0 (fun _ => L) n x w i ⟨a,l,t,pos,k,o1⟩ q).1,?_⟩
+  intro M o2;exact (y0 M n x w i ⟨a,l,t,pos,k,o2⟩ q).2

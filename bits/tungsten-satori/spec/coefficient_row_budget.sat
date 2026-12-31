@@ -1,4 +1,4 @@
-import modular.coefficient_row_budget
+import frames.coefficient_row_budget
 
 #axioms amp.cut_weight.gap
 #axioms amp.cut_weight.exponents

@@ -1,4 +1,4 @@
-import modular.finite_frame_row_basis
+import cm.finite_frame_row_basis
 
 #axioms fher.rep.fixed
 #axioms fher.frame.rows

@@ -1,4 +1,4 @@
-import modular.mixed_radix_pair
+import frames.mixed_radix_pair
 
 #axioms nfmk.pair.size
 #axioms nfmk.pair.bound

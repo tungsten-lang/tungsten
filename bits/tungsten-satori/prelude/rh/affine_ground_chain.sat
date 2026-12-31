@@ -1,0 +1,24 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Evaluating all entries at a mark preserves every
+-- multiplicity, including that at the first level.
+import rh.section_chain_moment
+
++ jz.ground (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : iz.model P E r) (N : ℕ) (A : ℕ → τ) (a : jz.flag P E N A) :
+    jz.chain P (fun i => iz.view P E r (A i)) N
+  have u := gz.build P E b.1 r b.2.2.1
+  refine ⟨fun i => (u (A i) 3).1,?_,?_⟩
+  · intro i j h;exact iz.mono P E r b _ _ (a.2.1 i j h)
+  intro j l v
+  obtain ⟨y,f,w⟩ := ez.constant P.A b.1.1.1.1 3 v 1 (by omega)
+  rw [a.2.2 j l]
+  apply (u E.top 3).2.1 0 v
+  refine ⟨y,?_,w⟩
+  rw [ez.top P E b.1];exact (b.1.1.2.1.1 1 y).mpr f
+
++ jz.ranks (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : iz.model P E r) (N : ℕ) (A : ℕ → τ) (a : jz.flag P E N A) (R : ℝ) :
+    jz.jumps R (fun i => r (iz.view P E r (A i))) N=cz.energy R (E.rank E.top) (fun i => E.rank (A i)) N
+  have e : (fun i => r (iz.view P E r (A i)))=(fun i => E.rank (A i))
+    funext i;exact gz.dimension P E b.1 r b.2.1 b.2.2.1 _ (a.1 i) 3
+  rw [e,jz.jump_moment,a.2.2 N (by omega)]

@@ -1,4 +1,4 @@
-import modular.bounded_complex_tests
+import cm.bounded_complex_tests
 
 #axioms ctest.const
 #axioms ctest.add

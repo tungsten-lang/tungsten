@@ -1,0 +1,45 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Reduce each coordinate in the fixed Gaussian box. Equality of
+-- the representatives is exactly congruence, including for M=1.
+import rh.gaussian_common_vector
+
+-> gi.canon (M : ℕ) (z : GaussInt) : ℕ :=
+  choice (fun i => i<(gi.box M).size ∧ gi.residue (gi.nat M) z ((gi.box M).run i))
+
+-> gi.rem (M : ℕ) (z : GaussInt) : GaussInt := (gi.box M).run (gi.canon M z)
+
++ gi.canon.spec (M : ℕ) (p : 0<M) (z : GaussInt) :
+    gi.canon M z<(gi.box M).size ∧ gi.residue (gi.nat M) z (gi.rem M z)
+  unfold gi.rem gi.canon
+  apply choice.spec (fun i => i<(gi.box M).size ∧ gi.residue (gi.nat M) z ((gi.box M).run i))
+  obtain ⟨i,l,b,e,_⟩ := gi.box.tile M p z;exact ⟨i,l,b,e⟩
+
++ gi.canon.unique (M : ℕ) (p : 0<M) (z : GaussInt) (j : ℕ) (l : j<(gi.box M).size)
+    (v : gi.residue (gi.nat M) z ((gi.box M).run j)) : j=gi.canon M z
+  obtain ⟨i,_,_,_,u⟩ := gi.box.tile M p z
+  obtain ⟨a,h⟩ := v
+  obtain ⟨s,b,e⟩ := gi.canon.spec M p z
+  have x := (u j l a h).1
+  have y := (u (gi.canon M z) s b e).1;omega
+
++ gi.rem.eq (M : ℕ) (p : 0<M) (z w : GaussInt) :
+    gi.rem M z=gi.rem M w ↔ gi.residue (gi.nat M) z w
+  have a := gi.canon.spec M p z
+  have b := gi.canon.spec M p w
+  constructor
+  · intro e;have l := a.2;rw [e] at l
+    exact gi.residue.trans _ _ _ _ l (gi.residue.swap _ _ _ b.2)
+  intro v
+  have h := gi.residue.trans _ _ _ _ v b.2
+  unfold gi.rem;rw [gi.canon.unique M p z _ b.1 h]
+
++ gi.rem.small (M : ℕ) (p : 0<M) (z : GaussInt) : gi.house (gi.rem M z)≤2*(M:ℝ)
+  exact gi.box.small M p (gi.canon M z) (gi.canon.spec M p z).1
+
++ gi.rem.event (M g : ℕ) (p : 0<M) (x y : ℕ → GaussInt) :
+    gi.mod_event M g x (fun j => gi.rem M (y j))=gi.mod_event M g x y
+  have h : (∀ j<g, gi.residue (gi.nat M) (x j) (gi.rem M (y j))) ↔ ∀ j<g, gi.residue (gi.nat M) (x j) (y j)
+    constructor
+    · intro v j l;exact gi.residue.trans _ _ _ _ (v j l) (gi.residue.swap _ _ _ (gi.canon.spec M p (y j)).2)
+    intro v j l;exact gi.residue.trans _ _ _ _ (v j l) (gi.canon.spec M p (y j)).2
+  unfold gi.mod_event draw.event;rw [h]

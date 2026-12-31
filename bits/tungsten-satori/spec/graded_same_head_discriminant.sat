@@ -1,4 +1,4 @@
-import modular.graded_same_head_discriminant
+import cm.graded_same_head_discriminant
 
 #axioms cuwa.same_head.transition
 #axioms cuwa.same_head.discriminant

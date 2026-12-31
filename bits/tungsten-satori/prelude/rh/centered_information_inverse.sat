@@ -1,0 +1,33 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Remove a uniform summand using two signs at a centered
+-- point. The two inner products after reduction are forced to
+-- vanish, and the contraction preserves this particular sum.
+import rh.partition_reduced_cancellation
+
++ ix.reduced_join (D : GaussianDigits α) (p : ℕ) (K : ResidueCone β) (A : α → β)
+    (fr : bp.frame D p) (red : rc.local D p K A) (s : nf.space K) (x y : α)
+    (kept : K.inner (A x) (A y)≤D.inner x y) :
+    A (D.space.join x y)=K.join (A x) (A y)
+  have h := fr.2.1
+  have c := fr.2.2.1
+  have w := (bp.inner_join D h c x y).2
+  rw [(c x y).2.2] at w
+  have l := bp.red_ge D p _ h fr.2.2.2.2 red.2.2.2 (D.space.join x y) x
+  have r := bp.red_ge D p _ h fr.2.2.2.2 red.2.2.2 (D.space.join x y) y
+  unfold rc.pull at l r
+  apply s.2.2;rw [s.1.2.2.1,s.2.1.2.1,red.2.2.1.1,red.2.2.1.1,red.2.2.1.1,(c x y).2.2]
+  linarith [bx.super K s (A (D.space.join x y)) (A x) (A y)]
+
++ ix.inverse (D : GaussianDigits α) (p : ℕ) (K : ResidueCone β) (A : α → β)
+    (fr : bp.frame D p) (red : rc.local D p K A) (s : nf.space K) (x y g : α) (o : β)
+    (opp : (K.len (K.join (A y) (K.join (A g) o)))^2≤0)
+    (pos : 0≤D.inner x y) (cost : -D.inner x g≤K.inner (A x) o) :
+    D.inner x y=0 ∧ K.join (K.join (A g) o) (A (D.space.join x y))=A x
+  have h := ix.opposite K s _ _ (A x) opp
+  have u := bx.super K s (A x) (A g) o
+  have l := bp.red_ge D p _ fr.2.1 fr.2.2.2.2 red.2.2.2 x g
+  have r := bp.red_ge D p _ fr.2.1 fr.2.2.2.2 red.2.2.2 x y
+  unfold rc.pull at l r
+  refine ⟨by linarith,?_⟩
+  rw [ix.reduced_join D p K A fr red s x y (by linarith),nf.flip K s (K.join (A g) o) _]
+  exact ix.undo K s _ _ _ opp (by linarith)

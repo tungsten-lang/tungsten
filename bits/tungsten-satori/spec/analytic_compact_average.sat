@@ -1,4 +1,4 @@
-import modular.analytic_compact_average
+import frames.analytic_compact_average
 
 #axioms ktype.geom.tail
 #axioms ktype.avg.taylor

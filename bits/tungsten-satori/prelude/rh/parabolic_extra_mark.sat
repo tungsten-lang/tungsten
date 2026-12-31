@@ -1,0 +1,51 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Encode one and four marks as finite objectives. The
+-- added point is chosen above all three mark indices.
+import rh.parabolic_common_fibres
+import rh.parabolic_pencil_transfer
+
+-> yx.exists (P : UnitPencil α δ) : Prop :=
+  ∀ n r y, pl.apart n r → ∃ w, hn.gradient P.B P.X (hn.objective P.X n r y) w
+
+-> yx.four (a b c d : α) (i : ℕ) : α :=
+  if i=0 then a else if i=1 then b else if i=2 then c else d
+
+-> yx.distinct (T : OrbitTriple α) : Prop :=
+  T.lo≠T.mid ∧ T.lo≠T.hi ∧ T.mid≠T.hi
+
+-> yx.last (T : OrbitTriple α) : ℕ := T.lo+T.mid+T.hi
+
++ yx.one (P : UnitPencil α δ) (e : yx.exists P) : yx.single P
+  intro i x
+  obtain ⟨w,q⟩ := e 1 (fun _ => i) (fun _ => x) (by intro a ha b hb _;omega)
+  have t : hn.objective P.X 1 (fun _ => i) (fun _ => x)=(fun g => P.X.contact i x g-P.X.deg g)
+    funext g;unfold hn.objective
+    have h : (1:ℕ)=0+1 := by omega
+    rw [h,sum_below_succ,sum_below_zero];ring
+  rw [t] at q;exact ⟨w,q⟩
+
++ yx.apart (r s t i : ℕ) (u : r≠s) (v : r≠t) (w : s≠t) (l : r+s+t<i) :
+    pl.apart 4 (yx.four r s t i)
+  intro a ha b hb eq
+  unfold yx.four at eq
+  have f : ∀ j : ℕ, j<4 → j=0 ∨ j=1 ∨ j=2 ∨ j=3
+    intro j hj;by_cases e : j=0
+    · left;exact e
+    right;by_cases t : j=1
+    · left;exact t
+    right;by_cases r : j=2
+    · left;exact r
+    right;omega
+  obtain p | p | p | p := f a ha <;> obtain q | q | q | q := f b hb <;> rw [p,q] at eq <;> simp at eq <;> omega
+
++ yx.four_sum (P : UnitPencil α δ) (T : OrbitTriple α) (i : ℕ) (x : α) :
+    hn.objective P.X 4 (yx.four T.lo T.mid T.hi i) (yx.four T.down T.y T.up x)=
+      (fun w => yx.sum P T w+P.X.contact i x w)
+  have f : ∀ r s t : ℕ, ∀ a b c : α, ∀ w : δ,
+      hn.objective P.X 4 (yx.four r s t i) (yx.four a b c x) w=
+      P.X.contact r a w+P.X.contact s b w+P.X.contact t c w-P.X.deg w+P.X.contact i x w
+    intro r s t a b c w;unfold hn.objective
+    have h : (4:ℕ)=0+1+1+1+1 := by omega
+    rw [h,sum_below_succ,sum_below_succ,sum_below_succ,sum_below_succ,sum_below_zero]
+    unfold yx.four;simp;ring
+  funext w;exact f T.lo T.mid T.hi T.down T.y T.up w

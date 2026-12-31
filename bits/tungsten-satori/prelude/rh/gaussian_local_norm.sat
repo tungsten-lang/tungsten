@@ -1,0 +1,53 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- HeightLowerBound/Main.lean, mul_sqrt_le and the two depth bounds.
+import rh.gaussian_ladder_house
+import rh.prime_height_tests
+
+-> gi.local_norm (p k t g : ℕ) : ℝ :=
+  (k:ℝ)*(t:ℝ)*sqrt (2*(g:ℝ)*((k:ℝ)*log (p:ℝ)))
+
++ gi.local_norm.bound (p k t g : ℕ) (z : ℝ) (hp : 4≤(p:ℝ)) (h : (k:ℝ)*log (p:ℝ)≤z) :
+    gi.local_norm p k t g≤ladder.norm (t:ℝ) z 2 (g:ℝ)
+  have a := log_le_sub_one ((1:ℝ)/2) (by linarith)
+  rw [log_div 1 2 (by linarith) (by linarith),log_one] at a
+  have b := (log_le_log (2*2) (p:ℝ) (by linarith) (by linarith)).mpr (by linarith)
+  rw [log_mul 2 2 (by linarith) (by linarith)] at b
+  have l : 1≤log (p:ℝ) := by linarith
+  have nn := cast_nonneg.real k
+  have pg := cast_nonneg.real g
+  have pt := cast_nonneg.real t
+  have s : (k:ℝ)≤z := by nlinarith
+  have q : 0≤2*(g:ℝ)*((k:ℝ)*log (p:ℝ)) := mul_nonneg.real _ _ (by linarith) (by nlinarith)
+  have v := sqrt_le_sqrt _ (2*((g:ℝ)*z)) q (by nlinarith)
+  rw [sqrt_mul 2 _ (by linarith) (by nlinarith)] at v
+  have e : (k:ℝ)*(t:ℝ)≤(t:ℝ)*z := by nlinarith
+  exact mul_le_mul.real _ _ _ _ e v (sqrt_nonneg _) (by nlinarith)
+
++ gi.ladder.depth (Q r n m t : ℕ) (q : 2≤Q) (lt : Q≤t) (room : t^(8*(n+m))≤Q^r) :
+    8*(n+m)≤r
+  have w := pow_le_pow_left.nat Q t (8*(n+m)) (by omega) lt
+  by_contra e
+  have h := pow_lt_pow_right.nat Q r (8*(n+m)) (by omega) (by omega);omega
+
++ gi.ladder.size (Q r n m : ℕ) (z : ℝ) (q : 4≤(Q:ℝ))
+    (hz : ((r:ℝ)+1)*log (Q:ℝ)+ladder.offset 5 2 ((n:ℝ)+(m:ℝ))≤z) :
+    (r:ℝ)*log (Q:ℝ)≤z
+  unfold ladder.offset at hz
+  have p := log_nonneg (Q:ℝ) (by linarith)
+  have v := log_nonneg 5 (by linarith)
+  nlinarith [cast_nonneg.real n,cast_nonneg.real m]
+
++ gi.K.log (p t n Q r : ℕ) (h : 2≤p) (pt : p≤t) (room : t^(8*n)≤Q^r) (q : 0<Q) :
+    (gi.K p t n:ℝ)*log (p:ℝ)≤(r:ℝ)*log (Q:ℝ)
+  have l := gi.K.square p t n h pt
+  rw [←pow_add.nat] at l
+  have w : p^(gi.K p t n)≤Q^r
+    apply le_trans.nat _ (p^((gi.K p t n+gi.K p t n)+(gi.K p t n+gi.K p t n)))
+    · exact pow_le_pow_right.nat _ _ _ (by omega) (by omega)
+    exact le_trans.nat _ _ _ l room
+  have u := (cast_le.real _ _).mpr w
+  rw [cast_pow.real,cast_pow.real] at u
+  have a := (cast_pos.real p).mpr (by omega)
+  have b := (cast_pos.real Q).mpr q
+  have v := (log_le_log _ _ (pow_pos.real _ (gi.K p t n) a) (pow_pos.real _ r b)).mpr u
+  rw [log_pow _ _ a,log_pow _ _ b] at v;exact v

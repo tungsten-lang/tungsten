@@ -1,4 +1,4 @@
-import modular.restricted_pair_fixed_sum
+import frames.restricted_pair_fixed_sum
 
 #axioms amp.paired_row.fixed
 #axioms amp.part.complement

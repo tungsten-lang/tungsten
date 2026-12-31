@@ -1,4 +1,4 @@
-import modular.compact_group_quadrature
+import cm.compact_group_quadrature
 
 #axioms packing.mean_limit
 #axioms packing.system.limit

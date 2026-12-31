@@ -1,0 +1,48 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Normalize the common count by summing over rectangular
+-- labels. The shear is invertible over the integers.
+import rh.integer_lattice_translation
+
+-> bx.cell (m n t : ℕ) (a b : ℤ) (z : GaussInt) : ℝ :=
+  rd.hit m a (z.re+(t:ℤ)*z.im)*rd.hit n b z.im
+
++ bx.label (m : ℕ) (a c x y : ℤ) (h : bx.dv m (x+(c-a)-y)) : rd.hit m a x=rd.hit m c y
+  obtain ⟨i,e⟩ := h
+  have v : rd.mod m a x ↔ rd.mod m c y
+    constructor
+    · intro s;obtain ⟨j,q⟩ := s;exact ⟨i+j,by linarith⟩
+    intro s;obtain ⟨j,q⟩ := s;exact ⟨j-i,by linarith⟩
+  unfold rd.hit;rw [v]
+
++ bx.cell.sum (m n t : ℕ) (pm : 0<m) (pn : 0<n) (x : GaussInt) :
+    ((rd.box m).mix (rd.box n) bx.start).total (fun y => bx.cell m n t y.re y.im x)=1
+  rw [draw.mix_total _ (rd.box n) _ pn]
+  have swap : ∀ a b : ℤ, ∀ k : ℕ, rd.hit k a b=rd.hit k b a
+    intro a b k;have u : rd.mod k a b ↔ rd.mod k b a := by constructor <;> intro z <;> exact rd.swap _ _ _ z
+    unfold rd.hit;rw [u]
+  have l : ∀ a : ℤ, (rd.box n).total (fun b => bx.cell m n t (bx.start a b).re (bx.start a b).im x)=
+      rd.hit m (x.re+(t:ℤ)*x.im) a
+    intro a;unfold bx.cell bx.start;simp
+    rw [draw.mul_total,swap a _ m]
+    have r : (fun b => rd.hit n b x.im)=rd.hit n x.im := by funext b;exact swap _ _ _
+    rw [r];have h : (rd.box n).total (rd.hit n x.im)=1 := rd.count n pn x.im
+    rw [h];ring
+  simp only [l];exact rd.count m pm _
+
++ bx.quotient (W : FiniteDraw GaussInt) (d m n t : ℕ) (pm : 0<m) (pn : 0<n)
+    (L : ℤ → ℤ → Prop) (s : bx.subgroup L) (h : bx.flat W d L) (le : ∀ x y, L x y → bx.lat m n t x y) :
+    bx.joint W m n t
+  refine ⟨h.1,?_⟩;intro a b
+  have q : ∀ c r : ℤ, W.total (bx.cell m n t c r)=W.total (bx.cell m n t a b)
+    intro c r;apply bx.invariant W d L s h (a-c-(t:ℤ)*(b-r)) (b-r)
+    intro x y z;obtain ⟨u,v⟩ := le _ _ z
+    have e : bx.dv m ((x.re+(t:ℤ)*x.im)+(a-c)-(y.re+(t:ℤ)*y.im))
+      obtain ⟨i,w⟩ := u;use i;linarith
+    unfold bx.cell;rw [bx.label m c a _ _ e,bx.label n r b _ _ v]
+  have w := draw.swap W ((rd.box m).mix (rd.box n) bx.start) (fun x y => bx.cell m n t y.re y.im x)
+  have l : ∀ x, ((rd.box m).mix (rd.box n) bx.start).total (fun y => bx.cell m n t y.re y.im x)=1
+    intro x;exact bx.cell.sum m n t pm pn x
+  simp only [l,q] at w
+  have k : (W.size:ℝ)=((m*n:ℕ):ℝ)*W.total (bx.cell m n t a b)
+    unfold FiniteDraw.total FiniteDraw.mix rd.box at w ⊢;simp [sum_const.real] at w ⊢;exact w
+  rw [cast_mul.real] at k;unfold FiniteDraw.total at k ⊢;unfold bx.cell at k;linarith

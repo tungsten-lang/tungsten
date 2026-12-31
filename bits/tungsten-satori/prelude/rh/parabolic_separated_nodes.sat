@@ -1,0 +1,43 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The extra observer and the m nodes lie strictly above
+-- all the listed conditions. The pole is the last index.
+import rh.parabolic_combined_marks
+
+-> hn.outside (m : ℕ) (r : ℕ → ℕ) (u : ℕ) : Prop :=
+  pl.apart m r ∧ ∀ i<m, r i≠u+1
+
++ hn.separate (m n p q : ℕ) (r s : ℕ → ℕ) (u : ℕ)
+    (nodes : hn.outside m r u) (far : ∀ i<m, p+q^3+1<r i)
+    (above : p+q^3<u) (a : pl.apart n s) (b : ∀ i<n, pl.listed p q (s i+1)) :
+    hn.outside (m+n+1) (hn.marks m n r s) u
+  have l : ∀ i<n, s i≤p+q^3
+    intro i hi;obtain z | h := b i hi
+    · omega
+    obtain ⟨k,e,hk⟩ := h;omega
+  have old : ∀ i<m, hn.marks m n r s i=r i
+    intro i hi;unfold hn.marks hn.append;rw [if_pos hi]
+  have mid : ∀ i, m≤i → i<m+n → hn.marks m n r s i=s (i-m)+1
+    intro i hi ui;unfold hn.marks hn.append;rw [if_neg (by omega),if_pos ui]
+  have endpt : hn.marks m n r s (m+n)=0
+    unfold hn.marks hn.append;rw [if_neg (by omega),if_neg (by omega)]
+  have low : ∀ i, m≤i → i<m+n+1 → hn.marks m n r s i≤p+q^3+1
+    intro i hi ui;by_cases y : i=m+n
+    · rw [y,endpt];omega
+    rw [mid i hi (by omega)];have e := l (i-m) (by omega);omega
+  constructor
+  · intro i hi j hj e
+    by_cases x : i<m
+    · rw [old i x] at e;by_cases y : j<m
+      · rw [old j y] at e;exact nodes.1 i x j y e
+      have h := low j (by omega) hj;have t := far i x;omega
+    by_cases y : j<m
+    · rw [old j y] at e;have h := low i (by omega) hi;have t := far j y;omega
+    by_cases z : i=m+n
+    · by_contra d;rw [z,endpt,mid j (by omega) (by omega)] at e;omega
+    by_cases w : j=m+n
+    · rw [w,endpt,mid i (by omega) (by omega)] at e;omega
+    rw [mid i (by omega) (by omega),mid j (by omega) (by omega)] at e
+    have t := a (i-m) (by omega) (j-m) (by omega) (by omega);omega
+  intro i hi;by_cases y : i<m
+  · rw [old i y];exact nodes.2 i y
+  have t := low i (by omega) hi;omega

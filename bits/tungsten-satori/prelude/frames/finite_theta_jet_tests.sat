@@ -1,0 +1,106 @@
+-- A fixed finite set of lines detects any bounded Taylor jet of a CM theta function.
+import cm.cm_standard_data
+import algebra.finite_function_samples
+import analysis.cm_jet_count
+
++ cthl.subst_line.homogeneous_eval (X D k : ℕ) (J : (ℕ → ℕ) → ℂ) (v : ℕ → ℂ) (kd : k≤D) :
+    cthl.subst_line X v J k=mvpoly.eval X D (fun e => if sernau.midx_deg X e=k then J e else complex.zero) v
+  set part := fun e => if sernau.midx_deg X e=k then J e else complex.zero with hp
+  have deg : mvpoly.deg_le X k part
+    intro e ee big; rw [hp,if_neg (by omega)]
+  rw [←mvpoly.eval_of_deg_le X k D part v kd deg,cthl.subst_line_eq]
+  unfold mvpoly.eval; apply csum.congr; intro i ii; rw [hp]
+  by_cases hit : sernau.midx_deg X (sernau.box_at X (fun _ => k) i)=k
+  · rw [if_pos hit,if_pos hit]
+  · rw [if_neg hit,if_neg hit,complex.zero_mul]
+
++ cthl.finite_jet_directions (X D : ℕ) :
+    ∃ I : FunctionSamples (ℕ → ℂ), I.size≤sernau.box_card X (fun _ => D) ∧
+      ∀ S T : (ℕ → ℕ) → ℂ,
+      (∀ j<I.size, ∀ k≤D, cthl.subst_line X (I.point j) S k=cthl.subst_line X (I.point j) T k) ↔
+      (∀ e, sernau.is_midx X e → sernau.midx_deg X e≤D → S e=T e)
+  set count := sernau.box_card X (fun _ => D) with hc
+  set index := sernau.box_at X (fun _ => D) with hi
+  set monomial := fun i v => mvpoly.monom_eval X (index i) v with hm
+  obtain ⟨I,base⟩ := FunctionSamples.exists_basis (fun _ : ℕ → ℂ => True) count monomial
+  use I; refine ⟨base.bound,?_⟩; intro S T; constructor
+  · intro at_samples e ee ed
+    set k := sernau.midx_deg X e with hk
+    set diff := fun a => if sernau.midx_deg X a=k then complex.sub (S a) (T a) else complex.zero with hd
+    have degree : mvpoly.deg_le X k diff
+      intro a aa big; rw [hd,if_neg (by omega)]
+    have degree_bound : k≤D := ed
+    have difference : ∀ v, period.synthesis count monomial (fun i => diff (index i)) v=
+        complex.sub (cthl.subst_line X v S k) (cthl.subst_line X v T k)
+      intro v
+      rw [cthl.subst_line.homogeneous_eval X D k S v degree_bound,cthl.subst_line.homogeneous_eval X D k T v degree_bound]
+      unfold period.synthesis mvpoly.eval
+      rw [hc,←csum.sub]; apply csum.congr; intro i ii; rw [hm,hd,hi]
+      by_cases hit : sernau.midx_deg X (sernau.box_at X (fun _ => D) i)=k
+      · rw [if_pos hit,if_pos hit,if_pos hit]; ring
+      · rw [if_neg hit,if_neg hit,if_neg hit]; ring
+    have zero : ∀ v, mvpoly.eval X k diff v=complex.zero
+      intro v
+      have hit := base.detect (fun i => diff (index i)) (by intro j jj; rw [difference,at_samples j jj k degree_bound,complex.sub_self]) v (by trivial)
+      rw [mvpoly.eval_of_deg_le X k D diff v degree_bound degree]
+      unfold period.synthesis at hit; simp only [hc,hm,hi] at hit
+      unfold mvpoly.eval
+      have commute : ∀ i<sernau.box_card X (fun _ => D),
+          complex.mul (diff (index i)) (mvpoly.monom_eval X (index i) v)=
+            complex.mul (mvpoly.monom_eval X (index i) v) (diff (index i))
+        intro i ii; ring
+      rw [hi] at commute
+      rw [csum.congr _ _ _ commute]; exact hit
+    have coefficient := mvpoly.eval_eq_zero_imp_coeff_zero X k diff degree zero e ee
+    rw [hd,if_pos (by rw [hk])] at coefficient
+    exact ctf.eq_of_sub_zero (S e) (T e) coefficient
+  · intro all j jj k kd; rw [cthl.subst_line_eq,cthl.subst_line_eq]; apply csum.congr
+    intro i ii
+    set e := sernau.box_at X (fun _ => k) i with he
+    by_cases hit : sernau.midx_deg X e=k
+    · rw [if_pos hit,if_pos hit]
+      have mem : sernau.is_midx X e
+        rw [he]; unfold sernau.is_midx; exact ((sernau.box_at_spec X (fun _ => k)).2.1 i ii).1
+      rw [all e mem (by rw [hit]; exact kd)]
+    · rw [if_neg hit,if_neg hit]
+
++ csd.finite_theta_jet_directions (d N n D : ℕ) (c : ℂ) :
+    let X := euler_totient N*n in
+    ∃ I : FunctionSamples (ℕ → ℂ), I.size≤sernau.box_card X (fun _ => D) ∧
+      ∀ F G : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, crp.charted d N n F → crp.charted d N n G →
+      ((∀ j<I.size, ∀ k≤D,
+        ctaylor (fun t => ctd.theta d N n F (cthl.line c t (I.point j))) k=
+        ctaylor (fun t => ctd.theta d N n G (cthl.line c t (I.point j))) k) ↔
+      (∀ e, sernau.is_midx X e → sernau.midx_deg X e≤D → csd.jet_series d N n c F e=csd.jet_series d N n c G e))
+  obtain ⟨I,bound,law⟩ := cthl.finite_jet_directions (euler_totient N*n) D
+  use I; refine ⟨bound,?_⟩; intro F G cf cg
+  have value : ∀ W, crp.charted d N n W → ∀ v k,
+      cthl.subst_line (euler_totient N*n) v (csd.jet_series d N n c W) k=ctaylor (fun t => ctd.theta d N n W (cthl.line c t v)) k
+    intro W cw v k
+    have series : csd.jet_series d N n c W=cthj.jet_series (euler_totient N*n) (cthj.rat_vec d N n) (ctd.real_image d N n) (cm_adelic.diagonal d N) c W
+      funext e; unfold csd.jet_series; trivial
+    rw [series]; unfold cthl.subst_line ctd.theta
+    exact csd.line_eq d N n c W cw v k
+  have test := law (csd.jet_series d N n c F) (csd.jet_series d N n c G)
+  constructor
+  · intro checked; apply test.mp
+    intro j jj k kk; rw [value F cf,value G cg]; exact checked j jj k kk
+  · intro equal j jj k kk; rw [←value F cf,←value G cg]
+    exact test.mpr equal j jj k kk
+
++ mv_jet.eq_of_bounded_coefficients (X D : ℕ) (P S T : (ℕ → ℕ) → ℂ) (deg : mvpoly.deg_le X D P)
+    (same : ∀ e, sernau.is_midx X e → sernau.midx_deg X e≤D → S e=T e) :
+    mv_jet X D P S=mv_jet X D P T
+  unfold mv_jet mvpoly.fock_pairing; apply csum.congr; intro i ii
+  set e := sernau.box_at X (fun _ => D) i with he
+  have mem : sernau.is_midx X e
+    rw [he]; unfold sernau.is_midx; exact ((sernau.box_at_spec X (fun _ => D)).2.1 i ii).1
+  by_cases small : sernau.midx_deg X e≤D
+  · rw [same e mem small]
+  · have zero := deg e mem (by omega)
+    rw [zero]; simp only [complex.zero_mul]
+
+#axioms cthl.subst_line.homogeneous_eval
+#axioms cthl.finite_jet_directions
+#axioms csd.finite_theta_jet_directions
+#axioms mv_jet.eq_of_bounded_coefficients

@@ -1,0 +1,48 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- At length k, C is the constrained space inside the
+-- interpolation I. O counts vanishing, Z includes the
+-- coefficient weights shifted by R. All are subspaces.
+import rh.section_jet_lattice
+
+structure JetSpaces β :=
+  (B : JetLattice β)
+  (C : ℕ → β)
+  (I : ℕ → β)
+  (Z : ℕ → ℕ → β)
+  (O : ℕ → ℕ → β)
+
+-> dz.dim (B : JetLattice β) (Y : ℕ → β) (U : ℕ → ℕ → β) (j k : ℕ) : ℝ :=
+  B.rank (B.cap (Y k) (U j k))
+
+-> dz.filtrations (H : JetSpaces β) (R : ℕ) (r : ℝ) : Prop :=
+  dz.lattice H.B ∧ (∀ k, H.B.le (H.C k) (H.I k)) ∧
+  (∀ k : ℕ, H.B.rank (H.I k)=(k:ℝ)*r) ∧
+  (∀ k, H.O 0 k=H.Z 0 k ∧ H.B.le (H.C k) (H.Z 0 k) ∧ H.B.le (H.I k) (H.Z 0 k)) ∧
+  (∀ j k, H.B.le (H.O j k) (H.Z j k) ∧ H.B.le (H.Z (2*R+j) k) (H.O j k)) ∧
+  (∀ j k, k≤j → ∀ x, H.B.rank (H.B.cap x (H.O (j+1) k))=0) ∧
+  ∀ x, H.B.rank (H.B.cap (H.C 0) x)=0
+
++ dz.start (H : JetSpaces β) (R : ℕ) (r : ℝ) (a : dz.filtrations H R r) (k : ℕ) :
+    dz.dim H.B H.C H.Z 0 k=H.B.rank (H.C k) ∧ dz.dim H.B H.I H.Z 0 k=(k:ℝ)*r
+  have g := a.1.2.2.2.2.2.1
+  obtain ⟨o,c,i⟩ := a.2.2.2.1 k
+  unfold dz.dim
+  rw [g _ _ c,g _ _ i,a.2.2.1 k]
+  constructor <;> rfl
+
++ dz.delay_of_steps (H : JetSpaces β) (R : ℕ) (r : ℝ) (a : dz.filtrations H R r) (k : ℕ) :
+    dz.delay (2*R) k
+      (dz.missing (dz.dim H.B H.I H.Z) (dz.dim H.B H.C H.Z) k)
+      (dz.missing (dz.dim H.B H.I H.O) (dz.dim H.B H.C H.O) k)
+      (dz.dim H.B H.I H.Z 0 k-dz.dim H.B H.C H.Z 0 k)
+  have b := a.2.1 k
+  have v := a.2.2.2.2.1
+  rw [(dz.start H R r a k).1,(dz.start H R r a k).2,←a.2.2.1 k]
+  unfold dz.delay dz.missing dz.dim
+  refine ⟨?_,?_,?_⟩
+  · intro j
+    exact ⟨dz.restrict H.B a.1 _ _ _ _ b (v (j+1) k).1,dz.quotient H.B a.1 _ _ _ b⟩
+  · intro j
+    have t : 2*R+j+1=2*R+(j+1) := by omega
+    rw [t];exact dz.restrict H.B a.1 _ _ _ _ b (v (j+1) k).2
+  intro j l;rw [a.2.2.2.2.2.1 j k l,a.2.2.2.2.2.1 j k l];ring

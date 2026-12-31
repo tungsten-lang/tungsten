@@ -1,0 +1,42 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Integrate powers in a form valid even at the exceptional exponent 0.
+import rh.mellin_compact_integrand
+
+-> mellin.shift (s : ℂ) : ℂ := complex.sub s complex.one
+-> mellin.denom (s : ℂ) : ℂ := complex.mul s (mellin.shift s)
+-> mellin.delta (s : ℂ) (a b : ℝ) : ℂ := complex.sub (cpow_real b s) (cpow_real a s)
+
++ mellin.power (s : ℂ) (a b : ℝ) (pa : 0<a) (ab : a≤b) :
+    c_has_integral (fun x => complex.mul s (cpow_real x (mellin.shift s))) a b (mellin.delta s a b)
+  unfold c_has_integral mellin.delta
+  have a1 : ∀ x y, complex.re (complex.sub x y)=complex.re x-complex.re y := by intro x y;simp
+  have a2 : ∀ x y, complex.im (complex.sub x y)=complex.im x-complex.im y := by intro x y;simp
+  rw [a1,a2]
+  have cont := cpow_real.continuous_re_im (mellin.shift s)
+  constructor
+  · apply darboux.fundamental (fun x => complex.re (cpow_real x s)) _ _ _ ab
+    · intro t l r
+      obtain ⟨u,v⟩ := cont t (by linarith)
+      simp;exact continuous_at.sub _ _ t (continuous_at.mul _ _ t (continuous_at.const (complex.re s) t) u) (continuous_at.mul _ _ t (continuous_at.const (complex.im s) t) v)
+    intro t l r;exact (cpow_real.has_deriv_re_im s a b t pa l r).1
+  apply darboux.fundamental (fun x => complex.im (cpow_real x s)) _ _ _ ab
+  · intro t l r
+    obtain ⟨u,v⟩ := cont t (by linarith)
+    simp;exact continuous_at.add _ _ t (continuous_at.mul _ _ t (continuous_at.const (complex.re s) t) v) (continuous_at.mul _ _ t (continuous_at.const (complex.im s) t) u)
+  intro t l r;exact (cpow_real.has_deriv_re_im s a b t pa l r).2
+
+-> mellin.block (s : ℂ) (a b A B : ℝ) : ℂ :=
+  complex.add (complex.mul (complex.smul A (mellin.shift s)) (mellin.delta s a b))
+    (complex.mul (complex.smul B s) (mellin.delta (mellin.shift s) a b))
+
++ mellin.piece (w : ℝ → ℝ) (s : ℂ) (a b A B : ℝ) (pa : 0<a) (ab : a≤b)
+    (form : ∀ x, a≤x → x≤b → w x=A+B*(1/x)) :
+    c_has_integral (fun x => complex.mul (mellin.denom s) (mellin.integrand w s x)) a b (mellin.block s a b A B)
+  have u := c_has_integral.scale_complex _ _ _ (complex.smul A (mellin.shift s)) _ (mellin.power s a b pa ab)
+  have v := c_has_integral.scale_complex _ _ _ (complex.smul B s) _ (mellin.power (mellin.shift s) a b pa ab)
+  unfold mellin.block
+  apply c_has_integral.congr _ _ _ _ _ (c_has_integral.add _ _ _ _ _ _ u v)
+  intro x l r
+  have eq : cpow_real x (mellin.shift (mellin.shift s))=complex.smul (1/x) (cpow_real x (mellin.shift s)) := mellin.down (mellin.shift s) x (by linarith)
+  unfold mellin.denom mellin.integrand
+  rw [form x l r,eq];unfold mellin.shift;ring

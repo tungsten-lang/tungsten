@@ -1,0 +1,34 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Read the two component divisibilities at the upper endpoints.
+import rh.taylor_dual_normal_form
+
++ sz.end_test (A : CommRing σ) (p u n k : ℕ) (a d x : ℝ) (l r e : σ)
+    (px : 0<x) (hd : 0<d) (z : sz.mask A p a l r x=e)
+    (incl : ∀ i, i<k → wx.row p u a n i x=1)
+    (y : σ) (hy : sz.test A p u n a d (sz.mask A p a l r) y) :
+    pz.divides A e (pz.power A p k) y
+  by_cases g : k=0
+  · refine ⟨A.mul e y,?_⟩;rw [g];unfold pz.power;rw [hz.start,A.one_mul]
+  have m : k-1+1=k := by omega
+  have w := hy (k-1) x px (by rw [incl (k-1) (by omega)];linarith)
+  unfold pz.system at w;simp at w;rw [m,z] at w;exact w
+
++ sz.ends (A : CommRing σ) (p u n : ℕ) (a d : ℝ) (l r : σ)
+    (hp : 2≤p) (ha : 0<a) (hd : 0<d)
+    (y : σ) (hy : sz.test A p u n a d (sz.mask A p a l r) y) :
+    pz.divides A l (pz.power A p (wx.left u n)) y ∧
+    pz.divides A r (pz.power A p (wx.right u n)) y
+  have b : (2:ℝ)≤(p:ℝ) := by linarith
+  have c : a<(p:ℝ)*a := by nlinarith
+  have f : (p:ℝ)*a<(p:ℝ)*((p:ℝ)*a) := by nlinarith
+  have z : sz.mask A p a l r ((p:ℝ)*a)=l
+    unfold sz.mask;rw [if_pos (by constructor <;> linarith)]
+  have w : sz.mask A p a l r ((p:ℝ)*((p:ℝ)*a))=r
+    unfold sz.mask;rw [if_neg (by intro h;linarith [h.2]),if_pos (by constructor <;> linarith)]
+  have first : ∀ i, i<wx.left u n → wx.row p u a n i ((p:ℝ)*a)=1
+    intro i hi;unfold wx.row rd.strip
+    rw [if_pos (by refine ⟨c,?_,hi⟩;linarith),if_neg (by intro h;linarith [h.1])];ring
+  have last : ∀ i, i<wx.right u n → wx.row p u a n i ((p:ℝ)*((p:ℝ)*a))=1
+    intro i hi;unfold wx.row rd.strip
+    rw [if_neg (by intro h;linarith [h.2.1]),if_pos (by refine ⟨f,?_,hi⟩;linarith)];ring
+  exact ⟨sz.end_test A p u n _ a d ((p:ℝ)*a) l r l (by linarith) hd z first y hy,sz.end_test A p u n _ a d ((p:ℝ)*((p:ℝ)*a)) l r r (by linarith) hd w last y hy⟩

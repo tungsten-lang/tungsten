@@ -1,0 +1,50 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Divide inside the coefficient module. No inverse is required in
+-- the scalar ring that labels the digit filtration.
+import rh.taylor_opposite_ratio
+
++ zz.inject (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r) (p : ℕ) (field : hz.field M.A p)
+    (f : σ → σ) (op : vz.operator M f) (x y : σ) (h : f x=f y) : x=y
+  have hp : 2≤p := field.1.1
+  have e := field.2.1 x
+  have z : p=(p-1)+1 := by omega
+  rw [z,zx.more] at e
+  have b := op.2 (fun v => v=M.A.J.zero) o.1.1.2.1.2.1
+  have u := (b _).mpr e
+  rw [op.1,h,←op.1] at u
+  exact sz.neg_unique M.A.J o.1.1.1.1.1 _ _ _ e ((b _).mp u)
+
+-> zz.divide (B : AffineLine σ) (q : ℕ) (f : σ → σ) (x : σ) : σ :=
+  choice (fun y => sz.den B q y=f x)
+
++ zz.clear (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r) (q : ℕ) (f : σ → σ) (x : σ) :
+    sz.den M.A q (zz.divide M.A q f x)=f x
+  unfold zz.divide
+  exact choice.spec (fun y => sz.den M.A q y=f x) (zz.onto M o.1.2.2.2.1 q (f x))
+
++ zz.operator (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r) (p q : ℕ) (field : hz.field M.A p) (f : σ → σ)
+    (op : vz.operator M f) : vz.operator M (zz.divide M.A q f)
+  have den := zz.den M E r o q
+  have eq := zz.clear M E r o q f
+  constructor
+  · intro x y
+    apply zz.inject M E r o p field (sz.den M.A q) den
+    rw [eq,den.1,eq,eq,op.1]
+  intro B ok x
+  rw [←den.2 B ok (zz.divide M.A q f x),eq,op.2 B ok]
+
+-> zz.direct (B : AffineLine σ) (q : ℕ) : σ → σ :=
+  zz.divide B q (sz.num B q)
+-> zz.swapped (B : AffineLine σ) (q : ℕ) : σ → σ :=
+  zz.divide B q (zz.other B q)
+
++ zz.sum (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r) (p k : ℕ) (field : hz.field M.A p) (x : σ) :
+    M.A.J.add (zz.direct M.A (p^k) x) (zz.swapped M.A (p^k) x)=x
+  have den := zz.den M E r o (p^k)
+  apply zz.inject M E r o p field _ den
+  unfold zz.direct zz.swapped
+  rw [den.1,zz.clear M E r o,zz.clear M E r o,zz.balance M.A o.1.1.1.1 p k field]

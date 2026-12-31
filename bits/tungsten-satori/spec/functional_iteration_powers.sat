@@ -1,4 +1,4 @@
-import modular.functional_iteration_powers
+import rh.functional_iteration_powers
 
 #axioms hz.start
 #axioms hz.next

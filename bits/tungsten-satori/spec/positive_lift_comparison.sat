@@ -1,4 +1,4 @@
-import modular.positive_lift_comparison
+import frames.positive_lift_comparison
 
 #axioms amp.period.re_le
 #axioms amp.period.weight_le

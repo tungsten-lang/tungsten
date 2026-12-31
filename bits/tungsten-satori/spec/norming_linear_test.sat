@@ -1,4 +1,4 @@
-import modular.norming_linear_test
+import frames.norming_linear_test
 
 #axioms l2.norming.self
 #axioms l2.norming.bound

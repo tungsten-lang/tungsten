@@ -1,4 +1,4 @@
-import modular.affine_interpolation_zeros
+import rh.affine_interpolation_zeros
 
 #axioms ez.vanishing
 #axioms ez.hide

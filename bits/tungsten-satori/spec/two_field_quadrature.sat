@@ -1,4 +1,4 @@
-import modular.two_field_quadrature
+import frames.two_field_quadrature
 
 #axioms amp.cross_matrix.rotate
 #axioms amp.cross_matrix.unitary

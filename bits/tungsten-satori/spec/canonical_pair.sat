@@ -1,3 +1,3 @@
-import modular.canonical_pair
+import cm.canonical_pair
 
 #axioms LaplacePair.canonical.fixed

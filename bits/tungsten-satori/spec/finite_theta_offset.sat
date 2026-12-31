@@ -1,4 +1,4 @@
-import modular.finite_theta_offset
+import cm.finite_theta_offset
 
 #axioms finlim.orbit_agree
 #axioms finlim.zero_theta_congr

@@ -1,4 +1,4 @@
-import modular.graded_shared_coordinates
+import frames.graded_shared_coordinates
 
 #axioms cmat.follows.of_solution
 #axioms cmat.follows.full

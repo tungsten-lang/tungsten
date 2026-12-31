@@ -1,4 +1,4 @@
-import modular.period_scalar_metric
+import rh.period_scalar_metric
 
 #axioms lm.constant
 #axioms lm.flat

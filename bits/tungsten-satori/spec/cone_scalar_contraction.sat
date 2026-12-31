@@ -1,4 +1,4 @@
-import modular.cone_scalar_contraction
+import rh.cone_scalar_contraction
 
 #axioms lz.four
 #axioms lz.short

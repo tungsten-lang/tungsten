@@ -1,4 +1,4 @@
-import modular.gaussian_ramp_information_test
+import rh.gaussian_ramp_information_test
 
 #axioms gi.ramp.inner
 #axioms gi.info_of_periods

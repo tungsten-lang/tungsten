@@ -1,4 +1,4 @@
-import modular.graded_frame_system
+import cm.graded_frame_system
 
 #axioms cuwa.frame_system.reduce
 #axioms cuwa.link.frame_system

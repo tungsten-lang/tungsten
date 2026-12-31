@@ -1,4 +1,4 @@
-import modular.cone_scalar_limits
+import rh.cone_scalar_limits
 
 #axioms lz.scale
 #axioms lz.homogeneous

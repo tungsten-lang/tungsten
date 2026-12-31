@@ -1,0 +1,62 @@
+-- For one source class and one dimension choose a single
+-- basis for each subspace occurring among the sampled pairs.
+import cm.finite_transversal_union
+import cm.graded_link_common_equations
+
+-> cuwa.same_head (E : ℂ → Prop) (b h : ℕ) (B C : ℕ → ℕ → ℂ) : Prop :=
+  ∀ x, ((∀ i<b, E (x i)) ∧ cmat.col_span b h B x) ↔ ((∀ i<b, E (x i)) ∧ cmat.col_span b h C x)
+
++ cuwa.same_head.common (E : ℂ → Prop) (b h : ℕ) (A B C : ℕ → ℕ → ℂ)
+    (u : cuwa.same_head E b h A B) (v : cuwa.same_head E b h A C) :
+    cuwa.same_head E b h B C
+  intro x; exact ⟨fun e => (v x).mp ((u x).mpr e),fun e => (u x).mp ((v x).mpr e)⟩
+
++ cuwa.common_basis.same_head (E : ℂ → Prop) (b h : ℕ)
+    (L K : (ℕ → ℂ) → (ℕ → ℂ) → Prop) (B C : ℕ → ℕ → ℂ)
+    (u : cuwa.common_basis E b h L K B) (v : cuwa.common_basis E b h L K C) :
+    cuwa.same_head E b h B C
+  intro x; exact ⟨fun e => (v.2 x).mp ((u.2 x).mpr e),fun e => (u.2 x).mp ((v.2 x).mpr e)⟩
+
+-> cuwa.used_head (E : ℂ → Prop) (b h M c : ℕ) (n : ℕ → ℕ → ℕ)
+    (L : ℕ → ℕ → ℕ → (ℕ → ℂ) → (ℕ → ℂ) → Prop) (B : ℕ → ℕ → ℂ) : Prop :=
+  ∃ s<M, ∃ j<c, ∃ a<n s j, ∃ u<n s j, cuwa.common_basis E b h (L s j a) (L s j u) B
+
+-> cuwa.head_list (E : ℂ → Prop) (b h M c : ℕ) (n : ℕ → ℕ → ℕ)
+    (L : ℕ → ℕ → ℕ → (ℕ → ℂ) → (ℕ → ℂ) → Prop) (r : ℕ) (B : ℕ → ℕ → ℕ → ℂ) : Prop :=
+  transversal (cuwa.used_head E b h M c n L) (cuwa.same_head E b h) r B
+
++ cuwa.head_list.exists (E : ℂ → Prop) (b h M c : ℕ) (n : ℕ → ℕ → ℕ)
+    (L : ℕ → ℕ → ℕ → (ℕ → ℂ) → (ℕ → ℂ) → Prop) :
+    ∃ r B, cuwa.head_list E b h M c n L r B
+  unfold cuwa.head_list cuwa.used_head
+  apply transversal.cells (fun s j a u => cuwa.common_basis E b h (L s j a) (L s j u)) (cuwa.same_head E b h) (cuwa.same_head.common E b h) M c n
+  intro s j a u; exact cuwa.common_basis.same_head E b h (L s j a) (L s j u)
+
++ cuwa.head_list.hit (E : ℂ → Prop) (b h M c : ℕ) (n : ℕ → ℕ → ℕ)
+    (L : ℕ → ℕ → ℕ → (ℕ → ℂ) → (ℕ → ℂ) → Prop) (r : ℕ) (B : ℕ → ℕ → ℕ → ℂ)
+    (list : cuwa.head_list E b h M c n L r B)
+    (s j a u : ℕ) (hs : s<M) (hj : j<c) (ha : a<n s j) (hu : u<n s j)
+    (Y : ℕ → ℕ → ℂ) (basis : cuwa.common_basis E b h (L s j a) (L s j u) Y) :
+    ∃ p<r, cuwa.common_basis E b h (L s j a) (L s j u) (B p)
+  obtain ⟨p,hp,rel⟩ := list.2.2 Y ⟨s,hs,j,hj,a,ha,u,hu,basis⟩
+  obtain ⟨_,_,_,_,_,_,_,_,rep⟩ := list.1 p hp
+  refine ⟨p,hp,rep.1,?_⟩
+  intro x; exact ⟨fun e => (rel x).mpr ((basis.2 x).mp e),fun e => (basis.2 x).mpr ((rel x).mp e)⟩
++ cuwa.head_list.tables (E : ℂ → Prop) (b M c : ℕ) (n : ℕ → ℕ → ℕ → ℕ)
+    (L : ℕ → ℕ → ℕ → ℕ → (ℕ → ℂ) → (ℕ → ℂ) → Prop) :
+    ∃ r B, ∀ m i, cuwa.head_list E b (b-m) M c (fun s j => n s i j) (L i) (r m i) (B m i)
+  have each : ∀ m, ∃ r B, ∀ i, cuwa.head_list E b (b-m) M c (fun s j => n s i j) (L i) (r i) (B i)
+    intro m
+    unfold cuwa.head_list
+    apply transversal.family (fun i => cuwa.used_head E b (b-m) M c (fun s j => n s i j) (L i)) (cuwa.same_head E b (b-m))
+    intro i; exact cuwa.head_list.exists E b (b-m) M c (fun s j => n s i j) (L i)
+  obtain ⟨r,k⟩ := choice.function (fun m u => ∃ B, ∀ i, cuwa.head_list E b (b-m) M c (fun s j => n s i j) (L i) (u i) (B i)) each
+  obtain ⟨B,l⟩ := choice.function (fun m f => ∀ i, cuwa.head_list E b (b-m) M c (fun s j => n s i j) (L i) (r m i) (f i)) k
+  exact ⟨r,B,l⟩
++ cuwa.head_list.frames (E : ℂ → Prop) (b h M c : ℕ) (n : ℕ → ℕ → ℕ)
+    (L : ℕ → ℕ → ℕ → (ℕ → ℂ) → (ℕ → ℂ) → Prop) (r : ℕ) (B : ℕ → ℕ → ℕ → ℂ)
+    (list : cuwa.head_list E b h M c n L r B) :
+    (∀ p<r, cmat.coordinate_frame E b h (B p)) ∧ (∀ p<r, ∀ q<r, cuwa.same_head E b h (B p) (B q) → p=q)
+  refine ⟨?_,list.2.1⟩
+  intro p hp; obtain ⟨_,_,_,_,_,_,_,_,rep⟩ := list.1 p hp
+  exact rep.1

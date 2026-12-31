@@ -1,0 +1,33 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A finite-degree filtration over the generic point.
+-- The parabolic degree is the sum of contacts less the degree.
+-- Only the filtration argument of contact scales linearly.
+import rh.integer_noise_projection
+import rh.finite_square_average
+
+structure ParabolicBundle α δ :=
+  (finite : δ → Prop)
+  (deg : δ → ℝ)
+  (constant : α → δ)
+  (contact : ℕ → α → δ → ℝ)
+
+-> hn.objective (X : ParabolicBundle α δ) (m : ℕ) (r : ℕ → ℕ) (Y : ℕ → α) (g : δ) : ℝ :=
+  (∑ i<m, X.contact (r i) (Y i) g)-X.deg g
+
+-> hn.gradient (B : ResidueCone δ) (X : ParabolicBundle α δ) (F : δ → ℝ) (g : δ) : Prop :=
+  X.finite g ∧ (B.len g)^2≤F g ∧ ∀ w, X.finite w → F w≤B.inner g w
+
+-> hn.bundle (D : GaussianDigits α) (B : ResidueCone δ) (X : ParabolicBundle α δ) : Prop :=
+  nf.space B ∧ (∀ w, 0≤B.len w) ∧ (∀ w, X.finite w → 0≤X.deg w) ∧
+  (∀ x, X.finite (X.constant x) ∧ X.deg (X.constant x)=0 ∧ ∀ k y, X.contact k y (X.constant x)=D.inner y x) ∧
+  (∀ k y w, X.contact k y w≤bp.len D y*B.len w) ∧
+  (∀ k y g w, X.contact k y w≤X.contact k y g+bp.len D y*B.dist w g) ∧
+  (∀ w g, 0≤B.dist w g) ∧
+  (∀ w a, X.finite w → 0≤a → X.finite (B.scale a w) ∧ X.deg (B.scale a w)≤a*X.deg w ∧
+     ∀ k y, X.contact k y (B.scale a w)=a*X.contact k y w) ∧
+  ∀ m r Y, pl.apart m r → ∃ g, hn.gradient B X (hn.objective X m r Y) g
+
++ hn.support (B : ResidueCone δ) (X : ParabolicBundle α δ) (F : δ → ℝ)
+    (h : nf.space B) (g w : δ) (a : hn.gradient B X F g) (b : hn.gradient B X F w) : g=w
+  apply h.2.2;rw [h.1.2.2.1]
+  linarith [a.2.1,b.2.1,a.2.2 w b.1,b.2.2 g a.1,h.1.1 w g]

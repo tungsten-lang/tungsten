@@ -1,0 +1,77 @@
+-- Theta reconstruction on the prescribed tables for integral CM conductors and their positive rational specializations.
+import cm.cm_scalar_lattice_index
+import cm.cm_theta_charted
+
+-> cti.reconstructs_at (d N n m : ℕ) (z : ℂ) (y gam : ℕ → ℕ → ℂ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : Prop :=
+  ∀ S : (ℕ → ℂ) → ℂ, cdo.is_theta_function d N n (ctd.star_lattice d N n z) S →
+  ∃ c : ℕ → ℂ, let F := fun u => complex.mul (complex.inv (complex.of_real (m : ℝ))) (csum m (fun i => complex.mul (c i) (ctd.rho d N n (fun p => complex.neg (y i p)) fs u))) in
+    (∀ i<m, ∀ w : ℕ → ℂ, complex.mul (c i) (ctd.theta d N n fs w)=csum m (fun j => ctd.signed_shift d N n (fun p => complex.neg (gam j p)) (ctd.rat_shift d N n (y i) S) w)) ∧
+    (∀ g : ℕ → ℂ, cthj.rat_vec d N n g → crp.charted d N n (ctd.rho d N n g F)) ∧ ∀ w : ℕ → ℂ, ctd.theta d N n F w=S w
+
++ cti.reconstructs_at_of_reps (N0 d s n m : ℕ) (par : cm_params N0 d) (z : ℂ) (integer : cm_int d (cm_N1 N0 s) z) (nz : z≠complex.zero) (y gam : ℕ → ℕ → ℂ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    let N := cm_N1 N0 s in let A := ctd.lattice d N n in
+    ctd.rep_system (ctd.inv_lattice d N n z) A m y → ctd.rep_system A (ctd.star_lattice d N n z) m gam →
+    cdo.is_theta_function d N n A (ctd.theta d N n fs) → (∃ x : ℕ → ℂ, ctd.theta d N n fs x≠complex.zero) → cti.common_charts d N n fs →
+    cti.reconstructs_at d N n m z y gam fs
+  intro shifts freq hs ne cc; unfold cti.reconstructs_at; intro S hS
+  set N := cm_N1 N0 s with hN
+  have ok := ctf.field_ok_of_params N0 d s par; rw [←hN] at ok
+  have chart : ∀ g : ℕ → ℂ, cthj.rat_vec d N n g → crp.charted d N n (ctd.rho d N n g fs) := by intro g hg; exact cti.charted_of_common d N n fs cc g hg
+  have inv := cti.theta_eq_of_reps N0 d s n par; rw [←hN] at inv
+  obtain ⟨c,coeff,theta⟩ := inv z integer nz m m y gam shifts freq fs hs ne chart S hS
+  have pos := cti.rep_pos (ctd.inv_lattice d N n z) (ctd.lattice d N n) m y (ctd.inv_lattice_subgroup d N n ok z) shifts
+  have rational : ∀ i<m, cthj.rat_vec d N n ((fun i p => complex.neg (y i p)) i) := by intro i ii; exact (ctd.std_datum d N n ok).neg (y i) (shifts.mem i ii).1
+  use c; refine ⟨coeff,?_,theta⟩; intro g hg
+  exact cti.charted_rho_span d N n m ok pos fs cc (complex.inv (complex.of_real (m : ℝ))) c (fun i p => complex.neg (y i p)) rational g hg
+
++ ctu.integral_theta_inversion (N0 d s n : ℕ) (par : cm_params N0 d) (hn : 1≤n) :
+    let N := cm_N1 N0 s in let A := ctd.lattice d N n in
+    ∃ fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, cdo.is_theta_function d N n A (ctd.theta d N n fs) ∧ (∃ x : ℕ → ℂ, ctd.theta d N n fs x≠complex.zero) ∧
+      ∀ z : ℂ, cm_int d N z → z≠complex.zero → ∀ (m : ℕ) (y gam : ℕ → ℕ → ℂ),
+        ctd.rep_system (ctd.inv_lattice d N n z) A m y → ctd.rep_system A (ctd.star_lattice d N n z) m gam → cti.reconstructs_at d N n m z y gam fs
+  obtain ⟨fs,hs,ne,cc⟩ := ctu.exists_star_test N0 d s n par hn
+  use fs; refine ⟨hs,ne,?_⟩; intro z iz nz m y gam shifts freq
+  exact cti.reconstructs_at_of_reps N0 d s n m par z iz nz y gam fs shifts freq hs ne cc
+
+-> cti.reconstructs (d N n q m : ℕ) (y gam : ℕ → ℕ → ℂ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) : Prop :=
+  cti.reconstructs_at d N n m (ccm_box.den q) y gam fs
+
++ cti.reconstructs_of_reps (N0 d s n q m : ℕ) (par : cm_params N0 d) (qp : 1≤q) (y gam : ℕ → ℕ → ℂ) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) :
+    let N := cm_N1 N0 s in let z := ccm_box.den q in let A := ctd.lattice d N n in
+    ctd.rep_system (ctd.inv_lattice d N n z) A m y → ctd.rep_system A (ctd.star_lattice d N n z) m gam →
+    cdo.is_theta_function d N n A (ctd.theta d N n fs) → (∃ x : ℕ → ℂ, ctd.theta d N n fs x≠complex.zero) → cti.common_charts d N n fs →
+    cti.reconstructs d N n q m y gam fs
+  have ok := ctf.field_ok_of_params N0 d s par
+  have integer : cm_int d (cm_N1 N0 s) (ccm_box.den q) := cm_int.of_nat d _ ok.d4 ok.N1_pos q
+  exact cti.reconstructs_at_of_reps N0 d s n m par (ccm_box.den q) integer (ccm_box.den_ne_zero q qp) y gam fs
+
++ ctu.sized_theta_inversion (N0 d s n : ℕ) (par : cm_params N0 d) (hn : 1≤n) :
+    let N := cm_N1 N0 s in let A := ctd.lattice d N n in
+    ∃ fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, cdo.is_theta_function d N n A (ctd.theta d N n fs) ∧ (∃ x : ℕ → ℂ, ctd.theta d N n fs x≠complex.zero) ∧
+      ∀ q : ℕ, 1≤q → let z := ccm_box.den q in let m := q^(2*euler_totient N*n) in
+      (∃ y gam : ℕ → ℕ → ℂ, ctd.rep_system (ctd.inv_lattice d N n z) A m y ∧ ctd.rep_system A (ctd.star_lattice d N n z) m gam) ∧
+      ∀ y gam : ℕ → ℕ → ℂ, ctd.rep_system (ctd.inv_lattice d N n z) A m y → ctd.rep_system A (ctd.star_lattice d N n z) m gam → cti.reconstructs d N n q m y gam fs
+  obtain ⟨fs,hs,ne,cc⟩ := ctu.exists_star_test N0 d s n par hn
+  use fs; refine ⟨hs,ne,?_⟩; intro q qp
+  refine ⟨cfi.scalar_representatives_sized N0 d s n q par qp,?_⟩; intro y gam shifts freq
+  exact cti.reconstructs_of_reps N0 d s n q _ par qp y gam fs shifts freq hs ne cc
+
+-> CMThetaQuotient.sized_theta_expansion (C : CMThetaQuotient) (d N q : ℕ) : Prop :=
+  ∃ fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ, (∃ x : ℕ → ℂ, ctd.theta d N C.dimension fs x≠complex.zero) ∧
+    cti.reconstructs d N C.dimension q (q^(2*euler_totient N*C.dimension)) C.shift C.dual fs
+
++ CMThetaQuotient.at_level.theta_inversion (C : CMThetaQuotient) (N0 d s q : ℕ) (par : cm_params N0 d) (hn : 1≤C.dimension) (qp : 1≤q)
+    (level : C.at_level d (cm_N1 N0 s) q) :
+    C.sized_theta_expansion d (cm_N1 N0 s) q
+  obtain ⟨fs,hs,ne,cc⟩ := ctu.exists_star_test N0 d s C.dimension par hn
+  have size := CMThetaQuotient.at_level.size_eq C N0 d s q par qp level
+  have shifts := level.shifts; have freq := level.frequencies; rw [size] at shifts freq
+  use fs; refine ⟨ne,?_⟩
+  exact cti.reconstructs_of_reps N0 d s C.dimension q _ par qp C.shift C.dual fs shifts freq hs ne cc
+
+#axioms cti.reconstructs_of_reps
+#axioms ctu.sized_theta_inversion
+#axioms CMThetaQuotient.at_level.theta_inversion
+
+#axioms cti.reconstructs_at_of_reps
+#axioms ctu.integral_theta_inversion

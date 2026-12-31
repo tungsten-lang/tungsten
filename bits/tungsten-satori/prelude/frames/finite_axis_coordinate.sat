@@ -1,0 +1,47 @@
+-- Use one subgroup coordinate on a row or column of a
+-- product. The labels need no factor from the fixed side.
+import frames.finite_subgroup_coordinate
+import algebra.orbital_products
+
+-> galg.axis_coordinate (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (S : ℕ → Prop)
+    (M : ℕ) (σ : ℕ → ℕ) (Z : ℕ → Prop) (t : ℕ → ℕ) : Prop :=
+  (∀ x<M, t x<M ∧ Z (t x)) ∧
+    ∀ x<M, ∀ y<M, t x=t y → S (m (v (σ x)) (σ y)) → x=y
+
+-> galg.grid.mul (q : ℕ) (L R : ℕ → ℕ → ℕ) (x y : ℕ) : ℕ :=
+  L (x/q) (y/q)*q+R (x%q) (y%q)
+
+-> galg.grid.inv (q : ℕ) (l r : ℕ → ℕ) (x : ℕ) : ℕ := l (x/q)*q+r (x%q)
+
++ galg.grid.ratio (q b : ℕ) (L R : ℕ → ℕ → ℕ) (l r : ℕ → ℕ) (H : FinGroup q b R r)
+    (i j x y : ℕ) (hx : x<q) (hy : y<q) :
+    galg.grid.mul q L R (galg.grid.inv q l r (i*q+x)) (j*q+y)=L (l i) j*q+R (r x) y
+  have a := galg.flat_coord q i x hx
+  have c := galg.flat_coord q j y hy
+  have h := galg.flat_coord q (l i) (r x) (H.inv_lt x hx)
+  unfold galg.grid.mul galg.grid.inv
+  rw [a.1,a.2,h.1,h.2,c.1,c.2]
+
++ galg.grid.right_labels (q b k : ℕ) (L R : ℕ → ℕ → ℕ) (l r : ℕ → ℕ)
+    (H : FinGroup q b R r) (Z : ℕ → Prop) (h : FinSubgroup q b R r Z)
+    (S : ℕ → Prop) (mem : ∀ x, S x → Z (x%q)) :
+    ∃ t, galg.axis_coordinate (galg.grid.mul q L R) (galg.grid.inv q l r) S q (fun x => k*q+x) Z t
+  obtain ⟨t,labels,same⟩ := galg.subgroup_coordinate.exists q b R r H Z h
+  refine ⟨t,labels,?_⟩
+  intro x hx y hy eq s
+  rw [galg.grid.ratio q b L R l r H k k x y hx hy] at s
+  have a := mem _ s
+  rw [(galg.flat_coord q (L (l k) k) _ (H.mul_lt _ (H.inv_lt x hx) y hy)).2] at a
+  exact same x hx y hy eq a
+
++ galg.grid.left_labels (p q a b k : ℕ) (L R : ℕ → ℕ → ℕ) (l r : ℕ → ℕ)
+    (G : FinGroup p a L l) (H : FinGroup q b R r) (hk : k<q)
+    (Z : ℕ → Prop) (h : FinSubgroup p a L l Z) (S : ℕ → Prop) (mem : ∀ x, S x → Z (x/q)) :
+    ∃ t, galg.axis_coordinate (galg.grid.mul q L R) (galg.grid.inv q l r) S p (fun x => x*q+k) Z t
+  obtain ⟨t,labels,same⟩ := galg.subgroup_coordinate.exists p a L l G Z h
+  refine ⟨t,labels,?_⟩
+  intro x hx y hy eq s
+  rw [galg.grid.ratio q b L R l r H x y k k hk hk] at s
+  have u := mem _ s
+  rw [(galg.flat_coord q (L (l x) y) _ (H.mul_lt _ (H.inv_lt k hk) k hk)).1] at u
+  exact same x hx y hy eq u

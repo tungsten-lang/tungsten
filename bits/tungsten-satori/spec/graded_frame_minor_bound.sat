@@ -1,4 +1,4 @@
-import modular.graded_frame_minor_bound
+import frames.graded_frame_minor_bound
 
 #axioms cuwa.power_rank
 #axioms cuwa.product_radius.minor

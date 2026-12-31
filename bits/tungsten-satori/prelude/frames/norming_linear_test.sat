@@ -1,0 +1,98 @@
+-- A finite vector of linear tests admits a single scalar test for its length.
+import frames.linear_gram_tests
+import frames.vector_length_partition
+import frames.class_cell_product
+
+-> l2.norming (n : ℕ) (v w : ℕ → ℂ) : ℂ :=
+  complex.mul (complex.of_real (1/sqrt (l2.energy n v))) (cdot n v w)
+
++ l2.norming.self (n : ℕ) (v : ℕ → ℂ) :
+    l2.norming n v v=complex.of_real (sqrt (l2.energy n v))
+  have a : cdot n v v=complex.of_real (l2.energy n v)
+    apply complex.ext
+    · rw [cdot.self_re,complex.of_real_re]; unfold l2.energy; trivial
+    rw [cdot.self_im]; simp
+  have b := l2.portion.sum n v
+  unfold l2.portion at b; rw [sum_const_mul.real] at b
+  unfold l2.norming; rw [a,←complex.of_real_mul]; congr 1; exact b
+
++ l2.norming.bound (n : ℕ) (v w : ℕ → ℂ) :
+    complex.abs (l2.norming n v w)≤sqrt (l2.energy n w)
+  have a := cdot.cauchy_schwarz n v w
+  rw [cdot.self_re,cdot.self_re] at a
+  have cs : complex.abs (cdot n v w)≤sqrt (l2.energy n v)*sqrt (l2.energy n w)
+    rw [←sqrt_mul _ _ (l2.energy.nonneg n v) (l2.energy.nonneg n w)]
+    unfold complex.abs; apply sqrt_le_sqrt _ _ (complex.norm_sq_nonneg (cdot n v w)); exact a
+  have p := sqrt_nonneg (l2.energy n w)
+  unfold l2.norming; rw [complex.abs_mul]
+  by_cases e : sqrt (l2.energy n v)=0
+  · rw [e] at cs; have z : complex.abs (cdot n v w)=0 := by linarith [complex.abs_nonneg (cdot n v w)]
+    rw [z,mul_zero.real]; exact p
+  have b := div_nonneg.real 1 (sqrt (l2.energy n v)) (by linarith) (sqrt_nonneg _)
+  rw [complex.abs_of_real_nonneg _ b]
+  have r := mul_le_mul_of_nonneg_left.real _ _ _ cs b
+  rw [←mul_assoc.real,mul_div_cancel.real _ _ e,one_mul.real] at r; exact r
+
++ amp.test_map.norming (L : (β → ℂ) → ℂ → Prop) (lin : amp.test_map L)
+    (n : ℕ) (F : β → ℕ → ℂ) (v : ℕ → ℂ) (h : ∀ i<n, L (fun u => F u i) (v i)) :
+    L (fun u => l2.norming n v (F u)) (complex.of_real (sqrt (l2.energy n v)))
+  rw [←l2.norming.self n v]
+  unfold l2.norming
+  apply lin.scale (fun u => cdot n v (F u))
+  unfold cdot; apply lin.sum n (fun i u => complex.mul (complex.conj (v i)) (F u i)); intro i hi
+  exact lin.scale _ _ _ (h i hi)
+
+-> amp.pair_vector (m : ℕ) (W Z : β → ℕ → ℂ) (C : β → Prop) (g : β → β) (u : β) (k : ℕ) : ℂ :=
+  amp.pair_term W Z C g (k/m) (k%m) u
+
++ amp.pair_vector.length (m : ℕ) (W Z : β → ℕ → ℂ) (C D : β → Prop) (g : β → β)
+    (u : β) (mem : C u) :
+    sqrt (l2.energy (m*m) (amp.pair_vector m W Z D g u))=amp.cell_length m W C u*amp.cell_length m Z D (g u)
+  unfold amp.cell_length; rw [if_pos mem]
+  by_cases e : D (g u)
+  · rw [if_pos e,←sqrt_mul _ _ (l2.energy.nonneg m (W u)) (l2.energy.nonneg m (Z (g u)))]
+    congr 1; unfold l2.energy amp.pair_vector amp.pair_term
+    rw [galg.grid.sum,←sum_mul_const.real]; apply sum_congr.real; intro x hx
+    rw [←sum_const_mul.real]; apply sum_congr.real; intro y hy
+    obtain ⟨a,b⟩ := galg.flat_coord m x y hy
+    rw [if_pos e,a,b,complex.norm_sq_mul,complex.norm_sq_conj]
+  have z : l2.energy (m*m) (amp.pair_vector m W Z D g u)=0
+    unfold l2.energy; apply sum_below.eq_zero.real; intro k hk
+    unfold amp.pair_vector amp.pair_term; rw [if_neg e,complex.norm_sq_zero]
+  rw [if_neg e,mul_zero.real,z,sqrt_zero]
+
++ amp.test_map.pair_size (L : (β → ℂ) → ℂ → Prop) (lin : amp.test_map L)
+    (m i j : ℕ) (W Z : β → ℕ → ℂ) (C D : β → Prop) (g : β → β) (A : ℕ → ℕ → ℂ)
+    (h : ∀ x<m, ∀ y<m, L (amp.pair_term W Z D g x y) (A (i*m+x) (j*m+y))) :
+    ∃ F, L F (complex.of_real (l2.block_size m i j A)) ∧
+      ∀ u, C u → complex.abs (F u)≤amp.cell_length m W C u*amp.cell_length m Z D (g u)
+  refine ⟨fun u => l2.norming (m*m) (l2.block m i j A) (amp.pair_vector m W Z D g u),?_,?_⟩
+  · unfold l2.block_size; apply amp.test_map.norming L lin (m*m) (amp.pair_vector m W Z D g) (l2.block m i j A)
+    intro k hk
+    obtain ⟨a,b⟩ := cmat.block_range m m k hk
+    have eq : (fun u => amp.pair_vector m W Z D g u k)=amp.pair_term W Z D g (k/m) (k%m)
+      funext u; unfold amp.pair_vector; trivial
+    rw [eq]; unfold l2.block; exact h _ a _ b
+  intro u hu; rw [←amp.pair_vector.length m W Z C D g u hu]
+  exact l2.norming.bound _ _ _
+
++ amp.test_map.pair_list (L : (β → ℂ) → ℂ → Prop) (lin : amp.test_map L)
+    (m i j : ℕ) (W Z : β → ℕ → ℂ) (C D : β → Prop) (n : ℕ) (g : ℕ → β → β) (A : ℕ → ℕ → ℕ → ℂ)
+    (h : ∀ t<n, ∀ x<m, ∀ y<m, L (amp.pair_term W Z D (g t) x y) (A t (i*m+x) (j*m+y))) :
+    ∃ F, L F (complex.of_real (∑ t<n, l2.block_size m i j (A t))) ∧
+      ∀ u, C u → complex.abs (F u)≤amp.cell_length m W C u*(∑ t<n, amp.cell_length m Z D (g t u))
+  set Good := fun t f => L f (complex.of_real (l2.block_size m i j (A t))) ∧
+    ∀ u, C u → complex.abs (f u)≤amp.cell_length m W C u*amp.cell_length m Z D (g t u) with hg
+  set F := fun t => choice (Good t) with hf
+  have ok : ∀ t<n, L (F t) (complex.of_real (l2.block_size m i j (A t))) ∧
+      ∀ u, C u → complex.abs (F t u)≤amp.cell_length m W C u*amp.cell_length m Z D (g t u)
+    intro t ht
+    have a : Good t (F t)
+      rw [hf]; apply choice.spec; rw [hg]; exact amp.test_map.pair_size L lin m i j W Z C D (g t) (A t) (h t ht)
+    rw [hg] at a; exact a
+  refine ⟨fun u => csum n (fun t => F t u),?_,?_⟩
+  · rw [←csum.of_real_eq]; apply lin.sum n F
+    intro t ht; exact (ok t ht).1
+  intro u hu; rw [←sum_const_mul.real]
+  apply le_trans.real _ _ _ (csum.abs_le n (fun t => F t u))
+  apply sum_le.real; intro t ht; exact (ok t ht).2 u hu

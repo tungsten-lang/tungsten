@@ -1,0 +1,24 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Both gradients for a rounded triple exist by the original
+-- variational principle, using the zero fourth weight first.
+import rh.parabolic_extension_error
+
++ zx.solve (P : UnitPencil α δ) (e : yx.exists P)
+    (T : OrbitTriple α) (d : yx.distinct T) (i : ℕ) (l : yx.last T<i) (x : α) :
+    ∃ w, hn.gradient P.B P.X (fun r => yx.sum P T r+P.X.contact i x r) w
+  obtain ⟨a,b,c⟩ := d
+  have p := yx.apart T.lo T.mid T.hi i a b c l
+  obtain ⟨w,r⟩ := e _ _ (yx.four T.down T.y T.up x) p
+  rw [yx.four_sum] at r;exact ⟨w,r⟩
+
++ zx.solve_both (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m)
+    (e : yx.exists P) (z : yx.empty P) (V : δ → α)
+    (T : OrbitTriple α) (d : yx.distinct T) (i : ℕ) (l : yx.last T<i) :
+    ∃ g w, hn.gradient P.B P.X (yx.sum P T) g ∧ zx.enlarged P T i (V g) w
+  have s : P.U.len (P.U.scale 0 T.y)=0 := by rw [tx.len P.U h.1 T.y 0 (by linarith)];ring
+  obtain ⟨g,t⟩ := zx.solve P e T d i l (P.U.scale 0 T.y)
+  have r : (fun w => yx.sum P T w+P.X.contact i (P.U.scale 0 T.y) w)=yx.sum P T
+    funext w;rw [z i _ w s];ring
+  rw [r] at t
+  obtain ⟨w,b⟩ := zx.solve P e T d i l (yx.third P (V g))
+  exact ⟨g,w,t,b⟩

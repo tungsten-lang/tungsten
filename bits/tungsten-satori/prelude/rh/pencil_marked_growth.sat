@@ -1,0 +1,34 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Only the two marked gradients are used in the
+-- extension estimate. Their lengths are exact.
+import rh.pencil_local_mean
+import rh.parabolic_indexed_triples
+import rh.parabolic_rank_approximation
+
++ nz.three (P : UnitPencil α δ) (T : OrbitTriple α) (i : ℕ) (g : δ)
+    (q : hn.gradient P.B P.X (yx.sum P T) g) : nz.mark P (bz.nodes T i) g
+  refine ⟨3,yx.four T.down T.y T.up T.up,by omega,?_⟩
+  unfold bz.grad;rw [bz.pack P T i];exact q
+
++ nz.extra (P : UnitPencil α δ) (T : OrbitTriple α) (i : ℕ) (v : α) (w : δ)
+    (e : zx.enlarged P T i v w) : nz.mark P (bz.nodes T i) w
+  refine ⟨4,yx.four T.down T.y T.up (yx.third P v),by omega,?_⟩
+  unfold bz.grad bz.nodes;rw [yx.four_sum P T i];exact e
+
++ nz.error (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m)
+    (V : δ → α) (T : OrbitTriple α) (i : ℕ) (v : nz.metric P (bz.nodes T i) V)
+    (x y z : α) (g w r s : δ) (t : hn.gradient P.B P.X (yx.sum P T) g)
+    (u : zx.enlarged P T i (V g) w)
+    (a : hn.gradient P.B P.X (yx.sum P (zx.replace T x y z)) r)
+    (b : zx.enlarged P (zx.replace T x y z) i (V r) s)
+    (eq : V s=P.U.scale (1+1/3) (V r)) :
+    P.U.dist (V w) (P.U.scale (1+1/3) (V g))≤(2+2/3)*zx.error P T x y z
+  have l := zx.old P m h T x y z g r t a
+  have d := zx.new P m h T x y z i (V g) (V r) w s u b
+  have q := tx.triangle P.U h.1 (V w) (V s) (P.U.scale (1+1/3) (V g))
+  have e : P.U.dist (V s) (P.U.scale (1+1/3) (V g))=(1+1/3)*P.U.dist (V g) (V r)
+    rw [eq,tx.dist P.U h.1 _ _ _ (by linarith),zx.reverse P.U h.1 (V r) (V g)]
+  rw [e] at q
+  have k := v.2 g r (nz.three P T i g t) (nz.three P (zx.replace T x y z) i r a)
+  have f := v.2 w s (nz.extra P T i _ _ u) (nz.extra P (zx.replace T x y z) i _ _ b)
+  linarith

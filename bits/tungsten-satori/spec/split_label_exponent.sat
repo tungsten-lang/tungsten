@@ -1,0 +1,4 @@
+import frames.split_label_exponent
+
+#axioms cmbs.label_exponent
+#axioms cmbs.label_bound

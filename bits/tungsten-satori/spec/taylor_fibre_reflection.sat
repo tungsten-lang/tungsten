@@ -1,4 +1,4 @@
-import modular.taylor_fibre_reflection
+import rh.taylor_fibre_reflection
 
 #axioms zz.divide_onto
 #axioms zz.pair_onto

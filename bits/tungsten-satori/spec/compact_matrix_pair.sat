@@ -1,4 +1,4 @@
-import modular.compact_matrix_pair
+import cm.compact_matrix_pair
 
 #axioms pair_diff.matrix.base
 #axioms pair_diff.matrix.fixed

@@ -1,0 +1,46 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Construct inverse Frobenius representatives from finite
+-- Frobenius orbits of lifts. Only the residue class is prescribed.
+import rh.taylor_projective_alignment
+
++ vz.times (A : CommRing σ) (x y : σ) (n : ℕ) :
+    hz.iter (A.mul x) n y=A.mul (sz.power A n x) y
+  unfold sz.power
+  induction n with n ih
+  · rw [hz.start,hz.start,A.one_mul]
+  rw [succ_eq_add_one.nat,hz.next,hz.next,ih,A.mul_assoc]
+
++ vz.frob (A : CommRing σ) (p n : ℕ) (x : σ) :
+    hz.iter (sz.power A p) n x=sz.power A (p^n) x
+  induction n with n ih
+  · rw [hz.start,pow_zero.nat];unfold sz.power;rw [hz.once,CommRing.mul_one A]
+  rw [succ_eq_add_one.nat,hz.next,ih,pow_succ.nat]
+  have eq : hz.iter (A.mul x) (p^n)=A.mul (sz.power A (p^n) x)
+    funext y;exact vz.times A x y (p^n)
+  unfold sz.power at eq ⊢;rw [hz.product,eq,CommRing.mul_one A]
+
+-> vz.periodic (A : CommRing σ) (p : ℕ) : Prop :=
+  ∀ x, ∃ y n, vz.mod A p y x ∧ sz.power A (p^(n+1)) y=y
+
++ vz.fixed (f : σ → σ) (y : σ) (fixed : f y=y) (k : ℕ) :
+    hz.iter f k y=y
+  induction k with k ih
+  · rw [hz.start]
+  rw [succ_eq_add_one.nat,hz.next,ih,fixed]
+
++ vz.repeat (f : σ → σ) (y : σ) (n k : ℕ) (fixed : hz.iter f (n+1) y=y) :
+    hz.iter f (k*n+k) y=y
+  have eq : k*n+k=(n+1)*k := by ring
+  rw [eq,hz.product];exact vz.fixed _ y fixed k
+
+-> vz.root (A : CommRing σ) (p k : ℕ) (x : σ) : σ :=
+  choice (fun y => vz.mod A p (sz.power A (p^k) y) x)
+
++ vz.root_spec (A : CommRing σ) (p k : ℕ) (h : vz.periodic A p) (x : σ) :
+    vz.mod A p (sz.power A (p^k) (vz.root A p k x)) x
+  unfold vz.root
+  apply choice.spec (fun y => vz.mod A p (sz.power A (p^k) y) x)
+  obtain ⟨y,n,e,f⟩ := h x
+  rw [←vz.frob A p (n+1)] at f
+  refine ⟨hz.iter (sz.power A p) (k*n) y,?_⟩
+  rw [←vz.frob A p k,←hz.add,vz.repeat _ _ n k f];exact e

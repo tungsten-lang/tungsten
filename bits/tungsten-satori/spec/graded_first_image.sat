@@ -1,3 +1,3 @@
-import modular.graded_first_image
+import frames.graded_first_image
 
 #axioms cuwa.first_column_bound

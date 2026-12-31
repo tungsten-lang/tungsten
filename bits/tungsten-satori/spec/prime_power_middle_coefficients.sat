@@ -1,4 +1,4 @@
-import modular.prime_power_middle_coefficients
+import rh.prime_power_middle_coefficients
 
 #axioms hz.pointed
 #axioms hz.middle

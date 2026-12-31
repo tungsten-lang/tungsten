@@ -1,0 +1,224 @@
+-- Satori adaptation via abc-lean, 6b1a33c1a32933e35fb9584b09ac00f74f4eea16. See NOTICE and LICENSE.
+import rh.taylor_moving_bz_grow
+
++ ac.nz_realization (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (o : iz.model P E r) (p : ℕ) (g : hz.geometry P E p)
+    (Z : StepLimit τ δ) (C : SectionChart α σ) (U : UnitPencil α δ) (s : ℕ → ℕ)
+    (m : ℕ) (h : nz.base U m) (f : jz.space P E p Z U) (u : jz.contacts P E p Z C U s)
+    (D : ℕ → WeightedSteps τ → α) (j : kz.steps P E r p C D)
+    (d : kz.metric P E r p U.U D) (inc : C.span=iz.span P E r) (t : bz.base C U.U)
+    (l : ac.bz_linear C) (w : ez.stable P C) (c : kz.complete U.U)
+    (k : ℕ) (y : jz.after P p k) (n : ℕ) (i : n≤4)
+    (X : ℕ → α) (v : bz.weights (az.grid C.H C.U (jz.scale p k)) n X)
+    (x : δ) (q : bz.grad U n s X x) :
+    nz.trace P E Z D x (nz.map P E Z U D x) ∧
+      ∀ L, bz.range C.J C.H n X (jz.scale p k) L → ∀ z a, C.H (nz.map P E Z U D x) z a ↔
+        a=C.J.zero ∨ ∃ r0 : ℕ, jz.scale p k*z≤bz.top n L-(r0:ℝ) ∧
+          C.span r0 (bz.gamma C.J C.H n X (jz.scale p k) L r0) a
+  have pos := jz.positive p g.1.1.1 k
+  have short := nz.stable P E r o g.2.2.1 p g.1.1.1 Z U f D d h.1.1 h.1.2.1
+  have base := ac.nz_grid P E r b o p g Z C U s m h f u D j inc X k
+  unfold nz.map
+  constructor
+  · have good : bz.weights C.U n X := by intro r1 j1;exact (v r1 j1).1
+    obtain ⟨M,v0⟩ := bz.cover C U.U t n X good _ pos
+    obtain ⟨a0,g0,r1⟩ := base (fun _ => M) n y i ⟨t,l,w,pos,v,v0⟩ x q
+    rw [nz.at _ _ _ h.1.1 h.1.2.1 c short x a0 g0];exact g0
+  intro L r1
+  obtain ⟨a0,g0,r2⟩ := base L n y i ⟨t,l,w,pos,v,r1⟩ x q
+  rw [nz.at _ _ _ h.1.1 h.1.2.1 c short x a0 g0];exact r2
+
++ ac.nz_tables (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (o : iz.model P E r) (p : ℕ) (g : hz.geometry P E p)
+    (Z : StepLimit τ δ) (C : SectionChart α σ) (U : UnitPencil α δ) (s : ℕ → ℕ)
+    (m : ℕ) (h : nz.base U m) (f : jz.space P E p Z U) (u : jz.contacts P E p Z C U s)
+    (D : ℕ → WeightedSteps τ → α) (j : kz.steps P E r p C D)
+    (d : kz.metric P E r p U.U D) (inc : C.span=iz.span P E r) (t : bz.base C U.U)
+    (l : ac.bz_linear C) (w : ez.stable P C) (c : kz.complete U.U) :
+    ∀ L : ℝ, ∃ a, 0<a ∧ L≤a ∧ ∀ n, n≤4 →
+      bz.table C U (nz.map P E Z U D) n s a ∧
+      ∀ X, bz.weights (az.grid C.H C.U a) n X → ∀ x, bz.grad U n s X x → ∃ v, nz.trace P E Z D x v
+  obtain ⟨M,ok⟩ := jz.fixes P.A p g.1 4
+  intro L;obtain ⟨k,h0,g0⟩ := jz.large p g.1.1.1 M L
+  refine ⟨jz.scale p k,jz.positive p g.1.1.1 k,g0,?_⟩
+  intro n i;have step := ac.nz_realization P E r b o p g Z C U s m h f u D j d inc t l w c k (ok k h0) n i
+  constructor
+  · intro X v x q;have z := step X v x q
+    have e := nz.length P E r o g.2.2.1 p g.1.1.1 Z U f D d h.1.1 h.1.2.1 _ _ z.1
+    exact ⟨by intro r0;linarith,z.2⟩
+  intro X v x q;exact ⟨nz.map P E Z U D x,(step X v x q).1⟩
+
++ ac.nz_metric_tables (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (o : iz.model P E r) (p : ℕ) (g : hz.geometry P E p)
+    (Z : StepLimit τ δ) (C : SectionChart α σ) (U : UnitPencil α δ) (s : ℕ → ℕ)
+    (m : ℕ) (h : nz.base U m) (f : jz.space P E p Z U) (u : jz.contacts P E p Z C U s)
+    (D : ℕ → WeightedSteps τ → α) (j : kz.steps P E r p C D)
+    (d : kz.metric P E r p U.U D) (inc : C.span=iz.span P E r) (t : bz.base C U.U)
+    (l : ac.bz_linear C) (w : ez.stable P C) (c : kz.complete U.U)
+    (a : pl.apart 4 s) :
+    nz.metric U s (nz.map P E Z U D) ∧
+      bz.scales C U (nz.map P E Z U D) 1 s ∧ bz.tables C U (nz.map P E Z U D) s
+  have tab := ac.nz_tables P E r b o p g Z C U s m h f u D j d inc t l w c
+  have mesh : nz.mesh U s C (nz.trace P E Z D)
+    intro L;obtain ⟨q,v,i,z⟩ := tab L
+    exact ⟨q,v,i,fun n g0 => (z n g0).2⟩
+  have k := h.1.1;have B := h.1.2.1
+  have short := nz.stable P E r o g.2.2.1 p g.1.1.1 Z U f D d k B
+  have state : ∀ x, nz.mark U s x → nz.graph U.U U.B (nz.trace P E Z D) x (nz.map P E Z U D x)
+    intro x q;exact nz.close _ _ _ k B c short x (nz.dense U m h C t s a _ mesh x q)
+  refine ⟨⟨?_,?_⟩,?_,?_⟩
+  · intro x q
+    exact nz.norm _ _ _ k B (nz.length P E r o g.2.2.1 p g.1.1.1 Z U f D d k B) x _ (state x q)
+  · intro x y q v;exact nz.contract _ _ _ k B short x y _ _ (state x q) (state y v)
+  · intro L;obtain ⟨q,v,i,z⟩ := tab L;exact ⟨q,v,i,(z 1 (by omega)).1⟩
+  intro L;obtain ⟨q,v,i,z⟩ := tab L;exact ⟨q,v,i,(z 3 (by omega)).1,(z 4 (by omega)).1⟩
+
++ ac.nz_chart (D : ρ → TaylorModule σ) (C : SectionChart α σ) (l : ρ) (e : D l=C.J)
+    (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
+    (j : bz.base C P.U) (a : ac.bz_linear C) (b : gz.lifts C)
+    (V : δ → α) (R : (σ → Prop) → ℝ)
+    (f : az.space P.U C.a C.H R (C.B^2)) (s : ℕ → ℕ) (v : nz.metric P s V) (ap : pl.apart 4 s)
+    (k : bz.tables C P V s) (c : ℝ) (p : 0<c)
+    (t : bz.table C P V 3 s c) (u : bz.table C P V 4 s c)
+    (X : ℕ → α) (g w : δ) (z : bz.weights (az.grid C.H C.U c) 3 X)
+    (q : bz.grad P 3 s X g) (o : bz.grad P 4 s (bz.extra X (yx.third P (V g))) w) :
+    az.chart D C.H (V g) (V w) c
+  have ap3 : pl.apart 3 s := by intro i hi r hr;exact ap i (by omega) r (by omega)
+  have good : bz.weights C.U 3 X := by intro i hi;exact (z i hi).1
+  obtain ⟨k3,k4⟩ := bz.both C P V s k
+  obtain ⟨M,range⟩ := bz.cover C P.U j 3 X good c p
+  have obs := nz.observe C P m h j V s v ap3 k3 X g q good c p t (V w)
+  have jumps := ac.gz_jumps C P j a b V s X g q c p t z M range (V w)
+  have old := ac.bz_observer C P.U j a X (V g) (V w) c p M range jumps obs
+  have small := bz.third C P.U j R f (V g) _ old
+  have four := nz.four C P m h j V R f s v ap k4 X (V g) w o good small c p u
+  refine ⟨l,bz.rows C X (V g) (V w) c,M,?_,?_,?_⟩
+  · rw [e];exact ⟨a.1,ac.bz_steps C P.U j a X (V g) (V w) c p,obs,four⟩
+  · rw [e];exact jumps
+  intro r x;have eq : c*r/c=r := by field_simp <;> linarith
+  unfold bz.rows;rw [eq];simp
+
++ ac.nz_probe (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (o : iz.model P E r) (C : SectionChart α σ) (U : UnitPencil α δ)
+    (m : ℕ) (h : nz.base U m) (Z : StepLimit τ δ) (s : ℕ → ℕ) (p : ℕ)
+    (z : C.span=iz.span P E r) (u : bz.base C U.U) (l : ac.bz_linear C)
+    (w : ez.stable P C) (g : hz.geometry P E p) (a : nz.model P E r p U Z C s)
+    (space : az.space U.U C.a C.H r (C.B^2)) (ap : pl.apart 4 s) :
+    nz.metric U s (nz.view P E r U C p Z) ∧ (∃ y, nz.tests U s (nz.view P E r U C p Z) C.a y) ∧
+    bz.tables C U (nz.view P E r U C p Z) s ∧
+    ∀ x, U.X.finite x → ∃ y, U.U.len y=0 ∧ U.X.contact (s 3) y x=0
+  obtain ⟨d,c,f,k⟩ := a
+  obtain ⟨chart,j,y⟩ := mz.assemble P E r o p g.1.1.1 U h.1.1 C u w space d
+  obtain ⟨metric,one,tabs⟩ := ac.nz_metric_tables P E r b o p g Z C U s m h f k _ j y z u l w c ap
+  have fixed := nz.fixed P E r o C U m h chart _ s z metric one
+  refine ⟨metric,nz.opposite U m h C u s _ metric fixed,tabs,?_⟩
+  intro x q;refine ⟨mz.origin C,?_,nz.empty P E r C U chart p g.1.1.1 Z s f k x q 3 (by omega)⟩
+  have z := mz.vanish P r C U.U chart (mz.origin C)
+  rw [rc.diag U.U chart.1.1.1 chart.1.1.2.1] at z;nlinarith
+
++ ac.nz_inverse (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : iz.model P E r)
+    (A : σ → Prop) (a : P.ok A) (x : σ) (u : A x) :
+    ∃ y, A y ∧ P.A.J.add y x=P.A.J.zero
+  have e := b.1.1.1.1
+  obtain ⟨v,w⟩ := b.1.2.2.2.1.1 0 3 (by omega) x
+  have h := (nz.invariant P E r b A a 0 3 (by omega) v).mp (by rw [w];exact u)
+  have m := (nz.invariant P E r b A a 3 0 (by omega) v).mpr h
+  refine ⟨ez.delta P.A 3 0 v,m,?_⟩
+  rw [←w];unfold ez.delta
+  rw [e.1.2.1 (P.A.J.coord 0 v),bz.join P.A.J e.1]
+  have a0 := e.2.2.2.2.1 0 v
+  have a3 := e.2.2.2.2.1 3 v
+  unfold ez.delta at a0 a3
+  rw [a3,e.1.1,e.1.2.1];exact a0
+
+-> ac.nz_levels (P : JetGeometry σ η) (C : SectionChart α σ) : Prop :=
+  (∀ z t, P.ok (C.H z t)) ∧
+  ∀ z t x y, C.H z t x → C.H z t y → C.H z t (C.J.add x y)
+
++ ac.nz_linear (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model P E r) (C : SectionChart α σ) (e : P.A.J=C.J) (a : ac.nz_levels P C) :
+    ac.bz_linear C ∧ ez.stable P C
+  obtain ⟨ok,add⟩ := a
+  have k := o.1.1.1.1
+  have m : zx.module C.J := by rw [←e];exact k.1
+  refine ⟨⟨m,?_,add⟩,e,ok,?_⟩
+  · intro u t x y p q
+    obtain ⟨w,b,d⟩ := ac.nz_inverse P E r o _ (ok u t) x p
+    rw [e] at d
+    have h := add u t _ _ b q
+    rw [←m.2.2.1,d,m.1] at h;exact h
+  intro i j d u t;exact nz.invariant P E r o _ (ok u t) i j d
+
+-> ac.nz_source (M : FlagSite σ τ η δ) (P : UnitPencil α δ) (x0 : δ) (v0 : α)
+    (s : ℕ → ℕ) (p : ℕ) (C : SectionChart α σ) : Prop :=
+  nz.shape C P.U M.rank ∧ ac.nz_levels M.geom C ∧
+    v0=nz.view M.geom (fz.extend M.geom M.family (gz.fibre M.geom M.family M.rank)) M.rank P C p M.Z x0 ∧
+    nz.model M.geom (fz.extend M.geom M.family (gz.fibre M.geom M.family M.rank)) M.rank p P M.Z C s
+
+-> ac.nz_data (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (x0 : δ) (v0 : α)
+    (i : ℕ) (T : OrbitTriple α) (p : ℕ) : Prop :=
+  ∃ k, iz.model (D k).geom (D k).family (D k).rank ∧
+    hz.geometry (D k).geom (D k).family p ∧ ∃ C : SectionChart α σ,
+    ac.nz_source (D k) P x0 v0 (bz.nodes T i) p (iz.chart (D k).geom (D k).family (D k).rank C)
+
++ ac.pz_sample (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
+    (x0 : δ) (v0 : α) (i : ℕ) (T : OrbitTriple α) (d : yx.distinct T) (l : yx.last T<i)
+    (p : ℕ) (input : ac.nz_data D P x0 v0 i T p) (t : hn.gradient P.B P.X (yx.sum P T) x0) : nz.reading P x0 i v0
+  obtain ⟨k,o,geo,R,fam⟩ := input
+  unfold ac.nz_source at fam
+  set r := (D k).rank with er
+  set C := iz.chart (D k).geom (D k).family r R with eq
+  have e : mz.jets D k=C.J := by rw [eq];rfl
+  have inc : C.span=iz.span (D k).geom (D k).family r := by rw [eq];rfl
+  obtain ⟨form,levels,ev,source⟩ := fam
+  have coord : (((D k).geom).A).J=C.J := by rw [eq];rfl
+  obtain ⟨a,stable⟩ := ac.nz_linear _ _ r o C coord levels
+  obtain ⟨sh,space⟩ := nz.geometry _ _ r o C P.U stable form
+  have j : bz.base C P.U := by rw [eq] at sh;rw [eq];exact iz.base (D k).geom (D k).family r R P.U sh
+  have u := ac.iz_lifts _ _ r o C P.U inc j a stable
+  have b0 := fz.ready _ _ r _ (gz.geometry _ _ o.1 r o.2.1 o.2.2.1)
+  have o0 : iz.model (D k).geom (fz.extend (D k).geom (D k).family (gz.fibre (D k).geom (D k).family r)) r := o
+  have g0 : hz.geometry (D k).geom (fz.extend (D k).geom (D k).family (gz.fibre (D k).geom (D k).family r)) p := geo
+  obtain ⟨i0,i1,i2⟩ := d
+  have ap : pl.apart 4 (bz.nodes T i) := yx.apart T.lo T.mid T.hi i i0 i1 i2 l
+  have full := ac.nz_probe _ _ r b0 o0 C P m h (D k).Z (bz.nodes T i) p inc j a stable g0 source space ap
+  set V := nz.view (D k).geom (fz.extend (D k).geom (D k).family (gz.fibre (D k).geom (D k).family r)) r P C p (D k).Z with eqv
+  obtain ⟨v,pr,tabs,empty⟩ := full;obtain ⟨b,tests⟩ := pr
+  have mesh : az.mesh (mz.jets D) P V i T C.H C.U
+    intro M;obtain ⟨c,t0,mc,t3,t4⟩ := tabs M
+    refine ⟨c,t0,mc,?_⟩;intro x y z lx ly lz g s
+    have f := bz.list (az.grid C.H C.U c) x y z lx ly lz
+    have q : bz.grad P 3 (bz.nodes T i) (yx.four x y z z) g
+      unfold bz.grad;rw [bz.pack];exact s
+    refine ⟨(t3 _ f g q).1 (by omega),?_⟩
+    intro w t
+    have l4 : bz.grad P 4 (bz.nodes T i) (bz.extra (yx.four x y z z) (yx.third P (V g))) w
+      unfold bz.grad;rw [bz.append];exact t
+    exact ac.nz_chart (mz.jets D) C k e P m h j a u V r space (bz.nodes T i) v ap tabs c t0 t3 t4 _ g w f q l4
+  obtain ⟨z0,z,q0⟩ := empty x0 t.1
+  have contact : P.X.contact i z0 x0=0 := by unfold bz.nodes yx.four at q0;simp at q0;exact q0
+  rw [ev];have growth := nz.growth (mz.jets D) P m h V T d i l v C j r space b tests mesh x0 t
+  exact pz.contact P m h.1 i x0 T t _ growth z0 z contact
+
+-> ac.pz_track (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (T : OrbitTriple α)
+    (g : δ) (p : ℕ) (C : DigitRing σ) (F : α → ℝ → σ → σ → Prop)
+    (z : α) (a : ℕ → σ) : Prop :=
+  ∃ L : ℕ → α → α, ∃ m : ℕ, ∀ i, m<i →
+    pz.shear C F (a i) (L i) ∧ kz.embedding P.U P.U (L i) ∧ ac.nz_data D P g (L i z) i T p
+
++ ac.pz_saturated (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
+    (T : OrbitTriple α) (g : δ) (p : ℕ) (C : DigitRing σ) (F : α → ℝ → σ → σ → Prop)
+    (z : α) (a : ℕ → σ) (q : ac.pz_track D P T g p C F z a)
+    (l : yx.distinct T) (t : hn.gradient P.B P.X (yx.sum P T) g) :
+    P.U.len z=P.B.len g
+  obtain ⟨L,k,b⟩ := q
+  set i := k+yx.last T+1 with e
+  obtain ⟨_,u,data⟩ := b i (by rw [e];omega)
+  have v := ac.pz_sample D P m h g _ i T l (by rw [e];omega) p data t
+  rw [←v.1,pz.length P.U h.1.1 (L i) u z]
+
+-> ac.pz_common (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ)
+    (T S : OrbitTriple α) (g w : δ) (p : ℕ) : Prop :=
+  ∃ f : ℕ → α, ∃ k : ℕ, ∀ i, k<i →
+    ac.nz_data D P g (f i) i T p ∧ ac.nz_data D P w (f i) i S p

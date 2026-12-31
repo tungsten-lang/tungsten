@@ -1,0 +1,32 @@
+-- A lattice basis of the common kernel supplies the integral
+-- lift for every partner with the same principal transition.
+import frames.graded_partner_integrality
+import frames.graded_partner_image
+import frames.graded_value_index_columns
+
++ cuwa.partner_kernel.lift (E : ℂ → Prop) (f : csubfield E) (n b k g h t : ℕ) (pos : 1≤g)
+    (len : n=b+(2*k+1)) (H A Z U B C : ℕ → ℕ → ℂ)
+    (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H)
+    (a : fgl.isometry E n H A) (z : fgl.isometry E n H Z) (nz : cmat.det (b+1) U≠complex.zero)
+    (graph : cuwa.link E n b k A=cuwa.rotate b (cuwa.matrix_graph E (b+1) U))
+    (ker : cuwa.partner_kernel E n b k h t H A B C)
+    (basis : cuwa.common_basis E b h (cuwa.link E n b k A) (cuwa.link E n b k Z) B)
+    (r : ℕ) (nf : cnf E r) (X L V : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (fr : fher.frame E n n X) (tr : cuwa.partner_transition n g A Z X)
+    (inc : cuwa.head_sufficient n b L X) (lat : fher.lattice_basis E b t (fher.class_coordinates b L C) V) :
+    cuwa.partner_lift E n b k g t H Z X (cuwa.value_columns t (cuwa.frame_values n b H Z C) V)
+  have cols := cuwa.partner_op.columns E f n b k g h t pos len H A Z U B C herm pair a z nz graph ker basis
+  refine ⟨frame_ring.prod t (fun _ => cmat.mul n (cuwa.partner_op n g A Z) (cuwa.flat_cols b C)) V,?_,?_,?_⟩
+  · have fixed : ∀ i<n, ∀ j<t, E (cmat.mul n (cuwa.partner_op n g A Z) (cuwa.flat_cols b C) i j)
+      intro i hi j hj; unfold cmat.mul; apply csubring.csum_mem E f.1; intro l hl
+      apply f.1.2.2.2.2 _ _ (cuwa.partner_op.field E f n g pos A Z a.1 z.1 i hi l hl)
+      unfold cuwa.flat_cols; by_cases lt : l<b
+      · rw [if_pos lt]; exact ker.2.2.1.1 l lt j hj
+      rw [if_neg lt]; exact f.1.1
+    have v := fher.rep.mul E r n t t nf _ V (fher.rep.fixed E r n t nf _ fixed) lat.1.rep
+    have rep := fher.rep.mul E r n n t nf X _ fr.rep v
+    intro i hi j hj; apply frame_ring.entry.of_rep E _ (rep i hi j hj)
+    intro w fw; unfold frame_ring.prod
+    exact cuwa.partner_op.lattice E n b t g pos (by omega) A Z C a.1.2 X L V tr inc lat w fw i j hi hj
+  · intro w fw; unfold frame_ring.prod; exact (cols (V w)).1
+  intro w fw; unfold cuwa.value_columns frame_ring.prod; exact (cols (V w)).2

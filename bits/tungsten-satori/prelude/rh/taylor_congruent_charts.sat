@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The finite-translation case of formAction_smul_subset and
+-- map_chart_orbitMap. A change of lift is paid for by one digit.
+import rh.taylor_digit_tests
+
+-> pz.shift (C : DigitRing σ) (s x y : σ) : σ := C.add x (C.mul s y)
+
+-> pz.residue (C : DigitRing σ) (s t u : σ) : Prop :=
+  ∃ k, C.add t s=C.add u (C.mul C.pi k)
+
+-> pz.shear (C : DigitRing σ) (F : α → ℝ → σ → σ → Prop) (s : σ) (G : α → α) : Prop :=
+  ∀ z l x y, F (G z) l x y ↔ F z l (pz.shift C s x y) y
+
++ pz.replace (C : DigitRing σ) (h : pz.digits C) (c : ∀ x y, C.add x y=C.add y x)
+    (b f : ℕ → ℝ → ℝ) (r : wx.interlace b f) (d : ℝ) (n : 0≤d)
+    (Z : ℝ → σ → σ → Prop)
+    (pair : oz.pair Z (pz.level C) (fun i t => d*b i t) (fun i t => d*f i t))
+    (s t u : σ) (same : pz.residue C s t u) (l : ℝ) (x y : σ) :
+    Z l (pz.shift C s (pz.shift C t x y) y) y ↔ Z l (pz.shift C u x y) y
+  obtain ⟨k,q⟩ := same
+  have e : pz.shift C s (pz.shift C t x y) y=C.add (C.mul C.pi (C.mul k y)) (pz.shift C u x y)
+    unfold pz.shift
+    rw [h.1,←h.2.1,q,h.2.1,h.2.2.1,←h.1,c _ (C.mul C.pi (C.mul k y))]
+  rw [e,pair l _ _,pair l _ _]
+  have a := (pz.rows C h).2 (fun i t => d*b i t) l (C.mul C.pi (C.mul k y)) (pz.shift C u x y)
+  constructor
+  · intro z;exact ⟨(a (pz.carry C h b f r d l n k y z.2)).mp z.1,z.2⟩
+  intro z;exact ⟨(a (pz.carry C h b f r d l n k y z.2)).mpr z.1,z.2⟩
+
++ pz.commute (C : DigitRing σ) (h : pz.digits C) (F : α → ℝ → σ → σ → Prop)
+    (H R G : α → α) (s : σ) (c : oz.coordinates F C.add H R)
+    (g : pz.shear C F s G) (v : α) : H (G v)=G (H v)
+  apply c.2.1;intro l x y
+  rw [c.2.2.1,g v l _ _,g (H v) l _ _,c.2.2.1]
+  unfold pz.shift;rw [h.1,h.1,c.1 y (C.mul s y)]

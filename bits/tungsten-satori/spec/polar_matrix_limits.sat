@@ -1,4 +1,4 @@
-import modular.polar_matrix_limits
+import frames.polar_matrix_limits
 
 #axioms cmat.polar.factors.right
 #axioms cmat.polar.factors.tends_right

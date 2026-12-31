@@ -1,0 +1,27 @@
+-- Factoring a family column by column preserves its span
+-- after an arbitrary change of the source coordinates.
+import frames.graded_partner_vector
+
++ cmat.columns_in.post (n p h t : ℕ) (K X U : ℕ → ℕ → ℂ) (span : cmat.columns_in n p h K X) :
+    cmat.columns_in n p t K (cmat.mul h X U)
+  set P := fun j v => ∀ i<n, X i j=cmat.apply p K v i with hP
+  set Y := fun i j => choice (P j) i with hY
+  have hit : ∀ j<h, ∀ i<n, X i j=cmat.mul p K Y i j
+    intro j hj
+    have e : P j (choice (P j))
+      apply choice.spec; rw [hP]; exact span j hj
+    rw [hP] at e; intro i hi; rw [hY,hP]; unfold cmat.mul; unfold cmat.apply at e
+    exact e i hi
+  intro j hj; refine ⟨cmat.col (cmat.mul h Y U) j,?_⟩
+  intro i hi
+  have a : cmat.mul h X U i j=cmat.mul h (cmat.mul p K Y) U i j
+    apply cmat.mul_congr_left; intro l hl; exact hit l hl i hi
+  unfold cmat.col; rw [a,cmat.mul_rect_assoc]; unfold cmat.apply cmat.col cmat.mul; trivial
+
++ cmat.reading.post (n b h t p : ℕ) (q : ℂ) (F X C U : ℕ → ℕ → ℂ)
+    (hit : ∀ i<p, ∀ j<h, complex.mul q (cmat.mul n F X i j)=cmat.mul b F C i j) :
+    ∀ i<p, ∀ j<t, complex.mul q (cmat.mul n F (cmat.mul h X U) i j)=cmat.mul h (cmat.mul b F C) U i j
+  intro i hi j hj; rw [←cmat.mul_rect_assoc]
+  unfold cmat.mul; rw [←csum.scale_left]; apply csum.congr; intro l hl
+  have h := hit i hi l hl; unfold cmat.mul at h
+  rw [←complex.mul_assoc,h]

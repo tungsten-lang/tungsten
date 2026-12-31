@@ -1,4 +1,4 @@
-import modular.affine_polynomial_coefficients
+import rh.affine_polynomial_coefficients
 
 #axioms ez.end
 #axioms ez.length

@@ -1,4 +1,4 @@
-import modular.quadratic_arch_rounding
+import cm.quadratic_arch_rounding
 
 #axioms int_floor.step
 #axioms quad_int.round

@@ -1,0 +1,42 @@
+-- Restrict a matrix commuting with I ⊗ B to each block.
+import cm.tensor_metric_basis
+
+-> cmat.kblock (n : ℕ) (T : ℕ → ℕ → ℂ) (i j a b : ℕ) : ℂ := T (n*i+a) (n*j+b)
+
++ cmat.kblock.bound (m n i a : ℕ) (hi : i<m) (ha : a<n) : n*i+a<m*n
+  have h := mul_le_mul_left.nat n (i+1) m (by omega)
+  rw [left_distrib.nat,mul_one.nat,mul_comm.nat n m] at h; omega
+
++ cmat.kblock.product_right (m n : ℕ) (T B : ℕ → ℕ → ℂ) (i j a b : ℕ)
+    (hj : j<m) (hb : b<n) :
+    cmat.kblock n (cmat.mul (m*n) T (cmat.kronecker n cmat.id B)) i j a b=
+      cmat.mul n (cmat.kblock n T i j) B a b
+  have e := div_mod_unique.nat (n*j+b) n j b (by ring) hb
+  unfold cmat.kblock cmat.mul cmat.kronecker
+  rw [rh_schur.sw_csum_split_mul m n]
+  rw [←cmat.mul_id_right m (fun u v => csum n (fun k => complex.mul (T (n*u+a) (n*v+k)) (B k b))) i j hj]
+  unfold cmat.mul; apply csum.congr; intro l hl
+  rw [←csum.scale_right]; apply csum.congr; intro k hk
+  have r := div_mod_unique.nat (n*l+k) n l k (by ring) hk
+  rw [←e.1,←e.2,←r.1,←r.2]; ring
+
++ cmat.kblock.product_left (m n : ℕ) (T B : ℕ → ℕ → ℂ) (i j a b : ℕ)
+    (hi : i<m) (ha : a<n) :
+    cmat.kblock n (cmat.mul (m*n) (cmat.kronecker n cmat.id B) T) i j a b=
+      cmat.mul n B (cmat.kblock n T i j) a b
+  have e := div_mod_unique.nat (n*i+a) n i a (by ring) ha
+  unfold cmat.kblock cmat.mul cmat.kronecker
+  rw [rh_schur.sw_csum_split_mul m n]
+  rw [←cmat.mul_id_left m (fun u v => csum n (fun k => complex.mul (B a k) (T (n*u+k) (n*v+b)))) i j hi]
+  unfold cmat.mul; apply csum.congr; intro l hl
+  rw [←csum.scale_left]; apply csum.congr; intro k hk
+  have r := div_mod_unique.nat (n*l+k) n l k (by ring) hk
+  rw [←e.1,←e.2,←r.1,←r.2]; ring
+
++ cmat.kblock.commutes (m n : ℕ) (T B : ℕ → ℕ → ℂ)
+    (h : cmat.eq_on (m*n) (cmat.mul (m*n) T (cmat.kronecker n cmat.id B)) (cmat.mul (m*n) (cmat.kronecker n cmat.id B) T))
+    (i j : ℕ) (hi : i<m) (hj : j<m) :
+    cmat.eq_on n (cmat.mul n (cmat.kblock n T i j) B) (cmat.mul n B (cmat.kblock n T i j))
+  intro a ha b hb
+  rw [←cmat.kblock.product_left m n T B i j a b hi ha,←cmat.kblock.product_right m n T B i j a b hj hb]
+  exact h _ (cmat.kblock.bound m n i a hi ha) _ (cmat.kblock.bound m n j b hj hb)

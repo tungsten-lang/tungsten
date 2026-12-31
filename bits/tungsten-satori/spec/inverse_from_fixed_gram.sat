@@ -1,4 +1,4 @@
-import modular.inverse_from_fixed_gram
+import frames.inverse_from_fixed_gram
 
 #axioms cmat.inverse_from_gram
 #axioms cmat.frame_dual.diagonal

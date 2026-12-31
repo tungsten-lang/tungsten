@@ -1,4 +1,4 @@
-import modular.section_corank_series
+import rh.section_corank_series
 
 #axioms cz.series
 #axioms cz.pair_limit

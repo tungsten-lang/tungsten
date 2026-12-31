@@ -1,4 +1,4 @@
-import modular.integer_power_variation
+import cm.integer_power_variation
 
 #axioms expansion.scalar
 #axioms expansion.step_factor

@@ -1,4 +1,4 @@
-import modular.period_inner_addition
+import rh.period_inner_addition
 
 #axioms lm.join
 #axioms lm.addition

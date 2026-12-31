@@ -1,0 +1,73 @@
+-- Divide the grid spacing in each physical column by its flag scale.
+-- After both axes are reversed the adjoint flag acts on the right
+-- by an upper triangular matrix with constant diagonal h.
+import frames.hua_affine_box
+import frames.scaled_flag_section
+import frames.hua_active_columns
+
+-> hua.mesh (n p b : ℕ) (h : ℝ) (s : ℕ → ℝ) (t i j : ℕ) : ℂ :=
+  complex.mul (complex.of_real (h/s j)) (hua.matrix n p b t i (p-1-j))
+
+-> hua.multiplier (p : ℕ) (h : ℝ) (s : ℕ → ℝ) (T : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  complex.mul (complex.of_real (h/s (p-1-i))) (complex.conj (T (p-1-j) (p-1-i)))
+
++ hua.mesh.reverse (n p b : ℕ) (h : ℝ) (s : ℕ → ℝ) (T : ℕ → ℕ → ℂ) (t i j : ℕ) :
+    cmat.mul p (hua.mesh n p b h s t) (cmat.adj T) i (p-1-j)=
+      cmat.mul p (hua.matrix n p b t) (hua.multiplier p h s T) i j
+  have r : ∀ a<p, p-1-a<p := by intro a ha; omega
+  have q : ∀ a<p, p-1-(p-1-a)=a := by intro a ha; omega
+  unfold cmat.mul
+  rw [←csum.bij p (fun a => p-1-a) (fun a => p-1-a) (fun k => complex.mul (hua.mesh n p b h s t i k) (cmat.adj T k (p-1-j))) r r q q]
+  apply csum.congr; intro k hk
+  unfold hua.mesh hua.multiplier cmat.adj; rw [q k hk]; ring
+
++ hua.multiplier.upper (r b k p : ℕ) (room : b+k<r) (dim : p≤k+1)
+    (h : ℝ) (s : ℕ → ℝ) (L : ℕ → ℕ → ℂ) (flag : cuwa.string_block r b k L)
+    (i : ℕ) (hi : i<p) (j : ℕ) (hj : j<i) :
+    hua.multiplier p h s (cuwa.scaled_flag b s L) i j=complex.zero
+  have e := cuwa.string_block.early r b k L (p-1-i) (b+(p-1-j)) room flag (by omega) (by omega) (by omega)
+  unfold cmat.id at e; rw [if_neg (by omega)] at e
+  unfold hua.multiplier cuwa.scaled_flag cuwa.frame_block
+  rw [e,complex.mul_zero]; apply complex.ext <;> simp <;> ring
+
++ hua.multiplier.diag (r b k p : ℕ) (room : b+k<r) (dim : p≤k+1)
+    (h : ℝ) (s : ℕ → ℝ) (pos : ∀ j<p, 0<s j) (L : ℕ → ℕ → ℂ) (flag : cuwa.string_block r b k L)
+    (j : ℕ) (hj : j<p) :
+    complex.norm_sq (hua.multiplier p h s (cuwa.scaled_flag b s L) j j)=h^2
+  have e := cuwa.string_block.early r b k L (p-1-j) (b+(p-1-j)) room flag (by omega) (by omega) (by omega)
+  have v : L (b+(p-1-j)) (b+(p-1-j))=complex.one := by rw [e]; unfold cmat.id; trivial
+  unfold hua.multiplier cuwa.scaled_flag cuwa.frame_block
+  rw [v,complex.mul_one,complex.norm_sq_mul,complex.norm_sq_conj]
+  have t := pos (p-1-j) (by omega)
+  have u : h/s (p-1-j)*s (p-1-j)=h := by field_simp
+  have g : (h/s (p-1-j)*s (p-1-j))^2=h^2 := by rw [u]
+  unfold complex.norm_sq; simp; nlinarith
+
++ hua.mesh.sum (r b k p d e n : ℕ) (room : b+k<r) (dim : p≤k+1) (width : p≤e) (active : p≤d)
+    (h : ℝ) (hp : 0<h^2) (small : h^2≤1) (s : ℕ → ℝ) (pos : ∀ j<p, 0<s j)
+    (L : ℕ → ℕ → ℂ) (flag : cuwa.string_block r b k L)
+    (A : ℕ → ℕ → ℂ) (F : ℕ → ℕ → ℕ → ℂ)
+    (read : ∀ t<((n*n)^p)^b, ∀ i<b, ∀ j<p,
+      F t i j=complex.add (A i j) (cmat.mul p (hua.mesh n p b h s t) (cmat.adj (cuwa.scaled_flag b s L)) i j)) :
+    ((h^2)^p)^b*(∑ t<((n*n)^p)^b, cuwa.hua_kernel b d (b+e) (F t))≤((64:ℝ)^p)^b
+  set S := hua.multiplier p h s (cuwa.scaled_flag b s L) with hS
+  have d0 : ∀ j<p, complex.norm_sq (S j j)=h^2
+    intro j hj; rw [hS]; exact hua.multiplier.diag r b k p room dim h s pos L flag j hj
+  have upper : ∀ i<p, ∀ j<i, S i j=complex.zero
+    intro i hi j hj; rw [hS]; exact hua.multiplier.upper r b k p room dim h s L flag i hi j hj
+  have diag : ∀ j<p, 0<complex.norm_sq (S j j) ∧ complex.norm_sq (S j j)≤1
+    intro j hj; rw [d0 j hj]; exact ⟨hp,small⟩
+  have area : hua.area p (fun j => S j j)=(h^2)^p
+    unfold hua.area; rw [←real_prod.const_eq_pow p (h^2)]
+    apply real_prod.congr; exact d0
+  have rev : ∀ t<((n*n)^p)^b, ∀ i<b, ∀ j<p, cmat.hua_reverse p (F t) i j=
+      complex.add (cmat.hua_reverse p A i j) (cmat.mul p (hua.matrix n p b t) S i j)
+    intro t ht i hi j hj; unfold cmat.hua_reverse
+    rw [read t ht i hi (p-1-j) (by omega),hua.mesh.reverse,hS]
+  have main := hua.affine.sum n p b e width (cmat.hua_reverse p A) S upper diag (fun t => cmat.hua_reverse p (F t)) rev
+  rw [area] at main
+  have cut : (∑ t<((n*n)^p)^b, cuwa.hua_kernel b d (b+e) (F t))≤
+      (∑ t<((n*n)^p)^b, cuwa.hua_kernel b p (b+e) (cmat.hua_reverse p (F t)))
+    apply sum_le.real; intro t ht; exact cuwa.hua_kernel.active b p d (b+e) (F t) active
+  have c := pow_pos.real _ b (pow_pos.real _ p hp)
+  exact le_trans.real _ _ _ (mul_le_mul_of_nonneg_left.real _ _ _ cut (le_of_lt.real _ _ c)) main

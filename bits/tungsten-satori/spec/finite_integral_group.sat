@@ -1,4 +1,4 @@
-import modular.finite_integral_group
+import cm.finite_integral_group
 
 #axioms fgl.cut.rep
 #axioms fgl.level.regular

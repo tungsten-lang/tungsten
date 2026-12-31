@@ -1,0 +1,14 @@
+-- Unitary transport of a Gram form also transports its operator.
+import frames.contractive_metric_basis
+import cm.finite_unitary_homomorphisms
+import cm.cm_packet_conductor
+
++ cmat.pull_metric.intertwines (n : ℕ) (U A B : ℕ → ℕ → ℂ)
+    (u : cmat.is_unitary n cmat.id U) (h : cmat.eq_on n (cmat.pull_metric n U A) B) :
+    cmat.eq_on n (cmat.mul n A U) (cmat.mul n U B)
+  have left := cmat.unitary_adj_mul_eq_id n U u
+  have right := cmat.right_inverse_of_left n U (cmat.adj U) left
+  apply cmat.left_cancel_on n U (cmat.adj U) _ _ right
+  intro i hi j hj
+  unfold cmat.pull_metric at h
+  rw [←cmat.mul_assoc,←cmat.mul_assoc,h i hi j hj,cmat.mul_congr_left n _ cmat.id B i j (left i hi),cmat.mul_id_left n B i j hi]

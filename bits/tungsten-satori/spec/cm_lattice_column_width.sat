@@ -1,4 +1,4 @@
-import modular.cm_lattice_column_width
+import cm.cm_lattice_column_width
 
 #axioms csbe.width.pos
 #axioms csbe.width.bound

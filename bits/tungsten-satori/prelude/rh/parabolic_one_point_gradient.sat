@@ -1,0 +1,35 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A gradient for one weight must be the corresponding
+-- constant. Testing it supplies the upper contact bound.
+import rh.parabolic_contact_addition
+
+-> yx.single (P : UnitPencil α δ) : Prop :=
+  ∀ i x, ∃ g, hn.gradient P.B P.X (fun w => P.X.contact i x w-P.X.deg w) g
+
++ yx.unique (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m) (c : yx.constants P)
+    (i : ℕ) (x : α) (g : δ)
+    (v : hn.gradient P.B P.X (fun w => P.X.contact i x w-P.X.deg w) g) :
+    g=P.X.constant x
+  obtain ⟨u,b,_,_,bound,pos,_⟩ := h
+  obtain ⟨f,n,k⟩ := v
+  obtain ⟨e,w,z,t⟩ := c.1 x
+  have l := k _ w
+  rw [t i x,z,rc.diag P.U u.1.1 u.1.2.1] at l
+  have r : P.B.len g≤P.U.len x := by nlinarith [pos g f,bound i x g,u.2.1 x]
+  apply b.1.2.2;rw [b.1.1.2.2.1,e];nlinarith [b.2.1 g]
+
++ yx.upper (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m) (c : yx.constants P)
+    (one : yx.single P) (i : ℕ) (x : α) (g : δ) (f : P.X.finite g) :
+    P.X.contact i x g≤P.B.inner g (P.X.constant x)+P.X.deg g
+  obtain ⟨z,s⟩ := one i x
+  have a := s.2.2 g f
+  rw [yx.unique P m h c i x z s,h.2.1.1.1.1] at a;linarith
+
++ yx.cancel (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m) (c : yx.constants P)
+    (one : yx.single P) (i j : ℕ) (x y : α) (g : δ) (f : P.X.finite g)
+    (opp : (P.U.len (P.U.join x y))^2≤0) :
+    P.X.contact i x g+P.X.contact j y g≤P.X.deg g
+  have a := yx.ascent P m h c i x y g
+  have z : P.U.len (P.U.join x y)=0 := by nlinarith
+  have r := h.2.2.2.2.1 i (P.U.join x y) g
+  rw [z] at r;linarith [yx.upper P m h c one j y g f]

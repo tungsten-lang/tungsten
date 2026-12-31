@@ -1,4 +1,4 @@
-import modular.gaussian_digit_points
+import rh.gaussian_digit_points
 
 #axioms gi.ladder.points
 #axioms gi.ladder.balance

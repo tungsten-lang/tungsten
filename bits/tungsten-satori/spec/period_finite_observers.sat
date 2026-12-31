@@ -1,4 +1,4 @@
-import modular.period_finite_observers
+import rh.period_finite_observers
 
 #axioms ms.at_draw.first
 #axioms ms.site.here

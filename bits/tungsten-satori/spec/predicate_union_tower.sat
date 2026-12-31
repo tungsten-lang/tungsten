@@ -1,4 +1,4 @@
-import modular.predicate_union_tower
+import rh.predicate_union_tower
 
 #axioms wz.seed
 #axioms wz.step

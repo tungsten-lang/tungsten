@@ -1,4 +1,4 @@
-import modular.quadrature_contraction
+import frames.quadrature_contraction
 
 #axioms AmpRule.transform.column
 #axioms AmpRule.correlation.columns

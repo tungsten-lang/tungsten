@@ -1,4 +1,4 @@
-import modular.graded_corrected_vector
+import frames.graded_corrected_vector
 
 #axioms cuwa.corrected.apply
 #axioms cuwa.corrected.move

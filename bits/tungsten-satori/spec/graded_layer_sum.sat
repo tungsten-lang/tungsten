@@ -1,4 +1,4 @@
-import modular.graded_layer_sum
+import frames.graded_layer_sum
 
 #axioms cuwa.layer_total.swap
 #axioms cuwa.layer_sum

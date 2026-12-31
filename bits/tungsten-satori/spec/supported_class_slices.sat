@@ -1,4 +1,4 @@
-import modular.supported_class_slices
+import frames.supported_class_slices
 
 #axioms amp.free.before
 #axioms amp.chart_slice.sum_all

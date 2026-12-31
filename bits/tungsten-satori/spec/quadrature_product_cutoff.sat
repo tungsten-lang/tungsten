@@ -1,4 +1,4 @@
-import modular.quadrature_product_cutoff
+import frames.quadrature_product_cutoff
 
 #axioms amp.quad.density
 #axioms amp.masked_product.factor

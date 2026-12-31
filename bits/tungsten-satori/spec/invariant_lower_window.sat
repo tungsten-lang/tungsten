@@ -1,4 +1,4 @@
-import modular.invariant_lower_window
+import frames.invariant_lower_window
 
 #axioms packing.bounded_test.cutoff
 #axioms packing.bounded_test.lower_weight

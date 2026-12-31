@@ -1,4 +1,4 @@
-import modular.parabolic_observer_bounds
+import rh.parabolic_observer_bounds
 
 #axioms bz.observer
 #axioms bz.third

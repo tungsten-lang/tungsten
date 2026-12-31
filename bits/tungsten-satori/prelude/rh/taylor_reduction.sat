@@ -1,0 +1,40 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The last digit condition follows by lifting through a quotient
+-- by p^(k+1) of a ring on which multiplication by p is injective.
+import rh.taylor_anchor_charts
+
++ tz.iter (f : μ → σ) (g : μ → μ) (h : σ → σ) (eq : ∀ x, f (g x)=h (f x))
+    (n : ℕ) (x : μ) : f (hz.iter g n x)=hz.iter h n (f x)
+  induction n with n ih
+  · rw [hz.start,hz.start]
+  rw [succ_eq_add_one.nat,hz.next,hz.next,eq,ih]
+
+-> tz.hom (B : CommRing μ) (A : CommRing σ) (f : μ → σ) : Prop :=
+  f B.zero=A.zero ∧ f B.one=A.one ∧
+  (∀ x y, f (B.add x y)=A.add (f x) (f y)) ∧ ∀ x y, f (B.mul x y)=A.mul (f x) (f y)
+
++ tz.prime (B : CommRing μ) (A : CommRing σ) (f : μ → σ) (h : tz.hom B A f)
+    (p : ℕ) : f (pz.prime B p)=pz.prime A p
+  obtain ⟨z,o,add,mul⟩ := h
+  unfold pz.prime;rw [tz.iter f _ _ (add B.one),o,z]
+
++ tz.power (B : CommRing μ) (A : CommRing σ) (f : μ → σ) (h : tz.hom B A f)
+    (p k : ℕ) : f (pz.power B p k)=pz.power A p k
+  have o := h.2.1;have mul := h.2.2.2
+  unfold pz.power;rw [tz.iter f _ _ (mul (pz.prime B p)),tz.prime B A f h,o]
+
++ tz.reduce (B : CommRing μ) (A : CommRing σ) (f : μ → σ) (p k : ℕ)
+    (h : tz.hom B A f) (surj : ∀ x, ∃ y, f y=x)
+    (ker : ∀ x, f x=A.zero ↔ ∃ y, x=B.mul (pz.power B p (k+1)) y)
+    (reg : ∀ x y, B.mul (pz.prime B p) x=B.mul (pz.prime B p) y → x=y) :
+    tz.truncated A p k
+  constructor
+  · rw [←tz.power B A f h,ker];exact ⟨B.one,(by rw [CommRing.mul_one B])⟩
+  intro x hx;obtain ⟨w,r⟩ := surj x
+  have mul := h.2.2.2
+  have hz : f (B.mul (pz.prime B p) w)=A.zero
+    rw [mul,tz.prime B A f h,r,hx]
+  obtain ⟨y,q⟩ := (ker _).mp hz
+  unfold pz.power at q;rw [hz.next,B.mul_assoc] at q
+  have e : w=B.mul (pz.power B p k) y := reg _ _ q
+  refine ⟨f y,?_⟩;rw [←r,e,mul,tz.power B A f h]

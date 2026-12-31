@@ -1,4 +1,4 @@
-import modular.finite_frame_vectors
+import cm.finite_frame_vectors
 
 #axioms fher.mv_mul
 #axioms fher.mv_id

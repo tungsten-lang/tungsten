@@ -1,4 +1,4 @@
-import modular.graded_chart_combinations
+import cm.graded_chart_combinations
 
 #axioms cuwa.chart_lifts.congr
 #axioms cuwa.chart_lifts.select

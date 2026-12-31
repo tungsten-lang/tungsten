@@ -1,4 +1,4 @@
-import modular.graded_link_scale
+import cm.graded_link_scale
 
 #axioms clmn.tests.exists
 #axioms clmn.tests.sufficient

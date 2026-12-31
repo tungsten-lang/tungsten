@@ -1,4 +1,4 @@
-import modular.period_two_sided_comparison
+import rh.period_two_sided_comparison
 
 #axioms ms.flip.twice
 #axioms ms.face

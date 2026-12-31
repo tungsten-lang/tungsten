@@ -1,4 +1,4 @@
-import modular.finite_frame_duality
+import cm.finite_frame_duality
 
 #axioms fher.star_cancel
 #axioms fher.primitive_lift

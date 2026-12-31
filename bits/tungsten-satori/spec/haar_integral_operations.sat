@@ -1,4 +1,4 @@
-import modular.haar_integral_operations
+import frames.haar_integral_operations
 
 #axioms uhaar.integral.congr
 #axioms uhaar.integral.scale

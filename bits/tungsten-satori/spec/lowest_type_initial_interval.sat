@@ -1,4 +1,4 @@
-import modular.lowest_type_initial_interval
+import frames.lowest_type_initial_interval
 
 #axioms ktype.patch.uniform
 #axioms ktype.initial.of_order

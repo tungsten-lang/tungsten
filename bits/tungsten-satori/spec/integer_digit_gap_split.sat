@@ -1,4 +1,4 @@
-import modular.integer_digit_gap_split
+import rh.integer_digit_gap_split
 
 #axioms tx.bit
 #axioms tx.peel

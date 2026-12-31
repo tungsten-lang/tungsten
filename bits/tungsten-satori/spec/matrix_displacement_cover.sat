@@ -1,4 +1,4 @@
-import modular.matrix_displacement_cover
+import frames.matrix_displacement_cover
 
 #axioms cmat.rball.packing
 #axioms cmat.rball.cover

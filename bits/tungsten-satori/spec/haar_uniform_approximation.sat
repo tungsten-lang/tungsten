@@ -1,4 +1,4 @@
-import modular.haar_uniform_approximation
+import frames.haar_uniform_approximation
 
 #axioms uhaar.vanish.uniform
 #axioms uhaar.net

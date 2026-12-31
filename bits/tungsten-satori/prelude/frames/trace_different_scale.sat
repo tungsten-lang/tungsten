@@ -1,0 +1,33 @@
+-- A uniform archimedean bound on the actual trace generator.
+import frames.trace_different_magnitude
+import number_theory.cm_data_and_level
+
++ cm_trace.different_scale (N0 d : ℕ) (C X L Y : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
+    (cm : cm_data N0 d C X L Y s m r g0 g1 piG thick)
+    (i : ℕ) (hi : i<euler_totient (cm_N1 N0 s)) :
+    1≤complex.abs (ctp.emb d (cm_N1 N0 s) i (cm_trace.different_generator d (cm_N1 N0 s))) ∧
+      complex.abs (ctp.emb d (cm_N1 N0 s) i (cm_trace.different_generator d (cm_N1 N0 s)))≤exp L
+  rw [cm_trace.different_eq N0 d s i cm.params hi]
+  unfold ctp.emb
+  have u := (ctp.place_spec (cm_N1 N0 s) i hi).2.1
+  obtain ⟨l,h⟩ := cm_varpi.gal_abs_bounds N0 d s _ cm.params u
+  have sc := cm_data.scales_basic N0 d C X L Y s m r g0 g1 piG thick cm
+  have e := sc.2.2.2.2.1
+  have big := sc.1
+  have dx := sc.2.2.1
+  have sq := sqrt_spec (d : ℝ) (cast_nonneg.real d)
+  have dr : (64 : ℝ)<(d : ℝ) := (cast_lt.real 64 d).mpr (cm_params.lt_d N0 d cm.params)
+  have lo : 1≤sqrt (d : ℝ) := by nlinarith
+  have up : sqrt (d : ℝ)≤exp C := by have a := exp_ge_one_add C; nlinarith
+  obtain ⟨a,b⟩ := cm_data.tower_deg_bounds N0 d C X L Y s m r g0 g1 piG thick cm
+  have xl := cm.scale_c; have xx := cm.scale_X; have xy := cm.scale_X1; have yl := cm.scale_B
+  constructor
+  · have p := mul_le_mul_of_nonneg_left.real _ _ (exp (-cm_phi0_deriv_log_sum N0)) a (exp_nonneg (-cm_phi0_deriv_log_sum N0))
+    rw [←exp_add] at p
+    have t : 1≤exp (-cm_phi0_deriv_log_sum N0+11*X) := by linarith [exp_ge_one_add (-cm_phi0_deriv_log_sum N0+11*X)]
+    nlinarith
+  have f := mul_le_mul.real _ _ _ _ (le_refl.real (exp (cm_phi0_deriv_log_sum N0))) b (cast_nonneg.real (cm_tower_deg s)) (exp_nonneg (cm_phi0_deriv_log_sum N0))
+  have j := mul_le_mul.real _ _ _ _ f up (by linarith) (mul_nonneg.real _ _ (exp_nonneg (cm_phi0_deriv_log_sum N0)) (exp_nonneg (11*X+log L/5)))
+  rw [←exp_add,←exp_add] at j
+  apply le_trans.real _ _ _ h
+  apply le_trans.real _ _ _ j; apply (exp_le_exp _ _).mpr; linarith

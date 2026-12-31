@@ -1,0 +1,54 @@
+-- Keep the norm identity over the ground field so that it
+-- can be evaluated at all embeddings at once.
+import frames.graded_last_column
+
++ cuwa.last_column.scalar (N : ℝ) (u x y : ℂ)
+    (p : complex.add u (complex.neg (complex.of_real (N*complex.norm_sq x)))=complex.neg (complex.of_real (N*complex.norm_sq y)))
+    (e : complex.mul (complex.neg (complex.of_real N)) x=complex.one) :
+    complex.add (complex.mul (complex.of_real N) u)
+      (complex.mul (complex.mul (complex.of_real N) (complex.of_real N)) (complex.mul (complex.conj y) y))=complex.one
+  have aux : ∀ a c d, complex.add a (complex.neg c)=complex.neg d → a=complex.sub c d
+    intro a c d h
+    have rel : a=complex.add (complex.add a (complex.neg c)) c := by ring
+    rw [rel,h]; ring
+  have h := aux _ _ _ p
+  rw [complex.of_real_mul,complex.of_real_mul,←complex.conj_mul_self_eq,←complex.conj_mul_self_eq] at h
+  have eq : complex.mul (complex.conj (complex.mul (complex.neg (complex.of_real N)) x)) (complex.mul (complex.neg (complex.of_real N)) x)=complex.one
+    rw [e,complex.conj_one,complex.one_mul]
+  have neg : complex.conj (complex.neg (complex.of_real N))=complex.neg (complex.of_real N) := by apply complex.ext <;> simp
+  rw [complex.conj_mul,neg] at eq
+  rw [h,←eq]; ring
+
+-> cuwa.head_balance (E : ℂ → Prop) (b N : ℕ) (a : ℕ → ℂ) : Prop :=
+  (∀ i<b, E (a i)) ∧ ∃ y, E y ∧
+    complex.add (complex.mul (complex.of_real (N:ℝ)) (cdot b a a))
+      (complex.mul (complex.mul (complex.of_real (N:ℝ)) (complex.of_real (N:ℝ))) (complex.mul (complex.conj y) y))=complex.one
+
++ cuwa.last_column.balance (E : ℂ → Prop) (f : csubfield E) (n b k N : ℕ) (len : n=b+(2*k+1))
+    (H A Z : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H)
+    (row : ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real (N:ℝ))) (cmat.id (b+k) j))
+    (mem : ∀ i<n, ∀ j<n, E (A i j)) (u : cmat.is_unitary n H A)
+    (z : ∀ i<k+1, ∀ j<k+1, E (Z i j))
+    (eq : cmat.eq_on (k+1) (cuwa.frame_product n b H A) Z) (nz : cmat.det (k+1) Z≠complex.zero) :
+    cuwa.head_balance E b N (cuwa.last_column b k A Z)
+  have inv := cmat.field_inverse.of_det E f (k+1) Z z nz
+  set y := cuwa.flag_embedding b (k+1) (cmat.col (cmat.inv (k+1) Z) k) with hy
+  have sy : cuwa.flag_span n b (k+1) y
+    intro i hi out; rw [hy]; unfold cuwa.flag_embedding; rw [if_neg out]
+  have ey : E (y (b+k))
+    rw [hy]; unfold cuwa.flag_embedding cmat.col
+    rw [if_pos (by constructor <;> omega)]
+    exact inv.inverse_entries _ (by omega) k (by omega)
+  refine ⟨?_,y (b+k),ey,?_⟩
+  · intro i hi; unfold cuwa.last_column cmat.mul cuwa.flag_cols
+    apply csubring.csum_mem E f.1; intro j hj
+    exact f.1.2.2.2.2 _ _ (mem i (by omega) (b+j) (by omega)) (inv.inverse_entries j hj k (by omega))
+  have late := cuwa.last_column.late n b k len H A Z sig eq nz
+  have ap : cmat.apply n A y=cuwa.last_column b k A Z
+    funext i; rw [hy,cuwa.last_column.apply n b k (by omega)]
+  have p := unitary.preserves_pairing n H A y y u
+  rw [ap,cuwa.flag_signature.balance n b k len H sig (N:ℝ) row _ late,cuwa.flag_signature.value n b k len H sig y sy (N:ℝ) row] at p
+  have h := cuwa.last_column.pair n b k (by omega) H A Z eq nz k (by omega)
+  rw [cuwa.row_apply n H (b+k) (b+k) (by omega) _ row] at h
+  unfold cmat.id at h
+  exact cuwa.last_column.scalar (N:ℝ) _ _ _ p h

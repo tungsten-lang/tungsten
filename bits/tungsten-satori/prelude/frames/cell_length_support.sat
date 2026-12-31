@@ -1,0 +1,23 @@
+-- A linear change in the values of a seed cannot enlarge its support.
+import frames.normalized_gram_trace
+import frames.schur_weight_support
+import frames.cell_majorant_tail
+
++ amp.cell_length.apply_live (m : ℕ) (A : ℕ → ℕ → ℂ) (W : β → ℕ → ℂ) (C : β → Prop)
+    (u : β) (live : amp.cell_length m (fun x => cmat.apply m A (W x)) C u≠0) :
+    amp.cell_length m W C u≠0
+  obtain ⟨h,i,hi,hit⟩ := amp.cell_length.live m (fun x => cmat.apply m A (W x)) C u live
+  intro zero
+  unfold amp.cell_length at zero; rw [if_pos h] at zero
+  apply hit; unfold cmat.apply; apply csum.zero_of_all_zero; intro j hj
+  have a := l2.energy.component m (W u) j hj
+  have z : complex.abs (W u j)=0 := by linarith [complex.abs_nonneg (W u j)]
+  have eq : W u j=complex.zero
+    apply (complex.norm_sq_eq_zero _).mp; rw [←complex.abs_sq,z]; ring
+  rw [eq,complex.mul_zero]
+
++ amp.normal_length.active (m : ℕ) (A : ℕ → ℕ → ℂ) (W : β → ℕ → ℂ) (C : β → Prop)
+    (V : β → ℝ) (pos : ∀ u, amp.cell_length m W C u≠0 → 0<V u) :
+    ∀ u, amp.normal_length m A W C u≠0 → 0<V u
+  intro u h; unfold amp.normal_length at h
+  exact pos u (amp.cell_length.apply_live m (cmat.adj A) W C u h)

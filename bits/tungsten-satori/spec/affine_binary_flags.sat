@@ -1,4 +1,4 @@
-import modular.affine_binary_flags
+import rh.affine_binary_flags
 
 #axioms mz.bits
 #axioms mz.cost

@@ -1,0 +1,34 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Extend the action from the finite levels. Even outside
+-- the dense subset the extension dominates all the levels.
+import rh.section_rank_completion
+
+-> hz.extend (E : SectionFamily τ η) (R : τ → ℕ → τ) (x : τ) : τ :=
+  choice (hz.approaches E R x)
+
++ hz.exact (E : SectionFamily τ η) (m : hz.modular E) (R : τ → ℕ → τ)
+    (h : hz.family E R) (x y : τ) (a : hz.approaches E R x y) :
+    E.rank y=E.rank x
+  have w : ∀ e : ℝ, 0<e → E.rank y-2*e≤E.rank x ∧ E.rank x-3*e≤E.rank y
+    intro e p;obtain ⟨t,l,u⟩ := a e p
+    obtain ⟨b,d⟩ := hz.approx_rank E m R h x t e l
+    constructor <;> linarith [u.1,u.2,hz.lower E m y t,hz.lower E m t y]
+  by_cases l : E.rank y≤E.rank x
+  · by_contra bad;linarith [(w ((E.rank x-E.rank y)/4) (by linarith)).2]
+  linarith [(w ((E.rank y-E.rank x)/3) (by linarith)).1]
+
++ hz.contains (E : SectionFamily τ η) (m : hz.modular E) (R : τ → ℕ → τ)
+    (h : hz.family E R) (x y : τ) (a : hz.approaches E R x y) (i : ℕ) :
+    E.le (R x i) y
+  apply (hz.order E m _ _).mpr
+  by_contra bad
+  obtain ⟨t,b,u⟩ := a (hz.gap E (R x i) y/4) (by linarith)
+  have v := hz.control E m R h x x _ _ b i
+  linarith [hz.triangle E m (R x i) t y,u.1,(hz.order E m x x).mp (m.1.1 x)]
+
++ hz.map (E : SectionFamily τ η) (m : hz.modular E) (c : hz.complete E)
+    (R : τ → ℕ → τ) (h : hz.family E R) (v : hz.enough E R) (x : τ) :
+    E.rank (hz.extend E R x)=E.rank x ∧ ∀ i, E.le (R x i) (hz.extend E R x)
+  have a : hz.approaches E R x (hz.extend E R x)
+    unfold hz.extend;exact choice.spec _ (hz.exists_limit E m c R h v x)
+  exact ⟨hz.exact E m R h x _ a,hz.contains E m R h x _ a⟩

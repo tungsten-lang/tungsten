@@ -1,4 +1,4 @@
-import modular.taylor_truncated_inverse
+import rh.taylor_truncated_inverse
 
 #axioms sz.back
 #axioms sz.inverse

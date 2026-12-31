@@ -1,4 +1,4 @@
-import modular.integer_lattice_intersections
+import rh.integer_lattice_intersections
 
 #axioms bx.lat.group
 #axioms bx.far.group

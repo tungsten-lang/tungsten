@@ -1,0 +1,26 @@
+-- For a stable subfamily of the group, it suffices to cancel
+-- each whole double orbit. No list of representatives is needed.
+import frames.coset_sum_zero
+import frames.orbit_tail_transport
+
++ amp.term_orbit.sum_zero (D L R : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
+    (g : cspa.grp D one mul inv) (l : cspa.sub D L one mul inv) (r : cspa.sub D R one mul inv)
+    (P : α → Prop) (sub : ∀ x, P x → D x)
+    (stable : ∀ x y, P x → amp.term_orbit D L R mul x y → P y)
+    (F : α → ℂ) (s : ℂ) (sum : cfam_sum P F s)
+    (local : ∀ x, P x → cfam_sum (amp.term_orbit D L R mul x) F complex.zero) : s=complex.zero
+  refine cfam_sum.zero_classes P (fun x y => P x ∧ amp.term_orbit D L R mul x y) F s ?_ ?_ ?_ sum ?_
+  · intro x hx; exact ⟨hx,amp.term_orbit.refl D L R one mul inv g l r x (sub x hx)⟩
+  · intro x y h; exact stable x y h.1 h.2
+  · intro x y h
+    have hy := stable x y h.1 h.2
+    have rev := amp.term_orbit.symm D L R one mul inv g l r x y (sub x h.1) h.2
+    funext z; constructor
+    · intro u; exact ⟨hy,amp.term_orbit.trans D L R one mul inv g l r y x z (sub y hy) rev u.2⟩
+    intro u; exact ⟨h.1,amp.term_orbit.trans D L R one mul inv g l r x y z (sub x h.1) h.2 u.2⟩
+  intro x hx
+  apply cfam_sum.congr (amp.term_orbit D L R mul x) _ F F _ _ _ (local x hx)
+  · intro y; constructor
+    · intro h; exact ⟨hx,h⟩
+    intro h; exact h.2
+  intro y hy; rfl

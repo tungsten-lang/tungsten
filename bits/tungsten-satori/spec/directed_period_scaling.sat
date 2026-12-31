@@ -1,4 +1,4 @@
-import modular.directed_period_scaling
+import frames.directed_period_scaling
 
 #axioms amp.directed_sum.scale
 #axioms amp.schur_weight.balance

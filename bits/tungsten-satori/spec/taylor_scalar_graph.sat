@@ -1,4 +1,4 @@
-import modular.taylor_scalar_graph
+import rh.taylor_scalar_graph
 
 #axioms wz.kernel
 #axioms wz.protect

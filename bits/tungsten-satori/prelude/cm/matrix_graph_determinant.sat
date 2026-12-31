@@ -1,0 +1,35 @@
+-- An integral family in the kernel of [I Q] controls the
+-- denominators of the row space through its last coordinates.
+import cm.matrix_prefix_determinant
+import cm.matrix_split_determinant
+import algebra.smith_hecke
+
+-> cmat.graph_rows (p : ℕ) (U : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if i<p then cmat.id i j else U j (i-p)
+
++ cmat.graph_rows.det (p l : ℕ) (U D : ℕ → ℕ → ℂ)
+    (tail : ∀ i<l, ∀ j<l, U (p+i) j=D i j) :
+    cmat.det (p+l) (cmat.graph_rows p U)=cmat.det l D
+  have e : cmat.det (p+l) (cmat.graph_rows p U)=complex.mul (cmat.det p cmat.id) (cmat.det l (cmat.transpose D))
+    apply cmat.det_lower_split
+    · intro i hi j hj; unfold cmat.graph_rows; rw [if_pos hi]
+    · intro i hi j hj; unfold cmat.graph_rows; rw [if_pos hi]; unfold cmat.id; rw [if_neg (by omega)]
+    intro i hi j hj; unfold cmat.graph_rows cmat.transpose
+    have sub : p+i-p=i := by omega
+    rw [if_neg (by omega),sub,tail j hj i hi]
+  rw [e,cmat.det_id,complex.one_mul,cmat.det_transpose]
+
++ cmat.graph_rows.read (p l : ℕ) (Q U : ℕ → ℕ → ℂ)
+    (head : cmat.eq_on p Q cmat.id)
+    (ker : ∀ i<p, ∀ j<l, cmat.mul (p+l) Q U i j=complex.zero)
+    (i : ℕ) (hi : i<p+l) (j : ℕ) (hj : j<p) :
+    cmat.mul (p+l) (cmat.graph_rows p U) (cmat.transpose Q) i j=cmat.id i j
+  by_cases t : i<p
+  · have e : ∀ x<p+l, cmat.graph_rows p U i x=cmat.id i x
+      intro x hx; unfold cmat.graph_rows; rw [if_pos t]
+    rw [cmat.mul_congr_left _ _ cmat.id _ i j e,cmat.mul_id_left _ _ i j hi]
+    unfold cmat.transpose; rw [head j hj i t,cmat.id_symm i j]
+  have id : cmat.id i j=complex.zero := by unfold cmat.id; rw [if_neg (by omega)]
+  rw [id,←ker j hj (i-p) (by omega)]
+  unfold cmat.mul; apply csum.congr; intro u hu
+  unfold cmat.graph_rows cmat.transpose; rw [if_neg t,complex.mul_comm]

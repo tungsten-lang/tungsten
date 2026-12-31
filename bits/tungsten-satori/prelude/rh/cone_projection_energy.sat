@@ -1,0 +1,33 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A maximizer of 2 <v,Jx> - |x|² gives both variational
+-- inequalities. Compare on its ray and then on x + t y.
+import rh.cone_embedded_sums
+import rh.cone_nearest_ray
+
+-> hn.best (D : GaussianDigits α) (H : ResidueCone γ) (J : α → γ) (x : α) (v : γ) : Prop :=
+  ∀ y, 2*H.inner v (J y)-(bp.len D y)^2≤2*H.inner v (J x)-(bp.len D x)^2
+
++ hn.project (D : GaussianDigits α) (H : ResidueCone γ) (J : α → γ)
+    (m : bp.radial D) (c : bp.cone D) (i : gi.information D) (h : nf.space H)
+    (j : nf.embedding D H J) (sc : ∀ t : ℝ, 0≤t → ∀ y, J (D.scale t y)=H.scale t (J y))
+    (x : α) (v : γ) (best : hn.best D H J x v) : nf.nearest H J x v
+  constructor
+  · rw [j x x,bp.diag D m]
+    apply rc.minimum (H.inner v (J x)) ((bp.len D x)^2) (sq_nonneg.real (bp.len D x))
+    intro t ht
+    have z := best (D.scale t x)
+    unfold bp.len at z
+    rw [sc t ht,h.1.2.1 t ht,(i.1 t x ht).1] at z
+    unfold bp.len;linarith
+  intro y;rw [j x y]
+  have r : H.inner v (J y)-D.inner x y≤bp.len D y*0
+    apply quadscale.le (H.inner v (J y)-D.inner x y) (bp.len D y) 0 (bp.nonneg D m y) (by linarith)
+    intro t ht
+    have a := best (D.space.join x (D.scale t y))
+    rw [hn.join D H J m c h j,(c x (D.scale t y)).2.2,(i.1 t y ht).2] at a
+    have b := bx.super H h v (J x) (J (D.scale t y))
+    rw [sc t ht,h.1.2.1 t ht] at b
+    rw [sc t ht] at a;unfold bp.len at a
+    rw [(i.1 t y ht).1] at a
+    unfold bp.len;linarith
+  linarith

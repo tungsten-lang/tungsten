@@ -1,4 +1,4 @@
-import modular.taylor_strip_principal
+import rh.taylor_strip_principal
 
 #axioms sz.step_mem
 #axioms sz.ideal

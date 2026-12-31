@@ -1,4 +1,4 @@
-import modular.circle_constant_term
+import frames.circle_constant_term
 
 #axioms ktype.poly.const
 #axioms ktype.poly.mono

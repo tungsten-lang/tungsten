@@ -1,4 +1,4 @@
-import modular.tight_support_codes
+import frames.tight_support_codes
 
 #axioms cfam_list.of_codes
 #axioms cfam_abs.tight.of_codes

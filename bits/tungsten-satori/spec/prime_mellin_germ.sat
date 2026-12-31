@@ -1,4 +1,4 @@
-import modular.prime_mellin_germ
+import rh.prime_mellin_germ
 
 #axioms pcount.D.right
 #axioms pcount.partial_fraction

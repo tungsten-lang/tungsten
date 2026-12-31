@@ -1,0 +1,34 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The image is independent of any length used to realize
+-- it. Its elements are exactly the substituted polynomials.
+import rh.affine_coordinate_selection
+
+-> hz.image (P : JetGeometry σ η) (q : ℕ) (U : η) : η := choice (ez.mapped P q U)
+
++ hz.mapped (P : JetGeometry σ η) (e : ez.ambient P) (c : hz.coordinates P)
+    (q : ℕ) (p : 0<q) (k : ℕ) (U : η) (l : ez.small P k U) :
+    ez.mapped P q U (hz.image P q U)
+  unfold hz.image;apply choice.spec
+  obtain ⟨V,v⟩ := c (k*q) k (fun i => q*i) U
+  obtain ⟨W,w⟩ := c (k*q) (k*q) (fun i => if i%q=0 then k*q else i) (P.all 0)
+  refine ⟨P.B.cap V W,?_⟩;intro y
+  rw [ez.meet P e.1,v,w,e.2.1.1]
+  constructor
+  · intro h;exact ⟨hz.take P.A k q y,h.1.2,hz.restore P.A k q p y h.1.1 h.2.2⟩
+  intro h;obtain ⟨x,t,b⟩ := h
+  have a := l x t
+  have m := ez.padded P.A q p x k a
+  have i : P.mem U (hz.take P.A k q (ez.subst P.A q x)) := by rw [hz.read_back P.A k q p x a];exact t
+  rw [←b];exact ⟨⟨m,i⟩,m,hz.skip P.A k q p x a⟩
+
++ hz.size (P : JetGeometry σ η) (q : ℕ) (p : 0<q) (d : ℕ) (U V : η)
+    (u : ez.small P (d+1) U) (g : ez.mapped P q U V) : ez.small P (d*q+1) V
+  intro y h;obtain ⟨x,t,w⟩ := (g y).mp h
+  rw [←w];exact ez.inflate P.A q p x d (u x t)
+
++ hz.push (P : JetGeometry σ η) (e : ez.ambient P) (q : ℕ)
+    (U V Y Z : η) (a : ez.mapped P q U Y) (b : ez.mapped P q V Z) (w : P.B.le U V) :
+    P.B.le Y Z
+  apply (e.1.2.2.1 _ _).mpr;intro y t
+  obtain ⟨x,i,j⟩ := (a y).mp t
+  exact (b y).mpr ⟨x,(e.1.2.2.1 U V).mp w x i,j⟩

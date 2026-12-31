@@ -1,4 +1,4 @@
-import modular.bessel_summand_limits
+import frames.bessel_summand_limits
 
 #axioms bframe.matrix.tends
 #axioms bframe.ambient.tends

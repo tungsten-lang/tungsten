@@ -1,4 +1,4 @@
-import modular.graded_class_normalization
+import frames.graded_class_normalization
 
 #axioms cuwa.level_energy.scale
 #axioms cuwa.class_size.scale

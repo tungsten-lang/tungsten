@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Integer rows of the two covers use the same rounding grid.
+import rh.affine_rank_system_proof
+import rh.section_saturated_atlas
+import rh.parabolic_section_division
+
+-> ez.rows (C : SectionChart α σ) (X : ℕ → α) (c t : ℝ) (i : ℕ) (u : ℝ) : σ → Prop :=
+  C.H (X i) (az.cut c (u/t))
+
+-> ez.stable (P : JetGeometry σ η) (C : SectionChart α σ) : Prop :=
+  P.A.J=C.J ∧ (∀ z t, P.ok (C.H z t)) ∧
+  ∀ i j, i≠j → ∀ z t v, C.H z t (ez.delta P.A i j v) ↔ C.H z t v
+
++ ez.scaled (P : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
+    (b : bz.base C K) (l : bz.linear C) (g : ez.stable P C)
+    (X : ℕ → α) (c t : ℝ) (p : 0<t) (i : ℕ) (a : az.grid C.H C.U c (X i))
+    (R : ℕ) (h : bz.bound C.J C.H (X i) ((R:ℝ)/t)) :
+    ez.fibre P (ez.rows C X c t i) R
+  have m := a.2
+  have z := g.1
+  unfold ez.fibre ez.linear ez.range ez.rows
+  refine ⟨⟨?_,?_,?_,?_⟩,?_,?_⟩
+  · intro u;rw [z];exact b.2.2.2.1 _ _
+  · intro u w v e f
+    have d : u/t≤w/t := by nlinarith [bz.rescale t u p,bz.rescale t w p]
+    exact (m _ v).mpr (b.1.2.1 _ _ _ v d ((m _ v).mp f))
+  · intro u x y e;rw [z]
+    constructor
+    · exact l.2.2.1 _ _ _ _ e
+    exact l.2.2.2.1 _ _ _ _ e
+  · intro r s d u v;exact g.2.2 r s d _ _ v
+  · intro u v
+    have f := bz.rescale t u p
+    have d := bz.rescale t (R:ℝ) p
+    constructor
+    · intro w;exact (m _ v).mpr ((h (u/t) v).1 (by nlinarith))
+    intro w e;rw [z];exact (h (u/t) v).2 (by nlinarith) ((m _ v).mp e)
+  intro u;exact g.2.1 _ _

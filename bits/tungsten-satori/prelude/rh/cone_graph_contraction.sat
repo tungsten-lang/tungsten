@@ -1,0 +1,38 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Inner-product norm agreement and distance contraction
+-- pass to the closed graph.
+import rh.cone_closed_graph
+import rh.parabolic_stage_limit
+
++ nz.contract (K : ResidueCone α) (B : ResidueCone δ) (R : δ → α → Prop)
+    (k : tx.space K) (b : tx.space B) (s : nz.short K B R) :
+    nz.short K B (nz.graph K B R)
+  intro x y v w f g;apply tx.erase _ _ 4;intro e p
+  obtain ⟨a,u,h,i,j⟩ := f e p;obtain ⟨d,z,l,m,n⟩ := g e p
+  have t : B.dist a d≤B.dist x y+2*e
+    linarith [tx.triangle B b a x d,tx.triangle B b x y d,zx.reverse B b x a]
+  linarith [tx.triangle K k v u w,tx.triangle K k u z w,zx.reverse K k w z,s a d u z h l]
+
++ nz.norm (K : ResidueCone α) (B : ResidueCone δ) (R : δ → α → Prop)
+    (k : tx.space K) (b : tx.space B)
+    (q : ∀ x v, R x v → K.len v=B.len x)
+    (x : δ) (v : α) (g : nz.graph K B R x v) : K.len v=B.len x
+  apply le_antisymm.real
+  · apply tx.erase _ _ 2;intro e p
+    obtain ⟨y,w,s,i,j⟩ := g e p
+    linarith [az.triangle K k v w,az.triangle B b y x,zx.reverse B b x y,q y w s]
+  apply tx.erase _ _ 2;intro e p
+  obtain ⟨y,w,s,i,j⟩ := g e p
+  linarith [az.triangle B b x y,az.triangle K k w v,zx.reverse K k v w,q y w s]
+
++ nz.at (K : ResidueCone α) (B : ResidueCone δ) (R : δ → α → Prop)
+    (k : tx.space K) (b : tx.space B) (u : kz.complete K) (s : nz.short K B R)
+    (x : δ) (v : α) (t : R x v) : nz.value K B R x=v
+  have f : nz.graph K B R x v
+    intro e p;exact ⟨x,v,t,by rw [b.1.2.1.1];linarith,by rw [k.1.2.1.1];linarith⟩
+  have d : nz.hull B R x
+    intro e p;exact ⟨x,v,t,by rw [b.1.2.1.1];linarith⟩
+  have a := nz.close K B R k b u s x d
+  have z := nz.contract K B R k b s x x _ _ a f
+  rw [b.1.2.1.1] at z
+  apply k.1.2.2;nlinarith [k.2.2 (nz.value K B R x) v]

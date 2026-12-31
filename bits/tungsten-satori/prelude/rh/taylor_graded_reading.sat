@@ -1,0 +1,37 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- On the actual three weights, reconstruct the observed flag.
+-- Length and opposition will come from the profile and shears.
+import rh.affine_graded_equality
+
+-> rz.source (M : FlagSite σ τ η δ) (P : UnitPencil α δ) (T : OrbitTriple α) (v0 : α)
+    (s : ℕ → ℕ) (p : ℕ) (C : SectionChart α σ) : Prop :=
+  nz.shape C P.U M.rank ∧ nz.levels M.geom C ∧
+    (∀ v, C.H v0 0 v) ∧ rz.presentation M.geom C (yx.four T.down T.y T.up T.up) p v0 ∧
+    nz.model M.geom (fz.extend M.geom M.family (gz.fibre M.geom M.family M.rank)) M.rank p P M.Z C s
+
+-> rz.data (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (v0 : α)
+    (i : ℕ) (T : OrbitTriple α) (p : ℕ) : Prop :=
+  ∃ k, iz.model (D k).geom (D k).family (D k).rank ∧
+    hz.geometry (D k).geom (D k).family p ∧ ∃ C : SectionChart α σ,
+    rz.source (D k) P T v0 (bz.nodes T i) p (iz.chart (D k).geom (D k).family (D k).rank C)
+
++ rz.read (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
+    (x0 : δ) (v0 : α) (i : ℕ) (T : OrbitTriple α) (d : yx.distinct T) (l : yx.last T<i)
+    (p : ℕ) (t : hn.gradient P.B P.X (yx.sum P T) x0)
+    (opp : (P.U.len (P.U.join T.down T.up))^2≤0) (len : P.U.len T.y≤P.U.len v0)
+    (input : rz.data D P v0 i T p) : nz.data D P x0 v0 i T p
+  obtain ⟨k,o,geo,R,⟨form,levels,pos,ev,source⟩⟩ := input
+  refine ⟨k,o,geo,R,form,levels,?_,source⟩
+  set r := (D k).rank with er
+  set C := iz.chart (D k).geom (D k).family r R with eq
+  have inc : C.span=iz.span (D k).geom (D k).family r := by rw [eq];rfl
+  have coord : (((D k).geom).A).J=C.J := by rw [eq];rfl
+  have b0 := fz.ready _ _ r _ (gz.geometry _ _ o.1 r o.2.1 o.2.2.1)
+  have o0 : iz.model (D k).geom (fz.extend (D k).geom (D k).family (gz.fibre (D k).geom (D k).family r)) r := o
+  have g0 : hz.geometry (D k).geom (fz.extend (D k).geom (D k).family (gz.fibre (D k).geom (D k).family r)) p := geo
+  obtain ⟨i0,i1,i2⟩ := d
+  have ap : pl.apart 4 (bz.nodes T i) := yx.apart T.lo T.mid T.hi i i0 i1 i2 l
+  obtain ⟨a,stable⟩ := nz.linear _ _ r o C coord levels
+  obtain ⟨sh,space⟩ := nz.geometry _ _ r o C P.U stable form
+  have j : bz.base C P.U := by rw [eq] at sh;rw [eq];exact iz.base (D k).geom (D k).family r R P.U sh
+  exact rz.value _ _ r b0 o0 C P m h (D k).Z T i p inc j a stable g0 source space ap x0 t opp v0 pos len ev

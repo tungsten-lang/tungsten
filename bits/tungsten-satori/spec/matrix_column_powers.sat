@@ -1,4 +1,4 @@
-import modular.matrix_column_powers
+import frames.matrix_column_powers
 
 #axioms cmat.column_ball.power
 #axioms cmat.product_power

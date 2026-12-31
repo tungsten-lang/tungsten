@@ -1,0 +1,61 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Concrete square arrays for the two-leg part of the tensor calculus.
+-- Entries are natural numbers. Sites are arbitrary and need not be distinct.
+import rh.tensor_alphabet_rate
+import divmod
+
+-> wire.delta (i j : ℕ) : ℕ := if i=j then 1 else 0
+
+-> wire.kron (b : ℕ) (A B : ℕ → ℕ → ℕ) (i j : ℕ) : ℕ :=
+  A (i/b) (j/b)*B (i%b) (j%b)
+
++ wire.kron_id (b : ℕ) : wire.kron b wire.delta wire.delta=wire.delta
+  funext i;funext j;unfold wire.kron wire.delta
+  by_cases eq : i=j
+  · rw [eq];simp
+  rw [if_neg eq]
+  by_cases q : i/b=j/b
+  · have r : i%b≠j%b
+      intro c;have a := div_add_mod.nat i b;rw [q,c] at a
+      exact eq (by linarith [div_add_mod.nat j b])
+    rw [if_neg r,mul_zero.nat]
+  rw [if_neg q,zero_mul.nat]
+
++ wire.compose_id (n i j : ℕ) (hj : j<n) :
+    (∑ t<n, wire.delta i t*wire.delta t j)=wire.delta i j
+  exact sum_below.single.nat (wire.delta i) n j hj
+
+-- Product, restriction to a square block, and the scalar unit.
+-> wire.cost (F : ℕ → (ℕ → ℕ → ℕ) → ℝ) : Prop :=
+  F 1 wire.delta=1 ∧
+  (∀ a b : ℕ, 0<a → a≤b → ∀ A B, (∀ i<a, ∀ j<a, A i j=B i j) → F a A≤F b B) ∧
+  ∀ a b : ℕ, 0<a → 0<b → ∀ A B, F (a*b) (wire.kron b A B)=F a A*F b B
+
++ wire.law (F : ℕ → (ℕ → ℕ → ℕ) → ℝ) (h : wire.cost F) :
+    alphabet.law (fun n => F n wire.delta)
+  refine ⟨h.1,?_,?_⟩
+  · intro a b p le;exact h.2.1 a b p le wire.delta wire.delta (by intro i hi j hj;rfl)
+  intro a b p q
+  have e := h.2.2 a b p q wire.delta wire.delta;rw [wire.kron_id] at e;exact e
+
+-> wire.dist (F : α → α → ℕ → (ℕ → ℕ → ℕ) → ℝ) (p q : α) : ℝ :=
+  alphabet.rate (fun n => F p q n wire.delta)
+
+-- Contraction of two Boolean wires through a common site.
++ wire.triangle (F : α → α → ℕ → (ℕ → ℕ → ℕ) → ℝ) (h : ∀ p q, wire.cost (F p q))
+    (p q r : α)
+    (join : ∀ A B D, (∀ i<2, ∀ j<2, D i j=(∑ k<2, A i k*B k j)) →
+      F p r 2 D≤F p q 2 A*F q r 2 B) :
+    wire.dist F p r≤wire.dist F p q+wire.dist F q r
+  have unit : ∀ a b, 1≤F a b 2 wire.delta
+    intro a b;have law := wire.law _ (h a b)
+    have t := law.2.1 1 2 (by omega) (by omega);rw [law.1] at t;exact t
+  have cmp := join wire.delta wire.delta wire.delta (by intro i hi j hj;exact (wire.compose_id 2 i j hj).symm)
+  have a := unit p q
+  have b := unit q r
+  have c := unit p r
+  have z := (log_le_log (F p r 2 wire.delta) (F p q 2 wire.delta*F q r 2 wire.delta) (by linarith) (by nlinarith)).mpr cmp
+  rw [log_mul _ _ (by linarith) (by linarith)] at z
+  unfold wire.dist alphabet.rate
+  rw [←add_div.real]
+  exact div_le_div_of_nonneg_right.real _ _ _ z (by linarith [log_pos 2 (by linarith)])

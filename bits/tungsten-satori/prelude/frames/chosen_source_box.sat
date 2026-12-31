@@ -1,0 +1,35 @@
+-- A nonzero local source test bounds the untransformed argument at every chosen place.
+import cm.principal_source_datum
+import cm.cm_divided_pullback
+
++ cmat.integral_of_inverse_test (n r : ℕ) (w : ℂ → ℝ) (ultra : is_ultrametric_norm w) (h g Y : ℕ → ℕ → ℂ)
+    (reg : cmat.det n h≠complex.zero) (integral : cmat.is_val_int w n h) (compact : cmat.is_val_gl w r g)
+    (hit : ∀ i<n, ∀ j<r, w (cmat.mul n (cmat.inv n h) (cmat.mul r Y g) i j)≤1) :
+    ∀ i<n, ∀ j<r, w (Y i j)≤1
+  set Z := cmat.mul r Y g with hZ
+  have undo : ∀ i<n, ∀ j<r, w (Z i j)≤1
+    intro i ii j jj
+    have bound := is_ultrametric_norm.matrix_product_le w ultra n h (cmat.mul n (cmat.inv n h) Z) i j 1 1 (by decide) (by decide) (fun k kk => integral i ii k kk) (fun k kk => hit k kk j jj)
+    have entry := cmat.mul_congr_left n (cmat.mul n h (cmat.inv n h)) cmat.id Z i j (fun k kk => cmat.mul_inv_eq_id n h reg i ii k kk)
+    rw [←cmat.mul_assoc,entry,cmat.mul_id_left n Z i j ii] at bound; linarith
+  rw [hZ] at undo; exact (cmat.integral_column_box n r w ultra Y g compact).mp undo
+
++ SplitPrincipalPlaces.source_datum_chosen_box (V : SplitPrincipalPlaces) (Q : TamePlaceList) (B : DividedBlock) (d N : ℕ) (piG : ℂ)
+    (E : ℂ → Prop) (psi : (ℂ → ℝ) → ℂ → ℂ) (h g Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) :
+    let n := B.large+B.small in let r := B.columns in let Z := cmat.place_product n (fun w => cmat.inv n (h w)) (cmat.place_product r Y g) in
+    V.source_datum Q B d N piG E psi Z≠complex.zero → ∀ k<V.count, let w := V.place k in
+    cpadic_place (V.prime k) w → w (complex.conj piG)<1 → cmat.det n (h w)≠complex.zero → cmat.is_val_int w n (h w) → cmat.is_val_gl w r (g w) →
+      ∀ i<n, ∀ j<r, w (Y w i j)≤1
+  set n := B.large+B.small with hn; set r := B.columns with hr
+  set Z := cmat.place_product n (fun w => cmat.inv n (h w)) (cmat.place_product r Y g) with hZ
+  intro nz k kk ok small reg integral compact; set w := V.place k with hw
+  have box : cmat.integral_box (V.ordinary Q d N) n r Z := by by_contra off; apply nz; unfold SplitPrincipalPlaces.source_datum; rw [←hn,←hr,if_neg off]
+  have prime : ∀ l<V.count, B.prime_test (V.place l) (V.place l (complex.conj piG)) (Z (V.place l))
+    by_contra miss; apply nz; unfold SplitPrincipalPlaces.source_datum; rw [←hn,←hr,if_pos box]; unfold SplitPrincipalPlaces.standard_input; rw [if_neg miss]
+  have at_w := prime k kk; rw [←hw] at at_w
+  apply cmat.integral_of_inverse_test (n := n) (r := r) (w := w) (h := h w) (g := g w) (Y := Y w) (ultra := cpadic_place.ultrametric (V.prime k) w ok) (reg := reg) (integral := integral) (compact := compact)
+  intro i ii j jj; have val := DividedBlock.prime_test_integral B (V.prime k) w ok _ small (Z w) at_w i j (by rw [←hn]; exact ii) (by rw [←hr]; exact jj)
+  rw [hZ] at val; exact val
+
+#axioms cmat.integral_of_inverse_test
+#axioms SplitPrincipalPlaces.source_datum_chosen_box

@@ -1,4 +1,4 @@
-import modular.affine_section_quotient
+import rh.affine_section_quotient
 
 #axioms ez.sup
 #axioms ez.sec_rank

@@ -1,4 +1,4 @@
-import modular.taylor_diagonal_reading
+import rh.taylor_diagonal_reading
 
 #axioms sz.source
 #axioms sz.reading

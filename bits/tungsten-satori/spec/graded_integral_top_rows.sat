@@ -1,4 +1,4 @@
-import modular.graded_integral_top_rows
+import frames.graded_integral_top_rows
 
 #axioms cuwa.top_integral.border
 #axioms cuwa.flag_integral.adjust

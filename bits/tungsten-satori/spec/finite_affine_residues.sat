@@ -1,4 +1,4 @@
-import modular.finite_affine_residues
+import frames.finite_affine_residues
 
 #axioms finlim.cosets.mv
 #axioms finlim.vector.same

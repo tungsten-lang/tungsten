@@ -1,0 +1,107 @@
+-- Duality for a finite weighted family of vector transforms.
+import frames.weighted_quadrature_error
+import frames.sample_cut_partition
+
+-> amp.synthesis (k m : ℕ) (w : ℕ → ℝ) (W : ℕ → α → ℕ → ℂ) (g : ℕ → ℕ → ℂ) (z : α) : ℂ :=
+  csum k (fun a => complex.mul (complex.of_real (w a)) (cdot m (g a) (W a z)))
+
+-> amp.family_energy (k m : ℕ) (w : ℕ → ℝ) (g : ℕ → ℕ → ℂ) : ℝ :=
+  ∑ a<k, w a*l2.energy m (g a)
+
++ AmpRule.transform.dot (F : AmpRule α) (m : ℕ) (W : α → ℕ → ℂ) (f : α → ℂ) (g : ℕ → ℂ) :
+    F.sum (fun z => complex.mul (f z) (cdot m g (W z)))=cdot m g (F.transform W f)
+  unfold AmpRule.transform AmpRule.sum cdot
+  simp only [←csum.scale_left]
+  rw [csum.swap]
+  apply csum.congr;intro j hj;apply csum.congr;intro i hi;ring
+
++ AmpRule.transform.synthesis (F : AmpRule α) (k m : ℕ) (w : ℕ → ℝ) (W : ℕ → α → ℕ → ℂ) (f : α → ℂ) (g : ℕ → ℕ → ℂ) :
+    F.sum (fun z => complex.mul (f z) (amp.synthesis k m w W g z))=
+      csum k (fun a => complex.mul (complex.of_real (w a)) (cdot m (g a) (F.transform (W a) f)))
+  simp only [←AmpRule.transform.dot]
+  unfold AmpRule.sum amp.synthesis
+  simp only [←csum.scale_left]
+  rw [csum.swap]
+  apply csum.congr;intro a ha;apply csum.congr;intro i hi;ring
+
++ AmpRule.transform.energy (F : AmpRule α) (k m : ℕ) (w : ℕ → ℝ) (W : ℕ → α → ℕ → ℂ) (f : α → ℂ) :
+    F.sum (fun z => complex.mul (f z) (amp.synthesis k m w W (fun a => F.transform (W a) f) z))=
+      complex.of_real (amp.family_energy k m w (fun a => F.transform (W a) f))
+  rw [AmpRule.transform.synthesis]
+  unfold amp.family_energy l2.energy cdot
+  rw [←csum.of_real_eq];apply csum.congr;intro a ha
+  rw [←sum_const_mul.real,←csum.of_real_eq,←csum.scale_left]
+  apply csum.congr;intro j hj;rw [complex.conj_mul_self_eq];apply complex.ext <;> simp <;> ring
+-> AmpRule.synthesis_bound (F : AmpRule α) (k m : ℕ) (w : ℕ → ℝ) (W : ℕ → α → ℕ → ℂ) (d : ℕ → ℝ) (L : ℝ) : Prop :=
+  ∀ g : ℕ → ℕ → ℂ, (∑ i<F.size, d i*complex.norm_sq (amp.synthesis k m w W g (F.point i)))≤L*amp.family_energy k m w g
+
++ AmpRule.l2_control.of_synthesis (F : AmpRule α) (C D : α → Prop) (k m : ℕ) (w : ℕ → ℝ) (W : ℕ → α → ℕ → ℂ)
+    (d : ℕ → ℝ) (L : ℝ) (p : F.positive C) (nd : ∀ i<F.size, 0≤d i) (nl : 0≤L)
+    (weight : ∀ i<F.size, D (F.point i) → ∀ g : ℕ → ℕ → ℂ,
+      amp.synthesis k m w W g (F.point i)≠complex.zero → d i=complex.abs (F.weight i))
+    (ctrl : F.synthesis_bound k m w W d L) :
+    F.l2_control C D k m w W (fun i => L*d i)
+  intro f live
+  set g := fun a => F.transform (W a) f with hg
+  have e : F.sum (fun z => complex.mul (f z) (amp.synthesis k m w W g z))=complex.of_real (amp.family_energy k m w g)
+    rw [hg];exact AmpRule.transform.energy F k m w W f
+  have h := csum.weighted_square F.size F.weight (fun i => f (F.point i)) (fun i => amp.synthesis k m w W g (F.point i)) d nd (by intro i hi a b;exact weight i hi (live _ (p.2 i hi).1 a) g b)
+  unfold AmpRule.sum at e;rw [e] at h
+  have sq : ∀ x : ℝ, complex.norm_sq (complex.of_real x)=x*x := by intro x;unfold complex.norm_sq;simp
+  rw [sq] at h
+  have a : 0≤∑ i<F.size, d i*complex.norm_sq (f (F.point i))
+    apply sum_nonneg.real;intro i hi;exact mul_nonneg.real _ _ (nd i hi) (complex.norm_sq_nonneg (f (F.point i)))
+  have z := mul_le_mul_of_nonneg_left.real _ _ _ (ctrl g) a
+  have b : amp.family_energy k m w g≤L*(∑ i<F.size, d i*complex.norm_sq (f (F.point i)))
+    have pos := mul_nonneg.real _ _ nl a
+    by_contra bad
+    have u : 0<amp.family_energy k m w g := by linarith
+    have t : L*(∑ i<F.size, d i*complex.norm_sq (f (F.point i)))<amp.family_energy k m w g := by linarith
+    have v := mul_lt_mul_of_pos_right.real _ _ _ t u
+    nlinarith
+  rw [←sum_const_mul.real] at b
+  simp only [mul_assoc.real]
+  rw [hg] at b;unfold amp.family_energy at b;exact b
++ amp.synthesis.restrict (k m : ℕ) (w : ℕ → ℝ) (W : ℕ → α → ℕ → ℂ) (g : ℕ → ℕ → ℂ) (H : α → Prop) (z : α) :
+    amp.synthesis k m w (fun a => amp.restrict_node H (W a)) g z=if H z then amp.synthesis k m w W g z else complex.zero
+  by_cases h : H z
+  · rw [if_pos h];unfold amp.synthesis cdot amp.restrict_node;simp only [if_pos h]
+  rw [if_neg h];unfold amp.synthesis cdot amp.restrict_node
+  apply csum.zero_of_all_zero;intro a ha
+  have zero : csum m (fun i => complex.mul (complex.conj (g a i)) (if H z then W a z i else complex.zero))=complex.zero
+    apply csum.zero_of_all_zero;intro i hi;rw [if_neg h,complex.mul_zero]
+  rw [zero,complex.mul_zero]
+
++ AmpRule.l2_control.of_restricted_synthesis (F : AmpRule α) (C D H : α → Prop) (k m : ℕ) (w : ℕ → ℝ) (W : ℕ → α → ℕ → ℂ)
+    (d : ℕ → ℝ) (L : ℝ) (p : F.positive C) (nd : ∀ i<F.size, 0≤d i) (nl : 0≤L)
+    (weight : ∀ i<F.size, D (F.point i) → H (F.point i) → d i=complex.abs (F.weight i))
+    (ctrl : F.synthesis_bound k m w W d L) :
+    F.l2_control C D k m w (fun a => amp.restrict_node H (W a)) (fun i => L*d i)
+  apply AmpRule.l2_control.of_synthesis F C D k m w (fun a => amp.restrict_node H (W a)) d L p nd nl
+  · intro i hi a g live;apply weight i hi a
+    by_contra off;rw [amp.synthesis.restrict,if_neg off] at live;exact live rfl
+  intro g;apply le_trans.real _ _ _ _ (ctrl g)
+  apply sum_le.real;intro i hi
+  apply mul_le_mul_of_nonneg_left.real _ _ _ _ (nd i hi)
+  rw [amp.synthesis.restrict]
+  by_cases h : H (F.point i)
+  · rw [if_pos h];linarith
+  rw [if_neg h,←complex.abs_sq,complex.abs_zero];linarith [complex.norm_sq_nonneg (amp.synthesis k m w W g (F.point i))]
+-> AmpRule.slice_weights (F : AmpRule α) (D H : α → Prop) (i : ℕ) : ℝ :=
+  if D (F.point i) ∧ H (F.point i) then complex.abs (F.weight i) else 0
+
++ AmpRule.slice_weights.nonneg (F : AmpRule α) (D H : α → Prop) (i : ℕ) :
+    0≤F.slice_weights D H i
+  unfold AmpRule.slice_weights;by_cases p : D (F.point i) ∧ H (F.point i)
+  · rw [if_pos p];exact complex.abs_nonneg _
+  rw [if_neg p];linarith
+
++ AmpRule.l2_control.slice (F : AmpRule α) (C D H : α → Prop) (k m : ℕ) (w : ℕ → ℝ) (W : ℕ → α → ℕ → ℂ)
+    (L : ℝ) (p : F.positive C) (nl : 0≤L)
+    (ctrl : F.synthesis_bound k m w W (F.slice_weights D H) L) :
+    F.l2_control C D k m w (fun a => amp.restrict_node H (W a)) (fun i => L*F.slice_weights D H i)
+  have live : ∀ i<F.size, D (F.point i) → H (F.point i) → F.slice_weights D H i=complex.abs (F.weight i)
+    intro i hi a b;have v : D (F.point i) ∧ H (F.point i) := ⟨a,b⟩
+    unfold AmpRule.slice_weights;rw [if_pos v]
+  have nd : ∀ i<F.size, 0≤F.slice_weights D H i := by intro i hi;exact AmpRule.slice_weights.nonneg F D H i
+  exact AmpRule.l2_control.of_restricted_synthesis F C D H k m w W (F.slice_weights D H) L p nd nl live ctrl

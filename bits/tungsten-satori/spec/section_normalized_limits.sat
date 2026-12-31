@@ -1,4 +1,4 @@
-import modular.section_normalized_limits
+import rh.section_normalized_limits
 
 #axioms jz.congr
 #axioms jz.plus

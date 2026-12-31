@@ -1,0 +1,29 @@
+-- The first k generators are the conjugate rows of the
+-- product, scaled by g. The scalar part bounds the quotient.
+import frames.finite_added_modulus
+import frames.graded_scalar_frame_budget
+
+-> cuwa.product_rows (g : ℕ) (Z : ℕ → ℕ → ℂ) (w : ℂ → ℝ) : ℕ → ℕ → ℂ :=
+  cmat.scalar_multiple (ccm_box.den g) (cmat.adj Z)
+
+-> cuwa.product_columns (n k l q g : ℕ) (Z : ℕ → ℕ → ℂ) : (ℂ → ℝ) → ℕ → ℕ → ℂ :=
+  frame_ring.adjoin k (cuwa.product_rows g Z)
+    (fun _ => cmat.scalar_multiple (cuwa.product_modulus n q g (cmat.det l Z)) cmat.id)
+
++ cuwa.product_columns.bound (N0 d s n k p l q g : ℕ) (par : cm_params N0 d)
+    (one : 1≤n) (len : p≤n) (le : l≤p) (pq : 1≤q) (pg : 1≤g)
+    (B : ℝ) (big : 2≤B) (a : (q:ℝ)≤B^11) (b : (g:ℝ)≤B^22)
+    (Z : ℕ → ℕ → ℂ) (box : csbe.bounded_matrix d (cm_N1 N0 s) p (cuwa.product_radius B n) Z)
+    (ne : cmat.det l Z≠complex.zero) :
+    ∃ v, frame_ring.modulus (cm_field d (cm_N1 N0 s)) p (k+p) (cuwa.product_columns n k l q g Z) v ∧
+      v≤cuwa.column_budget B n (euler_totient (cm_N1 N0 s))
+  have F := frame_ring.cm N0 d s par
+  have ok := ctf.field_ok_of_params N0 d s par
+  obtain ⟨int,small⟩ := csbe.bounded_matrix.minor _ _ n p l ok le len B big Z box
+  have mem := cuwa.product_modulus.int _ F n q g _ int
+  have nz := cuwa.product_modulus.nz n q g pq pg _ ne
+  have sm := cuwa.product_modulus.bound _ _ n q g ok one B (by linarith) a b _ int.1 small
+  obtain ⟨fr,u,v,idx,bd⟩ := cuwa.column_budget.scalar N0 d s n p par len B (by linarith) _ mem nz sm
+  set D := fun (_ : ℂ → ℝ) => cmat.scalar_multiple (cuwa.product_modulus n q g (cmat.det l Z)) cmat.id with hD
+  unfold cuwa.product_columns; rw [←hD]
+  exact ⟨v,⟨D,fr,u,idx,frame_ring.adjoin.contains _ F k p (cuwa.product_rows g Z) D⟩,bd⟩

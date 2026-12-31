@@ -1,0 +1,65 @@
+-- Both rules can sample the same enlarged window. Its size is independent of the error.
+import frames.common_unitary_balls
+import frames.swept_product_density
+import cm.cm_lattice_index_count
+
++ cmat.double_ball.center (n : ℕ) (K : ℝ) (le : sqrt (n:ℝ)≤K) :
+    cmat.double_ball n K cmat.id
+  have inv := cmat.inv_identity_on n cmat.id (cmat.eq_on_refl n cmat.id)
+  unfold cmat.double_ball;rw [cmat.radius.congr n _ _ inv,cmat.radius.id,cmat.det_id]
+  exact ⟨complex.one_ne_zero,le,le⟩
+
++ cmat.double_ball.neighbor (n : ℕ) (K R : ℝ) (le : R≤1)
+    (X Y : ℕ → ℕ → ℂ) (core : cmat.double_ball n K X) (close : cmat.rball n R X Y) :
+    cmat.double_ball n (2*K) Y
+  obtain ⟨⟨u,p,a⟩,⟨v,q,b⟩⟩ := close
+  have nn := le_trans.real _ _ _ (cmat.radius.nn n X) core.2.1
+  have c := mul_le_mul_of_nonneg_left.real _ _ K le nn
+  obtain ⟨e,f,g⟩ := cmat.double_ball.step n K R X Y u v a b p q core
+  exact ⟨e,by linarith,by linarith⟩
+
++ fgl.arch.swept_density.window (N n : ℕ) (R S : ℕ → ℝ) (Ω : ℕ → (ℕ → ℕ → ℂ) → Prop)
+    (size : ∀ i<euler_totient N, ∀ X, Ω i X → cmat.double_ball n (S i) X) :
+    ∃ K : ℝ, sqrt (n:ℝ)≤K ∧ 1≤K ∧ ∀ x, fgl.arch.swept_density N n R Ω x≠0 → fgl.bounded_sample N n K x
+  obtain ⟨b,p,lim⟩ := cuwa.fin_bound1 (euler_totient N) (fun i => S i*(R i+2))
+  refine ⟨max (sqrt (n:ℝ)) b,le_max_left.real (sqrt (n:ℝ)) b,le_trans.real _ _ _ p (le_max_right.real (sqrt (n:ℝ)) b),?_⟩
+  intro x live i hi
+  have nz : cmat.swept_cutoff n (Ω i) (R i) (x i)≠0
+    intro z;apply live;unfold fgl.arch.swept_density
+    exact clic.real_prod_zero (euler_totient N) (fun t => cmat.swept_cutoff n (Ω t) (R t) (x t)) i hi z
+  have hit := cmat.swept_cutoff.support n (Ω i) (R i) (x i) nz
+  obtain ⟨nx,a,c⟩ := cmat.swept_ball.bound n (R i+2) (S i) (Ω i) (size i hi) (x i) hit
+  have l := le_trans.real _ _ _ (lim i hi) (le_max_right.real (sqrt (n:ℝ)) b)
+  exact ⟨nx,by linarith,by linarith⟩
++ fgl.arch.rball.windows (N : ℕ) (n : ℕ) (H : ℕ → ℕ → ℂ)
+    (reg : ∀ X, cmat.is_unitary n H X → cmat.det n X≠complex.zero)
+    (ρ : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ) (pr : fgl.arch.projection N n ρ)
+    (C : (ℕ → ℕ → ℕ → ℂ) → Prop)
+    (dom : ∀ X, C X ↔ (∀ i<euler_totient N, cmat.is_unitary n H (X i)) ∧ ρ X=X)
+    (A D : (ℕ → ℕ → ℕ → ℂ) → Prop) (L : ℕ → ℝ) (fine : packing.fine L)
+    (S : ℕ → AmpRule (ℕ → ℕ → ℕ → ℂ))
+    (pack : packing.rescaled C A D (fgl.arch.nearby N n (fgl.arch.patch n L)) S)
+    (B W : ℕ → (ℕ → ℕ → ℂ) → Prop) (M : ℕ → ℕ → ℝ)
+    (F : ℕ → ℕ → AmpRule (ℕ → ℕ → ℂ))
+    (fineM : ∀ j<euler_totient N, packing.fine (M j))
+    (loc : ∀ j<euler_totient N, packing.rescaled (cmat.is_unitary n H) (B j) (W j) (fun t => cmat.rball n (1/M j t)) (F j))
+    (K : ℝ) (big : sqrt (n:ℝ)≤K)
+    (wide : ∀ z, C z → fgl.bounded_sample N n (2*K) z → D z)
+    (width : ∀ j<euler_totient N, ∀ z, cmat.is_unitary n H z → cmat.double_ball n (2*K) z → W j z)
+    (u : (ℕ → ℕ → ℕ → ℂ) → ℝ)
+    (live : ∀ x, u x≠0 → fgl.bounded_sample N n K x)
+    (R b δ T J : ℝ) (p : 0<R) (le : R≤1) (pb : 0<b) (pd : 0<δ) :
+    ∃ s : ℕ, ∀ t, s≤t →
+      b≤amp.product_mass (euler_totient N) (fun j => F j t) (fgl.arch.rball N n (R/2) (fun _ => cmat.id)) →
+      (S t).mass (fun _ => True)+amp.product_mass (euler_totient N) (fun j => F j t) (fun _ => True)≤J →
+      amp.calibration (fun x => ∀ i<euler_totient N, cmat.is_unitary n H (x i)) u (fgl.arch.rball N n R) (S t).mass (amp.product_mass (euler_totient N) (fun j => F j t)) T δ →
+      amp.ball_comparison (fun x => ∀ i<euler_totient N, cmat.is_unitary n H (x i)) u (fgl.arch.rball N n R) (S t).mass (amp.product_mass (euler_totient N) (fun j => F j t)) T δ
+  have center : ∀ j<euler_totient N, cmat.double_ball n K cmat.id
+    intro j hj;exact cmat.double_ball.center n K big
+  have core : ∀ x, (∀ i<euler_totient N, cmat.is_unitary n H (x i)) → u x≠0 → ∀ j<euler_totient N, cmat.double_ball n K (x j)
+    intro x cx nz j hj;exact live x nz j hj
+  apply fgl.arch.rball.compare N n H reg ρ pr C dom A D L fine S pack B W (fun _ => cmat.double_ball n K) M F fineM loc center u core R b δ T J p pb pd
+  · intro y z cy uy cz near;apply wide z cz
+    intro i hi;exact cmat.double_ball.neighbor n K R le _ _ (uy i hi) (near i hi)
+  intro j hj y z cy uy cz near
+  exact width j hj z cz (cmat.double_ball.neighbor n K R le y z uy near)

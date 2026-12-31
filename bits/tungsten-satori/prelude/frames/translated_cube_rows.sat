@@ -1,0 +1,65 @@
+-- A bound on each enlarged row can now depend on its translation.
+import frames.translated_cube_mass
+import cm.cm_unitary_weak_approx
+
++ folner.collect.rows (q d r N : ℕ) (pos : 0<q) (wide : 2*d≤q) (W V : ℕ → ℕ → ℕ → ℝ)
+    (nn : ∀ a<N, ∀ t<(q+1)^d, ∀ j<r, 0≤V a t j)
+    (K : ℕ → ℕ → ℝ) (bound : ∀ a<N, ∀ t<(q+1)^d, (∑ j<r, V a t j)≤K a t)
+    (move : ∀ a<N, ∀ j<r, (∃ t<q^d, W a t j≠0) → ∃ i<d, ∀ t<q^d, W a t j≤V a (folner.shift q d i t) j)
+    (m R : ℝ) (mn : 0≤m) (rn : 0≤R)
+    (pay : ∀ t<(q+1)^d, m*(∑ a<N, K a t)≤(N:ℝ)*R) :
+    m*(∑ a<N, ∑ t<q^d, ∑ j<r, W a t j)≤2*((q^d:ℕ):ℝ)*((N:ℝ)*R)
+  have h : (∑ a<N, ∑ t<q^d, ∑ j<r, W a t j)≤∑ a<N, ∑ t<(q+1)^d, K a t
+    apply sum_le.real; intro a ha
+    exact folner.collect q d r pos (W a) (V a) (nn a ha) (K a) (bound a ha) (move a ha)
+  rw [sum_swap_real K N ((q+1)^d)] at h
+  apply le_trans.real _ _ _ (mul_le_mul_of_nonneg_left.real _ _ m h mn)
+  rw [←sum_const_mul.real]
+  have l := sum_below.le_const.real (fun t => m*(∑ a<N, K a t)) ((N:ℝ)*R) ((q+1)^d) pay
+  exact le_trans.real _ _ _ l (mul_le_mul_of_nonneg_right.real _ _ _ (folner.volume q d wide) (mul_nonneg.real _ _ (cast_nonneg.real N) rn))
+-> folner.center (q d : ℕ) (A : ℕ → ℕ → ℕ → ℕ → ℂ) (t z i j : ℕ) : ℂ :=
+  folner.sum q d (fun l => A l z i j) t
+
+-> folner.skew (f k : ℕ) (S : ℕ → ℕ → ℕ → ℂ) : Prop :=
+  ∀ z<f, ∀ i<k, ∀ j<k, cmat.adj (S z) i j=complex.neg (S z i j)
+
++ folner.center.skew (q d f k : ℕ) (A : ℕ → ℕ → ℕ → ℕ → ℂ)
+    (sk : ∀ l<d, folner.skew f k (A l)) (t : ℕ) :
+    folner.skew f k (folner.center q d A t)
+  intro z hz i hi j hj
+  unfold cmat.adj folner.center folner.sum
+  rw [csum.conj,←csum.neg]
+  apply csum.congr; intro l hl
+  have e := sk l hl z hz i hi j hj
+  unfold cmat.adj at e; rw [complex.conj_mul,complex.conj_of_real,e]; ring
+
++ folner.center.shift (q d : ℕ) (pos : 0<q) (A : ℕ → ℕ → ℕ → ℕ → ℂ) (l : ℕ) (hl : l<d) (t : ℕ) :
+    folner.center (q+1) d A (folner.shift q d l t)=(fun z => cuwa.madd (folner.center q d A t z) (A l z))
+  funext z; funext i; funext j
+  exact folner.sum.shift q d pos (fun a => A a z i j) l hl t
++ folner.center.rows (q d r N f k : ℕ) (pos : 0<q) (wide : 2*d≤q)
+    (A : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (sk : ∀ a<N, ∀ l<d, folner.skew f k (A a l))
+    (W V : ℕ → (ℕ → ℕ → ℕ → ℂ) → ℕ → ℝ)
+    (nn : ∀ a<N, ∀ S, folner.skew f k S → ∀ j<r, 0≤V a S j)
+    (K : ℕ → (ℕ → ℕ → ℕ → ℂ) → ℝ)
+    (bound : ∀ a<N, ∀ S, folner.skew f k S → (∑ j<r, V a S j)≤K a S)
+    (move : ∀ a<N, ∀ j<r, (∃ S, folner.skew f k S ∧ W a S j≠0) →
+      ∃ l<d, ∀ S, folner.skew f k S → W a S j≤V a (fun z => cuwa.madd (S z) (A a l z)) j)
+    (m R : ℝ) (mn : 0≤m) (rn : 0≤R)
+    (pay : ∀ H, (∀ a<N, folner.skew f k (H a)) → m*(∑ a<N, K a (H a))≤(N:ℝ)*R) :
+    m*(∑ a<N, ∑ t<q^d, ∑ j<r, W a (folner.center q d (A a) t) j)≤2*((q^d:ℕ):ℝ)*((N:ℝ)*R)
+  have non : ∀ a<N, ∀ t<(q+1)^d, ∀ j<r, 0≤V a (folner.center (q+1) d (A a) t) j
+    intro a ha t ht j hj; exact nn a ha _ (folner.center.skew (q+1) d f k (A a) (sk a ha) t) j hj
+  have cap : ∀ a<N, ∀ t<(q+1)^d, (∑ j<r, V a (folner.center (q+1) d (A a) t) j)≤K a (folner.center (q+1) d (A a) t)
+    intro a ha t ht; exact bound a ha _ (folner.center.skew (q+1) d f k (A a) (sk a ha) t)
+  have mv : ∀ a<N, ∀ j<r, (∃ t<q^d, W a (folner.center q d (A a) t) j≠0) → ∃ l<d, ∀ t<q^d, W a (folner.center q d (A a) t) j≤V a (folner.center (q+1) d (A a) (folner.shift q d l t)) j
+    intro a ha j hj nz
+    obtain ⟨t,ht,e⟩ := nz
+    obtain ⟨l,hl,c⟩ := move a ha j hj ⟨folner.center q d (A a) t,folner.center.skew q d f k (A a) (sk a ha) t,e⟩
+    use l; refine ⟨hl,?_⟩; intro u hu
+    rw [folner.center.shift q d pos (A a) l hl u]
+    exact c _ (folner.center.skew q d f k (A a) (sk a ha) u)
+  have b : ∀ t<(q+1)^d, m*(∑ a<N, K a (folner.center (q+1) d (A a) t))≤(N:ℝ)*R
+    intro t ht
+    exact pay (fun a => folner.center (q+1) d (A a) t) (by intro a ha; exact folner.center.skew (q+1) d f k (A a) (sk a ha) t)
+  exact folner.collect.rows q d r N pos wide (fun a t j => W a (folner.center q d (A a) t) j) (fun a t j => V a (folner.center (q+1) d (A a) t) j) non (fun a t => K a (folner.center (q+1) d (A a) t)) cap mv m R mn rn b

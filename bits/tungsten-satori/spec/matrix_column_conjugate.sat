@@ -1,4 +1,4 @@
-import modular.matrix_column_conjugate
+import frames.matrix_column_conjugate
 
 #axioms cmat.column_ball.congr
 #axioms cmat.column_ball.conjugate

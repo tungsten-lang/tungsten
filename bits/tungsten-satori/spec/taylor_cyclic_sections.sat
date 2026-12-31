@@ -1,3 +1,3 @@
-import modular.taylor_cyclic_sections
+import rh.taylor_cyclic_sections
 
 #axioms uz.forget

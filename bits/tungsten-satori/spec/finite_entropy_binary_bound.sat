@@ -1,4 +1,4 @@
-import modular.finite_entropy_binary_bound
+import rh.finite_entropy_binary_bound
 
 #axioms vx.log_bound
 #axioms vx.rare

@@ -1,4 +1,4 @@
-import modular.lowest_type_projection
+import frames.lowest_type_projection
 
 #axioms ktype.psi.congr
 #axioms ktype.psi.compact

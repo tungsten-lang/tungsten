@@ -1,0 +1,32 @@
+-- An entry of a cross Gram matrix is bounded independently of
+-- the ambient dimension when both columns have bounded length.
+import frames.graded_bounded_readings
+
+-> cmat.column_ball (n : ℕ) (A : ℕ → ℕ → ℂ) (i : ℕ) (R : ℝ) : Prop :=
+  complex.re (cdot n (cmat.col A i) (cmat.col A i))≤R^2
+
++ cmat.column_ball.entry (n : ℕ) (A B : ℕ → ℕ → ℂ) (i j : ℕ) (R : ℝ)
+    (a : cmat.column_ball n A i R) (b : cmat.column_ball n B j R) :
+    complex.abs (cmat.mul n (cmat.adj A) B i j)≤R^2
+  unfold cmat.column_ball at a b
+  have c := cdot.cauchy_schwarz n (cmat.col A i) (cmat.col B j)
+  have eq : cdot n (cmat.col A i) (cmat.col B j)=cmat.mul n (cmat.adj A) B i j
+    unfold cdot cmat.col cmat.mul cmat.adj; trivial
+  have r : 0≤R^2 := by nlinarith
+  have step := mul_le_mul.real _ _ _ _ a b (cdot.self_re_nonneg n (cmat.col B j)) r
+  rw [eq,←complex.abs_sq] at c
+  have sq : (complex.abs (cmat.mul n (cmat.adj A) B i j))^2≤(R^2)^2 := by nlinarith
+  have h := abs_le_of_sq_le_sq.real _ _ sq r
+  rw [abs_of_nonneg.real _ (complex.abs_nonneg (cmat.mul n (cmat.adj A) B i j))] at h; exact h
+
++ cmat.column_ball.unitary (n : ℕ) (J A : ℕ → ℕ → ℂ) (i : ℕ) (R : ℝ)
+    (u : cmat.is_unitary n cmat.id J) (a : cmat.column_ball n A i R) :
+    cmat.column_ball n (cmat.mul n J A) i R
+  have simp : ∀ v, cmat.pairing n cmat.id v v=cdot n v v
+    intro v; unfold cmat.pairing
+    apply cdot.congr_right; intro j hj; exact cmat.apply_id_m50 n v j hj
+  have c : cmat.col (cmat.mul n J A) i=cmat.apply n J (cmat.col A i)
+    funext r; unfold cmat.col cmat.mul cmat.apply; trivial
+  have keep := unitary.preserves_pairing n cmat.id J (cmat.col A i) (cmat.col A i) u
+  rw [simp,simp] at keep
+  unfold cmat.column_ball; rw [c,keep]; exact a

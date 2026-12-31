@@ -1,4 +1,4 @@
-import modular.reference_ball_volume
+import frames.reference_ball_volume
 
 #axioms packing.rescaled.reverse_bound
 #axioms cmat.rball.lower_from_reference

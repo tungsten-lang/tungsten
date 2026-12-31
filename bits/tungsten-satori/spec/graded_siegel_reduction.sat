@@ -1,4 +1,4 @@
-import modular.graded_siegel_reduction
+import frames.graded_siegel_reduction
 
 #axioms cuwa.head_allowance.halves
 #axioms cuwa.head_mass.of_short

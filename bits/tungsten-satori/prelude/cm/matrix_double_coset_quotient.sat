@@ -1,0 +1,19 @@
+-- Move a left multiplier across the equality on the live
+-- square. No equations on padded entries are needed.
+import cm.graded_frame_stabilizer
+
++ cmat.solve_left_entry (n : ℕ) (A J X : ℕ → ℕ → ℂ) (inv : cmat.eq_on n (cmat.mul n A J) cmat.id)
+    (i j : ℕ) (hi : i<n) : cmat.mul n A (cmat.mul n J X) i j=X i j
+  rw [←cmat.mul_assoc,cmat.mul_congr_left n _ _ X i j (inv i hi),cmat.mul_id_left n X i j hi]
+
++ cmat.double_coset_quotient (n : ℕ) (U V A B : ℕ → ℕ → ℂ)
+    (u : cmat.det n U≠complex.zero) (a : cmat.det n (cmat.mul n U A)≠complex.zero) :
+    cmat.eq_on n (cmat.mul n A (cmat.mul n (cmat.inv n (cmat.mul n U A)) (cmat.mul n V B)))
+      (cmat.mul n (cmat.mul n (cmat.inv n U) V) B)
+  set W := cmat.mul n (cmat.inv n (cmat.mul n U A)) (cmat.mul n V B) with hw
+  have e : cmat.eq_on n (cmat.mul n U (cmat.mul n A W)) (cmat.mul n V B)
+    intro i hi j hj; rw [←cmat.mul_assoc,hw]
+    exact cmat.solve_left_entry n (cmat.mul n U A) (cmat.inv n (cmat.mul n U A)) (cmat.mul n V B) (cmat.mul_inv_eq_id n (cmat.mul n U A) a) i j hi
+  intro i hi j hj; rw [cmat.mul_assoc]
+  have col : ∀ t<n, cmat.mul n V B t j=cmat.mul n U (cmat.mul n A W) t j := by intro t ht; exact (e t ht j hj).symm
+  rw [cmat.mul_congr_right n (cmat.inv n U) _ _ i j col,cmat.solve_left_entry n (cmat.inv n U) U (cmat.mul n A W) (cmat.inv_mul_eq_id n U u) i j hi]

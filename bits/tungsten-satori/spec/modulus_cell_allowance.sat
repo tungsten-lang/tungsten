@@ -1,4 +1,4 @@
-import modular.modulus_cell_allowance
+import frames.modulus_cell_allowance
 
 #axioms cuwa.codim_factor.allowance
 #axioms cuwa.class_size.of_multiplier

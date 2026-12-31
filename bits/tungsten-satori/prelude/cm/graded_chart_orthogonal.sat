@@ -1,0 +1,35 @@
+-- A single vanishing mixed block suffices for the determinant.
+-- No invertibility hypothesis on either diagonal block is needed.
+import cm.graded_chart_discriminant
+import cm.matrix_split_determinant
+
++ cmat.cross_gram.det_split (n p k : ℕ) (G V W : ℕ → ℕ → ℂ)
+    (orth : ∀ i<p, ∀ j<k, cmat.cross_gram n G V W i j=complex.zero) :
+    let T := cmat.from_cols p V W in
+    cmat.det (p+k) (cmat.cross_gram n G T T)=
+      complex.mul (cmat.det p (cmat.cross_gram n G V V)) (cmat.det k (cmat.cross_gram n G W W))
+  apply cmat.det_lower_split p k
+  · intro i hi j hj; unfold cmat.cross_gram cmat.frame_dual cmat.mul cmat.adj cmat.from_cols
+    simp only [if_pos hi,if_pos hj]
+  · intro i hi j hj; rw [←orth i hi j hj]
+    have sub : p+j-p=j := by omega
+    unfold cmat.cross_gram cmat.frame_dual cmat.mul cmat.adj cmat.from_cols
+    simp only [if_pos hi,if_neg (by omega),sub]
+  intro i hi j hj
+  have a : p+i-p=i := by omega
+  have e : p+j-p=j := by omega
+  unfold cmat.cross_gram cmat.frame_dual cmat.mul cmat.adj cmat.from_cols
+  simp only [if_neg (by omega),a,e]
+
++ cuwa.link_disc_sq.split (d N L b p k : ℕ) (ok : ctp.field_ok d N) (U V W : ℕ → ℕ → ℂ)
+    (u : fgl.isometry (cm_field d N) (b+1) (cuwa.middle_metric b (complex.of_real (L:ℝ))) U)
+    (orth : ∀ i<p, ∀ j<k, cmat.cross_gram (b+1) (cuwa.middle_metric b (complex.of_real (L:ℝ))) V W i j=complex.zero)
+    (x y t : ℝ) (vol : t=x*y) :
+    cuwa.link_disc_sq N (zmod.is_unit N) (cm_gal_aut d N) L b p U V x *
+    cuwa.link_disc_sq N (zmod.is_unit N) (cm_gal_aut d N) L b k U W y=
+    cuwa.link_disc_sq N (zmod.is_unit N) (cm_gal_aut d N) L b (p+k) U (cmat.from_cols p V W) t
+  have lat := cm_field.ccm_lattice_basis _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  have e := cmat.cross_gram.det_split (b+1) p k _ V W orth
+  unfold cuwa.link_disc_sq
+  rw [cuwa.chart_gram.eq _ lat.nf.1 b _ U V V u,cuwa.chart_gram.eq _ lat.nf.1 b _ U W W u,cuwa.chart_gram.eq _ lat.nf.1 b _ U (cmat.from_cols p V W) (cmat.from_cols p V W) u,e,ccm_norm.mul _ _ _ _ _ _ lat,vol]
+  ring

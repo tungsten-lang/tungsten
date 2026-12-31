@@ -1,0 +1,69 @@
+-- Remove an integral change of rows from the local test.
+-- This also works with the scalar outside the product.
+import cm.graded_head_projection
+import cm.graded_local_pullback
+import cm.paired_string_retraction
+
++ cuwa.head_readable.reindex (n b k : ℕ) (w : ℂ → ℝ) (fw : cfin_place w) (u : ℂ)
+    (σ : ℕ → ℕ) (s : cuwa.reindex n σ) (K I J : ℕ → ℕ → ℂ)
+    (gl : cmat.is_val_gl w n K) (inv : cmat.eq_on n (cmat.mul n K I) cmat.id)
+    (read : cuwa.head_readable n b k w u J) :
+    cuwa.head_readable n b k w u (cuwa.rows σ (cmat.mul n I J))
+  intro y cut val
+  obtain ⟨p,pw⟩ := fw
+  have left := cmat.right_inverse_of_left n I K inv
+  have r := cuwa.reindex.inverse n σ s I K left
+  have right := cmat.right_inverse_of_left n _ _ r
+  have g := cuwa.reindex.gl_cols n σ s w (cpadic_place.ultrametric p w pw) K gl
+  have eq : cuwa.rows σ (cmat.mul n I J)=cmat.mul n (cuwa.rows σ I) J
+    funext i; funext j; unfold cuwa.rows cmat.mul; trivial
+  have h : ∀ t<n, w (cmat.apply n (cuwa.rows σ I) (fun i => complex.mul u (cmat.apply n J y i)) t)≤1
+    intro t ht; rw [cmat.apply_scaled_vector,←cmat.apply_mul_rect,←eq]; exact val t ht
+  apply read y cut
+  intro t ht
+  have a := cmat.is_val_int.apply w ⟨p,pw⟩ n _ g.1 _ h t ht
+  rw [cmat.apply.undo n _ _ right _ t ht] at a; exact a
+
++ cuwa.head_readable.monomial (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (n b k : ℕ) (room : b+k≤n) (σ : ℕ → ℕ) (perm : cuwa.reindex n σ)
+    (a : ℕ → ℂ) (nz : ∀ i, a i≠complex.zero) (un : ∀ i<b+k, w (a i)=1) :
+    cuwa.head_readable n b k w complex.one (cuwa.back σ a)
+  intro y cut val
+  have inv := cuwa.axis.inverse n σ perm a (by intro i hi; exact nz i)
+  have eq := cmat.right_inverse_of_left n _ _ inv
+  have h : ∀ i<b+k, w (y i)≤1
+    intro i hi
+    have e : cmat.apply n (cuwa.axis σ a) (cmat.apply n (cuwa.back σ a) y) i=
+        complex.mul (a i) (cmat.apply n (cuwa.back σ a) y (σ i))
+      exact cuwa.axis.row n σ a (fun t _ => cmat.apply n (cuwa.back σ a) y t) i 0 (perm.bound i (by omega))
+    rw [cmat.apply.undo n _ _ eq y i (by omega)] at e
+    have t := val (σ i) (perm.bound i (by omega)); rw [complex.one_mul] at t
+    rw [e,cpadic_place.mul p w pw,un i hi,one_mul.real]; exact t
+  constructor
+  · intro i hi; rw [complex.one_mul]; exact h i (by omega)
+  intro i hi; exact h (b+i) (by omega)
++ cuwa.string.head_unit (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (b k : ℕ) (c e z y : ℂ) (uc : w c=1) (uz : w z=1) :
+    ∀ i<b+k, w (cuwa.string b k c e z y i)=1
+  intro i hi; unfold cuwa.string; by_cases lt : i<b
+  · rw [if_pos lt,cpadic_place.one p w pw]
+  rw [if_neg lt,if_pos (by omega),cpadic_place.mul p w pw,uc,cpadic_place.pow p w pw,uz,one_pow.real,one_mul.real]
+
++ cuwa.string.head_readable (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (n b k : ℕ) (room : b+k≤n) (σ : ℕ → ℕ) (perm : cuwa.reindex n σ) (direct : Prop)
+    (N x : ℂ) (hn : N≠complex.zero) (un : w N=1) (ux : w x=1)
+    (a : ℕ → ℂ) (nz : ∀ i, a i≠complex.zero)
+    (shape : let c := complex.inv (complex.neg N) in a=if direct then cuwa.string b k complex.one c (complex.neg x) x
+      else cuwa.string b k c complex.one x (complex.neg x)) :
+    cuwa.head_readable n b k w complex.one (cuwa.back σ a)
+  apply cuwa.head_readable.monomial p w pw n b k room σ perm a nz
+  rw [shape]; by_cases h : direct
+  · rw [if_pos h]
+    have u : w (complex.neg x)=1 := by rw [cpadic_place.neg p w pw,ux]
+    exact cuwa.string.head_unit p w pw b k _ _ _ _ (cpadic_place.one p w pw) u
+  rw [if_neg h]
+  have neg : complex.neg N≠complex.zero
+    intro e; apply hn; have r := complex.neg_neg N; rw [e] at r; rw [←r]; ring
+  have u : w (complex.inv (complex.neg N))=1
+    rw [cpadic_place.inv p w pw _ neg,cpadic_place.neg p w pw,un]; norm_num
+  exact cuwa.string.head_unit p w pw b k _ _ _ _ u ux

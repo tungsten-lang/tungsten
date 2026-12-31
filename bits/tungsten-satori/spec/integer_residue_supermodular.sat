@@ -1,4 +1,4 @@
-import modular.integer_residue_supermodular
+import rh.integer_residue_supermodular
 
 #axioms bx.pairs
 #axioms bx.super

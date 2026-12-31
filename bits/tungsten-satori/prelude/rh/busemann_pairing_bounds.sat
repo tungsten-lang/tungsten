@@ -1,0 +1,43 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The base point, Lipschitz estimate and equality criterion follow
+-- from the same four-point inequality. A zero defect is allowed.
+import rh.busemann_four_points
+
+-> bp.same (D : GaussianDigits α) (p : ℕ) (x y : α) : Prop :=
+  ∀ a, D.pair p x a=D.pair p y a
+
++ bp.base (D : GaussianDigits α) (p : ℕ) (m : bp.radial D) (f : bp.four D p)
+    (info : gi.information D) (y : α) : D.pair p D.zero y=0
+  have up : D.pair p D.zero y≤bp.len D y*0
+    apply quadscale.le _ _ _ (bp.nonneg D m y) (by linarith)
+    intro t ht
+    have e : bp.len D (D.scale t y)=t*bp.len D y := (info.1 t y ht).1
+    have v := bp.young D p m f (D.scale t y) D.zero
+    rw [f.2.1 t ht D.zero y,e,bp.zero D m] at v;linarith
+  have c := m.2.2.2.2.2 y D.zero
+  rw [bp.zero D m] at c;unfold bp.len at c;linarith [f.1 D.zero y]
+
++ bp.pairing (D : GaussianDigits α) (p : ℕ) (m : bp.radial D) (f : bp.four D p)
+    (info : gi.information D) : gi.pairing D p
+  intro b
+  refine ⟨bp.pair_zero D p m f b,f.1 b,?_⟩
+  intro R hr y x
+  have q : D.pair p b x-D.pair p b y≤D.space.dist x y*bp.len D b
+    apply quadscale.le _ _ _ (m.1 x y) (bp.nonneg D m b)
+    intro t ht
+    have c := bp.scaled D p m f D.zero b x y t ht
+    rw [bp.base D p m f info x,bp.base D p m f info y,bp.zero D m,bp.pair_zero D p m f b] at c
+    linarith
+  have z := mul_le_mul_of_nonneg_left.real (bp.len D b) R _ hr (m.1 x y)
+  rw [m.2.2.1 y x];linarith
+
++ bp.defect (D : GaussianDigits α) (p : ℕ) (m : bp.radial D) (f : bp.four D p) (a b : α)
+    (full : (bp.len D a)^2+(bp.len D b)^2≤2*D.pair p b a) : bp.same D p a b
+  have h : ∀ x y, D.pair p b x-D.pair p b y-(D.pair p a x-D.pair p a y)≤D.space.dist x y*0
+    intro x y;apply quadscale.le _ _ _ (m.1 x y) (by linarith)
+    intro t ht;linarith [bp.scaled D p m f a b x y t ht]
+  intro y;linarith [h y D.zero,h D.zero y,bp.pair_zero D p m f a,bp.pair_zero D p m f b]
+
++ bp.mutual (D : GaussianDigits α) (p : ℕ) (m : bp.radial D) (f : bp.four D p) (a b : α)
+    (ab : (bp.len D a)^2≤D.pair p b a) (ba : (bp.len D b)^2≤D.pair p a b) : bp.same D p a b
+  apply bp.defect D p m f;linarith [bp.young D p m f b a]

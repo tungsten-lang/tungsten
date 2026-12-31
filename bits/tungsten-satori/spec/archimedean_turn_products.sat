@@ -1,4 +1,4 @@
-import modular.archimedean_turn_products
+import frames.archimedean_turn_products
 
 #axioms fgl.arch.turn.product
 #axioms fgl.arch.turn.swap

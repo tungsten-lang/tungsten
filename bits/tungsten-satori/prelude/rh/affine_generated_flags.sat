@@ -1,0 +1,32 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- All steps have finite degree. Both chains increase
+-- because any point after the final mark works for all
+-- lengths and all subbundles.
+import rh.affine_subbundle_flags
+
++ ez.monotone (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (n : ℕ) (a : ez.list P H L n) (x : τ) (i j : ℕ) (l : i≤j) :
+    E.le (ez.span P E H L n x i) (ez.span P E H L n x j)
+  exact ez.rise P E b _ (ez.fit P E b H L n a x) n (ez.after P E b H L n a x n (by omega)) (i+1) (j+1) (by omega)
+
++ ez.spans (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (n : ℕ) (a : ez.list P H L n) (c : τ → ℕ → ℝ) :
+    cz.spans (ez.build P E H L n c)
+  refine ⟨?_,?_,?_,?_,?_⟩
+  · intro j
+    have g : ez.small P (j+1) (ez.D P E H L E.top n (j+1)) := ez.fit P E b H L n a E.top (j+1)
+    exact ez.finite_gen P E b _ _ g
+  · intro i j l;exact ez.monotone P E b H L n a E.top i j l
+  · intro x j;exact ez.parts P E b H L n a x j
+  · intro x i j l;exact ez.monotone P E b H L n a x i j l
+  intro x j v;exact ez.restore P E b H L n a x j v
+
++ ez.count (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (n : ℕ) (a : ez.list P H L n) (x : τ) :
+    ez.dims P (ez.D P E H L x n) 0=0 ∧ ∀ j,
+    ez.dims P (ez.D P E H L x n) (j+1)-ez.dims P (ez.D P E H L x n) j=
+      E.rank (ez.span P E H L n x j)
+  have l := ez.fit P E b H L n a x
+  constructor
+  · exact ez.empty P b.1 _ (l 0)
+  intro j;exact ez.increment P E b _ l n (ez.after P E b H L n a x) j

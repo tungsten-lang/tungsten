@@ -1,4 +1,4 @@
-import modular.cayley_grade_change
+import cm.cayley_grade_change
 
 #axioms cuwa.layer.cayley_product
 #axioms cuwa.layer.half_change

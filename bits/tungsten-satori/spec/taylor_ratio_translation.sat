@@ -1,4 +1,4 @@
-import modular.taylor_ratio_translation
+import rh.taylor_ratio_translation
 
 #axioms tz.translate
 #axioms tz.commute

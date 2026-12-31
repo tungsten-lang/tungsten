@@ -1,4 +1,4 @@
-import modular.integer_taylor_trace
+import rh.integer_taylor_trace
 
 #axioms tx.select
 #axioms tx.trace

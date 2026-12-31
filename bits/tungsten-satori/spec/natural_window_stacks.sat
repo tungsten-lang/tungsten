@@ -1,4 +1,4 @@
-import modular.natural_window_stacks
+import rh.natural_window_stacks
 
 #axioms stair.bit.finite
 #axioms stair.level.finite

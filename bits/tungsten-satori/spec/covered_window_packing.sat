@@ -1,4 +1,4 @@
-import modular.covered_window_packing
+import frames.covered_window_packing
 
 #axioms packing.top.covered
 #axioms packing.top.maximum

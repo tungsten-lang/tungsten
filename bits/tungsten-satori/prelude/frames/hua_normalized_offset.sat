@@ -1,0 +1,29 @@
+-- The factor Z on the right of a projected displacement cancels
+-- against the adjoint of the normalizer on the moved columns.
+import frames.hua_embedded_heads
+import frames.hua_shared_normalizer
+import algebra.frame_transport
+
++ hua.normalizer.adjoint (d : ℕ) (T Z : ℕ → ℕ → ℂ) (reg : cmat.det d Z≠complex.zero)
+    (i : ℕ) (hi : i<d) (j : ℕ) :
+    cmat.mul d Z (cmat.adj (cuwa.leading_normalizer d T Z)) i j=cmat.adj T i j
+  have h := cmat.adj_mul d (cuwa.leading_normalizer d T Z) (cmat.adj Z) i j
+  have e : cmat.adj (cmat.adj Z)=Z := by funext r; funext s; exact cmat.adj_adj Z r s
+  rw [e] at h; rw [←h]; unfold cmat.adj
+  rw [cuwa.leading_normalizer.eval d T Z reg j i hi]
+
++ hua.normalizer.offset (b p d : ℕ) (le : p≤d) (A B U T Z E : ℕ → ℕ → ℂ)
+    (reg : cmat.det d Z≠complex.zero) (r : ℕ)
+    (eq : ∀ j<d, A r (b+j)=complex.add (B r (b+j)) (cmat.mul p U Z r j)) (j : ℕ) :
+    let S := cuwa.leading_normalizer d T Z in
+    cuwa.msub (cuwa.moved_columns b d A S) E r j=
+      hua.action p (cuwa.msub (cuwa.moved_columns b d B S) E) U T r j
+  set S := cuwa.leading_normalizer d T Z with hS
+  have h : cmat.mul d (cuwa.flag_cols b A) (cmat.adj S) r j=
+      cmat.mul d (cuwa.madd (cuwa.flag_cols b B) (cmat.mul p U Z)) (cmat.adj S) r j
+    apply cmat.mul_congr_left; intro l hl; exact eq l hl
+  rw [cuwa.mul_add_l,cmat.mul_rect_assoc p d U Z (cmat.adj S) r j] at h
+  have e : cmat.mul p U (cmat.mul d Z (cmat.adj S)) r j=cmat.mul p U (cmat.adj T) r j
+    apply cmat.mul_congr_right; intro i hi; rw [hS]; exact hua.normalizer.adjoint d T Z reg i (by omega) j
+  unfold hua.action cuwa.msub cuwa.moved_columns
+  rw [h,e]; ring

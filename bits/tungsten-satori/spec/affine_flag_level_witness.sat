@@ -1,4 +1,4 @@
-import modular.affine_flag_level_witness
+import rh.affine_flag_level_witness
 
 #axioms mz.short_flag
 #axioms mz.necessary

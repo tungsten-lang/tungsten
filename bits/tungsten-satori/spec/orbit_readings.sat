@@ -1,4 +1,4 @@
-import modular.orbit_readings
+import frames.orbit_readings
 
 #axioms period.orbit_joint.iff
 #axioms period.orbit_joint.family

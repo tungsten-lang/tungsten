@@ -1,0 +1,39 @@
+-- Produce a square change of variables on the domain and
+-- integral coefficients solving the congruence after the change.
+import frames.finite_congruence_pullback_index
+import cm.finite_frame_generators
+
++ clmn.frame_index.pullback (d N h k : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
+    (G L : (ℂ → ℝ) → ℕ → ℕ → ℂ) (g : fher.frame (cm_field d N) k k G)
+    (int : frame_ring.matrix (cm_field d N) k k G) (l : frame_ring.matrix (cm_field d N) k h L)
+    (v : ℝ) (idx : clmn.frame_index (cm_field d N) k G v) :
+    let E := cm_field d N in
+    ∃ B D u, fher.frame E h h B ∧ frame_ring.matrix E h h B ∧ clmn.frame_index E h B u ∧
+      u≤v ∧ frame_ring.matrix E k h D ∧
+      ∀ w, cfin_place w → ∀ i<k, ∀ j<h, cmat.mul h (L w) (B w) i j=cmat.mul k (G w) (D w) i j
+  have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
+  obtain ⟨I,m,inv⟩ := g.section
+  set R := frame_ring.prod k I L with hR
+  have rep : fher.rep (cm_field d N) k h R
+    rw [hR]; apply fher.rep.mul _ _ k k h nf I L m
+    intro i hi j hj; exact frame_ring.entry.rep _ _ (l i hi j hj)
+  have eq : ∀ w, cfin_place w → ∀ i<k, ∀ j<h, cmat.mul k (G w) (R w) i j=L w i j
+    intro w fw i hi j hj
+    have e := cmat.right_inverse_of_left k (G w) (I w) (inv w)
+    rw [hR]; unfold frame_ring.prod; rw [←cmat.mul_assoc,cmat.mul_congr_left k _ cmat.id _ i j (e i hi),cmat.mul_id_left k _ i j hi]
+  have id : fher.frame (cm_field d N) h h (fun _ => cmat.id)
+    have mem : ∀ i<h, ∀ j<h, cm_field d N (cmat.id i j)
+      intro i hi j hj; unfold cmat.id; by_cases e : i=j
+      · rw [if_pos e]; exact nf.1.1.2.1
+      rw [if_neg e]; exact nf.1.1.1
+    exact fher.frame.fixed _ _ h h nf cmat.id cmat.id mem mem (by intro i hi j hj; exact cmat.mul_id_left h cmat.id i j hi)
+  have fr := fher.frame.stack _ _ h h k nf (fun _ => cmat.id) R id rep
+  obtain ⟨u,B,b,ix⟩ := fher.lattice_volume.exists d N (h+k) h ok F _ fr
+  have le := fher.lattice_basis.pullback_le d N h k ok G L R B g int l eq b u v ix idx
+  obtain ⟨mb,md⟩ := (fher.stack.integral _ h h k (fun _ => cmat.id) R B).mp b.2.mat
+  refine ⟨B,frame_ring.prod h R B,u,b.1,?_,ix,le,md,?_⟩
+  · apply frame_ring.matrix.match_rect _ h h _ B mb
+    intro w fw i hi j hj; exact cmat.mul_id_left h (B w) i j hi
+  intro w fw i hi j hj; unfold frame_ring.prod
+  rw [←cmat.mul_rect_assoc]; apply cmat.mul_congr_left
+  intro t ht; exact (eq w fw i hi t ht).symm

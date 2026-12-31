@@ -1,4 +1,4 @@
-import modular.tensor_vector_action
+import cm.tensor_vector_action
 
 #axioms cmat.kronecker.apply
 #axioms cmat.tensor_family.scaled

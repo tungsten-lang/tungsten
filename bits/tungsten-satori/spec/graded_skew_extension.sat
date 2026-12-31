@@ -1,4 +1,4 @@
-import modular.graded_skew_extension
+import frames.graded_skew_extension
 
 #axioms cmat.skew_extension.adj
 #axioms cmat.skew_extension.scalar

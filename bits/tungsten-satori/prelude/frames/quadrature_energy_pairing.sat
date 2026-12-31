@@ -1,0 +1,59 @@
+-- Express a scalar mean matrix as a lower bound after a unitary change of basis.
+import frames.quadrature_scalar_energy
+import frames.linear_gram_tests
+import frames.positive_matrix_mean
+import algebra.frame_transport
+import algebra.cholesky_hadamard
+
++ amp.moment.pairing (m k : ℕ) (q : ℕ → ℂ) (W : ℕ → ℕ → ℂ) (v : ℕ → ℂ) :
+    csum k (fun j => complex.mul (q j) (complex.of_real (complex.norm_sq (cdot m v (W j)))))=
+      cmat.pairing m (amp.moment k q W) v v
+  set L := fun (F : ℕ → ℂ) (z : ℂ) => csum k (fun j => complex.mul (q j) (F j))=z with hL
+  have lin : amp.test_map L
+    rw [hL]; constructor
+    · intro F z c h; rw [←h,←csum.scale_left]; apply csum.congr; intro j hj; ring
+    intro n F z h
+    simp only [←csum.scale_left]
+    rw [csum.swap]; apply csum.congr; intro j hj; exact h j hj
+  have e : ∀ i<m, ∀ j<m, L (fun l => complex.mul (W l i) (complex.conj (W l j))) (amp.moment k q W i j)
+    intro i hi j hj; rw [hL]; unfold amp.moment; apply csum.congr; intro a ha; ring
+  have g := amp.test_map.gram L lin m W _ e v; rw [hL] at g; exact g
+
++ amp.moment.change_scalar (m : ℕ) (k : ℕ → ℕ) (q : ℕ → ℕ → ℂ) (W : ℕ → ℕ → ℕ → ℂ)
+    (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L) (a : ℂ)
+    (sc : cmat.eq_on m (ltest.matrix L (fun t => amp.moment (k t) (q t) (W t))) (cmat.scalar_multiple a cmat.id))
+    (A : ℕ → ℕ → ℂ) (unit : cmat.is_unitary m cmat.id A) :
+    cmat.eq_on m (ltest.matrix L (fun t => amp.moment (k t) (q t) (fun j => cmat.apply m A (W t j)))) (cmat.scalar_multiple a cmat.id)
+  intro i hi j hj
+  set X := fun t => amp.moment (k t) (q t) (W t) with hX
+  have eq : (fun t => amp.moment (k t) (q t) (fun j => cmat.apply m A (W t j)))=
+      (fun t => cmat.mul m A (cmat.mul m (X t) (cmat.adj A)))
+    funext t; funext x; funext y; rw [hX,amp.moment.rotate]
+  rw [eq,ltest.left L h]
+  have r : ∀ b<m, ltest.matrix L (fun t => cmat.mul m (X t) (cmat.adj A)) b j=complex.mul a (cmat.adj A b j)
+    intro b hb; rw [ltest.right L h]
+    rw [cmat.mul_congr_left m _ _ (cmat.adj A) b j (sc b hb)]
+    rw [←cmat.mul_id_left m (cmat.adj A) b j hb]
+    unfold cmat.mul cmat.scalar_multiple; rw [←csum.scale_left]
+    apply csum.congr; intro l hl; ring
+  have id := cmat.right_inverse_of_left m A (cmat.adj A) (cmat.unitary_adj_mul_eq_id m A unit) i hi j hj
+  unfold cmat.scalar_multiple; rw [←id]
+  unfold cmat.mul; rw [←csum.scale_left]; apply csum.congr; intro b hb; rw [r b hb]; ring
+
++ amp.moment.coercive (m : ℕ) (k : ℕ → ℕ) (q : ℕ → ℕ → ℂ) (W : ℕ → ℕ → ℕ → ℂ)
+    (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L) (a : ℂ) (le : 1≤complex.re a)
+    (sc : cmat.eq_on m (ltest.matrix L (fun t => amp.moment (k t) (q t) (W t))) (cmat.scalar_multiple a cmat.id))
+    (A : ℕ → ℕ → ℂ) (unit : cmat.is_unitary m cmat.id A) (v : ℕ → ℂ) :
+    complex.re (cdot m v v)≤complex.re (L (fun t => csum (k t) (fun j => complex.mul (q t j)
+      (complex.of_real (complex.norm_sq (cdot m v (cmat.apply m A (W t j))))))))
+  have e := amp.moment.change_scalar m k q W L h a sc A unit
+  have eq : ∀ t, csum (k t) (fun j => complex.mul (q t j) (complex.of_real (complex.norm_sq (cdot m v (cmat.apply m A (W t j))))))=
+      cmat.pairing m (amp.moment (k t) (q t) (fun j => cmat.apply m A (W t j))) v v
+    intro t; exact amp.moment.pairing m (k t) (q t) (fun j => cmat.apply m A (W t j)) v
+  unfold cmat.eq_on at e
+  simp only [eq]
+  rw [ltest.pairing L h,cmat.pairing_congr m _ _ v v e]
+  have form : cmat.scalar_multiple a cmat.id=(fun i j => complex.mul a (cmat.id i j))
+    funext i; funext j; rfl
+  rw [form,cmat.pairing_scalar_id,complex.mul_re,cdot.self_im]
+  nlinarith [cdot.self_re_nonneg m v]

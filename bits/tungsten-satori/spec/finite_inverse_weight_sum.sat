@@ -1,4 +1,4 @@
-import modular.finite_inverse_weight_sum
+import frames.finite_inverse_weight_sum
 
 #axioms fin_filter.codes.size
 #axioms fin_filter.codes.sum

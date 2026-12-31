@@ -1,4 +1,4 @@
-import modular.graded_summand
+import cm.graded_summand
 
 #axioms cuwa.border.ok
 #axioms cuwa.border.inverse

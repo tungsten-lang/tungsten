@@ -1,4 +1,4 @@
-import modular.uniform_arch_window
+import frames.uniform_arch_window
 
 #axioms packing.fine.linear
 #axioms fgl.window.continuous

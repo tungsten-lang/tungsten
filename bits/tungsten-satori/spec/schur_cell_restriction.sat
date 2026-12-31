@@ -1,4 +1,4 @@
-import modular.schur_cell_restriction
+import frames.schur_cell_restriction
 
 #axioms amp.directed_row.enlarge
 #axioms amp.directed_row.restrict

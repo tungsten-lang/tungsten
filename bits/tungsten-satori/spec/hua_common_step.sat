@@ -1,4 +1,4 @@
-import modular.hua_common_step
+import frames.hua_common_step
 
 #axioms hua.tolerance
 #axioms hua.step.small

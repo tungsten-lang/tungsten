@@ -1,4 +1,4 @@
-import modular.tensor_alphabet_rate
+import rh.tensor_alphabet_rate
 
 #axioms alphabet.compare
 #axioms alphabet.law.powers

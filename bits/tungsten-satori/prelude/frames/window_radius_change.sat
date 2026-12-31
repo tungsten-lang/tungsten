@@ -1,0 +1,52 @@
+-- Both errors are measured using the radii at the first point.
+-- The inverse estimate uses the displacement in the other direction.
+import frames.arch_displacement_radius
+import frames.bounded_matrix_window
+
++ cmat.radius.increase (n : ℕ) (X Y : ℕ → ℕ → ℂ) :
+    cmat.radius n Y≤cmat.radius n X+cmat.radius n (dsnear.mat_sub Y X)
+  have e : (fun i j => complex.add (X i j) (dsnear.mat_sub Y X i j))=Y
+    funext i; funext j; unfold dsnear.mat_sub; ring
+  have a := cmat.frob_add_le n X (dsnear.mat_sub Y X)
+  rw [e] at a; exact a
+
++ cmat.radius.left_error (n : ℕ) (X Y u : ℕ → ℕ → ℂ) (e : cmat.eq_on n Y (cmat.mul n u X)) :
+    cmat.radius n (dsnear.mat_sub Y X)≤cmat.radius n (dsnear.mat_sub u cmat.id)*cmat.radius n X
+  have eq : cmat.eq_on n (dsnear.mat_sub Y X) (cmat.mul n (dsnear.mat_sub u cmat.id) X)
+    intro i hi j hj; rw [dsnear.sub_mul,cmat.mul_id_left n X i j hi]
+    unfold dsnear.mat_sub; rw [e i hi j hj]
+  rw [cmat.radius.congr n _ _ eq]; exact cmat.radius.mul n _ _
+
++ cmat.right_move.inverse (n : ℕ) (X Y v : ℕ → ℕ → ℂ)
+    (a : cmat.det n X≠complex.zero) (b : cmat.det n Y≠complex.zero)
+    (e : cmat.eq_on n X (cmat.mul n Y v)) :
+    cmat.eq_on n (cmat.inv n Y) (cmat.mul n v (cmat.inv n X))
+  have eq : cmat.eq_on n (cmat.mul n (cmat.inv n Y) X) v
+    intro i hi j hj
+    rw [cmat.mul_congr_right n (cmat.inv n Y) X (cmat.mul n Y v) i j (by intro k hk; exact e k hk j hj),←cmat.mul_assoc]
+    rw [cmat.mul_congr_left n (cmat.mul n (cmat.inv n Y) Y) cmat.id v i j (cmat.inv_mul_eq_id n Y b i hi),cmat.mul_id_left n v i j hi]
+  intro i hi j hj
+  rw [←cmat.cancel_right_entries n (cmat.inv n Y) X (cmat.inv n X) (cmat.mul_inv_eq_id n X a) i j hj]
+  exact cmat.mul_congr_left n (cmat.mul n (cmat.inv n Y) X) v (cmat.inv n X) i j (eq i hi)
+
++ fgl.excess.increase (n : ℕ) (B δ : ℝ) (X Y u v : ℕ → ℕ → ℂ)
+    (a : cmat.det n X≠complex.zero) (b : cmat.det n Y≠complex.zero)
+    (x : cmat.radius n X≤B+1) (y : cmat.radius n (cmat.inv n X)≤B+1)
+    (p : cmat.eq_on n Y (cmat.mul n X u)) (q : cmat.eq_on n X (cmat.mul n Y v))
+    (hu : cmat.radius n (dsnear.mat_sub u cmat.id)≤δ)
+    (hv : cmat.radius n (dsnear.mat_sub v cmat.id)≤δ) :
+    fgl.excess n B Y≤fgl.excess n B X+2*(B+1)*δ
+  have inv := cmat.right_move.inverse n X Y v a b q
+  have d := le_trans.real _ _ _ (cmat.radius.nn n (dsnear.mat_sub u cmat.id)) hu
+  have r := le_trans.real _ _ _ (cmat.radius.nn n X) x
+  have lo := mul_nonneg.real _ _ r d
+  have i := le_trans.real _ _ _ (cmat.radius.right_error n X Y u p) (mul_le_mul.real _ _ _ _ x hu (cmat.radius.nn n (dsnear.mat_sub u cmat.id)) r)
+  have j := le_trans.real _ _ _ (cmat.radius.left_error n (cmat.inv n X) (cmat.inv n Y) v inv) (mul_le_mul.real _ _ _ _ hv y (cmat.radius.nn n (cmat.inv n X)) d)
+  have shift : ∀ z w : ℝ, w≤z+(B+1)*δ → max 0 (w-B)≤max 0 (z-B)+(B+1)*δ
+    intro z w le; apply max_le.real
+    · linarith [le_max_left.real 0 (z-B)]
+    linarith [le_max_right.real 0 (z-B)]
+  unfold fgl.excess
+  have k := shift (cmat.radius n X) (cmat.radius n Y) (by linarith [cmat.radius.increase n X Y])
+  have l := shift (cmat.radius n (cmat.inv n X)) (cmat.radius n (cmat.inv n Y)) (by linarith [cmat.radius.increase n (cmat.inv n X) (cmat.inv n Y)])
+  linarith

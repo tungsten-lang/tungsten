@@ -1,4 +1,4 @@
-import modular.continuous_correlation
+import rh.continuous_correlation
 
 #axioms continuous_within_box.after
 #axioms darboux.integral.box_cont

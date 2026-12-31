@@ -1,4 +1,4 @@
-import modular.right_orbit_continuity
+import frames.right_orbit_continuity
 
 #axioms bframe.matrix.right_error
 #axioms bframe.orbit.right_increase

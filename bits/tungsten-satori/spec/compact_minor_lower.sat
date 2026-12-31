@@ -1,4 +1,4 @@
-import modular.compact_minor_lower
+import cm.compact_minor_lower
 
 #axioms dsnear.coord_proj.radius
 #axioms dsnear.minor.error

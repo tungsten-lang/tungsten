@@ -1,4 +1,4 @@
-import modular.hua_frame_colors
+import frames.hua_frame_colors
 
 #axioms hua.frame_colors.exists
 #axioms hua.frame_colors.pack

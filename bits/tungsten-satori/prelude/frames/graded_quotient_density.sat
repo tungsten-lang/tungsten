@@ -1,0 +1,44 @@
+-- At every dyadic scale the field cells and the finite
+-- congruences supply the lower count in the subspace lattice.
+import cm.cm_integer_cell_rescale
+
++ csbe.density.of_quotient (d N b m : ℕ) (F : ctp.field_ok d N)
+    (H : ℝ) (big : 10000≤H) (dim : (m:ℝ)≤H) (hd : (d:ℝ)≤H) (hn : (N:ℝ)≤H) (pm : 1≤m)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (A B : ℕ → ℕ → ℂ) (a : csbe.diagonal (cm_field d N) b m A)
+    (sub : ∀ v, cmat.col_span b m A v → cmat.col_span b m B v) (u : ℝ) (pu : 0<u)
+    (quot : csbe.quotient d N b m X A u) :
+    csbe.density d N b m X B ((H^4000)^(euler_totient N*m)*(sqrt (fher.gram_norm d N b m A)*u))
+  obtain ⟨Q,K,c,q,res,bd,hit⟩ := quot
+  have p := (cast_pos.real m).mpr (by omega)
+  have pq := (cast_pos.real Q).mpr (by omega)
+  have comb := csbk.comb_ok_explicit d N F
+  have pos : ∀ j<m, ∀ t<N, zmod.is_unit N t → 0<csbe.width d N b A j t
+    intro j hj t ht a0; exact csbe.width.pos d N b m F A a j hj t ht a0
+  have vol := csbe.arch_volume.pos N m _ pos
+  intro z
+  set R := (2:ℝ)^z*(Q:ℝ)/(m:ℝ) with hR
+  have pr : 0<R := by rw [hR]; exact div_pos.real _ _ (mul_pos.real _ _ (pow_pos.real 2 z (by norm_num)) pq) p
+  have scale : (m:ℝ)*R=(2:ℝ)^z*(Q:ℝ)
+    rw [mul_comm.real,hR,mul_div_cancel.real _ _ (by linarith)]
+  obtain ⟨r,V,l,cells⟩ := csbe.integer_list.exists d N F (csbk.Bd d N) comb (csbe.width d N b A) R pr m pos
+  obtain ⟨n,Y,h,part⟩ := csbe.cluster.fibre d N b m F X A B a sub z Q K q c bd hit R (by linarith) r V l
+  refine ⟨z,by omega,n,Y,h,?_⟩
+  have low := csbe.quotient.cancel (2*euler_totient N*m) (m:ℝ) R ((2:ℝ)^z) (Q:ℝ) (r:ℝ) (K:ℝ) (n:ℝ) u (5*csbk.Bd d N) (csbe.arch_volume N m (csbe.width d N b A)) (by linarith) pq (cast_nonneg.real n) (by linarith [comb.1]) (by linarith) scale cells res part
+  have cost := csbe.field_cost d N m H big dim hd hn
+  rw [←csbe.width.product d N b m F A a]
+  unfold cuwa.box_price; rw [←pow_mul.real]
+  apply le_trans.real _ _ _ low
+  apply mul_le_mul_of_nonneg_left.real _ _ _ _ (cast_nonneg.real n)
+  exact mul_le_mul_of_nonneg_right.real _ _ _ cost (mul_nonneg.real (csbe.arch_volume N m (csbe.width d N b A)) u (by linarith) (by linarith))
+
++ csbe.density.of_frames (N0 d s b m : ℕ) (par : cm_params N0 d)
+    (H : ℝ) (big : 10000≤H) (dim : (m:ℝ)≤H) (hd : (d:ℝ)≤H) (hn : (cm_N1 N0 s:ℝ)≤H) (pm : 1≤m)
+    (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ok : cwct.ok d (cm_N1 N0 s) b X)
+    (quot : ∀ A u, fher.lattice_volume (cm_field d (cm_N1 N0 s)) b m (fher.class_coordinates b X A) u →
+      csbe.quotient d (cm_N1 N0 s) b m X A u)
+    (B : ℕ → ℕ → ℂ) (fr : cmat.coordinate_frame (cm_field d (cm_N1 N0 s)) b m B) :
+    csbe.density d (cm_N1 N0 s) b m X B ((H^4000)^(euler_totient (cm_N1 N0 s)*m)*cuwa.unscaled_disc d (cm_N1 N0 s) b m X B)
+  obtain ⟨A,a,sub,u,volume,eq⟩ := csbe.diagonal.exists N0 d s b m par X ok B fr
+  have pu := fher.lattice_volume.pos _ b m _ u volume
+  rw [eq]
+  exact csbe.density.of_quotient _ _ b m (ctf.field_ok_of_params N0 d s par) H big dim hd hn pm X A B a sub u pu (quot A u volume)

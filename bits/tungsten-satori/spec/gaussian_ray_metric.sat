@@ -1,4 +1,4 @@
-import modular.gaussian_ray_metric
+import rh.gaussian_ray_metric
 
 #axioms lm.off
 #axioms lm.point

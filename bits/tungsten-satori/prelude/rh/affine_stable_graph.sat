@@ -1,0 +1,54 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The graph needs only those sequences for which the
+-- fourth fibre actually stabilizes. No totality assumption.
+import rh.affine_fibre_limit_pair
+import rh.cone_graph_contraction
+
+-> nz.trace (P : JetGeometry σ η) (E : SectionFamily τ η)
+    (Z : StepLimit τ δ) (D : ℕ → WeightedSteps τ → α) (x : δ) (v : α) : Prop :=
+  ∃ W, jz.valid P E W ∧ Z.rep W x ∧ Z.F (fun i => D i (W i)=v)
+
++ nz.pair (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : iz.model P E r) (m : hz.modular E) (p : ℕ) (a : 2≤p)
+    (Z : StepLimit τ δ) (U : UnitPencil α δ) (j : jz.space P E p Z U)
+    (D : ℕ → WeightedSteps τ → α) (d : kz.metric P E r p U.U D)
+    (x y : δ) (v w : α) (t : nz.trace P E Z D x v) (s : nz.trace P E Z D y w) :
+    U.B.inner x y≤U.U.inner v w
+  obtain ⟨A,f,h,l⟩ := t;obtain ⟨B,g,i,n⟩ := s
+  have q := j.2.2.2 A B x y f g h i
+  have z : tx.tends Z.F (fun k => U.U.inner (D k (A k)) (D k (B k))) (U.U.inner v w)
+    intro e u;apply j.1.1.2.1 _ _ (tx.both _ j.1.1 _ _ l n)
+    intro k r0;rw [r0.1,r0.2];constructor <;> linarith
+  apply kz.compare Z.F j.1.1 p a _ _ _ _ q z
+  intro k;rw [d k _ _ (f k) (g k)]
+  exact kz.more P E r b m _ _ (f k) (g k)
+
++ nz.length (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : iz.model P E r) (m : hz.modular E) (p : ℕ) (a : 2≤p)
+    (Z : StepLimit τ δ) (U : UnitPencil α δ) (j : jz.space P E p Z U)
+    (D : ℕ → WeightedSteps τ → α) (d : kz.metric P E r p U.U D)
+    (k : tx.space U.U) (o : tx.space U.B)
+    (x : δ) (v : α) (t : nz.trace P E Z D x v) : U.U.len v=U.B.len x
+  obtain ⟨A,f,h,l⟩ := t
+  have q := j.2.2.2 A A x x f f h h
+  have z : tx.tends Z.F (fun i => U.U.inner (D i (A i)) (D i (A i))) (U.U.inner v v)
+    intro e u;apply j.1.1.2.1 _ _ l;intro i w
+    rw [w];constructor <;> linarith
+  symm;apply tx.root _ _ (o.2.1 x) (k.2.1 v)
+  rw [←rc.diag U.B o.1.1 o.1.2.1,←rc.diag U.U k.1.1 k.1.2.1]
+  apply kz.same Z.F j.1.1 p a _ _ _ _ q z
+  intro i;rw [d i _ _ (f i) (f i)]
+  exact kz.diagonal P E r b m _ (f i)
+
++ nz.stable (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : iz.model P E r) (m : hz.modular E) (p : ℕ) (a : 2≤p)
+    (Z : StepLimit τ δ) (U : UnitPencil α δ) (j : jz.space P E p Z U)
+    (D : ℕ → WeightedSteps τ → α) (d : kz.metric P E r p U.U D)
+    (k : tx.space U.U) (o : tx.space U.B) :
+    nz.short U.U U.B (nz.trace P E Z D)
+  intro x y v w t s
+  have q := nz.pair P E r b m p a Z U j D d x y v w t s
+  have l := nz.length P E r b m p a Z U j D d k o
+  have e := k.1.1.2.2.1 v w
+  rw [l x v t,l y w s] at e
+  nlinarith [o.1.1.2.2.1 x y,o.2.2 x y]

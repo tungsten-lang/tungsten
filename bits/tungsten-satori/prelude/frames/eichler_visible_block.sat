@@ -1,0 +1,56 @@
+-- The block of a frame element seen by a commutator is bounded
+-- by the product and a fixed part of the translation.
+import frames.eichler_frame_commutator
+import frames.rational_sample_radius
+import cm.matrix_patch_limits
+
++ cuwa.fixes_frame.add_head (n b k : ℕ) (room : b+k≤n) (E D : ℕ → ℕ → ℂ)
+    (fix : cuwa.fixes_frame n b k E) (head : cuwa.head_fixed n b k D)
+    (i j : ℕ) (hi : i<k) (hj : j<b) :
+    cmat.mul n E D (b+i) j=complex.add (E (b+i) j) (D (b+i) j)
+  have h : cmat.mul n E D (b+i) j=complex.add (cmat.mul n E cmat.id (b+i) j) (cmat.mul n cmat.id D (b+i) j)
+    unfold cmat.mul; rw [←csum.add]; apply csum.congr; intro l hl
+    by_cases out : l<b ∨ b+k≤l
+    · rw [head l hl out j hj]; have z : cmat.id (b+i) l=complex.zero := by unfold cmat.id; rw [if_neg (by omega)]
+      rw [z]; ring
+    have lo : ¬l<b := by intro a; apply out; left; exact a
+    have up : ¬b+k≤l := by intro a; apply out; right; exact a
+    have e := fix (b+i) (by omega) (l-b) (by omega)
+    have g : b+(l-b)=l := by omega
+    rw [g] at e; rw [e]
+    have z : cmat.id l j=complex.zero := by unfold cmat.id; rw [if_neg (by omega)]
+    rw [z]; ring
+  rw [h,cmat.mul_id_right n E (b+i) j (by omega),cmat.mul_id_left n D (b+i) j (by omega)]
++ cuwa.eichler.rows.head (n b k : ℕ) (len : n=b+(2*k+1)) (g t : ℂ) (H G S : ℕ → ℕ → ℂ)
+    (sig : cuwa.flag_signature n b k H) (i j : ℕ) (hj : j<b) :
+    cuwa.eichler.rows n b k g t H G S i j=complex.neg (cmat.frame_dual n H (cuwa.eichler.head b G) i j)
+  have z : ∀ C, cmat.mul k C (cuwa.eichler.dual n b H) i j=complex.zero
+    intro C; unfold cmat.mul; apply csum.zero_of_all_zero; intro r hr
+    rw [cuwa.eichler.dual.zero n b k len H sig r j hr (by omega)]; ring
+  unfold cuwa.eichler.rows cuwa.msub; rw [z]; ring
+
++ cuwa.eichler.read_head (n b k : ℕ) (len : n=b+(2*k+1)) (g t : ℂ) (H G S : ℕ → ℕ → ℂ)
+    (sig : cuwa.flag_signature n b k H) (i j : ℕ) (hi : i<k) (hj : j<b) :
+    cuwa.eichler n b k g t H G S (b+i) j=complex.mul g (complex.neg (cmat.frame_dual n H (cuwa.eichler.head b G) i j))
+  have h := cuwa.eichler.on_top n b k (by omega) g t H G S cmat.id i j hi
+  rw [cmat.mul_id_right n _ (b+i) j (by omega),cmat.mul_id_right n _ i j (by omega),cuwa.eichler.rows.head n b k len g t H G S sig i j hj] at h
+  have z : cmat.id (b+i) j=complex.zero := by unfold cmat.id; rw [if_neg (by omega)]
+  rw [z,complex.zero_add] at h; exact h
++ hua.eichler.window (n b k p : ℕ) (len : n=b+(2*k+1)) (H D X S : ℕ → ℕ → ℂ)
+    (sig : cuwa.flag_signature n b k H) (head : cuwa.head_fixed n b k D)
+    (B K : ℝ) (cost : cmat.radius n (hua.eichler n b k p H X (fun _ _ => complex.zero))≤B)
+    (small : cmat.radius n (cmat.mul n (hua.eichler n b k p H X S) D)≤K)
+    (i j : ℕ) (hi : i<k) (hj : j<b) :
+    complex.abs (D (b+i) j)≤K+B
+  set E := hua.eichler n b k p H X S with hE
+  set Y := hua.eichler n b k p H X (fun _ _ => complex.zero) with hY
+  have fix : cuwa.fixes_frame n b k E
+    rw [hE]; unfold hua.eichler; apply cuwa.eichler.fixed n b k len _ _ H _ S sig
+  have e : E (b+i) j=Y (b+i) j
+    rw [hE,hY]; unfold hua.eichler
+    rw [cuwa.eichler.read_head n b k len _ _ H _ S sig i j hi hj,cuwa.eichler.read_head n b k len _ _ H _ _ sig i j hi hj]
+  have u : D (b+i) j=complex.sub (cmat.mul n E D (b+i) j) (Y (b+i) j)
+    rw [cuwa.fixes_frame.add_head n b k (by omega) E D fix head i j hi hj,e]; ring
+  rw [u]
+  have v := complex.abs_sub_le_sum (cmat.mul n E D (b+i) j) (Y (b+i) j)
+  linarith [cmat.radius.ge_entry n (cmat.mul n E D) (b+i) (by omega) j (by omega),cmat.radius.ge_entry n Y (b+i) (by omega) j (by omega)]

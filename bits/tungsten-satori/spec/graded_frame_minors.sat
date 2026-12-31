@@ -1,4 +1,4 @@
-import modular.graded_frame_minors
+import frames.graded_frame_minors
 
 #axioms cmat.intertwiner.metric
 #axioms cuwa.frame_block.sandwich

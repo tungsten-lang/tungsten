@@ -1,4 +1,4 @@
-import modular.finite_coefficient_tests
+import frames.finite_coefficient_tests
 
 #axioms finlim.collect.pairs
 #axioms amp.gram_test.bounded

@@ -1,0 +1,31 @@
+-- A coordinatewise sum can be controlled using only finite lists
+-- of distinct labels and the sizes of their coefficient blocks.
+import frames.energy_layer_remainder
+
++ l2.table.series (P : α → Prop) (M n c m : ℕ) (dim : n=c*m)
+    (X : α → ℕ → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℕ → ℂ)
+    (sum : ∀ s<M, ∀ x<n, ∀ y<n, cfam_sum P (fun a => X a s x y) (A s x y))
+    (t C : ℝ) (pos : 0<t)
+    (bd : ∀ r u, cfam_list P r u → t*l2.block_pairs M c m r (fun i => X (u i))≤C) :
+    t*l2.energy (M*n*n) (l2.table n A)≤C
+  rw [mul_comm.real]; apply (le_div_iff.real _ _ _ pos).mp
+  apply l2.energy.of_finite P (fun a => l2.table n (X a)) (l2.table n A) (M*n*n)
+  · intro i hi
+    obtain ⟨s,x,y⟩ := l2.table.range M n i hi
+    unfold l2.table; exact sum (i/n/n) s ((i/n)%n) x (i%n) y
+  intro r u h
+  rw [dim]
+  have k := bd r u h
+  rw [mul_comm.real] at k
+  exact le_trans.real _ _ _ (l2.table.pairs M c m r (fun i => X (u i))) ((le_div_iff.real _ _ _ pos).mpr k)
+
++ l2.table.remainder (M n d : ℕ) (K : ℕ → ℕ → ℕ → ℂ) (F : ℕ → ℕ → ℕ → ℕ → ℂ) (C : ℝ)
+    (start : 4^d*(∑ s<M, ∑ x<n, ∑ y<n, complex.norm_sq (complex.sub (K s x y) (csum d (fun j => F j s x y))))≤C)
+    (step : ∀ j<d, 4^(d-j)*l2.energy (M*n*n) (l2.table n (F j))≤C) :
+    (∑ s<M, ∑ x<n, ∑ y<n, complex.norm_sq (K s x y))≤C
+  rw [←l2.table.energy]
+  apply l2.energy.remainder (M*n*n) d (l2.table n K) (fun j => l2.table n (F j)) C _ step
+  have eq : l2.diff (l2.table n K) (l2.total d (fun j => l2.table n (F j)))=
+      l2.table n (fun s x y => complex.sub (K s x y) (csum d (fun j => F j s x y)))
+    funext i; unfold l2.table l2.diff l2.total; trivial
+  rw [eq,l2.table.energy]; exact start

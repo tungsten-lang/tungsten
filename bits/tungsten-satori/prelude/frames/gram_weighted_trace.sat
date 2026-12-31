@@ -1,0 +1,37 @@
+-- A weighted trace theorem. No regularity, nonvanishing of weights or
+-- separate bounds for individual syntheses are required.
+import frames.sobolev_grid_operator
+import frames.gram_section_cube
+
+-> sgrid.average (N r : ℕ) (F : (ℕ → ℕ) → ℝ) : ℝ :=
+  sgrid.cube N r F (fun _ => 0)/(N:ℝ)^r
+
++ sgrid.weighted (N r : ℕ) (n : 0<N) (a : ℝ) (na : 0≤a) (J : (ℕ → ℕ) → ℝ)
+    (floor : ∀ x : ℕ → ℕ, (∀ i<r, x i≤N) → a≤J x)
+    (E : (ℕ → ℕ) → ℝ) (ne : ∀ x, 0≤E x)
+    (T : ℝ) (trace : (N:ℝ)^r*T≤(2:ℝ)^r*sgrid.cube N r E (fun _ => 0)) :
+    a*T≤(2:ℝ)^r*sgrid.average N r (fun x => J x*E x)
+  have u := (cast_lt.real 0 N).mpr n;rw [cast_zero.real] at u
+  have step : sgrid.cube N r (fun x => a*E x) (fun _ => 0)≤sgrid.cube N r (fun x => J x*E x) (fun _ => 0)
+    apply sgrid.cube.le;intro x hx hz
+    apply mul_le_mul_of_nonneg_right.real _ _ _ _ (ne x);apply floor
+    intro i hi;have h : x i<0+N := (hx i hi).2;omega
+  rw [sgrid.cube.scale] at step
+  have v := mul_le_mul_of_nonneg_left.real _ _ _ step (pow_nonneg.real 2 r (by linarith))
+  unfold sgrid.average;rw [←mul_div_assoc.real]
+  apply (le_div_iff.real _ _ _ (pow_pos.real (N:ℝ) r u)).mpr
+  linarith [mul_le_mul_of_nonneg_left.real _ _ a trace na]
+
++ sgrid.weighted.operator (N r : ℕ) (n : 0<N) (a : ℝ) (na : 0≤a) (J : (ℕ → ℕ) → ℝ)
+    (floor : ∀ x : ℕ → ℕ, (∀ i<r, x i≤N) → a≤J x)
+    (k m s : ℕ) (w b : ℕ → ℝ) (nw : ∀ i<k, 0≤w i) (nb : ∀ i<s, 0≤b i)
+    (W : (ℕ → ℕ) → ℕ → ℕ → ℕ → ℂ) :
+    a*amp.grid_cost k m s w b (W (fun _ => 0))≤
+      (2:ℝ)^r*sgrid.average N r (fun x => J x*sgrid.cost k m s w b N r W x)
+  exact sgrid.weighted N r n a na J floor (sgrid.cost k m s w b N r W) (sgrid.cost.nn k m s w b nw N r W) _ (sgrid.cost.trace k m s w b nw nb N r W (fun _ => 0))
+
++ sgrid.weighted.scalar (N r : ℕ) (n : 0<N) (a : ℝ) (na : 0≤a) (J : (ℕ → ℕ) → ℝ)
+    (floor : ∀ x : ℕ → ℕ, (∀ i<r, x i≤N) → a≤J x)
+    (F : (ℕ → ℕ) → ℂ) :
+    a*complex.norm_sq (F (fun _ => 0))≤(2:ℝ)^r*sgrid.average N r (fun x => J x*sgrid.jet N r F x)
+  exact sgrid.weighted N r n a na J floor (sgrid.jet N r F) (sgrid.jet.nn N r F) _ (sgrid.trace N r F (fun _ => 0))

@@ -1,0 +1,49 @@
+-- In an orbit cut, the bounded primal columns control the early string entries.
+import frames.bessel_capped_orbit
+import frames.graded_overlap_gram
+import cm.graded_string_product
+import cm.compact_matrix_approximation
+import cm.matrix_double_coset_quotient
+
++ cmat.column_ball.left_entry (n : ℕ) (A B : Mat n n) (i j : ℕ) (hi : i<n)
+    (R : ℝ) (a : cmat.radius n A≤R) (b : cmat.column_ball n B j R) :
+    complex.abs (cmat.mul n A B i j)≤R^2
+  have r := cmat.radius.nn n A
+  have col : cmat.column_ball n (cmat.adj A) i R
+    unfold cmat.column_ball cmat.col
+    rw [cdot.self_re]
+    simp only [cmat.col,cmat.adj,complex.norm_sq_conj]
+    have h := single_le_sum.real (fun k => ∑ s<n, complex.norm_sq (A k s)) n i (by intro k hk;apply sum_nonneg.real;intro l hl;exact complex.norm_sq_nonneg _) hi
+    have p := cmat.radius.square n A;unfold cmat.frob_norm_sq at p
+    apply le_trans.real _ _ _ h
+    rw [←p,pow_two.real];exact mul_le_mul.real _ _ _ _ a a r (by linarith)
+  have t := cmat.column_ball.entry n (cmat.adj A) B i j R col b
+  have e : cmat.adj (cmat.adj A)=A := by funext x;funext y;exact cmat.adj_adj A x y
+  rw [e] at t;exact t
+
++ bframe.orbit.recover (n : ℕ) (W Z A : Mat n n) (w : cmat.det n W≠complex.zero)
+    (z : cmat.det n Z≠complex.zero) :
+    cmat.eq_on n (cmat.mul n (cmat.mul n (cmat.inv n W) (bframe.orbit n W Z A)) (cmat.mul n W (cmat.inv n Z))) A
+  have e := bframe.orbit.relation n W Z A w
+  have rel : cmat.eq_on n (cmat.mul n (bframe.orbit n W Z A) (cmat.mul n W (cmat.inv n Z))) (cmat.mul n W A)
+    intro i hi j hj
+    rw [←cmat.mul_assoc,cmat.mul_congr_left n _ _ (cmat.inv n Z) i j (e i hi)]
+    exact cmat.cancel_right_entries n (cmat.mul n W A) Z (cmat.inv n Z) (by intro u hu v hv;exact cmat.mul_inv_eq_id n Z z u hu v hv) i j hj
+  intro i hi j hj
+  rw [cmat.mul_assoc,cmat.mul_congr_right n (cmat.inv n W) _ (cmat.mul n W A) i j (by intro k hk;exact rel k hk j hj)]
+  exact cmat.solve_left_entry n (cmat.inv n W) W A (by intro u hu v hv;exact cmat.inv_mul_eq_id n W w u hu v hv) i j hi
+
++ bframe.orbit.string_cap (n b k : ℕ) (room : b+k<n)
+    (W Z A : Mat n n) (w : cmat.det n W≠complex.zero) (z : cmat.det n Z≠complex.zero)
+    (C R : ℝ) (r : 0≤R) (cut : cmat.radius n (bframe.orbit n W Z A)≤C)
+    (box : cuwa.boxed_columns n b (k+1) R (cmat.mul n W (cmat.inv n Z))) (T : ℝ)
+    (le : R≤T) (prod : cmat.radius n (cmat.inv n W)*C≤T) :
+    cuwa.string_cap n b k A (T^2)
+  have e := bframe.orbit.recover n W Z A w z
+  have bound := le_trans.real _ _ _ (cmat.radius.mul n (cmat.inv n W) (bframe.orbit n W Z A)) (mul_le_mul_of_nonneg_left.real _ _ _ cut (cmat.radius.nn n (cmat.inv n W)))
+  intro j hj i hi
+  rw [←e (b+i) (by omega) (b+j) (by omega)]
+  apply cmat.column_ball.left_entry n _ _ (b+i) (b+j) (by omega) T (le_trans.real _ _ _ bound prod)
+  have a := box j hj
+  unfold cmat.column_ball at a ⊢
+  exact le_trans.real _ _ _ a (by rw [pow_two.real,pow_two.real];exact mul_le_mul.real _ _ _ _ le le r (by linarith))

@@ -1,4 +1,4 @@
-import modular.taylor_vector_scalars
+import rh.taylor_vector_scalars
 
 #axioms xz.cancel
 #axioms xz.sub

@@ -1,4 +1,4 @@
-import modular.weyl_gauge_pairing
+import cm.weyl_gauge_pairing
 #axioms cmat.pairing_dual
 #axioms schur.weyl_adjoint
 #axioms schur.gram_form_dual

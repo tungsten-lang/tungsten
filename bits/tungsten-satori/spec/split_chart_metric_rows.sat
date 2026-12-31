@@ -1,4 +1,4 @@
-import modular.split_chart_metric_rows
+import frames.split_chart_metric_rows
 
 #axioms cuwa.chart_id.conj
 #axioms cuwa.pull_one

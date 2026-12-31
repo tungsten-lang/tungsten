@@ -1,4 +1,4 @@
-import modular.weighted_string_trace
+import cm.weighted_string_trace
 
 #axioms bframe.band.early
 #axioms bframe.imag.sum

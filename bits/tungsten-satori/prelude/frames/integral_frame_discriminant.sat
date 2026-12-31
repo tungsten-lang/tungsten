@@ -1,0 +1,27 @@
+-- Both terms are integral even if the smaller minor vanishes.
+import frames.normalized_frame_discriminant
+import cm.cm_divided_character
+import frames.graded_integral_skew_extension
+
++ cuwa.frame_disc.integral (E : ℂ → Prop) (F : frame_ring.base E)
+    (k N : ℕ) (A : ℕ → ℕ → ℂ) (h : ∀ i<k+1, ∀ j<k+1, cnf_int E (A i j)) :
+    cnf_int E (complex.of_real (cuwa.frame_disc k (N:ℝ) A))
+  have sub := cnf_int.subring E F.field
+  have mul := sub.2.2.2.2
+  have lo := csubring.det_bounded _ sub k A (by intro i hi j hj; exact h i (by omega) j (by omega))
+  have hi := csubring.det_bounded _ sub (k+1) A h
+  have n := cnf_int.of_nat E F.field N
+  have norm : ∀ z, cnf_int E z → cnf_int E (complex.of_real (complex.norm_sq z))
+    intro z hz; rw [←complex.mul_conj]; exact mul _ _ hz (cnf_int.closed_conj E F _ hz)
+  unfold cuwa.frame_disc
+  rw [complex.of_real_sub,pow_two.real,complex.of_real_mul,complex.of_real_mul]
+  exact csubring.sub_mem _ sub _ _ (norm _ hi) (mul _ _ (mul _ _ n n) (norm _ lo))
+
++ cuwa.frame_disc.ge_one (E : ℂ → Prop) (F : frame_ring.base E)
+    (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
+    (lat : ccm_lattice E r J φ g b)
+    (k N : ℕ) (A : ℕ → ℕ → ℂ) (h : ∀ i<k+1, ∀ j<k+1, cnf_int E (A i j))
+    (nz : cuwa.frame_disc k (N:ℝ) A≠0) :
+    1≤ccm_norm r J φ (complex.of_real (cuwa.frame_disc k (N:ℝ) A))
+  apply ccm_norm.ge_one E r J φ g b lat _ (cuwa.frame_disc.integral E F k N A h)
+  intro e; apply nz; rw [←complex.of_real_re (cuwa.frame_disc k (N:ℝ) A),e]; trivial

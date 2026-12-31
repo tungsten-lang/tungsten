@@ -1,0 +1,31 @@
+-- Recover the sum with its explicit target-class tag at each time.
+-- No invariance of the sampling rule is needed.
+import frames.restricted_period_mean
+import frames.fixed_positive_mean
+
++ amp.paired_row.fixed (n m x y : ℕ) (hy : y<n*m) (O : ℕ → ℕ → ℕ → α → Prop)
+    (H : α → Prop) (B : Prop) (s : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ)
+    (ab : ∀ u, ∃ b, cfam_abs (fun a => O (x/m) s (y/m) a ∧ C (y/m) (pull a u)) (fun a => W (pull a u) (y%m)) b) :
+    amp.paired_row m x (amp.part O H B) pull C W k Y q ν s y=
+      ltest.mean (fun t => amp.fixed_part n m x O H B pull W C k Y q ν s t y)
+  have p : amp.terms n O H B (x/m) s=amp.all_terms n (amp.part O H B) (x/m) s
+    funext z; unfold amp.terms amp.all_terms amp.part; trivial
+  unfold amp.paired_row amp.pair amp.fixed_part cfam_sum.normalized
+  rw [p]
+  congr 1; funext t; congr 1
+  have sum : ∀ i<k t, cfam_sum (fun a => amp.part O H B (x/m) s (y/m) a ∧ C (y/m) (pull a (Y t i)))
+      (fun a => W (pull a (Y t i)) (y%m)) (amp.period (amp.part O H B (x/m) s (y/m)) pull (C (y/m)) (fun z => W z (y%m)) (Y t i))
+    intro i hi
+    obtain ⟨b,h⟩ := ab (Y t i)
+    have sub := amp.part.bound O H B (x/m) s (y/m) pull (C (y/m)) (fun z => W z (y%m)) (Y t i) b h
+    exact (amp.period.bound _ pull _ (fun z => W z (y%m)) (Y t i) b sub).1
+  have a := amp.fixed.unfold n m x y hy (amp.part O H B) s pull W C (k t) (Y t) (q t) (fun i => amp.period (amp.part O H B (x/m) s (y/m)) pull (C (y/m)) (fun z => W z (y%m)) (Y t i)) sum
+  have u := cfam_sum.slice_total _ _ _ a (amp.all_terms n (amp.part O H B) (x/m) s) (by intro z h; exact h)
+  exact cfam_sum.unique _ _ _ _ a u
+
++ amp.part.complement (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop) (i s j : ℕ) :
+    amp.part O H False i s j=(fun a => O i s j a ∧ ¬H a)
+  funext a; unfold amp.part; constructor
+  · intro p; exact ⟨p.1,by intro h; exact p.2.mp h⟩
+  intro p; exact ⟨p.1,⟨by intro h; exact p.2 h,by intro h; exfalso; exact h⟩⟩

@@ -1,4 +1,4 @@
-import modular.gaussian_orbit_columns
+import rh.gaussian_orbit_columns
 
 #axioms go.other
 #axioms go.later

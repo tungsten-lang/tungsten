@@ -1,4 +1,4 @@
-import modular.graded_marked_determinant
+import frames.graded_marked_determinant
 
 #axioms cmat.det_rank_two_entry
 #axioms cuwa.marked_cols.diagonal

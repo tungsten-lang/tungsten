@@ -1,0 +1,219 @@
+-- Satori adaptation via abc-lean, 6b1a33c1a32933e35fb9584b09ac00f74f4eea16. See NOTICE and LICENSE.
+import rh.taylor_contact_converges
+
++ ad.prepare (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (Y : RatioSite ρ α σ) (p : ℕ)
+    (o : iz.model (D Y.idx).geom (D Y.idx).family (D Y.idx).rank)
+    (geo : hz.geometry (D Y.idx).geom (D Y.idx).family p)
+    (form : nz.shape (tz.chart D Y) P.U (D Y.idx).rank)
+    (levels : ac.nz_levels (D Y.idx).geom (tz.chart D Y))
+    (model : jz.space (D Y.idx).geom (D Y.idx).family p (D Y.idx).Z P) :
+    ad.origin (D Y.idx) P (tz.chart D Y) p
+  set C := tz.chart D Y with eq
+  have c0 : (((D Y.idx).geom).A).J=C.J := by rw [eq];rfl
+  obtain ⟨l,j⟩ := ac.nz_linear _ _ _ o C c0 levels
+  obtain ⟨f0,w⟩ := nz.geometry _ _ _ o C P.U j form
+  have b : bz.base C P.U := by rw [eq] at f0;rw [eq];exact iz.base (D Y.idx).geom (D Y.idx).family (D Y.idx).rank Y.model P.U f0
+  exact ⟨o,geo,b,l,j,model⟩
+
++ ad.dot (A : CommRing σ) (s a b x y : σ) :
+    rz.dot A a (A.add b (A.mul s a)) x y=rz.dot A a b (A.add x (A.mul s y)) y
+  unfold rz.dot
+  rw [A.left_distrib,CommRing.right_distrib A,A.mul_comm s y,A.mul_assoc y,A.add_assoc,A.add_comm (A.mul y b)]
+
++ ad.pull (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ)
+    (F : α → ℝ → σ → σ → Prop) (L : σ → α → α)
+    (z : α) (law : rz.dual C A U V F z) (orbit : tz.orbit C A U V F L z)
+    (shear : ∀ s z t x y, F (L s z) t x y ↔ F z t (A.add x (A.mul s y)) y)
+    : tz.pull C A U V L z
+  intro s t a b
+  have f := orbit s;have g := law;unfold rz.dual at f g;rw [f,g];constructor
+  · intro h l lt x y f
+    have g := h l lt (A.add x (A.neg (A.mul s y))) y
+    rw [shear,ad.dot,rz.undo] at g;exact g f
+  intro h l lt x y f
+  rw [ad.dot];exact h l lt _ _ ((shear s z l x y).mp f)
+
++ ad.base (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ)
+    (F : α → ℝ → σ → σ → Prop) (z : α)
+    (p u n k : ℕ) (a d : ℝ) (l r : σ) (part : sz.partition A l r)
+    (hp : 2≤p) (ha : 0<a) (hd : 0<d) (tr : tz.truncated A p k)
+    (pair : tz.strip A p u n a d (sz.mask A p a l r) F z) (law : rz.dual C A U V F z) :
+    tz.base C A U V z d (sz.step A p u (n+1) l r) (sz.step A p u n l r)
+  have ident : ∀ t x y, F z t x y ↔ F z t (A.add x (A.mul A.zero y)) y
+    intro t x y;rw [A.mul_comm A.zero,CommRing.mul_zero A,A.add_comm,A.zero_add];exact Iff.rfl
+  have f := (sz.actual C A U V p u n (k+1) a d l r part hp ha hd tr.1 F z z pair A.zero ident).mp law
+  intro t x y
+  rw [f];unfold sz.binary;rw [A.mul_comm A.zero,CommRing.mul_zero A,CommRing.mul_zero A]
+  constructor
+  · intro h;obtain a | b | c := h
+    · left;exact a
+    · right;left;exact ⟨b.1,b.2.1,by have e := b.2.2;rw [e]⟩
+    right;right;exact c
+  intro h;obtain a | b | c := h
+  · left;exact a
+  · right;left;exact ⟨b.1,b.2.1,by have e := b.2.2;rw [e]⟩
+  right;right;exact c
+
+-> ad.move (C : SectionChart α σ) (G : α → α) (g : σ → σ) : Prop :=
+  (∀ v, ∃ u, g u=v) ∧ (∀ u v, g (C.J.add u v)=C.J.add (g u) (g v)) ∧
+    ∀ z t v, C.H (G z) t (g v) ↔ C.H z t v
+
++ ad.move_zero (C : SectionChart α σ) (G : α → α) (g : σ → σ)
+    (j : zx.module C.J) (h : ad.move C G g) : g C.J.zero=C.J.zero
+  obtain ⟨w,e⟩ := h.1 C.J.zero
+  have f := h.2.1 C.J.zero w
+  rw [j.1,e,j.2.1,j.1] at f;exact f.symm
+
++ ad.preserve (C : SectionChart α σ) (K : ResidueCone α)
+    (b : bz.base C K) (j : zx.module C.J) (G : α → α) (g : σ → σ)
+    (h : ad.move C G g) (z : α) (ok : C.U z) : C.U (G z)
+  obtain ⟨r,u⟩ := (b.2.2.1 z).mp ok
+  apply (b.2.2.1 (G z)).mpr;refine ⟨r,?_⟩;intro t v
+  obtain ⟨w,e⟩ := h.1 v
+  rw [←e];constructor
+  · intro l;exact (h.2.2 z t w).mpr ((u t w).1 l)
+  intro l a;rw [(u t w).2 l ((h.2.2 z t w).mp a),ad.move_zero C G g j h]
+
++ ad.weights (C : SectionChart α σ) (T : OrbitTriple α) (G : α → α) (i j : ℕ)
+    (w : bz.weights C.U 3 (yx.four T.down T.y T.up T.up)) (h : ∀ z, C.U z → C.U (G z)) :
+    bz.weights C.U 3 (yx.four (vz.shift T G i j).down (vz.shift T G i j).y
+      (vz.shift T G i j).up (vz.shift T G i j).up)
+  intro k hk
+  by_cases a : k=0
+  · rw [a];exact h _ (w 0 (by omega))
+  by_cases b : k=1
+  · rw [b];exact h _ (w 1 (by omega))
+  have c : k=2 := by omega
+  rw [c];exact h _ (w 2 (by omega))
+
++ ad.axes (C : SectionChart α σ) (U V : σ → σ) (G : α → α) (g : σ → σ)
+    (m : ad.move C G g) (T : OrbitTriple α) (h : ℝ) (a : sz.split C U V T h) (i j : ℕ) :
+    sz.split C (fun x => g (U x)) (fun y => g (V y)) (vz.shift T G i j) h
+  refine ⟨?_,?_,?_⟩
+  · intro v;obtain ⟨u,e⟩ := m.1 v;obtain ⟨x,y,k⟩ := a.1 u
+    refine ⟨x,y,?_⟩;rw [←e,k,m.2.1]
+  · intro x;exact ⟨(m.2.2 T.down 0 (U x)).mpr (a.2.1 x).1,(m.2.2 T.up 0 (U x)).mpr (a.2.1 x).2⟩
+  intro y;exact ⟨(m.2.2 T.down (-h) (V y)).mpr (a.2.2 y).1,(m.2.2 T.up h (V y)).mpr (a.2.2 y).2⟩
+
++ ad.shift_base (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ) (G : α → α) (g : σ → σ)
+    (m : ad.move C G g) (z : α) (d : ℝ) (b c : σ) (base : tz.base C A U V z d b c) :
+    tz.base C A (fun x => g (U x)) (fun y => g (V y)) (G z) d b c
+  intro t x y;rw [←m.2.1,m.2.2];exact base t x y
+
++ ad.rotate (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ) (G : α → α) (g : σ → σ)
+    (m : ad.move C G g) (L : σ → α → α) (z : α)
+    (p : tz.pull C A U V L z) (comm : ∀ s, L s (G z)=G (L s z)) :
+    tz.pull C A (fun x => g (U x)) (fun y => g (V y)) L (G z)
+  intro s t x y
+  rw [comm,←m.2.1,←m.2.1,m.2.2,m.2.2];exact p s t x y
+
+-> ad.frob (M : JetGeometry σ η) (p : ℕ) : ℕ → ℕ :=
+  choice (fun f => hz.finite f ∧ ∀ j, hz.iter (M.A.N j) p=M.A.N (f j))
+
+-> ad.install (D : ρ → FlagSite σ τ η δ) (Y : RatioSite ρ α σ) (P : UnitPencil α δ) (p : ℕ) : UnitPencil α δ :=
+  ad.pencil (D Y.idx) (tz.chart D Y) p (ac.slot (ad.frob (D Y.idx).geom p) Y.power Y.grid) P
+
+-> ad.horizontal (A : CommRing σ) (U : σ → σ) (R : TaylorRow σ) (b e : σ) : Prop :=
+  ∀ x, (∃ v, A.mul v (A.mul b e)=A.mul b x) → ab.row A R (A.mul b e) (U x)=A.mul b x
+
++ ad.seed (D : ρ → FlagSite σ τ η δ) (Y : RatioSite ρ α σ) (P : UnitPencil α δ)
+    (A : CommRing σ) (T : OrbitTriple α) (z : α) (d : ℝ) (p u n : ℕ) (l r : σ)
+    (L : σ → α → α) (a : ℕ → σ) (b e : σ) (R : TaylorRow σ) (B : AffineLine σ)
+    (src : ac.ab_source D P A T z d p u n l r L Y)
+    (split : ab.split A R (A.mul b e)) (line : ((D Y.idx).geom).A=ab.linear A R B a)
+    (left : ad.horizontal A Y.left R b e) :
+    ac.seed D (ad.install D Y P p) A T z d p u n l r L a b e
+  have frame := ad.prepare D P Y p src.1 src.2.1 src.2.2.1 src.2.2.2.1 src.2.2.2.2.1.2.2
+  have step : hz.finite (ad.frob (D Y.idx).geom p) ∧ ∀ j,
+      hz.iter ((((D Y.idx).geom).A).N j) p=(((D Y.idx).geom).A).N (ad.frob (D Y.idx).geom p j)
+    unfold ad.frob
+    exact choice.spec (fun f => hz.finite f ∧ ∀ j, hz.iter ((((D Y.idx).geom).A).N j) p=(((D Y.idx).geom).A).N (f j)) src.2.1.1.2.2
+  rw [line] at step
+  refine ⟨Y,R,B,ad.frob (D Y.idx).geom p,src,split,line,left,step.1,step.2,?_⟩
+  exact ad.observations _ P _ p frame _
+
+-> ad.change_basis (Y : RatioSite ρ α σ) (g : σ → σ) : RatioSite ρ α σ :=
+  RatioSite.mk Y.idx Y.model (fun x => g (Y.left x)) (fun y => g (Y.right y)) Y.power Y.grid
+
++ ad.shift (D : ρ → FlagSite σ τ η δ) (Y : RatioSite ρ α σ) (P : UnitPencil α δ)
+    (A : CommRing σ) (T : OrbitTriple α) (z : α) (d : ℝ) (p u n : ℕ) (l r : σ)
+    (L : σ → α → α) (src : ac.ab_source D P A T z d p u n l r L Y)
+    (i j : ℕ) (s : σ) (g : σ → σ) (m : ad.move (tz.chart D Y) (L s) g)
+    (comm : ∀ t, L t (L s z)=L s (L t z)) :
+    ac.ab_source D P A (vz.shift T (L s) i j) (L s z) d p u n l r L (ad.change_basis Y g)
+  obtain ⟨o,geo,form,levels,model,scale,base,pull,axes,weights⟩ := src
+  have b := ad.prepare D P Y p o geo form levels model.2.2
+  have jm : zx.module (tz.chart D Y).J := o.1.1.1.1.1
+  exact ⟨o,geo,form,levels,model,scale,ad.shift_base _ A _ _ _ _ m z _ _ _ base,
+    ad.rotate _ A _ _ _ _ m _ _ pull comm,ad.axes _ _ _ _ _ m T _ axes i j,
+    ad.weights _ T _ i j weights (ad.preserve _ _ b.2.2.1 jm _ _ m)⟩
+
+-> ad.atlas (D : ρ → FlagSite σ τ η δ) (Y : RatioSite ρ α σ) (P : UnitPencil α δ)
+    (A : CommRing σ) (T : OrbitTriple α) (v : α) (d : ℝ) (p u n q : ℕ) (l r : σ)
+    (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (x : ℕ → α) (b e : σ) : Prop :=
+  iz.model (D Y.idx).geom (D Y.idx).family (D Y.idx).rank ∧
+  hz.geometry (D Y.idx).geom (D Y.idx).family p ∧
+  nz.shape (tz.chart D Y) P.U (D Y.idx).rank ∧ ac.nz_levels (D Y.idx).geom (tz.chart D Y) ∧
+  (mz.levels (D Y.idx).geom (tz.chart D Y) ∧ kz.complete P.U ∧
+    jz.space (D Y.idx).geom (D Y.idx).family p (D Y.idx).Z P) ∧
+  d≤((p^Y.power:ℕ):ℝ)/jz.scale p Y.grid ∧
+  tz.orbit (tz.chart D Y) A Y.left Y.right F L (P.U.scale d v) ∧
+  sz.split (tz.chart D Y) Y.left Y.right T (((p^Y.power:ℕ):ℝ)/jz.scale p Y.grid) ∧
+  bz.weights (tz.chart D Y).U 3 (yx.four T.down T.y T.up T.up) ∧
+  ∃ w R B, ab.split A R (A.mul b e) ∧ ((D Y.idx).geom).A=ab.linear A R B w ∧
+    ad.horizontal A Y.left R b e ∧
+    ∀ i<q^2, ∃ j s, yx.distinct (vz.shift T (L s) (P.node i) j) ∧ x i=L s v ∧
+      A.mul s (A.mul b e)=A.mul (ac.diff A (ac.label A (A.mul b e) w T.lo T.mid T.hi) (P.node i) T.lo) (A.mul b e) ∧
+      A.mul (ac.diff A (ac.label A (A.mul b e) w T.lo T.mid T.hi) j (P.node i)) (A.mul b e)=A.mul b e ∧
+      ∃ g, ad.move (tz.chart D Y) (L s) g ∧ ∀ y, ab.row A R (A.mul b e) (g y)=ab.row A R (A.mul b e) y
+
++ ad.translate (D : ρ → FlagSite σ τ η δ) (Y : RatioSite ρ α σ) (P : UnitPencil α δ)
+    (A : CommRing σ) (T : OrbitTriple α) (v : α) (d : ℝ) (p u n q : ℕ) (l r : σ)
+    (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (x : ℕ → α) (b e : σ)
+    (a : ℝ) (k : ℕ) (H G : α → α) (ha : 0<a) (hd : 0<d) (tr : tz.truncated A p k)
+    (part : sz.partition A l r) (act : tz.action P.U A p (sz.mask A p a l r) F L)
+    (prof : pz.profile P.U T v p u n a P.N d F (pz.system A p (sz.mask A p a l r)) H G)
+    (data : ad.atlas D Y P A T v d p u n q l r F L x b e) :
+    ac.atlas D (ad.install D Y P p) A T v d p u n q l r L x b e
+  obtain ⟨o,geo,shape,levels,model,scale,orbit,axes,weights,w,R,B,split,line,read,steps⟩ := data
+  have coord : oz.coordinates F A.add H G := prof.1
+  have strip : tz.strip A p u n a d (sz.mask A p a l r) F (P.U.scale d v)
+    obtain ⟨_,_,_,_,_,_,_,pair,_⟩ := prof;exact pair
+  have h : ∀ s z t x y, F (L s z) t x y ↔ F z t (A.add x (A.mul s y)) y
+    intro s z t x y;exact (act s).1 z t x y
+  have zero : L A.zero (P.U.scale d v)=P.U.scale d v
+    apply coord.2.1;intro t c y
+    rw [h,A.mul_comm A.zero,CommRing.mul_zero A,A.add_comm c,A.zero_add];exact Iff.rfl
+  have law := orbit A.zero;rw [zero] at law
+  have base := ad.base _ A _ _ F _ p u n k a d l r part geo.1.1.1 ha hd tr strip law
+  have pull := ad.pull _ A _ _ F L _ law orbit h
+  have src : ac.ab_source D P A T (P.U.scale d v) d p u n l r L Y :=
+    ⟨o,geo,shape,levels,model,scale,base,pull,axes,weights⟩
+  refine ⟨w,ad.seed D Y P A T _ d p u n l r L w b e R B src split line read,?_⟩
+  intro i hi
+  obtain ⟨j,s,dist,id,sub,one,g,m,row⟩ := steps i hi
+  have target := ad.shift D Y P A T _ d p u n l r L src (P.node i) j s g m
+    (by intro t;exact tz.commute P.U A p (sz.mask A p a l r) F L H G act coord t s _)
+  have rd : ad.horizontal A (ad.change_basis Y g).left R b e
+    intro y a
+    show ab.row A R (A.mul b e) (g (Y.left y))=A.mul b y
+    rw [row];exact read y a
+  exact ⟨j,s,dist,id,sub,one,ad.seed D (ad.change_basis Y g) P A _ _ d p u n l r L w b e R B target split line rd⟩
+
+-> ad.stage (D : ρ → FlagSite σ τ η δ) (Y : RatioSite ρ α σ) (A : TaylorStage α β γ δ ε)
+    (p : ℕ) : TaylorStage α β γ δ ε :=
+  TaylorStage.mk (ad.install D Y A.P p) A.Q A.G A.S A.F A.v A.w A.d
+
+-> ad.frames (D : ρ → FlagSite σ τ η δ) (Y : RatioSite ρ α σ) (P : UnitPencil α δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α) : Prop :=
+  nz.initial A.P (q^2) ∧ tx.problem A.Q (q^2) ∧ vx.regular (vx.probe A) ∧
+  tx.action A.S A.P A.Q (q^2) A.F ∧ 0<A.d ∧
+  (wx.interlace (wx.row p u a (j+1)) (wx.row p u a j) →
+    ∃ T, yx.distinct T ∧ (A.P.U.len (A.P.U.join T.down T.up))^2≤0 ∧
+      hn.gradient A.P.B A.P.X (yx.sum A.P T) A.w ∧
+      A.P.X.contact T.lo (A.P.U.scale A.P.N (A.P.U.scale a A.v)) A.w≤
+        A.P.U.inner (A.P.fibre A.w) (A.P.U.scale A.P.N (A.P.U.scale a A.v)) ∧
+      ∃ F : α → ℝ → σ → σ → Prop, ∃ B : CommRing σ, ∃ l r H R L k,
+      pz.profile A.P.U T A.v p u j a A.P.N A.d F (pz.system B p (sz.mask B p a l r)) H R ∧
+      sz.partition B l r ∧ tz.truncated B p k ∧ tz.action A.P.U B p (sz.mask B p a l r) F L ∧
+      ad.atlas D Y P B T A.v A.d p u j q l r F L x (sz.generator B p u j (sz.piece u j l r))
+        (tz.dual B p u j k (sz.piece u j l r)))

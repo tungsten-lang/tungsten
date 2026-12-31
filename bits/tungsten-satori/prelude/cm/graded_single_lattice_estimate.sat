@@ -1,0 +1,16 @@
+-- The finite geometric estimate used by the class sum.
+-- It is uniform in the unitary lattice and in the finite
+-- list of distinct field subspaces.
+import cm.graded_merged_heads
+import cm.graded_unscaled_allowance
+
+-> cuwa.single_lattice_estimate (d N b : ℕ) (H : ℝ) : Prop :=
+  ∀ m, 1≤m → m≤b → ∀ Y, cwct.ok d N b Y →
+    cuwa.head_mass d N b (b-m) Y (cuwa.head_allowance (H^10000) b (euler_totient N) m)
+
++ cuwa.single_lattice_estimate.apply (d N b : ℕ) (H B q : ℝ)
+    (size : 1≤b) (big : 1≤B) (nq : 0≤q) (room : (H^10000)^32≤B) (level : q^32≤B^b)
+    (pos : 0≤H) (mass : cuwa.single_lattice_estimate d N b H) (m : ℕ) (hm : 1≤m) (le : m≤b) :
+    ∃ U, (∀ Y, cwct.ok d N b Y → cuwa.head_mass d N b (b-m) Y U) ∧
+      U*q^((m+2)*euler_totient N)≤(l2.tail_scale B b (euler_totient N))^(m+1)
+  exact ⟨cuwa.head_allowance (H^10000) b (euler_totient N) m,mass m hm le,cuwa.head_allowance.cost _ B q b _ m size big (pow_nonneg.real H 10000 pos) nq room level⟩

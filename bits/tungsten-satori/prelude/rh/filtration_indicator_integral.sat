@@ -1,0 +1,49 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Evaluate the rank integral of an indicator on a large box.
+-- Endpoint conventions have no effect on any of the pieces.
+import rh.filtration_clipping_pairing
+
++ mz.box (f : ℝ → ℝ) (R m l b : ℝ) (w : 1≤R)
+    (p : ∀ t, t<0 → f t=m) (q : ∀ t, 0<t → t<1 → f t=l)
+    (s : ∀ t, 1<t → f t=0) (u : darboux.has_integral f (-R) R b) :
+    b=R*m+l
+  have x := darboux.congr_interior _ f _ _ _ (darboux.const (-R) 0 m (by linarith)) (by intro t i j;exact (p t j).symm)
+  have y := darboux.congr_interior _ f _ _ _ (darboux.const 0 1 l (by linarith)) (by intro t i j;exact (q t i j).symm)
+  have z := darboux.congr_interior _ f _ _ _ (darboux.const 1 R 0 w) (by intro t i j;exact (s t i).symm)
+  have v := darboux.adjacent _ _ _ _ _ _ (darboux.adjacent _ _ _ _ _ _ x y) z
+  linarith [darboux.unique _ _ _ _ _ u v]
+
++ mz.rank (P : JetGeometry σ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart P r C K)
+    (A : σ → Prop) (a : P.ok A)
+    (x : α) (t : ℝ) (u : ∀ v, C.H x t v ↔ A v) : az.rank C.H r x t=r A
+  have g := h.2.2.2.2.1;have f := h.2.2.2.1.2.1 x t
+  exact le_antisymm.real (g _ _ f a (fun v => (u v).mp)).1 (g _ _ a f (fun v => (u v).mpr)).1
+
++ mz.volume (P : JetGeometry σ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart P r C K)
+    (A : σ → Prop) (a : P.ok A)
+    (B : σ → Prop) (b : P.ok B) (d : ∀ v, B v)
+    (R l : ℝ) (w : 1≤R) (u : darboux.has_integral (az.rank C.H r (mz.atom C A)) (-R) R l) :
+    l=R*r B+r A
+  have f := mz.indicator P r C K h A a
+  have z := mz.null P r C K h
+  apply mz.box _ _ _ _ _ w _ _ _ u
+  · intro t j;apply mz.rank P r C K h B b;intro v
+    exact ⟨fun y => d v,fun y => (f t v).mpr (by left;linarith)⟩
+  · intro t i j;apply mz.rank P r C K h A a;intro v
+    constructor
+    · intro y;obtain l | m := (f t v).mp y
+      · linarith
+      obtain e | n := m
+      · rw [e];exact mz.zero P r C K h A a
+      exact n.2
+    intro y;exact (f t v).mpr (by right;right;exact ⟨by linarith,y⟩)
+  intro t j;rw [←z.2];apply mz.rank P r C K h _ z.1;intro v
+  constructor
+  · intro y;obtain l | m := (f t v).mp y
+    · linarith
+    obtain e | n := m
+    · exact e
+    linarith [n.1]
+  intro e;rw [e];exact h.2.1.2.2.2.1 _ t

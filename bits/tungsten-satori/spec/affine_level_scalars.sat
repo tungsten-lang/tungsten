@@ -1,4 +1,4 @@
-import modular.affine_level_scalars
+import rh.affine_level_scalars
 
 #axioms nz.invariant
 #axioms nz.coordinate

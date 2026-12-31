@@ -1,4 +1,4 @@
-import modular.dominated_chart_mean
+import frames.dominated_chart_mean
 
 #axioms packing.integral.dominated_transport
 #axioms packing.integral.charts

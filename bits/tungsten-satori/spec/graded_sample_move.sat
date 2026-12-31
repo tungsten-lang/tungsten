@@ -1,4 +1,4 @@
-import modular.graded_sample_move
+import frames.graded_sample_move
 
 #axioms cuwa.sample_move
 #axioms cuwa.sample_box.overlap

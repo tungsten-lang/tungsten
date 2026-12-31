@@ -1,3 +1,3 @@
-import modular.arch_uniform_on_windows
+import frames.arch_uniform_on_windows
 
 #axioms fgl.arch.uniform_on

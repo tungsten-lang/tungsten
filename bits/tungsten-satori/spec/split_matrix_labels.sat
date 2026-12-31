@@ -1,4 +1,4 @@
-import modular.split_matrix_labels
+import cm.split_matrix_labels
 #axioms cmat.residue_close.symm
 #axioms cmat.residue_close.left
 #axioms cmat.residue_close.quotient

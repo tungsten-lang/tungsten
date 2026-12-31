@@ -1,4 +1,4 @@
-import modular.graded_middle_pairing
+import frames.graded_middle_pairing
 
 #axioms cuwa.frame_head.local
 #axioms cuwa.middle_values.local

@@ -1,0 +1,29 @@
+-- Move the rational part onto the subspace. The normalized
+-- inverse then consists of the base inverse and the compact
+-- inverse, followed by the last-row scaling.
+import frames.finite_inverse_product
+import cm.finite_unitary_normalization
+import frames.graded_level_row_image
+import cm.split_divided_lattice
+
++ cuwa.row_image.translate (b : ℕ) (p : ℂ) (u : (ℂ → ℝ) → ℂ)
+    (nz : ∀ w, u w≠complex.zero) (unit : ∀ w, complex.mul (u w) (complex.conj (u (cm_conj_place w)))=complex.one)
+    (X T K : (ℂ → ℝ) → ℕ → ℕ → ℂ) (G B : ℕ → ℕ → ℂ)
+    (path : ∀ w, cfin_place w → cmat.eq_on b (T w) (cmat.mul b (cmat.mul b G (X w)) (K w)))
+    (w : ℂ → ℝ) (fw : cfin_place w) (i j : ℕ) (hi : i<b) :
+    fher.class_coordinates b (fher.rescale_class (cuwa.last_scale b p) (fher.normalize_class u T)) B w i j=
+    fher.class_coordinates b (cuwa.row_image b p (fher.normalize_class u X) (ccpa.ginv K)) (cmat.mul b (cmat.adj G) B) w i j
+  have a := ccpa.ginv.translate b X T K G path w fw
+  have eq : cmat.mul b (ccpa.ginv T w) B i j=
+      cmat.mul b (cmat.mul b (ccpa.ginv K w) (ccpa.ginv X w)) (cmat.mul b (cmat.adj G) B) i j
+    rw [cmat.mul_congr_left b _ _ B i j (a i hi),cmat.mul_assoc,cmat.mul_assoc]
+    apply cmat.mul_congr_right; intro t ht; rw [cmat.mul_assoc]
+  unfold fher.class_coordinates fher.rescale_class cuwa.row_image frame_ring.prod
+  rw [cwun.ginv_ginv,cwun.ginv_ginv,cuwa.row_image.mul,cuwa.row_image.mul]
+  unfold frame_ring.prod
+  rw [fher.normalize_class.inverse u T nz unit,fher.normalize_class.inverse u X nz unit,cmat.scalar_multiple_mul,eq]
+  have sc : cmat.mul b (cmat.mul b (ccpa.ginv K w) (cmat.scalar_multiple (u w) (ccpa.ginv X w))) (cmat.mul b (cmat.adj G) B) i j=
+      complex.mul (u w) (cmat.mul b (cmat.mul b (ccpa.ginv K w) (ccpa.ginv X w)) (cmat.mul b (cmat.adj G) B) i j)
+    rw [←cmat.scalar_multiple_mul]
+    apply cmat.mul_congr_left; intro r hr; rw [cmat.mul_scalar_multiple]; rfl
+  rw [sc]

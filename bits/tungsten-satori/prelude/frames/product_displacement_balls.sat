@@ -1,0 +1,72 @@
+-- A product ball may have an unprojected center, even when its samples are projected.
+import frames.unitary_ball_translation
+
+-> fgl.arch.rball (N n : ℕ) (r : ℝ) (X Y : ℕ → ℕ → ℕ → ℂ) : Prop :=
+    ∀ i<euler_totient N, cmat.rball n r (X i) (Y i)
+
++ fgl.arch.rball.nearby (N n : ℕ) (L : ℕ → ℝ) (t : ℕ) (X Y : ℕ → ℕ → ℕ → ℂ) :
+    fgl.arch.rball N n (1/L t) X Y ↔ fgl.arch.nearby N n (fgl.arch.patch n L) t X Y
+  constructor
+  · intro h;exact ⟨(by intro i hi;exact (h i hi).1),(by intro i hi;exact (h i hi).2)⟩
+  intro h i hi;exact ⟨h.1 i hi,h.2 i hi⟩
+
++ fgl.arch.rball.symm (N n : ℕ) (r : ℝ) (X Y : ℕ → ℕ → ℕ → ℂ)
+    (near : fgl.arch.rball N n r X Y) : fgl.arch.rball N n r Y X
+  intro i hi;exact ⟨(near i hi).2,(near i hi).1⟩
+
++ fgl.arch.rball.mono (N n : ℕ) (r s : ℝ) (le : r≤s) (X Y : ℕ → ℕ → ℕ → ℂ)
+    (near : fgl.arch.rball N n r X Y) : fgl.arch.rball N n s X Y
+  intro i hi;exact cmat.rball.mono n r s le _ _ (near i hi)
+
++ fgl.arch.rball.grow (N n : ℕ) (R h : ℝ) (l : ℕ) (size : packing.radii.fit R h l)
+    (s : ℝ) (ns : 0≤s) (small : (sqrt (n:ℝ)+R)*s≤h)
+    (i : ℕ) (hi : i<l+l) (X Y Z : ℕ → ℕ → ℕ → ℂ)
+    (a : fgl.arch.rball N n (packing.radii R h i) X Y) (b : fgl.arch.rball N n s Y Z) :
+    fgl.arch.rball N n (packing.radii R h (i+1)) X Z
+  intro j hj;exact packing.radii.grow n R h l size s ns small i hi _ _ _ (a j hj) (b j hj)
++ fgl.arch.rball.translate (N : ℕ) (n : ℕ) (H : ℕ → ℕ → ℂ)
+    (reg : ∀ X, cmat.is_unitary n H X → cmat.det n X≠complex.zero)
+    (ρ : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ) (pr : fgl.arch.projection N n ρ)
+    (C : (ℕ → ℕ → ℕ → ℂ) → Prop)
+    (dom : ∀ X, C X ↔ (∀ i<euler_totient N, cmat.is_unitary n H (X i)) ∧ ρ X=X)
+    (L : ℕ → ℝ) (X Y : ℕ → ℕ → ℕ → ℂ)
+    (x : ∀ i<euler_totient N, cmat.is_unitary n H (X i))
+    (y : ∀ i<euler_totient N, cmat.is_unitary n H (Y i)) :
+    ∃ T, (∀ z, C z → C (T z)) ∧
+      (∀ t z w, C z → C w → (fgl.arch.nearby N n (fgl.arch.patch n L)) t (T z) (T w) → (fgl.arch.nearby N n (fgl.arch.patch n L)) t z w) ∧
+      ∀ r z, fgl.arch.rball N n r X z → fgl.arch.rball N n r Y (T z)
+  set A := fun i => cmat.mul n (Y i) (cmat.inv n (X i)) with hA
+  have unit : ∀ i<euler_totient N, cmat.is_unitary n H (A i)
+    intro i hi;rw [hA]
+    exact unitary.mul_mem n H _ _ (y i hi) (unitary.inverse_mem n H (X i) (reg _ (x i hi)) (x i hi))
+  have nz : ∀ i<euler_totient N, cmat.det n (A i)≠complex.zero
+    intro i hi;exact reg _ (unit i hi)
+  have iso := fgl.arch.turn.metric_isometry N n ρ pr H C dom A unit nz (fgl.arch.patch n L)
+  refine ⟨fgl.arch.turn n ρ A,iso.forward,iso.reflect,?_⟩
+  intro r z e i hi
+  have hit : cmat.eq_on n (Y i) (cmat.mul n (A i) (X i))
+    rw [hA];exact cmat.rball.center n (X i) (Y i) (reg _ (x i hi))
+  have a := pr.entry (fun j => cmat.mul n (A j) (z j)) i hi
+  exact cmat.rball.map n r (X i) (z i) (A i) (Y i) _ hit a (e i hi)
++ fgl.arch.rball.homogeneous (N : ℕ) (n : ℕ) (H : ℕ → ℕ → ℂ)
+    (reg : ∀ X, cmat.is_unitary n H X → cmat.det n X≠complex.zero)
+    (ρ : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ) (pr : fgl.arch.projection N n ρ)
+    (C : (ℕ → ℕ → ℕ → ℂ) → Prop)
+    (dom : ∀ X, C X ↔ (∀ i<euler_totient N, cmat.is_unitary n H (X i)) ∧ ρ X=X)
+    (A D U : (ℕ → ℕ → ℕ → ℂ) → Prop) (L : ℕ → ℝ) (fine : packing.fine L)
+    (S : ℕ → AmpRule (ℕ → ℕ → ℕ → ℂ))
+    (pack : packing.rescaled C A D (fgl.arch.nearby N n (fgl.arch.patch n L)) S)
+    (R h : ℝ) (l : ℕ) (size : packing.radii.fit R h l)
+    (inside : ∀ y z, (∀ i<euler_totient N, cmat.is_unitary n H (y i)) → U y → C z → fgl.arch.rball N n R y z → D z) :
+    ∃ s : ℕ, ∀ t, s≤t → amp.homogeneous (fun x => ∀ i<euler_totient N, cmat.is_unitary n H (x i)) U (fun i => fgl.arch.rball N n (packing.radii R h i)) l (S t).mass
+  obtain ⟨s,b⟩ := fine.2 (sqrt (n:ℝ)+R) h size.1
+  refine ⟨s,?_⟩;intro t ht i hi x y cx cy uy
+  obtain ⟨T,move,ref,map⟩ := fgl.arch.rball.translate N n H reg ρ pr C dom L x y cx cy
+  have sym : ∀ x y, C x → C y → (fgl.arch.nearby N n (fgl.arch.patch n L)) t x y → (fgl.arch.nearby N n (fgl.arch.patch n L)) t y x
+    intro x y a c e;exact ⟨e.2,e.1⟩
+  apply packing.rescaled.slide C A D (fgl.arch.nearby N n (fgl.arch.patch n L)) S pack t sym (fgl.arch.rball N n (packing.radii R h i) x) (fgl.arch.rball N n (packing.radii R h (i+1)) y) T move (ref t)
+  · intro z cz a;apply inside y _ cy uy (move z cz)
+    exact fgl.arch.rball.mono N n _ _ (packing.radii.le R h l size i hi) y _ (map _ z a)
+  intro z w cz cw a e
+  have close := (fgl.arch.rball.nearby N n L t (T z) w).mpr e
+  exact fgl.arch.rball.grow N n R h l size (1/L t) (le_of_lt.real _ _ (one_div_pos.real _ (fine.1 t))) (b t ht) i hi y (T z) w (map _ z a) close

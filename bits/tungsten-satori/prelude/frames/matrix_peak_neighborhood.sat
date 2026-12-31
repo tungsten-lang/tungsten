@@ -1,0 +1,63 @@
+-- A finite family of half-height tests is satisfied throughout
+-- a common ball in the given domain.
+import frames.uniform_arch_window
+import frames.translated_kernel_continuity
+import frames.schur_matrix_limits
+import analysis.cm_fock_jet_bound
+
++ cdot.half_test (m : ℕ) (v : ℕ → ℂ) (X : ℕ → ℕ → ℂ) (Y : ℕ → ℂ)
+    (h : ∀ j<m, ctends_to (fun t => X t j) (Y j)) (a : ℝ) (p : 0<a)
+    (bound : a≤16*complex.re (cdot m v Y)) :
+    ∃ n, ∀ t, n≤t → a≤32*complex.re (cdot m v (X t))
+  have c : ctends_to (fun t => cdot m v (X t)) (cdot m v Y)
+    unfold cdot
+    apply cfk.tends_csum m (fun j t => complex.mul (complex.conj (v j)) (X t j))
+    intro j hj; exact ctends_to.const_mul _ _ _ (h j hj)
+  obtain ⟨n,r⟩ := c (a/32) (by linarith)
+  refine ⟨n,?_⟩; intro t ht
+  have b := r t ht
+  have k := complex.re_abs_le (complex.sub (cdot m v (X t)) (cdot m v Y))
+  rw [abs_le.real,complex.sub_re] at k; linarith [k.1]
+
++ cmat.tends.shrinking (n : ℕ) (L : ℕ → ℝ) (fine : packing.fine L)
+    (F : ℕ → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℂ) (h : ∀ t, cmat.radius n (dsnear.mat_sub (F t) A)≤1/L t) :
+    cmat.tends n F A
+  intro i hi j hj ε p; obtain ⟨k,u⟩ := fine.2 1 (ε/2) (by linarith)
+  refine ⟨k,?_⟩; intro t ht
+  have a := cmat.radius.ge_entry n (dsnear.mat_sub (F t) A) i hi j hj
+  unfold dsnear.mat_sub at a; linarith [h t,u t ht]
+
++ cmat.neighborhood (n : ℕ) (C P : (ℕ → ℕ → ℂ) → Prop)
+    (test : ∀ F : ℕ → ℕ → ℕ → ℂ, (∀ t, C (F t)) → cmat.tends n F cmat.id → ∃ k, ∀ t, k≤t → P (F t)) :
+    ∃ δ : ℝ, 0<δ ∧ ∀ X, C X → cmat.radius n (dsnear.mat_sub X cmat.id)≤δ → P X
+  by_contra no
+  set L := fun t : ℕ => (t : ℝ)+1 with hL
+  have fine : packing.fine L := by rw [hL]; exact packing.fine.linear
+  set fail := fun t X => C X ∧ cmat.radius n (dsnear.mat_sub X cmat.id)≤1/L t ∧ ¬P X with hf
+  have ex : ∀ t, ∃ X, fail t X
+    intro t; by_contra h; apply no
+    refine ⟨1/L t,one_div_pos.real _ (fine.1 t),?_⟩; intro X cx b; by_contra e
+    apply h; refine ⟨X,?_⟩; rw [hf]; exact ⟨cx,b,e⟩
+  set F := fun t => choice (fail t) with hF
+  have bad : ∀ t, C (F t) ∧ cmat.radius n (dsnear.mat_sub (F t) cmat.id)≤1/L t ∧ ¬P (F t)
+    intro t; have h := choice.spec _ (ex t); rw [hf] at h; rw [hF,hf]; exact h
+  have rad : ∀ t, cmat.radius n (dsnear.mat_sub (F t) cmat.id)≤1/L t := by intro t; exact (bad t).2.1
+  have lim := cmat.tends.shrinking n L fine F cmat.id rad
+  obtain ⟨k,g⟩ := test F (fun t => (bad t).1) lim
+  exact (bad k).2.2 (g k (by omega))
+
++ cmat.neighborhood.all (n k : ℕ) (C P : ℕ → (ℕ → ℕ → ℂ) → Prop)
+    (h : ∀ i<k, ∃ δ : ℝ, 0<δ ∧ ∀ X, C i X → cmat.radius n (dsnear.mat_sub X cmat.id)≤δ → P i X) :
+    ∃ δ : ℝ, 0<δ ∧ δ≤1 ∧ ∀ i<k, ∀ X, C i X → cmat.radius n (dsnear.mat_sub X cmat.id)≤δ → P i X
+  induction k with h j ih h
+  · refine ⟨1,by linarith,by linarith,?_⟩; intro i hi; omega
+  rw [succ_eq_add_one.nat] at h ⊢
+  obtain ⟨a,p,b,u⟩ := ih (by intro i hi; exact h i (by omega))
+  obtain ⟨d,s,v⟩ := h j (by omega)
+  refine ⟨min a d,lt_min.real _ _ _ p s,le_trans.real _ _ _ (min_le_left.real a d) b,?_⟩
+  intro i hi X c r
+  by_cases l : i<j
+  · exact u i l X c (le_trans.real _ _ _ r (min_le_left.real a d))
+  have e : i=j := by omega
+  rw [e] at c ⊢
+  exact v X c (le_trans.real _ _ _ r (min_le_right.real a d))

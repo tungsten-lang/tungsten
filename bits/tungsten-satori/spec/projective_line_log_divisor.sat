@@ -1,4 +1,4 @@
-import modular.projective_line_log_divisor
+import rh.projective_line_log_divisor
 
 #axioms ratplace.height
 #axioms ratplace.count

@@ -1,4 +1,4 @@
-import modular.finite_block_subgroup
+import cm.finite_block_subgroup
 
 #axioms cuwa.string_block.transfer
 #axioms fgl.pattern.mul

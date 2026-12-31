@@ -1,0 +1,24 @@
+-- Normalize by the size of the averaging box, independently of the
+-- larger box used to contain the translated grids.
+import frames.hua_product_grid
+
++ hua.box_count.val (q p b f : ℕ) :
+    (hua.box_count q p b f:ℝ)=((q:ℝ)^2)^(p*b*f)
+  unfold hua.box_count
+  rw [cast_pow.real,cast_pow.real,cast_pow.real,cast_mul.real,pow_mul.real ((q:ℝ)^2) (p*b) f,pow_mul.real ((q:ℝ)^2) p b,pow_two.real]
+
++ hua.box_count.normalize (q p b f : ℕ) (R h X : ℝ) (rp : 0<R) (span : R=(q:ℝ)*h)
+    (sum : (h^2)^(p*b*f)*X≤(64:ℝ)^(p*b*f)) :
+    X≤(hua.box_count q p b f:ℝ)*(64/R^2)^(p*b*f)
+  have a : 0<h
+    by_contra w
+    have v := mul_le_mul_of_nonneg_left.real h 0 (q:ℝ) (by linarith) (cast_nonneg.real q)
+    linarith
+  have s : (q:ℝ)^2*(64/R^2)=64/h^2
+    have t : (q:ℝ)^2*h^2=R^2 := by rw [←mul_pow.real,←span]
+    have u : 0<R^2 := by nlinarith
+    have v : 0<h^2 := by nlinarith
+    rw [←mul_div_assoc.real]; field_simp <;> nlinarith
+  rw [hua.box_count.val,←mul_pow.real,s,div_pow.real]
+  have t := pow_pos.real (h^2) (p*b*f) (by nlinarith)
+  rw [le_div_iff.real _ _ _ t]; nlinarith

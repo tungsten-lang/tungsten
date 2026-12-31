@@ -1,4 +1,4 @@
-import modular.hua_fixed_head_reflection
+import frames.hua_fixed_head_reflection
 
 #axioms cuwa.common_flag.fixed_left
 #axioms hua.frame_shear.left

@@ -1,4 +1,4 @@
-import modular.conjugate_coefficients
+import cm.conjugate_coefficients
 
 #axioms cmat.unitary_map_on.conjugate
 #axioms cmat.kernel_row.change

@@ -1,4 +1,4 @@
-import modular.parabolic_chart_from_spans
+import rh.parabolic_chart_from_spans
 
 #axioms bz.both
 #axioms bz.steps

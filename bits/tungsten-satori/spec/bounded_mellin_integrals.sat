@@ -1,4 +1,4 @@
-import modular.bounded_mellin_integrals
+import rh.bounded_mellin_integrals
 
 #axioms landau.weight
 #axioms landau.finite

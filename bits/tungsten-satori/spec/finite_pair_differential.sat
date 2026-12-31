@@ -1,4 +1,4 @@
-import modular.finite_pair_differential
+import cm.finite_pair_differential
 
 #axioms pair_diff.sum
 #axioms pair_diff.prod

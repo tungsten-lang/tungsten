@@ -1,4 +1,4 @@
-import modular.uniform_ball_rules
+import frames.uniform_ball_rules
 
 #axioms amp.ball_grid.of_modulus
 #axioms amp.ball_grid.rules

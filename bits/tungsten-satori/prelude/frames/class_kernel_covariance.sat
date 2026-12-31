@@ -1,0 +1,29 @@
+-- Source covariance of the class transform and its realization by a source function with the same character.
+import frames.class_single_source
+import frames.class_theta_point_value
+
++ ClassValueFrame.theta_row_scale (F : ClassValueFrame) (v w : ℕ → ℕ → ℂ) (a : ℂ)
+    (same : ∀ b<F.classes, ∀ i<F.fiber, v b i=complex.mul a (w b i)) (r : ℕ) :
+    F.theta_row v r=complex.mul a (F.theta_row w r)
+  unfold ClassValueFrame.theta_row ClassValueFrame.pair def_forms.class_sum
+  rw [←csum.scale_left]; apply csum.congr; intro b bb
+  have cell : csum F.fiber (fun i => complex.mul (v b i) (F.space.basis (F.slot b i) r))=complex.mul a (csum F.fiber (fun i => complex.mul (w b i) (F.space.basis (F.slot b i) r)))
+    rw [←csum.scale_left]; apply csum.congr; intro i ii; rw [same b bb i ii]; ring
+  rw [cell]; ring
+
++ ClassThetaKernel.normalized_covariance (K : ClassThetaKernel α) (scale : ℕ → ℂ) (x y : α) (a : ℂ)
+    (same : ∀ b<K.forms.classes, ∀ i<K.forms.fiber, K.density x b i=complex.mul a (K.density y b i)) :
+    ∀ r, (K.normalize_rows scale).rows r x=complex.mul a ((K.normalize_rows scale).rows r y)
+  intro r; unfold ClassThetaKernel.rows ClassThetaKernel.normalize_rows; simp
+  apply ClassValueFrame.theta_row_scale; intro b bb i ii; rw [same b bb i ii]; ring
+
++ ClassThetaKernel.single_source_character (K : ClassThetaKernel α) (S : MetricFrame) (e : ℕ → α → ℂ) (base : α) (q : ℕ) (hq : q<S.ambient)
+    (nz : e q base≠complex.zero) (x : α) (a : ℂ) (source : e q x=complex.mul a (e q base))
+    (rows : ∀ r<K.forms.space.dim, K.rows r x=complex.mul a (K.rows r base)) :
+    ∀ r<K.forms.space.dim, period.columns S.ambient e (K.single_source_matrix S e base q) r x=K.rows r x
+  have scale : complex.mul (e q x) (complex.inv (e q base))=a := by rw [source,complex.mul_assoc,complex.mul_inv_cancel _ nz,complex.mul_one]
+  intro r rr; rw [ClassThetaKernel.single_source_column K S e base q hq x r,scale,rows r rr]
+
+#axioms ClassValueFrame.theta_row_scale
+#axioms ClassThetaKernel.normalized_covariance
+#axioms ClassThetaKernel.single_source_character

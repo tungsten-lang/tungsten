@@ -1,4 +1,4 @@
-import modular.packing_section_mass
+import frames.packing_section_mass
 
 #axioms packing.rescaled.count
 #axioms packing.rescaled.section

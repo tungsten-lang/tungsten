@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- T is multiplication by the local parameter. Its
+-- image on a weighted step is the evaluation kernel.
+import rh.section_interpolation_spaces
+
+-> dz.slice (H : JetSpaces β) (j k : ℕ) : β := H.B.cap (H.C k) (H.Z j k)
+
+-> dz.at_mark (H : JetSpaces β) : Prop :=
+  (∀ k i j, i≤j → H.B.le (H.Z j k) (H.Z i k)) ∧
+  ∃ T : ℕ → β → β, (∀ k x, H.B.rank (T k x)=H.B.rank x) ∧
+    (∀ j k, T k (H.B.cap (H.C k) (H.O j k))=H.B.cap (H.C (k+1)) (H.O (j+1) (k+1))) ∧
+    ∀ j k, T k (dz.slice H j k)=H.B.cap (dz.slice H (j+1) (k+1)) (H.O 1 (k+1))
+
++ dz.rank_value (H : JetSpaces β) (s : dz.at_mark H) (j k : ℕ) :
+    cz.value (dz.dim H.B H.C H.Z) j k=dz.image H.B (dz.slice H (j+1) (k+1)) (H.O 1 (k+1))
+  obtain ⟨m,T,r,o,z⟩ := s
+  unfold dz.image;rw [←z j k,r]
+  simp [cz.value,dz.dim,dz.slice]
+
++ dz.saturated (H : JetSpaces β) (R : ℕ) (r : ℝ) (a : dz.filtrations H R r) (s : dz.at_mark H) :
+    dz.divide R (dz.dim H.B H.C H.Z) (dz.dim H.B H.C H.O)
+  obtain ⟨m,T,t,o,z⟩ := s
+  obtain ⟨b,i,v,c,u,l,h⟩ := a
+  unfold dz.divide dz.dim
+  refine ⟨fun j => h _,fun j => h _,?_,?_,?_⟩
+  · intro k;rw [(c k).1]
+  · intro j k;rw [←o j k,t]
+  intro j k e
+  have w := m (k+1) (2*R+1) (j+1) (by omega)
+  have g := (u 1 (k+1)).2
+  have p : H.B.le (dz.slice H (j+1) (k+1)) (H.O 1 (k+1))
+    have d := b.2.2.1 _ _ (H.C (k+1)) w
+    have f := b.2.2.1 _ _ (H.C (k+1)) g
+    have y := b.2.1 (H.C (k+1)) (H.O 1 (k+1))
+    exact b.2.2.2.2.2.2.2 _ _ _ d (b.2.2.2.2.2.2.2 _ _ _ f y.2)
+  have q := z j k
+  rw [b.2.2.2.2.2.1 _ _ p] at q
+  unfold dz.slice at q
+  rw [←q,t]

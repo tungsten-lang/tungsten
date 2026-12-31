@@ -1,3 +1,3 @@
-import modular.filtration_rank_gap
+import rh.filtration_rank_gap
 
 #axioms az.gap

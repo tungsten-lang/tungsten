@@ -1,4 +1,4 @@
-import modular.tensor_unitary_change
+import cm.tensor_unitary_change
 
 #axioms cmat.transition.eq
 #axioms cmat.transition.unitary

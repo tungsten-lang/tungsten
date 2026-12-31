@@ -1,4 +1,4 @@
-import modular.finite_frame_local_index
+import frames.finite_frame_local_index
 
 #axioms clmn.npow.prime_le
 #axioms clmn.npow.one_le

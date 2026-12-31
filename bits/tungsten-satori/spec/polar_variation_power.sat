@@ -1,4 +1,4 @@
-import modular.polar_variation_power
+import frames.polar_variation_power
 
 #axioms dsnear.psi.power_cost
 #axioms dsnear.psi.power_variation

@@ -1,4 +1,4 @@
-import modular.finite_lattice_samples
+import frames.finite_lattice_samples
 
 #axioms finlim.lattice_list
 #axioms finlim.cleared.fact

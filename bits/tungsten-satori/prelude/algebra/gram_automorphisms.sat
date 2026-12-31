@@ -2,7 +2,7 @@
 -- of a Gram determinant is a mixed minor of a larger Gram matrix.
 import algebra.hilbert_comparison
 import algebra.field_aut
-import modular.definite_level_forms
+import cm.definite_level_forms
 
 + cmat.map_gram_cols_abs_le (N k : ℕ) (Y : (ℕ → ℕ → ℂ)) (E : ℝ) (hE : 0≤E)
     (bd : ∀ τ : ℂ → ℂ, cfield_aut τ → complex.abs (cmat.det k (cmat.gram_cols N (cmat.map τ Y)))≤E)

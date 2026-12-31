@@ -1,4 +1,4 @@
-import modular.diagonal_intertwiners
+import frames.diagonal_intertwiners
 
 #axioms cmat.diag_real.apply_right
 #axioms cmat.diag_real.transport

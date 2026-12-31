@@ -1,4 +1,4 @@
-import modular.haar_decay_at_infinity
+import frames.haar_decay_at_infinity
 
 #axioms bframe.ambient.vanish
 #axioms uhaar.vanish.translate

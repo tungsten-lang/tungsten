@@ -1,4 +1,4 @@
-import modular.largest_window_rules
+import cm.largest_window_rules
 
 #axioms packing.windows.exists
 #axioms LaplacePair.extent.bounds

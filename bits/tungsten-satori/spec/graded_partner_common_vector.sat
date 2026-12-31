@@ -1,4 +1,4 @@
-import modular.graded_partner_common_vector
+import frames.graded_partner_common_vector
 
 #axioms cuwa.flat.lift_of_cut
 #axioms cuwa.flat.lift_of_eq

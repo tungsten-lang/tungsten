@@ -1,0 +1,30 @@
+-- Absolute convergence on each fiber justifies summing a finite
+-- set of observables before lifting them to the quotient.
+import frames.orbit_test_coordinates
+import cm.cm_stabilizer_period
+import frames.gram_cell_limits
+import frames.class_quadrature_split
+import frames.poincare_fiber_bound
+
++ amp.period.sum (P : α → Prop) (pull : α → β → β) (C : β → Prop) (u : β)
+    (m : ℕ) (F : ℕ → β → ℂ)
+    (h : ∀ i<m, ∃ B, cfam_abs (fun a => P a ∧ C (pull a u)) (fun a => F i (pull a u)) B) :
+    amp.period P pull C (fun y => csum m (fun i => F i y)) u=csum m (fun i => amp.period P pull C (F i) u)
+  unfold amp.period
+  apply cfam_sum.eq_total
+  apply cfam_sum.csum (fun a => P a ∧ C (pull a u)) m (fun i a => F i (pull a u))
+  intro i hi;obtain ⟨B,b⟩ := h i hi
+  exact cfam_abs.has_total _ _ B b
+
++ amp.period.dominated_parts (P : α → Prop) (pull : α → β → β) (C : β → Prop) (u : β)
+    (m : ℕ) (F : ℕ → β → ℂ) (W : β → ℕ → ℂ)
+    (M : ℝ) (p : 0≤M) (bound : ∀ i<m, ∀ v, C v → complex.abs (F i v)≤M*complex.abs (W v i))
+    (h : ∀ i<m, ∃ B, cfam_abs (fun a => P a ∧ C (pull a u)) (fun a => W (pull a u) i) B) :
+    amp.period P pull C (fun y => csum m (fun i => F i y)) u=csum m (fun i => amp.period P pull C (F i) u)
+  apply amp.period.sum P pull C u m F
+  intro i hi;obtain ⟨B,b⟩ := h i hi
+  refine ⟨M*B,?_⟩;intro k x hx
+  have a := mul_le_mul_of_nonneg_left.real _ _ M (b k x hx) p
+  rw [←sum_const_mul.real] at a
+  apply le_trans.real _ _ _ _ a
+  apply sum_le.real;intro j hj;exact bound i hi _ (hx.1 j hj).2

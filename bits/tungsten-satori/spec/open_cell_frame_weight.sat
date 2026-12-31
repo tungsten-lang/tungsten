@@ -1,4 +1,4 @@
-import modular.open_cell_frame_weight
+import frames.open_cell_frame_weight
 
 #axioms bframe.frame_weight.column
 #axioms bframe.frame_weight.upper

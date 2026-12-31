@@ -1,0 +1,59 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- A reflection on the orbit of the diagonal. Given a point of
+-- one fibre and a diagonal lift, subtraction gives a point of
+-- the complementary fibre. The converse gives the sum law.
+import rh.taylor_ratio_fibres
+
++ zz.divide_onto (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r) (p q : ℕ) (field : hz.field M.A p)
+    (f : σ → σ) (surj : ∀ x, ∃ y, f y=x) : ∀ x, ∃ y, zz.divide M.A q f y=x
+  intro x;obtain ⟨y,h⟩ := surj (sz.den M.A q x)
+  refine ⟨y,?_⟩
+  apply zz.inject M E r o p field _ (zz.den M E r o q)
+  rw [zz.clear M E r o,h]
+
++ zz.pair_onto (M : JetGeometry σ η) (b : ez.scalars M) (q i j a c : ℕ)
+    (h : i≠j) (k : a≠c) :
+    ∀ x, ∃ y, rz.diff M.A q i j (rz.diff M.A q a c y)=x
+  intro x
+  obtain ⟨v,hv⟩ := tz.onto M b i j h q x
+  obtain ⟨w,hw⟩ := tz.onto M b a c k q v
+  exact ⟨w,by rw [hw,hv]⟩
+
+-> zz.pair (C : SectionChart α σ) (U V : σ → σ) (m s t : α) (d : ℝ) : Prop :=
+  ∀ x y, C.H s d (C.J.add (U x) (V y)) → ∀ w,
+    C.H t d (C.J.add (U x) (V w)) ↔ C.H m d (C.J.add (U x) (C.J.add (V y) (V w)))
+
++ zz.reflect (M : JetGeometry σ η) (C : SectionChart α σ)
+    (A : CommRing σ) (U V : σ → σ) (L : σ → α → α)
+    (z : α) (d : ℝ) (I J : σ → Prop) (pen : tz.pencil M A U V I J)
+    (lines : yz.lines C A U V L z d I J) (e : σ) (cyc : tz.cyclic A I J e)
+    (l : bz.linear C) (f g : σ → σ) (u : vz.operator M f) (v : vz.operator M g)
+    (fo : ∀ x, ∃ y, f y=x) (go : ∀ x, ∃ y, g y=x)
+    (s t : σ) (left : vz.at A U J e s f) (right : vz.at A U J e t g)
+    (sum : ∀ x, C.J.add (f x) (g x)=x) :
+    zz.pair C U V (L A.one z) (L s z) (L t z) d
+  have read := zz.fibre M C A U V L z d I J pen lines e cyc
+  intro x y first w
+  have h := (read f u fo s left x y).mp first
+  rw [read g v go t right x w]
+  have eq := bz.join C.J l.1 (f (U x)) (V y) (g (U x)) (V w)
+  rw [sum] at eq
+  rw [←eq]
+  constructor
+  · intro k;exact l.2.2.2.1 _ _ _ _ h k
+  intro k;exact l.2.2.1 _ _ _ _ h k
+
++ zz.swap (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ) (L : σ → α → α)
+    (z : α) (d : ℝ) (I J : σ → Prop) (o : iz.model M E r)
+    (l : bz.linear C) (j : M.A.J=C.J) (pen : tz.pencil M A U V I J)
+    (lines : yz.lines C A U V L z d I J) (e : σ) (cyc : tz.cyclic A I J e)
+    (p k : ℕ) (field : hz.field M.A p) (s t : σ)
+    (left : vz.at A U J e s (zz.direct M.A (p^k))) (right : vz.at A U J e t (zz.swapped M.A (p^k))) :
+    zz.pair C U V (L A.one z) (L s z) (L t z) d
+  have op := zz.operator M E r o p (p^k) field
+  have onto := zz.divide_onto M E r o p (p^k) field
+  have f := zz.pair_onto M o.1.2.2.2.1 (p^k)
+  have sum := zz.sum M E r o p k field;rw [j] at sum
+  exact zz.reflect M C A U V L z d I J pen lines e cyc l (zz.direct M.A (p^k)) (zz.swapped M.A (p^k)) (op (sz.num M.A (p^k)) (zz.num M E r o (p^k))) (op (zz.other M.A (p^k)) (zz.opposite M E r o (p^k))) (onto (sz.num M.A (p^k)) (f 1 2 3 0 (by omega) (by omega))) (onto (zz.other M.A (p^k)) (f 2 0 3 1 (by omega) (by omega))) s t left right sum

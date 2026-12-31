@@ -1,4 +1,4 @@
-import modular.graded_block_character
+import cm.graded_block_character
 
 #axioms fprec.adjacent.add
 #axioms fprec.adjacent.rep

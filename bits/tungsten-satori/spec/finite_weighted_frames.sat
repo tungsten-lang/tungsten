@@ -1,4 +1,4 @@
-import modular.finite_weighted_frames
+import cm.finite_weighted_frames
 
 #axioms fher.weighted
 #axioms fher.singleton

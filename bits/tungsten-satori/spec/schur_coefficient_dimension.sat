@@ -1,4 +1,4 @@
-import modular.schur_coefficient_dimension
+import frames.schur_coefficient_dimension
 
 #axioms schur.dim.polynomial
 #axioms schur.dim.single_row

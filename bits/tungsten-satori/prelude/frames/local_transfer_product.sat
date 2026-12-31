@@ -1,0 +1,31 @@
+-- Combine estimates on the reduced determinants before raising
+-- the product to the common Schur exponent.
+import cm.residue_row_count
+import analysis.cm_least_valuation
+
++ cuwa.transfer_ratio (z t m w : ℝ) (p : 0<z) (q : 0≤t)
+    (f : m=z*t) (major : z^2≤w*m) : 1/t*z≤w
+  rw [f] at major
+  have le : z≤w*t
+    by_contra no
+    have u := mul_lt_mul_of_pos_right.real (w*t) z z (by linarith) p
+    nlinarith
+  have pos : 0<t
+    by_contra no; have e : t=0 := by linarith
+    rw [e,mul_zero.real] at le; linarith
+  have e : 1/t*z=z/t := by rw [div_def.real z t]; ring
+  rw [e]; exact (div_le_iff.real _ _ _ pos).mpr le
+
++ cuwa.transfer_product (f e : ℕ) (Z T M W : ℕ → ℝ)
+    (z : ∀ i<f, 0<Z i) (t : ∀ i<f, 0≤T i)
+    (m : ∀ i<f, M i=Z i*T i) (major : ∀ i<f, (Z i)^2≤W i*M i) :
+    real_prod f (fun i => (1/T i)^e)≤(real_prod f W/real_prod f Z)^e
+  have nn : ∀ i<f, 0≤1/T i := by intro i hi; exact one_div_nonneg.real _ (t i hi)
+  rw [real_prod.powers f e (fun i => 1/T i)]
+  apply pow_le_pow_left.real
+  · exact clv.rprod_nonneg _ _ nn
+  apply (le_div_iff.real _ _ _ (real_prod.pos f Z z)).mpr
+  rw [←real_prod.mul]
+  apply real_prod.le_of_le
+  · intro i hi; exact mul_nonneg.real _ _ (nn i hi) (by linarith [z i hi])
+  intro i hi; exact cuwa.transfer_ratio _ _ _ _ (z i hi) (t i hi) (m i hi) (major i hi)

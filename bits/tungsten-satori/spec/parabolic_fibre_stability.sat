@@ -1,4 +1,4 @@
-import modular.parabolic_fibre_stability
+import rh.parabolic_fibre_stability
 
 #axioms tx.cancel
 #axioms tx.short

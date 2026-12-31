@@ -1,4 +1,4 @@
-import modular.finite_paired_chains
+import frames.finite_paired_chains
 
 #axioms ctch.lift.weighted
 #axioms ctch.chain.prefix

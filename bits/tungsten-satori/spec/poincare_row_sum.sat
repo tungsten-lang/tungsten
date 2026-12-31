@@ -1,4 +1,4 @@
-import modular.poincare_row_sum
+import frames.poincare_row_sum
 
 #axioms cfam_sum.block
 #axioms cfam_sum.cut_kernel

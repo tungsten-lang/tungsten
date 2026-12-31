@@ -1,4 +1,4 @@
-import modular.affine_cleared_action
+import rh.affine_cleared_action
 
 #axioms sz.clear
 #axioms sz.den_unit

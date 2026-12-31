@@ -1,4 +1,4 @@
-import modular.bounded_frame_sample
+import frames.bounded_frame_sample
 
 #axioms cmat.radius.transport
 #axioms bframe.orbit.sample

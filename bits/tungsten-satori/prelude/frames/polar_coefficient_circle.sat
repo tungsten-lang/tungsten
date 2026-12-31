@@ -1,0 +1,96 @@
+-- Apply the finite circle identity inside the polar integral. The
+-- right argument is arbitrary in U(s). Only X has to be compact.
+import frames.compact_coefficient_mean
+import frames.polar_coefficient_inverse
+
+-> ktype.size (n : ℕ) (w : ℕ → ℤ) : ℂ := complex.of_real ((ktype.order n w):ℝ)
+
++ ktype.size.ne (n : ℕ) (w : ℕ → ℤ) : ktype.size n w≠complex.zero
+  intro z;have t := (cast_le.real 1 (ktype.order n w)).mpr (ktype.order.pos n w)
+  have e : complex.re (ktype.size n w)=complex.re complex.zero := by rw [z]
+  unfold ktype.size at e;rw [cast_one.real] at t;simp at e;linarith
+
++ ktype.polar.circle (n : ℕ) (s : ℕ → ℝ) (w μ : ℕ → ℤ) (dim : 1≤n) (X L Z T : Mat n n)
+    (x : cmat.in_max_compact n s X) (u : cmat.in_max_compact n s L) (v : cmat.in_max_compact n s T) :
+    let m := hmat.weight_minors n w in
+    csum (ktype.order n w) (fun i => complex.mul (complex.conj (m (ktype.rot n w i)))
+      (dsnear.polar.term n w μ (cmat.mul n X (cmat.mul n (ktype.rot n w i) L)) Z T))=
+    complex.mul (complex.mul (ktype.size n w) (m X)) (dsnear.polar.term n w μ L Z T)
+  have a := cmat.compact.regular n s X x
+  have b := cmat.compact.regular n s _ (cmat.in_max_compact.mul n s L T u v)
+  have law := ktype.circle n w dim
+  have z := law X (cmat.mul n L T) a b
+  set g := complex.mul (complex.conj (hmat.weight_minors n w T)) (complex.inv (hmat.weight_minors n (fun i => -μ i) (cmat.mul n (cmat.mul n (cmat.adj T) Z) T))) with hg
+  have e : csum (ktype.order n w) (fun i => complex.mul (complex.conj (hmat.weight_minors n w (ktype.rot n w i)))
+      (dsnear.polar.term n w μ (cmat.mul n X (cmat.mul n (ktype.rot n w i) L)) Z T))=
+      complex.mul g (csum (ktype.order n w) (fun i => complex.mul (complex.conj (hmat.weight_minors n w (ktype.rot n w i))) (hmat.weight_minors n w (cmat.mul n X (cmat.mul n (ktype.rot n w i) (cmat.mul n L T))))))
+    rw [←csum.scale_left];apply csum.congr;intro i hi;rw [hg]
+    unfold dsnear.polar.term complex.div;rw [cmat.mul.assoc,cmat.mul.assoc];ring
+  rw [e,z,hg];unfold ktype.size dsnear.polar.term complex.div;ring
+
++ ktype.avg.combine (n : ℕ) (s : ℕ → ℝ) (q : ℕ) (z : ℕ → ℂ) (F : ℕ → Mat n n → ℂ)
+    (a : ℂ) (G : Mat n n → ℂ)
+    (e : ∀ X, cmat.in_max_compact n s X →
+      csum q (fun i => complex.mul (z i) (F i X))=complex.mul a (G X)) :
+    csum q (fun i => complex.mul (z i) (ktype.avg n s (F i)))=complex.mul a (ktype.avg n s G)
+  have t := ktype.avg.test n s
+  have h := uhaar.test.congr _ _ _ t (fun X => csum q (fun i => complex.mul (z i) (F i X))) (fun X => complex.mul a (G X)) e
+  rw [uhaar.test.csum _ _ _ t q (fun i X => complex.mul (z i) (F i X)),t.scale a G] at h
+  rw [←h];apply csum.congr;intro i hi;rw [t.scale (z i) (F i)]
+
++ ktype.polar.value (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (hs : cmat.is_sign_vec n s)
+    (pos : 0<dsnear.compact.norm n s l) (Y L Z : Mat n n) (y : cmat.is_indef_unitary n s Y)
+    (p : cmat.polar.factors n s Y L Z) :
+    ktype.avg n s (dsnear.polar.term n (dsnear.lowest_k_type n s l) (dsnear.param_add_rho n l) L Z)=
+      complex.mul (complex.of_real (dsnear.compact.norm n s l)) (dsnear.psi n s l Y)
+  unfold ktype.avg;apply ltest.mean.spec.1.1
+  rw [dsnear.psi.scale n s l Y pos]
+  exact dsnear.polar.integral.limit n s l Y L Z hs y p
+
++ ktype.polar.left (n : ℕ) (s : ℕ → ℝ) (Y L Z X : Mat n n)
+    (y : cmat.is_indef_unitary n s Y) (p : cmat.polar.factors n s Y L Z) (x : cmat.in_max_compact n s X) :
+    cmat.is_indef_unitary n s (cmat.mul n X Y) ∧
+    cmat.polar.factors n s (cmat.mul n X Y) (cmat.mul n X L) Z
+  refine ⟨unitary.mul_mem n (cmat.diag_real s) X Y x.1 y,cmat.in_max_compact.mul n s X L x p.compact,p.unit,p.positive,?_⟩
+  rw [cmat.mul.assoc];exact cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n X) p.product
+
+
++ ktype.fold (n : ℕ) (s : ℕ → ℝ) (q : ℕ) (z : ℕ → ℂ) (F : ℕ → Mat n n → ℂ)
+    (a : ℂ) (G : Mat n n → ℂ)
+    (e : ∀ X, cmat.in_max_compact n s X →
+      csum q (fun i => complex.mul (z i) (F i X))=complex.mul a (G X))
+    (b : ℂ) (u : b≠complex.zero) (f : ℕ → ℂ) (g : ℂ)
+    (m : ∀ i, ktype.avg n s (F i)=complex.mul b (f i)) (p : ktype.avg n s G=complex.mul b g) :
+    csum q (fun i => complex.mul (z i) (f i))=complex.mul a g
+  have r := ktype.avg.combine n s q z F a G e
+  rw [p] at r
+  have t : complex.mul b (complex.mul a g)=complex.mul a (complex.mul b g) := by ring
+  apply ktype.cancel b _ _ u;rw [t,←r,←csum.scale_left]
+  apply csum.congr;intro i hi;rw [m];ring
++ ktype.psi.circle (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (dim : 1≤n) (hs : cmat.is_sign_vec n s)
+    (pos : 0<dsnear.compact.norm n s l) (X Y : Mat n n)
+    (x : cmat.in_max_compact n s X) (y : cmat.is_indef_unitary n s Y) :
+    let w := dsnear.lowest_k_type n s l in
+    let m := hmat.weight_minors n w in
+    csum (ktype.order n w) (fun i => complex.mul (complex.conj (m (ktype.rot n w i)))
+      (dsnear.psi n s l (cmat.mul n X (cmat.mul n (ktype.rot n w i) Y))))=
+    complex.mul (complex.mul (ktype.size n w) (m X)) (dsnear.psi n s l Y)
+  obtain ⟨L,Z,p⟩ := cmat.polar.factors.exists n s Y hs y
+  set w := dsnear.lowest_k_type n s l with hw
+  set F := fun i => dsnear.polar.term n w (dsnear.param_add_rho n l) (cmat.mul n X (cmat.mul n (ktype.rot n w i) L)) Z with hf
+  have h : ∀ T, cmat.in_max_compact n s T →
+      csum (ktype.order n w) (fun i => complex.mul (complex.conj (hmat.weight_minors n w (ktype.rot n w i))) (F i T))=
+      complex.mul (complex.mul (ktype.size n w) (hmat.weight_minors n w X)) (dsnear.polar.term n w (dsnear.param_add_rho n l) L Z T)
+    intro T v;rw [hf];exact ktype.polar.circle n s w _ dim X L Z T x p.compact v
+  have val := ktype.polar.value n s l hs pos
+  have m : ∀ i, ktype.avg n s (F i)=complex.mul (complex.of_real (dsnear.compact.norm n s l)) (dsnear.psi n s l (cmat.mul n X (cmat.mul n (ktype.rot n w i) Y)))
+    intro i
+    obtain ⟨u,t⟩ := ktype.polar.left n s Y L Z _ y p (ktype.rot.mem n s w i)
+    obtain ⟨v,r⟩ := ktype.polar.left n s _ _ _ X u t x
+    rw [hf,hw];rw [hw] at v r;exact val _ _ _ v r
+  have nz : complex.of_real (dsnear.compact.norm n s l)≠complex.zero
+    intro e;have v : complex.re (complex.of_real (dsnear.compact.norm n s l))=complex.re complex.zero := by rw [e]
+    simp at v;linarith
+  have g := val Y L Z y p
+  rw [←hw] at g
+  exact ktype.fold n s (ktype.order n w) (fun i => complex.conj (hmat.weight_minors n w (ktype.rot n w i))) F (complex.mul (ktype.size n w) (hmat.weight_minors n w X)) (dsnear.polar.term n w (dsnear.param_add_rho n l) L Z) h _ nz _ _ m g

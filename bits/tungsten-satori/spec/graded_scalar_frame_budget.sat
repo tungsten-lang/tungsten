@@ -1,4 +1,4 @@
-import modular.graded_scalar_frame_budget
+import frames.graded_scalar_frame_budget
 
 #axioms cuwa.column_budget.scale
 #axioms cuwa.column_budget.scalar

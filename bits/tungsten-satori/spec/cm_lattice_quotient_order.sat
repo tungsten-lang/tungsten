@@ -1,4 +1,4 @@
-import modular.cm_lattice_quotient_order
+import cm.cm_lattice_quotient_order
 
 #axioms csbe.kc.cast
 #axioms csbe.kc.local

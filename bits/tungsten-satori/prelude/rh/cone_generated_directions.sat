@@ -1,0 +1,67 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Positive combinations of a family of test directions. Adding
+-- one generator and scaling the accumulated sum suffice.
+import rh.cone_reduced_translation
+
+-> bp.combo (D : GaussianDigits α) (B : α → Prop) (x : α) : Prop :=
+  ∀ H : α → Prop, H D.zero → (∀ y z, H y → B z → H (D.space.join y z)) →
+    (∀ t : ℝ, 0≤t → ∀ y, H y → H (D.scale t y)) → H x
+
+-> bp.dense_pair (D : GaussianDigits α) (B : α → Prop) (x y : α) : Prop :=
+  ∀ e : ℝ, 0<e → ∃ z w, bp.combo D B z ∧ bp.combo D B w ∧
+    (D.space.dist x y)^2+(D.space.dist z w)^2+(D.space.dist x z)^2+(D.space.dist y w)^2≤
+      (D.space.dist x w)^2+(D.space.dist y z)^2+e
+
++ bp.combo.zero (D : GaussianDigits α) (B : α → Prop) : bp.combo D B D.zero
+  intro H q a b;exact q
+
++ bp.combo.add (D : GaussianDigits α) (B : α → Prop) (x z : α)
+    (h : bp.combo D B x) (u : B z) : bp.combo D B (D.space.join x z)
+  intro H q a b;exact a x z (h H q a b) u
+
++ bp.combo.scale (D : GaussianDigits α) (B : α → Prop) (x : α)
+    (h : bp.combo D B x) (t : ℝ) (ht : 0≤t) : bp.combo D B (D.scale t x)
+  intro H q a b;exact b t ht x (h H q a b)
+
++ bp.null (D : GaussianDigits α) (m : bp.radial D) (x : α) : D.inner x D.zero=0
+  have h := m.2.2.2.2.2 x D.zero;rw [bp.zero D m] at h
+  unfold bp.len at h;linarith
+
++ bp.combo.split (D : GaussianDigits α) (p : ℕ) (fr : bp.frame D p) (B : α → Prop)
+    (u o x : α) (s : ∀ y, B y → bp.split D u o y) (h : bp.combo D B x) : bp.split D u o x
+  obtain ⟨v,m,c,info,f⟩ := fr
+  apply h (bp.split D u o)
+  · unfold bp.split;rw [bp.sym D m D.zero u,bp.sym D m D.zero o,bp.null D m u,bp.null D m o];linarith
+  · intro y z a b;exact bp.split.add D v m c info u o y z a (s z b)
+  intro t ht y a;unfold bp.split at a ⊢
+  rw [bp.sym D m _ u,bp.sym D m _ o,(info.1 t y ht).2 u,(info.1 t y ht).2 o,bp.sym D m u y,bp.sym D m o y]
+  linarith [mul_nonneg.real _ _ ht a]
+
+-> bp.sees (D : GaussianDigits α) (R : α → α → ℝ) (B : α → Prop) (x : α) : Prop :=
+  ∀ u, B u → ∃ o, bp.reverse D R u o ∧ bp.split D u o x ∧ ∀ y, B y → bp.split D u o y
+
++ bp.combo.kept (D : GaussianDigits α) (p : ℕ) (fr : bp.frame D p) (R : α → α → ℝ)
+    (red : bp.reduction D p R) (B : α → Prop) (x z : α) (a : bp.sees D R B x) (h : bp.combo D B z) :
+    bp.combo D B z ∧ R x z=D.inner x z
+  apply h (fun y => bp.combo D B y ∧ R x y=D.inner x y)
+  · refine ⟨bp.combo.zero D B,?_⟩;rw [bp.kernel.zero D R fr.2.1 red.1,bp.null D fr.2.1]
+  · intro y u ih b;refine ⟨bp.combo.add D B y u ih.1 b,?_⟩;obtain ⟨o,rev,s,all⟩ := a u b
+    have t := bp.combo.split D p fr B u o y all ih.1
+    have opp := bp.reverse.opposite D p R red _ _ rev
+    rw [red.1.1 x _,bp.red_step D p fr R red u o y x rev t s,red.1.1 y x,ih.2]
+    obtain ⟨v,m,c,info,f⟩ := fr
+    rw [bp.split.transport D p v m c info f u o x y opp s t]
+  intro t ht y ih;refine ⟨bp.combo.scale D B y ih.1 t ht,?_⟩;rw [red.1.2.1 t ht,(fr.2.2.2.1.1 t y ht).2 x,ih.2]
+
++ bp.dense_kept (D : GaussianDigits α) (p : ℕ) (fr : bp.frame D p) (R : α → α → ℝ)
+    (red : bp.reduction D p R) (B : α → Prop) (x y : α) (a : bp.sees D R B x) (b : bp.sees D R B y)
+    (dense : bp.dense_pair D B x y) : R x y≤D.inner x y
+  by_contra bad
+  obtain ⟨z,w,hz,hw,e⟩ := dense (R x y-D.inner x y) (by linarith)
+  have m := fr.2.1
+  have t := red.1.2.2 y x z w
+  rw [(bp.combo.kept D p fr R red B x z a hz).2,(bp.combo.kept D p fr R red B x w a hw).2,
+    (bp.combo.kept D p fr R red B y z b hz).2,(bp.combo.kept D p fr R red B y w b hw).2] at t
+  have c := m.2.2.2.2.2
+  rw [c x y,c z w,c x z,c y w,c x w,c y z] at e
+  linarith [bp.red_ge D p R m fr.2.2.2.2 red z w]

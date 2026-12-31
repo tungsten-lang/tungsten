@@ -1,4 +1,4 @@
-import modular.tight_finite_partition
+import frames.tight_finite_partition
 
 #axioms cfam_abs.tight.union
 #axioms cfam_abs.tight.partition

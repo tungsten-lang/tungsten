@@ -1,0 +1,50 @@
+-- The head lattice is the preimage of the ambient integral
+-- lattice under the inclusion with zero flag coordinates.
+import frames.graded_middle_columns
+import cm.graded_chart_flat_columns
+
+-> cuwa.head_sufficient (n b : ℕ) (X J : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
+  ∀ w, cfin_place w → ∀ x, (∀ i<b, w (cmat.apply b (ccpa.ginv X w) x i)≤1) →
+    ∀ i<n, w (cmat.apply b (J w) x i)≤1
+
++ cuwa.flat.inclusion (n b : ℕ) (room : b≤n) (A : ℕ → ℕ → ℂ) (x : ℕ → ℂ) (i : ℕ) :
+    cmat.apply n A (cuwa.flat b x) i=cmat.apply b A x i
+  unfold cmat.apply; rw [←csum.truncate b n room]
+  apply csum.congr; intro j hj; unfold cuwa.flat
+  by_cases lt : j<b
+  · simp only [if_pos lt]
+  simp only [if_neg lt,complex.mul_zero]
+
++ cuwa.head_projection.necessary (n b k : ℕ) (room : b≤n) (X J : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (proj : cuwa.head_projection n b k X J) (w : ℂ → ℝ) (fw : cfin_place w) (x : ℕ → ℂ)
+    (int : ∀ i<n, w (cmat.apply b (J w) x i)≤1) :
+    ∀ i<b, w (cmat.apply b (ccpa.ginv X w) x i)≤1
+  have cut : ∀ t<n, b+k≤t → cuwa.flat b x t=complex.zero
+    intro t ht le; unfold cuwa.flat; rw [if_neg (by omega)]
+  have val : ∀ t<n, w (cmat.apply n (J w) (cuwa.flat b x) t)≤1
+    intro t ht; rw [cuwa.flat.inclusion n b room]; exact int t ht
+  intro i hi; rw [←cuwa.flat.inclusion b b (by omega)]
+  exact (proj w fw _ cut val).1 i hi
+
++ cuwa.head_primitive (E : ℂ → Prop) (r n b k h : ℕ) (nf : cnf E r) (F : frame_ring.base E)
+    (room : b≤n) (X J C : (ℂ → ℝ) → ℕ → ℕ → ℂ)
+    (j : fher.frame E n n J) (c : fher.frame E b h C)
+    (proj : cuwa.head_projection n b k X J) (lift : cuwa.head_sufficient n b X J)
+    (prim : frame_ring.primitive E b h (frame_ring.prod b (ccpa.ginv X) C)) :
+    frame_ring.primitive E n h (frame_ring.prod b J C)
+  have head : fher.frame E n b J
+    exact fher.frame.pick_columns E n n b J j (fun i => i) (by intro i hi; omega) (by intro i hi t ht e; exact e)
+  have fr := fher.frame.rect_mul E r n b h nf J C head c
+  apply frame_ring.primitive.of_reflects E F n h _ fr
+  · intro i hi t ht; apply frame_ring.entry.of_rep E _ (fr.rep i hi t ht)
+    intro w fw
+    have a : ∀ l<b, w (cmat.apply b (ccpa.ginv X w) (cmat.col (C w) t) l)≤1
+      intro l hl; exact (prim.mat l hl t ht).integral w fw
+    exact lift w fw _ a i hi
+  intro w fw x int
+  have val : ∀ i<n, w (cmat.apply b (J w) (cmat.apply h (C w) x) i)≤1
+    intro i hi; rw [←cmat.apply_mul_rect]; exact int i hi
+  have test := cuwa.head_projection.necessary n b k room X J proj w fw _ val
+  have tgt : ∀ i<b, w (cmat.apply h (frame_ring.prod b (ccpa.ginv X) C w) x i)≤1
+    intro i hi; unfold frame_ring.prod; rw [cmat.apply_mul_rect]; exact test i hi
+  exact frame_ring.primitive.reflects E b h _ prim w fw x tgt

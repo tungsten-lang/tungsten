@@ -1,4 +1,4 @@
-import modular.weighted_right_inverse
+import frames.weighted_right_inverse
 
 #axioms cmat.row_budget.undo
 #axioms cmat.row_budget.lower

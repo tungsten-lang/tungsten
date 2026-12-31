@@ -1,4 +1,4 @@
-import modular.induced_orbit_dimension
+import frames.induced_orbit_dimension
 
 #axioms galg.supported_action.block_product
 #axioms galg.supported_action.square

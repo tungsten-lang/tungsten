@@ -1,4 +1,4 @@
-import modular.polar_integral_continuity
+import frames.polar_integral_continuity
 
 #axioms AmpRule.sum.difference
 #axioms AmpRule.uniform_limit

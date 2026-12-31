@@ -39,7 +39,7 @@
 -- Proved on Satori's HOL kernel (0 custom axioms).
 
 import analysis.theta_space
-import modular.cm_theta_jets
+import cm.cm_theta_jets
 import analysis.cm_sections
 import realx
 

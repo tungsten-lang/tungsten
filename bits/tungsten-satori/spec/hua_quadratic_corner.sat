@@ -1,4 +1,4 @@
-import modular.hua_quadratic_corner
+import frames.hua_quadratic_corner
 
 #axioms cmat.hua_det.congr
 #axioms cmat.hua_det.corner

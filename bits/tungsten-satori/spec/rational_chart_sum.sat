@@ -1,4 +1,4 @@
-import modular.rational_chart_sum
+import frames.rational_chart_sum
 
 #axioms amp.period.masked
 #axioms amp.chart_sum.total

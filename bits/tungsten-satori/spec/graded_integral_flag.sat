@@ -1,4 +1,4 @@
-import modular.graded_integral_flag
+import cm.graded_integral_flag
 
 #axioms fher.rep.dilate
 #axioms fher.dilate.inverse

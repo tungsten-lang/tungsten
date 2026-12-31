@@ -1,4 +1,4 @@
-import modular.paired_minor_sides
+import cm.paired_minor_sides
 
 #axioms dsnear.paired.right
 #axioms dsnear.paired.left

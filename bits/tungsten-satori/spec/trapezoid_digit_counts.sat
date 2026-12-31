@@ -1,4 +1,4 @@
-import modular.trapezoid_digit_counts
+import rh.trapezoid_digit_counts
 
 #axioms mellin.windows.cut
 #axioms mellin.windows.approx

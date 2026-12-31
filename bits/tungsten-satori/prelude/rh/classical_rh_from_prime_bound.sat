@@ -1,0 +1,39 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The classical transfer. The sole estimate is the one-sided error
+-- for the actual trapezoid correlation and the actual rough prime powers.
+import rh.classical_rh_from_mellin
+import rh.landau_continuation
+import rh.smoothed_prime_integral_identity
+import rh.prime_mellin_germ
+
++ pcount.gap.analytic (q : ℝ) (Q : ℕ) (K : ℝ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (k : 0≤K)
+    (upper : ∀ u, 0<u → pcount.error q Q von_mangoldt u≤K*u) :
+    compact.right (landau.mellin (pcount.gap q Q K))
+  obtain ⟨F,reg,v⟩ := pcount.real_germ q Q K p cut k
+  have eq : ∀ z, 3<complex.re z → landau.mellin (pcount.gap q Q K) z=F z
+    intro z hz
+    rw [pcount.gap.identity q Q K p cut k z (by linarith),v z (by linarith)]
+  have nn : ∀ x, 1≤x → 0≤pcount.gap q Q K x := by intro x hx;exact pcount.gap.nn q Q K p cut k upper x hx
+  intro z hz
+  exact landau.continue (pcount.gap q Q K) (pcount.gap.cont q Q K p cut) nn (1/2) (by linarith) (pcount.gap.start q Q K p cut k) F reg eq z hz
+
++ pcount.continues_of_bound (q : ℝ) (Q : ℕ) (K : ℝ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (k : 0≤K)
+    (upper : ∀ u, 0<u → pcount.error q Q von_mangoldt u≤K*u) : pcount.continues q Q
+  refine ⟨fun s => complex.add (complex.of_real (mellin.main_mass q)) (complex.mul (complex.sub s complex.one) (complex.sub (landau.mellin (pcount.remainder q K) s) (landau.mellin (pcount.gap q Q K) s))),?_,?_⟩
+  · intro s hs
+    have d := is_canalytic_at.sub _ _ _ (pcount.remainder.regular q K p k s hs) (pcount.gap.analytic q Q K p cut k upper s hs)
+    have t := is_canalytic_at.sub _ _ _ (is_canalytic_at.id s) (is_canalytic_at.const complex.one s)
+    exact is_canalytic_at.add _ _ _ (is_canalytic_at.const (complex.of_real (mellin.main_mass q)) s) (is_canalytic_at.mul _ _ _ t d)
+  intro s hs
+  have ne : s≠complex.one := by intro e;rw [e] at hs;simp at hs
+  have alg : ∀ m t R T : ℂ, t≠complex.zero →
+      complex.add m (complex.mul t (complex.sub R (complex.sub (complex.add (complex.mul (complex.inv t) m) R) T)))=complex.mul t T
+    intro m t R T n
+    have e : complex.mul t (complex.sub R (complex.sub (complex.add (complex.mul (complex.inv t) m) R) T))=
+        complex.sub (complex.mul t T) (complex.mul (complex.mul t (complex.inv t)) m) := by ring
+    rw [e,complex.mul_inv_cancel _ n,complex.one_mul];ring
+  rw [pcount.gap.identity q Q K p cut k s hs];exact alg (complex.of_real (mellin.main_mass q)) (complex.sub s complex.one) (landau.mellin (pcount.remainder q K) s) (pcount.transform q Q s) (landau.difference s complex.one ne)
+
++ pcount.rh_of_bound (q : ℝ) (Q : ℕ) (K : ℝ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (k : 0≤K)
+    (upper : ∀ u, 0<u → pcount.error q Q von_mangoldt u≤K*u) : SystemRiemannHypothesis classical_L
+  exact pcount.rh_of_continuation q Q p cut (pcount.continues_of_bound q Q K p cut k upper)

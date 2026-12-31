@@ -1,4 +1,4 @@
-import modular.gram_product_cubature
+import frames.gram_product_cubature
 
 #axioms sgrid.chart.center
 #axioms sgrid.regular.point

@@ -1,4 +1,4 @@
-import modular.digit_stair_peeling
+import rh.digit_stair_peeling
 
 #axioms stair.allowed.zero
 #axioms stair.mobile.difference

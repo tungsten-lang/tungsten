@@ -1,4 +1,4 @@
-import modular.triangular_weight_shift
+import cm.triangular_weight_shift
 
 #axioms hmat.czpow.identity
 #axioms hds.diag_char.unipotent

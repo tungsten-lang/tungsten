@@ -1,0 +1,25 @@
+-- The first h columns of an integral basis may be chosen
+-- inside the image of the given primitive frame.
+import frames.finite_integral_reduction
+import algebra.frame_transport
+
++ frame_ring.primitive.extend (E : ℂ → Prop) (F : frame_ring.base E) (n h : ℕ) (le : h≤n)
+    (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : frame_ring.primitive E n h A) :
+    ∃ U V R, frame_ring.matrix E n n U ∧ frame_ring.matrix E n n V ∧ frame_ring.matrix E h h R ∧
+      (∀ w, cmat.eq_on n (cmat.mul n (U w) (V w)) cmat.id) ∧
+      ∀ w, cfin_place w → ∀ i<n, ∀ j<h, cmat.mul h (A w) (R w) i j=U w i j
+  obtain ⟨U,V,u,v,inv,eq⟩ := frame_ring.matrix.reduce E F n h le A a.mat
+  obtain ⟨L,l,left⟩ := a.section
+  have sub : frame_ring.matrix E n h U := by intro i hi j hj; exact u i hi j (by omega)
+  refine ⟨U,V,frame_ring.prod n L U,u,v,frame_ring.matrix.mul E F h n h L U l sub,inv,?_⟩
+  intro w fw i hi j hj
+  set D := cmat.mul n (V w) (A w) with hD
+  have ld : cmat.eq_on h (cmat.mul h (cmat.mul n (L w) (U w)) D) cmat.id
+    intro x hx y hy
+    rw [cmat.mul_rect_assoc,←left w fw x hx y hy]
+    apply cmat.mul_congr_right; intro t ht; rw [hD]; exact eq w t ht y hy
+  have dl := cmat.right_inverse_of_left h D (cmat.mul n (L w) (U w)) ld
+  have e : ∀ t<h, A w i t=cmat.mul h (U w) D i t
+    intro t ht; rw [hD]; exact (eq w i hi t ht).symm
+  unfold frame_ring.prod
+  rw [cmat.mul_congr_left h _ _ _ i j e,cmat.mul_assoc,cmat.mul_congr_right h _ _ cmat.id i j (by intro t ht; exact dl t ht j hj),cmat.mul_id_right h _ i j hj]

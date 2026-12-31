@@ -1,0 +1,45 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Half-open ranges on the product sample. The original
+-- variable V may be negative and need not be injective.
+import rh.integer_noise_partition
+import rh.integer_interval_entropy
+
+-> bx.small (V : FiniteDraw ℤ) (q : ℕ) : Prop :=
+  V.all (fun x => -((q:ℤ)^5)≤x ∧ x≤(q:ℤ)^5)
+
++ bx.coords (V : FiniteDraw ℤ) (q : ℕ) (h : 0<q) (b : bx.small V q)
+    (i : ℕ) (l : i<(bx.sample V q).size) :
+    (-((q:ℤ)^5)≤((bx.sample V q).run i).re ∧ ((bx.sample V q).run i).re<(q:ℤ)^6+(q:ℤ)^5) ∧
+    (0≤((bx.sample V q).run i).im ∧ ((bx.sample V q).run i).im<(q:ℤ)^4)
+  have v := pow_pos.nat q 4 h;have u := pow_pos.nat q 6 h
+  have j : i/(q^6)<V.size*q^4 := (div_lt_iff_lt_mul.nat _ _ _ u).mpr l
+  have k : bx.base q i<V.size := (div_lt_iff_lt_mul.nat _ _ _ v).mpr j
+  have z := b (bx.base q i) k
+  have a := (cast_lt.int _ _).mpr (mod_lt.nat i (q^6) u)
+  have c := (cast_lt.int _ _).mpr (mod_lt.nat (i/(q^6)) (q^4) v)
+  rw [cast_pow.int] at a c
+  rw [bx.value];unfold bx.bump bx.last;simp
+  exact ⟨⟨by linarith [z.1,cast_nonneg.int (i%(q^6))],by linarith [z.2]⟩,cast_nonneg.int _,c⟩
+
++ bx.range.near (V : FiniteDraw ℤ) (q t : ℕ) (h : 0<q) (b : bx.small V q) (w : t≤q) :
+    rd.range (bx.line (bx.sample V q) t) (-((q:ℤ)^5)) (q^6+3*q^5)
+  intro i l
+  obtain ⟨⟨a,c⟩,d,e⟩ := bx.coords V q h b i l
+  have v := mul_nonneg.int (t:ℤ) _ (cast_nonneg.int t) d
+  have u := mul_le_mul_of_nonneg_right.int _ _ _ ((cast_le.int t q).mpr w) d
+  have m := mul_lt_mul_of_pos_left.int _ _ _ e ((cast_pos.int q).mpr h)
+  unfold bx.line;simp [cast_add.int,cast_mul.int,cast_pow.int]
+  constructor <;> linarith
+
++ bx.range.far (V : FiniteDraw ℤ) (q : ℕ) (h : 0<q) (b : bx.small V q) :
+    rd.range (bx.line (bx.sample V q) (q^3)) (-((q:ℤ)^6)) (q^7+3*q^6)
+  intro i l
+  obtain ⟨⟨a,c⟩,d,e⟩ := bx.coords V q h b i l
+  have p := (cast_pos.int _).mpr (pow_pos.nat q 3 h)
+  have k := (cast_le.int _ _).mpr (pow_le_pow_right.nat q 5 6 (by omega) (by omega))
+  rw [cast_pow.int,cast_pow.int] at k
+  rw [cast_pow.int] at p
+  have v := mul_nonneg.int ((q:ℤ)^3) _ (by linarith [p]) d
+  have m := mul_lt_mul_of_pos_left.int _ _ _ e p
+  unfold bx.line;simp [cast_add.int,cast_mul.int,cast_pow.int]
+  constructor <;> linarith

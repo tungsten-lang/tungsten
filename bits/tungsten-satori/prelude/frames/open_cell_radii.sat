@@ -1,0 +1,66 @@
+-- Local upper bound from the two frames. Combine denominators over places before estimating the radii.
+import frames.normalized_frame_discriminant
+import cm.cm_effective_reduction
+import frames.graded_box_overlap
+import frames.open_cell_product
+
++ cuwa.scaled_gram.entry_bound (n b h m : ℕ) (room : b+h≤n)
+    (B : ℝ) (big : 1≤B) (large : 200≤m) (H A : ℕ → ℕ → ℂ) (c : ℕ → ℂ)
+    (box : cuwa.frame_overlap n b h H A (cuwa.column_radius B m))
+    (bound : ∀ i<h, complex.abs (c i)≤B^(2*m^2)) :
+    ∀ i<h, ∀ j<h, complex.abs (cuwa.scaled_gram c (cuwa.frame_product n b H A) i j)≤B^(9*m^2)
+  obtain ⟨X,first,other⟩ := box
+  intro i hi j hj
+  have a := cuwa.in_frame_box.product n b h room H _ X A first other i hi j hj
+  have v := le_trans.real _ _ _ a (cuwa.column_radius.square B m big large)
+  unfold cuwa.product_radius at v
+  have p := pow_nonneg.real B (2*m^2) (by linarith)
+  have l := mul_le_mul.real _ _ _ _ (bound j hj) v (complex.abs_nonneg _) p
+  have z := mul_le_mul.real _ _ _ _ (bound i hi) l (mul_nonneg.real _ _ (complex.abs_nonneg (c j)) (complex.abs_nonneg (cuwa.frame_product n b H A i j))) p
+  unfold cuwa.scaled_gram;rw [complex.abs_mul,complex.abs_mul,complex.abs_conj]
+  have e : 9*m^2=2*m^2+(2*m^2+5*m^2) := by omega
+  rw [e,pow_add.real,pow_add.real];exact z
+
++ cuwa.frame_disc.upper (k h m : ℕ) (size : k+1=h) (len : 2*h=m) (large : 1≤m)
+    (B : ℝ) (big : 1≤B) (dim : (h:ℝ)≤B) (Z : ℕ → ℕ → ℂ)
+    (bound : ∀ i<h, ∀ j<h, complex.abs (Z i j)≤B^(9*m^2)) :
+    cuwa.frame_disc k 1 Z≤B^(10*m^3)
+  have p := pow_nonneg.real B (9*m^2) (by linarith)
+  have u := cmat.det_sup h B (B^(9*m^2)) p (by linarith) dim Z bound
+  have sq := pow_le_pow_left.real _ _ 2 (complex.abs_nonneg (cmat.det h Z)) u
+  have e : B*B^(9*m^2)=B^(9*m^2+1) := by rw [pow_succ.real];ring
+  rw [e,←pow_mul.real B (9*m^2+1) h,←pow_mul.real B ((9*m^2+1)*h) 2,pow_two.real (complex.abs (cmat.det h Z)),complex.abs_sq] at sq
+  have le : (9*m^2+1)*h*2≤10*m^3
+    have a : (9*m^2+1)*h*2=(9*m^2+1)*m := by rw [←len];ring
+    rw [a];nlinarith [mul_le_mul_right.nat m 1 (m^2) (by nlinarith)]
+  have b := le_trans.real _ _ _ sq (pow_le_pow_right.real B _ _ big le)
+  unfold cuwa.frame_disc;rw [size]
+  linarith [complex.norm_sq_nonneg (cmat.det k Z)]
+
++ cuwa.open_radius.product (B : ℝ) (m f : ℕ) (b : 1≤B) (δ : ℕ → ℝ)
+    (p : ∀ i<f, 0<δ i) (V : ℝ) (v : 0≤V) (cost : V≤B^(12*m^3*f)) (low : 1≤V*real_prod f δ) :
+    real_prod f (fun i => B^(27*m^3)/δ i)≤B^(39*m^3*f)
+  have e : real_prod f (fun i => B^(27*m^3)/δ i)*real_prod f δ=(B^(27*m^3))^f
+    rw [←real_prod.mul,←real_prod.const_eq_pow f]
+    apply real_prod.congr;intro i hi
+    exact mul_div_cancel.real _ _ (by linarith [p i hi])
+  have q := pow_pos.real B (27*m^3) (by linarith)
+  have a : 0≤real_prod f (fun i => B^(27*m^3)/δ i)
+    apply le_of_lt.real;apply real_prod.pos;intro i hi;exact div_pos.real _ _ q (p i hi)
+  have z := mul_le_mul_of_nonneg_left.real _ _ _ low a
+  have j := mul_le_mul_of_nonneg_left.real _ _ _ cost (pow_nonneg.real (B^(27*m^3)) f (by linarith))
+  have eq : 39*m^3*f=27*m^3*f+12*m^3*f := by ring
+  rw [eq,pow_add.real,pow_mul.real B (27*m^3) f]
+  rw [mul_comm.real V,←mul_assoc.real,e,mul_one.real] at z
+  exact le_trans.real _ _ _ z j
+
++ cuwa.open_radius.room (m n f : ℕ) (large : 2≤m) (dim : 1≤n)
+    (h : 10000*f*(m^7*(n*n))≤n^5) :
+    2*f+4*(39*m^3*f*100)≤n^5
+  have s : 2≤m^4 := by have a := pow_le_pow_left.nat 2 m 4 (by omega) large;omega
+  have t := mul_le_mul_left.nat (m^3) _ _ s
+  have u := mul_le_mul_left.nat (m^7) 1 (n*n) (by nlinarith)
+  have w : 1≤m^3 := by have a := pow_le_pow_left.nat 1 m 3 (by omega) (by omega);omega
+  have e : 2+4*(39*m^3*100)≤10000*(m^7*(n*n)) := by nlinarith
+  have z := mul_le_mul_right.nat f _ _ e
+  nlinarith

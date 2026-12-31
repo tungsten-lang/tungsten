@@ -1,4 +1,4 @@
-import modular.quadrature_schur
+import cm.quadrature_schur
 
 #axioms amp.power.trace
 #axioms amp.moment.rotate

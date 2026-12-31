@@ -1,4 +1,4 @@
-import modular.graded_fibre_weights
+import frames.graded_fibre_weights
 
 #axioms cuwa.term_sum.fibre
 #axioms cuwa.term_sum.heads

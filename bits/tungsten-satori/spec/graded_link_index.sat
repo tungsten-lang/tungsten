@@ -1,4 +1,4 @@
-import modular.graded_link_index
+import cm.graded_link_index
 
 #axioms clmn.npow.antitone
 #axioms clmn.volume.pos

@@ -1,4 +1,4 @@
-import modular.mellin_compact_integrand
+import rh.mellin_compact_integrand
 
 #axioms mellin.mul_base
 #axioms mellin.unit_base

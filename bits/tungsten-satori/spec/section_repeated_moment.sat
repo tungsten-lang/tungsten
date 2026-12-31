@@ -1,4 +1,4 @@
-import modular.section_repeated_moment
+import rh.section_repeated_moment
 
 #axioms jz.odd
 #axioms jz.moment

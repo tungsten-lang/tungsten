@@ -1,4 +1,4 @@
-import modular.matrix_free_columns
+import cm.matrix_free_columns
 
 #axioms cmat.free_cols.last
 #axioms cmat.free_cols.annihilate

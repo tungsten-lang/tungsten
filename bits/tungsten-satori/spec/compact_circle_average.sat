@@ -1,4 +1,4 @@
-import modular.compact_circle_average
+import frames.compact_circle_average
 
 #axioms ktype.avg.rotate
 #axioms ktype.avg.square

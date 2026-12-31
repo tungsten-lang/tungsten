@@ -1,4 +1,4 @@
-import modular.orbit_evaluation
+import frames.orbit_evaluation
 
 #axioms galg.function_basis.shift
 #axioms galg.function_basis.detect

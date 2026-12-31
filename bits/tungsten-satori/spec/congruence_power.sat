@@ -1,4 +1,4 @@
-import modular.congruence_power
+import frames.congruence_power
 
 #axioms cmat.increment_mul
 #axioms cmat.pow_add

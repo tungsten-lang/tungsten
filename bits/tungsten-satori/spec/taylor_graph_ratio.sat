@@ -1,4 +1,4 @@
-import modular.taylor_graph_ratio
+import rh.taylor_graph_ratio
 
 #axioms yz.difference
 #axioms yz.recover

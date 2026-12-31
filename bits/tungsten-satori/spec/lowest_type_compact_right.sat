@@ -1,4 +1,4 @@
-import modular.lowest_type_compact_right
+import frames.lowest_type_compact_right
 
 #axioms ktype.inverse.sandwich
 #axioms ktype.project.reverse

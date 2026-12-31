@@ -1,4 +1,4 @@
-import modular.translated_cube_rows
+import frames.translated_cube_rows
 
 #axioms folner.collect.rows
 #axioms folner.center.skew

@@ -1,4 +1,4 @@
-import modular.graded_block_order
+import cm.graded_block_order
 
 #axioms cmat.supports_order.path
 #axioms cmat.supports_order.mul

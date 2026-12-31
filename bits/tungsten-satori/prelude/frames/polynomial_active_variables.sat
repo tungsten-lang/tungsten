@@ -1,0 +1,40 @@
+-- A box of exponents needs only the variables that can appear.
+import frames.polynomial_coefficient_dimension
+import algebra.staircase_harmonic
+
+-> mvpoly.expand_variables (n : ℕ) (f : ℕ → ℕ) (b : ℕ → ℕ) (v : ℕ) : ℕ :=
+  if ∃ j<n, f j=v then b (choice (fun j => j<n ∧ f j=v)) else 0
+
++ mvpoly.dimension_active (N n d m : ℕ) (f : ℕ → ℕ) (P : ℕ → (ℕ → ℕ) → ℂ)
+    (deg : ∀ i<m, mvpoly.deg_le N d (P i))
+    (ind : ∀ c : ℕ → ℂ, (∀ a, sernau.is_midx N a →
+      csum m (fun i => complex.mul (c i) (P i a))=complex.zero) → ∀ i<m, c i=complex.zero)
+    (inc : ∀ j<n, f j<N)
+    (away : ∀ v<N, (∀ j<n, v≠f j) → ∀ i<m, mvpoly.omits v (P i)) :
+    m≤(d+1)^n
+  rw [←mvpoly.coefficient_card]
+  apply cmat.dimension_of_injective_apply _ m (fun j i => P i (mvpoly.expand_variables n f (sernau.box_at n (fun _ => d) j)))
+  intro c h;apply ind c;intro a ha
+  by_cases big : d<sernau.midx_deg N a
+  · apply csum.zero_of_all_zero;intro i hi;rw [deg i hi a ha big,complex.mul_zero]
+  by_cases outside : ∃ v<N, 0<a v ∧ ∀ j<n, v≠f j
+  · obtain ⟨v,hv,p,z⟩ := outside
+    apply csum.zero_of_all_zero;intro i hi;rw [away v hv z i hi a p,complex.mul_zero]
+  set b := fun j => if j<n then a (f j) else 0 with hb
+  have small : sernau.is_midx n b
+    intro j hj;rw [hb,if_neg (by omega)]
+  have fit : ∀ j<n, b j≤d
+    intro j hj;rw [hb,if_pos hj]
+    have u := midx.le_deg N a (f j) (inc j hj);omega
+  have eq : mvpoly.expand_variables n f b=a
+    funext v;unfold mvpoly.expand_variables
+    by_cases hit : ∃ j<n, f j=v
+    · have p := choice.spec (fun j => j<n ∧ f j=v) hit
+      rw [if_pos hit,hb,if_pos p.1,p.2]
+    rw [if_neg hit];by_cases hv : v<N
+    · by_contra ne;apply outside;refine ⟨v,hv,by omega,?_⟩
+      intro j hj e;exact hit ⟨j,hj,e.symm⟩
+    exact (ha v (by omega)).symm
+  obtain ⟨lt,e⟩ := (sernau.box_at_spec n (fun _ => d)).2.2 b small fit
+  have u := h _ lt;unfold cmat.apply at u;rw [e,eq] at u
+  rw [←u];apply csum.congr;intro i hi;exact complex.mul_comm _ _

@@ -1,4 +1,4 @@
-import modular.taylor_character_translation
+import rh.taylor_character_translation
 
 #axioms sz.forward
 #axioms sz.turn

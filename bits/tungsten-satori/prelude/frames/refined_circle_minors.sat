@@ -1,0 +1,62 @@
+-- Read every superlevel set of w at its corresponding threshold
+-- for the phase m. The polynomial estimates are uniform in A and B.
+import frames.common_minor_order
+
++ ktype.range (n : ℕ) (m : ℕ → ℤ) (dim : 1≤n) :
+    ∀ i<n, hmat.int_min_of n m≤m i ∧ m i≤hmat.int_max_of n m
+  intro i hi;exact ⟨(hmat.int_min_of_spec n dim m).1 i hi,(hmat.int_max_of_spec n dim m).1 i hi⟩
+
+-> ktype.width (n : ℕ) (l h : ℤ) (m : ℕ → ℤ) : ℕ :=
+  nat_of_int (h-l)*((n+n)*ktype.gap (hmat.int_max_of n m) (hmat.int_min_of n m))
+
+-> ktype.refined (n : ℕ) (l h : ℤ) (w m : ℕ → ℤ) (A B : Mat n n) (z : ℂ) : ℂ :=
+  complex.mul (complex.mul (hmat.czpow (cmat.det n A) l) (hmat.czpow (cmat.det n B) l))
+    (cprod_c (nat_of_int (h-l)) (fun k => ktype.coeff n (hmat.int_max_of n m) (ktype.threshold n w m (l+(k:ℤ)+1)) m A B z))
+
++ ktype.refined.poly (n : ℕ) (l h : ℤ) (w m : ℕ → ℤ) (A B : Mat n n) (le : l≤h)
+    (dim : 1≤n) (order : ktype.refines n w m) (cap : h≤hmat.int_max_of n w) :
+    ktype.poly (ktype.width n l h m) (ktype.refined n l h w m A B) (ktype.refined n l h w m A B complex.zero)
+  have v : ∀ k<nat_of_int (h-l), ktype.poly ((n+n)*ktype.gap (hmat.int_max_of n m) (hmat.int_min_of n m))
+      (ktype.coeff n (hmat.int_max_of n m) (ktype.threshold n w m (l+(k:ℤ)+1)) m A B) (ktype.coeff n (hmat.int_max_of n m) (ktype.threshold n w m (l+(k:ℤ)+1)) m A B complex.zero)
+    intro k hk;have a := int_of_nat_of_int (h-l) (by omega)
+    have y := ktype.threshold.spec n w m (l+(k:ℤ)+1) dim order (by omega)
+    exact ktype.coeff.poly n _ _ _ m A B y.1 y.2.1 (ktype.range n m dim)
+  have b := ktype.poly.prod _ _ (fun k => ktype.coeff n (hmat.int_max_of n m) (ktype.threshold n w m (l+(k:ℤ)+1)) m A B) v
+  have c := ktype.poly.mul 0 _ _ _ _ _ (ktype.poly.const 0 (complex.mul (hmat.czpow (cmat.det n A) l) (hmat.czpow (cmat.det n B) l))) b
+  rw [zero_add.nat] at c
+  exact c
+
++ ktype.refined.zero (n : ℕ) (l h : ℤ) (w m : ℕ → ℤ) (A B : Mat n n) (le : l≤h)
+    (dim : 1≤n) (order : ktype.refines n w m) (cap : h≤hmat.int_max_of n w) :
+    ktype.refined n l h w m A B complex.zero=
+    complex.mul (hmat.weight_minors_bounds n w A l h) (hmat.weight_minors_bounds n w B l h)
+  have e : cprod_c (nat_of_int (h-l)) (fun k => ktype.coeff n (hmat.int_max_of n m) (ktype.threshold n w m (l+(k:ℤ)+1)) m A B complex.zero)=
+      complex.mul (cprod_c (nat_of_int (h-l)) (fun k => cmat.principal_minor n (fun i => l+(k:ℤ)+1≤w i) A))
+        (cprod_c (nat_of_int (h-l)) (fun k => cmat.principal_minor n (fun i => l+(k:ℤ)+1≤w i) B))
+    rw [←cprod_c.mul];apply cprod_c.congr;intro k hk
+    have a := int_of_nat_of_int (h-l) (by omega)
+    have y := ktype.threshold.spec n w m (l+(k:ℤ)+1) dim order (by omega)
+    rw [ktype.coeff.zero n _ _ _ m A B y.1 y.2.1 (ktype.range n m dim)]
+    rw [ktype.threshold.minor n w m (l+(k:ℤ)+1) A dim order (by omega),ktype.threshold.minor n w m (l+(k:ℤ)+1) B dim order (by omega)]
+  unfold ktype.refined hmat.weight_minors_bounds;rw [e];ring
+
+
+
++ ktype.refined.factor (n : ℕ) (l h : ℤ) (w m : ℕ → ℤ) (A B : Mat n n) (le : l≤h)
+    (dim : 1≤n) (order : ktype.refines n w m) (cap : h≤hmat.int_max_of n w) (a : cmat.det n A≠complex.zero) (b : cmat.det n B≠complex.zero)
+    (z : ℂ) (nz : z≠complex.zero) :
+    hmat.weight_minors_bounds n w (cmat.mul n A (cmat.mul n (ktype.torus (hmat.int_max_of n m) m z) B)) l h=
+    complex.mul (hmat.weight_minors_bounds n w (ktype.torus (hmat.int_max_of n m) m z) l h) (ktype.refined n l h w m A B z)
+  set D := ktype.torus (hmat.int_max_of n m) m z with hd
+  have d : cmat.det n D≠complex.zero := by rw [hd];exact ktype.torus.regular _ _ _ _ nz
+  have e : cprod_c (nat_of_int (h-l)) (fun k => cmat.principal_minor n (fun i => l+(k:ℤ)+1≤w i) (cmat.mul n A (cmat.mul n D B)))=
+      complex.mul (cprod_c (nat_of_int (h-l)) (fun k => cmat.principal_minor n (fun i => l+(k:ℤ)+1≤w i) D))
+        (cprod_c (nat_of_int (h-l)) (fun k => ktype.coeff n (hmat.int_max_of n m) (ktype.threshold n w m (l+(k:ℤ)+1)) m A B z))
+    rw [←cprod_c.mul];apply cprod_c.congr;intro k hk
+    have v := int_of_nat_of_int (h-l) (by omega)
+    have y := ktype.threshold.spec n w m (l+(k:ℤ)+1) dim order (by omega)
+    have u := ktype.coeff.factor n _ _ m A B z y.2.1 (hmat.int_max_of_spec n dim m).1 nz
+    rw [ktype.threshold.minor n w m (l+(k:ℤ)+1) _ dim order (by omega),ktype.threshold.minor n w m (l+(k:ℤ)+1) _ dim order (by omega)] at u
+    rw [hd];exact u
+  unfold ktype.refined hmat.weight_minors_bounds
+  rw [e,cmat.det_mul,cmat.det_mul,ktype.power_mul _ _ l a (complex.mul_ne_zero _ _ d b),ktype.power_mul _ _ l d b];ring

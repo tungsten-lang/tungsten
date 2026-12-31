@@ -1,3 +1,3 @@
-import modular.restricted_family_error
+import frames.restricted_family_error
 
 #axioms cfam_sum.restricted_error

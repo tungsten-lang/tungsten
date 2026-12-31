@@ -1,4 +1,4 @@
-import modular.common_window_test
+import frames.common_window_test
 
 #axioms packing.top.common_part
 #axioms packing.top.common_signed

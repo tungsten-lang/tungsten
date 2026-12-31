@@ -1,4 +1,4 @@
-import modular.affine_section_spaces
+import rh.affine_section_spaces
 
 #axioms ez.injective
 #axioms ez.meet

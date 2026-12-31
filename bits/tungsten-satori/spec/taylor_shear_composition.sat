@@ -1,4 +1,4 @@
-import modular.taylor_shear_composition
+import rh.taylor_shear_composition
 
 #axioms sz.compose
 #axioms sz.repeat

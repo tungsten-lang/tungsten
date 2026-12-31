@@ -1,4 +1,4 @@
-import modular.elementary_pair_variation
+import cm.elementary_pair_variation
 
 #axioms expansion.matrix.fixed_line
 #axioms first_order.at.local

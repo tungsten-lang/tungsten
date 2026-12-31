@@ -1,0 +1,36 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- No functional is part of the local coordinate data.
+import rh.taylor_scalar_frobenius
+
+-> wz.marks (A : CommRing σ) (R : σ → ℕ) (p k : ℕ) (t u v : σ) : Prop :=
+  ∃ h g i j, vz.mod A p (A.mul (sz.sub A h u) i) A.one ∧
+    vz.mod A p (A.mul (sz.sub A h v) j) A.one ∧
+    wz.named A R p k 0 (vz.fraction A t u i g) ∧
+    wz.named A R p k 1 (vz.fraction A t v j g) ∧ wz.named A R p k 2 g
+
++ wz.affine (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (C : SectionChart α σ) (A : CommRing σ) (U V : σ → σ)
+    (I J : σ → Prop) (z : α) (d : ℝ) (p k : ℕ) (e b t u v : σ)
+    (o : iz.model M E r) (j : M.A.J=C.J) (levels : nz.levels M C)
+    (field : hz.field M.A p) (per : vz.periodic A p)
+    (g : sz.graph C A U V I J z d) (cyc : tz.cyclic A I J e) (hb : J b)
+    (R : σ → ℕ) (labels : wz.labels M.A A R)
+    (axis : wz.axis C.J A (wz.by_label M.A R) (C.H z d) U V e)
+    (marks : wz.marks A R p k t u v) : vz.affine M.A A U I p k b t u v
+  have zero : ∀ x, M.A.J.coord 3 x=M.A.J.zero := by rw [j];exact levels.1
+  have co : wz.coordinates M.A (wz.by_label M.A R) := by intro c;exact ⟨R c,rfl⟩
+  have a := wz.module M.A A R o.1.1.1.1 zero labels
+  have div := wz.divide M E r A _ o zero a co p field per
+  have l := (nz.linear M E r o C j levels).1
+  have lin := wz.kernel M E r C _ o j levels co z d _ (axis A.one)
+  have a0 := a;rw [j] at a0 div
+  have safe := wz.protect C A _ U V I J z d e b l a0 g axis hb
+  obtain ⟨f,hom,van,val⟩ := wz.extend C.J A _ l.1 a0 div (U e) (A.mul b e) (C.H z d) lin safe
+  have read := wz.probe C A _ U V I J z d e b g axis cyc hb f hom van val
+  have add := hom.1;rw [←j] at add
+  have act : ∀ i x, wz.named A R p k i x → vz.eigen M.A A f i (vz.root A p k x)
+    intro i x name y
+    rw [wz.root M.A A R o.1.1.1.1.1 a p k field per i x name]
+    exact hom.2 _ y
+  obtain ⟨h,g0,i,w,d0,d1,n0,n1,n2⟩ := marks
+  exact ⟨f,h,g0,i,w,add,read,d0,d1,act 0 _ n0,act 1 _ n1,act 2 _ n2⟩

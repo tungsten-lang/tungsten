@@ -1,4 +1,4 @@
-import modular.taylor_projective_position
+import rh.taylor_projective_position
 
 #axioms vz.minus
 #axioms vz.change

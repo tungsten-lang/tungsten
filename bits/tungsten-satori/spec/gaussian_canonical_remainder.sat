@@ -1,4 +1,4 @@
-import modular.gaussian_canonical_remainder
+import rh.gaussian_canonical_remainder
 
 #axioms gi.canon.spec
 #axioms gi.canon.unique

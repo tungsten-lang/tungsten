@@ -1,4 +1,4 @@
-import modular.overlap_mass
+import frames.overlap_mass
 
 #axioms cfam_sum.overlap.charge
 #axioms cfam_sum.real_core

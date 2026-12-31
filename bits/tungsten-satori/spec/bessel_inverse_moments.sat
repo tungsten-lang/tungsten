@@ -1,4 +1,4 @@
-import modular.bessel_inverse_moments
+import frames.bessel_inverse_moments
 
 #axioms bframe.reverse_powers.pair
 #axioms bframe.basis.reverse_moments

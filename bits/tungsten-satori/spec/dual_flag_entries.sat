@@ -1,4 +1,4 @@
-import modular.dual_flag_entries
+import frames.dual_flag_entries
 
 #axioms cuwa.reduced_dual.last_head
 #axioms cuwa.reduced_dual.early_bound

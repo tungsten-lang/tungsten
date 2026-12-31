@@ -1,4 +1,4 @@
-import modular.section_jet_suprema
+import rh.section_jet_suprema
 
 #axioms cz.ceiling
 #axioms cz.ceilings

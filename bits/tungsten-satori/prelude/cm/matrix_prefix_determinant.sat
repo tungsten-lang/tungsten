@@ -1,0 +1,72 @@
+-- Replace the first m rows of a square coordinate map. Only
+-- their evaluations on the first m inverse columns enter the ratio.
+import cm.matrix_split_determinant
+import algebra.auerbach_ostrowski
+import algebra.frame_transport
+
+-> cmat.replace_rows (m : ℕ) (Q P : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
+  if i<m then Q i j else P i j
+
++ cmat.prefix_inverse (n m : ℕ) (le : m≤n) (P R : ℕ → ℕ → ℂ)
+    (reg : cmat.det n P≠complex.zero)
+    (read : ∀ i<n, ∀ j<m, cmat.mul n P R i j=cmat.id i j) (i j : ℕ) (hi : i<n) (hj : j<m) :
+    cmat.inv n P i j=R i j
+  have e : cmat.mul n (cmat.inv n P) (cmat.mul n P R) i j=R i j
+    rw [←cmat.mul_assoc,cmat.mul_congr_left n _ cmat.id R i j (cmat.inv_mul_eq_id n P reg i hi),cmat.mul_id_left n R i j hi]
+  rw [cmat.mul_congr_right n _ _ cmat.id i j (by intro t ht; exact read t ht j hj),cmat.mul_id_right n _ i j (by omega)] at e
+  exact e
+
++ cmat.replace_rows.det (m k : ℕ) (P R Q : ℕ → ℕ → ℂ)
+    (reg : cmat.det (m+k) P≠complex.zero)
+    (read : ∀ i<m+k, ∀ j<m, cmat.mul (m+k) P R i j=cmat.id i j) :
+    cmat.det (m+k) (cmat.replace_rows m Q P)=
+      complex.mul (cmat.det m (cmat.mul (m+k) Q R)) (cmat.det (m+k) P)
+  set S := cmat.replace_rows m Q P with hS
+  have bottom : ∀ i<k, ∀ j<m+k, cmat.mul (m+k) S (cmat.inv (m+k) P) (m+i) j=cmat.id (m+i) j
+    intro i hi j hj
+    have e : ∀ t<m+k, S (m+i) t=P (m+i) t
+      intro t ht; rw [hS]; unfold cmat.replace_rows; rw [if_neg (by omega)]
+    rw [cmat.mul_congr_left (m+k) S P _ _ _ e,cmat.mul_inv_eq_id (m+k) P reg (m+i) (by omega) j hj]
+  have ratio : cmat.det (m+k) (cmat.mul (m+k) S (cmat.inv (m+k) P))=
+      complex.mul (cmat.det m (cmat.mul (m+k) Q R)) (cmat.det k cmat.id)
+    apply cmat.det_upper_split m k
+    · intro i hi j hj
+      rw [cmat.mul_congr_left (m+k) S Q _ i j (by intro t ht; rw [hS]; unfold cmat.replace_rows; rw [if_pos hi])]
+      apply cmat.mul_congr_right; intro t ht
+      exact cmat.prefix_inverse (m+k) m (by omega) P R reg read t j ht hj
+    · intro i hi j hj; rw [bottom i hi j (by omega)]; unfold cmat.id; rw [if_neg (by omega)]
+    intro i hi j hj; rw [bottom i hi (m+j) (by omega)]; unfold cmat.id
+    by_cases h : i=j
+    · simp only [if_pos h,if_pos (by omega)]
+    rw [if_neg (by omega),if_neg h]
+  rw [cmat.det_id,complex.mul_one,cmat.det_mul,cmat.det_inv _ P reg] at ratio
+  rw [←ratio,complex.mul_assoc,complex.inv_mul_cancel _ reg,complex.mul_one]
+
++ cmat.replace_rows.factor (m k : ℕ) (P R Q B : ℕ → ℕ → ℂ)
+    (reg : cmat.det (m+k) P≠complex.zero)
+    (read : ∀ i<m+k, ∀ j<m, cmat.mul (m+k) P R i j=cmat.id i j)
+    (left : ∀ i<m, ∀ j<m, cmat.mul (m+k) Q (cmat.mul m R B) i j=cmat.id i j) :
+    cmat.det (m+k) P=complex.mul (cmat.det (m+k) (cmat.replace_rows m Q P)) (cmat.det m B)
+  have det : complex.mul (cmat.det m (cmat.mul (m+k) Q R)) (cmat.det m B)=complex.one
+    rw [←cmat.det_mul,←cmat.det_id m]; apply cmat.det_congr
+    intro i hi j hj; rw [cmat.mul_rect_assoc]; exact left i hi j hj
+  rw [cmat.replace_rows.det m k P R Q reg read,complex.mul_comm _ (cmat.det (m+k) P),complex.mul_assoc,det,complex.mul_one]
+
++ cmat.replace_rows.bound (m k : ℕ) (w : ℂ → ℝ) (hv : is_ultrametric_norm w) (P R Q B : ℕ → ℕ → ℂ)
+    (reg : cmat.det (m+k) P≠complex.zero)
+    (read : ∀ i<m+k, ∀ j<m, cmat.mul (m+k) P R i j=cmat.id i j)
+    (left : ∀ i<m, ∀ j<m, cmat.mul (m+k) Q (cmat.mul m R B) i j=cmat.id i j)
+    (top : ∀ i<m, ∀ j<m+k, w (Q i j)≤1)
+    (bot : ∀ i<m+k, m≤i → ∀ j<m+k, w (P i j)≤1) :
+    w (cmat.det (m+k) P)≤w (cmat.det m B)
+  have int : ∀ i<m+k, ∀ j<m+k, w (cmat.replace_rows m Q P i j)≤1
+    intro i hi j hj; unfold cmat.replace_rows
+    by_cases h : i<m
+    · rw [if_pos h]; exact top i h j hj
+    rw [if_neg h]; exact bot i hi (by omega) j hj
+  have bd := is_ultrametric_norm.det_le w hv (m+k) (cmat.replace_rows m Q P) 1 (by linarith) int
+  have one : ∀ a : ℕ, (1:ℝ)^a=1
+    intro a; induction a with i ih; (exact pow_zero.real 1); (rw [succ_eq_add_one.nat,pow_succ.real,ih]; ring)
+  rw [one] at bd
+  rw [cmat.replace_rows.factor m k P R Q B reg read left,hv.1.2.2.2]
+  nlinarith [hv.1.2.2.1 (cmat.det m B)]

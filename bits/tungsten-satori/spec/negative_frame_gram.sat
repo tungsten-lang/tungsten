@@ -1,4 +1,4 @@
-import modular.negative_frame_gram
+import frames.negative_frame_gram
 
 #axioms cuwa.negative_gram.hermitian
 #axioms cuwa.negative_gram.pairing

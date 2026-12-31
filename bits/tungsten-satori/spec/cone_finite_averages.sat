@@ -1,4 +1,4 @@
-import modular.cone_finite_averages
+import rh.cone_finite_averages
 
 #axioms rc.envelope.next
 #axioms rc.no_drop

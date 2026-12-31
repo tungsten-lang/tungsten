@@ -1,4 +1,4 @@
-import modular.integer_shear_partitions
+import rh.integer_shear_partitions
 
 #axioms ix.shear
 #axioms ix.rectangle

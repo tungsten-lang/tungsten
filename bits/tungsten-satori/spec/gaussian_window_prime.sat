@@ -1,4 +1,4 @@
-import modular.gaussian_window_prime
+import rh.gaussian_window_prime
 
 #axioms gi.r5.add
 #axioms gi.r5.mul

@@ -1,0 +1,36 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- On [0,2m) the excess is binary. Splitting at m-x
+-- proves the exact uniformity of the wrapped variable.
+import rh.integer_box_carry_entropy
+
+-> vx.wrap (m x : ℕ) : ℕ := if m≤x then x-m else x
+-> vx.excess (m x : ℕ) : ℕ := if m≤x then m else 0
+-> vx.map (D : FiniteDraw ℕ) (f : ℕ → ℕ) : FiniteDraw ℕ :=
+  FiniteDraw.mk D.size (fun i => f (D.run i))
+
++ vx.rotate (m x : ℕ) (l : x≤m) (f : ℕ → ℝ) :
+    (∑ y<m, f (vx.wrap m (x+y)))=∑ y<m, f y
+  have s := sum_below.split.real (fun i => f (vx.wrap m (x+i))) (m-x) x
+  have t := sum_below.split.real f x (m-x)
+  have u : m-x+x=m := by omega;have v : x+(m-x)=m := by omega
+  rw [u] at s;rw [v] at t
+  have a : (∑ y<m-x, f (vx.wrap m (x+y)))=∑ y<m-x, f (x+y)
+    apply sum_below.congr;intro i hi;unfold vx.wrap;rw [if_neg (by omega)]
+  have b : (∑ y<x, f (vx.wrap m (x+(m-x+y))))=∑ y<x, f y
+    apply sum_below.congr;intro i hi;unfold vx.wrap
+    have e : x+(m-x+i)-m=i := by omega
+    rw [if_pos (by omega),e]
+  rw [s,a,b,t,add_comm.real]
+
++ vx.balance (I : FiniteDraw ℕ) (m : ℕ) (p : 0<m) (a : I.all (fun x => x≤m)) (f : ℕ → ℝ) :
+    (vx.map (vx.add I m) (vx.wrap m)).total f=(I.size:ℝ)*(vx.box m).total f
+  change (vx.add I m).total (fun x => f (vx.wrap m x))=(I.size:ℝ)*(vx.box m).total f
+  unfold vx.add;rw [draw.mix_total I (vx.box m) _ p]
+  change (∑ i<I.size, ∑ y<m, f (vx.wrap m (I.run i+y)))=(I.size:ℝ)*(∑ y<m, f y)
+  rw [←sum_const.real];apply sum_below.congr;intro i hi
+  exact vx.rotate m (I.run i) (a i hi) f
+
++ vx.restore (m x : ℕ) : vx.wrap m x+vx.excess m x=x
+  unfold vx.wrap vx.excess;by_cases h : m≤x
+  · rw [if_pos h,if_pos h];omega
+  rw [if_neg h,if_neg h];omega

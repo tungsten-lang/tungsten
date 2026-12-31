@@ -1,4 +1,4 @@
-import modular.swept_product_density
+import frames.swept_product_density
 
 #axioms fgl.arch.swept_density.range
 #axioms fgl.arch.swept_density.cover

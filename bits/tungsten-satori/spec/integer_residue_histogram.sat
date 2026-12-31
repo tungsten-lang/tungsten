@@ -1,4 +1,4 @@
-import modular.integer_residue_histogram
+import rh.integer_residue_histogram
 
 #axioms rd.swap
 #axioms rd.trans

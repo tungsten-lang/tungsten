@@ -1,0 +1,19 @@
+-- A positive-level column uses only the indicated target class.
+import frames.sampled_coefficient_support
+import frames.normalized_family_mean
+
+-> amp.column_samples (m x y : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (t : ℕ) (a : α) : ℂ :=
+  amp.fixed m x pull W (fun j => amp.indicator (C j)) (k t) (Y t) (q t) (y/m,a) y
+
+-> amp.positive_mean (P : α → Prop) (b : α → ℕ) (F : ℕ → α → ℂ) (ν : ℂ) : ℂ :=
+  ltest.mean (fun t => cfam_sum.normalized (fun a => P a ∧ b a≠0) (F t) ν)
+
++ amp.coefficient.sum (P : α → Prop) (b : α → ℕ) (m x y : ℕ)
+    (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
+    (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ)
+    (tail : cfam_abs.tight (fun a => P a ∧ b a≠0) (amp.column_samples m x y pull W C k Y q)) :
+    cfam_sum P (fun a => if b a=0 then complex.zero else amp.coefficient m x y pull W C k Y q ν a)
+      (amp.positive_mean P b (amp.column_samples m x y pull W C k Y q) ν)
+  unfold amp.coefficient amp.positive_mean
+  exact cfam_sum.normalized.except ltest.mean ltest.mean.spec P b (amp.column_samples m x y pull W C k Y q) ν tail

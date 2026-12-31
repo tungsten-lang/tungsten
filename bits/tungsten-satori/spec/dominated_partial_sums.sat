@@ -1,4 +1,4 @@
-import modular.dominated_partial_sums
+import frames.dominated_partial_sums
 
 #axioms cfs.eventually.tail
 #axioms cfam_sum.partial_error

@@ -1,4 +1,4 @@
-import modular.graded_skew
+import cm.graded_skew
 
 #axioms cuwa.strict.above
 #axioms cuwa.above.strict

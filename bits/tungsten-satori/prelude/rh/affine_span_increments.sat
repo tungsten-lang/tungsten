@@ -1,0 +1,45 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Away from the marks the evaluation rank is the same
+-- dimension difference at every point, hence is generic.
+import rh.affine_subbundle_sections
+
++ ez.increment (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (D : ℕ → η) (l : ez.bound P D) (n : ℕ) (a : ∀ s, n≤s → ez.sat P D s) (j : ℕ) :
+    P.B.rank (D (j+1))-P.B.rank (D j)=E.rank (E.gen (D (j+1)))
+  have t : ez.small P (j+1) (D (j+1)) := l (j+1)
+  symm
+  apply b.2.2.1.2 _ _ t n
+  intro s u;symm;exact ez.exact P b.1 s D l (a s u) j
+
++ ez.gc (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (k : ℕ) (U : η) (l : ez.small P k U) : P.B.le U (E.sec (E.gen U) k)
+  have g := b.2.2.2.2;unfold ez.sections at g
+  exact (g.2.1 k U l (E.gen U)).mp (b.2.1.1 _)
+
++ ez.span_mono (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (k : ℕ) (U V : η) (l : ez.small P k U) (r : ez.small P k V) (c : P.B.le U V) :
+    E.le (E.gen U) (E.gen V)
+  have g := b.2.2.2.2;unfold ez.sections at g
+  have t := b.1.1.2.1
+  have v := t.2.2.2.2.2.2.2 _ _ _ c (ez.gc P E b k V r)
+  exact (g.2.1 k U l (E.gen V)).mpr v
+
++ ez.rise (P : JetGeometry σ η) (E : SectionFamily τ η) (b : ez.model P E)
+    (D : ℕ → η) (l : ez.bound P D) (s : ℕ) (a : ez.sat P D s) (i j : ℕ) :
+    i≤j → E.le (E.gen (D i)) (E.gen (D j))
+  induction j with t j ih t
+  · have u : i=0 := by omega
+    rw [u];exact b.2.1.1 _
+  rw [succ_eq_add_one.nat]
+  by_cases w : i≤j
+  · have m : P.B.le (P.push s (D j)) (D (j+1))
+      apply (b.1.1.2.2.1 _ _).mpr;intro y h
+      obtain ⟨x,u,v⟩ := (b.1.2.2.1 _ _ _).mp h;rw [←v]
+      exact (a j x (l j x u)).mpr u
+    have lj : ez.small P j (D j) := l j
+    have ln : ez.small P (j+1) (D (j+1)) := l (j+1)
+    have p := ez.span_mono P E b (j+1) _ _ (ez.small_push P b.1 s j (D j) lj) ln m
+    rw [ez.span_push P E b s j (D j) lj] at p
+    exact b.2.1.2.1 _ _ _ (ih w) p
+  have u : i=j+1 := by omega
+  rw [u];exact b.2.1.1 _

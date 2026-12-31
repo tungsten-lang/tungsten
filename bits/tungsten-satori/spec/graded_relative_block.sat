@@ -1,4 +1,4 @@
-import modular.graded_relative_block
+import frames.graded_relative_block
 
 #axioms cuwa.relative_block.ok
 #axioms cuwa.relative_block.move

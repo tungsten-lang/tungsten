@@ -1,4 +1,4 @@
-import modular.bessel_graph_sums
+import cm.bessel_graph_sums
 
 #axioms BesselGraphSum.field.limit
 #axioms BesselGraphSum.term.shift

@@ -1,0 +1,31 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- All marks and the observer use the same difference
+-- of factorial exponents. This is a cover from the coarse
+-- grid to the absolute fine scale.
+import rh.affine_optimal_sequence
+
+-> jz.fixed_through (P : JetGeometry σ η) (q : ℕ) : Prop :=
+  ∀ i, i≤4 → hz.iter (P.A.N i) q=P.A.N i
+
++ jz.cover (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (p : ℕ) (g : hz.geometry P E p)
+    (k n : ℕ) (h : n≤4) (w : jz.fixed_through P (p^k)) :
+    ez.cover P E n (p^k) (hz.pull P E (p^k))
+  have t : 2≤p := g.1.1.1
+  have l := pow_pos.nat p k (by omega)
+  refine ⟨?_,?_,?_,hz.transfer P E r b p g k⟩
+  · intro s j x;exact hz.parameter P.A b.1.1.1.1 s s p k g.1.1 g.1.2.1 (w s (by omega)) x
+  · intro d U u;exact ⟨hz.image P (p^k) U,hz.mapped P b.1.1 g.2.1 _ l _ _ u⟩
+  intro x;exact (hz.induced P E r b p g k x).1
+
++ jz.relative (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (b : ez.ready P E r) (C : SectionChart α σ) (K : ResidueCone α)
+    (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (n : ℕ) (h : ez.valid P C K X c L n)
+    (q : ℕ) (l : 0<q) (f : τ → τ) (g : ez.cover P E n q f)
+    (S T : SectionRanks τ) (e : S=jz.coarse P E C X c L n) (v : T=jz.fine P E C X c L n q)
+    (a : cz.system S) : cz.cover S T q f
+  have w := ez.fine_list P C K X c L n h q l
+  have y := fz.pairing P E b.1 b.2.1 _ _ n w
+  have d : dz.multiple P.B S T (fun i => az.rank C.H r (X i)) c q f
+    rw [e,v];exact ez.multiple P E r b C K X c L n h (fz.base P E C X c L) q l f g _ y
+  exact cz.scale S T a (fun i => az.rank C.H r (X i)) c h.2.2.2.1 q f ⟨dz.provide P.B T d.1,d.2⟩

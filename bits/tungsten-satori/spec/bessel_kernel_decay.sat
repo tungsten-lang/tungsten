@@ -1,4 +1,4 @@
-import modular.bessel_kernel_decay
+import cm.bessel_kernel_decay
 
 #axioms bframe.model.gap
 #axioms bframe.ambient.chart_size

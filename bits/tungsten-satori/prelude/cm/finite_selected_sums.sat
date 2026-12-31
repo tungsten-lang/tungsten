@@ -1,0 +1,52 @@
+-- Group a real sum by a finite label, or extract the single
+-- term satisfying a test. Neither operation needs positivity.
+import cm.filtered_real_sums
+import determinant
+import choice
+
++ fin_filter.only (n : ℕ) (P : ℕ → Prop) (w : ℕ → ℝ) (j : ℕ) (hj : j<n) (a : P j)
+    (single : ∀ i<n, P i → i=j) :
+    (∑ i<n, if P i then w i else 0)=w j
+  have e : (∑ i<n, if P i then w i else 0)=∑ i<n, w i*(if i=j then 1 else 0)
+    apply sum_below.congr; intro i hi
+    by_cases h : P i
+    · rw [if_pos h,if_pos (single i hi h)]; ring
+    have ne : i≠j := by intro eq; rw [eq] at h; exact h a
+    rw [if_neg h,if_neg ne]; ring
+  rw [e,sum_below.single.real w n j hj]
+
++ fin_filter.parts (n c : ℕ) (I : ℕ → ℕ) (w : ℕ → ℝ) (B : ℕ → ℝ)
+    (lab : ∀ i<n, I i<c)
+    (each : ∀ p<c, ∀ m, ∀ f : ℕ → ℕ, (∀ i<m, f i<n ∧ I (f i)=p) →
+      (∀ i<m, ∀ j<m, f i=f j → i=j) → (∑ i<m, w (f i))≤B p) :
+    (∑ i<n, w i)≤∑ p<c, B p
+  have e : (∑ i<n, w i)=∑ i<n, ∑ p<c, if I i=p then w i else 0
+    apply sum_below.congr; intro i hi; symm
+    exact fin_filter.only c (fun p => I i=p) (fun _ => w i) (I i) (lab i hi) rfl (fun p hp h => h.symm)
+  rw [e,sum_swap_real (fun i p => if I i=p then w i else 0) n c]
+  apply sum_le.real; intro p hp
+  exact fin_filter.sum_part (fun i => I i=p) n w (B p) (each p hp)
++ fin_filter.one_per_row (n : ℕ) (r : ℕ → ℕ) (P : ℕ → ℕ → Prop) (w : ℕ → ℕ → ℝ) (B : ℝ)
+    (one : ∀ i<n, ∀ j<r i, ∀ k<r i, P i j → P i k → j=k)
+    (part : ∀ m, ∀ f g : ℕ → ℕ, (∀ i<m, f i<n ∧ g i<r (f i) ∧ P (f i) (g i)) →
+      (∀ i<m, ∀ j<m, f i=f j → i=j) → (∑ i<m, w (f i) (g i))≤B) :
+    (∑ i<n, ∑ j<r i, if P i j then w i j else 0)≤B
+  set Q := fun i => ∃ j<r i, P i j with hQ
+  set J := fun i => choice (fun j => j<r i ∧ P i j) with hJ
+  have hit : ∀ i, Q i → J i<r i ∧ P i (J i)
+    intro i h; rw [hQ] at h; rw [hJ]; exact choice.spec _ h
+  have e : (∑ i<n, ∑ j<r i, if P i j then w i j else 0)=∑ i<n, if Q i then w i (J i) else 0
+    apply sum_below.congr; intro i hi
+    by_cases h : Q i
+    · rw [if_pos h]
+      have a := hit i h
+      exact fin_filter.only (r i) (P i) (w i) (J i) a.1 a.2 (fun j hj b => one i hi j hj _ a.1 b a.2)
+    rw [if_neg h]
+    have z : (∑ j<r i, if P i j then w i j else 0)=∑ j<r i, (0:ℝ)
+      apply sum_below.congr; intro j hj
+      have ne : ¬P i j := by intro u; apply h; rw [hQ]; exact ⟨j,hj,u⟩
+      rw [if_neg ne]
+    rw [z,sum_const.real]; ring
+  rw [e]; apply fin_filter.sum_part Q n (fun i => w i (J i)) B
+  intro m f ord inj
+  exact part m f (fun i => J (f i)) (fun i hi => ⟨(ord i hi).1,hit (f i) (ord i hi).2⟩) inj

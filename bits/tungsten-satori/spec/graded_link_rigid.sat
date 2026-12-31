@@ -1,4 +1,4 @@
-import modular.graded_link_rigid
+import cm.graded_link_rigid
 
 #axioms cuwa.reading.scaled
 #axioms cuwa.reading.principal

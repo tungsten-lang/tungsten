@@ -17,7 +17,7 @@
 import analysis.cm_complex_multiplication
 import analysis.cm_finite_lattices
 import analysis.cm_twisted_translate
-import modular.cm_tight_frames
+import cm.cm_tight_frames
 
 + ctcj.exists_norm_gal_torsion_value_le (d : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (w1 w2 t a1 Om0 : ℂ)
     (hC : cm_lat d w1 w2 t a1) (hL : ∀ z : ℂ, clattice w1 w2 z ↔ ∃ a : ℂ, quad_int d a ∧ z = complex.mul Om0 a) :

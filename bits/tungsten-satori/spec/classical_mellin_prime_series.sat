@@ -1,4 +1,4 @@
-import modular.classical_mellin_prime_series
+import rh.classical_mellin_prime_series
 
 #axioms pcount.principal.coeff
 #axioms pcount.principal.dseries

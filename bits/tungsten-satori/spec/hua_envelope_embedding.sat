@@ -1,4 +1,4 @@
-import modular.hua_envelope_embedding
+import frames.hua_envelope_embedding
 
 #axioms finite_mask.total.push
 #axioms hua.head_fibers.push

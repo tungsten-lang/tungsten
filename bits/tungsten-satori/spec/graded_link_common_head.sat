@@ -1,4 +1,4 @@
-import modular.graded_link_common_head
+import cm.graded_link_common_head
 
 #axioms cuwa.flat.turn
 #axioms cuwa.flat.apply

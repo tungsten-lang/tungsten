@@ -1,4 +1,4 @@
-import modular.affine_frobenius_fixed
+import rh.affine_frobenius_fixed
 
 #axioms hz.action
 #axioms hz.fixed

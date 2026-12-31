@@ -1,4 +1,4 @@
-import modular.partition_information_sum
+import rh.partition_information_sum
 
 #axioms ix.triangle
 #axioms ix.product

@@ -1,4 +1,4 @@
-import modular.graded_eichler_class
+import frames.graded_eichler_class
 
 #axioms cuwa.eichler.integral_head
 #axioms cuwa.eichler.integral_flag

@@ -1,4 +1,4 @@
-import modular.finite_scalar_separation
+import frames.finite_scalar_separation
 
 #axioms cmat.integral_rect.fixed
 #axioms frame_ring.mod_cols.scalar

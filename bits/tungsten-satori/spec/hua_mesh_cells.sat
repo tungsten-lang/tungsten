@@ -1,4 +1,4 @@
-import modular.hua_mesh_cells
+import frames.hua_mesh_cells
 
 #axioms hua.cell.same
 #axioms hua.cell.error

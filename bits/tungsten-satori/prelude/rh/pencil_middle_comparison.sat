@@ -1,0 +1,19 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Check the weakening at the middle mark separately from
+-- the additional coordinate structure used for reversal.
+import rh.pencil_saturated_middle
+
++ oz.relax (P : UnitPencil α δ) (T : OrbitTriple α) (g : δ) (t : yx.triple P T g) :
+    oz.triple P T g
+  exact ⟨t.1,t.2.1,by linarith [t.2.2.1.1,t.2.2.2]⟩
+
++ oz.middle (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
+    (T : OrbitTriple α) (g : δ) (s : oz.triple P T g) (x : α)
+    (b : yx.split P.U T x) :
+    P.B.inner g (P.X.constant x)=P.U.inner x T.y
+  apply le_antisymm.real
+  · exact oz.test P m h T g s x
+  obtain ⟨_,f,z,k⟩ := h.2.1.1 x
+  have a := s.2.1.2.2 _ f
+  unfold yx.sum at a;unfold yx.split at b
+  rw [k,k,k,z,h.1.1.1.1.1 T.down x,h.1.1.1.1.1 T.up x,h.1.1.1.1.1 T.y x] at a;linarith

@@ -1,4 +1,4 @@
-import modular.scalar_box_excess
+import rh.scalar_box_excess
 
 #axioms vx.couple
 #axioms vx.radius

@@ -1,4 +1,4 @@
-import modular.hua_padded_columns
+import frames.hua_padded_columns
 
 #axioms hua.pad.det
 #axioms hua.pad.weight

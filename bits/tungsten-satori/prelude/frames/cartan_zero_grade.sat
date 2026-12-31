@@ -1,0 +1,44 @@
+-- A positive-degree compact Cartan remains zero at a vector of Hermitian energy zero.
+import cm.cm_hermitian_grade
+import cm.doubled_cartan_test
+import algebra.signed_schur_columns
+import sum_support
+
++ schur.positive_column_lower (row : ℕ → ℤ) (cut : ℤ) (a g : ℕ) (ap : 0<a) (gp : 0<g)
+    (upper : row a≤cut) (lower : cut+(g:ℤ)+1≤row (a-1)) : g≤schur.positive_columns row cut a
+  have gz := (cast_lt.int 0 g).mpr gp; rw [cast_zero.int] at gz
+  unfold schur.positive_columns; rw [if_neg (by omega),max_eq_right.int _ _ upper,if_pos (by omega)]
+  apply (cast_le.int _ _).mp; rw [int_of_nat_of_int _ (by omega)]; omega
+
++ SchurLetters.degree_lower_column (S : SchurLetters) (f h g : ℕ) (cols : ∀ t<f, h<S.rank t ∧ g≤S.weight t h) :
+    f*(h*g)≤S.degree f
+  unfold SchurLetters.degree; rw [←sum_const.nat (h*g) f]
+  apply sum_le.nat; intro t tt; unfold schur.deg
+  have term := single_le_sum.nat (fun j => j*S.weight t j) (S.rank t) h (by intro k kk; omega) (cols t tt).1
+  have le := mul_le_mul_left.nat h g (S.weight t h) (cols t tt).2; omega
+
++ CartanBlock.zero_energy (C : CartanBlock) (L : FockLetterLayout) (S T : SchurLetters) (a : ℕ) (et es : ℕ → ℤ)
+    (H Z : ℕ → ℕ → ℕ → ℂ) (v : Vec C.weight) (x : Vec (L.places*(L.rows*L.columns)))
+    (shape : S.variables=L.places*(L.rows*L.columns)) (same : T.variables=S.variables) (positive : 0<S.degree L.places+T.degree L.places) :
+    let n := L.places*(L.rows*L.columns) in
+    (∀ t<L.places, cmat.is_unitary L.rows cmat.id (H t)) → (∀ t<L.places, cmat.is_unitary L.columns cmat.id (Z t)) →
+    (∀ t<L.places, ∀ i<L.columns, ∀ j<L.columns, ¬(a≤i ↔ a≤j) → Z t i j=complex.zero) →
+    complex.re (cdot n x x)=0 → C.compact_weyl_test L S T a et es H Z v x=complex.zero ∧ C.compact_polynomial_value L S T a et es H Z v x=complex.zero
+  intro hu zu sign en; set n := L.places*(L.rows*L.columns) with hn
+  have van : ∀ i<n, x i=complex.zero
+    have e := en; rw [cdot.self_re] at e
+    have each := (sum_below.eq_zero_iff.real (fun i => complex.norm_sq (x i)) n (by intro i ii; exact complex.norm_sq_nonneg _)).mp e
+    intro i ii; exact (complex.norm_sq_eq_zero _).mp (each i ii)
+  rw [hn] at shape van
+  have dil := CartanBlock.compact_weyl_dilate C L S T a et es H Z v 0 x x shape same hu zu sign (by intro i ii; rw [van i ii,complex.mul_zero])
+  unfold fock.dilation_weight at dil; rw [zero_pow.real _ (by omega),zero_mul.real] at dil
+  have zero : complex.of_real 0=complex.zero := by rfl
+  rw [zero,complex.zero_mul] at dil
+  have eval := CartanBlock.compact_test_polynomial C L S T a et es H Z v x shape same hu zu sign
+  unfold fock.vacuum at eval; rw [←hn,en] at eval
+  have unit : complex.of_real (exp (-(0:ℝ)/2))=complex.one := by have h : -(0:ℝ)/2=0 := by ring; rw [h,exp_zero]; rfl
+  rw [unit,complex.one_mul] at eval; exact ⟨dil,(by rw [←eval]; exact dil)⟩
+
+#axioms schur.positive_column_lower
+#axioms SchurLetters.degree_lower_column
+#axioms CartanBlock.zero_energy

@@ -1,4 +1,4 @@
-import modular.refined_circle_minors
+import frames.refined_circle_minors
 
 #axioms ktype.range
 #axioms ktype.refined.poly

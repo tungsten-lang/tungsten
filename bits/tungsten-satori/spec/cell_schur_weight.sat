@@ -1,4 +1,4 @@
-import modular.cell_schur_weight
+import frames.cell_schur_weight
 
 #axioms amp.schur_weight.scalar
 #axioms amp.schur_weight.compare

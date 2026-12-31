@@ -1,4 +1,4 @@
-import modular.positive_orbit_table
+import frames.positive_orbit_table
 
 #axioms galg.orbit_index
 #axioms galg.orbit_shift.action

@@ -1,0 +1,48 @@
+-- A rational unitary change preserves the Gram matrix and
+-- reflects equality of the transported subspaces.
+import cm.matrix_regular_chart
+
++ cmat.gram_cols.unitary (b : ℕ) (U B : ℕ → ℕ → ℂ) (unit : cmat.is_unitary b cmat.id U) :
+    cmat.gram_cols b (cmat.mul b U B)=cmat.gram_cols b B
+  funext i; funext j; rw [cmat.gram_cols_comp]
+  unfold cmat.gram_cols
+  apply cmat.mul_congr_right; intro k hk
+  have row : ∀ j<b, cmat.gram_cols b U k j=cmat.id k j := cmat.unitary_adj_mul_eq_id b U unit k hk
+  have e := cmat.mul_congr_left b (cmat.gram_cols b U) cmat.id B k j row
+  rw [cmat.mul_id_left b B k j hk] at e; exact e
+
++ cmat.unitary.frame_entries (E : ℂ → Prop) (f : csubfield E) (b h : ℕ)
+    (U B : ℕ → ℕ → ℂ) (mem : ∀ i<b, ∀ j<b, E (U i j)) (fr : cmat.coordinate_frame E b h B) :
+    ∀ i<b, ∀ j<h, E (cmat.mul b U B i j)
+  intro i hi j hj; unfold cmat.mul; apply csubring.csum_mem E f.1; intro k hk
+  exact f.1.2.2.2.2 _ _ (mem i hi k hk) (fr.1 k hk j hj)
+
++ cmat.col_span.unitary (b h : ℕ) (U B : ℕ → ℕ → ℂ) (unit : cmat.is_unitary b cmat.id U)
+    (x : ℕ → ℂ) :
+    cmat.col_span b h B x ↔ cmat.col_span b h (cmat.mul b U B) (cmat.apply b U x)
+  constructor
+  · intro a; apply (cmat.col_span.mul b b h U B _).mpr
+    exact ⟨x,by intro i hi; rfl,a⟩
+  intro a
+  obtain ⟨y,eq,z,span⟩ := (cmat.col_span.mul b b h U B _).mp a
+  refine ⟨z,?_⟩
+  have left := cmat.unitary_adj_mul_eq_id b U unit
+  intro i hi
+  have e := cmat.apply.agree b (cmat.adj U) _ _ eq i
+  rw [cmat.apply.undo b (cmat.adj U) U left x i hi,cmat.apply.undo b (cmat.adj U) U left y i hi] at e
+  rw [e,span i hi]
+
++ cuwa.same_head.cancel_unitary (E : ℂ → Prop) (f : csubfield E) (b h : ℕ)
+    (U B C : ℕ → ℕ → ℂ) (mem : ∀ i<b, ∀ j<b, E (U i j)) (unit : cmat.is_unitary b cmat.id U)
+    (same : cuwa.same_head E b h (cmat.mul b U B) (cmat.mul b U C)) :
+    cuwa.same_head E b h B C
+  intro x
+  have e : (∀ i<b, E (x i)) → ∀ i<b, E (cmat.apply b U x i)
+    intro m i hi; unfold cmat.apply; apply csubring.csum_mem E f.1; intro k hk
+    exact f.1.2.2.2.2 _ _ (mem i hi k hk) (m k hk)
+  have l := cmat.col_span.unitary b h U B unit x
+  have r := cmat.col_span.unitary b h U C unit x
+  have s := same (cmat.apply b U x)
+  constructor
+  · intro a; exact ⟨a.1,r.mpr (s.mp ⟨e a.1,l.mp a.2⟩).2⟩
+  intro a; exact ⟨a.1,l.mpr (s.mpr ⟨e a.1,r.mp a.2⟩).2⟩

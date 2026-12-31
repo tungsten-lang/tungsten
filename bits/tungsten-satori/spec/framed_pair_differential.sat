@@ -1,4 +1,4 @@
-import modular.framed_pair_differential
+import cm.framed_pair_differential
 
 #axioms dsnear.paired.translate
 #axioms dsnear.paired.diff

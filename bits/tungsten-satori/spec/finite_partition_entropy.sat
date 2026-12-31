@@ -1,4 +1,4 @@
-import modular.finite_partition_entropy
+import rh.finite_partition_entropy
 
 #axioms ix.value
 #axioms ix.add

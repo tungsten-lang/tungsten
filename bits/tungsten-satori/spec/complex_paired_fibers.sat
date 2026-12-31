@@ -1,4 +1,4 @@
-import modular.complex_paired_fibers
+import frames.complex_paired_fibers
 
 #axioms amp.period.mask_abs
 #axioms amp.period.paired

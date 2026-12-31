@@ -1,4 +1,4 @@
-import modular.uniform_frame_representatives
+import frames.uniform_frame_representatives
 
 #axioms finite_code.window
 #axioms hua.raw_rows.same

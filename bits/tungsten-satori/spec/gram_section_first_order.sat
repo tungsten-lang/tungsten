@@ -1,4 +1,4 @@
-import modular.gram_section_first_order
+import frames.gram_section_first_order
 
 #axioms sgrid.rate.product
 #axioms sgrid.regular.top

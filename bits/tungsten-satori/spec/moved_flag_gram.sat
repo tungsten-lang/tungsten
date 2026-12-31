@@ -1,4 +1,4 @@
-import modular.moved_flag_gram
+import frames.moved_flag_gram
 
 #axioms cuwa.moved_columns.apply
 #axioms cuwa.moved_columns.psd

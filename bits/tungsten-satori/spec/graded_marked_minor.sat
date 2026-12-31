@@ -1,4 +1,4 @@
-import modular.graded_marked_minor
+import frames.graded_marked_minor
 
 #axioms cmat.inj_cols.two_rows
 #axioms clmn.frame_index.minor

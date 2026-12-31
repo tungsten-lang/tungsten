@@ -1,4 +1,4 @@
-import modular.cm_lattice_successive_minima
+import cm.cm_lattice_successive_minima
 
 #axioms csbe.greedy.independent
 #axioms csbe.greedy.minima

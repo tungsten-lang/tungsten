@@ -1,4 +1,4 @@
-import modular.positive_class_cells
+import frames.positive_class_cells
 
 #axioms amp.cell_integral.re_mono
 #axioms amp.cell_integral.re_nonneg

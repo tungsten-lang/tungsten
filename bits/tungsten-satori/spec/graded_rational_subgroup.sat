@@ -1,4 +1,4 @@
-import modular.graded_rational_subgroup
+import cm.graded_rational_subgroup
 
 #axioms cuwa.rational_group.isometry
 #axioms cuwa.rational_group.product

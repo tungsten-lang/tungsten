@@ -1,4 +1,4 @@
-import modular.local_integral_limit
+import cm.local_integral_limit
 
 #axioms dsnear.gap.unitary
 #axioms dsnear.den.exp

@@ -1,4 +1,4 @@
-import modular.unequal_packing_sums
+import frames.unequal_packing_sums
 
 #axioms tail_order.pad
 #axioms tail_order.pad_count

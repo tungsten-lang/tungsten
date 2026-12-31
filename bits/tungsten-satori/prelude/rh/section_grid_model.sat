@@ -1,0 +1,33 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- One atlas for both sets of marked points. gen takes an
+-- arbitrary space of polynomials to its generated subbundle.
+-- G specializes any subbundle at this chart's observer.
+import rh.section_flag_lifts
+
+structure SectionAtlas ρ σ τ :=
+  (jets : ρ → TaylorModule σ)
+  (gen : ρ → ℕ → ((ℕ → σ) → Prop) → τ)
+  (G : ρ → τ → σ → Prop)
+
+-> cz.grid (M : SectionAtlas ρ σ τ) (k : ρ) (C : SectionChart α σ)
+    (P : UnitPencil α δ) (r : (σ → Prop) → ℝ) (V : δ → α)
+    (n : ℕ) (s : ℕ → ℕ) (c : ℝ) : Prop :=
+  ∀ X, bz.weights (az.grid C.H C.U c) n X →
+    ∀ L, bz.range C.J C.H n X c L → ∃ S : SectionRanks τ,
+      S.n=n ∧ S.L=L ∧ cz.system S ∧ cz.observe S C (M.G k) r ∧
+      (∀ d, S.span d=M.gen k d (bz.gamma C.J C.H n X c L d)) ∧
+      ∀ A, cz.flag S A → ∃ w, cz.lift S C P (M.G k) r V s X c A w
+
+-> cz.atlas (M : SectionAtlas ρ σ τ) (k : ρ) (C : SectionChart α σ)
+    (P : UnitPencil α δ) (r : (σ → Prop) → ℝ) (V : δ → α) (s : ℕ → ℕ) : Prop :=
+  (∀ d A, C.span d A=M.G k (M.gen k d A)) ∧
+  ∀ L : ℝ, ∃ c, 0<c ∧ L≤c ∧ cz.grid M k C P r V 3 s c ∧ cz.grid M k C P r V 4 s c
+
++ cz.unique (P : UnitPencil α δ) (a : tx.space P.B) (n : ℕ) (s : ℕ → ℕ) (X : ℕ → α)
+    (g w : δ) (x : bz.grad P n s X g) (y : bz.grad P n s X w) : g=w
+  have m := a.1.1
+  have l := x.2.2 w y.1
+  have r := y.2.2 g x.1
+  apply a.1.2.2
+  rw [m.2.2.1]
+  linarith [m.1 g w,x.2.1,y.2.1]

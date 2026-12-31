@@ -1,4 +1,4 @@
-import modular.gaussian_sheet_linearity
+import rh.gaussian_sheet_linearity
 
 #axioms lm.sheet.add
 #axioms lm.both.add

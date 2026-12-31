@@ -1,0 +1,17 @@
+-- Continuity of projected left multiplication only needs the finite matrix entries.
+import frames.archimedean_tuple_projection
+import frames.frame_density_limits
+import cm.matrix_subsequence_criterion
+
++ fgl.arch.turn.tends (N n : ℕ) (ρ : (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ)
+    (proj : fgl.arch.projection N n ρ) (Q : ℕ → ℕ → ℕ → ℂ)
+    (X : ℕ → ℕ → ℕ → ℕ → ℂ) (Y : ℕ → ℕ → ℕ → ℂ)
+    (lim : ∀ i<euler_totient N, cmat.tends n (fun t => X t i) (Y i)) :
+    ∀ i<euler_totient N, cmat.tends n (fun t => fgl.arch.turn n ρ Q (X t) i) (fgl.arch.turn n ρ Q Y i)
+  intro i hi
+  have a := cmat.tends.mul n (fun _ => Q i) (fun t => X t i) (Q i) (Y i) (cmat.tends.const n (Q i)) (lim i hi)
+  apply cmat.tends.congr n (fun t => cmat.mul n (Q i) (X t i)) _ (cmat.mul n (Q i) (Y i)) _ a
+  · intro t;unfold fgl.arch.turn
+    exact cmat.eq_on_symm n _ _ (proj.entry (fun j => cmat.mul n (Q j) (X t j)) i hi)
+  unfold fgl.arch.turn
+  exact cmat.eq_on_symm n _ _ (proj.entry (fun j => cmat.mul n (Q j) (Y j)) i hi)

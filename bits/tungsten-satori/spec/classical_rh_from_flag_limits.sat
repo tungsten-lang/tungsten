@@ -1,4 +1,0 @@
-import modular.classical_rh_from_flag_limits
-
-#axioms jz.arithmetic
-#axioms gi.rh_of_flag_limits

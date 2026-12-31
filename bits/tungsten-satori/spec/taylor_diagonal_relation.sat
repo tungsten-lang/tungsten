@@ -1,4 +1,4 @@
-import modular.taylor_diagonal_relation
+import rh.taylor_diagonal_relation
 
 #axioms sz.cancel
 #axioms sz.diagonal

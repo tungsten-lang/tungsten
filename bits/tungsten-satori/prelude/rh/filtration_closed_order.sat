@@ -1,0 +1,45 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Estimate failure of order by the distance to the meet.
+-- The estimate varies continuously under shifts as well.
+import rh.parabolic_section_coordinates
+import rh.parabolic_gradient_norm
+
++ bz.dist_shift (C : SectionChart α σ) (K : ResidueCone α) (h : bz.base C K)
+    (k : tx.space K) (x y : α) (u v : ℝ) :
+    (K.dist (C.S u x) (C.S v y))^2=(K.dist x y)^2+2*(u-v)*(K.inner x C.a-K.inner y C.a)+((u-v)*C.B)^2
+  obtain ⟨_,_,_,s,m,_⟩ := h.1
+  have t := k.1.1.1
+  rw [k.1.1.2.2.1,k.1.1.2.2.1]
+  have b := rc.diag K k.1.1 k.1.2.1
+  rw [←b (C.S u x),←b (C.S v y),←b x,←b y]
+  rw [s u x (C.S u x),s v y (C.S v y),s u x (C.S v y)]
+  rw [t x (C.S u x),t y (C.S v y),t x (C.S v y),s u x x,s v y y,s v y x,t y x,m u x,m v y]
+  ring
+
++ bz.diagonal (C : SectionChart α σ) (K : ResidueCone α) (h : bz.base C K)
+    (x y : α) (l : az.le C.H x y) : C.meet x y=x
+  have ext := h.2.2.2.2.2.2.1
+  have b := h.2.2.2.2.1
+  apply ext;intro t v
+  constructor
+  · intro q;exact ((b x y t v).mp q).1
+  intro q;exact (b x y t v).mpr ⟨q,l t v q⟩
+
++ bz.closure (C : SectionChart α σ) (K : ResidueCone α) (h : bz.base C K)
+    (k : tx.space K) (x y z w : α) (u r : ℝ) (b : 0≤r*C.B)
+    (l : K.dist x z≤r*C.B) (a : K.dist y w≤r*C.B)
+    (o : az.le C.H z (C.S (u+r) w)) :
+    K.dist (C.meet x (C.S u y)) x≤4*r*C.B
+  have g := bz.dist_shift C K h k y w u u
+  have q : K.dist (C.S u y) (C.S u w)=K.dist y w
+    apply tx.root _ _ (k.2.2 (C.S u y) (C.S u w)) (k.2.2 y w);linarith
+  have d := bz.dist_shift C K h k w w u (u+r)
+  have z0 : (K.dist w w)^2=0 := by rw [k.1.1.2.2.1,rc.diag K k.1.1 k.1.2.1];ring
+  have f : K.dist (C.S u w) (C.S (u+r) w)=r*C.B
+    apply tx.root _ _ (k.2.2 (C.S u w) (C.S (u+r) w)) b;linarith
+  have j := tx.triangle K k (C.S u y) (C.S u w) (C.S (u+r) w)
+  have m := h.2.2.2.2.2.1 x (C.S u y) z (C.S (u+r) w)
+  rw [bz.diagonal C K h z _ o] at m
+  have t := tx.triangle K k (C.meet x (C.S u y)) z x
+  rw [zx.reverse K k z x] at t
+  linarith

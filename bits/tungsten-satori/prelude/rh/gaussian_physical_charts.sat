@@ -1,0 +1,36 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Build the two charts for all scales from a single map
+-- on physical profiles and its nonnegative scaling law.
+import rh.physical_period_coordinates
+
+-> fm.P (X : DigitRealization α) (p g : ℕ) (a : ℝ) : PeriodPair α :=
+  sx.chart (sx.width p) (fm.pair X p g a)
+
+-> fm.scales (D : GaussianDigits α) (X : DigitRealization α) : Prop :=
+  ∀ V g τ r, 0<g → τ<2 → ∀ a t : ℝ, 0<a → 0≤t → ∀ w, stair.allowed r w →
+    X.place V g (fm.times t (fm.single τ (stair.weight a w)))=
+      D.scale t (X.place V g (fm.single τ (stair.weight a w)))
+
++ fm.P.left (X : DigitRealization α) (p g τ : ℕ) (a t : ℝ) (hp : 1<p) (big : 10≤(p:ℝ))
+    (pa : 0<a) (ht : τ<2) (V : FiniteDraw (ℕ → GaussInt)) (w : ℕ → ℝ → ℝ) :
+    ms.first (fm.P X p g a) V (pw.embed τ t w)=X.place V g (fm.times t (fm.single τ (stair.weight a w)))
+  unfold ms.first fm.P;rw [sx.chart.point,sx.profile.blank]
+  have h := fm.expand.left p a (sx.profile (sx.width p) (pw.embed τ t w))
+  rw [fm.embed p τ a t hp big pa ht w] at h
+  rw [←h];rfl
+
++ fm.charts (D : GaussianDigits α) (X : DigitRealization α) (p g : ℕ) (a : ℝ)
+    (hp : 1<p) (big : 10≤(p:ℝ)) (pg : 0<g) (pa : 0<a) (sc : fm.scales D X) :
+    pw.charts D (fm.strips X) p g a (ms.first (fm.P X p g a)) (ms.first (ms.flip (fm.P X p g a)))
+  intro V τ r ht w h
+  have t := fm.P.left X p g τ a 1 hp big pa ht V w
+  have e : fm.times 1 (fm.single τ (stair.weight a w))=fm.single τ (stair.weight a w)
+    funext j;funext k;funext x;unfold fm.times;ring
+  rw [e] at t
+  refine ⟨t,?_,?_⟩
+  · have u : (fm.P X p g a).point V pw.blank (pw.embed τ 1 w)=
+        X.place V g (fm.single (gi.step p τ) (stair.weight ((p:ℝ)*a) w))
+      unfold fm.P;rw [sx.chart.point,sx.profile.blank,←fm.upper p τ a hp big pa ht w];rfl
+    exact u
+  rw [fm.P.left X p g τ a a hp big pa ht V w,fm.strip.point]
+  exact sc V g τ r pg ht a a pa (by linarith) w h

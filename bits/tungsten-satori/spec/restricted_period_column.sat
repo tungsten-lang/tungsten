@@ -1,4 +1,4 @@
-import modular.restricted_period_column
+import frames.restricted_period_column
 
 #axioms amp.part.bound
 #axioms amp.point_part.value

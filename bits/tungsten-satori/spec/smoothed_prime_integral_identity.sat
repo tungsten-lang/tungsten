@@ -1,4 +1,4 @@
-import modular.smoothed_prime_integral_identity
+import rh.smoothed_prime_integral_identity
 
 #axioms landau.density.finite
 #axioms pcount.remainder.limit

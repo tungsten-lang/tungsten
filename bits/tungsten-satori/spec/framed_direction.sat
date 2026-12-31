@@ -1,3 +1,3 @@
-import modular.framed_direction
+import cm.framed_direction
 
 #axioms dsnear.paired.direction

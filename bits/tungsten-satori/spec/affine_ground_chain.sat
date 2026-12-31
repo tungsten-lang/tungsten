@@ -1,4 +1,4 @@
-import modular.affine_ground_chain
+import rh.affine_ground_chain
 
 #axioms jz.ground
 #axioms jz.ranks

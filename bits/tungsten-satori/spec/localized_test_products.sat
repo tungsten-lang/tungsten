@@ -1,4 +1,4 @@
-import modular.localized_test_products
+import frames.localized_test_products
 
 #axioms packing.bounded_test.restrict
 #axioms packing.bounded_test.localized

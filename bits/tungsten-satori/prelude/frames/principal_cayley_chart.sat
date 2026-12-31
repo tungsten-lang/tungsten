@@ -1,0 +1,48 @@
+-- Transport the Cayley equation to a lattice chart.
+import frames.principal_cayley_quotient
+import cm.finite_matrix_chart
+
++ cuwa.position.det_one (n : ℕ) (J T A : Mat n n) (inv : cmat.eq_on n (cmat.mul n J T) cmat.id)
+    (a : cmat.det n A=complex.one) : cmat.det n (cuwa.position n J T A)=complex.one
+  have e := cmat.det_congr n (cmat.mul n J T) cmat.id inv
+  rw [cmat.det_mul,cmat.det_id] at e
+  unfold cuwa.position;rw [cmat.det_mul,cmat.det_mul,a,complex.mul_one,e]
+
++ cuwa.position.madd (n : ℕ) (J T A : Mat n n) (inv : cmat.eq_on n (cmat.mul n J T) cmat.id) :
+    cmat.eq_on n (cuwa.position n J T (cuwa.madd cmat.id A)) (cuwa.madd cmat.id (cuwa.position n J T A))
+  have e : cmat.mul n J (cuwa.madd cmat.id A)=cuwa.madd (cmat.mul n J cmat.id) (cmat.mul n J A)
+    funext i;funext j;rw [cuwa.mul_add_r];unfold cuwa.madd;trivial
+  intro i hi j hj
+  have row : ∀ t<n, cmat.mul n J cmat.id i t=J i t := by intro t ht;exact cmat.mul_id_right n J i t ht
+  unfold cuwa.position;rw [e,cuwa.mul_add_l,cmat.mul_congr_left n _ J T i j row,inv i hi j hj]
+  unfold cuwa.madd;trivial
+
++ cuwa.position.msub (n : ℕ) (J T A : Mat n n) (inv : cmat.eq_on n (cmat.mul n J T) cmat.id) :
+    cmat.eq_on n (cuwa.position n J T (cuwa.msub cmat.id A)) (cuwa.msub cmat.id (cuwa.position n J T A))
+  have e : cmat.mul n J (cuwa.msub cmat.id A)=cuwa.msub (cmat.mul n J cmat.id) (cmat.mul n J A)
+    funext i;funext j;rw [cuwa.mul_sub_r];unfold cuwa.msub;trivial
+  intro i hi j hj
+  have row : ∀ t<n, cmat.mul n J cmat.id i t=J i t := by intro t ht;exact cmat.mul_id_right n J i t ht
+  unfold cuwa.position;rw [e,cuwa.mul_sub_l,cmat.mul_congr_left n _ J T i j row,inv i hi j hj]
+  unfold cuwa.msub;trivial
+
++ cuwa.position.cayley_level (p n : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
+    (d : ℕ → ℕ) (J T X : Mat n n) (q : ℝ) (nn : 0≤q) (le : q≤1)
+    (inv : cmat.eq_on n (cmat.mul n J T) cmat.id) (x : cuwa.strict n d X)
+    (small : ∀ i<n, ∀ j<n, w (cuwa.position n J T X i j)≤q) :
+    let V := cuwa.position n J T (cuwa.cayley n X) in
+    cmat.is_val_gl w n V ∧ cmat.principal n w q V
+  have a := cuwa.position.madd n J T X inv
+  have b := cuwa.position.msub n J T X inv
+  have plus := cmat.supports_order.det n d _ (cuwa.strict.add n d X x)
+  have det := cmat.supports_order.det n d _ (cuwa.strict.image n d X x)
+  have y := cmat.det_congr n (cuwa.position n J T (cuwa.madd cmat.id X)) (cuwa.madd cmat.id (cuwa.position n J T X)) a
+  rw [cuwa.position.det_one n J T (cuwa.madd cmat.id X) inv plus] at y
+  have v := cuwa.position.det_one n J T (cuwa.cayley n X) inv det
+  have e := cuwa.cayley_right n X (cuwa.unipotent.det n d _ (cuwa.strict.add n d X x))
+  have l := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n J) e
+  have t := cmat.mul_eq_on n _ _ _ _ l (cmat.eq_on_refl n T)
+  have u := cuwa.position.product n J T (cuwa.cayley n X) (cuwa.madd cmat.id X) inv
+  have r := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n (cuwa.position n J T (cuwa.cayley n X))) a
+  apply cuwa.cayley.level p n w pw (cuwa.position n J T X) (cuwa.position n J T (cuwa.cayley n X)) q nn le small y.symm v
+  intro i hi j hj;rw [←r i hi j hj,u i hi j hj,←b i hi j hj];exact t i hi j hj

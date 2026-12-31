@@ -1,0 +1,79 @@
+-- A pointwise gain on just one of the two vector fields is enough.
+import frames.weighted_quadrature_error
+import frames.cell_cut_weight
+
++ amp.cut_weight.product (k : ℕ) (Q : ℕ → Prop) (f : ℕ → ℝ) (a : ℝ) (p : 1≤a)
+    (nn : ∀ i<k, 0≤f i) :
+    real_prod k f≤real_prod k (fun i => amp.cut_weight (Q i) a*f i) ∧
+    (¬(∀ i<k, Q i) → real_prod k f*a≤real_prod k (fun i => amp.cut_weight (Q i) a*f i))
+  have le : ∀ i<k, f i≤amp.cut_weight (Q i) a*f i
+    intro i hi;linarith [mul_le_mul_of_nonneg_right.real _ _ _ (amp.cut_weight.large (Q i) a p) (nn i hi)]
+  refine ⟨real_prod.le_of_le _ _ _ nn le,?_⟩
+  intro bad
+  have ex : ∃ i, i<k ∧ ¬Q i
+    by_contra no;apply bad;intro i hi;by_contra off;apply no;exact ⟨i,hi,off⟩
+  obtain ⟨i,hi,off⟩ := ex
+  have h := real_prod.le_one_factor k f (fun j => amp.cut_weight (Q j) a*f j) (1/a) nn le i hi (amp.cut_weight.pay (Q i) a (f i) p off)
+  have s := mul_le_mul_of_nonneg_left.real _ _ a h (by linarith)
+  rw [←mul_assoc.real,mul_comm.real a (1/a),mul_div_cancel.real 1 a (by linarith)] at s
+  linarith
+
++ AmpRule.cost.scaled (F : AmpRule α) (m : ℕ) (Y : α → ℕ → ℂ) (d : ℕ → ℝ)
+    (nd : ∀ i<F.size, 0≤d i) (M : ℝ) (mass : (∑ i<F.size, d i)≤M) (p R : ℝ)
+    (step : ∀ i<F.size, d i≠0 → sqrt (l2.energy m (Y (F.point i)))*p≤R)
+    (np : 0≤p) :
+    F.cost m Y d*(p*p)≤M*(R*R)
+  have h : ∀ i<F.size, d i*l2.energy m (Y (F.point i))*(p*p)≤d i*(R*R)
+    intro i hi;by_cases z : d i=0
+    · rw [z,zero_mul.real,zero_mul.real,zero_mul.real];linarith
+    have s := sqrt_spec _ (l2.energy.nonneg m (Y (F.point i)))
+    have v := mul_self_le_mul_self.real _ _ (mul_nonneg.real _ _ s.1 np) (step i hi z)
+    have r : l2.energy m (Y (F.point i))*(p*p)≤R*R
+      rw [←s.2];linarith
+    rw [mul_assoc.real];exact mul_le_mul_of_nonneg_left.real _ _ _ r (nd i hi)
+  have u := sum_le.real _ _ F.size h
+  rw [sum_mul_const.real,sum_mul_const.real] at u
+  unfold AmpRule.cost
+  exact le_trans.real _ _ _ u (mul_le_mul_of_nonneg_right.real _ _ (R*R) mass (by nlinarith))
+
+
++ AmpRule.cost.gain (F : AmpRule α) (m : ℕ) (Y X : α → ℕ → ℂ) (d : ℕ → ℝ)
+    (nd : ∀ i<F.size, 0≤d i) (M : ℝ) (mass : (∑ i<F.size, d i)≤M) (p R : ℝ)
+    (y : ∀ i<F.size, sqrt (l2.energy m (Y (F.point i)))≤R)
+    (x : ∀ i<F.size, d i≠0 → sqrt (l2.energy m (X (F.point i)))*p≤R)
+    (np : 0≤p) :
+    F.cost m Y d*F.cost m X d*(p*p)≤M*M*(R*R*(R*R))
+  have v := AmpRule.cost.scaled F m Y d nd M mass 1 R (by intro i hi ne;rw [mul_one.real];exact y i hi) (by linarith)
+  rw [one_mul.real,mul_one.real] at v
+  have u := AmpRule.cost.scaled F m X d nd M mass p R x np
+  have z := AmpRule.cost.nonneg F m Y d nd
+  have a := mul_le_mul_of_nonneg_left.real _ _ _ u z
+  have b := mul_le_mul_of_nonneg_right.real _ _ _ v (le_trans.real _ _ _ z v)
+  linarith
+
++ amp.square_average.bound (k : ℕ) (w C : ℕ → ℝ) (nw : ∀ i<k, 0≤w i) (one : (∑ i<k, w i)=1)
+    (p R : ℝ) (le : ∀ a<k, C a*(p*p)≤R) :
+    (∑ a<k, w a*C a)*(p*p)≤R
+  have h : ∀ a<k, w a*C a*(p*p)≤w a*R
+    intro a ha;rw [mul_assoc.real];exact mul_le_mul_of_nonneg_left.real _ _ _ (le a ha) (nw a ha)
+  have u := sum_le.real _ _ k h
+  rw [sum_mul_const.real,sum_mul_const.real,one,one_mul.real] at u;exact u
+
+
++ amp.square_average.penalty (B M E : ℝ) (r : ℕ) (b : 1≤B) (hr : 20≤r)
+    (h : E*(B^(18*r^7)*B^(18*r^7))≤M*M*(B^(200*r^5)*B^(200*r^5)*(B^(200*r^5)*B^(200*r^5)))) :
+    E*B^(34*r^7)≤M*M
+  have v : 400≤r^2
+    have q := pow_le_pow_left.nat 20 r 2 (by omega) hr;exact q
+  have p : 400*r^5≤r^7
+    have q := mul_le_mul_of_nonneg_right.nat _ _ (r^5) v (by omega)
+    rw [←pow_add.nat] at q;exact q
+  have le := pow_le_pow_right.real B (200*r^5+200*r^5+(200*r^5+200*r^5)) (2*r^7) b (by omega)
+  have z := mul_le_mul_of_nonneg_left.real _ _ (M*M) le (by nlinarith)
+  rw [←pow_add.real,←pow_add.real,←pow_add.real] at h
+  have s : 18*r^7+18*r^7=34*r^7+2*r^7 := by omega
+  have a := le_trans.real _ _ _ h z
+  rw [s,pow_add.real,←mul_assoc.real] at a
+  by_contra no
+  have c := mul_pos.real (E*B^(34*r^7)-M*M) (B^(2*r^7)) (by linarith) (pow_pos.real B _ (by linarith))
+  linarith

@@ -1,0 +1,18 @@
+-- Normalize a family of Gram forms simultaneously. Every map
+-- intertwining two of the forms also intertwines the chosen factors.
+import frames.hermitian_period_forms
+import frames.positive_spectral_metric
+
++ spectral.inv_sqrt.family (n c : ℕ) (G : ℕ → ℕ → ℕ → ℂ)
+    (herm : ∀ i<c, cmat.is_hermitian n (G i))
+    (lower : ∀ i<c, ∀ v, complex.re (cdot n v v)≤complex.re (cmat.pairing n (G i) v v)) :
+    ∃ A : ℕ → ℕ → ℕ → ℂ,
+      (∀ i<c, cmat.eq_on n (cmat.pull_metric n (A i) (G i)) cmat.id ∧ cmat.contractive n (A i)) ∧
+      ∀ i<c, ∀ j<c, ∀ T,
+        cmat.eq_on n (cmat.mul n (G i) T) (cmat.mul n T (G j)) →
+        cmat.eq_on n (cmat.mul n (A i) T) (cmat.mul n T (A j))
+  have pd : ∀ i<c, cmat.is_pd n (G i)
+    intro i hi; exact cmat.pd_of_gram_lower n _ (herm i hi) (lower i hi)
+  refine ⟨fun i => spectral.inv_sqrt n (G i),?_,?_⟩
+  · intro i hi; exact spectral.inv_sqrt.normalizes n _ (pd i hi) (lower i hi)
+  intro i hi j hj T h; exact spectral.inv_sqrt.intertwines n _ _ T (pd i hi) (pd j hj) h

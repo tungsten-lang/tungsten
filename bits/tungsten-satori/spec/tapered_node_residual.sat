@@ -1,4 +1,4 @@
-import modular.tapered_node_residual
+import frames.tapered_node_residual
 
 #axioms amp.node_residual.factor
 #axioms amp.node_residual.zero

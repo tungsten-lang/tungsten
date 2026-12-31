@@ -1,4 +1,4 @@
-import modular.finite_joint_residue_law
+import rh.finite_joint_residue_law
 
 #axioms draw.total_mul
 #axioms draw.mul_total

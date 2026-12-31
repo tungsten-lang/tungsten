@@ -1,4 +1,4 @@
-import modular.weighted_fiber_bound
+import frames.weighted_fiber_bound
 
 #axioms cfam_abs.tagged_union
 #axioms cfam_abs.tagged_union.weight

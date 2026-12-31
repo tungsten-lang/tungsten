@@ -1,4 +1,4 @@
-import modular.integer_lattice_cancellation
+import rh.integer_lattice_cancellation
 
 #axioms ix.inter
 #axioms ix.exchange

@@ -1,0 +1,20 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- The local pairing can be asymmetric. For the reversed estimate
+-- first remove the summand in the symmetric reduced inner product.
+import rh.period_stack_geometry
+
++ bp.red_remove (D : GaussianDigits α) (p : ℕ) (fr : bp.frame D p) (R : α → α → ℝ)
+    (red : bp.reduction D p R) (z o b y : α) (rev : bp.reverse D R z o)
+    (sb : bp.split D z o b) (sy : bp.split D z o y) (zero : D.inner y z=0) :
+    R y (D.space.join b z)≤R y b
+  obtain ⟨v,m,c,info,f⟩ := fr
+  have opp := bp.reverse.opposite D p R red z o rev
+  have a := bp.split.shift D p v m c info f z o b opp sb
+  have w := bp.split.undo D p v m c info f z o b opp sb
+  set t := D.space.join b z with et
+  have k : R t o≤D.inner t o
+    unfold bp.split at a;linarith [rev t,bp.red_ge D p R m f red t z]
+  have u := bp.reduction.sum D p R m c info f red t o k y
+  rw [←bp.reduction.congr D p R m info f red y _ _ w] at u
+  unfold bp.split at sy
+  linarith [bp.red_ge D p R m f red y o]

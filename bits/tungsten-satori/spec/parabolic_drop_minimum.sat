@@ -1,4 +1,4 @@
-import modular.parabolic_drop_minimum
+import rh.parabolic_drop_minimum
 
 #axioms hn.skip_ok
 #axioms hn.select

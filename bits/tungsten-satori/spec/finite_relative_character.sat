@@ -1,4 +1,4 @@
-import modular.finite_relative_character
+import cm.finite_relative_character
 
 #axioms cwfc.relative.of_scalar
 #axioms cwfc.normalized.product

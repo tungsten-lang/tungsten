@@ -1,4 +1,4 @@
-import modular.graded_link_invariance
+import cm.graded_link_invariance
 
 #axioms cmat.intertwiner.reverse
 #axioms cuwa.middle_lift.fixed

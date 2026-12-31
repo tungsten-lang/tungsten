@@ -1,3 +1,3 @@
-import modular.pencil_degree_from_middle
+import rh.pencil_degree_from_middle
 
 #axioms oz.degree

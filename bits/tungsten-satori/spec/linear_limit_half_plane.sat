@@ -1,4 +1,4 @@
-import modular.linear_limit_half_plane
+import frames.linear_limit_half_plane
 
 #axioms ltest.dist_square
 #axioms ltest.controlled.lower

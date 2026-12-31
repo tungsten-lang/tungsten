@@ -1,0 +1,46 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Clear both denominators in the action on the binary grades.
+-- Only the class of the last term modulo the test space matters.
+import rh.affine_difference_commutation
+
+-> sz.den (A : AffineLine σ) (q : ℕ) (x : σ) : σ :=
+  rz.diff A q 1 0 (rz.diff A q 3 2 x)
+
+-> sz.num (A : AffineLine σ) (q : ℕ) (x : σ) : σ :=
+  rz.diff A q 1 2 (rz.diff A q 3 0 x)
+
++ sz.clear (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r) (B : σ → Prop) (ok : M.ok B) (q : ℕ) (x y : σ) :
+    B (rz.action M.A q 1 (rz.two x y)) ↔ B (M.A.J.add (sz.den M.A q x) (sz.num M.A q y))
+  have a := o.1.1.1.1
+  obtain ⟨v,w,f,g,e⟩ := rz.parts M a o.1.2.2.2.1 q x y
+  rw [e,←rz.unit M E r o B ok 1 2 (by omega) q (M.A.J.add (rz.diff M.A q 3 2 v) (rz.diff M.A q 3 0 w)),rz.distrib M.A a]
+  rw [sz.commute M.A a q q 1 2 3 2,f]
+  rw [←rz.unit M E r o B ok 1 0 (by omega) q (M.A.J.add (rz.diff M.A q 3 2 x) (rz.diff M.A q 1 2 (rz.diff M.A q 3 0 w))),rz.distrib M.A a]
+  rw [sz.commute M.A a q q 1 0 1 2,sz.commute M.A a q q 1 0 3 0,g];rfl
+
++ sz.den_unit (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r) (B : σ → Prop) (ok : M.ok B) (q : ℕ) (x : σ) :
+    B (sz.den M.A q x) ↔ B x
+  unfold sz.den;rw [rz.unit M E r o B ok 1 0 (by omega),rz.unit M E r o B ok 3 2 (by omega)]
+
++ sz.axis (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r) (B : σ → Prop) (ok : M.ok B) (q : ℕ) (y : σ)
+    (h : B (rz.action M.A q 1 (rz.two M.A.J.zero y))) : B y
+  have z := sz.den_unit M E r o (fun v => v=M.A.J.zero) o.1.1.2.1.2.1 q M.A.J.zero
+  have e : sz.den M.A q M.A.J.zero=M.A.J.zero := z.mpr (by rfl)
+  rw [sz.clear M E r o B ok,e,o.1.1.1.1.1.1] at h
+  unfold sz.num at h
+  rw [rz.unit M E r o B ok 1 2 (by omega),rz.unit M E r o B ok 3 0 (by omega)] at h
+  exact h
+
++ sz.replace (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
+    (o : iz.model M E r) (B : σ → Prop) (ok : M.ok B)
+    (add : ∀ x y, B x → B y → B (M.A.J.add x y)) (q : ℕ) (x y z e : σ)
+    (h : B (rz.action M.A q 1 (rz.two x y))) (b : B e)
+    (f : M.A.J.add (sz.num M.A q y) e=sz.den M.A q z) : B (M.A.J.add x z)
+  have a := o.1.1.1.1
+  have t := add _ e ((sz.clear M E r o B ok q x y).mp h) b
+  rw [a.1.2.2.1,f] at t
+  rw [←sz.den_unit M E r o B ok q];unfold sz.den
+  rw [rz.distrib M.A a,rz.distrib M.A a];exact t

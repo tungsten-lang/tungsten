@@ -1,4 +1,4 @@
-import modular.finite_uniform_expansion
+import cm.finite_uniform_expansion
 
 #axioms expandable.constant
 #axioms expandable.const

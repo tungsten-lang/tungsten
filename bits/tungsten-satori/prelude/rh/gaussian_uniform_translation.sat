@@ -1,0 +1,47 @@
+-- Satori adaptation of the Alpöge proof via abc-lean. See NOTICE.
+-- Uniformity of arbitrary finite vector draws survives any fixed
+-- translation. Congruence needs only the first g coordinates.
+import rh.gaussian_box_information
+import rh.gaussian_uniform_divisor
+
++ gi.residue.translate (m z x y : GaussInt) :
+    gi.residue m z (gi.add x y) ↔ gi.residue m (gi.sub z y) x
+  constructor
+  · intro h;obtain ⟨a,e⟩ := h;use a;rw [e]
+    ext <;> (unfold gi.add gi.sub;simp;ring)
+  intro h;obtain ⟨a,e⟩ := h;use a
+  have r : z=gi.add (gi.sub z y) y := by ext <;> (unfold gi.add gi.sub;simp;ring)
+  rw [r,e];ext <;> (unfold gi.add;simp;ring)
+
++ gi.mod_event.translate (m g : ℕ) (z x y : ℕ → GaussInt) :
+    gi.mod_event m g z (fun k => gi.add (x k) (y k))=gi.mod_event m g (fun k => gi.sub (z k) (y k)) x
+  have h : (∀ k<g, gi.residue (gi.nat m) (z k) (gi.add (x k) (y k))) ↔
+      ∀ k<g, gi.residue (gi.nat m) (gi.sub (z k) (y k)) (x k)
+    constructor
+    · intro v k l;exact (gi.residue.translate _ _ _ _).mp (v k l)
+    intro v k l;exact (gi.residue.translate _ _ _ _).mpr (v k l)
+  unfold gi.mod_event draw.event;rw [h]
+
++ gi.uniform.translate (V : FiniteDraw (ℕ → GaussInt)) (m g : ℕ) (h : gi.uniform V m g)
+    (y : ℕ → GaussInt) :
+    gi.uniform (FiniteDraw.mk V.size (fun i k => gi.add (V.run i k) (y k))) m g
+  refine ⟨h.1,?_⟩;intro z
+  have a := h.2 (fun k => gi.sub (z k) (y k))
+  unfold FiniteDraw.total at a ⊢;simp
+  have e : (∑ i<V.size, gi.mod_event m g z (fun k => gi.add (V.run i k) (y k)))=
+      (∑ i<V.size, gi.mod_event m g (fun k => gi.sub (z k) (y k)) (V.run i))
+    apply sum_below.congr;intro i hi;exact gi.mod_event.translate m g z (V.run i) y
+  rw [e];exact a
+
++ gi.uniform.congruent (V W : FiniteDraw (ℕ → GaussInt)) (m g : ℕ) (v : gi.uniform V m g)
+    (h : gi.congruent m g V W) : gi.uniform W m g
+  refine ⟨by rw [h.1];exact v.1,?_⟩;intro z
+  have e : W.total (gi.mod_event m g z)=V.total (gi.mod_event m g z)
+    unfold FiniteDraw.total;rw [h.1];apply sum_below.congr;intro i hi
+    have b : (∀ k<g, gi.residue (gi.nat m) (z k) (W.run i k)) ↔
+        ∀ k<g, gi.residue (gi.nat m) (z k) (V.run i k)
+      constructor
+      · intro y k l;exact gi.residue.trans _ _ _ _ (y k l) (gi.residue.swap _ _ _ (h.2 i hi k l))
+      intro y k l;exact gi.residue.trans _ _ _ _ (y k l) (h.2 i hi k l)
+    unfold gi.mod_event draw.event;rw [b]
+  rw [e,h.1];exact v.2 z

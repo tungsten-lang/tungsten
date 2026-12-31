@@ -1,4 +1,4 @@
-import modular.period_interlaced_stairs
+import rh.period_interlaced_stairs
 
 #axioms pw.interlaced
 #axioms pw.below.under

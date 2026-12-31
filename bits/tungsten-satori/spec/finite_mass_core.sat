@@ -1,4 +1,4 @@
-import modular.finite_mass_core
+import frames.finite_mass_core
 
 #axioms cfam_abs.tight.ones
 #axioms cfs.mass.core

@@ -1,4 +1,4 @@
-import modular.bessel_string_scales
+import cm.bessel_string_scales
 
 #axioms bframe.scale.head
 #axioms bframe.positive

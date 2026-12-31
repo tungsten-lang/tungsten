@@ -1,4 +1,4 @@
-import modular.window_product_transport
+import frames.window_product_transport
 
 #axioms packing.windowed.compare
 #axioms packing.uniform_test.transport

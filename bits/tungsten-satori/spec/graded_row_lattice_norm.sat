@@ -1,4 +1,4 @@
-import modular.graded_row_lattice_norm
+import frames.graded_row_lattice_norm
 
 #axioms cm_adelic.left_unitary.column
 #axioms cuwa.row_lattice.norm

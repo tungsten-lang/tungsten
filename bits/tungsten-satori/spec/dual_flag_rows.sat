@@ -1,4 +1,4 @@
-import modular.dual_flag_rows
+import frames.dual_flag_rows
 
 #axioms cuwa.reduced_dual.late
 #axioms cuwa.reduced_dual.center

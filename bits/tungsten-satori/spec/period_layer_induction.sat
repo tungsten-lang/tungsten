@@ -1,4 +1,4 @@
-import modular.period_layer_induction
+import rh.period_layer_induction
 
 #axioms pw.one.good
 #axioms pw.peaked

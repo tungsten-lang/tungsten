@@ -770,7 +770,10 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
 #   entry, so each is provably disjoint from every parameter and from every
 #   other such local allocation.
 # Methods may receive overlapping arrays, so their parameters share one
-# scope. A direct local alias always inherits its source allocation’s scope.
+# scope, and so does a second name for one of them. In a function with separate
+# parameters a second name has no scope: the entry check knows nothing of it, and
+# `into = dst  # dst may be src` is how a function allows an overlap. A second
+# name for a local allocation always has the scope of that allocation.
 # Payload accesses through distinct slotted names carry disjoint LLVM
 # !alias.scope / !noalias metadata so loads can hoist and vectorize across
 # stores. Fewer than two slotted arrays means nothing to separate.
@@ -807,7 +810,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
           vname = target.name
           if param_names[vname] != true && slots[vname] == nil && assign_counts[vname] == 1
             if ast_kind(rhs) == :var && slots[rhs.name] != nil
-              slots[vname] = slots[rhs.name]
+              slots[vname] = slots[rhs.name] unless separate_params && param_names[rhs.name] == true
             elsif ast_kind(rhs) in (:typed_array :typed_array_new) && ast_get(rhs, :reuse_safe) != true && !typed_array_new_stack_promoted?(rhs)
               slots[vname] = nslots
               nslots += 1

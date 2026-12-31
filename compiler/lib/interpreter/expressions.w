@@ -583,9 +583,11 @@ INTERPRETER_I64_MAX = 9223372036854775807
       result = operator_on_internal(op, left, right)
       return result if result != nil
     # An array and a value: the operator goes to each element, and objects are
-    # nothing the runtime could see in there.
-    if type(left) == "Array" && type(right) != "Array" && op in (:PLUS :MINUS :STAR :SLASH :PERCENT) && left.any?(-> (x) internal_value?(x))
-      return left.map(-> (x) apply_binary_op(op, x, right))
+    # nothing the runtime could see in there. No lambda here: the variables it
+    # captures would live in cells that every operation allocates and none frees.
+    if type(left) == "Array" && type(right) != "Array" && op in (:PLUS :MINUS :STAR :SLASH :PERCENT)
+      result = operator_on_objects(op, left, right)
+      return result if result != nil
     if op == :PLUS
       # Strict string `+` — only text concatenates with text; a String
       # mixed with anything else is a TypeError, mirroring runtime w_add.
@@ -756,6 +758,19 @@ INTERPRETER_I64_MAX = 9223372036854775807
     if op == :LSHIFT || op == :RSHIFT
       raise "TypeError: cannot shift [ln] by [rn]"
     nil
+
+  # `op` on each element of an array that holds objects, else nil.
+  -> operator_on_objects(op, elements, right)
+    i = 0
+    while i < elements.size() && !internal_value?(elements[i])
+      i += 1
+    return nil if i == elements.size()
+    results = []
+    i = 0
+    while i < elements.size()
+      results.push(apply_binary_op(op, elements[i], right))
+      i += 1
+    results
 
   # Range#/ (step): materialize `(a..b) / n` as [a, a+n, a+2n, ...] while
   # < b (or <= b for an inclusive range). Mirrors the compiled path's

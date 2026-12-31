@@ -1278,12 +1278,18 @@ fn __argc_in?(argc, lo, hi) (i64, i64, i64) bool
   Tungsten.alwaysinline!
   argc >= lo && (argc <= hi || __arity_unchecked?())
 
-# Is the NUL-terminated name one of the space-separated names in list?
+# Is the NUL-terminated name one of the space-separated names in list? The list
+# is a literal, which the runtime allocates for each call, so it ends here.
 fn __arity_names?(list, name) (i64, i64) bool
   Tungsten.cold!
   Tungsten.noinline!
+  found = __names_include?(w_rt_as_str(list), name)
+  __str_release_temp(list)
+  found
+
+fn __names_include?(names, name) (i64, i64) bool
   n = strlen(name)
-  word = w_rt_as_str(list) ## i64
+  word = names ## i64
   while true
     i = 0 ## i64
     while i < n && raw_load_u8(word, i) == raw_load_u8(name, i)

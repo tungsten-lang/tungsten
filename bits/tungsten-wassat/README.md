@@ -1336,8 +1336,25 @@ the proof stream stays standalone.
 - Requesting WRAT/LRAT and DRAT together emits both streams in lockstep.
 
 Hinted search steps record antecedents from the first-UIP conflict cone in
-dependency order. Preprocessing additions carry their own RUP chains.
+dependency order. Hinted preprocessing additions carry their own RUP chains.
 Deletions use clause IDs in the hinted stream and literal content in DRAT.
+
+`WASSAT_MODEL_REPAIR=1` enables an experimental root pass in the plain
+DRAT preprocessor, including the preprocessed proof workers in `compete`.
+For a candidate literal L, flipping L to true can only break clauses of
+the form (¬L ∨ D). For each one, Wassat assumes ¬L and falsifies D.
+If every check produces a propagation conflict, every model with L false
+already satisfies all those tails. Wassat writes L as a RAT unit, commits
+it and propagates before trying the next candidate. A model with L true
+still satisfies the original formula. The pass skips frozen inputs, raw
+search and hinted or dual output.
+
+The pass tries up to 4,096 polarities, prioritizing those that satisfy
+many clauses per clause at risk. It checks its work budget between
+propagations, targeting half the remaining light budget or 64 million
+ticks, whichever is smaller. `WASSAT_PROFILE=1` reports the number tried
+and committed. Use a RAT-capable checker such as `drat-trim -f` to check
+every addition, including steps outside the final proof core.
 
 A `--drat` search writes every clause it drops in a database reduction as a
 deletion (except clauses that are still the reason of an assignment), then

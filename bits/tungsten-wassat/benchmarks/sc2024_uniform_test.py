@@ -170,6 +170,20 @@ class UniformTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "build"):
             uniform.gaps(capacity, build="layers")
 
+    def test_layer_attempts_complete_the_joint_gap(self):
+        candidate = json.loads(uniform.CANDIDATE.read_text())
+        targets = uniform.audit(self.rows).keys() & uniform.gaps(candidate, candidate=True)[0].keys()
+        verified = {row["instanceid"] for row in json.loads(uniform.LAYERS.read_text())}
+        rows, latest = self.check_attempts("layers", targets - verified)
+        self.assertEqual(latest.keys(), targets - verified)
+        self.assertTrue(all(r["sleep"] == "no" for r in rows))
+        self.assertEqual(Counter(r["outcome"] for r in rows),
+                         {"timeout": 10, "no verdict": 3, "memory": 2, "disk": 1})
+        self.assertEqual(Counter(r["outcome"] for r in latest.values()), {"timeout": 10, "no verdict": 3})
+        for r in rows:
+            if r["outcome"] in ("memory", "disk"):
+                self.assertEqual(latest[r["instanceid"]]["outcome"], "timeout")
+
     def test_incompatible_trials(self):
         for r in (self.model, self.packed):
             mutations = dict(input_sha256="", rc=0, config_sha256="", solver_sha256="", wall=5000,

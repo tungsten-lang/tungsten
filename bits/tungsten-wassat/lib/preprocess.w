@@ -16,10 +16,10 @@
 #
 # PROOF OBLIGATIONS
 #
-# Every derived clause is RUP and is logged like a learned clause: additions
-# carry hint chains (the parent ids that make the checker's replay
-# deterministic), deletions carry none because deleting only weakens the
-# formula. The obligation that actually bites is on SAT answers: an
+# Except for opt-in DRAT model repair, every derived clause is RUP.
+# Hinted additions carry the parent ids for deterministic replay.
+# Deletions carry none because deleting only weakens the formula.
+# The obligation that actually bites is on SAT answers: an
 # eliminated variable is absent from the reduced formula, so its value must
 # be reconstructed by walking the elimination stack backwards. The stack is
 # built in the same pass as the deletions it undoes.
@@ -49,6 +49,8 @@ WASSAT_PRE_PROBE_CAP = 2000
 WASSAT_PRE_OCC_PRODUCT_CAP = 4096
 WASSAT_PRE_MAX_PASSES = 10
 WASSAT_PRE_PROBE_TICKS = 2000000
+WASSAT_PRE_REPAIR_CAP = 4096
+WASSAT_PRE_REPAIR_TICKS = 64000000
 WASSAT_PRE_BUCKET_CAP = 1024
 
 # Physical capacities of the reusable BVE scratch.  These are memory-layout
@@ -1368,7 +1370,85 @@ WASSAT_PRE_AND2_MAX_CLAUSES = 2000000
     @fqhead = qsave
     0
 
+  # Adding L can break only clauses (-L | D). A model with L false
+  # can flip it if it already satisfies every D. Check this by unit
+  # propagation under -L and the negation of D (the RAT test for L).
+  # Keep the closure of -L across checks, but no assumptions about D.
+  -> repair_clause(ci, opposite)
+    j = @fcs[ci]
+    last = j + @fcl[ci]
+    @ticks += @fcl[ci]
+    while j < last
+      l = @fla[j]
+      if l != opposite
+        val = self.value(l)
+        return true if val > 0
+        self.assign(0 - l, -1) if val == 0
+      j += 1
+    self.propagate_root >= 0
+
+  -> repairable(lit, stop)
+    return false if self.value(lit) != 0
+    root = @ftsize
+    @probing = true
+    opposite = 0 - lit
+    self.assign(opposite, -1)
+    # Leave failed literals to ordinary RUP probing.
+    safe = self.propagate_root < 0
+    base = @ftsize
+    w = @oh[self.lit_index(opposite)]
+    while w >= 0 && safe
+      ci = @ov[w]
+      # The checker still sees input tautologies. Removing the opposite
+      # can lose the tautology, and drat-trim can reject even a tautological
+      # tail. Decline this pivot until those clauses have been deleted.
+      if @falive[ci] == 1
+        safe = @ftaut[ci] == 0 && @ticks < stop && self.within_budget && self.repair_clause(ci, opposite)
+        self.undo_to(base, base)
+      w = @on[w]
+    self.undo_to(root, root)
+    @probing = false
+    safe && @ticks < stop && self.within_budget
+
+  # A repair preserves satisfiability but may exclude models. Restrict it
+  # to direct DRAT with no assumptions and commit one checked unit at a
+  # time, before any eliminations. The normal root sweep keeps these units.
+  -> run_model_repair
+    return 0 unless @flat_drat && !@has_frozen && @status == 0 && self.within_budget
+    # Target half the remaining light budget at most, including ranking.
+    # One propagation can cross that boundary. Discard its trial.
+    limit = WASSAT_PRE_REPAIR_TICKS
+    if @tick_budget > 0
+      half = (@tick_budget - @ticks) / 2
+      limit = half if half < limit
+    scan = @nvars * 2 + @ncl + @fasize
+    return 0 if scan >= limit
+    stop = @ticks + limit
+    @ticks += scan
+    tp = wassat_prof_clock
+    cands = i32[WASSAT_PRE_REPAIR_CAP]
+    n = wassat_pre_repair_order(@fla, @fcs, @fcl, @falive, @ftaut, @passign, @ncl, @nvars, cands)
+    tried = 0
+    added = 0
+    i = 0
+    while i < n && @status == 0 && @ticks < stop && self.within_budget
+      lit = cands[i]
+      if self.value(lit) == 0
+        tried += 1
+        if self.repairable(lit, stop)
+          self.drat_add_unit(lit)
+          ci = self.store_from_buf(@str_buf, 0, 1)
+          self.assign(lit, ci)
+          added += 1
+          confl = self.propagate_root
+          self.refute(confl) if confl >= 0
+      i += 1
+    wassat_prof("pre.model_repair tried=[tried] added=[added] ticks=[@ticks - stop + limit]", tp) if tp != 0
+    added
+
   -> run_probing
+    self.run_model_repair if @flat_drat && env("WASSAT_MODEL_REPAIR") == "1"
+    return 0 if @status != 0
     cands = self.probe_candidates
     start = @ticks
     i = 0
@@ -4680,6 +4760,58 @@ WASSAT_PRE_AND2_MAX_CLAUSES = 2000000
       cnt[b] = pos + 1
     v += 1
   total
+
+# Rank both polarities by the ratio of satisfied to endangered clauses
+# at the initial root. Counts are only a ranking heuristic. Every trial
+# checks the current occurrence lists, including earlier commitments.
+-> wassat_pre_repair_order(ar, cs, cl, alive, taut, asg, nc, nv, out) (i32[] i32[] i32[] i8[] i8[] i8[] i64 i64 i32[]) i64
+  counts = i32[2 * nv + 2]
+  ci = 0
+  while ci < nc
+    if alive[ci] == 1 && taut[ci] == 0
+      first = cs[ci]
+      last = first + cl[ci]
+      j = first
+      while j < last
+        l = ar[j]
+        break if (l > 0 ? asg[l] : 0 - asg[0 - l]) > 0
+        j += 1
+      if j == last
+        while j > first
+          j -= 1
+          l = ar[j]
+          v = l > 0 ? l : 0 - l
+          if asg[v] == 0
+            li = 2 * v + (l < 0 ? 1 : 0)
+            counts[li] += 1
+    ci += 1
+  # Counting sort in fixed-point ratio buckets, retaining just the
+  # highest scoring prefix. Ignore pure literals and assigned variables.
+  bins = i64[16385]
+  pass = 0
+  while pass < 2
+    li = 2
+    while li < 2 * nv + 2
+      wins = counts[li]
+      risk = counts[li ^ 1]
+      if wins > 0 && risk > 0
+        score = (wins * 256) / risk
+        b = 16383 - (score < 16383 ? score : 16383)
+        if pass == 0
+          bins[b + 1] += 1
+        else
+          pos = bins[b]
+          if pos < out.size
+            out[pos] = (li & 1) == 0 ? li >> 1 : 0 - (li >> 1)
+            bins[b] += 1
+      li += 1
+    if pass == 0
+      b = 0
+      while b < 16384
+        bins[b + 1] += bins[b]
+        b += 1
+    pass += 1
+  bins[16384] < out.size ? bins[16384] : out.size
 
 # The cross product bounds the number of resolvents. Subtract the two
 # occurrence counts to rank by net growth. Shift by two to put pure

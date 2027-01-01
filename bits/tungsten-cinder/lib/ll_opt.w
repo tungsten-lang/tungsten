@@ -1159,6 +1159,14 @@ LL_IPA_SC = i64[4]
   allow_always = opt_cfg == nil || opt_cfg.pass_enabled?("always-inline")
   allow_heur = opt_cfg != nil && opt_cfg.pass_enabled?("inline")
   return nil if !allow_always && !allow_heur
+  # The pre-inline specializations and the inliner all require a call.
+  # Check the current body, including indirect calls that a guard can resolve.
+  # Reuse the first walk on leaves instead of running each matcher in turn.
+  if allow_always && allow_heur && opt_cfg.opt_level >= 3
+    i = 0
+    while i < fn_ir.blocks.size() && !fn_ir.blocks[i].has_call?()
+      i += 1
+    return nil if i == fn_ir.blocks.size()
   if opt_cfg == nil || opt_cfg.opt_level >= 1
     ll_rewrite_raw_box_lhs(fn_ir, inl_ctx.mod_info)
   if allow_always && allow_heur && opt_cfg.opt_level >= 3

@@ -34,4 +34,18 @@
     prefix_check(p - 1, d, k - 1)
     prefix_check(p, d, k)
     prefix_check(p + 1, d, k)
+# A zero second word needs no reciprocal. Cover the full-width quotient,
+# a borrow through the omitted tail and the adjacent nonzero-prefix path.
+[2, 3, 4, 16].each ->(words)
+  hi = 1 << ((words - 1) * 64)
+  next_word = 1 << ((words - 2) * 64)
+  tail = words == 2 ? 0 : 37
+  [hi + tail, hi + next_word + tail].each ->(d)
+    [1000003, (1 << 64) - 1].each ->(k)
+      p = d * k
+      prefix_check(p - 1, d, k - 1)
+      prefix_check(p, d, k)
+      prefix_check(p + 1, d, k)
+      raise "prefix remainder below" if (p - 1) % d != d - 1
+      raise "prefix remainder above" if (p + 1) % d != 1
 << "PASS high-limb quotient bounds"

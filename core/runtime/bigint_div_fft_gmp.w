@@ -4002,15 +4002,30 @@ fn __bdiv_normalized(u, v, off, rem) (i64 i64 i64 i64) i64
     raw_store_u64(rem, 8, __rt_lshr64(low, shift) | (high << back))
   q
 
+# With a zero second word the leading divisor pair is exactly d1 * B.
+# Compute its quotient and residue before either correction or normalization.
+# This estimate can use all 64 bits, including the short path's -1 sentinel.
+fn __bdiv_prefix_qr(u, v, n, rem) (i64 i64 i64 i64) i64
+  Tungsten.alwaysinline!
+  off = (n - 1) * 8
+  if raw_load_u64(v, off - 8) == 0
+    d1 = raw_load_u64(v, off)
+    u1 = raw_load_u64(u, off)
+    q = __rt_udiv64(u1, d1)
+    raw_store_u64(rem, 0, u1 - q * d1)
+    raw_store_u64(rem, 8, raw_load_u64(u, off - 8))
+    return q
+  word = __bdiv_short(u, v, n, rem)
+  if word == -1
+    return __bdiv_normalized(u, v, off, rem)
+  word
+
 # Divide the top two words. In base B = 2^64 the omitted fraction of
 # the divisor times q is < q, so a leading remainder >= q certifies q.
 # Otherwise subtract the full product and correct at most once.
 fn __bdiv_one_quotient(u, v, n, r_out) (i64 i64 i64 i64) i64
-  off = (n - 1) * 8
   rem = stack_alloc(16)
-  q = __bdiv_short(u, v, n, rem)
-  if q == -1
-    q = __bdiv_normalized(u, v, off, rem)
+  q = __bdiv_prefix_qr(u, v, n, rem)
   high = raw_load_u64(rem, 0)
   low = raw_load_u64(rem, 8)
   if n == 2
@@ -4086,9 +4101,7 @@ fn w_rt_bigint_mod_equal(a, b, n, negative) (i64 i64 i64 i64) i64
     # The high pair is the complete dividend. Demote small remainders
     # without first allocating and releasing a two-limb result.
     rem = stack_alloc(16)
-    pair_q = __bdiv_short(u, v, n, rem)
-    if pair_q == -1
-      pair_q = __bdiv_normalized(u, v, 8, rem)
+    pair_q = __bdiv_prefix_qr(u, v, n, rem)
     if pair_q == 0
       __bdiv_mark_shared(aa)
       return a

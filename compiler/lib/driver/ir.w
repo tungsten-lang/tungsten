@@ -883,6 +883,31 @@ program_ast_hook = {fn: nil}
 
     emit_started_at = clock
 
+    # A direct object request transfers one packed method and the producer's
+    # opcode table. Keep the ordinary human-readable WIRE dump unchanged.
+    wire_out = env("TUNGSTEN_WIRE_FUNCTION_PATH")
+    if wire_out != nil && wire_out != ""
+      symbol = env("TUNGSTEN_WIRE_FUNCTION")
+      selected = nil
+      mod[:functions].each ->(func)
+        if func[:name] == symbol
+          raise "ambiguous WIRE function [symbol]" if selected != nil
+          selected = func
+      raise "unknown WIRE function [symbol]" if selected == nil
+      # The lowerer may append an implicit return after an explicit one.
+      # Trim unreachable tails only in the private transfer, before SSA.
+      selected[:blocks].each ->(block)
+        list = block[:instructions]
+        i = 0
+        while i < list.size()
+          op = wire_kind(list[i])
+          i += 1
+          if op in (:ret_i64 :br :cond_br)
+            block[:instructions] = list.slice(0, i) if i < list.size()
+            break
+      if ccall("w_core_cache_write", wire_out, {version: 1, kinds: wire_kind_symbols, function: selected}) != true
+        raise "cannot write packed WIRE for [symbol]"
+      return nil
     << emit_wire_text(mod)
 
     if verbose

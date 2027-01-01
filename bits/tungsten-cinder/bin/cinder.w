@@ -21,6 +21,7 @@ use ../lib/cinder
   << "  -ffast-math / -fno-fast-math"
   << "  --strict-math        Strict IEEE 754 floating-point (disable FP contraction)"
   << "  --debug, -g          Keep frame pointers, symbols, and un-stripped internal helpers"
+  << "  --wire-function SYM  Compile one raw i64 WIRE function (-c --no-debug, macOS arm64)"
   << "  --no-debug           Omit debug metadata, allow leaf frame elim & dead helper GC"
   << "  --\[no-\]frame-pointers, -f\[no-\]omit-frame-pointer"
   << "  -f<pass>, -fno-<pass>  Enable or disable individual optimization passes:"
@@ -60,6 +61,7 @@ cmd = "compile"
 in_paths = []
 out_path = nil
 emit_obj = false
+wire_function = nil
 target_triple = ""
 verbose = false
 run_args = []
@@ -84,6 +86,12 @@ while i < args.size()
     exit 0
   elsif (a == "compile" || a == "run" || a == "verify-stages" || a == "build-runtime" || a == "info") && in_paths.size() == 0
     cmd = a
+  elsif a == "--wire-function"
+    i += 1
+    if i >= args.size() || args[i] == "" || wire_function != nil
+      ccall("w_eputs", "cinder: --wire-function requires one symbol")
+      exit 1
+    wire_function = args[i]
   elsif a == "-c"
     emit_obj = true
   elsif a == "-v" || a == "--verbose"
@@ -133,6 +141,10 @@ while i < args.size()
   else
     in_paths.push(a)
   i += 1
+
+if wire_function != nil && (cmd != "compile" || !emit_obj || in_paths.size() != 1 || !in_paths[0].ends_with?(".w") || opt_cfg.debug || opt_cfg.lto_enabled?() || extra_link_parts.size() != 0)
+  ccall("w_eputs", "cinder: --wire-function requires -c --no-debug, one .w input and no LTO")
+  exit 1
 
 if cmd == "info"
   pt = cinder_parse_target(target_triple)
@@ -219,6 +231,12 @@ if out_path == nil
   elsif base.ends_with?(".ll")
     base = base.slice(0, base.size() - 3)
   out_path = emit_obj ? (base + ".o") : base
+
+if wire_function != nil
+  if !cinder_compile_wire_object(in_paths[0], wire_function, out_path, target_triple, opt_cfg)
+    ccall("w_eputs", "cinder: cannot emit direct WIRE object for " + wire_function)
+    exit 1
+  exit 0
 
 if !cinder_compile_inputs(in_paths, out_path, emit_obj, target_triple, verbose, opt_cfg, extra_link_args)
   exit 1

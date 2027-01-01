@@ -1386,6 +1386,26 @@ fn cinder_fnv64_update(p, n, h) (i64 i64 u64) u64
     sb << " --frame-pointers" if cfg.frame_pointers
   sb.to_s()
 
+# Explicit single-symbol mode. The frontend transfers packed instructions,
+# never LLVM text. A rejected leaf cannot silently turn into a whole module.
+-> cinder_compile_wire_object(src, symbol, out_path, target_triple, cfg)
+  pt = cinder_parse_target(target_triple)
+  return false if pt == nil || pt[0] != "arm64" || pt[1] != "macos" || !cinder_bind_target(cfg, pt)
+  root = cinder_tungsten_root()
+  tc = env("TUNGSTEN_COMPILER")
+  tc = root + "/bin/tungsten-compiler" if tc == nil || tc == ""
+  tmp = out_path + ".wire." + (ccall_nobox("__w_clock_ns_raw") ## i64).to_s()
+  cmd = "TUNGSTEN_ROOT=" + cinder_shq(root) + " TUNGSTEN_WIRE_FUNCTION_PATH=" + cinder_shq(tmp)
+  cmd += " TUNGSTEN_WIRE_FUNCTION=" + cinder_shq(symbol) + " " + cinder_shq(tc)
+  cmd += " compile --emit-wire --release" + cinder_frontend_flags(cfg, target_triple)
+  cmd += " " + cinder_shq(src) + " --out " + cinder_shq(tmp + ".unit")
+  ok = system(cmd)
+  data = ok ? ccall("w_core_cache_read", tmp) : nil
+  cinder_fast_unlink(tmp)
+  return false if data == nil || data[:version] != 1 || data[:function][:name] != symbol
+  writer = cinder_compile_wire_leaf_a64(data[:function], data[:kinds], cfg)
+  writer != nil && writer.build_bytes().write_file(out_path)
+
 # Direct pure-Tungsten fast-path compiler for straight-line literal `.w` scripts (e.g. `<< "hello world"`):
 #   - Parses `<< <literal>` scripts in < 0.05 ms without spawning `tungsten-compiler`.
 #   - Packs all 6..61B interned string literals into a genuine 32B-slot `@__static_slab` inside

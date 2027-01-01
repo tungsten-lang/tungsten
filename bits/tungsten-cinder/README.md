@@ -22,10 +22,24 @@ selects at `-O2` and `-O3`.
 
 The library also exposes `cinder_compile_wire_leaf_a64(f, wire_kind_symbols, cfg)`.
 It accepts a packed compiler WIRE function and its producer's opcode table,
-then returns a Mach-O writer for a single straight-line raw i64 leaf. It
-forwards local slots and supports integer arithmetic, shifts and bitwise
-operations. A `nil` result asks the caller to use the regular emitter.
-The command-line compiler still emits `.ll` for the whole module.
+then returns a Mach-O writer for a single raw i64 leaf. It supports integer
+arithmetic, shifts, bitwise operations, comparisons, branches and loops over
+entry-initialized local words. Temporaries must stay inside their defining
+block. A `nil` result asks library callers to use the regular emitter.
+
+To extract a single function on macOS arm64, use its lowered symbol from
+`tungsten-compiler compile --emit-wire`. For example, given a raw i64
+function `linear(x, y)` with two i64 arguments in `math.w`, run
+
+```sh
+bits/tungsten-cinder/bin/cinder -c --no-debug -O3 --wire-function __w_linear__i64_i64 math.w -o linear.o
+```
+
+This opt-in mode lowers the source, transfers the selected packed function
+directly to Cinder and writes a native object with just that symbol. It
+does not include module initialization or a runtime. Unsupported signatures,
+captures, calls, debug information and LTO are rejected. Ordinary whole
+program builds still go through LLVM IR.
 
 At `-O3`, the LTO merger reads LLVM `function_entry_count` metadata before
 merging module-local IDs. An unexecuted function gets a smaller inline

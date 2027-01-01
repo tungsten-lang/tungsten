@@ -6513,7 +6513,7 @@ LL_IPA_SC = i64[4]
     return fn_ir
 
   minfo = inl_ctx != nil ? inl_ctx.mod_info : nil
-  if cfg.pass_enabled?("sroa")
+  if (fn_ir.alloca_bytes != 0 || cfg.print_passes) && cfg.pass_enabled?("sroa")
     ll_run_pass_timed(fn_ir, cfg, "sroa", ->() ll_pass_sroa(fn_ir))
   if cfg.opt_level >= 3 && cfg.pass_enabled?("const-fold") && cfg.pass_enabled?("dce") && fn_ir.val_tys.include?(LLTY_I128)
     LLLimbSplit.new(fn_ir).run()
@@ -6521,7 +6521,7 @@ LL_IPA_SC = i64[4]
     ll_run_pass_timed(fn_ir, cfg, "gvn-pre", ->() ll_pass_gvn(fn_ir))
   if cfg.pass_enabled?("const-fold") || cfg.fast_math
     ll_run_pass_timed(fn_ir, cfg, "const-fold", ->() ll_pass_const_fold(fn_ir, cfg))
-  if cfg.pass_enabled?("jump-threading")
+  if (fn_ir.blocks.size() > 1 || cfg.print_passes) && cfg.pass_enabled?("jump-threading")
     ll_run_pass_timed(fn_ir, cfg, "jump-threading", ->() ll_pass_jump_threading(fn_ir))
   if cfg.opt_level >= 2 && cfg.pass_enabled?("sroa") && minfo != nil
     ll_run_pass_timed(fn_ir, cfg, "obj-sroa", ->() ll_pass_obj_sroa(fn_ir, minfo))
@@ -6529,7 +6529,7 @@ LL_IPA_SC = i64[4]
   # across edges. Avoid a third full numbering pass over the same IR.
   if cfg.opt_level < 3 && cfg.pass_enabled?("gvn")
     ll_run_pass_timed(fn_ir, cfg, "gvn", ->() ll_pass_gvn(fn_ir))
-  if cfg.pass_enabled?("licm")
+  if (fn_ir.blocks.size() > 1 || cfg.print_passes) && cfg.pass_enabled?("licm")
     ll_run_pass_timed(fn_ir, cfg, "licm", ->() ll_pass_licm(fn_ir, minfo, cfg.pass_enabled?("jump-threading")))
   if cfg.pass_enabled?("strength-reduce")
     ll_run_pass_timed(fn_ir, cfg, "strength-reduce", ->() ll_pass_strength_reduce(fn_ir, cfg))
@@ -6538,37 +6538,46 @@ LL_IPA_SC = i64[4]
   if cfg.pass_enabled?("dce")
     ll_run_pass_timed(fn_ir, cfg, "dce", ->() ll_pass_dce(fn_ir))
   if cfg.opt_level >= 3
-    if cfg.pass_enabled?("jump-threading")
+    if (fn_ir.blocks.size() > 1 || cfg.print_passes) && cfg.pass_enabled?("jump-threading")
       ll_run_pass_timed(fn_ir, cfg, "O3-jump-threading", ->() ll_pass_jump_threading(fn_ir, true))
       ll_fold_field_guards(fn_ir) if cfg.pass_enabled?("dce")
     if cfg.pass_enabled?("gvn")
       ll_run_pass_timed(fn_ir, cfg, "O3-gvn", ->() ll_pass_gvn(fn_ir, true, inl_ctx))
     if cfg.pass_enabled?("dce")
       ll_run_pass_timed(fn_ir, cfg, "O3-dce", ->() ll_pass_dce(fn_ir))
-      if cfg.pass_enabled?("jump-threading")
-        ll_fold_narrow_guards(fn_ir, inl_ctx != nil && cfg.pass_enabled?("ipa-sccp") ? inl_ctx.return_max : nil)
-        ll_thread_range_guards(fn_ir)
-      ll_reduce_case_chains(fn_ir, cfg.pass_enabled?("if-conversion")) if cfg.pass_enabled?("jump-threading") && cfg.pass_enabled?("strength-reduce")
-      if cfg.pass_enabled?("unswitch-loops") && cfg.pass_enabled?("jump-threading") && cfg.pass_enabled?("gvn")
-        ll_run_pass_timed(fn_ir, cfg, "unswitch-loops", ->() ll_unswitch_entry_guard(fn_ir))
-      if cfg.pass_enabled?("unroll-loops") && cfg.pass_enabled?("const-fold") && cfg.pass_enabled?("jump-threading") && cfg.pass_enabled?("gvn")
-        ll_run_pass_timed(fn_ir, cfg, "unroll-loops", ->() ll_unroll_small_nest(fn_ir, cfg))
-    if cfg.pass_enabled?("strength-reduce")
-      ll_run_pass_timed(fn_ir, cfg, "counted-loops", ->() ll_reduce_counted_loops(fn_ir, cfg, minfo))
 
-  if cfg.pass_enabled?("if-conversion")
-    ll_run_pass_timed(fn_ir, cfg, "if-conversion", ->() ll_pass_if_conversion(fn_ir))
-  if cfg.opt_level >= 3 && cfg.pass_enabled?("unroll-loops")
-    if cfg.pass_enabled?("const-fold") && cfg.pass_enabled?("dce")
-      ll_run_pass_timed(fn_ir, cfg, "alternating-loops", ->() ll_unroll_alternating(fn_ir, cfg))
-    ll_run_pass_timed(fn_ir, cfg, "interleave-loops", ->() ll_interleave_loops(fn_ir))
-  if cfg.opt_level >= 3 && cfg.pass_enabled?("licm")
-    ll_run_pass_timed(fn_ir, cfg, "late-array-loops", ->() ll_late_array_loops(fn_ir, cfg, minfo))
-  # x86-64 processors may gain from it too, but that is not measured.
-  if cfg.opt_level >= 3 && cfg.pass_enabled?("unroll-loops") && cfg.pass_enabled?("const-fold") && cfg.pass_enabled?("dce") && cfg.cpu().arch == "arm64"
-    ll_run_pass_timed(fn_ir, cfg, "first-rounds", ->() ll_copy_first_rounds(fn_ir, cfg, minfo))
-  if cfg.opt_level >= 3 && cfg.pass_enabled?("dce")
-    ll_run_pass_timed(fn_ir, cfg, "dead-cycles", ->() ll_prune_dead_cycles(fn_ir))
+  # After inlining and CFG simplification, a single returning block
+  # without PHIs has no edges for the remaining control-flow passes.
+  # Retain the full pass trace when collecting statistics.
+  blocks = fn_ir.blocks
+  single = blocks.size() == 1 && blocks[0].phis.empty?() && !blocks[0].insts.empty?() && blocks[0].insts[blocks[0].insts.size() - 1].op == :ret
+  if !single || cfg.print_passes
+    if cfg.opt_level >= 3
+      if cfg.pass_enabled?("dce")
+        if cfg.pass_enabled?("jump-threading")
+          ll_fold_narrow_guards(fn_ir, inl_ctx != nil && cfg.pass_enabled?("ipa-sccp") ? inl_ctx.return_max : nil)
+          ll_thread_range_guards(fn_ir)
+        ll_reduce_case_chains(fn_ir, cfg.pass_enabled?("if-conversion")) if cfg.pass_enabled?("jump-threading") && cfg.pass_enabled?("strength-reduce")
+        if cfg.pass_enabled?("unswitch-loops") && cfg.pass_enabled?("jump-threading") && cfg.pass_enabled?("gvn")
+          ll_run_pass_timed(fn_ir, cfg, "unswitch-loops", ->() ll_unswitch_entry_guard(fn_ir))
+        if cfg.pass_enabled?("unroll-loops") && cfg.pass_enabled?("const-fold") && cfg.pass_enabled?("jump-threading") && cfg.pass_enabled?("gvn")
+          ll_run_pass_timed(fn_ir, cfg, "unroll-loops", ->() ll_unroll_small_nest(fn_ir, cfg))
+      if cfg.pass_enabled?("strength-reduce")
+        ll_run_pass_timed(fn_ir, cfg, "counted-loops", ->() ll_reduce_counted_loops(fn_ir, cfg, minfo))
+
+    if cfg.pass_enabled?("if-conversion")
+      ll_run_pass_timed(fn_ir, cfg, "if-conversion", ->() ll_pass_if_conversion(fn_ir))
+    if cfg.opt_level >= 3 && cfg.pass_enabled?("unroll-loops")
+      if cfg.pass_enabled?("const-fold") && cfg.pass_enabled?("dce")
+        ll_run_pass_timed(fn_ir, cfg, "alternating-loops", ->() ll_unroll_alternating(fn_ir, cfg))
+      ll_run_pass_timed(fn_ir, cfg, "interleave-loops", ->() ll_interleave_loops(fn_ir))
+    if cfg.opt_level >= 3 && cfg.pass_enabled?("licm")
+      ll_run_pass_timed(fn_ir, cfg, "late-array-loops", ->() ll_late_array_loops(fn_ir, cfg, minfo))
+    # x86-64 processors may gain from it too, but that is not measured.
+    if cfg.opt_level >= 3 && cfg.pass_enabled?("unroll-loops") && cfg.pass_enabled?("const-fold") && cfg.pass_enabled?("dce") && cfg.cpu().arch == "arm64"
+      ll_run_pass_timed(fn_ir, cfg, "first-rounds", ->() ll_copy_first_rounds(fn_ir, cfg, minfo))
+    if cfg.opt_level >= 3 && cfg.pass_enabled?("dce")
+      ll_run_pass_timed(fn_ir, cfg, "dead-cycles", ->() ll_prune_dead_cycles(fn_ir))
   if cfg.opt_level >= 2 && cfg.pass_enabled?("peephole")
     # Only whole-vector loads and stores use the ARM64 displacement
     # field. The portable split representation still needs the GEP.

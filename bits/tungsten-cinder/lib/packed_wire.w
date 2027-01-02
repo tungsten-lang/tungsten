@@ -52,15 +52,82 @@ use ./ll_a64
       return nil if ptr == nil || func.val_map[ptr] != nil
       slots[ptr] = cinder_wire_alloca(func, ptr)
   ops = {add_i64: :add, sub_i64: :sub, mul_i64: :mul, and_i64: :and, or_i64: :or, xor_i64: :xor, shl_i64: :shl, ashr_i64: :ashr, lshr_i64: :lshr}
-  initialized = {}
   i = 0
   while i < blocks.size()
-    # Only parameters and initialized entry slots cross block boundaries.
-    local = i == 0 && blocks.size() == 1 ? values : values.dup()
-    if !cinder_wire_block(func, i, blocks[i][:instructions], kinds, local, slots, initialized, ops, signatures, info)
+    if !cinder_wire_block(func, i, blocks[i][:instructions], kinds, values, slots, ops, signatures, info)
       return nil
     i += 1
+  return nil if !cinder_wire_joins?(func, values)
   func
+
+# Walk backwards only as far as the first definition on each path.
+# A back edge cannot by itself initialize a first-iteration load.
+-> cinder_wire_initialized?(slot, block, writes, preds)
+  pending = [block]
+  seen = {}
+  while !pending.empty?()
+    b = pending.pop()
+    return false if b == 0
+    next if seen[b]
+    seen[b] = true
+    preds[b].each ->(pred)
+      pending.push(pred) if !writes[pred][slot]
+  true
+
+-> cinder_wire_visible?(defs, idom, bid, value)
+  origin = defs[value]
+  return false if origin == nil
+  while bid != origin
+    return false if bid <= 0
+    bid = idom[bid]
+  true
+
+-> cinder_wire_joins?(func, values)
+  blocks = func.blocks
+  preds = ll_live_predecessors(blocks, nil)
+  idom = ll_immediate_dominators(func, preds)[0]
+  defs = Array.new(func.n_vals, nil)
+  i = 0
+  while i < func.n_params
+    defs[i] = 0
+    i += 1
+  writes = []
+  loads = []
+  blocks.each ->(blk)
+    bid = blk.id
+    return false if idom[bid] < 0
+    here = {}
+    writes.push(here)
+    blk.phis.each ->(ph)
+      defs[ph.dst] = bid
+    blk.insts.each ->(ins)
+      return false if ins.k0 == LLOP_VAL && !cinder_wire_visible?(defs, idom, bid, ins.v0)
+      return false if ins.k1 == LLOP_VAL && !cinder_wire_visible?(defs, idom, bid, ins.v1)
+      if ins.op == :call
+        ins.extra.each ->(arg)
+          return false if arg[1] == LLOP_VAL && !cinder_wire_visible?(defs, idom, bid, arg[2])
+      if ins.op == :store
+        here[ins.v1] = true
+      elsif ins.op == :load && !here[ins.v0]
+        loads.push([ins.v0, bid])
+      defs[ins.dst] = bid if ins.dst >= 0
+  loads.each ->(load)
+    return false if !cinder_wire_initialized?(load[0], load[1], writes, preds)
+  # Resolve loop-carried values only once all definitions are available.
+  blocks.each ->(blk)
+    blk.phis.each ->(ph)
+      remaining = preds[blk.id].dup()
+      return false if remaining.empty?() || ph.extra.size() != remaining.size()
+      ph.extra.each ->(edge)
+        pred = func.blk_map[edge[0]]
+        return false if pred == nil || !remaining.include?(pred)
+        remaining.delete(pred)
+        v = cinder_wire_word(values, edge[2])
+        return false if v == nil || (v[0] == LLOP_VAL && !cinder_wire_visible?(defs, idom, pred, v[1]))
+        edge[0] = pred
+        edge[1] = v[0]
+        edge[2] = v[1]
+  true
 
 -> cinder_wire_alloca(func, ptr)
   ins = LLInst.new(:alloca, func.get_val(ptr, LLTY_PTR), LLTY_PTR)
@@ -68,7 +135,7 @@ use ./ll_a64
   func.blocks[0].insts.push(ins)
   ins.dst
 
--> cinder_wire_block(func, bid, insts, kinds, values, slots, initialized, ops, signatures, info)
+-> cinder_wire_block(func, bid, insts, kinds, values, slots, ops, signatures, info)
   dst = func.blocks[bid].insts
   conditions = {}
   i = 0
@@ -101,7 +168,24 @@ use ./ll_a64
       dst.push(ins)
       return true
     next if op == :scope_push || op == :scope_pop
-    if op == :alloca_i64
+    if op == :phi_i64 || op == :phi_ssa
+      name = w[:temp]
+      return nil if bid == 0 || !dst.empty?() || name == nil || func.val_map[name] != nil
+      phi = LLInst.new(:phi, func.get_val(name), LLTY_I64)
+      if op == :phi_i64
+        phi.extra = [[w[:a_label], 0, w[:a_value]], [w[:b_label], 0, w[:b_value]]]
+      else
+        inc = w[:incoming]
+        n = ccall_nobox("w_wire_sequence_size", inc)
+        return nil if n == 0 || (n & 1) != 0
+        phi.extra = []
+        j = 0
+        while j < n
+          phi.extra.push([inc[j + 1], 0, inc[j]])
+          j += 2
+      func.blocks[bid].phis.push(phi)
+      values[name] = [LLOP_VAL, phi.dst]
+    elsif op == :alloca_i64
       return nil if bid != 0 || w[:ptr] == nil || func.val_map[w[:ptr]] != nil
       slots[w[:ptr]] = cinder_wire_alloca(func, w[:ptr])
     elsif op == :call_direct_i64
@@ -133,7 +217,6 @@ use ./ll_a64
     elsif op == :store_i64
       v = cinder_wire_word(values, w[:value])
       return nil if slots[w[:ptr]] == nil || v == nil
-      initialized[w[:ptr]] = true if bid == 0
       ins = LLInst.new(:store, -1, LLTY_I64)
       ins.k0 = v[0]
       ins.v0 = v[1]
@@ -145,7 +228,7 @@ use ./ll_a64
       name = w[:temp]
       return nil if name == nil || func.val_map[name] != nil
       if op == :load_i64
-        return nil if !initialized[w[:ptr]]
+        return nil if slots[w[:ptr]] == nil
         ins = LLInst.new(:load, func.get_val(name), LLTY_I64)
         ins.k0 = LLOP_VAL
         ins.v0 = slots[w[:ptr]]

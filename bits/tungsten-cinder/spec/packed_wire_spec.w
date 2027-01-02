@@ -32,3 +32,26 @@ raise "uninitialized slot" if cinder_wire_leaf(f, wire_kind_symbols) != nil
 insts[1] = packed_2(:ret_i64, nil, "%.y")
 raise "early return" if cinder_wire_leaf(f, wire_kind_symbols) != nil
 << "PASS direct packed WIRE code generation"
+
+-> packed_4(op, a, b, c, d)
+  ccall_rawargs("w_wire_packed_4", ccall_nobox("w_numeric_to_i64", wire_schema_kind_id(op)), a, b, c, d)
+
+cmp = packed_4(:icmp_i64, "%.x", "slt", "0", "%neg")
+branch = packed_4(:cond_br, "%neg", "right", nil, "left")
+jump = packed_3(:br, "join", nil, nil)
+left = [packed_3(:sub_i64, "0", "%.x", "%n"), jump]
+right = [packed_3(:add_i64, "%.x", "1", "%p"), jump]
+phi = ccall_rawargs("w_wire_packed_5", ccall_nobox("w_numeric_to_i64", wire_schema_kind_id(:phi_i64)), "left", "%n", "right", "%p", "%res")
+join = [phi, packed_2(:ret_i64, nil, "%res")]
+diamond = {raw_i64_signature: true, raw_return_type: :i64, name: "diamond", params: ["x"], blocks: [{label: "entry", instructions: [cmp, branch]}, {label: "left", instructions: left}, {label: "right", instructions: right}, {label: "join", instructions: join}]}
+raise "valid phi" if cinder_compile_wire_leaf_a64(diamond, wire_kind_symbols, cfg) == nil
+join[1] = packed_2(:ret_i64, nil, "%n")
+raise "missing dominance" if cinder_wire_leaf(diamond, wire_kind_symbols) != nil
+diamond[:var_slots] = {result: "%v"}
+left[0] = packed_2(:store_i64, "%v", "37")
+join[0] = packed_2(:load_i64, "%v", "%res")
+join[1] = packed_2(:ret_i64, nil, "%res")
+raise "partial initialization" if cinder_wire_leaf(diamond, wire_kind_symbols) != nil
+right[0] = packed_2(:store_i64, "%v", "%.x")
+raise "both arms initialized" if cinder_compile_wire_leaf_a64(diamond, wire_kind_symbols, cfg) == nil
+<< "PASS packed WIRE joins"

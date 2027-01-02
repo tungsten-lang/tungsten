@@ -61,3 +61,20 @@ ll_build_ipa_summaries(ir, ptr, info, ctx, cfg)
   ll_pass_inline(f, ctx, cfg)
   raise "constant arm [idx]" if (f.blocks[0].insts[0].op == :call) != (idx == 1)
 << "PASS conditional inline cost"
+
+# A warmed callee must survive optimization of the standalone definition.
+# A second module with identical offsets but different text starts cold.
+[ir, ir.gsub("ret i64 %v0", "ret i64 101")].each ->(src)
+  info = ll_scan_module_and_emit_globals(src, MachO64Writer.new(), true)
+  ptr = cinder_heap_str_ptr(wvalue_bits(src) ## i64)
+  ctx = LLInlineContext.new(src, ptr, info, cfg)
+  sid = info.sym_to_id["optional"]
+  span = info.fn_spans[2]
+  ctx.call_counts[sid] = 12
+  observed = ll_inspect_parsed(src, ptr, info, span)
+  raise "stale parse" if (observed.blocks[1].insts[0].k0 == LLOP_VAL) != (src == ir)
+  raise "no prewarm" if ctx.share_frequent_callees(2) != 1 || ctx.share_frequent_callees(2) != 0
+  standalone = ll_parse_function(src, ptr, info, span, false)
+  standalone.blocks[0].insts.clear()
+  raise "callee mutated" if ctx.callee_cache[sid].blocks[0].insts.empty?()
+<< "PASS worker callee sharing"

@@ -822,6 +822,9 @@ use ./par
             @slot_reg_g[off] = gi
             gi += 1
           off += 8
+        # The indexed-loop allocator borrows the argument bank. Frameless
+        # joins already have live PHIs there, including loop invariants.
+        @loop_arg_limit = -1 if scalar_join
         if scalar_join && @opt_cfg.pass_enabled?("licm")
           spare = []
           while gi <= R_X15
@@ -7178,6 +7181,9 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
   res.ctl = ctl
   if reuse != nil
     res.previous = reuse.load(inl_ctx, is_macho)
+  if res.previous == nil
+    shared = inl_ctx.share_frequent_callees(jobs)
+    ccall("w_eputs", "Cinder shared callees=" + shared.to_s()) if prof
   # Each worker may hold as many bytes as the module has IR: several times what all of them produce together.
   cap = (((total + 4194304) >> 14) + 1) << 14
   res.region_cap = cap

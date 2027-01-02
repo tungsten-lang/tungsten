@@ -3097,6 +3097,20 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   return LLInst.new(:ret_void, -1, LLTY_VOID) if cls == LLSC_RET_VOID
   LLInst.new(:unreachable, -1, LLTY_VOID)
 
+# Read-only analyses borrow the pristine parse. Its owner is the current
+# module, so span offsets cannot alias another compilation or configuration.
+-> ll_inspect_parsed(src, ptr, info, span)
+  key = span[1]
+  pre = info.parsed_stash[key]
+  if pre == :compiled
+    saved = info.callee_stash[key]
+    return saved if saved != nil
+    return ll_parse_function_text(src, ptr, info, span, false)
+  if pre == nil
+    pre = ll_parse_function_text(src, ptr, info, span, false)
+    info.parsed_stash[key] = pre
+  pre
+
 # The parse of a function for its own compile (the backends' per-function loop calls this once per function).
 # When the inliner has parsed the function before as a callee, that parse left a pristine copy here
 # (`ll_parse_callee`), and the text is not parsed a second time.

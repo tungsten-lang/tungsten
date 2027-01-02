@@ -418,7 +418,7 @@ use ./ll_first_round
     span = @mod_info.fn_spans[index]
     return false if span[2] - span[1] > 2048
     return false if span[0].index(" internal ") == nil && span[0].index(" private ") == nil
-    body = ll_parse_function_text(@src, @src_ptr, @mod_info, span, false)
+    body = ll_inspect_parsed(@src, @src_ptr, @mod_info, span)
     return false if !body.is_internal || body.has_returns_twice
     body.blocks.each ->(blk)
       return false if blk.phis.size() > 0
@@ -466,6 +466,26 @@ use ./ll_first_round
   # `fn_ir` is a freshly parsed function about to be compiled. When the inliner will want it as a callee later
   # (a direct call names it, `get_callee` has not seen it yet and would not turn it away unparsed), a copy of
   # the parse is left for `ll_parse_callee`, so the text is not parsed again. The guess can only cost a copy.
+  # Populate a bounded set before fork. The optimizer takes its own
+  # pristine copy, leaving the simplified callee available in all workers.
+  # Never reuse across modules, target settings or compiler invocations.
+  -> share_frequent_callees(jobs)
+    return 0 if jobs < 2 || @opt_cfg.opt_level < 3 || !@opt_cfg.pass_enabled?("inline")
+    limit = 131072
+    shared = 0
+    @call_counts.keys().each ->(sid)
+      next if @call_counts[sid] < jobs * 2 || @callee_cache[sid] != nil
+      idx = @mod_info.fn_span_by_sym_id[sid]
+      next if idx == nil
+      span = @mod_info.fn_spans[idx]
+      size = span[2] - span[1]
+      next if size > 4096 || size > limit
+      cal = get_resolved_callee(sid, false)
+      next if cal == nil
+      limit -= size
+      shared += 1
+    shared
+
   -> keep_parse_for_callee(fn_ir)
     return nil if @mod_info == nil || @call_counts.size() == 0
     sym_id = @mod_info.sym_to_id[fn_ir.name]

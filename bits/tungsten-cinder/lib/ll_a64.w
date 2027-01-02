@@ -547,8 +547,7 @@ use ./par
         else
           next
         next if value == 0
-        cost = value >= -65536 && value <= 65535 ? 1 : 2
-        cost = 4 if op == :umulh && (value > 4294967295 || value < -4294967296)
+        cost = a64_materialization_cost(value ## i64)
         score[value] = (score[value] || 0) + weight * cost
     return nil if score.size() == 0
     ranked = []

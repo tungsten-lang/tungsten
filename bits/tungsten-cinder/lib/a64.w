@@ -69,6 +69,32 @@ CREL_A64_TLSLE_LO12     = 9
   return -1 if reg_bits != 64 && reg_bits != 32
   a64_encode_bitmask_imm_w(val ## i64, reg_bits)
 
+# A repeated byte with two runs of set bits can be built with two
+# logical immediates. Return the first mask only if both halves encode.
+fn a64_split_byte_mask(v) (i64) i64
+  byte = v & 255
+  return 0 if byte == 0 || v != byte * 0x0101010101010101
+  low = byte & (0 - byte)
+  first = (byte & ((byte + low) ^ -1)) * 0x0101010101010101
+  return 0 if first == v || a64_encode_bitmask_imm_w(v ^ first, 64) < 0
+  first
+
+# Price the same MOVZ/MOVN, logical and MOVK alternatives as mov_imm64.
+fn a64_materialization_cost(v) (i64) i64
+  return 1 if v >= -65536 && v <= 65535
+  zero = 0
+  ones = 0
+  pos = 0
+  while pos < 64
+    part = (v >> pos) & 65535
+    zero += 1 if part == 0
+    ones += 1 if part == 65535
+    pos += 16
+  words = 4 - (zero > ones ? zero : ones)
+  return 1 if words == 1 || a64_encode_bitmask_imm_w(v, 64) >= 0
+  return 2 if words > 2 && a64_split_byte_mask(v) != 0
+  words
+
 fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
   size = reg_bits
   while size > 2
@@ -294,6 +320,12 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
       if enc >= 0
         logical_imm(:or, 64, rd, R_XZR, enc)
         return nil
+      if nf < 2 && nz < 2 && c0 == c1 && c1 == c2 && c2 == c3
+        first_mask = a64_split_byte_mask(v ## i64)
+        if first_mask != 0
+          logical_imm(:or, 64, rd, R_XZR, a64_encode_bitmask_imm(first_mask, 64))
+          logical_imm(:or, 64, rd, rd, a64_encode_bitmask_imm(v ^ first_mask, 64))
+          return nil
     if nf > nz
       first = true
       if c0 != 0xFFFF

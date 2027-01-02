@@ -123,6 +123,51 @@ LL_INT_CYCLE_REGS = 0x7F
       i += 1
     busy
 
+  # A scalar leaf gives its logical slots distinct registers. A local
+  # temporary on one arm may instead use a register dead throughout
+  # that block. Free the old register for a loop invariant only if
+  # every occurrence fits. No edge moves and no changes to shared SSA.
+  -> leaf_temporaries(homes, pool, wanted)
+    blocks = @fn_ir.blocks
+    return nil if blocks.size() > 128
+    @bits = i64[@fn_ir.n_vals]
+    i = 0
+    while i < @fn_ir.n_vals
+      r = homes[@fn_ir.val_slot[i]]
+      @bits[i] = 1 << r if r != nil
+      i += 1
+    return nil unless flow?()
+    busy = []
+    reserved = (1 << @fn_ir.n_params) - 1
+    blocks.each ->(block)
+      b = block.id
+      busy.push(slots_in(b))
+      reserved = reserved | @enters[b] | @phi_bits[b]
+      block.phis.each ->(phi)
+        phi.extra.each ->(edge)
+          reserved = reserved | @bits[edge[2]] if edge[1] == LLOP_VAL
+    changes = {}
+    homes.keys().each ->(slot)
+      break if pool.size() >= wanted
+      reg = homes[slot]
+      next if reg < R_X12 || (reserved & (1 << reg)) != 0
+      moves = []
+      b = 0
+      while b < blocks.size()
+        if (busy[b] & (1 << reg)) != 0
+          free = 0x1FF & (-1 ^ busy[b])
+          break if free == 0
+          moves.push([b, BitOps.trailing_zeros_u64(free ## u64)])
+        b += 1
+      next if b != blocks.size()
+      moves.each ->(move)
+        id = move[0]
+        changes[id] = [] if changes[id] == nil
+        changes[id].push([slot, move[1]])
+        busy[id] = busy[id] | (1 << move[1])
+      pool.push(reg)
+    changes.empty?() ? nil : changes
+
   # One stack slot can represent many disjoint SSA values. A call on one
   # path vetoes a volatile home for the whole slot. Split out just the
   # scalar values that fit in idle block temporaries. Keep

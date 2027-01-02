@@ -296,6 +296,7 @@ use ./par
     @return_ready = false
     @has_cssc = @opt_cfg.cpu().has?("cssc")
     @has_fp8 = @opt_cfg.cpu().has?("fp8")
+    @leaf_temps = nil
     @loop_constants = nil
     @ic_offset = 0
     @word_regs = nil
@@ -505,7 +506,7 @@ use ./par
   -> promote_loop_constants(pool, leaf = false)
     weights = @fn_ir.block_weights
     taken = leaf ? [] : @used_cs_g
-    return nil if weights == nil || taken.size() >= pool.size() || @has_inline_asm
+    return nil if weights == nil || (!leaf && taken.size() >= pool.size()) || @has_inline_asm
     score = {}
     bi = 0
     while bi < weights.size()
@@ -549,12 +550,17 @@ use ./par
           next
         next if value == 0
         cost = a64_materialization_cost(value ## i64)
-        score[value] = (score[value] || 0) + weight * cost
+        # Break equal-cost ties in favor of products feeding several
+        # consumers on the next iteration's critical path.
+        fanout = leaf && op == :mul && @fn_ir.val_uses[ins.dst] > 1
+        score[value] = (score[value] || 0) + weight * cost + (fanout ? 1 : 0)
     return nil if score.size() == 0
     ranked = []
     score.keys().each ->(v)
       ranked.push([v, score[v]])
     lla64_sort_slot_candidates(ranked)
+    if leaf && ranked.size() > pool.size()
+      @leaf_temps = LLA64IntRegs.new(@fn_ir, self, false).leaf_temporaries(@slot_reg_g, pool, ranked.size())
     @loop_constants = {}
     i = 0
     # Bound the extra save/restore cost even in a function with many loops.
@@ -6836,6 +6842,9 @@ use ./par
       else
         @a.bind(@blk_labels[bi])
       next if @lowered != nil && @lowered[bi]
+      if @leaf_temps != nil && @leaf_temps[bi] != nil
+        @leaf_temps[bi].each ->(pair)
+          @slot_reg_g[pair[0]] = pair[1]
       if @sparse_hits != nil && bi == @sparse_hits[:join]
         # The only intervening blocks are the elided arms. A rotated
         # latch must explicitly branch on both edges past the hit code.

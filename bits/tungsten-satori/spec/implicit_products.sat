@@ -1,0 +1,30 @@
+import arith
+
++ coefficient (t : ℝ) : 2t = 2 * t := by rfl
++ scaled (α : ℚ) : 12α² = 12 * (α ^ 2) := by rfl
++ decimal (z : ℝ) : 2.5z = 2.5 * z := by rfl
++ fraction (m : ℚ) : 3/4m = (3/4) * m := by rfl
++ subscript (v₁ : ℕ) : 7v₁³ = 7 * (v₁ ^ 3) := by rfl
++ digits (x : ℕ) : x¹⁰ = x ^ 10 := by rfl
++ adjacent (x y : ℝ) : xy = x * y := by rfl
++ last_power (x y : ℝ) : xy² = x * (y ^ 2) := by rfl
++ grouped (x y : ℝ) : (xy)² = (x * y) ^ 2 := by rfl
++ explicit_power (x y : ℝ) : xy ^ 3 = x * (y ^ 3) := by rfl
++ combined (x y : ℝ) : 3xy² = 3 * (x * (y ^ 2)) := by rfl
++ shadow (x y xy : ℝ) : xy² = xy ^ 2 := by rfl
++ closed (x y : ℝ) : (fun (xy : ℝ) => xy²) x = x ^ 2 := by rfl
++ inv (x : ℝ) : x⁻¹ = 1 / x := by rfl
++ rat_pow : (1/2² : ℚ) = 1 / (2 ^ 2) := by rfl
++ call (f : ℕ → ℕ) (x : ℕ) : f x² = f (x ^ 2) := by rfl
++ recover (t : ℝ) : ((2t)/(1 + t²)) / (1 + (1 - t²)/(1 + t²)) = t := by field_simp
+
++ polynomial (x y : ℝ) : (x + y)² = x² + 2xy + y² := by ring
++ cube_term (x y : ℝ) : 3x²y = 3 * x ^ 2 * y := by rfl
++ letters (α β : ℚ) : 2αβ³ = 2 * (α * (β ^ 3)) := by rfl
++ three_vars (x y z : ℤ) : xyz² = x * y * (z ^ 2) := by rfl
++ all_digits (x : ℕ) : x⁹⁸⁷⁶⁵⁴³²¹⁰ = x ^ 9876543210 := by rfl
++ shadow_let (x y : ℕ) : (let xy := 9; xy²) = 9 ^ 2 := by rfl
++ negative (x : ℝ) : -3x² = -3 * (x ^ 2) := by rfl
+
++ recover_rat (t : ℚ) : ((2t)/(1 + t²)) / (1 + (1 - t²)/(1 + t²)) = t := by field_simp
++ hint (a b : ℝ) (hb : b ≠ 0) (h : 1 + a/b ≠ 0) : 1 / (1 + a/b) * (1 + a/b) = 1 := by field_simp [hb, h]

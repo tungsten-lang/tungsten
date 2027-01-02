@@ -1,7 +1,7 @@
 # Satori parser: logical lines -> command ASTs; token slices -> expression ASTs.
 
 + Ast
-  rw :kind, :s, :kids, :binders, :ty, :line, :tactics
+  rw :kind, :s, :kids, :binders, :ty, :line, :tactics, :grouped
   -> new(@kind, @s, @kids)
     @binders = []
     @ty = nil
@@ -504,6 +504,8 @@
         expect(")")
         return ast(:tuple, "", items)
       expect(")")
+      if e.kind == :id
+        e.grouped = true
       return e
     if t.text == "\["
       if peek != nil && peek.kind == :id && peek_at(1) != nil && peek_at(1).text == ";"
@@ -1018,6 +1020,8 @@
         next_tok
         f = next_tok.text
         a = ast(:proj, f, [a])
+      elsif peek != nil && peek.kind == :sup
+        a = ast(:binop, "^", [a, ast(:num, next_tok.text, [])])
       elsif is?("†")
         # the adjoint binds to the atom: `f A† B` applies f to A† and B
         next_tok

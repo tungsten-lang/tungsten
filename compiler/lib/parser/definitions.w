@@ -964,6 +964,10 @@
       return Tungsten:AST:Call.new(nil, name, args, block, make_loc_for(tok_packed), make_end_loc())
 
     if @no_bare_args || !bare_arg_start?()
+      if nlen > 1 && !@in_multi_assign_target && next_t != TOK_ASSIGN && next_t != TOK_TYPE_HINT && !bound_name?(name)
+        product = adjacent_product(name, make_loc_for(tok_packed))
+        if product != nil
+          return product
       return Tungsten:AST:Var.new(name)
     tok_ln = tok_line(tok_packed)
     if current_line() != tok_ln

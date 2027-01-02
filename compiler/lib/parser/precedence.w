@@ -248,7 +248,11 @@
       exp_raw = current_value()
       advance()
       exp_lit = Tungsten:AST:Int.new(parse_int_value(exp_raw), nil, exp_raw)
-      return binary_op_at(at, left, :POW, exp_lit)
+      power = binary_op_at(at, left, :POW, exp_lit)
+      if @current_type == TOK_ID && !@sp_before && bound_name?(current_value())
+        # x²y has a token boundary after the superscript.
+        power = binary_op_at(at, power, :STAR, parse_power())
+      return power
     if t == TOK_TETRATE
       advance()
       right = parse_power()

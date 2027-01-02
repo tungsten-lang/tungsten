@@ -569,10 +569,44 @@ closed.residue_line.contains?(closed.point)        # true
 closed.residue_certificate.verified?               # true
 ```
 
-The compact grammar is intentionally confined to algebra entry points. It
-does not add global implicit multiplication or change ordinary numeric
-operator dispatch. Enabling it requires a real `use algebra` (or
-`use core/algebra/...`) directive — comments and string literals do not count.
+Curve declarations still require a real `use algebra` or
+`use core/algebra/...` directive. Comments and strings do not count.
+
+## Products of bound variables
+
+Ordinary expressions use the names already in scope. A coefficient such as
+`3x` denotes a quantity in unit `x` until a variable named `x` is bound.
+Once bound, the same spelling uses ordinary multiplication. A whole name
+takes priority over a product of individual letters.
+
+```w
+distance = 3x       # quantity, x is unbound
+x = 2
+y = 3
+<< 3x               # 6
+<< xy²              # x * y² = 18
+<< (xy)²            # (x * y)² = 36
+xy = 7             # introduces a new variable
+<< xy²              # 49
+```
+
+A function argument counts as a binding. An unknown suffix stays a unit.
+A space explicitly requests a quantity. For example, with `m = 4`, `3m`
+gives `12` and `3 m` gives three meters. Binding `x` later leaves
+`distance` unchanged. Use `*` to request a product when the whole name
+is also bound.
+
+A symbolic value can be evaluated later. The coefficient uses the same
+multiplication as `3 * x`.
+
+```w
+x = Expression.variable(:x)
+linear = 3x
+<< linear.evaluate({x: 7})    # 21
+```
+
+`Expression` implements `left_multiply(scalar)` to accept this operand
+order. Defining `*` alone does not reverse multiplication on a class.
 
 ## Layers and capability status
 

@@ -40,6 +40,10 @@ module Tungsten
       end
 
       def times(left, right)
+        if left.is_a?(::Numeric) && right.is_a?(WObject) && object_operator_method(right, "left_multiply")
+          return object_operator(right, :left_multiply, left)
+        end
+
         case left
         when ::Array then each_element(left, :*, right)
         when ::String, ::Symbol, CharValue then repeat_text(left, right)

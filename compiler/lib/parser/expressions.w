@@ -524,6 +524,74 @@
   -> ad_hoc_quantity(raw, num_loc, float)
     quantity_literal(raw, take_ad_hoc_unit(), float, num_loc)
 
+  # A complete binding wins. Only decompose an unknown name when
+  # every letter is already bound. Attach the power to the last factor
+  # before building the product, so (xy)² and xy² have different trees.
+  -> adjacent_product(name, at, exponent = nil, trailing = true)
+    if bound_name?(name)
+      names = [name]
+    else
+      names = name.chars()
+      if names.size() < 2
+        return nil
+      i = 0
+      while i < names.size()
+        if !unit_letter?(names[i]) || !bound_name?(names[i])
+          return nil
+        i += 1
+    value = nil
+    i = 0
+    while i < names.size()
+      factor = Tungsten:AST:Var.new(names[i])
+      i += 1
+      if i == names.size()
+        if exponent != nil
+          factor = binary_op_at(at, factor, :POW, exponent)
+        elsif trailing && (@current_type == TOK_EXPONENT || @current_type == TOK_POW)
+          factor = parse_power_from(factor)
+      value = value == nil ? factor : binary_op_at(at, value, :STAR, factor)
+    value
+
+  # The lexer can put a whole suffix like x²y or x/y in a single
+  # quantity token. Only commit if every factor resolves. No speculative
+  # read may consume a token following an unbound unit.
+  -> bound_quantity(number, unit, at)
+    cs = unit.chars()
+    value = nil
+    op = :STAR
+    i = 0
+    while i < cs.size()
+      start = i
+      while i < cs.size() && cs[i] != "*" && cs[i] != "/" && sigma_sup_digit(cs[i]) < 0
+        i += 1
+      if i == start
+        return nil
+      name = cs[start...i].join("")
+      exponent = nil
+      digits = ""
+      while i < cs.size() && sigma_sup_digit(cs[i]) >= 0
+        digits += sigma_sup_digit(cs[i]).to_s()
+        i += 1
+      if digits != ""
+        exponent = Tungsten:AST:Int.new(parse_int_value(digits), int_literal_format(digits), digits)
+      part = adjacent_product(name, at, exponent, i == cs.size())
+      if part == nil
+        return nil
+      if value == nil
+        if number.include?(".") || number.include?("e") || number.include?("E")
+          value = Tungsten:AST:Decimal.new(number)
+        else
+          value = Tungsten:AST:Int.new(parse_int_value(number), int_literal_format(number), number)
+      value = binary_op_at(at, value, op, part)
+      op = :STAR
+      if i < cs.size() && (cs[i] == "*" || cs[i] == "/")
+        if cs[i] == "/"
+          op = :SLASH
+        i += 1
+        if i == cs.size()
+          return nil
+    value
+
   -> quantity_literal(number, unit, float, lit_loc)
     if float
       # Use existing scalar multiplication so the coefficient stays a Float.
@@ -788,7 +856,13 @@
     if t == TOK_QUANTITY
       lit_loc = make_loc_here()
       val = advance_value()
-      return quantity_literal(val[0], val[1], val.size() > 2 && val[2] == :float, lit_loc)
+      float = val.size() > 2 && val[2] == :float
+      # A space between number and unit explicitly requests a quantity.
+      if val.size() == 2
+        product = bound_quantity(val[0], val[1], lit_loc)
+        if product != nil
+          return product
+      return quantity_literal(val[0], val[1], float, lit_loc)
 
     # Duration literal (2h30m, 500ms)
     if t == TOK_DURATION

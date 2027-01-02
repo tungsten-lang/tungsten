@@ -6092,6 +6092,12 @@ fn w_mul(a, b) (i64 i64) i64
     return w_string_repeat(a, b)
   if __rt_is_int?(b) != 0 && ((a ## u64) & 0xFFFF_C000_0000_0000) == 0xFFFC_C000_0000_0000
     return w_string_repeat(w_to_s(a), b)
+  # A symbolic operand may opt into a scalar on its left. Never reverse
+  # an arbitrary user-defined product, which need not commute.
+  if __rt_is_obj?(b) != 0 && (b & 15) == 4 && __bi_number?(a) != 0
+    kp = ptr_load_u64(ccall_nobox("__rt_class_table_addr"), ptr_load_u16(b & -16) << 3) ## i64
+    if kp != 0 && ccall_nobox("w_rt_class_has_method", kp, wvalue_bits("left_multiply")) != 0
+      return __bi_call_method_1(b, wvalue_bits("left_multiply"), a)
   __op_type_error(wvalue_bits("cannot multiply "), a, wvalue_bits(" by "), b)
 
 fn w_div(a, b) (i64 i64) i64

@@ -258,7 +258,7 @@
 
     unit = scan_spaced_unit()
     if unit != nil
-      emit(:QUANTITY, [num, unit])
+      emit(:QUANTITY, [num, unit, :spaced])
       return nil
 
     if is_float
@@ -561,6 +561,11 @@
     saved_pos = @pos
     unit = ""
     while @pos < @chars.size() && (unit_alpha_at?(@pos) || @chars[@pos] in ("_" "/" "·" "*" "^") || (@chars[@pos] >= "0" && @chars[@pos] <= "9" && unit.size() > 0) || is_subscript?(@chars[@pos]) || is_superscript_char?(@chars[@pos]))
+      # Compound units continue with a name. Leave *2, /2, ** and
+      # operators before a space or a parenthesis to the expression parser.
+      if @chars[@pos] == "*" || @chars[@pos] == "/"
+        if !unit_alpha_at?(@pos + 1)
+          break
       unit += @chars[@pos]
       @pos += 1
     if unit.size() > 0

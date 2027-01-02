@@ -202,6 +202,25 @@ A result counts only if the worker finished writing it and read the same sources
 as the driver, so a theorem whose worker was killed, or whose file changed during
 the check, is reported as failed.
 
+## Polynomial notation
+
+Adjacent coefficients and Unicode powers work in ordinary expressions.
+For example, this theorem uses the same multiplication and natural power
+operators as an explicit `2 * t` and `t ^ 2`.
+
+```satori
+import arith
+
++ recover (t : ℝ) : ((2t)/(1 + t²)) / (1 + (1 - t²)/(1 + t²)) = t := by field_simp
+```
+
+If `x` and `y` are already bound, `xy²` means `x * (y ^ 2)` and
+`(xy)²` means `(x * y) ^ 2`. Declaring `xy` gives that name priority.
+An unknown name only splits if every letter resolves. Qualified names stay
+intact. Spaces still denote application, so write `2t` or `2 * t`.
+Multiple superscript digits work together, as in `x¹²`. Subscripts such
+as `x₁` remain part of the name, and `x⁻¹` still means the inverse.
+
 ## Logic and trust
 
 Classical higher-order logic (simple types with polymorphism), presented as natural

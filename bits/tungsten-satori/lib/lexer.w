@@ -9,7 +9,7 @@
 + Tok
   ro :kind, :text, :line, :col
   rw :sp_before, :sp_after
-  # kind: :id :num :dec :rat :str :sym :kw
+  # kind: :id :num :dec :rat :sup :str :sym :kw
   -> new(@kind, @text, @line, @col, @sp_before = false, @sp_after = false)
 
   -> to_s
@@ -140,7 +140,20 @@ SAT_TAC_START = build_str_set(["·", "intro", "intros", "exact", "apply", "refin
     return (o >= 97 && o <= 122) || (o >= 65 && o <= 90) || (o >= 48 && o <= 57) || o == 95 || o == 39 || o == 33 || o == 63
   if ident_start_cp?(o)
     return true
-  o >= 8304 && o <= 8329 && o != 8314 && o != 8315
+  o >= 8304 && o <= 8329 && o != 8314 && o != 8315 && sat_sup_digit(o) < 0
+
+# The Unicode superscript digits are split across two blocks. Keep ⁻¹ as
+# the inverse symbol and leave subscripted identifiers like x₁ intact.
+-> sat_sup_digit(cp)
+  if cp >= 8308 && cp <= 8313
+    return cp - 8304
+  if cp == 8304
+    return 0
+  if cp == 185
+    return 1
+  if cp == 178 || cp == 179
+    return cp - 176
+  -1
 
 -> digit_byte?(b)
   b >= 48 && b <= 57
@@ -213,7 +226,7 @@ SAT_TAC_START = build_str_set(["·", "intro", "intros", "exact", "apply", "refin
           bad_after = false
           if k < limit
             ba = bytes[k]
-            if ba == 94 || ba == 47 || ba == 46
+            if ba == 94 || ba == 47 || ba == 46 || (ba >= 128 && sat_sup_digit(decode_cp(src, k, limit, bytes)) >= 0)
               bad_after = true
             elsif k + 2 < limit && ba == 226 && bytes[k + 1] == 129 && bytes[k + 2] == 187
               bad_after = true
@@ -237,6 +250,21 @@ SAT_TAC_START = build_str_set(["·", "intro", "intros", "exact", "apply", "refin
       prev_end = j
       col += j - i
       i = j
+    elsif b >= 128 && sat_sup_digit(decode_cp(src, i, limit, bytes)) >= 0
+      digits = ""
+      start_col = col
+      if prev_end != i || toks.size == 0
+        raise "lexer: unattached superscript at line " + lineno.to_s
+      toks[toks.size - 1].sp_after = false
+      while i < limit && bytes[i] >= 128
+        digit = sat_sup_digit(decode_cp(src, i, limit, bytes))
+        if digit < 0
+          break
+        digits = digits + digit.to_s
+        i += utf8_len(bytes[i])
+        col += 1
+      toks.push(Tok.new(:sup, digits, lineno, start_col, false, true))
+      prev_end = i
     elsif b == 34
       tok_start = i
       j = i + 1
@@ -294,6 +322,11 @@ SAT_TAC_START = build_str_set(["·", "intro", "intros", "exact", "apply", "refin
       if SAT_KW_SET.has_key?(w)
         toks.push(Tok.new(:kw, w, lineno, col, sp_b, true))
       else
+        if !sp_b && toks.size > 0
+          prev = toks[toks.size - 1].kind
+          if prev == :num || prev == :dec || prev == :rat || prev == :sup
+            # Only adjacent coefficients. Whitespace continues to denote application.
+            toks.push(Tok.new(:sym, "*", lineno, col, false, false))
         toks.push(Tok.new(:id, w, lineno, col, sp_b, true))
       prev_end = j
       i = j

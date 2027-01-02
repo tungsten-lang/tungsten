@@ -440,3 +440,40 @@ LLVM
 raise "x8 blocks scalar tail" if tail_home(guard, R_X8) == nil
 raise "guard scratch collision" if tail_home(guard, R_X9) != nil
 raise "incoming argument collision" if tail_home(guard, R_X1) != nil
+
+# The back edge carries two values. On exit the worker needs the
+# original x0 after computing its first argument and returns via a PHI.
+tail_loop = <<~LLVM
+  declare i64 @worker(i64, i64)
+  define i64 @walk(i64 %n, i64 %v) {
+  entry:
+    %zero = icmp eq i64 %n, 0
+    br i1 %zero, label %done, label %loop
+  loop:
+    %i = phi i64 [ %n, %entry ], [ %next, %loop ]
+    %total = phi i64 [ %v, %entry ], [ %sum, %loop ]
+    %sum = add i64 %total, %i
+    %next = sub i64 %i, 1
+    %more = icmp ne i64 %next, 0
+    br i1 %more, label %loop, label %exit
+  exit:
+    %x = add i64 %sum, 11
+    %y = call i64 @worker(i64 %x, i64 %n)
+    br label %done
+  done:
+    %out = phi i64 [ %v, %entry ], [ %y, %exit ]
+    ret i64 %out
+  }
+LLVM
+[true, false].each ->(frames)
+  a = tail_code(tail_loop, frames)
+  link_tail(a, !frames)
+  a.sub_r(R_X0, R_X0, R_X1)
+  a.ret()
+  if cinder_host_arch() == "arm64"
+    fp = cinder_jit_emit_buf(a.buf)
+    raise "loop JIT" if fp == 0
+    [0, 1, 10, 20].each ->(n)
+      want = n == 0 ? 13 : 24 + n * (n - 1) / 2
+      raise "loop exit [n]" if cinder_raw_call2(fp, n, 13) != want
+<< "ARM64 terminal join loop passed"

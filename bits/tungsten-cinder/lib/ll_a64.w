@@ -502,9 +502,10 @@ use ./par
   # live across calls. A register is immutable from the prologue through
   # every exit, so loops with several latches or side entrances are safe.
   # Score only operands which actually need a register on AArch64.
-  -> promote_loop_constants(pool)
+  -> promote_loop_constants(pool, leaf = false)
     weights = @fn_ir.block_weights
-    return nil if weights == nil || @used_cs_g.size() >= pool.size() || @has_inline_asm
+    taken = leaf ? [] : @used_cs_g
+    return nil if weights == nil || taken.size() >= pool.size() || @has_inline_asm
     score = {}
     bi = 0
     while bi < weights.size()
@@ -557,9 +558,9 @@ use ./par
     @loop_constants = {}
     i = 0
     # Bound the extra save/restore cost even in a function with many loops.
-    while i < ranked.size() && i < 3 && @used_cs_g.size() < pool.size()
-      reg = pool[@used_cs_g.size()]
-      @used_cs_g.push(reg)
+    while i < ranked.size() && (leaf || i < 3) && taken.size() < pool.size()
+      reg = pool[taken.size()]
+      taken.push(reg)
       @loop_constants[ranked[i][0]] = reg
       i += 1
     nil
@@ -796,11 +797,13 @@ use ./par
       # With no PHIs or calls, x0..x8 and x12..x15 are free throughout
       # the body. Keep x9..x11 and x16..x17 available for instruction selection.
       can_leaf = @opt_cfg.pass_enabled?("leaf-frame-elim") && !@opt_cfg.debug && !@opt_cfg.frame_pointers && !needs_frame && !@fn_ir.uses_ic && !has_in_stack_params && @fn_ir.alloca_bytes == 0
-      if can_leaf && @has_any_call
-        can_leaf = @do_peephole && @opt_cfg.opt_level >= 3 && !@has_wide128 && !@has_tls_call && !@has_inline_asm && f_slot_n == 0 && g_slot_n <= 13 && max_phis <= 1 && tail_dispatch?()
-        @tail_leaf = can_leaf
-      elsif max_phis > 0
-        can_leaf = false
+      scalar_join = false
+      if can_leaf && (@has_any_call || max_phis > 0)
+        # Up to three integer edge copies stage only in x9..x11.
+        can_leaf = @do_peephole && @opt_cfg.opt_level >= 3 && !@has_wide128 && !@has_tls_call && !@has_inline_asm && f_slot_n == 0 && g_slot_n <= 13 && max_phis <= 3
+        scalar_join = can_leaf && max_phis > 0 && scalar_join_leaf?()
+        can_leaf = scalar_join || (can_leaf && @has_any_call && max_phis <= 1 && tail_dispatch?())
+        @tail_leaf = can_leaf && @has_any_call
       if can_leaf && @has_wide128
         @wide_pairs = wide_leaf_pairs()
         can_leaf = @wide_pairs != nil
@@ -819,6 +822,12 @@ use ./par
             @slot_reg_g[off] = gi
             gi += 1
           off += 8
+        if scalar_join && @opt_cfg.pass_enabled?("licm")
+          spare = []
+          while gi <= R_X15
+            spare.push(gi) if gi >= R_X12
+            gi += 1
+          promote_loop_constants(spare, true)
         @omit_frame = true
         @out_arg_bytes = 0
         @local_base = 0
@@ -2590,7 +2599,7 @@ use ./par
       # d3 may be the home of a value where `ll_a64_vec.w` gave out the registers.
       return emit_parallel_copies(moves) if moves.size() > 4 || @whole_vecs
       # x13..x15 may hold live SSA values. x9..x12 and d0..d3 are scratch
-      # on PHI edges (the frameless leaf path requires zero PHIs).
+      # on PHI edges. Frameless joins use at most three of these.
       mi = 0
       while mi < moves.size()
         mv = moves[mi]
@@ -4062,6 +4071,40 @@ use ./par
   # Verify the final CFG again after inlining and all other passes.
   # No hidden calls or stack arguments may overwrite the link register
   # or the caller's frame. Keep runtime substitutions on the usual path.
+  # Integer loops and joins need no stack when every call is a terminal
+  # jump. Include an inlined callee returning through a shared PHI. A
+  # normal call, even in a cold block, would destroy LR and the leaf slots.
+  -> scalar_join_leaf?
+    return false if @fn_ir.ret_ty != LLTY_I64 || @fn_ir.val_uses == nil
+    @fn_ir.blocks.each ->(blk)
+      blk.phis.each ->(ph)
+        return false if ph.ty != LLTY_I64 && ph.ty != LLTY_PTR
+        ph.extra.each ->(arg)
+          return false if arg[1] != LLOP_VAL && arg[1] != LLOP_IMM
+      ops = blk.insts
+      ops.each ->(ins)
+        if ins.op != :call
+          return false if !(ins.op in (:br :cond_br :unreachable :ret :add :sub :mul :umulh :shl :ashr :lshr :and :or :xor :icmp :select :trunc :sext :zext :load :store :gep))
+          next
+        return false if ins.k0 != LLOP_SYM || ins.ty2 >= 0 || ins.ty != LLTY_I64 || ins.dst < 0
+        return false if @mod_info.native_calls != nil && @mod_info.native_calls[ins.v0] != nil
+        return false if @has_fp8 && ll_fp8_converter_kind(@mod_info.sym_list[ins.v0]) != 0
+        return false if ins.extra == nil || ins.extra.size() > 5
+        ins.extra.each ->(arg)
+          return false if arg[0] != LLTY_I64 && arg[0] != LLTY_PTR
+          return false if arg[1] != LLOP_VAL && arg[1] != LLOP_IMM
+        n = ops.size()
+        return false if n < 2 || ops[n - 2] != ins || @fn_ir.val_uses[ins.dst] != 1
+        term = ops[n - 1]
+        if term.op == :ret
+          return false if term.k0 != LLOP_VAL || term.v0 != ins.dst
+        elsif term.op == :br
+          arg = phi_return_input(blk.id, @fn_ir.blocks[term.v0])
+          return false if arg == nil || arg[1] != LLOP_VAL || arg[2] != ins.dst
+        else
+          return false
+    true
+
   -> tail_dispatch?
     return false if !ll_tail_dispatch?(@fn_ir)
     @fn_ir.blocks.each ->(blk)
@@ -4116,6 +4159,8 @@ use ./par
   # x0 or v0 is both the scalar return register and the first argument
   # of its class. Keep it live only across this instruction boundary.
   -> forward_scalar?(producer, user)
+    # A tail jump still needs all original argument homes for its shuffle.
+    return false if @tail_leaf && user.op == :call
     return false if user.op != :call && user.op != :ret
     ty = producer.ty
     return false if ty != LLTY_I64 && ty != LLTY_PTR && ty != LLTY_F64 && ty != LLTY_F32

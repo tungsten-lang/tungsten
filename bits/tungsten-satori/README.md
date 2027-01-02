@@ -320,6 +320,15 @@ A rational counterexample to a universal sign condition adds a new point
 constraint and triggers another fit. All universal claims still require
 proofs. [Examples](benchmarks/discovery/refinement.sat)
 
+For simultaneous affine recurrences over ℚ or ℝ, `prove` can
+[invent conserved polynomials](lib/discovery/conservation.w). It considers
+two to four sequences and terms of total degree at most two. Each state
+where a candidate changes eliminates a family of coefficients. The
+remaining candidates still need proofs by induction. In the
+[independent sequences example](benchmarks/discovery/conservation.sat)
+the search combines two such lemmas to compare a rotating point with
+a Pell sequence.
+
 Search can also fit rational functions of degree at most four in each
 of the numerator and denominator. Import `arith` for `field_simp` to
 discharge denominator obligations. [Norm witnesses](lib/discovery/norm_witness.w)
@@ -760,10 +769,25 @@ covers every rank-one string and every abstract minuscule table.
 For minuscule characters the command also finds the dominant terms
 of the tensor square and checks each Weyl dimension. For E₇ it gives
 1 + 133 + 1,463 + 1,539 = 56² without enumerating the Weyl group.
-These are character identities. They do not construct invariant
-subspaces of the tensor product.
-The existence of these certificates for every irreducible module
-remains open in the prelude.
+For larger or repeated weight spaces, `discover-highest --casimir A2 1,1`
+takes a [second route](prelude/algebra/weyl_casimir.sat) to the
+multivariate formula. It checks the quadratic form against the root
+pairings, reconstructs the root-string traces and separates the leading
+eigenvalue. This argument works at arbitrary rank without a minuscule
+hypothesis. It assumes a signed Weyl action with unit, a linear operator
+with the specified monomial eigenvalues and the Weyl denominator product.
+It derives the product differentiation identities. The cleared equality
+works on the walls too. Only the quotient needs a nonzero denominator.
+Deriving all these data from an abstract irreducible module remains open.
+
+`discover-highest --tensor A2 1,1 1,1` constructs rational maps for
+the adjoint square, including both copies of the adjoint. The
+[certificate](prelude/algebra/highest_tensor.sat) checks both inverse
+products, every generator on every block and the reconstruction of an
+arbitrary vector from its projections. The default product dimension
+limit is 64. Use `--max-dimension N` to adjust the search limit.
+The E₇ character calculation above does not build the 3,136-dimensional
+change of basis.
 
 [The dimension proof](prelude/algebra/weyl_dimension.sat) uses the
 principal specialization and a grading by lowering edges. It derives

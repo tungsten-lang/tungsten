@@ -6,6 +6,7 @@
 
 use checker
 use discovery/invention
+use discovery/conservation
 use discovery/coordinates
 use discovery/primitive_search
 use discovery/extension_witness
@@ -39,6 +40,8 @@ use discovery/operator_paths
 use discovery/fundamental_module
 use discovery/highest_certificate
 use discovery/weyl_character
+use discovery/highest_tensor
+use discovery/casimir
 use discovery/decomposition_certificate
 use discovery/exceptional_discovery
 use discovery/split_obstruction

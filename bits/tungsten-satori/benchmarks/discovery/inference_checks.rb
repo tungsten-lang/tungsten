@@ -10,9 +10,18 @@ def check_discharge(satori, dir)
   check_open(satori, dir, imports, controls, 3)
 end
 
+def check_conservation(satori, dir)
+  imports, _, proof = check_inference(satori, dir, "conservation.sat", 7, direct: false)
+  laws = proof.split(/^\+ problem\./).drop(1).to_h { |q| [q.split.first, q.scan(/^    induction /).size] }
+  abort "missing invented induction lemmas" unless laws.values.all?(&:positive?) && laws.fetch("independent") >= 2
+  controls = File.read(File.join(__dir__, "conservation_failures.sat")).strip.split(/\n\n+/)
+  check_open(satori, dir, imports, controls, 4)
+end
+
 def run_inference(satori)
   Dir.mktmpdir("satori-inference") do |dir|
     check_discharge(satori, dir)
+    check_conservation(satori, dir)
     _, _, proof = check_inference(satori, dir, "polynomial_roots.sat", 11)
     roots = proof.scan(/^  use (.*)$/).flatten
     abort proof unless roots == %w[3 -7 -2/3 17/5 9 100001 -13 -3/2 -5/7 -2/3 13]

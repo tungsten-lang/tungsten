@@ -1,0 +1,442 @@
+import algebra.weyl_character
+
+-- Spectral isolation works in any realization of the group algebra.
+-- D acts on functions of the torus point. Only finite linearity is used.
+prop_structure wc.Linear (D : (β → ℝ) → β → ℝ) :=
+  scale : ∀ c f z, D (fun x => c * f x) z = c * D f z
+  sums : ∀ n, ∀ f : ℕ → β → ℝ, ∀ z, D (fun x => ∑ b < n, f b x) z = ∑ b < n, D (f b) z
+
+-- Apply D - q(n+1) to both sides. This kills the last eigenspace.
+-- The lower eigenvalues may coincide and no ordering is needed.
++ wc.isolate (D : (β → ℝ) → β → ℝ) (L : wc.Linear D) (q : ℕ → ℝ)
+    (f : ℕ → β → ℝ) (g : β → ℝ) (main : ∀ z, D g z = q 0 * g z) (n : ℕ) :
+    ∀ k : ℕ → ℝ, k 0 ≠ 0 →
+    (∀ b < n+1, ∀ z, D (f b) z = q b * f b z) →
+    (∀ b < n+1, 0 < b → q 0 ≠ q b) →
+    (∀ z, (∑ b < n+1, k b * f b z) = k 0 * g z) → ∀ z, g z = f 0 z
+  induction n with k live rows gap eq z n ih k live rows gap eq z
+  · have h := eq z
+    rw [sum_below_succ] at h
+    simp at h
+    have vanish : k 0 * (g z - f 0 z) = 0 := by linarith
+    obtain bad | zero := (mul_eq_zero.real _ _).mp vanish
+    · exact False.elim (live bad)
+    linarith
+  simp only [succ_eq_add_one.nat] at rows gap eq
+  have funEq : (fun x => ∑ b < n+1+1, k b * f b x) = (fun x => k 0 * g x) := by
+    funext x; exact eq x
+  have diff : q 0 - q (n+1) ≠ 0 := by intro e; apply gap (n+1) (by omega) (by omega); linarith
+  have rec := ih (fun b => k b * (q b - q (n+1))) (mul_ne_zero.real _ _ live diff) (by intro b hb; exact rows b (by omega)) (by intro b hb; exact gap b (by omega))
+  apply rec
+  intro x
+  have weighted := L.sums (n+1+1) (fun b y => k b * f b y) x
+  rw [funEq,L.scale,main] at weighted
+  have reduced : (∑ b < n+1+1, k b * (q b - q (n+1)) * f b x) =
+      ∑ b < n+1+1, (D (fun y => k b * f b y) x - q (n+1) * (k b * f b x)) := by
+    apply sum_below.congr; intro b hb
+    rw [L.scale (k b) (f b),rows b hb]; ring
+  rw [sum_sub.real,sum_const_mul.real,eq,← weighted,sum_below_succ] at reduced
+  linarith
+
+-- For one positive root let T b c = E[b,c] F[c,b]. The commutator
+-- is diagonal with entries h. On each root edge the change of the
+-- logarithmic derivative K clears the two denominator terms B.
++ wc.rootTrace (d : ℕ) (B K h : ℕ → ℝ) (T : ℕ → ℕ → ℝ)
+    (bracket : ∀ b < d, h b = ∑ c < d, (T b c - T c b))
+    (edge : ∀ b < d, ∀ c < d, T b c ≠ 0 → K b - K c = B b + B c) :
+    (∑ b < d, h b * K b) = ∑ b < d, (∑ c < d, (T b c + T c b)) * B b
+  have balance : ∀ b < d, h b * K b - (∑ c < d, (T b c + T c b)) * B b =
+      ∑ c < d, (T b c * (K b - B b) - T c b * (K c - B c)) := by
+    intro b hb
+    rw [bracket b hb,← sum_mul_const.real,← sum_mul_const.real,← sum_sub.real]
+    apply sum_below.congr; intro c hc
+    by_cases none : T c b = 0
+    · rw [none]; ring
+    have move := edge c hc b hb none
+    have s : K c = K b + B b + B c := by linarith
+    rw [s]; ring
+  have hsum := sum_below.congr _ _ d balance
+  have sym := sum_below.swap.real (fun b c => T c b * (K c - B c)) d d
+  simp only [sum_sub.real] at hsum
+  rw [sym] at hsum
+  linarith
+
+-- Representation input. g(b) includes the constant squared norm of rho.
+-- These are diagonal matrix identities independent of any torus point.
+-> wc.Casimir (r d : ℕ) (C : ℝ) (g : ℕ → ℝ) (h : ℕ → ℕ → ℝ) (T : ℕ → ℕ → ℕ → ℝ) : Prop :=
+  (∀ i < r, ∀ b < d, h i b = ∑ c < d, (T i b c - T i c b)) ∧
+  ∀ b < d, C = g b + ∑ i < r, ∑ c < d, (T i b c + T i c b)
+
+-- Geometric input. B b is the Weyl denominator times the b-th monomial.
+-- K is the derivative term with the i-th root factor removed. Polynomial
+-- edge equations also make sense at zeros of the denominator.
+-> wc.Radial (D : (β → ℝ) → β → ℝ) (r d : ℕ) (g : ℕ → ℝ) (h : ℕ → ℕ → ℝ)
+    (T : ℕ → ℕ → ℕ → ℝ) (B : ℕ → β → ℝ) (K : ℕ → ℕ → β → ℝ) : Prop :=
+  (∀ b < d, ∀ z, D (B b) z = g b * B b z + ∑ i < r, h i b * K i b z) ∧
+  ∀ i < r, ∀ b < d, ∀ c < d, T i b c ≠ 0 → ∀ z, K i b z - K i c z = B b z + B c z
+
++ wc.traceEigen (D : (β → ℝ) → β → ℝ) (L : wc.Linear D) (r d : ℕ) (C : ℝ)
+    (g : ℕ → ℝ) (h : ℕ → ℕ → ℝ) (T : ℕ → ℕ → ℕ → ℝ) (B : ℕ → β → ℝ) (K : ℕ → ℕ → β → ℝ)
+    (rep : wc.Casimir r d C g h T) (rad : wc.Radial D r d g h T B K) (z : β) :
+    D (fun x => ∑ b < d, B b x) z = C * ∑ b < d, B b z
+  have roots : (∑ i < r, ∑ b < d, h i b * K i b z) =
+      ∑ i < r, ∑ b < d, (∑ c < d, (T i b c + T i c b)) * B b z := by
+    apply sum_below.congr; intro i hi
+    exact wc.rootTrace d (fun b => B b z) (fun b => K i b z) (h i) (T i) (rep.1 i hi) (by intro b hb c hc live; exact rad.2 i hi b hb c hc live z)
+  have row : ∀ b < d, D (B b) z = g b * B b z + ∑ i < r, h i b * K i b z := by
+    intro b hb; exact rad.1 b hb z
+  rw [L.sums d B, sum_below.congr _ _ d row,sum_add.real,sum_below.swap.real,roots,sum_below.swap.real,← sum_add.real,← sum_const_mul.real]
+  apply sum_below.congr; intro b hb
+  rw [rep.2 b hb,sum_mul_const.real]; ring
+
+-> wc.denRow (m : ℕ) (v : ℕ → ℕ → ℝ) (X : β → ℕ → (ℕ → ℝ) → ℝ)
+    (sign : ℕ → ℝ) (b : ℕ) (z : β) : ℝ :=
+  wc.alt m (X z) sign (fun j => 1) * X z 0 (v b)
+
+-> wc.shiftRow (m : ℕ) (v : ℕ → ℕ → ℝ) (X : β → ℕ → (ℕ → ℝ) → ℝ)
+    (sign : ℕ → ℝ) (b : ℕ) (z : β) : ℝ :=
+  wc.alt m (X z) sign (wc.shift (v b))
+
+-- Any rank, positive-root count and finite weight multiplicities. No
+-- matching between the lower rows, regularity of z or divisions by a
+-- Weyl denominator. q(b) is the shifted squared length of weight b.
++ wc.casimirCharacter (l m d r : ℕ) (a v : ℕ → ℕ → ℝ) (X : β → ℕ → (ℕ → ℝ) → ℝ)
+    (sign : ℕ → ℝ) (p : ℕ → ℕ → ℕ) (D : (β → ℝ) → β → ℝ)
+    (g q : ℕ → ℝ) (h : ℕ → ℕ → ℝ) (T : ℕ → ℕ → ℕ → ℝ) (K : ℕ → ℕ → β → ℝ)
+    (pos : 0 < d) (G : ∀ z, wc.Action l m a (X z) sign) (S : wc.stable l d a v p)
+    (L : wc.Linear D) (rep : wc.Casimir r d (q 0) g h T)
+    (rad : wc.Radial D r d g h T (wc.denRow m v X sign) K)
+    (eigen : ∀ b < d, ∀ z, D (wc.shiftRow m v X sign b) z = q b * wc.shiftRow m v X sign b z)
+    (gap : ∀ b < d, 0 < b → q 0 ≠ q b) (z : β) :
+    wc.alt m (X z) sign (fun j => 1) * (∑ b < d, X z 0 (v b)) = wc.alt m (X z) sign (wc.shift (v 0))
+  have eq : ∀ y, (∑ b < d, wc.shiftRow m v X sign b y) = ∑ b < d, wc.denRow m v X sign b y := by
+    intro y; unfold wc.shiftRow wc.denRow
+    rw [sum_const_mul.real]
+    exact wc.expand l m d a v (X y) sign (G y) p S
+  have main := wc.traceEigen D L r d (q 0) g h T (wc.denRow m v X sign) K rep rad
+  have useRows := wc.isolate D L q (wc.shiftRow m v X sign) (fun y => ∑ b < d, wc.denRow m v X sign b y) main (d-1) (fun b => 1) (by decide)
+  have len : d-1+1 = d := by omega
+  rw [len] at useRows
+  have valid : ∀ y, (∑ b < d, 1 * wc.shiftRow m v X sign b y) = 1 * ∑ b < d, wc.denRow m v X sign b y := by
+    intro y; rw [sum_const_mul.real,eq y]
+  have result := useRows eigen gap valid
+  have atZ := result z
+  unfold wc.denRow wc.shiftRow at atZ
+  rw [sum_const_mul.real] at atZ
+  exact atZ
+
+-- The eigenvalue test can be made one monomial at a time. The same
+-- quadratic value applies everywhere on the Weyl orbit of a weight.
++ wc.shiftEigen (m : ℕ) (v : ℕ → ℕ → ℝ) (X : β → ℕ → (ℕ → ℝ) → ℝ)
+    (sign : ℕ → ℝ) (D : (β → ℝ) → β → ℝ) (L : wc.Linear D) (b : ℕ) (q : ℝ)
+    (orbit : ∀ w < m, ∀ z, D (fun y => X y w (wc.shift (v b))) z = q * X z w (wc.shift (v b))) (z : β) :
+    D (wc.shiftRow m v X sign b) z = q * wc.shiftRow m v X sign b z
+  have rows : wc.shiftRow m v X sign b = (fun x => ∑ w < m, sign w * X x w (wc.shift (v b))) := by
+    funext x; rw [wc.shiftRow,wc.alt]
+  rw [rows,L.sums m (fun w x => sign w * X x w (wc.shift (v b))),← sum_const_mul.real]
+  apply sum_below.congr; intro w hw
+  rw [L.scale (sign w) (fun x => X x w (wc.shift (v b))),orbit w hw]; ring
+
+-- q = ||mu||² + ||rho||² + 2(mu,rho). The unshifted norm
+-- need only be maximal, whereas the rho pairing drops strictly.
++ wc.shiftGap (d : ℕ) (g t q : ℕ → ℝ) (values : ∀ b < d, q b = g b + 2*t b)
+    (maximal : ∀ b < d, g b ≤ g 0) (lower : ∀ b < d, 0 < b → t b < t 0) :
+    ∀ b < d, 0 < b → q 0 ≠ q b
+  intro b hb live
+  rw [values 0 (by omega),values b hb]
+  linarith [maximal b hb,lower b hb live]
+
++ wc.quotient (m d : ℕ) (X : ℕ → (ℕ → ℝ) → ℝ) (sign : ℕ → ℝ) (v : ℕ → ℕ → ℝ)
+    (identity : wc.alt m X sign (fun j => 1) * (∑ b < d, X 0 (v b)) = wc.alt m X sign (wc.shift (v 0)))
+    (regular : wc.alt m X sign (fun j => 1) ≠ 0) :
+    (∑ b < d, X 0 (v b)) = wc.alt m X sign (wc.shift (v 0)) / wc.alt m X sign (fun j => 1)
+  apply (eq_div_iff.real _ _ _ regular).mpr
+  rw [← identity]; ring
+
+-- The denominator identities depend on the root datum alone. Q is the
+-- squared norm, H i pairs a weight with positive root i. W i is the
+-- corresponding logarithmic derivative with the denominator cleared.
+-> wc.baseTerm (m : ℕ) (X : β → ℕ → (ℕ → ℝ) → ℝ) (sign u : ℕ → ℝ) (z : β) : ℝ :=
+  wc.alt m (X z) sign (fun j => 1) * X z 0 u
+
+-> wc.Geometry (l m r : ℕ) (X : β → ℕ → (ℕ → ℝ) → ℝ) (sign : ℕ → ℝ)
+    (D : (β → ℝ) → β → ℝ) (Q : (ℕ → ℝ) → ℝ) (H : ℕ → (ℕ → ℝ) → ℝ)
+    (root : ℕ → ℕ → ℝ) (W : ℕ → (ℕ → ℝ) → β → ℝ) : Prop :=
+  (∀ u, ∀ w < m, ∀ z, D (fun y => X y w u) z = Q u * X z w u) ∧
+  (∀ u z, D (wc.baseTerm m X sign u) z =
+    (Q u + Q (fun j => 1)) * wc.baseTerm m X sign u z + ∑ i < r, H i u * W i u z) ∧
+  ∀ i < r, ∀ u v, (∀ j < l, u j = v j + root i j) → ∀ z,
+    W i u z - W i v z = wc.baseTerm m X sign u z + wc.baseTerm m X sign v z
+
+-- All dependence on the representation in the radial calculation is
+-- finite. The norm gap is tested only at the non-leading weights.
+-> wc.TraceData (l r d : ℕ) (v root : ℕ → ℕ → ℝ) (Q : (ℕ → ℝ) → ℝ)
+    (H : ℕ → (ℕ → ℝ) → ℝ) (T : ℕ → ℕ → ℕ → ℝ) : Prop :=
+  0 < d ∧
+  wc.Casimir r d (Q (wc.shift (v 0))) (fun b => Q (v b) + Q (fun j => 1)) (fun i b => H i (v b)) T ∧
+  (∀ i < r, ∀ b < d, ∀ c < d, T i b c ≠ 0 → ∀ j < l, v b j = v c j + root i j) ∧
+  ∀ b < d, 0 < b → Q (wc.shift (v 0)) ≠ Q (wc.shift (v b))
+
++ wc.radialFormula (l m d r : ℕ) (a v : ℕ → ℕ → ℝ) (X : β → ℕ → (ℕ → ℝ) → ℝ) (sign : ℕ → ℝ)
+    (D : (β → ℝ) → β → ℝ) (Q : (ℕ → ℝ) → ℝ) (H : ℕ → (ℕ → ℝ) → ℝ)
+    (root : ℕ → ℕ → ℝ) (W : ℕ → (ℕ → ℝ) → β → ℝ) (p : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℝ)
+    (G : ∀ z, wc.Action l m a (X z) sign) (L : wc.Linear D) (geo : wc.Geometry l m r X sign D Q H root W)
+    (S : wc.stable l d a v p) (R : wc.TraceData l r d v root Q H T) (z : β) :
+    wc.alt m (X z) sign (fun j => 1) * (∑ b < d, X z 0 (v b)) = wc.alt m (X z) sign (wc.shift (v 0))
+  obtain ⟨pos,rep,edges,gap⟩ := R
+  obtain ⟨orbit,row,step⟩ := geo
+  have eq : ∀ b, wc.denRow m v X sign b = wc.baseTerm m X sign (v b) := by
+    intro b; funext y; rw [wc.denRow,wc.baseTerm]
+  have radial : wc.Radial D r d (fun b => Q (v b) + Q (fun j => 1)) (fun i b => H i (v b)) T (wc.denRow m v X sign) (fun i b => W i (v b)) := by
+    constructor
+    · intro b hb y; rw [eq b]; exact row (v b) y
+    intro i hi b hb c hc live y; rw [eq b,eq c]
+    exact step i hi (v b) (v c) (edges i hi b hb c hc live) y
+  have ev : ∀ b < d, ∀ y, D (wc.shiftRow m v X sign b) y = Q (wc.shift (v b)) * wc.shiftRow m v X sign b y := by
+    intro b hb y
+    exact wc.shiftEigen m v X sign D L b _ (orbit (wc.shift (v b))) y
+  exact wc.casimirCharacter l m d r a v X sign p D (fun b => Q (v b) + Q (fun j => 1)) (fun b => Q (wc.shift (v b))) (fun i b => H i (v b)) T (fun i b => W i (v b)) pos G S L rep radial ev gap z
+
+-- Differentiate the Weyl denominator product using just linearity
+-- and the eigenvalues on monomials. Work without division so that
+-- the resulting cleared identity also holds on reflection walls.
++ wc.subLinear (D : (β → ℝ) → β → ℝ) (L : wc.Linear D) (f g : β → ℝ) (z : β) :
+    D (fun x => f x - g x) z = D f z - D g z
+  have h := L.sums (0+1+1) (fun i x => if i = 0 then f x else (-1)*g x) z
+  have e : (fun x => ∑ i < 0+1+1, if i = 0 then f x else (-1)*g x) = (fun x => f x - g x) := by
+    funext x; rw [sum_below_succ,sum_below_succ]; simp; ring
+  rw [e,sum_below_succ,sum_below_succ] at h
+  simp at h
+  rw [L.scale] at h
+  linarith
+
+-- M v is a monomial, Y is the monomial of the fixed direction u
+-- and q v is Q(v+u)-Q(v). K is twice the derivative of F along u.
+-> wc.Twist (D : (β → ℝ) → β → ℝ) (M : (ℕ → ℝ) → β → ℝ) (q : (ℕ → ℝ) → ℝ)
+    (Y F K : β → ℝ) : Prop :=
+  ∀ v z, D (fun x => F x * Y x * M v x) z =
+    Y z * (D (fun x => F x * M v x) z + (q v * F z + K z) * M v z)
+
++ wc.twistStep (D : (β → ℝ) → β → ℝ) (L : wc.Linear D) (M : (ℕ → ℝ) → β → ℝ)
+    (q : (ℕ → ℝ) → ℝ) (Y F K A B : β → ℝ) (h : ℝ)
+    (plus minus : (ℕ → ℝ) → ℕ → ℝ)
+    (lo : ∀ v, q (minus v) = q v - h ∧ ∀ z, M (minus v) z = B z * M v z)
+    (hi : ∀ v, q (plus v) = q v + h ∧ ∀ z, M (plus v) z = A z * M v z)
+    (t : wc.Twist D M q Y F K) :
+    wc.Twist D M q Y (fun z => F z * (A z - B z))
+      (fun z => K z * (A z - B z) + h * (F z * (A z + B z)))
+  intro v z
+  have e : (fun x => F x * (A x - B x) * Y x * M v x) =
+      (fun x => F x * Y x * M (plus v) x - F x * Y x * M (minus v) x) := by
+    funext x; rw [(hi v).2 x,(lo v).2 x]; ring
+  have d : (fun x => F x * (A x - B x) * M v x) =
+      (fun x => F x * M (plus v) x - F x * M (minus v) x) := by
+    funext x; rw [(hi v).2 x,(lo v).2 x]; ring
+  rw [e,d,wc.subLinear D L (fun x => F x * Y x * M (plus v) x) (fun x => F x * Y x * M (minus v) x)]
+  rw [wc.subLinear D L (fun x => F x * M (plus v) x) (fun x => F x * M (minus v) x)]
+  rw [t (plus v) z,t (minus v) z,(hi v).1,(lo v).1,(hi v).2 z,(lo v).2 z]; ring
+
+-> wc.prod (n : ℕ) (A B : ℕ → β → ℝ) (x : β) : ℝ :=
+  ∏ j < n, A j x - B j x
+
+-> wc.partial (n : ℕ) (A B : ℕ → β → ℝ) (i : ℕ) (x : β) : ℝ :=
+  ∏ j < n, if j = i then A j x + B j x else A j x - B j x
+
++ wc.productNext (n : ℕ) (A B : ℕ → β → ℝ) (x : β) :
+    wc.prod (n+1) A B x = wc.prod n A B x * (A n x - B n x)
+  unfold wc.prod; rw [prod_below_succ]
+
++ wc.partialNext (n : ℕ) (A B : ℕ → β → ℝ) (i : ℕ) (x : β) (ne : n ≠ i) :
+    wc.partial (n+1) A B i x = wc.partial n A B i x * (A n x - B n x)
+  unfold wc.partial; rw [prod_below_succ, if_neg ne]
+
++ wc.partialLast (n : ℕ) (A B : ℕ → β → ℝ) (x : β) :
+    wc.partial (n+1) A B n x = wc.prod n A B x * (A n x + B n x)
+  have pre : ∀ k ≤ n, wc.partial k A B n x = wc.prod k A B x := by
+    intro k; induction k with hk k ih hk
+    · rfl
+    rw [succ_eq_add_one.nat,wc.partialNext k A B n x (by omega),ih (by omega),wc.productNext]
+  have e := pre n (by omega)
+  unfold wc.partial at e ⊢
+  rw [prod_below_succ,if_pos (by rfl),e]
+
++ wc.partialLaw (n : ℕ) (A B : ℕ → β → ℝ) (i : ℕ) (x : β) (u v : ℝ)
+    (step : B i x * u = A i x * v) :
+    i < n → wc.partial n A B i x * (u - v) = wc.prod n A B x * (u + v)
+  induction n with hi n ih hi
+  · omega
+  rw [succ_eq_add_one.nat,wc.productNext]
+  by_cases last : n = i
+  · rw [← last] at step ⊢
+    rw [wc.partialLast]
+    have eq : (A n x + B n x) * (u - v) = (A n x - B n x) * (u + v) := by linarith
+    rw [mul_assoc.real,eq]; ring
+  rw [wc.partialNext n A B i x last]
+  have eq := ih (by omega)
+  rw [mul_assoc.real,mul_comm.real (A n x - B n x),← mul_assoc.real,eq]; ring
+
++ wc.twistProd (D : (β → ℝ) → β → ℝ) (L : wc.Linear D) (M : (ℕ → ℝ) → β → ℝ)
+    (q : (ℕ → ℝ) → ℝ) (Y : β → ℝ) (A B : ℕ → β → ℝ) (h : ℕ → ℝ)
+    (plus minus : ℕ → (ℕ → ℝ) → ℕ → ℝ) (base : wc.Twist D M q Y (fun z => 1) (fun z => 0))
+    (n : ℕ) :
+    (∀ i < n, ∀ v, q (minus i v) = q v - h i ∧ ∀ z, M (minus i v) z = B i z * M v z) →
+    (∀ i < n, ∀ v, q (plus i v) = q v + h i ∧ ∀ z, M (plus i v) z = A i z * M v z) →
+    wc.Twist D M q Y (wc.prod n A B) (fun z => ∑ i < n, h i * wc.partial n A B i z)
+  induction n with lo hi n ih lo hi
+  · unfold wc.prod; simp; exact base
+  rw [succ_eq_add_one.nat]
+  have t := ih (by intro i le; exact lo i (by omega)) (by intro i le; exact hi i (by omega))
+  have f : wc.prod (n+1) A B = (fun z => wc.prod n A B z * (A n z - B n z)) := by
+    funext z; exact wc.productNext n A B z
+  have k : (fun z => ∑ i < n+1, h i * wc.partial (n+1) A B i z) =
+      (fun z => (∑ i < n, h i * wc.partial n A B i z) * (A n z - B n z) + h n * (wc.prod n A B z * (A n z + B n z))) := by
+    funext z
+    have first : (∑ i < n, h i * wc.partial (n+1) A B i z) =
+        (∑ i < n, h i * wc.partial n A B i z) * (A n z - B n z) := by
+      rw [← sum_mul_const.real]; apply sum_below.congr; intro i le
+      rw [wc.partialNext n A B i z (by omega)]; ring
+    rw [sum_below_succ,first,wc.partialLast]
+  rw [f,k]
+  exact wc.twistStep D L M q Y _ _ (A n) (B n) (h n) (plus n) (minus n) (lo n (by omega)) (hi n (by omega)) t
+
+-> wc.add (u v : ℕ → ℝ) : ℕ → ℝ := fun j => u j + v j
+-> wc.half (root : ℕ → ℕ → ℝ) (t : ℝ) (i j : ℕ) : ℝ := t * root i j / 2
+-> wc.factorX (X : β → ℕ → (ℕ → ℝ) → ℝ) (root : ℕ → ℕ → ℝ) (t : ℝ) (i : ℕ) (z : β) : ℝ :=
+  X z 0 (wc.half root t i)
+-> wc.dq (Q : (ℕ → ℝ) → ℝ) (u v : ℕ → ℝ) : ℝ := Q (wc.add u v) - Q v
+
+-- Purely finite coefficient checks for a quadratic form in label
+-- coordinates. The covector for each root must agree with the metric.
+-> wc.metric (l : ℕ) (g : ℕ → ℕ → ℝ) (u : ℕ → ℝ) : ℝ :=
+  ∑ i < l, ∑ j < l, g i j * u i * u j
+-> wc.pair (l : ℕ) (h : ℕ → ℕ → ℝ) (i : ℕ) (u : ℕ → ℝ) : ℝ :=
+  ∑ j < l, h i j * u j
+-> wc.duality (l r : ℕ) (root g h : ℕ → ℕ → ℝ) : Prop :=
+  (∀ i < l, ∀ j < l, g i j = g j i) ∧
+    ∀ k < r, ∀ j < l, (∑ i < l, g i j * root k i) = h k j
+
++ wc.polarize (l r : ℕ) (root g h : ℕ → ℕ → ℝ) (ok : wc.duality l r root g h)
+    (u v : ℕ → ℝ) (k : ℕ) (hk : k < r) (t : ℝ) :
+    wc.dq (wc.metric l g) u (wc.add (wc.half root t k) v) =
+      wc.dq (wc.metric l g) u v + t * wc.pair l h k u
+  have cross : (∑ i < l, ∑ j < l, g i j * root k i * u j) = wc.pair l h k u := by
+    rw [sum_below.swap.real]; unfold wc.pair; apply sum_below.congr; intro j hj
+    rw [sum_mul_const.real,ok.2 k hk j hj]
+  have rev : (∑ i < l, ∑ j < l, g i j * u i * root k j) = wc.pair l h k u := by
+    rw [← cross,sum_below.swap.real]
+    apply sum_below.congr; intro j hj; apply sum_below.congr; intro i hi
+    rw [ok.1 i hi j hj]; ring
+  have diff : wc.dq (wc.metric l g) u (wc.add (wc.half root t k) v) - wc.dq (wc.metric l g) u v =
+      (t/2) * ((∑ i < l, ∑ j < l, g i j * root k i * u j) + (∑ i < l, ∑ j < l, g i j * u i * root k j)) := by
+    unfold wc.dq wc.metric wc.add wc.half
+    rw [← sum_sub.real,← sum_sub.real,← sum_sub.real,← sum_add.real,← sum_const_mul.real]
+    apply sum_below.congr; intro i hi
+    rw [← sum_sub.real,← sum_sub.real,← sum_sub.real,← sum_add.real,← sum_const_mul.real]
+    apply sum_below.congr; intro j hj; ring
+  rw [cross,rev] at diff; linarith
+
++ wc.mulX (l m : ℕ) (a : ℕ → ℕ → ℝ) (X : ℕ → (ℕ → ℝ) → ℝ) (sign : ℕ → ℝ)
+    (G : wc.Action l m a X sign) (u v : ℕ → ℝ) :
+    X 0 (wc.add u v) = X 0 u * X 0 v
+  have e : wc.add u v = (fun j => u j + v j) := by funext j; rw [wc.add]
+  rw [e]; exact G.product 0 (G.identity).1 u v
+
++ wc.baseTwist (l m : ℕ) (a : ℕ → ℕ → ℝ)
+    (X : β → ℕ → (ℕ → ℝ) → ℝ) (sign : ℕ → ℝ)
+    (D : (β → ℝ) → β → ℝ) (Q : (ℕ → ℝ) → ℝ)
+    (G : ∀ z, wc.Action l m a (X z) sign)
+    (ev : ∀ v, ∀ z, D (fun x => X x 0 v) z = Q v * X z 0 v) (u : ℕ → ℝ) :
+    wc.Twist D (fun v x => X x 0 v) (wc.dq Q u) (fun x => X x 0 u) (fun z => 1) (fun z => 0)
+  intro v z
+  have eq : (fun x => 1 * X x 0 u * X x 0 v) = (fun x => X x 0 (wc.add u v)) := by
+    funext x; rw [wc.mulX l m a (X x) sign (G x)]; ring
+  have one : (fun x => 1 * X x 0 v) = (fun x => X x 0 v) := by funext x; ring
+  rw [eq,one,ev (wc.add u v) z,ev v z]
+  unfold wc.dq; rw [wc.mulX l m a (X z) sign (G z)]; ring
+
+-> wc.wall (m : ℕ) (X : β → ℕ → (ℕ → ℝ) → ℝ) (sign : ℕ → ℝ) (z : β) : ℝ :=
+  wc.alt m (X z) sign (fun j => 1)
+
++ wc.wallEigen (m : ℕ) (X : β → ℕ → (ℕ → ℝ) → ℝ) (sign : ℕ → ℝ)
+    (D : (β → ℝ) → β → ℝ) (L : wc.Linear D) (Q : (ℕ → ℝ) → ℝ)
+    (ev : ∀ u, ∀ w < m, ∀ z, D (fun x => X x w u) z = Q u * X z w u) (z : β) :
+    D (wc.wall m X sign) z = Q (fun j => 1) * wc.wall m X sign z
+  have rows : wc.wall m X sign = (fun x => ∑ w < m, sign w * X x w (fun j => 1)) := by
+    funext x; rw [wc.wall,wc.alt]
+  rw [rows,L.sums m (fun w x => sign w * X x w (fun j => 1)),← sum_const_mul.real]
+  apply sum_below.congr; intro w hw
+  rw [L.scale (sign w) (fun x => X x w (fun j => 1)),ev _ w hw]; ring
+
+-> wc.logTerm (r : ℕ) (A B : ℕ → β → ℝ) (X : β → ℕ → (ℕ → ℝ) → ℝ)
+    (i : ℕ) (u : ℕ → ℝ) (z : β) : ℝ :=
+  wc.partial r A B i z * X z 0 u
+
++ wc.radialRow (m r : ℕ) (X : β → ℕ → (ℕ → ℝ) → ℝ) (sign : ℕ → ℝ)
+    (D : (β → ℝ) → β → ℝ) (Q : (ℕ → ℝ) → ℝ) (A B : ℕ → β → ℝ) (H : ℕ → (ℕ → ℝ) → ℝ)
+    (unit : ∀ z, X z 0 (fun j => 0) = 1) (zero : Q (fun j => 0) = 0)
+    (den : wc.prod r A B = wc.wall m X sign)
+    (eig : ∀ z, D (wc.wall m X sign) z = Q (fun j => 1) * wc.wall m X sign z)
+    (u : ℕ → ℝ) (t : wc.Twist D (fun v x => X x 0 v) (wc.dq Q u) (fun x => X x 0 u)
+      (wc.prod r A B) (fun x => ∑ i < r, H i u * wc.partial r A B i x)) (z : β) :
+    D (wc.baseTerm m X sign u) z =
+      (Q u + Q (fun j => 1)) * wc.baseTerm m X sign u z + ∑ i < r, H i u * wc.logTerm r A B X i u z
+  have eq := t (fun j => 0) z
+  have a : (fun x => wc.wall m X sign x * X x 0 u * X x 0 (fun j => 0)) = wc.baseTerm m X sign u := by
+    funext x; rw [unit x]; unfold wc.wall wc.baseTerm; ring
+  have b : (fun x => wc.wall m X sign x * X x 0 (fun j => 0)) = wc.wall m X sign := by
+    funext x; rw [unit x]; ring
+  have un : wc.add u (fun j => 0) = u := by funext j; unfold wc.add; ring
+  rw [den,a,b,unit z,eig z,wc.dq,un,zero] at eq
+  have sum : (∑ i < r, H i u * wc.logTerm r A B X i u z) =
+      (∑ i < r, H i u * wc.partial r A B i z) * X z 0 u := by
+    rw [← sum_mul_const.real]; apply sum_below.congr; intro i hi; unfold wc.logTerm; ring
+  rw [sum,eq]; unfold wc.wall wc.baseTerm; ring
+
+-- No differentiation rule for the denominator is assumed here.
++ wc.productGeometry (l m r : ℕ) (a root g h : ℕ → ℕ → ℝ)
+    (X : β → ℕ → (ℕ → ℝ) → ℝ) (sign : ℕ → ℝ) (D : (β → ℝ) → β → ℝ)
+    (G : ∀ z, wc.Action l m a (X z) sign) (L : wc.Linear D) (ok : wc.duality l r root g h)
+    (unit : ∀ z, X z 0 (fun j => 0) = 1)
+    (ev : ∀ u, ∀ w < m, ∀ z, D (fun x => X x w u) z = wc.metric l g u * X z w u)
+    (den : wc.prod r (wc.factorX X root 1) (wc.factorX X root (-1)) = wc.wall m X sign) :
+    wc.Geometry l m r X sign D (wc.metric l g) (wc.pair l h) root
+      (wc.logTerm r (wc.factorX X root 1) (wc.factorX X root (-1)) X)
+  refine ⟨ev,?_,?_⟩
+  · intro u z
+    have zero : wc.metric l g (fun j => 0) = 0 := by
+      unfold wc.metric; apply sum_below.eq_zero.real; intro i hi
+      apply sum_below.eq_zero.real; intro j hj; ring
+    have one := wc.baseTwist l m a X sign D (wc.metric l g) G (by intro v y; exact ev v 0 ((G y).identity).1 y) u
+    apply wc.radialRow m r X sign D (wc.metric l g) (wc.factorX X root 1) (wc.factorX X root (-1)) (wc.pair l h) unit zero den (wc.wallEigen m X sign D L _ ev) u
+    apply wc.twistProd D L (fun v x => X x 0 v) (wc.dq (wc.metric l g) u) (fun x => X x 0 u) (wc.factorX X root 1) (wc.factorX X root (-1)) (fun i => wc.pair l h i u) (fun i v => wc.add (wc.half root 1 i) v) (fun i v => wc.add (wc.half root (-1) i) v) one r
+    · intro i hi v; constructor
+      · rw [wc.polarize l r root g h ok u v i hi (-1)]; ring
+      intro y; unfold wc.factorX; exact wc.mulX l m a (X y) sign (G y) _ _
+    intro i hi v; constructor
+    · rw [wc.polarize l r root g h ok u v i hi 1]; ring
+    intro y; unfold wc.factorX; exact wc.mulX l m a (X y) sign (G y) _ _
+  intro i hi u v edge z
+  have same : wc.factorX X root (-1) i z * X z 0 u = wc.factorX X root 1 i z * X z 0 v := by
+    unfold wc.factorX
+    rw [← wc.mulX l m a (X z) sign (G z),← wc.mulX l m a (X z) sign (G z)]
+    apply (G z).labels 0 ((G z).identity).1
+    intro j hj; unfold wc.add wc.half; rw [edge j hj]; ring
+  have step := wc.partialLaw r (wc.factorX X root 1) (wc.factorX X root (-1)) i z (X z 0 u) (X z 0 v) same hi
+  rw [den] at step
+  unfold wc.wall at step
+  unfold wc.logTerm wc.baseTerm; linarith
+
+-- Multivariate Weyl character formula for arbitrary finite spectra.
+-- Only the monomial eigenvalue rule and the Weyl denominator identity
+-- are needed in addition to the group action and the finite tables.
++ wc.productFormula (l m d r : ℕ) (a v root g h : ℕ → ℕ → ℝ)
+    (X : β → ℕ → (ℕ → ℝ) → ℝ) (sign : ℕ → ℝ) (D : (β → ℝ) → β → ℝ)
+    (p : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℝ)
+    (G : ∀ z, wc.Action l m a (X z) sign) (L : wc.Linear D) (ok : wc.duality l r root g h)
+    (unit : ∀ z, X z 0 (fun j => 0) = 1)
+    (ev : ∀ u, ∀ w < m, ∀ z, D (fun x => X x w u) z = wc.metric l g u * X z w u)
+    (den : wc.prod r (wc.factorX X root 1) (wc.factorX X root (-1)) = wc.wall m X sign)
+    (S : wc.stable l d a v p) (R : wc.TraceData l r d v root (wc.metric l g) (wc.pair l h) T) (z : β) :
+    wc.alt m (X z) sign (fun j => 1) * (∑ b < d, X z 0 (v b)) = wc.alt m (X z) sign (wc.shift (v 0))
+  have geo := wc.productGeometry l m r a root g h X sign D G L ok unit ev den
+  exact wc.radialFormula l m d r a v X sign D (wc.metric l g) (wc.pair l h) root _ p T G L geo S R z

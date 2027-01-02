@@ -12,12 +12,13 @@
 # failed alternative can't fill a sibling's proof hole. Only scripts survive
 # the search, and the ordinary prover reconstructs the complete theorem.
 + ProofDiscovery
-  ro :refinements, :shared_goals
+  ro :refinements, :shared_goals, :lemma_refinements
 
   -> new(@session)
     @nodes = {}
     @refinements = 0
     @shared_goals = 0
+    @lemma_refinements = 0
 
   -> tactic(step)
     if @nodes[step] == nil
@@ -631,12 +632,70 @@
       children.each -> (child) @certificate_terms[child.concl.h] = child.concl
     [[step], children]
 
+  # A recurrence can need an invariant stronger than its goal. Proposals
+  # and refutations are local to the sequent. Only tactic replay can add a fact.
+  -> conserved_cut(goal)
+    if goal.hyps.size < 4 || goal.hyps.size > 16
+      return nil
+    begin
+      search = Conservation.new(@probe,goal)
+      proposals = search.propose()
+      @lemma_refinements += search.refinements
+      valid = []
+      proposals.each -> (proposal)
+        if @fuel < 3
+          return nil
+        header,body,at = proposal
+        lemma = header+"\n  "+body.join("\n  ")
+        @nodes[lemma] = TacNode.new(lex_source(header)[0].toks,body.map(-> (step) tactic(step)),1)
+        after = specialize_cut(goal,lemma,at)
+        if after != nil
+          @fuel -= 1
+          done = refine_goal(after,"nlinarith")
+          if done != nil && done.empty?()
+            return [lemma,at,"nlinarith"]
+          valid.push([lemma,at,after])
+      # Sometimes the target compares two independent conserved quantities.
+      # Reuse the first checked branch and try small conjunctions only.
+      if valid.size > 1
+        script = [valid[0][0],valid[0][1]]
+        after = valid[0][2]
+        i = 1
+        while i < valid.size && i < 4 && @fuel >= 3
+          lemma,at = valid[i]
+          i += 1
+          updated = specialize_cut(after,lemma,at)
+          if updated != nil
+            after = updated
+            script.push(lemma)
+            script.push(at)
+            @fuel -= 1
+            done = refine_goal(after,"nlinarith")
+            if done != nil && done.empty?()
+              return script + ["nlinarith"]
+    rescue unsupported
+      return nil
+    nil
+
+  -> specialize_cut(goal,lemma,at)
+    @fuel -= 1
+    next_goals = refine_goal(goal,lemma)
+    if next_goals == nil || next_goals.size != 1
+      return nil
+    @fuel -= 1
+    rest = refine_goal(next_goals[0],at)
+    rest != nil && rest.size == 1 ? rest[0] : nil
+
   # A cut has two obligations. Its proof can require smaller lemmas,
   # and the original goal can require additional facts after the cut.
   # No proposed fact enters the context until the prover accepts it.
   -> prove_with_cut(goal, depth = 0, path = [])
     if depth >= 3 || @fuel < 3
       return nil
+    if depth == 0
+      learned = conserved_cut(goal)
+      if learned != nil
+        return learned
     pending = []
     AlgebraicCuts.new(@probe).propose(goal).each -> (claim)
       if @fuel < 3

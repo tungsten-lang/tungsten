@@ -347,29 +347,25 @@ import realx
 
 + etg_sum_nat_eq_zero_iff (f : ℕ → ℕ) (n : ℕ) (h : (∑ i < n, f i) = 0) :
     ∀ i < n, f i = 0
-  induction n with n ih
-  · intro i hi
-    omega
+  induction n with _ _ _ n ih h i hi
+  · omega
   · rw [succ_eq_add_one.nat, sum_below_succ] at h
     have h1 : (∑ i < n, f i) = 0 := by omega
     have h2 : f n = 0 := by omega
-    intro i hi
     by_cases he : i = n
     · rw [he]; exact h2
     · exact ih h1 i (by omega)
 
 + etg_sum_nat_eq_n_of_le_one (f : ℕ → ℕ) (n : ℕ) (hb : ∀ i < n, f i ≤ 1)
     (hs : (∑ i < n, f i) = n) : ∀ i < n, f i = 1
-  induction n with n ih
-  · intro i hi
-    omega
+  induction n with _ _ _ _ n ih hb hs i hi
+  · omega
   · rw [succ_eq_add_one.nat, sum_below_succ] at hs
     have hle : (∑ i < n, f i) ≤ ∑ i < n, 1 := etg_sum_nat_le f (fun _ => 1) n (fun i hi => hb i (by omega))
     rw [etg_sum_nat_const 1 n] at hle
     have hfn : f n ≤ 1 := hb n (by omega)
     have h1 : (∑ i < n, f i) = n := by omega
     have h2 : f n = 1 := by omega
-    intro i hi
     by_cases he : i = n
     · rw [he]; exact h2
     · exact ih (fun j hj => hb j (by omega)) h1 i (by omega)

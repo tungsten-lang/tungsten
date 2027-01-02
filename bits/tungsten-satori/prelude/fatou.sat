@@ -140,7 +140,7 @@ import closure
     use fun k => if p ∈ set.inter A (E k) then (1:ℝ) else 0
     constructor
     · intro k; constructor
-      · by_cases hit : p ∈ set.inter A (E k) <;> simp [hit]
+      · by_cases hit : A p ∧ E k p <;> simp [set.inter,hit]
       · simp [lower_integral.atom]
     · by_cases hit : A p
       · obtain ⟨k,mem⟩ := cover p hit

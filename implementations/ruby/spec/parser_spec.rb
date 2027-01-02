@@ -830,6 +830,21 @@ module Tungsten::AST
       expect(result.args.last).to be_a(HashLiteral)
     end
 
+    it "groups consecutive keyword labels into one argument in both call forms" do
+      ["f(1, x: 2, y: 3)", "f 1, x: 2, y: 3"].each do |source|
+        args = described_class.parse(source).first.args
+        expect(args.size).to eq(2)
+        expect(args.last.entries.map(&:last)).to eq([2.int, 3.int])
+      end
+    end
+
+    it "keeps explicit hashes and nonadjacent label groups separate" do
+      args = described_class.parse("f({x: 1}, y: 2, 3, z: 4)").first.args
+      expect(args.size).to eq(4)
+      expect(args[1].entries.map(&:last)).to eq([2.int])
+      expect(args.last.entries.map(&:last)).to eq([4.int])
+    end
+
     it "parses fat-arrow hash args without braces" do
       result = described_class.parse("self.class.exists?(field => value)").first
       expect(result).to be_a(Call)

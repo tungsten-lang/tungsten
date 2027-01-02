@@ -581,6 +581,7 @@ takes priority over a product of individual letters.
 
 ```w
 distance = 3x       # quantity, x is unbound
+<< 3x.evaluate(x: 7) # 21, substitutes x for this call only
 x = 2
 y = 3
 << 3x               # 6
@@ -602,7 +603,7 @@ multiplication as `3 * x`.
 ```w
 x = Expression.variable(:x)
 linear = 3x
-<< linear.evaluate({x: 7})    # 21
+<< linear.evaluate(x: 7)    # 21
 ```
 
 `Expression` implements `left_multiply(scalar)` to accept this operand

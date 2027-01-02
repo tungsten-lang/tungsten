@@ -3379,6 +3379,7 @@ module Tungsten
         if call_arg_start?
           args = []
 
+          labels = nil
           until end_token? || spaced_call_arg_end?
             if keyword_label_token? || named_label_token?
               # Keyword argument: name: value
@@ -3386,8 +3387,13 @@ module Tungsten
               next_token  # past label
               next_token_skip_space  # past :
               value = parse_assignment
-              args << HashLiteral.new([[StringLiteral.new(key), value]])
+              unless labels
+                labels = HashLiteral.new
+                args << labels
+              end
+              labels.entries << [StringLiteral.new(key), value]
             else
+              labels = nil
               arg = parse_assignment
               if @token.type?(:"=>")
                 next_token_skip_space
@@ -3417,7 +3423,10 @@ module Tungsten
       end
 
       args = []
+      labels = nil
       while @token.type != :")"
+        label = keyword_label_token?
+        labels = nil unless label
         if @token.type?(:"*")
           next_token
           if @token.type?(:"*")
@@ -3434,13 +3443,17 @@ module Tungsten
           # &block at call site
           next_token
           args << Call.new(nil, "&", [parse_expression])
-        elsif keyword_label_token?
+        elsif label
           # Keyword argument: name: value
           key = @token.value.to_s
           next_token  # past label
           next_token_skip_whitespace_all  # past :
           value = parse_expression
-          args << HashLiteral.new([[StringLiteral.new(key), value]])
+          unless labels
+            labels = HashLiteral.new
+            args << labels
+          end
+          labels.entries << [StringLiteral.new(key), value]
         else
           arg = parse_expression
           if @token.type?(:"=>")

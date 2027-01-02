@@ -6141,6 +6141,21 @@ fn w_rt_ic_quantity(recv, sym, slots, argc) (i64 i64 i64 i64) i64
     if argc != 0
       __alg_die_as("ArgumentError", "'value' takes 0 arguments; Quantity#value is a runtime builtin with a fixed signature, so fix the call")
     return __units_quantity_value(recv)
+  if strcmp(nm, __units_as_str(wvalue_bits("evaluate"))) == 0
+    if argc != 1
+      __alg_die_as("ArgumentError", "Quantity#evaluate expects one binding hash")
+    bindings = ptr_load_u64(slots, 0) ## i64
+    if !__wv_is_hash?(bindings)
+      __alg_die_as("ArgumentError", "quantity evaluation needs a Hash")
+    name = __units_quantity_unit_name(recv)
+    if name == 0
+      __alg_die_as("ArgumentError", "quantity has no unit name")
+    key = name
+    if w_hash_has_key(bindings, key) != 2
+      key = w_symbol(__units_as_str(name))
+      if w_hash_has_key(bindings, key) != 2
+        __rt_raise(w_str_concat(wvalue_bits("missing value for symbolic unit "), name))
+    return ccall_nobox("w_mul", __units_quantity_value(recv), w_hash_get(bindings, key)) ## i64
   if strcmp(nm, __units_as_str(wvalue_bits("unit_name"))) == 0
     if argc != 0
       __alg_die_as("ArgumentError", "'unit_name' takes 0 arguments; Quantity#unit_name is a runtime builtin with a fixed signature, so fix the call")

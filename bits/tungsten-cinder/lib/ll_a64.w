@@ -2305,9 +2305,10 @@ use ./par
       end_br = insts[3]
       return false if !(end_br.v1 > hdr && end_br.v1 <= tail) && !(end_br.v2 > hdr && end_br.v2 <= tail)
       return try_compare_pair?(hdr, insts)
-    return false if insts.size() != 2 || @fn_ir.val_uses == nil
-    cmp = insts[0]
-    br = insts[1]
+    n = insts.size()
+    return false if (n != 2 && n != 3) || @fn_ir.val_uses == nil
+    cmp = insts[n - 2]
+    br = insts[n - 1]
     return false if cmp.op != :icmp || cmp.ty != LLTY_I64 || br.op != :cond_br
     return false if br.k0 != LLOP_VAL || br.v0 != cmp.dst || @fn_ir.val_uses[cmp.dst] != 1
     return false if cmp.k0 != LLOP_VAL || (cmp.k1 != LLOP_VAL && cmp.k1 != LLOP_IMM)
@@ -2317,7 +2318,20 @@ use ./par
     in_false = br.v2 > hdr && br.v2 <= tail
     reordered = tail == hdr + 1 && br.v1 > tail && br.v2 > tail && (br.v1 == @fallthrough_bid || br.v2 == @fallthrough_bid)
     return false if !in_true && !in_false && !reordered
-    r0 = reg_op64(R_X9, cmp.k0, cmp.v0)
+    if n == 3
+      # Repeat a remaining-length test after advancing the cursor.
+      # Keep the exact comparison on the wrapped difference. Moving
+      # the threshold to the end pointer could overflow.
+      delta = insts[0]
+      return false if delta.op != :sub || delta.ty != LLTY_I64 || delta.k0 != LLOP_VAL || delta.k1 != LLOP_VAL
+      return false if delta.dst != cmp.v0 || @fn_ir.val_uses[delta.dst] != 1 || cmp.k1 != LLOP_IMM
+      return false if br.v1 != @fallthrough_bid && br.v2 != @fallthrough_bid
+      lhs = reg_op64(R_X9, delta.k0, delta.v0)
+      rhs = reg_op64(R_X10, delta.k1, delta.v1)
+      @a.sub_r(R_X9, lhs, rhs)
+      r0 = R_X9
+    else
+      r0 = reg_op64(R_X9, cmp.k0, cmp.v0)
     if cmp.k1 == LLOP_IMM && cmp.v1 >= 0 && cmp.v1 <= 4095
       @a.cmp_i(r0, cmp.v1)
     else

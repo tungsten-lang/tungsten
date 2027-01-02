@@ -7,6 +7,10 @@
 use compiler_gpu_emitter
 
 + CompilerImage
+  # An optional backend image can consume packed WIRE before serialization.
+  -> emit_wire_object(mod, kinds, names, path)
+    false
+
   -> gpu_emitter
     CompilerGPUEmitter.new()
 

@@ -35,6 +35,14 @@ function `linear(x, y)` with two i64 arguments in `math.w`, run
 bits/tungsten-cinder/bin/cinder -c --no-debug -O3 --wire-function __w_linear__i64_i64 math.w -o linear.o
 ```
 
+To skip the child compiler and serialization on the host, build the
+optional combined image once and pass the symbol after `--`.
+
+```sh
+bin/tungsten --release --native -o /tmp/cinder-wire bits/tungsten-cinder/bin/cinder-wire.w
+TUNGSTEN_ROOT="$PWD" /tmp/cinder-wire compile --emit-wire --release --native math.w --out linear.o -- __w_linear__i64_i64
+```
+
 This opt-in mode lowers the source, transfers the selected packed function
 directly to Cinder and writes a native object with just that symbol. It
 does not include module initialization or a runtime. Unsupported signatures,

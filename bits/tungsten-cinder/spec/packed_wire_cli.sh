@@ -33,6 +33,10 @@ cat >"$tmp/inputs here.w" <<'W'
 << choose(7, 12) + linear(3, 7) + count_up(27) + divide(7, 3)
 W
 emit() {
+  if [[ -n ${CINDER_WIRE_DRIVER:-} ]]; then
+    TUNGSTEN_COMPILER=/nonexistent "$CINDER_WIRE_DRIVER" compile --emit-wire --release --native "$tmp/inputs here.w" --out "$tmp/$1.o" -- "$1"
+    return
+  fi
   "$driver" -c -O3 --no-debug --wire-function "$1" "$tmp/inputs here.w" -o "$tmp/$1.o" "${@:2}"
 }
 emit __w_linear__i64_i64
@@ -56,11 +60,13 @@ cc -O3 -flto=full "$tmp/check.c" "$tmp"/*.o -o "$tmp/check"
 "$tmp/check"
 for symbol in __w_divide__i64_i64 __missing; do
   if emit "$symbol" >"$tmp/err" 2>&1; then exit 1; fi
-  grep -q "cannot emit direct WIRE object" "$tmp/err"
+  grep -Eq "cannot emit direct WIRE object|(unsupported|unknown) WIRE function" "$tmp/err"
   test ! -e "$tmp/$symbol.o"
 done
-if emit __w_linear__i64_i64 --full-lto >"$tmp/err" 2>&1; then exit 1; fi
-grep -q "no LTO" "$tmp/err"
+if [[ -z ${CINDER_WIRE_DRIVER:-} ]]; then
+  if emit __w_linear__i64_i64 --full-lto >"$tmp/err" 2>&1; then exit 1; fi
+  grep -q "no LTO" "$tmp/err"
+fi
 test ! -e "$TUNGSTEN_LL_PATH"
 test -z "$(find "$tmp" -name '*.wire.*' -print -quit)"
 echo "PASS packed WIRE compiler to native object"

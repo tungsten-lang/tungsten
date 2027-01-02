@@ -969,6 +969,9 @@ use core/special
   -> *(other)
     Expression.multiply(self, other)
 
+  -> left_multiply(scalar)
+    Expression.multiply(scalar, self)
+
   -> /(other)
     Expression.divide(self, other)
 

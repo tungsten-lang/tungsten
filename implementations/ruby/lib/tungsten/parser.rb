@@ -1169,7 +1169,24 @@ module Tungsten
 
     def parse_atomic_with_method
       primary_type = @token.type
+      # A space before a unit requests a quantity, even for a bound name.
+      spaced_unit = primary_type == :QUANTITY && string.getbyte(pos - @token.value[1].bytesize - 1) == 32
       atomic = parse_atomic
+      if primary_type == :QUANTITY && atomic.is_a?(QuantityLiteral)
+        product = bound_quantity(atomic) unless spaced_unit
+        if product
+          atomic = product
+        elsif @expression_fragment && atomic.unit_string.match?(/\A[[:alpha:]]+\z/) &&
+              !Units.resolve_unit(atomic.unit_string) && !Units.known?(atomic.unit_string)
+          error("Expected one expression in string interpolation, got trailing #{atomic.unit_string}")
+        end
+      elsif primary_type == :ID && atomic.is_a?(Var) && !@token.type?(:"=") && !@token.type?(:TYPE_HINT)
+        name = atomic.name.to_s
+        if name.length > 1 && !factor_bound?(name) && !product_assignment_target?
+          product = adjacent_product(name)
+          atomic = product.at(atomic) if product
+        end
+      end
       if (@token.type == :"!" || @token.type == :PRIMORIAL) &&
          !string.byteslice(0, pos - 1).match?(/\s\z/)
         product_receiver = primary_type == :"(" ||
@@ -1360,6 +1377,9 @@ module Tungsten
           exponent = Int.new(digits.to_i)
           next_token
           atomic = BinaryOp.new(atomic, :**, exponent)
+          if @token.type?(:ID) && factor_bound?(@token.value.to_s)
+            atomic = BinaryOp.new(atomic, :*, parse_pow)
+          end
         when :GLOBAL
           prev_byte_pos = pos - @token.value.bytesize - 1
           break if prev_byte_pos < 0 || [32, 9, 10, 13].include?(string.getbyte(prev_byte_pos))
@@ -3807,12 +3827,6 @@ module Tungsten
 
     def parse_quantity_token
       num_str, unit_str, num_type = @token.value
-      # The Ruby lexers also accept arbitrary count names. In interpolation
-      # an unregistered word after a number is trailing text, as in native code.
-      if @expression_fragment && unit_str.match?(/\A[[:alpha:]]+\z/) &&
-          !Units.resolve_unit(unit_str) && !Units.known?(unit_str)
-        error("Expected one expression in string interpolation, got trailing #{unit_str}")
-      end
       number = case num_type
                when :FLOAT   then Float.new(num_str)
                when :DECIMAL then Decimal.new(num_str)
@@ -4119,6 +4133,64 @@ module Tungsten
       svar = bases.length == 1 ? bases[0] : "x"
       rbody = sigma_rewrite(body, svar)
       Block.new([Arg.new(svar)], rbody)
+    end
+
+    def product_assignment_target?
+      # A comma can also be a separator in a call. Only protect the
+      # target when the remaining names lead into a destructuring '='.
+      @token.type?(:",") && check(/[ \t]*[\p{L}_]\w*(?:[ \t]*,[ \t]*[\p{L}_]\w*)*[ \t]*=(?!=|>)/)
+    end
+
+    def factor_bound?(name)
+      @scopes.reverse_each.any? { |scope| scope.include?(name) }
+    end
+
+    # Keep names intact when possible. The final factor owns the power
+    # in xy². In (xy)² the closing parenthesis ends the product first.
+    def adjacent_product(name, exponent = 1)
+      names = if factor_bound?(name)
+                [name]
+              elsif name.length > 1 && name.match?(/\A[[:alpha:]]+\z/) && name.each_char.all? { |c| factor_bound?(c) }
+                name.chars
+              else
+                return
+              end
+      factors = names.map { |n| Var.new(n) }
+      if exponent != 1
+        factors[-1] = BinaryOp.new(factors.last, :**, Int.new(exponent))
+      elsif @token.type?(:SUPERSCRIPT)
+        digits = @token.value.chars.map { |c| SIGMA_SUP.fetch(c, c) }.join
+        next_token
+        factors[-1] = BinaryOp.new(factors.last, :**, Int.new(digits.to_i))
+      elsif @token.type?(:"**")
+        next_token_skip_whitespace
+        factors[-1] = BinaryOp.new(factors.last, :**, parse_pow)
+      end
+      factors.reduce { |a, b| BinaryOp.new(a, :*, b) }
+    end
+
+    # The lexer can include an entire unit expression (x/y or x*y)
+    # in a single token. Keep the quantity if any name is unbound.
+    def bound_quantity(literal)
+      parts = literal.unit_string.split(%r{([*/])}, -1)
+      value = literal.number
+      op = :*
+      parts.each_with_index do |word, i|
+        if i.odd?
+          op = word.to_sym
+          next
+        end
+        base, exp = sigma_decode_unit(word)
+        return unless base
+        factor = adjacent_product(base, exp)
+        return unless factor
+        value = BinaryOp.new(value, op, factor)
+      end
+      # UNIT_STRING ends at the superscript in 3x²y.
+      if SIGMA_SUP.key?(literal.unit_string[-1]) && @token.type?(:ID) && factor_bound?(@token.value.to_s)
+        value = BinaryOp.new(value, :*, parse_pow)
+      end
+      value.at(literal)
     end
 
     def sigma_decode_unit(unit)

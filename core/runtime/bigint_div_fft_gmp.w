@@ -2538,12 +2538,14 @@ fn __bdiv_q_tri_digit(un, vn, row, d1, d0, dinv, cheap01, r1p) (i64 i64 i64 i64 
   else
     d1 = raw_load_u64(v, (vlen - 1) * 8)
     d0 = raw_load_u64(v, (vlen - 2) * 8)
-  tls = __bi_tls(0)
+  cache = __bi_tls_slot(0)
   # The reciprocal depends only on the normalized leading pair. Share
   # the per-thread remainder cache for short divisions. Longer rows
   # amortize the inverse and need no lookup or replacement traffic.
-  dinv = vlen < 16 ? __bdiv_mod84_preinv(tls, d1, d0) : __bdiv_invert_pi1(d1, d0)
-  memory = tls + 9216 # non-reentrant leaf scratch (6144B >= 193*8)
+  dinv = vlen < 16 ? __bdiv_mod84_preinv(cache, d1, d0) : __bdiv_invert_pi1(d1, d0)
+  # The workspace starts with the transform buffer, not the cache pool.
+  workspace = __bi_workspace(__bi_pool_from_cache(cache))
+  memory = workspace + 9216 # non-reentrant leaf scratch (6144B >= 193*8)
   memory_owned = 0
   if vlen > 64
     need_limbs = 3 * vlen + 1
@@ -2578,7 +2580,7 @@ fn __bdiv_q_tri_digit(un, vn, row, d1, d0, dinv, cheap01, r1p) (i64 i64 i64 i64 
     raw_memcpy(un + active_lo * 8, u + active_lo * 8, (ulen - active_lo) * 8)
     raw_store_u64(un, ulen * 8, 0)
   q = (ccall_nobox("w_rt_bigint_alloc_raw_hot", (m + 1) ## i64) ## i64) + 0
-  r1p = tls + 15360
+  r1p = workspace + 15360
   raw_store_u64(r1p, 0, raw_load_u64(un, ulen * 8))
   raw_store_u64(r1p, 8, raw_load_u64(un, (ulen - 1) * 8))
   # For j <= m-2 the active dividend starts at m-2 and the

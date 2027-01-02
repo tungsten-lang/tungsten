@@ -352,6 +352,10 @@ tightly than `∪`. Set operations produce new sets.
 - **Quantity**: `5 kg`, `100 mph`, compound `9.8 m/s²`, `1 J·s` — scientific
   notation with digit grouping works too: `6.626_070_15e-34 J·s`. A word no
   unit table knows is a unit of its own: `5 widgets`
+- **Products**: if `x` is bound, `3x` means `3 * x`. With `x` and `y` bound,
+  `xy²` means `x * (y ** 2)` and `(xy)²` squares the product. Bind `xy`
+  to use it as a single name. A space preserves a unit, so `3 m` stays a
+  length even with `m` in scope. See [algebra.md](algebra.md#products-of-bound-variables).
 - **Unit conversion pipe**: `1 acre | sqft`, `5 m/s | km/h`, `1 J | eV(3)`
   (bare compound/mixed-case spellings; `(N)` = rounding digits) — also inside
   interpolation: `"[speed | km/h(1)]"`. Bare numbers attach the unit

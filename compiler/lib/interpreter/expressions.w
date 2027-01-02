@@ -750,6 +750,10 @@ INTERPRETER_I64_MAX = 9223372036854775807
     if op == :MINUS
       raise "TypeError: cannot subtract [rn] from [ln]"
     if op == :STAR
+      if ln in ("Int" "BigInt" "Float" "Decimal") && type(right) == "Hash" && right[:rt] == :object
+        method = lookup_method(right[:w_class], "left_multiply", 1, false, [left])
+        if method != nil
+          return call_w_method(right, method, [left], nil, nil)
       raise "TypeError: cannot multiply [ln] by [rn]"
     if op == :SLASH
       raise "TypeError: cannot divide [ln] by [rn]"

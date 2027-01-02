@@ -530,7 +530,9 @@
           pos++
           while pos < count
             c2 = (lc[pos] >> 18) & cp_mask
-            if (lc[pos] & 0x40) != 0 || (c2 >= 65 && c2 <= 90) || (lc[pos] & 0x01) != 0 || c2 == :-/
+            # scan_unit_suffix can consume /s, but /2 needs its own
+            # operator and operand. Never pack them into the number.
+            if (lc[pos] & 0x40) != 0 || (c2 >= 65 && c2 <= 90) || (lc[pos] & 0x01) != 0
               pos++
             else
               break

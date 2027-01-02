@@ -737,6 +737,43 @@
       return const_inst(rn)
     nil
 
+  # Only read positions get this fallback. An existing name, a pattern
+  # binder or a qualified reference must never be split. Resolve in the
+  # current scope, so a binder introduced later can shadow the product.
+  -> product_factor?(n)
+    if lookup_local(n) != nil
+      return true
+    if @allow_auto
+      @autobound.each -> (p)
+        if p[0] == n
+          return true
+    resolve_const_name(n) != nil
+
+  -> adjacent_product(n, power = nil)
+    if n.size < 2 || n.include?(".") || (@auto_names != nil && @auto_names.has_key?(n))
+      return nil
+    letters = n.chars
+    if letters.size < 2
+      return nil
+    if power != nil && (lookup_local(n) != nil || resolve_const_name(n) != nil)
+      return nil
+    if @allow_auto
+      @autobound.each -> (p)
+        if p[0] == n
+          return nil
+    prod = nil
+    i = 0
+    while i < letters.size
+      name = letters[i]
+      if !ident_start_cp?(name.ord) || !product_factor?(name)
+        return nil
+      term = ast(:id, name, [])
+      i += 1
+      if i == letters.size && power != nil
+        term = ast(:binop, "^", [term, power])
+      prod = prod == nil ? term : ast(:binop, "*", [prod, term])
+    prod
+
   -> elab_id(n)
     v = lookup_local(n)
     if v != nil
@@ -762,6 +799,9 @@
           base = project(base, parts[i])
           i += 1
         return base
+    prod = adjacent_product(n)
+    if prod != nil
+      return elab(prod)
     if @allow_auto && auto_name?(n)
       @autobound.each -> (p)
         if p[0] == n
@@ -949,6 +989,10 @@
     nil
 
   -> elab_binop(op, l, r)
+    if op == "^" && l.kind == :id && !l.grouped
+      prod = adjacent_product(l.s, r)
+      if prod != nil
+        return elab(prod)
     if @shape_ops.has_key?(op)
       sb = shape_operator(op, [l, r])
       if sb != nil

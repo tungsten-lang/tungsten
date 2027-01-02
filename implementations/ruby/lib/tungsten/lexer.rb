@@ -654,7 +654,7 @@ module Tungsten
         token :ID, text
 
       # Unicode identifiers (Greek letters, math symbols, with optional subscripts)
-      elsif (text = scan(/[πτϕφℯℇ∞ℎℏσεμµΣ∫][₀₁₂₃₄₅₆₇₈₉ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓₔ]*/))
+      elsif (text = scan(/(?:[α-ωϕµ]+|[ℯℇ∞ℎℏΣ∫])[₀₁₂₃₄₅₆₇₈₉ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓₔ]*/))
         token :ID, text
 
       # Δ-prefixed identifier (delta notation: an undefined Δx reads as
@@ -1161,7 +1161,7 @@ module Tungsten
     UNIT_STRING = %r{
       (?!(?:if|unless|while|until|rescue|ensure|else|elsif|when|then|begin|case|class|module|return|break|next|on|yield|super|use|with|alias|raise|true|false|nil)\b)
       [\p{L}°℃℉℈℥℔℧][\p{L}0-9_₀₁₂₃₄₅₆₇₈₉ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓₔ]*[⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺]*
-      (?:[*/·⋅^][\p{L}0-9_^⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺₀₁₂₃₄₅₆₇₈₉ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓₔ]+)*
+      (?:(?:[*/](?=[\p{L}°℃℉℈℥℔℧])|[·⋅^])[\p{L}0-9_^⁰¹²³⁴⁵⁶⁷⁸⁹⁻⁺₀₁₂₃₄₅₆₇₈₉ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓₔ]+)*
     }x
 
     def scan_quantity_or_number(num_str, num_type)

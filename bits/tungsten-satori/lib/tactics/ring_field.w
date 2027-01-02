@@ -348,10 +348,10 @@
       step2 = @k.spec(b, @k.spec(r1[1], @k.spec(r1[0], dp)))
       return [num, den, @k.trans(step1, step2), ne_den]
     # op == OP_DIV
-    hb_ne = field_prove_nonzero(goal, hints, b, ty, sfx)
-    if !field_has_div?(a, ty) && !field_has_div?(b, ty)
-      return [a, b, @k.refl(tm), hb_ne]
     if !field_has_div?(b, ty)
+      hb_ne = field_prove_nonzero(goal, hints, b, ty, sfx)
+      if !field_has_div?(a, ty)
+        return [a, b, @k.refl(tm), hb_ne]
       r1 = field_norm(goal, hints, a, ty, sfx)
       dd = @session.theorem("div_div" + sfx)
       step1 = @d.ap_thm(@d.ap_term(div_c, r1[2]), b)
@@ -366,8 +366,15 @@
     eq_c = @k.mk_const("=", ty_funs([ty, ty], TY_BOOL_SINGLETON))
     frac2 = mk_apps(div_c, [n2, d2])
     f2_zero = @k.eq_tm(frac2, zero)
-    f2_to_b = @d.ap_thm(@d.ap_term(eq_c, @k.sym(r2[2])), zero)
-    h_f2_ne = @k.not_intro(f2_zero, @k.not_elim(hb_ne, @k.eq_mp(f2_to_b, @k.assume(f2_zero))))
+    # A sum of fractions may have a provably nonzero numerator only
+    # after clearing the inner denominators. Keep hypotheses on b usable.
+    h_f2_ne = nil
+    begin
+      h_f2_ne = field_prove_nonzero(goal, hints, frac2, ty, sfx)
+    rescue err_frac
+      hb_ne = field_prove_nonzero(goal, hints, b, ty, sfx)
+      f2_to_b = @d.ap_thm(@d.ap_term(eq_c, @k.sym(r2[2])), zero)
+      h_f2_ne = @k.not_intro(f2_zero, @k.not_elim(hb_ne, @k.eq_mp(f2_to_b, @k.assume(f2_zero))))
     n2_zero = @k.eq_tm(n2, zero)
     z_div = @k.trans(@d.ap_thm(@d.ap_term(div_c, @k.assume(n2_zero)), d2), @k.trans(@k.spec(d2, @k.spec(zero, div_def)), @k.ring_eq(mk_apps(mul_c, [zero, mk_apps(div_c, [one, d2])]), zero)))
     hn2_ne = @k.not_intro(n2_zero, @k.not_elim(h_f2_ne, z_div))

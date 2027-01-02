@@ -1030,7 +1030,7 @@ use ./par
     # dead wide type left in val_tys by scalar replacement.
     prefix = (@fn_ir.alloca_bytes + 15) & -16
     scalar_end = (prefix + 8 * @fn_ir.n_scalar_slots + 15) & -16
-    scalar = (@has_tls_call || (scalar_calls && available != 0)) && !tls_phi && !wide_phi && !needs_frame && !@fn_ir.has_loop_call && !@whole_vecs && @fn_ir.phi_stage_off == scalar_end
+    scalar = (@has_tls_call || scalar_calls) && !tls_phi && !wide_phi && !needs_frame && !@fn_ir.has_loop_call && !@whole_vecs && @fn_ir.phi_stage_off == scalar_end
     if scalar && @fn_ir.slot_is_fp != nil && !@fn_ir.is_preserve_most && !@has_returns_twice && @opt_cfg.opt_level >= 3
       bytes = prefix
       offsets = {}
@@ -2240,6 +2240,12 @@ use ./par
         @a.cinv_x(rd, R_XZR, cc)
       elsif user.k1 == LLOP_IMM && user.k2 == LLOP_IMM && user.v1 == 0 && user.v2 == -1
         @a.cinv_x(rd, R_XZR, cc ^ 1)
+      elsif user.k1 == LLOP_IMM && user.k2 == LLOP_IMM && (user.v1 == user.v2 + 1 || user.v2 == user.v1 + 1)
+        # One constant and a conditional increment. The destination
+        # can be a loop constant's user, so never overwrite its source.
+        inc_on_true = user.v1 == user.v2 + 1
+        base = select_operand(R_X9, LLOP_IMM, inc_on_true ? user.v2 : user.v1)
+        @a.csinc_x(rd, base, base, inc_on_true ? (cc ^ 1) : cc)
       else
         r1 = select_operand(R_X9, user.k1, user.v1)
         r2 = select_operand(R_X10, user.k2, user.v2)
@@ -6051,6 +6057,8 @@ use ./par
           a.site = nil
 
           if ins.dst >= 0 && ins.ty != LLTY_VOID
+            # Preserve side effects but leave a dead result in the ABI register.
+            next if @do_peephole && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 0
             return nil if @do_peephole && @opt_cfg.opt_level >= 3 && return_tagged_call?(ins, insts, ii)
             forwarded = @do_peephole && ii < n && forward_scalar?(ins, insts[ii])
             next if forwarded

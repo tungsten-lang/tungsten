@@ -404,3 +404,10 @@ if cinder_host_arch() == "arm64"
   raise "unexpected cold call" if cinder_raw_call2(fp, 0, 0) != 42
   raise "lost call target" if cinder_raw_call2(fp, table.raw_ptr(), 11) != 19
 << "Cold indirect target passed"
+
+# The lack of an available volatile register does not force stack
+# locations for values already assigned preserved registers.
+indirect_stack = compact.gsub("declare i64 @finish(ptr, i64)\n", "").gsub("i64 %n)", "i64 %n, ptr %fn)").gsub("@finish(ptr %obj", "%fn(ptr %obj")
+layout = call_layout(indirect_stack)
+raise "uncompacted indirect frame" if layout.save_off < 16 || layout.save_off >= layout.fn_ir.phi_stage_off
+<< "Compact indirect frame passed"

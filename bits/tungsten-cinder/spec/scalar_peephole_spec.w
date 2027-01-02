@@ -474,3 +474,20 @@ if cinder_host_arch() == "arm64"
   check_add_schedule(true)
 
 << "Cinder ARM64 scalar peephole checks passed"
+
+# Consecutive alternatives need one materialization and a CSINC.
+[4, -3, 65536].each ->(low)
+  [false, true].each ->(reverse)
+    a = reverse ? low + 1 : low
+    b = reverse ? low : low + 1
+    ir = "define i64 @choice(i64 %n) {\n  %t = icmp eq i64 %n, 0\n  %r = select i1 %t, i64 [a], i64 [b]\n  ret i64 %r\n}\n"
+    code = compile_edges(ir)
+    i = 0
+    while i < code.len && (code.read_u32_le(i) & 0xFFE00C00) != 0x9A800400
+      i += 4
+    raise "expected csinc" if i == code.len
+    if cinder_host_arch() == "arm64"
+      addr = cinder_jit_emit_buf(code)
+      if addr == 0 || cinder_raw_call2(addr, 0, 0) != a || cinder_raw_call2(addr, 1, 0) != b
+        raise "consecutive alternatives"
+<< "ARM64 adjacent select passed"

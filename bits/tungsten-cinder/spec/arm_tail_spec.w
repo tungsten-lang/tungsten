@@ -477,3 +477,16 @@ LLVM
       want = n == 0 ? 13 : 24 + n * (n - 1) / 2
       raise "loop exit [n]" if cinder_raw_call2(fp, n, 13) != want
 << "ARM64 terminal join loop passed"
+
+# A frame needed for the main body may still be restored before a
+# terminal jump. A live stack object or explicit frame policy forbids it.
+framed = tail_loop.gsub("i64 %n, i64 %v", "i64 %n, i64 %v, ptr %save").gsub("entry:\n", "entry:\n  store volatile i64 %n, ptr %save\n")
+stacked = tail_loop.gsub("entry:\n", "entry:\n  %save = alloca i64\n  store volatile i64 %n, ptr %save\n")
+[framed, stacked].each ->(ir)
+  a = tail_code(ir)
+  raise "missing frame" if a.buf.read_u32_le(0) != 0xA9BF7BFD
+  link_tail(a, ir == framed)
+  if ir == framed
+    off = a.rel_off[0]
+    raise "missing frame restore" if a.buf.read_u32_le(off - 4) != 0xA8C17BFD
+<< "ARM64 framed sibling exits passed"

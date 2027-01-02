@@ -723,6 +723,11 @@ use ./par
         ii += 1
       bi += 1
 
+    # A sibling jump restores the frame before control transfers. A
+    # frame address or a stack allocation could still be visible to the
+    # callee, including through another object, so require neither.
+    @sibling_exit = @do_peephole && @opt_cfg.opt_level >= 3 && @opt_cfg.pass_enabled?("leaf-frame-elim") && !needs_frame && !@opt_cfg.debug && !@opt_cfg.frame_pointers && !@has_returns_twice && !@fn_ir.is_preserve_most && @fn_ir.alloca_bytes == 0 && @fn_ir.ret_ty == LLTY_I64
+
     # In loops calling only the imported runtime helpers, reuse the inline
     # cache register for the TLS address. The pointed-to pool can change.
     if pool_sid == nil || !back_edge || @has_returns_twice || @fn_ir.is_preserve_most
@@ -830,6 +835,12 @@ use ./par
           while gi <= R_X15
             spare.push(gi) if gi >= R_X12
             gi += 1
+          # Scalar arithmetic and zero-displacement reads need neither
+          # address scratch register. A terminal jump may overwrite both
+          # once the loop is finished and its constants are dead.
+          if @leaf_address_scratch_free
+            spare.push(R_X16)
+            spare.push(R_X17)
           promote_loop_constants(spare, true)
         @omit_frame = true
         @out_arg_bytes = 0
@@ -2846,11 +2857,19 @@ use ./par
     a = @a
     a.bind(@l_epi)
     return nil if @omit_frame
-    emit_saved_registers(true)
-    a.mov_sp(R_SP, R_FP) if @body_frame_bytes > 0 || @has_inline_asm
-    a.ldp_post(R_FP, R_LR, R_SP, 16)
+    restore_frame()
     a.ret()
     nil
+
+  -> restore_frame
+    emit_saved_registers(true)
+    @a.mov_sp(R_SP, R_FP) if @body_frame_bytes > 0 || @has_inline_asm
+    @a.ldp_post(R_FP, R_LR, R_SP, 16)
+
+  -> sibling_join?(bid, call, jump)
+    return false if jump.op != :br || call.ty != LLTY_I64 || call.dst < 0 || @fn_ir.val_uses[call.dst] != 1
+    arg = phi_return_input(bid, @fn_ir.blocks[jump.v0])
+    arg != nil && arg[1] == LLOP_VAL && arg[2] == call.dst
 
   # Inline 128-bit unsigned divmod:
   # Inputs: num=(R_X9, R_X10), den=(R_X11, R_X12) -> Output: quot=(R_X9, R_X10), rem=(R_X13, R_X14)!
@@ -4078,6 +4097,7 @@ use ./par
   # jump. Include an inlined callee returning through a shared PHI. A
   # normal call, even in a cold block, would destroy LR and the leaf slots.
   -> scalar_join_leaf?
+    @leaf_address_scratch_free = true
     return false if @fn_ir.ret_ty != LLTY_I64 || @fn_ir.val_uses == nil
     @fn_ir.blocks.each ->(blk)
       blk.phis.each ->(ph)
@@ -4087,7 +4107,12 @@ use ./par
       ops = blk.insts
       ops.each ->(ins)
         if ins.op != :call
-          return false if !(ins.op in (:br :cond_br :unreachable :ret :add :sub :mul :umulh :shl :ashr :lshr :and :or :xor :icmp :select :trunc :sext :zext :load :store :gep))
+          # Indexed array kernels allocate the argument bank locally.
+          # Leave those loops eligible for the existing vector plans.
+          return false if !(ins.op in (:br :cond_br :unreachable :ret :add :sub :mul :umulh :shl :ashr :lshr :and :or :xor :icmp :select :trunc :sext :zext :load))
+          return false if ins.op == :load && (ins.pred == :array_header || ins.pred == :array_data)
+          if ins.k0 == LLOP_SYM || ins.k1 == LLOP_SYM || ins.k2 == LLOP_SYM || (ins.op == :load && (ins.v2 != 0 || ins.guarded_access?()))
+            @leaf_address_scratch_free = false
           next
         return false if ins.k0 != LLOP_SYM || ins.ty2 >= 0 || ins.ty != LLTY_I64 || ins.dst < 0
         return false if @mod_info.native_calls != nil && @mod_info.native_calls[ins.v0] != nil
@@ -5981,6 +6006,11 @@ use ./par
               next if ins.dst < 0 || @fn_ir.val_uses[ins.dst] == 0
             elsif !handled
               a.mov_imm64(R_X1, deferred_name) if deferred_name != nil
+              if @sibling_exit && direct && kind == nil && ii + 1 == n && sibling_join?(bid, ins, insts[ii])
+                a.site = nil
+                restore_frame()
+                a.b_sym(sym)
+                return nil
               a.bl_sym(sym)
           else
             a.blr(R_X16)
@@ -6799,7 +6829,7 @@ use ./par
         emit_block(bi, blk)
         emit_sparse_hits(blk)
         next
-      if @do_simd && !@whole_vecs && blk.insts.size() == 2 && blk.phis.size() > 0 && blk.phis.size() <= 2 && blk.insts[0].op == :icmp
+      if @do_simd && !@omit_frame && !@whole_vecs && blk.insts.size() == 2 && blk.phis.size() > 0 && blk.phis.size() <= 2 && blk.insts[0].op == :icmp
         pred_count = ll_incoming_counts(@fn_ir.blocks) if pred_count == nil
         if @opt_cfg.opt_level >= 3 && blk.insts[0].k1 == LLOP_IMM
           candidate = nil

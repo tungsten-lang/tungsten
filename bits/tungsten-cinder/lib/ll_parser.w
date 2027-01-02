@@ -1137,7 +1137,7 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
   rw :name, :is_internal, :is_preserve_most, :ret_ty, :inline_hint
   rw :param_tys, :n_params
   rw :val_map, :val_tys, :n_vals, :val_uses
-  rw :blocks, :blk_map, :loop_headers
+  rw :blocks, :blk_map, :loop_headers, :has_loop_call
   rw :uses_ic, :ic_sym_id, :has_returns_twice
   rw :val_slot, :slot_is_fp, :slot_uses, :fast_slots, :fast_fp_slots, :n_scalar_slots, :block_weights
   rw :alloca_bytes, :frame_slots_bytes, :phi_stage_off, :vec_lanes, :vec_forward, :vec128
@@ -1161,6 +1161,7 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
     @slot_uses = nil
     @block_weights = nil
     @loop_headers = nil
+    @has_loop_call = false
     @fast_slots = nil
     @fast_fp_slots = nil
     @n_scalar_slots = 0
@@ -4441,6 +4442,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   # means nested. The cost model saturates at two levels.
   loop_header = Array.new(nb, 0)
   fn_ir.loop_headers = nil
+  fn_ir.has_loop_call = false
   loop_core = nil
   dom_tin = nil
   dom_tout = nil
@@ -4526,6 +4528,9 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     if blk_is_cold[bi]
       blk_w[bi] = 0
     elsif loop_header[bi] != 0
+      # A conditional call still reserves the loop loan area even if
+      # its execution weight is the same as an out-of-loop exit.
+      fn_ir.has_loop_call = true if !fn_ir.has_loop_call && blocks[bi].has_call?()
       is_cold_arm = false
       if preds[bi].size() == 1
         p = preds[bi][0]

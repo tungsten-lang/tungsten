@@ -1019,21 +1019,29 @@ use ./par
 
     # Logical slots remain stable for register selection and parallel
     # copies. Only unpromoted scalars need physical stack locations.
-    # Preserve the shared layout for wide values and resolver edges
-    # that can use the stack for simultaneous PHI copies.
-    # An ordinary call loop can loan an unused saved register to a
-    # hotter slot. Its boundary saves need the original slot offsets.
-    scalar = (@has_tls_call || (scalar_calls && available != 0)) && @fn_ir.loop_headers == nil && !tls_phi && !wide_phi && !@has_wide128 && !needs_frame
-    if scalar && @fn_ir.slot_is_fp != nil && @fn_ir.alloca_bytes == 0 && !@fn_ir.is_preserve_most && @opt_cfg.opt_level >= 3
-      @spill_offsets = {}
-      off = 0
-      bytes = 0
+    # Keep the addressable prefix even if every SSA value has a
+    # register. A real wide slot adds at least 16 bytes, unlike a
+    # dead wide type left in val_tys by scalar replacement.
+    prefix = (@fn_ir.alloca_bytes + 15) & -16
+    scalar_end = (prefix + 8 * @fn_ir.n_scalar_slots + 15) & -16
+    scalar = (@has_tls_call || (scalar_calls && available != 0)) && !tls_phi && !wide_phi && !needs_frame && !@fn_ir.has_loop_call && !@whole_vecs && @fn_ir.phi_stage_off == scalar_end
+    if scalar && @fn_ir.slot_is_fp != nil && !@fn_ir.is_preserve_most && !@has_returns_twice && @opt_cfg.opt_level >= 3
+      bytes = prefix
+      offsets = {}
+      off = prefix
       while off < @fn_ir.phi_stage_off
         if @fn_ir.slot_is_fp[off] != nil && @slot_reg_g[off] == nil && @slot_reg_f[off] == nil
-          @spill_offsets[off] = @local_base + bytes
+          # Keep space for LLA64CallLoop to borrow idle homes when
+          # there are hot spills. Cold exits alone need no such area.
+          if @fn_ir.loop_headers != nil && @fn_ir.slot_uses[off] >= 3
+            offsets = nil
+            break
+          offsets[off] = @local_base + bytes
           bytes += 8
         off += 8
-      @save_off = @local_base + ((bytes + 15) & -16)
+      if offsets != nil
+        @spill_offsets = offsets
+        @save_off = @local_base + ((bytes + 15) & -16)
 
     if @fn_ir.is_preserve_most
       @save_bytes = 208    # x1..x15 (120->128) + x19..x28 (80) = 208 bytes (16-byte aligned)

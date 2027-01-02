@@ -345,3 +345,29 @@ raise "early operand clobbered" if r != nil && r < R_X4
 
 check_increment_guard()
 << "Cinder dynamic increment checks passed"
+
+# The cold call needs a frame, but logical colors are not spills.
+# An escaping alloca must keep its original address below saved registers.
+compact = <<~LLVM
+  declare i64 @finish(ptr, i64)
+  define i64 @count(i64 %n) {
+  entry:
+    %obj = alloca i64, align 8
+    store i64 %n, ptr %obj
+    br label %head
+  head:
+    %i = phi i64 [ 0, %entry ], [ %next, %body ]
+    %again = icmp ult i64 %i, %n
+    br i1 %again, label %body, label %exit
+  body:
+    %next = add i64 %i, 1
+    br label %head
+  exit:
+    %r = call i64 @finish(ptr %obj, i64 %i)
+    ret i64 %r
+  }
+LLVM
+layout = call_layout(compact)
+raise "compacted over alloca" if layout.save_off < 16
+raise "logical colors reserved as spills" if layout.save_off >= layout.fn_ir.phi_stage_off
+<< "Compact scalar frame passed"

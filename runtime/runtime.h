@@ -886,6 +886,11 @@ WValue w_bigint_gcd(WValue a, WValue b);
 WValue w_bigint_lcm(WValue a, WValue b);
 WValue w_bigint_divmod(WValue a, WValue b);
 WValue w_bigint_tdiv(WValue a, WValue b);
+/* Unsigned little-endian limbs. Read 2*n dividend and n divisor words,
+ * write n+1 nonoverlapping quotient words. Return significant length,
+ * or -1 for unsupported width, zero top divisor word or insufficient room. */
+int64_t w_rt_bigint_quotient_into(uint64_t *dst, int64_t capacity,
+                                  const uint64_t *u, const uint64_t *v, int64_t n);
 WValue w_bigint_tmod(WValue a, WValue b);
 WValue w_bigint_tdivmod(WValue a, WValue b);
 WValue w_bigint_fdiv(WValue a, WValue b);

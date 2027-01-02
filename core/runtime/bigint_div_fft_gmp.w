@@ -3058,6 +3058,47 @@ on !arm64
     carry = __bdiv_shl4(un, u, shift, 0)
     __bdiv_shl4(un + 32, u + 32, shift, carry)
 
+# Positive magnitude division into nonescaping caller storage. The
+# result is never boxed and neither input may overlap the n+1 output
+# words. A negative return requests the ordinary general routine.
+fn w_rt_bigint_quotient_into(dst, capacity, u, v, n) (i64 i64 i64 i64 i64) i64
+  Tungsten.export!("w_rt_bigint_quotient_into")
+  if (n != 1 && n != 4) || capacity <= n || dst == 0 || u == 0 || v == 0
+    return -1
+  d = raw_load_u64(v, (n - 1) * 8)
+  if d == 0
+    return -1
+  shift = clz(d)
+  if n == 1
+    hi = raw_load_u64(u, 8)
+    lo = raw_load_u64(u, 0)
+    upper = 0 ## i64
+    if __rt_ult64(hi, d) == 0
+      upper = __rt_udiv64(hi, d)
+      hi -= upper * d
+    norm = d << shift
+    hi = (hi << shift) | __rt_lshr64(__rt_lshr64(lo, 1), 63 - shift)
+    rem = stack_alloc(8)
+    lower = __bdiv_qr_preinv(hi, lo << shift, norm, __bdiv_invert_direct(norm), rem)
+    raw_store_u64(dst, 0, lower)
+    raw_store_u64(dst, 8, upper)
+    return upper != 0 ? 2 : (lower != 0 ? 1 : 0)
+  scratch = stack_alloc(96)
+  un = u
+  vn = v
+  top = 0 ## i64
+  if shift != 0
+    un = scratch
+    vn = scratch + 64
+    top = __bdiv_normalize84(un, u, v, shift)
+  high = raw_load_u64(vn, 24)
+  inv = __bdiv_refine_pi1(high, raw_load_u64(vn, 16), __bdiv_invert_direct(high))
+  __bdiv_divmod_84_words(dst, un, vn, inv, top, scratch, 0)
+  size = 5 ## i64
+  while size > 0 && raw_load_u64(dst, (size - 1) * 8) == 0
+    size -= 1
+  size
+
 # With eight and four significant limbs the quotient has four or
 # five limbs. Pass a constant null remainder slot so the inliner
 # removes the remainder allocation and right shift from this path.

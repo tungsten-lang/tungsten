@@ -56,9 +56,9 @@
 + HighestCertificate < HighestNotation
   ro :model, :recovery
 
-  -> new(@cartan,weight,limit = nil)
+  -> new(@cartan,weight,limit = nil,allow_trivial = false)
     @model = FundamentalModule.new(@cartan,weight,limit).build()
-    if @model.weights[0].all?(-> (x) x == 0)
+    if !allow_trivial && @model.weights[0].all?(-> (x) x == 0)
       raise "roots: the trivial module is not faithful"
     @rank = @cartan.size
     @size = @model.weights.size
@@ -120,15 +120,18 @@
       select("k",matrix.map(-> (row) row.empty?() ? "0" : row.keys.first.to_s))
     lines.push("-> "+name+" (b k : ℕ) : ℕ := "+select("b",entries))
 
+  -> emit_tables(lines,h)
+    labels(lines,h+"v",@model.weights)
+    tensor(lines,h+"e",@raising)
+    tensor(lines,h+"f",@lowering)
+    tensor(lines,h+"r",@recovery)
+
   -> emit(lines,name,paired)
     h = name+"."
     lines.push("")
     lines.push("-- "+name+" dimension "+@size.to_s)
     labels(lines,h+"a",@cartan.map(-> (row) row.map(-> (v) -v)))
-    labels(lines,h+"v",@model.weights)
-    tensor(lines,h+"e",@raising)
-    tensor(lines,h+"f",@lowering)
-    tensor(lines,h+"r",@recovery)
+    emit_tables(lines,h)
     args = @rank.to_s+" "+@size.to_s+" "+h+"a "+h+"v "+h+"e "+h+"f "+h+"r"
     if sparse_rows?()
       support(lines,h+"up",@raising)
@@ -384,8 +387,16 @@
     @lines.push("  exact highest.excluded d w lo hi (weyl.dimension [@args] w d h character)")
     @lines.join("\n")
 
+-> highest_labels(text,limit)
+  v = text.split(",").map(-> (x) x.to_i)
+  if v.empty?() || v.join(",") != text || v.any?(-> (x) x < 0)
+    raise "roots: expected comma-separated nonnegative Dynkin labels"
+  if v.size > limit || v.any?(-> (x) x >= limit)
+    raise "roots: dimension exceeds "+limit.to_s
+  v
+
 -> satori_discover_highest(args)
-  usage = "usage: satori discover-highest \[--prove-impossible|--weyl] \[--max-dimension N] \[--dimension N] \[--form symmetric|alternating|none] TYPE \[LABELS]"
+  usage = "usage: satori discover-highest --tensor \[--max-dimension N] TYPE LEFT RIGHT or satori discover-highest \[--prove-impossible|--weyl|--casimir] \[--max-dimension N] \[--dimension N] \[--form symmetric|alternating|none] TYPE \[LABELS]"
   begin
     options = {}
     i = 1
@@ -394,7 +405,7 @@
       value = args[i+1]
       if options[key] != nil
         raise usage
-      if key == "--prove-impossible" || key == "--weyl"
+      if ["--prove-impossible","--weyl","--tensor","--casimir"].include?(key)
         options[key] = true
         i += 1
         next
@@ -411,6 +422,16 @@
       options[key] = value
       i += 2
     limit = options["--max-dimension"] || 64
+    if options["--casimir"] && (options["--tensor"] || options["--prove-impossible"] || options["--weyl"])
+      raise usage
+    if options["--tensor"]
+      if args.size != i+3 || options["--weyl"] || options["--prove-impossible"] || options["--dimension"] != nil || options["--form"] != nil
+        raise usage
+      left = highest_labels(args[i+1],limit)
+      right = highest_labels(args[i+2],limit)
+      matrix = highest_cartan(args[i],left.size)
+      << HighestTensor.new(matrix,left,right,limit).emit()
+      return 0
     if options["--prove-impossible"]
       target = options["--dimension"]
       if options["--weyl"] || args.size != i+1 || options["--form"] != nil || limit < 2 || (target != nil && (target < 2 || target > limit))
@@ -428,10 +449,8 @@
       matrix = highest_cartan(kind,rank)
       cert = HighestSearch.new(matrix).find(limit,options["--dimension"],options["--form"])
     elsif args.size == i+2 && options["--dimension"] == nil && options["--form"] == nil
-      labels = args.last.split(",").map(-> (v) v.to_i)
-      if labels.empty?() || labels.join(",") != args.last || labels.any?(-> (v) v < 0)
-        raise "roots: expected comma-separated nonnegative Dynkin labels"
-      if labels.size >= limit || labels.any?(-> (v) v >= limit)
+      labels = highest_labels(args.last,limit)
+      if labels.size >= limit
         raise "roots: dimension exceeds "+limit.to_s
       matrix = highest_cartan(args[i],labels.size)
       cert = HighestCertificate.new(matrix,labels,limit)
@@ -444,10 +463,14 @@
     if options["--weyl"]
       lines.push("import algebra.weyl_dimension")
       lines.push("import algebra.weyl_pieri")
+    if options["--casimir"]
+      lines.push("import algebra.weyl_casimir")
     cert.emit(lines,"highest",cert.model.lowest(cert.model) != nil)
     cert.spectrum(lines,"highest")
     if options["--weyl"]
       cert.weyl(lines)
+    if options["--casimir"]
+      CasimirTrace.new(matrix,cert.model.weights).emit(lines)
     << lines.join("\n")
     return 0
   rescue e

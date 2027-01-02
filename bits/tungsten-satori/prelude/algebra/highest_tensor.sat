@@ -1,0 +1,129 @@
+import algebra.highest_simple
+import finite.sum_linear
+import arith
+
+-- The trivial module is a valid summand even though it isn't faithful.
+-> hw.factor (l d : ℕ) (a v : ℕ → ℕ → ℝ) (E F R : ℕ → ℕ → ℕ → ℝ) : Prop :=
+  if d = 1 then (∀ i < l, v 0 i = 0 ∧ E i 0 0 = 0 ∧ F i 0 0 = 0)
+  else hw.check l d a v E F R
+
+-- Columns start..start+d form the embedding J. Check
+-- (A ⊗ 1 + 1 ⊗ B) J = J M without materializing either Kronecker matrix.
+-> hw.intertwines (m n d start : ℕ) (A B M J : ℕ → ℕ → ℝ) : Prop :=
+  ∀ b < m, ∀ c < n, ∀ k < d,
+    (∑ j < m, A b j * J (j*n+c) (start+k)) + (∑ j < n, B c j * J (b*n+j) (start+k)) =
+    ∑ j < d, J (b*n+c) (start+j) * M j k
+
+-> hw.inversePair (d : ℕ) (J P : ℕ → ℕ → ℝ) : Prop :=
+  ∀ b < d, ∀ c < d, hw.product d P J b c = (if c = b then 1 else 0) ∧
+    hw.product d J P b c = (if c = b then 1 else 0)
+
+-- Ordered blocks must cover every column exactly once. u indexes copies,
+-- so two summands with equal highest weights remain independently checked.
+-> hw.split (l m n r : ℕ) (a v w J P : ℕ → ℕ → ℝ)
+    (E F G H : ℕ → ℕ → ℕ → ℝ) (s d : ℕ → ℕ)
+    (t : ℕ → ℕ → ℕ → ℝ) (e f rec : ℕ → ℕ → ℕ → ℕ → ℝ) : Prop :=
+  s 0 = 0 ∧ s r = m*n ∧ hw.inversePair (m*n) J P ∧
+  ∀ u < r, s (u+1) = s u + d u ∧ hw.factor l (d u) a (t u) (e u) (f u) (rec u) ∧
+    ∀ i < l, hw.intertwines m n (d u) (s u) (E i) (G i) (e u i) J ∧
+      hw.intertwines m n (d u) (s u) (F i) (H i) (f u i) J ∧
+      ∀ b < m, ∀ c < n, ∀ k < d u,
+        J (b*n+c) (s u+k) * (t u k i - (v b i + w c i)) = 0
+
+-> hw.actReal (d : ℕ) (M : ℕ → ℕ → ℝ) (x : ℕ → ℝ) (b : ℕ) : ℝ :=
+  ∑ j < d, M b j * x j
+
++ hw.restore (d : ℕ) (J P : ℕ → ℕ → ℝ) (x : ℕ → ℝ) (b : ℕ) (hb : b < d)
+    (inv : ∀ c < d, hw.product d P J b c = (if c = b then 1 else 0)) :
+    hw.actReal d P (hw.actReal d J x) b = x b
+  unfold hw.actReal
+  have rows : ∀ i < d, P b i * (∑ j < d, J i j * x j) = ∑ j < d, P b i * J i j * x j := by
+    intro i hi; rw [← sum_const_mul.real]
+    apply sum_below.congr; intro j hj; ring
+  rw [sum_below.congr _ _ d rows,sum_below.swap.real]
+  rw [← sum_below.single.real x d b hb]
+  apply sum_below.congr; intro c hc
+  have val := inv c hc
+  unfold hw.product at val
+  rw [sum_mul_const.real,val]; ring
+
+-- A coordinate mask selects any subset of the summands.
+-> hw.blockProjection (d : ℕ) (J P : ℕ → ℕ → ℝ) (mask : ℕ → ℝ) (x : ℕ → ℝ) : ℕ → ℝ :=
+  hw.actReal d J (fun b => mask b * hw.actReal d P x b)
+
++ hw.blockProjectionTwice (d : ℕ) (J P : ℕ → ℕ → ℝ) (mask x : ℕ → ℝ)
+    (inv : hw.inversePair d J P) (bit : ∀ b < d, mask b * mask b = mask b) (i : ℕ) :
+    hw.blockProjection d J P mask (hw.blockProjection d J P mask x) i = hw.blockProjection d J P mask x i
+  unfold hw.blockProjection
+  unfold hw.actReal
+  apply sum_below.congr; intro b hb
+  have val := hw.restore d J P (fun c => mask c * hw.actReal d P x c) b hb (by intro c hc; exact (inv b hb c hc).1)
+  unfold hw.actReal at val
+  rw [val,← mul_assoc.real (mask b) (mask b),bit b hb]
+
+-> hw.band (start length b : ℕ) : ℝ := if start ≤ b ∧ b < start+length then 1 else 0
+
++ hw.projectBand (d : ℕ) (J P : ℕ → ℕ → ℝ) (inv : hw.inversePair d J P)
+    (s n : ℕ) (x : ℕ → ℝ) :
+    hw.blockProjection d J P (hw.band s n) (hw.blockProjection d J P (hw.band s n) x) =
+      hw.blockProjection d J P (hw.band s n) x
+  funext i
+  apply hw.blockProjectionTwice d J P (hw.band s n) x inv
+  intro b hb; unfold hw.band
+  by_cases live : s ≤ b ∧ b < s+n
+  · rw [if_pos live]; ring
+  rw [if_neg live]; ring
+
++ hw.projectDisjoint (d : ℕ) (J P : ℕ → ℕ → ℝ) (inv : hw.inversePair d J P)
+    (s n t m : ℕ) (sep : s+n ≤ t) (x : ℕ → ℝ) (i : ℕ) :
+    hw.blockProjection d J P (hw.band s n) (hw.blockProjection d J P (hw.band t m) x) i = 0
+  unfold hw.blockProjection hw.actReal
+  apply sum_below.eq_zero.real; intro b hb
+  have val := hw.restore d J P (fun c => hw.band t m c * hw.actReal d P x c) b hb (by intro c hc; exact (inv b hb c hc).1)
+  unfold hw.actReal at val
+  rw [val]; unfold hw.band
+  by_cases live : s ≤ b ∧ b < s+n
+  · have outside : ¬ (t ≤ b ∧ b < t+m) := by intro h; have lo := h.1; have hi := live.2; omega
+    rw [if_neg outside]; ring
+  rw [if_neg live]; ring
+
+-- A contiguous decomposition gives a resolution of the identity.
+-> hw.partition (d r : ℕ) (s n : ℕ → ℕ) : Prop :=
+  s 0 = 0 ∧ s r = d ∧ ∀ u < r, s (u+1) = s u + n u
+
++ hw.bandTotal (s n : ℕ → ℕ) (start : s 0 = 0) (b r : ℕ) :
+    (∀ u < r, s (u+1) = s u + n u) →
+    (∑ u < r, hw.band (s u) (n u) b) = (if b < s r then 1 else 0)
+  induction r with rows r ih rows
+  · rw [start,if_neg (by omega)]; simp
+  rw [succ_eq_add_one.nat] at rows ⊢
+  rw [sum_below_succ,ih (by intro u hu; exact rows u (by omega)),rows r (by omega)]
+  unfold hw.band
+  by_cases below : b < s r
+  · rw [if_pos below,if_neg (by omega),if_pos (by omega)]; ring
+  rw [if_neg below]
+  by_cases top : b < s r + n r
+  · rw [if_pos (by omega),if_pos top]; ring
+  rw [if_neg (by omega),if_neg top]; ring
+
++ hw.projectCover (d r : ℕ) (s n : ℕ → ℕ) (J P : ℕ → ℕ → ℝ)
+    (inv : hw.inversePair d J P) (cover : hw.partition d r s n) (x : ℕ → ℝ) (i : ℕ) (hi : i < d) :
+    (∑ u < r, hw.blockProjection d J P (hw.band (s u) (n u)) x i) = x i
+  have restored := hw.restore d P J x i hi (by intro b hb; exact (inv i hi b hb).2)
+  rw [← restored]
+  unfold hw.blockProjection hw.actReal
+  rw [sum_below.swap.real]; apply sum_below.congr; intro b hb
+  have total := hw.bandTotal s n cover.1 b r cover.2.2
+  rw [cover.2.1,if_pos hb] at total
+  rw [sum_const_mul.real,sum_mul_const.real,total]; ring
+
++ hw.bandOrder (r : ℕ) (s n : ℕ → ℕ) (rows : ∀ u < r, s (u+1) = s u + n u) (u v : ℕ) :
+    u < v → v < r → s u + n u ≤ s v
+  induction v with lt hi v ih lt hi
+  · omega
+  rw [succ_eq_add_one.nat] at lt hi ⊢
+  rw [rows v (by omega)]
+  by_cases last : u = v
+  · rw [last]; omega
+  have le := ih (by omega) (by omega)
+  omega

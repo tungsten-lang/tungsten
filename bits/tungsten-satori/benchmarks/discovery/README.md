@@ -39,6 +39,7 @@ ruby "$D/run.rb" --cubic /tmp/satori
 ruby "$D/run.rb" --pivots /tmp/satori
 ruby "$D/run.rb" --statements /tmp/satori
 ruby "$D/run.rb" --inference /tmp/satori
+ruby "$D/run.rb" --characters /tmp/satori
 ruby "$D/run.rb" --complements /tmp/satori
 ruby "$D/run.rb" --simple /tmp/satori
 ruby "$D/run.rb" --tensor /tmp/satori
@@ -640,6 +641,39 @@ up to eight leading arguments and eight premises per imported rule,
 and keeps at most 32 rules. Candidate facts guide instantiation only.
 Each application has to prove its actual premises in the current scope.
 
+Use `ruby "$D/run.rb" --characters /tmp/satori` for the
+[Casimir and constructive tensor checks](character_checks.rb).
+
+```sh
+/tmp/satori discover-highest --casimir F4 0,0,0,1 > /tmp/character.sat &&
+  /tmp/satori --audit --no-cache /tmp/character.sat
+/tmp/satori discover-highest --tensor A2 1,1 1,1 > /tmp/adjoint.sat &&
+  /tmp/satori --audit --no-cache /tmp/adjoint.sat
+```
+
+* Seven spectra in A₁, A₂, B₂, C₃, G₂, F₄ and E₆ exercise the
+  [general formula](../../prelude/algebra/weyl_casimir.sat). The
+  [generator](../../lib/discovery/casimir.w) constructs the positive
+  roots, metric, dual covectors and trace flow. A flow entry describes
+  how much trace passes between rows. The construction distributes the
+  trace across repeated weights without choosing individual root operators.
+  The checker verifies these data and the gap at the highest weight.
+  `wc.productFormula` derives the radial identities from the denominator
+  product and a linear operator acting by squared norm on orbit monomials.
+  These properties and a unital signed Weyl action remain hypotheses.
+  `cas.quotient` additionally requires a regular evaluation point.
+* Six [tensor products](../../lib/discovery/highest_tensor.w) exercise
+  the joint kernel of the raising operators, lowering along basis paths
+  and inversion of the full embedding matrix. The columns of `cg.J` map
+  summand coordinates into tensor coordinates in left-major order.
+  `cg.P` maps back. The adjoint square splits as 27 + 10 + 10 + 8 + 8 + 1.
+  The two 8s have separate columns and projectors. Each test checks
+  labels against the actual rows, idempotence, separation and recovery.
+  The default limit of 64 applies to the whole product. Increasing the
+  limit can also exceed the checker's finite evaluation budget.
+* Eight altered claims must evaluate to false. The runner also rejects
+  five malformed, incompatible or over-budget requests.
+
 Use `ruby "$D/run.rb" --weyl /tmp/satori` to audit the following cases.
 
 - Synthesize 14 spectra across A₁–A₄, B₃, C₃, C₄, D₄, G₂, F₄, E₆
@@ -1084,10 +1118,21 @@ control (x−1) f(x) = 1 must remain open.
 
 ### Exact witnesses, transport, contractions and descent
 
-`--inference` checks 99 statements and 49 open controls. All 99 pass
+`--inference` checks 110 statements and 56 open controls. All 110 pass
 through `prove` and a fresh audit. The runner also checks bare `auto`
-on 97 of them. The two [natural translations](translations.sat) use
-discovery to infer offsets from the excluded values.
+on 97 of them. The rest use discovery for [two translations](translations.sat),
+[four imported-rule applications](discharge.sat) and [seven recurrence
+inequalities](conservation.sat).
+
+The [recurrence search](../../lib/discovery/conservation.w) starts with
+quadratics vanishing at the initial state. For each candidate P it tests
+P(Tx) − P(x) at zero, signed coordinate vectors and pairwise sums of
+coordinate vectors. For affine T this separates all coefficients through
+degree two. A failing state adds an exact linear constraint and restarts
+the search. Each retained lemma must pass induction before DETOUR can use
+it. The last case needs two independent lemmas. Among the
+[negative controls](conservation_failures.sat) is a sequence with
+q(n) = n(24 − n), whose claimed lower bound first fails at n = 25.
 
 * [Eleven equations](polynomial_roots.sat) require explicit witnesses.
   The solver removes zero factors, reduces polynomials in a common

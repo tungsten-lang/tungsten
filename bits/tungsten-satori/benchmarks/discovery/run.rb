@@ -8,7 +8,7 @@ require "tmpdir"
 
 ENV["SATORI_ROOT"] = File.expand_path("../../../..", __dir__)
 ENV["SATORI_GC"] = "1"
-focus = ARGV.shift if %w[--cubic --statements --discharge --inference --pivots --tensor --complements --simple --total --input --sl2 --carriers --minima --highest --weyl --cartan --basis --topology --exceptional --compare-tensor --compare-open].include?(ARGV.first)
+focus = ARGV.shift if %w[--cubic --statements --discharge --inference --pivots --tensor --complements --simple --total --input --sl2 --carriers --minima --highest --weyl --characters --cartan --basis --topology --exceptional --compare-tensor --compare-open].include?(ARGV.first)
 if %w[--compare-tensor --compare-open].include?(focus)
   group = ARGV.shift if focus == "--compare-tensor" && %w[--higher --moments --complements --simple].include?(ARGV.first)
   group = ARGV.shift if focus == "--compare-open" && %w[--cyclic --contractions].include?(ARGV.first)
@@ -19,7 +19,7 @@ if %w[--compare-tensor --compare-open].include?(focus)
   end
 else
   satori = File.expand_path(ARGV.first || File.join(__dir__, "../../bin/satori"))
-  abort "usage: ruby run.rb [--cubic | --statements | --discharge | --inference | --pivots | --tensor | --complements | --simple | --total | --input | --sl2 | --carriers | --minima | --highest | --weyl | --cartan | --basis | --topology | --exceptional] [release-satori]" unless ARGV.size <= 1 && File.executable?(satori)
+  abort "usage: ruby run.rb [--cubic | --statements | --discharge | --inference | --pivots | --tensor | --complements | --simple | --total | --input | --sl2 | --carriers | --minima | --highest | --weyl | --characters | --cartan | --basis | --topology | --exceptional] [release-satori]" unless ARGV.size <= 1 && File.executable?(satori)
 end
 
 RELEASES = (binaries || [satori]).to_h { |path| [path, SatoriRelease.new(path)] }
@@ -97,6 +97,7 @@ require_relative "carrier_checks"
 require_relative "input_checks"
 require_relative "total_checks"
 require_relative "weyl_checks"
+require_relative "character_checks"
 if focus && focus != "--statements"
   case focus
   when "--discharge" then Dir.mktmpdir("satori-discharge") { |dir| check_discharge(satori, dir) }
@@ -109,6 +110,7 @@ if focus && focus != "--statements"
   when "--minima" then run_minima(satori)
   when "--highest" then run_highest(satori)
   when "--weyl" then run_weyl(satori)
+  when "--characters" then run_characters(satori)
   when "--cartan" then run_cartan(satori)
   when "--carriers"
     Dir.mktmpdir("satori-carriers") do |dir|
@@ -781,6 +783,7 @@ end
 run_roots(satori)
 run_cubics(satori)
 run_inference(satori)
+run_characters(satori)
 run_complements(satori)
 run_simple(satori)
 run_input(satori)

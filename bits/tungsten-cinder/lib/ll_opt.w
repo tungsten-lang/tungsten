@@ -2095,6 +2095,58 @@ LL_IPA_SC = i64[4]
     return 4 if name == "cttz.i8"
   64
 
+# Plain integer operations wrap at the same width. Only cancel the
+# subtrahend of a subtraction, even when the outer add was commuted.
+-> ll_cancel_pair(inner, op, kind, value, ty)
+  return nil if inner == nil || inner.ty != ty
+  if op == :add
+    return nil if inner.op != :sub
+  elsif op == :sub
+    return nil if inner.op != :add
+  elsif inner.op != :xor
+    return nil
+  return [inner.k0, inner.v0] if inner.k1 == kind && inner.v1 == value
+  return [inner.k1, inner.v1] if inner.op != :sub && inner.k0 == kind && inner.v0 == value
+  nil
+
+# Multiplication can lose high bits. A positive factor d needs at
+# most ceil(log2(d)) more bits, including for the most negative input.
+-> ll_cancel_product(defs, ins, product)
+  return nil if product == nil || product.ty != ins.ty
+  d = ins.v1
+  return nil if d <= 1 || (ins.ty == LLTY_I32 && d >= 2147483648) || d > 0x7FFF_FFFF_FFFF_FFFF
+  extra = 64 - BitOps.leading_zeros_u64((d - 1) ## u64)
+  if product.op == :mul && product.k0 == LLOP_IMM && product.v0 == d && product.k1 == LLOP_VAL
+    x = product.v1
+  elsif product.k0 == LLOP_VAL && product.k1 == LLOP_IMM
+    if product.op == :mul
+      return nil if product.v1 != d
+    elsif product.op != :shl || product.v1 != extra || !ll_is_pow2_pos?(d)
+      return nil
+    x = product.v0
+  else
+    return nil
+  signed = ins.op == :sdiv
+  limit = ins.ty - extra
+  if ll_unsigned_width(defs, x) <= limit - (signed ? 1 : 0)
+    return [LLOP_VAL, x]
+  if signed
+    src = defs[x]
+    if src != nil && src.ty == ins.ty
+      return [LLOP_VAL, x] if src.op == :sext && src.ty2 > 0 && src.ty2 <= limit
+      return [LLOP_VAL, x] if src.op == :ashr && src.k1 == LLOP_IMM && src.v1 >= extra && src.v1 < ins.ty
+    # A wrapped multiple of 2^k is still exactly divisible by 2^k.
+    # Arithmetic shift needs no rounding bias in this case.
+    if ll_is_pow2_pos?(d)
+      ins.op = :ashr
+      ins.v1 = extra
+  elsif ll_is_pow2_pos?(d)
+    # Unsigned division extracts the low bits of the original value.
+    ins.op = :and
+    ins.v0 = x
+    ins.v1 = (0x7FFF_FFFF_FFFF_FFFF ## i64) >> (63 - limit)
+  nil
+
 # Like w_string_count, consume non-overlapping matches from left to
 # right, including matches crossing a copy boundary. A byte offset
 # modulo the period completely determines the next step. Once an
@@ -2487,6 +2539,18 @@ LL_IPA_SC = i64[4]
                 folded = true
             elsif op == :shl && src.op == :or && ll_wrap_i64(src.v1 << shift) == 0
               ins.v0 = src.v0
+        if !folded && (op == :add || op == :sub || op == :xor) && ty != LLTY_PTR
+          pair = ins.k0 == LLOP_VAL ? ll_cancel_pair(defs[ins.v0], op, ins.k1, ins.v1, ty) : nil
+          if pair == nil && op != :sub && ins.k1 == LLOP_VAL
+            pair = ll_cancel_pair(defs[ins.v1], op, ins.k0, ins.v0, ty)
+          if pair != nil
+            subst[ins.dst] = pair
+            folded = true
+      elsif (op == :sdiv || op == :udiv) && (ty == LLTY_I64 || ty == LLTY_I32) && ins.k0 == LLOP_VAL && ins.k1 == LLOP_IMM
+        pair = ll_cancel_product(defs, ins, defs[ins.v0])
+        if pair != nil
+          subst[ins.dst] = pair
+          folded = true
       elsif (op == :sdiv || op == :udiv || op == :srem || op == :urem) && ins.k0 == LLOP_IMM && ins.k1 == LLOP_IMM && ty <= LLTY_I64
         result = ll_fold_divrem(op, ty, ins.v0, ins.v1)
         if result != nil

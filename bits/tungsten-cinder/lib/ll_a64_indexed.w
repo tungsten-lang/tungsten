@@ -107,6 +107,44 @@ use ./a64
       i += 1
     true
 
+  # Turn a zero-based unit-stride scan into advancing load addresses.
+  # The counter and the pointers must have no other use inside the
+  # loop. Inputs get private registers and only live PHIs are copied out.
+  -> post_index_plan
+    return nil if @region.size() != 1 || @receiver != nil || @outputs.include?(@cmp.v0)
+    return nil if @again != CC_LT && @again != CC_LO
+    return nil if @uses[@cmp.v0] != 2 || (@cmp.k1 == LLOP_VAL && @uses[@cmp.v1] != 0)
+    @head.phis.each ->(ph)
+      next if ph.dst != @cmp.v0
+      ph.extra.each ->(edge)
+        next if edge[0] == @latch
+        return nil if edge[1] != LLOP_IMM || edge[2] != 0
+    scale = @ops[0]
+    step = @ops.last()
+    return nil if scale.op != :shl || scale.ty != LLTY_I64 || scale.k0 != LLOP_VAL || scale.v0 != @cmp.v0 || scale.k1 != LLOP_IMM || scale.v1 != 3
+    return nil if step.op != :add || step.k0 != LLOP_VAL || step.v0 != @cmp.v0 || step.k1 != LLOP_IMM || step.v1 != 1 || @back[step.dst] != @cmp.v0
+    bases = {}
+    local = {}
+    @ops.each ->(op)
+      local[op.dst] = true if op.dst >= 0
+    i = 0
+    while i < @ops.size()
+      ins = @ops[i]
+      i += 1
+      return nil if ins.op == :store || ins.op == :cond_br
+      if ins.op == :load
+        return nil if bases[ins.dst] == nil
+      next if ins.op != :gep
+      return nil if ins.k0 != LLOP_VAL || local[ins.v0] || @regs[ins.v0] != nil || @uses[ins.v0] != 1 || @uses[ins.dst] != 1 || i == @ops.size()
+      return nil if ins.extra == nil || ins.extra.size() != 1 || ins.v1 != 0
+      off = ins.extra[0]
+      return nil if off[0] != LLOP_VAL || off[1] != scale.dst || off[2] != 1
+      load = @ops[i]
+      return nil if load.op != :load || load.v0 != ins.dst || load.ty != LLTY_I64 || load.v2 != 0 || load.guarded_access?()
+      bases[load.dst] = ins.v0
+    return nil if bases.empty?() || bases.size() != @uses[scale.dst]
+    bases
+
   -> match?(incoming)
     return false if @fc.has_returns_twice || @ir.is_preserve_most
     # Both the induction variables and the comparison bound need a
@@ -151,6 +189,7 @@ use ./a64
       @outputs.push(ph.dst) if @ir.val_uses[ph.dst] > local
     # Header reads can cross only typed element stores. No speculative
     # loads on a zero trip, even if the descriptor is null.
+    @post = post_index_plan()
     has_data = false
     invariant = {}
     i = 0
@@ -159,7 +198,7 @@ use ./a64
       i += 1
       op = ins.op
       return false if ins.guarded_access?() || ins.k0 != LLOP_VAL
-      if op == :cond_br || op == :select
+      if op == :cond_br || op == :select || op == :zext
         # Keep the compare and its sole consumer adjacent, using NZCV
         # directly instead of allocating a register to hold a boolean.
         return false if @steps.empty?() || @steps[@steps.size() - 1].op != :icmp || @steps[@steps.size() - 1].dst != ins.v0
@@ -168,6 +207,11 @@ use ./a64
           @steps.push(ins)
           next
         return false if ins.ty != LLTY_I64
+        if op == :zext
+          return false if @post == nil || ins.ty2 != LLTY_I1 || @ir.val_uses[ins.dst] != @uses[ins.dst]
+          @defs[ins.dst] = ins
+          @steps.push(ins)
+          next
         return false if ins.k1 != LLOP_VAL && (ins.k1 != LLOP_IMM || ins.v1 != 0)
         return false if ins.k2 != LLOP_VAL && (ins.k2 != LLOP_IMM || ins.v2 != 0)
       if op != :store
@@ -179,7 +223,7 @@ use ./a64
         has_data = true
       elsif op == :icmp
         return false if ins.ty != LLTY_I64 || i == @ops.size()
-        return false if @ops[i].op != :cond_br && @ops[i].op != :select
+        return false if @ops[i].op != :cond_br && @ops[i].op != :select && @ops[i].op != :zext
         return false if ins.k1 != LLOP_VAL && (ins.k1 != LLOP_IMM || ins.v1 < 0 || ins.v1 > 4095)
         fixed = false
       elsif op == :select
@@ -189,13 +233,13 @@ use ./a64
         if op == :load && ins.pred == :array_header
           return false if !fixed || (ins.ty != LLTY_PTR && ins.ty != LLTY_I32)
         else
-          return false if ins.pred != :array_data || ins.ty != LLTY_I64
+          return false if (@post == nil && ins.pred != :array_data) || ins.ty != LLTY_I64
           return false if op == :store && ins.k1 != LLOP_VAL
           fixed = false
           has_data = true
       elsif op == :gep
         if ins.extra != nil
-          return false if ins.extra.size() != 1 || ins.extra[0][0] != LLOP_VAL || ins.extra[0][2] != 8 || ins.v1 != 0
+          return false if ins.extra.size() != 1 || ins.extra[0][0] != LLOP_VAL || ins.extra[0][2] != (@post == nil ? 8 : 1) || ins.v1 != 0
           fixed = false
         elsif ins.v1 < 0 || ins.v1 > 4095
           return false
@@ -208,7 +252,7 @@ use ./a64
             return false if ins.v1 < 0 || ins.v1 >= 64
           elsif op != :shl
             return false
-        elsif op != :mul && op != :add && op != :sub && op != :and && op != :xor && op != :or
+        elsif op != :mul && op != :add && op != :sub && op != :and && op != :xor && op != :or && (op != :umulh || @post == nil)
           return false
         if ins.k1 == LLOP_VAL && (@regs[ins.v1] != nil || (@defs[ins.v1] != nil && !invariant[ins.v1]))
           fixed = false
@@ -338,7 +382,7 @@ use ./a64
     nil
 
   -> assign?(ins, setup)
-    if ins.op != :select && ins.op != :cond_br
+    if ins.op != :select && ins.op != :cond_br && ins.op != :zext
       return false if !read?(ins.v0, setup)
     if ins.k1 == LLOP_VAL
       return false if !read?(ins.v1, setup)
@@ -449,8 +493,12 @@ use ./a64
       else
         @skip = @a.new_label()
         @a.b_cond(skip_cc, @skip)
+    elsif op == :zext
+      @a.cset_w(dst, @condition)
     elsif op == :load
-      if ins.ty == LLTY_I32
+      if @post != nil
+        @a.ldr_x_post(dst, @regs[@post[ins.dst]], 8)
+      elsif ins.ty == LLTY_I32
         @a.ldr_w(dst, x)
       else
         @a.ldr_x(dst, x)
@@ -492,7 +540,9 @@ use ./a64
         if y == nil
           y = R_X17
           @a.mov_imm64(y, v)
-      if op == :mul
+      if op == :umulh
+        @a.umulh_x(dst, x, y)
+      elsif op == :mul
         @a.mul_x(dst, x, y)
       elsif op == :add
         @a.add_r(dst, x, y)
@@ -753,6 +803,24 @@ use ./a64
     while i < @steps.size()
       ins = @steps[i]
       i += 1
+      if @post != nil
+        next if ins.op == :gep || ins == @ops[0] || ins == @ops.last()
+        # ADD followed by unsigned overflow and a widened carry-in.
+        if ins.op == :add && ins.k1 == LLOP_VAL && i + 2 < @steps.size()
+          cmp = @steps[i]
+          ext = @steps[i + 1]
+          high = @steps[i + 2]
+          if cmp.op == :icmp && cmp.pred == :ult && cmp.v0 == ins.dst && cmp.k1 == LLOP_VAL && (cmp.v1 == ins.v0 || cmp.v1 == ins.v1) && ext.op == :zext && @ir.val_uses[ext.dst] == 1 && high.op == :add && high.k1 == LLOP_VAL && high.v1 == ext.dst && high.v0 != ext.dst
+            @a.adds_r(@regs[ins.dst], @regs[ins.v0], @regs[ins.v1])
+            @a.adc_x(@regs[high.dst], @regs[high.v0], R_XZR)
+            i += 3
+            next
+        if ins.op == :zext && i < @steps.size() && @ir.val_uses[ins.dst] == 1
+          add = @steps[i]
+          if add.op == :add && add.k1 == LLOP_VAL && add.v1 == ins.dst && add.v0 != ins.dst
+            @a.cinc_x(@regs[add.dst], @regs[add.v0], @condition)
+            i += 1
+            next
       # Adjacent sole consumer only. Reusing the address register
       # across a second access would lose the base or the index.
       if indexed && ins.op == :gep && ins.extra != nil && @ir.val_uses[ins.dst] == 1 && i < @steps.size()
@@ -771,8 +839,12 @@ use ./a64
       emit_op(ins)
     @moves.each ->(pair)
       @a.mov_r(pair[0], pair[1])
-    @a.cmp_r(@regs[@cmp.v0], @limit)
-    @a.b_cond(@again, repeat)
+    if @post != nil
+      @a.subs_i(@limit, @limit, 1)
+      @a.b_cond(CC_NE, repeat)
+    else
+      @a.cmp_r(@regs[@cmp.v0], @limit)
+      @a.b_cond(@again, repeat)
     @a.add_i(R_SP, R_SP, @period * 8) if lookup == :words
     if @deferred != nil
       state = @regs[@deferred[0]]

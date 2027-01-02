@@ -2156,6 +2156,25 @@ use ./par
       commit_dst64(sel.dst, rd)
     n + used
 
+  # An unsigned range test on x + 2^(w-1) checks whether x fits in
+  # w signed bits. Compare it to its sign extension without either
+  # large literal. Only the branch may observe the flags.
+  -> try_signed_fit?(bid, sub, insts, ii)
+    return false if ii + 1 >= insts.size() || sub.k0 != LLOP_VAL || sub.v1 >= 0
+    cmp = insts[ii]
+    return false if cmp.op != :icmp || cmp.ty != LLTY_I64 || (cmp.pred != :ule && cmp.pred != :ugt)
+    return false if cmp.k0 != LLOP_VAL || cmp.v0 != sub.dst || cmp.k1 != LLOP_IMM
+    br = insts[ii + 1]
+    return false if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != cmp.dst
+    return false if @fn_ir.val_uses == nil || @fn_ir.val_uses[sub.dst] != 1 || @fn_ir.val_uses[cmp.dst] != 1
+    width = lla64_low_ones_width(cmp.v1)
+    return false if width == 0 || sub.v1 != -(1 << (width - 1))
+    src = reg_op64(R_X9, sub.k0, sub.v0)
+    @a.sbfx_x(R_X10, src, 0, width)
+    @a.cmp_r(src, R_X10)
+    emit_conditional_edge(bid, br, cmp.pred == :ule ? CC_EQ : CC_NE)
+    true
+
   # A SUBS can also supply a later CMP of the same operands. Only cross
   # instructions known to preserve NZCV, including their operand loads.
   -> sub_flag_target(insts, ii, sub)
@@ -4929,6 +4948,8 @@ use ./par
           ii += 2
         elsif @do_peephole && op == :sub && ins.k0 == LLOP_IMM && (ty == LLTY_I64 || ty == LLTY_I32) && try_reverse_shift_count?(ins, insts, ii)
           next
+        elsif @do_peephole && op == :sub && ty == LLTY_I64 && ins.k1 == LLOP_IMM && try_signed_fit?(bid, ins, insts, ii)
+          ii += 2
         elsif @do_peephole && (ty == LLTY_I32 || ty == LLTY_I64 || ty == LLTY_PTR) && (op == :add || op == :sub) && (ins.k1 == LLOP_IMM || ins.k0 == LLOP_IMM) && try_arithmetic_imm?(ins)
           next
         elsif @do_peephole && (ty == LLTY_I32 || ty == LLTY_I64) && ins.k1 == LLOP_IMM && (op == :sdiv || op == :srem || op == :udiv || op == :urem) && try_pow2_div?(ins)

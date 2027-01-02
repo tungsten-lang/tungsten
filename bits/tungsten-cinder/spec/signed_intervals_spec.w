@@ -30,6 +30,8 @@ use ../lib/cinder
 
 interval_code(0, 9, true, false)
 interval_code(48, 57, true, false)
+interval_code(-128, 127, true, false)
+interval_code(-128, 126, true, false)
 interval_code(-140737488355328, 140737488355327, false, false)
 interval_code(-8, 2, false, true)
 << "Signed interval checks passed"

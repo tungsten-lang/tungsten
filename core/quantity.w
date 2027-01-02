@@ -25,6 +25,15 @@
   -> unit_name
     ccall("w_quantity_unit_name", self)
 
+  # Explicit substitution only. Without a binding, 3x stays a quantity.
+  -> evaluate(bindings)
+    raise "quantity evaluation needs a Hash" if bindings.class_name != "Hash"
+    name = self.unit_name
+    return self.value * bindings[name] if bindings.has_key?(name)
+    symbol = name.to_sym
+    return self.value * bindings[symbol] if bindings.has_key?(symbol)
+    raise "missing value for symbolic unit " + name
+
   # Evaluate to an imprecise Float: π-quantities (`2π`) collapse to
   # coeff·π, dimensioned quantities to their bare numeric value.
   -> to_f

@@ -80,6 +80,14 @@ module Tungsten
       display_unit_symbol
     end
 
+    def evaluate(bindings)
+      raise ArgumentError, "quantity evaluation needs a Hash" unless bindings.is_a?(::Hash)
+      name = unit_name
+      return @value * bindings[name] if bindings.key?(name)
+      return @value * bindings[name.to_sym] if bindings.key?(name.to_sym)
+      raise ArgumentError, "missing value for symbolic unit " + name
+    end
+
     # π-quantities (`2π`) are numbers: an exact multiple of π riding the
     # unit machinery. Evaluation boundaries (mixed +/- with plain numerics,
     # order comparisons, to_f, Math.*) collapse them to value·π as a Float,

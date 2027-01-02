@@ -1,0 +1,333 @@
+import algebra.weyl_casimir
+import algebra.valuation_zorn
+import exp_derivative
+
+-- The character theorem quantifies over all functions, including
+-- non-differentiable ones. Extend the derivative at zero by linearity.
+-- Its values away from differentiable functions never enter the spectrum.
+-> jet.atZero (f : ℝ → ℝ) (a : ℝ) : Prop := has_deriv_within f (fun t => True) 0 a
+-> jet.sub (f g : ℝ → ℝ) (c x : ℝ) : ℝ := f x - c*g x
+-> jet.le (G H : (ℝ → ℝ) → ℝ → Prop) : Prop := ∀ f a, G f a → H f a
+-> jet.graph (G : (ℝ → ℝ) → ℝ → Prop) : Prop :=
+  jet.le jet.atZero G ∧ (∀ a, G (fun t => 0) a → a = 0) ∧
+    ∀ f g a b c, G f a → G g b → G (jet.sub f g c) (a-c*b)
+
++ jet.initial : jet.graph jet.atZero
+  refine ⟨fun f a h => h,?_,?_⟩
+  · intro a h; unfold jet.atZero has_deriv_within at h
+    by_contra bad
+    have pos : 0 < |a| := by
+      by_contra neg; apply bad; linarith [le_abs_self.real a,neg_le_abs.real a]
+    obtain ⟨d,hd,estimate⟩ := h (|a|/2) (by linarith)
+    have e : d/2-0 = d/2 := by ring
+    have sm : |d/2-0| < d := by rw [e,abs_of_pos.real _ (by linarith)]; linarith
+    have b := estimate (d/2) sm
+    rw [abs_neg.real,abs_mul.real,e,abs_of_pos.real (d/2) (by linarith)] at b
+    linarith [mul_pos.real _ _ pos hd]
+  intro f g a b c u v
+  unfold jet.atZero at u v ⊢
+  have m := has_deriv_within.mul (fun t => c) g (fun t => True) 0 0 b (has_deriv_within.const c _ _) v
+  have e : 0*g 0+c*b = c*b := by ring
+  rw [e] at m
+  exact has_deriv_within.sub f (fun t => c*g t) (fun t => True) 0 a (c*b) u m
+
+-> jet.adjoin (G : (ℝ → ℝ) → ℝ → Prop) (v f : ℝ → ℝ) (a : ℝ) : Prop :=
+  ∃ t, G (jet.sub f v t) a
+
++ jet.extends (G : (ℝ → ℝ) → ℝ → Prop) (v : ℝ → ℝ) : jet.le G (jet.adjoin G v)
+  intro f a h; use 0
+  have eq : jet.sub f v 0 = f := by funext x; unfold jet.sub; ring
+  rw [eq]; exact h
+
++ jet.extend (G : (ℝ → ℝ) → ℝ → Prop) (v : ℝ → ℝ) (h : jet.graph G)
+    (out : ¬∃ a, G v a) : jet.graph (jet.adjoin G v)
+  refine ⟨fun f a u => jet.extends G v f a (h.1 f a u),?_,?_⟩
+  · intro a ha; obtain ⟨t,g⟩ := ha
+    by_cases z : t = 0
+    · rw [z] at g
+      have e : jet.sub (fun x => 0) v 0 = (fun x => 0) := by funext x; unfold jet.sub; ring
+      rw [e] at g; exact h.2.1 a g
+    have zero := h.1 (fun x => 0) 0 (by unfold jet.atZero; exact has_deriv_within.const 0 (fun x => True) 0)
+    have back := h.2.2 _ _ _ _ (1/t) zero g
+    have e : jet.sub (fun x => 0) (jet.sub (fun x => 0) v t) (1/t) = v := by
+      funext x; unfold jet.sub; field_simp; ring
+    rw [e] at back; exfalso; exact out ⟨0-(1/t)*a,back⟩
+  intro f g a b c u w
+  obtain ⟨p,x⟩ := u; obtain ⟨q,y⟩ := w
+  use p-c*q
+  have eq : jet.sub (jet.sub f g c) v (p-c*q) = jet.sub (jet.sub f v p) (jet.sub g v q) c := by
+    funext z; unfold jet.sub; ring
+  rw [eq]; exact h.2.2 _ _ _ _ c x y
+
+-> jet.union (C : ((ℝ → ℝ) → ℝ → Prop) → Prop) (f : ℝ → ℝ) (a : ℝ) : Prop :=
+  ∃ G, C G ∧ G f a
+
++ jet.upper (C : ((ℝ → ℝ) → ℝ → Prop) → Prop) (live : ∃ G, C G)
+    (valid : ∀ G, C G → jet.graph G) (chain : sernau.bw_is_chain jet.le C) :
+    jet.graph (jet.union C) ∧ (∀ G, C G → jet.le G (jet.union C)) ∧
+      ∀ H, jet.graph H → (∀ G, C G → jet.le G H) → jet.le (jet.union C) H
+  refine ⟨?_,fun G h f a v => ⟨G,h,v⟩,?_⟩
+  · obtain ⟨G,u⟩ := live
+    refine ⟨fun f a v => ⟨G,u,(valid G u).1 f a v⟩,?_,?_⟩
+    · intro a h; obtain ⟨H,v,b⟩ := h; exact (valid H v).2.1 a b
+    intro f g a b c p q
+    obtain ⟨A,x,r⟩ := p; obtain ⟨B,y,s⟩ := q
+    obtain l | l := chain A B x y
+    · exact ⟨B,y,(valid B y).2.2 f g a b c (l f a r) s⟩
+    exact ⟨A,x,(valid A x).2.2 f g a b c r (l g b s)⟩
+  intro H v le f a h; obtain ⟨G,t,p⟩ := h; exact le G t f a p
+
+prop_structure jet.Linear (J : (ℝ → ℝ) → ℝ) :=
+  deriv : ∀ f a, jet.atZero f a → J f = a
+  mix : ∀ f g c, J (jet.sub f g c) = J f - c*J g
+
++ jet.exists : ∃ J, jet.Linear J
+  have refl : ∀ G, jet.graph G → jet.le G G := fun G _ f a h => h
+  have trans : ∀ A B D, jet.graph A → jet.graph B → jet.graph D → jet.le A B → jet.le B D → jet.le A D := by
+    intro A B D _ _ _ u v f a p; exact v f a (u f a p)
+  have anti : ∀ A B, jet.graph A → jet.graph B → jet.le A B → jet.le B A → A = B := by
+    intro A B _ _ u v; funext f; funext a; exact ⟨u f a,v f a⟩
+  obtain ⟨M,h,maximal⟩ := zorn.exists_maximal jet.graph jet.le jet.atZero jet.union jet.initial (fun G v => v.1) refl trans anti jet.upper
+  have dom : ∀ f, ∃ a, M f a := by
+    intro f; by_contra out
+    have e := maximal _ (jet.extend M f h out) (jet.extends M f)
+    have mem : jet.adjoin M f f 0 := by
+      use 1
+      have z : jet.sub f f 1 = (fun x => 0) := by funext x; unfold jet.sub; ring
+      rw [z]; apply h.1; unfold jet.atZero; exact has_deriv_within.const 0 _ _
+    rw [e] at mem; exact out ⟨0,mem⟩
+  set J := fun f => choice (M f) with defJ
+  have point : ∀ f, M f (J f) := by intro f; rw [defJ]; exact choice.spec _ (dom f)
+  have read : ∀ f a, M f a → J f = a := by
+    intro f a v
+    have z := h.2.2 f f (J f) a 1 (point f) v
+    have e : jet.sub f f 1 = (fun x => 0) := by funext x; unfold jet.sub; ring
+    rw [e] at z; linarith [h.2.1 _ z]
+  refine ⟨J,fun f a p => read f a (h.1 f a p),?_⟩
+  intro f g c; exact read _ _ (h.2.2 f g (J f) (J g) c (point f) (point g))
+
++ jet.zero (J : (ℝ → ℝ) → ℝ) (L : jet.Linear J) : J (fun x => 0) = 0
+  apply L.deriv; unfold jet.atZero; exact has_deriv_within.const 0 _ _
+
++ jet.scale (J : (ℝ → ℝ) → ℝ) (L : jet.Linear J) (c : ℝ) (f : ℝ → ℝ) :
+    J (fun t => c*f t) = c * J f
+  have eq : (fun t => c*f t) = jet.sub (fun x => 0) f (-c) := by funext t; unfold jet.sub; ring
+  rw [eq,L.mix,jet.zero J L]; ring
+
++ jet.sum (J : (ℝ → ℝ) → ℝ) (L : jet.Linear J) (n : ℕ) (f : ℕ → ℝ → ℝ) :
+    J (fun t => ∑ i < n, f i t) = ∑ i < n, J (f i)
+  induction n with n ih
+  · simp; exact jet.zero J L
+  rw [succ_eq_add_one.nat,sum_below_succ]
+  have eq : (fun t => ∑ i < n+1, f i t) = jet.sub (fun t => ∑ i < n, f i t) (f n) (-1) := by
+    funext t; rw [sum_below_succ,jet.sub]; ring
+  rw [eq,L.mix,ih]; ring
+
++ jet.exponential (J : (ℝ → ℝ) → ℝ) (L : jet.Linear J) (c : ℝ) :
+    J (fun t => exp (c*t)) = c
+  have e := has_deriv_within.exp_comp (fun t => c*t) (fun t => True) 0 c (has_deriv_within.scale_id c _ 0)
+  have z : c*0 = 0 := by ring
+  rw [z,exp_zero,one_mul.real] at e
+  apply L.deriv; unfold jet.atZero; exact e
+
+-- The coordinate derivations of the real Cartan torus, evaluated
+-- on exponential weight vectors. Coordinates outside the rank are ignored.
+-> wc.mode (l : ℕ) (u z : ℕ → ℝ) : ℝ := exp (∑ j < l, u j * z j)
+-> wc.line (z : ℕ → ℝ) (i : ℕ) (t : ℝ) (j : ℕ) : ℝ :=
+  z j + t * (if j = i then 1 else 0)
+-> wc.partialD (J : (ℝ → ℝ) → ℝ) (i : ℕ) (f : (ℕ → ℝ) → ℝ) (z : ℕ → ℝ) : ℝ :=
+  J (fun t => f (wc.line z i t))
+
++ wc.partialLinear (J : (ℝ → ℝ) → ℝ) (L : jet.Linear J) (i : ℕ) :
+    wc.Linear (wc.partialD J i)
+  constructor
+  · intro c f z; unfold wc.partialD; exact jet.scale J L c (fun t => f (wc.line z i t))
+  intro n f z; unfold wc.partialD
+  exact jet.sum J L n (fun a t => f a (wc.line z i t))
+
++ wc.direction (l i : ℕ) (hi : i < l) (u z : ℕ → ℝ) (t : ℝ) :
+    wc.mode l u (wc.line z i t) = wc.mode l u z * exp (u i*t)
+  have row : ∀ j < l, u j * wc.line z i t j = u j*z j + (u j*(if j = i then 1 else 0))*t := by
+    intro j hj; unfold wc.line; ring
+  unfold wc.mode
+  rw [sum_below.congr _ _ l row,sum_add.real,sum_mul_const.real,sum_below.single.real u l i hi,exp_add]
+
++ wc.partialEigen (J : (ℝ → ℝ) → ℝ) (L : jet.Linear J) (l i : ℕ) (hi : i < l) (u : ℕ → ℝ) :
+    wc.partialD J i (wc.mode l u) = (fun z => u i * wc.mode l u z)
+  funext z; unfold wc.partialD
+  have eq : (fun t => wc.mode l u (wc.line z i t)) = (fun t => wc.mode l u z * exp (u i*t)) := by
+    funext t; exact wc.direction l i hi u z t
+  rw [eq,jet.scale J L (wc.mode l u z) (fun t => exp (u i*t)),jet.exponential J L]; ring
+
+-> wc.laplace (J : (ℝ → ℝ) → ℝ) (l : ℕ) (g : ℕ → ℕ → ℝ)
+    (f : (ℕ → ℝ) → ℝ) (z : ℕ → ℝ) : ℝ :=
+  ∑ i < l, ∑ j < l, g i j * wc.partialD J i (wc.partialD J j f) z
+
++ wc.laplaceLinear (J : (ℝ → ℝ) → ℝ) (L : jet.Linear J) (l : ℕ) (g : ℕ → ℕ → ℝ) :
+    wc.Linear (wc.laplace J l g)
+  constructor
+  · intro c f z; unfold wc.laplace
+    have pull : ∀ j, wc.partialD J j (fun x => c*f x) = (fun x => c * wc.partialD J j f x) := by
+      intro j; funext x; exact (wc.partialLinear J L j).scale c f x
+    rw [← sum_const_mul.real]; apply sum_below.congr; intro i hi
+    rw [← sum_const_mul.real]; apply sum_below.congr; intro j hj
+    rw [pull j,(wc.partialLinear J L i).scale c (wc.partialD J j f)]; ring
+  intro n f z; unfold wc.laplace
+  have pull : ∀ j, wc.partialD J j (fun x => ∑ b < n, f b x) = (fun x => ∑ b < n, wc.partialD J j (f b) x) := by
+    intro j; funext x; exact (wc.partialLinear J L j).sums n f x
+  rw [sum_below.swap.real (fun b i => ∑ j < l, g i j * wc.partialD J i (wc.partialD J j (f b)) z) n l]
+  apply sum_below.congr; intro i hi
+  rw [sum_below.swap.real (fun b j => g i j * wc.partialD J i (wc.partialD J j (f b)) z) n l]
+  apply sum_below.congr; intro j hj
+  rw [pull j,(wc.partialLinear J L i).sums n (fun b => wc.partialD J j (f b)),sum_const_mul.real]
+
++ wc.laplaceEigen (J : (ℝ → ℝ) → ℝ) (L : jet.Linear J) (l : ℕ) (g : ℕ → ℕ → ℝ)
+    (u z : ℕ → ℝ) : wc.laplace J l g (wc.mode l u) z = wc.metric l g u * wc.mode l u z
+  unfold wc.laplace wc.metric
+  rw [← sum_mul_const.real]; apply sum_below.congr; intro i hi
+  rw [← sum_mul_const.real]; apply sum_below.congr; intro j hj
+  rw [wc.partialEigen J L l j hj u,(wc.partialLinear J L i).scale (u j) (wc.mode l u),wc.partialEigen J L l i hi u]; ring
+
+-- A chamber is represented by its action on the fundamental weights.
+-- Crossing wall i on the right adds the transformed negative simple
+-- root to column i. The previous chamber has a smaller index.
+-> wc.act (l : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (w : ℕ) (u : ℕ → ℝ) (j : ℕ) : ℝ :=
+  ∑ k < l, M w j k * u k
+-> wc.orbit (l : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (z : ℕ → ℝ) (w : ℕ) (u : ℕ → ℝ) : ℝ :=
+  wc.mode l (wc.act l M w u) z
+
+-> wc.chambers (l m : ℕ) (a : ℕ → ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ)
+    (sign : ℕ → ℝ) (next : ℕ → ℕ → ℕ) (via : ℕ → ℕ) : Prop :=
+  (0 < m ∧ sign 0 = 1) ∧
+  (∀ j < l, ∀ k < l, M 0 j k = (if k = j then 1 else 0)) ∧
+  (∀ w < m, 0 < w → via w < l ∧ next (via w) w < w) ∧
+  ∀ i < l, wc.inv m (next i) ∧ ∀ w < m, sign (next i w) = -sign w ∧
+    ∀ j < l, ∀ k < l, M (next i w) j k = M w j k + (if k = i then ∑ b < l, M w j b * a b i else 0)
+
++ wc.modeEq (l : ℕ) (u v z : ℕ → ℝ) (same : ∀ j < l, u j = v j) :
+    wc.mode l u z = wc.mode l v z
+  have eq : ∀ j < l, u j * z j = v j * z j := by intro j hj; rw [same j hj]
+  unfold wc.mode; rw [sum_below.congr _ _ l eq]
+
++ wc.modeMul (l : ℕ) (u v z : ℕ → ℝ) :
+    wc.mode l (fun j => u j + v j) z = wc.mode l u z * wc.mode l v z
+  have eq : ∀ j < l, (u j + v j) * z j = u j*z j + v j*z j := by intro j hj; ring
+  unfold wc.mode; rw [sum_below.congr _ _ l eq,sum_add.real,exp_add]
+
++ wc.modeUnit (l : ℕ) (z : ℕ → ℝ) : wc.mode l (fun j => 0) z = 1
+  have zero : (∑ j < l, 0*z j) = 0 := by apply sum_below.eq_zero.real; intro j hj; ring
+  unfold wc.mode; rw [zero,exp_zero]
+
++ wc.first (l m : ℕ) (a : ℕ → ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ)
+    (sign : ℕ → ℝ) (next : ℕ → ℕ → ℕ) (via : ℕ → ℕ)
+    (C : wc.chambers l m a M sign next via) (u : ℕ → ℝ) (j : ℕ) (hj : j < l) :
+    wc.act l M 0 u j = u j
+  have eq : ∀ k < l, M 0 j k * u k = u k * (if k = j then 1 else 0) := by
+    intro k hk; rw [C.2.1 j hj k hk]; ring
+  unfold wc.act; rw [sum_below.congr _ _ l eq,sum_below.single.real u l j hj]
+
++ wc.cross (l m : ℕ) (a : ℕ → ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ)
+    (sign : ℕ → ℝ) (next : ℕ → ℕ → ℕ) (via : ℕ → ℕ)
+    (C : wc.chambers l m a M sign next via) (i : ℕ) (hi : i < l) (w : ℕ) (hw : w < m)
+    (u : ℕ → ℝ) (j : ℕ) (hj : j < l) :
+    wc.act l M (next i w) u j = wc.act l M w (wc.reflect a i u) j
+  have delta : ∀ k < l, M (next i w) j k * u k =
+      M w j k * u k + (∑ b < l, M w j b * a b i) * (u k * (if k = i then 1 else 0)) := by
+    intro k hk; rw [((C.2.2.2 i hi).2 w hw).2 j hj k hk]
+    by_cases live : k = i
+    · rw [if_pos live,if_pos live]; ring
+    rw [if_neg live,if_neg live]; ring
+  have r : ∀ k < l, M w j k * wc.reflect a i u k = M w j k * u k + M w j k * a k i * u i := by
+    intro k hk; unfold wc.reflect; ring
+  unfold wc.act
+  rw [sum_below.congr _ _ l delta,sum_below.congr _ _ l r,sum_add.real,sum_add.real,sum_const_mul.real,sum_below.single.real u l i hi,sum_mul_const.real]
+
++ wc.signedAction (l m : ℕ) (a : ℕ → ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ)
+    (sign : ℕ → ℝ) (next : ℕ → ℕ → ℕ) (via : ℕ → ℕ)
+    (C : wc.chambers l m a M sign next via) (z : ℕ → ℝ) :
+    wc.Action l m a (wc.orbit l M z) sign
+  have step : ∀ i < l, ∀ w < m, ∀ u, wc.orbit l M z (next i w) u = wc.orbit l M z w (wc.reflect a i u) := by
+    intro i hi w hw u; unfold wc.orbit
+    exact wc.modeEq l _ _ z (wc.cross l m a M sign next via C i hi w hw u)
+  refine ⟨C.1,?_,?_,?_,?_⟩
+  · intro w hw u v same; unfold wc.orbit; apply wc.modeEq; intro j hj
+    unfold wc.act; apply sum_below.congr; intro k hk; rw [same k hk]
+  · intro w hw u v; unfold wc.orbit; rw [← wc.modeMul]; apply wc.modeEq; intro j hj
+    unfold wc.act; rw [← sum_add.real]; apply sum_below.congr; intro k hk; ring
+  · intro i hi; exact ⟨next i,(C.2.2.2 i hi).1,fun w hw => ⟨((C.2.2.2 i hi).2 w hw).1,step i hi w hw⟩⟩
+  intro w hw pos
+  obtain ⟨hi,lt⟩ := C.2.2.1 w hw pos
+  refine ⟨next (via w) w,lt,via w,hi,?_⟩
+  intro u; have e := step (via w) hi (next (via w) w) (by omega) u
+  rw [((C.2.2.2 (via w) hi).1 w hw).2] at e; exact e
+
+-- In Dynkin coordinates the negative simple roots are the columns
+-- of a. Their metric duals are supported on the matching coordinate.
+-> wc.simpleMetric (l : ℕ) (a g : ℕ → ℕ → ℝ) (s : ℕ → ℝ) : Prop :=
+  wc.duality l l (fun i j => a j i) g (fun i j => if j = i then -s i else 0) ∧
+    ∀ i < l, a i i = -2
+
++ wc.simpleNorm (l : ℕ) (a g : ℕ → ℕ → ℝ) (s : ℕ → ℝ) (S : wc.simpleMetric l a g s)
+    (i : ℕ) (hi : i < l) (u : ℕ → ℝ) :
+    wc.metric l g (wc.reflect a i u) = wc.metric l g u
+  have dual : wc.pair l (fun b j => if j = b then -s b else 0) i u = -s i * u i := by
+    unfold wc.pair
+    rw [← sum_below.single.real u l i hi,← sum_const_mul.real]
+    apply sum_below.congr; intro j hj
+    by_cases eq : j = i
+    · rw [if_pos eq,if_pos eq]; ring
+    rw [if_neg eq,if_neg eq]; ring
+  have norm : wc.metric l g (fun j => u i * a j i) = 2*s i*u i^2 := by
+    have r : ∀ j < l, (∑ k < l, g k j * (u i * a k i) * (u i * a j i)) =
+        (if j = i then -s i else 0) * (u i^2*a j i) := by
+      intro j hj
+      have e := S.1.2 i hi j hj
+      rw [← e,← sum_mul_const.real]; apply sum_below.congr; intro k hk; ring
+    have pick : ∀ j < l, (if j = i then -s i else 0) * (u i^2*a j i) =
+        (-s i * (u i^2*a j i)) * (if j = i then 1 else 0) := by
+      intro j hj; by_cases eq : j = i
+      · rw [if_pos eq,if_pos eq]; ring
+      rw [if_neg eq,if_neg eq]; ring
+    unfold wc.metric
+    rw [sum_below.swap.real,sum_below.congr _ _ l r,sum_below.congr _ _ l pick,sum_below.single.real (fun j => -s i * (u i^2*a j i)) l i hi,S.2 i hi]; ring
+  have e := wc.polarize l l (fun b j => a j b) g (fun b j => if j = b then -s b else 0) S.1 u (fun j => 0) i hi (2*u i)
+  have z : wc.metric l g (fun j => 0) = 0 := by
+    unfold wc.metric; apply sum_below.eq_zero.real; intro j hj; apply sum_below.eq_zero.real; intro k hk; ring
+  have shift : wc.add (wc.half (fun b j => a j b) (2*u i) i) (fun j => 0) = (fun j => u i * a j i) := by
+    funext j; unfold wc.add wc.half; ring
+  have unit : wc.add u (fun j => 0) = u := by funext j; unfold wc.add; ring
+  have ref : wc.add u (fun j => u i * a j i) = wc.reflect a i u := by funext j; unfold wc.add wc.reflect; trivial
+  unfold wc.dq at e
+  rw [dual,shift,unit,z,ref,norm] at e; linarith
+
++ wc.metricEq (l : ℕ) (g : ℕ → ℕ → ℝ) (u v : ℕ → ℝ) (eq : ∀ j < l, u j = v j) :
+    wc.metric l g u = wc.metric l g v
+  unfold wc.metric; apply sum_below.congr; intro i hi
+  apply sum_below.congr; intro j hj; rw [eq i hi,eq j hj]
+
++ wc.orbitNorm (l m : ℕ) (a g : ℕ → ℕ → ℝ) (s : ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ)
+    (sign : ℕ → ℝ) (next : ℕ → ℕ → ℕ) (via : ℕ → ℕ)
+    (C : wc.chambers l m a M sign next via) (S : wc.simpleMetric l a g s) :
+    ∀ w < m, ∀ u, wc.metric l g (wc.act l M w u) = wc.metric l g u
+  have all : ∀ n : ℕ, ∀ w < n, w < m → ∀ u, wc.metric l g (wc.act l M w u) = wc.metric l g u := by
+    intro n; induction n with w hw hm u n ih w hw hm u
+    · omega
+    by_cases id : w = 0
+    · rw [id]; exact wc.metricEq l g _ _ (wc.first l m a M sign next via C u)
+    obtain ⟨hi,lt⟩ := C.2.2.1 w hm (by omega)
+    have eq := wc.cross l m a M sign next via C (via w) hi (next (via w) w) (by omega) u
+    rw [((C.2.2.2 (via w) hi).1 w hm).2] at eq
+    rw [wc.metricEq l g _ _ eq,ih (next (via w) w) (by omega) (by omega),wc.simpleNorm l a g s S (via w) hi u]
+  intro w hw; exact all m w hw hw
+
++ wc.operator (l m : ℕ) (a g : ℕ → ℕ → ℝ) (s : ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ)
+    (sign : ℕ → ℝ) (next : ℕ → ℕ → ℕ) (via : ℕ → ℕ)
+    (C : wc.chambers l m a M sign next via) (S : wc.simpleMetric l a g s) :
+    ∃ D, wc.Linear D ∧ ∀ u, ∀ w < m, ∀ z,
+      D (fun x => wc.orbit l M x w u) z = wc.metric l g u * wc.orbit l M z w u
+  obtain ⟨J,L⟩ := jet.exists
+  refine ⟨wc.laplace J l g,wc.laplaceLinear J L l g,?_⟩
+  intro u w hw z
+  have eq := wc.laplaceEigen J L l g (wc.act l M w u) z
+  rw [wc.orbitNorm l m a g s M sign next via C S w hw u] at eq
+  exact eq

@@ -1,0 +1,245 @@
+import algebra.weyl_torus
+
+-- Multiply the positive-root factors in the group algebra. Store
+-- twice each exponent to keep half roots integral. At a given exponent
+-- each branch has one source at most. Pad the lists with zero rows so
+-- the two source maps can be certified by inverse permutations.
+-> wd.shift (l n : ℕ) (c : ℕ → ℝ) (v w : ℕ → ℕ → ℝ) (root : ℕ → ℝ)
+    (t : ℝ) (p q : ℕ → ℕ) : Prop :=
+  ∀ b < n, p b < n ∧ q b < n ∧ q (p b) = b ∧ p (q b) = b ∧
+    (c (p b) ≠ 0 → ∀ j < l, w b j = v (p b) j + t * root j)
+
+-> wd.value (l : ℕ) (v : ℕ → ℕ → ℝ) (b : ℕ) (z : ℕ → ℝ) : ℝ :=
+  wc.mode l (fun j => v b j / 2) z
+-> wd.layer (l n : ℕ) (c : ℕ → ℝ) (v : ℕ → ℕ → ℝ) (z : ℕ → ℝ) : ℝ :=
+  ∑ b < n, c b * wd.value l v b z
+
++ wd.branch (l n : ℕ) (c : ℕ → ℝ) (v w : ℕ → ℕ → ℝ) (root : ℕ → ℝ)
+    (t : ℝ) (p q : ℕ → ℕ) (ok : wd.shift l n c v w root t p q) (z : ℕ → ℝ) :
+    wd.layer l n (fun b => c (p b)) w z =
+      wd.layer l n c v z * wc.mode l (fun j => t * root j / 2) z
+  have perm := sum_below.reindex_of_inverse (fun b => c b * wd.value l v b z) p q n n sum_below.single.real sum_below.swap.real (fun b hb => (ok b hb).1) (fun b hb => (ok b hb).2.1) (fun b hb => (ok b hb).2.2.1) (fun b hb => (ok b hb).2.2.2.1)
+  unfold wd.layer
+  rw [← perm,← sum_mul_const.real]
+  apply sum_below.congr; intro b hb
+  by_cases zero : c (p b) = 0
+  · rw [zero]; ring
+  unfold wd.value
+  rw [mul_assoc.real,← wc.modeMul]
+  have eq : ∀ j < l, w b j / 2 = v (p b) j / 2 + t * root j / 2 := by
+    intro j hj; rw [(ok b hb).2.2.2.2 zero j hj]; ring
+  rw [wc.modeEq l _ _ z eq]
+
+-> wd.steps (l n r : ℕ) (root c : ℕ → ℕ → ℝ) (v : ℕ → ℕ → ℕ → ℝ)
+    (p q f g : ℕ → ℕ → ℕ) : Prop :=
+  ∀ i < r, wd.shift l n (c i) (v i) (v (i+1)) (root i) 1 (p i) (q i) ∧
+    wd.shift l n (c i) (v i) (v (i+1)) (root i) (-1) (f i) (g i) ∧
+    ∀ b < n, c (i+1) b = c i (p i b) - c i (f i b)
+
+-> wd.seed (l n : ℕ) (c : ℕ → ℝ) (v : ℕ → ℕ → ℝ) : Prop :=
+  0 < n ∧ (∀ b < n, c b = (if b = 0 then 1 else 0)) ∧ ∀ j < l, v 0 j = 0
+
++ wd.start (l n : ℕ) (c : ℕ → ℝ) (v : ℕ → ℕ → ℝ) (h : wd.seed l n c v) (z : ℕ → ℝ) :
+    wd.layer l n c v z = 1
+  have row : ∀ b < n, c b * wd.value l v b z = wd.value l v b z * (if b = 0 then 1 else 0) := by
+    intro b hb; rw [h.2.1 b hb]; ring
+  have eq : ∀ j < l, v 0 j / 2 = 0 := by intro j hj; rw [h.2.2 j hj]; ring
+  unfold wd.layer
+  rw [sum_below.congr _ _ n row,sum_below.single.real (fun b => wd.value l v b z) n 0 h.1,wd.value,wc.modeEq l _ (fun j => 0) z eq,wc.modeUnit]
+
++ wd.expand (l n : ℕ) (root c : ℕ → ℕ → ℝ) (v : ℕ → ℕ → ℕ → ℝ)
+    (p q f g : ℕ → ℕ → ℕ) (z : ℕ → ℝ) (init : wd.seed l n (c 0) (v 0)) (r : ℕ) :
+    wd.steps l n r root c v p q f g →
+    (∏ i < r, wc.mode l (fun j => 1 * root i j / 2) z - wc.mode l (fun j => (-1)*root i j / 2) z) =
+      wd.layer l n (c r) (v r) z
+  induction r with steps r ih steps
+  · rw [prod_below_zero,wd.start l n (c 0) (v 0) init]
+  rw [succ_eq_add_one.nat] at steps ⊢
+  obtain ⟨plus,minus,coeff⟩ := steps r (by omega)
+  have diff : wd.layer l n (c (r+1)) (v (r+1)) z =
+      wd.layer l n (fun b => c r (p r b)) (v (r+1)) z - wd.layer l n (fun b => c r (f r b)) (v (r+1)) z := by
+    unfold wd.layer; rw [← sum_sub.real]; apply sum_below.congr; intro b hb; rw [coeff b hb]; ring
+  rw [prod_below_succ,ih (by intro i hi; exact steps i (by omega)),diff]
+  rw [wd.branch l n (c r) (v r) (v (r+1)) (root r) 1 (p r) (q r) plus z,wd.branch l n (c r) (v r) (v (r+1)) (root r) (-1) (f r) (g r) minus z]; ring
+
+-- The surviving signed exponents must be precisely the Weyl translates
+-- of rho, with no residual terms beyond the last chamber.
+-> wd.endpoints (l m n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (sign c : ℕ → ℝ) (v : ℕ → ℕ → ℝ) : Prop :=
+  m ≤ n ∧ (∀ w < m, c w = sign w ∧ ∀ j < l, v w j = 2 * wc.act l M w (fun k => 1) j) ∧
+    ∀ w < n, m ≤ w → c w = 0
+
++ wd.finish (l m n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (sign c : ℕ → ℝ) (v : ℕ → ℕ → ℝ)
+    (ok : wd.endpoints l m n M sign c v) (z : ℕ → ℝ) :
+    wd.layer l n c v z = wc.wall m (wc.orbit l M) sign z
+  have size : m+(n-m) = n := by have le := ok.1; omega
+  have rem : (∑ b < n-m, c (m+b)*wd.value l v (m+b) z) = 0 := by
+    apply sum_below.eq_zero.real; intro b hb
+    rw [ok.2.2 (m+b) (by omega) (by omega)]; ring
+  unfold wd.layer wc.wall wc.alt
+  rw [← size,sum_below.split.real,rem,add_zero.real]
+  apply sum_below.congr; intro w hw
+  have row : ∀ j < l, v w j / 2 = wc.act l M w (fun k => 1) j := by
+    intro j hj; rw [(ok.2.1 w hw).2 j hj]; ring
+  unfold wd.value wc.orbit
+  rw [(ok.2.1 w hw).1,wc.modeEq l _ (wc.act l M w (fun k => 1)) z row]
+
++ wd.denominator (l m n r : ℕ) (a root : ℕ → ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ)
+    (sign : ℕ → ℝ) (next : ℕ → ℕ → ℕ) (via : ℕ → ℕ)
+    (c : ℕ → ℕ → ℝ) (v : ℕ → ℕ → ℕ → ℝ) (p q f g : ℕ → ℕ → ℕ)
+    (C : wc.chambers l m a M sign next via) (init : wd.seed l n (c 0) (v 0))
+    (steps : wd.steps l n r root c v p q f g) (last : wd.endpoints l m n M sign (c r) (v r)) :
+    wc.prod r (wc.factorX (wc.orbit l M) root 1) (wc.factorX (wc.orbit l M) root (-1)) =
+      wc.wall m (wc.orbit l M) sign
+  have factor : ∀ t, wc.factorX (wc.orbit l M) root t = (fun i z => wc.mode l (fun j => t * root i j / 2) z) := by
+    intro t; funext i; funext z; unfold wc.factorX wc.orbit
+    apply wc.modeEq; intro j hj
+    rw [wc.first l m a M sign next via C _ j hj,wc.half]
+  funext z
+  rw [factor 1,factor (-1),wc.prod,wd.expand l n root c v p q f g z init r steps]
+  exact wd.finish l m n M sign (c r) (v r) last z
+
++ wd.origin (l m : ℕ) (a : ℕ → ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ)
+    (sign : ℕ → ℝ) (next : ℕ → ℕ → ℕ) (via : ℕ → ℕ)
+    (C : wc.chambers l m a M sign next via) (u z : ℕ → ℝ) :
+    wc.orbit l M z 0 u = wc.mode l u z
+  unfold wc.orbit; exact wc.modeEq l _ u z (wc.first l m a M sign next via C u)
+
+-- The torus, Weyl action and linear operator are now constructed.
+-- The character depends only on the finite weight inventory.
++ wd.character (l m d r : ℕ) (a v root g h : ℕ → ℕ → ℝ) (s : ℕ → ℝ)
+    (M : ℕ → ℕ → ℕ → ℝ) (sign : ℕ → ℝ) (next : ℕ → ℕ → ℕ) (via : ℕ → ℕ)
+    (p : ℕ → ℕ → ℕ) (T : ℕ → ℕ → ℕ → ℝ)
+    (C : wc.chambers l m a M sign next via) (S : wc.simpleMetric l a g s)
+    (ok : wc.duality l r root g h)
+    (den : wc.prod r (wc.factorX (wc.orbit l M) root 1) (wc.factorX (wc.orbit l M) root (-1)) = wc.wall m (wc.orbit l M) sign)
+    (P : wc.stable l d a v p) (R : wc.TraceData l r d v root (wc.metric l g) (wc.pair l h) T) (z : ℕ → ℝ) :
+    wc.wall m (wc.orbit l M) sign z * (∑ b < d, wc.mode l (v b) z) =
+      wc.alt m (wc.orbit l M z) sign (wc.shift (v 0))
+  obtain ⟨D,L,ev⟩ := wc.operator l m a g s M sign next via C S
+  have unit : ∀ y, wc.orbit l M y 0 (fun j => 0) = 1 := by
+    intro y; rw [wd.origin l m a M sign next via C,wc.modeUnit]
+  have rows : ∀ b < d, wc.orbit l M z 0 (v b) = wc.mode l (v b) z := by
+    intro b hb; exact wd.origin l m a M sign next via C (v b) z
+  rw [← sum_below.congr _ _ d rows,wc.wall]
+  exact wc.productFormula l m d r a v root g h (wc.orbit l M) sign D p T (wc.signedAction l m a M sign next via C) L ok unit ev den P R z
+
+-- The quotient formula is safe precisely off the root hyperplanes.
+-> wd.regular (l r : ℕ) (root : ℕ → ℕ → ℝ) (z : ℕ → ℝ) : Prop :=
+  ∀ i < r, (∑ j < l, root i j * z j) ≠ 0
+
++ wd.factorZero (l m : ℕ) (a root : ℕ → ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ)
+    (sign : ℕ → ℝ) (next : ℕ → ℕ → ℕ) (via : ℕ → ℕ) (C : wc.chambers l m a M sign next via)
+    (z : ℕ → ℝ) (i : ℕ) :
+    wc.factorX (wc.orbit l M) root 1 i z - wc.factorX (wc.orbit l M) root (-1) i z = 0 ↔
+      (∑ j < l, root i j * z j) = 0
+  have eq : ∀ t : ℝ, wc.factorX (wc.orbit l M) root t i z =
+      exp ((t/2)*(∑ j < l, root i j*z j)) := by
+    intro t; rw [wc.factorX,wd.origin l m a M sign next via C,wc.mode]
+    have row : ∀ j < l, wc.half root t i j * z j = (t/2)*(root i j*z j) := by
+      intro j hj; unfold wc.half; ring
+    rw [sum_below.congr _ _ l row,sum_const_mul.real]
+  rw [eq 1,eq (-1)]
+  constructor
+  · intro h
+    have same : exp ((1/2)*(∑ j < l, root i j*z j)) = exp (((-1)/2)*(∑ j < l, root i j*z j)) := by linarith
+    have e := congrArg log same
+    rw [log_exp,log_exp] at e; linarith
+  intro h; rw [h,mul_zero.real,mul_zero.real]; ring
+
++ wd.regularity (l m r : ℕ) (a root : ℕ → ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ)
+    (sign : ℕ → ℝ) (next : ℕ → ℕ → ℕ) (via : ℕ → ℕ) (C : wc.chambers l m a M sign next via)
+    (den : wc.prod r (wc.factorX (wc.orbit l M) root 1) (wc.factorX (wc.orbit l M) root (-1)) = wc.wall m (wc.orbit l M) sign)
+    (z : ℕ → ℝ) : wc.wall m (wc.orbit l M) sign z ≠ 0 ↔ wd.regular l r root z
+  rw [← den,wc.prod]
+  constructor
+  · intro h i hi bad; apply h
+    apply prod_eq_zero.real _ r i hi
+    exact (wd.factorZero l m a root M sign next via C z i).mpr bad
+  intro reg vanish
+  obtain ⟨i,hi,bad⟩ := (prod_eq_zero_iff.real _ r).mp vanish
+  exact reg i hi ((wd.factorZero l m a root M sign next via C z i).mp bad)
+
+-- The signed words form the smallest family containing the identity
+-- and closed under composition on the right by simple reflections.
+-- Truncate outside the rank so equality of transformations is literal.
+-> wd.map (l : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (w : ℕ) (u : ℕ → ℝ) (j : ℕ) : ℝ :=
+  if j < l then wc.act l M w u j else 0
+-> wd.word (l : ℕ) (a : ℕ → ℕ → ℝ) (F : (ℕ → ℝ) → ℕ → ℝ) (s : ℝ) : Prop :=
+  ∀ P : ((ℕ → ℝ) → ℕ → ℝ) → ℝ → Prop,
+    P (fun u j => if j < l then u j else 0) 1 →
+    (∀ G t i, P G t → i < l → P (fun u => G (wc.reflect a i u)) (-t)) → P F s
+
+-> wd.unique (l m : ℕ) (v : ℕ → ℕ → ℝ) : Prop :=
+  ∀ b < m, ∀ w < b, ∃ j < l, v w j ≠ v b j
+
++ wd.injective (l m n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (sign c : ℕ → ℝ) (v : ℕ → ℕ → ℝ)
+    (ok : wd.endpoints l m n M sign c v) (sep : wd.unique l m v) :
+    ∀ b < m, ∀ w < m, wd.map l M b = wd.map l M w → b = w
+  have diff : ∀ b < m, ∀ w < b, wd.map l M w ≠ wd.map l M b := by
+    intro b hb w hw eq
+    obtain ⟨j,hj,ne⟩ := sep b hb w hw
+    have col := congrArg (fun F => F (fun k => 1) j) eq
+    unfold wd.map at col
+    rw [if_pos hj,if_pos hj] at col
+    apply ne; rw [(ok.2.1 b hb).2 j hj,(ok.2.1 w (by omega)).2 j hj,col]
+  intro b hb w hw eq
+  by_cases lt : w < b
+  · exact False.elim (diff b hb w lt eq.symm)
+  by_cases gt : b < w
+  · exact False.elim (diff w hw b gt eq)
+  omega
+
++ wd.words (l m : ℕ) (a : ℕ → ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ)
+    (sign : ℕ → ℝ) (next : ℕ → ℕ → ℕ) (via : ℕ → ℕ)
+    (C : wc.chambers l m a M sign next via) (F : (ℕ → ℝ) → ℕ → ℝ) (s : ℝ) :
+    wd.word l a F s ↔ ∃ w < m, F = wd.map l M w ∧ s = sign w
+  have base : wd.map l M 0 = (fun u j => if j < l then u j else 0) := by
+    funext u; funext j; unfold wd.map
+    by_cases live : j < l
+    · rw [if_pos live,if_pos live,wc.first l m a M sign next via C u j live]
+    rw [if_neg live,if_neg live]
+  have step : ∀ w < m, ∀ i < l, wd.map l M (next i w) = (fun u => wd.map l M w (wc.reflect a i u)) := by
+    intro w hw i hi; funext u; funext j; unfold wd.map
+    by_cases live : j < l
+    · rw [if_pos live,if_pos live,wc.cross l m a M sign next via C i hi w hw u j live]
+    rw [if_neg live,if_neg live]
+  constructor
+  · intro h
+    apply h (fun G t => ∃ w < m, G = wd.map l M w ∧ t = sign w)
+    · exact ⟨0,C.1.1,base.symm,C.1.2.symm⟩
+    intro G t i mem hi; obtain ⟨w,hw,eq,val⟩ := mem
+    refine ⟨next i w,((C.2.2.2 i hi).1 w hw).1,?_,?_⟩
+    · rw [eq,step w hw i hi]
+    rw [val,((C.2.2.2 i hi).2 w hw).1]
+  intro h P id right
+  have all : ∀ k : ℕ, ∀ w < k, w < m → P (wd.map l M w) (sign w) := by
+    intro k; induction k with w hw hm k ih w hw hm
+    · omega
+    by_cases zero : w = 0
+    · rw [zero,base,C.1.2]; exact id
+    obtain ⟨hi,lt⟩ := C.2.2.1 w hm (by omega)
+    have hb : next (via w) w < m := by omega
+    have val := right _ _ (via w) (ih (next (via w) w) (by omega) hb) hi
+    rw [← step _ hb _ hi,← ((C.2.2.2 (via w) hi).2 _ hb).1,((C.2.2.2 (via w) hi).1 w hm).2] at val
+    exact val
+  obtain ⟨w,hw,eq,val⟩ := h; rw [eq,val]; exact all m w hw hw
+
+-- This certifies one row per transformation and a sign independent
+-- of which reduced or non-reduced expression produced the row.
+prop_structure wd.Weyl (l m : ℕ) (a : ℕ → ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ) (sign : ℕ → ℝ) :=
+  complete : ∀ F s, wd.word l a F s ↔ ∃ w < m, F = wd.map l M w ∧ s = sign w
+  faithful : ∀ b < m, ∀ w < m, wd.map l M b = wd.map l M w → b = w
+  parity : ∀ F s t, wd.word l a F s → wd.word l a F t → s = t
+
++ wd.weyl (l m n : ℕ) (a : ℕ → ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ)
+    (sign : ℕ → ℝ) (next : ℕ → ℕ → ℕ) (via : ℕ → ℕ) (c : ℕ → ℝ) (v : ℕ → ℕ → ℝ)
+    (C : wc.chambers l m a M sign next via) (ok : wd.endpoints l m n M sign c v)
+    (sep : wd.unique l m v) : wd.Weyl l m a M sign
+  have full := wd.words l m a M sign next via C
+  have inj := wd.injective l m n M sign c v ok sep
+  refine ⟨full,inj,?_⟩
+  intro F s t h k
+  obtain ⟨b,hb,B,u⟩ := (full F s).mp h
+  obtain ⟨w,hw,W,y⟩ := (full F t).mp k
+  have eq : wd.map l M b = wd.map l M w := by rw [← B,← W]
+  rw [u,y,inj b hb w hw eq]

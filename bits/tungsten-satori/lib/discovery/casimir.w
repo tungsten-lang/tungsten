@@ -2,12 +2,12 @@
 # rather than coroots, index the strings. Normalize the first root
 # to squared length two and propagate the ratios across bonds.
 + CasimirTrace < HighestNotation
-  ro :roots, :flows, :metric, :dual
+  ro :roots, :flows, :metric, :dual, :scale, :search
 
   -> new(@a,@weights)
     @rank = @a.size
     @size = @weights.size
-    scale = [Q_ONE]
+    @scale = [Q_ONE]
     i = 1
     while i < @rank
       j = 0
@@ -15,7 +15,7 @@
         j += 1
       if j == i
         raise "roots: disconnected Cartan prefix"
-      scale.push(q_mul(scale[j],q_make(@a[j][i],@a[i][j])))
+      @scale.push(q_mul(@scale[j],q_make(@a[j][i],@a[i][j])))
       i += 1
     transpose = []
     cols = []
@@ -32,7 +32,7 @@
     # If v = A x in Dynkin labels, ||v||² = sum_i x_i d_i v_i.
     inverse = RationalBasis.new(cols).solve()
     @metric = []
-    @rank.times -> (b) @metric.push(poly_scale(inverse.inverse[b],scale[b]))
+    @rank.times -> (b) @metric.push(poly_scale(inverse.inverse[b],@scale[b]))
     @roots = []
     @dual = []
     @flows = []
@@ -42,7 +42,8 @@
       if @copies[key] == nil
         @copies[key] = []
       @copies[key].push(b)
-    HighestSearch.new(transpose).positive.each -> (pair)
+    @search = HighestSearch.new(transpose)
+    @search.positive.each -> (pair)
       coord = pair[0]
       root = []
       h = {}
@@ -51,7 +52,7 @@
         @rank.times -> (j) x += @a[b][j]*coord[j]
         root.push(x)
         if coord[b] != 0
-          h[b] = q_mul([coord[b],1],scale[b])
+          h[b] = q_mul([coord[b],1],@scale[b])
       @roots.push(root)
       @dual.push(h)
       @flows.push(string_trace(root,h))
@@ -80,7 +81,7 @@
       rows.push(row)
     rows
 
-  -> emit(lines)
+  -> emit(lines,realize = false)
     r = @roots.size
     lines.push("-- Casimir positive roots [r], spectrum size [@size]")
     labels(lines,"cas.root",@roots)
@@ -98,6 +99,9 @@
     lines.push("+ cas.data : wc.TraceData [@rank] [r] [@size] highest.v cas.root (wc.metric [@rank] cas.metric) (wc.pair [@rank] cas.dual) cas.flow")
     lines.push("  unfold wc.TraceData")
     lines.push("  decide")
+    if realize
+      WeylRealization.new(@a,self).emit(lines,@size)
+      return
     ["formula","quotient"].each -> (claim)
       lines.push("+ cas.[claim] (m : ℕ) (X : β → ℕ → (ℕ → ℝ) → ℝ) (sign : ℕ → ℝ) (D : (β → ℝ) → β → ℝ)")
       lines.push("    (G : ∀ z, wc.Action [@rank] m highest.a (X z) sign) (L : wc.Linear D)")

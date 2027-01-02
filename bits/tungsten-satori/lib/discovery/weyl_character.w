@@ -84,10 +84,6 @@
         word.push(0)
     true
 
-  -> naturals(lines,h,table)
-    entries = table.map(-> (row) select("k",row.map(-> (j) j.to_s)))
-    lines.push("-> [h] (b k : ℕ) : ℕ := "+select("b",entries))
-
   # In a minuscule orbit the shifted non-leading rows already lie
   # on walls. For the tensor square keep exactly the dominant sums.
   -> pieri(lines,h)

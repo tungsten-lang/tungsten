@@ -33,7 +33,11 @@
     entries = table.map(-> (row) select("k",row.map(-> (v) v.to_s)))
     lines.push("-> "+name+" (b k : ℕ) : ℝ := "+select("b",entries))
 
-  -> inventory(lines,search,key)
+  -> naturals(lines,h,table)
+    entries = table.map(-> (row) select("k",row.map(-> (j) j.to_s)))
+    lines.push("-> [h] (b k : ℕ) : ℕ := "+select("b",entries))
+
+  -> root_table(search)
     pos = search.positive.map(-> (p) p[0])
     all = pos + pos.map(-> (v) v.map(-> (a) -a))
     ids = {}
@@ -45,6 +49,10 @@
         w[i] -= search.pairing(v,i)
         row.push(ids[w.join(",")])
       row
+    [pos,all,transitions]
+
+  -> inventory(lines,search,key)
+    pos,_,transitions = root_table(search)
     lines.push("-> [key] (b k : ℕ) : ℕ := "+select("b",pos.map(-> (v) select("k",v.map(-> (a) a.to_s)))))
     lines.push("-> highest.next (b k : ℕ) : ℕ := "+select("b",transitions.map(-> (v) select("k",v.map(-> (a) a.to_s)))))
     lines.push("+ highest.inventory : weyl.inventory "+@rank.to_s+" "+pos.size.to_s+" highest.a [key] highest.next")
@@ -396,16 +404,17 @@
   v
 
 -> satori_discover_highest(args)
-  usage = "usage: satori discover-highest --tensor \[--max-dimension N] TYPE LEFT RIGHT or satori discover-highest \[--prove-impossible|--weyl|--casimir] \[--max-dimension N] \[--dimension N] \[--form symmetric|alternating|none] TYPE \[LABELS]"
+  usage = "usage: satori discover-highest --tensor \[--max-dimension N] TYPE LEFT RIGHT or satori discover-highest \[--prove-impossible|--weyl|--casimir|--realize] \[--max-dimension N] \[--dimension N] \[--form symmetric|alternating|none] TYPE \[LABELS]"
   begin
     options = {}
+    modes = ["--prove-impossible","--weyl","--tensor","--casimir","--realize"]
     i = 1
     while i+1 < args.size && args[i].starts_with?("--")
       key = args[i]
       value = args[i+1]
       if options[key] != nil
         raise usage
-      if ["--prove-impossible","--weyl","--tensor","--casimir"].include?(key)
+      if modes.include?(key)
         options[key] = true
         i += 1
         next
@@ -422,10 +431,10 @@
       options[key] = value
       i += 2
     limit = options["--max-dimension"] || 64
-    if options["--casimir"] && (options["--tensor"] || options["--prove-impossible"] || options["--weyl"])
+    if modes.count(-> (mode) options[mode]) > 1
       raise usage
     if options["--tensor"]
-      if args.size != i+3 || options["--weyl"] || options["--prove-impossible"] || options["--dimension"] != nil || options["--form"] != nil
+      if args.size != i+3 || options["--dimension"] != nil || options["--form"] != nil
         raise usage
       left = highest_labels(args[i+1],limit)
       right = highest_labels(args[i+2],limit)
@@ -434,7 +443,7 @@
       return 0
     if options["--prove-impossible"]
       target = options["--dimension"]
-      if options["--weyl"] || args.size != i+1 || options["--form"] != nil || limit < 2 || (target != nil && (target < 2 || target > limit))
+      if args.size != i+1 || options["--form"] != nil || limit < 2 || (target != nil && (target < 2 || target > limit))
         raise usage
       kind = args[i]
       rank = kind.slice(1,kind.size-1).to_i
@@ -463,14 +472,16 @@
     if options["--weyl"]
       lines.push("import algebra.weyl_dimension")
       lines.push("import algebra.weyl_pieri")
-    if options["--casimir"]
+    if options["--realize"]
+      lines.push("import algebra.weyl_quotient")
+    elsif options["--casimir"]
       lines.push("import algebra.weyl_casimir")
     cert.emit(lines,"highest",cert.model.lowest(cert.model) != nil)
     cert.spectrum(lines,"highest")
     if options["--weyl"]
       cert.weyl(lines)
-    if options["--casimir"]
-      CasimirTrace.new(matrix,cert.model.weights).emit(lines)
+    if options["--casimir"] || options["--realize"]
+      CasimirTrace.new(matrix,cert.model.weights).emit(lines,options["--realize"])
     << lines.join("\n")
     return 0
   rescue e

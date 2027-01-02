@@ -778,7 +778,25 @@ hypothesis. It assumes a signed Weyl action with unit, a linear operator
 with the specified monomial eigenvalues and the Weyl denominator product.
 It derives the product differentiation identities. The cleared equality
 works on the walls too. Only the quotient needs a nonzero denominator.
-Deriving all these data from an abstract irreducible module remains open.
+
+`discover-highest --realize G2 0,1` constructs those three ingredients
+on the real Cartan torus. It takes a Dynkin type and a highest weight or
+the usual dimension and form constraints. The [generator](lib/discovery/weyl_realization.w)
+enumerates the chamber matrices and multiplies the positive-root factors
+using exact integer exponents scaled by two. The checker proves that the
+sign is independent of the reflection word, constructs a metric
+Laplacian and verifies every cancellation in the denominator.
+The resulting `ch.character` holds at every torus point. The checker
+also proves that the quotient is defined precisely off the root
+hyperplanes.
+
+The [quotient theorem](prelude/algebra/weyl_quotient.sat) reads the
+weights from the coroot operators of a faithful irreducible representation
+on every matching numbered quotient. It requires the existing
+`diagram.Nodes` structure and matching Cartan entries. The generator
+limits enumeration to 256 chambers. Larger groups can still use
+`--casimir` with explicit hypotheses. See the
+[realization benchmark](benchmarks/discovery/README.md#realizing-the-weyl-character).
 
 `discover-highest --tensor A2 1,1 1,1` constructs rational maps for
 the adjoint square, including both copies of the adjoint. The

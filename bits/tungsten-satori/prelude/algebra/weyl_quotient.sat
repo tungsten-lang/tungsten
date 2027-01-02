@@ -1,0 +1,121 @@
+import algebra.highest_simple
+import algebra.weyl_denominator
+
+-- Read each weight from the actual coroot operators on the quotient.
+-- The character is computed in their simultaneous eigenbasis.
+-> wd.label (x : ℕ → ℕ → ℂ) (U : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (b i : ℕ) : ℝ :=
+  complex.re (U (x i) (cs.unit b) b)
+
+-> wd.OnQuotients (l m d : ℕ) (a : ℕ → ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ) (sign : ℕ → ℝ) : Prop :=
+  ∀ n B P K T r k e x y, diagram.Nodes n B P K T r l k e x y →
+    (∀ i < l, ∀ j < l, a i j = 0-complex.re (e j (x i))) →
+    ∃ U, lift.Representation n B P U ∧ cs.Faithful n P U ∧ (∀ b, hw.matrix d (U b)) ∧ hw.Irreducible n d U ∧
+      (∀ b < d, hw.Eigenspace l d x U (wd.label x U b) (cs.unit b)) ∧
+      ∀ z, wc.Action l m (fun i j => 0-complex.re (e j (x i))) (wc.orbit l M z) sign ∧
+        wc.wall m (wc.orbit l M) sign z * (∑ b < d, wc.mode l (wd.label x U b) z) =
+          wc.alt m (wc.orbit l M z) sign (wc.shift (wd.label x U 0))
+
++ wd.changeCartan (l m : ℕ) (a A : ℕ → ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ)
+    (sign : ℕ → ℝ) (next : ℕ → ℕ → ℕ) (via : ℕ → ℕ) (C : wc.chambers l m a M sign next via)
+    (rows : ∀ i < l, ∀ j < l, a i j = A i j) : wc.chambers l m A M sign next via
+  refine ⟨C.1,C.2.1,C.2.2.1,?_⟩
+  intro i hi; refine ⟨(C.2.2.2 i hi).1,?_⟩
+  intro w hw; obtain ⟨neg,step⟩ := (C.2.2.2 i hi).2 w hw
+  refine ⟨neg,?_⟩; intro j hj k hk
+  have eq : ∀ b < l, M w j b * a b i = M w j b * A b i := by intro b hb; rw [rows b hb i hi]
+  rw [step j hj k hk,sum_below.congr _ _ l eq]
+
++ wd.abstractCharacter (l m d : ℕ) (a v : ℕ → ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ)
+    (sign : ℕ → ℝ) (next : ℕ → ℕ → ℕ) (via : ℕ → ℕ)
+    (C : wc.chambers l m a M sign next via) (pos : 0 < d) (S : hw.Spectrum l d a v)
+    (formula : ∀ z, wc.wall m (wc.orbit l M) sign z * (∑ b < d, wc.mode l (v b) z) =
+      wc.alt m (wc.orbit l M z) sign (wc.shift (v 0))) :
+    wd.OnQuotients l m d a M sign
+  intro n B P K T r k e x y nodes rows
+  obtain ⟨U,rep,faithful,mat,simple,space⟩ := S n B P K T r k e x y nodes rows
+  have axis : ∀ b < d, hw.Eigenspace l d x U (v b) (cs.unit b) := by
+    intro b hb; apply ((space (v b)).1 (cs.unit b)).mpr
+    refine ⟨by intro j hj; rw [cs.unit,if_neg (by omega)],?_⟩
+    intro j hj live i hi
+    by_cases eq : j = b
+    · rw [eq]
+    exact False.elim (live (by rw [cs.unit,if_neg eq]))
+  have read : ∀ b < d, ∀ i < l, wd.label x U b i = v b i := by
+    intro b hb i hi
+    rw [wd.label,(axis b hb).2 i hi,cx.mul,cs.unit,if_pos (by rfl),complex.mul_one,complex.of_real_re]
+  refine ⟨U,rep,faithful,mat,simple,?_,?_⟩
+  · intro b hb; refine ⟨(axis b hb).1,?_⟩
+    intro i hi; rw [read b hb i hi]; exact (axis b hb).2 i hi
+  intro z
+  have chambers := wd.changeCartan l m a (fun i j => 0-complex.re (e j (x i))) M sign next via C rows
+  have G := wc.signedAction l m a M sign next via C z
+  refine ⟨wc.signedAction l m _ M sign next via chambers z,?_⟩
+  have same : ∀ b < d, wc.mode l (wd.label x U b) z = wc.mode l (v b) z := by
+    intro b hb; exact wc.modeEq l _ _ z (read b hb)
+  rw [sum_below.congr _ _ d same,formula z]
+  apply wc.equal l m a _ sign G
+  intro j hj; unfold wc.shift; rw [read 0 pos j hj]
+
+-- Simple-root coefficients and Dynkin labels have different meanings
+-- on a multiple bond. Verify their change of coordinates against the
+-- same Cartan matrix used by the representation.
+-> wd.roots (l r : ℕ) (a root v : ℕ → ℕ → ℝ) (next : ℕ → ℕ → ℕ) : Prop :=
+  stock.check l a (r+r) v next ∧
+  (∀ b < r, (∃ j < l, 0 < v b j) ∧ ∀ j < l, 0 ≤ v b j ∧ v (r+b) j = -v b j ∧
+    root b j = 0 - (∑ i < l, a j i * v b i)) ∧
+  ∀ j < l, (∑ b < r, root b j) = 2
+
++ wd.readRoot (l : ℕ) (a v : ℕ → ℝ) (e : ℕ → (ℕ → ℂ) → ℂ) (x : ℕ → ℂ) :
+    (∀ i < l, a i = 0-complex.re (e i x)) →
+    complex.re (stock.form l e v x) = 0 - (∑ i < l, a i * v i)
+  unfold stock.form
+  induction l with lab l ih lab
+  · rw [csum.zero,sum_below_zero]; simp
+  rw [succ_eq_add_one.nat] at lab ⊢
+  rw [csum.succ,sum_below_succ,complex.add_re,ih (by intro i hi; exact lab i (by omega)),lab l (by omega)]
+  simp; ring
+
+-> wd.coordinates (l : ℕ) (e : ℕ → (ℕ → ℂ) → ℂ) (x : ℕ → ℕ → ℂ)
+    (v : ℕ → ℕ → ℝ) (b j : ℕ) : ℝ := complex.re (stock.form l e (v b) (x j))
+
+-- Re-express the denominator using only the actual roots on the
+-- named quotient and the signed chamber matrices.
+-> wd.RootProduct (l m r : ℕ) (a v : ℕ → ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ) (sign : ℕ → ℝ) : Prop :=
+  ∀ n B P K T u k e x y, diagram.Nodes n B P K T u l k e x y →
+    (∀ i < l, ∀ j < l, a i j = 0-complex.re (e j (x i))) →
+    k = r+r ∧ size.List T (rs.root n B P T) k (fun b => stock.form l e (v b)) ∧
+    (∀ j < l, (∑ b < r, wd.coordinates l e x v b j) = 2) ∧
+    ∀ z, (∏ b < r, wc.mode l (fun j => wd.coordinates l e x v b j / 2) z -
+      wc.mode l (fun j => -wd.coordinates l e x v b j / 2) z) = wc.wall m (wc.orbit l M) sign z
+
++ wd.rootProduct (l m r : ℕ) (a root v : ℕ → ℕ → ℝ) (moves : ℕ → ℕ → ℕ)
+    (M : ℕ → ℕ → ℕ → ℝ) (sign : ℕ → ℝ) (next : ℕ → ℕ → ℕ) (via : ℕ → ℕ)
+    (C : wc.chambers l m a M sign next via) (rows : wd.roots l r a root v moves)
+    (den : wc.prod r (wc.factorX (wc.orbit l M) root 1) (wc.factorX (wc.orbit l M) root (-1)) = wc.wall m (wc.orbit l M) sign) :
+    wd.RootProduct l m r a v M sign
+  intro N B P K T u k e x y nodes labels
+  have list := nodes.inventory a labels (r+r) v moves rows.1
+  have eq : ∀ b < r, ∀ j < l, wd.coordinates l e x v b j = root b j := by
+    intro b hb j hj
+    rw [wd.coordinates,wd.readRoot l (a j) (v b) e (x j) (labels j hj),((rows.2.1 b hb).2 j hj).2.2]
+  refine ⟨list.1,?_,?_,?_⟩
+  · rw [list.1]; exact list.2.1
+  · intro j hj
+    have vals : ∀ b < r, wd.coordinates l e x v b j = root b j := by intro b hb; exact eq b hb j hj
+    rw [sum_below.congr _ _ r vals]; exact rows.2.2 j hj
+  intro z
+  have factors : ∀ t ≤ r, (∏ b < t, wc.mode l (fun j => wd.coordinates l e x v b j / 2) z -
+      wc.mode l (fun j => -wd.coordinates l e x v b j / 2) z) =
+      (∏ b < t, wc.mode l (fun j => 1 * root b j / 2) z - wc.mode l (fun j => (-1)*root b j / 2) z) := by
+    intro t; induction t with ht t ih ht
+    · rfl
+    have plus : wc.mode l (fun j => wd.coordinates l e x v t j / 2) z = wc.mode l (fun j => 1 * root t j / 2) z := by
+      apply wc.modeEq; intro j hj; rw [eq t (by omega) j hj]; ring
+    have minus : wc.mode l (fun j => -wd.coordinates l e x v t j / 2) z = wc.mode l (fun j => (-1)*root t j / 2) z := by
+      apply wc.modeEq; intro j hj; rw [eq t (by omega) j hj]; ring
+    rw [succ_eq_add_one.nat,prod_below_succ,prod_below_succ,ih (by omega),plus,minus]
+  have factor : ∀ t, wc.factorX (wc.orbit l M) root t = (fun i z => wc.mode l (fun j => t * root i j / 2) z) := by
+    intro t; funext i; funext w; unfold wc.factorX
+    rw [wd.origin l m a M sign next via C]
+    apply wc.modeEq; intro j hj; rw [wc.half]
+  rw [factors r (by omega),← den,factor 1,factor (-1),wc.prod]

@@ -42,6 +42,7 @@ use discovery/highest_certificate
 use discovery/weyl_character
 use discovery/highest_tensor
 use discovery/casimir
+use discovery/weyl_realization
 use discovery/decomposition_certificate
 use discovery/exceptional_discovery
 use discovery/split_obstruction

@@ -91,7 +91,7 @@ SATORI_DISCOVER_COMMANDS = [
   << "    satori prove FILE.sat         find and print checked proofs for bare statements"
   << "    satori discover-highest --tensor \[--max-dimension N] TYPE LEFT RIGHT    construct embeddings and projections for two label vectors"
   << "    satori discover-highest --prove-impossible \[--max-dimension N] \[--dimension N] TYPE    exclude dimensions by the Weyl formula"
-  << "    satori discover-highest \[--weyl|--casimir] \[--max-dimension N] \[--dimension N] \[--form symmetric|alternating|none] TYPE \[LABELS]    synthesize or check highest weights"
+  << "    satori discover-highest \[--weyl|--casimir|--realize] \[--max-dimension N] \[--dimension N] \[--form symmetric|alternating|none] TYPE \[LABELS]    synthesize or check highest weights"
   << "    satori discover-exchange FILE.sat  infer bracket laws from scalar polynomials"
   << "    satori discover-structure FILE.sat  learn composition laws from polynomial updates"
   << "    satori discover-invariant FILE.sat  construct norm representations from scalar invariants"

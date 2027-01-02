@@ -40,6 +40,7 @@ ruby "$D/run.rb" --pivots /tmp/satori
 ruby "$D/run.rb" --statements /tmp/satori
 ruby "$D/run.rb" --inference /tmp/satori
 ruby "$D/run.rb" --characters /tmp/satori
+ruby "$D/run.rb" --realize /tmp/satori
 ruby "$D/run.rb" --complements /tmp/satori
 ruby "$D/run.rb" --simple /tmp/satori
 ruby "$D/run.rb" --tensor /tmp/satori
@@ -723,6 +724,57 @@ for table in highest_e7 highest_middle; do
     cmp "/tmp/$table.sat" "$D/../../prelude/algebra/$table.sat" || exit 1
 done
 ```
+
+### Realizing the Weyl character
+
+Run the [realization checks](realization_checks.rb) or generate and audit
+a single proof from the Tungsten root.
+
+```sh
+ruby "$D/run.rb" --realize /tmp/satori
+/tmp/satori discover-highest --realize G2 0,1 > /tmp/g2-real.sat &&
+  /tmp/satori --audit --no-cache /tmp/g2-real.sat
+```
+
+The inputs are the Dynkin type and highest weight. The nine cases cover
+A₁ through A₄, B₂, B₃, C₃, D₄ and G₂. Each generates a theorem
+`ch.character` whose sole parameter is the real torus point. The
+[search](../../lib/discovery/weyl_realization.w) supplies finite
+witnesses for the following proofs.
+
+* **Signed action.** Right multiplication by a simple reflection changes
+  one matrix column. The checker verifies the starting matrix, all
+  transitions, involutions, predecessor indices and sign changes.
+  `wd.Weyl` proves that all reflection words occur and their signs are
+  well-defined. Distinct images of ρ separate the transformations.
+* **Linear operator.** [The torus proof](../../prelude/algebra/weyl_torus.sat)
+  uses Zorn’s lemma to extend differentiation at zero to a linear
+  functional on all real functions of one variable. It differentiates
+  along Cartan coordinates twice and contracts with the weight metric.
+  Although the extension uses choice, its action on each exponential
+  monomial is fixed. Simple-root duality implies that the squared-norm
+  eigenvalue is invariant under every chamber transition.
+* **Denominator.** [The product proof](../../prelude/algebra/weyl_denominator.sat)
+  keeps twice each exponent in a sparse coefficient table. Two
+  permutations with checked inverses account for the positive and
+  negative shifts at every step. The endpoint rows must be exactly the
+  signed Weyl translates of ρ, with zero coefficients on all remaining
+  rows. D₄ needs at most 320 slots per step for 4,096 possible terms.
+  Each case checks the vanishing denominator at the origin and a
+  nonvanishing value at an independently chosen regular point.
+* **Abstract quotient.** [The descent proof](../../prelude/algebra/weyl_quotient.sat)
+  identifies the simple-root combinations with the complete quotient
+  root list and verifies their Dynkin coordinates. It uses `hw.Spectrum`
+  to obtain an irreducible action and reads each label from its
+  simultaneous eigenvectors. These conclusions quantify over all
+  `diagram.Nodes` with the certified Cartan entries.
+
+The finite search has a 256-chamber limit in addition to the usual
+representation dimension limit. It reports an error before emitting
+a partial table. The benchmark tests this limit on F₄ and checks four
+incompatible command lines. Fifteen damaged claims must evaluate to
+false, including duplicated chambers, wrong root lengths, a lost
+negative shift, an incorrect inverse and a spurious residual term.
 
 ### Concrete quotient actions
 

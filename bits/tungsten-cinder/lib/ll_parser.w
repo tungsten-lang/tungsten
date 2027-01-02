@@ -1095,7 +1095,16 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
 
   # As the last use of a temporary: does this instruction clobber those registers before it reads its operands?
   -> clobbers_operand_regs?
-    @ty == LLTY_I128 || @op == :call_asm || (@op == :call && @k0 != LLOP_SYM)
+    return true if @ty == LLTY_I128 || @op == :call_asm
+    return false if @op != :call || @k0 == LLOP_SYM
+    # Staging a fixed list of scalar register arguments only writes
+    # x0..x7. Symbol operands can invoke a TLS resolver, and aggregate
+    # returns, stack arguments and varargs use a different ABI sequence.
+    return true if @k0 != LLOP_VAL || @ty2 >= 0 || @extra == nil || @extra.size() > 8
+    @extra.each ->(arg)
+      return true if arg[0] != LLTY_I64 && arg[0] != LLTY_PTR && arg[0] != LLTY_I32
+      return true if arg[1] != LLOP_VAL && arg[1] != LLOP_IMM
+    false
 
 + LLBlock
   rw :id, :name, :phis, :insts

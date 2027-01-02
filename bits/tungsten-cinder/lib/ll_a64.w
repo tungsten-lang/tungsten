@@ -5969,9 +5969,15 @@ use ./par
           while reg_f_ops != nil && fi < reg_f_ops.size()
             load_op_fp_any(fi, reg_f_ops[fi][1], reg_f_ops[fi][2], reg_f_ops[fi][0])
             fi += 1
-          # Load indirect callee into `R_X16` (IP0) so `R_X8` stays free for ARM64 `sret`!
+          # A scalar target outside the argument bank can stay in
+          # its home through BLR. Otherwise use IP0 before the shuffle.
+          target_reg = R_X16
           if ins.k0 != LLOP_SYM
-            load_op64(R_X16, ins.k0, ins.v0, LLTY_PTR)
+            reg = direct && !ins.clobbers_operand_regs?() ? @slot_reg_g[@fn_ir.val_slot[ins.v0]] : nil
+            if reg != nil && reg >= R_X8
+              target_reg = reg
+            else
+              load_op64(R_X16, ins.k0, ins.v0, LLTY_PTR)
           native = ins.k0 == LLOP_SYM ? @mod_info.native_calls : nil
           kind = native != nil ? native[ins.v0] : nil
           # On a hit the first argument replaces the selector in x1.
@@ -6021,7 +6027,7 @@ use ./par
                 return nil
               a.bl_sym(sym)
           else
-            a.blr(R_X16)
+            a.blr(target_reg)
           a.site = nil
 
           if ins.dst >= 0 && ins.ty != LLTY_VOID

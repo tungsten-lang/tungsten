@@ -490,3 +490,39 @@ stacked = tail_loop.gsub("entry:\n", "entry:\n  %save = alloca i64\n  store vola
     off = a.rel_off[0]
     raise "missing frame restore" if a.buf.read_u32_le(off - 4) != 0xA8C17BFD
 << "ARM64 framed sibling exits passed"
+
+# A byte cursor advances in chunks. The condition is on the wrapped
+# difference, including when limit - cursor crosses the signed boundary.
+chunks = <<~LLVM
+  define i64 @chunks(i64 %limit, i64 %start) {
+  entry:
+    br label %head
+  head:
+    %p = phi i64 [ %start, %entry ], [ %next, %body ]
+    %remaining = sub i64 %limit, %p
+    %more = icmp sge i64 %remaining, 8
+    br i1 %more, label %body, label %exit
+  body:
+    %next = add i64 %p, 8
+    br label %head
+  exit:
+    ret i64 %p
+  }
+LLVM
+rotated = tail_code(chunks).buf
+i = 0
+back = false
+while i < rotated.len
+  back = true if (rotated.read_u32_le(i) & 0xFF800010) == 0x54800000
+  i += 4
+raise "no conditional chunk backedge" unless back
+if cinder_host_arch() == "arm64"
+  fp = cinder_jit_emit_buf(rotated)
+  raise "rotation JIT" if fp == 0
+  [0, 19, 0x7FFF_FFFF_FFFF_FFFC].each ->(base)
+    [0, 1, 7, 8, 9, 15, 16, 17, 129].each ->(n)
+      start = base ## i64
+      stop = start + (n ## i64)
+      want = start + ((n ## i64) & -8)
+      raise "rotated guard [n]" if cinder_raw_call2(fp, stop, start) != want
+<< "ARM64 remaining-length rotation passed"

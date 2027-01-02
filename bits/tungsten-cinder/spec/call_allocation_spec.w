@@ -345,3 +345,69 @@ raise "early operand clobbered" if r != nil && r < R_X4
 
 check_increment_guard()
 << "Cinder dynamic increment checks passed"
+
+# The cold call needs a frame, but logical colors are not spills.
+# An escaping alloca must keep its original address below saved registers.
+compact = <<~LLVM
+  declare i64 @finish(ptr, i64)
+  define i64 @count(i64 %n) {
+  entry:
+    %obj = alloca i64, align 8
+    store i64 %n, ptr %obj
+    br label %head
+  head:
+    %i = phi i64 [ 0, %entry ], [ %next, %body ]
+    %again = icmp ult i64 %i, %n
+    br i1 %again, label %body, label %exit
+  body:
+    %next = add i64 %i, 1
+    br label %head
+  exit:
+    %r = call i64 @finish(ptr %obj, i64 %i)
+    ret i64 %r
+  }
+LLVM
+layout = call_layout(compact)
+raise "compacted over alloca" if layout.save_off < 16
+raise "logical colors reserved as spills" if layout.save_off >= layout.fn_ir.phi_stage_off
+<< "Compact scalar frame passed"
+
+# Load a function pointer on the uncommon exit. It dies at the call
+# and must survive staging all eight integer arguments.
+indirect = <<~LLVM
+  define i64 @run(ptr %table, i64 %x) {
+  entry:
+    %hot = icmp eq i64 %x, 0
+    br i1 %hot, label %done, label %cold
+  cold:
+    %fn = load ptr, ptr %table
+    %v = call i64 %fn(i64 %x, i64 2, i64 3, i64 4, i64 5, i64 6, i64 7, i64 8)
+    ret i64 %v
+  done:
+    ret i64 42
+  }
+LLVM
+ic = call_layout(indirect)
+target = home(ic, "fn")
+raise "spilled scalar call target" if target == nil || target < R_X8
+if cinder_host_arch() == "arm64"
+  callee = CinderA64.new()
+  callee.add_r(R_X0, R_X0, R_X7)
+  callee.ret()
+  entry = cinder_jit_emit_buf(callee.buf)
+  # Use the address of an eight-byte buffer for the pointer table.
+  table = ByteBuf.new()
+  table.put_u64_le(entry)
+  code = cinder_compile_ll_a64(indirect, true, CinderOptConfig.new(3)).text
+  fp = cinder_jit_emit_buf(code)
+  raise "cold call JIT" if entry == 0 || fp == 0
+  raise "unexpected cold call" if cinder_raw_call2(fp, 0, 0) != 42
+  raise "lost call target" if cinder_raw_call2(fp, table.raw_ptr(), 11) != 19
+<< "Cold indirect target passed"
+
+# The lack of an available volatile register does not force stack
+# locations for values already assigned preserved registers.
+indirect_stack = compact.gsub("declare i64 @finish(ptr, i64)\n", "").gsub("i64 %n)", "i64 %n, ptr %fn)").gsub("@finish(ptr %obj", "%fn(ptr %obj")
+layout = call_layout(indirect_stack)
+raise "uncompacted indirect frame" if layout.save_off < 16 || layout.save_off >= layout.fn_ir.phi_stage_off
+<< "Compact indirect frame passed"

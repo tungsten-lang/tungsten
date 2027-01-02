@@ -296,6 +296,7 @@ use ./par
     @return_ready = false
     @has_cssc = @opt_cfg.cpu().has?("cssc")
     @has_fp8 = @opt_cfg.cpu().has?("fp8")
+    @leaf_temps = nil
     @loop_constants = nil
     @ic_offset = 0
     @word_regs = nil
@@ -505,7 +506,7 @@ use ./par
   -> promote_loop_constants(pool, leaf = false)
     weights = @fn_ir.block_weights
     taken = leaf ? [] : @used_cs_g
-    return nil if weights == nil || taken.size() >= pool.size() || @has_inline_asm
+    return nil if weights == nil || (!leaf && taken.size() >= pool.size()) || @has_inline_asm
     score = {}
     bi = 0
     while bi < weights.size()
@@ -549,12 +550,17 @@ use ./par
           next
         next if value == 0
         cost = a64_materialization_cost(value ## i64)
-        score[value] = (score[value] || 0) + weight * cost
+        # Break equal-cost ties in favor of products feeding several
+        # consumers on the next iteration's critical path.
+        fanout = leaf && op == :mul && @fn_ir.val_uses[ins.dst] > 1
+        score[value] = (score[value] || 0) + weight * cost + (fanout ? 1 : 0)
     return nil if score.size() == 0
     ranked = []
     score.keys().each ->(v)
       ranked.push([v, score[v]])
     lla64_sort_slot_candidates(ranked)
+    if leaf && ranked.size() > pool.size()
+      @leaf_temps = LLA64IntRegs.new(@fn_ir, self, false).leaf_temporaries(@slot_reg_g, pool, ranked.size())
     @loop_constants = {}
     i = 0
     # Bound the extra save/restore cost even in a function with many loops.
@@ -1019,21 +1025,29 @@ use ./par
 
     # Logical slots remain stable for register selection and parallel
     # copies. Only unpromoted scalars need physical stack locations.
-    # Preserve the shared layout for wide values and resolver edges
-    # that can use the stack for simultaneous PHI copies.
-    # An ordinary call loop can loan an unused saved register to a
-    # hotter slot. Its boundary saves need the original slot offsets.
-    scalar = (@has_tls_call || (scalar_calls && available != 0)) && @fn_ir.loop_headers == nil && !tls_phi && !wide_phi && !@has_wide128 && !needs_frame
-    if scalar && @fn_ir.slot_is_fp != nil && @fn_ir.alloca_bytes == 0 && !@fn_ir.is_preserve_most && @opt_cfg.opt_level >= 3
-      @spill_offsets = {}
-      off = 0
-      bytes = 0
+    # Keep the addressable prefix even if every SSA value has a
+    # register. A real wide slot adds at least 16 bytes, unlike a
+    # dead wide type left in val_tys by scalar replacement.
+    prefix = (@fn_ir.alloca_bytes + 15) & -16
+    scalar_end = (prefix + 8 * @fn_ir.n_scalar_slots + 15) & -16
+    scalar = (@has_tls_call || scalar_calls) && !tls_phi && !wide_phi && !needs_frame && !@fn_ir.has_loop_call && !@whole_vecs && @fn_ir.phi_stage_off == scalar_end
+    if scalar && @fn_ir.slot_is_fp != nil && !@fn_ir.is_preserve_most && !@has_returns_twice && @opt_cfg.opt_level >= 3
+      bytes = prefix
+      offsets = {}
+      off = prefix
       while off < @fn_ir.phi_stage_off
         if @fn_ir.slot_is_fp[off] != nil && @slot_reg_g[off] == nil && @slot_reg_f[off] == nil
-          @spill_offsets[off] = @local_base + bytes
+          # Keep space for LLA64CallLoop to borrow idle homes when
+          # there are hot spills. Cold exits alone need no such area.
+          if @fn_ir.loop_headers != nil && @fn_ir.slot_uses[off] >= 3
+            offsets = nil
+            break
+          offsets[off] = @local_base + bytes
           bytes += 8
         off += 8
-      @save_off = @local_base + ((bytes + 15) & -16)
+      if offsets != nil
+        @spill_offsets = offsets
+        @save_off = @local_base + ((bytes + 15) & -16)
 
     if @fn_ir.is_preserve_most
       @save_bytes = 208    # x1..x15 (120->128) + x19..x28 (80) = 208 bytes (16-byte aligned)
@@ -2142,6 +2156,25 @@ use ./par
       commit_dst64(sel.dst, rd)
     n + used
 
+  # An unsigned range test on x + 2^(w-1) checks whether x fits in
+  # w signed bits. Compare it to its sign extension without either
+  # large literal. Only the branch may observe the flags.
+  -> try_signed_fit?(bid, sub, insts, ii)
+    return false if ii + 1 >= insts.size() || sub.k0 != LLOP_VAL || sub.v1 >= 0
+    cmp = insts[ii]
+    return false if cmp.op != :icmp || cmp.ty != LLTY_I64 || (cmp.pred != :ule && cmp.pred != :ugt)
+    return false if cmp.k0 != LLOP_VAL || cmp.v0 != sub.dst || cmp.k1 != LLOP_IMM
+    br = insts[ii + 1]
+    return false if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != cmp.dst
+    return false if @fn_ir.val_uses == nil || @fn_ir.val_uses[sub.dst] != 1 || @fn_ir.val_uses[cmp.dst] != 1
+    width = lla64_low_ones_width(cmp.v1)
+    return false if width == 0 || sub.v1 != -(1 << (width - 1))
+    src = reg_op64(R_X9, sub.k0, sub.v0)
+    @a.sbfx_x(R_X10, src, 0, width)
+    @a.cmp_r(src, R_X10)
+    emit_conditional_edge(bid, br, cmp.pred == :ule ? CC_EQ : CC_NE)
+    true
+
   # A SUBS can also supply a later CMP of the same operands. Only cross
   # instructions known to preserve NZCV, including their operand loads.
   -> sub_flag_target(insts, ii, sub)
@@ -2226,6 +2259,12 @@ use ./par
         @a.cinv_x(rd, R_XZR, cc)
       elsif user.k1 == LLOP_IMM && user.k2 == LLOP_IMM && user.v1 == 0 && user.v2 == -1
         @a.cinv_x(rd, R_XZR, cc ^ 1)
+      elsif user.k1 == LLOP_IMM && user.k2 == LLOP_IMM && (user.v1 == user.v2 + 1 || user.v2 == user.v1 + 1)
+        # One constant and a conditional increment. The destination
+        # can be a loop constant's user, so never overwrite its source.
+        inc_on_true = user.v1 == user.v2 + 1
+        base = select_operand(R_X9, LLOP_IMM, inc_on_true ? user.v2 : user.v1)
+        @a.csinc_x(rd, base, base, inc_on_true ? (cc ^ 1) : cc)
       else
         r1 = select_operand(R_X9, user.k1, user.v1)
         r2 = select_operand(R_X10, user.k2, user.v2)
@@ -2291,9 +2330,10 @@ use ./par
       end_br = insts[3]
       return false if !(end_br.v1 > hdr && end_br.v1 <= tail) && !(end_br.v2 > hdr && end_br.v2 <= tail)
       return try_compare_pair?(hdr, insts)
-    return false if insts.size() != 2 || @fn_ir.val_uses == nil
-    cmp = insts[0]
-    br = insts[1]
+    n = insts.size()
+    return false if (n != 2 && n != 3) || @fn_ir.val_uses == nil
+    cmp = insts[n - 2]
+    br = insts[n - 1]
     return false if cmp.op != :icmp || cmp.ty != LLTY_I64 || br.op != :cond_br
     return false if br.k0 != LLOP_VAL || br.v0 != cmp.dst || @fn_ir.val_uses[cmp.dst] != 1
     return false if cmp.k0 != LLOP_VAL || (cmp.k1 != LLOP_VAL && cmp.k1 != LLOP_IMM)
@@ -2303,7 +2343,20 @@ use ./par
     in_false = br.v2 > hdr && br.v2 <= tail
     reordered = tail == hdr + 1 && br.v1 > tail && br.v2 > tail && (br.v1 == @fallthrough_bid || br.v2 == @fallthrough_bid)
     return false if !in_true && !in_false && !reordered
-    r0 = reg_op64(R_X9, cmp.k0, cmp.v0)
+    if n == 3
+      # Repeat a remaining-length test after advancing the cursor.
+      # Keep the exact comparison on the wrapped difference. Moving
+      # the threshold to the end pointer could overflow.
+      delta = insts[0]
+      return false if delta.op != :sub || delta.ty != LLTY_I64 || delta.k0 != LLOP_VAL || delta.k1 != LLOP_VAL
+      return false if delta.dst != cmp.v0 || @fn_ir.val_uses[delta.dst] != 1 || cmp.k1 != LLOP_IMM
+      return false if br.v1 != @fallthrough_bid && br.v2 != @fallthrough_bid
+      lhs = reg_op64(R_X9, delta.k0, delta.v0)
+      rhs = reg_op64(R_X10, delta.k1, delta.v1)
+      @a.sub_r(R_X9, lhs, rhs)
+      r0 = R_X9
+    else
+      r0 = reg_op64(R_X9, cmp.k0, cmp.v0)
     if cmp.k1 == LLOP_IMM && cmp.v1 >= 0 && cmp.v1 <= 4095
       @a.cmp_i(r0, cmp.v1)
     else
@@ -4895,6 +4948,8 @@ use ./par
           ii += 2
         elsif @do_peephole && op == :sub && ins.k0 == LLOP_IMM && (ty == LLTY_I64 || ty == LLTY_I32) && try_reverse_shift_count?(ins, insts, ii)
           next
+        elsif @do_peephole && op == :sub && ty == LLTY_I64 && ins.k1 == LLOP_IMM && try_signed_fit?(bid, ins, insts, ii)
+          ii += 2
         elsif @do_peephole && (ty == LLTY_I32 || ty == LLTY_I64 || ty == LLTY_PTR) && (op == :add || op == :sub) && (ins.k1 == LLOP_IMM || ins.k0 == LLOP_IMM) && try_arithmetic_imm?(ins)
           next
         elsif @do_peephole && (ty == LLTY_I32 || ty == LLTY_I64) && ins.k1 == LLOP_IMM && (op == :sdiv || op == :srem || op == :udiv || op == :urem) && try_pow2_div?(ins)
@@ -4937,14 +4992,15 @@ use ./par
               ii += consumed + 1
               next
           # If-conversion can put the negate ahead of the sign test.
-          # Match both arms and both uses before eliding the negate.
+          # The sign can come from a separate flag. Match both arms
+          # and both uses before eliding the negate.
           if ii + 1 < n && ins.k1 == LLOP_VAL && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1
             cmp = insts[ii]
             sel = insts[ii + 1]
-            if cmp.op == :icmp && cmp.ty == LLTY_I64 && cmp.k0 == LLOP_VAL && cmp.v0 == ins.v1 && cmp.k1 == LLOP_IMM && cmp.v1 == 0 && @fn_ir.val_uses[cmp.dst] == 1
+            if cmp.op == :icmp && cmp.ty == LLTY_I64 && cmp.k0 == LLOP_VAL && cmp.k1 == LLOP_IMM && cmp.v1 == 0 && @fn_ir.val_uses[cmp.dst] == 1
               if sel.op == :select && sel.ty == LLTY_I64 && sel.k0 == LLOP_VAL && sel.v0 == cmp.dst && sel.k1 == LLOP_VAL && sel.k2 == LLOP_VAL
                 if (sel.v1 == ins.dst && sel.v2 == ins.v1) || (sel.v2 == ins.dst && sel.v1 == ins.v1)
-                  a.cmp_i(reg_op64(R_X9, ins.k1, ins.v1), 0)
+                  a.cmp_i(reg_op64(R_X9, cmp.k0, cmp.v0), 0)
                   ii += 1 + emit_flag_users(bid, cmp.dst, insts, ii + 1, lla64_icmp_cc(cmp.pred), ins)
                   next
           r1 = reg_op64(R_X9, ins.k1, ins.v1)
@@ -5961,9 +6017,15 @@ use ./par
           while reg_f_ops != nil && fi < reg_f_ops.size()
             load_op_fp_any(fi, reg_f_ops[fi][1], reg_f_ops[fi][2], reg_f_ops[fi][0])
             fi += 1
-          # Load indirect callee into `R_X16` (IP0) so `R_X8` stays free for ARM64 `sret`!
+          # A scalar target outside the argument bank can stay in
+          # its home through BLR. Otherwise use IP0 before the shuffle.
+          target_reg = R_X16
           if ins.k0 != LLOP_SYM
-            load_op64(R_X16, ins.k0, ins.v0, LLTY_PTR)
+            reg = direct && !ins.clobbers_operand_regs?() ? @slot_reg_g[@fn_ir.val_slot[ins.v0]] : nil
+            if reg != nil && reg >= R_X8
+              target_reg = reg
+            else
+              load_op64(R_X16, ins.k0, ins.v0, LLTY_PTR)
           native = ins.k0 == LLOP_SYM ? @mod_info.native_calls : nil
           kind = native != nil ? native[ins.v0] : nil
           # On a hit the first argument replaces the selector in x1.
@@ -6013,10 +6075,12 @@ use ./par
                 return nil
               a.bl_sym(sym)
           else
-            a.blr(R_X16)
+            a.blr(target_reg)
           a.site = nil
 
           if ins.dst >= 0 && ins.ty != LLTY_VOID
+            # Preserve side effects but leave a dead result in the ABI register.
+            next if @do_peephole && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 0
             return nil if @do_peephole && @opt_cfg.opt_level >= 3 && return_tagged_call?(ins, insts, ii)
             forwarded = @do_peephole && ii < n && forward_scalar?(ins, insts[ii])
             next if forwarded
@@ -6822,6 +6886,9 @@ use ./par
       else
         @a.bind(@blk_labels[bi])
       next if @lowered != nil && @lowered[bi]
+      if @leaf_temps != nil && @leaf_temps[bi] != nil
+        @leaf_temps[bi].each ->(pair)
+          @slot_reg_g[pair[0]] = pair[1]
       if @sparse_hits != nil && bi == @sparse_hits[:join]
         # The only intervening blocks are the elided arms. A rotated
         # latch must explicitly branch on both edges past the hit code.

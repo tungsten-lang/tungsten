@@ -1,0 +1,72 @@
+[
+  {
+    "instanceid": "5ab3040d8617bf9f4d4cef4e56dcfd03",
+    "input_sha256": "0cf55d3192967179a75977ed50d5ea707051fc8c87dd07ddd2892fa0a06abab0",
+    "config_sha256": "bd46c986e8c99b27e7306d620c8703327d91294f10d9b32a2c5ab34ca1f2ece8",
+    "solver_sha256": "d8214d52fe2e84da5103e3023e115f3edad714fb89349035f11da3cf6db0238d",
+    "rc": 20,
+    "wall": 3059.703533,
+    "mode": "direct",
+    "output_sha256": "56650000c0cf22d9095b0853e99d164e26d32482f63c4a4d577856dbb3f7eb93",
+    "result": "unsat",
+    "proof_sha256": "a0ab1215c91a93facc23c625d16dd798c7c3bbf7bb3200f9940366eb92e69ddb",
+    "proof_bytes": 5181781394,
+    "written": 1703969339,
+    "compressed": true,
+    "checker": "drat-trim",
+    "checker_sha256": "cdc538a6b65537b47e4c95a99ae3759768b7c708b72ffecd59e8b36ac94c184b",
+    "checker_args": [
+      "-w"
+    ],
+    "replay_s": 3867.682735,
+    "report_sha256": "1538a3cf214ff4e42f3b35983e04f725393835a9cc72a4235cc47df424e9a1bb",
+    "verified": "s VERIFIED"
+  },
+  {
+    "instanceid": "69e34d0f49c71a7e145d8104ebe0273f",
+    "input_sha256": "fd775bc9affc5372f5df78dcdfbea09e2a059a03ce595af341a2369c2d0d84e2",
+    "config_sha256": "bd46c986e8c99b27e7306d620c8703327d91294f10d9b32a2c5ab34ca1f2ece8",
+    "solver_sha256": "d8214d52fe2e84da5103e3023e115f3edad714fb89349035f11da3cf6db0238d",
+    "rc": 20,
+    "wall": 1752.216129,
+    "mode": "direct",
+    "output_sha256": "8a48360fe021bb80b3984f951cebe6907c90cefc05db2359d9fdf3c3bba693ee",
+    "result": "unsat",
+    "proof_sha256": "6049d7b09baa032a11260690248ca6dbc3ef4323c59a4c62954ca4f72cc7a578",
+    "proof_bytes": 13044257938,
+    "written": 3612478843,
+    "compressed": true,
+    "checker": "drat-trim",
+    "checker_sha256": "cdc538a6b65537b47e4c95a99ae3759768b7c708b72ffecd59e8b36ac94c184b",
+    "checker_args": [
+      "-w"
+    ],
+    "replay_s": 828.212675,
+    "report_sha256": "bd7e01cdaa12bc52912b1a6248386c6d16cb2dac9a2431415462953fb9aeb442",
+    "verified": "s VERIFIED"
+  },
+  {
+    "instanceid": "25cc054738293c0d9377d7b72b78a341",
+    "input_sha256": "abce583f8b448ea1f9bf730df9c2112b0784f8034fddc018b48a67631ba38dac",
+    "config_sha256": "bd46c986e8c99b27e7306d620c8703327d91294f10d9b32a2c5ab34ca1f2ece8",
+    "solver_sha256": "d8214d52fe2e84da5103e3023e115f3edad714fb89349035f11da3cf6db0238d",
+    "rc": 20,
+    "wall": 657.6259,
+    "mode": "direct",
+    "output_sha256": "a0d3d1bc01254d807269e451c17435c9ff5597dcc3b586a9cf80ec81a16716c0",
+    "result": "unsat",
+    "proof_sha256": "a3a4ab1a8ae90b9a0acfd8b852b395b7c89fe6a5a36aa3df770571287b07cffc",
+    "proof_bytes": 6941361197,
+    "written": 2039053730,
+    "compressed": true,
+    "checker": "drat-trim",
+    "checker_sha256": "cdc538a6b65537b47e4c95a99ae3759768b7c708b72ffecd59e8b36ac94c184b",
+    "checker_args": [
+      "-w"
+    ],
+    "replay_s": 6045.876418,
+    "report_sha256": "48a45101cf4d9ed733b1003956e0cb19e8650db8a49eff411d5fc665e5a14754",
+    "verified": "s VERIFIED",
+    "recovered_trial_sha256": "50e319555baa0d9f3d1522a37efef75ea25b51463521063298287c85726a2939"
+  }
+]

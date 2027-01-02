@@ -74,6 +74,14 @@
     raise "expected a DIMACS file" unless file?(@input)
     # A supervisor can terminate the entire timed attempt as a group.
     Env.set("TUNGSTEN_INHERIT_PROCESS_GROUP","1")
+    # In a proof-only campaign a full unlogged search can spend the
+    # entire wall budget before the first proof step. Start on the
+    # original formula immediately. This path can still return a model.
+    if env("WASSAT_PROOF_FIRST") == "1"
+      Env.set("WASSAT_DRAT_ARM","auto")
+      rc = worker([@input,"--sequential","--drat",@packed])
+      << "s UNKNOWN" if rc == 0
+      return result(rc,rc == 10 ? "model" : "direct",@packed)
     Env.set("WASSAT_LONG_SEARCH","1")
     rc = worker([@input,"--sequential","--fast"])
     return result(rc,"model",nil) if rc == 10

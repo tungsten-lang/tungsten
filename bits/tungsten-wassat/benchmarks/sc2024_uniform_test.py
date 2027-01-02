@@ -1,4 +1,6 @@
 import csv
+import gzip
+import hashlib
 import json
 import unittest
 from collections import Counter
@@ -106,7 +108,8 @@ class UniformTest(unittest.TestCase):
         self.assertEqual(len({r["trial_sha256"] for r in rows}), len(rows))
         attempts = Counter()
         latest = {}
-        codes = {"timeout": -9, "memory": -9, "disk": -9, "paused": -9, "unknown": 0, "no verdict": 1, "verified": 20}
+        codes = {"timeout": -9, "memory": -9, "disk": -9, "paused": -9, "sleep": -9, "power": -9,
+                 "unknown": 0, "no verdict": 1, "memory limit": 1, "verified": 20}
         for r in rows:
             key = r["instanceid"]
             self.assertEqual(decisions[key][0], "unsat")
@@ -120,7 +123,7 @@ class UniformTest(unittest.TestCase):
             attempts[key] += 1
             self.assertEqual(int(r["attempt"]), attempts[key])
             # An interrupted repeat must not erase a previous complete run.
-            if r["sleep"] == "no" and r["outcome"] not in ("memory", "disk", "paused"):
+            if r["sleep"] == "no" and r["outcome"] in ("timeout", "unknown", "no verdict", "memory limit", "verified"):
                 latest[key] = r
         return rows, latest
 
@@ -194,6 +197,79 @@ class UniformTest(unittest.TestCase):
                     uniform.audit([dict(r, **{k: v})])
         with self.assertRaisesRegex(ValueError, "duplicate"):
             uniform.audit([self.model, self.model])
+
+    def test_stream_limit_applies_to_archive_and_preserves_historical_runs(self):
+        settings = uniform.config(build="stream")
+        self.assertEqual(settings["cap_mib"], 65536)
+        self.assertEqual(settings["env"]["WASSAT_PROOF_FIRST"], "1")
+        for name in uniform.BUILDS.keys() - {"stream"}:
+            self.assertEqual(uniform.config(build=name)["cap_mib"], 15360)
+        row = dict(self.trimmed, solver_sha256=uniform.STREAM_RELEASE,
+                   config_sha256=uniform.manifest_digest(settings), mode="direct",
+                   compressed=True, written=16 * 2**30, proof_bytes=80 * 2**30)
+        uniform.gaps([row], build="stream")
+        for change in (dict(written=64 * 2**30 + 1), dict(compressed=False), dict(mode="heavy"),
+                       dict(checker_args=[]), dict(wall=5000)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                uniform.gaps([dict(row, **change)], build="stream")
+        with self.assertRaises(ValueError):
+            uniform.gaps([row], build="layers")
+        with self.assertRaises(ValueError):
+            uniform.audit([dict(self.trimmed, mode="direct", compressed=True)])
+
+    def test_direct_archive_requires_all_gzip_members_even_for_large_proofs(self):
+        with TemporaryDirectory() as directory:
+            folder = Path(directory)
+            proof = folder / "proof.drat.gz"
+            data = b"1 0\n0\n"
+            prefix = gzip.compress(data[:4])
+            complete = prefix + gzip.compress(data[4:])
+            (folder / "out.gz").write_bytes(gzip.compress(b"c portfolio: direct\ns UNSATISFIABLE\n"))
+            (folder / "report").write_text("s VERIFIED\n")
+            row = dict(mode="direct", result="unsat", compressed=True, verified="s VERIFIED",
+                       output_sha256=uniform.main.digest(folder / "out.gz"),
+                       report_sha256=uniform.main.digest(folder / "report"),
+                       proof_sha256=hashlib.sha256(data).hexdigest(), proof_bytes=len(data))
+
+            def check(written):
+                receipt = dict(row, written=written)
+                (folder / "ok.json").write_text(json.dumps(receipt))
+                uniform.check_archive(folder, receipt)
+
+            with self.assertRaisesRegex(ValueError, "missing DRAT"):
+                check(16 * 2**30)
+            proof.write_bytes(prefix)
+            with self.assertRaisesRegex(ValueError, "size mismatch"):
+                check(len(complete))
+            with self.assertRaisesRegex(ValueError, "archive mismatch"):
+                check(len(prefix))
+            proof.write_bytes(complete)
+            check(len(complete))
+
+    def test_stream_ledger_matches_completed_runs_on_the_layer_gaps(self):
+        with uniform.LAYERS.with_name("sc2024-layers-attempts.csv").open() as stream:
+            targets = {r["instanceid"] for r in csv.DictReader(stream)}
+        self.assertEqual(len(targets), 13)
+        rows, latest = self.check_attempts("stream", targets)
+        self.assertEqual(set(latest), targets)
+        self.assertEqual(Counter(r["outcome"] for r in latest.values()),
+                         {"verified": 3, "timeout": 9, "memory limit": 1})
+        self.assertEqual(Counter(r["outcome"] for r in rows if r["outcome"] in ("sleep", "memory")),
+                         {"sleep": 3, "memory": 2})
+        limited, = [r for r in latest.values() if r["outcome"] == "memory limit"]
+        self.assertGreater(int(limited["sampled_bytes"]), uniform.config()["cap_mib"] * 2**20)
+        self.assertTrue(all(r["sleep"] == "yes" for r in rows if r["outcome"] == "sleep"))
+        results = json.loads(uniform.STREAM.read_text())
+        verified = {key for key, r in latest.items() if r["outcome"] == "verified"}
+        self.assertEqual({r["instanceid"] for r in results}, verified)
+        for r in results:
+            attempt = latest[r["instanceid"]]
+            self.assertEqual((r["mode"], r["wall"], r["written"]),
+                             ("direct", float(attempt["wall_s"]), int(attempt["sampled_bytes"])))
+            if "recovered_trial_sha256" in r:
+                self.assertEqual(r["recovered_trial_sha256"], attempt["trial_sha256"])
+        previous, undecided = uniform.gaps(results, build="stream")
+        self.assertEqual((len(previous), len(undecided)), (358 - len(results), 42))
 
     def test_reject_non_drat_and_mismatched_checkers(self):
         for row in (self.trimmed, self.packed):

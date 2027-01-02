@@ -102,6 +102,7 @@ wassat problem.cnf --fast --conflicts 100000
 wassat problem.cnf --proof out.wrat
 wassat problem.cnf --lrat out.lrat
 wassat problem.cnf --drat out.drat
+wassat problem.cnf --drat out.drat.gz
 wassat problem.cnf --proof out.wrat --drat out.drat
 ```
 
@@ -766,6 +767,16 @@ direct DRAT proofs separately from those historical results. Use
 includes the model on stdout. An UNSAT answer leaves `proof.drat` or
 `proof.drat.gz` in that directory.
 
+For a proof run with a tight time budget, `WASSAT_PROOF_FIRST=1 wassat
+compete INPUT DIRECTORY` skips the preliminary decision run. A single
+sequential worker reads the original formula and starts logging DRAT
+immediately. It uses staged preprocessing on compact 32-bit inputs and
+the heavy search otherwise. On formulas with at least a million clauses
+the heavy worker scales the preprocessing budgets with the clause count.
+The worker can still return a checked SAT model. On UNSAT it leaves
+`proof.drat.gz`, which can be checked with
+`gzip -dc DIRECTORY/proof.drat.gz | drat-trim INPUT -w`.
+
 For conflict graphs on subsets, `wassat certify input.cnf --independent-drat proof.drat`
 can prove bounds by counting disjoint pairs, triples and four-sets.
 For two-color instances with short exclusions and longer sets to hit,
@@ -1332,7 +1343,7 @@ the proof stream stays standalone.
 
 - `--proof` emits WRAT with a `wrat 1` header.
 - `--lrat` emits the same hinted body without the WRAT header.
-- `--drat` emits plain DRAT.
+- `--drat` emits plain DRAT, compressed with gzip for a file ending in `.gz`.
 - Requesting WRAT/LRAT and DRAT together emits both streams in lockstep.
 
 Hinted search steps record antecedents from the first-UIP conflict cone in
@@ -1359,10 +1370,11 @@ every addition, including steps outside the final proof core.
 A `--drat` search writes every clause it drops in a database reduction as a
 deletion (except clauses that are still the reason of an assignment), then
 reclaims their arena space, so neither the solver nor the checker carries
-the dead clauses. Lines are formatted into a reusable byte buffer and
-appended to the proof a megabyte at a time through a scratch file beside it
-(`<proof>.chunk`, removed after each append), so the memory a long search
-uses does not grow with the proof. On AProVE07-21 that took the proof from
+the dead clauses. Preprocessing and search flush complete lines in
+roughly 1 MiB buffers. For gzip output each buffer becomes a separate
+gzip member. Decoding the concatenation reproduces the original DRAT
+bytes, including the final empty clause. On AProVE07-21 deletion logging
+took the proof from
 1.37M additions with 14.8k deletions (drat-trim: 470 s) to 0.93M additions
 with 0.91M deletions (drat-trim: 15 s), and peak memory from 1.7 GB to 51 MB.
 

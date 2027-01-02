@@ -330,7 +330,7 @@ use proof_portfolio
   << "USAGE"
   << "    wassat <problem.cnf> --proof <path>     certificate-backed answers"
   << "    wassat <problem.cnf> --lrat <path>      certificate-backed, LRAT dialect"
-  << "    wassat <problem.cnf> --drat <path>      certificate-backed, plain DRAT"
+  << "    wassat <problem.cnf> --drat <path>      certificate-backed DRAT (.gz for gzip)"
   << "    wassat <problem.cnf> --fast             trusted answers, no certificate"
   << "    wassat compete <problem.cnf> <directory>  model or fresh DRAT in an empty work directory"
   << "    wassat certify <problem.cnf> --circuit <path>  produce an exhaustive circuit certificate"
@@ -518,6 +518,34 @@ use proof_portfolio
   raise "[label] flush failed at '[tmp]'" unless ccall("__w_fsync_path", tmp)
   raise "[label] publish failed at '[final_path]'" unless ccall("__w_rename", tmp, final_path)
   raise "[label] directory flush failed at '[final_path]'" unless ccall("__w_fsync_parent", final_path)
+  0
+
+-> wassat_drat_text_chunk(path, text, compressed)
+  return wassat_append_gzip(path, text) if compressed
+  wassat_append_text(path, text)
+
+# Early specialist exits produce a complete plain proof of their own.
+# Only these paths need a conversion step. The main preprocessor and
+# CDCL solver compress each buffer before writing it.
+-> wassat_publish_plain_drat(tmp, path)
+  return wassat_publish_output(tmp, path, "DRAT") unless path.ends_with?(".gz")
+  packed = ccall("__w_temp_file_for", path)
+  raise "cannot reserve compressed proof" if packed == nil
+  begin
+    source = File.open(tmp, "r")
+    begin
+      remaining = File.size(tmp)
+      while remaining > 0
+        part = source.read(remaining.min(1048576))
+        raise "short proof read" if part == nil || part.size == 0
+        raise "compressed proof write failed" unless wassat_append_gzip(packed, part)
+        remaining -= part.size
+    ensure
+      source.close
+    wassat_publish_output(packed, path, "DRAT")
+  ensure
+    z = ccall("__w_unlink", packed)
+    z = ccall("__w_unlink", tmp)
   0
 
 -> wassat_discard_output(tmp, final_path)
@@ -960,6 +988,7 @@ use proof_portfolio
   # emission, streaming, and checking is identical (wrat reads both).
   header_wanted = options["proof"] != nil
   drat_final = options["drat"]
+  drat_gzip = drat_final != nil && drat_final.ends_with?(".gz")
   quiet = wrat_final == "-" || drat_final == "-"
   # Raw DRAT records each learned clause directly; the hinted stream carries
   # antecedent chains derived from conflict analysis. If both are requested
@@ -1110,9 +1139,14 @@ use proof_portfolio
   # Reproduce one portfolio arm with one continuous
   # proof from the original clauses. No sharing or speculative rewrites.
   drat_arm = nil
-  if proof_mode == WASSAT_PROOF_DRAT && (!flat32_raw || env("WASSAT_DRAT_ARM") == "scout" || env("WASSAT_DRAT_ARM") == "staged")
+  auto_drat = proof_mode == WASSAT_PROOF_DRAT && env("WASSAT_DRAT_ARM") == "auto"
+  if auto_drat
+    # Compact inputs use the formula-sized budget and default final
+    # search. Ordinary inputs use the heavy serial search.
+    drat_arm = flat32_raw ? "staged" : "heavy"
+  elsif proof_mode == WASSAT_PROOF_DRAT && (!flat32_raw || env("WASSAT_DRAT_ARM") == "scout" || env("WASSAT_DRAT_ARM") == "staged")
     drat_arm = env("WASSAT_DRAT_ARM")
-    raise "WASSAT_DRAT_ARM must be scout, light, heavy or staged" unless drat_arm == nil || drat_arm == "scout" || drat_arm == "light" || drat_arm == "heavy" || drat_arm == "staged"
+    raise "WASSAT_DRAT_ARM must be auto, scout, light, heavy or staged" unless drat_arm == nil || drat_arm == "scout" || drat_arm == "light" || drat_arm == "heavy" || drat_arm == "staged"
   if config_started != 0
     z = wassat_prof("config.shape", config_started)
     z = wassat_prof_note("config.shape scanned_clauses=[formula["flat_ncl"]] cached=[formula.has_key?("shape_hdr") ? 1 : 0]")
@@ -1179,7 +1213,7 @@ use proof_portfolio
     if certificate != nil
       if drat_final != nil && drat_final != "-"
         raise "token jump proof write failed" unless write_file(drat_out, certificate)
-        wassat_publish_output(drat_out, drat_final, "DRAT")
+        wassat_publish_plain_drat(drat_out, drat_final)
       wassat_status(quiet, "s UNSATISFIABLE")
       wassat_status(quiet, "c mode: token jump capacity cut")
       wassat_status(quiet, "c conflicts: 0, decisions: 0")
@@ -1280,7 +1314,7 @@ use proof_portfolio
     if certificate != nil
       if drat_out != nil
         raise "output miter proof write failed" unless write_file(drat_out, certificate)
-        wassat_publish_output(drat_out, drat_final, "DRAT")
+        wassat_publish_plain_drat(drat_out, drat_final)
       << "s UNSATISFIABLE"
       << "c mode: structural output miter"
       << "c conflicts: 0, decisions: 0"
@@ -1291,7 +1325,7 @@ use proof_portfolio
       if branch_plan != nil
         branch_proof = wassat_case_loop(formula,branch_plan,proof_mode,drat_out)
         if branch_proof["status"] == -1
-          wassat_publish_output(drat_out, drat_final, "DRAT") if drat_out != nil
+          wassat_publish_plain_drat(drat_out, drat_final) if drat_out != nil
           << "s UNSATISFIABLE"
           << "c lane: branches"
           exit(20)
@@ -1305,7 +1339,7 @@ use proof_portfolio
     if gm_plan != nil
       gm = wassat_gm_solve(formula, gm_plan, proof_mode, drat_out, long_search)
       if gm["status"] == -1
-        wassat_publish_output(drat_out, drat_final, "DRAT") if drat_out != nil
+        wassat_publish_plain_drat(drat_out, drat_final) if drat_out != nil
         << "s UNSATISFIABLE"
         << "c mode: native gate miter sweep"
         << "c lane: gate_miter" if long_search || wide_miter
@@ -1339,7 +1373,7 @@ use proof_portfolio
         wassat_publish_output(wrat_out, wrat_final, "WRAT")
     unless drat_final == nil || drat_final == "-"
       raise "proof write failed at '[drat_out]'" unless write_file(drat_out, "0\n")
-      wassat_publish_output(drat_out, drat_final, "DRAT")
+      wassat_publish_plain_drat(drat_out, drat_final)
     tprof = wassat_prof("cli.input_validation", tprof)
     wassat_prof_note("input empty_clauses=[config.empty_clause_count] first_empty_clause=[empty_id]") if tprof != 0
     wassat_status(quiet, "s UNSATISFIABLE")
@@ -1354,7 +1388,7 @@ use proof_portfolio
     if certificate != nil
       if drat_final != "-"
         raise "capacity proof write failed" unless write_file(drat_out, certificate)
-        wassat_publish_output(drat_out, drat_final, "DRAT")
+        wassat_publish_plain_drat(drat_out, drat_final)
       wassat_status(quiet, "s UNSATISFIABLE")
       wassat_status(quiet, "c mode: capacity clique DRAT")
       wassat_status(quiet, "c conflicts: 0, decisions: 0, props: 0")
@@ -1398,7 +1432,7 @@ use proof_portfolio
     if certificate != nil
       if drat_final != nil && drat_final != "-"
         raise "paired circuit proof write failed" unless write_file(drat_out, certificate)
-        wassat_publish_output(drat_out, drat_final, "DRAT")
+        wassat_publish_plain_drat(drat_out, drat_final)
       wassat_status(quiet, "s UNSATISFIABLE")
       wassat_status(quiet, "c lane: paired_circuit")
       wassat_status(quiet, "c conflicts: 0, decisions: 0")
@@ -1849,7 +1883,7 @@ use proof_portfolio
           dtext = mdp["drat"].empty? ? "" : mdp["drat"].join("\n") + "\n"
           unless drat_final == "-"
             raise "proof write failed at '[drat_out]'" unless write_file(drat_out, dtext)
-            wassat_publish_output(drat_out, drat_final, "DRAT")
+            wassat_publish_plain_drat(drat_out, drat_final)
         wassat_status(quiet, "s UNSATISFIABLE")
         wassat_status(quiet, "c mode: [wassat_mode_of(options)] (specialist witness-star refutation)")
         wassat_status(quiet, "c lane: [lane]")
@@ -2682,7 +2716,7 @@ use proof_portfolio
           dtext = local["drat"].empty? ? "" : local["drat"].join("\n") + "\n"
           unless drat_final == "-"
             raise "proof write failed at '[drat_out]'" unless write_file(drat_out, dtext)
-            wassat_publish_output(drat_out, drat_final, "DRAT")
+            wassat_publish_plain_drat(drat_out, drat_final)
         wassat_status(quiet, "s UNSATISFIABLE")
         wassat_status(quiet, "c mode: [wassat_mode_of(options)] (original-clause local-core refutation)")
         wassat_status(quiet, "c local core clauses=[local["clauses"].size], variables=[local["variables"]], prefix=[local["prefix"]]")
@@ -4161,17 +4195,24 @@ use proof_portfolio
     # Replay the sequential preprocessor after the scout. This arm
     # uses the formula-sized budget and the default final search.
     pre = WassatPreprocess.new(formula["nvars"], [], proof_mode, formula)
-    pre.enable_flat_proof_output(drat_out)
+    pre.enable_flat_proof_output(drat_out, drat_gzip)
     pre.force_full_pipeline
     art = pre.run_light_flat(formula)
     art = pre.run_heavy if art["status"] == 0
     tprof = wassat_prof("cli.staged_pre", tprof)
   elsif drat_arm != nil && (formula["flat_ncl"] <= drat_pre_limit || env("WASSAT_PRE_MAX_CLAUSES") == nil)
     pre = WassatPreprocess.new(formula["nvars"], [], proof_mode, formula)
-    pre.enable_flat_proof_output(drat_out)
+    pre.enable_flat_proof_output(drat_out, drat_gzip)
     pre.force_full_pipeline
-    pre.set_budget(wassat_pre_light_ticks)
-    pre.set_heavy_budget(wassat_pre_heavy_ticks,0)
+    light = wassat_pre_light_ticks
+    heavy = wassat_pre_heavy_ticks
+    # On large inputs the ordinary fixed budgets can expire during
+    # root propagation alone. Allow a full elimination round.
+    if auto_drat && formula["flat_ncl"] >= 1000000
+      light = (300 * formula["flat_ncl"]).min(1400000000) if env("WASSAT_PRE_TICKS") == nil
+      heavy = (400 * formula["flat_ncl"]).min(2000000000) if env("WASSAT_PRE_HEAVY_TICKS") == nil
+    pre.set_budget(light)
+    pre.set_heavy_budget(heavy,0)
     art = pre.run_light_flat(formula)
     art = pre.run_heavy if drat_arm == "heavy" && art["status"] == 0
     tprof = wassat_prof("cli.drat_arm", tprof)
@@ -4180,7 +4221,7 @@ use proof_portfolio
     # Use the original CNF and keep one coordinator in charge of the proof.
     long_staged = true
     pre = WassatPreprocess.new(formula["nvars"], [], proof_mode, formula)
-    pre.enable_flat_proof_output(drat_out)
+    pre.enable_flat_proof_output(drat_out, drat_gzip)
     pre.forbid_elimination_growth if eliminate
     pre.force_full_pipeline
     art = pre.run_light_flat(formula)
@@ -4191,7 +4232,7 @@ use proof_portfolio
   else
     pre = WassatPreprocess.new(formula["nvars"], [], proof_mode, formula)
     pre.enable_dual_emission if proof_mode == WASSAT_PROOF_WRAT && drat_final != nil
-    pre.enable_flat_proof_output(drat_out) if proof_mode == WASSAT_PROOF_DRAT || proof_mode == WASSAT_PROOF_WRAT
+    pre.enable_flat_proof_output(drat_out, drat_gzip) if proof_mode == WASSAT_PROOF_DRAT || proof_mode == WASSAT_PROOF_WRAT
     if proof_mode == WASSAT_PROOF_DRAT
       pre.set_deadline_ms(wassat_pre_stage_ms)
       if formula["flat_ncl"] > 100000 || formula["flat_nlits"] > 400000
@@ -4225,10 +4266,10 @@ use proof_portfolio
           dtext = art["drat"].empty? ? "" : art["drat"].join("\n") + "\n"
       else
         if has_dbytes
-          raise "proof write failed at '[drat_out]'" unless wassat_append_bytes_n(drat_out, art["drat_bytes"], art["drat_bpos"])
+          raise "proof write failed at '[drat_out]'" unless wassat_drat_chunk(drat_out, art["drat_bytes"], art["drat_bpos"], drat_gzip)
         else
           dtext = art["drat"].empty? ? "" : art["drat"].join("\n") + "\n"
-          raise "proof write failed at '[drat_out]'" unless write_file(drat_out, dtext)
+          raise "proof write failed at '[drat_out]'" unless wassat_drat_text_chunk(drat_out, dtext, drat_gzip)
         wassat_publish_output(drat_out, drat_final, "DRAT")
       if art.has_key?("drat_bytes") && art["drat_bytes"] != nil
         z = ccall("w_value_free_w", art["drat_bytes"])
@@ -4361,14 +4402,14 @@ use proof_portfolio
       raise "proof write failed at '[wrat_stream]'" unless whead == "" || wassat_append_text(wrat_stream, whead)
     unless drat_stream == nil
       if art.has_key?("drat_bpos") && art["drat_bpos"] > 0 && art["drat_bytes"] != nil
-        raise "proof write failed at '[drat_stream]'" unless wassat_append_bytes_n(drat_stream, art["drat_bytes"], art["drat_bpos"])
+        raise "proof write failed at '[drat_stream]'" unless wassat_drat_chunk(drat_stream, art["drat_bytes"], art["drat_bpos"], drat_gzip)
         z = ccall("w_value_free_w", art["drat_bytes"])
         art["drat_bytes"] = nil
         art["drat_bpos"] = 0
       elsif !art["drat"].empty?
         dhead = art["drat"].join("\n") + "\n"
-        raise "proof write failed at '[drat_stream]'" unless wassat_append_text(drat_stream, dhead)
-    s.stream_proofs(wrat_stream, drat_stream) unless wrat_stream == nil && drat_stream == nil
+        raise "proof write failed at '[drat_stream]'" unless wassat_drat_text_chunk(drat_stream, dhead, drat_gzip)
+    s.stream_proofs(wrat_stream, drat_stream, drat_gzip) unless wrat_stream == nil && drat_stream == nil
     s.enable_dual_drat if proof_mode == WASSAT_PROOF_WRAT && drat_final != nil
     s.wrat_header_written unless wrat_stream == nil
 
@@ -4408,7 +4449,7 @@ use proof_portfolio
     dtext = cone_joint["cone"]["drat_text"]
     unless drat_final == "-"
       raise "proof write failed at '[drat_out]'" unless write_file(drat_out, dtext)
-      wassat_publish_output(drat_out, drat_final, "DRAT")
+      wassat_publish_plain_drat(drat_out, drat_final)
     wassat_status(quiet, "s UNSATISFIABLE")
     wassat_status(quiet, "c mode: [wassat_mode_of(options)] (original circuit-cone refutation)")
     wassat_status(quiet, "c lane: comparison-cones")

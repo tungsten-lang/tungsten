@@ -11,6 +11,50 @@ below measures progress on the 358 previously decided inputs.
 | SAT models | 152 | 0 | 0 | 4196.833 |
 | Direct DRAT proofs | 180 | 19 | 26 | 3538.745 |
 
+## Compressed direct search
+
+The [compressed run](sc2024-stream.json) covered all 13 inputs left by
+the subset and two-color release. After string comparison, the remaining
+12 yielded **two more verified proofs**, nine timeouts and one memory-limit
+exit. The [attempt log](sc2024-stream-attempts.csv) also records three
+interruptions from sleep and two from system memory pressure. All five
+received fresh, uninterrupted runs. The table above remains specific to
+the original build.
+
+`WASSAT_PROOF_FIRST=1` starts a single proof-producing search on the
+original CNF. It skips the preliminary decision run. Wassat compresses
+each buffer of DRAT as it goes. The launcher limits each physical file
+to 64 GiB, replacing the previous 15 GiB limit for this release. The
+5,000-second wall clock includes preprocessing, search and compression.
+The audit checks the compressed size and the length and SHA-256 of the
+complete decoded proof. Each run uses the same executable and settings.
+
+| Input | Solver (s) | Replay (s) | DRAT bytes | Gzip bytes |
+| --- | ---: | ---: | ---: | ---: |
+| `string_compare_safety_cbmc_unwinding_900` | 657.625900 | 6045.876418 | 6,941,361,197 | 2,039,053,730 |
+| `sokoban-p16.sas.ex.15-sc2016` | 1752.216129 | 828.212675 | 13,044,257,938 | 3,612,478,843 |
+| `g2-hwmcc15deep-6s161-k17` | 3059.703533 | 3867.682735 | 5,181,781,394 | 1,703,969,339 |
+
+String comparison previously hit the 15 GiB limit. The new search
+finished before the machine slept. After an interrupted replay, the
+runner matched the archive to the original generation record and
+restarted `drat-trim -w` from byte zero against the original CNF.
+The successful replay includes 4,739.55 seconds of sleep. Replay is
+timed separately from proof generation.
+
+`sokoban-p20.sas.cr.33` exceeded the old file limit. Its last sample
+was 17,442,895,730 compressed bytes (16.24 GiB). At 3,283.598908 seconds
+the worker reported that it had reached `TUNGSTEN_MEMORY_LIMIT=18G`.
+The portfolio returned UNKNOWN and published no completed proof. This
+is the `memory limit` row in the log. The two `memory` rows refer to
+the supervisor stopping searches when system memory was low.
+
+The nine timeouts were both 1-ZC-1024 inputs, Schur, scheduling,
+subgraph isomorphism, the two bit-vector inputs, the hardware miter
+`hwmcc17miters-xits-iso-6s281b35` and `2dlx_ca_bp_f_liveness`.
+Run `python3 benchmarks/sc2024_uniform.py --stream` to audit this
+release separately.
+
 ## Serial clause capacity
 
 At the pause, the [trial log](sc2024-capacity-attempts.csv) covered 13
@@ -429,11 +473,13 @@ python3 benchmarks/sc2024_uniform.py --missing
 python3 benchmarks/sc2024_uniform.py --archives "$ARCHIVES"
 python3 benchmarks/sc2024_uniform.py --candidate --remaining
 python3 benchmarks/sc2024_uniform.py --candidate --archives "$CANDIDATE_ARCHIVES"
+python3 benchmarks/sc2024_uniform.py --stream --archives "$STREAM_ARCHIVES"
 python3 benchmarks/sc2024_uniform_test.py
 ```
 
 For an individual run, supply the pinned release and a fresh working
-directory. Add `--candidate` before `--solve` for the new executable.
+directory. Add the corresponding build option before `--solve`, such
+as `--stream` for compressed direct search.
 Apply a 5,000-second supervisor timeout to the entire process
 group. The launcher checks the executable digest and sets the recorded
 environment and file limit. The solver returns 10 for SAT or 20 for
@@ -450,12 +496,13 @@ esac
 ```
 
 For UNSAT use the checker and arguments recorded in the ledger. These
-commands cover the compressed structural proofs, plain structural proofs
-and plain CDCL proofs, respectively.
+commands cover compressed structural proofs, plain structural proofs,
+plain CDCL proofs and compressed direct search, respectively.
 
 ```sh
 c++ -std=c++17 -O3 -pthread competition/check_extensions.cpp -o check
 gzip -dc work/proof.drat.gz | ./check input.cnf /dev/stdin
 ./check input.cnf work/proof.drat
 drat-trim input.cnf work/proof.drat -w
+gzip -dc work/proof.drat.gz | drat-trim input.cnf -w
 ```

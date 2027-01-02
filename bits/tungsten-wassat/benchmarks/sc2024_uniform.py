@@ -20,16 +20,19 @@ CAPACITY = main.DIRECT.with_name("sc2024-capacity.json")
 CAPACITY_RELEASE = "2b4db11fd704bb954979d29f95024ae7bb695e550a88c9ed2ffd91baca8c04ba"
 LAYERS = main.DIRECT.with_name("sc2024-layers.json")
 LAYERS_RELEASE = "0953b5e6d244aa97eec4d0177e80026a9263026b030f801d2b224dd3f3426038"
+STREAM = main.DIRECT.with_name("sc2024-stream.json")
+STREAM_RELEASE = "d8214d52fe2e84da5103e3023e115f3edad714fb89349035f11da3cf6db0238d"
 BUILDS = {
     "pinned": (LEDGER, None),
     "candidate": (CANDIDATE, CANDIDATE_RELEASE),
     "capacity": (CAPACITY, CAPACITY_RELEASE),
     "layers": (LAYERS, LAYERS_RELEASE),
+    "stream": (STREAM, STREAM_RELEASE),
 }
 CONFIG_HASH = "d14f31edaa9de148f70973ed3069bfd981a1938c7b45619531c35a926dfbc278"
 MODEL_CHECK = "38be50ae328c148d6c95574750a4b72a38777397aedc9e09575ee33d958cfbe3"
-PACKED = {"obligation-drat", "circuit-drat", "paired-cover-drat", "closure-drat", "color-drat"}
-TRIM = {"scout", "heavy", "staged", "bva-drat"}
+PACKED = {"obligation-drat", "circuit-drat", "paired-cover-drat", "closure-drat", "color-drat", "direct"}
+TRIM = {"scout", "heavy", "staged", "bva-drat", "direct"}
 PROOFS = PACKED | TRIM | {
     "mdd-drat", "local-drat", "cases-drat", "bdd-drat", "hall-drat", "rank-drat", "mux-drat",
     "split-drat", "transition-drat", "block-drat", "sum-drat", "window-drat", "product-drat",
@@ -48,6 +51,12 @@ def config(candidate=False, *, build="pinned"):
     digest = BUILDS["candidate" if candidate else build][1]
     if digest:
         settings["executable_sha256"] = digest
+    if build == "stream":
+        # Limit the physical gzip archive. Earlier releases keep their
+        # original 15 GiB limit and discovery settings for reproducibility.
+        settings["cap_mib"] = 64 * 1024
+        settings["env"] = {"WASSAT_PROOF_FIRST": "1", "WASSAT_PROFILE": "1",
+                           "TUNGSTEN_MEMORY_LIMIT": "18G", "TUNGSTEN_INHERIT_PROCESS_GROUP": "1"}
     return settings
 
 
@@ -76,6 +85,8 @@ def validate(row, original, result, settings):
             raise ValueError("wrong model dimensions")
         expected = "check", MODEL_CHECK, []
     else:
+        if (mode == "direct") != (settings["executable_sha256"] == STREAM_RELEASE):
+            raise ValueError("wrong proof mode for this release")
         if mode == "color-drat" and row["solver_sha256"] != LAYERS_RELEASE:
             raise ValueError("color proof unavailable on this release")
         if (mode not in PROOFS or not main.SHA256.fullmatch(row.get("proof_sha256", ""))
@@ -120,12 +131,15 @@ def check_archive(folder, row):
         statuses = [line.strip() for line in stream if line.startswith("s ")]
     if statuses != ["s SATISFIABLE" if row["result"] == "sat" else "s UNSATISFIABLE"]:
         raise ValueError("wrong competition output")
-    # Retain recovered traces regardless of size.
+    # Older campaigns released some large proofs after replay. Require
+    # every direct-search archive and every recovered trace at any size.
     recovered = "recovered_trial_sha256" in row
     if recovered:
         check_generation(folder / "trial.json", row)
     trace = folder / "proof.drat.gz"
-    if row["result"] == "unsat" and (recovered or row["written"] <= 2**21 or trace.exists()):
+    if row["result"] == "unsat" and (row["mode"] == "direct" or recovered or row["written"] <= 2**21 or trace.exists()):
+        if not trace.is_file():
+            raise ValueError("missing DRAT archive")
         if row["compressed"] and trace.stat().st_size != row["written"]:
             raise ValueError("compressed DRAT size mismatch")
         with gzip.open(trace) as stream:
@@ -177,7 +191,7 @@ if __name__ == "__main__":
     releases = parser.add_mutually_exclusive_group()
     parser.set_defaults(build="pinned")
     for name, description in (("candidate", "Hall and round-robin"), ("capacity", "serial table growth"),
-                              ("layers", "subset and two-color proofs")):
+                              ("layers", "subset and two-color proofs"), ("stream", "compressed direct search")):
         releases.add_argument("--" + name, dest="build", action="store_const", const=name,
                               help="use the separate release for " + description)
     parser.add_argument("--archives", type=Path, help="rehash outputs, reports and retained proofs")

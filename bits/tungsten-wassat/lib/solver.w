@@ -32,6 +32,7 @@
 # clauses).
 
 use cnf
+use core/gzip
 use policy
 use atomic_stop
 use sls
@@ -221,6 +222,7 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
     # memory stays flat no matter how long the refutation runs.
     @wrat_sink = nil
     @drat_sink = nil
+    @drat_gzip = false
     @wrat_fp = nil
     @drat_fp = nil
     @dual_drat = false           # WRAT mode also emits plain DRAT lines
@@ -2655,6 +2657,9 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
 
   -> write_proof_handle_bytes(is_wrat, bytes, n)
     path = is_wrat ? @wrat_sink : @drat_sink
+    if !is_wrat && @drat_gzip
+      raise "proof write failed at '[path]'" unless wassat_drat_chunk(path, bytes, n, true)
+      return 0
     fp = is_wrat ? @wrat_fp : @drat_fp
     if fp == nil
       fp = ccall("__w_file_handle_open", path, "ab")
@@ -2681,6 +2686,9 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
 
   -> write_proof_handle_text(is_wrat, text)
     path = is_wrat ? @wrat_sink : @drat_sink
+    if !is_wrat && @drat_gzip
+      raise "proof write failed at '[path]'" unless wassat_append_gzip(path, text)
+      return 0
     fp = is_wrat ? @wrat_fp : @drat_fp
     if fp == nil
       fp = ccall("__w_file_handle_open", path, "ab")
@@ -2708,7 +2716,8 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
   # bounded chunks instead of accumulating for the whole run; the destination
   # must already be truncated (the CLI does this before solving). nil keeps a
   # stream in its in-memory array.
-  -> stream_proofs(wrat_path, drat_path)
+  -> stream_proofs(wrat_path, drat_path, compressed = false)
+    @drat_gzip = compressed
     self.close_proof_sinks
     @wrat_sink = wrat_path
     @drat_sink = drat_path
@@ -13181,6 +13190,21 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
   z = ccall("w_value_free_w", view)
   closed = ccall("__w_file_handle_close", fp)
   ok && closed == true
+
+-> wassat_append_gzip(file, data)
+  packed = Gzip.compress(data, 1)
+  ok = wassat_append_bytes_n(file, packed, packed.size)
+  z = ccall("w_value_free_w", packed)
+  ok
+
+# Each chunk is either plain ASCII or one complete gzip member. The
+# concatenated members decompress to the same DRAT byte stream.
+-> wassat_drat_chunk(file,buf,n,compressed) (String u8[] i64 bool) bool
+  return wassat_append_bytes_n(file,buf,n) unless compressed
+  view = buf[0...n]
+  ok = wassat_append_gzip(file,view)
+  z = ccall("w_value_free_w",view)
+  ok
 
 # Render a proof as .wrat text (hinted, with header). Joined in one pass:
 # line-at-a-time concatenation re-copied the accumulated prefix per line and
